@@ -1,5 +1,6 @@
 // The yard simulation. The host's game (or a solo game) runs this; friends get snapshots of it.
 import {
+  ABILITIES, CALM_TIME, CHASE_TIME, DASH_TIME, JUMP_TIME, MAGNET_TIME, type AbilityKey,
   DEATH_DROP, FOOD, FOOD_KINDS, FOOD_TARGET, HEAL_PER_SEC, MAX_LEVEL, NPC_TARGET, STAGES, WORLD,
   foodNeeded, meatFor, power, type FoodKind,
 } from './data';
@@ -25,9 +26,17 @@ export interface Ant {
   hurt: number;
   /** players: seconds until they hatch again after dying */
   dead: number;
+  /** abilities: seconds left of a dash, of the magnet, and of a jump (slam lands when it runs out) */
+  dash: number;
+  magnet: number;
+  jump: number;
+  jumpKind: 'e' | 'r';
+  cd: Record<AbilityKey, number>;
   // wild ant brain
-  angry: boolean;
   target: number;
+  /** seconds spent chasing the current target, and seconds left of staying calm after giving up */
+  chaseT: number;
+  calm: number;
   wanderA: number;
   wanderT: number;
   lastHitBy: number;
@@ -40,7 +49,9 @@ export interface Food { id: number; x: number; y: number; k: FoodKind; v: number
 export interface Input { mx: number; my: number; bite: boolean }
 
 export type GameEvent =
-  | { e: 'eat'; slot: number; v: number; x: number; y: number }
+  | { e: 'eat'; slot: number; v: number; x: number; y: number; pull?: boolean }
+  | { e: 'slam'; x: number; y: number; r: number; big: boolean }
+  | { e: 'ability'; slot: number; k: AbilityKey }
   | { e: 'bite'; x: number; y: number; big: boolean }
   | { e: 'hurt'; slot: number }
   | { e: 'kill'; x: number; y: number; level: number; by: number }
@@ -53,11 +64,13 @@ export const reachOf = (a: Ant) => STAGES[a.level].size * 0.62 + 8;
 export const radiusOf = (level: number) => STAGES[level].size * 0.32;
 
 /** Move an ant by a stick direction. Used by the host for every ant and by friends for their own ant. */
-export function moveAnt(w: World, a: { level: number; rebirths: number; x: number; y: number; a: number; moving: boolean }, mx: number, my: number, dt: number) {
+export function moveAnt(w: World, a: { level: number; rebirths: number; x: number; y: number; a: number; moving: boolean }, mx: number, my: number, dt: number, dashing = false) {
+  // a dash keeps going forward even without the stick
+  if (dashing && Math.hypot(mx, my) < 0.08) { mx = Math.cos(a.a); my = Math.sin(a.a); }
   const len = Math.hypot(mx, my);
   a.moving = len > 0.08;
   if (!a.moving) return;
-  const k = Math.min(1, len);
+  const k = dashing ? 3.4 : Math.min(1, len);
   const st = STAGES[a.level];
   const wet = wetness(w, a.x, a.y);
   // bigger ants wade through puddles better
@@ -135,6 +148,38 @@ export class Game {
     this.evolve(slot);
   }
 
+  /** Q, W, E or R. Each needs its level (5, 10, 15, 20) and waits out its cooldown. */
+  ability(slot: number, k: AbilityKey): boolean {
+    const a = this.playerAnt(slot);
+    const ab = ABILITIES[k];
+    if (!a || a.dead > 0 || a.level < ab.level || a.cd[k] > 0.25 || a.jump > 0) return false;
+    a.cd[k] = ab.cd;
+    if (k === 'q') a.dash = DASH_TIME;
+    else if (k === 'w') a.magnet = MAGNET_TIME;
+    else { a.jump = JUMP_TIME[k]; a.jumpKind = k; }
+    this.events.push({ e: 'ability', slot, k });
+    return true;
+  }
+
+  private slam(a: Ant) {
+    const big = a.jumpKind === 'r';
+    const size = STAGES[a.level].size;
+    const r = big ? size * 3 + 90 : size * 1.6 + 45;
+    const dmg = STAGES[a.level].dmg * power(a.rebirths) * (big ? 4 : 2);
+    this.events.push({ e: 'slam', x: a.x, y: a.y, r, big });
+    for (const o of [...this.ants.values()]) {
+      if (o === a || o.dead > 0) continue;
+      const dx = o.x - a.x, dy = o.y - a.y, d = Math.hypot(dx, dy);
+      if (d > r + radiusOf(o.level)) continue;
+      // wild ants get knocked back (players move their own ants, so they only take the hit)
+      if (o.slot < 0 && d > 0.1) {
+        const push = (1 - d / (r + 1)) * (big ? 160 : 90);
+        [o.x, o.y] = collide(this.world, o.x + (dx / d) * push, o.y + (dy / d) * push, radiusOf(o.level));
+      }
+      this.damage(o, dmg * (1 - 0.4 * (d / r)), a);
+    }
+  }
+
   rebirth(slot: number) {
     const a = this.playerAnt(slot);
     if (!a || a.dead > 0 || a.level < MAX_LEVEL || a.food < foodNeeded(a.level)) return;
@@ -150,7 +195,8 @@ export class Game {
   private newAnt(slot: number, name: string, level: number, x: number, y: number): Ant {
     return {
       id: this.nextId++, slot, name, level, rebirths: 0, food: 0, hp: 1, x, y, a: this.rand() * Math.PI * 2, moving: false,
-      cool: 0, bite: 0, hurt: 0, dead: 0, angry: false, target: 0, wanderA: this.rand() * Math.PI * 2, wanderT: 0, lastHitBy: 0, spawn: 0,
+      cool: 0, bite: 0, hurt: 0, dead: 0, target: 0, chaseT: 0, calm: 0,
+      dash: 0, magnet: 0, jump: 0, jumpKind: 'e', cd: { q: 0, w: 0, e: 0, r: 0 }, wanderA: this.rand() * Math.PI * 2, wanderT: 0, lastHitBy: 0, spawn: 0,
     };
   }
 
@@ -193,7 +239,6 @@ export class Game {
       if (players.every((p) => Math.hypot(p.x - x, p.y - y) > 700)) break;
     }
     const a = this.newAnt(-1, STAGES[level].name, level, x, y);
-    a.angry = this.rand() < 0.3;
     a.hp = maxHp(a);
     this.ants.set(a.id, a);
   }
@@ -224,6 +269,13 @@ export class Game {
       a.cool = Math.max(0, a.cool - dt);
       a.bite = Math.max(0, a.bite - dt);
       a.hurt = Math.max(0, a.hurt - dt);
+      a.dash = Math.max(0, a.dash - dt);
+      a.magnet = Math.max(0, a.magnet - dt);
+      for (const k of ['q', 'w', 'e', 'r'] as AbilityKey[]) a.cd[k] = Math.max(0, a.cd[k] - dt);
+      if (a.jump > 0) {
+        a.jump -= dt;
+        if (a.jump <= 0) { a.jump = 0; if (a.dead <= 0) this.slam(a); }
+      }
       if (a.dead > 0) {
         a.dead -= dt;
         if (a.dead <= 0) {
@@ -238,8 +290,8 @@ export class Game {
       if (a.slot >= 0) {
         const inp = this.inputs.get(a.slot);
         // the host moves its own ant here; friends move theirs and send where they are
-        if (inp && a.slot === 0) moveAnt(this.world, a, inp.mx, inp.my, dt);
-        if (inp?.bite) this.tryBite(a);
+        if (inp && a.slot === 0) moveAnt(this.world, a, inp.mx, inp.my, dt, a.dash > 0);
+        if (inp?.bite && a.jump <= 0) this.tryBite(a);
         this.eat(a);
       } else this.think(a, dt);
     }
@@ -247,7 +299,8 @@ export class Game {
 
   private eat(a: Ant) {
     const need = foodNeeded(a.level);
-    const rad = radiusOf(a.level) + 6;
+    const magnet = a.magnet > 0;
+    const rad = magnet ? 320 + STAGES[a.level].size * 3 : radiusOf(a.level) + 6;
     for (const f of this.food.values()) {
       const dx = f.x - a.x, dy = f.y - a.y, r = rad + FOOD[f.k].r;
       if (dx * dx + dy * dy > r * r) continue;
@@ -256,7 +309,7 @@ export class Game {
       this.foodRemoved.push(f.id);
       if (a.slot >= 0) {
         a.food = Math.min(need, a.food + f.v);
-        this.events.push({ e: 'eat', slot: a.slot, v: f.v, x: f.x, y: f.y });
+        this.events.push({ e: 'eat', slot: a.slot, v: f.v, x: f.x, y: f.y, pull: magnet && dx * dx + dy * dy > (radiusOf(a.level) + 20) ** 2 });
         // eggs hatch by themselves
         if (a.level === 0 && a.food >= need) this.evolve(a.slot);
       } else a.hp = Math.min(maxHp(a), a.hp + f.v * 2);
@@ -290,7 +343,9 @@ export class Game {
     o.lastHitBy = by.id;
     if (o.slot >= 0) this.events.push({ e: 'hurt', slot: o.slot });
     if (o.slot < 0) {
+      // hurting a wild ant makes it come after you (for up to 20 seconds)
       o.target = by.id;
+      o.chaseT = 0;
       if (o.hp < maxHp(o) * 0.3 && by.level > o.level + 1) o.target = -by.id; // run away
     }
     if (o.hp <= 0) this.kill(o, by);
@@ -320,16 +375,21 @@ export class Game {
 
   private think(a: Ant, dt: number) {
     let tx = 0, ty = 0, go = false, bite = false;
-    // follow a grudge (or run from it)
+    // follow a grudge (or run from it), but only for 20 seconds
+    a.calm = Math.max(0, a.calm - dt);
     let target = a.target ? this.ants.get(Math.abs(a.target)) : undefined;
-    if (target && (target.dead > 0 || Math.hypot(target.x - a.x, target.y - a.y) > 650)) { a.target = 0; target = undefined; }
-    if (!target && a.angry && this.rand() < dt * 2) {
-      // look for a player to pick on: not eggs, and not much bigger than itself
-      let best = 300;
+    if (target) {
+      a.chaseT += dt;
+      if (target.dead > 0 || a.chaseT > CHASE_TIME || Math.hypot(target.x - a.x, target.y - a.y) > 900) {
+        a.target = 0; target = undefined; a.calm = CALM_TIME;
+      }
+    }
+    if (!target && a.calm <= 0) {
+      // otherwise wild ants only go after a player who gets way too close (not eggs)
       for (const o of this.ants.values()) {
-        if (o.slot < 0 || o.dead > 0 || o.level === 0 || o.level > a.level || o.level < a.level - 6) continue;
-        const d = Math.hypot(o.x - a.x, o.y - a.y);
-        if (d < best) { best = d; a.target = o.id; target = o; }
+        if (o.slot < 0 || o.dead > 0 || o.level === 0) continue;
+        const close = radiusOf(a.level) + radiusOf(o.level) + 22;
+        if (Math.hypot(o.x - a.x, o.y - a.y) < close) { a.target = o.id; a.chaseT = 0; target = o; break; }
       }
     }
     if (target) {

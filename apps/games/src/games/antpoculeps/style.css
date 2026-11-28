@@ -79,3 +79,16 @@
 .ap-cell b { display: block; font-size: 14px; }
 .ap-cell small { color: #d8ccaa; font-size: 12px; line-height: 1.2; display: block; }
 @media (max-width: 560px) { .ap-panel h1 { font-size: 34px; } .ap-mini { width: 90px; height: 90px; } .ap-stats { min-width: 130px; } .ap-bar { width: 150px; } }
+
+/* abilities */
+.ap-abil { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.ap-ab { position: relative; width: 54px; height: 54px; border-radius: 14px; border: 2px solid #ffe27a; background: rgba(20,28,12,.85); cursor: pointer; overflow: hidden; padding: 0; pointer-events: auto; }
+.ap-ab .ap-abi { font-size: 24px; line-height: 50px; }
+.ap-ab b { position: absolute; left: 4px; top: 1px; font-size: 12px; color: #ffe27a; text-shadow: 0 1px 2px #000; }
+.ap-ab .ap-cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); font-style: normal; font-weight: 900; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.ap-ab .ap-lock { display: none; position: absolute; inset: 0; background: rgba(0,0,0,.65); font-style: normal; font-weight: 900; font-size: 15px; align-items: center; justify-content: center; color: #d8ccaa; }
+.ap-ab.locked { border-color: #6a6a5a; }
+.ap-ab.locked .ap-lock { display: flex; }
+.ap-ab.cool { border-color: #8a7234; }
+@media (pointer: coarse) { .ap-abil { right: 120px; bottom: 30px; } .ap-ab { width: 50px; height: 50px; } }
+@media (max-width: 560px) { .ap-abil { gap: 4px; } .ap-ab { width: 44px; height: 44px; } .ap-ab .ap-abi { font-size: 20px; line-height: 40px; } }

@@ -3,7 +3,7 @@
 // Up to 6 players, hosted the Factori-owen way (net.ts). Game design by Tim; original code and art.
 import './style.css';
 import type { GameModule } from '../types';
-import { MAX_LEVEL, PLAYER_COLORS, STAGES, foodNeeded, power, type FoodKind } from './data';
+import { ABILITIES, ABILITY_KEYS, DASH_TIME, JUMP_TIME, MAX_LEVEL, PLAYER_COLORS, STAGES, foodNeeded, power, type AbilityKey, type FoodKind } from './data';
 import { Game, maxHp, moveAnt, type Ant, type GameEvent } from './game';
 import { Renderer, drawMinimap, stageIcon, type ViewAnt, type ViewFood } from './render';
 import { isMuted, setMuted, sfx } from './audio';
@@ -33,7 +33,8 @@ type ToHost =
   | { t: 'me'; x: number; y: number; a: number; m: boolean; b: boolean }
   | { t: 'evolve' }
   | { t: 'rebirth' }
-  | { t: 'cheat' };
+  | { t: 'cheat' }
+  | { t: 'ab'; k: AbilityKey };
 type FoodRow = [number, number, number, number, number];
 type ToFriend =
   | { t: 'init'; seed: number; food: FoodRow[] }
@@ -43,11 +44,12 @@ const foodRow = (f: { id: number; x: number; y: number; k: FoodKind; v: number }
 const fromFoodRow = (r: FoodRow): ViewFood => ({ id: r[0], x: r[1], y: r[2], k: FOOD_KINDS_ALL[r[3]], v: r[4] });
 
 function antRow(a: Ant): AntRow {
-  const flags = (a.moving ? 1 : 0) | (a.bite > 0 ? 2 : 0) | (a.hurt > 0 ? 4 : 0) | (a.dead > 0 ? 8 : 0);
+  const flags = (a.moving ? 1 : 0) | (a.bite > 0 ? 2 : 0) | (a.hurt > 0 ? 4 : 0) | (a.dead > 0 ? 8 : 0)
+    | (a.jump > 0 ? 16 : 0) | (a.jumpKind === 'r' ? 32 : 0) | (a.magnet > 0 ? 64 : 0) | (a.dash > 0 ? 128 : 0);
   return [a.id, a.slot, a.level, Math.round(a.x), Math.round(a.y), Math.round(a.a * 100), Math.round((a.hp / maxHp(a)) * 100), flags, a.rebirths, Math.round(a.food), a.spawn, a.slot >= 0 ? a.name : ''];
 }
 
-interface RemoteAnt extends ViewAnt { tx: number; ty: number; ta: number; food: number; spawn: number }
+interface RemoteAnt extends ViewAnt { tx: number; ty: number; ta: number; food: number; spawn: number; dashT: number }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -76,11 +78,12 @@ export default {
           </div>
           <canvas class="ap-mini" width="150" height="150"></canvas>
           <button class="ap-evolve" hidden></button>
+          <div class="ap-abil">${ABILITY_KEYS.map((k) => `<button class="ap-ab" data-ab="${k}" title="${ABILITIES[k].name}: ${ABILITIES[k].blurb}"><span class="ap-abi">${ABILITIES[k].icon}</span><b>${k.toUpperCase()}</b><i class="ap-cd"></i><em class="ap-lock">L${ABILITIES[k].level}</em></button>`).join('')}</div>
           <div class="ap-touch">
             <div class="ap-stick" hidden><i></i></div>
             <button class="ap-bitebtn">BITE</button>
           </div>
-          <div class="ap-help">WASD / arrows to walk · Space or click to bite · E to evolve · J+K level up · Esc menu</div>
+          <div class="ap-help">Arrows (or hold right mouse) to walk · Space or click to bite · Q W E R abilities · Enter to evolve · J+K level up · Esc menu</div>
         </div>
         <div class="ap-toasts"></div>
         <div class="ap-dead" hidden></div>
@@ -126,8 +129,8 @@ export default {
       const k = e.key.toLowerCase();
       if (down) {
         if (k === 'escape') { if (mode !== 'title') toggleMenu(); e.preventDefault(); return; }
-        if (k === 'e' && mode !== 'title') doEvolve();
-        if (k === 'r' && mode !== 'title') doRebirth();
+        if (k === 'enter' && mode !== 'title' && !menuOpen) { const me = myView(); if (me && me.level >= MAX_LEVEL) doRebirth(); else doEvolve(); }
+        if ((k === 'q' || k === 'w' || k === 'e' || k === 'r') && !e.repeat && mode !== 'title') doAbility(k);
         if (k === 'm') toggleMute();
         keys.add(k);
       } else keys.delete(k);
@@ -139,10 +142,12 @@ export default {
     const kd = (e: KeyboardEvent) => onKey(e, true), ku = (e: KeyboardEvent) => onKey(e, false);
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
-    const blur = () => { keys.clear(); biteHeld = mouseBite = touchBite = false; };
+    const blur = () => { keys.clear(); biteHeld = mouseBite = touchBite = mouseWalk = false; };
     window.addEventListener('blur', blur);
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouseBite = true; });
-    const mu = () => { mouseBite = false; };
+    let mouseWalk = false, mouseX = 0, mouseY = 0;
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouseBite = true; if (e.button === 2) mouseWalk = true; mouseX = e.clientX; mouseY = e.clientY; });
+    canvas.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
+    const mu = (e: MouseEvent) => { if (e.button === 0) mouseBite = false; if (e.button === 2) mouseWalk = false; };
     window.addEventListener('mouseup', mu);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('touchstart', (e) => {
@@ -178,14 +183,29 @@ export default {
     const biteBtn = $('.ap-bitebtn');
     biteBtn.addEventListener('touchstart', (e) => { touchBite = true; e.preventDefault(); }, { passive: false });
     biteBtn.addEventListener('touchend', () => { touchBite = false; });
+    el.querySelectorAll<HTMLButtonElement>('.ap-ab').forEach((b) => {
+      const go = (e: Event) => { e.preventDefault(); doAbility(b.dataset.ab as AbilityKey); };
+      b.addEventListener('touchstart', go, { passive: false });
+      b.addEventListener('click', go);
+    });
     evolveBtn.addEventListener('click', () => { const me = myView(); if (me && me.level >= MAX_LEVEL) doRebirth(); else doEvolve(); });
 
     function readStick(): [number, number] {
       let mx = 0, my = 0;
-      if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
-      if (keys.has('d') || keys.has('arrowright')) mx += 1;
-      if (keys.has('w') || keys.has('arrowup')) my -= 1;
-      if (keys.has('s') || keys.has('arrowdown')) my += 1;
+      // Q W E R are abilities now, so the keyboard walks with the arrow keys
+      if (keys.has('arrowleft')) mx -= 1;
+      if (keys.has('arrowright')) mx += 1;
+      if (keys.has('arrowup')) my -= 1;
+      if (keys.has('arrowdown')) my += 1;
+      if (mouseWalk) {
+        const me = myView();
+        if (me) {
+          const [sx, sy] = renderer.toScreen(me.x, me.y);
+          const r = canvas.getBoundingClientRect();
+          const dx = mouseX - r.left - sx, dy = mouseY - r.top - sy, d = Math.hypot(dx, dy);
+          if (d > 12) { mx += dx / d; my += dy / d; }
+        }
+      }
       if (stick.id >= 0) { mx += stick.x; my += stick.y; }
       return [mx, my];
     }
@@ -264,7 +284,7 @@ export default {
     function showGuide(back: () => void) {
       screen.hidden = false;
       screen.innerHTML = `<div class="ap-panel ap-guide"><h2>The 20 ants</h2>
-        <p class="ap-sub">Eat food to fill your food bar, then evolve. Dying drops you 3 levels. At level 20, fill the bar once more to rebirth as an egg with 1.25x more power (then 1.5x, 1.75x…).</p>
+        <p class="ap-sub">Eat food to fill your food bar, then evolve. Dying drops you 3 levels. At level 20, fill the bar once more to rebirth as an egg with 1.25x more power (then 1.5x, 1.75x…). Every 5 levels you get an ability: 💨 Dash (Q, level 5), 🧲 Big Magnet (W, level 10), 💥 Jump Slam (E, level 15) and ☄️ Super Slam (R, level 20).</p>
         <div class="ap-grid"></div><button class="ap-btn" data-a="back">Back</button></div>`;
       const grid = screen.querySelector('.ap-grid')!;
       STAGES.forEach((s, i) => {
@@ -383,6 +403,7 @@ export default {
         } else if (m.t === 'evolve') game.evolve(slot);
         else if (m.t === 'rebirth') game.rebirth(slot);
         else if (m.t === 'cheat') game.cheatLevel(slot);
+        else if (m.t === 'ab' && ['q', 'w', 'e', 'r'].includes(m.k)) game.ability(slot, m.k);
       });
       h.onLeave((slot) => {
         const a = game?.playerAnt(slot);
@@ -444,13 +465,16 @@ export default {
           seen.add(id);
           let ant = rAnts.get(id);
           if (!ant) {
-            ant = { id, slot, name, level, rebirths, x, y, a: a100 / 100, moving: false, bite: 0, hurt: 0, hp: hp / 100, dead: false, tx: x, ty: y, ta: a100 / 100, food, spawn };
+            ant = { id, slot, name, level, rebirths, x, y, a: a100 / 100, moving: false, bite: 0, hurt: 0, hp: hp / 100, dead: false, tx: x, ty: y, ta: a100 / 100, food, spawn, dashT: 0 };
             rAnts.set(id, ant);
           }
           ant.level = level; ant.rebirths = rebirths; ant.hp = hp / 100; ant.food = food; ant.name = name; ant.slot = slot;
           ant.moving = !!(flags & 1);
           if (flags & 2 && ant.bite <= 0) ant.bite = 0.22;
           if (flags & 4) ant.hurt = 0.15;
+          if (flags & 16) { if (!ant.jump) { ant.jumpDur = flags & 32 ? JUMP_TIME.r : JUMP_TIME.e; ant.jump = ant.jumpDur; } } else ant.jump = 0;
+          ant.magnet = !!(flags & 64);
+          if (slot !== mySlot) ant.dashing = !!(flags & 128);
           const wasDead = ant.dead;
           ant.dead = !!(flags & 8);
           if (slot === mySlot) {
@@ -486,6 +510,27 @@ export default {
       if (mode === 'local') game!.evolve(mySlot);
       else friend?.send({ t: 'evolve' } satisfies ToHost);
     }
+    // friends keep their own cooldown clock for the buttons; the host's game keeps the real one
+    const myCd: Record<AbilityKey, number> = { q: 0, w: 0, e: 0, r: 0 };
+    function cdLeft(k: AbilityKey): number {
+      if (mode === 'local') return game?.playerAnt(mySlot)?.cd[k] ?? 0;
+      return myCd[k];
+    }
+    function doAbility(k: AbilityKey) {
+      const me = myView();
+      if (!me || me.dead || menuOpen) return;
+      const ab = ABILITIES[k];
+      if (me.level < ab.level) { toast(`${ab.name} unlocks at level ${ab.level}.`); return; }
+      if (cdLeft(k) > 0.25) return;
+      if (mode === 'local') game!.ability(mySlot, k);
+      else if (friend && myLocal) {
+        if ((myLocal.jump ?? 0) > 0) return;
+        myCd[k] = ab.cd;
+        // friends move their own ant, so they dash right here
+        if (k === 'q') myLocal.dashT = DASH_TIME;
+        friend.send({ t: 'ab', k } satisfies ToHost);
+      }
+    }
     function doCheat() {
       const me = myView();
       if (!me || me.dead) return;
@@ -509,7 +554,19 @@ export default {
       const mine = 'slot' in e && e.slot === mySlot;
       switch (e.e) {
         case 'eat':
+          if (e.pull) {
+            // magnet: the food flies over to the ant
+            const a = antBySlot(e.slot);
+            if (a) renderer.pop({ kind: 'fly', x: e.x, y: e.y, tx: a.x, ty: a.y, color: '#ffe9a0', size: 6 });
+          }
           if (mine) { (e.v >= 10 ? sfx.meat : sfx.eat)(); renderer.pop({ kind: 'text', x: e.x, y: e.y, text: '+' + e.v, color: '#c8ff7a', size: 14 + Math.min(12, e.v / 3) }); }
+          break;
+        case 'ability':
+          if (mine || near(antBySlot(e.slot)?.x ?? -1e9, antBySlot(e.slot)?.y ?? -1e9)) sfx.ability(e.k);
+          break;
+        case 'slam':
+          if (near(e.x, e.y)) { sfx.slam(e.big); renderer.shake = e.big ? 0.6 : 0.3; }
+          renderer.pop({ kind: 'quake', x: e.x, y: e.y, color: e.big ? '#b9a8ff' : '#ffe6a0', size: e.r });
           break;
         case 'bite':
           if (near(e.x, e.y)) sfx.bite(e.big);
@@ -539,6 +596,7 @@ export default {
             toast(e.level === 1 ? 'You hatched into a Baby Ant! Space or click to bite.' : `You evolved into a ${STAGES[e.level].name}! ${STAGES[e.level].blurb}`, '#ffe27a');
             if (e.level === MAX_LEVEL) toast('THE COSMIC ANT! Fill your food bar once more to rebirth.', '#9fe8ff');
             if (e.level > save.best) save.best = e.level;
+            for (const k of ABILITY_KEYS) if (ABILITIES[k].level === e.level) toast(`New ability: ${ABILITIES[k].icon} ${ABILITIES[k].name}! Press ${k.toUpperCase()}. ${ABILITIES[k].blurb}`, '#9fe8ff');
           }
           { const a = antBySlot(e.slot); if (a) renderer.pop({ kind: 'ring', x: a.x, y: a.y, color: '#ffe27a', size: STAGES[e.level].size * 1.2 }); }
           break;
@@ -557,7 +615,8 @@ export default {
     }
 
     function viewOf(a: Ant): ViewAnt {
-      return { id: a.id, slot: a.slot, name: a.name, level: a.level, rebirths: a.rebirths, x: a.x, y: a.y, a: a.a, moving: a.moving, bite: a.bite, hurt: a.hurt, hp: a.hp / maxHp(a), dead: a.dead > 0 };
+      return { id: a.id, slot: a.slot, name: a.name, level: a.level, rebirths: a.rebirths, x: a.x, y: a.y, a: a.a, moving: a.moving, bite: a.bite, hurt: a.hurt, hp: a.hp / maxHp(a), dead: a.dead > 0,
+        jump: a.jump, jumpDur: JUMP_TIME[a.jumpKind], magnet: a.magnet > 0, dashing: a.dash > 0 };
     }
 
     function myView(): ViewAnt | undefined {
@@ -597,10 +656,21 @@ export default {
       evolveBtn.hidden = !showEvolve;
       if (showEvolve) {
         const txt = me.level >= MAX_LEVEL
-          ? `🌟 REBIRTH → egg with ${power(me.rebirths + 1).toFixed(2)}x power (R)`
-          : `⬆ Evolve into ${STAGES[me.level + 1].name}! (E)`;
+          ? `🌟 REBIRTH → egg with ${power(me.rebirths + 1).toFixed(2)}x power (Enter)`
+          : `⬆ Evolve into ${STAGES[me.level + 1].name}! (Enter)`;
         if (evolveBtn.textContent !== txt) evolveBtn.textContent = txt;
         evolveBtn.classList.toggle('reb', me.level >= MAX_LEVEL);
+      }
+      // abilities: locked below their level, dimmed while cooling down
+      for (const b of el.querySelectorAll<HTMLButtonElement>('.ap-ab')) {
+        const k = b.dataset.ab as AbilityKey;
+        const locked = me.level < ABILITIES[k].level;
+        const cd = cdLeft(k);
+        b.classList.toggle('locked', locked);
+        b.classList.toggle('cool', !locked && cd > 0.25);
+        const c = b.querySelector<HTMLElement>('.ap-cd')!;
+        c.style.height = locked ? '0%' : Math.min(100, (cd / ABILITIES[k].cd) * 100) + '%';
+        c.textContent = !locked && cd > 0.25 ? String(Math.ceil(cd)) : '';
       }
       // players
       const ps = all.filter((a) => a.slot >= 0).sort((p, q) => q.level - p.level || q.rebirths - p.rebirths);
@@ -659,6 +729,7 @@ export default {
         for (const a of rAnts.values()) {
           a.bite = Math.max(0, a.bite - dt);
           a.hurt = Math.max(0, a.hurt - dt);
+          if (a.jump) a.jump = Math.max(0, a.jump - dt);
           if (a === myLocal) continue;
           const k = Math.min(1, dt * 12);
           a.x += (a.tx - a.x) * k;
@@ -669,10 +740,13 @@ export default {
           a.a += d * k;
         }
         if (myLocal && !myLocal.dead) {
-          moveAnt(world, myLocal, mx, my, dt);
+          myLocal.dashT = Math.max(0, myLocal.dashT - dt);
+          myLocal.dashing = myLocal.dashT > 0;
+          moveAnt(world, myLocal, mx, my, dt, myLocal.dashing);
           localBiteT -= dt;
-          if (biting() && localBiteT <= 0 && myLocal.level > 0) { localBiteT = 0.42; myLocal.bite = 0.22; }
+          if (biting() && localBiteT <= 0 && myLocal.level > 0 && !myLocal.jump) { localBiteT = 0.42; myLocal.bite = 0.22; }
         }
+        for (const k of ABILITY_KEYS) myCd[k] = Math.max(0, myCd[k] - dt);
         netAcc += dt;
         if (netAcc >= 1 / 20 && friend && myLocal) {
           netAcc = 0;

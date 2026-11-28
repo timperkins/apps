@@ -59,5 +59,11 @@ export const sfx = {
   evolve: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.1, 1, i * 0.08)),
   hatch: () => { noise(0.1, 0.2, 1500); [659, 880].forEach((f, i) => tone(f, 0.15, 'triangle', 0.1, 1, 0.08 + i * 0.09)); },
   rebirth: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, 'sine', 0.12, 1, i * 0.1)),
+  ability: (k: 'q' | 'w' | 'e' | 'r') => {
+    if (k === 'q') noise(0.25, 0.25, 1200);
+    else if (k === 'w') [440, 660, 880].forEach((f, i) => tone(f, 0.2, 'sine', 0.08, 1.2, i * 0.06));
+    else tone(k === 'r' ? 220 : 330, k === 'r' ? 0.6 : 0.4, 'triangle', 0.08, 2.2);
+  },
+  slam: (big = false) => { noise(big ? 0.6 : 0.35, big ? 0.6 : 0.4, big ? 180 : 300); tone(big ? 70 : 110, big ? 0.6 : 0.35, 'sine', 0.25, 0.5); },
   join: () => { tone(660, 0.1, 'sine', 0.08); tone(880, 0.12, 'sine', 0.08, 1, 0.1); },
 };

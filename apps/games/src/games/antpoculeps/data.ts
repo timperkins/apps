@@ -77,3 +77,19 @@ export const FOOD_TARGET = 520;
 export const NPC_TARGET = 70;
 
 export const PLAYER_COLORS = ['#ffd84a', '#5ad1ff', '#ff7ad9', '#7dff7a', '#ff9a4a', '#c69bff'];
+
+// Abilities: one every 5 levels (Tim's page 3). Cooldowns are in seconds.
+export type AbilityKey = 'q' | 'w' | 'e' | 'r';
+export const ABILITIES: Record<AbilityKey, { name: string; level: number; cd: number; icon: string; blurb: string }> = {
+  q: { name: 'Dash', level: 5, cd: 4, icon: '💨', blurb: 'Zoom forward super fast.' },
+  w: { name: 'Big Magnet', level: 10, cd: 30, icon: '🧲', blurb: 'For 10 seconds, food from far away flies to you.' },
+  e: { name: 'Jump Slam', level: 15, cd: 8, icon: '💥', blurb: 'Jump up and slam down, hurting every ant around you.' },
+  r: { name: 'Super Slam', level: 20, cd: 15, icon: '☄️', blurb: 'A giant slam with a huge shockwave.' },
+};
+export const ABILITY_KEYS: AbilityKey[] = ['q', 'w', 'e', 'r'];
+export const DASH_TIME = 0.3;
+export const MAGNET_TIME = 10;
+export const JUMP_TIME = { e: 0.55, r: 0.8 };
+/** How long a wild ant keeps chasing you, and how long it stays calm after giving up. */
+export const CHASE_TIME = 20;
+export const CALM_TIME = 5;
