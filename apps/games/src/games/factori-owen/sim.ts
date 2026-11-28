@@ -165,6 +165,8 @@ export class Game {
   kills = 0;
   nestsDestroyed = 0;
   pistolRounds = 0;
+  /** the gun in your gun slot (empty: your pistol) */
+  gun: ItemId | null = null;
   playerDead = 0; // ticks until respawn
   killedBy = '';
   shooting = false;
@@ -1454,7 +1456,7 @@ export class Game {
       enemies: this.enemies,
       bugs: this.cs.bugs, nests: this.cs.nests, evo: this.cs.evolution, php: this.cs.playerHp,
       pol: Array.from(this.cs.pollution, (v) => Math.round(v * 100) / 100),
-      kills: this.kills, nd: this.nestsDestroyed, pr: this.pistolRounds,
+      kills: this.kills, nd: this.nestsDestroyed, pr: this.pistolRounds, gun: this.gun,
       exp: b64(packExplored(this.explored)),
       suit: suitToJSON(this.suit),
       adv: this.advanced,
@@ -1497,6 +1499,15 @@ export class Game {
     g.kills = s.kills ?? 0;
     g.nestsDestroyed = s.nd ?? 0;
     g.pistolRounds = s.pr ?? 0;
+    g.gun = s.gun ?? null;
+    if (!('gun' in s)) {
+      // saves from before the gun slot: put the best gun you carry in it
+      const old = (['rail-gun', 'rocket-launcher', 'sniper', 'flamethrower'] as ItemId[]).find((it) => g.inv.count(it) > 0);
+      if (old) {
+        g.inv.remove(old, 1);
+        g.gun = old;
+      }
+    }
     g.loadEnts(s.ents ?? []);
     g.netsDirty = true;
     return g;

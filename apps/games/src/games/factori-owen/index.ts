@@ -9,7 +9,7 @@ import { RES_NAME, WORLD } from './world';
 import { iconURL } from './icons';
 import { localActions, type Actions } from './actions';
 import { DEFAULT_LOOK, drawPlayer, LOOK_OPTIONS, type PlayerLook } from './art';
-import { cycleWeapon, MAG_SIZE, playerWeapon, throwGrenade, WEAPONS } from './combat';
+import { cycleWeapon, MAG_SIZE, playerWeapon, throwGrenade, unequipGun, WEAPONS } from './combat';
 import { drawSpace } from './space';
 import { Res } from './world';
 import { drillSpeed, reachBonus } from './bonus';
@@ -184,7 +184,20 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const shEl = $('.fo-shield i');
   const gBtn = $('[data-t="grenade"]');
   const weaponEl = $('.fo-weapon');
-  weaponEl.addEventListener('click', () => switchWeapon());
+  weaponEl.addEventListener('click', () => {
+    // the gun slot: click to take the gun out (click a gun in your inventory to put one in)
+    if (!game.gun) {
+      game.toast('Click a gun in your inventory (E) to put it in your gun slot');
+      return;
+    }
+    const name = ITEMS[game.gun].name;
+    if (unequipGun(game)) {
+      game.toast(`${name} back in your inventory`);
+      sfx.click();
+      panelDirty = true;
+    } else game.toast('No room in your inventory');
+    lastHud = '';
+  });
   const spaceBtn = $('[data-btn="space"]');
   const mpEl = $('.fo-mpstatus');
   const bigMapEl = $('.fo-bigmap');
@@ -1319,16 +1332,20 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const wk = playerWeapon(game);
     const mag = game.cs.pierce ? 'piercing-ammo' : 'owen-ammo';
     const mags = game.inv.count('owen-ammo') + game.inv.count('piercing-ammo');
-    weaponEl.innerHTML = wk === 'rail'
-      ? `<img src="${iconURL('rail-gun')}" alt="">${game.inv.count('rail-ammo')}`
+    const slot = `<b class="fo-wslot${game.gun ? '' : ' empty'}">${game.gun ? `<img src="${iconURL(game.gun)}" alt="">` : 'Pistol'}</b>`;
+    const ammo = wk === 'rail'
+      ? `<img src="${iconURL('rail-ammo')}" alt="">${game.inv.count('rail-ammo')}`
       : wk === 'rocket'
-        ? `<img src="${iconURL('rocket-launcher')}" alt="">${game.inv.count('rocket')}`
+        ? `<img src="${iconURL('rocket')}" alt="">${game.inv.count('rocket')}`
         : wk === 'flame'
-          ? `<img src="${iconURL('flamethrower')}" alt="">${game.cs.flameShots}<span class="fo-sub">+${game.inv.count('flame-ammo')}</span>`
+          ? `<img src="${iconURL('flame-ammo')}" alt="">${game.cs.flameShots}<span class="fo-sub">+${game.inv.count('flame-ammo')}</span>`
           : wk === 'pistol' || wk === 'sniper'
-            ? `<img src="${iconURL(wk === 'sniper' ? 'sniper' : mag)}" alt="">${game.cs.reload > 0 ? '<em>Reloading…</em>' : `${game.pistolRounds}/${MAG_SIZE}`}<span class="fo-sub">+${mags}</span>`
+            ? `<img src="${iconURL(mag)}" alt="">${game.cs.reload > 0 ? '<em>Reloading…</em>' : `${game.pistolRounds}/${MAG_SIZE}`}<span class="fo-sub">+${mags}</span>`
             : `<span class="fo-sub">No ammo</span>`;
-    weaponEl.title = wk ? `${WEAPONS[wk].name}: hold Space to shoot${game.advanced ? ' · X or click to switch' : ''}` : 'Craft Owen bullets';
+    weaponEl.innerHTML = slot + ammo;
+    weaponEl.title = game.gun
+      ? `Gun slot: ${ITEMS[game.gun].name}${wk === 'pistol' ? ' (out of ammo, using your pistol)' : ''}. Hold Space to shoot. Click to take it out.`
+      : 'Gun slot: empty, so you use your pistol. Click a gun in your inventory (E) to put it in.';
     deadEl.hidden = !game.playerDead;
     if (game.playerDead) deadEl.innerHTML = `<h2>${esc(game.killedBy || 'A bug')} got you!</h2><p>Waking up back at the start…</p>`;
     mpEl.hidden = !host && !guest;

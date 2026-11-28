@@ -128,8 +128,6 @@ export function newCombatState() {
     absorb: null as Float32Array | null,
     raidAt: 0,
     raidNest: 0,
-    /** the weapon you picked with X */
-    weapon: null as WeaponId | null,
     flameShots: 0,
     /** the magazine in your gun is red bullets */
     pierce: false,
@@ -302,31 +300,53 @@ function shoot(g: Game, x: number, y: number, t: Target, dmg: number) {
 
 const hasBullets = (g: Game) => g.inv.count('owen-ammo') > 0 || g.inv.count('piercing-ammo') > 0 || g.pistolRounds > 0 || g.cs.reload > 0;
 
-/** Weapons you could fire right now. */
-export function readyWeapons(g: Game): WeaponId[] {
-  const out: WeaponId[] = [];
+/** Guns that go in your gun slot, and the weapon each one fires. */
+export const GUNS: Partial<Record<ItemId, WeaponId>> = {
+  'rail-gun': 'rail', 'sniper': 'sniper', 'rocket-launcher': 'rocket', 'flamethrower': 'flame',
+};
+export const isGun = (item: ItemId) => !!GUNS[item];
+
+/** Put a gun from your inventory in your gun slot (the one there goes back to your inventory). */
+export function equipGun(g: Game, item: ItemId): boolean {
+  if (!isGun(item) || g.inv.count(item) <= 0 || g.gun === item) return false;
+  g.inv.remove(item, 1);
+  if (g.gun) g.inv.add(g.gun, 1);
+  g.gun = item;
+  return true;
+}
+
+/** Take the gun out of your gun slot and back into your inventory. */
+export function unequipGun(g: Game): boolean {
+  if (!g.gun) return false;
+  if (g.inv.space(g.gun) <= 0) return false;
+  g.inv.add(g.gun, 1);
+  g.gun = null;
+  return true;
+}
+
+function hasAmmo(g: Game, w: WeaponId): boolean {
   const has = (it: ItemId) => g.inv.count(it) > 0;
-  if (has('rail-gun') && has('rail-ammo')) out.push('rail');
-  if (has('rocket-launcher') && has('rocket')) out.push('rocket');
-  if (has('flamethrower') && (has('flame-ammo') || g.cs.flameShots > 0)) out.push('flame');
-  if (has('sniper') && hasBullets(g)) out.push('sniper');
-  if (hasBullets(g)) out.push('pistol');
-  return out;
+  if (w === 'pistol' || w === 'sniper') return hasBullets(g);
+  if (w === 'flame') return has('flame-ammo') || g.cs.flameShots > 0;
+  return has(WEAPONS[w].ammo);
 }
 
+/** The weapon you fire: the gun in your gun slot, or your pistol when the slot is empty or the gun is out of ammo. */
 export function playerWeapon(g: Game): WeaponId | null {
-  const ready = readyWeapons(g);
-  if (g.cs.weapon && ready.includes(g.cs.weapon)) return g.cs.weapon;
-  return ready.find((w) => w === 'rail' || w === 'pistol') ?? ready[0] ?? null;
+  const w = g.gun ? GUNS[g.gun] : undefined;
+  if (w && hasAmmo(g, w)) return w;
+  return hasBullets(g) ? 'pistol' : null;
 }
 
-/** X: switch to the next weapon you can fire. */
+/** X: put the next gun from your inventory in your gun slot (after the last one, the slot empties back to the pistol). */
 export function cycleWeapon(g: Game): WeaponId | null {
-  const ready = readyWeapons(g);
-  if (!ready.length) return null;
-  const cur = playerWeapon(g);
-  g.cs.weapon = ready[(ready.indexOf(cur!) + 1) % ready.length];
-  return g.cs.weapon;
+  const owned = (Object.keys(GUNS) as ItemId[]).filter((it) => it === g.gun || g.inv.count(it) > 0);
+  if (!owned.length) return playerWeapon(g);
+  const order: (ItemId | null)[] = [null, ...owned];
+  const next = order[(order.indexOf(g.gun) + 1) % order.length];
+  if (next) equipGun(g, next);
+  else unequipGun(g);
+  return playerWeapon(g);
 }
 
 /** A cone of fire: burns every bug and nest in front. */
