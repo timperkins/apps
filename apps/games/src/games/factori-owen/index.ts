@@ -707,6 +707,30 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     sfx.pickup();
   }
 
+  /** Hold Z: keep loading the item in your hand into the building under the mouse. */
+  let loadKey = false;
+  function loadHand() {
+    const item = ui.cursor;
+    const t = hoverTile();
+    const e = t ? game.entAt(t[0], t[1]) : null;
+    if (!item || !e || game.playerDead) return;
+    if (Math.hypot(e.cx - game.px, e.cy - game.py) > reach()) {
+      if (frame % 30 === 0) game.toast('Walk closer to load that');
+      return;
+    }
+    if (game.accepts(e, item, true) <= 0) {
+      if (frame % 30 === 0) game.toast(`${ITEMS[e.def.item].name} can't take any more ${ITEMS[item].name.toLowerCase()}`);
+      return;
+    }
+    const slot = game.inv.slots.findIndex((s) => s?.item === item);
+    if (slot < 0) return;
+    if (act.give(e, slot, 1)) {
+      sfx.pickup();
+      panelDirty = true;
+    }
+    if (game.inv.count(item) <= 0) ui.cursor = null;
+  }
+
   const reach = () => BUILD_REACH + reachBonus(game);
 
   /** G: throw a grenade at the mouse (on a phone, at the nearest bug). */
@@ -792,6 +816,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       else if (/^[0-9]$/.test(k)) selectHot((Number(k) + 9) % 10);
     }
     if (k === 'p' && !down) pickKey = false;
+    if (k === 'z') loadKey = down;
     if (k === ' ' || k === 'c') {
       shootKey = down;
       ev.preventDefault();
@@ -808,7 +833,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   window.addEventListener('keyup', ku);
   const blur = () => {
     keys.clear();
-    leftDown = rightDown = shootKey = false;
+    leftDown = rightDown = shootKey = loadKey = false;
   };
   window.addEventListener('blur', blur);
 
@@ -1225,6 +1250,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (cv) drawSpace(cv, game, now / 1000);
     }
     if (pickKey && frame % 3 === 0) pickFromBelt();
+    if (loadKey && frame % 4 === 0) loadHand();
     explore(game, game.px, game.py);
     minimap.draw(game, renderer.others, frame, !bigMapEl.hidden);
 
@@ -1279,7 +1305,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     toastsEl.innerHTML = game.toasts.map((t) => `<div>${esc(t.text)}</div>`).join('');
     handEl.innerHTML = ui.cursor
       ? `<img src="${iconURL(ui.cursor)}" alt=""><span>${ITEMS[ui.cursor].name} × ${game.inv.count(ui.cursor)}</span><em>${
-          touchMode ? 'Tap to build · Turn rotates · Hand to put away' : 'R rotate · Q put away'
+          touchMode ? 'Tap to build · Turn rotates · Hand to put away' : 'R rotate · Q put away · hold Z to load into a building'
         }</em>`
       : hoverInfo(ht, hoverEnt);
     handEl.hidden = !handEl.innerHTML;

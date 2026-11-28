@@ -477,6 +477,7 @@ function helpPanel() {
     <li><kbd>E</kbd> inventory and crafting · <kbd>T</kbd> research tree · <kbd>N</kbd> map · <kbd>Esc</kbd> menu</li>
     <li>Click an item (or press <kbd>1</kbd>–<kbd>0</kbd>) to hold it, then <b>left-click</b> to build. Drag to lay belts.</li>
     <li><kbd>R</kbd> rotates · <kbd>Q</kbd> picks the building under the mouse, or empties your hand</li>
+    <li>Hold <kbd>Z</kbd> with something in your hand to keep loading it into the building under the mouse, like coal into a furnace or ammo into a turret.</li>
     <li><kbd>P</kbd> over a belt picks up the items on it (hold P and sweep to grab more)</li>
     <li>In a building's window, click a slot to take everything, or right-click to take half.</li>
     <li>Left-click a building to open it, then click inventory items to load fuel, ore or ingredients.</li>
