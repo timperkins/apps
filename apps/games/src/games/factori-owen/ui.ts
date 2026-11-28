@@ -6,6 +6,7 @@ import { iconURL } from './icons';
 import { sfx } from './audio';
 import type { Entity, Game } from './sim';
 import type { Actions } from './actions';
+import { equipGun, isGun, playerWeapon, unequipGun, WEAPONS } from './combat';
 import { ARMORS, capacity, equip, EQUIP, gridSize, isArmor, isEquip, shieldMax, takeOff, unequip, wear } from './armor';
 
 export type PanelMode = null | 'inventory' | 'entity' | 'research' | 'menu' | 'help' | 'load' | 'space';
@@ -335,6 +336,16 @@ function techName(g: Game, id: string) {
   return t.infinite ? `${t.name} ${g.level(id) + 1}` : t.name;
 }
 
+function gunPanel(g: Game) {
+  const w = playerWeapon(g);
+  const using = w ? WEAPONS[w].name : 'nothing (no ammo)';
+  const slot = g.gun
+    ? `<div class="fo-slot armor" data-act="ungun" data-tip="item:${g.gun}">${icon(g.gun)}</div>`
+    : `<div class="fo-slot empty armor fo-gunslot"><span>Pistol</span></div>`;
+  return `<h3>Gun</h3><div class="fo-armor">${slot}<div><div class="fo-sub">Shooting with: ${esc(using)}</div></div></div>
+  <p class="fo-note">${g.gun ? 'Click the gun to take it out.' : 'Click a gun in your inventory to put it in. With the slot empty you use your pistol.'}</p>`;
+}
+
 function armorPanel(g: Game) {
   const s = g.suit;
   if (!s.armor) return `<h3>Armor</h3><div class="fo-row"><div class="fo-slot empty armor"></div><span class="fo-sub">No armor on. Research Owen vest to make your first one.</span></div>`;
@@ -488,7 +499,7 @@ function helpPanel() {
   <p><b>Armor:</b> research and craft armor, then click it in your inventory to put it on. There are 5 kinds, each blocking more damage with a bigger personal grid. Fill the grid with equipment: solar panels, batteries and a power core make suit power; the personal laser, energy shield, exo legs and night vision use it. Press <kbd>G</kbd> to throw a grenade at the mouse.</p>
   <p><b>Map:</b> the map in the top right fills in as you explore. Click it or press <kbd>N</kbd> for the whole map.</p>
   <p><b>On a phone:</b> use the stick to walk, tap to build or open, press and hold to mine, and hold Shoot to fire.</p>
-  <p><b>Advanced mode:</b> recipes cost what they do in the big factory games, and you start next to coal, copper, Owen ore and stone, with a pond and an oil field a short walk away. Pipes carry water and oil: an offshore pump on the shore fills them with water for steam engines, and pump jacks on oil patches feed oil refineries, which make heavy and light oil, plastic, sulfur, sulfuric acid and lubricant. Crafters and science labs are 2×2. Your pollution shows as a brown haze, and on the map. Bug nests are twice as far away and only attack when your pollution reaches them, at most once every 3 minutes, unless you raid them. Press <kbd>X</kbd> to switch weapons (gun, sniper, rocket launcher, flamethrower, rail gun). At the end of the research tree: a rocket silo, a space platform with asteroid catchers, crushers and thrusters, and the Great Owen Monument, which needs cryser crystals from deep space.</p>
+  <p><b>Advanced mode:</b> recipes cost what they do in the big factory games, and you start next to coal, copper, Owen ore and stone, with a pond and an oil field a short walk away. Pipes carry water and oil: an offshore pump on the shore fills them with water for steam engines, and pump jacks on oil patches feed oil refineries, which make heavy and light oil, plastic, sulfur, sulfuric acid and lubricant. Crafters and science labs are 2×2. Your pollution shows as a brown haze, and on the map. Bug nests are twice as far away and only attack when your pollution reaches them, at most once every 3 minutes, unless you raid them. Click a gun in your inventory to put it in your gun slot (next to your health bar), and click the slot to take it out. <kbd>X</kbd> swaps in the next gun you carry (sniper, rocket launcher, flamethrower, rail gun). With the slot empty you use your pistol. At the end of the research tree: a rocket silo, a space platform with asteroid catchers, crushers and thrusters, and the Great Owen Monument, which needs cryser crystals from deep space.</p>
   </div><button class="fo-btn" data-act="close">Got it</button>`;
 }
 
@@ -504,7 +515,7 @@ export function renderPanel(el: HTMLElement, ui: UIState) {
       html = `<div class="fo-cols"><section><h3>Inventory <button class="fo-mini" data-act="sort">Sort</button></h3>${inventoryGrid(
         g,
         'hold',
-      )}<p class="fo-note">Click a building to hold it. Click armor to wear it, and grid equipment to put it in your armor.</p></section><section><h3>Crafting</h3>${craftingPanel(ui)}${armorPanel(g)}</section></div>`;
+      )}<p class="fo-note">Click a building to hold it. Click a gun to put it in your gun slot, armor to wear it, and grid equipment to put it in your armor.</p></section><section><h3>Crafting</h3>${craftingPanel(ui)}${gunPanel(g)}${armorPanel(g)}</section></div>`;
       break;
     case 'entity':
       html = entityPanel(ui);
@@ -577,9 +588,17 @@ export function panelAction(ui: UIState, t: HTMLElement, button: number, shift: 
       break;
     }
     case 'unwear': takeOff(g); break;
+    case 'ungun':
+      if (unequipGun(g)) sfx.click();
+      else g.toast('No room in your inventory');
+      break;
     case 'unequip': unequip(g, i); break;
     case 'hold': {
       const s = g.inv.slots[i];
+      if (s && isGun(s.item)) {
+        if (equipGun(g, s.item)) sfx.click();
+        break;
+      }
       if (s && isArmor(s.item)) {
         wear(g, s.item);
         sfx.click();

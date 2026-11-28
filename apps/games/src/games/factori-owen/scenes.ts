@@ -132,7 +132,7 @@ export function buildScene(kind: SceneKind): Scene {
     const t = g.place('gun-turret', OX + x, OY + y, 0);
     if (t) t.input['owen-ammo'] = 50;
   }
-  g.inv.add('rail-gun', 1);
+  g.gun = 'rail-gun';
   g.inv.add('rail-ammo', 40);
   g.inv.add('owen-ammo', 50);
   g.px = OX + 4;
