@@ -41,6 +41,7 @@ const CONTROLS = `
     <div><b>Left click / Space</b> swing your sword</div>
     <div><b>Hold right click</b> draw your bow, let go to shoot</div>
     <div><b>E</b> talk · open · light · pull</div>
+    <div><b>V</b> pick up weapons, arrows, apples and more</div>
     <div><b>Hit a tree</b> for an apple (4 hits chops it down) · <b>H</b> eat an apple</div>
     <div><b>Q</b> switch sword · <b>1-9</b> pick a weapon</div>
     <div><b>I</b> bag · <b>M</b> map · <b>Esc</b> menu</div>
@@ -58,6 +59,7 @@ const game: GameModule = {
           <button data-t="swing" class="big">⚔️</button>
           <button data-t="bow">🏹</button>
           <button data-t="act">E</button>
+          <button data-t="pick">V</button>
           <button data-t="cycle">🔄</button>
           <button data-t="eat">🍎</button>
         </div>
@@ -83,6 +85,7 @@ const game: GameModule = {
     let interactPressed = false;
     let cyclePressed = false;
     let eatPressed = false;
+    let pickPressed = false;
     let mouseRight = false;
     let mouseSwing = false;
     let mouseX = 0, mouseY = 0;
@@ -342,6 +345,7 @@ const game: GameModule = {
       if (e.code === 'KeyE') interactPressed = true;
       if (e.code === 'KeyQ') cyclePressed = true;
       if (e.code === 'KeyH') eatPressed = true;
+      if (e.code === 'KeyV') pickPressed = true;
       if (e.code === 'KeyM') g.showMap = !g.showMap;
       if (e.code === 'KeyI') {
         screen = 'bag';
@@ -432,6 +436,7 @@ const game: GameModule = {
       if (t === 'act') interactPressed = true;
       if (t === 'cycle') cyclePressed = true;
       if (t === 'eat') eatPressed = true;
+      if (t === 'pick') pickPressed = true;
       if (t === 'map') g.showMap = !g.showMap;
       if (t === 'bag') {
         screen = 'bag';
@@ -478,10 +483,10 @@ const game: GameModule = {
           mx, my,
           aimX: aiming ? g.cam.x + (mouseX - rd.w / 2) / rd.z : null,
           aimY: aiming ? g.cam.y + (mouseY - rd.h / 2) / rd.z : null,
-          swing: swingPressed, bowHeld: mouseRight || touchBow || keys.has('ShiftLeft') || keys.has('ShiftRight'), interact: interactPressed, cycle: cyclePressed, eat: eatPressed,
+          swing: swingPressed, bowHeld: mouseRight || touchBow || keys.has('ShiftLeft') || keys.has('ShiftRight'), interact: interactPressed, cycle: cyclePressed, eat: eatPressed, pickup: pickPressed,
           autoAim: touchMode,
         };
-        swingPressed = interactPressed = cyclePressed = eatPressed = mouseSwing = false;
+        swingPressed = interactPressed = cyclePressed = eatPressed = pickPressed = mouseSwing = false;
         g.update(dt, inp);
         if (g.dialog) {
           screen = 'dialog';
@@ -494,7 +499,7 @@ const game: GameModule = {
           render();
         }
       } else if (screen === 'play') {
-        swingPressed = interactPressed = cyclePressed = eatPressed = mouseSwing = false;
+        swingPressed = interactPressed = cyclePressed = eatPressed = pickPressed = mouseSwing = false;
       }
       const showTouch = touchMode && screen === 'play' && !g.cut;
       if (touchEl.hidden === showTouch) touchEl.hidden = !showTouch;

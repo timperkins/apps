@@ -591,7 +591,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
     // hint
     if (g.hint && !g.dialog) {
-      const txt = touch ? g.hint.replace('E:', 'Tap E to') : g.hint;
+      const txt = touch ? g.hint.replace(/\b([EV]):/g, 'Tap $1 to') : g.hint;
       ctx.font = 'bold 15px system-ui, sans-serif';
       const tw = ctx.measureText(txt).width + 24;
       const hy = H2 - (touch ? 200 : 90);

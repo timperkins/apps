@@ -16,6 +16,7 @@ export interface Input {
   interact: boolean; // pressed this frame
   cycle: boolean; // pressed this frame
   eat: boolean; // pressed this frame
+  pickup: boolean; // pressed this frame (V)
   autoAim: boolean;
 }
 
@@ -1027,12 +1028,34 @@ export class Game {
     this.projs = this.projs.filter((pr) => pr.life > 0);
   }
 
-  private updateDrops(dt: number) {
+  private dropName(d: Drop) {
+    switch (d.kind) {
+      case 'weapon': return `${weaponName(d.weapon!)} (${d.weapon!.dmg} damage)`;
+      case 'arrows': return `${d.n ?? 5} arrows`;
+      case 'apple': return 'an apple';
+      case 'moss': return 'glowmoss';
+      case 'compass': return 'the lucky compass';
+      default: return 'it';
+    }
+  }
+  /** Things on the ground are only picked up when you press V. */
+  private updateDrops(dt: number, pick: boolean) {
     const p = this.player;
     this.bagWarnT -= dt;
+    let target: Drop | null = null;
+    let td = 48;
     for (const d of this.drops) {
       d.life -= dt;
-      if (Math.hypot(d.x - p.x, d.y - p.y) > 28) continue;
+      if (d.kind === 'ore' || (d.kind === 'moss' && this.quests.moss.s !== 'active')) continue;
+      const dist = Math.hypot(d.x - p.x, d.y - p.y);
+      if (dist < td) {
+        td = dist;
+        target = d;
+      }
+    }
+    if (target) this.hint = `V: pick up ${this.dropName(target)}` + (this.hint ? ` · ${this.hint}` : '');
+    for (const d of this.drops) {
+      if (!pick || d !== target) continue;
       if (d.kind === 'weapon') {
         if (p.weapons.length >= BAG_SIZE) {
           if (this.bagWarnT <= 0) {
@@ -1605,7 +1628,7 @@ export class Game {
     this.updateKnights(dt);
     this.updateBoss(dt);
     this.updateProjs(dt);
-    this.updateDrops(dt);
+    this.updateDrops(dt, inp.pickup);
     this.checkQuests();
 
     // weapons get better
