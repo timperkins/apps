@@ -51,7 +51,7 @@ export class Bonus {
   honk = 0;
   shake = 0;
   rng = new Rng(4242);
-  fire = 0; // how much of the mansion is burning
+  fire = 0.55; // how much of the mansion is burning (Lenny lit it on level 50)
   driveT = 0;
   said = new Set<string>();
 
@@ -90,8 +90,8 @@ export class Bonus {
           f();
         }
       };
-      once('toss', 0.4, () => this.events.push({ type: 'sfx', name: 'whoosh' }));
-      once('jeff', 1.2, () => this.say('jeff', 'MY HOUSE! My beautiful, beautiful house! My SPOONS!'));
+      once('door', 0.4, () => this.events.push({ type: 'sfx', name: 'gate' }));
+      once('jeff', 1.2, () => this.say('jeff', 'MY HOUSE! My beautiful, beautiful house! My SPOONS! My LIMO!'));
       once('lenny', 3.4, () => this.say('lenny', 'Keys were in the limo, Jeff. Thanks for the ride.'));
       if (this.t > 5.6 || (input.action && this.t > 1.5)) {
         this.phase = 'drive';
@@ -417,25 +417,12 @@ export class Bonus {
       }
     }
 
-    // Jeff on the steps during the intro, Lenny tossing the candelabra
+    // Jeff on the steps during the intro, Lenny climbing into the limo
     if (this.phase === 'intro') {
       const bob = Math.sin(t * 20) * (t > 1 ? 1.5 : 0);
       ctx.drawImage(jeffSprite(4, 'down', 0), W / 2 - 60 + bob, y0 + 232, 32, 32);
       if (this.t < 4.2) {
         ctx.drawImage(lennySprite(6, 'up', 0, false, 2), W / 2 + 10, y0 + 250, 32, 32);
-        if (this.t < 0.9) {
-          // the candelabra in flight
-          const k = this.t / 0.9;
-          const cx = W / 2 + 26 - k * 10;
-          const cy = y0 + 250 - k * 50 - Math.sin(k * Math.PI) * 40;
-          ctx.fillStyle = '#c0a040';
-          ctx.fillRect(cx - 5, cy, 10, 2);
-          ctx.fillRect(cx - 1, cy, 2, 6);
-          ctx.fillStyle = '#ffcf5a';
-          ctx.fillRect(cx - 5, cy - 3, 2, 3);
-          ctx.fillRect(cx - 1, cy - 3, 2, 3);
-          ctx.fillRect(cx + 3, cy - 3, 2, 3);
-        }
       }
     }
   }

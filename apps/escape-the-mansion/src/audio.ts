@@ -1,3 +1,4 @@
+import { themeFor, type Track } from './themes';
 // Synthesised sound effects, plus the music tracks (mp3s in public/music).
 
 let ac: AudioContext | null = null;
@@ -25,12 +26,15 @@ export function setMuted(m: boolean) {
 
 // ---------------------------------------------------------------- music
 
-export type Track = 'main' | 'loop' | 'hall' | 'manor';
+export type { Track };
 const TRACK_FILES: Record<Track, string> = {
-  main: 'music/main-theme.mp3', // "Escape Mansion 3": opening, level 50 and the getaway
-  loop: 'music/mansion-escape-2.mp3', // "Mansion Escape2": after level 5, on a loop
-  hall: 'music/levels-15-25.mp3',
-  manor: 'music/levels-26-36.mp3',
+  main: 'music/main-theme.mp3', // "Escape Mansion 3": title, levels 1-6, 46-50 and the getaway
+  loop: 'music/mansion-escape-2.mp3', // "Mansion Escape2": levels 7-9, then in the rotation
+  grand: 'music/grand-hall.mp3',
+  high: 'music/high.mp3',
+  kitchen: 'music/kitchen.mp3',
+  late: 'music/late-level.mp3',
+  library: 'music/library.mp3',
 };
 const tracks: Partial<Record<Track, HTMLAudioElement>> = {};
 const missing = new Set<Track>();
@@ -109,11 +113,9 @@ export function resumeMusic() {
   }
 }
 
+/** Each location has its own track, so the music changes whenever the location does. */
 export function trackForLevel(level: number): Track {
-  if (level <= 5 || level >= 50) return 'main';
-  if (level >= 15 && level <= 25) return 'hall';
-  if (level >= 26 && level <= 36) return 'manor';
-  return 'loop';
+  return themeFor(level).track;
 }
 export const isMuted = () => muted;
 
@@ -260,6 +262,51 @@ export function sfx(name: string) {
       break;
     case 'click':
       tone(800, 0.04, 'square', 0.1);
+      break;
+    // smashing decorations
+    case 'shatter':
+      noise(0.45, 0.32, 5200, 1.5);
+      tone(2800 + Math.random() * 600, 0.22, 'triangle', 0.08, 400);
+      tone(3600, 0.2, 'triangle', 0.06, -300, 0.06);
+      tone(2200, 0.18, 'triangle', 0.05, 200, 0.13);
+      break;
+    case 'crash':
+      noise(0.25, 0.38, 700, 1.2);
+      tone(140, 0.2, 'square', 0.16, -60);
+      noise(0.12, 0.25, 1600, 2, 0.12);
+      break;
+    case 'crumble':
+      noise(0.5, 0.35, 350, 0.8, 0, 'lowpass');
+      noise(0.2, 0.2, 1200, 1.5, 0.1);
+      tone(80, 0.3, 'sine', 0.3, -30);
+      break;
+    case 'thump':
+      noise(0.18, 0.35, 250, 1, 0, 'lowpass');
+      tone(90, 0.15, 'sine', 0.25, -40);
+      break;
+    case 'rumble':
+      noise(1.1, 0.35, 160, 0.7, 0, 'lowpass');
+      tone(45, 1.1, 'sawtooth', 0.12, -10);
+      break;
+    case 'fire':
+      noise(2, 0.3, 600, 0.4, 0.1, 'lowpass');
+      for (let i = 0; i < 8; i++) noise(0.05, 0.15, 3000, 2, 0.2 + Math.random() * 1.6);
+      break;
+    // music room instruments: each plays a little phrase
+    case 'play-harp':
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.5, 'triangle', 0.1, 0, i * 0.07));
+      break;
+    case 'play-cello':
+      [131, 165, 196, 147].forEach((f, i) => tone(f, 0.45, 'sawtooth', 0.1, 0, i * 0.3));
+      break;
+    case 'play-drum':
+      [0, 0.15, 0.3, 0.38, 0.46, 0.7].forEach((d, i) => {
+        tone(i === 5 ? 70 : 110, 0.18, 'sine', 0.35, -50, d);
+        noise(0.08, 0.2, 900, 1, d);
+      });
+      break;
+    case 'play-piano':
+      [[262, 330, 392], [294, 370, 440], [330, 415, 494]].forEach((ch, i) => ch.forEach((f) => tone(f, 0.6, 'triangle', 0.07, 0, i * 0.28)));
       break;
     case 'blip':
       tone(300 + Math.random() * 60, 0.03, 'square', 0.04);

@@ -4,7 +4,8 @@ import { isWall, type LevelData, type Pt } from './level';
 import { Rng } from './rng';
 import { dogSprite, guardSprite, itemSprite, jeffSprite, lennyPose, lennySprite, type Dir } from './sprites';
 import { TILE, themeFor, type Theme } from './themes';
-import { drawProp, GLOWING } from './props';
+import { drawInstrument, drawProp, drawTorchStand, GLOWING, INSTRUMENT_COLOR, TOPPLES } from './props';
+import type { PropState } from './game';
 
 const T = TILE;
 const FONT = '"VT323", ui-monospace, monospace';
@@ -29,6 +30,10 @@ export class Renderer {
   explored: Uint8Array | null = null;
   view: View = { cssW: 1, cssH: 1, dpr: 1, scale: 2, camX: 0, camY: 0 };
   mini: HTMLCanvasElement;
+  private gridRev = -1;
+  private propArt = new Map<PropState, HTMLCanvasElement>();
+  private propArtFor: PropState[] | null = null;
+  private torchArt: HTMLCanvasElement | null = null;
 
   constructor(cv: HTMLCanvasElement) {
     this.cv = cv;
@@ -57,6 +62,8 @@ export class Renderer {
     this.level = L;
     this.theme = themeFor(L.level);
     this.staticLayer = buildStatic(L, this.theme);
+    this.gridRev = -1;
+    this.propArtFor = null;
     this.explored = new Uint8Array(L.w * L.h);
     this.mini.width = L.w;
     this.mini.height = L.h;
@@ -67,6 +74,12 @@ export class Renderer {
   draw(g: Game, t: number) {
     const L = g.L;
     if (this.level !== L) this.setLevel(L);
+    // walls opened (or closed again) since the map was painted
+    if (this.gridRev !== g.gridRev) {
+      if (this.gridRev !== -1) this.staticLayer = buildStatic(L, this.theme!);
+      this.gridRev = g.gridRev;
+    }
+    if (this.propArtFor !== g.props) this.paintProps(g);
     const theme = this.theme!;
     const ctx = this.ctx;
     const v = this.view;
@@ -101,6 +114,9 @@ export class Renderer {
     const sh = Math.min(L.h * T - sy, Math.ceil(vh) + 2);
     if (sw > 0 && sh > 0) ctx.drawImage(this.staticLayer!, sx, sy, sw, sh, sx, sy, sw, sh);
 
+    this.drawProps(g);
+    this.drawInstruments(g, t);
+    this.drawTorchStands(g, t);
     this.drawExit(g, t);
     this.drawSpikes(g);
     this.drawCones(g);
@@ -121,10 +137,13 @@ export class Renderer {
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.draw();
 
+    this.drawDebris(g);
     this.drawProjectiles(g);
     this.drawClouds(g, t);
     this.drawRings(g);
     this.drawLighting(g, t);
+    this.drawFire(g, t);
+    this.drawNotes(g, t);
     this.drawPoofs(g);
     this.drawIcons(g, t);
     this.drawPopups(g);
@@ -134,6 +153,179 @@ export class Renderer {
 
   // ---------------------------------------------------------------- pieces
 
+  // ---------------------------------------------------------------- props, instruments, fire
+
+  /** Each prop gets its own painted sprite, so it can be smashed later. */
+  private paintProps(g: Game) {
+    this.propArt.clear();
+    const rng = new Rng(g.L.seed + 77);
+    for (const pr of g.props) {
+      const cv = document.createElement('canvas');
+      cv.width = T;
+      cv.height = T;
+      drawProp(cv.getContext('2d')!, pr.kind, rng);
+      this.propArt.set(pr, cv);
+    }
+    this.propArtFor = g.props;
+  }
+
+  private drawProps(g: Game) {
+    const ctx = this.ctx;
+    for (const pr of g.props) {
+      const art = this.propArt.get(pr);
+      if (!art) continue;
+      const x = pr.x * T;
+      const y = pr.y * T;
+      if (!pr.broken) {
+        ctx.drawImage(art, x, y);
+        continue;
+      }
+      // a dark scuff where it stood
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(x + 16, y + 26, 10, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (TOPPLES.has(pr.kind)) {
+        // tips over onto its side, with a little bounce
+        const k = Math.min(1, pr.t / 0.35);
+        const ang = pr.dir * (Math.PI / 2) * (k * k) + (k === 1 ? Math.sin(Math.min(pr.t - 0.35, 0.3) * 30) * 0.06 * Math.max(0, 1 - (pr.t - 0.35) * 3) : 0);
+        ctx.save();
+        ctx.translate(x + 16 + pr.dir * 4, y + 28);
+        ctx.rotate(ang);
+        ctx.globalAlpha = 0.95;
+        ctx.drawImage(art, -16, -28);
+        ctx.restore();
+      }
+    }
+  }
+
+  private drawDebris(g: Game) {
+    const ctx = this.ctx;
+    for (const d of g.debris) {
+      const art = this.propArt.get(d.prop);
+      if (!art) continue;
+      if (d.z > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(d.x - 2, d.y, 4, 1);
+      }
+      ctx.save();
+      ctx.translate(d.x, d.y - d.z);
+      ctx.rotate(d.rot);
+      ctx.drawImage(art, d.sx * 4, d.sy * 3, 4, 4, -2, -2, 4, 4);
+      ctx.restore();
+    }
+  }
+
+  private instrumentArt = new Map<string, HTMLCanvasElement>();
+  private drawInstruments(g: Game, t: number) {
+    const ctx = this.ctx;
+    for (const ins of g.instruments) {
+      const key = ins.kind + (ins.played ? 1 : 0);
+      let art = this.instrumentArt.get(key);
+      if (!art) {
+        art = document.createElement('canvas');
+        art.width = T;
+        art.height = T;
+        drawInstrument(art.getContext('2d')!, ins.kind, ins.played);
+        this.instrumentArt.set(key, art);
+      }
+      const wob = ins.played && ins.t < 1 ? Math.sin(ins.t * 40) * (1 - ins.t) * 1.5 : 0;
+      ctx.drawImage(art, ins.x * T + wob, ins.y * T);
+      const col = INSTRUMENT_COLOR[ins.kind];
+      if (!ins.played) {
+        // a faint glowing note marks the instrument and the wall it opens
+        const a = 0.35 + 0.3 * Math.sin(t * 3 + ins.x);
+        ctx.globalAlpha = a;
+        noteGlyph(ctx, ins.x * T + 26, ins.y * T + 4 + Math.sin(t * 2) * 2, col);
+        for (const w of ins.wall) noteGlyph(ctx, w.x * T + 14, w.y * T + 12, col);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  private drawNotes(g: Game, t: number) {
+    const ctx = this.ctx;
+    for (const n of g.notes) {
+      if (n.t < 0) continue;
+      ctx.globalAlpha = Math.max(0, 1 - n.t / 1.6);
+      noteGlyph(ctx, n.x + Math.sin(n.t * 6 + n.x) * 4, n.y - n.t * 30, n.color);
+    }
+    ctx.globalAlpha = 1;
+    void t;
+  }
+
+  private drawTorchStands(g: Game, t: number) {
+    const L = g.L;
+    if (!L.torches.length) return;
+    const ctx = this.ctx;
+    if (!this.torchArt) {
+      this.torchArt = document.createElement('canvas');
+      this.torchArt.width = T;
+      this.torchArt.height = T;
+      drawTorchStand(this.torchArt.getContext('2d')!);
+    }
+    L.torches.forEach((tp, i) => {
+      const x = tp.x * T;
+      const y = tp.y * T;
+      if (!g.torchesDown[i]) {
+        ctx.drawImage(this.torchArt!, x, y);
+        // a beckoning flicker so the player knows to go for it
+        const by = y - 8 + Math.sin(t * 4 + i) * 2;
+        ctx.fillStyle = '#ffb04d';
+        ctx.beginPath();
+        ctx.moveTo(x + 16, by + 6);
+        ctx.lineTo(x + 12, by);
+        ctx.lineTo(x + 20, by);
+        ctx.fill();
+      } else {
+        ctx.save();
+        ctx.translate(x + 16, y + 28);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(this.torchArt!, -16, -28);
+        ctx.restore();
+      }
+    });
+  }
+
+  /** Finale: flames climb the mansion walls, spreading out from the fallen torch. */
+  private drawFire(g: Game, t: number) {
+    const f = g.fire;
+    if (!f) return;
+    const ctx = this.ctx;
+    const L = g.L;
+    const reach = Math.min(40, 1.5 + f.t * 4) * T;
+    const v = this.view;
+    const x0 = Math.max(0, Math.floor(v.camX / T) - 1);
+    const y0 = Math.max(0, Math.floor(v.camY / T) - 1);
+    const x1 = Math.min(L.w - 1, Math.ceil((v.camX + v.cssW / v.scale) / T) + 1);
+    const y1 = Math.min(L.h - 2, Math.ceil((v.camY + v.cssH / v.scale) / T) + 1);
+    for (let ty = y0; ty <= y1; ty++)
+      for (let tx = x0; tx <= x1; tx++) {
+        if (!isWall(L, tx, ty) || isWall(L, tx, ty + 1)) continue;
+        const cx = (tx + 0.5) * T;
+        const cy = (ty + 0.7) * T;
+        const d = Math.hypot(cx - f.x, cy - f.y);
+        if (d > reach) continue;
+        const grow = Math.min(1, (reach - d) / (T * 3));
+        flames(ctx, tx * T, ty * T + T, grow, t + tx * 1.7 + ty * 0.9);
+      }
+    // the whole scene glows orange
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = `rgba(255,110,30,${Math.min(0.35, f.t * 0.08) + Math.sin(t * 9) * 0.03})`;
+    ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+    ctx.restore();
+    // embers drift up
+    for (let i = 0; i < 24; i++) {
+      const life = (t * 0.35 + i * 0.137) % 1;
+      const ex = v.camX + ((i * 97.3 + Math.sin(t + i) * 20) % (v.cssW / v.scale));
+      const ey = v.camY + v.cssH / v.scale - life * (v.cssH / v.scale) * 1.1;
+      ctx.fillStyle = i % 3 ? '#ffb04d' : '#ff6a1a';
+      ctx.fillRect(ex, ey, 2, 2);
+    }
+  }
+
   private drawExit(g: Game, t: number) {
     const ctx = this.ctx;
     const L = g.L;
@@ -141,7 +333,9 @@ export class Renderer {
     const y = L.exitTile.y * T;
     const pulse = 0.5 + 0.5 * Math.sin(t * 3);
     const th = this.theme!;
-    if (th.lightKind === 'moon' && L.level >= 46) {
+    if (L.final) {
+      drawLimo(ctx, x, y, t, !!g.fire);
+    } else if (th.lightKind === 'moon' && L.level >= 46) {
       // the front gate
       ctx.fillStyle = '#1a1a1a';
       ctx.fillRect(x + 4, y + 6, 56, 54);
@@ -312,7 +506,9 @@ export class Renderer {
     // nervous shiver when something is onto him (fades as he gains confidence)
     const shiver = p.danger > 0.3 && g.stage <= 2 ? (Math.random() - 0.5) * (2.2 - g.stage * 0.7) : 0;
     const bob = 0;
-    const spr = lennySprite(g.stage, dir, frame, twitch, pose);
+    let spr = lennySprite(g.stage, dir, frame, twitch, pose);
+    // in Jeff's bathrobe, with a flicker as it's about to run out
+    if (p.disguise > 0 && (p.disguise > 2 || Math.floor(t * 8) % 2)) spr = robed(spr);
     drawSprite(ctx, spr, p.x + shiver, p.y + 6 + bob, p.face === 'left');
     if (p.danger > 0.4 && g.stage <= 2) {
       ctx.fillStyle = '#8fd0ff';
@@ -411,14 +607,19 @@ export class Renderer {
     const ctx = this.ctx;
     for (const c of g.clouds) {
       const life = Math.min(1, c.t * 3, (c.max - c.t) * 1.5 + 0.2);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + t * 0.3;
-        const r = c.r * 0.55 * life;
-        ctx.fillStyle = `rgba(${170 + i * 4},${170 + i * 4},${180 + i * 3},${0.55 * life})`;
+      const R = c.r * life;
+      // a dense core and two rings of billowing puffs that fill the whole area that hides Lenny
+      const puffs: [number, number, number][] = [[0, 0, 0.55]];
+      for (let i = 0; i < 8; i++) puffs.push([(i / 8) * Math.PI * 2 + t * 0.25, 0.45, 0.42]);
+      for (let i = 0; i < 12; i++) puffs.push([(i / 12) * Math.PI * 2 - t * 0.18, 0.78, 0.3]);
+      puffs.forEach(([a, d, sz], i) => {
+        const wob = 1 + 0.06 * Math.sin(t * 2 + i);
+        const shade = 168 + (i % 5) * 8;
+        ctx.fillStyle = `rgba(${shade},${shade},${shade + 10},${0.6 * life})`;
         ctx.beginPath();
-        ctx.arc(c.x + Math.cos(a) * r * 0.7, c.y + Math.sin(a) * r * 0.5, r * 0.8, 0, Math.PI * 2);
+        ctx.ellipse(c.x + Math.cos(a) * R * d, c.y + Math.sin(a) * R * d * 0.8, R * sz * wob, R * sz * 0.85 * wob, 0, 0, Math.PI * 2);
         ctx.fill();
-      }
+      });
     }
   }
 
@@ -482,7 +683,14 @@ export class Renderer {
       glow((l.x + 0.5) * T, (l.y + 1.2) * T, 3.4 * T * flick, 0.95);
     }
     glow(L.exit.x, L.exit.y, 2.2 * T, 0.9);
-    for (const pr of L.props) if (GLOWING[pr.kind]) glow((pr.x + 0.5) * T, (pr.y + 0.4) * T, 1.6 * T, 0.7);
+    for (const pr of g.props) if (GLOWING[pr.kind] && !pr.broken) glow((pr.x + 0.5) * T, (pr.y + 0.4) * T, 1.6 * T, 0.7);
+    for (const tp of L.torches) glow((tp.x + 0.5) * T, (tp.y + 0.2) * T, 2.6 * T, 0.9);
+    if (g.fire) {
+      const reach = Math.min(40, 1.5 + g.fire.t * 4) * T;
+      glow(g.fire.x, g.fire.y, reach * 0.9, 0.85);
+      glow(g.p.x, g.p.y, 4 * T, 0.6);
+    }
+    for (const ins of g.instruments) if (!ins.played) glow((ins.x + 0.5) * T, (ins.y + 0.5) * T, 1.2 * T, 0.45);
     for (const it of g.items) glow(it.x, it.y, 0.7 * T, 0.5);
     for (const l of g.lasers) if (l.on) glow((l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2, 1.3 * T, 0.6);
     // guards' lanterns light up what they see
@@ -520,6 +728,12 @@ export class Renderer {
 
     // torch flames are drawn above the darkness so they glow
     for (const l of L.lights) this.drawLight(l, t, th);
+    L.torches.forEach((tp, i) => {
+      const fx = (tp.x + 0.5) * T;
+      const fy = tp.y * T + 4;
+      if (!g.torchesDown[i]) flame(this.ctx, fx, fy, 1.4, t + i);
+      else flame(this.ctx, fx + 22, fy + 24, 1, t + i);
+    });
     // the armoured guards' red eyes glow in the dark
     const c2 = this.ctx;
     for (const gd of g.guards) {
@@ -710,15 +924,22 @@ function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
     paint(t.getContext('2d')!);
     return t;
   };
-  const floors = [0, 1, 2, 0, 1].map((v) => mk((c) => th.floor(c, rng, v)));
+  const floors = [0, 1, 0, 1, 0, 1, 0, 1, 2].map((v) => mk((c) => th.floor(c, rng, v)));
   const tops = [0, 1].map(() => mk((c) => th.wallTop(c, rng)));
   const faces = [0, 0, 0, 1, 0, 2].map((v) => mk((c) => th.wallFace(c, rng, v)));
+  // per-tile choices come from a hash, so opening a wall doesn't reshuffle the rest of the map
+  const hash = (x: number, y: number, k: number) => {
+    let h = (x * 374761393 + y * 668265263 + L.seed * 1442695 + k * 2654435761) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const pick = <V,>(arr: V[], x: number, y: number, k: number) => arr[Math.floor(hash(x, y, k) * arr.length)];
   for (let y = 0; y < L.h; y++)
     for (let x = 0; x < L.w; x++) {
       const wall = isWall(L, x, y);
-      if (!wall) ctx.drawImage(floors[rng.int(0, floors.length - 1)], x * T, y * T);
-      else if (!isWall(L, x, y + 1) && y + 1 < L.h) ctx.drawImage(faces[rng.int(0, faces.length - 1)], x * T, y * T);
-      else ctx.drawImage(tops[rng.int(0, tops.length - 1)], x * T, y * T);
+      if (!wall) ctx.drawImage(pick(floors, x, y, 1), x * T, y * T);
+      else if (!isWall(L, x, y + 1) && y + 1 < L.h) ctx.drawImage(pick(faces, x, y, 2), x * T, y * T);
+      else ctx.drawImage(pick(tops, x, y, 3), x * T, y * T);
     }
   // wall tops: darken them and add a lit rim so the maze reads clearly in the dark
   const FACE_TOP = 9;
@@ -749,12 +970,13 @@ function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
       }
     }
   for (const d of L.decor) {
+    if (isWall(L, d.x, d.y)) continue;
     ctx.save();
     ctx.translate(d.x * T, d.y * T);
     th.decor(ctx, rng);
     ctx.restore();
   }
-  const indoor = L.level <= 40;
+  const indoor = th.zone === 'underground' || th.zone === 'mansion';
   for (let y = 1; y < L.h; y++)
     for (let x = 0; x < L.w; x++) {
       if (!isWall(L, x, y) || isWall(L, x, y + 1) || y + 1 >= L.h) continue;
@@ -762,17 +984,11 @@ function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(x * T, y * T + T - 3, T, 3);
       // cobwebs in the corners indoors
-      if (indoor && rng.chance(0.12)) {
-        const left = isWall(L, x - 1, y) && !isWall(L, x - 1, y + 1) ? rng.chance(0.5) : true;
+      if (indoor && hash(x, y, 4) < 0.12) {
+        const left = isWall(L, x - 1, y) && !isWall(L, x - 1, y + 1) ? hash(x, y, 5) < 0.5 : true;
         cobweb(ctx, x * T + (left ? 0 : T), (y + 1) * T, left ? 1 : -1);
       }
     }
-  for (const p of L.props) {
-    ctx.save();
-    ctx.translate(p.x * T, p.y * T);
-    drawProp(ctx, p.kind, rng);
-    ctx.restore();
-  }
   return cv;
 }
 
@@ -867,3 +1083,143 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[
   if (cur) out.push(cur);
   return out;
 }
+
+/** A small eighth note, for instruments and their secret walls. */
+function noteGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
+  ctx.fillStyle = '#111';
+  ctx.fillRect(x - 1, y + 4, 5, 4);
+  ctx.fillRect(x + 2, y - 3, 2, 9);
+  ctx.fillRect(x + 2, y - 3, 5, 3);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y + 5, 3, 2);
+  ctx.fillRect(x + 3, y - 2, 1, 8);
+  ctx.fillRect(x + 3, y - 2, 3, 1);
+}
+
+/** One flickering flame, base at (x, y). */
+function flame(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, t: number) {
+  const f = Math.sin(t * 12) * 1.5;
+  ctx.fillStyle = '#b3201c';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 4 * size, 5 * size, (8 + f) * size, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff7a1a';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 3 * size, 4 * size, (6 + f) * size, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd24a';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 1.5 * size, 2 * size, (3.5 + f * 0.5) * size, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A row of flames licking up a wall face. */
+function flames(ctx: CanvasRenderingContext2D, x: number, y: number, grow: number, t: number) {
+  for (let i = 0; i < 3; i++) {
+    const h = (14 + 8 * Math.sin(t * 7 + i * 2.1) + 6 * Math.sin(t * 13 + i)) * grow;
+    const fx = x + 5 + i * 11;
+    ctx.fillStyle = '#b3201c';
+    ctx.beginPath();
+    ctx.moveTo(fx - 6, y);
+    ctx.quadraticCurveTo(fx - 4, y - h * 0.6, fx + Math.sin(t * 5 + i) * 3, y - h);
+    ctx.quadraticCurveTo(fx + 4, y - h * 0.6, fx + 6, y);
+    ctx.fill();
+    ctx.fillStyle = '#ff7a1a';
+    ctx.beginPath();
+    ctx.moveTo(fx - 4, y);
+    ctx.quadraticCurveTo(fx - 2, y - h * 0.45, fx + Math.sin(t * 5 + i) * 2, y - h * 0.75);
+    ctx.quadraticCurveTo(fx + 2, y - h * 0.45, fx + 4, y);
+    ctx.fill();
+    ctx.fillStyle = '#ffd24a';
+    ctx.beginPath();
+    ctx.ellipse(fx, y - 3, 2.5, h * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(20,10,5,0.35)'; // scorch
+  ctx.fillRect(x, y - 3, T, 3);
+}
+
+/** Jeff's limo, parked in the 2x2 exit cell, facing right. */
+function drawLimo(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, ready: boolean) {
+  const cx = x + 32;
+  const cy = y + 36;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 14, 32, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#050505';
+  ctx.fillRect(cx - 31, cy - 9, 62, 22);
+  ctx.fillStyle = '#16161a';
+  ctx.fillRect(cx - 30, cy - 8, 60, 20);
+  ctx.fillStyle = '#2a2a32';
+  ctx.fillRect(cx - 30, cy - 8, 60, 3);
+  ctx.fillStyle = '#0a0a0c';
+  ctx.fillRect(cx - 22, cy - 16, 40, 9); // roof
+  ctx.fillStyle = '#3a4a5a';
+  for (let i = 0; i < 4; i++) ctx.fillRect(cx - 20 + i * 10, cy - 14, 8, 6); // tinted windows
+  ctx.fillStyle = '#c8a040';
+  ctx.fillRect(cx - 30, cy + 2, 60, 1); // gold pinstripe
+  ctx.fillStyle = '#e8e8f0';
+  ctx.fillRect(cx + 27, cy - 4, 3, 3); // headlight
+  ctx.fillStyle = '#b3201c';
+  ctx.fillRect(cx - 30, cy - 4, 2, 3);
+  for (const wx of [cx - 20, cx + 18]) {
+    ctx.fillStyle = '#050505';
+    ctx.beginPath();
+    ctx.arc(wx, cy + 12, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8a8a92';
+    ctx.beginPath();
+    ctx.arc(wx, cy + 12, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (ready) {
+    // door open and waiting
+    ctx.fillStyle = `rgba(255,230,150,${0.5 + 0.3 * Math.sin(t * 6)})`;
+    ctx.fillRect(cx - 4, cy - 6, 10, 14);
+  }
+}
+
+const robeCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** Lenny's sprite with his shirt and trousers recoloured as Jeff's burgundy bathrobe. */
+function robed(spr: HTMLCanvasElement): HTMLCanvasElement {
+  const hit = robeCache.get(spr);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = spr.width;
+  cv.height = spr.height;
+  const c = cv.getContext('2d')!;
+  c.drawImage(spr, 0, 0);
+  const img = c.getImageData(0, 0, cv.width, cv.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i];
+    const gg = d[i + 1];
+    const b = d[i + 2];
+    const grey = Math.abs(r - gg) < 14 && Math.abs(gg - b) < 14 && r > 120 && r < 235;
+    const teal = b > r + 30 && gg > r + 30;
+    if (grey || teal) {
+      const k = (grey ? r : gg) / 190;
+      d[i] = Math.min(255, 128 * k);
+      d[i + 1] = Math.min(255, 26 * k);
+      d[i + 2] = Math.min(255, 54 * k);
+    }
+  }
+  // gold trim where the robe meets the outline
+  for (let y = 1; y < cv.height - 1; y++)
+    for (let x = 1; x < cv.width - 1; x++) {
+      const i = (y * cv.width + x) * 4;
+      if (!(d[i] > 70 && d[i + 1] < 40 && d[i + 2] < 80 && d[i + 2] > 20)) continue;
+      const below = ((y + 1) * cv.width + x) * 4;
+      if (d[below + 3] && d[below] < 50 && d[below + 1] < 50 && d[below + 2] < 50) {
+        d[i] = 216;
+        d[i + 1] = 176;
+        d[i + 2] = 64;
+      }
+    }
+  c.putImageData(img, 0, 0);
+  robeCache.set(spr, cv);
+  return cv;
+}
+

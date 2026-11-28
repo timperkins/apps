@@ -8,10 +8,6 @@ import { lennyPose, lennyStage } from '../src/sprites';
 import { Bonus } from '../src/bonus';
 
 describe('feedback round 1', () => {
-  it('plays the right music per level', () => {
-    expect([1, 5, 6, 14, 15, 25, 26, 36, 37, 49, 50].map(trackForLevel)).toEqual(['main', 'main', 'loop', 'loop', 'hall', 'hall', 'manor', 'manor', 'loop', 'loop', 'main']);
-  });
-
   it('keeps Lenny terrified until level 20, then changes step by step', () => {
     expect(lennyStage(1)).toBe(0);
     expect(lennyStage(20)).toBe(0);

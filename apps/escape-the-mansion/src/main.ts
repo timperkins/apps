@@ -260,10 +260,16 @@ function tutorial(n: number): string | null {
       return 'Each level-up lets you pick a powerup. Some change what you find lying around.';
     case 11:
       return 'Wind-up toys rattle for a while and keep guards busy.';
+    case 8:
+      return "Smoke bombs make a big cloud. Inside it, nobody can see you or catch you. Keep an eye out for Jeff's spare bathrobe too.";
     case 14:
       return 'Security cameras! Stay out of their sweep, or crack one with a rock.';
+    case 16:
+      return "Lenny's had enough of this place. Walk into the decorations to knock them over and smash them. Just for fun.";
+    case 34:
+      return 'Play the dusty instruments: each one opens a secret passage through the wall marked with its note.';
     case 50:
-      return 'Jeff is coming for you himself. A rock will slow him down. Reach the gate!';
+      return 'Jeff is chasing you himself! Knock over one of the standing torches to set the mansion alight, then get to the limo.';
   }
   return null;
 }
@@ -630,7 +636,7 @@ function showEnding() {
   for (let x = 20; x < 150; x += 8) c.fillRect(x, 40, 3, 72);
   c.fillRect(16, 56, 136, 3);
   // Jeff, defeated, by the gate; Lenny walking away
-  c.drawImage(jeffSprite(4, 'down', 0), 70, 50, 64, 64);
+  c.drawImage(jeffSprite(4, 'down', 0), 70, 50, 64, 64); // in his singed bathrobe
   c.drawImage(lennySprite(4, 'side', 1, false), 200, 46, 64, 64);
   const loot = bonusResult ? ` He drove off in Jeff's limo with ${bonusResult.coins} of Jeff's gold coins and left the mansion in flames.` : '';
   $('endingText').innerHTML = `<b>Jeff:</b> “${ENDING.jeff}”<br><br><b>Lenny:</b> “${ENDING.lenny}”<br><br>Lenny escaped the mansion.${loot} Lv ${save.plevel}.`;

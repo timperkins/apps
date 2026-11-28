@@ -497,130 +497,212 @@ function paintLenny(st: number, dir: Dir, frame: number, twitch: boolean, pose: 
 // ---------------------------------------------------------------- Jeff
 
 /** Jeff's look by frazzle stage: 0 smug and immaculate ... 4 sweating, wild-eyed, tux torn. */
+/**
+ * Jeff, after Tim's "beff jezos" reference: a pale, bald egg of a head with big
+ * ears, a heavy unibrow, a big nose and a very wide grin. He wears a burgundy
+ * bathrobe with gold trim over his tuxedo. st 0..4 goes from smug to frazzled:
+ * the grin tightens, the sweat starts, the robe comes loose and tears.
+ */
+const JS = '#f6d6ca'; // pale skin
+const JD = '#dfb2a2'; // skin shade
+const JE = '#f39a82'; // ears, nose, cheeks
+const JB = '#4e3027'; // unibrow
+const JR = '#6e1430'; // robe
+const JRD = '#4a0c20'; // robe shade
+const JG = '#d8b040'; // gold trim
+const JM = '#8e2a2a'; // mouth
+const JT = '#fbf6ee'; // teeth
+
 function paintJeff(st: number, dir: Dir, frame: number): Painter {
   const p = new Painter(32, 32);
   const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+  const loose = st >= 3; // belt undone, robe hanging open
+  const torn = st >= 4;
 
-  // legs
+  // tux trousers and velvet slippers under the robe
   if (dir === 'side') {
     const fx = frame === 1 ? 2 : frame === 2 ? -2 : 0;
     p.rect(14 - fx, 26, 3, 4, 'X');
     p.rect(14 + fx, 26, 3, 4, 'X');
-    p.rect(14 - fx, 30, 4, 1, 'o');
-    p.rect(14 + fx, 30, 4, 1, 'o');
+    p.rect(14 - fx, 30, 5, 1, JR);
+    p.rect(14 + fx, 30, 5, 1, JR);
   } else {
     p.rect(12, 26 - (frame === 1 ? 1 : 0), 3, 4, 'X');
     p.rect(17, 26 - (frame === 2 ? 1 : 0), 3, 4, 'X');
-    p.rect(12, 30 - (frame === 1 ? 1 : 0), 3, 1, 'o');
-    p.rect(17, 30 - (frame === 2 ? 1 : 0), 3, 1, 'o');
-    p.set(13, 30, 'Y');
+    p.rect(11, 30 - (frame === 1 ? 1 : 0), 4, 1, JR);
+    p.rect(17, 30 - (frame === 2 ? 1 : 0), 4, 1, JR);
+    p.set(12, 30 - (frame === 1 ? 1 : 0), JG);
+    p.set(19, 30 - (frame === 2 ? 1 : 0), JG);
   }
 
-  // torso
+  // body: bathrobe over the tuxedo
   if (dir === 'side') {
-    p.rect(13, 13, 6, 13, 'X');
-    p.rect(17, 14, 2, 6, 'W');
-    p.set(19, 14, 'o');
-    const ax = 14 + swing * 2;
-    p.rect(ax, 14, 2, 10, 'Y');
-    p.rect(ax, 24, 2, 2, 'p');
-  } else {
-    p.rect(10, 13, 12, 13, 'X');
-    if (dir === 'down') {
-      // shirt V and lapels
-      for (let r = 0; r < 7; r++) p.row(13 + r, 13 + Math.floor(r / 2), 18 - Math.floor(r / 2), 'W');
-      p.dots('Y', [[12, 14], [12, 15], [13, 16], [13, 17], [14, 18], [19, 14], [19, 15], [18, 16], [18, 17], [17, 18]]);
-      p.dots('o', [[15, 21], [15, 23]]);
-      // bow tie
-      const tilt = st >= 3 ? 1 : 0;
-      p.row(13 + tilt, 13, 14, 'o');
-      p.row(13, 17, 18, 'o');
-      p.rect(15, 13, 2, 1 + tilt, 'o');
-      if (st >= 2) p.set(16, 20, 'u');
-      if (st >= 4) {
-        // torn tux, untucked shirt
-        p.dots('W', [[11, 25], [12, 25], [20, 24], [20, 25]]);
-        p.dots('o', [[19, 21], [20, 22], [11, 19]]);
-        p.dots('Y', [[20, 21], [11, 18]]);
-      }
-    }
-    // arms
-    p.rect(8, 14 + swing, 2, 10, 'X');
-    p.rect(22, 14 - swing, 2, 10, 'X');
-    p.rect(8, 24 + swing, 2, 2, 'p');
-    p.rect(22, 24 - swing, 2, 2, 'p');
-    if (st >= 4 && dir === 'down') p.dots('p', [[23, 22]]);
-  }
-
-  // head
-  if (dir === 'side') {
-    p.rect(12, 2, 9, 10, 'p');
-    p.rect(11, 4, 11, 6, 'p');
-    p.dots('p', [[22, 7], [22, 8], [21, 10]]); // nose
-    p.rect(12, 12, 6, 1, 'p');
-    p.row(6, 17, 21, 'o'); // brow
-    p.set(19, 7, 'q');
-    p.set(20, 7, st >= 3 ? 'r' : 'o');
-    p.rect(13, 6, 2, 2, 'q'); // ear
-    p.row(10, 18, 20, 'o');
-    if (st <= 1) p.set(21, 9, 'o');
-    if (st >= 2) p.dots('u', [[16, 3], [16, 4]]);
-    if (st >= 3) p.dots('z', [[11, 1], [10, 2], [12, 0]]);
-    p.row(3, 14, 18, 'q');
+    p.rect(11, 14, 9, 13, JR);
+    p.rect(11, 14, 2, 13, JRD);
+    p.rect(18, 14, 2, 9, 'X'); // tux front peeking out
+    p.rect(19, 14, 1, 6, 'W');
+    p.row(14, 17, 19, JG);
+    p.rect(17, 15, 1, 11, JG);
+    if (!loose) p.rect(11, 21, 9, 1, JG);
+    p.row(26, 11, 19, JG);
+    const ax = 13 + swing * 2;
+    p.rect(ax, 15, 4, 8, JR); // wide sleeve
+    p.rect(ax, 23, 4, 1, JG);
+    p.rect(ax + 1, 24, 2, 2, JS);
+    if (torn) p.dots(JRD, [[12, 25], [13, 26], [19, 26]]);
   } else if (dir === 'up') {
-    p.rect(11, 1, 10, 11, 'p');
-    p.rect(10, 3, 12, 7, 'p');
-    p.rect(9, 6, 1, 3, 'p');
-    p.rect(22, 6, 1, 3, 'p');
-    p.rect(12, 12, 8, 1, 'p');
-    p.dots('q', [[12, 9], [13, 10], [19, 10], [20, 9], [14, 4], [15, 4], [16, 4]]);
-    if (st >= 3) p.dots('z', [[9, 3], [8, 4], [22, 3], [23, 2]]);
+    p.rect(9, 14, 14, 13, JR);
+    p.rect(9, 14, 2, 13, JRD);
+    p.rect(15, 15, 2, 11, JRD); // back seam
+    p.row(14, 11, 20, JG); // collar
+    if (!loose) p.rect(9, 21, 14, 1, JG);
+    p.row(26, 9, 22, JG);
+    p.rect(6, 15 + swing, 3, 9, JR);
+    p.rect(23, 15 - swing, 3, 9, JR);
+    p.rect(6, 23 + swing, 3, 1, JG);
+    p.rect(23, 23 - swing, 3, 1, JG);
+    p.rect(7, 24 + swing, 2, 2, JS);
+    p.rect(23, 24 - swing, 2, 2, JS);
   } else {
-    p.rect(11, 1, 10, 11, 'p');
-    p.rect(10, 3, 12, 7, 'p');
-    p.rect(9, 6, 1, 3, 'p');
-    p.rect(22, 6, 1, 3, 'p');
-    p.rect(12, 12, 8, 1, 'p');
-    // shading and sunken cheeks
-    p.rect(20, 3, 1, 8, 'q');
-    p.dots('q', [[12, 10], [19, 10], [13, 8], [18, 8], [13, 3], [14, 3], [17, 3], [18, 3]]);
-    // the unibrow
-    p.row(5, 11, 20, 'o');
-    p.dots('o', [[12, 6], [13, 6], [18, 6], [19, 6]]);
-    if (st >= 3) p.dots('o', [[11, 4], [20, 4]]);
-    // eyes
-    if (st <= 2) {
-      p.dots('W', [[13, 7], [18, 7]]);
-      p.dots('o', [[14, 7], [17, 7]]);
-    } else {
-      p.rect(13, 7, 2, 2, 'W');
-      p.rect(17, 7, 2, 2, 'W');
-      p.dots('i', [[14, 7], [17, 7]]);
-      p.dots('r', [[13, 8], [18, 8]]);
+    // robe body
+    p.rect(9, 14, 14, 13, JR);
+    p.rect(9, 14, 1, 13, JRD);
+    // the open V shows the tux jacket, white shirt and bow tie
+    const v0 = loose ? 11 : 12;
+    for (let r = 0; r < 8; r++) {
+      const half = Math.max(0, 4 - Math.floor(r / 2)) + (loose ? 1 : 0);
+      p.row(14 + r, 16 - half, 15 + half, 'X');
     }
-    // nose
-    p.dots('q', [[15, 8], [16, 9], [15, 9]]);
-    // mouth
-    if (st <= 1) {
-      p.row(10, 13, 17, 'o'); // smug smirk
-      p.dots('o', [[18, 9]]);
-    } else if (st === 2) {
-      p.row(10, 13, 18, 'o');
-    } else if (st === 3) {
-      p.row(10, 14, 17, 'o');
-      p.dots('o', [[13, 11], [18, 11]]);
-    } else {
-      p.row(10, 13, 18, 'o');
-      p.row(11, 13, 18, 'o');
-      p.row(10, 14, 17, 'W');
-      p.dots('q', [[13, 11], [16, 12], [18, 11]]); // stubble
+    if (loose) p.rect(12, 22, 8, 5, 'X');
+    p.rect(15, 14, 2, 6, 'W');
+    p.dots('o', [[15, 17], [16, 19]]); // studs
+    const tilt = st >= 3 ? 1 : 0;
+    p.row(14 + tilt, 13, 14, 'o'); // bow tie
+    p.row(14, 17, 18, 'o');
+    p.rect(15, 14, 2, 1, 'o');
+    // gold trim down the robe's lapels
+    for (let r = 0; r < 8; r++) {
+      const half = Math.max(0, 4 - Math.floor(r / 2)) + (loose ? 1 : 0);
+      p.set(16 - half - 1, 14 + r, JG);
+      p.set(15 + half + 1, 14 + r, JG);
     }
-    if (st >= 2) p.dots('u', [[10, 4], [10, 5], [21, 2]]);
-    if (st >= 3) p.dots('u', [[11, 9], [21, 7], [21, 8]]);
-    if (st >= 3) p.dots('z', [[9, 3], [8, 2], [22, 3], [23, 2], [23, 4]]);
+    p.rect(v0, 22, 1, 5, JG);
+    p.rect(31 - v0, 22, 1, 5, JG);
+    // belt with a knot and dangling ends
+    if (!loose) {
+      p.rect(9, 21, 14, 2, JRD);
+      p.row(21, 9, 22, JG);
+      p.rect(17, 21, 3, 2, JG);
+      p.rect(18, 23, 1, 3, JG);
+      p.rect(20, 23, 1, 2, JG);
+    } else {
+      // undone belt hanging from one loop
+      p.rect(9, 21, 1, 6, JG);
+      p.rect(22, 22, 1, 4, JG);
+    }
+    p.row(26, 9, 22, JG); // hem
+    // monogram on the breast pocket
+    p.rect(19, 17, 3, 2, JRD);
+    p.set(20, 17, JG);
+    // wide sleeves with gold cuffs, pale hands
+    p.rect(6, 15 + swing, 3, 9, JR);
+    p.rect(23, 15 - swing, 3, 9, JR);
+    p.rect(6, 15 + swing, 1, 9, JRD);
+    p.rect(6, 23 + swing, 3, 1, JG);
+    p.rect(23, 23 - swing, 3, 1, JG);
+    p.rect(7, 24 + swing, 2, 2, JS);
+    p.rect(23, 24 - swing, 2, 2, JS);
+    if (st >= 4) p.set(24, 22, JS); // hand wringing
+    if (torn) {
+      p.dots(JS, [[10, 25], [21, 24]]);
+      p.dots(JRD, [[10, 24], [11, 25], [21, 25], [22, 25]]);
+      p.dots('W', [[13, 25], [18, 25]]); // untucked shirt
+    }
   }
 
-  p.shade(['p', 'X', 'Y']);
+  // head: a pale egg with big ears
+  if (dir === 'side') {
+    p.ellipse(16, 6.5, 5.5, 6, JS);
+    p.rect(12, 6, 10, 6, JS);
+    p.rect(13, 12, 6, 2, JS); // jaw and neck
+    p.rect(11, 5, 3, 5, JE); // big ear
+    p.set(12, 7, JD);
+    p.dots(JE, [[22, 6], [22, 7], [23, 7], [22, 8]]); // big nose
+    p.set(22, 8, JD);
+    p.row(4, 17, 21, JB); // brow
+    p.set(19, 6, 'W');
+    p.set(20, 6, 'o');
+    p.row(10, 17, 21, JM); // grin, right up the cheek
+    p.row(10, 18, 21, JT);
+    p.set(16, 9, JM);
+    p.set(17, 8, JE);
+    if (st >= 2) p.dots('u', [[15, 2], [15, 3]]);
+    if (st >= 3) p.dots('z', [[11, 3], [10, 2]]);
+  } else if (dir === 'up') {
+    p.ellipse(16, 7, 6, 6.5, JS);
+    p.rect(13, 12, 6, 2, JS);
+    p.rect(8, 5, 2, 5, JE);
+    p.rect(22, 5, 2, 5, JE);
+    p.dots(JD, [[13, 3], [14, 2], [17, 2], [18, 3], [13, 11], [18, 11]]);
+    p.set(16, 1, '#ffffff'); // shine on the dome
+    if (st >= 3) p.dots('z', [[8, 3], [23, 3]]);
+  } else {
+    // egg-shaped skull, widest at the ears, narrow chin
+    p.ellipse(16, 6.5, 6, 6, JS);
+    p.rect(11, 7, 10, 5, JS);
+    p.rect(12, 12, 8, 1, JS);
+    p.rect(14, 13, 4, 1, JS); // neck
+    // ears that stick right out
+    p.rect(8, 5, 2, 5, JE);
+    p.rect(22, 5, 2, 5, JE);
+    p.dots(JD, [[9, 6], [9, 7], [22, 6], [22, 7]]);
+    // shading and a shine on the dome
+    p.dots(JD, [[20, 3], [21, 5], [21, 8], [20, 11], [19, 12]]);
+    p.dots('#ffffff', [[14, 1], [13, 2]]);
+    // one magnificent unibrow
+    p.row(4, 11, 20, JB);
+    if (st >= 3) p.dots(JB, [[11, 3], [20, 3]]); // raised in alarm
+    // small dark eyes
+    if (st <= 2) {
+      p.dots('o', [[13, 5], [18, 5]]);
+    } else {
+      p.dots('W', [[12, 5], [13, 5], [18, 5], [19, 5]]);
+      p.dots('o', [[13, 5], [18, 5]]);
+      p.dots('r', [[12, 6], [19, 6]]);
+    }
+    // big nose
+    p.rect(15, 5, 2, 3, JE);
+    p.dots(JD, [[14, 7], [17, 7]]);
+    // the grin: very wide, with dimples, tightening as he panics
+    if (st <= 1) {
+      p.row(9, 12, 19, JM);
+      p.row(9, 13, 18, JT);
+      p.row(10, 13, 18, JM);
+      p.dots(JM, [[11, 8], [20, 8]]);
+      p.dots(JE, [[11, 7], [20, 7]]); // cheeks
+    } else if (st === 2) {
+      p.row(9, 12, 19, JM);
+      p.row(9, 13, 18, JT);
+      p.dots(JM, [[11, 8], [20, 8]]);
+      p.dots(JE, [[11, 7], [20, 7]]);
+    } else if (st === 3) {
+      p.row(9, 12, 19, JM);
+      p.row(10, 12, 19, JM);
+      p.row(9, 13, 18, JT);
+      p.row(10, 13, 18, JT);
+      p.dots('o', [[14, 9], [14, 10], [17, 9], [17, 10]]); // clenched
+    } else {
+      p.row(10, 12, 19, JM);
+      p.row(9, 13, 18, JT);
+      p.dots(JM, [[11, 11], [20, 11], [12, 9], [19, 9]]); // grimace
+      p.dots(JD, [[13, 11], [16, 12], [18, 11]]); // stubble
+    }
+    if (st >= 2) p.dots('u', [[10, 3], [10, 4], [21, 2]]);
+    if (st >= 3) p.dots('u', [[11, 8], [21, 6]]);
+    if (st >= 3) p.dots('z', [[8, 3], [7, 2], [23, 3], [24, 2]]);
+  }
+
+  p.shade([JS, 'X', JR]);
   p.outline('o');
   return p;
 }
@@ -703,79 +785,162 @@ function paintGuard(dir: Dir, frame: number, variant: number): Painter {
   return p;
 }
 
-/** Armoured guard (after level 35): a walking suit of armour with glowing red eyes. */
+/**
+ * Armoured guard (after level 35): a walking suit of armour with glowing red
+ * eyes. Fluted plate with rivets, a gorget, tassets over the hips, gauntlets,
+ * a halberd and a crested great helm with a red plume.
+ */
 function paintKnight(dir: Dir, frame: number): Painter {
   const p = new Painter(32, 32);
   const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
-  const S = '#a7b0ba';
-  const D = '#5f6873';
-  const L = '#dde3e8';
-  const E = '#ff2b2b';
+  const S = '#a7b0ba'; // steel
+  const D = '#5f6873'; // steel shade
+  const DD = '#3c434c'; // deep shade
+  const L = '#e6ebef'; // highlight
+  const B = '#b08a3a'; // brass rivets and trim
+  const E = '#ff2b2b'; // eyes
+  const EH = '#ffb0a0'; // eye core
+  const PL = '#b3201c'; // plume
+  const PLD = '#7a1410';
+  const HAFT = '#5a3a20';
   if (dir === 'side') {
     const fx = frame === 1 ? 3 : frame === 2 ? -3 : 0;
-    p.rect(13 - fx, 24, 5, 6, D);
-    p.rect(13 + fx, 24, 5, 6, S);
-    p.rect(13 + fx, 26, 5, 1, L);
-    p.rect(12 - fx, 30, 7, 1, D);
-    p.rect(12 + fx, 30, 7, 1, D);
-    p.rect(10, 13, 12, 11, S);
-    p.rect(10, 13, 3, 11, D);
-    p.row(16, 13, 21, L);
-    p.row(21, 10, 21, D);
-    const ax = 13 + swing * 2;
-    p.rect(ax, 13, 5, 4, L); // pauldron
-    p.rect(ax + 1, 17, 3, 6, S);
-    p.rect(ax + 1, 23, 3, 2, D);
-    // helmet
-    p.rect(10, 2, 12, 11, S);
-    p.rect(10, 2, 3, 11, D);
-    p.rect(16, 6, 6, 3, '#1a1a1e');
-    p.set(19, 7, E);
-    p.set(20, 7, E);
-    p.row(3, 13, 20, L);
-    p.rect(14, 0, 4, 2, '#b3201c'); // plume
-    p.set(12, 0, '#b3201c');
+    // legs: greaves, knee cops, sabatons
+    p.rect(13 - fx, 23, 5, 7, D);
+    p.rect(13 + fx, 23, 5, 7, S);
+    p.rect(13 + fx, 25, 5, 2, L);
+    p.set(17 + fx, 25, B);
+    p.rect(12 - fx, 30, 7, 1, DD);
+    p.rect(12 + fx, 30, 8, 1, D);
+    // tassets
+    p.rect(11, 21, 10, 3, D);
+    p.row(21, 11, 20, L);
+    p.row(23, 11, 20, DD);
+    // breastplate, fluted
+    p.rect(10, 13, 12, 8, S);
+    p.rect(10, 13, 3, 8, D);
+    p.rect(19, 14, 2, 6, L);
+    p.row(17, 13, 21, D);
+    p.dots(B, [[14, 15], [18, 15], [14, 19]]);
+    // gorget
+    p.rect(12, 12, 8, 2, D);
+    p.row(12, 13, 19, L);
+    // halberd behind the arm
+    p.rect(22, 4, 1, 26, HAFT);
+    p.rect(23, 4, 3, 4, S);
+    p.rect(23, 4, 3, 1, L);
+    p.set(26, 5, S);
+    p.rect(21, 2, 1, 3, S);
+    // arm: pauldron, vambrace, gauntlet
+    const ax = 14 + swing * 2;
+    p.rect(ax - 1, 13, 6, 4, L);
+    p.row(16, ax - 1, ax + 4, D);
+    p.set(ax + 2, 14, B);
+    p.rect(ax, 17, 4, 5, S);
+    p.rect(ax, 19, 4, 1, D);
+    p.rect(ax, 22, 4, 2, DD);
+    // great helm with crest and visor
+    p.rect(11, 2, 11, 10, S);
+    p.rect(11, 2, 3, 10, D);
+    p.row(2, 14, 20, L);
+    p.rect(17, 5, 5, 3, '#141418');
+    p.set(19, 6, E);
+    p.set(20, 6, EH);
+    p.set(21, 6, E);
+    p.rect(16, 9, 6, 2, D);
+    p.dots(DD, [[18, 9], [20, 9]]);
+    p.row(8, 16, 21, L);
+    p.set(14, 5, B);
+    p.set(14, 9, B);
+    // plume sweeping back
+    p.rect(12, 0, 6, 2, PL);
+    p.rect(8, 1, 4, 2, PL);
+    p.rect(7, 3, 3, 2, PLD);
+    p.set(17, 0, '#ff5a4a');
   } else {
-    p.rect(11, 24 - (frame === 1 ? 1 : 0), 5, 6, S);
-    p.rect(17, 24 - (frame === 2 ? 1 : 0), 5, 6, S);
-    p.row(26 - (frame === 1 ? 1 : 0), 11, 15, L);
-    p.row(26 - (frame === 2 ? 1 : 0), 17, 21, L);
+    const up = dir === 'up';
+    // legs
+    const l1 = frame === 1 ? 1 : 0;
+    const l2 = frame === 2 ? 1 : 0;
+    p.rect(11, 23 - l1, 5, 7, S);
+    p.rect(17, 23 - l2, 5, 7, S);
+    p.rect(11, 25 - l1, 5, 2, L);
+    p.rect(17, 25 - l2, 5, 2, L);
+    p.dots(B, [[13, 25 - l1], [19, 25 - l2]]);
+    p.rect(11, 23 - l1, 1, 7, D);
+    p.rect(17, 23 - l2, 1, 7, D);
     p.rect(10, 30, 6, 1, D);
     p.rect(17, 30, 6, 1, D);
+    // tassets: overlapping hip plates
+    p.rect(10, 21, 13, 3, D);
+    p.row(21, 10, 22, L);
+    p.row(22, 10, 22, S);
+    p.rect(16, 21, 1, 3, DD);
     // breastplate
-    p.rect(9, 13, 15, 11, S);
-    p.rect(9, 13, 2, 11, D);
-    p.rect(22, 13, 2, 11, D);
-    p.row(21, 9, 23, D);
-    p.rect(11, 22, 11, 2, D);
-    if (dir === 'down') {
-      p.rect(15, 14, 2, 7, L);
+    p.rect(9, 13, 15, 8, S);
+    p.rect(9, 13, 2, 8, D);
+    p.rect(22, 13, 2, 8, D);
+    if (!up) {
+      p.rect(15, 14, 2, 6, L); // central ridge
       p.dots(L, [[12, 15], [13, 16], [20, 15], [19, 16]]);
-      p.dots(D, [[12, 18], [20, 18]]);
+      p.dots(D, [[12, 18], [13, 19], [20, 18], [19, 19]]);
+      p.dots(B, [[11, 14], [21, 14], [11, 19], [21, 19]]);
+      p.row(20, 11, 21, DD); // fauld line
+      // belt with a brass buckle
+      p.row(20, 10, 22, '#3a2414');
+      p.rect(15, 20, 2, 1, B);
+    } else {
+      p.rect(15, 14, 2, 7, D);
+      p.dots(B, [[11, 15], [21, 15]]);
     }
-    // pauldrons and arms
+    // gorget
+    p.rect(12, 12, 9, 2, D);
+    p.row(12, 13, 19, L);
+    // halberd in the right hand
+    if (!up) {
+      p.rect(26, 3, 1, 27 - swing, HAFT);
+      p.rect(27, 4, 3, 5, S);
+      p.rect(27, 4, 3, 1, L);
+      p.rect(23, 5, 3, 2, S);
+      p.rect(26, 1, 1, 2, S);
+      p.set(26, 0, L);
+    }
+    // pauldrons, rerebraces and gauntlets
     p.rect(5, 13 + swing, 5, 4, L);
     p.rect(23, 13 - swing, 5, 4, L);
-    p.rect(6, 17 + swing, 3, 6, S);
-    p.rect(24, 17 - swing, 3, 6, S);
-    p.rect(6, 23 + swing, 3, 2, D);
-    p.rect(24, 23 - swing, 3, 2, D);
-    // helmet
-    p.rect(10, 2, 12, 11, S);
-    p.rect(10, 2, 2, 11, D);
-    p.rect(20, 2, 2, 11, D);
-    p.row(3, 12, 19, L);
-    p.rect(14, 0, 4, 2, '#b3201c');
-    if (dir === 'down') {
-      p.rect(11, 6, 10, 3, '#1a1a1e'); // visor slit
-      p.dots(E, [[13, 7], [14, 7], [17, 7], [18, 7]]);
-      p.dots('#ff9a9a', [[13, 7], [17, 7]]);
-      for (let y = 9; y < 12; y++) p.dots(D, [[13, y], [15, y], [17, y], [19, y]]); // breathing holes
+    p.row(16 + swing, 5, 9, D);
+    p.row(16 - swing, 23, 27, D);
+    p.dots(B, [[7, 14 + swing], [25, 14 - swing]]);
+    p.rect(6, 17 + swing, 3, 5, S);
+    p.rect(24, 17 - swing, 3, 5, S);
+    p.row(19 + swing, 6, 8, D);
+    p.row(19 - swing, 24, 26, D);
+    p.rect(6, 22 + swing, 3, 2, DD);
+    p.rect(24, 22 - swing, 3, 2, DD);
+    // great helm
+    p.rect(10, 2, 12, 10, S);
+    p.rect(10, 2, 2, 10, D);
+    p.rect(20, 2, 2, 10, D);
+    p.row(2, 12, 19, L);
+    p.rect(15, 2, 2, 9, L); // crest ridge
+    if (!up) {
+      p.rect(11, 5, 10, 3, '#141418'); // visor slit
+      p.rect(15, 5, 2, 3, S);
+      p.dots(E, [[12, 6], [13, 6], [18, 6], [19, 6]]);
+      p.dots(EH, [[13, 6], [18, 6]]);
+      p.row(8, 11, 20, L);
+      for (let y = 9; y < 11; y++) p.dots(DD, [[12, y], [14, y], [17, y], [19, y]]); // breathing holes
+      p.dots(B, [[11, 3], [20, 3], [11, 10], [20, 10]]);
     } else {
-      p.rect(14, 4, 4, 8, D);
+      p.rect(13, 4, 6, 7, D);
+      p.dots(B, [[11, 4], [20, 4]]);
     }
+    // plume
+    p.rect(13, 0, 6, 2, PL);
+    p.row(0, 14, 17, '#ff5a4a');
+    if (up) p.rect(14, 2, 4, 3, PLD);
   }
-  p.shade([S]);
+  p.shade([S, L]);
   p.outline('o');
   return p;
 }
@@ -813,7 +978,7 @@ function paintDog(frame: number): Painter {
 
 // ---------------------------------------------------------------- Items (16x16)
 
-export type ItemKind = 'rock' | 'bottle' | 'meat' | 'smoke' | 'toy' | 'bandage';
+export type ItemKind = 'rock' | 'bottle' | 'meat' | 'smoke' | 'toy' | 'bandage' | 'robe';
 
 function paintItem(kind: ItemKind): Painter {
   const p = new Painter(16, 16);
@@ -851,6 +1016,16 @@ function paintItem(kind: ItemKind): Painter {
       p.dots('M', [[10, 7], [13, 10]]);
       p.rect(5, 4, 1, 4, 'y');
       p.rect(4, 4, 3, 1, 'y');
+      break;
+    case 'robe':
+      // Jeff's burgundy bathrobe, folded, with gold trim and the belt on top
+      p.rect(2, 5, 12, 8, '#6e1430');
+      p.rect(2, 5, 12, 1, '#d8b040');
+      p.rect(2, 12, 12, 1, '#d8b040');
+      p.rect(7, 5, 2, 8, '#4a0c20');
+      p.rect(2, 8, 12, 1, '#d8b040');
+      p.dots('#ffe28a', [[4, 6], [11, 9]]);
+      p.rect(9, 9, 3, 2, '#d8b040');
       break;
     case 'bandage':
       p.rect(3, 4, 10, 9, 'W');

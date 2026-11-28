@@ -1,13 +1,20 @@
 // The simulation: Lenny, guards, dogs, traps, items, throws, noise and Jeff.
 import { castRay, findPath, generateLevel, isWall, lineOfSight, type LevelData, type Pt } from './level';
 import { TILE } from './themes';
+import { MATERIAL, TOPPLES, type Instrument, type Prop } from './props';
 import type { ItemKind } from './sprites';
 import { lennyStage, jeffStage } from './sprites';
 import { CARRY, itemWeights, stats, type Ranks, type Stats } from './powerups';
 import { Rng } from './rng';
-import { JEFF_CAMEO, JEFF_FINAL_CHASE, LENNY_CAMEO, freshLine, stageLines } from './story';
+import { JEFF_CAMEO, JEFF_FINAL_CHASE, JEFF_FIRE, LENNY_CAMEO, freshLine, stageLines } from './story';
 
 const T = TILE;
+/** The smoke bomb's cloud: big, and nobody can see or catch Lenny inside it. */
+export const SMOKE_R = T * 4;
+const SMOKE_T = 9;
+/** How long Jeff's bathrobe disguises Lenny. */
+export const ROBE_T = 10;
+const INSTRUMENT_NOTE: Record<Instrument, string> = { harp: '#e8c860', cello: '#e07a3a', drum: '#e04a4a', piano: '#8ab0ff' };
 export type Face = 'down' | 'up' | 'left' | 'right';
 
 export interface Player {
@@ -24,6 +31,45 @@ export interface Player {
   inSmoke: boolean;
   twitchT: number;
   danger: number; // 0..1, highest alert of anything watching
+  disguise: number; // seconds left in Jeff's bathrobe
+}
+
+/** A decoration Lenny can knock over or smash (after level 15). */
+export interface PropState {
+  x: number; // tile
+  y: number;
+  kind: Prop;
+  broken: boolean;
+  t: number; // seconds since smashed
+  dir: number; // which way it toppled
+}
+/** A flying chunk of a smashed prop (sx, sy index into the prop's sprite). */
+export interface Debris {
+  prop: PropState;
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rot: number;
+  vr: number;
+}
+export interface InstrumentState {
+  x: number;
+  y: number;
+  kind: Instrument;
+  wall: Pt[];
+  played: boolean;
+  t: number;
+}
+export interface Note {
+  x: number;
+  y: number;
+  t: number;
+  color: string;
 }
 
 export type GuardState = 'patrol' | 'investigate' | 'look' | 'chase' | 'search' | 'return' | 'ko';
@@ -221,12 +267,26 @@ export class Game {
   shake = 0;
   stage: number;
   jstage: number;
+  props: PropState[] = [];
+  debris: Debris[] = [];
+  instruments: InstrumentState[] = [];
+  notes: Note[] = [];
+  /** Bumped whenever walls open, so the renderer repaints the map. */
+  gridRev = 0;
+  private baseGrid: Uint8Array;
+  /** Finale: the torch Lenny knocked over, and how long the fire has burned. */
+  torchesDown: boolean[] = [];
+  fire: { x: number; y: number; t: number } | null = null;
+  readonly smashable: boolean;
+  private limoHintT = -10;
 
   constructor(level: number, ranks: Ranks) {
     this.level = level;
     this.ranks = ranks;
     this.st = stats(ranks);
     this.L = generateLevel(level, itemWeights(ranks, level), this.st.itemScale);
+    this.baseGrid = this.L.grid.slice();
+    this.smashable = level > 15;
     this.rng = new Rng(this.L.seed + 99);
     this.stage = lennyStage(level);
     this.jstage = jeffStage(level);
@@ -266,7 +326,19 @@ export class Game {
       inSmoke: false,
       twitchT: 2,
       danger: 0,
+      disguise: 0,
     };
+    // walls opened by instruments close again
+    if (this.gridRev > 0 || L.grid.some((v, i) => v !== this.baseGrid[i])) {
+      L.grid.set(this.baseGrid);
+      this.gridRev++;
+    }
+    this.props = L.props.map((pr) => ({ ...pr, broken: false, t: 0, dir: 1 }));
+    this.debris = [];
+    this.notes = [];
+    this.instruments = L.instruments.map((i) => ({ ...i, played: false, t: 0 }));
+    this.torchesDown = L.torches.map(() => false);
+    this.fire = null;
     this.guards = L.guards.map((g) => ({
       x: g.route[0].x,
       y: g.route[0].y,
@@ -311,10 +383,12 @@ export class Game {
     this.items = L.items.map((i) => ({ ...i, count: 1, alive: true, bob: this.rng.next() * 6 }));
     this.jeff = null;
     if (L.final) {
-      // Jeff waits in the room before the gate and comes for Lenny himself
+      // Jeff is waiting a little way down the drive and chases Lenny the whole level
       const p = findPath(L, L.start.x, L.start.y, L.exit.x, L.exit.y, 100000) ?? [];
-      const spot = p[Math.floor(p.length * 0.55)] ?? L.exit;
-      this.jeff = { x: spot.x, y: spot.y, mode: 'boss', t: 0, visible: true, stun: 0, path: [], repath: 0, ang: 0, anim: 0, moving: false, shout: 2 };
+      const spot = p[Math.min(p.length - 1, 16)] ?? L.exit;
+      // a moment's head start while he bellows
+      this.jeff = { x: spot.x, y: spot.y, mode: 'boss', t: 0, visible: true, stun: 2.5, path: [], repath: 0, ang: 0, anim: 0, moving: false, shout: 0.2 };
+      this.bubbles.push({ who: 'jeff', text: 'LENNYYYY! Get back here!', t: 0 });
     }
   }
 
@@ -413,7 +487,7 @@ export class Game {
     const py = p.y - 8;
     const d = Math.hypot(px - x, py - y);
     if (d > range) return 0;
-    if (p.inSmoke || this.inSmoke(x, y)) return 0;
+    if (p.inSmoke || p.disguise > 0 || this.inSmoke(x, y)) return 0;
     if (Math.abs(angDiff(Math.atan2(py - y, px - x), ang)) > fov / 2 && d > T * 0.9) return 0;
     if (!lineOfSight(this.L, x, y, px, py)) return 0;
     return 1 - d / range;
@@ -483,7 +557,13 @@ export class Game {
 
     // exit
     const L = this.L;
-    if (Math.hypot(this.p.x - L.exit.x, this.p.y - L.exit.y) < 26) {
+    if (Math.hypot(this.p.x - L.exit.x, this.p.y - L.exit.y) < 26 && L.final && !this.fire) {
+      if (this.time - this.limoHintT > 3) {
+        this.limoHintT = this.time;
+        this.emit({ type: 'hint', text: 'Not yet! Knock over one of the torches first. Set the place alight.' });
+        this.say('lenny', 'Not without a goodbye present.');
+      }
+    } else if (Math.hypot(this.p.x - L.exit.x, this.p.y - L.exit.y) < 26) {
       this.over = 'complete';
       this.overT = 0;
       this.emit({ type: 'complete', ghost: !this.spotted, time: this.time });
@@ -507,6 +587,14 @@ export class Game {
       p.face = faceOf(ang);
     }
     p.inSmoke = this.inSmoke(p.x, p.y);
+    if (p.disguise > 0) {
+      p.disguise = Math.max(0, p.disguise - dt);
+      if (p.disguise === 0) {
+        this.poofs.push({ x: p.x, y: p.y - 12, t: 0 });
+        this.popup(p.x, p.y - 40, 'Robe off!', '#ffb0c0');
+      }
+    }
+    this.touchThings(p);
 
     // pick up
     if (this.dropGuard && Math.hypot(this.dropGuard.x - p.x, this.dropGuard.y - p.y) > 22) this.dropGuard = null;
@@ -531,7 +619,8 @@ export class Game {
         if (it.count <= 0) it.alive = false;
         this.emit({ type: 'sfx', name: 'pickup' });
         this.emit({ type: 'xp', amount: 1, reason: 'Pickup' });
-        this.popup(it.x, it.y - 10, `+${take} ${it.kind}`, '#ffe28a');
+        this.popup(it.x, it.y - 10, it.kind === 'robe' ? "Jeff's bathrobe!" : `+${take} ${it.kind}`, '#ffe28a');
+        if (it.kind === 'robe') this.emit({ type: 'hint', text: "Jeff's spare bathrobe! Use it and nobody will recognise you for 10 seconds." });
       } else if (p.held !== it.kind) {
         // swap what you're holding for this
         const dropped: Item = { x: p.x, y: p.y + 2, kind: p.held, count: p.count, alive: true, bob: 0 };
@@ -549,6 +638,111 @@ export class Game {
     if (input.action) this.useHeld();
   }
 
+  /** Smash decorations, play instruments and knock over the finale torches. */
+  private touchThings(p: Player) {
+    const near = (tx: number, ty: number, r: number) => Math.hypot((tx + 0.5) * T - p.x, (ty + 0.55) * T - p.y) < r;
+    if (this.smashable && p.moving) {
+      for (const pr of this.props) {
+        if (pr.broken || !near(pr.x, pr.y, 15)) continue;
+        this.smash(pr, p);
+      }
+    }
+    for (const ins of this.instruments) {
+      if (ins.played || !near(ins.x, ins.y, 17)) continue;
+      this.playInstrument(ins);
+    }
+    this.L.torches.forEach((t, i) => {
+      if (this.torchesDown[i] || !near(t.x, t.y, 17)) return;
+      this.torchesDown[i] = true;
+      this.light(t, p);
+    });
+  }
+
+  private smash(pr: PropState, p: Player) {
+    pr.broken = true;
+    pr.t = 0;
+    pr.dir = p.x < (pr.x + 0.5) * T ? 1 : -1;
+    const cx = (pr.x + 0.5) * T;
+    const cy = (pr.y + 0.6) * T;
+    const topple = TOPPLES.has(pr.kind);
+    // chunks of the sprite fly out and settle on the floor
+    const n = topple ? 5 : 14;
+    for (let i = 0; i < n; i++) {
+      const sx = 2 + this.rng.int(0, 6);
+      const sy = (topple ? 4 : 2) + this.rng.int(0, 5);
+      const a = (topple ? (pr.dir > 0 ? 0 : Math.PI) : 0) + (this.rng.next() - 0.5) * (topple ? 1.6 : Math.PI * 2);
+      const sp = 30 + this.rng.next() * (topple ? 50 : 90);
+      this.debris.push({
+        prop: pr,
+        sx,
+        sy,
+        x: cx - 16 + sx * 4 + 2,
+        y: cy,
+        z: 24 - sy * 3,
+        vx: Math.cos(a) * sp + (p.moving ? Math.cos(p.ang) * 30 : 0),
+        vy: Math.sin(a) * sp * 0.6 + 10,
+        vz: 40 + this.rng.next() * 70,
+        rot: 0,
+        vr: (this.rng.next() - 0.5) * 18,
+      });
+    }
+    const m = MATERIAL[pr.kind];
+    this.emit({ type: 'sfx', name: m === 'glass' ? 'shatter' : m === 'metal' ? 'clang' : m === 'stone' ? 'crumble' : m === 'soft' ? 'thump' : 'crash' });
+    const words: Record<string, string[]> = {
+      glass: ['CRASH!', 'SMASH!', 'TINKLE!'],
+      wood: ['CRACK!', 'THUNK!', 'KRAK!'],
+      metal: ['CLANG!', 'BONG!', 'KLANK!'],
+      stone: ['CRUNCH!', 'THUD!', 'KRSSH!'],
+      soft: ['FLUMP!', 'POMF!', 'SPLAT!'],
+    };
+    this.popup(cx, cy - 30, this.rng.pick(words[m]), '#ffd9a0');
+    this.shake = Math.max(this.shake, topple ? 0.25 : 0.12);
+    this.smashCount++;
+    if (this.smashCount === 1 && this.level <= 18) this.say('lenny', this.rng.pick(['Oops. Not sorry.', 'That felt GREAT.', 'Put it on my tab, Jeff.']));
+  }
+
+  smashCount = 0;
+
+  private playInstrument(ins: InstrumentState) {
+    ins.played = true;
+    ins.t = 0;
+    const cx = (ins.x + 0.5) * T;
+    const cy = ins.y * T + 8;
+    this.emit({ type: 'sfx', name: `play-${ins.kind}` });
+    for (let i = 0; i < 5; i++) this.notes.push({ x: cx + (i - 2) * 6, y: cy, t: -i * 0.12, color: INSTRUMENT_NOTE[ins.kind] });
+    // the marked wall slides open
+    for (const w of ins.wall) {
+      this.L.grid[w.y * this.L.w + w.x] = 0;
+      this.poofs.push({ x: (w.x + 0.5) * T, y: (w.y + 0.5) * T, t: 0 });
+    }
+    this.gridRev++;
+    this.shake = 0.35;
+    this.emit({ type: 'sfx', name: 'rumble' });
+    const w = ins.wall[0];
+    const dx = (w.x + 0.5) * T - cx;
+    const dy = (w.y + 0.5) * T - cy;
+    const where = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'to the right' : 'to the left') : dy > 0 ? 'below' : 'above';
+    this.emit({ type: 'hint', text: `The ${ins.kind} opened a secret passage ${where}!` });
+    this.emit({ type: 'xp', amount: 4, reason: 'Secret passage' });
+  }
+
+  private light(t: Pt, p: Player) {
+    const x = (t.x + 0.5) * T;
+    const y = (t.y + 0.6) * T;
+    this.fire = { x, y, t: 0 };
+    this.shake = 0.6;
+    this.emit({ type: 'sfx', name: 'whoosh' });
+    this.emit({ type: 'sfx', name: 'fire' });
+    this.popup(x, y - 34, 'FWOOSH!', '#ffb04d');
+    this.say('lenny', this.rng.pick(['Oops.', "That's for the bucket, Jeff.", 'Toasty.']));
+    if (this.jeff) {
+      this.jeff.shout = 1.2;
+      this.jeff.stun = Math.max(this.jeff.stun, 1.2); // he stops to gape at it
+    }
+    this.emit({ type: 'hint', text: 'The mansion is burning! Get to the limo!' });
+    void p;
+  }
+
   private useHeld() {
     const p = this.p;
     if (!p.held) {
@@ -562,8 +756,23 @@ export class Game {
       p.count = 0;
     }
     if (kind === 'smoke') {
-      this.clouds.push({ x: p.x, y: p.y - 6, r: T * 2.3, t: 0, max: 7 });
+      this.clouds.push({ x: p.x, y: p.y - 6, r: SMOKE_R, t: 0, max: SMOKE_T });
       this.emit({ type: 'sfx', name: 'smoke' });
+      return;
+    }
+    if (kind === 'robe') {
+      p.disguise = ROBE_T;
+      this.poofs.push({ x: p.x, y: p.y - 12, t: 0 });
+      this.emit({ type: 'sfx', name: 'poof' });
+      this.popup(p.x, p.y - 40, 'Disguised!', '#ffb0c0');
+      this.say('lenny', this.rng.pick(['Good evening. I am Jeff. Carry on.', 'Ahem. Fetch my caviar.', 'Nobody look at my face.']));
+      // anyone chasing Lenny loses him
+      for (const g of this.guards) if (g.state === 'chase') {
+        g.state = 'search';
+        g.timer = 0;
+        g.alert = 0.3;
+      }
+      for (const d of this.dogs) if (d.state === 'chase') d.state = 'idle';
       return;
     }
     // aim assist: home in on the nearest suitable target in front of Lenny
@@ -754,7 +963,7 @@ export class Game {
         this.emit({ type: 'sfx', name: 'clack' });
         break;
       case 'smoke':
-        this.clouds.push({ x, y, r: T * 2.3, t: 0, max: 7 });
+        this.clouds.push({ x, y, r: SMOKE_R, t: 0, max: SMOKE_T });
         this.emit({ type: 'sfx', name: 'smoke' });
         break;
       default:
@@ -763,6 +972,38 @@ export class Game {
   }
 
   private updateEffects(dt: number) {
+    for (const pr of this.props) if (pr.broken) pr.t += dt;
+    for (const ins of this.instruments) if (ins.played) ins.t += dt;
+    for (const n of this.notes) n.t += dt;
+    this.notes = this.notes.filter((n) => n.t < 1.6);
+    if (this.fire) this.fire.t += dt;
+    for (const d of this.debris) {
+      if (d.z <= 0 && d.vz === 0) continue;
+      d.vz -= 260 * dt;
+      d.z += d.vz * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += d.vr * dt;
+      if (d.z <= 0) {
+        d.z = 0;
+        if (Math.abs(d.vz) > 50) {
+          d.vz = -d.vz * 0.35;
+          d.vx *= 0.5;
+          d.vy *= 0.5;
+          d.vr *= 0.5;
+        } else {
+          d.vz = 0;
+          d.vx = d.vy = d.vr = 0;
+        }
+      }
+      // keep chunks out of walls
+      if (isWall(this.L, Math.floor(d.x / T), Math.floor(d.y / T))) {
+        d.x -= d.vx * dt * 2;
+        d.y -= d.vy * dt * 2;
+        d.vx = -d.vx * 0.3;
+        d.vy = -d.vy * 0.3;
+      }
+    }
     for (const c of this.clouds) c.t += dt;
     this.clouds = this.clouds.filter((c) => c.t < c.max);
     for (const t of this.toys) {
@@ -951,7 +1192,8 @@ export class Game {
         }
       }
       const dist = Math.hypot(p.x - d.x, p.y - d.y);
-      const smell = !p.inSmoke && dist < nose && (dist < T * 1.6 || lineOfSight(this.L, d.x, d.y - 6, p.x, p.y - 6));
+      const hidden = p.inSmoke || p.disguise > 0;
+      const smell = !hidden && dist < nose && (dist < T * 1.6 || lineOfSight(this.L, d.x, d.y - 6, p.x, p.y - 6));
       switch (d.state) {
         case 'idle':
         case 'wander': {
@@ -987,11 +1229,11 @@ export class Game {
           }
           if (dist < T) this.stepTo(d, p.x, p.y, 138, dt);
           else this.followPath(d, 138, dt);
-          if (d.timer > 5.5 || (dist > nose * 1.8 && d.timer > 1.5)) {
+          if (hidden || d.timer > 5.5 || (dist > nose * 1.8 && d.timer > 1.5)) {
             d.state = 'idle';
             d.timer = 1.5;
           }
-          if (dist < 16) {
+          if (dist < 16 && !hidden) {
             this.hurt('Bite!');
             this.emit({ type: 'sfx', name: 'bark' });
             d.state = 'retreat';
@@ -1094,18 +1336,22 @@ export class Game {
       return;
     }
     j.shout -= dt;
+    const hidden = p.inSmoke || p.disguise > 0;
     if (j.shout <= 0) {
-      j.shout = 4 + this.rng.next() * 2;
-      this.say('jeff', freshLine(JEFF_FINAL_CHASE, 'final', () => this.rng.next()));
+      j.shout = 3.5 + this.rng.next() * 2;
+      if (hidden) this.say('jeff', this.rng.pick(['Where did he go?! LENNY!', 'Pemberton? Is that you? Have you seen Lenny?', 'Smoke! In MY courtyard!']));
+      else this.say('jeff', this.fire ? freshLine(JEFF_FIRE, 'fire', () => this.rng.next()) : freshLine(JEFF_FINAL_CHASE, 'final', () => this.rng.next()));
     }
     j.repath -= dt;
     if (j.repath <= 0) {
       j.repath = 0.4;
-      j.path = this.pathTo(j, p);
+      // he runs frantically at Lenny, or blunders about when he can't see him
+      const goal = hidden ? { x: j.x + (this.rng.next() - 0.5) * T * 6, y: j.y + (this.rng.next() - 0.5) * T * 6 } : p;
+      j.path = this.pathTo(j, goal);
     }
-    this.followPath(j, 92, dt);
-    if (j.moving) j.anim += dt * 6;
-    if (Math.hypot(p.x - j.x, p.y - j.y) < 17) this.fail('jeff');
+    this.followPath(j, this.fire ? 100 : 94, dt);
+    if (j.moving) j.anim += dt * 8;
+    if (!hidden && Math.hypot(p.x - j.x, p.y - j.y) < 17) this.fail('jeff');
   }
 
   /** Vision cone polygon for drawing, from a point. */

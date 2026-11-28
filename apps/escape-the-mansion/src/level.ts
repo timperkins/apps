@@ -1,9 +1,9 @@
 // Builds one level: a braided maze with rooms, then places guards, dogs, lasers,
 // cameras, spike traps, items and lights. Pure and deterministic per level number.
 import { Rng, weighted } from './rng';
-import { TILE, themeFor } from './themes';
+import { TILE, isLocationStart, themeFor } from './themes';
 import type { ItemKind } from './sprites';
-import { THEME_PROPS, type Prop } from './props';
+import { THEME_PROPS, type Instrument, type Prop } from './props';
 
 export interface Pt {
   x: number;
@@ -45,6 +45,13 @@ export interface ItemSpec {
   kind: ItemKind;
 }
 
+export interface InstrumentSpec {
+  x: number; // tile, against the wall above
+  y: number;
+  kind: Instrument;
+  wall: Pt[]; // the wall tiles it opens when played
+}
+
 export interface LevelData {
   level: number;
   seed: number;
@@ -63,6 +70,8 @@ export interface LevelData {
   lights: Pt[]; // wall-face tiles with a torch/candle
   decor: Pt[]; // floor tiles with scatter
   props: { x: number; y: number; kind: Prop }[]; // tiles with a prop against the wall above
+  instruments: InstrumentSpec[]; // music room only
+  torches: Pt[]; // finale only: tiles with a standing torch to knock over
   cameo: Pt | null; // px where Jeff shows up mid-level
   pathCells: number; // length of the start-to-exit path, in cells
   final: boolean;
@@ -81,6 +90,10 @@ export interface Difficulty {
 
 export function difficulty(level: number): Difficulty {
   const L = level;
+  if (L === 50) {
+    // the finale is about Jeff: just a few of his staff left to get in the way
+    return { cols: 15, rows: 11, guards: 4, dogs: 1, lasers: 3, cameras: 0, spikes: 3, items: 16 };
+  }
   return {
     cols: Math.min(17, 6 + Math.floor(L / 3)),
     rows: Math.min(13, 5 + Math.floor(L / 4)),
@@ -381,7 +394,61 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
 
   // props standing against walls
   const props: { x: number; y: number; kind: Prop }[] = [];
-  const kinds = THEME_PROPS[Math.min(THEME_PROPS.length - 1, Math.floor((level - 1) / 5))];
+  const kinds = THEME_PROPS[theme.id] ?? THEME_PROPS.dungeon;
+
+  // music room: cobwebbed instruments, each opening a secret passage nearby
+  const instruments: InstrumentSpec[] = [];
+  if (theme.id === 'music') {
+    const cands: { c1: number; walls: Pt[]; gain: number }[] = [];
+    for (let cy = 0; cy < R; cy++)
+      for (let cx = 0; cx < C; cx++) {
+        const c = cid(cx, cy);
+        const x0 = 1 + cx * 3;
+        const y0 = 1 + cy * 3;
+        const tryPair = (n: number, walls: Pt[]) => {
+          if (c === exitCell || n === exitCell) return;
+          const { dist: dn } = bfsCells(c);
+          const gain = dn[n];
+          if (gain < 5) return;
+          const c1 = dist[c] <= dist[n] ? c : n;
+          cands.push({ c1, walls, gain });
+        };
+        if (cx < C - 1 && !(links[c] & 1)) tryPair(c + 1, [{ x: x0 + 2, y: y0 }, { x: x0 + 2, y: y0 + 1 }]);
+        if (cy < R - 1 && !(links[c] & 2)) tryPair(c + C, [{ x: x0, y: y0 + 2 }, { x: x0 + 1, y: y0 + 2 }]);
+      }
+    cands.sort((a, b) => b.gain - a.gain);
+    const kindsLeft: Instrument[] = rng.shuffle(['harp', 'cello', 'drum', 'piano'] as Instrument[]);
+    const usedCells = new Set<number>();
+    for (const cand of cands) {
+      if (instruments.length >= 3) break;
+      if (usedCells.has(cand.c1) || cand.c1 === startCell) continue;
+      // the instrument stands against the top wall of the cell on the near side
+      const x0 = 1 + (cand.c1 % C) * 3;
+      const y0 = 1 + Math.floor(cand.c1 / C) * 3;
+      const spot = [x0, x0 + 1].find((x) => grid[idx(x, y0 - 1)] === 1 && !cand.walls.some((w) => w.y === y0 - 1));
+      if (spot === undefined) continue;
+      if (instruments.some((i) => i.wall.some((w) => cand.walls.some((v) => Math.abs(v.x - w.x) + Math.abs(v.y - w.y) < 4)))) continue;
+      usedCells.add(cand.c1);
+      instruments.push({ x: spot, y: y0, kind: kindsLeft[instruments.length], wall: cand.walls });
+    }
+  }
+
+  // finale: standing torches by the mansion walls; knock one over to start the fire
+  const torches: Pt[] = [];
+  if (final) {
+    const cells = [];
+    for (let c = 0; c < C * R; c++) if (c !== exitCell && c !== startCell && dist[c] >= 3 && dist[c] <= dist[exitCell] - 2) cells.push(c);
+    rng.shuffle(cells);
+    for (const c of cells) {
+      if (torches.length >= 3) break;
+      const x0 = 1 + (c % C) * 3;
+      const y0 = 1 + Math.floor(c / C) * 3;
+      const x = [x0, x0 + 1].find((xx) => grid[idx(xx, y0 - 1)] === 1);
+      if (x === undefined) continue;
+      if (torches.some((t) => Math.abs(t.x - x) + Math.abs(t.y - y0) < 9)) continue;
+      torches.push({ x, y: y0 });
+    }
+  }
   const laserTiles = new Set<string>();
   for (const l of lasers) {
     laserTiles.add(Math.floor(l.a.x / T) + ',' + Math.floor(l.a.y / T));
@@ -396,12 +463,14 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     if (t.x >= startCellTile.x && t.x <= startCellTile.x + 1 && t.y >= startCellTile.y && t.y <= startCellTile.y + 1) continue;
     if (lights.some((l) => l.x === t.x && l.y + 1 === t.y)) continue;
     if (props.some((p) => Math.abs(p.x - t.x) + Math.abs(p.y - t.y) < 3)) continue;
+    if (instruments.some((i) => Math.abs(i.x - t.x) + Math.abs(i.y - t.y) < 2 || i.wall.some((w) => w.x === t.x && w.y + 1 === t.y))) continue;
+    if (torches.some((i) => Math.abs(i.x - t.x) + Math.abs(i.y - t.y) < 2)) continue;
     props.push({ x: t.x, y: t.y, kind: rng.pick(kinds) });
   }
 
   // Jeff's mid-level cameo spot, part way along the main path
   let cameo: Pt | null = null;
-  if (!final && mainPath.length > 6 && rng.chance(level % 5 === 1 ? 0.3 : 0.6)) cameo = centre(mainPath[Math.floor(mainPath.length * 0.45)]);
+  if (!final && mainPath.length > 6 && rng.chance(isLocationStart(level) ? 0.3 : 0.6)) cameo = centre(mainPath[Math.floor(mainPath.length * 0.45)]);
 
   return {
     level,
@@ -421,6 +490,8 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     lights,
     decor,
     props,
+    instruments,
+    torches,
     cameo,
     pathCells: mainPath.length,
     final,

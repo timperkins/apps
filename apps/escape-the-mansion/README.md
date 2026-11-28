@@ -3,13 +3,15 @@
 A top-down pixel-art stealth game. Lenny wakes up in Jeff's dungeon and has to sneak through 50 levels to get out of the mansion.
 
 - **Controls:** move (arrow keys / WASD, or drag anywhere on a phone) and one action button (Space, or the round button) to throw or use what Lenny is holding.
-- **Areas:** every 5 levels is a new part of the mansion: Dungeon Cells, Wine Cellar, Servants' Kitchen, Grand Hall, Library, Portrait Gallery, Master Bedrooms, Conservatory, Hedge Maze, and the Grounds at Night.
+- **Locations:** a new one every 3 levels (`src/themes.ts`). Underground (1-18): Dungeon Cells, Sewer Tunnels, Wine Cellar, Boiler Room, Family Crypt, Servants' Kitchen. The mansion (19-39): Grand Hall, Library, Clock Room, Aviary, Art Gallery, Music Room, Jeff's Master Bedroom. Outdoors (40-49): Hedge Maze, Family Graveyard, Grounds at Night (46-49). Level 50 is the Front Courtyard.
+- **Smashing:** from level 16 Lenny knocks over and smashes the decorations he walks into. It's just for fun and doesn't affect the maze.
+- **Music room (34-36):** playing a cobwebbed instrument opens the secret passage marked with its note. The walls close again if Lenny is caught.
 - **Hazards:** guards with vision cones, dogs that sniff you out, lasers, spike traps, security cameras (level 14+) and armoured guards with glowing red eyes (level 36+, rocks only stagger them). Getting caught or losing all hearts restarts the level.
-- **Items:** rocks (knock out guards and dogs, crack cameras), bottles (loud distraction), meat (distracts dogs), wind-up toys (keep rattling), smoke bombs (hide), bandages (heal).
+- **Items:** rocks (knock out guards and dogs, crack cameras), bottles (loud distraction), meat (distracts dogs), wind-up toys (keep rattling), smoke bombs (a big cloud: nobody can see or catch Lenny inside it), bandages (heal), and the rare bathrobe (Jeff's spare: disguises Lenny from everyone for 10 seconds).
 - **Levelling:** XP from knockouts, distractions and finishing levels (bonus for going unseen). Each level-up offers 4 powerups: item-odds boosts or stat boosts.
-- **Story:** Jeff taunts Lenny at the start of each area, now and then mid-level and over the intercom; his lines don't repeat until they've all been used (tracked in `localStorage`). Lenny stays terrified (and tiptoes) until level 20, then gets tidier, more confident and more muscular every 5 levels, and walks with more swagger in the second half. Jeff gets more frazzled. On level 50 Jeff chases Lenny himself.
+- **Story:** Jeff taunts Lenny at the start of each area, now and then mid-level and over the intercom; his lines don't repeat until they've all been used (tracked in `localStorage`). Lenny stays terrified (and tiptoes) until level 20, then gets tidier, more confident and more muscular every 5 levels, and walks with more swagger in the second half. Jeff gets more frazzled. On level 50 Jeff chases Lenny the whole way. Lenny has to knock over one of the standing torches to set the mansion on fire, then get to the limo.
 - **Bonus:** after level 50, Lenny takes Jeff's limo down the drive while the mansion burns (steer, floor it, honk).
-- **Music:** `public/music/main-theme.mp3` (Tim's "Escape Mansion 3") plays on the title, levels 1-5, level 50 and the bonus; `mansion-escape-2.mp3` ("Mansion Escape2") loops from level 6. Levels 15-25 and 26-36 use `levels-15-25.mp3` and `levels-26-36.mp3`; if a file is missing they fall back to the loop theme.
+- **Music:** each location has a track (`track` in `src/themes.ts`), so the music changes with the location. "Escape Mansion 3" (`main-theme.mp3`) plays on the title, levels 1-6, 46-50 and the getaway; "Escape Mansion 2" (`mansion-escape-2.mp3`) plays on levels 7-9. The rest rotate through the Grand Hall, High, Kitchen, Late Level and Library loops and Escape Mansion 2.
 
 Static site on Firebase Hosting, no database. Progress is saved in `localStorage`.
 

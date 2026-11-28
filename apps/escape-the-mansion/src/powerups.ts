@@ -63,7 +63,7 @@ export function stats(r: Ranks): Stats {
   };
 }
 
-export const CARRY: Record<ItemKind, number> = { rock: 3, bottle: 2, meat: 2, smoke: 1, toy: 1, bandage: 0 };
+export const CARRY: Record<ItemKind, number> = { rock: 3, bottle: 2, meat: 2, smoke: 1, toy: 1, bandage: 0, robe: 1 };
 
 export function itemWeights(r: Ranks, level: number): ItemWeights {
   return {
@@ -73,6 +73,7 @@ export function itemWeights(r: Ranks, level: number): ItemWeights {
     smoke: rank(r, 'smoke') * 2.5,
     toy: (level >= 11 ? 2 : 0) + rank(r, 'toys') * 2.5,
     bandage: (level >= 3 ? 1.5 : 0.5) * (1 + 0.8 * rank(r, 'medic')),
+    robe: level >= 8 ? 0.45 : 0, // rare: Jeff's bathrobe disguises Lenny for 10 seconds
   };
 }
 
