@@ -260,8 +260,25 @@ export class Renderer {
         const i = wd.treeAt[ty * W + tx];
         if (i < 0) continue;
         const tr = wd.trees[i];
-        objs.push({ y: ty * T + 26, draw: () => drawTree(ctx, tx * T + 16, ty * T + 26, tr.kind, hash(tx, ty), 1) });
+        const ht = g.treeHitT.get(i);
+        const wob = ht !== undefined && g.time - ht < 0.35 ? Math.sin((g.time - ht) * 50) * 3 * (1 - (g.time - ht) / 0.35) : 0;
+        objs.push({ y: ty * T + 26, draw: () => drawTree(ctx, tx * T + 16 + wob, ty * T + 26, tr.kind, hash(tx, ty), 1) });
       }
+    for (const i of g.chopped) {
+      const tr = wd.trees[i];
+      const sx = tr.tx * T + 16, sy = tr.ty * T + 26;
+      if (sx < vx0 - 40 || sx > vx1 + 40 || sy < vy0 - 40 || sy > vy1 + 40) continue;
+      ctx.fillStyle = 'rgba(0,0,0,.2)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 10, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6b4424';
+      ctx.fillRect(sx - 6, sy - 8, 12, 8);
+      ctx.fillStyle = '#c9a070';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 8, 6, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     for (const b of wd.boxes) {
       if (b.x + b.w < vx0 - 100 || b.x > vx1 + 100 || b.y + b.h < vy0 - 160 || b.y > vy1 + 60) continue;
       objs.push({ y: b.y + b.h, draw: () => drawBox(ctx, b, g) });
@@ -491,7 +508,15 @@ export class Renderer {
     y += 46;
     if (bow) box(`🏹 ${weaponName(bow)}`, `${bow.dmg} damage · ${p.arrows} arrows`, bow.dur / bow.maxDur, '#ffe9b0', y);
     else box('🏹 No bow', `${p.arrows} arrows`, -1, '#9a8ab0', y);
-    y += 52;
+    y += 46;
+    ctx.fillStyle = 'rgba(15,10,25,.65)';
+    roundRect(ctx, 10, y, 210, 26, 8);
+    ctx.fill();
+    ctx.fillStyle = p.apples ? '#ffd0c8' : '#9a8ab0';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`🍎 ${p.apples} apple${p.apples === 1 ? '' : 's'}${p.apples ? (touch ? ' · tap 🍎 to eat' : ' · H to eat') : ''}`, 20, y + 17);
+    y += 38;
     // quest tracker
     const active = QUESTS.filter((q) => g.quests[q.id].s === 'active' || g.quests[q.id].s === 'ready');
     ctx.font = 'bold 13px system-ui, sans-serif';
@@ -1456,6 +1481,26 @@ function drawDrop(ctx: CanvasRenderingContext2D, kind: string, x: number, y: num
       ctx.lineTo(8, i * 3 - 4);
       ctx.stroke();
     }
+  } else if (kind === 'apple') {
+    ctx.fillStyle = '#e0302a';
+    ctx.beginPath();
+    ctx.arc(-2.5, 0, 5.5, 0, Math.PI * 2);
+    ctx.arc(2.5, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.beginPath();
+    ctx.arc(-3, -2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5a3418';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(1, -9);
+    ctx.stroke();
+    ctx.fillStyle = '#4a9640';
+    ctx.beginPath();
+    ctx.ellipse(4, -8, 3, 1.5, -0.4, 0, Math.PI * 2);
+    ctx.fill();
   } else if (kind === 'moss') {
     ctx.fillStyle = '#7affc0';
     ctx.shadowColor = '#7affc0';
