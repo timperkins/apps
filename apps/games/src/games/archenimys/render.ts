@@ -738,6 +738,12 @@ export class Renderer {
   private floor: HTMLCanvasElement | null = null;
   private floorStage = -1;
   private stars: { x: number; y: number; s: number }[] = [];
+  /** 1 shows the whole floor; more zooms in around `focus` */
+  zoom = 1;
+  private zoomCur = 1;
+  focus = { x: W / 2, y: H / 2 };
+  /** what the mouse aim is locked onto, marked on the floor */
+  target: { x: number; y: number; r: number } | null = null;
 
   constructor(public cv: HTMLCanvasElement) {
     this.c = cv.getContext('2d')!;
@@ -752,9 +758,13 @@ export class Renderer {
       this.cv.height = Math.round(h * dpr);
     }
     const pad = 8 * dpr;
-    this.scale = Math.min((this.cv.width - pad * 2) / W, (this.cv.height - pad * 2) / H);
-    this.ox = (this.cv.width - W * this.scale) / 2;
-    this.oy = (this.cv.height - H * this.scale) / 2;
+    this.scale = Math.min((this.cv.width - pad * 2) / W, (this.cv.height - pad * 2) / H) * this.zoomCur;
+    // keep the focus in the middle, but don't show past the walls when zoomed in
+    const vw = this.cv.width / this.scale, vh = this.cv.height / this.scale;
+    const cx = vw >= W ? W / 2 : Math.max(vw / 2, Math.min(W - vw / 2, this.focus.x));
+    const cy = vh >= H ? H / 2 : Math.max(vh / 2, Math.min(H - vh / 2, this.focus.y));
+    this.ox = this.cv.width / 2 - cx * this.scale;
+    this.oy = this.cv.height / 2 - cy * this.scale;
   }
 
   /** screen pixel (CSS) to world */
@@ -920,6 +930,7 @@ export class Renderer {
 
   draw(s: State, me: string, t: number, dt: number, pos: (kind: string, id: number | string, x: number, y: number) => { x: number; y: number }) {
     const c = this.c;
+    this.zoomCur += (this.zoom - this.zoomCur) * Math.min(1, dt * 8);
     this.resize();
     c.setTransform(1, 0, 0, 1, 0, 0);
     // night sky around the tower
@@ -994,6 +1005,19 @@ export class Renderer {
     }
 
     for (const sh of s.shots) this.drawShot(sh);
+    if (this.target) {
+      // the enemy your mouse aim is locked onto
+      const { x, y, r } = this.target;
+      const rr2 = r + 8 + Math.sin(t * 8) * 2;
+      c.strokeStyle = 'rgba(255,230,90,.9)';
+      c.lineWidth = 2.5;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + t * 1.5;
+        c.beginPath();
+        c.arc(x, y, rr2, a - 0.4, a + 0.4);
+        c.stroke();
+      }
+    }
     this.drawParticles(dt);
 
     // dark edges
