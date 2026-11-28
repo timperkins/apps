@@ -1,5 +1,5 @@
 // A New Island: game state and rules. No drawing here (see render.ts) and no DOM (see index.ts).
-import { World, T, CX, CY, ARENA_IN, ARENA_OUT, PLACES, rng } from './world';
+import { World, T, W, CX, CY, ARENA_IN, ARENA_OUT, PLACES, rng } from './world';
 import {
   QUESTS, EXTRA_NPCS, type QuestDef, type Weapon, weaponName, MASTER_DMG, MASTER_VS_DRAGON, MASTER_REST, START_HEARTS,
   MASTER_HEARTS, MAX_TIER, tierMax, TIER_KILLS, TIER_MIN_TIME, BAG_SIZE, BOSS_HP,
@@ -15,6 +15,7 @@ export interface Input {
   bowHeld: boolean;
   interact: boolean; // pressed this frame
   cycle: boolean; // pressed this frame
+  eat: boolean; // pressed this frame
   autoAim: boolean;
 }
 
@@ -28,6 +29,7 @@ export interface Player {
   sword: number; // weapon id, -1 = fists
   bow: number;
   arrows: number;
+  apples: number;
   swingT: number;
   swingCd: number;
   invT: number;
@@ -80,7 +82,7 @@ export interface Drop {
   id: number;
   x: number;
   y: number;
-  kind: 'weapon' | 'arrows' | 'moss' | 'compass' | 'ore';
+  kind: 'weapon' | 'arrows' | 'moss' | 'compass' | 'ore' | 'apple';
   weapon?: Weapon;
   n?: number;
   life: number;
@@ -166,6 +168,8 @@ export interface SaveData {
   totalKills: number;
   time: number;
   flags: { introSeen: boolean; gloomRisen: boolean; masterPulled: boolean; treesTaken: boolean; wins: number };
+  apples?: number;
+  chopped?: number[];
 }
 
 const CENTER_X = CX * T + 16;
@@ -222,11 +226,15 @@ export class Game {
   gloomCloud: { x: number; y: number; a: number; r: number } | null = null;
   private spawnT = 0;
   private bagWarnT = 0;
+  treeHits = new Map<number, number>(); // tree index -> times hit
+  treeHitT = new Map<number, number>(); // tree index -> game time of the last hit (for the wobble)
+  appleGiven = new Set<number>(); // trees that already dropped their apple
+  chopped: number[] = [];
 
   constructor() {
     const c = this.world.crash;
     this.player = {
-      x: c.px, y: c.py, face: -Math.PI / 2, hp: START_HEARTS * 4, maxHearts: START_HEARTS, weapons: [], sword: -1, bow: -1, arrows: 0,
+      x: c.px, y: c.py, face: -Math.PI / 2, hp: START_HEARTS * 4, maxHearts: START_HEARTS, weapons: [], sword: -1, bow: -1, arrows: 0, apples: 0,
       swingT: 0, swingCd: 0, invT: 0, drawT: 0, walkT: 0, moving: false,
     };
     const rusty: Weapon = { id: this.nextId++, kind: 'sword', dmg: 3, dur: 45, maxDur: 45, rusty: true };
@@ -801,6 +809,61 @@ export class Game {
     this.banner(`Your ${weaponName(w)} broke!`, '#ffb0a0');
     this.removeWeapon(w.id);
   }
+  /** Hit the tree in front of you: the first hit drops an apple, 4 hits chop it down. */
+  private hitTree() {
+    const p = this.player;
+    const wd = this.world;
+    for (const dist of [20, 34, 48]) {
+      const x = p.x + Math.cos(p.face) * dist, y = p.y - 6 + Math.sin(p.face) * dist;
+      const tx = Math.floor(x / T), ty = Math.floor(y / T);
+      if (tx < 0 || ty < 0 || tx >= W || ty >= W) return;
+      const i = wd.treeAt[ty * W + tx];
+      if (i < 0) continue;
+      const cx = tx * T + 16, cy = ty * T + 26;
+      const hits = (this.treeHits.get(i) ?? 0) + 1;
+      this.treeHits.set(i, hits);
+      this.treeHitT.set(i, this.time);
+      sfx.chop();
+      this.burst(cx, cy - 30, '#4a9640', 8, 120);
+      if (!this.appleGiven.has(i)) {
+        this.appleGiven.add(i);
+        const a = this.r() * Math.PI * 2;
+        this.drops.push({ id: this.nextId++, x: cx + Math.cos(a) * 22, y: cy + 10 + Math.abs(Math.sin(a)) * 10, kind: 'apple', life: 150 });
+      }
+      if (hits >= 4) {
+        wd.removeTree(i);
+        this.chopped.push(i);
+        this.treeHits.delete(i);
+        this.burst(cx, cy - 20, '#8a5a2b', 14, 160, 4);
+        this.burst(cx, cy - 40, '#3f8a3a', 16, 180, 4);
+        sfx.fell();
+      }
+      return;
+    }
+  }
+  eatApple() {
+    const p = this.player;
+    if (p.apples <= 0) {
+      if (this.bagWarnT <= 0) {
+        this.banner('No apples. Hit a tree to shake one loose!');
+        this.bagWarnT = 2;
+      }
+      return;
+    }
+    if (p.hp >= p.maxHearts * 4) {
+      if (this.bagWarnT <= 0) {
+        this.banner('Your hearts are already full.');
+        this.bagWarnT = 2;
+      }
+      return;
+    }
+    p.apples--;
+    p.hp = Math.min(p.maxHearts * 4, p.hp + 4);
+    sfx.heart();
+    this.burst(p.x, p.y - 30, '#ff6a8a', 8, 80);
+    this.banner(`Crunch! +1 heart (${p.apples} apples left)`, '#ff9ab0');
+  }
+
   private cycleSword() {
     const swords = this.player.weapons.filter((w) => w.kind === 'sword');
     if (!swords.length) return;
@@ -883,8 +946,9 @@ export class Game {
       if (hit) {
         sfx.hit();
         if (w) this.wear(w);
-      }
+      } else this.hitTree();
     }
+    if (inp.eat) this.eatApple();
 
     // bow: hold to draw, let go to shoot
     const bow = this.weapon(p.bow);
@@ -982,6 +1046,10 @@ export class Game {
         const cur = this.weapon(w.kind === 'sword' ? p.sword : p.bow);
         if (!cur || this.swordDmg(w) > this.swordDmg(cur)) this.equip(w.id);
         this.banner(`Got a ${weaponName(w)} (${w.dmg} damage)`);
+      } else if (d.kind === 'apple') {
+        if (p.apples >= 20) continue;
+        p.apples++;
+        this.banner(`+1 apple (${p.apples}) · ${'ontouchstart' in window ? 'tap 🍎' : 'press H'} to eat`);
       } else if (d.kind === 'arrows') {
         p.arrows = Math.min(99, p.arrows + (d.n ?? 5));
         this.banner(`+${d.n} arrows`);
@@ -1589,7 +1657,7 @@ export class Game {
     const weapons = [...p.weapons];
     if (this.knockedMaster) weapons.push(this.knockedMaster);
     return {
-      v: 1, x: p.x, y: p.y, hp: p.hp, maxHearts: p.maxHearts, weapons, sword: p.sword, bow: p.bow, arrows: p.arrows, nextId: this.nextId,
+      v: 1, x: p.x, y: p.y, hp: p.hp, maxHearts: p.maxHearts, weapons, sword: p.sword, bow: p.bow, arrows: p.arrows, apples: p.apples, chopped: [...this.chopped], nextId: this.nextId,
       quests: JSON.parse(JSON.stringify(this.quests)), beacons: [...this.beacons], tier: this.tier, killsSinceTier: this.killsSinceTier,
       tierAt: this.tierAt ? this.tierAt - this.time : 0, totalKills: this.totalKills, time: this.time, flags: { ...this.flags },
     };
@@ -1605,6 +1673,9 @@ export class Game {
     p.sword = s.sword;
     p.bow = s.bow;
     p.arrows = s.arrows;
+    p.apples = s.apples ?? 0;
+    this.chopped = s.chopped ?? [];
+    for (const i of this.chopped) this.world.removeTree(i);
     this.nextId = s.nextId;
     this.time = s.time;
     for (const q of QUESTS) this.quests[q.id] = s.quests[q.id] ?? { s: 'avail', p: 0 };
