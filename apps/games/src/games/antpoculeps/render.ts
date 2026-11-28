@@ -16,9 +16,15 @@ export interface ViewAnt {
   hurt: number;
   hp: number; // 0..1
   dead: boolean;
+  /** seconds left of a jump, and how long the whole jump is */
+  jump?: number;
+  jumpDur?: number;
+  magnet?: boolean;
+  dashing?: boolean;
 }
 export interface ViewFood { id: number; x: number; y: number; k: FoodKind; v: number }
-interface Pop { x: number; y: number; t: number; text?: string; color: string; size: number; kind: 'puff' | 'text' | 'snap' | 'ring' }
+interface Pop { x: number; y: number; t: number; text?: string; color: string; size: number; kind: 'puff' | 'text' | 'snap' | 'ring' | 'fly' | 'quake'; tx?: number; ty?: number }
+const popLife = (p: Pop) => (p.kind === 'text' ? 1.1 : p.kind === 'fly' ? 0.35 : p.kind === 'quake' ? 0.7 : 0.5);
 
 const CHUNK = 512;
 const RES = 1.25;
@@ -48,6 +54,7 @@ export class Renderer {
     this.canvas.height = Math.round(this.h * this.dpr);
   }
 
+  shake = 0;
   pop(p: Omit<Pop, 't'>) {
     this.pops.push({ ...p, t: 0 });
   }
@@ -72,6 +79,8 @@ export class Renderer {
     ctx.fillStyle = '#2f5a24';
     ctx.fillRect(0, 0, this.w, this.h);
     ctx.save();
+    this.shake = Math.max(0, this.shake - dt);
+    if (this.shake > 0) ctx.translate((Math.random() - 0.5) * this.shake * 30, (Math.random() - 0.5) * this.shake * 30);
     ctx.translate(this.w / 2, this.h / 2);
     ctx.scale(this.scale, this.scale);
     ctx.translate(-this.camX, -this.camY);
@@ -123,13 +132,49 @@ export class Renderer {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
-      drawAnt(ctx, a, ph, time);
+      const L = STAGES[a.level].size;
+      if (a.magnet) {
+        // magnet: a pulsing blue ring shows how far it reaches
+        const R = 320 + L * 3;
+        ctx.strokeStyle = 'rgba(120,200,255,.55)';
+        ctx.lineWidth = 4 / this.scale;
+        ctx.setLineDash([18 / this.scale, 14 / this.scale]);
+        ctx.lineDashOffset = -time * 60;
+        ctx.beginPath(); ctx.arc(a.x, a.y, R, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8);
+        ctx.strokeStyle = '#8fd8ff';
+        ctx.beginPath(); ctx.arc(a.x, a.y, L * (0.7 + ((time * 1.5) % 1) * 0.6), 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (a.dashing) {
+        // speed lines behind a dashing ant
+        ctx.strokeStyle = 'rgba(255,255,255,.7)';
+        ctx.lineWidth = Math.max(2, L * 0.05);
+        for (let k = -1; k <= 1; k++) {
+          const bx = a.x - Math.cos(a.a) * L * 0.6 + Math.cos(a.a + Math.PI / 2) * k * L * 0.18;
+          const by = a.y - Math.sin(a.a) * L * 0.6 + Math.sin(a.a + Math.PI / 2) * k * L * 0.18;
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - Math.cos(a.a) * L * (1 + Math.random() * 0.4), by - Math.sin(a.a) * L * (1 + Math.random() * 0.4)); ctx.stroke();
+        }
+      }
+      if (a.jump && a.jump > 0 && a.jumpDur) {
+        // jumping: a shadow stays on the ground while the ant goes up and gets bigger
+        const h = Math.sin(Math.PI * (1 - a.jump / a.jumpDur));
+        ctx.fillStyle = 'rgba(0,0,0,.3)';
+        ctx.beginPath(); ctx.ellipse(a.x, a.y, L * 0.45 * (1 - h * 0.3), L * 0.3 * (1 - h * 0.3), 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(a.x, a.y - h * L * 0.9);
+        ctx.scale(1 + h * 0.45, 1 + h * 0.45);
+        ctx.translate(-a.x, -a.y);
+        drawAnt(ctx, a, ph, time);
+        ctx.restore();
+      } else drawAnt(ctx, a, ph, time);
     }
 
     // pops: bite snaps, puffs, numbers
     for (const p of this.pops) {
       p.t += dt;
-      const k = p.t / (p.kind === 'text' ? 1.1 : 0.5);
+      const k = p.t / popLife(p);
       if (k >= 1) continue;
       ctx.globalAlpha = 1 - k;
       if (p.kind === 'text') {
@@ -150,6 +195,26 @@ export class Renderer {
           ctx.lineTo(p.x + Math.cos(ang) * p.size * (0.6 + k), p.y + Math.sin(ang) * p.size * (0.6 + k));
           ctx.stroke();
         }
+      } else if (p.kind === 'fly') {
+        // a bit of food flying into a magnet
+        const e = k * k;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x + (p.tx! - p.x) * e, p.y + (p.ty! - p.y) * e, p.size * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'quake') {
+        // slam shockwave: a filled flash and two rings
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = (1 - k) * 0.25;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * Math.min(1, k * 2), 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(4, p.size * 0.06) * (1 - k);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * Math.min(1, k * 1.6), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * k * 0.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(120,90,50,.8)';
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * p.size * k * 0.8, p.y + Math.sin(ang) * p.size * k * 0.8, p.size * 0.04 * (1 - k), 0, Math.PI * 2); ctx.fill();
+        }
       } else if (p.kind === 'ring') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 6;
@@ -167,7 +232,7 @@ export class Renderer {
       }
       ctx.globalAlpha = 1;
     }
-    this.pops = this.pops.filter((p) => p.t < (p.kind === 'text' ? 1.1 : 0.5));
+    this.pops = this.pops.filter((p) => p.t < popLife(p));
 
     // tree canopies over everything; see-through when you're under one
     for (const t of this.world.trees) {
