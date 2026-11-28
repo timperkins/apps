@@ -6,7 +6,7 @@
 .ar button { font: inherit; color: inherit; }
 
 /* HUD */
-.ar-hud { position: absolute; inset: 0; pointer-events: none; }
+.ar-hud { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .ar-tl { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .ar-hp, .ar-xp { position: relative; width: 220px; height: 20px; background: #2a1418; border: 3px solid #0e0a10; border-radius: 6px; overflow: hidden; }
 .ar-xp { height: 14px; background: #10202a; }
@@ -147,3 +147,5 @@
 
 .ar-offer > i, .ar-offer > b, .ar-offer > span, .ar-offer > small { opacity: 0; transition: opacity .2s; }
 .ar-offer.ar-ready > i, .ar-offer.ar-ready > b, .ar-offer.ar-ready > span, .ar-offer.ar-ready > small { opacity: 1; }
+
+.ar-tr button.ar-pause { width: 52px; height: 48px; font-size: 22px; }

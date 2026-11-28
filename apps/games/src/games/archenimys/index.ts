@@ -5,10 +5,10 @@
 import './style.css';
 import type { GameModule } from '../types';
 import {
-  BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
+  ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
   isBossStage, upValue, xpNeed, type MonsterKind, type Offer,
 } from './data';
-import { Game, moveSelf, newPlayer, newState, type Act, type Fx, type Player, type Role, type State } from './game';
+import { Game, clearShot, moveSelf, newPlayer, newState, type Act, type Fx, type Player, type Role, type State } from './game';
 import { GuestSession, HostSession } from './mp';
 import { listHosts, type HostInfo } from './net';
 import { Renderer, archerPicture, monsterPicture } from './render';
@@ -37,7 +37,8 @@ const write = (k: string, v: string) => {
 const HELP = `
   <h3>How to play</h3>
   <p>You're an archer climbing to the top of a tower: 50 stages. Beat every monster on a stage and the stairs at the top open. Walk onto them to go up.</p>
-  <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>X</b>: bow or sword · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
+  <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
+  <p>Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
   <p>Every 10 stages a <b>Mythical chest</b> shows up: 3 Mythical upgrades that nothing else can roll. At stage 50 every boss comes at once, then the Archenemy. Beat it and a new map opens: <b>World 2</b>, 50 more stages with twice the monsters, tougher bosses and even crazier upgrades.</p>
   <p>Every 5 stages there's a boss. Before each boss you'll find a <b>loot chest</b> (a lucky upgrade) and a <b>health chest</b> (heal to full, or +½ health and +25 max health).</p>
   <p>Beating monsters levels you up. Pick 1 of 3 upgrades: Common, Uncommon, Rare, Epic, Legendary or Mythical. They last the whole climb and stack. You can't be hurt while you choose.</p>
@@ -69,7 +70,7 @@ const game: GameModule = {
           <div class="ar-boss" hidden><b></b><div class="ar-bossbar"><i></i></div></div>
         </div>
         <div class="ar-tr">
-          <button data-a="weapon" title="Bow or sword (X)" class="ar-weap">🏹</button>
+          <button data-a="weapon" title="Bow or sword (Q)" class="ar-weap">🏹</button>
           <button data-a="mute" title="Sound"></button>
           <button data-a="menu" title="Menu (Esc)">☰</button>
         </div>
@@ -101,6 +102,13 @@ const game: GameModule = {
     const touchMode = !!window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
     setMuted(read(MUTE_KEY) === '1');
     const syncMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
+    // on a phone the menu button is a pause button (it also has the zoom)
+    if (touchMode) {
+      const mb = $<HTMLButtonElement>('[data-a="menu"]');
+      mb.textContent = '⏸';
+      mb.title = 'Pause';
+      mb.classList.add('ar-pause');
+    }
     syncMute();
 
     let myName = read(NAME_KEY, 'Archer');
@@ -410,6 +418,8 @@ const game: GameModule = {
         <h2>${paused ? 'Paused' : 'Menu'}</h2>
         <div class="ar-col">
           <button class="ar-btn ar-go" data-b="resume">Resume</button>
+          <button class="ar-btn" data-b="zoom">${zoomed ? '🔍 Zoom out' : '🔍 Zoom in'}${touchMode ? '' : ' <small>X</small>'}</button>
+          ${paused ? '' : '<p class="ar-dimtext">The game keeps going while friends are playing.</p>'}
           ${!guest && !host ? `<button class="ar-btn" data-b="host">👥 Let friends join <small>Shift+Esc</small></button>` : ''}
           ${host ? `<p class="ar-dimtext">Your game is open: friends find it under Join a game (${host.count}/4 players).</p>` : ''}
           ${me()?.role === 'monster' || (s && s.players.length > 1) ? `<button class="ar-btn" data-b="role">Change archer / monster</button>` : ''}
@@ -422,6 +432,10 @@ const game: GameModule = {
           sfx('click');
           const w = b.dataset.b;
           if (w === 'resume') closeMenu();
+          else if (w === 'zoom') {
+            setZoom(!zoomed);
+            closeMenu();
+          }
           else if (w === 'host') void startHost();
           else if (w === 'role') {
             ui.innerHTML = `<div class="ar-panel"><h2>Be an archer or a monster</h2>${rolePicker(me())}<div class="ar-row"><button class="ar-btn ar-dim" data-b="back">Back</button></div></div>`;
@@ -564,6 +578,13 @@ const game: GameModule = {
     const keys = new Set<string>();
     let mouse = { x: 0, y: 0, down: false };
     let touchFire = false;
+    // zoomed in: the camera follows you and the mouse aims freely
+    let zoomed = false;
+    const setZoom = (z: boolean) => {
+      zoomed = z;
+      sfx('click');
+      toast(z ? (touchMode ? 'Zoomed in' : 'Zoomed in: you shoot straight out where the mouse points (X to zoom out)') : (touchMode ? 'Zoomed out' : 'Zoomed out: your aim locks onto enemies you can hit'), 2200);
+    };
     let touchBlock = false;
     let rightDown = false;
     const stick = { id: -1, x0: 0, y0: 0, dx: 0, dy: 0 };
@@ -594,10 +615,11 @@ const game: GameModule = {
       else if (p.role === 'monster' && !p.dead) {
         if (k === 'q') act({ t: 'switch' });
         else if (/^[1-6]$/.test(k)) act({ t: 'switch', kind: MONSTER_KINDS[Number(k) - 1] });
-      } else if (p.role === 'archer' && k === 'x') {
+      } else if (p.role === 'archer' && k === 'q') {
         act({ t: 'weapon' });
         sfx('click');
       }
+      if (k === 'x') setZoom(!zoomed);
     };
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
     const onBlur = () => {
@@ -692,20 +714,31 @@ const game: GameModule = {
       if (b) act({ t: 'switch', kind: b.dataset.k as MonsterKind });
     });
 
-    /** touch aiming: the closest thing to shoot at */
-    function autoAim(s: State, p: Player): number {
-      let best: { x: number; y: number } | null = null, bd = Infinity;
-      const targets: { x: number; y: number }[] = p.role === 'archer'
-        ? [...s.enemies, ...s.players.filter((q) => q.role === 'monster' && !q.dead)]
-        : s.players.filter((q) => q.role === 'archer' && !q.dead);
+    /**
+     * Aiming at things you can actually hit: no pillar in the way and close enough for your bow
+     * (or sword). Touch picks the closest one to you; the mouse picks the closest one to the cursor.
+     */
+    function reachableTarget(s: State, p: Player, px: number, py: number, near?: { x: number; y: number }) {
+      const targets: { x: number; y: number; r: number }[] = p.role === 'archer'
+        ? [...s.enemies, ...s.players.filter((q) => q.role === 'monster' && !q.dead).map((q) => ({ x: q.x, y: q.y, r: 20 }))]
+        : s.players.filter((q) => q.role === 'archer' && !q.dead).map((q) => ({ x: q.x, y: q.y, r: 14 }));
+      const range = p.role === 'archer' ? (p.weapon === 'sword' ? 120 : ARCHER.range * (1 + (p.ups.long ?? 0) / 100)) : 520;
+      let best: { x: number; y: number; r: number } | null = null, bd = Infinity;
       for (const t of targets) {
-        const d = Math.hypot(t.x - p.x, t.y - p.y);
-        if (d < bd) {
-          bd = d;
+        const d = Math.hypot(t.x - px, t.y - py);
+        if (d > range + t.r || !clearShot(s, px, py, t.x, t.y, t.r)) continue;
+        const score = near ? Math.hypot(t.x - near.x, t.y - near.y) : d;
+        if (score < bd) {
+          bd = score;
           best = t;
         }
       }
-      return best ? Math.atan2(best.y - p.y, best.x - p.x) : p.aim;
+      return best;
+    }
+    function autoAim(s: State, p: Player, px: number, py: number): number {
+      const t = reachableTarget(s, p, px, py);
+      R.target = t;
+      return t ? Math.atan2(t.y - py, t.x - px) : p.aim;
     }
 
     // ---------- fx from the game ----------
@@ -872,17 +905,30 @@ const game: GameModule = {
       let aim = p?.aim ?? 0;
       let fire = false;
       const block = !blocked && (rightDown || touchBlock || keys.has('shift') || keys.has('e'));
-      if (p && !blocked) {
+      R.target = null;
+      const px = p ? (guest ? local.x : p.x) : 0, py = p ? (guest ? local.y : p.y) : 0;
+      if (p && !blocked && !p.dead) {
         if (touchMode && !mouse.x) {
-          aim = autoAim(s, p);
+          aim = autoAim(s, p, px, py);
           fire = touchFire;
         } else {
           const w = R.toWorld(mouse.x, mouse.y);
-          const px = guest ? local.x : p.x, py = guest ? local.y : p.y;
           aim = Math.atan2(w.y - py, w.x - px);
+          // zoomed out, the mouse locks onto the reachable enemy closest to it;
+          // zoomed in (X), you shoot straight out where the mouse points
+          if (!zoomed) {
+            const t = reachableTarget(s, p, px, py, w);
+            if (t) {
+              R.target = t;
+              aim = Math.atan2(t.y - py, t.x - px);
+            }
+          }
           fire = mouse.down || keys.has(' ') || touchFire;
         }
       }
+      // the camera follows you when zoomed in
+      R.zoom = zoomed && screen === 'play' ? 1.9 : 1;
+      if (p) R.focus = { x: px, y: py };
 
       if (g && !guest) {
         // solo or host

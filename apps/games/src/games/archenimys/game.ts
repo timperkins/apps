@@ -236,6 +236,19 @@ export function collide(s: State, o: { x: number; y: number }, r: number) {
   }
 }
 
+/** can an arrow fly straight from (x1, y1) to (x2, y2) without hitting a pillar? */
+export function clearShot(s: State, x1: number, y1: number, x2: number, y2: number, targetR = 0) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy || 1;
+  for (const pl of s.pillars) {
+    // closest point on the line to the pillar
+    const k = Math.max(0, Math.min(1, ((pl.x - x1) * dx + (pl.y - y1) * dy) / len2));
+    const cx = x1 + dx * k, cy = y1 + dy * k;
+    if (Math.hypot(pl.x - cx, pl.y - cy) < pl.r + 3 && Math.hypot(x2 - cx, y2 - cy) > targetR) return false;
+  }
+  return true;
+}
+
 /** a player moves their own body (run on their own screen) */
 export function moveSelf(s: State, p: Player, mx: number, my: number, dt: number) {
   if (p.dead || !p.role || s.phase !== 'play') {
