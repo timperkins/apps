@@ -311,4 +311,23 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./antpoculeps/index'),
   },
+  {
+    id: 'a-new-island',
+    title: 'A New Island',
+    tagline: 'Crash on an island, help the villagers with 10 quests, fight Dragon Knights and beat the Gloom Dragon to sail home.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a8fc4"/>
+      <path d="M0 18Q30 12 60 18T120 16" stroke="#7ac0ea" stroke-width="2" fill="none"/>
+      <ellipse cx="60" cy="52" rx="54" ry="26" fill="#e8d29a"/><ellipse cx="60" cy="50" rx="46" ry="21" fill="#5fa84a"/>
+      <circle cx="60" cy="48" r="13" fill="#80766a"/><circle cx="60" cy="48" r="9" fill="#a49a8a"/>
+      <path d="M57 58h6v4h-6z" fill="#a49a8a"/>
+      <g fill="#3a1050" opacity=".8"><circle cx="58" cy="40" r="5"/><circle cx="63" cy="34" r="4"/><circle cx="59" cy="28" r="3"/></g>
+      <path d="M60 46v-10" stroke="#fff" stroke-width="2"/><path d="M57 46h6" stroke="#4a7ad9" stroke-width="2"/>
+      <g fill="#2f7442"><path d="M16 50l6-14 6 14z"/><path d="M26 58l5-12 5 12z"/><path d="M92 44l6-14 6 14z"/><path d="M98 58l5-12 5 12z"/></g>
+      <g transform="translate(86 64) rotate(-18)"><path d="M-16 0h32l-5 6h-22z" fill="#7a4f2a"/><path d="M0 0l10-12" stroke="#5a3418" stroke-width="2"/></g>
+      <g transform="translate(36 64)"><rect x="-4" y="-9" width="8" height="8" rx="2" fill="#2a1d33"/><circle cy="-13" r="4.5" fill="#9a1424"/><path d="M-3-16l-3-5M3-16l3-5" stroke="#111" stroke-width="1.5"/><rect x="-2" y="-14" width="4" height="1.5" fill="#ffb030"/></g>
+      <text x="60" y="13" font-size="11" font-weight="900" text-anchor="middle" fill="#fff1c4" stroke="#6a3a10" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="1">A NEW ISLAND</text>
+    </svg>`,
+    load: () => import('./a-new-island/index'),
+  },
 ];
