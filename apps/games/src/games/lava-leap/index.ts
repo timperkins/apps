@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
+import { recordBest, recordStat } from '../../hub/account';
 
 // The scene is drawn in world units: the canvas is always 400 units tall.
 const H = 400;
@@ -496,6 +497,8 @@ const game: GameModule = {
 
     function gameOver() {
       phase = 'over';
+      recordStat('lava-leap', 'Games played');
+      recordBest('lava-leap', 'Most rocks', score);
       panel.hidden = true;
       const msg = pick([
         'The stick man fell in the lava!',
