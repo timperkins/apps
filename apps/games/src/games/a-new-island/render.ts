@@ -1,4 +1,5 @@
 // Drawing for A New Island: the island, everyone on it, cutscenes, the HUD and the map.
+import { mazeWalls, mazeSpots, MAZE_X0, MAZE_Y0, MAZE_W, MAZE_H } from './world';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut } from './game';
 import { CENTER_X, CENTER_Y } from './game';
@@ -33,6 +34,7 @@ export class Renderer {
   w = 0;
   h = 0;
   z = 1;
+  groundVersion = 0;
 
   constructor(public cv: HTMLCanvasElement, private g: Game) {
     this.ctx = cv.getContext('2d')!;
@@ -196,6 +198,11 @@ export class Renderer {
     const { w, h } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    if (this.groundVersion !== g.groundVersion) {
+      this.groundVersion = g.groundVersion;
+      this.chunks.clear();
+      this.drawMapCanvas();
+    }
     const cut = g.cut;
     if (cut && cut.kind === 'intro') {
       drawIntro(ctx, w, h, cut.t);
@@ -242,6 +249,31 @@ export class Renderer {
         ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+    // gloom puddles the dragon spits
+    for (const pd of g.puddles) {
+      const a = Math.min(1, pd.life / 1.5);
+      ctx.globalAlpha = 0.85 * a;
+      ctx.fillStyle = '#2a0a3a';
+      ctx.beginPath();
+      ctx.ellipse(pd.x, pd.y, pd.r, pd.r * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6a1a8a';
+      for (let i = 0; i < 4; i++) {
+        const bb = (g.time * 0.8 + i * 0.37 + pd.x * 0.01) % 1;
+        ctx.globalAlpha = a * (1 - bb);
+        ctx.beginPath();
+        ctx.arc(pd.x + Math.cos(i * 2.1 + pd.y) * pd.r * 0.5, pd.y + Math.sin(i * 1.7) * pd.r * 0.3, 3 + bb * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // the maze walls growing out of the ground
+    if (cut && cut.kind === 'maze' && cut.t > 1.2 && cut.t < 3) {
+      const f = (cut.t - 1.2) / 1.8;
+      ctx.fillStyle = `rgba(128,118,106,${f})`;
+      for (const w2 of mazeWalls()) ctx.fillRect(w2.tx * T + 16 * (1 - f), w2.ty * T + 16 * (1 - f), T * f, T * f);
+    }
 
     // drops
     for (const d of g.drops) {
@@ -326,6 +358,15 @@ export class Renderer {
         ctx.lineTo(4, 3);
         ctx.fill();
         ctx.restore();
+      } else if (pr.kind === 'spit') {
+        ctx.fillStyle = 'rgba(0,0,0,.25)';
+        ctx.beginPath();
+        ctx.ellipse(pr.x, pr.y + 18, 7, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4a1060';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y - Math.sin(Math.min(1, pr.life / 0.8) * Math.PI) * 40, pr.r, 0, Math.PI * 2);
+        ctx.fill();
       } else if (pr.kind === 'fire') {
         const gr = ctx.createRadialGradient(pr.x, pr.y, 1, pr.x, pr.y, pr.r + 4);
         gr.addColorStop(0, '#ffd0ff');
@@ -342,8 +383,8 @@ export class Renderer {
     if (cut && cut.kind === 'forming') drawForming(ctx, g, cut);
     if (g.gloomCloud) drawGloomBall(ctx, g.gloomCloud.x, g.gloomCloud.y, g.gloomCloud.r, g.gloomCloud.a, g.time);
     if (g.tossed) drawFlyingSword(ctx, g.tossed.x, g.tossed.y, g.time * 14);
-    if (cut && cut.kind === 'forming' && cut.knock && cut.t > 18.2 && cut.t < 19.6) {
-      const f = cut.t - 18.2;
+    if (cut && cut.kind === 'forming' && cut.knock && cut.t > 29.7 && cut.t < 31.1) {
+      const f = cut.t - 29.7;
       drawFlyingSword(ctx, p.x + f * 340, p.y - 30 - f * 260 + f * f * 60, f * 16);
     }
 
@@ -413,8 +454,22 @@ export class Renderer {
         showSword = { id: 0, kind: 'sword', dmg: 0, dur: 1, maxDur: 1, master: true };
       }
     }
-    if (cut && cut.kind === 'forming' && cut.knock && cut.t > 17 && cut.t < 18.2) raise = true;
+    if (cut && cut.kind === 'forming' && cut.knock && cut.t > 28.5 && cut.t < 29.7) raise = true;
     drawPerson(ctx, p.x, p.y, '#2f8f83', '#5a3418', p.face, p.walkT, p.moving, true);
+    if (g.flags.armor) {
+      // Champion's Armor: a silver chest plate with gold trim
+      ctx.fillStyle = '#c8d0dc';
+      roundRect(ctx, p.x - 7.5, p.y - 21, 15, 11, 3);
+      ctx.fill();
+      ctx.fillStyle = '#e0b04a';
+      ctx.fillRect(p.x - 7.5, p.y - 12, 15, 2);
+      ctx.fillRect(p.x - 1, p.y - 21, 2, 9);
+      ctx.fillStyle = '#9aa4b4';
+      ctx.beginPath();
+      ctx.arc(p.x - 8, p.y - 19, 3.5, 0, Math.PI * 2);
+      ctx.arc(p.x + 8, p.y - 19, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // weapon
     ctx.save();
     ctx.translate(p.x, p.y - 18);
@@ -529,7 +584,10 @@ export class Renderer {
       ctx.fillText(txt, 12, y);
       y += 18;
     }
-    if (g.flags.gloomRisen && !g.bossActive) {
+    if (g.flags.mazeRisen && !g.flags.mazeDone) {
+      ctx.fillStyle = '#e0b0ff';
+      ctx.fillText('• Get through the maze south of the colosseum', 12, y);
+    } else if (g.flags.gloomRisen && !g.bossActive) {
       ctx.fillStyle = '#e0b0ff';
       ctx.fillText('• Go to the colosseum at the center', 12, y);
     }
@@ -574,6 +632,18 @@ export class Renderer {
       ctx.fillText(b.phase === 1 ? 'GLOOM DRAGON' : 'GLOOM DRAGON (double health)', W2 / 2, by - 6);
     }
 
+    // the dragon talking
+    if (g.bossLine) {
+      ctx.textAlign = 'center';
+      ctx.font = `900 ${Math.min(30, W2 / 22)}px system-ui, sans-serif`;
+      const ty = touch ? 190 : 120;
+      ctx.globalAlpha = Math.min(1, g.bossLine.t * 2);
+      ctx.fillStyle = '#12001a';
+      ctx.fillText(`"${g.bossLine.text}"`, W2 / 2 + 2, ty + 2);
+      ctx.fillStyle = '#d070ff';
+      ctx.fillText(`"${g.bossLine.text}"`, W2 / 2, ty);
+      ctx.globalAlpha = 1;
+    }
     // banners
     ctx.textAlign = 'center';
     ctx.font = 'bold 16px system-ui, sans-serif';
@@ -703,7 +773,12 @@ export class Renderer {
       }
       if (q.kind === 'beacons') for (const pl of g.world.places) if (pl.kind === 'beacon' && !g.beacons.has(pl.id)) mark(pl.tx * T + 16, pl.ty * T + 16, '#ffe27a');
     }
-    if (g.flags.gloomRisen) mark(CENTER_X, CENTER_Y, '#d050ff');
+    if (g.flags.mazeRisen && !g.flags.mazeDone) {
+      const st = mazeSpots('S')[0];
+      mark(st.x, st.y, '#d050ff');
+      const [lx, ly] = at((MAZE_X0 - 3) * T, (MAZE_Y0 + MAZE_H / 2) * T);
+      label('Maze', lx, ly, '#e0b0ff');
+    } else if (g.flags.gloomRisen) mark(CENTER_X, CENTER_Y, '#d050ff');
     // player
     const [px, py] = at(g.player.x, g.player.y);
     ctx.save();
@@ -800,9 +875,15 @@ function caption(c: Cut): string {
       return pick([
         [0, 3, 'The gloom bursts out of the ground, really fast!'],
         [3, 13, 'It rips up the trees and pulls them to the center… it is forming something!'],
-        [14, 17, 'A GLOOM DRAGON!'],
-        [17, 18.2, 'You pull out the Master Sword…'],
-        [18.2, 20, '…but the dragon knocks it away!'],
+        [14, 15.5, 'A GLOOM DRAGON!'],
+        [15.5, 18.5, 'Gloom Dragon: "You should have never come here!"'],
+        [18.5, 21.5, 'Gloom Dragon: "Everyone is trapped... permanently!!"'],
+        [21.5, 24, 'Gloom Dragon: "And none is leaving..."'],
+        [24, 25, '(ROAR!)'],
+        [25, 27.5, 'Gloom Dragon: "This is your end!"'],
+        [27.5, 28.5, '(BIG ROAR!)'],
+        [28.5, 29.7, 'You pull out the Master Sword…'],
+        [29.7, 31.5, '…but the dragon knocks it away!'],
       ]);
     case 'toss':
       return pick([
@@ -823,6 +904,11 @@ function caption(c: Cut): string {
       ]);
     case 'faint':
       return 'You were knocked out…';
+    case 'maze':
+      return pick([
+        [0, 3, 'The ground rumbles near the colosseum…'],
+        [3, 7, 'A maze rises out of the ground! Find your way to the middle of it.'],
+      ]);
   }
 }
 
@@ -995,7 +1081,7 @@ function drawNpc(ctx: CanvasRenderingContext2D, n: Npc, g: Game) {
 }
 
 function drawKnight(ctx: CanvasRenderingContext2D, k: Knight, time: number) {
-  const s = k.captain ? 1.45 : 1;
+  const s = k.captain ? 1.45 : k.weak ? 0.8 : 1;
   ctx.save();
   ctx.translate(k.x, k.y);
   ctx.scale(s, s);
@@ -1037,7 +1123,7 @@ function drawKnight(ctx: CanvasRenderingContext2D, k: Knight, time: number) {
   ctx.quadraticCurveTo(14, -48, 9, -54);
   ctx.quadraticCurveTo(9, -46, 3, -41);
   ctx.fill();
-  ctx.fillStyle = '#9a1424';
+  ctx.fillStyle = k.weak ? '#5a1a7a' : '#9a1424';
   ctx.beginPath();
   ctx.arc(0, -32, 9, 0, Math.PI * 2);
   ctx.fill();
@@ -1371,6 +1457,31 @@ function drawBox(ctx: CanvasRenderingContext2D, b: Box, g: Game) {
       }
       break;
     }
+    case 'chest': {
+      const open = !!g.flags.armor;
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      ctx.fillRect(b.x + 2, b.y + b.h - 4, b.w, 6);
+      ctx.fillStyle = '#7a4f2a';
+      ctx.fillRect(b.x, b.y + 8, b.w, b.h - 8);
+      ctx.fillStyle = '#e0b04a';
+      ctx.fillRect(b.x, b.y + 14, b.w, 3);
+      ctx.fillRect(cx - 3, b.y + 12, 6, 8);
+      if (open) {
+        ctx.fillStyle = '#5a3418';
+        ctx.fillRect(b.x, b.y - 6, b.w, 10);
+      } else {
+        ctx.fillStyle = '#9a6a3a';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y + 10);
+        ctx.quadraticCurveTo(cx, b.y - 8, b.x + b.w, b.y + 10);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,230,140,${0.3 + Math.sin(t * 4) * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(cx, b.y + 6, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
     case 'wreck': {
       const fixed = g.flags.wins > 0;
       drawShipTop(ctx, cx, b.y + b.h / 2, fixed);
@@ -1556,7 +1667,8 @@ function drawArenaFloor(ctx: CanvasRenderingContext2D, g: Game) {
   ctx.save();
   ctx.strokeStyle = 'rgba(70,58,46,.45)';
   ctx.lineWidth = 3;
-  for (const r of [3, 6, 9]) {
+  const k = ARENA_IN / 11;
+  for (const r of [3 * k, 6 * k, 9 * k]) {
     ctx.beginPath();
     ctx.arc(x, y, r * T, 0, Math.PI * 2);
     ctx.stroke();
@@ -1565,15 +1677,15 @@ function drawArenaFloor(ctx: CanvasRenderingContext2D, g: Game) {
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a) * 3 * T, y + Math.sin(a) * 3 * T);
-    ctx.lineTo(x + Math.cos(a) * 9 * T, y + Math.sin(a) * 9 * T);
+    ctx.moveTo(x + Math.cos(a) * 3 * k * T, y + Math.sin(a) * 3 * k * T);
+    ctx.lineTo(x + Math.cos(a) * 9 * k * T, y + Math.sin(a) * 9 * k * T);
     ctx.stroke();
   }
   // carved glyphs between the rings
   ctx.strokeStyle = 'rgba(70,58,46,.5)';
   for (let i = 0; i < 16; i++) {
     const a = ((i + 0.5) / 16) * Math.PI * 2;
-    const gx = x + Math.cos(a) * 7.5 * T, gy = y + Math.sin(a) * 7.5 * T;
+    const gx = x + Math.cos(a) * 7.5 * k * T, gy = y + Math.sin(a) * 7.5 * k * T;
     ctx.beginPath();
     if (i % 2) {
       ctx.moveTo(gx, gy - 10);
@@ -1587,7 +1699,7 @@ function drawArenaFloor(ctx: CanvasRenderingContext2D, g: Game) {
       ctx.lineTo(gx + 5, gy);
     }
     ctx.stroke();
-    const hx = x + Math.cos(a) * 4.5 * T, hy = y + Math.sin(a) * 4.5 * T;
+    const hx = x + Math.cos(a) * 4.5 * k * T, hy = y + Math.sin(a) * 4.5 * k * T;
     ctx.beginPath();
     ctx.arc(hx, hy, 5, a, a + Math.PI * 1.5);
     ctx.stroke();
@@ -1618,7 +1730,7 @@ function drawArenaFloor(ctx: CanvasRenderingContext2D, g: Game) {
   ctx.beginPath();
   ctx.arc(x, y, ARENA_IN * T + 2, Math.PI / 2 + 0.16, Math.PI / 2 - 0.16 + Math.PI * 2);
   ctx.stroke();
-  if (g.bossActive) {
+  if (g.bossActive || (g.flags.mazeRisen && !g.flags.mazeDone)) {
     // gloom wall closes the entrance during the fight
     ctx.fillStyle = 'rgba(60,10,80,.85)';
     ctx.fillRect(x - 1.5 * T, y + (ARENA_IN - 0.5) * T, 3 * T, (ARENA_OUT - ARENA_IN + 0.5) * T);

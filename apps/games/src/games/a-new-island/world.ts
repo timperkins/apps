@@ -11,8 +11,8 @@ export const CY = 100;
 export const DEEP = 0, SHALLOW = 1, SAND = 2, GRASS = 3, FOREST = 4, PATH = 5, STONE = 6, WALL = 7, DIRT = 8, PLAZA = 9, ROCK = 10;
 
 // colosseum radii in tiles
-export const ARENA_IN = 11;
-export const ARENA_OUT = 14;
+export const ARENA_IN = 16;
+export const ARENA_OUT = 19;
 
 export type PlaceKind = 'village' | 'camp' | 'dk' | 'beacon' | 'spot' | 'crash';
 export interface Place {
@@ -36,7 +36,7 @@ export interface Box {
   y: number;
   w: number;
   h: number;
-  kind: 'hut' | 'tent' | 'dktent' | 'fire' | 'cage' | 'beacon' | 'banner' | 'lighthouse' | 'stone' | 'wreck';
+  kind: 'hut' | 'tent' | 'dktent' | 'fire' | 'cage' | 'beacon' | 'banner' | 'lighthouse' | 'stone' | 'wreck' | 'chest';
   color: string;
   place: string;
 }
@@ -67,6 +67,56 @@ function makeNoise(seed: number, cell: number) {
     const b = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
     return a + (b - a) * sy;
   };
+}
+
+// The maze that rises south of the colosseum after all 10 quests (from Tim's sketch).
+// '#' wall, '.' floor, 'S' start, 'C' chest, 'K' Dragon Knight, 'E' the end.
+// Odd columns/rows are 2-tile corridors, even ones are 1-tile walls, so it is 28 x 19 tiles.
+export const MAZE = [
+  '###################',
+  '#.K.....#.....K...#',
+  '#.#####.#.#######.#',
+  '#.#...#...#.....#.#',
+  '#.#.#.#####.###.#.#',
+  '#.#.#...K...#K#.#.#',
+  '#K#.#####.#.#.#.#.#',
+  '#.#...#.#E#.#.#.#.#',
+  '#.###.#.###.#.#.#K#',
+  '#...#.#K....#...#.#',
+  '###.#.#######.###.#',
+  '#...#.K..SC.#..K..#',
+  '#########.#########',
+];
+export const MAZE_W = 28;
+export const MAZE_H = 19;
+export const MAZE_X0 = CX - 13; // left tile
+export const MAZE_Y0 = CY + ARENA_OUT + 5; // top tile
+const mz = (i: number) => Math.floor(i / 2) * 3 + (i % 2 ? 1 : 0);
+const mzs = (i: number) => (i % 2 ? 2 : 1);
+/** Pixel rectangle of one cell of the maze sketch. */
+export function mazeCell(cx: number, cy: number) {
+  return { x: (MAZE_X0 + mz(cx)) * T, y: (MAZE_Y0 + mz(cy)) * T, w: mzs(cx) * T, h: mzs(cy) * T };
+}
+export function mazeSpots(ch: string) {
+  const out: { x: number; y: number }[] = [];
+  MAZE.forEach((row, y) => [...row].forEach((c, x) => {
+    if (c !== ch) return;
+    const r = mazeCell(x, y);
+    out.push({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  }));
+  return out;
+}
+export function inMazeRect(px: number, py: number, margin = 0) {
+  return px >= (MAZE_X0 - margin) * T && px < (MAZE_X0 + MAZE_W + margin) * T && py >= (MAZE_Y0 - margin) * T && py < (MAZE_Y0 + MAZE_H + margin) * T;
+}
+/** Wall tiles of the maze, in tile coordinates. */
+export function mazeWalls() {
+  const out: { tx: number; ty: number }[] = [];
+  MAZE.forEach((row, y) => [...row].forEach((c, x) => {
+    if (c !== '#') return;
+    for (let oy = 0; oy < mzs(y); oy++) for (let ox = 0; ox < mzs(x); ox++) out.push({ tx: MAZE_X0 + mz(x) + ox, ty: MAZE_Y0 + mz(y) + oy });
+  }));
+  return out;
 }
 
 export const PLACES: Place[] = [
@@ -249,6 +299,27 @@ export class World {
           this.solid[i] = 1;
         }
       }
+  }
+
+  mazeUp = false;
+  /** The maze comes up out of the ground. */
+  raiseMaze() {
+    if (this.mazeUp) return;
+    this.mazeUp = true;
+    for (let ty = MAZE_Y0 - 1; ty < MAZE_Y0 + MAZE_H + 1; ty++)
+      for (let tx = MAZE_X0 - 1; tx < MAZE_X0 + MAZE_W + 1; tx++) {
+        const i = ty * W + tx;
+        if (this.treeAt[i] >= 0) this.removeTree(this.treeAt[i]);
+        if (this.tiles[i] === DEEP || this.tiles[i] === SHALLOW) continue;
+        this.tiles[i] = PLAZA;
+        this.solid[i] = 0;
+      }
+    for (const w of mazeWalls()) {
+      this.tiles[w.ty * W + w.tx] = WALL;
+      this.solid[w.ty * W + w.tx] = 1;
+    }
+    const c = mazeSpots('C')[0];
+    this.boxes.push({ x: c.x - 20, y: c.y - 14, w: 40, h: 28, kind: 'chest', color: '#a8743f', place: 'maze' });
   }
 
   tile(tx: number, ty: number) {

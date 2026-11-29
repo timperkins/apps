@@ -100,6 +100,10 @@ export const sfx = {
     [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, 0, i * 0.16));
   },
   drain: () => tone(400, 0.12, 'sine', 0.08, -150),
+  growl: () => {
+    noise(0.9, 0.35, 220);
+    tone(70, 0.9, 'sawtooth', 0.12, -25);
+  },
   chop: () => {
     noise(0.1, 0.35, 700);
     tone(140, 0.08, 'square', 0.08, -40);
