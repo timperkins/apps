@@ -1,8 +1,8 @@
 // Draws Bed Wars in 3D with three.js: blocky islands made from little pixel textures, blocky players
 // in team colours, shopkeepers, spinning iron/gold/diamonds/emeralds, arrows, TNT and fire.
 import * as THREE from 'three';
-import { B, D, EYE, H, TEAMS, W, World, isBed } from './world';
-import { HELD_IDS, RES, type ItemId, type PlayerView, type Snap } from './sim';
+import { B, D, EYE, H, NT, TEAMS, W, World, isBed, isPad, isWool } from './world';
+import { FLAG, HELD_IDS, RES, type ItemId, type PlayerView, type Snap } from './sim';
 
 const CH = 16; // chunk size (x and z)
 const TS = 16; // texture tile size in pixels
@@ -31,9 +31,9 @@ tile('wood', (c, r) => { noisy('#9c6b35', 14)(c, r); c.fillStyle = '#6e4a22'; fo
 tile('obsidian', (c, r) => { noisy('#1c1430', 30)(c, r); for (let i = 0; i < 10; i++) { c.fillStyle = '#4b2f7a'; c.fillRect(Math.floor(r() * TS), Math.floor(r() * TS), 2, 1); } });
 tile('tntSide', (c, r) => { noisy('#d23a2a', 12)(c, r); c.fillStyle = '#eee'; c.fillRect(0, 5, TS, 6); c.fillStyle = '#222'; c.font = 'bold 6px monospace'; c.fillText('TNT', 3, 10.5); });
 tile('tntTop', (c, r) => { noisy('#c43426', 12)(c, r); c.fillStyle = '#ddd'; c.fillRect(5, 5, 6, 6); c.fillStyle = '#333'; c.fillRect(7, 7, 2, 2); });
-for (let t = 0; t < 4; t++) tile(`wool${t}`, (c, r) => { noisy(TEAMS[t].color, 14)(c, r); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 16; i++) c.fillRect(Math.floor(r() * TS), Math.floor(r() * TS), 2, 1); });
-for (let t = 0; t < 4; t++) tile(`bedTop${t}`, (c, r) => { noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#f4f4f4'; c.fillRect(2, 1, 12, 5); c.fillStyle = '#ddd'; c.fillRect(2, 5, 12, 1); });
-for (let t = 0; t < 4; t++) tile(`bedSide${t}`, (c, r) => { c.fillStyle = '#7a5530'; c.fillRect(0, 0, TS, TS); noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#7a5530'; c.fillRect(0, 9, TS, 7); c.clearRect(3, 12, 10, 4); });
+for (let t = 0; t < NT; t++) tile(`wool${t}`, (c, r) => { noisy(TEAMS[t].color, 14)(c, r); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 16; i++) c.fillRect(Math.floor(r() * TS), Math.floor(r() * TS), 2, 1); });
+for (let t = 0; t < NT; t++) tile(`bedTop${t}`, (c, r) => { noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#f4f4f4'; c.fillRect(2, 1, 12, 5); c.fillStyle = '#ddd'; c.fillRect(2, 5, 12, 1); });
+for (let t = 0; t < NT; t++) tile(`bedSide${t}`, (c, r) => { c.fillStyle = '#7a5530'; c.fillRect(0, 0, TS, TS); noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#7a5530'; c.fillRect(0, 9, TS, 7); c.clearRect(3, 12, 10, 4); });
 tile('iron', (c, r) => { noisy('#d8d8d8', 8)(c, r); c.strokeStyle = '#aaa'; c.strokeRect(0.5, 0.5, 15, 15); });
 tile('gold', (c, r) => { noisy('#f4cf3a', 10)(c, r); c.strokeStyle = '#c99b1c'; c.strokeRect(0.5, 0.5, 15, 15); });
 tile('diamond', (c, r) => { noisy('#5fe0d8', 12)(c, r); c.strokeStyle = '#2aa59e'; c.strokeRect(0.5, 0.5, 15, 15); });
@@ -42,7 +42,15 @@ tile('log', (c, r) => { noisy('#6b4a2a', 16)(c, r); c.fillStyle = '#4e351c'; for
 tile('logTop', (c, r) => { noisy('#b0884f', 10)(c, r); c.strokeStyle = '#8a6535'; c.strokeRect(2.5, 2.5, 11, 11); c.strokeRect(5.5, 5.5, 5, 5); });
 tile('hut', (c, r) => { noisy('#c79a5c', 10)(c, r); c.fillStyle = '#8f6a38'; for (const y of [3, 7, 11, 15]) c.fillRect(0, y, TS, 1); });
 tile('glass', (c) => { c.clearRect(0, 0, TS, TS); c.fillStyle = 'rgba(220,240,255,0.95)'; c.fillRect(0, 0, TS, 1); c.fillRect(0, 15, TS, 1); c.fillRect(0, 0, 1, TS); c.fillRect(15, 0, 1, TS); c.fillRect(3, 3, 2, 1); c.fillRect(4, 4, 1, 1); });
-for (let t = 0; t < 4; t++) tile(`pad${t}`, (c, r) => { noisy(TEAMS[t].color, 8)(c, r); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(6, 6, 4, 4); });
+for (let t = 0; t < NT; t++) tile(`pad${t}`, (c, r) => { noisy(TEAMS[t].color, 8)(c, r); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(6, 6, 4, 4); });
+
+tile('ladder', (c) => { c.clearRect(0, 0, TS, TS); c.fillStyle = '#8a6535'; c.fillRect(2, 0, 2, TS); c.fillRect(12, 0, 2, TS); c.fillStyle = '#a77c45'; for (const y of [2, 7, 12]) c.fillRect(2, y, 12, 2); });
+tile('web', (c) => { c.clearRect(0, 0, TS, TS); c.strokeStyle = 'rgba(240,240,240,0.9)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, 0); c.lineTo(16, 16); c.moveTo(16, 0); c.lineTo(0, 16); c.moveTo(8, 0); c.lineTo(8, 16); c.moveTo(0, 8); c.lineTo(16, 8); c.stroke(); c.strokeRect(3.5, 3.5, 9, 9); c.strokeRect(6.5, 6.5, 3, 3); });
+tile('plate', (c, r) => { noisy('#9a9a9a', 10)(c, r); c.strokeStyle = '#6a6a6a'; c.strokeRect(1.5, 1.5, 13, 13); });
+tile('piston', (c, r) => { noisy('#b88a4f', 10)(c, r); c.fillStyle = '#7a7a7a'; c.fillRect(0, 0, TS, 4); c.fillRect(0, 12, TS, 4); c.fillStyle = '#555'; c.fillRect(6, 4, 4, 8); });
+tile('chest', (c, r) => { noisy('#a8742f', 10)(c, r); c.fillStyle = '#5a3a14'; c.fillRect(0, 6, TS, 1); c.strokeStyle = '#5a3a14'; c.strokeRect(0.5, 0.5, 15, 15); c.fillStyle = '#f2d13a'; c.fillRect(7, 5, 2, 4); });
+tile('chestTop', (c, r) => { noisy('#a8742f', 10)(c, r); c.strokeStyle = '#5a3a14'; c.strokeRect(0.5, 0.5, 15, 15); c.strokeRect(2.5, 2.5, 11, 11); });
+tile('arena', noisy('#6f7480', 14, '#5a5f6a', 0.15));
 
 function faceTile(b: number, face: 0 | 1 | 2): number {
   switch (b) {
@@ -60,10 +68,16 @@ function faceTile(b: number, face: 0 | 1 | 2): number {
     case B.LOG: return face === 2 ? T.log : T.logTop;
     case B.HUT: return T.hut;
     case B.GLASS: return T.glass;
+    case B.LADDER: return T.ladder;
+    case B.WEB: return T.web;
+    case B.PLATE: return T.plate;
+    case B.PISTON: return T.piston;
+    case B.CHEST: return face === 2 ? T.chest : T.chestTop;
+    case B.ARENA: return T.arena;
   }
-  if (b >= B.WOOL0 && b <= B.WOOL3) return T[`wool${b - B.WOOL0}`];
+  if (isWool(b)) return T[`wool${b - B.WOOL0}`];
   if (isBed(b)) return face === 0 ? T[`bedTop${b - B.BED0}`] : T[`bedSide${b - B.BED0}`];
-  if (b >= B.PAD0 && b <= B.PAD3) return T[`pad${b - B.PAD0}`];
+  if (isPad(b)) return T[`pad${b - B.PAD0}`];
   return T.stone;
 }
 
@@ -100,6 +114,9 @@ export function itemIcon(id: ItemId | 'res0' | 'res1' | 'res2' | 'res3', team = 
   return url;
 }
 
+/** Blocks you can see past, so the faces behind them are drawn. */
+const seeThrough = (b: number) => b === B.AIR || b === B.GLASS || b === B.LADDER || b === B.WEB || b === B.PLATE || isBed(b);
+
 // FACES: normal, 4 corners, shade
 const FACES: { n: [number, number, number]; c: [number, number, number][]; s: number; f: 0 | 1 | 2 }[] = [
   { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], s: 1, f: 0 },
@@ -111,9 +128,10 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; s: nu
 ];
 
 // ---------- people ----------
-interface Avatar { g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held: THREE.Mesh; label: THREE.Sprite; team: number; armor: boolean; armorMeshes: THREE.Mesh[]; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; swing: number; lx: number; lz: number; heldId: number; hp: number }
+interface Avatar { inner: THREE.Group; shield: THREE.Mesh; bubble: THREE.Sprite | null; bubbleT: number; shieldUp: boolean; crouch: boolean; g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held: THREE.Mesh; label: THREE.Sprite; team: number; armor: boolean; armorMeshes: THREE.Mesh[]; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; swing: number; lx: number; lz: number; heldId: number; hp: number }
 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const puffGeo = new THREE.IcosahedronGeometry(0.6, 1);
 const matCache = new Map<string, THREE.MeshLambertMaterial>();
 const mat = (c: string) => { let m = matCache.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); matCache.set(c, m); } return m; };
 function part(c: string, w: number, h: number, d: number, x: number, y: number, z: number, parent: THREE.Object3D) {
@@ -178,7 +196,12 @@ export class Renderer {
   private crack: THREE.Mesh;
   private viewItem: THREE.Mesh;
   private viewArm: THREE.Mesh;
-  private labels: { s: THREE.Sprite; kind: 'diamond' | 'emerald'; last: string }[] = [];
+  private labels: { s: THREE.Sprite; kind: 'diamond' | 'emerald'; last: string; i: number }[] = [];
+  private owners: number[] = [];
+  private chestLabels: { s: THREE.Sprite; last: string }[] = [];
+  private puffs: { m: THREE.Mesh; vx: number; vy: number; vz: number; life: number; max: number; grow: number }[] = [];
+  private viewShieldMesh: THREE.Mesh;
+  viewShield = false;
   private names = new Map<number, string>();
   private bedMarks: THREE.Sprite[] = [];
   swing = 0;
@@ -221,7 +244,12 @@ export class Renderer {
     this.viewItem = new THREE.Mesh(boxGeo, mat('#ccc'));
     this.viewArm = new THREE.Mesh(boxGeo, mat('#e0b48a'));
     this.viewArm.scale.set(0.18, 0.18, 0.6);
-    this.cam.add(this.viewItem, this.viewArm);
+    this.viewShieldMesh = new THREE.Mesh(boxGeo, mat('#8a6535'));
+    this.viewShieldMesh.scale.set(0.45, 0.55, 0.05);
+    this.viewShieldMesh.position.set(-0.32, -0.3, -0.6);
+    this.viewShieldMesh.visible = false;
+    part('#c0c0c0', 0.25, 0.25, 0.5, 0, 0, -0.6, this.viewShieldMesh);
+    this.cam.add(this.viewItem, this.viewArm, this.viewShieldMesh);
     // shopkeepers
     for (const v of w.villagers) {
       const g = new THREE.Group();
@@ -232,8 +260,8 @@ export class Renderer {
       part('#2a2a2a', 0.09, 0.07, 0.02, -0.12, 1.78, -0.26, g); part('#2a2a2a', 0.09, 0.07, 0.02, 0.12, 1.78, -0.26, g);
       part('#5a3b20', 0.66, 0.2, 0.3, 0, 1.15, -0.2, g); // folded arms
       g.position.set(v.x, v.y, v.z); g.rotation.y = v.yaw + Math.PI;
-      const label = textSprite(v.shop === 'iron' ? 'Iron & Gold Shop' : 'Diamond & Emerald Shop', v.shop === 'iron' ? '#fff' : '#7ff5ec', 'rgba(0,0,0,0.55)', 0.38);
-      label.position.set(0, 2.35, 0); g.add(label);
+      const label = textSprite(v.shop === 'iron' ? 'Iron & Gold' : 'Diamonds & Emeralds', v.shop === 'iron' ? '#fff' : '#7ff5ec', 'rgba(0,0,0,0.55)', 0.24);
+      label.position.set(0, 2.2, 0); g.add(label);
       this.scene.add(g);
     }
     // countdowns above the diamond and emerald spawners
@@ -242,7 +270,7 @@ export class Renderer {
       const s = textSprite('', '#fff');
       s.position.set(sp.x, sp.y + 2.6, sp.z);
       this.scene.add(s);
-      this.labels.push({ s, kind: sp.kind, last: '' });
+      this.labels.push({ s, kind: sp.kind, last: '', i: w.spawners.indexOf(sp) });
     }
     // markers over the beds so you can find them from far away
     for (const bed of w.beds) {
@@ -251,6 +279,14 @@ export class Renderer {
       s.position.set((x + x2) / 2 + 0.5, y + 2, (z + z2) / 2 + 0.5);
       this.scene.add(s);
       this.bedMarks.push(s);
+    }
+    // signs over the golden apple chests
+    for (const c of w.chests) {
+      const s = textSprite('🍏 Golden apples', '#ffe066', 'rgba(0,0,0,0.5)', 0.32);
+      s.position.set(c.x + 0.5, c.y + 1.5, c.z + 0.5);
+      s.visible = false;
+      this.scene.add(s);
+      this.chestLabels.push({ s, last: '' });
     }
     this.resize();
   }
@@ -267,12 +303,12 @@ export class Renderer {
       if (b === B.AIR) continue;
       for (const f of FACES) {
         const n = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
-        if (n !== B.AIR && (n !== B.GLASS || b === B.GLASS)) continue;
+        if (!seeThrough(n) || (n === b && n !== B.PLATE)) continue;
         const t = faceTile(b, f.f);
         const u0 = (t % TILES_X) * tw, v0 = 1 - (Math.floor(t / TILES_X) + 1) * th;
         const base = pos.length / 3;
         // beds are a bit lower than a full block
-        const top = isBed(b) ? 0.56 : 1;
+        const top = isBed(b) ? 0.56 : b === B.PLATE ? 0.08 : 1;
         for (const c of f.c) pos.push(x + c[0], y + c[1] * top, z + c[2]);
         uv.push(u0, v0, u0 + tw, v0, u0 + tw, v0 + th * (f.f === 2 ? top : 1), u0, v0 + th * (f.f === 2 ? top : 1));
         for (let k = 0; k < 4; k++) col.push(f.s, f.s, f.s);
@@ -318,43 +354,73 @@ export class Renderer {
   setName(slot: number, name: string) { this.names.set(slot, name); }
 
   /** Everyone but you, from the host's latest snapshot. */
-  syncPlayers(ps: PlayerView[], me: number) {
+  syncPlayers(ps: PlayerView[], me: number, mePark: boolean) {
     const seen = new Set<number>();
     for (const [slot, team, x, y, z, yaw, pitch, held, flags, hp] of ps) {
       if (slot === me) continue;
-      const alive = (flags & 1) !== 0;
-      if (!alive || team < 0 && false) { continue; }
+      const alive = (flags & FLAG.alive) !== 0, park = (flags & FLAG.park) !== 0;
+      // people who are out are only seen by others who are out (in the arena and parkour)
+      if (park ? !mePark : !alive) continue;
       seen.add(slot);
       let a = this.avatars.get(slot);
       if (a && a.team !== team) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
-      if (!a) { a = this.makeAvatar(slot, team); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
+      if (!a) { a = this.makeAvatar(team); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
       a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.pitch = pitch;
-      if (a.heldId !== held) { a.heldId = held; heldLook(a.held, HELD_IDS[held] ?? null, Math.max(0, team)); }
-      const armor = (flags & 2) !== 0;
+      if (a.heldId !== held) { a.heldId = held; heldLook(a.held, HELD_IDS[held] ?? null, Math.max(0, team)); if (a.held.visible) a.held.scale.multiplyScalar(0.7); }
+      const armor = (flags & FLAG.armor) !== 0;
       if (a.armor !== armor) { a.armor = armor; a.armorMeshes.forEach((m) => m.visible = armor); }
-      if (a.hp !== hp) { a.hp = hp; setSpriteText(a.label, `${this.names.get(slot) ?? 'Player'} ❤${Math.ceil(hp / 2)}`, team >= 0 ? TEAMS[team].color : '#fff', 0.32); }
+      a.shieldUp = (flags & FLAG.shield) !== 0; a.shield.visible = a.shieldUp;
+      a.crouch = (flags & FLAG.crouch) !== 0;
+      const nm = this.names.get(slot) ?? 'Player';
+      const key = hp * 1000 + nm.length;
+      if (a.hp !== key) { a.hp = key; setSpriteText(a.label, `${nm} ❤${Math.ceil(hp / 2)}`, team >= 0 ? TEAMS[team].color : '#fff', 0.32); }
     }
     for (const [slot, a] of this.avatars) if (!seen.has(slot)) { this.scene.remove(a.g); this.avatars.delete(slot); }
   }
   /** Someone swung. */
   swingOf(slot: number) { const a = this.avatars.get(slot); if (a) a.swing = 1; }
+  /** A taunt in a speech bubble over someone's head. */
+  bubble(slot: number, text: string) {
+    const a = this.avatars.get(slot);
+    if (!a) return;
+    if (a.bubble) a.g.remove(a.bubble);
+    a.bubble = textSprite(`💬 ${text}`, '#222', 'rgba(255,255,255,0.92)', 0.38);
+    a.bubble.position.y = 2.75;
+    a.g.add(a.bubble);
+    a.bubbleT = 3;
+  }
 
-  private makeAvatar(slot: number, team: number): Avatar {
+  /** A neat, symmetrical blocky person in team colours. Faces -z. */
+  private makeAvatar(team: number): Avatar {
     const c = team >= 0 ? TEAMS[team].color : '#cccccc', dark = team >= 0 ? TEAMS[team].dark : '#888';
+    const skin = '#e8b98f', hair = '#5a3b20';
     const g = new THREE.Group();
     const inner = new THREE.Group(); g.add(inner);
     const head = new THREE.Group(); head.position.y = 1.5; inner.add(head);
-    part('#e0b48a', 0.5, 0.5, 0.5, 0, 0.25, 0, head);
-    part('#5a3b20', 0.52, 0.14, 0.52, 0, 0.47, 0, head); // hair
-    part('#222', 0.08, 0.08, 0.02, -0.11, 0.28, -0.26, head); part('#222', 0.08, 0.08, 0.02, 0.11, 0.28, -0.26, head);
-    part(c, 0.5, 0.75, 0.28, 0, 1.12, 0, inner); // shirt
-    const armL = limb(c, 0.22, 0.72, -0.36, 1.48, inner), armR = limb(c, 0.22, 0.72, 0.36, 1.48, inner);
-    const legL = limb(dark, 0.24, 0.75, -0.13, 0.75, inner), legR = limb(dark, 0.24, 0.75, 0.13, 0.75, inner);
-    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.7, -0.2); held.visible = false; armR.add(held);
-    const armorMeshes = [part('#5fe0d8', 0.56, 0.8, 0.34, 0, 1.12, 0, inner), part('#5fe0d8', 0.56, 0.2, 0.56, 0, 1.92, 0, inner)];
+    part(skin, 0.5, 0.5, 0.5, 0, 0.25, 0, head);
+    part(hair, 0.54, 0.12, 0.54, 0, 0.5, 0, head); // top
+    part(hair, 0.54, 0.3, 0.06, 0, 0.36, 0.25, head); // back
+    part(hair, 0.54, 0.07, 0.04, 0, 0.42, -0.26, head); // fringe
+    for (const sx of [-1, 1]) {
+      part(hair, 0.04, 0.2, 0.5, sx * 0.26, 0.38, 0.02, head); // sides
+      part('#ffffff', 0.12, 0.08, 0.02, sx * 0.11, 0.29, -0.255, head); // eyes
+      part('#2a3a7a', 0.06, 0.08, 0.025, sx * 0.08, 0.29, -0.26, head);
+      part('#7a3b2a', 0.03, 0.03, 0.02, sx * 0.09, 0.15, -0.255, head); // smile corners
+    }
+    part('#7a3b2a', 0.15, 0.03, 0.02, 0, 0.13, -0.255, head); // smile
+    part(c, 0.5, 0.75, 0.25, 0, 1.125, 0, inner); // shirt
+    part(skin, 0.18, 0.06, 0.02, 0, 1.47, -0.13, inner); // neck
+    const armL = limb(c, 0.25, 0.75, -0.375, 1.5, inner), armR = limb(c, 0.25, 0.75, 0.375, 1.5, inner);
+    for (const arm of [armL, armR]) part(skin, 0.26, 0.15, 0.26, 0, -0.68, 0, arm); // hands
+    const legL = limb(dark, 0.25, 0.75, -0.125, 0.75, inner), legR = limb(dark, 0.25, 0.75, 0.125, 0.75, inner);
+    for (const leg of [legL, legR]) part('#2a2a2a', 0.27, 0.14, 0.29, 0, -0.69, -0.01, leg); // shoes
+    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.72, -0.18); held.visible = false; armR.add(held);
+    const shield = new THREE.Mesh(boxGeo, mat('#8a6535')); shield.scale.set(0.5, 0.65, 0.06); shield.position.set(0.05, -0.5, -0.2); shield.visible = false; armL.add(shield);
+    part('#c0c0c0', 0.16, 0.16, 0.02, 0, 0, -0.6, shield);
+    const armorMeshes = [part('#5fe0d8', 0.56, 0.8, 0.31, 0, 1.12, 0, inner), part('#5fe0d8', 0.56, 0.16, 0.56, 0, 2.04, 0, inner)];
     armorMeshes.forEach((m) => m.visible = false);
-    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.3; g.add(label);
-    return { g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1 };
+    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.35; g.add(label);
+    return { inner, shield, bubble: null, bubbleT: 0, shieldUp: false, crouch: false, g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1 };
   }
 
   setDrops(drops: Snap['drops']) {
@@ -411,8 +477,31 @@ export class Renderer {
   setTimers(dia: number, em: number, playing: boolean) {
     for (const l of this.labels) {
       const t = l.kind === 'diamond' ? dia : em;
-      const text = playing ? `${l.kind === 'diamond' ? '💎 Diamond' : '🟩 Emerald'} in ${t}s` : '';
-      if (text !== l.last) { l.last = text; setSpriteText(l.s, text || ' ', l.kind === 'diamond' ? '#7ff5ec' : '#7ff59a', 0.42); l.s.visible = !!text; }
+      const own = this.owners[l.i] ?? -1;
+      const text = playing ? `${own >= 0 ? `🚩 ${TEAMS[own].name}: ` : ''}${l.kind === 'diamond' ? '💎 Diamond' : '🟩 Emerald'} in ${t}s` : '';
+      if (text !== l.last) { l.last = text; setSpriteText(l.s, text || ' ', own >= 0 ? TEAMS[own].color : l.kind === 'diamond' ? '#7ff5ec' : '#7ff59a', 0.42); l.s.visible = !!text; }
+    }
+  }
+  setOwners(owner: number[]) { this.owners = owner; }
+  setChests(empty: boolean[], playing: boolean) {
+    this.chestLabels.forEach((l, t) => {
+      const text = empty[t] ? '🍏 Empty' : '🍏 Golden apples';
+      if (text !== l.last) { l.last = text; setSpriteText(l.s, text, empty[t] ? '#bbbbbb' : '#ffe066', 0.32); }
+      l.s.visible = playing;
+    });
+  }
+  /** TNT going off: a flash and big puffs of smoke. */
+  explode(x: number, y: number, z: number) {
+    for (let i = 0; i < 26; i++) {
+      const fire = i < 8;
+      const m = new THREE.Mesh(fire ? boxGeo : puffGeo, new THREE.MeshLambertMaterial({ color: fire ? (i % 2 ? '#ffb02e' : '#ff6a1a') : ['#f2f2f2', '#d9d9d9', '#bdbdbd', '#a0a0a0'][i % 4], transparent: true, opacity: 0.9, depthWrite: false }));
+      const a = Math.random() * Math.PI * 2, up = Math.random();
+      const sp = fire ? 6 : 2 + Math.random() * 3;
+      m.position.set(x + (Math.random() - 0.5), y + 0.5 + Math.random() * 0.5, z + (Math.random() - 0.5));
+      m.scale.setScalar(fire ? 0.5 : 0.6 + Math.random() * 0.5);
+      this.scene.add(m);
+      const max = fire ? 0.35 : 1.2 + Math.random() * 0.8;
+      this.puffs.push({ m, vx: Math.cos(a) * sp * (1 - up * 0.5), vy: 1 + up * 3, vz: Math.sin(a) * sp * (1 - up * 0.5), life: max, max, grow: fire ? 3 : 1.6 });
     }
   }
   setBeds(up: boolean[], inGame: boolean[], playing: boolean) {
@@ -440,9 +529,16 @@ export class Renderer {
       a.lx = g.position.x; a.lz = g.position.z;
       a.walk += dt * Math.min(sp, 6) * 2.2;
       const s = Math.sin(a.walk) * Math.min(1, sp / 3) * 0.8;
-      a.legL.rotation.x = s; a.legR.rotation.x = -s; a.armL.rotation.x = -s * 0.8;
+      a.legL.rotation.x = s; a.legR.rotation.x = -s;
+      a.armL.rotation.x = a.shieldUp ? -1.3 : -s * 0.8;
+      a.armL.rotation.y = a.shieldUp ? 0.5 : 0;
       a.swing = Math.max(0, a.swing - dt * 4);
-      a.armR.rotation.x = s * 0.8 - Math.sin(a.swing * Math.PI) * 1.6 - (a.heldId > 0 ? 0.3 : 0);
+      // holding something: the arm comes forward a little
+      a.armR.rotation.x = s * 0.5 - Math.sin(a.swing * Math.PI) * 1.6 - (a.heldId > 0 ? 0.35 : 0);
+      // crouching: lean forward and bend down a bit
+      a.inner.rotation.x = a.crouch ? 0.35 : 0;
+      a.inner.position.y = a.crouch ? -0.15 : 0;
+      if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) { a.g.remove(a.bubble); a.bubble = null; } }
     }
     for (const g of this.drops.values()) { g.children[0].rotation.y += dt * 2; g.children[0].position.y = Math.sin(now * 3 + g.id) * 0.08; }
     for (const a of this.arrows.values()) { a.m.position.x += a.vx * dt; a.m.position.z += a.vz * dt; }
@@ -471,6 +567,18 @@ export class Renderer {
     this.viewArm.position.set(0.5 - sw * 0.1, -0.55 + sw * 0.1, -0.55 - sw * 0.2);
     this.viewArm.rotation.set(-0.2 - sw * 0.8, -0.3, 0);
     this.viewArm.visible = !id && this.showHand;
+    this.viewShieldMesh.visible = this.viewShield;
+    // smoke puffs drift, grow and fade
+    for (const p of this.puffs) {
+      p.life -= dt;
+      p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+      p.vx *= Math.pow(0.15, dt); p.vz *= Math.pow(0.15, dt); p.vy *= Math.pow(0.4, dt);
+      p.m.scale.multiplyScalar(1 + p.grow * dt);
+      p.m.rotation.y += dt;
+      (p.m.material as THREE.MeshLambertMaterial).opacity = Math.max(0, p.life / p.max) * 0.85;
+      if (p.life <= 0) { this.scene.remove(p.m); (p.m.material as THREE.Material).dispose(); }
+    }
+    this.puffs = this.puffs.filter((p) => p.life > 0);
     this.r.render(this.scene, this.cam);
   }
 

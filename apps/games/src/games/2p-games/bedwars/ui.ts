@@ -3,22 +3,28 @@
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../audio';
 import { esc, type Match } from '../match';
 import { Renderer, itemIcon } from './render';
+import { Parkour } from './parkour';
 import {
   FLAG, HOTBAR, ITEM, MAX_HP, REACH, RES, SHOPS, SLOTS, Sim, blockOf,
   type Action, type ItemId, type Me, type Res, type Slot, type Snap, type ToFriend,
 } from './sim';
-import { B, EYE, TEAMS, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
+import { B, EYE, NT, TEAMS, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
 
 const HELP = `
   <h2>🛏️ Bed Wars</h2>
-  <p>Four islands, four teams. Every team has a <b>bed</b>. While your bed is safe you come back 5 seconds after you die. If it gets broken, it’s <b>sudden death</b>: die again and you’re out. The last team left wins.</p>
+  <p>Six islands, up to six teams. Every team has a <b>bed</b>. While your bed is safe you come back 5 seconds after you die. If it gets broken, it’s <b>sudden death</b>: die again and you’re out. The last team left wins.</p>
   <ul>
     <li>⬜🟨 Your base has an <b>iron &amp; gold spawner</b> (1 iron a second, 1 gold every 5 seconds). Stand on it to pick them up.</li>
-    <li>💎 The corner islands make a <b>diamond</b> every 20 seconds, and the middle island makes an <b>emerald</b> every 40 seconds.</li>
-    <li>🧑‍🌾 Two <b>shopkeepers</b> stand at your base: one takes iron &amp; gold, the other diamonds &amp; emeralds. Walk up and press <kbd>F</kbd> (or click them).</li>
-    <li>🧱 Buy wool and place blocks to <b>bridge</b> to other islands, build towers, and cover your bed.</li>
+    <li>💎 The small islands between the bases make a <b>diamond</b> every 20 seconds, and the middle island makes an <b>emerald</b> every 40 seconds. Buy a <b>spawner capturer</b> (25 emeralds) and click a spawner with it so only your team can pick up from it; a <b>canceller</b> (10 emeralds) frees it again.</li>
+    <li>🧑‍🌾 Two <b>shopkeepers</b> stand inside your shelter: one takes iron &amp; gold, the other diamonds &amp; emeralds. Walk up and press <kbd>F</kbd> (or click them).</li>
+    <li>🍏 Behind your shelter is a <b>golden apple chest</b> that never runs out. But if another team opens it, it’s empty for the rest of the battle!</li>
+    <li>🧱 Buy wool and place blocks to <b>bridge</b> to other islands, build towers, and cover your bed. Crouch at the edge and click the empty spot in front of you to keep building.</li>
+    <li>⚔️ Beat someone and you get <b>one random thing</b> from their inventory. A <b>shield</b> (20 emeralds) blocks attacks from the front while you hold <kbd>M</kbd>.</li>
+    <li>👻 Out of the game? You’re a ghost for 3 seconds, then you go to the <b>battle arena</b> and the never-ending <b>parkour</b> course (ladders, cobwebs, pressure plates and pistons).</li>
   </ul>
-  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Z</kbd> or <kbd>Space</kbd> jump · <b>left click</b> place a block or hit · <b>right click</b> break a block (hold) or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or <kbd>Shift</kbd> change what you’re holding · <kbd>E</kbd> eat a golden apple · <kbd>;</kbd> inventory · <kbd>F</kbd> shop · <kbd>Esc</kbd> menu</p>`;
+  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Z</kbd> or <kbd>Space</kbd> jump · <kbd>B</kbd> crouch (slower, but you can’t fall off) · <b>left click</b> place a block or hit · <b>right click</b> break a block (hold) or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or <kbd>Shift</kbd> change what you’re holding · <kbd>M</kbd> hold up your shield · <kbd>E</kbd> eat a golden apple · <kbd>T</kbd> taunt · <kbd>;</kbd> inventory · <kbd>F</kbd> shop or chest · <kbd>Esc</kbd> menu</p>`;
+
+const TEAM_LIST = Array.from({ length: NT }, (_, i) => i);
 
 export function startGame(root: HTMLElement, match: Match): () => void {
   root.innerHTML = `
@@ -42,6 +48,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
           <button data-t="eat">🍏<span>Eat</span></button>
           <button data-t="shop">🛒<span>Shop</span></button>
           <button data-t="inv">🎒<span>Bag</span></button>
+          <button data-t="crouch">🧎<span>Crouch</span></button>
+          <button data-t="shield">🛡️<span>Shield</span></button>
+          <button data-t="taunt">😜<span>Taunt</span></button>
         </div>
       </div>
       <div class="bw-play" hidden><div><b>Click to play</b><small>Esc lets go of the mouse</small></div></div>
@@ -79,7 +88,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let pb: Body = body(world.lobbySpawn(0).x, world.lobbySpawn(0).y, world.lobbySpawn(0).z);
   let yaw = 0, pitch = -0.1, life = 1;
   let held = 0;
-  let mine: Me = { t: 'me', inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, hp: MAX_HP, armor: false, alive: true, out: false, respawn: 0, team: -1 };
+  let mine: Me = { t: 'me', inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, hp: MAX_HP, armor: false, alive: true, out: false, park: false, respawn: 0, team: -1 };
+  let parkour: Parkour | null = null;
+  let parkHud = '';
   let snap: Snap | null = null;
   let lobbyCleared = false;
   let ended = false;
@@ -92,7 +103,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         snap = m;
         if (m.phase !== 'wait' && !lobbyCleared) { lobbyCleared = true; if (!sim) world.clearLobby(); }
         if (was === 'wait' && m.phase === 'play') { closePanel(); banner('Go! Protect your bed!', 2500); }
-        ren.syncPlayers(m.ps, me);
+        ren.syncPlayers(m.ps, me, mine.park);
+        ren.setOwners(m.owner); ren.setChests(m.chests, m.phase !== 'wait');
         ren.setDrops(m.drops); ren.setArrows(m.arrows); ren.setLit(m.lit); ren.setFire(m.fire);
         ren.setTimers(m.dia, m.em, m.phase === 'play'); ren.setBeds(m.beds, m.teams, m.phase !== 'wait');
         if (m.phase === 'over' && !ended) endScreen(m.winner);
@@ -103,6 +115,11 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         mine = m;
         ren.myTeam = Math.max(0, m.team);
         if (was && !m.alive && snap?.phase === 'play') { play('hurt'); closePanel(); }
+        if (m.park && !parkour) {
+          parkour = new Parkour(world, match.seed + me * 7919 + 1);
+          banner('Welcome to the arena! Fight, or run the parkour →', 3500);
+          feed('You’re out of the battle. Fight others who are out in the arena, or go out the door for the never-ending parkour!');
+        }
         hudKey = '';
         return;
       }
@@ -117,6 +134,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         return;
       }
       case 'err': toast(m.m); play('no'); return;
+      case 'names': for (const [sl, nm] of m.l) { names.set(sl, nm); ren.setName(sl, nm); } hudKey = ''; return;
+      case 'bub': ren.bubble(m.slot, m.m); return;
+      case 'boom': ren.explode(m.x, m.y, m.z); return;
     }
   }
   if (sim) {
@@ -153,7 +173,10 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let breakCell = '', breakT = 0;
   let bowT = -1;
   const stick = { x: 0, y: 0 };
-  let touchJump = false;
+  let touchJump = false, touchCrouch = false, touchShield = false;
+  const crouching = () => keys.has('b') || touchCrouch;
+  const hasShield = () => mine.inv.some((x) => x?.id === 'shield');
+  const shielding = () => (keys.has('m') || touchShield) && hasShield() && (playing() || mine.park);
   const panelOpen = () => !dim.hidden;
 
   function lock() { if (!touch && !locked && !ended) canvas.requestPointerLock?.(); }
@@ -194,6 +217,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (k >= '0' && k <= '9') { held = k === '0' ? 9 : Number(k) - 1; hudKey = ''; return; }
     if (k === 'shift') { held = (held + 1) % HOTBAR; hudKey = ''; return; }
     if (k === 'e') { act({ t: 'eat' }); return; }
+    if (k === 't') { act({ t: 'taunt' }); return; }
     if (k === 'f') { useKey(); return; }
     if (k === ' ' || k === 'z') { e.preventDefault(); keys.add('jump'); return; }
     keys.add(k);
@@ -221,27 +245,67 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     return best;
   }
 
+  function nearChest() {
+    let best = -1, bd = 3;
+    world.chests.forEach((c, i) => { const d = Math.hypot(c.x + 0.5 - pb.x, c.z + 0.5 - pb.z); if (d < bd && Math.abs(c.y - pb.y) < 2) { bd = d; best = i; } });
+    return best;
+  }
+  /** A diamond or emerald spawner you're standing next to. */
+  function nearSpawner() {
+    let best = -1, bd = 3.5;
+    world.spawners.forEach((sp, i) => { if (sp.kind === 'iron') return; const d = Math.hypot(sp.x - pb.x, sp.z - pb.z); if (d < bd && Math.abs(sp.y - pb.y) < 2) { bd = d; best = i; } });
+    return best;
+  }
   function useKey() {
     if (snap?.phase === 'wait' || !snap) {
       const t = world.padAt(pb.x, pb.z);
       if (t >= 0) act({ t: 'team', team: t });
       return;
     }
+    if (!playing()) return;
     const v = nearVillager();
-    if (v >= 0 && playing()) openShop(world.villagers[v].shop);
+    if (v >= 0) { openShop(world.villagers[v].shop); return; }
+    const c = nearChest();
+    if (c >= 0) act({ t: 'chest', team: world.chests[c].team });
+  }
+
+  /** Building at the edge: the empty spot in front of the block you stand on, when you aren't pointing at a block. */
+  function edgeSpot() {
+    const id = heldId();
+    if (!id || !ITEM[id].block || pitch > 0.15) return null;
+    const m = Math.hypot(Math.sin(yaw), Math.cos(yaw));
+    const dx = -Math.sin(yaw) / m, dz = -Math.cos(yaw) / m;
+    const fy = Math.floor(pb.y + 0.01) - 1;
+    for (const d of [0.7, 1.2]) {
+      const x = Math.floor(pb.x + dx * d), z = Math.floor(pb.z + dz * d);
+      if (world.get(x, fy, z) !== B.AIR) continue;
+      const touch = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].some(([a, b, c]) => world.solid(x + a, fy + b, z + c));
+      if (touch && !overlaps(x, fy, z, pb.x, pb.y, pb.z)) return { x, y: fy, z };
+    }
+    return null;
   }
 
   function leftClick() {
     if (panelOpen()) return;
     if (!snap || snap.phase === 'wait') { useKey(); ren.swing = 1; return; }
-    if (!playing()) return;
+    if (mine.park) {
+      // in the arena you can only hit
+      const a = aim(); ren.swing = 1;
+      if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); }
+      return;
+    }
+    if (!playing() || shielding()) return;
     const a = aim();
     ren.swing = 1;
     if (a.vill >= 0) { openShop(world.villagers[a.vill].shop); return; }
     if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); return; }
     const id = heldId();
+    if (a.hit && a.hit.b === B.CHEST) { const c = world.chests.find((q) => q.x === a.hit!.x && q.z === a.hit!.z); if (c) act({ t: 'chest', team: c.team }); return; }
+    if ((id === 'capture' || id === 'cancel') && nearSpawner() >= 0) { act({ t: 'claim', i: nearSpawner() }); return; }
     if (a.hit && id === 'flint') { act({ t: 'light', x: a.hit.x, y: a.hit.y, z: a.hit.z }); return; }
     if (a.hit && id && ITEM[id].block) { placeAt(a.hit.x + a.hit.nx, a.hit.y + a.hit.ny, a.hit.z + a.hit.nz); return; }
+    const edge = edgeSpot();
+    if (edge) { placeAt(edge.x, edge.y, edge.z); return; }
     play('swing', 0.4);
   }
 
@@ -309,6 +373,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       b.addEventListener('touchstart', (e) => {
         e.preventDefault(); e.stopPropagation(); unlockAudio();
         if (k === 'jump') touchJump = true;
+        if (k === 'crouch') { touchCrouch = !touchCrouch; b.classList.toggle('on', touchCrouch); }
+        if (k === 'shield') touchShield = true;
+        if (k === 'taunt') act({ t: 'taunt' });
         if (k === 'use') { lmb = true; lmbRepeat = 0; leftClick(); }
         if (k === 'brk') { rmb = true; if (heldId() === 'bow') bowT = 0; }
         if (k === 'eat') act({ t: 'eat' });
@@ -318,6 +385,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       b.addEventListener('touchend', (e) => {
         e.preventDefault();
         if (k === 'jump') touchJump = false;
+        if (k === 'shield') touchShield = false;
         if (k === 'use') lmb = false;
         if (k === 'brk') { rmb = false; releaseBow(); breakT = 0; breakCell = ''; }
       });
@@ -341,12 +409,27 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   }
   dim.onclick = (e) => { if (e.target === dim && panelKind !== 'end') closePanel(); };
 
-  function openMenu() {
-    openPanel('menu', `${HELP}
+  const nameHtml = () => `<label class="bw-name">Your name <input maxlength="16" value="${esc(names.get(me) ?? '')}"></label>`;
+  function bindName() {
+    const inp = panel.querySelector<HTMLInputElement>('.bw-name input');
+    if (!inp) return;
+    const save = () => {
+      const nm = inp.value.replace(/\s+/g, ' ').trim().slice(0, 16);
+      if (!nm || nm === names.get(me)) return;
+      try { localStorage.setItem('2p-name', nm); } catch { /* ignore */ }
+      act({ t: 'name', name: nm });
+    };
+    inp.onchange = save;
+    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { save(); inp.blur(); } };
+  }
+  function openMenu(focusName = false) {
+    openPanel('menu', `${nameHtml()}${HELP}
       <button class="bw-btn" data-a="close">Keep playing</button>
       <button class="bw-btn ghost" data-a="leave">Leave the game</button>`, () => {
-      panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
+      bindName();
+      panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { panel.querySelector<HTMLInputElement>('.bw-name input')?.dispatchEvent(new Event('change')); closePanel(); };
       panel.querySelector<HTMLElement>('[data-a="leave"]')!.onclick = () => match.quit();
+      if (focusName) panel.querySelector<HTMLInputElement>('.bw-name input')?.select();
     });
   }
 
@@ -442,17 +525,17 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     heartsEl.innerHTML = (mine.armor ? '<span class="bw-arm">🛡️</span>' : '') + h;
     hotbarEl.innerHTML = mine.inv.slice(0, HOTBAR).map((x, i) => slotHtml(x, i, i === held)).join('');
     hotbarEl.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => { held = Number(b.dataset.s); hudKey = ''; });
-    resEl.innerHTML = s?.phase === 'wait' ? '' : resHtml();
+    resEl.innerHTML = mine.park ? `<span>${parkHud}</span>` : s?.phase === 'wait' ? '' : resHtml();
     // teams and beds
     if (s && s.phase !== 'wait') {
-      teamsEl.innerHTML = [0, 1, 2, 3].filter((t) => s.teams[t]).map((t) => {
+      teamsEl.innerHTML = TEAM_LIST.filter((t) => s.teams[t]).map((t) => {
         const ps = s.ps.filter((p) => p[1] === t);
         const left = ps.filter((p) => !(p[8] & FLAG.out)).length;
         const ups = s.ups[t] ? ` ${s.ups[t] & 1 ? '🔰' : ''}${s.ups[t] & 2 ? '⚔️' : ''}${s.ups[t] & 4 ? '💥' : ''}` : '';
         return `<span class="${left ? '' : 'gone'}${t === mine.team ? ' mine' : ''}" style="--c:${TEAMS[t].color}"><b>${TEAMS[t].name}</b> ${s.beds[t] ? '🛏️' : left ? '❌' : '💀'} ${left}${ups}</span>`;
       }).join('');
     } else if (s) {
-      teamsEl.innerHTML = [0, 1, 2, 3].map((t) => {
+      teamsEl.innerHTML = TEAM_LIST.map((t) => {
         const ps = s.ps.filter((p) => p[1] === t).map((p) => esc(names.get(p[0]) ?? 'Player'));
         return `<span style="--c:${TEAMS[t].color}"${t === mine.team ? ' class="mine"' : ''}><b>${TEAMS[t].name}</b> ${ps.join(', ') || '–'}</span>`;
       }).join('');
@@ -462,8 +545,10 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       startEl.hidden = false;
       const bots = s.ps.filter((p) => p[8] & FLAG.bot).length;
       startEl.innerHTML = `<b>Pick your team!</b> Walk to a colour at the end of the platform and press <kbd>F</kbd> (or click). ${bots ? `${bots} bot${bots > 1 ? 's' : ''} will fill in.` : ''}
+        <button class="bw-btn ghost" data-a="name">✏️ Change your name</button>
         ${sim ? `<button class="bw-btn" data-a="start">▶ Start${touch ? '' : ' <kbd>Enter</kbd>'}</button>` : '<i>Waiting for the host to start…</i>'}`;
       startEl.querySelector<HTMLElement>('[data-a="start"]')?.addEventListener('click', startNow);
+      startEl.querySelector<HTMLElement>('[data-a="name"]')?.addEventListener('click', () => openMenu(true));
     } else startEl.hidden = true;
     if (panelKind === 'shop' && shopRedraw) shopRedraw();
     if (panelKind === 'inv') { const k = JSON.stringify(mine.inv); if (k !== invKey) { invKey = k; openInventory(); } }
@@ -474,7 +559,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
   // handy when testing locally
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bw = { sim, world, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), shop: openShop, click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, rmb: (v: boolean) => { rmb = v; }, tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bw = { sim, world, ren, parkour: () => parkour, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), shop: openShop, click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, rmb: (v: boolean) => { rmb = v; }, tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
@@ -493,19 +578,26 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     for (const m of fromHost.splice(0)) handle(m);
 
     // walk
-    const free = snap?.phase === 'wait' || playing();
+    const free = snap?.phase === 'wait' || playing() || mine.park;
+    const opts = { guard: crouching() ? 'crouch' as const : undefined, slow: shielding() ? 0.45 : 1 };
     if (free && !panelOpen()) {
       let fwd = stick.y ? -stick.y : 0, side = stick.x;
       if (keys.has('w') || keys.has('arrowup')) fwd += 1;
       if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
       if (keys.has('a') || keys.has('arrowleft')) side -= 1;
       if (keys.has('d') || keys.has('arrowright')) side += 1;
-      step(world, pb, dt, fwd, side, yaw, keys.has('jump') || touchJump);
-    } else if (free) step(world, pb, dt, 0, 0, yaw, false);
+      step(world, pb, dt, fwd, side, yaw, keys.has('jump') || touchJump, opts);
+    } else if (free) step(world, pb, dt, 0, 0, yaw, false, opts);
+    if (mine.park && parkour) {
+      const back = parkour.update(pb, dt);
+      if (back) { pb = body(back.x, back.y, back.z); toast('Oops! Back to your last checkpoint.'); }
+      const h = `🏃 Parkour: ${parkour.score} (best ${parkour.best})`;
+      if (h !== parkHud) { parkHud = h; hudKey = ''; }
+    }
     sendAcc += dt;
     if (sendAcc >= 0.05 && free) {
       sendAcc = 0;
-      act({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life });
+      act({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life, sh: shielding() ? 1 : 0, c: crouching() ? 1 : 0 });
     }
 
     // what you're looking at, breaking, placing
@@ -514,6 +606,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       const a = aim();
       if (a.hit) target = a.hit;
       const id = heldId();
+      const edge = !a.hit ? edgeSpot() : null;
+      if (edge) target = edge;
       if (rmb && id !== 'bow' && a.hit && canBreak(a.hit.x, a.hit.y, a.hit.z, a.hit.b)) {
         const cell = `${a.hit.x},${a.hit.y},${a.hit.z}`;
         if (cell !== breakCell) { breakCell = cell; breakT = 0; }
@@ -535,6 +629,14 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         const v = nearVillager();
         hintEl.classList.remove('warn');
         if (a.vill >= 0 || v >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to open the ${world.villagers[a.vill >= 0 ? a.vill : v].shop === 'iron' ? 'Iron &amp; Gold' : 'Diamond &amp; Emerald'} Shop`; }
+        else if (nearChest() >= 0 || a.hit?.b === B.CHEST) {
+          const c = world.chests[nearChest() >= 0 ? nearChest() : world.chests.findIndex((q) => q.x === a.hit!.x && q.z === a.hit!.z)];
+          const empty = snap?.chests[c.team];
+          hintEl.hidden = false;
+          hintEl.innerHTML = empty ? `${c.team === mine.team ? 'Your' : TEAMS[c.team].name + ' team’s'} golden apple chest is empty`
+            : `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to ${c.team === mine.team ? 'take a golden apple from your chest' : `open ${TEAMS[c.team].name} team’s golden apple chest (it’ll be empty for them!)`}`;
+        }
+        else if ((id === 'capture' || id === 'cancel') && nearSpawner() >= 0) { hintEl.hidden = false; hintEl.innerHTML = `Click to ${id === 'capture' ? 'capture this spawner for your team' : 'free this spawner for everyone'}`; }
         else if (a.hit && isBed(a.hit.b) && bedTeam(a.hit.b) !== mine.team) { hintEl.hidden = false; hintEl.innerHTML = `${TEAMS[bedTeam(a.hit.b)].name} team’s bed! Hold ${touch ? '⛏' : 'right click'} to break it`; }
         else hintEl.hidden = true;
       }
@@ -547,14 +649,15 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (!playing()) chargeEl.hidden = true;
 
     // dead: count down
-    if (snap?.phase === 'play' && !mine.alive) { bannerEl.hidden = false; bannerEl.textContent = mine.out ? 'You’re out! Watching the others…' : `You died! Respawning in ${mine.respawn}…`; bannerT = now + 300; }
+    if (snap?.phase === 'play' && !mine.alive && !mine.park) { bannerEl.hidden = false; bannerEl.textContent = mine.out ? '👻 You’re out! You’re a ghost for a moment…' : `👻 You died! Respawning in ${mine.respawn}…`; bannerT = now + 300; }
     if (now > bannerT) bannerEl.hidden = true;
 
     playEl.hidden = touch || locked || panelOpen() || ended;
-    ren.showHand = playing() || snap?.phase === 'wait';
+    ren.showHand = playing() || snap?.phase === 'wait' || mine.park;
     ren.viewHeld = ren.showHand ? heldId() : null;
+    ren.viewShield = ren.showHand && shielding();
     ren.setTarget(target, crack);
-    ren.setCamera(pb.x, pb.y, pb.z, yaw, pitch);
+    ren.setCamera(pb.x, pb.y - (crouching() && free ? 0.3 : 0), pb.z, yaw, pitch);
     ren.render(dt);
     drawHud();
     muteBtn.textContent = isMuted() ? '🔇' : '🔊';
@@ -566,8 +669,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   const onResize = () => ren.resize();
   window.addEventListener('resize', onResize);
   // show how to play first
-  openPanel('menu', `${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
-    panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { unlockAudio(); closePanel(); };
+  openPanel('menu', `${nameHtml()}${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
+    bindName();
+    panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { panel.querySelector<HTMLInputElement>('.bw-name input')?.dispatchEvent(new Event('change')); unlockAudio(); closePanel(); };
   });
 
   return () => {

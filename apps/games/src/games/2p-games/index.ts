@@ -22,7 +22,7 @@ const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: bo
   bedwars: {
     title: 'Bed Wars',
     icon: '🛏️',
-    blurb: '3D blocky islands for up to 4 teams. Collect iron, gold, diamonds and emeralds, trade with shopkeepers, bridge over with blocks and break the other beds. No bed, no respawn!',
+    blurb: '3D blocky islands for up to 6 teams. Collect iron, gold, diamonds and emeralds, trade with shopkeepers, bridge over with blocks and break the other beds. No bed, no respawn!',
     bots: true,
   },
 };

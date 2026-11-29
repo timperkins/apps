@@ -48,7 +48,7 @@ function noise(dur: number, vol: number, freq: number, delay = 0) {
 export type Sound =
   | 'click' | 'coin' | 'crate' | 'pick' | 'upgrade' | 'no' | 'win' | 'lose'
   | 'swing' | 'hit' | 'bow' | 'heal' | 'build' | 'train' | 'boom' | 'eat' | 'hurt'
-  | 'place' | 'break' | 'taunt' | 'box' | 'freeze' | 'burn' | 'zap' | 'poison' | 'ghost' | 'horn' | 'heart';
+  | 'place' | 'break' | 'shield' | 'taunt' | 'box' | 'freeze' | 'burn' | 'zap' | 'poison' | 'ghost' | 'horn' | 'heart';
 
 const last: Partial<Record<Sound, number>> = {};
 
@@ -85,6 +85,7 @@ export function play(s: Sound, vol = 1) {
     case 'poison': tone(220, 0.25, 'sine', 0.06 * v, 120); tone(260, 0.2, 'sine', 0.04 * v, 80, 0.1); break;
     case 'ghost': tone(500, 1.2, 'sine', 0.07, -300); tone(510, 1.2, 'sine', 0.05, -310, 0.05); break;
     case 'horn': tone(147, 0.9, 'sawtooth', 0.09, -10); tone(220, 0.9, 'sawtooth', 0.05, -15, 0.05); break;
+    case 'shield': tone(420, 0.08, 'square', 0.05 * v, -120); noise(0.06, 0.3 * v, 2200); break;
     case 'place': noise(0.07, 0.3 * v, 600); break;
     case 'break': noise(0.12, 0.35 * v, 900); tone(140, 0.08, 'square', 0.03 * v, -40); break;
     case 'heart': tone(70, 0.2, 'sine', 0.2 * v, -20); tone(60, 0.25, 'sine', 0.2 * v, -20, 0.22); break;

@@ -7,17 +7,23 @@ export const CX = W / 2, CZ = D / 2;
 export const GROUND = 20; // the top block of the islands; you stand at y = GROUND + 1
 export const LOBBY_Y = 44; // the waiting platform's floor
 export const VOID_Y = -6; // fall below this and you're out
+export const NT = 6; // teams
+export const BUILD_TOP = GROUND + 22; // nobody builds above this
+// the battle arena for players who are out, high up in a corner; the parkour course starts from it
+export const ARENA = { x: 14, z: 14, y: 46, r: 7 };
 
 export enum B {
-  AIR = 0, GRASS, DIRT, STONE, PLANKS, OBSIDIAN, TNT,
-  WOOL0, WOOL1, WOOL2, WOOL3, // team wool (red, blue, green, yellow)
-  BED0, BED1, BED2, BED3,
-  IRON, GOLD, DIAMOND, EMERALD, // spawner blocks
-  LOG, HUT, // shelter blocks (can't be broken)
-  GLASS, // the waiting platform
-  PAD0, PAD1, PAD2, PAD3, // the waiting platform's team pads
-  WOOD, // placed wood (bought), slower to break than wool
-  COUNT,
+  AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, PLANKS = 4, OBSIDIAN = 5, TNT = 6,
+  WOOL0 = 7, // 7–12: team wool
+  BED0 = 13, // 13–18: team beds
+  IRON = 19, GOLD = 20, DIAMOND = 21, EMERALD = 22, // spawner blocks
+  LOG = 23, HUT = 24, // shelter blocks (can't be broken)
+  GLASS = 25, // the waiting platform
+  PAD0 = 26, // 26–31: the waiting platform's team pads
+  WOOD = 32, // placed wood (bought), slower to break than wool
+  LADDER = 33, WEB = 34, PLATE = 35, PISTON = 36, // parkour
+  CHEST = 37, // the golden apple chest
+  ARENA = 38, // arena floor
 }
 
 export const TEAMS = [
@@ -25,16 +31,22 @@ export const TEAMS = [
   { name: 'Blue', color: '#3d74e0', dark: '#23479a' },
   { name: 'Green', color: '#3fb950', dark: '#237a30' },
   { name: 'Yellow', color: '#f2c335', dark: '#a8801a' },
+  { name: 'Purple', color: '#9b59d0', dark: '#62308e' },
+  { name: 'Orange', color: '#f08a24', dark: '#a8580f' },
 ];
-/** Which way each team's base is from the middle. */
-export const TEAM_DIR: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const BASE_DIST = 32;
-const DIA_DIST = 28;
+export const TEAM_CAP = 2;
+const BASE_DIST = 34;
+const DIA_DIST = 24;
+/** Which way each team's base is from the middle (round the clock, starting at the top). */
+export const TEAM_ANGLE = (t: number) => -Math.PI / 2 + t * Math.PI / 3;
 
-export const wool = (team: number) => (B.WOOL0 + team) as B;
-export const isBed = (b: number) => b >= B.BED0 && b <= B.BED3;
+export const wool = (team: number) => B.WOOL0 + team;
+export const isBed = (b: number) => b >= B.BED0 && b < B.BED0 + NT;
 export const bedTeam = (b: number) => b - B.BED0;
-export const isWool = (b: number) => b >= B.WOOL0 && b <= B.WOOL3;
+export const isWool = (b: number) => b >= B.WOOL0 && b < B.WOOL0 + NT;
+export const isPad = (b: number) => b >= B.PAD0 && b < B.PAD0 + NT;
+/** Blocks you walk through. */
+export const passable = (b: number) => b === B.AIR || b === B.LADDER || b === B.WEB || b === B.PLATE;
 
 /** Seconds to break a block with bare hands; Infinity can't be broken. */
 export function breakTime(b: number, axe: boolean): number {
@@ -50,10 +62,11 @@ export const burns = (b: number) => isWool(b) || b === B.WOOD || b === B.PLANKS;
 
 export interface Base { team: number; x: number; z: number; fx: number; fz: number; rx: number; rz: number }
 export function base(team: number): Base {
-  const [fx0, fz0] = TEAM_DIR[team];
-  // f points from the base toward the middle; r is to its right
-  const fx = -fx0, fz = -fz0;
-  return { team, x: CX + fx0 * BASE_DIST, z: CZ + fz0 * BASE_DIST, fx, fz, rx: -fz, rz: fx };
+  const a = TEAM_ANGLE(team);
+  const dx = Math.cos(a), dz = Math.sin(a);
+  // f points from the base toward the middle (snapped to a straight line, so buildings stay neat); r is to its right
+  const [fx, fz] = Math.abs(dx) > Math.abs(dz) + 0.01 ? [-Math.sign(dx), 0] : [0, -Math.sign(dz)];
+  return { team, x: Math.round(CX + dx * BASE_DIST), z: Math.round(CZ + dz * BASE_DIST), fx, fz, rx: -fz, rz: fx };
 }
 /** A spot on a base, in steps right (u) and toward the middle (v). */
 export const local = (b: Base, u: number, v: number) => ({ x: b.x + b.rx * u + b.fx * v, z: b.z + b.rz * u + b.fz * v });
@@ -67,6 +80,7 @@ export class World {
   spawners: Spawner[] = [];
   villagers: { x: number; z: number; y: number; yaw: number; shop: 'iron' | 'diamond'; team: number }[] = [];
   beds: { team: number; cells: [number, number, number][] }[] = [];
+  chests: { team: number; x: number; y: number; z: number }[] = [];
   /** Called with each changed block (for the renderer). */
   onChange: ((x: number, y: number, z: number) => void) | null = null;
 
@@ -81,12 +95,14 @@ export class World {
   set(x: number, y: number, z: number, b: number, placed = false) {
     if (!this.in(x, y, z)) return;
     const i = this.idx(x, y, z);
+    if (this.data[i] === b && this.placed[i] === (placed && b !== B.AIR ? 1 : 0)) return;
     this.data[i] = b;
     this.placed[i] = placed && b !== B.AIR ? 1 : 0;
     this.onChange?.(x, y, z);
   }
   isPlaced(x: number, y: number, z: number) { return this.in(x, y, z) && this.placed[this.idx(x, y, z)] === 1; }
-  solid(x: number, y: number, z: number) { return this.get(x, y, z) !== B.AIR; }
+  /** Something you can't walk through. */
+  solid(x: number, y: number, z: number) { return !passable(this.get(x, y, z)); }
 
   private rand() {
     // mulberry32
@@ -101,12 +117,13 @@ export class World {
     for (let dx = -r - 1; dx <= r + 1; dx++) for (let dz = -r - 1; dz <= r + 1; dz++) {
       const d = Math.hypot(dx, dz) + this.rand() * 0.6;
       if (d > r + 0.5) continue;
-      const x = Math.round(x0 + dx), z = Math.round(z0 + dz);
-      this.set(x, GROUND, z, top);
-      this.set(x, GROUND - 1, z, B.DIRT);
-      const deep = Math.max(1, Math.round((r - d) * 0.8 + this.rand() * 1.5));
-      for (let y = GROUND - 2; y >= GROUND - 1 - deep; y--) this.set(x, y, z, B.STONE);
+      this.column(Math.round(x0 + dx), Math.round(z0 + dz), Math.max(1, Math.round((r - d) * 0.8 + this.rand() * 1.5)), top);
     }
+  }
+  private column(x: number, z: number, deep: number, top: B = B.GRASS) {
+    this.set(x, GROUND, z, top);
+    this.set(x, GROUND - 1, z, B.DIRT);
+    for (let y = GROUND - 2; y >= GROUND - 1 - deep; y--) this.set(x, y, z, B.STONE);
   }
 
   private generate() {
@@ -115,68 +132,93 @@ export class World {
     this.set(CX, GROUND, CZ, B.EMERALD);
     this.spawners.push({ kind: 'emerald', team: -1, x: CX + 0.5, y: GROUND + 1, z: CZ + 0.5 });
     for (const [dx, dz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) for (let y = GROUND + 1; y <= GROUND + 3; y++) this.set(CX + dx, y, CZ + dz, B.LOG);
-    // the corners: diamonds
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const x = CX + sx * DIA_DIST, z = CZ + sz * DIA_DIST;
+    // between the bases: diamonds
+    for (let i = 0; i < NT; i++) {
+      const a = TEAM_ANGLE(i) + Math.PI / 6;
+      const x = Math.round(CX + Math.cos(a) * DIA_DIST), z = Math.round(CZ + Math.sin(a) * DIA_DIST);
       this.island(x, z, 3.2);
       this.set(x, GROUND, z, B.DIAMOND);
       this.spawners.push({ kind: 'diamond', team: -1, x: x + 0.5, y: GROUND + 1, z: z + 0.5 });
     }
-    // the four bases
-    for (let t = 0; t < 4; t++) {
+    // the bases
+    for (let t = 0; t < NT; t++) {
       const b = base(t);
-      this.island(b.x, b.z, 7);
+      this.island(b.x, b.z, 7.5);
       const at = (u: number, v: number, y: number, blk: B) => { const p = local(b, u, v); this.set(p.x, y, p.z, blk); };
+      // solid ground under the shelter and the chest behind it
+      for (let u = -3; u <= 3; u++) for (let v = -9; v <= -1; v++) { const p = local(b, u, v); if (this.get(p.x, GROUND, p.z) === B.AIR) this.column(p.x, p.z, 2); }
       // the shelter: walls on three sides and a roof, open toward the bed
-      for (let u = -2; u <= 2; u++) for (let v = -6; v <= -2; v++) {
-        const wall = v === -6 || Math.abs(u) === 2;
-        for (let y = GROUND + 1; y <= GROUND + 3; y++) if (wall) at(u, v, y, (Math.abs(u) === 2 && (v === -6 || v === -2)) ? B.LOG : B.HUT);
+      for (let u = -3; u <= 3; u++) for (let v = -7; v <= -2; v++) {
+        const wall = v === -7 || Math.abs(u) === 3;
+        const corner = Math.abs(u) === 3 && (v === -7 || v === -2);
+        for (let y = GROUND + 1; y <= GROUND + 3; y++) if (wall) at(u, v, y, corner ? B.LOG : B.HUT);
         at(u, v, GROUND + 4, B.HUT);
       }
-      // door frame: keep the front open
       // the iron & gold spawner inside it
-      at(0, -4, GROUND, B.IRON);
-      const sp = local(b, 0, -4);
+      at(0, -5, GROUND, B.IRON);
+      const sp = local(b, 0, -5);
       this.spawners.push({ kind: 'iron', team: t, x: sp.x + 0.5, y: GROUND + 1, z: sp.z + 0.5 });
       // the bed, in front of the shelter, pointing at the middle
       const c1 = local(b, 0, 1), c2 = local(b, 0, 2);
       this.set(c1.x, GROUND + 1, c1.z, B.BED0 + t);
       this.set(c2.x, GROUND + 1, c2.z, B.BED0 + t);
       this.beds.push({ team: t, cells: [[c1.x, GROUND + 1, c1.z], [c2.x, GROUND + 1, c2.z]] });
-      // two shopkeepers, one each side
-      const yawTo = (u: number, v: number) => { const p = local(b, u, v), q = local(b, u, v + 1); return Math.atan2(q.x - p.x, q.z - p.z); };
-      const l = local(b, -5, -1), r = local(b, 5, -1);
-      this.villagers.push({ x: l.x + 0.5, z: l.z + 0.5, y: GROUND + 1, yaw: yawTo(-5, -1), shop: 'iron', team: t });
-      this.villagers.push({ x: r.x + 0.5, z: r.z + 0.5, y: GROUND + 1, yaw: yawTo(5, -1), shop: 'diamond', team: t });
+      // two shopkeepers inside the shelter, at the back, facing the door
+      const face = Math.atan2(-b.fx, -b.fz) + Math.PI;
+      for (const [u, shop] of [[-2, 'iron'], [2, 'diamond']] as const) {
+        const p = local(b, u, -6);
+        this.villagers.push({ x: p.x + 0.5, z: p.z + 0.5, y: GROUND + 1, yaw: face, shop, team: t });
+      }
+      // the golden apple chest behind the shelter
+      const ch = local(b, 0, -8);
+      this.set(ch.x, GROUND + 1, ch.z, B.CHEST);
+      this.chests.push({ team: t, x: ch.x, y: GROUND + 1, z: ch.z });
     }
     this.buildLobby();
+    this.buildArena();
   }
 
-  /** The waiting platform high above the middle, with an arm toward each base ending in its team's pad. */
+  /** The round waiting platform high above the middle, with a coloured pad for each team. */
   buildLobby() {
     const y = LOBBY_Y;
-    for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) this.set(CX + dx, y, CZ + dz, B.GLASS);
-    for (let t = 0; t < 4; t++) {
-      const [fx, fz] = TEAM_DIR[t];
-      for (let s = 5; s <= 10; s++) for (let w = -1; w <= 1; w++) {
-        const x = CX + fx * s + (fz ? w : 0), z = CZ + fz * s + (fx ? w : 0);
-        this.set(x, y, z, s >= 8 ? B.PAD0 + t : B.GLASS);
-      }
-      // a button post at the end
-      this.set(CX + fx * 11, y + 1, CZ + fz * 11, B.PAD0 + t);
+    for (let dx = -10; dx <= 10; dx++) for (let dz = -10; dz <= 10; dz++) if (Math.hypot(dx, dz) <= 9.6) this.set(CX + dx, y, CZ + dz, B.GLASS);
+    for (let t = 0; t < NT; t++) {
+      const p = this.padCenter(t);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) this.set(Math.floor(p.x) + dx, y, Math.floor(p.z) + dz, B.PAD0 + t);
+      // a button post
+      const a = TEAM_ANGLE(t);
+      this.set(Math.floor(CX + 0.5 + Math.cos(a) * 9.4), y + 1, Math.floor(CZ + 0.5 + Math.sin(a) * 9.4), B.PAD0 + t);
     }
   }
+  private padCenter(t: number) { const a = TEAM_ANGLE(t); return { x: CX + 0.5 + Math.cos(a) * 7, z: CZ + 0.5 + Math.sin(a) * 7 }; }
   clearLobby() {
-    for (let x = CX - 12; x <= CX + 12; x++) for (let z = CZ - 12; z <= CZ + 12; z++) for (let y = LOBBY_Y; y <= LOBBY_Y + 1; y++) if (this.get(x, y, z) !== B.AIR && !this.isPlaced(x, y, z)) this.set(x, y, z, B.AIR);
+    for (let x = CX - 11; x <= CX + 11; x++) for (let z = CZ - 11; z <= CZ + 11; z++) for (let y = LOBBY_Y; y <= LOBBY_Y + 1; y++) if (this.get(x, y, z) !== B.AIR && !this.isPlaced(x, y, z)) this.set(x, y, z, B.AIR);
   }
   /** Which team's pad (if any) a spot on the waiting platform is next to. */
   padAt(x: number, z: number): number {
-    for (let t = 0; t < 4; t++) {
-      const [fx, fz] = TEAM_DIR[t];
-      const px = CX + fx * 9.5 + 0.5, pz = CZ + fz * 9.5 + 0.5;
-      if (Math.abs(x - px) < 2.2 && Math.abs(z - pz) < 2.2) return t;
+    for (let t = 0; t < NT; t++) {
+      const p = this.padCenter(t);
+      if (Math.hypot(x - p.x, z - p.z) < 2.3) return t;
     }
     return -1;
+  }
+
+  /** A walled stone square for players who are out to fight in, with gaps where the parkour leaves and comes back. */
+  private buildArena() {
+    const { x: ax, z: az, y, r } = ARENA;
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+      this.set(ax + dx, y, az + dz, (dx + dz) % 2 ? B.ARENA : B.STONE);
+      const edge = Math.abs(dx) === r || Math.abs(dz) === r;
+      if (edge && !(dx === r && Math.abs(dz) <= 1) && !(dz === r && Math.abs(dx) <= 1)) this.set(ax + dx, y + 1, az + dz, B.GLASS);
+    }
+    for (const [dx, dz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) for (let yy = y + 1; yy <= y + 3; yy++) this.set(ax + dx, yy, az + dz, B.LOG);
+  }
+  inArena(x: number, y: number, z: number) {
+    return Math.abs(x - ARENA.x - 0.5) < ARENA.r + 0.5 && Math.abs(z - ARENA.z - 0.5) < ARENA.r + 0.5 && y > ARENA.y - 0.5 && y < ARENA.y + 6;
+  }
+  arenaSpawn(i: number) {
+    const a = i * 2.1;
+    return { x: ARENA.x + 0.5 + Math.cos(a) * 4, y: ARENA.y + 1, z: ARENA.z + 0.5 + Math.sin(a) * 4 };
   }
 
   /** Where a team's players appear. */
@@ -185,11 +227,11 @@ export class World {
     return { x: p.x + 0.5, y: GROUND + 1, z: p.z + 0.5 };
   }
   lobbySpawn(i: number) {
-    const a = i * 2.4;
-    return { x: CX + 0.5 + Math.cos(a) * 2, y: LOBBY_Y + 1, z: CZ + 0.5 + Math.sin(a) * 2 };
+    const a = i * 1.15;
+    return { x: CX + 0.5 + Math.cos(a) * 3.5, y: LOBBY_Y + 1, z: CZ + 0.5 + Math.sin(a) * 3.5 };
   }
 
-  /** Steps along a ray, block by block. Returns the first solid block and the face it hit. */
+  /** Steps along a ray, block by block. Returns the first non-air block and the face it hit. */
   raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
     let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
     const sx = Math.sign(dx), sy = Math.sign(dy), sz = Math.sign(dz);
@@ -226,30 +268,57 @@ function hits(w: World, x: number, y: number, z: number) {
         if (w.solid(bx, by, bz)) return true;
   return false;
 }
+/** Is the body touching a block of this kind? */
+export function touching(w: World, b: Body, kind: number) {
+  for (let bx = Math.floor(b.x - PW - 0.05); bx <= Math.floor(b.x + PW + 0.05); bx++)
+    for (let by = Math.floor(b.y); by <= Math.floor(b.y + PH - 1e-6); by++)
+      for (let bz = Math.floor(b.z - PW - 0.05); bz <= Math.floor(b.z + PW + 0.05); bz++)
+        if (w.get(bx, by, bz) === kind) return true;
+  return false;
+}
+
+export interface StepOpts {
+  /** 'bot': never walk or jump off an edge; 'crouch': don't walk off an edge (and go slower). */
+  guard?: 'bot' | 'crouch';
+  /** Speed multiplier (holding up a shield). */
+  slow?: number;
+}
 
 /** Moves a body one step. `fwd`/`side` are -1…1, `yaw` is the way it faces. */
-export function step(w: World, b: Body, dt: number, fwd: number, side: number, yaw: number, jump: boolean, edgeGuard = false) {
+export function step(w: World, b: Body, dt: number, fwd: number, side: number, yaw: number, jump: boolean, o: StepOpts = {}) {
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
   // forward is -z when yaw = 0
   let mx = -sin * fwd + cos * side, mz = -cos * fwd - sin * side;
   const m = Math.hypot(mx, mz);
   if (m > 1) { mx /= m; mz /= m; }
-  const accel = b.ground ? 14 : 4;
-  b.vx += (mx * SPEED - b.vx) * Math.min(1, accel * dt);
-  b.vz += (mz * SPEED - b.vz) * Math.min(1, accel * dt);
+  const web = touching(w, b, B.WEB);
+  const ladder = touching(w, b, B.LADDER);
+  let speed = SPEED * (o.slow ?? 1) * (o.guard === 'crouch' ? 0.35 : 1);
+  if (web) speed *= 0.25;
+  const accel = b.ground || web ? 14 : 4;
+  b.vx += (mx * speed - b.vx) * Math.min(1, accel * dt);
+  b.vz += (mz * speed - b.vz) * Math.min(1, accel * dt);
   // knockback fades
   b.kx *= Math.pow(0.02, dt); b.kz *= Math.pow(0.02, dt);
-  if (jump && b.ground) { b.vy = JUMP; b.ground = false; }
-  b.vy = Math.max(-40, b.vy - GRAV * dt);
+  if (ladder) {
+    // climb when pushing forward or jumping, slide down slowly otherwise
+    b.vy = jump || fwd > 0 ? 3.6 : o.guard === 'crouch' ? 0 : Math.max(b.vy - GRAV * dt, -2.5);
+  } else {
+    if (jump && (b.ground || web)) { b.vy = web ? 2 : JUMP; b.ground = false; }
+    b.vy = Math.max(-40, b.vy - GRAV * dt);
+    if (web) b.vy = Math.max(-1.5, Math.min(1.5, b.vy));
+  }
   const dx = (b.vx + b.kx) * dt, dy = b.vy * dt, dz = (b.vz + b.kz) * dt;
+  const guard = o.guard;
   // move one axis at a time
   const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / 0.25) || 1;
+  const wasGround = b.ground;
   b.ground = false;
   for (let i = 0; i < n; i++) {
     const nx = b.x + dx / n;
-    if (!hits(w, nx, b.y, b.z) && !(edgeGuard && wouldFall(w, b, nx, b.z))) b.x = nx; else { b.vx = 0; b.kx = 0; }
+    if (!hits(w, nx, b.y, b.z) && !(guard && wouldFall(w, b, nx, b.z, guard, wasGround))) b.x = nx; else { b.vx = 0; b.kx = 0; }
     const nz = b.z + dz / n;
-    if (!hits(w, b.x, b.y, nz) && !(edgeGuard && wouldFall(w, b, b.x, nz))) b.z = nz; else { b.vz = 0; b.kz = 0; }
+    if (!hits(w, b.x, b.y, nz) && !(guard && wouldFall(w, b, b.x, nz, guard, wasGround))) b.z = nz; else { b.vz = 0; b.kz = 0; }
     const ny = b.y + dy / n;
     if (!hits(w, b.x, ny, b.z)) b.y = ny;
     else {
@@ -262,10 +331,11 @@ export function step(w: World, b: Body, dt: number, fwd: number, side: number, y
   if (!b.ground && b.vy <= 0 && hits(w, b.x, b.y - 0.05, b.z)) b.ground = true;
 }
 
-/** Sneak-style guard used by bots: stepping here would leave nothing under the feet. */
-function wouldFall(w: World, b: Body, x: number, z: number) {
-  // on the ground: something right under a corner; in the air: something not far below
-  const depth = b.ground ? 1 : 5;
+/** Would stepping here leave nothing under the feet? */
+function wouldFall(w: World, b: Body, x: number, z: number, guard: 'bot' | 'crouch', ground: boolean) {
+  if (guard === 'crouch' && !ground) return false;
+  // on the ground: something right under a corner; a bot in the air: something not far below
+  const depth = ground ? 1 : 5;
   for (const ox of [-PW, PW]) for (const oz of [-PW, PW]) for (let d = 1; d <= depth; d++) if (w.solid(Math.floor(x + ox), Math.floor(b.y - d + 0.5), Math.floor(z + oz))) return false;
   return true;
 }
