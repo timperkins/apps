@@ -363,4 +363,25 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./tic-tac-toe/index'),
   },
+  {
+    id: 'lava-leap',
+    title: 'Lava Leap',
+    tagline: 'The stick man is on a sinking rock. Beat each quick challenge in time or he falls in the lava!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a1014"/>
+      <path d="M0 62L18 40L34 52L52 34L72 50L92 36L120 58V80H0Z" fill="#2a0c10"/>
+      <path d="M22 50l4-2h18l4 3-2 29H24Z" fill="#6e5a50"/><path d="M76 34l4-2h18l4 3-2 45H78Z" fill="#6e5a50"/>
+      <path d="M0 64Q15 60 30 64T60 64T90 64T120 64V80H0Z" fill="#ff7a1a"/>
+      <path d="M0 64Q15 60 30 64T60 64T90 64T120 64" stroke="#ffd23a" stroke-width="2.5" fill="none"/>
+      <g fill="#ffd23a" opacity=".8"><circle cx="12" cy="72" r="2"/><circle cx="58" cy="70" r="1.6"/><circle cx="106" cy="73" r="2.2"/></g>
+      <g stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none">
+        <path d="M35 49l-4-8M35 49l4-8M35 41v-11M35 33l-7-6M35 33l7-6"/>
+      </g>
+      <circle cx="35" cy="25" r="4.2" fill="#fff"/>
+      <path d="M40 22q14-14 40 8" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+      <rect x="10" y="6" width="100" height="9" rx="4.5" fill="#3a1414"/><rect x="10" y="6" width="38" height="9" rx="4.5" fill="#ff4a3a"/>
+      <text x="60" y="13.5" font-size="7.5" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif" letter-spacing="1">HURRY!</text>
+    </svg>`,
+    load: () => import('./lava-leap/index'),
+  },
 ];

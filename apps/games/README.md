@@ -291,3 +291,12 @@ Tim's handwritten sequel to A New Island (`src/games/a-new-island-2/`, a copy of
 - **5 quests** (rescue Orrin, clear Gravel Camp, 6 sunpetals, seal 3 gloom vents, the Knight Captain), each +1 heart from 15. Then the gloom wall at the coliseum gate fades.
 - **The coliseum** in the middle has 5x the floor of the first game's arena. Gloomando (2970 health, angry at half) bites, tail-whips, claws, breathes gloom fire, spits gloom puddles, drops gloom pools, charges and summons little Dragon Knights.
 - Voices use the browser's speech (deep for Gloomando, a whisper for Samuel). Saves in localStorage under `anewisland2-slot-1..3`.
+
+## Lava Leap
+
+A stick man game from Owen's page: the stick man stands on a rock that sinks into the lava, and if you don't finish the challenge in time he falls in. Code in `src/games/lava-leap/`.
+
+- Each rock gives one quick challenge, picked at random (never the same kind twice in a row): press the arrows in order, pick the right math answer, tap fast to build a bridge, stop the arrow in the green, pop the gems (tap or press their letters), or find the odd emoji out.
+- The timer bar shows how long you have; the rock sinks as it runs down. Wrong answers cost a second. Finish and he jumps to the next rock.
+- It gets harder with every rock: less time, longer arrow lists, bigger numbers, more gems and bigger emoji grids.
+- Works with touch or keyboard (arrows/WASD, 1–4 or 1–9, Space, letters). Best score saved in localStorage under `lava-leap-best`.
