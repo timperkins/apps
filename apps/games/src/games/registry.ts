@@ -330,4 +330,23 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./a-new-island/index'),
   },
+  {
+    id: 'a-new-island-2',
+    title: 'A New Island 2',
+    tagline: 'The gloom sinks your ship at a new island. Meet Samuel, the knight stuck in your Master Sword, do 5 quests and beat Gloomando in a giant coliseum.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a6a9c"/>
+      <path d="M0 20Q30 14 60 20T120 18" stroke="#6aaedc" stroke-width="2" fill="none"/>
+      <ellipse cx="62" cy="54" rx="56" ry="26" fill="#e8d29a"/><ellipse cx="62" cy="52" rx="48" ry="21" fill="#4f9a3f"/>
+      <circle cx="62" cy="50" r="17" fill="#80766a"/><circle cx="62" cy="50" r="13" fill="#a49a8a"/>
+      <rect x="74" y="47" width="6" height="6" fill="#3a1050"/>
+      <g fill="#3a1050" opacity=".85"><circle cx="60" cy="46" r="6"/><circle cx="66" cy="40" r="4.5"/><circle cx="61" cy="34" r="3"/></g>
+      <circle cx="58" cy="45" r="1.3" fill="#ff3a5a"/><circle cx="63" cy="45" r="1.3" fill="#ff3a5a"/>
+      <g fill="#2f7442"><path d="M14 52l6-14 6 14z"/><path d="M24 62l5-12 5 12z"/><path d="M96 46l6-14 6 14z"/><path d="M100 62l5-12 5 12z"/></g>
+      <g transform="translate(108 30)"><rect x="-1.5" y="-14" width="3" height="16" fill="#5a3418"/><rect x="1.5" y="-14" width="7" height="4" fill="#d9483a"/><ellipse cy="3" rx="6" ry="2" fill="none" stroke="#fff" stroke-width="1"/></g>
+      <g transform="translate(36 66) rotate(-35)"><rect x="-2" y="-3" width="6" height="5" fill="#5a3418"/><rect x="3" y="-5" width="2.5" height="9" fill="#4a7ad9"/><path d="M5.5-2.5h20l3 2.5-3 2.5h-20z" fill="#fff"/><path d="M4.3-2.5l2 2.5-2 2.5-2-2.5z" fill="#ffcf3a"/></g>
+      <text x="60" y="13" font-size="11" font-weight="900" text-anchor="middle" fill="#fff1c4" stroke="#6a3a10" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="1">A NEW ISLAND 2</text>
+    </svg>`,
+    load: () => import('./a-new-island-2/index'),
+  },
 ];

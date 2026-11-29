@@ -255,3 +255,13 @@ An action dungeon crawler made from Tim's kid's notes. Original code, names, mon
 - **Controls:** WASD walk, Space melee, click or F bow, Z/X/C or 1/2/3 artifacts, Q or Alt potion, V or right click roll, E use, Shift inventory, M map, Esc menu. Phones get a stick and buttons.
 - **Team play (up to 4 players):** built like Factori-owen. Esc → Open to join lists your game in the `hosts` collection (tagged `game: 'mob-delvers'`); friends pick it from Join a friend. The host's game runs the level over WebRTC; each player keeps their own gear.
 - Saves in localStorage under `dv-save-v1`, with 3 save slots.
+
+## A New Island 2
+
+Tim's handwritten sequel to A New Island (`src/games/a-new-island-2/`, a copy of the first game's engine, look and controls).
+
+- **Opening cutscene**: you sail away from the first island with the Master Sword; gloom rises out of the sea and throws itself at you, you strike it, but the ship is damaged and sinks just as you reach the Power Island.
+- **30 seconds** of free play, then Gloomando the Gloom Dragon forms, swings its claw, gets struck and falls into a puddle of gloom. **10 seconds** later: the white speck on your right hand ("It's… not… coming… off!"), and Samuel, protector of the Lost Islands 700 years ago and now stuck in the Master Sword, tells his story. You pick up the Power Stone from the puddle and put it on the sword: on the Power Island every enemy has 3x health and the Master Sword does 3.15x damage (63).
+- **5 quests** (rescue Orrin, clear Gravel Camp, 6 sunpetals, seal 3 gloom vents, the Knight Captain), each +1 heart from 15. Then the gloom wall at the coliseum gate fades.
+- **The coliseum** in the middle has 5x the floor of the first game's arena. Gloomando (2970 health, angry at half) bites, tail-whips, claws, breathes gloom fire, spits gloom puddles, drops gloom pools, charges and summons little Dragon Knights.
+- Voices use the browser's speech (deep for Gloomando, a whisper for Samuel). Saves in localStorage under `anewisland2-slot-1..3`.
