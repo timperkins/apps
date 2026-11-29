@@ -76,7 +76,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     else if (slot === me) fromHost.push(m);
     else if (slot < 8) match.sendTo(slot, m);
   };
-  const sim = match.host ? new Sim(match.seed, match.players, out) : null;
+  const sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel) : null;
   const world = sim ? sim.w : new World(match.seed);
   const ren = new Renderer(canvas, world);
   for (const [s, n] of names) ren.setName(s, n);

@@ -3,6 +3,8 @@
 // only one life: when your hero is knocked out you're out. A team loses when all of its heroes are out,
 // or when all of its big hearts (1000 health, at the back of each side) are broken.
 
+import type { BotLevel } from '../match';
+
 export const TILE = 64;
 export const TEAM_NAMES = ['Blue', 'Red'];
 export const TEAM_FILES = ['blue', 'red'] as const;
@@ -65,6 +67,14 @@ export const BUILD: Record<BKind, { name: string; hp: number; w: number; h: numb
 };
 export const BUILDABLE: BKind[] = ['wall', 'goldblock', 'house', 'barracks', 'archery', 'monastery', 'tower'];
 const BASE_POP = 6, MAX_POP = 30;
+/** Bot skill for Really easy, Easy, Mid and Hard: hero damage, how slowly they spend gold, when they march
+ *  and with how many, whether they eat, how far they notice you, how much of each second they swing, speed. */
+const BOT_SKILL = [
+  { dmg: 0.2, think: 3, march: 480, army: 10, eat: false, sight: 220, atk: 0.3, speed: 0.65 },
+  { dmg: 0.4, think: 2, march: 300, army: 8, eat: false, sight: 300, atk: 0.5, speed: 0.8 },
+  { dmg: 0.6, think: 1.4, march: 180, army: 7, eat: true, sight: 380, atk: 0.75, speed: 0.9 },
+  { dmg: 0.8, think: 1, march: 90, army: 6, eat: true, sight: 420, atk: 1, speed: 1 },
+];
 
 export type Order = 'attack' | 'defend' | 'follow';
 export const ORDERS: Order[] = ['attack', 'defend', 'follow'];
@@ -171,7 +181,10 @@ export class Game {
   private income = 0;
   private sheepT = 0;
 
-  constructor(players: { slot: number; name: string; team: number; bot: boolean }[], seed: number) {
+  /** How good the bots are, from BOT_SKILL. */
+  private sk: (typeof BOT_SKILL)[number];
+  constructor(players: { slot: number; name: string; team: number; bot: boolean }[], seed: number, botLevel: BotLevel = 1) {
+    this.sk = BOT_SKILL[botLevel];
     this.r = rng(seed);
     const blue = players.filter((p) => p.team === 0), red = players.filter((p) => p.team === 1);
     const { W, H } = mapSize(blue.length, red.length);
@@ -480,7 +493,7 @@ export class Game {
     const st = CLASS[p.cls];
     u.cd = st.cd;
     if (Math.abs(u.aimX) > 0.15) u.face = u.aimX > 0 ? 1 : -1;
-    const dmgMul = p.bot ? 0.8 : 1;
+    const dmgMul = p.bot ? this.sk.dmg : 1;
     if (p.cls === 'knight') {
       this.setAnim(u, u.seq % 2 ? 'attack2' : 'attack', 0.35);
       this.fx.push([FX.swing, u.x + u.aimX * 50, u.y - 30 + u.aimY * 40, Math.round(Math.atan2(u.aimY, u.aimX) * 100), 0]);
@@ -852,7 +865,7 @@ export class Game {
     this.inputs.set(p.slot, inp);
     p.think -= dt;
     if (p.think <= 0 && !p.ghost && heart) {
-      p.think = 2 + this.r() * 1.5;
+      p.think = (2 + this.r() * 1.5) * this.sk.think;
       // spend gold: barracks first, then warriors, sometimes a house or a tower
       const mine = this.buildings.filter((b) => !b.dead && b.owner === p.slot);
       const barracks = mine.find((b) => b.kind === 'barracks');
@@ -860,8 +873,8 @@ export class Game {
       if (want && p.gold >= BUILD[want].cost) this.botBuild(p, want, heart);
       else if (barracks && p.gold >= 20 && this.army(p.slot) < this.cap(p.slot)) this.cmd(p.slot, { t: 'train', bid: barracks.id, kind: this.r() < 0.25 && p.gold >= 35 ? 'lancer' : 'warrior' });
       // bots wait a bit before they march, so new players get time to set up
-      p.order = (this.t > 90 && this.army(p.slot) >= 6) || this.t > 300 ? 'attack' : 'defend';
-      if (hero && hero.hp < hero.maxHp * 0.45 && p.meat > 0) this.cmd(p.slot, { t: 'eat' });
+      p.order = (this.t > this.sk.march && this.army(p.slot) >= this.sk.army) || this.t > this.sk.march * 3 ? 'attack' : 'defend';
+      if (this.sk.eat && hero && hero.hp < hero.maxHp * 0.45 && p.meat > 0) this.cmd(p.slot, { t: 'eat' });
       if (hero && this.r() < 0.04) this.cmd(p.slot, { t: 'taunt' });
     }
     if (!hero || p.ghost) {
@@ -873,7 +886,7 @@ export class Game {
     let gx = hero.x, gy = hero.y, fight: Unit | null = null, rock = false;
     if (this.box.state === 2) { gx = this.box.x; gy = this.box.y; }
     else {
-      let bd = 420;
+      let bd = this.sk.sight;
       for (const o of this.units) {
         if (o.dead || o.ghost || o.team === hero.team || o.kind === 'sheep') continue;
         const d = Math.min(dist(o, hero), heart ? Math.hypot(o.x - heart.x, o.y - heart.y) * 0.8 : Infinity);
@@ -893,9 +906,10 @@ export class Game {
     const want = fight ? (p.cls === 'archer' ? st.range * 0.6 : st.range * 0.7) : rock ? 50 : 30;
     if (d > want) { inp.mx = dx / d; inp.my = dy / d; } else { inp.mx = 0; inp.my = 0; }
     if (p.cls === 'archer' && fight && d < st.range * 0.35) { inp.mx = -dx / d; inp.my = -dy / d; }
+    inp.mx *= this.sk.speed; inp.my *= this.sk.speed;
     inp.ax = dx / (d || 1); inp.ay = (dy - (rock ? 20 : 0)) / (d || 1);
     const enemyHeartClose = this.buildings.some((b) => !b.dead && b.team !== hero.team && b.kind !== 'castle' && b.kind !== 'goldblock' && distB(b, hero.x, hero.y) < st.range * 0.9);
-    inp.atk = (fight !== null && d < st.range + 10) || (rock && d < 90) || enemyHeartClose;
+    inp.atk = (fight !== null && d < st.range + 10 && (this.t + p.slot * 0.37) % 1 < this.sk.atk) || (rock && d < 90) || enemyHeartClose;
   }
 
   private botBuild(p: Player, kind: BKind, heart: Building) {

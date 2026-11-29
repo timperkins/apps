@@ -73,7 +73,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
 
   const me = match.me;
   let myTeam = match.players.find((p) => p.slot === me)?.team ?? 0;
-  const game = match.host ? new Game(match.players, match.seed) : null;
+  const game = match.host ? new Game(match.players, match.seed, match.botLevel) : null;
   let ren: Renderer | null = null;
   let snap: Snap | null = null;
   let mine: PView | null = null;
