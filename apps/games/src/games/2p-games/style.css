@@ -300,3 +300,10 @@
 .bw-tbtns button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(0,0,0,.4); color: #fff; font-size: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
 .bw-tbtns button span { font: 700 9px system-ui; }
 .bw-tbtns .big { grid-column: 3; grid-row: 1 / 3; height: 120px; border-radius: 28px; font-size: 28px; }
+.bw-name { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.bw-name input { flex: 1; font: 700 16px system-ui; padding: 8px 10px; border-radius: 10px; border: 2px solid #5a6070; background: #1f232c; color: #fff; }
+.bw-start .bw-btn.ghost { display: inline-block; margin: 6px 4px 0; padding: 6px 10px; font-size: 14px; color: #fff; }
+.bw-tbtns button.on { background: rgba(255,213,74,.6); }
+.bw.touch .bw-tbtns { grid-template-columns: repeat(3, 50px); gap: 6px; }
+.bw.touch .bw-tbtns button { width: 50px; height: 50px; }
+.bw.touch .bw-tbtns .big { height: 106px; }
