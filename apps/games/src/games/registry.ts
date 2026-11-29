@@ -3,6 +3,26 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'bauk-bauk',
+    title: 'Bauk, bauk!',
+    tagline: 'Make your farmer, collect eggs off the belt, sell them, buy chickens and merge them into better ones.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd3ff"/>
+      <circle cx="104" cy="14" r="16" fill="#ffe77a" opacity=".5"/><circle cx="104" cy="14" r="9" fill="#ffd84a"/>
+      <ellipse cx="30" cy="14" rx="12" ry="5" fill="#fff"/><ellipse cx="40" cy="12" rx="8" ry="4" fill="#fff"/>
+      <rect y="30" width="120" height="50" fill="#7cc75a"/>
+      <rect x="6" y="46" width="92" height="9" rx="3" fill="#3a3f47"/>
+      <path d="M14 48l3 2.5-3 2.5M30 48l3 2.5-3 2.5M46 48l3 2.5-3 2.5M62 48l3 2.5-3 2.5M78 48l3 2.5-3 2.5" stroke="#f2b51c" stroke-width="1.5" fill="none"/>
+      <ellipse cx="38" cy="50" rx="2.5" ry="3.2" fill="#fbf6ea"/><ellipse cx="70" cy="50" rx="2.5" ry="3.2" fill="#d9a06a"/>
+      <rect x="96" y="40" width="20" height="16" rx="2" fill="#9c6a36"/><rect x="95" y="36" width="22" height="7" rx="3" fill="#b57d42"/><rect x="104" y="42" width="4" height="4" fill="#e0b040"/>
+      <g transform="translate(26 38)"><path d="M-8 0l-5-6-1 6z" fill="#e3e0d4"/><ellipse rx="8" ry="6" fill="#fbfaf4"/><circle cx="6" cy="-5" r="4" fill="#fbfaf4"/><circle cx="6" cy="-9" r="1.8" fill="#e8302a"/><path d="M9-6l4 1-4 1z" fill="#f5a623"/><circle cx="7" cy="-6" r=".8" fill="#111"/></g>
+      <g transform="translate(58 38)"><path d="M-8 0l-5-6-1 6z" fill="#8f5428"/><ellipse rx="8" ry="6" fill="#b8733c"/><circle cx="6" cy="-5" r="4" fill="#b8733c"/><circle cx="6" cy="-9" r="1.8" fill="#e8302a"/><path d="M9-6l4 1-4 1z" fill="#f5a623"/><circle cx="7" cy="-6" r=".8" fill="#111"/></g>
+      <g transform="translate(40 74)"><rect x="-5" y="-14" width="10" height="11" rx="3" fill="#e74c3c"/><circle cy="-18" r="5" fill="#f1c9a0"/><ellipse cy="-22" rx="9" ry="2.2" fill="#e8c46a"/><ellipse cy="-24" rx="5" ry="3" fill="#f0d27c"/><rect x="-7" y="-9" width="14" height="6" rx="2" fill="#b7803e"/></g>
+      <text x="82" y="72" font-size="12" font-weight="900" text-anchor="middle" fill="#fff" stroke="#c0392b" stroke-width="1.2" paint-order="stroke" font-family="sans-serif">BAUK!</text>
+    </svg>`,
+    load: () => import('./bauk-bauk/index'),
+  },
+  {
     id: 'factori-owen',
     title: 'Factori-owen',
     tagline: 'Mine Owen ore, smelt Owen plates and automate everything.',
