@@ -13,23 +13,16 @@
   </head>
   <body>
     <header id="top">
-      <a class="back" href="../">‹ Home</a>
       <h1>Design lab</h1>
-      <nav class="pages" aria-label="Test pages">
-        <a href="../test">Test mode</a>
-        <a href="../units/">Units</a>
-        <a href="./" aria-current="page">Design</a>
-        <a href="../ui/">UI kit</a>
-        <a href="../audio/">Audio</a>
-      </nav>
       <label class="pick">Working on <select id="pick"></select></label>
     </header>
     <main>
       <section class="row" id="focus"></section>
-      <h2 id="current">Current, among the rest</h2>
-      <div class="lineup" id="lineOld"></div>
-      <h2 id="new">New design, among the rest</h2>
-      <div class="lineup" id="lineNew"></div>
+      <h2 id="inbase">In a base</h2>
+      <div class="scenes">
+        <div id="sceneOld"></div>
+        <div id="sceneNew"></div>
+      </div>
       <p id="status">Drawing…</p>
     </main>
     <script type="module" src="/src/design.ts"></script>

@@ -1,0 +1,51 @@
+/* The bar along the top of every test page (see testnav.ts). It brings its
+   own colors and font so it looks the same on every page, whatever that
+   page's own theme. */
+.testnav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+  background: #0c120a;
+  border-bottom: 1px solid #3d4a30;
+  font-family: 'Handjet', ui-sans-serif, sans-serif;
+  font-size: 13px;
+  font-size-adjust: ex-height 0.63;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.testnav a {
+  color: #c9d4b8;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.testnav .tn-home {
+  padding: 5px 4px;
+  color: #9aa98a;
+}
+
+.testnav .tn-pages {
+  display: flex;
+  gap: 4px;
+}
+
+.testnav .tn-pages a {
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.testnav a:hover {
+  color: #f1f6e6;
+}
+
+.testnav .tn-pages a[aria-current='page'] {
+  color: #10170d;
+  background: #9dff9d;
+  border-color: #10170d;
+}
