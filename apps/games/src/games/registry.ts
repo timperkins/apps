@@ -349,4 +349,18 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./a-new-island-2/index'),
   },
+  {
+    id: 'tic-tac-toe',
+    title: 'Tic Tac Toe',
+    tagline: 'Get three in a row. Play the bot on easy, medium or hard, or take turns with a friend.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a3378"/>
+      <g stroke="#141a45" stroke-width="4" stroke-linecap="round"><path d="M48 10V70M72 10V70M30 30H90M30 50H90"/></g>
+      <g stroke="#ff6b81" stroke-width="4.5" stroke-linecap="round"><path d="M33 13l10 12M43 13L33 25"/><path d="M57 33l10 12M67 33L57 45"/><path d="M77 53l10 12M87 53L77 65"/><path d="M77 13l10 12M87 13L77 25"/></g>
+      <g stroke="#5ad1ff" stroke-width="4" fill="none"><circle cx="62" cy="19" r="6"/><circle cx="38" cy="59" r="6"/><circle cx="82" cy="39" r="6"/></g>
+      <path d="M30 11L92 67" stroke="#ffe066" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+      <text x="14" y="44" font-size="14" text-anchor="middle">🤖</text><text x="106" y="44" font-size="14" text-anchor="middle">🧑</text>
+    </svg>`,
+    load: () => import('./tic-tac-toe/index'),
+  },
 ];
