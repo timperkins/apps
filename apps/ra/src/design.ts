@@ -2,7 +2,8 @@
 // look for it. At the top, the building as the game draws it now beside the
 // new design (in your color and the enemy's); below, a corner of a base with
 // other buildings and units round it, as the game would show it, once with
-// the current look and once with the new one.
+// the current look and once with the new one. Everything idles as it does in
+// the game: beacons blink, stacks smoke, guns look about.
 //
 // Designs on the table live in v2/sprites.ts (BUILDING_DESIGNS). Units can be
 // added the same way: a design is shown beside the other units.
@@ -10,7 +11,8 @@ import './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
-import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeDish, makeFactionArt } from './v2/sprites';
+import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeBuildingGlow, makeDish, makeFactionArt } from './v2/sprites';
+import { drawPuff, puffAlpha } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 // Every building, in the order of the units page.
@@ -97,34 +99,199 @@ interface Extras {
   dish: StackSprite[];
 }
 
-const PAD = 6;
+// ---------- Stages: a canvas of grass with things on it, kept moving ----------
 
-// A building as it stands in the game: with its radar dish or gun on top.
-function figure(kind: BuildingKind, b: V2BuildingArt, fi: number, ex: Extras, label: string, seed: number, scale: number): HTMLElement {
+// Puffs of smoke and soot and sparks, in map pixels on the stage.
+interface Puff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  kind: 'smoke' | 'soot' | 'spark';
+  size: number;
+  v: number;
+}
+
+type Draw = (s: Stage, t: number, dt: number) => void;
+
+class Stage {
+  c: CanvasRenderingContext2D;
+  t = Math.random() * 10;
+  puffs: Puff[] = [];
+  seen = false;
+  draws: Draw[] = [];
+  constructor(
+    public cv: HTMLCanvasElement,
+    public ground: HTMLCanvasElement,
+    public ox: number,
+    public oy: number,
+  ) {
+    this.c = cv.getContext('2d')!;
+  }
+  blit(spr: StackSprite, u: number, v: number, z = 0): void {
+    const [sx, sy] = toScreen(u, v, z);
+    drawSprite(this.c, spr.img, spr, this.ox + sx, this.oy + sy);
+  }
+  at(u: number, v: number, z: number): [number, number] {
+    const [sx, sy] = toScreen(u, v, z);
+    return [this.ox + sx, this.oy + sy];
+  }
+  puff(kind: Puff['kind'], x: number, y: number, o: Partial<Puff> = {}): void {
+    this.puffs.push({ x, y, vx: 0, vy: 0, life: 0, max: 1, kind, size: 1.5, v: (Math.random() * 64) | 0, ...o });
+  }
+  paint(dt: number): void {
+    this.t += dt;
+    const c = this.c;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(this.ground, 0, 0);
+    c.setTransform(ART, 0, 0, ART, 0, 0);
+    for (const d of this.draws) d(this, this.t, dt);
+    for (const p of this.puffs) {
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.kind === 'spark') p.vy += 60 * dt;
+      else p.size += dt * 1.8;
+    }
+    this.puffs = this.puffs.filter((p) => p.life < p.max);
+    for (const p of this.puffs) {
+      const k = p.life / p.max;
+      if (p.kind === 'spark') {
+        c.fillStyle = p.life < 0.2 ? '#fff6c8' : '#ffb347';
+        c.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      } else drawPuff(c, p.kind, p.x, p.y, p.size * 1.8, (p.kind === 'smoke' ? 0.65 : 0.6) * puffAlpha(k), k * 0.6, p.v);
+    }
+  }
+}
+
+let stages: Stage[] = [];
+const io = new IntersectionObserver(
+  (es) => {
+    for (const e of es) {
+      const s = stages.find((x) => x.cv === e.target);
+      if (s) s.seen = e.isIntersecting;
+    }
+  },
+  { rootMargin: '120px' },
+);
+function addStage(s: Stage): void {
+  stages.push(s);
+  io.observe(s.cv);
+  s.paint(0);
+}
+function clearStages(): void {
+  for (const s of stages) io.unobserve(s.cv);
+  stages = [];
+}
+let last = performance.now();
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  for (const s of stages) if (s.seen) s.paint(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- Idle: what each building does while it stands there ----------
+
+const labGlow: (StackSprite | null)[] = [];
+const cssOf = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+// A building at (u, v) on a stage, with its moving parts: the beacon on a
+// mast blinking, smoke from its stacks, a dish turning, a gun looking about,
+// a flag waving, a lab's glass glowing.
+function building(kind: BuildingKind, b: V2BuildingArt, fi: number, u: number, v: number): Draw {
+  const f = factionOf(fi);
+  const art = ex.arts[Math.max(0, fi)];
+  const gun = kind === 'tower' ? art.towerGun : kind === 'aa' ? art.aaGun : null;
+  const phase = Math.random() * 6;
+  const fx = (i: number) => b.fx[i] && ([u + b.fx[i].x, v + b.fx[i].y, b.fx[i].z] as const);
+  const emit = (s: Stage, dt: number, i: number, kind: 'smoke' | 'soot', rate: number) => {
+    const p = fx(i);
+    if (!p || Math.random() > dt * rate) return;
+    const [x, y] = s.at(p[0], p[1], p[2]);
+    s.puff(kind, x + (Math.random() - 0.5) * 6, y, { vx: 3 + Math.random() * 3, vy: -7 - Math.random() * 4, max: 2.6 + Math.random() });
+  };
+  return (s, t, dt) => {
+    const c = s.c;
+    const p0 = fx(0);
+    if (kind === 'radar' && p0) s.blit(ex.dish[Math.floor(((t * 0.5) % 1) * 16)], p0[0], p0[1], p0[2] - 3);
+    s.blit(b.spr, u, v);
+    if (gun && p0) s.blit(gun[dirIndex(Math.PI * 0.6 + Math.sin(t * 0.45 + phase) * 1.3, DIRS)], p0[0], p0[1], p0[2]);
+    switch (kind) {
+      case 'yard': {
+        // the beacon on the mast or tower blinking, and sparks off the hook or claw
+        if (p0 && Math.floor((t + phase) * 1.2) % 2 === 0) {
+          const [x, y] = s.at(p0[0], p0[1], p0[2]).map(Math.round);
+          c.fillStyle = 'rgba(255,90,60,0.35)';
+          c.fillRect(x - 1, y - 1, 3, 3);
+          c.fillStyle = '#ff7a5c';
+          c.fillRect(x, y, 1, 1);
+        }
+        const p1 = fx(1);
+        if (p1 && Math.random() < dt * 1.5) {
+          const [x, y] = s.at(p1[0], p1[1], p1[2] - 1);
+          for (let i = 0; i < 3; i++) s.puff('spark', x, y, { vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 15, max: 0.5 });
+        }
+        break;
+      }
+      case 'power':
+        emit(s, dt, 0, 'smoke', 3);
+        emit(s, dt, 1, 'smoke', 3);
+        break;
+      case 'refinery':
+        emit(s, dt, 0, 'soot', 2);
+        break;
+      case 'factory':
+        emit(s, dt, 0, 'smoke', 0.8);
+        emit(s, dt, 1, 'smoke', 0.8);
+        break;
+      case 'lab': {
+        const glow = (labGlow[fi] ??= makeBuildingGlow('lab', f));
+        if (!glow) break;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = 0.18 + 0.14 * Math.sin(t * 2.4);
+        s.blit(glow, u, v);
+        c.restore();
+        break;
+      }
+      case 'barracks':
+      case 'derrick': {
+        const p = kind === 'barracks' ? p0 : fx(1);
+        if (!p) break;
+        const [x, y] = s.at(p[0], p[1], p[2]).map(Math.round);
+        const wave = Math.floor(t * 5) % 4;
+        for (let i = 0; i < 7; i++) {
+          const dy = Math.round(Math.sin(i * 0.9 - wave * 1.6) * 0.8);
+          c.fillStyle = cssOf(i < 2 ? f.light : i === 6 ? f.dark : f.main);
+          c.fillRect(x - 1 - i, y + dy, 1, 4);
+        }
+        break;
+      }
+    }
+  };
+}
+
+const PAD = 6;
+const SMOKE_ROOM = 14; // room above a building for its smoke to rise into
+
+// A building on its own patch of grass, doing what it does while it stands there.
+function figure(kind: BuildingKind, b: V2BuildingArt, fi: number, label: string, seed: number, scale: number): HTMLElement {
   const bb = boundsOf(b.spr);
   const w = Math.ceil(bb.x1 - bb.x0 + PAD * 2);
-  const h = Math.ceil(bb.y1 - bb.y0 + PAD * 2);
+  const h = Math.ceil(bb.y1 - bb.y0 + PAD * 2 + SMOKE_ROOM);
   const cv = document.createElement('canvas');
   cv.width = w * ART;
   cv.height = h * ART;
   cv.style.width = `${w * scale}px`;
-  const c = cv.getContext('2d')!;
-  c.imageSmoothingEnabled = false;
-  c.drawImage(grass(w, h, seed), 0, 0);
-  c.setTransform(ART, 0, 0, ART, 0, 0);
-  // the ground origin, so the painted part sits PAD in from the edges
-  const ox = PAD + b.spr.cx - bb.x0;
-  const oy = PAD + b.spr.cy - bb.y0;
-  const blit = (spr: StackSprite, wx: number, wy: number, z: number) => {
-    const [sx, sy] = toScreen(wx, wy, z);
-    drawSprite(c, spr.img, spr, ox + sx, oy + sy);
-  };
-  blit(b.spr, 0, 0, 0);
-  const art = ex.arts[Math.max(0, fi)];
-  const p = b.fx[0];
-  if (kind === 'radar' && p) blit(ex.dish[2], p.x, p.y, p.z - 3);
-  const gun = kind === 'tower' ? art.towerGun : kind === 'aa' ? art.aaGun : null;
-  if (gun && p) blit(gun[dirIndex(Math.PI * 0.75, DIRS)], p.x, p.y, p.z);
+  // the ground origin, so the painted part sits PAD in from the edges (and the smoke has room)
+  const st = new Stage(cv, grass(w, h, seed), PAD + b.spr.cx - bb.x0, PAD + SMOKE_ROOM + b.spr.cy - bb.y0);
+  st.draws.push(building(kind, b, fi, 0, 0));
+  addStage(st);
   const fig = document.createElement('figure');
   fig.append(cv);
   const cap = document.createElement('figcaption');
@@ -167,43 +334,28 @@ function baseScene(kind: BuildingKind, picked: V2BuildingArt, label: string): HT
   cv.width = SCENE_W * ART;
   cv.height = SCENE_H * ART;
   cv.className = 'scene';
-  const c = cv.getContext('2d')!;
-  c.imageSmoothingEnabled = false;
-  c.drawImage(grass(SCENE_W, SCENE_H, 13), 0, 0);
-  c.setTransform(ART, 0, 0, ART, 0, 0);
+  const st = new Stage(cv, grass(SCENE_W, SCENE_H, 13), SCENE_OX, SCENE_OY);
   const art = ex.arts[0];
-  const items: { k: number; draw: () => void }[] = [];
-  const blit = (spr: StackSprite, u: number, v: number, z = 0) => {
-    const [sx, sy] = toScreen(u, v, z);
-    drawSprite(c, spr.img, spr, SCENE_OX + sx, SCENE_OY + sy);
-  };
-  const building = (k: BuildingKind, b: V2BuildingArt, u: number, v: number) =>
-    items.push({
-      k: u + v,
-      draw: () => {
-        blit(b.spr, u, v);
-        const p = b.fx[0];
-        const gun = k === 'tower' ? art.towerGun : k === 'aa' ? art.aaGun : null;
-        if (gun && p) blit(gun[dirIndex(Math.PI * 0.6, DIRS)], u + p.x, v + p.y, p.z);
-        if (k === 'radar' && p) blit(ex.dish[2], u + p.x, v + p.y, p.z - 3);
-      },
-    });
-  building(kind, picked, 0, 0);
-  for (const o of BASE) if (o.kind !== kind) building(o.kind, currentOf(o.kind), o.u, o.v);
+  const items: { k: number; draw: Draw }[] = [];
+  items.push({ k: 0, draw: building(kind, picked, 0, 0, 0) });
+  for (const o of BASE) if (o.kind !== kind) items.push({ k: o.u + o.v, draw: building(o.kind, currentOf(o.kind), 0, o.u, o.v) });
   for (const o of UNITS) {
     const set = o.pick(art) as StackSprite[];
-    const di = dirIndex(o.a, o.dirs ?? DIRS);
+    const n = o.dirs ?? DIRS;
+    const phase = Math.random() * 6;
     items.push({
       k: o.u + o.v,
-      draw: () => {
-        blit(set[di], o.u, o.v);
-        if (o.top) blit(o.top(art)[di], o.u - Math.cos(o.a) * 1.2, o.v - Math.sin(o.a) * 1.2);
+      draw: (s, t) => {
+        s.blit(set[dirIndex(o.a, n)], o.u, o.v);
+        // a tank's turret looks about while it waits
+        if (o.top) s.blit(o.top(art)[dirIndex(o.a + Math.sin(t * 0.4 + phase) * 0.7, DIRS)], o.u - Math.cos(o.a) * 1.2, o.v - Math.sin(o.a) * 1.2);
       },
     });
   }
   // back to front, as the game draws them
   items.sort((a, b) => a.k - b.k);
-  for (const it of items) it.draw();
+  st.draws = items.map((it) => it.draw);
+  addStage(st);
   const fig = document.createElement('figure');
   fig.append(cv);
   const cap = document.createElement('figcaption');
@@ -233,6 +385,7 @@ const currentOf = (kind: BuildingKind) => {
 async function show(d: BuildingDesign): Promise<void> {
   status.hidden = false;
   status.textContent = 'Drawing…';
+  clearStages();
   focus.replaceChildren();
   sceneOld.replaceChildren();
   sceneNew.replaceChildren();
@@ -249,9 +402,9 @@ async function show(d: BuildingDesign): Promise<void> {
   strip.className = 'strip';
   const neu = makeBuildingDesign(d, FACTIONS[0]);
   strip.append(
-    figure(d.kind, currentOf(d.kind), 0, ex, 'Current', 5, big()),
-    figure(d.kind, neu, 0, ex, 'New', 5, big()),
-    figure(d.kind, makeBuildingDesign(d, FACTIONS[1]), 1, ex, 'New, enemy', 5, big()),
+    figure(d.kind, currentOf(d.kind), 0, 'Current', 5, big()),
+    figure(d.kind, neu, 0, 'New', 5, big()),
+    figure(d.kind, makeBuildingDesign(d, FACTIONS[1]), 1, 'New, enemy', 5, big()),
   );
   focus.append(head, strip);
   // and in a base, as it would stand in the game, twice: as it is now, and with the new design
