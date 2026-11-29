@@ -2,7 +2,7 @@
 // sends snapshots about 20 times a second; friends send their stick, aim and buttons.
 import { play, unlockAudio, isMuted, setMuted } from '../audio';
 import { esc, type Match } from '../match';
-import {
+import { HERO_HP,
   ARMOR, BKINDS, BUILD, BUILDABLE, CLASS, CLASSES, CLASS_PRICE, ENCH, Game, MEAT_HEAL, MEAT_PRICE, ORDERS, TAUNTS, TEAM_NAMES, TILE, UKINDS, UNIT,
   type BKind, type Cmd, type Input, type Order, type PView, type Snap,
 } from './sim';
@@ -18,7 +18,7 @@ const TICK = 1 / 30, SNAP_EVERY = 1 / 20;
 
 const HELP = `
   <h2>⚔️ Knight Battle</h2>
-  <p><b>Blue team</b> starts at the bottom, <b>red team</b> at the top (red players see the field upside down, so your own heart is always at the bottom of your screen). Every player has a <b>big heart with 1000 health</b>. Break all of the other team's hearts to win.</p>
+  <p><b>Blue team</b> starts at the bottom, <b>red team</b> at the top (red players see the field upside down, so your own heart is always at the bottom of your screen). Every hero has <b>6000 health</b> and only <b>one life</b>: if you're knocked out, you're out, and when everyone on a team is out the other team wins. You can also win by breaking all of the other team's big hearts (1000 health each).</p>
   <ul>
     <li>🗡️ You start as a <b>knight</b>: 72 damage a swing, with knockback. Hit gold rocks in the middle for gold, and sheep for meat.</li>
     <li>🏰 At your <b>castle</b> (press <kbd>E</kbd> next to it) pay ${CLASS_PRICE} gold to change class: Knight, Archer (arrows, no sword), Monk (heals you and teammates, hurts enemies) or Lancer (long spear). Buy armor (stone takes 15% less damage, iron 40%, gold 55%, diamond 70%) and meat there too.</li>
@@ -27,7 +27,7 @@ const HELP = `
     <li>🍖 <kbd>1</kbd> eats meat to heal.</li>
     <li>🎁 Every 5 minutes a <b>mystery box</b> drops in the middle of the map. Grab it for a random weapon enchantment: freezing, burning, zapping (jumps to the nearest enemy) or poisoning. You keep it until you're knocked out.</li>
     <li>😜 <kbd>T</kbd> taunts whoever you can see.</li>
-    <li>👻 Knocked out, you come back at your heart in 5 seconds. If your heart is broken, you become a ghost who watches the chaos.</li>
+    <li>👻 Knocked out, you become a ghost who watches the chaos. Eat meat to heal before that happens!</li>
   </ul>
   <p><kbd>WASD</kbd>/arrows walk · mouse aims · click or <kbd>Space</kbd> attack · <kbd>E</kbd> use · <kbd>B</kbd> build · <kbd>Q</kbd> army · <kbd>1</kbd> eat · <kbd>T</kbd> taunt · <kbd>Esc</kbd> menu</p>
   <p class="kb-credit">Unit and building art: <a href="https://pixelfrog-assets.itch.io/tiny-swords" target="_blank" rel="noopener">Tiny Swords</a> by Pixel Frog.</p>`;
@@ -464,7 +464,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       lastHp = h ? h.hp : -1;
       if (dead && !wasDead) toast('Knocked out!', true);
       wasDead = dead;
-      if (mine.ghost && !wasGhost) { play('ghost'); toast('Your heart is broken. You’re a ghost now: watch the chaos!'); }
+      if (mine.ghost && !wasGhost) { play('ghost'); toast('You’re out! You’re a ghost now: watch the chaos.'); }
       wasGhost = mine.ghost;
       if (mine.ench && mine.ench !== lastEnch) toast(`${ENCH[mine.ench].icon} ${ENCH[mine.ench].name}: ${ENCH[mine.ench].desc}`);
       lastEnch = mine.ench;
@@ -515,7 +515,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     heroEl.innerHTML = p.ghost ? '<div class="kb-ghost">👻 You’re a ghost. Fly around and watch the chaos (T still taunts).</div>'
       : respawn ? `<div class="kb-ghost">Knocked out! Back at your heart in ${respawn}…</div>`
       : `<div class="kb-card"><span class="kb-cls">${CLASS_ICON[p.cls]} ${CLASS[p.cls].name}</span>${p.ench ? `<span class="kb-ench">${ENCH[p.ench].icon} ${ENCH[p.ench].name}</span>` : ''}
-          <span class="kb-hp"><i style="width:${h?.hp ?? 0}%"></i></span></div>`;
+          <span class="kb-hp"><i style="width:${h?.hp ?? 0}%"></i></span><small class="kb-hpn">${Math.round((h?.hp ?? 0) * HERO_HP / 100)} / ${HERO_HP}</small></div>`;
     // taunt glows when an enemy hero is on screen
     let see = false;
     if (ren) for (const e of ren.ents()) if (UKINDS[e.kind] === 'hero' && e.team !== myTeam && !(e.flags & 16) && ren.onScreen(e.x, e.y)) { see = true; break; }

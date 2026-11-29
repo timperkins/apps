@@ -1,0 +1,587 @@
+// Bed Wars: the screen, the controls and the glue to the network. Your own player walks on your own
+// computer (so it feels quick); the host's Sim decides everything else.
+import { play, unlockAudio, isMuted, setMuted, type Sound } from '../audio';
+import { esc, type Match } from '../match';
+import { Renderer, itemIcon } from './render';
+import {
+  FLAG, HOTBAR, ITEM, MAX_HP, REACH, RES, SHOPS, SLOTS, Sim, blockOf,
+  type Action, type ItemId, type Me, type Res, type Slot, type Snap, type ToFriend,
+} from './sim';
+import { B, EYE, TEAMS, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
+
+const HELP = `
+  <h2>🛏️ Bed Wars</h2>
+  <p>Four islands, four teams. Every team has a <b>bed</b>. While your bed is safe you come back 5 seconds after you die. If it gets broken, it’s <b>sudden death</b>: die again and you’re out. The last team left wins.</p>
+  <ul>
+    <li>⬜🟨 Your base has an <b>iron &amp; gold spawner</b> (1 iron a second, 1 gold every 5 seconds). Stand on it to pick them up.</li>
+    <li>💎 The corner islands make a <b>diamond</b> every 20 seconds, and the middle island makes an <b>emerald</b> every 40 seconds.</li>
+    <li>🧑‍🌾 Two <b>shopkeepers</b> stand at your base: one takes iron &amp; gold, the other diamonds &amp; emeralds. Walk up and press <kbd>F</kbd> (or click them).</li>
+    <li>🧱 Buy wool and place blocks to <b>bridge</b> to other islands, build towers, and cover your bed.</li>
+  </ul>
+  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Z</kbd> or <kbd>Space</kbd> jump · <b>left click</b> place a block or hit · <b>right click</b> break a block (hold) or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or <kbd>Shift</kbd> change what you’re holding · <kbd>E</kbd> eat a golden apple · <kbd>;</kbd> inventory · <kbd>F</kbd> shop · <kbd>Esc</kbd> menu</p>`;
+
+export function startGame(root: HTMLElement, match: Match): () => void {
+  root.innerHTML = `
+    <div class="bw">
+      <canvas class="bw-canvas"></canvas>
+      <div class="bw-cross"></div>
+      <div class="bw-charge" hidden><i></i></div>
+      <div class="bw-top"><div class="bw-res"></div><div class="bw-teams"></div></div>
+      <div class="bw-btns"><button data-b="mute"></button><button data-b="menu">☰</button></div>
+      <div class="bw-feed"></div>
+      <div class="bw-hint" hidden></div>
+      <div class="bw-banner" hidden></div>
+      <div class="bw-start" hidden></div>
+      <div class="bw-bottom"><div class="bw-hearts"></div><div class="bw-hotbar"></div></div>
+      <div class="bw-touch">
+        <div class="bw-stick"><i></i></div>
+        <div class="bw-tbtns">
+          <button data-t="jump">⬆<span>Jump</span></button>
+          <button data-t="use" class="big">👊<span>Hit / place</span></button>
+          <button data-t="brk">⛏<span>Break</span></button>
+          <button data-t="eat">🍏<span>Eat</span></button>
+          <button data-t="shop">🛒<span>Shop</span></button>
+          <button data-t="inv">🎒<span>Bag</span></button>
+        </div>
+      </div>
+      <div class="bw-play" hidden><div><b>Click to play</b><small>Esc lets go of the mouse</small></div></div>
+      <div class="bw-dim" hidden><div class="bw-panel"></div></div>
+      <div class="bw-loading">Building the islands…</div>
+    </div>`;
+  const $ = <E extends HTMLElement>(s: string) => root.querySelector<E>(s)!;
+  const wrap = $('.bw'), canvas = $<HTMLCanvasElement>('.bw-canvas');
+  const resEl = $('.bw-res'), teamsEl = $('.bw-teams'), feedEl = $('.bw-feed'), hintEl = $('.bw-hint'), bannerEl = $('.bw-banner');
+  const startEl = $('.bw-start'), heartsEl = $('.bw-hearts'), hotbarEl = $('.bw-hotbar'), playEl = $('.bw-play');
+  const dim = $('.bw-dim'), panel = $('.bw-panel'), muteBtn = $('[data-b="mute"]'), chargeEl = $('.bw-charge');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  wrap.classList.toggle('touch', touch);
+
+  const me = match.me;
+  const names = new Map(match.players.map((p) => [p.slot, p.name]));
+  let stopped = false;
+
+  // ---------- the host runs the rules ----------
+  const fromHost: ToFriend[] = [];
+  const out = (slot: number, m: ToFriend) => {
+    if (slot === -1) { match.broadcast(m); fromHost.push(m); }
+    else if (slot === me) fromHost.push(m);
+    else if (slot < 8) match.sendTo(slot, m);
+  };
+  const sim = match.host ? new Sim(match.seed, match.players, out) : null;
+  const world = sim ? sim.w : new World(match.seed);
+  const ren = new Renderer(canvas, world);
+  for (const [s, n] of names) ren.setName(s, n);
+  $('.bw-loading').remove();
+
+  const act = (a: Action) => { if (sim) sim.act(me, a); else match.send(a); };
+
+  // ---------- my player ----------
+  let pb: Body = body(world.lobbySpawn(0).x, world.lobbySpawn(0).y, world.lobbySpawn(0).z);
+  let yaw = 0, pitch = -0.1, life = 1;
+  let held = 0;
+  let mine: Me = { t: 'me', inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, hp: MAX_HP, armor: false, alive: true, out: false, respawn: 0, team: -1 };
+  let snap: Snap | null = null;
+  let lobbyCleared = false;
+  let ended = false;
+
+  // ---------- messages ----------
+  function handle(m: ToFriend) {
+    switch (m.t) {
+      case 'S': {
+        const was = snap?.phase;
+        snap = m;
+        if (m.phase !== 'wait' && !lobbyCleared) { lobbyCleared = true; if (!sim) world.clearLobby(); }
+        if (was === 'wait' && m.phase === 'play') { closePanel(); banner('Go! Protect your bed!', 2500); }
+        ren.syncPlayers(m.ps, me);
+        ren.setDrops(m.drops); ren.setArrows(m.arrows); ren.setLit(m.lit); ren.setFire(m.fire);
+        ren.setTimers(m.dia, m.em, m.phase === 'play'); ren.setBeds(m.beds, m.teams, m.phase !== 'wait');
+        if (m.phase === 'over' && !ended) endScreen(m.winner);
+        return;
+      }
+      case 'me': {
+        const was = mine.alive;
+        mine = m;
+        ren.myTeam = Math.max(0, m.team);
+        if (was && !m.alive && snap?.phase === 'play') { play('hurt'); closePanel(); }
+        hudKey = '';
+        return;
+      }
+      case 'B': if (!sim) for (const [x, y, z, b, p] of m.l) world.set(x, y, z, b, !!p); return;
+      case 'tp': pb = body(m.x, m.y, m.z); life = m.life; if (m.yaw !== undefined) { yaw = m.yaw; pitch = -0.15; } return;
+      case 'kb': pb.kx += m.x; pb.kz += m.z; pb.vy = Math.max(pb.vy, m.y); pb.ground = false; return;
+      case 'say': feed(m.m, m.c); return;
+      case 'snd': {
+        const global = !m.x && !m.y && !m.z;
+        const d = global ? 0 : Math.hypot(m.x - pb.x, m.y - pb.y, m.z - pb.z);
+        play(m.s as Sound, Math.max(0, 1 - d / 32));
+        return;
+      }
+      case 'err': toast(m.m); play('no'); return;
+    }
+  }
+  if (sim) {
+    match.onMsg((from, m: Action) => { if (m && typeof m === 'object' && typeof m.t === 'string') sim.act(from, m); });
+    match.onJoin((p) => { names.set(p.slot, p.name); ren.setName(p.slot, p.name); sim.addPlayer(p); });
+    match.onLeave((slot) => sim.removePlayer(slot));
+  } else {
+    match.onMsg((_f, m: ToFriend) => handle(m));
+    match.onLeave((slot) => { if (slot === 0 && !ended) { ended = true; showEnd('The host left', 'The game is over.'); } });
+  }
+
+  // ---------- little messages on screen ----------
+  function feed(text: string, team?: number) {
+    const el = document.createElement('div');
+    el.className = 'bw-msg';
+    el.innerHTML = esc(text);
+    if (team !== undefined && team >= 0) el.style.borderLeftColor = TEAMS[team].color;
+    feedEl.prepend(el);
+    while (feedEl.children.length > 6) feedEl.lastElementChild!.remove();
+    setTimeout(() => el.remove(), 7000);
+  }
+  let toastT = 0;
+  function toast(text: string) {
+    hintEl.hidden = false; hintEl.textContent = text; hintEl.classList.add('warn');
+    toastT = performance.now() + 2200;
+  }
+  let bannerT = 0;
+  function banner(text: string, ms: number) { bannerEl.hidden = false; bannerEl.textContent = text; bannerT = performance.now() + ms; }
+
+  // ---------- input ----------
+  const keys = new Set<string>();
+  let locked = false;
+  let lmb = false, rmb = false, lmbRepeat = 0;
+  let breakCell = '', breakT = 0;
+  let bowT = -1;
+  const stick = { x: 0, y: 0 };
+  let touchJump = false;
+  const panelOpen = () => !dim.hidden;
+
+  function lock() { if (!touch && !locked && !ended) canvas.requestPointerLock?.(); }
+  document.addEventListener('pointerlockchange', onLock);
+  function onLock() {
+    locked = document.pointerLockElement === canvas;
+    if (!locked) { lmb = rmb = false; bowT = -1; keys.clear(); }
+  }
+  playEl.onclick = () => { unlockAudio(); lock(); };
+  canvas.addEventListener('mousedown', (e) => {
+    unlockAudio();
+    if (!locked) { lock(); return; }
+    if (e.button === 0) { lmb = true; lmbRepeat = 0; leftClick(); }
+    if (e.button === 2) { rmb = true; if (heldId() === 'bow') bowT = 0; }
+  });
+  window.addEventListener('mouseup', onMouseUp);
+  function onMouseUp(e: MouseEvent) {
+    if (e.button === 0) lmb = false;
+    if (e.button === 2) { rmb = false; releaseBow(); breakT = 0; breakCell = ''; }
+  }
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('mousemove', (e) => {
+    if (!locked) return;
+    yaw -= e.movementX * 0.0025;
+    pitch = Math.max(-1.55, Math.min(1.55, pitch - e.movementY * 0.0025));
+  });
+  canvas.addEventListener('wheel', (e) => { if (locked) { held = (held + (e.deltaY > 0 ? 1 : HOTBAR - 1)) % HOTBAR; hudKey = ''; } }, { passive: true });
+
+  function onKey(e: KeyboardEvent) {
+    if (stopped) return;
+    const k = e.key.toLowerCase();
+    if (e.type === 'keyup') { keys.delete(k); if (k === ' ' || k === 'z') keys.delete('jump'); return; }
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+    if (k === 'escape') { if (panelOpen()) closePanel(); else openMenu(); return; }
+    if (k === ';') { e.preventDefault(); if (panelKind === 'inv') closePanel(); else openInventory(); return; }
+    if (panelOpen()) return;
+    if (k === 'enter' && sim && sim.phase === 'wait') { startNow(); return; }
+    if (k >= '0' && k <= '9') { held = k === '0' ? 9 : Number(k) - 1; hudKey = ''; return; }
+    if (k === 'shift') { held = (held + 1) % HOTBAR; hudKey = ''; return; }
+    if (k === 'e') { act({ t: 'eat' }); return; }
+    if (k === 'f') { useKey(); return; }
+    if (k === ' ' || k === 'z') { e.preventDefault(); keys.add('jump'); return; }
+    keys.add(k);
+  }
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
+
+  const heldSlot = (): Slot => mine.inv[held] ?? null;
+  const heldId = (): ItemId | null => heldSlot()?.id ?? null;
+  const playing = () => snap?.phase === 'play' && mine.alive && !mine.out;
+  const eye = () => ({ x: pb.x, y: pb.y + EYE, z: pb.z });
+
+  function aim() {
+    const d = dirOf(yaw, pitch), e = eye();
+    const hit = world.raycast(e.x, e.y, e.z, d.x, d.y, d.z, REACH);
+    const who = ren.pickPlayer(e.x, e.y, e.z, d.x, d.y, d.z, 3.6, (ox, oy, oz, dx, dy, dz, x, y, z) => rayBody(ox, oy, oz, dx, dy, dz, x, y, z, 0.15));
+    let vill = -1, vt = 4.5;
+    world.villagers.forEach((v, i) => { const t = rayBody(e.x, e.y, e.z, d.x, d.y, d.z, v.x, v.y, v.z, 0.1); if (t >= 0 && t < vt) { vt = t; vill = i; } });
+    return { d, e, hit, who: who.slot >= 0 && (!hit || who.t < hit.t) ? who.slot : -1, vill: vill >= 0 && (!hit || vt < hit.t) ? vill : -1 };
+  }
+
+  function nearVillager() {
+    let best = -1, bd = 4;
+    world.villagers.forEach((v, i) => { const d = Math.hypot(v.x - pb.x, v.z - pb.z); if (d < bd && Math.abs(v.y - pb.y) < 3) { bd = d; best = i; } });
+    return best;
+  }
+
+  function useKey() {
+    if (snap?.phase === 'wait' || !snap) {
+      const t = world.padAt(pb.x, pb.z);
+      if (t >= 0) act({ t: 'team', team: t });
+      return;
+    }
+    const v = nearVillager();
+    if (v >= 0 && playing()) openShop(world.villagers[v].shop);
+  }
+
+  function leftClick() {
+    if (panelOpen()) return;
+    if (!snap || snap.phase === 'wait') { useKey(); ren.swing = 1; return; }
+    if (!playing()) return;
+    const a = aim();
+    ren.swing = 1;
+    if (a.vill >= 0) { openShop(world.villagers[a.vill].shop); return; }
+    if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); return; }
+    const id = heldId();
+    if (a.hit && id === 'flint') { act({ t: 'light', x: a.hit.x, y: a.hit.y, z: a.hit.z }); return; }
+    if (a.hit && id && ITEM[id].block) { placeAt(a.hit.x + a.hit.nx, a.hit.y + a.hit.ny, a.hit.z + a.hit.nz); return; }
+    play('swing', 0.4);
+  }
+
+  function placeAt(x: number, y: number, z: number) {
+    if (world.get(x, y, z) !== B.AIR || !world.in(x, y, z)) return;
+    if (overlaps(x, y, z, pb.x, pb.y, pb.z)) return;
+    const s = heldSlot();
+    if (!s || !ITEM[s.id].block) return;
+    act({ t: 'place', x, y, z, s: held });
+    // show it straight away; the host will fix it if it said no
+    if (!sim) { world.set(x, y, z, blockOf(s.id, mine.team), true); s.n--; if (s.n <= 0) mine.inv[held] = null; hudKey = ''; }
+    play('place', 0.7);
+  }
+
+  function releaseBow() {
+    if (bowT < 0) return;
+    const pw = Math.min(1, bowT / 0.9);
+    bowT = -1;
+    chargeEl.hidden = true;
+    if (!playing() || heldId() !== 'bow') return;
+    const d = dirOf(yaw, pitch);
+    act({ t: 'shoot', dx: d.x, dy: d.y, dz: d.z, pw });
+  }
+
+  function canBreak(x: number, y: number, z: number, b: number) {
+    if (isBed(b)) return bedTeam(b) !== mine.team;
+    return world.isPlaced(x, y, z);
+  }
+
+  // ---------- touch ----------
+  const cleanups: (() => void)[] = [];
+  if (touch) {
+    const stickEl = $('.bw-stick'), knob = stickEl.querySelector('i')!;
+    let sid = -1, lookId = -1, lx = 0, ly = 0;
+    stickEl.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; e.preventDefault(); moveStick(t); }, { passive: false });
+    const moveStick = (t: Touch) => {
+      const r = stickEl.getBoundingClientRect();
+      let x = (t.clientX - r.left - r.width / 2) / (r.width / 2), y = (t.clientY - r.top - r.height / 2) / (r.height / 2);
+      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      stick.x = x; stick.y = y;
+      knob.style.transform = `translate(${x * 34}px, ${y * 34}px)`;
+    };
+    canvas.addEventListener('touchstart', (e) => { unlockAudio(); for (const t of Array.from(e.changedTouches)) if (lookId < 0) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    function onTouchMove(e: TouchEvent) {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === sid) moveStick(t);
+        if (t.identifier === lookId) {
+          yaw -= (t.clientX - lx) * 0.006; pitch = Math.max(-1.55, Math.min(1.55, pitch - (t.clientY - ly) * 0.006));
+          lx = t.clientX; ly = t.clientY;
+        }
+      }
+    }
+    function onTouchEnd(e: TouchEvent) {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === sid) { sid = -1; stick.x = stick.y = 0; knob.style.transform = ''; }
+        if (t.identifier === lookId) lookId = -1;
+      }
+    }
+    cleanups.push(() => { window.removeEventListener('touchmove', onTouchMove); window.removeEventListener('touchend', onTouchEnd); window.removeEventListener('touchcancel', onTouchEnd); });
+    root.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
+      const k = b.dataset.t!;
+      b.addEventListener('touchstart', (e) => {
+        e.preventDefault(); e.stopPropagation(); unlockAudio();
+        if (k === 'jump') touchJump = true;
+        if (k === 'use') { lmb = true; lmbRepeat = 0; leftClick(); }
+        if (k === 'brk') { rmb = true; if (heldId() === 'bow') bowT = 0; }
+        if (k === 'eat') act({ t: 'eat' });
+        if (k === 'shop') useKey();
+        if (k === 'inv') openInventory();
+      }, { passive: false });
+      b.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        if (k === 'jump') touchJump = false;
+        if (k === 'use') lmb = false;
+        if (k === 'brk') { rmb = false; releaseBow(); breakT = 0; breakCell = ''; }
+      });
+    });
+  }
+
+  // ---------- panels ----------
+  let panelKind: '' | 'menu' | 'inv' | 'shop' | 'end' = '';
+  function openPanel(kind: typeof panelKind, html: string, bind: () => void) {
+    panelKind = kind;
+    dim.hidden = false;
+    panel.innerHTML = html;
+    panel.className = `bw-panel bw-p-${kind}`;
+    if (locked) document.exitPointerLock();
+    bind();
+  }
+  function closePanel() {
+    if (panelKind === 'end') return;
+    dim.hidden = true; panelKind = ''; panel.innerHTML = '';
+    lock();
+  }
+  dim.onclick = (e) => { if (e.target === dim && panelKind !== 'end') closePanel(); };
+
+  function openMenu() {
+    openPanel('menu', `${HELP}
+      <button class="bw-btn" data-a="close">Keep playing</button>
+      <button class="bw-btn ghost" data-a="leave">Leave the game</button>`, () => {
+      panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
+      panel.querySelector<HTMLElement>('[data-a="leave"]')!.onclick = () => match.quit();
+    });
+  }
+
+  const slotHtml = (s: Slot, i: number, sel: boolean) => {
+    if (!s) return `<button class="bw-slot${sel ? ' sel' : ''}" data-s="${i}">${i < HOTBAR ? `<kbd>${(i + 1) % 10}</kbd>` : ''}</button>`;
+    const img = itemIcon(s.id, mine.team);
+    const icon = img ? `<img src="${img}" alt="">` : `<span>${ITEM[s.id].icon}</span>`;
+    return `<button class="bw-slot${sel ? ' sel' : ''}" data-s="${i}" title="${ITEM[s.id].name}">${i < HOTBAR ? `<kbd>${(i + 1) % 10}</kbd>` : ''}${icon}${s.n > 1 ? `<b>${s.n}</b>` : ''}</button>`;
+  };
+
+  let pickA = -1;
+  function openInventory() {
+    pickA = -1;
+    const draw = () => {
+      invKey = JSON.stringify(mine.inv);
+      openPanel('inv', `<h2>🎒 Inventory</h2><p class="bw-sub">Click a thing, then click where to put it. The bottom row is your hotbar.</p>
+        <div class="bw-grid">${mine.inv.slice(HOTBAR).map((s, i) => slotHtml(s, i + HOTBAR, pickA === i + HOTBAR)).join('')}</div>
+        <div class="bw-grid hb">${mine.inv.slice(0, HOTBAR).map((s, i) => slotHtml(s, i, pickA === i)).join('')}</div>
+        <div class="bw-resrow">${resHtml()}${mine.armor ? '<span>🛡️ Diamond armor</span>' : ''}</div>
+        <button class="bw-btn" data-a="close">Done <kbd>;</kbd></button>`, () => {
+        panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
+        panel.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => {
+          const i = Number(b.dataset.s);
+          play('click');
+          if (pickA < 0) { if (mine.inv[i]) pickA = i; }
+          else {
+            if (pickA !== i) { act({ t: 'swap', a: pickA, b: i }); const x = mine.inv[pickA]; mine.inv[pickA] = mine.inv[i]; mine.inv[i] = x; }
+            pickA = -1;
+          }
+          draw();
+        });
+      });
+    };
+    draw();
+  }
+  let invKey = '';
+
+  function openShop(kind: 'iron' | 'diamond') {
+    const S = SHOPS[kind];
+    const draw = () => {
+      openPanel('shop', `<h2>${kind === 'iron' ? '🧑‍🌾' : '🧙'} ${S.title}</h2>
+        <div class="bw-resrow">${resHtml()}</div>
+        <div class="bw-offers">${S.offers.map((o) => {
+          const can = mine.res[o.res] >= o.cost;
+          const img = o.item ? itemIcon(o.item, mine.team) : '';
+          return `<button class="bw-offer${can ? '' : ' no'}" data-o="${o.id}">
+            <span class="bw-oic">${img ? `<img src="${img}" alt="">` : o.icon}</span>
+            <b>${o.name}</b><small>${o.what}</small>
+            <em class="r-${o.res}">${o.cost} ${o.res}</em></button>`;
+        }).join('')}</div>
+        <button class="bw-btn" data-a="close">Done</button>`, () => {
+        panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
+        panel.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => b.onclick = () => { act({ t: 'buy', id: b.dataset.o! }); });
+      });
+    };
+    draw();
+    shopRedraw = draw;
+  }
+  let shopRedraw: (() => void) | null = null;
+
+  const resIcon = (r: Res) => `<img class="bw-ri" src="${itemIcon(`res${RES.indexOf(r)}` as 'res0')}" alt="">`;
+  const resHtml = () => RES.map((r) => `<span class="r-${r}">${resIcon(r)}<b>${mine.res[r]}</b></span>`).join('');
+
+  function showEnd(title: string, text: string) {
+    openPanel('end', `<h2>${title}</h2><p>${text}</p><button class="bw-btn" data-a="go">Back to 2p Games</button>`, () => {
+      panel.querySelector<HTMLElement>('[data-a="go"]')!.onclick = () => match.quit();
+    });
+  }
+  function endScreen(winner: number) {
+    ended = true;
+    const won = winner >= 0 && winner === mine.team;
+    play(won ? 'win' : 'lose');
+    const rows = (snap?.score ?? []).map(([slot, k, f, b]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}</td><td>${k}</td><td>${f}</td><td>${b}</td></tr>`).join('');
+    showEnd(winner >= 0 ? `🏆 ${TEAMS[winner].name} team wins!${won ? ' You won!' : ''}` : 'Game over',
+      `<table class="bw-score"><tr><th></th><th>Kills</th><th>Final kills</th><th>Beds</th></tr>${rows}</table>`);
+  }
+
+  function startNow() {
+    if (!sim || sim.phase !== 'wait') return;
+    sim.start();
+  }
+
+  // ---------- the screen ----------
+  let hudKey = '';
+  function drawHud() {
+    const s = snap;
+    const key = JSON.stringify([mine.inv, mine.res, mine.hp, mine.armor, held, mine.team, s?.phase, s?.beds, s?.teams, s?.ps.map((p) => [p[0], p[1], p[8]]), s?.ups]);
+    if (key === hudKey) return;
+    hudKey = key;
+    // hearts
+    let h = '';
+    for (let i = 0; i < 10; i++) { const v = mine.hp - i * 2; h += `<i class="${v >= 2 ? 'f' : v >= 1 ? 'h' : 'e'}"></i>`; }
+    heartsEl.innerHTML = (mine.armor ? '<span class="bw-arm">🛡️</span>' : '') + h;
+    hotbarEl.innerHTML = mine.inv.slice(0, HOTBAR).map((x, i) => slotHtml(x, i, i === held)).join('');
+    hotbarEl.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => { held = Number(b.dataset.s); hudKey = ''; });
+    resEl.innerHTML = s?.phase === 'wait' ? '' : resHtml();
+    // teams and beds
+    if (s && s.phase !== 'wait') {
+      teamsEl.innerHTML = [0, 1, 2, 3].filter((t) => s.teams[t]).map((t) => {
+        const ps = s.ps.filter((p) => p[1] === t);
+        const left = ps.filter((p) => !(p[8] & FLAG.out)).length;
+        const ups = s.ups[t] ? ` ${s.ups[t] & 1 ? '🔰' : ''}${s.ups[t] & 2 ? '⚔️' : ''}${s.ups[t] & 4 ? '💥' : ''}` : '';
+        return `<span class="${left ? '' : 'gone'}${t === mine.team ? ' mine' : ''}" style="--c:${TEAMS[t].color}"><b>${TEAMS[t].name}</b> ${s.beds[t] ? '🛏️' : left ? '❌' : '💀'} ${left}${ups}</span>`;
+      }).join('');
+    } else if (s) {
+      teamsEl.innerHTML = [0, 1, 2, 3].map((t) => {
+        const ps = s.ps.filter((p) => p[1] === t).map((p) => esc(names.get(p[0]) ?? 'Player'));
+        return `<span style="--c:${TEAMS[t].color}"${t === mine.team ? ' class="mine"' : ''}><b>${TEAMS[t].name}</b> ${ps.join(', ') || '–'}</span>`;
+      }).join('');
+    }
+    // the waiting bar
+    if (s?.phase === 'wait') {
+      startEl.hidden = false;
+      const bots = s.ps.filter((p) => p[8] & FLAG.bot).length;
+      startEl.innerHTML = `<b>Pick your team!</b> Walk to a colour at the end of the platform and press <kbd>F</kbd> (or click). ${bots ? `${bots} bot${bots > 1 ? 's' : ''} will fill in.` : ''}
+        ${sim ? `<button class="bw-btn" data-a="start">▶ Start${touch ? '' : ' <kbd>Enter</kbd>'}</button>` : '<i>Waiting for the host to start…</i>'}`;
+      startEl.querySelector<HTMLElement>('[data-a="start"]')?.addEventListener('click', startNow);
+    } else startEl.hidden = true;
+    if (panelKind === 'shop' && shopRedraw) shopRedraw();
+    if (panelKind === 'inv') { const k = JSON.stringify(mine.inv); if (k !== invKey) { invKey = k; openInventory(); } }
+  }
+
+  // ---------- the clock ----------
+  let last = performance.now(), sendAcc = 0, snapAcc = 0, meAcc = 0, raf = 0;
+  const loop = (now: number) => {
+    raf = requestAnimationFrame(loop);
+  // handy when testing locally
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bw = { sim, world, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), shop: openShop, click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, rmb: (v: boolean) => { rmb = v; }, tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    // the host runs the game
+    if (sim) {
+      sim.update(dt);
+      sim.flushBlocks();
+      snapAcc += dt; meAcc += dt;
+      if (snapAcc >= 0.05) { snapAcc = 0; const s = sim.snapshot(); match.broadcast(s); fromHost.push(s); }
+      for (const p of sim.players.values()) {
+        if (p.bot) continue;
+        if (p.dirty || (meAcc >= 0.5 && !p.alive)) { p.dirty = false; out(p.slot, sim.meFor(p)); }
+      }
+      if (meAcc >= 0.5) meAcc = 0;
+    }
+    for (const m of fromHost.splice(0)) handle(m);
+
+    // walk
+    const free = snap?.phase === 'wait' || playing();
+    if (free && !panelOpen()) {
+      let fwd = stick.y ? -stick.y : 0, side = stick.x;
+      if (keys.has('w') || keys.has('arrowup')) fwd += 1;
+      if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
+      if (keys.has('a') || keys.has('arrowleft')) side -= 1;
+      if (keys.has('d') || keys.has('arrowright')) side += 1;
+      step(world, pb, dt, fwd, side, yaw, keys.has('jump') || touchJump);
+    } else if (free) step(world, pb, dt, 0, 0, yaw, false);
+    sendAcc += dt;
+    if (sendAcc >= 0.05 && free) {
+      sendAcc = 0;
+      act({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life });
+    }
+
+    // what you're looking at, breaking, placing
+    let target: { x: number; y: number; z: number } | null = null, crack = 0;
+    if (playing() && !panelOpen()) {
+      const a = aim();
+      if (a.hit) target = a.hit;
+      const id = heldId();
+      if (rmb && id !== 'bow' && a.hit && canBreak(a.hit.x, a.hit.y, a.hit.z, a.hit.b)) {
+        const cell = `${a.hit.x},${a.hit.y},${a.hit.z}`;
+        if (cell !== breakCell) { breakCell = cell; breakT = 0; }
+        breakT += dt;
+        const need = breakTime(a.hit.b, mine.inv.some((s) => s?.id === 'axe'));
+        crack = Math.min(1, breakT / need);
+        if (breakT >= need) {
+          act({ t: 'break', x: a.hit.x, y: a.hit.y, z: a.hit.z });
+          if (!sim && !isBed(a.hit.b)) world.set(a.hit.x, a.hit.y, a.hit.z, B.AIR);
+          play('break', 0.8);
+          breakT = 0; breakCell = '';
+        }
+        if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) ren.swing = 1;
+      } else if (!rmb) { breakT = 0; breakCell = ''; }
+      if (lmb) { lmbRepeat += dt; if (lmbRepeat > 0.25 && id && ITEM[id].block) { lmbRepeat = 0; leftClick(); } }
+      if (bowT >= 0) { bowT += dt; chargeEl.hidden = false; chargeEl.querySelector('i')!.style.width = `${Math.min(100, bowT / 0.9 * 100)}%`; }
+      // hints
+      if (now > toastT) {
+        const v = nearVillager();
+        hintEl.classList.remove('warn');
+        if (a.vill >= 0 || v >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to open the ${world.villagers[a.vill >= 0 ? a.vill : v].shop === 'iron' ? 'Iron &amp; Gold' : 'Diamond &amp; Emerald'} Shop`; }
+        else if (a.hit && isBed(a.hit.b) && bedTeam(a.hit.b) !== mine.team) { hintEl.hidden = false; hintEl.innerHTML = `${TEAMS[bedTeam(a.hit.b)].name} team’s bed! Hold ${touch ? '⛏' : 'right click'} to break it`; }
+        else hintEl.hidden = true;
+      }
+    } else if (now > toastT) {
+      hintEl.classList.remove('warn');
+      const t = snap?.phase === 'wait' ? world.padAt(pb.x, pb.z) : -1;
+      if (t >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to join <b style="color:${TEAMS[t].color}">${TEAMS[t].name}</b> team`; }
+      else hintEl.hidden = true;
+    }
+    if (!playing()) chargeEl.hidden = true;
+
+    // dead: count down
+    if (snap?.phase === 'play' && !mine.alive) { bannerEl.hidden = false; bannerEl.textContent = mine.out ? 'You’re out! Watching the others…' : `You died! Respawning in ${mine.respawn}…`; bannerT = now + 300; }
+    if (now > bannerT) bannerEl.hidden = true;
+
+    playEl.hidden = touch || locked || panelOpen() || ended;
+    ren.showHand = playing() || snap?.phase === 'wait';
+    ren.viewHeld = ren.showHand ? heldId() : null;
+    ren.setTarget(target, crack);
+    ren.setCamera(pb.x, pb.y, pb.z, yaw, pitch);
+    ren.render(dt);
+    drawHud();
+    muteBtn.textContent = isMuted() ? '🔇' : '🔊';
+  };
+  raf = requestAnimationFrame(loop);
+
+  muteBtn.onclick = () => { setMuted(!isMuted()); };
+  $('[data-b="menu"]').onclick = () => openMenu();
+  const onResize = () => ren.resize();
+  window.addEventListener('resize', onResize);
+  // show how to play first
+  openPanel('menu', `${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
+    panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { unlockAudio(); closePanel(); };
+  });
+
+  return () => {
+    stopped = true;
+    cancelAnimationFrame(raf);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
+    window.removeEventListener('mouseup', onMouseUp);
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('pointerlockchange', onLock);
+    if (document.pointerLockElement) document.exitPointerLock();
+    cleanups.forEach((f) => f());
+    ren.dispose();
+    root.innerHTML = '';
+  };
+}
+

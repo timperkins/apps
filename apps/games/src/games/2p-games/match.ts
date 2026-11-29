@@ -1,10 +1,10 @@
 // What every mini game in 2p Games gets when a match starts: who's playing, and a way to talk.
-export type Mode = 'factory' | 'knights';
+export type Mode = 'factory' | 'knights' | 'bedwars';
 
 export interface Player {
   slot: number; // 0 is the host; 1–7 friends; bots use 8 and up
   name: string;
-  team: number; // knights: 0 blue, 1 red
+  team: number; // knights: 0 blue, 1 red (Bed Wars picks teams inside the game)
   bot: boolean;
 }
 

@@ -16,9 +16,20 @@ const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: bo
   knights: {
     title: 'Knight Battle',
     icon: '⚔️',
-    blurb: 'Blue team against red team. Every player has a big heart with 1000 health. Build a base, train warriors, switch classes at the castle and grab the mystery box.',
+    blurb: 'Blue team against red team. Every hero has 6000 health and one life: if you die, the other team wins. Build a base, train warriors, switch classes at the castle and grab the mystery box.',
     bots: true,
   },
+  bedwars: {
+    title: 'Bed Wars',
+    icon: '🛏️',
+    blurb: '3D blocky islands for up to 4 teams. Collect iron, gold, diamonds and emeralds, trade with shopkeepers, bridge over with blocks and break the other beds. No bed, no respawn!',
+    bots: true,
+  },
+};
+const LOADERS: Record<Mode, () => Promise<{ startGame(root: HTMLElement, match: Match): () => void }>> = {
+  factory: () => import('./factory'),
+  knights: () => import('./knights/ui'),
+  bedwars: () => import('./bedwars/ui'),
 };
 
 type Lobby = { slot: number; name: string; team: number; bot: boolean }[];
@@ -100,14 +111,14 @@ const game: GameModule = {
           </div>
           <h2>Join a game</h2>
           <div class="pg-list">${joinList === null ? '<p>Looking for games…</p>'
-            : joinList.length ? joinList.map((h) => `<div class="pg-li"><span>${h.world.startsWith('Knight') ? '⚔️' : '🏭'}</span><b>${esc(h.name)}</b><small>${esc(h.world)} · ${h.players}/${MAX_PLAYERS}</small><button data-join="${esc(h.id)}" ${h.players >= MAX_PLAYERS || busy ? 'disabled' : ''}>${h.players >= MAX_PLAYERS ? 'Full' : 'Join'}</button></div>`).join('')
+            : joinList.length ? joinList.map((h) => `<div class="pg-li"><span>${(Object.values(MODES).find((x) => h.world.startsWith(x.title)) ?? MODES.factory).icon}</span><b>${esc(h.name)}</b><small>${esc(h.world)} · ${h.players}/${MAX_PLAYERS}</small><button data-join="${esc(h.id)}" ${h.players >= MAX_PLAYERS || busy ? 'disabled' : ''}>${h.players >= MAX_PLAYERS ? 'Full' : 'Join'}</button></div>`).join('')
             : `<p>Nobody is hosting ${M.title} right now. Ask a friend to press <b>Host a game</b>.</p>`}</div>
           <button class="pg-link" data-a="refresh">↻ Look again</button>
         </div>`;
       error = '';
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { unlockAudio(); play('click'); f(); }; };
       on('home', home);
-      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false }]; if (mode === 'knights') lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
+      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
       on('host', () => void host());
       on('refresh', () => void refresh());
       screen.querySelectorAll<HTMLElement>('[data-join]').forEach((b) => b.onclick = () => void join(joinList!.find((h) => h.id === b.dataset.join)!));
@@ -275,7 +286,7 @@ const game: GameModule = {
         onLeave: (cb) => gLeave.push(cb),
         quit: () => { endGame(); home(); },
       };
-      const load = m === 'factory' ? import('./factory') : import('./knights/ui');
+      const load = LOADERS[m]();
       void load.then((mod) => {
         if (!alive || !started) return;
         stopGame = mod.startGame(gameRoot, match);

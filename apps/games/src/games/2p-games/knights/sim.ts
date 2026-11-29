@@ -1,18 +1,22 @@
 // Knight Battle rules. The host's game runs this; friends only draw its snapshots.
-// Blue team lives on the bottom half of the field, red on the top half. Every player has a big heart
-// (1000 health) at the back of their side; a team loses when all of its hearts are broken.
+// Blue team lives on the bottom half of the field, red on the top half. Every hero has 6000 health and
+// only one life: when your hero is knocked out you're out. A team loses when all of its heroes are out,
+// or when all of its big hearts (1000 health, at the back of each side) are broken.
 
 export const TILE = 64;
 export const TEAM_NAMES = ['Blue', 'Red'];
 export const TEAM_FILES = ['blue', 'red'] as const;
 
+/** Every hero's health. One life: if your hero is knocked out, the other team wins. */
+export const HERO_HP = 6000;
+
 export type Cls = 'knight' | 'archer' | 'monk' | 'lancer';
 export const CLASSES: Cls[] = ['knight', 'archer', 'monk', 'lancer'];
 export const CLASS: Record<Cls, { name: string; hp: number; speed: number; dmg: number; range: number; cd: number; knock: number; desc: string }> = {
-  knight: { name: 'Knight', hp: 300, speed: 230, dmg: 72, range: 100, cd: 0.55, knock: 280, desc: 'Big sword swing: 72 damage and a strong knockback.' },
-  archer: { name: 'Archer', hp: 220, speed: 245, dmg: 40, range: 560, cd: 0.6, knock: 130, desc: 'No sword. Shoots arrows from far away.' },
-  monk: { name: 'Monk', hp: 240, speed: 225, dmg: 34, range: 180, cd: 1.0, knock: 200, desc: 'Heals you and your teammates close by, and hurts enemies close by.' },
-  lancer: { name: 'Lancer', hp: 330, speed: 220, dmg: 60, range: 170, cd: 0.75, knock: 340, desc: 'A long spear that reaches far in a line.' },
+  knight: { name: 'Knight', hp: HERO_HP, speed: 230, dmg: 72, range: 100, cd: 0.55, knock: 280, desc: 'Big sword swing: 72 damage and a strong knockback.' },
+  archer: { name: 'Archer', hp: HERO_HP, speed: 245, dmg: 40, range: 560, cd: 0.6, knock: 130, desc: 'No sword. Shoots arrows from far away.' },
+  monk: { name: 'Monk', hp: HERO_HP, speed: 225, dmg: 34, range: 180, cd: 1.0, knock: 200, desc: 'Heals you and your teammates close by, and hurts enemies close by.' },
+  lancer: { name: 'Lancer', hp: HERO_HP, speed: 220, dmg: 60, range: 170, cd: 0.75, knock: 340, desc: 'A long spear that reaches far in a line.' },
 };
 export const CLASS_PRICE = 10;
 
@@ -24,7 +28,7 @@ export const ARMOR = [
   { name: 'Diamond armor', cut: 0.70, price: 500 },
 ];
 export const MEAT_PRICE = 10; // for 3 meat
-export const MEAT_HEAL = 70;
+export const MEAT_HEAL = 1200;
 
 export type Ench = 'freeze' | 'burn' | 'zap' | 'poison';
 export const ENCHANTS: Ench[] = ['freeze', 'burn', 'zap', 'poison'];
@@ -590,10 +594,11 @@ export class Game {
     if (o.kind === 'hero') {
       const p = this.players.get(o.owner);
       if (p) {
-        p.respawn = 5; p.ench = null;
+        // one life: knocked out means you're out
+        p.respawn = 1.2; p.ench = null;
         if (killer && killer.team !== p.team) { killer.kills++; killer.gold += 25; this.say.push(`${killer.name} knocked out ${p.name}!`); }
         else this.say.push(`${p.name} was knocked out.`);
-        if (!this.building(p.heart)) { p.respawn = 1.2; }
+        this.makeGhost(p, o);
       }
     } else if (o.kind !== 'sheep' && killer && killer.team !== o.team) killer.gold += 4;
   }
@@ -788,6 +793,8 @@ export class Game {
 
   private checkWin() {
     for (const team of [0, 1]) {
+      const heroes = [...this.players.values()].filter((p) => p.team === team && !p.left);
+      if (heroes.length && heroes.every((p) => p.ghost)) { this.over = 1 - team; this.say.push(`${TEAM_NAMES[1 - team]} team wins!`); return; }
       const hearts = this.buildings.filter((b) => b.kind === 'heart' && b.team === team);
       if (hearts.length && hearts.every((b) => b.dead)) { this.over = 1 - team; this.say.push(`${TEAM_NAMES[1 - team]} team wins!`); return; }
     }
