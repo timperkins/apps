@@ -1,37 +1,101 @@
 import './launcher/launcher.css';
+import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
 import { GAMES } from './games/registry';
+import type { GameEntry } from './games/types';
+import * as account from './hub/account';
+import { pickWeather, startWeather } from './hub/weather';
+import { profilePage, showCredits, topBar, welcome } from './hub/ui';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
+let stopWeather: (() => void) | null = null;
+/** Re-draws the current hub screen when the profile changes (null while a game is running). */
+let refresh: (() => void) | null = null;
+
+/** The cabin backdrop with a board on top, and maybe rain or snow. */
+function cabinScreen(): HTMLElement {
+  app.innerHTML = `<div class="launcher">${CABIN_SVG}<main class="board"></main></div>`;
+  const root = app.querySelector<HTMLElement>('.launcher')!;
+  stopWeather = startWeather(root, pickWeather());
+  return app.querySelector<HTMLElement>('.board')!;
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-q="${(g.title + ' ' + g.tagline).toLowerCase().replace(/"/g, '')}">
+  <div class="card-art">${g.art}</div>
+  <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
+  <span class="play">Play</span>
+</a>`;
 
 function launcher() {
-  document.title = 'Games';
-  const cards = GAMES.map(
-    (g) => `<a class="card" href="#${g.id}">
-      <div class="card-art">${g.art}</div>
-      <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
-      <span class="play">Play</span>
-    </a>`,
-  ).join('');
-  app.innerHTML = `
-    <div class="launcher">
-      ${CABIN_SVG}
-      <main class="board">
-        <h1>Games</h1>
-        <p class="sub">Pull up a chair by the fire and pick a game.</p>
-        <div class="cards">${cards}
-          <div class="card soon"><div class="card-art"><svg viewBox="0 0 120 80"><rect width="120" height="80" fill="#3a2a20"/><text x="60" y="50" font-size="30" text-anchor="middle" fill="#8a6a4a">?</text></svg></div>
-          <div class="card-text"><h2>More soon</h2><p>New games will show up here.</p></div></div>
-        </div>
-      </main>
-    </div>`;
+  document.title = 'Games by Owen';
+  const board = cabinScreen();
+  // No set order: the games come out shuffled every time, three to a row.
+  board.innerHTML = `
+    <div class="hub-top">${topBar()}</div>
+    <h1>Games by Owen</h1>
+    <div class="hub-tools">
+      <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
+      <button class="hub-btn ghost small" data-a="credits">Credits</button>
+    </div>
+    <div class="cards">${shuffle(GAMES).map(card).join('')}</div>
+    <p class="hub-none" hidden>No games match that.</p>`;
+  const search = board.querySelector<HTMLInputElement>('.hub-search')!;
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    board.querySelectorAll<HTMLElement>('.card').forEach((c) => {
+      const hit = !q || c.dataset.q!.includes(q);
+      c.hidden = !hit;
+      if (hit) shown++;
+    });
+    board.querySelector<HTMLElement>('.hub-none')!.hidden = shown > 0;
+  });
+  board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
+  refresh = () => {
+    board.querySelector('.hub-top')!.innerHTML = topBar();
+  };
 }
+
+function firstPage() {
+  document.title = 'Games by Owen';
+  welcome(cabinScreen());
+}
+
+function profile() {
+  document.title = 'My profile';
+  const board = cabinScreen();
+  board.classList.add('hub-profile');
+  refresh = profilePage(board);
+}
+
+let lastMode = account.getMode();
 
 async function route() {
   stopGame?.();
   stopGame = null;
+  stopWeather?.();
+  stopWeather = null;
+  refresh = null;
+  document.querySelectorAll('.hub-dim').forEach((d) => d.remove());
+
+  if (account.getMode() === 'loading') {
+    app.innerHTML = `<div class="loading">Loading…</div>`;
+    await account.ready;
+  }
+  lastMode = account.getMode();
   const id = location.hash.slice(1);
+  if (lastMode === 'out') return firstPage();
+  if (id === 'me') return profile();
   const entry = GAMES.find((g) => g.id === id);
   if (!entry) return launcher();
   document.title = entry.title;
@@ -50,5 +114,20 @@ async function route() {
   });
 }
 
+account.onChange(() => {
+  const m = account.getMode();
+  if (m === 'loading') return;
+  // Logging in, out or picking guest moves between the first page and the games.
+  if (m !== lastMode && (m === 'out' || lastMode === 'out')) {
+    lastMode = m;
+    if (stopGame) return; // never yank someone out of a game
+    void route();
+    return;
+  }
+  lastMode = m;
+  refresh?.();
+});
+
+account.start();
 window.addEventListener('hashchange', route);
 void route();

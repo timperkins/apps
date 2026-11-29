@@ -11,6 +11,10 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: ['index.html', 'space-defender.html'],
+      // Firebase in its own chunk: the hub's profiles and the games' multiplayer share it, and it stays cached between deploys.
+      output: {
+        manualChunks: (id) => (/node_modules\/(@?firebase)\//.test(id) ? 'firebase' : undefined),
+      },
     },
   },
 });
