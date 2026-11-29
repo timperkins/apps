@@ -4,6 +4,7 @@
 // design. The look is in kit.css under [data-theme='soft']; the panel sets
 // CSS variables (and the frames drawn from the colors), so every component
 // below is the same markup whatever is picked.
+import '../testnav';
 import './kit.css';
 import { COIN_ART, IconName, IconSet, icon, prepareIcons } from './icons';
 import { ATTACK_FRAMES, CORNER_FRAMES, CURSORS, CursorKind, DEPLOY_FRAMES, ENTER_FRAMES, MOVE_STEPS, attackRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames } from '../cursors';

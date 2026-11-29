@@ -2,6 +2,7 @@
 // the game plays, to listen to one at a time, with what each is, when the
 // game plays it, what is said and in whose voice. The words are in data.ts.
 
+import '../testnav';
 import './audio.css';
 import type { Loop, Sfx } from '../sfx';
 import type { UnitLine, UnitVoice } from '../voice';

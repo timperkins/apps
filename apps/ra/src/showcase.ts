@@ -1,6 +1,7 @@
 // The showcase page (/units/): every unit and building, one row each,
 // from eight angles and doing the things it does in the game, on plain grass
 // (and the boats and ships on open water).
+import './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
 import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';

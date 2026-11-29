@@ -1,11 +1,12 @@
 // The design lab (/design/): one building at a time, for trying out a new
 // look for it. At the top, the building as the game draws it now beside the
-// new design (in your color and the enemy's); below, the whole set of
-// buildings twice, once with the current one and once with the new one in
-// its place, so the new design can be judged among the rest.
+// new design (in your color and the enemy's); below, a corner of a base with
+// other buildings and units round it, as the game would show it, once with
+// the current look and once with the new one.
 //
 // Designs on the table live in v2/sprites.ts (BUILDING_DESIGNS). Units can be
 // added the same way: a design is shown beside the other units.
+import './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
@@ -132,13 +133,92 @@ function figure(kind: BuildingKind, b: V2BuildingArt, fi: number, ex: Extras, la
   return fig;
 }
 
+// ---------- A base, as it stands in the game ----------
+
+// Where things stand in the base scene, in world units round the picked
+// building, which is always in the middle. Buildings first, then units.
+const BASE: { kind: BuildingKind; u: number; v: number }[] = [
+  { kind: 'power', u: -34, v: -62 },
+  { kind: 'silo', u: -66, v: -28 },
+  { kind: 'refinery', u: 44, v: -60 },
+  { kind: 'factory', u: -78, v: 28 },
+  { kind: 'barracks', u: 66, v: 6 },
+  { kind: 'tower', u: 46, v: 66 },
+  { kind: 'pillbox', u: -22, v: 70 },
+];
+type UnitPick = (a: V2FactionArt) => StackSprite[][] | StackSprite[];
+const UNITS: { pick: UnitPick; top?: (a: V2FactionArt) => StackSprite[]; u: number; v: number; a: number; dirs?: number }[] = [
+  { pick: (a) => a.lightTank, top: (a) => a.lightTurret, u: 30, v: 32, a: Math.PI * 0.6 },
+  { pick: (a) => a.lightTank, top: (a) => a.lightTurret, u: 46, v: 40, a: Math.PI * 0.55 },
+  { pick: (a) => a.heavyTank, top: (a) => a.heavyTurret, u: 8, v: 44, a: Math.PI * 0.5 },
+  { pick: (a) => a.haulerLoad[2], u: 74, v: -30, a: Math.PI * 0.85 },
+  { pick: (a) => a.buggy, u: -36, v: 34, a: Math.PI * 0.2 },
+  { pick: (a) => a.infantry[0], u: 84, v: 30, a: Math.PI * 0.7, dirs: 16 },
+  { pick: (a) => a.infantry[0], u: 79, v: 34, a: Math.PI * 0.7, dirs: 16 },
+  { pick: (a) => a.rocket[0], u: 88, v: 36, a: Math.PI * 0.7, dirs: 16 },
+  { pick: (a) => a.infantry[0], u: 82, v: 41, a: Math.PI * 0.7, dirs: 16 },
+];
+const SCENE_W = 300;
+const SCENE_H = 178;
+const [SCENE_OX, SCENE_OY] = [156, 94]; // where the picked building's middle is drawn
+
+function baseScene(kind: BuildingKind, picked: V2BuildingArt, label: string): HTMLElement {
+  const cv = document.createElement('canvas');
+  cv.width = SCENE_W * ART;
+  cv.height = SCENE_H * ART;
+  cv.className = 'scene';
+  const c = cv.getContext('2d')!;
+  c.imageSmoothingEnabled = false;
+  c.drawImage(grass(SCENE_W, SCENE_H, 13), 0, 0);
+  c.setTransform(ART, 0, 0, ART, 0, 0);
+  const art = ex.arts[0];
+  const items: { k: number; draw: () => void }[] = [];
+  const blit = (spr: StackSprite, u: number, v: number, z = 0) => {
+    const [sx, sy] = toScreen(u, v, z);
+    drawSprite(c, spr.img, spr, SCENE_OX + sx, SCENE_OY + sy);
+  };
+  const building = (k: BuildingKind, b: V2BuildingArt, u: number, v: number) =>
+    items.push({
+      k: u + v,
+      draw: () => {
+        blit(b.spr, u, v);
+        const p = b.fx[0];
+        const gun = k === 'tower' ? art.towerGun : k === 'aa' ? art.aaGun : null;
+        if (gun && p) blit(gun[dirIndex(Math.PI * 0.6, DIRS)], u + p.x, v + p.y, p.z);
+        if (k === 'radar' && p) blit(ex.dish[2], u + p.x, v + p.y, p.z - 3);
+      },
+    });
+  building(kind, picked, 0, 0);
+  for (const o of BASE) if (o.kind !== kind) building(o.kind, currentOf(o.kind), o.u, o.v);
+  for (const o of UNITS) {
+    const set = o.pick(art) as StackSprite[];
+    const di = dirIndex(o.a, o.dirs ?? DIRS);
+    items.push({
+      k: o.u + o.v,
+      draw: () => {
+        blit(set[di], o.u, o.v);
+        if (o.top) blit(o.top(art)[di], o.u - Math.cos(o.a) * 1.2, o.v - Math.sin(o.a) * 1.2);
+      },
+    });
+  }
+  // back to front, as the game draws them
+  items.sort((a, b) => a.k - b.k);
+  for (const it of items) it.draw();
+  const fig = document.createElement('figure');
+  fig.append(cv);
+  const cap = document.createElement('figcaption');
+  cap.textContent = label;
+  fig.append(cap);
+  return fig;
+}
+
 // ---------- The page ----------
 
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const pick = document.querySelector<HTMLSelectElement>('#pick')!;
 const focus = document.querySelector<HTMLElement>('#focus')!;
-const lineOld = document.querySelector<HTMLElement>('#lineOld')!;
-const lineNew = document.querySelector<HTMLElement>('#lineNew')!;
+const sceneOld = document.querySelector<HTMLElement>('#sceneOld')!;
+const sceneNew = document.querySelector<HTMLElement>('#sceneNew')!;
 const later = () => new Promise<void>((r) => setTimeout(r, 0));
 const big = () => (window.matchMedia('(min-width: 900px)').matches ? 3 : 2);
 
@@ -154,8 +234,8 @@ async function show(d: BuildingDesign): Promise<void> {
   status.hidden = false;
   status.textContent = 'Drawing…';
   focus.replaceChildren();
-  lineOld.replaceChildren();
-  lineNew.replaceChildren();
+  sceneOld.replaceChildren();
+  sceneNew.replaceChildren();
   await later();
   // the building on its own: now, the new design, and the new design in the enemy's color
   const head = document.createElement('div');
@@ -174,19 +254,10 @@ async function show(d: BuildingDesign): Promise<void> {
     figure(d.kind, makeBuildingDesign(d, FACTIONS[1]), 1, ex, 'New, enemy', 5, big()),
   );
   focus.append(head, strip);
-  // and among the rest, at the game's size, twice: as it is now, and with the new design
-  for (const [line, mine] of [
-    [lineOld, currentOf(d.kind)],
-    [lineNew, neu],
-  ] as const) {
-    for (const def of BUILDINGS) {
-      if (def.kind !== d.kind) await later();
-      const b = def.kind === d.kind ? mine : currentOf(def.kind);
-      const fig = figure(def.kind, b, def.kind === 'derrick' ? NEUTRAL_F : 0, ex, def.name, 9, 2);
-      if (def.kind === d.kind) fig.classList.add('picked');
-      line.append(fig);
-    }
-  }
+  // and in a base, as it would stand in the game, twice: as it is now, and with the new design
+  sceneOld.replaceChildren(baseScene(d.kind, currentOf(d.kind), 'Current'));
+  await later();
+  sceneNew.replaceChildren(baseScene(d.kind, neu, 'New design'));
   status.hidden = true;
 }
 

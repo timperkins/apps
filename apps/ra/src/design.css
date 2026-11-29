@@ -18,28 +18,29 @@
 }
 
 /* (the canvases here are sized in script, not by --w and --h) */
-.strip canvas,
-.lineup canvas {
+.strip canvas {
   width: auto;
   height: auto;
   max-width: calc(100vw - 48px);
 }
 
-.lineup {
+.scenes {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
   padding: 10px;
   background: var(--panel);
   border: 2px solid var(--edge);
 }
 
-.lineup figure.picked canvas {
-  outline: 2px solid #9dff9d;
-  outline-offset: 1px;
+/* a base scene: at the game's own size and up, as wide as there is room for */
+.scenes canvas.scene {
+  width: min(990px, calc(100vw - 60px));
+  height: auto;
 }
 
-.lineup figure.picked figcaption {
-  color: #9dff9d;
+@media (min-width: 1400px) {
+  .scenes canvas.scene {
+    width: calc((min(100vw, 1600px) - 90px) / 2);
+  }
 }
