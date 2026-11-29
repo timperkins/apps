@@ -4,6 +4,7 @@
 import {
   B, BUILD_TOP, EYE, GROUND, NT, PH, PW, TEAMS, TEAM_CAP, VOID_Y, World, base, bedTeam, body, breakTime, burns, dirOf, isBed, local, overlaps, rayBody, step, wool, type Body,
 } from './world';
+import type { BotLevel } from '../match';
 
 const TEAM_IDS = Array.from({ length: NT }, (_, i) => i);
 export const TAUNTS = ['Too slow!', 'Is that all?', 'Nice try!', 'Catch me if you can!', 'Ha ha ha!', 'My bed is safe!', 'Boo!', 'Come at me!', 'Bye bye!', 'Easy!'];
@@ -140,6 +141,16 @@ export type Action =
   | { t: 'swap'; a: number; b: number }
   | { t: 'light'; x: number; y: number; z: number };
 
+/** Bot skill for Really easy, Easy, Mid and Hard: damage, extra time between swings, reach, how far
+ *  they notice you, walk speed, how long they farm before a raid, how slow they break beds, what they buy,
+ *  and how hard they knock you back. */
+const BOT_SKILL = [
+  { dmg: 0.25, swing: 1.3, reach: 2.4, sight: 5, speed: 0.6, farm: 180, bed: 3, shop: 1, apples: false, kb: 0.4 },
+  { dmg: 0.45, swing: 0.8, reach: 2.8, sight: 7, speed: 0.75, farm: 110, bed: 2, shop: 2, apples: false, kb: 0.6 },
+  { dmg: 0.7, swing: 0.4, reach: 3.1, sight: 9, speed: 0.9, farm: 50, bed: 1.4, shop: 3, apples: true, kb: 0.85 },
+  { dmg: 1, swing: 0.1, reach: 3.4, sight: 11, speed: 1, farm: 18, bed: 1, shop: 4, apples: true, kb: 1 },
+];
+
 export const FLAG = { alive: 1, armor: 2, out: 4, bot: 8, park: 16, shield: 32, crouch: 64 } as const;
 export const UP_BIT: Record<Upgrade, number> = { protection: 1, sharpness: 2, knockback: 4 };
 export const HELD_IDS: (ItemId | null)[] = [null, ...ITEM_IDS];
@@ -169,7 +180,10 @@ export class Sim {
   private nid = 1;
   private pending: [number, number, number, number, number][] = [];
 
-  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out) {
+  /** How good the bots are, from BOT_SKILL. */
+  private sk: (typeof BOT_SKILL)[number];
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1) {
+    this.sk = BOT_SKILL[botLevel];
     this.w = new World(seed);
     this.owner = this.w.spawners.map(() => -1);
     players.forEach((p) => this.addPlayer(p));
@@ -368,8 +382,8 @@ export class Sim {
     if (Math.hypot(o.b.x - p.b.x, o.b.y - p.b.y, o.b.z - p.b.z) > REACH + 1) return;
     p.hitCd = 0.38;
     const dx = o.b.x - p.b.x, dz = o.b.z - p.b.z, d = Math.hypot(dx, dz) || 1;
-    const kb = (this.ups[p.team] & UP_BIT.knockback) ? 1.7 : 1;
-    this.hurt(o, this.weaponDmg(p), p, { x: dx / d * 7 * kb, y: 5.5, z: dz / d * 7 * kb }, p.b);
+    const kb = ((this.ups[p.team] & UP_BIT.knockback) ? 1.7 : 1) * (p.bot ? this.sk.kb : 1);
+    this.hurt(o, this.weaponDmg(p) * (p.bot ? this.sk.dmg : 1), p, { x: dx / d * 7 * kb, y: 5.5, z: dz / d * 7 * kb }, p.b);
   }
 
   /** Players who are out can fight each other in the arena, just for fun. */
@@ -766,22 +780,23 @@ export class Sim {
     if (atHome) {
       const has = (id: ItemId) => p.inv.reduce((n, s) => n + (s?.id === id ? s.n : 0), 0);
       const sword = Math.max(0, ...p.inv.map((s) => s?.id === 'sword1' ? 1 : s?.id === 'sword2' ? 2 : s?.id === 'sword3' ? 3 : 0));
-      if (sword < 3 && p.res.diamond >= 5) this.buy(p, 'sword3');
-      else if (!p.armor && p.res.diamond >= 20) this.buy(p, 'armor');
-      else if (sword < 2 && p.res.iron >= 12) this.buy(p, 'sword2');
+      const shop = this.sk.shop;
+      if (shop >= 3 && sword < 3 && p.res.diamond >= 5) this.buy(p, 'sword3');
+      else if (shop >= 4 && !p.armor && p.res.diamond >= 20) this.buy(p, 'armor');
+      else if (shop >= 2 && sword < 2 && p.res.iron >= 12) this.buy(p, 'sword2');
       else if (sword < 1 && p.res.iron >= 5) this.buy(p, 'sword1');
       else if (has('wool') < 32 && p.res.iron >= 2) this.buy(p, 'wool');
-      else if (has('apple') < 1 && p.res.gold >= 3) this.buy(p, 'apple');
+      else if (this.sk.apples && has('apple') < 1 && p.res.gold >= 3) this.buy(p, 'apple');
       // hold the best sword
       const si = p.inv.findIndex((s) => s && /^sword/.test(s.id) && s.id === `sword${sword}`);
       if (si >= 0 && si < HOTBAR) p.held = si;
     }
-    if (p.hp < 8 && p.inv.some((s) => s?.id === 'apple')) this.eat(p);
+    if (this.sk.apples && p.hp < 8 && p.inv.some((s) => s?.id === 'apple')) this.eat(p);
 
     ai.think -= dt;
     // who to fight: anyone close, or anyone near our bed
     const foes = this.enemies(p);
-    let foe: SimPlayer | null = null, fd = 11;
+    let foe: SimPlayer | null = null, fd = this.sk.sight;
     for (const o of foes) {
       const d = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z);
       if (d < fd && Math.abs(o.b.y - p.b.y) < 3.5) { fd = d; foe = o; }
@@ -796,10 +811,10 @@ export class Sim {
     let tx = gen.x, tz = gen.z, want = 0.3;
     if (foe) {
       tx = foe.b.x; tz = foe.b.z; want = 2.2;
-      if (fd < 3.4 && p.hitCd <= 0 && Math.random() < 0.6) this.hit(p, foe);
+      if (fd < this.sk.reach && p.hitCd <= 0 && Math.random() < 0.6) { this.hit(p, foe); p.hitCd += this.sk.swing; }
     } else {
       if (ai.mode === 'farm') {
-        if (!ai.until) ai.until = this.time + 18 + Math.random() * 20;
+        if (!ai.until) ai.until = this.time + this.sk.farm + Math.random() * 20;
         if (this.time > ai.until && p.inv.some((s) => s?.id === 'wool' && s.n >= 16)) { ai.mode = 'go'; ai.target = -1; }
       }
       if (ai.mode === 'go') {
@@ -816,7 +831,7 @@ export class Sim {
           tx = c[0] + 0.5; tz = c[2] + 0.5; want = 1.6;
           if (Math.hypot(tx - p.b.x, tz - p.b.z) < 2.6) {
             ai.brk += dt;
-            if (ai.brk > breakTime(B.BED0, false)) { ai.brk = 0; this.breakBed(p, ai.target); ai.target = -1; }
+            if (ai.brk > breakTime(B.BED0, false) * this.sk.bed) { ai.brk = 0; this.breakBed(p, ai.target); ai.target = -1; }
           }
         } else {
           const sp = this.w.spawnPoint(ai.target); tx = sp.x; tz = sp.z; want = 1;
@@ -856,7 +871,7 @@ export class Sim {
             if (ai.brkCell !== cell) { ai.brkCell = cell; ai.brk = 0; }
             ai.brk += dt;
             const bt = this.w.get(tgt[0], tgt[1], tgt[2]);
-            if (ai.brk > breakTime(bt, p.inv.some((s) => s?.id === 'axe'))) {
+            if (ai.brk > breakTime(bt, p.inv.some((s) => s?.id === 'axe')) * (isBed(bt) ? this.sk.bed : 1)) {
               ai.brk = 0;
               if (isBed(bt)) { if (bedTeam(bt) !== p.team) this.breakBed(p, bedTeam(bt)); }
               else { this.setBlock(tgt[0], tgt[1], tgt[2], B.AIR, false); this.snd('break', tgt[0], tgt[1], tgt[2]); }
@@ -874,7 +889,7 @@ export class Sim {
       ai.lastX = p.b.x; ai.lastZ = p.b.z;
     }
     if (foe && fd < 1.4) fwd = 0;
-    step(this.w, p.b, dt, fwd, 0, p.yaw, jump, { guard: !foe || fd > 3 ? 'bot' : undefined });
+    step(this.w, p.b, dt, fwd, 0, p.yaw, jump, { guard: !foe || fd > 3 ? 'bot' : undefined, slow: this.sk.speed });
     p.pitch = foe ? Math.atan2(foe.b.y - p.b.y, fd) * 0.5 : 0;
   }
 

@@ -4,7 +4,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
-import { esc, type Match, type Mode, type Player } from './match';
+import { BOT_LEVELS, esc, type BotLevel, type Match, type Mode, type Player } from './match';
 
 const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean }> = {
   factory: {
@@ -49,6 +49,8 @@ const game: GameModule = {
     let name = '';
     try { name = localStorage.getItem('2p-name') ?? ''; } catch { /* ignore */ }
     if (!name) name = `Player ${1 + Math.floor(Math.random() * 99)}`;
+    let botLevel: BotLevel = 1;
+    try { const v = localStorage.getItem('2p-bot-level'); if (v && /^[0-3]$/.test(v)) botLevel = Number(v) as BotLevel; } catch { /* ignore */ }
 
     let net: HostSession | FriendSession | null = null;
     let mode: Mode = 'factory';
@@ -235,6 +237,7 @@ const game: GameModule = {
             ${lobby.map((p) => `<div class="pg-pl${p.slot === myslot && !p.bot ? ' me' : ''}"><span>${p.bot ? '🤖' : p.slot === 0 ? '👑' : '🙂'}</span><b>${esc(p.name)}</b>${team(p)}${amHost && p.bot ? `<button class="pg-x" data-kick="${p.slot}">✕</button>` : ''}</div>`).join('')}
           </div>
           ${amHost && M.bots && lobby.length < MAX_PLAYERS ? '<button class="pg-link" data-a="bot">＋ Add a bot</button>' : ''}
+          ${amHost && M.bots ? `<div class="pg-lvl"><span>Bots:</span>${BOT_LEVELS.map((l, i) => `<button class="pg-lvl-b${i === botLevel ? ' on' : ''}" data-lvl="${i}">${l}</button>`).join('')}</div>` : ''}
           ${amHost ? `<button class="pg-btn big" data-a="start" ${mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? 'disabled' : ''}>▶ Start</button>` : ''}
           ${amHost && mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? '<p class="pg-sub">Each team needs at least one player or bot.</p>' : ''}
         </div>`;
@@ -254,6 +257,11 @@ const game: GameModule = {
       screen.querySelectorAll<HTMLElement>('[data-team]').forEach((b) => b.onclick = () => {
         const p = lobby.find((q) => q.slot === Number(b.dataset.team)); if (!p) return;
         p.team = 1 - p.team; play('click'); sendLobby(); lobbyScreen(solo);
+      });
+      screen.querySelectorAll<HTMLElement>('[data-lvl]').forEach((b) => b.onclick = () => {
+        botLevel = Number(b.dataset.lvl) as BotLevel; play('click');
+        try { localStorage.setItem('2p-bot-level', String(botLevel)); } catch { /* ignore */ }
+        lobbyScreen(solo);
       });
       screen.querySelectorAll<HTMLElement>('[data-kick]').forEach((b) => b.onclick = () => {
         lobby = lobby.filter((p) => p.slot !== Number(b.dataset.kick)); sendLobby(); lobbyScreen(solo);
@@ -277,7 +285,7 @@ const game: GameModule = {
       screen.hidden = true;
       gMsg = []; gJoin = []; gLeave = [];
       const match: Match = {
-        mode: m, me, host: net?.role !== 'friend', solo: !net, players, seed,
+        mode: m, me, host: net?.role !== 'friend', solo: !net, players, seed, botLevel,
         send: (msg) => { if (net?.role === 'friend') net.send(msg); },
         sendTo: (slot, msg) => { if (net?.role === 'host') net.send(slot, msg); },
         broadcast: (msg) => { if (net?.role === 'host') net.broadcast(msg); },

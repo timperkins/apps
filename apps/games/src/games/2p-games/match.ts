@@ -1,6 +1,10 @@
 // What every mini game in 2p Games gets when a match starts: who's playing, and a way to talk.
 export type Mode = 'factory' | 'knights' | 'bedwars';
 
+/** 0 Really easy, 1 Easy, 2 Mid, 3 Hard. */
+export type BotLevel = 0 | 1 | 2 | 3;
+export const BOT_LEVELS = ['Really easy', 'Easy', 'Mid', 'Hard'] as const;
+
 export interface Player {
   slot: number; // 0 is the host; 1–7 friends; bots use 8 and up
   name: string;
@@ -16,6 +20,8 @@ export interface Match {
   solo: boolean;
   players: Player[];
   seed: number;
+  /** How good the bots are (only the host runs them). */
+  botLevel: BotLevel;
   /** Friend → host. */
   send(msg: unknown): void;
   /** Host → one friend. */
