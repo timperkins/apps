@@ -7,6 +7,8 @@ import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { Renderer } from './render';
 import { isMuted, setMuted, sfx } from './audio';
+import { getCoins, getMode, spendCoins } from '../../hub/account';
+import { COIN, CURRENCY } from '../../hub/items';
 import {
   BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
@@ -43,6 +45,10 @@ function writeSave(s: SaveData) {
     return false;
   }
 }
+
+/** Robopoculeps $ you get for each O-Buck (the hub's currency, given out by Owen). */
+const DOLLARS_PER_COIN = 500;
+const COIN_PACKS = [1, 5, 20];
 
 const fmt = (n: number) => '$' + Math.floor(n).toLocaleString('en-US');
 function fmtTime(sec: number) {
@@ -415,12 +421,38 @@ const game: GameModule = {
           <div>
             <h3>Machines</h3>${machines}
             <h3>Big stuff</h3>${dyn}${ups}
+            ${coinRows()}
           </div>
         </div>
         <button class="rp-btn" data-a="close">Bye!</button>
       </div></div>`;
       const panel = ui.querySelector('.rp-panel');
       if (panel) panel.scrollTop = scroll;
+    }
+
+    /** Trade the hub's O-Bucks for $ (Owen's page 2: "get $, how much, buy using it"). */
+    function coinRows() {
+      if (isFriend()) return '';
+      const have = getCoins();
+      const head = `<h3>Get $ with ${CURRENCY}</h3>`;
+      if (getMode() !== 'in') return head + `<p class="rp-dim-t">Log in to a profile on the games page to use ${CURRENCY}. You have ${COIN} 0.</p>`;
+      return head + `<p class="rp-dim-t">You have ${COIN} ${have} ${CURRENCY}. Ask Owen for more.</p>` +
+        COIN_PACKS.map((n) => row(`Get ${fmt(n * DOLLARS_PER_COIN)}`, `For ${n} ${CURRENCY}`, `${COIN} ${n}`, `coins:${n}`, have >= n, `<i class="rp-emo">${COIN}</i>`)).join('');
+    }
+    let trading = false;
+    async function tradeCoins(n: number) {
+      if (trading || !COIN_PACKS.includes(n)) return;
+      trading = true;
+      const ok = await spendCoins(n);
+      trading = false;
+      if (ok) {
+        g.money += n * DOLLARS_PER_COIN;
+        sfx('cash');
+        toast(`+${fmt(n * DOLLARS_PER_COIN)} for ${n} ${CURRENCY}!`);
+        writeSave(g.save()); // the O-Bucks are gone for good, so keep the $ too
+      } else sfx('nope');
+      if (overlay === 'shop') renderShop();
+      renderBar();
     }
 
     /** Does a shop button on this (the real) game. */
@@ -438,6 +470,7 @@ const game: GameModule = {
       return ok;
     }
     function buy(what: string) {
+      if (what.startsWith('coins:')) return void tradeCoins(Number(what.slice(6)));
       if (isFriend()) {
         // the host's game does it; the shop updates when the host's world comes back
         toHost({ t: 'buy', what });
