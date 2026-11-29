@@ -2115,191 +2115,218 @@ const CRANE_D = hex('#a87818');
 const HANGAR = hex('#9aa0a2');
 const HANGAR_D = hex('#6c7275');
 
-// The Construction yard, redrawn: an open works yard on a hex-paved concrete
-// apron. A round crane tower in the side's color (glass drum, yellow
-// housing) swings a yellow lattice arm with a claw out over a marked build
-// pad; beside it an arched hangar with a roll-up door, the side's color
-// round the arch and along its roof, and behind them cooling fins, stacks
-// and two domed tanks. Drums stand about the edges. fx[0] is the beacon on
-// the tower, fx[1] the claw.
+// The Construction yard, redrawn: a works yard built up on a raised concrete
+// base that fills its footprint, its walls rising straight up at the edge.
+// On the base stand a round crane tower in the side's color (glass drum,
+// yellow housing), a control house, two domed tanks, cooling fins and
+// stacks; a stair leads down from it. The one place at ground level is the
+// paved slab in front of the hangar's roll-up door, with a marked build pad
+// that the tower's yellow lattice arm reaches out over with its claw. The
+// hangar is arched, with the side's color round the arch and along its
+// roof. fx[0] is the beacon on the tower, fx[1] the claw.
 function worksYardShape(f: Faction): { shape: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
-  const [Tu, Tv] = [-13, 9]; // the crane tower
-  const [Pu, Pv] = [5, 11]; // the middle of the build pad, under the claw
-  const AZ = 14.4; // the arm's foot
+  const PH = 5; // the raised base's height
+  const inSlab = (u: number, v: number) => u >= 0 && v >= 4; // the slab in front of the door, at ground level
+  const [Tu, Tv] = [-11, 6]; // the crane tower, on the base
+  const [Pu, Pv] = [13, 13]; // the middle of the build pad, under the claw
+  const AZ = PH + 14.6; // the arm's foot
+  const CZ = 10; // the top of the claw
   const AL = Math.hypot(Pu - Tu, Pv - Tv);
   const [du, dv] = [(Pu - Tu) / AL, (Pv - Tv) / AL];
   const HC = 13; // the hangar's middle across, its door on the +v end
   const glass = mix(f.light, WHITE, 0.25);
+  const inFoot = (u: number, v: number) => Math.abs(u) <= 24 && Math.abs(v) <= 22 && Math.abs(u) + Math.abs(v) <= 40;
   const shape: Shape = (u, v, z) => {
+    if (!inFoot(u, v) || z < 0) return null;
     // ---- the crane arm: a tapering lattice, a ram under it, the cable and the claw ----
     const s = (u - Tu) * du + (v - Tv) * dv; // along the arm
     const t = -(u - Tu) * dv + (v - Tv) * du; // across it
-    if (s > 3.6 && s < AL + 1.2 && Math.abs(t) < 1.3 && z > AZ - 1 && z < AZ + 3) {
+    if (s > 3.4 && s < AL + 1.2 && Math.abs(t) < 1.4 && z > AZ - 1 && z < AZ + 3.4) {
       const k = Math.min(1, s / AL);
-      const top = AZ + 2.6 - k * 1.1;
+      const top = AZ + 3 - k * 1.3;
       const bot = AZ - 0.6 + k * 0.3;
       if (z >= bot && z <= top) {
         if (s > AL - 0.4) return z > top - 0.6 ? CRANE : CRANE_D; // the nose
-        if (Math.abs(t) > 0.7 && z > top - 0.55) return g(CRANE, u, v, z, 0.05); // top chords
-        if (z < bot + 0.55) return Math.abs(t) > 0.7 || mod(s, 1.4) < 0.5 ? CRANE_D : null; // bottom chords and their rungs
-        if (Math.abs(t) > 0.85) {
-          const p = mod(s, 2.8) / 2.8;
+        if (Math.abs(t) > 0.75 && z > top - 0.55) return g(CRANE, u, v, z, 0.05); // top chords
+        if (z < bot + 0.55) return Math.abs(t) > 0.75 || mod(s, 1.4) < 0.5 ? CRANE_D : null; // bottom chords and their rungs
+        if (Math.abs(t) > 0.9) {
+          const p = mod(s, 3) / 3;
           const h = (z - bot) / (top - bot);
-          if (Math.abs(p - h) < 0.16 || Math.abs(1 - p - h) < 0.16) return CRANE; // the diagonals
-          return null;
+          if (Math.abs(p - h) < 0.15 || Math.abs(1 - p - h) < 0.15) return CRANE; // the diagonals
         }
         return null;
       }
     }
-    // the ram from the tower's foot up under the arm
-    if (segD(u, v, z, [Tu + du * 3.6, Tv + dv * 3.6, 9], [Tu + du * 9, Tv + dv * 9, AZ - 0.4]) < 0.6) return z > 12 ? STEEL : GUN_D;
-    // the pulley at the nose, the cable and the claw
+    // the ram from the tower up under the arm
+    if (segD(u, v, z, [Tu + du * 3.4, Tv + dv * 3.4, PH + 8], [Tu + du * 10, Tv + dv * 10, AZ - 0.4]) < 0.65) return z > PH + 11 ? STEEL : GUN_D;
+    // the cable and the claw
     const pd = Math.hypot(u - Pu, v - Pv);
-    if (pd < 0.5 && z > 7 && z < AZ) return GUN_D;
-    if (pd < 1.3 && z > 6 && z <= 7.2) return z > 6.8 ? CRANE : CRANE_D;
-    if (z > 2.8 && z <= 6) {
-      const a = Math.atan2(v - Pv, u - Pu);
-      const spread = z > 4 ? 0.7 + (6 - z) * 0.55 : 1.8 - (4 - z) * 0.9; // out, then curling in at the tips
+    if (pd < 0.5 && z > CZ && z < AZ) return GUN_D;
+    if (pd < 1.5 && z > CZ - 1.4 && z <= CZ) return z > CZ - 0.4 ? CRANE : CRANE_D;
+    if (z > CZ - 5 && z <= CZ - 1.4) {
+      const zz = z - (CZ - 5); // 0 at the tips, 3.6 at the hub
+      const spread = zz > 1.4 ? 0.8 + (3.6 - zz) * 0.6 : 2.1 - (1.4 - zz) * 0.9; // out, then curling in at the tips
       for (let i = 0; i < 3; i++) {
         const pa = (i / 3) * Math.PI * 2 + 0.4;
-        const cu = Pu + Math.cos(pa) * spread;
-        const cv = Pv + Math.sin(pa) * spread;
-        if (Math.hypot(u - cu, v - cv) < 0.5) return z < 3.4 ? CRANE_D : mod(a, 1) < 0.5 ? CRANE : shade(CRANE, -0.08);
+        if (Math.hypot(u - Pu - Math.cos(pa) * spread, v - Pv - Math.sin(pa) * spread) < 0.55) return zz < 0.6 ? CRANE_D : CRANE;
       }
     }
-    // ---- the tower ----
+    // ---- the tower, standing on the base ----
     const td = Math.hypot(u - Tu, v - Tv);
-    if (td < 5.6 && z < 22.6) {
+    if (td < 5.8 && z >= PH && z < PH + 23.4) {
       const ta = Math.atan2(v - Tv, u - Tu);
-      if (td < 0.4 && z > 21.4) return z > 22 ? RED : GUN_D; // the beacon
-      if (z < 3.6) {
-        // the base ring, bolted round, on dark feet
-        if (z < 0.8) return td < 5.2 ? GUN_D : null;
-        if (td > 5 && Math.abs(z - 2.4) < 0.4 && mod(ta * 16 / Math.PI, 1) < 0.25) return STEEL;
-        return z > 3.1 ? shade(f.main, 0.1) : g(f.dark, u, v, z, 0.05);
+      const h = z - PH;
+      if (td < 0.45 && h > 22.2) return h > 22.8 ? RED : GUN_D; // the beacon
+      if (h < 3.8) {
+        // the base ring, bolted round
+        if (td > 5.4) return null;
+        if (td > 4.9 && Math.abs(h - 2.4) < 0.4 && mod(ta * 16 / Math.PI, 1) < 0.25) return STEEL;
+        return h > 3.3 ? shade(f.main, 0.1) : g(f.dark, u, v, z, 0.05);
       }
-      if (z < 5 && td < 4.2) return z > 4.5 ? shade(f.main, 0.12) : f.main;
-      if (z < 5.8 && td < 3.9) return z > 5.4 ? CRANE : CRANE_D;
-      if (z < 13 && td < 2.9) {
+      if (h < 5.2 && td < 4.4) return h > 4.7 ? shade(f.main, 0.12) : f.main;
+      if (h < 6 && td < 4.1) return h > 5.6 ? CRANE : CRANE_D;
+      if (h < 13.4 && td < 3.1) {
         // the glass drum, in frames, lit from inside
         if (mod(ta * 3 / Math.PI + 0.5, 1) < 0.16) return GUN_D;
-        if (z > 12.5) return f.dark;
-        return z > 9.5 ? glass : mix(glass, f.main, 0.3);
+        if (h > 12.9) return f.dark;
+        return h > 9.8 ? glass : mix(glass, f.main, 0.3);
       }
-      if (z >= 13 && z < 16.8 && td < 3.6) {
+      if (h >= 13.4 && h < 17.8 && td < 3.9) {
         // the yellow housing the arm swings from
-        if (Math.abs(z - 13.4) < 0.3) return CRANE_D;
+        if (Math.abs(h - 13.8) < 0.3) return CRANE_D;
         return g(CRANE, u, v, z, 0.06);
       }
-      if (z >= 16.8 && z < 19 && td < 3.8) return Math.abs(z - 17.9) < 0.35 ? f.dark : z > 18.5 ? shade(f.main, 0.12) : f.main;
-      if (z >= 19 && z < 19 + capH(td, 2.8, 2.2) && td < 2.8) return td < 1.2 && z > 20 ? GLASS_L : STEEL;
+      if (h >= 17.8 && h < 20 && td < 4.1) return Math.abs(h - 18.9) < 0.35 ? f.dark : h > 19.5 ? shade(f.main, 0.12) : f.main;
+      if (h >= 20 && h < 20 + capH(td, 3, 2.2) && td < 3) return td < 1.3 && h > 21 ? GLASS_L : STEEL;
     }
-    // ---- behind: cooling fins, stacks and domed tanks ----
-    const fin = (u0: number, u1: number, v0: number, v1: number, h: number): RGB | null => {
-      if (u < u0 || u > u1 || v < v0 || v > v1) return null;
-      const top = h - Math.max(0, (v - v0) / (v1 - v0) - 0.6) * 6 + (mod(v, 1.1) < 0.55 ? 0.8 : 0); // a notched top, sloping off at the front
-      if (z > top) return null;
-      if (z < 1.4) return CONC_D;
-      if (u > u1 - 0.5) return mod(v, 1.1) < 0.3 ? f.dark : g(f.main, u, v, z, 0.05); // the grooved face
-      return z > top - 0.6 ? f.light : f.main;
-    };
-    const fa = fin(-17, -14.6, -14, -5, 17) ?? fin(-9, -6.6, -21, -11, 19);
-    if (fa) return fa;
-    for (const [cu, cv, h] of [[-12, -17, 18], [-12, -8, 15], [-3, -21, 13]] as const) {
-      if (Math.hypot(u - cu, v - cv) < 1.3 && z < h) return z > h - 0.6 ? BLACK : Math.abs(z - h + 2) < 0.4 ? f.main : g(GUN, u, v, z, 0.08);
-    }
-    if (Math.abs(z - 11) < 0.6 && Math.abs(u + 12) < 0.6 && v > -17 && v < -8) return GUN_D; // a pipe between the stacks
-    for (const [cu, cv] of [[-1.5, -9], [-2, -17]] as const) {
-      const k = drum(u, v, z, cu, cv, 4, 6.5, 2.6);
-      if (k) {
-        if (k.roof) return k.d < 1.2 ? GUN_D : g(HANGAR_D, u, v, z, 0.08);
-        if (z < 1) return CONC_D;
-        if (Math.abs(z - 4.4) < 0.4) return f.main;
-        return mod(k.a * 5 / Math.PI, 1) < 0.08 ? GUN_D : g(mix(HANGAR_D, GUN, 0.4), u, v, z, 0.08);
-      }
-    }
-    // ---- the hangar: two arched bays, the front one with the roll-up door ----
-    const front = v >= -9;
+    // ---- the hangar, on the ground: two arched bays, the front one with the roll-up door ----
+    const front = v >= -8;
     const R = front ? 10 : 10.5;
-    const H0 = front ? 3 : 3.4;
+    const H0 = front ? 6 : 7;
     const x = u - HC;
-    if (Math.abs(x) <= R && v >= -21 && v <= 3) {
+    if (Math.abs(x) <= R && v >= -21 && v <= 4) {
       const arch = H0 + Math.sqrt(Math.max(0, R * R - x * x));
       if (z <= arch) {
         const th = Math.asin(Math.max(-1, Math.min(1, x / R)));
         const rim = arch - z < 0.9 || Math.abs(x) > R - 0.9;
-        if (front && v > 2.4) {
+        if (front && v > 3.4) {
           // the door end: the side's color round the arch, the door and a sign over it
           if (rim) return z < 1 ? GUN_D : g(f.main, u, v, z, 0.05);
-          if (Math.abs(x) < 6 && z < 7.4) {
-            if (Math.abs(x) > 5.5 || z > 6.9) return GUN_D;
+          if (Math.abs(x) < 6.6 && z < 10) {
+            if (Math.abs(x) > 6.1 || z > 9.5) return GUN_D;
             return mod(z, 0.8) < 0.28 ? HANGAR_D : g(STEEL, u, v, z, 0.04); // slats
           }
-          const hw = (11.8 - z) * 1.25;
-          if (z > 7.8 && z < 11.8 && Math.abs(x) < hw) return Math.abs(x) < hw - 0.8 && z > 8.4 && z < 11.3 ? WHITE : f.dark; // the sign, pointing down
+          const hw = (15.2 - z) * 1.25;
+          if (z > 10.8 && z < 15.2 && Math.abs(x) < hw) return Math.abs(x) < hw - 0.8 && z > 11.4 && z < 14.7 ? f.dark : f.light; // the sign, pointing down
+          if (Math.abs(x) > 7.4 && z < 8 && mod(z, 2.6) > 0.8 && mod(z, 2.6) < 2 && Math.abs(Math.abs(x) - 8.2) < 0.6) return GLASS_D; // little windows either side
           return g(HANGAR_D, u, v, z, 0.06);
         }
-        if (!front && v > -9.6) return rim ? f.dark : g(HANGAR_D, u, v, z, 0.06); // the back bay's end, over the front one
+        if (!front && v > -8.6) return rim ? f.dark : g(HANGAR_D, u, v, z, 0.06); // the back bay's end, over the front one
         if (z < 1) return grime(CONC_D, v, z, arch, 33);
-        if (Math.abs(x) > R - 0.6 && z > 1 && z < 2.6) return mod(v, 4) < 2.2 ? f.main : GUN_D; // vents along the foot
+        if (Math.abs(x) > R - 0.6 && z > 1.4 && z < 3.4) return mod(v, 4) < 2.2 ? f.main : GUN_D; // vents along the foot
         if (Math.abs(th) > 0.28 && Math.abs(th) < 0.62 && mod(v, 4) > 0.8 && mod(v, 4) < 3.2 && z > arch - 0.7) return mod(v, 4) < 1.2 ? f.dark : f.main; // roof panels
         if (mod(v, 3.4) < 0.5) return shade(HANGAR, -0.16); // the ribs
         const w = vnoise(u / 3 + 7, v / 3 + z / 4, 41);
         return grime(g(mix(HANGAR, HANGAR_D, w * 0.7), u, v, z, 0.06), v + x, z, arch, 34);
       }
     }
-    // concrete blocks along the hangar's far side
-    if (u > 23 && u <= 24 && v > -20 && v < 2 && mod(v + 20, 6) < 4.6 && z < 4.2) return z > 3.6 ? CONC_L : Math.abs(z - 2.8) < 0.35 ? f.main : g(CONC, u, v, z);
-    // ---- the deck on the left, with its rail, machinery and stair ----
-    if (u >= -23 && u <= -14 && v >= -4 && v <= 18) {
-      if (z < 2.6) {
-        if (z > 2.1) return mod(u, 1.4) < 0.7 !== mod(v, 1.4) < 0.7 ? METAL_D : shade(METAL_D, -0.1); // tread plate
-        return u > -14.6 || v > 17.4 ? (Math.abs(z - 1.3) < 0.3 ? f.main : g(CONC_D, u, v, z)) : CONC_D;
+    // concrete buttresses along the hangar's far side
+    if (u > 23 && v > -21 && v < 4 && mod(v + 21, 6) < 4.6 && z < 7) return z > 6.4 ? CONC_L : Math.abs(z - 4.6) < 0.4 ? f.main : g(CONC, u, v, z);
+    // ---- on the base, at the back: cooling fins, stacks, domed tanks and the control house ----
+    if (!inSlab(u, v) && z >= PH) {
+      const h = z - PH;
+      const fin = (u0: number, u1: number, v0: number, v1: number, fh: number): RGB | null => {
+        if (u < u0 || u > u1 || v < v0 || v > v1) return null;
+        const top = fh - Math.max(0, (v - v0) / (v1 - v0) - 0.6) * 7 + (mod(v, 1.1) < 0.55 ? 0.9 : 0); // a notched top, sloping off at the front
+        if (h > top) return null;
+        if (h < 1.2) return GUN_D;
+        if (u > u1 - 0.5) return mod(v, 1.1) < 0.3 ? f.dark : g(f.main, u, v, z, 0.05); // the grooved face
+        return h > top - 0.6 ? f.light : f.main;
+      };
+      const fa = fin(-20, -17.4, -17, -6, 21) ?? fin(-12, -9.4, -21, -10, 23);
+      if (fa) return fa;
+      for (const [cu, cv, sh] of [[-22, -19, 20], [-5, -20, 22], [-15, -9, 17]] as const) {
+        if (Math.hypot(u - cu, v - cv) < 1.4 && h < sh) return h > sh - 0.6 ? BLACK : Math.abs(h - sh + 2.2) < 0.45 ? f.main : g(GUN, u, v, z, 0.08);
       }
-      const railed = (u < -22.4 || v > 17.4) && !(v > 17.4 && u > -21 && u < -17.5);
-      if (railed && z < 4.6 && (z > 4.1 || mod(u + v, 2.4) < 0.4)) return z > 4.1 ? CRANE : GUN_D;
-      if (inBox(u, v, z, -21, -16.5, -2, 3, 2.6, 6)) return z > 5.5 ? METAL : u > -17 ? (Math.abs(v) < 1 && z > 3.4 && z < 5 ? GUN_D : METAL_D) : METAL; // machinery
-      if (inBox(u, v, z, -20.5, -17.5, 5, 8, 2.6, 4.6)) return z > 4.1 ? METAL : HANGAR_D;
+      if (Math.abs(h - 12) < 0.65 && Math.abs(v + 9) < 0.65 && u > -15 && u < -6) return GUN_D; // a pipe from the stack to the tanks
+      if (Math.abs(h - 9) < 0.65 && Math.abs(u + 3) < 0.65 && v > -15 && v < -6) return METAL_D; // and between the tanks
+      for (const [cu, cv] of [[-2, -6], [-3, -15.5]] as const) {
+        const k = drum(u, v, z, cu, cv, 4.6, PH + 8, 3);
+        if (k) {
+          if (k.roof) return k.d < 1.2 ? GUN_D : g(HANGAR_D, u, v, z, 0.08);
+          if (Math.abs(h - 5.4) < 0.45) return f.main;
+          if (h < 1) return GUN_D;
+          return mod(k.a * 5 / Math.PI, 1) < 0.08 ? GUN_D : g(mix(HANGAR_D, GUN, 0.4), u, v, z, 0.08);
+        }
+      }
+      // the control house: a block with a row of windows and a fan on its roof
+      if (u >= -23.5 && u <= -15 && v >= -4 && v <= 3.5) {
+        if (h < 8) return wallSkin(u + 15, v - 3.5, h, 0, 0, 0, 8, 37, { win: [3, 7], band: f.main, pitch: 4 });
+        const ac = acUnit(u, v, h, -19.5, -0.5, 8);
+        if (ac) return ac;
+        if (h < 8.6 && (u > -15.6 || v > 2.9 || u < -23 || v < -3.4)) return CONC_L; // the parapet
+      }
+      // machinery and crates on the front of the base
+      if (inBox(u, v, z, -22, -17, 10, 14, PH, PH + 4)) return h > 3.5 ? METAL : u > -17.5 ? (Math.abs(v - 12) < 1 && h > 1 && h < 3 ? GUN_D : METAL_D) : METAL;
+      if (inBox(u, v, z, -6, -2, 15, 18.5, PH, PH + 3)) return h > 2.5 ? (mod(u, 2) < 0.4 ? shade(WOOD, -0.3) : WOOD_L) : Math.abs(mod(u, 2) - 1) < 0.3 ? shade(WOOD, -0.3) : WOOD;
+      const dr = drums(u, v, h, [[-22, 18, f.main], [-20.4, 19.4, GUN], [-21.6, 20.4, RUST], [-1.6, 9, GUN], [-1.4, 11, f.main]]);
+      if (dr) return dr;
+      // the rail round the base's front edges, with a gap at the stair
+      const edgeV = v > 21.4 || Math.abs(u) + Math.abs(v) > 39.4;
+      const edgeU = u > -0.6 && u < 0 && v >= 4;
+      if ((edgeV || edgeU) && h < 2 && !(edgeU && v > 16 && v < 20)) {
+        if (h > 1.5) return CRANE;
+        return mod(edgeU ? v : u, 2.5) < 0.45 ? GUN_D : null;
+      }
     }
-    if (u > -21 && u < -17.5 && v > 17.4 && v < 21) {
-      const step = 2.6 - Math.floor((v - 17.4) / 0.9) * 0.65;
-      if (z < step) return z > step - 0.3 ? METAL : GUN_D; // the stair down
+    // the stair down from the base onto the slab
+    if (u >= 0 && u < 5 && v > 16 && v < 20) {
+      const step = PH - Math.floor(u / 1) * 1;
+      if (z < step) return z > step - 0.3 ? METAL : Math.abs(v - 16.3) < 0.3 || Math.abs(v - 19.7) < 0.3 ? GUN_D : METAL_D;
     }
-    // ---- drums about the edges ----
-    const dr = drums(u, v, z, [
-      [17.5, 9.5, f.main], [19.8, 10.6, GUN], [17.8, 12.1, f.main], [20.6, 13.2, GUN], [18.4, 15, RUST],
-      [-5, 17, GUN], [-3.2, 18.6, f.main], [-21, -6, RUST], [-19.4, -7, GUN],
-      [0.5, -21, GUN], [2.4, -20.2, RUST],
-    ]);
-    if (dr) return dr;
-    // ---- the build pad: rails, a yellow outline and an oily well ----
-    const onPad = u > Pu - 7 && u < Pu + 7 && v > Pv - 5 && v < Pv + 5;
+    // ---- the base itself: walls straight up at the footprint's edge ----
+    if (!inSlab(u, v) && z < PH) {
+      if (z > PH - 0.6) {
+        // its top: concrete decking with joints, and a coping round the edge
+        const e = Math.min(24 - Math.abs(u), 22 - Math.abs(v), (40 - Math.abs(u) - Math.abs(v)) / 1.4, u >= 0 ? 1e9 : v >= 4 ? -u : 1e9);
+        if (e < 0.9) return CONC_L;
+        return mod(u, 6) < 0.4 || mod(v, 6) < 0.4 ? shade(CONC, -0.12) : g(CONC, u, v, z, 0.07);
+      }
+      // the walls: a dark footing, a band of the side's color, panels and vents
+      const along = v > 21 || Math.abs(u) + Math.abs(v) > 39 ? u : v;
+      if (z < 0.8) return grime(CONC_D, along, z, PH, 36);
+      if (Math.abs(z - 3.4) < 0.35) return f.main;
+      if (z > 1.2 && z < 2.6 && Math.abs(mod(along, 9) - 4.5) < 1.2) return mod(z, 0.5) < 0.25 ? GUN_D : GUN; // vents
+      if (mod(along, 4.5) < 0.35) return shade(CONC, -0.14);
+      return grime(g(CONC, u, v, z, 0.06), along, z, PH, 36);
+    }
+    // ---- the slab in front of the door: paving, the build pad and its rails ----
+    const onPad = Math.abs(u - Pu) < 6.5 && Math.abs(v - Pv) < 5.5;
     if (onPad && z < 1.45) {
-      for (const rv of [Pv - 2.6, Pv + 2.6]) {
+      for (const rv of [Pv - 2.8, Pv + 2.8]) {
         if (Math.abs(v - rv) < 0.45 && z > 0.6) return z > 1.15 ? STEEL : GUN_D;
-        if (Math.abs(v - rv) < 0.8 && (Math.abs(u - Pu + 6.2) < 0.7 || Math.abs(u - Pu - 6.2) < 0.7) && z > 0.6) return CONC_L; // the stops
       }
     }
-    // ---- the apron: hex paving with a chamfered edge ----
-    if (z <= 1 && Math.abs(u) <= 23.6 && Math.abs(v) <= 21.6 && Math.abs(u) + Math.abs(v) <= 39) {
+    const dr = drums(u, v, z, [[21, 14, f.main], [22.4, 15.6, GUN], [20.6, 16, f.main], [8.6, 20.4, RUST], [10.2, 21, GUN]]);
+    if (dr) return dr;
+    if (z <= 1) {
       if (z < 0.6) return grime(CONC_D, u + v, z, 1, 35);
       if (onPad) {
-        const e = Math.min(u - (Pu - 7), Pu + 7 - u, v - (Pv - 5), Pv + 5 - v);
+        const e = Math.min(6.5 - Math.abs(u - Pu), 5.5 - Math.abs(v - Pv));
         if (e < 0.9) return CRANE;
         if (e < 1.4) return BLACK;
-        const oil = vnoise(u / 2.5, v / 2.5, 43);
-        return g(oil > 0.62 ? shade(TAR, -0.25) : TAR, u, v, z, 0.08);
+        return g(vnoise(u / 2.5, v / 2.5, 43) > 0.62 ? shade(TAR, -0.25) : TAR, u, v, z, 0.08);
       }
-      const edge = Math.min(23.6 - Math.abs(u), 21.6 - Math.abs(v), (39 - Math.abs(u) - Math.abs(v)) / 1.4);
+      const edge = Math.min(24 - u, 22 - v, (40 - u - v) / 1.4);
       if (edge < 0.8) return CONC_L;
-      const h = hexCell(u, v);
-      if (h.edge < 0.32) return shade(CONC_D, -0.12);
-      const tone = (hash2(h.id, 3, 44) - 0.5) * 0.12 - vnoise(u / 6, v / 6, 45) * 0.12;
+      const hc = hexCell(u, v);
+      if (hc.edge < 0.32) return shade(CONC_D, -0.12);
+      const tone = (hash2(hc.id, 3, 44) - 0.5) * 0.12 - vnoise(u / 6, v / 6, 45) * 0.12;
       return g(shade(mix(CONC, HANGAR_D, 0.35), tone), u, v, z, 0.07);
     }
     return null;
   };
-  return { shape, rx: 24, ry: 22, zmax: 24, fx: [{ x: Tu, y: Tv, z: 22.2 }, { x: Pu, y: Pv, z: 4 }] };
+  return { shape, rx: 24, ry: 22, zmax: 34, fx: [{ x: Tu, y: Tv, z: PH + 23 }, { x: Pu, y: Pv, z: CZ - 4 }] };
 }
 
 /** A design on the table for one building, and what it's called on the design page. */
@@ -2313,7 +2340,7 @@ export const BUILDING_DESIGNS: BuildingDesign[] = [
   {
     kind: 'yard',
     name: 'Works yard',
-    note: 'An open yard on a hex-paved apron: a crane tower swinging a yellow claw over a marked build pad, an arched hangar with a roll-up door, cooling fins, stacks and tanks behind.',
+    note: 'A works yard built up on a raised concrete base: a crane tower swinging a yellow claw out over the build pad in front of an arched hangar, with a control house, tanks, cooling fins and stacks behind. The slab in front of the hangar door is the only part at ground level.',
     shape: worksYardShape,
   },
 ];
