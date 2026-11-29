@@ -1,0 +1,45 @@
+/* The design lab: a picker in the header, the picked building big, then the
+   whole set of buildings twice (current and new). */
+#top .pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+#top select {
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 4px 6px;
+}
+
+/* (the canvases here are sized in script, not by --w and --h) */
+.strip canvas,
+.lineup canvas {
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 48px);
+}
+
+.lineup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 2px solid var(--edge);
+}
+
+.lineup figure.picked canvas {
+  outline: 2px solid #9dff9d;
+  outline-offset: 1px;
+}
+
+.lineup figure.picked figcaption {
+  color: #9dff9d;
+}

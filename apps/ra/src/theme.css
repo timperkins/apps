@@ -80,6 +80,7 @@ body {
 #setReset,
 #unitsLink,
 #uiLink,
+#designLink,
 #audioLink,
 #toolbar button,
 #selBar button,
@@ -114,6 +115,7 @@ body {
   #setReset:hover,
   #unitsLink:hover,
   #uiLink:hover,
+  #designLink:hover,
   #audioLink:hover,
   #toolbar button:hover,
   #selBar button:hover:not(:disabled),
@@ -354,6 +356,7 @@ body {
 #setReset,
 #unitsLink,
 #uiLink,
+#designLink,
 #audioLink {
   padding: 4px 22px 4px 6px;
 }
