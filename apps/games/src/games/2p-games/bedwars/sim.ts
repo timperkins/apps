@@ -1,0 +1,770 @@
+// Bed Wars rules. The host's computer runs this. Friends walk their own player around and send the host
+// where they are and what they did; the host checks it, keeps health, items, beds and spawners, runs the
+// bots, and sends everyone what changed.
+import {
+  B, EYE, GROUND, PH, PW, TEAMS, VOID_Y, World, base, bedTeam, body, breakTime, burns, dirOf, isBed, local, overlaps, rayBody, step, wool, type Body,
+} from './world';
+
+export type Res = 'iron' | 'gold' | 'diamond' | 'emerald';
+export const RES: Res[] = ['iron', 'gold', 'diamond', 'emerald'];
+export const RES_ICON: Record<Res, string> = { iron: '⬜', gold: '🟨', diamond: '💎', emerald: '🟩' };
+
+export type ItemId = 'wool' | 'wood' | 'obsidian' | 'tnt' | 'apple' | 'arrow' | 'bow' | 'axe' | 'sword1' | 'sword2' | 'sword3' | 'flint';
+export const ITEM: Record<ItemId, { name: string; icon: string; stack: number; block?: boolean; dmg?: number }> = {
+  wool: { name: 'Wool', icon: '🧶', stack: 64, block: true },
+  wood: { name: 'Wood', icon: '🪵', stack: 64, block: true },
+  obsidian: { name: 'Obsidian', icon: '⬛', stack: 64, block: true },
+  tnt: { name: 'TNT', icon: '🧨', stack: 16, block: true },
+  apple: { name: 'Golden apple', icon: '🍏', stack: 16 },
+  arrow: { name: 'Arrows', icon: '➶', stack: 64 },
+  bow: { name: 'Bow', icon: '🏹', stack: 1 },
+  axe: { name: 'Axe', icon: '🪓', stack: 1 },
+  sword1: { name: 'Wood sword', icon: '🗡️', stack: 1, dmg: 4 },
+  sword2: { name: 'Stone sword', icon: '🗡️', stack: 1, dmg: 6 },
+  sword3: { name: 'Diamond sword', icon: '🗡️', stack: 1, dmg: 8.5 },
+  flint: { name: 'Flint & steel', icon: '🔥', stack: 1 },
+};
+export const ITEM_IDS = Object.keys(ITEM) as ItemId[];
+export const blockOf = (id: ItemId, team: number): B =>
+  id === 'wool' ? wool(team) : id === 'wood' ? B.WOOD : id === 'obsidian' ? B.OBSIDIAN : id === 'tnt' ? B.TNT : B.AIR;
+
+export type Upgrade = 'protection' | 'sharpness' | 'knockback';
+export interface Offer { id: string; name: string; icon: string; what: string; cost: number; res: Res; item?: ItemId; n?: number; armor?: true; up?: Upgrade }
+export const SHOPS: Record<'iron' | 'diamond', { title: string; offers: Offer[] }> = {
+  iron: {
+    title: 'Iron & Gold Shop',
+    offers: [
+      { id: 'wood', name: 'Wood ×2', icon: '🪵', what: 'Takes longer to break than wool, unless you have an axe.', cost: 6, res: 'iron', item: 'wood', n: 2 },
+      { id: 'wool', name: 'Wool ×8', icon: '🧶', what: 'Easy to get. Great for bridges and towers.', cost: 2, res: 'iron', item: 'wool', n: 8 },
+      { id: 'axe', name: 'Axe', icon: '🪓', what: 'Breaks wood faster.', cost: 8, res: 'iron', item: 'axe', n: 1 },
+      { id: 'sword1', name: 'Wood sword', icon: '🗡️', what: 'Does 4 damage (2 hearts).', cost: 5, res: 'iron', item: 'sword1', n: 1 },
+      { id: 'sword2', name: 'Stone sword', icon: '🗡️', what: 'Does 6 damage (3 hearts).', cost: 12, res: 'iron', item: 'sword2', n: 1 },
+      { id: 'bow', name: 'Bow', icon: '🏹', what: 'Shoots arrows and does 5 damage. Hold and let go of right click.', cost: 3, res: 'gold', item: 'bow', n: 1 },
+      { id: 'arrow', name: 'Arrows ×6', icon: '➶', what: 'For your bow.', cost: 2, res: 'gold', item: 'arrow', n: 6 },
+      { id: 'tnt', name: 'TNT', icon: '🧨', what: 'Place it, then light it with flint & steel. Boom!', cost: 5, res: 'gold', item: 'tnt', n: 1 },
+      { id: 'apple', name: 'Golden apple', icon: '🍏', what: 'Heals 4 hearts. Press E to eat.', cost: 3, res: 'gold', item: 'apple', n: 1 },
+      { id: 'flint', name: 'Flint & steel', icon: '🔥', what: 'Lights stuff on fire (and lights TNT).', cost: 5, res: 'gold', item: 'flint', n: 1 },
+    ],
+  },
+  diamond: {
+    title: 'Diamond & Emerald Shop',
+    offers: [
+      { id: 'armor', name: 'Diamond armor', icon: '🛡️', what: 'You take 40% less damage. You keep it when you respawn.', cost: 20, res: 'diamond', armor: true },
+      { id: 'sword3', name: 'Diamond sword', icon: '🗡️', what: 'Does 8.5 damage.', cost: 5, res: 'diamond', item: 'sword3', n: 1 },
+      { id: 'obsidian', name: 'Obsidian', icon: '⬛', what: 'Very slow to break. Protect your bed!', cost: 4, res: 'diamond', item: 'obsidian', n: 1 },
+      { id: 'protection', name: 'Protection', icon: '🔰', what: 'Your whole team takes 20% less damage, forever.', cost: 6, res: 'emerald', up: 'protection' },
+      { id: 'sharpness', name: 'Sharpness', icon: '⚔️', what: 'Your whole team does 50% more damage, forever.', cost: 12, res: 'emerald', up: 'sharpness' },
+      { id: 'knockback', name: 'Knockback', icon: '💥', what: 'Your whole team knocks enemies back 70% farther, forever.', cost: 8, res: 'emerald', up: 'knockback' },
+    ],
+  },
+};
+export const OFFERS = new Map([...SHOPS.iron.offers, ...SHOPS.diamond.offers].map((o) => [o.id, o]));
+
+export const MAX_HP = 20; // 10 hearts
+export const HOTBAR = 10, BAG = 30, SLOTS = HOTBAR + BAG;
+export const RESPAWN = 5;
+export const REACH = 4.5;
+const SPAWN_EVERY: Record<'iron' | 'gold' | 'diamond' | 'emerald', number> = { iron: 1, gold: 5, diamond: 20, emerald: 40 };
+const GROUND_CAP: Record<Res, number> = { iron: 48, gold: 12, diamond: 4, emerald: 2 };
+
+export type Slot = { id: ItemId; n: number } | null;
+
+export interface SimPlayer {
+  slot: number; name: string; bot: boolean; team: number;
+  b: Body; yaw: number; pitch: number; held: number; life: number;
+  hp: number; alive: boolean; out: boolean; respawnAt: number; joined: boolean;
+  inv: Slot[]; res: Record<Res, number>; armor: boolean;
+  hitCd: number; lastBy: number; lastByAt: number; kills: number; finals: number; beds: number;
+  dirty: boolean; fireT: number;
+  ai?: Bot;
+}
+interface Bot { mode: 'farm' | 'go' | 'fight'; until: number; target: number; stuck: number; side: number; sideT: number; brk: number; brkCell: string; lastX: number; lastZ: number; think: number }
+interface Drop { id: number; k: Res; x: number; y: number; z: number; n: number; src: number }
+interface Arrow { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: number; dmg: number; life: number }
+interface Lit { id: number; x: number; y: number; z: number; t: number; owner: number }
+
+// ---------- what goes over the network ----------
+export type PlayerView = [slot: number, team: number, x: number, y: number, z: number, yaw: number, pitch: number, held: number, flags: number, hp: number];
+export interface Snap {
+  t: 'S'; phase: Phase; time: number; dia: number; em: number;
+  ps: PlayerView[];
+  drops: [number, number, number, number, number, number][]; // id, res index, x, y, z, n
+  arrows: [number, number, number, number, number, number][];
+  lit: [number, number, number, number, number][]; // id, x, y, z, fuse
+  fire: number[]; // packed x, y, z triples
+  beds: boolean[]; ups: number[]; // per team bitmask of upgrades
+  teams: boolean[]; // teams in the game
+  score: [number, number, number, number, number][]; // slot, kills, finals, beds, out
+  winner: number;
+}
+export type Phase = 'wait' | 'play' | 'over';
+export interface Me { t: 'me'; inv: Slot[]; res: Record<Res, number>; hp: number; armor: boolean; alive: boolean; out: boolean; respawn: number; team: number }
+export type ToFriend =
+  | Snap | Me
+  | { t: 'B'; l: [number, number, number, number, number][] } // x, y, z, block, placed
+  | { t: 'tp'; x: number; y: number; z: number; life: number; yaw?: number }
+  | { t: 'kb'; x: number; y: number; z: number }
+  | { t: 'say'; m: string; c?: number }
+  | { t: 'snd'; s: string; x: number; y: number; z: number }
+  | { t: 'err'; m: string };
+export type Action =
+  | { t: 'p'; x: number; y: number; z: number; yw: number; pt: number; h: number; l: number }
+  | { t: 'team'; team: number }
+  | { t: 'place'; x: number; y: number; z: number; s: number }
+  | { t: 'break'; x: number; y: number; z: number }
+  | { t: 'hit'; target: number }
+  | { t: 'shoot'; dx: number; dy: number; dz: number; pw: number }
+  | { t: 'eat' }
+  | { t: 'buy'; id: string }
+  | { t: 'swap'; a: number; b: number }
+  | { t: 'light'; x: number; y: number; z: number };
+
+export const FLAG = { alive: 1, armor: 2, out: 4, bot: 8 } as const;
+export const UP_BIT: Record<Upgrade, number> = { protection: 1, sharpness: 2, knockback: 4 };
+export const HELD_IDS: (ItemId | null)[] = [null, ...ITEM_IDS];
+
+/** Output from the sim: who gets what. slot -1 means everyone. */
+export type Out = (slot: number, m: ToFriend) => void;
+
+export class Sim {
+  w: World;
+  players = new Map<number, SimPlayer>();
+  phase: Phase = 'wait';
+  time = 0;
+  winner = -1;
+  bedsUp = [true, true, true, true];
+  ups = [0, 0, 0, 0];
+  inGame = [false, false, false, false];
+  drops: Drop[] = [];
+  arrows: Arrow[] = [];
+  lit: Lit[] = [];
+  fire = new Map<string, { x: number; y: number; z: number; t: number; owner: number }>();
+  /** Every block changed since the map was made, for friends who join late. */
+  changes = new Map<number, [number, number, number, number, number]>();
+  private timers = { iron: 0, gold: 0, diamond: 0, emerald: 0 };
+  private nid = 1;
+  private pending: [number, number, number, number, number][] = [];
+
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out) {
+    this.w = new World(seed);
+    players.forEach((p) => this.addPlayer(p));
+  }
+
+  addPlayer(p: { slot: number; name: string; bot: boolean }) {
+    const at = this.w.lobbySpawn(this.players.size);
+    const sp: SimPlayer = {
+      slot: p.slot, name: p.name, bot: p.bot, team: -1,
+      b: body(at.x, at.y, at.z), yaw: 0, pitch: 0, held: 0, life: 1,
+      hp: MAX_HP, alive: true, out: false, respawnAt: 0, joined: true,
+      inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, armor: false,
+      hitCd: 0, lastBy: -1, lastByAt: -99, kills: 0, finals: 0, beds: 0, dirty: true, fireT: 0,
+    };
+    if (p.bot) sp.ai = { mode: 'farm', until: 0, target: -1, stuck: 0, side: 0, sideT: 0, brk: 0, brkCell: '', lastX: 0, lastZ: 0, think: 0 };
+    if (this.phase !== 'wait') {
+      // joined late: watch from above until the next game
+      sp.alive = false; sp.out = true;
+      const b = base(0);
+      sp.b.x = b.x; sp.b.y = GROUND + 18; sp.b.z = b.z;
+    }
+    this.players.set(p.slot, sp);
+    this.out(p.slot, { t: 'tp', x: sp.b.x, y: sp.b.y, z: sp.b.z, life: sp.life });
+    if (this.changes.size) this.out(p.slot, { t: 'B', l: [...this.changes.values()] });
+    return sp;
+  }
+  removePlayer(slot: number) {
+    const p = this.players.get(slot);
+    if (!p) return;
+    this.say(`${p.name} left.`);
+    this.players.delete(slot);
+    this.checkWin();
+  }
+
+  private say(m: string, c?: number) { this.out(-1, { t: 'say', m, c }); }
+  private snd(s: string, x: number, y: number, z: number) { this.out(-1, { t: 'snd', s, x, y, z }); }
+  private err(slot: number, m: string) { this.out(slot, { t: 'err', m }); }
+
+  private setBlock(x: number, y: number, z: number, b: number, placed: boolean) {
+    this.w.set(x, y, z, b, placed);
+    const e: [number, number, number, number, number] = [x, y, z, b, placed ? 1 : 0];
+    this.changes.set(this.w.idx(x, y, z), e);
+    this.pending.push(e);
+  }
+
+  // ---------- starting ----------
+  setTeam(slot: number, team: number) {
+    const p = this.players.get(slot);
+    if (!p || this.phase !== 'wait' || team < 0 || team > 3) return;
+    if (p.team === team) return;
+    const n = [...this.players.values()].filter((q) => q.team === team).length;
+    if (n >= 2) { this.err(slot, `${TEAMS[team].name} team is full (2 players).`); return; }
+    p.team = team;
+    this.say(`${p.name} joined ${TEAMS[team].name} team.`, team);
+    this.out(slot, { t: 'snd', s: 'pick', x: p.b.x, y: p.b.y, z: p.b.z });
+  }
+
+  canStart() { return this.phase === 'wait' && this.players.size > 0; }
+
+  start() {
+    if (this.phase !== 'wait') return;
+    // anyone without a team (and every bot that didn't pick) goes to the emptiest team
+    const count = (t: number) => [...this.players.values()].filter((q) => q.team === t).length;
+    const list = [...this.players.values()].sort((a, b) => Number(a.bot) - Number(b.bot));
+    for (const p of list) {
+      if (p.team >= 0) continue;
+      let best = 0;
+      for (let t = 1; t < 4; t++) if (count(t) < count(best)) best = t;
+      p.team = best;
+    }
+    for (const p of this.players.values()) this.inGame[p.team] = true;
+    // empty bases lose their beds
+    for (let t = 0; t < 4; t++) if (!this.inGame[t]) {
+      this.bedsUp[t] = false;
+      for (const [x, y, z] of this.w.beds[t].cells) this.setBlock(x, y, z, B.AIR, false);
+    }
+    this.phase = 'play';
+    this.w.clearLobby();
+    this.timers = { iron: 0, gold: 0, diamond: 0, emerald: 0 };
+    for (const p of this.players.values()) {
+      p.inv = Array(SLOTS).fill(null);
+      p.res = { iron: 0, gold: 0, diamond: 0, emerald: 0 };
+      this.spawn(p);
+    }
+    this.say('Bed Wars! Protect your bed and break theirs.');
+    this.out(-1, { t: 'snd', s: 'horn', x: 0, y: 0, z: 0 });
+  }
+
+  private spawn(p: SimPlayer) {
+    const at = this.w.spawnPoint(p.team);
+    const off = (p.slot % 2) ? 0.6 : -0.6;
+    const b = base(p.team);
+    p.b = body(at.x + b.rx * off, at.y, at.z + b.rz * off);
+    // face the middle
+    p.yaw = Math.atan2(-b.fx, -b.fz);
+    p.hp = MAX_HP; p.alive = true; p.life++; p.dirty = true; p.fireT = 0;
+    this.out(p.slot, { t: 'tp', x: p.b.x, y: p.b.y, z: p.b.z, life: p.life, yaw: p.yaw });
+  }
+
+  // ---------- actions from players ----------
+  act(slot: number, a: Action) {
+    const p = this.players.get(slot);
+    if (!p) return;
+    switch (a.t) {
+      case 'p':
+        if (a.l !== p.life || !p.alive) return;
+        if (![a.x, a.y, a.z, a.yw, a.pt].every(Number.isFinite)) return;
+        p.b.x = a.x; p.b.y = a.y; p.b.z = a.z; p.yaw = a.yw; p.pitch = a.pt; p.held = Math.max(0, Math.min(HOTBAR - 1, a.h | 0));
+        return;
+      case 'team': this.setTeam(slot, a.team); return;
+      case 'place': this.place(p, a.x | 0, a.y | 0, a.z | 0, a.s | 0); return;
+      case 'break': this.breakAt(p, a.x | 0, a.y | 0, a.z | 0); return;
+      case 'hit': { const o = this.players.get(a.target); if (o) this.hit(p, o); return; }
+      case 'shoot': this.shoot(p, a.dx, a.dy, a.dz, a.pw); return;
+      case 'eat': this.eat(p); return;
+      case 'buy': this.buy(p, a.id); return;
+      case 'swap': {
+        const i = a.a | 0, j = a.b | 0;
+        if (i < 0 || j < 0 || i >= SLOTS || j >= SLOTS) return;
+        const x = p.inv[i], y = p.inv[j];
+        if (x && y && x.id === y.id && i !== j) {
+          const room = ITEM[x.id].stack - y.n, mv = Math.min(room, x.n);
+          y.n += mv; x.n -= mv;
+          if (!x.n) p.inv[i] = null;
+        } else { p.inv[i] = y; p.inv[j] = x; }
+        p.dirty = true;
+        return;
+      }
+      case 'light': this.light(p, a.x | 0, a.y | 0, a.z | 0); return;
+    }
+  }
+
+  private playing(p: SimPlayer) { return this.phase === 'play' && p.alive && !p.out; }
+  private eyeDist(p: SimPlayer, x: number, y: number, z: number) { return Math.hypot(x - p.b.x, y - (p.b.y + EYE), z - p.b.z); }
+
+  private place(p: SimPlayer, x: number, y: number, z: number, s: number) {
+    const fix = () => this.out(p.slot, { t: 'B', l: [[x, y, z, this.w.get(x, y, z), this.w.isPlaced(x, y, z) ? 1 : 0]] });
+    const it = p.inv[s];
+    if (!this.playing(p) && this.phase !== 'wait') { fix(); return; }
+    if (!it || !ITEM[it.id].block || this.phase !== 'play') { fix(); return; }
+    if (!this.w.in(x, y, z) || this.w.get(x, y, z) !== B.AIR || this.eyeDist(p, x + 0.5, y + 0.5, z + 0.5) > REACH + 1.5) { fix(); return; }
+    if (y > GROUND + 22) { fix(); this.err(p.slot, 'You can’t build that high.'); return; }
+    for (const o of this.players.values()) if (o.alive && overlaps(x, y, z, o.b.x, o.b.y, o.b.z)) { fix(); return; }
+    // keep the spawners clear
+    for (const sp of this.w.spawners) if (Math.abs(sp.x - 0.5 - x) < 1 && Math.abs(sp.z - 0.5 - z) < 1 && y === sp.y) { fix(); return; }
+    this.setBlock(x, y, z, blockOf(it.id, p.team), true);
+    it.n--; if (it.n <= 0) p.inv[s] = null;
+    p.dirty = true;
+  }
+
+  private breakAt(p: SimPlayer, x: number, y: number, z: number) {
+    if (!this.playing(p)) return;
+    const b = this.w.get(x, y, z);
+    if (b === B.AIR || this.eyeDist(p, x + 0.5, y + 0.5, z + 0.5) > REACH + 1.5) return;
+    if (isBed(b)) { this.breakBed(p, bedTeam(b)); return; }
+    if (!this.w.isPlaced(x, y, z)) { this.out(p.slot, { t: 'B', l: [[x, y, z, b, 0]] }); return; }
+    this.setBlock(x, y, z, B.AIR, false);
+    this.snd('break', x, y, z);
+  }
+
+  private breakBed(p: SimPlayer, team: number) {
+    if (team === p.team) { this.err(p.slot, 'That’s your own bed! Protect it.'); for (const [x, y, z] of this.w.beds[team].cells) this.out(p.slot, { t: 'B', l: [[x, y, z, B.BED0 + team, 0]] }); return; }
+    if (!this.bedsUp[team]) return;
+    this.bedsUp[team] = false;
+    for (const [x, y, z] of this.w.beds[team].cells) this.setBlock(x, y, z, B.AIR, false);
+    p.beds++;
+    this.say(`🛏️ ${TEAMS[team].name} team’s bed was broken by ${p.name}! No more respawning for them.`, team);
+    this.out(-1, { t: 'snd', s: 'heart', x: 0, y: 0, z: 0 });
+  }
+
+  private weaponDmg(p: SimPlayer) {
+    const it = p.inv[p.held];
+    let d = it && ITEM[it.id].dmg ? ITEM[it.id].dmg! : 1;
+    if (this.ups[p.team] & UP_BIT.sharpness) d *= 1.5;
+    return d;
+  }
+
+  private hit(p: SimPlayer, o: SimPlayer) {
+    if (!this.playing(p) || !this.playing(o) || o.team === p.team || p.hitCd > 0) return;
+    if (Math.hypot(o.b.x - p.b.x, o.b.y - p.b.y, o.b.z - p.b.z) > REACH + 1) return;
+    p.hitCd = 0.38;
+    const dx = o.b.x - p.b.x, dz = o.b.z - p.b.z, d = Math.hypot(dx, dz) || 1;
+    const kb = (this.ups[p.team] & UP_BIT.knockback) ? 1.7 : 1;
+    this.hurt(o, this.weaponDmg(p), p, { x: dx / d * 7 * kb, y: 5.5, z: dz / d * 7 * kb });
+  }
+
+  private hurt(o: SimPlayer, dmg: number, by: SimPlayer | null, kb?: { x: number; y: number; z: number }) {
+    if (!this.playing(o)) return;
+    if (o.armor) dmg *= 0.6;
+    if (this.ups[o.team] & UP_BIT.protection) dmg *= 0.8;
+    o.hp = Math.max(0, o.hp - dmg);
+    o.dirty = true;
+    if (by && by !== o) { o.lastBy = by.slot; o.lastByAt = this.time; }
+    this.snd('hit', o.b.x, o.b.y + 1, o.b.z);
+    if (kb) {
+      if (o.bot) { o.b.kx += kb.x; o.b.kz += kb.z; o.b.vy = Math.max(o.b.vy, kb.y); o.b.ground = false; }
+      else this.out(o.slot, { t: 'kb', ...kb });
+    }
+    if (o.hp <= 0) this.die(o, by ? 'killed' : 'hurt');
+  }
+
+  private die(o: SimPlayer, how: 'killed' | 'void' | 'hurt') {
+    if (!o.alive) return;
+    o.alive = false; o.hp = 0; o.dirty = true;
+    const killer = o.lastByAt > this.time - 10 ? this.players.get(o.lastBy) : undefined;
+    const final = !this.bedsUp[o.team];
+    if (killer && killer !== o) {
+      killer.kills++; if (final) killer.finals++;
+      for (const r of RES) killer.res[r] += o.res[r];
+      killer.dirty = true;
+      this.say(`${how === 'void' ? '🕳️' : '⚔️'} ${killer.name} ${how === 'void' ? 'knocked' : 'beat'} ${o.name}${how === 'void' ? ' into the void' : ''}!${final ? ' FINAL KILL!' : ''}`, killer.team);
+    } else this.say(`${how === 'void' ? '🕳️' : '💀'} ${o.name} ${how === 'void' ? 'fell into the void' : 'died'}.${final ? ' FINAL KILL!' : ''}`, o.team);
+    o.res = { iron: 0, gold: 0, diamond: 0, emerald: 0 };
+    // keep tools and weapons, lose blocks and things you use up
+    o.inv = o.inv.map((s) => s && ['bow', 'axe', 'sword1', 'sword2', 'sword3', 'flint'].includes(s.id) ? s : null);
+    o.lastBy = -1;
+    if (final) { o.out = true; this.say(`${o.name} is out!`, o.team); }
+    else o.respawnAt = this.time + RESPAWN;
+    // watch from above the base
+    const b = base(o.team);
+    o.life++;
+    o.b = body(b.x, GROUND + 14, b.z);
+    this.out(o.slot, { t: 'tp', x: o.b.x, y: o.b.y, z: o.b.z, life: o.life });
+    this.checkWin();
+  }
+
+  private checkWin() {
+    if (this.phase !== 'play') return;
+    const started = this.inGame.filter(Boolean).length;
+    const alive = [0, 1, 2, 3].filter((t) => this.inGame[t] && [...this.players.values()].some((p) => p.team === t && !p.out));
+    if (started >= 2 ? alive.length <= 1 : alive.length === 0) {
+      this.phase = 'over';
+      this.winner = alive.length ? alive[0] : -1;
+      this.say(this.winner >= 0 ? `🏆 ${TEAMS[this.winner].name} team wins!` : 'Game over!', this.winner);
+    }
+  }
+
+  private shoot(p: SimPlayer, dx: number, dy: number, dz: number, pw: number) {
+    if (!this.playing(p)) return;
+    const it = p.inv[p.held];
+    if (!it || it.id !== 'bow') return;
+    const ai = p.inv.findIndex((s) => s?.id === 'arrow');
+    if (ai < 0) { this.err(p.slot, 'No arrows! Buy some at the Iron & Gold Shop.'); return; }
+    const a = p.inv[ai]!; a.n--; if (!a.n) p.inv[ai] = null;
+    p.dirty = true;
+    const m = Math.hypot(dx, dy, dz) || 1;
+    pw = Math.max(0.15, Math.min(1, +pw || 0));
+    const v = 12 + 30 * pw;
+    this.arrows.push({ id: this.nid++, x: p.b.x, y: p.b.y + EYE - 0.1, z: p.b.z, vx: dx / m * v, vy: dy / m * v, vz: dz / m * v, owner: p.slot, dmg: 5 * pw, life: 5 });
+    this.snd('bow', p.b.x, p.b.y + 1, p.b.z);
+  }
+
+  private eat(p: SimPlayer) {
+    if (!this.playing(p)) return;
+    const i = p.inv.findIndex((s) => s?.id === 'apple');
+    if (i < 0) { this.err(p.slot, 'You don’t have a golden apple. Buy one at the Iron & Gold Shop.'); return; }
+    if (p.hp >= MAX_HP) { this.err(p.slot, 'You’re already at full health.'); return; }
+    const s = p.inv[i]!; s.n--; if (!s.n) p.inv[i] = null;
+    p.hp = Math.min(MAX_HP, p.hp + 8);
+    p.dirty = true;
+    this.out(p.slot, { t: 'snd', s: 'eat', x: p.b.x, y: p.b.y, z: p.b.z });
+  }
+
+  private nearShop(p: SimPlayer, shop: 'iron' | 'diamond') {
+    return this.w.villagers.some((v) => v.shop === shop && Math.hypot(v.x - p.b.x, v.z - p.b.z) < 5 && Math.abs(v.y - p.b.y) < 3);
+  }
+
+  give(p: SimPlayer, id: ItemId, n: number): boolean {
+    const st = ITEM[id].stack;
+    // check room first
+    let room = 0;
+    for (const s of p.inv) room += !s ? st : s.id === id ? st - s.n : 0;
+    if (room < n) return false;
+    for (let i = 0; i < SLOTS && n > 0; i++) { const s = p.inv[i]; if (s && s.id === id && s.n < st) { const m = Math.min(n, st - s.n); s.n += m; n -= m; } }
+    for (let i = 0; i < SLOTS && n > 0; i++) if (!p.inv[i]) { const m = Math.min(n, st); p.inv[i] = { id, n: m }; n -= m; }
+    p.dirty = true;
+    return true;
+  }
+
+  buy(p: SimPlayer, id: string) {
+    const o = OFFERS.get(id);
+    if (!o || !this.playing(p)) return;
+    const shop = SHOPS.iron.offers.includes(o) ? 'iron' : 'diamond';
+    if (!p.bot && !this.nearShop(p, shop)) { this.err(p.slot, 'Walk up to a shopkeeper first.'); return; }
+    if (p.res[o.res] < o.cost) { this.err(p.slot, `You need ${o.cost} ${o.res}.`); return; }
+    if (o.armor) {
+      if (p.armor) { this.err(p.slot, 'You already have diamond armor.'); return; }
+      p.armor = true;
+    } else if (o.up) {
+      if (this.ups[p.team] & UP_BIT[o.up]) { this.err(p.slot, `Your team already has ${o.name}.`); return; }
+      this.ups[p.team] |= UP_BIT[o.up];
+      this.say(`${p.name} got ${o.name} for ${TEAMS[p.team].name} team!`, p.team);
+    } else if (o.item) {
+      // a better sword replaces the old one
+      const tier = (x: ItemId) => x === 'sword1' ? 1 : x === 'sword2' ? 2 : x === 'sword3' ? 3 : 0;
+      if (tier(o.item)) {
+        const have = Math.max(0, ...p.inv.map((s) => s ? tier(s.id) : 0));
+        if (have >= tier(o.item)) { this.err(p.slot, 'You already have a sword that good.'); return; }
+        const old = p.inv.findIndex((s) => s && tier(s.id));
+        if (old >= 0) { p.inv[old] = { id: o.item, n: 1 }; p.res[o.res] -= o.cost; p.dirty = true; this.out(p.slot, { t: 'snd', s: 'coin', x: 0, y: 0, z: 0 }); return; }
+      }
+      if ((o.item === 'bow' || o.item === 'axe' || o.item === 'flint') && p.inv.some((s) => s?.id === o.item)) { this.err(p.slot, `You already have a ${o.name.toLowerCase()}.`); return; }
+      if (!this.give(p, o.item, o.n ?? 1)) { this.err(p.slot, 'Your inventory is full.'); return; }
+    }
+    p.res[o.res] -= o.cost;
+    p.dirty = true;
+    this.out(p.slot, { t: 'snd', s: 'coin', x: 0, y: 0, z: 0 });
+  }
+
+  private light(p: SimPlayer, x: number, y: number, z: number) {
+    if (!this.playing(p)) return;
+    const it = p.inv[p.held];
+    if (!it || it.id !== 'flint') return;
+    if (this.eyeDist(p, x + 0.5, y + 0.5, z + 0.5) > REACH + 1.5) return;
+    const b = this.w.get(x, y, z);
+    if (b === B.TNT) { this.lightTnt(x, y, z, p.slot); return; }
+    if (burns(b) && this.w.isPlaced(x, y, z)) this.ignite(x, y, z, p.slot);
+    else if (b !== B.AIR && this.w.get(x, y + 1, z) === B.AIR) this.ignite(x, y + 1, z, p.slot);
+    this.snd('burn', x, y, z);
+  }
+  private lightTnt(x: number, y: number, z: number, owner: number) {
+    this.setBlock(x, y, z, B.AIR, false);
+    this.lit.push({ id: this.nid++, x: x + 0.5, y, z: z + 0.5, t: 2.5, owner });
+    this.snd('burn', x, y, z);
+  }
+  private ignite(x: number, y: number, z: number, owner: number) {
+    const k = `${x},${y},${z}`;
+    if (!this.fire.has(k)) this.fire.set(k, { x, y, z, t: 3 + Math.random() * 1.5, owner });
+  }
+
+  private explode(l: Lit) {
+    this.snd('boom', l.x, l.y, l.z);
+    const R = 3.5;
+    for (let x = Math.floor(l.x - R); x <= l.x + R; x++) for (let y = Math.floor(l.y - R); y <= l.y + R; y++) for (let z = Math.floor(l.z - R); z <= l.z + R; z++) {
+      if (Math.hypot(x + 0.5 - l.x, y + 0.5 - l.y, z + 0.5 - l.z) > R) continue;
+      const b = this.w.get(x, y, z);
+      if (b === B.TNT) { this.lightTnt(x, y, z, l.owner); continue; }
+      if (isBed(b)) { const o = this.players.get(l.owner); if (o && bedTeam(b) !== o.team) this.breakBed(o, bedTeam(b)); continue; }
+      if (b !== B.AIR && b !== B.OBSIDIAN && this.w.isPlaced(x, y, z)) this.setBlock(x, y, z, B.AIR, false);
+    }
+    const by = this.players.get(l.owner) ?? null;
+    for (const o of this.players.values()) {
+      const d = Math.hypot(o.b.x - l.x, o.b.y + 0.9 - l.y, o.b.z - l.z);
+      if (d > 5 || !this.playing(o)) continue;
+      const dx = o.b.x - l.x, dz = o.b.z - l.z, m = Math.hypot(dx, dz) || 1;
+      const f = 1 - d / 5;
+      this.hurt(o, 9 * f + 1, by && by.team !== o.team ? by : null, { x: dx / m * 12 * f, y: 8 * f + 2, z: dz / m * 12 * f });
+    }
+  }
+
+  // ---------- the clock ----------
+  update(dt: number) {
+    this.time += dt;
+    if (this.phase === 'play') {
+      this.spawners(dt);
+      this.stepArrows(dt);
+      this.stepFire(dt);
+      for (const l of this.lit) { l.t -= dt; }
+      const boom = this.lit.filter((l) => l.t <= 0);
+      this.lit = this.lit.filter((l) => l.t > 0);
+      boom.forEach((l) => this.explode(l));
+    }
+    for (const p of this.players.values()) {
+      p.hitCd -= dt;
+      if (this.phase === 'wait' && p.bot) continue;
+      if (p.bot) this.stepBot(p, dt);
+      if (this.phase === 'wait') {
+        // fell off the waiting platform: back up you go
+        if (p.b.y < GROUND + 10) { const at = this.w.lobbySpawn(p.slot); p.b = body(at.x, at.y, at.z); p.life++; this.out(p.slot, { t: 'tp', x: at.x, y: at.y, z: at.z, life: p.life }); }
+        continue;
+      }
+      if (this.phase !== 'play') continue;
+      if (!p.alive) {
+        if (!p.out && this.time >= p.respawnAt) this.spawn(p);
+        continue;
+      }
+      if (p.b.y < VOID_Y) { this.die(p, 'void'); continue; }
+      // pick up what's lying around
+      for (const d of this.drops) {
+        if (d.n > 0 && Math.abs(d.x - p.b.x) < 1.4 && Math.abs(d.z - p.b.z) < 1.4 && d.y > p.b.y - 1 && d.y < p.b.y + 2.2) {
+          p.res[d.k] += d.n; d.n = 0; p.dirty = true;
+          this.out(p.slot, { t: 'snd', s: 'coin', x: 0, y: 0, z: 0 });
+        }
+      }
+      // standing in fire hurts
+      p.fireT -= dt;
+      if (p.fireT <= 0) for (const f of this.fire.values()) {
+        if (Math.abs(f.x + 0.5 - p.b.x) < 1 && Math.abs(f.z + 0.5 - p.b.z) < 1 && f.y >= Math.floor(p.b.y) - 1 && f.y <= p.b.y + 1.8) {
+          p.fireT = 0.8;
+          const by = this.players.get(f.owner);
+          this.hurt(p, 1, by && by.team !== p.team ? by : null);
+          break;
+        }
+      }
+    }
+    this.drops = this.drops.filter((d) => d.n > 0);
+  }
+
+  private spawners(dt: number) {
+    const tm = this.timers;
+    tm.iron += dt; tm.gold += dt; tm.diamond += dt; tm.emerald += dt;
+    const drop = (k: Res, sp: { x: number; y: number; z: number }, src: number) => {
+      let d = this.drops.find((x) => x.src === src && x.k === k);
+      if (!d) { const off = k === 'gold' ? 0.4 : 0; d = { id: this.nid++, k, x: sp.x + off, y: sp.y + 0.2, z: sp.z + off, n: 0, src }; this.drops.push(d); }
+      if (d.n < GROUND_CAP[k]) d.n++;
+    };
+    this.w.spawners.forEach((sp, i) => {
+      if (sp.kind === 'iron') {
+        if (!this.inGame[sp.team]) return;
+        if (tm.iron >= SPAWN_EVERY.iron) drop('iron', sp, i);
+        if (tm.gold >= SPAWN_EVERY.gold) drop('gold', sp, i);
+      } else if (sp.kind === 'diamond' && tm.diamond >= SPAWN_EVERY.diamond) drop('diamond', sp, i);
+      else if (sp.kind === 'emerald' && tm.emerald >= SPAWN_EVERY.emerald) drop('emerald', sp, i);
+    });
+    if (tm.iron >= SPAWN_EVERY.iron) tm.iron = 0;
+    if (tm.gold >= SPAWN_EVERY.gold) tm.gold = 0;
+    if (tm.diamond >= SPAWN_EVERY.diamond) tm.diamond = 0;
+    if (tm.emerald >= SPAWN_EVERY.emerald) tm.emerald = 0;
+  }
+
+  private stepArrows(dt: number) {
+    for (const a of this.arrows) {
+      const n = 4;
+      for (let i = 0; i < n && a.life > 0; i++) {
+        const h = dt / n;
+        a.vy -= 20 * h;
+        const nx = a.x + a.vx * h, ny = a.y + a.vy * h, nz = a.z + a.vz * h;
+        const len = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-6;
+        const dx = (nx - a.x) / len, dy = (ny - a.y) / len, dz = (nz - a.z) / len;
+        const owner = this.players.get(a.owner);
+        for (const o of this.players.values()) {
+          if (o.slot === a.owner || !this.playing(o) || (owner && o.team === owner.team)) continue;
+          const t = rayBody(a.x, a.y, a.z, dx, dy, dz, o.b.x, o.b.y, o.b.z, 0.15);
+          if (t >= 0 && t <= len) {
+            const m = Math.hypot(a.vx, a.vz) || 1;
+            this.hurt(o, a.dmg * (owner && (this.ups[owner.team] & UP_BIT.sharpness) ? 1.5 : 1), owner ?? null, { x: a.vx / m * 4, y: 3, z: a.vz / m * 4 });
+            a.life = 0; break;
+          }
+        }
+        if (a.life <= 0) break;
+        if (this.w.solid(Math.floor(nx), Math.floor(ny), Math.floor(nz))) { a.life = 0; break; }
+        a.x = nx; a.y = ny; a.z = nz;
+        if (a.y < VOID_Y) a.life = 0;
+      }
+      a.life -= dt;
+    }
+    this.arrows = this.arrows.filter((a) => a.life > 0);
+  }
+
+  private stepFire(dt: number) {
+    for (const [k, f] of [...this.fire]) {
+      f.t -= dt;
+      if (f.t > 0) continue;
+      this.fire.delete(k);
+      const b = this.w.get(f.x, f.y, f.z);
+      if (burns(b) && this.w.isPlaced(f.x, f.y, f.z)) {
+        this.setBlock(f.x, f.y, f.z, B.AIR, false);
+        for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+          const x = f.x + dx, y = f.y + dy, z = f.z + dz;
+          if (burns(this.w.get(x, y, z)) && this.w.isPlaced(x, y, z) && Math.random() < 0.55) this.ignite(x, y, z, f.owner);
+          if (this.w.get(x, y, z) === B.TNT) this.lightTnt(x, y, z, f.owner);
+        }
+      }
+    }
+  }
+
+  // ---------- bots ----------
+  private enemies(p: SimPlayer) { return [...this.players.values()].filter((o) => o.team !== p.team && this.playing(o)); }
+
+  private stepBot(p: SimPlayer, dt: number) {
+    const ai = p.ai!;
+    if (!this.playing(p)) return;
+    // shop when at home
+    const home = this.w.spawnPoint(p.team);
+    const atHome = Math.hypot(p.b.x - home.x, p.b.z - home.z) < 9;
+    if (atHome) {
+      const has = (id: ItemId) => p.inv.reduce((n, s) => n + (s?.id === id ? s.n : 0), 0);
+      const sword = Math.max(0, ...p.inv.map((s) => s?.id === 'sword1' ? 1 : s?.id === 'sword2' ? 2 : s?.id === 'sword3' ? 3 : 0));
+      if (sword < 3 && p.res.diamond >= 5) this.buy(p, 'sword3');
+      else if (!p.armor && p.res.diamond >= 20) this.buy(p, 'armor');
+      else if (sword < 2 && p.res.iron >= 12) this.buy(p, 'sword2');
+      else if (sword < 1 && p.res.iron >= 5) this.buy(p, 'sword1');
+      else if (has('wool') < 32 && p.res.iron >= 2) this.buy(p, 'wool');
+      else if (has('apple') < 1 && p.res.gold >= 3) this.buy(p, 'apple');
+      // hold the best sword
+      const si = p.inv.findIndex((s) => s && /^sword/.test(s.id) && s.id === `sword${sword}`);
+      if (si >= 0 && si < HOTBAR) p.held = si;
+    }
+    if (p.hp < 8 && p.inv.some((s) => s?.id === 'apple')) this.eat(p);
+
+    ai.think -= dt;
+    // who to fight: anyone close, or anyone near our bed
+    const foes = this.enemies(p);
+    let foe: SimPlayer | null = null, fd = 11;
+    for (const o of foes) {
+      const d = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z);
+      if (d < fd && Math.abs(o.b.y - p.b.y) < 3.5) { fd = d; foe = o; }
+    }
+    if (this.bedsUp[p.team]) {
+      const bed = this.w.beds[p.team].cells[0];
+      for (const o of foes) if (Math.hypot(o.b.x - bed[0], o.b.z - bed[2]) < 9) { foe = o; fd = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z); }
+    }
+
+    let tx = home.x, tz = home.z, want = 0.3;
+    if (foe) {
+      tx = foe.b.x; tz = foe.b.z; want = 2.2;
+      if (fd < 3.4 && p.hitCd <= 0 && Math.random() < 0.6) this.hit(p, foe);
+    } else {
+      if (ai.mode === 'farm') {
+        if (!ai.until) ai.until = this.time + 18 + Math.random() * 20;
+        if (this.time > ai.until && p.inv.some((s) => s?.id === 'wool' && s.n >= 16)) { ai.mode = 'go'; ai.target = -1; }
+      }
+      if (ai.mode === 'go') {
+        // pick an enemy bed, or an enemy base if no beds are left
+        if (ai.target < 0 || (!this.bedsUp[ai.target] && !foes.some((o) => o.team === ai.target))) {
+          const beds = [0, 1, 2, 3].filter((t) => t !== p.team && this.inGame[t] && this.bedsUp[t]);
+          const bases = [0, 1, 2, 3].filter((t) => t !== p.team && foes.some((o) => o.team === t));
+          const pool = beds.length ? beds : bases;
+          ai.target = pool.length ? pool[Math.floor(Math.random() * pool.length)] : -1;
+        }
+        if (ai.target < 0) { ai.mode = 'farm'; ai.until = this.time + 10; }
+        else if (this.bedsUp[ai.target]) {
+          const c = this.w.beds[ai.target].cells[0];
+          tx = c[0] + 0.5; tz = c[2] + 0.5; want = 1.6;
+          if (Math.hypot(tx - p.b.x, tz - p.b.z) < 2.6) {
+            ai.brk += dt;
+            if (ai.brk > breakTime(B.BED0, false)) { ai.brk = 0; this.breakBed(p, ai.target); ai.target = -1; }
+          }
+        } else {
+          const sp = this.w.spawnPoint(ai.target); tx = sp.x; tz = sp.z; want = 1;
+        }
+        if (!p.inv.some((s) => s?.id === 'wool')) { ai.mode = 'farm'; ai.until = this.time + 25; }
+      }
+    }
+
+    // walk there, bridging over gaps and climbing or breaking what's in the way
+    let dx = tx - p.b.x, dz = tz - p.b.z;
+    const dist = Math.hypot(dx, dz);
+    let fwd = dist > want ? 1 : 0;
+    if (ai.sideT > 0) { ai.sideT -= dt; const s = ai.side; [dx, dz] = [dx * 0.3 - dz * s, dz * 0.3 + dx * s]; }
+    if (dist > 0.01) p.yaw = Math.atan2(-dx, -dz);
+    const m = Math.hypot(dx, dz) || 1, ux = dx / m, uz = dz / m;
+    let jump = false;
+    if (fwd && p.b.ground) {
+      const fy = Math.floor(p.b.y);
+      const ax = Math.floor(p.b.x + ux * 0.75), az = Math.floor(p.b.z + uz * 0.75);
+      // a gap ahead: put down wool
+      if (!this.w.solid(ax, fy - 1, az) && !foe) {
+        const wi = p.inv.findIndex((s) => s?.id === 'wool');
+        if (wi >= 0 && !this.w.solid(ax, fy, az)) {
+          let blocked = false;
+          for (const o of this.players.values()) if (o !== p && o.alive && overlaps(ax, fy - 1, az, o.b.x, o.b.y, o.b.z)) blocked = true;
+          if (!blocked) { this.setBlock(ax, fy - 1, az, wool(p.team), true); const s = p.inv[wi]!; s.n--; if (!s.n) p.inv[wi] = null; p.dirty = true; }
+        }
+      }
+      // a block in the way
+      if (this.w.solid(ax, fy, az)) {
+        if (!this.w.solid(ax, fy + 1, az) && !this.w.solid(Math.floor(p.b.x), fy + 2, Math.floor(p.b.z))) jump = true;
+        else {
+          const cell = `${ax},${fy},${az}`;
+          const blk = this.w.get(ax, fy, az), head = this.w.get(ax, fy + 1, az);
+          const tgt = this.w.isPlaced(ax, fy, az) || isBed(blk) ? [ax, fy, az] : this.w.isPlaced(ax, fy + 1, az) || isBed(head) ? [ax, fy + 1, az] : null;
+          if (tgt) {
+            if (ai.brkCell !== cell) { ai.brkCell = cell; ai.brk = 0; }
+            ai.brk += dt;
+            const bt = this.w.get(tgt[0], tgt[1], tgt[2]);
+            if (ai.brk > breakTime(bt, p.inv.some((s) => s?.id === 'axe'))) {
+              ai.brk = 0;
+              if (isBed(bt)) { if (bedTeam(bt) !== p.team) this.breakBed(p, bedTeam(bt)); }
+              else { this.setBlock(tgt[0], tgt[1], tgt[2], B.AIR, false); this.snd('break', tgt[0], tgt[1], tgt[2]); }
+            }
+          } else if (ai.sideT <= 0) { ai.side = Math.random() < 0.5 ? -1 : 1; ai.sideT = 1.2; }
+        }
+      }
+    }
+    // stuck? try going around
+    if (ai.think <= 0) {
+      ai.think = 1;
+      const moved = Math.hypot(p.b.x - ai.lastX, p.b.z - ai.lastZ);
+      if (fwd && moved < 0.4) { ai.stuck++; if (ai.stuck > 1 && ai.sideT <= 0) { ai.side = Math.random() < 0.5 ? -1 : 1; ai.sideT = 1.5; jump = true; } }
+      else ai.stuck = 0;
+      ai.lastX = p.b.x; ai.lastZ = p.b.z;
+    }
+    if (foe && fd < 1.4) fwd = 0;
+    step(this.w, p.b, dt, fwd, 0, p.yaw, jump, !foe || fd > 3);
+    p.pitch = foe ? Math.atan2(foe.b.y - p.b.y, fd) * 0.5 : 0;
+  }
+
+  // ---------- sending ----------
+  flushBlocks() {
+    if (!this.pending.length) return;
+    this.out(-1, { t: 'B', l: this.pending });
+    this.pending = [];
+  }
+
+  snapshot(): Snap {
+    const ps: PlayerView[] = [];
+    for (const p of this.players.values()) {
+      const it = p.inv[p.held];
+      ps.push([p.slot, p.team, +p.b.x.toFixed(2), +p.b.y.toFixed(2), +p.b.z.toFixed(2), +p.yaw.toFixed(2), +p.pitch.toFixed(2), it ? HELD_IDS.indexOf(it.id) : 0,
+        (p.alive ? FLAG.alive : 0) | (p.armor ? FLAG.armor : 0) | (p.out ? FLAG.out : 0) | (p.bot ? FLAG.bot : 0), Math.ceil(p.hp)]);
+    }
+    const fire: number[] = [];
+    for (const f of this.fire.values()) fire.push(f.x, f.y, f.z);
+    const tm = this.timers;
+    return {
+      t: 'S', phase: this.phase, time: Math.floor(this.time), dia: Math.ceil(SPAWN_EVERY.diamond - tm.diamond), em: Math.ceil(SPAWN_EVERY.emerald - tm.emerald),
+      ps,
+      drops: this.drops.map((d) => [d.id, RES.indexOf(d.k), d.x, d.y, d.z, d.n]),
+      arrows: this.arrows.map((a) => [a.id, +a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2), +a.vx.toFixed(1), +a.vz.toFixed(1)]),
+      lit: this.lit.map((l) => [l.id, l.x, l.y, l.z, +l.t.toFixed(1)]),
+      fire, beds: [...this.bedsUp], ups: [...this.ups], teams: [...this.inGame],
+      score: [...this.players.values()].map((p) => [p.slot, p.kills, p.finals, p.beds, p.out ? 1 : 0]),
+      winner: this.winner,
+    };
+  }
+
+  meFor(p: SimPlayer): Me {
+    return { t: 'me', inv: p.inv.map((s) => s && { ...s }), res: { ...p.res }, hp: p.hp, armor: p.armor, alive: p.alive, out: p.out, respawn: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.time)), team: p.team };
+  }
+}
+
+export { PW, PH, dirOf, local };

@@ -1,0 +1,493 @@
+// Draws Bed Wars in 3D with three.js: blocky islands made from little pixel textures, blocky players
+// in team colours, shopkeepers, spinning iron/gold/diamonds/emeralds, arrows, TNT and fire.
+import * as THREE from 'three';
+import { B, D, EYE, H, TEAMS, W, World, isBed } from './world';
+import { HELD_IDS, RES, type ItemId, type PlayerView, type Snap } from './sim';
+
+const CH = 16; // chunk size (x and z)
+const TS = 16; // texture tile size in pixels
+const TILES_X = 8;
+
+// ---------- the pixel textures ----------
+function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+type Painter = (c: CanvasRenderingContext2D, r: () => number) => void;
+const noisy = (base: string, spread = 18, dots?: string, dotChance = 0): Painter => (c, r) => {
+  const col = new THREE.Color(base);
+  for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+    const k = 1 + (r() - 0.5) * spread / 100;
+    c.fillStyle = dots && r() < dotChance ? dots : `rgb(${Math.min(255, col.r * 255 * k)},${Math.min(255, col.g * 255 * k)},${Math.min(255, col.b * 255 * k)})`;
+    c.fillRect(x, y, 1, 1);
+  }
+};
+const PAINT: Painter[] = [];
+const T: Record<string, number> = {};
+function tile(name: string, p: Painter) { T[name] = PAINT.length; PAINT.push(p); }
+tile('grass', noisy('#5fae3e', 22));
+tile('grassSide', (c, r) => { noisy('#8a5a35', 20)(c, r); noisy('#5fae3e', 22)(c, r); c.clearRect(0, 0, 0, 0); for (let x = 0; x < TS; x++) { const h = 3 + Math.floor(r() * 3); c.fillStyle = '#86593a'; c.fillRect(x, h, 1, TS - h); for (let y = h; y < TS; y++) { c.fillStyle = r() < 0.5 ? '#7b5032' : '#946340'; c.fillRect(x, y, 1, 1); } } });
+tile('dirt', noisy('#8a5a35', 25));
+tile('stone', noisy('#8d8f94', 22, '#6c6e72', 0.12));
+tile('planks', (c, r) => { noisy('#b88a4f', 12)(c, r); c.fillStyle = '#7d5a2e'; for (const y of [3, 7, 11, 15]) c.fillRect(0, y, TS, 1); for (let i = 0; i < 4; i++) c.fillRect(Math.floor(r() * TS), i * 4, 1, 3); });
+tile('wood', (c, r) => { noisy('#9c6b35', 14)(c, r); c.fillStyle = '#6e4a22'; for (const y of [5, 10, 15]) c.fillRect(0, y, TS, 1); c.fillRect(4, 0, 1, 5); c.fillRect(11, 6, 1, 4); c.fillRect(7, 11, 1, 4); });
+tile('obsidian', (c, r) => { noisy('#1c1430', 30)(c, r); for (let i = 0; i < 10; i++) { c.fillStyle = '#4b2f7a'; c.fillRect(Math.floor(r() * TS), Math.floor(r() * TS), 2, 1); } });
+tile('tntSide', (c, r) => { noisy('#d23a2a', 12)(c, r); c.fillStyle = '#eee'; c.fillRect(0, 5, TS, 6); c.fillStyle = '#222'; c.font = 'bold 6px monospace'; c.fillText('TNT', 3, 10.5); });
+tile('tntTop', (c, r) => { noisy('#c43426', 12)(c, r); c.fillStyle = '#ddd'; c.fillRect(5, 5, 6, 6); c.fillStyle = '#333'; c.fillRect(7, 7, 2, 2); });
+for (let t = 0; t < 4; t++) tile(`wool${t}`, (c, r) => { noisy(TEAMS[t].color, 14)(c, r); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 16; i++) c.fillRect(Math.floor(r() * TS), Math.floor(r() * TS), 2, 1); });
+for (let t = 0; t < 4; t++) tile(`bedTop${t}`, (c, r) => { noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#f4f4f4'; c.fillRect(2, 1, 12, 5); c.fillStyle = '#ddd'; c.fillRect(2, 5, 12, 1); });
+for (let t = 0; t < 4; t++) tile(`bedSide${t}`, (c, r) => { c.fillStyle = '#7a5530'; c.fillRect(0, 0, TS, TS); noisy(TEAMS[t].color, 10)(c, r); c.fillStyle = '#7a5530'; c.fillRect(0, 9, TS, 7); c.clearRect(3, 12, 10, 4); });
+tile('iron', (c, r) => { noisy('#d8d8d8', 8)(c, r); c.strokeStyle = '#aaa'; c.strokeRect(0.5, 0.5, 15, 15); });
+tile('gold', (c, r) => { noisy('#f4cf3a', 10)(c, r); c.strokeStyle = '#c99b1c'; c.strokeRect(0.5, 0.5, 15, 15); });
+tile('diamond', (c, r) => { noisy('#5fe0d8', 12)(c, r); c.strokeStyle = '#2aa59e'; c.strokeRect(0.5, 0.5, 15, 15); });
+tile('emerald', (c, r) => { noisy('#3fd36a', 12)(c, r); c.strokeStyle = '#1f9a42'; c.strokeRect(0.5, 0.5, 15, 15); });
+tile('log', (c, r) => { noisy('#6b4a2a', 16)(c, r); c.fillStyle = '#4e351c'; for (const x of [2, 6, 11, 14]) c.fillRect(x, 0, 1, TS); });
+tile('logTop', (c, r) => { noisy('#b0884f', 10)(c, r); c.strokeStyle = '#8a6535'; c.strokeRect(2.5, 2.5, 11, 11); c.strokeRect(5.5, 5.5, 5, 5); });
+tile('hut', (c, r) => { noisy('#c79a5c', 10)(c, r); c.fillStyle = '#8f6a38'; for (const y of [3, 7, 11, 15]) c.fillRect(0, y, TS, 1); });
+tile('glass', (c) => { c.clearRect(0, 0, TS, TS); c.fillStyle = 'rgba(220,240,255,0.95)'; c.fillRect(0, 0, TS, 1); c.fillRect(0, 15, TS, 1); c.fillRect(0, 0, 1, TS); c.fillRect(15, 0, 1, TS); c.fillRect(3, 3, 2, 1); c.fillRect(4, 4, 1, 1); });
+for (let t = 0; t < 4; t++) tile(`pad${t}`, (c, r) => { noisy(TEAMS[t].color, 8)(c, r); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(6, 6, 4, 4); });
+
+function faceTile(b: number, face: 0 | 1 | 2): number {
+  switch (b) {
+    case B.GRASS: return face === 0 ? T.grass : face === 1 ? T.dirt : T.grassSide;
+    case B.DIRT: return T.dirt;
+    case B.STONE: return T.stone;
+    case B.PLANKS: return T.planks;
+    case B.WOOD: return T.wood;
+    case B.OBSIDIAN: return T.obsidian;
+    case B.TNT: return face === 2 ? T.tntSide : T.tntTop;
+    case B.IRON: return T.iron;
+    case B.GOLD: return T.gold;
+    case B.DIAMOND: return T.diamond;
+    case B.EMERALD: return T.emerald;
+    case B.LOG: return face === 2 ? T.log : T.logTop;
+    case B.HUT: return T.hut;
+    case B.GLASS: return T.glass;
+  }
+  if (b >= B.WOOL0 && b <= B.WOOL3) return T[`wool${b - B.WOOL0}`];
+  if (isBed(b)) return face === 0 ? T[`bedTop${b - B.BED0}`] : T[`bedSide${b - B.BED0}`];
+  if (b >= B.PAD0 && b <= B.PAD3) return T[`pad${b - B.PAD0}`];
+  return T.stone;
+}
+
+function makeAtlas() {
+  const rows = Math.ceil(PAINT.length / TILES_X);
+  const cv = document.createElement('canvas');
+  cv.width = TILES_X * TS; cv.height = rows * TS;
+  const c = cv.getContext('2d')!;
+  PAINT.forEach((p, i) => {
+    const sub = document.createElement('canvas'); sub.width = sub.height = TS;
+    p(sub.getContext('2d')!, rng(1000 + i * 77));
+    c.drawImage(sub, (i % TILES_X) * TS, Math.floor(i / TILES_X) * TS);
+  });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return { tex, rows };
+}
+
+/** A canvas picture of an item, for the hotbar and the shop. */
+const iconCache = new Map<string, string>();
+export function itemIcon(id: ItemId | 'res0' | 'res1' | 'res2' | 'res3', team = 0): string {
+  const key = `${id}:${team}`;
+  const hit = iconCache.get(key);
+  if (hit !== undefined) return hit;
+  const map: Record<string, string> = { wool: `wool${Math.max(0, team)}`, wood: 'wood', obsidian: 'obsidian', tnt: 'tntSide', res0: 'iron', res1: 'gold', res2: 'diamond', res3: 'emerald' };
+  let url = '';
+  if (map[id]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = TS;
+    PAINT[T[map[id]]](cv.getContext('2d')!, rng(5));
+    url = cv.toDataURL();
+  }
+  iconCache.set(key, url);
+  return url;
+}
+
+// FACES: normal, 4 corners, shade
+const FACES: { n: [number, number, number]; c: [number, number, number][]; s: number; f: 0 | 1 | 2 }[] = [
+  { n: [0, 1, 0], c: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], s: 1, f: 0 },
+  { n: [0, -1, 0], c: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], s: 0.5, f: 1 },
+  { n: [1, 0, 0], c: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]], s: 0.8, f: 2 },
+  { n: [-1, 0, 0], c: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], s: 0.8, f: 2 },
+  { n: [0, 0, 1], c: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], s: 0.65, f: 2 },
+  { n: [0, 0, -1], c: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]], s: 0.65, f: 2 },
+];
+
+// ---------- people ----------
+interface Avatar { g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held: THREE.Mesh; label: THREE.Sprite; team: number; armor: boolean; armorMeshes: THREE.Mesh[]; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; swing: number; lx: number; lz: number; heldId: number; hp: number }
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const matCache = new Map<string, THREE.MeshLambertMaterial>();
+const mat = (c: string) => { let m = matCache.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); matCache.set(c, m); } return m; };
+function part(c: string, w: number, h: number, d: number, x: number, y: number, z: number, parent: THREE.Object3D) {
+  const m = new THREE.Mesh(boxGeo, mat(c)); m.scale.set(w, h, d); m.position.set(x, y, z); parent.add(m); return m;
+}
+/** A limb that swings from its top. */
+function limb(c: string, w: number, h: number, x: number, y: number, parent: THREE.Object3D) {
+  const pivot = new THREE.Group(); pivot.position.set(x, y, 0); parent.add(pivot);
+  part(c, w, h, w, 0, -h / 2, 0, pivot);
+  return pivot;
+}
+
+function textSprite(text: string, color = '#fff', bg = 'rgba(0,0,0,0.45)', scale = 0.5) {
+  const cv = document.createElement('canvas');
+  const c = cv.getContext('2d')!;
+  c.font = 'bold 40px system-ui, sans-serif';
+  const w = Math.ceil(c.measureText(text).width) + 24;
+  cv.width = w; cv.height = 56;
+  c.font = 'bold 40px system-ui, sans-serif';
+  c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, w, 56, 12); c.fill();
+  c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(text, 12, 30);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
+  s.scale.set(w / 56 * scale, scale, 1);
+  return s;
+}
+function setSpriteText(s: THREE.Sprite, text: string, color = '#fff', scale = 0.5) {
+  const n = textSprite(text, color, undefined, scale);
+  (s.material as THREE.SpriteMaterial).map?.dispose();
+  (s.material as THREE.SpriteMaterial).map = (n.material as THREE.SpriteMaterial).map;
+  s.material.needsUpdate = true;
+  s.scale.copy(n.scale);
+}
+
+const HELD_COLOR: Partial<Record<ItemId, string>> = { wood: '#9c6b35', obsidian: '#2a1d45', tnt: '#d23a2a', apple: '#f2d13a', arrow: '#ccc', bow: '#7a5530', axe: '#9aa', sword1: '#a87a45', sword2: '#8d8f94', sword3: '#5fe0d8', flint: '#555' };
+function heldLook(m: THREE.Mesh, id: ItemId | null, team: number) {
+  m.visible = !!id;
+  if (!id) return;
+  const sword = id.startsWith('sword');
+  const block = id === 'wool' || id === 'wood' || id === 'obsidian' || id === 'tnt';
+  m.material = mat(id === 'wool' ? TEAMS[team].color : HELD_COLOR[id] ?? '#ccc');
+  if (sword) m.scale.set(0.08, 0.7, 0.14);
+  else if (block) m.scale.set(0.3, 0.3, 0.3);
+  else if (id === 'bow') m.scale.set(0.06, 0.7, 0.2);
+  else m.scale.set(0.2, 0.2, 0.2);
+}
+
+export class Renderer {
+  r: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  cam: THREE.PerspectiveCamera;
+  private mat: THREE.MeshBasicMaterial;
+  private atlasRows: number;
+  private chunks: (THREE.Mesh | null)[] = [];
+  private dirty = new Set<number>();
+  private avatars = new Map<number, Avatar>();
+  private drops = new Map<number, THREE.Group>();
+  private arrows = new Map<number, { m: THREE.Mesh; x: number; y: number; z: number; vx: number; vz: number; vy: number }>();
+  private lit = new Map<number, THREE.Mesh>();
+  private fire: THREE.InstancedMesh;
+  private outline: THREE.LineSegments;
+  private crack: THREE.Mesh;
+  private viewItem: THREE.Mesh;
+  private viewArm: THREE.Mesh;
+  private labels: { s: THREE.Sprite; kind: 'diamond' | 'emerald'; last: string }[] = [];
+  private names = new Map<number, string>();
+  private bedMarks: THREE.Sprite[] = [];
+  swing = 0;
+  viewHeld: ItemId | null = null;
+  showHand = true;
+  myTeam = 0;
+
+  constructor(private canvas: HTMLCanvasElement, private w: World) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: false });
+    this.r.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.r.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene.background = new THREE.Color('#8fc8ff');
+    this.scene.fog = new THREE.Fog('#8fc8ff', 45, 110);
+    this.cam = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
+    this.cam.rotation.order = 'YXZ';
+    this.scene.add(this.cam);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#8a7a60', 1.6));
+    const sun = new THREE.DirectionalLight('#fff4dc', 1.4); sun.position.set(30, 60, 20); this.scene.add(sun);
+    const atlas = makeAtlas();
+    this.atlasRows = atlas.rows;
+    this.mat = new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true, alphaTest: 0.3, side: THREE.FrontSide });
+    for (let i = 0; i < (W / CH) * (D / CH); i++) { this.chunks.push(null); this.dirty.add(i); }
+    w.onChange = (x, _y, z) => {
+      this.dirty.add(this.chunkOf(x, z));
+      // a block on a chunk edge changes the neighbour's faces too
+      if (x % CH === 0 && x > 0) this.dirty.add(this.chunkOf(x - 1, z));
+      if (x % CH === CH - 1 && x < W - 1) this.dirty.add(this.chunkOf(x + 1, z));
+      if (z % CH === 0 && z > 0) this.dirty.add(this.chunkOf(x, z - 1));
+      if (z % CH === CH - 1 && z < D - 1) this.dirty.add(this.chunkOf(x, z + 1));
+    };
+    // fire, the block outline, the cracks
+    this.fire = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: '#ff8a1a', transparent: true, opacity: 0.7, depthWrite: false }), 200);
+    this.fire.count = 0; this.fire.frustumCulled = false;
+    this.scene.add(this.fire);
+    this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)), new THREE.LineBasicMaterial({ color: '#111' }));
+    this.outline.visible = false; this.scene.add(this.outline);
+    this.crack = new THREE.Mesh(new THREE.BoxGeometry(1.01, 1.01, 1.01), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0, depthWrite: false }));
+    this.crack.visible = false; this.scene.add(this.crack);
+    // what you hold, in the corner of the screen
+    this.viewItem = new THREE.Mesh(boxGeo, mat('#ccc'));
+    this.viewArm = new THREE.Mesh(boxGeo, mat('#e0b48a'));
+    this.viewArm.scale.set(0.18, 0.18, 0.6);
+    this.cam.add(this.viewItem, this.viewArm);
+    // shopkeepers
+    for (const v of w.villagers) {
+      const g = new THREE.Group();
+      part('#7a5230', 0.6, 0.75, 0.4, 0, 0.375, 0, g); // legs (robe)
+      part(v.shop === 'iron' ? '#8a8f99' : '#2fb3a8', 0.62, 0.7, 0.42, 0, 1.1, 0, g); // robe
+      part('#c69a6d', 0.5, 0.5, 0.5, 0, 1.7, 0, g); // head
+      part('#a77a52', 0.12, 0.25, 0.12, 0, 1.6, -0.3, g); // nose
+      part('#2a2a2a', 0.09, 0.07, 0.02, -0.12, 1.78, -0.26, g); part('#2a2a2a', 0.09, 0.07, 0.02, 0.12, 1.78, -0.26, g);
+      part('#5a3b20', 0.66, 0.2, 0.3, 0, 1.15, -0.2, g); // folded arms
+      g.position.set(v.x, v.y, v.z); g.rotation.y = v.yaw + Math.PI;
+      const label = textSprite(v.shop === 'iron' ? 'Iron & Gold Shop' : 'Diamond & Emerald Shop', v.shop === 'iron' ? '#fff' : '#7ff5ec', 'rgba(0,0,0,0.55)', 0.38);
+      label.position.set(0, 2.35, 0); g.add(label);
+      this.scene.add(g);
+    }
+    // countdowns above the diamond and emerald spawners
+    for (const sp of w.spawners) {
+      if (sp.kind === 'iron') continue;
+      const s = textSprite('', '#fff');
+      s.position.set(sp.x, sp.y + 2.6, sp.z);
+      this.scene.add(s);
+      this.labels.push({ s, kind: sp.kind, last: '' });
+    }
+    // markers over the beds so you can find them from far away
+    for (const bed of w.beds) {
+      const [x, y, z] = bed.cells[0], [x2, , z2] = bed.cells[1];
+      const s = textSprite(`🛏️ ${TEAMS[bed.team].name}`, TEAMS[bed.team].color, 'rgba(0,0,0,0.5)', 0.45);
+      s.position.set((x + x2) / 2 + 0.5, y + 2, (z + z2) / 2 + 0.5);
+      this.scene.add(s);
+      this.bedMarks.push(s);
+    }
+    this.resize();
+  }
+
+  private chunkOf(x: number, z: number) { return Math.floor(z / CH) * (W / CH) + Math.floor(x / CH); }
+
+  private buildChunk(i: number) {
+    const cx = (i % (W / CH)) * CH, cz = Math.floor(i / (W / CH)) * CH;
+    const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+    const w = this.w;
+    const tw = 1 / TILES_X, th = 1 / this.atlasRows;
+    for (let y = 0; y < H; y++) for (let z = cz; z < cz + CH; z++) for (let x = cx; x < cx + CH; x++) {
+      const b = w.data[w.idx(x, y, z)];
+      if (b === B.AIR) continue;
+      for (const f of FACES) {
+        const n = w.get(x + f.n[0], y + f.n[1], z + f.n[2]);
+        if (n !== B.AIR && (n !== B.GLASS || b === B.GLASS)) continue;
+        const t = faceTile(b, f.f);
+        const u0 = (t % TILES_X) * tw, v0 = 1 - (Math.floor(t / TILES_X) + 1) * th;
+        const base = pos.length / 3;
+        // beds are a bit lower than a full block
+        const top = isBed(b) ? 0.56 : 1;
+        for (const c of f.c) pos.push(x + c[0], y + c[1] * top, z + c[2]);
+        uv.push(u0, v0, u0 + tw, v0, u0 + tw, v0 + th * (f.f === 2 ? top : 1), u0, v0 + th * (f.f === 2 ? top : 1));
+        for (let k = 0; k < 4; k++) col.push(f.s, f.s, f.s);
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    const old = this.chunks[i];
+    if (old) { this.scene.remove(old); old.geometry.dispose(); }
+    if (!pos.length) { this.chunks[i] = null; return; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, this.mat);
+    this.scene.add(m);
+    this.chunks[i] = m;
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    this.r.setSize(w, h, false);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+  }
+
+  setCamera(x: number, y: number, z: number, yaw: number, pitch: number) {
+    this.cam.position.set(x, y + EYE, z);
+    this.cam.rotation.set(pitch, yaw, 0);
+  }
+
+  setTarget(hit: { x: number; y: number; z: number } | null, crack: number) {
+    this.outline.visible = !!hit;
+    this.crack.visible = !!hit && crack > 0;
+    if (hit) {
+      this.outline.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+      this.crack.position.copy(this.outline.position);
+      (this.crack.material as THREE.MeshBasicMaterial).opacity = crack * 0.6;
+    }
+  }
+
+  setName(slot: number, name: string) { this.names.set(slot, name); }
+
+  /** Everyone but you, from the host's latest snapshot. */
+  syncPlayers(ps: PlayerView[], me: number) {
+    const seen = new Set<number>();
+    for (const [slot, team, x, y, z, yaw, pitch, held, flags, hp] of ps) {
+      if (slot === me) continue;
+      const alive = (flags & 1) !== 0;
+      if (!alive || team < 0 && false) { continue; }
+      seen.add(slot);
+      let a = this.avatars.get(slot);
+      if (a && a.team !== team) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
+      if (!a) { a = this.makeAvatar(slot, team); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
+      a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.pitch = pitch;
+      if (a.heldId !== held) { a.heldId = held; heldLook(a.held, HELD_IDS[held] ?? null, Math.max(0, team)); }
+      const armor = (flags & 2) !== 0;
+      if (a.armor !== armor) { a.armor = armor; a.armorMeshes.forEach((m) => m.visible = armor); }
+      if (a.hp !== hp) { a.hp = hp; setSpriteText(a.label, `${this.names.get(slot) ?? 'Player'} ❤${Math.ceil(hp / 2)}`, team >= 0 ? TEAMS[team].color : '#fff', 0.32); }
+    }
+    for (const [slot, a] of this.avatars) if (!seen.has(slot)) { this.scene.remove(a.g); this.avatars.delete(slot); }
+  }
+  /** Someone swung. */
+  swingOf(slot: number) { const a = this.avatars.get(slot); if (a) a.swing = 1; }
+
+  private makeAvatar(slot: number, team: number): Avatar {
+    const c = team >= 0 ? TEAMS[team].color : '#cccccc', dark = team >= 0 ? TEAMS[team].dark : '#888';
+    const g = new THREE.Group();
+    const inner = new THREE.Group(); g.add(inner);
+    const head = new THREE.Group(); head.position.y = 1.5; inner.add(head);
+    part('#e0b48a', 0.5, 0.5, 0.5, 0, 0.25, 0, head);
+    part('#5a3b20', 0.52, 0.14, 0.52, 0, 0.47, 0, head); // hair
+    part('#222', 0.08, 0.08, 0.02, -0.11, 0.28, -0.26, head); part('#222', 0.08, 0.08, 0.02, 0.11, 0.28, -0.26, head);
+    part(c, 0.5, 0.75, 0.28, 0, 1.12, 0, inner); // shirt
+    const armL = limb(c, 0.22, 0.72, -0.36, 1.48, inner), armR = limb(c, 0.22, 0.72, 0.36, 1.48, inner);
+    const legL = limb(dark, 0.24, 0.75, -0.13, 0.75, inner), legR = limb(dark, 0.24, 0.75, 0.13, 0.75, inner);
+    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.7, -0.2); held.visible = false; armR.add(held);
+    const armorMeshes = [part('#5fe0d8', 0.56, 0.8, 0.34, 0, 1.12, 0, inner), part('#5fe0d8', 0.56, 0.2, 0.56, 0, 1.92, 0, inner)];
+    armorMeshes.forEach((m) => m.visible = false);
+    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.3; g.add(label);
+    return { g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1 };
+  }
+
+  setDrops(drops: Snap['drops']) {
+    const seen = new Set<number>();
+    const colors = ['#e6e6e6', '#f4cf3a', '#5fe0d8', '#3fd36a'];
+    for (const [id, k, x, y, z, n] of drops) {
+      seen.add(id);
+      let g = this.drops.get(id);
+      if (!g) {
+        g = new THREE.Group();
+        const m = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: colors[k], emissive: colors[k], emissiveIntensity: 0.35 }));
+        m.scale.setScalar(0.3); g.add(m);
+        g.position.set(x, y + 0.3, z);
+        g.userData = { n: -1 };
+        this.scene.add(g); this.drops.set(id, g);
+      }
+      if (g.userData.n !== n) {
+        g.userData.n = n;
+        const s = 0.25 + Math.min(0.25, n * 0.01);
+        (g.children[0] as THREE.Mesh).scale.setScalar(s);
+        if (g.children[1]) g.remove(g.children[1]);
+        if (n > 1) { const l = textSprite(`${n} ${RES[k]}`, colors[k], 'rgba(0,0,0,0.4)', 0.28); l.position.y = 0.55; g.add(l); }
+      }
+    }
+    for (const [id, g] of this.drops) if (!seen.has(id)) { this.scene.remove(g); this.drops.delete(id); }
+  }
+
+  setArrows(arrows: Snap['arrows']) {
+    const seen = new Set<number>();
+    for (const [id, x, y, z, vx, vz] of arrows) {
+      seen.add(id);
+      let a = this.arrows.get(id);
+      if (!a) { const m = new THREE.Mesh(boxGeo, mat('#ddd')); m.scale.set(0.05, 0.05, 0.6); this.scene.add(m); a = { m, x, y, z, vx, vz, vy: 0 }; this.arrows.set(id, a); }
+      a.vy = (y - a.y) * 15; a.x = x; a.y = y; a.z = z; a.vx = vx; a.vz = vz;
+      a.m.position.set(x, y, z);
+      a.m.lookAt(x + vx, y + a.vy * 0.06, z + vz);
+    }
+    for (const [id, a] of this.arrows) if (!seen.has(id)) { this.scene.remove(a.m); this.arrows.delete(id); }
+  }
+
+  setLit(lit: Snap['lit']) {
+    const seen = new Set<number>();
+    for (const [id, x, y, z] of lit) {
+      seen.add(id);
+      let m = this.lit.get(id);
+      if (!m) { m = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: '#d23a2a', emissive: '#ffffff', emissiveIntensity: 0 })); m.position.set(x, y + 0.5, z); this.scene.add(m); this.lit.set(id, m); }
+    }
+    for (const [id, m] of this.lit) if (!seen.has(id)) { this.scene.remove(m); this.lit.delete(id); }
+  }
+
+  private fireCells: number[] = [];
+  setFire(cells: number[]) { this.fireCells = cells; }
+
+  setTimers(dia: number, em: number, playing: boolean) {
+    for (const l of this.labels) {
+      const t = l.kind === 'diamond' ? dia : em;
+      const text = playing ? `${l.kind === 'diamond' ? '💎 Diamond' : '🟩 Emerald'} in ${t}s` : '';
+      if (text !== l.last) { l.last = text; setSpriteText(l.s, text || ' ', l.kind === 'diamond' ? '#7ff5ec' : '#7ff59a', 0.42); l.s.visible = !!text; }
+    }
+  }
+  setBeds(up: boolean[], inGame: boolean[], playing: boolean) {
+    this.bedMarks.forEach((s, t) => s.visible = playing && up[t] && inGame[t]);
+  }
+
+  /** Clear the waiting platform (when the game starts). */
+  clearLobby() { this.w.clearLobby(); }
+
+  render(dt: number) {
+    // rebuild a few changed chunks a frame
+    let n = 0;
+    for (const i of this.dirty) { this.dirty.delete(i); this.buildChunk(i); if (++n >= 6) break; }
+    const now = performance.now() / 1000;
+    for (const a of this.avatars.values()) {
+      const g = a.g;
+      const k = Math.min(1, dt * 14);
+      g.position.x += (a.x - g.position.x) * k;
+      g.position.y += (a.y - g.position.y) * k;
+      g.position.z += (a.z - g.position.z) * k;
+      let dy = a.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      g.rotation.y += dy * k;
+      a.head.rotation.x = a.pitch;
+      const sp = Math.hypot(g.position.x - a.lx, g.position.z - a.lz) / Math.max(dt, 1e-3);
+      a.lx = g.position.x; a.lz = g.position.z;
+      a.walk += dt * Math.min(sp, 6) * 2.2;
+      const s = Math.sin(a.walk) * Math.min(1, sp / 3) * 0.8;
+      a.legL.rotation.x = s; a.legR.rotation.x = -s; a.armL.rotation.x = -s * 0.8;
+      a.swing = Math.max(0, a.swing - dt * 4);
+      a.armR.rotation.x = s * 0.8 - Math.sin(a.swing * Math.PI) * 1.6 - (a.heldId > 0 ? 0.3 : 0);
+    }
+    for (const g of this.drops.values()) { g.children[0].rotation.y += dt * 2; g.children[0].position.y = Math.sin(now * 3 + g.id) * 0.08; }
+    for (const a of this.arrows.values()) { a.m.position.x += a.vx * dt; a.m.position.z += a.vz * dt; }
+    for (const m of this.lit.values()) { const f = Math.sin(now * 18) > 0; (m.material as THREE.MeshLambertMaterial).emissiveIntensity = f ? 0.8 : 0; m.scale.setScalar(1 + (f ? 0.06 : 0)); }
+    // fire flickers
+    const tmp = new THREE.Object3D();
+    let fc = 0;
+    for (let i = 0; i + 2 < this.fireCells.length && fc < 200; i += 3) {
+      const fl = 0.85 + Math.sin(now * 20 + i) * 0.1;
+      tmp.position.set(this.fireCells[i] + 0.5, this.fireCells[i + 1] + 0.5 + Math.sin(now * 13 + i) * 0.05, this.fireCells[i + 2] + 0.5);
+      tmp.scale.set(1.05 * fl, 1.1 * fl, 1.05 * fl);
+      tmp.updateMatrix();
+      this.fire.setMatrixAt(fc++, tmp.matrix);
+    }
+    this.fire.count = fc;
+    this.fire.instanceMatrix.needsUpdate = true;
+    // the held item swings when you hit or place
+    this.swing = Math.max(0, this.swing - dt * 5);
+    const sw = Math.sin(this.swing * Math.PI);
+    const id = this.viewHeld;
+    heldLook(this.viewItem, id, this.myTeam);
+    this.viewItem.scale.multiplyScalar(0.55);
+    this.viewItem.position.set(0.45 - sw * 0.15, -0.42 + sw * 0.12, -0.75 - sw * 0.2);
+    this.viewItem.rotation.set(-0.3 - sw * 0.9, -0.4, id?.startsWith('sword') ? 0.5 : 0);
+    if (id?.startsWith('sword')) this.viewItem.scale.set(0.04, 0.4, 0.07);
+    this.viewArm.position.set(0.5 - sw * 0.1, -0.55 + sw * 0.1, -0.55 - sw * 0.2);
+    this.viewArm.rotation.set(-0.2 - sw * 0.8, -0.3, 0);
+    this.viewArm.visible = !id && this.showHand;
+    this.r.render(this.scene, this.cam);
+  }
+
+  /** A person under the crosshair (for hitting). */
+  pickPlayer(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, rayBody: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, y: number, z: number) => number) {
+    let best = -1, bt = max;
+    for (const [slot, a] of this.avatars) {
+      const t = rayBody(ox, oy, oz, dx, dy, dz, a.g.position.x, a.g.position.y, a.g.position.z);
+      if (t >= 0 && t < bt) { bt = t; best = slot; }
+    }
+    return { slot: best, t: bt };
+  }
+  avatarPos(slot: number) { const a = this.avatars.get(slot); return a ? a.g.position : null; }
+
+  dispose() {
+    this.r.dispose();
+    this.mat.map?.dispose(); this.mat.dispose();
+    for (const c of this.chunks) c?.geometry.dispose();
+  }
+}
