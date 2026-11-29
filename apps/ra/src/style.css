@@ -102,6 +102,7 @@ body {
 #keysBack,
 #unitsLink,
 #uiLink,
+#designLink,
 #audioLink {
   font: inherit;
   font-size: 12px;
@@ -117,6 +118,7 @@ body {
 
 #unitsLink,
 #uiLink,
+#designLink,
 #audioLink {
   text-decoration: none;
 }

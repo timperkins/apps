@@ -22,13 +22,14 @@ function audioVersion(): string {
 // Relative base so the build works at a subdomain root and on preview channels.
 // Four pages: the game, the unit and building showcase at /units/, and the
 // UI kit (every part of the interface, in each design on the table) at /ui/,
-// and every sound, spoken line and music loop at /audio/.
+// every sound, spoken line and music loop at /audio/, and the design lab
+// (one unit or building, its current look beside a new design) at /design/.
 export default defineConfig({
   base: './',
   define: { __AUDIO_V__: JSON.stringify(audioVersion()) },
   build: {
     rollupOptions: {
-      input: { main: 'index.html', units: 'units/index.html', ui: 'ui/index.html', audio: 'audio/index.html' },
+      input: { main: 'index.html', units: 'units/index.html', ui: 'ui/index.html', audio: 'audio/index.html', design: 'design/index.html' },
     },
   },
 });

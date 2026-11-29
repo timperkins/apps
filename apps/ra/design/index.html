@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>RA · Design lab</title>
+    <meta name="description" content="One unit or building at a time: its current look next to a new design, and both among the rest." />
+    <meta name="theme-color" content="#1b2a16" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%23345427'/%3E%3Crect x='3' y='5' width='10' height='7' fill='%234f74a8'/%3E%3Crect x='3' y='5' width='10' height='2' fill='%2324231f'/%3E%3Crect x='3' y='10' width='10' height='2' fill='%2324231f'/%3E%3Crect x='6' y='7' width='4' height='3' fill='%238fb2dc'/%3E%3Crect x='10' y='8' width='5' height='1' fill='%232a2c2e'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@400;500;600;700&display=swap" />
+  </head>
+  <body>
+    <header id="top">
+      <a class="back" href="../">‹ Home</a>
+      <h1>Design lab</h1>
+      <nav class="pages" aria-label="Test pages">
+        <a href="../test">Test mode</a>
+        <a href="../units/">Units</a>
+        <a href="./" aria-current="page">Design</a>
+        <a href="../ui/">UI kit</a>
+        <a href="../audio/">Audio</a>
+      </nav>
+      <label class="pick">Working on <select id="pick"></select></label>
+    </header>
+    <main>
+      <section class="row" id="focus"></section>
+      <h2 id="current">Current, among the rest</h2>
+      <div class="lineup" id="lineOld"></div>
+      <h2 id="new">New design, among the rest</h2>
+      <div class="lineup" id="lineNew"></div>
+      <p id="status">Drawing…</p>
+    </main>
+    <script type="module" src="/src/design.ts"></script>
+  </body>
+</html>
