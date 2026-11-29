@@ -1,5 +1,5 @@
 // A New Island: game state and rules. No drawing here (see render.ts) and no DOM (see index.ts).
-import { World, T, W, CX, CY, ARENA_IN, ARENA_OUT, PLACES, rng } from './world';
+import { World, T, W, CX, CY, ARENA_IN, ARENA_OUT, PLACES, rng, MAZE, MAZE_X0, MAZE_Y0, MAZE_W, MAZE_H, mazeCell, mazeSpots, inMazeRect } from './world';
 import {
   QUESTS, EXTRA_NPCS, type QuestDef, type Weapon, weaponName, MASTER_DMG, MASTER_VS_DRAGON, MASTER_REST, START_HEARTS,
   MASTER_HEARTS, MAX_TIER, tierMax, TIER_KILLS, TIER_MIN_TIME, BAG_SIZE, BOSS_HP,
@@ -62,6 +62,7 @@ export interface Knight {
   tx: number;
   ty: number;
   captain: boolean;
+  weak?: boolean; // the dragon's little warriors
   hitT: number;
   walkT: number;
   searchT: number;
@@ -75,7 +76,7 @@ export interface Proj {
   dmg: number;
   from: 'player' | 'enemy' | 'boss';
   life: number;
-  kind: 'arrow' | 'fire' | 'pool';
+  kind: 'arrow' | 'fire' | 'pool' | 'spit';
   r: number;
 }
 
@@ -119,7 +120,7 @@ export interface Boss {
   hp: number;
   maxHp: number;
   phase: 1 | 2;
-  state: 'idle' | 'breath' | 'charge' | 'pools' | 'swipe';
+  state: 'idle' | 'breath' | 'charge' | 'pools' | 'swipe' | 'spit' | 'summon';
   t: number;
   face: number;
   vx: number;
@@ -130,7 +131,7 @@ export interface Boss {
 }
 
 export type QStatus = 'avail' | 'active' | 'ready' | 'done';
-export type CutKind = 'intro' | 'rise' | 'sword' | 'forming' | 'toss' | 'finale' | 'faint';
+export type CutKind = 'intro' | 'rise' | 'sword' | 'forming' | 'toss' | 'finale' | 'faint' | 'maze';
 export interface Cut {
   kind: CutKind;
   t: number;
@@ -168,7 +169,7 @@ export interface SaveData {
   tierAt: number;
   totalKills: number;
   time: number;
-  flags: { introSeen: boolean; gloomRisen: boolean; masterPulled: boolean; treesTaken: boolean; wins: number };
+  flags: { introSeen: boolean; gloomRisen: boolean; masterPulled: boolean; treesTaken: boolean; wins: number; armor?: boolean; mazeRisen?: boolean; mazeDone?: boolean };
   apples?: number;
   chopped?: number[];
 }
@@ -209,7 +210,13 @@ export class Game {
   killsSinceTier = 0;
   tierAt = 0; // game time when the next "better weapons" message pops up (0 = not counting)
   totalKills = 0;
-  flags = { introSeen: false, gloomRisen: false, masterPulled: false, treesTaken: false, wins: 0 };
+  flags: SaveData['flags'] = { introSeen: false, gloomRisen: false, masterPulled: false, treesTaken: false, wins: 0, armor: false, mazeRisen: false, mazeDone: false };
+  puddles: { x: number; y: number; r: number; life: number }[] = [];
+  bossLine: { text: string; t: number } | null = null;
+  speech: string[] = []; // lines for the dragon's deep voice (index.ts speaks them)
+  groundVersion = 0; // bumps when tiles change so the renderer redraws the ground
+  private tauntT = 8;
+  private entranceClosed = false;
   boss: Boss | null = null;
   bossActive = false;
   knockedMaster: Weapon | null = null;
@@ -290,13 +297,14 @@ export class Game {
   hurtPlayer(q: number, fromX: number, fromY: number) {
     const p = this.player;
     if (p.invT > 0 || this.cut || p.hp <= 0) return;
+    q = Math.max(1, Math.round(q) - (this.flags.armor ? 6 : 0)); // armor blocks 1.5 hearts, every hit does at least 1/4 heart
     p.hp = Math.max(0, p.hp - q);
     p.invT = 0.75;
     this.cam.shake = Math.max(this.cam.shake, 6);
     sfx.hurt();
     const a = Math.atan2(p.y - fromY, p.x - fromX);
     this.slide(p, Math.cos(a) * 26, Math.sin(a) * 26, 12);
-    this.burst(p.x, p.y - 14, '#ff5a5a', 8, 120);
+    this.burst(p.x, p.y - 14, '#ffffff', 8, 120);
   }
   private slide(o: { x: number; y: number }, dx: number, dy: number, r: number) {
     if (this.world.free(o.x + dx, o.y, r) && this.inArena(o.x + dx, o.y)) o.x += dx;
@@ -370,6 +378,7 @@ export class Game {
       const x = tx * T + 16, y = ty * T + 16;
       if (!this.world.free(x, y, 12)) continue;
       if (Math.hypot(tx - CX, ty - CY) < ARENA_OUT + 8) continue;
+      if (inMazeRect(x, y, 4)) continue;
       if (safe.some((p) => Math.hypot(tx - p.tx, ty - p.ty) < p.r + 10)) continue;
       const cr = this.world.place('crash');
       if (Math.hypot(tx - cr.tx, ty - cr.ty) < 22) continue;
@@ -421,6 +430,10 @@ export class Game {
   private killKnight(k: Knight) {
     this.knights = this.knights.filter((o) => o !== k);
     this.gloom(k.x, k.y - 10, 14, 14, 50);
+    if (k.weak) {
+      this.totalKills++;
+      return;
+    }
     const w: Weapon = {
       id: this.nextId++, kind: k.weapon.kind, dmg: k.weapon.dmg,
       dur: k.weapon.kind === 'sword' ? randInt(this.r, 22, 40) : randInt(this.r, 16, 30), maxDur: 0,
@@ -682,6 +695,19 @@ export class Game {
               this.banner('All three watchfires are lit! Go back to Elder Rowan.', '#9dffb0');
             } else this.banner(`Watchfire lit (${st.p}/3)`);
           });
+    if (this.world.mazeUp && !this.flags.armor) {
+      const c = mazeSpots('C')[0];
+      consider(c.x, c.y, 64, 'open the chest', () => {
+        this.flags.armor = true;
+        sfx.quest();
+        this.flash = 0.3;
+        this.burst(c.x, c.y - 10, '#ffe27a', 24, 160);
+        this.dialog = {
+          who: 'Chest', text: "You found the Champion's Armor! From now on every hit does 1.5 hearts less damage to you (but always at least 1/4 heart).",
+          buttons: [{ label: 'Put it on!', act: () => {} }],
+        };
+      });
+    }
     if (!this.flags.masterPulled && !this.bossActive)
       consider(CENTER_X, CENTER_Y, 70, 'pull the sword from the stone', () => {
         if (p.maxHearts < MASTER_HEARTS) {
@@ -991,6 +1017,15 @@ export class Game {
     const p = this.player;
     for (const pr of this.projs) {
       pr.life -= dt;
+      if (pr.kind === 'spit') {
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        if (pr.life <= 0) {
+          this.puddles.push({ x: pr.x, y: pr.y, r: 46, life: 9 });
+          this.gloom(pr.x, pr.y, 8, 20, 50);
+        }
+        continue;
+      }
       if (pr.kind === 'pool') {
         if (pr.life <= 0) {
           if (Math.hypot(p.x - pr.x, p.y - pr.y) < pr.r + 10) this.hurtPlayer(pr.dmg, pr.x, pr.y);
@@ -1141,11 +1176,13 @@ export class Game {
         b.face = toP;
         if (b.t <= 0) {
           const roll = Math.random();
+          const warriors = this.knights.filter((k) => k.weak).length;
           if (d < 130) b.state = 'swipe';
-          else if (roll < 0.38) b.state = 'breath';
-          else if (roll < 0.68) b.state = 'charge';
-          else b.state = 'pools';
-          b.t = b.state === 'breath' ? 1.6 : b.state === 'charge' ? 0.9 : b.state === 'swipe' ? 0.55 : 1.2;
+          else if (roll < 0.3) b.state = 'breath';
+          else if (roll < 0.52) b.state = 'charge';
+          else if (roll < 0.78 || warriors >= 4) b.state = 'spit';
+          else b.state = 'summon';
+          b.t = b.state === 'breath' ? 1.6 : b.state === 'charge' ? 0.9 : b.state === 'swipe' ? 0.55 : 1.0;
           b.shots = 0;
           if (b.state === 'charge' || b.state === 'swipe') sfx.roar();
         }
@@ -1195,15 +1232,66 @@ export class Game {
         if (b.t <= 0) this.bossRest(b);
         break;
       }
+      case 'spit': {
+        b.face = toP;
+        if (b.shots === 0 && b.t < 0.6) {
+          b.shots = 1;
+          const n = b.phase === 1 ? 3 : 5;
+          const hx = b.x + Math.cos(b.face) * 80, hy = b.y - 20 + Math.sin(b.face) * 80;
+          for (let i = 0; i < n; i++) {
+            const a = this.r() * Math.PI * 2, rr = i === 0 ? 0 : 50 + this.r() * 150;
+            let tx = p.x + Math.cos(a) * rr, ty = p.y + Math.sin(a) * rr;
+            const cd = Math.hypot(tx - CENTER_X, ty - CENTER_Y);
+            if (cd > ARENA_R - 30) {
+              tx = CENTER_X + ((tx - CENTER_X) / cd) * (ARENA_R - 30);
+              ty = CENTER_Y + ((ty - CENTER_Y) / cd) * (ARENA_R - 30);
+            }
+            const fl = 0.7 + i * 0.08;
+            this.projs.push({ x: hx, y: hy, vx: (tx - hx) / fl, vy: (ty - hy) / fl, dmg: 0, from: 'boss', life: fl, kind: 'spit', r: 9 });
+          }
+          sfx.fire();
+        }
+        if (b.t <= 0) this.bossRest(b);
+        break;
+      }
+      case 'summon': {
+        if (b.shots === 0 && b.t < 0.5) {
+          b.shots = 1;
+          sfx.roar();
+          const n = b.phase === 1 ? 2 : 3;
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + this.r();
+            const x = b.x + Math.cos(a) * 110, y = b.y + Math.sin(a) * 110;
+            if (Math.hypot(x - CENTER_X, y - CENTER_Y) > ARENA_R - 20 || !this.world.free(x, y, 11)) continue;
+            const k = this.spawnKnight(x, y, 'boss');
+            k.weak = true;
+            k.hp = k.maxHp = 6;
+            k.weapon.dmg = randInt(this.r, 1, 3);
+            k.state = 'chase';
+            k.lastX = p.x;
+            k.lastY = p.y;
+            this.gloom(x, y, 12, 20, 60);
+          }
+        }
+        if (b.t <= 0) this.bossRest(b);
+        break;
+      }
       case 'swipe': {
         if (b.t <= 0) {
           if (d < 140) this.hurtPlayer(fireDmg + 2, b.x, b.y);
-          this.burst(b.x, b.y, '#ff3a5a', 20, 260);
+          this.burst(b.x, b.y, '#b050ff', 20, 260);
           this.cam.shake = 8;
           this.bossRest(b);
         }
         break;
       }
+    }
+    // taunts in a deep growly voice
+    this.tauntT -= dt;
+    if (this.tauntT <= 0) {
+      this.tauntT = 9 + Math.random() * 7;
+      const lines = ["You can't defeat me!", 'Time to meet your DOOM!', 'This island is MINE!', 'The gloom never ends!', 'Run, little hero, run!', 'You are nothing to me!'];
+      this.say(lines[Math.floor(Math.random() * lines.length)]);
     }
     // keep inside the arena
     const cd = Math.hypot(b.x - CENTER_X, b.y - CENTER_Y);
@@ -1213,14 +1301,63 @@ export class Game {
       b.y = CENTER_Y + Math.sin(a) * (ARENA_R - 40);
     }
   }
+  /** The dragon talks: text on screen, plus a deep voice and a growl. */
+  say(text: string) {
+    this.bossLine = { text, t: 3.4 };
+    this.speech.push(text);
+    sfx.growl();
+  }
+  private updatePuddles(dt: number) {
+    const p = this.player;
+    for (const pd of this.puddles) {
+      pd.life -= dt;
+      if (Math.hypot(p.x - pd.x, (p.y - pd.y) * 1.4) < pd.r) this.hurtPlayer(2, p.x, p.y + 1);
+      if (Math.random() < 0.08) this.gloom(pd.x + (Math.random() - 0.5) * pd.r, pd.y, 1, 4, 30);
+    }
+    this.puddles = this.puddles.filter((pd) => pd.life > 0);
+  }
+  private clearFightStuff() {
+    this.puddles = [];
+    this.projs = [];
+    this.knights = this.knights.filter((k) => !k.weak);
+  }
   private bossRest(b: Boss) {
     b.state = 'idle';
     b.t = (b.phase === 1 ? 1.4 : 0.9) + Math.random() * 0.6;
     b.shots = 0;
   }
+  private syncEntrance() {
+    const want = this.bossActive || (!!this.flags.mazeRisen && !this.flags.mazeDone);
+    if (want !== this.entranceClosed) this.setEntrance(want);
+  }
   private setEntrance(closed: boolean) {
+    this.entranceClosed = closed;
     for (let y = CY + ARENA_IN - 1; y <= CY + ARENA_OUT; y++)
       for (let x = CX - 1; x <= CX + 1; x++) if (Math.hypot(x - CX, y - CY) >= ARENA_IN) this.world.solid[y * 200 + x] = closed ? 1 : 0;
+  }
+
+  // ---------- the maze ----------
+  raiseMaze(withKnights: boolean) {
+    this.world.raiseMaze();
+    this.groundVersion++;
+    this.flags.mazeRisen = true;
+    this.knights = this.knights.filter((k) => !inMazeRect(k.x, k.y, 2));
+    this.drops = this.drops.filter((d) => !inMazeRect(d.x, d.y, 1));
+    if (withKnights)
+      for (const s of mazeSpots('K')) {
+        const k = this.spawnKnight(s.x, s.y, 'maze');
+        k.weapon.dmg = randInt(this.r, 22, 27);
+      }
+  }
+  private inMazeEnd() {
+    const p = this.player;
+    for (let y = 0; y < MAZE.length; y++)
+      for (let x = 0; x < MAZE[y].length; x++)
+        if (MAZE[y][x] === 'E') {
+          const c = mazeCell(x, y);
+          if (p.x > c.x && p.x < c.x + c.w && p.y > c.y && p.y < c.y + c.h) return true;
+        }
+    return false;
   }
 
   // ---------- cutscenes ----------
@@ -1244,7 +1381,7 @@ export class Game {
       }
       case 'forming': {
         p.x = CENTER_X;
-        p.y = CENTER_Y + 8 * T;
+        p.y = CENTER_Y + 11 * T;
         p.face = -Math.PI / 2;
         this.knights = this.knights.filter((k) => Math.hypot(k.x - CENTER_X, k.y - CENTER_Y) > 30 * T);
         if (!this.flags.treesTaken) {
@@ -1253,19 +1390,28 @@ export class Game {
           this.flags.treesTaken = true;
         }
         c.knock = this.player.weapons.some((w) => w.master);
-        c.dur = c.knock ? 20 : 17;
+        c.dur = c.knock ? 31.5 : 28.5;
         break;
       }
       case 'toss':
+        this.clearFightStuff();
         c.dur = 8.5;
         this.gloomCloud = { x: this.boss!.x, y: this.boss!.y, a: 1, r: 70 };
         this.helper = { x: CENTER_X, y: CENTER_Y + (ARENA_IN + 2) * T };
         break;
       case 'finale':
+        this.clearFightStuff();
         c.dur = 25;
         this.gloomCloud = { x: this.boss!.x, y: this.boss!.y, a: 1, r: 70 };
         break;
       case 'faint': c.dur = 2.6; break;
+      case 'maze':
+        c.dur = 7;
+        if (inMazeRect(p.x, p.y, 1)) {
+          p.x = (MAZE_X0 + 14) * T;
+          p.y = (MAZE_Y0 + MAZE_H + 2) * T;
+        }
+        break;
     }
     this.cut = c;
   }
@@ -1344,6 +1490,20 @@ export class Game {
         }
         if (this.once(c, 'r0', 0.3)) sfx.roar();
         if (this.once(c, 'black', 13)) sfx.crash();
+        if (this.once(c, 'l1', 15.5)) this.say('You should have never come here!');
+        if (this.once(c, 'l2', 18.5)) this.say('Everyone is trapped... permanently!!');
+        if (this.once(c, 'l3', 21.5)) this.say('And none is leaving...');
+        if (this.once(c, 'r1', 24)) {
+          sfx.roar();
+          this.cam.shake = 8;
+        }
+        if (this.once(c, 'l4', 25)) this.say('This is your end!');
+        if (this.once(c, 'r2', 27.5)) {
+          sfx.roar();
+          sfx.roar();
+          this.cam.shake = 16;
+          this.gloom(CENTER_X, CENTER_Y, 30, 120, 160);
+        }
         if (this.once(c, 'reveal', 14)) {
           this.spawnBoss(1);
           this.boss!.alpha = 1;
@@ -1351,11 +1511,11 @@ export class Game {
           this.cam.shake = 12;
         }
         if (c.knock) {
-          if (this.once(c, 'raise', 17)) {
+          if (this.once(c, 'raise', 28.5)) {
             this.player.sword = this.player.weapons.find((w) => w.master)!.id;
             sfx.pull();
           }
-          if (this.once(c, 'knock', 18.2)) {
+          if (this.once(c, 'knock', 29.7)) {
             sfx.roar();
             this.burst(p.x, p.y - 30, '#ffffff', 20, 200);
             this.cam.shake = 10;
@@ -1457,6 +1617,26 @@ export class Game {
       }
       case 'faint':
         break;
+      case 'maze': {
+        const mx = (MAZE_X0 + MAZE_W / 2) * T, my = (MAZE_Y0 + MAZE_H / 2) * T;
+        if (c.t < 6) camTo(mx, my, 1.8);
+        else camTo(p.x, p.y, 3);
+        if (c.t > 0.8 && c.t < 3.4) {
+          this.cam.shake = Math.max(this.cam.shake, 5);
+          for (let i = 0; i < 3; i++) {
+            const x = (MAZE_X0 + Math.random() * MAZE_W) * T, y = (MAZE_Y0 + Math.random() * MAZE_H) * T;
+            this.burst(x, y, '#b8ac98', 2, 60, 4);
+          }
+        }
+        if (this.once(c, 'rumble', 0.8)) sfx.crash();
+        if (this.once(c, 'up', 3)) {
+          this.raiseMaze(true);
+          sfx.crash();
+          this.cam.shake = 12;
+          for (let i = 0; i < 40; i++) this.burst((MAZE_X0 + Math.random() * MAZE_W) * T, (MAZE_Y0 + Math.random() * MAZE_H) * T, '#cfc4b0', 3, 90, 5);
+        }
+        break;
+      }
     }
     if (c.t >= c.dur) this.endCut();
   }
@@ -1539,6 +1719,12 @@ export class Game {
       case 'faint':
         this.respawn();
         break;
+      case 'maze':
+        if (!this.world.mazeUp) this.raiseMaze(true);
+        this.cam.x = p.x;
+        this.cam.y = p.y;
+        this.banner('A maze came up out of the ground! Find your way to the middle of it.', '#e0b0ff');
+        break;
     }
   }
 
@@ -1553,7 +1739,7 @@ export class Game {
     const p = this.player;
     this.bossActive = false;
     this.boss = null;
-    this.projs = [];
+    this.clearFightStuff();
     this.setEntrance(false);
     if (this.knockedMaster) this.restoreMaster();
     p.x = BEFORE_FIGHT.x;
@@ -1603,6 +1789,7 @@ export class Game {
     this.flash = Math.max(0, this.flash - dt);
     this.cam.shake = Math.max(0, this.cam.shake - dt * 20);
     for (const b of this.banners) b.t -= dt;
+    if (this.bossLine && (this.bossLine.t -= dt) <= 0) this.bossLine = null;
     this.banners = this.banners.filter((b) => b.t > 0);
     for (const pt of this.parts) {
       pt.life -= dt;
@@ -1661,8 +1848,16 @@ export class Game {
     // gloom keeps coming out of the ground
     if (this.flags.gloomRisen && !this.bossActive && Math.hypot(p.x - CENTER_X, p.y - CENTER_Y) < 1400 && this.r() < 0.6) this.gloom(CENTER_X, CENTER_Y, 1, 60, 70);
 
-    // entering the fight zone
-    if (this.flags.gloomRisen && !this.bossActive && Math.hypot(p.x - CENTER_X, p.y - CENTER_Y) < ARENA_IN * T - 20) this.startCut('forming');
+    // the maze comes up when you get near the colosseum after all 10 quests
+    const dc = Math.hypot(p.x - CENTER_X, p.y - CENTER_Y);
+    if (this.flags.gloomRisen && !this.flags.mazeRisen && (dc < 30 * T || inMazeRect(p.x, p.y, 3))) this.startCut('maze');
+    // reaching the end of the maze starts the fight; after that, walking into the colosseum does
+    else if (this.flags.mazeRisen && !this.flags.mazeDone && this.inMazeEnd()) {
+      this.flags.mazeDone = true;
+      this.startCut('forming');
+    } else if (this.flags.gloomRisen && this.flags.mazeDone && !this.bossActive && dc < ARENA_IN * T - 20) this.startCut('forming');
+    this.syncEntrance();
+    this.updatePuddles(dt);
 
     if (p.hp <= 0) this.startCut('faint');
 
@@ -1709,6 +1904,8 @@ export class Game {
     this.totalKills = s.totalKills;
     this.flags = { ...s.flags };
     if (this.flags.treesTaken) for (const i of this.world.treesNearCenter(TREES_TAKEN)) this.world.removeTree(i);
+    if (this.flags.mazeRisen) this.raiseMaze(!this.flags.mazeDone);
+    this.syncEntrance();
     for (const q of QUESTS) {
       const st = this.quests[q.id];
       if (st.s !== 'active') continue;

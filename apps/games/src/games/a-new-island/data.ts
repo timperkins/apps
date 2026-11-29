@@ -114,4 +114,4 @@ export const tierMax = (tier: number) => Math.min(44, 5 + 3 * tier);
 export const TIER_KILLS = 20;
 export const TIER_MIN_TIME = 180;
 export const BAG_SIZE = 10;
-export const BOSS_HP = 500;
+export const BOSS_HP = 330;

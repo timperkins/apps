@@ -457,6 +457,24 @@ const game: GameModule = {
       else if (screen === 'play' && g.showMap) g.showMap = false;
     }, { passive: true });
 
+    // the Gloom Dragon's deep, growly voice
+    const speakDeep = (text: string) => {
+      if (isMuted() || !('speechSynthesis' in window)) return;
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const vs = speechSynthesis.getVoices();
+        const deep = vs.find((v) => /male|david|daniel|fred|george|james|guy|ralph/i.test(v.name) && /^en/i.test(v.lang)) ?? vs.find((v) => /^en/i.test(v.lang));
+        if (deep) u.voice = deep;
+        u.pitch = 0.05;
+        u.rate = 0.78;
+        u.volume = 1;
+        speechSynthesis.speak(u);
+      } catch {
+        /* no speech on this device */
+      }
+    };
+
     // ---------- loop ----------
     let raf = 0;
     let last = performance.now();
@@ -501,6 +519,7 @@ const game: GameModule = {
       } else if (screen === 'play') {
         swingPressed = interactPressed = cyclePressed = eatPressed = pickPressed = mouseSwing = false;
       }
+      while (g.speech.length) speakDeep(g.speech.shift()!);
       const showTouch = touchMode && screen === 'play' && !g.cut;
       if (touchEl.hidden === showTouch) touchEl.hidden = !showTouch;
       rd.render(dpr(), touchMode);
@@ -510,6 +529,11 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      try {
+        if ('speechSynthesis' in window) speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
