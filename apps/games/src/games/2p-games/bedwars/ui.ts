@@ -80,9 +80,32 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   };
   const sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel) : null;
   const world = sim ? sim.w : new World(match.seed);
-  const ren = new Renderer(canvas, world);
+  let ren: Renderer;
+  try { ren = new Renderer(canvas, world); }
+  catch (err) {
+    console.error(err);
+    $('.bw-loading').innerHTML = '<div style="text-align:center;padding:20px">Your device couldn’t start the 3D picture.<br><small>Close other tabs or games and try again.</small><br><br><button class="bw-btn" data-a="back">Back</button></div>';
+    $('.bw-loading [data-a="back"]').onclick = () => match.quit();
+    return () => { root.innerHTML = ''; };
+  }
   for (const [s, n] of names) ren.setName(s, n);
   $('.bw-loading').remove();
+  // the graphics card gave up (usually out of memory): say so instead of showing a blank blue screen
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (stopped) return;
+    showError('The 3D picture stopped working (your device ran out of graphics memory). Close other tabs or games, then reload the page.');
+  });
+  let errShown = false;
+  function showError(text: string) {
+    if (errShown) return;
+    errShown = true;
+    const el = document.createElement('div');
+    el.className = 'bw-crash';
+    el.innerHTML = `<b>Oops!</b> ${esc(text)} <button class="bw-btn" data-a="reload">Reload</button>`;
+    el.querySelector<HTMLElement>('[data-a="reload"]')!.onclick = () => location.reload();
+    wrap.append(el);
+  }
 
   const act = (a: Action) => { if (sim) sim.act(me, a); else match.send(a); };
 
@@ -111,7 +134,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   }
   const riding = () => mine.ride >= 0 && playing();
   /** A wild phantom close enough to jump on. */
-  const mountable = () => snap?.sky[2] ? ren.nearestPhantom(pb.x, pb.y + 0.8, pb.z, 3.4, (st, team) => team < 0 && (st === 'fly' || st === 'swoop' || st === 'rise')) : -1;
+  const mountable = () => snap?.sky?.[2] ? ren.nearestPhantom(pb.x, pb.y + 0.8, pb.z, 3.4, (st, team) => team < 0 && (st === 'fly' || st === 'swoop' || st === 'rise')) : -1;
   let ended = false;
 
   // ---------- messages ----------
@@ -126,10 +149,14 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         ren.setOwners(m.owner); ren.setChests(m.chests, m.phase !== 'wait');
         ren.setDrops(m.drops); ren.setArrows(m.arrows); ren.setLit(m.lit); ren.setFire(m.fire);
         ren.setTimers(m.dia, m.em, m.phase === 'play'); ren.setBeds(m.beds, m.teams, m.phase !== 'wait');
-        ren.setPhantoms(m.ph); ren.setNight(m.sky[0]);
-        if (m.phase === 'play' && was === 'play' && m.sky[2] !== nightWas) banner(m.sky[2] ? '🌙 Night! Get into your shelter!' : '☀️ Morning! The phantoms fly away.', 3000);
-        nightWas = m.sky[2];
-        drawClock(m);
+        // (a host on an older version sends no night or phantoms)
+        if (m.ph) ren.setPhantoms(m.ph);
+        if (m.sky) {
+          ren.setNight(m.sky[0]);
+          if (m.phase === 'play' && was === 'play' && m.sky[2] !== nightWas) banner(m.sky[2] ? '🌙 Night! Get into your shelter!' : '☀️ Morning! The phantoms fly away.', 3000);
+          nightWas = m.sky[2];
+          drawClock(m);
+        }
         if (m.phase === 'over' && !ended) endScreen(m.winner);
         return;
       }
@@ -596,6 +623,14 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let last = performance.now(), sendAcc = 0, snapAcc = 0, meAcc = 0, raf = 0;
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
+    try { frame(now); } catch (err) {
+      // keep drawing, and show what broke so it can be reported
+      console.error(err);
+      try { ren.render(0); } catch { /* ignore */ }
+      showError(`Something went wrong (${(err as Error)?.message ?? err}). Try reloading the page.`);
+    }
+  };
+  const frame = (now: number) => {
   // handy when testing locally
   if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bw = { sim, world, ren, parkour: () => parkour, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), shop: openShop, click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, rmb: (v: boolean) => { rmb = v; }, tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -613,7 +648,10 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       }
       if (meAcc >= 0.5) meAcc = 0;
     }
-    for (const m of fromHost.splice(0)) handle(m);
+    // one bad message mustn't stop the game from drawing
+    for (const m of fromHost.splice(0)) {
+      try { handle(m); } catch (err) { console.error(err); }
+    }
 
     // walk
     const free = snap?.phase === 'wait' || playing() || mine.park;
