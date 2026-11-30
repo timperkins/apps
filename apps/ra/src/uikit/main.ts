@@ -4,7 +4,7 @@
 // design. The look is in kit.css under [data-theme='soft']; the panel sets
 // CSS variables (and the frames drawn from the colors), so every component
 // below is the same markup whatever is picked.
-import '../testnav';
+import { mountTestNav } from '../testnav';
 import './kit.css';
 import { COIN_ART, IconName, IconSet, icon, prepareIcons } from './icons';
 import { ATTACK_FRAMES, CORNER_FRAMES, CURSORS, CursorKind, DEPLOY_FRAMES, ENTER_FRAMES, MOVE_STEPS, attackRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames } from '../cursors';
@@ -12,6 +12,8 @@ import { GROUP_COLORS, PLAYER_COLORS } from './colors';
 import { COLOR_KEYS, Colors, DEFAULT, Design, FONTS, ICON_SETS, PRESETS, ROLES, Role, fromHash, toHash } from './design';
 import { useFont } from './fonts';
 import { themeVars } from '../theme';
+
+mountTestNav();
 
 const art = import.meta.glob('./art/*.{png,webp}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const A = (n: string) => art[`./art/${n}`];

@@ -1,7 +1,10 @@
-// The bar along the top of every test page (units, design lab, UI kit,
-// audio): back to the game, and a link to each test page with the one
-// you're on lit. Import it from a page's script; it puts itself first in
-// the page. To add a test page, add it to PAGES.
+// The bar along the top of every test page (test mode, units, design lab,
+// UI kit, audio): back to the game, and a link to each test page with the
+// one you're on lit. Call mountTestNav() from a page's script; it puts
+// itself first in the page. To add a test page, add it to PAGES.
+//
+// In test mode (the game itself) the bar floats over the top of the map, and
+// --testnav-h (its height) moves the game's own buttons down out from under it.
 import './testnav.css';
 
 export const PAGES: { href: string; label: string; title: string }[] = [
@@ -15,9 +18,10 @@ export const PAGES: { href: string; label: string; title: string }[] = [
 // The site's root, relative to this page (pages live one folder down), so
 // links work on preview channels as well as at the domain's root.
 const ROOT = '../';
-const here = (href: string) => href !== '/test' && location.pathname.replace(/index\.html$/, '').endsWith(href);
+const norm = (p: string) => p.replace(/index\.html$/, '').replace(/\/+$/, '');
+const here = (href: string) => norm(location.pathname).endsWith(norm(href));
 
-export function mountTestNav(): HTMLElement {
+export function mountTestNav(o: { overGame?: boolean } = {}): HTMLElement {
   const bar = document.createElement('nav');
   bar.className = 'testnav';
   bar.setAttribute('aria-label', 'Test pages');
@@ -38,7 +42,11 @@ export function mountTestNav(): HTMLElement {
   }
   bar.append(home, links);
   document.body.prepend(bar);
+  if (o.overGame) {
+    bar.classList.add('over-game');
+    const fitBar = () => document.documentElement.style.setProperty('--testnav-h', `${bar.offsetHeight}px`);
+    fitBar();
+    window.addEventListener('resize', fitBar);
+  }
   return bar;
 }
-
-mountTestNav();

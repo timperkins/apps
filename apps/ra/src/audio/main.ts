@@ -2,7 +2,7 @@
 // the game plays, to listen to one at a time, with what each is, when the
 // game plays it, what is said and in whose voice. The words are in data.ts.
 
-import '../testnav';
+import { mountTestNav } from '../testnav';
 import './audio.css';
 import type { Loop, Sfx } from '../sfx';
 import type { UnitLine, UnitVoice } from '../voice';
@@ -10,6 +10,8 @@ import { ANNOUNCE, ANNOUNCE_GAP, GAIN, MUSIC_VOLUME as VOLUME, UNIT_CLIPS } from
 import { ANNOUNCEMENTS, LINES, LINE_TITLE, LINE_WHEN, MUSIC, type MoodId, SFX, SFX_APPLIED, SFX_GROUPS, SFX_OPTIONS, UNIT_NAME, type Use, VOICE_OPTIONS, VOICES } from './data';
 import { ROOT, picture } from './pics';
 import { load, play, stopAll, type PlayOpts, type Playing } from './player';
+
+mountTestNav();
 
 const base = ROOT;
 // The URL of a clip, versioned so a new clip isn't hidden by a cached old one.

@@ -1,7 +1,7 @@
 // The showcase page (/units/): every unit and building, one row each,
 // from eight angles and doing the things it does in the game, on plain grass
 // (and the boats and ships on open water).
-import './testnav';
+import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
 import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
@@ -10,6 +10,8 @@ import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/st
 import { DERRICK, TECH } from './v2/tech';
 import { DOOR_S, clipDoorway, doorOf, drawDoor } from './v2/doors';
 import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingOffset } from './v2/chute';
+
+mountTestNav();
 
 const TAU = Math.PI * 2;
 const HELI_ALT = 20; // as in the game (see combat.ts)
