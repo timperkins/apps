@@ -1216,7 +1216,6 @@ select {
   border-radius: 50%;
   background: var(--danger);
   box-shadow: 0 0 0 2px var(--panel-solid);
-  animation: blink 1s steps(2) infinite;
 }
 
 /* build menu */

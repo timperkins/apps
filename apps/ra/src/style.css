@@ -388,7 +388,7 @@ body {
 #toolbar {
   position: fixed;
   left: 50%;
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  bottom: calc(10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
   align-items: stretch;
@@ -447,7 +447,7 @@ body {
 #selBar {
   position: fixed;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(78px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 16px);
@@ -768,11 +768,11 @@ body {
   position: absolute;
   top: 3px;
   right: 3px;
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: #e0b83c;
   box-shadow: 0 0 0 1px #10170d;
-  animation: blink 0.8s steps(2) infinite;
 }
 
 @keyframes blink {
@@ -794,7 +794,7 @@ body {
   position: fixed;
   z-index: 2;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(68px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(560px, calc(100vw - 12px));
   max-height: min(58vh, 480px);
@@ -1064,11 +1064,11 @@ body.sheet-open #selBar {
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--gold);
   box-shadow: 0 0 0 1px #24170b;
-  animation: blink 0.8s steps(2) infinite;
 }
 
 #build .grid {
