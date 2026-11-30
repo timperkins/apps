@@ -2124,30 +2124,50 @@ const HANGAR_D = hex('#6c7275');
 // that the tower's yellow lattice arm reaches out over with its claw. The
 // hangar is arched, with the side's color round the arch and along its
 // roof. fx[0] is the beacon on the tower, fx[1] the claw.
-function worksYardShape(f: Faction): { shape: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
+/** A design's crane, drawn on its own so it can turn: its shape points along +u from its pivot. */
+export interface DesignCrane {
+  shape: Shape;
+  pivot: [number, number]; // where it turns, in the building's own units
+  base: number; // the heading it points at when standing still
+  turn: [number, number]; // how far it may turn either way from there
+  reach: number; // from the pivot out to the grabber
+  grabZ: number; // the grabber's jaws, for sparks
+  zmax: number;
+}
+interface DesignParts {
+  shape: Shape;
+  still?: Shape; // the building without its crane, when the crane is drawn on its own
+  crane?: DesignCrane;
+  rx: number;
+  ry: number;
+  zmax: number;
+  fx: V2BuildingArt['fx'];
+}
+
+function worksYardShape(f: Faction): DesignParts {
   const PH = 5; // the raised base's height
   const inSlab = (u: number, v: number) => u >= 0 && v >= 4; // the slab in front of the door, at ground level
   const [Tu, Tv] = [-11, 6]; // the crane tower, on the base
-  const [Pu, Pv] = [13, 13]; // the middle of the build pad, under the claw
+  const [Pu, Pv] = [13, 13]; // the middle of the build pad, under the grabber
   const AZ = PH + 14.6; // the arm's foot
-  const CZ = 10; // the top of the claw
+  const GZ = 3.4; // the tips of the grabber's jaws
   const AL = Math.hypot(Pu - Tu, Pv - Tv);
-  const [du, dv] = [(Pu - Tu) / AL, (Pv - Tv) / AL];
+  const BASE = Math.atan2(Pv - Tv, Pu - Tu);
+  const [bc, bs] = [Math.cos(BASE), Math.sin(BASE)];
   const HC = 13; // the hangar's middle across, its door on the +v end
   const glass = mix(f.light, WHITE, 0.25);
   const inFoot = (u: number, v: number) => Math.abs(u) <= 24 && Math.abs(v) <= 22 && Math.abs(u) + Math.abs(v) <= 40;
-  const shape: Shape = (u, v, z) => {
-    if (!inFoot(u, v) || z < 0) return null;
-    // ---- the crane arm: a tapering lattice, a ram under it, the cable and the claw ----
-    const s = (u - Tu) * du + (v - Tv) * dv; // along the arm
-    const t = -(u - Tu) * dv + (v - Tv) * du; // across it
+  // ---- the crane, pointing along +u from the middle of the tower: a tapering
+  // lattice arm on a ram, a yellow boom down from its nose and a big
+  // four-jawed grabber on the end ----
+  const crane: Shape = (s, t, z) => {
     if (s > 3.4 && s < AL + 1.2 && Math.abs(t) < 1.4 && z > AZ - 1 && z < AZ + 3.4) {
       const k = Math.min(1, s / AL);
       const top = AZ + 3 - k * 1.3;
       const bot = AZ - 0.6 + k * 0.3;
       if (z >= bot && z <= top) {
-        if (s > AL - 0.4) return z > top - 0.6 ? CRANE : CRANE_D; // the nose
-        if (Math.abs(t) > 0.75 && z > top - 0.55) return g(CRANE, u, v, z, 0.05); // top chords
+        if (s > AL - 0.6) return z > top - 0.6 ? CRANE : CRANE_D; // the nose
+        if (Math.abs(t) > 0.75 && z > top - 0.55) return g(CRANE, s, t, z, 0.05); // top chords
         if (z < bot + 0.55) return Math.abs(t) > 0.75 || mod(s, 1.4) < 0.5 ? CRANE_D : null; // bottom chords and their rungs
         if (Math.abs(t) > 0.9) {
           const p = mod(s, 3) / 3;
@@ -2158,18 +2178,38 @@ function worksYardShape(f: Faction): { shape: Shape; rx: number; ry: number; zma
       }
     }
     // the ram from the tower up under the arm
-    if (segD(u, v, z, [Tu + du * 3.4, Tv + dv * 3.4, PH + 8], [Tu + du * 10, Tv + dv * 10, AZ - 0.4]) < 0.65) return z > PH + 11 ? STEEL : GUN_D;
-    // the cable and the claw
-    const pd = Math.hypot(u - Pu, v - Pv);
-    if (pd < 0.5 && z > CZ && z < AZ) return GUN_D;
-    if (pd < 1.5 && z > CZ - 1.4 && z <= CZ) return z > CZ - 0.4 ? CRANE : CRANE_D;
-    if (z > CZ - 5 && z <= CZ - 1.4) {
-      const zz = z - (CZ - 5); // 0 at the tips, 3.6 at the hub
-      const spread = zz > 1.4 ? 0.8 + (3.6 - zz) * 0.6 : 2.1 - (1.4 - zz) * 0.9; // out, then curling in at the tips
-      for (let i = 0; i < 3; i++) {
-        const pa = (i / 3) * Math.PI * 2 + 0.4;
-        if (Math.hypot(u - Pu - Math.cos(pa) * spread, v - Pv - Math.sin(pa) * spread) < 0.55) return zz < 0.6 ? CRANE_D : CRANE;
+    if (segD(s, t, z, [3.4, 0, PH + 8], [10, 0, AZ - 0.4]) < 0.65) return z > PH + 11 ? STEEL : GUN_D;
+    // the boom down from the nose: a yellow sleeve over a steel piston
+    const ds = s - AL;
+    const bd = Math.max(Math.abs(ds), Math.abs(t));
+    if (bd < 1.1 && z > GZ + 7.6 && z < AZ) return z > GZ + 10.8 ? (bd > 0.75 ? CRANE_D : CRANE) : bd < 0.7 ? STEEL : null;
+    // the grabber's head: a block with a dark band and a rim
+    if (bd < 2.6 && z > GZ + 5.4 && z <= GZ + 7.8) return z > GZ + 7.3 ? CRANE : Math.abs(z - GZ - 6.4) < 0.4 ? GUN_D : g(CRANE_D, s, t, z, 0.05);
+    // four big jaws, hinged under the head, swinging out and curling in at the tips
+    if (z > GZ && z <= GZ + 5.4) {
+      const zz = z - GZ; // 0 at the tips, 5.4 at the hinge
+      const spread = zz > 2 ? 1.7 + (5.4 - zz) * 0.68 : 4 - (2 - zz) * 1.2;
+      for (let i = 0; i < 4; i++) {
+        const pa = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const d = Math.hypot(ds - Math.cos(pa) * spread, t - Math.sin(pa) * spread);
+        if (d < 1.05) return zz < 0.8 ? CRANE_D : d > 0.7 ? shade(CRANE, -0.1) : CRANE;
+        // a ram from the head out to each jaw
+        if (zz > 3 && Math.hypot(ds - Math.cos(pa) * 1.7, t - Math.sin(pa) * 1.7) < 0.5) return GUN_D;
       }
+    }
+    return null;
+  };
+  // the crane at its resting heading, in the building's own units
+  const craneAt = (u: number, v: number, z: number) => {
+    const lu = u - Tu;
+    const lv = v - Tv;
+    return crane(lu * bc + lv * bs, -lu * bs + lv * bc, z);
+  };
+  const body = (withCrane: boolean): Shape => (u, v, z) => {
+    if (!inFoot(u, v) || z < 0) return null;
+    if (withCrane) {
+      const c = craneAt(u, v, z);
+      if (c) return c;
     }
     // ---- the tower, standing on the base ----
     const td = Math.hypot(u - Tu, v - Tv);
@@ -2326,7 +2366,15 @@ function worksYardShape(f: Faction): { shape: Shape; rx: number; ry: number; zma
     }
     return null;
   };
-  return { shape, rx: 24, ry: 22, zmax: 34, fx: [{ x: Tu, y: Tv, z: PH + 23 }, { x: Pu, y: Pv, z: CZ - 4 }] };
+  return {
+    shape: body(true),
+    still: body(false),
+    crane: { shape: crane, pivot: [Tu, Tv], base: BASE, turn: [-0.12, 0.24], reach: AL, grabZ: GZ + 1, zmax: AZ + 4 },
+    rx: 24,
+    ry: 22,
+    zmax: 34,
+    fx: [{ x: Tu, y: Tv, z: PH + 23 }, { x: Pu, y: Pv, z: GZ + 1 }],
+  };
 }
 
 /** A design on the table for one building, and what it's called on the design page. */
@@ -2334,7 +2382,7 @@ export interface BuildingDesign {
   kind: BuildingKind;
   name: string;
   note: string;
-  shape: (f: Faction) => ReturnType<typeof worksYardShape>;
+  shape: (f: Faction) => DesignParts;
 }
 export const BUILDING_DESIGNS: BuildingDesign[] = [
   {
@@ -2346,10 +2394,22 @@ export const BUILDING_DESIGNS: BuildingDesign[] = [
 ];
 
 /** A building drawn in a design on the table rather than as the game draws it now. */
-export function makeBuildingDesign(d: BuildingDesign, f: Faction): V2BuildingArt {
+/** A building in a design on the table, with its crane drawn on its own (at each heading it turns to) when it has one. */
+export interface DesignArt extends V2BuildingArt {
+  crane?: { frames: StackSprite[]; angles: number[]; at: DesignCrane };
+}
+const CRANE_STEP = 0.04; // the headings a crane is drawn at, this far apart (radians)
+export function makeBuildingDesign(d: BuildingDesign, f: Faction): DesignArt {
   const b = d.shape(f);
-  const spr = renderStack(b.shape, { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 });
-  return { spr, rx: b.rx, ry: b.ry, fx: b.fx };
+  const o = { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 };
+  const c = b.crane;
+  if (!c || !b.still) return { spr: renderStack(b.shape, o), rx: b.rx, ry: b.ry, fx: b.fx };
+  const angles: number[] = [];
+  for (let a = c.turn[0]; a <= c.turn[1] + 1e-6; a += CRANE_STEP) angles.push(c.base + a);
+  const co: StackOpts = { r: c.reach + 4, zmax: c.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 };
+  const hmap = columnMap(c.shape, co);
+  const frames = angles.map((angle) => renderStack(c.shape, { ...co, hmap, angle }));
+  return { spr: renderStack(b.still, o), rx: b.rx, ry: b.ry, fx: b.fx, crane: { frames, angles, at: c } };
 }
 
 function buildingShape(kind: BuildingKind, f: Faction, wall = 0): { shape: Shape; glow?: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
