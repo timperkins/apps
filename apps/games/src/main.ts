@@ -14,8 +14,22 @@ let stopWeather: (() => void) | null = null;
 let refresh: (() => void) | null = null;
 
 /** The cabin backdrop with a board on top, and maybe rain or snow. */
+/** Owen's page 4: the background while choosing can be the cabin or plain gray. Kept per device. */
+const BG_KEY = 'hub.bg';
+const grayBg = () => localStorage.getItem(BG_KEY) === 'gray';
+const bgButton = () =>
+  `<button class="hub-btn ghost small hub-bg corner" data-a="bg" title="Change the background">🎨 ${grayBg() ? 'Gray' : 'Cabin'}</button>`;
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="bg"]');
+  if (!b) return;
+  localStorage.setItem(BG_KEY, grayBg() ? 'cabin' : 'gray');
+  const root = app.querySelector<HTMLElement>('.launcher');
+  root?.classList.toggle('gray', grayBg());
+  document.querySelectorAll('.hub-bg').forEach((x) => (x.textContent = `🎨 ${grayBg() ? 'Gray' : 'Cabin'}`));
+});
+
 function cabinScreen(): HTMLElement {
-  app.innerHTML = `<div class="launcher">${CABIN_SVG}<main class="board"></main></div>`;
+  app.innerHTML = `<div class="launcher${grayBg() ? ' gray' : ''}">${CABIN_SVG}<main class="board"></main>${bgButton()}</div>`;
   const root = app.querySelector<HTMLElement>('.launcher')!;
   stopWeather = startWeather(root, pickWeather());
   return app.querySelector<HTMLElement>('.board')!;

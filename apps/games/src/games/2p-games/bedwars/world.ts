@@ -221,6 +221,14 @@ export class World {
     return { x: ARENA.x + 0.5 + Math.cos(a) * 4, y: ARENA.y + 1, z: ARENA.z + 0.5 + Math.sin(a) * 4 };
   }
 
+  /** Inside a team's shelter (under its roof, between its walls). */
+  inShelter(team: number, x: number, y: number, z: number) {
+    const b = base(team);
+    const dx = x - 0.5 - b.x, dz = z - 0.5 - b.z;
+    const u = dx * b.rx + dz * b.rz, v = dx * b.fx + dz * b.fz;
+    return Math.abs(u) < 2.7 && v > -6.9 && v < -1.5 && y > GROUND + 0.5 && y < GROUND + 4;
+  }
+
   /** Where a team's players appear. */
   spawnPoint(team: number) {
     const p = local(base(team), 0, -3);
