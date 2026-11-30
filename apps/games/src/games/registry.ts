@@ -404,4 +404,19 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./lava-leap/index'),
   },
+  {
+    id: 'monster-brawl',
+    title: 'Blocky Monster Brawl',
+    tagline: 'Pick one of 6 blocky monsters and knock the others off a crumbling floating island.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true" shape-rendering="crispEdges">
+      <rect width="120" height="80" fill="#4a2f8a"/>
+      <g fill="#fff" opacity=".5"><rect x="8" y="64" width="24" height="5"/><rect x="88" y="68" width="26" height="5"/></g>
+      <path d="M14 52H106V58H14Z" fill="#6cc04a"/><path d="M18 58H102V64H18Z" fill="#8a5a32"/><path d="M34 64H86V70H34Z" fill="#5e3c20"/><rect x="50" y="70" width="12" height="5" fill="#5e3c20"/>
+      <g transform="translate(30 30)"><rect x="-2" y="18" width="5" height="5" fill="#6e695f"/><rect x="7" y="18" width="5" height="5" fill="#6e695f"/><rect x="-4" y="4" width="18" height="15" fill="#8a8478"/><rect x="-4" y="2" width="18" height="3" fill="#5fd16b"/><rect x="0" y="-6" width="11" height="10" fill="#9a9488"/><rect x="2" y="-3" width="2" height="2" fill="#c8ff6a"/><rect x="7" y="-3" width="2" height="2" fill="#c8ff6a"/><rect x="14" y="6" width="12" height="5" fill="#8a8478"/></g>
+      <g transform="translate(78 14) rotate(25)"><rect x="-6" y="0" width="14" height="12" fill="#e8533a"/><rect x="-5" y="-9" width="12" height="10" fill="#e8533a"/><rect x="5" y="-6" width="6" height="5" fill="#e8533a"/><rect x="-2" y="-6" width="3" height="3" fill="#fff6b0"/><rect x="-10" y="2" width="5" height="3" fill="#ffb347"/><rect x="8" y="2" width="5" height="3" fill="#ffb347"/></g>
+      <g fill="#ffe066"><path d="M60 26l4 6 7-2-4 6 5 5-7 0-2 7-3-6-7 2 4-6-5-5 7 0z"/></g>
+      <text x="96" y="46" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3a1a6a" stroke-width="2" paint-order="stroke" font-family="sans-serif">87%</text>
+    </svg>`,
+    load: () => import('./monster-brawl/index'),
+  },
 ];
