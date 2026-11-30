@@ -1934,18 +1934,6 @@ function drums(u: number, v: number, z: number, pts: [number, number, RGB][]): R
   return null;
 }
 
-// A lattice mast on a square plan.
-function lattice(u: number, v: number, z: number, cu: number, cv: number, hw: number, c: RGB): RGB | null {
-  const a = Math.abs(u - cu);
-  const b = Math.abs(v - cv);
-  if (a > hw || b > hw) return null;
-  if (a < hw - 0.6 && b < hw - 0.6) return null;
-  const leg = a > hw - 0.6 && b > hw - 0.6;
-  const zz = mod(z, 3);
-  if (leg || zz < 0.5 || Math.abs((a > b ? b : a) / hw - zz / 3) < 0.22) return leg ? shade(c, -0.12) : c;
-  return null;
-}
-
 // ---- Round forms, for the buildings ----
 // The buildings follow one look: tall rounded blocks, drums and domes in a
 // pale rendered concrete, with the side's color in bands and in glowing glass.
@@ -2081,10 +2069,11 @@ function wallShape(wall: number): Shape {
   };
 }
 
-// ---------- Designs on the table ----------
-// New looks for a building, tried out on the design page (/design/) next to
-// the one the game draws now. Each returns what buildingShape does, so a
-// design can be swapped into the game as it is once it's chosen.
+// ---------- The Construction yard, and designs on the table ----------
+// New looks for a building are tried out on the design page (/design/) next
+// to the one the game draws now (BUILDING_DESIGNS). Each returns what
+// buildingShape does, so a design can be swapped into the game as it is once
+// it's chosen, as the works yard was.
 
 const HEX_S = 4.2; // the hex paving's cell size
 const SQ3 = Math.sqrt(3);
@@ -2115,15 +2104,16 @@ const CRANE_D = hex('#a87818');
 const HANGAR = hex('#9aa0a2');
 const HANGAR_D = hex('#6c7275');
 
-// The Construction yard, redrawn: a works yard built up on a raised concrete
+// The Construction yard: a works yard built up on a raised concrete
 // base that fills its footprint, its walls rising straight up at the edge.
 // On the base stand a round crane tower in the side's color (glass drum,
 // yellow housing), a control house, two domed tanks, cooling fins and
 // stacks; a stair leads down from it. The one place at ground level is the
 // paved slab in front of the hangar's roll-up door, with a marked build pad
-// that the tower's yellow lattice arm reaches out over with its claw. The
+// that the tower's yellow lattice arm reaches out over with its grabber. The
 // hangar is arched, with the side's color round the arch and along its
-// roof. fx[0] is the beacon on the tower, fx[1] the claw.
+// roof. fx[0] is the beacon on the tower, fx[1] the grabber. Its crane can
+// also be drawn on its own, to turn (see DesignCrane).
 /** A design's crane, drawn on its own so it can turn: its shape points along +u from its pivot. */
 export interface DesignCrane {
   shape: Shape;
@@ -2384,14 +2374,8 @@ export interface BuildingDesign {
   note: string;
   shape: (f: Faction) => DesignParts;
 }
-export const BUILDING_DESIGNS: BuildingDesign[] = [
-  {
-    kind: 'yard',
-    name: 'Works yard',
-    note: 'A works yard built up on a raised concrete base: a crane tower swinging a yellow claw out over the build pad in front of an arched hangar, with a control house, tanks, cooling fins and stacks behind. The slab in front of the hangar door is the only part at ground level.',
-    shape: worksYardShape,
-  },
-];
+// (none right now: the works yard went into the game as the Construction yard)
+export const BUILDING_DESIGNS: BuildingDesign[] = [];
 
 /** A building drawn in a design on the table rather than as the game draws it now. */
 /** A building in a design on the table, with its crane drawn on its own (at each heading it turns to) when it has one. */
@@ -2400,7 +2384,13 @@ export interface DesignArt extends V2BuildingArt {
 }
 const CRANE_STEP = 0.04; // the headings a crane is drawn at, this far apart (radians)
 export function makeBuildingDesign(d: BuildingDesign, f: Faction): DesignArt {
-  const b = d.shape(f);
+  return artFromParts(d.shape(f));
+}
+/** A building as the game draws it, with its crane on its own when it has one (the Construction yard's), so it can turn. */
+export function makeBuildingParts(kind: BuildingKind, f: Faction): DesignArt {
+  return kind === 'yard' ? artFromParts(worksYardShape(f)) : makeBuilding(kind, f);
+}
+function artFromParts(b: DesignParts): DesignArt {
   const o = { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 };
   const c = b.crane;
   if (!c || !b.still) return { spr: renderStack(b.shape, o), rx: b.rx, ry: b.ry, fx: b.fx };
@@ -2417,78 +2407,9 @@ function buildingShape(kind: BuildingKind, f: Faction, wall = 0): { shape: Shape
   const glow = glowOf(f);
   switch (kind) {
     case 'yard': {
-      // The Foundry: a tall round-cornered works hall with a big door, a
-      // crane turret on its roof whose jib reaches out over the assembly
-      // ring, a side shop and two gas tanks. fx[0] is the light on the mast,
-      // fx[1] the hook.
-      const [mu, mv] = [-6, -4];
-      const HU = 17.5; // where the hook hangs
-      const shape: Shape = (u, v, z) => {
-        // the crane: mast, jib and counter-jib, counterweight, cab, trolley, cable, hook
-        if (z >= 22) {
-          if (cyl(u, v, mu, mv, 1.4) && z < 36) return z > 35.3 ? GUN_D : mod(Math.floor(z / 1.6), 2) ? HAZ : shade(HAZ, -0.25);
-          if (Math.abs(v - mv) < 1 && u > mu - 9 && u < HU + 3.5 && z > 33 && z < 35) {
-            if (z > 34.4 || z < 33.6) return mod(Math.floor(u), 2) ? HAZ : shade(HAZ, -0.2);
-            return mod(u, 2.2) < 0.6 || Math.abs(v - mv) > 0.6 ? GUN_D : null;
-          }
-          if (inBox(u, v, z, mu - 10, mu - 6, mv - 1.7, mv + 1.7, 30.6, 33.4)) return z > 32.9 ? CONC_L : mod(Math.floor(u * 1.2), 2) ? CONC_D : shade(CONC_D, -0.15);
-          if (inBox(u, v, z, mu + 1.4, mu + 4.6, mv - 1.8, mv + 1.8, 29.4, 33)) {
-            if (z > 32.5) return roofC;
-            if (u > mu + 4 && z > 30.4) return z > 31.8 ? GLASS_L : GLASS;
-            return g(f.main, u, v, z);
-          }
-          if (Math.abs(u - mu) < 0.35 && Math.abs(v - mv) < 0.35 && z >= 36 && z < 37.6) return z > 37 ? RED : GUN_D;
-          if (inBox(u, v, z, HU - 1.4, HU + 1.4, mv - 1, mv + 1, 32, 33)) return GUN;
-        }
-        if (Math.abs(u - HU) < 0.35 && Math.abs(v - mv) < 0.35 && z > 20 && z < 32) return GUN_D;
-        if (inBox(u, v, z, HU - 1, HU + 1, mv - 1, mv + 1, 18.4, 20)) return z > 19.4 ? hazard(u, v) : HAZ;
-        // the turret on the roof: a drum with a band of windows under a shallow dome
-        const t = drum(u, v, z, mu, mv, 5.6, 22, 2.4);
-        if (t && z >= 16) {
-          if (t.roof) return mod(t.a * 6 / Math.PI, 1) < 0.1 ? METAL_D : g(roofC, u, v, z);
-          if (z > 18.4 && z < 20.6) return mod(t.a * 9 / Math.PI, 1) < 0.18 ? f.dark : z > 19.8 ? GLASS_L : GLASS;
-          return z > 21.4 ? f.main : g(PLAS, u, v, z);
-        }
-        // the hall
-        const e = -rrect(u, v, mu, mv, 15, 14, 7);
-        if (e >= 0 && z <= shoulder(e, 16, 4)) {
-          if (e > 0.6 && z > shoulder(e, 16, 4) - 0.7) {
-            if (e < 4.2) return PLAS_L;
-            const d = Math.hypot(u - mu, v - mv);
-            if (d < 7.4) return mod(Math.atan2(v - mv, u - mu) * 8 / Math.PI, 1) < 0.15 ? STEEL : GLASS_D; // skylight ring
-            return g(mod(u + v, 4) < 0.4 ? shade(TAR, -0.14) : TAR, u, v, z, 0.07);
-          }
-          const door = rollerDoor(u, v, z, mu, 7, 10, 11);
-          if (door) return door;
-          if (v > 9.4 && z > 11 && z < 12.4 && Math.abs(u - mu) < 7.6) return hazard(u, z);
-          if (u > 8.4 && Math.abs(v + 6) < 1.1 && z < 5) return z > 4 ? LAMP : GUN; // side door
-          return rskin(u + v, z, 16, { seed: 21, win: [12.8, 15], band: [7, 8.2, f.main], pitch: 4.4, lit: glow });
-        }
-        // the side shop: a lower rounded block with a barrel roof in the side's color
-        const s = -rrect(u, v, 15.5, 12, 7, 7, 4);
-        if (s >= 0 && z <= shoulder(s, 10, 3.4)) {
-          if (s > 0.6 && z > shoulder(s, 10, 3.4) - 0.7) return s < 3.4 ? PLAS_L : mod(u, 3) < 0.4 ? f.dark : g(roofC, u, v, z);
-          if (v > 18.4 && Math.abs(u - 15.5) < 3.2 && z < 6.4) return z > 5.6 ? hazard(u, 0) : mod(Math.floor(z * 1.5), 2) ? METAL_D : METAL;
-          return rskin(u + v, z, 10, { seed: 22, win: [4, 7.6], pitch: 4, lit: glow });
-        }
-        // gas tanks behind
-        for (const cu of [12, 17.6]) {
-          const k = drum(u, v, z, cu, -16, 2.6, 10, 1.8);
-          if (k) return k.roof ? STEEL : Math.abs(z - 6) < 0.6 ? f.main : mod(k.a * 4 / Math.PI, 1) < 0.08 ? METAL_D : g(METAL, u, v, z);
-        }
-        // the assembly ring under the hook, with a chassis being put together on it
-        const ad = Math.hypot(u - HU, v - mv);
-        if (inBox(u, v, z, HU - 3, HU + 3, mv - 2, mv + 2, 1, 2.8)) return z > 2.3 ? (mod(u, 1.5) < 0.4 ? GUN_D : g(f.main, u, v, z)) : f.dark;
-        if (Math.abs(Math.abs(v - mv) - 1.6) < 0.5 && Math.abs(Math.abs(u - HU) - 2) < 0.8 && z < 1.6) return WHEEL;
-        if (ad < 5.4 && z < 1) return ad > 4.7 ? hazard(Math.atan2(v - mv, u - HU) * 8, 0) : ad > 4.2 ? GUN_D : mod(Math.atan2(v - mv, u - HU) * 6 / Math.PI, 1) < 0.08 ? GUN : METAL_D;
-        // parts waiting: crates, drums, girders
-        if (inBox(u, v, z, -20, -15, 13, 17, 0, 3)) return z > 2.5 ? (mod(u, 2.5) < 0.4 ? shade(WOOD, -0.3) : WOOD_L) : Math.abs(mod(u, 2.5) - 1.2) < 0.3 ? shade(WOOD, -0.3) : WOOD;
-        const dr = drums(u, v, z, [[-12, 14, RUST], [-10, 15.6, f.main], [-12.4, 16.6, hex('#3f6f8a')]]);
-        if (dr) return dr;
-        if (inBox(u, v, z, -4, 4, 15, 15.8, 0, 2) || inBox(u, v, z, -4, 4, 16.8, 17.6, 0, 1.4)) return mod(u, 2.4) < 0.4 ? RUST : GUN_L;
-        return null;
-      };
-      return { shape, rx: 24, ry: 22, zmax: 38, fx: [{ x: mu, y: mv, z: 37.6 }, { x: HU, y: mv, z: 19 }] };
+      // The works yard (worksYardShape), its crane at rest.
+      const y = worksYardShape(f);
+      return { shape: y.shape, rx: y.rx, ry: y.ry, zmax: y.zmax, fx: y.fx };
     }
     case 'lab': {
       // The Tech lab: the great geodesic dome of glass panes in steel frames,
