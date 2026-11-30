@@ -1,4 +1,7 @@
 :root {
+  /* how far down from the top the interface starts: the notch, and in test
+     mode the test pages' bar too (testnav.ts sets --testnav-h) */
+  --safe-top: calc(env(safe-area-inset-top) + var(--testnav-h, 0px));
   --ink: #e9f0d8;
   --panel: rgba(16, 22, 14, 0.78);
   --edge: #5d6b4a;
@@ -30,7 +33,7 @@ body {
 #hud,
 #menu {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
+  top: calc(8px + var(--safe-top));
   font-family: var(--f-text);
   color: var(--ink);
   background: var(--panel);
@@ -76,7 +79,7 @@ body {
 }
 
 #menu {
-  top: calc(50px + env(safe-area-inset-top));
+  top: calc(50px + var(--safe-top));
   left: calc(8px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
@@ -149,7 +152,7 @@ body {
   flex-direction: column;
   gap: 6px;
   min-width: 230px;
-  max-height: calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 90px - var(--safe-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
 }
 
@@ -288,7 +291,7 @@ body {
 
 #mini {
   position: fixed;
-  top: calc(6px + env(safe-area-inset-top));
+  top: calc(6px + var(--safe-top));
   right: calc(6px + env(safe-area-inset-right));
   width: 128px;
   height: 128px;
@@ -1261,7 +1264,7 @@ body.sheet-open #selBar {
   #build {
     left: auto;
     right: calc(4px + env(safe-area-inset-right));
-    top: calc(140px + env(safe-area-inset-top));
+    top: calc(140px + var(--safe-top));
     bottom: calc(8px + env(safe-area-inset-bottom));
     transform: none;
     width: 304px;
@@ -1306,7 +1309,7 @@ body.sheet-open #selBar {
   position: fixed;
   z-index: 3;
   left: 50%;
-  top: calc(52px + env(safe-area-inset-top));
+  top: calc(52px + var(--safe-top));
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   padding: 6px 12px;
@@ -1350,7 +1353,7 @@ body.sheet-open #selBar {
   inset: 0;
   z-index: 20;
   display: flex;
-  padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--safe-top)) 12px calc(12px + env(safe-area-inset-bottom));
   background: rgba(8, 12, 7, 0.82);
   font-family: var(--f-text);
   color: var(--ink);
@@ -1576,7 +1579,7 @@ body.sheet-open #selBar {
   inset: 0;
   z-index: 25;
   display: flex;
-  padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  padding: calc(12px + var(--safe-top)) 12px calc(12px + env(safe-area-inset-bottom));
   /* (the world drifting by shows through, src/main.ts) */
   background:
     repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 4px),
@@ -1870,7 +1873,7 @@ body.sheet-open #selBar {
 
 #playGate .testMode {
   position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
+  top: calc(8px + var(--safe-top));
   right: calc(8px + env(safe-area-inset-right));
   padding: 7px 10px;
   font-family: var(--f-text);

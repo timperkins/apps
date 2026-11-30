@@ -15,6 +15,7 @@ import { Lobby, type Match } from './lobby';
 import { Bot } from './v2/bot';
 import { startArtPool } from './v2/art-pool';
 import { ATTACK_CLICK_CSS, ATTACK_CLICK_FRAMES, ATTACK_FRAMES, CORNER_FRAMES, CURSORS, DEPLOY_CLICK_CSS, DEPLOY_FRAMES, ENTER_CLICK_CSS, ENTER_CLICK_FRAMES, ENTER_FRAMES, ENTER_RING_SIZE, MOVE_CLICK_FRAMES, REPAIR_CLICK_CSS, REPAIR_CLICK_FRAMES, REPAIR_FRAMES, UNLOAD_CLICK_CSS, UNLOAD_FRAMES, repairRingFrames, DROP_CLICK_CSS, DROP_CLICK_FRAMES, DROP_FRAMES, dropRingFrames, MOVE_RING_SIZE, MOVE_STEPS, attackRingFrames, enterRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames, type CursorKind } from './cursors';
+import { mountTestNav } from './testnav';
 
 initCursors();
 
@@ -927,7 +928,11 @@ pickClose.addEventListener('click', () => {
 // URL; a room at /CODE (back into it after a reload); the lobby otherwise.
 const atPath = location.pathname.replace(/\/+$/, '');
 showMpMenu();
-if (atPath === '/test' || params.has('solo') || params.has('v')) start();
+if (atPath === '/test' || params.has('solo') || params.has('v')) {
+  // the test pages' bar along the top, over the map
+  mountTestNav({ overGame: true });
+  start();
+}
 else if (Lobby.pathCode()) void lobby.enter(Lobby.pathCode());
 else showPlayGate();
 

@@ -48,7 +48,7 @@ body {
   gap: 4px;
 }
 #menu {
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(64px + var(--safe-top));
   padding: 4px;
 }
 #toolbar {
@@ -274,7 +274,7 @@ body {
 #mini {
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--line), 0 0 0 6px var(--panel-solid), 0 0 0 8px var(--line), 0 4px 0 6px rgba(0, 0, 0, 0.45);
-  inset-block-start: calc(12px + env(safe-area-inset-top));
+  inset-block-start: calc(12px + var(--safe-top));
   right: calc(12px + env(safe-area-inset-right));
 }
 
@@ -518,7 +518,7 @@ body {
 /* ---------- Messages ---------- */
 
 #toast {
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(64px + var(--safe-top));
   color: var(--toast-ink);
   background: none;
   border: 6px solid transparent;

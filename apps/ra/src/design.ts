@@ -7,13 +7,15 @@
 //
 // Designs on the table live in v2/sprites.ts (BUILDING_DESIGNS). Units can be
 // added the same way: a design is shown beside the other units.
-import './testnav';
+import { mountTestNav } from './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
 import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeBuildingGlow, makeDish, makeFactionArt } from './v2/sprites';
 import { drawPuff, puffAlpha } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
+
+mountTestNav();
 
 // Every building, in the order of the units page.
 const BUILDINGS: { kind: BuildingKind; name: string }[] = [

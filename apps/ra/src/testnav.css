@@ -49,3 +49,16 @@
   background: #9dff9d;
   border-color: #10170d;
 }
+
+/* In test mode, over the top of the map: the game is full screen beneath it. */
+.testnav.over-game {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
