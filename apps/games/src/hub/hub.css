@@ -87,3 +87,8 @@
 .credits dl { margin: 0 0 18px; }
 .credits dt { color: #f3d6b3; font-size: 14px; margin-top: 12px; }
 .credits dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #fff3d6; }
+
+/* Gray background option (Owen's page 4): hides the cabin scene. */
+.launcher.gray { background: linear-gradient(#6d7077, #4a4d53); }
+.launcher.gray .cabin { display: none; }
+.hub-bg.corner { position: fixed; left: 12px; bottom: 12px; z-index: 2; }

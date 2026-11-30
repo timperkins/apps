@@ -186,11 +186,11 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 
 Owen's design (pages 2 and 3 of his notes).
 
-- **First page**: Create profile, Log in, or Play as guest (guest doesn't save). A profile is a username (3–16 letters, numbers or _) and any password, even "67". Behind the scenes it's a Firebase Auth email/password account with a made-up address `<username>@players.games.trom.dev` and the password prefixed (so Firebase's 6-character minimum never bites); Firebase stores it hashed. Needs the Email/Password provider switched on in the Firebase console.
+- **First page**: Create profile, Log in, or Play as guest (guest doesn't save). A profile is a made-up username (3–16 letters, numbers or _, like pizzalover) and a made-up password (at least 4 characters, not the username, not something like 1111 or 1234). No email. A taken username is refused. Passwords are deliberately not checked against other players' (saying "taken" would hand out a working password, and checking would mean storing passwords in a comparable form). Behind the scenes it's a Firebase Auth email/password account with a made-up address `<username>@players.games.trom.dev` and the password prefixed (so Firebase's 6-character minimum never bites); Firebase stores it hashed. Needs the Email/Password provider switched on in the Firebase console.
 - **Cloud saves** (`sync.ts`): games keep saving to localStorage as before; a signed-in profile mirrors every localStorage key (except `hub.*`) to `profiles/{uid}/saves` in Firestore (chunked at 200k characters), every 30 s, on leaving a game and when the page hides. Logging in on another device copies them back. A new profile adopts whatever is on the device (including guest play and saves from before profiles existed); logging out empties the device; guest play starts fresh.
 - **O-Bucks**: the special currency for all games. Owen gives them out on the profile page with his code (1423513) and an amount (up to 1000 at a time). Spend them on profile items (faces, name colours, badges: `items.ts`), or in Robopoculeps' shop for $ (1 O-Buck = $500).
 - **Stats** show on the profile page under each game.
-- **Picker**: games are shuffled every visit, three to a row, with search, a Credits button, and sometimes rain or snow (`weather.ts`).
+- **Picker**: games are shuffled every visit, three to a row, with search, a Credits button, and sometimes rain or snow (`weather.ts`). The 🎨 button in the corner switches the background between the cabin and plain gray (kept per device in `hub.bg`).
 
 For games (`import ... from '../../hub/account'`; all do nothing for guests):
 

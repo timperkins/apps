@@ -47,7 +47,7 @@ export function welcome(board: HTMLElement) {
     const create = form === 'create';
     board.innerHTML = `
       <h1>${create ? 'Create profile' : 'Log in'}</h1>
-      <p class="sub">${create ? 'Pick a username and a password you will remember. Your games save to your profile.' : 'Type the username and password you made.'}</p>
+      <p class="sub">${create ? 'No email needed. Make up a username (like pizzalover) and a password (like 66751746) that only you know. Your games save to your profile.' : 'Type the username and password you made.'}</p>
       <form class="hub-form">
         <label>Username<input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" value="${esc(name)}" required></label>
         <label>Password<input name="p" type="password" autocomplete="${create ? 'new-password' : 'current-password'}" required></label>

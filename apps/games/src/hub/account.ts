@@ -59,6 +59,18 @@ export function usernameProblem(name: string): string | null {
   if (!/^[A-Za-z0-9_]+$/.test(name)) return 'Use only letters, numbers and _ in a username.';
   return null;
 }
+/**
+ * Passwords are made up (like 66751746) and only need to be hard to guess. They are NOT checked against
+ * other players' passwords: saying "that password is taken" would tell a stranger a working password,
+ * and checking would mean keeping passwords in a form that can be compared, not just Firebase's hash.
+ */
+export function passwordProblem(name: string, password: string): string | null {
+  if (password.length < 4) return 'Passwords need at least 4 letters or numbers.';
+  if (password.toLowerCase() === name.toLowerCase()) return "Your password can't be the same as your username.";
+  if (/^(.)\1+$/.test(password) || ['1234', '12345', '123456', '1234567', '12345678', 'password', 'abcd'].includes(password.toLowerCase()))
+    return 'That password is too easy to guess. Make up a different one.';
+  return null;
+}
 const emailFor = (name: string) => `${name.toLowerCase()}@${EMAIL_DOMAIN}`;
 const secretFor = (password: string) => `owen-games|${password}`;
 
@@ -167,7 +179,8 @@ export async function createProfile(rawName: string, password: string): Promise<
   const name = cleanUsername(rawName);
   const bad = usernameProblem(name);
   if (bad) return bad;
-  if (!password) return 'Type a password.';
+  const badPw = passwordProblem(name, password);
+  if (badPw) return badPw;
   manual = true;
   try {
     const cred = await createUserWithEmailAndPassword(auth, emailFor(name), secretFor(password));
