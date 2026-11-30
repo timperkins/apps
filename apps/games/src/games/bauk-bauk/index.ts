@@ -1,6 +1,7 @@
-// Bauk, bauk!: make your farmer, then run a sunny chicken farm. Chickens lay eggs onto a conveyor belt that
-// carries them to a chest. Take the eggs from the chest, sell them at the market stand and buy more chickens.
-// Drag two chickens of the same kind together to merge them into a better chicken. Chickens always cost the same.
+// Bauk, bauk!: make your farmer, then run a sunny chicken farm. All the chickens live in a big barn, where they lay
+// eggs onto a conveyor belt that carries them to a chest. Take the eggs, sell them at the market stand and buy more
+// chickens (up to 10 billion). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
+// When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
 import './style.css';
 import type { GameModule } from '../types';
 
@@ -10,13 +11,15 @@ const SAVE_KEY = 'bauk-bauk-save-v1';
 const MUTE_KEY = 'bauk-bauk-muted';
 const COST = 20; // chickens always cost the same
 const LAY = 4; // seconds between eggs
-const COLS = 7;
-const NESTS = COLS * 2;
+const MAX_CHICKENS = 10_000_000_000;
+const COLS = 5;
+const SLOT_GAP = 0.5; // seconds between eggs from one group: past that the belt is at max and carries rainbow eggs
 const BELT_Y = 300;
-const BELT_X0 = 80;
+const BELT_X0 = 150;
 const BELT_X1 = 805;
 const BELT_SPEED = 80;
 const CHEST = { x: 850, y: 300 };
+const BARN = { x0: 50, x1: 925, door: 780 }; // the barn's walls, and where the walk-in doorway on the right starts
 const SELL = { x: 175, y: 500 };
 const SHOP = { x: 480, y: 505 };
 const SPOTS = {
@@ -64,10 +67,10 @@ interface Pile {
   v: number;
 }
 interface SaveData {
-  v: 1;
+  v: 2;
   look: Look;
   money: number;
-  nests: number[]; // 0 = empty, else level 1..MAX
+  counts: number[]; // how many chickens of each level (index 0 = level 1)
   chest: Pile;
   basket: Pile;
   best: number;
@@ -78,10 +81,18 @@ interface SaveData {
 function readSave(): SaveData | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    const s = raw ? (JSON.parse(raw) as SaveData) : null;
-    if (!s || s.v !== 1 || !Array.isArray(s.nests)) return null;
-    while (s.nests.length < NESTS) s.nests.push(0);
-    return s;
+    const s = raw ? (JSON.parse(raw) as Omit<SaveData, 'v'> & { v: number; nests?: number[] }) : null;
+    if (!s) return null;
+    if (s.v === 1 && Array.isArray(s.nests)) {
+      // first version kept chickens in 14 nests: count them up
+      s.counts = new Array(MAX).fill(0);
+      for (const l of s.nests) if (l) s.counts[l - 1]++;
+      delete s.nests;
+      s.v = 2;
+    }
+    if (s.v !== 2 || !Array.isArray(s.counts)) return null;
+    while (s.counts.length < MAX) s.counts.push(0);
+    return s as SaveData;
   } catch {
     return null;
   }
@@ -94,12 +105,16 @@ function writeSave(s: SaveData) {
   }
 }
 
-const fmt = (n: number) => {
+const fmtN = (n: number) => {
   n = Math.floor(n);
-  if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
-  if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
-  return '$' + n.toLocaleString('en-US');
+  if (n >= 1e15) return (n / 1e15).toFixed(2) + 'Qa';
+  if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  return n.toLocaleString('en-US');
 };
+const fmt = (n: number) => '$' + fmtN(n);
+const total = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
 
 // ---------- sound (synthesized, no files) ----------
 let actx: AudioContext | null = null;
@@ -190,6 +205,34 @@ function drawEgg(c: Ctx, x: number, y: number, lvl: number, t: number, s = 1) {
   if (lvl >= 8 && Math.sin(t * 6 + x) > 0.6) {
     c.fillStyle = '#fff';
     c.fillRect(x + 4 * s, y - 7 * s, 2, 2);
+  }
+}
+
+/** A rainbow egg: what the belt carries once it's at max. Each one is a bundle of many eggs. */
+function drawRainbowEgg(c: Ctx, x: number, y: number, t: number) {
+  const s = 1.35;
+  ell(c, x, y + 8, 8, 2.6, 'rgba(0,0,0,.18)');
+  c.save();
+  c.beginPath();
+  c.ellipse(x, y, 6 * s, 8 * s, 0, 0, Math.PI * 2);
+  c.clip();
+  const bands = ['#ff4d4d', '#ff9f1c', '#ffe03a', '#4cd964', '#3aa0ff', '#8e5cff'];
+  const off = (t * 14) % 3.6;
+  for (let i = -1; i < 7; i++) {
+    c.fillStyle = bands[(i + 6) % 6];
+    c.fillRect(x - 10, y - 11 + i * 3.6 + off, 20, 3.7);
+  }
+  c.restore();
+  c.lineWidth = 1.2;
+  c.strokeStyle = 'rgba(255,255,255,.9)';
+  c.beginPath();
+  c.ellipse(x, y, 6 * s, 8 * s, 0, 0, Math.PI * 2);
+  c.stroke();
+  ell(c, x - 2.5, y - 4, 1.8, 2.8, 'rgba(255,255,255,.75)');
+  if (Math.sin(t * 8 + x * 0.3) > 0.3) {
+    c.fillStyle = '#fff';
+    c.fillRect(x + 6, y - 10, 2, 2);
+    c.fillRect(x - 9, y + 2, 2, 2);
   }
 }
 
@@ -396,10 +439,11 @@ function drawFarmer(c: Ctx, x: number, y: number, look: Look, walk: number, face
   c.restore();
 }
 
-function nestPos(i: number) {
+/** Where each kind of chicken sits in the barn: levels 1-5 above the belt, 6-10 below. */
+function slotPos(i: number) {
   const col = i % COLS;
   const row = i < COLS ? 0 : 1;
-  return { x: 140 + col * 88, y: row ? 392 : 208 };
+  return { x: 230 + col * 120, y: row ? 392 : 212 };
 }
 
 const CONTROLS = `
@@ -407,7 +451,8 @@ const CONTROLS = `
   <div><b>E / Space</b> or <b>tap</b> the chest to take the eggs</div>
   <div>Sell your basket at the <b>Egg Market</b> · buy chickens at the <b>Chicken Shop</b></div>
   <div><b>B</b> buys a chicken · <b>Shift</b> while buying buys as many as you can</div>
-  <div><b>Drag</b> a chicken onto the same kind to merge them into a better one · <b>M</b> merges all</div>`;
+  <div><b>Tap</b> a group of chickens in the barn to merge its pairs into better ones · <b>M</b> merges all</div>
+  <div>You can have up to <b>10,000,000,000</b> chickens. When the belt is at max it carries <b>rainbow eggs</b>: bundles of many eggs</div>`;
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -452,19 +497,25 @@ const game: GameModule = {
 
     // ---------- state ----------
     const fresh = (look: Look): SaveData => {
-      const nests = new Array(NESTS).fill(0);
-      nests[3] = 1; // you start with one chicken
-      return { v: 1, look, money: 0, nests, chest: { n: 0, v: 0 }, basket: { n: 0, v: 0 }, best: 1, earned: 0, t: Date.now() };
+      const counts = new Array(MAX).fill(0);
+      counts[0] = 1; // you start with one chicken
+      return { v: 2, look, money: 0, counts, chest: { n: 0, v: 0 }, basket: { n: 0, v: 0 }, best: 1, earned: 0, t: Date.now() };
     };
     let S: SaveData | null = readSave();
-    const lay = new Array(NESTS).fill(0).map(() => Math.random() * LAY);
-    const squash = new Array(NESTS).fill(0);
+    // eggs each group has laid that haven't gone on the belt yet, and the time since its last egg
+    const pending = new Array(MAX).fill(0).map(() => Math.random() * 0.6);
+    const since = new Array(MAX).fill(SLOT_GAP);
+    const squash = new Array(MAX).fill(0);
     interface Egg {
       x: number;
       y: number;
       lvl: number;
       onBelt: boolean;
+      n: number; // eggs in this one: more than 1 makes it a rainbow egg
+      v: number;
     }
+    let rainbowT = 0; // > 0 while the belt is at max
+    let toldRainbow = false;
     let eggs: Egg[] = [];
     interface Fx {
       x: number;
@@ -479,7 +530,6 @@ const game: GameModule = {
     const me = { x: 330, y: 520, face: 1, walk: 0, moving: false };
     let target: { x: number; y: number; act?: Station } | null = null;
     const keys = new Set<string>();
-    let drag: { from: number; x: number; y: number; moved: boolean } | null = null;
     let overlay: 'none' | 'shop' | 'help' | 'make' = 'none';
     let shiftDown = false;
     let lastBauk = 0;
@@ -490,20 +540,20 @@ const game: GameModule = {
       x: Math.random() * W,
       y: 440 + Math.random() * 150,
       c: ['#ff6b9a', '#ffd23f', '#ffffff', '#b07aff'][Math.floor(Math.random() * 4)],
-    })).filter((f) => Math.abs(f.x - SELL.x) > 80 && Math.abs(f.x - SHOP.x) > 80);
+    })).filter((f) => f.y > 455 && Math.abs(f.x - SELL.x) > 80 && Math.abs(f.x - SHOP.x) > 80);
+    const straw = Array.from({ length: 60 }, () => ({ x: 140 + Math.random() * 770, y: 185 + Math.random() * 240, d: Math.random() * 8 - 4 }));
 
     // offline eggs, capped at 2 hours
     if (S) {
       const away = Math.min(7200, Math.max(0, (Date.now() - S.t) / 1000));
       let n = 0;
-      for (const l of S.nests) {
-        if (!l) continue;
-        const k = Math.floor(away / LAY);
+      S.counts.forEach((cnt, i) => {
+        const k = Math.floor((cnt * away) / LAY);
         n += k;
-        S.chest.n += k;
-        S.chest.v += k * LEVELS[l - 1].value;
-      }
-      if (n > 10) setTimeout(() => toast(`While you were away your chickens laid ${n.toLocaleString('en-US')} eggs. They're in the chest!`), 400);
+        S!.chest.n += k;
+        S!.chest.v += k * LEVELS[i].value;
+      });
+      if (n > 10) setTimeout(() => toast(`While you were away your chickens laid ${fmtN(n)} eggs. They're in the chest!`), 400);
     }
 
     const save = () => {
@@ -532,13 +582,13 @@ const game: GameModule = {
       moneyEl.hidden = pileEl.hidden = !S;
       if (!S) return;
       moneyEl.textContent = fmt(S.money);
-      const hens = S.nests.filter((l) => l).length;
-      pileEl.innerHTML = `<span title="Eggs in your basket">🧺 ${S.basket.n.toLocaleString('en-US')} <small>(${fmt(S.basket.v)})</small></span>
-        <span title="Eggs waiting in the chest">📦 ${S.chest.n.toLocaleString('en-US')}</span>
-        <span title="Chickens">🐔 ${hens}/${NESTS}</span>`;
+      const hens = total(S.counts);
+      pileEl.innerHTML = `<span title="Eggs in your basket">🧺 ${fmtN(S.basket.n)} <small>(${fmt(S.basket.v)})</small></span>
+        <span title="Eggs waiting in the chest">📦 ${fmtN(S.chest.n)}</span>
+        <span title="Chickens">🐔 ${fmtN(hens)}</span>`;
     }
     function freeNests() {
-      return S ? S.nests.filter((l) => !l).length : 0;
+      return S ? MAX_CHICKENS - total(S.counts) : 0;
     }
 
     function renderShop() {
@@ -548,21 +598,21 @@ const game: GameModule = {
       const maxBuy = Math.min(free, canAfford);
       shopEl.innerHTML = `
         <h2>🐔 Chicken Shop</h2>
-        <p class="bk-sub">Every chicken costs <b>${fmt(COST)}</b>, always. You have <b>${fmt(S.money)}</b> and room for <b>${free}</b> more.</p>
+        <p class="bk-sub">Every chicken costs <b>${fmt(COST)}</b>, always. You have <b>${fmt(S.money)}</b> and room for <b>${fmtN(free)}</b> more (the barn holds 10,000,000,000).</p>
         <div class="bk-row">
           <button class="bk-btn bk-go" data-buy="1" ${maxBuy ? '' : 'disabled'}>Buy 1 chicken · ${fmt(COST)}</button>
-          <button class="bk-btn bk-go" data-buy="max" ${maxBuy ? '' : 'disabled'}>Buy max (Shift) · ${maxBuy}</button>
+          <button class="bk-btn bk-go" data-buy="max" ${maxBuy ? '' : 'disabled'}>Buy max (Shift) · ${fmtN(maxBuy)}</button>
         </div>
         <div class="bk-row"><button class="bk-btn" data-a="mergeall">Merge all (M)</button></div>
-        <p class="bk-sub">${free ? '' : 'No room left! Drag two of the same chicken together to merge them. '}Drag a chicken onto the same kind to merge them into a better chicken.</p>
+        <p class="bk-sub">${free ? '' : 'The barn is full! Merge chickens to make room. '}Tap a group of chickens in the barn to merge every pair into a better chicken.</p>
         <div class="bk-ladder">${LEVELS.map(
-          (L, i) => `<div class="${i + 1 <= S!.best ? '' : 'bk-locked'}"><i style="background:${i === 8 ? 'linear-gradient(90deg,#ff6fa8,#ffd23f,#5fc06a,#6aa8e8,#a070e0)' : L.body}"></i>${i + 1 <= S!.best ? L.name : '???'}<span>${fmt(L.value)}/egg</span></div>`,
+          (L, i) => `<div class="${i + 1 <= S!.best ? '' : 'bk-locked'}"><i style="background:${i === 8 ? 'linear-gradient(90deg,#ff6fa8,#ffd23f,#5fc06a,#6aa8e8,#a070e0)' : L.body}"></i>${i + 1 <= S!.best ? L.name : '???'}${S!.counts[i] ? ` <b>×${fmtN(S!.counts[i])}</b>` : ''}<span>${fmt(L.value)}/egg</span></div>`,
         ).join('')}</div>
         <button class="bk-btn bk-close" data-a="close">Close (Esc)</button>`;
     }
     function renderHelp() {
       helpEl.innerHTML = `<h2>Bauk, bauk!</h2>
-        <p class="bk-sub">Your chickens lay eggs onto the belt and it carries them to the chest. Take the eggs, sell them and buy more chickens!</p>
+        <p class="bk-sub">Your chickens live in the barn and lay eggs onto the belt, which carries them to the chest. Take the eggs, sell them and buy more chickens!</p>
         <div class="bk-keys">${CONTROLS}</div>
         <div class="bk-row">
           <button class="bk-btn" data-a="remake">Change my farmer</button>
@@ -624,10 +674,10 @@ const game: GameModule = {
     // ---------- actions ----------
     function buy(max: boolean) {
       if (!S) return;
-      const free = S.nests.map((l, i) => (l ? -1 : i)).filter((i) => i >= 0);
-      if (!free.length) {
+      const free = freeNests();
+      if (free <= 0) {
         sfx.nope();
-        toast('No room! Drag two of the same chicken together to merge them.');
+        toast('The barn is full with 10,000,000,000 chickens! Merge them to make room.');
         return;
       }
       const afford = Math.floor(S.money / COST);
@@ -636,30 +686,27 @@ const game: GameModule = {
         toast(`You need ${fmt(COST)} for a chicken. Sell some eggs first!`);
         return;
       }
-      const n = max ? Math.min(afford, free.length) : 1;
-      for (let k = 0; k < n; k++) {
-        const i = free[k];
-        S.nests[i] = 1;
-        lay[i] = Math.random() * LAY * 0.5;
-        squash[i] = 1;
-        const p = nestPos(i);
-        burst(p.x, p.y - 10, '#fff8d0', 6);
-      }
+      const n = max ? Math.min(afford, free) : 1;
+      S.counts[0] += n;
+      squash[0] = 1;
+      const p = slotPos(0);
+      burst(p.x, p.y - 10, '#fff8d0', Math.min(16, 4 + n));
       S.money -= n * COST;
       sfx.buy();
-      toast(n === 1 ? 'Bauk! A new chicken.' : `Bauk, bauk! ${n} new chickens.`);
+      toast(n === 1 ? 'Bauk! A new chicken.' : `Bauk, bauk! ${fmtN(n)} new chickens.`);
       hud();
       if (overlay === 'shop') renderShop();
       save();
     }
-    function mergeInto(from: number, to: number) {
-      if (!S) return false;
-      const l = S.nests[from];
-      if (!l || S.nests[to] !== l || l >= MAX || from === to) return false;
-      S.nests[to] = l + 1;
-      S.nests[from] = 0;
-      squash[to] = 1;
-      const p = nestPos(to);
+    /** Merges every pair of level `l` chickens into level l+1. Returns how many merges happened. */
+    function mergeLevel(l: number) {
+      if (!S || l >= MAX) return 0;
+      const pairs = Math.floor(S.counts[l - 1] / 2);
+      if (!pairs) return 0;
+      S.counts[l - 1] -= pairs * 2;
+      S.counts[l] += pairs;
+      squash[l] = 1;
+      const p = slotPos(l);
       burst(p.x, p.y - 10, LEVELS[l].body, 16);
       if (l + 1 > S.best) {
         S.best = l + 1;
@@ -669,15 +716,12 @@ const game: GameModule = {
           toast('☀️ You made a SUN HEN, the best chicken there is! Bauk, bauk!');
         }
       }
-      return true;
+      return pairs;
     }
     function mergeAll() {
       if (!S) return;
       let merged = 0;
-      for (let lvl = 1; lvl < MAX; lvl++) {
-        const idx = S.nests.map((l, i) => (l === lvl ? i : -1)).filter((i) => i >= 0);
-        for (let k = 0; k + 1 < idx.length; k += 2) if (mergeInto(idx[k + 1], idx[k])) merged++;
-      }
+      for (let lvl = 1; lvl < MAX; lvl++) merged += mergeLevel(lvl);
       if (merged) sfx.merge();
       else {
         sfx.nope();
@@ -696,7 +740,7 @@ const game: GameModule = {
         }
         S.basket.n += S.chest.n;
         S.basket.v += S.chest.v;
-        float(CHEST.x, CHEST.y - 40, `+${S.chest.n} 🥚`, '#ffffff');
+        float(CHEST.x, CHEST.y - 40, `+${fmtN(S.chest.n)} 🥚`, '#ffffff');
         S.chest = { n: 0, v: 0 };
         sfx.pop();
       } else if (st === 'sell') {
@@ -758,12 +802,27 @@ const game: GameModule = {
       const r = cv.getBoundingClientRect();
       return { x: (e.clientX - r.left - offX) / scale, y: (e.clientY - r.top - offY) / scale };
     };
-    function nestAt(x: number, y: number) {
-      for (let i = 0; i < NESTS; i++) {
-        const p = nestPos(i);
-        if (Math.abs(x - p.x) < 38 && Math.abs(y - (p.y - 6)) < 36) return i;
+    function slotAt(x: number, y: number) {
+      for (let i = 0; i < MAX; i++) {
+        const p = slotPos(i);
+        if (Math.abs(x - p.x) < 52 && Math.abs(y - (p.y - 8)) < 40) return i;
       }
       return -1;
+    }
+    function tapSlot(i: number) {
+      if (!S) return;
+      const cnt = S.counts[i];
+      const L = LEVELS[i];
+      if (!cnt) return;
+      if (i + 1 < MAX && cnt >= 2) {
+        const made = mergeLevel(i + 1);
+        sfx.merge();
+        toast(`Merged ${fmtN(made * 2)} ${L.name}s into ${fmtN(made)} ${LEVELS[i + 1].name}${made === 1 ? '' : 's'}!`);
+        hud();
+        save();
+        return;
+      }
+      toast(`${fmtN(cnt)} ${L.name}${cnt === 1 ? '' : 's'}: each lays ${fmt(L.value)} eggs.${i + 1 === MAX ? ' Sun Hens are as good as it gets!' : ' Get 2 to merge them!'}`);
     }
     function stationAt(x: number, y: number): Station | null {
       if (Math.abs(x - CHEST.x) < 50 && Math.abs(y - CHEST.y) < 45) return 'chest';
@@ -776,10 +835,9 @@ const game: GameModule = {
       el.focus();
       ac();
       const p = toWorld(e);
-      const n = nestAt(p.x, p.y);
-      if (n >= 0 && S.nests[n]) {
-        drag = { from: n, x: p.x, y: p.y, moved: false };
-        cv.setPointerCapture(e.pointerId);
+      const n = slotAt(p.x, p.y);
+      if (n >= 0 && S.counts[n]) {
+        tapSlot(n);
         return;
       }
       const st = stationAt(p.x, p.y);
@@ -792,43 +850,7 @@ const game: GameModule = {
       }
       target = clampTarget(p.x, p.y);
     };
-    const onMove = (e: PointerEvent) => {
-      if (!drag) return;
-      const p = toWorld(e);
-      if (Math.hypot(p.x - drag.x, p.y - drag.y) > 6) drag.moved = true;
-      drag.x = p.x;
-      drag.y = p.y;
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!drag || !S) return;
-      const p = toWorld(e);
-      const to = nestAt(p.x, p.y);
-      const from = drag.from;
-      drag = null;
-      if (to < 0 || to === from) {
-        const l = S.nests[from];
-        if (l) toast(`${LEVELS[l - 1].name}: lays ${fmt(LEVELS[l - 1].value)} eggs.${l < MAX ? ' Drag it onto another one to merge!' : ''}`);
-        return;
-      }
-      if (mergeInto(from, to)) {
-        sfx.merge();
-      } else {
-        const a = S.nests[from], b = S.nests[to];
-        if (a === b && a === MAX) toast('Sun Hens are as good as it gets!');
-        S.nests[to] = a;
-        S.nests[from] = b;
-        squash[to] = 0.6;
-        squash[from] = 0.6;
-        sfx.pop();
-      }
-      hud();
-      if (overlay === 'shop') renderShop();
-      save();
-    };
     cv.addEventListener('pointerdown', onDown);
-    cv.addEventListener('pointermove', onMove);
-    cv.addEventListener('pointerup', onUp);
-    cv.addEventListener('pointercancel', () => (drag = null));
 
     const onKey = (e: KeyboardEvent) => {
       shiftDown = e.shiftKey;
@@ -976,18 +998,33 @@ const game: GameModule = {
       }
       if (!S) return;
 
-      // chickens lay eggs
-      for (let i = 0; i < NESTS; i++) {
+      // chickens lay eggs. Each group puts at most one egg on the belt every SLOT_GAP seconds; when it has laid
+      // more than that, the belt is at max and the egg it sends is a rainbow egg holding all of them.
+      rainbowT = Math.max(0, rainbowT - dt);
+      for (let i = 0; i < MAX; i++) {
         squash[i] = Math.max(0, squash[i] - dt * 3);
-        const l = S.nests[i];
-        if (!l) continue;
-        lay[i] += dt;
-        if (lay[i] >= LAY) {
-          lay[i] -= LAY;
-          const p = nestPos(i);
-          eggs.push({ x: p.x + 4, y: p.y + (p.y < BELT_Y ? 12 : -12), lvl: l, onBelt: false });
-          squash[i] = 1;
-          if (time - lastBauk > 1.5 && Math.random() < 0.5) {
+        since[i] += dt;
+        const cnt = S.counts[i];
+        if (!cnt) {
+          pending[i] = Math.min(pending[i], 0.6);
+          continue;
+        }
+        pending[i] += (cnt * dt) / LAY;
+        if (pending[i] >= 1 && since[i] >= SLOT_GAP) {
+          const n = Math.floor(pending[i]);
+          pending[i] -= n;
+          since[i] = 0;
+          const p = slotPos(i);
+          eggs.push({ x: p.x + 4, y: p.y + (p.y < BELT_Y ? 12 : -12), lvl: i + 1, onBelt: false, n, v: n * LEVELS[i].value });
+          if (n > 1) {
+            rainbowT = 3;
+            if (!toldRainbow) {
+              toldRainbow = true;
+              toast('🌈 The belt is at max! Now it carries rainbow eggs. Each one is a bundle of lots of eggs.');
+            }
+          }
+          squash[i] = Math.max(squash[i], 0.7);
+          if (time - lastBauk > 1.5 && Math.random() < 0.4) {
             sfx.bauk();
             lastBauk = time;
             float(p.x + 18, p.y - 40, 'bauk!', '#fff');
@@ -1008,13 +1045,12 @@ const game: GameModule = {
       const kept: Egg[] = [];
       for (const e of eggs) {
         if (e.x >= BELT_X1) {
-          S.chest.n++;
-          S.chest.v += LEVELS[e.lvl - 1].value;
+          S.chest.n += e.n;
+          S.chest.v += e.v;
         } else kept.push(e);
       }
       if (kept.length !== eggs.length) hud();
       eggs = kept;
-      if (eggs.length > 400) eggs.splice(0, eggs.length - 400);
 
       // farmer
       let dx = 0, dy = 0;
@@ -1061,9 +1097,9 @@ const game: GameModule = {
         promptEl.hidden = false;
         promptEl.textContent =
           st === 'chest'
-            ? `E · take ${S.chest.n.toLocaleString('en-US')} eggs`
+            ? `E · take ${fmtN(S.chest.n)} eggs`
             : st === 'sell'
-              ? `E · sell ${S.basket.n.toLocaleString('en-US')} eggs for ${fmt(S.basket.v)}`
+              ? `E · sell ${fmtN(S.basket.n)} eggs for ${fmt(S.basket.v)}`
               : 'E · open the Chicken Shop';
       } else promptEl.hidden = true;
 
@@ -1139,28 +1175,6 @@ const game: GameModule = {
       grass.addColorStop(1, '#5aa844');
       c.fillStyle = grass;
       c.fillRect(-2000, 150, W + 4000, 2000);
-      // barn behind the coop
-      rrect(c, 20, 92, 120, 70, 4, '#c0392b');
-      c.fillStyle = '#8e2a1f';
-      c.beginPath();
-      c.moveTo(12, 96);
-      c.lineTo(80, 58);
-      c.lineTo(148, 96);
-      c.fill();
-      rrect(c, 60, 118, 40, 44, 2, '#f4e6c8');
-      c.strokeStyle = '#c0392b';
-      c.lineWidth = 3;
-      c.beginPath();
-      c.moveTo(60, 118);
-      c.lineTo(100, 162);
-      c.moveTo(100, 118);
-      c.lineTo(60, 162);
-      c.stroke();
-      // fence along the back
-      c.fillStyle = '#f4ead6';
-      for (let x = 160; x < 960; x += 34) rrect(c, x, 138, 8, 34, 3, '#f4ead6');
-      c.fillRect(150, 146, 810, 5);
-      c.fillRect(150, 160, 810, 5);
       // flowers
       for (const f of flowers) {
         c.fillStyle = '#3f8a2f';
@@ -1168,16 +1182,74 @@ const game: GameModule = {
         ell(c, f.x, f.y, 3, 3, f.c);
         ell(c, f.x, f.y, 1.2, 1.2, '#ffcf3a');
       }
-      // coop deck
-      rrect(c, 88, 168, 640, 270, 10, '#c79a5e');
-      c.strokeStyle = 'rgba(110,70,30,.35)';
+      // the big barn: every chicken lives in here. The front is cut away so you can see inside.
+      ell(c, 487, 446, 450, 10, 'rgba(0,0,0,.15)');
+      rrect(c, BARN.x0, 128, BARN.x1 - BARN.x0, 320, 4, '#b8382c'); // walls
+      // inside: back wall and floor
+      rrect(c, BARN.x0 + 10, 140, BARN.x1 - BARN.x0 - 20, 300, 2, '#8e2a1f');
+      c.strokeStyle = 'rgba(0,0,0,.18)';
       c.lineWidth = 2;
-      for (let y = 190; y < 436; y += 24) {
+      for (let x = BARN.x0 + 30; x < BARN.x1 - 10; x += 26) {
         c.beginPath();
-        c.moveTo(92, y);
-        c.lineTo(724, y);
+        c.moveTo(x, 140);
+        c.lineTo(x, 176);
         c.stroke();
       }
+      const floor = c.createLinearGradient(0, 176, 0, 440);
+      floor.addColorStop(0, '#c8955a');
+      floor.addColorStop(1, '#ddb377');
+      c.fillStyle = floor;
+      c.fillRect(BARN.x0 + 10, 176, BARN.x1 - BARN.x0 - 20, 264);
+      c.strokeStyle = 'rgba(110,70,30,.25)';
+      for (let y = 200; y < 440; y += 24) {
+        c.beginPath();
+        c.moveTo(BARN.x0 + 10, y);
+        c.lineTo(BARN.x1 - 10, y);
+        c.stroke();
+      }
+      // straw tufts on the floor
+      c.strokeStyle = '#e8c46a';
+      c.lineWidth = 1.5;
+      for (const st of straw) {
+        c.beginPath();
+        c.moveTo(st.x, st.y);
+        c.lineTo(st.x + st.d, st.y - 4);
+        c.stroke();
+      }
+      // roof
+      c.fillStyle = '#7a1f17';
+      c.beginPath();
+      c.moveTo(BARN.x0 - 14, 140);
+      c.lineTo(BARN.x0 + 70, 96);
+      c.lineTo(BARN.x1 - 70, 96);
+      c.lineTo(BARN.x1 + 14, 140);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#f4ead6';
+      c.fillRect(BARN.x0 - 14, 136, BARN.x1 - BARN.x0 + 28, 6);
+      // hay loft window with the name on it
+      rrect(c, 412, 100, 150, 30, 6, '#f4ead6');
+      c.fillStyle = '#b8382c';
+      c.font = '900 20px ui-rounded, system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText('BAUK BARN', 487, 122);
+      // left barn door with the big X
+      rrect(c, BARN.x0 + 4, 176, 78, 262, 3, '#c0392b');
+      c.strokeStyle = '#f4ead6';
+      c.lineWidth = 6;
+      c.strokeRect(BARN.x0 + 8, 180, 70, 254);
+      c.beginPath();
+      c.moveTo(BARN.x0 + 8, 180);
+      c.lineTo(BARN.x0 + 78, 434);
+      c.moveTo(BARN.x0 + 78, 180);
+      c.lineTo(BARN.x0 + 8, 434);
+      c.stroke();
+      // right wall post and the low front wall (open on the right so you can walk in to the chest)
+      rrect(c, BARN.x1 - 12, 128, 12, 320, 2, '#b8382c');
+      rrect(c, BARN.x0, 428, BARN.door - BARN.x0, 20, 3, '#b8382c');
+      c.fillStyle = '#f4ead6';
+      c.fillRect(BARN.x0, 428, BARN.door - BARN.x0, 4);
+      rrect(c, BARN.door - 8, 400, 12, 48, 2, '#8e2a1f');
       // belt
       rrect(c, BELT_X0, BELT_Y - 15, BELT_X1 - BELT_X0 + 10, 30, 8, '#3a3f47');
       c.save();
@@ -1198,47 +1270,61 @@ const game: GameModule = {
       }
       c.restore();
       for (let x = BELT_X0 + 10; x < BELT_X1; x += 60) ell(c, x, BELT_Y + 16, 4, 4, '#22262c');
-      // chutes + nests
-      for (let i = 0; i < NESTS; i++) {
-        const p = nestPos(i);
+      // chutes + nest boxes, one per kind of chicken
+      for (let i = 0; i < MAX; i++) {
+        const p = slotPos(i);
         const top = p.y < BELT_Y;
+        const has = !!S?.counts[i];
+        c.globalAlpha = has ? 1 : 0.45;
         c.fillStyle = '#9a7240';
         c.fillRect(p.x - 6, top ? p.y + 10 : BELT_Y + 12, 20, top ? BELT_Y - 12 - p.y - 10 : p.y - 10 - BELT_Y - 12);
-        rrect(c, p.x - 34, p.y - 4, 68, 26, 6, '#8a5a2b');
-        ell(c, p.x, p.y + 2, 30, 10, '#e8c46a');
+        rrect(c, p.x - 48, p.y - 4, 96, 26, 6, '#8a5a2b');
+        ell(c, p.x, p.y + 2, 44, 10, '#e8c46a');
         c.strokeStyle = '#c9a046';
         c.lineWidth = 1.5;
-        for (let k = -3; k <= 3; k++) {
+        for (let k = -5; k <= 5; k++) {
           c.beginPath();
           c.moveTo(p.x + k * 8 - 4, p.y + 6);
           c.lineTo(p.x + k * 8 + 4, p.y - 2);
           c.stroke();
         }
+        c.globalAlpha = 1;
       }
       // eggs rolling to the belt
-      for (const e of eggs) drawEgg(c, e.x, e.y, e.lvl, time);
-      // chickens
-      const hoverNest = drag ? nestAt(drag.x, drag.y) : -1;
-      for (let i = 0; i < NESTS; i++) {
-        const l = S?.nests[i];
-        const p = nestPos(i);
-        if (drag && i === hoverNest && i !== drag.from && S) {
-          const ok = S.nests[i] === S.nests[drag.from] && S.nests[i] < MAX;
-          c.strokeStyle = ok ? '#7dff8a' : '#ffffff';
-          c.lineWidth = 3;
-          c.beginPath();
-          c.roundRect(p.x - 38, p.y - 46, 76, 72, 10);
-          c.stroke();
-        }
-        if (!l || (drag && drag.from === i && drag.moved)) continue;
-        const bob = Math.sin(time * 2 + i) * 1.2;
-        drawChicken(c, p.x, p.y - 8 + bob, l, time, squash[i], 1, i % 3 === 1 ? -1 : 1);
-        // level badge
-        ell(c, p.x - 26, p.y + 14, 9, 9, 'rgba(40,24,10,.8)');
-        c.fillStyle = '#fff';
-        c.font = 'bold 11px ui-rounded, system-ui, sans-serif';
+      for (const e of eggs) {
+        if (e.n > 1) drawRainbowEgg(c, e.x, e.y, time);
+        else drawEgg(c, e.x, e.y, e.lvl, time);
+      }
+      if (rainbowT > 0) {
+        rrect(c, 250, 146, 474, 24, 12, 'rgba(255,255,255,.92)');
+        c.font = '900 14px ui-rounded, system-ui, sans-serif';
         c.textAlign = 'center';
-        c.fillText(String(l), p.x - 26, p.y + 18);
+        c.fillStyle = `hsl(${(time * 120) % 360} 80% 45%)`;
+        c.fillText('🌈 BELT AT MAX: NOW CARRYING RAINBOW EGGS 🌈', 487, 163);
+      }
+      // chickens: up to three show in each box, with how many there are
+      for (let i = 0; i < MAX; i++) {
+        const cnt = S?.counts[i] ?? 0;
+        const p = slotPos(i);
+        if (!cnt) {
+          c.fillStyle = 'rgba(60,30,10,.45)';
+          c.font = 'bold 12px ui-rounded, system-ui, sans-serif';
+          c.textAlign = 'center';
+          c.fillText(S && i + 1 <= S.best ? LEVELS[i].name : '?', p.x, p.y - 12);
+          continue;
+        }
+        const bob = Math.sin(time * 2 + i) * 1.2;
+        if (cnt >= 3) drawChicken(c, p.x + 26, p.y - 14 + bob, i + 1, time + 1.3, squash[i] * 0.5, 0.8, -1);
+        if (cnt >= 2) drawChicken(c, p.x - 26, p.y - 13 - bob, i + 1, time + 2.1, squash[i] * 0.5, 0.82);
+        drawChicken(c, p.x, p.y - 8 + bob, i + 1, time, squash[i], 1, i % 2 ? -1 : 1);
+        // count pill
+        const label = `×${fmtN(cnt)}`;
+        c.font = 'bold 12px ui-rounded, system-ui, sans-serif';
+        const w = Math.max(30, c.measureText(label).width + 14);
+        rrect(c, p.x - w / 2, p.y + 13, w, 17, 8, 'rgba(40,24,10,.82)');
+        c.fillStyle = cnt >= 2 && i + 1 < MAX ? '#7dff8a' : '#fff';
+        c.textAlign = 'center';
+        c.fillText(label, p.x, p.y + 26);
       }
       // chest
       const cx = CHEST.x, cy = CHEST.y;
@@ -1252,11 +1338,13 @@ const game: GameModule = {
       rrect(c, cx - 7, cy - 16, 14, 14, 3, '#e0b040');
       ell(c, cx, cy - 9, 2.2, 2.2, '#5a3418');
       if (S && S.chest.n) {
-        rrect(c, cx - 26, cy - 62, 52, 22, 11, 'rgba(255,255,255,.92)');
-        c.fillStyle = '#3a2210';
         c.font = 'bold 14px ui-rounded, system-ui, sans-serif';
         c.textAlign = 'center';
-        c.fillText(`🥚 ${S.chest.n > 999 ? Math.floor(S.chest.n / 1000) + 'k' : S.chest.n}`, cx, cy - 46);
+        const label = `🥚 ${fmtN(S.chest.n)}`;
+        const w = Math.max(52, c.measureText(label).width + 18);
+        rrect(c, cx - w / 2, cy - 62, w, 22, 11, 'rgba(255,255,255,.92)');
+        c.fillStyle = '#3a2210';
+        c.fillText(label, cx, cy - 46);
       }
       // stalls
       drawStall(SELL.x, SELL.y, '#2f9e5a', 'EGG MARKET', '🥚 → $');
@@ -1271,8 +1359,6 @@ const game: GameModule = {
         c.ellipse(target.x, target.y, 10, 4, 0, 0, Math.PI * 2);
         c.stroke();
       }
-      // dragged chicken
-      if (drag && drag.moved && S) drawChicken(c, drag.x, drag.y - 10, S.nests[drag.from], time, 0, 1.15);
       // fx
       for (const f of fx) {
         c.globalAlpha = Math.min(1, f.life * 1.5);
