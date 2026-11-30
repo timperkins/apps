@@ -75,13 +75,8 @@ body {
 #pauseBtn,
 #regen,
 #leaveBtn,
-#lobbyBtn,
 #settingsBtn,
 #setReset,
-#unitsLink,
-#uiLink,
-#designLink,
-#audioLink,
 #toolbar button,
 #selBar button,
 #build .close,
@@ -110,13 +105,8 @@ body {
   #pauseBtn:hover,
   #regen:hover,
   #leaveBtn:hover,
-  #lobbyBtn:hover,
   #settingsBtn:hover,
   #setReset:hover,
-  #unitsLink:hover,
-  #uiLink:hover,
-  #designLink:hover,
-  #audioLink:hover,
   #toolbar button:hover,
   #selBar button:hover:not(:disabled),
   #build .close:hover,
@@ -351,13 +341,8 @@ body {
 #pauseBtn,
 #regen,
 #leaveBtn,
-#lobbyBtn,
 #settingsBtn,
-#setReset,
-#unitsLink,
-#uiLink,
-#designLink,
-#audioLink {
+#setReset {
   padding: 4px 22px 4px 6px;
 }
 #setBack {

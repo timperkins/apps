@@ -706,16 +706,15 @@ function stopAttract(): void {
   }
 }
 const leaveBtn = document.querySelector<HTMLButtonElement>('#leaveBtn')!;
-const lobbyBtn = document.querySelector<HTMLButtonElement>('#lobbyBtn')!;
 const banner = document.querySelector<HTMLDivElement>('#banner')!;
-// the menu has New map in single player, Leave game in multiplayer
+// The in-game menu holds only what matters mid-game: Pause (single player),
+// Settings, Hotkeys and Leave game, plus New map in test mode (single player
+// is test mode). The test pages are in test mode's bar along the top.
 function showMpMenu(): void {
   const mp = !!match;
   regen.hidden = mp;
   pauseBtn.hidden = mp;
   if (mp) setPaused(false);
-  leaveBtn.hidden = !mp;
-  lobbyBtn.hidden = mp;
 }
 function showBanner(text: string, sub: string, watch = true): void {
   banner.replaceChildren();
@@ -791,7 +790,6 @@ function setPaused(on: boolean): void {
 }
 pauseBtn.addEventListener('click', () => setPaused(true));
 resumeBtn.addEventListener('click', () => setPaused(false));
-lobbyBtn.addEventListener('click', () => goTo('/'));
 
 function startMatch(m: Match): void {
   stopAttract();
