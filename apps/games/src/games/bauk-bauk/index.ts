@@ -1,6 +1,6 @@
 // Bauk, bauk!: make your farmer, then run a sunny chicken farm. All the chickens live in a big barn, where they lay
 // eggs onto a conveyor belt that carries them to a chest. Take the eggs, sell them at the market stand and buy more
-// chickens (up to 10 billion). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
+// chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
 import './style.css';
 import type { GameModule } from '../types';
@@ -11,7 +11,8 @@ const SAVE_KEY = 'bauk-bauk-save-v1';
 const MUTE_KEY = 'bauk-bauk-muted';
 const COST = 20; // chickens always cost the same
 const LAY = 4; // seconds between eggs
-const MAX_CHICKENS = 10_000_000_000;
+const MAX_CHICKENS = 1e53; // 100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000
+const MAX_TEXT = '100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000';
 const COLS = 5;
 const SLOT_GAP = 0.5; // seconds between eggs from one group: past that the belt is at max and carries rainbow eggs
 const BELT_Y = 300;
@@ -105,13 +106,24 @@ function writeSave(s: SaveData) {
   }
 }
 
+// Short names for big numbers: million, billion, trillion, quadrillion, quintillion, sextillion, septillion,
+// octillion, nonillion, decillion, undecillion, duodecillion, tredecillion, quattuordecillion, quindecillion,
+// sexdecillion, septendecillion. Past that it switches to "×10^" so nothing ever shows as Infinity or NaN.
+const SUFFIXES = ['M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'Ud', 'Dd', 'Td', 'Qad', 'Qid', 'Sxd', 'Spd'];
 const fmtN = (n: number) => {
+  if (!Number.isFinite(n)) return '∞';
   n = Math.floor(n);
-  if (n >= 1e15) return (n / 1e15).toFixed(2) + 'Qa';
-  if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
-  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
-  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-  return n.toLocaleString('en-US');
+  if (n < 1e6) return n.toLocaleString('en-US');
+  let e = Math.floor(Math.log10(n));
+  let m = n / 10 ** e;
+  if (Number(m.toFixed(2)) >= 10) {
+    // 9.999 would round up to "10.00": move to the next power instead
+    e++;
+    m /= 10;
+  }
+  const k = Math.floor(e / 3) - 2; // 1e6 → 0 (M)
+  if (k < SUFFIXES.length) return (m * 10 ** (e - 3 * (k + 2))).toFixed(2) + SUFFIXES[k];
+  return m.toFixed(2) + '×10^' + e;
 };
 const fmt = (n: number) => '$' + fmtN(n);
 const total = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
@@ -452,7 +464,7 @@ const CONTROLS = `
   <div>Sell your basket at the <b>Egg Market</b> · buy chickens at the <b>Chicken Shop</b></div>
   <div><b>B</b> buys a chicken · <b>Shift</b> while buying buys as many as you can</div>
   <div><b>Tap</b> a group of chickens in the barn to merge its pairs into better ones · <b>M</b> merges all</div>
-  <div>You can have up to <b>10,000,000,000</b> chickens. When the belt is at max it carries <b>rainbow eggs</b>: bundles of many eggs</div>`;
+  <div>You can have up to <b>${MAX_TEXT}</b> chickens (1 followed by 53 zeros). When the belt is at max it carries <b>rainbow eggs</b>: bundles of many eggs</div>`;
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -598,7 +610,7 @@ const game: GameModule = {
       const maxBuy = Math.min(free, canAfford);
       shopEl.innerHTML = `
         <h2>🐔 Chicken Shop</h2>
-        <p class="bk-sub">Every chicken costs <b>${fmt(COST)}</b>, always. You have <b>${fmt(S.money)}</b> and room for <b>${fmtN(free)}</b> more (the barn holds 10,000,000,000).</p>
+        <p class="bk-sub">Every chicken costs <b>${fmt(COST)}</b>, always. You have <b>${fmt(S.money)}</b> and room for <b>${fmtN(free)}</b> more (the barn holds 1 followed by 53 zeros).</p>
         <div class="bk-row">
           <button class="bk-btn bk-go" data-buy="1" ${maxBuy ? '' : 'disabled'}>Buy 1 chicken · ${fmt(COST)}</button>
           <button class="bk-btn bk-go" data-buy="max" ${maxBuy ? '' : 'disabled'}>Buy max (Shift) · ${fmtN(maxBuy)}</button>
@@ -677,7 +689,7 @@ const game: GameModule = {
       const free = freeNests();
       if (free <= 0) {
         sfx.nope();
-        toast('The barn is full with 10,000,000,000 chickens! Merge them to make room.');
+        toast(`The barn is full with ${MAX_TEXT} chickens! Merge them to make room.`);
         return;
       }
       const afford = Math.floor(S.money / COST);
