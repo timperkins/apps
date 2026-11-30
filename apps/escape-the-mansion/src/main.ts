@@ -8,6 +8,7 @@ import { themeFor } from './themes';
 import { POWERUPS, offer, rank, xpForLevel, type Powerup, type Ranks } from './powerups';
 import { Rng } from './rng';
 import { Bonus } from './bonus';
+import { ALL_KEEPSAKES, KEEPSAKES, isItemMaze } from './keepsakes';
 import { ENDING, JEFF_CAUGHT, JEFF_INTRO, LENNY_INTRO, freshLine, stageLines } from './story';
 
 declare const __VERSION__: string;
@@ -23,6 +24,8 @@ interface Save {
   ranks: Ranks;
   muted: boolean;
   best: number;
+  found?: string[]; // Lenny's things he's got back (keepsake ids)
+  mess?: number; // everything Lenny has smashed so far
 }
 const SAVE_KEY = 'escape-the-mansion/save/v1';
 function load(): Save | null {
@@ -215,7 +218,7 @@ $('muteBtn2').addEventListener('click', toggleMute);
 // ---------------------------------------------------------------- levels
 
 function startLevel(n: number, withIntro: boolean) {
-  game = new Game(n, save.ranks);
+  game = new Game(n, save.ranks, save.mess ?? 0);
   renderer.setLevel(game.L);
   attemptXp = 0;
   levelStartXp = save.xp;
@@ -240,7 +243,9 @@ function beginPlay(n: number) {
   card.innerHTML = `<div class="n">Level ${n}</div><div class="a">${th.name}</div>`;
   card.classList.add('show');
   setTimeout(() => card.classList.remove('show'), 1800);
-  const tip = tutorial(n);
+  const tip = isItemMaze(n)
+    ? `No guards, no dogs. Just a maze... and something of Lenny's is hidden in it. Find it, then get to the exit.${n === 9 ? ' And grab the sledgehammer: it smashes through one wall.' : ''}`
+    : tutorial(n);
   if (tip) setTimeout(() => toast(tip, 5200), 1900);
 }
 
@@ -252,20 +257,20 @@ function tutorial(n: number): string | null {
       return `${move} to the glowing EXIT. Stay out of the guard's light. Grab the rock and ${act} to throw it: a hit knocks a guard out.`;
     case 2:
       return 'Red lasers flick on and off. Time your run, or they sound the alarm. Bottles make a racket that pulls guards away.';
-    case 3:
+    case 5:
       return 'Watch the floor for spike traps. Bandages heal a heart.';
     case 4:
       return 'Dogs sniff you out up close. Throw meat and they forget all about you. A rock works too, for a bit.';
-    case 6:
+    case 10:
       return 'Each level-up lets you pick a powerup. Some change what you find lying around.';
+    case 7:
+      return "Lenny's had enough of this place. Walk into the decorations to knock them over and smash them. Every smash earns XP, and quick ones build a combo. Jeff will NOT be happy.";
     case 11:
       return 'Wind-up toys rattle for a while and keep guards busy.';
     case 8:
       return "Smoke bombs make a big cloud. Inside it, nobody can see you or catch you. Keep an eye out for Jeff's spare bathrobe too.";
     case 14:
       return 'Security cameras! Stay out of their sweep, or crack one with a rock.';
-    case 16:
-      return "Lenny's had enough of this place. Walk into the decorations to knock them over and smash them. Just for fun.";
     case 34:
       return 'Play the dusty instruments: each one opens a secret passage through the wall marked with its note.';
     case 50:
@@ -420,6 +425,10 @@ function retry() {
 function finishLevel(ghost: boolean, time: number) {
   if (!game) return;
   const n = game.level;
+  const smashed = game.smashCount;
+  save.mess = (save.mess ?? 0) + smashed;
+  const ks = game.keepsakeGot ? KEEPSAKES[n] : null;
+  if (ks && !(save.found ?? []).includes(ks.id)) save.found = [...(save.found ?? []), ks.id];
   const bonus = 30 + (ghost ? 20 : 0);
   const gained = attemptXp + bonus;
   save.xp += gained;
@@ -441,6 +450,8 @@ function finishLevel(ghost: boolean, time: number) {
   $('completeStats').innerHTML = [
     ['Time', `${mins}:${String(secs).padStart(2, '0')}`],
     ['Unseen', ghost ? 'Yes! +20 XP' : 'No'],
+    ks ? ['Found', `${ks.icon} ${ks.name[0].toUpperCase()}${ks.name.slice(1)}`] : null,
+    smashed ? ['Smashed', `${smashed} ${smashed >= 15 ? '(Jeff is LIVID)' : smashed >= 6 ? '(Jeff is fuming)' : '(Jeff noticed)'}`] : null,
     ['XP earned', `+${gained}`],
     ups ? ['Level up', `Lv ${save.plevel}!`] : null,
   ]
@@ -514,9 +525,10 @@ function pause() {
   mode = 'pause';
   $('muteBtn2').textContent = `Sound: ${isMuted() ? 'off' : 'on'}`;
   const owned = POWERUPS.filter((p) => rank(save.ranks, p.id) > 0);
-  $('powerList').innerHTML = owned.length
-    ? owned.map((p) => `<span>${p.icon} ${p.name}${rank(save.ranks, p.id) > 1 ? ' ×' + rank(save.ranks, p.id) : ''}</span>`).join('')
-    : '';
+  const found = ALL_KEEPSAKES.filter((k) => (save.found ?? []).includes(k.id));
+  $('powerList').innerHTML =
+    (owned.length ? owned.map((p) => `<span>${p.icon} ${p.name}${rank(save.ranks, p.id) > 1 ? ' ×' + rank(save.ranks, p.id) : ''}</span>`).join('') : '') +
+    (found.length ? `<span>Lenny's things (${found.length}/${ALL_KEEPSAKES.length}): ${found.map((k) => k.icon).join(' ')}</span>` : '');
   showScreen('pause');
   setMenu([$('resumeBtn'), $('restartBtn'), $('muteBtn2'), $('quitBtn')]);
 }

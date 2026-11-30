@@ -4,6 +4,7 @@ import { Rng, weighted } from './rng';
 import { TILE, isLocationStart, themeFor } from './themes';
 import type { ItemKind } from './sprites';
 import { THEME_PROPS, type Instrument, type Prop } from './props';
+import { KEEPSAKES, isItemMaze, type Keepsake } from './keepsakes';
 
 export interface Pt {
   x: number;
@@ -73,6 +74,9 @@ export interface LevelData {
   instruments: InstrumentSpec[]; // music room only
   torches: Pt[]; // finale only: tiles with a standing torch to knock over
   cameo: Pt | null; // px where Jeff shows up mid-level
+  /** Item mazes only: one of Lenny's things, hidden far from both the start and the exit. */
+  keepsake: { x: number; y: number; kind: Keepsake } | null;
+  maze: boolean;
   pathCells: number; // length of the start-to-exit path, in cells
   final: boolean;
 }
@@ -106,6 +110,12 @@ export function difficulty(level: number): Difficulty {
   };
 }
 
+/** Item mazes: a proper maze (few loops, no rooms) and nobody in it. */
+function mazeDifficulty(level: number): Difficulty {
+  const d = difficulty(level);
+  return { ...d, guards: 0, dogs: 0, lasers: 0, cameras: 0, spikes: 0, items: 0 };
+}
+
 export type ItemWeights = Record<ItemKind, number>;
 
 const T = TILE;
@@ -114,7 +124,8 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
   const seed = 7919 * level + 1337;
   const rng = new Rng(seed);
   const theme = themeFor(level);
-  const d = difficulty(level);
+  const maze = isItemMaze(level);
+  const d = maze ? mazeDifficulty(level) : difficulty(level);
   const final = level === 50;
   const C = d.cols;
   const R = d.rows;
@@ -159,7 +170,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
   }
 
   // braid: open some dead ends into loops so there is always a way around a guard
-  const braid = final ? 0.7 : theme.braid;
+  const braid = final ? 0.7 : maze ? 0.08 : theme.braid;
   for (let cy = 0; cy < R; cy++)
     for (let cx = 0; cx < C; cx++) {
       const l = links[cid(cx, cy)];
@@ -173,7 +184,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
 
   // rooms: open blocks of cells completely
   const roomCells = new Set<number>();
-  for (let r = 0; r < theme.rooms + (final ? 2 : 0); r++) {
+  for (let r = 0; r < (maze ? 0 : theme.rooms + (final ? 2 : 0)); r++) {
     const rw = rng.int(2, 3);
     const rh = rng.int(2, 3);
     const rx = rng.int(0, C - rw);
@@ -361,7 +372,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
   const sx = Math.floor(start.x / T);
   const sy = Math.floor(start.y / T);
   const near = floorTiles.filter((t) => Math.abs(t.x - sx) + Math.abs(t.y - sy) >= 1 && Math.abs(t.x - sx) + Math.abs(t.y - sy) <= 3);
-  if (near.length) {
+  if (near.length && !maze) {
     const t = near[0];
     items.push({ x: (t.x + 0.5) * T, y: (t.y + 0.5) * T, kind: 'rock' });
     floorTiles.splice(floorTiles.indexOf(t), 1);
@@ -371,6 +382,36 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     const t = floorTiles.pop()!;
     const kind = weighted(irng, weights);
     items.push({ x: (t.x + 0.25 + irng.next() * 0.5) * T, y: (t.y + 0.3 + irng.next() * 0.5) * T, kind });
+  }
+
+  // item mazes: Lenny's thing goes in the cell that is the longest way round from
+  // both the start and the exit, so he has to explore to find it
+  let keepsake: LevelData['keepsake'] = null;
+  if (maze) {
+    const { dist: de } = bfsCells(exitCell);
+    let best = -1;
+    let bestScore = -1;
+    for (let c = 0; c < C * R; c++) {
+      if (c === exitCell || c === startCell) continue;
+      const l = links[c];
+      const deadEnd = (l & 1) + ((l >> 1) & 1) + ((l >> 2) & 1) + ((l >> 3) & 1) === 1;
+      const score = Math.min(dist[c], de[c]) * 2 + dist[c] + de[c] + (deadEnd ? 3 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    const k = centre(best);
+    keepsake = { x: k.x, y: k.y + 4, kind: KEEPSAKES[level].id };
+  }
+  // the sledgehammer: always one in the first maze after smashing starts, then now and then
+  if (level === 9 || (level >= 7 && !final && irng.chance(maze ? 0.35 : 0.2))) {
+    const cands = mainPath.slice(2, -2).filter((c) => !keepsake || centre(c).x !== keepsake.x || centre(c).y + 4 !== keepsake.y);
+    if (cands.length) {
+      const c = cands[Math.floor(irng.next() * cands.length * 0.5)];
+      const pt = centre(c);
+      items.push({ x: pt.x - T * 0.5, y: pt.y - T * 0.3, kind: 'hammer' });
+    }
   }
 
   // lights on wall faces
@@ -493,6 +534,8 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     instruments,
     torches,
     cameo,
+    keepsake,
+    maze,
     pathCells: mainPath.length,
     final,
   };

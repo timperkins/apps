@@ -284,6 +284,15 @@ export function sfx(name: string) {
       noise(0.18, 0.35, 250, 1, 0, 'lowpass');
       tone(90, 0.15, 'sine', 0.25, -40);
       break;
+    case 'smash':
+      // a meaty low thump under every smash, so it lands
+      tone(70, 0.22, 'sine', 0.35, -40);
+      noise(0.1, 0.3, 900, 1, 0, 'lowpass');
+      break;
+    case 'treasure':
+      [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.25, 'triangle', 0.14, 0, i * 0.09));
+      tone(2093, 0.5, 'sine', 0.08, 0, 0.36);
+      break;
     case 'rumble':
       noise(1.1, 0.35, 160, 0.7, 0, 'lowpass');
       tone(45, 1.1, 'sawtooth', 0.12, -10);
