@@ -11,7 +11,7 @@ import './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
-import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeBuildingGlow, makeDish, makeFactionArt } from './v2/sprites';
+import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeBuildingGlow, makeDish, makeFactionArt } from './v2/sprites';
 import { drawPuff, puffAlpha } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
@@ -203,7 +203,39 @@ const cssOf = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // A building at (u, v) on a stage, with its moving parts: the beacon on a
 // mast blinking, smoke from its stacks, a dish turning, a gun looking about,
 // a flag waving, a lab's glass glowing.
-function building(kind: BuildingKind, b: V2BuildingArt, fi: number, u: number, v: number): Draw {
+const CRANE_HOLD = 5; // seconds a crane waits between turns
+const CRANE_SPEED = 0.18; // radians a second while it turns
+
+function building(kind: BuildingKind, b: DesignArt, fi: number, u: number, v: number): Draw {
+  // a crane drawn on its own turns a little, waits, and turns again
+  const cr = b.crane;
+  let ci = cr ? cr.angles.findIndex((a) => Math.abs(a - cr.at.base) < 1e-6) : 0;
+  let goal = ci;
+  let hold = Math.random() * CRANE_HOLD;
+  const stepCrane = (dt: number) => {
+    if (!cr) return;
+    const n = cr.angles.length;
+    if (ci === goal) {
+      hold -= dt;
+      if (hold > 0) return;
+      // somewhere else in its swing, a few steps at least from where it is
+      do goal = Math.floor(Math.random() * n);
+      while (Math.abs(goal - ci) < 3);
+    }
+    const rate = CRANE_SPEED / (cr.angles[1] - cr.angles[0]); // steps a second
+    const d = goal - ci;
+    const mv = Math.sign(d) * Math.min(Math.abs(d), rate * dt);
+    ci += mv;
+    if (Math.abs(goal - ci) < 1e-3) {
+      ci = goal;
+      hold = CRANE_HOLD;
+    }
+  };
+  const grab = (): [number, number, number] | null => {
+    if (!cr) return null;
+    const a = cr.angles[Math.round(ci)];
+    return [u + cr.at.pivot[0] + Math.cos(a) * cr.at.reach, v + cr.at.pivot[1] + Math.sin(a) * cr.at.reach, cr.at.grabZ];
+  };
   const f = factionOf(fi);
   const art = ex.arts[Math.max(0, fi)];
   const gun = kind === 'tower' ? art.towerGun : kind === 'aa' ? art.aaGun : null;
@@ -220,6 +252,10 @@ function building(kind: BuildingKind, b: V2BuildingArt, fi: number, u: number, v
     const p0 = fx(0);
     if (kind === 'radar' && p0) s.blit(ex.dish[Math.floor(((t * 0.5) % 1) * 16)], p0[0], p0[1], p0[2] - 3);
     s.blit(b.spr, u, v);
+    if (cr) {
+      stepCrane(dt);
+      s.blit(cr.frames[Math.round(ci)], u + cr.at.pivot[0], v + cr.at.pivot[1]);
+    }
     if (gun && p0) s.blit(gun[dirIndex(Math.PI * 0.6 + Math.sin(t * 0.45 + phase) * 1.3, DIRS)], p0[0], p0[1], p0[2]);
     switch (kind) {
       case 'yard': {
@@ -231,7 +267,7 @@ function building(kind: BuildingKind, b: V2BuildingArt, fi: number, u: number, v
           c.fillStyle = '#ff7a5c';
           c.fillRect(x, y, 1, 1);
         }
-        const p1 = fx(1);
+        const p1 = grab() ?? fx(1);
         if (p1 && Math.random() < dt * 1.5) {
           const [x, y] = s.at(p1[0], p1[1], p1[2] - 1);
           for (let i = 0; i < 3; i++) s.puff('spark', x, y, { vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 15, max: 0.5 });
@@ -280,7 +316,7 @@ const PAD = 6;
 const SMOKE_ROOM = 14; // room above a building for its smoke to rise into
 
 // A building on its own patch of grass, doing what it does while it stands there.
-function figure(kind: BuildingKind, b: V2BuildingArt, fi: number, label: string, seed: number, scale: number): HTMLElement {
+function figure(kind: BuildingKind, b: DesignArt, fi: number, label: string, seed: number, scale: number): HTMLElement {
   const bb = boundsOf(b.spr);
   const w = Math.ceil(bb.x1 - bb.x0 + PAD * 2);
   const h = Math.ceil(bb.y1 - bb.y0 + PAD * 2 + SMOKE_ROOM);
@@ -329,7 +365,7 @@ const SCENE_W = 300;
 const SCENE_H = 178;
 const [SCENE_OX, SCENE_OY] = [156, 94]; // where the picked building's middle is drawn
 
-function baseScene(kind: BuildingKind, picked: V2BuildingArt, label: string): HTMLElement {
+function baseScene(kind: BuildingKind, picked: DesignArt, label: string): HTMLElement {
   const cv = document.createElement('canvas');
   cv.width = SCENE_W * ART;
   cv.height = SCENE_H * ART;
