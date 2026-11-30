@@ -45,7 +45,15 @@ function toCanvas(b: ImageBitmap): HTMLCanvasElement {
 export function unpack(m: SprMsg): StackSprite {
   let img: HTMLCanvasElement | undefined;
   let shadow: HTMLCanvasElement | null | undefined;
+  let base: HTMLCanvasElement | undefined;
+  let upper: HTMLCanvasElement | undefined;
   return {
+    get base() {
+      return m.base ? (base ??= toCanvas(m.base)) : undefined;
+    },
+    get upper() {
+      return m.upper ? (upper ??= toCanvas(m.upper)) : undefined;
+    },
     get img() {
       return (img ??= toCanvas(m.img));
     },

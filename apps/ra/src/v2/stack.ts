@@ -34,6 +34,10 @@ export interface StackOpts {
   // (the build menu's close-up pictures)
   scale?: number;
   noGroundShadow?: boolean;
+  // also split the picture at this height: `base` gets the ground shadow and
+  // everything lower (pads, runways, the feet of walls), drawn under the
+  // units; `upper` the rest, drawn sorted with them
+  split?: number;
 }
 
 export interface StackSprite {
@@ -43,6 +47,8 @@ export interface StackSprite {
   cy: number;
   w: number; // size in map pixels (the picture itself is ART times that)
   h: number;
+  base?: HTMLCanvasElement; // with StackOpts.split: the ground-level part and the shadow
+  upper?: HTMLCanvasElement; // and the part standing above it
 }
 
 // Draw a sprite with its ground origin at (x, y), in map pixels.
@@ -213,6 +219,32 @@ export function renderStack(shape: Shape, o: StackOpts): StackSprite {
     }
 
   if (!o.flat) p.finish(o.outline ?? [18, 20, 16], 0.12, -0.18);
+  let parts: { base: HTMLCanvasElement; upper: HTMLCanvasElement } | undefined;
+  if (o.split !== undefined) {
+    // each pixel goes with the height of its surface (an outline pixel, which
+    // has none, with what it outlines: up top if any of it stands up there)
+    const lo = new Pix(W, H);
+    const hi = new Pix(W, H);
+    lo.data.set(sh.data);
+    const sz = o.split;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const q = y * W + x;
+        const i = q * 4;
+        const a = p.data[i + 3];
+        if (!a) continue;
+        let z = depth[q];
+        if (z < -50) {
+          z = -99;
+          if (x > 0) z = Math.max(z, depth[q - 1]);
+          if (x < W - 1) z = Math.max(z, depth[q + 1]);
+          if (y > 0) z = Math.max(z, depth[q - W]);
+          if (y < H - 1) z = Math.max(z, depth[q + W]);
+        }
+        (z >= sz ? hi : lo).set(x, y, [p.data[i], p.data[i + 1], p.data[i + 2]], a);
+      }
+    parts = { base: lo.canvas(), upper: hi.canvas() };
+  }
   let img: HTMLCanvasElement;
   if (o.bakeShadow) {
     // shadow underneath, sprite on top
@@ -220,7 +252,7 @@ export function renderStack(shape: Shape, o: StackOpts): StackSprite {
     out.getContext('2d')!.drawImage(p.canvas(), 0, 0);
     img = out;
   } else img = p.canvas();
-  return { img, shadow: o.bakeShadow ? null : sh.canvas(), cx: cx / D, cy: cy / D, w: W / D, h: H / D };
+  return { img, shadow: o.bakeShadow ? null : sh.canvas(), cx: cx / D, cy: cy / D, w: W / D, h: H / D, ...parts };
 }
 
 // Headings are rendered lazily, the first time each one is drawn, so the game

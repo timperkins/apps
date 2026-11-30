@@ -3361,6 +3361,9 @@ export function buildingFoot(kind: BuildingKind, f: Faction): Omit<V2BuildingArt
  * pad or pass under a crane.
  */
 export const BLOCK_CELL = 1;
+/** Below this height a building is floor (pads, aprons, runways, their
+ * lights): units can be on it, so the game draws it under them. */
+export const FLOOR_Z = 1.5;
 export interface BuildingBlock {
   nx: number;
   ny: number;
@@ -3463,7 +3466,7 @@ export function makeBuildingGlow(kind: BuildingKind, f: Faction): StackSprite | 
 
 export function makeBuilding(kind: BuildingKind, f: Faction, wall = 0): V2BuildingArt {
   const b = buildingShape(kind, f, wall);
-  const spr = renderStack(b.shape, { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 });
+  const spr = renderStack(b.shape, { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32, split: FLOOR_Z });
   return { spr, rx: b.rx, ry: b.ry, fx: b.fx };
 }
 
@@ -4038,7 +4041,7 @@ export function makeBuildingStates(kind: BuildingKind, f: Faction, wall = 0): Bu
   }
   const o = { r: 0, rx, ry, zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32 };
   return {
-    damaged: { spr: renderStack(damaged, o), rx, ry, fx: fires },
+    damaged: { spr: renderStack(damaged, { ...o, split: FLOOR_Z }), rx, ry, fx: fires },
     ruin: { spr: renderStack(ruin, { ...o, zmax: Math.ceil(Math.min(zmax, Math.max(8, zmax * 0.5 + 1))), shadowAlpha: 0.22 }), rx, ry, fx: smokes },
   };
 }

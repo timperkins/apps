@@ -626,6 +626,8 @@ const SIGHT: Record<Kind, number> = { mcv: 7, light: 7, heavy: 7, buggy: 9, apc:
 const BSIGHT: Partial<Record<BuildingKind, number>> = { radar: 13, tower: 7, pillbox: 6, yard: 6 };
 // Play without the shroud, for testing: ?noshroud in the URL.
 // Show where buildings keep units out, for testing: ?blocks in the URL.
+// About how far an ore clump's nuggets spread from its middle (world units).
+const ORE_R = 6;
 const SHOW_BLOCKS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('blocks');
 const NO_SHROUD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noshroud');
 
@@ -7366,9 +7368,12 @@ export class IsoGame implements GameLike {
   // ---------- Rendering ----------
 
   private blit(spr: StackSprite, wx: number, wy: number, z: number, shadowOnly = false): void {
-    const [sx, sy] = toScreen(wx, wy, z);
     const c = shadowOnly ? spr.shadow : spr.img;
-    if (!c) return;
+    if (c) this.blitImg(c, spr, wx, wy, z, shadowOnly);
+  }
+  // One of a sprite's pictures (its whole picture, shadow, floor or upper part).
+  private blitImg(c: HTMLCanvasElement, spr: StackSprite, wx: number, wy: number, z = 0, shadowOnly = false): void {
+    const [sx, sy] = toScreen(wx, wy, z);
     drawSprite(this.ctx, c, spr, sx, sy);
     if (this.lit && !shadowOnly) {
       // just hit: a flash of light over it
@@ -7480,6 +7485,19 @@ export class IsoGame implements GameLike {
       if (n.amt >= 10) this.blit(this.oreArt.stain[n.v][n.amt > ORE.node * 0.6 ? 2 : n.amt > ORE.node * 0.25 ? 1 : 0], n.x, n.y, 0);
     c.globalAlpha = 1;
 
+    // finished buildings' floors (pads, aprons, runways) and shadows, under
+    // every unit; the parts standing up are sorted in with them below
+    const walls = this.wallSet();
+    for (const b of this.buildings) {
+      if (b.rise < 1 || !seen(b.x, b.y, 10)) continue;
+      const spr = this.buildingSpr(b, walls);
+      if (!spr.base || !spr.upper) continue;
+      this.lit = this.justHit(b) ? 0.22 : 0;
+      this.aimed = this.aimFlash(b);
+      this.blitImg(spr.base, spr, b.x, b.y);
+      this.lit = this.aimed = 0;
+    }
+
     // where a selected MCU would deploy: a plain tinted box, no outline
     for (const u of this.units) {
       if (!u.sel || u.kind !== 'mcv' || u.f !== this.me || u.deploy || !seen(u.x, u.y)) continue;
@@ -7540,7 +7558,6 @@ export class IsoGame implements GameLike {
       if (front) items.push({ k: k + r, draw: draw(front) });
       if (b.c4 !== undefined && !b.dead) items.push({ k: k + r + 1, draw: () => this.drawCharge(b.x, b.y, BRIDGE_Z[b.style] + 1) });
     }
-    const walls = this.wallSet();
     for (const b of this.buildings) if (seen(b.x, b.y, 10)) items.push({ k: b.x + b.y + Math.min(b.art.rx, b.art.ry), draw: () => this.drawBuilding(b, walls) });
     for (const r of this.ruins) if (seen(r.x, r.y, 4)) items.push({ k: r.x + r.y + Math.min(r.states.ruin.rx, r.states.ruin.ry), draw: () => this.drawRuin(r) });
     for (const [i, f] of this.fires.entries()) if (seen(f.x, f.y, f.z)) items.push({ k: f.x + f.y + f.z * 2, draw: () => this.drawFire(f, i) });
@@ -7548,7 +7565,9 @@ export class IsoGame implements GameLike {
     const oreSize = (n: OreNode) => (n.amt > ORE.node * 0.6 ? 2 : n.amt > ORE.node * 0.25 ? 1 : 0);
     for (const n of ore) {
       const spr = this.oreArt.lumps[n.v][oreSize(n)];
-      items.push({ k: n.x + n.y, draw: () => this.blit(spr, n.x, n.y, 0) });
+      // (keyed from the back of the clump, so a hauler digging in it, or a
+      // tank driving over it, is drawn on top of the nuggets)
+      items.push({ k: n.x + n.y - ORE_R, draw: () => this.blit(spr, n.x, n.y, 0) });
     }
     for (const g of this.oreGens) if (seen(g.x, g.y, 3)) items.push({ k: g.x + g.y, draw: () => this.drawOreGen(g) });
     this.foldChutes();
@@ -8076,6 +8095,14 @@ export class IsoGame implements GameLike {
     }
   }
 
+  // The picture a finished building is drawn with (damaged, or a wall
+  // segment's for the walls it joins).
+  private buildingSpr(b: Building, walls?: Set<string>): StackSprite {
+    const link = b.kind === 'wall' ? this.wallLink(walls ?? this.wallSet(), b.f, b.x, b.y) : null;
+    if (b.hp <= DAMAGED) return (link !== null ? this.wallHurt(link, b.f) : this.states(b.kind, b.f)).damaged.spr;
+    return link !== null ? this.wallArt(link, b.f).spr : b.art.spr;
+  }
+
   private drawBuilding(b: Building, walls?: Set<string>): void {
     const c = this.ctx;
     const link = b.kind === 'wall' ? this.wallLink(walls ?? this.wallSet(), b.f, b.x, b.y) : null;
@@ -8092,9 +8119,12 @@ export class IsoGame implements GameLike {
       return;
     }
     const hurt = b.hp <= DAMAGED ? (link !== null ? this.wallHurt(link, b.f) : this.states(b.kind, b.f)).damaged : null;
+    const spr = hurt ? hurt.spr : link !== null ? this.wallArt(link, b.f).spr : b.art.spr;
     this.lit = this.justHit(b) ? 0.22 : 0;
     this.aimed = this.aimFlash(b);
-    this.blit(hurt ? hurt.spr : link !== null ? this.wallArt(link, b.f).spr : b.art.spr, b.x, b.y, 0);
+    // (its floor and shadow were drawn under everything: see renderObjects)
+    if (spr.base && spr.upper) this.blitImg(spr.upper, spr, b.x, b.y);
+    else this.blit(spr, b.x, b.y, 0);
     this.lit = 0;
     this.aimed = 0;
     const door = b.door ? doorOf(b.kind) : null;
