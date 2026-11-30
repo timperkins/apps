@@ -1,5 +1,5 @@
 // The design lab (/design/): one building at a time, for trying out a new
-// look for it. At the top, the building as the game draws it now beside the
+// look for it (or, with none on the table, seeing it as the game draws it). At the top, the building as the game draws it now beside the
 // new design (in your color and the enemy's); below, a corner of a base with
 // other buildings and units round it, as the game would show it, once with
 // the current look and once with the new one. Everything idles as it does in
@@ -11,7 +11,7 @@ import { mountTestNav } from './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
-import { BUILDING_DESIGNS, BuildingDesign, BuildingKind, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuilding, makeBuildingDesign, makeBuildingGlow, makeDish, makeFactionArt } from './v2/sprites';
+import { BUILDING_DESIGNS, BuildingKind, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeDish, makeFactionArt } from './v2/sprites';
 import { drawPuff, puffAlpha } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
@@ -413,14 +413,21 @@ const later = () => new Promise<void>((r) => setTimeout(r, 0));
 const big = () => (window.matchMedia('(min-width: 900px)').matches ? 3 : 2);
 
 let ex: Extras;
-const current = new Map<BuildingKind, V2BuildingArt>();
-const currentOf = (kind: BuildingKind) => {
-  let b = current.get(kind);
-  if (!b) current.set(kind, (b = makeBuilding(kind, factionOf(kind === 'derrick' ? NEUTRAL_F : 0))));
+// each building as the game draws it now, in your color (the derrick nobody's)
+const current = new Map<string, DesignArt>();
+const currentOf = (kind: BuildingKind, fi = kind === 'derrick' ? NEUTRAL_F : 0) => {
+  const key = `${kind}:${fi}`;
+  let b = current.get(key);
+  if (!b) current.set(key, (b = makeBuildingParts(kind, factionOf(fi))));
   return b;
 };
+const designOf = (kind: BuildingKind) => BUILDING_DESIGNS.find((d) => d.kind === kind);
 
-async function show(d: BuildingDesign): Promise<void> {
+// One building: beside a new design for it and in a base twice (now, and
+// with the design) when there is one; otherwise as it is now, in your color
+// and the enemy's, and in a base.
+async function show(kind: BuildingKind): Promise<void> {
+  const d = designOf(kind);
   status.hidden = false;
   status.textContent = 'Drawing…';
   clearStages();
@@ -428,47 +435,52 @@ async function show(d: BuildingDesign): Promise<void> {
   sceneOld.replaceChildren();
   sceneNew.replaceChildren();
   await later();
-  // the building on its own: now, the new design, and the new design in the enemy's color
   const head = document.createElement('div');
   head.className = 'head';
   const h3 = document.createElement('h3');
-  h3.textContent = `${nameOf(d.kind)}: ${d.name}`;
+  h3.textContent = d ? `${nameOf(kind)}: ${d.name}` : nameOf(kind);
   const p = document.createElement('p');
-  p.textContent = d.note;
+  p.textContent = d ? d.note : 'No new design on the table for this one: this is how the game draws it now.';
   head.append(h3, p);
   const strip = document.createElement('div');
   strip.className = 'strip';
-  const neu = makeBuildingDesign(d, FACTIONS[0]);
-  strip.append(
-    figure(d.kind, currentOf(d.kind), 0, 'Current', 5, big()),
-    figure(d.kind, neu, 0, 'New', 5, big()),
-    figure(d.kind, makeBuildingDesign(d, FACTIONS[1]), 1, 'New, enemy', 5, big()),
-  );
+  const neu = d ? makeBuildingDesign(d, FACTIONS[0]) : null;
+  if (d && neu)
+    strip.append(
+      figure(kind, currentOf(kind), 0, 'Current', 5, big()),
+      figure(kind, neu, 0, 'New', 5, big()),
+      figure(kind, makeBuildingDesign(d, FACTIONS[1]), 1, 'New, enemy', 5, big()),
+    );
+  else if (kind === 'derrick') strip.append(figure(kind, currentOf(kind), NEUTRAL_F, 'Nobody’s', 5, big()), figure(kind, currentOf(kind, 1), 1, 'Captured', 5, big()));
+  else strip.append(figure(kind, currentOf(kind), 0, 'Yours', 5, big()), figure(kind, currentOf(kind, 1), 1, 'Enemy', 5, big()));
   focus.append(head, strip);
-  // and in a base, as it would stand in the game, twice: as it is now, and with the new design
-  sceneOld.replaceChildren(baseScene(d.kind, currentOf(d.kind), 'Current'));
-  await later();
-  sceneNew.replaceChildren(baseScene(d.kind, neu, 'New design'));
+  // and in a base, as it would stand in the game
+  sceneOld.replaceChildren(baseScene(kind, currentOf(kind, 0), neu ? 'Current' : 'In a base'));
+  if (neu) {
+    await later();
+    sceneNew.replaceChildren(baseScene(kind, neu, 'New design'));
+  }
   status.hidden = true;
 }
 
 async function main(): Promise<void> {
   await later(); // let "Drawing…" show first
   ex = { arts: FACTIONS.slice(0, 2).map(makeFactionArt), dish: makeDish() };
-  for (const d of BUILDING_DESIGNS) {
+  // every building, the ones with a new design on the table first
+  const order = [...BUILDINGS].sort((a, b) => Number(!designOf(a.kind)) - Number(!designOf(b.kind)));
+  for (const b of order) {
     const o = document.createElement('option');
-    o.value = d.kind;
-    o.textContent = nameOf(d.kind);
+    o.value = b.kind;
+    o.textContent = designOf(b.kind) ? `${b.name} (new design)` : b.name;
     pick.append(o);
   }
   const want = new URLSearchParams(location.search).get('b');
-  const first = BUILDING_DESIGNS.find((d) => d.kind === want) ?? BUILDING_DESIGNS[0];
-  pick.value = first.kind;
+  const first = (order.find((b) => b.kind === want) ?? order[0]).kind;
+  pick.value = first;
   pick.addEventListener('change', () => {
-    const d = BUILDING_DESIGNS.find((x) => x.kind === pick.value);
-    if (!d) return;
-    history.replaceState(null, '', `?b=${d.kind}`);
-    void show(d);
+    const kind = pick.value as BuildingKind;
+    history.replaceState(null, '', `?b=${kind}`);
+    void show(kind);
   });
   await show(first);
 }
