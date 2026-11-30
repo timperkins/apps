@@ -292,13 +292,18 @@ body {
   width: 26px;
   height: 26px;
 }
-/* Icon-only square tools, the names in their tooltips. */
+/* Icon-only square tools, the names in their tooltips. Kept small so the
+   bar takes little of a phone's screen, every icon the same size. */
 #toolbar button {
   position: relative;
-  width: 56px;
-  min-width: 56px;
-  height: 56px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   padding: 0;
+}
+#toolbar button svg {
+  width: 22px;
+  height: 22px;
 }
 #toolbar button[hidden] {
   display: none;
@@ -317,7 +322,7 @@ body {
 /* ---------- Selection ---------- */
 
 #selBar {
-  bottom: calc(94px + env(safe-area-inset-bottom));
+  bottom: calc(78px + env(safe-area-inset-bottom));
 }
 #selBar button {
   font-size: 12px;
