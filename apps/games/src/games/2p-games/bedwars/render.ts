@@ -743,8 +743,10 @@ export class Renderer {
   avatarPos(slot: number) { const a = this.avatars.get(slot); return a ? a.g.position : null; }
 
   dispose() {
-    this.r.dispose();
     this.mat.map?.dispose(); this.mat.dispose();
     for (const c of this.chunks) c?.geometry.dispose();
+    this.r.dispose();
+    // hand the graphics memory back straight away, so the next game (or Steal!) gets a fresh start
+    this.r.forceContextLoss();
   }
 }

@@ -684,8 +684,10 @@ export class Renderer {
   mobTamed(id: number) { return this.mobs.get(id)?.tamed ?? false; }
 
   dispose() {
-    this.r.dispose();
     this.mat.map?.dispose(); this.mat.dispose(); this.waterMat.dispose();
     for (const s of this.sections.values()) for (const m of [s.solid, s.water]) m?.geometry.dispose();
+    this.r.dispose();
+    // give the graphics memory back right away (a big world uses a lot), so the next game can start
+    this.r.forceContextLoss();
   }
 }
