@@ -447,6 +447,12 @@ export function step(w: World, b: Body, dt: number, fwd: number, side: number, y
   if (wet) {
     // swim up when jumping, sink slowly otherwise
     b.vy = jump ? Math.min(b.vy + 30 * dt, 3.2) : Math.max(b.vy - 12 * dt, -2.2);
+    // at the top with your head out: a jump big enough to climb out onto the shore
+    if (jump && !liquid(mid) && b.vy >= 0) {
+      const fy = Math.floor(b.y + 0.1), r = b.w + 0.25;
+      const shore = [[r, 0], [-r, 0], [0, r], [0, -r]].some(([ox, oz]) => !passable(w.get(b.x + ox, fy, b.z + oz)) && passable(w.get(b.x + ox, fy + 1, b.z + oz)));
+      if (shore) b.vy = Math.max(b.vy, 7.5);
+    }
     b.topY = b.y;
   } else {
     if (jump && b.ground) { b.vy = JUMP; b.ground = false; }

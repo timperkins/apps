@@ -24,7 +24,7 @@ const HELP = `
     <li>💀 Die and come back: for <b>5 minutes you’re slower</b> (slower each time you die), and for <b>5 seconds a beam of light</b> shows everyone where you are. Everything you carried is left where you fell. Steal it back!</li>
     <li>🤫 Somebody in this game secretly does <b>double damage</b>. You’ll find out who at the end…</li>
   </ul>
-  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, place a block or feed · <b>right click</b> mine (hold) or shoot your bow · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>Esc</kbd> menu</p>`;
+  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>Esc</kbd> menu</p>`;
 
 export function startGame(root: HTMLElement, match: Match): () => void {
   root.innerHTML = `
@@ -42,8 +42,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         <div class="bw-stick"><i></i></div>
         <div class="bw-tbtns">
           <button data-t="jump">⬆<span>Jump</span></button>
-          <button data-t="use" class="big">👊<span>Hit / place</span></button>
-          <button data-t="brk">⛏<span>Mine</span></button>
+          <button data-t="use" class="big">⛏<span>Hit / mine</span></button>
+          <button data-t="brk">🧱<span>Place</span></button>
           <button data-t="eat">🍗<span>Eat</span></button>
           <button data-t="craft">🛠️<span>Craft</span></button>
           <button data-t="inv">🎒<span>Bag</span></button>
@@ -156,7 +156,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   // ---------- input ----------
   const keys = new Set<string>();
   let locked = false;
-  let lmb = false, rmb = false, lmbRepeat = 0;
+  let lmb = false, rmb = false, rmbRepeat = 0;
   let breakCell = '', breakT = 0;
   let bowT = -1;
   const stick = { x: 0, y: 0 };
@@ -176,13 +176,13 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   canvas.addEventListener('mousedown', (e) => {
     unlockAudio();
     if (!locked) { lock(); return; }
-    if (e.button === 0) { lmb = true; lmbRepeat = 0; leftClick(); }
-    if (e.button === 2) { rmb = true; if (heldId() === 'bow') bowT = 0; }
+    if (e.button === 0) { lmb = true; leftClick(); }
+    if (e.button === 2) { rmb = true; rmbRepeat = 0; if (heldId() === 'bow') bowT = 0; else rightClick(); }
   });
   window.addEventListener('mouseup', onMouseUp);
   function onMouseUp(e: MouseEvent) {
-    if (e.button === 0) lmb = false;
-    if (e.button === 2) { rmb = false; releaseBow(); breakT = 0; breakCell = ''; }
+    if (e.button === 0) { lmb = false; breakT = 0; breakCell = ''; }
+    if (e.button === 2) { rmb = false; releaseBow(); }
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousemove', (e) => {
@@ -249,9 +249,20 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     ren.swing = 1;
     if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); return; }
     if (a.mob >= 0) { act({ t: 'hitMob', id: a.mob }); play('swing', 0.6); return; }
+    // holding the button on a block mines it (in the game loop)
+    if (!a.hit) play('swing', 0.4);
+  }
+
+  /** Right click: place a block, open a crafting table or furnace, feed a wolf, or eat. */
+  function rightClick() {
+    if (panelOpen() || !playing() || shielding()) return;
+    const a = aim();
     const id = heldId();
+    if (a.mob >= 0 && id && WOLF_FOOD.includes(id) && ren.mobKind(a.mob) === 'wolf') { ren.swing = 1; act({ t: 'hitMob', id: a.mob }); return; }
+    if (a.hit && (a.hit.b === B.TABLE || a.hit.b === B.FURNACE) && !crouching()) { openCraft(); return; }
+    if (a.who >= 0 || a.mob >= 0) return;
+    ren.swing = 1;
     if (a.hit && id && itemDef(id).block !== undefined) { placeAt(a.hit.x + a.hit.nx, a.hit.y + a.hit.ny, a.hit.z + a.hit.nz); return; }
-    if (a.hit && (a.hit.b === B.TABLE || a.hit.b === B.FURNACE)) { openCraft(); return; }
     const edge = edgeSpot();
     if (edge) { placeAt(edge.x, edge.y, edge.z); return; }
     if (id && itemDef(id).food) { act({ t: 'eat' }); return; }
@@ -328,8 +339,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         if (k === 'jump') touchJump = true;
         if (k === 'crouch') { touchCrouch = !touchCrouch; b.classList.toggle('on', touchCrouch); }
         if (k === 'shield') touchShield = true;
-        if (k === 'use') { lmb = true; lmbRepeat = 0; leftClick(); }
-        if (k === 'brk') { rmb = true; if (heldId() === 'bow') bowT = 0; }
+        if (k === 'use') { lmb = true; leftClick(); }
+        if (k === 'brk') { rmb = true; rmbRepeat = 0; if (heldId() === 'bow') bowT = 0; else rightClick(); }
         if (k === 'eat') act({ t: 'eat' });
         if (k === 'craft') openCraft();
         if (k === 'inv') openInventory();
@@ -339,8 +350,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         e.preventDefault();
         if (k === 'jump') touchJump = false;
         if (k === 'shield') touchShield = false;
-        if (k === 'use') lmb = false;
-        if (k === 'brk') { rmb = false; releaseBow(); breakT = 0; breakCell = ''; }
+        if (k === 'use') { lmb = false; breakT = 0; breakCell = ''; }
+        if (k === 'brk') { rmb = false; releaseBow(); }
       });
     });
   }
@@ -529,7 +540,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let last = performance.now(), sendAcc = 0, snapAcc = 0, meAcc = 0, raf = 0, craftT = 0;
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__st = { sim, world, ren, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, rmb: (v: boolean) => { rmb = v; }, tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__st = { sim, world, ren, look: (y: number, p: number) => { yaw = y; pitch = p; }, pos: () => ({ ...pb, yaw, pitch }), click: leftClick, mine: () => mine, hold: (i: number) => { held = i; }, lmb: (v: boolean) => { lmb = v; }, rmb: (v: boolean) => { rmb = v; }, right: () => rightClick(), tp: (x: number, y: number, z: number) => { pb = body(x, y, z); } };
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
@@ -572,7 +583,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       const id = heldId();
       const edge = !a.hit ? edgeSpot() : null;
       if (edge) target = edge;
-      if (rmb && id !== 'bow' && a.hit) {
+      if (lmb && a.hit && a.who < 0 && a.mob < 0) {
         const need = breakTime(a.hit.b, id);
         if (need < Infinity) {
           const cell = `${a.hit.x},${a.hit.y},${a.hit.z}`;
@@ -587,16 +598,19 @@ export function startGame(root: HTMLElement, match: Match): () => void {
           }
           if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) ren.swing = 1;
         }
-      } else if (!rmb) { breakT = 0; breakCell = ''; }
-      if (lmb) { lmbRepeat += dt; if (lmbRepeat > 0.25 && id && itemDef(id).block !== undefined) { lmbRepeat = 0; leftClick(); } }
+      } else if (!lmb) { breakT = 0; breakCell = ''; }
+      // keep holding right click to keep building
+      if (rmb && id !== 'bow') { rmbRepeat += dt; if (rmbRepeat > 0.25 && id && itemDef(id).block !== undefined) { rmbRepeat = 0; rightClick(); } }
+      // keep swinging at people and animals while the button is held
+      if (lmb && (a.who >= 0 || a.mob >= 0) && Math.floor(now / 400) !== Math.floor((now - dt * 1000) / 400)) leftClick();
       if (bowT >= 0) { bowT += dt; chargeEl.hidden = false; chargeEl.querySelector('i')!.style.width = `${Math.min(100, bowT / 0.9 * 100)}%`; }
       if (now > toastT) {
         hintEl.classList.remove('warn');
         const kind = a.mob >= 0 ? ren.mobKind(a.mob) : null;
-        if (kind === 'wolf' && !ren.mobTamed(a.mob)) { hintEl.hidden = false; hintEl.innerHTML = id && WOLF_FOOD.includes(id) ? 'Click to feed the wolf and tame it' : 'A wolf! Hold meat or a bone and click to tame it'; }
-        else if (a.hit && (a.hit.b === B.TABLE || a.hit.b === B.FURNACE)) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛠️' : 'Press <kbd>C</kbd> or click'} to ${a.hit.b === B.TABLE ? 'craft' : 'smelt'}`; }
-        else if (a.hit && a.hit.b === B.CHEST) { hintEl.hidden = false; hintEl.innerHTML = `Hold ${touch ? '⛏' : 'right click'} to break the chest open`; }
-        else if (a.hit && rmb && breakTime(a.hit.b, id) > 4) { hintEl.hidden = false; hintEl.innerHTML = 'That takes ages by hand. Craft a better tool!'; }
+        if (kind === 'wolf' && !ren.mobTamed(a.mob)) { hintEl.hidden = false; hintEl.innerHTML = id && WOLF_FOOD.includes(id) ? `${touch ? 'Tap 🧱' : 'Right click'} to feed the wolf and tame it` : `A wolf! Hold meat or a bone and ${touch ? 'tap 🧱' : 'right click'} to tame it`; }
+        else if (a.hit && (a.hit.b === B.TABLE || a.hit.b === B.FURNACE)) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛠️ or 🧱' : 'Press <kbd>C</kbd> or right click'} to ${a.hit.b === B.TABLE ? 'craft' : 'smelt'}`; }
+        else if (a.hit && a.hit.b === B.CHEST) { hintEl.hidden = false; hintEl.innerHTML = `Hold ${touch ? '⛏' : 'left click'} to break the chest open`; }
+        else if (a.hit && lmb && breakTime(a.hit.b, id) > 4) { hintEl.hidden = false; hintEl.innerHTML = 'That takes ages by hand. Craft a better tool!'; }
         else hintEl.hidden = true;
       }
     } else if (now > toastT) { hintEl.classList.remove('warn'); hintEl.hidden = true; }
