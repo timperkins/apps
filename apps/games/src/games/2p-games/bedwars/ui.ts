@@ -5,10 +5,10 @@ import { esc, type Match } from '../match';
 import { Renderer, itemIcon } from './render';
 import { Parkour } from './parkour';
 import {
-  FLAG, HOTBAR, ITEM, MAX_HP, REACH, RES, SHOPS, SLOTS, Sim, blockOf,
+  FLAG, HOTBAR, ITEM, LEATHER, MAX_HP, REACH, RES, SHOPS, SLOTS, Sim, blockOf,
   type Action, type ItemId, type Me, type Res, type Slot, type Snap, type ToFriend,
 } from './sim';
-import { B, EYE, NT, TEAMS, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
+import { B, D, EYE, NT, TEAMS, W, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
 
 const HELP = `
   <h2>🛏️ Bed Wars</h2>
@@ -20,6 +20,8 @@ const HELP = `
     <li>🍏 Behind your shelter is a <b>golden apple chest</b> that never runs out. But if another team opens it, it’s empty for the rest of the battle!</li>
     <li>🧱 Buy wool and place blocks to <b>bridge</b> to other islands, build towers, and cover your bed. Crouch at the edge and click the empty spot in front of you to keep building.</li>
     <li>⚔️ Beat someone and you get <b>one random thing</b> from their inventory. A <b>shield</b> (20 emeralds) blocks attacks from the front while you hold <kbd>M</kbd>.</li>
+    <li>🧥 <b>Leather armor</b> (10 iron) comes in any colour, even another team’s, so you can blend in.</li>
+    <li>🌙 Every 6 minutes <b>night</b> comes for a minute and a half. Wild <b>phantoms</b> with green eyes swoop down and bite anyone who isn’t in their own shelter (half a heart). Hit them back! Or press <kbd>F</kbd> next to one to <b>jump on</b> and fly it (look where you want to go). Land it on your own bed and it falls asleep; the next night it wakes up <b>tamed</b> and guards your base. If it gets hurt it rests in your bed for 3 minutes. Two tamed phantoms have a baby after a day, then another every 6 days.</li>
     <li>👻 Out of the game? You’re a ghost for 3 seconds, then you go to the <b>battle arena</b> and the never-ending <b>parkour</b> course (ladders, cobwebs, pressure plates and pistons).</li>
   </ul>
   <p><kbd>WASD</kbd> walk · mouse look · <kbd>Z</kbd> or <kbd>Space</kbd> jump · <kbd>B</kbd> crouch (slower, but you can’t fall off) · <b>left click</b> place a block or hit · <b>right click</b> break a block (hold) or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or <kbd>Shift</kbd> change what you’re holding · <kbd>M</kbd> hold up your shield · <kbd>E</kbd> eat a golden apple · <kbd>T</kbd> taunt · <kbd>;</kbd> inventory · <kbd>F</kbd> shop or chest · <kbd>Esc</kbd> menu</p>`;
@@ -32,7 +34,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       <canvas class="bw-canvas"></canvas>
       <div class="bw-cross"></div>
       <div class="bw-charge" hidden><i></i></div>
-      <div class="bw-top"><div class="bw-res"></div><div class="bw-teams"></div></div>
+      <div class="bw-top"><div class="bw-res"></div><div class="bw-teams"></div><div class="bw-clock" hidden></div></div>
       <div class="bw-btns"><button data-b="mute"></button><button data-b="menu">☰</button></div>
       <div class="bw-feed"></div>
       <div class="bw-hint" hidden></div>
@@ -88,11 +90,28 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let pb: Body = body(world.lobbySpawn(0).x, world.lobbySpawn(0).y, world.lobbySpawn(0).z);
   let yaw = 0, pitch = -0.1, life = 1;
   let held = 0;
-  let mine: Me = { t: 'me', inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, hp: MAX_HP, armor: false, alive: true, out: false, park: false, respawn: 0, team: -1 };
+  let mine: Me = { t: 'me', inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, hp: MAX_HP, armor: false, leather: -1, ride: -1, alive: true, out: false, park: false, respawn: 0, team: -1 };
   let parkour: Parkour | null = null;
   let parkHud = '';
   let snap: Snap | null = null;
   let lobbyCleared = false;
+  let nightWas = 0;
+  const clockEl = $('.bw-clock');
+  let clockKey = '';
+  function drawClock(m: Snap) {
+    const [, left, night] = m.sky;
+    const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const html = m.phase !== 'play' ? '' : night ? `🌙 Night · ${mmss} left` : `☀️ Night in ${mmss}`;
+    if (html === clockKey) return;
+    clockKey = html;
+    clockEl.hidden = !html;
+    clockEl.innerHTML = html;
+    clockEl.classList.toggle('night', !!night);
+    clockEl.classList.toggle('soon', !night && left <= 20);
+  }
+  const riding = () => mine.ride >= 0 && playing();
+  /** A wild phantom close enough to jump on. */
+  const mountable = () => snap?.sky[2] ? ren.nearestPhantom(pb.x, pb.y + 0.8, pb.z, 3.4, (st, team) => team < 0 && (st === 'fly' || st === 'swoop' || st === 'rise')) : -1;
   let ended = false;
 
   // ---------- messages ----------
@@ -107,12 +126,19 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         ren.setOwners(m.owner); ren.setChests(m.chests, m.phase !== 'wait');
         ren.setDrops(m.drops); ren.setArrows(m.arrows); ren.setLit(m.lit); ren.setFire(m.fire);
         ren.setTimers(m.dia, m.em, m.phase === 'play'); ren.setBeds(m.beds, m.teams, m.phase !== 'wait');
+        ren.setPhantoms(m.ph); ren.setNight(m.sky[0]);
+        if (m.phase === 'play' && was === 'play' && m.sky[2] !== nightWas) banner(m.sky[2] ? '🌙 Night! Get into your shelter!' : '☀️ Morning! The phantoms fly away.', 3000);
+        nightWas = m.sky[2];
+        drawClock(m);
         if (m.phase === 'over' && !ended) endScreen(m.winner);
         return;
       }
       case 'me': {
-        const was = mine.alive;
+        const was = mine.alive, rodeBefore = mine.ride;
         mine = m;
+        ren.rideId = m.ride;
+        if (rodeBefore < 0 && m.ride >= 0) banner('🦇 You’re riding a phantom! Fly it to your bed to tame it.', 3500);
+        if (rodeBefore >= 0 && m.ride < 0) { pb.vx = pb.vy = pb.vz = 0; }
         ren.myTeam = Math.max(0, m.team);
         if (was && !m.alive && snap?.phase === 'play') { play('hurt'); closePanel(); }
         if (m.park && !parkour) {
@@ -137,6 +163,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       case 'names': for (const [sl, nm] of m.l) { names.set(sl, nm); ren.setName(sl, nm); } hudKey = ''; return;
       case 'bub': ren.bubble(m.slot, m.m); return;
       case 'boom': ren.explode(m.x, m.y, m.z); return;
+      case 'love': ren.love(m.x, m.y, m.z); play('love', Math.max(0.2, 1 - Math.hypot(m.x - pb.x, m.z - pb.z) / 40)); return;
     }
   }
   if (sim) {
@@ -263,6 +290,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       return;
     }
     if (!playing()) return;
+    if (mine.ride >= 0) { act({ t: 'ride', id: -1 }); return; }
+    const ph = mountable();
+    if (ph >= 0) { act({ t: 'ride', id: ph }); return; }
     const v = nearVillager();
     if (v >= 0) { openShop(world.villagers[v].shop); return; }
     const c = nearChest();
@@ -294,10 +324,12 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); }
       return;
     }
-    if (!playing() || shielding()) return;
+    if (!playing() || shielding() || riding()) return;
     const a = aim();
     ren.swing = 1;
     if (a.vill >= 0) { openShop(world.villagers[a.vill].shop); return; }
+    const ph = ren.pickPhantom(a.e.x, a.e.y, a.e.z, a.d.x, a.d.y, a.d.z, REACH + 1);
+    if (ph.id >= 0 && (!a.hit || ph.t < a.hit.t)) { act({ t: 'hitp', id: ph.id }); play('swing', 0.6); return; }
     if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); return; }
     const id = heldId();
     if (a.hit && a.hit.b === B.CHEST) { const c = world.chests.find((q) => q.x === a.hit!.x && q.z === a.hit!.z); if (c) act({ t: 'chest', team: c.team }); return; }
@@ -448,7 +480,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       openPanel('inv', `<h2>🎒 Inventory</h2><p class="bw-sub">Click a thing, then click where to put it. The bottom row is your hotbar.</p>
         <div class="bw-grid">${mine.inv.slice(HOTBAR).map((s, i) => slotHtml(s, i + HOTBAR, pickA === i + HOTBAR)).join('')}</div>
         <div class="bw-grid hb">${mine.inv.slice(0, HOTBAR).map((s, i) => slotHtml(s, i, pickA === i)).join('')}</div>
-        <div class="bw-resrow">${resHtml()}${mine.armor ? '<span>🛡️ Diamond armor</span>' : ''}</div>
+        <div class="bw-resrow">${resHtml()}${mine.armor ? '<span>🛡️ Diamond armor</span>' : ''}${mine.leather >= 0 ? `<span>🧥 ${LEATHER[mine.leather].name} leather armor</span>` : ''}</div>
         <button class="bw-btn" data-a="close">Done <kbd>;</kbd></button>`, () => {
         panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
         panel.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => {
@@ -474,6 +506,11 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         <div class="bw-resrow">${resHtml()}</div>
         <div class="bw-offers">${S.offers.map((o) => {
           const can = mine.res[o.res] >= o.cost;
+          if (o.leather) return `<div class="bw-offer bw-leather${can ? '' : ' no'}">
+            <span class="bw-oic">${o.icon}</span>
+            <b>${o.name}</b><small>${o.what}</small>
+            <em class="r-${o.res}">${o.cost} ${o.res}</em>
+            <span class="bw-swatches">${LEATHER.map((l, i) => `<button data-lc="${i}" title="${l.name}" style="--c:${l.color}"${mine.leather === i ? ' class="on"' : ''}></button>`).join('')}</span></div>`;
           const img = o.item ? itemIcon(o.item, mine.team) : '';
           return `<button class="bw-offer${can ? '' : ' no'}" data-o="${o.id}">
             <span class="bw-oic">${img ? `<img src="${img}" alt="">` : o.icon}</span>
@@ -483,6 +520,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         <button class="bw-btn" data-a="close">Done</button>`, () => {
         panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
         panel.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => b.onclick = () => { act({ t: 'buy', id: b.dataset.o! }); });
+        panel.querySelectorAll<HTMLElement>('[data-lc]').forEach((b) => b.onclick = () => { act({ t: 'buy', id: 'leather', c: Number(b.dataset.lc) }); });
       });
     };
     draw();
@@ -516,13 +554,13 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let hudKey = '';
   function drawHud() {
     const s = snap;
-    const key = JSON.stringify([mine.inv, mine.res, mine.hp, mine.armor, held, mine.team, s?.phase, s?.beds, s?.teams, s?.ps.map((p) => [p[0], p[1], p[8]]), s?.ups]);
+    const key = JSON.stringify([mine.inv, mine.res, mine.hp, mine.armor, mine.leather, held, mine.team, s?.phase, s?.beds, s?.teams, s?.ps.map((p) => [p[0], p[1], p[8]]), s?.ups]);
     if (key === hudKey) return;
     hudKey = key;
     // hearts
     let h = '';
     for (let i = 0; i < 10; i++) { const v = mine.hp - i * 2; h += `<i class="${v >= 2 ? 'f' : v >= 1 ? 'h' : 'e'}"></i>`; }
-    heartsEl.innerHTML = (mine.armor ? '<span class="bw-arm">🛡️</span>' : '') + h;
+    heartsEl.innerHTML = (mine.armor ? '<span class="bw-arm">🛡️</span>' : mine.leather >= 0 ? `<span class="bw-arm" style="color:${LEATHER[mine.leather].color}">🧥</span>` : '') + h;
     hotbarEl.innerHTML = mine.inv.slice(0, HOTBAR).map((x, i) => slotHtml(x, i, i === held)).join('');
     hotbarEl.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => { held = Number(b.dataset.s); hudKey = ''; });
     resEl.innerHTML = mine.park ? `<span>${parkHud}</span>` : s?.phase === 'wait' ? '' : resHtml();
@@ -580,7 +618,22 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     // walk
     const free = snap?.phase === 'wait' || playing() || mine.park;
     const opts = { guard: crouching() ? 'crouch' as const : undefined, slow: shielding() ? 0.45 : 1 };
-    if (free && !panelOpen()) {
+    if (riding()) {
+      // flying a phantom: it goes where you look (W or the stick forward for faster)
+      const d = dirOf(yaw, pitch);
+      const fast = keys.has('w') || keys.has('arrowup') || stick.y < -0.4;
+      const slow = keys.has('s') || keys.has('arrowdown') || stick.y > 0.4;
+      const sp = panelOpen() ? 0 : fast ? 12 : slow ? 4 : 8;
+      const nx = pb.x + d.x * sp * dt, ny = Math.max(2, Math.min(44, pb.y + d.y * sp * dt)), nz = pb.z + d.z * sp * dt;
+      const clear = (x: number, y: number, z: number) => !world.solid(Math.floor(x), Math.floor(y), Math.floor(z)) && !world.solid(Math.floor(x), Math.floor(y + 1.2), Math.floor(z));
+      const inside = nx > 1 && nx < W - 1 && nz > 1 && nz < D - 1;
+      // slide along the ground or walls instead of getting stuck on them
+      if (inside && clear(nx, ny, nz)) { pb.x = nx; pb.y = ny; pb.z = nz; }
+      else if (inside && clear(nx, pb.y, nz)) { pb.x = nx; pb.z = nz; }
+      else if (clear(pb.x, ny, pb.z)) pb.y = ny;
+      pb.vx = pb.vy = pb.vz = 0; pb.kx = pb.kz = 0; pb.ground = false;
+      ren.ridePos = { x: pb.x, y: pb.y, z: pb.z, yaw };
+    } else if (free && !panelOpen()) {
       let fwd = stick.y ? -stick.y : 0, side = stick.x;
       if (keys.has('w') || keys.has('arrowup')) fwd += 1;
       if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
@@ -628,7 +681,10 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       if (now > toastT) {
         const v = nearVillager();
         hintEl.classList.remove('warn');
-        if (a.vill >= 0 || v >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to open the ${world.villagers[a.vill >= 0 ? a.vill : v].shop === 'iron' ? 'Iron &amp; Gold' : 'Diamond &amp; Emerald'} Shop`; }
+        const mph = mountable();
+        if (mine.ride >= 0) { hintEl.hidden = false; hintEl.innerHTML = `🦇 Look where you want to fly${touch ? '' : ' (<kbd>W</kbd> faster, <kbd>S</kbd> slower)'}. Fly to your bed to tame it. ${touch ? 'Tap 🛒' : '<kbd>F</kbd>'} to jump off`; }
+        else if (mph >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd>'} to jump on the phantom!`; }
+        else if (a.vill >= 0 || v >= 0) { hintEl.hidden = false; hintEl.innerHTML = `${touch ? 'Tap 🛒' : 'Press <kbd>F</kbd> or click'} to open the ${world.villagers[a.vill >= 0 ? a.vill : v].shop === 'iron' ? 'Iron &amp; Gold' : 'Diamond &amp; Emerald'} Shop`; }
         else if (nearChest() >= 0 || a.hit?.b === B.CHEST) {
           const c = world.chests[nearChest() >= 0 ? nearChest() : world.chests.findIndex((q) => q.x === a.hit!.x && q.z === a.hit!.z)];
           const empty = snap?.chests[c.team];

@@ -1,8 +1,8 @@
 // Draws Bed Wars in 3D with three.js: blocky islands made from little pixel textures, blocky players
 // in team colours, shopkeepers, spinning iron/gold/diamonds/emeralds, arrows, TNT and fire.
 import * as THREE from 'three';
-import { B, D, EYE, H, NT, TEAMS, W, World, isBed, isPad, isWool } from './world';
-import { FLAG, HELD_IDS, RES, type ItemId, type PlayerView, type Snap } from './sim';
+import { B, CX, CZ, D, EYE, GROUND, H, NT, TEAMS, W, World, isBed, isPad, isWool } from './world';
+import { FLAG, HELD_IDS, LEATHER, PH_ST, RES, type ItemId, type PlayerView, type Snap } from './sim';
 
 const CH = 16; // chunk size (x and z)
 const TS = 16; // texture tile size in pixels
@@ -128,7 +128,9 @@ const FACES: { n: [number, number, number]; c: [number, number, number][]; s: nu
 ];
 
 // ---------- people ----------
-interface Avatar { inner: THREE.Group; shield: THREE.Mesh; bubble: THREE.Sprite | null; bubbleT: number; shieldUp: boolean; crouch: boolean; g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held: THREE.Mesh; label: THREE.Sprite; team: number; armor: boolean; armorMeshes: THREE.Mesh[]; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; swing: number; lx: number; lz: number; heldId: number; hp: number }
+interface Avatar { inner: THREE.Group; shield: THREE.Mesh; bubble: THREE.Sprite | null; bubbleT: number; shieldUp: boolean; crouch: boolean; g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held: THREE.Mesh; label: THREE.Sprite; team: number; armor: boolean; armorMeshes: THREE.Mesh[]; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; swing: number; lx: number; lz: number; heldId: number; hp: number; look: number }
+interface PhantomView { g: THREE.Group; body: THREE.Group; wingL: THREE.Group; wingR: THREE.Group; eyes: THREE.Mesh[]; zzz: THREE.Sprite; label: THREE.Sprite | null; x: number; y: number; z: number; yaw: number; st: string; team: number; flap: number; key: string }
+const eyeMat = new THREE.MeshBasicMaterial({ color: '#6dff5a', fog: false });
 
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const puffGeo = new THREE.IcosahedronGeometry(0.6, 1);
@@ -204,6 +206,17 @@ export class Renderer {
   viewShield = false;
   private names = new Map<number, string>();
   private bedMarks: THREE.Sprite[] = [];
+  private phantoms = new Map<number, PhantomView>();
+  private hearts: { s: THREE.Sprite; vy: number; life: number }[] = [];
+  /** the phantom I'm riding: drawn right under me instead of where the host last saw it */
+  rideId = -1;
+  ridePos = { x: 0, y: 0, z: 0, yaw: 0 };
+  private night = 0;
+  private nightGoal = 0;
+  private hemi: THREE.HemisphereLight;
+  private sun: THREE.DirectionalLight;
+  private stars: THREE.Points;
+  private moon: THREE.Mesh;
   swing = 0;
   viewHeld: ItemId | null = null;
   showHand = true;
@@ -218,8 +231,20 @@ export class Renderer {
     this.cam = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
     this.cam.rotation.order = 'YXZ';
     this.scene.add(this.cam);
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#8a7a60', 1.6));
-    const sun = new THREE.DirectionalLight('#fff4dc', 1.4); sun.position.set(30, 60, 20); this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#8a7a60', 1.6); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight('#fff4dc', 1.4); this.sun.position.set(30, 60, 20); this.scene.add(this.sun);
+    // stars and a moon for the night
+    const sp: number[] = [];
+    const rnd = rng(7);
+    for (let i = 0; i < 500; i++) {
+      const a = rnd() * Math.PI * 2, e = 0.1 + rnd() * 1.4;
+      sp.push(Math.cos(a) * Math.cos(e) * 150, Math.sin(e) * 150, Math.sin(a) * Math.cos(e) * 150);
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0 }));
+    this.stars.visible = false; this.scene.add(this.stars);
+    this.moon = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 1), new THREE.MeshBasicMaterial({ color: '#f4f1d8', fog: false, transparent: true, opacity: 0 }));
+    this.moon.visible = false; this.scene.add(this.moon);
     const atlas = makeAtlas();
     this.atlasRows = atlas.rows;
     this.mat = new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true, alphaTest: 0.3, side: THREE.FrontSide });
@@ -356,15 +381,16 @@ export class Renderer {
   /** Everyone but you, from the host's latest snapshot. */
   syncPlayers(ps: PlayerView[], me: number, mePark: boolean) {
     const seen = new Set<number>();
-    for (const [slot, team, x, y, z, yaw, pitch, held, flags, hp] of ps) {
+    for (const [slot, team, x, y, z, yaw, pitch, held, flags, hp, lc] of ps) {
+      const leather = lc ?? -1, look = team * 100 + leather;
       if (slot === me) continue;
       const alive = (flags & FLAG.alive) !== 0, park = (flags & FLAG.park) !== 0;
       // people who are out are only seen by others who are out (in the arena and parkour)
       if (park ? !mePark : !alive) continue;
       seen.add(slot);
       let a = this.avatars.get(slot);
-      if (a && a.team !== team) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
-      if (!a) { a = this.makeAvatar(team); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
+      if (a && a.look !== look) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
+      if (!a) { a = this.makeAvatar(team, leather); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); a.look = look; }
       a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.pitch = pitch;
       if (a.heldId !== held) { a.heldId = held; heldLook(a.held, HELD_IDS[held] ?? null, Math.max(0, team)); if (a.held.visible) a.held.scale.multiplyScalar(0.7); }
       const armor = (flags & FLAG.armor) !== 0;
@@ -373,7 +399,7 @@ export class Renderer {
       a.crouch = (flags & FLAG.crouch) !== 0;
       const nm = this.names.get(slot) ?? 'Player';
       const key = hp * 1000 + nm.length;
-      if (a.hp !== key) { a.hp = key; setSpriteText(a.label, `${nm} ❤${Math.ceil(hp / 2)}`, team >= 0 ? TEAMS[team].color : '#fff', 0.32); }
+      if (a.hp !== key) { a.hp = key; setSpriteText(a.label, `${nm} ❤${Math.ceil(hp / 2)}`, leather >= 0 ? LEATHER[leather].color : team >= 0 ? TEAMS[team].color : '#fff', 0.32); }
     }
     for (const [slot, a] of this.avatars) if (!seen.has(slot)) { this.scene.remove(a.g); this.avatars.delete(slot); }
   }
@@ -390,9 +416,10 @@ export class Renderer {
     a.bubbleT = 3;
   }
 
-  /** A neat, symmetrical blocky person in team colours. Faces -z. */
-  private makeAvatar(team: number): Avatar {
-    const c = team >= 0 ? TEAMS[team].color : '#cccccc', dark = team >= 0 ? TEAMS[team].dark : '#888';
+  /** A neat, symmetrical blocky person in team colours (or the colour of their leather armor). Faces -z. */
+  private makeAvatar(team: number, leather = -1): Avatar {
+    const L = leather >= 0 ? LEATHER[leather] : null;
+    const c = L ? L.color : team >= 0 ? TEAMS[team].color : '#cccccc', dark = L ? L.dark : team >= 0 ? TEAMS[team].dark : '#888';
     const skin = '#e8b98f', hair = '#5a3b20';
     const g = new THREE.Group();
     const inner = new THREE.Group(); g.add(inner);
@@ -419,8 +446,128 @@ export class Renderer {
     part('#c0c0c0', 0.16, 0.16, 0.02, 0, 0, -0.6, shield);
     const armorMeshes = [part('#5fe0d8', 0.56, 0.8, 0.31, 0, 1.12, 0, inner), part('#5fe0d8', 0.56, 0.16, 0.56, 0, 2.04, 0, inner)];
     armorMeshes.forEach((m) => m.visible = false);
+    if (L) { part(dark, 0.56, 0.14, 0.56, 0, 2.02, 0, inner); part('#5a3a1e', 0.52, 0.08, 0.27, 0, 0.8, 0, inner); } // leather cap and belt
     const label = textSprite('', c, undefined, 0.32); label.position.y = 2.35; g.add(label);
-    return { inner, shield, bubble: null, bubbleT: 0, shieldUp: false, crouch: false, g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1 };
+    return { inner, shield, bubble: null, bubbleT: 0, shieldUp: false, crouch: false, g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1, look: 0 };
+  }
+
+  /** How dark it is, 0 (day) to 1 (night). */
+  setNight(v: number) { this.nightGoal = v; }
+
+  /** Phantoms from the snapshot. */
+  setPhantoms(ph: Snap['ph']) {
+    const seen = new Set<number>();
+    for (const [id, x, y, z, yaw, st, team, hp, baby] of ph) {
+      seen.add(id);
+      let p = this.phantoms.get(id);
+      if (!p) { p = this.makePhantom(); this.phantoms.set(id, p); this.scene.add(p.g); p.g.position.set(x, y, z); }
+      p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.st = PH_ST[st]; p.team = team;
+      p.g.scale.setScalar(baby ? 0.55 : 1);
+      const key = team < 0 ? '' : `${team},${hp},${baby},${st}`;
+      if (key !== p.key) {
+        p.key = key;
+        if (p.label) { p.g.remove(p.label); p.label = null; }
+        if (team >= 0) {
+          const what = PH_ST[st] === 'sleep' ? 'asleep' : PH_ST[st] === 'rest' ? 'resting' : baby ? '🍼 training' : `❤ ${hp}%`;
+          p.label = textSprite(`🦇 ${TEAMS[team].name} · ${what}`, TEAMS[team].color, 'rgba(0,0,0,0.5)', 0.26);
+          p.label.position.y = 1.2 / (baby ? 0.55 : 1);
+          p.g.add(p.label);
+        }
+      }
+    }
+    for (const [id, p] of this.phantoms) if (!seen.has(id)) { this.scene.remove(p.g); this.phantoms.delete(id); }
+  }
+  /** A flying night creature: dark blue-grey body, big wings and glowing green eyes. Faces -z. */
+  private makePhantom(): PhantomView {
+    const g = new THREE.Group();
+    const body = new THREE.Group(); g.add(body);
+    const c = '#3c4d74', dark = '#26324f', light = '#5c7aa8';
+    part(c, 0.55, 0.28, 1.0, 0, 0, 0, body); // body
+    part(light, 0.4, 0.06, 0.8, 0, -0.16, 0, body); // belly
+    part(c, 0.5, 0.36, 0.45, 0, 0.04, -0.68, body); // head
+    part(dark, 0.3, 0.12, 0.5, 0, 0.02, 0.7, body); // tail
+    part(dark, 0.5, 0.06, 0.35, 0, 0.0, 1.05, body); // tail fin
+    const eyes: THREE.Mesh[] = [];
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(boxGeo, eyeMat); e.scale.set(0.14, 0.08, 0.03); e.position.set(sx * 0.13, 0.1, -0.915); body.add(e); eyes.push(e); }
+    const wing = (sx: number) => {
+      const w = new THREE.Group(); w.position.set(sx * 0.27, 0.08, -0.1); body.add(w);
+      part(c, 0.7, 0.05, 0.6, sx * 0.35, 0, 0, w);
+      part(dark, 0.6, 0.05, 0.4, sx * 0.95, 0, 0.12, w);
+      return w;
+    };
+    const zzz = textSprite('💤', '#fff', 'rgba(0,0,0,0)', 0.35); zzz.position.y = 0.7; zzz.visible = false; g.add(zzz);
+    return { g, body, wingL: wing(-1), wingR: wing(1), eyes, zzz, label: null, x: 0, y: 0, z: 0, yaw: 0, st: 'fly', team: -1, flap: Math.random() * 6, key: '' };
+  }
+  /** Little hearts float up when a phantom is tamed or has a baby. */
+  love(x: number, y: number, z: number) {
+    for (let i = 0; i < 9; i++) {
+      const s = textSprite('❤️', '#fff', 'rgba(0,0,0,0)', 0.4);
+      s.position.set(x + (Math.random() - 0.5) * 1.6, y + Math.random() * 0.8, z + (Math.random() - 0.5) * 1.6);
+      this.scene.add(s);
+      this.hearts.push({ s, vy: 0.8 + Math.random() * 0.8, life: 2 + Math.random() });
+    }
+  }
+  /** A phantom under the crosshair (for hitting or jumping on). */
+  pickPhantom(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
+    let best = -1, bt = max;
+    for (const [id, p] of this.phantoms) {
+      if (id === this.rideId) continue;
+      const q = p.g.position, r = 0.7 * p.g.scale.x;
+      const t = (q.x - ox) * dx + (q.y - oy) * dy + (q.z - oz) * dz;
+      if (t < 0 || t > bt) continue;
+      if (Math.hypot(ox + dx * t - q.x, oy + dy * t - q.y, oz + dz * t - q.z) < r) { bt = t; best = id; }
+    }
+    return { id: best, t: bt };
+  }
+  phantomAt(id: number) { const p = this.phantoms.get(id); return p ? { pos: p.g.position, st: p.st, team: p.team } : null; }
+  nearestPhantom(x: number, y: number, z: number, max: number, ok: (st: string, team: number) => boolean) {
+    let best = -1, bd = max;
+    for (const [id, p] of this.phantoms) {
+      if (!ok(p.st, p.team)) continue;
+      const d = Math.hypot(p.g.position.x - x, p.g.position.y - y, p.g.position.z - z);
+      if (d < bd) { bd = d; best = id; }
+    }
+    return best;
+  }
+  private stepSky(dt: number, now: number) {
+    this.night += (this.nightGoal - this.night) * Math.min(1, dt * 2);
+    const n = this.night;
+    const day = new THREE.Color('#8fc8ff'), dark = new THREE.Color('#0b1030');
+    const sky = day.lerp(dark, n);
+    (this.scene.background as THREE.Color).copy(sky);
+    (this.scene.fog as THREE.Fog).color.copy(sky);
+    const lit = 1 - n * 0.66;
+    this.mat.color.setRGB(lit, lit, lit * (1 + n * 0.25));
+    this.hemi.intensity = 1.6 - n * 1.1;
+    this.sun.intensity = 1.4 - n * 1.2;
+    this.stars.visible = this.moon.visible = n > 0.02;
+    (this.stars.material as THREE.PointsMaterial).opacity = n;
+    (this.moon.material as THREE.MeshBasicMaterial).opacity = n;
+    this.stars.position.copy(this.cam.position);
+    this.stars.rotation.y = now * 0.005;
+    this.moon.position.set(this.cam.position.x + 60, this.cam.position.y + 70, this.cam.position.z - 80);
+    this.moon.lookAt(this.cam.position);
+  }
+  private stepPhantoms(dt: number) {
+    const k = Math.min(1, dt * 10);
+    for (const [id, p] of this.phantoms) {
+      const g = p.g;
+      if (id === this.rideId) { g.position.set(this.ridePos.x, this.ridePos.y - 0.45, this.ridePos.z); p.yaw = this.ridePos.yaw; }
+      else { g.position.x += (p.x - g.position.x) * k; g.position.y += (p.y - g.position.y) * k; g.position.z += (p.z - g.position.z) * k; }
+      let dy = p.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      g.rotation.y += dy * Math.min(1, dt * 6);
+      const asleep = p.st === 'sleep' || p.st === 'rest';
+      p.flap += dt * (p.st === 'swoop' ? 6 : 9);
+      const f = asleep ? 0 : p.st === 'swoop' ? -0.25 + Math.sin(p.flap) * 0.15 : Math.sin(p.flap) * 0.6;
+      p.wingL.rotation.z = f; p.wingR.rotation.z = -f;
+      if (asleep) { p.wingL.rotation.z = 0.9; p.wingR.rotation.z = -0.9; }
+      p.body.rotation.x = p.st === 'swoop' ? -0.45 : p.st === 'rise' ? 0.35 : 0;
+      p.body.position.y = asleep ? 0 : Math.sin(p.flap * 0.5) * 0.08;
+      p.eyes.forEach((e) => e.visible = !asleep);
+      p.zzz.visible = asleep;
+    }
+    for (const h of this.hearts) { h.life -= dt; h.s.position.y += h.vy * dt; if (h.life <= 0) this.scene.remove(h.s); }
+    this.hearts = this.hearts.filter((h) => h.life > 0);
   }
 
   setDrops(drops: Snap['drops']) {
@@ -579,6 +726,8 @@ export class Renderer {
       if (p.life <= 0) { this.scene.remove(p.m); (p.m.material as THREE.Material).dispose(); }
     }
     this.puffs = this.puffs.filter((p) => p.life > 0);
+    this.stepPhantoms(dt);
+    this.stepSky(dt, now);
     this.r.render(this.scene, this.cam);
   }
 
