@@ -14,6 +14,8 @@ export interface SprMsg {
   cy: number;
   w: number;
   h: number;
+  base?: ImageBitmap;
+  upper?: ImageBitmap;
 }
 export type Reply = { id: number; key: string; d: number; spr?: SprMsg; rx?: number; ry?: number; fx?: { x: number; y: number; z: number }[]; stages?: SprMsg[]; err?: string };
 
@@ -25,7 +27,10 @@ const bitmap = (c: HTMLCanvasElement) => (c as unknown as OffscreenCanvas).trans
 function pack(s: StackSprite): [SprMsg, Transferable[]] {
   const img = bitmap(s.img);
   const shadow = s.shadow ? bitmap(s.shadow) : null;
-  return [{ img, shadow, cx: s.cx, cy: s.cy, w: s.w, h: s.h }, shadow ? [img, shadow] : [img]];
+  const base = s.base ? bitmap(s.base) : undefined;
+  const upper = s.upper ? bitmap(s.upper) : undefined;
+  const tr: Transferable[] = [img, ...[shadow, base, upper].filter((b): b is ImageBitmap => !!b)];
+  return [{ img, shadow, cx: s.cx, cy: s.cy, w: s.w, h: s.h, base, upper }, tr];
 }
 
 self.onmessage = (e: MessageEvent<Job>) => {
