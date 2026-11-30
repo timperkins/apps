@@ -203,6 +203,33 @@ export const JEFF_FIRE = [
   'Forty bathrobes! FORTY!',
 ];
 
+/** Jeff, over the intercom or in person, when Lenny starts wrecking the place. */
+export const JEFF_MESS = [
+  'Was that... was that the Ming vase? LENNY! That was the GOOD Ming vase!',
+  'Do you have ANY idea how hard it is to get staff to sweep down there?',
+  'I heard that. The whole HOUSE heard that.',
+  'Stop breaking things! Those are heirlooms! Mostly! Some are from catalogues!',
+  "That's coming out of your allowance. You don't have an allowance. I'm STARTING one so I can take it away.",
+  'Pemberton! Get the dustpan! No, the BIG dustpan!',
+  "You're making a MESS, Lenny! I can hear the crunching from up here!",
+  'My insurance man is going to cry. Again.',
+  'Every crash takes a year off my life, Lenny! I am counting! It is a LOT of years!',
+  'Not the... oh, he did. He did the thing. He broke the thing.',
+  "Lenny, that's IT. No dessert. For a MONTH.",
+  "I'm going to need a bigger vacuum. I'm going to need a vacuum the size of a HORSE.",
+  'Please. PLEASE. Walk AROUND the furniture. Like a GENTLEMAN.',
+  'Somebody hold me. Somebody hold me RIGHT NOW.',
+  "Who raised you?! Wolves?! I'll have the wolves FIRED!",
+  'Bits of my house are in other bits of my house, Lenny!',
+];
+
+/** Jeff when Lenny swings the sledgehammer through a wall. */
+export const JEFF_WALL = [
+  'MY WALL! That was a LOAD-BEARING WALL! I think! Probably!',
+  'Did you just... go THROUGH the wall? Who gave you a SLEDGEHAMMER?!',
+  'That wall was built in 1742! It survived TWO wars! It did NOT survive Lenny!',
+];
+
 export function stageLines<T>(arr: T[][], stage: number): T[] {
   return arr[Math.max(0, Math.min(arr.length - 1, stage))];
 }

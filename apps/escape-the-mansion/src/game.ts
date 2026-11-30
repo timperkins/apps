@@ -1,12 +1,13 @@
 // The simulation: Lenny, guards, dogs, traps, items, throws, noise and Jeff.
 import { castRay, findPath, generateLevel, isWall, lineOfSight, type LevelData, type Pt } from './level';
-import { TILE } from './themes';
+import { TILE, locationIndex } from './themes';
+import { KEEPSAKES, type Keepsake } from './keepsakes';
 import { MATERIAL, TOPPLES, type Instrument, type Prop } from './props';
 import type { ItemKind } from './sprites';
 import { lennyStage, jeffStage } from './sprites';
 import { CARRY, itemWeights, stats, type Ranks, type Stats } from './powerups';
 import { Rng } from './rng';
-import { JEFF_CAMEO, JEFF_FINAL_CHASE, JEFF_FIRE, LENNY_CAMEO, freshLine, stageLines } from './story';
+import { JEFF_CAMEO, JEFF_FINAL_CHASE, JEFF_FIRE, JEFF_MESS, JEFF_WALL, LENNY_CAMEO, freshLine, stageLines } from './story';
 
 const T = TILE;
 /** The smoke bomb's cloud: big, and nobody can see or catch Lenny inside it. */
@@ -34,7 +35,7 @@ export interface Player {
   disguise: number; // seconds left in Jeff's bathrobe
 }
 
-/** A decoration Lenny can knock over or smash (after level 15). */
+/** A decoration Lenny can knock over or smash (from the third location on). */
 export interface PropState {
   x: number; // tile
   y: number;
@@ -42,6 +43,14 @@ export interface PropState {
   broken: boolean;
   t: number; // seconds since smashed
   dir: number; // which way it toppled
+}
+/** Mess left on the floor by a smashed prop or a sledgehammered wall. */
+export interface Mess {
+  x: number;
+  y: number;
+  kind: 'shards' | 'splinters' | 'rubble' | 'fluff' | 'bolts' | 'dust';
+  seed: number;
+  size: number;
 }
 /** A flying chunk of a smashed prop (sx, sy index into the prop's sprite). */
 export interface Debris {
@@ -223,6 +232,7 @@ export type GameEvent =
   | { type: 'xp'; amount: number; reason: string }
   | { type: 'caught'; reason: 'guard' | 'health' | 'jeff' }
   | { type: 'complete'; ghost: boolean; time: number }
+  | { type: 'keepsake'; id: Keepsake }
   | { type: 'spotted' }
   | { type: 'hint'; text: string }
   | { type: 'intercom'; text: string };
@@ -279,17 +289,30 @@ export class Game {
   fire: { x: number; y: number; t: number } | null = null;
   readonly smashable: boolean;
   private limoHintT = -10;
+  /** Item mazes: whether Lenny has picked up his thing yet. */
+  keepsakeGot = false;
+  private keepsakeHintT = -10;
+  mess: Mess[] = [];
+  /** Smashing streak: smashes in quick succession build a combo for bonus XP. */
+  combo = 0;
+  private comboT = 0;
+  /** A few frames' pause on a big smash, for weight. */
+  hitstop = 0;
+  /** Walls Lenny has sledgehammered through (tile indices), this attempt. */
+  brokenWalls = new Set<number>();
+  private messRants = 0;
 
-  constructor(level: number, ranks: Ranks) {
+  /** totalMess: how much Lenny has smashed over the whole game; it frazzles Jeff sooner. */
+  constructor(level: number, ranks: Ranks, totalMess = 0) {
     this.level = level;
     this.ranks = ranks;
     this.st = stats(ranks);
     this.L = generateLevel(level, itemWeights(ranks, level), this.st.itemScale);
     this.baseGrid = this.L.grid.slice();
-    this.smashable = level > 15;
+    this.smashable = level < 50 && locationIndex(level) >= 2;
     this.rng = new Rng(this.L.seed + 99);
     this.stage = lennyStage(level);
-    this.jstage = jeffStage(level);
+    this.jstage = Math.min(4, jeffStage(level) + (totalMess >= 150 ? 2 : totalMess >= 50 ? 1 : 0));
     this.reset();
   }
 
@@ -335,6 +358,15 @@ export class Game {
     }
     this.props = L.props.map((pr) => ({ ...pr, broken: false, t: 0, dir: 1 }));
     this.debris = [];
+    this.mess = [];
+    this.smashCount = 0;
+    this.combo = 0;
+    this.comboT = 0;
+    this.hitstop = 0;
+    this.messRants = 0;
+    this.brokenWalls = new Set();
+    this.keepsakeGot = false;
+    this.keepsakeHintT = -10;
     this.notes = [];
     this.instruments = L.instruments.map((i) => ({ ...i, played: false, t: 0 }));
     this.torchesDown = L.torches.map(() => false);
@@ -538,6 +570,10 @@ export class Game {
       this.overT += dt;
       return;
     }
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      return;
+    }
 
     this.updatePlayer(dt, input);
     this.updateTraps(dt);
@@ -562,6 +598,12 @@ export class Game {
         this.limoHintT = this.time;
         this.emit({ type: 'hint', text: 'Not yet! Knock over one of the torches first. Set the place alight.' });
         this.say('lenny', 'Not without a goodbye present.');
+      }
+    } else if (Math.hypot(this.p.x - L.exit.x, this.p.y - L.exit.y) < 26 && L.keepsake && !this.keepsakeGot) {
+      if (this.time - this.keepsakeHintT > 3) {
+        this.keepsakeHintT = this.time;
+        this.emit({ type: 'hint', text: 'Something of yours is hidden in this maze. Find it before you leave!' });
+        this.say('lenny', this.rng.pick(["Hang on. Something's here. I can feel it.", 'Not yet. Jeff hid something of mine in here.']));
       }
     } else if (Math.hypot(this.p.x - L.exit.x, this.p.y - L.exit.y) < 26) {
       this.over = 'complete';
@@ -596,6 +638,20 @@ export class Game {
     }
     this.touchThings(p);
 
+    // Lenny's thing, in an item maze
+    const ks = this.L.keepsake;
+    if (ks && !this.keepsakeGot && Math.hypot(ks.x - p.x, ks.y - (p.y - 4)) < 20) {
+      this.keepsakeGot = true;
+      const info = KEEPSAKES[this.level];
+      this.say('lenny', info.line);
+      this.popup(ks.x, ks.y - 16, `Found ${info.name}!`, '#ffe28a');
+      for (let i = 0; i < 3; i++) this.rings.push({ x: ks.x, y: ks.y, r: T * (1.5 + i), t: -i * 0.12, color: 'rgba(255,226,138,0.8)' });
+      this.emit({ type: 'sfx', name: 'treasure' });
+      this.emit({ type: 'xp', amount: 15, reason: 'Keepsake' });
+      this.emit({ type: 'keepsake', id: info.id });
+      this.emit({ type: 'hint', text: `Lenny found ${info.name}! Now get to the exit.` });
+    }
+
     // pick up
     if (this.dropGuard && Math.hypot(this.dropGuard.x - p.x, this.dropGuard.y - p.y) > 22) this.dropGuard = null;
     for (const it of this.items) {
@@ -619,8 +675,12 @@ export class Game {
         if (it.count <= 0) it.alive = false;
         this.emit({ type: 'sfx', name: 'pickup' });
         this.emit({ type: 'xp', amount: 1, reason: 'Pickup' });
-        this.popup(it.x, it.y - 10, it.kind === 'robe' ? "Jeff's bathrobe!" : `+${take} ${it.kind}`, '#ffe28a');
+        this.popup(it.x, it.y - 10, it.kind === 'robe' ? "Jeff's bathrobe!" : it.kind === 'hammer' ? 'Sledgehammer!' : `+${take} ${it.kind}`, '#ffe28a');
         if (it.kind === 'robe') this.emit({ type: 'hint', text: "Jeff's spare bathrobe! Use it and nobody will recognise you for 10 seconds." });
+        if (it.kind === 'hammer') {
+          this.emit({ type: 'hint', text: 'A sledgehammer! Walk up to a wall and use it to smash straight through. One swing only.' });
+          this.say('lenny', this.rng.pick(['Oh, this is going to be FUN.', "Knock knock, Jeff.", 'Who needs doors?']));
+        }
       } else if (p.held !== it.kind) {
         // swap what you're holding for this
         const dropped: Item = { x: p.x, y: p.y + 2, kind: p.held, count: p.count, alive: true, bob: 0 };
@@ -665,13 +725,13 @@ export class Game {
     const cx = (pr.x + 0.5) * T;
     const cy = (pr.y + 0.6) * T;
     const topple = TOPPLES.has(pr.kind);
-    // chunks of the sprite fly out and settle on the floor
-    const n = topple ? 5 : 14;
+    // chunks of the sprite fly out and settle on the floor (and stay there)
+    const n = topple ? 12 : 26;
     for (let i = 0; i < n; i++) {
-      const sx = 2 + this.rng.int(0, 6);
-      const sy = (topple ? 4 : 2) + this.rng.int(0, 5);
-      const a = (topple ? (pr.dir > 0 ? 0 : Math.PI) : 0) + (this.rng.next() - 0.5) * (topple ? 1.6 : Math.PI * 2);
-      const sp = 30 + this.rng.next() * (topple ? 50 : 90);
+      const sx = 1 + this.rng.int(0, 6);
+      const sy = (topple ? 3 : 1) + this.rng.int(0, 6);
+      const a = (topple ? (pr.dir > 0 ? 0 : Math.PI) : 0) + (this.rng.next() - 0.5) * (topple ? 1.8 : Math.PI * 2);
+      const sp = 40 + this.rng.next() * (topple ? 70 : 130);
       this.debris.push({
         prop: pr,
         sx,
@@ -679,26 +739,123 @@ export class Game {
         x: cx - 16 + sx * 4 + 2,
         y: cy,
         z: 24 - sy * 3,
-        vx: Math.cos(a) * sp + (p.moving ? Math.cos(p.ang) * 30 : 0),
+        vx: Math.cos(a) * sp + (p.moving ? Math.cos(p.ang) * 40 : 0),
         vy: Math.sin(a) * sp * 0.6 + 10,
-        vz: 40 + this.rng.next() * 70,
+        vz: 50 + this.rng.next() * 90,
         rot: 0,
-        vr: (this.rng.next() - 0.5) * 18,
+        vr: (this.rng.next() - 0.5) * 22,
       });
     }
     const m = MATERIAL[pr.kind];
+    // and a mess on the floor that stays for the rest of the level
+    const messKind: Mess['kind'] = m === 'glass' ? 'shards' : m === 'wood' ? 'splinters' : m === 'stone' ? 'rubble' : m === 'soft' ? 'fluff' : 'bolts';
+    for (let i = 0; i < 3; i++)
+      this.mess.push({ x: cx + (this.rng.next() - 0.5) * 34 + pr.dir * (topple ? 10 : 0), y: cy + 2 + (this.rng.next() - 0.3) * 14, kind: messKind, seed: this.rng.int(0, 9999), size: 0.8 + this.rng.next() * 0.6 });
+    this.mess.push({ x: cx, y: cy + 4, kind: 'dust', seed: this.rng.int(0, 9999), size: 1.2 });
+    this.poofs.push({ x: cx, y: cy - 6, t: 0 });
+    if (!topple) this.poofs.push({ x: cx + (this.rng.next() - 0.5) * 16, y: cy - 14, t: -0.08 });
     this.emit({ type: 'sfx', name: m === 'glass' ? 'shatter' : m === 'metal' ? 'clang' : m === 'stone' ? 'crumble' : m === 'soft' ? 'thump' : 'crash' });
+    this.emit({ type: 'sfx', name: 'smash' });
     const words: Record<string, string[]> = {
-      glass: ['CRASH!', 'SMASH!', 'TINKLE!'],
-      wood: ['CRACK!', 'THUNK!', 'KRAK!'],
-      metal: ['CLANG!', 'BONG!', 'KLANK!'],
-      stone: ['CRUNCH!', 'THUD!', 'KRSSH!'],
-      soft: ['FLUMP!', 'POMF!', 'SPLAT!'],
+      glass: ['CRASH!', 'SMASH!', 'TINKLE!', 'KSSSH!'],
+      wood: ['CRACK!', 'THUNK!', 'KRAK!', 'SPLINTER!'],
+      metal: ['CLANG!', 'BONG!', 'KLANK!', 'DOINNG!'],
+      stone: ['CRUNCH!', 'THUD!', 'KRSSH!', 'KA-THOOM!'],
+      soft: ['FLUMP!', 'POMF!', 'SPLAT!', 'FWUMP!'],
     };
     this.popup(cx, cy - 30, this.rng.pick(words[m]), '#ffd9a0');
-    this.shake = Math.max(this.shake, topple ? 0.25 : 0.12);
+    this.shake = Math.max(this.shake, topple ? 0.4 : 0.28);
+    this.hitstop = topple ? 0.06 : 0.045;
+    this.rings.push({ x: cx, y: cy, r: T * 1.6, t: 0, color: 'rgba(255,217,160,0.7)' });
+    // XP, with a combo for smashing things in quick succession
+    this.combo = this.comboT > 0 ? this.combo + 1 : 1;
+    this.comboT = 2.2;
+    const xp = (topple ? 3 : 2) + (this.combo > 1 ? this.combo : 0);
+    this.emit({ type: 'xp', amount: xp, reason: 'Smash' });
+    this.popup(cx, cy - 46, this.combo > 1 ? `COMBO x${this.combo}! +${xp} XP` : `+${xp} XP`, this.combo > 1 ? '#ff9f43' : '#9fe0ff');
     this.smashCount++;
     if (this.smashCount === 1 && this.level <= 18) this.say('lenny', this.rng.pick(['Oops. Not sorry.', 'That felt GREAT.', 'Put it on my tab, Jeff.']));
+    this.aggravateJeff();
+  }
+
+  /** The mess winds Jeff up: he rants over the intercom as it piles up. */
+  private aggravateJeff() {
+    const thresholds = [3, 7, 12, 18, 26, 36];
+    if (this.smashCount < (thresholds[this.messRants] ?? Infinity)) return;
+    this.messRants++;
+    const line = freshLine(JEFF_MESS, 'mess', () => this.rng.next());
+    if (this.jeff && this.jeff.mode === 'cameo') this.say('jeff', line);
+    else this.emit({ type: 'intercom', text: line });
+    this.intercomT = Math.max(this.intercomT, 20);
+  }
+
+  /** Sledgehammer: smash through the wall Lenny is facing, making a gap 2 tiles wide. */
+  private swingHammer(): boolean {
+    const p = this.p;
+    const L = this.L;
+    const D = p.face === 'right' ? [1, 0] : p.face === 'left' ? [-1, 0] : p.face === 'up' ? [0, -1] : [0, 1];
+    const tx = Math.floor(p.x / T);
+    const ty = Math.floor((p.y - 6) / T);
+    const inner = (x: number, y: number) => x > 0 && y > 0 && x < L.w - 1 && y < L.h - 1;
+    const wall = (x: number, y: number) => isWall(L, x, y);
+    let hit: Pt | null = null;
+    for (let k = 1; k <= 2; k++) {
+      const x = tx + D[0] * k;
+      const y = ty + D[1] * k;
+      if (wall(x, y)) {
+        hit = { x, y };
+        break;
+      }
+    }
+    if (!hit || !inner(hit.x, hit.y)) return false;
+    const opened: Pt[] = [];
+    const open = (x: number, y: number) => {
+      if (!inner(x, y) || !wall(x, y)) return;
+      L.grid[y * L.w + x] = 0;
+      this.brokenWalls.add(y * L.w + x);
+      opened.push({ x, y });
+    };
+    open(hit.x, hit.y);
+    // break through to the far side if the wall is two tiles thick
+    if (wall(hit.x + D[0], hit.y + D[1]) && !wall(hit.x + D[0] * 2, hit.y + D[1] * 2)) open(hit.x + D[0], hit.y + D[1]);
+    // widen the hole sideways so Lenny fits: the side he's leaning toward first
+    const perp = [D[1], D[0]];
+    const lean = D[0] !== 0 ? p.y - 6 - (ty + 0.5) * T : p.x - (tx + 0.5) * T;
+    for (const sgn of lean >= 0 ? [1, -1] : [-1, 1]) {
+      const nx = hit.x + perp[0] * sgn;
+      const ny = hit.y + perp[1] * sgn;
+      if (wall(nx, ny) && !wall(tx + perp[0] * sgn, ty + perp[1] * sgn)) {
+        open(nx, ny);
+        if (opened.length > 1 && wall(nx + D[0], ny + D[1]) && !wall(nx + D[0] * 2, ny + D[1] * 2)) open(nx + D[0], ny + D[1]);
+        break;
+      }
+    }
+    this.gridRev++;
+    for (const o of opened) {
+      const x = (o.x + 0.5) * T;
+      const y = (o.y + 0.5) * T;
+      this.poofs.push({ x, y, t: 0 }, { x: x + 8, y: y - 6, t: -0.1 });
+      for (let i = 0; i < 3; i++) this.mess.push({ x: x + (this.rng.next() - 0.5) * T, y: y + (this.rng.next() - 0.5) * T, kind: 'rubble', seed: this.rng.int(0, 9999), size: 1 + this.rng.next() * 0.6 });
+      this.mess.push({ x, y: y + 4, kind: 'dust', seed: this.rng.int(0, 9999), size: 1.6 });
+    }
+    const hx = (hit.x + 0.5) * T;
+    const hy = (hit.y + 0.5) * T;
+    this.shake = 0.8;
+    this.hitstop = 0.12;
+    this.rings.push({ x: hx, y: hy, r: T * 3, t: 0, color: 'rgba(255,217,160,0.8)' });
+    this.emit({ type: 'sfx', name: 'crumble' });
+    this.emit({ type: 'sfx', name: 'rumble' });
+    this.emit({ type: 'sfx', name: 'smash' });
+    this.popup(hx, hy - 24, 'KA-BOOM!', '#ffd9a0');
+    this.emit({ type: 'xp', amount: 8, reason: 'Wall smash' });
+    this.popup(hx, hy - 40, '+8 XP', '#9fe0ff');
+    // noise brings guards running, and Jeff is beside himself
+    this.noise(hx, hy, T * 8, 'rgba(255,217,160,0.6)');
+    const line = freshLine(JEFF_WALL, 'wall', () => this.rng.next());
+    if (this.jeff) this.say('jeff', line);
+    else this.emit({ type: 'intercom', text: line });
+    this.smashCount += 3;
+    return true;
   }
 
   smashCount = 0;
@@ -750,6 +907,15 @@ export class Game {
       return;
     }
     const kind = p.held;
+    if (kind === 'hammer') {
+      if (!this.swingHammer()) {
+        this.emit({ type: 'hint', text: 'Walk right up to a wall, face it, and swing the sledgehammer.' });
+        return;
+      }
+      p.held = null;
+      p.count = 0;
+      return;
+    }
     p.count--;
     if (p.count <= 0) {
       p.held = null;
@@ -973,6 +1139,7 @@ export class Game {
 
   private updateEffects(dt: number) {
     for (const pr of this.props) if (pr.broken) pr.t += dt;
+    if (this.comboT > 0) this.comboT -= dt;
     for (const ins of this.instruments) if (ins.played) ins.t += dt;
     for (const n of this.notes) n.t += dt;
     this.notes = this.notes.filter((n) => n.t < 1.6);

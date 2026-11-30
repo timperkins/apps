@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import { isWall, type LevelData, type Pt } from './level';
 import { Rng } from './rng';
-import { dogSprite, guardSprite, itemSprite, jeffSprite, lennyPose, lennySprite, type Dir } from './sprites';
+import { dogSprite, guardSprite, itemSprite, jeffSprite, keepsakeSprite, lennyPose, lennySprite, type Dir } from './sprites';
+import type { Mess } from './game';
 import { TILE, themeFor, type Theme } from './themes';
 import { drawInstrument, drawProp, drawTorchStand, GLOWING, INSTRUMENT_COLOR, TOPPLES } from './props';
 import type { PropState } from './game';
@@ -114,6 +115,7 @@ export class Renderer {
     const sh = Math.min(L.h * T - sy, Math.ceil(vh) + 2);
     if (sw > 0 && sh > 0) ctx.drawImage(this.staticLayer!, sx, sy, sw, sh, sx, sy, sw, sh);
 
+    this.drawMess(g);
     this.drawProps(g);
     this.drawInstruments(g, t);
     this.drawTorchStands(g, t);
@@ -121,6 +123,7 @@ export class Renderer {
     this.drawSpikes(g);
     this.drawCones(g);
     this.drawItems(g, t);
+    this.drawKeepsake(g, t);
     this.drawLasers(g, t);
     this.drawCameras(g, t);
 
@@ -197,6 +200,26 @@ export class Renderer {
         ctx.restore();
       }
     }
+  }
+
+  /** Shards, splinters, rubble and stuffing left where things were smashed. */
+  private drawMess(g: Game) {
+    const ctx = this.ctx;
+    for (const m of g.mess) drawMessBit(ctx, m);
+  }
+
+  private drawKeepsake(g: Game, t: number) {
+    const ks = g.L.keepsake;
+    if (!ks || g.keepsakeGot) return;
+    const ctx = this.ctx;
+    const bob = Math.sin(t * 2.5) * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(ks.x - 7, ks.y + 6, 14, 3);
+    ctx.save();
+    ctx.translate(Math.round(ks.x), Math.round(ks.y - 4 + bob));
+    ctx.scale(1.25, 1.25);
+    ctx.drawImage(keepsakeSprite(ks.kind), -8, -8);
+    ctx.restore();
   }
 
   private drawDebris(g: Game) {
@@ -679,6 +702,7 @@ export class Renderer {
     const L = g.L;
     glow(g.p.x, g.p.y - 10, th.playerLight * T, 1);
     for (const l of L.lights) {
+      if (g.brokenWalls.has(l.y * L.w + l.x)) continue;
       const flick = 0.85 + 0.15 * Math.sin(t * 9 + l.x * 3.1) * Math.sin(t * 13 + l.y);
       glow((l.x + 0.5) * T, (l.y + 1.2) * T, 3.4 * T * flick, 0.95);
     }
@@ -692,6 +716,7 @@ export class Renderer {
     }
     for (const ins of g.instruments) if (!ins.played) glow((ins.x + 0.5) * T, (ins.y + 0.5) * T, 1.2 * T, 0.45);
     for (const it of g.items) glow(it.x, it.y, 0.7 * T, 0.5);
+    if (L.keepsake && !g.keepsakeGot) glow(L.keepsake.x, L.keepsake.y - 6, (1.4 + 0.2 * Math.sin(t * 3)) * T, 0.8);
     for (const l of g.lasers) if (l.on) glow((l.a.x + l.b.x) / 2, (l.a.y + l.b.y) / 2, 1.3 * T, 0.6);
     // guards' lanterns light up what they see
     d.globalCompositeOperation = 'destination-out';
@@ -727,7 +752,21 @@ export class Renderer {
     ctx.restore();
 
     // torch flames are drawn above the darkness so they glow
-    for (const l of L.lights) this.drawLight(l, t, th);
+    for (const l of L.lights) if (!g.brokenWalls.has(l.y * L.w + l.x)) this.drawLight(l, t, th);
+    // Lenny's thing sparkles through the dark
+    const ks = L.keepsake;
+    if (ks && !g.keepsakeGot) {
+      const c3 = this.ctx;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 2 + (i * Math.PI) / 2;
+        const tw = 0.5 + 0.5 * Math.sin(t * 6 + i * 1.7);
+        c3.fillStyle = `rgba(255,236,160,${0.4 + 0.6 * tw})`;
+        const sx = ks.x + Math.cos(a) * 12;
+        const sy = ks.y - 8 + Math.sin(a) * 8;
+        c3.fillRect(Math.round(sx) - 1, Math.round(sy), 3, 1);
+        c3.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 3);
+      }
+    }
     L.torches.forEach((tp, i) => {
       const fx = (tp.x + 0.5) * T;
       const fy = tp.y * T + 4;
@@ -909,6 +948,38 @@ export class Renderer {
 }
 
 // ---------------------------------------------------------------- static layer
+
+const MESS_COLORS: Record<Mess['kind'], string[]> = {
+  shards: ['#cfe9ff', '#9cc9ec', '#ffffff', '#6fa3c8'],
+  splinters: ['#8a5a2b', '#a8743f', '#6b4220', '#c08a52'],
+  rubble: ['#8a8580', '#6f6a66', '#a6a19b', '#55514e'],
+  fluff: ['#f3ece0', '#e0d6c6', '#ffffff', '#d4c4ae'],
+  bolts: ['#9aa3ad', '#6c747d', '#c8d0d8', '#d8b040'],
+  dust: ['rgba(0,0,0,0.22)'],
+};
+function drawMessBit(ctx: CanvasRenderingContext2D, m: Mess) {
+  if (m.kind === 'dust') {
+    ctx.fillStyle = MESS_COLORS.dust[0];
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y, 15 * m.size, 5 * m.size, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  // a little scatter of pixel bits, the same every frame
+  let r = m.seed * 9301 + 49297;
+  const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const cols = MESS_COLORS[m.kind];
+  const n = Math.round(7 * m.size);
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(m.x + (rnd() - 0.5) * 18 * m.size);
+    const y = Math.round(m.y + (rnd() - 0.5) * 8 * m.size);
+    ctx.fillStyle = cols[Math.floor(rnd() * cols.length)];
+    if (m.kind === 'splinters') ctx.fillRect(x, y, 3 + Math.floor(rnd() * 3), 1);
+    else if (m.kind === 'fluff') ctx.fillRect(x, y, 2 + Math.floor(rnd() * 2), 2);
+    else if (m.kind === 'rubble') ctx.fillRect(x, y, 2 + Math.floor(rnd() * 2), 2 + Math.floor(rnd() * 2));
+    else ctx.fillRect(x, y, rnd() < 0.5 ? 2 : 1, 1);
+  }
+}
 
 function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
   const cv = document.createElement('canvas');

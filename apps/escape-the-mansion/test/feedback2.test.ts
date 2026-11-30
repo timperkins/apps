@@ -39,12 +39,15 @@ describe('feedback round 2: locations and music', () => {
 });
 
 describe('feedback round 2: smashing, instruments, robe, smoke, finale', () => {
-  it('lets Lenny smash decorations only after level 15', () => {
+  it('lets Lenny smash decorations from the third location (level 7) on', () => {
     for (const [n, can] of [
-      [12, false],
+      [5, false],
+      [7, true],
       [20, true],
     ] as const) {
       const g = new Game(n, {});
+      g.guards = []; // nobody to get in the way of the check
+      g.dogs = [];
       const pr = g.props[0];
       g.p.x = (pr.x + 0.5) * T - 10;
       g.p.y = (pr.y + 0.55) * T;

@@ -1,6 +1,8 @@
 // Pixel-art sprites, painted in code on small grids and outlined automatically,
 // in the style of the Lenny reference drawing (black outlines, flat muted colours).
 
+import type { Keepsake } from './keepsakes';
+
 export type Dir = 'down' | 'up' | 'side';
 
 const PAL: Record<string, string> = {
@@ -978,7 +980,7 @@ function paintDog(frame: number): Painter {
 
 // ---------------------------------------------------------------- Items (16x16)
 
-export type ItemKind = 'rock' | 'bottle' | 'meat' | 'smoke' | 'toy' | 'bandage' | 'robe';
+export type ItemKind = 'rock' | 'bottle' | 'meat' | 'smoke' | 'toy' | 'bandage' | 'robe' | 'hammer';
 
 function paintItem(kind: ItemKind): Painter {
   const p = new Painter(16, 16);
@@ -1027,6 +1029,16 @@ function paintItem(kind: ItemKind): Painter {
       p.dots('#ffe28a', [[4, 6], [11, 9]]);
       p.rect(9, 9, 3, 2, '#d8b040');
       break;
+    case 'hammer':
+      // a sledgehammer: long wooden handle, heavy iron head
+      for (let i = 0; i < 10; i++) p.set(4 + i, 13 - i, '#a0703a');
+      for (let i = 0; i < 9; i++) p.set(5 + i, 13 - i, '#7a5228');
+      p.rect(8, 1, 7, 5, '#5f6670');
+      p.rect(8, 1, 7, 1, '#9aa3ad');
+      p.rect(8, 1, 1, 5, '#7d8590');
+      p.rect(14, 1, 1, 5, '#444a52');
+      p.dots('#c8d0d8', [[10, 2]]);
+      break;
     case 'bandage':
       p.rect(3, 4, 10, 9, 'W');
       p.rect(7, 5, 2, 7, 'r');
@@ -1034,6 +1046,132 @@ function paintItem(kind: ItemKind): Painter {
       break;
   }
   p.outline(kind === 'bandage' ? 'K' : 'o');
+  return p;
+}
+
+// ---------------------------------------------------------------- Lenny's things (16x16)
+
+function paintKeepsake(kind: Keepsake): Painter {
+  const p = new Painter(16, 16);
+  switch (kind) {
+    case 'backpack':
+      p.rect(3, 4, 10, 10, '#c0392b');
+      p.rect(4, 2, 8, 2, '#c0392b');
+      p.rect(5, 9, 6, 4, '#a93226');
+      p.row(9, 5, 10, '#f1c40f');
+      p.dots('#7b241c', [[3, 6], [12, 6]]);
+      p.rect(6, 1, 4, 1, '#7b241c');
+      break;
+    case 'comb':
+      p.rect(2, 6, 12, 2, '#e67e22');
+      for (let x = 2; x < 14; x += 2) p.rect(x, 8, 1, 4, '#e67e22');
+      p.row(6, 2, 13, '#f5b041');
+      break;
+    case 'toothbrush':
+      for (let i = 0; i < 10; i++) p.set(2 + i, 13 - i, '#3498db');
+      for (let i = 0; i < 9; i++) p.set(3 + i, 13 - i, '#2e86c1');
+      p.rect(10, 1, 4, 3, '#fafafa');
+      p.dots('#85c1e9', [[11, 1], [13, 2]]);
+      break;
+    case 'gum':
+      p.rect(2, 5, 12, 6, '#2ecc71');
+      p.rect(2, 7, 12, 2, '#fafafa');
+      p.rect(11, 5, 3, 6, '#d5f5e3');
+      p.dots('#1e8449', [[4, 7], [6, 8], [8, 7]]);
+      break;
+    case 'snowglobe':
+      p.ellipse(8, 7, 5.5, 5.5, '#aed6f1');
+      p.rect(4, 12, 8, 3, '#8e5a2b');
+      p.rect(6, 7, 4, 4, '#fafafa');
+      p.rect(7, 5, 2, 2, '#27ae60');
+      p.dots('#fafafa', [[5, 4], [10, 3], [11, 6], [4, 8]]);
+      p.dots('#ebf5fb', [[5, 3], [6, 3]]);
+      break;
+    case 'candy':
+      p.rect(3, 5, 10, 7, '#e84393');
+      p.dots('#e84393', [[2, 4], [13, 4], [2, 12], [13, 12]]);
+      p.ellipse(8, 8.5, 2.5, 2.5, '#fdcb6e');
+      p.dots('#fafafa', [[4, 6], [11, 10]]);
+      break;
+    case 'watch':
+      p.rect(6, 1, 4, 14, '#6d4c41');
+      p.ellipse(8, 8, 4.5, 4.5, '#d4ac0d');
+      p.ellipse(8, 8, 3.2, 3.2, '#fdfefe');
+      p.rect(8, 5, 1, 3, '#212121');
+      p.rect(8, 8, 2, 1, '#212121');
+      break;
+    case 'cube':
+      p.rect(3, 3, 10, 10, '#212121');
+      [['#e74c3c', '#f1c40f', '#2ecc71'], ['#3498db', '#fafafa', '#e67e22'], ['#2ecc71', '#e74c3c', '#3498db']].forEach((row, j) =>
+        row.forEach((c, i) => p.rect(4 + i * 3, 4 + j * 3, 2, 2, c)),
+      );
+      break;
+    case 'mp3':
+      // headphones over a little player
+      p.rect(3, 2, 10, 2, '#34495e');
+      p.rect(2, 3, 2, 6, '#34495e');
+      p.rect(12, 3, 2, 6, '#34495e');
+      p.rect(1, 6, 3, 4, '#e74c3c');
+      p.rect(12, 6, 3, 4, '#e74c3c');
+      p.rect(6, 7, 5, 8, '#bdc3c7');
+      p.rect(7, 8, 3, 3, '#5dade2');
+      p.ellipse(8.5, 13, 1.5, 1.2, '#7f8c8d');
+      break;
+    case 'harmonica':
+      p.rect(1, 6, 14, 5, '#bdc3c7');
+      p.row(6, 1, 14, '#ecf0f1');
+      p.rect(2, 8, 12, 2, '#5d6d7e');
+      for (let x = 3; x < 14; x += 2) p.set(x, 8, '#212121');
+      break;
+    case 'teddy':
+      p.ellipse(8, 11, 4.5, 4, '#b9770e');
+      p.ellipse(8, 5.5, 3.8, 3.5, '#b9770e');
+      p.ellipse(4.5, 2.8, 1.6, 1.6, '#b9770e');
+      p.ellipse(11.5, 2.8, 1.6, 1.6, '#b9770e');
+      p.ellipse(8, 7, 1.8, 1.2, '#f0b27a');
+      p.dots('#212121', [[6, 5], [9, 5], [7, 6]]);
+      p.ellipse(8, 11.5, 2.2, 2, '#f0b27a');
+      p.dots('#e74c3c', [[7, 9], [8, 9]]);
+      break;
+    case 'diary':
+      p.rect(3, 2, 10, 12, '#6c3483');
+      p.rect(3, 2, 2, 12, '#4a235a');
+      p.rect(12, 3, 1, 10, '#fdfefe');
+      p.rect(7, 6, 4, 3, '#f4d03f');
+      p.rect(10, 7, 3, 2, '#d4ac0d');
+      break;
+    case 'shirt':
+      p.rect(4, 4, 8, 10, '#fdfefe');
+      p.rect(1, 4, 3, 4, '#fdfefe');
+      p.rect(12, 4, 3, 4, '#fdfefe');
+      p.dots('#d5d8dc', [[6, 4], [7, 5], [8, 5], [9, 4], [8, 8], [8, 10], [8, 12]]);
+      p.dots('#aeb6bf', [[5, 13], [10, 13]]);
+      break;
+    case 'socks':
+      p.rect(2, 1, 4, 9, '#9b59b6');
+      p.rect(2, 9, 6, 4, '#9b59b6');
+      p.rect(9, 2, 4, 9, '#f39c12');
+      p.rect(9, 10, 6, 4, '#f39c12');
+      p.dots('#f1c40f', [[3, 3], [4, 6], [3, 10], [6, 11]]);
+      p.dots('#27ae60', [[10, 4], [11, 7], [12, 11], [14, 12]]);
+      p.row(1, 2, 5, '#fafafa');
+      p.row(2, 9, 12, '#fafafa');
+      break;
+    case 'yoyo':
+      p.ellipse(8, 9, 5, 5, '#e74c3c');
+      p.ellipse(8, 9, 2, 2, '#922b21');
+      p.dots('#f5b7b1', [[5, 6], [6, 5]]);
+      p.rect(8, 0, 1, 4, '#fafafa');
+      break;
+    case 'cap':
+      p.ellipse(8, 8, 5.5, 4.5, '#1f618d');
+      p.rect(2, 9, 12, 3, '#1f618d');
+      p.rect(9, 11, 6, 2, '#154360');
+      p.rect(7, 5, 3, 2, '#fafafa');
+      p.set(8, 3, '#f4d03f');
+      break;
+  }
+  p.outline('K');
   return p;
 }
 
@@ -1056,6 +1194,7 @@ export const guardSprite = (dir: Dir, frame: number, variant: number, armored = 
   armored ? cached(`K${dir}${frame}`, () => paintKnight(dir, frame)) : cached(`G${dir}${frame}${variant % 2}`, () => paintGuard(dir, frame, variant));
 export const dogSprite = (frame: number) => cached(`D${frame}`, () => paintDog(frame));
 export const itemSprite = (kind: ItemKind) => cached(`I${kind}`, () => paintItem(kind));
+export const keepsakeSprite = (kind: Keepsake) => cached(`P${kind}`, () => paintKeepsake(kind));
 
 /** Stage of Lenny's transformation: terrified until level 20, then a step every 5 levels. */
 export const lennyStage = (level: number) => (level <= 20 ? 0 : Math.min(6, 1 + Math.floor((level - 21) / 5)));

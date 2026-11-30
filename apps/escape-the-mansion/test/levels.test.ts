@@ -3,6 +3,7 @@ import { findPath, generateLevel, isWall } from '../src/level';
 import { itemWeights } from '../src/powerups';
 import { Game } from '../src/game';
 import { TILE } from '../src/themes';
+import { isItemMaze } from '../src/keepsakes';
 
 const levels = Array.from({ length: 50 }, (_, i) => i + 1);
 
@@ -14,6 +15,7 @@ describe('level generation', () => {
     for (const g of L.guards) for (const p of g.route) expect(floor(p.x, p.y)).toBe(true);
     for (const it of L.items) expect(floor(it.x, it.y)).toBe(true);
     for (const d of L.dogs) expect(floor(d.home.x, d.home.y)).toBe(true);
+    if (isItemMaze(n)) return; // guard-free item mazes are covered in mazes.test.ts
     expect(L.items.some((i) => i.kind === 'rock')).toBe(true);
     expect(L.guards.length).toBeGreaterThan(0);
   });
