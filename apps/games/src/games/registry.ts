@@ -258,9 +258,28 @@ export const GAMES: GameEntry[] = [
     load: () => import('./tiny-kingdoms/index'),
   },
   {
+    id: 'steal',
+    title: 'Steal!',
+    tagline: 'A huge blocky world for up to 6: mine, craft, tame wolves and beat the others to steal their hearts.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fc8ff"/>
+      <path d="M0 44L18 30L30 38L48 18L66 36L80 26L100 40L120 30V80H0z" fill="#8d8f94"/>
+      <path d="M44 22L48 18L52 22z" fill="#f4f6fa"/>
+      <rect y="50" width="120" height="30" fill="#5fae3e"/><rect y="56" width="120" height="24" fill="#8a5a35"/>
+      <rect x="70" y="50" width="34" height="6" fill="#3f78c8"/>
+      <rect x="8" y="64" width="5" height="4" fill="#d8af93"/><rect x="30" y="70" width="5" height="4" fill="#5fe8e0"/><rect x="88" y="66" width="5" height="4" fill="#1e1e1e"/>
+      <rect x="14" y="34" width="4" height="16" fill="#6b4a2a"/><rect x="8" y="26" width="16" height="10" fill="#3f8a2e"/>
+      <g transform="translate(46 50)"><rect x="-4" y="-14" width="8" height="10" fill="#3d74e0"/><rect x="-4" y="-20" width="8" height="7" fill="#e8b98f"/><rect x="-4" y="-4" width="3" height="4" fill="#23479a"/><rect x="1" y="-4" width="3" height="4" fill="#23479a"/><rect x="4" y="-16" width="2" height="9" fill="#5fe0d8"/></g>
+      <g transform="translate(64 50)"><rect x="-4" y="-14" width="8" height="10" fill="#e0453a"/><rect x="-4" y="-20" width="8" height="7" fill="#e8b98f"/><rect x="-4" y="-4" width="3" height="4" fill="#9a2620"/><rect x="1" y="-4" width="3" height="4" fill="#9a2620"/></g>
+      <path d="M55 12c-3-4-9-1-6 4l6 6 6-6c3-5-3-8-6-4z" fill="#ff3b6b" stroke="#fff" stroke-width="1.2"/>
+      <text x="96" y="20" font-size="13" font-weight="900" text-anchor="middle" fill="#fff" stroke="#c0392b" stroke-width="1.2" paint-order="stroke" font-family="sans-serif">STEAL!</text>
+    </svg>`,
+    load: () => import('./steal/index'),
+  },
+  {
     id: '2p-games',
     title: '2p Games',
-    tagline: 'Mini games for up to 8 players: Factory and Knight Battle.',
+    tagline: 'Mini games for up to 8 players: Factory, Knight Battle, Bed Wars and Steal!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="pg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffcf6b"/><stop offset=".5" stop-color="#ff8fa3"/><stop offset="1" stop-color="#8a7dff"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#pg-bg)"/>

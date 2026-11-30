@@ -6,7 +6,7 @@ import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { BOT_LEVELS, esc, type BotLevel, type Match, type Mode, type Player } from './match';
 
-const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean }> = {
+const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean; max?: number }> = {
   factory: {
     title: 'Factory',
     icon: '🏭',
@@ -25,12 +25,21 @@ const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: bo
     blurb: '3D blocky islands for up to 6 teams. Collect iron, gold, diamonds and emeralds, trade with shopkeepers, bridge over with blocks and break the other beds. No bed, no respawn!',
     bots: true,
   },
+  steal: {
+    title: 'Steal!',
+    icon: '💖',
+    blurb: 'A huge 300-block world for up to 6. Mine, craft, smelt, tame wolves and survive the night. Beat someone to steal one of their hearts. Get all the hearts to win!',
+    bots: true,
+    max: 6,
+  },
 };
 const LOADERS: Record<Mode, () => Promise<{ startGame(root: HTMLElement, match: Match): () => void }>> = {
   factory: () => import('./factory'),
   knights: () => import('./knights/ui'),
   bedwars: () => import('./bedwars/ui'),
+  steal: () => import('../steal/ui'),
 };
+const maxFor = (m: Mode) => MODES[m].max ?? MAX_PLAYERS;
 
 type Lobby = { slot: number; name: string; team: number; bot: boolean }[];
 type LobbyMsg =
@@ -41,8 +50,9 @@ type LobbyMsg =
 
 const BOT_NAMES = ['Sir Bolt', 'Lady Pip', 'Sir Crumb', 'Dame Rook', 'Sir Wobble', 'Lady Fern', 'Sir Tumble', 'Dame Moss'];
 
-const game: GameModule = {
-  mount(root, { onExit }) {
+/** Opens 2p Games; with `direct` it goes straight to that game (its own card in the hub). */
+export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, direct?: Mode): () => void {
+  {
     root.innerHTML = `<div class="pg"><div class="pg-screen"></div><div class="pg-game"></div></div>`;
     const screen = root.querySelector<HTMLElement>('.pg-screen')!;
     const gameRoot = root.querySelector<HTMLElement>('.pg-game')!;
@@ -103,7 +113,7 @@ const game: GameModule = {
       const M = MODES[mode];
       screen.innerHTML = `
         <div class="pg-home">
-          <button class="pg-back" data-a="home">← 2p Games</button>
+          <button class="pg-back" data-a="home">← ${direct ? 'Back to games' : '2p Games'}</button>
           <h1 class="pg-h1-small">${M.icon} ${M.title}</h1>
           <p class="pg-tag">${M.blurb}</p>
           ${error ? `<p class="pg-err">${esc(error)}</p>` : ''}
@@ -119,7 +129,7 @@ const game: GameModule = {
         </div>`;
       error = '';
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { unlockAudio(); play('click'); f(); }; };
-      on('home', home);
+      on('home', () => { if (direct) { leaveNet(); onExit(); } else home(); });
       on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
       on('host', () => void host());
       on('refresh', () => void refresh());
@@ -152,7 +162,7 @@ const game: GameModule = {
           if (!started) {
             lobby.push({ slot, name: 'Joining…', team: teamFor(), bot: false });
             // too many with bots: drop a bot
-            while (lobby.length > MAX_PLAYERS) { const i = lobby.findIndex((p) => p.bot); if (i < 0) break; lobby.splice(i, 1); }
+            while (lobby.length > maxFor(mode)) { const i = lobby.findIndex((p) => p.bot); if (i < 0) break; lobby.splice(i, 1); }
             sendLobby();
             lobbyScreen(false);
           }
@@ -232,11 +242,11 @@ const game: GameModule = {
           <button class="pg-back" data-a="leave">← Leave</button>
           <h1 class="pg-h1-small">${M.icon} ${M.title}</h1>
           <p class="pg-tag">${solo ? (M.bots ? 'Pick your bots and teams, then start.' : 'Just you. Start when you’re ready.')
-            : amHost ? `Your game is open. Friends pick <b>${M.title}</b> → <b>Join a game</b> to come in (up to ${MAX_PLAYERS}).` : 'Waiting for the host to start…'}</p>
+            : amHost ? `Your game is open. Friends pick <b>${M.title}</b> → <b>Join a game</b> to come in (up to ${maxFor(mode)}).` : 'Waiting for the host to start…'}</p>
           <div class="pg-lobby">
             ${lobby.map((p) => `<div class="pg-pl${p.slot === myslot && !p.bot ? ' me' : ''}"><span>${p.bot ? '🤖' : p.slot === 0 ? '👑' : '🙂'}</span><b>${esc(p.name)}</b>${team(p)}${amHost && p.bot ? `<button class="pg-x" data-kick="${p.slot}">✕</button>` : ''}</div>`).join('')}
           </div>
-          ${amHost && M.bots && lobby.length < MAX_PLAYERS ? '<button class="pg-link" data-a="bot">＋ Add a bot</button>' : ''}
+          ${amHost && M.bots && lobby.length < maxFor(mode) ? '<button class="pg-link" data-a="bot">＋ Add a bot</button>' : ''}
           ${amHost && M.bots ? `<div class="pg-lvl"><span>Bots:</span>${BOT_LEVELS.map((l, i) => `<button class="pg-lvl-b${i === botLevel ? ' on' : ''}" data-lvl="${i}">${l}</button>`).join('')}</div>` : ''}
           ${amHost ? `<button class="pg-btn big" data-a="start" ${mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? 'disabled' : ''}>▶ Start</button>` : ''}
           ${amHost && mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? '<p class="pg-sub">Each team needs at least one player or bot.</p>' : ''}
@@ -292,7 +302,7 @@ const game: GameModule = {
         onMsg: (cb) => { gMsg.push(cb); for (const [f, x] of early.splice(0)) cb(f, x); },
         onJoin: (cb) => gJoin.push(cb),
         onLeave: (cb) => gLeave.push(cb),
-        quit: () => { endGame(); home(); },
+        quit: () => { endGame(); if (direct) { leaveNet(); joinList = null; modeScreen(); } else home(); },
       };
       const load = LOADERS[m]();
       void load.then((mod) => {
@@ -319,14 +329,15 @@ const game: GameModule = {
       lobby = [];
     }
 
-    // the hub opens us straight on the menu
-    home();
+    // the hub opens us straight on the menu (or on one game)
+    if (direct) { mode = direct; modeScreen(); } else home();
     return () => {
       alive = false;
       leaveNet();
       root.innerHTML = '';
     };
-  },
-};
+  }
+}
 
+const game: GameModule = { mount: (root, opts) => mount2p(root, opts) };
 export default game;

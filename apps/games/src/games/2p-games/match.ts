@@ -1,5 +1,5 @@
 // What every mini game in 2p Games gets when a match starts: who's playing, and a way to talk.
-export type Mode = 'factory' | 'knights' | 'bedwars';
+export type Mode = 'factory' | 'knights' | 'bedwars' | 'steal';
 
 /** 0 Really easy, 1 Easy, 2 Mid, 3 Hard. */
 export type BotLevel = 0 | 1 | 2 | 3;
