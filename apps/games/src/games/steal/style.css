@@ -1,0 +1,17 @@
+/* Steal! uses the Bed Wars look (.bw-*) plus these bits. */
+.st .bw-loading { background: #8fc8ff; }
+.st-me { display: flex; gap: 6px; flex-wrap: wrap; }
+.st-me span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,.45); font-weight: 800; }
+.st-me .st-hearts { font-size: 18px; border-left: 5px solid var(--c); }
+.st-me .st-slow { background: rgba(80,60,20,.7); }
+.st-me .st-beam { background: rgba(200,160,20,.75); animation: st-pulse .5s ease-in-out infinite alternate; }
+@keyframes st-pulse { to { background: rgba(255,220,60,.9); color: #222; } }
+.st-h3 { margin: 6px 0 0; font-size: 17px; opacity: .85; }
+.st-rec small i { font-style: normal; color: #ff9a9a; }
+.st-rec small i.ok { color: #8fe89a; }
+.st-rec em { color: #ffd54a; }
+.st-map { width: min(84vw, 70vh); aspect-ratio: 1; image-rendering: pixelated; border-radius: 8px; border: 3px solid #5a6070; align-self: center; }
+.bw-row2 { display: flex; gap: 8px; }
+.bw-row2 .bw-btn { flex: 1; }
+.st-picked { min-height: 1.2em; }
+.st .bw-tbtns { grid-template-columns: repeat(3, 50px); }
