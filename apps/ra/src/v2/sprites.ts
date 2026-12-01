@@ -3993,6 +3993,8 @@ export function makeBuildingStates(kind: BuildingKind, f: Faction, wall = 0): Bu
     if (top < 8) continue;
     const z = 3 + rand() * (top - 7);
     holes.push({ u, v, z, r: 1.8 + rand() * 1.2 });
+    // fire licks out of the holes in the walls too
+    fires.push({ x: u, y: v, z: z - 1.5 });
     i++;
   }
   const damaged: Shape = (u, v, z) => {

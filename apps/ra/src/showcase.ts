@@ -5,7 +5,7 @@ import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
 import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
-import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, drawFlame, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
+import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, damageFlame, drawFlame, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
 import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/stack';
 import { DERRICK, TECH } from './v2/tech';
 import { DOOR_S, clipDoorway, doorOf, drawDoor } from './v2/doors';
@@ -1675,11 +1675,10 @@ function buildingFight(kind: BuildingKind, b: V2BuildingArt, st: BuildingStates,
     draw: (s, t, dt) => {
       s.blit(st.damaged.spr, 0, 0, 0);
       gun(s, A + Math.sin(t * 0.7) * 1.2);
-      flames(s, st.damaged.fx, t, dt, 3.5);
+      flames(s, st.damaged.fx, t, dt, damageFlame(0.4));
     },
   });
   const L = 12;
-  const n = 4 + Math.round((b.rx + b.ry) / 6);
   cells.push({
     label: 'Destroyed',
     box: withBar,
@@ -1703,16 +1702,12 @@ function buildingFight(kind: BuildingKind, b: V2BuildingArt, st: BuildingStates,
         s.blit(hp <= DAMAGED ? st.damaged.spr : spr, 0, 0, 0);
         s.lit = 0;
         gun(s, A);
-        if (hp <= DAMAGED) flames(s, st.damaged.fx, t, dt, hp < 0.25 ? 5 : 3.5);
+        if (hp <= DAMAGED) flames(s, st.damaged.fx, t, dt, damageFlame(hp));
         healthBar(s.c, Math.round(bar.x - bar.w / 2), Math.round(bar.y), bar.w, hp);
         return;
       }
       if (k - dt < 4) {
-        for (let j = 0; j < n; j++) {
-          const [sx, sy] = toScreen((Math.random() * 2 - 1) * b.rx * 0.8, (Math.random() * 2 - 1) * b.ry * 0.8, 2 + Math.random() * 12);
-          s.fx.boom(sx, sy, 5 + Math.random() * 5, j * 0.12);
-        }
-        s.fx.boom(...toScreen(0, 0, 8), (b.rx + b.ry) * 0.45, 0.4);
+        razeLead(s.fx, toScreen, b.rx, b.ry, kind === 'power');
       }
       if (k < 4.45) {
         s.blit(st.damaged.spr, 0, 0, 0);
