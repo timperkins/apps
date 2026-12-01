@@ -70,6 +70,10 @@ export const BOSSES: Record<BossKind, BossDef> = {
   cauldron: { name: 'The Witch Cauldron', hp: 1200, r: 48, speed: 45, xp: 50, look: 'stew' },
   archenemy: { name: 'The Archenemy', hp: 2400, r: 50, speed: 80, xp: 120, look: 'pot' },
 };
+/** bosses are easier: less health and damage, and they move, attack and summon at half speed */
+export const BOSS_HP = 0.65;
+export const BOSS_DMG = 0.65;
+export const BOSS_PACE = 0.5;
 export const BOSS_ORDER: BossKind[] = ['crabKing', 'thornlord', 'teapotTitan', 'cauldron'];
 export const bossFor = (stage: number): BossKind => BOSS_ORDER[(stage / BOSS_EVERY - 1) % BOSS_ORDER.length];
 export const WORLDS = 2;

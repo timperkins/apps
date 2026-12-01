@@ -3,7 +3,7 @@
 // so movement feels instant on every screen.
 import {
   ARCHER, BOSSES, BOSS_ORDER, DMG, ENCHANTS, ENCHANT_IDS, H, MONSTERS, MONSTER_KINDS, PLAYER_MONSTER_HP, PLAYER_MONSTER_SPEED, STAGES, W, WORLDS,
-  bossFor, dmgScale as dmgScaleW, hpScale as hpScaleW, isBossStage, isChestStage, isMythicStage, rollOffers, upValue, xpNeed,
+  BOSS_DMG, BOSS_HP, BOSS_PACE, bossFor, dmgScale as dmgScaleW, hpScale as hpScaleW, isBossStage, isChestStage, isMythicStage, rollOffers, upValue, xpNeed,
   type BossKind, type Enchant, type MonsterKind, type Offer, type UpId,
 } from './data';
 
@@ -514,7 +514,7 @@ export class Game {
   private makeEnemy(kind: MonsterKind, x: number, y: number, boss: BossKind | null = null, hpMul = 1): Enemy {
     const def = MONSTERS[kind];
     const bd = boss ? BOSSES[boss] : null;
-    const hp = Math.round((bd ? bd.hp : def.hp) * hpScale(this.s.stage) * hpMul);
+    const hp = Math.round((bd ? bd.hp * BOSS_HP : def.hp) * hpScale(this.s.stage) * hpMul);
     return {
       id: this.id(), kind, boss, x, y, hp, maxHp: hp, r: bd ? bd.r : def.r, speed: (bd ? bd.speed : def.speed) * (1 + this.s.stage * 0.004),
       state: 0, t: 0, cd: 1 + Math.random() * 1.5, cd2: 5, dx: 0, dy: 0, side: Math.random() < 0.5 ? 1 : -1, fuse: 0,
@@ -777,25 +777,25 @@ export class Game {
     this.emit({ k: 'thorns', x, y });
   }
 
-  thorns(x: number, y: number, aim: number, n: number, spreadDeg: number, owner: string, dmgMul = 1) {
+  thorns(x: number, y: number, aim: number, n: number, spreadDeg: number, owner: string, dmgMul = 1, speedMul = 1) {
     const spread = (spreadDeg * Math.PI) / 180;
     for (let i = 0; i < n; i++) {
       const a = n === 1 ? aim : aim - spread / 2 + (spread * i) / (n - 1);
       this.s.shots.push({
-        id: this.id(), kind: 'thorn', team: 'm', owner, x, y, vx: Math.cos(a) * 270, vy: Math.sin(a) * 270,
-        dmg: DMG.thorn * dmgScale(this.s.stage) * dmgMul, life: 2.6, pierce: 0, bounce: 0, crit: false, hit: [],
+        id: this.id(), kind: 'thorn', team: 'm', owner, x, y, vx: Math.cos(a) * 270 * speedMul, vy: Math.sin(a) * 270 * speedMul,
+        dmg: DMG.thorn * dmgScale(this.s.stage) * dmgMul, life: 2.6 / speedMul, pierce: 0, bounce: 0, crit: false, hit: [],
         sx: 0, sy: 0, tx: 0, ty: 0, t: 0, dur: 0,
       });
     }
     this.emit({ k: 'thorns', x, y });
   }
 
-  glob(x: number, y: number, tx: number, ty: number, owner: string, dmgMul = 1) {
+  glob(x: number, y: number, tx: number, ty: number, owner: string, dmgMul = 1, speedMul = 1) {
     const c = { x: tx, y: ty };
     collide(this.s, c, 6);
     this.s.shots.push({
       id: this.id(), kind: 'glob', team: 'm', owner, x, y, vx: 0, vy: 0, dmg: DMG.acidHit * dmgScale(this.s.stage) * dmgMul,
-      life: 5, pierce: 0, bounce: 0, crit: false, hit: [], sx: x, sy: y, tx: c.x, ty: c.y, t: 0, dur: 0.6 + dist(x, y, c.x, c.y) / 600,
+      life: 5, pierce: 0, bounce: 0, crit: false, hit: [], sx: x, sy: y, tx: c.x, ty: c.y, t: 0, dur: (0.6 + dist(x, y, c.x, c.y) / 600) / speedMul,
     });
     this.emit({ k: 'spit', x, y });
   }
@@ -1026,9 +1026,11 @@ export class Game {
     e.slowT = Math.max(0, e.slowT - dt);
     const slow = e.slowT > 0 ? 1 - e.slowPct / 100 : 1;
     const target = this.nearestArcher(e.x, e.y);
-    e.t += dt;
-    e.cd -= dt * slow;
-    e.cd2 -= dt;
+    // bosses think and move at half pace
+    const pdt = e.boss ? dt * BOSS_PACE : dt;
+    e.t += pdt;
+    e.cd -= pdt * slow;
+    e.cd2 -= pdt;
     // enchantments from an Enchanter
     const em = e.ench === 'sharp' ? 1.6 : 1;
     const dm = dmgScale(s.stage) * em;
@@ -1056,10 +1058,10 @@ export class Game {
       }
     }
     // touching an archer hurts a little
-    if (d < e.r + ARCHER.r && e.kind !== 'pot') this.hurtPlayer(target, (e.boss ? 16 : 7) * dm, '');
+    if (d < e.r + ARCHER.r && e.kind !== 'pot') this.hurtPlayer(target, (e.boss ? 16 * BOSS_DMG : 7) * dm, '');
 
     if (e.boss) {
-      this.updateBoss(e, dt, target, d, nx, ny, sp);
+      this.updateBoss(e, pdt, target, d, nx, ny, sp);
       return;
     }
 
@@ -1208,7 +1210,7 @@ export class Game {
 
   private updateBoss(e: Enemy, dt: number, target: Player, d: number, nx: number, ny: number, sp: number) {
     const s = this.s;
-    const dm = dmgScale(s.stage);
+    const dm = dmgScale(s.stage) * BOSS_DMG;
     const kind = e.boss!;
     const move = (mx: number, my: number, speed = sp) => {
       e.x += mx * speed * dt;
@@ -1233,11 +1235,11 @@ export class Game {
           // denser and more often: a thick fan, then a full ring with a second ring offset into its gaps
           e.pattern++;
           if (e.pattern % 2) {
-            this.thorns(e.x, e.y, e.face, 15, 80, '', 1.2);
-            this.thorns(e.x, e.y, e.face, 8, 40, '', 1.2);
+            this.thorns(e.x, e.y, e.face, 15, 80, '', 1.2 * BOSS_DMG, BOSS_PACE);
+            this.thorns(e.x, e.y, e.face, 8, 40, '', 1.2 * BOSS_DMG, BOSS_PACE);
           } else {
-            this.thorns(e.x, e.y, e.face, 32, 360 - 360 / 32, '', 1.1);
-            this.thorns(e.x, e.y, e.face + Math.PI / 32, 32, 360 - 360 / 32, '', 1.1);
+            this.thorns(e.x, e.y, e.face, 32, 360 - 360 / 32, '', 1.1 * BOSS_DMG, BOSS_PACE);
+            this.thorns(e.x, e.y, e.face + Math.PI / 32, 32, 360 - 360 / 32, '', 1.1 * BOSS_DMG, BOSS_PACE);
           }
           e.state = 0;
           e.t = 0;
@@ -1274,7 +1276,7 @@ export class Game {
       if (e.cd <= 0) {
         e.cd = 2.4;
         for (let i = 0; i < 3; i++) {
-          this.glob(e.x, e.y - 20, target.x + (Math.random() - 0.5) * 160, target.y + (Math.random() - 0.5) * 160, '', 1.3);
+          this.glob(e.x, e.y - 20, target.x + (Math.random() - 0.5) * 160, target.y + (Math.random() - 0.5) * 160, '', 1.3 * BOSS_DMG, BOSS_PACE);
         }
       }
     };
