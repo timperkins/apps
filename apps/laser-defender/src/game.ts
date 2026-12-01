@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Sfx } from './audio';
 import { Dungeon, makeRng } from './dungeon';
 import { Fx } from './fx';
-import { Input } from './input';
+import { Controller, Input } from './input';
 import { Rig, arrowMesh, heartMesh, playerRig, skeletonRig, spiderRig, zombieRig } from './models';
 
 export type Kind = 'zombie' | 'spider' | 'skeleton' | 'brute';
@@ -69,7 +69,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'coil', icon: '🌀', name: 'Storm coil', desc: 'Lightning jumps to 2 more enemies', apply: (g) => (g.stats.boltChains += 2) },
   { id: 'cap', icon: '🔋', name: 'Quick capacitor', desc: 'Lightning recharges 25% faster', apply: (g) => (g.stats.boltCd *= 0.75) },
   { id: 'volt', icon: '⚡', name: 'High voltage', desc: 'Lightning damage +40%', apply: (g) => (g.stats.boltDmg *= 1.4) },
-  { id: 'plate', icon: '🛡️', name: 'Armour plating', desc: '+25 max health and a full heal', apply: (g) => { g.stats.maxHp += 25; g.hp = g.stats.maxHp; } },
+  { id: 'plate', icon: '🛡️', name: 'Armour plating', desc: '+25 max health and a full heal', apply: (g) => { g.stats.maxHp += 25; for (const p of g.players) p.hp = g.stats.maxHp; } },
   { id: 'boots', icon: '👢', name: 'Servo boots', desc: 'Move 12% faster, dash recharges sooner', apply: (g) => { g.stats.speed *= 1.12; g.stats.dashCd *= 0.8; } },
   { id: 'static', icon: '💨', name: 'Static dash', desc: 'Dashing shocks every enemy around you', once: true, apply: (g) => (g.stats.staticDash = true) },
   { id: 'thunder', icon: '💥', name: 'Thunderclap', desc: 'Lightning also blasts enemies standing near each target', once: true, apply: (g) => (g.stats.thunder = true) },
@@ -89,6 +89,58 @@ const CAM_H = 13.5;
 
 export type State = 'title' | 'play' | 'pick' | 'pause' | 'dead';
 
+export const PLAYER_COLORS = [0x3ff4ff, 0xffb02e, 0x7dff5a, 0xff5ad8];
+export const PLAYER_CSS = ['#3ff4ff', '#ffb02e', '#7dff5a', '#ff5ad8'];
+
+export class Player {
+  rig: Rig;
+  pos = new THREE.Vector3();
+  hp = 100;
+  heat = 0;
+  overheated = false;
+  boltCd = 0;
+  dashCd = 0;
+  hurtFlash = 0;
+  alive = true;
+  facing = 0;
+  walkT = 0;
+  dashT = 0;
+  dashX = 0;
+  dashZ = 0;
+  invuln = 0;
+  heatIdle = 0;
+  firing = false;
+  aimX = 0;
+  aimZ = 1;
+  aimPoint: THREE.Vector3 | null = null;
+  light: THREE.PointLight;
+  laserLight: THREE.PointLight;
+  beamCore: THREE.Mesh;
+  beamGlow: THREE.Mesh;
+  beamTip: THREE.Mesh;
+  muzzle = new THREE.Vector3();
+
+  constructor(public idx: number, public ctl: Controller | null, public color: number) {
+    this.rig = playerRig(color);
+    this.light = new THREE.PointLight(color, 6, 6, 1.4);
+    this.laserLight = new THREE.PointLight(0xff3355, 0, 6, 1.4);
+    const unit = new THREE.BoxGeometry(1, 1, 1);
+    this.beamCore = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: 0xffe0e6, toneMapped: false }));
+    this.beamGlow = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: 0xff2448, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.beamTip = new THREE.Mesh(unit, this.beamGlow.material);
+    this.hideBeam();
+  }
+
+  get objects(): THREE.Object3D[] {
+    return [this.rig.root, this.light, this.laserLight, this.beamCore, this.beamGlow, this.beamTip];
+  }
+
+  hideBeam() {
+    this.beamCore.visible = this.beamGlow.visible = this.beamTip.visible = false;
+    this.laserLight.intensity = 0;
+  }
+}
+
 export class Game {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -99,34 +151,20 @@ export class Game {
   stats = baseStats();
 
   state: State = 'title';
-  hp = 100;
-  heat = 0;
-  overheated = false;
-  boltCd = 0;
-  dashCd = 0;
+  players: Player[] = [];
   wave = 0;
   score = 0;
   kills = 0;
-  hurtFlash = 0;
   picked: string[] = [];
 
   onPick: (choices: Upgrade[]) => void = () => {};
   onBanner: (text: string, sub?: string) => void = () => {};
   onGameOver: () => void = () => {};
 
-  private player: Rig;
-  private ppos = new THREE.Vector3();
-  private facing = 0;
-  private walkT = 0;
-  private dashT = 0;
-  private dashX = 0;
-  private dashZ = 0;
-  private invuln = 0;
-  private heatIdle = 0;
-  private firing = false;
-  private aimX = 0;
-  private aimZ = 1;
-  private aimPoint: THREE.Vector3 | null = null;
+  /** Where the camera looks: the middle of the living players. */
+  private center = new THREE.Vector3();
+  private spread = 0;
+  private zoomMul = 1;
 
   private enemies: Enemy[] = [];
   private arrows: Arrow[] = [];
@@ -144,19 +182,13 @@ export class Game {
   private hitSoundT = 0;
 
   private sun: THREE.DirectionalLight;
-  private playerLight: THREE.PointLight;
-  private laserLight: THREE.PointLight;
   private boltLight: THREE.PointLight;
-  private beamCore: THREE.Mesh;
-  private beamGlow: THREE.Mesh;
-  private beamTip: THREE.Mesh;
   private arrowProto = arrowMesh();
   private heartProto = heartMesh();
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -MUZZLE_Y);
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
-  private muzzle = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, public input: Input) {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -184,22 +216,12 @@ export class Game {
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target);
 
-    this.playerLight = new THREE.PointLight(0x5af2ff, 6, 6, 1.4);
-    this.laserLight = new THREE.PointLight(0xff3355, 0, 6, 1.4);
     this.boltLight = new THREE.PointLight(0xa8dcff, 0, 16, 1.2);
-    this.scene.add(this.playerLight, this.laserLight, this.boltLight);
+    this.scene.add(this.boltLight);
 
     this.fx = new Fx(this.scene);
 
-    const unit = new THREE.BoxGeometry(1, 1, 1);
-    this.beamCore = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: 0xffe0e6, toneMapped: false }));
-    this.beamGlow = new THREE.Mesh(unit, new THREE.MeshBasicMaterial({ color: 0xff2448, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    this.beamTip = new THREE.Mesh(unit, this.beamGlow.material);
-    this.beamCore.visible = this.beamGlow.visible = this.beamTip.visible = false;
-    this.scene.add(this.beamCore, this.beamGlow, this.beamTip);
-
-    this.player = playerRig();
-    this.scene.add(this.player.root);
+    this.setPlayers([null]);
     this.newDungeon();
     this.resize();
   }
@@ -209,9 +231,51 @@ export class Game {
     this.dungeon = new Dungeon(makeRng((Math.random() * 1e9) | 0));
     this.scene.add(this.dungeon.group);
     const s = this.dungeon.rooms[0];
-    this.ppos.set(s.cx + 0.5, 0, s.cz + 0.5);
-    this.camTarget.copy(this.ppos);
-    this.dungeon.updateFlow(this.ppos.x, this.ppos.z);
+    this.players.forEach((p, i) => {
+      const a = (i / this.players.length) * Math.PI * 2 + Math.PI / 4;
+      const r = this.players.length > 1 ? 1.1 : 0;
+      p.pos.set(s.cx + 0.5 + Math.sin(a) * r, 0, s.cz + 0.5 + Math.cos(a) * r);
+      this.dungeon.collide(p.pos, PLAYER_R);
+    });
+    this.updateCenter();
+    this.camTarget.copy(this.center);
+    this.dungeon.updateFlow(this.living.map((p) => p.pos));
+  }
+
+  /** Replace the players. One entry per player: its controller (null for the title-screen hero). */
+  setPlayers(ctls: (Controller | null)[]) {
+    for (const p of this.players) this.scene.remove(...p.objects);
+    this.players = ctls.map((c, i) => new Player(i, c, PLAYER_COLORS[i]));
+    for (const p of this.players) this.scene.add(...p.objects);
+  }
+
+  get living() {
+    return this.players.filter((p) => p.alive);
+  }
+
+  get solo() {
+    return this.players.length === 1;
+  }
+
+  private updateCenter() {
+    const live = this.living.length ? this.living : this.players;
+    this.center.set(0, 0, 0);
+    for (const p of live) this.center.add(p.pos);
+    this.center.divideScalar(live.length);
+    let spread = 0;
+    for (const p of live) spread = Math.max(spread, Math.hypot(p.pos.x - this.center.x, p.pos.z - this.center.z));
+    this.spread = spread;
+  }
+
+  /** The living player nearest a point. */
+  private nearest(x: number, z: number): Player | null {
+    let best: Player | null = null, bd = Infinity;
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const d = (p.pos.x - x) ** 2 + (p.pos.z - z) ** 2;
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
   }
 
   resize() {
@@ -223,7 +287,8 @@ export class Game {
 
   // ---------------- run lifecycle ----------------
 
-  start() {
+  start(ctls?: Controller[]) {
+    if (ctls) this.setPlayers(ctls);
     for (const e of this.enemies) this.removeEnemy(e);
     this.enemies = [];
     for (const a of this.arrows) this.scene.remove(a.mesh);
@@ -235,15 +300,19 @@ export class Game {
     this.newDungeon();
     this.stats = baseStats();
     this.picked = [];
-    this.hp = this.stats.maxHp;
-    this.heat = 0;
-    this.overheated = false;
-    this.boltCd = 0;
-    this.dashCd = 0;
+    for (const p of this.players) {
+      p.hp = this.stats.maxHp;
+      p.alive = true;
+      p.heat = 0;
+      p.overheated = false;
+      p.boltCd = p.dashCd = p.invuln = p.dashT = 0;
+      p.hurtFlash = 0;
+      p.rig.root.visible = true;
+      p.light.intensity = 6;
+    }
     this.wave = 0;
     this.score = 0;
     this.kills = 0;
-    this.player.root.visible = true;
     this.camAngle = Math.PI / 4;
     this.input.reset();
     this.state = 'play';
@@ -254,9 +323,11 @@ export class Game {
     this.wave++;
     const n = this.wave;
     const q: Kind[] = [];
-    const zombies = 4 + n * 2;
-    const spiders = n >= 2 ? 2 + (n - 2) * 2 : 0;
-    const skels = n >= 3 ? 1 + Math.floor((n - 3) * 1.5) : 0;
+    // More players, more dead.
+    const crowd = 1 + (this.players.length - 1) * 0.55;
+    const zombies = Math.round((4 + n * 2) * crowd);
+    const spiders = n >= 2 ? Math.round((2 + (n - 2) * 2) * crowd) : 0;
+    const skels = n >= 3 ? Math.round((1 + Math.floor((n - 3) * 1.5)) * crowd) : 0;
     for (let i = 0; i < zombies; i++) q.push('zombie');
     for (let i = 0; i < spiders; i++) q.push('spider');
     for (let i = 0; i < skels; i++) q.push('skeleton');
@@ -264,7 +335,7 @@ export class Game {
       const j = Math.floor(Math.random() * (i + 1));
       [q[i], q[j]] = [q[j], q[i]];
     }
-    if (n % 5 === 0) for (let i = 0; i < n / 5; i++) q.push('brute');
+    if (n % 5 === 0) for (let i = 0; i < (n / 5) * Math.ceil(this.players.length / 2); i++) q.push('brute');
     this.queue = q;
     this.spawnTimer = 1.6;
     this.clearT = -1;
@@ -275,7 +346,24 @@ export class Game {
   choose(u: Upgrade) {
     u.apply(this);
     this.picked.push(u.id);
-    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * 0.25);
+    const anchor = this.living[0];
+    for (const p of this.players) {
+      if (p.alive) {
+        p.hp = Math.min(this.stats.maxHp, p.hp + this.stats.maxHp * 0.25);
+      } else if (anchor) {
+        // Fallen players come back for the next wave.
+        p.alive = true;
+        p.hp = this.stats.maxHp * 0.5;
+        p.heat = 0;
+        p.overheated = false;
+        p.invuln = 1.5;
+        p.pos.set(anchor.pos.x + 0.6, 0, anchor.pos.z + 0.6);
+        this.dungeon.collide(p.pos, PLAYER_R);
+        p.rig.root.visible = true;
+        p.light.intensity = 6;
+        this.fx.ring(p.pos.x, p.pos.z, p.color, 1.6, 0.6);
+      }
+    }
     this.sfx.upgrade();
     this.state = 'play';
     this.nextWave();
@@ -292,9 +380,6 @@ export class Game {
     return this.queue.length + this.pending.length + this.enemies.length;
   }
 
-  get dashReady() {
-    return this.dashCd <= 0;
-  }
 
   // ---------------- frame ----------------
 
@@ -309,7 +394,7 @@ export class Game {
       if (this.deadT > 1.8 && this.deadT - dt <= 1.8) this.onGameOver();
     } else if (this.state === 'title') {
       this.camAngle += dt * 0.12;
-      this.animatePlayer(dt, 0, false);
+      for (const p of this.players) this.animatePlayer(p, dt, 0, false);
       this.fx.update(dt);
     }
     this.dungeon.animate(this.time);
@@ -323,79 +408,22 @@ export class Game {
   }
 
   private update(dt: number) {
-    const inp = this.input;
     const { fx, fz, rx, rz } = this.camVectors();
 
-    // ---- movement
-    const m = inp.readMove();
-    let mx = rx * m.x - fx * m.y;
-    let mz = rz * m.x - fz * m.y;
-    const ml = Math.hypot(mx, mz);
-    if (ml > 1) { mx /= ml; mz /= ml; }
-
-    if (inp.takeDash() && this.dashCd <= 0) {
-      let dx = mx, dz = mz;
-      if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(this.facing); dz = Math.cos(this.facing); }
-      const l = Math.hypot(dx, dz);
-      this.dashX = dx / l;
-      this.dashZ = dz / l;
-      this.dashT = 0.18;
-      this.dashCd = this.stats.dashCd;
-      this.invuln = Math.max(this.invuln, 0.3);
-      this.sfx.dash();
-      if (this.stats.staticDash) this.staticShock();
+    for (const p of this.players) {
+      if (p.alive) this.updatePlayer(p, dt, fx, fz, rx, rz);
+      else p.hideBeam();
     }
-    this.dashCd -= dt;
-    if (this.dashT > 0) {
-      this.dashT -= dt;
-      this.ppos.x += this.dashX * 15 * dt;
-      this.ppos.z += this.dashZ * 15 * dt;
-      this.fx.glows.spawn(this.ppos.x, 0.6 + Math.random() * 0.8, this.ppos.z, 0, 0, 0, 0.3, 0.18, 0x5af2ff);
-    } else {
-      const sp = this.stats.speed * (this.firing ? 0.8 : 1);
-      this.ppos.x += mx * sp * dt;
-      this.ppos.z += mz * sp * dt;
+    this.leash();
+    this.dungeon.updateFlow(this.living.map((p) => p.pos));
+
+    let anyFiring = false, heat = 0;
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      this.updateLaser(p, dt);
+      if (p.firing) { anyFiring = true; heat = Math.max(heat, p.heat); }
     }
-    this.dungeon.collide(this.ppos, PLAYER_R);
-    this.dungeon.updateFlow(this.ppos.x, this.ppos.z);
-
-    // ---- aim
-    this.aimPoint = null;
-    if (inp.touchAim) {
-      const ax = rx * inp.touchAim.x - fx * inp.touchAim.y;
-      const az = rz * inp.touchAim.x - fz * inp.touchAim.y;
-      const l = Math.hypot(ax, az);
-      this.aimX = ax / l;
-      this.aimZ = az / l;
-      this.assistAim();
-    } else if (inp.mouseSeen && !inp.touch) {
-      const ndc = new THREE.Vector2((inp.mouseX / innerWidth) * 2 - 1, -(inp.mouseY / innerHeight) * 2 + 1);
-      this.ray.setFromCamera(ndc, this.camera);
-      const hit = this.ray.ray.intersectPlane(this.plane, this.v);
-      if (hit) {
-        const dx = hit.x - this.ppos.x, dz = hit.z - this.ppos.z;
-        const l = Math.hypot(dx, dz);
-        if (l > 0.05) { this.aimX = dx / l; this.aimZ = dz / l; }
-        this.aimPoint = hit.clone();
-      }
-    } else if (ml > 0.1) {
-      this.aimX = mx / ml;
-      this.aimZ = mz / ml;
-    }
-
-    this.firing = inp.firing() && !this.overheated;
-    // Face where you're walking; turn to the aim only while the laser is firing.
-    const wantFace = this.firing ? Math.atan2(this.aimX, this.aimZ) : ml > 0.1 ? Math.atan2(mx, mz) : this.facing;
-    this.facing = turn(this.facing, wantFace, dt * (this.firing ? 30 : 14));
-
-    this.animatePlayer(dt, this.dashT > 0 ? 1.6 : ml, this.firing);
-
-    // ---- laser
-    this.updateLaser(dt);
-
-    // ---- lightning
-    this.boltCd -= dt;
-    if (inp.takeBolt()) this.castBolt();
+    this.sfx.laser(anyFiring, heat);
 
     // ---- world
     this.updateSpawns(dt);
@@ -404,99 +432,193 @@ export class Game {
     this.updateHearts(dt);
     this.fx.update(dt);
 
-    this.invuln -= dt;
-    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2.5);
-    this.player.mat.emissive.setRGB(this.invuln > 0 && this.dashT <= 0 && Math.sin(this.time * 40) > 0 ? 0.5 : 0, 0, 0);
+    for (const p of this.players) {
+      p.invuln -= dt;
+      p.hurtFlash = Math.max(0, p.hurtFlash - dt * 2.5);
+      p.rig.mat.emissive.setRGB(p.invuln > 0 && p.dashT <= 0 && Math.sin(this.time * 40) > 0 ? 0.5 : 0, 0, 0);
+    }
 
     const bl = this.boltLight;
     bl.intensity = Math.max(0, bl.intensity - dt * 120);
 
     // ---- wave clear
-    if (this.remaining === 0) {
+    if (this.remaining === 0 && this.state === 'play') {
       if (this.clearT < 0) {
         this.clearT = 0;
-        this.onBanner(`Wave ${this.wave} cleared`);
+        this.onBanner(`Wave ${this.wave} cleared`, this.players.some((p) => !p.alive) ? 'Fallen players return next wave' : undefined);
       }
       this.clearT += dt;
       if (this.clearT > 1.6) {
         this.state = 'pick';
-        this.firing = false;
+        for (const p of this.players) {
+          p.firing = false;
+          p.hideBeam();
+        }
         this.sfx.laser(false);
-        this.hideBeam();
         this.onPick(this.rollUpgrades());
       }
     }
   }
 
-  private assistAim() {
-    // Nudge touch aim onto an enemy that's nearly in line.
-    let best: Enemy | null = null, bestA = 0.22;
+  private updatePlayer(p: Player, dt: number, fx: number, fz: number, rx: number, rz: number) {
+    const ctl = p.ctl;
+    if (!ctl) return;
+
+    // ---- movement
+    const m = ctl.move();
+    let mx = rx * m.x - fx * m.y;
+    let mz = rz * m.x - fz * m.y;
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; }
+
+    if (ctl.takeDash() && p.dashCd <= 0) {
+      let dx = mx, dz = mz;
+      if (Math.hypot(dx, dz) < 0.1) { dx = Math.sin(p.facing); dz = Math.cos(p.facing); }
+      const l = Math.hypot(dx, dz);
+      p.dashX = dx / l;
+      p.dashZ = dz / l;
+      p.dashT = 0.18;
+      p.dashCd = this.stats.dashCd;
+      p.invuln = Math.max(p.invuln, 0.3);
+      this.sfx.dash();
+      if (this.stats.staticDash) this.staticShock(p);
+    }
+    p.dashCd -= dt;
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.pos.x += p.dashX * 15 * dt;
+      p.pos.z += p.dashZ * 15 * dt;
+      this.fx.glows.spawn(p.pos.x, 0.6 + Math.random() * 0.8, p.pos.z, 0, 0, 0, 0.3, 0.18, p.color);
+    } else {
+      const sp = this.stats.speed * (p.firing ? 0.8 : 1);
+      p.pos.x += mx * sp * dt;
+      p.pos.z += mz * sp * dt;
+    }
+    this.dungeon.collide(p.pos, PLAYER_R);
+
+    // ---- aim
+    p.aimPoint = null;
+    const stick = ctl.stickAim();
+    if (stick) {
+      const ax = rx * stick.x - fx * stick.y;
+      const az = rz * stick.x - fz * stick.y;
+      const l = Math.hypot(ax, az);
+      p.aimX = ax / l;
+      p.aimZ = az / l;
+    } else if (ctl.mouseAim()) {
+      const inp = this.input;
+      const ndc = new THREE.Vector2((inp.mouseX / innerWidth) * 2 - 1, -(inp.mouseY / innerHeight) * 2 + 1);
+      this.ray.setFromCamera(ndc, this.camera);
+      const hit = this.ray.ray.intersectPlane(this.plane, this.v);
+      if (hit) {
+        const dx = hit.x - p.pos.x, dz = hit.z - p.pos.z;
+        const l = Math.hypot(dx, dz);
+        if (l > 0.05) { p.aimX = dx / l; p.aimZ = dz / l; }
+        p.aimPoint = hit.clone();
+      }
+    } else if (ml > 0.1) {
+      p.aimX = mx / ml;
+      p.aimZ = mz / ml;
+    } else if (!p.firing) {
+      p.aimX = Math.sin(p.facing);
+      p.aimZ = Math.cos(p.facing);
+    }
+    const assist = ctl.assist();
+    if (assist > 0 && !p.aimPoint) this.assistAim(p, assist);
+
+    p.firing = ctl.firing() && !p.overheated;
+    // Face where you're walking; turn to the aim only while the laser is firing.
+    const wantFace = p.firing ? Math.atan2(p.aimX, p.aimZ) : ml > 0.1 ? Math.atan2(mx, mz) : p.facing;
+    p.facing = turn(p.facing, wantFace, dt * (p.firing ? 30 : 14));
+
+    this.animatePlayer(p, dt, p.dashT > 0 ? 1.6 : ml, p.firing);
+
+    // ---- lightning
+    p.boltCd -= dt;
+    if (ctl.takeBolt()) this.castBolt(p);
+  }
+
+  /** Keep everyone on screen: nobody can wander too far from the group. */
+  private leash() {
+    this.updateCenter();
+    const live = this.living;
+    if (live.length < 2) return;
+    const MAX = 9;
+    for (const p of live) {
+      const dx = p.pos.x - this.center.x, dz = p.pos.z - this.center.z;
+      const d = Math.hypot(dx, dz);
+      if (d > MAX) {
+        p.pos.x = this.center.x + (dx / d) * MAX;
+        p.pos.z = this.center.z + (dz / d) * MAX;
+        this.dungeon.collide(p.pos, PLAYER_R);
+      }
+    }
+    this.updateCenter();
+  }
+
+  private assistAim(p: Player, cone: number) {
+    // Nudge stick aim onto an enemy that's nearly in line.
+    let best: Enemy | null = null, bestA = cone;
     for (const e of this.enemies) {
       if (e.rise > 0.3) continue;
-      const dx = e.pos.x - this.ppos.x, dz = e.pos.z - this.ppos.z;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > 14 || d < 0.3) continue;
-      const a = Math.acos(Math.max(-1, Math.min(1, (dx * this.aimX + dz * this.aimZ) / d)));
-      if (a < bestA && this.dungeon.los(this.ppos.x, this.ppos.z, e.pos.x, e.pos.z)) { bestA = a; best = e; }
+      const a = Math.acos(Math.max(-1, Math.min(1, (dx * p.aimX + dz * p.aimZ) / d)));
+      if (a < bestA && this.dungeon.los(p.pos.x, p.pos.z, e.pos.x, e.pos.z)) { bestA = a; best = e; }
     }
     if (best) {
-      const dx = best.pos.x - this.ppos.x, dz = best.pos.z - this.ppos.z;
+      const dx = best.pos.x - p.pos.x, dz = best.pos.z - p.pos.z;
       const d = Math.hypot(dx, dz);
-      this.aimX = dx / d;
-      this.aimZ = dz / d;
+      p.aimX = dx / d;
+      p.aimZ = dz / d;
     }
   }
 
-  private animatePlayer(dt: number, speed: number, firing: boolean) {
-    const r = this.player;
-    r.root.position.copy(this.ppos);
-    r.root.rotation.y = this.facing;
-    if (speed > 0.05) this.walkT += dt * (6 + speed * 6);
-    const sw = Math.sin(this.walkT) * 0.7 * Math.min(1, speed);
+  private animatePlayer(p: Player, dt: number, speed: number, firing: boolean) {
+    const r = p.rig;
+    r.root.position.copy(p.pos);
+    r.root.rotation.y = p.facing;
+    if (speed > 0.05) p.walkT += dt * (6 + speed * 6);
+    const sw = Math.sin(p.walkT) * 0.7 * Math.min(1, speed);
     r.legL!.rotation.x = sw;
     r.legR!.rotation.x = -sw;
     r.armL!.rotation.x = -sw * 0.8;
-    r.body.position.y = Math.abs(Math.cos(this.walkT)) * 0.06 * Math.min(1, speed);
+    r.body.position.y = Math.abs(Math.cos(p.walkT)) * 0.06 * Math.min(1, speed);
     const armTarget = firing ? -Math.PI / 2 : sw * 0.8;
     r.armR!.rotation.x += (armTarget - r.armR!.rotation.x) * Math.min(1, dt * 25);
-    r.head!.rotation.y = Math.sin(this.time * 0.7) * 0.08;
-    this.playerLight.position.set(this.ppos.x, 1.6, this.ppos.z);
+    r.head!.rotation.y = Math.sin(this.time * 0.7 + p.idx) * 0.08;
+    p.light.position.set(p.pos.x, 1.6, p.pos.z);
   }
 
-  private hideBeam() {
-    this.beamCore.visible = this.beamGlow.visible = this.beamTip.visible = false;
-    this.laserLight.intensity = 0;
-  }
-
-  private updateLaser(dt: number) {
+  private updateLaser(p: Player, dt: number) {
     const s = this.stats;
-    if (this.firing) {
-      this.heat += s.heatRate * dt;
-      this.heatIdle = 0;
-      if (this.heat >= 100) {
-        this.heat = 100;
-        this.overheated = true;
-        this.firing = false;
+    if (p.firing) {
+      p.heat += s.heatRate * dt;
+      p.heatIdle = 0;
+      if (p.heat >= 100) {
+        p.heat = 100;
+        p.overheated = true;
+        p.firing = false;
         this.sfx.overheat();
-        this.fx.sparks(this.ppos.x, 1.2, this.ppos.z, 0xffffff, 14, 3);
+        this.fx.sparks(p.pos.x, 1.2, p.pos.z, 0xffffff, 14, 3);
       }
     } else {
-      this.heatIdle += dt;
-      if (this.heatIdle > 0.25 || this.overheated) this.heat = Math.max(0, this.heat - (this.overheated ? 45 : 38) * dt);
-      if (this.overheated && this.heat <= 20) this.overheated = false;
+      p.heatIdle += dt;
+      if (p.heatIdle > 0.25 || p.overheated) p.heat = Math.max(0, p.heat - (p.overheated ? 45 : 38) * dt);
+      if (p.overheated && p.heat <= 20) p.overheated = false;
     }
-    this.sfx.laser(this.firing, this.heat);
-    if (!this.firing) {
-      this.hideBeam();
+    if (!p.firing) {
+      p.hideBeam();
       return;
     }
 
-    this.player.root.updateMatrixWorld(true);
-    this.player.muzzle!.getWorldPosition(this.muzzle);
-    const ox = this.muzzle.x, oz = this.muzzle.z;
-    let dx = this.aimX, dz = this.aimZ;
-    if (this.aimPoint) {
-      const ax = this.aimPoint.x - ox, az = this.aimPoint.z - oz;
+    p.rig.root.updateMatrixWorld(true);
+    p.rig.muzzle!.getWorldPosition(p.muzzle);
+    const ox = p.muzzle.x, oz = p.muzzle.z;
+    let dx = p.aimX, dz = p.aimZ;
+    if (p.aimPoint) {
+      const ax = p.aimPoint.x - ox, az = p.aimPoint.z - oz;
       const al = Math.hypot(ax, az);
       if (al > 1.2) { dx = ax / al; dz = az / al; }
     }
@@ -520,7 +642,7 @@ export class Game {
     const n = Math.min(hits.length, 1 + s.pierce);
     for (let i = 0; i < n; i++) {
       const { e, t } = hits[i];
-      this.damage(e, s.laserDps * dt, dx * 0.8, dz * 0.8);
+      this.damage(e, s.laserDps * dt, dx * 0.8, dz * 0.8, p);
       if (Math.random() < dt * 20) this.fx.sparks(ox + dx * t, MUZZLE_Y, oz + dz * t, 0xff5a70, 2, 4);
       if (i === n - 1 && n === 1 + s.pierce) end = t;
     }
@@ -529,52 +651,52 @@ export class Game {
       this.hitSoundT = 0.09;
     }
     const ex = ox + dx * end, ez = oz + dz * end;
-    const y = this.muzzle.y;
+    const y = p.muzzle.y;
     const flick = 0.85 + Math.random() * 0.3;
-    for (const [mesh, w] of [[this.beamCore, 0.06], [this.beamGlow, 0.2 * flick]] as const) {
+    for (const [mesh, w] of [[p.beamCore, 0.06], [p.beamGlow, 0.2 * flick]] as const) {
       mesh.visible = true;
       mesh.position.set((ox + ex) / 2, y, (oz + ez) / 2);
       mesh.lookAt(ex, y, ez);
       mesh.scale.set(w, w, Math.max(0.01, end));
     }
-    this.beamTip.visible = true;
-    this.beamTip.position.set(ex, y, ez);
-    this.beamTip.rotation.set(this.time * 9, this.time * 7, 0);
-    this.beamTip.scale.setScalar(0.35 * flick);
-    this.laserLight.position.set(ex - dx * 0.4, y, ez - dz * 0.4);
-    this.laserLight.intensity = 10 * flick;
+    p.beamTip.visible = true;
+    p.beamTip.position.set(ex, y, ez);
+    p.beamTip.rotation.set(this.time * 9, this.time * 7, 0);
+    p.beamTip.scale.setScalar(0.35 * flick);
+    p.laserLight.position.set(ex - dx * 0.4, y, ez - dz * 0.4);
+    p.laserLight.intensity = 10 * flick;
     if (Math.random() < dt * 30) this.fx.sparks(ex, y, ez, 0xff8090, 1, 3);
   }
 
-  private castBolt() {
-    if (this.boltCd > 0) return;
+  private castBolt(p: Player) {
+    if (p.boltCd > 0) return;
     const s = this.stats;
-    this.player.root.updateMatrixWorld(true);
-    this.player.muzzle!.getWorldPosition(this.muzzle);
-    const origin = this.muzzle.clone();
+    p.rig.root.updateMatrixWorld(true);
+    p.rig.muzzle!.getWorldPosition(p.muzzle);
+    const origin = p.muzzle.clone();
     const range = 10;
     let first: Enemy | null = null, bestScore = Infinity;
     for (const e of this.enemies) {
       if (e.rise > RISE_T * 0.6) continue;
-      const dx = e.pos.x - this.ppos.x, dz = e.pos.z - this.ppos.z;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > range) continue;
-      const a = Math.acos(Math.max(-1, Math.min(1, (dx * this.aimX + dz * this.aimZ) / Math.max(d, 0.01))));
+      const a = Math.acos(Math.max(-1, Math.min(1, (dx * p.aimX + dz * p.aimZ) / Math.max(d, 0.01))));
       const score = d * (1 + a * 1.6) + (a > 1.1 ? 8 : 0);
-      if (score < bestScore && this.dungeon.los(this.ppos.x, this.ppos.z, e.pos.x, e.pos.z)) { bestScore = score; first = e; }
+      if (score < bestScore && this.dungeon.los(p.pos.x, p.pos.z, e.pos.x, e.pos.z)) { bestScore = score; first = e; }
     }
     this.sfx.zap();
     this.shake = Math.max(this.shake, 0.18);
     if (!first) {
       // Nothing to hit: crack the floor ahead, short cooldown.
-      const d = this.dungeon.raycast(this.ppos.x, this.ppos.z, this.aimX, this.aimZ, 6);
-      const p = new THREE.Vector3(this.ppos.x + this.aimX * d, 0.05, this.ppos.z + this.aimZ * d);
-      this.fx.bolt(origin, p);
-      this.fx.bolt(p.clone().add(new THREE.Vector3(0.3, 9, -0.2)), p, 0x9ad8ff, 0.09);
-      this.fx.sparks(p.x, 0.2, p.z, 0xbfe6ff, 16, 5);
-      this.fx.ring(p.x, p.z, 0x9ad8ff, 1.5);
-      this.flashBolt(p);
-      this.boltCd = 0.6;
+      const d = this.dungeon.raycast(p.pos.x, p.pos.z, p.aimX, p.aimZ, 6);
+      const pt = new THREE.Vector3(p.pos.x + p.aimX * d, 0.05, p.pos.z + p.aimZ * d);
+      this.fx.bolt(origin, pt);
+      this.fx.bolt(pt.clone().add(new THREE.Vector3(0.3, 9, -0.2)), pt, 0x9ad8ff, 0.09);
+      this.fx.sparks(pt.x, 0.2, pt.z, 0xbfe6ff, 16, 5);
+      this.fx.ring(pt.x, pt.z, 0x9ad8ff, 1.5);
+      this.flashBolt(pt);
+      p.boltCd = 0.6;
       return;
     }
     const chain: Enemy[] = [first];
@@ -602,34 +724,34 @@ export class Game {
       const dmg = s.boltDmg * (i === 0 ? 1 : 0.85);
       const kd = Math.hypot(e.pos.x - from.x, e.pos.z - from.z) || 1;
       e.stun = Math.max(e.stun, 0.7);
-      this.damage(e, dmg, ((e.pos.x - from.x) / kd) * 4, ((e.pos.z - from.z) / kd) * 4);
+      this.damage(e, dmg, ((e.pos.x - from.x) / kd) * 4, ((e.pos.z - from.z) / kd) * 4, p);
       if (s.thunder) {
         this.fx.ring(to.x, to.z, 0xffffff, 2.2, 0.35);
         for (const o of this.enemies) {
           if (o === e || chain.includes(o)) continue;
           const d = o.pos.distanceTo(e.pos);
-          if (d < 2.2) this.damage(o, dmg * 0.5, ((o.pos.x - e.pos.x) / d) * 5, ((o.pos.z - e.pos.z) / d) * 5);
+          if (d < 2.2) this.damage(o, dmg * 0.5, ((o.pos.x - e.pos.x) / d) * 5, ((o.pos.z - e.pos.z) / d) * 5, p);
         }
       }
       from = to;
     });
     this.flashBolt(firstHit);
-    this.boltCd = s.boltCd;
+    p.boltCd = s.boltCd;
   }
 
-  private staticShock() {
+  private staticShock(p: Player) {
     let any = false;
     for (const e of this.enemies) {
       if (e.rise > RISE_T * 0.6) continue;
-      const d = Math.hypot(e.pos.x - this.ppos.x, e.pos.z - this.ppos.z);
+      const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
       if (d > 3) continue;
       any = true;
-      this.fx.bolt(new THREE.Vector3(this.ppos.x, 1, this.ppos.z), new THREE.Vector3(e.pos.x, 0.8, e.pos.z), 0x5af2ff, 0.05, 0.18);
+      this.fx.bolt(new THREE.Vector3(p.pos.x, 1, p.pos.z), new THREE.Vector3(e.pos.x, 0.8, e.pos.z), p.color, 0.05, 0.18);
       e.stun = Math.max(e.stun, 0.4);
-      this.damage(e, 22, ((e.pos.x - this.ppos.x) / (d || 1)) * 5, ((e.pos.z - this.ppos.z) / (d || 1)) * 5);
+      this.damage(e, 22, ((e.pos.x - p.pos.x) / (d || 1)) * 5, ((e.pos.z - p.pos.z) / (d || 1)) * 5, p);
     }
     if (any) {
-      this.fx.ring(this.ppos.x, this.ppos.z, 0x5af2ff, 3, 0.35);
+      this.fx.ring(p.pos.x, p.pos.z, p.color, 3, 0.35);
       this.sfx.zap();
     }
   }
@@ -643,7 +765,7 @@ export class Game {
 
   private updateSpawns(dt: number) {
     this.spawnTimer -= dt;
-    const maxAlive = Math.min(40, 10 + this.wave * 2);
+    const maxAlive = Math.min(40 + (this.players.length - 1) * 8, Math.round((10 + this.wave * 2) * (1 + (this.players.length - 1) * 0.4)));
     if (this.spawnTimer <= 0 && this.queue.length && this.enemies.length + this.pending.length < maxAlive) {
       const group = Math.min(this.queue.length, 1 + Math.floor(Math.random() * Math.min(4, 1 + this.wave / 2)));
       const p = this.dungeon.spawnPoint(11, 26);
@@ -673,13 +795,13 @@ export class Game {
   private spawnEnemy(kind: Kind, x: number, z: number) {
     const def = KINDS[kind];
     const rig = kind === 'spider' ? spiderRig() : kind === 'skeleton' ? skeletonRig() : zombieRig(kind === 'brute');
-    const hpScale = 1 + (this.wave - 1) * 0.09;
+    const hpScale = (1 + (this.wave - 1) * 0.09) * (1 + (this.players.length - 1) * 0.15);
     const e: Enemy = {
       kind, rig, pos: rig.root.position, kx: 0, kz: 0,
       hp: def.hp * hpScale, maxHp: def.hp * hpScale, r: def.r,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (1 + Math.min(0.3, this.wave * 0.02)),
       dmg: def.dmg, score: def.score, cd: 0.5 + Math.random(), stun: 0, flash: 0, rise: RISE_T,
-      t: Math.random() * 10, facing: Math.atan2(this.ppos.x - x, this.ppos.z - z), state: 'walk', stateT: 0,
+      t: Math.random() * 10, facing: Math.atan2(this.center.x - x, this.center.z - z), state: 'walk', stateT: 0,
       lx: 0, lz: 0, hitDone: false, wobble: Math.random() * 10,
     };
     e.pos.set(x, -1.6, z);
@@ -697,24 +819,24 @@ export class Game {
     e.rig.mat.dispose();
   }
 
-  private damage(e: Enemy, amount: number, kx: number, kz: number) {
+  private damage(e: Enemy, amount: number, kx: number, kz: number, by: Player) {
     if (e.hp <= 0) return;
     e.hp -= amount;
     e.flash = 1;
     const heavy = e.kind === 'brute' ? 0.15 : 1;
     e.kx += kx * heavy;
     e.kz += kz * heavy;
-    if (e.hp <= 0) this.kill(e);
+    if (e.hp <= 0) this.kill(e, by);
   }
 
-  private kill(e: Enemy) {
+  private kill(e: Enemy, by: Player) {
     const big = e.kind === 'brute';
     this.fx.burst(e.pos.x, big ? 0.6 : 0.2, e.pos.z, e.rig.palette, big ? 60 : e.kind === 'spider' ? 18 : 24, big ? 6 : 4, big ? 0.24 : 0.14);
     this.fx.sparks(e.pos.x, 0.8, e.pos.z, 0xffffff, 6, 4);
     this.sfx.die(big);
     this.kills++;
     this.score += Math.round(e.score * (1 + (this.wave - 1) * 0.1));
-    if (this.stats.leech) this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.leech);
+    if (this.stats.leech && by.alive) by.hp = Math.min(this.stats.maxHp, by.hp + this.stats.leech);
     if (big || Math.random() < 0.09) this.dropHeart(e.pos.x, e.pos.z);
     if (big) this.shake = Math.max(this.shake, 0.4);
     this.removeEnemy(e);
@@ -722,7 +844,6 @@ export class Game {
   }
 
   private updateEnemies(dt: number) {
-    const px = this.ppos.x, pz = this.ppos.z;
     const alive = this.state === 'play';
     const step = this.v2;
     for (const e of this.enemies) {
@@ -738,6 +859,9 @@ export class Game {
         if (Math.random() < dt * 20) this.fx.chunks.spawn(e.pos.x, 0.05, e.pos.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, 0.6, 0.08, 0x4d4d55);
         continue;
       }
+      // Go for the nearest living player.
+      const target = this.nearest(e.pos.x, e.pos.z) ?? this.players[0];
+      const px = target.pos.x, pz = target.pos.z;
       const dx = px - e.pos.x, dz = pz - e.pos.z;
       const dist = Math.hypot(dx, dz) || 0.001;
       let vx = 0, vz = 0;
@@ -767,7 +891,7 @@ export class Game {
           if (dist < e.r + PLAYER_R + 0.3 && e.cd <= 0) {
             e.cd = e.kind === 'brute' ? 1.5 : 1.1;
             e.stateT = 0.25;
-            this.hurt(e.dmg, dx / dist, dz / dist);
+            this.hurt(target, e.dmg, dx / dist, dz / dist);
           }
           if (e.stateT > 0) {
             e.stateT -= dt;
@@ -803,7 +927,7 @@ export class Game {
             rig.body.position.y = Math.sin((1 - e.stateT / 0.38) * Math.PI) * 0.8;
             if (!e.hitDone && dist < e.r + PLAYER_R + 0.2) {
               e.hitDone = true;
-              this.hurt(e.dmg, e.lx, e.lz);
+              this.hurt(target, e.dmg, e.lx, e.lz);
             }
             if (e.stateT <= 0) {
               e.state = 'walk';
@@ -813,7 +937,7 @@ export class Game {
           }
           if (e.state === 'walk' && dist < e.r + PLAYER_R + 0.2 && e.cd <= 0.8) {
             e.cd = 1.3;
-            this.hurt(e.dmg * 0.6, dx / dist, dz / dist);
+            this.hurt(target, e.dmg * 0.6, dx / dist, dz / dist);
           }
         } else {
           // Skeleton archer: keep distance, draw, loose.
@@ -901,14 +1025,17 @@ export class Game {
           b.pos.x += (dx / d) * push * wb; b.pos.z += (dz / d) * push * wb;
         }
       }
-      // Don't stand inside the player.
+      // Don't stand inside a player.
       if (alive) {
-        const dx = a.pos.x - px, dz = a.pos.z - pz;
-        const min = a.r + PLAYER_R;
-        const d = Math.hypot(dx, dz);
-        if (d < min && d > 1e-4) {
-          a.pos.x = px + (dx / d) * min;
-          a.pos.z = pz + (dz / d) * min;
+        for (const p of this.players) {
+          if (!p.alive) continue;
+          const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z;
+          const min = a.r + PLAYER_R;
+          const d = Math.hypot(dx, dz);
+          if (d < min && d > 1e-4) {
+            a.pos.x = p.pos.x + (dx / d) * min;
+            a.pos.z = p.pos.z + (dz / d) * min;
+          }
         }
       }
       this.dungeon.collide(a.pos, a.r);
@@ -936,10 +1063,14 @@ export class Game {
       if (this.dungeon.solidAt(a.x, a.z)) {
         this.fx.sparks(a.x, 1, a.z, 0xd8c8a0, 4, 2);
         gone = true;
-      } else if (Math.hypot(a.x - this.ppos.x, a.z - this.ppos.z) < PLAYER_R + 0.15) {
-        if (this.invuln <= 0) {
-          this.hurt(a.dmg, a.dx, a.dz);
-          gone = true;
+      } else {
+        for (const p of this.players) {
+          if (!p.alive || p.invuln > 0) continue;
+          if (Math.hypot(a.x - p.pos.x, a.z - p.pos.z) < PLAYER_R + 0.15) {
+            this.hurt(p, a.dmg, a.dx, a.dz);
+            gone = true;
+            break;
+          }
         }
       }
       if (gone) {
@@ -960,17 +1091,23 @@ export class Game {
     for (let i = this.hearts.length - 1; i >= 0; i--) {
       const h = this.hearts[i];
       h.t += dt;
-      const dx = this.ppos.x - h.x, dz = this.ppos.z - h.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 2.5 && this.hp < this.stats.maxHp) {
+      // Float toward the nearest hurt player.
+      let p: Player | null = null, d = Infinity;
+      for (const q of this.players) {
+        if (!q.alive || q.hp >= this.stats.maxHp) continue;
+        const qd = Math.hypot(q.pos.x - h.x, q.pos.z - h.z);
+        if (qd < d) { d = qd; p = q; }
+      }
+      const dx = p ? p.pos.x - h.x : 0, dz = p ? p.pos.z - h.z : 0;
+      if (p && d < 2.5) {
         h.x += (dx / d) * dt * 7;
         h.z += (dz / d) * dt * 7;
       }
       h.mesh.position.set(h.x, 0.6 + Math.sin(h.t * 3) * 0.12, h.z);
       h.mesh.rotation.y = h.t * 2;
       h.mesh.visible = h.t < 15 || Math.sin(h.t * 20) > 0;
-      if (d < 0.6 && this.hp < this.stats.maxHp) {
-        this.hp = Math.min(this.stats.maxHp, this.hp + 20);
+      if (p && d < 0.6) {
+        p.hp = Math.min(this.stats.maxHp, p.hp + 20);
         this.sfx.pickup();
         this.fx.sparks(h.x, 0.8, h.z, 0xff6070, 12, 3);
         this.scene.remove(h.mesh);
@@ -982,35 +1119,53 @@ export class Game {
     }
   }
 
-  private hurt(dmg: number, dx: number, dz: number) {
-    if (this.invuln > 0 || this.state !== 'play') return;
-    this.hp -= dmg;
-    this.invuln = 0.55;
-    this.hurtFlash = 1;
+  private hurt(p: Player, dmg: number, dx: number, dz: number) {
+    if (p.invuln > 0 || !p.alive || this.state !== 'play') return;
+    p.hp -= dmg;
+    p.invuln = 0.55;
+    p.hurtFlash = 1;
     this.shake = Math.max(this.shake, 0.3);
-    this.ppos.x += dx * 0.35;
-    this.ppos.z += dz * 0.35;
+    p.pos.x += dx * 0.35;
+    p.pos.z += dz * 0.35;
     this.sfx.hurt();
-    this.fx.sparks(this.ppos.x, 1, this.ppos.z, 0xff3040, 8, 3);
-    if (this.hp <= 0) {
-      this.hp = 0;
-      this.state = 'dead';
-      this.deadT = 0;
-      this.firing = false;
-      this.sfx.laser(false);
-      this.sfx.gameOver();
-      this.hideBeam();
-      this.player.root.visible = false;
-      this.fx.burst(this.ppos.x, 0.4, this.ppos.z, this.player.palette, 40, 5, 0.16);
-      const best = Number(localStorage.getItem('ld-best') || 0);
-      if (this.score > best) localStorage.setItem('ld-best', String(this.score));
+    this.fx.sparks(p.pos.x, 1, p.pos.z, 0xff3040, 8, 3);
+    if (p.hp > 0) return;
+    p.hp = 0;
+    p.alive = false;
+    p.firing = false;
+    p.dashT = 0;
+    p.hideBeam();
+    p.rig.root.visible = false;
+    p.light.intensity = 0;
+    this.fx.burst(p.pos.x, 0.4, p.pos.z, p.rig.palette, 40, 5, 0.16);
+    if (this.living.length) {
+      this.onBanner(`P${p.idx + 1} is down`, 'Back next wave');
+      this.sfx.overheat();
+      return;
     }
+    this.state = 'dead';
+    this.deadT = 0;
+    this.sfx.laser(false);
+    this.sfx.gameOver();
+    const best = Number(localStorage.getItem('ld-best') || 0);
+    if (this.score > best) localStorage.setItem('ld-best', String(this.score));
   }
 
   private updateCamera(dt: number) {
-    this.camTarget.lerp(this.ppos, 1 - Math.pow(0.0005, dt));
+    if (this.state !== 'dead') this.updateCenter();
+    this.camTarget.lerp(this.center, 1 - Math.pow(0.0005, dt));
     const portrait = this.camera.aspect < 1;
-    const zoom = portrait ? Math.min(2.1, 1 / Math.pow(this.camera.aspect, 0.8)) : 1;
+    // Pull back as the group spreads out so everyone stays in view.
+    const want = this.solo ? 1 : Math.min(1.75, 1 + Math.max(0, this.spread - 3) / 8);
+    this.zoomMul += (want - this.zoomMul) * Math.min(1, dt * 2.5);
+    const zoom = (portrait ? Math.min(2.1, 1 / Math.pow(this.camera.aspect, 0.8)) : 1) * this.zoomMul;
+    const sc = this.sun.shadow.camera;
+    const ext = 16 * this.zoomMul;
+    if (sc.right !== ext) {
+      sc.left = sc.bottom = -ext;
+      sc.right = sc.top = ext;
+      sc.updateProjectionMatrix();
+    }
     const fog = this.scene.fog as THREE.Fog;
     fog.near = 20 * zoom;
     fog.far = 40 * zoom;
@@ -1033,7 +1188,7 @@ export class Game {
     if (this.state === 'play') {
       this.state = 'pause';
       this.sfx.laser(false);
-      this.hideBeam();
+      for (const p of this.players) p.hideBeam();
     } else if (this.state === 'pause') {
       this.state = 'play';
       this.input.reset();
