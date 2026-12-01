@@ -1,8 +1,8 @@
-// Booty Man: Tim's handwritten page. Owen and Remy walk 1,000 tiles to get the Great Booty back from the Dark Wizard.
+// Booty Man: Tim's handwritten page. Owen and Remy walk 250 tiles to get the Great Booty back from the Dark Wizard.
 // Menus, cutscenes, the buff shop, changeable controls and the game loop live here. Rules: game.ts. Drawing: render.ts.
 import './style.css';
 import type { GameModule } from '../types';
-import { BOSSES, BUFFS, GEAR, HERO_NAME, PLACES, SCENES, SECRETS, type Hero, type Line, type Speaker } from './data';
+import { BOSSES, BUFFS, GEAR, GOAL, HERO_NAME, PLACES, SCENES, SECRETS, type Hero, type Line, type Speaker } from './data';
 import { Game, newSave, type PlayerInput, type Save } from './game';
 import { Renderer, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
@@ -25,7 +25,7 @@ function loadSave(): Save {
       gear: Array.isArray(raw.gear) ? raw.gear.filter((g) => GEAR.some((x) => x.id === g)) : [],
       buffs: raw.buffs ?? d.buffs,
       wins: raw.wins ?? 0,
-      best: raw.best ?? 0,
+      best: Math.min(GOAL, raw.best ?? 0),
     };
   } catch {
     return newSave();
@@ -336,7 +336,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         <div class="bm-top">${coinsHtml()}<button class="bm-icon" data-a="mute">${isMuted() ? '🔇' : '🔊'}</button></div>
         <h1 class="bm-logo">BOOTY<span>MAN</span></h1>
         <div class="bm-heroes"><div data-p="owen"></div><div data-p="wizard"></div><div data-p="remy"></div></div>
-        <p class="bm-sub">The Dark Wizard stole the Great Booty! Walk 1,000 tiles with Owen and Remy to get it back.</p>
+        <p class="bm-sub">The Dark Wizard stole the Great Booty! Walk 250 tiles with Owen and Remy to get it back.</p>
         <div class="bm-buttons">
           ${started ? `<button class="bm-go" data-a="continue">Continue <small>${PLACES[save.checkpoint].name}</small></button>` : ''}
           <button class="bm-go ${started ? 'alt' : ''}" data-a="new">${started ? 'New adventure' : 'Play'}</button>
@@ -432,7 +432,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       running = true;
       pauseBtn.hidden = false;
       touchUi.hidden = heroes.length > 1;
-      showBanner(PLACES[save.checkpoint].name, save.checkpoint === 0 ? 'Tile 0 of 1,000' : 'Checkpoint');
+      showBanner(PLACES[save.checkpoint].name, save.checkpoint === 0 ? 'Tile 0 of 250' : 'Checkpoint');
     };
     if (fresh) cutscene(SCENES.intro, go);
     else go();
@@ -495,7 +495,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
             const have = save.gear.includes(g.id);
             const s = SECRETS.find((x) => x.gear === g.id)!;
             return `<div class="bm-item ${have ? '' : 'locked'}"><span class="bm-ico">${have ? g.icon : '❓'}</span>
-              <div><b>${have ? g.name : '???'}</b><small>${have ? g.desc : `Hidden somewhere near tile ${Math.round(s.p / 50) * 50}`}</small></div></div>`;
+              <div><b>${have ? g.name : '???'}</b><small>${have ? g.desc : `Hidden somewhere near tile ${Math.round(s.p / 10) * 10}`}</small></div></div>`;
           }).join('')}
         </div>
         <button class="bm-btn ghost" data-a="back">← Back</button>

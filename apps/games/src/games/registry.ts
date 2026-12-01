@@ -5,7 +5,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'booty-man',
     title: 'Booty Man',
-    tagline: 'Owen and Remy (1 or 2 players) walk 1,000 tiles with wands to get the Great Booty back from the Dark Wizard. Earn O-coins for buffs.',
+    tagline: 'Owen and Remy (1 or 2 players) walk 250 tiles with wands to get the Great Booty back from the Dark Wizard. Earn O-coins for buffs.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2e1f5c"/>
       <path d="M0 58L60 28L120 58L60 88Z" fill="#7cc65a"/><path d="M20 58L60 38L100 58L60 78Z" fill="#72bd52"/>

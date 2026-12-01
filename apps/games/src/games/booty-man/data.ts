@@ -3,9 +3,11 @@
 export type Hero = 'owen' | 'remy';
 export const HERO_NAME: Record<Hero, string> = { owen: 'Owen', remy: 'Remy' };
 
-/** Tiles you travel before the Dark Wizard's tower (Tim: "after 1,000 tiles you can fight the dark wizard"). */
-export const GOAL = 1000;
-export const WORLD_END = 1045;
+/** Tiles you travel before the Dark Wizard's tower (Tim first said 1,000, then "250 tiles"). */
+export const GOAL = 250;
+export const WORLD_END = 285;
+/** A boss arena sits this many tiles past the start of its place. */
+export const ARENA_OFF = 12;
 
 export type Biome = 'meadow' | 'shroom' | 'woods' | 'dunes' | 'frost' | 'lava' | 'shadow';
 
@@ -19,17 +21,17 @@ export interface Place {
 
 export const PLACES: Place[] = [
   { name: 'Pebble Village', at: 0, biome: 'meadow' },
-  { name: 'Buttercup Fields', at: 40, biome: 'meadow' },
-  { name: 'Mushroom Hollow', at: 130, biome: 'shroom' },
-  { name: 'Whisper Woods', at: 230, biome: 'woods' },
-  { name: 'Troll Bridge', at: 300, biome: 'woods', boss: 0 },
-  { name: 'Sunbaked Dunes', at: 380, biome: 'dunes' },
-  { name: 'Crab Cove', at: 500, biome: 'dunes', boss: 1 },
-  { name: 'Frosty Peaks', at: 570, biome: 'frost' },
-  { name: 'Igloo Hill', at: 700, biome: 'frost', boss: 2 },
-  { name: 'Lava Lands', at: 770, biome: 'lava' },
-  { name: "Drake's Nest", at: 880, biome: 'lava', boss: 3 },
-  { name: 'Shadow Gate', at: 940, biome: 'shadow' },
+  { name: 'Buttercup Fields', at: 12, biome: 'meadow' },
+  { name: 'Mushroom Hollow', at: 35, biome: 'shroom' },
+  { name: 'Whisper Woods', at: 55, biome: 'woods' },
+  { name: 'Troll Bridge', at: 72, biome: 'woods', boss: 0 },
+  { name: 'Sunbaked Dunes', at: 97, biome: 'dunes' },
+  { name: 'Crab Cove', at: 118, biome: 'dunes', boss: 1 },
+  { name: 'Frosty Peaks', at: 142, biome: 'frost' },
+  { name: 'Igloo Hill', at: 163, biome: 'frost', boss: 2 },
+  { name: 'Lava Lands', at: 187, biome: 'lava' },
+  { name: "Drake's Nest", at: 204, biome: 'lava', boss: 3 },
+  { name: 'Shadow Gate', at: 228, biome: 'shadow' },
   { name: "Dark Wizard's Tower", at: GOAL, biome: 'shadow', boss: 4 },
 ];
 
@@ -138,14 +140,14 @@ export const GEAR: Gear[] = [
 
 /** Where the secret buttons are hidden: off the road, usually behind trees. */
 export const SECRETS: { gear: string; p: number; side: number }[] = [
-  { gear: 'owen-sparkle', p: 85, side: 1 },
-  { gear: 'remy-zap', p: 175, side: -1 },
-  { gear: 'owen-shorts', p: 265, side: -1 },
-  { gear: 'remy-specs', p: 430, side: 1 },
-  { gear: 'owen-cape', p: 545, side: -1 },
-  { gear: 'remy-cape', p: 640, side: 1 },
-  { gear: 'owen-star', p: 815, side: 1 },
-  { gear: 'remy-comet', p: 905, side: -1 },
+  { gear: 'owen-sparkle', p: 24, side: 1 },
+  { gear: 'remy-zap', p: 46, side: -1 },
+  { gear: 'owen-shorts', p: 64, side: -1 },
+  { gear: 'remy-specs', p: 108, side: 1 },
+  { gear: 'owen-cape', p: 151, side: -1 },
+  { gear: 'remy-cape', p: 158, side: 1 },
+  { gear: 'owen-star', p: 196, side: 1 },
+  { gear: 'remy-comet', p: 238, side: -1 },
 ];
 
 // ---------- buffs (bought with O-coins) ----------
@@ -181,7 +183,7 @@ export const SCENES: Record<string, Line[]> = {
   intro: [
     { who: 'narrator', text: 'In Pebble Village, the Great Booty sat in the town square: a treasure chest full of gold, gems and the best snacks ever made.' },
     { who: 'narrator', text: 'Then one night, a purple flash...' },
-    { who: 'wizard', text: 'Mwa-ha-ha! The Great Booty is MINE now! Come and get it, if you can walk one thousand tiles!' },
+    { who: 'wizard', text: 'Mwa-ha-ha! The Great Booty is MINE now! Come and get it, if you can walk two hundred and fifty tiles!' },
     { who: 'mayor', text: 'Our Booty! Gone! Who will bring it back?' },
     { who: 'owen', text: "We will! Right, Remy?" },
     { who: 'remy', text: 'Obviously. We have wands. And snacks. Mostly snacks.' },
@@ -221,7 +223,7 @@ export const SCENES: Record<string, Line[]> = {
     { who: 'boss3', text: 'Okay, okay, you win. The wizard is just ahead, past the Shadow Gate.' },
   ],
   boss4: [
-    { who: 'wizard', text: 'So, the little Booty Men made it all one thousand tiles!' },
+    { who: 'wizard', text: 'So, the little Booty Men made it all two hundred and fifty tiles!' },
     { who: 'owen', text: 'Give back the Great Booty!' },
     { who: 'wizard', text: 'Never! I need it! Do you know how expensive wizard hats are?' },
     { who: 'remy', text: "That's not a good reason to steal." },

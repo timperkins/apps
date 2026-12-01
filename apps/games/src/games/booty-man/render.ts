@@ -1,5 +1,5 @@
 // Booty Man drawing: an isometric canvas view of the valley, the heroes, enemies, bosses and the HUD.
-import { BIOME_COLORS, BOSSES, GOAL, HERO_NAME, PLACES, SECRETS, placeIndexAt, type EnemyDef, type Hero, type Speaker } from './data';
+import { ARENA_OFF, BIOME_COLORS, BOSSES, GOAL, HERO_NAME, PLACES, SECRETS, placeIndexAt, type EnemyDef, type Hero, type Speaker } from './data';
 import type { Boss, Enemy, Game, Player, Shot, Wizard } from './game';
 import { ARENA_R, arenaFor, hash, secretSpot, tileAt, type Deco } from './world';
 
@@ -1541,7 +1541,7 @@ export class Renderer {
         const beaten = g.save.bosses[pl.boss];
         c.fillStyle = beaten ? '#5ee08a' : pl.boss === 4 ? '#c27aff' : '#ff5d5d';
         c.beginPath();
-        c.arc(mx + (pw * 20) / GOAL, py + 21, 4.5, 0, Math.PI * 2);
+        c.arc(Math.min(px + pw - 4, mx + (pw * ARENA_OFF) / GOAL), py + 21, 4.5, 0, Math.PI * 2);
         c.fill();
       } else {
         c.fillStyle = 'rgba(255,255,255,.5)';
