@@ -3,9 +3,11 @@
 // everything else and sends the whole tower floor back about 15 times a second.
 import { MAX_PLAYERS } from './data';
 import type { Act, Fx, Game, State } from './game';
-import { Host, joinHost, type Pipe } from './net';
+import { Host, encode, joinHost, type Pipe } from './net';
 
 const SNAP_EVERY = 1 / 15;
+/** bytes queued on a guest's channel past which their next snapshot is skipped */
+const MAX_BACKLOG = 64 * 1024;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Msg = any;
 
@@ -90,9 +92,14 @@ export class HostSession {
     this.snapT -= dt;
     if (this.snapT > 0) return;
     this.snapT = SNAP_EVERY;
-    const msg = { t: 'snap', s: this.game.s, fx: this.fx.splice(0, 80) };
+    const sendFx = this.fx.splice(0, 80);
     this.fx = [];
-    for (const pipe of this.pipes.values()) pipe.send(msg);
+    // a guest whose connection is still sending older snapshots skips this one, so their game doesn't
+    // fall further and further behind (the channel is reliable, so a backlog only ever grows)
+    const ready = [...this.pipes.values()].filter((pipe) => pipe.backlog < MAX_BACKLOG);
+    if (!ready.length) return;
+    const text = encode({ t: 'snap', s: this.game.s, fx: sendFx });
+    for (const pipe of ready) pipe.sendText(text);
   }
 
   async close() {
