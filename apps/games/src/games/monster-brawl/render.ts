@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { Fighter, Game, GameEvent, MonsterDef, PowerKind, Theme } from './game';
 
-export const SLOT_COLORS = ['#ff4d6d', '#4da3ff', '#ffd23f', '#5ee08a'];
+// the same colours as the hub's co-op players 1 to 4
+export const SLOT_COLORS = ['#ffd23f', '#4fc3f7', '#ff6b9d', '#7ddc6a'];
 
 const THEMES: Record<Theme, { top: string; side: string; bottom: string; sky: string; fog: string; voidColor?: string; voidGlow?: boolean }> = {
   meadow: { top: '#6cc04a', side: '#8a5a32', bottom: '#5e3c20', sky: '#8fd3ff', fog: '#bfe6ff' },
@@ -346,13 +347,13 @@ export class Renderer {
     this.scene.add(shadow);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.7, 28),
-      new THREE.MeshBasicMaterial({ color: SLOT_COLORS[f.idx], transparent: true, opacity: 0.85, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: SLOT_COLORS[f.color], transparent: true, opacity: 0.85, depthWrite: false }),
     );
     ring.rotation.x = -Math.PI / 2;
     this.scene.add(ring);
     let marker: THREE.Mesh | null = null;
     if (f.human) {
-      marker = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4), new THREE.MeshBasicMaterial({ color: SLOT_COLORS[f.idx] }));
+      marker = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4), new THREE.MeshBasicMaterial({ color: SLOT_COLORS[f.color] }));
       marker.rotation.x = Math.PI;
       this.scene.add(marker);
     }
@@ -414,7 +415,7 @@ export class Renderer {
         }
         case 'respawn': {
           const f = this.game.fighters[e.idx];
-          this.burst(f.x, f.y, f.z, 18, ['#ffffff', SLOT_COLORS[f.idx]], 3, 0.12, 0);
+          this.burst(f.x, f.y, f.z, 18, ['#ffffff', SLOT_COLORS[f.color]], 3, 0.12, 0);
           break;
         }
         case 'crumble':

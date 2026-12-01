@@ -81,6 +81,7 @@ export const NO_INPUT: Input = { mx: 0, mz: 0, jump: false, attack: false, speci
 
 export interface Fighter {
   idx: number;
+  color: number; // which player colour: a player's slot, or a free one for a bot
   def: MonsterDef;
   human: boolean;
   x: number; y: number; z: number;
@@ -178,7 +179,7 @@ export class Game {
   difficulty: Difficulty;
   theme: Theme;
 
-  constructor(picks: { def: MonsterDef; human: boolean }[], difficulty: Difficulty, theme: Theme) {
+  constructor(picks: { def: MonsterDef; human: boolean; slot?: number }[], difficulty: Difficulty, theme: Theme) {
     this.difficulty = difficulty;
     this.theme = theme;
     for (let i = -CELLS; i <= CELLS; i++)
@@ -189,11 +190,20 @@ export class Game {
         this.grid.set(i + ',' + j, b);
       }
     const n = picks.length;
+    const taken = new Set(picks.map((p, i) => p.slot ?? (p.human ? i : -1)).filter((c) => c >= 0));
+    const colors = picks.map((p, i) => {
+      const c = p.slot ?? (p.human ? i : -1);
+      if (c >= 0) return c;
+      let free = 0;
+      while (taken.has(free)) free++;
+      taken.add(free);
+      return free;
+    });
     picks.forEach((p, idx) => {
       const a = (idx / n) * Math.PI * 2 + Math.PI / 2;
       const x = Math.cos(a) * 3.2, z = Math.sin(a) * 3.2;
       this.fighters.push({
-        idx, def: p.def, human: p.human,
+        idx, color: colors[idx], def: p.def, human: p.human,
         x, y: 0, z, vx: 0, vy: 0, vz: 0, face: Math.atan2(-x, -z),
         dmg: 0, lives: LIVES, out: false, dead: false, respawnT: 0, onGround: true, jumpsLeft: p.def.jumps,
         attackT: 0, attackHit: true, attackCd: 0, specialCd: 0, specialT: 0, slam: 0, dashHit: new Set(),
@@ -719,4 +729,64 @@ export class Game {
     if (target.attackT > 0 && tDist < 2 && f.onGround && Math.random() < 0.25 * skill) inp.jump = true;
     return inp;
   }
+}
+
+// ---------- playing together: the host's game is the real one, friends copy it ----------
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 'dmg', 'lives', 'attackT', 'specialT', 'slam', 'hitstun', 'frozen', 'invuln', 'flash', 'giant', 'fast', 'walk', 'kos', 'falls', 'specialCd'] as const;
+type NumField = (typeof FIELDS)[number];
+
+export interface Snap {
+  t: number; cd: number; ring: number; nc: number; over: boolean; win: number;
+  f: number[][]; // FIELDS, then flags (out, dead, onGround, human)
+  b: string; // every block's state
+  mb: number[][]; // shaking or falling blocks: [index, y, t, spin]
+  s: Projectile[];
+  c: Crate[];
+}
+
+export function snapGame(g: Game): Snap {
+  return {
+    t: r2(g.time), cd: r2(g.countdown), ring: g.ring, nc: r2(g.nextCrumble), over: g.over, win: g.winner,
+    f: g.fighters.map((f) => [...FIELDS.map((k) => r2(f[k] as number)), (f.out ? 1 : 0) | (f.dead ? 2 : 0) | (f.onGround ? 4 : 0) | (f.human ? 8 : 0)]),
+    b: g.blocks.map((b) => b.state).join(''),
+    mb: g.blocks.flatMap((b, n) => (b.state === 1 || b.state === 2 ? [[n, r2(b.y), r2(b.t), r2(b.spin)]] : [])),
+    s: g.shots.map((s) => ({ ...s, x: r2(s.x), y: r2(s.y), z: r2(s.z) })),
+    c: g.crates.map((c) => ({ ...c, x: r2(c.x), y: r2(c.y), z: r2(c.z) })),
+  };
+}
+
+export function applySnap(g: Game, s: Snap) {
+  g.time = s.t; g.countdown = s.cd; g.ring = s.ring; g.nextCrumble = s.nc; g.over = s.over; g.winner = s.win;
+  s.f.forEach((row, i) => {
+    const f = g.fighters[i];
+    if (!f) return;
+    FIELDS.forEach((k, j) => { (f[k as NumField] as number) = row[j]; });
+    const fl = row[FIELDS.length];
+    f.out = !!(fl & 1); f.dead = !!(fl & 2); f.onGround = !!(fl & 4); f.human = !!(fl & 8);
+  });
+  for (let n = 0; n < g.blocks.length; n++) {
+    const b = g.blocks[n];
+    b.state = Number(s.b[n]) as Block['state'];
+    if (b.state === 0) b.y = 0;
+  }
+  for (const [n, y, t, spin] of s.mb) {
+    const b = g.blocks[n];
+    if (b) { b.y = y; b.t = t; b.spin = spin; }
+  }
+  g.shots = s.s;
+  g.crates = s.c;
+}
+
+/** Between snapshots a friend keeps things moving so it looks smooth. */
+export function coast(g: Game, dt: number) {
+  for (const f of g.fighters) {
+    if (f.dead || f.out) continue;
+    f.x += f.vx * dt; f.z += f.vz * dt;
+    if (!f.onGround) f.y += f.vy * dt;
+    for (const k of ['attackT', 'specialT', 'hitstun', 'frozen', 'invuln', 'flash', 'specialCd'] as const) f[k] = Math.max(0, f[k] - dt);
+    if (f.onGround && Math.hypot(f.vx, f.vz) > 0.8) f.walk += dt * f.def.speed * 2.2;
+  }
+  for (const s of g.shots) { s.x += s.vx * dt; s.z += s.vz * dt; }
 }
