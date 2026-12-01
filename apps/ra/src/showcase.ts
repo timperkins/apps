@@ -5,7 +5,7 @@ import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
 import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
-import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, drawFlame, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
+import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
 import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/stack';
 import { DERRICK, TECH } from './v2/tech';
 import { DOOR_S, clipDoorway, doorOf, drawDoor } from './v2/doors';
@@ -1645,13 +1645,7 @@ function buildingFight(kind: BuildingKind, b: V2BuildingArt, st: BuildingStates,
     if (g) s.blit(g[dirIndex(a, DIRS)], b.fx[0].x, b.fx[0].y, b.fx[0].z);
     if (kind === 'radar') s.blit(dish[2], b.fx[0].x, b.fx[0].y, b.fx[0].z - 3);
   };
-  const flames = (s: Scene, pts: V2BuildingArt['fx'], t: number, dt: number, h: number) => {
-    for (const [i, p] of pts.entries()) {
-      const [sx, sy] = toScreen(p.x, p.y, p.z);
-      if (h > 0) drawFlame(s.c, sx, sy, h, t + i * 0.37, i + 11);
-      if (Math.random() < dt * 2.5) s.fx.smoke(sx, sy - 3, true, 1.5);
-    }
-  };
+
   if (kind === 'tower' || kind === 'pillbox' || kind === 'prism' || kind === 'aa') {
     const p = b.fx[0];
     const far = 20;
@@ -1720,8 +1714,7 @@ function buildingFight(kind: BuildingKind, b: V2BuildingArt, st: BuildingStates,
       }
       s.blit(st.ruin.spr, 0, 0, 0);
       const since = k - 4.45;
-      if (since < 6) flames(s, st.ruin.fx, t, dt, 4 * (1 - since / 7));
-      else for (const p of st.ruin.fx) if (Math.random() < dt * 1.5) s.fx.smoke(...toScreen(p.x, p.y, p.z + 1), true, 2);
+      for (const p of st.ruin.fx) if (Math.random() < dt * (since < 6 ? 4 : 1.5)) s.fx.smoke(...toScreen(p.x, p.y, p.z + 1), true, 2);
     },
   });
   cells.push({

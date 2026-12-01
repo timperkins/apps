@@ -950,14 +950,13 @@ export class Fx {
     if (hp >= 0.75 || !spots.length) return;
     if (hp > DAMAGED) {
       if (Math.random() < dt * 4) this.smoke(spots[0][0], spots[0][1] - 1, Math.random() < 0.5, 2);
-      if (Math.random() < dt * 2) this.riser(spots[0][0], spots[0][1]);
+      if (Math.random() < dt * 0.3) this.riser(spots[0][0], spots[0][1]);
       return;
     }
     const bad = hp < 0.25;
     for (const [x, y] of spots) {
       if (Math.random() < dt * (bad ? 16 : 10)) this.smoke(x, y - 1, true, bad ? 4 : 3);
-      const n = Math.random() < dt * (bad ? 14 : 8) ? 1 : 0;
-      for (let i = 0; i < n; i++) this.riser(x, y);
+      if (Math.random() < dt * (bad ? 1.2 : 0.6)) this.riser(x, y);
     }
   }
 
