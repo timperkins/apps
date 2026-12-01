@@ -459,9 +459,6 @@ interface Ruin {
   y: number;
   states: BuildingStates;
   t: number;
-  // the fires burning over it after the big bang: where (from its middle,
-  // and height), how tall, and when each goes out (seconds after the bang)
-  flames: [number, number, number, number, number][];
 }
 
 // A destroyed vehicle's wreck burning where it stood: a few flames over a
@@ -2994,7 +2991,6 @@ export class IsoGame implements GameLike {
       else sum.tracks_loop += h;
     }
     for (const f of this.fires) if (f.t < BURN_WRECK) sum.fire_loop += at(f.x, f.y) * (1 - f.t / BURN_WRECK);
-    for (const r of this.ruins) if (r.t < BURN_RUIN) sum.fire_loop += at(r.x, r.y) * 1.5 * (1 - r.t / BURN_RUIN);
     for (const b of this.buildings) if (!b.dead && b.hp < 0.5) sum.fire_loop += at(b.x, b.y) * (0.5 - b.hp);
     // surf where the view has both land and water in it (looked at twice a second)
     if (this.time - this.surfT > 0.5 || this.time < this.surfT) {
@@ -7285,14 +7281,8 @@ export class IsoGame implements GameLike {
     this.quake(cx, cy, buildingQuake(rx, ry) * (power ? 1 : 0.6));
     for (let i = 0; i < (power ? 4 : 3); i++) this.sound(b.x, b.y, i ? 'explosion_small' : 'explosion_large', 1, { delay: i * 0.12, rate: 0.75 + Math.random() * 0.3 }, 8);
     const states = this.states(b.kind, b.f);
-    // fires over the ruin: on its smoking spots and scattered across it
-    const ruin = states.ruin;
-    const spots: [number, number, number][] = ruin.fx.map((p) => [p.x, p.y, p.z]);
-    const more = 4 + Math.round((ruin.rx + ruin.ry) / 5);
-    for (let i = 0; i < more; i++) spots.push([(Math.random() * 2 - 1) * ruin.rx * 0.7, (Math.random() * 2 - 1) * ruin.ry * 0.7, 1 + Math.random() * 2]);
-    const flames: Ruin['flames'] = spots.map(([x, y, z], i) => [x, y, z, (i < ruin.fx.length ? 7 : 4 + Math.random() * 3) * (power ? 1.3 : 1), BURN_RUIN * (0.55 + Math.random() * 0.45)]);
-    flames.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
-    this.ruins.push({ kind: b.kind, f: b.f, x: b.x, y: b.y, states, t: -BIG_BANG, flames });
+    // (the ruin only smokes afterwards: no fires on it)
+    this.ruins.push({ kind: b.kind, f: b.f, x: b.x, y: b.y, states, t: -BIG_BANG });
     if (b.f === this.me) {
       this.notice(`${BNAME[b.kind]} destroyed`);
       announce('building_lost');
@@ -7342,13 +7332,6 @@ export class IsoGame implements GameLike {
       return;
     }
     this.blit(r.states.ruin.spr, r.x, r.y, 0);
-    for (const [i, [x, y, z, h, end]] of r.flames.entries()) {
-      const k = 1 - r.t / end;
-      if (k <= 0) continue;
-      const flare = k ** 0.5 * (0.85 + 0.15 * Math.sin(this.time * 8 + i * 1.7));
-      const [sx, sy] = toScreen(r.x + x, r.y + y, z);
-      drawFlame(this.ctx, sx, sy, Math.max(0.8, h * flare), this.time + i * 0.41, i + 3);
-    }
   }
 
   // ---------- Rendering ----------

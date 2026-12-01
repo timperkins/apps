@@ -12,7 +12,7 @@ import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
 import { BUILDING_DESIGNS, BuildingKind, BuildingStates, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeBuildingStates, makeDish, makeFactionArt } from './v2/sprites';
-import { BIG_BANG, BOOM, BURN_RUIN, BURN_WRECK, Fx, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
+import { BIG_BANG, BOOM, BURN_WRECK, Fx, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 mountTestNav();
@@ -440,12 +440,7 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
   const fx = (s.fx = new Fx());
   const spots = () => st.damaged.fx.map((p) => s.at(p.x, p.y, p.z));
   const power = kind === 'power';
-  // fires over the ruin, as the game lights them: on its smoking spots and
-  // scattered across it (x, y, z, height, how long it burns)
   const ruin = st.ruin;
-  const flames: [number, number, number, number, number][] = ruin.fx.map((p) => [p.x, p.y, p.z, 7, BURN_RUIN * (0.55 + Math.random() * 0.45)]);
-  for (let i = 0, n = 4 + Math.round((ruin.rx + ruin.ry) / 5); i < n; i++) flames.push([(Math.random() * 2 - 1) * ruin.rx * 0.7, (Math.random() * 2 - 1) * ruin.ry * 0.7, 1 + Math.random() * 2, 4 + Math.random() * 3, BURN_RUIN * (0.55 + Math.random() * 0.45)]);
-  flames.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
   let last = 0;
   s.draws.push((s, t, dt) => {
     if (hurt !== 'destroyed') {
@@ -471,14 +466,7 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
       const [ox, oy] = s.at(0, 0, 10);
       fx.collapse(st.damaged.spr, sx, sy, ox, oy, b.rx + b.ry, (b.rx + b.ry) * 0.5, power ? 2.2 : 1);
     }
-    const since = k - DESTROY_AT - BIG_BANG;
     s.blit(ruin.spr, 0, 0);
-    for (const [i, [x, y, z, fh, end]] of flames.entries()) {
-      const q = 1 - since / end;
-      if (q <= 0) continue;
-      const [fx0, fy0] = s.at(x, y, z);
-      drawFlame(s.c, fx0, fy0, Math.max(0.8, fh * q ** 0.5 * (0.85 + 0.15 * Math.sin(t * 8 + i * 1.7))), t + i * 0.41, i + 3);
-    }
     for (const p of ruin.fx)
       if (Math.random() < dt * 3.5) {
         const [x, y] = s.at(p.x, p.y, p.z + 1);
