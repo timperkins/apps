@@ -1,7 +1,7 @@
 // The land: a long winding valley from Pebble Village to the Dark Wizard's Tower.
 // World coordinates: p = progress along the valley (tiles), x = sideways. Everything is worked out from p and x,
-// so nothing has to be stored and the 1,000-tile trip costs no memory.
-import { BOSSES, PLACES, SECRETS, WORLD_END, placeIndexAt, type Biome } from './data';
+// so nothing has to be stored and the trip costs no memory.
+import { ARENA_OFF, BOSSES, PLACES, SECRETS, WORLD_END, placeIndexAt, type Biome } from './data';
 
 export type Deco =
   | 'tree' | 'pine' | 'snowpine' | 'deadtree' | 'mushroom' | 'cactus' | 'rock' | 'icerock' | 'lavarock'
@@ -36,12 +36,12 @@ function noise1(v: number, s: number) {
 export const roadX = (p: number) => Math.sin(p / 23) * 3 + Math.sin(p / 57 + 1) * 2.5;
 export const halfWidth = (p: number) => 8.5 + noise1(p / 18, 3) * 4 + Math.sin(p / 31) * 1.5;
 
-/** Boss arena centers (one per boss), at their place's start + 20. */
-export const ARENA_R = 8.5;
+/** Boss arena centers (one per boss), at their place's start + ARENA_OFF. */
+export const ARENA_R = 7.5;
 export const arenas = PLACES.filter((pl) => pl.boss !== undefined).map((pl) => ({
   boss: pl.boss!,
-  p: pl.at + 20,
-  x: roadX(pl.at + 20),
+  p: pl.at + ARENA_OFF,
+  x: roadX(pl.at + ARENA_OFF),
   start: pl.at,
 }));
 export const arenaFor = (boss: number) => arenas.find((a) => a.boss === boss)!;

@@ -627,7 +627,7 @@ export class Game {
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     const c = this.center();
-    const cap = Math.min(16, 5 + Math.floor(c.p / 140)) + (this.players.length - 1) * 3;
+    const cap = Math.min(16, 5 + Math.floor(c.p / 35)) + (this.players.length - 1) * 3;
     this.spawnT = this.enemies.length < cap / 2 ? 0.7 : 1.6;
     if (this.enemies.length >= cap) return;
     for (let tries = 0; tries < 8; tries++) {
