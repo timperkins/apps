@@ -92,3 +92,14 @@
 .launcher.gray { background: linear-gradient(#6d7077, #4a4d53); }
 .launcher.gray .cabin { display: none; }
 .hub-bg.corner { position: fixed; left: 12px; bottom: 12px; z-index: 2; }
+
+/* O-coins counter (Booty Man's currency) on the game list. */
+.hub-top:has(.hub-ocoins) { justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hub-top-me { display: inline-flex; min-width: 0; }
+.hub-ocoins { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: #ffe3b0; font-weight: 800;
+  background: linear-gradient(90deg, rgba(255,154,31,.35), rgba(0,0,0,.25)); border: 2px solid #ff9a1f; padding: 4px 12px 4px 6px; border-radius: 99px; white-space: nowrap; }
+.hub-ocoins:hover { background: linear-gradient(90deg, rgba(255,154,31,.55), rgba(0,0,0,.35)); }
+.hub-ocoins b { font-size: 19px; color: #ffcf5a; }
+.hub-ocoins span { font-size: 12px; font-weight: 700; color: #ffd7a0; opacity: .85; }
+.hub-ocoins .ocoin { width: 26px; height: 26px; flex: none; }
+@media (max-width: 560px) { .hub-ocoins span { display: none; } }

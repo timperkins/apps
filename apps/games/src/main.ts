@@ -6,6 +6,7 @@ import type { GameEntry } from './games/types';
 import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
+import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -44,6 +45,10 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
+/** Tim's page: a visible O-coins counter before choosing a game. O-coins are earned in Booty Man. */
+const ocoinsPill = () => `<a class="hub-ocoins" href="#booty-man" title="${OCOIN_NAME} are earned in Booty Man. Spend them on special buffs there.">
+  ${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}<span>Get more in Booty Man ›</span></a>`;
+
 const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-q="${(g.title + ' ' + g.tagline).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
@@ -55,7 +60,7 @@ function launcher() {
   const board = cabinScreen();
   // No set order: the games come out shuffled every time, three to a row.
   board.innerHTML = `
-    <div class="hub-top">${topBar()}</div>
+    <div class="hub-top">${ocoinsPill()}<span class="hub-top-me">${topBar()}</span></div>
     <h1>Games by Owen</h1>
     <div class="hub-tools">
       <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
@@ -76,7 +81,7 @@ function launcher() {
   });
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
   refresh = () => {
-    board.querySelector('.hub-top')!.innerHTML = topBar();
+    board.querySelector('.hub-top')!.innerHTML = ocoinsPill() + `<span class="hub-top-me">${topBar()}</span>`;
   };
 }
 
