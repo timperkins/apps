@@ -11,8 +11,8 @@ import { mountTestNav } from './testnav';
 import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
-import { BUILDING_DESIGNS, BuildingKind, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeDish, makeFactionArt } from './v2/sprites';
-import { drawPuff, puffAlpha } from './v2/combat';
+import { BUILDING_DESIGNS, BuildingKind, BuildingStates, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeBuildingStates, makeDish, makeFactionArt } from './v2/sprites';
+import { BIG_BANG, BOOM, BURN_RUIN, BURN_WRECK, Fx, damageFlame, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 mountTestNav();
@@ -123,6 +123,10 @@ class Stage {
   t = Math.random() * 10;
   puffs: Puff[] = [];
   seen = false;
+  // the game's own fire and smoke (for the damage and explosion stages),
+  // and whether the speed picker slows this stage down
+  fx: Fx | null = null;
+  slow = false;
   draws: Draw[] = [];
   constructor(
     public cv: HTMLCanvasElement,
@@ -144,6 +148,7 @@ class Stage {
     this.puffs.push({ x, y, vx: 0, vy: 0, life: 0, max: 1, kind, size: 1.5, v: (Math.random() * 64) | 0, ...o });
   }
   paint(dt: number): void {
+    if (this.slow) dt *= speed;
     this.t += dt;
     const c = this.c;
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -165,6 +170,11 @@ class Stage {
         c.fillStyle = p.life < 0.2 ? '#fff6c8' : '#ffb347';
         c.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
       } else drawPuff(c, p.kind, p.x, p.y, p.size * 1.8, (p.kind === 'smoke' ? 0.65 : 0.6) * puffAlpha(k), k * 0.6, p.v);
+    }
+    if (this.fx) {
+      this.fx.step(dt);
+      this.fx.drawBelow(c);
+      this.fx.drawAbove(c);
     }
   }
 }
@@ -402,11 +412,216 @@ function baseScene(kind: BuildingKind, picked: DesignArt, label: string): HTMLEl
   return fig;
 }
 
+// ---------- Damage and explosions ----------
+// The picked building hurt (lightly, badly, burning) and blowing up, and a
+// tank blowing up, drawn with the game's own fire and smoke (v2/combat.ts),
+// so what shows here is what the game shows. A speed picker slows them down.
+
+let speed = 1;
+type Hurt = 'light' | 'damaged' | 'burning' | 'destroyed';
+const HURT_HP: Record<Exclude<Hurt, 'destroyed'>, number> = { light: 0.65, damaged: 0.45, burning: 0.15 };
+const DESTROY_LOOP = 12; // seconds: burning, the blasts, then the ruin burning
+const DESTROY_AT = 2; // when in the loop it goes
+
+function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt: Hurt, label: string, scale: number): HTMLElement {
+  const bb = boundsOf(b.spr);
+  const big = hurt === 'destroyed';
+  const side = big ? 56 : PAD + 6;
+  const room = big ? 110 : 70;
+  const w = Math.ceil(bb.x1 - bb.x0 + side * 2);
+  const h = Math.ceil(bb.y1 - bb.y0 + room + (big ? 18 : PAD));
+  const cv = document.createElement('canvas');
+  cv.width = w * ART;
+  cv.height = h * ART;
+  cv.style.width = `${w * scale}px`;
+  const s = new Stage(cv, grass(w, h, 7), side + b.spr.cx - bb.x0, room + b.spr.cy - bb.y0);
+  s.slow = true;
+  s.t = 0;
+  const fx = (s.fx = new Fx());
+  const spots = () => st.damaged.fx.map((p) => s.at(p.x, p.y, p.z));
+  const fires = (hp: number, t: number) => {
+    for (const [i, [x, y]] of spots().entries()) drawFlame(s.c, x, y, damageFlame(hp), t + i * 0.37, i + 11);
+  };
+  const power = kind === 'power';
+  // fires over the ruin, as the game lights them: on its smoking spots and
+  // scattered across it (x, y, z, height, how long it burns)
+  const ruin = st.ruin;
+  const flames: [number, number, number, number, number][] = ruin.fx.map((p) => [p.x, p.y, p.z, 7, BURN_RUIN * (0.55 + Math.random() * 0.45)]);
+  for (let i = 0, n = 4 + Math.round((ruin.rx + ruin.ry) / 5); i < n; i++) flames.push([(Math.random() * 2 - 1) * ruin.rx * 0.7, (Math.random() * 2 - 1) * ruin.ry * 0.7, 1 + Math.random() * 2, 4 + Math.random() * 3, BURN_RUIN * (0.55 + Math.random() * 0.45)]);
+  flames.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+  let last = 0;
+  s.draws.push((s, t, dt) => {
+    if (hurt !== 'destroyed') {
+      const hp = HURT_HP[hurt];
+      s.blit(hp <= 0.5 ? st.damaged.spr : b.spr, 0, 0);
+      if (hp <= 0.5) fires(hp, t);
+      fx.buildingDamage(hp, spots(), dt);
+      return;
+    }
+    const k = t % DESTROY_LOOP;
+    if (k < last) fx.clear();
+    const was = last;
+    last = k;
+    if (k < DESTROY_AT + BIG_BANG) {
+      // burning, then the blasts going off across it
+      s.blit(st.damaged.spr, 0, 0);
+      fires(0.15, t);
+      if (k < DESTROY_AT) fx.buildingDamage(0.15, spots(), dt);
+      else if (was < DESTROY_AT) razeLead(fx, (u, v, z) => s.at(u, v, z), b.rx, b.ry, power);
+      return;
+    }
+    if (was < DESTROY_AT + BIG_BANG) {
+      // the big bang
+      const [sx, sy] = s.at(0, 0, 0);
+      const [ox, oy] = s.at(0, 0, 10);
+      fx.collapse(st.damaged.spr, sx, sy, ox, oy, b.rx + b.ry, (b.rx + b.ry) * 0.5, power ? 2.2 : 1);
+    }
+    const since = k - DESTROY_AT - BIG_BANG;
+    s.blit(ruin.spr, 0, 0);
+    for (const [i, [x, y, z, fh, end]] of flames.entries()) {
+      const q = 1 - since / end;
+      if (q <= 0) continue;
+      const [fx0, fy0] = s.at(x, y, z);
+      drawFlame(s.c, fx0, fy0, Math.max(0.8, fh * q ** 0.5 * (0.85 + 0.15 * Math.sin(t * 8 + i * 1.7))), t + i * 0.41, i + 3);
+    }
+    for (const p of ruin.fx)
+      if (Math.random() < dt * 3.5) {
+        const [x, y] = s.at(p.x, p.y, p.z + 1);
+        fx.smoke(x, y, true, 2.6 + Math.random());
+      }
+  });
+  addStage(s);
+  return captioned(cv, label);
+}
+
+// A heavy tank, hurt and then blowing up, over and over: it smokes and
+// catches fire, goes up, and its wreck burns where it stood.
+const TANK_LOOP = 8;
+const TANK_AT = 2;
+function tankFigure(label: string, scale: number): HTMLElement {
+  const w = 150;
+  const h = 130;
+  const cv = document.createElement('canvas');
+  cv.width = w * ART;
+  cv.height = h * ART;
+  cv.style.width = `${w * scale}px`;
+  const s = new Stage(cv, grass(w, h, 9), 75, 98);
+  s.slow = true;
+  s.t = 0;
+  const fx = (s.fx = new Fx());
+  const art = ex.arts[0];
+  const a = Math.PI * 0.6;
+  const r = BOOM.heavy ?? 12;
+  // the wreck's fires, as the game lights them (x, y, height, how long)
+  const fw = 1.5 + r * 0.3;
+  const flames: [number, number, number, number][] = [];
+  for (let i = 0, n = 2 + Math.round(r / 4); i < n; i++) {
+    const an = Math.random() * Math.PI * 2;
+    const d = i ? Math.sqrt(Math.random()) * fw : 0;
+    flames.push([Math.cos(an) * d, Math.sin(an) * d, (i ? 3 + Math.random() * 2 : 5) + r * 0.12, BURN_WRECK * (i ? 0.5 + Math.random() * 0.5 : 1)]);
+  }
+  flames.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+  let last = 0;
+  s.draws.push((s, t, dt) => {
+    const k = t % TANK_LOOP;
+    if (k < last) fx.clear();
+    const was = last;
+    last = k;
+    const c = s.c;
+    if (k < TANK_AT) {
+      s.blit(art.heavyTank[dirIndex(a, DIRS)], 0, 0);
+      s.blit(art.heavyTurret[dirIndex(a, DIRS)], -Math.cos(a) * 1.2, -Math.sin(a) * 1.2);
+      const [x, y] = s.at(0, 0, 9);
+      fx.damageSmoke(0.2, x, y, dt, 3);
+      return;
+    }
+    if (was < TANK_AT) {
+      const [x, y] = s.at(0, 0, 4);
+      fx.wreck('heavy', [], x, y, s.at(0, 0, 0)[1]);
+    }
+    const since = k - TANK_AT;
+    const [gx, gy] = s.at(0, 0, 0);
+    c.fillStyle = 'rgba(20,16,12,0.45)';
+    c.beginPath();
+    c.ellipse(gx, gy, fw * 1.7 + 1.5, fw * 0.85 + 0.8, 0, 0, Math.PI * 2);
+    c.fill();
+    for (const [j, [dx, dy, fh, end]] of flames.entries()) {
+      const q = 1 - since / end;
+      if (q <= 0) continue;
+      const flare = Math.min(1, since * 4) * q ** 0.6 * (0.85 + 0.15 * Math.sin(t * 9 + j * 2.3));
+      const [x, y] = s.at(dx, dy, 0);
+      drawFlame(c, x, y, Math.max(0.8, fh * flare), t + j * 0.37, j);
+      if (Math.random() < dt * 3 * q) {
+        const [sx, sy] = s.at(dx, dy, fh * 0.8);
+        fx.smoke(sx, sy, true, 1.2 + fh * 0.3 * q);
+      }
+    }
+  });
+  addStage(s);
+  return captioned(cv, label);
+}
+
+function captioned(cv: HTMLCanvasElement, label: string): HTMLElement {
+  const fig = document.createElement('figure');
+  fig.append(cv);
+  const cap = document.createElement('figcaption');
+  cap.textContent = label;
+  fig.append(cap);
+  return fig;
+}
+
+function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement[] {
+  const st = makeBuildingStates(kind, factionOf(kind === 'derrick' ? NEUTRAL_F : 0));
+  const head = document.createElement('div');
+  head.className = 'head';
+  const p = document.createElement('p');
+  p.textContent = 'Hurt: smoke from three quarters health; fires and thick smoke from half. Destroyed: blasts across it, then one big fireball with smaller ones arcing out, small black fragments and a column of smoke. Tanks go up the same way.';
+  const sp = document.createElement('label');
+  sp.className = 'pick';
+  sp.textContent = 'Speed ';
+  const sel = document.createElement('select');
+  for (const [v, t] of [
+    [1, 'Normal'],
+    [0.5, 'Half'],
+    [0.25, 'Quarter'],
+    [0.1, 'Tenth'],
+  ] as const) {
+    const o = document.createElement('option');
+    o.value = String(v);
+    o.textContent = t;
+    sel.append(o);
+  }
+  sel.value = String(speed);
+  sel.addEventListener('change', () => {
+    speed = Number(sel.value);
+    // start them all over, to watch from the beginning
+    for (const s of stages)
+      if (s.slow) {
+        s.t = 0;
+        s.fx?.clear();
+      }
+  });
+  sp.append(sel);
+  head.append(p, sp);
+  const strip = document.createElement('div');
+  strip.className = 'strip';
+  strip.append(
+    damageFigure(kind, b, st, 'light', 'Light damage', scale),
+    damageFigure(kind, b, st, 'damaged', 'Damaged', scale),
+    damageFigure(kind, b, st, 'burning', 'Burning', scale),
+  );
+  const strip2 = document.createElement('div');
+  strip2.className = 'strip';
+  strip2.append(damageFigure(kind, b, st, 'destroyed', 'Destroyed (loops)', scale), tankFigure('Heavy tank destroyed (loops)', scale));
+  return [head, strip, strip2];
+}
+
 // ---------- The page ----------
 
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const pick = document.querySelector<HTMLSelectElement>('#pick')!;
 const focus = document.querySelector<HTMLElement>('#focus')!;
+const damage = document.querySelector<HTMLElement>('#damage')!;
 const sceneOld = document.querySelector<HTMLElement>('#sceneOld')!;
 const sceneNew = document.querySelector<HTMLElement>('#sceneNew')!;
 const later = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -432,6 +647,7 @@ async function show(kind: BuildingKind): Promise<void> {
   status.textContent = 'Drawing…';
   clearStages();
   focus.replaceChildren();
+  damage.replaceChildren();
   sceneOld.replaceChildren();
   sceneNew.replaceChildren();
   await later();
@@ -454,6 +670,9 @@ async function show(kind: BuildingKind): Promise<void> {
   else if (kind === 'derrick') strip.append(figure(kind, currentOf(kind), NEUTRAL_F, 'Nobody’s', 5, big()), figure(kind, currentOf(kind, 1), 1, 'Captured', 5, big()));
   else strip.append(figure(kind, currentOf(kind), 0, 'Yours', 5, big()), figure(kind, currentOf(kind, 1), 1, 'Enemy', 5, big()));
   focus.append(head, strip);
+  // hurt and blowing up (as the game draws it now)
+  await later();
+  damage.append(...damageRow(kind, currentOf(kind), big()));
   // and in a base, as it would stand in the game
   sceneOld.replaceChildren(baseScene(kind, currentOf(kind, 0), neu ? 'Current' : 'In a base'));
   if (neu) {

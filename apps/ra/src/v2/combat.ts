@@ -394,7 +394,7 @@ export function makeShot(kind: ShotKind, from: [number, number, number], to: [nu
 
 // ---------- Effects, in screen pixels ----------
 
-type PKind = 'smoke' | 'soot' | 'spark' | 'ember' | 'dust' | 'debris' | 'mote';
+type PKind = 'smoke' | 'soot' | 'spark' | 'ember' | 'dust' | 'debris' | 'mote' | 'flare' | 'frag';
 interface P {
   x: number;
   y: number;
@@ -406,6 +406,19 @@ interface P {
   size: number;
   g: number; // gravity
   v: number; // which puff texture
+  floor?: number; // where it lands and lies (a fragment)
+  trail?: number; // seconds to its next puff of smoke (a flare)
+}
+interface Plume {
+  x: number;
+  y: number;
+  t: number;
+  dur: number;
+  rate: number;
+  size: number;
+  w: number;
+  rise?: number; // a blast's column of smoke: how high its head climbs...
+  riseT?: number; // ...in how long
 }
 interface Boom {
   x: number;
@@ -466,67 +479,198 @@ interface Flash {
   r: number;
 }
 
-const FIRE: RGB[] = [
-  [255, 250, 226],
-  [255, 230, 120],
-  [255, 176, 58],
-  [236, 106, 36],
-  [176, 52, 26],
-  [96, 30, 20],
-];
-const rgb = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+// ---------- Fire, in art pixels ----------
+// Fireballs and flames are worked out one art pixel at a time into a scratch
+// canvas and drawn in one go: the game's pixel grid, but with many shades of
+// fire, dithered into each other (an ordered 4x4 pattern) so there are no
+// hard bands, and ragged, dithered edges rather than blocky ones.
 
-// A pixel-art fireball r map pixels across at time k (0 at the bang, 1 when
-// it has gone to smoke), drawn in half pixels. It flares white-hot, swells
-// into lumpy orange and red, then darkens and lifts away as smoke.
-export function drawBoom(c: CanvasRenderingContext2D, x: number, y: number, r: number, k: number, seed: number): void {
-  if (k < 0 || k >= 1) return;
-  const grow = 1 - (1 - Math.min(1, k * 2.6)) ** 3;
-  const R = r * (0.35 + 0.65 * grow);
-  const lift = k * r * 0.55;
-  const frame = Math.floor(k * 14); // flickers at a steady pixel-art rate
-  const cy = y - lift;
-  const step = 0.5;
-  for (let dy = -R; dy <= R * 0.8; dy += step)
-    for (let dx = -R * 1.15; dx <= R * 1.15; dx += step) {
-      const nx = dx / 1.15;
-      const ny = dy < 0 ? dy : dy * 1.25;
-      const n = vnoise((dx + 40) / 2.2, (dy + 40) / 2.2 + frame * 0.7, seed) - 0.5;
-      const d = Math.hypot(nx, ny) / R + n * 0.55;
-      if (d > 1) continue;
-      const heat = (1 - d) * 1.6 - k * 1.9 + (dy < 0 ? 0.1 : 0);
-      let col: string;
-      if (heat > 1.05) col = rgb(FIRE[0]);
-      else if (heat > 0.8) col = rgb(FIRE[1]);
-      else if (heat > 0.55) col = rgb(FIRE[2]);
-      else if (heat > 0.3) col = rgb(FIRE[3]);
-      else if (heat > 0.08) col = rgb(FIRE[4]);
-      else if (heat > -0.15) col = rgb(FIRE[5], 0.95);
-      else {
-        const a = 0.75 * (1 - k) * Math.min(1, 1 - d + 0.3);
-        if (a < 0.08) continue;
-        col = `rgba(${52 + (n > 0 ? 10 : 0)},${46 + (n > 0 ? 8 : 0)},${42},${a})`;
-      }
-      c.fillStyle = col;
-      c.fillRect(Math.round((x + dx) * 2) / 2, Math.round((cy + dy) * 2) / 2, step, step);
-    }
+// Fire from coolest (a dull red going to smoke) to hottest (white).
+const HEAT: RGB[] = [
+  [74, 26, 18],
+  [124, 36, 20],
+  [176, 54, 24],
+  [220, 88, 30],
+  [246, 128, 40],
+  [255, 170, 60],
+  [255, 208, 104],
+  [255, 236, 168],
+  [255, 251, 232],
+];
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
+// The fire color for heat h (0..1) at art pixel (x, y), dithered between shades.
+function heatAt(h: number, x: number, y: number): RGB {
+  const f = Math.max(0, Math.min(1, h)) * (HEAT.length - 1);
+  const i = Math.floor(f);
+  return HEAT[Math.min(HEAT.length - 1, f - i > bayer(x, y) ? i + 1 : i)];
 }
 
-// A little flickering flame, h map pixels tall, its foot at (x, y).
-export function drawFlame(c: CanvasRenderingContext2D, x: number, y: number, h: number, t: number, seed: number): void {
-  const fr = Math.floor(t * 12);
-  const w = Math.max(2, h * 0.7);
-  for (let i = 0; i < w * 2; i++) {
-    const dx = i / 2 - w / 2;
-    const edge = 1 - Math.abs(dx) / (w / 2 + 0.25);
-    const top = h * edge * (0.55 + 0.6 * hash2(i, fr, seed));
-    for (let j = 0; j < top * 2; j++) {
-      const k = j / 2 / Math.max(0.5, top);
-      const col = k > 0.75 ? FIRE[4] : k > 0.5 ? FIRE[3] : k > 0.25 || Math.abs(dx) > w * 0.25 ? FIRE[2] : FIRE[1];
-      c.fillStyle = rgb(col, k > 0.85 ? 0.7 : 1);
-      c.fillRect(Math.round((x + dx) * 2) / 2, Math.round((y - j / 2) * 2) / 2 - 0.5, 0.5, 0.5);
-    }
+let scratch: HTMLCanvasElement | null = null;
+const imgCache = new Map<number, ImageData>();
+// Paint a box w by h map pixels with its top left at (x, y), one art pixel at
+// a time: px(i, j, mx, my) gives each art pixel's color and opacity (0..255)
+// from its place in the box (i, j) and on the map (mx, my), or null to leave it.
+function paintPixels(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, px: (i: number, j: number, mx: number, my: number) => [number, number, number, number] | null): void {
+  const X = Math.round(x * ART);
+  const Y = Math.round(y * ART);
+  const W = Math.max(1, Math.ceil(w * ART));
+  const H = Math.max(1, Math.ceil(h * ART));
+  if (W * H > 600 * 600) return;
+  if (!scratch) scratch = document.createElement('canvas');
+  if (scratch.width < W || scratch.height < H) {
+    scratch.width = Math.max(scratch.width, W);
+    scratch.height = Math.max(scratch.height, H);
   }
+  const key = W * 4096 + H;
+  let img = imgCache.get(key);
+  if (!img) {
+    if (imgCache.size > 64) imgCache.clear();
+    img = new ImageData(W, H);
+    imgCache.set(key, img);
+  }
+  const d = img.data;
+  d.fill(0);
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const col = px(X + i, Y + j, (X + i + 0.5) / ART, (Y + j + 0.5) / ART);
+      if (!col) continue;
+      const o = (j * W + i) * 4;
+      d[o] = col[0];
+      d[o + 1] = col[1];
+      d[o + 2] = col[2];
+      d[o + 3] = col[3];
+    }
+  const g = scratch.getContext('2d')!;
+  g.putImageData(img, 0, 0);
+  const smooth = c.imageSmoothingEnabled;
+  c.imageSmoothingEnabled = false;
+  c.drawImage(scratch, 0, 0, W, H, X / ART, Y / ART, W / ART, H / ART);
+  c.imageSmoothingEnabled = smooth;
+}
+
+// A soft warm light thrown round a fire or blast (r map pixels), added over
+// what is under it.
+function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, a: number): void {
+  if (a <= 0.01 || r <= 0) return;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,170,70,${a})`);
+  g.addColorStop(0.45, `rgba(240,100,30,${a * 0.45})`);
+  g.addColorStop(1, 'rgba(200,60,20,0)');
+  c.fillStyle = g;
+  c.fillRect(x - r, y - r, r * 2, r * 2);
+  c.restore();
+}
+
+// A fireball r map pixels across at time k (0 at the bang, 1 when it has gone
+// to smoke). It is a cluster of billowing lobes, each with its own swirl: it
+// flares white-hot, swells quickly into rolling yellow and orange, then the
+// fire sinks into its heart while the outside turns to dark smoke and the
+// whole thing lifts away.
+export function drawBoom(c: CanvasRenderingContext2D, x: number, y: number, r: number, k: number, seed: number): void {
+  if (k < 0 || k >= 1) return;
+  const grow = 1 - (1 - Math.min(1, k * 3.2)) ** 3;
+  const R = r * (0.32 + 0.68 * grow) * (1 + k * 0.25);
+  const lift = k * k * r * 0.8;
+  // the lobes: offsets from the middle, sizes, and how fast each rises
+  const N = r > 12 ? 7 : r > 5 ? 5 : 3;
+  const lobes: [number, number, number][] = [];
+  for (let i = 0; i < N; i++) {
+    const a = hash2(i, 1, seed) * Math.PI * 2;
+    const dd = i ? 0.3 + hash2(i, 2, seed) * 0.4 : 0;
+    const rise = (0.3 + hash2(i, 3, seed) * 0.9) * k * r * 0.45;
+    lobes.push([Math.cos(a) * dd * R, Math.sin(a) * dd * R * 0.75 - rise - (i ? R * 0.1 : 0), R * (i ? 0.48 + hash2(i, 4, seed) * 0.22 : 0.7)]);
+  }
+  let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+  for (const [lx, ly, lr] of lobes) {
+    x0 = Math.min(x0, lx - lr * 1.3);
+    x1 = Math.max(x1, lx + lr * 1.3);
+    y0 = Math.min(y0, ly - lr * 1.3);
+    y1 = Math.max(y1, ly + lr * 1.3);
+  }
+  const cy = y - lift;
+  const sc = Math.max(1.2, R * 0.3); // swirl size
+  const roll = k * 3; // the swirls roll upwards as it goes
+  const fadeSmoke = (1 - k) ** 0.7;
+  // the light it throws, strongest at the bang
+  glow(c, x, y - r * 0.2, r * 2.2, 0.5 * Math.max(0, 1 - k * 2.2));
+  paintPixels(c, x + x0, cy + y0, x1 - x0, y1 - y0, (ix, iy, mx, my) => {
+    const px = mx - x;
+    const py = my - cy;
+    let dens = -1;
+    for (const [lx, ly, lr] of lobes) {
+      const d = 1 - Math.hypot(px - lx, (py - ly) * 1.08) / lr;
+      if (d > dens) dens = d;
+    }
+    if (dens < -0.45) return null;
+    const n1 = vnoise(px / sc + 50, py / sc + roll + 50, seed);
+    const n2 = vnoise(px / (sc * 0.45) + 90, py / (sc * 0.45) + roll * 2 + 90, seed + 1);
+    const d = dens + (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.3;
+    if (d <= 0) return null;
+    // a ragged, dithered edge
+    if (d < 0.14 && bayer(ix, iy) > d / 0.14) return null;
+    // (heat follows the body of the lobes more than the swirls, so the heart
+    // stays solid fire and smoke gathers round the outside)
+    const body = dens + (n1 - 0.5) * 0.25;
+    const heat = body * 1.6 + 0.45 - k * 1.75 - (py < 0 ? (-py / R) * 0.3 * k : 0) + (k < 0.06 ? 0.8 : 0) + (n2 - 0.5) * 0.2;
+    // (as it burns out, the dull red edge of the fire turns to smoke)
+    if (heat > 0.06 + k * 0.4) {
+      const col = heatAt(heat - k * 0.3, ix, iy);
+      return [col[0], col[1], col[2], 255];
+    }
+    // smoke: dark and sooty, lit warm where the fire is just under it
+    const a = Math.min(1, d * 2.6) * fadeSmoke * 235;
+    if (a < 14) return null;
+    const warm = Math.max(0, Math.min(1, (heat + 0.35) / 0.4));
+    const lit = (n2 - 0.5) * 22 + (py < 0 ? 6 : -6);
+    return [46 + warm * 70 + lit, 40 + warm * 26 + lit, 36 + warm * 8 + lit, a];
+  });
+}
+
+// A flickering flame, h map pixels tall, its foot at (x, y): a tongue of fire
+// that licks upwards and breaks into wisps at the top, yellow-white at its
+// root, orange, then dull red at the tips, with a warm glow round it.
+export function drawFlame(c: CanvasRenderingContext2D, x: number, y: number, h: number, t: number, seed: number): void {
+  if (h <= 0.3) return;
+  const w = Math.max(1.6, h * 0.42);
+  glow(c, x, y - h * 0.4, h * 1.3, 0.22);
+  const sc = Math.max(0.7, h * 0.22);
+  paintPixels(c, x - w * 1.3, y - h * 1.25, w * 2.6, h * 1.25 + 0.5, (ix, iy, mx, my) => {
+    const dx = mx - x;
+    const up = y - my;
+    const q = Math.max(0, up / h);
+    if (q > 1.25) return null;
+    // wide at the root, narrowing to a point; swaying a little
+    const sway = (vnoise(t * 2.2, seed, seed + 3) - 0.5) * w * 0.5 * q;
+    const hw = w * (q < 0.12 ? 0.75 + q * 2 : (1 - Math.min(1, q)) ** 0.65) + 0.25;
+    const n = vnoise((dx - sway) / sc + seed * 7.1, (up - t * h * 2.2) / (sc * 1.4), seed);
+    const d = 1 - Math.abs(dx - sway) / hw + (n - 0.5) * 1.1 - Math.max(0, q - 0.8) * 2.5;
+    if (d <= 0) return null;
+    if (d < 0.18 && bayer(ix, iy) > d / 0.18) return null;
+    const heat = d * 0.75 + (1 - q) * 0.6 - 0.12;
+    if (heat < 0.05) return [96, 34, 22, 150];
+    const col = heatAt(heat, ix, iy);
+    return [col[0], col[1], col[2], 255];
+  });
+}
+
+// A burning ball of fuel thrown out of a blast, rr map pixels across, at
+// time k of its life: white-hot, then orange, then dull red as it burns out.
+function drawFlare(c: CanvasRenderingContext2D, x: number, y: number, rr: number, k: number, seed: number): void {
+  const R = rr * (1 - k * 0.55);
+  if (R < 0.3) return;
+  const hot = 1 - k;
+  if (k < 0.5) glow(c, x, y, R * 3, 0.2 * (1 - k * 2));
+  paintPixels(c, x - R - 0.5, y - R - 0.5, R * 2 + 1, R * 2 + 1, (ix, iy, mx, my) => {
+    const n = vnoise(mx * 1.3 + seed, my * 1.3 + k * 8, seed);
+    const d = 1 - Math.hypot(mx - x, my - y) / R + (n - 0.5) * 0.5;
+    if (d <= 0) return null;
+    if (d < 0.2 && bayer(ix, iy) > d / 0.2) return null;
+    const col = heatAt(d * 0.9 + hot * 0.75 - 0.25, ix, iy);
+    return [col[0], col[1], col[2], 255];
+  });
 }
 
 // ---------- Soft puffs of smoke ----------
@@ -601,6 +745,21 @@ export function drawPuff(c: CanvasRenderingContext2D, kind: 'smoke' | 'soot' | '
   c.imageSmoothingEnabled = smooth;
 }
 
+// How tall the fires on a building hurt to hp burn (map pixels).
+export const damageFlame = (hp: number) => (hp < 0.25 ? 11 : 7);
+
+// The run of small blasts going off across a building as it is destroyed,
+// before its big bang (BIG_BANG seconds later). at(u, v, z) gives the screen
+// point of a spot on it, rx by ry its half size in world units.
+export const BIG_BANG = 0.45;
+export function razeLead(fx: Fx, at: (u: number, v: number, z: number) => [number, number], rx: number, ry: number, power = false): void {
+  const n = (power ? 12 : 7) + Math.round((rx + ry) / 5);
+  for (let i = 0; i < n; i++) {
+    const [sx, sy] = at((Math.random() * 2 - 1) * rx * 0.8, (Math.random() * 2 - 1) * ry * 0.8, 2 + Math.random() * 12);
+    fx.boom(sx, sy, 6 + Math.random() * 6, (i / n) * BIG_BANG * (power ? 0.9 : 1));
+  }
+}
+
 // How strong a puff is through its life k (0..1): it swells in quickly, then
 // thins away.
 export const puffAlpha = (k: number) => Math.min(1, k * 7) * (1 - k) ** 1.3;
@@ -623,9 +782,12 @@ export class Fx {
   private pieces: Piece[] = [];
   // columns of smoke rising from wrecks: `rate` puffs a second, thinning out
   // over `dur` seconds
-  private plumes: { x: number; y: number; t: number; dur: number; rate: number; size: number; w: number }[] = [];
+  private plumes: Plume[] = [];
+  // flames burning on something this frame (given again every frame they last)
+  private flames: { x: number; y: number; h: number; seed: number }[] = [];
 
   clear(): void {
+    this.flames = [];
     this.pieces = [];
     this.plumes = [];
     this.shots = [];
@@ -753,80 +915,152 @@ export class Fx {
     this.plumes.push({ x, y, t: 0, dur, rate, size, w });
   }
 
-  // A thick cloud of smoke rolling up over an area w by h pixels round (x, y).
-  billow(x: number, y: number, w: number, h: number, n: number, size: number): void {
+  // A thick cloud of smoke rolling up over an area w by h pixels round (x, y),
+  // each puff lasting about `life` seconds.
+  billow(x: number, y: number, w: number, h: number, n: number, size: number, life = 2.4): void {
     for (let i = 0; i < n; i++)
       this.p(x + (Math.random() - 0.5) * w, y + (Math.random() - 0.5) * h, i % 4 ? 'soot' : 'smoke', {
         vx: (Math.random() - 0.5) * 8,
         vy: -4 - Math.random() * 7,
-        max: 2.4 + Math.random() * 1.8,
+        max: life + Math.random() * life * 0.75,
         size: size * (0.7 + Math.random() * 0.6),
       });
   }
 
+  // A flame h pixels tall burning at screen point (x, y) this frame (call it
+  // every frame it burns): drawn over everything else.
+  flame(x: number, y: number, h: number, seed: number): void {
+    this.flames.push({ x, y, h, seed });
+  }
+
   // Smoke off a damaged vehicle, each frame, from screen point (x, y) at its
-  // top: wisps from two thirds health, thickening to a dark column near the end.
-  damageSmoke(hp: number, x: number, y: number, dt: number): void {
+  // top: wisps from two thirds health, thickening to a dark column near the
+  // end, when it catches fire.
+  damageSmoke(hp: number, x: number, y: number, dt: number, seed = 0): void {
     if (hp >= 0.66) return;
     const k = Math.min(1, (0.66 - hp) / 0.5); // 0 just hurt .. 1 nearly gone
-    if (Math.random() < dt * (4 + 18 * k)) this.smoke(x, y, k > 0.3 || Math.random() < 0.5, 1.2 + k * 1.8);
+    if (Math.random() < dt * (5 + 22 * k)) this.smoke(x, y, k > 0.25 || Math.random() < 0.5, 1.4 + k * 2.4);
+    if (hp < 0.33) {
+      this.flame(x, y + 1.5, 2.5 + (0.33 - hp) * 9, seed);
+      if (Math.random() < dt * 3) this.ember(x, y);
+    }
+  }
+
+  // A building hurt, each frame: thin smoke from one of its fire spots (screen
+  // points) from three quarters health; below half, thick black smoke pours
+  // from all of them, embers fly up, and (see damageFlame) fires burn there.
+  buildingDamage(hp: number, spots: [number, number][], dt: number): void {
+    if (hp >= 0.75 || !spots.length) return;
+    if (hp > DAMAGED) {
+      if (Math.random() < dt * 4) this.smoke(spots[0][0], spots[0][1] - 1, Math.random() < 0.5, 2);
+      return;
+    }
+    const bad = hp < 0.25;
+    for (const [x, y] of spots) {
+      if (Math.random() < dt * (bad ? 12 : 7)) this.smoke(x, y - damageFlame(hp) * 0.7, true, bad ? 3.4 : 2.6);
+      if (Math.random() < dt * (bad ? 4 : 2)) this.ember(x, y - 2);
+    }
+  }
+
+  // A big explosion at screen point (x, y), r map pixels across, over ground
+  // at gy: a central fireball (and a second lobe of it rising), smaller
+  // fireballs arcing out from the middle trailing smoke, a spray of small
+  // black fragments, and a tall column of smoke rolling up out of it.
+  blast(x: number, y: number, r: number, gy: number, big = 1): void {
+    this.boom(x, y, r);
+    this.boom(x + (Math.random() - 0.5) * r * 0.5, y - r * 0.35, r * 0.7, 0.12);
+    this.boom(x + (Math.random() - 0.5) * r * 0.8, y + r * 0.1, r * 0.5, 0.05);
+    const s = Math.sqrt(r / 10);
+    // fireballs thrown up and out, falling in arcs
+    const nf = Math.round((4 + r * 0.3) * Math.min(1.6, big));
+    for (let i = 0; i < nf; i++) {
+      const a = -Math.PI / 2 + ((i + Math.random()) / nf - 0.5) * 2.7;
+      const v = (34 + Math.random() * 36) * s;
+      this.p(x + Math.cos(a) * r * 0.15, y - r * 0.15, 'flare', {
+        vx: Math.cos(a) * v * 1.2,
+        vy: Math.sin(a) * v - 10 * s,
+        g: 75,
+        max: 0.9 + Math.random() * 0.8,
+        size: (1.2 + Math.random() * 1.1) * Math.min(2, s),
+        floor: gy + (Math.random() - 0.3) * r * 0.5,
+      });
+    }
+    // small black fragments
+    const nb = Math.round((10 + r * 1.1) * Math.min(2, big));
+    for (let i = 0; i < nb; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 3;
+      const v = (25 + Math.random() * 65) * s;
+      this.p(x + (Math.random() - 0.5) * r * 0.4, y - Math.random() * r * 0.3, 'frag', {
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 15 * s,
+        g: 130,
+        max: 1 + Math.random() * 1.2,
+        size: Math.random() < 0.25 ? 1 : 0.5,
+        floor: gy + (Math.random() - 0.3) * r * 0.6,
+      });
+    }
+    // sparks
+    for (let i = 0; i < 8 + r * 0.5; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const v = (40 + Math.random() * 50) * s;
+      this.p(x, y - r * 0.2, i % 2 ? 'ember' : 'spark', { vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 0.5 + Math.random() * 0.7, g: 80 });
+    }
+    // the smoke: a column climbing out of it, a cloud rolling round its foot,
+    // and dust kicked out along the ground
+    this.plumes.push({ x, y: y - r * 0.2, t: 0, dur: 1.4, riseT: 1.1, rise: r * 2.2, rate: 30 + r * 2.2 * big, size: 2.4 + r * 0.22, w: r * 0.55 });
+    this.billow(x, y - r * 0.1, r * 1.5, r * 0.6, Math.round(r * 1.6), 2.2 + r * 0.2, 3.2);
+    for (let i = 0; i < 6 + r * 0.4; i++) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      this.p(x + side * Math.random() * r * 0.4, gy - 1, 'dust', { vx: side * (14 + Math.random() * 22) * s, vy: -2 - Math.random() * 3, max: 1.2 + Math.random(), size: 1.6 + r * 0.08 });
+    }
   }
 
   // A unit is destroyed: it blows up, breaks into a few big chunks and leaves
-  // a column of smoke (tanks cook off in a string of explosions, the turret
-  // thrown high). parts are the sprites it is drawn with and the screen
-  // points they are drawn at, (ox, oy) is its middle and gy the ground under it.
+  // a column of smoke (tanks cook off in a string of explosions). parts are
+  // the sprites it is drawn with and the screen points they are drawn at
+  // (only soldiers are cut to pieces), (ox, oy) is its middle and gy the
+  // ground under it.
   wreck(kind: UnitKind, parts: [StackSprite, number, number][], ox: number, oy: number, gy: number): void {
     const foot = FOOT.has(kind);
     const tank = TANKS.has(kind);
     const r = BOOM[kind] ?? 3;
-    parts.forEach(([spr, px, py], i) => {
-      if (foot) this.shatter(spr, px, py, ox, oy, gy, 2, 13, 7);
-      else this.shatter(spr, px, py, ox, oy, gy, 3, 20 + r * 1.3 + (tank && i ? 16 : 0), i ? 7 : 16);
-    });
     if (foot) {
+      for (const [spr, px, py] of parts) this.shatter(spr, px, py, ox, oy, gy, 2, 13, 7);
       this.boom(ox, oy, 3);
       this.billow(ox, oy, 4, 2, 9, 1.8);
       return;
     }
-    this.boom(ox, oy, r);
-    this.boom(ox + (Math.random() - 0.5) * r, oy - r * 0.3, r * 0.6, 0.15);
+    this.blast(ox, oy, r * 1.5, gy, tank ? 1.2 : 1);
     if (tank) {
-      // it cooks off: more bangs round it, and a fountain of embers
+      // it cooks off: more bangs round it, each throwing out a fireball or two
       for (const [d, k] of [
-        [0.3, 0.55],
-        [0.5, 0.7],
-        [0.8, 0.5],
+        [0.35, 0.6],
+        [0.6, 0.75],
+        [0.95, 0.55],
       ])
         this.boom(ox + (Math.random() - 0.5) * r * 1.2, oy - Math.random() * r * 0.5, r * k, d);
-      for (let i = 0; i < 18; i++) {
-        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
-        const v = 30 + Math.random() * 40;
-        this.p(ox, oy, i % 2 ? 'ember' : 'spark', { vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 0.6 + Math.random() * 0.7, g: 70 });
-      }
     }
-    this.billow(ox, oy - r * 0.2, r * 1.6, r * 0.7, Math.round(r * 3), 2.4 + r * 0.22);
-    this.plume(ox, gy - 2, BURN_WRECK, tank ? 16 : 11, 1.8 + r * 0.14, r * 0.6);
+    this.plume(ox, gy - 2, BURN_WRECK, tank ? 18 : 12, 2.2 + r * 0.18, r * 0.6);
   }
 
-  // A building's big bang: it breaks into a few big chunks over its ruin and
-  // smoke rolls up over the whole of it. (sx, sy) is where its sprite is drawn,
-  // (ox, oy) where the pieces fly out from, w by h its size on screen.
-  // It breaks into small chunks; `big` scales the blast (a power plant's is
-  // far bigger than anything else's).
-  collapse(spr: StackSprite, sx: number, sy: number, ox: number, oy: number, w: number, h: number, big = 1): void {
-    this.shatter(spr, sx, sy, ox, oy, sy, 3, 48 * Math.sqrt(big), Math.round(110 * big));
-    // a cloud of smoke rolling up over all of it, and a second, darker one higher up
-    this.billow(ox, (oy + sy) / 2, w * 1.2, h * 1.2, Math.round((40 + w * 1.5) * big), 4.5 + big);
-    this.billow(ox, oy - h * 0.6, w * 0.9, h, Math.round((20 + w) * big), 6 + big * 1.5);
-    // a hot fountain of embers and sparks
-    for (let i = 0; i < 30 * big; i++) {
-      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2;
-      const v = (35 + Math.random() * 55) * Math.sqrt(big);
-      this.p(ox + (Math.random() - 0.5) * w * 0.5, oy, i % 2 ? 'ember' : 'spark', { vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 0.7 + Math.random() * 0.9, g: 70 });
+  // A building's big bang: smoke rolls up over the whole of it. (sx, sy) is
+  // where its sprite is drawn, (ox, oy) the middle of the blast, w by h its
+  // size on screen; `big` scales the blast (a power plant's is far bigger
+  // than anything else's). spr is no longer cut up (it goes up in fire and
+  // smoke, throwing out small fragments), but kept for callers.
+  collapse(_spr: StackSprite, sx: number, sy: number, ox: number, oy: number, w: number, h: number, big = 1): void {
+    const r = Math.min(56, w * 0.75 * Math.sqrt(big));
+    this.blast(ox, oy, r, sy, big * 1.5);
+    // more fireballs bursting round the edges
+    const n = 4 + Math.round(big * 2);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      this.boom(ox + Math.cos(a) * w * 0.4, oy + Math.sin(a) * h * 0.35 + h * 0.1, r * (0.35 + Math.random() * 0.2), 0.08 + Math.random() * 0.3);
     }
+    // a cloud of smoke rolling out over all of it, low down
+    this.billow(ox, (oy + sy) / 2, w * 1.3, h * 1.1, Math.round((30 + w) * big), 4.5 + big, 3.4);
     // smoke keeps pouring off the burning ruin while it burns (BURN_RUIN seconds)
-    this.plume(ox, sy - 2, BURN_RUIN, 26 * big, 3.6 + big * 0.6, w * 0.5);
+    this.plume(ox, sy - 2, BURN_RUIN, 26 * big, 4.2 + big * 0.6, w * 0.5);
   }
 
   // Fire splashing over what a flamethrower hits: a lick of flame, embers and soot.
@@ -894,16 +1128,37 @@ export class Fx {
         for (let i = 0; i < n; i++) {
           const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8;
           const v = (16 + Math.random() * 34) * Math.sqrt(b.r / 6);
-          this.p(b.x, b.y - b.r * 0.2, i % 5 ? 'spark' : 'debris', { vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 0.4 + Math.random() * 0.6, g: 110 });
+          this.p(b.x, b.y - b.r * 0.2, i % 4 ? 'spark' : 'frag', { vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: 0.4 + Math.random() * 0.6, g: 110, size: 0.5 });
         }
         for (let i = 0; i < Math.round(b.r * 0.6); i++)
-          this.p(b.x + (Math.random() - 0.5) * b.r, b.y - Math.random() * b.r * 0.5, 'soot', { vx: (Math.random() - 0.5) * 6, vy: -5 - Math.random() * 6, max: 1.8 + Math.random() * 1.4, size: 1.5 + b.r * 0.15 });
+          this.p(b.x + (Math.random() - 0.5) * b.r, b.y - Math.random() * b.r * 0.5, 'soot', { vx: (Math.random() - 0.5) * 6, vy: -5 - Math.random() * 6, max: 2 + Math.random() * 1.6, size: 1.5 + b.r * 0.2 });
       }
     }
     this.booms = this.booms.filter((b) => b.t < this.boomLen(b));
     for (const m of this.plumes) {
+      const was = m.t;
       m.t += dt;
       const k = 1 - m.t / m.dur;
+      if (m.rise) {
+        // a column of smoke shooting up out of a blast: puffs left behind
+        // all the way up as its head climbs, slowing near the top, where
+        // it rolls out into a wide, dark cap
+        const q = Math.min(1, m.t / m.riseT!);
+        const head = m.y - m.rise * (1 - (1 - q) ** 2.2);
+        const n = Math.random() < (m.rate * dt) % 1 ? Math.ceil(m.rate * dt) : Math.floor(m.rate * dt);
+        for (let i = 0; i < n; i++) {
+          const y = head + Math.random() * (m.y - head) * 0.35;
+          const wide = m.w * (0.6 + q * 0.7);
+          this.p(m.x + (Math.random() - 0.5) * wide, y, Math.random() < 0.85 ? 'soot' : 'smoke', {
+            vx: (Math.random() - 0.5) * 6 + 2,
+            vy: -3 - Math.random() * 4,
+            max: 3.6 + Math.random() * 2.4,
+            size: m.size * (0.7 + Math.random() * 0.6) * (0.6 + q * 0.6),
+          });
+        }
+        if (was < m.riseT! && m.t >= m.riseT!) this.billow(m.x, head, m.w * 2.6, m.w * 0.8, Math.round(m.w * 1.4), m.size * 1.2, 4.5);
+        continue;
+      }
       if (Math.random() < m.rate * dt * k)
         this.p(m.x + (Math.random() - 0.5) * m.w, m.y, Math.random() < 0.8 ? 'soot' : 'smoke', {
           vx: 2 + Math.random() * 4,
@@ -919,6 +1174,7 @@ export class Fx {
     this.tracers = this.tracers.filter((t) => t.t < 0.06);
     for (const b of this.beams) b.t += dt;
     this.beams = this.beams.filter((b) => b.t < BEAM_S);
+    this.flames = [];
     this.glows = this.glows.filter((g) => g.fresh);
     for (const g of this.glows) g.fresh = false;
     for (const p of this.ps) {
@@ -931,8 +1187,25 @@ export class Fx {
         // it slows as it rises and spreads
         p.vy *= 1 - dt * 0.35;
       }
-      if (p.kind === 'debris' || p.kind === 'spark') {
+      if (p.kind === 'debris' || p.kind === 'spark' || p.kind === 'frag') {
         p.vx *= 1 - dt * 1.5;
+      }
+      if (p.floor !== undefined && p.y >= p.floor && p.vy > 0) {
+        // landed: a little bounce, then it lies there
+        p.y = p.floor;
+        p.vy = p.vy > 30 ? -p.vy * 0.25 : 0;
+        p.vx *= 0.4;
+        if (!p.vy) p.g = 0;
+      }
+      if (p.kind === 'flare') {
+        p.vx *= 1 - dt * 0.8;
+        // a trail of smoke behind it as it flies, and the odd ember
+        const k = p.life / p.max;
+        if (k < 0.7 && (p.trail = (p.trail ?? 0) - dt) <= 0) {
+          p.trail = 0.05;
+          this.p(p.x, p.y, 'soot', { vx: (Math.random() - 0.5) * 3, vy: -2 - Math.random() * 3, max: 0.5 + Math.random() * 0.4, size: 0.5 + p.size * 0.45 });
+          if (Math.random() < 0.3) this.p(p.x, p.y, 'ember', { vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 6, max: 0.4 + Math.random() * 0.3, g: 20 });
+        }
       }
     }
     this.ps = this.ps.filter((p) => p.life < p.max);
@@ -954,7 +1227,7 @@ export class Fx {
   }
 
   private boomLen(b: Boom): number {
-    return 0.55 + b.r * 0.035;
+    return 0.6 + b.r * 0.05;
   }
 
   // Smoke and dust, under the fire.
@@ -1128,7 +1401,20 @@ export class Fx {
         c.fillRect(X, Y + 0.5, 0.5, 0.5);
       }
     }
+    for (const f of this.flames) drawFlame(c, f.x, f.y, f.h, this.clock, f.seed);
     for (const b of this.booms) drawBoom(c, b.x, b.y, b.r, b.t / this.boomLen(b), b.seed);
+    for (const p of this.ps) {
+      if (p.kind === 'flare') drawFlare(c, p.x, p.y, p.size, p.life / p.max, p.v);
+      else if (p.kind === 'frag') {
+        // a small black fragment, tumbling (now a fleck, now a sliver)
+        const k = p.life / p.max;
+        c.fillStyle = k < 0.12 ? '#5a3a24' : '#16120f';
+        const spin = Math.floor(p.life * 14 + p.v) % 3;
+        const w = p.size * (spin === 1 ? 2 : 1);
+        const h = p.size * (spin === 2 ? 2 : 1);
+        if (k < 0.85 || Math.floor(p.life * 20) % 2) c.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, Math.min(1.5, w), Math.min(1.5, h));
+      }
+    }
     for (const f of this.flashes) {
       const r = f.r * (f.t < 0.035 ? 1 : 0.6);
       c.fillStyle = 'rgba(255,214,110,0.55)';

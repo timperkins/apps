@@ -22,7 +22,7 @@ import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingO
 import { type OreGen, regrowField } from './ore';
 import { type UnitLine, type UnitVoice, announce, sayUnit } from '../voice';
 import { type Loop, type PlayOpts, type Sfx, level, play, ui } from '../sfx';
-import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, drawFlame, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './combat';
+import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, damageFlame, drawFlame, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
 import {
   BuildingKind,
   BuildingStates,
@@ -4550,7 +4550,7 @@ export class IsoGame implements GameLike {
       // damaged vehicles smoke, more the worse they are
       if (u.hp < 0.66 && !foot) {
         const [sx, sy] = toScreen(u.x, u.y, u.z + this.alt(u) + MID[u.kind] + 2);
-        this.fx.damageSmoke(u.hp, sx, sy, dt);
+        this.fx.damageSmoke(u.hp, sx, sy, dt, u.id);
       }
       if (u.moving || u.deploy || u.job || u.target) {
         u.home = u.pace = u.look = u.face = undefined;
@@ -4647,12 +4647,12 @@ export class IsoGame implements GameLike {
         b.gun += Math.sign(d) * Math.min(Math.abs(d), (b.target ? 2.6 : 1.4) * dt);
       }
       // a badly damaged building burns and smokes
-      if (b.hp <= DAMAGED)
-        for (const p of this.states(b.kind, b.f).damaged.fx)
-          if (Math.random() < dt * 2.5) {
-            const [sx, sy] = toScreen(b.x + p.x, b.y + p.y, p.z + 3);
-            this.fx.smoke(sx, sy, true, 1.5);
-          }
+      if (b.hp < 0.75 && b.rise >= 1)
+        this.fx.buildingDamage(
+          b.hp,
+          this.states(b.kind, b.f).damaged.fx.map((p) => toScreen(b.x + p.x, b.y + p.y, p.z)),
+          dt,
+        );
     }
     this.updateRuins(dt);
     this.updateFires(dt);
@@ -7280,22 +7280,8 @@ export class IsoGame implements GameLike {
     const { rx, ry } = b.art;
     // a power plant goes up far bigger than anything else
     const power = b.kind === 'power';
-    const n = (power ? 12 : 6) + Math.round((rx + ry) / 5);
-    for (let i = 0; i < n; i++) {
-      const [sx, sy] = toScreen(b.x + (Math.random() * 2 - 1) * rx * 0.8, b.y + (Math.random() * 2 - 1) * ry * 0.8, 2 + Math.random() * 12);
-      this.fx.boom(sx, sy, 6 + Math.random() * 6, i * (power ? 0.06 : 0.1));
-    }
+    razeLead(this.fx, (u, v, z) => toScreen(b.x + u, b.y + v, z), rx, ry, power);
     const [cx, cy] = toScreen(b.x, b.y, 8);
-    this.fx.boom(cx, cy, (rx + ry) * 0.7, 0.4);
-    if (power) {
-      // the cooling towers go: one huge fireball, then more bursting round it
-      this.fx.boom(cx, cy - 4, (rx + ry) * 1.3, 0.45);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const [sx, sy] = toScreen(b.x + Math.cos(a) * rx * 1.3, b.y + Math.sin(a) * ry * 1.3, 4 + Math.random() * 10);
-        this.fx.boom(sx, sy, 10 + Math.random() * 6, 0.6 + Math.random() * 0.5);
-      }
-    }
     this.quake(cx, cy, buildingQuake(rx, ry) * (power ? 1 : 0.6));
     for (let i = 0; i < (power ? 4 : 3); i++) this.sound(b.x, b.y, i ? 'explosion_small' : 'explosion_large', 1, { delay: i * 0.12, rate: 0.75 + Math.random() * 0.3 }, 8);
     const states = this.states(b.kind, b.f);
@@ -7306,7 +7292,7 @@ export class IsoGame implements GameLike {
     for (let i = 0; i < more; i++) spots.push([(Math.random() * 2 - 1) * ruin.rx * 0.7, (Math.random() * 2 - 1) * ruin.ry * 0.7, 1 + Math.random() * 2]);
     const flames: Ruin['flames'] = spots.map(([x, y, z], i) => [x, y, z, (i < ruin.fx.length ? 7 : 4 + Math.random() * 3) * (power ? 1.3 : 1), BURN_RUIN * (0.55 + Math.random() * 0.45)]);
     flames.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
-    this.ruins.push({ kind: b.kind, f: b.f, x: b.x, y: b.y, states, t: -0.45, flames });
+    this.ruins.push({ kind: b.kind, f: b.f, x: b.x, y: b.y, states, t: -BIG_BANG, flames });
     if (b.f === this.me) {
       this.notice(`${BNAME[b.kind]} destroyed`);
       announce('building_lost');
@@ -8133,7 +8119,7 @@ export class IsoGame implements GameLike {
     if (hurt)
       for (const [i, p] of hurt.fx.entries()) {
         const [x, y] = toScreen(b.x + p.x, b.y + p.y, p.z);
-        drawFlame(c, x, y, b.hp < 0.25 ? 5 : 3.5, this.time + i * 0.37, i + 11);
+        drawFlame(c, x, y, damageFlame(b.hp), this.time + i * 0.37, i + 11);
       }
     const f = factionOf(b.f);
     const fx = (i: number) => {
