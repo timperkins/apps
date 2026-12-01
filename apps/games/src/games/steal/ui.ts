@@ -24,7 +24,7 @@ const HELP = `
     <li>💀 Die and come back: for <b>5 minutes you’re slower</b> (slower each time you die), and for <b>5 seconds a beam of light</b> shows everyone where you are. Everything you carried is left where you fell. Steal it back!</li>
     <li>🤫 Somebody in this game secretly does <b>double damage</b>. You’ll find out who at the end…</li>
   </ul>
-  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>Esc</kbd> menu</p>`;
+  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>J</kbd> auto jump on/off · <kbd>Esc</kbd> menu</p>`;
 
 export function startGame(root: HTMLElement, match: Match): () => void {
   root.innerHTML = `
@@ -153,6 +153,35 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   let bannerT = 0;
   function banner(text: string, ms: number) { bannerEl.hidden = false; bannerEl.textContent = text; bannerT = performance.now() + ms; }
 
+  // ---------- auto jump (a setting, remembered on this device) ----------
+  let autoJump = false;
+  try { autoJump = localStorage.getItem('steal-autojump') === '1'; } catch { /* ignore */ }
+  const setAutoJump = (on: boolean) => {
+    autoJump = on;
+    try { localStorage.setItem('steal-autojump', on ? '1' : '0'); } catch { /* ignore */ }
+    toast(on ? '🦘 Auto jump is on: walk into a step and you hop up it.' : 'Auto jump is off.');
+    hintEl.classList.remove('warn');
+  };
+  const autoJumpBtn = () => `<button class="bw-btn ghost" data-a="autojump">🦘 Auto jump: <b>${autoJump ? 'On' : 'Off'}</b> <kbd>J</kbd></button>`;
+  const bindAutoJump = () => {
+    const b = panel.querySelector<HTMLElement>('[data-a="autojump"]');
+    if (b) b.onclick = () => { setAutoJump(!autoJump); b.innerHTML = `🦘 Auto jump: <b>${autoJump ? 'On' : 'Off'}</b> <kbd>J</kbd>`; };
+  };
+  /** Is there a one-block step right where we're walking, with room to stand on top? */
+  function stepAhead(fwd: number, side: number) {
+    if (!pb.ground || pb.water || pb.lava || (!fwd && !side)) return false;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    let mx = -sin * fwd + cos * side, mz = -cos * fwd - sin * side;
+    const m = Math.hypot(mx, mz) || 1; mx /= m; mz /= m;
+    const fy = Math.floor(pb.y + 0.01);
+    if (world.solid(Math.floor(pb.x), fy + 2, Math.floor(pb.z))) return false; // no room to jump
+    for (const off of [-0.25, 0, 0.25]) {
+      const x = Math.floor(pb.x + mx * 0.6 - mz * off), z = Math.floor(pb.z + mz * 0.6 + mx * off);
+      if (world.solid(x, fy, z) && !world.solid(x, fy + 1, z) && !world.solid(x, fy + 2, z)) return true;
+    }
+    return false;
+  }
+
   // ---------- input ----------
   const keys = new Set<string>();
   let locked = false;
@@ -206,6 +235,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (k === 'shift') { held = (held + 1) % HOTBAR; hudKey = ''; return; }
     if (k === 'e') { act({ t: 'eat' }); return; }
     if (k === 't') { act({ t: 'taunt' }); return; }
+    if (k === 'j') { setAutoJump(!autoJump); return; }
     if (k === 'q') { if (heldSlot()) act({ t: 'toss', s: held }); return; }
     if (k === ' ' || k === 'z') { e.preventDefault(); keys.add('jump'); return; }
     keys.add(k);
@@ -387,10 +417,10 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { save(); inp.blur(); } };
   }
   function openMenu() {
-    openPanel('menu', `${nameHtml()}${HELP}
+    openPanel('menu', `${nameHtml()}${autoJumpBtn()}${HELP}
       <button class="bw-btn" data-a="close">Keep playing</button>
       <button class="bw-btn ghost" data-a="leave">Leave the game</button>`, () => {
-      bindName();
+      bindName(); bindAutoJump();
       panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { panel.querySelector<HTMLInputElement>('.bw-name input')?.dispatchEvent(new Event('change')); closePanel(); };
       panel.querySelector<HTMLElement>('[data-a="leave"]')!.onclick = () => match.quit();
     });
@@ -566,7 +596,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
       if (keys.has('a') || keys.has('arrowleft')) side -= 1;
       if (keys.has('d') || keys.has('arrowright')) side += 1;
-      step(world, pb, dt, fwd, side, yaw, keys.has('jump') || touchJump, opts);
+      const hop = autoJump && !mine.out && !crouching() && stepAhead(fwd, side);
+      step(world, pb, dt, fwd, side, yaw, keys.has('jump') || touchJump || hop, opts);
     } else if (free) step(world, pb, dt, 0, 0, yaw, false, { ...opts, fly: 0 });
     if (free && pb.landed > 3.5 && playing()) act({ t: 'fall', d: +pb.landed.toFixed(1) });
     sendAcc += dt;
@@ -644,8 +675,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   $('[data-b="menu"]').onclick = () => openMenu();
   const onResize = () => ren.resize();
   window.addEventListener('resize', onResize);
-  openPanel('menu', `${nameHtml()}${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
-    bindName();
+  openPanel('menu', `${nameHtml()}${autoJumpBtn()}${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
+    bindName(); bindAutoJump();
     panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { panel.querySelector<HTMLInputElement>('.bw-name input')?.dispatchEvent(new Event('change')); unlockAudio(); closePanel(); };
   });
 
