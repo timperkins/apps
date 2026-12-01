@@ -78,13 +78,18 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     else if (slot === me) fromHost.push(m);
     else if (slot < 8) match.sendTo(slot, m);
   };
-  const sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel) : null;
-  const world = sim ? sim.w : new World(match.seed);
-  let ren: Renderer;
-  try { ren = new Renderer(canvas, world); }
+  let sim: Sim | null, world: World, ren: Renderer;
+  try {
+    sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel) : null;
+    world = sim ? sim.w : new World(match.seed);
+    ren = new Renderer(canvas, world);
+  }
   catch (err) {
     console.error(err);
-    $('.bw-loading').innerHTML = '<div style="text-align:center;padding:20px">Your device couldn’t start the 3D picture.<br><small>Close other tabs or games and try again.</small><br><br><button class="bw-btn" data-a="back">Back</button></div>';
+    const el = $('.bw-loading');
+    el.classList.add('bad');
+    el.innerHTML = `<div style="text-align:center;padding:20px;max-width:520px">😕 Bed Wars couldn’t start on this device.<br><small>Close other tabs or games, then reload the page and try again.</small><br><small class="bw-errtxt">${esc(String((err as Error)?.message ?? err))}</small><br><br><button class="bw-btn" data-a="reload">Reload</button> <button class="bw-btn ghost" data-a="back">Back</button></div>`;
+    $('.bw-loading [data-a="reload"]').onclick = () => location.reload();
     $('.bw-loading [data-a="back"]').onclick = () => match.quit();
     return () => { root.innerHTML = ''; };
   }

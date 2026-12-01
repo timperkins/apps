@@ -146,6 +146,16 @@ function limb(c: string, w: number, h: number, x: number, y: number, parent: THR
   return pivot;
 }
 
+/** A rounded rectangle path. (ctx.roundRect is missing on older iPads, Chromebooks and Firefox, and threw there.) */
+function roundedRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
 function textSprite(text: string, color = '#fff', bg = 'rgba(0,0,0,0.45)', scale = 0.5) {
   const cv = document.createElement('canvas');
   const c = cv.getContext('2d')!;
@@ -153,7 +163,7 @@ function textSprite(text: string, color = '#fff', bg = 'rgba(0,0,0,0.45)', scale
   const w = Math.ceil(c.measureText(text).width) + 24;
   cv.width = w; cv.height = 56;
   c.font = 'bold 40px system-ui, sans-serif';
-  c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, w, 56, 12); c.fill();
+  c.fillStyle = bg; roundedRect(c, 0, 0, w, 56, 12); c.fill();
   c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(text, 12, 30);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
