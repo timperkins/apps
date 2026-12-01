@@ -35,6 +35,13 @@ function cabinScreen(): HTMLElement {
   return app.querySelector<HTMLElement>('.board')!;
 }
 
+/** Owen's note to Remy, shown on the hub until 9 PM PT on Nov 30, 2026, then hidden automatically. */
+const NOTE_UNTIL = Date.parse('2026-12-01T05:00:00Z');
+const owenNote = () =>
+  Date.now() < NOTE_UNTIL
+    ? `<p style="margin:10px 0 14px;padding:10px 14px;border-radius:12px;background:#ffe3a0;color:#3a2416;font-size:18px;font-weight:600;line-height:1.35">💬 hi remy I got it on and yeah try it and the other games from Owen 11/30 4:00 time have a good time</p>`
+    : '';
+
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
@@ -57,6 +64,7 @@ function launcher() {
   board.innerHTML = `
     <div class="hub-top">${topBar()}</div>
     <h1>Games by Owen</h1>
+    ${owenNote()}
     <div class="hub-tools">
       <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
@@ -82,7 +90,9 @@ function launcher() {
 
 function firstPage() {
   document.title = 'Games by Owen';
-  welcome(cabinScreen());
+  const board = cabinScreen();
+  welcome(board);
+  board.querySelector('h1')?.insertAdjacentHTML('afterend', owenNote());
 }
 
 function profile() {
