@@ -12,7 +12,7 @@ import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
 import { BUILDING_DESIGNS, BuildingKind, BuildingStates, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeBuildingStates, makeDish, makeFactionArt } from './v2/sprites';
-import { BIG_BANG, BOOM, BURN_RUIN, BURN_WRECK, Fx, damageFlame, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
+import { BIG_BANG, BOOM, BURN_RUIN, BURN_WRECK, Fx, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 mountTestNav();
@@ -426,8 +426,8 @@ const DESTROY_AT = 2; // when in the loop it goes
 function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt: Hurt, label: string, scale: number): HTMLElement {
   const bb = boundsOf(b.spr);
   const big = hurt === 'destroyed';
-  const side = big ? 56 : PAD + 6;
-  const room = big ? 110 : 70;
+  const side = big ? 76 : PAD + 6;
+  const room = big ? 170 : 70;
   const w = Math.ceil(bb.x1 - bb.x0 + side * 2);
   const h = Math.ceil(bb.y1 - bb.y0 + room + (big ? 18 : PAD));
   const cv = document.createElement('canvas');
@@ -439,9 +439,6 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
   s.t = 0;
   const fx = (s.fx = new Fx());
   const spots = () => st.damaged.fx.map((p) => s.at(p.x, p.y, p.z));
-  const fires = (hp: number, t: number) => {
-    for (const [i, [x, y]] of spots().entries()) drawFlame(s.c, x, y, damageFlame(hp), t + i * 0.37, i + 11);
-  };
   const power = kind === 'power';
   // fires over the ruin, as the game lights them: on its smoking spots and
   // scattered across it (x, y, z, height, how long it burns)
@@ -454,7 +451,6 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
     if (hurt !== 'destroyed') {
       const hp = HURT_HP[hurt];
       s.blit(hp <= 0.5 ? st.damaged.spr : b.spr, 0, 0);
-      if (hp <= 0.5) fires(hp, t);
       fx.buildingDamage(hp, spots(), dt);
       return;
     }
@@ -465,7 +461,6 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
     if (k < DESTROY_AT + BIG_BANG) {
       // burning, then the blasts going off across it
       s.blit(st.damaged.spr, 0, 0);
-      fires(0.15, t);
       if (k < DESTROY_AT) fx.buildingDamage(0.15, spots(), dt);
       else if (was < DESTROY_AT) razeLead(fx, (u, v, z) => s.at(u, v, z), b.rx, b.ry, power);
       return;
@@ -575,7 +570,7 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
   const head = document.createElement('div');
   head.className = 'head';
   const p = document.createElement('p');
-  p.textContent = 'Hurt: smoke from three quarters health; fires and thick smoke from half. Destroyed: blasts across it, then one big fireball with smaller ones arcing out, small black fragments and a column of smoke. Tanks go up the same way.';
+  p.textContent = 'Hurt: smoke and rising embers from three quarters health, thick smoke and showers of embers from half. Destroyed: one massive fireball swallows it, with embers arcing out and landing round it, small black fragments and a column of smoke. Tanks go up the same way.';
   const sp = document.createElement('label');
   sp.className = 'pick';
   sp.textContent = 'Speed ';

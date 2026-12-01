@@ -745,9 +745,6 @@ export function drawPuff(c: CanvasRenderingContext2D, kind: 'smoke' | 'soot' | '
   c.imageSmoothingEnabled = smooth;
 }
 
-// How tall the fires on a building hurt to hp burn (map pixels).
-export const damageFlame = (hp: number) => (hp < 0.25 ? 11 : 7);
-
 // The run of small blasts going off across a building as it is destroyed,
 // before its big bang (BIG_BANG seconds later). at(u, v, z) gives the screen
 // point of a spot on it, rx by ry its half size in world units.
@@ -756,7 +753,7 @@ export function razeLead(fx: Fx, at: (u: number, v: number, z: number) => [numbe
   const n = (power ? 12 : 7) + Math.round((rx + ry) / 5);
   for (let i = 0; i < n; i++) {
     const [sx, sy] = at((Math.random() * 2 - 1) * rx * 0.8, (Math.random() * 2 - 1) * ry * 0.8, 2 + Math.random() * 12);
-    fx.boom(sx, sy, 6 + Math.random() * 6, (i / n) * BIG_BANG * (power ? 0.9 : 1));
+    fx.boom(sx, sy, 9 + Math.random() * 8, (i / n) * BIG_BANG * 0.8);
   }
 }
 
@@ -953,13 +950,27 @@ export class Fx {
     if (hp >= 0.75 || !spots.length) return;
     if (hp > DAMAGED) {
       if (Math.random() < dt * 4) this.smoke(spots[0][0], spots[0][1] - 1, Math.random() < 0.5, 2);
+      if (Math.random() < dt * 2) this.riser(spots[0][0], spots[0][1]);
       return;
     }
     const bad = hp < 0.25;
     for (const [x, y] of spots) {
-      if (Math.random() < dt * (bad ? 12 : 7)) this.smoke(x, y - damageFlame(hp) * 0.7, true, bad ? 3.4 : 2.6);
-      if (Math.random() < dt * (bad ? 4 : 2)) this.ember(x, y - 2);
+      if (Math.random() < dt * (bad ? 16 : 10)) this.smoke(x, y - 1, true, bad ? 4 : 3);
+      const n = Math.random() < dt * (bad ? 14 : 8) ? 1 : 0;
+      for (let i = 0; i < n; i++) this.riser(x, y);
     }
+  }
+
+  // A glowing ember floating up out of something burning at (x, y), drifting
+  // on the heat, yellow going orange and red as it cools.
+  private riser(x: number, y: number): void {
+    this.p(x + (Math.random() - 0.5) * 4, y - Math.random() * 2, 'ember', {
+      vx: (Math.random() - 0.5) * 8 + 2,
+      vy: -10 - Math.random() * 14,
+      max: 0.9 + Math.random() * 1.1,
+      g: 3,
+      size: Math.random() < 0.2 ? 2 : 1,
+    });
   }
 
   // A big explosion at screen point (x, y), r map pixels across, over ground
@@ -1049,13 +1060,30 @@ export class Fx {
   // than anything else's). spr is no longer cut up (it goes up in fire and
   // smoke, throwing out small fragments), but kept for callers.
   collapse(_spr: StackSprite, sx: number, sy: number, ox: number, oy: number, w: number, h: number, big = 1): void {
-    const r = Math.min(56, w * 0.75 * Math.sqrt(big));
-    this.blast(ox, oy, r, sy, big * 1.5);
-    // more fireballs bursting round the edges
-    const n = 4 + Math.round(big * 2);
+    // one massive fireball swallowing the whole of it at once
+    const r = Math.min(70, w * 1.1 * Math.sqrt(big));
+    this.blast(ox, oy, r, sy, big * 2);
+    // more fireballs over every corner of it, going off with the big one,
+    // so nothing of the building shows through
+    const n = 6 + Math.round(big * 2);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
-      this.boom(ox + Math.cos(a) * w * 0.4, oy + Math.sin(a) * h * 0.35 + h * 0.1, r * (0.35 + Math.random() * 0.2), 0.08 + Math.random() * 0.3);
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+      this.boom(ox + Math.cos(a) * w * 0.45, oy + Math.sin(a) * h * 0.4 + h * 0.15, r * (0.5 + Math.random() * 0.2), Math.random() * 0.08);
+    }
+    // a shower of embers flung out in arcs, many landing and glowing on the
+    // ground round it before they go out
+    const s = Math.sqrt(r / 10);
+    for (let i = 0; i < 70 * big; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.9;
+      const v = (20 + Math.random() * 42) * s;
+      this.p(ox + (Math.random() - 0.5) * w * 0.4, oy - Math.random() * h * 0.3, 'ember', {
+        vx: Math.cos(a) * v * 1.25,
+        vy: Math.sin(a) * v - 8 * s,
+        g: 85,
+        max: 2.8 + Math.random() * 2.4,
+        size: Math.random() < 0.3 ? 2 : 1,
+        floor: sy + (Math.random() - 0.35) * h * 1.6,
+      });
     }
     // a cloud of smoke rolling out over all of it, low down
     this.billow(ox, (oy + sy) / 2, w * 1.3, h * 1.1, Math.round((30 + w) * big), 4.5 + big, 3.4);
@@ -1431,8 +1459,10 @@ export class Fx {
         c.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, 0.5, 0.5);
       } else if (p.kind === 'ember') {
         const k = p.life / p.max;
-        c.fillStyle = k < 0.5 ? '#ffcf5a' : '#e0602c';
-        c.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, 0.5, 0.5);
+        if (k > 0.8 && Math.floor(p.life * 18 + p.v) % 3 === 0) continue;
+        c.fillStyle = k < 0.3 ? '#fff0a0' : k < 0.55 ? '#ffcf5a' : k < 0.8 ? '#f08a32' : '#c0401e';
+        const z = p.size > 1.5 && k < 0.7 ? 1 : 0.5;
+        c.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, z, z);
       } else if (p.kind === 'debris') {
         c.fillStyle = '#2a2622';
         c.fillRect(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, 1, 1);

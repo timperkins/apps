@@ -22,7 +22,7 @@ import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingO
 import { type OreGen, regrowField } from './ore';
 import { type UnitLine, type UnitVoice, announce, sayUnit } from '../voice';
 import { type Loop, type PlayOpts, type Sfx, level, play, ui } from '../sfx';
-import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, damageFlame, drawFlame, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
+import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawFlame, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
 import {
   BuildingKind,
   BuildingStates,
@@ -8116,11 +8116,6 @@ export class IsoGame implements GameLike {
     const door = b.door ? doorOf(b.kind) : null;
     if (door) drawDoor(c, door, b.x, b.y, b.door!);
     if (b.c4 !== undefined) this.drawCharge(b.x + b.art.rx * 0.8, b.y + b.art.ry, 3);
-    if (hurt)
-      for (const [i, p] of hurt.fx.entries()) {
-        const [x, y] = toScreen(b.x + p.x, b.y + p.y, p.z);
-        drawFlame(c, x, y, damageFlame(b.hp), this.time + i * 0.37, i + 11);
-      }
     const f = factionOf(b.f);
     const fx = (i: number) => {
       const p = b.art.fx[i];
