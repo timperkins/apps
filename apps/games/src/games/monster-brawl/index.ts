@@ -2,13 +2,16 @@
 // The menus, HUD, keyboard and touch controls live here. The rules are in game.ts and the 3D in render.ts.
 import './style.css';
 import type { GameModule } from '../types';
-import { Game, MONSTERS, type Difficulty, type GameEvent, type Input, type MonsterDef, type Theme } from './game';
+import { Game, MONSTERS, applySnap, coast, snapGame, type Difficulty, type GameEvent, type Input, type MonsterDef, type Snap, type Theme } from './game';
+import { coopBadge, coopMenu, every } from '../coop/ui';
+import { MAX_PLAYERS, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { Renderer, SLOT_COLORS, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 
 const GAME_ID = 'monster-brawl';
 const PREFS_KEY = 'monster-brawl-prefs';
+const COOP_PREFIX = 'trom-monster-brawl-';
 
 type Mode = 'brawl' | 'duel';
 type ArenaPick = Theme | 'random';
@@ -47,6 +50,18 @@ function tap(b: HTMLElement, fn: () => void) {
 const THEME_NAMES: Record<Theme, string> = { meadow: 'Sky Meadow', lava: 'Lava Pit', ice: 'Slippy Ice' };
 const POWER_TEXT = { giant: 'GIANT!', speed: 'SPEED!', heal: 'HEALED!' };
 
+/** One monster in a match. `slot` is the player (0 is the host, 1 to 3 are friends), or -1 for a bot. */
+interface Pick { def: MonsterDef; human: boolean; slot: number }
+interface NetPick { id: string; slot: number }
+type ToFriend =
+  | { t: 'lobby'; players: { slot: number; monster: string }[] }
+  | { t: 'start'; picks: NetPick[]; theme: Theme; difficulty: Difficulty }
+  | { t: 's'; s: Snap; ev: GameEvent[] };
+type ToHost =
+  | { t: 'pick'; monster: string }
+  | { t: 'in'; mx: number; mz: number; j: number; a: number; s: number };
+const monster = (id: string) => MONSTERS.find((m) => m.id === id) ?? MONSTERS[0];
+
 const mount: GameModule['mount'] = (root, { onExit }) => {
   const prefs = loadPrefs();
   const wrap = el('div', 'mb');
@@ -61,7 +76,113 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let paused = false;
   let ended = false;
   let lastCount = 4;
-  let lastPicks: { def: MonsterDef; human: boolean }[] = [];
+  let lastPicks: Pick[] = [];
+  let slots: number[] = []; // fighter index -> player slot, -1 for bots
+  let meIdx = 0; // which fighter is mine
+
+  // ---------- playing together ----------
+  let net: Session | null = null;
+  const friendPicks = new Map<number, string>(); // host: each friend's monster
+  const friendIn = new Map<number, { mx: number; mz: number; j: boolean; a: boolean; s: boolean }>();
+  let lobbyPlayers: { slot: number; monster: string }[] = []; // friend: who is in the lobby
+  let evBuf: GameEvent[] = [];
+  const snapRate = every(20), sendRate = every(30);
+  const sent = { j: 0, a: 0, s: 0 };
+  let badge: ReturnType<typeof coopBadge> | null = null;
+  let redrawLobby: (() => void) | null = null; // the host's menu is up
+  const lobbyChanged = () => { if (!game) (redrawLobby ? redrawLobby() : showMenu()); };
+  const isHost = () => net?.role === 'host';
+  const isFriend = () => net?.role === 'friend';
+  const toFriends = (m: ToFriend) => { if (net?.role === 'host') net.broadcast(m); };
+  const toHost = (m: ToHost) => { if (net?.role === 'friend') net.send(m); };
+  const lobbyList = () => (net?.role === 'host'
+    ? [{ slot: 0, monster: prefs.monster }, ...net.friends().map((sl) => ({ slot: sl, monster: friendPicks.get(sl) ?? 'rocko' }))]
+    : lobbyPlayers);
+  const sendLobby = () => toFriends({ t: 'lobby', players: lobbyList() });
+  const refreshBadge = () => {
+    if (!badge) return;
+    if (!net) return badge.set('', [], 0);
+    if (net.role === 'host') badge.set(net.code, [0, ...net.friends()], 0);
+    else badge.set(net.code, lobbyPlayers.map((p) => p.slot), net.slot);
+  };
+  function endNet() {
+    net?.close();
+    net = null;
+    friendPicks.clear();
+    friendIn.clear();
+    lobbyPlayers = [];
+  }
+  function startHosting(s: HostSession) {
+    endNet();
+    net = s;
+    s.onJoin((sl) => {
+      if (net !== s) return;
+      friendPicks.set(sl, MONSTERS[sl % MONSTERS.length].id);
+      play('pickup');
+      sendLobby();
+      if (!game) lobbyChanged();
+      else if (toast) showToast(`Player ${sl + 1} joined! They can play next round.`, '#fff');
+    });
+    s.onLeave((sl) => {
+      if (net !== s) return;
+      friendPicks.delete(sl);
+      friendIn.delete(sl);
+      // a friend who leaves mid-brawl turns into a bot
+      const i = slots.indexOf(sl);
+      if (game && i >= 0) { game.fighters[i].human = false; slots[i] = -1; }
+      sendLobby();
+      if (!game) lobbyChanged();
+      else if (toast) showToast(`Player ${sl + 1} left.`, '#fff');
+    });
+    s.onMessage((sl, raw) => {
+      const m = raw as ToHost;
+      if (net !== s || !m) return;
+      if (m.t === 'pick' && MONSTERS.some((x) => x.id === m.monster)) {
+        friendPicks.set(sl, m.monster);
+        sendLobby();
+        lobbyChanged();
+      } else if (m.t === 'in') {
+        const cur = friendIn.get(sl);
+        friendIn.set(sl, {
+          mx: Math.max(-1, Math.min(1, Number(m.mx) || 0)), mz: Math.max(-1, Math.min(1, Number(m.mz) || 0)),
+          j: (cur?.j ?? false) || m.j > 0, a: (cur?.a ?? false) || m.a > 0, s: (cur?.s ?? false) || m.s > 0,
+        });
+      }
+    });
+    showMenu();
+  }
+  function startFriend(s: FriendSession) {
+    endNet();
+    net = s;
+    s.onMessage((raw) => {
+      const m = raw as ToFriend;
+      if (net !== s || !m) return;
+      if (m.t === 'lobby') {
+        lobbyPlayers = m.players;
+        if (!game || ended) showFriendLobby();
+      } else if (m.t === 'start') {
+        const picks = m.picks.map((p) => ({ def: monster(p.id), human: p.slot >= 0, slot: p.slot }));
+        startGame(picks, m.theme, m.difficulty);
+      } else if (m.t === 's' && game && view) {
+        applySnap(game, m.s);
+        handleEvents(m.ev);
+        view.handle(m.ev);
+      }
+    });
+    s.onClose(() => {
+      if (net !== s) return;
+      net = null;
+      showMenu();
+      alertBox('The host stopped playing.');
+    });
+    toHost({ t: 'pick', monster: prefs.monster });
+    showFriendLobby();
+  }
+  function alertBox(text: string) {
+    const o = el('div', 'mb-overlay', `<div class="mb-panel"><h2>Oops</h2><p class="mb-dim">${text}</p><button class="mb-btn" type="button">OK</button></div>`);
+    tap(o.querySelector('button')!, () => o.remove());
+    wrap.appendChild(o);
+  }
   const cleanups: (() => void)[] = [];
 
   // ---------- input ----------
@@ -108,8 +229,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   // ---------- menu ----------
   function showMenu() {
+    if (isFriend()) return showFriendLobby();
     stopGame();
     wrap.innerHTML = '';
+    badge = null;
     const menu = el('div', 'mb-menu');
     menu.innerHTML = `
       <div class="mb-menu-top">
@@ -125,7 +248,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         <div class="mb-opt"><span>Bots</span><div class="mb-seg" data-k="difficulty"></div></div>
         <div class="mb-opt"><span>Arena</span><div class="mb-seg" data-k="arena"></div></div>
       </div>
+      <div class="mb-lobby"></div>
       <button class="mb-go" type="button">BRAWL!</button>
+      <button class="mb-friends" type="button">${isHost() ? 'Stop playing with friends' : '👥 Play with friends (up to 4)'}</button>
       <p class="mb-help">${touch ? 'Left thumb: move. Buttons: jump, hit and special.' : '<b>WASD</b>/arrows move · <b>Space</b> jump · <b>J</b> hit · <b>K</b> special · <b>P</b> pause'}${prefs.wins ? ` · 🏆 ${prefs.wins} win${prefs.wins === 1 ? '' : 's'}` : ''}</p>`;
     wrap.appendChild(menu);
     tap(menu.querySelector('.mb-exit')!, onExit);
@@ -149,6 +274,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       tap(b, () => {
         prefs.monster = d.id;
         savePrefs(prefs);
+        sendLobby();
+        drawLobby();
         grid.querySelectorAll('.mb-card').forEach((c) => c.classList.toggle('on', c === b));
         showInfo(d);
         play('tap');
@@ -177,12 +304,76 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         seg.appendChild(b);
       }
     });
-    tap(menu.querySelector('.mb-go')!, () => {
-      const me = MONSTERS.find((m) => m.id === prefs.monster) ?? MONSTERS[0];
-      const others = MONSTERS.filter((m) => m !== me).sort(() => Math.random() - 0.5);
-      const n = prefs.mode === 'duel' ? 1 : 3;
-      startGame([{ def: me, human: true }, ...others.slice(0, n).map((def) => ({ def, human: false }))]);
+    const lobbyEl = menu.querySelector<HTMLElement>('.mb-lobby')!;
+    function drawLobby() {
+      if (net?.role !== 'host') { lobbyEl.hidden = true; return; }
+      lobbyEl.hidden = false;
+      const players = lobbyList();
+      const n = players.length;
+      lobbyEl.innerHTML = `<div class="mb-code">Code <b>${net.code}</b></div>
+        <p class="mb-dim">Friends open Blocky Monster Brawl, tap <b>Play with friends</b> and type this code.</p>
+        <div class="mb-players">${players.map((p) => `<div class="mb-player" style="--s:${SLOT_COLORS[p.slot]}"><div class="mb-ppic" style="--c:${monster(p.monster).color}">${portrait(monster(p.monster))}</div><span>${p.slot === 0 ? 'You' : 'Player ' + (p.slot + 1)}</span></div>`).join('')}
+        ${Array.from({ length: MAX_PLAYERS - n }, () => `<div class="mb-player empty"><div class="mb-ppic">?</div><span>${prefs.mode === 'duel' ? 'Empty' : 'Bot'}</span></div>`).join('')}</div>`;
+    }
+    drawLobby();
+    redrawLobby = drawLobby;
+    const modeSeg = menu.querySelector<HTMLElement>('.mb-seg[data-k=mode]')!;
+    if (isHost()) {
+      // with friends, Mode picks whether bots fill the empty spots
+      const [b1, b2] = modeSeg.querySelectorAll('button');
+      b1.textContent = 'Fill with bots';
+      b2.textContent = 'No bots';
+    }
+    modeSeg.addEventListener('click', () => setTimeout(drawLobby, 0));
+    tap(menu.querySelector('.mb-friends')!, () => {
+      if (isHost()) { endNet(); showMenu(); return; }
+      if (isFriend()) return;
+      coopMenu(wrap, { title: 'Blocky Monster Brawl', prefix: COOP_PREFIX, onHosted: startHosting, onJoined: startFriend });
     });
+    tap(menu.querySelector('.mb-go')!, hostStart);
+  }
+
+  /** Who plays: you (and friends), then bots for the empty spots. */
+  function hostStart() {
+    const humans: Pick[] = lobbyList().map((p) => ({ def: monster(p.monster), human: true, slot: p.slot }));
+    const used = new Set(humans.map((p) => p.def.id));
+    const others = MONSTERS.filter((m) => !used.has(m.id)).sort(() => Math.random() - 0.5);
+    let bots = prefs.mode === 'duel' ? (net ? 0 : 1) : 4 - humans.length;
+    if (humans.length + bots < 2) bots = 1;
+    const picks = [...humans];
+    for (let i = 0; i < bots; i++) picks.push({ def: others[i % others.length], human: false, slot: -1 });
+    startGame(picks);
+  }
+
+  /** A friend's screen before the host starts: pick your monster and wait. */
+  function showFriendLobby() {
+    stopGame();
+    redrawLobby = null;
+    wrap.innerHTML = '';
+    const me = net?.role === 'friend' ? net.slot : 1;
+    const box = el('div', 'mb-menu');
+    box.innerHTML = `
+      <div class="mb-menu-top"><button class="mb-icon mb-exit" type="button" aria-label="Leave">✕</button><span></span></div>
+      <h1 class="mb-logo"><span>BLOCKY</span> MONSTER <b>BRAWL</b></h1>
+      <p class="mb-sub">You're <b style="color:${SLOT_COLORS[me]}">Player ${me + 1}</b>. Pick your monster. The host starts the brawl.</p>
+      <div class="mb-grid"></div>
+      <div class="mb-lobby"><div class="mb-players">${lobbyPlayers.map((p) => `<div class="mb-player" style="--s:${SLOT_COLORS[p.slot]}"><div class="mb-ppic" style="--c:${monster(p.monster).color}">${portrait(monster(p.monster))}</div><span>${p.slot === me ? 'You' : p.slot === 0 ? 'Host' : 'Player ' + (p.slot + 1)}</span></div>`).join('')}</div>
+      <p class="mb-dim mb-wait">Waiting for the host to start…</p></div>`;
+    wrap.appendChild(box);
+    tap(box.querySelector('.mb-exit')!, () => { endNet(); showMenu(); });
+    const grid = box.querySelector('.mb-grid')!;
+    for (const d of MONSTERS) {
+      const b = el('button', 'mb-card' + (d.id === prefs.monster ? ' on' : ''), `<div class="mb-pic" style="--c:${d.color}">${portrait(d)}</div><span>${d.name}</span>`);
+      b.type = 'button';
+      tap(b, () => {
+        prefs.monster = d.id;
+        savePrefs(prefs);
+        grid.querySelectorAll('.mb-card').forEach((c) => c.classList.toggle('on', c === b));
+        toHost({ t: 'pick', monster: d.id });
+        play('tap');
+      });
+      grid.appendChild(b);
+    }
   }
 
   // ---------- the match ----------
@@ -192,12 +383,20 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let pauseEl: HTMLElement;
   let resize: ResizeObserver | null = null;
 
-  function startGame(picks: { def: MonsterDef; human: boolean }[]) {
+  function startGame(picks: Pick[], netTheme?: Theme, netDiff?: Difficulty) {
     stopGame();
+    redrawLobby = null;
     lastPicks = picks;
+    slots = picks.map((p) => p.slot);
+    const mySlot = net?.role === 'friend' ? net.slot : 0;
+    meIdx = Math.max(0, slots.indexOf(mySlot));
     const themes: Theme[] = ['meadow', 'lava', 'ice'];
-    const theme = prefs.arena === 'random' ? themes[Math.floor(Math.random() * 3)] : prefs.arena;
-    game = new Game(picks, prefs.difficulty, theme);
+    const theme = netTheme ?? (prefs.arena === 'random' ? themes[Math.floor(Math.random() * 3)] : prefs.arena);
+    const difficulty = netDiff ?? prefs.difficulty;
+    game = new Game(picks, difficulty, theme);
+    friendIn.clear();
+    evBuf = [];
+    toFriends({ t: 'start', picks: picks.map((p) => ({ id: p.def.id, slot: p.slot })), theme, difficulty });
     ended = false;
     paused = false;
     lastCount = 4;
@@ -216,7 +415,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     hud = el('div', 'mb-hud');
     cards = game.fighters.map((f) => {
       const c = el('div', 'mb-pcard', `<div class="mb-ppic" style="--c:${f.def.color}">${portrait(f.def)}</div>
-        <div class="mb-pinfo"><div class="mb-pname" style="color:${SLOT_COLORS[f.idx]}">${f.human ? 'YOU' : f.def.name}</div><div class="mb-pct">0%</div><div class="mb-lives"></div></div>`);
+        <div class="mb-pinfo"><div class="mb-pname" style="color:${SLOT_COLORS[f.color]}">${nameOf(f.idx, true)}</div><div class="mb-pct">0%</div><div class="mb-lives"></div></div>`);
       hud.appendChild(c);
       return c;
     });
@@ -235,13 +434,19 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
     pauseEl = el('div', 'mb-overlay');
     pauseEl.hidden = true;
-    pauseEl.innerHTML = `<div class="mb-panel"><h2>Paused</h2><button class="mb-btn" data-a="resume" type="button">Resume</button><button class="mb-btn mb-btn2" data-a="menu" type="button">Quit to menu</button></div>`;
+    pauseEl.innerHTML = `<div class="mb-panel"><h2>Paused</h2><button class="mb-btn" data-a="resume" type="button">Resume</button><button class="mb-btn mb-btn2" data-a="menu" type="button">${net ? (isHost() ? 'End brawl for everyone' : 'Leave') : 'Quit to menu'}</button></div>`;
     tap(pauseEl.querySelector('[data-a=resume]')!, togglePause);
-    tap(pauseEl.querySelector('[data-a=menu]')!, showMenu);
+    tap(pauseEl.querySelector('[data-a=menu]')!, () => {
+      if (isFriend()) endNet();
+      if (isHost()) sendLobby();
+      showMenu();
+    });
     wrap.appendChild(pauseEl);
 
     specialBtn = null;
-    if (touch) buildTouch(picks[0].def);
+    if (touch) buildTouch(picks[meIdx].def);
+    badge = net ? coopBadge(wrap, { top: 'auto', bottom: 'max(8px, env(safe-area-inset-bottom))' }) : null;
+    refreshBadge();
 
     say('3', 'count');
     play('count');
@@ -307,6 +512,14 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     wrap.appendChild(t);
   }
 
+  /** "YOU" for your monster, "P2" for a friend's, the monster's name for a bot. */
+  function nameOf(i: number, upper = false): string {
+    if (i === meIdx) return upper ? 'YOU' : 'You';
+    const sl = slots[i];
+    const f = game?.fighters[i];
+    return sl >= 0 ? `P${sl + 1} ${f ? f.def.name : ''}`.trim() : f?.def.name ?? '';
+  }
+
   function say(text: string, cls = '') {
     banner.textContent = text;
     banner.className = 'mb-banner show ' + cls;
@@ -323,6 +536,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   function togglePause() {
     if (!game || ended) return;
+    if (net) {
+      // playing together the brawl keeps going; the menu only lets you leave
+      pauseEl.hidden = !pauseEl.hidden;
+      return;
+    }
     paused = !paused;
     pauseEl.hidden = !paused;
     keys.clear();
@@ -345,17 +563,47 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     let dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (paused) dt = 0;
+    if (isFriend()) {
+      // the host runs the brawl: send what we press, show what it sends
+      const inp = humanInput();
+      if (inp.jump) sent.j++;
+      if (inp.attack) sent.a++;
+      if (inp.special) sent.s++;
+      if (sendRate()) {
+        toHost({ t: 'in', mx: Math.round(inp.mx * 100) / 100, mz: Math.round(inp.mz * 100) / 100, j: sent.j, a: sent.a, s: sent.s });
+        sent.j = sent.a = sent.s = 0;
+      }
+      if (!game.over && game.countdown <= 0) coast(game, dt);
+      view.render(dt);
+      updateHud();
+      return;
+    }
     // fixed small steps keep the physics steady
     let left = dt;
     let first = true;
     while (left > 1e-6) {
       const step = Math.min(1 / 90, left);
       left -= step;
-      const inputs = game.fighters.map((f) => (f.human ? (first ? humanInput() : { ...humanInput(), jump: false, attack: false, special: false }) : game!.botInput(f, step)));
+      const inputs = game.fighters.map((f, i) => {
+        if (i === meIdx) return first ? humanInput() : { ...humanInput(), jump: false, attack: false, special: false };
+        const fi = f.human ? friendIn.get(slots[i]) : undefined;
+        if (f.human && slots[i] > 0) {
+          if (!fi) return { mx: 0, mz: 0, jump: false, attack: false, special: false };
+          const inp = { mx: fi.mx, mz: fi.mz, jump: fi.j, attack: fi.a, special: fi.s };
+          fi.j = fi.a = fi.s = false;
+          return inp;
+        }
+        return game!.botInput(f, step);
+      });
       first = false;
       game.step(step, inputs);
       handleEvents(game.events);
       view.handle(game.events);
+      if (net) evBuf.push(...game.events);
+    }
+    if (isHost() && (snapRate() || game.over)) {
+      toFriends({ t: 's', s: snapGame(game), ev: evBuf });
+      evBuf = [];
     }
     if (dt === 0) pressed.jump = pressed.attack = pressed.special = false;
     view.render(dt);
@@ -372,8 +620,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
           play('ko');
           const f = game.fighters[e.idx];
           const by = e.by >= 0 ? game.fighters[e.by] : null;
-          const who = (x: typeof f) => (x.human ? 'You' : x.def.name);
-          showToast(by ? `${who(by)} knocked out ${f.human ? 'you' : f.def.name}!` : `${who(f)} fell off!`, SLOT_COLORS[e.by >= 0 ? e.by : e.idx]);
+          showToast(by ? `${nameOf(by.idx)} knocked out ${f.idx === meIdx ? 'you' : nameOf(f.idx)}!` : `${nameOf(f.idx)} fell off!`, SLOT_COLORS[game.fighters[e.by >= 0 ? e.by : e.idx].color]);
           cards[e.idx].classList.add('ko');
           setTimeout(() => cards[e.idx]?.classList.remove('ko'), 500);
           break;
@@ -388,7 +635,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         case 'pickup': {
           play('pickup');
           const f = game.fighters[e.idx];
-          showToast(`${f.human ? 'You' : f.def.name}: ${POWER_TEXT[e.kind]}`, SLOT_COLORS[e.idx]);
+          showToast(`${nameOf(f.idx)}: ${POWER_TEXT[e.kind]}`, SLOT_COLORS[f.color]);
           break;
         }
       }
@@ -426,7 +673,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const t = game.countdown > 0 ? '' : ci < 0 ? 'Final island!' : ci < 6 ? `Crumble in ${Math.ceil(ci)}` : '';
     if (timerEl.textContent !== t) { timerEl.textContent = t; timerEl.classList.toggle('hot', ci >= 0 && ci < 6); }
     if (specialBtn) {
-      const me = game.fighters.find((f) => f.human);
+      const me = game.fighters[meIdx];
       if (me) {
         const frac = Math.max(0, me.specialCd / me.def.cooldown);
         specialBtn.querySelector<HTMLElement>('i')!.style.height = frac * 100 + '%';
@@ -436,7 +683,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (game.over && !ended) {
       ended = true;
       setTimeout(showEnd, 1300);
-      const me = game.fighters.find((f) => f.human);
+      const me = game.fighters[meIdx];
       if (me) say(game.winner === me.idx ? 'YOU WIN!' : 'KNOCKED OUT!', game.winner === me.idx ? 'go' : 'warn');
     }
   }
@@ -444,7 +691,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   function showEnd() {
     if (!game) return;
     const g = game;
-    const me = g.fighters.find((f) => f.human)!;
+    const me = g.fighters[meIdx];
     const won = g.winner === me.idx;
     play(won ? 'win' : 'lose');
     recordStat(GAME_ID, 'Brawls played');
@@ -454,19 +701,21 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const w = g.fighters[g.winner] ?? me;
     const rows = [...g.fighters]
       .sort((a, b) => (b.idx === g.winner ? 1 : 0) - (a.idx === g.winner ? 1 : 0) || b.lives - a.lives || b.kos - a.kos)
-      .map((f) => `<tr><td><span class="mb-dot" style="background:${SLOT_COLORS[f.idx]}"></span>${f.human ? 'You' : f.def.name}${f.idx === g.winner ? ' 👑' : ''}</td><td>${f.kos}</td><td>${f.falls}</td></tr>`)
+      .map((f) => `<tr><td><span class="mb-dot" style="background:${SLOT_COLORS[f.color]}"></span>${nameOf(f.idx)}${f.idx === g.winner ? ' 👑' : ''}</td><td>${f.kos}</td><td>${f.falls}</td></tr>`)
       .join('');
     const o = el('div', 'mb-overlay');
     o.innerHTML = `<div class="mb-panel mb-end ${won ? 'won' : ''}">
       <div class="mb-end-pic" style="--c:${w.def.color}">${portrait(w.def)}</div>
-      <h2>${won ? 'You win!' : `${w.def.name} wins!`}</h2>
+      <h2>${won ? 'You win!' : `${nameOf(w.idx)} wins!`}</h2>
       <p class="mb-dim">${won ? `${me.def.name} is the last monster standing. ${prefs.wins} win${prefs.wins === 1 ? '' : 's'} so far!` : 'Shake it off and try again.'}</p>
       <table class="mb-table"><tr><th></th><th>KOs</th><th>Falls</th></tr>${rows}</table>
+      ${isFriend() ? '<p class="mb-dim mb-wait">Waiting for the host to start the next brawl…</p><button class="mb-btn mb-btn2" data-a="leave" type="button">Leave</button>' : `
       <button class="mb-btn" data-a="again" type="button">Rematch</button>
-      <button class="mb-btn mb-btn2" data-a="menu" type="button">Pick a monster</button>
+      <button class="mb-btn mb-btn2" data-a="menu" type="button">${net ? 'Back to the lobby' : 'Pick a monster'}</button>`}
       <button class="mb-btn mb-btn3" data-a="exit" type="button">Back to games</button></div>`;
-    tap(o.querySelector('[data-a=again]')!, () => startGame(lastPicks));
-    tap(o.querySelector('[data-a=menu]')!, showMenu);
+    o.querySelector('[data-a=again]')?.addEventListener('click', () => { unlockAudio(); net ? hostStart() : startGame(lastPicks); });
+    o.querySelector('[data-a=menu]')?.addEventListener('click', () => { unlockAudio(); sendLobby(); showMenu(); });
+    o.querySelector('[data-a=leave]')?.addEventListener('click', () => { endNet(); showMenu(); });
     tap(o.querySelector('[data-a=exit]')!, onExit);
     wrap.appendChild(o);
   }
@@ -476,6 +725,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   return () => {
     stopGame();
+    endNet();
     for (const c of cleanups) c();
     wrap.remove();
   };
