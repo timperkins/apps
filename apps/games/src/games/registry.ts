@@ -3,6 +3,23 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'booty-man',
+    title: 'Booty Man',
+    tagline: 'Owen and Remy (1 or 2 players) walk 1,000 tiles with wands to get the Great Booty back from the Dark Wizard. Earn O-coins for buffs.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2e1f5c"/>
+      <path d="M0 58L60 28L120 58L60 88Z" fill="#7cc65a"/><path d="M20 58L60 38L100 58L60 78Z" fill="#72bd52"/>
+      <path d="M38 66L84 43L90 46L44 69Z" fill="#d9bf8a"/>
+      <rect x="92" y="6" width="14" height="40" fill="#2a2240"/><path d="M89 6L99 -6L109 6Z" fill="#1a1430"/><rect x="97" y="16" width="4" height="5" fill="#c27aff"/>
+      <g transform="translate(40 60)"><ellipse rx="6" ry="2.4" fill="rgba(0,0,0,.25)"/><rect x="-3" y="-8" width="2" height="5" fill="#f1c9a0"/><rect x="1" y="-8" width="2" height="5" fill="#f1c9a0"/><rect x="-3.4" y="-11" width="6.8" height="4" fill="#c9a56a"/><rect x="-4" y="-19" width="8" height="9" rx="2" fill="#3fae5a"/><circle cy="-23" r="4.6" fill="#f1c9a0"/><g fill="#7a4a22"><circle cx="-3.5" cy="-25.5" r="2"/><circle cx="0" cy="-27.5" r="2"/><circle cx="3.5" cy="-25.5" r="2"/><circle cx="-4.3" cy="-22.5" r="1.6"/></g><path d="M4 -17L13 -24" stroke="#7a4a22" stroke-width="1.4"/><circle cx="13.5" cy="-24.5" r="2" fill="#fff3a0"/></g>
+      <g transform="translate(58 66)"><ellipse rx="6" ry="2.4" fill="rgba(0,0,0,.25)"/><rect x="-3" y="-11" width="2.4" height="10" fill="#2f4f8f"/><rect x=".6" y="-11" width="2.4" height="10" fill="#2f4f8f"/><rect x="-4" y="-21" width="8" height="10" rx="2" fill="#e0603a"/><circle cy="-26" r="4.8" fill="#f1c9a0"/><path d="M-5 -26a5 5 0 0 1 10 0v-1.5h-10z" fill="#16141a"/><rect x="-5" y="-29.5" width="10" height="2.5" fill="#16141a"/><rect x="-1" y="-27" width="2.6" height="2" fill="none" stroke="#000" stroke-width=".8"/><rect x="2.2" y="-27" width="2.6" height="2" fill="none" stroke="#000" stroke-width=".8"/><path d="M4 -18L12 -26" stroke="#7a4a22" stroke-width="1.4"/><circle cx="12.5" cy="-26.5" r="2" fill="#9fe8ff"/></g>
+      <path d="M71 40L94 22" stroke="#9fe8ff" stroke-width="2.5" opacity=".8"/>
+      <circle cx="18" cy="14" r="6" fill="#ff9a1f" stroke="#a24d00" stroke-width="1.3"/><circle cx="18" cy="14" r="2.6" fill="none" stroke="#fff6d8" stroke-width="1.6"/>
+      <text x="56" y="16" font-size="14" font-weight="900" text-anchor="middle" fill="#ffcf3a" stroke="#9a4a0a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">BOOTY MAN</text>
+    </svg>`,
+    load: () => import('./booty-man/index'),
+  },
+  {
     id: 'bauk-bauk',
     title: 'Bauk, bauk!',
     tagline: 'Make your farmer, collect eggs off the belt, sell them, buy chickens and merge them into better ones.',

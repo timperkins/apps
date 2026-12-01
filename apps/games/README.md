@@ -2,6 +2,20 @@
 
 A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in `src/games/<id>/` and is listed in `src/games/registry.ts`; adding one is a folder plus a registry entry (see `src/games/types.ts`).
 
+## Booty Man
+
+An isometric wand adventure from Tim's handwritten page (original code and art). Code in `src/games/booty-man/`.
+
+- **Owen and Remy**, 1 player (pick one) or 2 players on one keyboard. Owen is a bit shorter with curly hair and shorts; Remy is tall with black glasses and straight hair. Both start with wands: left click bonks, right click shoots (P1 aims with the mouse).
+- **The trip**: a winding valley of named places (Pebble Village, Buttercup Fields, Mushroom Hollow, Whisper Woods, Sunbaked Dunes, Frosty Peaks, Lava Lands, Shadow Gate). Each named place is a checkpoint. After 1,000 tiles you reach the Dark Wizard's Tower and fight the Dark Wizard. `world.ts` works every tile out from its position, so the valley costs no memory.
+- **Monsters** change with the land (slimes, bats, shrooms, goblins, crabs, cacti, snow bunnies, wisps, fire imps, shades), plus four mini-bosses with warning shapes before each attack: Big Bonk the Bridge Troll, Queen Scuttle the Giant Crab, Grumble the Ice Golem and Ember the Fire Drake. Kept gentle on purpose (other games' bosses were reported too hard): hearts come back when you rest, a knocked-out partner can be helped up, and getting knocked out only sends you back to the last checkpoint.
+- **Special wizard**: monsters drop MP. At 30 MP (shown in each hero's meter) press Shift: a pixel wizard pops up and blasts a beam from its wand for 10 seconds, then keeps shooting while its pixels vanish for 8 more seconds until it's gone.
+- **Secret buttons**: 8 red buttons hidden in pockets off the path, each with Owen or Remy gear (better wands, Turbo Shorts, Laser Specs, Hero Capes).
+- **Cutscenes with dialog** at the start, before and after every boss, and at the end.
+- **Changeable controls** for both players (keys or mouse buttons), saved in `booty-man-controls-v1`. Touch stick and buttons on phones.
+- **O-coins** are Booty Man's currency, dropped by monsters and bosses. Spend them on special buffs in the buff shop (more hearts, power, speed, MP magnet, luck, bubble shield, longer wizard, faster healing). They are kept in localStorage (`booty-man-ocoins`, read and written through `src/hub/ocoins.ts`), so they work for guests and ride along with a profile's cloud saves. The hub shows the O-coins count above the game list. O-Bucks are a separate currency.
+- Progress saves in `booty-man-save-v1`. Profiles get stats (bosses beaten, secrets found, farthest tile).
+
 ## Factori-owen
 
 A factory-building game in the automation genre, with Owen in place of iron (Owen ore, Owen plates, Owen gear wheels…). Original code, art and sounds.
