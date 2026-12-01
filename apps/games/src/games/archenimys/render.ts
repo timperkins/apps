@@ -738,6 +738,7 @@ export class Renderer {
   private floor: HTMLCanvasElement | null = null;
   private floorStage = -1;
   private stars: { x: number; y: number; s: number }[] = [];
+  private torchGlow: CanvasGradient | null = null;
   /** 1 shows the whole floor; more zooms in around `focus` */
   zoom = 1;
   private zoomCur = 1;
@@ -751,7 +752,8 @@ export class Renderer {
   }
 
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // 1.5 is plenty sharp for canvas shapes and draws about half the pixels of 2 on phones
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const w = this.cv.clientWidth, h = this.cv.clientHeight;
     if (this.cv.width !== Math.round(w * dpr) || this.cv.height !== Math.round(h * dpr)) {
       this.cv.width = Math.round(w * dpr);
@@ -936,10 +938,12 @@ export class Renderer {
     // night sky around the tower
     c.fillStyle = '#0d0b1a';
     c.fillRect(0, 0, this.cv.width, this.cv.height);
+    c.fillStyle = '#fff8e0';
     for (const st of this.stars) {
-      c.fillStyle = `rgba(255,248,224,${0.3 + 0.5 * Math.abs(Math.sin(t * (0.5 + st.s) + st.s * 10))})`;
+      c.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(t * (0.5 + st.s) + st.s * 10));
       c.fillRect(st.x * this.cv.width, st.y * this.cv.height, 1.5 + st.s, 1.5 + st.s);
     }
+    c.globalAlpha = 1;
     this.shake = Math.max(0, this.shake - dt * 30);
     const sx = (Math.random() - 0.5) * this.shake, sy = (Math.random() - 0.5) * this.shake;
     c.setTransform(this.scale, 0, 0, this.scale, this.ox + sx, this.oy + sy);
@@ -949,11 +953,18 @@ export class Renderer {
     // torches in the corners
     for (const [x, y] of [[WALL + 6, WALL + 6], [W - WALL - 6, WALL + 6], [WALL + 6, H - WALL - 6], [W - WALL - 6, H - WALL - 6]]) {
       const fl = 1 + Math.sin(t * 12 + x) * 0.15;
-      const g = c.createRadialGradient(x, y, 2, x, y, 60 * fl);
-      g.addColorStop(0, 'rgba(255,190,90,.35)');
-      g.addColorStop(1, 'rgba(255,190,90,0)');
-      c.fillStyle = g;
-      c.fillRect(x - 60, y - 60, 120, 120);
+      if (!this.torchGlow) {
+        const g = c.createRadialGradient(0, 0, 2, 0, 0, 60);
+        g.addColorStop(0, 'rgba(255,190,90,.35)');
+        g.addColorStop(1, 'rgba(255,190,90,0)');
+        this.torchGlow = g;
+      }
+      c.save();
+      c.translate(x, y);
+      c.scale(fl, fl);
+      c.fillStyle = this.torchGlow;
+      c.fillRect(-60, -60, 120, 120);
+      c.restore();
       c.fillStyle = '#ffb347';
       c.beginPath();
       c.arc(x, y, 4 * fl, 0, TAU);
@@ -1226,6 +1237,16 @@ export class Renderer {
     c.restore();
   }
 
+  /** draws `body` again with additive blending to brighten it (a cheap stand-in for a brightness filter) */
+  private flash(body: () => void, alpha: number) {
+    const c = this.c;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = alpha;
+    body();
+    c.restore();
+  }
+
   private bar(x: number, y: number, w: number, frac: number, color: string) {
     const c = this.c;
     c.fillStyle = 'rgba(0,0,0,.6)';
@@ -1303,11 +1324,21 @@ export class Renderer {
       c.stroke();
       c.setLineDash([]);
     }
-    if (e.hurtT > 0) c.filter = 'brightness(2.2)';
-    else if (e.slowT > 0) c.filter = 'hue-rotate(160deg) saturate(.7) brightness(1.2)';
-    if (e.boss === 'archenemy') drawArchenemy(c, e.r, t, e.face);
-    else drawMonster(c, e.kind, e.r, t, { fuse: e.fuse || (e.boss && e.state === 1 && e.kind === 'pot' ? 0.3 : 0), face: e.face, winding: e.state >= 1, moving: true });
-    c.filter = 'none';
+    const body = () => {
+      if (e.boss === 'archenemy') drawArchenemy(c, e.r, t, e.face);
+      else drawMonster(c, e.kind, e.r, t, { fuse: e.fuse || (e.boss && e.state === 1 && e.kind === 'pot' ? 0.3 : 0), face: e.face, winding: e.state >= 1, moving: true });
+    };
+    body();
+    // hurt flash and frost tint: drawn again on top with additive blending. (canvas filters looked the
+    // same but made every hit render through an offscreen layer, which lagged badly in big fights)
+    if (e.hurtT > 0) this.flash(body, 0.75);
+    else if (e.slowT > 0) {
+      this.flash(body, 0.2);
+      c.fillStyle = 'rgba(120,200,255,.35)';
+      c.beginPath();
+      c.ellipse(0, 0, e.r * 1.05, e.r * 0.95, 0, 0, TAU);
+      c.fill();
+    }
     if (e.boss && e.boss !== 'archenemy') crown(c, e.r, -e.r * (e.kind === 'cactus' ? 1.15 : 0.95));
     c.restore();
     if (!e.boss && e.hp < e.maxHp) this.bar(x, y - e.r - 12, e.r * 2, e.hp / e.maxHp, '#ff5a5a');
@@ -1341,7 +1372,7 @@ export class Renderer {
       c.arc(0, 0, 110, 0, TAU);
       c.fill();
     }
-    if (p.hurtT > 0) c.filter = 'brightness(2.2)';
+    const body = () => {
     if (p.role === 'archer') {
       drawArcher(c, color, p.aim, t, p.moving, p.fireCd > 0 ? 0 : 1, { sword: p.weapon === 'sword', swing: p.swingT, block: p.blocking });
     } else {
@@ -1361,7 +1392,9 @@ export class Renderer {
       c.arc(0, 0, r + 10, p.aim - 0.25, p.aim + 0.25);
       c.stroke();
     }
-    c.filter = 'none';
+    };
+    body();
+    if (p.hurtT > 0) this.flash(body, 0.75);
     // choosing an upgrade: a shield bubble (no damage while picking)
     if (choosing(p)) {
       c.strokeStyle = 'rgba(140,220,255,.8)';
@@ -1465,6 +1498,7 @@ export class Renderer {
   private drawParticles(dt: number) {
     const c = this.c;
     const keep: Particle[] = [];
+    let font = -1;
     for (const p of this.parts) {
       p.t += dt;
       if (p.t >= p.life) continue;
@@ -1484,7 +1518,10 @@ export class Renderer {
         c.arc(p.x, p.y, p.r + (p.grow ?? 0) * k * 0.5, 0, TAU);
         c.stroke();
       } else if (p.kind === 'text') {
-        c.font = `900 ${p.r}px system-ui, sans-serif`;
+        if (p.r !== font) {
+          font = p.r;
+          c.font = `900 ${p.r}px system-ui, sans-serif`;
+        }
         c.textAlign = 'center';
         c.lineWidth = 3;
         c.strokeStyle = 'rgba(0,0,0,.7)';

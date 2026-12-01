@@ -81,6 +81,10 @@ function gatherIce(pc: RTCPeerConnection): Promise<void> {
 type SD = { type: RTCSdpType; sdp: string };
 const describe = (pc: RTCPeerConnection): SD => ({ type: pc.localDescription!.type, sdp: pc.localDescription!.sdp });
 
+// numbers are rounded to 2 decimals to keep snapshots small
+const round = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v);
+export const encode = (msg: unknown) => JSON.stringify(msg, round);
+
 /** A reliable message pipe that splits big messages into chunks. */
 export class Pipe {
   onMessage: (msg: any) => void = () => {}; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -108,8 +112,12 @@ export class Pipe {
 
   send(msg: unknown) {
     if (this.ch.readyState !== 'open') return;
-    // numbers are rounded to 2 decimals to keep snapshots small
-    const s = JSON.stringify(msg, (_k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v));
+    this.sendText(encode(msg));
+  }
+
+  /** send a message already turned into text with `encode` (so one snapshot is encoded once for every guest) */
+  sendText(s: string) {
+    if (this.ch.readyState !== 'open') return;
     if (s.length < CHUNK) {
       this.ch.send(s);
       return;
@@ -122,6 +130,11 @@ export class Pipe {
 
   get open() {
     return this.ch.readyState === 'open';
+  }
+
+  /** bytes still waiting to go out: a slow connection backs up here */
+  get backlog() {
+    return this.ch.bufferedAmount;
   }
 }
 
