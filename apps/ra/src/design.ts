@@ -12,7 +12,7 @@ import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
 import { BUILDING_DESIGNS, BuildingKind, BuildingStates, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeBuildingStates, makeDish, makeFactionArt } from './v2/sprites';
-import { BIG_BANG, BOOM, BURN_WRECK, Fx, drawFlame, drawPuff, puffAlpha, razeLead } from './v2/combat';
+import { BIG_BANG, BOOM, BURN_WRECK, Fx, HELI_ALT, UnitKind, drawPuff, puffAlpha, razeLead } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 mountTestNav();
@@ -193,6 +193,12 @@ function addStage(s: Stage): void {
   stages.push(s);
   io.observe(s.cv);
   s.paint(0);
+}
+function clearStage(cv: HTMLCanvasElement | null): void {
+  const i = stages.findIndex((s) => s.cv === cv);
+  if (i < 0) return;
+  io.unobserve(stages[i].cv);
+  stages.splice(i, 1);
 }
 function clearStages(): void {
   for (const s of stages) io.unobserve(s.cv);
@@ -477,11 +483,28 @@ function damageFigure(kind: BuildingKind, b: DesignArt, st: BuildingStates, hurt
   return captioned(cv, label);
 }
 
-// A heavy tank, hurt and then blowing up, over and over: it smokes and
-// catches fire, goes up, and its wreck burns where it stood.
+// A vehicle, hurt and then blowing up, over and over: it smokes and throws
+// off the odd ember, goes up (sized to it, as in the game), and its wreck
+// smokes where it stood.
 const TANK_LOOP = 8;
 const TANK_AT = 2;
-function tankFigure(label: string, scale: number): HTMLElement {
+type Veh = { kind: UnitKind; name: string; z: number; alt?: number; parts: (art: V2FactionArt, a: number) => [StackSprite, number, number, number][] };
+const tankParts = (hull: (a: V2FactionArt) => StackSprite[], top: (a: V2FactionArt) => StackSprite[]) => (art: V2FactionArt, a: number): [StackSprite, number, number, number][] => [
+  [hull(art)[dirIndex(a, DIRS)], 0, 0, 0],
+  [top(art)[dirIndex(a, DIRS)], -Math.cos(a) * 1.2, -Math.sin(a) * 1.2, 0],
+];
+const one = (pick: (a: V2FactionArt) => StackSprite[], z = 0) => (art: V2FactionArt, a: number): [StackSprite, number, number, number][] => [[pick(art)[dirIndex(a, DIRS)], 0, 0, z]];
+const VEHICLES: Veh[] = [
+  { kind: 'heavy', name: 'Heavy tank', z: 9, parts: tankParts((a) => a.heavyTank, (a) => a.heavyTurret) },
+  { kind: 'light', name: 'Light tank', z: 7, parts: tankParts((a) => a.lightTank, (a) => a.lightTurret) },
+  { kind: 'buggy', name: 'Buggy', z: 5, parts: one((a) => a.buggy) },
+  { kind: 'apc', name: 'APC', z: 7, parts: one((a) => a.apc) },
+  { kind: 'hauler', name: 'Ore hauler', z: 9, parts: one((a) => a.hauler) },
+  { kind: 'mcv', name: 'MCV', z: 12, parts: one((a) => a.mcv) },
+  { kind: 'heli', name: 'Helicopter', z: 4, alt: HELI_ALT, parts: one((a) => a.heli, HELI_ALT) },
+];
+let vehPick = 0;
+function tankFigure(veh: Veh, label: string, scale: number): HTMLElement {
   const w = 150;
   const h = 130;
   const cv = document.createElement('canvas');
@@ -494,8 +517,9 @@ function tankFigure(label: string, scale: number): HTMLElement {
   const fx = (s.fx = new Fx());
   const art = ex.arts[0];
   const a = Math.PI * 0.6;
-  const r = BOOM.heavy ?? 12;
-  // the wreck's fires, as the game lights them (x, y, height, how long)
+  const r = BOOM[veh.kind] ?? 6;
+  const alt = veh.alt ?? 0;
+  // where the wreck smoulders, as the game spreads it (x, y, height, how long)
   const fw = 1.5 + r * 0.3;
   const flames: [number, number, number, number][] = [];
   for (let i = 0, n = 2 + Math.round(r / 4); i < n; i++) {
@@ -512,15 +536,14 @@ function tankFigure(label: string, scale: number): HTMLElement {
     last = k;
     const c = s.c;
     if (k < TANK_AT) {
-      s.blit(art.heavyTank[dirIndex(a, DIRS)], 0, 0);
-      s.blit(art.heavyTurret[dirIndex(a, DIRS)], -Math.cos(a) * 1.2, -Math.sin(a) * 1.2);
-      const [x, y] = s.at(0, 0, 9);
-      fx.damageSmoke(0.2, x, y, dt, 3);
+      for (const [spr, u, v, z] of veh.parts(art, a)) s.blit(spr, u, v, z);
+      const [x, y] = s.at(0, 0, alt + veh.z);
+      fx.damageSmoke(0.2, x, y, dt);
       return;
     }
     if (was < TANK_AT) {
-      const [x, y] = s.at(0, 0, 4);
-      fx.wreck('heavy', [], x, y, s.at(0, 0, 0)[1]);
+      const [x, y] = s.at(0, 0, alt + veh.z * 0.5);
+      fx.wreck(veh.kind, [], x, y, s.at(0, 0, 0)[1]);
     }
     const since = k - TANK_AT;
     const [gx, gy] = s.at(0, 0, 0);
@@ -528,14 +551,12 @@ function tankFigure(label: string, scale: number): HTMLElement {
     c.beginPath();
     c.ellipse(gx, gy, fw * 1.7 + 1.5, fw * 0.85 + 0.8, 0, 0, Math.PI * 2);
     c.fill();
-    for (const [j, [dx, dy, fh, end]] of flames.entries()) {
+    for (const [dx, dy, fh, end] of flames) {
       const q = 1 - since / end;
       if (q <= 0) continue;
-      const flare = Math.min(1, since * 4) * q ** 0.6 * (0.85 + 0.15 * Math.sin(t * 9 + j * 2.3));
-      const [x, y] = s.at(dx, dy, 0);
-      drawFlame(c, x, y, Math.max(0.8, fh * flare), t + j * 0.37, j);
+      // (the wreck only smokes, as in the game)
       if (Math.random() < dt * 3 * q) {
-        const [sx, sy] = s.at(dx, dy, fh * 0.8);
+        const [sx, sy] = s.at(dx, dy, fh * 0.4);
         fx.smoke(sx, sy, true, 1.2 + fh * 0.3 * q);
       }
     }
@@ -558,7 +579,7 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
   const head = document.createElement('div');
   head.className = 'head';
   const p = document.createElement('p');
-  p.textContent = 'Hurt: smoke and rising embers from three quarters health, thick smoke and showers of embers from half. Destroyed: one massive fireball swallows it, with embers arcing out and landing round it, small black fragments and a column of smoke. Tanks go up the same way.';
+  p.textContent = 'Hurt: smoke and rising embers from three quarters health, thick smoke and showers of embers from half. Destroyed: one massive fireball swallows it, with embers arcing out and landing round it, small black fragments and a column of smoke. Vehicles go up the same way, sized to each, and every building does too.';
   const sp = document.createElement('label');
   sp.className = 'pick';
   sp.textContent = 'Speed ';
@@ -595,7 +616,28 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
   );
   const strip2 = document.createElement('div');
   strip2.className = 'strip';
-  strip2.append(damageFigure(kind, b, st, 'destroyed', 'Destroyed (loops)', scale), tankFigure('Heavy tank destroyed (loops)', scale));
+  strip2.append(damageFigure(kind, b, st, 'destroyed', 'Destroyed (loops)', scale), tankFigure(VEHICLES[vehPick], 'Vehicle destroyed (loops)', scale));
+  // which vehicle blows up
+  const vp = document.createElement('label');
+  vp.className = 'pick';
+  vp.textContent = ' Vehicle ';
+  const vs = document.createElement('select');
+  VEHICLES.forEach((v, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = v.name;
+    vs.append(o);
+  });
+  vs.value = String(vehPick);
+  vs.addEventListener('change', () => {
+    vehPick = Number(vs.value);
+    const old = strip2.lastElementChild!;
+    const cv = old.querySelector('canvas');
+    clearStage(cv);
+    old.replaceWith(tankFigure(VEHICLES[vehPick], 'Vehicle destroyed (loops)', scale));
+  });
+  vp.append(vs);
+  head.append(vp);
   return [head, strip, strip2];
 }
 

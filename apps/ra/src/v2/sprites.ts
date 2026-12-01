@@ -3997,6 +3997,8 @@ export function makeBuildingStates(kind: BuildingKind, f: Faction, wall = 0): Bu
     fires.push({ x: u, y: v, z: z - 1.5 });
     i++;
   }
+  // (somewhere for smoke to come from, however small the building)
+  if (!fires.length) fires.push({ x: 0, y: 0, z: topAt(0, 0) });
   const damaged: Shape = (u, v, z) => {
     const c = shape(u, v, z);
     if (!c) return null;

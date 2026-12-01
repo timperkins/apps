@@ -932,15 +932,13 @@ export class Fx {
 
   // Smoke off a damaged vehicle, each frame, from screen point (x, y) at its
   // top: wisps from two thirds health, thickening to a dark column near the
-  // end, when it catches fire.
-  damageSmoke(hp: number, x: number, y: number, dt: number, seed = 0): void {
+  // end, with the odd ember floating up out of it (as off a damaged building:
+  // smoke and embers, no fire).
+  damageSmoke(hp: number, x: number, y: number, dt: number): void {
     if (hp >= 0.66) return;
     const k = Math.min(1, (0.66 - hp) / 0.5); // 0 just hurt .. 1 nearly gone
     if (Math.random() < dt * (5 + 22 * k)) this.smoke(x, y, k > 0.25 || Math.random() < 0.5, 1.4 + k * 2.4);
-    if (hp < 0.33) {
-      this.flame(x, y + 1.5, 2.5 + (0.33 - hp) * 9, seed);
-      if (Math.random() < dt * 3) this.ember(x, y);
-    }
+    if (Math.random() < dt * (hp < 0.33 ? 0.9 : 0.3)) this.riser(x, y);
   }
 
   // A building hurt, each frame: thin smoke from one of its fire spots (screen

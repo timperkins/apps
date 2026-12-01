@@ -22,7 +22,7 @@ import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingO
 import { type OreGen, regrowField } from './ore';
 import { type UnitLine, type UnitVoice, announce, sayUnit } from '../voice';
 import { type Loop, type PlayOpts, type Sfx, level, play, ui } from '../sfx';
-import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawFlame, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
+import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
 import {
   BuildingKind,
   BuildingStates,
@@ -2990,8 +2990,6 @@ export class IsoGame implements GameLike {
       else if (k === 'buggy' || k === 'arty' || k === 'apc') sum.engine_loop += h;
       else sum.tracks_loop += h;
     }
-    for (const f of this.fires) if (f.t < BURN_WRECK) sum.fire_loop += at(f.x, f.y) * (1 - f.t / BURN_WRECK);
-    for (const b of this.buildings) if (!b.dead && b.hp < 0.5) sum.fire_loop += at(b.x, b.y) * (0.5 - b.hp);
     // surf where the view has both land and water in it (looked at twice a second)
     if (this.time - this.surfT > 0.5 || this.time < this.surfT) {
       this.surfT = this.time;
@@ -4546,7 +4544,7 @@ export class IsoGame implements GameLike {
       // damaged vehicles smoke, more the worse they are
       if (u.hp < 0.66 && !foot) {
         const [sx, sy] = toScreen(u.x, u.y, u.z + this.alt(u) + MID[u.kind] + 2);
-        this.fx.damageSmoke(u.hp, sx, sy, dt, u.id);
+        this.fx.damageSmoke(u.hp, sx, sy, dt);
       }
       if (u.moving || u.deploy || u.job || u.target) {
         u.home = u.pace = u.look = u.face = undefined;
@@ -7190,19 +7188,18 @@ export class IsoGame implements GameLike {
       for (const [dx, dy, h, end] of f.flames) {
         const k = 1 - f.t / end;
         if (k <= 0) continue;
-        // smoke and the odd ember off each flame, less as it dies down
+        // smoke off each smouldering spot, less as it dies down
         if (Math.random() < dt * 3 * k) {
-          const [sx, sy] = toScreen(f.x + dx, f.y + dy, f.z + h * 0.8);
+          const [sx, sy] = toScreen(f.x + dx, f.y + dy, f.z + h * 0.4);
           this.fx.smoke(sx, sy, true, 1.2 + h * 0.3 * k);
         }
-        if (Math.random() < dt * 1.5 * k) this.fx.ember(...toScreen(f.x + dx, f.y + dy, f.z + h * 0.6));
       }
     }
     // (the scorch mark fades for a few seconds after the last flame)
     this.fires = this.fires.filter((f) => f.t < BURN_WRECK + 6);
   }
 
-  private drawFire(f: Fire, i: number): void {
+  private drawFire(f: Fire): void {
     const c = this.ctx;
     const [sx, sy] = toScreen(f.x, f.y, f.z);
     // a scorch mark on the ground
@@ -7211,14 +7208,7 @@ export class IsoGame implements GameLike {
     c.beginPath();
     c.ellipse(sx, sy, f.w * 1.7 + 1.5, f.w * 0.85 + 0.8, 0, 0, Math.PI * 2);
     c.fill();
-    for (const [j, [dx, dy, h, end]] of f.flames.entries()) {
-      const k = 1 - f.t / end;
-      if (k <= 0) continue;
-      // it flares up, then dies down with a flicker
-      const flare = Math.min(1, f.t * 4) * k ** 0.6 * (0.85 + 0.15 * Math.sin(this.time * 9 + j * 2.3));
-      const [fx, fy] = toScreen(f.x + dx, f.y + dy, f.z);
-      drawFlame(c, fx, fy, Math.max(0.8, h * flare), this.time + j * 0.37, i * 7 + j);
-    }
+    // (the wreck only smokes: no fires on it)
   }
 
   // The sprites a unit is drawn with, and where (world point and height).
@@ -7529,7 +7519,7 @@ export class IsoGame implements GameLike {
     }
     for (const b of this.buildings) if (seen(b.x, b.y, 10)) items.push({ k: b.x + b.y + Math.min(b.art.rx, b.art.ry), draw: () => this.drawBuilding(b, walls) });
     for (const r of this.ruins) if (seen(r.x, r.y, 4)) items.push({ k: r.x + r.y + Math.min(r.states.ruin.rx, r.states.ruin.ry), draw: () => this.drawRuin(r) });
-    for (const [i, f] of this.fires.entries()) if (seen(f.x, f.y, f.z)) items.push({ k: f.x + f.y + f.z * 2, draw: () => this.drawFire(f, i) });
+    for (const f of this.fires) if (seen(f.x, f.y, f.z)) items.push({ k: f.x + f.y + f.z * 2, draw: () => this.drawFire(f) });
     const ore = this.oreInView(x0 - pad, y0 - pad, x1 + pad, y1 + pad * 1.5).filter((n) => n.amt >= 10);
     const oreSize = (n: OreNode) => (n.amt > ORE.node * 0.6 ? 2 : n.amt > ORE.node * 0.25 ? 1 : 0);
     for (const n of ore) {
