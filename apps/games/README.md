@@ -2,6 +2,17 @@
 
 A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in `src/games/<id>/` and is listed in `src/games/registry.ts`; adding one is a folder plus a registry entry (see `src/games/types.ts`).
 
+## Tower Defence
+
+An orb-guarding tower defence game from Tim's handwritten note (original code and art, all drawn in code). Code in `src/games/tower-defence/`; the numbers are in `data.ts`, the rules in `sim.ts` (no DOM, so it can be run headless to check balance) and the drawing in `render.ts`.
+
+- **Orbs:** you start with 100 in the vault at the end of the path. Each thief that reaches the vault grabs 1/20 of them (5) and walks back to its cave carrying them. Pop it on the way and the orbs drop and roll home along the path (another thief can grab them on the way in). Thieves that make it back keep the orbs; lose all 100 and the game is over.
+- **6 thieves:** Sneaky Goblin, Zippy Imp (fast), Boulder Troll (slow, rock armor), Giggle Ghost (fades so only Tesla and Sniper can aim at it), Splat Slime (splits in two) and Mushroom Shaman (heals the thieves near it).
+- **9 towers, 3 levels each:** Turret, Inferno (beam that heats up and ignores armor), Laser (pierces a whole line), Comet Launcher (splash and burn), Meteorite (huge strike on the biggest crowd), Tesla (chain lightning), plus Frost (slows), Sniper (long range, armor-piercing) and Orb Magnet (pulls stolen orbs out of thieves' hands). Click a tower to upgrade or sell it (70% back).
+- **3 maps:** Snaky Glacier (easy), Zigzag Canyon (medium), Meadow Loop (hard). 30 waves to win, then endless if you like. Calling a wave early gives 10 coins; "auto" starts the next wave by itself.
+- Keys: 1–9 pick a tower (Shift-click keeps placing), Space next wave, U upgrade, Delete sell, F speed (1×/2×/3×), P pause, Esc cancel. On phones, tap a tile once to see the range and again to build.
+- Best wave per map in localStorage (`tower-defence-best-<map>`, `tower-defence-won-<map>`); profiles get "Best wave", "Games played" and "Wins".
+
 ## Booty Man
 
 An isometric wand adventure from Tim's handwritten page (original code and art). Code in `src/games/booty-man/`.
