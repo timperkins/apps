@@ -108,13 +108,14 @@ export interface BossDef {
   coins: number;
 }
 
-// Kept gentle on purpose: other games' bosses were reported too hard.
+// Attacks are kept gentle; Tim's later page asked for bosses with 3x health, so each hp below is tripled.
+const BOSS_HP_X = 3;
 export const BOSSES: BossDef[] = [
-  { kind: 'troll', name: 'Big Bonk', title: 'the Bridge Troll', hp: 90, size: 0.9, coins: 25 },
-  { kind: 'crab', name: 'Queen Scuttle', title: 'the Giant Crab', hp: 120, size: 0.95, coins: 30 },
-  { kind: 'golem', name: 'Grumble', title: 'the Ice Golem', hp: 150, size: 1.0, coins: 35 },
-  { kind: 'drake', name: 'Ember', title: 'the Fire Drake', hp: 170, size: 1.0, coins: 40 },
-  { kind: 'wizard', name: 'The Dark Wizard', title: 'thief of the Great Booty', hp: 300, size: 0.85, coins: 100 },
+  { kind: 'troll', name: 'Big Bonk', title: 'the Bridge Troll', hp: 90 * BOSS_HP_X, size: 0.9, coins: 25 },
+  { kind: 'crab', name: 'Queen Scuttle', title: 'the Giant Crab', hp: 120 * BOSS_HP_X, size: 0.95, coins: 30 },
+  { kind: 'golem', name: 'Grumble', title: 'the Ice Golem', hp: 150 * BOSS_HP_X, size: 1.0, coins: 35 },
+  { kind: 'drake', name: 'Ember', title: 'the Fire Drake', hp: 170 * BOSS_HP_X, size: 1.0, coins: 40 },
+  { kind: 'wizard', name: 'The Dark Wizard', title: 'thief of the Great Booty', hp: 300 * BOSS_HP_X, size: 0.85, coins: 100 },
 ];
 
 // ---------- gear (found at secret locations) ----------
