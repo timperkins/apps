@@ -4,7 +4,7 @@
 import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
-import { ArtKind, DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
+import { ArtKind, COIL_FOOT, COIL_S, DIRS, DPOWER_COIL_AT, DPOWER_COIL_FOOT, DPOWER_COIL_S, FACTIONS, coilArc, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
 import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, AIRSHIP_ALT, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
 import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/stack';
 import { DERRICK, TECH } from './v2/tech';
@@ -1430,6 +1430,13 @@ const BUILDINGS: { kind: BuildingKind; name: string; blurb?: string; art?: ArtKi
   { kind: 'derrick', name: 'Tech oil derrick', blurb: `Can't be built: a few stand out on every map, belonging to nobody. Send an Engineer in to capture it (the three yellow arrows) and it turns your color, pays you $${DERRICK.bonus} at once and then $${DERRICK.rate} a second while you hold it. Anyone can capture it from you the same way, and it can be destroyed for good.` },
 ];
 
+// Small arcs crawling over a tesla coil standing at (x, y), about `rate` a second.
+function crackle(s: Scene, x: number, y: number, foot: number, sc: number, rate: number, dt: number): void {
+  if (Math.random() > dt * rate) return;
+  const [p, q] = coilArc(foot, sc);
+  s.fx.crackle(...toScreen(x + p[0], y + p[1], p[2]), ...toScreen(x + q[0], y + q[1], q[2]));
+}
+
 // The building's moving parts and smoke, as the game draws them.
 const labGlow: (StackSprite | null)[] = [];
 function working(s: Scene, kind: BuildingKind, b: V2BuildingArt, fi: number, art: V2FactionArt, dish: StackSprite[], phase: number, dt: number, gun: number): void {
@@ -1492,6 +1499,14 @@ function working(s: Scene, kind: BuildingKind, b: V2BuildingArt, fi: number, art
     case 'power':
       emit(0, 'smoke', 3);
       emit(1, 'smoke', 3);
+      // the Tesla reactor: arcs crawl over its coils and jump between them
+      if (b.fx.length >= 4) {
+        for (const [cu, cv] of DPOWER_COIL_AT) crackle(s, cu, cv, DPOWER_COIL_FOOT, DPOWER_COIL_S, 12, dt);
+        if (Math.random() < dt * 0.7) s.fx.zap(...toScreen(b.fx[2].x, b.fx[2].y, b.fx[2].z), ...toScreen(b.fx[3].x, b.fx[3].y, b.fx[3].z), 0.8);
+      }
+      break;
+    case 'coil':
+      crackle(s, 0, 0, COIL_FOOT, COIL_S, 22, dt);
       break;
     case 'refinery':
       emit(0, 'soot', 2);
@@ -1690,7 +1705,7 @@ function buildingFight(kind: BuildingKind, b: V2BuildingArt, st: BuildingStates,
     if (kind === 'radar') s.blit(dish[2], b.fx[0].x, b.fx[0].y, b.fx[0].z - 3);
   };
 
-  if (kind === 'tower' || kind === 'pillbox' || kind === 'prism' || kind === 'aa') {
+  if (kind === 'tower' || kind === 'pillbox' || kind === 'prism' || kind === 'aa' || kind === 'coil' || kind === 'fbunk') {
     const p = b.fx[0];
     const far = 20;
     const g = gunOf(art, kind);
