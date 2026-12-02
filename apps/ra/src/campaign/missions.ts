@@ -198,10 +198,10 @@ const d2: Mission = {
   place: 'Brookside, west of the Ember Hills',
   briefing: [
     'The Concord have pushed a camp onto the west bank at Brookside, and they are digging our ore out of the ground.',
-    'Deploy your Foundry vehicle east of the stream. Raise power, a Barracks, and a Refinery of our own.',
+    'Deploy your Foundry vehicle east of the stream. Raise a Tesla reactor, a Drill hall and an Ore smelter of our own.',
     'Then cross the fords and take that camp apart. Flame bunkers will stop any rifle squad they send at you.',
   ],
-  hint: 'Select the MCU and tap Deploy. Then open Build to put up a Power plant.',
+  hint: 'Select the MCU and tap Deploy. Then open Build to put up a Tesla reactor.',
   map: 'brook',
   setup: {
     home: [0.76, 0.6],
@@ -218,13 +218,13 @@ const d2: Mission = {
   },
   bot: { level: 'easy', tune: { firstAttack: 420, every: 240, army: 5 } },
   objectives: [
-    { id: 'refinery', text: 'Build an Ore refinery', when: { k: 'have', kinds: ['refinery'] } },
+    { id: 'refinery', text: 'Build an Ore smelter', when: { k: 'have', kinds: ['refinery'] } },
     { id: 'camp', text: 'Destroy the Concord camp across the stream', when: { k: 'destroyAll' } },
     { id: 'bunk', text: 'Build a Flame bunker', when: { k: 'have', kinds: ['fbunk'] }, bonus: true },
   ],
   triggers: [
-    { when: { k: 'time', s: 2 }, do: [{ a: 'say', text: 'Deploy the Foundry vehicle on open ground, then a Power plant.' }] },
-    { when: { k: 'have', kinds: ['barracks'] }, do: [{ a: 'say', text: 'Barracks ready. Conscripts are cheap. Make many.' }] },
+    { when: { k: 'time', s: 2 }, do: [{ a: 'say', text: 'Deploy the Foundry vehicle on open ground, then a Tesla reactor.' }] },
+    { when: { k: 'have', kinds: ['barracks'] }, do: [{ a: 'say', text: 'Drill hall ready. Conscripts are cheap. Make many.' }] },
     { when: { k: 'time', s: 200 }, do: [{ a: 'say', text: 'Concord riflemen at the southern ford.' }, { a: 'wave', units: [['inf', 4], ['gren', 1]], at: [0.5, 0.65] }] },
     { when: { k: 'done', id: 'refinery' }, do: [{ a: 'say', text: 'The ore is ours now. Build, then burn them out.' }] },
   ],
@@ -238,7 +238,7 @@ const d3: Mission = {
   place: 'Gull Islet, in the outer sound',
   briefing: [
     'The Concord base on Gull Islet guards the way into the outer sound. Its turrets would shred any fleet we send past.',
-    'Every turret runs on power. Destroy all of their Power plants and the defenses go dark. Your Vehicle works is ready: Brute tanks are yours.',
+    'Every turret runs on power. Destroy all of their Power plants and the defenses go dark. Your Tank works is ready: Brute tanks are yours.',
     'Their base is just down the beach. They will not wait for you to come to them.',
   ],
   hint: 'A Power plant knocked out leaves their turrets weak. Mass Brute tanks and go for the plants.',
