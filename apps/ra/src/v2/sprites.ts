@@ -1009,22 +1009,57 @@ function bruteTurret(f: Faction): Shape {
 const ARC_FOOT = 9.4;
 const ARC_BALL = 5.6;
 export const ARC_TANK_Z = ARC_FOOT + ARC_BALL;
-function teslaCoil(u: number, v: number, z: number, foot: number, s: number): RGB | null {
+function teslaCoil(u: number, v: number, z: number, foot: number, s: number, silver = false): RGB | null {
   const x = u / s;
   const y = v / s;
   const w = (z - foot) / s;
   if (w < 0 || w > ARC_BALL + 1.8 || Math.abs(x) > 3.2 || Math.abs(y) > 3.2) return null;
   const d = Math.hypot(x, y);
   const ball = Math.hypot(x, y, w - ARC_BALL);
-  if (ball < 1.6) return ball < 0.9 || (x > 0.3 && w > ARC_BALL + 0.4) ? ARC_L : ARC;
+  if (ball < 1.6) {
+    // a violet ball, or a polished silver one catching the light up and to the right
+    if (!silver) return ball < 0.9 || (x > 0.3 && w > ARC_BALL + 0.4) ? ARC_L : ARC;
+    const lit = (x * 0.5 - y * 0.3 + (w - ARC_BALL) * 0.8) / 1.6;
+    return lit > 0.55 ? SILVER_L : lit > 0.05 ? SILVER : lit > -0.45 ? shade(SILVER, -0.18) : SILVER_D;
+  }
   if (w < ARC_BALL - 1) {
-    if (d < 0.55) return ARC;
-    // copper donuts, each a little smaller than the one under it
+    if (d < 0.55) return silver ? SILVER_D : ARC;
+    // donuts, each a little smaller than the one under it: copper, or silver
     const k = Math.floor(w / 0.8);
     const r = 2.9 - k * 0.32;
-    if (w - k * 0.8 < 0.5 && d < r && d > r - 1.1) return w - k * 0.8 > 0.32 ? shade(COPPER, 0.2) : COPPER;
+    if (w - k * 0.8 < 0.5 && d < r && d > r - 1.1) {
+      const top = w - k * 0.8 > 0.32;
+      if (!silver) return top ? shade(COPPER, 0.2) : COPPER;
+      return top ? SILVER_L : x - y > 0.6 ? SILVER : shade(SILVER, -0.14);
+    }
   }
   return null;
+}
+const SILVER = hex('#b9c0c6');
+const SILVER_L = hex('#eef2f4');
+const SILVER_D = hex('#6f777d');
+/** The Arc coil's coil: where it stands and how big (for the arcs the game draws crawling over it). */
+export const COIL_FOOT = 12;
+export const COIL_S = 2.2;
+/** The Tesla reactor's two coils: where they stand, how big. */
+export const DPOWER_COIL_AT: [number, number][] = [[-11, -8], [9, -10]];
+export const DPOWER_COIL_FOOT = 16;
+export const DPOWER_COIL_S = 1.5;
+/** Two points on a tesla coil standing at its foot (scale s), for a small
+ * arc to crawl between: round the rings, or up from a ring to the ball. */
+export function coilArc(foot: number, s: number): [[number, number, number], [number, number, number]] {
+  const ring = (w: number, a: number): [number, number, number] => {
+    const r = (2.9 - Math.floor(w / 0.8) * 0.32 + 0.2) * s;
+    return [Math.cos(a) * r, Math.sin(a) * r, foot + w * s];
+  };
+  const w = Math.random() * (ARC_BALL - 1.2);
+  const a = Math.random() * Math.PI * 2;
+  if (Math.random() < 0.3) {
+    const b = a + (Math.random() - 0.5) * 1.2;
+    return [ring(w, a), [Math.cos(b) * 1.5 * s, Math.sin(b) * 1.5 * s, foot + (ARC_BALL - 0.4) * s]];
+  }
+  const w2 = Math.max(0, Math.min(ARC_BALL - 1.2, w + (Math.random() - 0.5) * 2.4));
+  return [ring(w, a), ring(w2, a + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 1.1))];
 }
 function arcTurret(f: Faction): Shape {
   return (u, v, z) => {
@@ -2833,9 +2868,9 @@ const DOM_KINDS = new Set<string>(Object.values(DOM_ART));
 const DSOOT = hex('#55534d');
 const DSOOT_L = hex('#77746b');
 const DSOOT_D = hex('#36352f');
-const DPOWER_COILS: [number, number][] = [[-11, -8], [9, -10]];
-const DPOWER_FOOT = 16;
-const DPOWER_S = 1.5;
+const DPOWER_COILS = DPOWER_COIL_AT;
+const DPOWER_FOOT = DPOWER_COIL_FOOT;
+const DPOWER_S = DPOWER_COIL_S;
 
 /** A Dominion wall face: sooty concrete panels with dark seams, rivets
  * along them, an optional band of the side's color and slit windows. */
@@ -3917,12 +3952,13 @@ function buildingShape(ak: ArtKind, f: Faction, wall = 0): { shape: Shape; glow?
       return { shape, rx: 8, ry: 8, zmax: 49, fx: [{ x: 0, y: 0, z: FOOT + COIL_BALL * S }] };
     }
     case 'coil': {
-      // Arc coil (the Dominion): an eight-sided steel plinth with four
-      // buttresses, a stack of ceramic insulators and over it a huge tesla
-      // coil, copper rings narrowing up to a violet ball, which the arc
-      // leaves from.
-      const S = 2.2;
-      const FOOT = 12;
+      // Arc coil (the Dominion): an eight-sided plinth in the side's color
+      // with four swept fins round it, a stack of ceramic insulators and over
+      // it a polished silver tesla coil, rings narrowing up to a silver ball,
+      // which the arc leaves from. The game draws arcs crawling over the coil
+      // while the base has power.
+      const S = COIL_S;
+      const FOOT = COIL_FOOT;
       const oct = (u: number, v: number) => Math.max(Math.abs(u), Math.abs(v), (Math.abs(u) + Math.abs(v)) * 0.7071);
       const shape: Shape = (u, v, z) => {
         const d = Math.hypot(u, v);
@@ -3931,16 +3967,21 @@ function buildingShape(ak: ArtKind, f: Faction, wall = 0): { shape: Shape; glow?
         if (z < 3.2 && o < 7.4 - Math.max(0, z - 2.4) * 0.8) {
           if (z < 0.8) return CONC_D;
           if (z > 1.5 && z < 2.1) return hazard(a * 9, 0);
-          if (z > 2.6) return o > 6.4 ? DSTEEL_L : g(DSTEEL, u, v, z);
-          return g(DSTEEL_D, u, v, z);
+          if (z > 2.6) return o > 6.4 ? f.light : g(f.main, u, v, z);
+          return g(f.dark, u, v, z);
         }
-        // buttresses on the diagonals, from the plinth up the column
+        // four swept fins on the diagonals, from the plinth up the column, in the side's color
         const ph = mod(a / (Math.PI / 2) + 0.5, 1);
         const w = Math.abs(ph - 0.5) * (Math.PI / 2) * d;
-        if (z >= 3.2 && z < 10 && w < 0.6 && d < 6 - (z - 3.2) * 0.6 && d > 1.4) return d > 5.4 - (z - 3.2) * 0.6 ? f.light : g(f.main, u, v, z);
+        if (z >= 3.2 && z < 11 && w < 0.7 && d > 1.4 && d < 6.6 - (z - 3.2) * 0.62) {
+          const edge = d > 6 - (z - 3.2) * 0.62;
+          return edge ? f.light : z < 4.4 ? f.dark : g(f.main, u, v, z);
+        }
+        // a silver collar where the fins meet the column
+        if (z >= 3.2 && z < 4.6 && d < 2.8) return z > 4.1 ? SILVER_L : SILVER_D;
         // the insulators: white ceramic discs on a rod
-        if (z >= 3.2 && z < FOOT && d < (mod(z, 1.1) < 0.6 ? 2.1 : 1.3)) return mod(z, 1.1) < 0.6 ? (z - Math.floor(z / 1.1) * 1.1 > 0.4 ? hex('#efe9dc') : hex('#c9c1b0')) : DSTEEL_D;
-        const c = teslaCoil(u, v, z, FOOT, S);
+        if (z >= 4.6 && z < FOOT && d < (mod(z, 1.1) < 0.6 ? 2.1 : 1.3)) return mod(z, 1.1) < 0.6 ? (z - Math.floor(z / 1.1) * 1.1 > 0.4 ? hex('#efe9dc') : hex('#c9c1b0')) : SILVER_D;
+        const c = teslaCoil(u, v, z, FOOT, S, true);
         if (c) return c;
         return null;
       };

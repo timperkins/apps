@@ -928,6 +928,12 @@ export class Fx {
     }
   }
 
+  // A small arc crawling over a tesla coil (screen points): a thin bolt,
+  // with no flash or sparks.
+  crackle(x0: number, y0: number, x1: number, y1: number): void {
+    this.zaps.push({ x0, y0, x1, y1, t: 0, w: 0.6, seed: Math.random() * 1000 });
+  }
+
   private p(x: number, y: number, kind: PKind, o: Partial<P>): void {
     this.ps.push({ x, y, vx: 0, vy: 0, life: 0, max: 1, kind, size: 1, g: 0, v: (Math.random() * 64) | 0, ...o });
   }

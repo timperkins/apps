@@ -28,6 +28,12 @@ import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, 
 import {
   ArtKind,
   BuildingKind,
+  COIL_FOOT,
+  COIL_S,
+  DPOWER_COIL_AT,
+  DPOWER_COIL_FOOT,
+  DPOWER_COIL_S,
+  coilArc,
   DOM_ART,
   BuildingStates,
   DIRS,
@@ -989,6 +995,15 @@ export class IsoGame implements GameLike {
 
   // The art a building of this kind is drawn with for side f: the Dominion
   // has its own look for its core buildings (DOM_ART).
+  // Small arcs crawling over a tesla coil standing at (x, y), about `rate` a second.
+  private crackle(x: number, y: number, foot: number, s: number, rate: number, dt: number): void {
+    if (Math.random() > dt * rate) return;
+    const [p, q] = coilArc(foot, s);
+    const [x0, y0] = toScreen(x + p[0], y + p[1], p[2]);
+    const [x1, y1] = toScreen(x + q[0], y + q[1], q[2]);
+    this.fx.crackle(x0, y0, x1, y1);
+  }
+
   bname(kind: BuildingKind, f: number): string {
     return (this.sideOf(f) === DOMINION && DOM_BNAME[kind]) || BNAME[kind];
   }
@@ -4723,14 +4738,20 @@ export class IsoGame implements GameLike {
       if (b.kind === 'power') {
         emit(0, 'smoke', 3);
         emit(1, 'smoke', 3);
-        // the Dominion's Tesla reactor throws an arc between its coils now and then
-        if (b.art.fx.length >= 4 && b.hp > 0.3 && Math.random() < dt * 0.7) {
-          const [p, q] = [b.art.fx[2], b.art.fx[3]];
-          const [x0, y0] = toScreen(b.x + p.x, b.y + p.y, p.z);
-          const [x1, y1] = toScreen(b.x + q.x, b.y + q.y, q.z);
-          this.fx.zap(x0, y0, x1, y1, 0.8);
+        // the Dominion's Tesla reactor: arcs crawl over its coils, and now
+        // and then one jumps between them
+        if (b.art.fx.length >= 4 && b.hp > 0.3) {
+          for (const [cu, cv] of DPOWER_COIL_AT) this.crackle(b.x + cu, b.y + cv, DPOWER_COIL_FOOT, DPOWER_COIL_S, 12, dt);
+          if (Math.random() < dt * 0.7) {
+            const [p, q] = [b.art.fx[2], b.art.fx[3]];
+            const [x0, y0] = toScreen(b.x + p.x, b.y + p.y, p.z);
+            const [x1, y1] = toScreen(b.x + q.x, b.y + q.y, q.z);
+            this.fx.zap(x0, y0, x1, y1, 0.8);
+          }
         }
       }
+      // an Arc coil crackles while its base has the power to run it
+      if (b.kind === 'coil' && b.hp > 0 && !this.eco[b.f]?.lowPower) this.crackle(b.x, b.y, COIL_FOOT, COIL_S, 22, dt);
       // (more while a hauler is tipping ore into it)
       if (b.kind === 'refinery') emit(0, 'soot', this.time - (b.busyT ?? -9) < 0.3 ? 5 : 2);
       if (b.kind === 'factory') {

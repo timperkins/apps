@@ -67,7 +67,7 @@ What is used now, so a new one can be different:
 | flak | (Dominion) half-track with twin flak cannons firing up | pale sand khaki | green farmland, blue sky |
 | airship | (Dominion) armored dirigible, gondola, bomb dropping | off-white envelope, gunmetal | over a city at sunset |
 | fbunk | (Dominion) domed concrete bunker shooting a flame jet | sooty concrete, orange fire | scorched stumps, night |
-| coil | (Dominion) tall copper tesla tower striking violet lightning | copper, grey concrete, violet | stormy moor, dusk |
+| coil | (Dominion) tall silver tesla tower, chrome ball, arcs crawling, bolt striking | polished silver, gunmetal, violet | stormy moor, dusk |
 | dpower | (Dominion Tesla reactor) stepped concrete block, two tesla coils arcing | sooty concrete, copper, violet | industrial wasteland, night rain |
 | dbarracks | (Dominion Drill hall) sloped-wall bunker hall, watchtower, tank traps | grey concrete | frozen parade ground, snow |
 | drefinery | (Dominion Ore smelter) tapering blast furnace, conveyor, stack, hopper | dark steel, orange glow | red mining pit, dusk |
