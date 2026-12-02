@@ -2804,7 +2804,7 @@ export function makeBuildingDesign(d: BuildingDesign, f: Faction): DesignArt {
   return artFromParts(d.shape(f));
 }
 /** A building as the game draws it, with its crane on its own when it has one (the Construction yard's), so it can turn. */
-export function makeBuildingParts(kind: BuildingKind, f: Faction): DesignArt {
+export function makeBuildingParts(kind: ArtKind, f: Faction): DesignArt {
   return kind === 'yard' ? artFromParts(worksYardShape(f)) : makeBuilding(kind, f);
 }
 function artFromParts(b: DesignParts): DesignArt {
@@ -2819,7 +2819,332 @@ function artFromParts(b: DesignParts): DesignArt {
   return { spr: renderStack(b.still, o), rx: b.rx, ry: b.ry, fx: b.fx, crane: { frames, angles, at: c } };
 }
 
-function buildingShape(kind: BuildingKind, f: Faction, wall = 0): { shape: Shape; glow?: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
+// ---------- The Dominion's own core buildings ----------
+// The same building kinds as everyone else's (same doors, docks and smoke
+// points, same footprints where units come and go), drawn in the Dominion's
+// look: battered walls of sooty concrete and riveted dark steel, stepped
+// blocks instead of rounded ones, tesla coils and copper, the side's color in
+// bands and banners. The game picks these for a Dominion player (artKind in
+// game.ts).
+export type DomArt = 'dpower' | 'dbarracks' | 'drefinery' | 'dfactory' | 'dradar';
+export type ArtKind = BuildingKind | DomArt;
+export const DOM_ART: Partial<Record<BuildingKind, DomArt>> = { power: 'dpower', barracks: 'dbarracks', refinery: 'drefinery', factory: 'dfactory', radar: 'dradar' };
+const DOM_KINDS = new Set<string>(Object.values(DOM_ART));
+const DSOOT = hex('#55534d');
+const DSOOT_L = hex('#77746b');
+const DSOOT_D = hex('#36352f');
+const DPOWER_COILS: [number, number][] = [[-11, -8], [9, -10]];
+const DPOWER_FOOT = 16;
+const DPOWER_S = 1.5;
+
+/** A Dominion wall face: sooty concrete panels with dark seams, rivets
+ * along them, an optional band of the side's color and slit windows. */
+function dface(along: number, z: number, h: number, seed: number, band?: [number, number, RGB], slit?: [number, number], lit?: RGB): RGB {
+  if (z < 1.1) return grime(DSOOT_D, along, z, h, seed);
+  if (band && z > band[0] && z < band[1]) return g(band[2], along, z, 0, 0.05);
+  const a = mod(along, 3.6);
+  if (slit && z > slit[0] && z < slit[1] && a > 1.2 && a < 2.4) {
+    if (a < 1.45 || a > 2.15) return DSOOT_D;
+    return hash2(Math.floor(along / 3.6), Math.floor(slit[0]), seed) < 0.55 ? (lit ?? WIN_LIT) : WIN;
+  }
+  if (a < 0.22 || Math.abs(mod(z, 3.4) - 0.2) < 0.18) return DSOOT_D;
+  if (a < 0.7 && Math.abs(mod(z, 1.7) - 0.85) < 0.25) return DSOOT_L; // rivets beside a seam
+  return grime(g(DSOOT, along, z, h, 0.05), along, z, h, seed);
+}
+
+/** A flat roof of riveted steel plates. */
+function droof(u: number, v: number, z: number): RGB {
+  if (mod(u, 4) < 0.3 || mod(v, 4) < 0.3) return DSTEEL_D;
+  if (Math.abs(mod(u, 4) - 0.7) < 0.2 && Math.abs(mod(v, 2) - 1) < 0.2) return DSTEEL_L;
+  return g(DSTEEL, u, v, z, 0.05);
+}
+
+function domBuilding(kind: DomArt, f: Faction): { shape: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
+  const roofC = mix(f.main, f.light, 0.35);
+  const lit = glowOf(f);
+  switch (kind) {
+    case 'dpower': {
+      // Tesla reactor: a stepped, battered concrete block with slit windows
+      // and a riveted blast door, two exhaust stacks on its roof (fx[0],
+      // fx[1]) and behind it two great tesla coils on banded columns, whose
+      // balls (fx[2], fx[3]) the game throws arcs between.
+      const BU = 2;
+      const BV = 5;
+      const shape: Shape = (u, v, z) => {
+        for (const [cu, cv] of DPOWER_COILS) {
+          const d = Math.hypot(u - cu, v - cv);
+          if (z < DPOWER_FOOT && d < 2.8 - z * 0.04) {
+            if (z < 1) return DSOOT_D;
+            if (z > DPOWER_FOOT - 1) return DSTEEL_D;
+            return mod(z, 3) < 0.7 ? COPPER : mod(z, 3) < 0.9 ? DSTEEL_D : g(DSTEEL, u, v, z);
+          }
+          if (z < 3 && Math.max(Math.abs(u - cu), Math.abs(v - cv)) < 4) return z > 2.5 ? DSOOT_L : g(DSOOT, u, v, z);
+          const c = teslaCoil(u - cu, v - cv, z, DPOWER_FOOT, DPOWER_S);
+          if (c) return c;
+        }
+        const e = -rrect(u, v, BU, BV, 15, 11, 2);
+        if (e >= 0) {
+          if (z < 7 && e >= z * 0.3) {
+            if (z > 6.4) return e < z * 0.3 + 0.8 ? DSOOT_L : droof(u, v, z);
+            // the blast door in the front face
+            if (v > BV + 8 && Math.abs(u - BU) < 3.4 && z < 5.6) {
+              if (Math.abs(u - BU) > 3 || z > 5.2) return hazard(u, z);
+              if (Math.abs(u - BU) < 0.2) return DSTEEL_D;
+              return mod(Math.floor(z * 1.2), 2) ? DSTEEL : DSTEEL_D;
+            }
+            return dface(u + v, z, 7, 50, [4.4, 5.2, f.main]);
+          }
+          if (z >= 7 && z < 13 && e >= 3.5 + (z - 7) * 0.3) {
+            if (z > 12.4) {
+              if (e < 3.5 + (z - 7) * 0.3 + 0.7) return DSOOT_L;
+              if (Math.abs(u - BU) < 6 && Math.abs(v - BV) < 1.2) return mod(u, 1.2) < 0.5 ? BLACK : DSTEEL_L; // a vent grille
+              return g(roofC, u, v, z);
+            }
+            return dface(u - v, z, 13, 51, [11, 11.8, f.main], [8.2, 10.2], lit);
+          }
+        }
+        // the exhaust stacks
+        for (const su of [9, -3]) {
+          if (cyl(u, v, su, 9, 1.3) && z >= 12 && z < 21) return z > 20.3 ? BLACK : z > 18.6 && z < 19.6 ? f.main : mod(Math.floor(z), 2) ? DSTEEL : DSTEEL_D;
+        }
+        // transformers on the right, with copper bushings
+        for (const tv of [9, 13]) {
+          if (inBox(u, v, z, 17, 19.4, tv - 1.4, tv + 1.4, 0, 4)) return z > 3.6 ? DSTEEL_D : mod(Math.floor(v * 2), 2) ? DSTEEL : DSTEEL_D;
+          if (cyl(u, v, 18.2, tv, 0.45) && z >= 4 && z < 6) return mod(Math.floor(z * 2.4), 2) ? COPPER : WHITE;
+        }
+        return null;
+      };
+      const ball = DPOWER_FOOT + ARC_BALL * DPOWER_S;
+      return {
+        shape,
+        rx: 19,
+        ry: 17,
+        zmax: DPOWER_FOOT + (ARC_BALL + 1.8) * DPOWER_S + 0.5,
+        fx: [{ x: 9, y: 9, z: 21 }, { x: -3, y: 9, z: 21 }, ...DPOWER_COILS.map(([x, y]) => ({ x, y, z: ball }))],
+      };
+    }
+    case 'dbarracks': {
+      // Drill hall: a long bunker with battered side walls and a flat roof
+      // behind a parapet, a lit clerestory along its ridge, a heavy door in
+      // its end wall (BARRACKS_DOOR), a square watchtower with loudspeakers
+      // at the back corner, crates and tank traps outside, and the side's
+      // banner on a tall pole (fx[0]).
+      const [dv, dhw, dtop] = BARRACKS_DOOR;
+      const H = 10;
+      const W = (z: number) => 9 - z * 0.3;
+      const shape: Shape = (u, v, z) => {
+        if (Math.abs(u) <= 14 && z < H && Math.abs(v) <= W(z)) {
+          if (u > 13.4) {
+            if (Math.abs(v - dv) < dhw && z < dtop) return z > dtop - 0.7 ? hazard(v, 0) : Math.abs(v - dv) > dhw - 0.5 ? DSTEEL_L : Math.abs(v - dv) < 0.2 ? BLACK : mod(Math.floor(z * 1.4), 2) ? DSTEEL : DSTEEL_D;
+            if (Math.abs(v - dv) < 0.6 && z > dtop + 0.2 && z < dtop + 1.1) return LAMP;
+            return dface(v, z, H, 60, [8, 8.8, f.main]);
+          }
+          if (z > H - 0.6) return Math.abs(v) > W(H) - 0.9 || Math.abs(u) > 13.2 ? DSOOT_L : droof(u, v, z);
+          return dface(u, z, H, 61, [7.6, 8.4, f.main], [4, 6.2], lit);
+        }
+        // the clerestory along the roof
+        if (Math.abs(u) < 11 && Math.abs(v) < 2.2 && z >= H && z < 12.6) {
+          if (z > 12) return DSOOT_L;
+          if (Math.abs(v) > 1.8 && z > 10.6 && z < 11.8) return mod(u, 2.4) < 0.4 ? DSOOT_D : lit;
+          return g(DSOOT, u, v, z);
+        }
+        // the watchtower: a battered square shaft, a cabin with slits, a pyramid roof
+        const tu = u + 11;
+        const tv = v + 7.6;
+        const m = Math.max(Math.abs(tu), Math.abs(tv));
+        if (z < 17 && m < 2.6 - z * 0.03) return dface(tu + tv, z, 17, 62);
+        if (z >= 17 && z < 20.4 && m < 3) {
+          if (z > 18 && z < 19.6 && m > 2.6 && mod(tu + tv, 2) < 1.2) return lit;
+          return z < 17.5 || z > 20 ? DSOOT_L : g(DSOOT, u, v, z);
+        }
+        if (z >= 20.4 && z < 23 && m < 3.4 - (z - 20.4) * 1.2) return z < 20.8 ? f.dark : g(f.main, u, v, z);
+        // loudspeaker horns on the cabin's corners
+        for (const [hu, hv] of [[3.2, 3.2], [3.2, -3.2], [-3.2, 3.2]]) {
+          if (Math.hypot(tu - hu, tv - hv) < 0.9 && Math.abs(z - 21.4) < 0.7) return DSTEEL_L;
+        }
+        // crates and tank traps out front
+        if (inBox(u, v, z, -9, -5, 9.6, 11.8, 0, 2.2) || inBox(u, v, z, -8.4, -6, 9.8, 11.6, 2.2, 3.8)) return Math.abs(mod(u, 2) - 1) < 0.2 ? HAZ : z > 3.4 || (z > 1.8 && z < 2.2) ? DSTEEL_L : DSTEEL;
+        for (const tu2 of [-1, 4, 9]) {
+          const du = u - tu2;
+          const dvv = v - 10.8;
+          if (z < 2.4 && (Math.abs(du - (z - 1.2)) < 0.35 || Math.abs(du + (z - 1.2)) < 0.35) && Math.abs(dvv) < 1.2) return DSTEEL_D;
+        }
+        // the banner pole
+        if (Math.abs(u - 15.3) < 0.4 && Math.abs(v - 8.6) < 0.4 && z < 27) return z > 26.4 ? f.light : DSTEEL_L;
+        if (cyl(u, v, 15.3, 8.6, 1) && z < 1) return DSOOT_L;
+        return null;
+      };
+      return { shape, rx: 16, ry: 12, zmax: 27, fx: [{ x: 15.3, y: 8.6, z: 26 }] };
+    }
+    case 'drefinery': {
+      // Ore smelter: the same receiving bay and docking pad as anyone's (a
+      // hauler backs onto the striped pad and tips its load into the intake),
+      // in riveted steel, a conveyor up to a great tapering furnace ringed
+      // with glowing ports, a tall stack (fx[0]) and an ore hopper on legs.
+      const EMB = hex('#ff8a3a');
+      const EMB_L = hex('#ffd27a');
+      const shape: Shape = (u, v, z) => {
+        // the receiving bay
+        const be = -rrect(u, v, 12, -8, 8, 6, 1);
+        if (be >= 0 && z <= 12 + Math.min(be, 3) * 0.6) {
+          if (v > -2.6 && u > 7.4 && u < 17.6 && z < 8) {
+            if (u < 8.3 || u > 16.7 || z > 7.1) return hazard(u, z);
+            if (v > -2.3) return null;
+            return z < 1.2 ? BLACK : mod(Math.floor(u * 1.3), 3) === 0 ? DSTEEL : z > 5.6 ? DSTEEL_D : BLACK;
+          }
+          if (z > 11.6) return droof(u, v, z);
+          if (u > 19.4 && v > -12 && v < -4 && z > 2.4 && z < 5.4) {
+            if (z < 2.9 || z > 4.9 || mod(v + 12, 2.7) < 0.6) return DSTEEL_D;
+            return z > 4 ? EMB : EMB_L;
+          }
+          if (v > -2.6 && z > 9 && z < 10.6 && (Math.abs(u - 6) < 0.8 || Math.abs(u - 19) < 0.8)) return LAMP;
+          return dface(u + v, z, 12, 13, [10.2, 11, f.main]);
+        }
+        if (u > 7 && u < 18 && v > -2 && v < 0.6 && z > 8 && z < 9.6 - (v + 2) * 0.35) return z > 9.2 - (v + 2) * 0.35 ? f.main : g(DSTEEL_D, u, v, z);
+        // the crusher on the bay's roof, where the conveyor starts
+        if (inBox(u, v, z, 5, 11, -11, -5, 13, 18)) return z > 17.4 ? DSTEEL_L : z > 15 && z < 16.2 && mod(u + v, 2) < 1 ? EMB : mod(Math.floor(z), 2) ? DSTEEL : DSTEEL_D;
+        // the conveyor over to the furnace
+        if (Math.abs(v + 8) < 1.4 && u > -3 && u < 5 && z > 16.4 && z < 18.4) {
+          if (z > 17.8) return Math.abs(v + 8) > 1 ? HAZ : DSTEEL;
+          return mod(u, 2.4) < 0.5 ? DSTEEL_D : Math.abs(v + 8) > 1 ? DSTEEL : TREAD;
+        }
+        if (Math.abs(u - 1.6) < 0.4 && Math.abs(Math.abs(v + 8) - 1) < 0.4 && z <= 16.4) return DSTEEL_D;
+        // the stack, standing beside the furnace
+        if (cyl(u, v, -16, -10, 1.8) && z < 31) return z > 30.2 ? BLACK : z > 28.2 && z < 29.4 ? f.main : mod(Math.floor(z / 2), 2) ? DSOOT : DSOOT_D;
+        // the furnace: a tapering riveted cone with a ring of glowing ports
+        const fd = Math.hypot(u + 9, v + 3);
+        const fr = 10 - z * 0.24;
+        if (z < 17 && fd < fr) {
+          const a = Math.atan2(v + 3, u + 9);
+          if (z > 16.4) return fd < 2.6 ? (fd < 1.8 ? EMB : DSTEEL_D) : fd > fr - 0.8 ? DSTEEL_L : g(roofC, u, v, z);
+          if (z > 5 && z < 7 && fd > fr - 0.6) return mod(a * 10 / Math.PI, 1) < 0.35 ? DSTEEL_D : z > 6.4 ? EMB_L : EMB;
+          if (Math.abs(a - Math.PI / 2) < 0.3 && z < 4.6 && fd > fr - 0.6) return Math.abs(a - Math.PI / 2) > 0.25 || z > 4.1 ? hazard(u, z) : mod(Math.floor(z * 1.5), 2) ? DSTEEL : DSTEEL_D;
+          if (Math.abs(z - 11) < 0.6) return g(f.main, u, v, z);
+          if (mod(a * 8 / Math.PI, 1) < 0.08) return DSTEEL_D;
+          if (Math.abs(mod(z, 3) - 1.5) < 0.2 && mod(a * 24 / Math.PI, 1) < 0.3) return DSTEEL_L;
+          return z < 1.1 ? DSOOT_D : g(DSTEEL, u, v, z, 0.05);
+        }
+        // the ore hopper: a funnel on four legs
+        const hd = Math.hypot(u + 13.5, v - 10.5);
+        if (z > 4 && z < 10 && hd < 1.4 + (z - 4) * 0.5) return z > 9.4 ? DSTEEL_L : Math.abs(z - 8) < 0.4 ? f.main : g(DSTEEL, u, v, z);
+        if (z <= 4 && hd < 1 && z > 2) return DSTEEL_D;
+        for (const [lu, lv] of [[-16.5, 7.5], [-10.5, 7.5], [-16.5, 13.5], [-10.5, 13.5]]) if (cyl(u, v, lu, lv, 0.45) && z < 8) return DSTEEL_D;
+        // the docking pad (the same as everyone's)
+        if (inBox(u, v, z, 4.5, 20.5, -2, 16, 0, 1)) {
+          if (u > 7.6 && u < 17.4 && v < 2) return mod(Math.floor(u * 1.2), 2) || mod(Math.floor(v * 1.2), 2) ? DSTEEL : BLACK;
+          if (u < 5.6 || u > 19.4 || v > 14.9) return hazard(u, v);
+          if (Math.abs(u - 6.8) < 0.35 || Math.abs(u - 18.2) < 0.35) return mod(Math.floor(v / 2), 2) ? HAZ : shade(TAR, 0.1);
+          return g(hash2(Math.floor(u * 0.8), Math.floor(v * 0.8), 21) > 0.93 ? shade(TAR, -0.2) : shade(TAR, 0.12), u, v, z, 0.08);
+        }
+        for (const [bu, bv] of [[4.9, 15.6], [20.1, 15.6]]) if (cyl(u, v, bu, bv, 0.7) && z < 3) return mod(Math.floor(z * 1.4), 2) ? HAZ : BLACK;
+        return null;
+      };
+      return {
+        shape,
+        rx: 21,
+        ry: 16,
+        zmax: 32,
+        fx: [
+          { x: -16, y: -10, z: 31 },
+          { x: 6, y: -1.6, z: 10 },
+          { x: 19, y: -1.6, z: 10 },
+          { x: 12.5, y: -1.5, z: 4 },
+        ],
+      };
+    }
+    case 'dfactory': {
+      // Tank works: a tall works hall under a sawtooth roof whose lit glass
+      // faces look out to the front, one big garage door in the front (+y)
+      // wall (FACTORY_DOOR) in a heavy portal, battered buttresses at the
+      // corners, low annexes either side and a square stack on each (fx).
+      const [dcu, dhw, dtop] = FACTORY_DOOR;
+      const H = 18;
+      const top = (v: number) => H + 4 * (mod(v + 18, 6) / 6);
+      const shape: Shape = (u, v, z) => {
+        if (Math.abs(u) <= 21 && Math.abs(v) <= 18) {
+          const tz = top(v);
+          if (z <= tz) {
+            if (v > 17.4) {
+              const door = rollerDoor(u, v, z, dcu, dhw, 18, dtop);
+              if (door) return door;
+              if (z > H - 0.7) return DSOOT_L;
+              if (z > dtop && z < dtop + 1.6 && Math.abs(u - dcu) < dhw + 1.5) return mod(Math.floor(u * 1.3), 2) && z > dtop + 0.4 && z < dtop + 1.2 ? f.light : f.dark;
+              if (Math.abs(Math.abs(u - dcu) - dhw - 2.2) < 0.7 && Math.abs(z - 15) < 0.6) return LAMP;
+              if (Math.abs(u - dcu) < dhw + 1.4 && z < dtop + 0.2) return DSTEEL_L; // the portal frame
+              return dface(u, z, H, 70, [12, 13, f.main], [6, 8.4], lit);
+            }
+            if (z > H) {
+              const t = mod(v + 18, 6);
+              if (t > 5.5) return Math.abs(mod(u, 3) - 1.5) < 0.2 ? DSTEEL_D : z > tz - 0.5 ? DSTEEL_L : lit; // the glazed faces
+              if (Math.abs(Math.abs(u) - 10) < 1) return g(f.main, u, v, z);
+              return mod(u, 1.8) < 0.35 ? DSTEEL_D : g(DSTEEL, u, v, z, 0.04);
+            }
+            if (z > H - 0.7) return DSOOT_L;
+            return dface(v, z, H, 71, [12, 13, f.main], [6, 8.4], lit);
+          }
+        }
+        // buttresses at the corners
+        for (const su of [-1, 1])
+          for (const sv of [-1, 1]) {
+            const bu = u - su * 21;
+            const bv = v - sv * 18;
+            if (z < H + 1 && Math.max(Math.abs(bu), Math.abs(bv)) < 2.4 - z * 0.06) return z > H + 0.4 ? DSOOT_L : Math.abs(z - 9) < 0.8 ? hazard(bu + bv, z) : dface(bu + bv, z, H, 72);
+          }
+        // the annexes and their stacks
+        for (const s of [-1, 1]) {
+          if (Math.max(Math.abs(u - s * 23.5), Math.abs(v + 11)) < 1.6 && z < 28) return z > 27.3 ? BLACK : z > 25 && z < 26.2 ? f.main : mod(Math.floor(z), 3) === 0 ? DSTEEL_D : DSOOT;
+          if (Math.abs(u - s * 23.5) < 2.8 && v > -17 && v < 14 && z < 10 - Math.max(0, Math.abs(u - s * 23.5) - 1.8)) {
+            if (z > 9.4 - Math.max(0, Math.abs(u - s * 23.5) - 1.8)) return droof(u, v, z);
+            if (v > 13.4 && Math.abs(u - s * 23.5) < 1.2 && z < 5) return z > 4 ? LAMP : DSTEEL_D;
+            return dface(v + u, z, 10, 73, [7.4, 8.2, f.main]);
+          }
+        }
+        if (v > 18 && v < 19 && Math.abs(u - dcu) < dhw && z < 0.5) return Math.abs(Math.abs(u - dcu) - dhw + 1.5) < 0.5 ? HAZ : DSOOT_L;
+        return null;
+      };
+      return { shape, rx: 27, ry: 19, zmax: 28.5, fx: [{ x: -23.5, y: -11, z: 28 }, { x: 23.5, y: -11, z: 28 }] };
+    }
+    case 'dradar': {
+      // Radar station: a battered concrete bunker with a steel lattice mast
+      // on it, the dish (drawn by the game, turning) on the mast's platform
+      // (fx[0]), and two thin radio masts with red lamps.
+      const MV = -1;
+      const shape: Shape = (u, v, z) => {
+        const m = Math.max(Math.abs(u), Math.abs(v - 1));
+        if (z < 6 && m < 8.4 - z * 0.3) {
+          if (z > 5.4) return m > 8.4 - z * 0.3 - 0.8 ? DSOOT_L : droof(u, v, z);
+          if (v > 7 && Math.abs(u - 3) < 1.6 && z < 4) return z > 3.5 ? hazard(u, z) : mod(Math.floor(z * 1.4), 2) ? DSTEEL : DSTEEL_D;
+          return dface(u + v, z, 6, 80, [4.2, 4.9, f.main], [2.4, 3.6], lit);
+        }
+        // the lattice mast
+        if (z >= 6 && z < 21) {
+          const w = 2.6 - (z - 6) * 0.08;
+          const du = Math.abs(u);
+          const dv = Math.abs(v - MV);
+          if (du < w + 0.4 && dv < w + 0.4) {
+            const post = Math.abs(du - w) < 0.45 && Math.abs(dv - w) < 0.45;
+            const faceU = Math.abs(du - w) < 0.35 && Math.abs(mod(z + (v - MV), 3.2) - 1.6) < 0.35;
+            const faceV = Math.abs(dv - w) < 0.35 && Math.abs(mod(z + u, 3.2) - 1.6) < 0.35;
+            const ring = Math.abs(mod(z, 3.2)) < 0.3 && (Math.abs(du - w) < 0.35 || Math.abs(dv - w) < 0.35);
+            if (post || faceU || faceV || ring) return post ? DSTEEL_L : DSTEEL;
+          }
+        }
+        if (z >= 21 && z < 22 && Math.max(Math.abs(u), Math.abs(v - MV)) < 3.2) return Math.max(Math.abs(u), Math.abs(v - MV)) > 2.8 ? hazard(u + v, 0) : DSTEEL_D;
+        // radio masts
+        for (const [ru, rv, h] of [[6.5, 7, 15], [-6.5, -5, 12]] as const) {
+          if (cyl(u, v, ru, rv, 0.35) && z < h) return z > h - 0.7 ? hex('#ff5a4a') : mod(Math.floor(z), 2) ? f.main : WHITE;
+        }
+        return null;
+      };
+      return { shape, rx: 10, ry: 10, zmax: 22, fx: [{ x: 0, y: MV, z: 25 }] };
+    }
+  }
+  throw new Error(kind);
+}
+
+function buildingShape(ak: ArtKind, f: Faction, wall = 0): { shape: Shape; glow?: Shape; rx: number; ry: number; zmax: number; fx: V2BuildingArt['fx'] } {
+  if (DOM_KINDS.has(ak)) return domBuilding(ak as DomArt, f);
+  const kind = ak as BuildingKind;
   const roofC = mix(f.main, f.light, 0.35);
   const glow = glowOf(f);
   switch (kind) {
@@ -3834,7 +4159,7 @@ function buildingShape(kind: BuildingKind, f: Faction, wall = 0): { shape: Shape
 }
 
 /** A building's footprint and effect anchors, without drawing it. */
-export function buildingFoot(kind: BuildingKind, f: Faction): Omit<V2BuildingArt, 'spr'> {
+export function buildingFoot(kind: ArtKind, f: Faction): Omit<V2BuildingArt, 'spr'> {
   const b = buildingShape(kind, f);
   return { rx: b.rx, ry: b.ry, fx: b.fx };
 }
@@ -3858,8 +4183,8 @@ export interface BuildingBlock {
   ry: number;
   solid: Uint8Array;
 }
-const blockCache = new Map<BuildingKind, BuildingBlock>();
-export function buildingBlock(kind: BuildingKind): BuildingBlock {
+const blockCache = new Map<ArtKind, BuildingBlock>();
+export function buildingBlock(kind: ArtKind): BuildingBlock {
   let b = blockCache.get(kind);
   if (b) return b;
   const { shape, rx, ry } = buildingShape(kind, FACTIONS[0]);
@@ -3945,13 +4270,13 @@ export function buildingBlock(kind: BuildingKind): BuildingBlock {
  * The light in a building's windows alone (black elsewhere), drawn over it
  * with additive blending so it can pulse: only the Tech lab has one.
  */
-export function makeBuildingGlow(kind: BuildingKind, f: Faction): StackSprite | null {
+export function makeBuildingGlow(kind: ArtKind, f: Faction): StackSprite | null {
   const b = buildingShape(kind, f);
   if (!b.glow) return null;
   return renderStack(b.glow, { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, step: 0.5, flat: true, noGroundShadow: true });
 }
 
-export function makeBuilding(kind: BuildingKind, f: Faction, wall = 0): V2BuildingArt {
+export function makeBuilding(kind: ArtKind, f: Faction, wall = 0): V2BuildingArt {
   const b = buildingShape(kind, f, wall);
   const spr = renderStack(b.shape, { r: 0, rx: b.rx, ry: b.ry, zmax: b.zmax, bakeShadow: true, step: 0.5, shadowAlpha: 0.32, split: FLOOR_Z });
   return { spr, rx: b.rx, ry: b.ry, fx: b.fx };
@@ -4445,10 +4770,10 @@ export interface BuildingStates {
   ruin: V2BuildingArt; // burnt-out rubble; its fx are where smoke rises
 }
 
-const B_SEED: Record<BuildingKind, number> = { yard: 1, lab: 2, power: 4, barracks: 5, refinery: 6, radar: 7, factory: 8, tower: 9, silo: 10, helipad: 11, prism: 12, aa: 13, depot: 14, wall: 15, uplink: 16, navy: 17, derrick: 18, pillbox: 19, coil: 20, fbunk: 21 };
+const B_SEED: Record<ArtKind, number> = { yard: 1, lab: 2, power: 4, barracks: 5, refinery: 6, radar: 7, factory: 8, tower: 9, silo: 10, helipad: 11, prism: 12, aa: 13, depot: 14, wall: 15, uplink: 16, navy: 17, derrick: 18, pillbox: 19, coil: 20, fbunk: 21, dpower: 22, dbarracks: 23, drefinery: 24, dfactory: 25, dradar: 26 };
 
 // A building badly hit, and what is left of it once it is destroyed.
-export function makeBuildingStates(kind: BuildingKind, f: Faction, wall = 0): BuildingStates {
+export function makeBuildingStates(kind: ArtKind, f: Faction, wall = 0): BuildingStates {
   const b = buildingShape(kind, f, wall);
   const { shape, rx, ry, zmax } = b;
   const seed = B_SEED[kind] * 31 + 7;
@@ -4583,7 +4908,7 @@ function partShape(shape: Shape, top: (u: number, v: number) => number, rx: numb
 }
 
 /** The stages of a building going up (BUILD_STAGES), before it is finished. */
-export function makeConstruction(kind: BuildingKind, f: Faction, wall = 0): StackSprite[] {
+export function makeConstruction(kind: ArtKind, f: Faction, wall = 0): StackSprite[] {
   const { shape, rx, ry, zmax } = buildingShape(kind, f, wall);
   const o: StackOpts = { r: 0, rx, ry, zmax, step: 0.5 };
   const hm = columnMap(shape, o);
@@ -4602,6 +4927,6 @@ export function makeConstruction(kind: BuildingKind, f: Faction, wall = 0): Stac
 }
 
 /** How long a building takes to go up, in seconds (the Foundry unfolding too). */
-export function riseTime(kind: BuildingKind, rx: number, ry: number): number {
+export function riseTime(kind: ArtKind, rx: number, ry: number): number {
   return kind === 'yard' ? 2.6 : 1.4 + (rx + ry) / 25;
 }

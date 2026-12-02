@@ -68,6 +68,11 @@ What is used now, so a new one can be different:
 | airship | (Dominion) armored dirigible, gondola, bomb dropping | off-white envelope, gunmetal | over a city at sunset |
 | fbunk | (Dominion) domed concrete bunker shooting a flame jet | sooty concrete, orange fire | scorched stumps, night |
 | coil | (Dominion) tall copper tesla tower striking violet lightning | copper, grey concrete, violet | stormy moor, dusk |
+| dpower | (Dominion Tesla reactor) stepped concrete block, two tesla coils arcing | sooty concrete, copper, violet | industrial wasteland, night rain |
+| dbarracks | (Dominion Drill hall) sloped-wall bunker hall, watchtower, tank traps | grey concrete | frozen parade ground, snow |
+| drefinery | (Dominion Ore smelter) tapering blast furnace, conveyor, stack, hopper | dark steel, orange glow | red mining pit, dusk |
+| dfactory | (Dominion Tank works) sawtooth glass roof hall, giant door | charcoal concrete, lit glass | rainy yard, blue hour |
+| dradar | (Dominion Radar station) bunker with lattice mast and big dish | grey concrete, steel | rocky hilltop, evening |
 | plane | big high-winged four-engined propeller transport in flight, rear door open | olive drab, khaki | golden wheat-field valley, hazy evening |
 | para | (the paratroopers, top of the Defense tab) five round parachutes with soldiers drifting down, a tiny plane far off | off-white canopies, olive drab | green farmland from high up, morning cumulus |
 | mcv | long tracked truck carrying a folded base | grey, hazard stripes | pine forest |
