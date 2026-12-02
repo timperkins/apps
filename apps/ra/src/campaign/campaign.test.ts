@@ -344,3 +344,12 @@ describe('progress', () => {
     expect(loadProgress(s).missions).toEqual({});
   });
 });
+
+describe('voiced briefings', () => {
+  it('has a read-aloud clip for every mission, and only those', async () => {
+    const { readdirSync } = await import('node:fs');
+    const dir = new URL('../../public/briefing/', import.meta.url).pathname;
+    const files = readdirSync(dir).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort();
+    expect(files).toEqual(CAMPAIGNS.flatMap((c) => c.missions.map((m) => m.id)).sort());
+  });
+});
