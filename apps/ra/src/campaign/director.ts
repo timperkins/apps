@@ -7,6 +7,7 @@ import type { BotLevel } from '../v2/bot';
 import type { Command } from '../v2/game';
 import type { MissionSetup, Place, Troops } from '../v2/mission';
 import { toScreen } from '../v2/stack';
+import { isNaval, type UnitKind } from '../v2/combat';
 import type { Action, Cond, Difficulty, Mission, Objective } from './types';
 
 export interface WUnit {
@@ -109,6 +110,8 @@ export class Director {
   private theirs = new Set<number>(); // the enemy's units seen
   private theirB = new Set<number>(); // ...and buildings
   private killed = 0;
+  private kinds = new Map<number, string>(); // the enemy's units seen, by kind
+  private kills = new Map<string, number>(); // ...and how many of each kind destroyed
   private razed = 0;
   private lost = 0;
   private tick = 0;
@@ -186,6 +189,7 @@ export class Director {
       } else if (u.f === FOE) {
         aliveTheirs.add(u.id);
         this.theirs.add(u.id);
+        this.kinds.set(u.id, u.kind);
       }
     }
     // (riders in a transport aren't in the world's list, so a unit only counts
@@ -218,10 +222,14 @@ export class Director {
       }
       const since = this.missing.get(key);
       if (since === undefined) this.missing.set(key, this.t);
-      else if (this.t - since > 20) {
+      else if (this.t - since > (side === 't' ? 2 : 20)) {
         seen.delete(id);
         this.missing.delete(key);
         n++;
+        if (side === 't') {
+          const k = this.kinds.get(id) ?? '';
+          this.kills.set(k, (this.kills.get(k) ?? 0) + 1);
+        }
       }
     }
     return n;
@@ -257,9 +265,16 @@ export class Director {
       case 'destroy':
         return !w.buildings.some((b) => b.f === FOE && !b.dead && !b.sold && c.kinds.includes(b.kind as never) && (!c.near || this.near(b.x, b.y, c.near, c.r ?? NEAR * 3)));
       case 'reach': {
+        const only = c.tag ? this.tagged.get(c.tag) : undefined;
+        if (c.tag && !only) return false;
         let n = 0;
-        for (const u of w.units) if (u.f === w.me && !u.dead && this.near(u.x, u.y, c.at, c.r ?? NEAR)) n++;
+        for (const u of w.units) if (u.f === w.me && !u.dead && (!only || only.has(u.id)) && this.near(u.x, u.y, c.at, c.r ?? NEAR)) n++;
         return n >= (c.n ?? 1);
+      }
+      case 'killed': {
+        let n = 0;
+        for (const [k, v] of this.kills) if (!c.kinds || c.kinds.includes(k as never)) n += v;
+        return n >= c.n;
       }
       case 'have':
         return w.buildings.some((b) => b.f === w.me && !b.dead && !b.sold && b.rise >= 1 && c.kinds.includes(b.kind as never));
@@ -312,7 +327,8 @@ export class Director {
         break;
       case 'reinforce': {
         const [sx, sy] = this.screen(a.at);
-        w.spawnNear(a.units, w.me, sx, sy, 60);
+        const got = w.spawnNear(a.units, w.me, sx, sy, 60);
+        if (a.tag) this.tag(a.tag, got);
         w.revealAt(sx, sy, 160);
         if (a.text) this.onSay(this.commander, a.text);
         break;
@@ -320,11 +336,7 @@ export class Director {
       case 'wave': {
         const [sx, sy] = this.screen(a.at);
         const got = w.spawnNear(scaleTroops(a.units, this.difficulty), FOE, sx, sy, 70);
-        if (a.tag) {
-          const set = this.tagged.get(a.tag) ?? new Set<number>();
-          for (const u of got) set.add(u.id);
-          this.tagged.set(a.tag, set);
-        }
+        if (a.tag) this.tag(a.tag, got);
         for (const u of got) this.hunters.add(u.id);
         this.huntT = 0;
         break;
@@ -352,6 +364,12 @@ export class Director {
         this.end(false, a.text ?? 'The mission failed.');
         break;
     }
+  }
+
+  private tag(tag: string, units: { id: number }[]): void {
+    const set = this.tagged.get(tag) ?? new Set<number>();
+    for (const u of units) set.add(u.id);
+    this.tagged.set(tag, set);
   }
 
   // Enemy waves go for your nearest building (or unit), and on to the next
@@ -382,8 +400,10 @@ export class Director {
       const d = this.gap(ux, uy, ox, oy);
       if (d < bd) [best, bd] = [o, d];
     };
-    for (const b of w.buildings) if (b.f === w.me && !b.dead && !b.sold) look(b);
-    if (!best) for (const o of w.units) if (o.f === w.me && !o.dead) look(o);
+    // (ships go for your ships and Naval yards: a submarine can hit nothing else)
+    const sea = u.kind === 'sub';
+    for (const b of w.buildings) if (b.f === w.me && !b.dead && !b.sold && (!sea || b.kind === 'navy')) look(b);
+    if (!best) for (const o of w.units) if (o.f === w.me && !o.dead && (!sea || isNaval(o.kind as UnitKind))) look(o);
     return best;
   }
 }

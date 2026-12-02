@@ -97,34 +97,44 @@ export class CampaignMenu {
     return row;
   }
 
-  /** A side's missions, in order: won, next up, or not yet open. */
+  /** A side's missions, in order: won, next up, or not yet open. Two
+   * missions with the same number are a choice of one or the other. */
   missions(side: Side): void {
     this.progress = loadProgress();
     const c = campaignOf(side);
-    const ids = c.missions.map((m) => m.id);
     const box = this.frame(c.title, () => this.sides(), 'Back to the sides');
     box.classList.add(`side-${side}`);
     box.append(el('p', 'lead', `${SIDES[side].name} campaign. ${c.blurb}`));
     const path = el('ol', 'route');
+    const steps = [...new Set(c.missions.map((m) => m.n))];
     let nextShown = false;
-    for (const m of c.missions) {
-      const rec = this.progress.missions[m.id];
-      const open = unlocked(this.progress, ids, m.id);
-      const next = open && !rec?.won && !nextShown;
+    for (const n of steps) {
+      const group = c.missions.filter((m) => m.n === n);
+      const open = unlocked(this.progress, c.missions, group[0].id);
+      const won = group.some((m) => this.progress.missions[m.id]?.won);
+      const next = open && !won && !nextShown;
       if (next) nextShown = true;
-      const li = el('li', rec?.won ? 'won' : next ? 'next' : open ? 'open' : 'locked');
-      const b = button('', 'stop', open ? () => this.briefing(m) : undefined);
-      b.disabled = !open;
-      const num = el('span', 'num', String(m.n));
-      const text = el('span', 'text');
-      text.append(el('span', 'title', m.title), el('span', 'place', open ? m.place : 'Win the mission before to open this one'));
-      const tag = el('span', 'tag', rec?.won ? `Won${rec.best !== undefined ? ` · ${clock(rec.best)}` : ''}` : next ? 'Next' : open ? '' : 'Locked');
-      b.append(num, text, tag);
-      li.append(b);
+      const li = el('li', won ? 'won' : next ? 'next' : open ? 'open' : 'locked');
+      if (group.length > 1) {
+        li.classList.add('choice');
+        li.append(el('div', 'pick', open ? 'Choose one' : 'A choice of two missions'));
+      }
+      const row = el('div', 'opts');
+      for (const m of group) {
+        const rec = this.progress.missions[m.id];
+        const b = button('', 'stop', open ? () => this.briefing(m) : undefined);
+        b.disabled = !open;
+        const text = el('span', 'text');
+        text.append(el('span', 'title', m.title), el('span', 'place', open ? m.place : 'Win the mission before to open this one'));
+        const tag = el('span', 'tag', rec?.won ? `Won${rec.best !== undefined ? ` · ${clock(rec.best)}` : ''}` : next ? 'Next' : open ? '' : 'Locked');
+        b.append(el('span', 'num', String(m.n)), text, tag);
+        row.append(b);
+      }
+      li.append(row);
       path.append(li);
     }
     box.append(path);
-    if (!nextShown && c.missions.every((m) => this.progress.missions[m.id]?.won)) box.append(el('p', 'more', 'Every mission so far is won. More of the war is on its way.'));
+    if (!nextShown && steps.every((n) => c.missions.some((m) => m.n === n && this.progress.missions[m.id]?.won))) box.append(el('p', 'more', 'The campaign is won. Replay any mission, or try it on a harder difficulty.'));
     this.open(box);
   }
 

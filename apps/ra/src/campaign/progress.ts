@@ -62,8 +62,10 @@ export function recordWin(p: Progress, id: string, time: number, bonus: number, 
   return { ...p, missions: { ...p.missions, [id]: rec } };
 }
 
-/** A mission is open once the one before it in its campaign is won (the first always is). */
-export function unlocked(p: Progress, ids: string[], id: string): boolean {
-  const i = ids.indexOf(id);
-  return i === 0 || (i > 0 && !!p.missions[ids[i - 1]]?.won);
+/** A mission is open once one before it in its campaign is won (the first always is).
+ * Two missions with the same number are a choice: winning either opens the next. */
+export function unlocked(p: Progress, list: { id: string; n: number }[], id: string): boolean {
+  const m = list.find((x) => x.id === id);
+  if (!m) return false;
+  return m.n === 1 || list.some((x) => x.n === m.n - 1 && p.missions[x.id]?.won);
 }
