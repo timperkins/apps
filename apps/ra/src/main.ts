@@ -886,12 +886,13 @@ function startMission(m: Mission, d: Difficulty): void {
   director.onSay = (who, text) => hud.say(who, text);
   director.onEnd = (won, why, stats) => {
     if (won) campaignMenu.state = recordWin(campaignMenu.state, m.id, stats.time, stats.bonus, d);
-    const next = won ? camp.missions[camp.missions.indexOf(m) + 1] : undefined;
+    // the next step: one mission (its briefing) or a choice of two (the route)
+    const next = won ? camp.missions.filter((x) => x.n === m.n + 1) : [];
     hud.over(won, why, stats, {
-      next: next
+      next: next.length
         ? () => {
             leaveMission();
-            campaignMenu.briefing(next);
+            if (next.length === 1) campaignMenu.briefing(next[0]);
           }
         : undefined,
       retry: () => startMission(m, d),

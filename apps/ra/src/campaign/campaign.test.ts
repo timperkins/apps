@@ -27,10 +27,11 @@ describe('the missions', () => {
     expect(CAMPAIGNS.map((c) => c.side).sort()).toEqual([0, 1]);
     for (const c of CAMPAIGNS) {
       expect(c.missions.length).toBeGreaterThan(0);
-      c.missions.forEach((m, i) => {
-        expect(m.n).toBe(i + 1);
-        expect(m.side).toBe(c.side);
-      });
+      // numbered 1, 2, 3... with at most two missions (a choice) at a step
+      const ns = c.missions.map((m) => m.n);
+      expect([...new Set(ns)]).toEqual(Array.from({ length: new Set(ns).size }, (_, i) => i + 1));
+      for (const n of new Set(ns)) expect(ns.filter((x) => x === n).length).toBeLessThanOrEqual(2);
+      for (const m of c.missions) expect(m.side).toBe(c.side);
     }
     expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
   });
@@ -245,6 +246,35 @@ describe('the director', () => {
     expect(d.test({ k: 'cleared', tag: 'w1' })).toBe(true);
   });
 
+  it('counts enemy units destroyed by kind, and units a trigger sent somewhere', () => {
+    const w = new FakeWorld();
+    w.building(0, 'yard', 0.1, 0.1);
+    w.building(FOE, 'yard', 0.8, 0.8);
+    const subs = [w.unit(FOE, 'sub', 0.5, 0.9), w.unit(FOE, 'sub', 0.5, 0.95)];
+    w.unit(FOE, 'levy', 0.7, 0.7).dead = false;
+    const m: Mission = {
+      ...base,
+      objectives: [
+        { id: 'subs', text: 'Sink 2 submarines', when: { k: 'killed', n: 2, kinds: ['sub'] } },
+        { id: 'convoy', text: 'Get the convoy there', when: { k: 'reach', at: [0.9, 0.1], tag: 'convoy', n: 2 } },
+      ],
+      triggers: [{ when: { k: 'time', s: 1 }, do: [{ a: 'reinforce', units: [['hauler', 2]], at: [0.2, 0.1], tag: 'convoy' }] }],
+    };
+    const d = new Director(w, m, 'normal', 'Boss');
+    run(d, 2);
+    for (const u of subs) u.dead = true;
+    run(d, 3);
+    expect(d.objectives().find((o) => o.id === 'subs')?.done).toBe(true);
+    // (other units of yours there don't count)
+    w.unit(0, 'inf', 0.9, 0.1);
+    w.unit(0, 'inf', 0.9, 0.1);
+    run(d, 1);
+    expect(d.objectives().find((o) => o.id === 'convoy')?.done).toBe(false);
+    for (const u of w.units) if (u.kind === 'hauler') [u.x, u.y] = w.at(0.9, 0.1);
+    run(d, 1);
+    expect(d.ended).toBe(true);
+  });
+
   it('counts a unit as lost only once it has been gone a while', () => {
     const w = new FakeWorld();
     w.building(0, 'yard', 0.1, 0.1);
@@ -280,11 +310,28 @@ describe('progress', () => {
     expect(loadProgress(s)).toEqual(p);
   });
   it('opens each mission once the one before is won', () => {
-    const ids = ['c1', 'c2', 'c3'];
+    const ids = [
+      { id: 'c1', n: 1 },
+      { id: 'c2', n: 2 },
+      { id: 'c3', n: 3 },
+    ];
     const p = recordWin(loadProgress(mem()), 'c1', 100, 0, 'normal');
     expect(unlocked(p, ids, 'c1')).toBe(true);
     expect(unlocked(p, ids, 'c2')).toBe(true);
     expect(unlocked(p, ids, 'c3')).toBe(false);
+  });
+  it('opens the next mission when either of a choice of two is won', () => {
+    const ids = [
+      { id: 'a', n: 1 },
+      { id: 'b1', n: 2 },
+      { id: 'b2', n: 2 },
+      { id: 'c', n: 3 },
+    ];
+    let p = recordWin(loadProgress(mem()), 'a', 100, 0, 'normal');
+    expect(unlocked(p, ids, 'b1') && unlocked(p, ids, 'b2')).toBe(true);
+    expect(unlocked(p, ids, 'c')).toBe(false);
+    p = recordWin(p, 'b2', 100, 0, 'normal');
+    expect(unlocked(p, ids, 'c')).toBe(true);
   });
   it('shrugs off a broken save', () => {
     const s = mem();
