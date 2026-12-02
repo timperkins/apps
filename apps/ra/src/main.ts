@@ -7,6 +7,7 @@ import { Globe, View } from './planet';
 import { CH } from './tiles';
 import { ART } from './gfx';
 import { IsoGame } from './v2/game';
+import { MAP_SEED } from './v2/maps';
 import { setMood, setMusicPaused } from './music';
 import { play, setWorldLevel, ui } from './sfx';
 import { onSettings, resetSettings, setSetting, settings, type Settings } from './settings';
@@ -47,7 +48,6 @@ const deployBtn = document.querySelector<HTMLButtonElement>('#deployBtn')!;
 const homeBtn = document.querySelector<HTMLButtonElement>('#homeBtn')!;
 const picker = document.querySelector<HTMLDivElement>('#picker')!;
 const pickMaps = picker.querySelector<HTMLDivElement>('.maps')!;
-const rerollBtn = document.querySelector<HTMLButtonElement>('#reroll')!;
 const pickClose = document.querySelector<HTMLButtonElement>('#pickClose')!;
 const pickStages = picker.querySelector<HTMLDivElement>('.stages')!;
 
@@ -68,7 +68,7 @@ function save(key: string, v: string): void {
   }
 }
 
-let seed = Math.floor(Math.random() * 100000);
+let seed = MAP_SEED;
 let game: GameLike;
 let built = { w: 0, h: 0 }; // map size in art pixels
 // The camera is the map point at the center of the screen. The map wraps
@@ -618,7 +618,7 @@ function startAttract(): void {
   startArtPool();
   setTimeout(async () => {
     if (me !== attractN) return;
-    const g = new IsoGame(ctx, Math.floor(Math.random() * 100000));
+    const g = new IsoGame(ctx, MAP_SEED);
     g.stage = 'combat';
     g.mapId = ATTRACT_MAPS[Math.floor(Math.random() * ATTRACT_MAPS.length)];
     g.noShroud = true;
@@ -914,10 +914,6 @@ function showPicker(): void {
   game.seed = was;
   pickMaps.replaceChildren(...cards);
 }
-rerollBtn.addEventListener('click', () => {
-  seed = Math.floor(Math.random() * 100000);
-  showPicker();
-});
 // back to the game in progress
 pickClose.addEventListener('click', () => {
   picker.hidden = true;
@@ -1043,10 +1039,10 @@ document.addEventListener('click', (e) => {
   ui('ui_click');
 });
 
-// New map: a fresh seed, and (where there is a choice) pick the map again.
+// Start again (maps are always the same), picking the map again where there is a choice.
 regen.addEventListener('click', () => {
   setMenu(false);
-  seed = Math.floor(Math.random() * 100000);
+  seed = MAP_SEED;
   if (game.maps) showPicker();
   else makeWorld();
 });
