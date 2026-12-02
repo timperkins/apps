@@ -2,6 +2,7 @@
 // This file is the screens and controls; game.ts runs the world, render.ts draws it.
 import './style.css';
 import type { GameModule } from '../types';
+import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import {
   BIOME_NAME, BUILDS, DAY_LEN, type BuildId, CARS, DESTINATIONS, FOOD_MENU, HOMES, ITEMS, MAX_HP, MOBS, PETS, RECIPE, RECIPES, SHOP_NAME, SILO_CARGO, SPACE_UNITS_TO_LAUNCH,
   STORE_STOCK, TECH, TECHS, WEAPONS, WORLD, type Tech, type CarId, type ItemId, type Recipe, type ShopKind,
@@ -77,6 +78,7 @@ const HELP = `
 
 const game: GameModule = {
   mount(root, { onExit }) {
+    if (!hasWebGL2()) return showNo3D(root, 'Explorer', onExit);
     root.innerHTML = `<div class="ex-wrap">
       <canvas class="ex-canvas"></canvas>
       <div class="ex-hud" hidden>

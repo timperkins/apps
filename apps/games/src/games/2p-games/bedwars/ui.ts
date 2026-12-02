@@ -2,6 +2,7 @@
 // computer (so it feels quick); the host's Sim decides everything else.
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../audio';
 import { esc, type Match } from '../match';
+import { hasWebGL2, showNo3D } from '../../../hub/webgl';
 import { Renderer, itemIcon } from './render';
 import { Parkour } from './parkour';
 import {
@@ -29,6 +30,7 @@ const HELP = `
 const TEAM_LIST = Array.from({ length: NT }, (_, i) => i);
 
 export function startGame(root: HTMLElement, match: Match): () => void {
+  if (!hasWebGL2()) return showNo3D(root, 'Bed Wars', () => match.quit());
   root.innerHTML = `
     <div class="bw">
       <canvas class="bw-canvas"></canvas>

@@ -315,3 +315,9 @@ A stick man game from Owen's page: the stick man stands on a rock that sinks int
 - The timer bar shows how long you have; the rock sinks as it runs down. Wrong answers cost a second. Finish and he jumps to the next rock.
 - It gets harder with every rock: less time, longer arrow lists, bigger numbers, more gems and bigger emoji grids.
 - Works with touch or keyboard (arrows/WASD, 1–4 or 1–9, Space, letters). Best score saved in localStorage under `lava-leap-best`.
+
+## Older devices
+
+- `src/hub/compat.ts` (imported first in `main.ts`) adds `roundRect`, `crypto.randomUUID` and `.at()` on browsers that don't have them yet (Safari before 16, older Chromebooks, Firefox before 112), so games can keep using them.
+- The 3D games (Explorer, Bed Wars, Steal!, Blocky Monster Brawl) check `hasWebGL2()` from `src/hub/webgl.ts` first and show a friendly "needs 3D graphics" card with a Back button instead of a stuck screen.
+- If a game's code can't load (no internet, or a new version went live while the page was open) or crashes while starting, the hub reloads once for the new version, then shows a "Try again / Back to games" card instead of "Loading…" forever.
