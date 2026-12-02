@@ -3,6 +3,26 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'tower-defence',
+    title: 'Tower Defence',
+    tagline: '6 kinds of thieves come for your orbs. Build turrets, infernos, lasers, comets, meteorites and teslas to stop them.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#86cf5e"/>
+      <path d="M-4 22H40V60H96V40H124" stroke="#2b1d3a" stroke-width="15" fill="none" stroke-linejoin="round"/>
+      <path d="M-4 22H40V60H96V40H124" stroke="#ecd29a" stroke-width="11" fill="none" stroke-linejoin="round"/>
+      <path d="M0 8Q16 8 14 22Q16 36 0 36Z" fill="#7d7468" stroke="#2b1d3a" stroke-width="1.5"/><path d="M0 14Q9 14 8 22Q9 30 0 30Z" fill="#1b1324"/>
+      <ellipse cx="106" cy="44" rx="13" ry="5" fill="#b9a6d9" stroke="#2b1d3a" stroke-width="1.5"/>
+      <g stroke="#2b1d3a" stroke-width=".8" fill="#9ff4ff"><circle cx="101" cy="40" r="3"/><circle cx="107" cy="40" r="3"/><circle cx="113" cy="40" r="3"/><circle cx="104" cy="35" r="3"/><circle cx="110" cy="35" r="3"/><circle cx="107" cy="30" r="3"/></g>
+      <g transform="translate(40 40)"><path d="M-5-4l-6-5 4 6M5-4l6-5-4 6" fill="#6fcf4f" stroke="#2b1d3a" stroke-width="1.2"/><circle r="6.5" fill="#6fcf4f" stroke="#2b1d3a" stroke-width="1.5"/><circle cx="-1.5" cy="-1.5" r="1.6" fill="#fff"/><circle cx="2.5" cy="-1.5" r="1.6" fill="#fff"/><circle cx="-1.2" cy="-1.3" r=".8"/><circle cx="2.8" cy="-1.3" r=".8"/><circle cy="-12" r="3" fill="#9ff4ff" stroke="#2b1d3a" stroke-width=".8"/></g>
+      <g transform="translate(66 60)"><circle r="6" fill="#ff5d5d" stroke="#2b1d3a" stroke-width="1.5"/><circle cx="2" cy="-1" r="1.4" fill="#fff"/></g>
+      <g transform="translate(24 46)"><rect x="-9" y="-7" width="18" height="16" rx="4" fill="#c9b89a" stroke="#2b1d3a" stroke-width="1.5"/><rect x="0" y="-3" width="12" height="4" rx="1.5" fill="#3b6fb0" stroke="#2b1d3a" stroke-width="1.2" transform="rotate(-20)"/><circle r="5.5" fill="#5aa9ff" stroke="#2b1d3a" stroke-width="1.5"/></g>
+      <g transform="translate(68 30)"><rect x="-9" y="-5" width="18" height="16" rx="4" fill="#c9b89a" stroke="#2b1d3a" stroke-width="1.5"/><path d="M-4 8l2-14h4l2 14z" fill="#9a6a3a" stroke="#2b1d3a" stroke-width="1.2"/><circle cy="-9" r="4" fill="#7ae8ff" stroke="#2b1d3a" stroke-width="1.3"/></g>
+      <path d="M71 21L77 34L72 38L66 54" stroke="#7ae8ff" stroke-width="2.2" fill="none"/><path d="M71 21L77 34L72 38L66 54" stroke="#fff" stroke-width=".8" fill="none"/>
+      <text x="60" y="12" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#2b1d3a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">TOWER DEFENCE</text>
+    </svg>`,
+    load: () => import('./tower-defence/index'),
+  },
+  {
     id: 'booty-man',
     title: 'Booty Man',
     tagline: 'Owen and Remy (1 or 2 players) walk 250 tiles with wands to get the Great Booty back from the Dark Wizard. Earn O-coins for buffs.',
