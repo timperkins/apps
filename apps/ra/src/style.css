@@ -1654,6 +1654,51 @@ body.sheet-open #selBar {
   cursor: default;
 }
 
+/* the side you play: two big buttons, Concord and Dominion */
+#lobby .sides,
+#picker .sides {
+  display: flex;
+  gap: 6px;
+}
+
+#lobby .sideBtn,
+#picker .sideBtn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  cursor: var(--cur-hand);
+}
+
+#lobby .sideBtn .sname,
+#picker .sideBtn .sname {
+  font-size: 14px;
+}
+
+#lobby .sideBtn .sblurb,
+#picker .sideBtn .sblurb {
+  font-size: 9px;
+  opacity: 0.75;
+}
+
+#lobby .sideBtn[aria-checked='true'],
+#picker .sideBtn[aria-checked='true'] {
+  border-color: #9dff9d;
+  background: rgba(157, 255, 157, 0.12);
+}
+
+#lobby .tag.side {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.14);
+}
+
 #lobby button.big,
 #lobby button.small {
   font: inherit;

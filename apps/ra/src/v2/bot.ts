@@ -7,6 +7,7 @@ import type { BuildingKind } from './sprites';
 import { isAir, isNaval } from './combat';
 import { toScreen } from './stack';
 import { TECH } from './tech';
+import { DOMINION } from './sides';
 import type { IsoGame } from './game';
 
 export type BotLevel = 'easy' | 'normal' | 'hard';
@@ -21,8 +22,9 @@ interface Level {
   army: number; // units gathered before an attack goes out
   firstAttack: number; // seconds before the first one
   every: number; // seconds between attacks after that
-  order: string[]; // what it builds, in order
+  order: string[]; // what it builds, in order (playing the Concord)
   units: string[]; // what it trains, in turn
+  dom: { order: string[]; units: string[] }; // ...and playing the Dominion
 }
 
 const LEVELS: Record<BotLevel, Level> = {
@@ -33,6 +35,10 @@ const LEVELS: Record<BotLevel, Level> = {
     every: 180,
     order: ['power', 'barracks', 'refinery', 'power', 'factory', 'power', 'radar'],
     units: ['inf', 'inf', 'buggy', 'dog', 'light'],
+    dom: {
+      order: ['power', 'barracks', 'refinery', 'power', 'factory', 'power', 'dradar'],
+      units: ['levy', 'levy', 'flak', 'flamer', 'brute'],
+    },
   },
   normal: {
     think: 2.5,
@@ -40,7 +46,11 @@ const LEVELS: Record<BotLevel, Level> = {
     firstAttack: 300,
     every: 120,
     order: ['power', 'barracks', 'refinery', 'power', 'factory', 'tower', 'power', 'pillbox', 'refinery', 'radar', 'power', 'navy', 'aa', 'depot'],
-    units: ['inf', 'light', 'rocket', 'light', 'gren', 'buggy', 'dog', 'jet', 'plane', 'destroyer', 'flamer', 'light', 'sub', 'inf'],
+    units: ['inf', 'light', 'rocket', 'light', 'gren', 'buggy', 'dog', 'jet', 'plane', 'destroyer', 'light', 'cruiser', 'inf'],
+    dom: {
+      order: ['power', 'barracks', 'refinery', 'power', 'factory', 'fbunk', 'power', 'coil', 'refinery', 'dradar', 'power', 'navy', 'aa', 'depot', 'power'],
+      units: ['levy', 'brute', 'flaker', 'brute', 'flamer', 'flak', 'shock', 'scorch', 'brute', 'sub', 'levy', 'arctank'],
+    },
   },
   hard: {
     think: 1.5,
@@ -48,7 +58,11 @@ const LEVELS: Record<BotLevel, Level> = {
     firstAttack: 210,
     every: 90,
     order: ['power', 'barracks', 'pillbox', 'refinery', 'power', 'factory', 'refinery', 'tower', 'power', 'radar', 'power', 'tower', 'pillbox', 'navy', 'aa', 'power', 'lab', 'power', 'prism', 'depot', 'uplink', 'power', 'prism', 'aa'],
-    units: ['light', 'rocket', 'gren', 'light', 'arty', 'jet', 'plane', 'destroyer', 'light', 'flamer', 'scorch', 'heavy', 'skyguard', 'sub', 'cruiser', 'lumen', 'comet', 'jet', 'carrier', 'inf', 'cmdo', 'destroyer'],
+    units: ['light', 'rocket', 'gren', 'light', 'arty', 'jet', 'plane', 'destroyer', 'light', 'dog', 'heavy', 'skyguard', 'cruiser', 'lumen', 'comet', 'jet', 'carrier', 'inf', 'cmdo', 'destroyer'],
+    dom: {
+      order: ['power', 'barracks', 'fbunk', 'refinery', 'power', 'factory', 'refinery', 'coil', 'power', 'dradar', 'power', 'fbunk', 'navy', 'aa', 'power', 'lab', 'power', 'coil', 'depot', 'power', 'coil', 'aa'],
+      units: ['brute', 'shock', 'flamer', 'brute', 'arctank', 'flaker', 'scorch', 'jugg', 'flak', 'sub', 'airship', 'levy', 'jugg', 'shock', 'arctank', 'airship'],
+    },
   },
 };
 
@@ -65,6 +79,8 @@ function apart(g: IsoGame, ax: number, ay: number, bx: number, by: number): numb
 
 export class Bot {
   private lv: Level;
+  private order: string[]; // what it builds and trains, for its side
+  private units: string[];
   private t = 0; // seconds played
   private next = 0; // when it next decides something
   private trained = 0; // how many units it has started (to take turns through `units`)
@@ -79,6 +95,9 @@ export class Bot {
     level: BotLevel,
   ) {
     this.lv = LEVELS[level] ?? LEVELS.normal;
+    const dom = g.sideOf(f) === DOMINION;
+    this.order = dom ? this.lv.dom.order : this.lv.order;
+    this.units = dom ? this.lv.dom.units : this.lv.units;
     this.attackAt = this.lv.firstAttack;
     // (not all at once at the start)
     this.next = 1 + Math.random() * this.lv.think;
@@ -150,11 +169,12 @@ export class Bot {
     // what the list wants, counting what is already built
     const want = new Map<string, number>();
     let id: string | undefined;
-    for (const t of this.lv.order) {
+    for (const t of this.order) {
       // a Naval yard only with water near enough to put one on
       if (t === 'navy' && !(this.wet ??= !!this.site('navy', yard))) continue;
       want.set(t, (want.get(t) ?? 0) + 1);
-      if ((counts.get(t as BuildingKind) ?? 0) < want.get(t)!) {
+      const kind = TECH.find((q) => q.id === t)?.building ?? (t as BuildingKind);
+      if ((counts.get(kind) ?? 0) < want.get(t)!) {
         id = t;
         break;
       }
@@ -176,8 +196,8 @@ export class Bot {
     const have = this.g.standing(this.f);
     // keep enough back to finish the base first
     if (e.credits < 400) return false;
-    for (let i = 0; i < this.lv.units.length; i++) {
-      const id = this.lv.units[(this.trained + i) % this.lv.units.length];
+    for (let i = 0; i < this.units.length; i++) {
+      const id = this.units[(this.trained + i) % this.units.length];
       const t = TECH.find((q) => q.id === id);
       if (!t || !t.needs.every((k) => have.has(k)) || e.jobs.get(t.tab) || t.cost > e.credits) continue;
       this.trained += i + 1;
@@ -210,7 +230,7 @@ export class Bot {
   // Gather an army, and every so often send it at the nearest enemy base.
   private fight(mine: Unit[], yard: Building): void {
     const g = this.g;
-    const army = mine.filter((u) => u.kind !== 'mcv' && u.kind !== 'hauler' && u.kind !== 'otter' && u.kind !== 'heron' && u.kind !== 'plane' && !isNaval(u.kind) && !u.fly);
+    const army = mine.filter((u) => u.kind !== 'mcv' && u.kind !== 'hauler' && u.kind !== 'otter' && u.kind !== 'heron' && u.kind !== 'plane' && !isNaval(u.kind) && (!u.fly || u.kind === 'airship'));
     for (const id of [...this.wave]) if (!army.some((u) => u.id === id)) this.wave.delete(id);
     // the ones out on an attack: on to the next target once they're done with theirs
     const out = army.filter((u) => this.wave.has(u.id));

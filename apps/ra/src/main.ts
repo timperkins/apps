@@ -14,6 +14,7 @@ import { onSettings, resetSettings, setSetting, settings, type Settings } from '
 import { initBuild } from './build-ui';
 import { Lobby, type Match } from './lobby';
 import { Bot } from './v2/bot';
+import { SIDES, toSide } from './v2/sides';
 import { startArtPool } from './v2/art-pool';
 import { ATTACK_CLICK_CSS, ATTACK_CLICK_FRAMES, ATTACK_FRAMES, CORNER_FRAMES, CURSORS, DEPLOY_CLICK_CSS, DEPLOY_FRAMES, ENTER_CLICK_CSS, ENTER_CLICK_FRAMES, ENTER_FRAMES, ENTER_RING_SIZE, MOVE_CLICK_FRAMES, REPAIR_CLICK_CSS, REPAIR_CLICK_FRAMES, REPAIR_FRAMES, UNLOAD_CLICK_CSS, UNLOAD_FRAMES, repairRingFrames, DROP_CLICK_CSS, DROP_CLICK_FRAMES, DROP_FRAMES, dropRingFrames, MOVE_RING_SIZE, MOVE_STEPS, attackRingFrames, enterRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames, type CursorKind } from './cursors';
 import { mountTestNav } from './testnav';
@@ -50,6 +51,7 @@ const picker = document.querySelector<HTMLDivElement>('#picker')!;
 const pickMaps = picker.querySelector<HTMLDivElement>('.maps')!;
 const pickClose = document.querySelector<HTMLButtonElement>('#pickClose')!;
 const pickStages = picker.querySelector<HTMLDivElement>('.stages')!;
+const pickSide = picker.querySelector<HTMLDivElement>('.sideRow')!;
 
 const params = new URLSearchParams(location.search);
 
@@ -874,6 +876,30 @@ function showPicker(): void {
           if (st.id === game.stage) return;
           save('ra-stage', st.id);
           showPicker(); // the previews show where you start
+        });
+        return b;
+      }),
+    );
+  }
+  // which side you play (the enemy plays the other), remembered
+  const g = game;
+  pickSide.hidden = !(g instanceof IsoGame);
+  if (g instanceof IsoGame) {
+    g.mySide = toSide(Number(load('ra-side')));
+    const seg = pickSide.querySelector('.seg')!;
+    const blurb = pickSide.querySelector('.blurb')!;
+    seg.replaceChildren(
+      ...SIDES.map((sd) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.role = 'radio';
+        b.textContent = sd.name;
+        b.setAttribute('aria-checked', String(sd.id === g.mySide));
+        if (sd.id === g.mySide) blurb.textContent = sd.blurb;
+        b.addEventListener('click', () => {
+          if (sd.id === g.mySide) return;
+          save('ra-side', String(sd.id));
+          showPicker();
         });
         return b;
       }),

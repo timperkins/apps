@@ -58,6 +58,16 @@ What is used now, so a new one can be different:
 | heli | attack copter, rocket pods | olive drab | over a lake |
 | heron | tandem-rotor transport, ramp open, door gun | khaki tan, olive stripes | red canyon, golden dust |
 | jet | jump jet hovering, missiles launching | light gunmetal, off-white | stormy sea coast |
+| levy | (Dominion) conscript in greatcoat and peaked cap, bayonet rifle | grey-brown wool | muddy village, snowfall |
+| flaker | (Dominion) soldier aiming a shoulder flak gun with drum magazine | khaki, gunmetal | golden grass hilltop, flak puffs |
+| shock | (Dominion) armored trooper, violet visor, copper arc gun firing | dark steel, copper, violet | power plant interior |
+| brute | (Dominion) squat riveted battle tank, one big gun | dark gunmetal, rust | slag heaps, smokestacks, overcast |
+| jugg | (Dominion) super-heavy tank, two guns at the viewer | charcoal, brass rivets | snowy quarry |
+| arctank | (Dominion) tank with a copper tesla coil firing a violet arc | steel grey, copper, violet | rainy night road, pines |
+| flak | (Dominion) half-track with twin flak cannons firing up | pale sand khaki | green farmland, blue sky |
+| airship | (Dominion) armored dirigible, gondola, bomb dropping | off-white envelope, gunmetal | over a city at sunset |
+| fbunk | (Dominion) domed concrete bunker shooting a flame jet | sooty concrete, orange fire | scorched stumps, night |
+| coil | (Dominion) tall copper tesla tower striking violet lightning | copper, grey concrete, violet | stormy moor, dusk |
 | plane | big high-winged four-engined propeller transport in flight, rear door open | olive drab, khaki | golden wheat-field valley, hazy evening |
 | para | (the paratroopers, top of the Defense tab) five round parachutes with soldiers drifting down, a tiny plane far off | off-white canopies, olive drab | green farmland from high up, morning cumulus |
 | mcv | long tracked truck carrying a folded base | grey, hazard stripes | pine forest |
