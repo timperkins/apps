@@ -610,6 +610,11 @@ const game: GameModule = {
       if (screen !== 'play' || menuOpen) return;
       const p = me();
       if (!p) return;
+      // hidden cheats (no hint anywhere on screen): Shift+J levels up, J and K together give a Mythical next
+      if (!e.repeat && p.role === 'archer' && (k === 'j' || k === 'k')) {
+        if (k === 'j' && e.shiftKey) act({ t: 'cheat', c: 'level' });
+        else if (keys.has('j') && keys.has('k')) act({ t: 'cheat', c: 'myth' });
+      }
       if (p.offers && ['1', '2', '3'].includes(k)) pickOffer(Number(k) - 1);
       else if (p.healChoice && ['1', '2'].includes(k)) pickHeal((Number(k) - 1) as 0 | 1);
       else if (p.role === 'monster' && !p.dead) {
