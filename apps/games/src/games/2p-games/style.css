@@ -20,6 +20,8 @@
 .pg-card:active { transform: translateY(4px); box-shadow: 0 3px 0 rgba(0,0,0,.25); }
 .pg-card-factory { background: linear-gradient(160deg, #3fbf8f, #23866a); }
 .pg-card-knights { background: linear-gradient(160deg, #5a8fe6, #c8485a); }
+.pg-card-bedwars { background: linear-gradient(160deg, #4aa3df, #2b5fa8); }
+.pg-card-steal { background: linear-gradient(160deg, #e0609a, #8a3fc4); }
 .pg-card-ic { font-size: 64px; filter: drop-shadow(0 4px 0 rgba(0,0,0,.2)); }
 .pg-card b { font-size: 28px; font-weight: 900; }
 .pg-card small { font-size: 15px; line-height: 1.4; opacity: .95; }

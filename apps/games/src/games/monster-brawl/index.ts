@@ -2,6 +2,7 @@
 // The menus, HUD, keyboard and touch controls live here. The rules are in game.ts and the 3D in render.ts.
 import './style.css';
 import type { GameModule } from '../types';
+import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { Game, MONSTERS, applySnap, coast, snapGame, type Difficulty, type GameEvent, type Input, type MonsterDef, type Snap, type Theme } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { MAX_PLAYERS, type FriendSession, type HostSession, type Session } from '../coop/session';
@@ -63,6 +64,7 @@ type ToHost =
 const monster = (id: string) => MONSTERS.find((m) => m.id === id) ?? MONSTERS[0];
 
 const mount: GameModule['mount'] = (root, { onExit }) => {
+  if (!hasWebGL2()) return showNo3D(root, 'Blocky Monster Brawl', onExit);
   const prefs = loadPrefs();
   const wrap = el('div', 'mb');
   root.appendChild(wrap);

@@ -2,6 +2,7 @@
 // computer (so it feels quick); the host's Sim decides everything else. Looks and plays like Bed Wars.
 import '../2p-games/style.css';
 import './style.css';
+import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../2p-games/audio';
 import { esc, type Match } from '../2p-games/match';
 import { Renderer, itemIcon } from './render';
@@ -27,6 +28,7 @@ const HELP = `
   <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>J</kbd> auto jump on/off · <kbd>Esc</kbd> menu</p>`;
 
 export function startGame(root: HTMLElement, match: Match): () => void {
+  if (!hasWebGL2()) return showNo3D(root, 'Steal!', () => match.quit());
   root.innerHTML = `
     <div class="bw st">
       <canvas class="bw-canvas"></canvas>

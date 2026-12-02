@@ -1,3 +1,4 @@
+import './hub/compat';
 import './launcher/launcher.css';
 import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
@@ -109,8 +110,25 @@ function profile() {
 
 let lastMode = account.getMode();
 
+/** A friendly card when a game won't open, instead of a stuck "Loading…" or a blank page. */
+function gameProblem(title: string, err: unknown) {
+  console.error(err);
+  const msg = String((err as Error)?.message ?? err).replace(/[<>&"]/g, '');
+  app.innerHTML = `<div class="loading"><div style="text-align:center;max-width:460px;padding:20px;line-height:1.45">
+    😕 ${title} hit a glitch and couldn’t start.<br><small style="opacity:.8">Check the internet, then try again.</small>
+    <br><small style="display:block;margin-top:8px;font:500 12px ui-monospace,monospace;opacity:.6">${msg}</small><br>
+    <button class="hub-btn" data-a="retry">Try again</button> <button class="hub-btn ghost" data-a="home">Back to games</button></div></div>`;
+  app.querySelector<HTMLElement>('[data-a="retry"]')!.onclick = () => location.reload();
+  app.querySelector<HTMLElement>('[data-a="home"]')!.onclick = () => { location.hash = ''; };
+}
+
+/** After a new version goes live, an open page asks for old file names that are gone. Reload once to get the new ones. */
+const isStaleChunk = (err: unknown) =>
+  /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch/i.test(String((err as Error)?.message ?? err));
+const RELOAD_KEY = 'hub.chunkReload';
+
 async function route() {
-  stopGame?.();
+  try { stopGame?.(); } catch (err) { console.error(err); }
   stopGame = null;
   stopWeather?.();
   stopWeather = null;
@@ -129,18 +147,34 @@ async function route() {
   if (!entry) return launcher();
   document.title = entry.title;
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
-  const mod = await entry.load();
+  let mod: Awaited<ReturnType<GameEntry['load']>>;
+  try {
+    mod = await entry.load();
+    sessionStorage.removeItem(RELOAD_KEY);
+  } catch (err) {
+    if (isStaleChunk(err) && !sessionStorage.getItem(RELOAD_KEY)) {
+      sessionStorage.setItem(RELOAD_KEY, '1');
+      location.reload();
+      return;
+    }
+    if (location.hash.slice(1) === id) gameProblem(entry.title, err);
+    return;
+  }
   if (location.hash.slice(1) !== id) return;
   app.innerHTML = '';
   const holder = document.createElement('div');
   holder.className = 'game-root';
   app.appendChild(holder);
-  stopGame = mod.default.mount(holder, {
-    onExit: () => {
-      stopGame = null;
-      location.hash = '';
-    },
-  });
+  try {
+    stopGame = mod.default.mount(holder, {
+      onExit: () => {
+        stopGame = null;
+        location.hash = '';
+      },
+    });
+  } catch (err) {
+    gameProblem(entry.title, err);
+  }
 }
 
 account.onChange(() => {
