@@ -8,7 +8,7 @@
 // with nothing to do pick the nearest enemy in range and fire on it, and a
 // unit that is hit turns on whoever hit it. All the numbers are our own.
 import { ART, RGB, hash2, vnoise } from '../gfx';
-import { COMET_NOSE, CRUISER_LAUNCHERS, CRUISER_RING_Z, TROOPER_MUZZLE, type BuildingKind } from './sprites';
+import { ARC_TANK_Z, COMET_NOSE, CRUISER_LAUNCHERS, CRUISER_RING_Z, TROOPER_MUZZLE, type BuildingKind } from './sprites';
 import { StackSprite, toScreen } from './stack';
 
 export type Armor = 'none' | 'wood' | 'light' | 'heavy' | 'concrete';
@@ -17,13 +17,17 @@ export type Armor = 'none' | 'wood' | 'light' | 'heavy' | 'concrete';
 // EN: a Lumen beam's light, which burns through most things fairly evenly.
 // AT: the Turret's heavy anti-tank shells: they punch through armor but
 // mostly miss or pass through a soldier.
-export type Warhead = 'SA' | 'AP' | 'HE' | 'FL' | 'EN' | 'AT';
+// EL: a Dominion tesla arc: it jumps into anything metal or alive, so it
+// hurts vehicles nearly as much as soldiers, but earths out in concrete.
+export type Warhead = 'SA' | 'AP' | 'HE' | 'FL' | 'EN' | 'AT' | 'EL';
 // bite: an attack dog's jaws (nothing flies); flame: a jet of burning fuel.
 // beam: a Lumen lens's bolt of light, there at once.
 // torpedo: runs along the water to a ship; drone: a carrier's little
 // flying wing, out to the target and down onto it. missile: the Comet
 // launcher's one big rocket, up high on a trail of smoke and down on the spot.
-export type ShotKind = 'bullet' | 'shell' | 'rocket' | 'arc' | 'grenade' | 'flame' | 'bite' | 'beam' | 'torpedo' | 'drone' | 'missile';
+// zap: a tesla arc, a jagged bolt of lightning, there at once. bomb: an
+// airship's bomb, dropped from its belly and falling straight down.
+export type ShotKind = 'bullet' | 'shell' | 'rocket' | 'arc' | 'grenade' | 'flame' | 'bite' | 'beam' | 'torpedo' | 'drone' | 'missile' | 'zap' | 'bomb';
 
 // How much of each warhead's damage gets through each armor.
 export const VERSUS: Record<Warhead, Record<Armor, number>> = {
@@ -33,6 +37,7 @@ export const VERSUS: Record<Warhead, Record<Armor, number>> = {
   FL: { none: 1.1, wood: 1, light: 0.55, heavy: 0.3, concrete: 0.45 },
   EN: { none: 0.9, wood: 0.8, light: 0.8, heavy: 0.6, concrete: 0.7 },
   AT: { none: 0.12, wood: 0.6, light: 1, heavy: 1.15, concrete: 0.5 },
+  EL: { none: 1, wood: 0.8, light: 1, heavy: 0.85, concrete: 0.55 },
 };
 
 // One cell of range, in world units (about a tank's length).
@@ -63,9 +68,12 @@ export interface Weapon {
 // How much of w's damage gets through armor a.
 export const versus = (w: Weapon, a: Armor): number => w.vs?.[a] ?? VERSUS[w.wh][a];
 
-export type UnitKind = 'mcv' | 'light' | 'heavy' | 'buggy' | 'apc' | 'hauler' | 'arty' | 'boat' | 'heli' | 'inf' | 'rocket' | 'gren' | 'eng' | 'dog' | 'cmdo' | 'flamer' | 'scorch' | 'lumen' | 'comet' | 'skyguard' | 'heron' | 'jet' | 'plane' | 'otter' | 'destroyer' | 'cruiser' | 'carrier' | 'sub';
+export type UnitKind = 'mcv' | 'light' | 'heavy' | 'buggy' | 'apc' | 'hauler' | 'arty' | 'boat' | 'heli' | 'inf' | 'rocket' | 'gren' | 'eng' | 'dog' | 'cmdo' | 'flamer' | 'scorch' | 'lumen' | 'comet' | 'skyguard' | 'heron' | 'jet' | 'plane' | 'otter' | 'destroyer' | 'cruiser' | 'carrier' | 'sub'
+  // the Dominion's own: Conscript, Shock trooper, Flak trooper, Brute tank,
+  // Arc tank, Flak track, Juggernaut and the Airship
+  | 'levy' | 'shock' | 'flaker' | 'brute' | 'arctank' | 'flak' | 'jugg' | 'airship';
 // The aircraft: they fly over everything and only some weapons reach them.
-export const AIR: ReadonlySet<string> = new Set<UnitKind>(['heli', 'heron', 'jet', 'plane']);
+export const AIR: ReadonlySet<string> = new Set<UnitKind>(['heli', 'heron', 'jet', 'plane', 'airship']);
 export const isAir = (k: string): boolean => AIR.has(k);
 // The ships: they keep to the water. (The Otter hovercraft goes on land
 // and water both, so it isn't one of them.)
@@ -95,15 +103,16 @@ export const CARRIER_SLOTS: readonly [number, number, number][] = [
   [-17, 9.5, ANGLED], [-28, 9.5, ANGLED], [-39, 9.5, ANGLED], [-50, 9.5, ANGLED], [-61, 9.5, ANGLED], [-72, 9.5, ANGLED], [-83, 9.5, ANGLED],
 ];
 // The buildings that fight back on their own.
-export type DefenseKind = 'tower' | 'pillbox' | 'prism' | 'aa';
-export const DEFENSE: ReadonlySet<string> = new Set<DefenseKind>(['tower', 'pillbox', 'prism', 'aa']);
+// (the Dominion's Arc coil and Flame bunker too)
+export type DefenseKind = 'tower' | 'pillbox' | 'prism' | 'aa' | 'coil' | 'fbunk';
+export const DEFENSE: ReadonlySet<string> = new Set<DefenseKind>(['tower', 'pillbox', 'prism', 'aa', 'coil', 'fbunk']);
 // The defenses with nothing to turn: they fire any way at once (the Lumen
 // tower's crystal, and the Pillbox out of whichever slit faces the target).
-export const FIXED_GUN: ReadonlySet<string> = new Set<DefenseKind>(['pillbox', 'prism']);
+export const FIXED_GUN: ReadonlySet<string> = new Set<DefenseKind>(['pillbox', 'prism', 'coil', 'fbunk']);
 export const isDefense = (k: string): k is DefenseKind => DEFENSE.has(k);
 
 // The foot soldiers.
-export const FOOT: ReadonlySet<UnitKind> = new Set<UnitKind>(['inf', 'rocket', 'gren', 'eng', 'dog', 'cmdo', 'flamer']);
+export const FOOT: ReadonlySet<UnitKind> = new Set<UnitKind>(['inf', 'rocket', 'gren', 'eng', 'dog', 'cmdo', 'flamer', 'levy', 'shock', 'flaker']);
 export const isFoot = (k: string): boolean => FOOT.has(k as UnitKind);
 
 export const WEAPON: Partial<Record<UnitKind | DefenseKind, Weapon>> = {
@@ -140,6 +149,26 @@ export const WEAPON: Partial<Record<UnitKind | DefenseKind, Weapon>> = {
   // the Pillbox: a fast machine gun that mows down soldiers and barely
   // scratches armor
   pillbox: { name: 'Heavy machine gun', dmg: 16, rof: 0.45, range: 5 * CELL, wh: 'SA', shot: 'bullet', speed: 0, barrels: 1, air: false, ground: true },
+
+  // ----- the Dominion
+  // the Conscript: cheaper than a G.I. and a little weaker, and can't dig in
+  levy: { name: 'Battle rifle', dmg: 13, rof: 1, range: 3.5 * CELL, wh: 'SA', shot: 'bullet', speed: 0, barrels: 1, air: false, ground: true },
+  // the Shock trooper's arc gun: short, but it goes through armor
+  shock: { name: 'Arc gun', dmg: 45, rof: 1.9, range: 3.25 * CELL, wh: 'EL', shot: 'zap', speed: 4000, barrels: 1, air: false, ground: true },
+  // the Flak trooper: bursts of flak for aircraft, and it shreds soldiers too
+  flaker: { name: 'Flak cannon', dmg: 22, rof: 1, range: 4.5 * CELL, wh: 'AP', shot: 'shell', speed: 220, barrels: 1, air: true, ground: true, vs: { none: 0.6, heavy: 0.6 } },
+  brute: { name: '105mm gun', dmg: 32, rof: 1.9, range: 4.75 * CELL, wh: 'AP', shot: 'shell', speed: 260, barrels: 1, air: false, ground: true },
+  arctank: { name: 'Tesla coil', dmg: 85, rof: 2.6, range: 4.5 * CELL, wh: 'EL', shot: 'zap', speed: 4000, barrels: 1, air: false, ground: true, splash: 6 },
+  // the Flak track: twin flak guns on a half-track, for aircraft and soldiers
+  flak: { name: 'Twin flak guns', dmg: 18, rof: 0.8, range: 5.5 * CELL, wh: 'AP', shot: 'shell', speed: 240, barrels: 2, air: true, ground: true, vs: { none: 0.65, heavy: 0.55 } },
+  // the Juggernaut: twin 125mm guns that reach aircraft too
+  jugg: { name: 'Twin 125mm', dmg: 40, rof: 2.6, range: 5 * CELL, wh: 'AP', shot: 'shell', speed: 260, barrels: 2, air: true, ground: true, big: true },
+  // the Airship's bombs, dropped on whatever it floats over
+  airship: { name: 'Bomb bay', dmg: 130, rof: 2.2, range: 0.9 * CELL, wh: 'HE', shot: 'bomb', speed: 60, barrels: 1, air: false, ground: true, splash: 15, scatter: 3, big: true },
+  // the Arc coil: a big tesla arc that hits anything on the ground hard
+  coil: { name: 'Arc coil', dmg: 120, rof: 2.5, range: 6 * CELL, wh: 'EL', shot: 'zap', speed: 4000, barrels: 1, air: false, ground: true, splash: 5 },
+  // the Flame bunker: a jet of fire out of whichever port faces the target
+  fbunk: { name: 'Flame ports', dmg: 40, rof: 1.1, range: 3.5 * CELL, wh: 'FL', shot: 'flame', speed: 70, barrels: 1, air: false, ground: true, splash: 7, scatter: 1.5 },
 };
 
 // A G.I. dug in behind sandbags: a steadier, longer and harder-hitting
@@ -178,6 +207,14 @@ export const UNIT_DEF: Record<UnitKind, { strength: number; armor: Armor }> = {
   cruiser: { strength: 700, armor: 'heavy' },
   carrier: { strength: 1800, armor: 'heavy' },
   sub: { strength: 450, armor: 'heavy' },
+  levy: { strength: 50, armor: 'none' },
+  shock: { strength: 65, armor: 'none' },
+  flaker: { strength: 50, armor: 'none' },
+  brute: { strength: 380, armor: 'heavy' },
+  arctank: { strength: 300, armor: 'heavy' },
+  flak: { strength: 240, armor: 'light' },
+  jugg: { strength: 700, armor: 'heavy' },
+  airship: { strength: 1400, armor: 'heavy' },
 };
 
 export const BUILDING_DEF: Record<BuildingKind, { strength: number; armor: Armor }> = {
@@ -199,6 +236,8 @@ export const BUILDING_DEF: Record<BuildingKind, { strength: number; armor: Armor
   uplink: { strength: 1000, armor: 'wood' },
   navy: { strength: 1000, armor: 'heavy' },
   derrick: { strength: 800, armor: 'wood' },
+  coil: { strength: 700, armor: 'heavy' },
+  fbunk: { strength: 500, armor: 'concrete' },
 };
 
 // A building is shown damaged (scorched, holed, on fire) at or below this much health.
@@ -212,11 +251,13 @@ export const JET_ALT = 30;
 // come down from a little under it.
 export const PLANE_ALT = 48;
 export const DROP_ALT = 42;
+// The Dominion's Airship floats along high, slow and steady.
+export const AIRSHIP_ALT = 38;
 
 // The size of the explosion when each kind of vehicle is destroyed (map pixels).
-export const BOOM: Partial<Record<UnitKind, number>> = { buggy: 6, apc: 9, light: 9.5, heavy: 12, scorch: 10, lumen: 9, skyguard: 9, heron: 9, jet: 7, plane: 11, hauler: 10.5, arty: 7, comet: 8, mcv: 13, heli: 8, boat: 9, otter: 9, destroyer: 13, cruiser: 13, carrier: 26, sub: 10 };
+export const BOOM: Partial<Record<UnitKind, number>> = { buggy: 6, apc: 9, light: 9.5, heavy: 12, scorch: 10, lumen: 9, skyguard: 9, heron: 9, jet: 7, plane: 11, hauler: 10.5, arty: 7, comet: 8, mcv: 13, heli: 8, boat: 9, otter: 9, destroyer: 13, cruiser: 13, carrier: 26, sub: 10, brute: 10.5, arctank: 10, flak: 8, jugg: 14, airship: 22 };
 // Tracked armor: these cook off in a string of explosions when destroyed.
-const TANKS = new Set<UnitKind>(['light', 'heavy', 'scorch', 'lumen', 'comet', 'skyguard', 'mcv', 'hauler']);
+const TANKS = new Set<UnitKind>(['light', 'heavy', 'scorch', 'lumen', 'comet', 'skyguard', 'mcv', 'hauler', 'brute', 'arctank', 'jugg']);
 
 // How long a destroyed vehicle's wreck burns, and a destroyed building's ruin (seconds).
 export const BURN_WRECK = 10;
@@ -224,7 +265,7 @@ export const BURN_RUIN = 20;
 
 // How hard the screen shakes (in map pixels) when something big is
 // destroyed nearby: tanks and the like, and every building, by its size.
-export const QUAKE: Partial<Record<UnitKind, number>> = { apc: 1.3, light: 1.5, heavy: 2, scorch: 1.6, lumen: 1.4, comet: 1.4, skyguard: 1.4, mcv: 2, hauler: 1.6, boat: 1.2, destroyer: 2, cruiser: 2, carrier: 3.5, sub: 1.5 };
+export const QUAKE: Partial<Record<UnitKind, number>> = { apc: 1.3, light: 1.5, heavy: 2, scorch: 1.6, lumen: 1.4, comet: 1.4, skyguard: 1.4, mcv: 2, hauler: 1.6, boat: 1.2, destroyer: 2, cruiser: 2, carrier: 3.5, sub: 1.5, brute: 1.7, arctank: 1.6, flak: 1.3, jugg: 2.3, airship: 3 };
 export const buildingQuake = (rx: number, ry: number) => Math.min(3.5, 1.8 + (rx + ry) * 0.04);
 // How long a shake lasts, in seconds.
 export const QUAKE_S = 0.5;
@@ -233,8 +274,8 @@ export const QUAKE_S = 0.5;
 // from: soldiers are knocked back by anything, tanks only by heavy rounds.
 // k is how much of the round's force reaches it (less further from a burst).
 export function knockback(w: Weapon, kind: UnitKind, k = 1): number {
-  if (FOOT.has(kind)) return k * (w.shot === 'bullet' ? 1.6 : w.shot === 'arc' || w.shot === 'missile' ? 6 : w.shot === 'rocket' ? 3.5 : w.shot === 'grenade' ? 4.5 : 3);
-  if ((kind === 'light' || kind === 'heavy' || kind === 'scorch' || kind === 'lumen' || kind === 'skyguard') && w.big) return k * (w.shot === 'arc' || w.shot === 'missile' ? 2.8 : 1.6);
+  if (FOOT.has(kind)) return k * (w.shot === 'bullet' ? 1.6 : w.shot === 'arc' || w.shot === 'missile' || w.shot === 'bomb' ? 6 : w.shot === 'rocket' ? 3.5 : w.shot === 'grenade' ? 4.5 : 3);
+  if ((kind === 'light' || kind === 'heavy' || kind === 'scorch' || kind === 'lumen' || kind === 'skyguard' || kind === 'brute' || kind === 'arctank' || kind === 'flak') && w.big) return k * (w.shot === 'arc' || w.shot === 'missile' ? 2.8 : 1.6);
   return 0;
 }
 // A knock in progress slides it this far each second, as a share of what is
@@ -258,7 +299,10 @@ export function muzzles(kind: UnitKind | DefenseKind, x: number, y: number, z: n
     case 'rocket':
     case 'gren':
     case 'eng':
-    case 'flamer': {
+    case 'flamer':
+    case 'levy':
+    case 'shock':
+    case 'flaker': {
       const [mu, mv, mz] = TROOPER_MUZZLE[kind === 'inf' ? 'gi' : kind === 'flamer' ? 'flame' : kind];
       return [at(x, y, a, mu, mv, mz)];
     }
@@ -313,6 +357,20 @@ export function muzzles(kind: UnitKind | DefenseKind, x: number, y: number, z: n
       return [at(x, y, tur, 7.4, 0, 0)];
     case 'prism':
       return [[x, y, z]];
+    case 'brute':
+      return [at(px, py, tur, 12.6, 0, 6.9)];
+    case 'jugg':
+      return [at(px, py, tur, 15.4, 1.4, 8.6), at(px, py, tur, 15.4, -1.4, 8.6)];
+    case 'arctank':
+      return [at(px, py, tur, 0, 0, ARC_TANK_Z)];
+    case 'flak':
+      return [at(x, y, tur, 3.4, 0.9, 9.4), at(x, y, tur, 3.4, -0.9, 9.4)];
+    case 'airship':
+      return [at(x, y, a, 2, 0, 1)];
+    case 'coil':
+      return [[x, y, z]];
+    case 'fbunk':
+      return [at(x, y, tur, 7, 0, 0)];
     case 'aa':
       return [at(x, y, tur, 5.4, 1.5, 4.6), at(x, y, tur, 5.4, -1.5, 4.6)];
     default:
@@ -322,6 +380,8 @@ export function muzzles(kind: UnitKind | DefenseKind, x: number, y: number, z: n
 
 // How long a Lumen beam glows.
 const BEAM_S = 0.35;
+// ...and how long a tesla arc crackles.
+const ZAP_S = 0.32;
 
 // ---------- Shots in flight ----------
 
@@ -371,7 +431,7 @@ function missileTail(s: Shot, back = MISSILE_LEN): [number, number, number] {
 
 export function makeShot(kind: ShotKind, from: [number, number, number], to: [number, number, number], speed: number, hit: (s: Shot) => void, track?: Shot['track']): Shot {
   const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-  const dur = kind === 'bullet' || kind === 'bite' ? 0.06 : d / speed;
+  const dur = kind === 'bullet' || kind === 'bite' || kind === 'zap' ? 0.06 : d / speed;
   return {
     kind,
     x0: from[0],
@@ -488,7 +548,7 @@ function bare(img: HTMLCanvasElement): HTMLCanvasElement {
 
 // How far round its middle a round may land on each kind of unit (world
 // units): rounds hit all over it, not just dead center.
-export const HIT_SPREAD: Record<UnitKind, number> = { mcv: 8, light: 5, heavy: 6, buggy: 3.5, apc: 5.5, hauler: 6, arty: 5, comet: 5.5, boat: 6, heli: 4.5, inf: 1, rocket: 1, gren: 1, eng: 1, dog: 1.5, cmdo: 1, flamer: 1, scorch: 5, lumen: 5, skyguard: 5, heron: 6, jet: 5, plane: 9, otter: 6, destroyer: 10, cruiser: 10, carrier: 34, sub: 8 };
+export const HIT_SPREAD: Record<UnitKind, number> = { mcv: 8, light: 5, heavy: 6, buggy: 3.5, apc: 5.5, hauler: 6, arty: 5, comet: 5.5, boat: 6, heli: 4.5, inf: 1, rocket: 1, gren: 1, eng: 1, dog: 1.5, cmdo: 1, flamer: 1, scorch: 5, lumen: 5, skyguard: 5, heron: 6, jet: 5, plane: 9, otter: 6, destroyer: 10, cruiser: 10, carrier: 34, sub: 8, levy: 1, shock: 1, flaker: 1, brute: 5.5, arctank: 5, flak: 4.5, jugg: 7, airship: 14 };
 
 interface Flash {
   x: number;
@@ -796,6 +856,8 @@ export class Fx {
   private tracers: { x0: number; y0: number; x1: number; y1: number; t: number }[] = [];
   // Lumen beams: a bright bolt between two screen points, fading out
   private beams: { x0: number; y0: number; x1: number; y1: number; t: number; w: number }[] = [];
+  // tesla arcs: a jagged violet bolt between two screen points, jumping about
+  private zaps: { x0: number; y0: number; x1: number; y1: number; t: number; w: number; seed: number }[] = [];
   // Lumen towers charging up: a ball of light at the coil, k from 0 to 1 as
   // it fills (given again every frame it lasts; `fresh` until the next step)
   private glows: { x: number; y: number; k: number; fresh: boolean }[] = [];
@@ -822,6 +884,7 @@ export class Fx {
     this.flashes = [];
     this.tracers = [];
     this.beams = [];
+    this.zaps = [];
     this.glows = [];
   }
 
@@ -848,6 +911,20 @@ export class Fx {
       const a = Math.random() * Math.PI * 2;
       const v = 10 + Math.random() * 20;
       this.p(x1, y1, 'spark', { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 10, max: 0.3 + Math.random() * 0.2, g: 40 });
+    }
+  }
+
+  // A tesla arc from one screen point to another (w: how thick): a jagged
+  // bolt that jumps about while it lasts, a flash at each end and sparks
+  // where it earths.
+  zap(x0: number, y0: number, x1: number, y1: number, w = 1): void {
+    this.zaps.push({ x0, y0, x1, y1, t: 0, w, seed: Math.random() * 1000 });
+    this.flashes.push({ x: x1, y: y1, t: 0, r: 1.5 + w });
+    this.flashes.push({ x: x0, y: y0, t: 0, r: 1 + w * 0.6 });
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 12 + Math.random() * 22;
+      this.p(x1, y1, 'mote', { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 8, max: 0.2 + Math.random() * 0.2 });
     }
   }
 
@@ -1229,6 +1306,8 @@ export class Fx {
     this.tracers = this.tracers.filter((t) => t.t < 0.06);
     for (const b of this.beams) b.t += dt;
     this.beams = this.beams.filter((b) => b.t < BEAM_S);
+    for (const z of this.zaps) z.t += dt;
+    this.zaps = this.zaps.filter((z) => z.t < ZAP_S);
     this.flames = [];
     this.glows = this.glows.filter((g) => g.fresh);
     for (const g of this.glows) g.fresh = false;
@@ -1348,6 +1427,42 @@ export class Fx {
         }
       }
     }
+    for (const z of this.zaps) {
+      // a violet glow round a white-hot core, along a crooked path that
+      // jumps to a new shape twenty times a second, with a fork or two
+      const k = z.t / ZAP_S;
+      const fl = Math.floor(z.t * 20);
+      const len = Math.hypot(z.x1 - z.x0, z.y1 - z.y0) || 1;
+      const nx = -(z.y1 - z.y0) / len;
+      const ny = (z.x1 - z.x0) / len;
+      const N = Math.max(4, Math.round(len / 5));
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= N; i++) {
+        const q = i / N;
+        const off = i === 0 || i === N ? 0 : (hash2(i, fl, z.seed) - 0.5) * Math.min(7, len * 0.18) * Math.sin(q * Math.PI) * 1.6;
+        pts.push([z.x0 + (z.x1 - z.x0) * q + nx * off, z.y0 + (z.y1 - z.y0) * q + ny * off]);
+      }
+      const line = (ps: [number, number][], style: string, size: number) => {
+        c.fillStyle = style;
+        for (let i = 0; i < ps.length - 1; i++) {
+          const [ax, ay] = ps[i];
+          const [bx, by] = ps[i + 1];
+          const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2);
+          for (let j = 0; j <= n; j++) {
+            const q = j / n;
+            c.fillRect(Math.round((ax + (bx - ax) * q - size / 2) * 2) / 2, Math.round((ay + (by - ay) * q - size / 2) * 2) / 2, size, size);
+          }
+        }
+      };
+      const glow = Math.max(0.5, Math.round(z.w * (1 - k) * 2 + 1) / 2);
+      line(pts, `rgba(170,120,255,${0.5 * (1 - k)})`, glow + 0.5);
+      // a fork off the middle, out and back
+      const m = Math.floor(N / 2);
+      const [mx, my] = pts[m];
+      const fs = (hash2(m, fl, z.seed + 3) - 0.5) * 2;
+      line([[mx, my], [mx + nx * 5 * fs + (z.x1 - z.x0) * 0.12, my + ny * 5 * fs + (z.y1 - z.y0) * 0.12]], `rgba(200,170,255,${0.6 * (1 - k)})`, 0.5);
+      if (k < 0.7) line(pts, '#f6f0ff', 0.5);
+    }
     for (const g of this.glows) {
       // a pale blue halo round a white core, both growing and pulsing faster
       // as it fills; a four-point glint once it is nearly ready
@@ -1399,6 +1514,12 @@ export class Fx {
         c.fillStyle = Math.floor(s.t * 30) % 2 ? '#ffd65a' : '#ff8a3a';
         const [px, py] = toScreen(s.x - (s.x1 - s.x0) * 0.03, s.y - (s.y1 - s.y0) * 0.03, s.z);
         c.fillRect(Math.round(px * 2) / 2, Math.round(py * 2) / 2, 0.5, 0.5);
+      } else if (s.kind === 'bomb') {
+        // a fat dark bomb with fins, falling nose down
+        c.fillStyle = '#2b2a28';
+        c.fillRect(X - 0.5, Y - 1, 1.5, 2);
+        c.fillStyle = '#5a5850';
+        c.fillRect(X - 0.5, Y - 1.5, 1.5, 0.5);
       } else if (s.kind === 'grenade') {
         // a grenade tumbling through the air, its shadow on the ground
         const [gx, gy] = toScreen(s.x, s.y, s.z0 + (s.z1 - s.z0) * (s.t / s.dur));

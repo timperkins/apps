@@ -16,6 +16,7 @@ import { FACTIONS } from './factions';
 import { MAP_SEED, MAPS, mapPreview, mapsFor, worldOf } from './v2/maps';
 import type { Command, Player, Snapshot } from './v2/game';
 import { BOT_LEVELS, type BotLevel } from './v2/bot';
+import { SIDES, type Side, sideName, toSide } from './v2/sides';
 import { isValidCode, normalizeCode } from './net/codes';
 import type { Signaling } from './net/signal';
 import type { Hub, Link } from './net/link';
@@ -34,14 +35,15 @@ const SAVE_LIFE_MS = 6 * 60 * 60 * 1000;
 interface LobbyPlayer {
   id: string;
   name: string;
-  color: number; // a side in FACTIONS
+  color: number; // a color in FACTIONS
+  side?: Side; // the side they play: the Concord (if not said) or the Dominion (src/v2/sides.ts)
   host?: boolean;
   bot?: BotLevel; // a computer player the host added
   away?: boolean; // in a game: lost touch, may be back
 }
 
 type StartMsg = { t: 'start'; seed: number; mapId: string; players: (Player & { id: string })[] };
-type ToHost = { t: 'hello'; name: string; color: number } | { t: 'ready' } | { t: 'cmd'; cmd: Command };
+type ToHost = { t: 'hello'; name: string; color: number; side?: Side } | { t: 'ready' } | { t: 'cmd'; cmd: Command };
 type ToPlayer =
   | { t: 'lobby'; players: LobbyPlayer[]; mapId: string; seed: number; you: string }
   | StartMsg
@@ -171,6 +173,7 @@ export class Lobby {
   private root = el('div');
   private name = load('ra-name') ?? '';
   private color = -1; // given by the host when you join
+  private side: Side = toSide(Number(load('ra-side'))); // the side you play, remembered
   private sig: Signaling | null = null;
   // in a room
   private mode: 'home' | 'host' | 'player' = 'home';
@@ -266,7 +269,7 @@ export class Lobby {
       this.code = await sig.createRoom();
       this.you = await sig.me();
       this.mode = 'host';
-      this.players = [{ id: this.you, name: this.name || 'Host', color: 0, host: true }];
+      this.players = [{ id: this.you, name: this.name || 'Host', color: 0, side: this.side, host: true }];
       this.color = 0;
       this.fitMap();
       await this.openHub();
@@ -325,6 +328,7 @@ export class Lobby {
       }
       p.name = String(m.name).slice(0, 16) || `Player ${this.players.indexOf(p) + 1}`;
       p.color = this.freeColor(Number(m.color), uid);
+      p.side = toSide(m.side);
       this.fitMap();
       this.sendLobby();
       return;
@@ -410,7 +414,7 @@ export class Lobby {
 
   private startGame(): void {
     if (this.mode !== 'host' || this.match) return;
-    const players = this.players.map((p) => ({ id: p.id, f: p.color, name: p.name, ...(p.bot ? { bot: p.bot } : {}) }));
+    const players = this.players.map((p) => ({ id: p.id, f: p.color, name: p.name, side: toSide(p.side), ...(p.bot ? { bot: p.bot } : {}) }));
     const start: StartMsg = { t: 'start', seed: this.seed, mapId: this.mapId, players };
     this.started = start;
     this.hub?.broadcast(start);
@@ -456,17 +460,19 @@ export class Lobby {
     const used = new Set(this.players.map((p) => p.name));
     let n = 1;
     while (used.has(`Bot ${n}`)) n++;
-    this.players.push({ id: `bot-${Date.now().toString(36)}-${this.botN++}`, name: `Bot ${n}`, color: this.freeColor(-1, ''), bot: 'normal' });
+    // (a bot plays whichever side it likes, unless the host picks)
+    this.players.push({ id: `bot-${Date.now().toString(36)}-${this.botN++}`, name: `Bot ${n}`, color: this.freeColor(-1, ''), side: toSide(Math.random() < 0.5 ? 1 : 0), bot: 'normal' });
     this.fitMap();
     this.sendLobby();
   }
-  private setBot(id: string, change: { bot?: BotLevel; color?: number } | null): void {
+  private setBot(id: string, change: { bot?: BotLevel; color?: number; side?: Side } | null): void {
     const p = this.players.find((q) => q.id === id && q.bot);
     if (!p || this.started) return;
     if (!change) this.players = this.players.filter((q) => q !== p);
     else {
       if (change.bot) p.bot = change.bot;
       if (change.color !== undefined) p.color = this.freeColor(change.color, p.id);
+      if (change.side !== undefined) p.side = change.side;
     }
     this.fitMap();
     this.sendLobby();
@@ -529,7 +535,7 @@ export class Lobby {
     this.you = this.link.uid;
     save(ROOM_KEY, JSON.stringify({ code, at: Date.now() }));
     setPath(`/${code}`);
-    this.link.send({ t: 'hello', name: this.name, color: this.color } satisfies ToHost);
+    this.link.send({ t: 'hello', name: this.name, color: this.color, side: this.side } satisfies ToHost);
   }
 
   // Back to the host after losing it: try until it answers, or until it's clear it won't.
@@ -616,7 +622,7 @@ export class Lobby {
     const match: Match = {
       seed: m.seed,
       mapId: m.mapId,
-      players: m.players.map(({ f, name, bot }) => (bot ? { f, name, bot } : { f, name })),
+      players: m.players.map(({ f, name, bot, side }) => (bot ? { f, name, bot, side: toSide(side) } : { f, name, side: toSide(side) })),
       me,
       host,
       resume,
@@ -705,6 +711,13 @@ export class Lobby {
     save('ra-name', this.name);
     this.sendMe();
   }
+  private setSide(s: Side): void {
+    if (s === this.side) return;
+    this.side = s;
+    save('ra-side', String(s));
+    this.sendMe();
+    this.render();
+  }
   private setColor(c: number): void {
     if (this.players.some((p) => p.color === c && p.id !== this.you)) return;
     this.color = c;
@@ -717,11 +730,12 @@ export class Lobby {
     if (this.mode === 'home') return;
     clearTimeout(this.sendTimer);
     this.sendTimer = window.setTimeout(() => {
-      if (this.mode === 'player') this.link?.send({ t: 'hello', name: this.name, color: this.color } satisfies ToHost);
+      if (this.mode === 'player') this.link?.send({ t: 'hello', name: this.name, color: this.color, side: this.side } satisfies ToHost);
       if (this.mode === 'host' && !this.started) {
         const me = this.players.find((p) => p.host);
         if (me) {
           me.name = this.name || 'Host';
+          me.side = this.side;
           me.color = this.freeColor(this.color, me.id);
           this.color = me.color;
         }
@@ -809,12 +823,21 @@ export class Lobby {
       color.append(o);
     });
     color.addEventListener('change', () => this.setBot(p.id, { color: Number(color.value) }));
+    const side = el('select');
+    side.setAttribute('aria-label', `${p.name} side`);
+    for (const sd of SIDES) {
+      const o = el('option', '', sd.name);
+      o.value = String(sd.id);
+      o.selected = sd.id === toSide(p.side);
+      side.append(o);
+    }
+    side.addEventListener('change', () => this.setBot(p.id, { side: toSide(Number(side.value)) }));
     const rm = el('button', 'rm', '×');
     rm.type = 'button';
     rm.title = `Remove ${p.name}`;
     rm.setAttribute('aria-label', `Remove ${p.name}`);
     rm.addEventListener('click', () => this.setBot(p.id, null));
-    box.append(level, color, rm);
+    box.append(level, side, color, rm);
     return box;
   }
 
@@ -876,7 +899,24 @@ export class Lobby {
       sw.append(b);
     });
     colors.append(sw);
-    you.append(colors);
+    // and which side you play
+    const sides = el('div', 'field');
+    sides.append(el('span', 'lab', 'Side'));
+    const sg = el('div', 'sides');
+    sg.setAttribute('role', 'radiogroup');
+    sg.setAttribute('aria-label', 'Your side');
+    for (const sd of SIDES) {
+      const b = el('button', 'sideBtn');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(sd.id === this.side));
+      b.title = sd.blurb;
+      b.append(el('span', 'sname', sd.name), el('span', 'sblurb', sd.blurb));
+      b.addEventListener('click', () => this.setSide(sd.id));
+      sg.append(b);
+    }
+    sides.append(sg);
+    you.append(sides, colors);
     v.append(you);
 
     const list = el('ul', 'players');
@@ -885,6 +925,7 @@ export class Lobby {
       const dot = el('i', 'dot');
       dot.style.setProperty('--c', p.color >= 0 ? hexOf(p.color) : 'transparent');
       li.append(dot, el('span', 'pname', p.name || 'Player'));
+      if (!(p.bot && this.mode === 'host')) li.append(el('span', 'tag side', sideName(toSide(p.side))));
       if (p.bot && this.mode === 'host') {
         li.classList.add('bot');
         li.append(this.botControls(p));

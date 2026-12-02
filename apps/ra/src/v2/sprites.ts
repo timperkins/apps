@@ -896,7 +896,342 @@ function cargoPlane(f: Faction): Shape {
 // as it is tall. frame: 0 standing at the ready, 1 and 2 the two strides of a
 // walk, 3 a grenadier's throw (an engineer's wrench swung up), 4 kneeling
 // (a G.I. dug in).
-export type Trooper = 'gi' | 'rocket' | 'gren' | 'eng' | 'cmdo' | 'flame';
+// ---------- The Dominion's vehicles ----------
+// Their look: angular, riveted gunmetal armor with plates of the side's
+// color, side skirts over the tracks, hazard-striped edges and, on the
+// tesla weapons, violet glowing coils.
+const DSTEEL = hex('#4a4c4e');
+const DSTEEL_L = hex('#6c6f71');
+const DSTEEL_D = hex('#2c2d2f');
+const ARC = hex('#a87cff');
+const ARC_L = hex('#efe6ff');
+const ARC_D = hex('#5b3aa8');
+// rivets in a line along a seam: true on a rivet head
+const rivet = (a: number, b: number) => mod(a, 1.6) < 0.45 && Math.abs(b) < 0.25;
+
+/** A Dominion tank's hull: a chisel nose, flat sloped plates, skirts down
+ * over the tracks and a raised engine deck at the back. */
+function domHull(f: Faction, L: number, W: number, heavy: boolean): Shape {
+  const hl = L / 2;
+  const hw = W / 2;
+  const tw = heavy ? 3.2 : 2.6;
+  const th = heavy ? 3.6 : 3.1;
+  const top = heavy ? 6.4 : 5.4;
+  const plate = mix(f.main, DSTEEL, 0.25);
+  return (u, v, z) => {
+    const av = Math.abs(v);
+    // skirts: plates hanging down over the top half of the tracks, riveted
+    if (av <= hw + 0.3 && av > hw - 0.5 && Math.abs(u) < hl - 0.8 && z > th * 0.45 && z <= th + 0.9) {
+      if (z > th + 0.4) return DSTEEL_L;
+      if (rivet(u, z - th * 0.7)) return DSTEEL_L;
+      if (Math.abs(mod(u, 5) - 2.5) < 0.18) return DSTEEL_D;
+      return g(mod(Math.floor(u / 5), 2) ? DSTEEL : shade(DSTEEL, -0.06), u, v, z);
+    }
+    const t = tracks(u, v, z, hl, hw, tw, th);
+    if (t) return t;
+    if (av > hw - tw + 0.4 || z < 1.4) return null;
+    // the chisel nose: two plates meeting in a ridge down the middle
+    let zt = top;
+    const nose = hl - 5;
+    if (u > nose) zt = top - (u - nose) * 0.9 - av * 0.15;
+    if (u < -hl + 2) zt = top - (-hl + 2 - u) * 1.4;
+    // the engine deck, raised at the back, with two exhaust boxes
+    const deck = u < -hl + 6 && u > -hl + 1.2 && av < hw - tw - 0.6;
+    if (deck) zt = top + 0.8;
+    const wedge = Math.abs(u) <= hl && z <= zt && av < hw - tw + 0.4 - Math.max(0, z - top + 1.5) * 0.6;
+    if (!wedge) {
+      if (u < -hl + 2.8 && u > -hl + 1 && Math.abs(av - (hw - tw - 1.2)) < 0.7 && z <= top + 2) return z > top + 1.6 ? BLACK : DSTEEL_D;
+      return null;
+    }
+    const skin = z > zt - 0.6;
+    if (u > hl - 1.4 && z < 2.8 && Math.abs(av - 1.6) < 0.5) return z > 2.2 ? LAMP : DSTEEL_D; // headlamps low in the nose
+    if (!skin) {
+      if (u > nose) return g(shade(plate, -0.12), u, v, z);
+      if (u < -hl + 0.6) return mod(Math.floor(z * 2), 2) ? DSTEEL_D : DSTEEL;
+      return g(z < 2.6 ? DSTEEL_D : shade(DSTEEL, -0.04), u, v, z);
+    }
+    // the top
+    if (u > nose) {
+      if (av < 0.3) return DSTEEL_L; // the ridge of the nose
+      if (Math.abs(u - (nose + 1.8)) < 0.8 && Math.abs(v - 1.8) < 0.9) return GLASS_D; // driver's vision slot
+      if (u > hl - 1.2) return hazard(u * 2, v * 2);
+      return g(plate, u, v, z);
+    }
+    if (deck) return mod(Math.floor(u * 2), 2) ? DSTEEL_D : DSTEEL;
+    if (Math.abs(u - nose) < 0.3 || rivet(v + 0.3, u - nose + 0.6)) return DSTEEL_L;
+    if (av > hw - tw - 0.4) return DSTEEL_L; // the hull edge
+    return g(plate, u, v, z);
+  };
+}
+
+/** The Brute tank's turret: a flat six-sided cast turret with one long
+ * gun, a muzzle brake, a bustle box at the back and a searchlight. */
+function bruteTurret(f: Faction): Shape {
+  const Z0 = 5.4;
+  const H = 2.8;
+  const roof = mix(f.main, f.light, 0.35);
+  return (u, v, z) => {
+    if (z < Z0) return null;
+    const av = Math.abs(v);
+    const bz = Z0 + 1.5;
+    // the gun: a long barrel, a fume extractor, a slotted muzzle brake
+    if (u > 2.6 && u < 13) {
+      const d2 = v * v + (z - bz) ** 2;
+      const rad = u < 4.2 ? 1 : Math.abs(u - 8) < 0.7 ? 0.8 : u > 11.4 ? 0.85 : 0.55;
+      if (d2 < rad * rad) return u > 12.6 ? BLACK : u > 11.4 ? (mod(Math.floor(u * 3), 2) ? DSTEEL_D : DSTEEL_L) : u < 4.2 ? DSTEEL_D : z > bz + 0.2 ? DSTEEL_L : DSTEEL;
+    }
+    const du = u + 0.8;
+    // six-sided: pointed at the front, flat at the back
+    const hex6 = Math.max(av * 1.15, Math.abs(du) * 0.6 + av * 0.75, -du * 1.2);
+    const k = 1 - (z - Z0) / (H + 1.5) * 0.25;
+    if (hex6 < 5 * k && z <= Z0 + H) {
+      if (z > Z0 + H - 0.6) {
+        if ((du + 1.4) ** 2 + (v - 1.6) ** 2 < 1.4) return shade(f.dark, 0.12); // hatch
+        if (Math.abs(du - 1.6) < 0.4 && Math.abs(v + 1.5) < 0.4) return GLASS_D;
+        if (rivet(du + 0.4, av - 3.2)) return DSTEEL_L;
+        return g(roof, u, v, z);
+      }
+      if (z < Z0 + 0.6) return DSTEEL_D;
+      if (du > 2.6 && av < 1.6) return DSTEEL; // the mantlet
+      return g(f.main, u, v, z);
+    }
+    // the bustle box at the back
+    if (du < -4 && du > -6.6 && av < 3 && z > Z0 + 0.4 && z < Z0 + H - 0.2) return z > Z0 + H - 0.7 ? DSTEEL_L : mod(Math.floor(v * 1.5), 2) ? DSTEEL : DSTEEL_D;
+    // a searchlight on the right cheek
+    if (Math.hypot(du - 1.2, v - 3.6, z - (Z0 + H + 0.5)) < 0.75) return du > 1.6 ? LAMP : DSTEEL_D;
+    return null;
+  };
+}
+
+/** The Arc tank's turret: a turntable with two braced pylons holding a
+ * tesla coil, a stack of copper rings round a glowing rod with a violet
+ * ball on top, which the arc leaves from (ARC_TANK_Z up). */
+const ARC_FOOT = 9.4;
+const ARC_BALL = 5.6;
+export const ARC_TANK_Z = ARC_FOOT + ARC_BALL;
+function teslaCoil(u: number, v: number, z: number, foot: number, s: number): RGB | null {
+  const x = u / s;
+  const y = v / s;
+  const w = (z - foot) / s;
+  if (w < 0 || w > ARC_BALL + 1.8 || Math.abs(x) > 3.2 || Math.abs(y) > 3.2) return null;
+  const d = Math.hypot(x, y);
+  const ball = Math.hypot(x, y, w - ARC_BALL);
+  if (ball < 1.6) return ball < 0.9 || (x > 0.3 && w > ARC_BALL + 0.4) ? ARC_L : ARC;
+  if (w < ARC_BALL - 1) {
+    if (d < 0.55) return ARC;
+    // copper donuts, each a little smaller than the one under it
+    const k = Math.floor(w / 0.8);
+    const r = 2.9 - k * 0.32;
+    if (w - k * 0.8 < 0.5 && d < r && d > r - 1.1) return w - k * 0.8 > 0.32 ? shade(COPPER, 0.2) : COPPER;
+  }
+  return null;
+}
+function arcTurret(f: Faction): Shape {
+  return (u, v, z) => {
+    if (z < 5.4) return null;
+    const c = teslaCoil(u, v, z, ARC_FOOT, 1);
+    if (c) return c;
+    const d = Math.hypot(u + 0.4, v);
+    const av = Math.abs(v);
+    // the turntable: faceted, with violet ports round its rim
+    if (d < 4.6 && z < 7.4) {
+      if (z > 6.8) return d > 4 ? DSTEEL_L : g(mix(f.main, f.light, 0.3), u, v, z);
+      if (z > 6 && mod(Math.atan2(v, u + 0.4) * 5 / Math.PI, 1) < 0.3) return ARC;
+      return f.dark;
+    }
+    // two pylons either side, leaning in to hold the coil
+    const lean = 3.2 - (z - 7.4) * 0.35;
+    if (z < ARC_FOOT + 1 && Math.abs(av - lean) < 0.6 && Math.abs(u) < 0.9) return z > ARC_FOOT + 0.4 ? DSTEEL_L : g(f.main, u, v, z);
+    // the insulator the coil stands on
+    if (z >= 7.4 && z < ARC_FOOT && Math.hypot(u, v) < 1.6) return mod(Math.floor(z * 3), 2) ? hex('#d9d2c2') : hex('#a8a090');
+    // a capacitor box behind
+    if (u < -2.6 && u > -5.6 && av < 2.2 && z < 9) return z > 8.5 ? DSTEEL_L : Math.abs(v) < 0.4 && z > 7.6 ? ARC : g(DSTEEL, u, v, z);
+    return null;
+  };
+}
+
+/** The Flak track: a half-track, wheels under an armored cab at the front
+ * and tracks under an open bed at the back, its flak guns (flakGun) on a
+ * ring in the middle of the bed. */
+function flakTrack(f: Faction): Shape {
+  const plate = mix(f.main, DSTEEL, 0.25);
+  return (u, v, z) => {
+    const av = Math.abs(v);
+    // front wheels
+    if (u > 3.6 && u < 7.6 && av > 3.6 && av < 5.2) {
+      const d = Math.hypot(u - 5.6, z - 1.9);
+      if (d < 1.9) return d < 0.7 ? HUB : WHEEL;
+    }
+    // rear tracks, a short run
+    if (u < 2.2) {
+      const t = tracks(u + 3.4, v, z, 5.2, 5.4, 2, 2.8);
+      if (t) return t;
+    }
+    if (av > 4.6 || z < 1.6 || u > 8.6 || u < -8.6) return null;
+    // the cab: sloped armor with a slit windshield
+    if (u > 3) {
+      const zt = 7.6 - Math.max(0, u - 5.2) * 1.1;
+      if (z > zt) return null;
+      if (u > 8 && z < 3.4 && av < 2.6) return mod(Math.floor(z * 2), 2) ? DSTEEL_D : DSTEEL; // grille
+      if (z > zt - 0.6) return Math.abs(u - 5.6) < 0.5 && av < 3.4 ? GLASS_D : g(plate, u, v, z);
+      if (z > 5.6 && z < 6.4 && u > 5.6 && av < 3.6) return GLASS_D;
+      if (u > 7.6 && z < 3 && Math.abs(av - 3) < 0.5) return LAMP;
+      return g(z < 3 ? DSTEEL_D : plate, u, v, z);
+    }
+    // the bed: armored sides with the side's color, an open floor
+    if (av > 3.9) {
+      if (z > 5.6) return null;
+      if (z > 5) return DSTEEL_L;
+      if (rivet(u, z - 4.4)) return DSTEEL_L;
+      return g(z > 3 ? plate : DSTEEL_D, u, v, z);
+    }
+    if (u < -8) return z < 5.6 ? (z > 5 ? DSTEEL_L : DSTEEL_D) : null;
+    if (z < 3.6) return DSTEEL_D;
+    if (z < 4.2) {
+      // ammo crates along the bed floor, the gun ring in the middle
+      if (Math.hypot(u, v) < 2.8) return Math.hypot(u, v) > 2.3 ? DSTEEL_L : DSTEEL_D;
+      if (u < -4.5 && av < 3) return Math.abs(v) < 0.2 ? DSTEEL_D : OLIVE;
+      return DSTEEL;
+    }
+    if (u < -4.5 && av < 3.2 && z < 5.2) return z > 4.8 ? shade(OLIVE, 0.12) : OLIVE;
+    return null;
+  };
+}
+/** The Flak track's twin flak guns on a turning mount, tilted up, behind a shield. */
+function flakGun(f: Faction): Shape {
+  const tilt = 0.5;
+  const ct = Math.cos(tilt);
+  const st = Math.sin(tilt);
+  return (u, v, z) => {
+    if (z < 4.2) return null;
+    const d = Math.hypot(u, v);
+    if (z < 5.2 && d < 2.4) return z > 4.8 ? DSTEEL_L : DSTEEL_D;
+    // the shield: a bent plate in front of the gunner
+    if (u > 1 && u < 1.6 && Math.abs(v) < 2.8 && z < 8.4 && z > 5) return z > 7.9 ? f.light : g(f.main, u, v, z);
+    // the cradle and barrels, tipped up about the trunnion at z = 7
+    const bu = u * ct + (z - 7) * st;
+    const bz = -u * st + (z - 7) * ct;
+    for (const off of [0.9, -0.9]) {
+      const d2 = (v - off) ** 2 + bz * bz;
+      if (bu > -1 && bu < 5.4 && d2 < (bu > 4.6 ? 0.42 : bu < 1 ? 0.6 : 0.24)) return bu > 5 ? BLACK : bu < 1 ? DSTEEL : DSTEEL_L;
+    }
+    if (bu > -2 && bu < 1 && Math.abs(v) < 1.8 && Math.abs(bz) < 1) return Math.abs(v) < 0.3 ? HAZ : DSTEEL;
+    // a seat behind it
+    if (u < -1.2 && u > -2.2 && Math.abs(v) < 0.8 && z < 6.6) return GUN_D;
+    return null;
+  };
+}
+
+/** The Juggernaut's turret: a huge angular turret with twin long guns and
+ * a box of rockets on each cheek. */
+function juggTurret(f: Faction): Shape {
+  const Z0 = 6.4;
+  const H = 3.6;
+  const roof = mix(f.main, f.light, 0.35);
+  return (u, v, z) => {
+    if (z < Z0) return null;
+    const av = Math.abs(v);
+    const bz = Z0 + 2.2;
+    for (const off of [1.4, -1.4]) {
+      if (u < 3 || u > 16) continue;
+      const d2 = (v - off) ** 2 + (z - bz) ** 2;
+      const rad = u < 5 ? 1.05 : Math.abs(u - 10) < 0.8 ? 0.85 : u > 14.4 ? 0.85 : 0.6;
+      if (d2 < rad * rad) return u > 15.6 ? BLACK : u > 14.4 ? DSTEEL_D : u < 5 ? DSTEEL_D : z > bz + 0.2 ? DSTEEL_L : DSTEEL;
+    }
+    const du = u + 1;
+    const hex6 = Math.max(av * 1.05, Math.abs(du) * 0.58 + av * 0.7, -du * 1.1);
+    const k = 1 - (z - Z0) / (H + 2) * 0.22;
+    if (hex6 < 6.4 * k && z <= Z0 + H) {
+      if (z > Z0 + H - 0.6) {
+        if ((du + 2) ** 2 + (v - 2) ** 2 < 2) return shade(f.dark, 0.12); // commander's hatch
+        if ((du + 2) ** 2 + (v + 2.2) ** 2 < 1.4) return shade(f.dark, 0.05);
+        if (rivet(du + 0.2, av - 4)) return DSTEEL_L;
+        if (Math.abs(du + 4.2) < 0.4) return WHITE; // identity stripe
+        return g(roof, u, v, z);
+      }
+      if (z < Z0 + 0.7) return DSTEEL_D;
+      if (du > 3.6 && av < 2.8) return z > bz + 1 ? DSTEEL : DSTEEL_D; // mantlet
+      return g(f.main, u, v, z);
+    }
+    // rocket boxes on the cheeks
+    if (Math.abs(av - 6.6) < 1.1 && du > -2.4 && du < 2.6 && z > Z0 + 0.8 && z < Z0 + H - 0.2) {
+      if (du > 2.1) return mod(Math.floor(v * 2), 2) && mod(Math.floor(z * 2), 2) ? BLACK : DSTEEL_D;
+      return z > Z0 + H - 0.7 ? DSTEEL_L : g(DSTEEL, u, v, z);
+    }
+    // the bustle
+    if (du < -5.4 && du > -8 && av < 3.6 && z > Z0 + 0.5 && z < Z0 + H - 0.4) return z > Z0 + H - 1 ? DSTEEL_L : mod(Math.floor(v * 1.4), 2) ? DSTEEL : DSTEEL_D;
+    return null;
+  };
+}
+
+/** The Dominion's Airship: a long ribbed envelope of the side's color with
+ * cross fins at the tail, an armored gondola slung under it with lit
+ * windows and a bomb bay, and four engine pods on outriggers. Its bottom
+ * (the gondola's keel) is at z = 0; the envelope's axis is AIRSHIP_AXIS up. */
+export const AIRSHIP_AXIS = 15;
+export const AIRSHIP_PROPS: [number, number, number][] = [
+  [8, 13.4, 9.5],
+  [8, -13.4, 9.5],
+  [-12, 13.4, 9.5],
+  [-12, -13.4, 9.5],
+];
+function airship(f: Faction): Shape {
+  const L = 34; // half length
+  const R = 10.5;
+  const skin = f.main;
+  const skinL = mix(f.main, f.light, 0.45);
+  return (u, v, z) => {
+    const av = Math.abs(v);
+    const zz = z - AIRSHIP_AXIS;
+    // the envelope: blunt at the nose, tapering to a point at the tail
+    const x = u / L;
+    const rad = x > 0 ? R * Math.sqrt(Math.max(0, 1 - x ** 2.4)) : R * Math.sqrt(Math.max(0, 1 - (-x) ** 1.7));
+    const rr = Math.hypot(v, zz);
+    if (rr < rad && Math.abs(u) < L) {
+      const a = Math.atan2(zz, v);
+      if (u > L - 2.6) return u > L - 1 ? DSTEEL_L : DSTEEL; // the nose cap
+      if (mod(u, 5.2) < 0.4) return shade(skin, -0.22); // the rings of the frame
+      if (Math.abs(zz - rad * 0.2) < 0.7 && av > rad * 0.8) return f.dark; // a band down each side
+      if (Math.abs(a - Math.PI / 2) < 0.12) return shade(skinL, 0.1); // the ridge along the top
+      if (mod(a * 8 / Math.PI, 1) < 0.08) return shade(skin, -0.12); // the gores
+      if (zz < -rad * 0.6) return g(shade(f.dark, 0.08), u, v, z);
+      return g(zz > rad * 0.45 ? skinL : skin, u, v, z, 0.05);
+    }
+    // the fins at the tail: up, down and either side
+    if (u < -L + 13 && u > -L - 2) {
+      const span = (u + L + 2) * 0.55 + 4;
+      const thick = 0.5;
+      if ((Math.abs(v) < thick && Math.abs(zz) < span) || (Math.abs(zz) < thick && av < span)) {
+        if (u < -L + 1) return f.dark;
+        return mod(u, 3) < 0.4 ? DSTEEL_D : hazard(u * 1.4, 0) === HAZ && Math.max(av, Math.abs(zz)) > span - 1.2 ? HAZ : g(DSTEEL, u, v, z);
+      }
+    }
+    // the gondola: a long armored car with windows along its sides
+    const gw = 3.6 - Math.max(0, Math.abs(u - 2) - 10) * 0.35;
+    if (Math.abs(u - 2) < 13 && av < gw && z < 6.2 && z > Math.max(0, Math.abs(u - 2) - 10) * 0.5) {
+      if (z > 5.6) return DSTEEL_D;
+      if (z > 3.2 && z < 4.4 && av > gw - 0.6 && mod(u, 2.2) < 1.4) return mod(Math.floor(u / 2.2), 3) ? WIN_LIT : WIN;
+      if (u > 12.4 && z > 2.6) return GLASS_D; // the bridge window at the front
+      if (z < 0.8 && Math.abs(u) < 3 && av < 1.6) return mod(Math.floor(u * 2), 2) ? BLACK : hazard(u, v); // bomb bay
+      if (rivet(u, z - 1.6)) return DSTEEL_L;
+      return g(z < 2 ? DSTEEL_D : mix(DSTEEL, f.main, 0.25), u, v, z);
+    }
+    // struts from the gondola up to the envelope
+    if (z >= 6 && z < AIRSHIP_AXIS - R + 2 && av < 2.8 && Math.abs(av - 2.2) < 0.4 && Math.abs(mod(u + 2, 8) - 4) < 0.35 && Math.abs(u - 2) < 11) return DSTEEL_D;
+    // engine pods on outriggers, propellers blurred into discs
+    for (const [pu, pv, pz] of AIRSHIP_PROPS) {
+      if (Math.sign(v) !== Math.sign(pv)) continue;
+      if (Math.abs(u - pu) < 0.5 && av > 6 && av < Math.abs(pv) && Math.abs(z - pz) < 0.5) return DSTEEL_D; // the outrigger
+      const pd = Math.hypot(v - pv, z - pz);
+      if (u > pu - 3 && u < pu + 2 && pd < 1.5 - Math.max(0, u - pu) * 0.3) return u > pu + 1.4 ? DSTEEL_L : g(DSTEEL, u, v, z);
+      if (u < pu - 3 && u > pu - 3.5 && pd < 3.2) return pd < 0.5 ? BLACK : mod(Math.atan2(z - pz, v - pv) * 2 / Math.PI, 1) < 0.5 ? shade(DSTEEL_D, 0.12) : null;
+    }
+    return null;
+  };
+}
+
+// (levy, shock and flaker are the Dominion's Conscript, Shock trooper and Flak trooper)
+export type Trooper = 'gi' | 'rocket' | 'gren' | 'eng' | 'cmdo' | 'flame' | 'levy' | 'shock' | 'flaker';
 type P3 = [number, number, number];
 
 // ---------- Ships ----------
@@ -1308,20 +1643,21 @@ const HAZARD = hex('#e0b52e');
 const FUEL = hex('#b8452f');
 const SUIT = hex('#b8a27a');
 const MASK = hex('#4a4a44');
+const COAT = hex('#6b5a44');
 
 // Where each kind holds its weapon (standing; kneeling drops it KNEEL_DROP),
 // for the muzzle flash in combat.ts.
 export const KNEEL_DROP = 1.8;
 const BAG_H = 3.45;
-export const TROOPER_MUZZLE: Record<Trooper, P3> = { gi: [4.6, 0.65, 7.1], rocket: [4, 1.4, 9.1], gren: [-0.3, 1.3, 10.4], eng: [1.2, -1, 9.6], cmdo: [3.5, 0.85, 7.45], flame: [3.9, 0.6, 6.75] };
+export const TROOPER_MUZZLE: Record<Trooper, P3> = { gi: [4.6, 0.65, 7.1], rocket: [4, 1.4, 9.1], gren: [-0.3, 1.3, 10.4], eng: [1.2, -1, 9.6], cmdo: [3.5, 0.85, 7.45], flame: [3.9, 0.6, 6.75], levy: [5.3, 0.65, 7.1], shock: [4.1, 0.6, 6.8], flaker: [4.1, 1.4, 9.2] };
 
 // bags: how far up the sandbags round a dug-in G.I. have been stacked (0 to 1).
 export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Shape {
   const body =
-    kind === 'rocket' ? mix(f.main, OLIVE, 0.4) : kind === 'gren' ? mix(f.main, KHAKI, 0.5) : kind === 'eng' ? mix(f.main, KHAKI, 0.6) : kind === 'cmdo' ? mix(BLACK, f.main, 0.1) : kind === 'flame' ? mix(f.main, SUIT, 0.55) : f.main;
+    kind === 'levy' ? mix(f.main, COAT, 0.4) : kind === 'shock' ? mix(f.dark, DSTEEL, 0.35) : kind === 'flaker' ? mix(f.main, KHAKI, 0.3) : kind === 'rocket' ? mix(f.main, OLIVE, 0.4) : kind === 'gren' ? mix(f.main, KHAKI, 0.5) : kind === 'eng' ? mix(f.main, KHAKI, 0.6) : kind === 'cmdo' ? mix(BLACK, f.main, 0.1) : kind === 'flame' ? mix(f.main, SUIT, 0.55) : f.main;
   const bodyD = shade(body, -0.2);
   const trouser = kind === 'cmdo' ? hex('#1f1e1c') : shade(f.dark, -0.08);
-  const helmet = kind === 'rocket' ? OLIVE_D : kind === 'eng' ? HARDHAT : kind === 'cmdo' ? f.main : kind === 'gren' ? f.main : kind === 'flame' ? hex('#7a7a6e') : shade(f.dark, 0.05);
+  const helmet = kind === 'levy' ? shade(f.dark, -0.05) : kind === 'shock' ? DSTEEL_D : kind === 'flaker' ? DSTEEL : kind === 'rocket' ? OLIVE_D : kind === 'eng' ? HARDHAT : kind === 'cmdo' ? f.main : kind === 'gren' ? f.main : kind === 'flame' ? hex('#7a7a6e') : shade(f.dark, 0.05);
   const vest = mix(OLIVE_D, body, 0.25);
   const kneel = frame === 4;
   const dz = kneel ? -KNEEL_DROP : 0;
@@ -1342,10 +1678,10 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
   // arms: shoulder, elbow, hand
   let armL: [P3, P3, P3];
   let armR: [P3, P3, P3];
-  if (kind === 'gi') {
+  if (kind === 'gi' || kind === 'levy') {
     armR = [sh(1), [-0.3, 1.45, 6.6 + dz], [0.6, 0.85, 6.9 + dz]];
     armL = [sh(-1), [0.9, -1.15, 6.6 + dz], [2.1, 0.35, 7 + dz]];
-  } else if (kind === 'rocket') {
+  } else if (kind === 'rocket' || kind === 'flaker') {
     // the launcher rides on the right shoulder: the right hand on its grip,
     // the left reaching across to steady it
     armR = [sh(1), [0.3, 1.75, 6.9], [1, 1.45, 8.2]];
@@ -1354,8 +1690,8 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
     // a pistol held out in each hand
     armR = [sh(1), [0.9, 1.4, 7.05 + dz], [2.1, 0.85, 7.35 + dz]];
     armL = [sh(-1), [0.9, -1.4, 7.05 + dz], [2.1, -0.85, 7.35 + dz]];
-  } else if (kind === 'flame') {
-    // both hands on the flame wand, held low and forward
+  } else if (kind === 'flame' || kind === 'shock') {
+    // both hands on the flame wand (or the arc gun), held low and forward
     armR = [sh(1), [0.3, 1.45, 6.5], [1.3, 0.75, 6.35]];
     armL = [sh(-1), [0.9, -1.15, 6.8], [2.3, 0.45, 6.55]];
   } else if (kind === 'eng') {
@@ -1390,7 +1726,29 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
 
   function soldierBody(u: number, v: number, z: number, av: number): RGB | null {
     // ----- weapons first, so they stand out of the body
-    if (kind === 'gi') {
+    if (kind === 'levy') {
+      // a long rifle with a bayonet fixed
+      const y = 0.65;
+      const h = 7.1 + dz;
+      if (segD(u, v, z, [-0.8, y, h + 0.4], [0.4, y, h + 0.05]) < 0.44) return shade(WOOD, -0.12); // stock
+      if (segD(u, v, z, [0.4, y, h], [3.2, y, h]) < 0.38) return z > h + 0.2 ? shade(WOOD, -0.05) : GUN_D; // wooden furniture
+      if (segD(u, v, z, [3.2, y, h], [4.2, y, h]) < 0.26) return BLACK; // barrel
+      if (segD(u, v, z, [4, y, h - 0.15], [5.3, y, h - 0.15]) < 0.2) return STEEL; // bayonet
+    } else if (kind === 'shock') {
+      // the arc gun: a thick barrel wound with copper coils, a violet glow at the tip
+      if (segD(u, v, z, [0.6, 0.6, 6.2], [3.4, 0.6, 6.65]) < 0.48) return u > 3 ? DSTEEL_D : mod(Math.floor(u * 2.5), 2) ? COPPER : shade(COPPER, -0.25);
+      const tip = (u - 3.8) ** 2 + (v - 0.6) ** 2 + (z - 6.75) ** 2;
+      if (tip < 0.3) return tip < 0.1 ? ARC_L : ARC;
+      if (segD(u, v, z, [0.6, 0.6, 6.1], [-1.2, 0.8, 6.6]) < 0.2) return BLACK; // its cable back to the pack
+    } else if (kind === 'flaker') {
+      // a squat flak gun on the shoulder, a drum magazine under it
+      const y = 1.4;
+      const h = 9.1;
+      const rr = (v - y) ** 2 + (z - h) ** 2;
+      if (u > -1.8 && u < 4.1 && rr < 0.42) return u > 3.7 ? BLACK : mod(Math.floor(u * 2), 4) === 0 ? DSTEEL_D : z > h + 0.3 ? DSTEEL_L : DSTEEL;
+      if ((u - 0.6) ** 2 + (z - (h - 1)) ** 2 < 0.6 && Math.abs(v - y) < 0.55) return Math.abs(v - y) > 0.4 ? DSTEEL_D : OLIVE; // the drum
+      if (inBox(u, v, z, -0.2, 1.4, y + 0.5, y + 0.9, h - 0.1, h + 0.7)) return GUN_D; // sight
+    } else if (kind === 'gi') {
       const y = 0.65;
       const h = 7.1 + dz;
       // a big, dark rifle, so a G.I. reads as one at a glance
@@ -1458,6 +1816,17 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
         const r = Math.hypot(u - 0.1, v);
         if (z < hz + 0.3 && r < 1.55) return shade(helmet, -0.15);
         if ((r / 1.2) ** 2 + ((z - hz - 0.2) / 1.05) ** 2 < 1.0) return Math.abs(v) < 0.18 ? shade(helmet, 0.22) : z > hz + 0.85 ? shade(helmet, 0.14) : helmet;
+      } else if (kind === 'levy') {
+        // a peaked field cap: a flat round crown, a dark band and a short
+        // brim at the front, with a badge
+        const k = z - hz;
+        const r = Math.hypot(u + 0.05, v);
+        if (k < 0.9 && r < 1.05 + k * 0.18) return k > 0.7 ? shade(helmet, 0.12) : k < 0.3 ? shade(helmet, -0.3) : u > 0.9 && av < 0.25 ? HAZ : helmet;
+        if (k < 0.18 && u > 0 && u < 1.6 && av < 0.85) return BLACK; // the brim
+      } else if (kind === 'shock') {
+        // a heavy round helmet down over the face, a glowing violet visor across it
+        const r2 = (u - 0.05) ** 2 + v * v + (z - hz + 0.1) ** 2;
+        if (r2 < 1.35) return z > hz + 0.8 ? shade(helmet, 0.18) : helmet;
       } else if (kind === 'cmdo') {
         // a beret, pulled down to one side
         // (in the side's color, the one bit of it on him besides the shoulders)
@@ -1483,6 +1852,10 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
         if (r2 < 1.12) return z > hz + 0.75 ? shade(helmet, 0.14) : Math.abs(z - hz - 0.35) < 0.12 ? shade(helmet, -0.15) : helmet;
       }
     }
+    if (kind === 'shock' && hr2 < 1.05) {
+      if (u > 0.5 && Math.abs(z - hz - 0.05) < 0.22) return ARC_L; // the visor
+      return u > 0.3 ? DSTEEL : DSTEEL_D;
+    }
     if (kind === 'flame' && hr2 < 0.8 && u > 0.15) {
       // a gas mask: goggles and a filter on the chin
       if (u > 0.45 && z > hz - 0.05 && z < hz + 0.35 && av > 0.12 && av < 0.5) return GLASS_D;
@@ -1501,7 +1874,18 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
     }
     if (u * u + v * v < 0.2 && z > 8.3 + dz && z <= hz) return shade(SKIN, -0.15); // neck
     // ----- packs on the back
-    if (kind === 'rocket') {
+    if (kind === 'shock') {
+      // a battery pack with three glowing cells
+      if (inBox(u, v, z, -1.9, -0.6, -0.95, 0.95, 5.4, 9)) {
+        if (u < -1.7 && Math.abs(mod(v + 0.95, 0.65) - 0.32) < 0.14 && z > 6 && z < 8.4) return ARC;
+        return z > 8.6 ? DSTEEL_L : g(DSTEEL_D, u, v, z);
+      }
+    } else if (kind === 'flaker') {
+      if (inBox(u, v, z, -1.6, -0.6, -0.8, 0.8, 5.8, 8.2)) return z > 7.9 ? shade(DSTEEL, 0.1) : Math.abs(z - 7) < 0.15 ? STRAP : OLIVE_D; // an ammo box
+    } else if (kind === 'levy') {
+      if (inBox(u, v, z, -1.35, -0.6, -0.7, 0.7, 6.3 + dz, 7.9 + dz)) return z > 7.6 + dz ? shade(COAT, 0.1) : COAT; // a canvas pack
+      if ((u + 1) ** 2 + (z - 8.2 - dz) ** 2 < 0.22 && av < 0.9) return shade(f.dark, -0.1); // the greatcoat rolled on top
+    } else if (kind === 'rocket') {
       for (const pv of [-0.45, 0.45]) if ((u + 1.25) ** 2 + (v - pv) ** 2 < 0.13 && z > 6.2 && z < 9.2) return z > 8.8 ? RED : OLIVE_D; // spare rockets
       if (inBox(u, v, z, -1.6, -0.6, -0.8, 0.8, 5.8, 8)) return z > 7.7 ? shade(OLIVE_D, 0.1) : OLIVE_D;
     } else if (kind === 'gi') {
@@ -1559,6 +1943,14 @@ export function soldier(f: Faction, kind: Trooper, frame: number, bags = 0): Sha
         return g(body, u, v, z, 0.05);
       }
     }
+    // ----- a Conscript's long greatcoat, down to the knee, buttoned
+    if (kind === 'levy' && !kneel && z >= 2.6 && z < 5) {
+      const fl = 0.78 + (5 - z) * 0.1;
+      const dd = (u / fl) ** 2 + (v / (1.05 + (5 - z) * 0.08)) ** 2;
+      if (dd < 1) return u > 0.55 && av < 0.2 && mod(z, 0.9) < 0.3 ? BRASS : z < 2.9 ? shade(body, -0.15) : g(body, u, v, z, 0.05);
+    }
+    // a Shock trooper's armor: big plated shoulders
+    if (kind === 'shock' && Math.hypot(u + 0.1, av - 1.25, z - 8 - dz) < 0.75) return z > 8.3 + dz ? DSTEEL_L : DSTEEL;
     // ----- legs and boots
     for (const [hip, knee, ankle, side] of legs) {
       // the boot, toe forward
@@ -1744,6 +2136,19 @@ export interface V2FactionArt {
   flamer: StackSprite[][];
   dog: StackSprite[][]; // standing, two beats of a gallop, and a lunge
   infantryDug: StackSprite[][]; // [how far dug in][dir]: a G.I. kneeling in a ring of sandbags
+  // the Dominion's
+  bruteTank: StackSprite[];
+  bruteTurret: StackSprite[];
+  arcTank: StackSprite[];
+  arcTurret: StackSprite[];
+  flakTrack: StackSprite[];
+  flakGun: StackSprite[];
+  juggTank: StackSprite[];
+  juggTurret: StackSprite[];
+  airship: StackSprite[];
+  levy: StackSprite[][];
+  shock: StackSprite[][];
+  flaker: StackSprite[][];
 }
 
 // Each set of headings is keyed fa:<faction>:<name>[:<frame>], so a worker can
@@ -1802,6 +2207,18 @@ export function makeFactionArt(f: Faction): V2FactionArt {
     flamer: inf('flame', 'flamer', [0, 1, 2]),
     dog: [0, 1, 2, 3].map((fr) => renderDirs(dog(f, fr), 16, { r: 5, zmax: 8, step: 0.5, bakeShadow: true }, k(`dog:${fr}`))),
     infantryDug: [1, 2, 3].map((n, i) => renderDirs(soldier(f, 'gi', 4, n / 3), 16, { r: 4.8, zmax: 10, step: 0.5, bakeShadow: true }, k(`infantryDug:${i}`))),
+    bruteTank: renderDirs(domHull(f, 18, 13, false), DIRS, { r: 11.5, zmax: 7.5, bakeShadow: true }, k('bruteTank')),
+    bruteTurret: renderDirs(bruteTurret(f), DIRS, { r: 13.5, zmax: 9.5 }, k('bruteTurret')),
+    arcTank: renderDirs(domHull(f, 17, 13, false), DIRS, { r: 11, zmax: 7.5, bakeShadow: true }, k('arcTank')),
+    arcTurret: renderDirs(arcTurret(f), DIRS, { r: 6.5, zmax: ARC_TANK_Z + 2.2 }, k('arcTurret')),
+    flakTrack: renderDirs(flakTrack(f), DIRS, { r: 10.5, zmax: 8, bakeShadow: true }, k('flakTrack')),
+    flakGun: renderDirs(flakGun(f), DIRS, { r: 6.5, zmax: 10.5 }, k('flakGun')),
+    juggTank: renderDirs(domHull(f, 23, 17, true), DIRS, { r: 14.5, zmax: 8.5, bakeShadow: true }, k('juggTank')),
+    juggTurret: renderDirs(juggTurret(f), DIRS, { r: 16.5, zmax: 11 }, k('juggTurret')),
+    airship: renderDirs(airship(f), DIRS, { r: 37, zmax: AIRSHIP_AXIS + 13 }, k('airship')),
+    levy: inf('levy', 'levy', [0, 1, 2]),
+    shock: inf('shock', 'shock', [0, 1, 2]),
+    flaker: inf('flaker', 'flaker', [0, 1, 2]),
   };
 }
 
@@ -1846,7 +2263,7 @@ export const FACTORY_DOOR: [number, number, number] = [0, 12, 17];
 /** The Barracks' door, on its end (+x) wall at u = 14: its middle across the wall, half width and height. */
 export const BARRACKS_DOOR: [number, number, number] = [0, 2.8, 7];
 
-export type BuildingKind = 'yard' | 'lab' | 'power' | 'barracks' | 'refinery' | 'radar' | 'factory' | 'tower' | 'pillbox' | 'silo' | 'helipad' | 'prism' | 'aa' | 'depot' | 'wall' | 'uplink' | 'navy' | 'derrick';
+export type BuildingKind = 'yard' | 'lab' | 'power' | 'barracks' | 'refinery' | 'radar' | 'factory' | 'tower' | 'pillbox' | 'silo' | 'helipad' | 'prism' | 'aa' | 'depot' | 'wall' | 'uplink' | 'navy' | 'derrick' | 'coil' | 'fbunk';
 
 // The colors of a tech building nobody holds yet (side NEUTRAL_F).
 export const NEUTRAL: Faction = { name: 'Neutral', main: hex('#9c9583'), light: hex('#e4ddc8'), dark: hex('#5d584c') };
@@ -3174,6 +3591,76 @@ function buildingShape(kind: BuildingKind, f: Faction, wall = 0): { shape: Shape
       };
       return { shape, rx: 8, ry: 8, zmax: 49, fx: [{ x: 0, y: 0, z: FOOT + COIL_BALL * S }] };
     }
+    case 'coil': {
+      // Arc coil (the Dominion): an eight-sided steel plinth with four
+      // buttresses, a stack of ceramic insulators and over it a huge tesla
+      // coil, copper rings narrowing up to a violet ball, which the arc
+      // leaves from.
+      const S = 2.2;
+      const FOOT = 12;
+      const oct = (u: number, v: number) => Math.max(Math.abs(u), Math.abs(v), (Math.abs(u) + Math.abs(v)) * 0.7071);
+      const shape: Shape = (u, v, z) => {
+        const d = Math.hypot(u, v);
+        const a = Math.atan2(v, u);
+        const o = oct(u, v);
+        if (z < 3.2 && o < 7.4 - Math.max(0, z - 2.4) * 0.8) {
+          if (z < 0.8) return CONC_D;
+          if (z > 1.5 && z < 2.1) return hazard(a * 9, 0);
+          if (z > 2.6) return o > 6.4 ? DSTEEL_L : g(DSTEEL, u, v, z);
+          return g(DSTEEL_D, u, v, z);
+        }
+        // buttresses on the diagonals, from the plinth up the column
+        const ph = mod(a / (Math.PI / 2) + 0.5, 1);
+        const w = Math.abs(ph - 0.5) * (Math.PI / 2) * d;
+        if (z >= 3.2 && z < 10 && w < 0.6 && d < 6 - (z - 3.2) * 0.6 && d > 1.4) return d > 5.4 - (z - 3.2) * 0.6 ? f.light : g(f.main, u, v, z);
+        // the insulators: white ceramic discs on a rod
+        if (z >= 3.2 && z < FOOT && d < (mod(z, 1.1) < 0.6 ? 2.1 : 1.3)) return mod(z, 1.1) < 0.6 ? (z - Math.floor(z / 1.1) * 1.1 > 0.4 ? hex('#efe9dc') : hex('#c9c1b0')) : DSTEEL_D;
+        const c = teslaCoil(u, v, z, FOOT, S);
+        if (c) return c;
+        return null;
+      };
+      return { shape, rx: 8, ry: 8, zmax: FOOT + (ARC_BALL + 1.8) * S + 0.5, fx: [{ x: 0, y: 0, z: FOOT + ARC_BALL * S }] };
+    }
+    case 'fbunk': {
+      // Flame bunker (the Dominion): a low riveted steel dome on a concrete
+      // ring, a flame port on every face (nozzles with pilot lights in the
+      // ones facing the viewer) and two fuel tanks lying behind it. Its ports
+      // don't turn: it fires out of whichever faces the target.
+      const H = 4.6;
+      const shape: Shape = (u, v, z) => {
+        const d = Math.hypot(u, v);
+        const a = Math.atan2(v, u);
+        const face = Math.round(a / (Math.PI / 3));
+        const off = a - face * (Math.PI / 3);
+        if (z < 1.2 && d < 7.4) return z > 0.8 ? CONC_L : grime(CONC_D, a * 6, z, H, 23);
+        // the dome
+        const top = 1.2 + H * Math.sqrt(Math.max(0, 1 - (d / 6.4) ** 2));
+        if (d < 6.4 && z <= top) {
+          if (z > 2 && z < 2.9 && Math.abs(off) < 0.2 && d > 5) return z < 2.15 ? DSTEEL_L : BLACK; // the ports
+          if (Math.abs(z - 3.6) < 0.4 && d > 4) return hazard(a * 10, 0);
+          if (z > top - 0.5 && d < 1.8) return d < 1.2 ? DSTEEL_D : DSTEEL_L; // the hatch
+          if (Math.abs(off) < 0.05) return DSTEEL_D; // seams between the plates
+          if (mod(off * 12, 1) < 0.2 && Math.abs(z - 1.7) < 0.2) return DSTEEL_L; // rivets
+          return g(z > 4.4 ? mix(f.main, DSTEEL, 0.2) : DSTEEL, u, v, z);
+        }
+        // nozzles in the ports facing the viewer, each with a pilot light
+        for (const k of [0, 1]) {
+          const ga = (k * Math.PI) / 3 + Math.PI / 12;
+          const along = u * Math.cos(ga) + v * Math.sin(ga);
+          const across = -u * Math.sin(ga) + v * Math.cos(ga);
+          if (along > 5.8 && along < 7.6 && Math.hypot(across, z - 2.45) < 0.45) return along > 7.2 ? BLACK : DSTEEL_D;
+          if (Math.hypot(along - 7.8, across, z - 2.45) < 0.32) return hex('#ffb347');
+        }
+        // fuel tanks lying behind, banded
+        for (const tv of [-2.2, 2.2]) {
+          const cu = -5.4;
+          const dd = (v - tv - (u - cu) * 0) ** 2 + (z - 2.2) ** 2;
+          if (u > cu - 2.6 && u < cu + 2.6 && dd < 2.1 && Math.abs(v) < 4) return Math.abs(u - cu) > 2.3 ? DSTEEL_D : Math.abs(u - cu) < 0.3 ? HAZ : dd < 0.6 && z > 2.6 ? shade(FUEL, 0.2) : FUEL;
+        }
+        return null;
+      };
+      return { shape, rx: 8, ry: 8, zmax: 7, fx: [{ x: 0, y: 0, z: 2.45 }] };
+    }
     case 'aa': {
       // Skyguard battery: a round raised emplacement with the launcher's
       // pedestal in the middle (the game draws the launcher, turning, on top
@@ -3958,7 +4445,7 @@ export interface BuildingStates {
   ruin: V2BuildingArt; // burnt-out rubble; its fx are where smoke rises
 }
 
-const B_SEED: Record<BuildingKind, number> = { yard: 1, lab: 2, power: 4, barracks: 5, refinery: 6, radar: 7, factory: 8, tower: 9, silo: 10, helipad: 11, prism: 12, aa: 13, depot: 14, wall: 15, uplink: 16, navy: 17, derrick: 18, pillbox: 19 };
+const B_SEED: Record<BuildingKind, number> = { yard: 1, lab: 2, power: 4, barracks: 5, refinery: 6, radar: 7, factory: 8, tower: 9, silo: 10, helipad: 11, prism: 12, aa: 13, depot: 14, wall: 15, uplink: 16, navy: 17, derrick: 18, pillbox: 19, coil: 20, fbunk: 21 };
 
 // A building badly hit, and what is left of it once it is destroyed.
 export function makeBuildingStates(kind: BuildingKind, f: Faction, wall = 0): BuildingStates {

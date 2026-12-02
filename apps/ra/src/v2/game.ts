@@ -3,6 +3,7 @@ import type { BotLevel } from './bot';
 import { ART, RGB, WorldField, css, dirIndex, hash2, mix, nearestCopy, rng } from '../gfx';
 import { CH, Tile, Tiles, drawTiles, windingRoad } from '../tiles';
 import { GROUP_COUNT, type Action, type BuildItem, type BuildMenu, type CursorAt, type GameLike, type GroupInfo, type UnitType } from '../types';
+import { CONCORD, DOMINION, KITS, type Side, toSide } from './sides';
 import { COMBAT_CREDITS, COMBAT_STORE, DERRICK, ORE, POWER, QUEUE_MAX, START_CREDITS, STORE, TABS, TECH, Tab, Tech, buildTime } from './tech';
 import { HP, IsoTerrain, K, OV, Rect } from './terrain';
 import { StackSprite, dirSet, drawGoingUp, drawSprite, renderStack, toScreen, toWorld } from './stack';
@@ -22,7 +23,7 @@ import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingO
 import { type OreGen, regrowField } from './ore';
 import { type UnitLine, type UnitVoice, announce, sayUnit } from '../voice';
 import { type Loop, type PlayOpts, type Sfx, level, play, ui } from '../sfx';
-import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
+import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, AIRSHIP_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
 import {
   BuildingKind,
   BuildingStates,
@@ -94,6 +95,14 @@ const UNIT: Record<Kind, { name: string; speed: number; turn: number; r: number;
   cruiser: { name: 'Skyguard cruiser', speed: 19, turn: 1.3, r: 15, hp: 1 },
   carrier: { name: 'Carrier', speed: 13, turn: 0.9, r: 55, hp: 1 },
   sub: { name: 'Submarine', speed: 20, turn: 1.7, r: 12, hp: 1 },
+  levy: { name: 'Conscript', speed: 9, turn: 99, r: 4, hp: 1 },
+  shock: { name: 'Shock trooper', speed: 7.5, turn: 99, r: 4, hp: 1 },
+  flaker: { name: 'Flak trooper', speed: 8, turn: 99, r: 4, hp: 1 },
+  brute: { name: 'Brute tank', speed: 19, turn: 2.6, r: 8, hp: 1 },
+  arctank: { name: 'Arc tank', speed: 18, turn: 2.6, r: 7.5, hp: 1 },
+  flak: { name: 'Flak track', speed: 26, turn: 3, r: 7.5, hp: 1 },
+  jugg: { name: 'Juggernaut', speed: 11, turn: 1.6, r: 10, hp: 1 },
+  airship: { name: 'Airship', speed: 7, turn: 0.5, r: 16, hp: 1 },
 };
 const BNAME: Record<BuildingKind, string> = {
   yard: 'Construction yard',
@@ -114,6 +123,8 @@ const BNAME: Record<BuildingKind, string> = {
   uplink: 'Satellite uplink',
   navy: 'Naval yard',
   derrick: 'Tech oil derrick',
+  coil: 'Arc coil',
+  fbunk: 'Flame bunker',
 };
 // Where a hauler unloads at a refinery, from its center: backed onto the
 // striped pad, facing out (DOCK_A) with its bed's tail at the intake. It
@@ -156,6 +167,14 @@ const VOICE: Record<Kind, UnitVoice> = {
   carrier: 'navy',
   sub: 'navy',
   jet: 'pilot',
+  levy: 'soldier',
+  shock: 'soldier',
+  flaker: 'soldier',
+  brute: 'tank',
+  arctank: 'tank',
+  flak: 'scout',
+  jugg: 'tank',
+  airship: 'pilot',
 };
 // A Comet launcher's rocket shows on its rail this many seconds before it can fire.
 const COMET_SHOW = 0.6;
@@ -221,12 +240,12 @@ const CARGO = 5;
 // The transports soldiers can ride in.
 const TRANSPORT = new Set<Kind>(['apc', 'heron', 'otter']);
 const EXIT_S = 0.22;
-const RIDERS = new Set<Kind>(['inf', 'rocket', 'gren', 'eng', 'dog', 'cmdo', 'flamer']);
+const RIDERS = new Set<Kind>(['inf', 'rocket', 'gren', 'eng', 'dog', 'cmdo', 'flamer', 'levy', 'shock', 'flaker']);
 // The Otter hovercraft is bigger: OTTER_SEATS seats, and it takes vehicles
 // too, each one filling HAUL_SEATS of them (so 12 soldiers, or 3 vehicles).
 const OTTER_SEATS = 12;
 const HAUL_SEATS = 4;
-const HAULED = new Set<Kind>(['mcv', 'light', 'heavy', 'buggy', 'arty', 'scorch', 'lumen', 'comet', 'skyguard']);
+const HAULED = new Set<Kind>(['mcv', 'light', 'heavy', 'buggy', 'arty', 'scorch', 'lumen', 'comet', 'skyguard', 'brute', 'arctank', 'flak', 'jugg']);
 // The seats transport t has, the seats u takes up, and whether u can ride in t
 const seatsOf = (t: { kind: Kind }): number => (t.kind === 'otter' ? OTTER_SEATS : CARGO);
 const seatOf = (u: { kind: Kind }): number => (RIDERS.has(u.kind) ? 1 : HAUL_SEATS);
@@ -548,21 +567,12 @@ interface Particle {
   v?: number; // which puff texture
 }
 
-const BASE_B: BuildingKind[] = ['power', 'factory', 'barracks', 'refinery', 'silo', 'radar', 'tower', 'tower', 'pillbox', 'helipad', 'power'];
-// Your base in the Combat stage: one of every building (enough power plants
-// to run it all), and a Naval yard out on the nearest water.
-const COMBAT_B: BuildingKind[] = ['yard', 'radar', 'factory', 'refinery', 'barracks', 'lab', 'helipad', 'depot', 'silo', 'uplink', 'power', 'power', 'power', 'power', 'power', 'power', 'tower', 'pillbox', 'aa', 'prism', 'wall'];
-// ...and one of every unit (as well as the army it starts with): these on
-// land, Swift jets and the Paratrooper plane on the Air command's stands,
-// and ships by the Naval yard. (The MCU comes already deployed, as the
-// Construction yard: pack that up to drive it.)
-const COMBAT_EXTRA: [Kind, number][] = [
-  ['eng', 1],
-  ['cmdo', 1],
-  ['apc', 1],
-  ['heron', 1],
-];
-const COMBAT_SHIPS: Kind[] = ['carrier', 'otter', 'destroyer', 'sub', 'cruiser'];
+// The enemy's base in single player, your base in the Combat stage (one of
+// every building your side has, enough power plants to run it all, and a
+// Naval yard out on the nearest water) and the units that go with them, for
+// each side: KITS in src/v2/sides.ts. (In the Combat stage the MCU comes
+// already deployed, as the Construction yard: pack that up to drive it; the
+// Concord's Swift jets and Paratrooper plane wait on the Air command's stands.)
 
 // Height of each unit's visual center above the ground (for picking and brackets).
 // Which of the hauler's three pictures to show for a load: empty, partly
@@ -615,12 +625,12 @@ function markKind(m: { foe?: boolean; ore?: boolean; enter?: boolean; fix?: bool
   return m.drop ? 'drop' : m.foe ? 'attack' : m.fix ? 'repair' : m.enter ? 'enter' : m.ore ? 'harvest' : 'move';
 }
 
-const MID: Record<Kind, number> = { mcv: 6, light: 4, heavy: 5, buggy: 4, apc: 5, hauler: 5, arty: 5, boat: 4, heli: 4, inf: 5.5, rocket: 5.5, gren: 5.5, eng: 5.5, dog: 3.5, cmdo: 5.5, flamer: 5.5, scorch: 4, lumen: 4, comet: 6, skyguard: 4, heron: 4, jet: 3, plane: 4, otter: 4, destroyer: 5, cruiser: 6, carrier: 17, sub: 2 };
+const MID: Record<Kind, number> = { levy: 5.5, shock: 5.5, flaker: 5.5, brute: 4, arctank: 4, flak: 4, jugg: 5, airship: 15, mcv: 6, light: 4, heavy: 5, buggy: 4, apc: 5, hauler: 5, arty: 5, boat: 4, heli: 4, inf: 5.5, rocket: 5.5, gren: 5.5, eng: 5.5, dog: 3.5, cmdo: 5.5, flamer: 5.5, scorch: 4, lumen: 4, comet: 6, skyguard: 4, heron: 4, jet: 3, plane: 4, otter: 4, destroyer: 5, cruiser: 6, carrier: 17, sub: 2 };
 // How far each of your units sees, in cells: it lifts the shroud that far
 // round itself.
-const SIGHT: Record<Kind, number> = { mcv: 7, light: 7, heavy: 7, buggy: 9, apc: 7, hauler: 5, arty: 7, boat: 7, heli: 9, inf: 6, rocket: 6, gren: 6, eng: 5, dog: 8, cmdo: 7, flamer: 5, scorch: 6, lumen: 8, comet: 7, skyguard: 8, heron: 8, jet: 8, plane: 6, otter: 6, destroyer: 8, cruiser: 9, carrier: 9, sub: 6 };
+const SIGHT: Record<Kind, number> = { levy: 6, shock: 5, flaker: 7, brute: 7, arctank: 6, flak: 8, jugg: 7, airship: 8, mcv: 7, light: 7, heavy: 7, buggy: 9, apc: 7, hauler: 5, arty: 7, boat: 7, heli: 9, inf: 6, rocket: 6, gren: 6, eng: 5, dog: 8, cmdo: 7, flamer: 5, scorch: 6, lumen: 8, comet: 7, skyguard: 8, heron: 8, jet: 8, plane: 6, otter: 6, destroyer: 8, cruiser: 9, carrier: 9, sub: 6 };
 // and buildings, past the edge of their footprint (the radar mast further)
-const BSIGHT: Partial<Record<BuildingKind, number>> = { radar: 13, tower: 7, pillbox: 6, yard: 6 };
+const BSIGHT: Partial<Record<BuildingKind, number>> = { radar: 13, tower: 7, pillbox: 6, yard: 6, coil: 7, fbunk: 6 };
 // Play without the shroud, for testing: ?noshroud in the URL.
 // Show where buildings keep units out, for testing: ?blocks in the URL.
 // About how far an ore clump's nuggets spread from its middle (world units).
@@ -637,30 +647,15 @@ const STAGES: { id: Stage; name: string; blurb: string }[] = [
 ];
 // The enemy's army in the Combat stage: it keeps this many of each, making
 // more (for free) at the building for each kind whenever it is short.
-const GARRISON: [Kind, number][] = [
-  ['light', 6],
-  ['heavy', 3],
-  ['buggy', 3],
-  ['arty', 2],
-  ['heli', 1],
-  ['inf', 8],
-  ['rocket', 4],
-  ['gren', 3],
-  ['dog', 2],
-  ['flamer', 2],
-  ['scorch', 2],
-  ['lumen', 2],
-  ['comet', 1],
-  ['skyguard', 2],
-];
+// (GARRISON in its side's kit, src/v2/sides.ts)
 // The walk and stand frames of each kind of foot soldier.
 const footFrames = (art: V2FactionArt, k: Kind): StackSprite[][] =>
-  k === 'rocket' ? art.rocket : k === 'gren' ? art.gren : k === 'eng' ? art.eng : k === 'dog' ? art.dog : k === 'cmdo' ? art.cmdo : k === 'flamer' ? art.flamer : art.infantry;
+  k === 'rocket' ? art.rocket : k === 'gren' ? art.gren : k === 'eng' ? art.eng : k === 'dog' ? art.dog : k === 'cmdo' ? art.cmdo : k === 'flamer' ? art.flamer : k === 'levy' ? art.levy : k === 'shock' ? art.shock : k === 'flaker' ? art.flaker : art.infantry;
 // The tanks with a turning turret, and the hull and turret each is drawn with.
-const TURRETED: ReadonlySet<Kind> = new Set<Kind>(['light', 'heavy', 'scorch', 'lumen', 'skyguard', 'cruiser']);
+const TURRETED: ReadonlySet<Kind> = new Set<Kind>(['light', 'heavy', 'scorch', 'lumen', 'skyguard', 'cruiser', 'brute', 'arctank', 'flak', 'jugg']);
 const tankParts = (art: V2FactionArt, k: Kind): [StackSprite[], StackSprite[]] =>
-  k === 'heavy' ? [art.heavyTank, art.heavyTurret] : k === 'scorch' ? [art.scorchTank, art.scorchTurret] : k === 'lumen' ? [art.lumenTank, art.lumenTurret] : k === 'skyguard' ? [art.skyguardTank, art.skyguardTurret] : [art.lightTank, art.lightTurret];
-const MAKER: Partial<Record<Kind, BuildingKind>> = { inf: 'barracks', rocket: 'barracks', gren: 'barracks', eng: 'barracks', dog: 'barracks', flamer: 'barracks', light: 'factory', heavy: 'factory', scorch: 'factory', lumen: 'factory', skyguard: 'factory', buggy: 'factory', arty: 'factory', comet: 'factory', heli: 'helipad' };
+  k === 'heavy' ? [art.heavyTank, art.heavyTurret] : k === 'scorch' ? [art.scorchTank, art.scorchTurret] : k === 'lumen' ? [art.lumenTank, art.lumenTurret] : k === 'skyguard' ? [art.skyguardTank, art.skyguardTurret] : k === 'brute' ? [art.bruteTank, art.bruteTurret] : k === 'arctank' ? [art.arcTank, art.arcTurret] : k === 'flak' ? [art.flakTrack, art.flakGun] : k === 'jugg' ? [art.juggTank, art.juggTurret] : [art.lightTank, art.lightTurret];
+const MAKER: Partial<Record<Kind, BuildingKind>> = { inf: 'barracks', rocket: 'barracks', gren: 'barracks', eng: 'barracks', dog: 'barracks', flamer: 'barracks', light: 'factory', heavy: 'factory', scorch: 'factory', lumen: 'factory', skyguard: 'factory', buggy: 'factory', arty: 'factory', comet: 'factory', heli: 'helipad', levy: 'barracks', shock: 'barracks', flaker: 'barracks', brute: 'factory', arctank: 'factory', flak: 'factory', jugg: 'factory', airship: 'factory' };
 // ...and it waits in groups of this many at each of its posts round its base.
 const SQUAD = 4;
 const POSTS = 6;
@@ -700,6 +695,7 @@ const SONAR = 6 * CELL;
 export interface Player {
   f: number;
   name: string;
+  side?: Side; // which side they play: the Concord (0, if not said) or the Dominion
   bot?: BotLevel; // a computer player, run on the host's screen
 }
 
@@ -780,6 +776,15 @@ export class IsoGame implements GameLike {
   me = 0;
   players: Player[] | null = null;
   net: 'solo' | 'host' | 'client' = 'solo';
+  // The side you play in single player (picked in test mode); the enemy
+  // plays the other one. In a multiplayer game each player's is in players.
+  mySide: Side = CONCORD;
+  /** Which side color f plays: the Concord or the Dominion. */
+  sideOf(f: number): Side {
+    if (f < 0) return CONCORD;
+    if (this.players) return toSide(this.players.find((p) => p.f === f)?.side);
+    return f === this.me ? this.mySide : f === ENEMY && this.mySide === CONCORD ? DOMINION : CONCORD;
+  }
   // Orders from a player's screen go to the host this way (net: 'client').
   onCommand: (cmd: Command) => void = () => {};
   // Sides that have lost everything, and a message when that changes (you
@@ -1042,10 +1047,11 @@ export class IsoGame implements GameLike {
 
   /** Before generate(): the buildings it will place (it needn't wait for them). */
   preload(): Promise<unknown>[] {
-    const all: BuildingKind[] = ['yard', 'lab', 'power', 'barracks', 'refinery', 'radar', 'factory', 'tower', 'pillbox', 'silo', 'helipad', 'prism', 'aa', 'depot', 'wall', 'uplink', 'navy', 'derrick'];
-    const placed = new Set<BuildingKind>(['yard', ...BASE_B]);
+    const all = [...new Set(TECH.filter((t) => t.building && (!t.side || t.side === this.sideOf(this.me))).map((t) => t.building!))];
+    all.push('yard', 'derrick');
+    const placed = new Set<BuildingKind>(['yard', ...(this.players ? [] : KITS[this.sideOf(ENEMY)].base)]);
     const now: [BuildingKind, number][] = [...placed].map((k) => [k, ENEMY]);
-    if (this.stage === 'combat') now.push(...COMBAT_B.map((k): [BuildingKind, number] => [k, this.me]));
+    if (this.stage === 'combat') now.push(...KITS[this.sideOf(this.me)].combatBase.map((k): [BuildingKind, number] => [k, this.me]));
     else now.push(['yard', this.me]);
     const get = (kind: BuildingKind, f: number, urgent: boolean) => this.artLater(kind, f, urgent);
     // the tech oil derricks nobody holds yet, out on every map
@@ -1070,15 +1076,24 @@ export class IsoGame implements GameLike {
       case 'dog':
       case 'cmdo':
       case 'flamer':
+      case 'levy':
+      case 'shock':
+      case 'flaker':
         return [...footFrames(art, u.kind), ...(u.kind === 'inf' ? art.infantryDug : [])].map((s): [StackSprite[], number] => [s, dirIndex(u.a, 16)]);
       case 'light':
       case 'heavy':
       case 'scorch':
       case 'lumen':
-      case 'skyguard': {
+      case 'skyguard':
+      case 'brute':
+      case 'arctank':
+      case 'flak':
+      case 'jugg': {
         const [hull, tur] = tankParts(art, u.kind);
         return [[hull, di], [tur, dirIndex(u.turret, DIRS)]];
       }
+      case 'airship':
+        return [[art.airship, di]];
       case 'heli':
         return [[art.heli, di]];
       case 'heron':
@@ -1139,7 +1154,11 @@ export class IsoGame implements GameLike {
     }
     // then every heading of those, and of everything you can make
     const mine = this.art[this.me];
-    for (const arr of [mine.mcv, mine.lightTank, mine.lightTurret, mine.heavyTank, mine.heavyTurret, mine.scorchTank, mine.scorchTurret, mine.lumenTank, mine.lumenTurret, mine.skyguardTank, mine.skyguardTurret, mine.buggy, mine.apc, mine.artillery, mine.comet, mine.cometEmpty, mine.heli, mine.boat, ...mine.haulerLoad, ...mine.infantry, ...mine.rocket, ...mine.dog, ...mine.flamer, ...mine.haulerDig])
+    const kit =
+      this.sideOf(this.me) === DOMINION
+        ? [mine.bruteTank, mine.bruteTurret, mine.arcTank, mine.arcTurret, mine.flakTrack, mine.flakGun, mine.juggTank, mine.juggTurret, mine.scorchTank, mine.scorchTurret, mine.airship, ...mine.levy, ...mine.shock, ...mine.flaker, ...mine.flamer]
+        : [mine.lightTank, mine.lightTurret, mine.heavyTank, mine.heavyTurret, mine.lumenTank, mine.lumenTurret, mine.skyguardTank, mine.skyguardTurret, mine.buggy, mine.apc, mine.artillery, mine.comet, mine.cometEmpty, mine.heli, ...mine.infantry, ...mine.rocket, ...mine.dog];
+    for (const arr of [mine.mcv, mine.boat, ...mine.haulerLoad, ...mine.haulerDig, ...kit])
       if (!sets.includes(arr)) sets.push(arr);
     for (const arr of sets) {
       const s = dirSet(arr);
@@ -1193,6 +1212,8 @@ export class IsoGame implements GameLike {
     const mp = !!this.players;
     if (mp) this.stage = 'initial';
     const combat = this.stage === 'combat';
+    const myKit = KITS[this.sideOf(this.me)];
+    const foeKit = KITS[this.sideOf(ENEMY)];
     this.eco = FACTIONS.map(() => newEco(combat ? COMBAT_CREDITS : START_CREDITS));
     this.posts = [];
     this.aiJobs = new Map();
@@ -1350,10 +1371,10 @@ export class IsoGame implements GameLike {
         }
       }
     };
-    if (!mp) place(['yard', ...BASE_B], foe.f, foe.sx, foe.sy);
+    if (!mp) place(['yard', ...foeKit.base], foe.f, foe.sx, foe.sy);
     // in the Combat stage you have a full base too, already built
     if (combat) {
-      place(COMBAT_B, this.me, homeSite.sx, homeSite.sy);
+      place(myKit.combatBase, this.me, homeSite.sx, homeSite.sy);
       // the Naval yard, on the nearest open water to the base
       const yd = this.buildings.find((b) => b.f === this.me && b.kind === 'yard');
       // (by open sea, with room for the carrier, rather than a pond if there's a choice)
@@ -1459,26 +1480,10 @@ export class IsoGame implements GameLike {
       }
       return null;
     };
-    const army: [Kind, number][] = [
-      ['light', 6],
-      ['heavy', 3],
-      ['buggy', 3],
-      ['hauler', 1],
-      ['arty', 2],
-      ['heli', 1],
-      ['inf', 8],
-      ['rocket', 4],
-      ['gren', 3],
-    ];
-    // you start with a handful: the Foundry vehicle and a small escort
-    const start: [Kind, number][] = combat
-      ? [...GARRISON, ...COMBAT_EXTRA]
-      : [
-          ['mcv', 1],
-          ['light', 2],
-          ['buggy', 1],
-          ['inf', 3],
-        ];
+    const army = foeKit.army;
+    // you start with a handful: the Foundry vehicle and a small escort (each
+    // player with their own side's)
+    const startOf = (f: number): [Kind, number][] => (combat ? [...KITS[this.sideOf(f)].garrison, ...KITS[this.sideOf(f)].extra] : KITS[this.sideOf(f)].start);
     // each player's Foundry vehicle starts on the nearest open ground to its site
     const starters = mp ? sites : [homeSite];
     const spots = starters.map((st): [number, number] => {
@@ -1561,7 +1566,7 @@ export class IsoGame implements GameLike {
     const mine: [number, number][] = [];
     starters.forEach((st, si) => {
       const ms = spots[si];
-      for (const [kind, c] of start)
+      for (const [kind, c] of startOf(st.f))
         for (let i = 0; i < c; i++) {
           const u =
             kind === 'mcv'
@@ -1583,7 +1588,7 @@ export class IsoGame implements GameLike {
         }
       this.makePosts(foe.sx, foe.sy, homeSite.sx, homeSite.sy, rand);
       // planes parked on the Air command (the paratroopers loaded and ready)
-      const air = this.buildings.find((b) => b.f === this.me && b.kind === 'radar');
+      const air = this.sideOf(this.me) === CONCORD && this.buildings.find((b) => b.f === this.me && b.kind === 'radar');
       if (air)
         (['plane', 'jet', 'jet', 'jet'] as const).forEach((kind) => {
           const fp = this.freePad(this.me, kind, air);
@@ -1597,7 +1602,7 @@ export class IsoGame implements GameLike {
       // ships off the Naval yard
       const yard = this.buildings.find((b) => b.f === this.me && b.kind === 'navy');
       if (yard)
-        for (const kind of COMBAT_SHIPS) {
+        for (const kind of myKit.ships) {
           // (the carrier needs room: well clear of the yard and the rest)
           if (kind === 'carrier') {
             const u = this.newUnit(kind, this.me, yard.x, yard.y, rand() * Math.PI * 2);
@@ -1770,14 +1775,15 @@ export class IsoGame implements GameLike {
     return s;
   }
 
-  private available(have = this.have()): Tech[] {
-    return TECH.filter((t) => t.needs.every((k) => have.has(k)));
+  private available(have = this.have(), f = this.me): Tech[] {
+    const side = this.sideOf(f);
+    return TECH.filter((t) => (t.side === undefined || t.side === side) && t.needs.every((k) => have.has(k)));
   }
 
   // The build menu's picture of something: a photo-like render of it, the
   // same for every faction (src/v2/cameo.ts).
   private icon(t: Tech): string {
-    return cameoUrl(t.id);
+    return cameoUrl(t.cameo ?? t.id);
   }
 
   // A small picture of a tab's kind of thing for its button: a Power plant,
@@ -1798,7 +1804,7 @@ export class IsoGame implements GameLike {
         ? cruiserParts(art, 0, 0, 0, a, a).map(([s]) => s)
         : TURRETED.has(kind)
         ? tankParts(art, kind).map((s) => s[di])
-        : [{ mcv: art.mcv, buggy: art.buggy, apc: art.apc, hauler: art.hauler, arty: art.artillery, comet: art.comet, heli: art.heli, heron: art.heron, jet: art.jet, plane: art.plane, boat: art.boat, otter: art.otter, destroyer: art.destroyer, cruiser: art.cruiser, carrier: art.carrier, sub: art.sub }[kind as 'mcv'][di]];
+        : [{ mcv: art.mcv, buggy: art.buggy, apc: art.apc, hauler: art.hauler, arty: art.artillery, comet: art.comet, heli: art.heli, heron: art.heron, jet: art.jet, plane: art.plane, boat: art.boat, otter: art.otter, destroyer: art.destroyer, cruiser: art.cruiser, carrier: art.carrier, sub: art.sub, airship: art.airship }[kind as 'mcv'][di]];
   }
 
   // A unit kind's picture: the unit itself, facing down and to the left,
@@ -1932,7 +1938,7 @@ export class IsoGame implements GameLike {
     const e = this.eco[f];
     const j = e.jobs.get(t.tab);
     const have = this.have(f);
-    const open = t.needs.every((k) => have.has(k));
+    const open = (t.side === undefined || t.side === this.sideOf(f)) && t.needs.every((k) => have.has(k));
     if (t.unit) {
       // units queue up: tap again for another (a held one starts again)
       if (j && j.tech === t && j.paused) {
@@ -2072,6 +2078,8 @@ export class IsoGame implements GameLike {
     if (!d) {
       const [fx, fy] = this.fold(b.x, b.y);
       const u = this.newUnit(kind, f, fx, fy, Math.PI / 2);
+      // (an Airship rises slowly up out of the Vehicle works)
+      if (kind === 'airship') u.fly = 0.2;
       then(u);
       return u;
     }
@@ -2973,8 +2981,8 @@ export class IsoGame implements GameLike {
         sum.rotor_loop += at(u.x, u.y, u.z + this.alt(u)) * (u.moving ? 1 : 0.6) * (u.fly ?? 1);
         continue;
       }
-      if (k === 'plane') {
-        sum.engine_loop += at(u.x, u.y, u.z + this.alt(u)) * 1.2;
+      if (k === 'plane' || k === 'airship') {
+        sum.engine_loop += at(u.x, u.y, u.z + this.alt(u)) * (k === 'airship' ? 1.5 : 1.2);
         continue;
       }
       if (k === 'jet') {
@@ -2987,7 +2995,7 @@ export class IsoGame implements GameLike {
       const h = at(u.x, u.y);
       if (isFoot(k)) sum.footsteps += h * 0.5;
       else if (isNaval(k) || (k === 'otter' && this.terrain.k(u.x, u.y) === K.Water)) sum.boat_loop += h * (k === 'carrier' ? 1.4 : 1);
-      else if (k === 'buggy' || k === 'arty' || k === 'apc') sum.engine_loop += h;
+      else if (k === 'buggy' || k === 'arty' || k === 'apc' || k === 'flak') sum.engine_loop += h;
       else sum.tracks_loop += h;
     }
     // surf where the view has both land and water in it (looked at twice a second)
@@ -4271,7 +4279,7 @@ export class IsoGame implements GameLike {
         if (u.unloading && !u.dead) this.letOut(u, dt);
       }
     for (const u of [...this.units]) if (u.kind === 'jet' && u.taxi) this.taxiStep(u, dt);
-    for (const u of [...this.units]) if ((u.kind === 'jet' && !u.taxi) || u.kind === 'heron' || u.kind === 'heli') this.flyAbout(u, dt);
+    for (const u of [...this.units]) if ((u.kind === 'jet' && !u.taxi) || u.kind === 'heron' || u.kind === 'heli' || u.kind === 'airship') this.flyAbout(u, dt);
     for (const u of [...this.units]) if (u.kind === 'plane') this.planeAbout(u, dt);
     for (const u of [...this.units]) if (u.fly !== undefined && isFoot(u.kind)) this.paraDrop(u, dt);
     for (const u of [...this.units]) if (!u.dead && !u.exit && !u.dop) this.fight(u, dt);
@@ -4477,7 +4485,7 @@ export class IsoGame implements GameLike {
               const [bx, by] = toScreen(u.x - Math.cos(u.a) * back, u.y - Math.sin(u.a) * back, 0);
               this.particles.push({ x: bx, y: by, vx: 0, vy: 0, life: 0, max: 1.6, kind: 'wake', size: 1 });
             } else if (!foot && !isAir(u.kind) && k !== K.Water && u.z === 0) {
-              const hw = u.kind === 'mcv' ? 7.5 : u.kind === 'heavy' || u.kind === 'scorch' || u.kind === 'lumen' ? 6 : u.kind === 'buggy' ? 4 : 5;
+              const hw = u.kind === 'mcv' ? 7.5 : u.kind === 'jugg' ? 7.5 : u.kind === 'heavy' || u.kind === 'scorch' || u.kind === 'lumen' || u.kind === 'brute' || u.kind === 'arctank' ? 6 : u.kind === 'buggy' ? 4 : 5;
               const px = -Math.sin(u.a) * hw;
               const py = Math.cos(u.a) * hw;
               const style = k === K.Road || k === K.Sand ? 'rgba(60,45,25,0.2)' : k === K.Pad ? 'rgba(30,30,30,0.08)' : 'rgba(25,22,12,0.16)';
@@ -5369,7 +5377,7 @@ export class IsoGame implements GameLike {
       if (b.f !== ENEMY || b.dead || b.rise < 1 || !MAKERS.includes(b.kind) || this.aiJobs.has(b)) continue;
       let best: Kind | null = null;
       let short = 0;
-      for (const [k, n] of GARRISON) {
+      for (const [k, n] of KITS[this.sideOf(ENEMY)].garrison) {
         if (MAKER[k] !== b.kind) continue;
         const s = (n - (count.get(k) ?? 0)) / n;
         if (s > short) {
@@ -5577,7 +5585,8 @@ export class IsoGame implements GameLike {
     const [ax, ay] = this.aimPoint(u.x, u.y, t);
     const want = Math.atan2(ay - u.y, ax - u.x);
     let off: number;
-    if (TURRETED.has(u.kind)) {
+    if (u.kind === 'airship') off = 0; // (its bombs fall straight down: no need to turn)
+    else if (TURRETED.has(u.kind)) {
       u.turretGoal = want;
       off = angDiff(want, u.turret);
     } else {
@@ -5640,6 +5649,7 @@ export class IsoGame implements GameLike {
     if (u.kind === 'heli' || u.kind === 'heron') return HELI_ALT * (u.fly ?? 1);
     if (u.kind === 'jet') return JET_ALT * (u.fly ?? 1);
     if (u.kind === 'plane') return PLANE_ALT * (u.fly ?? 1);
+    if (u.kind === 'airship') return AIRSHIP_ALT * (u.fly ?? 1);
     if (u.fly !== undefined && isFoot(u.kind)) return dropAlt(u.fly);
     return 0;
   }
@@ -6356,6 +6366,11 @@ export class IsoGame implements GameLike {
   // Jets and Herons each frame: taking off and landing, and jets going home
   // to rearm when they are out of missiles or have nothing to do.
   private flyAbout(u: Unit, dt: number): void {
+    if (u.kind === 'airship') {
+      // it only ever rises (up out of the Vehicle works), and stays up
+      if (u.fly !== undefined && u.fly < 1) u.fly = Math.min(1, u.fly + dt * 0.25);
+      return;
+    }
     if (u.kind === 'heli') {
       // it sets down once it gets where it was sent, but stays up while it
       // has something to shoot at, and lifts off again for its next order
@@ -6595,7 +6610,7 @@ export class IsoGame implements GameLike {
     this.gunSound(isB(src) ? (src.kind as DefenseKind) : src.kind, from[0], from.length);
     for (const m of from) {
       const [sx, sy] = toScreen(...m);
-      if (w.shot !== 'grenade' && w.shot !== 'beam') this.fx.muzzle(sx, sy, w.shot !== 'bullet');
+      if (w.shot !== 'grenade' && w.shot !== 'beam' && w.shot !== 'zap' && w.shot !== 'bomb') this.fx.muzzle(sx, sy, w.shot !== 'bullet');
       let aim = this.aimPoint(m[0], m[1], t);
       let track: Shot['track'];
       if (w.shot === 'missile') {
@@ -6603,8 +6618,9 @@ export class IsoGame implements GameLike {
         this.fx.dust(sx, sy + 4, 10);
         this.fx.muzzle(sx + (Math.random() - 0.5) * 4, sy + 3, true);
       }
-      if (w.shot === 'arc' || w.shot === 'grenade' || w.shot === 'missile') {
-        // a shell lobbed at where the target is now, landing near it
+      if (w.shot === 'arc' || w.shot === 'grenade' || w.shot === 'missile' || w.shot === 'bomb') {
+        // a shell lobbed at where the target is now, landing near it (or a
+        // bomb dropped on it)
         const sc = w.scatter ?? 0;
         const ang = Math.random() * Math.PI * 2;
         const r = Math.random() * sc;
@@ -6639,6 +6655,10 @@ export class IsoGame implements GameLike {
         const [ex, ey] = toScreen(...aim);
         this.fx.beam(sx, sy, ex, ey, w.dmg > 120 ? 1.5 : 1);
       }
+      if (w.shot === 'zap') {
+        const [ex, ey] = toScreen(...aim);
+        this.fx.zap(sx, sy, ex, ey, w.dmg >= 100 ? 1.6 : w.dmg >= 60 ? 1.2 : 0.8);
+      }
       // a lobbed shell whistles down the last moment or so of its flight
       if (w.shot === 'arc' || w.shot === 'missile') this.sound(aim[0], aim[1], 'shell_whistle', 1, { delay: Math.max(0, shot.dur - 1.2), rate: w.shot === 'missile' ? 0.75 : 1.1 }, aim[2]);
     }
@@ -6660,6 +6680,27 @@ export class IsoGame implements GameLike {
         return;
       case 'flamer':
         return this.sound(x, y, 'flame_burst', 0.9, { rate: 1.05 }, z);
+      case 'fbunk':
+        return this.sound(x, y, 'flame_burst', 1, { rate: 0.95 }, z);
+      case 'levy':
+        return twin('rifle_shot', 0.92);
+      case 'shock':
+      case 'arctank':
+      case 'coil':
+        // the crack of an arc: a crackle, and a deeper one for the bigger coils
+        this.sound(x, y, 'beam_fire', kind === 'shock' ? 0.7 : 1, { rate: kind === 'coil' ? 0.55 : kind === 'arctank' ? 0.7 : 0.9 }, z);
+        return this.sound(x, y, 'bullet_hit', 0.6, { rate: 0.6 }, z);
+      case 'flaker':
+      case 'flak':
+        // the quick double thump of flak
+        for (let i = 0; i < n; i++) this.sound(x, y, 'cannon_shot', 0.55, { rate: 1.6, delay: i * 0.12 }, z);
+        return;
+      case 'brute':
+        return twin('cannon_shot', 0.9, 1.05);
+      case 'jugg':
+        return twin('cannon_shot', 0.72, 1.2);
+      case 'airship':
+        return this.sound(x, y, 'shell_whistle', 0.8, { rate: 0.8 }, z);
       case 'dog':
         return this.sound(x, y, 'dog_attack', 1, {}, z);
       case 'buggy':
@@ -6715,6 +6756,15 @@ export class IsoGame implements GameLike {
       const nade = w.shot === 'grenade';
       if (w.shot === 'flame') this.fx.scorch(sx, sy, w.splash * 0.7);
       else if (w.shot === 'beam') this.fx.boom(sx, sy, 3);
+      else if (w.shot === 'zap') this.fx.sparks(sx, sy, 8);
+      else if (w.shot === 'bomb') {
+        // an Airship's bomb: a big blast and a cloud of dust
+        this.fx.boom(sx, sy, 9);
+        this.fx.dust(sx, sy, 10);
+        this.fx.scorch(sx, sy, 6);
+        this.quake(sx, sy, 1.4);
+        this.sound(s.x, s.y, 'explosion_large', 1, { rate: 0.85 }, s.z);
+      }
       else if (w.shot === 'missile') {
         // the Comet's rocket: one huge blast, a ring of smaller ones, the ground shaking
         this.fx.boom(sx, sy, 14);
@@ -6753,6 +6803,8 @@ export class IsoGame implements GameLike {
       if (!soft) this.sound(s.x, s.y, 'bullet_hit', 0.8, { rate: 0.9 + Math.random() * 0.4 }, s.z);
     } else if (w.shot === 'beam') {
       this.fx.boom(sx, sy, 2.5);
+    } else if (w.shot === 'zap') {
+      this.fx.sparks(sx, sy, 7);
     } else {
       this.fx.boom(sx, sy, w.shot === 'rocket' ? 3.5 : 3);
       this.fx.sparks(sx, sy, 6);
@@ -7223,12 +7275,21 @@ export class IsoGame implements GameLike {
       case 'dog':
       case 'cmdo':
       case 'flamer':
+      case 'levy':
+      case 'shock':
+      case 'flaker':
         return [[this.footSprite(u), u.x, u.y, u.z + this.alt(u) - (this.swimming(u) ? SWIM_DROP : 0)]];
+      case 'airship':
+        return [[art.airship[di], u.x, u.y, u.z + this.alt(u)]];
       case 'light':
       case 'heavy':
       case 'scorch':
       case 'lumen':
-      case 'skyguard': {
+      case 'skyguard':
+      case 'brute':
+      case 'arctank':
+      case 'flak':
+      case 'jugg': {
         const [hull, tur] = tankParts(art, u.kind);
         return [
           [hull[di], u.x, u.y, u.z],
@@ -7878,15 +7939,28 @@ export class IsoGame implements GameLike {
       case 'dog':
       case 'cmdo':
       case 'flamer':
+      case 'levy':
+      case 'shock':
+      case 'flaker':
         if (this.swimming(u)) this.drawSwimmer(u);
         else if (u.fly !== undefined) this.drawChute(u);
         else this.blit(this.footSprite(u), u.x, u.y, u.z);
         break;
+      case 'airship': {
+        // it floats along with a slow bob, its propellers spinning
+        const z = u.z + this.alt(u) + Math.sin(u.anim * 0.8 + u.id) * 1.5;
+        this.blit(art.airship[di], u.x, u.y, z);
+        break;
+      }
       case 'light':
       case 'heavy':
       case 'scorch':
       case 'lumen':
-      case 'skyguard': {
+      case 'skyguard':
+      case 'brute':
+      case 'arctank':
+      case 'flak':
+      case 'jugg': {
         const [hull, tur] = tankParts(art, u.kind);
         this.blit(hull[di], u.x, u.y, u.z);
         this.blit(tur[dirIndex(u.turret, DIRS)], u.x - Math.cos(u.a) * 1.2 - Math.cos(u.turret) * kick, u.y - Math.sin(u.a) * 1.2 - Math.sin(u.turret) * kick, u.z);

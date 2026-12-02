@@ -5,9 +5,10 @@ import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
 import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
-import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
+import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, AIRSHIP_ALT, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
 import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/stack';
 import { DERRICK, TECH } from './v2/tech';
+import { sideName } from './v2/sides';
 import { DOOR_S, clipDoorway, doorOf, drawDoor } from './v2/doors';
 import { DROP_S, FOLD_S, chuteInAir, drawChute, drawChuteShadow, dropAlt, swingOffset } from './v2/chute';
 
@@ -395,7 +396,9 @@ const ANGLES: { a: number; label: string }[] = [
 
 const blurbOf = (unit: string) => {
   const t = TECH.find((x) => x.unit === unit || x.building === unit);
-  return t ? `${t.blurb} ${t.cost} credits.` : '';
+  // (which side has it, when only one does: see src/v2/sides.ts)
+  const side = t && t.side !== undefined && !TECH.some((x) => x !== t && (x.unit ?? x.building) === unit && x.side !== t.side) ? `${sideName(t.side)}. ` : '';
+  return t ? `${side}${t.blurb} ${t.cost} credits.` : '';
 };
 
 // Going round a circle anticlockwise on the ground: position and heading.
@@ -509,7 +512,7 @@ function unitCells(spr: StackSprite, draw: Draw, enemy: Draw, o: { R: number; sp
 // out on a loop in each cell.
 
 const A = Math.PI / 4; // facing the viewer
-const MID: Record<UnitKind, number> = { mcv: 6, light: 4, heavy: 5, buggy: 4, apc: 5, hauler: 5, arty: 5, boat: 4, heli: 4, inf: 5.5, rocket: 5.5, gren: 5.5, eng: 5.5, cmdo: 5.5, flamer: 5.5, dog: 3.5, scorch: 4, lumen: 4, comet: 6, skyguard: 4, heron: 4, jet: 3, plane: 4, otter: 4, destroyer: 5, cruiser: 6, carrier: 17, sub: 2 };
+const MID: Record<UnitKind, number> = { levy: 5.5, shock: 5.5, flaker: 5.5, brute: 4, arctank: 4, flak: 4, jugg: 5, airship: 15, mcv: 6, light: 4, heavy: 5, buggy: 4, apc: 5, hauler: 5, arty: 5, boat: 4, heli: 4, inf: 5.5, rocket: 5.5, gren: 5.5, eng: 5.5, cmdo: 5.5, flamer: 5.5, dog: 3.5, scorch: 4, lumen: 4, comet: 6, skyguard: 4, heron: 4, jet: 3, plane: 4, otter: 4, destroyer: 5, cruiser: 6, carrier: 17, sub: 2 };
 
 // A health bar, as the game draws it.
 function healthBar(c: CanvasRenderingContext2D, bx: number, by: number, bw: number, hp: number): void {
@@ -528,6 +531,11 @@ function impactFx(fx: Fx, kind: Shot['kind'], s: Shot, soft: boolean): void {
   if (kind === 'missile') {
     fx.boom(sx, sy, 14);
     fx.dust(sx, sy, 14);
+  } else if (kind === 'bomb') {
+    fx.boom(sx, sy, 9);
+    fx.dust(sx, sy, 10);
+  } else if (kind === 'zap') {
+    fx.sparks(sx, sy, 8);
   } else if (kind === 'arc' || kind === 'grenade') {
     fx.boom(sx, sy, kind === 'grenade' ? 4 : 6);
     fx.dust(sx, sy, kind === 'grenade' ? 6 : 4);
@@ -560,10 +568,11 @@ function attackCell(kind: UnitKind | DefenseKind, box: Box, draw: (s: Scene, t: 
         fired = clock;
         for (const m of from()) {
           const [sx, sy] = toScreen(...m);
-          if (w.shot !== 'grenade' && w.shot !== 'beam') s.fx.muzzle(sx, sy, w.shot !== 'bullet');
+          if (w.shot !== 'grenade' && w.shot !== 'beam' && w.shot !== 'zap' && w.shot !== 'bomb') s.fx.muzzle(sx, sy, w.shot !== 'bullet');
           const sc = w.scatter ?? (w.shot === 'bullet' ? 2 : 0.5);
           const aim: [number, number, number] = [to[0] + (Math.random() - 0.5) * sc * 2, to[1] + (Math.random() - 0.5) * sc * 2, to[2]];
           if (w.shot === 'beam') s.fx.beam(sx, sy, ...toScreen(...aim));
+          if (w.shot === 'zap') s.fx.zap(sx, sy, ...toScreen(...aim), w.dmg >= 100 ? 1.6 : 1);
           const shot = makeShot(w.shot, m, aim, w.speed, (sh) => impactFx(s.fx, w.shot, sh, true));
           if (w.shot === 'missile') shot.color = css(FACTIONS[0].main);
           s.fx.fire(shot);
@@ -656,7 +665,7 @@ function combatCells(o: Fighter): Cell[] {
     const moved: Box = { l: still.l, r: still.r, u: still.u + 12, d: still.d - 12 };
     // anti-air only: it shoots up at the sky
     const sky = w.air && !w.ground;
-    cells.push(attackCell(o.kind, union(moved, { l: 8, r: 8, u: sky || w.shot === 'missile' ? 40 : 0, d: far + 6 }), (s, t, kick, since) => o.draw(s, ux, uy, ha, A, t, kick, since), () => muzzles(o.kind, ux, uy, z, ha, A), sky ? [far * 1.5, far * 1.5, 60] : [far, far, 0]));
+    cells.push(attackCell(o.kind, union(moved, { l: 8, r: 8, u: sky || w.shot === 'missile' ? 40 : 0, d: far + 6 }), (s, t, kick, since) => o.draw(s, ux, uy, ha, A, t, kick, since), () => muzzles(o.kind, ux, uy, z, ha, A), sky ? [far * 1.5, far * 1.5, 60] : w.shot === 'bomb' ? [ux + 3, uy + 3, 0] : [far, far, 0]));
   }
   const bar = { x: 0, y: -still.u - 3, w: Math.max(10, Math.round((still.l + still.r) * 0.6)) };
   const withBar = union(still, { l: bar.w / 2 + 1, r: bar.w / 2 + 1, u: still.u + 5, d: 0 });
@@ -736,9 +745,9 @@ function buildUnits(parent: HTMLElement, me: V2FactionArt, foe: V2FactionArt, ya
   const di = (a: number) => dirIndex(a, DIRS);
 
   // soldiers: 16 headings, a four-beat walk (a grenadier throws, too)
-  const NAMES = { inf: 'G.I.', rocket: 'Rocketeer', gren: 'Grenadier', eng: 'Engineer', flamer: 'Flame trooper', cmdo: 'Commando', dog: 'Attack dog' };
-  for (const kind of ['inf', 'rocket', 'gren', 'flamer', 'eng', 'cmdo', 'dog'] as const) {
-    const frames = (art: V2FactionArt) => ({ inf: art.infantry, gren: art.gren, eng: art.eng, rocket: art.rocket, flamer: art.flamer, cmdo: art.cmdo, dog: art.dog })[kind];
+  const NAMES = { inf: 'G.I.', rocket: 'Rocketeer', gren: 'Grenadier', eng: 'Engineer', flamer: 'Flame trooper', cmdo: 'Commando', dog: 'Attack dog', levy: 'Conscript', shock: 'Shock trooper', flaker: 'Flak trooper' };
+  for (const kind of ['inf', 'rocket', 'gren', 'eng', 'cmdo', 'dog', 'levy', 'flamer', 'shock', 'flaker'] as const) {
+    const frames = (art: V2FactionArt) => ({ inf: art.infantry, gren: art.gren, eng: art.eng, rocket: art.rocket, flamer: art.flamer, cmdo: art.cmdo, dog: art.dog, levy: art.levy, shock: art.shock, flaker: art.flaker })[kind];
     const draw =
       (art: V2FactionArt): Draw =>
       (s, x, y, a, t, moving) => {
@@ -891,10 +900,10 @@ function buildUnits(parent: HTMLElement, me: V2FactionArt, foe: V2FactionArt, ya
   ]);
 
   // tanks: a hull and a turret that turns on its own
-  const TANK_NAMES = { light: 'Lancer tank', heavy: 'Bastion tank', scorch: 'Scorch tank', lumen: 'Lumen tank', skyguard: 'Skyguard tank' };
-  for (const kind of ['light', 'heavy', 'scorch', 'lumen', 'skyguard'] as const) {
-    const hull = (art: V2FactionArt) => ({ light: art.lightTank, heavy: art.heavyTank, scorch: art.scorchTank, lumen: art.lumenTank, skyguard: art.skyguardTank })[kind];
-    const tur = (art: V2FactionArt) => ({ light: art.lightTurret, heavy: art.heavyTurret, scorch: art.scorchTurret, lumen: art.lumenTurret, skyguard: art.skyguardTurret })[kind];
+  const TANK_NAMES = { light: 'Lancer tank', heavy: 'Bastion tank', scorch: 'Scorch tank', lumen: 'Lumen tank', skyguard: 'Skyguard tank', brute: 'Brute tank', arctank: 'Arc tank', flak: 'Flak track', jugg: 'Juggernaut' };
+  for (const kind of ['light', 'heavy', 'lumen', 'skyguard', 'brute', 'scorch', 'arctank', 'flak', 'jugg'] as const) {
+    const hull = (art: V2FactionArt) => ({ light: art.lightTank, heavy: art.heavyTank, scorch: art.scorchTank, lumen: art.lumenTank, skyguard: art.skyguardTank, brute: art.bruteTank, arctank: art.arcTank, flak: art.flakTrack, jugg: art.juggTank })[kind];
+    const tur = (art: V2FactionArt) => ({ light: art.lightTurret, heavy: art.heavyTurret, scorch: art.scorchTurret, lumen: art.lumenTurret, skyguard: art.skyguardTurret, brute: art.bruteTurret, arctank: art.arcTurret, flak: art.flakGun, jugg: art.juggTurret })[kind];
     const draw =
       (art: V2FactionArt): Draw =>
       (s, x, y, a, _t, turret) => {
@@ -904,8 +913,8 @@ function buildUnits(parent: HTMLElement, me: V2FactionArt, foe: V2FactionArt, ya
       };
     const spr = union(boxOf(hull(me)[0]), boxOf(tur(me)[0]));
     const cells = unitCells(hull(me)[0], draw(me), draw(foe), {
-      R: kind === 'heavy' ? 18 : 16,
-      speed: kind === 'heavy' ? 13 : 19,
+      R: kind === 'heavy' || kind === 'jugg' ? 18 : 16,
+      speed: kind === 'heavy' ? 13 : kind === 'jugg' ? 10 : 19,
       more: [
         { label: 'Idle', box: spr, anim: true, draw: scanner(draw(me)) },
         {
@@ -1102,6 +1111,33 @@ function buildUnits(parent: HTMLElement, me: V2FactionArt, foe: V2FactionArt, ya
     );
     cells.push({ label: 'Enemy', box: air, anim: true, draw: (s, t) => heliDraw(foe)(s, 0, 0, Math.PI / 4, t) });
     addRow(parent, 'Kestrel copter', blurbOf('heli'), cells);
+  }
+
+  // the Dominion's Airship: high up, slow, with its shadow far below
+  {
+    const shipDraw =
+      (art: V2FactionArt): Draw =>
+      (s, x, y, a, t) => {
+        const spr = art.airship[di(a)];
+        const z = AIRSHIP_ALT + Math.sin(t * 0.8) * 1.5;
+        s.shadow(spr, x + 7, y - 3.5, 0);
+        s.blit(spr, x, y, z);
+      };
+    const spr = me.airship[0];
+    const air = union(boxOf(spr, 0, 0, AIRSHIP_ALT + 1.5), boxOf(spr, 7, -3.5, 0));
+    const cells: Cell[] = ANGLES.filter((_, i) => i % 2 === 0).map(({ a, label }) => ({ label, box: air, anim: true, draw: (s, t) => shipDraw(me)(s, 0, 0, a, t) }));
+    cells.push(
+      ...combatCells({
+        kind: 'airship',
+        spr,
+        still: air,
+        air: AIRSHIP_ALT,
+        draw: (s, x, y, a, _tur, t) => shipDraw(me)(s, x, y, a, t),
+        parts: [[me.airship[di(A)], 0, 0, AIRSHIP_ALT]],
+      }),
+    );
+    cells.push({ label: 'Enemy', box: air, anim: true, draw: (s, t) => shipDraw(foe)(s, 0, 0, Math.PI / 4, t) });
+    addRow(parent, 'Airship', blurbOf('airship'), cells, true);
   }
 
   // the Heron, the Swift jet and the cargo plane, as the game draws them
@@ -1384,6 +1420,8 @@ const BUILDINGS: { kind: BuildingKind; name: string; blurb?: string }[] = [
   { kind: 'tower', name: 'Turret' },
   { kind: 'aa', name: 'Skyguard battery' },
   { kind: 'prism', name: 'Lumen tower' },
+  { kind: 'fbunk', name: 'Flame bunker' },
+  { kind: 'coil', name: 'Arc coil' },
   { kind: 'derrick', name: 'Tech oil derrick', blurb: `Can't be built: a few stand out on every map, belonging to nobody. Send an Engineer in to capture it (the three yellow arrows) and it turns your color, pays you $${DERRICK.bonus} at once and then $${DERRICK.rate} a second while you hold it. Anyone can capture it from you the same way, and it can be destroyed for good.` },
 ];
 
