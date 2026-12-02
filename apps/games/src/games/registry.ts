@@ -455,4 +455,45 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./monster-brawl/index'),
   },
+  {
+    id: 'cookies-cookies',
+    title: 'Cookies! Cookies!',
+    tagline: 'Click the big cookie, then fill tiny isometric boxes with fingers, grandmas, cows, mines, planets, rockets and more that bake for you.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#ffd9c2"/>
+      <g fill="#ff7ab8" opacity=".55"><rect x="8" y="10" width="8" height="2.6" rx="1.3" transform="rotate(30 12 11)"/><rect x="104" y="52" width="8" height="2.6" rx="1.3" transform="rotate(-20 108 53)"/></g>
+      <g fill="#6fc3ff" opacity=".55"><rect x="12" y="44" width="8" height="2.6" rx="1.3" transform="rotate(15 16 45)"/><rect x="96" y="6" width="8" height="2.6" rx="1.3" transform="rotate(-35 100 7)"/></g>
+      <ellipse cx="52" cy="62" rx="32" ry="6.5" fill="#fff" stroke="#3b2314" stroke-width="2"/>
+      <circle cx="52" cy="38" r="24" fill="#d98f3e" stroke="#3b2314" stroke-width="2.5"/>
+      <circle cx="50" cy="36" r="19.5" fill="#f0b562"/>
+      <g fill="#5a3216"><ellipse cx="41" cy="30" rx="3.4" ry="2.8"/><ellipse cx="54" cy="25" rx="2.6" ry="2.2"/><ellipse cx="62" cy="40" rx="3.2" ry="2.6"/><ellipse cx="49" cy="44" rx="2.8" ry="2.4"/><ellipse cx="39" cy="46" rx="2.4" ry="2"/><ellipse cx="58" cy="52" rx="2.6" ry="2.2"/></g>
+      <g stroke="#3b2314" stroke-width="2.2" stroke-linecap="round"><path d="M60 14l-2-7M54 18l-6-4M70 13l1-6"/></g>
+      <g transform="translate(66 24) rotate(55) scale(1.1)" stroke="#3b2314" stroke-width="1.8" stroke-linejoin="round">
+        <rect x="-7" y="-30" width="14" height="7" rx="2" fill="#4f8de8"/>
+        <rect x="-6.5" y="-23" width="13" height="12" rx="4.5" fill="#ffd2a8"/>
+        <rect x="-8.5" y="-19" width="4.5" height="8" rx="2.2" fill="#ffc596"/>
+        <rect x="-4" y="-14" width="4.6" height="14" rx="2.3" fill="#ffd2a8"/>
+      </g>
+      <text x="60" y="77" font-size="10" font-weight="900" text-anchor="middle" fill="#ff7a3a" stroke="#3b2314" stroke-width=".9" paint-order="stroke" font-family="sans-serif" letter-spacing=".5">COOKIES! COOKIES!</text>
+    </svg>`,
+    load: () => import('./cookies-cookies/index'),
+  },
+  {
+    id: 'dictanary',
+    title: 'Dictanary',
+    tagline: 'The least helpful dictionary ever. Look up any word and get a totally wrong meaning, like fire: "a cold solid".',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#7fc8ff"/>
+      <circle cx="16" cy="12" r="22" fill="#ffd36b" opacity=".7"/><circle cx="112" cy="78" r="26" fill="#ff9ac1" opacity=".7"/>
+      <path d="M8 22Q32 12 60 22V74Q32 64 8 74Z" fill="#fff8e6" stroke="#2b1d4a" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M112 22Q88 12 60 22V74Q88 64 112 74Z" fill="#fffdf4" stroke="#2b1d4a" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M20 26V68" stroke="#ff8a8a" stroke-width="1.2"/>
+      <text x="34" y="38" font-size="9" font-weight="900" text-anchor="middle" fill="#2b1d4a" font-family="sans-serif">fire</text>
+      <text x="34" y="50" font-size="6" font-weight="700" text-anchor="middle" fill="#2b1d4a" font-family="sans-serif">a cold solid</text>
+      <path d="M68 34Q86 28 104 34M68 44Q86 38 104 44M68 54Q86 48 104 54" stroke="#9ec9ff" stroke-width="2" fill="none"/>
+      <g transform="translate(88 50) rotate(-20)"><path d="M-6 -12q6-10 12 0q0 6-6 12q-6-6-6-12z" fill="#9fe8ff" stroke="#2b1d4a" stroke-width="2"/></g>
+      <text x="60" y="12" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2b1d4a" stroke-width="2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">DICTANARY</text>
+    </svg>`,
+    load: () => import('./dictanary/index'),
+  },
 ];

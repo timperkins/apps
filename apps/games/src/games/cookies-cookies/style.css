@@ -1,0 +1,73 @@
+.cc { position: absolute; inset: 0; display: flex; overflow: hidden; background: #ffeedd; color: #3b2314; font-family: ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.cc [hidden] { display: none !important; }
+:where(.cc) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+.cc-stage { position: relative; flex: 1; min-width: 0; }
+.cc-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+
+.cc-count { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; white-space: nowrap; }
+.cc-logo { font-size: 15px; font-weight: 900; letter-spacing: 1px; color: #ff7a3a; -webkit-text-stroke: .5px #3b2314; }
+.cc-count b { display: block; font-size: clamp(26px, 6vw, 40px); font-weight: 900; line-height: 1.05; color: #fff; text-shadow: 0 2px 0 #3b2314, 2px 0 0 #3b2314, -2px 0 0 #3b2314, 0 -2px 0 #3b2314, 0 4px 0 rgba(59,35,20,.35); }
+.cc-count span { font-size: 15px; font-weight: 800; }
+.cc-count small { display: block; font-size: 13px; font-weight: 700; opacity: .8; }
+
+.cc-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; display: flex; gap: 6px; z-index: 3; }
+.cc-top button { width: 38px; height: 38px; border-radius: 12px; border: 2.5px solid #3b2314; background: #fff; font-size: 16px; font-weight: 900; box-shadow: 0 3px 0 #3b2314; }
+.cc-top button:active { transform: translateY(2px); box-shadow: 0 1px 0 #3b2314; }
+
+.cc-tip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(320px, 90%); background: #fff; border: 3px solid #3b2314; border-radius: 16px; padding: 8px 12px; box-shadow: 0 4px 0 #3b2314; display: flex; flex-direction: column; gap: 2px; font-size: 14px; z-index: 2; }
+.cc-tip b { font-size: 16px; }
+
+/* the shop */
+.cc-panel { width: 340px; flex: none; display: flex; flex-direction: column; background: #fff7ec; border-left: 4px solid #3b2314; min-height: 0; }
+.cc-tabs { display: flex; gap: 6px; padding: 10px 10px 0; }
+.cc-tabs button { flex: 1; height: 40px; border: 3px solid #3b2314; border-bottom: 0; border-radius: 14px 14px 0 0; background: #f2dcc2; font-weight: 900; font-size: 16px; position: relative; }
+.cc-tabs button.on { background: #ffb36b; }
+.cc-badge { position: absolute; top: -8px; right: -4px; min-width: 22px; height: 22px; line-height: 18px; border-radius: 11px; border: 2px solid #3b2314; background: #ff4f7a; color: #fff; font-style: normal; font-size: 12px; font-weight: 900; padding: 0 4px; box-sizing: border-box; }
+.cc-amt { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 3px solid #3b2314; font-weight: 800; font-size: 14px; }
+.cc-amt button { border: 2px solid #3b2314; border-radius: 10px; background: #fff; padding: 3px 10px; font-weight: 900; }
+.cc-amt button.on { background: #ffd23a; }
+.cc-list { flex: 1; overflow-y: auto; padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 8px; min-height: 0; -webkit-overflow-scrolling: touch; }
+.cc-ups { border-top: 3px solid #3b2314; padding-top: 10px; }
+
+.cc-row, .cc-up { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; border: 3px solid #3b2314; border-radius: 16px; background: #fff; padding: 6px 10px 6px 6px; box-shadow: 0 4px 0 #3b2314; transition: transform .06s; }
+.cc-row:active, .cc-up:active { transform: translateY(3px); box-shadow: 0 1px 0 #3b2314; }
+.cc-row.poor, .cc-up.poor { background: #eee3d6; }
+.cc-row.poor .cc-price, .cc-up.poor .cc-price { color: #c0392b; }
+.cc-row.locked { background: #ddd5e3; cursor: default; }
+.cc-row.locked .cc-ic canvas { filter: brightness(0); opacity: .3; }
+.cc-ic { flex: none; width: 52px; height: 52px; border-radius: 12px; background: #ffe9cf; display: grid; place-items: center; position: relative; }
+.cc-up .cc-ic { background: #fff1a8; }
+.cc-lv { position: absolute; right: -6px; bottom: -6px; background: #6f78e0; color: #fff; font-style: normal; font-weight: 900; font-size: 11px; border: 2px solid #3b2314; border-radius: 8px; padding: 0 4px; }
+.cc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cc-name, .cc-up b { font-size: 16px; font-weight: 900; }
+.cc-info, .cc-desc { font-size: 12px; opacity: .8; }
+.cc-price { font-size: 14px; font-weight: 900; color: #2f8a4c; }
+.cc-owned { font-size: 26px; font-weight: 900; color: #e0b33a; -webkit-text-stroke: 1px #3b2314; min-width: 24px; text-align: right; }
+.cc-empty, .cc-done { text-align: center; font-size: 14px; font-weight: 700; opacity: .7; margin: 6px 0; }
+
+/* menu */
+.cc-menu { position: absolute; inset: 0; background: rgba(59,35,20,.45); display: grid; place-items: center; z-index: 5; }
+.cc-card { width: min(380px, 92vw); background: #fff7ec; border: 4px solid #3b2314; border-radius: 20px; padding: 16px 18px; box-shadow: 0 6px 0 #3b2314; }
+.cc-card h2 { margin: 0 0 10px; text-align: center; color: #ff7a3a; -webkit-text-stroke: 1px #3b2314; font-size: 26px; }
+.cc-card dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0 0 14px; font-size: 15px; }
+.cc-card dt { font-weight: 600; }
+.cc-card dd { margin: 0; font-weight: 900; text-align: right; }
+.cc-menu-btns { display: flex; gap: 8px; }
+.cc-btn { flex: 1; border: 3px solid #3b2314; border-radius: 14px; background: #ffd23a; font-weight: 900; padding: 10px; box-shadow: 0 4px 0 #3b2314; }
+.cc-btn.red { background: #ff8a8a; }
+
+/* phones: the boxes on top, the shop below */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .cc { flex-direction: column; }
+  .cc-panel { width: auto; height: 44%; border-left: 0; border-top: 4px solid #3b2314; }
+  .cc-tabs { padding-top: 8px; }
+  .cc-tabs button { height: 34px; font-size: 15px; }
+  .cc-amt { padding: 5px 10px; }
+  .cc-row, .cc-up { padding: 4px 8px 4px 4px; }
+  .cc-ic { width: 44px; height: 44px; }
+  .cc-ic canvas { transform: scale(.88); }
+  .cc-count { left: 12px; transform: none; text-align: left; }
+  .cc-count b { font-size: 26px; }
+  .cc-logo { font-size: 13px; }
+}

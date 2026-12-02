@@ -37,6 +37,8 @@ export interface Player {
   offers: Offer[] | null;
   offerLucky: boolean;
   offerMyth: boolean;
+  /** J+K cheat: the next upgrade cards include at least 1 Mythical */
+  cheatMyth?: boolean;
   /** level-ups and chests still waiting to be shown */
   queue: ('lvl' | 'loot' | 'myth')[];
   healChoice: boolean;
@@ -163,7 +165,9 @@ export type Act =
   | { t: 'pick'; i: number }
   | { t: 'heal'; opt: 0 | 1 }
   | { t: 'switch'; kind?: MonsterKind }
-  | { t: 'weapon'; w?: 'bow' | 'sword' };
+  | { t: 'weapon'; w?: 'bow' | 'sword' }
+  // hidden cheats: J+K makes your next upgrade cards include a Mythical, Shift+J levels you up
+  | { t: 'cheat'; c: 'myth' | 'level' };
 
 export const STAIRS = { x: W / 2, y: 40, w: 96, h: 40 };
 export const WALL = 26;
@@ -334,6 +338,10 @@ export class Game {
       p.dead = false;
       p.blocking = false;
       p.tp++;
+    } else if (a.t === 'cheat') {
+      if (p.role !== 'archer') return;
+      if (a.c === 'myth') p.cheatMyth = true;
+      else this.levelUp(p);
     } else if (a.t === 'weapon') {
       if (p.role !== 'archer') return;
       p.weapon = a.w ?? (p.weapon === 'bow' ? 'sword' : 'bow');
@@ -387,6 +395,23 @@ export class Game {
     p.offerLucky = what === 'loot';
     p.offerMyth = what === 'myth';
     p.offers = rollOffers(this.s.stage, p.offerLucky, this.s.world, p.offerMyth);
+    if (p.cheatMyth) {
+      p.cheatMyth = false;
+      if (!p.offers.some((o) => o.q === 5)) {
+        // swap one card for a Mythical the other two aren't
+        const myth = rollOffers(this.s.stage, false, this.s.world, true).find((m) => !p.offers!.some((o) => o.up === m.up));
+        if (myth) p.offers[Math.floor(Math.random() * p.offers.length)] = myth;
+      }
+    }
+  }
+
+  /** Shift+J cheat: straight to the next level */
+  private levelUp(p: Player) {
+    p.xp = 0;
+    p.level++;
+    p.queue.push('lvl');
+    this.emit({ k: 'level', x: p.x, y: p.y, who: p.id });
+    this.nextOffer(p);
   }
 
   private spawnMonsterPlayer(p: Player, kind: MonsterKind) {
