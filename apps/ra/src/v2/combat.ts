@@ -468,6 +468,24 @@ function charred(img: HTMLCanvasElement): HTMLCanvasElement {
   return cv;
 }
 
+// A sprite's picture without its soft shadow (only its solid pixels), for a
+// soldier falling over: the shadow would turn with it.
+const bareOf = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+function bare(img: HTMLCanvasElement): HTMLCanvasElement {
+  let cv = bareOf.get(img);
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.width = img.width;
+    cv.height = img.height;
+    const src = img.getContext('2d')!.getImageData(0, 0, img.width, img.height);
+    const d = src.data;
+    for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 200 ? 255 : 0;
+    cv.getContext('2d')!.putImageData(src, 0, 0);
+    bareOf.set(img, cv);
+  }
+  return cv;
+}
+
 // How far round its middle a round may land on each kind of unit (world
 // units): rounds hit all over it, not just dead center.
 export const HIT_SPREAD: Record<UnitKind, number> = { mcv: 8, light: 5, heavy: 6, buggy: 3.5, apc: 5.5, hauler: 6, arty: 5, comet: 5.5, boat: 6, heli: 4.5, inf: 1, rocket: 1, gren: 1, eng: 1, dog: 1.5, cmdo: 1, flamer: 1, scorch: 5, lumen: 5, skyguard: 5, heron: 6, jet: 5, plane: 9, otter: 6, destroyer: 10, cruiser: 10, carrier: 34, sub: 8 };
@@ -749,6 +767,12 @@ export function drawPuff(c: CanvasRenderingContext2D, kind: 'smoke' | 'soot' | '
 // before its big bang (BIG_BANG seconds later). at(u, v, z) gives the screen
 // point of a spot on it, rx by ry its half size in world units.
 export const BIG_BANG = 0.45;
+
+// A soldier killed falls over in BODY_FALL seconds, lies there until
+// BODY_LIE, then fades out over BODY_FADE.
+const BODY_FALL = 0.35;
+const BODY_LIE = 3;
+const BODY_FADE = 1.2;
 export function razeLead(fx: Fx, at: (u: number, v: number, z: number) => [number, number], rx: number, ry: number, power = false): void {
   const n = (power ? 12 : 7) + Math.round((rx + ry) / 5);
   for (let i = 0; i < n; i++) {
@@ -777,6 +801,10 @@ export class Fx {
   private glows: { x: number; y: number; k: number; fresh: boolean }[] = [];
   private clock = 0; // seconds, for the glows' pulse
   private pieces: Piece[] = [];
+  // soldiers killed: each falls over flat where it stood, lies there a
+  // while, then fades away (its picture, the screen point it is drawn at,
+  // which way it falls, and seconds since it was hit)
+  private bodies: { spr: StackSprite; x: number; y: number; side: number; t: number }[] = [];
   // columns of smoke rising from wrecks: `rate` puffs a second, thinning out
   // over `dur` seconds
   private plumes: Plume[] = [];
@@ -784,6 +812,7 @@ export class Fx {
   private flames: { x: number; y: number; h: number; seed: number }[] = [];
 
   clear(): void {
+    this.bodies = [];
     this.flames = [];
     this.pieces = [];
     this.plumes = [];
@@ -1033,9 +1062,10 @@ export class Fx {
     const tank = TANKS.has(kind);
     const r = BOOM[kind] ?? 3;
     if (foot) {
-      for (const [spr, px, py] of parts) this.shatter(spr, px, py, ox, oy, gy, 2, 13, 7);
-      this.boom(ox, oy, 3);
-      this.billow(ox, oy, 4, 2, 9, 1.8);
+      // a soldier doesn't blow up: it falls over flat, and a little dust
+      // kicks up where it lands
+      const side = Math.random() < 0.5 ? -1 : 1;
+      for (const [spr, px, py] of parts) this.bodies.push({ spr, x: px, y: py, side, t: 0 });
       return;
     }
     this.blast(ox, oy, r * 1.5, gy, tank ? 1.2 : 1);
@@ -1249,6 +1279,12 @@ export class Fx {
       }
     }
     this.pieces = this.pieces.filter((p) => p.life < p.max);
+    for (const b of this.bodies) {
+      const was = b.t;
+      b.t += dt;
+      if (was < BODY_FALL && b.t >= BODY_FALL) this.dust(b.x + b.side * 3, b.y, 3);
+    }
+    this.bodies = this.bodies.filter((b) => b.t < BODY_LIE + BODY_FADE);
   }
 
   private boomLen(b: Boom): number {
@@ -1257,6 +1293,25 @@ export class Fx {
 
   // Smoke and dust, under the fire.
   drawBelow(c: CanvasRenderingContext2D): void {
+    for (const b of this.bodies) {
+      // tipping over (faster as it goes, like a falling body), flat on the
+      // ground (turned on its side and squashed a little into the ground's
+      // slant), then fading out
+      const q = Math.min(1, b.t / BODY_FALL) ** 2;
+      const a = b.t < BODY_LIE ? 1 : 1 - (b.t - BODY_LIE) / BODY_FADE;
+      if (a <= 0) continue;
+      const { spr } = b;
+      c.save();
+      c.globalAlpha *= a;
+      c.translate(Math.round(b.x * ART) / ART, Math.round(b.y * ART) / ART);
+      c.scale(1, 1 - 0.3 * q);
+      c.rotate((b.side * Math.PI * q) / 2);
+      const smooth = c.imageSmoothingEnabled;
+      c.imageSmoothingEnabled = false;
+      c.drawImage(bare(spr.img), -spr.cx, -spr.cy, spr.w, spr.h);
+      c.imageSmoothingEnabled = smooth;
+      c.restore();
+    }
     for (const p of this.ps) {
       if (p.kind !== 'smoke' && p.kind !== 'soot' && p.kind !== 'dust') continue;
       const k = p.life / p.max;

@@ -12,7 +12,7 @@ import './showcase.css';
 import './design.css';
 import { ART, RGB, dirIndex, fbm, hash2, hex, shade } from './gfx';
 import { BUILDING_DESIGNS, BuildingKind, BuildingStates, DesignArt, DIRS, FACTIONS, NEUTRAL_F, V2BuildingArt, V2FactionArt, factionOf, makeBuildingDesign, makeBuildingGlow, makeBuildingParts, makeBuildingStates, makeDish, makeFactionArt } from './v2/sprites';
-import { BIG_BANG, BOOM, BURN_WRECK, Fx, HELI_ALT, UnitKind, drawPuff, puffAlpha, razeLead } from './v2/combat';
+import { BIG_BANG, BOOM, BURN_WRECK, Fx, HELI_ALT, UnitKind, isFoot, drawPuff, puffAlpha, razeLead } from './v2/combat';
 import { StackSprite, drawSprite, toScreen } from './v2/stack';
 
 mountTestNav();
@@ -502,6 +502,7 @@ const VEHICLES: Veh[] = [
   { kind: 'hauler', name: 'Ore hauler', z: 9, parts: one((a) => a.hauler) },
   { kind: 'mcv', name: 'MCV', z: 12, parts: one((a) => a.mcv) },
   { kind: 'heli', name: 'Helicopter', z: 4, alt: HELI_ALT, parts: one((a) => a.heli, HELI_ALT) },
+  { kind: 'inf', name: 'Rifleman', z: 4, parts: (art, a) => [[art.infantry[0][dirIndex(a, 16)], 0, 0, 0]] },
 ];
 let vehPick = 0;
 function tankFigure(veh: Veh, label: string, scale: number): HTMLElement {
@@ -538,13 +539,15 @@ function tankFigure(veh: Veh, label: string, scale: number): HTMLElement {
     if (k < TANK_AT) {
       for (const [spr, u, v, z] of veh.parts(art, a)) s.blit(spr, u, v, z);
       const [x, y] = s.at(0, 0, alt + veh.z);
-      fx.damageSmoke(0.2, x, y, dt);
+      if (!isFoot(veh.kind)) fx.damageSmoke(0.2, x, y, dt);
       return;
     }
     if (was < TANK_AT) {
       const [x, y] = s.at(0, 0, alt + veh.z * 0.5);
-      fx.wreck(veh.kind, [], x, y, s.at(0, 0, 0)[1]);
+      fx.wreck(veh.kind, veh.parts(art, a).map(([spr, u, v, z]) => [spr, ...s.at(u, v, z)]), x, y, s.at(0, 0, 0)[1]);
     }
+    // (a soldier leaves no wreck: it just falls over)
+    if (isFoot(veh.kind)) return;
     const since = k - TANK_AT;
     const [gx, gy] = s.at(0, 0, 0);
     c.fillStyle = 'rgba(20,16,12,0.45)';
@@ -579,7 +582,7 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
   const head = document.createElement('div');
   head.className = 'head';
   const p = document.createElement('p');
-  p.textContent = 'Hurt: smoke and rising embers from three quarters health, thick smoke and showers of embers from half. Destroyed: one massive fireball swallows it, with embers arcing out and landing round it, small black fragments and a column of smoke. Vehicles go up the same way, sized to each, and every building does too.';
+  p.textContent = 'Hurt: smoke and rising embers from three quarters health, thick smoke and showers of embers from half. Destroyed: one massive fireball swallows it, with embers arcing out and landing round it, small black fragments and a column of smoke. Vehicles go up the same way, sized to each, and every building does too; soldiers fall over flat and fade out.';
   const sp = document.createElement('label');
   sp.className = 'pick';
   sp.textContent = 'Speed ';
@@ -616,11 +619,11 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
   );
   const strip2 = document.createElement('div');
   strip2.className = 'strip';
-  strip2.append(damageFigure(kind, b, st, 'destroyed', 'Destroyed (loops)', scale), tankFigure(VEHICLES[vehPick], 'Vehicle destroyed (loops)', scale));
+  strip2.append(damageFigure(kind, b, st, 'destroyed', 'Destroyed (loops)', scale), tankFigure(VEHICLES[vehPick], 'Unit destroyed (loops)', scale));
   // which vehicle blows up
   const vp = document.createElement('label');
   vp.className = 'pick';
-  vp.textContent = ' Vehicle ';
+  vp.textContent = ' Unit ';
   const vs = document.createElement('select');
   VEHICLES.forEach((v, i) => {
     const o = document.createElement('option');
@@ -634,7 +637,7 @@ function damageRow(kind: BuildingKind, b: DesignArt, scale: number): HTMLElement
     const old = strip2.lastElementChild!;
     const cv = old.querySelector('canvas');
     clearStage(cv);
-    old.replaceWith(tankFigure(VEHICLES[vehPick], 'Vehicle destroyed (loops)', scale));
+    old.replaceWith(tankFigure(VEHICLES[vehPick], 'Unit destroyed (loops)', scale));
   });
   vp.append(vs);
   head.append(vp);
