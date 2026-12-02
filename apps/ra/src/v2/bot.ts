@@ -17,6 +17,9 @@ export const BOT_LEVELS: { id: BotLevel; name: string }[] = [
   { id: 'hard', name: 'Hard' },
 ];
 
+/** A campaign mission's changes to a level: when it attacks, and with how many. */
+export type BotTune = Partial<Pick<Level, 'think' | 'army' | 'firstAttack' | 'every'>>;
+
 interface Level {
   think: number; // seconds between decisions
   army: number; // units gathered before an attack goes out
@@ -93,8 +96,9 @@ export class Bot {
     private g: IsoGame,
     readonly f: number,
     level: BotLevel,
+    tune: BotTune = {},
   ) {
-    this.lv = LEVELS[level] ?? LEVELS.normal;
+    this.lv = { ...(LEVELS[level] ?? LEVELS.normal), ...tune };
     const dom = g.sideOf(f) === DOMINION;
     this.order = dom ? this.lv.dom.order : this.lv.order;
     this.units = dom ? this.lv.dom.units : this.lv.units;
