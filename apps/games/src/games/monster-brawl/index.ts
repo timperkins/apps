@@ -97,9 +97,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const isFriend = () => net?.role === 'friend';
   const toFriends = (m: ToFriend) => { if (net?.role === 'host') net.broadcast(m); };
   const toHost = (m: ToHost) => { if (net?.role === 'friend') net.send(m); };
-  const lobbyList = () => (net?.role === 'host'
-    ? [{ slot: 0, monster: prefs.monster }, ...net.friends().map((sl) => ({ slot: sl, monster: friendPicks.get(sl) ?? 'rocko' }))]
-    : lobbyPlayers);
+  // everyone in the next brawl: just you when playing alone, you and your friends when hosting
+  const lobbyList = () => (net?.role === 'friend'
+    ? lobbyPlayers
+    : [{ slot: 0, monster: prefs.monster }, ...(net?.role === 'host' ? net.friends().map((sl) => ({ slot: sl, monster: friendPicks.get(sl) ?? 'rocko' })) : [])]);
   const sendLobby = () => toFriends({ t: 'lobby', players: lobbyList() });
   const refreshBadge = () => {
     if (!badge) return;
