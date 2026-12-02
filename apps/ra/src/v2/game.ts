@@ -25,7 +25,9 @@ import { type UnitLine, type UnitVoice, announce, sayUnit } from '../voice';
 import { type Loop, type PlayOpts, type Sfx, level, play, ui } from '../sfx';
 import { type Armor, isNaval, BOOM, CARRIER_JETS, CARRIER_LANE, CARRIER_RUNWAY, CARRIER_SLOTS, DECK_Z, BUILDING_DEF, BURN_RUIN, BURN_WRECK, CELL, DIG_S, DUG_ARMOR, DUG_WEAPON, HIT_SPREAD, DAMAGED, UnitKind, type DefenseKind, FIXED_GUN, isDefense, isFoot, Fx, HELI_ALT, JET_ALT, PLANE_ALT, AIRSHIP_ALT, isAir, KNOCK_EASE, QUAKE, QUAKE_S, Shot, UNIT_DEF, VERSUS, versus, WEAPON, Weapon, buildingQuake, BIG_BANG, drawPuff, razeLead, knockback, makeShot, muzzles, puffAlpha } from './combat';
 import {
+  ArtKind,
   BuildingKind,
+  DOM_ART,
   BuildingStates,
   DIRS,
   FACTIONS,
@@ -104,6 +106,8 @@ const UNIT: Record<Kind, { name: string; speed: number; turn: number; r: number;
   jugg: { name: 'Juggernaut', speed: 11, turn: 1.6, r: 10, hp: 1 },
   airship: { name: 'Airship', speed: 7, turn: 0.5, r: 16, hp: 1 },
 };
+// The Dominion's names for its own core buildings (the rest are the same).
+const DOM_BNAME: Partial<Record<BuildingKind, string>> = { power: 'Tesla reactor', barracks: 'Drill hall', refinery: 'Ore smelter', factory: 'Tank works', radar: 'Radar station' };
 const BNAME: Record<BuildingKind, string> = {
   yard: 'Construction yard',
   power: 'Power plant',
@@ -867,7 +871,8 @@ export class IsoGame implements GameLike {
   }
 
   // A building's damaged and ruined looks, drawn the first time they're needed.
-  private states(kind: BuildingKind, f: number): BuildingStates {
+  private states(bk: BuildingKind, f: number): BuildingStates {
+    const kind = this.artKind(bk, f);
     const key = `${kind}-${f}`;
     let s = this.bStates.get(key);
     if (!s) {
@@ -893,7 +898,7 @@ export class IsoGame implements GameLike {
     const fresh = [...now].filter((u) => !this.heard.has(u));
     this.heard = now;
     if (fresh.length) this.speak(fresh, 'select');
-    this.onSelect(b ? [MAKERS.includes(b.kind) ? `${BNAME[b.kind]} · tap ground: rally point` : BNAME[b.kind]] : this.selected().map((u) => UNIT[u.kind].name));
+    this.onSelect(b ? [MAKERS.includes(b.kind) ? `${this.bname(b.kind, b.f)} · tap ground: rally point` : this.bname(b.kind, b.f)] : this.selected().map((u) => UNIT[u.kind].name));
   }
 
   // The units of yours that were selected last time the selection changed.
@@ -979,7 +984,18 @@ export class IsoGame implements GameLike {
     return best ?? one;
   }
 
-  private buildingArt(kind: BuildingKind, f: number): V2BuildingArt {
+  // The art a building of this kind is drawn with for side f: the Dominion
+  // has its own look for its core buildings (DOM_ART).
+  bname(kind: BuildingKind, f: number): string {
+    return (this.sideOf(f) === DOMINION && DOM_BNAME[kind]) || BNAME[kind];
+  }
+
+  artKind(kind: BuildingKind, f: number): ArtKind {
+    return (this.sideOf(f) === DOMINION && DOM_ART[kind]) || kind;
+  }
+
+  private buildingArt(bk: BuildingKind, f: number): V2BuildingArt {
+    const kind = this.artKind(bk, f);
     const key = `${kind}-${f}`;
     let a = this.bArt.get(key);
     if (!a) {
@@ -994,7 +1010,8 @@ export class IsoGame implements GameLike {
   // from the ground up until then). Without workers they are drawn here, a
   // frame after they are first wanted.
   private stageArt = new Map<string, StackSprite[] | null>();
-  riseArt(kind: BuildingKind, f: number, urgent = true): StackSprite[] | null {
+  riseArt(bk: BuildingKind, f: number, urgent = true): StackSprite[] | null {
+    const kind = this.artKind(bk, f);
     const key = `${kind}-${f}`;
     if (this.stageArt.has(key)) return this.stageArt.get(key)!;
     this.stageArt.set(key, null);
@@ -1008,7 +1025,8 @@ export class IsoGame implements GameLike {
   // The light in a building's windows (makeBuildingGlow), drawn by a worker
   // when first wanted; null until it arrives, or if the building has none.
   private glowSpr = new Map<string, StackSprite | null>();
-  glowOf(kind: BuildingKind, f: number): StackSprite | null {
+  glowOf(bk: BuildingKind, f: number): StackSprite | null {
+    const kind = this.artKind(bk, f);
     const key = `${kind}-${f}`;
     if (this.glowSpr.has(key)) return this.glowSpr.get(key)!;
     this.glowSpr.set(key, null);
@@ -1022,7 +1040,8 @@ export class IsoGame implements GameLike {
   // A building's art, drawn by a worker: its footprint is there at once, so
   // generate() can place it, and its picture arrives later (or is drawn here
   // if it is wanted before then).
-  private artLater(kind: BuildingKind, f: number, urgent: boolean): Promise<void> {
+  private artLater(bk: BuildingKind, f: number, urgent: boolean): Promise<void> {
+    const kind = this.artKind(bk, f);
     const key = `${kind}-${f}`;
     if (this.bArt.has(key)) return Promise.resolve();
     let spr: StackSprite | undefined;
@@ -1783,7 +1802,12 @@ export class IsoGame implements GameLike {
   // The build menu's picture of something: a photo-like render of it, the
   // same for every faction (src/v2/cameo.ts).
   private icon(t: Tech): string {
-    return cameoUrl(t.cameo ?? t.id);
+    return cameoUrl((this.sideOf(this.me) === DOMINION && t.dom?.cameo) || t.cameo || t.id);
+  }
+
+  // What side f calls it: the Dominion has its own names for its core buildings.
+  private techName(t: Tech, f: number): string {
+    return (this.sideOf(f) === DOMINION && t.dom?.name) || t.name;
   }
 
   // A small picture of a tab's kind of thing for its button: a Power plant,
@@ -1849,17 +1873,17 @@ export class IsoGame implements GameLike {
       const mine = j && j.tech === t;
       let blocked: string | undefined;
       if (t.building && !have.has('yard')) blocked = 'Needs a Construction yard';
-      else if (t.building && j && !mine) blocked = `Busy: ${j.tech.name}`;
+      else if (t.building && j && !mine) blocked = `Busy: ${this.techName(j.tech, this.me)}`;
       else if (!mine && this.credits <= 0) blocked = 'No credits';
       else if (t.unit === 'cmdo' && this.hasCommando(this.me)) blocked = 'One at a time';
       else if (t.unit === 'plane' && !mine && this.hasPlane(this.me)) blocked = 'One at a time';
       items.push({
         id: t.id,
-        name: t.name,
+        name: this.techName(t, this.me),
         tab: t.tab,
         cost: t.cost,
         icon: this.icon(t),
-        blurb: t.blurb,
+        blurb: (this.sideOf(this.me) === DOMINION && t.dom?.blurb) || t.blurb,
         state: !mine ? 'idle' : j.ready ? 'ready' : j.paused ? 'paused' : 'building',
         progress: mine ? j.spent / t.cost : 0,
         count: (mine ? 1 : 0) + this.queued(t),
@@ -1980,7 +2004,7 @@ export class IsoGame implements GameLike {
       return;
     }
     if (j) {
-      this.tell(f, `Busy building ${j.tech.name}`);
+      this.tell(f, `Busy building ${this.techName(j.tech, f)}`);
       return;
     }
     if (!open || !have.has('yard')) return;
@@ -2174,12 +2198,12 @@ export class IsoGame implements GameLike {
         j.spent = j.tech.cost;
         if (j.tech.unit) {
           if (this.deliver(j.tech, f)) {
-            this.tell(f, `${j.tech.name} ready`, 'unit_ready');
+            this.tell(f, `${this.techName(j.tech, f)} ready`, 'unit_ready');
             this.nextJob(e, j.tech.tab);
           }
         } else {
           j.ready = true;
-          this.tell(f, `${j.tech.name} is complete`, 'construction_complete');
+          this.tell(f, `${this.techName(j.tech, f)} is complete`, 'construction_complete');
           if (f === this.me) ui('ui_ready');
         }
       }
@@ -3184,7 +3208,7 @@ export class IsoGame implements GameLike {
     this.blocksKey = key;
     this.blocks.clear();
     for (const b of this.buildings) {
-      const k = buildingBlock(b.kind);
+      const k = buildingBlock(this.artKind(b.kind, b.f));
       for (let j = 0; j < k.ny; j++)
         for (let i = 0; i < k.nx; i++) {
           if (!k.solid[j * k.nx + i]) continue;
@@ -4635,6 +4659,13 @@ export class IsoGame implements GameLike {
       if (b.kind === 'power') {
         emit(0, 'smoke', 3);
         emit(1, 'smoke', 3);
+        // the Dominion's Tesla reactor throws an arc between its coils now and then
+        if (b.art.fx.length >= 4 && b.hp > 0.3 && Math.random() < dt * 0.7) {
+          const [p, q] = [b.art.fx[2], b.art.fx[3]];
+          const [x0, y0] = toScreen(b.x + p.x, b.y + p.y, p.z);
+          const [x1, y1] = toScreen(b.x + q.x, b.y + q.y, q.z);
+          this.fx.zap(x0, y0, x1, y1, 0.8);
+        }
       }
       // (more while a hauler is tipping ore into it)
       if (b.kind === 'refinery') emit(0, 'soot', this.time - (b.busyT ?? -9) < 0.3 ? 5 : 2);
@@ -4910,7 +4941,7 @@ export class IsoGame implements GameLike {
         b.fixing = false;
         this.sound(b.x, b.y, 'build_rise', 1, { reverse: true, rate: 1.3 });
         this.sound(b.x, b.y, 'credits_tick', 0.8);
-        this.tell(f, `${BNAME[b.kind]} sold`);
+        this.tell(f, `${this.bname(b.kind, b.f)} sold`);
         break;
       }
       case 'primary': {
@@ -5640,7 +5671,7 @@ export class IsoGame implements GameLike {
     if (this.net === 'client' || t.c4 !== undefined) return;
     t.c4 = this.time + C4_S;
     this.sound(t.x, t.y, 'build_place', 0.7, { rate: 1.9 });
-    if (!isBridge(t)) this.tell(t.f, `Charge planted on your ${BNAME[t.kind]}!`);
+    if (!isBridge(t)) this.tell(t.f, `Charge planted on your ${this.bname(t.kind, t.f)}!`);
   }
 
   // How high an aircraft is flying over the ground under it (0 for anything
@@ -7335,7 +7366,7 @@ export class IsoGame implements GameLike {
     // (the ruin only smokes afterwards: no fires on it)
     this.ruins.push({ kind: b.kind, f: b.f, x: b.x, y: b.y, states, t: -BIG_BANG });
     if (b.f === this.me) {
-      this.notice(`${BNAME[b.kind]} destroyed`);
+      this.notice(`${this.bname(b.kind, b.f)} destroyed`);
       announce('building_lost');
     }
     this.gone.push([b.id, GONE_RAZE]);
@@ -7630,7 +7661,7 @@ export class IsoGame implements GameLike {
     if (SHOW_BLOCKS)
       for (const b of this.buildings) {
         if (!seen(b.x, b.y, 10)) continue;
-        const k = buildingBlock(b.kind);
+        const k = buildingBlock(this.artKind(b.kind, b.f));
         c.fillStyle = 'rgba(255,60,60,0.35)';
         for (let j = 0; j < k.ny; j++)
           for (let i = 0; i < k.nx; i++) {

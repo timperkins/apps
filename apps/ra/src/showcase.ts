@@ -4,7 +4,7 @@
 import { mountTestNav } from './testnav';
 import './showcase.css';
 import { ART, RGB, css, dirIndex, fbm, hash2, hex, mix, shade } from './gfx';
-import { DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
+import { ArtKind, DIRS, FACTIONS, KNEEL_DROP, NEUTRAL_F, PUMP_FRAMES, factionOf, makePumpBeam, BuildingKind, BuildingStates, V2BuildingArt, V2FactionArt, cruiserParts, drawBuggyLights, makeBuilding, makeBuildingGlow, makeBuildingStates, makeConstruction, riseTime, makeDish, makeFactionArt, makeOre } from './v2/sprites';
 import { BOOM, CARRIER_SLOTS, DECK_Z, DAMAGED, DIG_S, DUG_WEAPON, HIT_SPREAD, AIRSHIP_ALT, Fx, KNOCK_EASE, PIECE_S, QUAKE, QUAKE_S, Shot, UnitKind, type DefenseKind, WEAPON, Weapon, buildingQuake, razeLead, drawPuff, knockback, makeShot, muzzles, puffAlpha } from './v2/combat';
 import { StackSprite, drawGoingUp, drawSprite, toScreen, toWorld } from './v2/stack';
 import { DERRICK, TECH } from './v2/tech';
@@ -1402,7 +1402,7 @@ function puffSite(s: Scene, b: V2BuildingArt): void {
   s.puff(sx, sy, 'dust', { vx: (Math.random() - 0.5) * 8, vy: -3 - Math.random() * 3, max: 1 + Math.random() * 0.8, size: 1.5 });
 }
 
-const BUILDINGS: { kind: BuildingKind; name: string; blurb?: string }[] = [
+const BUILDINGS: { kind: BuildingKind; name: string; blurb?: string; art?: ArtKind }[] = [
   { kind: 'yard', name: 'Construction yard', blurb: 'Where your base starts: builds everything else. Packs up into an MCU (mobile construction unit).' },
   { kind: 'power', name: 'Power plant' },
   { kind: 'barracks', name: 'Barracks' },
@@ -1422,6 +1422,11 @@ const BUILDINGS: { kind: BuildingKind; name: string; blurb?: string }[] = [
   { kind: 'prism', name: 'Lumen tower' },
   { kind: 'fbunk', name: 'Flame bunker' },
   { kind: 'coil', name: 'Arc coil' },
+  { kind: 'power', art: 'dpower', name: 'Tesla reactor', blurb: 'Dominion: its Power plant. A stepped concrete block with two great tesla coils that arc between each other. 300 credits.' },
+  { kind: 'barracks', art: 'dbarracks', name: 'Drill hall', blurb: 'Dominion: its Barracks. A long bunker with a watchtower and loudspeakers; soldiers come out of the door in its end. 300 credits.' },
+  { kind: 'refinery', art: 'drefinery', name: 'Ore smelter', blurb: 'Dominion: its Ore refinery. Haulers tip their ore into the bay, and a conveyor carries it up to the furnace. 1500 credits.' },
+  { kind: 'factory', art: 'dfactory', name: 'Tank works', blurb: 'Dominion: its Vehicle works. A tall sawtooth-roofed hall; tanks and Airships come out of the big door. 2000 credits.' },
+  { kind: 'radar', art: 'dradar', name: 'Radar station', blurb: 'Dominion: its radar. A bunker with a lattice mast and a turning dish. Opens up Shock troopers, the Arc tank and the Scorch tank. 1000 credits.' },
   { kind: 'derrick', name: 'Tech oil derrick', blurb: `Can't be built: a few stand out on every map, belonging to nobody. Send an Engineer in to capture it (the three yellow arrows) and it turns your color, pays you $${DERRICK.bonus} at once and then $${DERRICK.rate} a second while you hold it. Anyone can capture it from you the same way, and it can be destroyed for good.` },
 ];
 
@@ -1522,9 +1527,10 @@ const gunOf = (art: V2FactionArt, kind: BuildingKind): StackSprite[] | null => (
 const cssOf = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 function buildingRow(parent: HTMLElement, def: (typeof BUILDINGS)[number], arts: V2FactionArt[], dish: StackSprite[]): void {
-  const me = makeBuilding(def.kind, FACTIONS[0]);
-  const foe = makeBuilding(def.kind, FACTIONS[1]);
-  const stages = makeConstruction(def.kind, FACTIONS[0]);
+  const ak = def.art ?? def.kind;
+  const me = makeBuilding(ak, FACTIONS[0]);
+  const foe = makeBuilding(ak, FACTIONS[1]);
+  const stages = makeConstruction(ak, FACTIONS[0]);
   // room for smoke drifting up off the roof
   const smoky = def.kind === 'power' || def.kind === 'refinery' || def.kind === 'factory';
   const box = union(boxOf(me.spr), smoky ? { ...boxOf(me.spr), u: boxOf(me.spr).u + 12, r: boxOf(me.spr).r + 8 } : boxOf(me.spr));
@@ -1548,7 +1554,7 @@ function buildingRow(parent: HTMLElement, def: (typeof BUILDINGS)[number], arts:
       },
     });
     cells.push(held(free, NEUTRAL_F, 'Nobody’s'), held(me, 0, 'Captured'), held(foe, 1, 'Enemy’s'));
-    cells.push(...buildingFight(def.kind, me, makeBuildingStates(def.kind, FACTIONS[0]), box, still(me, 0, A), arts[0], dish));
+    cells.push(...buildingFight(def.kind, me, makeBuildingStates(ak, FACTIONS[0]), box, still(me, 0, A), arts[0], dish));
     addRow(parent, def.name, def.blurb ?? '', cells, true);
     return;
   }
@@ -1570,7 +1576,7 @@ function buildingRow(parent: HTMLElement, def: (typeof BUILDINGS)[number], arts:
     box,
     anim: true,
     draw: (s, t, dt) => {
-      const dur = riseTime(def.kind, me.rx, me.ry);
+      const dur = riseTime(ak, me.rx, me.ry);
       const k = t % (dur + 2);
       const rise = Math.min(1, k / dur);
       if (rise < 1) {
@@ -1595,9 +1601,9 @@ function buildingRow(parent: HTMLElement, def: (typeof BUILDINGS)[number], arts:
       },
     });
   }
-  const door = doorOf(def.kind);
+  const door = ak === 'dradar' ? null : doorOf(def.kind); // (the Dominion's radar has no hangar)
   if (door) cells.push(comingOut(def.kind === 'factory', me, box, arts[0], still(me, 0, A)));
-  cells.push(...buildingFight(def.kind, me, makeBuildingStates(def.kind, FACTIONS[0]), box, still(me, 0, A), arts[0], dish));
+  cells.push(...buildingFight(def.kind, me, makeBuildingStates(ak, FACTIONS[0]), box, still(me, 0, A), arts[0], dish));
   cells.push({ label: 'Enemy', box, draw: still(foe, 1, Math.PI / 4) });
   const t = TECH.find((x) => x.building === def.kind);
   addRow(parent, def.name, def.blurb ?? (t ? `${t.blurb} ${t.cost} credits.` : ''), cells, true);

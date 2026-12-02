@@ -17,6 +17,7 @@ export interface Tech {
   blurb: string;
   side?: Side; // only this side can build it (no side: both can)
   cameo?: string; // its build menu picture, if not public/cameos/<id>.png
+  dom?: { name: string; cameo: string; blurb?: string }; // how the Dominion's own version is named and pictured
 }
 
 export const TABS: { id: Tab; label: string }[] = [
@@ -27,13 +28,13 @@ export const TABS: { id: Tab; label: string }[] = [
 ];
 
 export const TECH: Tech[] = [
-  { id: 'power', name: 'Power plant', tab: 'base', cost: 300, needs: ['yard'], building: 'power', blurb: 'Power for your base.' },
-  { id: 'barracks', name: 'Barracks', tab: 'base', cost: 300, needs: ['power'], building: 'barracks', blurb: 'Trains infantry.' },
-  { id: 'refinery', name: 'Ore refinery', tab: 'base', cost: 1500, needs: ['power'], building: 'refinery', blurb: 'Turns ore into credits.' },
+  { id: 'power', name: 'Power plant', tab: 'base', cost: 300, needs: ['yard'], building: 'power', blurb: 'Power for your base.', dom: { name: 'Tesla reactor', cameo: 'dpower', blurb: 'Power for your base, from two great tesla coils.' } },
+  { id: 'barracks', name: 'Barracks', tab: 'base', cost: 300, needs: ['power'], building: 'barracks', blurb: 'Trains infantry.', dom: { name: 'Drill hall', cameo: 'dbarracks' } },
+  { id: 'refinery', name: 'Ore refinery', tab: 'base', cost: 1500, needs: ['power'], building: 'refinery', blurb: 'Turns ore into credits.', dom: { name: 'Ore smelter', cameo: 'drefinery' } },
   { id: 'silo', name: 'Ore silo', tab: 'base', cost: 150, needs: ['refinery'], building: 'silo', blurb: 'Stores more credits.' },
-  { id: 'factory', name: 'Vehicle works', tab: 'base', cost: 2000, needs: ['refinery'], building: 'factory', blurb: 'Builds vehicles.' },
+  { id: 'factory', name: 'Vehicle works', tab: 'base', cost: 2000, needs: ['refinery'], building: 'factory', blurb: 'Builds vehicles.', dom: { name: 'Tank works', cameo: 'dfactory', blurb: 'Builds tanks and Airships.' } },
   { id: 'radar', name: 'Air command', tab: 'base', cost: 1000, needs: ['refinery'], building: 'radar', blurb: 'Radar, a runway, a hangar and four stands for planes: Swift jets and a Paratrooper plane. Comes with no planes. Opens up artillery.', side: CONCORD },
-  { id: 'dradar', name: 'Radar station', tab: 'base', cost: 1000, needs: ['refinery'], building: 'radar', blurb: 'Radar that sees a long way round it. Opens up Shock troopers, the Arc tank and the Scorch tank.', side: DOMINION, cameo: 'radar' },
+  { id: 'dradar', name: 'Radar station', tab: 'base', cost: 1000, needs: ['refinery'], building: 'radar', blurb: 'Radar that sees a long way round it. Opens up Shock troopers, the Arc tank and the Scorch tank.', side: DOMINION, cameo: 'dradar' },
   { id: 'helipad', name: 'Helipad', tab: 'base', cost: 1000, needs: ['radar'], building: 'helipad', blurb: 'Builds copters.', side: CONCORD },
   { id: 'lab', name: 'Tech lab', tab: 'base', cost: 1500, needs: ['factory', 'radar'], building: 'lab', blurb: 'Opens up the heaviest arms.' },
   { id: 'depot', name: 'Service depot', tab: 'base', cost: 800, needs: ['factory'], building: 'depot', blurb: 'Repairs vehicles parked on its pad, for credits.' },
