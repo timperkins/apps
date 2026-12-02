@@ -6,7 +6,7 @@ import './campaign.css';
 import { ui } from '../sfx';
 import { SIDES, type Side } from '../v2/sides';
 import { CAMPAIGNS, campaignOf } from './missions';
-import { loadProgress, saveProgress, unlocked, type Progress } from './progress';
+import { loadProgress, medalOf, saveProgress, unlocked, type MissionRecord, type Progress } from './progress';
 import { DIFFICULTIES, type Campaign, type Difficulty, type Mission } from './types';
 import { openingObjectives, type ObjectiveState, type Stats } from './director';
 
@@ -33,6 +33,17 @@ const button = (text: string, cls = '', onClick?: () => void): HTMLButtonElement
   return b;
 };
 const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// A won mission's medal: bronze, silver or gold for the hardest difficulty
+// it was won on, with a star when every bonus objective was done too.
+function medal(rec: MissionRecord, bonusOf: number): HTMLElement {
+  const { metal, star } = medalOf(rec, bonusOf);
+  const m = el('span', `medal ${metal.toLowerCase()}${star ? ' star' : ''}`);
+  m.title = `${metal} medal: won on ${DIFFICULTIES.find((d) => d.id === (rec.difficulty ?? 'normal'))?.name}${star ? ', every bonus objective done' : ''}`;
+  m.setAttribute('aria-label', m.title);
+  if (star) m.textContent = '★';
+  return m;
+}
 
 export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -127,7 +138,9 @@ export class CampaignMenu {
         const text = el('span', 'text');
         text.append(el('span', 'title', m.title), el('span', 'place', open ? m.place : 'Win the mission before to open this one'));
         const tag = el('span', 'tag', rec?.won ? `Won${rec.best !== undefined ? ` · ${clock(rec.best)}` : ''}` : next ? 'Next' : open ? '' : 'Locked');
-        b.append(el('span', 'num', String(m.n)), text, tag);
+        b.append(el('span', 'num', String(m.n)), text);
+        if (rec?.won) b.append(medal(rec, m.objectives.filter((o) => o.bonus).length));
+        b.append(tag);
         row.append(b);
       }
       li.append(row);
@@ -236,6 +249,7 @@ export interface EndHooks {
   next?: () => void; // on to the next mission (after a win, if there is one)
   retry: () => void;
   map: () => void; // back to the campaign's missions
+  medal?: { metal: string; star: boolean }; // what this win earned
 }
 
 export class MissionHud {
@@ -330,6 +344,7 @@ export class MissionHud {
     row('Enemy buildings destroyed', String(s.razed));
     row('Units lost', String(s.lost));
     if (s.bonusOf) row('Bonus objectives', `${s.bonus} of ${s.bonusOf}`);
+    if (won && hooks.medal) row('Medal', `${hooks.medal.metal}${hooks.medal.star ? ' with a star' : ''}`);
     card.append(dl);
     const foot = el('div', 'foot');
     if (won && hooks.next) foot.append(button('Next mission', 'go', hooks.next));

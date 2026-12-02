@@ -5,7 +5,7 @@ import { toWorld } from '../v2/stack';
 import type { Troops } from '../v2/mission';
 import { CAMPAIGNS } from './missions';
 import { Director, FOE, botLevel, scaleTroops, scaledSetup, type World, type WUnit, type WBuilding } from './director';
-import { loadProgress, recordWin, saveProgress, unlocked, type Store } from './progress';
+import { loadProgress, medalOf, recordWin, saveProgress, unlocked, type Store } from './progress';
 import type { Action, Cond, Mission } from './types';
 
 const all = CAMPAIGNS.flatMap((c) => c.missions);
@@ -332,6 +332,11 @@ describe('progress', () => {
     expect(unlocked(p, ids, 'c')).toBe(false);
     p = recordWin(p, 'b2', 100, 0, 'normal');
     expect(unlocked(p, ids, 'c')).toBe(true);
+  });
+  it('gives a medal for the hardest difficulty won, and a star for every bonus', () => {
+    expect(medalOf({ won: true, difficulty: 'easy', bonus: 0 }, 1)).toEqual({ metal: 'Bronze', star: false });
+    expect(medalOf({ won: true, difficulty: 'hard', bonus: 2 }, 2)).toEqual({ metal: 'Gold', star: true });
+    expect(medalOf({ won: true, difficulty: 'normal' }, 0)).toEqual({ metal: 'Silver', star: false });
   });
   it('shrugs off a broken save', () => {
     const s = mem();
