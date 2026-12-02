@@ -549,6 +549,9 @@ export function worldOf(def: Pick<MapDef, 'size'>, w: number, h: number): { w: n
   return { w: Math.max(4, Math.round((w / CH) * s)) * CH, h: Math.max(2, Math.round((h / CH) * s)) * CH };
 }
 
+// Every game is made from this one seed, so each map is the same every time.
+export const MAP_SEED = 4242;
+
 export const mapDef = (id: string): MapDef => MAPS.find((m) => m.id === id) ?? MAPS[0];
 
 const percentile = (s: Float32Array, q: number) => {

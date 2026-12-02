@@ -13,7 +13,7 @@
 // The host runs the game for everyone (see "Multiplayer" in src/v2/game.ts);
 // here is the lobby and the messages that carry the game once it starts.
 import { FACTIONS } from './factions';
-import { MAPS, mapPreview, mapsFor, worldOf } from './v2/maps';
+import { MAP_SEED, MAPS, mapPreview, mapsFor, worldOf } from './v2/maps';
 import type { Command, Player, Snapshot } from './v2/game';
 import { BOT_LEVELS, type BotLevel } from './v2/bot';
 import { isValidCode, normalizeCode } from './net/codes';
@@ -178,7 +178,7 @@ export class Lobby {
   private players: LobbyPlayer[] = [];
   private you = '';
   private mapId = MAPS[0].id;
-  private seed = Math.floor(Math.random() * 100000);
+  private seed = MAP_SEED;
   private hub: Hub | null = null;
   private link: Link | null = null;
   private match: Match | null = null;
@@ -293,7 +293,7 @@ export class Lobby {
     this.you = saved.uid;
     this.mode = 'host';
     this.mapId = saved.mapId;
-    this.seed = saved.seed;
+    this.seed = saved.seed ?? MAP_SEED;
     const me = saved.players.find((p) => p.host);
     // everyone else comes back by joining again
     this.players = saved.started ? saved.players.map((p) => ({ ...p, away: !p.host && !p.bot })) : saved.players.filter((p) => p.host || p.bot);
@@ -912,16 +912,6 @@ export class Lobby {
     const n = Math.max(2, this.players.length);
     const mapHead = el('div', 'mapHead');
     mapHead.append(el('span', 'lab', this.mode === 'host' ? `Map · ${n} players` : 'Map'));
-    if (this.mode === 'host') {
-      const shuffle = el('button', 'small', 'Shuffle');
-      shuffle.type = 'button';
-      shuffle.title = 'Other versions of these maps';
-      shuffle.addEventListener('click', () => {
-        this.seed = Math.floor(Math.random() * 100000);
-        this.sendLobby();
-      });
-      mapHead.append(shuffle);
-    }
     v.append(mapHead);
     const maps = el('div', 'maps');
     const shown = this.mode === 'host' ? mapsFor(n) : MAPS.filter((m) => m.id === this.mapId);
