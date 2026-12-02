@@ -315,3 +315,13 @@ A stick man game from Owen's page: the stick man stands on a rock that sinks int
 - The timer bar shows how long you have; the rock sinks as it runs down. Wrong answers cost a second. Finish and he jumps to the next rock.
 - It gets harder with every rock: less time, longer arrow lists, bigger numbers, more gems and bigger emoji grids.
 - Works with touch or keyboard (arrows/WASD, 1–4 or 1–9, Space, letters). Best score saved in localStorage under `lava-leap-best`.
+
+## Cookies! Cookies!
+
+An isometric, cartoon cookie clicker from Tim's handwritten page (original code and art). Code in `src/games/cookies-cookies/`.
+
+- **You are not a person.** The view is nine tiny isometric boxes on a platform, one per thing you can buy, with what you bought inside them (up to 9 shown; the label counts the rest). Each box puffs out what it made every second. Boxes stay "?" until you've baked enough to get near their price.
+- **The big cookie** gives 1 cookie per click (Space or Enter works too). A cartoon pointer finger pokes it, like the game's icon.
+- **Producers** (cookies per second / first cost, from the page): C. Finger 1 / 5, C. Grandma 5 / 25, C. Cow 20 / 100, C. Mine 105 / 705, C. Farm 300 / 1,095, C. Planet 700 / 3,560, C. Rocket 1,400 / 9,900, C. Time Machine 7,600 / 11,400, C. A.I. 9,810 / 15,665. Every one you buy makes the next one cost 5% more, compounding. Buy ×1, ×10 or ×100.
+- **64 upgrades** (the page asked for 100 or fewer, at least 3 levels of each): 6 per producer (Finger ones make all clicks and fingers give 3x cookies; the others double that producer), unlocked at 1, 5, 15, 30, 50 and 80 owned; 5 click upgrades (clicks also give a % of cookies per second), unlocked by clicking; and 5 recipes (everything makes 10–30% more), unlocked by cookies baked. Each line shows its next level only after the one before is bought.
+- Saves in localStorage under `cookies-cookies-save-v1` every 5 seconds. Profiles get the stat "Most cookies baked". ☰ shows stats and Start over.
