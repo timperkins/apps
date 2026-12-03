@@ -357,6 +357,30 @@ export const GAMES: GameEntry[] = [
     load: () => import('./steal/index'),
   },
   {
+    id: 'shadowpaw',
+    title: 'Shadowpaw',
+    tagline: 'Sneak a masked raccoon past guards, cameras and lasers in 6 night heists. Smoke bombs, squeaky ducks and zappers help.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#141026"/>
+      <path d="M0 62H120V80H0Z" fill="#2a2340"/>
+      <path d="M88 14L48 62H120V14Z" fill="#ffe98c" opacity=".18"/>
+      <g transform="translate(92 22)"><circle r="7" fill="#2c3f7a"/><circle r="4.5" fill="#f0c49a"/><path d="M-5 -2a5 5 0 0 1 10 0z" fill="#16204a"/><rect x="-8" y="2" width="6" height="3" fill="#c9c9d6"/></g>
+      <path d="M8 30H62M8 46H62" stroke="#ff3a4e" stroke-width="1.6" opacity=".9"/>
+      <circle cx="8" cy="30" r="2" fill="#ff3a4e"/><circle cx="62" cy="30" r="2" fill="#ff3a4e"/><circle cx="8" cy="46" r="2" fill="#ff3a4e"/><circle cx="62" cy="46" r="2" fill="#ff3a4e"/>
+      <g transform="translate(38 58)">
+        <ellipse cx="0" cy="4" rx="13" ry="3" fill="rgba(0,0,0,.4)"/>
+        <g transform="translate(-12 -6) rotate(-30)"><ellipse rx="3.5" ry="9" fill="#8d8798"/><rect x="-3.5" y="-4" width="7" height="2.5" fill="#2a2630"/><rect x="-3" y="1" width="6" height="2.5" fill="#2a2630"/></g>
+        <ellipse cx="0" cy="-6" rx="9" ry="8" fill="#8d8798"/>
+        <circle cx="-5" cy="-6" r="6" fill="#c9a060" stroke="#7a5a2a"/>
+        <circle cx="4" cy="-16" r="7" fill="#a19bab"/><circle cx="0" cy="-22" r="2.5" fill="#2a2630"/><circle cx="9" cy="-22" r="2.5" fill="#2a2630"/>
+        <rect x="-2" y="-19" width="12" height="5" rx="2.5" fill="#1a1620"/><circle cx="1.5" cy="-16.5" r="1.4" fill="#fff"/><circle cx="6.5" cy="-16.5" r="1.4" fill="#fff"/><circle cx="4" cy="-12.5" r="1.3" fill="#111"/>
+      </g>
+      <path d="M100 52l6 6-6 10-6-10z" fill="#7ae8ff" stroke="#1a6a8a"/>
+      <text x="60" y="15" font-size="14" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#2a1d4a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SHADOWPAW</text>
+    </svg>`,
+    load: () => import('./shadowpaw/index'),
+  },
+  {
     id: '2p-games',
     title: '2p Games',
     tagline: 'Mini games for up to 8 players: Factory, Knight Battle, Bed Wars and Steal!',
