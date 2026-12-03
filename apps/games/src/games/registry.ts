@@ -950,4 +950,24 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./zap-dash/index'),
   },
+  {
+    id: 'doomvault',
+    title: 'Doomvault',
+    tagline: 'Pick a hero and fight down 12 random dungeon floors. Grab loot, stack crazy powers and beat 3 giant bosses.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#120814"/>
+      <radialGradient id="dvg" cx=".5" cy=".75" r=".6"><stop offset="0" stop-color="#ff6a2a" stop-opacity=".55"/><stop offset="1" stop-color="#ff6a2a" stop-opacity="0"/></radialGradient>
+      <rect width="120" height="80" fill="url(#dvg)"/>
+      <path d="M0 80V52h120v28z" fill="#3a2a2c"/><path d="M0 52h120" stroke="#6e4a3a" stroke-width="3"/>
+      <path d="M30 80V38a30 30 0 0 1 60 0v42z" fill="#07040a" stroke="#4a3038" stroke-width="4"/>
+      <g transform="translate(14 30)"><rect x="-1.5" y="0" width="3" height="8" fill="#4a3020"/><ellipse cy="-3" rx="3.5" ry="5.5" fill="#ff7a1a"/><ellipse cy="-2" rx="1.6" ry="3" fill="#ffe066"/></g>
+      <g transform="translate(106 30)"><rect x="-1.5" y="0" width="3" height="8" fill="#4a3020"/><ellipse cy="-3" rx="3.5" ry="5.5" fill="#ff7a1a"/><ellipse cy="-2" rx="1.6" ry="3" fill="#ffe066"/></g>
+      <g transform="translate(44 66)"><ellipse cy="8" rx="9" ry="3" fill="rgba(0,0,0,.4)"/><path d="M-7-4h14l2 11h-18z" fill="#d8433b"/><rect x="-6" y="-6" width="12" height="11" rx="3" fill="#9aa7b8"/><circle cy="-11" r="6.5" fill="#9aa7b8"/><rect x="1" y="-13" width="6" height="2.5" fill="#1a1620"/><path d="M6-2L26-10" stroke="#e8eef6" stroke-width="3"/><path d="M5 1L9-5" stroke="#e9c54a" stroke-width="3"/></g>
+      <path d="M50 52Q60 40 72 50" stroke="#fff6c8" stroke-width="2.5" fill="none" opacity=".8"/>
+      <g transform="translate(82 62)"><ellipse cy="9" rx="11" ry="3.5" fill="rgba(0,0,0,.4)"/><ellipse cy="1" rx="11" ry="9" fill="#3d9a2b"/><ellipse rx="10.5" ry="8.5" fill="#6fd64f"/><circle cx="-3.5" cy="-1" r="2.6" fill="#fff"/><circle cx="3.5" cy="-1" r="2.6" fill="#fff"/><circle cx="-3" cy="-.5" r="1.2"/><circle cx="4" cy="-.5" r="1.2"/><path d="M-7-5l4 2M7-5l-4 2" stroke="#111" stroke-width="1.3"/></g>
+      <g fill="#ffd84a"><circle cx="64" cy="72" r="2.4"/><circle cx="70" cy="74" r="2.4"/></g><path d="M58 70l3-4 3 4-3 4z" fill="#7ae8ff"/>
+      <text x="60" y="17" font-size="15" font-weight="900" text-anchor="middle" fill="#ffb43a" stroke="#4a0a0a" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">DOOMVAULT</text>
+    </svg>`,
+    load: () => import('./doomvault/index'),
+  },
 ];
