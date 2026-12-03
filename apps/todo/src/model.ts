@@ -1,0 +1,71 @@
+import { COMPLETED_STAYS_MS } from './config';
+
+export interface Section {
+  id: string;
+  title: string;
+  color: string;
+  order: number;
+}
+
+export interface Item {
+  id: string;
+  sectionId: string;
+  text: string;
+  order: number;
+  done: boolean;
+  /** Milliseconds since epoch, or null while the item is open. */
+  completedAt: number | null;
+}
+
+/**
+ * Splits a section's items into what's on the board (open items, plus items completed in the last
+ * 24 hours, which keep their place) and the collapsed completed list (newest first).
+ */
+export function partitionItems(items: Item[], now: number): { board: Item[]; completed: Item[] } {
+  const board: Item[] = [];
+  const completed: Item[] = [];
+  for (const item of items) {
+    if (item.done && item.completedAt !== null && now - item.completedAt >= COMPLETED_STAYS_MS) {
+      completed.push(item);
+    } else {
+      board.push(item);
+    }
+  }
+  board.sort((a, b) => a.order - b.order);
+  completed.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+  return { board, completed };
+}
+
+/** The earliest time at which an item on the board will move to the completed list, if any. */
+export function nextMoveOff(items: Item[], now: number): number | null {
+  let next: number | null = null;
+  for (const item of items) {
+    if (!item.done || item.completedAt === null) continue;
+    const at = item.completedAt + COMPLETED_STAYS_MS;
+    if (at > now && (next === null || at < next)) next = at;
+  }
+  return next;
+}
+
+/**
+ * The order value for an item dropped at `to` in `list` (the board, sorted, including the moved item
+ * at its old index `from`). Returns null if the neighbours' orders are too close and the section
+ * needs renumbering.
+ */
+export function orderForMove(list: Item[], from: number, to: number): number | null {
+  const without = list.filter((_, i) => i !== from);
+  const before = without[to - 1];
+  const after = without[to];
+  let value: number;
+  if (!before && !after) value = 0;
+  else if (!before) value = after.order - 1;
+  else if (!after) value = before.order + 1;
+  else value = (before.order + after.order) / 2;
+  if ((before && value <= before.order) || (after && value >= after.order)) return null;
+  return value;
+}
+
+/** Order value for a new item at the bottom of a section. */
+export function orderForNew(items: Item[]): number {
+  return items.reduce((max, item) => Math.max(max, item.order), 0) + 1;
+}

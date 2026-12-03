@@ -1,0 +1,10 @@
+{
+  "name": "todo",
+  "type": "hosting",
+  "domain": "todo.trom.dev",
+  "hostingSite": "trom-todo",
+  "firestore": {
+    "prod": "todo",
+    "preview": "todo-preview"
+  }
+}

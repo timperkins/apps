@@ -1,0 +1,64 @@
+// Checks firestore.rules against the emulator. Run with `npm run test:rules` (needs Java).
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+
+let env: RulesTestEnvironment;
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-todo',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+afterAll(() => env.cleanup());
+beforeEach(() => env.clearFirestore());
+
+function as(email: string, opts: { verified?: boolean; provider?: string } = {}) {
+  return env
+    .authenticatedContext(email, {
+      email,
+      email_verified: opts.verified ?? true,
+      firebase: { sign_in_provider: opts.provider ?? 'google.com' },
+    })
+    .firestore();
+}
+
+const item = { sectionId: 's1', text: 'Milk', order: 1, done: false, completedAt: null };
+
+describe('firestore.rules', () => {
+  it('lets Tim and Penny read and write', async () => {
+    for (const email of ['tjp503@gmail.com', 'Penny.Perkins19@gmail.com']) {
+      const db = as(email);
+      await assertSucceeds(setDoc(doc(db, 'sections/s1'), { title: 'Groceries', color: '#e4572e', order: 1 }));
+      await assertSucceeds(setDoc(doc(db, 'items/i1'), item));
+      await assertSucceeds(updateDoc(doc(db, 'items/i1'), { done: true }));
+      await assertSucceeds(getDoc(doc(db, 'items/i1')));
+      await assertSucceeds(deleteDoc(doc(db, 'items/i1')));
+    }
+  });
+
+  it('blocks everyone else', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'items/i1'), item));
+    const outsiders = [
+      as('someone@gmail.com'),
+      as('tjp503@gmail.com', { verified: false }),
+      as('tjp503@gmail.com', { provider: 'password' }),
+      env.unauthenticatedContext().firestore(),
+    ];
+    for (const db of outsiders) {
+      await assertFails(getDoc(doc(db, 'items/i1')));
+      await assertFails(setDoc(doc(db, 'items/i2'), item));
+      await assertFails(deleteDoc(doc(db, 'items/i1')));
+    }
+  });
+
+  it('rejects malformed documents and other collections', async () => {
+    const db = as('tjp503@gmail.com');
+    await assertFails(setDoc(doc(db, 'items/i1'), { ...item, text: '' }));
+    await assertFails(setDoc(doc(db, 'items/i1'), { ...item, done: 'yes' }));
+    await assertFails(setDoc(doc(db, 'sections/s1'), { title: 'x', order: 1 }));
+    await assertFails(setDoc(doc(db, 'other/x'), { a: 1 }));
+  });
+});

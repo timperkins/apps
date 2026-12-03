@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Rules for the "todo" databases. Only these two Google accounts can read or write anything.
+// src/config.ts has the same list for the UI; keep them in sync.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['tjp503@gmail.com', 'penny.perkins19@gmail.com'];
+    }
+
+    function validSection(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 80
+        && d.color is string && d.color.size() <= 20
+        && d.order is number;
+    }
+
+    function validItem(d) {
+      return d.sectionId is string && d.sectionId.size() <= 64
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 500
+        && d.order is number
+        && d.done is bool;
+    }
+
+    match /sections/{id} {
+      allow read, delete: if allowed();
+      allow create, update: if allowed() && validSection(request.resource.data);
+    }
+
+    match /items/{id} {
+      allow read, delete: if allowed();
+      allow create, update: if allowed() && validItem(request.resource.data);
+    }
+  }
+}
