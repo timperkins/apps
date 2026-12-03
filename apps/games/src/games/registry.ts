@@ -564,4 +564,23 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./skystitch/index'),
   },
+  {
+    id: 'breezy-isle',
+    title: 'Breezy Isle',
+    tagline: 'A chill tiny island builder: paint land, plant trees, build houses and lighthouses, and watch your islanders wander.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#56c6ea"/>
+      <path d="M60 30L104 52L60 74L16 52Z" fill="#fff" opacity=".6"/>
+      <path d="M60 32L100 52L60 72L20 52Z" fill="#f3dc9a"/><path d="M20 52L60 72V77L20 57Z" fill="#d9b56c"/><path d="M100 52L60 72V77L100 57Z" fill="#c39c55"/>
+      <path d="M60 36L88 50L60 64L32 50Z" fill="#79cf5b"/>
+      <path d="M44 50l8-4 8 4v-8l-8-6-8 6z" fill="#fff4e0" stroke="#2b3a55" stroke-width="1"/><path d="M42 43l10-9 10 9-10 3z" fill="#e9566b" stroke="#2b3a55" stroke-width="1"/>
+      <g stroke="#2b3a55" stroke-width=".8"><rect x="70" y="42" width="2.4" height="8" fill="#8a5a32"/><circle cx="71" cy="38" r="5" fill="#5cc04c"/><circle cx="67" cy="41" r="3.6" fill="#4fb648"/><circle cx="75" cy="41" r="3.6" fill="#4fb648"/></g>
+      <g stroke="#2b3a55" stroke-width=".8"><path d="M86 56l2-24h4l2 24z" fill="#fff"/><path d="M86.6 49h6.8M87.3 41h5.4" stroke="#e9566b" stroke-width="3"/><rect x="87.5" y="27" width="5" height="5" fill="#fff3a0"/><path d="M86.5 27l3.5-4 3.5 4z" fill="#e9566b"/></g>
+      <g fill="#ff6fa3"><circle cx="56" cy="58" r="1.6"/><circle cx="60" cy="60" r="1.6"/><circle cx="64" cy="57" r="1.6"/></g>
+      <g transform="translate(20 66)"><path d="M-8 0h16q-2 4-8 4t-8-4z" fill="#ffd23f" stroke="#2b3a55" stroke-width=".8"/><path d="M0 0v-12" stroke="#7a4a22" stroke-width="1.2"/><path d="M.6-11q6 5 5 10H.6z" fill="#fff"/></g>
+      <path d="M14 18q3-3 6 0q3-3 6 0M96 12q3-3 6 0q3-3 6 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <text x="60" y="16" font-size="13" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a8fb8" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">BREEZY ISLE</text>
+    </svg>`,
+    load: () => import('./breezy-isle/index'),
+  },
 ];

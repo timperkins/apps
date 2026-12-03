@@ -350,3 +350,14 @@ A calm stargazing puzzle (original code and art, all drawn in code). Code in `sr
 - Tap a star and then another to join them, or drag from star to star. Right lines glow gold and chime a little higher each time; wrong lines just wobble and fade. No timer, no lives.
 - 12 pictures from easy to harder (house, kite, crown, fish, cat, turtle, rocket, teacup, sailboat, bunny, owl, whale), each with a few extra stars that aren't part of it. The sky map in the corner shows the shape to copy; 💡 shows one missing line.
 - Found pictures are saved in `skystitch-found-v1`; each finished picture is counted as a win in `src/stats.ts`.
+
+## Breezy Isle
+
+A chill tiny island builder (original code and art, all drawn in code). Code in `src/games/breezy-isle/`; the rules and wishes are in `world.ts`, the drawing in `render.ts`.
+
+- Pick a tool at the bottom and tap or drag on the island: grass, sand, path and water tiles, trees, pines, palms, flowers, bushes, rocks, houses, windmills, lighthouses, campfires and boats (boats go on water; anything else placed in the sea makes land first). 🧹 clears.
+- Every house adds an islander who wanders around (they like paths) and sometimes shows a heart. Seagulls, jumping fish, a windmill that turns, chimney smoke and bobbing boats keep it lively.
+- 🌙/☀️ switches day and night (lit windows, a lighthouse beam, glowing campfires). 🎲 makes a surprise island, 🌱 a fresh one, ↩️ undoes (also Ctrl+Z). The camera zooms out as the island grows.
+- No way to lose. 10 optional "wishes" (⭐) give a chime and confetti; finishing all of them records a win in `src/stats.ts`.
+- Saves in localStorage (`breezy-isle-v1`). Keys: 1–0 pick tools, N day/night, Esc back.
+
