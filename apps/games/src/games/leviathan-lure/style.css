@@ -1,0 +1,113 @@
+.ll { position: absolute; inset: 0; overflow: hidden; background: #062040; color: #fff; font-family: ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.ll [hidden] { display: none !important; }
+:where(.ll) button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; border: 0; }
+.ll-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+/* ---------- HUD ---------- */
+.ll-hud { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; z-index: 3; pointer-events: none; }
+.ll-hud > * { pointer-events: auto; }
+.ll-icon { background: rgba(4, 20, 44, .72); border-radius: 12px; height: 40px; min-width: 40px; font-size: 17px; font-weight: 900; }
+.ll-icon:hover { background: rgba(20, 70, 130, .9); }
+.ll-depth { flex: 1; font-size: 15px; text-shadow: 0 2px 0 rgba(0,0,0,.5); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.ll-depth b { font-size: 22px; font-weight: 1000; }
+.ll-depth span { opacity: .8; font-weight: 700; }
+.ll-pill { background: rgba(4, 20, 44, .72); border-radius: 12px; padding: 0 12px; height: 40px; line-height: 40px; font-weight: 900; white-space: nowrap; }
+.ll-coins { color: #ffe066; }
+
+.ll-meter { position: absolute; right: 10px; top: 64px; bottom: 120px; width: 12px; border-radius: 6px; overflow: visible; z-index: 2; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.ll-meter-zones { position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: 6px; overflow: hidden; }
+.ll-meter-zones i { display: block; }
+.ll-meter-max { position: absolute; left: -5px; right: -5px; height: 3px; background: #ff6a5a; border-radius: 2px; }
+.ll-meter-hook { position: absolute; left: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #ffe066; border: 3px solid #0a1a30; }
+
+.ll-reel { position: absolute; right: 30px; bottom: max(26px, env(safe-area-inset-bottom)); z-index: 3; background: linear-gradient(#ffe066, #ffb02a); color: #3a2000 !important;
+  font-weight: 1000; font-size: 18px; padding: 14px 20px; border-radius: 18px; box-shadow: 0 5px 0 #a8641a, 0 8px 20px rgba(0,0,0,.4); }
+.ll-reel:active { transform: translateY(3px); box-shadow: 0 2px 0 #a8641a; }
+
+/* ---------- monster fight ---------- */
+.ll-fight { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(22px, env(safe-area-inset-bottom)); width: min(520px, calc(100% - 40px)); z-index: 3;
+  background: rgba(4, 12, 30, .82); border: 3px solid #ff5a8a; border-radius: 18px; padding: 10px 14px 12px; box-sizing: border-box; pointer-events: none;
+  animation: ll-pulse .5s ease-in-out infinite alternate; }
+@keyframes ll-pulse { to { border-color: #ffe066; } }
+.ll-fight-name { font-weight: 1000; font-size: 17px; text-align: center; margin-bottom: 8px; color: #ffe066; }
+.ll-bar { position: relative; height: 26px; border-radius: 13px; background: linear-gradient(90deg, #3a6aff 0%, #3a3a5a 30%, #3a3a5a 70%, #ff3a3a 100%); overflow: hidden; }
+.ll-zone { position: absolute; top: 0; bottom: 0; background: rgba(80, 255, 120, .75); border-left: 2px solid #fff; border-right: 2px solid #fff; }
+.ll-needle { position: absolute; top: -2px; bottom: -2px; width: 8px; margin-left: -4px; background: #fff; border-radius: 4px; box-shadow: 0 0 8px #fff; }
+.ll-needle.bad { background: #ff5a5a; box-shadow: 0 0 10px #ff5a5a; }
+.ll-prog { height: 12px; border-radius: 6px; background: rgba(255,255,255,.18); margin-top: 8px; overflow: hidden; }
+.ll-prog i { display: block; height: 100%; background: linear-gradient(90deg, #ffe066, #ff8a3a); border-radius: 6px; }
+.ll-fight-tip { font-size: 12px; text-align: center; opacity: .8; margin-top: 6px; }
+
+/* ---------- banner & flash ---------- */
+.ll-banner { position: absolute; left: 0; right: 0; top: 26%; text-align: center; z-index: 2; pointer-events: none; opacity: 0; }
+.ll-banner b { display: block; padding: 0 16px; font-size: clamp(24px, 6.5vw, 56px); font-weight: 1000; letter-spacing: 1px; color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,.5), 0 0 30px rgba(120,220,255,.7); }
+.ll-banner small { display: block; font-size: 18px; font-weight: 800; color: #bfe8ff; margin-top: 4px; }
+.ll-banner.show { animation: ll-banner 2.4s ease-out forwards; }
+@keyframes ll-banner { 0% { opacity: 0; transform: scale(1.6); } 12% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+.ll-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2; }
+.ll-flash.go { animation: ll-flash .45s ease-out; }
+@keyframes ll-flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* ---------- panels ---------- */
+.ll-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px)); max-height: calc(100% - 80px); overflow-y: auto;
+  z-index: 4; background: rgba(6, 26, 56, .9); border: 3px solid rgba(160, 220, 255, .45); border-radius: 22px; padding: 16px 18px 18px; box-sizing: border-box;
+  box-shadow: 0 10px 40px rgba(0,0,0,.5); backdrop-filter: blur(4px); touch-action: pan-y; animation: ll-pop .25s ease-out; }
+@keyframes ll-pop { from { transform: translate(-50%, -46%) scale(.94); opacity: 0; } }
+.ll-harbor { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-height: calc(100% - 70px); animation: none; }
+.ll-title { margin: 0; text-align: center; font-size: clamp(34px, 9vw, 52px); font-weight: 1000; letter-spacing: 3px; line-height: .95;
+  background: linear-gradient(#bff4ff, #3ac8ff 60%, #1a6ad8); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 #031026); }
+.ll-title span { display: block; font-size: .62em; letter-spacing: 10px; background: linear-gradient(#ffe9a0, #ff8a3a); -webkit-background-clip: text; background-clip: text; }
+.ll-sub { text-align: center; margin: 8px 0; opacity: .9; font-size: 15px; line-height: 1.35; }
+.ll-stats { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.ll-stats span { background: rgba(255,255,255,.1); border-radius: 10px; padding: 4px 10px; font-weight: 800; font-size: 14px; }
+.ll-cast { display: block; width: 100%; margin: 6px 0 12px; padding: 14px; border-radius: 16px; font-size: 22px; font-weight: 1000; letter-spacing: 1px;
+  background: linear-gradient(#5affb0, #1ab878); color: #032a1a !important; box-shadow: 0 5px 0 #0a7a4a, 0 8px 20px rgba(0,0,0,.35); animation: ll-glow 1.2s ease-in-out infinite alternate; }
+@keyframes ll-glow { to { filter: brightness(1.12); } }
+.ll-cast:active { transform: translateY(3px); box-shadow: 0 2px 0 #0a7a4a; }
+.ll-ups { display: grid; gap: 8px; }
+.ll-up { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.07); border-radius: 14px; padding: 8px 10px; }
+.ll-up.ll-bought { animation: ll-bought .6s ease-out; }
+@keyframes ll-bought { 0% { background: rgba(255,230,100,.6); transform: scale(1.04); } }
+.ll-up-icon { font-size: 26px; width: 34px; text-align: center; }
+.ll-up-info { flex: 1; min-width: 0; }
+.ll-up-info b { display: block; font-size: 15px; }
+.ll-up-info small { display: block; font-size: 13px; opacity: .85; }
+.ll-up-info em { color: #7affd8; font-style: normal; font-weight: 800; }
+.ll-pips { display: flex; gap: 3px; margin-top: 4px; }
+.ll-pips i { width: 14px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.2); }
+.ll-pips i.on { background: #ffe066; }
+.ll-buy { min-width: 92px; padding: 10px 8px; border-radius: 12px; font-weight: 1000; background: #ffe066; color: #3a2000 !important; box-shadow: 0 3px 0 #a8741a; }
+.ll-buy:disabled { background: rgba(255,255,255,.15); color: rgba(255,255,255,.55) !important; box-shadow: none; cursor: default; }
+.ll-row { display: flex; gap: 8px; margin-top: 10px; }
+.ll-btn { flex: 1; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.12); font-weight: 900; font-size: 15px; }
+.ll-btn:hover { background: rgba(255,255,255,.22); }
+
+.ll-log-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ll-log-head h2 { margin: 0; font-size: 24px; }
+.ll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.ll-cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 12px; background: rgba(255,255,255,.07); }
+.ll-cell.giant { background: rgba(255, 90, 138, .18); }
+.ll-cell.hazard { background: rgba(255, 140, 220, .1); }
+.ll-cell span { font-size: 11px; font-weight: 800; text-align: center; line-height: 1.1; }
+.ll-cell em { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 11px; font-weight: 900; color: #ffe066; }
+.ll-detail { margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.25); font-size: 14px; line-height: 1.45; min-height: 44px; }
+.ll-help ul { margin: 0; padding-left: 4px; list-style: none; display: grid; gap: 8px; font-size: 15px; line-height: 1.35; }
+
+.ll-report h2 { text-align: center; margin: 0; font-size: 28px; }
+.ll-catch { display: grid; gap: 4px; margin: 10px 0; }
+.ll-catch-row { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.07); border-radius: 12px; padding: 2px 10px 2px 4px; animation: ll-pop .3s ease-out backwards; }
+.ll-catch-row span { flex: 1; font-weight: 800; }
+.ll-catch-row em { color: #ffe066; font-style: normal; font-size: 12px; font-weight: 1000; }
+.ll-catch-row b { color: #ffe066; }
+.ll-total { text-align: center; font-size: 30px; font-weight: 1000; color: #ffe066; margin: 8px 0; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.ll-total small { font-size: 13px; opacity: .8; }
+
+.ll-win { text-align: center; border-color: #ff5aa8; }
+.ll-crown { font-size: 56px; animation: ll-bounce .8s ease-in-out infinite alternate; }
+@keyframes ll-bounce { to { transform: translateY(-10px) rotate(6deg); } }
+.ll-win-art { display: flex; justify-content: center; }
+
+@media (hover: hover) and (pointer: fine) { .ll-reel { right: 40px; } }
+@media (min-width: 700px) { .ll-harbor { width: min(720px, calc(100% - 24px)); } .ll-harbor .ll-ups { grid-template-columns: 1fr 1fr; } }
+@media (max-height: 760px) { .ll-harbor .ll-title { font-size: 34px; } .ll-harbor .ll-sub { display: none; } .ll-harbor .ll-up { padding: 5px 8px; } }
