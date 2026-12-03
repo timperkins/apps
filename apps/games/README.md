@@ -383,3 +383,13 @@ A chill cat café (original code, art and sounds, all drawn in code). Code in `s
 - Tap a cat to pet it (hearts, purring, a coin now and then). Cats wander, nap, groom, visit customers, and use the cat tree, window cushion, beds, yarn basket, fish tank and record player once you buy them.
 - Shop: 8 cats to adopt, 7 drinks, 13 decorations, up to 5 tables, a Tip Jar, a Barista Cat who serves by itself (and a Speedy Whisk upgrade), and 5 wallpapers. A slow day and night cycle runs in the window; lamps and lights glow at night.
 - Saves in `purrista-save-v1`; profiles get "Coins earned" and "Cats adopted".
+
+## Fold & Float
+
+A chill paper boat game (original code, art and sounds). Code in `src/games/fold-and-float/`.
+
+- Drift down an endless winding river. Steer with ← → / A D, or hold and drag. Glimmers within reach float to the boat, so near misses still count.
+- Collect ✨ glimmers (1), 🌸 lily flowers (3) and golden paper cranes (10). Ride the white arrows for a speed boost.
+- Nothing can sink you: bumping a rock or log spins the boat and spills up to 3 glimmers, which float ahead so you can catch them again. End the trip whenever you like with 🏁.
+- Five places loop forever, each about 30 seconds: Willow Meadow, Maple Woods (falling leaves), Blossom Canyon (petals), Firefly Night and Snowy Pines. Ducks paddle away, frogs hop off their lily pads and fish jump.
+- Glimmers saved across trips unlock 8 boat colors and 3 passengers. Saved in `fold-and-float-v1`; profiles get "Farthest trip (m)", "Glimmers collected" and "Trips".
