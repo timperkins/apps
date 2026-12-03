@@ -11,7 +11,9 @@ export function ItemRow({ item, sortable = true }: { item: Item; sortable?: bool
     disabled: !sortable || editing,
   });
 
-  const style = { transform: CSS.Translate.toString(transform), transition };
+  // While dragging, the tile lifts off the card: a little bigger and tilted.
+  const lift = isDragging ? ' scale(1.04) rotate(-1.5deg)' : '';
+  const style = { transform: (CSS.Translate.toString(transform) ?? '') + lift, transition };
 
   return (
     <li

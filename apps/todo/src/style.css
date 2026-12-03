@@ -1,10 +1,12 @@
+/* Tactile, layered look: raised cards and tiles with a solid "edge" underneath, buttons that press
+   in, and items that lift while dragged. All CSS, so it stays fast on a phone. */
 :root {
-  --bg: #f4f1ea;
-  --ink: #1f2328;
+  --ink: #23262b;
   --muted: #6b6f76;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --edge: rgb(0 0 0 / 0.18);
+  font-family: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
-  background: var(--bg);
+  background: #efe9dd;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -15,6 +17,11 @@
 body {
   margin: 0;
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 20% -10%, #fff8ea 0%, transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, #e7eefc 0%, transparent 55%),
+    #efe9dd;
+  background-attachment: fixed;
 }
 
 button {
@@ -24,6 +31,7 @@ button {
   border: none;
   background: none;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 input {
@@ -35,22 +43,27 @@ input {
 .app {
   max-width: 1400px;
   margin: 0 auto;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
+  padding: max(14px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom));
 }
 
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 4px 12px;
+  padding: 4px 4px 16px;
 }
 
 .top h1 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #3b3f46;
+  text-shadow:
+    0 1px 0 white,
+    0 2px 0 #d9d0bd,
+    0 3px 0 #cdc2ab,
+    0 5px 6px rgb(0 0 0 / 0.18);
 }
 
 .link {
@@ -62,26 +75,34 @@ input {
 }
 
 .avatar {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
+  box-shadow: 0 2px 0 var(--edge);
 }
 
 .gate {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   padding: 80px 16px;
   text-align: center;
 }
 
 .primary {
-  background: var(--ink);
+  background: linear-gradient(#3b3f46, #23262b);
   color: white;
   border-radius: 999px;
-  padding: 12px 22px;
-  font-weight: 600;
+  padding: 13px 24px;
+  font-weight: 700;
+  box-shadow: 0 5px 0 #0d0e10, 0 10px 18px rgb(0 0 0 / 0.25);
+  transition: transform 80ms, box-shadow 80ms;
+}
+
+.primary:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #0d0e10, 0 3px 6px rgb(0 0 0 / 0.25);
 }
 
 .error {
@@ -100,7 +121,7 @@ input {
 /* Board: one column on phones, side-by-side columns on wider screens. */
 .board {
   display: grid;
-  gap: 12px;
+  gap: 22px;
   grid-template-columns: 1fr;
   align-items: start;
 }
@@ -111,49 +132,72 @@ input {
   }
 }
 
+/* A section is a raised slab of its colour, lit from above, with a darker edge below. */
 .section {
-  border-radius: 14px;
-  padding: 10px 10px 6px;
+  --c: #5c6770;
+  --c-light: color-mix(in srgb, var(--c) 78%, white);
+  --c-dark: color-mix(in srgb, var(--c) 62%, black);
+  position: relative;
+  border-radius: 18px;
+  padding: 12px 12px 8px;
   color: white;
+  background: linear-gradient(170deg, var(--c-light), var(--c) 55%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -2px 0 rgb(0 0 0 / 0.08),
+    0 7px 0 var(--c-dark),
+    0 14px 24px rgb(0 0 0 / 0.18),
+    0 22px 40px -12px color-mix(in srgb, var(--c) 60%, transparent);
+  margin-bottom: 7px;
 }
 
 .section-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 4px 8px;
+  padding: 2px 4px 10px;
 }
 
 .section-head h2 {
   flex: 1;
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  text-shadow: 0 1px 1px rgb(0 0 0 / 0.12);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-shadow:
+    0 1px 0 var(--c-dark),
+    0 2px 0 var(--c-dark),
+    0 3px 4px rgb(0 0 0 / 0.25);
   cursor: text;
 }
 
 .section-title-input {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 18px;
   border: none;
-  border-radius: 8px;
-  padding: 4px 8px;
+  border-radius: 10px;
+  padding: 6px 10px;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.2);
+  outline: none;
 }
 
 .icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   font-size: 18px;
   line-height: 1;
   flex: none;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 3px 0 var(--c-dark);
+  transition: transform 80ms, box-shadow 80ms;
 }
 
-.icon:hover {
-  background: rgb(255 255 255 / 0.18);
+.icon:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 0 var(--c-dark);
 }
 
 .section-settings {
@@ -161,33 +205,41 @@ input {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 4px 10px;
+  gap: 10px;
+  padding: 0 4px 12px;
 }
 
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .swatch {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 2px solid rgb(255 255 255 / 0.7);
+  border: 2px solid rgb(255 255 255 / 0.8);
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 2px 0 rgb(0 0 0 / 0.25);
 }
 
 .swatch.selected {
   border-color: white;
-  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 3px rgb(0 0 0 / 0.3);
 }
 
 .danger {
   font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.2);
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.22);
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.3);
+}
+
+.danger:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.3);
 }
 
 .items {
@@ -196,18 +248,23 @@ input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
+/* Each item is a white tile sitting on the card. */
 .item {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.94);
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: linear-gradient(#ffffff, #f6f4ef);
   color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 white,
+    0 3px 0 var(--c-dark),
+    0 5px 8px rgb(0 0 0 / 0.12);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -215,10 +272,20 @@ input {
   position: relative;
 }
 
+.item.done {
+  background: linear-gradient(#f3f1ec, #ebe8e1);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.08),
+    0 1px 0 var(--c-dark);
+  transform: translateY(2px);
+}
+
 .item.dragging {
-  z-index: 2;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 0.25);
-  transform-origin: center;
+  z-index: 3;
+  box-shadow:
+    inset 0 1px 0 white,
+    0 3px 0 var(--c-dark),
+    0 18px 30px rgb(0 0 0 / 0.3);
 }
 
 /* A square checkbox with a 44px tap target around it. */
@@ -232,24 +299,36 @@ input {
 }
 
 .box {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  border: 2px solid #6b6f76;
-  background: white;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 2px solid #8a8f96;
+  background: linear-gradient(#ffffff, #eceae4);
   display: grid;
   place-items: center;
   color: white;
+  box-shadow: 0 3px 0 #8a8f96;
+  transform: translateY(-1px);
+  transition: transform 90ms, box-shadow 90ms, background 90ms;
+}
+
+.check:active .box {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #8a8f96;
 }
 
 .box svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.25));
 }
 
+/* Checked: pressed down into the tile and filled green. */
 .item.done .box {
-  background: #34a853;
-  border-color: #34a853;
+  background: linear-gradient(#3cc063, #2f9e50);
+  border-color: #2a8c47;
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.25);
+  transform: translateY(2px);
 }
 
 .text {
@@ -262,6 +341,7 @@ input {
 
 .item.done .text {
   text-decoration: line-through;
+  text-decoration-thickness: 2px;
   color: var(--muted);
 }
 
@@ -277,21 +357,24 @@ input {
 .delete {
   color: var(--muted);
   font-size: 22px;
+  background: none;
+  box-shadow: none;
 }
 
+/* The add field is a slot cut into the card. */
 .add-item {
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
-.add-item input,
-.add-section input {
+.add-item input {
   width: 100%;
   border: none;
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: rgb(255 255 255 / 0.25);
+  border-radius: 12px;
+  padding: 11px 12px;
+  background: rgb(0 0 0 / 0.16);
   color: white;
   outline: none;
+  box-shadow: inset 0 3px 5px rgb(0 0 0 / 0.22), 0 1px 0 rgb(255 255 255 / 0.25);
 }
 
 .add-item input::placeholder {
@@ -299,7 +382,7 @@ input {
 }
 
 .add-item input:focus {
-  background: rgb(255 255 255 / 0.94);
+  background: white;
   color: var(--ink);
 }
 
@@ -309,41 +392,62 @@ input {
 
 .completed-toggle {
   display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 8px;
+  margin: 10px auto 4px;
+  padding: 7px 16px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
-  color: rgb(255 255 255 / 0.9);
-  border-radius: 8px;
+  color: white;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.18);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 3px 0 var(--c-dark);
+  transition: transform 80ms, box-shadow 80ms;
+}
+
+.completed-toggle:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 0 var(--c-dark);
 }
 
 .completed-toggle:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
 .items.completed {
-  padding-bottom: 6px;
+  padding: 4px 0 8px;
 }
 
 .items.completed .item {
-  background: rgb(255 255 255 / 0.7);
+  opacity: 0.85;
 }
 
 .add-section .ghost {
   width: 100%;
-  padding: 14px;
-  border-radius: 14px;
-  border: 2px dashed #c9c3b5;
+  padding: 16px;
+  border-radius: 18px;
+  font-weight: 700;
   color: var(--muted);
-  font-weight: 600;
+  background: linear-gradient(#fbf8f1, #efe9dd);
+  box-shadow:
+    inset 0 1px 0 white,
+    0 6px 0 #d3cab8,
+    0 12px 20px rgb(0 0 0 / 0.1);
+  transition: transform 80ms, box-shadow 80ms;
+}
+
+.add-section .ghost:active {
+  transform: translateY(5px);
+  box-shadow: inset 0 1px 0 white, 0 1px 0 #d3cab8;
 }
 
 .add-section input {
+  width: 100%;
+  border: none;
+  border-radius: 14px;
+  padding: 14px 16px;
   background: white;
   color: var(--ink);
-  border: 2px solid #c9c3b5;
-  padding: 12px 14px;
+  outline: none;
+  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.15), 0 1px 0 white;
 }
