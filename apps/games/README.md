@@ -342,3 +342,14 @@ An isometric, cartoon cookie clicker from Tim's handwritten page (original code 
 - **Producers** (cookies per second / first cost, from the page): C. Finger 1 / 5, C. Grandma 5 / 25, C. Cow 20 / 100, C. Mine 105 / 705, C. Farm 300 / 1,095, C. Planet 700 / 3,560, C. Rocket 1,400 / 9,900, C. Time Machine 7,600 / 11,400, C. A.I. 9,810 / 15,665. Every one you buy makes the next one cost 5% more, compounding. Buy ×1, ×10 or ×100.
 - **64 upgrades** (the page asked for 100 or fewer, at least 3 levels of each): 6 per producer (Finger ones make all clicks and fingers give 3x cookies; the others double that producer), unlocked at 1, 5, 15, 30, 50 and 80 owned; 5 click upgrades (clicks also give a % of cookies per second), unlocked by clicking; and 5 recipes (everything makes 10–30% more), unlocked by cookies baked. Each line shows its next level only after the one before is bought.
 - Saves in localStorage under `cookies-cookies-save-v1` every 5 seconds. Profiles get the stat "Most cookies baked". ☰ shows stats and Start over.
+
+## Breezy Isle
+
+A chill tiny island builder (original code and art, all drawn in code). Code in `src/games/breezy-isle/`; the rules and wishes are in `world.ts`, the drawing in `render.ts`.
+
+- Pick a tool at the bottom and tap or drag on the island: grass, sand, path and water tiles, trees, pines, palms, flowers, bushes, rocks, houses, windmills, lighthouses, campfires and boats (boats go on water; anything else placed in the sea makes land first). 🧹 clears.
+- Every house adds an islander who wanders around (they like paths) and sometimes shows a heart. Seagulls, jumping fish, a windmill that turns, chimney smoke and bobbing boats keep it lively.
+- 🌙/☀️ switches day and night (lit windows, a lighthouse beam, glowing campfires). 🎲 makes a surprise island, 🌱 a fresh one, ↩️ undoes (also Ctrl+Z). The camera zooms out as the island grows.
+- No way to lose. 10 optional "wishes" (⭐) give a chime and confetti; finishing all of them records a win in `src/stats.ts`.
+- Saves in localStorage (`breezy-isle-v1`). Keys: 1–0 pick tools, N day/night, Esc back.
+
