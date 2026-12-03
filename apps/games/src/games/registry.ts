@@ -609,6 +609,26 @@ export const GAMES: GameEntry[] = [
     load: () => import('./breezy-isle/index'),
   },
   {
+    id: 'puttpocalypse',
+    title: 'Puttpocalypse',
+    tagline: '18 holes of total mini golf chaos: portals, windmills, bumpers, sliding blocks, boost pads, black holes and lava.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#0b1240"/>
+      <g fill="#fff"><circle cx="8" cy="10" r="1"/><circle cx="112" cy="8" r="1.2"/><circle cx="100" cy="70" r="1"/><circle cx="14" cy="66" r=".9"/></g>
+      <rect x="16" y="20" width="88" height="56" rx="6" fill="#52b847" stroke="#7a4f33" stroke-width="4"/>
+      <rect x="18" y="32" width="84" height="10" fill="#48a83e"/><rect x="18" y="52" width="84" height="10" fill="#48a83e"/>
+      <rect x="62" y="56" width="40" height="18" fill="#e8400f"/><circle cx="74" cy="64" r="3" fill="#ffd23a"/>
+      <circle cx="34" cy="62" r="6" fill="#38b6ff"/><circle cx="34" cy="62" r="3" fill="#000"/>
+      <circle cx="84" cy="34" r="6" fill="#38b6ff"/><circle cx="84" cy="34" r="3" fill="#000"/>
+      <g transform="translate(58 44) rotate(20)" stroke-linecap="round"><path d="M-14 0H14M0-14V14" stroke="#e8eef5" stroke-width="5"/><path d="M5 0H14M0 5V14" stroke="#ff3b5c" stroke-width="2.5"/><circle r="3.5" fill="#ffd23a"/></g>
+      <circle cx="36" cy="38" r="5" fill="#ff6bd0" stroke="#ffe0f2" stroke-width="1.5"/>
+      <circle cx="96" cy="44" r="4" fill="#0d0a10"/><path d="M96 44V28" stroke="#eee" stroke-width="1.5"/><path d="M96 28h9l-2 3 2 3h-9z" fill="#ff3b5c"/>
+      <circle cx="26" cy="46" r="3.2" fill="#fff"/><path d="M29 45l20-6" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2"/>
+      <text x="60" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a0a40" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PUTTPOCALYPSE</text>
+    </svg>`,
+    load: () => import('./puttpocalypse/index'),
+  },
+  {
     id: 'nova-blitz',
     title: 'Nova Blitz',
     tagline: 'Pick a starfighter and blast through the galaxy: power-ups, wingmen, nova bombs and giant bosses.',
@@ -626,5 +646,30 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="76" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="url(#nbT)" stroke="#1a0a2a" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="2">NOVA BLITZ</text>
     </svg>`,
     load: () => import('./nova-blitz/index'),
+  },
+  {
+    id: 'purrista',
+    title: 'Purrista',
+    tagline: 'Run a chill cat café: serve cozy drinks to critter customers, pet your cats, adopt new ones and decorate.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#fbe9cf"/>
+      <g fill="#f5dcb8"><rect x="4" width="10" height="56"/><rect x="26" width="10" height="56"/><rect x="48" width="10" height="56"/><rect x="70" width="10" height="56"/><rect x="92" width="10" height="56"/></g>
+      <rect x="60" y="8" width="42" height="30" fill="#8fd8ff" stroke="#fff" stroke-width="3"/>
+      <rect y="56" width="120" height="24" fill="#d9a46a"/>
+      <rect x="-2" y="40" width="40" height="40" fill="#b9825a" stroke="#4a2e2a" stroke-width="1.5"/><rect x="-2" y="38" width="42" height="4" rx="2" fill="#fff4e6" stroke="#4a2e2a" stroke-width="1.5"/>
+      <g stroke="#4a2e2a" stroke-width="1.5"><rect x="8" y="24" width="20" height="14" rx="3" fill="#c8ccd6"/><rect x="11" y="27" width="14" height="4" rx="1" fill="#ff8fa8"/></g>
+      <g transform="translate(86 70)" stroke="#4a2e2a" stroke-width="1.5">
+        <path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke-width="5"/><path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke="#f5a54a" stroke-width="2.6"/>
+        <ellipse cy="-9" rx="8" ry="10" fill="#f5a54a"/>
+        <path d="M-6 -24l-1 -8 5 4zM6 -24l1 -8 -5 4z" fill="#f5a54a"/>
+        <ellipse cy="-21" rx="8" ry="7" fill="#f5a54a"/>
+        <path d="M-4.5 -21a1.6 1.6 0 0 1 3 0M1.5 -21a1.6 1.6 0 0 1 3 0" fill="none" stroke-width="1.2"/>
+      </g>
+      <g transform="translate(58 66)" stroke="#4a2e2a" stroke-width="1.4"><path d="M7 -4a4 4 0 0 1 0 8" fill="none" stroke-width="3"/><rect x="-7" y="-7" width="14" height="13" rx="3" fill="#fff"/><ellipse cy="-6.5" rx="6" ry="2" fill="#6b3e22"/></g>
+      <path d="M58 52q-2 -4 0 -8M62 52q2 -4 0 -8" stroke="#fff" stroke-width="1.5" fill="none"/>
+      <path d="M100 42c-4-3-2-7 1-5 3-2 5 2 1 5z" fill="#ff6b8a" stroke="#4a2e2a" stroke-width="1"/>
+      <text x="80" y="54" font-size="13" font-weight="900" text-anchor="middle" fill="#ff8fa8" stroke="#4a2e2a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PURRISTA</text>
+    </svg>`,
+    load: () => import('./purrista/index'),
   },
 ];

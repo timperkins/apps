@@ -384,3 +384,14 @@ A dragon hoard idle game in the style of Robopoculeps' "buy things that earn for
 - **New mountain** (⛰️ tab): start over for Ancient Scales, `floor(sqrt(all gold ever / 1M))` in all. Each one gives +5% gold forever.
 - While you're away your dragons keep gathering at half speed, up to 8 hours. Gathering 1 trillion gold in all makes you Dragon Emperor (the win); you can keep going.
 - Saves in localStorage under `hoardfire-save-v1` every 5 seconds. Profiles get "Most gold gathered" and "Ancient Scales".
+
+
+## Purrista
+
+A chill cat café (original code, art and sounds, all drawn in code). Code in `src/games/purrista/`: the prices in `data.ts`, the drawing in `draw.ts`, the café in `index.ts`.
+
+- Critter customers (bunnies, bears, foxes, frogs, pandas, owls, pigs, mice) sit down and think of a drink. Tap that drink in the bar at the bottom (or keys 1–7), or tap the customer. Faster service and a cat sitting nearby mean bigger tips.
+- Nobody ever leaves grumpy and nothing can be lost, so there's no way to fail.
+- Tap a cat to pet it (hearts, purring, a coin now and then). Cats wander, nap, groom, visit customers, and use the cat tree, window cushion, beds, yarn basket, fish tank and record player once you buy them.
+- Shop: 8 cats to adopt, 7 drinks, 13 decorations, up to 5 tables, a Tip Jar, a Barista Cat who serves by itself (and a Speedy Whisk upgrade), and 5 wallpapers. A slow day and night cycle runs in the window; lamps and lights glow at night.
+- Saves in `purrista-save-v1`; profiles get "Coins earned" and "Cats adopted".
