@@ -622,4 +622,29 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./nova-blitz/index'),
   },
+  {
+    id: 'purrista',
+    title: 'Purrista',
+    tagline: 'Run a chill cat café: serve cozy drinks to critter customers, pet your cats, adopt new ones and decorate.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#fbe9cf"/>
+      <g fill="#f5dcb8"><rect x="4" width="10" height="56"/><rect x="26" width="10" height="56"/><rect x="48" width="10" height="56"/><rect x="70" width="10" height="56"/><rect x="92" width="10" height="56"/></g>
+      <rect x="60" y="8" width="42" height="30" fill="#8fd8ff" stroke="#fff" stroke-width="3"/>
+      <rect y="56" width="120" height="24" fill="#d9a46a"/>
+      <rect x="-2" y="40" width="40" height="40" fill="#b9825a" stroke="#4a2e2a" stroke-width="1.5"/><rect x="-2" y="38" width="42" height="4" rx="2" fill="#fff4e6" stroke="#4a2e2a" stroke-width="1.5"/>
+      <g stroke="#4a2e2a" stroke-width="1.5"><rect x="8" y="24" width="20" height="14" rx="3" fill="#c8ccd6"/><rect x="11" y="27" width="14" height="4" rx="1" fill="#ff8fa8"/></g>
+      <g transform="translate(86 70)" stroke="#4a2e2a" stroke-width="1.5">
+        <path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke-width="5"/><path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke="#f5a54a" stroke-width="2.6"/>
+        <ellipse cy="-9" rx="8" ry="10" fill="#f5a54a"/>
+        <path d="M-6 -24l-1 -8 5 4zM6 -24l1 -8 -5 4z" fill="#f5a54a"/>
+        <ellipse cy="-21" rx="8" ry="7" fill="#f5a54a"/>
+        <path d="M-4.5 -21a1.6 1.6 0 0 1 3 0M1.5 -21a1.6 1.6 0 0 1 3 0" fill="none" stroke-width="1.2"/>
+      </g>
+      <g transform="translate(58 66)" stroke="#4a2e2a" stroke-width="1.4"><path d="M7 -4a4 4 0 0 1 0 8" fill="none" stroke-width="3"/><rect x="-7" y="-7" width="14" height="13" rx="3" fill="#fff"/><ellipse cy="-6.5" rx="6" ry="2" fill="#6b3e22"/></g>
+      <path d="M58 52q-2 -4 0 -8M62 52q2 -4 0 -8" stroke="#fff" stroke-width="1.5" fill="none"/>
+      <path d="M100 42c-4-3-2-7 1-5 3-2 5 2 1 5z" fill="#ff6b8a" stroke="#4a2e2a" stroke-width="1"/>
+      <text x="80" y="54" font-size="13" font-weight="900" text-anchor="middle" fill="#ff8fa8" stroke="#4a2e2a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PURRISTA</text>
+    </svg>`,
+    load: () => import('./purrista/index'),
+  },
 ];
