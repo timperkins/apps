@@ -443,3 +443,14 @@ A slime farm idle game (original code and art, all drawn in code). Code in `src/
 - A golden goo drop shows up now and then: tap it for a minute of goo.
 - The Slime Rocket: after 1M goo, launch your slimes for Star Jelly (+10% goo each, forever) and start the farm over.
 - Saves in localStorage (`slimepoculeps-save-v1`) every 15 seconds; goo is made at half speed for up to 8 hours while you're away. Profiles get "Most goo", "Star Jelly" and "Rocket launches".
+
+## Thunder Drift
+
+An original arcade 3D racer (three.js, lazy-loaded; all cars, tracks and sounds made in code). Code in `src/games/thunder-drift/`: the numbers are in `data.ts`, the track maths in `track.ts`, the race (handling, drifting, rivals, laps) in `sim.ts` (no DOM, so it can run headless) and the drawing in `render.ts`.
+
+- **Drift** (Space, or DRIFT on phones) while turning: the sparks go blue → orange → purple, and letting go gives a mini-turbo. **Nitro** (Shift / 🔥) burns a bar you fill by drifting and grabbing coins. Boost pads, jump ramps, and a rocket start for pressing gas just before GO.
+- **4 tracks**: Sunny Speedway, Canyon Blaze (sunset desert, two jumps), Neon Night City and Frostbite Peaks (icy grip, mountain climb). 3 laps against 5 rivals (Chill / Fast / THUNDER), who ease off or push to keep the race close.
+- **4 cars** (Bolt, Viper, Gecko, Rhino) with different speed, acceleration, turning and weight, and 8 paints.
+- Phones get on-screen buttons and the car speeds up by itself. `?tdauto` in the URL makes the computer drive your car (for testing).
+- Best times, best laps and trophies per track in localStorage (`thunder-drift-v1`); profiles get "Races" and "Wins".
+
