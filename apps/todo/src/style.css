@@ -221,20 +221,33 @@ input {
   transform-origin: center;
 }
 
+/* A square checkbox with a 44px tap target around it. */
 .check {
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 2px solid #9aa0a6;
+  width: 44px;
+  height: 44px;
+  margin: -6px -4px -6px -8px;
   display: grid;
   place-items: center;
-  font-size: 14px;
-  font-weight: 700;
+}
+
+.box {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 2px solid #6b6f76;
+  background: white;
+  display: grid;
+  place-items: center;
   color: white;
 }
 
-.item.done .check {
+.box svg {
+  width: 16px;
+  height: 16px;
+}
+
+.item.done .box {
   background: #34a853;
   border-color: #34a853;
 }

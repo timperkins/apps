@@ -6,7 +6,8 @@ A shared checklist at [todo.trom.dev](https://todo.trom.dev). Google sign-in; on
 
 - Coloured sections with titles: tap a title or `⋯` to rename, recolour or delete.
 - Drag items to reorder within a section (press and hold on a phone).
-- A completed item stays where it is, struck through, for 24 hours, then moves to the section's
+- Tap the checkbox to complete an item: it stays where it is, struck through, until midnight
+  (local time on the device), then moves to the section's
   collapsed **Completed (n)** list. Untick it there to bring it back.
 - Tap an item's text to edit it; clearing the text or tapping `×` deletes it.
 

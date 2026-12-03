@@ -5,8 +5,6 @@ export function isAllowed(email: string | null | undefined): boolean {
   return !!email && ALLOWED_EMAILS.includes(email.toLowerCase());
 }
 
-// How long a completed item stays on the board before it moves to the section's completed list.
-export const COMPLETED_STAYS_MS = 24 * 60 * 60 * 1000;
 
 export const SECTION_COLORS = [
   '#e4572e', // red

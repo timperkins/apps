@@ -1,32 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { nextMoveOff, orderForMove, orderForNew, partitionItems, type Item } from './model';
 
-const HOUR = 60 * 60 * 1000;
-const now = 1_000 * HOUR;
-
 function item(id: string, order: number, completedAt: number | null = null): Item {
   return { id, sectionId: 's', text: id, order, done: completedAt !== null, completedAt };
 }
 
+// Local times, so the tests pass in any time zone.
+const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+
 describe('partitionItems', () => {
-  it('keeps recently completed items in place and moves old ones off', () => {
-    const items = [item('c', 3), item('old', 1, now - 25 * HOUR), item('new', 2, now - 1 * HOUR), item('a', 0)];
+  it('keeps items completed today in place and moves earlier ones off', () => {
+    const now = at(3, 9);
+    const items = [item('c', 3), item('old', 1, at(2, 23, 59)), item('new', 2, at(3, 0, 5)), item('a', 0)];
     const { board, completed } = partitionItems(items, now);
     expect(board.map((i) => i.id)).toEqual(['a', 'new', 'c']);
     expect(completed.map((i) => i.id)).toEqual(['old']);
   });
 
-  it('moves an item off exactly at 24 hours and sorts completed newest first', () => {
-    const items = [item('x', 0, now - 24 * HOUR), item('y', 1, now - 48 * HOUR), item('z', 2, now - 30 * HOUR)];
-    expect(partitionItems(items, now).completed.map((i) => i.id)).toEqual(['x', 'z', 'y']);
+  it('moves an item off exactly at midnight and sorts completed newest first', () => {
+    const items = [item('x', 0, at(2, 18)), item('y', 1, at(1, 12)), item('z', 2, at(2, 8))];
+    expect(partitionItems(items, at(2, 23, 59)).completed).toEqual([items[1]]);
+    expect(partitionItems(items, at(3, 0)).completed.map((i) => i.id)).toEqual(['x', 'z', 'y']);
   });
 });
 
 describe('nextMoveOff', () => {
-  it('finds the soonest pending move', () => {
-    const items = [item('a', 0), item('b', 1, now - 23 * HOUR), item('c', 2, now - 2 * HOUR)];
-    expect(nextMoveOff(items, now)).toBe(now + HOUR);
-    expect(nextMoveOff([item('a', 0)], now)).toBeNull();
+  it('is the next midnight after a completed item', () => {
+    const items = [item('a', 0), item('b', 1, at(3, 22))];
+    expect(nextMoveOff(items, at(3, 23))).toBe(at(4, 0));
+    expect(nextMoveOff([item('a', 0)], at(3, 23))).toBeNull();
   });
 });
 
