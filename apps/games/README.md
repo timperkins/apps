@@ -27,6 +27,17 @@ An isometric wand adventure from Tim's handwritten page (original code and art).
 - **O-coins** are Booty Man's currency, dropped by monsters and bosses. Spend them on special buffs in the buff shop (more hearts, power, speed, MP magnet, luck, bubble shield, longer wizard, faster healing). They are kept in localStorage (`booty-man-ocoins`, read and written through `src/hub/ocoins.ts`), so they work for guests and ride along with a profile's cloud saves. The hub shows the O-coins count above the game list. O-Bucks are a separate currency.
 - Progress saves in `booty-man-save-v1`. Profiles get stats (bosses beaten, secrets found, farthest tile).
 
+## Shadowpaw
+
+A top-down heist and sneaking game (original code, art and sounds). Code in `src/games/shadowpaw/`; the six heists are ASCII maps in `levels.ts`.
+
+- **Pip the raccoon** sneaks through The Sleepy Museum, Gemstone Gallery, Bank of Bigbucks, Pyramid of Pharaoh Fluff, Midnight Mansion and Sky Tower Vault, grabs each level's treasure and gets back to the van.
+- **Guards** walk patrol routes with flashlight cones. Their "?" meter fills while they can see you; full means "!" and a chase. Running is fast but noisy, so guards nearby come to check. Getting caught sends you back to the start (or to the treasure spot once you have it).
+- **Security**: sweeping cameras, blinking and sliding lasers (both ring the alarm), red and blue keycard doors, and a switch that turns off the tomb laser. Crates and plants hide you.
+- **Gadgets**: Smoke Bomb (dazes guards and hides you), Squeaky Duck (thrown, guards go check it) and Zapper (turns off nearby cameras and lasers for a few seconds).
+- 3 stars per heist: escape, all gems, never spotted. Stars and best times save in `shadowpaw-save-v1`; profiles get "Heists cracked", "Stars", "Heists done" and "Times busted".
+- Keys: WASD / arrows, Shift to run, Space to use a gadget, Q / E or 1-3 to pick one, Esc to pause. Phones: drag anywhere to move (drag far to run), tap a gadget to use it.
+
 ## Factori-owen
 
 A factory-building game in the automation genre, with Owen in place of iron (Owen ore, Owen plates, Owen gear wheels…). Original code, art and sounds.
@@ -220,6 +231,19 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 - Progress (level, food, rebirths) is saved in localStorage under `antpoculeps-save-v1`, solo or in someone else's yard.
 
 
+## Starpoculeps
+
+A space asteroid-mining idle game in the incremental genre, a space cousin of Robopoculeps (original code and art, all drawn in code). Code in `src/games/starpoculeps/`: numbers in `data.ts`, rules in `game.ts` (no DOM), drawing in `render.ts`.
+
+- Tap the asteroid for $ (Space works too); 15 taps crunch it for a bonus and a new one floats in.
+- 11 machines that mine for you, from the Pebble Drone to the Galaxy Harvester. Each one costs 15% more than the last. ×1 / ×10 / ×100 / MAX buttons, and Shift-click buys as many as you can afford. Small ships orbit the asteroid firing beams; big machines hang around the edges.
+- 88 machine upgrades (each doubles a machine, unlocked at 1, 10, 25… owned) and 8 tap upgrades. "Buy all" buys every one you can afford.
+- 7 sectors (Home Belt, Red Rubble, Ice Rings, Gold Nebula, Crystal Cloud, Plasma Storm, Void Edge), each doubling everything, then build the Golden Asteroid to win (about 2 hours of good play).
+- Golden comets fly past every minute or two: tap one for a pile of $, a ×7 frenzy or ×25 mega taps.
+- Warp (after $10 Million in one trip) starts over for Stardust: +10% to everything per Stardust, forever.
+- Your fleet mines at half speed while the game is closed, up to 8 hours.
+- Saves in localStorage under `starpoculeps-save-v1` every 5 seconds. Profiles get "Most $ mined", "Farthest sector" and "Stardust".
+
 ## The hub: profiles, O-Bucks, stats (`src/hub/`)
 
 Owen's design (pages 2 and 3 of his notes).
@@ -408,6 +432,17 @@ A dragon hoard idle game in the style of Robopoculeps' "buy things that earn for
 - Saves in localStorage under `hoardfire-save-v1` every 5 seconds. Profiles get "Most gold gathered" and "Ancient Scales".
 
 
+## Smashtropolis
+
+A giant monster city smash game (original code and art, all drawn in code with three.js). Code in `src/games/smashtropolis/`: menus, HUD and controls in `index.ts`, the city, army and boss in `game.ts`, the monsters in `monsters.ts`, the pooled effects (chunks, dust, fire, rings, lightning) in `fx.ts` and the made-up sounds in `audio.ts`.
+
+- **3 monsters:** Grumblor (spiky lizard, Fire Breath), Voltra (robot bug, fast, Thunder Ring) and Bonkus (furry brute, strong, Mega Slam). Punch, stomp, and use the special when the rage bar is full.
+- **Grow:** smashing earns points; at set totals the monster grows (5 sizes). Buildings shorter than about half the monster get squashed just by walking into them.
+- **3 cities:** Sunny Bay, Dusty Mesa (sunset) and Neon Night (glowing windows). Flatten 60% to win and unlock the next one. Neon Night also needs the MEGA MECH beaten (it shows up at 35% and fires a laser with a warning line).
+- **The army** grows with the alert stars: tanks follow the roads, then helicopters, then jets dropping bombs. Their misses hit the city too. 🍩 donuts from rubble heal.
+- Keys: WASD/arrows move, J or click punch, K or Space stomp, L/Shift or right-click special, Q/E turn the camera, P pause. Touch: stick, three buttons, drag to turn.
+- Saves in `smashtropolis-save-v1` (unlocked cities, best score per city); profiles get "Best score", "Buildings flattened", "Army smashed" and "Cities smashed".
+
 ## Kage Rush
 
 An endless ninja runner over the rooftops (original code, art and sounds, all drawn in code). Code in `src/games/kage-rush/`: the rules in `game.ts` (no DOM), the drawing in `render.ts`, zones, upgrades and outfits in `data.ts`.
@@ -464,6 +499,8 @@ A candy factory idle game (original code and art). Code in `src/games/sweetotron
 - **Golden candy** floats across every minute or two: click it for a 20-second ×5 Sugar Rush or a bag of 90 seconds' worth of $.
 - **Goal:** launch the $750M Candy Moon (about 40–60 minutes). You can keep playing after.
 - Saves in localStorage (`sweetotron-save-v1`) every 5 seconds; the factory keeps making half its money while you're away (up to 2 hours). Profiles get "Most $ made" and "Candy Moons launched".
+
+
 
 ## Thunder Drift
 
