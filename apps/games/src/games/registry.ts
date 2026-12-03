@@ -132,6 +132,31 @@ export const GAMES: GameEntry[] = [
     load: () => import('./north-pole/index'),
   },
   {
+    id: 'hoardfire',
+    title: 'Hoardfire',
+    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, catch flying treasure chests and grow the biggest hoard.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a1830"/>
+      <path d="M0 0H120V8L112 20L104 8L92 16L84 6L70 22L60 6L48 18L38 6L26 14L16 4L8 18L0 8Z" fill="#150c1c"/>
+      <circle cx="60" cy="66" r="40" fill="#ffb02e" opacity=".22"/>
+      <path d="M20 80Q36 46 60 44Q84 46 100 80Z" fill="#ffc22e" stroke="#6b4108" stroke-width="2"/>
+      <g fill="#ffe27a" stroke="#a8700c" stroke-width="1"><ellipse cx="44" cy="66" rx="4" ry="2.4"/><ellipse cx="62" cy="56" rx="4" ry="2.4"/><ellipse cx="74" cy="68" rx="4" ry="2.4"/><ellipse cx="54" cy="74" rx="4" ry="2.4"/></g>
+      <path d="M58 50l3-6 3 6-3 3z" fill="#ff4f6a" stroke="#2a1a10"/><path d="M82 72l2-4 2 4-2 2z" fill="#4fb8ff" stroke="#2a1a10"/>
+      <g transform="translate(64 26)" stroke="#2a1a10" stroke-width="1.4" stroke-linejoin="round">
+        <path d="M-6 0Q-16 8 -22 0" fill="none" stroke-width="4"/><path d="M-6 0Q-16 8 -22 0" fill="none" stroke="#ff6a2b" stroke-width="2"/>
+        <path d="M-2-3L-10-16Q-2-10 6-14L4-3Z" fill="#c2341a"/>
+        <ellipse rx="10" ry="6.5" fill="#ff6a2b"/><ellipse cx="2" cy="3" rx="7" ry="3" fill="#ffd27a" stroke="none"/>
+        <path d="M6-4Q10-7 11-11L15-8Q12-3 8 1Z" fill="#ff6a2b"/>
+        <path d="M10-14l-3-6 5 5" fill="#ffd27a"/><ellipse cx="14" cy="-11" rx="5.5" ry="4.5" fill="#ff6a2b"/>
+        <circle cx="14" cy="-12" r="1.6" fill="#fff" stroke="none"/><circle cx="14.6" cy="-12" r=".8" fill="#2a1a10" stroke="none"/>
+        <path d="M19-10Q26-12 30-8Q25-6 19-8Z" fill="#ffd84a" stroke="#ff7a1a"/>
+      </g>
+      <g transform="translate(22 34)" stroke="#2a1a10" stroke-width="1.2"><ellipse rx="6" ry="4" fill="#7fd7ff"/><path d="M-1-2L-6-10L4-4Z" fill="#3f8fd9"/><circle cx="7" cy="-4" r="3.4" fill="#7fd7ff"/></g>
+      <text x="46" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd84a" stroke="#6b2a08" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">HOARDFIRE</text>
+    </svg>`,
+    load: () => import('./hoardfire/index'),
+  },
+  {
     id: 'jobville',
     title: 'Jobville',
     tagline: 'Explore a huge village, pick a job off the job board and spend your $ on shop upgrades.',
