@@ -549,6 +549,22 @@ export const GAMES: GameEntry[] = [
     load: () => import('./jarlings/index'),
   },
   {
+    id: 'skystitch',
+    title: 'Skystitch',
+    tagline: 'A calm night of stargazing. Join the stars to find the 12 pictures hiding in the sky. No timer, no rush.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="skg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070a24"/><stop offset="1" stop-color="#2d2560"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#skg)"/>
+      <g fill="#fff" opacity=".6"><circle cx="8" cy="30" r=".7"/><circle cx="20" cy="50" r=".6"/><circle cx="104" cy="22" r=".7"/><circle cx="112" cy="46" r=".6"/><circle cx="94" cy="58" r=".7"/><circle cx="30" cy="62" r=".5"/><circle cx="74" cy="16" r=".6"/></g>
+      <circle cx="14" cy="14" r="6" fill="#fff3d1"/><circle cx="17" cy="12" r="5.4" fill="#0b0f2e"/>
+      <path d="M0 74Q30 64 60 70T120 66V80H0Z" fill="#0e0b26"/>
+      <g stroke="#ffd98a" stroke-width="1.4" stroke-linecap="round" fill="none"><path d="M48 52L58 36L70 36L80 52L66 62L52 62Z"/><path d="M48 52L36 42L36 60Z"/><path d="M70 36L68 26M70 36L76 27"/></g>
+      <g fill="#fff8e0"><circle cx="48" cy="52" r="1.8"/><circle cx="58" cy="36" r="1.8"/><circle cx="70" cy="36" r="1.8"/><circle cx="80" cy="52" r="1.8"/><circle cx="66" cy="62" r="1.8"/><circle cx="52" cy="62" r="1.8"/><circle cx="36" cy="42" r="1.6"/><circle cx="36" cy="60" r="1.6"/><circle cx="68" cy="26" r="1.4"/><circle cx="76" cy="27" r="1.4"/><circle cx="96" cy="36" r="1.5"/><circle cx="24" cy="30" r="1.4"/></g>
+      <text x="60" y="15" font-size="13" font-weight="900" text-anchor="middle" fill="#fff3d1" stroke="#2a1f55" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">SKYSTITCH</text>
+    </svg>`,
+    load: () => import('./skystitch/index'),
+  },
+  {
     id: 'breezy-isle',
     title: 'Breezy Isle',
     tagline: 'A chill tiny island builder: paint land, plant trees, build houses and lighthouses, and watch your islanders wander.',
@@ -586,5 +602,24 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a0a40" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PUTTPOCALYPSE</text>
     </svg>`,
     load: () => import('./puttpocalypse/index'),
+  },
+  {
+    id: 'nova-blitz',
+    title: 'Nova Blitz',
+    tagline: 'Pick a starfighter and blast through the galaxy: power-ups, wingmen, nova bombs and giant bosses.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="nbT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffe066"/><stop offset="1" stop-color="#ff3a5a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="#07051a"/>
+      <circle cx="96" cy="58" r="30" fill="#ff3ad8" opacity=".14"/><circle cx="24" cy="20" r="24" fill="#3a8aff" opacity=".16"/>
+      <g fill="#fff"><circle cx="10" cy="60" r=".9"/><circle cx="40" cy="8" r="1"/><circle cx="70" cy="40" r=".8"/><circle cx="110" cy="12" r="1.1"/><circle cx="104" cy="74" r=".9"/><circle cx="16" cy="40" r=".7"/></g>
+      <g transform="translate(86 26)"><path d="M0 -12C14 -12 18 0 18 6H-18C-18 0 -14 -12 0 -12Z" fill="#5a4658" stroke="#0d0815" stroke-width="1.5"/><circle cy="0" r="5" fill="#ff3a5a"/><circle cy="0" r="9" fill="#ff3a5a" opacity=".3"/></g>
+      <g fill="#ff4fd8"><circle cx="78" cy="42" r="2.2"/><circle cx="90" cy="44" r="2.2"/><circle cx="70" cy="50" r="2.2"/></g>
+      <path d="M38 52V4" stroke="#3ad8ff" stroke-width="5" opacity=".5"/><path d="M38 52V4" stroke="#fff" stroke-width="1.6"/>
+      <g fill="#ff7a3a"><circle cx="30" cy="30" r="2"/><circle cx="46" cy="24" r="2"/></g>
+      <circle cx="74" cy="22" r="8" fill="#ffd27a" opacity=".5"/><circle cx="74" cy="22" r="4" fill="#fff"/>
+      <g transform="translate(38 62)"><path d="M0 8L-4 12H4Z" fill="#ffd23a"/><path d="M0 -12L4 -3L12 5L11 9L4 6L0 8L-4 6L-11 9L-12 5L-4 -3Z" fill="#ff4d5e" stroke="#0b0a18" stroke-width="1.2" stroke-linejoin="round"/><ellipse cy="-3" rx="2" ry="4" fill="#bfe8ff"/></g>
+      <text x="60" y="76" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="url(#nbT)" stroke="#1a0a2a" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="2">NOVA BLITZ</text>
+    </svg>`,
+    load: () => import('./nova-blitz/index'),
   },
 ];
