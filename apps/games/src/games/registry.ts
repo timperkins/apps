@@ -516,4 +516,36 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./dictanary/index'),
   },
+  {
+    id: 'jarlings',
+    title: 'Jarlings',
+    tagline: 'Pick a first Jarling, catch wild ones in Glow Jars, battle Rangers turn by turn and climb Ember Peak to become Champion.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd8ff"/>
+      <path d="M0 50Q30 42 60 50T120 48V80H0Z" fill="#7cc85a"/>
+      <g fill="#4f9a3a"><path d="M6 64l3-10 3 10zM14 66l3-12 3 12zM96 62l3-10 3 10zM104 66l3-12 3 12zM112 63l3-9 3 9z"/></g>
+      <path d="M86 6L104 30H68Z" fill="#7a6a68"/><path d="M86 6l5 7h-10z" fill="#ff7a2a"/>
+      <g transform="translate(34 58)" stroke="#2a1d33" stroke-width="1.5">
+        <ellipse cy="10" rx="14" ry="3" fill="rgba(0,0,0,.2)" stroke="none"/>
+        <circle r="13" fill="#5fbf5a"/><ellipse cy="5" rx="8" ry="6" fill="#d8f2b8" stroke="none"/>
+        <path d="M1-13l2-6" fill="none"/><path d="M3-19q8-4 6 4q-6 2-6-4z" fill="#7fd85a"/>
+        <path d="M-7-3a3 3 0 0 1 5 0M2-3a3 3 0 0 1 5 0" fill="none" stroke-width="1.8"/>
+      </g>
+      <g transform="translate(78 52)" stroke="#2a1d33" stroke-width="1.5">
+        <ellipse cy="12" rx="12" ry="3" fill="rgba(0,0,0,.2)" stroke="none"/>
+        <path d="M0-12C13-9 15 12 0 12C-15 12-13-9 0-12Z" fill="#ff8a3d"/>
+        <path d="M0-12q6 2 0-12q-6 10 0 12z" fill="#ffd23a"/>
+        <circle cx="-4" cy="-1" r="2.6" fill="#fff"/><circle cx="4" cy="-1" r="2.6" fill="#fff"/>
+        <circle cx="-3.6" cy="-.6" r="1.3" fill="#1a1220" stroke="none"/><circle cx="4.4" cy="-.6" r="1.3" fill="#1a1220" stroke="none"/>
+      </g>
+      <g transform="translate(58 30) rotate(-15)" stroke="#2a1d33" stroke-width="1.5">
+        <rect x="-5" y="-12" width="10" height="4" rx="1" fill="#a0703a"/>
+        <rect x="-7" y="-8" width="14" height="17" rx="3" fill="#9ff4ff" fill-opacity=".8"/>
+        <rect x="-4.5" y="-6" width="2" height="10" rx="1" fill="#fff" stroke="none"/>
+      </g>
+      <g fill="#fff"><circle cx="48" cy="22" r="1.4"/><circle cx="68" cy="20" r="1.2"/><circle cx="62" cy="14" r="1"/></g>
+      <text x="40" y="15" font-size="13" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#2a1d33" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">JARLINGS</text>
+    </svg>`,
+    load: () => import('./jarlings/index'),
+  },
 ];
