@@ -1,6 +1,6 @@
 # TODO Tim and Penny
 
-A shared checklist at [todo.trom.dev](https://todo.trom.dev). Google sign-in; only
+A shared checklist (titled with today's date) at [todo.trom.dev](https://todo.trom.dev). Google sign-in; only
 `tjp503@gmail.com` and `penny.perkins19@gmail.com` can get in, enforced in `firestore.rules`
 (and mirrored in `src/config.ts` for the UI). Both accounts share one board.
 

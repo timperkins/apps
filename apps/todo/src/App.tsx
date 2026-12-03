@@ -4,7 +4,25 @@ import { BoardView } from './BoardView';
 import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 
+/** Today's date, e.g. "Thursday, December 3", re-rendered just after each local midnight. */
+function useToday(): string {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => setNow(new Date()), midnight.getTime() - Date.now() + 1000);
+    const onVisible = () => document.visibilityState === 'visible' && setNow(new Date());
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [now]);
+  return now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
 export function App() {
+  const today = useToday();
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,8 +33,9 @@ export function App() {
 
   return (
     <div className="app">
+      <div className="status-bar-strip" aria-hidden="true" />
       <header className="top">
-        <h1>TODO Tim and Penny</h1>
+        <h1>{today}</h1>
         {user && (
           <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
             {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}

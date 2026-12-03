@@ -42,27 +42,31 @@ input {
   padding: 0 14px max(28px, env(safe-area-inset-bottom));
 }
 
-/* The header is sticky with a solid background that matches the page. On iOS 26, a fixed or sticky
-   bar at the top edge makes Safari extend its solid colour under the status bar instead of blurring
-   whatever scrolls there, which is what kept the title and Sign out soft in the installed app. */
-.top {
-  position: sticky;
+/* A solid strip behind the status bar, fixed to the top edge. On iOS 26, a fixed element at the top
+   edge makes Safari extend its solid colour under the status bar instead of blurring the page that
+   scrolls there. The header itself scrolls with the page. */
+.status-bar-strip {
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
+  height: max(env(safe-area-inset-top), 1px);
   z-index: 10;
+  background: #efe9dd;
+}
+
+.top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -14px 10px;
-  padding: calc(env(safe-area-inset-top) + 6px) 18px 8px;
-  background: #efe9dd;
-  box-shadow: 0 1px 0 rgb(0 0 0 / 0.06);
+  padding: calc(env(safe-area-inset-top) + 8px) 4px 14px;
 }
 
 .top h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.01em;
   color: #3b3f46;
   text-shadow:
     0 1px 0 white,
