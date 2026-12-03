@@ -387,3 +387,13 @@ An endless ninja runner over the rooftops (original code, art and sounds, all dr
 - **The Dojo:** spend coins on 7 upgrades (dash recharge, more hearts, magnet time, Ki gain, gold coins, triple jump, starting shield) and 7 outfits (the last one has a rainbow scarf).
 - Phones get Slide, Dash, Slash and Jump buttons (plus 🔥 when Ki is full); swipes work too. Tips pop up the first few runs.
 - Saves in localStorage under `kage-rush-save-v1`; profiles get "Best distance (m)", "Most kills in a run", "Runs" and "Coins collected".
+
+## Purrista
+
+A chill cat café (original code, art and sounds, all drawn in code). Code in `src/games/purrista/`: the prices in `data.ts`, the drawing in `draw.ts`, the café in `index.ts`.
+
+- Critter customers (bunnies, bears, foxes, frogs, pandas, owls, pigs, mice) sit down and think of a drink. Tap that drink in the bar at the bottom (or keys 1–7), or tap the customer. Faster service and a cat sitting nearby mean bigger tips.
+- Nobody ever leaves grumpy and nothing can be lost, so there's no way to fail.
+- Tap a cat to pet it (hearts, purring, a coin now and then). Cats wander, nap, groom, visit customers, and use the cat tree, window cushion, beds, yarn basket, fish tank and record player once you buy them.
+- Shop: 8 cats to adopt, 7 drinks, 13 decorations, up to 5 tables, a Tip Jar, a Barista Cat who serves by itself (and a Speedy Whisk upgrade), and 5 wallpapers. A slow day and night cycle runs in the window; lamps and lights glow at night.
+- Saves in `purrista-save-v1`; profiles get "Coins earned" and "Cats adopted".
