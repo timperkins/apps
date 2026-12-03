@@ -357,6 +357,30 @@ export const GAMES: GameEntry[] = [
     load: () => import('./steal/index'),
   },
   {
+    id: 'shadowpaw',
+    title: 'Shadowpaw',
+    tagline: 'Sneak a masked raccoon past guards, cameras and lasers in 6 night heists. Smoke bombs, squeaky ducks and zappers help.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#141026"/>
+      <path d="M0 62H120V80H0Z" fill="#2a2340"/>
+      <path d="M88 14L48 62H120V14Z" fill="#ffe98c" opacity=".18"/>
+      <g transform="translate(92 22)"><circle r="7" fill="#2c3f7a"/><circle r="4.5" fill="#f0c49a"/><path d="M-5 -2a5 5 0 0 1 10 0z" fill="#16204a"/><rect x="-8" y="2" width="6" height="3" fill="#c9c9d6"/></g>
+      <path d="M8 30H62M8 46H62" stroke="#ff3a4e" stroke-width="1.6" opacity=".9"/>
+      <circle cx="8" cy="30" r="2" fill="#ff3a4e"/><circle cx="62" cy="30" r="2" fill="#ff3a4e"/><circle cx="8" cy="46" r="2" fill="#ff3a4e"/><circle cx="62" cy="46" r="2" fill="#ff3a4e"/>
+      <g transform="translate(38 58)">
+        <ellipse cx="0" cy="4" rx="13" ry="3" fill="rgba(0,0,0,.4)"/>
+        <g transform="translate(-12 -6) rotate(-30)"><ellipse rx="3.5" ry="9" fill="#8d8798"/><rect x="-3.5" y="-4" width="7" height="2.5" fill="#2a2630"/><rect x="-3" y="1" width="6" height="2.5" fill="#2a2630"/></g>
+        <ellipse cx="0" cy="-6" rx="9" ry="8" fill="#8d8798"/>
+        <circle cx="-5" cy="-6" r="6" fill="#c9a060" stroke="#7a5a2a"/>
+        <circle cx="4" cy="-16" r="7" fill="#a19bab"/><circle cx="0" cy="-22" r="2.5" fill="#2a2630"/><circle cx="9" cy="-22" r="2.5" fill="#2a2630"/>
+        <rect x="-2" y="-19" width="12" height="5" rx="2.5" fill="#1a1620"/><circle cx="1.5" cy="-16.5" r="1.4" fill="#fff"/><circle cx="6.5" cy="-16.5" r="1.4" fill="#fff"/><circle cx="4" cy="-12.5" r="1.3" fill="#111"/>
+      </g>
+      <path d="M100 52l6 6-6 10-6-10z" fill="#7ae8ff" stroke="#1a6a8a"/>
+      <text x="60" y="15" font-size="14" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#2a1d4a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SHADOWPAW</text>
+    </svg>`,
+    load: () => import('./shadowpaw/index'),
+  },
+  {
     id: '2p-games',
     title: '2p Games',
     tagline: 'Mini games for up to 8 players: Factory, Knight Battle, Bed Wars and Steal!',
@@ -683,6 +707,31 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="76" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="url(#nbT)" stroke="#1a0a2a" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="2">NOVA BLITZ</text>
     </svg>`,
     load: () => import('./nova-blitz/index'),
+  },
+  {
+    id: 'smashtropolis',
+    title: 'Smashtropolis',
+    tagline: 'Be a giant monster! Stomp the city flat, grow bigger and bigger and smash the army and the MEGA MECH.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#ff8a4a"/><circle cx="96" cy="18" r="11" fill="#ffe08a"/>
+      <g fill="#7a3a4a"><rect x="4" y="34" width="12" height="46"/><rect x="18" y="22" width="14" height="58"/><rect x="88" y="30" width="12" height="50"/><rect x="102" y="40" width="14" height="40"/></g>
+      <g fill="#ffd27a" opacity=".8"><rect x="21" y="27" width="3" height="3"/><rect x="26" y="27" width="3" height="3"/><rect x="21" y="34" width="3" height="3"/><rect x="26" y="41" width="3" height="3"/><rect x="91" y="35" width="3" height="3"/><rect x="95" y="42" width="3" height="3"/></g>
+      <rect y="70" width="120" height="10" fill="#4a3a3a"/>
+      <g fill="#b0a090"><rect x="66" y="58" width="5" height="5" transform="rotate(20 68 60)"/><rect x="78" y="50" width="4" height="4" transform="rotate(-30 80 52)"/><rect x="72" y="44" width="3" height="3"/></g>
+      <path d="M60 70l4-14 6 2 2 12z" fill="#8a7a6a"/>
+      <g transform="translate(50 46)" stroke="#1a2a12" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M-14 22q-14-2-22 6" stroke-width="5" stroke="#5fbf4a" fill="none"/>
+        <path d="M-8-14l3-7 3 6 3-8 3 7 3-6 2 8" fill="#ff8a2a"/>
+        <ellipse cy="8" rx="13" ry="16" fill="#5fbf4a"/><ellipse cy="11" rx="8" ry="10" fill="#e8e07a"/>
+        <ellipse cy="-12" rx="10" ry="8" fill="#5fbf4a"/><rect x="-8" y="-11" width="16" height="7" rx="3" fill="#5fbf4a"/>
+        <circle cx="-4" cy="-14" r="2.5" fill="#fff8d0"/><circle cx="4" cy="-14" r="2.5" fill="#fff8d0"/><circle cx="-3.6" cy="-13.6" r="1.2" fill="#111"/><circle cx="4.4" cy="-13.6" r="1.2" fill="#111"/>
+        <path d="M12 0l10-8" stroke-width="4" stroke="#5fbf4a"/><circle cx="23" cy="-9" r="3.5" fill="#3d8a30"/>
+        <rect x="-9" y="20" width="6" height="6" fill="#3d8a30"/><rect x="3" y="20" width="6" height="6" fill="#3d8a30"/>
+      </g>
+      <g transform="translate(100 66)"><rect x="-5" y="-3" width="10" height="5" fill="#5a6a3a"/><rect x="-3" y="-6" width="6" height="3" fill="#5a6a3a"/><path d="M0-5l-8-3" stroke="#3a4426" stroke-width="1.5"/></g>
+      <text x="60" y="13" font-size="12" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#6a1406" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SMASHTROPOLIS</text>
+    </svg>`,
+    load: () => import('./smashtropolis/index'),
   },
   {
     id: 'starpoculeps',
