@@ -709,6 +709,31 @@ export const GAMES: GameEntry[] = [
     load: () => import('./nova-blitz/index'),
   },
   {
+    id: 'smashtropolis',
+    title: 'Smashtropolis',
+    tagline: 'Be a giant monster! Stomp the city flat, grow bigger and bigger and smash the army and the MEGA MECH.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#ff8a4a"/><circle cx="96" cy="18" r="11" fill="#ffe08a"/>
+      <g fill="#7a3a4a"><rect x="4" y="34" width="12" height="46"/><rect x="18" y="22" width="14" height="58"/><rect x="88" y="30" width="12" height="50"/><rect x="102" y="40" width="14" height="40"/></g>
+      <g fill="#ffd27a" opacity=".8"><rect x="21" y="27" width="3" height="3"/><rect x="26" y="27" width="3" height="3"/><rect x="21" y="34" width="3" height="3"/><rect x="26" y="41" width="3" height="3"/><rect x="91" y="35" width="3" height="3"/><rect x="95" y="42" width="3" height="3"/></g>
+      <rect y="70" width="120" height="10" fill="#4a3a3a"/>
+      <g fill="#b0a090"><rect x="66" y="58" width="5" height="5" transform="rotate(20 68 60)"/><rect x="78" y="50" width="4" height="4" transform="rotate(-30 80 52)"/><rect x="72" y="44" width="3" height="3"/></g>
+      <path d="M60 70l4-14 6 2 2 12z" fill="#8a7a6a"/>
+      <g transform="translate(50 46)" stroke="#1a2a12" stroke-width="1.6" stroke-linejoin="round">
+        <path d="M-14 22q-14-2-22 6" stroke-width="5" stroke="#5fbf4a" fill="none"/>
+        <path d="M-8-14l3-7 3 6 3-8 3 7 3-6 2 8" fill="#ff8a2a"/>
+        <ellipse cy="8" rx="13" ry="16" fill="#5fbf4a"/><ellipse cy="11" rx="8" ry="10" fill="#e8e07a"/>
+        <ellipse cy="-12" rx="10" ry="8" fill="#5fbf4a"/><rect x="-8" y="-11" width="16" height="7" rx="3" fill="#5fbf4a"/>
+        <circle cx="-4" cy="-14" r="2.5" fill="#fff8d0"/><circle cx="4" cy="-14" r="2.5" fill="#fff8d0"/><circle cx="-3.6" cy="-13.6" r="1.2" fill="#111"/><circle cx="4.4" cy="-13.6" r="1.2" fill="#111"/>
+        <path d="M12 0l10-8" stroke-width="4" stroke="#5fbf4a"/><circle cx="23" cy="-9" r="3.5" fill="#3d8a30"/>
+        <rect x="-9" y="20" width="6" height="6" fill="#3d8a30"/><rect x="3" y="20" width="6" height="6" fill="#3d8a30"/>
+      </g>
+      <g transform="translate(100 66)"><rect x="-5" y="-3" width="10" height="5" fill="#5a6a3a"/><rect x="-3" y="-6" width="6" height="3" fill="#5a6a3a"/><path d="M0-5l-8-3" stroke="#3a4426" stroke-width="1.5"/></g>
+      <text x="60" y="13" font-size="12" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#6a1406" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SMASHTROPOLIS</text>
+    </svg>`,
+    load: () => import('./smashtropolis/index'),
+  },
+  {
     id: 'starpoculeps',
     title: 'Starpoculeps',
     tagline: 'Tap asteroids in space, build a fleet of mining ships that mine for you, fly to richer sectors and build the Golden Asteroid.',

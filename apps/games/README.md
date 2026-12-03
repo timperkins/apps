@@ -432,6 +432,17 @@ A dragon hoard idle game in the style of Robopoculeps' "buy things that earn for
 - Saves in localStorage under `hoardfire-save-v1` every 5 seconds. Profiles get "Most gold gathered" and "Ancient Scales".
 
 
+## Smashtropolis
+
+A giant monster city smash game (original code and art, all drawn in code with three.js). Code in `src/games/smashtropolis/`: menus, HUD and controls in `index.ts`, the city, army and boss in `game.ts`, the monsters in `monsters.ts`, the pooled effects (chunks, dust, fire, rings, lightning) in `fx.ts` and the made-up sounds in `audio.ts`.
+
+- **3 monsters:** Grumblor (spiky lizard, Fire Breath), Voltra (robot bug, fast, Thunder Ring) and Bonkus (furry brute, strong, Mega Slam). Punch, stomp, and use the special when the rage bar is full.
+- **Grow:** smashing earns points; at set totals the monster grows (5 sizes). Buildings shorter than about half the monster get squashed just by walking into them.
+- **3 cities:** Sunny Bay, Dusty Mesa (sunset) and Neon Night (glowing windows). Flatten 60% to win and unlock the next one. Neon Night also needs the MEGA MECH beaten (it shows up at 35% and fires a laser with a warning line).
+- **The army** grows with the alert stars: tanks follow the roads, then helicopters, then jets dropping bombs. Their misses hit the city too. 🍩 donuts from rubble heal.
+- Keys: WASD/arrows move, J or click punch, K or Space stomp, L/Shift or right-click special, Q/E turn the camera, P pause. Touch: stick, three buttons, drag to turn.
+- Saves in `smashtropolis-save-v1` (unlocked cities, best score per city); profiles get "Best score", "Buildings flattened", "Army smashed" and "Cities smashed".
+
 ## Kage Rush
 
 An endless ninja runner over the rooftops (original code, art and sounds, all drawn in code). Code in `src/games/kage-rush/`: the rules in `game.ts` (no DOM), the drawing in `render.ts`, zones, upgrades and outfits in `data.ts`.
