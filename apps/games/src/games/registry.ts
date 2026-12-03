@@ -602,4 +602,29 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./nova-blitz/index'),
   },
+  {
+    id: 'leviathan-lure',
+    title: 'Leviathan Lure',
+    tagline: 'Drop your hook into the deep sea, dodge zap jellies, fight giant sea monsters and upgrade your boat to catch the Leviathan.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="llsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38b6e8"/><stop offset=".45" stop-color="#0a3a6a"/><stop offset="1" stop-color="#12062a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#llsea)"/>
+      <rect width="120" height="14" fill="#ffd9a8"/><path d="M0 14q6-3 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0V18H0Z" fill="#dff6ff"/>
+      <path d="M30 8H58L54 14H34Z" fill="#e85a4a" stroke="#0d1424" stroke-width="1"/><path d="M50 8L66 -2" stroke="#5a3a1a" stroke-width="1.4"/>
+      <path d="M66 -2L70 46" stroke="#fff" stroke-width=".7" opacity=".8"/><path d="M70 46v3a2 2 0 0 1-4 0" stroke="#e8eef8" stroke-width="1.4" fill="none"/>
+      <circle cx="70" cy="46" r="16" fill="#9fe8ff" opacity=".18"/>
+      <g transform="translate(22 32)"><path d="M-7 0l-5-4v8z" fill="#ff9a2a"/><ellipse rx="7" ry="3.6" fill="#ffd84a" stroke="#0d1424" stroke-width=".8"/><circle cx="3.5" cy="-1" r="1" fill="#0d1424"/></g>
+      <g transform="translate(96 26)" opacity=".9"><path d="M-6 0a6 5 0 0 1 12 0z" fill="#ff9ad8" stroke="#0d1424" stroke-width=".8"/><path d="M-4 0v6M0 0v7M4 0v6" stroke="#ffd2f0" stroke-width=".8"/></g>
+      <g transform="translate(60 66)">
+        <path d="M-56 6q14-12 28-2t26 0 26-2" stroke="#2a1240" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <path d="M-50 2l2-5 2 5M-36 -1l2-5 2 5M-22 2l2-5 2 5" fill="#ff3a8a"/>
+        <path d="M24 2l18-9-10 9 10 7z" fill="#2a1240" stroke="#0d1424" stroke-width="1"/>
+        <path d="M30 -5l3 3 2-3 3 3" stroke="#fff" stroke-width="1" fill="none"/>
+        <circle cx="25" cy="-1" r="2.4" fill="#ff5aa8"/><circle cx="25" cy="-1" r="5" fill="#ff5aa8" opacity=".3"/>
+        <path d="M20-3q-6-10-12-8 6 1 9 9" fill="#e8d8c8"/>
+      </g>
+      <text x="60" y="38" font-size="12" font-weight="900" text-anchor="middle" fill="#bff4ff" stroke="#031026" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1">LEVIATHAN LURE</text>
+    </svg>`,
+    load: () => import('./leviathan-lure/index'),
+  },
 ];
