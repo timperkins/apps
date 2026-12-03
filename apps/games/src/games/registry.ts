@@ -567,4 +567,23 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./breezy-isle/index'),
   },
+  {
+    id: 'nova-blitz',
+    title: 'Nova Blitz',
+    tagline: 'Pick a starfighter and blast through the galaxy: power-ups, wingmen, nova bombs and giant bosses.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="nbT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#ffe066"/><stop offset="1" stop-color="#ff3a5a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="#07051a"/>
+      <circle cx="96" cy="58" r="30" fill="#ff3ad8" opacity=".14"/><circle cx="24" cy="20" r="24" fill="#3a8aff" opacity=".16"/>
+      <g fill="#fff"><circle cx="10" cy="60" r=".9"/><circle cx="40" cy="8" r="1"/><circle cx="70" cy="40" r=".8"/><circle cx="110" cy="12" r="1.1"/><circle cx="104" cy="74" r=".9"/><circle cx="16" cy="40" r=".7"/></g>
+      <g transform="translate(86 26)"><path d="M0 -12C14 -12 18 0 18 6H-18C-18 0 -14 -12 0 -12Z" fill="#5a4658" stroke="#0d0815" stroke-width="1.5"/><circle cy="0" r="5" fill="#ff3a5a"/><circle cy="0" r="9" fill="#ff3a5a" opacity=".3"/></g>
+      <g fill="#ff4fd8"><circle cx="78" cy="42" r="2.2"/><circle cx="90" cy="44" r="2.2"/><circle cx="70" cy="50" r="2.2"/></g>
+      <path d="M38 52V4" stroke="#3ad8ff" stroke-width="5" opacity=".5"/><path d="M38 52V4" stroke="#fff" stroke-width="1.6"/>
+      <g fill="#ff7a3a"><circle cx="30" cy="30" r="2"/><circle cx="46" cy="24" r="2"/></g>
+      <circle cx="74" cy="22" r="8" fill="#ffd27a" opacity=".5"/><circle cx="74" cy="22" r="4" fill="#fff"/>
+      <g transform="translate(38 62)"><path d="M0 8L-4 12H4Z" fill="#ffd23a"/><path d="M0 -12L4 -3L12 5L11 9L4 6L0 8L-4 6L-11 9L-12 5L-4 -3Z" fill="#ff4d5e" stroke="#0b0a18" stroke-width="1.2" stroke-linejoin="round"/><ellipse cy="-3" rx="2" ry="4" fill="#bfe8ff"/></g>
+      <text x="60" y="76" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="url(#nbT)" stroke="#1a0a2a" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="2">NOVA BLITZ</text>
+    </svg>`,
+    load: () => import('./nova-blitz/index'),
+  },
 ];
