@@ -131,6 +131,18 @@ A mining game designed by Tim (original code and art). You're in a mine: dig sto
 - 💾 saves (localStorage, `robopoculeps-save-v1`); Continue on the title screen loads it. Phones get a joystick, a mine button, and tap-to-build.
 - Co-op for up to 4 miners, each on their own phone or computer: the host picks 👥 Play with friends in the menu and gets a code; friends pick Join a friend on the title screen. Money, the bag, machines and robots are shared. Each miner has a colored helmet and a number. The host's game runs the mine and sends it out about 12 times a second; friends walk on their own screen and send their spot, mining, building and shop buttons to the host. Only the host saves.
 
+## Lavalanche
+
+A volcano lava factory idle game (original code and art, drawn in code). Code in `src/games/lavalanche/`; the numbers are in `data.ts`, the rules in `game.ts` (no DOM, so it can be run headless to check the pace) and the drawing in `render.ts`.
+
+- Click (or tap, or press Space) the volcano to scoop lava. Spend lava on 10 workers that make lava for you: Scoop Salamander, Bucket Brigade, Magma Pump, Lava Pipeline, Fire Golem, Obsidian Forge, Lava Dragon, Eruption Engine, Core Drill and Sun Furnace. Each one costs 15% more than the last.
+- Buy ×1, ×10, ×100 or Max; Shift-click always buys as many as you can afford.
+- Upgrades: every worker doubles at 1, 10, 25, 50 and 100 owned, plus scoop upgrades (Oven Mitts, Hot Hands…) and "everything" boosts. "Buy every upgrade I can afford" in one click.
+- Lava bombs fly across now and then: catch one for a pile of lava or a 30 second ×7 Lava Frenzy.
+- The volcano grows through 8 stages (Warm Hill to Lavalanche!) with more lava rivers and a darker sky.
+- Mega Eruption (from 100M lava in a run): start over with obsidian, each one +2% to everything forever. Perks unlock at 3, 8, 20, 50 and 120 obsidian (Warm Start, Bomb Magnet, Lava Fingers, Never Cools, Mega Pumps).
+- Saves in localStorage (`lavalanche-save-v1`) every 10 seconds and on exit; lava made while away (half speed, up to 8 hours) on return. Profiles get "Most lava per second", "Obsidian", "Mega eruptions" and "Lava bombs caught".
+
 ## Survivle (Long Edition)
 
 A separate copy of Survivle (`src/games/survivle-long/`, hub id `survivle-long`) with the second half of Tim's handwritten note added. Its saves use `survivle-long-` keys and its co-op codes use their own PeerJS prefix, so it never mixes with the first Survivle.

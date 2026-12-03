@@ -60,6 +60,24 @@ export const GAMES: GameEntry[] = [
     load: () => import('./bauk-bauk/index'),
   },
   {
+    id: 'lavalanche',
+    title: 'Lavalanche',
+    tagline: 'Scoop lava from a volcano, hire salamanders, golems and dragons to make more, and set off Mega Eruptions. Numbers go up!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a1f4a"/><rect y="40" width="120" height="40" fill="#5a2a3a" opacity=".5"/>
+      <circle cx="18" cy="12" r="1" fill="#fff8e0"/><circle cx="96" cy="8" r="1.2" fill="#fff8e0"/><circle cx="108" cy="30" r=".9" fill="#fff8e0"/>
+      <path d="M14 68Q36 46 50 22H70Q84 46 106 68Z" fill="#6e5046" stroke="#2a1a16" stroke-width="2"/>
+      <path d="M54 23Q50 44 38 68" stroke="#ff9a2a" stroke-width="4" fill="none"/><path d="M66 23Q72 44 84 68" stroke="#ff9a2a" stroke-width="4" fill="none"/>
+      <ellipse cx="60" cy="22" rx="10" ry="3" fill="#ffe36b"/>
+      <circle cx="56" cy="10" r="3" fill="#ffcf3a"/><circle cx="66" cy="6" r="2.5" fill="#ff7a1a"/><circle cx="62" cy="14" r="2" fill="#ffcf3a"/><circle cx="50" cy="4" r="2" fill="#ff5a1a"/>
+      <rect y="68" width="120" height="12" fill="#2a1a14"/><ellipse cx="60" cy="69" rx="40" ry="3" fill="#ff6a1a"/>
+      <text x="20" y="78" font-size="10" text-anchor="middle">🦎</text><text x="100" y="78" font-size="10" text-anchor="middle">🗿</text>
+      <text x="92" y="22" font-size="13" text-anchor="middle">🐉</text>
+      <text x="22" y="34" font-size="11" font-weight="900" fill="#ffd24a" stroke="#7a2400" stroke-width="1" paint-order="stroke" font-family="sans-serif">+999</text>
+    </svg>`,
+    load: () => import('./lavalanche/index'),
+  },
+  {
     id: 'factori-owen',
     title: 'Factori-owen',
     tagline: 'Mine Owen ore, smelt Owen plates and automate everything.',
