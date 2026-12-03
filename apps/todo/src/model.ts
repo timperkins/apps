@@ -1,5 +1,3 @@
-import { COMPLETED_STAYS_MS } from './config';
-
 export interface Section {
   id: string;
   title: string;
@@ -17,15 +15,22 @@ export interface Item {
   completedAt: number | null;
 }
 
+/** When an item completed at `completedAt` moves off the board: the next local midnight. */
+export function moveOffAt(completedAt: number): number {
+  const d = new Date(completedAt);
+  d.setHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
 /**
- * Splits a section's items into what's on the board (open items, plus items completed in the last
- * 24 hours, which keep their place) and the collapsed completed list (newest first).
+ * Splits a section's items into what's on the board (open items, plus items completed today, which
+ * keep their place until midnight) and the collapsed completed list (newest first).
  */
 export function partitionItems(items: Item[], now: number): { board: Item[]; completed: Item[] } {
   const board: Item[] = [];
   const completed: Item[] = [];
   for (const item of items) {
-    if (item.done && item.completedAt !== null && now - item.completedAt >= COMPLETED_STAYS_MS) {
+    if (item.done && item.completedAt !== null && now >= moveOffAt(item.completedAt)) {
       completed.push(item);
     } else {
       board.push(item);
@@ -41,7 +46,7 @@ export function nextMoveOff(items: Item[], now: number): number | null {
   let next: number | null = null;
   for (const item of items) {
     if (!item.done || item.completedAt === null) continue;
-    const at = item.completedAt + COMPLETED_STAYS_MS;
+    const at = moveOffAt(item.completedAt);
     if (at > now && (next === null || at < next)) next = at;
   }
   return next;

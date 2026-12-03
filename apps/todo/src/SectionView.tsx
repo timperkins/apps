@@ -1,3 +1,4 @@
+import type React from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -50,7 +51,7 @@ export function SectionView({ section, items, allItems, now }: Props) {
   };
 
   return (
-    <section className="section" style={{ background: section.color }}>
+    <section className="section" style={{ '--c': section.color } as React.CSSProperties}>
       <header className="section-head">
         {editing ? (
           <input
@@ -124,7 +125,13 @@ export function SectionView({ section, items, allItems, now }: Props) {
           submit();
         }}
       >
-        <input value={draft} placeholder="Add an item" maxLength={500} onChange={(e) => setDraft(e.target.value)} />
+        <input
+          value={draft}
+          placeholder="Add an item"
+          maxLength={500}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={submit}
+        />
       </form>
 
       <button className="completed-toggle" onClick={() => setShowCompleted((v) => !v)} disabled={!completed.length}>

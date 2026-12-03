@@ -11,7 +11,9 @@ export function ItemRow({ item, sortable = true }: { item: Item; sortable?: bool
     disabled: !sortable || editing,
   });
 
-  const style = { transform: CSS.Translate.toString(transform), transition };
+  // While dragging, the tile lifts off the card: a little bigger and tilted.
+  const lift = isDragging ? ' scale(1.04) rotate(-1.5deg)' : '';
+  const style = { transform: (CSS.Translate.toString(transform) ?? '') + lift, transition };
 
   return (
     <li
@@ -28,7 +30,13 @@ export function ItemRow({ item, sortable = true }: { item: Item; sortable?: bool
         aria-label={item.done ? 'Mark not done' : 'Mark done'}
         onClick={() => setItemDone(item.id, !item.done)}
       >
-        {item.done ? '✓' : ''}
+        <span className="box">
+          {item.done && (
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </span>
       </button>
       {editing ? (
         <>
