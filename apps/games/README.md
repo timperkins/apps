@@ -208,6 +208,19 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 - Progress (level, food, rebirths) is saved in localStorage under `antpoculeps-save-v1`, solo or in someone else's yard.
 
 
+## Starpoculeps
+
+A space asteroid-mining idle game in the incremental genre, a space cousin of Robopoculeps (original code and art, all drawn in code). Code in `src/games/starpoculeps/`: numbers in `data.ts`, rules in `game.ts` (no DOM), drawing in `render.ts`.
+
+- Tap the asteroid for $ (Space works too); 15 taps crunch it for a bonus and a new one floats in.
+- 11 machines that mine for you, from the Pebble Drone to the Galaxy Harvester. Each one costs 15% more than the last. ×1 / ×10 / ×100 / MAX buttons, and Shift-click buys as many as you can afford. Small ships orbit the asteroid firing beams; big machines hang around the edges.
+- 88 machine upgrades (each doubles a machine, unlocked at 1, 10, 25… owned) and 8 tap upgrades. "Buy all" buys every one you can afford.
+- 7 sectors (Home Belt, Red Rubble, Ice Rings, Gold Nebula, Crystal Cloud, Plasma Storm, Void Edge), each doubling everything, then build the Golden Asteroid to win (about 2 hours of good play).
+- Golden comets fly past every minute or two: tap one for a pile of $, a ×7 frenzy or ×25 mega taps.
+- Warp (after $10 Million in one trip) starts over for Stardust: +10% to everything per Stardust, forever.
+- Your fleet mines at half speed while the game is closed, up to 8 hours.
+- Saves in localStorage under `starpoculeps-save-v1` every 5 seconds. Profiles get "Most $ mined", "Farthest sector" and "Stardust".
+
 ## The hub: profiles, O-Bucks, stats (`src/hub/`)
 
 Owen's design (pages 2 and 3 of his notes).

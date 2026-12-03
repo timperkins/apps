@@ -622,4 +622,23 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./nova-blitz/index'),
   },
+  {
+    id: 'starpoculeps',
+    title: 'Starpoculeps',
+    tagline: 'Tap asteroids in space, build a fleet of mining ships that mine for you, fly to richer sectors and build the Golden Asteroid.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#070b1f"/>
+      <circle cx="96" cy="20" r="30" fill="#3a5cff" opacity=".25"/>
+      <g fill="#fff8e0"><circle cx="10" cy="12" r="1"/><circle cx="30" cy="70" r="1.2"/><circle cx="110" cy="64" r="1"/><circle cx="62" cy="8" r=".8"/><circle cx="6" cy="44" r=".9"/><circle cx="84" cy="74" r="1"/></g>
+      <path d="M60 22l12 2 9 10 1 13-8 10-14 2-11-6-4-13 5-12z" fill="#8d857c" stroke="#0a0d1a" stroke-width="2"/>
+      <circle cx="56" cy="36" r="5" fill="#625b54"/><circle cx="70" cy="48" r="3.5" fill="#625b54"/><path d="M66 30l2 2-2 2-2-2z" fill="#cfd6de"/><path d="M52 50l2 2-2 2-2-2z" fill="#cfd6de"/>
+      <g transform="translate(24 28)"><ellipse cy="-8" rx="9" ry="1.6" fill="#d9dde3"/><circle r="7" fill="#b8c0cc" stroke="#0a0d1a" stroke-width="1.5"/><ellipse cx="2" cy="-1" rx="4" ry="2.6" fill="#16222c"/></g>
+      <path d="M31 30L50 36" stroke="#9ff4ff" stroke-width="1.5"/>
+      <g transform="translate(98 50) rotate(160)"><path d="M6-6l12 6-12 6z" fill="#c94a3a" stroke="#0a0d1a" stroke-width="1.2"/><rect x="-10" y="-6" width="16" height="12" rx="3" fill="#e6e0d6" stroke="#0a0d1a" stroke-width="1.2"/></g>
+      <path d="M84 46L76 44" stroke="#ff4a4a" stroke-width="1.5"/>
+      <path d="M8 66l18-6" stroke="#ffd84a" stroke-width="3" opacity=".5"/><circle cx="27" cy="60" r="3.5" fill="#ffd84a" stroke="#7a4a00"/>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#0a0d1a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">STARPOCULEPS</text>
+    </svg>`,
+    load: () => import('./starpoculeps/index'),
+  },
 ];
