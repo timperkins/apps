@@ -710,6 +710,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./smashtropolis/index'),
   },
   {
+    id: 'starpoculeps',
+    title: 'Starpoculeps',
+    tagline: 'Tap asteroids in space, build a fleet of mining ships that mine for you, fly to richer sectors and build the Golden Asteroid.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#070b1f"/>
+      <circle cx="96" cy="20" r="30" fill="#3a5cff" opacity=".25"/>
+      <g fill="#fff8e0"><circle cx="10" cy="12" r="1"/><circle cx="30" cy="70" r="1.2"/><circle cx="110" cy="64" r="1"/><circle cx="62" cy="8" r=".8"/><circle cx="6" cy="44" r=".9"/><circle cx="84" cy="74" r="1"/></g>
+      <path d="M60 22l12 2 9 10 1 13-8 10-14 2-11-6-4-13 5-12z" fill="#8d857c" stroke="#0a0d1a" stroke-width="2"/>
+      <circle cx="56" cy="36" r="5" fill="#625b54"/><circle cx="70" cy="48" r="3.5" fill="#625b54"/><path d="M66 30l2 2-2 2-2-2z" fill="#cfd6de"/><path d="M52 50l2 2-2 2-2-2z" fill="#cfd6de"/>
+      <g transform="translate(24 28)"><ellipse cy="-8" rx="9" ry="1.6" fill="#d9dde3"/><circle r="7" fill="#b8c0cc" stroke="#0a0d1a" stroke-width="1.5"/><ellipse cx="2" cy="-1" rx="4" ry="2.6" fill="#16222c"/></g>
+      <path d="M31 30L50 36" stroke="#9ff4ff" stroke-width="1.5"/>
+      <g transform="translate(98 50) rotate(160)"><path d="M6-6l12 6-12 6z" fill="#c94a3a" stroke="#0a0d1a" stroke-width="1.2"/><rect x="-10" y="-6" width="16" height="12" rx="3" fill="#e6e0d6" stroke="#0a0d1a" stroke-width="1.2"/></g>
+      <path d="M84 46L76 44" stroke="#ff4a4a" stroke-width="1.5"/>
+      <path d="M8 66l18-6" stroke="#ffd84a" stroke-width="3" opacity=".5"/><circle cx="27" cy="60" r="3.5" fill="#ffd84a" stroke="#7a4a00"/>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#0a0d1a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">STARPOCULEPS</text>
+    </svg>`,
+    load: () => import('./starpoculeps/index'),
+  },
+  {
     id: 'leviathan-lure',
     title: 'Leviathan Lure',
     tagline: 'Drop your hook into the deep sea, dodge zap jellies, fight giant sea monsters and upgrade your boat to catch the Leviathan.',
@@ -817,5 +836,28 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="18" font-size="13" font-weight="900" text-anchor="middle" fill="#b8ff7a" stroke="#1f5a16" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SLIMEPOCULEPS</text>
     </svg>`,
     load: () => import('./slimepoculeps/index'),
+  },
+  {
+    id: 'sweetotron',
+    title: 'Sweetotron',
+    tagline: 'Crank out gumdrops, buy candy machines, hire gnomes and candy bots, and save up to launch the Candy Moon.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#ffeaf3"/>
+      <rect y="62" width="120" height="18" fill="#c9a0d8"/><rect y="62" width="120" height="2" fill="#3a1d3a"/>
+      <rect x="40" y="44" width="62" height="7" rx="3.5" fill="#4a4458"/>
+      <path d="M50 46l2 1.5-2 1.5M62 46l2 1.5-2 1.5M74 46l2 1.5-2 1.5M86 46l2 1.5-2 1.5" stroke="#ffd23a" stroke-width="1.2" fill="none"/>
+      <g stroke="#3a1d3a" stroke-width="1.5">
+        <path d="M14 22h22l-5 7H19z" fill="#e8e2f0"/><rect x="11" y="28" width="28" height="24" rx="3" fill="#ff7aa8"/><circle cx="24" cy="38" r="6" fill="#fffbe8"/>
+        <path d="M39 36l6 3v6l-6-2z" fill="#c9c2d4"/><circle cx="11" cy="38" r="3" fill="#ffd23a"/><path d="M11 38v-8" stroke-width="2"/><circle cx="11" cy="30" r="2.2" fill="#e8303a"/>
+        <path d="M48 44c0-9 10-9 10 0z" fill="#52d46a"/><path d="M64 44c0-9 10-9 10 0z" fill="#ffcc33"/>
+        <rect x="83" y="34" width="2" height="10" fill="#fff"/><circle cx="84" cy="32" r="5.5" fill="#6fd0ff"/>
+        <rect x="100" y="42" width="16" height="14" rx="2" fill="#c98a4a"/>
+      </g>
+      <path d="M21 38c2-3 5 0 3 2" stroke="#ff4f7a" stroke-width="2" fill="none"/>
+      <path d="M84 32m-3 0a3 3 0 1 0 3-3" stroke="#fff" stroke-width="1.4" fill="none"/>
+      <g transform="translate(20 70)" stroke="#3a1d3a" stroke-width="1"><path d="M-4-4l4-10 4 10z" fill="#e8303a"/><circle cy="-3" r="3" fill="#ffd2a8"/><rect x="-4" y="0" width="8" height="6" rx="2" fill="#3f7ad8"/></g>
+      <text x="64" y="16" font-size="15" font-weight="900" text-anchor="middle" fill="#ff8ac0" stroke="#3a1d3a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SWEETOTRON</text>
+    </svg>`,
+    load: () => import('./sweetotron/index'),
   },
 ];

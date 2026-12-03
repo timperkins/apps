@@ -220,6 +220,19 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 - Progress (level, food, rebirths) is saved in localStorage under `antpoculeps-save-v1`, solo or in someone else's yard.
 
 
+## Starpoculeps
+
+A space asteroid-mining idle game in the incremental genre, a space cousin of Robopoculeps (original code and art, all drawn in code). Code in `src/games/starpoculeps/`: numbers in `data.ts`, rules in `game.ts` (no DOM), drawing in `render.ts`.
+
+- Tap the asteroid for $ (Space works too); 15 taps crunch it for a bonus and a new one floats in.
+- 11 machines that mine for you, from the Pebble Drone to the Galaxy Harvester. Each one costs 15% more than the last. ×1 / ×10 / ×100 / MAX buttons, and Shift-click buys as many as you can afford. Small ships orbit the asteroid firing beams; big machines hang around the edges.
+- 88 machine upgrades (each doubles a machine, unlocked at 1, 10, 25… owned) and 8 tap upgrades. "Buy all" buys every one you can afford.
+- 7 sectors (Home Belt, Red Rubble, Ice Rings, Gold Nebula, Crystal Cloud, Plasma Storm, Void Edge), each doubling everything, then build the Golden Asteroid to win (about 2 hours of good play).
+- Golden comets fly past every minute or two: tap one for a pile of $, a ×7 frenzy or ×25 mega taps.
+- Warp (after $10 Million in one trip) starts over for Stardust: +10% to everything per Stardust, forever.
+- Your fleet mines at half speed while the game is closed, up to 8 hours.
+- Saves in localStorage under `starpoculeps-save-v1` every 5 seconds. Profiles get "Most $ mined", "Farthest sector" and "Stardust".
+
 ## The hub: profiles, O-Bucks, stats (`src/hub/`)
 
 Owen's design (pages 2 and 3 of his notes).
@@ -464,3 +477,14 @@ A slime farm idle game (original code and art, all drawn in code). Code in `src/
 - A golden goo drop shows up now and then: tap it for a minute of goo.
 - The Slime Rocket: after 1M goo, launch your slimes for Star Jelly (+10% goo each, forever) and start the farm over.
 - Saves in localStorage (`slimepoculeps-save-v1`) every 15 seconds; goo is made at half speed for up to 8 hours while you're away. Profiles get "Most goo", "Star Jelly" and "Rocket launches".
+## Sweetotron
+
+A candy factory idle game (original code and art). Code in `src/games/sweetotron/`; all the numbers and the money maths are in `data.ts`.
+
+- **Crank:** click a machine (or press Space) to crank out a candy by hand. Crank upgrades double it and add 2% of your $ per second.
+- **6 machines**, each with its own lane, conveyor belt and crate: Gumdrop Dropper ($15, $1/s), Lolly Spinner ($150, $7/s), Stripe Twister ($1,600, $40/s), Choco Waterfall ($18,000, $220/s), Rainbow Blaster ($200,000, $1,300/s) and Star Furnace ($2.5M, $8,000/s). Each one costs 15% more than the last. Buy ×1, ×10 or Max; Shift-click (or Shift+1–6) buys as many as you can afford, up to 500.
+- **Workers:** Crank Gnomes pull the crank once a second, Taste Testers make every candy sell for 5% more, Candy Bots add 10% to every machine.
+- **35 upgrades:** 5 per machine (2x each, at 10, 25, 50, 100 and 150 owned) and 5 crank upgrades.
+- **Golden candy** floats across every minute or two: click it for a 20-second ×5 Sugar Rush or a bag of 90 seconds' worth of $.
+- **Goal:** launch the $750M Candy Moon (about 40–60 minutes). You can keep playing after.
+- Saves in localStorage (`sweetotron-save-v1`) every 5 seconds; the factory keeps making half its money while you're away (up to 2 hours). Profiles get "Most $ made" and "Candy Moons launched".
