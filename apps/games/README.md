@@ -240,7 +240,6 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 - Up to 6 players, hosted the Factori-owen way (`net.ts`, a copy of Explorer's with `game: 'antpoculeps'`): Host a game on the title screen (or Esc → Open to join) lists your yard in the `hosts` collection; friends pick it under Join a game and connect over WebRTC. The host's game runs the yard and sends it out 15 times a second; friends move their own ant and send where it is. Each player keeps their own progress.
 - Progress (level, food, rebirths) is saved in localStorage under `antpoculeps-save-v1`, solo or in someone else's yard.
 
-
 ## Starpoculeps
 
 A space asteroid-mining idle game in the incremental genre, a space cousin of Robopoculeps (original code and art, all drawn in code). Code in `src/games/starpoculeps/`: numbers in `data.ts`, rules in `game.ts` (no DOM), drawing in `render.ts`.
@@ -498,6 +497,7 @@ A slime farm idle game (original code and art, all drawn in code). Code in `src/
 - A golden goo drop shows up now and then: tap it for a minute of goo.
 - The Slime Rocket: after 1M goo, launch your slimes for Star Jelly (+10% goo each, forever) and start the farm over.
 - Saves in localStorage (`slimepoculeps-save-v1`) every 15 seconds; goo is made at half speed for up to 8 hours while you're away. Profiles get "Most goo", "Star Jelly" and "Rocket launches".
+
 ## Sweetotron
 
 A candy factory idle game (original code and art). Code in `src/games/sweetotron/`; all the numbers and the money maths are in `data.ts`.
@@ -532,3 +532,17 @@ An original platformer (code, art, sounds and music all made in code). Code in `
 - **Stuff**: bolts and bonus blocks, 3 hidden stars per level (24 in all), hearts, springs, one-way and moving platforms, crumbling blocks, spikes, lava, checkpoints and tip signs. No game over: losing all hearts sends you back to the last checkpoint.
 - Juice: screen shake, hit-stop, squash and stretch, dash trails, particles, fireworks at the flag.
 - Touch buttons on phones (◀ ▶ ⚡ ▲). Progress (unlocked levels, stars, best times) in `zap-dash-save-v1`; profiles get "Levels beaten", "Stars found", "Stars collected", "Bolts collected" and "King Glorp beaten".
+
+
+
+## Doomvault
+
+An original action roguelike (code, monsters, bosses, art and sounds all made for this hub). Code in `src/games/doomvault/`: numbers in `data.ts`, the random floors in `dungeon.ts`, the game and drawing in `game.ts`, menus and controls in `index.ts`.
+
+- **3 heroes:** Sir Brakka the Iron Knight (sword slash, Whirlwind), Vex the Shadow Ranger (piercing arrows, Arrow Storm) and Zorbo the Storm Wizard (seeking bolts, Meteor).
+- **12 random floors** in 3 lands (Mossy Crypt, Bone Catacombs, Molten Core). Rooms lock with magic bars until every monster is beaten. Treasure rooms, chests (some are mimics!), breakable pots, spike traps, healing fountains and Grizzle's shop on floors 2, 6 and 10.
+- **13 monsters** plus golden Champions that drop chests, and 3 bosses with warning shapes and an angry second half: King Gloop (floor 4), Rattlebones (floor 8) and Infernox the Ember Wyrm (floor 12). After winning you can keep going in endless mode.
+- **26 powers** (common to legendary) from level-ups, chests and the shop: Orbiting Blades, Thunder Ring, Boom Belt, Pet Dragon, Phoenix Feather and more.
+- Keys: WASD move, mouse aim, click/hold attack, Space dash, right click or Q special, F potion, E use, P pause. On phones: drag on the left to move, hold ⚔️ to attack (it aims by itself), plus dash, special, potion and USE buttons.
+- Deepest floor in localStorage (`doomvault-best`); profiles get "Deepest floor", "Runs", "Wins", "Bosses beaten" and "Monsters beaten".
+
