@@ -477,3 +477,14 @@ A candy factory idle game (original code and art). Code in `src/games/sweetotron
 - **Golden candy** floats across every minute or two: click it for a 20-second ×5 Sugar Rush or a bag of 90 seconds' worth of $.
 - **Goal:** launch the $750M Candy Moon (about 40–60 minutes). You can keep playing after.
 - Saves in localStorage (`sweetotron-save-v1`) every 5 seconds; the factory keeps making half its money while you're away (up to 2 hours). Profiles get "Most $ made" and "Candy Moons launched".
+
+## Bombots
+
+A physics tower-toppler (original code and art, all drawn in code). Fire little robot bots out of a cannon to knock down towers and pop the grumpy Grumblins hiding inside. Code in `src/games/bombots/`: physics and rules in `sim.ts` (planck.js, no DOM, so levels can be checked headless), levels in `levels.ts`, drawing in `render.ts`.
+
+- **5 bots:** Bonk (heavy), Trio (tap to split into 3), Zoom (tap to rocket forward), Kaboom (tap to explode, or it blows up after landing) and Chonk (tap to grow huge and heavy).
+- **Blocks:** wood, slippery ice that smashes easily, tough stone, and TNT crates that blow up and set each other off.
+- **32 levels in 4 worlds:** Sunny Hills, Frosty Peaks, Lava Fortress and Moon Base (low gravity). Two boss levels with Lord Grumblor. Up to 3 stars per level for using few bots; every level was beaten by a solver bot during development.
+- Drag back from the cannon to aim (with a trajectory preview), tap while a bot flies to use its power. Drag anywhere else to look around. Keys: Space power, R restart, Esc levels.
+- Progress (stars and best scores) in localStorage `bombots-progress-v1`; profiles get "Total stars", "Highest level" and "Levels cleared".
+
