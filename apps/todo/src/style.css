@@ -17,11 +17,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(1200px 600px at 20% -10%, #fff8ea 0%, transparent 60%),
-    radial-gradient(900px 500px at 110% 10%, #e7eefc 0%, transparent 55%),
-    #efe9dd;
-  background-attachment: fixed;
+  background: #efe9dd;
 }
 
 button {
@@ -43,14 +39,23 @@ input {
 .app {
   max-width: 1400px;
   margin: 0 auto;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom));
+  padding: 0 14px max(28px, env(safe-area-inset-bottom));
 }
 
+/* The header is sticky with a solid background that matches the page. On iOS 26, a fixed or sticky
+   bar at the top edge makes Safari extend its solid colour under the status bar instead of blurring
+   whatever scrolls there, which is what kept the title and Sign out soft in the installed app. */
 .top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 4px 16px;
+  margin: 0 -14px 10px;
+  padding: calc(env(safe-area-inset-top) + 6px) 18px 8px;
+  background: #efe9dd;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.06);
 }
 
 .top h1 {
