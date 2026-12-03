@@ -710,4 +710,18 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./fold-and-float/index'),
   },
+  {
+    id: 'slimepoculeps',
+    title: 'Slimepoculeps',
+    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd86a"/>
+      <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>
+      <g transform="translate(34 66)"><path d="M-16 0C-16-18-8-26 0-26S16-18 16 0Q0 4-16 0Z" fill="#6fdc5a" stroke="#2f8f2a" stroke-width="2"/><circle cx="-5" cy="-12" r="3" fill="#fff"/><circle cx="5" cy="-12" r="3" fill="#fff"/><circle cx="-4.5" cy="-11.5" r="1.6"/><circle cx="5.5" cy="-11.5" r="1.6"/></g>
+      <g transform="translate(66 62)"><path d="M-12 0C-12-14-6-20 0-20S12-14 12 0Q0 3-12 0Z" fill="#ff8fd0" stroke="#b2407e" stroke-width="2"/><circle cx="-4" cy="-9" r="2.4" fill="#fff"/><circle cx="4" cy="-9" r="2.4" fill="#fff"/><circle cx="-3.6" cy="-8.6" r="1.2"/><circle cx="4.4" cy="-8.6" r="1.2"/></g>
+      <g transform="translate(94 66)"><path d="M-14 0C-14-16-7-23 0-23S14-16 14 0Q0 3-14 0Z" fill="#ffd23a" stroke="#a8780a" stroke-width="2"/><path d="M-6-22l-1-7 4 3 3-5 3 5 4-3-1 7z" fill="#ffd23a" stroke="#8a5a00" stroke-width="1"/><circle cx="-4" cy="-11" r="2.6" fill="#fff"/><circle cx="4" cy="-11" r="2.6" fill="#fff"/><circle cx="-3.6" cy="-10.6" r="1.3"/><circle cx="4.4" cy="-10.6" r="1.3"/></g>
+      <text x="60" y="18" font-size="13" font-weight="900" text-anchor="middle" fill="#b8ff7a" stroke="#1f5a16" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SLIMEPOCULEPS</text>
+    </svg>`,
+    load: () => import('./slimepoculeps/index'),
+  },
 ];

@@ -419,3 +419,15 @@ A chill paper boat game (original code, art and sounds). Code in `src/games/fold
 - Nothing can sink you: bumping a rock or log spins the boat and spills up to 3 glimmers, which float ahead so you can catch them again. End the trip whenever you like with 🏁.
 - Five places loop forever, each about 30 seconds: Willow Meadow, Maple Woods (falling leaves), Blossom Canyon (petals), Firefly Night and Snowy Pines. Ducks paddle away, frogs hop off their lily pads and fish jump.
 - Glimmers saved across trips unlock 8 boat colors and 3 passengers. Saved in `fold-and-float-v1`; profiles get "Farthest trip (m)", "Glimmers collected" and "Trips".
+## Slimepoculeps
+
+A slime farm idle game (original code and art, all drawn in code). Code in `src/games/slimepoculeps/`; the numbers are in `data.ts`, the farm drawing in `render.ts`.
+
+- Tap slimes (or press Space) to squish out goo. 10 slimes, from Green Blob to King Slime, each make goo by themselves; every one you buy costs 15% more.
+- Slimes need room: each pen holds 10 (Bigger Pens upgrades add 5 per pen), and pens cost more each time.
+- Machines: Goo Vacuum (squishes for you), Breeding Hut (free baby slimes), Jelly Press (squishes give a share of goo/s) and Snack Feeder (+5% goo each).
+- Upgrades: ×2 for each slime at 10, 25, 50 and 100 owned, gloves (×2 squish) and bigger pens.
+- Shift-click (or the Max button, for phones) buys as many as you can afford; shift-click an upgrade buys every one you can afford.
+- A golden goo drop shows up now and then: tap it for a minute of goo.
+- The Slime Rocket: after 1M goo, launch your slimes for Star Jelly (+10% goo each, forever) and start the farm over.
+- Saves in localStorage (`slimepoculeps-save-v1`) every 15 seconds; goo is made at half speed for up to 8 hours while you're away. Profiles get "Most goo", "Star Jelly" and "Rocket launches".
