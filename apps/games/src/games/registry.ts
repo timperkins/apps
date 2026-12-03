@@ -647,4 +647,24 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./purrista/index'),
   },
+  {
+    id: 'fold-and-float',
+    title: 'Fold & Float',
+    tagline: 'A chill paper boat trip down an endless river. Scoop up glimmers, wave at ducks and drift through five places.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd16a"/>
+      <path d="M30 0Q60 20 40 40T50 80H86Q70 60 88 40T70 0Z" fill="#ecdcaa"/>
+      <path d="M34 0Q64 20 44 40T54 80H82Q66 60 84 40T66 0Z" fill="#5cc6ea"/>
+      <path d="M46 6l2 3M60 52l1 4M70 20l1 3M52 70l1 3" stroke="#fff" stroke-width="1.5" opacity=".6"/>
+      <circle cx="14" cy="18" r="10" fill="#3f8f3a"/><circle cx="12" cy="16" r="7" fill="#56ab48"/>
+      <circle cx="104" cy="60" r="11" fill="#3f8f3a"/><circle cx="102" cy="58" r="8" fill="#56ab48"/>
+      <circle cx="100" cy="14" r="8" fill="#f19cc4"/><circle cx="18" cy="64" r="7" fill="#f19cc4"/>
+      <g transform="translate(62 26)"><path d="M-3-4l-2-1 2 0zM3-4l2-1-2 0z" fill="#ffe45c"/><path d="M0-6l1.6 4.4L6 0l-4.4 1.6L0 6l-1.6-4.4L-6 0l4.4-1.6z" fill="#ffe45c"/></g>
+      <g transform="translate(52 16)"><path d="M0-5l1.3 3.7L5 0l-3.7 1.3L0 5l-1.3-3.7L-5 0l3.7-1.3z" fill="#ffe45c"/></g>
+      <g transform="translate(70 40)"><circle r="6" fill="#3f9a4a"/><circle cx="-2" cy="-1" r="2.6" fill="#ffc4de"/><circle cx="2" cy="-1" r="2.6" fill="#ff9cc8"/><circle cy="2" r="2.6" fill="#ffc4de"/><circle r="1.4" fill="#ffe066"/></g>
+      <g transform="translate(58 58) rotate(-12)"><ellipse cx="2" cy="3" rx="9" ry="15" fill="rgba(0,30,60,.2)"/><path d="M0-16L8-8V8L0 15L-8 8V-8Z" fill="#fbfaf4" stroke="#9a9486" stroke-width="1.2" stroke-linejoin="round"/><path d="M0-9L5 3L0 8L-5 3Z" fill="#dcd8cc" stroke="#9a9486" stroke-width="1"/></g>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a7fb0" stroke-width="2.5" paint-order="stroke" font-family="sans-serif" letter-spacing="1">FOLD &amp; FLOAT</text>
+    </svg>`,
+    load: () => import('./fold-and-float/index'),
+  },
 ];
