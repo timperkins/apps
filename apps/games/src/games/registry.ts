@@ -304,6 +304,23 @@ export const GAMES: GameEntry[] = [
     load: () => import('./explorer/index'),
   },
   {
+    id: 'thunder-drift',
+    title: 'Thunder Drift',
+    tagline: 'A 3D racer: drift for mini-turbos, hit boost pads, fly off jumps and beat 5 rivals on 4 tracks.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="tdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1a7a"/><stop offset="1" stop-color="#ff8a4a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#tdsky)"/>
+      <path d="M0 52L22 40L40 46L66 30L90 42L120 34V80H0Z" fill="#7a3a8a" opacity=".6"/>
+      <path d="M30 80L56 40H64L90 80Z" fill="#3a3448"/><path d="M59 44h2v6h-2zM58.6 56h2.8v9h-2.8zM58 71h4v9h-4z" fill="#ffd84a"/>
+      <path d="M30 80L56 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/><path d="M90 80L64 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/>
+      <g transform="translate(60 62)"><path d="M-14 4l-8 3M-12 0l-10 0" stroke="#4cc9ff" stroke-width="2" stroke-linecap="round"/><rect x="-11" y="-4" width="22" height="9" rx="3" fill="#ffd23f" stroke="#2a1a0a" stroke-width="1.2"/><path d="M-6 -4l3 -5h7l3 5z" fill="#1a2a44" stroke="#2a1a0a" stroke-width="1"/><rect x="-1.5" y="-4" width="3" height="9" fill="#fff"/><circle cx="-7" cy="5" r="2.6" fill="#18181c"/><circle cx="7" cy="5" r="2.6" fill="#18181c"/><rect x="-12" y="-7" width="24" height="2" rx="1" fill="#ffd23f" stroke="#2a1a0a" stroke-width=".8"/></g>
+      <g fill="#d06bff"><circle cx="44" cy="70" r="1.6"/><circle cx="40" cy="66" r="1.1"/><circle cx="47" cy="74" r="1.2"/></g>
+      <path d="M100 6L92 20h6l-4 12 12-16h-7l5-10z" fill="#fff36a" stroke="#7a3a0a" stroke-width="1"/>
+      <text x="56" y="16" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="#ffe36a" stroke="#2a0a3a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">THUNDER DRIFT</text>
+    </svg>`,
+    load: () => import('./thunder-drift/index'),
+  },
+  {
     id: 'mob-delvers',
     title: 'Mob Delvers',
     tagline: 'Team up to 4, beat 8 missions on 10 difficulties and hunt better gear with your power level.',
@@ -885,20 +902,30 @@ export const GAMES: GameEntry[] = [
     load: () => import('./sweetotron/index'),
   },
   {
-    id: 'thunder-drift',
-    title: 'Thunder Drift',
-    tagline: 'A 3D racer: drift for mini-turbos, hit boost pads, fly off jumps and beat 5 rivals on 4 tracks.',
+    id: 'zap-dash',
+    title: 'Zap Dash',
+    tagline: 'Run, wall jump and ZAP DASH through 4 worlds, find 24 hidden stars and stomp King Glorp!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
-      <defs><linearGradient id="tdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1a7a"/><stop offset="1" stop-color="#ff8a4a"/></linearGradient></defs>
-      <rect width="120" height="80" fill="url(#tdsky)"/>
-      <path d="M0 52L22 40L40 46L66 30L90 42L120 34V80H0Z" fill="#7a3a8a" opacity=".6"/>
-      <path d="M30 80L56 40H64L90 80Z" fill="#3a3448"/><path d="M59 44h2v6h-2zM58.6 56h2.8v9h-2.8zM58 71h4v9h-4z" fill="#ffd84a"/>
-      <path d="M30 80L56 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/><path d="M90 80L64 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/>
-      <g transform="translate(60 62)"><path d="M-14 4l-8 3M-12 0l-10 0" stroke="#4cc9ff" stroke-width="2" stroke-linecap="round"/><rect x="-11" y="-4" width="22" height="9" rx="3" fill="#ffd23f" stroke="#2a1a0a" stroke-width="1.2"/><path d="M-6 -4l3 -5h7l3 5z" fill="#1a2a44" stroke="#2a1a0a" stroke-width="1"/><rect x="-1.5" y="-4" width="3" height="9" fill="#fff"/><circle cx="-7" cy="5" r="2.6" fill="#18181c"/><circle cx="7" cy="5" r="2.6" fill="#18181c"/><rect x="-12" y="-7" width="24" height="2" rx="1" fill="#ffd23f" stroke="#2a1a0a" stroke-width=".8"/></g>
-      <g fill="#d06bff"><circle cx="44" cy="70" r="1.6"/><circle cx="40" cy="66" r="1.1"/><circle cx="47" cy="74" r="1.2"/></g>
-      <path d="M100 6L92 20h6l-4 12 12-16h-7l5-10z" fill="#fff36a" stroke="#7a3a0a" stroke-width="1"/>
-      <text x="56" y="16" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="#ffe36a" stroke="#2a0a3a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">THUNDER DRIFT</text>
+      <defs><linearGradient id="zdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ec4ff"/><stop offset="1" stop-color="#d9f5ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#zdsky)"/>
+      <path d="M0 62Q30 44 60 58T120 52V80H0Z" fill="#a9dfa0"/>
+      <rect y="64" width="44" height="16" fill="#a06f42"/><rect y="64" width="44" height="5" fill="#55c943"/>
+      <rect x="70" y="64" width="50" height="16" fill="#a06f42"/><rect x="70" y="64" width="50" height="5" fill="#55c943"/>
+      <rect x="78" y="40" width="22" height="5" rx="2" fill="#c98a4b"/>
+      <path d="M86 26l-4 7h3l-2 6 6-8h-3l2-5z" fill="#ffe14a" stroke="#a86a00" stroke-width=".8"/>
+      <path d="M101 50l2.4 5 5.4.6-4 3.6 1.1 5.3-4.9-2.7-4.9 2.7 1.1-5.3-4-3.6 5.4-.6z" fill="#fff27a" stroke="#d89a00" stroke-width=".8"/>
+      <g transform="translate(108 64)"><path d="M-9 0q-1-11 9-11t9 11z" fill="#5fd94a"/><circle cx="-3" cy="-6" r="2" fill="#fff"/><circle cx="3" cy="-6" r="2" fill="#fff"/><circle cx="-2.6" cy="-6" r="1"/><circle cx="3.4" cy="-6" r="1"/></g>
+      <g fill="#7af0ff" opacity=".6"><circle cx="30" cy="44" r="7"/><circle cx="38" cy="42" r="5"/><circle cx="45" cy="41" r="3.5"/></g>
+      <g transform="translate(56 50)">
+        <path d="M-3-11q-3-6-6-8M3-11q3-6 6-8" stroke="#3a2a5a" stroke-width="1.4" fill="none"/>
+        <circle cx="-9" cy="-19" r="2.2" fill="#7af0ff"/><circle cx="9" cy="-19" r="2.2" fill="#7af0ff"/>
+        <circle r="10" fill="#ffc61a" stroke="#d0801a" stroke-width="1.5"/>
+        <ellipse cx="2" cy="-3" rx="2.6" ry="3.4" fill="#fff"/><ellipse cx="7" cy="-3" rx="2.6" ry="3.4" fill="#fff"/>
+        <circle cx="3" cy="-2.6" r="1.5"/><circle cx="8" cy="-2.6" r="1.5"/>
+        <path d="M0 2l-3 4h2.5l-1.5 4 4.5-5h-2.5l1.5-3z" fill="#ff8a1a"/>
+      </g>
+      <text x="60" y="15" font-size="14" font-weight="900" text-anchor="middle" fill="#ffe14a" stroke="#6a2a00" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="2">ZAP DASH</text>
     </svg>`,
-    load: () => import('./thunder-drift/index'),
+    load: () => import('./zap-dash/index'),
   },
 ];
