@@ -549,6 +549,22 @@ export const GAMES: GameEntry[] = [
     load: () => import('./jarlings/index'),
   },
   {
+    id: 'skystitch',
+    title: 'Skystitch',
+    tagline: 'A calm night of stargazing. Join the stars to find the 12 pictures hiding in the sky. No timer, no rush.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="skg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070a24"/><stop offset="1" stop-color="#2d2560"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#skg)"/>
+      <g fill="#fff" opacity=".6"><circle cx="8" cy="30" r=".7"/><circle cx="20" cy="50" r=".6"/><circle cx="104" cy="22" r=".7"/><circle cx="112" cy="46" r=".6"/><circle cx="94" cy="58" r=".7"/><circle cx="30" cy="62" r=".5"/><circle cx="74" cy="16" r=".6"/></g>
+      <circle cx="14" cy="14" r="6" fill="#fff3d1"/><circle cx="17" cy="12" r="5.4" fill="#0b0f2e"/>
+      <path d="M0 74Q30 64 60 70T120 66V80H0Z" fill="#0e0b26"/>
+      <g stroke="#ffd98a" stroke-width="1.4" stroke-linecap="round" fill="none"><path d="M48 52L58 36L70 36L80 52L66 62L52 62Z"/><path d="M48 52L36 42L36 60Z"/><path d="M70 36L68 26M70 36L76 27"/></g>
+      <g fill="#fff8e0"><circle cx="48" cy="52" r="1.8"/><circle cx="58" cy="36" r="1.8"/><circle cx="70" cy="36" r="1.8"/><circle cx="80" cy="52" r="1.8"/><circle cx="66" cy="62" r="1.8"/><circle cx="52" cy="62" r="1.8"/><circle cx="36" cy="42" r="1.6"/><circle cx="36" cy="60" r="1.6"/><circle cx="68" cy="26" r="1.4"/><circle cx="76" cy="27" r="1.4"/><circle cx="96" cy="36" r="1.5"/><circle cx="24" cy="30" r="1.4"/></g>
+      <text x="60" y="15" font-size="13" font-weight="900" text-anchor="middle" fill="#fff3d1" stroke="#2a1f55" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">SKYSTITCH</text>
+    </svg>`,
+    load: () => import('./skystitch/index'),
+  },
+  {
     id: 'breezy-isle',
     title: 'Breezy Isle',
     tagline: 'A chill tiny island builder: paint land, plant trees, build houses and lighthouses, and watch your islanders wander.',
