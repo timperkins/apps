@@ -342,3 +342,11 @@ An isometric, cartoon cookie clicker from Tim's handwritten page (original code 
 - **Producers** (cookies per second / first cost, from the page): C. Finger 1 / 5, C. Grandma 5 / 25, C. Cow 20 / 100, C. Mine 105 / 705, C. Farm 300 / 1,095, C. Planet 700 / 3,560, C. Rocket 1,400 / 9,900, C. Time Machine 7,600 / 11,400, C. A.I. 9,810 / 15,665. Every one you buy makes the next one cost 5% more, compounding. Buy ×1, ×10 or ×100.
 - **64 upgrades** (the page asked for 100 or fewer, at least 3 levels of each): 6 per producer (Finger ones make all clicks and fingers give 3x cookies; the others double that producer), unlocked at 1, 5, 15, 30, 50 and 80 owned; 5 click upgrades (clicks also give a % of cookies per second), unlocked by clicking; and 5 recipes (everything makes 10–30% more), unlocked by cookies baked. Each line shows its next level only after the one before is bought.
 - Saves in localStorage under `cookies-cookies-save-v1` every 5 seconds. Profiles get the stat "Most cookies baked". ☰ shows stats and Start over.
+
+## Skystitch
+
+A calm stargazing puzzle (original code and art, all drawn in code). Code in `src/games/skystitch/`; the pictures are in `shapes.ts`.
+
+- Tap a star and then another to join them, or drag from star to star. Right lines glow gold and chime a little higher each time; wrong lines just wobble and fade. No timer, no lives.
+- 12 pictures from easy to harder (house, kite, crown, fish, cat, turtle, rocket, teacup, sailboat, bunny, owl, whale), each with a few extra stars that aren't part of it. The sky map in the corner shows the shape to copy; 💡 shows one missing line.
+- Found pictures are saved in `skystitch-found-v1`; each finished picture is counted as a win in `src/stats.ts`.
