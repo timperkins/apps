@@ -361,3 +361,15 @@ A chill tiny island builder (original code and art, all drawn in code). Code in 
 - No way to lose. 10 optional "wishes" (⭐) give a chime and confetti; finishing all of them records a win in `src/stats.ts`.
 - Saves in localStorage (`breezy-isle-v1`). Keys: 1–0 pick tools, N day/night, Esc back.
 
+## Nova Blitz
+
+An original vertical space shooter (code, art, music and sounds all made in code). Code in `src/games/nova-blitz/`: the rules and drawing in `game.ts` on a 480 × 800 field, the screens and controls in `index.ts`, Web Audio sounds and a synth music loop in `audio.ts`.
+
+- **3 starfighters:** Viper (fast, Scatter Gun), Titan (5 hearts, Ion Laser, extra bomb) and Phantom (Seeker Missiles and a wingman drone).
+- **Guns fire by themselves.** Weapon power-ups cycle Scatter (S) → Ion Laser (L) → Seekers (M) every couple of seconds, so you can wait for the one you want; the same one again levels it up to 5. Getting hit drops a level. Also shields (up to 3), wingman drones (up to 2), repairs, Nova Bombs (clear every bullet and hit everything) and the ★ Overdrive (8 s of rainbow double-speed fire).
+- **7 enemy types:** drones, swooping darters, spinners that fire rings, armored tanks, kamikazes, splitting asteroids and snipers with a warning laser sight.
+- **Sectors:** 4 waves, a WARNING, then a boss with 3 phases (DREADCLAW with breakable claws, HIVE QUEEN who hatches minions and fires curving flowers, OMEGA EYE with orbiting pods and a giant aimed beam), a slow-motion explosion, then a hyperspace jump to the next sector. Endless: bosses come back as MK II and so on, tougher each time.
+- Chain kills for up to ×8 points; gems fly to you. Only the white dot in the middle of the ship can be hit.
+- Keys: arrows/WASD move, Space/X/B bomb, P or Esc pause. Mouse: the ship follows it, double-click bombs. Phones: drag anywhere to fly, 💥 button bombs.
+- Best score in localStorage (`nova-blitz-best`); profiles get "Best score", "Best sector", "Bosses beaten" and "Games played".
+
