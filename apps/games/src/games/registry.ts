@@ -602,4 +602,29 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./nova-blitz/index'),
   },
+  {
+    id: 'kage-rush',
+    title: 'Kage Rush',
+    tagline: 'An endless ninja run over the rooftops. Wall-run, slide, dash and slash, fill your Ki for Shadow Mode and buy upgrades in the Dojo.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="kr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0620"/><stop offset=".6" stop-color="#2a0f4a"/><stop offset="1" stop-color="#b0306a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#kr-sky)"/>
+      <circle cx="94" cy="20" r="11" fill="#fff6e0"/>
+      <g fill="#1c1036"><rect x="4" y="30" width="14" height="50"/><rect x="22" y="22" width="12" height="58"/><rect x="62" y="34" width="16" height="46"/><rect x="100" y="28" width="14" height="52"/></g>
+      <rect x="0" y="58" width="52" height="22" fill="#1a1430"/><rect x="0" y="58" width="52" height="2" fill="#3cf2ff"/>
+      <rect x="70" y="52" width="50" height="28" fill="#1a1430"/><rect x="70" y="52" width="50" height="2" fill="#3cf2ff"/>
+      <g fill="rgba(255,220,140,.6)"><rect x="8" y="64" width="4" height="5"/><rect x="24" y="66" width="4" height="5"/><rect x="80" y="60" width="4" height="5"/><rect x="104" y="62" width="4" height="5"/></g>
+      <path d="M44 44C38 46 30 42 24 46" stroke="#ff2a4a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="translate(52 50) rotate(15)" stroke-linecap="round">
+        <path d="M0 0l-7 8M0 0l8 4l3 8" stroke="#1b1b28" stroke-width="4" fill="none"/>
+        <rect x="-4" y="-14" width="8" height="14" rx="3" fill="#1b1b28"/>
+        <circle cx="1" cy="-19" r="5.5" fill="#1b1b28"/>
+        <rect x="1" y="-21" width="6" height="3" rx="1" fill="#f1c9a0"/><rect x="4" y="-20.5" width="2.5" height="1.2" fill="#fff"/>
+        <path d="M3 -10L22 -20" stroke="#e8eef8" stroke-width="2"/>
+      </g>
+      <path d="M58 26A26 26 0 0 1 82 46" stroke="#bfefff" stroke-width="3" fill="none" opacity=".8"/>
+      <text x="60" y="16" font-size="15" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff" stroke="#ff2a4a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">KAGE RUSH</text>
+    </svg>`,
+    load: () => import('./kage-rush/index'),
+  },
 ];

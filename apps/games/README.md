@@ -373,3 +373,17 @@ An original vertical space shooter (code, art, music and sounds all made in code
 - Keys: arrows/WASD move, Space/X/B bomb, P or Esc pause. Mouse: the ship follows it, double-click bombs. Phones: drag anywhere to fly, 💥 button bombs.
 - Best score in localStorage (`nova-blitz-best`); profiles get "Best score", "Best sector", "Bosses beaten" and "Games played".
 
+
+## Kage Rush
+
+An endless ninja runner over the rooftops (original code, art and sounds, all drawn in code). Code in `src/games/kage-rush/`: the rules in `game.ts` (no DOM), the drawing in `render.ts`, zones, upgrades and outfits in `data.ts`.
+
+- **Moves:** jump and double jump (Space/↑/W), slide under laser gates or ground-slam from the air (↓/S), dash through enemies, crates and gaps (Shift/→/D, recharges), katana slash that also sends shuriken back (J/F/K), Shadow Mode when the Ki bar is full (E). Run into a wall to run straight up it. P or Esc pauses.
+- **Dangers:** crates, spikes, laser gates, enemy ninjas throwing shuriken high or low, drones, and big Oni that take 3 slashes (a dash or ground slam beats them at once). Landing on an enemy's head stomps it.
+- **Hearts:** 3 to start. Falling in a gap doesn't end the run: a grappling hook pulls you to the next rooftop for 1 heart.
+- **Ki and Shadow Mode:** kills, combos, coins, wall runs and broken crates fill Ki. Shadow Mode is a few seconds of extra speed, rainbow after-images, a coin magnet, nothing can hurt you and you run on a bridge of shadow across gaps.
+- **Power-ups:** magnet, shield bubble, double coins, heart.
+- **Zones** every 600 m: Neon City, Bamboo Dusk, Frost Temple, Volcano Fortress and Starlight Peaks, then around again, each with its own skyline, weather and beat. Speed climbs as you go.
+- **The Dojo:** spend coins on 7 upgrades (dash recharge, more hearts, magnet time, Ki gain, gold coins, triple jump, starting shield) and 7 outfits (the last one has a rainbow scarf).
+- Phones get Slide, Dash, Slash and Jump buttons (plus 🔥 when Ki is full); swipes work too. Tips pop up the first few runs.
+- Saves in localStorage under `kage-rush-save-v1`; profiles get "Best distance (m)", "Most kills in a run", "Runs" and "Coins collected".
