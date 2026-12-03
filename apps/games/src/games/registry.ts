@@ -641,4 +641,49 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./starpoculeps/index'),
   },
+  {
+    id: 'purrista',
+    title: 'Purrista',
+    tagline: 'Run a chill cat café: serve cozy drinks to critter customers, pet your cats, adopt new ones and decorate.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#fbe9cf"/>
+      <g fill="#f5dcb8"><rect x="4" width="10" height="56"/><rect x="26" width="10" height="56"/><rect x="48" width="10" height="56"/><rect x="70" width="10" height="56"/><rect x="92" width="10" height="56"/></g>
+      <rect x="60" y="8" width="42" height="30" fill="#8fd8ff" stroke="#fff" stroke-width="3"/>
+      <rect y="56" width="120" height="24" fill="#d9a46a"/>
+      <rect x="-2" y="40" width="40" height="40" fill="#b9825a" stroke="#4a2e2a" stroke-width="1.5"/><rect x="-2" y="38" width="42" height="4" rx="2" fill="#fff4e6" stroke="#4a2e2a" stroke-width="1.5"/>
+      <g stroke="#4a2e2a" stroke-width="1.5"><rect x="8" y="24" width="20" height="14" rx="3" fill="#c8ccd6"/><rect x="11" y="27" width="14" height="4" rx="1" fill="#ff8fa8"/></g>
+      <g transform="translate(86 70)" stroke="#4a2e2a" stroke-width="1.5">
+        <path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke-width="5"/><path d="M-8 -2C-18 -2 -20 -14 -14 -18" fill="none" stroke="#f5a54a" stroke-width="2.6"/>
+        <ellipse cy="-9" rx="8" ry="10" fill="#f5a54a"/>
+        <path d="M-6 -24l-1 -8 5 4zM6 -24l1 -8 -5 4z" fill="#f5a54a"/>
+        <ellipse cy="-21" rx="8" ry="7" fill="#f5a54a"/>
+        <path d="M-4.5 -21a1.6 1.6 0 0 1 3 0M1.5 -21a1.6 1.6 0 0 1 3 0" fill="none" stroke-width="1.2"/>
+      </g>
+      <g transform="translate(58 66)" stroke="#4a2e2a" stroke-width="1.4"><path d="M7 -4a4 4 0 0 1 0 8" fill="none" stroke-width="3"/><rect x="-7" y="-7" width="14" height="13" rx="3" fill="#fff"/><ellipse cy="-6.5" rx="6" ry="2" fill="#6b3e22"/></g>
+      <path d="M58 52q-2 -4 0 -8M62 52q2 -4 0 -8" stroke="#fff" stroke-width="1.5" fill="none"/>
+      <path d="M100 42c-4-3-2-7 1-5 3-2 5 2 1 5z" fill="#ff6b8a" stroke="#4a2e2a" stroke-width="1"/>
+      <text x="80" y="54" font-size="13" font-weight="900" text-anchor="middle" fill="#ff8fa8" stroke="#4a2e2a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PURRISTA</text>
+    </svg>`,
+    load: () => import('./purrista/index'),
+  },
+  {
+    id: 'fold-and-float',
+    title: 'Fold & Float',
+    tagline: 'A chill paper boat trip down an endless river. Scoop up glimmers, wave at ducks and drift through five places.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd16a"/>
+      <path d="M30 0Q60 20 40 40T50 80H86Q70 60 88 40T70 0Z" fill="#ecdcaa"/>
+      <path d="M34 0Q64 20 44 40T54 80H82Q66 60 84 40T66 0Z" fill="#5cc6ea"/>
+      <path d="M46 6l2 3M60 52l1 4M70 20l1 3M52 70l1 3" stroke="#fff" stroke-width="1.5" opacity=".6"/>
+      <circle cx="14" cy="18" r="10" fill="#3f8f3a"/><circle cx="12" cy="16" r="7" fill="#56ab48"/>
+      <circle cx="104" cy="60" r="11" fill="#3f8f3a"/><circle cx="102" cy="58" r="8" fill="#56ab48"/>
+      <circle cx="100" cy="14" r="8" fill="#f19cc4"/><circle cx="18" cy="64" r="7" fill="#f19cc4"/>
+      <g transform="translate(62 26)"><path d="M-3-4l-2-1 2 0zM3-4l2-1-2 0z" fill="#ffe45c"/><path d="M0-6l1.6 4.4L6 0l-4.4 1.6L0 6l-1.6-4.4L-6 0l4.4-1.6z" fill="#ffe45c"/></g>
+      <g transform="translate(52 16)"><path d="M0-5l1.3 3.7L5 0l-3.7 1.3L0 5l-1.3-3.7L-5 0l3.7-1.3z" fill="#ffe45c"/></g>
+      <g transform="translate(70 40)"><circle r="6" fill="#3f9a4a"/><circle cx="-2" cy="-1" r="2.6" fill="#ffc4de"/><circle cx="2" cy="-1" r="2.6" fill="#ff9cc8"/><circle cy="2" r="2.6" fill="#ffc4de"/><circle r="1.4" fill="#ffe066"/></g>
+      <g transform="translate(58 58) rotate(-12)"><ellipse cx="2" cy="3" rx="9" ry="15" fill="rgba(0,30,60,.2)"/><path d="M0-16L8-8V8L0 15L-8 8V-8Z" fill="#fbfaf4" stroke="#9a9486" stroke-width="1.2" stroke-linejoin="round"/><path d="M0-9L5 3L0 8L-5 3Z" fill="#dcd8cc" stroke="#9a9486" stroke-width="1"/></g>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a7fb0" stroke-width="2.5" paint-order="stroke" font-family="sans-serif" letter-spacing="1">FOLD &amp; FLOAT</text>
+    </svg>`,
+    load: () => import('./fold-and-float/index'),
+  },
 ];

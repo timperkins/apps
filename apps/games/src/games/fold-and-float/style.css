@@ -1,0 +1,38 @@
+.ff { position: absolute; inset: 0; overflow: hidden; background: #5cc6ea; color: #24324a; font-family: ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.ff [hidden] { display: none !important; }
+.ff-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+:where(.ff) button { font: inherit; cursor: pointer; touch-action: manipulation; }
+
+.ff-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; z-index: 2; }
+.ff-pill { background: rgba(255,255,255,.82); border-radius: 999px; padding: 7px 14px; font-size: 18px; font-weight: 800; box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+.ff-pill span { font-size: 14px; font-weight: 700; opacity: .7; margin-left: 6px; }
+.ff-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; display: flex; gap: 6px; z-index: 3; }
+.ff-top button { background: rgba(255,255,255,.82); color: #24324a; border: 0; border-radius: 999px; height: 40px; min-width: 40px; font-size: 17px; font-weight: 800; box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+
+.ff-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; padding: 60px 12px 12px; box-sizing: border-box; }
+.ff-card { pointer-events: auto; background: rgba(255,253,246,.94); border-radius: 26px; padding: 20px 22px; width: min(460px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; text-align: center; box-shadow: 0 12px 40px rgba(20,40,70,.25); }
+.ff-card h1 { margin: 0; font-size: clamp(36px, 10vw, 52px); letter-spacing: 1px; color: #2a7fb0; text-shadow: 0 3px 0 #cfe9f7; }
+.ff-card h1 span { color: #f58bb4; }
+.ff-card h2 { margin: 0 0 12px; font-size: 26px; }
+.ff-card h3 { margin: 16px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 1px; opacity: .6; }
+.ff-tag { margin: 6px 0 14px; font-size: 16px; opacity: .8; }
+.ff-small { margin: 10px 0 0; font-size: 13px; opacity: .65; line-height: 1.4; }
+.ff-new { font-weight: 800; color: #c0548a; }
+
+.ff-btn { border: 0; border-radius: 16px; background: #3aa3d4; color: #fff; font-weight: 900; box-shadow: 0 4px 0 #20739e; padding: 11px 18px; font-size: 18px; }
+.ff-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #20739e; }
+.ff-btn.big { font-size: 24px; padding: 14px 34px; }
+.ff-btn.ghost { background: #eef3f6; color: #24324a; box-shadow: 0 4px 0 #c5d1d9; }
+.ff-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+
+.ff-picks { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.ff-pick { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 68px; padding: 6px 2px; border-radius: 14px; border: 2px solid transparent; background: #eef3f6; color: #24324a; font-size: 11px; font-weight: 700; }
+.ff-pick i { width: 26px; height: 26px; border-radius: 6px 6px 50% 50%; border: 2px solid #999; display: block; font-style: normal; }
+.ff-pick i.emo { border: 0; font-size: 22px; line-height: 26px; }
+.ff-pick.on { border-color: #3aa3d4; background: #dff1fb; }
+.ff-pick:disabled { opacity: .5; cursor: default; }
+
+.ff-stats { display: flex; gap: 8px; justify-content: center; }
+.ff-stats div { flex: 1; background: #eef6fb; border-radius: 14px; padding: 10px 4px; }
+.ff-stats b { display: block; font-size: 24px; }
+.ff-stats span { font-size: 12px; opacity: .7; }
