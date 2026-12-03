@@ -3096,8 +3096,8 @@ export class IsoGame implements GameLike {
       if (u.job?.st === 'dig') sum.ore_dig += at(u.x, u.y);
       if (!u.moving) continue;
       const h = at(u.x, u.y);
-      if (isFoot(k)) sum.footsteps += h * 0.5;
-      else if (isNaval(k) || (k === 'otter' && this.terrain.k(u.x, u.y) === K.Water)) sum.boat_loop += h * (k === 'carrier' ? 1.4 : 1);
+      if (isFoot(k)) continue; // (troops walk silently)
+      if (isNaval(k) || (k === 'otter' && this.terrain.k(u.x, u.y) === K.Water)) sum.boat_loop += h * (k === 'carrier' ? 1.4 : 1);
       else if (k === 'buggy' || k === 'arty' || k === 'apc' || k === 'flak') sum.engine_loop += h;
       else sum.tracks_loop += h;
     }
