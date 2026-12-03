@@ -373,3 +373,14 @@ An original vertical space shooter (code, art, music and sounds all made in code
 - Keys: arrows/WASD move, Space/X/B bomb, P or Esc pause. Mouse: the ship follows it, double-click bombs. Phones: drag anywhere to fly, 💥 button bombs.
 - Best score in localStorage (`nova-blitz-best`); profiles get "Best score", "Best sector", "Bosses beaten" and "Games played".
 
+
+## Smashtropolis
+
+A giant monster city smash game (original code and art, all drawn in code with three.js). Code in `src/games/smashtropolis/`: menus, HUD and controls in `index.ts`, the city, army and boss in `game.ts`, the monsters in `monsters.ts`, the pooled effects (chunks, dust, fire, rings, lightning) in `fx.ts` and the made-up sounds in `audio.ts`.
+
+- **3 monsters:** Grumblor (spiky lizard, Fire Breath), Voltra (robot bug, fast, Thunder Ring) and Bonkus (furry brute, strong, Mega Slam). Punch, stomp, and use the special when the rage bar is full.
+- **Grow:** smashing earns points; at set totals the monster grows (5 sizes). Buildings shorter than about half the monster get squashed just by walking into them.
+- **3 cities:** Sunny Bay, Dusty Mesa (sunset) and Neon Night (glowing windows). Flatten 60% to win and unlock the next one. Neon Night also needs the MEGA MECH beaten (it shows up at 35% and fires a laser with a warning line).
+- **The army** grows with the alert stars: tanks follow the roads, then helicopters, then jets dropping bombs. Their misses hit the city too. 🍩 donuts from rubble heal.
+- Keys: WASD/arrows move, J or click punch, K or Space stomp, L/Shift or right-click special, Q/E turn the camera, P pause. Touch: stick, three buttons, drag to turn.
+- Saves in `smashtropolis-save-v1` (unlocked cities, best score per city); profiles get "Best score", "Buildings flattened", "Army smashed" and "Cities smashed".
