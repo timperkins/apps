@@ -33,17 +33,18 @@ export function App() {
 
   return (
     <>
-      <header className="top">
-        <h1>{today}</h1>
-        {user && (
-          <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
-            {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}
-            Sign out
-          </button>
-        )}
-      </header>
+      <div className="status-bar-strip" aria-hidden="true" />
       <div className="scroller">
         <div className="app">
+          <header className="top">
+            <h1>{today}</h1>
+            {user && (
+              <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
+                {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}
+                Sign out
+              </button>
+            )}
+          </header>
           {user === undefined ? null : !user ? (
             <div className="gate">
               <button
