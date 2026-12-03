@@ -304,6 +304,23 @@ export const GAMES: GameEntry[] = [
     load: () => import('./explorer/index'),
   },
   {
+    id: 'thunder-drift',
+    title: 'Thunder Drift',
+    tagline: 'A 3D racer: drift for mini-turbos, hit boost pads, fly off jumps and beat 5 rivals on 4 tracks.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="tdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1a7a"/><stop offset="1" stop-color="#ff8a4a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#tdsky)"/>
+      <path d="M0 52L22 40L40 46L66 30L90 42L120 34V80H0Z" fill="#7a3a8a" opacity=".6"/>
+      <path d="M30 80L56 40H64L90 80Z" fill="#3a3448"/><path d="M59 44h2v6h-2zM58.6 56h2.8v9h-2.8zM58 71h4v9h-4z" fill="#ffd84a"/>
+      <path d="M30 80L56 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/><path d="M90 80L64 40" stroke="#ff3b5a" stroke-width="2.5" stroke-dasharray="3 3"/>
+      <g transform="translate(60 62)"><path d="M-14 4l-8 3M-12 0l-10 0" stroke="#4cc9ff" stroke-width="2" stroke-linecap="round"/><rect x="-11" y="-4" width="22" height="9" rx="3" fill="#ffd23f" stroke="#2a1a0a" stroke-width="1.2"/><path d="M-6 -4l3 -5h7l3 5z" fill="#1a2a44" stroke="#2a1a0a" stroke-width="1"/><rect x="-1.5" y="-4" width="3" height="9" fill="#fff"/><circle cx="-7" cy="5" r="2.6" fill="#18181c"/><circle cx="7" cy="5" r="2.6" fill="#18181c"/><rect x="-12" y="-7" width="24" height="2" rx="1" fill="#ffd23f" stroke="#2a1a0a" stroke-width=".8"/></g>
+      <g fill="#d06bff"><circle cx="44" cy="70" r="1.6"/><circle cx="40" cy="66" r="1.1"/><circle cx="47" cy="74" r="1.2"/></g>
+      <path d="M100 6L92 20h6l-4 12 12-16h-7l5-10z" fill="#fff36a" stroke="#7a3a0a" stroke-width="1"/>
+      <text x="56" y="16" font-size="13" font-weight="900" font-style="italic" text-anchor="middle" fill="#ffe36a" stroke="#2a0a3a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">THUNDER DRIFT</text>
+    </svg>`,
+    load: () => import('./thunder-drift/index'),
+  },
+  {
     id: 'mob-delvers',
     title: 'Mob Delvers',
     tagline: 'Team up to 4, beat 8 missions on 10 difficulties and hunt better gear with your power level.',

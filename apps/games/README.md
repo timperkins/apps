@@ -75,6 +75,16 @@ A 3D open-world game designed by Tim on two handwritten pages (original code, mo
 - Play together with up to 4 players, hosted the Factori-owen way (`explorer/net.ts`, a copy of the M.D. one): Host world lists your world in the `hosts` collection with `game: 'explorer'`; friends pick it from the Join game list and connect over WebRTC. The host's game runs the world; friends' things live in the host's game while they play.
 - Saves in localStorage under `explorer-save-v1` (autosaves every minute).
 
+## Thunder Drift
+
+An original arcade 3D racer (three.js, lazy-loaded; all cars, tracks and sounds made in code). Code in `src/games/thunder-drift/`: the numbers are in `data.ts`, the track maths in `track.ts`, the race (handling, drifting, rivals, laps) in `sim.ts` (no DOM, so it can run headless) and the drawing in `render.ts`.
+
+- **Drift** (Space, or DRIFT on phones) while turning: the sparks go blue → orange → purple, and letting go gives a mini-turbo. **Nitro** (Shift / 🔥) burns a bar you fill by drifting and grabbing coins. Boost pads, jump ramps, and a rocket start for pressing gas just before GO.
+- **4 tracks**: Sunny Speedway, Canyon Blaze (sunset desert, two jumps), Neon Night City and Frostbite Peaks (icy grip, mountain climb). 3 laps against 5 rivals (Chill / Fast / THUNDER), who ease off or push to keep the race close.
+- **4 cars** (Bolt, Viper, Gecko, Rhino) with different speed, acceleration, turning and weight, and 8 paints.
+- Phones get on-screen buttons and the car speeds up by itself. `?tdauto` in the URL makes the computer drive your car (for testing).
+- Best times, best laps and trophies per track in localStorage (`thunder-drift-v1`); profiles get "Races" and "Wins".
+
 ## Space Defender
 
 The Space game from Ground Defender (as of its play-together branch) on its own: a platform floating among the stars, a big chest in the middle, asteroids to shoot, catchers that grab the little ones, platform tiles to grow it, and the whole crafting, factory and research system, plus playing together with a code for up to 8 players (PeerJS, prefix `trom-space-defender-`). There's no Ground choice; everything else plays the same.
@@ -512,4 +522,3 @@ An original platformer (code, art, sounds and music all made in code). Code in `
 - **Stuff**: bolts and bonus blocks, 3 hidden stars per level (24 in all), hearts, springs, one-way and moving platforms, crumbling blocks, spikes, lava, checkpoints and tip signs. No game over: losing all hearts sends you back to the last checkpoint.
 - Juice: screen shake, hit-stop, squash and stretch, dash trails, particles, fireworks at the flag.
 - Touch buttons on phones (◀ ▶ ⚡ ▲). Progress (unlocked levels, stars, best times) in `zap-dash-save-v1`; profiles get "Levels beaten", "Stars found", "Stars collected", "Bolts collected" and "King Glorp beaten".
-
