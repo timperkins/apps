@@ -27,6 +27,17 @@ An isometric wand adventure from Tim's handwritten page (original code and art).
 - **O-coins** are Booty Man's currency, dropped by monsters and bosses. Spend them on special buffs in the buff shop (more hearts, power, speed, MP magnet, luck, bubble shield, longer wizard, faster healing). They are kept in localStorage (`booty-man-ocoins`, read and written through `src/hub/ocoins.ts`), so they work for guests and ride along with a profile's cloud saves. The hub shows the O-coins count above the game list. O-Bucks are a separate currency.
 - Progress saves in `booty-man-save-v1`. Profiles get stats (bosses beaten, secrets found, farthest tile).
 
+## Shadowpaw
+
+A top-down heist and sneaking game (original code, art and sounds). Code in `src/games/shadowpaw/`; the six heists are ASCII maps in `levels.ts`.
+
+- **Pip the raccoon** sneaks through The Sleepy Museum, Gemstone Gallery, Bank of Bigbucks, Pyramid of Pharaoh Fluff, Midnight Mansion and Sky Tower Vault, grabs each level's treasure and gets back to the van.
+- **Guards** walk patrol routes with flashlight cones. Their "?" meter fills while they can see you; full means "!" and a chase. Running is fast but noisy, so guards nearby come to check. Getting caught sends you back to the start (or to the treasure spot once you have it).
+- **Security**: sweeping cameras, blinking and sliding lasers (both ring the alarm), red and blue keycard doors, and a switch that turns off the tomb laser. Crates and plants hide you.
+- **Gadgets**: Smoke Bomb (dazes guards and hides you), Squeaky Duck (thrown, guards go check it) and Zapper (turns off nearby cameras and lasers for a few seconds).
+- 3 stars per heist: escape, all gems, never spotted. Stars and best times save in `shadowpaw-save-v1`; profiles get "Heists cracked", "Stars", "Heists done" and "Times busted".
+- Keys: WASD / arrows, Shift to run, Space to use a gadget, Q / E or 1-3 to pick one, Esc to pause. Phones: drag anywhere to move (drag far to run), tap a gadget to use it.
+
 ## Factori-owen
 
 A factory-building game in the automation genre, with Owen in place of iron (Owen ore, Owen plates, Owen gear wheels…). Original code, art and sounds.
@@ -464,3 +475,6 @@ A candy factory idle game (original code and art). Code in `src/games/sweetotron
 - **Golden candy** floats across every minute or two: click it for a 20-second ×5 Sugar Rush or a bag of 90 seconds' worth of $.
 - **Goal:** launch the $750M Candy Moon (about 40–60 minutes). You can keep playing after.
 - Saves in localStorage (`sweetotron-save-v1`) every 5 seconds; the factory keeps making half its money while you're away (up to 2 hours). Profiles get "Most $ made" and "Candy Moons launched".
+
+
+
