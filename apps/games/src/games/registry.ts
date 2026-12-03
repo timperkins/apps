@@ -60,6 +60,24 @@ export const GAMES: GameEntry[] = [
     load: () => import('./bauk-bauk/index'),
   },
   {
+    id: 'lavalanche',
+    title: 'Lavalanche',
+    tagline: 'Scoop lava from a volcano, hire salamanders, golems and dragons to make more, and set off Mega Eruptions. Numbers go up!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a1f4a"/><rect y="40" width="120" height="40" fill="#5a2a3a" opacity=".5"/>
+      <circle cx="18" cy="12" r="1" fill="#fff8e0"/><circle cx="96" cy="8" r="1.2" fill="#fff8e0"/><circle cx="108" cy="30" r=".9" fill="#fff8e0"/>
+      <path d="M14 68Q36 46 50 22H70Q84 46 106 68Z" fill="#6e5046" stroke="#2a1a16" stroke-width="2"/>
+      <path d="M54 23Q50 44 38 68" stroke="#ff9a2a" stroke-width="4" fill="none"/><path d="M66 23Q72 44 84 68" stroke="#ff9a2a" stroke-width="4" fill="none"/>
+      <ellipse cx="60" cy="22" rx="10" ry="3" fill="#ffe36b"/>
+      <circle cx="56" cy="10" r="3" fill="#ffcf3a"/><circle cx="66" cy="6" r="2.5" fill="#ff7a1a"/><circle cx="62" cy="14" r="2" fill="#ffcf3a"/><circle cx="50" cy="4" r="2" fill="#ff5a1a"/>
+      <rect y="68" width="120" height="12" fill="#2a1a14"/><ellipse cx="60" cy="69" rx="40" ry="3" fill="#ff6a1a"/>
+      <text x="20" y="78" font-size="10" text-anchor="middle">🦎</text><text x="100" y="78" font-size="10" text-anchor="middle">🗿</text>
+      <text x="92" y="22" font-size="13" text-anchor="middle">🐉</text>
+      <text x="22" y="34" font-size="11" font-weight="900" fill="#ffd24a" stroke="#7a2400" stroke-width="1" paint-order="stroke" font-family="sans-serif">+999</text>
+    </svg>`,
+    load: () => import('./lavalanche/index'),
+  },
+  {
     id: 'factori-owen',
     title: 'Factori-owen',
     tagline: 'Mine Owen ore, smelt Owen plates and automate everything.',
@@ -648,6 +666,31 @@ export const GAMES: GameEntry[] = [
     load: () => import('./smashtropolis/index'),
   },
   {
+    id: 'kage-rush',
+    title: 'Kage Rush',
+    tagline: 'An endless ninja run over the rooftops. Wall-run, slide, dash and slash, fill your Ki for Shadow Mode and buy upgrades in the Dojo.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="kr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0620"/><stop offset=".6" stop-color="#2a0f4a"/><stop offset="1" stop-color="#b0306a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#kr-sky)"/>
+      <circle cx="94" cy="20" r="11" fill="#fff6e0"/>
+      <g fill="#1c1036"><rect x="4" y="30" width="14" height="50"/><rect x="22" y="22" width="12" height="58"/><rect x="62" y="34" width="16" height="46"/><rect x="100" y="28" width="14" height="52"/></g>
+      <rect x="0" y="58" width="52" height="22" fill="#1a1430"/><rect x="0" y="58" width="52" height="2" fill="#3cf2ff"/>
+      <rect x="70" y="52" width="50" height="28" fill="#1a1430"/><rect x="70" y="52" width="50" height="2" fill="#3cf2ff"/>
+      <g fill="rgba(255,220,140,.6)"><rect x="8" y="64" width="4" height="5"/><rect x="24" y="66" width="4" height="5"/><rect x="80" y="60" width="4" height="5"/><rect x="104" y="62" width="4" height="5"/></g>
+      <path d="M44 44C38 46 30 42 24 46" stroke="#ff2a4a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="translate(52 50) rotate(15)" stroke-linecap="round">
+        <path d="M0 0l-7 8M0 0l8 4l3 8" stroke="#1b1b28" stroke-width="4" fill="none"/>
+        <rect x="-4" y="-14" width="8" height="14" rx="3" fill="#1b1b28"/>
+        <circle cx="1" cy="-19" r="5.5" fill="#1b1b28"/>
+        <rect x="1" y="-21" width="6" height="3" rx="1" fill="#f1c9a0"/><rect x="4" y="-20.5" width="2.5" height="1.2" fill="#fff"/>
+        <path d="M3 -10L22 -20" stroke="#e8eef8" stroke-width="2"/>
+      </g>
+      <path d="M58 26A26 26 0 0 1 82 46" stroke="#bfefff" stroke-width="3" fill="none" opacity=".8"/>
+      <text x="60" y="16" font-size="15" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff" stroke="#ff2a4a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">KAGE RUSH</text>
+    </svg>`,
+    load: () => import('./kage-rush/index'),
+  },
+  {
     id: 'purrista',
     title: 'Purrista',
     tagline: 'Run a chill cat café: serve cozy drinks to critter customers, pet your cats, adopt new ones and decorate.',
@@ -691,5 +734,19 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a7fb0" stroke-width="2.5" paint-order="stroke" font-family="sans-serif" letter-spacing="1">FOLD &amp; FLOAT</text>
     </svg>`,
     load: () => import('./fold-and-float/index'),
+  },
+  {
+    id: 'slimepoculeps',
+    title: 'Slimepoculeps',
+    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd86a"/>
+      <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>
+      <g transform="translate(34 66)"><path d="M-16 0C-16-18-8-26 0-26S16-18 16 0Q0 4-16 0Z" fill="#6fdc5a" stroke="#2f8f2a" stroke-width="2"/><circle cx="-5" cy="-12" r="3" fill="#fff"/><circle cx="5" cy="-12" r="3" fill="#fff"/><circle cx="-4.5" cy="-11.5" r="1.6"/><circle cx="5.5" cy="-11.5" r="1.6"/></g>
+      <g transform="translate(66 62)"><path d="M-12 0C-12-14-6-20 0-20S12-14 12 0Q0 3-12 0Z" fill="#ff8fd0" stroke="#b2407e" stroke-width="2"/><circle cx="-4" cy="-9" r="2.4" fill="#fff"/><circle cx="4" cy="-9" r="2.4" fill="#fff"/><circle cx="-3.6" cy="-8.6" r="1.2"/><circle cx="4.4" cy="-8.6" r="1.2"/></g>
+      <g transform="translate(94 66)"><path d="M-14 0C-14-16-7-23 0-23S14-16 14 0Q0 3-14 0Z" fill="#ffd23a" stroke="#a8780a" stroke-width="2"/><path d="M-6-22l-1-7 4 3 3-5 3 5 4-3-1 7z" fill="#ffd23a" stroke="#8a5a00" stroke-width="1"/><circle cx="-4" cy="-11" r="2.6" fill="#fff"/><circle cx="4" cy="-11" r="2.6" fill="#fff"/><circle cx="-3.6" cy="-10.6" r="1.3"/><circle cx="4.4" cy="-10.6" r="1.3"/></g>
+      <text x="60" y="18" font-size="13" font-weight="900" text-anchor="middle" fill="#b8ff7a" stroke="#1f5a16" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SLIMEPOCULEPS</text>
+    </svg>`,
+    load: () => import('./slimepoculeps/index'),
   },
 ];

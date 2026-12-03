@@ -1,0 +1,496 @@
+// Slimepoculeps: a slime farm idle game. Squish slimes for goo, buy more slimes, pens to keep them in,
+// machines that squish and breed for you, and upgrades. Launch the Slime Rocket for Star Jelly and go again.
+import './style.css';
+import type { GameModule } from '../types';
+import { recordBest, recordStat } from '../../hub/account';
+import { Farm, slimeIcon } from './render';
+import {
+  GROWTH, JELLY_BONUS, MACHINES, PEN_COST, PEN_GROWTH, PEN_ROOM, ROCKET_MIN, SLIMES, SLIME_BY_ID, UPGRADES,
+  fmt, jellyFor, type MachineId, type SlimeId,
+} from './data';
+
+const GAME_ID = 'slimepoculeps';
+const SAVE_KEY = 'slimepoculeps-save-v1';
+const MUTE_KEY = 'slimepoculeps-muted';
+/** Goo made while the game is closed: half speed, for up to 8 hours. */
+const AWAY_MAX = 8 * 3600;
+const AWAY_RATE = 0.5;
+
+interface State {
+  v: 1;
+  goo: number;
+  /** Goo made this run (since the last rocket) and ever. */
+  run: number;
+  all: number;
+  jelly: number;
+  launches: number;
+  owned: Record<SlimeId, number>;
+  pens: number;
+  mach: Record<MachineId, number>;
+  ups: string[];
+  squishes: number;
+  babies: number;
+  /** Furthest slime shown in the shop (so the next one is a mystery). */
+  seen: number;
+  t: number;
+}
+
+const zeroOwned = () => Object.fromEntries(SLIMES.map((s) => [s.id, 0])) as Record<SlimeId, number>;
+const zeroMach = () => Object.fromEntries(MACHINES.map((m) => [m.id, 0])) as Record<MachineId, number>;
+function fresh(): State {
+  const owned = zeroOwned();
+  owned.green = 1;
+  return { v: 1, goo: 0, run: 0, all: 0, jelly: 0, launches: 0, owned, pens: 1, mach: zeroMach(), ups: [], squishes: 0, babies: 0, seen: 1, t: Date.now() };
+}
+function load(): State | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') as State | null;
+    if (!s || s.v !== 1) return null;
+    s.owned = { ...zeroOwned(), ...s.owned };
+    s.mach = { ...zeroMach(), ...s.mach };
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+/** Sum of n prices starting at base·g^have. */
+const priceMany = (base: number, g: number, have: number, n: number) => base * Math.pow(g, have) * (Math.pow(g, n) - 1) / (g - 1);
+/** How many you can afford with `money`. */
+const maxAfford = (base: number, g: number, have: number, money: number) => {
+  const first = base * Math.pow(g, have);
+  if (money < first) return 0;
+  return Math.max(0, Math.floor(Math.log((money * (g - 1)) / first + 1) / Math.log(g) + 1e-9));
+};
+
+// Tiny sounds made with Web Audio.
+let actx: AudioContext | null = null;
+function beep(freq: number, to: number, dur: number, type: OscillatorType = 'sine', vol = 0.12) {
+  if (localStorage.getItem(MUTE_KEY) === '1') return;
+  try {
+    actx ??= new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch { /* no sound */ }
+}
+const sfx = {
+  squish: () => beep(420 + Math.random() * 120, 140, 0.12, 'sine', 0.1),
+  buy: () => { beep(520, 780, 0.08, 'triangle'); setTimeout(() => beep(780, 1040, 0.1, 'triangle'), 70); },
+  no: () => beep(200, 140, 0.15, 'square', 0.05),
+  lucky: () => [660, 880, 1100, 1320].forEach((f, i) => setTimeout(() => beep(f, f * 1.2, 0.12, 'triangle'), i * 70)),
+  baby: () => beep(900, 1300, 0.08, 'sine', 0.06),
+  rocket: () => beep(120, 1600, 1.4, 'sawtooth', 0.08),
+};
+
+const LOGO_SLIME = `<svg class="sp-logo-slime" viewBox="0 0 120 100" aria-hidden="true">
+  <ellipse cx="60" cy="94" rx="44" ry="6" fill="rgba(0,0,0,.25)"/>
+  <path d="M12 90C12 44 34 16 60 16S108 44 108 90Q60 100 12 90Z" fill="#6fdc5a" stroke="#2f8f2a" stroke-width="4"/>
+  <ellipse cx="34" cy="40" rx="7" ry="11" fill="rgba(255,255,255,.55)" transform="rotate(-25 34 40)"/>
+  <ellipse cx="44" cy="56" rx="8" ry="11" fill="#fff"/><ellipse cx="76" cy="56" rx="8" ry="11" fill="#fff"/>
+  <circle cx="46" cy="59" r="5" fill="#1a1420"/><circle cx="78" cy="59" r="5" fill="#1a1420"/>
+  <path d="M50 72q10 9 20 0" stroke="#1a1420" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M42 18l-4-16 14 8 8-10 8 10 14-8-4 16z" fill="#ffd23a" stroke="#8a5a00" stroke-width="2.5"/>
+</svg>`;
+
+type Tab = 'slimes' | 'pens' | 'machines' | 'ups' | 'rocket';
+
+const game: GameModule = {
+  mount(root, { onExit }) {
+    let S = load() ?? fresh();
+    const el = document.createElement('div');
+    el.className = 'sp';
+    el.tabIndex = 0;
+    el.innerHTML = `
+      <div class="sp-farm">
+        <canvas></canvas>
+        <div class="sp-top">
+          <div class="sp-goo"><b class="sp-goo-n">0</b><span>goo</span></div>
+          <div class="sp-rate"></div>
+          <div class="sp-room"></div>
+          <div class="sp-btns">
+            <button class="sp-ib" data-a="mute" title="Sound"></button>
+            <button class="sp-ib" data-a="menu" title="Menu">☰</button>
+          </div>
+        </div>
+        <div class="sp-hint">Tap the slimes to squish out goo!</div>
+        <div class="sp-toast" hidden></div>
+      </div>
+      <div class="sp-shop">
+        <div class="sp-tabs">
+          <button data-tab="slimes">🟢 Slimes</button>
+          <button data-tab="pens">🪵 Pens</button>
+          <button data-tab="machines">⚙️ Machines</button>
+          <button data-tab="ups">⭐ Upgrades <i class="sp-badge" hidden></i></button>
+          <button data-tab="rocket">🚀 Rocket</button>
+        </div>
+        <div class="sp-mode">Buy: <button data-mode="1">×1</button><button data-mode="10">×10</button><button data-mode="max">Max</button><span>Shift-click buys as many as you can</span></div>
+        <div class="sp-list"></div>
+      </div>
+      <div class="sp-over"></div>`;
+    root.appendChild(el);
+
+    const cv = el.querySelector('canvas')!;
+    const farm = new Farm(cv);
+    const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+    const gooEl = $('.sp-goo-n'), rateEl = $('.sp-rate'), roomEl = $('.sp-room'), listEl = $('.sp-list');
+    const toastEl = $('.sp-toast'), hintEl = $('.sp-hint'), overEl = $('.sp-over'), badgeEl = $('.sp-badge');
+    const muteBtn = $<HTMLButtonElement>('[data-a="mute"]');
+    let tab: Tab = 'slimes';
+    let mode: '1' | '10' | 'max' = '1';
+    let running = false;
+
+    // ---- the numbers ----
+    const has = (id: string) => S.ups.includes(id);
+    const penUps = () => UPGRADES.filter((u) => u.id.startsWith('pen-') && has(u.id)).length;
+    const roomPerPen = () => PEN_ROOM + 5 * penUps();
+    const room = () => S.pens * roomPerPen();
+    const count = () => SLIMES.reduce((a, s) => a + S.owned[s.id], 0);
+    const space = () => Math.max(0, room() - count());
+    const globalMult = () => (1 + S.jelly * JELLY_BONUS) * Math.pow(1.05, S.mach.feeder);
+    const slimeMult = (id: SlimeId) => Math.pow(2, [0, 1, 2, 3].filter((i) => has(`${id}-${i}`)).length);
+    const oneGps = (id: SlimeId) => SLIME_BY_ID[id].gps * slimeMult(id) * globalMult();
+    const gps = () => SLIMES.reduce((a, s) => a + S.owned[s.id] * oneGps(s.id), 0);
+    const squishPower = () => {
+      const gloves = UPGRADES.filter((u) => u.id.startsWith('glove-') && has(u.id)).length;
+      return Math.pow(2, gloves) * globalMult() + S.mach.press * 0.02 * gps();
+    };
+    const slimeCost = (id: SlimeId) => SLIME_BY_ID[id].cost * Math.pow(GROWTH, S.owned[id]);
+    const penCost = () => PEN_COST * Math.pow(PEN_GROWTH, S.pens - 1);
+    const machCost = (id: MachineId) => { const m = MACHINES.find((x) => x.id === id)!; return m.cost * Math.pow(m.growth, S.mach[id]); };
+    const jellyGain = () => Math.max(0, jellyFor(S.all) - S.jelly);
+
+    const earn = (n: number) => { S.goo += n; S.run += n; S.all += n; };
+
+    // ---- buying ----
+    /** How many to buy for this click: 1, 10 or as many as you can. */
+    function howMany(base: number, g: number, have: number, cap: number, max: boolean) {
+      const afford = maxAfford(base, g, have, S.goo);
+      const want = max ? afford : Math.min(Number(mode === 'max' ? Infinity : mode), afford);
+      return Math.min(want, cap);
+    }
+    function buy(what: string, shift: boolean) {
+      const [kind, id] = what.split(':');
+      const max = shift || mode === 'max';
+      let n = 0;
+      if (kind === 'slime') {
+        const sid = id as SlimeId, info = SLIME_BY_ID[sid];
+        if (!space()) { sfx.no(); return toast('Your pens are full! Buy another pen first. 🪵'); }
+        n = howMany(info.cost, GROWTH, S.owned[sid], space(), max);
+        if (!n) return sfx.no();
+        S.goo -= priceMany(info.cost, GROWTH, S.owned[sid], n);
+        const first = S.owned[sid] === 0;
+        S.owned[sid] += n;
+        if (first) toast(`New slime: ${info.name}! ${info.about}`);
+      } else if (kind === 'pen') {
+        n = howMany(PEN_COST, PEN_GROWTH, S.pens - 1, Infinity, max);
+        if (!n) return sfx.no();
+        S.goo -= priceMany(PEN_COST, PEN_GROWTH, S.pens - 1, n);
+        S.pens += n;
+      } else if (kind === 'mach') {
+        const mid = id as MachineId, m = MACHINES.find((x) => x.id === mid)!;
+        n = howMany(m.cost, m.growth, S.mach[mid], Infinity, max);
+        if (!n) return sfx.no();
+        S.goo -= priceMany(m.cost, m.growth, S.mach[mid], n);
+        S.mach[mid] += n;
+      } else if (kind === 'up') {
+        const list = shift ? availableUps().filter((u) => u.cost <= S.goo) : availableUps().filter((u) => u.id === id);
+        for (const u of list) if (u.cost <= S.goo && !has(u.id)) { S.goo -= u.cost; S.ups.push(u.id); n++; }
+        if (!n) return sfx.no();
+        renderList();
+      }
+      S.goo = Math.max(0, S.goo);
+      sfx.buy();
+      farm.sync(S.owned, S.pens, roomPerPen());
+      update(true);
+    }
+    const availableUps = () => UPGRADES.filter((u) => !has(u.id) && u.shows({ owned: S.owned, total: S.all })).sort((a, b) => a.cost - b.cost);
+
+    function squish(x: number, y: number, auto = false) {
+      const at = farm.squishAt(x, y);
+      const n = squishPower();
+      earn(n);
+      S.squishes++;
+      if (at && (!auto || Math.random() < 0.5)) farm.float(at.x, at.y, '+' + fmt(n, true));
+      if (!auto) { sfx.squish(); hintEl.classList.add('gone'); }
+    }
+
+    function launch() {
+      const gain = jellyGain();
+      if (gain < 1) return;
+      sfx.rocket();
+      S.jelly += gain; S.launches++;
+      recordStat(GAME_ID, 'Rocket launches');
+      recordBest(GAME_ID, 'Star Jelly', S.jelly);
+      const keep = { jelly: S.jelly, launches: S.launches, all: S.all, squishes: S.squishes, babies: S.babies };
+      S = { ...fresh(), ...keep };
+      farm.sync(S.owned, S.pens, roomPerPen());
+      save();
+      showPanel(`<h2>🚀 Whoosh!</h2><p>Your slimes flew to the Slime Moon and sent back <b>${fmt(gain)} Star Jelly</b>.</p>
+        <p>You have <b>${fmt(S.jelly)} Star Jelly</b> now, so every slime makes <b>+${fmt(S.jelly * JELLY_BONUS * 100)}%</b> goo. Time to build the farm again, faster!</p>
+        <button class="sp-big" data-a="close">Let's go!</button>`);
+      tab = 'slimes'; renderList();
+    }
+
+    // ---- saving ----
+    function save() {
+      S.t = Date.now();
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* full */ }
+      recordBest(GAME_ID, 'Most goo', Math.floor(S.all));
+    }
+
+    // ---- UI ----
+    let toastTimer = 0;
+    function toast(text: string) {
+      toastEl.textContent = text; toastEl.hidden = false;
+      clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3200);
+    }
+    function showPanel(html: string) { overEl.innerHTML = `<div class="sp-panel">${html}</div>`; overEl.classList.add('on'); }
+    function closePanel() { overEl.classList.remove('on'); overEl.innerHTML = ''; el.focus(); }
+    const setMute = () => (muteBtn.textContent = localStorage.getItem(MUTE_KEY) === '1' ? '🔇' : '🔊');
+
+    function title() {
+      const saved = load();
+      showPanel(`${LOGO_SLIME}<h1 class="sp-logo">SLIMEPOCULEPS</h1>
+        <p class="sp-sub">Squish slimes. Get goo. Buy more slimes. Get MORE goo.</p>
+        ${saved ? `<p class="sp-saved">Your farm: ${fmt(saved.goo)} goo · ${SLIMES.reduce((a, s) => a + saved.owned[s.id], 0)} slimes${saved.jelly ? ` · ${fmt(saved.jelly)} Star Jelly` : ''}</p>` : ''}
+        <button class="sp-big" data-a="play">${saved ? 'Keep farming' : 'Start farming'}</button>
+        <div class="sp-how">
+          <div>👆 Tap slimes to squish out goo (or press Space)</div>
+          <div>🟢 Buy slimes: they make goo all by themselves</div>
+          <div>🪵 Slimes need room: buy pens · ⚙️ machines squish and breed for you</div>
+          <div>⇧ Shift-click (or Max) buys as many as you can afford</div>
+          <div>✨ Tap the golden goo drop when it shows up!</div>
+          <div>🚀 At 1M goo, launch the Slime Rocket for Star Jelly (+10% goo each)</div>
+        </div>
+        <button class="sp-link" data-a="exit">← Back to games</button>`);
+    }
+    function menu() {
+      showPanel(`<h2>Menu</h2>
+        <p class="sp-stats">Goo ever made: <b>${fmt(S.all)}</b><br>Squishes: <b>${fmt(S.squishes)}</b> · Babies born: <b>${fmt(S.babies)}</b><br>Rocket launches: <b>${S.launches}</b> · Star Jelly: <b>${fmt(S.jelly)}</b></p>
+        <button class="sp-big" data-a="close">Back to the farm</button>
+        <button class="sp-btn" data-a="save">💾 Save</button>
+        <button class="sp-btn" data-a="reset">🗑️ Start over</button>
+        <button class="sp-link" data-a="exit">← Save and back to games</button>`);
+    }
+
+    function row(what: string, icon: string, name: string, about: string, owned: string, cost: number, ok: boolean, extra = '') {
+      return `<button class="sp-row${ok ? '' : ' no'}" data-buy="${what}">
+        <span class="sp-ic">${icon}</span>
+        <span class="sp-mid"><b>${name}</b><small>${about}</small>${extra}</span>
+        <span class="sp-right"><span class="sp-own">${owned}</span><span class="sp-cost">${fmt(Math.ceil(cost))} goo</span></span>
+      </button>`;
+    }
+    function multInfo(base: number, g: number, have: number, cap: number) {
+      const n = mode === 'max' ? Math.max(1, Math.min(cap, maxAfford(base, g, have, S.goo))) : Math.max(1, Math.min(Number(mode), cap === 0 ? Number(mode) : cap));
+      return { n, cost: priceMany(base, g, have, n) };
+    }
+    let lastList = '';
+    function renderList() {
+      el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+      el.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+      $('.sp-mode').hidden = tab === 'ups' || tab === 'rocket';
+      let html = '';
+      if (tab === 'slimes') {
+        SLIMES.forEach((s, i) => {
+          if (i > S.seen) return;
+          if (i === S.seen && S.owned[s.id] === 0 && S.goo < s.cost * 0.6) {
+            html += `<div class="sp-row no locked"><span class="sp-ic">${slimeIcon(s, true)}</span><span class="sp-mid"><b>???</b><small>A new slime! Save up ${fmt(s.cost)} goo.</small></span></div>`;
+            return;
+          }
+          const { n, cost } = multInfo(s.cost, GROWTH, S.owned[s.id], space());
+          html += row(`slime:${s.id}`, slimeIcon(s), s.name + (n > 1 ? ` ×${n}` : ''), s.about, String(S.owned[s.id]), cost,
+            S.goo >= cost && space() > 0, `<small class="sp-g">+${fmt(oneGps(s.id), true)} goo/s each</small>`);
+        });
+      } else if (tab === 'pens') {
+        const { n, cost } = multInfo(PEN_COST, PEN_GROWTH, S.pens - 1, Infinity);
+        html += row('pen:', '🪵', 'Slime Pen' + (n > 1 ? ` ×${n}` : ''), `Room for ${roomPerPen()} more slimes.`, String(S.pens), cost, S.goo >= cost,
+          `<small class="sp-g">${count()} / ${room()} slimes</small>`);
+      } else if (tab === 'machines') {
+        for (const m of MACHINES) {
+          const { n, cost } = multInfo(m.cost, m.growth, S.mach[m.id], Infinity);
+          const now = m.id === 'vacuum' ? `${S.mach.vacuum} squishes a second` : m.id === 'hut' ? (S.mach.hut ? `a baby every ${fmt(babyEvery(), true)}s` : 'no babies yet')
+            : m.id === 'press' ? `+${S.mach.press * 2}% of goo/s per squish` : `+${fmt((Math.pow(1.05, S.mach.feeder) - 1) * 100)}% goo`;
+          html += row(`mach:${m.id}`, m.icon, m.name + (n > 1 ? ` ×${n}` : ''), m.about, String(S.mach[m.id]), cost, S.goo >= cost, `<small class="sp-g">Now: ${now}</small>`);
+        }
+      } else if (tab === 'ups') {
+        const ups = availableUps();
+        if (!ups.length) html += `<p class="sp-empty">No upgrades right now. Get 10 of a slime, or make more goo, to find new ones.</p>`;
+        else html += `<p class="sp-empty">Shift-click buys every upgrade you can afford.</p>`;
+        for (const u of ups) {
+          const sid = u.id.split('-')[0] as SlimeId;
+          const icon = SLIME_BY_ID[sid] ? slimeIcon(SLIME_BY_ID[sid]) : u.id.startsWith('glove') ? '🧤' : '🏡';
+          html += row(`up:${u.id}`, icon, u.name, u.about, '', u.cost, S.goo >= u.cost);
+        }
+      } else {
+        const gain = jellyGain();
+        const next = Math.pow(S.jelly + gain + 1, 2) * ROCKET_MIN;
+        html += `<div class="sp-rocket">
+          <div class="sp-rocket-art">🚀</div>
+          <p>Launch your slimes to the Slime Moon! You start the farm over, but you get <b>Star Jelly</b>. Each Star Jelly makes all goo <b>+10%</b> forever.</p>
+          <p>Star Jelly: <b>${fmt(S.jelly)}</b> (+${fmt(S.jelly * JELLY_BONUS * 100)}% goo)</p>
+          <p>${S.all < ROCKET_MIN ? `Make ${fmt(ROCKET_MIN)} goo in all to fuel the rocket (${fmt(S.all)} so far).` : `Launching now gives <b>+${fmt(gain)} Star Jelly</b>. Next one at ${fmt(next)} goo made in all.`}</p>
+          <button class="sp-big" data-a="launch" ${gain < 1 ? 'disabled' : ''}>Launch! (+${fmt(gain)} 🌟)</button>
+        </div>`;
+      }
+      if (html !== lastList) { listEl.innerHTML = html; lastList = html; }
+    }
+
+    const babyEvery = () => 20 / Math.max(1, S.mach.hut);
+    let shown = { slimes: -1, pens: -1 };
+    function update(force = false) {
+      gooEl.textContent = fmt(S.goo);
+      rateEl.textContent = `${fmt(gps(), true)} goo/s`;
+      roomEl.textContent = `🟢 ${count()} / ${room()}`;
+      roomEl.classList.toggle('full', space() === 0);
+      const next = SLIMES[S.seen + 1];
+      if (S.seen < SLIMES.length - 1 && (S.owned[SLIMES[S.seen].id] > 0 || (next && S.goo >= next.cost * 0.6))) S.seen++;
+      const nUps = availableUps().filter((u) => u.cost <= S.goo).length;
+      badgeEl.hidden = !nUps; badgeEl.textContent = String(nUps);
+      if (force || shown.slimes !== count() || shown.pens !== S.pens) { farm.sync(S.owned, S.pens, roomPerPen()); shown = { slimes: count(), pens: S.pens }; }
+      renderList();
+    }
+
+    // ---- the loop ----
+    let raf = 0, last = performance.now(), uiT = 0, vacT = 0, babyT = 0, saveT = 0;
+    function tick(now: number) {
+      raf = requestAnimationFrame(tick);
+      const real = Math.min(3600, (now - last) / 1000);
+      last = now;
+      if (running) step(real);
+      farm.frame(Math.min(0.1, real));
+      uiT += real;
+      if (uiT > 0.2) { uiT = 0; update(); }
+    }
+    function step(dt: number) {
+      earn(gps() * dt);
+      // Goo Vacuum.
+      if (S.mach.vacuum) {
+        vacT += dt * S.mach.vacuum;
+        const n = Math.floor(vacT);
+        if (n > 0) {
+          vacT -= n;
+          earn(n * squishPower()); S.squishes += n;
+          for (let i = 0; i < Math.min(n, 3); i++) {
+            const at = farm.squishRandom();
+            if (at && Math.random() < 0.4) farm.float(at.x, at.y, '+' + fmt(squishPower() * Math.max(1, n / 3), true), '#bfe8ff');
+          }
+        }
+      }
+      // Breeding Huts.
+      if (S.mach.hut) {
+        babyT += dt;
+        const every = babyEvery();
+        let born = Math.floor(babyT / every);
+        if (born > 0) {
+          babyT -= born * every;
+          born = Math.min(born, space());
+          const parents = SLIMES.filter((s) => S.owned[s.id] >= 2);
+          if (born > 0 && parents.length) {
+            const total = parents.reduce((a, s) => a + S.owned[s.id], 0);
+            for (let i = 0; i < born; i++) {
+              let r = Math.random() * total;
+              const p = parents.find((s) => (r -= S.owned[s.id]) < 0) ?? parents[0];
+              S.owned[p.id]++; S.babies++;
+            }
+            if (born < 5) { const c = farm.center(); farm.float(c.x, c.y, `💕 baby slime${born > 1 ? ' ×' + born : ''}!`, '#ffc8e6'); sfx.baby(); }
+          }
+        }
+      }
+      saveT += dt;
+      if (saveT > 15) { saveT = 0; save(); }
+    }
+
+    function start() {
+      closePanel();
+      if (running) return;
+      running = true;
+      el.querySelector<HTMLElement>('.sp-top')!.hidden = false;
+      // Goo made while you were away.
+      const away = Math.min(AWAY_MAX, (Date.now() - S.t) / 1000);
+      if (S.t && away > 30 && gps() > 0) {
+        const got = gps() * away * AWAY_RATE;
+        earn(got);
+        showPanel(`<h2>Welcome back!</h2><p>While you were gone, your slimes made <b>${fmt(got)} goo</b>.</p><button class="sp-big" data-a="close">Yay!</button>`);
+      }
+      S.t = Date.now();
+      update(true);
+    }
+
+    // ---- input ----
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      const tb = t.closest<HTMLElement>('[data-tab]');
+      if (tb) { tab = tb.dataset.tab as Tab; return renderList(); }
+      const mb = t.closest<HTMLElement>('[data-mode]');
+      if (mb) { mode = mb.dataset.mode as typeof mode; return renderList(); }
+      const bb = t.closest<HTMLElement>('[data-buy]');
+      if (bb) return running && buy(bb.dataset.buy!, e.shiftKey);
+      const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
+      if (a === 'play') start();
+      else if (a === 'close') closePanel();
+      else if (a === 'menu') menu();
+      else if (a === 'save') { save(); toast('Saved! 💾'); closePanel(); }
+      else if (a === 'mute') { localStorage.setItem(MUTE_KEY, localStorage.getItem(MUTE_KEY) === '1' ? '0' : '1'); setMute(); }
+      else if (a === 'launch') {
+        const b = t.closest<HTMLButtonElement>('button')!;
+        if (b.dataset.sure) launch();
+        else { b.dataset.sure = '1'; b.textContent = 'Tap again to launch! 🚀'; }
+      } else if (a === 'reset') {
+        const b = t.closest<HTMLButtonElement>('button')!;
+        if (b.dataset.sure) { S = fresh(); save(); closePanel(); farm.sync(S.owned, S.pens, roomPerPen()); update(true); toast('A brand new farm!'); }
+        else { b.dataset.sure = '1'; b.textContent = 'Tap again to erase everything'; }
+      } else if (a === 'exit') { if (running) save(); onExit(); }
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!running || overEl.classList.contains('on')) return;
+      const r = cv.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (farm.hitLucky(x, y)) {
+        const bonus = Math.max(100, gps() * 60, squishPower() * 30);
+        earn(bonus); farm.lucky = null; sfx.lucky();
+        farm.float(x, y, `✨ +${fmt(bonus)} goo!`, '#ffe066', true);
+        return;
+      }
+      squish(x, y);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); if (overEl.classList.contains('on') && running) closePanel(); else if (running) menu(); }
+      else if ((e.key === ' ' || e.key === 'Enter') && running && !overEl.classList.contains('on')) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const c = farm.center(); squish(c.x + (Math.random() - 0.5) * 200, c.y + (Math.random() - 0.5) * 120);
+      }
+    };
+    const onHide = () => { if (running && document.hidden) save(); };
+    const ro = new ResizeObserver(() => farm.resize());
+
+    el.addEventListener('click', onClick);
+    cv.addEventListener('pointerdown', onPointer);
+    el.addEventListener('keydown', onKey);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    ro.observe(cv);
+    farm.resize();
+    farm.sync(S.owned, S.pens, roomPerPen());
+    setMute();
+    el.querySelector<HTMLElement>('.sp-top')!.hidden = true;
+    renderList();
+    title();
+    raf = requestAnimationFrame(tick);
+    el.focus();
+
+    return () => {
+      if (running) save();
+      cancelAnimationFrame(raf);
+      clearTimeout(toastTimer);
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+      el.remove();
+    };
+  },
+};
+
+export default game;
