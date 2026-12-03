@@ -584,6 +584,26 @@ export const GAMES: GameEntry[] = [
     load: () => import('./breezy-isle/index'),
   },
   {
+    id: 'puttpocalypse',
+    title: 'Puttpocalypse',
+    tagline: '18 holes of total mini golf chaos: portals, windmills, bumpers, sliding blocks, boost pads, black holes and lava.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#0b1240"/>
+      <g fill="#fff"><circle cx="8" cy="10" r="1"/><circle cx="112" cy="8" r="1.2"/><circle cx="100" cy="70" r="1"/><circle cx="14" cy="66" r=".9"/></g>
+      <rect x="16" y="20" width="88" height="56" rx="6" fill="#52b847" stroke="#7a4f33" stroke-width="4"/>
+      <rect x="18" y="32" width="84" height="10" fill="#48a83e"/><rect x="18" y="52" width="84" height="10" fill="#48a83e"/>
+      <rect x="62" y="56" width="40" height="18" fill="#e8400f"/><circle cx="74" cy="64" r="3" fill="#ffd23a"/>
+      <circle cx="34" cy="62" r="6" fill="#38b6ff"/><circle cx="34" cy="62" r="3" fill="#000"/>
+      <circle cx="84" cy="34" r="6" fill="#38b6ff"/><circle cx="84" cy="34" r="3" fill="#000"/>
+      <g transform="translate(58 44) rotate(20)" stroke-linecap="round"><path d="M-14 0H14M0-14V14" stroke="#e8eef5" stroke-width="5"/><path d="M5 0H14M0 5V14" stroke="#ff3b5c" stroke-width="2.5"/><circle r="3.5" fill="#ffd23a"/></g>
+      <circle cx="36" cy="38" r="5" fill="#ff6bd0" stroke="#ffe0f2" stroke-width="1.5"/>
+      <circle cx="96" cy="44" r="4" fill="#0d0a10"/><path d="M96 44V28" stroke="#eee" stroke-width="1.5"/><path d="M96 28h9l-2 3 2 3h-9z" fill="#ff3b5c"/>
+      <circle cx="26" cy="46" r="3.2" fill="#fff"/><path d="M29 45l20-6" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2"/>
+      <text x="60" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a0a40" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PUTTPOCALYPSE</text>
+    </svg>`,
+    load: () => import('./puttpocalypse/index'),
+  },
+  {
     id: 'nova-blitz',
     title: 'Nova Blitz',
     tagline: 'Pick a starfighter and blast through the galaxy: power-ups, wingmen, nova bombs and giant bosses.',
