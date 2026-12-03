@@ -131,6 +131,18 @@ A mining game designed by Tim (original code and art). You're in a mine: dig sto
 - 💾 saves (localStorage, `robopoculeps-save-v1`); Continue on the title screen loads it. Phones get a joystick, a mine button, and tap-to-build.
 - Co-op for up to 4 miners, each on their own phone or computer: the host picks 👥 Play with friends in the menu and gets a code; friends pick Join a friend on the title screen. Money, the bag, machines and robots are shared. Each miner has a colored helmet and a number. The host's game runs the mine and sends it out about 12 times a second; friends walk on their own screen and send their spot, mining, building and shop buttons to the host. Only the host saves.
 
+## Lavalanche
+
+A volcano lava factory idle game (original code and art, drawn in code). Code in `src/games/lavalanche/`; the numbers are in `data.ts`, the rules in `game.ts` (no DOM, so it can be run headless to check the pace) and the drawing in `render.ts`.
+
+- Click (or tap, or press Space) the volcano to scoop lava. Spend lava on 10 workers that make lava for you: Scoop Salamander, Bucket Brigade, Magma Pump, Lava Pipeline, Fire Golem, Obsidian Forge, Lava Dragon, Eruption Engine, Core Drill and Sun Furnace. Each one costs 15% more than the last.
+- Buy ×1, ×10, ×100 or Max; Shift-click always buys as many as you can afford.
+- Upgrades: every worker doubles at 1, 10, 25, 50 and 100 owned, plus scoop upgrades (Oven Mitts, Hot Hands…) and "everything" boosts. "Buy every upgrade I can afford" in one click.
+- Lava bombs fly across now and then: catch one for a pile of lava or a 30 second ×7 Lava Frenzy.
+- The volcano grows through 8 stages (Warm Hill to Lavalanche!) with more lava rivers and a darker sky.
+- Mega Eruption (from 100M lava in a run): start over with obsidian, each one +2% to everything forever. Perks unlock at 3, 8, 20, 50 and 120 obsidian (Warm Start, Bomb Magnet, Lava Fingers, Never Cools, Mega Pumps).
+- Saves in localStorage (`lavalanche-save-v1`) every 10 seconds and on exit; lava made while away (half speed, up to 8 hours) on return. Profiles get "Most lava per second", "Obsidian", "Mega eruptions" and "Lava bombs caught".
+
 ## Survivle (Long Edition)
 
 A separate copy of Survivle (`src/games/survivle-long/`, hub id `survivle-long`) with the second half of Tim's handwritten note added. Its saves use `survivle-long-` keys and its co-op codes use their own PeerJS prefix, so it never mixes with the first Survivle.
@@ -374,6 +386,20 @@ An original vertical space shooter (code, art, music and sounds all made in code
 - Best score in localStorage (`nova-blitz-best`); profiles get "Best score", "Best sector", "Bosses beaten" and "Games played".
 
 
+## Kage Rush
+
+An endless ninja runner over the rooftops (original code, art and sounds, all drawn in code). Code in `src/games/kage-rush/`: the rules in `game.ts` (no DOM), the drawing in `render.ts`, zones, upgrades and outfits in `data.ts`.
+
+- **Moves:** jump and double jump (Space/↑/W), slide under laser gates or ground-slam from the air (↓/S), dash through enemies, crates and gaps (Shift/→/D, recharges), katana slash that also sends shuriken back (J/F/K), Shadow Mode when the Ki bar is full (E). Run into a wall to run straight up it. P or Esc pauses.
+- **Dangers:** crates, spikes, laser gates, enemy ninjas throwing shuriken high or low, drones, and big Oni that take 3 slashes (a dash or ground slam beats them at once). Landing on an enemy's head stomps it.
+- **Hearts:** 3 to start. Falling in a gap doesn't end the run: a grappling hook pulls you to the next rooftop for 1 heart.
+- **Ki and Shadow Mode:** kills, combos, coins, wall runs and broken crates fill Ki. Shadow Mode is a few seconds of extra speed, rainbow after-images, a coin magnet, nothing can hurt you and you run on a bridge of shadow across gaps.
+- **Power-ups:** magnet, shield bubble, double coins, heart.
+- **Zones** every 600 m: Neon City, Bamboo Dusk, Frost Temple, Volcano Fortress and Starlight Peaks, then around again, each with its own skyline, weather and beat. Speed climbs as you go.
+- **The Dojo:** spend coins on 7 upgrades (dash recharge, more hearts, magnet time, Ki gain, gold coins, triple jump, starting shield) and 7 outfits (the last one has a rainbow scarf).
+- Phones get Slide, Dash, Slash and Jump buttons (plus 🔥 when Ki is full); swipes work too. Tips pop up the first few runs.
+- Saves in localStorage under `kage-rush-save-v1`; profiles get "Best distance (m)", "Most kills in a run", "Runs" and "Coins collected".
+
 ## Purrista
 
 A chill cat café (original code, art and sounds, all drawn in code). Code in `src/games/purrista/`: the prices in `data.ts`, the drawing in `draw.ts`, the café in `index.ts`.
@@ -383,3 +409,13 @@ A chill cat café (original code, art and sounds, all drawn in code). Code in `s
 - Tap a cat to pet it (hearts, purring, a coin now and then). Cats wander, nap, groom, visit customers, and use the cat tree, window cushion, beds, yarn basket, fish tank and record player once you buy them.
 - Shop: 8 cats to adopt, 7 drinks, 13 decorations, up to 5 tables, a Tip Jar, a Barista Cat who serves by itself (and a Speedy Whisk upgrade), and 5 wallpapers. A slow day and night cycle runs in the window; lamps and lights glow at night.
 - Saves in `purrista-save-v1`; profiles get "Coins earned" and "Cats adopted".
+
+## Fold & Float
+
+A chill paper boat game (original code, art and sounds). Code in `src/games/fold-and-float/`.
+
+- Drift down an endless winding river. Steer with ← → / A D, or hold and drag. Glimmers within reach float to the boat, so near misses still count.
+- Collect ✨ glimmers (1), 🌸 lily flowers (3) and golden paper cranes (10). Ride the white arrows for a speed boost.
+- Nothing can sink you: bumping a rock or log spins the boat and spills up to 3 glimmers, which float ahead so you can catch them again. End the trip whenever you like with 🏁.
+- Five places loop forever, each about 30 seconds: Willow Meadow, Maple Woods (falling leaves), Blossom Canyon (petals), Firefly Night and Snowy Pines. Ducks paddle away, frogs hop off their lily pads and fish jump.
+- Glimmers saved across trips unlock 8 boat colors and 3 passengers. Saved in `fold-and-float-v1`; profiles get "Farthest trip (m)", "Glimmers collected" and "Trips".

@@ -60,6 +60,24 @@ export const GAMES: GameEntry[] = [
     load: () => import('./bauk-bauk/index'),
   },
   {
+    id: 'lavalanche',
+    title: 'Lavalanche',
+    tagline: 'Scoop lava from a volcano, hire salamanders, golems and dragons to make more, and set off Mega Eruptions. Numbers go up!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a1f4a"/><rect y="40" width="120" height="40" fill="#5a2a3a" opacity=".5"/>
+      <circle cx="18" cy="12" r="1" fill="#fff8e0"/><circle cx="96" cy="8" r="1.2" fill="#fff8e0"/><circle cx="108" cy="30" r=".9" fill="#fff8e0"/>
+      <path d="M14 68Q36 46 50 22H70Q84 46 106 68Z" fill="#6e5046" stroke="#2a1a16" stroke-width="2"/>
+      <path d="M54 23Q50 44 38 68" stroke="#ff9a2a" stroke-width="4" fill="none"/><path d="M66 23Q72 44 84 68" stroke="#ff9a2a" stroke-width="4" fill="none"/>
+      <ellipse cx="60" cy="22" rx="10" ry="3" fill="#ffe36b"/>
+      <circle cx="56" cy="10" r="3" fill="#ffcf3a"/><circle cx="66" cy="6" r="2.5" fill="#ff7a1a"/><circle cx="62" cy="14" r="2" fill="#ffcf3a"/><circle cx="50" cy="4" r="2" fill="#ff5a1a"/>
+      <rect y="68" width="120" height="12" fill="#2a1a14"/><ellipse cx="60" cy="69" rx="40" ry="3" fill="#ff6a1a"/>
+      <text x="20" y="78" font-size="10" text-anchor="middle">🦎</text><text x="100" y="78" font-size="10" text-anchor="middle">🗿</text>
+      <text x="92" y="22" font-size="13" text-anchor="middle">🐉</text>
+      <text x="22" y="34" font-size="11" font-weight="900" fill="#ffd24a" stroke="#7a2400" stroke-width="1" paint-order="stroke" font-family="sans-serif">+999</text>
+    </svg>`,
+    load: () => import('./lavalanche/index'),
+  },
+  {
     id: 'factori-owen',
     title: 'Factori-owen',
     tagline: 'Mine Owen ore, smelt Owen plates and automate everything.',
@@ -648,6 +666,31 @@ export const GAMES: GameEntry[] = [
     load: () => import('./leviathan-lure/index'),
   },
   {
+    id: 'kage-rush',
+    title: 'Kage Rush',
+    tagline: 'An endless ninja run over the rooftops. Wall-run, slide, dash and slash, fill your Ki for Shadow Mode and buy upgrades in the Dojo.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="kr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0620"/><stop offset=".6" stop-color="#2a0f4a"/><stop offset="1" stop-color="#b0306a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#kr-sky)"/>
+      <circle cx="94" cy="20" r="11" fill="#fff6e0"/>
+      <g fill="#1c1036"><rect x="4" y="30" width="14" height="50"/><rect x="22" y="22" width="12" height="58"/><rect x="62" y="34" width="16" height="46"/><rect x="100" y="28" width="14" height="52"/></g>
+      <rect x="0" y="58" width="52" height="22" fill="#1a1430"/><rect x="0" y="58" width="52" height="2" fill="#3cf2ff"/>
+      <rect x="70" y="52" width="50" height="28" fill="#1a1430"/><rect x="70" y="52" width="50" height="2" fill="#3cf2ff"/>
+      <g fill="rgba(255,220,140,.6)"><rect x="8" y="64" width="4" height="5"/><rect x="24" y="66" width="4" height="5"/><rect x="80" y="60" width="4" height="5"/><rect x="104" y="62" width="4" height="5"/></g>
+      <path d="M44 44C38 46 30 42 24 46" stroke="#ff2a4a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="translate(52 50) rotate(15)" stroke-linecap="round">
+        <path d="M0 0l-7 8M0 0l8 4l3 8" stroke="#1b1b28" stroke-width="4" fill="none"/>
+        <rect x="-4" y="-14" width="8" height="14" rx="3" fill="#1b1b28"/>
+        <circle cx="1" cy="-19" r="5.5" fill="#1b1b28"/>
+        <rect x="1" y="-21" width="6" height="3" rx="1" fill="#f1c9a0"/><rect x="4" y="-20.5" width="2.5" height="1.2" fill="#fff"/>
+        <path d="M3 -10L22 -20" stroke="#e8eef8" stroke-width="2"/>
+      </g>
+      <path d="M58 26A26 26 0 0 1 82 46" stroke="#bfefff" stroke-width="3" fill="none" opacity=".8"/>
+      <text x="60" y="16" font-size="15" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff" stroke="#ff2a4a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">KAGE RUSH</text>
+    </svg>`,
+    load: () => import('./kage-rush/index'),
+  },
+  {
     id: 'purrista',
     title: 'Purrista',
     tagline: 'Run a chill cat café: serve cozy drinks to critter customers, pet your cats, adopt new ones and decorate.',
@@ -671,5 +714,25 @@ export const GAMES: GameEntry[] = [
       <text x="80" y="54" font-size="13" font-weight="900" text-anchor="middle" fill="#ff8fa8" stroke="#4a2e2a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PURRISTA</text>
     </svg>`,
     load: () => import('./purrista/index'),
+  },
+  {
+    id: 'fold-and-float',
+    title: 'Fold & Float',
+    tagline: 'A chill paper boat trip down an endless river. Scoop up glimmers, wave at ducks and drift through five places.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd16a"/>
+      <path d="M30 0Q60 20 40 40T50 80H86Q70 60 88 40T70 0Z" fill="#ecdcaa"/>
+      <path d="M34 0Q64 20 44 40T54 80H82Q66 60 84 40T66 0Z" fill="#5cc6ea"/>
+      <path d="M46 6l2 3M60 52l1 4M70 20l1 3M52 70l1 3" stroke="#fff" stroke-width="1.5" opacity=".6"/>
+      <circle cx="14" cy="18" r="10" fill="#3f8f3a"/><circle cx="12" cy="16" r="7" fill="#56ab48"/>
+      <circle cx="104" cy="60" r="11" fill="#3f8f3a"/><circle cx="102" cy="58" r="8" fill="#56ab48"/>
+      <circle cx="100" cy="14" r="8" fill="#f19cc4"/><circle cx="18" cy="64" r="7" fill="#f19cc4"/>
+      <g transform="translate(62 26)"><path d="M-3-4l-2-1 2 0zM3-4l2-1-2 0z" fill="#ffe45c"/><path d="M0-6l1.6 4.4L6 0l-4.4 1.6L0 6l-1.6-4.4L-6 0l4.4-1.6z" fill="#ffe45c"/></g>
+      <g transform="translate(52 16)"><path d="M0-5l1.3 3.7L5 0l-3.7 1.3L0 5l-1.3-3.7L-5 0l3.7-1.3z" fill="#ffe45c"/></g>
+      <g transform="translate(70 40)"><circle r="6" fill="#3f9a4a"/><circle cx="-2" cy="-1" r="2.6" fill="#ffc4de"/><circle cx="2" cy="-1" r="2.6" fill="#ff9cc8"/><circle cy="2" r="2.6" fill="#ffc4de"/><circle r="1.4" fill="#ffe066"/></g>
+      <g transform="translate(58 58) rotate(-12)"><ellipse cx="2" cy="3" rx="9" ry="15" fill="rgba(0,30,60,.2)"/><path d="M0-16L8-8V8L0 15L-8 8V-8Z" fill="#fbfaf4" stroke="#9a9486" stroke-width="1.2" stroke-linejoin="round"/><path d="M0-9L5 3L0 8L-5 3Z" fill="#dcd8cc" stroke="#9a9486" stroke-width="1"/></g>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a7fb0" stroke-width="2.5" paint-order="stroke" font-family="sans-serif" letter-spacing="1">FOLD &amp; FLOAT</text>
+    </svg>`,
+    load: () => import('./fold-and-float/index'),
   },
 ];
