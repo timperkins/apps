@@ -384,3 +384,23 @@ A giant monster city smash game (original code and art, all drawn in code with t
 - **The army** grows with the alert stars: tanks follow the roads, then helicopters, then jets dropping bombs. Their misses hit the city too. 🍩 donuts from rubble heal.
 - Keys: WASD/arrows move, J or click punch, K or Space stomp, L/Shift or right-click special, Q/E turn the camera, P pause. Touch: stick, three buttons, drag to turn.
 - Saves in `smashtropolis-save-v1` (unlocked cities, best score per city); profiles get "Best score", "Buildings flattened", "Army smashed" and "Cities smashed".
+
+## Purrista
+
+A chill cat café (original code, art and sounds, all drawn in code). Code in `src/games/purrista/`: the prices in `data.ts`, the drawing in `draw.ts`, the café in `index.ts`.
+
+- Critter customers (bunnies, bears, foxes, frogs, pandas, owls, pigs, mice) sit down and think of a drink. Tap that drink in the bar at the bottom (or keys 1–7), or tap the customer. Faster service and a cat sitting nearby mean bigger tips.
+- Nobody ever leaves grumpy and nothing can be lost, so there's no way to fail.
+- Tap a cat to pet it (hearts, purring, a coin now and then). Cats wander, nap, groom, visit customers, and use the cat tree, window cushion, beds, yarn basket, fish tank and record player once you buy them.
+- Shop: 8 cats to adopt, 7 drinks, 13 decorations, up to 5 tables, a Tip Jar, a Barista Cat who serves by itself (and a Speedy Whisk upgrade), and 5 wallpapers. A slow day and night cycle runs in the window; lamps and lights glow at night.
+- Saves in `purrista-save-v1`; profiles get "Coins earned" and "Cats adopted".
+
+## Fold & Float
+
+A chill paper boat game (original code, art and sounds). Code in `src/games/fold-and-float/`.
+
+- Drift down an endless winding river. Steer with ← → / A D, or hold and drag. Glimmers within reach float to the boat, so near misses still count.
+- Collect ✨ glimmers (1), 🌸 lily flowers (3) and golden paper cranes (10). Ride the white arrows for a speed boost.
+- Nothing can sink you: bumping a rock or log spins the boat and spills up to 3 glimmers, which float ahead so you can catch them again. End the trip whenever you like with 🏁.
+- Five places loop forever, each about 30 seconds: Willow Meadow, Maple Woods (falling leaves), Blossom Canyon (petals), Firefly Night and Snowy Pines. Ducks paddle away, frogs hop off their lily pads and fish jump.
+- Glimmers saved across trips unlock 8 boat colors and 3 passengers. Saved in `fold-and-float-v1`; profiles get "Farthest trip (m)", "Glimmers collected" and "Trips".
