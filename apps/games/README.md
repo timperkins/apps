@@ -339,6 +339,16 @@ A stick man game from Owen's page: the stick man stands on a rock that sinks int
 - It gets harder with every rock: less time, longer arrow lists, bigger numbers, more gems and bigger emoji grids.
 - Works with touch or keyboard (arrows/WASD, 1–4 or 1–9, Space, letters). Best score saved in localStorage under `lava-leap-best`.
 
+## Sprout Hollow
+
+A calm garden game (original code, art and music, all made in code). Code in `src/games/sprout-hollow/`; seeds and decorations are in `data.ts`, drawing in `render.ts`, the made-up music in `audio.ts`.
+
+- Plant seeds on the 9 × 9 garden (tapping grass digs a dirt patch), water them (each tap waters a 3 × 3 patch; drag to do lots), and tap a sparkling bloom to pick it for petals. Planting is free. Nothing ever wilts or dies: dry plants just wait, with a little water-drop bubble.
+- 10 plants to unlock with petals, from Daisy to Rainbow Rose. Berry Bush, Lavender and Star Tree grow back after picking. 12 decorations, including a Sprinkler and a Fountain that water for you.
+- A slow day and night (5 minutes), rain showers that water everything, butterflies and bees by day, fireflies, glowing lanterns and Moonblooms at night, wind chimes, a frog and a bird. 🍃 hides the buttons to just watch.
+- Gentle generative music and sounds, each with its own on/off button. Keys 1–4 pick tools.
+- Saves in localStorage (`sprout-hollow-v1`) and keeps growing for up to 20 minutes while you're away. Profiles get "Flowers picked", "Things unlocked" and "Most petals".
+
 ## Older devices
 
 - `src/hub/compat.ts` (imported first in `main.ts`) adds `roundRect`, `crypto.randomUUID` and `.at()` on browsers that don't have them yet (Safari before 16, older Chromebooks, Firefox before 112), so games can keep using them.
@@ -384,6 +394,18 @@ An original vertical space shooter (code, art, music and sounds all made in code
 - Chain kills for up to ×8 points; gems fly to you. Only the white dot in the middle of the ship can be hit.
 - Keys: arrows/WASD move, Space/X/B bomb, P or Esc pause. Mouse: the ship follows it, double-click bombs. Phones: drag anywhere to fly, 💥 button bombs.
 - Best score in localStorage (`nova-blitz-best`); profiles get "Best score", "Best sector", "Bosses beaten" and "Games played".
+
+## Hoardfire
+
+A dragon hoard idle game in the style of Robopoculeps' "buy things that earn for you" loop (original code and art, all drawn in code). Code in `src/games/hoardfire/`; the numbers are in `data.ts`, the dragons are drawn in `art.ts`.
+
+- **Tap the hoard** (or press Space) to grab gold. The pile in the cave grows as your gold does.
+- **9 dragons** that gather gold every second (gold/sec and first price): Hatchling 0.5 / 15, Cave Drake 4 / 120, Ember Wyvern 25 / 1,100, Frost Wyrm 140 / 12,000, Storm Dragon 800 / 130,000, Crystal Dragon 4,500 / 1.4M, Shadow Dragon 26,000 / 20M, Sun Dragon 160,000 / 330M, Elder Dragon 1M / 5.1B. Each one makes the next of that kind cost 15% more. Buy ×1, ×10, ×100 or Max; **Shift-click buys as many as you can afford** (keys 1–9 hatch, Shift for max). The ones you own fly around the cave and drop coins on the pile.
+- **58 upgrades**: 5 per dragon (2× at 1, 10, 25, 50 and 100 owned), 6 claw upgrades unlocked by tapping (2× taps, then taps also grab a % of gold per second), 6 hoard upgrades (+10–40% for all dragons) and a Treasure Map (chests twice as often). "Buy every upgrade you can" buys cheapest first.
+- **Flying treasure chests** cross the cave every minute or two. Tap one for 90 seconds of gold, or Dragon Fury: 7× everything for 20 seconds.
+- **New mountain** (⛰️ tab): start over for Ancient Scales, `floor(sqrt(all gold ever / 1M))` in all. Each one gives +5% gold forever.
+- While you're away your dragons keep gathering at half speed, up to 8 hours. Gathering 1 trillion gold in all makes you Dragon Emperor (the win); you can keep going.
+- Saves in localStorage under `hoardfire-save-v1` every 5 seconds. Profiles get "Most gold gathered" and "Ancient Scales".
 
 
 ## Smashtropolis

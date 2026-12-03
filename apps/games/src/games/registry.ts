@@ -132,6 +132,31 @@ export const GAMES: GameEntry[] = [
     load: () => import('./north-pole/index'),
   },
   {
+    id: 'hoardfire',
+    title: 'Hoardfire',
+    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, catch flying treasure chests and grow the biggest hoard.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a1830"/>
+      <path d="M0 0H120V8L112 20L104 8L92 16L84 6L70 22L60 6L48 18L38 6L26 14L16 4L8 18L0 8Z" fill="#150c1c"/>
+      <circle cx="60" cy="66" r="40" fill="#ffb02e" opacity=".22"/>
+      <path d="M20 80Q36 46 60 44Q84 46 100 80Z" fill="#ffc22e" stroke="#6b4108" stroke-width="2"/>
+      <g fill="#ffe27a" stroke="#a8700c" stroke-width="1"><ellipse cx="44" cy="66" rx="4" ry="2.4"/><ellipse cx="62" cy="56" rx="4" ry="2.4"/><ellipse cx="74" cy="68" rx="4" ry="2.4"/><ellipse cx="54" cy="74" rx="4" ry="2.4"/></g>
+      <path d="M58 50l3-6 3 6-3 3z" fill="#ff4f6a" stroke="#2a1a10"/><path d="M82 72l2-4 2 4-2 2z" fill="#4fb8ff" stroke="#2a1a10"/>
+      <g transform="translate(64 26)" stroke="#2a1a10" stroke-width="1.4" stroke-linejoin="round">
+        <path d="M-6 0Q-16 8 -22 0" fill="none" stroke-width="4"/><path d="M-6 0Q-16 8 -22 0" fill="none" stroke="#ff6a2b" stroke-width="2"/>
+        <path d="M-2-3L-10-16Q-2-10 6-14L4-3Z" fill="#c2341a"/>
+        <ellipse rx="10" ry="6.5" fill="#ff6a2b"/><ellipse cx="2" cy="3" rx="7" ry="3" fill="#ffd27a" stroke="none"/>
+        <path d="M6-4Q10-7 11-11L15-8Q12-3 8 1Z" fill="#ff6a2b"/>
+        <path d="M10-14l-3-6 5 5" fill="#ffd27a"/><ellipse cx="14" cy="-11" rx="5.5" ry="4.5" fill="#ff6a2b"/>
+        <circle cx="14" cy="-12" r="1.6" fill="#fff" stroke="none"/><circle cx="14.6" cy="-12" r=".8" fill="#2a1a10" stroke="none"/>
+        <path d="M19-10Q26-12 30-8Q25-6 19-8Z" fill="#ffd84a" stroke="#ff7a1a"/>
+      </g>
+      <g transform="translate(22 34)" stroke="#2a1a10" stroke-width="1.2"><ellipse rx="6" ry="4" fill="#7fd7ff"/><path d="M-1-2L-6-10L4-4Z" fill="#3f8fd9"/><circle cx="7" cy="-4" r="3.4" fill="#7fd7ff"/></g>
+      <text x="46" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd84a" stroke="#6b2a08" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">HOARDFIRE</text>
+    </svg>`,
+    load: () => import('./hoardfire/index'),
+  },
+  {
     id: 'jobville',
     title: 'Jobville',
     tagline: 'Explore a huge village, pick a job off the job board and spend your $ on shop upgrades.',
@@ -479,6 +504,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./lava-leap/index'),
   },
   {
+    id: 'sprout-hollow',
+    title: 'Sprout Hollow',
+    tagline: 'A calm little garden. Plant, water and pick flowers, then decorate. No rush, nothing can go wrong.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#9ed96b"/>
+      <rect x="18" y="36" width="84" height="40" rx="8" fill="#8fd463"/>
+      <rect x="24" y="44" width="22" height="22" rx="5" fill="#7a4f2c"/><rect x="49" y="44" width="22" height="22" rx="5" fill="#7a4f2c"/><rect x="74" y="44" width="22" height="22" rx="5" fill="#a8754a"/>
+      <path d="M35 60V48M60 60V44M85 60V52" stroke="#3f8f3a" stroke-width="2"/>
+      <g fill="#fff"><ellipse cx="35" cy="42" rx="5" ry="2"/><ellipse cx="35" cy="42" rx="2" ry="5"/></g><circle cx="35" cy="42" r="2.2" fill="#ffd23f"/>
+      <path d="M54 36l3 4 3-5 3 5 3-4q1 9-6 9t-6-9z" fill="#ff5d8a"/>
+      <g fill="#ffc61a"><circle cx="85" cy="47" r="5"/></g><circle cx="85" cy="47" r="2.4" fill="#6b3d1a"/>
+      <g transform="translate(100 30)"><rect x="-1" y="-14" width="2" height="14" fill="#4a4a52"/><rect x="-3.5" y="-20" width="7" height="7" fill="#ffd27a"/></g>
+      <g transform="translate(70 22)" fill="#ffb3d9"><ellipse cx="-3" cy="0" rx="3" ry="2.5"/><ellipse cx="3" cy="0" rx="3" ry="2.5"/></g>
+      <circle cx="16" cy="14" r="7" fill="#fff4b0"/>
+      <text x="60" y="16" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#c0457a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SPROUT HOLLOW</text>
+    </svg>`,
+    load: () => import('./sprout-hollow/index'),
+  },
+  {
     id: 'monster-brawl',
     title: 'Blocky Monster Brawl',
     tagline: 'Pick one of 6 blocky monsters and knock the others off a crumbling floating island.',
@@ -664,6 +708,31 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="13" font-size="12" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#6a1406" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SMASHTROPOLIS</text>
     </svg>`,
     load: () => import('./smashtropolis/index'),
+  },
+  {
+    id: 'leviathan-lure',
+    title: 'Leviathan Lure',
+    tagline: 'Drop your hook into the deep sea, dodge zap jellies, fight giant sea monsters and upgrade your boat to catch the Leviathan.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="llsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38b6e8"/><stop offset=".45" stop-color="#0a3a6a"/><stop offset="1" stop-color="#12062a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#llsea)"/>
+      <rect width="120" height="14" fill="#ffd9a8"/><path d="M0 14q6-3 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0V18H0Z" fill="#dff6ff"/>
+      <path d="M30 8H58L54 14H34Z" fill="#e85a4a" stroke="#0d1424" stroke-width="1"/><path d="M50 8L66 -2" stroke="#5a3a1a" stroke-width="1.4"/>
+      <path d="M66 -2L70 46" stroke="#fff" stroke-width=".7" opacity=".8"/><path d="M70 46v3a2 2 0 0 1-4 0" stroke="#e8eef8" stroke-width="1.4" fill="none"/>
+      <circle cx="70" cy="46" r="16" fill="#9fe8ff" opacity=".18"/>
+      <g transform="translate(22 32)"><path d="M-7 0l-5-4v8z" fill="#ff9a2a"/><ellipse rx="7" ry="3.6" fill="#ffd84a" stroke="#0d1424" stroke-width=".8"/><circle cx="3.5" cy="-1" r="1" fill="#0d1424"/></g>
+      <g transform="translate(96 26)" opacity=".9"><path d="M-6 0a6 5 0 0 1 12 0z" fill="#ff9ad8" stroke="#0d1424" stroke-width=".8"/><path d="M-4 0v6M0 0v7M4 0v6" stroke="#ffd2f0" stroke-width=".8"/></g>
+      <g transform="translate(60 66)">
+        <path d="M-56 6q14-12 28-2t26 0 26-2" stroke="#2a1240" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <path d="M-50 2l2-5 2 5M-36 -1l2-5 2 5M-22 2l2-5 2 5" fill="#ff3a8a"/>
+        <path d="M24 2l18-9-10 9 10 7z" fill="#2a1240" stroke="#0d1424" stroke-width="1"/>
+        <path d="M30 -5l3 3 2-3 3 3" stroke="#fff" stroke-width="1" fill="none"/>
+        <circle cx="25" cy="-1" r="2.4" fill="#ff5aa8"/><circle cx="25" cy="-1" r="5" fill="#ff5aa8" opacity=".3"/>
+        <path d="M20-3q-6-10-12-8 6 1 9 9" fill="#e8d8c8"/>
+      </g>
+      <text x="60" y="38" font-size="12" font-weight="900" text-anchor="middle" fill="#bff4ff" stroke="#031026" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1">LEVIATHAN LURE</text>
+    </svg>`,
+    load: () => import('./leviathan-lure/index'),
   },
   {
     id: 'kage-rush',
