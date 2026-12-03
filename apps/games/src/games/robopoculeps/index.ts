@@ -18,6 +18,8 @@ const SAVE_KEY = 'robopoculeps-save-v1';
 const MUTE_KEY = 'robopoculeps-muted';
 const COOP_PREFIX = 'trom-robopoculeps-';
 /** Sounds friends hear from the host's game (their own pickaxe they hear themselves). */
+/** A shift-click buys at most this many robots, so a huge pile of $ can't flood the mine and slow the game down. */
+const MAX_ROBOTS_PER_CLICK = 100;
 const SHARED_SOUNDS = new Set(['coin', 'cash', 'buy', 'boom', 'crumble', 'place', 'win']);
 
 type ToHost =
@@ -409,7 +411,7 @@ const game: GameModule = {
           <svg viewBox="0 0 60 60" class="rp-keeper" aria-hidden="true"><rect x="16" y="36" width="28" height="24" fill="#7d3b8f"/><circle cx="30" cy="30" r="12" fill="#f1c9a0"/>
             <path d="M14 22h32L34 0z" fill="#1b2a6b"/><circle cx="24" cy="15" r="2" fill="#ffe36b"/><circle cx="32" cy="9" r="2" fill="#ffe36b"/><circle cx="37" cy="17" r="3" fill="#fff3c4"/><circle cx="38" cy="16" r="2.5" fill="#1b2a6b"/>
             <rect x="24" y="27" width="3" height="3" fill="#111"/><rect x="33" y="27" width="3" height="3" fill="#111"/><path d="M22 34q4-3 8 0q4-3 8 0" stroke="#5a3418" stroke-width="3" fill="none"/></svg>
-          <div><p class="rp-quote">“${SHOPKEEPER_LINE}”</p><p class="rp-cash">You have <b>${fmt(g.money)}</b></p></div>
+          <div><p class="rp-quote">“${SHOPKEEPER_LINE}”</p><p class="rp-cash">You have <b>${fmt(g.money)}</b> <small class="rp-dim-t">· Shift-click to buy as many as you can</small></p></div>
           <button class="rp-x" data-a="close">✕</button>
         </div>
         <div class="rp-cols">
@@ -457,6 +459,7 @@ const game: GameModule = {
 
     /** Does a shop button on this (the real) game. */
     function applyBuy(what: string): boolean | 'win' {
+      if (what.startsWith('max:')) return applyBuyMax(what.slice(4));
       const [a, b, c] = what.split(':');
       let ok = false;
       if (a === 'sell') ok = g.sell(b === 'all' ? undefined : (b as OreId)) > 0;
@@ -469,8 +472,33 @@ const game: GameModule = {
       else if (a === 'up') ok = (b === 'speed' || b === 'bag') && g.buyUpgrade(b);
       return ok;
     }
-    function buy(what: string) {
+    /** Shift-click: buy as many as you can afford. Upgrades get dearer each level, so keep going while the next one fits. */
+    function applyBuyMax(what: string): boolean | 'win' {
+      const [a, b] = what.split(':');
+      if (a === 'tool' && KINDS.includes(b as Kind)) {
+        const n = Math.floor(g.money / KIND_INFO[b as Kind].price);
+        return n > 0 && g.buyTool(b as Kind, n);
+      }
+      if (a !== 'robot' && a !== 'up') return applyBuy(what);
+      // one "buy" sound for the lot, not a hundred
+      const onSound = g.onSound;
+      g.onSound = (n) => { if (n !== 'buy') onSound(n); };
+      let r: boolean | 'win' = false, any = false;
+      try {
+        for (let i = 0; i < MAX_ROBOTS_PER_CLICK && r !== 'win'; i++) {
+          r = applyBuy(what);
+          if (!r) break;
+          any = true;
+        }
+      } finally {
+        g.onSound = onSound;
+      }
+      if (any) onSound('buy');
+      return r === 'win' ? r : any;
+    }
+    function buy(what: string, max = false) {
       if (what.startsWith('coins:')) return void tradeCoins(Number(what.slice(6)));
+      if (max && !what.startsWith('sell:')) what = 'max:' + what;
       if (isFriend()) {
         // the host's game does it; the shop updates when the host's world comes back
         toHost({ t: 'buy', what });
@@ -700,7 +728,7 @@ const game: GameModule = {
     ui.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       const b = t.closest<HTMLElement>('[data-buy]');
-      if (b) return buy(b.dataset.buy!);
+      if (b) return buy(b.dataset.buy!, (e as MouseEvent).shiftKey);
       const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'continue') startGame(readSave());
       else if (a === 'new') startGame(null);
