@@ -339,6 +339,16 @@ A stick man game from Owen's page: the stick man stands on a rock that sinks int
 - It gets harder with every rock: less time, longer arrow lists, bigger numbers, more gems and bigger emoji grids.
 - Works with touch or keyboard (arrows/WASD, 1–4 or 1–9, Space, letters). Best score saved in localStorage under `lava-leap-best`.
 
+## Sprout Hollow
+
+A calm garden game (original code, art and music, all made in code). Code in `src/games/sprout-hollow/`; seeds and decorations are in `data.ts`, drawing in `render.ts`, the made-up music in `audio.ts`.
+
+- Plant seeds on the 9 × 9 garden (tapping grass digs a dirt patch), water them (each tap waters a 3 × 3 patch; drag to do lots), and tap a sparkling bloom to pick it for petals. Planting is free. Nothing ever wilts or dies: dry plants just wait, with a little water-drop bubble.
+- 10 plants to unlock with petals, from Daisy to Rainbow Rose. Berry Bush, Lavender and Star Tree grow back after picking. 12 decorations, including a Sprinkler and a Fountain that water for you.
+- A slow day and night (5 minutes), rain showers that water everything, butterflies and bees by day, fireflies, glowing lanterns and Moonblooms at night, wind chimes, a frog and a bird. 🍃 hides the buttons to just watch.
+- Gentle generative music and sounds, each with its own on/off button. Keys 1–4 pick tools.
+- Saves in localStorage (`sprout-hollow-v1`) and keeps growing for up to 20 minutes while you're away. Profiles get "Flowers picked", "Things unlocked" and "Most petals".
+
 ## Older devices
 
 - `src/hub/compat.ts` (imported first in `main.ts`) adds `roundRect`, `crypto.randomUUID` and `.at()` on browsers that don't have them yet (Safari before 16, older Chromebooks, Firefox before 112), so games can keep using them.
