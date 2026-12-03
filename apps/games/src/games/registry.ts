@@ -724,4 +724,27 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./slimepoculeps/index'),
   },
+  {
+    id: 'sweetotron',
+    title: 'Sweetotron',
+    tagline: 'Crank out gumdrops, buy candy machines, hire gnomes and candy bots, and save up to launch the Candy Moon.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#ffeaf3"/>
+      <rect y="62" width="120" height="18" fill="#c9a0d8"/><rect y="62" width="120" height="2" fill="#3a1d3a"/>
+      <rect x="40" y="44" width="62" height="7" rx="3.5" fill="#4a4458"/>
+      <path d="M50 46l2 1.5-2 1.5M62 46l2 1.5-2 1.5M74 46l2 1.5-2 1.5M86 46l2 1.5-2 1.5" stroke="#ffd23a" stroke-width="1.2" fill="none"/>
+      <g stroke="#3a1d3a" stroke-width="1.5">
+        <path d="M14 22h22l-5 7H19z" fill="#e8e2f0"/><rect x="11" y="28" width="28" height="24" rx="3" fill="#ff7aa8"/><circle cx="24" cy="38" r="6" fill="#fffbe8"/>
+        <path d="M39 36l6 3v6l-6-2z" fill="#c9c2d4"/><circle cx="11" cy="38" r="3" fill="#ffd23a"/><path d="M11 38v-8" stroke-width="2"/><circle cx="11" cy="30" r="2.2" fill="#e8303a"/>
+        <path d="M48 44c0-9 10-9 10 0z" fill="#52d46a"/><path d="M64 44c0-9 10-9 10 0z" fill="#ffcc33"/>
+        <rect x="83" y="34" width="2" height="10" fill="#fff"/><circle cx="84" cy="32" r="5.5" fill="#6fd0ff"/>
+        <rect x="100" y="42" width="16" height="14" rx="2" fill="#c98a4a"/>
+      </g>
+      <path d="M21 38c2-3 5 0 3 2" stroke="#ff4f7a" stroke-width="2" fill="none"/>
+      <path d="M84 32m-3 0a3 3 0 1 0 3-3" stroke="#fff" stroke-width="1.4" fill="none"/>
+      <g transform="translate(20 70)" stroke="#3a1d3a" stroke-width="1"><path d="M-4-4l4-10 4 10z" fill="#e8303a"/><circle cy="-3" r="3" fill="#ffd2a8"/><rect x="-4" y="0" width="8" height="6" rx="2" fill="#3f7ad8"/></g>
+      <text x="64" y="16" font-size="15" font-weight="900" text-anchor="middle" fill="#ff8ac0" stroke="#3a1d3a" stroke-width="1.3" paint-order="stroke" font-family="sans-serif" letter-spacing="1">SWEETOTRON</text>
+    </svg>`,
+    load: () => import('./sweetotron/index'),
+  },
 ];
