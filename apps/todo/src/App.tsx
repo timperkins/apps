@@ -2,13 +2,16 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { BoardView } from './BoardView';
 import { isAllowed } from './config';
-import { auth, logOut, signIn } from './firebase';
+import { auth, logOut, redirectError, signIn } from './firebase';
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => {
+    redirectError().then((message) => message && setError(message));
+  }, []);
 
   return (
     <div className="app">
