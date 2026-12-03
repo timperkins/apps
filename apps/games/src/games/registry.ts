@@ -902,6 +902,28 @@ export const GAMES: GameEntry[] = [
     load: () => import('./sweetotron/index'),
   },
   {
+    id: 'bombots',
+    title: 'Bombots',
+    tagline: 'Fire robot bots out of a cannon to topple towers, set off TNT and pop the Grumblins. 32 levels, real physics, even on the moon!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="bbsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ec8ff"/><stop offset="1" stop-color="#d8f3ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#bbsky)"/>
+      <path d="M0 62Q30 52 60 60T120 56V80H0Z" fill="#9fd99a"/>
+      <rect y="66" width="120" height="14" fill="#7a5230"/><rect y="66" width="120" height="4" fill="#58b048"/>
+      <g stroke="#7a4a1e" stroke-width="1"><rect x="78" y="44" width="4" height="22" fill="#c98a4b"/><rect x="98" y="44" width="4" height="22" fill="#c98a4b"/><rect x="76" y="40" width="28" height="4" fill="#c98a4b"/>
+      <rect x="83" y="22" width="4" height="18" fill="#bfefff" stroke="#6fb8d8"/><rect x="95" y="22" width="4" height="18" fill="#bfefff" stroke="#6fb8d8"/><rect x="81" y="18" width="20" height="4" fill="#bfefff" stroke="#6fb8d8"/></g>
+      <g transform="translate(90 59)"><circle r="6" fill="#5cc236" stroke="#2a6a14" stroke-width="1"/><circle cx="-2" cy="-1.5" r="1.8" fill="#fff"/><circle cx="2" cy="-1.5" r="1.8" fill="#fff"/><circle cx="-2.4" cy="-1.3" r=".8"/><circle cx="1.6" cy="-1.3" r=".8"/><path d="M-2.5 2Q0 4 2.5 2" stroke="#1f3a10" fill="none"/></g>
+      <g transform="translate(91 34)"><circle r="4.5" fill="#5cc236" stroke="#2a6a14" stroke-width="1"/><circle cx="-1.5" cy="-1" r="1.3" fill="#fff"/><circle cx="1.5" cy="-1" r="1.3" fill="#fff"/></g>
+      <g transform="translate(108 58)"><rect x="-5" y="-5" width="10" height="10" fill="#d63a2a" stroke="#6a2a1a"/><rect x="-5" y="-1.5" width="10" height="3" fill="#ffd23a"/></g>
+      <path d="M22 54Q40 22 64 30" stroke="#fff" stroke-width="2" stroke-dasharray="2 3" fill="none"/>
+      <g transform="translate(66 31)"><circle r="5" fill="#ff4d4d" stroke="#5a1010" stroke-width="1"/><rect x="-1" y="-3" width="6" height="4" rx="1.5" fill="#1a1e2a"/><circle cx="2.2" cy="-1" r="1" fill="#7af0ff"/></g>
+      <g transform="translate(18 58) rotate(-35)"><rect x="-3" y="-4" width="16" height="8" rx="2" fill="#3a4258"/><rect x="11" y="-4.5" width="2.5" height="9" fill="#ffd23a"/></g>
+      <rect x="10" y="57" width="16" height="9" rx="3" fill="#2a2f40"/><circle cx="13" cy="65" r="3" fill="#1a1a22"/><circle cx="23" cy="65" r="3" fill="#1a1a22"/>
+      <text x="44" y="14" font-size="13" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">BOMBOTS</text>
+    </svg>`,
+    load: () => import('./bombots/index'),
+  },
+  {
     id: 'zap-dash',
     title: 'Zap Dash',
     tagline: 'Run, wall jump and ZAP DASH through 4 worlds, find 24 hidden stars and stomp King Glorp!',

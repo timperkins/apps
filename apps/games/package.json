@@ -17,6 +17,7 @@
   "dependencies": {
     "firebase": "^12.19.0",
     "peerjs": "^1.5.5",
+    "planck": "^1.5.1",
     "three": "^0.181.0"
   }
 }
