@@ -36,30 +36,48 @@ input {
   font-size: 16px;
 }
 
+/* The header is pinned with a solid background, and the list scrolls in its own area below it, so
+   the page itself never scrolls. On iOS 26 the system blurs page content under the status bar;
+   with a solid fixed bar at the top and nothing scrolling under it, there is nothing to blur. */
+:root {
+  --header-h: calc(env(safe-area-inset-top) + 58px);
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+.scroller {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 .app {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 0 14px max(28px, env(safe-area-inset-bottom));
+  padding: 8px 14px max(28px, env(safe-area-inset-bottom));
 }
 
-/* A solid strip behind the status bar, fixed to the top edge. On iOS 26, a fixed element at the top
-   edge makes Safari extend its solid colour under the status bar instead of blurring the page that
-   scrolls there. The header itself scrolls with the page. */
-.status-bar-strip {
+.top {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: max(env(safe-area-inset-top), 1px);
   z-index: 10;
-  background: #efe9dd;
-}
-
-.top {
+  height: var(--header-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: calc(env(safe-area-inset-top) + 8px) 4px 14px;
+  padding: env(safe-area-inset-top) max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+  background: #efe9dd;
 }
 
 .top h1 {
