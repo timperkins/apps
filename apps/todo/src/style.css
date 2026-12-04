@@ -497,12 +497,18 @@ body.corkboard {
   border: none;
   outline: none;
   background: transparent;
-  color: #26324a;
-  caret-color: #26324a;
+  /* Invisible: the scene draws the typed text and caret onto the card itself. */
+  color: transparent;
+  caret-color: transparent;
+  opacity: 0.01;
   font-family: "Caveat", cursive;
   font-weight: 500;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.cork-input::selection {
+  background: transparent;
 }
 
 .cork-status {
