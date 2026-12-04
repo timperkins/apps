@@ -709,6 +709,164 @@ function paintJeff(st: number, dir: Dir, frame: number): Painter {
   return p;
 }
 
+// ---------------------------------------------------------------- Hannah and her cats
+
+/**
+ * Hannah, after Tim's comic: black hair with a bun on top and a heavy fringe,
+ * big round worried eyes with dark rings, pale skin, black t-shirt.
+ * happy: grinning (once Lenny lets her out).
+ */
+const HS = '#f3dccd'; // skin
+const HD = '#d9b8a6'; // skin shade
+const HH = '#17151a'; // hair
+const HHL = '#3a3540'; // hair highlight
+const HT = '#202024'; // t-shirt
+const HJ = '#3e4a62'; // jeans
+const HE = '#b89a92'; // eye rings
+
+function paintHannah(dir: Dir, frame: number, happy: boolean): Painter {
+  const p = new Painter(32, 32);
+  const swing = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+  // legs
+  if (dir === 'side') {
+    const fx = frame === 1 ? 3 : frame === 2 ? -3 : 0;
+    p.rect(14 - fx, 25, 3, 5, HJ);
+    p.rect(14 + fx, 25, 3, 5, HJ);
+    p.rect(14 - fx, 30, 4, 1, '#e8e4dc');
+    p.rect(14 + fx, 30, 4, 1, '#e8e4dc');
+  } else {
+    p.rect(12, 25 - (frame === 1 ? 1 : 0), 3, 5, HJ);
+    p.rect(17, 25 - (frame === 2 ? 1 : 0), 3, 5, HJ);
+    p.rect(12, 30 - (frame === 1 ? 1 : 0), 3, 1, '#e8e4dc');
+    p.rect(17, 30 - (frame === 2 ? 1 : 0), 3, 1, '#e8e4dc');
+  }
+  // t-shirt and arms
+  if (dir === 'side') {
+    p.rect(12, 17, 8, 8, HT);
+    p.rect(12, 17, 2, 8, '#111114');
+    const ax = 15 + swing * 2;
+    p.rect(ax, 17, 3, 3, HT);
+    p.rect(ax, 20, 3, 4, HS);
+  } else {
+    p.rect(10, 17, 12, 8, HT);
+    if (dir === 'down') {
+      p.rect(14, 17, 4, 1, HS); // neckline
+      p.set(15, 18, HS);
+      p.set(16, 18, HS);
+    }
+    p.rect(8, 17 + swing, 2, 3, HT);
+    p.rect(22, 17 - swing, 2, 3, HT);
+    p.rect(8, 20 + swing, 2, 4, HS);
+    p.rect(22, 20 - swing, 2, 4, HS);
+  }
+  // head
+  if (dir === 'side') {
+    p.ellipse(16, 10, 6, 6.5, HS);
+    // hair: back of the head, fringe and the bun on top
+    p.ellipse(13.5, 8, 5, 5, HH);
+    p.rect(10, 8, 4, 7, HH);
+    p.rect(16, 4, 5, 3, HH); // fringe
+    p.ellipse(13, 2.5, 3, 2.5, HH); // bun
+    p.dots(HHL, [[12, 2], [14, 5], [11, 9]]);
+    // eye and mouth
+    p.rect(19, 9, 2, 2, 'W');
+    p.set(20, 10, HH);
+    p.set(19, 11, HE);
+    if (happy) p.dots('#9a3a3a', [[20, 13], [21, 13], [21, 12]]);
+    else p.set(20, 13, '#6a3a3a');
+    p.set(22, 11, HS); // nose
+  } else if (dir === 'up') {
+    p.ellipse(16, 10, 6.5, 6.5, HH);
+    p.rect(10, 10, 13, 5, HH);
+    p.ellipse(16, 3, 3.5, 2.8, HH); // bun
+    p.dots(HHL, [[14, 2], [12, 7], [19, 6], [16, 11]]);
+    p.rect(13, 15, 6, 1, HS); // neck
+  } else {
+    p.ellipse(16, 10.5, 6.5, 6, HS);
+    p.rect(11, 13, 10, 3, HS);
+    p.rect(13, 16, 6, 1, HS);
+    // hair: a big dark mop, heavy fringe, bun up top
+    p.ellipse(16, 7, 7, 4.5, HH);
+    p.rect(9, 6, 2, 9, HH);
+    p.rect(21, 6, 2, 9, HH);
+    p.row(9, 11, 13, HH); // fringe strands
+    p.row(9, 18, 20, HH);
+    p.set(15, 9, HH);
+    p.ellipse(19, 2, 3, 2.5, HH); // bun, a little to one side
+    p.dots(HHL, [[13, 5], [14, 4], [18, 1], [10, 9], [21, 9]]);
+    // big round eyes with dark rings underneath
+    p.rect(12, 10, 3, 3, 'W');
+    p.rect(17, 10, 3, 3, 'W');
+    p.rect(13, 11, 2, 2, HH);
+    p.rect(17, 11, 2, 2, HH);
+    p.dots('W', [[13, 11], [17, 11]]); // shine
+    p.dots(HE, [[12, 13], [13, 13], [14, 13], [17, 13], [18, 13], [19, 13]]);
+    p.set(16, 12, HD); // nose
+    if (happy) {
+      p.row(14, 14, 17, '#9a3a3a');
+      p.row(14, 15, 16, '#ffffff');
+      p.dots(HD, [[12, 14], [19, 14]]);
+    } else {
+      p.rect(15, 14, 2, 1, '#6a3a3a'); // a worried little "o"
+    }
+  }
+  p.shade([HS, HT, HJ]);
+  p.outline('K');
+  return p;
+}
+
+/**
+ * Hannah's cats, side view facing right (24x16): 0 is a round black-and-white
+ * tuxedo cat with huge eyes, 1 a chunky grey cat with a permanent scowl.
+ */
+function paintCat(kind: number, frame: number): Painter {
+  const p = new Painter(24, 16);
+  const tux = kind === 0;
+  const B = tux ? '#18181c' : '#8a8a92'; // body
+  const BD = tux ? '#0c0c0e' : '#6a6a72';
+  const W2 = '#f4f0ea';
+  const l = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+  // legs
+  p.rect(5 + l, 12, 2, 3, B);
+  p.rect(8 - l, 12, 2, 3, B);
+  p.rect(14 + l, 12, 2, 3, B);
+  p.rect(17 - l, 12, 2, 3, B);
+  if (tux) p.dots(W2, [[5 + l, 14], [8 - l, 14], [14 + l, 14], [17 - l, 14]]); // white socks
+  // body: a big loaf
+  p.ellipse(11, 9, tux ? 8 : 9, tux ? 4 : 4.5, B);
+  p.row(12, 5, 17, BD);
+  // tail
+  p.rect(1, 6, 2, 4, B);
+  p.set(1, 5, B);
+  p.set(2, 10, B);
+  // head
+  p.ellipse(18.5, 6, 4, 3.5, B);
+  p.dots(B, [[16, 2], [16, 3], [21, 2], [21, 3]]); // ears
+  p.dots(tux ? '#e09a9a' : '#c08a8a', [[16, 3], [21, 3]]);
+  if (tux) {
+    // white chest and muzzle, huge startled eyes
+    p.rect(17, 7, 4, 3, W2);
+    p.rect(17, 10, 3, 2, W2);
+    p.rect(16, 4, 3, 3, W2);
+    p.rect(20, 4, 3, 3, W2);
+    p.rect(17, 5, 2, 2, '#000');
+    p.rect(21, 5, 2, 2, '#000');
+    p.set(19, 8, '#e09a9a');
+  } else {
+    // flat, unimpressed eyelids
+    p.row(5, 16, 18, '#2e2e34');
+    p.row(5, 20, 22, '#2e2e34');
+    p.dots('#2e2e34', [[18, 4], [20, 4]]); // brows pulled down
+    p.dots('#e8d040', [[16, 6], [17, 6], [20, 6], [21, 6]]);
+    p.dots('#000', [[17, 6], [21, 6]]);
+    p.dots('#2e2e34', [[18, 9], [19, 8], [20, 9]]); // frown
+    p.dots('#b0b0b8', [[15, 4], [13, 6]]);
+  }
+  p.shade([B]);
+  p.outline('K');
+  return p;
+}
+
 // ---------------------------------------------------------------- Guard
 
 function paintGuard(dir: Dir, frame: number, variant: number): Painter {
@@ -1192,6 +1350,8 @@ export const lennySprite = (st: number, dir: Dir, frame: number, twitch: boolean
 export const jeffSprite = (st: number, dir: Dir, frame: number) => cached(`J${st}${dir}${frame}`, () => paintJeff(st, dir, frame));
 export const guardSprite = (dir: Dir, frame: number, variant: number, armored = false) =>
   armored ? cached(`K${dir}${frame}`, () => paintKnight(dir, frame)) : cached(`G${dir}${frame}${variant % 2}`, () => paintGuard(dir, frame, variant));
+export const hannahSprite = (dir: Dir, frame: number, happy: boolean) => cached(`H${dir}${frame}${happy ? 1 : 0}`, () => paintHannah(dir, frame, happy));
+export const catSprite = (kind: number, frame: number) => cached(`C${kind}${frame}`, () => paintCat(kind, frame));
 export const dogSprite = (frame: number) => cached(`D${frame}`, () => paintDog(frame));
 export const itemSprite = (kind: ItemKind) => cached(`I${kind}`, () => paintItem(kind));
 export const keepsakeSprite = (kind: Keepsake) => cached(`P${kind}`, () => paintKeepsake(kind));

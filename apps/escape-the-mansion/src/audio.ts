@@ -263,6 +263,16 @@ export function sfx(name: string) {
     case 'click':
       tone(800, 0.04, 'square', 0.1);
       break;
+    case 'unlock':
+      tone(1800, 0.05, 'square', 0.12);
+      tone(1200, 0.06, 'square', 0.12, 0, 0.07);
+      noise(0.12, 0.25, 2500, 3, 0.12);
+      [988, 1319, 1568].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, 0, 0.3 + i * 0.08));
+      break;
+    case 'meow':
+      tone(700 + Math.random() * 200, 0.32, 'triangle', 0.1, 260);
+      tone(1100, 0.2, 'sine', 0.04, -300, 0.16);
+      break;
     // smashing decorations
     case 'shatter':
       noise(0.45, 0.32, 5200, 1.5);

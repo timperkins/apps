@@ -132,3 +132,42 @@ describe('feedback round 2: smashing, instruments, robe, smoke, finale', () => {
     expect(g.over).toBe('complete');
   });
 });
+
+describe('Hannah on level 4', () => {
+  it('is locked in a cell that Lenny can unlock, then runs off with her cats', () => {
+    const g = new Game(4, {});
+    const spec = g.L.hannah!;
+    expect(spec).toBeTruthy();
+    expect(g.hannah?.state).toBe('locked');
+    expect(g.hannah?.cats.length).toBe(2);
+    for (const t of spec.gate) expect(g.L.grid[t.y * g.L.w + t.x]).toBe(2);
+    // nobody else gets in: no guards, dogs or items in her cell
+    const inCell = (x: number, y: number) => Math.abs(x - spec.x) < T * 1.1 && Math.abs(y - spec.y) < T * 1.1;
+    expect(g.L.items.some((i) => inCell(i.x, i.y))).toBe(false);
+    expect(g.L.guards.some((gd) => gd.route.some((r) => inCell(r.x, r.y)))).toBe(false);
+    // the gate is reachable from where Lenny starts
+    const gt = spec.gate[0];
+    const outside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: gt.x + dx, y: gt.y + dy })).find((t) => g.L.grid[t.y * g.L.w + t.x] === 0 && !inCell((t.x + 0.5) * T, (t.y + 0.5) * T))!;
+    expect(findPath(g.L, g.L.start.x, g.L.start.y, (outside.x + 0.5) * T, (outside.y + 0.5) * T, 100000)).toBeTruthy();
+    g.guards.forEach((gd) => ((gd.x = -9999), (gd.y = -9999), (gd.route = [{ x: -9999, y: -9999 }])));
+    g.dogs.length = 0;
+    g.lasers.length = 0;
+    g.spikes.length = 0;
+    g.p.x = (outside.x + 0.5) * T;
+    g.p.y = (outside.y + 0.5) * T;
+    g.update(1 / 60, still);
+    expect(g.hannah?.state).toBe('free');
+    for (const t of spec.gate) expect(g.L.grid[t.y * g.L.w + t.x]).toBe(0);
+    const start = { x: g.hannah!.x, y: g.hannah!.y };
+    for (let i = 0; i < 120; i++) g.update(1 / 60, still);
+    expect(Math.hypot(g.hannah!.x - start.x, g.hannah!.y - start.y)).toBeGreaterThan(T);
+    expect(g.hannah!.cats.every((c) => Math.hypot(c.x - g.hannah!.x, c.y - g.hannah!.y) < T * 3)).toBe(true);
+    for (let i = 0; i < 60 * 15; i++) g.update(1 / 60, still);
+    expect(g.hannah).toBe(null);
+    // caught later: she stays free and the gate stays open
+    g.reset();
+    expect(g.hannah).toBe(null);
+    for (const t of spec.gate) expect(g.L.grid[t.y * g.L.w + t.x]).toBe(0);
+    expect(generateLevel(5, itemWeights({}, 5)).hannah).toBe(null);
+  });
+});

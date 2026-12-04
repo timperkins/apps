@@ -74,6 +74,21 @@ export interface InstrumentState {
   played: boolean;
   t: number;
 }
+/** Level 4: Hannah, locked in a cell, and her two cats. */
+export interface Hannah {
+  x: number;
+  y: number;
+  state: 'locked' | 'free' | 'gone';
+  t: number;
+  path: Pt[];
+  ang: number;
+  anim: number;
+  moving: boolean;
+  called: boolean; // has she called out to Lenny yet
+  trail: Pt[]; // where she has been, for the cats to follow
+  cats: { x: number; y: number; ang: number; anim: number; moving: boolean }[];
+}
+
 export interface Note {
   x: number;
   y: number;
@@ -203,7 +218,7 @@ export interface Popup {
   color: string;
 }
 export interface Bubble {
-  who: 'jeff' | 'lenny';
+  who: 'jeff' | 'lenny' | 'hannah';
   text: string;
   t: number;
 }
@@ -287,6 +302,9 @@ export class Game {
   /** Finale: the torch Lenny knocked over, and how long the fire has burned. */
   torchesDown: boolean[] = [];
   fire: { x: number; y: number; t: number } | null = null;
+  hannah: Hannah | null = null;
+  /** Once Hannah is out she stays out, even if Lenny is caught later. */
+  hannahFreed = false;
   readonly smashable: boolean;
   private limoHintT = -10;
   /** Item mazes: whether Lenny has picked up his thing yet. */
@@ -371,6 +389,31 @@ export class Game {
     this.instruments = L.instruments.map((i) => ({ ...i, played: false, t: 0 }));
     this.torchesDown = L.torches.map(() => false);
     this.fire = null;
+    this.hannah = null;
+    if (L.hannah) {
+      if (this.hannahFreed) {
+        for (const t of L.hannah.gate) L.grid[t.y * L.w + t.x] = 0;
+        this.gridRev++;
+      } else {
+        const h = L.hannah;
+        this.hannah = {
+          x: h.x - 8,
+          y: h.y,
+          state: 'locked',
+          t: 0,
+          path: [],
+          ang: Math.PI / 2,
+          anim: 0,
+          moving: false,
+          called: false,
+          trail: [],
+          cats: [
+            { x: h.x + 10, y: h.y + 10, ang: 0, anim: 0, moving: false },
+            { x: h.x + 12, y: h.y - 8, ang: Math.PI, anim: 0, moving: false },
+          ],
+        };
+      }
+    }
     this.guards = L.guards.map((g) => ({
       x: g.route[0].x,
       y: g.route[0].y,
@@ -430,7 +473,7 @@ export class Game {
   popup(x: number, y: number, text: string, color = '#fff') {
     this.popups.push({ x, y, text, t: 0, color });
   }
-  say(who: 'jeff' | 'lenny', text: string) {
+  say(who: 'jeff' | 'lenny' | 'hannah', text: string) {
     this.bubbles = this.bubbles.filter((b) => b.who !== who);
     this.bubbles.push({ who, text, t: 0 });
   }
@@ -583,6 +626,7 @@ export class Game {
     this.updateDogs(dt);
     this.updateCameras(dt);
     this.updateJeff(dt);
+    this.updateHannah(dt);
 
     // danger level for Lenny's nervous animation
     let danger = 0;
@@ -1519,6 +1563,75 @@ export class Game {
     this.followPath(j, this.fire ? 100 : 94, dt);
     if (j.moving) j.anim += dt * 8;
     if (!hidden && Math.hypot(p.x - j.x, p.y - j.y) < 17) this.fail('jeff');
+  }
+
+  private updateHannah(dt: number) {
+    const h = this.hannah;
+    const spec = this.L.hannah;
+    if (!h || !spec || h.state === 'gone') return;
+    const p = this.p;
+    h.t += dt;
+    h.moving = false;
+    if (h.state === 'locked') {
+      const d = Math.hypot(p.x - h.x, p.y - h.y);
+      if (!h.called && d < T * 5) {
+        h.called = true;
+        this.say('hannah', this.rng.pick(["Psst! Hey! Over here! Can you get this gate open?", 'Oh thank goodness, a person! Get me out of here!']));
+        this.emit({ type: 'sfx', name: 'meow' });
+      }
+      // pace nervously; the cats loaf
+      h.ang = Math.atan2(p.y - h.y, p.x - h.x);
+      // Lenny unlocks the gate just by reaching it
+      const atGate = spec.gate.some((g) => Math.hypot((g.x + 0.5) * T - p.x, (g.y + 0.5) * T - p.y) < T * 1.15);
+      if (atGate) {
+        for (const g of spec.gate) {
+          this.L.grid[g.y * this.L.w + g.x] = 0;
+          this.poofs.push({ x: (g.x + 0.5) * T, y: (g.y + 0.5) * T, t: 0 });
+        }
+        this.gridRev++;
+        h.state = 'free';
+        h.t = 0;
+        this.hannahFreed = true;
+        this.emit({ type: 'sfx', name: 'unlock' });
+        this.popup((spec.gate[0].x + 0.5) * T, spec.gate[0].y * T, 'CLICK!', '#ffe28a');
+        this.say('hannah', this.rng.pick(['THANK YOU! Oh my gosh, thank you! Come on, babies!', "You're my hero! I'll draw a comic about you!", 'FREEDOM! Thank you thank you thank you!']));
+        this.emit({ type: 'xp', amount: 10, reason: 'Freed Hannah' });
+        // she runs for the way out
+        h.path = findPath(this.L, h.x, h.y, this.L.exit.x, this.L.exit.y, 100000) ?? [];
+      }
+      return;
+    }
+    // free: run for it, cats in tow
+    if (h.t > 1.6 && h.t - dt <= 1.6) this.say('lenny', this.rng.pick(['Run! Go! ...Take the cats!', 'Go! I\'ll be right behind you!']));
+    if (h.t > 0.7) {
+      this.followPath(h, 112, dt);
+      if (h.moving) h.anim += dt * 10;
+    }
+    h.trail.unshift({ x: h.x, y: h.y });
+    if (h.trail.length > 60) h.trail.length = 60;
+    h.cats.forEach((c, i) => {
+      const target = h.trail[Math.min(h.trail.length - 1, 9 + i * 9)];
+      if (!target || h.t < 0.9 + i * 0.25) return;
+      const dx = target.x - c.x;
+      const dy = target.y - c.y;
+      const d = Math.hypot(dx, dy);
+      c.moving = d > 1;
+      if (c.moving) {
+        c.x += dx * Math.min(1, dt * 12);
+        c.y += dy * Math.min(1, dt * 12);
+        c.ang = Math.atan2(dy, dx);
+        c.anim += dt * 12;
+      }
+    });
+    if (h.t > 1 && Math.floor(h.t * 0.7) !== Math.floor((h.t - dt) * 0.7) && this.rng.chance(0.5)) this.emit({ type: 'sfx', name: 'meow' });
+    // out of sight down the corridor, or at the way out: she's escaped
+    if (h.path.length === 0 && h.t > 1 || h.t > 14) {
+      h.state = 'gone';
+      this.poofs.push({ x: h.x, y: h.y - 12, t: 0 });
+      for (const c of h.cats) this.poofs.push({ x: c.x, y: c.y - 6, t: 0 });
+      this.popup(h.x, h.y - 40, 'Hannah escaped!', '#9fe0ff');
+      this.hannah = null;
+    }
   }
 
   /** Vision cone polygon for drawing, from a point. */
