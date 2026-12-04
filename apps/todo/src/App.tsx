@@ -1,6 +1,6 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { Corkboard } from './Corkboard';
+import { Corkboard, SignInBoard } from './Corkboard';
 import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 
@@ -23,7 +23,6 @@ function useToday(): Date {
 
 export function App() {
   const date = useToday();
-  const today = date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,38 +34,27 @@ export function App() {
   const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
   if (DEMO || (user && isAllowed(user.email))) return <Corkboard date={date} />;
 
+  // Still finding out who's signed in: show the bare cork until we know.
+  if (user === undefined) return null;
+  if (!user) {
+    return (
+      <SignInBoard
+        date={date}
+        label="Sign in with Google"
+        message={error}
+        onTap={() => {
+          setError(null);
+          signIn().catch((err) => setError(err.message));
+        }}
+      />
+    );
+  }
   return (
-    <div className="app">
-      <header className="top">
-        <h1>{today}</h1>
-        {user && (
-          <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
-            {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}
-            Sign out
-          </button>
-        )}
-      </header>
-      {user === undefined ? null : !user ? (
-        <div className="gate">
-          <button
-            className="primary"
-            onClick={() => {
-              setError(null);
-              signIn().catch((err) => setError(err.message));
-            }}
-          >
-            Sign in with Google
-          </button>
-          {error && <p className="error">{error}</p>}
-        </div>
-      ) : !isAllowed(user.email) ? (
-        <div className="gate">
-          <p>{user.email} doesn't have access to this list.</p>
-          <button className="primary" onClick={() => logOut()}>
-            Use another account
-          </button>
-        </div>
-      ) : null}
-    </div>
+    <SignInBoard
+      date={date}
+      label="Use another account"
+      message={`${user.email} doesn't have access to this list.`}
+      onTap={() => void logOut()}
+    />
   );
 }

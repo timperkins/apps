@@ -31,6 +31,10 @@ export interface CardData {
 export interface BoardData {
   date: Date;
   cards: CardData[];
+  /** The scrap at the very bottom (default "Sign out"); tapping it calls actions.signOut. */
+  bottomLabel?: string;
+  /** Whether to show the blank "+ new card" sheet (default true). */
+  showAddCard?: boolean;
 }
 
 export interface BoardActions {
@@ -722,6 +726,7 @@ export class CorkboardScene {
     }
 
     // A blank card to start a new one, then Sign out at the very bottom.
+    this.addCard.visible = data.showAddCard !== false;
     if (!this.addCard.children.length) {
       const w = 210;
       const h = 74;
@@ -755,13 +760,20 @@ export class CorkboardScene {
       this.addCard.userData.w = w;
     }
     this.addCard.position.set(-this.addCard.userData.w / 2, y, 0);
-    y -= 74 + 70;
+    if (this.addCard.visible) y -= 74 + 70;
 
+    const label = data.bottomLabel ?? 'Sign out';
+    if (this.signOut.userData.label !== label) {
+      this.clearGroup(this.signOut);
+      this.signOut.userData.label = label;
+    }
     if (!this.signOut.children.length) {
-      const w = 130;
+      measureCtx.font = `600 25px ${HAND}`;
+      const w = Math.ceil(measureCtx.measureText(label).width + 44);
       const h = 50;
+      this.signOut.userData.w = w;
       const { canvas: c, ctx } = canvas(w, h, DPR);
-      drawScrap(ctx, w, h, 'Sign out', '#f3efe4', 21);
+      drawScrap(ctx, w, h, label, '#f3efe4', 21);
       const mesh = new THREE.Mesh(paperGeometry(w, h, 3), paperMaterial(texture(c), true));
       mesh.receiveShadow = true;
       mesh.userData.part = 'signOut';
@@ -773,7 +785,7 @@ export class CorkboardScene {
       this.signOut.add(...shadow, mesh, pin);
       this.signOut.rotation.z = 0.04;
     }
-    this.signOut.position.set(-65, y, 0);
+    this.signOut.position.set(-this.signOut.userData.w / 2, y, 0);
     y -= 50 + 40 + 20;
 
     this.bottomY = y;
@@ -928,7 +940,7 @@ export class CorkboardScene {
   private hit(clientX: number, clientY: number) {
     const ndc = new THREE.Vector2((clientX / this.width) * 2 - 1, -(clientY / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const targets: THREE.Object3D[] = [this.addCard, this.signOut];
+    const targets: THREE.Object3D[] = [this.addCard, this.signOut].filter((g) => g.visible);
     for (const card of this.cards.values()) targets.push(card.pin.userData.hit, card.front, card.back);
     for (const h of this.raycaster.intersectObjects(targets, true)) {
       const part = h.object.userData.part as string | undefined;

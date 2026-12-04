@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CorkboardScene, type BoardActions } from './corkboard/scene';
+import { CorkboardScene, type BoardActions, type BoardData } from './corkboard/scene';
 import { PASTELS } from './corkboard/draw';
 import { demoApi, useDemoBoard } from './demo';
 import { logOut } from './firebase';
@@ -51,13 +51,75 @@ function useNow(due: (now: number) => number | null): number {
   return now;
 }
 
-export function Corkboard({ date }: { date: Date }) {
-  const { sections, items, loading, error } = useBoardData();
-  const now = useNow((t) => nextMoveOff(items, t));
+/** Mounts the corkboard scene once the fonts are ready, and feeds it `data` whenever it changes. */
+function useCorkScene(makeActions: () => BoardActions, data: BoardData | null) {
   const fontsReady = useFontsReady();
   const hostRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<CorkboardScene | null>(null);
+  const makeActionsRef = useRef(makeActions);
+  makeActionsRef.current = makeActions;
+
+  useEffect(() => {
+    document.body.classList.add('corkboard');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#6e4a2c');
+    return () => document.body.classList.remove('corkboard');
+  }, []);
+
+  useEffect(() => {
+    if (!fontsReady) return;
+    const scene = new CorkboardScene(hostRef.current!, spacerRef.current!, makeActionsRef.current());
+    sceneRef.current = scene;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, [fontsReady]);
+
+  useEffect(() => {
+    if (data && fontsReady) sceneRef.current?.setData(data);
+  }, [data, fontsReady]);
+
+  return { hostRef, spacerRef };
+}
+
+const noop = () => {};
+
+/**
+ * The signed-out board: just the newspaper date and one pinned scrap (sign in, or switch account
+ * when the signed-in account isn't on the list), with any message under it.
+ */
+export function SignInBoard({ date, label, onTap, message }: { date: Date; label: string; onTap: () => void; message?: string | null }) {
+  const tap = useRef(onTap);
+  tap.current = onTap;
+  const data = useMemo<BoardData>(() => ({ date, cards: [], bottomLabel: label, showAddCard: false }), [date, label]);
+  const { hostRef, spacerRef } = useCorkScene(
+    () => ({
+      setDone: noop,
+      addItem: noop,
+      editItem: noop,
+      deleteItem: noop,
+      renameSection: noop,
+      deleteSection: noop,
+      addSection: noop,
+      move: noop,
+      signOut: () => tap.current(),
+    }),
+    data,
+  );
+  return (
+    <>
+      <div className="cork-canvas" ref={hostRef} />
+      <div className="cork-light" />
+      <div className="cork-spacer" ref={spacerRef} />
+      {message && <p className="cork-message">{message}</p>}
+    </>
+  );
+}
+
+export function Corkboard({ date }: { date: Date }) {
+  const { sections, items, loading, error } = useBoardData();
+  const now = useNow((t) => nextMoveOff(items, t));
   const latest = useRef({ sections, items });
   latest.current = { sections, items };
   const seeded = useRef(false);
@@ -68,14 +130,7 @@ export function Corkboard({ date }: { date: Date }) {
     runSeeds(sections).catch((err) => console.error('Import failed', err));
   }, [loading, sections]);
 
-  useEffect(() => {
-    document.body.classList.add('corkboard');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#6e4a2c');
-    return () => document.body.classList.remove('corkboard');
-  }, []);
-
-  useEffect(() => {
-    if (!fontsReady) return;
+  const makeActions = (): BoardActions => {
     const itemsOf = (sectionId: string) => latest.current.items.filter((i) => i.sectionId === sectionId);
     const actions: BoardActions = {
       setDone: (item, done) => api.setItemDone(item.id, done),
@@ -96,13 +151,8 @@ export function Corkboard({ date }: { date: Date }) {
       move: (board, from, to) => api.moveItem(board, from, to),
       signOut: () => void logOut(),
     };
-    const scene = new CorkboardScene(hostRef.current!, spacerRef.current!, actions);
-    sceneRef.current = scene;
-    return () => {
-      scene.dispose();
-      sceneRef.current = null;
-    };
-  }, [fontsReady]);
+    return actions;
+  };
 
   const data = useMemo(
     () => ({
@@ -118,9 +168,7 @@ export function Corkboard({ date }: { date: Date }) {
     [date, sections, items, now],
   );
 
-  useEffect(() => {
-    if (!loading && fontsReady) sceneRef.current?.setData(data);
-  }, [data, loading, fontsReady]);
+  const { hostRef, spacerRef } = useCorkScene(makeActions, loading ? null : data);
 
   return (
     <>
