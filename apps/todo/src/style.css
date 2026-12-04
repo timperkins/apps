@@ -17,7 +17,8 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: #efe9dd;
+  /* Cork brown, so there's no flash of another colour before the board draws. */
+  background: #6e4a2c;
 }
 
 button {
@@ -509,6 +510,21 @@ body.corkboard {
 
 .cork-input::selection {
   background: transparent;
+}
+
+/* A note under the sign-in scrap, e.g. why this account can't see the list. */
+.cork-message {
+  position: fixed;
+  left: 24px;
+  right: 24px;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  z-index: 2;
+  margin: 0;
+  text-align: center;
+  font: 600 22px/1.25 "Caveat", cursive;
+  color: #fff8ec;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+  pointer-events: none;
 }
 
 .cork-status {
