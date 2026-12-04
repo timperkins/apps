@@ -395,15 +395,7 @@ function tornRim(ctx: CanvasRenderingContext2D, w: number, h: number, seed: numb
   ctx.restore();
 }
 
-const WORDS = (
-  'the board met on tuesday to discuss plans for the new library wing and residents spoke ' +
-  'in favor of longer hours while others asked about parking near the park a light rain is ' +
-  'expected through the afternoon with clearing skies by evening the market reported steady ' +
-  'trade in apples pears and winter squash local schools will close early friday for the ' +
-  'holiday concert tickets remain available at the box office council members agreed to ' +
-  'repair the old bridge before spring and the mayor thanked volunteers for their work'
-).split(' ');
-
+/** A small clipping from a newspaper's dateline: just the day and the date. */
 export function drawNewspaper(ctx: CanvasRenderingContext2D, w: number, h: number, date: Date) {
   ctx.save();
   tornPath(ctx, w, h, 99);
@@ -416,97 +408,30 @@ export function drawNewspaper(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.fillRect(0, 0, w, h);
   paperGrain(ctx, w, h, 7, 1.7);
   const rand = seeded(5);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 6; i++) {
     ctx.fillStyle = `rgba(150,110,50,${0.04 + rand() * 0.06})`;
     ctx.beginPath();
-    ctx.arc(rand() * w, rand() * h, 1 + rand() * 4, 0, Math.PI * 2);
+    ctx.arc(rand() * w, rand() * h, 1 + rand() * 3, 0, Math.PI * 2);
     ctx.fill();
   }
-  const inkColor = 'rgba(28,26,24,0.9)';
-  ctx.fillStyle = inkColor;
+  ctx.fillStyle = 'rgba(28,26,24,0.9)';
   ctx.textBaseline = 'alphabetic';
-  // Masthead strip.
-  ctx.font = `30px ${BLACKLETTER}`;
   ctx.textAlign = 'center';
-  ctx.fillText('The Daily Board', w / 2, 40);
-  ctx.fillRect(16, 50, w - 32, 1.5);
-  ctx.fillRect(16, 53, w - 32, 0.6);
-  ctx.font = `700 10px ${NEWS}`;
-  const year = date.getFullYear();
-  ctx.fillText(`VOL. ${year - 2000}  ·  NO. ${dayOfYear(date)}  ·  FIVE CENTS`, w / 2, 66);
-  ctx.fillRect(16, 72, w - 32, 0.6);
-  // Headline: today's date.
   const weekday = date.toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase();
   const rest = date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
-  ctx.font = `700 34px ${NEWS}`;
-  ctx.fillText(weekday, w / 2, 108);
-  ctx.font = `italic 400 19px ${NEWS}`;
-  ctx.fillText(rest, w / 2, 134);
-  ctx.fillRect(16, 142, w - 32, 0.6);
-  // Columns of real (tiny) body text, with a halftone photo in the middle column.
-  ctx.textAlign = 'left';
-  const cols = 3;
-  const gap = 8;
-  const colW = (w - 32 - gap * (cols - 1)) / cols;
-  let word = 0;
-  for (let c = 0; c < cols; c++) {
-    const x0 = 16 + c * (colW + gap);
-    if (c > 0) ctx.fillRect(x0 - gap / 2, 148, 0.5, h - 150);
-    let y = 154;
-    if (c === 1) {
-      halftone(ctx, x0, 148, colW, 30, seeded(77));
-      y = 186;
-    } else {
-      ctx.font = `700 7.5px ${NEWS}`;
-      ctx.fillText(c === 0 ? 'TOWN NOTES' : 'WEATHER', x0, y);
-      y += 8;
-    }
-    ctx.font = `400 6px ${NEWS}`;
-    while (y < h - 4) {
-      let line = '';
-      while (ctx.measureText(`${line} ${WORDS[word % WORDS.length]}`).width < colW) {
-        line = line ? `${line} ${WORDS[word % WORDS.length]}` : WORDS[word % WORDS.length];
-        word++;
-      }
-      ctx.fillText(line, x0, y);
-      y += 6.6;
-    }
-  }
-  // A faint fold crease.
-  const crease = ctx.createLinearGradient(0, h * 0.62 - 3, 0, h * 0.62 + 3);
-  crease.addColorStop(0, 'rgba(255,255,255,0)');
-  crease.addColorStop(0.45, 'rgba(255,255,255,0.35)');
-  crease.addColorStop(0.55, 'rgba(90,70,40,0.12)');
-  crease.addColorStop(1, 'rgba(90,70,40,0)');
-  ctx.fillStyle = crease;
-  ctx.fillRect(0, h * 0.62 - 3, w, 6);
+  // The cut runs through the rules above and below the dateline.
+  ctx.fillRect(10, 12, w - 20, 1.4);
+  ctx.fillRect(10, 15, w - 20, 0.5);
+  let size = 30;
+  ctx.font = `700 ${size}px ${NEWS}`;
+  while (ctx.measureText(weekday).width > w - 30 && size > 16) ctx.font = `700 ${--size}px ${NEWS}`;
+  ctx.fillText(weekday, w / 2, 47);
+  ctx.font = `italic 400 17px ${NEWS}`;
+  ctx.fillText(rest, w / 2, 70);
+  ctx.fillRect(10, h - 14, w - 20, 0.5);
+  ctx.fillRect(10, h - 12, w - 20, 1.4);
   ctx.restore();
   tornRim(ctx, w, h, 99, 4, 'rgba(250,246,234,0.9)');
-}
-
-/** A small halftone "photo": dots sized by a soft made-up image. */
-function halftone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, rand: () => number) {
-  const blobs = Array.from({ length: 4 }, () => [rand() * w, rand() * h, 6 + rand() * 14]);
-  const step = 2.2;
-  ctx.save();
-  ctx.fillStyle = 'rgba(28,26,24,0.85)';
-  for (let py = 0; py < h; py += step) {
-    for (let px = (py / step) % 2 ? step / 2 : 0; px < w; px += step) {
-      let v = 0.25 + 0.25 * (py / h);
-      for (const [bx, by, br] of blobs) v += 0.5 * Math.max(0, 1 - Math.hypot(px - bx, py - by) / br);
-      const r = Math.min(1, v) * step * 0.55;
-      if (r < 0.15) continue;
-      ctx.beginPath();
-      ctx.arc(x + px, y + py, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-}
-
-function dayOfYear(d: Date): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  return Math.floor((d.getTime() - start.getTime()) / 86400000);
 }
 
 export function drawScrap(ctx: CanvasRenderingContext2D, w: number, h: number, text: string, color: string, seed: number) {
