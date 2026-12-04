@@ -192,6 +192,42 @@ function makePin(color: string): THREE.Group {
   return g;
 }
 
+/** What's being typed on a sheet: drawn straight onto its texture, caret and all. */
+interface EditText {
+  value: string;
+  caret: number;
+  placeholder: string;
+}
+
+/**
+ * Draws typed text with a blinking caret, scrolled sideways so the caret stays in view. The real
+ * <input> is invisible: drawing the text onto the paper keeps it on the right line however the
+ * page and keyboard move.
+ */
+function drawEditText(ctx: CanvasRenderingContext2D, edit: EditText, x: number, baseline: number, maxW: number, font: string, now: number) {
+  ctx.save();
+  ctx.font = font;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  const before = ctx.measureText(edit.value.slice(0, edit.caret)).width;
+  const shift = Math.max(0, before - maxW + 6);
+  ctx.beginPath();
+  ctx.rect(x - 2, baseline - 40, maxW + 4, 54);
+  ctx.clip();
+  if (edit.value) {
+    ctx.fillStyle = INK;
+    ctx.fillText(edit.value, x - shift, baseline);
+  } else if (edit.placeholder) {
+    ctx.fillStyle = 'rgba(38,50,74,0.35)';
+    ctx.fillText(edit.placeholder, x, baseline);
+  }
+  if (Math.floor(now / 530) % 2 === 0) {
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - shift + before + 1, baseline - 26, 2, 32);
+  }
+  ctx.restore();
+}
+
 type Editing =
   | { kind: 'new'; card: Card }
   | { kind: 'edit'; card: Card; item: Item }
@@ -229,6 +265,7 @@ class Card {
   drag: { item: Item; from: number; to: number; y: number; grab: number } | null = null;
   editingItemId: string | null = null;
   editingTitle = false;
+  edit: EditText | null = null;
 
   constructor(public id: string, index: number) {
     this.color = PASTELS[index % PASTELS.length];
@@ -338,7 +375,7 @@ class Card {
   }
 
   get animating() {
-    return this.checkAnims.size > 0 || this.drag !== null;
+    return this.checkAnims.size > 0 || this.drag !== null || this.edit !== null;
   }
 
   private bases() {
@@ -390,6 +427,15 @@ class Card {
       this.drawRow(ctx, this.drag.item, y, now);
     }
     if (this.rowY.size > order.length * 2) this.rowY.clear();
+    if (this.edit) {
+      if (this.editingTitle) {
+        drawEditText(ctx, this.edit, 16, CARD.titleH - 14, w - 32, `700 ${CARD.titleSize}px ${HAND}`, now);
+      } else {
+        const row = this.editingItemId ? order.findIndex((i) => i.id === this.editingItemId) : order.length;
+        const x = CARD.margin + 10;
+        drawEditText(ctx, this.edit, x, CARD.titleH + Math.max(0, row) * CARD.lineH + CARD.lineH - 11, w - x - 14, `500 ${CARD.textSize}px ${HAND}`, now);
+      }
+    }
     this.frontTex.needsUpdate = true;
 
     // Back: the archive of completed items.
@@ -441,6 +487,7 @@ export class CorkboardScene {
   private cards = new Map<string, Card>();
   private news: { group: THREE.Group; key: string } = { group: new THREE.Group(), key: '' };
   private addCard = new THREE.Group();
+  private drawAddCard: (edit: EditText | null, now: number) => void = () => {};
   private signOut = new THREE.Group();
   private data: BoardData | null = null;
   private width = 0;
@@ -532,6 +579,7 @@ export class CorkboardScene {
     }, 900);
 
     window.addEventListener('resize', this.onResize);
+    window.visualViewport?.addEventListener('resize', this.onViewport);
     window.addEventListener('pointerdown', this.onDown);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
@@ -545,6 +593,7 @@ export class CorkboardScene {
   dispose() {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
+    window.visualViewport?.removeEventListener('resize', this.onViewport);
     window.removeEventListener('pointerdown', this.onDown);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
@@ -623,13 +672,25 @@ export class CorkboardScene {
       const w = 210;
       const h = 74;
       const { canvas: c, ctx } = canvas(w, h, DPR);
-      drawCardBase(ctx, w, h, '#fbfaf4', 3, false);
-      ctx.fillStyle = 'rgba(52,54,62,0.6)';
-      ctx.font = `600 30px ${HAND}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('+ new card', w / 2, h / 2 + 4);
-      const mesh = new THREE.Mesh(paperGeometry(w, h, 4), paperMaterial(texture(c)));
+      const base = canvas(w, h, DPR);
+      drawCardBase(base.ctx, w, h, '#fbfaf4', 3, false);
+      const tex = texture(c);
+      this.drawAddCard = (edit: EditText | null, now: number) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(base.canvas, 0, 0, w, h);
+        if (edit) {
+          drawEditText(ctx, edit, 14, h / 2 + 12, w - 28, `600 28px ${HAND}`, now);
+        } else {
+          ctx.fillStyle = 'rgba(52,54,62,0.6)';
+          ctx.font = `600 30px ${HAND}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('+ new card', w / 2, h / 2 + 4);
+        }
+        tex.needsUpdate = true;
+      };
+      this.drawAddCard(null, 0);
+      const mesh = new THREE.Mesh(paperGeometry(w, h, 4), paperMaterial(tex));
       mesh.receiveShadow = true;
       mesh.userData.part = 'addCard';
       const shadow = paperShadows(w, h, 16, 0.42);
@@ -694,6 +755,10 @@ export class CorkboardScene {
     sc.bottom = -this.height * 0.75;
     sc.updateProjectionMatrix();
     this.layout();
+  };
+
+  private onViewport = () => {
+    if (this.editing) setTimeout(this.keepEditInView, 60);
   };
 
   private onVisibility = () => {
@@ -781,7 +846,17 @@ export class CorkboardScene {
       if (card.dirty || card.animating) card.draw(now);
     }
 
-    if (this.editing) this.positionInput();
+    if (this.editing) {
+      this.positionInput();
+      const input = this.input;
+      const edit: EditText = {
+        value: input.value,
+        caret: input.selectionStart ?? input.value.length,
+        placeholder: this.editing.kind === 'newCard' ? 'Card title' : '',
+      };
+      if (this.editing.kind === 'newCard') this.drawAddCard(edit, now);
+      else this.editing.card.edit = edit;
+    }
     if (this.dragCard) this.autoScroll();
     this.renderer.render(this.scene, this.camera);
   };
@@ -984,6 +1059,7 @@ export class CorkboardScene {
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
+    this.keepEditInView();
     const ed = this.editing;
     if (ed?.kind === 'new' && this.input.value.trim()) {
       // Keep the keyboard up and move to the next blank line.
@@ -992,6 +1068,29 @@ export class CorkboardScene {
       return;
     }
     this.input.blur();
+  };
+
+  /** Document y of the line being edited. */
+  private editLineY(): number | null {
+    const ed = this.editing;
+    if (!ed) return null;
+    if (ed.kind === 'newCard') return -this.addCard.position.y + 37;
+    const card = ed.card;
+    if (ed.kind === 'title') return -card.group.position.y + CARD.titleH / 2;
+    const row = ed.kind === 'edit' ? card.data.board.findIndex((i) => i.id === ed.item.id) : card.data.board.length;
+    return -card.group.position.y + CARD.titleH + (Math.max(0, row) + 0.5) * CARD.lineH;
+  }
+
+  /** Once the keyboard is up, scroll so the line being edited sits in the visible area above it. */
+  private keepEditInView = () => {
+    const y = this.editLineY();
+    if (y === null) return;
+    const vv = window.visualViewport;
+    const top = window.scrollY + (vv?.offsetTop ?? 0);
+    const visible = vv?.height ?? this.height;
+    if (y < top + 70 || y > top + visible - 70) {
+      window.scrollTo({ top: Math.max(0, y - visible * 0.4 - (vv?.offsetTop ?? 0)), behavior: 'smooth' });
+    }
   };
 
   private onBlur = () => {
@@ -1003,7 +1102,10 @@ export class CorkboardScene {
     if ('card' in ed) {
       ed.card.editingItemId = null;
       ed.card.editingTitle = false;
+      ed.card.edit = null;
       ed.card.dirty = true;
+    } else {
+      this.drawAddCard(null, 0);
     }
     if (ed.kind === 'new') {
       if (text) this.actions.addItem(ed.card.data.section, text);
