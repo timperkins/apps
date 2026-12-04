@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Item, Section } from '../model';
 import {
   CARD,
@@ -13,6 +14,7 @@ import {
   drawScrap,
   fitText,
   hash,
+  paperBumpCanvas,
   pencilStroke,
   shadowCanvas,
   strikePoints,
@@ -51,6 +53,39 @@ const FLIP_MS = 1000;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 
+let paperBump: THREE.CanvasTexture | null = null;
+/** Shared fibre bump map for every paper surface. */
+function paperBumpTexture(): THREE.CanvasTexture {
+  if (!paperBump) {
+    paperBump = new THREE.CanvasTexture(paperBumpCanvas());
+    paperBump.wrapS = paperBump.wrapT = THREE.RepeatWrapping;
+    paperBump.repeat.set(2, 2);
+  }
+  return paperBump;
+}
+
+/** Paper material: matte, with fibre relief that catches the light. */
+function paperMaterial(map: THREE.Texture, cutout = false): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.9,
+    metalness: 0,
+    bumpMap: paperBumpTexture(),
+    bumpScale: 0.6,
+    transparent: cutout,
+    alphaTest: cutout ? 0.5 : 0,
+  });
+}
+
+/** Two shadows under a sheet: a tight dark contact shadow and a wide soft one. */
+function paperShadows(w: number, h: number, soft: number, opacity = 0.42): [THREE.Mesh, THREE.Mesh] {
+  const wide = shadowMesh(w, h, soft, opacity * 0.85);
+  wide.position.set(soft * 0.45, -soft * 0.7, -3.2);
+  const contact = shadowMesh(w - 2, h - 2, 3, opacity * 0.8);
+  contact.position.set(2, -2.5, -3);
+  return [wide, contact];
+}
+
 function texture(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -74,7 +109,7 @@ function paperGeometry(w: number, h: number, curl: number): THREE.PlaneGeometry 
 }
 
 function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.Mesh {
-  const pad = blur * 2;
+  const pad = blur * 3;
   const geo = new THREE.PlaneGeometry(w + pad * 2, h + pad * 2);
   geo.translate(w / 2, -h / 2, 0);
   const mat = new THREE.MeshBasicMaterial({ map: texture(shadowCanvas(w, h, blur)), transparent: true, opacity, depthWrite: false });
@@ -83,8 +118,8 @@ function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.
 
 function makePin(color: string): THREE.Group {
   const g = new THREE.Group();
-  const plastic = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 });
-  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', metalness: 1, roughness: 0.25 });
+  const plastic = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 2.2 });
+  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', metalness: 1, roughness: 0.22, envMapIntensity: 2 });
   // Classic push pin: domed head, waisted grip, flared collar, steel needle.
   const profile = [
     [0, 0],
@@ -106,8 +141,9 @@ function makePin(color: string): THREE.Group {
   needle.rotation.x = Math.PI / 2;
   needle.position.z = -2;
   g.add(needle);
-  const shadow = shadowMesh(14, 14, 5, 0.45);
-  shadow.position.set(-4, 4, -0.5);
+  // The light is up and to the left, so the head's shadow falls down and to the right.
+  const shadow = shadowMesh(15, 13, 4, 0.5);
+  shadow.position.set(-1.5, 0.5, -0.5);
   shadow.renderOrder = 1;
   g.add(shadow);
   g.userData.shadow = shadow;
@@ -131,6 +167,8 @@ class Card {
   front!: THREE.Mesh;
   back!: THREE.Mesh;
   shadow!: THREE.Mesh;
+  contact!: THREE.Mesh;
+  curl: number;
   pin: THREE.Group;
   frontCtx!: CanvasRenderingContext2D;
   backCtx!: CanvasRenderingContext2D;
@@ -159,6 +197,7 @@ class Card {
     this.color = PASTELS[index % PASTELS.length];
     const h = hash(id);
     this.tilt = ((h % 1000) / 1000 - 0.5) * 0.045;
+    this.curl = 7 + ((h >> 10) % 100) / 20;
     this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length]);
     this.group.add(this.flipper, this.pin);
   }
@@ -167,7 +206,7 @@ class Card {
     if (w === this.w && h === this.h) return;
     this.w = w;
     this.h = h;
-    for (const m of [this.front, this.back, this.shadow]) {
+    for (const m of [this.front, this.back, this.shadow, this.contact]) {
       if (!m) continue;
       m.removeFromParent();
       m.geometry.dispose();
@@ -181,9 +220,9 @@ class Card {
     this.backCtx = b.ctx;
     this.frontTex = texture(f.canvas);
     this.backTex = texture(b.canvas);
-    const mat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0 });
-    this.front = new THREE.Mesh(paperGeometry(w, h, 6), mat(this.frontTex));
-    this.back = new THREE.Mesh(paperGeometry(w, h, 6), mat(this.backTex));
+    const mat = (map: THREE.Texture) => paperMaterial(map);
+    this.front = new THREE.Mesh(paperGeometry(w, h, this.curl), mat(this.frontTex));
+    this.back = new THREE.Mesh(paperGeometry(w, h, this.curl), mat(this.backTex));
     // The back faces the other way: rotate it about the card's vertical centre line.
     this.back.geometry.translate(-w, 0, 0);
     this.back.rotation.y = Math.PI;
@@ -195,9 +234,8 @@ class Card {
     this.front.position.set(-w / 2, h / 2, 0);
     this.back.position.set(-w / 2, h / 2, 0);
     this.flipper.add(this.front, this.back);
-    this.shadow = shadowMesh(w, h, 14, 0.42);
-    this.shadow.position.set(5, -9, -3);
-    this.group.add(this.shadow);
+    [this.shadow, this.contact] = paperShadows(w, h, 22, 0.46);
+    this.group.add(this.shadow, this.contact);
     this.pin.position.set(w / 2, -16, 1);
     this.pin.userData.hit.userData = { part: 'pin', card: this };
     this.baseCache = null;
@@ -327,6 +365,7 @@ export class CorkboardScene {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(30, 1, 10, 20000);
   private cork: THREE.Mesh;
+  private corkBump: THREE.Texture;
   private cards = new Map<string, Card>();
   private news: { group: THREE.Group; key: string } = { group: new THREE.Group(), key: '' };
   private addCard = new THREE.Group();
@@ -359,15 +398,28 @@ export class CorkboardScene {
     host.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color('#6e4a2c');
-    this.scene.add(new THREE.HemisphereLight('#fff8ee', '#6a4a30', 1.7));
-    const key = new THREE.DirectionalLight('#fff3e2', 2.3);
+    // Soft room reflections, mostly visible on the glossy pins.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.12;
+    pmrem.dispose();
+    this.scene.add(new THREE.HemisphereLight('#fff8ee', '#6a4a30', 1.3));
+    const key = new THREE.DirectionalLight('#fff3e2', 2.4);
     key.position.set(-350, 500, 800);
     this.scene.add(key);
 
-    const corkTex = texture(corkCanvas());
-    corkTex.wrapS = corkTex.wrapT = THREE.RepeatWrapping;
-    corkTex.repeat.set(4000 / 380, 8000 / 380);
-    this.cork = new THREE.Mesh(new THREE.PlaneGeometry(4000, 8000), new THREE.MeshStandardMaterial({ map: corkTex, color: '#d6bfa6', roughness: 1 }));
+    const cork = corkCanvas();
+    const corkTex = texture(cork.color);
+    const corkBump = new THREE.CanvasTexture(cork.bump);
+    for (const t of [corkTex, corkBump]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(4000 / 300, 8000 / 300);
+    }
+    this.cork = new THREE.Mesh(
+      new THREE.PlaneGeometry(4000, 8000),
+      new THREE.MeshStandardMaterial({ map: corkTex, bumpMap: corkBump, bumpScale: 2.2, color: '#e6d2bc', roughness: 1 }),
+    );
+    this.corkBump = corkBump;
     this.cork.position.z = -6;
     this.scene.add(this.cork);
     this.scene.add(this.news.group, this.addCard, this.signOut);
@@ -447,12 +499,12 @@ export class CorkboardScene {
       this.clearGroup(this.news.group);
       const { canvas: c, ctx } = canvas(newsW, newsH, DPR);
       drawNewspaper(ctx, newsW, newsH, data.date);
-      const mesh = new THREE.Mesh(paperGeometry(newsW, newsH, 4), new THREE.MeshStandardMaterial({ map: texture(c), transparent: true, alphaTest: 0.5, roughness: 0.95 }));
-      const shadow = shadowMesh(newsW - 10, newsH - 10, 12, 0.4);
-      shadow.position.set(9, -12, -3);
+      const mesh = new THREE.Mesh(paperGeometry(newsW, newsH, 5), paperMaterial(texture(c), true));
+      const shadow = paperShadows(newsW - 10, newsH - 10, 18, 0.42);
+      for (const m of shadow) m.position.x += 5;
       const pin = makePin('#d7263d');
       pin.position.set(newsW / 2, -14, 1);
-      this.news.group.add(shadow, mesh, pin);
+      this.news.group.add(...shadow, mesh, pin);
       this.news.group.rotation.z = 0.025;
     }
     this.news.group.position.set(-newsW / 2, y, 0);
@@ -494,13 +546,12 @@ export class CorkboardScene {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('+ new card', w / 2, h / 2 + 4);
-      const mesh = new THREE.Mesh(paperGeometry(w, h, 3), new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.92 }));
+      const mesh = new THREE.Mesh(paperGeometry(w, h, 4), paperMaterial(texture(c)));
       mesh.userData.part = 'addCard';
-      const shadow = shadowMesh(w, h, 10, 0.4);
-      shadow.position.set(4, -7, -3);
+      const shadow = paperShadows(w, h, 16, 0.42);
       const pin = makePin('#2ba84a');
       pin.position.set(w / 2, -12, 1);
-      this.addCard.add(shadow, mesh, pin);
+      this.addCard.add(...shadow, mesh, pin);
       this.addCard.rotation.z = -0.03;
       this.addCard.userData.w = w;
     }
@@ -512,14 +563,14 @@ export class CorkboardScene {
       const h = 50;
       const { canvas: c, ctx } = canvas(w, h, DPR);
       drawScrap(ctx, w, h, 'Sign out', '#f3efe4', 21);
-      const mesh = new THREE.Mesh(paperGeometry(w, h, 2), new THREE.MeshStandardMaterial({ map: texture(c), transparent: true, alphaTest: 0.5, roughness: 0.95 }));
+      const mesh = new THREE.Mesh(paperGeometry(w, h, 3), paperMaterial(texture(c), true));
       mesh.userData.part = 'signOut';
-      const shadow = shadowMesh(w - 8, h - 8, 8, 0.35);
-      shadow.position.set(6, -8, -3);
+      const shadow = paperShadows(w - 8, h - 8, 12, 0.38);
+      for (const m of shadow) m.position.x += 4;
       const pin = makePin('#1b6fd6');
       pin.position.set(w / 2, -10, 1);
       pin.scale.setScalar(0.8);
-      this.signOut.add(shadow, mesh, pin);
+      this.signOut.add(...shadow, mesh, pin);
       this.signOut.rotation.z = 0.04;
     }
     this.signOut.position.set(-65, y, 0);
@@ -573,6 +624,7 @@ export class CorkboardScene {
     this.cork.position.y = camY;
     const map = (this.cork.material as THREE.MeshStandardMaterial).map!;
     map.offset.y = (camY / 8000) * map.repeat.y;
+    this.corkBump.offset.y = map.offset.y;
 
     for (const card of this.cards.values()) {
       const g = card.group;
@@ -608,15 +660,18 @@ export class CorkboardScene {
       const across = Math.max(0.12, Math.abs(Math.cos(flip * Math.PI)));
       const lift = Math.sin(flip * Math.PI);
       card.shadow.scale.set(across, 1, 1);
-      card.shadow.position.set(5 + 14 * lift + (card.w / 2) * (1 - across), -9 - 18 * lift, -3);
-      (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - 0.45 * lift);
+      card.shadow.position.set(10 + 14 * lift + (card.w / 2) * (1 - across), -15 - 18 * lift, -3.2);
+      (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - 0.45 * lift);
+      card.contact.scale.set(across, 1, 1);
+      card.contact.position.set(2 + (card.w / 2) * (1 - across), -2.5, -3);
+      (card.contact.material as THREE.MeshBasicMaterial).opacity = 0.34 * Math.max(0, 1 - lift * 3);
       // Pin: pressed in after the intro drop, pulled out while the card flips.
       const sinceIntro = (now - card.introAt) / 260;
       const introPull = 1 - ease(clamp01(sinceIntro - 0.6));
       const out = Math.max(pull, introPull);
       card.pin.position.z = 1 + out * 34;
       card.pin.rotation.x = out * 0.35;
-      (card.pin.userData.shadow as THREE.Mesh).position.set(-4 - out * 10, 4 - out * 12, -0.5 - out * 34);
+      (card.pin.userData.shadow as THREE.Mesh).position.set(-1.5 + out * 12, 0.5 - out * 14, -0.5 - out * 34);
 
       if (card.dirty || card.animating) card.draw(now);
     }

@@ -125,6 +125,7 @@ export function Corkboard({ date }: { date: Date }) {
   return (
     <>
       <div className="cork-canvas" ref={hostRef} />
+      <div className="cork-light" />
       <div className="cork-spacer" ref={spacerRef} />
       {error && <p className="cork-status">Couldn't load the list: {error}</p>}
     </>
