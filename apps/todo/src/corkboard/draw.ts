@@ -525,14 +525,22 @@ export function drawScrap(ctx: CanvasRenderingContext2D, w: number, h: number, t
   tornRim(ctx, w, h, seed, 3, 'rgba(255,255,255,0.75)');
 }
 
-/** Blurred rounded rect for soft shadows. */
+/**
+ * A soft blurred rectangle for shadows. Uses the canvas shadow (shadowBlur) rather than
+ * ctx.filter, which Safari doesn't support: the rect itself is drawn off-canvas and only its
+ * blurred shadow lands inside.
+ */
 export function shadowCanvas(w: number, h: number, blur: number): HTMLCanvasElement {
   const pad = blur * 3;
   const scale = w < 80 ? 2 : 0.5;
   const { canvas: c, ctx } = canvas(w + pad * 2, h + pad * 2, scale);
-  // The blur radius is in canvas pixels, which the scale transform doesn't touch.
-  ctx.filter = `blur(${blur * scale}px)`;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const away = c.width + 100;
+  ctx.shadowColor = '#000';
+  // shadowBlur is roughly twice the Gaussian sigma, in canvas pixels.
+  ctx.shadowBlur = blur * scale * 2;
+  ctx.shadowOffsetX = away;
   ctx.fillStyle = '#000';
-  ctx.fillRect(pad, pad, w, h);
+  ctx.fillRect(pad * scale - away, pad * scale, w * scale, h * scale);
   return c;
 }

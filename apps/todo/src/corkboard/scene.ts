@@ -141,12 +141,17 @@ function makePin(color: string): THREE.Group {
   needle.rotation.x = Math.PI / 2;
   needle.position.z = -2;
   g.add(needle);
-  // The light is up and to the left, so the head's shadow falls down and to the right.
-  const shadow = shadowMesh(15, 13, 4, 0.5);
-  shadow.position.set(-1.5, 0.5, -0.5);
-  shadow.renderOrder = 1;
-  g.add(shadow);
-  g.userData.shadow = shadow;
+  // Pins cast real shadows from the key light onto the paper and cork.
+  head.castShadow = true;
+  needle.castShadow = true;
+  // Nobody pushes a pin in perfectly straight.
+  const tilt = new THREE.Group();
+  g.add(tilt);
+  tilt.add(head, needle);
+  let seed = 0;
+  for (let i = 0; i < color.length; i++) seed = (seed * 31 + color.charCodeAt(i)) | 0;
+  tilt.rotation.x = (((seed >> 3) & 15) / 15 - 0.5) * 0.22;
+  tilt.rotation.y = (((seed >> 7) & 15) / 15 - 0.5) * 0.22;
   // Generous invisible hit target.
   const hit = new THREE.Mesh(new THREE.SphereGeometry(24, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.z = 12;
@@ -222,7 +227,9 @@ class Card {
     this.backTex = texture(b.canvas);
     const mat = (map: THREE.Texture) => paperMaterial(map);
     this.front = new THREE.Mesh(paperGeometry(w, h, this.curl), mat(this.frontTex));
+    this.front.receiveShadow = true;
     this.back = new THREE.Mesh(paperGeometry(w, h, this.curl), mat(this.backTex));
+    this.back.receiveShadow = true;
     // The back faces the other way: rotate it about the card's vertical centre line.
     this.back.geometry.translate(-w, 0, 0);
     this.back.rotation.y = Math.PI;
@@ -363,7 +370,9 @@ class Card {
 export class CorkboardScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(30, 1, 10, 20000);
+  // A fairly wide lens, so pins and curled cards are seen from a slightly different angle as you scroll.
+  private camera = new THREE.PerspectiveCamera(46, 1, 10, 20000);
+  private key = new THREE.DirectionalLight('#fff3e2', 2.4);
   private cork: THREE.Mesh;
   private corkBump: THREE.Texture;
   private cards = new Map<string, Card>();
@@ -404,9 +413,18 @@ export class CorkboardScene {
     this.scene.environmentIntensity = 0.12;
     pmrem.dispose();
     this.scene.add(new THREE.HemisphereLight('#fff8ee', '#6a4a30', 1.3));
-    const key = new THREE.DirectionalLight('#fff3e2', 2.4);
+    const key = this.key;
     key.position.set(-350, 500, 800);
-    this.scene.add(key);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.radius = 5;
+    key.shadow.blurSamples = 10;
+    key.shadow.bias = -0.0004;
+    key.shadow.camera.near = 100;
+    key.shadow.camera.far = 2500;
+    this.scene.add(key, key.target);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
 
     const cork = corkCanvas();
     const corkTex = texture(cork.color);
@@ -420,6 +438,7 @@ export class CorkboardScene {
       new THREE.MeshStandardMaterial({ map: corkTex, bumpMap: corkBump, bumpScale: 2.2, color: '#e6d2bc', roughness: 1 }),
     );
     this.corkBump = corkBump;
+    this.cork.receiveShadow = true;
     this.cork.position.z = -6;
     this.scene.add(this.cork);
     this.scene.add(this.news.group, this.addCard, this.signOut);
@@ -500,6 +519,7 @@ export class CorkboardScene {
       const { canvas: c, ctx } = canvas(newsW, newsH, DPR);
       drawNewspaper(ctx, newsW, newsH, data.date);
       const mesh = new THREE.Mesh(paperGeometry(newsW, newsH, 5), paperMaterial(texture(c), true));
+      mesh.receiveShadow = true;
       const shadow = paperShadows(newsW - 10, newsH - 10, 18, 0.42);
       for (const m of shadow) m.position.x += 5;
       const pin = makePin('#d7263d');
@@ -547,6 +567,7 @@ export class CorkboardScene {
       ctx.textBaseline = 'middle';
       ctx.fillText('+ new card', w / 2, h / 2 + 4);
       const mesh = new THREE.Mesh(paperGeometry(w, h, 4), paperMaterial(texture(c)));
+      mesh.receiveShadow = true;
       mesh.userData.part = 'addCard';
       const shadow = paperShadows(w, h, 16, 0.42);
       const pin = makePin('#2ba84a');
@@ -564,6 +585,7 @@ export class CorkboardScene {
       const { canvas: c, ctx } = canvas(w, h, DPR);
       drawScrap(ctx, w, h, 'Sign out', '#f3efe4', 21);
       const mesh = new THREE.Mesh(paperGeometry(w, h, 3), paperMaterial(texture(c), true));
+      mesh.receiveShadow = true;
       mesh.userData.part = 'signOut';
       const shadow = paperShadows(w - 8, h - 8, 12, 0.38);
       for (const m of shadow) m.position.x += 4;
@@ -601,6 +623,13 @@ export class CorkboardScene {
     this.renderer.setSize(this.width, this.height);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    // The shadow camera covers the visible board (with margin, since the light comes in at an angle).
+    const sc = this.key.shadow.camera;
+    sc.left = -this.width * 0.75;
+    sc.right = this.width * 0.75;
+    sc.top = this.height * 0.75;
+    sc.bottom = -this.height * 0.75;
+    sc.updateProjectionMatrix();
     this.layout();
   };
 
@@ -617,9 +646,19 @@ export class CorkboardScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const now = performance.now();
     const dist = this.height / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const camY = -window.scrollY - this.height / 2;
+    // When the iOS keyboard opens, Safari pans the visual viewport without scrolling the page,
+    // which drags fixed elements (the canvas) out of line with the document (the input).
+    // Follow the visual viewport so the board and the input stay together.
+    const vv = window.visualViewport;
+    const panY = vv ? vv.offsetTop : 0;
+    const panX = vv ? vv.offsetLeft : 0;
+    const transform = panX || panY ? `translate(${panX}px, ${panY}px)` : '';
+    if (this.host.style.transform !== transform) this.host.style.transform = transform;
+    const camY = -window.scrollY - panY - this.height / 2;
     this.camera.position.set(0, camY, dist);
     this.camera.lookAt(0, camY, 0);
+    this.key.position.set(-350, camY + 500, 800);
+    this.key.target.position.set(0, camY, 0);
     // The cork stays put relative to the page: move the plane with the camera, slide its texture.
     this.cork.position.y = camY;
     const map = (this.cork.material as THREE.MeshStandardMaterial).map!;
@@ -661,7 +700,10 @@ export class CorkboardScene {
       const lift = Math.sin(flip * Math.PI);
       card.shadow.scale.set(across, 1, 1);
       card.shadow.position.set(10 + 14 * lift + (card.w / 2) * (1 - across), -15 - 18 * lift, -3.2);
-      (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * (1 - 0.45 * lift);
+      (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.max(0, 1 - lift * 2.5);
+      // While it's lifted off the board, the card casts a real shadow instead.
+      const casting = lift > 0.02;
+      if (card.front.castShadow !== casting) card.front.castShadow = card.back.castShadow = casting;
       card.contact.scale.set(across, 1, 1);
       card.contact.position.set(2 + (card.w / 2) * (1 - across), -2.5, -3);
       (card.contact.material as THREE.MeshBasicMaterial).opacity = 0.34 * Math.max(0, 1 - lift * 3);
@@ -671,7 +713,6 @@ export class CorkboardScene {
       const out = Math.max(pull, introPull);
       card.pin.position.z = 1 + out * 34;
       card.pin.rotation.x = out * 0.35;
-      (card.pin.userData.shadow as THREE.Mesh).position.set(-1.5 + out * 12, 0.5 - out * 14, -0.5 - out * 34);
 
       if (card.dirty || card.animating) card.draw(now);
     }
