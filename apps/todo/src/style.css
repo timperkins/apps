@@ -468,6 +468,17 @@ body.corkboard {
   pointer-events: none;
 }
 
+/* Room lighting: a warm pool of light from the upper left, falling off toward the edges. */
+.cork-light {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 90% 70% at 30% 20%, rgb(255 236 200 / 0.10), transparent 70%),
+    radial-gradient(ellipse 120% 95% at 50% 45%, transparent 55%, rgb(20 10 2 / 0.38) 100%);
+}
+
 .cork-canvas canvas {
   display: block;
 }
