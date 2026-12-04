@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import { isWall, type LevelData, type Pt } from './level';
 import { Rng } from './rng';
-import { dogSprite, guardSprite, itemSprite, jeffSprite, keepsakeSprite, lennyPose, lennySprite, type Dir } from './sprites';
+import { catSprite, dogSprite, guardSprite, hannahSprite, itemSprite, jeffSprite, keepsakeSprite, lennyPose, lennySprite, type Dir } from './sprites';
 import type { Mess } from './game';
 import { TILE, themeFor, type Theme } from './themes';
 import { drawInstrument, drawProp, drawTorchStand, GLOWING, INSTRUMENT_COLOR, TOPPLES } from './props';
@@ -120,6 +120,7 @@ export class Renderer {
     this.drawInstruments(g, t);
     this.drawTorchStands(g, t);
     this.drawExit(g, t);
+    this.drawGate(g);
     this.drawSpikes(g);
     this.drawCones(g);
     this.drawItems(g, t);
@@ -136,6 +137,11 @@ export class Renderer {
     if (g.jeff) {
       const j = g.jeff;
       list.push({ y: j.y, draw: () => this.drawJeff(g, t) });
+    }
+    const h = g.hannah;
+    if (h) {
+      list.push({ y: h.y, draw: () => this.drawHannah(g, t) });
+      for (const [i, c] of h.cats.entries()) list.push({ y: c.y, draw: () => this.drawCat(i, c, t) });
     }
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.draw();
@@ -347,6 +353,91 @@ export class Renderer {
       ctx.fillStyle = i % 3 ? '#ffb04d' : '#ff6a1a';
       ctx.fillRect(ex, ey, 2, 2);
     }
+  }
+
+  // ---------------------------------------------------------------- Hannah
+
+  /** The barred gate of Hannah's cell, with a padlock. */
+  private drawGate(g: Game) {
+    const spec = g.L.hannah;
+    if (!spec || g.hannahFreed) return;
+    const ctx = this.ctx;
+    const vertical = spec.gate[0].x === spec.gate[1].x; // a column of tiles: bars run across
+    const x0 = Math.min(...spec.gate.map((t) => t.x)) * T;
+    const y0 = Math.min(...spec.gate.map((t) => t.y)) * T;
+    const w = vertical ? T : T * 2;
+    const hgt = vertical ? T * 2 : T;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(x0, y0, w, hgt);
+    if (vertical) {
+      for (let y = y0 + 3; y < y0 + hgt; y += 6) {
+        ctx.fillStyle = '#111';
+        ctx.fillRect(x0 + 6, y - 1, 20, 4);
+        ctx.fillStyle = '#6a6a72';
+        ctx.fillRect(x0 + 6, y, 20, 2);
+        ctx.fillStyle = '#a0a0a8';
+        ctx.fillRect(x0 + 6, y, 20, 1);
+      }
+      ctx.fillStyle = '#3a3a40';
+      ctx.fillRect(x0 + 8, y0, 3, hgt);
+      ctx.fillRect(x0 + 21, y0, 3, hgt);
+    } else {
+      for (let x = x0 + 3; x < x0 + w; x += 6) {
+        ctx.fillStyle = '#111';
+        ctx.fillRect(x - 1, y0 - 6, 4, hgt + 2);
+        ctx.fillStyle = '#6a6a72';
+        ctx.fillRect(x, y0 - 6, 2, hgt);
+        ctx.fillStyle = '#a0a0a8';
+        ctx.fillRect(x, y0 - 6, 1, hgt);
+      }
+      ctx.fillStyle = '#3a3a40';
+      ctx.fillRect(x0, y0 + 2, w, 3);
+      ctx.fillRect(x0, y0 + 18, w, 3);
+    }
+    // padlock in the middle
+    const cx = x0 + w / 2;
+    const cy = y0 + hgt / 2;
+    ctx.fillStyle = '#111';
+    ctx.fillRect(cx - 5, cy - 3, 10, 9);
+    ctx.fillStyle = '#c8a040';
+    ctx.fillRect(cx - 4, cy - 2, 8, 7);
+    ctx.fillStyle = '#e8c860';
+    ctx.fillRect(cx - 4, cy - 2, 8, 1);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(cx - 1, cy, 2, 3);
+    ctx.strokeStyle = '#8a8a92';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3, 3, Math.PI, 0);
+    ctx.stroke();
+  }
+
+  private drawHannah(g: Game, t: number) {
+    const h = g.hannah!;
+    const ctx = this.ctx;
+    shadow(ctx, h.x, h.y + 4, 9);
+    const f = faceDir(h.ang);
+    const frame = h.moving ? (Math.floor(h.anim) % 2 ? 1 : 2) : 0;
+    // locked in: an anxious little hop; free: a happy bounce
+    const hop = h.state === 'locked' ? (Math.sin(t * 5) > 0.7 ? -1 : 0) : h.moving ? -Math.abs(Math.sin(h.anim * 1.5)) * 2 : 0;
+    drawSprite(ctx, hannahSprite(f.dir, frame, h.state === 'free'), h.x, h.y + 6 + hop, f.flip);
+    if (h.state === 'free' && h.t < 1.2) {
+      ctx.fillStyle = '#ff8aa0';
+      ctx.font = `14px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('♥', h.x + 10, h.y - 30 - h.t * 12);
+      ctx.fillText('♥', h.x - 10, h.y - 26 - h.t * 16);
+    }
+  }
+
+  private drawCat(i: number, c: { x: number; y: number; ang: number; anim: number; moving: boolean }, t: number) {
+    const ctx = this.ctx;
+    shadow(ctx, c.x, c.y + 2, 8);
+    const frame = c.moving ? (Math.floor(c.anim) % 2 ? 1 : 2) : 0;
+    const flip = Math.cos(c.ang) < 0;
+    const spr = catSprite(i, frame);
+    const tailFlick = !c.moving && Math.sin(t * 2 + i * 3) > 0.9 ? -1 : 0;
+    drawSprite(ctx, spr, c.x, c.y + 4 + tailFlick, flip);
   }
 
   private drawExit(g: Game, t: number) {
@@ -879,7 +970,7 @@ export class Renderer {
   private drawBubbles(g: Game) {
     const ctx = this.ctx;
     for (const b of g.bubbles) {
-      const who = b.who === 'jeff' ? g.jeff : g.p;
+      const who = b.who === 'jeff' ? g.jeff : b.who === 'hannah' ? g.hannah : g.p;
       if (!who) continue;
       const a = Math.min(1, b.t * 6, (3.6 - b.t) * 3);
       ctx.globalAlpha = Math.max(0, a);
@@ -1005,9 +1096,11 @@ function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
   const pick = <V,>(arr: V[], x: number, y: number, k: number) => arr[Math.floor(hash(x, y, k) * arr.length)];
+  // Hannah's gate (grid 2) is painted as floor; the bars are drawn on top each frame
+  const gate = (x: number, y: number) => L.grid[y * L.w + x] === 2;
   for (let y = 0; y < L.h; y++)
     for (let x = 0; x < L.w; x++) {
-      const wall = isWall(L, x, y);
+      const wall = isWall(L, x, y) && !gate(x, y);
       if (!wall) ctx.drawImage(pick(floors, x, y, 1), x * T, y * T);
       else if (!isWall(L, x, y + 1) && y + 1 < L.h) ctx.drawImage(pick(faces, x, y, 2), x * T, y * T);
       else ctx.drawImage(pick(tops, x, y, 3), x * T, y * T);
@@ -1016,7 +1109,7 @@ function buildStatic(L: LevelData, th: Theme): HTMLCanvasElement {
   const FACE_TOP = 9;
   for (let y = 0; y < L.h; y++)
     for (let x = 0; x < L.w; x++) {
-      if (!isWall(L, x, y)) continue;
+      if (!isWall(L, x, y) || gate(x, y)) continue;
       const face = y + 1 < L.h && !isWall(L, x, y + 1);
       const h = face ? FACE_TOP : T;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';

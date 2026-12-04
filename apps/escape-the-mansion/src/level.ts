@@ -53,6 +53,12 @@ export interface InstrumentSpec {
   wall: Pt[]; // the wall tiles it opens when played
 }
 
+export interface HannahSpec {
+  x: number; // px centre of her cell
+  y: number;
+  gate: Pt[]; // tiles of the barred gate (grid value 2 until Lenny unlocks it)
+}
+
 export interface LevelData {
   level: number;
   seed: number;
@@ -78,6 +84,7 @@ export interface LevelData {
   keepsake: { x: number; y: number; kind: Keepsake } | null;
   maze: boolean;
   pathCells: number; // length of the start-to-exit path, in cells
+  hannah: HannahSpec | null; // level 4: Hannah locked in a cell with her two cats
   final: boolean;
 }
 
@@ -255,9 +262,44 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
   for (let c = exitCell; c >= 0; c = prev[c]) mainPath.unshift(c);
 
   const used = new Set<number>([startCell, exitCell]);
+  // level 4: a dead-end cell off the main path becomes Hannah's cell, barred shut
+  let hannah: HannahSpec | null = null;
+  let hannahCell = -1;
+  if (level === 4) {
+    const onMain = new Set(mainPath);
+    const want = dist[exitCell] * 0.5;
+    let best = Infinity;
+    for (let c = 0; c < C * R; c++) {
+      const l = links[c];
+      const n = (l & 1) + ((l >> 1) & 1) + ((l >> 2) & 1) + ((l >> 3) & 1);
+      if (n !== 1 || c === startCell || c === exitCell || onMain.has(c) || dist[c] < 3 || roomCells.has(c)) continue;
+      const score = Math.abs(dist[c] - want);
+      if (score < best) {
+        best = score;
+        hannahCell = c;
+      }
+    }
+    if (hannahCell >= 0) {
+      const cx = hannahCell % C;
+      const cy = Math.floor(hannahCell / C);
+      const x0 = 1 + cx * 3;
+      const y0 = 1 + cy * 3;
+      const di = DIRS.findIndex((D) => links[hannahCell] & D.bit);
+      const D = DIRS[di];
+      // the gate fills the one passage out; nobody else wanders in
+      const gate =
+        di === 0 ? [{ x: x0 + 2, y: y0 }, { x: x0 + 2, y: y0 + 1 }] : di === 1 ? [{ x: x0, y: y0 + 2 }, { x: x0 + 1, y: y0 + 2 }] : di === 2 ? [{ x: x0 - 1, y: y0 }, { x: x0 - 1, y: y0 + 1 }] : [{ x: x0, y: y0 - 1 }, { x: x0 + 1, y: y0 - 1 }];
+      for (const g of gate) grid[idx(g.x, g.y)] = 2;
+      links[hannahCell] &= ~D.bit;
+      links[cid(cx + D.dx, cy + D.dy)] &= ~D.back;
+      used.add(hannahCell);
+      hannah = { ...centre(hannahCell), gate };
+    }
+  }
+
   const farCells = (minDist: number) => {
     const out: number[] = [];
-    for (let c = 0; c < C * R; c++) if (dist[c] >= minDist && c !== exitCell) out.push(c);
+    for (let c = 0; c < C * R; c++) if (dist[c] >= minDist && c !== exitCell && c !== hannahCell) out.push(c);
     return rng.shuffle(out);
   };
 
@@ -364,7 +406,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     for (let x = 1; x < W - 1; x++) {
       if (grid[idx(x, y)] || spikeAt.has(x + ',' + y)) continue;
       const c = cid(Math.min(C - 1, Math.floor((x - 1) / 3)), Math.min(R - 1, Math.floor((y - 1) / 3)));
-      if (c === exitCell) continue;
+      if (c === exitCell || c === hannahCell) continue;
       floorTiles.push({ x, y });
     }
   irng.shuffle(floorTiles);
@@ -534,6 +576,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
     instruments,
     torches,
     cameo,
+    hannah,
     keepsake,
     maze,
     pathCells: mainPath.length,
@@ -543,7 +586,7 @@ export function generateLevel(level: number, weights: ItemWeights, itemScale = 1
 
 export function isWall(L: LevelData, tx: number, ty: number): boolean {
   if (tx < 0 || ty < 0 || tx >= L.w || ty >= L.h) return true;
-  return L.grid[ty * L.w + tx] === 1;
+  return L.grid[ty * L.w + tx] !== 0; // 1 wall, 2 locked gate
 }
 
 /** BFS on tiles. Returns px waypoints (tile centres) from a to b, excluding a's tile. */
