@@ -449,3 +449,59 @@ input {
   outline: none;
   box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.15), 0 1px 0 white;
 }
+
+/* ---- Corkboard ---------------------------------------------------------------------------- */
+
+body.corkboard {
+  overflow: auto;
+  background: #6e4a2c;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cork-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cork-canvas canvas {
+  display: block;
+}
+
+.cork-spacer {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.cork-input {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #26324a;
+  caret-color: #26324a;
+  font-family: "Caveat", cursive;
+  font-weight: 500;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.cork-status {
+  position: fixed;
+  top: 45%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  text-align: center;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}

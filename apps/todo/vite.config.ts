@@ -5,6 +5,6 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: './',
   plugins: [react()],
-  // Firebase Auth + Firestore are most of the bundle; one chunk is fine for this app.
-  build: { chunkSizeWarningLimit: 1200 },
+  // Firebase and three.js are most of the bundle; one chunk is fine for this app.
+  build: { chunkSizeWarningLimit: 1600 },
 });

@@ -1,0 +1,861 @@
+import * as THREE from 'three';
+import type { Item, Section } from '../model';
+import {
+  CARD,
+  HAND,
+  INK,
+  PASTELS,
+  canvas,
+  checkPoints,
+  corkCanvas,
+  drawCardBase,
+  drawNewspaper,
+  drawScrap,
+  fitText,
+  hash,
+  pencilStroke,
+  shadowCanvas,
+  strikePoints,
+} from './draw';
+
+export interface CardData {
+  section: Section;
+  board: Item[];
+  completed: Item[];
+}
+
+export interface BoardData {
+  date: Date;
+  cards: CardData[];
+}
+
+export interface BoardActions {
+  setDone(item: Item, done: boolean): void;
+  addItem(section: Section, text: string): void;
+  editItem(item: Item, text: string): void;
+  deleteItem(item: Item): void;
+  renameSection(section: Section, title: string): void;
+  deleteSection(section: Section): void;
+  addSection(title: string): void;
+  move(board: Item[], from: number, to: number): void;
+  signOut(): void;
+}
+
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+const PIN_COLORS = ['#d7263d', '#1b6fd6', '#2ba84a', '#f4c430', '#f5f5f0', '#7b3fbf', '#ff7f11'];
+const CHECK_MS = 700;
+const LONG_PRESS_MS = 300;
+const SLOP = 8;
+const FLIP_MS = 1000;
+
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+
+function texture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** A gently curled paper plane: the bottom corners lift slightly off the board. Origin top-left. */
+function paperGeometry(w: number, h: number, curl: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(w, h, 16, Math.max(4, Math.round(h / 40)));
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const xn = pos.getX(i) / w + 0.5;
+    const yn = 0.5 - pos.getY(i) / h;
+    const lift = Math.pow(clamp01((yn - 0.55) / 0.45), 2) * Math.pow(Math.abs(xn - 0.5) * 2, 1.6);
+    pos.setZ(i, lift * curl);
+  }
+  geo.translate(w / 2, -h / 2, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.Mesh {
+  const pad = blur * 2;
+  const geo = new THREE.PlaneGeometry(w + pad * 2, h + pad * 2);
+  geo.translate(w / 2, -h / 2, 0);
+  const mat = new THREE.MeshBasicMaterial({ map: texture(shadowCanvas(w, h, blur)), transparent: true, opacity, depthWrite: false });
+  return new THREE.Mesh(geo, mat);
+}
+
+function makePin(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const plastic = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', metalness: 1, roughness: 0.25 });
+  // Classic push pin: domed head, waisted grip, flared collar, steel needle.
+  const profile = [
+    [0, 0],
+    [7.5, 0],
+    [8.5, 1.5],
+    [5, 4],
+    [3.6, 9],
+    [4.2, 12],
+    [7.8, 14],
+    [8.2, 16.5],
+    [6.5, 18.5],
+    [0, 19.5],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const head = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), plastic);
+  head.rotation.x = Math.PI / 2;
+  head.position.z = 3;
+  g.add(head);
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.5, 10, 8), metal);
+  needle.rotation.x = Math.PI / 2;
+  needle.position.z = -2;
+  g.add(needle);
+  const shadow = shadowMesh(14, 14, 5, 0.45);
+  shadow.position.set(-4, 4, -0.5);
+  shadow.renderOrder = 1;
+  g.add(shadow);
+  g.userData.shadow = shadow;
+  // Generous invisible hit target.
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(24, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.z = 12;
+  g.add(hit);
+  g.userData.hit = hit;
+  return g;
+}
+
+type Editing =
+  | { kind: 'new'; card: Card }
+  | { kind: 'edit'; card: Card; item: Item }
+  | { kind: 'title'; card: Card }
+  | { kind: 'newCard' };
+
+class Card {
+  group = new THREE.Group();
+  flipper = new THREE.Group();
+  front!: THREE.Mesh;
+  back!: THREE.Mesh;
+  shadow!: THREE.Mesh;
+  pin: THREE.Group;
+  frontCtx!: CanvasRenderingContext2D;
+  backCtx!: CanvasRenderingContext2D;
+  frontTex!: THREE.CanvasTexture;
+  backTex!: THREE.CanvasTexture;
+  baseCache: { key: string; front: HTMLCanvasElement; back: HTMLCanvasElement } | null = null;
+  w = 0;
+  h = 0;
+  data!: CardData;
+  color: string;
+  tilt: number;
+  target = new THREE.Vector3();
+  velocity = new THREE.Vector3();
+  checkAnims = new Map<string, number>();
+  rowY = new Map<string, number>();
+  dirty = true;
+  flipped = false;
+  flipStart = -1e9;
+  introAt = 0;
+  placed = false;
+  drag: { item: Item; from: number; to: number; y: number; grab: number } | null = null;
+  editingItemId: string | null = null;
+  editingTitle = false;
+
+  constructor(public id: string, index: number) {
+    this.color = PASTELS[index % PASTELS.length];
+    const h = hash(id);
+    this.tilt = ((h % 1000) / 1000 - 0.5) * 0.045;
+    this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length]);
+    this.group.add(this.flipper, this.pin);
+  }
+
+  setSize(w: number, h: number) {
+    if (w === this.w && h === this.h) return;
+    this.w = w;
+    this.h = h;
+    for (const m of [this.front, this.back, this.shadow]) {
+      if (!m) continue;
+      m.removeFromParent();
+      m.geometry.dispose();
+      const mat = m.material as THREE.MeshStandardMaterial;
+      mat.map?.dispose();
+      mat.dispose();
+    }
+    const f = canvas(w, h, DPR);
+    const b = canvas(w, h, DPR);
+    this.frontCtx = f.ctx;
+    this.backCtx = b.ctx;
+    this.frontTex = texture(f.canvas);
+    this.backTex = texture(b.canvas);
+    const mat = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0 });
+    this.front = new THREE.Mesh(paperGeometry(w, h, 6), mat(this.frontTex));
+    this.back = new THREE.Mesh(paperGeometry(w, h, 6), mat(this.backTex));
+    // The back faces the other way: rotate it about the card's vertical centre line.
+    this.back.geometry.translate(-w, 0, 0);
+    this.back.rotation.y = Math.PI;
+    this.front.userData.part = 'front';
+    this.back.userData.part = 'back';
+    this.front.userData.card = this.back.userData.card = this;
+    // Pivot the flip around the card's centre.
+    this.flipper.position.set(w / 2, -h / 2, 0);
+    this.front.position.set(-w / 2, h / 2, 0);
+    this.back.position.set(-w / 2, h / 2, 0);
+    this.flipper.add(this.front, this.back);
+    this.shadow = shadowMesh(w, h, 14, 0.42);
+    this.shadow.position.set(5, -9, -3);
+    this.group.add(this.shadow);
+    this.pin.position.set(w / 2, -16, 1);
+    this.pin.userData.hit.userData = { part: 'pin', card: this };
+    this.baseCache = null;
+    this.dirty = true;
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.MeshStandardMaterial | undefined;
+      mat?.map?.dispose();
+      mat?.dispose();
+    });
+  }
+
+  /** Lines needed: every item plus one blank, or the archive on the back, whichever is longer. */
+  static heightFor(d: CardData) {
+    const rows = Math.max(d.board.length + 1, d.completed.length + 1, 2);
+    return CARD.titleH + rows * CARD.lineH + CARD.bottom;
+  }
+
+  flipProgress(now: number): { pull: number; flip: number } {
+    const t = (now - this.flipStart) / FLIP_MS;
+    const pull = t < 0.25 ? ease(t / 0.25) : t < 0.7 ? 1 : 1 - ease((t - 0.7) / 0.3);
+    const raw = ease(clamp01((t - 0.15) / 0.6));
+    const flip = this.flipped ? raw : 1 - raw;
+    return { pull: t >= 1 ? 0 : pull, flip };
+  }
+
+  get animating() {
+    return this.checkAnims.size > 0 || this.drag !== null;
+  }
+
+  private bases() {
+    const key = `${this.w}|${this.h}|${this.color}`;
+    if (this.baseCache?.key !== key) {
+      const f = canvas(this.w, this.h, DPR);
+      drawCardBase(f.ctx, this.w, this.h, this.color, hash(this.id), true);
+      const b = canvas(this.w, this.h, DPR);
+      drawCardBase(b.ctx, this.w, this.h, this.color, hash(this.id) + 1, true);
+      this.baseCache = { key, front: f.canvas, back: b.canvas };
+    }
+    return this.baseCache;
+  }
+
+  draw(now: number) {
+    const { w, h } = this;
+    const bases = this.bases();
+    const ctx = this.frontCtx;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(bases.front, 0, 0, w, h);
+    ctx.textBaseline = 'alphabetic';
+    if (!this.editingTitle) {
+      ctx.fillStyle = INK;
+      ctx.font = `700 ${CARD.titleSize}px ${HAND}`;
+      ctx.fillText(fitText(ctx, this.data.section.title, w - 32), 16, CARD.titleH - 14);
+    }
+    const order = this.data.board.slice();
+    if (this.drag) {
+      const [moved] = order.splice(this.drag.from, 1);
+      order.splice(this.drag.to, 0, moved);
+    }
+    order.forEach((item, i) => {
+      const targetY = CARD.titleH + i * CARD.lineH;
+      const prev = this.rowY.get(item.id) ?? targetY;
+      const y = Math.abs(prev - targetY) < 0.5 ? targetY : prev + (targetY - prev) * 0.3;
+      this.rowY.set(item.id, y);
+      if (this.drag?.item.id === item.id) return;
+      this.drawRow(ctx, item, y, now);
+    });
+    if (this.drag) {
+      const y = this.drag.y - this.drag.grab;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.25)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillRect(CARD.margin + 2, y + 2, w - CARD.margin - 8, CARD.lineH - 4);
+      ctx.restore();
+      this.drawRow(ctx, this.drag.item, y, now);
+    }
+    if (this.rowY.size > order.length * 2) this.rowY.clear();
+    this.frontTex.needsUpdate = true;
+
+    // Back: the archive of completed items.
+    const bctx = this.backCtx;
+    bctx.clearRect(0, 0, w, h);
+    bctx.drawImage(bases.back, 0, 0, w, h);
+    bctx.fillStyle = INK;
+    bctx.font = `700 ${CARD.titleSize}px ${HAND}`;
+    bctx.fillText(fitText(bctx, `${this.data.section.title}: done`, w - 32), 16, CARD.titleH - 14);
+    if (!this.data.completed.length) {
+      bctx.fillStyle = 'rgba(52,54,62,0.5)';
+      bctx.font = `500 ${CARD.textSize}px ${HAND}`;
+      bctx.fillText('Nothing archived yet', CARD.margin + 10, CARD.titleH + CARD.lineH - 11);
+    }
+    this.data.completed.forEach((item, i) => this.drawRow(bctx, item, CARD.titleH + i * CARD.lineH, now, true));
+    this.backTex.needsUpdate = true;
+    this.dirty = false;
+  }
+
+  private drawRow(ctx: CanvasRenderingContext2D, item: Item, top: number, now: number, archived = false) {
+    if (item.id === this.editingItemId) return;
+    const x = CARD.margin + 10;
+    ctx.font = `500 ${CARD.textSize}px ${HAND}`;
+    const text = fitText(ctx, item.text, this.w - x - 14);
+    ctx.fillStyle = item.done ? 'rgba(38,50,74,0.62)' : INK;
+    ctx.fillText(text, x, top + CARD.lineH - 11);
+    if (!item.done) return;
+    const started = this.checkAnims.get(item.id);
+    let p = 1;
+    if (started !== undefined && !archived) {
+      p = clamp01((now - started) / CHECK_MS);
+      if (p >= 1) this.checkAnims.delete(item.id);
+    }
+    const seed = hash(item.id);
+    pencilStroke(ctx, checkPoints(top, seed), p / 0.45, seed);
+    const width = ctx.measureText(text).width;
+    pencilStroke(ctx, strikePoints(top, x, x + width, seed + 3), (p - 0.45) / 0.55, seed + 7, 2.2);
+  }
+}
+
+export class CorkboardScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(30, 1, 10, 20000);
+  private cork: THREE.Mesh;
+  private cards = new Map<string, Card>();
+  private news: { group: THREE.Group; key: string } = { group: new THREE.Group(), key: '' };
+  private addCard = new THREE.Group();
+  private signOut = new THREE.Group();
+  private data: BoardData | null = null;
+  private width = 0;
+  private height = 0;
+  private safeTop = 0;
+  private raf = 0;
+  private clock = new THREE.Clock();
+  private raycaster = new THREE.Raycaster();
+  private input: HTMLInputElement;
+  private editing: Editing | null = null;
+  private pointer: { id: number; x: number; y: number; scroll: number; moved: boolean } | null = null;
+  private pressTimer = 0;
+  private dragCard: Card | null = null;
+  private started = performance.now();
+  private colW = 0;
+  private bottomY = 0;
+
+  constructor(
+    private host: HTMLElement,
+    private spacer: HTMLElement,
+    private actions: BoardActions,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(DPR);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    host.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color('#6e4a2c');
+    this.scene.add(new THREE.HemisphereLight('#fff8ee', '#6a4a30', 1.7));
+    const key = new THREE.DirectionalLight('#fff3e2', 2.3);
+    key.position.set(-350, 500, 800);
+    this.scene.add(key);
+
+    const corkTex = texture(corkCanvas());
+    corkTex.wrapS = corkTex.wrapT = THREE.RepeatWrapping;
+    corkTex.repeat.set(4000 / 380, 8000 / 380);
+    this.cork = new THREE.Mesh(new THREE.PlaneGeometry(4000, 8000), new THREE.MeshStandardMaterial({ map: corkTex, color: '#d6bfa6', roughness: 1 }));
+    this.cork.position.z = -6;
+    this.scene.add(this.cork);
+    this.scene.add(this.news.group, this.addCard, this.signOut);
+
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden';
+    document.body.appendChild(probe);
+    this.safeTop = probe.getBoundingClientRect().height;
+    probe.remove();
+
+    this.input = document.createElement('input');
+    this.input.className = 'cork-input';
+    this.input.maxLength = 500;
+    this.input.enterKeyHint = 'done';
+    this.input.autocomplete = 'off';
+    this.input.style.display = 'none';
+    spacer.appendChild(this.input);
+    this.input.addEventListener('keydown', this.onKey);
+    this.input.addEventListener('blur', this.onBlur);
+
+    // Opening shot: the camera comes into focus as the cards are pinned up.
+    host.style.filter = 'blur(14px)';
+    host.style.transition = 'filter 650ms ease-out';
+    requestAnimationFrame(() => requestAnimationFrame(() => (host.style.filter = 'blur(0px)')));
+    setTimeout(() => {
+      host.style.filter = '';
+      host.style.transition = '';
+    }, 900);
+
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('pointerdown', this.onDown);
+    window.addEventListener('pointermove', this.onMove);
+    window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onCancel);
+    document.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.onResize();
+    this.loop();
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('pointerdown', this.onDown);
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onCancel);
+    document.removeEventListener('touchmove', this.onTouchMove);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    for (const card of this.cards.values()) card.dispose();
+    this.input.remove();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  setData(data: BoardData) {
+    this.data = data;
+    this.layout();
+  }
+
+  // ---- layout ------------------------------------------------------------------------------
+
+  private layout() {
+    const data = this.data;
+    if (!data) return;
+    const colW = Math.min(this.width - 34, 520);
+    this.colW = colW;
+    const left = -colW / 2;
+    let y = -(this.safeTop + 30);
+
+    // Newspaper scrap with today's date.
+    const newsW = Math.min(colW * 0.86, 360);
+    const newsH = 196;
+    const newsKey = `${data.date.toDateString()}|${newsW}`;
+    if (this.news.key !== newsKey) {
+      this.news.key = newsKey;
+      this.clearGroup(this.news.group);
+      const { canvas: c, ctx } = canvas(newsW, newsH, DPR);
+      drawNewspaper(ctx, newsW, newsH, data.date);
+      const mesh = new THREE.Mesh(paperGeometry(newsW, newsH, 4), new THREE.MeshStandardMaterial({ map: texture(c), transparent: true, alphaTest: 0.5, roughness: 0.95 }));
+      const shadow = shadowMesh(newsW - 10, newsH - 10, 12, 0.4);
+      shadow.position.set(9, -12, -3);
+      const pin = makePin('#d7263d');
+      pin.position.set(newsW / 2, -14, 1);
+      this.news.group.add(shadow, mesh, pin);
+      this.news.group.rotation.z = 0.025;
+    }
+    this.news.group.position.set(-newsW / 2, y, 0);
+    y -= newsH + 34;
+
+    const seen = new Set<string>();
+    data.cards.forEach((cd, index) => {
+      let card = this.cards.get(cd.section.id);
+      if (!card) {
+        card = new Card(cd.section.id, index);
+        this.cards.set(cd.section.id, card);
+        this.scene.add(card.group);
+        card.introAt = (performance.now() - this.started < 2000 ? 250 : 0) + index * 90;
+        card.introAt += performance.now();
+      }
+      card.color = PASTELS[index % PASTELS.length];
+      card.data = cd;
+      card.setSize(colW, Card.heightFor(cd));
+      card.target.set(left, y, 0);
+      card.dirty = true;
+      seen.add(cd.section.id);
+      y -= card.h + 38;
+    });
+    for (const [id, card] of this.cards) {
+      if (!seen.has(id)) {
+        card.dispose();
+        this.cards.delete(id);
+      }
+    }
+
+    // A blank card to start a new one, then Sign out at the very bottom.
+    if (!this.addCard.children.length) {
+      const w = 210;
+      const h = 74;
+      const { canvas: c, ctx } = canvas(w, h, DPR);
+      drawCardBase(ctx, w, h, '#fbfaf4', 3, false);
+      ctx.fillStyle = 'rgba(52,54,62,0.6)';
+      ctx.font = `600 30px ${HAND}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+ new card', w / 2, h / 2 + 4);
+      const mesh = new THREE.Mesh(paperGeometry(w, h, 3), new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.92 }));
+      mesh.userData.part = 'addCard';
+      const shadow = shadowMesh(w, h, 10, 0.4);
+      shadow.position.set(4, -7, -3);
+      const pin = makePin('#2ba84a');
+      pin.position.set(w / 2, -12, 1);
+      this.addCard.add(shadow, mesh, pin);
+      this.addCard.rotation.z = -0.03;
+      this.addCard.userData.w = w;
+    }
+    this.addCard.position.set(-this.addCard.userData.w / 2, y, 0);
+    y -= 74 + 70;
+
+    if (!this.signOut.children.length) {
+      const w = 130;
+      const h = 50;
+      const { canvas: c, ctx } = canvas(w, h, DPR);
+      drawScrap(ctx, w, h, 'Sign out', '#f3efe4', 21);
+      const mesh = new THREE.Mesh(paperGeometry(w, h, 2), new THREE.MeshStandardMaterial({ map: texture(c), transparent: true, alphaTest: 0.5, roughness: 0.95 }));
+      mesh.userData.part = 'signOut';
+      const shadow = shadowMesh(w - 8, h - 8, 8, 0.35);
+      shadow.position.set(6, -8, -3);
+      const pin = makePin('#1b6fd6');
+      pin.position.set(w / 2, -10, 1);
+      pin.scale.setScalar(0.8);
+      this.signOut.add(shadow, mesh, pin);
+      this.signOut.rotation.z = 0.04;
+    }
+    this.signOut.position.set(-65, y, 0);
+    y -= 50 + 40 + 20;
+
+    this.bottomY = y;
+    this.spacer.style.height = `${Math.ceil(-y)}px`;
+  }
+
+  private clearGroup(g: THREE.Group) {
+    for (const child of [...g.children]) {
+      g.remove(child);
+      child.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        const mat = m.material as THREE.MeshStandardMaterial | undefined;
+        mat?.map?.dispose();
+        mat?.dispose();
+      });
+    }
+  }
+
+  // ---- frame loop -----------------------------------------------------------------------------
+
+  private onResize = () => {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.renderer.setSize(this.width, this.height);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.layout();
+  };
+
+  private onVisibility = () => {
+    cancelAnimationFrame(this.raf);
+    if (document.visibilityState === 'visible') {
+      this.clock.getDelta();
+      this.loop();
+    }
+  };
+
+  private loop = () => {
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const now = performance.now();
+    const dist = this.height / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const camY = -window.scrollY - this.height / 2;
+    this.camera.position.set(0, camY, dist);
+    this.camera.lookAt(0, camY, 0);
+    // The cork stays put relative to the page: move the plane with the camera, slide its texture.
+    this.cork.position.y = camY;
+    const map = (this.cork.material as THREE.MeshStandardMaterial).map!;
+    map.offset.y = (camY / 8000) * map.repeat.y;
+
+    for (const card of this.cards.values()) {
+      const g = card.group;
+      if (!card.placed) {
+        // Intro: hold above the board, then drop in and get pinned.
+        if (now < card.introAt) {
+          g.position.set(card.target.x, card.target.y + 40, 260);
+          g.rotation.z = card.tilt * 4;
+          card.pin.position.z = 60;
+          card.pin.visible = false;
+          if (card.dirty) card.draw(now);
+          continue;
+        }
+        card.placed = true;
+        card.pin.visible = true;
+      }
+      const acc = card.target.clone().sub(g.position).multiplyScalar(170);
+      card.velocity.addScaledVector(acc, dt);
+      card.velocity.multiplyScalar(Math.exp(-17 * dt));
+      g.position.addScaledVector(card.velocity, dt);
+      // The board is solid: a dropping card stops flat against it instead of overshooting into it.
+      if (g.position.z < 0) {
+        g.position.z = 0;
+        card.velocity.z = 0;
+      }
+      const straighten = this.editing && 'card' in this.editing && this.editing.card === card;
+      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, straighten ? 0 : card.tilt, 0.18);
+
+      const { pull, flip } = card.flipProgress(now);
+      card.flipper.rotation.y = flip * Math.PI;
+      card.flipper.position.z = Math.sin(flip * Math.PI) * 70;
+      // The shadow narrows as the card turns edge-on and spreads as it lifts.
+      const across = Math.max(0.12, Math.abs(Math.cos(flip * Math.PI)));
+      const lift = Math.sin(flip * Math.PI);
+      card.shadow.scale.set(across, 1, 1);
+      card.shadow.position.set(5 + 14 * lift + (card.w / 2) * (1 - across), -9 - 18 * lift, -3);
+      (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - 0.45 * lift);
+      // Pin: pressed in after the intro drop, pulled out while the card flips.
+      const sinceIntro = (now - card.introAt) / 260;
+      const introPull = 1 - ease(clamp01(sinceIntro - 0.6));
+      const out = Math.max(pull, introPull);
+      card.pin.position.z = 1 + out * 34;
+      card.pin.rotation.x = out * 0.35;
+      (card.pin.userData.shadow as THREE.Mesh).position.set(-4 - out * 10, 4 - out * 12, -0.5 - out * 34);
+
+      if (card.dirty || card.animating) card.draw(now);
+    }
+
+    if (this.editing) this.positionInput();
+    if (this.dragCard) this.autoScroll();
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private autoScroll() {
+    const p = this.pointer;
+    if (!p) return;
+    const edge = 90;
+    if (p.y < edge) window.scrollBy(0, -Math.ceil((edge - p.y) / 6));
+    else if (p.y > this.height - edge) window.scrollBy(0, Math.ceil((p.y - (this.height - edge)) / 6));
+  }
+
+  // ---- hit testing ----------------------------------------------------------------------------
+
+  private hit(clientX: number, clientY: number) {
+    const ndc = new THREE.Vector2((clientX / this.width) * 2 - 1, -(clientY / this.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const targets: THREE.Object3D[] = [this.addCard, this.signOut];
+    for (const card of this.cards.values()) targets.push(card.pin.userData.hit, card.front, card.back);
+    for (const h of this.raycaster.intersectObjects(targets, true)) {
+      const part = h.object.userData.part as string | undefined;
+      if (!part) continue;
+      const card = h.object.userData.card as Card | undefined;
+      if (part === 'front' || part === 'back') {
+        const uv = h.uv!;
+        return { part, card: card!, x: uv.x * card!.w, y: (1 - uv.y) * card!.h };
+      }
+      return { part, card, x: 0, y: 0 };
+    }
+    return null;
+  }
+
+  private rowAt(card: Card, y: number) {
+    return Math.floor((y - CARD.titleH) / CARD.lineH);
+  }
+
+  // ---- input ------------------------------------------------------------------------------------
+
+  private onDown = (e: PointerEvent) => {
+    if (!e.isPrimary || e.target === this.input) return;
+    this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, scroll: window.scrollY, moved: false };
+    clearTimeout(this.pressTimer);
+    const h = this.hit(e.clientX, e.clientY);
+    if (h?.part === 'front' && h.card && !this.editing) {
+      const card = h.card;
+      const row = this.rowAt(card, h.y);
+      const item = card.data.board[row];
+      if (item && h.x > CARD.margin) {
+        this.pressTimer = window.setTimeout(() => {
+          if (!this.pointer || this.pointer.moved) return;
+          const grab = h.y - (CARD.titleH + row * CARD.lineH);
+          card.drag = { item, from: row, to: row, y: h.y, grab };
+          this.dragCard = card;
+          navigator.vibrate?.(10);
+        }, LONG_PRESS_MS);
+      }
+    }
+  };
+
+  private onMove = (e: PointerEvent) => {
+    const p = this.pointer;
+    if (!p || e.pointerId !== p.id) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const card = this.dragCard;
+    if (card?.drag) {
+      // Card-local y of the pointer (cards are nearly upright, so ignore their slight tilt).
+      const localY = -(window.scrollY + e.clientY) - card.group.position.y;
+      card.drag.y = -localY;
+      const top = card.drag.y - card.drag.grab;
+      const to = Math.round((top - CARD.titleH) / CARD.lineH);
+      card.drag.to = Math.max(0, Math.min(card.data.board.length - 1, to));
+      return;
+    }
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP || Math.abs(window.scrollY - p.scroll) > 4) {
+      p.moved = true;
+      clearTimeout(this.pressTimer);
+    }
+  };
+
+  private onUp = (e: PointerEvent) => {
+    const p = this.pointer;
+    if (!p || e.pointerId !== p.id) return;
+    clearTimeout(this.pressTimer);
+    this.pointer = null;
+    const card = this.dragCard;
+    if (card?.drag) {
+      const { from, to } = card.drag;
+      card.drag = null;
+      this.dragCard = null;
+      card.dirty = true;
+      if (from !== to) this.actions.move(card.data.board, from, to);
+      return;
+    }
+    if (p.moved || Math.abs(window.scrollY - p.scroll) > 4) return;
+    if (this.editing) return; // The input's blur handles this tap.
+    this.tap(e.clientX, e.clientY);
+  };
+
+  private onCancel = () => {
+    clearTimeout(this.pressTimer);
+    this.pointer = null;
+    if (this.dragCard) {
+      this.dragCard.drag = null;
+      this.dragCard.dirty = true;
+      this.dragCard = null;
+    }
+  };
+
+  private onTouchMove = (e: TouchEvent) => {
+    if (this.dragCard) e.preventDefault();
+  };
+
+  private tap(clientX: number, clientY: number) {
+    const h = this.hit(clientX, clientY);
+    if (!h) return;
+    const now = performance.now();
+    if (h.part === 'signOut') return this.actions.signOut();
+    if (h.part === 'addCard') return this.startEditing({ kind: 'newCard' });
+    const card = h.card!;
+    if (h.part === 'pin') {
+      if (now - card.flipStart < FLIP_MS) return;
+      card.flipped = !card.flipped;
+      card.flipStart = now;
+      return;
+    }
+    if (h.part === 'back') {
+      const item = card.data.completed[this.rowAt(card, h.y)];
+      if (item && h.y > CARD.titleH) this.actions.setDone(item, false);
+      return;
+    }
+    if (h.y < CARD.titleH) return this.startEditing({ kind: 'title', card });
+    const row = this.rowAt(card, h.y);
+    const item = card.data.board[row];
+    if (!item) return this.startEditing({ kind: 'new', card });
+    if (h.x <= CARD.margin) {
+      if (!item.done) card.checkAnims.set(item.id, now);
+      else card.checkAnims.delete(item.id);
+      card.dirty = true;
+      this.actions.setDone(item, !item.done);
+      return;
+    }
+    this.startEditing({ kind: 'edit', card, item });
+  }
+
+  private startEditing(editing: Editing) {
+    this.editing = editing;
+    const input = this.input;
+    input.value = editing.kind === 'edit' ? editing.item.text : editing.kind === 'title' ? editing.card.data.section.title : '';
+    input.placeholder = editing.kind === 'newCard' ? 'Card title' : editing.kind === 'new' ? '' : '';
+    input.style.display = 'block';
+    if (editing.kind === 'edit') editing.card.editingItemId = editing.item.id;
+    if (editing.kind === 'title') editing.card.editingTitle = true;
+    if ('card' in editing) editing.card.dirty = true;
+    this.positionInput();
+    // Focus inside the tap so iOS raises the keyboard.
+    input.focus();
+  }
+
+  private positionInput() {
+    const ed = this.editing!;
+    const s = this.input.style;
+    if (ed.kind === 'newCard') {
+      const g = this.addCard;
+      s.left = `${this.width / 2 + g.position.x + 14}px`;
+      s.top = `${-g.position.y + 18}px`;
+      s.width = `${182}px`;
+      s.fontSize = `28px`;
+      s.lineHeight = `40px`;
+      s.height = `40px`;
+      return;
+    }
+    const card = ed.card;
+    const g = card.group.position;
+    let top: number;
+    let left = CARD.margin + 10;
+    let size = CARD.textSize;
+    if (ed.kind === 'title') {
+      top = 8;
+      left = 16;
+      size = CARD.titleSize;
+      s.fontWeight = '700';
+    } else {
+      s.fontWeight = '500';
+      const row = ed.kind === 'edit' ? card.data.board.findIndex((i) => i.id === ed.item.id) : card.data.board.length;
+      top = CARD.titleH + Math.max(0, row) * CARD.lineH + 2;
+    }
+    s.left = `${this.width / 2 + g.x + left - 1}px`;
+    s.top = `${-g.y + top}px`;
+    s.width = `${card.w - left - 14}px`;
+    s.fontSize = `${size}px`;
+    s.height = `${CARD.lineH}px`;
+    s.lineHeight = `${CARD.lineH}px`;
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      this.input.value = this.editing?.kind === 'edit' ? this.editing.item.text : '';
+      this.input.blur();
+    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const ed = this.editing;
+    if (ed?.kind === 'new' && this.input.value.trim()) {
+      // Keep the keyboard up and move to the next blank line.
+      this.actions.addItem(ed.card.data.section, this.input.value.trim());
+      this.input.value = '';
+      return;
+    }
+    this.input.blur();
+  };
+
+  private onBlur = () => {
+    const ed = this.editing;
+    if (!ed) return;
+    const text = this.input.value.trim();
+    this.editing = null;
+    this.input.style.display = 'none';
+    if ('card' in ed) {
+      ed.card.editingItemId = null;
+      ed.card.editingTitle = false;
+      ed.card.dirty = true;
+    }
+    if (ed.kind === 'new') {
+      if (text) this.actions.addItem(ed.card.data.section, text);
+    } else if (ed.kind === 'edit') {
+      if (!text) this.actions.deleteItem(ed.item);
+      else if (text !== ed.item.text) this.actions.editItem(ed.item, text);
+    } else if (ed.kind === 'title') {
+      if (!text) this.actions.deleteSection(ed.card.data.section);
+      else if (text !== ed.card.data.section.title) this.actions.renameSection(ed.card.data.section, text);
+    } else if (text) {
+      this.actions.addSection(text);
+    }
+  };
+}
+
