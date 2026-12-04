@@ -29,6 +29,11 @@ service cloud.firestore {
       allow create, update: if allowed() && validSection(request.resource.data);
     }
 
+    // Markers for one-time imports (src/seed.ts); written once, never changed.
+    match /seeds/{id} {
+      allow read, create: if allowed();
+    }
+
     match /items/{id} {
       allow read, delete: if allowed();
       allow create, update: if allowed() && validItem(request.resource.data);
