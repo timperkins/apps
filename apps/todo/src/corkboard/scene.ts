@@ -50,7 +50,19 @@ const PIN_COLORS = ['#d42a24', '#1f9a4c', '#f2cc1f', '#f1efe9', '#1f4fc4'];
 const CHECK_MS = 700;
 const LONG_PRESS_MS = 300;
 const SLOP = 8;
-const FLIP_MS = 1000;
+// Unpin and flip, in ms: pull the pin out along its needle, park it in the cork above the card,
+// turn the card over, then take the pin back and push it home.
+const PIN_OUT = 26; // how far the needle travels out of the hole
+const T = { pulled: 200, parked: 400, inCork: 470, flipStart: 450, flipEnd: 1050, unparked: 1130, back: 1300, home: 1440 };
+const FLIP_MS = T.home;
+// Every pin is pushed in at the same angle: leaning down and to the right, away from the light.
+const PIN_LEAN = 0.55;
+const PIN_TILT = 0.6;
+/** Direction a pin's needle points out of the board (from the hole towards the cap). */
+const PIN_AXIS = new THREE.Vector3(Math.sin(PIN_LEAN) * Math.sin(PIN_TILT), -Math.cos(PIN_LEAN) * Math.sin(PIN_TILT), Math.cos(PIN_TILT));
+const easeInOut = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+/** Ease out with a little overshoot, like a card that turns over slightly too far and settles. */
+const easeOutBack = (t: number, k = 0.9) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 + (k + 1) * Math.pow(t - 1, 3) + k * Math.pow(t - 1, 2));
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
@@ -120,10 +132,10 @@ function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.
 
 /**
  * A classic spool push pin: a flat flange on the paper, a long waisted grip and a wide,
- * slightly dished cap, on a short steel needle. Pins lean a little, as if pushed in by hand,
- * so the grip shows; `seed` picks the lean.
+ * slightly dished cap, on a short steel needle. Every pin leans the same way, as if pushed in by
+ * the same hand, so the grip shows.
  */
-function makePin(color: string, seed: number): THREE.Group {
+function makePin(color: string): THREE.Group {
   const g = new THREE.Group();
   const plastic = new THREE.MeshPhysicalMaterial({
     color,
@@ -164,11 +176,10 @@ function makePin(color: string, seed: number): THREE.Group {
   // Pins cast real shadows from the key light onto the paper and cork.
   head.castShadow = true;
   needle.castShadow = true;
-  const r = seeded(seed);
   const lean = new THREE.Group();
   const tilt = new THREE.Group();
-  lean.rotation.z = (r() - 0.5) * 1.8;
-  tilt.rotation.x = 0.62 + r() * 0.22;
+  lean.rotation.z = PIN_LEAN;
+  tilt.rotation.x = PIN_TILT;
   tilt.add(head, needle);
   lean.add(tilt);
   g.add(lean);
@@ -223,7 +234,7 @@ class Card {
     const h = hash(id);
     this.tilt = ((h % 1000) / 1000 - 0.5) * 0.045;
     this.curl = 7 + ((h >> 10) % 100) / 20;
-    this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length], h);
+    this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length]);
     this.group.add(this.flipper, this.pin);
   }
 
@@ -286,12 +297,43 @@ class Card {
     return CARD.titleH + rows * CARD.lineH + CARD.bottom;
   }
 
-  flipProgress(now: number): { pull: number; flip: number } {
-    const t = (now - this.flipStart) / FLIP_MS;
-    const pull = t < 0.25 ? ease(t / 0.25) : t < 0.7 ? 1 : 1 - ease((t - 0.7) / 0.3);
-    const raw = ease(clamp01((t - 0.15) / 0.6));
-    const flip = this.flipped ? raw : 1 - raw;
-    return { pull: t >= 1 ? 0 : pull, flip };
+  /**
+   * Where the flip is at `now`: the card's turn (0 = front, 1 = back, overshooting a touch),
+   * how far it's lifted off the board (0..1), and the pin's offset from its home position.
+   */
+  flipState(now: number): { flip: number; lift: number; sway: number; pin: THREE.Vector3 } {
+    const t = now - this.flipStart;
+    const home = new THREE.Vector3(0, 0, 0);
+    if (t >= FLIP_MS) return { flip: this.flipped ? 1 : 0, lift: 0, sway: 0, pin: home };
+    // The pin: out along its needle, an arc up to the cork just above the card, in; and back.
+    // On the cork just above the card (its top edge is 16 above the pin hole; the cork sits 7 below).
+    const park = new THREE.Vector3(0, 16 + 22, -7);
+    const out = PIN_AXIS.clone().multiplyScalar(PIN_OUT);
+    const pin = new THREE.Vector3();
+    const arc = (from: THREE.Vector3, to: THREE.Vector3, u: number) => {
+      const e = easeInOut(u);
+      return from.clone().lerp(to, e).add(new THREE.Vector3(0, 0, 26 * Math.sin(Math.PI * e)));
+    };
+    if (t < T.pulled) pin.copy(out).multiplyScalar(easeInOut(t / T.pulled));
+    else if (t < T.parked) pin.copy(arc(out, park.clone().add(out), (t - T.pulled) / (T.parked - T.pulled)));
+    else if (t < T.inCork) pin.copy(park).addScaledVector(out, 1 - easeInOut((t - T.parked) / (T.inCork - T.parked)));
+    else if (t < T.flipEnd) pin.copy(park);
+    else if (t < T.unparked) pin.copy(park).addScaledVector(out, easeInOut((t - T.flipEnd) / (T.unparked - T.flipEnd)));
+    else if (t < T.back) pin.copy(arc(park.clone().add(out), out, (t - T.unparked) / (T.back - T.unparked)));
+    else {
+      // Pushed home with a firm press: slightly past flush, then it springs back.
+      const u = (t - T.back) / (T.home - T.back);
+      const depth = (1 - easeInOut(Math.min(1, u * 1.25))) - 0.06 * Math.sin(Math.PI * clamp01((u - 0.6) / 0.4));
+      pin.copy(out).multiplyScalar(depth);
+    }
+    // The card: lifted off the board, turned over about its middle with a small overshoot,
+    // swaying as if held at the edges, and laid back down.
+    const u = clamp01((t - T.flipStart) / (T.flipEnd - T.flipStart));
+    const turn = easeOutBack(easeInOut(u), 0.6);
+    const flip = this.flipped ? turn : 1 - turn;
+    const lift = Math.sin(Math.PI * Math.min(1, u * 1.05)) ** 0.8;
+    const sway = Math.sin(Math.PI * u) * Math.sin(Math.PI * 2 * u);
+    return { flip, lift, sway, pin };
   }
 
   get animating() {
@@ -542,7 +584,7 @@ export class CorkboardScene {
       mesh.receiveShadow = true;
       const shadow = paperShadows(newsW - 10, newsH - 10, 18, 0.42);
       for (const m of shadow) m.position.x += 5;
-      const pin = makePin(PIN_COLORS[0], 7);
+      const pin = makePin(PIN_COLORS[0]);
       pin.position.set(newsW / 2, -12, 1);
       this.news.group.add(...shadow, mesh, pin);
       this.news.group.rotation.z = 0.025;
@@ -590,7 +632,7 @@ export class CorkboardScene {
       mesh.receiveShadow = true;
       mesh.userData.part = 'addCard';
       const shadow = paperShadows(w, h, 16, 0.42);
-      const pin = makePin(PIN_COLORS[1], 19);
+      const pin = makePin(PIN_COLORS[1]);
       pin.position.set(w / 2, -12, 1);
       this.addCard.add(...shadow, mesh, pin);
       this.addCard.rotation.z = -0.03;
@@ -609,7 +651,7 @@ export class CorkboardScene {
       mesh.userData.part = 'signOut';
       const shadow = paperShadows(w - 8, h - 8, 12, 0.38);
       for (const m of shadow) m.position.x += 4;
-      const pin = makePin(PIN_COLORS[4], 23);
+      const pin = makePin(PIN_COLORS[4]);
       pin.position.set(w / 2, -10, 1);
       pin.scale.setScalar(0.8);
       this.signOut.add(...shadow, mesh, pin);
@@ -692,7 +734,7 @@ export class CorkboardScene {
         if (now < card.introAt) {
           g.position.set(card.target.x, card.target.y + 40, 260);
           g.rotation.z = card.tilt * 4;
-          card.pin.position.z = 60;
+          card.pin.position.set(card.w / 2, -16, 1).addScaledVector(PIN_AXIS, PIN_OUT * 2);
           card.pin.visible = false;
           if (card.dirty) card.draw(now);
           continue;
@@ -712,12 +754,15 @@ export class CorkboardScene {
       const straighten = this.editing && 'card' in this.editing && this.editing.card === card;
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, straighten ? 0 : card.tilt, 0.18);
 
-      const { pull, flip } = card.flipProgress(now);
+      const fs = card.flipState(now);
+      const flip = fs.flip;
       card.flipper.rotation.y = flip * Math.PI;
-      card.flipper.position.z = Math.sin(flip * Math.PI) * 70;
+      card.flipper.rotation.x = fs.sway * 0.08;
+      card.flipper.rotation.z = fs.sway * 0.03;
+      card.flipper.position.z = fs.lift * 60;
       // The shadow narrows as the card turns edge-on and spreads as it lifts.
       const across = Math.max(0.12, Math.abs(Math.cos(flip * Math.PI)));
-      const lift = Math.sin(flip * Math.PI);
+      const lift = fs.lift;
       card.shadow.scale.set(across, 1, 1);
       card.shadow.position.set(10 + 14 * lift + (card.w / 2) * (1 - across), -15 - 18 * lift, -3.2);
       (card.shadow.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.max(0, 1 - lift * 2.5);
@@ -730,9 +775,7 @@ export class CorkboardScene {
       // Pin: pressed in after the intro drop, pulled out while the card flips.
       const sinceIntro = (now - card.introAt) / 260;
       const introPull = 1 - ease(clamp01(sinceIntro - 0.6));
-      const out = Math.max(pull, introPull);
-      card.pin.position.z = 1 + out * 34;
-      card.pin.rotation.x = out * 0.35;
+      card.pin.position.set(card.w / 2, -16, 1).add(fs.pin).addScaledVector(PIN_AXIS, introPull * PIN_OUT);
 
       if (card.dirty || card.animating) card.draw(now);
     }
