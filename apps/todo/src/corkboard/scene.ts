@@ -643,6 +643,7 @@ export class CorkboardScene {
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
     document.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    document.addEventListener('touchend', this.onTouchEnd, { passive: false });
     document.addEventListener('visibilitychange', this.onVisibility);
     this.onResize();
     this.loop();
@@ -657,6 +658,7 @@ export class CorkboardScene {
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onCancel);
     document.removeEventListener('touchmove', this.onTouchMove);
+    document.removeEventListener('touchend', this.onTouchEnd);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const card of this.cards.values()) card.dispose();
     this.input.remove();
@@ -824,7 +826,8 @@ export class CorkboardScene {
   };
 
   private onViewport = () => {
-    if (this.editing) setTimeout(this.keepEditInView, 60);
+    // The keyboard finished opening (or closing): one scroll, only if the line is now hidden.
+    if (this.editing) this.keepEditInView();
   };
 
   private onVisibility = () => {
@@ -913,7 +916,6 @@ export class CorkboardScene {
     }
 
     if (this.editing) {
-      this.positionInput();
       const input = this.input;
       const edit: EditText = {
         value: input.value,
@@ -1031,6 +1033,24 @@ export class CorkboardScene {
     }
   };
 
+  /** Set when a tap has just focused the input, until that touch's end event. */
+  private focusedByTap = false;
+
+  /**
+   * The input isn't under the finger, so the mouse events the browser synthesizes after a touch
+   * would move focus to the page and close the keyboard straight away. Cancelling the touchend
+   * that started an edit stops them.
+   */
+  private onTouchEnd = (e: TouchEvent) => {
+    if (this.focusedByTap) {
+      this.focusedByTap = false;
+      if (e.cancelable) e.preventDefault();
+      // Focus again inside the touchend itself, which iOS always treats as a user gesture for
+      // raising the keyboard.
+      if (this.editing) this.input.focus({ preventScroll: true });
+    }
+  };
+
   private onTouchMove = (e: TouchEvent) => {
     if (this.dragCard) e.preventDefault();
   };
@@ -1075,44 +1095,12 @@ export class CorkboardScene {
     if (editing.kind === 'edit') editing.card.editingItemId = editing.item.id;
     if (editing.kind === 'title') editing.card.editingTitle = true;
     if ('card' in editing) editing.card.dirty = true;
-    this.positionInput();
-    // Focus inside the tap so iOS raises the keyboard.
-    input.focus();
-  }
-
-  private positionInput() {
-    const ed = this.editing!;
-    const s = this.input.style;
-    if (ed.kind === 'newCard') {
-      const g = this.addCard;
-      s.left = `${this.width / 2 + g.position.x + 14}px`;
-      s.top = `${-g.position.y + 18}px`;
-      s.width = `${182}px`;
-      s.fontSize = `28px`;
-      s.lineHeight = `40px`;
-      s.height = `40px`;
-      return;
-    }
-    const card = ed.card;
-    const g = card.group.position;
-    let top: number;
-    let left = CARD.margin + 10;
-    let size = CARD.textSize;
-    if (ed.kind === 'title') {
-      top = 8;
-      left = 16;
-      size = CARD.titleSize;
-      s.fontWeight = '700';
-    } else {
-      s.fontWeight = '500';
-      top = card.editTop(ed.kind === 'edit' ? ed.item.id : null) + 2;
-    }
-    s.left = `${this.width / 2 + g.x + left - 1}px`;
-    s.top = `${-g.y + top}px`;
-    s.width = `${card.w - left - 14}px`;
-    s.fontSize = `${size}px`;
-    s.height = `${CARD.lineH}px`;
-    s.lineHeight = `${CARD.lineH}px`;
+    // Focus inside the tap so iOS raises the keyboard. The input is invisible and fixed at the top
+    // of the screen (see .cork-input), where the keyboard never covers it, so iOS has no reason to
+    // scroll or pan the page; keepEditInView makes the one scroll that's needed, if any.
+    input.focus({ preventScroll: true });
+    this.focusedByTap = true;
+    setTimeout(() => (this.focusedByTap = false), 500);
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -1122,12 +1110,12 @@ export class CorkboardScene {
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    this.keepEditInView();
     const ed = this.editing;
     if (ed?.kind === 'new' && this.input.value.trim()) {
       // Keep the keyboard up and move to the next blank line.
       this.actions.addItem(ed.card.data.section, this.input.value.trim());
       this.input.value = '';
+      requestAnimationFrame(this.keepEditInView);
       return;
     }
     this.input.blur();
@@ -1150,10 +1138,22 @@ export class CorkboardScene {
     const vv = window.visualViewport;
     const top = window.scrollY + (vv?.offsetTop ?? 0);
     const visible = vv?.height ?? this.height;
-    if (y < top + 70 || y > top + visible - 70) {
-      window.scrollTo({ top: Math.max(0, y - visible * 0.4 - (vv?.offsetTop ?? 0)), behavior: 'smooth' });
-    }
+    if (y < top + 70 || y > top + visible - 70) this.scrollTo(Math.max(0, y - visible * 0.45 - (vv?.offsetTop ?? 0)));
   };
+
+  /** A quick (180 ms) eased scroll; the browser's own smooth scroll is slow and can't be tuned. */
+  private scrollAnim = 0;
+  private scrollTo(target: number) {
+    cancelAnimationFrame(this.scrollAnim);
+    const from = window.scrollY;
+    const start = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / 180);
+      window.scrollTo(0, from + (target - from) * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) this.scrollAnim = requestAnimationFrame(step);
+    };
+    step();
+  }
 
   private onBlur = () => {
     const ed = this.editing;
