@@ -32,44 +32,39 @@ export function App() {
   }, []);
 
   return (
-    <>
-      <div className="status-bar-strip" aria-hidden="true" />
-      <div className="scroller">
-        <div className="app">
-          <header className="top">
-            <h1>{today}</h1>
-            {user && (
-              <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
-                {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}
-                Sign out
-              </button>
-            )}
-          </header>
-          {user === undefined ? null : !user ? (
-            <div className="gate">
-              <button
-                className="primary"
-                onClick={() => {
-                  setError(null);
-                  signIn().catch((err) => setError(err.message));
-                }}
-              >
-                Sign in with Google
-              </button>
-              {error && <p className="error">{error}</p>}
-            </div>
-          ) : !isAllowed(user.email) ? (
-            <div className="gate">
-              <p>{user.email} doesn't have access to this list.</p>
-              <button className="primary" onClick={() => logOut()}>
-                Use another account
-              </button>
-            </div>
-          ) : (
-            <BoardView />
-          )}
+    <div className="app">
+      <header className="top">
+        <h1>{today}</h1>
+        {user && (
+          <button className="link" onClick={() => logOut()} title={user.email ?? ''}>
+            {user.photoURL ? <img className="avatar" src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : null}
+            Sign out
+          </button>
+        )}
+      </header>
+      {user === undefined ? null : !user ? (
+        <div className="gate">
+          <button
+            className="primary"
+            onClick={() => {
+              setError(null);
+              signIn().catch((err) => setError(err.message));
+            }}
+          >
+            Sign in with Google
+          </button>
+          {error && <p className="error">{error}</p>}
         </div>
-      </div>
-    </>
+      ) : !isAllowed(user.email) ? (
+        <div className="gate">
+          <p>{user.email} doesn't have access to this list.</p>
+          <button className="primary" onClick={() => logOut()}>
+            Use another account
+          </button>
+        </div>
+      ) : (
+        <BoardView />
+      )}
+    </div>
   );
 }
