@@ -449,3 +449,135 @@ input {
   outline: none;
   box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.15), 0 1px 0 white;
 }
+
+/* ---- 3D board ---------------------------------------------------------------------------- */
+
+body.board3d {
+  overflow: auto;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board3d-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.board3d-canvas canvas {
+  display: block;
+}
+
+.board3d-spacer {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+.board3d-status {
+  position: fixed;
+  top: 45%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  text-align: center;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 0);
+  pointer-events: none;
+  transition: background 160ms;
+}
+
+.sheet-backdrop.open {
+  background: rgb(0 0 0 / 0.3);
+  pointer-events: auto;
+}
+
+.sheet {
+  width: min(560px, 100%);
+  margin: 0;
+  padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  background: #fffdf8;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.25);
+  transform: translateY(110%);
+  transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.sheet-backdrop.open .sheet {
+  transform: none;
+}
+
+.sheet-title {
+  font-weight: 800;
+  font-size: 15px;
+  color: #6b6f76;
+  margin: 0 2px 10px;
+}
+
+.sheet-input {
+  width: 100%;
+  border: 2px solid #e2ddd2;
+  border-radius: 12px;
+  padding: 12px 14px;
+  outline: none;
+  background: white;
+  color: #23262b;
+}
+
+.sheet-input:focus {
+  border-color: #9aa3ad;
+}
+
+.sheet-swatches {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.sheet-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+
+.sheet-swatch.selected {
+  box-shadow: 0 0 0 3px #23262b;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.sheet-delete {
+  color: #c0392b;
+  font-weight: 700;
+  padding: 10px 4px;
+}
+
+.sheet-done {
+  background: #23262b;
+  color: white;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 10px 22px;
+}

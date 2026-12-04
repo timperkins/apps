@@ -1,6 +1,6 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { BoardView } from './BoardView';
+import { Board3D } from './Board3D';
 import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 
@@ -30,6 +30,9 @@ export function App() {
   useEffect(() => {
     redirectError().then((message) => message && setError(message));
   }, []);
+
+  const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
+  if (DEMO || (user && isAllowed(user.email))) return <Board3D date={today} />;
 
   return (
     <div className="app">
@@ -62,9 +65,7 @@ export function App() {
             Use another account
           </button>
         </div>
-      ) : (
-        <BoardView />
-      )}
+      ) : null}
     </div>
   );
 }
