@@ -131,8 +131,8 @@ function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.
 }
 
 /**
- * A classic spool push pin: a flat flange on the paper, a long waisted grip and a wide,
- * slightly dished cap, on a short steel needle. Every pin leans the same way, as if pushed in by
+ * A classic spool push pin: a wide flared flange on the paper with the steel needle coming
+ * out of it, a long waisted grip, and a smaller rim at the end you push. Every pin leans the same way, as if pushed in by
  * the same hand, so the grip shows.
  */
 function makePin(color: string): THREE.Group {
@@ -145,25 +145,26 @@ function makePin(color: string): THREE.Group {
     envMapIntensity: 1.8,
   });
   const metal = new THREE.MeshStandardMaterial({ color: '#d4d7dc', metalness: 1, roughness: 0.18, envMapIntensity: 2.2 });
-  // Profile from the paper (y = 0) up to the cap, as [radius, height].
+  // Profile from the paper (y = 0) up to the end you push, as [radius, height]. The wide flared
+  // end sits against the board with the needle coming out of it; the far end is a smaller rim.
   const profile = [
     [0, 0],
-    [6.2, 0],
-    [7.0, 0.5],
-    [7.1, 1.4],
-    [6.4, 2.2],
-    [4.4, 3.4],
-    [3.7, 5.5],
-    [3.5, 10],
+    [8.4, 0],
+    [8.9, 0.8],
+    [8.7, 1.7],
+    [7.2, 2.5],
+    [5.2, 4.2],
+    [4.1, 6.8],
+    [3.6, 10.5],
     [3.6, 15],
-    [4.0, 18],
-    [5.2, 20.2],
-    [7.6, 22.2],
-    [8.6, 23.2],
-    [8.8, 24.3],
-    [8.4, 25.1],
-    [6.5, 25.0],
-    [0, 24.6],
+    [3.9, 18],
+    [4.7, 20],
+    [6.0, 21.6],
+    [6.7, 22.6],
+    [6.7, 23.6],
+    [6.1, 24.2],
+    [4.5, 24.2],
+    [0, 23.9],
   ].map(([x, y]) => new THREE.Vector2(x, y));
   const geo = new THREE.LatheGeometry(profile, 40);
   geo.computeVertexNormals();
