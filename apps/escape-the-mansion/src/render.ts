@@ -156,6 +156,7 @@ export class Renderer {
     this.drawPoofs(g);
     this.drawIcons(g, t);
     this.drawPopups(g);
+    this.drawNameLabels(g);
     this.drawBubbles(g);
     this.updateExplored(g);
   }
@@ -428,6 +429,22 @@ export class Renderer {
       ctx.fillText('♥', h.x + 10, h.y - 30 - h.t * 12);
       ctx.fillText('♥', h.x - 10, h.y - 26 - h.t * 16);
     }
+  }
+
+  /** A small name tag over Hannah's head, drawn above the darkness so it's always readable. */
+  private drawNameLabels(g: Game) {
+    const h = g.hannah;
+    if (!h) return;
+    const ctx = this.ctx;
+    ctx.font = `11px ${FONT}`;
+    ctx.textAlign = 'center';
+    const w = ctx.measureText('Hannah').width + 6;
+    const x = h.x;
+    const y = h.y - 33;
+    ctx.fillStyle = 'rgba(10,10,14,0.75)';
+    ctx.fillRect(x - w / 2, y - 8, w, 10);
+    ctx.fillStyle = '#ffd6e4';
+    ctx.fillText('Hannah', x, y);
   }
 
   private drawCat(i: number, c: { x: number; y: number; ang: number; anim: number; moving: boolean }, t: number) {
