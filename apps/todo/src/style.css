@@ -36,47 +36,19 @@ input {
   font-size: 16px;
 }
 
-/* Only a thin solid strip is pinned, behind the status bar. Everything else, header included,
-   scrolls in its own area that starts below the strip, so the page itself never scrolls and nothing
-   passes under the status bar for iOS 26 to blur. */
-html,
-body {
-  height: 100%;
-  overflow: hidden;
-}
-
-.status-bar-strip {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  height: max(env(safe-area-inset-top), 1px);
-  background: #efe9dd;
-}
-
-.scroller {
-  position: fixed;
-  top: max(env(safe-area-inset-top), 1px);
-  left: 0;
-  right: 0;
-  bottom: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
 .app {
   max-width: 1400px;
   margin: 0 auto;
   padding: 0 14px max(28px, env(safe-area-inset-bottom));
 }
 
+/* Nothing is pinned, so on iOS 26 the system blurs whatever sits under the status bar. That blur
+   reaches about 44px below the safe area, so the header starts below it. */
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 4px 14px;
+  padding: calc(env(safe-area-inset-top) + 48px) 4px 14px;
 }
 
 .top h1 {
