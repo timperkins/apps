@@ -17,6 +17,7 @@ import {
   paperBumpCanvas,
   pencilStroke,
   shadowCanvas,
+  seeded,
   strikePoints,
 } from './draw';
 
@@ -44,7 +45,8 @@ export interface BoardActions {
 }
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
-const PIN_COLORS = ['#d7263d', '#1b6fd6', '#2ba84a', '#f4c430', '#f5f5f0', '#7b3fbf', '#ff7f11'];
+// The classic set: red, green, yellow, white and blue.
+const PIN_COLORS = ['#d42a24', '#1f9a4c', '#f2cc1f', '#f1efe9', '#1f4fc4'];
 const CHECK_MS = 700;
 const LONG_PRESS_MS = 300;
 const SLOP = 8;
@@ -116,44 +118,62 @@ function shadowMesh(w: number, h: number, blur: number, opacity: number): THREE.
   return new THREE.Mesh(geo, mat);
 }
 
-function makePin(color: string): THREE.Group {
+/**
+ * A classic spool push pin: a flat flange on the paper, a long waisted grip and a wide,
+ * slightly dished cap, on a short steel needle. Pins lean a little, as if pushed in by hand,
+ * so the grip shows; `seed` picks the lean.
+ */
+function makePin(color: string, seed: number): THREE.Group {
   const g = new THREE.Group();
-  const plastic = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 2.2 });
-  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd1', metalness: 1, roughness: 0.22, envMapIntensity: 2 });
-  // Classic push pin: domed head, waisted grip, flared collar, steel needle.
+  const plastic = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.38,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.8,
+  });
+  const metal = new THREE.MeshStandardMaterial({ color: '#d4d7dc', metalness: 1, roughness: 0.18, envMapIntensity: 2.2 });
+  // Profile from the paper (y = 0) up to the cap, as [radius, height].
   const profile = [
     [0, 0],
-    [7.5, 0],
-    [8.5, 1.5],
-    [5, 4],
-    [3.6, 9],
-    [4.2, 12],
-    [7.8, 14],
-    [8.2, 16.5],
-    [6.5, 18.5],
-    [0, 19.5],
+    [6.2, 0],
+    [7.0, 0.5],
+    [7.1, 1.4],
+    [6.4, 2.2],
+    [4.4, 3.4],
+    [3.7, 5.5],
+    [3.5, 10],
+    [3.6, 15],
+    [4.0, 18],
+    [5.2, 20.2],
+    [7.6, 22.2],
+    [8.6, 23.2],
+    [8.8, 24.3],
+    [8.4, 25.1],
+    [6.5, 25.0],
+    [0, 24.6],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const head = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), plastic);
+  const geo = new THREE.LatheGeometry(profile, 40);
+  geo.computeVertexNormals();
+  const head = new THREE.Mesh(geo, plastic);
   head.rotation.x = Math.PI / 2;
-  head.position.z = 3;
-  g.add(head);
-  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.5, 10, 8), metal);
+  head.position.z = 1.5;
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.45, 12, 10), metal);
   needle.rotation.x = Math.PI / 2;
-  needle.position.z = -2;
-  g.add(needle);
+  needle.position.z = -4;
   // Pins cast real shadows from the key light onto the paper and cork.
   head.castShadow = true;
   needle.castShadow = true;
-  // Nobody pushes a pin in perfectly straight.
+  const r = seeded(seed);
+  const lean = new THREE.Group();
   const tilt = new THREE.Group();
-  g.add(tilt);
+  lean.rotation.z = (r() - 0.5) * 1.8;
+  tilt.rotation.x = 0.62 + r() * 0.22;
   tilt.add(head, needle);
-  let seed = 0;
-  for (let i = 0; i < color.length; i++) seed = (seed * 31 + color.charCodeAt(i)) | 0;
-  tilt.rotation.x = (((seed >> 3) & 15) / 15 - 0.5) * 0.22;
-  tilt.rotation.y = (((seed >> 7) & 15) / 15 - 0.5) * 0.22;
+  lean.add(tilt);
+  g.add(lean);
   // Generous invisible hit target.
-  const hit = new THREE.Mesh(new THREE.SphereGeometry(24, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(26, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.z = 12;
   g.add(hit);
   g.userData.hit = hit;
@@ -203,7 +223,7 @@ class Card {
     const h = hash(id);
     this.tilt = ((h % 1000) / 1000 - 0.5) * 0.045;
     this.curl = 7 + ((h >> 10) % 100) / 20;
-    this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length]);
+    this.pin = makePin(PIN_COLORS[h % PIN_COLORS.length], h);
     this.group.add(this.flipper, this.pin);
   }
 
@@ -510,8 +530,8 @@ export class CorkboardScene {
     let y = -(this.safeTop + 30);
 
     // Newspaper scrap with today's date.
-    const newsW = Math.min(colW * 0.86, 360);
-    const newsH = 196;
+    const newsW = Math.min(colW * 0.7, 260);
+    const newsH = 92;
     const newsKey = `${data.date.toDateString()}|${newsW}`;
     if (this.news.key !== newsKey) {
       this.news.key = newsKey;
@@ -522,8 +542,8 @@ export class CorkboardScene {
       mesh.receiveShadow = true;
       const shadow = paperShadows(newsW - 10, newsH - 10, 18, 0.42);
       for (const m of shadow) m.position.x += 5;
-      const pin = makePin('#d7263d');
-      pin.position.set(newsW / 2, -14, 1);
+      const pin = makePin(PIN_COLORS[0], 7);
+      pin.position.set(newsW / 2, -12, 1);
       this.news.group.add(...shadow, mesh, pin);
       this.news.group.rotation.z = 0.025;
     }
@@ -570,7 +590,7 @@ export class CorkboardScene {
       mesh.receiveShadow = true;
       mesh.userData.part = 'addCard';
       const shadow = paperShadows(w, h, 16, 0.42);
-      const pin = makePin('#2ba84a');
+      const pin = makePin(PIN_COLORS[1], 19);
       pin.position.set(w / 2, -12, 1);
       this.addCard.add(...shadow, mesh, pin);
       this.addCard.rotation.z = -0.03;
@@ -589,7 +609,7 @@ export class CorkboardScene {
       mesh.userData.part = 'signOut';
       const shadow = paperShadows(w - 8, h - 8, 12, 0.38);
       for (const m of shadow) m.position.x += 4;
-      const pin = makePin('#1b6fd6');
+      const pin = makePin(PIN_COLORS[4], 23);
       pin.position.set(w / 2, -10, 1);
       pin.scale.setScalar(0.8);
       this.signOut.add(...shadow, mesh, pin);
