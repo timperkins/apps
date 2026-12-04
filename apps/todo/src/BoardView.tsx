@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SECTION_COLORS } from './config';
 import { nextMoveOff } from './model';
+import { runSeeds } from './seed';
 import { SectionView } from './SectionView';
 import { addSection, useBoard } from './store';
 
@@ -26,6 +27,13 @@ export function BoardView() {
   const { sections, items, loading, error } = useBoard();
   const now = useNow((t) => nextMoveOff(items, t));
   const [adding, setAdding] = useState(false);
+  const seeded = useRef(false);
+
+  useEffect(() => {
+    if (loading || seeded.current) return;
+    seeded.current = true;
+    runSeeds(sections).catch((err) => console.error('Import failed', err));
+  }, [loading, sections]);
   const [title, setTitle] = useState('');
 
   const bySection = useMemo(() => {

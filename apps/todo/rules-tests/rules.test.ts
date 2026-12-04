@@ -54,6 +54,15 @@ describe('firestore.rules', () => {
     }
   });
 
+  it('lets the allowed accounts create import markers once', async () => {
+    const db = as('tjp503@gmail.com');
+    await assertSucceeds(setDoc(doc(db, 'seeds/x'), { importedAt: 1 }));
+    await assertSucceeds(getDoc(doc(db, 'seeds/x')));
+    await assertFails(setDoc(doc(db, 'seeds/x'), { importedAt: 2 }));
+    await assertFails(deleteDoc(doc(db, 'seeds/x')));
+    await assertFails(setDoc(doc(as('someone@gmail.com'), 'seeds/y'), { importedAt: 1 }));
+  });
+
   it('rejects malformed documents and other collections', async () => {
     const db = as('tjp503@gmail.com');
     await assertFails(setDoc(doc(db, 'items/i1'), { ...item, text: '' }));
