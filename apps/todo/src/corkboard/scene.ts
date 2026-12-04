@@ -13,6 +13,7 @@ import {
   drawNewspaper,
   drawScrap,
   fitText,
+  wrapText,
   hash,
   paperBumpCanvas,
   pencilStroke,
@@ -228,6 +229,40 @@ function drawEditText(ctx: CanvasRenderingContext2D, edit: EditText, x: number, 
   ctx.restore();
 }
 
+const measureCtx = document.createElement('canvas').getContext('2d')!;
+const lineCache = new Map<string, string[]>();
+const textX = CARD.margin + 10;
+/** An item's text wrapped to the ruled lines of a card `w` wide. */
+function itemLines(text: string, w: number): string[] {
+  const key = `${w}|${text}`;
+  let lines = lineCache.get(key);
+  if (!lines) {
+    measureCtx.font = `500 ${CARD.textSize}px ${HAND}`;
+    lines = wrapText(measureCtx, text, w - textX - 14);
+    if (lineCache.size > 2000) lineCache.clear();
+    lineCache.set(key, lines);
+  }
+  return lines;
+}
+
+interface Row {
+  item: Item;
+  top: number;
+  lines: string[];
+}
+
+/** Stacks items down the card, each taking as many ruled lines as its wrapped text needs. */
+function layoutRows(items: Item[], w: number): { rows: Row[]; end: number } {
+  let top = CARD.titleH;
+  const rows = items.map((item) => {
+    const lines = itemLines(item.text, w);
+    const row = { item, top, lines };
+    top += lines.length * CARD.lineH;
+    return row;
+  });
+  return { rows, end: top };
+}
+
 type Editing =
   | { kind: 'new'; card: Card }
   | { kind: 'edit'; card: Card; item: Item }
@@ -329,10 +364,24 @@ class Card {
     });
   }
 
-  /** Lines needed: every item plus one blank, or the archive on the back, whichever is longer. */
-  static heightFor(d: CardData) {
-    const rows = Math.max(d.board.length + 1, d.completed.length + 1, 2);
-    return CARD.titleH + rows * CARD.lineH + CARD.bottom;
+  /** Lines needed: every item (wrapped) plus one blank, or the archive on the back, whichever is longer. */
+  static heightFor(d: CardData, w: number) {
+    const front = layoutRows(d.board, w).end + CARD.lineH;
+    const back = layoutRows(d.completed, w).end + CARD.lineH;
+    return Math.max(front, back, CARD.titleH + 2 * CARD.lineH) + CARD.bottom;
+  }
+
+  /** Index of the row at card-local y (the board's length means the blank line below it). */
+  rowAt(y: number, side: 'front' | 'back'): number {
+    const { rows } = layoutRows(side === 'front' ? this.data.board : this.data.completed, this.w);
+    const i = rows.findIndex((r) => y >= r.top && y < r.top + r.lines.length * CARD.lineH);
+    return i >= 0 ? i : y < CARD.titleH ? -1 : rows.length;
+  }
+
+  /** Top of the line being edited: an existing item's row, or the blank line below the items. */
+  editTop(itemId: string | null): number {
+    const { rows, end } = layoutRows(this.data.board, this.w);
+    return rows.find((r) => r.item.id === itemId)?.top ?? end;
   }
 
   /**
@@ -407,33 +456,34 @@ class Card {
       const [moved] = order.splice(this.drag.from, 1);
       order.splice(this.drag.to, 0, moved);
     }
-    order.forEach((item, i) => {
-      const targetY = CARD.titleH + i * CARD.lineH;
-      const prev = this.rowY.get(item.id) ?? targetY;
+    const layout = layoutRows(order, w);
+    for (const row of layout.rows) {
+      const targetY = row.top;
+      const prev = this.rowY.get(row.item.id) ?? targetY;
       const y = Math.abs(prev - targetY) < 0.5 ? targetY : prev + (targetY - prev) * 0.3;
-      this.rowY.set(item.id, y);
-      if (this.drag?.item.id === item.id) return;
-      this.drawRow(ctx, item, y, now);
-    });
+      this.rowY.set(row.item.id, y);
+      if (this.drag?.item.id === row.item.id) continue;
+      this.drawRow(ctx, row.item, y, row.lines, now);
+    }
     if (this.drag) {
       const y = this.drag.y - this.drag.grab;
+      const lines = itemLines(this.drag.item.text, w);
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.25)';
       ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 4;
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.fillRect(CARD.margin + 2, y + 2, w - CARD.margin - 8, CARD.lineH - 4);
+      ctx.fillRect(CARD.margin + 2, y + 2, w - CARD.margin - 8, lines.length * CARD.lineH - 4);
       ctx.restore();
-      this.drawRow(ctx, this.drag.item, y, now);
+      this.drawRow(ctx, this.drag.item, y, lines, now);
     }
     if (this.rowY.size > order.length * 2) this.rowY.clear();
     if (this.edit) {
       if (this.editingTitle) {
         drawEditText(ctx, this.edit, 16, CARD.titleH - 14, w - 32, `700 ${CARD.titleSize}px ${HAND}`, now);
       } else {
-        const row = this.editingItemId ? order.findIndex((i) => i.id === this.editingItemId) : order.length;
-        const x = CARD.margin + 10;
-        drawEditText(ctx, this.edit, x, CARD.titleH + Math.max(0, row) * CARD.lineH + CARD.lineH - 11, w - x - 14, `500 ${CARD.textSize}px ${HAND}`, now);
+        const top = layout.rows.find((r) => r.item.id === this.editingItemId)?.top ?? layout.end;
+        drawEditText(ctx, this.edit, textX, top + CARD.lineH - 11, w - textX - 14, `500 ${CARD.textSize}px ${HAND}`, now);
       }
     }
     this.frontTex.needsUpdate = true;
@@ -450,18 +500,17 @@ class Card {
       bctx.font = `500 ${CARD.textSize}px ${HAND}`;
       bctx.fillText('Nothing archived yet', CARD.margin + 10, CARD.titleH + CARD.lineH - 11);
     }
-    this.data.completed.forEach((item, i) => this.drawRow(bctx, item, CARD.titleH + i * CARD.lineH, now, true));
+    for (const row of layoutRows(this.data.completed, w).rows) this.drawRow(bctx, row.item, row.top, row.lines, now, true);
     this.backTex.needsUpdate = true;
     this.dirty = false;
   }
 
-  private drawRow(ctx: CanvasRenderingContext2D, item: Item, top: number, now: number, archived = false) {
+  private drawRow(ctx: CanvasRenderingContext2D, item: Item, top: number, lines: string[], now: number, archived = false) {
     if (item.id === this.editingItemId) return;
-    const x = CARD.margin + 10;
+    const x = textX;
     ctx.font = `500 ${CARD.textSize}px ${HAND}`;
-    const text = fitText(ctx, item.text, this.w - x - 14);
     ctx.fillStyle = item.done ? 'rgba(38,50,74,0.62)' : INK;
-    ctx.fillText(text, x, top + CARD.lineH - 11);
+    lines.forEach((line, k) => ctx.fillText(line, x, top + k * CARD.lineH + CARD.lineH - 11));
     if (!item.done) return;
     const started = this.checkAnims.get(item.id);
     let p = 1;
@@ -471,8 +520,13 @@ class Card {
     }
     const seed = hash(item.id);
     pencilStroke(ctx, checkPoints(top, seed), p / 0.45, seed);
-    const width = ctx.measureText(text).width;
-    pencilStroke(ctx, strikePoints(top, x, x + width, seed + 3), (p - 0.45) / 0.55, seed + 7, 2.2);
+    // One strike per wrapped line, drawn one after another.
+    const strike = (p - 0.45) / 0.55;
+    lines.forEach((line, k) => {
+      const width = ctx.measureText(line).width;
+      const part = strike * lines.length - k;
+      pencilStroke(ctx, strikePoints(top + k * CARD.lineH, x, x + width, seed + 3 + k), part, seed + 7 + k, 2.2);
+    });
   }
 }
 
@@ -654,7 +708,7 @@ export class CorkboardScene {
       }
       card.color = PASTELS[index % PASTELS.length];
       card.data = cd;
-      card.setSize(colW, Card.heightFor(cd));
+      card.setSize(colW, Card.heightFor(cd, colW));
       card.target.set(left, y, 0);
       card.dirty = true;
       seen.add(cd.section.id);
@@ -889,9 +943,6 @@ export class CorkboardScene {
     return null;
   }
 
-  private rowAt(card: Card, y: number) {
-    return Math.floor((y - CARD.titleH) / CARD.lineH);
-  }
 
   // ---- input ------------------------------------------------------------------------------------
 
@@ -902,12 +953,12 @@ export class CorkboardScene {
     const h = this.hit(e.clientX, e.clientY);
     if (h?.part === 'front' && h.card && !this.editing) {
       const card = h.card;
-      const row = this.rowAt(card, h.y);
+      const row = card.rowAt(h.y, 'front');
       const item = card.data.board[row];
       if (item && h.x > CARD.margin) {
         this.pressTimer = window.setTimeout(() => {
           if (!this.pointer || this.pointer.moved) return;
-          const grab = h.y - (CARD.titleH + row * CARD.lineH);
+          const grab = h.y - card.editTop(item.id);
           card.drag = { item, from: row, to: row, y: h.y, grab };
           this.dragCard = card;
           navigator.vibrate?.(10);
@@ -926,9 +977,11 @@ export class CorkboardScene {
       // Card-local y of the pointer (cards are nearly upright, so ignore their slight tilt).
       const localY = -(window.scrollY + e.clientY) - card.group.position.y;
       card.drag.y = -localY;
-      const top = card.drag.y - card.drag.grab;
-      const to = Math.round((top - CARD.titleH) / CARD.lineH);
-      card.drag.to = Math.max(0, Math.min(card.data.board.length - 1, to));
+      // Its new slot: how many of the other rows have their middle above the dragged row's middle.
+      const dragged = card.drag.item;
+      const middle = card.drag.y - card.drag.grab + (itemLines(dragged.text, card.w).length * CARD.lineH) / 2;
+      const others = layoutRows(card.data.board.filter((i) => i.id !== dragged.id), card.w).rows;
+      card.drag.to = others.filter((r) => r.top + (r.lines.length * CARD.lineH) / 2 < middle).length;
       return;
     }
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP || Math.abs(window.scrollY - p.scroll) > 4) {
@@ -984,13 +1037,12 @@ export class CorkboardScene {
       return;
     }
     if (h.part === 'back') {
-      const item = card.data.completed[this.rowAt(card, h.y)];
+      const item = card.data.completed[card.rowAt(h.y, 'back')];
       if (item && h.y > CARD.titleH) this.actions.setDone(item, false);
       return;
     }
     if (h.y < CARD.titleH) return this.startEditing({ kind: 'title', card });
-    const row = this.rowAt(card, h.y);
-    const item = card.data.board[row];
+    const item = card.data.board[card.rowAt(h.y, 'front')];
     if (!item) return this.startEditing({ kind: 'new', card });
     if (h.x <= CARD.margin) {
       if (!item.done) card.checkAnims.set(item.id, now);
@@ -1041,8 +1093,7 @@ export class CorkboardScene {
       s.fontWeight = '700';
     } else {
       s.fontWeight = '500';
-      const row = ed.kind === 'edit' ? card.data.board.findIndex((i) => i.id === ed.item.id) : card.data.board.length;
-      top = CARD.titleH + Math.max(0, row) * CARD.lineH + 2;
+      top = card.editTop(ed.kind === 'edit' ? ed.item.id : null) + 2;
     }
     s.left = `${this.width / 2 + g.x + left - 1}px`;
     s.top = `${-g.y + top}px`;
@@ -1077,8 +1128,7 @@ export class CorkboardScene {
     if (ed.kind === 'newCard') return -this.addCard.position.y + 37;
     const card = ed.card;
     if (ed.kind === 'title') return -card.group.position.y + CARD.titleH / 2;
-    const row = ed.kind === 'edit' ? card.data.board.findIndex((i) => i.id === ed.item.id) : card.data.board.length;
-    return -card.group.position.y + CARD.titleH + (Math.max(0, row) + 0.5) * CARD.lineH;
+    return -card.group.position.y + card.editTop(ed.kind === 'edit' ? ed.item.id : null) + CARD.lineH / 2;
   }
 
   /** Once the keyboard is up, scroll so the line being edited sits in the visible area above it. */
