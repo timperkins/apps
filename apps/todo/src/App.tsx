@@ -1,11 +1,11 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
-import { Board3D } from './Board3D';
+import { Corkboard } from './Corkboard';
 import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 
-/** Today's date, e.g. "Thursday, December 3", re-rendered just after each local midnight. */
-function useToday(): string {
+/** Today's date, re-rendered just after each local midnight. */
+function useToday(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const midnight = new Date(now);
@@ -18,11 +18,12 @@ function useToday(): string {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [now]);
-  return now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  return now;
 }
 
 export function App() {
-  const today = useToday();
+  const date = useToday();
+  const today = date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +33,7 @@ export function App() {
   }, []);
 
   const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
-  if (DEMO || (user && isAllowed(user.email))) return <Board3D date={today} />;
+  if (DEMO || (user && isAllowed(user.email))) return <Corkboard date={date} />;
 
   return (
     <div className="app">
