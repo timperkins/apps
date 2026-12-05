@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Game, IDLE, makePerson } from '../src/game';
 import { ROAD_BASES } from '../src/map';
-import { COP_GEAR_AT, COP_PAY, COP_TANK_AT } from '../src/data';
+import { COP_PAY, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, VAULT_CASH } from '../src/data';
+import { COURSE, SPY_BANK, T, buildBank } from '../src/map';
 
 const step = (g: Game, sec: number, input = IDLE) => {
   for (let i = 0; i < sec * 60; i++) g.update(1 / 60, input);
@@ -68,26 +69,107 @@ describe('cop job', () => {
     expect(g.money).toBe(start + COP_PAY);
   });
 
-  it('only counts time you are actually working, and gives the rewards on time', () => {
+  it('only counts time you are actually working', () => {
     const g = new Game(null);
     quiet(g);
     g.startShift();
     step(g, 20); // standing still
     expect(g.cop.active).toBeLessThan(4);
     expect(g.copLine()).toBe('Keep working or else!');
-    // keep walking back and forth
-    for (let t = 0; t < COP_TANK_AT + 5; t += 2) {
+    for (let t = 0; t < 30; t += 2) {
       step(g, 1, { ...IDLE, mx: 1, my: 0, mag: 1 });
       step(g, 1, { ...IDLE, mx: -1, my: 0, mag: 1 });
-      if (t === COP_GEAR_AT + 10) {
-        expect(g.cop.gear).toBe(true);
-        expect(g.cop.tank).toBe(false);
-        expect(g.copLine()).toBe('Great job, you will be a great cop!');
-      }
     }
+    expect(g.cop.active).toBeGreaterThan(25);
+  });
+
+  it('ranks up by stealers taken down: liked, t-shirt, cop suit, army, spy', () => {
+    const g = new Game(null);
+    quiet(g);
+    const takeDown = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        const b = makePerson('bully', g.player.x + 0.6, g.player.y);
+        b.hp = 1;
+        g.city.people.push(b);
+        g.player.attackCd = 0;
+        g.punch();
+        expect(b.ko > 0 || b.gone).toBe(true);
+      }
+    };
+    // off duty counts too
+    takeDown(RANK_LIKED - 1);
+    expect(g.cop.liked).toBe(false);
+    takeDown(1);
+    expect(g.cop.liked).toBe(true);
+    expect(g.cop.gear).toBe(false);
+    g.startShift();
+    takeDown(RANK_SHIRT - RANK_LIKED);
+    expect(g.cop.gear).toBe(true);
+    expect(g.cop.suit).toBe(false);
+    takeDown(RANK_SUIT - RANK_SHIRT);
+    expect(g.cop.suit).toBe(true);
+    expect(g.cop.tank).toBe(false);
+    takeDown(RANK_ARMY - RANK_SUIT);
     expect(g.cop.tank).toBe(true);
     expect(g.smart).toBe(true);
     expect(g.copSmile()).toBe(1);
+    expect(g.cop.spy).toBe(false);
+    takeDown(RANK_SPY - RANK_ARMY);
+    expect(g.cop.spy).toBe(true);
+    expect(g.cop.busted).toBe(RANK_SPY);
+    expect(g.nextRank()).toBe(null);
+  });
+
+  it('once liked, stealers leave you alone and rob towns people instead', () => {
+    const g = new Game(null);
+    quiet(g);
+    g.cop.busted = RANK_LIKED;
+    g.checkRanks();
+    g.money = 500;
+    const pl = g.player;
+    // out in the open, in the middle of a road crossing
+    pl.x = ROAD_BASES[3] + 1;
+    pl.y = ROAD_BASES[3] + 1;
+    const bully = makePerson('bully', pl.x + 0.5, pl.y);
+    const ped = makePerson('ped', pl.x + 3, pl.y);
+    ped.speed = 0;
+    g.city.people.push(bully, ped);
+    let robbed = false;
+    for (let i = 0; i < 6 * 60 && !robbed; i++) {
+      g.update(1 / 60, IDLE);
+      robbed = bully.townLoot > 0;
+    }
+    expect(robbed).toBe(true);
+    expect(g.money).toBe(500);
+    expect(bully.stolen).toBe(0);
+    // catch them and the money goes back
+    bully.x = pl.x + 0.6;
+    bully.y = pl.y;
+    bully.hp = 1;
+    pl.attackCd = 0;
+    g.punch();
+    expect(bully.townLoot).toBe(0);
+  });
+
+  it('a spy robs the bank without the alarm, in a bank with twice the parkour', () => {
+    const normal = buildBank();
+    const spyBank = buildBank(true);
+    const count = (m: ReturnType<typeof buildBank>, t: number) => m.tiles.filter((x) => x === t).length;
+    expect(count(spyBank, T.Crate)).toBeGreaterThanOrEqual(2 * count(normal, T.Crate));
+    expect(count(spyBank, T.Laser)).toBeGreaterThanOrEqual(2 * count(normal, T.Laser) - count(spyBank, T.Crate));
+    expect(SPY_BANK.every((row) => row.length === SPY_BANK[0].length)).toBe(true);
+
+    const g = new Game(null);
+    g.cop.spy = true;
+    const m = g.city.map;
+    const door = [...m.places].find(([, p]) => p === 'bank')![0];
+    g.enterBank(door % m.w, Math.floor(door / m.w));
+    expect(g.bank.map.w).toBe(spyBank.w);
+    const money = g.money;
+    g.robVault();
+    expect(g.money).toBe(money + VAULT_CASH);
+    expect(g.alarm).toBe(false);
+    expect(g.wanted).toBe(0);
   });
 
   it('turning yourself in while the cops chase you gets you the job', () => {
@@ -102,9 +184,12 @@ describe('cop job', () => {
   it('saves and loads the cop job', () => {
     const g = new Game(null);
     g.cop.active = 700;
-    g.cop.gear = g.cop.tank = true;
+    g.cop.busted = RANK_SUIT;
+    g.cop.gear = g.cop.suit = g.cop.tank = true;
     const g2 = new Game(JSON.parse(JSON.stringify(g.save())));
     expect(g2.cop.tank).toBe(true);
+    expect(g2.cop.suit).toBe(true);
+    expect(g2.cop.busted).toBe(RANK_SUIT);
     expect(g2.cop.onDuty).toBe(false);
   });
 });
@@ -116,7 +201,7 @@ describe('jailbreak buddy', () => {
     const door = [...m.places].find(([, p]) => p === 'jail')![0];
     g.enterJail(door % m.w, Math.floor(door / m.w));
     const jailed = g.jailed;
-    g.cur.course = 34;
+    g.cur.course = COURSE.length;
     g.winTrophy();
     expect(g.jailed).toBe(jailed - 1);
     g.leaveBank();

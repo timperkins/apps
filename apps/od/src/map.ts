@@ -46,7 +46,7 @@ export interface GameMap {
   places: Map<number, string>;
   labels: Label[];
   spawns: Record<string, { x: number; y: number }[]>;
-  /** Jail course: platform number (1..34) for each tile, 0 elsewhere. */
+  /** Jail course: platform number (1..COURSE.length) for each tile, 0 elsewhere. */
   course?: Int16Array;
   /** Jail course: the tile that shows each platform's number. */
   courseLabels?: Map<number, number>;
@@ -352,15 +352,28 @@ const BANK = [
   'WWWWWWWWDWWWWWWWWW',
 ];
 
-export function buildBank(): GameMap {
-  const w = BANK[0].length;
-  const h = BANK.length;
+/**
+ * The spy bank: twice the parkour. The laser floor is twice as wide (5 more columns
+ * put in after column 9) with 5 crates to jump across instead of 2.
+ */
+export const SPY_BANK = BANK.map((row, y) => {
+  const fill = y >= 1 && y <= 5 ? '~~~~~' : row[10].repeat(5);
+  return row.slice(0, 10) + fill + row.slice(10);
+}).map((row, y) => {
+  const crates: Record<number, number[]> = { 2: [14], 3: [12], 4: [10] };
+  return [...row].map((c, x) => (crates[y]?.includes(x) ? '#' : c)).join('');
+});
+
+export function buildBank(spy = false): GameMap {
+  const BANK_ROWS = spy ? SPY_BANK : BANK;
+  const w = BANK_ROWS[0].length;
+  const h = BANK_ROWS.length;
   const m = blank('bank', w, h, T.Floor);
   m.spawns.guards = [];
   m.spawns.sleepers = [];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const c = BANK[y][x] ?? 'W';
+      const c = BANK_ROWS[y][x] ?? 'W';
       const i = idx(m, x, y);
       switch (c) {
         case 'W':
@@ -378,7 +391,7 @@ export function buildBank(): GameMap {
           break;
         case 'G':
           rect(m, x, y, x, y, T.Grate);
-          m.restricted[i] = BANK[y][x - 1] === 'r' ? 1 : 0;
+          m.restricted[i] = BANK_ROWS[y][x - 1] === 'r' ? 1 : 0;
           break;
         case 'L':
           rect(m, x, y, x, y, T.Locked, 1.3, 11);
@@ -414,43 +427,19 @@ export function buildBank(): GameMap {
   return m;
 }
 
-// The jail: a huge parkour course. 34 platforms over a deep pit, from START to the golden trophy.
+// The jail: a parkour course. 10 platforms over a deep pit, from START to the golden trophy.
 // [x, y, width, depth, height, kind]: b block, k blinks on and off, s springy pad.
 export const COURSE: [number, number, number, number, number, 'b' | 'k' | 's'][] = [
   [10, 25, 2, 2, 0.4, 'b'], // 1
-  [13, 25, 1, 1, 0.7, 'b'],
-  [15, 26, 1, 1, 0.9, 'b'],
-  [17, 25, 2, 1, 0.6, 'b'],
-  [20, 25, 1, 1, 0.6, 'k'], // 5
-  [22, 24, 1, 1, 0.8, 'b'],
-  [24, 24, 1, 1, 0.3, 's'],
-  [26, 23, 2, 2, 2.2, 'b'],
-  [29, 23, 1, 1, 2.0, 'b'],
-  [31, 24, 1, 1, 1.6, 'b'], // 10
-  [33, 25, 3, 1, 1.0, 'b'],
-  [37, 25, 1, 1, 0.6, 'k'],
-  [37, 22, 1, 1, 0.9, 'b'],
-  [36, 19, 2, 1, 1.2, 'b'],
-  [37, 17, 1, 1, 0.5, 'k'], // 15
-  [36, 14, 1, 2, 0.8, 'b'],
-  [34, 13, 1, 1, 1.1, 'b'],
-  [31, 12, 2, 1, 1.4, 'b'],
-  [29, 11, 1, 1, 0.3, 's'],
-  [26, 10, 2, 2, 2.4, 'b'], // 20
-  [23, 11, 1, 1, 2.0, 'b'],
-  [21, 12, 1, 1, 1.6, 'k'],
-  [18, 12, 2, 1, 1.2, 'b'],
-  [16, 11, 1, 1, 1.4, 'b'],
-  [14, 12, 1, 1, 1.0, 'b'], // 25
-  [11, 12, 1, 3, 0.7, 'b'],
-  [8, 13, 1, 1, 0.5, 'k'],
-  [5, 12, 2, 2, 0.8, 'b'],
-  [5, 9, 1, 1, 1.1, 'b'],
-  [6, 7, 1, 1, 0.3, 's'], // 30
-  [8, 5, 2, 1, 2.2, 'b'],
-  [11, 4, 1, 1, 1.8, 'k'],
-  [14, 4, 1, 1, 1.4, 'b'],
-  [17, 2, 4, 3, 1.0, 'b'], // 34: the finish
+  [13, 24, 1, 1, 0.7, 'b'],
+  [14, 21, 1, 2, 0.9, 'b'],
+  [15, 19, 2, 1, 1.2, 'b'],
+  [17, 17, 1, 1, 0.6, 'k'], // 5
+  [17, 15, 1, 1, 0.3, 's'],
+  [17, 13, 2, 1, 2.2, 'b'],
+  [20, 11, 1, 1, 1.8, 'b'],
+  [21, 9, 1, 1, 1.4, 'k'],
+  [19, 5, 4, 3, 1.0, 'b'], // 10: the finish
 ];
 
 export function buildJail(): GameMap {
@@ -483,12 +472,14 @@ export function buildJail(): GameMap {
     m.courseLabels!.set(idx(m, x + cw - 1, y + cd - 1), n);
     if (kind === 'k') m.blinks!.push({ tiles, h: ch, phase: n * 0.7 });
   });
-  // the golden trophy waits at the end of platform 34
-  rect(m, 21, 3, 21, 3, T.Trophy, 1.3, 15);
+  // the golden trophy waits at the end of the last platform
+  const [fx, fy, fw, fd] = COURSE[COURSE.length - 1];
+  const ty = fy + Math.floor(fd / 2);
+  rect(m, fx + fw, ty, fx + fw, ty, T.Trophy, 1.3, 15);
   m.spawns.entry = [{ x: 4.5, y: 27.5 }];
   m.spawns.start = [{ x: 5.5, y: 25.5 }];
   m.labels.push({ x: 5, y: 24.5, z: 1.2, text: 'START', color: '#2e7d32' });
-  m.labels.push({ x: 19, y: 3, z: 2.6, text: 'FINISH', color: '#b8860b' });
+  m.labels.push({ x: fx + fw / 2, y: fy + 0.5, z: 2.6, text: 'FINISH', color: '#b8860b' });
   return m;
 }
 

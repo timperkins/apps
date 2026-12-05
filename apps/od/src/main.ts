@@ -2,7 +2,8 @@ import './style.css';
 import { Game, Input, SaveData } from './game';
 import { drawMinimap, render } from './draw';
 import { screenDirToWorld, copLevel } from './iso';
-import { BUY_PRICE, COP_GEAR_AT, COP_TANK_AT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
+import { BUY_PRICE, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
+import { COURSE } from './map';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import qrcode from 'qrcode-generator';
 import { CODE_LENGTH, GuestNet, HostNet, joinRoom, normalizeCode, openRoom } from './net';
@@ -395,7 +396,7 @@ function renderPhone() {
   const pane = document.querySelector<HTMLElement>(`[data-pane="${phoneTab}"]`)!;
   if (phoneTab === 'map') {
     drawMinimap($<HTMLCanvasElement>('minimap'), g, mapNear);
-    $('where').textContent = g.scene === g.bank ? "You're inside the Bank." : g.scene === g.jail ? "You're in the Jail. Jump across all 34 platforms!" : g.vehicle?.kind === 'ship' ? "You're sailing the ship!" : 'The red dot is you.';
+    $('where').textContent = g.scene === g.bank ? "You're inside the Bank." : g.scene === g.jail ? `You're in the Jail. Jump across all ${COURSE.length} platforms!` : g.vehicle?.kind === 'ship' ? "You're sailing the ship!" : 'The red dot is you.';
   } else if (phoneTab === 'outfits') {
     const ds = SHOP_ITEMS.filter((i) => i.kind === 'disguise');
     pane.innerHTML =
@@ -454,8 +455,8 @@ function renderPhone() {
       <p><b>Cops</b> get tired if they chase you too long. Every 10 minutes they get 25% tougher. At 4 stars the army shows up with Greniders, Heaters and Lazors. At 5 stars, tanks!</p>
       <p><b>Lose the cops</b> by staying out of sight, or change your disguise when nobody is looking.</p>
       <p><b>Stealers</b> (the bullies) hurt you and grab some of your money. If a cop sees it, they chase the stealer and send them to <b>jail</b>, and you get your money back. Knock one out yourself to get it back too.</p>
-      <p><b>Jailbreak:</b> finish the 34 platform course in the Jail and you break a stealer out. They follow you, fight stealers for you and distract the cops when they chase you.</p>
-      <p><b>Cop job:</b> use the Police Station door. Punch stealers for money. After 5 minutes of active work the cops say "Great job, you will be a great cop!" and give you a striped t-shirt, glasses and a hat. After 10 minutes you can work in a tank or the army, but stealers get 2x smarter and harder.</p>
+      <p><b>Jailbreak:</b> finish the ${COURSE.length} platform course in the Jail and you break a stealer out. They follow you, fight stealers for you and distract the cops when they chase you.</p>
+      <p><b>Cop job:</b> use the Police Station door. Punch stealers for money. Every stealer you take down counts: after ${RANK_LIKED} you get liked (stealers stop stealing from you and go after towns people instead), after ${RANK_SHIRT} you get a t-shirt, glasses and a hat, after ${RANK_SUIT} a cop suit, after ${RANK_ARMY} you can join the army or work in a tank (but stealers get 2x smarter and harder), and after ${RANK_SPY} you are a spy who robs banks (twice the parkour) without the guards noticing.</p>
     </div>`;
   }
 }
@@ -510,14 +511,19 @@ function copPane(g: Game): string {
   const c = g.cop;
   const mins = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   let html = `<p style="margin:12px 4px 6px;font-size:13px;opacity:.8"><b>Cop job</b> (Police Station door). ${
-    c.everCop ? `Active work: ${mins(c.active)} · ${c.catches} stealers caught.` : 'Punch stealers for money. Keep busy to earn cop gear.'
-  }</p>`;
+    c.everCop ? `Active work: ${mins(c.active)} · ${c.catches} stealers caught.` : 'Punch stealers for money.'
+  } Stealers taken down: ${c.busted}.</p>`;
+  const rank = (got: boolean, at: number, name: string, desc: string) =>
+    `<div class="row"><div class="name"><b>${got ? '✅' : '🔒'} ${name}</b><small>${got ? desc : `After ${at} stealers (${at - c.busted} to go). ${desc}`}</small></div></div>`;
+  html += rank(c.liked, RANK_LIKED, 'Liked', "Stealers don't steal from you. They steal from towns people instead, so stop them!");
   html += c.gear
-    ? `<div class="row"><div class="name"><b>Cop gear</b><small>Green and red striped t-shirt, navy green glasses and hat (no mask, for now)</small></div><button class="pill ${c.wearGear ? 'red' : 'green'}" data-cop="gear">${c.wearGear ? 'Take off' : 'Put on'}</button></div>`
-    : `<div class="row"><div class="name"><b>Cop gear</b><small>After ${mins(COP_GEAR_AT)} of active cop work</small></div></div>`;
+    ? `<div class="row"><div class="name"><b>${c.suit ? 'Cop suit' : 'Cop gear'}</b><small>${c.suit ? 'Shirt, hat, shorts and a badge' : 'T-shirt, navy green glasses and hat (no mask, for now)'}</small></div><button class="pill ${c.wearGear ? 'red' : 'green'}" data-cop="gear">${c.wearGear ? 'Take off' : 'Put on'}</button></div>`
+    : rank(false, RANK_SHIRT, 'T-shirt', 'A t-shirt, glasses and a hat (no mask, for now).');
+  if (c.gear) html += rank(c.suit, RANK_SUIT, 'Cop suit', 'Shirt, hat, shorts and a badge. Wear it with the button above.');
   html += c.tank
     ? `<div class="row"><div class="name"><b>Work in the ${c.ride === 'tank' ? 'tank' : 'army'}</b><small>${c.ride === 'tank' ? 'Get it at the Police Station. FIRE shoots nets.' : 'Army helmet and a net blaster (FIRE).'} Catches pay double.</small></div><button class="pill" data-cop="ride">Switch to ${c.ride === 'tank' ? 'army' : 'tank'}</button></div>`
-    : `<div class="row"><div class="name"><b>Tank or army</b><small>After ${mins(COP_TANK_AT)} of active cop work (stealers get 2x smarter then)</small></div></div>`;
+    : rank(false, RANK_ARMY, 'Army or tank', 'Stealers get 2x smarter then.');
+  html += rank(c.spy, RANK_SPY, 'Spy', 'Rob banks without the guards noticing. Twice the parkour, and lasers still ring the alarm.');
   return html;
 }
 
@@ -525,7 +531,7 @@ function copPane(g: Game): string {
 let lastMenu: Game['menu'] = null;
 let hudCache = '';
 function updateHud(g: Game) {
-  const key = [Math.floor(g.money), Math.round(g.player.hp), g.player.maxHp, g.wanted, copLevel(g.time), Math.floor(g.time), g.hint?.text, g.hint?.label, g.owned.has('flamer'), g.banners.map((b) => b.text).join('|'), !!g.overlay, g.cop.onDuty, Math.floor(g.cop.active), g.isWorking(), g.vehicle === g.copTank].join('/');
+  const key = [Math.floor(g.money), Math.round(g.player.hp), g.player.maxHp, g.wanted, copLevel(g.time), Math.floor(g.time), g.hint?.text, g.hint?.label, g.owned.has('flamer'), g.banners.map((b) => b.text).join('|'), !!g.overlay, g.cop.onDuty, Math.floor(g.cop.active), g.cop.busted, g.isWorking(), g.vehicle === g.copTank].join('/');
   if (key === hudCache) return;
   hudCache = key;
   $('money').textContent = `$${Math.floor(g.money).toLocaleString()}`;
@@ -533,9 +539,9 @@ function updateHud(g: Game) {
   $('stars').innerHTML = Array.from({ length: 5 }, (_, i) => `<span class="${i < g.wanted ? 'on' : ''}">★</span>`).join('');
   $('stars').classList.toggle('flash', g.wanted > 0);
   const c = g.cop;
-  const next = !c.gear ? COP_GEAR_AT : !c.tank ? COP_TANK_AT : 0;
+  const next = g.nextRank();
   $('level').textContent = c.onDuty
-    ? `👮 On duty${g.isWorking() ? '' : ' (idle!)'} · ${fmtTime(c.active)}${next ? ` / ${fmtTime(next)}` : ''} · ${c.catches} caught`
+    ? `👮 On duty${g.isWorking() ? '' : ' (idle!)'} · ${fmtTime(c.active)} · ${c.catches} caught${next ? ` · ${next.left} to ${next.name}` : ' · spy'}`
     : `Cop level ${copLevel(g.time)} · ${fmtTime(g.time)}`;
   $('banners').innerHTML = g.banners.map((b) => `<div class="banner" style="color:${b.color}">${b.text}</div>`).join('');
   const h = g.hint;

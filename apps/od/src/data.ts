@@ -51,11 +51,19 @@ export const COP_PAY = 40; // per stealer caught on the job
 export const COP_TANK_PAY = 80; // in the tank you get farther: double pay
 export const COP_SHIFT_PAY = 0.5; // $ per active second, paid when you clock out
 export const COP_ACTIVE_GRACE = 3; // seconds after you last did something that still count as working
-export const COP_GEAR_AT = 5 * 60; // t-shirt, glasses and hat (and you lose the mask, for now)
-export const COP_TANK_AT = 10 * 60; // work in a tank or in the army
+// Ranks from Tim's second page: count the stealers you take down (punch out, net or jail).
+export const RANK_LIKED = 9; // "8-10": you get liked, stealers stop stealing from you and go after towns people
+export const RANK_SHIRT = RANK_LIKED + 2; // "2 more": a normal t-shirt and the other stuff (glasses and hat)
+export const RANK_SUIT = RANK_SHIRT + 7; // "6-8 more": a cop suit (shirt, hat, shorts, badge)
+export const RANK_ARMY = RANK_SUIT + 11; // "10-12 more": you can join the army (or work in a tank)
+export const RANK_SPY = RANK_ARMY + 12; // "10-15 more": a spy who steals from banks (2x the parkour) without getting noticed
+export const TOWN_STEAL_MIN = 10; // what a stealer grabs from a towns person
+export const TOWN_STEAL_MAX = 40;
 export const SMART = 2; // "stealers will get 2x more smart and harder"
 
 export const BUDDY_NAMES = ['Lefty', 'Knuckles', 'Sneaky Sal', 'Big Mo', 'Dizzy', 'Rocco', 'Pinky', 'Slim'];
 export const BUDDY_LINES = ['I got your back!', 'Leave my friend alone!', 'Thanks for breaking me out!', 'Hands off!', 'Nobody steals from my pal!'];
 export const STOLE_LINES = ['Mine now!', 'Thanks for the cash!', 'Hehe, got it!', 'Ka-ching!'];
+export const TOWN_ROBBED_LINES = ['Hey! Thief!', 'My wallet!', 'Help! Stop them!', 'Officer, help!'];
+export const LIKED_LINES = ['Hey, it is you!', 'Thanks for keeping us safe!', 'You are the best!', 'Our hero!'];
 export const COP_NICE_LINES = ['Keep it up, rookie!', 'Not bad. Keep going!', 'Nice work out there!'];

@@ -520,7 +520,7 @@ export class GuestNet {
     // where are we?
     if (s.sc === 1) {
       if (g.scene !== g.bank || g.bankId !== s.bid) {
-        g.bank = { map: buildBank(), people: [], vehicles: [], shots: [], fx: [] };
+        g.bank = { map: buildBank(!!s.cp?.spy), people: [], vehicles: [], shots: [], fx: [] };
         g.bankId = s.bid;
         g.scene = g.bank;
         this.targets.clear();
