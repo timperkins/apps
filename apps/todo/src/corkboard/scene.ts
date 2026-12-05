@@ -197,42 +197,6 @@ function makePin(color: string): THREE.Group {
   return g;
 }
 
-/** What's being typed on a sheet: drawn straight onto its texture, caret and all. */
-interface EditText {
-  value: string;
-  caret: number;
-  placeholder: string;
-}
-
-/**
- * Draws typed text with a blinking caret, scrolled sideways so the caret stays in view. The real
- * <input> is invisible: drawing the text onto the paper keeps it on the right line however the
- * page and keyboard move.
- */
-function drawEditText(ctx: CanvasRenderingContext2D, edit: EditText, x: number, baseline: number, maxW: number, font: string, now: number) {
-  ctx.save();
-  ctx.font = font;
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
-  const before = ctx.measureText(edit.value.slice(0, edit.caret)).width;
-  const shift = Math.max(0, before - maxW + 6);
-  ctx.beginPath();
-  ctx.rect(x - 2, baseline - 40, maxW + 4, 54);
-  ctx.clip();
-  if (edit.value) {
-    ctx.fillStyle = INK;
-    ctx.fillText(edit.value, x - shift, baseline);
-  } else if (edit.placeholder) {
-    ctx.fillStyle = 'rgba(38,50,74,0.35)';
-    ctx.fillText(edit.placeholder, x, baseline);
-  }
-  if (Math.floor(now / 530) % 2 === 0) {
-    ctx.fillStyle = INK;
-    ctx.fillRect(x - shift + before + 1, baseline - 26, 2, 32);
-  }
-  ctx.restore();
-}
-
 const measureCtx = document.createElement('canvas').getContext('2d')!;
 const lineCache = new Map<string, string[]>();
 const textX = CARD.margin + 10;
@@ -304,7 +268,6 @@ class Card {
   drag: { item: Item; from: number; to: number; y: number; grab: number } | null = null;
   editingItemId: string | null = null;
   editingTitle = false;
-  edit: EditText | null = null;
 
   constructor(public id: string, index: number) {
     this.color = PASTELS[index % PASTELS.length];
@@ -428,7 +391,7 @@ class Card {
   }
 
   get animating() {
-    return this.checkAnims.size > 0 || this.drag !== null || this.edit !== null;
+    return this.checkAnims.size > 0 || this.drag !== null;
   }
 
   private bases() {
@@ -482,14 +445,6 @@ class Card {
       this.drawRow(ctx, this.drag.item, y, lines, now);
     }
     if (this.rowY.size > order.length * 2) this.rowY.clear();
-    if (this.edit) {
-      if (this.editingTitle) {
-        drawEditText(ctx, this.edit, 16, CARD.titleH - 14, w - 32, `700 ${CARD.titleSize}px ${HAND}`, now);
-      } else {
-        const top = layout.rows.find((r) => r.item.id === this.editingItemId)?.top ?? layout.end;
-        drawEditText(ctx, this.edit, textX, top + CARD.lineH - 11, w - textX - 14, `500 ${CARD.textSize}px ${HAND}`, now);
-      }
-    }
     this.frontTex.needsUpdate = true;
 
     // Back: the archive of completed items.
@@ -545,7 +500,7 @@ export class CorkboardScene {
   private cards = new Map<string, Card>();
   private news: { group: THREE.Group; key: string } = { group: new THREE.Group(), key: '' };
   private addCard = new THREE.Group();
-  private drawAddCard: (edit: EditText | null, now: number) => void = () => {};
+  private drawAddCard: (editing: boolean) => void = () => {};
   private signOut = new THREE.Group();
   private data: BoardData | null = null;
   private width = 0;
@@ -642,7 +597,6 @@ export class CorkboardScene {
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
     document.addEventListener('touchmove', this.onTouchMove, { passive: false });
-    document.addEventListener('touchend', this.onTouchEnd, { passive: false });
     document.addEventListener('visibilitychange', this.onVisibility);
     this.onResize();
     this.loop();
@@ -656,7 +610,6 @@ export class CorkboardScene {
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onCancel);
     document.removeEventListener('touchmove', this.onTouchMove);
-    document.removeEventListener('touchend', this.onTouchEnd);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const card of this.cards.values()) card.dispose();
     this.input.remove();
@@ -734,12 +687,10 @@ export class CorkboardScene {
       const base = canvas(w, h, DPR);
       drawCardBase(base.ctx, w, h, '#fbfaf4', 3, false);
       const tex = texture(c);
-      this.drawAddCard = (edit: EditText | null, now: number) => {
+      this.drawAddCard = (editing: boolean) => {
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(base.canvas, 0, 0, w, h);
-        if (edit) {
-          drawEditText(ctx, edit, 14, h / 2 + 12, w - 28, `600 28px ${HAND}`, now);
-        } else {
+        if (!editing) {
           ctx.fillStyle = 'rgba(52,54,62,0.6)';
           ctx.font = `600 30px ${HAND}`;
           ctx.textAlign = 'center';
@@ -748,7 +699,7 @@ export class CorkboardScene {
         }
         tex.needsUpdate = true;
       };
-      this.drawAddCard(null, 0);
+      this.drawAddCard(false);
       const mesh = new THREE.Mesh(paperGeometry(w, h, 4), paperMaterial(tex));
       mesh.receiveShadow = true;
       mesh.userData.part = 'addCard';
@@ -908,17 +859,7 @@ export class CorkboardScene {
       if (card.dirty || card.animating) card.draw(now);
     }
 
-    if (this.editing) {
-      this.positionInput();
-      const input = this.input;
-      const edit: EditText = {
-        value: input.value,
-        caret: input.selectionStart ?? input.value.length,
-        placeholder: this.editing.kind === 'newCard' ? 'Card title' : '',
-      };
-      if (this.editing.kind === 'newCard') this.drawAddCard(edit, now);
-      else this.editing.card.edit = edit;
-    }
+    if (this.editing) this.positionInput();
     if (this.dragCard) this.autoScroll();
     this.renderer.render(this.scene, this.camera);
   };
@@ -1027,24 +968,6 @@ export class CorkboardScene {
     }
   };
 
-  /** Set when a tap has just focused the input, until that touch's end event. */
-  private focusedByTap = false;
-
-  /**
-   * The input isn't under the finger, so the mouse events the browser synthesizes after a touch
-   * would move focus to the page and close the keyboard straight away. Cancelling the touchend
-   * that started an edit stops them.
-   */
-  private onTouchEnd = (e: TouchEvent) => {
-    if (this.focusedByTap) {
-      this.focusedByTap = false;
-      if (e.cancelable) e.preventDefault();
-      // Focus again inside the touchend itself, which iOS always treats as a user gesture for
-      // raising the keyboard.
-      if (this.editing) this.input.focus();
-    }
-  };
-
   private onTouchMove = (e: TouchEvent) => {
     if (this.dragCard) e.preventDefault();
   };
@@ -1084,49 +1007,74 @@ export class CorkboardScene {
     this.editing = editing;
     const input = this.input;
     input.value = editing.kind === 'edit' ? editing.item.text : editing.kind === 'title' ? editing.card.data.section.title : '';
-    input.placeholder = editing.kind === 'newCard' ? 'Card title' : editing.kind === 'new' ? '' : '';
+    input.placeholder = editing.kind === 'newCard' ? 'Card title' : '';
+    input.style.font = editing.kind === 'title' ? `700 ${CARD.titleSize}px ${HAND}` : editing.kind === 'newCard' ? `600 28px ${HAND}` : `500 ${CARD.textSize}px ${HAND}`;
+    // As tall as the area that was tapped, so the finger lifts over the field and the browser
+    // keeps it focused; the text sits on the same baseline as the written lines.
+    const [height, padTop] = editing.kind === 'title' ? [CARD.titleH, 12] : editing.kind === 'newCard' ? [74, 0] : [CARD.lineH, 0];
+    input.style.height = `${height}px`;
+    input.style.lineHeight = `${height - padTop}px`;
+    input.style.paddingTop = `${padTop}px`;
     input.style.display = 'block';
     if (editing.kind === 'edit') editing.card.editingItemId = editing.item.id;
     if (editing.kind === 'title') editing.card.editingTitle = true;
     if ('card' in editing) editing.card.dirty = true;
-    // The input sits on the line being edited, in the page like any form field, so iOS scrolls it
-    // into view above the keyboard by itself. Focus inside the tap so iOS raises the keyboard.
+    else this.drawAddCard(true);
+    // A regular text field over the line being edited, focused inside the tap: the browser and
+    // iOS handle the caret, the keyboard and scrolling it into view.
     this.positionInput();
     input.focus();
-    this.focusedByTap = true;
-    setTimeout(() => (this.focusedByTap = false), 500);
+  }
+
+  private readonly corner = new THREE.Vector3();
+
+  /** Where a point on a sheet appears, in page coordinates. */
+  private toPage(obj: THREE.Object3D, x: number, y: number) {
+    const v = obj.localToWorld(this.corner.set(x, -y, 0)).project(this.camera);
+    const vv = window.visualViewport;
+    return {
+      x: ((v.x + 1) / 2) * this.width + window.scrollX + (vv ? vv.offsetLeft : 0),
+      y: ((1 - v.y) / 2) * this.height + window.scrollY + (vv ? vv.offsetTop : 0),
+    };
   }
 
   /**
-   * Keeps the (invisible) input over the line being edited, in page coordinates, so the browser
-   * treats it like any other field: iOS scrolls it above the keyboard on focus.
+   * Keeps the input on the line being edited, matching the sheet's slight tilt and perspective.
+   * It lives in the page like any form field, so iOS scrolls it above the keyboard on focus.
    */
   private positionInput() {
     const ed = this.editing;
     if (!ed) return;
-    const s = this.input.style;
-    let left: number;
-    let top: number;
+    let obj: THREE.Object3D;
+    let x: number;
+    let y: number;
     let width: number;
     if (ed.kind === 'newCard') {
-      const g = this.addCard.position;
-      left = this.width / 2 + g.x + 14;
-      top = -g.y + 18;
+      obj = this.addCard;
+      x = 14;
+      y = 0;
       width = 182;
     } else {
       const card = ed.card;
-      const g = card.group.position;
-      const x = ed.kind === 'title' ? 16 : CARD.margin + 10;
-      left = this.width / 2 + g.x + x;
-      top = -g.y + (ed.kind === 'title' ? 8 : card.editTop(ed.kind === 'edit' ? ed.item.id : null) + 2);
+      obj = card.front;
+      x = ed.kind === 'title' ? 16 : CARD.margin + 10;
+      y = ed.kind === 'title' ? 0 : card.editTop(ed.kind === 'edit' ? ed.item.id : null);
       width = card.w - x - 14;
     }
-    const l = `${Math.round(left)}px`;
-    const t = `${Math.round(top)}px`;
+    const a = this.toPage(obj, x, y);
+    const b = this.toPage(obj, x + width, y);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const scale = len / width;
+    const s = this.input.style;
+    const l = `${a.x.toFixed(1)}px`;
+    const t = `${a.y.toFixed(1)}px`;
     const w = `${Math.round(width)}px`;
+    const tf = `rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)})`;
     if (s.left !== l) s.left = l;
     if (s.top !== t) s.top = t;
     if (s.width !== w) s.width = w;
+    if (s.transform !== tf) s.transform = tf;
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -1155,10 +1103,9 @@ export class CorkboardScene {
     if ('card' in ed) {
       ed.card.editingItemId = null;
       ed.card.editingTitle = false;
-      ed.card.edit = null;
       ed.card.dirty = true;
     } else {
-      this.drawAddCard(null, 0);
+      this.drawAddCard(false);
     }
     if (ed.kind === 'new') {
       if (text) this.actions.addItem(ed.card.data.section, text);
