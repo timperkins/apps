@@ -575,3 +575,16 @@ An original action roguelike (code, monsters, bosses, art and sounds all made fo
 ## O&D
 
 O&D is its own app (`apps/od`, at od.trom.dev, with its own 2-player mode and saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
+
+## Snatchlings
+
+A steal-things party game from Tim's handwritten page ("join with a QR code or online and you can steal things from other people"). Original game, names and art (creatures are drawn in code). Code in `src/games/snatchlings/`: creatures and the map in `data.ts`, rules in `sim.ts` (no DOM), computer players in `bots.ts`, drawing in `render.ts`, networking in `net.ts` (the Explorer host list + WebRTC, with `game: 'snatchlings'`).
+
+- **Parade:** goofy creatures walk along the carpet in the middle with a price tag. Walk up and press Grab to buy one; it goes on one of your 8 pedestals and earns cash every second. 19 creatures in 6 rarities (Common, Rare, Epic, Legendary, Mythic, Cosmic); Legendary and rarer ones are announced when they appear.
+- **Stealing:** walk into someone else's base, press Grab next to a creature and carry it home (you're slower while carrying). Get it inside your base and it's yours.
+- **Bonk** (F/Shift or the red button) stuns anyone nearby; a bonked thief drops the creature and it flies back home.
+- **Lock:** the 🔓 button in your base puts a laser across your door for 40 seconds (others can't get in or out), then it needs 20 seconds to recharge.
+- **Selling:** press Grab twice on one of your own creatures to sell it for half price (to make room).
+- **Joining:** Host game, then 📱 Invite shows a QR code (a link with `?snatch=<host id>`). Anyone anywhere can also join from Join online. Up to 6 bases: people plus 0-5 computer snatchers; a person joining a full game takes a computer player's base. The host's device runs the game.
+- Controls: WASD/arrows + E/Space (grab) + F/Shift (bonk); on phones, drag on the left half to move and use the buttons on the right.
+- Profiles get "Steals", "Thieves bonked" and "Best cash per second".

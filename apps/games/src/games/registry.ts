@@ -378,6 +378,21 @@ export const GAMES: GameEntry[] = [
     load: () => import('./tiny-kingdoms/index'),
   },
   {
+    id: 'snatchlings',
+    title: 'Snatchlings',
+    tagline: 'Buy goofy creatures off the parade, then sneak into friends\' bases and snatch theirs. Join by QR code or online.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#48a34f"/>
+      <rect y="30" width="120" height="22" fill="#7a2148"/><rect y="30" width="120" height="3" fill="#e8b33a"/><rect y="49" width="120" height="3" fill="#e8b33a"/>
+      <g transform="translate(26 40)"><ellipse rx="10" ry="12" fill="#ffe14d" stroke="#a08a20" stroke-width="1.5"/><circle cx="-4" cy="-3" r="3.2" fill="#fff"/><circle cx="4" cy="-3" r="3.2" fill="#fff"/><circle cx="-3.5" cy="-2" r="1.5"/><circle cx="4.5" cy="-2" r="1.5"/><path d="M-3 3q3 3 6 0" stroke="#3a1f1f" fill="none" stroke-width="1.2"/></g>
+      <g transform="translate(60 40)"><ellipse rx="12" ry="9" fill="#ff7f3f" stroke="#a0461a" stroke-width="1.5"/><path d="M-6 -7l-3 -6l5 4zM6 -7l3 -6l-5 4z" fill="#fff4d6"/><circle cx="-4" cy="-2" r="3.2" fill="#fff"/><circle cx="4" cy="-2" r="3.2" fill="#fff"/><circle cx="-4" cy="-1" r="1.5"/><circle cx="4" cy="-1" r="1.5"/></g>
+      <g transform="translate(94 66)"><circle r="9" fill="#3d8bff" stroke="#1b1b2a" stroke-width="2"/><rect x="-9" y="-4" width="18" height="4.5" fill="#1b1b2a"/><circle cx="-3" cy="-2" r="1.6" fill="#fff"/><circle cx="3" cy="-2" r="1.6" fill="#fff"/></g>
+      <g transform="translate(94 50) scale(.55)"><ellipse rx="10" ry="12" fill="#ffd23f" stroke="#a07000" stroke-width="2"/><path d="M-8 -10v-8l4 4l4 -7l4 7l4 -4v8z" fill="#ffd700"/></g>
+      <text x="60" y="18" font-size="14" font-weight="900" text-anchor="middle" fill="#ffd84a" stroke="#b0306a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif">SNATCHLINGS</text>
+    </svg>`,
+    load: () => import('./snatchlings/index'),
+  },
+  {
     id: 'steal',
     title: 'Steal!',
     tagline: 'A huge blocky world for up to 6: mine, craft, tame wolves and beat the others to steal their hearts.',

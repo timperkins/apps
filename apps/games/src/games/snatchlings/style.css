@@ -1,0 +1,63 @@
+.sn { position: fixed; inset: 0; background: #2b1640; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.sn button { font: inherit; cursor: pointer; }
+.sn [hidden] { display: none !important; }
+
+/* menu */
+.sn-menu { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 16px 40px; background: radial-gradient(circle at 50% 0%, #6b2a7a, #2b1640 70%); text-align: center; }
+.sn-menu h1 { margin: -6px 0 0; font-size: clamp(44px, 10vw, 84px); font-weight: 900; letter-spacing: 2px; color: #ffd84a; text-shadow: 0 5px 0 #b0306a, 0 10px 26px rgba(0,0,0,.5); }
+.sn-hero { width: min(560px, 94vw); height: auto; }
+.sn-tag { margin: 0; max-width: 520px; font-size: 17px; line-height: 1.35; }
+.sn-msg { margin: 0; padding: 8px 14px; border-radius: 10px; background: #ff5a5a; font-weight: 700; }
+.sn-back { position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; }
+.sn-row { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; }
+.sn-row input, .sn-row select { font: inherit; padding: 7px 10px; border-radius: 10px; border: 2px solid #b05cff; background: #1c0e2a; color: #fff; }
+.sn-name { width: 170px; }
+.sn-card { width: min(440px, 94vw); background: rgba(0,0,0,.28); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sn-card h2 { margin: 0; font-size: 20px; }
+.sn-small { margin: 0; font-size: 13px; opacity: .8; }
+.sn-btn { background: #3ccf6e; color: #10301c; border: 0; border-bottom: 4px solid #1f8a45; border-radius: 12px; padding: 9px 16px; font-weight: 900; }
+.sn-btn:hover { filter: brightness(1.08); }
+.sn-btn.big { font-size: 22px; padding: 13px; background: #ffd84a; color: #4a2a00; border-color: #c08a00; }
+.sn-btn.ghost { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(0,0,0,.3); }
+.sn-host { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(255,255,255,.08); padding: 8px 10px; border-radius: 12px; text-align: left; }
+.sn-how { width: min(440px, 94vw); text-align: left; background: rgba(0,0,0,.2); border-radius: 14px; padding: 10px 14px; }
+.sn-how summary { font-weight: 800; cursor: pointer; }
+.sn-how li { margin: 6px 0; line-height: 1.35; }
+
+/* play */
+.sn-play { position: absolute; inset: 0; touch-action: none; }
+.sn-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sn-hud { position: absolute; inset: 0; }
+.sn-cash { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; background: rgba(0,0,0,.5); border-radius: 14px; padding: 6px 14px; display: flex; flex-direction: column; pointer-events: none; }
+.sn-cash b { font-size: 26px; color: #7dff8f; text-shadow: 0 2px 0 #0a4a14; }
+.sn-cash span { font-size: 14px; font-weight: 700; opacity: .9; }
+.sn-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; display: flex; gap: 6px; }
+.sn-board { position: absolute; top: 60px; right: 10px; margin: 0; padding: 6px 10px; list-style: none; background: rgba(0,0,0,.45); border-radius: 12px; font-size: 13px; min-width: 160px; pointer-events: none; }
+.sn-board li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.sn-board li.me { font-weight: 900; }
+.sn-board i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.sn-board b { margin-left: auto; padding-left: 8px; color: #7dff8f; }
+.sn-toasts { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; width: min(520px, 70vw); }
+.sn-toast { background: rgba(0,0,0,.65); padding: 7px 14px; border-radius: 12px; font-weight: 800; font-size: 15px; text-align: center; animation: sn-pop .25s ease-out; }
+.sn-toast.good { background: rgba(30,140,60,.85); }
+.sn-toast.bad { background: rgba(200,40,50,.88); }
+.sn-toast.rare { background: linear-gradient(90deg, #b05cff, #ff3d6e, #ffb020); }
+@keyframes sn-pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.sn-hint { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); padding: 6px 14px; border-radius: 12px; font-weight: 800; pointer-events: none; white-space: nowrap; }
+.sn-buttons { position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 10px; }
+.sn-act { width: 96px; height: 96px; border-radius: 50%; border: 4px solid rgba(0,0,0,.35); font-weight: 900; font-size: 15px; color: #fff; background: rgba(90,90,110,.75); touch-action: none; line-height: 1.1; padding: 4px; }
+.sn-act.grab.lit { background: #ffb020; color: #3a2000; box-shadow: 0 0 18px #ffd84a; }
+.sn-act.bonk { width: 74px; height: 74px; background: #e0323c; }
+.sn-act.bonk.cool { opacity: .45; }
+.sn-stick { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); border: 3px solid rgba(255,255,255,.3); display: none; pointer-events: none; }
+.sn-stick.on { display: block; }
+.sn-knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
+@media (hover: hover) and (pointer: fine) { .sn-buttons { opacity: .8; } }
+.sn-modal { position: absolute; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; }
+.sn-sheet { background: #fff; color: #222; border-radius: 18px; padding: 18px; width: min(340px, 92vw); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sn-sheet h2 { margin: 0; }
+.sn-sheet p { margin: 0; font-size: 14px; }
+.sn-qr { width: 240px; height: 240px; }
+.sn-link { width: 100%; font: inherit; font-size: 12px; padding: 6px; border-radius: 8px; border: 1px solid #ccc; }
+.sn-row2 { display: flex; gap: 8px; }
+.sn-sheet .sn-btn.ghost { color: #333; background: #eee; }
