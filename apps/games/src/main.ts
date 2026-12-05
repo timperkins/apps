@@ -53,9 +53,8 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
-/** Tim's page: a visible O-coins counter before choosing a game. O-coins are earned in Booty Man. */
-const ocoinsPill = () => `<a class="hub-ocoins" href="#booty-man" title="${OCOIN_NAME} are earned in Booty Man. Spend them on special buffs there.">
-  ${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}<span>Get more in Booty Man ›</span></a>`;
+/** Tim's page: a visible O-coins counter before choosing a game. A later page says O-coins should not come from Booty Man. */
+const ocoinsPill = () => `<span class="hub-ocoins" title="${OCOIN_NAME}">${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}</span>`;
 
 const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-q="${(g.title + ' ' + g.tagline).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>

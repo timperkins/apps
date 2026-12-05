@@ -1,20 +1,11 @@
-// Cartoon sprites for Cookies! Cookies!, drawn with canvas paths: thick dark outlines, round shapes, bright colors.
+// Sprites for Cookies! Cookies!, drawn with canvas paths: thick dark outlines, round shapes, bright colors.
+// The cookies themselves are realistic (Tim's page: "WAY more realistic"), painted in real-cookie.ts.
 // Every sprite is drawn standing on (x, y), its foot point on the floor of a box, and `s` tall-ish.
 import type { Kind } from './data';
+import { realCookie } from './real-cookie';
 
 type C = CanvasRenderingContext2D;
 export const OUTLINE = '#3b2314';
-
-const CHIPS: [number, number, number][] = [
-  [-0.42, -0.25, 0.13],
-  [0.1, -0.5, 0.11],
-  [0.45, -0.05, 0.12],
-  [-0.1, 0.12, 0.1],
-  [0.2, 0.48, 0.12],
-  [-0.48, 0.38, 0.1],
-  [-0.12, -0.12, 0.07],
-  [0.55, -0.45, 0.07],
-];
 
 function line(c: C, s: number) {
   c.strokeStyle = OUTLINE;
@@ -35,32 +26,9 @@ function shadow(c: C, x: number, y: number, w: number) {
   c.fill();
 }
 
-/** A round cookie. `flat` squashes it into an ellipse (lying on the floor). */
-export function cookie(c: C, x: number, y: number, r: number, flat = 1, rot = 0, lw = 0.12) {
-  c.save();
-  c.translate(x, y);
-  c.scale(1, flat);
-  c.rotate(rot);
-  c.fillStyle = '#d98f3e';
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#f0b562';
-  c.beginPath();
-  c.arc(-r * 0.08, -r * 0.1, r * 0.82, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#5a3216';
-  for (const [cx, cy, cr] of CHIPS) {
-    c.beginPath();
-    c.ellipse(cx * r, cy * r, cr * r * 1.15, cr * r, cx * 2, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.strokeStyle = OUTLINE;
-  c.lineWidth = Math.max(1, r * lw);
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  c.stroke();
-  c.restore();
+/** A round cookie (now a realistic baked one, see real-cookie.ts). `flat` squashes it into an ellipse (lying on the floor). */
+export function cookie(c: C, x: number, y: number, r: number, flat = 1, rot = 0, _lw = 0.12, variant = 0) {
+  realCookie(c, x, y, r, flat, rot, variant);
 }
 
 /** The big cartoon hand with its pointer finger out, pointing down (angle 0). Fingertip at (x, y). */
