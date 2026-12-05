@@ -2,7 +2,7 @@
 import './style.css';
 import { ENTITIES, footprint, ITEMS, RECIPE_BY_ID, useRules, type ItemId } from './data';
 import { isMuted, setMuted, sfx } from './audio';
-import { Renderer, type Ghost, type Overlay } from './render';
+import { GAME_ZOOM, Renderer, type Ghost, type Overlay } from './render';
 import { Game, TPS, type Dir, type Entity } from './sim';
 import { helpHtml, itemTip, panelAction, recipeTip, renderHotbar, renderPanel, renderQueue, renderResearchMini, type UIState } from './ui';
 import { RES_NAME, WORLD } from './world';
@@ -275,6 +275,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     act = guest ? guest.actions() : localActions(() => game);
     ui.act = act;
     mode = 'game';
+    renderer.zoom = GAME_ZOOM; // the title scenes zoom in closer
     titleEl.hidden = true;
     hud.hidden = false;
     winEl.hidden = true;

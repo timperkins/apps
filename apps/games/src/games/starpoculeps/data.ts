@@ -56,6 +56,24 @@ export const CLICK_UPS: ClickUp[] = [
   { id: 'c8', name: 'Big Bang Button', about: 'Each tap also gives 5% more of your $ per second.', cost: 2e12, taps: 4000, pct: 0.05 },
 ];
 
+/** Owen's page: comet upgrades. They show once you've caught enough comets. */
+export interface CometUp {
+  id: string;
+  name: string;
+  about: string;
+  icon: string;
+  cost: number;
+  /** Shows in the shop after this many comets caught. */
+  comets: number;
+}
+
+export const COMET_UPS: CometUp[] = [
+  { id: 'lucky', name: 'Lucky Star', about: 'Comets come 20% more often.', icon: '🌟', cost: 5000, comets: 1 },
+  { id: 'autoclick', name: 'Auto Click', about: 'Comets get caught for you automatically.', icon: '🤖', cost: 75000, comets: 3 },
+];
+/** Lucky Star: comets come this many times as often. */
+export const LUCKY_RATE = 1.2;
+
 export interface Sector {
   name: string;
   /** Price to fly there. Each sector you reach doubles everything you make. */
@@ -94,7 +112,7 @@ export const ROCK_HP = 15;
 export const BREAK_BONUS = 10;
 
 /** Money while you're away: this share of your rate, for up to this long. */
-export const AWAY_SHARE = 0.5;
+export const AWAY_SHARE = 2 / 3;
 export const AWAY_MAX = 8 * 3600;
 
 const BIG: [number, string][] = [

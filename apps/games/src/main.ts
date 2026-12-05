@@ -3,6 +3,7 @@ import './launcher/launcher.css';
 import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
 import { GAMES } from './games/registry';
+import { MORE_LABEL, ROWS } from './launcher/rows';
 import type { GameEntry } from './games/types';
 import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
@@ -64,6 +65,46 @@ const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-id="${g.id}
   <div class="card-stars">${starsHtml(g.id)}</div>
   <span class="play">Play</span>
 </a>`;
+
+/** Owen's pages: games in labeled rows by kind, each a grid of tiles (two tall when there are lots) that scrolls sideways with an arrow. Shuffled inside each row. */
+function rowsHtml() {
+  const byId = new Map(GAMES.map((g) => [g.id, g]));
+  const listed = new Set(ROWS.flatMap((r) => r.ids));
+  const rows = ROWS.map((r) => ({ label: r.label, games: r.ids.map((id) => byId.get(id)).filter((g): g is GameEntry => !!g) }));
+  rows.push({ label: MORE_LABEL, games: GAMES.filter((g) => !listed.has(g.id)) });
+  return rows.filter((r) => r.games.length).map((r) => `<section class="hub-cat">
+    <h3>${r.label}</h3>
+    <div class="hub-cat-wrap">
+      <button class="hub-cat-arrow left" data-scroll="-1" aria-label="Scroll left" hidden>‹</button>
+      <div class="cards hub-cat-cards${r.games.length > 6 ? ' tall' : ''}">${shuffle(r.games).map(card).join('')}</div>
+      <button class="hub-cat-arrow right" data-scroll="1" aria-label="Scroll right">›</button>
+    </div>
+  </section>`).join('');
+}
+
+/** Shows each row's arrows only when there's more to see that way. */
+function wireRows(board: HTMLElement) {
+  const update = (strip: HTMLElement) => {
+    const wrap = strip.parentElement!;
+    const max = strip.scrollWidth - strip.clientWidth;
+    wrap.querySelector<HTMLElement>('.left')!.hidden = strip.scrollLeft <= 4;
+    wrap.querySelector<HTMLElement>('.right')!.hidden = strip.scrollLeft >= max - 4;
+  };
+  const strips = [...board.querySelectorAll<HTMLElement>('.hub-cat-cards')];
+  strips.forEach((s) => {
+    s.addEventListener('scroll', () => update(s), { passive: true });
+    update(s);
+  });
+  board.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-scroll]');
+    if (!b) return;
+    const strip = b.parentElement!.querySelector<HTMLElement>('.hub-cat-cards')!;
+    strip.scrollBy({ left: Number(b.dataset.scroll) * strip.clientWidth * 0.85, behavior: 'smooth' });
+  });
+  const ro = new ResizeObserver(() => strips.forEach(update));
+  strips.forEach((s) => ro.observe(s));
+  return () => strips.forEach(update);
+}
 
 // ---------- Tim's page: game count, plays, ratings and search suggestions ----------
 
@@ -145,7 +186,7 @@ function wireSuggestions(board: HTMLElement, search: HTMLInputElement) {
 function launcher() {
   document.title = 'Games by Owen';
   const board = cabinScreen();
-  // No set order: the games come out shuffled every time, three to a row.
+  // Rows by kind (Owen's page); inside each row the games come out shuffled every time.
   board.innerHTML = `
     <div class="hub-top">${ocoinsPill()}<span class="hub-top-me">${topBar()}</span></div>
     <h1>Games by Owen</h1>
@@ -158,7 +199,7 @@ function launcher() {
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
     <p class="hub-count">${gameCount()} games</p>
-    <div class="cards">${shuffle(GAMES).map(card).join('')}</div>
+    <div class="hub-rows">${rowsHtml()}</div>
     <p class="hub-none" hidden>No games match that.</p>`;
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
   search.addEventListener('input', () => {
@@ -169,8 +210,13 @@ function launcher() {
       c.hidden = !hit;
       if (hit) shown++;
     });
+    board.querySelectorAll<HTMLElement>('.hub-cat').forEach((r) => {
+      r.hidden = !r.querySelector('.card:not([hidden])');
+    });
     board.querySelector<HTMLElement>('.hub-none')!.hidden = shown > 0;
+    updateRows();
   });
+  const updateRows = wireRows(board);
   wireSuggestions(board, search);
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
   // Tapping a star rates the game (the stars sit inside the card's link, so stop it from opening the game).
