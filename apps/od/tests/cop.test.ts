@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, IDLE, makePerson } from '../src/game';
+import { ROAD_BASES } from '../src/map';
 import { COP_GEAR_AT, COP_PAY, COP_TANK_AT } from '../src/data';
 
 const step = (g: Game, sec: number, input = IDLE) => {
@@ -19,13 +20,20 @@ describe('stealers and cops', () => {
     quiet(g);
     g.money = 500;
     const pl = g.player;
+    // out in the open, in the middle of a road crossing
+    pl.x = ROAD_BASES[3] + 1;
+    pl.y = ROAD_BASES[3] + 1;
     const bully = makePerson('bully', pl.x + 0.5, pl.y);
     const cop = makePerson('cop', pl.x + 3, pl.y);
     g.city.people.push(bully, cop);
     const jailed = g.jailed;
-    step(g, 1.5);
-    expect(g.money).toBeLessThan(500); // the stealer grabbed some
-    expect(cop.perp).toBe(bully);
+    let lowest = g.money;
+    for (let i = 0; i < 3 * 60 && !cop.perp; i++) {
+      g.update(1 / 60, IDLE);
+      lowest = Math.min(lowest, g.money);
+    }
+    expect(lowest).toBeLessThan(500); // the stealer grabbed some
+    expect(cop.perp).toBe(bully); // and the cop saw it
     step(g, 10);
     expect(bully.gone).toBe(true);
     expect(g.jailed).toBe(jailed + 1);

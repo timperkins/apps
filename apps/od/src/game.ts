@@ -2401,9 +2401,10 @@ export class Game {
           p.flee -= dt;
           away(pl.x, pl.y);
           speed = p.kind === 'bully' && this.smart ? 4.2 : 3;
-          // a stealer with your money keeps running until they're out of sight
+          // a stealer with your money keeps running until they're out of sight (and no cop is right behind them)
           if (p.flee <= 0 && p.stolen > 0) {
-            if (dP > 12) {
+            const chased = this.scene.people.some((c) => c.perp === p && c.kind === 'cop' && dist(c, p) < 10);
+            if (dP > 12 && !chased) {
               p.gone = true;
               this.banner(`A stealer got away with $${p.stolen}.`, '#ffab91');
             } else p.flee = 1.5;
@@ -2439,7 +2440,7 @@ export class Game {
           const t = p.perp;
           p.perpT += dt;
           if (t.gone || p.perpT > 25) p.perp = null;
-          else if (t.ko > 0 || dist(p, t) < 0.9) {
+          else if (t.ko > 0 || dist(p, t) < 1.1) {
             this.say(p, 'Got you! Off to jail.');
             this.jailPerson(t, false);
             p.perp = null;
@@ -2447,7 +2448,7 @@ export class Game {
             break;
           } else {
             toward(t.x, t.y);
-            if (p.perpT > 15) speed *= 0.6;
+            speed *= 1.35; // cops sprint after a thief
             if (p.sayCd <= 0) {
               this.say(p, pick(['Stop, thief!', 'Freeze!', 'Come back with that money!']));
               p.sayCd = 5;
