@@ -492,36 +492,30 @@ body.corkboard {
   width: 100%;
 }
 
-/* The real text field: invisible, placed over the line being edited like any form field, so iOS
-   scrolls it into view above the keyboard. The scene draws the typed text onto the card. */
+/* A regular text field, borderless, sitting on the line being edited. */
 .cork-input {
   position: absolute;
   height: 40px;
-  font-size: 27px;
   z-index: 2;
   margin: 0;
   padding: 0;
   border: none;
+  border-radius: 0;
   outline: none;
   background: transparent;
-  /* Invisible: the scene draws the typed text and caret onto the card itself. Hide it with a
-     transparent colour, never with opacity: iOS treats a field below 1% opacity as hidden and
-     then won't scroll it above the keyboard (WebKit's isTransparentRespectingParentFrames). */
-  color: transparent;
-  caret-color: transparent;
-  -webkit-text-fill-color: transparent;
-  font-family: "Caveat", cursive;
-  font-weight: 500;
+  color: #26324a;
+  caret-color: #26324a;
+  font-size: 27px;
+  line-height: 40px;
+  transform-origin: 0 0;
+  -webkit-appearance: none;
+  appearance: none;
   -webkit-user-select: text;
   user-select: text;
 }
 
-.cork-input::selection {
-  background: transparent;
-}
-
 .cork-input::placeholder {
-  color: transparent;
+  color: rgb(38 50 74 / 0.35);
 }
 
 /* A note under the sign-in scrap, e.g. why this account can't see the list. */
