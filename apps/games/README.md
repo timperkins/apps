@@ -600,3 +600,13 @@ A steal-things party game from Tim's handwritten page ("join with a QR code or o
 - **Joining:** Host game, then 📱 Invite shows a QR code (a link with `?snatch=<host id>`). Anyone anywhere can also join from Join online. Up to 6 bases: people plus 0-5 computer snatchers; a person joining a full game takes a computer player's base. The host's device runs the game.
 - Controls: WASD/arrows + E/Space (grab) + F/Shift (bonk); on phones, drag on the left half to move and use the buttons on the right.
 - Profiles get "Steals", "Thieves bonked" and "Best cash per second".
+
+## Five more games (Tim's handwritten page: "make 5 more games, not like cookie clicker")
+
+Five new genres the hub didn't have yet. All original code and art, drawn in code, with sounds made by Web Audio. Each saves to localStorage and records profile stats.
+
+- **Gem Grotto** (`src/games/gem-grotto/`): match-3. Swap gems to line up 3 or more. Lines of 4 make Blasters (clear a row or column), L and T shapes make Bombs, 5 in a row makes a Prism (clears a whole colour). 24 levels with move limits, score goals, ice to crack and gems to collect; 1–3 stars per level. Save: `gem-grotto-save-v1`.
+- **Beat Bop** (`src/games/beat-bop/`): 4-lane rhythm game. Hit D F J K, the arrow keys or tap the lanes as notes land. 5 songs are composed live with Web Audio, and the notes come from each song's melody so they always fit the music. Easy, Normal and Hard; Perfect/Great/Good timing, combos, a groove meter (you can't fail on Easy) and S–D grades. Best scores: `beat-bop-best-v1`.
+- **Brick Blitz** (`src/games/brick-blitz/`): brick breaker. 12 levels with tough bricks, steel bricks and TNT. Power-ups: Wide, Multi-ball, Laser, Slow, Sticky, Fireball and extra lives. Save: `brick-blitz-save-v1`.
+- **Box Bunny** (`src/games/box-bunny/`): box-pushing puzzle. Push every carrot crate onto a basket; you can push but never pull. 15 levels (in `levels.ts`), each checked with a solver, and `par` is the fewest moves possible. Undo (Z), restart (R), swipe or a d-pad on phones. Save: `box-bunny-save-v1`.
+- **Waddle Road** (`src/games/waddle-road/`): endless lane-crossing hopper. A duckling hops across roads, rivers (logs and lily pads) and train tracks. The camera slowly creeps forward and a hawk takes ducks that fall behind. Bread crumbs buy 6 hats. Save: `waddle-road-save-v1`.
