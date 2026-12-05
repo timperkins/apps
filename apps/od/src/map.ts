@@ -290,6 +290,7 @@ function fillBlock(m: GameMap, kind: string, x0: number, y0: number, x1: number,
       rect(m, x0, y0, x1, y1, T.Plaza);
       rect(m, x0 + 1, y0, x1 - 1, y0 + 4, T.Building, 2, 6);
       m.labels.push({ x: x0 + 4, y: y0 + 2, z: 3, text: 'POLICE', color: '#1f4fa0' });
+      addDoor(m, x0 + 4, y0 + 5, 'police');
       m.spawns.police.push({ x: x0 + 4, y: y0 + 6 });
       return;
     case 'bank':

@@ -556,3 +556,7 @@ An original action roguelike (code, monsters, bosses, art and sounds all made fo
 - Keys: WASD move, mouse aim, click/hold attack, Space dash, right click or Q special, F potion, E use, P pause. On phones: drag on the left to move, hold ⚔️ to attack (it aims by itself), plus dash, special, potion and USE buttons.
 - Deepest floor in localStorage (`doomvault-best`); profiles get "Deepest floor", "Runs", "Wins", "Bosses beaten" and "Monsters beaten".
 
+
+## O&D
+
+O&D is its own app (`apps/od`, at od.trom.dev, with its own 2-player mode and saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
