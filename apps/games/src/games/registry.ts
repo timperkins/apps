@@ -970,4 +970,21 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./doomvault/index'),
   },
+  {
+    id: 'o-and-d',
+    title: 'O&D',
+    tagline: 'Stealers want your money! Cops jail the ones who hurt you. Break a buddy out of jail, or work as a cop up to a tank.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#7cc35a"/>
+      <rect y="44" width="120" height="18" fill="#5b5d66"/><path d="M4 53h12M28 53h12M52 53h12M76 53h12M100 53h12" stroke="#e8d36a" stroke-width="2"/>
+      <rect x="70" y="6" width="44" height="30" fill="#2d4f8f"/><rect x="70" y="26" width="44" height="12" fill="#dfe8f7"/><rect x="88" y="29" width="8" height="9" fill="#5a3a1e"/>
+      <rect x="74" y="12" width="36" height="9" fill="#1a3a7a"/><text x="92" y="19" font-size="6.5" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif">POLICE</text>
+      <circle cx="92" cy="7" r="2.5" fill="#ff3a4a"/>
+      <g transform="translate(30 60)"><ellipse cy="6" rx="8" ry="3" fill="rgba(0,0,0,.2)"/><rect x="-4" y="-2" width="3.5" height="8" fill="#22222a"/><rect x=".5" y="-2" width="3.5" height="8" fill="#22222a"/><rect x="-6" y="-13" width="12" height="11" rx="3" fill="#3a3a44"/><circle cy="-18" r="6" fill="#f1c9a0"/><path d="M-6.3 -19a6.3 6.3 0 0 1 12.6 0z" fill="#222"/><rect x="-6" y="-19" width="12" height="3" fill="#111"/><circle cx="9" cy="-4" r="4.5" fill="#c9a56a"/><text x="9" y="-2" font-size="6" font-weight="900" text-anchor="middle" fill="#2a7a2a" font-family="sans-serif">$</text></g>
+      <g transform="translate(56 58)"><ellipse cy="6" rx="8" ry="3" fill="rgba(0,0,0,.2)"/><rect x="-4" y="-2" width="3.5" height="8" fill="#1d2f5a"/><rect x=".5" y="-2" width="3.5" height="8" fill="#1d2f5a"/><rect x="-6" y="-13" width="12" height="11" rx="3" fill="#2d4f9f"/><path d="M-2 -10l1 2 2 .2-1.5 1.3.5 2-2-1-2 1 .5-2-1.5-1.3 2-.2z" fill="#ffd23a"/><circle cy="-18" r="6" fill="#f1c9a0"/><ellipse cy="-23" rx="7" ry="3" fill="#1d2f5a"/><rect x="-5" y="-27" width="10" height="4" fill="#1d2f5a"/><path d="M-2.5 -15q2.5 2 5 0" stroke="#6a2a1a" fill="none"/></g>
+      <g transform="translate(14 22)"><rect x="-6" y="-12" width="12" height="11" rx="3" fill="#d93a32"/><rect x="-6" y="-9.5" width="12" height="2.2" fill="#3aa14a"/><rect x="-6" y="-5" width="12" height="2.2" fill="#3aa14a"/><circle cy="-17" r="6" fill="#f1c9a0"/><rect x="-6" y="-24" width="12" height="5" fill="#2a4a3e"/><rect x="-5" y="-18.5" width="4" height="3" fill="#1f3a2e"/><rect x="1" y="-18.5" width="4" height="3" fill="#1f3a2e"/></g>
+      <text x="40" y="30" font-size="22" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#1a2a5a" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1">O&amp;D</text>
+    </svg>`,
+    load: () => import('./o-and-d/index'),
+  },
 ];

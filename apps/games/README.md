@@ -546,3 +546,14 @@ An original action roguelike (code, monsters, bosses, art and sounds all made fo
 - Keys: WASD move, mouse aim, click/hold attack, Space dash, right click or Q special, F potion, E use, P pause. On phones: drag on the left to move, hold ⚔️ to attack (it aims by itself), plus dash, special, potion and USE buttons.
 - Deepest floor in localStorage (`doomvault-best`); profiles get "Deepest floor", "Runs", "Wins", "Bosses beaten" and "Monsters beaten".
 
+
+## O&D
+
+A top-down town game from Tim's handwritten page (original code and art, all drawn in code). Code in `src/games/o-and-d/`: numbers in `data.ts`, the town map in `world.ts`, the rules in `sim.ts` (no DOM, so it can be stepped headless) and the drawing in `render.ts`.
+
+- **Stealers** wander the town. When you have money they sneak up, hurt you (one heart) and grab 15% of your money (at least $5, at most $60), then run for the edge of the map. If they get there, the money is gone.
+- **Cops** patrol. If a cop is close enough to see a stealer hurt you, they chase that stealer and send them to **jail**, and you get your money back. Cops also go after stealers they see running off with money.
+- **Breakout course** (the fenced yard under the jail): press E at the gate, then touch the 6 flags in order in 45 seconds without getting caught in a searchlight. You break someone out of jail and they follow you and help: they tackle stealers who sneak up on you, get your money back, and pick up coins. But the cops chase you for 25 seconds. If they catch you, you pay a fine and your buddy goes back to jail. Getting a cop job at the station while they're chasing you ends the chase.
+- **Cop job** at the Police Station (E at the door). Catch stealers with Space (Grab on phones) for $25 each ($50 on the Far Side), and get shift pay when you clock out. Time only counts while you're actually working (moving or catching). The more steadily you work, the nicer the cops get: "Keep working or else!" turns into "Great job, you will be a great cop!", and they slowly start smiling when you walk near.
+- **Rewards for active cop work**: 5 minutes, a regular t-shirt (green and red stripes); 10 minutes, navy green patterned glasses and hat, and you can wear the mask (M); 15 minutes, you can work in a **tank** (T, Space fires nets). After that the stealers get 2x more smart and harder (they see you from twice as far, sneak round behind you, dodge nets and take 2 hits, and there are twice as many), and the gate opens to the Far Side, so you get farther.
+- Saves in `o-and-d-save-v1`. Profiles get "Stealers caught", "Most money" and "Cop minutes".
