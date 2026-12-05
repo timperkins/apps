@@ -1089,4 +1089,102 @@ export const GAMES: GameEntry[] = [
     </svg>`,
     load: () => import('./catch-it/index'),
   },
+  {
+    id: 'gem-grotto',
+    title: 'Gem Grotto',
+    tagline: 'Swap glittering gems to make rows of 3. Build Blasters, Bombs and Prisms, crack the ice and beat 24 cave levels.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><radialGradient id="ggbg" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#6b3fb8"/><stop offset="1" stop-color="#160c38"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#ggbg)"/>
+      <rect x="22" y="18" width="76" height="58" rx="6" fill="rgba(0,0,0,.35)"/>
+      <circle cx="35" cy="31" r="7" fill="#ff4d6d" stroke="#a3122f" stroke-width="1.4"/>
+      <path d="M54 24l8 14h-16z" fill="#ffb02e" stroke="#a8620a" stroke-width="1.4"/>
+      <path d="M73 24l7 7-7 7-7-7z" fill="#3fa9ff" stroke="#145fa8" stroke-width="1.4"/>
+      <path d="M86 26h6l3 3v5l-3 3h-6l-3-3v-5z" fill="#3ddc84" stroke="#14874a" stroke-width="1.4"/>
+      <path d="M35 44l6 3.5v7l-6 3.5-6-3.5v-7z" fill="#b26bff" stroke="#6a24b8" stroke-width="1.4"/>
+      <path d="M54 44l7 7-7 7-7-7z" fill="#3fa9ff" stroke="#145fa8" stroke-width="1.4"/>
+      <circle cx="73" cy="51" r="7" fill="#ff4d6d" stroke="#a3122f" stroke-width="1.4"/><rect x="66" y="49" width="14" height="2" fill="#fff"/><rect x="66" y="53" width="14" height="2" fill="#fff"/>
+      <circle cx="89" cy="51" r="7" fill="#ff4d6d" stroke="#a3122f" stroke-width="1.4"/>
+      <circle cx="35" cy="68" r="6" fill="#ff4d6d" stroke="#a3122f" stroke-width="1.4"/>
+      <path d="M54 61l2 4.4 4.8.6-3.5 3.3.9 4.7-4.2-2.4-4.2 2.4.9-4.7-3.5-3.3 4.8-.6z" fill="#f2f2f2" stroke="#8c95a8" stroke-width="1.2"/>
+      <path d="M73 62l6 10h-12z" fill="#ffb02e" stroke="#a8620a" stroke-width="1.4"/>
+      <circle cx="89" cy="68" r="6" fill="#fff" opacity=".9"/><circle cx="89" cy="68" r="4" fill="#ff7ad9"/>
+      <g fill="#fff"><path d="M14 30l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/><path d="M106 60l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>
+    </svg>`,
+    load: () => import('./gem-grotto/index'),
+  },
+  {
+    id: 'beat-bop',
+    title: 'Beat Bop',
+    tagline: 'A rhythm game: hit the notes as they land on the beat. 5 songs made of real music, 3 difficulties and a dancing speaker buddy.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#1a0b3a"/>
+      <g fill="none" stroke="#b26bff" stroke-width="1.5" opacity=".5"><circle cx="60" cy="30" r="22"/><circle cx="60" cy="30" r="36"/></g>
+      <rect x="30" y="0" width="60" height="80" fill="rgba(8,4,24,.7)"/>
+      <g opacity=".25"><rect x="31" y="0" width="13" height="66" fill="#ff5fa2"/><rect x="46" y="0" width="13" height="66" fill="#ffcf3a"/><rect x="61" y="0" width="13" height="66" fill="#3ce0a0"/><rect x="76" y="0" width="13" height="66" fill="#4fb4ff"/></g>
+      <rect x="30" y="64" width="60" height="2.5" fill="#fff"/>
+      <g stroke-width="2" fill="none"><circle cx="37.5" cy="65" r="5" stroke="#ff5fa2"/><circle cx="52.5" cy="65" r="5" stroke="#ffcf3a"/><circle cx="67.5" cy="65" r="5" stroke="#3ce0a0"/><circle cx="82.5" cy="65" r="5" stroke="#4fb4ff"/></g>
+      <rect x="32" y="50" width="11" height="5" rx="2.5" fill="#ff5fa2"/><rect x="62" y="36" width="11" height="5" rx="2.5" fill="#3ce0a0"/><rect x="47" y="22" width="11" height="5" rx="2.5" fill="#ffcf3a"/><rect x="77" y="10" width="11" height="5" rx="2.5" fill="#4fb4ff"/>
+      <circle cx="67.5" cy="65" r="9" fill="none" stroke="#3ce0a0" stroke-width="1.5" opacity=".6"/>
+      <g transform="translate(104 48)"><rect x="-11" y="-11" width="22" height="22" rx="6" fill="#ff7ad9"/><circle cy="2" r="6" fill="#1a0b3a"/><circle cx="-4" cy="-6" r="2" fill="#fff"/><circle cx="4" cy="-6" r="2" fill="#fff"/></g>
+      <text x="104" y="28" font-size="10" fill="#fff" text-anchor="middle">♪</text><text x="14" y="40" font-size="12" fill="#ffcf3a" text-anchor="middle">♫</text>
+      <text x="16" y="70" font-size="9" font-weight="900" fill="#fff27a" text-anchor="middle" font-family="sans-serif" transform="rotate(-12 16 70)">PERFECT!</text>
+    </svg>`,
+    load: () => import('./beat-bop/index'),
+  },
+  {
+    id: 'brick-blitz',
+    title: 'Brick Blitz',
+    tagline: 'Bounce the ball off your paddle to smash 12 levels of bricks. Catch lasers, multi-ball, fireballs and more. Watch out for TNT!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="bkbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24135a"/><stop offset="1" stop-color="#0e2a4a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#bkbg)"/>
+      <g stroke="#0b0820" stroke-width="1"><rect x="8" y="10" width="16" height="7" rx="1.5" fill="#ff5f7a"/><rect x="25" y="10" width="16" height="7" rx="1.5" fill="#ff5f7a"/><rect x="42" y="10" width="16" height="7" rx="1.5" fill="#9aa6b8"/><rect x="59" y="10" width="16" height="7" rx="1.5" fill="#ff5f7a"/><rect x="76" y="10" width="16" height="7" rx="1.5" fill="#ff5f7a"/><rect x="93" y="10" width="16" height="7" rx="1.5" fill="#ff5f7a"/>
+      <rect x="8" y="18" width="16" height="7" rx="1.5" fill="#b26bff"/><rect x="25" y="18" width="16" height="7" rx="1.5" fill="#b26bff"/><rect x="42" y="18" width="16" height="7" rx="1.5" fill="#ff4d4d"/><rect x="76" y="18" width="16" height="7" rx="1.5" fill="#b26bff"/><rect x="93" y="18" width="16" height="7" rx="1.5" fill="#b26bff"/>
+      <rect x="8" y="26" width="16" height="7" rx="1.5" fill="#5ad1ff"/><rect x="93" y="26" width="16" height="7" rx="1.5" fill="#5ad1ff"/><rect x="25" y="26" width="16" height="7" rx="1.5" fill="#5ad1ff"/></g>
+      <text x="50" y="24" font-size="4.5" font-weight="900" fill="#fff" text-anchor="middle" font-family="sans-serif">TNT</text>
+      <g fill="#ffdc5e"><circle cx="66" cy="24" r="2"/><circle cx="70" cy="20" r="1.4"/><circle cx="62" cy="27" r="1.2"/><circle cx="72" cy="27" r="1"/></g>
+      <circle cx="68" cy="46" r="3.5" fill="#fff"/><circle cx="72" cy="52" r="2.4" fill="#9fe8ff" opacity=".5"/><circle cx="75" cy="57" r="1.6" fill="#9fe8ff" opacity=".3"/>
+      <rect x="40" y="44" width="14" height="8" rx="4" fill="#ff5fa2" stroke="#fff" stroke-width="1"/><text x="47" y="50.5" font-size="6" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif">M</text>
+      <rect x="62" y="68" width="30" height="6" rx="3" fill="#e8f4ff"/>
+      <text x="22" y="62" font-size="11" font-weight="900" fill="#5ad1ff" stroke="#ff5f7a" stroke-width=".8" paint-order="stroke" font-family="sans-serif" transform="rotate(-8 22 62)">BRICK</text>
+      <text x="26" y="74" font-size="11" font-weight="900" fill="#5ad1ff" stroke="#ff5f7a" stroke-width=".8" paint-order="stroke" font-family="sans-serif" transform="rotate(-8 26 74)">BLITZ</text>
+    </svg>`,
+    load: () => import('./brick-blitz/index'),
+  },
+  {
+    id: 'box-bunny',
+    title: 'Box Bunny',
+    tagline: 'A bunny puzzle: push every carrot crate onto a basket. You can only push, never pull! 15 levels, with undo.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#9fe3ff"/>
+      <ellipse cx="96" cy="12" rx="12" ry="4" fill="#fff"/>
+      <rect x="10" y="20" width="100" height="56" fill="#86c862"/>
+      <g fill="#2f7a3a"><rect x="10" y="20" width="100" height="12" rx="5"/><rect x="10" y="64" width="100" height="12" rx="5"/><rect x="10" y="20" width="12" height="56" rx="5"/><rect x="98" y="20" width="12" height="56" rx="5"/></g>
+      <g fill="#3f9a4a"><circle cx="20" cy="26" r="5"/><circle cx="44" cy="25" r="5"/><circle cx="70" cy="26" r="5"/><circle cx="96" cy="25" r="5"/><circle cx="30" cy="70" r="5"/><circle cx="64" cy="70" r="5"/><circle cx="92" cy="70" r="5"/></g>
+      <ellipse cx="82" cy="48" rx="8" ry="6.5" fill="#b07a3a"/><ellipse cx="82" cy="48" rx="5.5" ry="4" fill="#7a4a1a"/>
+      <g transform="translate(52 38)"><rect width="18" height="18" rx="2" fill="#c98a4a"/><rect x="2.5" y="2.5" width="13" height="13" fill="none" stroke="#7a4a22" stroke-width="1.4"/><path d="M2.5 2.5L15.5 15.5" stroke="#7a4a22" stroke-width="1.4"/><path d="M10 -1l3 0-1.5 5z" fill="#ff8a2a"/><path d="M11 -1q-2-4 0-5q2 1 0 5" fill="#3ca04a"/></g>
+      <g transform="translate(34 58)"><ellipse cy="0" rx="8" ry="2" fill="rgba(0,0,0,.2)"/><ellipse cx="-1" cy="-7" rx="8" ry="6.5" fill="#fff"/><circle cx="4" cy="-14" r="5.5" fill="#fff"/><ellipse cx="2" cy="-23" rx="2" ry="6" fill="#fff" transform="rotate(-10 2 -23)"/><ellipse cx="6.5" cy="-23" rx="2" ry="6" fill="#fff" transform="rotate(12 6.5 -23)"/><ellipse cx="6.5" cy="-23" rx="1" ry="4" fill="#ffb3c8" transform="rotate(12 6.5 -23)"/><circle cx="6" cy="-15" r="1" fill="#2a1a2a"/><circle cx="9" cy="-13" r=".9" fill="#ff8fb0"/><circle cx="-9" cy="-7" r="2.4" fill="#fff"/></g>
+      <path d="M44 47h4l-2-3zM46 44v6" stroke="#fff" stroke-width="1.6" fill="#fff"/>
+    </svg>`,
+    load: () => import('./box-bunny/index'),
+  },
+  {
+    id: 'waddle-road',
+    title: 'Waddle Road',
+    tagline: 'Help a duckling hop across busy roads, rivers and train tracks as far as it can. Grab bread crumbs to buy hats!',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#7fcf55"/>
+      <rect y="8" width="120" height="16" fill="#3fa9ff"/><rect x="10" y="11" width="34" height="10" rx="5" fill="#6a4220"/><rect x="12" y="12" width="30" height="6" rx="3" fill="#9a6a3a"/><rect x="70" y="11" width="28" height="10" rx="5" fill="#6a4220"/><rect x="72" y="12" width="24" height="6" rx="3" fill="#9a6a3a"/>
+      <rect y="24" width="120" height="14" fill="#74c64c"/><g transform="translate(100 31)"><rect x="-1.5" y="0" width="3" height="5" fill="#7a4a22"/><circle cy="-2" r="6" fill="#2a7a34"/></g>
+      <rect y="38" width="120" height="30" fill="#4a4a58"/><g fill="rgba(255,255,255,.5)"><rect x="4" y="52.5" width="10" height="1.5"/><rect x="24" y="52.5" width="10" height="1.5"/><rect x="44" y="52.5" width="10" height="1.5"/><rect x="64" y="52.5" width="10" height="1.5"/><rect x="84" y="52.5" width="10" height="1.5"/><rect x="104" y="52.5" width="10" height="1.5"/></g>
+      <rect x="10" y="40" width="22" height="11" rx="3" fill="#ff5f5f"/><rect x="25" y="41.5" width="5" height="8" rx="1" fill="#bfe8ff"/>
+      <rect x="74" y="55" width="38" height="11" rx="3" fill="#4fb4ff"/><rect x="76" y="56.5" width="5" height="8" rx="1" fill="#bfe8ff"/>
+      <rect y="68" width="120" height="12" fill="#74c64c"/>
+      <ellipse cx="88" cy="74" rx="3.5" ry="2.4" fill="#e8b060"/>
+      <g transform="translate(54 31)"><ellipse cy="5" rx="6" ry="2" fill="rgba(0,0,0,.2)"/><ellipse cy="1" rx="6.5" ry="5" fill="#ffd93a"/><circle cy="-4" r="4.2" fill="#ffe14a"/><ellipse cy="-2.2" rx="2" ry="1.1" fill="#ff8a1a"/><circle cx="-1.6" cy="-4.7" r=".8" fill="#2a1a10"/><circle cx="1.6" cy="-4.7" r=".8" fill="#2a1a10"/><path d="M-2.6-7.2l0-2.4 1.3 1.2 1.3-1.8 1.3 1.8 1.3-1.2 0 2.4z" fill="#ffcf3a"/></g>
+      <text x="60" y="78" font-size="9" font-weight="900" text-anchor="middle" fill="#ffd93a" stroke="#8a5a00" stroke-width="1" paint-order="stroke" font-family="sans-serif" letter-spacing="1">WADDLE ROAD</text>
+    </svg>`,
+    load: () => import('./waddle-road/index'),
+  },
 ];

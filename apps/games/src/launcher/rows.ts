@@ -12,8 +12,9 @@ export const ROWS: GameRow[] = [
   { label: '🤖 Auto clicker', ids: ['factori-owen', 'robopoculeps', 'emberwild', 'bauk-bauk'] },
   { label: '🌷 Peace', ids: ['sprout-hollow', 'skystitch', 'breezy-isle', 'purrista', 'fold-and-float', 'musitions'] },
   { label: '🗺️ Adventure', ids: ['citys', 'booty-man', 'jobville', 'survivle', 'survivle-long', 'explorer', 'a-new-island', 'a-new-island-2', 'jarlings', 'shadowpaw', 'leviathan-lure', 'o-and-d'] },
-  { label: '🏃 Run & race', ids: ['thunder-drift', 'kage-rush', 'zap-dash', 'lava-leap', 'puttpocalypse'] },
-  { label: '🎲 Party & quick', ids: ['2p-games', 'tic-tac-toe', 'dictanary'] },
+  { label: '🏃 Run & race', ids: ['thunder-drift', 'kage-rush', 'zap-dash', 'lava-leap', 'puttpocalypse', 'waddle-road'] },
+  { label: '🎲 Party & quick', ids: ['2p-games', 'tic-tac-toe', 'dictanary', 'beat-bop', 'brick-blitz'] },
+  { label: '🧩 Puzzle', ids: ['gem-grotto', 'box-bunny'] },
 ];
 
 export const MORE_LABEL = '✨ More games';

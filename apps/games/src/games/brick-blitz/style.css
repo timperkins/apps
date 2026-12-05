@@ -1,0 +1,28 @@
+.bk { position: absolute; inset: 0; display: flex; flex-direction: column; background: #0b0820; color: #fff;
+  font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.bk-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.bk-btn { font: inherit; font-size: 20px; width: 42px; height: 42px; flex: none; border: 0; border-radius: 12px; cursor: pointer; background: rgba(255,255,255,.12); color: #fff; }
+.bk-hud { flex: 1; display: flex; justify-content: center; gap: 16px; font-size: 17px; flex-wrap: wrap; }
+.bk-hud b { color: #ffe16a; }
+.bk-canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; cursor: none; }
+.bk-overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(5,3,20,.6); z-index: 3; }
+.bk-overlay.show { display: flex; }
+.bk-panel { background: linear-gradient(180deg, #2a1a6a, #10183a); border: 2px solid #5ad1ff; border-radius: 20px; padding: 22px; max-width: 460px; width: 100%;
+  max-height: 100%; overflow: auto; text-align: center; box-shadow: 0 0 40px rgba(90,209,255,.35); }
+.bk-panel h1 { margin: 0 0 6px; font-size: clamp(44px, 11vw, 70px); line-height: .95; font-weight: 900; letter-spacing: 3px; text-transform: uppercase;
+  color: #5ad1ff; text-shadow: 3px 3px 0 #ff5f7a, 6px 6px 0 #b26bff; }
+.bk-panel h2 { margin: 0 0 6px; font-size: 30px; color: #ffe16a; }
+.bk-panel p { line-height: 1.45; }
+.bk-powers { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; font-size: 13px; }
+.bk-powers span { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,.08); border-radius: 99px; padding: 3px 9px 3px 3px; }
+.bk-powers i { font-style: normal; font-weight: 900; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
+.bk-levels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin-top: 8px; }
+.bk-levels button { font: inherit; font-weight: 900; font-size: 18px; border: 0; border-radius: 10px; padding: 10px 0; cursor: pointer;
+  background: linear-gradient(180deg, #5ad1ff, #3a7fd0); color: #fff; box-shadow: 0 3px 0 #1f4a8a; }
+.bk-levels button:disabled { background: rgba(255,255,255,.1); box-shadow: none; cursor: default; }
+.bk-big-score { font-size: 44px; font-weight: 900; color: #fff; margin: 4px 0; }
+.bk-new { color: #ff7ad9; font-weight: 900; }
+.bk-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.bk-big { font: inherit; font-weight: 900; font-size: 17px; border: 0; border-radius: 99px; padding: 12px 20px; cursor: pointer; background: #ffe16a; color: #3a2000; box-shadow: 0 4px 0 #a8820a; }
+.bk-big.alt { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+.bk [hidden] { display: none !important; }
