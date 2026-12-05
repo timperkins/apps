@@ -45,10 +45,14 @@ export interface Overlay {
   reachOk: boolean;
 }
 
+/** Starting zoom in a game, in pixels per tile. */
+export const GAME_ZOOM = 24;
+
 export class Renderer {
   cv: HTMLCanvasElement;
   c: CanvasRenderingContext2D;
-  zoom = 36;
+  /** Pixels per tile. Owen's page: tiles 2/3 as big as before (was 36). */
+  zoom = GAME_ZOOM;
   look: PlayerLook = DEFAULT_LOOK;
   /** Extra players to draw (multiplayer). */
   others: { x: number; y: number; dir: number; moving: boolean; look: PlayerLook; name: string }[] = [];

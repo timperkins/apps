@@ -4,7 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
-import { GOLDEN, MACHINES, SECTORS, STARDUST_BONUS, WARP_MIN, fmt, money } from './data';
+import { GOLDEN, LUCKY_RATE, ROCK_HP, MACHINES, SECTORS, STARDUST_BONUS, WARP_MIN, fmt, money } from './data';
 import * as G from './game';
 import { Scene, drawMachine } from './render';
 
@@ -67,8 +67,19 @@ function noise(dur: number, vol: number) {
   src.start();
 }
 const sfx = {
-  tap: () => tone(300 + Math.random() * 80, 0.07, 'square', 0.05, -150),
-  boom: () => { noise(0.5, 0.25); tone(120, 0.4, 'sawtooth', 0.08, -80); },
+  /** Owen's page: a meatier rock "thunk" that climbs in pitch as the asteroid gets close to breaking. */
+  tap: (hpLeft: number) => {
+    const crack = 1 - hpLeft / ROCK_HP;
+    noise(0.05, 0.14);
+    tone(150 + crack * 260 + Math.random() * 30, 0.1, 'triangle', 0.16, -90);
+    tone(900 + crack * 900, 0.03, 'sine', 0.04);
+  },
+  boom: () => {
+    noise(0.7, 0.4);
+    tone(110, 0.5, 'sawtooth', 0.1, -80);
+    tone(55, 0.6, 'sine', 0.22, -20);
+    [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.14, 'triangle', 0.07, 0, 0.12 + i * 0.05));
+  },
   buy: () => { tone(660, 0.08, 'triangle', 0.15); tone(990, 0.12, 'triangle', 0.13, 0, 0.07); },
   upgrade: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, 0, i * 0.07)),
   fly: () => { tone(200, 1.2, 'sawtooth', 0.06, 1400); tone(300, 1.2, 'sine', 0.08, 1800); },
@@ -123,7 +134,12 @@ const game: GameModule = {
     let S = load();
     let amount: number | 'max' = 1;
     let frenzyT = 0, stormT = 0;
-    let cometT = 40 + Math.random() * 40;
+    /** Lucky Star makes comets come 20% more often. */
+    const cometGap = (min: number, spread: number) => (min + Math.random() * spread) / (G.has(S, 'lucky') ? LUCKY_RATE : 1);
+    let cometT = cometGap(40, 40);
+    /** How long the comet on screen has been flying (Auto Click waits a moment so you can see it). */
+    let cometAge = 0;
+    let hacking = false;
     let stopped = false, raf = 0, last = performance.now();
     let saveT = 0, bestT = 0, uiT = 0;
     let wonShown = S.won;
@@ -222,13 +238,13 @@ const game: GameModule = {
     function refreshUps() {
       const list = G.shopUpgrades(S);
       const shown = list.slice(0, 8);
-      const key = shown.map((u) => u.id).join(',');
+      const key = 'k:' + shown.map((u) => u.id).join(','); // never '' so resetting upsKey always redraws
       if (key !== upsKey) {
         upsKey = key;
         upsEl.innerHTML = shown.length
           ? shown
               .map((u) => `<button class="stp-up" data-u="${u.id}" title="${u.about}">
-                <span class="stp-uic">${u.m >= 0 ? '' : '👊'}</span>
+                <span class="stp-uic">${u.icon ?? ''}</span>
                 <span class="stp-txt"><b>${u.name}</b><small>${u.about}</small></span><em class="stp-price">${money(u.cost)}</em></button>`)
               .join('')
           : `<p class="stp-none">Buy more machines to find upgrades.</p>`;
@@ -294,7 +310,7 @@ const game: GameModule = {
       const r = G.tap(S, frenzy(), storm());
       scene.chip(x, y, S.sector, 5);
       scene.float(x + (Math.random() - 0.5) * 30, y - 20, '+' + money(r.gained - (r.broke ? r.gained * 10 / 11 : 0), true), stormT > 0 ? '#ffb0f4' : '#ffe066', 20);
-      sfx.tap();
+      sfx.tap(S.hp);
       if (r.broke) {
         scene.boom(S.sector, S.golden);
         scene.float(scene.cx, scene.cy - scene.R * 0.3, `CRUNCH! +${money(r.gained)}`, '#7dff8a', 30);
@@ -303,11 +319,14 @@ const game: GameModule = {
       refreshTop();
     }
 
-    function catchComet() {
-      const k = scene.comet!;
+    type CometPrize = 'cash' | 'frenzy' | 'storm';
+    /** Catches the comet on screen, or (hack mode) gives a comet's prize with no comet. */
+    function catchComet(prize?: CometPrize, auto = false) {
+      const k = scene.comet ?? { x: scene.cx, y: scene.cy - scene.R };
       scene.comet = null;
+      S.comets++;
       sfx.comet();
-      const roll = Math.random();
+      const roll = prize === 'cash' ? 0 : prize === 'frenzy' ? 0.5 : prize === 'storm' ? 0.9 : Math.random();
       let text: string;
       if (roll < 0.45) {
         const amt = Math.max(G.rate(S) * 600, G.tapValue(S) * 60, 50);
@@ -322,7 +341,55 @@ const game: GameModule = {
       }
       for (let i = 0; i < 20; i++) scene.chip(k.x, k.y, S.sector, 1);
       scene.float(k.x, k.y, '☄️', '#fff', 34);
-      toast(`<b>${text}</b>`);
+      toast(`${auto ? '🤖 Auto Click caught a comet! ' : ''}<b>${text}</b>`);
+      refreshUI();
+    }
+
+    // ---------- Owen's page: Shift+H hack mode ----------
+    function showHack() {
+      hacking = true;
+      menuEl.innerHTML = `<div class="stp-card stp-hack">
+        <h2>🕹️ HACK MODE</h2>
+        <p class="stp-dim">Shift+H or Esc to close.</p>
+        <div class="stp-hack-btns">
+          <button class="stp-btn" data-b="hack-comet">☄️ Send a comet</button>
+          <button class="stp-btn" data-b="hack-cash">💰 Lucky comet</button>
+          <button class="stp-btn" data-b="hack-frenzy">🔥 Comet frenzy</button>
+          <button class="stp-btn" data-b="hack-storm">👊 Mega taps</button>
+          <button class="stp-btn" data-b="hack-money">💵 ×10 money</button>
+          <button class="stp-btn" data-b="hack-million">💵 +$1 Million</button>
+          <button class="stp-btn" data-b="hack-ships">🚀 +10 of every ship</button>
+          <button class="stp-btn" data-b="hack-ups">⬆️ Every upgrade free</button>
+          <button class="stp-btn" data-b="hack-sector">🌌 Next sector free</button>
+          <button class="stp-btn" data-b="hack-stardust">✨ +10 Stardust</button>
+        </div>
+        <div class="stp-menu-btns"><button class="stp-btn ghost" data-b="close">Close</button></div>
+      </div>`;
+      menuEl.hidden = false;
+    }
+    function hack(a: string) {
+      if (a === 'comet') {
+        menuEl.hidden = true;
+        hacking = false;
+        if (!scene.comet) { scene.spawnComet(); cometAge = 0; }
+        return;
+      }
+      if (a === 'cash' || a === 'frenzy' || a === 'storm') {
+        scene.comet = null;
+        catchComet(a);
+        return;
+      }
+      if (a === 'money') G.earn(S, Math.max(S.money * 9, 1000));
+      else if (a === 'million') G.earn(S, 1e6);
+      else if (a === 'ships') S.owned = S.owned.map((n) => n + 10);
+      else if (a === 'ups') {
+        S.comets = Math.max(S.comets, 3);
+        for (const u of G.UPGRADES) if (!G.has(S, u.id) && u.open(S)) S.ups.push(u.id);
+        upsKey = '';
+      } else if (a === 'sector') {
+        if (G.nextSector(S)) { S.sector++; sfx.fly(); }
+      } else if (a === 'stardust') S.stardust += 10;
+      toast('<b>🕹️ Hacked!</b>', 1200);
       refreshUI();
     }
 
@@ -403,6 +470,7 @@ const game: GameModule = {
       return h ? `${h}h ${m}m` : `${m}m`;
     }
     function showMenu() {
+      hacking = false;
       const gain = G.warpGain(S);
       const machines = S.owned.reduce((a, b) => a + b, 0);
       menuEl.innerHTML = `<div class="stp-card">
@@ -429,7 +497,7 @@ const game: GameModule = {
           <button class="stp-btn" data-b="close">Keep mining</button>
           <button class="stp-btn ghost" data-b="reset">Start over (lose everything)</button>
         </div>
-        <p class="stp-dim">Tap the asteroid · Space taps too · Shift-click buys as many as you can · Catch golden comets! · Your fleet mines at half speed while you're away (up to 8 hours).</p>
+        <p class="stp-dim">Tap the asteroid · Space taps too (hold it to keep tapping) · F breaks the asteroid · Shift-click buys as many as you can · Catch golden comets! · Your fleet mines at 2/3 speed while you're away (up to 8 hours).</p>
       </div>`;
       menuEl.hidden = false;
     }
@@ -486,8 +554,10 @@ const game: GameModule = {
         setMute();
       } else if (a === 'close') {
         menuEl.hidden = true;
+        hacking = false;
         resetAsk = false;
-      } else if (a === 'all') buyAll();
+      } else if (a?.startsWith('hack-')) hack(a.slice(5));
+      else if (a === 'all') buyAll();
       else if (a === 'fly') fly();
       else if (a === 'golden') golden();
       else if (a === 'warpask') askWarp();
@@ -509,18 +579,43 @@ const game: GameModule = {
       }
     });
 
+    const HOLD_EVERY = 0.5;
+    let spaceHeld = false, holdT = 0;
+    /** A tap somewhere on the asteroid, for keys. */
+    function keyTap() {
+      const a = Math.random() * Math.PI * 2, d = Math.random() * scene.R * 0.6;
+      tapAt(scene.cx + Math.cos(a) * d, scene.cy + Math.sin(a) * d);
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.shiftKey && (e.key === 'H' || e.key === 'h')) {
+        e.preventDefault();
+        if (hacking && !menuEl.hidden) { menuEl.hidden = true; hacking = false; }
+        else showHack();
+      } else if (e.key === 'Escape') {
+        hacking = false;
         if (!menuEl.hidden) menuEl.hidden = true;
         else showMenu();
       } else if ((e.key === ' ' || e.key === 'Enter') && menuEl.hidden && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (e.repeat) return;
-        const a = Math.random() * Math.PI * 2, d = Math.random() * scene.R * 0.6;
-        tapAt(scene.cx + Math.cos(a) * d, scene.cy + Math.sin(a) * d);
+        keyTap();
+        // Owen's page: holding Space keeps tapping, every half second
+        if (e.key === ' ') { spaceHeld = true; holdT = HOLD_EVERY; }
+      } else if ((e.key === 'f' || e.key === 'F') && !e.shiftKey && menuEl.hidden && !e.repeat) {
+        // Owen's page: F breaks the asteroid
+        e.preventDefault();
+        if (scene.arrive < 0.6) return;
+        S.hp = 1;
+        keyTap();
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') spaceHeld = false;
+    };
+    const onBlur = () => (spaceHeld = false);
     addEventListener('keydown', onKey);
+    addEventListener('keyup', onKeyUp);
+    addEventListener('blur', onBlur);
     const onHide = () => {
       if (document.visibilityState === 'hidden') save();
     };
@@ -541,10 +636,19 @@ const game: GameModule = {
       G.tick(S, dt, frenzy());
       frenzyT = Math.max(0, frenzyT - dt);
       stormT = Math.max(0, stormT - dt);
+      if (spaceHeld && menuEl.hidden && (holdT -= dt) <= 0) {
+        holdT += HOLD_EVERY;
+        keyTap();
+      }
       cometT -= dt;
       if (cometT <= 0 && !scene.comet) {
         scene.spawnComet();
-        cometT = 60 + Math.random() * 80;
+        cometAge = 0;
+        cometT = cometGap(60, 80);
+      }
+      if (scene.comet) {
+        cometAge += dt;
+        if (G.has(S, 'autoclick') && cometAge > 1.2) catchComet(undefined, true);
       }
       scene.update(dt, S.owned, S.sector);
       scene.draw(S.owned, S.sector, S.hp, S.golden, frenzyT > 0);
@@ -578,6 +682,8 @@ const game: GameModule = {
       best();
       clearTimeout(toastTimer);
       removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKeyUp);
+      removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onHide);
       ro.disconnect();
       root.innerHTML = '';

@@ -450,7 +450,7 @@ export class Scene {
     const c = this.c, S = SECTORS[sector], sh = this.rockShape;
     const ease = 1 - (1 - this.arrive) ** 3;
     const x = this.cx + (1 - ease) * this.w * 0.6, y = this.cy;
-    const R = this.R * (1 + this.wobble * 0.05) * (0.5 + 0.5 * ease);
+    const R = this.R * (1 + this.wobble * 0.09) * (0.5 + 0.5 * ease);
     const [base, dark, light] = golden ? ['#e8b830', '#a87810', '#fff0a0'] : S.rock;
     c.save();
     c.translate(x, y);

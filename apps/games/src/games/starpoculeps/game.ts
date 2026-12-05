@@ -1,6 +1,6 @@
 // Starpoculeps rules: no DOM here, so the numbers can be checked headless.
 import {
-  AWAY_MAX, AWAY_SHARE, BREAK_BONUS, CLICK_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
+  AWAY_MAX, AWAY_SHARE, BREAK_BONUS, CLICK_UPS, COMET_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
   UP_AT, UP_COST, UP_NAMES, WARP_MIN, stardustFor,
 } from './data';
 
@@ -13,6 +13,8 @@ export interface Save {
   ever: number;
   taps: number;
   rocks: number;
+  /** Comets caught (unlocks the comet upgrades). */
+  comets: number;
   owned: number[];
   ups: string[];
   sector: number;
@@ -31,8 +33,10 @@ export interface Upgrade {
   name: string;
   about: string;
   cost: number;
-  /** Machine index, or -1 for tap upgrades. */
+  /** Machine index, -1 for tap upgrades, -2 for comet upgrades. */
   m: number;
+  /** Emoji shown instead of a machine drawing. */
+  icon?: string;
   /** Can it show in the shop yet? */
   open: (s: Save) => boolean;
 }
@@ -48,12 +52,13 @@ export const UPGRADES: Upgrade[] = [
       open: (s: Save) => s.owned[m] >= at,
     })),
   ),
-  ...CLICK_UPS.map((c) => ({ id: c.id, name: c.name, about: c.about, cost: c.cost, m: -1, open: (s: Save) => s.taps >= c.taps })),
+  ...CLICK_UPS.map((c) => ({ id: c.id, name: c.name, about: c.about, cost: c.cost, m: -1, icon: '👊', open: (s: Save) => s.taps >= c.taps })),
+  ...COMET_UPS.map((c) => ({ id: c.id, name: c.name, about: c.about, cost: c.cost, m: -2, icon: c.icon, open: (s: Save) => s.comets >= c.comets })),
 ].sort((a, b) => a.cost - b.cost);
 
 export function fresh(): Save {
   return {
-    v: 1, money: 0, run: 0, ever: 0, taps: 0, rocks: 0, owned: MACHINES.map(() => 0), ups: [], sector: 0,
+    v: 1, money: 0, run: 0, ever: 0, taps: 0, rocks: 0, comets: 0, owned: MACHINES.map(() => 0), ups: [], sector: 0,
     stardust: 0, warps: 0, time: 0, won: false, golden: false, hp: ROCK_HP, at: Date.now(),
   };
 }
@@ -68,6 +73,7 @@ export function clean(d: Partial<Save> | null | undefined): Save {
   s.ever = Math.max(num(d.ever), s.run);
   s.taps = Math.floor(num(d.taps));
   s.rocks = Math.floor(num(d.rocks));
+  s.comets = Math.floor(num(d.comets));
   if (Array.isArray(d.owned)) s.owned = MACHINES.map((_, i) => Math.floor(num(d.owned![i])));
   if (Array.isArray(d.ups)) s.ups = d.ups.filter((id) => UPGRADES.some((u) => u.id === id));
   s.sector = Math.min(SECTORS.length - 1, Math.floor(num(d.sector)));
@@ -81,7 +87,7 @@ export function clean(d: Partial<Save> | null | undefined): Save {
   return s;
 }
 
-const has = (s: Save, id: string) => s.ups.includes(id);
+export const has = (s: Save, id: string) => s.ups.includes(id);
 
 /** Everything-multiplier: sectors, Stardust, the Golden Asteroid, and a comet frenzy. */
 export function globalMult(s: Save, frenzy = 1) {
@@ -211,7 +217,7 @@ export function warpGain(s: Save) {
   return Math.max(0, stardustFor(s.ever) - s.stardust);
 }
 
-/** Start over with more Stardust. Keeps: Stardust, warps, taps, rocks, time, the win. */
+/** Start over with more Stardust. Keeps: Stardust, warps, taps, rocks, comets, time, the win. */
 export function warp(s: Save) {
   const gain = warpGain(s);
   if (gain <= 0) return 0;
@@ -228,7 +234,7 @@ export function warp(s: Save) {
   return gain;
 }
 
-/** Money made while the game was closed (half speed, up to 8 hours). */
+/** Money made while the game was closed (2/3 speed, up to 8 hours). */
 export function awayEarnings(s: Save, now = Date.now()) {
   const secs = Math.min(AWAY_MAX, Math.max(0, (now - s.at) / 1000));
   if (secs < 30) return { secs: 0, amt: 0 };

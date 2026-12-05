@@ -1,0 +1,19 @@
+// Owen's page: when choosing a game, the games sit in labeled rows by kind, each one scrolling sideways.
+// A game not listed here goes in the last row, "More games", so a new game always shows up.
+
+export interface GameRow {
+  label: string;
+  ids: string[];
+}
+
+export const ROWS: GameRow[] = [
+  { label: '👆 Clicker', ids: ['cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'starpoculeps', 'sweetotron', 'coin-flip'] },
+  { label: '⚔️ War', ids: ['tower-defence', 'tiny-kingdoms', 'mob-delvers', 'md', 'doomvault', 'archenimys', 'monster-brawl', 'smashtropolis', 'nova-blitz', 'space-defender', 'north-pole', 'steal', 'antpoculeps', 'bombots'] },
+  { label: '🤖 Auto clicker', ids: ['factori-owen', 'robopoculeps', 'emberwild', 'bauk-bauk'] },
+  { label: '🌷 Peace', ids: ['sprout-hollow', 'skystitch', 'breezy-isle', 'purrista', 'fold-and-float', 'musitions'] },
+  { label: '🗺️ Adventure', ids: ['citys', 'booty-man', 'jobville', 'survivle', 'survivle-long', 'explorer', 'a-new-island', 'a-new-island-2', 'jarlings', 'shadowpaw', 'leviathan-lure', 'o-and-d'] },
+  { label: '🏃 Run & race', ids: ['thunder-drift', 'kage-rush', 'zap-dash', 'lava-leap', 'puttpocalypse'] },
+  { label: '🎲 Party & quick', ids: ['2p-games', 'tic-tac-toe', 'dictanary'] },
+];
+
+export const MORE_LABEL = '✨ More games';

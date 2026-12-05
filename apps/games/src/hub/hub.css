@@ -134,3 +134,34 @@
   .card-stars .stars { font-size: 16px; }
   .card-stars small { font-size: 10px; }
 }
+
+/* Owen's page: labeled rows by kind, each one scrolls sideways with an arrow at the end. */
+.hub-cat[hidden] { display: none; }
+.hub-cat + .hub-cat { margin-top: 16px; }
+.hub-cat h3 { margin: 0 0 8px; color: #ffe3a0; font-size: 20px; text-shadow: 0 2px 0 #3a2416; }
+.hub-cat-wrap { position: relative; }
+.cards.hub-cat-cards {
+  display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 28px) / 3.25);
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none;
+  padding: 4px 2px 10px; margin: -4px -2px 0;
+}
+.hub-cat-cards::-webkit-scrollbar { display: none; }
+.hub-cat-cards .card { scroll-snap-align: start; }
+.hub-cat-arrow {
+  position: absolute; top: 50%; transform: translateY(-60%); z-index: 2; width: 42px; height: 42px; border-radius: 50%;
+  border: 3px solid #3a2416; background: #e3602f; color: #fff; font: 900 30px/1 sans-serif; padding: 0 0 4px; cursor: pointer;
+  box-shadow: 0 3px 0 #3a2416;
+}
+.hub-cat-arrow:hover { background: #f07a45; }
+.hub-cat-arrow:active { transform: translateY(-55%); box-shadow: 0 1px 0 #3a2416; }
+.hub-cat-arrow[hidden] { display: none; }
+.hub-cat-arrow.right { right: -12px; }
+.hub-cat-arrow.left { left: -12px; }
+@media (max-width: 560px) {
+  .cards.hub-cat-cards { grid-auto-columns: calc((100% - 8px) / 2.3); }
+  .hub-cat h3 { font-size: 17px; }
+  .hub-cat-arrow { width: 34px; height: 34px; font-size: 24px; }
+  .hub-cat-arrow.right { right: -8px; }
+  .hub-cat-arrow.left { left: -8px; }
+}
+.cards.hub-cat-cards.tall { grid-template-rows: repeat(2, auto); }
