@@ -1,4 +1,4 @@
-// Booty Man: Tim's handwritten page. Owen and Remy walk 250 tiles to get the Great Booty back from the Dark Wizard.
+// Booty Man: Tim's handwritten page. Owen and Remy walk 250 tiles, with the Booty Man tagging along, to get his magical boot back from the Dark Wizard.
 // Menus, cutscenes, the buff shop, changeable controls and the game loop live here. Rules: game.ts. Drawing: render.ts.
 import './style.css';
 import type { GameModule } from '../types';
@@ -6,7 +6,7 @@ import { BOSSES, BUFFS, GEAR, GOAL, HERO_NAME, PLACES, SCENES, SECRETS, type Her
 import { Game, newSave, type PlayerInput, type Save } from './game';
 import { Renderer, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
-import { addOcoins, getOcoins, OCOIN_SVG, spendOcoins } from '../../hub/ocoins';
+import { addSparkles, getSparkles, SPARKLE_NAME, SPARKLE_SVG, spendSparkles } from './sparkles';
 import { recordBest, recordStat } from '../../hub/account';
 
 const GAME_ID = 'booty-man';
@@ -79,7 +79,7 @@ function keyName(code: string) {
 }
 
 const SPEAKER_NAME: Record<Speaker, string> = {
-  owen: 'Owen', remy: 'Remy', wizard: 'The Dark Wizard', mayor: 'Mayor Pebblesworth', narrator: '',
+  owen: 'Owen', remy: 'Remy', booty: 'The Booty Man', wizard: 'The Dark Wizard', mayor: 'Mayor Pebblesworth', narrator: '',
   boss0: 'Big Bonk', boss1: 'Queen Scuttle', boss2: 'Grumble', boss3: 'Ember',
 };
 
@@ -323,7 +323,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       }),
     );
   };
-  const coinsHtml = () => `<span class="bm-coins">${OCOIN_SVG}<b>${getOcoins()}</b> O-coins</span>`;
+  const coinsHtml = () => `<span class="bm-coins">${SPARKLE_SVG}<b>${getSparkles()}</b> ${SPARKLE_NAME}</span>`;
 
   function title() {
     running = false;
@@ -335,8 +335,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       <div class="bm-menu">
         <div class="bm-top">${coinsHtml()}<button class="bm-icon" data-a="mute">${isMuted() ? '🔇' : '🔊'}</button></div>
         <h1 class="bm-logo">BOOTY<span>MAN</span></h1>
-        <div class="bm-heroes"><div data-p="owen"></div><div data-p="wizard"></div><div data-p="remy"></div></div>
-        <p class="bm-sub">The Dark Wizard stole the Great Booty! Walk 250 tiles with Owen and Remy to get it back.</p>
+        <div class="bm-heroes"><div data-p="owen"></div><div data-p="booty"></div><div data-p="wizard"></div><div data-p="remy"></div></div>
+        <p class="bm-sub">The Dark Wizard stole the Booty Man's magical boot! Walk 250 tiles with Owen and Remy to find it. The Booty Man follows you, and kicks monsters when you call your wizard.</p>
         <div class="bm-buttons">
           ${started ? `<button class="bm-go" data-a="continue">Continue <small>${PLACES[save.checkpoint].name}</small></button>` : ''}
           <button class="bm-go ${started ? 'alt' : ''}" data-a="new">${started ? 'New adventure' : 'Play'}</button>
@@ -423,7 +423,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   }
 
   function start(fresh: boolean) {
-    game = new Game(heroes, save, (n) => addOcoins(n));
+    game = new Game(heroes, save, (n) => addSparkles(n));
     if (import.meta.env.DEV) (window as unknown as { bm: Game }).bm = game;
     view.follow(game, 0, true);
     wiping = false;
@@ -509,7 +509,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         <div class="bm-menu">
           <div class="bm-top">${coinsHtml()}</div>
           <h2>🛒 Buff shop</h2>
-          <p class="bm-sub">Spend O-coins on special buffs. They work for both heroes and stay forever.</p>
+          <p class="bm-sub">Spend Boot Sparkles on special buffs. They work for both heroes and stay forever.</p>
           <div class="bm-list">
             ${BUFFS.map((b) => {
               const lv = save.buffs[b.id] ?? 0;
@@ -517,7 +517,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
               const price = b.prices[lv];
               return `<div class="bm-item"><span class="bm-ico">${b.icon}</span>
                 <div><b>${b.name} <i>${b.prices.map((_, k) => (k < lv ? '●' : '○')).join('')}</i></b><small>${b.desc}</small></div>
-                ${max ? '<span class="bm-max">MAX</span>' : `<button class="bm-buy ${getOcoins() >= price ? '' : 'poor'}" data-b="${b.id}">${OCOIN_SVG}${price}</button>`}</div>`;
+                ${max ? '<span class="bm-max">MAX</span>' : `<button class="bm-buy ${getSparkles() >= price ? '' : 'poor'}" data-b="${b.id}">${SPARKLE_SVG}${price}</button>`}</div>`;
             }).join('')}
           </div>
           <button class="bm-btn ghost" data-a="back">← Back</button>
@@ -527,9 +527,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         const lv = save.buffs[b.id] ?? 0;
         const price = b.prices[lv];
         if (price === undefined) return;
-        if (!spendOcoins(price)) {
+        if (!spendSparkles(price)) {
           play('no');
-          toast(`You need ${price - getOcoins()} more O-coins. Beat monsters to get them!`);
+          toast(`You need ${price - getSparkles()} more Boot Sparkles. Beat monsters to get them!`);
           return;
         }
         save.buffs[b.id] = lv + 1;
@@ -674,22 +674,22 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   function victory() {
     running = false;
     save.wins++;
-    addOcoins(100);
+    addSparkles(100);
     writeSave(save);
     recordStat(GAME_ID, 'Dark Wizard beaten');
     screen('win', `
       <div class="bm-menu">
         <h1 class="bm-logo">YOU<span>WIN!</span></h1>
-        <div class="bm-heroes"><div data-p="owen"></div><div data-p="mayor"></div><div data-p="remy"></div></div>
-        <p class="bm-sub">The Great Booty is back in Pebble Village. You got a bonus 100 O-coins!</p>
+        <div class="bm-heroes"><div data-p="owen"></div><div data-p="booty"></div><div data-p="remy"></div></div>
+        <p class="bm-sub">The Booty Man has his magical boot back! He gave you 100 Boot Sparkles to say thank you.</p>
         <div class="bm-top center">${coinsHtml()}</div>
-        <p class="bm-note">Spend O-coins in the buff shop, or go back and find the secret gear you missed (${save.gear.length} / ${GEAR.length}).</p>
+        <p class="bm-note">Spend Boot Sparkles in the buff shop, or go back and find the secret gear you missed (${save.gear.length} / ${GEAR.length}).</p>
         <div class="bm-buttons">
           <button class="bm-go" data-a="title">Back to the menu</button>
           <button class="bm-btn" data-a="shop">🛒 Buff shop</button>
         </div>
       </div>`);
-    layer.querySelectorAll<HTMLElement>('[data-p]').forEach((d) => d.appendChild(portrait(d.dataset.p as Speaker, 96)));
+    layer.querySelectorAll<HTMLElement>('[data-p]').forEach((d) => d.appendChild(portrait(d.dataset.p as Speaker, 96, true)));
     // Start over next time, keeping gear and buffs.
     const keep = { gear: save.gear, buffs: save.buffs, wins: save.wins, best: save.best };
     save = { ...newSave(), ...keep };
@@ -736,7 +736,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         writeSave(save);
         recordStat(GAME_ID, 'Secret gear found');
       } else if (ev.e === 'gear-old') {
-        toast('Secret button! You already have this gear, so here are some O-coins.');
+        toast('Secret button! You already have this gear, so here are some Boot Sparkles.');
       } else if (ev.e === 'wipe' && !wiping) {
         wiping = true;
         toast(heroes.length > 1 ? 'Both heroes are knocked out! Back to the checkpoint.' : 'Knocked out! Back to the checkpoint.', 'big');
@@ -774,7 +774,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     pressedNow.clear();
     if (game) {
       view.follow(game, dt);
-      view.draw(game, { keys: heroes.map((_, i) => (touch && i === 0 ? '🧙' : keyName(binds[i].special))), ocoins: getOcoins() });
+      view.draw(game, { keys: heroes.map((_, i) => (touch && i === 0 ? '🧙' : keyName(binds[i].special))), sparkles: getSparkles() });
     }
   };
   raf = requestAnimationFrame(frame);

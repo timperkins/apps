@@ -1,4 +1,5 @@
-// O-coins: the currency you earn in Booty Man (Tim's page: "a visible thing for getting O-coins" on the hub).
+// O-coins: a hub currency (Tim's page: "a visible thing for getting O-coins" on the hub).
+// A later page says O-coins should not come from Booty Man, so it now uses its own Boot Sparkles instead.
 // They live in localStorage under a game key, so they work for guests and, like every game save, ride along
 // with a signed-in profile's cloud saves. O-Bucks (the profile currency) stay separate.
 

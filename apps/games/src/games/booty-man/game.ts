@@ -1,4 +1,4 @@
-// Booty Man rules: heroes, enemies, bosses, wands, MP and the special wizard. No drawing here (see render.ts).
+// Booty Man rules: heroes, the Booty Man who tags along, enemies, bosses, wands, MP and the special wizard. No drawing here (see render.ts).
 import {
   BIOME_ENEMIES, BOSSES, ENEMIES, GEAR, GOAL, PLACES, SECRETS, placeIndexAt,
   type BossDef, type EnemyDef, type Hero,
@@ -92,11 +92,23 @@ export interface Shot {
 export interface Pickup {
   x: number;
   p: number;
-  kind: 'mp' | 'coin' | 'heart';
+  kind: 'mp' | 'sparkle' | 'heart';
   v: number;
   t: number;
   vx: number;
   vp: number;
+}
+
+export interface Buddy {
+  x: number;
+  p: number;
+  fx: number; // facing (world units)
+  fp: number;
+  moving: boolean;
+  walkT: number;
+  kickT: number; // >0 while a kick shows
+  kickCd: number;
+  fighting: boolean;
 }
 
 export interface Wizard {
@@ -172,7 +184,6 @@ export type GameEvent =
   | { e: 'boss-won'; i: number }
   | { e: 'gear'; id: string }
   | { e: 'gear-old'; id: string }
-  | { e: 'coins'; n: number }
   | { e: 'wipe' }
   | { e: 'toast'; text: string };
 
@@ -199,9 +210,11 @@ export class Game {
   /** Boss waiting for its cutscene to finish. */
   pendingBoss = -1;
   shake = 0;
-  coinsThisRun = 0;
+  sparklesThisRun = 0;
+  /** The Booty Man: follows the heroes, and only fights while a special wizard (your ultimate) is out. */
+  buddy: Buddy = { x: 0, p: 0, fx: 1, fp: 0, moving: false, walkT: 0, kickT: 0, kickCd: 0, fighting: false };
 
-  constructor(public heroes: Hero[], public save: Save, public addCoins: (n: number) => void) {
+  constructor(public heroes: Hero[], public save: Save, public addSparkles: (n: number) => void) {
     this.players = heroes.map((hero, idx) => this.makePlayer(hero, idx));
     this.respawn();
   }
@@ -257,6 +270,9 @@ export class Game {
     this.pendingBoss = -1;
     this.maxP = Math.max(this.maxP, p);
     this.place = this.save.checkpoint;
+    this.buddy.x = roadX(p - 1.8) + 0.6;
+    this.buddy.p = p - 1.8;
+    this.buddy.kickT = 0;
     this.spawnT = 3;
   }
 
@@ -310,6 +326,7 @@ export class Game {
     this.updateShots(dt);
     this.updatePickups(dt);
     this.updateWizards(dt);
+    this.updateBuddy(dt);
     this.updateFx(dt);
     this.updateSecrets();
   }
@@ -498,6 +515,9 @@ export class Game {
     this.fx.push({ x: w.x, p: w.p, kind: 'ring', t: 0, dur: 0.6, color: '#c9a8ff' });
     this.puff(w.x, w.p, '#d8c4ff', 12);
     this.sound('special');
+    const bm = this.buddy;
+    this.text(bm.x, bm.p, 'BOOT POWER!', '#ffd84a');
+    this.fx.push({ x: bm.x, p: bm.p, kind: 'ring', t: 0, dur: 0.6, color: '#ffd84a' });
   }
 
   private updateRevive(dt: number) {
@@ -769,7 +789,7 @@ export class Game {
     const mp = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < mp; i++) this.drop(e.x, e.p, 'mp', 1);
     const luck = this.buff('luck');
-    if (Math.random() < 0.6 + luck * 0.15) this.drop(e.x, e.p, 'coin', e.def.coins + (Math.random() < luck * 0.3 ? 1 : 0));
+    if (Math.random() < 0.6 + luck * 0.15) this.drop(e.x, e.p, 'sparkle', e.def.sparkles + (Math.random() < luck * 0.3 ? 1 : 0));
     if (Math.random() < 0.13) this.drop(e.x, e.p, 'heart', 2);
   }
 
@@ -840,7 +860,7 @@ export class Game {
       if (it.t > 0.35) {
         const { pl, d } = this.nearestPlayer(it.x, it.p);
         if (pl) {
-          const reach = it.kind === 'mp' || it.kind === 'coin' ? magnet : 1.2;
+          const reach = it.kind === 'mp' || it.kind === 'sparkle' ? magnet : 1.2;
           if (d < reach) {
             const k = Math.min(1, dt * 9);
             it.x += (pl.x - it.x) * k;
@@ -872,10 +892,10 @@ export class Game {
       } else this.sound('mp');
       return true;
     }
-    if (it.kind === 'coin') {
-      this.addCoins(it.v);
-      this.coinsThisRun += it.v;
-      this.text(pl.x, pl.p, `+${it.v}`, '#ffb84a');
+    if (it.kind === 'sparkle') {
+      this.addSparkles(it.v);
+      this.sparklesThisRun += it.v;
+      this.text(pl.x, pl.p, `+${it.v} ✨`, '#fff0a8');
       this.sound('coin');
       return true;
     }
@@ -941,6 +961,70 @@ export class Game {
     this.wizards = keep;
   }
 
+  // ---------- the Booty Man ----------
+  /** Tim's page: the Booty Man follows you, but doesn't attack unless you use your ultimate (the special wizard). */
+  private updateBuddy(dt: number) {
+    const bm = this.buddy;
+    bm.kickT = Math.max(0, bm.kickT - dt);
+    bm.kickCd = Math.max(0, bm.kickCd - dt);
+    const c = this.center();
+    // Lost far behind (a checkpoint jump or a wall in the way): hop back next to the heroes.
+    if (Math.hypot(bm.x - c.x, bm.p - c.p) > 14) {
+      bm.p = c.p - 1.2;
+      bm.x = roadX(bm.p);
+      this.puff(bm.x, bm.p, '#ffe9a0', 8);
+    }
+    bm.fighting = this.wizards.length > 0;
+    let tx = c.x + 0.6;
+    let tp = c.p - 1.8; // walk a little behind the heroes
+    let near = 1.4;
+    let speed = 4.6;
+    let target: { x: number; p: number; e?: Enemy; b?: Boss } | null = null;
+    if (bm.fighting) {
+      // Ultimate is on: run at the nearest monster close to the heroes and kick it with the magic sock.
+      let bd = 9;
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.x - c.x, e.p - c.p);
+        if (d < bd) {
+          bd = d;
+          target = { x: e.x, p: e.p, e };
+        }
+      }
+      const b = this.boss;
+      if (b && b.hidden <= 0 && Math.hypot(b.x - c.x, b.p - c.p) < 11 && (!target || Math.hypot(b.x - bm.x, b.p - bm.p) < bd + 2)) target = { x: b.x, p: b.p, b };
+      if (target) {
+        tx = target.x;
+        tp = target.p;
+        near = (target.e ? target.e.def.size : target.b!.def.size) + 0.45;
+        speed = 6.5;
+      }
+    }
+    const dx = tx - bm.x;
+    const dp = tp - bm.p;
+    const d = Math.hypot(dx, dp);
+    bm.moving = d > near;
+    if (bm.moving) {
+      const sp = Math.min(d - near + 0.05, (d > 6 ? speed * 1.5 : speed) * dt);
+      this.moveCircle(bm, (dx / d) * sp, (dp / d) * sp, 0.26);
+      bm.walkT += dt * 9;
+    }
+    if (d > 0.05) {
+      bm.fx = dx / d;
+      bm.fp = dp / d;
+    }
+    if (target && d < near + 0.35 && bm.kickCd <= 0) {
+      bm.kickCd = 0.45;
+      bm.kickT = 0.25;
+      const dmg = 4 * this.power();
+      const kx = d > 0.01 ? dx / d : 1;
+      const kp = d > 0.01 ? dp / d : 0;
+      if (target.e) this.hurtEnemy(target.e, dmg, kx, kp, 7);
+      else if (target.b) this.hurtBoss(target.b, dmg * 0.8);
+      this.fx.push({ x: bm.x + kx * 0.5, p: bm.p + kp * 0.5, kind: 'spark', t: 0, dur: 0.25, color: '#ffd84a' });
+      this.sound('bonk');
+    }
+  }
+
   private hurtEnemyQuiet(e: Enemy, dmg: number) {
     if (e.hp <= 0) return;
     e.hp -= dmg;
@@ -976,7 +1060,7 @@ export class Game {
     this.enemies = this.enemies.filter((e) => !e.minion);
     this.puff(b.x, b.p, '#ffe066', 30);
     this.shake = 1;
-    for (let i = 0; i < 8; i++) this.drop(b.x, b.p, 'coin', Math.ceil(b.def.coins / 8));
+    for (let i = 0; i < 8; i++) this.drop(b.x, b.p, 'sparkle', Math.ceil(b.def.sparkles / 8));
     for (let i = 0; i < 3; i++) this.drop(b.x, b.p, 'heart', 2);
     this.sound('win');
     this.events.push({ e: 'boss-won', i: b.idx });
@@ -1292,7 +1376,7 @@ export class Game {
             }
           } else {
             this.events.push({ e: 'gear-old', id: gear.id });
-            for (let k = 0; k < 4; k++) this.drop(s.x, s.p, 'coin', 2);
+            for (let k = 0; k < 4; k++) this.drop(s.x, s.p, 'sparkle', 2);
           }
           break;
         }

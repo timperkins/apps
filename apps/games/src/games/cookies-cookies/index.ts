@@ -7,6 +7,7 @@ import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
 import { PRODUCERS, UPGRADES, fmt, priceOf, priceOfMany, roman, type Upgrade } from './data';
 import { OUTLINE, SPRITES, cookie, icon, pointer } from './sprites';
+import { realCrumb } from './real-cookie';
 
 const GAME_ID = 'cookies-cookies';
 const SAVE_KEY = 'cookies-cookies-save-v1';
@@ -107,6 +108,7 @@ interface Crumb {
   r: number;
   life: number;
   rot: number;
+  v: number; // which crumb shape
 }
 
 const game: GameModule = {
@@ -447,51 +449,45 @@ const game: GameModule = {
 
     function drawBigCookie() {
       const { cx, cy, r } = L;
-      // plate
-      ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = Math.max(2, r * 0.05);
-      ctx.fillStyle = 'rgba(90,50,120,.15)';
+      // a real-looking white plate: soft shadow, glazed rim and a shallow well
+      ctx.save();
+      ctx.fillStyle = 'rgba(70,40,30,.22)';
+      ctx.filter = `blur(${Math.max(2, r * 0.06)}px)`;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + r * 0.95, r * 1.05, r * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + r * 0.9, r * 1.12, r * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.restore();
+      const rim = ctx.createLinearGradient(cx - r * 1.1, cy + r * 0.6, cx + r * 1.1, cy + r * 1.05);
+      rim.addColorStop(0, '#ffffff');
+      rim.addColorStop(0.55, '#f1eee9');
+      rim.addColorStop(1, '#d3cdc4');
+      ctx.fillStyle = rim;
       ctx.beginPath();
       ctx.ellipse(cx, cy + r * 0.82, r * 1.1, r * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(120,105,90,.35)';
+      ctx.lineWidth = Math.max(1, r * 0.012);
       ctx.stroke();
-      ctx.fillStyle = '#9fd8ff';
+      const well = ctx.createRadialGradient(cx, cy + r * 0.78, r * 0.1, cx, cy + r * 0.82, r * 0.8);
+      well.addColorStop(0, '#fbfaf7');
+      well.addColorStop(0.8, '#ebe7e0');
+      well.addColorStop(1, '#d9d3ca');
+      ctx.fillStyle = well;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + r * 0.82, r * 0.78, r * 0.19, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + r * 0.82, r * 0.8, r * 0.2, 0, 0, Math.PI * 2);
       ctx.fill();
-      // the cookie, squashing when clicked
-      const sq = Math.sin(squash * Math.PI) * 0.08;
-      const hov = hoverCookie ? 1.03 : 1;
-      const breathe = 1 + Math.sin(time * 2) * 0.012;
+      ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      ctx.lineWidth = Math.max(1, r * 0.015);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + r * 0.82, r * 1.02, r * 0.26, 0, Math.PI * 1.05, Math.PI * 1.6);
+      ctx.stroke();
+      // the cookie, squashing a little when clicked
+      const sq = Math.sin(squash * Math.PI) * 0.05;
+      const hov = hoverCookie ? 1.02 : 1;
       ctx.save();
       ctx.translate(cx, cy + r * 0.2);
-      ctx.scale((1 + sq) * hov * breathe, (1 - sq) * hov * breathe);
-      cookie(ctx, 0, -r * 0.2, r, 1, 0, 0.06);
-      // a happy face
-      ctx.fillStyle = OUTLINE;
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.25, -r * 0.32, r * 0.07, r * 0.1, 0, 0, Math.PI * 2);
-      ctx.ellipse(r * 0.25, -r * 0.32, r * 0.07, r * 0.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(-r * 0.23, -r * 0.35, r * 0.025, 0, Math.PI * 2);
-      ctx.arc(r * 0.27, -r * 0.35, r * 0.025, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = r * 0.05;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.18, r * 0.2, 0.25, Math.PI - 0.25);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,120,140,.45)';
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.44, -r * 0.14, r * 0.1, r * 0.06, 0, 0, Math.PI * 2);
-      ctx.ellipse(r * 0.44, -r * 0.14, r * 0.1, r * 0.06, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.scale((1 + sq) * hov, (1 - sq) * hov);
+      cookie(ctx, 0, -r * 0.2, r);
       ctx.restore();
       // the hand that pokes it (the game's icon)
       const poke = pressT > 0 ? Math.sin(pressT * Math.PI) : 0;
@@ -525,7 +521,7 @@ const game: GameModule = {
           continue;
         }
         ctx.globalAlpha = Math.min(1, c.life * 2);
-        cookie(ctx, c.x, c.y, c.r, 1, c.rot, 0.14);
+        realCrumb(ctx, c.x, c.y, c.r, c.rot, c.v);
       }
       ctx.globalAlpha = 1;
       ctx.textAlign = 'center';
@@ -576,7 +572,7 @@ const game: GameModule = {
       sfx.click();
       floaters.push({ x: x + (Math.random() - 0.5) * 20, y: y - 10, text: `+${fmt(got, true)}`, life: 1, max: 1, size: Math.max(16, L.r * 0.2), color: '#fff3c4' });
       for (let i = 0; i < 4; i++)
-        crumbs.push({ x, y, vx: (Math.random() - 0.5) * 300, vy: -200 - Math.random() * 250, r: 3 + Math.random() * 4, life: 0.9, rot: Math.random() * 6 });
+        crumbs.push({ x, y, vx: (Math.random() - 0.5) * 300, vy: -200 - Math.random() * 250, r: 3 + Math.random() * 4, life: 0.9, rot: Math.random() * 6, v: Math.floor(Math.random() * 6) });
       if (floaters.length > 60) floaters.splice(0, floaters.length - 60);
       if (crumbs.length > 80) crumbs.splice(0, crumbs.length - 80);
       // cursor upgrades scale with cps, so recompute when they're on

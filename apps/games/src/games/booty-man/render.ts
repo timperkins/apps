@@ -1,6 +1,6 @@
-// Booty Man drawing: an isometric canvas view of the valley, the heroes, enemies, bosses and the HUD.
+// Booty Man drawing: an isometric canvas view of the valley, the heroes, the Booty Man, enemies, bosses and the HUD.
 import { ARENA_OFF, BIOME_COLORS, BOSSES, GOAL, HERO_NAME, PLACES, SECRETS, placeIndexAt, type EnemyDef, type Hero, type Speaker } from './data';
-import type { Boss, Enemy, Game, Player, Shot, Wizard } from './game';
+import type { Boss, Buddy, Enemy, Game, Player, Shot, Wizard } from './game';
 import { ARENA_R, arenaFor, hash, secretSpot, tileAt, type Deco } from './world';
 
 const TW = 64;
@@ -244,6 +244,131 @@ export function drawHero(c: Ctx, hero: Hero, l: HeroLook) {
     c.stroke();
   }
   c.restore();
+  c.restore();
+}
+
+// ---------- the Booty Man ----------
+export interface BootyLook {
+  flip: number; // 1 faces right on screen, -1 left
+  walk: number;
+  moving: boolean;
+  kick: number; // 0..1 while kicking
+  glow: boolean; // the magic sock glows while your ultimate is on
+  booted: boolean; // wearing his magical boot again (after the Dark Wizard gives it back)
+  t: number;
+}
+
+/** A round, jolly old adventurer with a white beard and an explorer hat. One foot has only a stripy sock,
+ *  because the Dark Wizard took his magical boot. Feet at (0,0), same scale as drawHero. */
+export function drawBootyMan(c: Ctx, l: BootyLook) {
+  ellipse(c, 0, 0, 13, 5, 'rgba(0,0,0,.25)');
+  c.save();
+  c.scale(l.flip, 1);
+  const swing = l.moving ? Math.sin(l.walk) * 3 : 0;
+  const bob = l.moving ? Math.abs(Math.sin(l.walk)) * 1.2 : 0;
+  // Back leg: a plain brown boot.
+  c.save();
+  c.translate(-swing * 0.4, 0);
+  c.fillStyle = '#6b4a2e';
+  c.fillRect(-6, -16, 5, 14);
+  rrect(c, -7.5, -4, 8, 4.5, 2);
+  c.fillStyle = '#3a2414';
+  c.fill();
+  c.restore();
+  // Front leg: the sock foot (or the magical boot), swung up when kicking.
+  c.save();
+  c.translate(2.5 + swing * 0.4, -15);
+  c.rotate(-l.kick * 1.3);
+  c.fillStyle = '#6b4a2e';
+  c.fillRect(-2.5, 0, 5, 9);
+  if (l.glow || l.booted) {
+    const g = c.createRadialGradient(1, 12, 0, 1, 12, 13);
+    g.addColorStop(0, `rgba(255,226,90,${l.glow ? 0.75 : 0.45})`);
+    g.addColorStop(1, 'rgba(255,226,90,0)');
+    c.fillStyle = g;
+    c.fillRect(-13, -1, 28, 26);
+  }
+  if (l.booted) {
+    // The magical boot: shiny red with a gold cuff and a star buckle.
+    rrect(c, -4, 6, 8, 9, 2);
+    c.fillStyle = '#c8282e';
+    c.fill();
+    rrect(c, -4.5, 12, 12.5, 5, 2.5);
+    c.fill();
+    c.fillStyle = '#ffd23f';
+    c.fillRect(-4.5, 5, 9, 3);
+    star(c, 0, 10.5, 2.4, '#ffe680');
+    c.fillStyle = 'rgba(255,255,255,.45)';
+    c.fillRect(-2.5, 8, 1.4, 5);
+  } else {
+    // Stripy sock.
+    rrect(c, -3, 7, 6, 8, 1.5);
+    c.fillStyle = l.glow ? '#fff2a8' : '#f4efe6';
+    c.fill();
+    c.fillStyle = l.glow ? '#ffb020' : '#d8333a';
+    c.fillRect(-3, 8.5, 6, 1.6);
+    c.fillRect(-3, 11.5, 6, 1.6);
+    rrect(c, -3, 13, 9, 3.6, 1.8);
+    c.fillStyle = l.glow ? '#fff2a8' : '#f4efe6';
+    c.fill();
+    c.fillStyle = l.glow ? '#ffb020' : '#d8333a';
+    c.fillRect(3.5, 13, 2.5, 3.6);
+  }
+  c.restore();
+  c.translate(0, -bob);
+  // Round belly in a green coat.
+  ellipse(c, 0, -26, 12, 12.5, '#2f7a4a');
+  ellipse(c, 2, -24, 8, 9, '#3b8f58');
+  c.fillStyle = '#5a3a1e';
+  c.fillRect(-11.5, -20, 23, 3.6);
+  c.fillStyle = '#ffd23f';
+  c.fillRect(-2, -20.5, 4.5, 4.6);
+  ellipse(c, 3, -29, 1.3, 1.3, '#ffd23f');
+  ellipse(c, 3, -33.5, 1.3, 1.3, '#ffd23f');
+  // Arms, waving a little.
+  const skin = '#f1c9a0';
+  c.fillStyle = '#2f7a4a';
+  c.save();
+  c.translate(-10, -32);
+  c.rotate(0.35 + (l.moving ? Math.sin(l.walk) * 0.3 : 0) + l.kick * 0.6);
+  c.fillRect(-2, 0, 4.5, 10);
+  ellipse(c, 0.2, 11, 2.6, 2.6, skin);
+  c.restore();
+  c.save();
+  c.translate(10, -32);
+  c.rotate(-0.35 - (l.moving ? Math.sin(l.walk) * 0.3 : 0) - l.kick * 0.9);
+  c.fillStyle = '#2f7a4a';
+  c.fillRect(-2.5, 0, 4.5, 10);
+  ellipse(c, -0.2, 11, 2.6, 2.6, skin);
+  c.restore();
+  // Head with a big white beard.
+  ellipse(c, 0, -43, 8.5, 8.5, skin);
+  ellipse(c, 0, -36.5, 9.5, 7.5, '#f4f4f4');
+  ellipse(c, -4, -34, 5, 5, '#ffffff');
+  ellipse(c, 4, -34, 5, 5, '#ffffff');
+  ellipse(c, 0, -31, 4.5, 4, '#f4f4f4');
+  ellipse(c, -2.6, -39.6, 4, 1.8, '#e8e8e8'); // mustache
+  ellipse(c, 2.6, -39.6, 4, 1.8, '#e8e8e8');
+  ellipse(c, 3.5, -41.8, 2.4, 2, '#e8806a'); // nose
+  c.fillStyle = '#2a1a10';
+  c.fillRect(1.2, -46, 2, 2.4);
+  c.fillRect(5.2, -46, 2, 2.4);
+  c.fillStyle = '#ffffff';
+  c.fillRect(0.6, -48.6, 3.2, 1.2); // bushy eyebrows
+  c.fillRect(4.6, -48.6, 3.2, 1.2);
+  // Explorer hat with a feather.
+  ellipse(c, 0, -50, 13, 3.6, '#8a5a2c');
+  rrect(c, -7.5, -60, 15, 10, 4);
+  c.fillStyle = '#9c6a36';
+  c.fill();
+  c.fillStyle = '#d8333a';
+  c.fillRect(-7.5, -53.5, 15, 2.6);
+  c.strokeStyle = '#ffd23f';
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.moveTo(-5, -53);
+  c.quadraticCurveTo(-12, -64 + Math.sin(l.t * 3) * 1.5, -9, -70);
+  c.stroke();
   c.restore();
 }
 
@@ -991,7 +1116,7 @@ export class Renderer {
     this.view.camP += (c.p - this.view.camP) * k;
   }
 
-  draw(g: Game, hud: { keys: string[]; ocoins: number }) {
+  draw(g: Game, hud: { keys: string[]; sparkles: number }) {
     const c = this.c;
     const v = this.view;
     const z = v.z;
@@ -1125,6 +1250,7 @@ export class Renderer {
       items.push({ d: b.x - b.p, f: () => this.drawBossAt(b, t) });
     }
     for (const pl of g.players) items.push({ d: pl.x - pl.p, f: () => this.drawPlayer(g, pl, t) });
+    items.push({ d: g.buddy.x - g.buddy.p, f: () => this.drawBuddy(g.buddy, t) });
     for (const w of g.wizards) items.push({ d: w.x - w.p, f: () => this.drawWizard(w, t) });
     for (const it of g.pickups) {
       items.push({
@@ -1138,17 +1264,12 @@ export class Renderer {
             ellipse(c, sx, sy - 10 * z + bob, 6 * z, 6 * z, 'rgba(120,170,255,.4)');
             ellipse(c, sx, sy - 10 * z + bob, 4 * z, 4 * z, '#6fa8ff');
             ellipse(c, sx - 1.2 * z, sy - 11.5 * z + bob, 1.5 * z, 1.5 * z, '#e8f2ff');
-          } else if (it.kind === 'coin') {
-            const sq = Math.abs(Math.cos(it.t * 4));
-            ellipse(c, sx, sy - 10 * z + bob, 6 * z * sq + 1, 6 * z, '#a24d00');
-            ellipse(c, sx, sy - 10 * z + bob, 4.8 * z * sq + 0.5, 4.8 * z, '#ff9a1f');
-            if (sq > 0.5) {
-              c.strokeStyle = '#fff6d8';
-              c.lineWidth = 1.4 * z;
-              c.beginPath();
-              c.ellipse(sx, sy - 10 * z + bob, 2.2 * z * sq, 2.2 * z, 0, 0, Math.PI * 2);
-              c.stroke();
-            }
+          } else if (it.kind === 'sparkle') {
+            // A Boot Sparkle: a twinkling gold star.
+            const tw = 0.8 + Math.abs(Math.sin(it.t * 5)) * 0.35;
+            ellipse(c, sx, sy - 10 * z + bob, 7 * z * tw, 7 * z * tw, 'rgba(255,226,90,.3)');
+            star(c, sx, sy - 10 * z + bob, 6.5 * z * tw, '#ffd84a');
+            star(c, sx, sy - 10 * z + bob, 3 * z * tw, '#fffbe0');
           } else heart(c, sx, sy - 10 * z + bob, 6 * z, 1);
         },
       });
@@ -1352,6 +1473,18 @@ export class Renderer {
     return { sx: sx - 8 * px + (WIZ_TIP.x + 0.5) * px, sy: sy + bob - 21 * px + (WIZ_TIP.y + 0.5) * px };
   }
 
+  private drawBuddy(bm: Buddy, t: number) {
+    const c = this.c;
+    const z = this.view.z;
+    const { sx, sy } = this.toScreen(bm.x, bm.p);
+    const d = this.dirToScreen(bm.fx, bm.fp);
+    c.save();
+    c.translate(sx, sy);
+    c.scale(z * SPRITE, z * SPRITE);
+    drawBootyMan(c, { flip: d.x < 0 ? -1 : 1, walk: bm.walkT, moving: bm.moving, kick: bm.kickT > 0 ? Math.sin((bm.kickT / 0.25) * Math.PI) : 0, glow: bm.fighting, booted: false, t });
+    c.restore();
+  }
+
   private drawWizard(w: Wizard, t: number) {
     const c = this.c;
     const z = this.view.z;
@@ -1447,7 +1580,7 @@ export class Renderer {
   }
 
   // ---------- HUD ----------
-  private drawHud(g: Game, hud: { keys: string[]; ocoins: number }) {
+  private drawHud(g: Game, hud: { keys: string[]; sparkles: number }) {
     const c = this.c;
     const v = this.view;
     const small = v.w < 640;
@@ -1552,7 +1685,7 @@ export class Renderer {
     const hx = px + pw * Math.min(1, Math.max(0, g.center().p) / GOAL);
     star(c, hx, py + 21, 6, '#ffffff');
 
-    // O-coins.
+    // Boot Sparkles.
     c.textAlign = 'right';
     c.font = font(small ? 13 : 16, 900);
     const oy = small ? 124 : 104;
@@ -1560,15 +1693,10 @@ export class Renderer {
     c.fillStyle = 'rgba(10,8,24,.6)';
     rrect(c, ox - (small ? 84 : 110), oy - (small ? 15 : 18), small ? 84 : 110, small ? 22 : 28, 10);
     c.fill();
-    ellipse(c, ox - (small ? 72 : 94), oy - (small ? 4 : 4), 8, 8, '#a24d00');
-    ellipse(c, ox - (small ? 72 : 94), oy - 4, 6.5, 6.5, '#ff9a1f');
-    c.strokeStyle = '#fff6d8';
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.arc(ox - (small ? 72 : 94), oy - 4, 3, 0, Math.PI * 2);
-    c.stroke();
-    c.fillStyle = '#ffcf5a';
-    c.fillText(`${hud.ocoins}`, ox - 10, oy + 1);
+    star(c, ox - (small ? 72 : 94), oy - 4, 8.5, '#b07a00');
+    star(c, ox - (small ? 72 : 94), oy - 4, 6.5, '#ffe46a');
+    c.fillStyle = '#fff0a8';
+    c.fillText(`${hud.sparkles}`, ox - 10, oy + 1);
 
     // Boss bar.
     if (g.boss) {
@@ -1600,7 +1728,7 @@ function shade(hex: string, amt: number) {
 }
 
 // ---------- cutscene portraits ----------
-export function portrait(who: Speaker, size = 120): HTMLCanvasElement {
+export function portrait(who: Speaker, size = 120, booted = false): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = size * dpr;
@@ -1614,6 +1742,10 @@ export function portrait(who: Speaker, size = 120): HTMLCanvasElement {
     c.scale(size / 34, size / 34);
     c.translate(0, 8);
     drawHero(c, who, { sdx: 1, sdy: 0.2, walk: 0, moving: false, atk: 0, flash: false, down: false, wandTip: '#fff3a0' });
+  } else if (who === 'booty') {
+    c.scale(size / 50, size / 50);
+    c.translate(0, 6);
+    drawBootyMan(c, { flip: 1, walk: 0, moving: false, kick: 0, glow: false, booted, t: 0 });
   } else if (who === 'wizard') {
     c.scale(size / 120, size / 120);
     drawBoss(c, 'wizard', 0, false, 1);
