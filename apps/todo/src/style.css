@@ -544,3 +544,82 @@ body.corkboard {
   font-weight: 700;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
 }
+
+/* ---- Plain list (temporary, for testing iOS keyboard behaviour) --------------------------- */
+
+/* Scrolls with the page, above everything, in both modes. */
+.mode-toggle {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: 12px;
+  z-index: 5;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  color: #23262b;
+  font: 600 14px/1.2 system-ui, -apple-system, sans-serif;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.plain {
+  min-height: 100vh;
+  padding: calc(env(safe-area-inset-top) + 52px) 16px max(40px, env(safe-area-inset-bottom));
+  background: #f6f4ef;
+  color: #23262b;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.plain-section {
+  margin-bottom: 24px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+.plain-section h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.plain-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.plain-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 17px;
+  color: inherit;
+}
+
+.plain-row input.done {
+  text-decoration: line-through;
+  color: #8a8f96;
+}
+
+.plain-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+
+.plain-plus {
+  width: 20px;
+  text-align: center;
+  color: #8a8f96;
+}
+
+.plain-signout {
+  display: block;
+  margin: 8px auto 0;
+  padding: 8px 16px;
+  color: #6b6f76;
+}
