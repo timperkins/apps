@@ -4,14 +4,21 @@ import {
   BULLY_LINES,
   CAPTAIN_LINES,
   COP_ACTIVE_GRACE,
-  COP_GEAR_AT,
   COP_NICE_LINES,
   COP_PAY,
   COP_SEE_STEAL,
   COP_SHIFT_PAY,
-  COP_TANK_AT,
   COP_TANK_PAY,
   MAX_JAILED,
+  RANK_ARMY,
+  RANK_LIKED,
+  RANK_SHIRT,
+  RANK_SPY,
+  RANK_SUIT,
+  TOWN_STEAL_MAX,
+  TOWN_STEAL_MIN,
+  TOWN_ROBBED_LINES,
+  LIKED_LINES,
   SMART,
   STEAL_MAX,
   STEAL_MIN,
@@ -105,6 +112,8 @@ export interface Person {
   burn: number;
   vz: number;
   stolen: number; // money a bully grabbed from you
+  townLoot: number; // money a bully grabbed from a towns person
+  mark: Person | null; // the towns person a stealer is sneaking up on
   perp: Person | null; // the stealer a cop is chasing
   perpT: number;
   name: string;
@@ -205,21 +214,39 @@ export interface SaveData {
   jailed?: number;
 }
 
-/** The cop job from Tim's page. Times are seconds of active work. */
+/** The cop job from Tim's pages. Times are seconds of active work; ranks come from stealers taken down. */
 export interface CopJob {
   onDuty: boolean;
   everCop: boolean;
   active: number; // seconds you were actually working, ever
   duty: number; // seconds on duty, ever
-  catches: number;
-  gear: boolean; // 5 min: green and red striped t-shirt, navy green patterned glasses and hat; you lose the mask (for now)
-  tank: boolean; // 10 min: work in a tank or in the army
+  catches: number; // stealers caught on the job (paid)
+  busted: number; // every stealer you took down, on the job or not: this sets your rank
+  liked: boolean; // RANK_LIKED: stealers leave you alone and steal from towns people instead
+  gear: boolean; // RANK_SHIRT: a normal t-shirt, navy green patterned glasses and hat; you lose the mask (for now)
+  suit: boolean; // RANK_SUIT: a cop suit (shirt, hat, shorts, badge)
+  tank: boolean; // RANK_ARMY: join the army (or work in a tank)
+  spy: boolean; // RANK_SPY: rob banks (2x the parkour) without getting noticed
   wearGear: boolean;
   ride: 'tank' | 'army';
 }
 
 export function freshCop(): CopJob {
-  return { onDuty: false, everCop: false, active: 0, duty: 0, catches: 0, gear: false, tank: false, wearGear: true, ride: 'tank' };
+  return {
+    onDuty: false,
+    everCop: false,
+    active: 0,
+    duty: 0,
+    catches: 0,
+    busted: 0,
+    liked: false,
+    gear: false,
+    suit: false,
+    tank: false,
+    spy: false,
+    wearGear: true,
+    ride: 'tank',
+  };
 }
 
 const SKINS = ['#f2c9a0', '#e0ac7e', '#c68a5a', '#8d5a3a', '#f7d8b8'];
@@ -283,6 +310,8 @@ export function makePerson(kind: PersonKind, x: number, y: number, mult = 1): Pe
     burn: 0,
     vz: 0,
     stolen: 0,
+    townLoot: 0,
+    mark: null,
     perp: null,
     perpT: 0,
     name: '',
@@ -590,7 +619,11 @@ export class Game {
       this.ownsCar = save.ownsCar;
       this.time = save.time ?? 0;
       this.shownLevel = copLevel(this.time);
-      if (save.cop) this.cop = { ...freshCop(), ...save.cop, onDuty: false };
+      if (save.cop) {
+        this.cop = { ...freshCop(), ...save.cop, onDuty: false };
+        // older saves only counted catches on the job
+        this.cop.busted = Math.max(this.cop.busted, this.cop.catches);
+      }
       if (typeof save.jailed === 'number') this.jailed = save.jailed;
     }
     this.applyUpgrades();
@@ -1252,7 +1285,9 @@ export class Game {
           this.crime(1, 'A cop saw that!');
           break;
         case 'bully':
-          p.hostile = true;
+          // a liked hero gets no fight back: they just run
+          if (this.cop.liked) p.flee = Math.max(p.flee, 3);
+          else p.hostile = true;
           break;
         case 'cop':
           this.crime(1, 'You punched a cop!');
@@ -1269,7 +1304,10 @@ export class Game {
     }
     if (p.hp <= 0) {
       if (byPlayer && p.kind === 'bully' && this.cop.onDuty) this.jailPerson(p, true);
-      else this.knockOut(p);
+      else {
+        if (byPlayer && p.kind === 'bully') this.bust();
+        this.knockOut(p);
+      }
     }
   }
 
@@ -1418,7 +1456,7 @@ export class Game {
     const left = m.places.get(idx(m, doorX - 1, doorY)) === 'bank' ? doorX - 1 : doorX;
     this.bankId = `${left},${doorY}`;
     this.bankReturn = { x: left + 1, y: doorY + 1.5 };
-    this.bank = { map: buildBank(), people: [], vehicles: [], shots: [], fx: [] };
+    this.bank = { map: buildBank(this.cop.spy), people: [], vehicles: [], shots: [], fx: [] };
     for (const g of this.bank.map.spawns.guards) {
       const p = makePerson('guard', g.x, g.y);
       this.bank.people.push(p);
@@ -1433,7 +1471,14 @@ export class Game {
     const e = this.bank.map.spawns.entry[0];
     this.placeHeroes(e.x, e.y);
     sfx('door');
-    this.banner(this.vaultT > 0 ? 'The vault is empty right now. Come back later.' : 'Sneak past the guards, then jump across the crates. Don\'t touch the lasers!', '#fff59d');
+    this.banner(
+      this.vaultT > 0
+        ? 'The vault is empty right now. Come back later.'
+        : this.cop.spy
+          ? "Spy mode: the guards won't notice you. Twice the crates and lasers, so don't touch the lasers!"
+          : "Sneak past the guards, then jump across the crates. Don't touch the lasers!",
+      '#fff59d',
+    );
   }
 
   enterJail(doorX: number, doorY: number) {
@@ -1447,8 +1492,8 @@ export class Game {
     sfx('door');
     this.banner(
       this.jailed > 0 && !this.cop.onDuty
-        ? `${this.jailed} stealer${this.jailed === 1 ? ' is' : 's are'} locked up here. Finish all 34 platforms to break one out!`
-        : '34 platforms to the golden trophy. Fall in the pit and you start over!',
+        ? `${this.jailed} stealer${this.jailed === 1 ? ' is' : 's are'} locked up here. Finish all ${COURSE.length} platforms to break one out!`
+        : `${COURSE.length} platforms to the golden trophy. Fall in the pit and you start over!`,
       '#fff59d',
     );
   }
@@ -1484,7 +1529,7 @@ export class Game {
       const done = n === COURSE.length;
       this.fx('text', pl.x, pl.y, pl.z + 2, done ? 'FINISH!' : `${n}/${COURSE.length}`, done ? '#ffd54f' : '#fff', 1, done ? 1.5 : 1);
       sfx(done ? 'cash' : 'coin');
-      if (done) this.banner('You made it across all 34 platforms! Grab the trophy!', '#ffd54f');
+      if (done) this.banner(`You made it across all ${COURSE.length} platforms! Grab the trophy!`, '#ffd54f');
     }
   }
 
@@ -1532,6 +1577,14 @@ export class Game {
   robVault() {
     this.money += VAULT_CASH;
     this.vaultT = VAULT_REFILL;
+    if (this.cop.spy && !this.alarm) {
+      // a spy slips the cash out and nobody notices
+      this.fx('text', this.player.x, this.player.y, 2.4, `+$${VAULT_CASH}`, '#a5d6a7', 1.6, 1.5);
+      this.banner(`Spy job done: $${VAULT_CASH}, and nobody noticed. Sneak back out!`, '#a5d6a7');
+      sfx('cash');
+      this.onSave?.();
+      return;
+    }
     this.alarm = true;
     this.fx('text', this.player.x, this.player.y, 2.4, `+$${VAULT_CASH}`, '#a5d6a7', 1.6, 1.5);
     this.banner(`You grabbed $${VAULT_CASH}! The alarm is ringing!`, '#a5d6a7');
@@ -1575,8 +1628,60 @@ export class Game {
     for (const b of this.city.people) if (b.kind === 'buddy' && !b.gone && b.ko === 0) b.perp = p;
   }
 
+  /**
+   * A stealer (once you're liked) sneaks up on a towns person and grabs their money.
+   * Returns true while they're busy with it.
+   */
+  townSteal(p: Person, toward: (x: number, y: number) => void): boolean {
+    const m = p.mark;
+    if (!m || m.gone || m.ko > 0 || m.kind !== 'ped' || dist(m, p) > 14) {
+      p.mark = null;
+      if (p.attackCd > 0 || p.townLoot > 0) return false;
+      let best: Person | null = null;
+      let bd = 10;
+      for (const q of this.city.people) {
+        if (q.kind !== 'ped' || q.ko > 0 || q.gone || q.flee > 0) continue;
+        const d = dist(q, p);
+        if (d < bd) {
+          bd = d;
+          best = q;
+        }
+      }
+      p.mark = best;
+      return !!best;
+    }
+    if (dist(m, p) > 0.8) {
+      toward(m.x, m.y);
+      return true;
+    }
+    // grab!
+    const amount = TOWN_STEAL_MIN + Math.floor(Math.random() * (TOWN_STEAL_MAX - TOWN_STEAL_MIN + 1));
+    p.townLoot += amount;
+    p.mark = null;
+    p.flee = 8;
+    p.attackCd = 12;
+    m.flee = 4;
+    this.say(m, pick(TOWN_ROBBED_LINES), 3);
+    this.say(p, pick(STOLE_LINES));
+    this.fx('text', m.x, m.y, 2.4, `-$${amount}`, '#ff8a80', 1.2);
+    for (const c of this.city.people) {
+      if (c.kind !== 'cop' || c.ko > 0 || c.gone || c.perp || (c.hostile && this.wanted > 0)) continue;
+      if (dist(c, m) < COP_SEE_STEAL) {
+        c.perp = p;
+        c.perpT = 0;
+        this.say(c, pick(['Stop, thief!', 'I saw that!']));
+      }
+    }
+    if (this.heroDist(m) < 16) this.banner(`A stealer robbed a towns person of $${amount}! Catch them!`, '#ffcc80');
+    return true;
+  }
+
   /** Money a stealer was carrying comes back to you. */
   giveBack(p: Person) {
+    if (p.townLoot > 0) {
+      this.fx('text', p.x, p.y, 3.2, `$${p.townLoot} back to the towns person!`, '#a5d6a7', 1.4);
+      p.townLoot = 0;
+    }
     if (p.stolen <= 0) return;
     this.money += p.stolen;
     this.fx('text', p.x, p.y, 2.8, `+$${p.stolen} back!`, '#a5d6a7', 1.4);
@@ -1593,6 +1698,7 @@ export class Game {
     this.giveBack(p);
     this.jailed = Math.min(MAX_JAILED, this.jailed + 1);
     for (const c of this.scene.people) if (c.perp === p) c.perp = null;
+    if (byPlayer) this.bust();
     if (byPlayer && this.cop.onDuty) {
       const pay = (this.vehicle && this.vehicle === this.copTank) || this.inArmy ? COP_TANK_PAY : COP_PAY;
       this.money += pay;
@@ -1648,19 +1754,56 @@ export class Game {
       c.active += dt;
       this.shiftActive += dt;
     }
+  }
+
+  /** You took down a stealer: count it toward your next rank. */
+  bust() {
+    this.cop.busted++;
+    this.checkRanks();
+    this.onSave?.();
+  }
+
+  /** Stealers left to take down before the next rank, and what it is (null once you're a spy). */
+  nextRank(): { left: number; name: string } | null {
+    const ranks: [number, string][] = [
+      [RANK_LIKED, 'liked'],
+      [RANK_SHIRT, 't-shirt'],
+      [RANK_SUIT, 'cop suit'],
+      [RANK_ARMY, 'army'],
+      [RANK_SPY, 'spy'],
+    ];
+    for (const [at, name] of ranks) if (this.cop.busted < at) return { left: at - this.cop.busted, name };
+    return null;
+  }
+
+  /** Tim's second page: the more stealers you take down, the more you get. */
+  checkRanks() {
+    const c = this.cop;
     const reward = (text: string) => {
       this.banner(text, '#ffd54f');
       sfx('cash');
-      for (const p of this.city.people) if (p.kind === 'cop' && p.ko === 0 && this.heroDist(p) < 14) this.say(p, 'Here you go, cop!', 3);
-      this.onSave?.();
+      for (const p of this.city.people) if (p.kind === 'cop' && p.ko === 0 && this.heroDist(p) < 14) this.say(p, 'Here you go!', 3);
     };
-    if (!c.gear && c.active >= COP_GEAR_AT) {
-      c.gear = c.wearGear = true;
-      reward('5 minutes of good help! A green and red striped t-shirt, navy green patterned glasses and a hat. You lose the mask (for now).');
+    if (!c.liked && c.busted >= RANK_LIKED) {
+      c.liked = true;
+      for (const p of this.city.people) if (p.kind === 'bully') p.hostile = false;
+      reward(`${RANK_LIKED} stealers down! Everyone likes you now. Stealers won't steal from you any more... but they will steal from towns people. Stop them!`);
     }
-    if (!c.tank && c.active >= COP_TANK_AT) {
+    if (!c.gear && c.busted >= RANK_SHIRT) {
+      c.gear = c.wearGear = true;
+      reward('2 more! The cops give you a t-shirt, navy green patterned glasses and a hat. You lose the mask (for now).');
+    }
+    if (!c.suit && c.busted >= RANK_SUIT) {
+      c.suit = c.wearGear = true;
+      reward('You got a real COP SUIT: shirt, hat, shorts and a badge!');
+    }
+    if (!c.tank && c.busted >= RANK_ARMY) {
       c.tank = true;
-      reward('10 minutes! You can work in a TANK or in the ARMY (pick on your phone, get it at the Police Station). But the stealers just got 2x more smart and harder!');
+      reward('You can join the ARMY (or work in a TANK). Pick on your phone, get it at the Police Station. But the stealers just got 2x more smart and harder!');
+    }
+    if (!c.spy && c.busted >= RANK_SPY) {
+      c.spy = true;
+      reward('You are a SPY now! Rob any bank without the guards noticing, but it has twice the parkour. Touch a laser and they will!');
     }
   }
 
@@ -1669,14 +1812,14 @@ export class Game {
     const c = this.cop;
     if (!c.everCop) return pick(['Evening.', 'Stay out of trouble!', 'Nice day for a walk.', 'Hello, citizen.', 'Need a job? Come by the station!']);
     const steady = c.duty > 0 ? c.active / c.duty : 0;
-    if (c.active >= COP_GEAR_AT && steady >= 0.7) return 'Great job, you will be a great cop!';
+    if (c.gear && steady >= 0.7) return 'Great job, you will be a great cop!';
     if (c.active >= 90 && steady >= 0.6) return pick(COP_NICE_LINES);
     return 'Keep working or else!';
   }
 
   /** 0 = stern, 1 = big smile. The farther you go and the more you work, the more cops smile when you walk near. */
   copSmile(): number {
-    return clamp((this.cop.active - 30) / (COP_TANK_AT - 30), 0, 1);
+    return clamp(this.cop.busted / RANK_ARMY, 0, 1);
   }
 
   /** In the army you fight on foot with a net blaster. */
@@ -1876,7 +2019,7 @@ export class Game {
             m.heights[i] = 0;
             m.restricted[i] = 1;
             sfx('unlock');
-            if (this.scene.people.some((g) => g.kind === 'guard' && !g.sleeping && g.ko === 0 && dist(g, pl) < 7)) {
+            if (!this.cop.spy && this.scene.people.some((g) => g.kind === 'guard' && !g.sleeping && g.ko === 0 && dist(g, pl) < 7)) {
               this.alarm = true;
               this.banner('A guard saw you!', '#ffab91');
             }
@@ -2402,16 +2545,20 @@ export class Game {
           away(pl.x, pl.y);
           speed = p.kind === 'bully' && this.smart ? 4.2 : 3;
           // a stealer with your money keeps running until they're out of sight (and no cop is right behind them)
-          if (p.flee <= 0 && p.stolen > 0) {
+          if (p.flee <= 0 && (p.stolen > 0 || p.townLoot > 0)) {
             const chased = this.scene.people.some((c) => c.perp === p && c.kind === 'cop' && dist(c, p) < 10);
             if (dP > 12 && !chased) {
               p.gone = true;
-              this.banner(`A stealer got away with $${p.stolen}.`, '#ffab91');
+              if (p.stolen > 0) this.banner(`A stealer got away with $${p.stolen}.`, '#ffab91');
             } else p.flee = 1.5;
           }
           break;
         }
-        if (p.kind === 'bully' && !this.vehicle && !this.inVent) {
+        if (p.kind === 'bully' && this.cop.liked) {
+          // you're liked now: stealers leave you alone and go after towns people instead
+          p.hostile = false;
+          if (this.scene === this.city && this.townSteal(p, toward)) break;
+        } else if (p.kind === 'bully' && !this.vehicle && !this.inVent) {
           const notice = this.smart ? 3.5 * SMART : 3.5;
           if (!p.hostile && dP < notice && this.scene === this.city) {
             p.hostile = true;
@@ -2429,7 +2576,7 @@ export class Game {
           }
         } else if (p.kind === 'bully') p.hostile = false;
         if (dP < 2.3 && !this.vehicle && p.sayCd <= 0 && p.kind !== 'bully') {
-          this.say(p, pick(HELLO_LINES));
+          this.say(p, pick(this.cop.liked ? LIKED_LINES : HELLO_LINES));
           p.sayCd = 10 + Math.random() * 8;
         }
         this.wander(p, dt, 5);
@@ -2458,7 +2605,7 @@ export class Game {
         }
         if (!p.hostile || this.wanted === 0)
           for (const b of this.scene.people)
-            if (b.kind === 'bully' && b.stolen > 0 && b.ko === 0 && !b.gone && dist(b, p) < 6) {
+            if (b.kind === 'bully' && (b.stolen > 0 || b.townLoot > 0) && b.ko === 0 && !b.gone && dist(b, p) < 6) {
               p.perp = b;
               p.perpT = 0;
               break;
@@ -2521,7 +2668,7 @@ export class Game {
           }
           return;
         }
-        if (!this.alarm && !this.inVent && dP < 4.2) {
+        if (!this.alarm && !this.inVent && !this.cop.spy && dP < 4.2) {
           const ti = idx(this.scene.map, Math.floor(pl.x), Math.floor(pl.y));
           if (this.scene.map.restricted[ti]) {
             this.alarm = true;

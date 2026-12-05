@@ -22,16 +22,16 @@ describe('jail parkour', () => {
     expect([...m.places.values()]).toContain('jail');
   });
 
-  it('has 34 numbered platforms over a pit', () => {
+  it('has 10 numbered platforms over a pit', () => {
     const m = buildJail();
-    expect(COURSE.length).toBe(34);
+    expect(COURSE.length).toBe(10);
     const nums = new Set(m.course);
-    for (let n = 1; n <= 34; n++) expect(nums.has(n)).toBe(true);
-    expect(m.courseLabels!.size).toBe(34);
+    for (let n = 1; n <= 10; n++) expect(nums.has(n)).toBe(true);
+    expect(m.courseLabels!.size).toBe(10);
     // the trophy is only next to the last platform
     const ti = m.tiles.indexOf(T.Trophy);
     expect(ti).toBeGreaterThan(0);
-    const [x, y, w, d] = COURSE[33];
+    const [x, y, w, d] = COURSE[COURSE.length - 1];
     const tx = ti % m.w;
     const ty = Math.floor(ti / m.w);
     expect(tx === x + w && ty >= y && ty < y + d).toBe(true);

@@ -557,9 +557,11 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.ellipse(ground.sx, ground.sy, 10, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   const flash = p.hit > 0 && Math.floor(p.hit * 30) % 2 === 0;
-  // cop gear from the cop job: striped t-shirt, navy green glasses and hat, no mask
+  // cop gear from the cop job: a normal t-shirt, navy green glasses and hat, no mask.
+  // later a real cop suit: blue shirt, police hat, shorts and a badge
   const copGear = isPlayer && !dis && g.cop.gear && g.cop.wearGear;
-  const shirt = flash ? '#fff' : dis && DISGUISE_SUIT[dis] ? DISGUISE_SUIT[dis] : copGear ? '#d32f2f' : p.shirt;
+  const copSuit = copGear && g.cop.suit;
+  const shirt = flash ? '#fff' : dis && DISGUISE_SUIT[dis] ? DISGUISE_SUIT[dis] : copSuit ? '#1e4fa3' : copGear ? '#4f8fd8' : p.shirt;
 
   if (p.ko > 0 || carried) {
     // lying down
@@ -592,6 +594,14 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.fillStyle = p.pants;
   ctx.fillRect(s.sx - 6, top - 10 + Math.max(0, sw * 0.3), 5, 10 - Math.max(0, sw * 0.3));
   ctx.fillRect(s.sx + 1, top - 10 + Math.max(0, -sw * 0.3), 5, 10 - Math.max(0, -sw * 0.3));
+  if (copSuit) {
+    // navy shorts over bare knees
+    ctx.fillStyle = p.skin;
+    ctx.fillRect(s.sx - 6, top - 5 + Math.max(0, sw * 0.3), 5, 4);
+    ctx.fillRect(s.sx + 1, top - 5 + Math.max(0, -sw * 0.3), 5, 4);
+    ctx.fillStyle = '#1b2f5e';
+    ctx.fillRect(s.sx - 7, top - 11, 14, 6);
+  }
   ctx.fillStyle = '#2b2b2b';
   ctx.fillRect(s.sx - 7 + sw * 0.4, top - 2, 6, 3);
   ctx.fillRect(s.sx + 1 - sw * 0.4, top - 2, 6, 3);
@@ -606,10 +616,19 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.fillStyle = shirt;
   roundRect(ctx, s.sx - 8, top - 24, 16, 15, 5);
   if (isPlayer && !dis && !flash) {
-    ctx.fillStyle = copGear ? '#2e7d32' : '#f5f5f5';
-    ctx.fillRect(s.sx - 8, top - 20, 16, 2.5);
-    ctx.fillRect(s.sx - 8, top - 15, 16, 2.5);
-    if (copGear) ctx.fillRect(s.sx - 8, top - 11.5, 16, 2);
+    if (copSuit) {
+      // shirt buttons, a belt and a pocket
+      ctx.fillStyle = '#0d2a5c';
+      ctx.fillRect(s.sx - 0.5, top - 23, 1, 12);
+      ctx.fillRect(s.sx - 7, top - 20, 4, 3);
+      ctx.fillStyle = '#212121';
+      ctx.fillRect(s.sx - 8, top - 11.5, 16, 2.5);
+    } else if (!copGear) {
+      // the robber's striped shirt (the cop t-shirt is plain)
+      ctx.fillStyle = '#f5f5f5';
+      ctx.fillRect(s.sx - 8, top - 20, 16, 2.5);
+      ctx.fillRect(s.sx - 8, top - 15, 16, 2.5);
+    }
   }
   if (isPlayer && g.cop.onDuty && !flash) {
     ctx.fillStyle = '#ffd54f';
@@ -698,6 +717,16 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
         ctx.arc(s.sx, hy - 1, 9, Math.PI, 0);
         ctx.fill();
         if (copGear && facingDown) camoGlasses(ctx, s.sx, hy, ex);
+      } else if (copSuit) {
+        // police hat with a gold badge
+        ctx.fillStyle = '#1b2f5e';
+        ctx.beginPath();
+        ctx.arc(s.sx, hy - 3, 7.8, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(s.sx - 9 + ax * 3, hy - 4, 18, 3);
+        ctx.fillStyle = '#ffd54f';
+        star(ctx, s.sx, hy - 7, 2);
+        if (facingDown) camoGlasses(ctx, s.sx, hy, ex);
       } else if (copGear) {
         camoHat(ctx, s.sx, hy, ax);
         if (facingDown) camoGlasses(ctx, s.sx, hy, ex);
