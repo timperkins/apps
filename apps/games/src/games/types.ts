@@ -10,6 +10,8 @@ export interface GameEntry {
   tagline: string;
   /** Small inline SVG shown on the game's card. */
   art: string;
+  /** Games inside this one (like 2p Games' mini games): counted in the game total and offered by search. */
+  subGames?: string[];
   /** Lazy-loaded so the launcher stays quick. */
   load: () => Promise<{ default: GameModule }>;
 }

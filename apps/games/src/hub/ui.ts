@@ -47,11 +47,11 @@ export function welcome(board: HTMLElement) {
     const create = form === 'create';
     board.innerHTML = `
       <h1>${create ? 'Create profile' : 'Log in'}</h1>
-      <p class="sub">${create ? 'No email needed. Make up a username (like pizzalover) and a password (like 66751746) that only you know. Your games save to your profile.' : 'Type the username and password you made.'}</p>
+      <p class="sub">${create ? 'No email needed. Make up a username (like pizzalover) and a password that is a number from 1 to 100,000,000 (like 66751746). Every profile has a different password, so if yours is taken, pick another number. Log in with it on any phone or computer.' : 'Type the username and password you made.'}</p>
       <form class="hub-form">
         <label>Username<input name="u" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" value="${esc(name)}" required></label>
-        <label>Password<input name="p" type="password" autocomplete="${create ? 'new-password' : 'current-password'}" required></label>
-        ${create ? '<label>Password again<input name="p2" type="password" autocomplete="new-password" required></label>' : ''}
+        <label>Password${create ? ' (a number, 1 to 100,000,000)' : ''}<input name="p" type="password" ${create ? 'inputmode="numeric" pattern="[0-9]*" maxlength="9" ' : ''}autocomplete="${create ? 'new-password' : 'current-password'}" required></label>
+        ${create ? '<label>Password again<input name="p2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="9" autocomplete="new-password" required></label>' : ''}
         ${error ? `<p class="hub-err">${esc(error)}</p>` : ''}
         <div class="hub-row">
           <button type="button" class="hub-btn ghost" data-a="back">Back</button>

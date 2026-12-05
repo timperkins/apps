@@ -8,6 +8,7 @@ import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
 import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
+import * as gamestats from './hub/gamestats';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -56,11 +57,90 @@ function shuffle<T>(list: T[]): T[] {
 /** Tim's page: a visible O-coins counter before choosing a game. A later page says O-coins should not come from Booty Man. */
 const ocoinsPill = () => `<span class="hub-ocoins" title="${OCOIN_NAME}">${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}</span>`;
 
-const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-q="${(g.title + ' ' + g.tagline).toLowerCase().replace(/"/g, '')}">
+const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
+  <div class="card-nums">${numsHtml(g.id)}</div>
+  <div class="card-stars">${starsHtml(g.id)}</div>
   <span class="play">Play</span>
 </a>`;
+
+// ---------- Tim's page: game count, plays, ratings and search suggestions ----------
+
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Every game on the hub, counting the mini games inside 2p Games that aren't also listed on their own. */
+function gameCount() {
+  const titles = new Set(GAMES.map((g) => norm(g.title)));
+  const inside = GAMES.flatMap((g) => g.subGames ?? []).filter((t) => !titles.has(norm(t)));
+  return GAMES.length + inside.length;
+}
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+let statsLoaded = false;
+
+function numsHtml(id: string) {
+  const n = gamestats.cached(id);
+  if (!statsLoaded) return `<span title="Times played">▶ …</span>`;
+  return `<span title="Times played by everyone">▶ <b>${fmt(n?.total ?? 0)}</b> played</span><span title="Times played today">📅 <b>${fmt(n?.today ?? 0)}</b> today</span>`;
+}
+
+function starsHtml(id: string) {
+  const n = gamestats.cached(id);
+  const mine = gamestats.ratedToday(id);
+  const avg = n && n.ratingCount ? n.ratingSum / n.ratingCount : 0;
+  const lit = mine || Math.round(avg);
+  const stars = [1, 2, 3, 4, 5].map((i) =>
+    `<span class="star${i <= lit ? ' on' : ''}" ${mine ? '' : `data-star="${i}" role="button" tabindex="0" aria-label="Rate ${i} star${i > 1 ? 's' : ''}"`}>★</span>`).join('');
+  const label = !statsLoaded ? '' : mine ? `You gave ${mine}★ today` : n?.ratingCount ? `${avg.toFixed(1)} (${fmt(n.ratingCount)})` : 'Rate it!';
+  return `<span class="stars${mine ? ' done' : ''}" title="${mine ? 'You can rate again tomorrow' : 'Tap a star to rate (once a day)'}">${stars}</span><small>${label}</small>`;
+}
+
+function redrawStats(board: HTMLElement) {
+  board.querySelectorAll<HTMLElement>('.card').forEach((c) => {
+    const id = c.dataset.id!;
+    c.querySelector('.card-nums')!.innerHTML = numsHtml(id);
+    c.querySelector('.card-stars')!.innerHTML = starsHtml(id);
+  });
+}
+
+interface Suggestion { id: string; title: string; note?: string }
+function suggestions(q: string): Suggestion[] {
+  const k = norm(q);
+  if (!k) return [];
+  const all: Suggestion[] = GAMES.flatMap((g) => [
+    { id: g.id, title: g.title },
+    ...(g.subGames ?? []).filter((t) => !GAMES.some((x) => norm(x.title) === norm(t))).map((t) => ({ id: g.id, title: t, note: `in ${g.title}` })),
+  ]);
+  const score = (s: Suggestion) => {
+    const t = norm(s.title);
+    if (t.startsWith(k)) return 0;
+    if (s.title.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.startsWith(k))) return 1;
+    if (t.includes(k)) return 2;
+    return 9;
+  };
+  return all.map((s) => [score(s), s] as const).filter(([sc]) => sc < 9)
+    .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title)).slice(0, 6).map(([, s]) => s);
+}
+
+function wireSuggestions(board: HTMLElement, search: HTMLInputElement) {
+  const box = board.querySelector<HTMLElement>('.hub-suggest')!;
+  let list: Suggestion[] = [];
+  let pick = -1;
+  const draw = () => {
+    box.hidden = list.length === 0;
+    box.innerHTML = list.map((s, i) => `<a href="#${s.id}" class="${i === pick ? 'on' : ''}" role="option">${s.title.replace(/[<>&]/g, '')}${s.note ? ` <small>${s.note}</small>` : ''}</a>`).join('');
+  };
+  search.addEventListener('input', () => { list = suggestions(search.value); pick = -1; draw(); });
+  search.addEventListener('focus', () => { list = suggestions(search.value); draw(); });
+  search.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 150));
+  search.addEventListener('keydown', (e) => {
+    if (box.hidden || !list.length) return;
+    if (e.key === 'ArrowDown') { pick = (pick + 1) % list.length; draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { pick = (pick - 1 + list.length) % list.length; draw(); e.preventDefault(); }
+    else if (e.key === 'Enter') { location.hash = list[Math.max(0, pick)].id; e.preventDefault(); }
+    else if (e.key === 'Escape') { box.hidden = true; }
+  });
+}
 
 function launcher() {
   document.title = 'Games by Owen';
@@ -71,9 +151,13 @@ function launcher() {
     <h1>Games by Owen</h1>
     ${owenNote()}
     <div class="hub-tools">
-      <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
+      <div class="hub-search-wrap">
+        <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
+        <div class="hub-suggest" role="listbox" hidden></div>
+      </div>
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
+    <p class="hub-count">${gameCount()} games</p>
     <div class="cards">${shuffle(GAMES).map(card).join('')}</div>
     <p class="hub-none" hidden>No games match that.</p>`;
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
@@ -87,10 +171,45 @@ function launcher() {
     });
     board.querySelector<HTMLElement>('.hub-none')!.hidden = shown > 0;
   });
+  wireSuggestions(board, search);
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
+  // Tapping a star rates the game (the stars sit inside the card's link, so stop it from opening the game).
+  const onStar = async (e: Event) => {
+    const star = (e.target as HTMLElement).closest<HTMLElement>('[data-star]');
+    if (!star) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+    const c = star.closest<HTMLElement>('.card')!;
+    const err = await gamestats.rate(c.dataset.id!, Number(star.dataset.star));
+    if (err) alertSoft(c, err);
+    redrawStats(board);
+  };
+  board.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
+    void onStar(e);
+  });
+  board.addEventListener('keydown', (e) => {
+    if ((e.target as HTMLElement).closest('[data-star]')) void onStar(e);
+  });
+  void Promise.all([gamestats.loadAll(), gamestats.loadMyRatings()])
+    .then(() => { statsLoaded = true; })
+    .catch((err) => console.warn('[hub] loading play counts failed', err))
+    .finally(() => { if (board.isConnected) redrawStats(board); });
   refresh = () => {
     board.querySelector('.hub-top')!.innerHTML = ocoinsPill() + `<span class="hub-top-me">${topBar()}</span>`;
+    void gamestats.loadMyRatings().then(() => { if (board.isConnected) redrawStats(board); });
   };
+}
+
+/** A little note on a card that fades away (no browser pop-ups). */
+function alertSoft(cardEl: HTMLElement, text: string) {
+  cardEl.querySelector('.card-note')?.remove();
+  const n = document.createElement('div');
+  n.className = 'card-note';
+  n.textContent = text;
+  cardEl.appendChild(n);
+  setTimeout(() => n.remove(), 2600);
 }
 
 function firstPage() {
@@ -171,6 +290,7 @@ async function route() {
         location.hash = '';
       },
     });
+    void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);
   }

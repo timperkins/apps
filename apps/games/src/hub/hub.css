@@ -103,3 +103,34 @@
 .hub-ocoins span { font-size: 12px; font-weight: 700; color: #ffd7a0; opacity: .85; }
 .hub-ocoins .ocoin { width: 26px; height: 26px; flex: none; }
 @media (max-width: 560px) { .hub-ocoins span { display: none; } }
+
+/* Tim's page: game count under the search bar, plays and 5-star ratings on each card, search suggestions. */
+.hub-tools { margin-bottom: 4px; }
+.hub-search-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.hub-search-wrap .hub-search { width: 100%; }
+.hub-suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; background: #f4e3c8; border: 3px solid #3a2416;
+  border-radius: 12px; overflow: hidden; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.hub-suggest a { display: block; padding: 9px 14px; color: #3a2416; text-decoration: none; font-weight: 700; }
+.hub-suggest a + a { border-top: 1px solid rgba(58,36,22,.15); }
+.hub-suggest a:hover, .hub-suggest a.on { background: #ffd89a; }
+.hub-suggest small { font-weight: 500; color: #8a6a4a; }
+.hub-count { margin: 0 0 12px 4px; font-size: 12px; color: #fff; opacity: .9; }
+.card-nums { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 0 12px; font-size: 12px; color: #6b4a30; margin-top: auto; }
+.card-nums b { color: #3a2416; }
+.card-stars { display: flex; align-items: center; gap: 6px; padding: 2px 12px 10px; flex-wrap: wrap; }
+.card-stars .stars { display: inline-flex; font-size: 20px; line-height: 1; }
+.card-stars .star { color: #c9b393; cursor: pointer; padding: 0 1px; transition: transform .1s; }
+.card-stars .star.on { color: #f2a81d; text-shadow: 0 1px 0 #8a5c06; }
+.card-stars .stars:not(.done):hover .star { color: #f2a81d; }
+.card-stars .stars:not(.done) .star:hover ~ .star { color: #c9b393; text-shadow: none; }
+.card-stars .star:hover { transform: scale(1.25); }
+.card-stars .stars.done .star { cursor: default; }
+.card-stars small { font-size: 12px; color: #6b4a30; font-weight: 700; }
+.card-note { position: absolute; left: 8px; right: 8px; bottom: 8px; background: #3a2416; color: #ffe3a0; font-size: 13px; font-weight: 700;
+  border-radius: 10px; padding: 8px 10px; text-align: center; }
+@media (max-width: 560px) {
+  .card-nums { padding: 0 7px; font-size: 10px; }
+  .card-stars { padding: 0 7px 7px; gap: 2px 4px; }
+  .card-stars .stars { font-size: 16px; }
+  .card-stars small { font-size: 10px; }
+}

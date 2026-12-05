@@ -2,6 +2,15 @@
 
 A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in `src/games/<id>/` and is listed in `src/games/registry.ts`; adding one is a folder plus a registry entry (see `src/games/types.ts`).
 
+## Profiles, play counts, ratings and search (Tim's handwritten page)
+
+- **Passwords** for new profiles are a number from 1 to 100,000,000, and no two profiles share one: making a profile with a number someone already has says "already taken". Taken numbers are marked in `passwords/{sha256}` (nothing else stored, no listing), so "taken" never says whose it is. Profiles live in Firebase, so you can make one on any device and log in on any other. Older profiles keep their old passwords; a number password gets marked as taken the next time it logs in.
+- **Game count**: tiny white number under the search bar, counting the mini games inside 2p Games (`subGames` in the registry) that aren't also listed on their own.
+- **Plays**: each card shows how many times the game has been played by everyone, and how many times today (Pacific time). A play counts when the game opens. Stored in `gamestats/{gameId}`.
+- **5-star rating** on each card, once a day per game (per device, and per profile across devices via `rated/{uid}`).
+- **Search suggestions** drop down under the search bar (arrow keys and Enter work), including 2p Games' mini games.
+- **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
+
 ## Tower Defence
 
 An orb-guarding tower defence game from Tim's handwritten note (original code and art, all drawn in code). Code in `src/games/tower-defence/`; the numbers are in `data.ts`, the rules in `sim.ts` (no DOM, so it can be run headless to check balance) and the drawing in `render.ts`.
