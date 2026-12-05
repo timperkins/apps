@@ -39,3 +39,23 @@ export const RENT_SECONDS = 180;
 export const BUY_PRICE = 1500;
 export const VAULT_CASH = 2500;
 export const VAULT_REFILL = 300; // seconds
+
+// ---------- stealers, cops who see them, and the cop job (Tim's page) ----------
+export const STEAL_SHARE = 0.1; // a bully who hurts you grabs 10% of your money
+export const STEAL_MIN = 5;
+export const STEAL_MAX = 150; // twice this once they're smarter
+export const COP_SEE_STEAL = 11; // tiles: a cop this close sees a bully hurt you
+export const MAX_JAILED = 8;
+
+export const COP_PAY = 40; // per stealer caught on the job
+export const COP_TANK_PAY = 80; // in the tank you get farther: double pay
+export const COP_SHIFT_PAY = 0.5; // $ per active second, paid when you clock out
+export const COP_ACTIVE_GRACE = 3; // seconds after you last did something that still count as working
+export const COP_GEAR_AT = 5 * 60; // t-shirt, glasses and hat (and you lose the mask, for now)
+export const COP_TANK_AT = 10 * 60; // work in a tank or in the army
+export const SMART = 2; // "stealers will get 2x more smart and harder"
+
+export const BUDDY_NAMES = ['Lefty', 'Knuckles', 'Sneaky Sal', 'Big Mo', 'Dizzy', 'Rocco', 'Pinky', 'Slim'];
+export const BUDDY_LINES = ['I got your back!', 'Leave my friend alone!', 'Thanks for breaking me out!', 'Hands off!', 'Nobody steals from my pal!'];
+export const STOLE_LINES = ['Mine now!', 'Thanks for the cash!', 'Hehe, got it!', 'Ka-ching!'];
+export const COP_NICE_LINES = ['Keep it up, rookie!', 'Not bad. Keep going!', 'Nice work out there!'];

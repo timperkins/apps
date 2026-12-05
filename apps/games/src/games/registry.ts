@@ -973,7 +973,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'o-and-d',
     title: 'O&D',
-    tagline: 'Stealers want your money! Cops jail the ones who hurt you. Break a buddy out of jail, or work as a cop up to a tank.',
+    tagline: 'Cartoon city heist: steal cars, rob the bank and outrun the cops. Or get a cop job, jail the stealers and work up to a tank.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#7cc35a"/>
       <rect y="44" width="120" height="18" fill="#5b5d66"/><path d="M4 53h12M28 53h12M52 53h12M76 53h12M100 53h12" stroke="#e8d36a" stroke-width="2"/>

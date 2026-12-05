@@ -1,5 +1,5 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs';
-import { Fx, Game, Hero, IDLE, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
+import { CopJob, Fx, Game, Hero, IDLE, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
 import { T, buildBank, buildJail, jailTick } from './map';
 import { sfx, sfxTap } from './audio';
 
@@ -251,6 +251,8 @@ interface Snapshot {
   hint: { text: string; label: string; act: boolean } | null;
   menu: 'shop' | 'lot' | null;
   ov: Hero['overlay'];
+  cp?: CopJob; // the cop job (shared by the team)
+  jl?: number; // stealers in jail
 }
 
 type GuestMsg =
@@ -304,6 +306,8 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
     hint: hint ? { text: hint.text, label: hint.label, act: !!hint.act } : null,
     menu: guest.menuReq,
     ov: guest.overlay,
+    cp: g.cop,
+    jl: g.jailed,
   };
   guest.menuReq = null;
   return snap;
@@ -644,6 +648,8 @@ export class GuestNet {
     g.captainDown = s.cd;
     g.trophyT = s.tr;
     g.ownsCar = s.car;
+    if (s.cp) g.cop = s.cp;
+    if (typeof s.jl === 'number') g.jailed = s.jl;
     if (s.menu) g.menu = s.menu;
     if (first) {
       g.cam.x = g.player.x;

@@ -557,7 +557,9 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.ellipse(ground.sx, ground.sy, 10, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   const flash = p.hit > 0 && Math.floor(p.hit * 30) % 2 === 0;
-  const shirt = flash ? '#fff' : dis && DISGUISE_SUIT[dis] ? DISGUISE_SUIT[dis] : p.shirt;
+  // cop gear from the cop job: striped t-shirt, navy green glasses and hat, no mask
+  const copGear = isPlayer && !dis && g.cop.gear && g.cop.wearGear;
+  const shirt = flash ? '#fff' : dis && DISGUISE_SUIT[dis] ? DISGUISE_SUIT[dis] : copGear ? '#d32f2f' : p.shirt;
 
   if (p.ko > 0 || carried) {
     // lying down
@@ -604,9 +606,14 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.fillStyle = shirt;
   roundRect(ctx, s.sx - 8, top - 24, 16, 15, 5);
   if (isPlayer && !dis && !flash) {
-    ctx.fillStyle = '#f5f5f5';
+    ctx.fillStyle = copGear ? '#2e7d32' : '#f5f5f5';
     ctx.fillRect(s.sx - 8, top - 20, 16, 2.5);
     ctx.fillRect(s.sx - 8, top - 15, 16, 2.5);
+    if (copGear) ctx.fillRect(s.sx - 8, top - 11.5, 16, 2);
+  }
+  if (isPlayer && g.cop.onDuty && !flash) {
+    ctx.fillStyle = '#ffd54f';
+    star(ctx, s.sx + 3, top - 19, 2.5);
   }
   if (p.kind === 'cop' || p.kind === 'guard') {
     ctx.fillStyle = '#ffd54f';
@@ -685,7 +692,16 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   // hats, hair and masks
   switch (p.kind) {
     case 'player':
-      if (!dis) {
+      if (!dis && g.inArmy) {
+        ctx.fillStyle = '#4a5a2a';
+        ctx.beginPath();
+        ctx.arc(s.sx, hy - 1, 9, Math.PI, 0);
+        ctx.fill();
+        if (copGear && facingDown) camoGlasses(ctx, s.sx, hy, ex);
+      } else if (copGear) {
+        camoHat(ctx, s.sx, hy, ax);
+        if (facingDown) camoGlasses(ctx, s.sx, hy, ex);
+      } else if (!dis) {
         // robber beanie and eye mask
         ctx.fillStyle = '#1b1b1b';
         ctx.beginPath();
@@ -707,6 +723,27 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
       ctx.arc(s.sx, hy - 3, 7.8, Math.PI, 0);
       ctx.fill();
       ctx.fillRect(s.sx - 9 + ax * 3, hy - 4, 18, 3);
+      if (p.kind === 'cop' && facingDown && g.cop.everCop) {
+        // cops slowly smile at you the more you work
+        const near = Math.hypot(p.x - g.player.x, p.y - g.player.y) < 3.5;
+        const m = near ? -0.6 + g.copSmile() * 1.8 : -0.4;
+        ctx.strokeStyle = '#5d2a1a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(s.sx - 3 + ex, hy + 3.5 - m * 0.5);
+        ctx.quadraticCurveTo(s.sx + ex, hy + 3.5 + m * 3, s.sx + 3 + ex, hy + 3.5 - m * 0.5);
+        ctx.stroke();
+      }
+      break;
+    case 'buddy':
+      ctx.fillStyle = '#ff7043';
+      ctx.beginPath();
+      ctx.arc(s.sx, hy - 2, 7.8, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#ff8a80';
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('\u2665', s.sx, hy - 12);
       break;
     case 'grenider':
     case 'heater':
@@ -782,6 +819,46 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
     ctx.fillStyle = '#ef5350';
     ctx.fillRect(s.sx - 14, hy - 18, (28 * Math.max(0, p.hp)) / p.maxHp, 4);
   }
+}
+
+/** The navy green pattern from Tim's page. */
+function camo(ctx: Ctx, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = '#2a4a3e';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#1b2f4a';
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.ellipse(x + (i * 0.27 + 0.1) * w, y + (((i * 37) % 10) / 10) * h, w * 0.14, h * 0.28, i, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#4a6a4a';
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(x + (i * 0.33 + 0.2) * w, y + (((i * 53 + 5) % 10) / 10) * h, w * 0.1, h * 0.22, i * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function camoHat(ctx: Ctx, x: number, hy: number, ax: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, hy - 3, 7.8, Math.PI, 0);
+  ctx.rect(x - 9 + ax * 3, hy - 4, 18, 3);
+  ctx.clip();
+  camo(ctx, x - 10, hy - 12, 20, 12);
+  ctx.restore();
+}
+
+function camoGlasses(ctx: Ctx, x: number, hy: number, ex: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x - 6.5 + ex, hy - 2.5, 5.5, 4);
+  ctx.rect(x + 1 + ex, hy - 2.5, 5.5, 4);
+  ctx.clip();
+  camo(ctx, x - 7 + ex, hy - 3, 14, 5);
+  ctx.restore();
+  ctx.fillStyle = '#1b2f4a';
+  ctx.fillRect(x - 1 + ex, hy - 1.5, 2, 1);
 }
 
 function drawDisguise(ctx: Ctx, dis: string, x: number, hy: number, down: boolean, ex: number) {
@@ -1016,6 +1093,17 @@ export function render(ctx: Ctx, g: Game, W: number, H: number, zoom: number, ti
       ctx.stroke();
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (s.kind === 'net') {
+      const p = toScreen(s.x, s.y, s.z);
+      ctx.strokeStyle = '#e0f2f1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, 7, 0, Math.PI * 2);
+      ctx.moveTo(p.sx - 7, p.sy);
+      ctx.lineTo(p.sx + 7, p.sy);
+      ctx.moveTo(p.sx, p.sy - 7);
+      ctx.lineTo(p.sx, p.sy + 7);
       ctx.stroke();
     } else if (s.kind === 'flame') {
       const k = 1 - s.t / 0.45;
