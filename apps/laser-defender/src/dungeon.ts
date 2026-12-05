@@ -29,7 +29,7 @@ export class Dungeon {
   flames: THREE.Mesh[] = [];
   torches: { x: number; z: number }[] = [];
   flow: Int16Array;
-  private flowFrom = -1;
+  private flowFrom = '';
   private queue: Int32Array;
 
   constructor(private rng: Rng) {
@@ -153,16 +153,22 @@ export class Dungeon {
     return this.raycast(ax, az, dx / d, dz / d, d) >= d - 0.05;
   }
 
-  /** Breadth-first distance field from the player's cell, used to path enemies around walls. */
-  updateFlow(px: number, pz: number) {
-    const sx = Math.floor(px), sz = Math.floor(pz);
-    const start = sz * this.w + sx;
-    if (start === this.flowFrom) return;
-    this.flowFrom = start;
+  /** Breadth-first distance field from every living player's cell, used to path enemies around walls. */
+  updateFlow(points: { x: number; z: number }[]) {
+    const starts: number[] = [];
+    for (const p of points) {
+      const i = Math.floor(p.z) * this.w + Math.floor(p.x);
+      if (!starts.includes(i)) starts.push(i);
+    }
+    const key = starts.sort((a, b) => a - b).join(',');
+    if (key === this.flowFrom) return;
+    this.flowFrom = key;
     this.flow.fill(-1);
     let head = 0, tail = 0;
-    this.flow[start] = 0;
-    this.queue[tail++] = start;
+    for (const start of starts) {
+      this.flow[start] = 0;
+      this.queue[tail++] = start;
+    }
     while (head < tail) {
       const i = this.queue[head++];
       const x = i % this.w, z = (i / this.w) | 0;
@@ -176,6 +182,7 @@ export class Dungeon {
       }
     }
   }
+
 
   flowAt(x: number, z: number) {
     if (this.solid(x, z)) return -1;
