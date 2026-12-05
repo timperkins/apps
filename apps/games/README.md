@@ -11,6 +11,21 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Search suggestions** drop down under the search bar (arrow keys and Enter work), including 2p Games' mini games.
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Citys
+
+A town life game from Tim's handwritten page (original code, art, characters and stories). Code in `src/games/citys/`; items, crops, townspeople and backstories are in `data.ts`, the town layout and rooms in `map.ts`.
+
+- **Cutscene:** you start lost in the desert and find the town of Mirage Springs. Then you get a little hut next to a field.
+- **Farming:** buy seeds at Sprout & Sell, pick the hoe and tap ground to make your farm zone, then plant. Crops grow each day in their seasons and wither when the season changes.
+- **Pick up trash** (new trash blows in every day) and **shake bushes** (once a day each). In winter the bushes have holly on them.
+- **Sell** anything at Sprout & Sell (the seed store).
+- **Time:** 1 real second = 1 minute. Days start at 6:00 AM. Tap your bed to sleep and go to the next day. Still awake at 12:00 AM? You faint, lose 2 random items and half your money, and wake up at home. The clock stops while a menu or conversation is open.
+- **Weather:** every day has a 15% chance of rain, 40% in spring. In winter the town is snowy and rain days are snow days.
+- **House:** upgrade at Plank & Nail Carpentry (Little Hut, Cozy Cottage, Family House, Sunstone Villa).
+- **Friends:** 6 townspeople (Rosa, Milo, Juniper, Barnaby, Zuri, Theo). Talking gives 10 XP (once every 6 in-game hours per person); gifts give 80 XP if loved, 40 if liked, 10 otherwise. Hearts cost 1000 XP, then 1200, 1400 and so on (+20% of 1000 each time). 3 hearts = friends (their house unlocks), 6 = best friends, 10 = you can marry. Visiting a friend's house uncovers their happy and sad backstory (3 parts each, at 3, 6 and 9 hearts). The 📖 Friends book shows hearts, gifts you've learned they like, and lets you reread stories.
+- **Family:** once married, your spouse lives with you. Choose "Talk about a family", then have a baby or adopt; the child arrives 8 days later and you name them (up to 3 kids).
+- Saves in localStorage (`citys-save-v1`); profiles get stats (days lived, crops harvested, trash picked up, hearts earned and more).
+
 ## Tower Defence
 
 An orb-guarding tower defence game from Tim's handwritten note (original code and art, all drawn in code). Code in `src/games/tower-defence/`; the numbers are in `data.ts`, the rules in `sim.ts` (no DOM, so it can be run headless to check balance) and the drawing in `render.ts`.

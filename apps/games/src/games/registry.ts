@@ -3,6 +3,29 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'citys',
+    title: 'Citys',
+    tagline: 'Walk out of the desert into a town. Farm, pick up trash, shake bushes, make friends, upgrade your house, marry and start a family.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ctsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa95a"/><stop offset="1" stop-color="#ffe2a0"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ctsky)"/>
+      <circle cx="98" cy="16" r="9" fill="#fff6c8"/>
+      <rect x="40" y="30" width="20" height="22" fill="#f6e3b0"/><rect x="38" y="26" width="24" height="6" rx="2" fill="#5ea04a"/>
+      <rect x="62" y="22" width="22" height="30" fill="#e8d7c0"/><rect x="60" y="18" width="26" height="6" rx="2" fill="#4a6fb5"/>
+      <rect x="86" y="34" width="18" height="18" fill="#fbe0d0"/><rect x="84" y="30" width="22" height="6" rx="2" fill="#e86a8a"/>
+      <g fill="#9fd3ea"><rect x="44" y="36" width="5" height="6"/><rect x="52" y="36" width="5" height="6"/><rect x="66" y="28" width="5" height="6"/><rect x="75" y="28" width="5" height="6"/><rect x="90" y="40" width="5" height="5"/></g>
+      <path d="M33 52Q35 34 32 24" stroke="#8a5a32" stroke-width="2.5" fill="none"/><g fill="#3f9a4a"><ellipse cx="26" cy="24" rx="7" ry="2.4" transform="rotate(20 26 24)"/><ellipse cx="38" cy="24" rx="7" ry="2.4" transform="rotate(-20 38 24)"/><ellipse cx="32" cy="20" rx="2.4" ry="6"/></g>
+      <path d="M0 52Q30 46 60 52T120 52V80H0Z" fill="#e7b866"/>
+      <g transform="translate(14 64)" fill="#8b5a3c"><rect width="10" height="8" rx="1.5"/><rect x="12" width="10" height="8" rx="1.5"/></g>
+      <text x="19" y="66" font-size="7" text-anchor="middle">🍓</text><text x="31" y="66" font-size="7" text-anchor="middle">🥕</text>
+      <g transform="translate(62 72)"><ellipse rx="5" ry="1.8" fill="rgba(0,0,0,.2)"/><rect x="-3.5" y="-11" width="7" height="7" rx="2" fill="#2fa59a"/><circle cy="-14" r="4" fill="#f0c8a0"/><ellipse cy="-17" rx="6" ry="1.6" fill="#e8d9a8"/><path d="M-3 -17a3 3 0 0 1 6 0z" fill="#e8d9a8"/></g>
+      <g transform="translate(78 72)"><ellipse rx="5" ry="1.8" fill="rgba(0,0,0,.2)"/><rect x="-3.5" y="-11" width="7" height="7" rx="2" fill="#e86a8a"/><circle cy="-14" r="4" fill="#f2c7a5"/><circle cy="-18.5" r="2" fill="#7a3b1e"/></g>
+      <text x="71" y="56" font-size="7" text-anchor="middle">❤️</text>
+      <text x="60" y="14" font-size="14" font-weight="900" text-anchor="middle" fill="#fff" stroke="#b5653a" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="2">CITYS</text>
+    </svg>`,
+    load: () => import('./citys/index'),
+  },
+  {
     id: 'tower-defence',
     title: 'Tower Defence',
     tagline: '6 kinds of thieves come for your orbs. Build turrets, infernos, lasers, comets, meteorites and teslas to stop them.',
