@@ -3,6 +3,24 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'hide-and-seek',
+    title: 'H&S',
+    tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#6fb24e"/>
+      <path d="M0 50H120V60H0Z" fill="#c9b48a"/>
+      <rect x="8" y="12" width="28" height="22" fill="#c0533a"/><rect x="8" y="30" width="28" height="9" fill="#efe2c6"/><rect x="19" y="32" width="6" height="7" fill="#7a4a26"/>
+      <circle cx="104" cy="16" r="12" fill="#2e7a3a"/><circle cx="96" cy="26" r="9" fill="#357f33"/>
+      <g transform="translate(56 30)"><rect x="-8" y="-8" width="16" height="16" fill="#c08a4a" stroke="#7a5226" stroke-width="1.5"/><path d="M-7-7L7 7M7-7L-7 7" stroke="#7a5226" stroke-width="1.5"/></g>
+      <g transform="translate(74 30)"><rect x="-8" y="-6" width="16" height="13" rx="3" fill="#e9c45a" stroke="#b48a2c" stroke-width="1.2"/></g>
+      <g transform="translate(74 47)"><ellipse rx="9" ry="8" fill="#4f9a3a"/><circle cx="-3" cy="-1" r="2" fill="#fff"/><circle cx="3" cy="-1" r="2" fill="#fff"/><circle cx="-3" cy="-1" r="1"/><circle cx="3" cy="-1" r="1"/></g>
+      <g transform="translate(46 50)" opacity=".75"><path d="M-7 6V-2A7 7 0 0 1 7-2V6L4 4L1 6L-2 4L-5 6Z" fill="#f4f6ff" stroke="#c9cde8"/><circle cx="-2.5" cy="-2" r="1.3"/><circle cx="2.5" cy="-2" r="1.3"/></g>
+      <g transform="translate(24 60)"><circle r="7" fill="#e64545"/><rect x="-7" y="-6" width="14" height="2.5" fill="#b71c1c"/><circle cx="-2.5" cy="-1" r="1.6" fill="#fff"/><circle cx="2.5" cy="-1" r="1.6" fill="#fff"/><path d="M5 2L18 -10" stroke="#d8a35a" stroke-width="3.5" stroke-linecap="round"/></g>
+      <text x="60" y="76" font-size="13" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3b2a12" stroke-width="1.5" paint-order="stroke" font-family="sans-serif" letter-spacing="2">H&amp;S</text>
+    </svg>`,
+    load: () => import('./hide-and-seek/index'),
+  },
+  {
     id: 'citys',
     title: 'Citys',
     tagline: 'Walk out of the desert into a town. Farm, pick up trash, shake bushes, make friends, upgrade your house, marry and start a family.',

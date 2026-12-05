@@ -11,6 +11,18 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Search suggestions** drop down under the search bar (arrow keys and Enter work), including 2p Games' mini games.
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## H&S (hide and seek)
+
+Hide and seek for up to 24 players, from Tim's handwritten page (original code and art). Code in `src/games/hide-and-seek/`: maps in `map.ts`, rules and bots in `sim.ts` (no DOM), drawing in `render.ts`, links in `net.ts`.
+
+- **Lobby:** everyone walks around a courtyard while people join. Join three ways: scan the host's **QR code** (it opens `games.trom.dev/?hs=CODE#hide-and-seek` and joins), type the **letter/number code**, or pick the game from the **online list** (hosts in Firestore `hosts` with `game: 'hide-and-seek'` and the code as `world`; the host can turn that off).
+- **Characters:** step on a pad in the lobby. **Spook the Ghost** turns invisible for 5 seconds every 30 seconds. **Moss Monster** turns into a block near it (crate, hay, barrel, stone, bush, pumpkin or log) for 20 seconds every 30 seconds, and takes 2× damage as a block. Two more of our own: **Zoomer the Squirrel** (super speed for 4 s every 25 s) and **Echo the Parrot** (sends out a fake copy of itself for 10 s every 30 s).
+- **Rounds:** the host picks how many seekers (1 to 10, always leaving at least one hider) and the round length; the seekers are picked at random. Hiders get 20 seconds to hide while the seekers' screens are dark. Hiders have 2 hearts, the seeker's bat does 1, and seekers are 1.25× as fast. A caught hider becomes a seeker. Anyone still hiding when time runs out wins it for the hiders.
+- **Map:** a big-ish village (92 × 92 tiles) made from a seed each round: roads, houses, farms, parks, ponds and about 900 randomly placed blocks. You only see what's in your line of sight; walls, trees and tall blocks block it.
+- **Bots:** the host can add bots (hiders find spots and run, seekers hunt by sight), so you can play with only two people or alone if making a code fails.
+- Keys: WASD/arrows, Space or click to swing, E/Shift for your power, Esc to pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Codes go through PeerJS (prefix `trom-hide-seek-`), and the host's game runs the rules.
+- Profiles get "Rounds played", "Rounds won" and "Times never found".
+
 ## Citys
 
 A town life game from Tim's handwritten page (original code, art, characters and stories). Code in `src/games/citys/`; items, crops, townspeople and backstories are in `data.ts`, the town layout and rooms in `map.ts`.
