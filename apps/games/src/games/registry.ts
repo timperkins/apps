@@ -411,6 +411,7 @@ export const GAMES: GameEntry[] = [
       <path d="M96 14l-14 20M90 12l12 4" stroke="#e9eef7" stroke-width="3.5" stroke-linecap="round"/>
       <circle cx="82" cy="34" r="3" fill="#8a5a2b"/>
     </svg>`,
+    subGames: ['Factory', 'Knight Battle', 'Bed Wars', 'Steal!'],
     load: () => import('./2p-games/index'),
   },
   {
@@ -586,10 +587,18 @@ export const GAMES: GameEntry[] = [
       <rect width="120" height="80" fill="#ffd9c2"/>
       <g fill="#ff7ab8" opacity=".55"><rect x="8" y="10" width="8" height="2.6" rx="1.3" transform="rotate(30 12 11)"/><rect x="104" y="52" width="8" height="2.6" rx="1.3" transform="rotate(-20 108 53)"/></g>
       <g fill="#6fc3ff" opacity=".55"><rect x="12" y="44" width="8" height="2.6" rx="1.3" transform="rotate(15 16 45)"/><rect x="96" y="6" width="8" height="2.6" rx="1.3" transform="rotate(-35 100 7)"/></g>
-      <ellipse cx="52" cy="62" rx="32" ry="6.5" fill="#fff" stroke="#3b2314" stroke-width="2"/>
-      <circle cx="52" cy="38" r="24" fill="#d98f3e" stroke="#3b2314" stroke-width="2.5"/>
-      <circle cx="50" cy="36" r="19.5" fill="#f0b562"/>
-      <g fill="#5a3216"><ellipse cx="41" cy="30" rx="3.4" ry="2.8"/><ellipse cx="54" cy="25" rx="2.6" ry="2.2"/><ellipse cx="62" cy="40" rx="3.2" ry="2.6"/><ellipse cx="49" cy="44" rx="2.8" ry="2.4"/><ellipse cx="39" cy="46" rx="2.4" ry="2"/><ellipse cx="58" cy="52" rx="2.6" ry="2.2"/></g>
+      <defs>
+        <radialGradient id="cc-dough" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#ebbb74"/><stop offset=".55" stop-color="#d79b52"/><stop offset=".85" stop-color="#b8722f"/><stop offset="1" stop-color="#7f461b"/></radialGradient>
+        <linearGradient id="cc-choc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a3218"/><stop offset="1" stop-color="#1e0d05"/></linearGradient>
+        <linearGradient id="cc-plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d3cdc4"/></linearGradient>
+      </defs>
+      <ellipse cx="52" cy="64" rx="34" ry="6" fill="#7a4a3a" opacity=".18"/>
+      <ellipse cx="52" cy="62" rx="32" ry="6.5" fill="url(#cc-plate)"/>
+      <ellipse cx="52" cy="62" rx="23" ry="4.2" fill="#ebe7e0"/>
+      <path d="M52 14.5c7 0 12.5 2.4 16.6 6.6 4.4 4.4 7.2 9.6 7 16.6-.2 7-2.6 12.4-7 16.4-4.2 4-9.8 6.6-16.8 6.4-6.8-.2-12-2.8-16.2-7-4.2-4.2-7-9.4-6.8-16.2.2-6.8 2.8-12.4 7.2-16.6 4.2-4 9.4-6.2 16-6.2z" fill="url(#cc-dough)"/>
+      <g stroke="#55290c" stroke-opacity=".5" stroke-width=".9" fill="none" stroke-linecap="round"><path d="M38 34l4-2 3 1.5 3-1"/><path d="M58 48l3 2 1 3"/><path d="M60 22l-2 3 1 3"/></g>
+      <g fill="url(#cc-choc)"><path d="M39 28l4-1.5 2.6 2.4-1 3.6-4 .6-2.4-2.6z"/><path d="M53 22.5l3.2-.6 2 2.2-1.2 3-3.4.2-1.4-2.4z"/><path d="M61 37l4-.8 2 3-1.8 3.4-3.6-.4-1.4-3z"/><path d="M47 42l3.6-1 2.6 2.6-1.4 3.4-3.8 0-1.8-2.8z"/><path d="M37 45l3-.4 1.6 2.4-1.4 2.6-3-.4-1-2.2z"/><path d="M56 51l3.2-.8 1.8 2.4-1.4 2.8-3.2-.2-1.2-2.4z"/></g>
+      <g fill="#fff" opacity=".5"><ellipse cx="40.5" cy="28.6" rx="1.1" ry=".5"/><ellipse cx="54.4" cy="23.2" rx=".9" ry=".45"/><ellipse cx="62.6" cy="37.8" rx="1" ry=".5"/><ellipse cx="48.6" cy="42.8" rx="1" ry=".5"/></g>
       <g stroke="#3b2314" stroke-width="2.2" stroke-linecap="round"><path d="M60 14l-2-7M54 18l-6-4M70 13l1-6"/></g>
       <g transform="translate(66 24) rotate(55) scale(1.1)" stroke="#3b2314" stroke-width="1.8" stroke-linejoin="round">
         <rect x="-7" y="-30" width="14" height="7" rx="2" fill="#4f8de8"/>
@@ -969,6 +978,25 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="17" font-size="15" font-weight="900" text-anchor="middle" fill="#ffb43a" stroke="#4a0a0a" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">DOOMVAULT</text>
     </svg>`,
     load: () => import('./doomvault/index'),
+  },
+  {
+    id: 'coin-flip',
+    title: 'Coin Flip',
+    tagline: 'Click the coin to flip it. Heads or tails?',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2f6b4f"/>
+      <circle cx="60" cy="80" r="46" fill="#285c44"/>
+      <ellipse cx="60" cy="66" rx="20" ry="4" fill="rgba(0,0,0,.25)"/>
+      <g transform="translate(60 38)">
+        <ellipse rx="22" ry="22" fill="#b8860b"/><ellipse rx="20" ry="20" cy="-1" fill="#ffd34a"/>
+        <circle r="15" cy="-1" fill="none" stroke="#c99a1e" stroke-width="1.6"/>
+        <text y="6" font-size="17" font-weight="900" text-anchor="middle" fill="#a8740a" font-family="sans-serif">H</text>
+        <path d="M-12-14l5 3M10-15l-3 4" stroke="#fff6c8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+      </g>
+      <path d="M30 30q-6-10 2-18M90 30q6-10-2-18" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".6"/>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#1d3f2e" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">COIN FLIP</text>
+    </svg>`,
+    load: () => import('./coin-flip/index'),
   },
   {
     id: 'o-and-d',

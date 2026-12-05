@@ -4,8 +4,12 @@
 // Behind the scenes a profile is a Firebase Auth email/password account with a made-up address
 // (<username>@players.games.trom.dev), so Firebase stores the password hashed and rate-limits guessing.
 // The password is prefixed before it goes to Firebase so kid-sized passwords like "67" still work.
+//
+// Tim's page: a new profile's password is a number from 1 to 100,000,000, and no two profiles can have
+// the same one ("already taken"). Taken passwords are marked in passwords/{sha256}, which holds nothing
+// else and can't be listed, so "taken" never says whose it is: you'd still need their username.
 import {
-  createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User,
+  createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth';
 import {
   doc, FieldPath, getDoc, increment, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc, type Unsubscribe,
@@ -59,18 +63,34 @@ export function usernameProblem(name: string): string | null {
   if (!/^[A-Za-z0-9_]+$/.test(name)) return 'Use only letters, numbers and _ in a username.';
   return null;
 }
-/**
- * Passwords are made up (like 66751746) and only need to be hard to guess. They are NOT checked against
- * other players' passwords: saying "that password is taken" would tell a stranger a working password,
- * and checking would mean keeping passwords in a form that can be compared, not just Firebase's hash.
- */
-export function passwordProblem(name: string, password: string): string | null {
-  if (password.length < 4) return 'Passwords need at least 4 letters or numbers.';
-  if (password.toLowerCase() === name.toLowerCase()) return "Your password can't be the same as your username.";
-  if (/^(.)\1+$/.test(password) || ['1234', '12345', '123456', '1234567', '12345678', 'password', 'abcd'].includes(password.toLowerCase()))
-    return 'That password is too easy to guess. Make up a different one.';
+export const MAX_PASSWORD = 100_000_000;
+
+/** New passwords are a whole number from 1 to 100,000,000 (Tim's page). */
+export function passwordProblem(password: string): string | null {
+  const p = password.trim();
+  if (!/^[0-9]+$/.test(p)) return 'Your password has to be a number (only 0-9), from 1 to 100,000,000.';
+  if (p.startsWith('0')) return "Your password can't start with 0.";
+  const n = Number(p);
+  if (n < 1 || n > MAX_PASSWORD) return 'Pick a number from 1 to 100,000,000.';
   return null;
 }
+
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const takenRef = async (password: string) => doc(db, 'passwords', await sha256(`owen-games-password|${password}`));
+
+/** True if another profile already has this password. */
+export async function passwordTaken(password: string) {
+  return (await getDoc(await takenRef(password))).exists();
+}
+
+/** Marks a password as taken by the signed-in profile. Fails if someone already has it. */
+async function claimPassword(password: string) {
+  await setDoc(await takenRef(password), { at: serverTimestamp() });
+}
+const TAKEN = 'That password is already taken. Pick a different number.';
 const emailFor = (name: string) => `${name.toLowerCase()}@${EMAIL_DOMAIN}`;
 const secretFor = (password: string) => `owen-games|${password}`;
 
@@ -179,11 +199,20 @@ export async function createProfile(rawName: string, password: string): Promise<
   const name = cleanUsername(rawName);
   const bad = usernameProblem(name);
   if (bad) return bad;
-  const badPw = passwordProblem(name, password);
+  password = password.trim();
+  const badPw = passwordProblem(password);
   if (badPw) return badPw;
   manual = true;
   try {
+    if (await passwordTaken(password)) return TAKEN;
     const cred = await createUserWithEmailAndPassword(auth, emailFor(name), secretFor(password));
+    try {
+      await claimPassword(password);
+    } catch (err) {
+      // Someone took the same number a moment ago: undo the new profile.
+      await deleteUser(cred.user).catch(() => signOut(auth));
+      return (err as { code?: string })?.code === 'permission-denied' ? TAKEN : friendlyError(err);
+    }
     await setDoc(profileRef(cred.user.uid), { ...normalize(undefined, name), username: name, createdAt: serverTimestamp() });
     await becomeSignedIn(cred.user, true);
     return null;
@@ -200,6 +229,8 @@ export async function logIn(rawName: string, password: string): Promise<string |
   manual = true;
   try {
     const cred = await signInWithEmailAndPassword(auth, emailFor(name), secretFor(password));
+    // Profiles made before passwords had to be different: mark a number password as taken if nobody has it yet.
+    if (!passwordProblem(password)) void passwordTaken(password).then((t) => (t ? undefined : claimPassword(password))).catch(() => {});
     await becomeSignedIn(cred.user, false);
     return null;
   } catch (err) {
