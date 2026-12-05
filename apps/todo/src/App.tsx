@@ -1,6 +1,7 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useEffect, useState } from 'react';
 import { Corkboard, SignInBoard } from './Corkboard';
+import { PlainList } from './PlainList';
 import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 
@@ -21,8 +22,27 @@ function useToday(): Date {
   return now;
 }
 
+/** Temporary switch between the corkboard and a plain HTML list, for testing iOS keyboard behaviour. */
+function usePlainMode(): [boolean, () => void] {
+  const [plain, setPlain] = useState(() => localStorage.getItem('todo-plain') === '1');
+  const toggle = () => {
+    localStorage.setItem('todo-plain', plain ? '0' : '1');
+    setPlain(!plain);
+  };
+  return [plain, toggle];
+}
+
+function ModeToggle({ plain, onToggle }: { plain: boolean; onToggle: () => void }) {
+  return (
+    <button className="mode-toggle" onClick={onToggle}>
+      {plain ? 'Show corkboard' : 'Show plain list'}
+    </button>
+  );
+}
+
 export function App() {
   const date = useToday();
+  const [plain, togglePlain] = usePlainMode();
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +52,14 @@ export function App() {
   }, []);
 
   const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
-  if (DEMO || (user && isAllowed(user.email))) return <Corkboard date={date} />;
+  if (DEMO || (user && isAllowed(user.email))) {
+    return (
+      <>
+        <ModeToggle plain={plain} onToggle={togglePlain} />
+        {plain ? <PlainList /> : <Corkboard date={date} />}
+      </>
+    );
+  }
 
   // Still finding out who's signed in: show the bare cork until we know.
   if (user === undefined) return null;
