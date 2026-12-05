@@ -411,6 +411,7 @@ export const GAMES: GameEntry[] = [
       <path d="M96 14l-14 20M90 12l12 4" stroke="#e9eef7" stroke-width="3.5" stroke-linecap="round"/>
       <circle cx="82" cy="34" r="3" fill="#8a5a2b"/>
     </svg>`,
+    subGames: ['Factory', 'Knight Battle', 'Bed Wars', 'Steal!'],
     load: () => import('./2p-games/index'),
   },
   {
@@ -969,5 +970,24 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="17" font-size="15" font-weight="900" text-anchor="middle" fill="#ffb43a" stroke="#4a0a0a" stroke-width="1.6" paint-order="stroke" font-family="sans-serif" letter-spacing="1.5">DOOMVAULT</text>
     </svg>`,
     load: () => import('./doomvault/index'),
+  },
+  {
+    id: 'coin-flip',
+    title: 'Coin Flip',
+    tagline: 'Click the coin to flip it. Heads or tails?',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2f6b4f"/>
+      <circle cx="60" cy="80" r="46" fill="#285c44"/>
+      <ellipse cx="60" cy="66" rx="20" ry="4" fill="rgba(0,0,0,.25)"/>
+      <g transform="translate(60 38)">
+        <ellipse rx="22" ry="22" fill="#b8860b"/><ellipse rx="20" ry="20" cy="-1" fill="#ffd34a"/>
+        <circle r="15" cy="-1" fill="none" stroke="#c99a1e" stroke-width="1.6"/>
+        <text y="6" font-size="17" font-weight="900" text-anchor="middle" fill="#a8740a" font-family="sans-serif">H</text>
+        <path d="M-12-14l5 3M10-15l-3 4" stroke="#fff6c8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+      </g>
+      <path d="M30 30q-6-10 2-18M90 30q6-10-2-18" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".6"/>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#1d3f2e" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">COIN FLIP</text>
+    </svg>`,
+    load: () => import('./coin-flip/index'),
   },
 ];
