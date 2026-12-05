@@ -1,0 +1,471 @@
+// H&S rules. The host's game runs these (rounds, seekers, hearts, powers, bots) and sends everyone the result.
+// Each player moves themselves and tells the host where they are; the host decides hits and powers.
+import {
+  BLOCKS, BLOCK_NAMES, canSee, isBlock, makeLobby, makeVillage, move, path, rng, tileAt, type GameMap,
+} from './map';
+
+export const LOBBY = 0, HIDER = 1, SEEKER = 2, WATCH = 3;
+export type Role = typeof LOBBY | typeof HIDER | typeof SEEKER | typeof WATCH;
+export type Phase = 'lobby' | 'hide' | 'seek' | 'end';
+
+export const HIDER_SPEED = 4.2;
+/** Tim's page: seekers are 1.25× as fast as hiders. */
+export const SEEKER_SPEED = HIDER_SPEED * 1.25;
+export const HIDER_HEARTS = 2;
+export const BAT_DAMAGE = 1;
+export const BAT_RANGE = 1.5;
+export const BAT_COOLDOWN = 0.7;
+export const HIDE_TIME = 20;
+export const END_TIME = 8;
+export const VIEW = 11;
+export const RADIUS = 0.3;
+export const MAX_PLAYERS = 24;
+export const MAX_SEEKERS = 10;
+export const ROUND_CHOICES = [2, 3, 4, 5, 7];
+
+export interface Character { name: string; short: string; power: string; dur: number; cd: number; body: string; }
+export const CHARACTERS: Character[] = [
+  { name: 'Spook the Ghost', short: 'Spook', power: 'Turn invisible for 5 seconds, every 30 seconds.', dur: 5, cd: 30, body: '#f4f6ff' },
+  { name: 'Moss Monster', short: 'Moss', power: 'Turn into a block near you for 20 seconds, every 30 seconds. Blocks take 2× damage!', dur: 20, cd: 30, body: '#4f9a3a' },
+  { name: 'Zoomer the Squirrel', short: 'Zoomer', power: 'Super speed for 4 seconds, every 25 seconds.', dur: 4, cd: 25, body: '#c27a3a' },
+  { name: 'Echo the Parrot', short: 'Echo', power: 'Send out a fake copy of yourself for 10 seconds, every 30 seconds.', dur: 10, cd: 30, body: '#e64545' },
+];
+export const SPOOK = 0, MOSS = 1, ZOOMER = 2, ECHO = 3;
+
+export const COLORS = ['#ffd23f', '#4fc3f7', '#ff6b9d', '#7ddc6a', '#b388ff', '#ff9f43', '#00d2d3', '#f368e0', '#c8d6e5', '#ee5253',
+  '#10ac84', '#5f27cd', '#feca57', '#48dbfb', '#ff9ff3', '#1dd1a1', '#576574', '#a29bfe', '#fd79a8', '#e17055', '#74b9ff', '#55efc4', '#fab1a0', '#81ecec'];
+
+export interface P {
+  id: number; name: string; color: string; ch: number; bot: boolean;
+  x: number; y: number; f: number; role: Role; hp: number;
+  /** Power on until this host time. */ ab: number;
+  /** Power ready again at this host time. */ cd: number;
+  /** Disguised as this block (Moss Monster), 0 for none. */ blk: number;
+  /** Host time of the last bat swing. */ swing: number;
+  /** Can't be hit again until this host time. */ hurt: number;
+  /** Bumped when the host moves you (round start), so your game jumps there. */ tp: number;
+  caught: boolean;
+}
+export interface Decoy { id: number; owner: number; x: number; y: number; f: number; until: number; }
+export interface Settings { seekers: number; minutes: number; }
+
+/** What players send the host. */
+export type ToHost =
+  | { t: 'me'; x: number; y: number; f: number }
+  | { t: 'swing'; x: number; y: number; f: number }
+  | { t: 'power' }
+  | { t: 'pick'; ch: number }
+  | { t: 'hello'; name: string; ch: number };
+export interface Fx { k: 'hit' | 'pop' | 'swing' | 'power' | 'toast' | 'caught'; x?: number; y?: number; text?: string; to?: number; id?: number }
+/** What the host sends everyone. */
+export type ToFriend =
+  | { t: 'you'; id: number }
+  | { t: 'roster'; list: { id: number; name: string; color: string; ch: number; bot: boolean }[] }
+  | { t: 's'; time: number; ph: Phase; end: number; seed: number; set: Settings; win: string; p: number[][]; d: number[][] }
+  | { t: 'fx'; list: Fx[] };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+export const packP = (p: P) => [p.id, r2(p.x), r2(p.y), r2(p.f), p.role, p.hp, r2(p.ab), r2(p.cd), p.blk, r2(p.swing), r2(p.hurt), p.tp, p.caught ? 1 : 0];
+export function unpackP(a: number[], into: Partial<P>) {
+  [into.id, into.x, into.y, into.f, into.role, into.hp, into.ab, into.cd, into.blk, into.swing, into.hurt, into.tp] = a as [number, number, number, number, Role, number, number, number, number, number, number, number];
+  into.caught = a[12] === 1;
+  return into;
+}
+export const packD = (d: Decoy) => [d.id, d.owner, r2(d.x), r2(d.y), r2(d.f), r2(d.until)];
+
+export const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+
+/** Speed for this player right now (each player's own game uses it to move). */
+export function speedOf(p: P, ph: Phase, time: number) {
+  if (p.role === SEEKER) return ph === 'hide' ? 0 : SEEKER_SPEED;
+  if (p.role === HIDER) {
+    if (p.blk) return 0;
+    if (p.ch === ZOOMER && time < p.ab) return HIDER_SPEED * 1.8;
+  }
+  return HIDER_SPEED;
+}
+
+/** Everyone's round-shaped "blocks" that are really Moss Monsters, so you bump into them. */
+export const disguised = (players: Iterable<P>, not: number) => [...players].filter((p) => p.blk && p.id !== not).map((p) => ({ x: p.x, y: p.y, r: 0.45 }));
+
+interface Bot { path: { x: number; y: number }[]; goal: { x: number; y: number } | null; think: number; target: number; notice: number; }
+
+const BOT_NAMES = ['Bonky', 'Pickle', 'Waffles', 'Noodle', 'Biscuit', 'Sprout', 'Turnip', 'Jellybean', 'Muffin', 'Pebble', 'Sock', 'Toast'];
+
+export class Host {
+  players = new Map<number, P>();
+  decoys: Decoy[] = [];
+  phase: Phase = 'lobby';
+  end = 0;
+  seed = 1;
+  win = '';
+  set: Settings = { seekers: 1, minutes: 4 };
+  lobby = makeLobby();
+  village: GameMap = makeVillage(1);
+  private bots = new Map<number, Bot>();
+  private nextId = 1;
+  private nextDecoy = 1;
+  private fx: Fx[] = [];
+  private t0 = performance.now();
+  rosterDirty = true;
+  /** Profile stats for the host's own player, filled by the game. */
+  onRoundEnd: (winners: string) => void = () => {};
+
+  get map() { return this.phase === 'lobby' ? this.lobby : this.village; }
+  now() { return (performance.now() - this.t0) / 1000; }
+
+  add(name: string, bot = false): P {
+    const id = this.nextId++;
+    const used = new Set([...this.players.values()].map((p) => p.color));
+    const color = COLORS.find((c) => !used.has(c)) ?? COLORS[id % COLORS.length];
+    const inRound = this.phase !== 'lobby';
+    const sp = this.spawnSpot(this.map, inRound ? 2 : 3);
+    const p: P = {
+      id, name: name.slice(0, 14) || 'Player', color, ch: bot ? Math.floor(Math.random() * CHARACTERS.length) : SPOOK, bot,
+      x: sp.x, y: sp.y, f: Math.PI / 2, role: inRound ? WATCH : LOBBY, hp: HIDER_HEARTS, ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false,
+    };
+    this.players.set(id, p);
+    if (bot) this.bots.set(id, { path: [], goal: null, think: 0, target: -1, notice: 0 });
+    this.rosterDirty = true;
+    return p;
+  }
+
+  addBot() {
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    const name = BOT_NAMES.find((n) => !used.has(n + ' (bot)')) ?? 'Bot';
+    return this.add(name + ' (bot)', true);
+  }
+
+  removeBot() {
+    const bots = [...this.players.values()].filter((p) => p.bot);
+    const b = bots[bots.length - 1];
+    if (b) this.remove(b.id);
+  }
+
+  remove(id: number) {
+    this.players.delete(id);
+    this.bots.delete(id);
+    this.decoys = this.decoys.filter((d) => d.owner !== id);
+    this.rosterDirty = true;
+    if (this.phase === 'hide' || this.phase === 'seek') this.checkWin();
+  }
+
+  roster() {
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, ch: p.ch, bot: p.bot }));
+  }
+
+  snapshot(): ToFriend {
+    return {
+      t: 's', time: r2(this.now()), ph: this.phase, end: r2(this.end), seed: this.seed, set: this.set, win: this.win,
+      p: [...this.players.values()].map(packP), d: this.decoys.map(packD),
+    };
+  }
+
+  takeFx() { return this.fx.splice(0); }
+  toast(text: string, to?: number) { this.fx.push({ k: 'toast', text, to }); }
+
+  private spawnSpot(m: GameMap, spread: number) {
+    for (let i = 0; i < 60; i++) {
+      const x = m.spawn.x + (Math.random() * 2 - 1) * spread, y = m.spawn.y + (Math.random() * 2 - 1) * spread;
+      if (!isBlock(tileAt(m, x, y)) && move(m, x, y, 0, 0, RADIUS).x === x && !blockedAt(m, x, y)) return { x, y };
+    }
+    return { ...m.spawn };
+  }
+
+  handle(id: number, msg: ToHost) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const t = this.now();
+    switch (msg.t) {
+      case 'hello':
+        p.name = String(msg.name || 'Player').slice(0, 14);
+        if (msg.ch >= 0 && msg.ch < CHARACTERS.length) p.ch = msg.ch;
+        this.rosterDirty = true;
+        break;
+      case 'me':
+        if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+        if (p.blk) return; // blocks don't move
+        p.x = msg.x; p.y = msg.y; p.f = msg.f;
+        break;
+      case 'pick':
+        if (this.phase === 'lobby' && msg.ch >= 0 && msg.ch < CHARACTERS.length && p.ch !== msg.ch) {
+          p.ch = msg.ch;
+          this.rosterDirty = true;
+          this.toast(`You're ${CHARACTERS[msg.ch].name}! ${CHARACTERS[msg.ch].power}`, id);
+        }
+        break;
+      case 'swing':
+        this.swing(p, msg.x, msg.y, msg.f, t);
+        break;
+      case 'power':
+        this.power(p, t);
+        break;
+    }
+  }
+
+  private swing(p: P, x: number, y: number, f: number, t: number) {
+    if (p.role !== SEEKER || this.phase !== 'seek' || t - p.swing < BAT_COOLDOWN - 0.05) return;
+    p.swing = t; p.f = f;
+    this.fx.push({ k: 'swing', x, y, id: p.id });
+    const m = this.village;
+    const inReach = (tx: number, ty: number) => {
+      const d = Math.hypot(tx - x, ty - y);
+      if (d > BAT_RANGE + 0.3) return false;
+      if (d > 0.6 && angDiff(Math.atan2(ty - y, tx - x), f) > 1.05) return false;
+      return canSee(m, x, y, tx, ty, BAT_RANGE + 0.3);
+    };
+    for (const d of [...this.decoys]) {
+      if (!inReach(d.x, d.y)) continue;
+      this.decoys = this.decoys.filter((o) => o !== d);
+      this.fx.push({ k: 'pop', x: d.x, y: d.y });
+      this.toast('Poof! That was a fake Echo!', p.id);
+    }
+    for (const h of this.players.values()) {
+      if (h.role !== HIDER || t < h.hurt || !inReach(h.x, h.y)) continue;
+      // Tim's page: the bat does 1 heart; Moss Monster as a block takes 2×
+      const dmg = BAT_DAMAGE * (h.blk ? 2 : 1);
+      h.hp = Math.max(0, h.hp - dmg);
+      h.hurt = t + 1.2;
+      if (h.blk) { h.blk = 0; h.ab = t; }
+      this.fx.push({ k: 'hit', x: h.x, y: h.y, id: h.id });
+      if (h.hp <= 0) {
+        h.role = SEEKER; h.caught = true; h.ab = 0; h.blk = 0;
+        this.decoys = this.decoys.filter((d) => d.owner !== h.id);
+        this.fx.push({ k: 'caught', id: h.id, x: h.x, y: h.y });
+        this.toast(`${p.name} caught ${h.name}!`);
+        this.toast('You got caught! Now you are a seeker. Find the rest!', h.id);
+        this.checkWin();
+      } else {
+        this.toast(`Bonk! ${h.name} has ${h.hp} heart${h.hp === 1 ? '' : 's'} left.`, p.id);
+        this.toast(`Ouch! ${p.name} hit you. Run!`, h.id);
+      }
+    }
+  }
+
+  private power(p: P, t: number) {
+    if (p.role !== HIDER || (this.phase !== 'hide' && this.phase !== 'seek')) return;
+    const c = CHARACTERS[p.ch];
+    if (p.ch === MOSS && p.blk) { p.blk = 0; p.ab = t; this.toast('Back to Moss Monster.', p.id); return; }
+    if (t < p.cd) return;
+    if (p.ch === MOSS) {
+      const blk = this.nearestBlock(p.x, p.y);
+      if (!blk) { this.toast('No blocks near you to turn into. Find some!', p.id); return; }
+      p.blk = blk;
+      // stand right in the middle of your tile so you line up with the real blocks
+      p.x = Math.floor(p.x) + 0.5; p.y = Math.floor(p.y) + 0.5; p.tp++;
+      this.toast(`You're a ${BLOCK_NAMES[blk]}! Stay still… (power again to stop)`, p.id);
+    } else if (p.ch === ECHO) {
+      this.decoys.push({ id: this.nextDecoy++, owner: p.id, x: p.x, y: p.y, f: p.f, until: t + c.dur });
+    }
+    p.ab = t + c.dur;
+    p.cd = t + c.cd;
+    this.fx.push({ k: 'power', x: p.x, y: p.y, id: p.id });
+  }
+
+  private nearestBlock(x: number, y: number) {
+    const m = this.village;
+    let best = 0, bd = 3.6;
+    for (let ty = Math.floor(y - 4); ty <= Math.floor(y + 4); ty++) for (let tx = Math.floor(x - 4); tx <= Math.floor(x + 4); tx++) {
+      const tl = tileAt(m, tx, ty);
+      if (!isBlock(tl)) continue;
+      const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+      if (d < bd) { bd = d; best = tl; }
+    }
+    return best;
+  }
+
+  setSeekers(n: number) { this.set.seekers = Math.max(1, Math.min(MAX_SEEKERS, n)); }
+  setMinutes(n: number) { this.set.minutes = n; }
+
+  canStart() { return this.phase === 'lobby' && this.players.size >= 2; }
+
+  start() {
+    if (!this.canStart()) return;
+    const t = this.now();
+    this.seed = (Math.random() * 2 ** 31) | 0;
+    this.village = makeVillage(this.seed);
+    const all = [...this.players.values()];
+    // Tim's page: it picks the seekers at random; the host chooses how many (up to 10), and someone always hides
+    const n = Math.max(1, Math.min(this.set.seekers, all.length - 1));
+    const order = all.map((p) => ({ p, r: Math.random() })).sort((a, b) => a.r - b.r).map((o) => o.p);
+    order.forEach((p, i) => {
+      p.role = i < n ? SEEKER : HIDER;
+      p.hp = HIDER_HEARTS; p.ab = 0; p.cd = t; p.blk = 0; p.hurt = 0; p.caught = false; p.swing = -9;
+      const sp = this.spawnSpot(this.village, 2.5);
+      p.x = sp.x; p.y = sp.y; p.tp++;
+    });
+    for (const b of this.bots.values()) Object.assign(b, { path: [], goal: null, think: 0, target: -1, notice: 0 });
+    this.decoys = [];
+    this.phase = 'hide';
+    this.end = t + HIDE_TIME;
+    this.win = '';
+    const names = order.slice(0, n).map((p) => p.name).join(', ');
+    this.toast(`${n === 1 ? 'The seeker is' : 'The seekers are'} ${names}!`);
+  }
+
+  private checkWin() {
+    if (this.phase !== 'hide' && this.phase !== 'seek') return;
+    const hiders = [...this.players.values()].filter((p) => p.role === HIDER);
+    const seekers = [...this.players.values()].filter((p) => p.role === SEEKER);
+    if (!hiders.length) this.finish('Seekers win! Everyone was found.');
+    else if (!seekers.length) this.finish('Hiders win! The seekers left.');
+  }
+
+  private finish(text: string) {
+    this.phase = 'end';
+    this.end = this.now() + END_TIME;
+    this.win = text;
+    for (const p of this.players.values()) { p.blk = 0; p.ab = 0; }
+    this.decoys = [];
+    this.onRoundEnd(text);
+  }
+
+  private backToLobby() {
+    this.phase = 'lobby';
+    this.win = '';
+    for (const p of this.players.values()) {
+      p.role = LOBBY; p.hp = HIDER_HEARTS; p.blk = 0; p.ab = 0; p.caught = false;
+      const sp = this.spawnSpot(this.lobby, 3);
+      p.x = sp.x; p.y = sp.y; p.tp++;
+    }
+  }
+
+  tick(dt: number) {
+    const t = this.now();
+    if ((this.phase === 'hide' || this.phase === 'seek' || this.phase === 'end') && t >= this.end) {
+      if (this.phase === 'hide') { this.phase = 'seek'; this.end = t + this.set.minutes * 60; this.toast('Ready or not, here they come!'); }
+      else if (this.phase === 'seek') {
+        const left = [...this.players.values()].filter((p) => p.role === HIDER).map((p) => p.name);
+        this.finish(`Hiders win! ${left.join(', ')} ${left.length === 1 ? 'was' : 'were'} never found.`);
+      } else this.backToLobby();
+    }
+    for (const p of this.players.values()) {
+      if (p.blk && t >= p.ab) { p.blk = 0; this.toast('Your block time is up!', p.id); }
+    }
+    // Echo's fakes walk the way you were going
+    for (const d of this.decoys) {
+      const n = move(this.village, d.x, d.y, Math.cos(d.f) * HIDER_SPEED * dt, Math.sin(d.f) * HIDER_SPEED * dt, RADIUS);
+      if (Math.abs(n.x - d.x) + Math.abs(n.y - d.y) < HIDER_SPEED * dt * 0.3) d.f += Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1);
+      d.x = n.x; d.y = n.y;
+    }
+    this.decoys = this.decoys.filter((d) => t < d.until);
+    for (const [id, b] of this.bots) this.botTick(this.players.get(id)!, b, dt, t);
+  }
+
+  // ---------- bots ----------
+  private botTick(p: P, b: Bot, dt: number, t: number) {
+    const m = this.map;
+    if (this.phase === 'lobby' || this.phase === 'end' || p.role === WATCH) {
+      if (this.phase === 'lobby' && (!b.goal || b.path.length === 0) && t > b.think) {
+        b.think = t + 1 + Math.random() * 3;
+        this.botGo(p, b, m.open[Math.floor(Math.random() * m.open.length)]);
+      }
+      this.botWalk(p, b, HIDER_SPEED * 0.6, dt);
+      return;
+    }
+    const others = [...this.players.values()];
+    if (p.role === HIDER) {
+      const near = others.filter((s) => s.role === SEEKER && this.phase === 'seek' && canSee(m, p.x, p.y, s.x, s.y, 7)).sort((a, c) => dist(a, p) - dist(c, p))[0];
+      if (near && dist(near, p) < 5 && t >= p.cd && !p.blk && p.ch !== MOSS) this.power(p, t);
+      if (near && dist(near, p) < 2.2 && p.blk && Math.random() < dt * 0.8) this.power(p, t); // panic and run
+      if (near && !p.blk && t > b.think) {
+        // run to a spot far from the seeker
+        b.think = t + 1.5;
+        let best = -1, bs = -1;
+        for (let k = 0; k < 25; k++) {
+          const i = m.open[Math.floor(Math.random() * m.open.length)], x = i % m.w + 0.5, y = ((i / m.w) | 0) + 0.5;
+          const s = Math.hypot(x - near.x, y - near.y) - Math.hypot(x - p.x, y - p.y) * 0.6;
+          if (Math.hypot(x - p.x, y - p.y) < 25 && s > bs) { bs = s; best = i; }
+        }
+        if (best >= 0) this.botGo(p, b, best);
+      } else if (!b.goal && t > b.think) {
+        b.think = t + 2;
+        this.botGo(p, b, this.hideSpot(p));
+      }
+      if (!near && b.goal && b.path.length === 0 && p.ch === MOSS && !p.blk && t >= p.cd) this.power(p, t);
+      const sp = speedOf(p, this.phase, t);
+      if (sp > 0) this.botWalk(p, b, sp, dt);
+      return;
+    }
+    // seeker
+    if (this.phase === 'hide') return;
+    let prey: P | null = null, pd = 99;
+    for (const h of others) {
+      if (h.role !== HIDER) continue;
+      if (h.ch === SPOOK && t < h.ab) continue;
+      const d = dist(h, p);
+      if (!canSee(m, p.x, p.y, h.x, h.y, VIEW - 2)) continue;
+      // blocks are hard to spot: only notice one sometimes, from close up
+      if (h.blk && !(d < 2.5 && (b.notice += dt) > 2.5)) continue;
+      if (d < pd) { pd = d; prey = h; }
+    }
+    if (!prey) b.notice = 0;
+    // fakes fool bots too
+    for (const dc of this.decoys) { const d = dist(dc, p); if (d < pd && canSee(m, p.x, p.y, dc.x, dc.y, VIEW - 2)) { pd = d; prey = { ...p, x: dc.x, y: dc.y, id: -dc.id }; } }
+    if (prey) {
+      if (pd < BAT_RANGE - 0.2 && t - p.swing >= BAT_COOLDOWN + 0.25) this.swing(p, p.x, p.y, Math.atan2(prey.y - p.y, prey.x - p.x), t);
+      if (t > b.think || b.target !== prey.id) {
+        b.think = t + 0.4;
+        b.target = prey.id;
+        b.path = path(m, p.x, p.y, prey.x, prey.y, 2500) ?? [];
+        b.goal = { x: prey.x, y: prey.y };
+      }
+      if (pd < 1.2) { b.path = []; p.f = Math.atan2(prey.y - p.y, prey.x - p.x); this.botStep(p, prey.x, prey.y, SEEKER_SPEED * 0.6, dt); return; }
+    } else if ((!b.goal || b.path.length === 0) && t > b.think) {
+      b.think = t + 0.5;
+      b.target = -1;
+      // wander toward somewhere random within 25 tiles
+      for (let k = 0; k < 10; k++) {
+        const i = m.open[Math.floor(Math.random() * m.open.length)];
+        if (Math.hypot(i % m.w - p.x, ((i / m.w) | 0) - p.y) < 25) { this.botGo(p, b, i); break; }
+      }
+    }
+    this.botWalk(p, b, SEEKER_SPEED * 0.85, dt);
+  }
+
+  private hideSpot(p: P) {
+    const m = this.village;
+    const R = rng(p.id * 977 + this.seed);
+    for (let k = 0; k < 200; k++) {
+      const i = m.open[Math.floor(R() * m.open.length)], x = i % m.w, y = (i / m.w) | 0;
+      const d = Math.hypot(x - m.spawn.x, y - m.spawn.y);
+      if (d < 12 || d > 38) continue;
+      let walls = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (isBlock(tileAt(m, x + dx, y + dy)) || tileAt(m, x + dx, y + dy) === 3 || tileAt(m, x + dx, y + dy) === 4) walls++;
+      if (walls >= 2) return i;
+    }
+    return m.open[Math.floor(R() * m.open.length)];
+  }
+
+  private botGo(p: P, b: Bot, i: number) {
+    const m = this.map, x = i % m.w + 0.5, y = ((i / m.w) | 0) + 0.5;
+    b.path = path(m, p.x, p.y, x, y) ?? [];
+    b.goal = b.path.length ? { x, y } : null;
+  }
+
+  private botWalk(p: P, b: Bot, speed: number, dt: number) {
+    const next = b.path[0];
+    if (!next) { if (b.goal && this.phase !== 'seek') b.goal = null; return; }
+    if (Math.hypot(next.x - p.x, next.y - p.y) < 0.25) { b.path.shift(); if (!b.path.length) b.goal = this.phase === 'seek' && p.role === HIDER ? b.goal : null; return; }
+    this.botStep(p, next.x, next.y, speed, dt);
+  }
+
+  private botStep(p: P, x: number, y: number, speed: number, dt: number) {
+    const a = Math.atan2(y - p.y, x - p.x);
+    const d = Math.min(Math.hypot(x - p.x, y - p.y), speed * dt);
+    const n = move(this.map, p.x, p.y, Math.cos(a) * d, Math.sin(a) * d, RADIUS, disguised(this.players.values(), p.id));
+    p.x = n.x; p.y = n.y; p.f = a;
+  }
+}
+
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function blockedAt(m: GameMap, x: number, y: number) {
+  for (let ty = Math.floor(y - RADIUS); ty <= Math.floor(y + RADIUS); ty++) for (let tx = Math.floor(x - RADIUS); tx <= Math.floor(x + RADIUS); tx++) {
+    const t = tileAt(m, tx, ty);
+    if (t === 2 || t === 3 || t === 4 || t === 5 || isBlock(t)) return true;
+  }
+  return false;
+}
+
+export { BLOCKS };
