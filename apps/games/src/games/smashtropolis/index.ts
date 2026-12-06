@@ -1,22 +1,32 @@
-// Smashtropolis: be a giant monster, flatten the city, grow bigger and fight off the army.
-// Menus, HUD and controls live here. The world (city, monster, army, effects) is in game.ts.
+// Smashtropolis: giant monsters smash the city while the army (tanks, helicopters, jets) fights back.
+// Up to 6 players: people on this device's keyboard/touch screen, friends who join with a QR code or code,
+// and bots in the empty places. Menus, lobby, HUD, controls and network links live here; the world is in game.ts.
 import './style.css';
+import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
-import { recordBest, recordStat } from '../../hub/account';
-import { CITIES, World, type Input } from './game';
+import { playerName, recordBest, recordStat } from '../../hub/account';
+import {
+  CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
+  type Input, type Slot, type Team, type Unit, type WorldEvent,
+} from './game';
 import { MONSTERS, portrait } from './monsters';
+import { VEHICLES, vehiclePortrait } from './vehicles';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
+import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink, type ToFriend, type ToHost } from './net';
 
 const GAME_ID = 'smashtropolis';
 const SAVE_KEY = 'smashtropolis-save-v1';
+const BOT_NAMES = ['Rexy', 'Crusher', 'Zappo', 'Major Boom', 'Captain Clank', 'Gnasher', 'Rumble', 'Sgt. Bolt', 'Chomp', 'Blitz'];
 
-interface Save { unlocked: number; best: Record<string, number>; monster: string; city: string }
+interface Save { unlocked: number; best: Record<string, number>; monster: string; city: string; bots: number; name: string }
 
 function load(): Save {
-  const d: Save = { unlocked: 1, best: {}, monster: MONSTERS[0].id, city: CITIES[0].id };
+  const d: Save = { unlocked: 1, best: {}, monster: MONSTERS[0].id, city: CITIES[0].id, bots: 0, name: '' };
   try {
-    return { ...d, ...(JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Save>) };
+    const s = { ...d, ...(JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Save>) };
+    if (!ROLE_IDS.includes(s.monster)) s.monster = d.monster;
+    return s;
   } catch {
     return d;
   }
@@ -43,12 +53,16 @@ function tap(b: HTMLElement, fn: () => void) {
     fn();
   });
 }
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const pic = (role: string) => (teamOf(role) === 'monster' ? portrait(role) : vehiclePortrait(role));
+const roleColor = (role: string) => MONSTERS.find((m) => m.id === role)?.color ?? VEHICLES.find((v) => v.id === role)?.color ?? '#888';
 
 const SPECIAL_KEY_HINT = 'L or Shift';
 
 const mount: GameModule['mount'] = (root, { onExit }) => {
   if (!hasWebGL2()) return showNo3D(root, 'Smashtropolis', onExit);
   const save = load();
+  if (!save.name) save.name = playerName() || '';
   const wrap = el('div', 'st');
   root.appendChild(wrap);
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -65,62 +79,205 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const stick = { x: 0, y: 0, id: -1, ox: 0, oy: 0 };
   let dragTurn = 0;
 
+  // ---------- who is playing ----------
+  type Mode = 'solo' | 'host' | 'friend';
+  let mode: Mode = 'solo';
+  let phase: 'menu' | 'lobby' | 'play' = 'menu';
+  let slots: Slot[] = [];
+  let myId = 0;
+  let cityId = save.city;
+  let hostLink: HostLink | null = null;
+  let friend: FriendLink | null = null;
+  let stopListing: (() => void) | null = null;
+  const keyToId = new Map<number, number>();
+  const sendTo = new Map<number, (m: ToFriend) => void>();
+  const friendInputs = new Map<number, Input>();
+  let snapT = 0, sendT = 0;
+  const friendEdge = { punch: false, stomp: false, special: false };
+  let lobbyMsg = '';
+
+  const name = () => (save.name || 'Player').slice(0, 14);
+  const freeId = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!slots.some((s) => s.id === i)) return i; return -1; };
+  const mySlot = () => slots.find((s) => s.id === myId);
+
+  function botRole(): string {
+    const mons = slots.filter((s) => teamOf(s.role) === 'monster').length;
+    const army = slots.length - mons;
+    const team: Team = mons === 0 || mons <= army ? 'monster' : 'army';
+    const opts = team === 'monster' ? MONSTERS.map((m) => m.id) : VEHICLES.map((v) => v.id);
+    return opts[Math.floor(Math.random() * opts.length)];
+  }
+  function addBot() {
+    const id = freeId();
+    if (id < 0) return;
+    const used = new Set(slots.map((s) => s.name));
+    const nm = BOT_NAMES.find((n) => !used.has(`🤖 ${n}`)) ?? 'Bot';
+    slots.push({ id, name: `🤖 ${nm}`, role: botRole(), bot: true });
+  }
+  function removeBot() {
+    for (let i = slots.length - 1; i >= 0; i--) if (slots[i].bot) { slots.splice(i, 1); return; }
+  }
+  function cycleRole(s: Slot) {
+    s.role = ROLE_IDS[(ROLE_IDS.indexOf(s.role) + 1) % ROLE_IDS.length];
+  }
+
   // ---------- menu ----------
-  function showMenu() {
-    stopGame();
-    wrap.innerHTML = '';
-    const m = el('div', 'st-menu');
-    const city = CITIES.find((c) => c.id === save.city) ?? CITIES[0];
-    m.innerHTML = `
-      <div class="st-top"><button class="st-icon st-exit">← Games</button><button class="st-icon st-mute">${isMuted() ? '🔇' : '🔊'}</button></div>
-      <h1 class="st-logo">SMASH<b>TROPOLIS</b><span>GIANT MONSTER RAMPAGE</span></h1>
-      <p class="st-sub">Be a giant monster! Flatten the city, grow bigger and bigger, and smash the army when it fights back.</p>
-      <h2>Pick your monster</h2>
-      <div class="st-monsters">${MONSTERS.map((d) => `
-        <button class="st-card ${d.id === save.monster ? 'on' : ''}" data-m="${d.id}" style="--c:${d.color}">
-          <div class="st-pic">${portrait(d.id)}</div><b>${d.name}</b>
-        </button>`).join('')}</div>
-      <div class="st-info"></div>
-      <h2>Pick a city</h2>
-      <div class="st-cities">${CITIES.map((c, i) => {
-        const locked = i >= save.unlocked;
-        return `<button class="st-city ${c.id === city.id && !locked ? 'on' : ''} ${locked ? 'locked' : ''}" data-c="${c.id}" style="--sky:${c.sky};--g:${c.ground}">
-          <div class="st-skyline">${skyline(c.night)}</div>
-          <b>${locked ? '🔒 ' : ''}${c.name}</b>
-          <small>${locked ? `Smash ${CITIES[i - 1].name} first` : c.blurb}</small>
-          ${save.best[c.id] ? `<em>Best: ${save.best[c.id].toLocaleString()}</em>` : ''}
-        </button>`;
-      }).join('')}</div>
-      <button class="st-go">SMASH!</button>
-      <div class="st-help">${touch
-        ? '<b>Move</b> with the stick · <b>PUNCH</b> · <b>STOMP</b> · <b>SPECIAL</b> when the rage bar is full · drag the screen to turn the camera'
-        : `<b>WASD / arrows</b> move · <b>J</b> or <b>click</b> punch · <b>K</b> or <b>Space</b> stomp · <b>${SPECIAL_KEY_HINT}</b> or <b>right-click</b> special · <b>Q / E</b> turn camera · <b>P</b> pause`}
-        <br>Smash buildings to grow. Little buildings get squashed just by walking into them! Eat 🍩 donuts to heal.</div>`;
-    wrap.appendChild(m);
-    const info = m.querySelector<HTMLElement>('.st-info')!;
-    const showInfo = () => {
-      const d = MONSTERS.find((x) => x.id === save.monster) ?? MONSTERS[0];
-      const bar = (v: number) => `<span class="st-bar"><i style="width:${Math.round(v * 100)}%"></i></span>`;
-      info.innerHTML = `<b>${d.name}</b><p>${d.blurb}</p><p class="st-special">⭐ ${d.special}</p>
+  const urlCode = new URLSearchParams(location.search).get('st');
+  if (urlCode) {
+    // came from a QR code: take the code out of the address so a refresh doesn't rejoin
+    const u = new URL(location.href);
+    u.searchParams.delete('st');
+    history.replaceState(history.state, '', u.toString());
+  }
+  let autoJoin = urlCode ? cleanCode(urlCode) : '';
+
+  function roleCards(sel: string) {
+    const card = (id: string, nm: string, color: string) => `
+      <button class="st-card ${id === sel ? 'on' : ''}" data-m="${id}" style="--c:${color}">
+        <div class="st-pic">${pic(id)}</div><b>${nm}</b>
+      </button>`;
+    return `<div class="st-team-row"><span class="st-team mon">👹 Monsters</span><span class="st-team army">🪖 Army</span></div>
+      <div class="st-monsters st-roles">${MONSTERS.map((d) => card(d.id, d.name, d.color)).join('')}${VEHICLES.map((v) => card(v.id, v.name, v.color)).join('')}</div>`;
+  }
+  function roleInfo(role: string) {
+    const bar = (v: number) => `<span class="st-bar"><i style="width:${Math.round(Math.min(1, v) * 100)}%"></i></span>`;
+    const d = MONSTERS.find((x) => x.id === role);
+    if (d) {
+      return `<b>${d.name}</b> <em class="st-tag mon">MONSTER</em><p>${d.blurb}</p><p class="st-special">⭐ ${d.special}</p>
         <div class="st-stats"><span>Health</span>${bar(d.hp / 140)}<span>Speed</span>${bar(d.speed / 1.3)}<span>Power</span>${bar(d.power / 1.35)}</div>`;
-    };
-    showInfo();
+    }
+    const v = VEHICLES.find((x) => x.id === role)!;
+    return `<b>${v.name}</b> <em class="st-tag army">ARMY</em><p>${v.blurb}</p><p>🔥 ${v.fire}</p><p class="st-special">⭐ ${v.special}</p>
+      <div class="st-stats"><span>Health</span>${bar(v.hp / 90)}<span>Speed</span>${bar(v.speed / 1.4)}<span>Power</span>${bar(v.power / 1.3)}</div>`;
+  }
+  function cityCards(sel: string, canPick: boolean) {
+    return `<div class="st-cities">${CITIES.map((c, i) => {
+      const locked = i >= save.unlocked;
+      return `<button class="st-city ${c.id === sel && !locked ? 'on' : ''} ${locked ? 'locked' : ''}" data-c="${c.id}" ${canPick ? '' : 'disabled'} style="--sky:${c.sky};--g:${c.ground}">
+        <div class="st-skyline">${skyline(c.night)}</div>
+        <b>${locked ? '🔒 ' : ''}${c.name}</b>
+        <small>${locked ? `Smash ${CITIES[i - 1].name} first` : c.blurb}</small>
+        ${save.best[c.id] ? `<em>Best: ${save.best[c.id].toLocaleString()}</em>` : ''}
+      </button>`;
+    }).join('')}</div>`;
+  }
+  function wireRoleCards(m: HTMLElement, onPick: (role: string) => void) {
+    const info = m.querySelector<HTMLElement>('.st-info');
     m.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => tap(b, () => {
       save.monster = b.dataset.m!;
       store(save);
       m.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b));
-      showInfo();
+      if (info) info.innerHTML = roleInfo(save.monster);
+      onPick(save.monster);
     }));
+  }
+  function wireCityCards(m: HTMLElement, onPick: () => void) {
     m.querySelectorAll<HTMLElement>('[data-c]').forEach((b, i) => tap(b, () => {
       if (i >= save.unlocked) return;
-      save.city = b.dataset.c!;
+      save.city = cityId = b.dataset.c!;
       store(save);
       m.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b));
+      onPick();
+    }));
+  }
+
+  function showMenu(msg = '') {
+    leaveLinks();
+    stopGame();
+    phase = 'menu';
+    mode = 'solo';
+    wrap.innerHTML = '';
+    cityId = CITIES.some((c, i) => c.id === save.city && i < save.unlocked) ? save.city : CITIES[0].id;
+    const m = el('div', 'st-menu');
+    m.innerHTML = `
+      <div class="st-top"><button class="st-icon st-exit">← Games</button><button class="st-icon st-mute">${isMuted() ? '🔇' : '🔊'}</button></div>
+      <h1 class="st-logo">SMASH<b>TROPOLIS</b><span>GIANT MONSTER RAMPAGE</span></h1>
+      <p class="st-sub">Be a giant monster and flatten the city, or drive a tank, helicopter or jet and stop the monsters! Up to ${MAX_PLAYERS} players.</p>
+      ${msg ? `<p class="st-msg bad">${esc(msg)}</p>` : ''}
+      <h2>Pick who you are</h2>
+      ${roleCards(save.monster)}
+      <div class="st-info">${roleInfo(save.monster)}</div>
+      <h2>Pick a city</h2>
+      ${cityCards(cityId, true)}
+      <div class="st-bots"><span>Bots</span><button class="st-icon" data-b="-">−</button><b class="st-bots-n">${save.bots}</b><button class="st-icon" data-b="+">+</button><small class="st-bots-hint"></small></div>
+      <button class="st-go">SMASH!</button>
+      <div class="st-friends">
+        <h2>Play with friends</h2>
+        <label class="st-name">Your name <input maxlength="14" value="${esc(save.name)}" placeholder="Name" autocomplete="off"></label>
+        <button class="st-host">Host a game<small>Friends join with a QR code or a code</small></button>
+        <label class="st-check"><input type="checkbox" class="st-public" checked> Show my game in the online list</label>
+        <form class="st-join"><input class="st-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(autoJoin)}"><button type="submit">Join</button></form>
+        <div class="st-online"><div class="st-online-head"><b>Online games</b><button type="button" class="st-refresh">↻</button></div><div class="st-online-list">Looking…</div></div>
+        <p class="st-msg st-fmsg" hidden></p>
+      </div>
+      <div class="st-help">${touch
+        ? '<b>Move</b> with the stick · <b>PUNCH / FIRE</b> · <b>STOMP / BOOST</b> · <b>SPECIAL</b> when the bar is full · drag the screen to turn the camera'
+        : `<b>WASD / arrows</b> move · <b>J</b> or <b>click</b> punch / fire · <b>K</b> or <b>Space</b> stomp / boost · <b>${SPECIAL_KEY_HINT}</b> or <b>right-click</b> special · <b>Q / E</b> turn camera · <b>P</b> pause`}
+        <br>Monsters: smash buildings to grow. Little buildings get squashed just by walking into them! Eat 🍩 donuts to heal. Smashed buildings grow back.
+        <br>Army: blast the monsters before time runs out. Anyone knocked out is back in ${RESPAWN} seconds.</div>`;
+    wrap.appendChild(m);
+    const botsN = m.querySelector<HTMLElement>('.st-bots-n')!;
+    const botsHint = m.querySelector<HTMLElement>('.st-bots-hint')!;
+    const showBots = () => {
+      botsN.textContent = String(save.bots);
+      const meArmy = teamOf(save.monster) === 'army';
+      botsHint.textContent = save.bots === 0 ? (meArmy ? 'You need monsters to fight! A bot monster will join.' : 'Just you against the army.') : 'Bots join both sides.';
+    };
+    showBots();
+    wireRoleCards(m, showBots);
+    wireCityCards(m, () => {});
+    m.querySelectorAll<HTMLElement>('[data-b]').forEach((b) => tap(b, () => {
+      save.bots = Math.max(0, Math.min(MAX_PLAYERS - 1, save.bots + (b.dataset.b === '+' ? 1 : -1)));
+      store(save);
+      showBots();
     }));
     tap(m.querySelector('.st-exit')!, onExit);
     const mute = m.querySelector<HTMLElement>('.st-mute')!;
     tap(mute, () => { setMuted(!isMuted()); mute.textContent = isMuted() ? '🔇' : '🔊'; });
-    tap(m.querySelector('.st-go')!, startGame);
+    tap(m.querySelector('.st-go')!, startSolo);
+
+    // friends
+    const nameIn = m.querySelector<HTMLInputElement>('.st-name input')!;
+    const codeIn = m.querySelector<HTMLInputElement>('.st-code')!;
+    const fmsg = m.querySelector<HTMLElement>('.st-fmsg')!;
+    const say = (t: string, bad = false) => { fmsg.hidden = !t; fmsg.textContent = t; fmsg.classList.toggle('bad', bad); };
+    nameIn.addEventListener('input', () => { save.name = nameIn.value.trim(); store(save); });
+    codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
+    let busy = false;
+    const doJoin = async (c: string) => {
+      if (busy) return;
+      busy = true; say('Joining…');
+      try { await startFriend(c); } catch (err) { busy = false; say((err as Error).message || "Couldn't join.", true); }
+    };
+    m.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); unlockAudio(); void doJoin(codeIn.value); });
+    tap(m.querySelector('.st-host')!, async () => {
+      if (busy) return;
+      busy = true; say('Making a code…');
+      try { await startHost(m.querySelector<HTMLInputElement>('.st-public')!.checked); }
+      catch (err) { busy = false; say(`Couldn't make a code (${(err as Error).message}). You can still play here with bots.`, true); }
+    });
+    const list = m.querySelector<HTMLElement>('.st-online-list')!;
+    const refresh = async () => {
+      list.textContent = 'Looking…';
+      try {
+        const games = await listOnline();
+        if (!m.isConnected) return;
+        list.innerHTML = games.length
+          ? games.map((g) => `<button type="button" data-code="${esc(g.code)}"><b>${esc(g.name)}</b><span>${g.players}/${MAX_PLAYERS} · ${esc(g.code)}</span></button>`).join('')
+          : '<i>No games online right now. Host one!</i>';
+        list.querySelectorAll<HTMLElement>('[data-code]').forEach((b) => tap(b, () => void doJoin(b.dataset.code!)));
+      } catch {
+        if (m.isConnected) list.innerHTML = '<i>Couldn’t load the online list.</i>';
+      }
+    };
+    tap(m.querySelector('.st-refresh')!, () => void refresh());
+    void refresh();
+    if (autoJoin) {
+      const c = autoJoin;
+      autoJoin = '';
+      m.querySelector('.st-friends')!.scrollIntoView();
+      void doJoin(c);
+    }
   }
 
   function skyline(night: boolean) {
@@ -135,30 +292,226 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     return s + '</svg>';
   }
 
-  // ---------- playing ----------
-  function startGame() {
+  // ---------- solo (with bots) ----------
+  function startSolo() {
+    mode = 'solo';
+    myId = 0;
+    slots = [{ id: 0, name: name(), role: save.monster, bot: false }];
+    for (let i = 0; i < save.bots; i++) addBot();
+    if (!slots.some((s) => teamOf(s.role) === 'monster')) {
+      if (slots.length < MAX_PLAYERS) addBot();
+      const b = slots.find((s) => s.bot);
+      if (b) b.role = MONSTERS[Math.floor(Math.random() * MONSTERS.length)].id;
+    }
+    startGame(Math.floor(Math.random() * 1e9));
+  }
+
+  // ---------- hosting ----------
+  async function startHost(pub: boolean) {
+    const link = await hostRoom();
+    hostLink = link;
+    mode = 'host';
+    myId = 0;
+    slots = [{ id: 0, name: name(), role: save.monster, bot: false }];
+    link.onJoin((key, send) => {
+      sendTo.set(key, send);
+      if (slots.length >= MAX_PLAYERS) removeBot();
+      const id = freeId();
+      if (id < 0) { send({ t: 'full' }); return; }
+      keyToId.set(key, id);
+      slots.push({ id, name: 'Player', role: MONSTERS[0].id, bot: false });
+      send({ t: 'you', id });
+      if (phase === 'play') lobbyMsg = 'A friend joined. They play in the next round.';
+      broadcastLobby();
+    });
+    link.onLeave((key) => {
+      const id = keyToId.get(key);
+      keyToId.delete(key); sendTo.delete(key);
+      if (id == null) return;
+      const s = slots.find((x) => x.id === id);
+      slots = slots.filter((x) => x.id !== id);
+      friendInputs.delete(id);
+      // a friend who leaves in the middle of a round becomes a bot until it ends
+      const u = world?.units.find((x) => x.id === id);
+      if (u) { u.bot = true; u.name = `🤖 ${u.name}`; }
+      if (s) toast(`${s.name} left.`);
+      broadcastLobby();
+    });
+    link.onMessage((key, m) => {
+      const id = keyToId.get(key);
+      if (id == null) return;
+      const s = slots.find((x) => x.id === id);
+      if (m.t === 'hello' && s) {
+        s.name = (m.name || 'Player').slice(0, 14);
+        if (ROLE_IDS.includes(m.role)) s.role = m.role;
+        broadcastLobby();
+      } else if (m.t === 'pick' && s && ROLE_IDS.includes(m.role)) {
+        s.role = m.role;
+        broadcastLobby();
+      } else if (m.t === 'i') {
+        friendInputs.set(id, m.i);
+      }
+    });
+    if (pub) stopListing = listMe(link.code, `${name()}'s game`, () => slots.filter((s) => !s.bot).length);
+    showLobby();
+  }
+
+  function broadcastLobby() {
+    if (mode !== 'host') return;
+    for (const send of sendTo.values()) send({ t: 'lobby', slots, city: cityId, open: phase === 'lobby' });
+    if (phase === 'lobby') renderLobby();
+  }
+
+  // ---------- joining ----------
+  async function startFriend(c: string) {
+    const link = await joinGame(c);
+    friend = link;
+    mode = 'friend';
+    let gotId = false;
+    link.onMessage((m) => {
+      if (m.t === 'you') {
+        myId = m.id; gotId = true;
+        link.send({ t: 'hello', name: name(), role: save.monster });
+        showLobby();
+      } else if (m.t === 'lobby') {
+        slots = m.slots; cityId = m.city;
+        if (phase === 'lobby') renderLobby();
+        else if (phase === 'play' && m.open) showLobby();
+      } else if (m.t === 'start') {
+        slots = m.slots; cityId = m.city;
+        if (m.slots.some((s) => s.id === myId)) startGame(m.seed);
+      } else if (m.t === 's') {
+        world?.applySnap(m.s);
+      }
+    });
+    link.onClose(() => {
+      if (friend !== link) return;
+      friend = null;
+      showMenu(gotId ? 'The host closed the game.' : link.full ? 'That game is full.' : 'Lost the connection to the host.');
+    });
+    setTimeout(() => {
+      if (friend === link && !gotId) { link.close(); friend = null; showMenu(link.full ? 'That game is full.' : 'The host didn’t answer.'); }
+    }, 12000);
+  }
+
+  function leaveLinks() {
+    stopListing?.(); stopListing = null;
+    hostLink?.close(); hostLink = null;
+    const f = friend; friend = null; f?.close();
+    keyToId.clear(); sendTo.clear(); friendInputs.clear();
+  }
+
+  // ---------- lobby ----------
+  let lobbyEl: HTMLElement | null = null;
+  function showLobby() {
     stopGame();
+    phase = 'lobby';
+    wrap.innerHTML = '';
+    lobbyEl = el('div', 'st-menu st-lobby');
+    wrap.appendChild(lobbyEl);
+    renderLobby();
+  }
+
+  function renderLobby() {
+    const m = lobbyEl;
+    if (!m || phase !== 'lobby') return;
+    const isHost = mode === 'host';
+    const me = mySlot();
+    const role = me?.role ?? save.monster;
+    const mons = slots.filter((s) => teamOf(s.role) === 'monster').length;
+    const code = hostLink?.code ?? friend?.code ?? '';
+    const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
+    m.innerHTML = `
+      <div class="st-top"><button class="st-icon st-leave">← Leave</button><button class="st-icon st-mute">${isMuted() ? '🔇' : '🔊'}</button></div>
+      <h1 class="st-logo small">SMASH<b>TROPOLIS</b></h1>
+      ${isHost ? `<div class="st-invite"><img class="st-qr" alt="QR code to join"><div><p>Friends scan this, or open Smashtropolis and type:</p><div class="st-bigcode">${esc(code)}</div></div></div>`
+        : `<p class="st-sub">Joined game <b>${esc(code)}</b>. ${me ? 'Pick who you are, then wait for the host to start.' : 'A round is on. You’ll play in the next one!'}</p>`}
+      ${lobbyMsg ? `<p class="st-msg">${esc(lobbyMsg)}</p>` : ''}
+      <h2>Players ${slots.length}/${MAX_PLAYERS}</h2>
+      <div class="st-slots">${slots.map((s) => `
+        <div class="st-slot ${teamOf(s.role)} ${s.id === myId ? 'me' : ''}" style="--pc:${PLAYER_COLORS[s.id % PLAYER_COLORS.length]};--c:${roleColor(s.role)}">
+          <div class="st-pic">${pic(s.role)}</div>
+          <div class="st-slot-txt"><b>${esc(s.name)}${s.id === myId ? ' (you)' : ''}</b><span>${roleName(s.role)} · ${teamOf(s.role) === 'monster' ? 'Monster' : 'Army'}</span></div>
+          ${isHost && s.bot ? `<button class="st-icon" data-cyc="${s.id}" title="Change">🔄</button><button class="st-icon" data-rm="${s.id}" title="Remove">✕</button>` : ''}
+        </div>`).join('')}
+        ${Array.from({ length: MAX_PLAYERS - slots.length }, () => '<div class="st-slot empty"><i>Empty</i></div>').join('')}
+      </div>
+      ${isHost ? `<div class="st-bots"><button class="st-icon st-addbot" ${slots.length >= MAX_PLAYERS ? 'disabled' : ''}>+ Add a bot</button></div>` : ''}
+      ${me ? `<h2>Pick who you are</h2>${roleCards(role)}<div class="st-info">${roleInfo(role)}</div>` : ''}
+      <h2>City${isHost ? '' : `: ${city.name}`}</h2>
+      ${isHost ? cityCards(cityId, true) : ''}
+      ${isHost ? `<button class="st-go" ${mons ? '' : 'disabled'}>${mons ? 'START!' : 'Someone must be a monster!'}</button>`
+        : `<p class="st-wait">${mons ? 'Waiting for the host to start…' : 'Someone must be a monster before the host can start!'}</p>`}`;
+    tap(m.querySelector('.st-leave')!, () => showMenu());
+    const mute = m.querySelector<HTMLElement>('.st-mute')!;
+    tap(mute, () => { setMuted(!isMuted()); mute.textContent = isMuted() ? '🔇' : '🔊'; });
+    if (me) wireRoleCards(m, (r) => {
+      me.role = r;
+      if (isHost) broadcastLobby();
+      else { friend?.send({ t: 'pick', role: r }); renderLobby(); }
+    });
+    if (isHost) {
+      wireCityCards(m, () => broadcastLobby());
+      m.querySelectorAll<HTMLElement>('[data-cyc]').forEach((b) => tap(b, () => {
+        const s = slots.find((x) => x.id === Number(b.dataset.cyc));
+        if (s) { cycleRole(s); broadcastLobby(); }
+      }));
+      m.querySelectorAll<HTMLElement>('[data-rm]').forEach((b) => tap(b, () => {
+        slots = slots.filter((x) => x.id !== Number(b.dataset.rm));
+        broadcastLobby();
+      }));
+      const add = m.querySelector<HTMLElement>('.st-addbot');
+      if (add) tap(add, () => { addBot(); broadcastLobby(); });
+      tap(m.querySelector('.st-go')!, () => {
+        if (!slots.some((s) => teamOf(s.role) === 'monster')) return;
+        lobbyMsg = '';
+        const seed = Math.floor(Math.random() * 1e9);
+        for (const send of sendTo.values()) send({ t: 'start', slots, city: cityId, seed });
+        startGame(seed);
+      });
+      const url = `${location.origin}${location.pathname}?st=${code}#${GAME_ID}`;
+      QRCode.toDataURL(url, { margin: 1, width: 220 }).then((src) => {
+        const img = m.querySelector<HTMLImageElement>('.st-qr');
+        if (img) img.src = src;
+      }).catch(() => m.querySelector('.st-qr')?.remove());
+    }
+  }
+
+  let toastT = 0;
+  function toast(text: string) {
+    const t = el('div', 'st-toast', esc(text));
+    wrap.appendChild(t);
+    clearTimeout(toastT);
+    toastT = window.setTimeout(() => t.remove(), 2600);
+  }
+
+  // ---------- playing ----------
+  function startGame(seed: number) {
+    stopGame();
+    phase = 'play';
     wrap.innerHTML = '';
     unlockAudio();
-    const city = CITIES.find((c) => c.id === save.city) ?? CITIES[0];
-    const def = MONSTERS.find((d) => d.id === save.monster) ?? MONSTERS[0];
+    const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
     canvas = el('canvas', 'st-canvas');
     wrap.appendChild(canvas);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', onCanvasDown);
-    world = new World(canvas, city, def, touch);
+    world = new World(canvas, { city, seed, slots, meId: myId, mirror: mode === 'friend', share: mode === 'host', lowPower: touch });
     // handy for play-testing in a dev build
     if (import.meta.env.DEV) (window as unknown as { __st: World }).__st = world;
+    const me = world.me;
+    const army = me ? !me.monster : false;
+    const fireIcon = me?.role === 'tank' ? '💥' : me?.role === 'heli' ? '🚀' : me?.role === 'jet' ? '💣' : '👊';
     hud = el('div', 'st-hud');
     hud.innerHTML = `
       <div class="st-left">
         <div class="st-meter"><span>❤️</span><div class="st-track"><i class="st-hp"></i></div></div>
-        <div class="st-meter"><span>🔥</span><div class="st-track rage"><i class="st-rage"></i></div></div>
-        <div class="st-size">SIZE <b>1</b></div>
+        <div class="st-meter"><span>${army ? '⭐' : '🔥'}</span><div class="st-track rage"><i class="st-rage"></i></div></div>
+        <div class="st-size">${army ? `<b>${roleName(me!.role).toUpperCase()}</b>` : 'SIZE <b>1</b>'}</div>
       </div>
       <div class="st-mid">
         <div class="st-city-name">${city.name}</div>
-        <div class="st-track wide"><i class="st-dest"></i><s style="left:${city.goal * 100}%"></s></div>
+        <div class="st-track wide"><i class="st-dest"></i></div>
         <div class="st-dest-text"></div>
         <div class="st-alert"></div>
         <div class="st-boss" hidden><span>MEGA MECH</span><div class="st-track wide boss"><i class="st-boss-hp"></i></div></div>
@@ -167,15 +520,17 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         <div class="st-score">0</div>
         <div class="st-combo"></div>
         <div class="st-btns"><button class="st-icon st-mute">${isMuted() ? '🔇' : '🔊'}</button><button class="st-icon st-pause">⏸</button></div>
+        ${slots.length > 1 ? '<div class="st-board"></div>' : ''}
       </div>
       <div class="st-ready" hidden>⭐ SPECIAL READY! ${touch ? 'Tap SPECIAL' : `Press ${SPECIAL_KEY_HINT}`} ⭐</div>
+      <div class="st-down" hidden></div>
       <div class="st-banner"></div>
       <div class="st-pops"></div>
       ${touch ? `<div class="st-stick"><div class="st-knob"></div></div>
         <div class="st-touch-btns">
           <button class="st-tb sp" data-b="special">⭐<small>SPECIAL</small></button>
-          <button class="st-tb st" data-b="stomp">🦶<small>STOMP</small></button>
-          <button class="st-tb pu" data-b="punch">👊<small>PUNCH</small></button>
+          <button class="st-tb st" data-b="stomp">${army ? '💨<small>BOOST</small>' : '🦶<small>STOMP</small>'}</button>
+          <button class="st-tb pu" data-b="punch">${fireIcon}<small>${army ? 'FIRE' : 'PUNCH'}</small></button>
         </div>` : ''}`;
     wrap.appendChild(hud);
     const mute = hud.querySelector<HTMLElement>('.st-mute')!;
@@ -184,7 +539,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (touch) setupTouch(hud);
     paused = false;
     endShown = false;
-    banner(`SMASH ${city.name.toUpperCase()}!`, '#ffe066');
+    banner(army ? 'STOP THE MONSTERS!' : `SMASH ${city.name.toUpperCase()}!`, '#ffe066');
     onResize();
     last = performance.now();
     raf = requestAnimationFrame(frame);
@@ -217,7 +572,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (pops.childElementCount > 24) pops.firstElementChild?.remove();
     const p = world.project(x, y, z, canvas.clientWidth, canvas.clientHeight);
     if (!p) return;
-    const d = el('div', `st-pop${big ? ' big' : ''}`, text);
+    const d = el('div', `st-pop${big ? ' big' : ''}`, esc(text));
     d.style.left = `${p.x}px`;
     d.style.top = `${p.y}px`;
     d.style.color = color;
@@ -225,7 +580,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     setTimeout(() => d.remove(), 1100);
   }
 
-  function input(): Input {
+  /** This device's controls, as a direction in the world plus buttons. */
+  function localInput(): { inp: Input; turn: number } {
     let mx = 0, mz = 0, turn = 0;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
@@ -236,56 +592,102 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (stick.id >= 0) { mx = stick.x; mz = -stick.y; }
     turn += dragTurn;
     dragTurn = 0;
-    const i: Input = {
-      mx, mz, turn,
+    const w = world ? world.toWorld(mx, mz) : { x: 0, z: 0 };
+    const inp: Input = {
+      mx: Math.round(w.x * 100) / 100, mz: Math.round(w.z * 100) / 100,
       punch: edge.punch || keys.has('KeyJ'),
       stomp: edge.stomp || keys.has('KeyK') || keys.has('Space'),
       special: edge.special || keys.has('KeyL') || keys.has('ShiftLeft') || keys.has('ShiftRight'),
     };
     edge.punch = edge.stomp = edge.special = false;
-    return i;
+    return { inp, turn };
   }
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (!world || paused) return;
-    world.update(dt, input());
-    for (const e of world.events) {
-      if (e.k === 'pop') popup(e.x, e.y, e.z, e.text, e.color, e.big);
-      else if (e.k === 'banner') banner(e.text, e.color);
-      else if (e.k === 'grow') banner(e.level >= 5 ? 'MAXIMUM SIZE!!!' : `MEGA GROWTH! SIZE ${e.level}`, '#7aff8a');
-      else if (e.k === 'alert') banner(e.level === 2 ? '🚁 HELICOPTERS INCOMING!' : e.level === 4 ? '✈️ JETS INCOMING!' : `🚨 ARMY ALERT ${'★'.repeat(e.level)}`, '#ff8a6a');
-      else if (e.k === 'win' || e.k === 'lose') setTimeout(() => showEnd(), e.k === 'win' ? 1800 : 1500);
+    if (!world) return;
+    if (paused && mode === 'solo') return;
+    const { inp, turn } = localInput();
+    const mine = paused ? { mx: 0, mz: 0, punch: false, stomp: false, special: false } : inp;
+    if (mode === 'friend') {
+      // send what we're pressing about 20 times a second; a quick tap is kept until it is sent
+      friendEdge.punch ||= mine.punch; friendEdge.stomp ||= mine.stomp; friendEdge.special ||= mine.special;
+      sendT -= dt;
+      if (sendT <= 0) {
+        sendT = 0.05;
+        friend?.send({ t: 'i', i: { ...mine, ...friendEdge } });
+        friendEdge.punch = friendEdge.stomp = friendEdge.special = false;
+      }
+      world.update(dt, new Map(), turn);
+    } else {
+      const inputs = new Map<number, Input>(friendInputs);
+      inputs.set(myId, mine);
+      world.update(dt, inputs, turn);
+      if (mode === 'host' && sendTo.size) {
+        snapT -= dt;
+        if (snapT <= 0) {
+          snapT = 1 / 15;
+          const s = world.takeSnap();
+          for (const send of sendTo.values()) send({ t: 's', s });
+        }
+      }
     }
+    if (!world) return;
+    for (const e of world.events) onEvent(e);
     world.events.length = 0;
     if (bannerT > 0) bannerT -= dt;
     drawHud();
   }
 
+  function onEvent(e: WorldEvent) {
+    if (e.who != null && e.who !== myId) return;
+    if (e.k === 'pop') popup(e.x, e.y, e.z, e.text, e.color, e.big);
+    else if (e.k === 'banner') banner(e.text, e.color);
+    else if (e.k === 'grow') banner(e.level >= 5 ? 'MAXIMUM SIZE!!!' : `MEGA GROWTH! SIZE ${e.level}`, '#7aff8a');
+    else if (e.k === 'alert') banner(e.level === 2 ? '🚁 HELICOPTERS INCOMING!' : e.level === 4 ? '✈️ JETS INCOMING!' : `🚨 ARMY ALERT ${'★'.repeat(e.level)}`, '#ff8a6a');
+    else if (e.k === 'end') setTimeout(() => showEnd(), 1800);
+  }
+
+  let boardT = 0;
   function drawHud() {
     if (!world || !hud) return;
     const w = world;
+    const me = w.me;
     const q = <T extends HTMLElement>(s: string) => hud!.querySelector<T>(s)!;
-    q('.st-hp').style.width = `${(w.hp / w.maxHp) * 100}%`;
-    q('.st-hp').classList.toggle('low', w.hp < w.maxHp * 0.3);
-    q('.st-rage').style.width = `${w.rage}%`;
-    q('.st-rage').classList.toggle('full', w.rage >= 100);
-    q('.st-ready').hidden = w.rage < 100 || w.over;
-    q('.st-size b').textContent = String(w.level + 1);
-    const f = w.destroyedFrac;
-    q('.st-dest').style.width = `${Math.min(100, f * 100)}%`;
-    q('.st-dest').classList.toggle('done', f >= w.city.goal);
-    q('.st-dest-text').textContent = `${Math.floor(f * 100)}% smashed · goal ${Math.round(w.city.goal * 100)}%${w.city.boss && f >= w.city.goal && w.boss?.state !== 'dead' ? ' · beat the MECH!' : ''}`;
+    if (me) {
+      q('.st-hp').style.width = `${(Math.max(0, me.hp) / me.maxHp) * 100}%`;
+      q('.st-hp').classList.toggle('low', me.hp < me.maxHp * 0.3);
+      q('.st-rage').style.width = `${me.rage}%`;
+      q('.st-rage').classList.toggle('full', me.rage >= 100);
+      q('.st-ready').hidden = me.rage < 100 || w.over || !me.up;
+      if (me.monster) q('.st-size b').textContent = String(me.level + 1);
+      q('.st-score').textContent = me.score.toLocaleString();
+      const mult = Math.min(10, 1 + Math.floor(me.combo / 4));
+      q('.st-combo').textContent = me.monster && me.combo >= 3 ? `COMBO ${me.combo}${mult > 1 ? ` · ×${mult}` : ''}` : me.kos ? `💫 ${me.kos} KO${me.kos > 1 ? 's' : ''}` : '';
+      const down = q('.st-down');
+      down.hidden = me.up || w.over;
+      if (!me.up) down.innerHTML = `${me.monster ? '💫 KNOCKED OUT!' : '💥 BLOWN UP!'}<small>Back in ${Math.ceil(me.downT)}…</small>`;
+      if (touch) q('.st-tb.sp').classList.toggle('ready', me.rage >= 100);
+    }
+    const f = Math.min(1, w.smashed / w.target);
+    q('.st-dest').style.width = `${f * 100}%`;
+    q('.st-dest').classList.toggle('done', f >= 1);
+    const left = w.timeLeft;
+    const clock = Number.isFinite(left) ? ` · ⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '';
+    q('.st-dest-text').textContent = `${Math.min(w.smashed, w.target)} / ${w.target} smashed${clock}${w.city.boss && f >= 1 && w.boss?.state !== 'dead' ? ' · beat the MECH!' : ''}`;
     q('.st-alert').textContent = '★'.repeat(w.alert) + '☆'.repeat(5 - w.alert);
-    q('.st-score').textContent = w.score.toLocaleString();
-    const mult = Math.min(10, 1 + Math.floor(w.combo / 4));
-    q('.st-combo').textContent = w.combo >= 3 ? `COMBO ${w.combo}${mult > 1 ? ` · ×${mult}` : ''}` : '';
     const boss = q('.st-boss');
     boss.hidden = !w.boss || w.boss.state === 'dead';
     if (w.boss) q('.st-boss-hp').style.width = `${Math.max(0, w.boss.hp / w.boss.max) * 100}%`;
-    if (touch) q('.st-tb.sp').classList.toggle('ready', w.rage >= 100);
+    boardT -= 1;
+    const board = hud.querySelector<HTMLElement>('.st-board');
+    if (board && boardT <= 0) {
+      boardT = 15;
+      board.innerHTML = [...w.units].sort((a, b) => b.score - a.score).map((u) => `
+        <div class="${u.id === myId ? 'me' : ''} ${u.up ? '' : 'out'}"><i style="background:${u.color}"></i>${u.monster ? '👹' : '🪖'} ${esc(u.name)} <b>${u.score.toLocaleString()}</b>${u.up ? '' : ' 💫'}</div>`).join('');
+    }
   }
 
   function setPaused(p: boolean) {
@@ -293,51 +695,84 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     paused = p;
     wrap.querySelector('.st-overlay')?.remove();
     if (!p) { last = performance.now(); return; }
-    const o = el('div', 'st-overlay', `<div class="st-box"><h2>Paused</h2>
-      <button data-a="go">▶ Keep smashing</button><button data-a="again">↻ Start over</button><button data-a="menu">☰ Menu</button></div>`);
+    const solo = mode === 'solo';
+    const o = el('div', 'st-overlay', `<div class="st-box"><h2>${solo ? 'Paused' : 'Menu'}</h2>
+      ${solo ? '' : '<p>The game keeps going for everyone else!</p>'}
+      <button data-a="go">▶ Keep playing</button>
+      ${mode !== 'friend' ? '<button data-a="again">↻ Start over</button>' : ''}
+      <button data-a="menu">${mode === 'solo' ? '☰ Menu' : '🚪 Leave the game'}</button></div>`);
     wrap.appendChild(o);
     tap(o.querySelector('[data-a=go]')!, () => setPaused(false));
-    tap(o.querySelector('[data-a=again]')!, startGame);
-    tap(o.querySelector('[data-a=menu]')!, showMenu);
+    const again = o.querySelector<HTMLElement>('[data-a=again]');
+    if (again) tap(again, () => (mode === 'host' ? backToLobby() : startSolo()));
+    tap(o.querySelector('[data-a=menu]')!, () => showMenu());
+  }
+
+  function backToLobby() {
+    if (mode !== 'host') return;
+    // friends who left mid-round are gone, friends who joined mid-round are already in the list
+    showLobby();
+    broadcastLobby();
   }
 
   function showEnd() {
-    if (!world || endShown) return;
+    if (!world || endShown || !world.winner) return;
     endShown = true;
+    wrap.querySelector('.st-overlay')?.remove();
     const w = world;
+    const me = w.me as Unit;
+    const won = me.team === w.winner;
     const idx = CITIES.indexOf(w.city);
     const prevBest = save.best[w.city.id] ?? 0;
-    const newBest = w.score > prevBest;
-    if (newBest) save.best[w.city.id] = w.score;
+    const newBest = me.score > prevBest;
+    if (newBest) save.best[w.city.id] = me.score;
     let unlockedNow = '';
-    if (w.won && idx + 1 < CITIES.length && save.unlocked <= idx + 1) {
+    if (w.winner === 'monster' && me.monster && idx + 1 < CITIES.length && save.unlocked <= idx + 1) {
       save.unlocked = idx + 2;
       save.city = CITIES[idx + 1].id;
       unlockedNow = CITIES[idx + 1].name;
     }
     store(save);
-    recordBest(GAME_ID, 'Best score', w.score);
-    recordStat(GAME_ID, 'Buildings flattened', w.kills.buildings);
-    recordStat(GAME_ID, 'Army smashed', w.kills.tanks + w.kills.helis);
-    if (w.won) recordStat(GAME_ID, 'Cities smashed', 1);
-    const next = w.won && idx + 1 < CITIES.length ? CITIES[idx + 1] : null;
-    const o = el('div', 'st-overlay', `<div class="st-box ${w.won ? 'win' : 'lose'}">
-      <h2>${w.won ? (idx === CITIES.length - 1 ? '👑 KING OF ALL MONSTERS! 👑' : `${w.city.name.toUpperCase()} SMASHED!`) : '💫 KNOCKED OUT!'}</h2>
-      <p>${w.won ? 'The city is flat and the army ran away. ROAAAR!' : 'The army got you this time. Grow bigger faster and grab 🍩 donuts!'}</p>
-      <div class="st-end-score">${w.score.toLocaleString()}${newBest ? '<em>NEW BEST!</em>' : ''}</div>
-      <div class="st-end-stats"><span>🏢 ${w.kills.buildings} buildings</span><span>🛡️ ${w.kills.tanks} tanks</span><span>🚁 ${w.kills.helis} helicopters</span><span>📏 size ${w.level + 1}</span><span>⏱ ${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}</span></div>
+    recordBest(GAME_ID, 'Best score', me.score);
+    recordStat(GAME_ID, 'Buildings flattened', me.kills.buildings);
+    recordStat(GAME_ID, 'Army smashed', me.kills.tanks + me.kills.helis);
+    if (w.winner === 'monster' && me.monster) recordStat(GAME_ID, 'Cities smashed', 1);
+    if (slots.length > 1) recordStat(GAME_ID, 'Knockouts', me.kos);
+    const next = mode === 'solo' && w.winner === 'monster' && me.monster && idx + 1 < CITIES.length ? CITIES[idx + 1] : null;
+    const title = w.winner === 'monster'
+      ? (me.monster ? (idx === CITIES.length - 1 ? '👑 KING OF ALL MONSTERS! 👑' : `${w.city.name.toUpperCase()} SMASHED!`) : '😱 THE MONSTERS WON!')
+      : (me.monster ? '⏱ TIME’S UP! THE ARMY WON!' : '🎖️ THE CITY IS SAVED!');
+    const line = w.winner === 'monster'
+      ? (me.monster ? 'The city is flat and the army ran away. ROAAAR!' : 'The monsters flattened the city. Get them next time!')
+      : (me.monster ? 'The army held on until time ran out. Smash faster next time!' : 'You held off the monsters until time ran out. Great driving!');
+    const board = slots.length > 1 ? `<div class="st-end-board">${[...w.units].sort((a, b) => b.score - a.score).map((u, i) => `
+      <div class="${u.id === myId ? 'me' : ''}"><span>${i + 1}.</span><i style="background:${u.color}"></i>${u.monster ? '👹' : '🪖'} ${esc(u.name)} <small>${roleName(u.role)} · 💫${u.kos}</small><b>${u.score.toLocaleString()}</b></div>`).join('')}</div>` : '';
+    const o = el('div', 'st-overlay', `<div class="st-box ${won ? 'win' : 'lose'}">
+      <h2>${title}</h2>
+      <p>${line}</p>
+      <div class="st-end-score">${me.score.toLocaleString()}${newBest ? '<em>NEW BEST!</em>' : ''}</div>
+      <div class="st-end-stats"><span>🏢 ${me.kills.buildings} buildings</span><span>🛡️ ${me.kills.tanks} tanks</span><span>🚁 ${me.kills.helis} helicopters</span><span>💫 ${me.kos} knockouts</span>${me.monster ? `<span>📏 size ${me.level + 1}</span>` : ''}<span>⏱ ${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}</span></div>
+      ${board}
       ${unlockedNow ? `<p class="st-unlock">🔓 New city unlocked: <b>${unlockedNow}</b></p>` : ''}
       ${next ? '<button data-a="next">Next city ▶</button>' : ''}
-      <button data-a="again">↻ ${w.won ? 'Smash it again' : 'Try again'}</button><button data-a="menu">☰ Menu</button></div>`);
+      ${mode === 'solo' ? `<button data-a="again">↻ ${won ? 'Play it again' : 'Try again'}</button>` : ''}
+      ${mode === 'host' ? '<button data-a="lobby">↻ Play again (back to the lobby)</button>' : ''}
+      ${mode === 'friend' ? '<p class="st-wait">Waiting for the host to start the next round…</p>' : ''}
+      <button data-a="menu">${mode === 'solo' ? '☰ Menu' : '🚪 Leave'}</button></div>`);
     wrap.appendChild(o);
-    o.querySelector<HTMLElement>('[data-a=next]') && tap(o.querySelector('[data-a=next]')!, () => { save.city = next!.id; store(save); startGame(); });
-    tap(o.querySelector('[data-a=again]')!, startGame);
-    tap(o.querySelector('[data-a=menu]')!, showMenu);
+    const nb = o.querySelector<HTMLElement>('[data-a=next]');
+    if (nb) tap(nb, () => { save.city = cityId = next!.id; store(save); startSolo(); });
+    const ab = o.querySelector<HTMLElement>('[data-a=again]');
+    if (ab) tap(ab, startSolo);
+    const lb = o.querySelector<HTMLElement>('[data-a=lobby]');
+    if (lb) tap(lb, backToLobby);
+    tap(o.querySelector('[data-a=menu]')!, () => showMenu());
   }
 
   // ---------- controls ----------
   function onKey(e: KeyboardEvent, down: boolean) {
     if (!world) return;
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     if (down && (e.code === 'KeyP' || e.code === 'Escape')) { setPaused(!paused); e.preventDefault(); return; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (down) {
@@ -434,12 +869,13 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   }
   const ro = new ResizeObserver(onResize);
   ro.observe(wrap);
-  const vis = () => { if (document.hidden && world && !world.over && !paused) setPaused(true); };
+  const vis = () => { if (document.hidden && world && !world.over && !paused && mode === 'solo') setPaused(true); };
   document.addEventListener('visibilitychange', vis);
 
   showMenu();
 
   return () => {
+    leaveLinks();
     stopGame();
     ro.disconnect();
     window.removeEventListener('keydown', kd);

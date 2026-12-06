@@ -1,9 +1,15 @@
-// The world of Smashtropolis: the city, the monster, the army and the boss, plus all the smashing.
-// index.ts owns the menus, HUD and controls and calls `update` once per frame.
+// The world of Smashtropolis: the city, up to 6 players (monsters or army vehicles), the AI army and the boss.
+// index.ts owns the menus, HUD, controls and network links and calls `update` once per frame.
+//
+// Multiplayer: the host's World is the real one. It runs everything and, about 15 times a second, `takeSnap()`
+// packs the positions of everything plus a list of effects (crashes, booms, sounds) for the friends.
+// A friend's World is a "mirror": it builds the same city from the same seed, then only moves things to where
+// the host says and replays the effects, so it looks the same.
 import * as THREE from 'three';
-import { buildMonster, type MonsterDef, type MonsterModel } from './monsters';
+import { buildMonster, MONSTERS, type MonsterDef, type MonsterModel } from './monsters';
+import { buildVehicle, VEHICLES, type VehicleDef, type VehicleModel } from './vehicles';
 import { Bolts, Debris, Puffs, Rings } from './fx';
-import { play } from './audio';
+import { play, type Sound } from './audio';
 
 export interface CityDef {
   id: string;
@@ -19,7 +25,7 @@ export interface CityDef {
   night: boolean;
   palette: string[];
   boss: boolean;
-  goal: number; // fraction of buildings to flatten
+  goal: number; // fraction of the city's buildings to flatten (rebuilt ones count again)
 }
 
 export const CITIES: CityDef[] = [
@@ -40,15 +46,47 @@ export const CITIES: CityDef[] = [
   },
 ];
 
-export interface Input { mx: number; mz: number; punch: boolean; stomp: boolean; special: boolean; turn: number }
+// ---------- players ----------
+export type Team = 'monster' | 'army';
+export type RoleId = string;
+export interface Slot { id: number; name: string; role: RoleId; bot: boolean }
+export const MAX_PLAYERS = 6;
+export const PLAYER_COLORS = ['#ffe066', '#ff6a9a', '#6ad8ff', '#8aff6a', '#c08aff', '#ffa04a'];
+export const ROLE_IDS: RoleId[] = [...MONSTERS.map((m) => m.id), ...VEHICLES.map((v) => v.id)];
+export const teamOf = (role: RoleId): Team => (VEHICLES.some((v) => v.id === role) ? 'army' : 'monster');
+export const roleName = (role: RoleId) => MONSTERS.find((m) => m.id === role)?.name ?? VEHICLES.find((v) => v.id === role)?.name ?? role;
+
+/** Monsters have this many times the health they had in the one-player game. */
+export const MONSTER_HP = 3;
+/** Seconds before a knocked-out player is back. */
+export const RESPAWN = 10;
+/** With army players in the game, they win if the city is still standing after this many seconds. */
+export const TIME_LIMIT = 7 * 60;
+
+/** What a player wants to do this frame. mx/mz is a direction on the ground in world space (length up to 1). */
+export interface Input { mx: number; mz: number; punch: boolean; stomp: boolean; special: boolean }
+const NO_INPUT: Input = { mx: 0, mz: 0, punch: false, stomp: false, special: false };
 
 export type WorldEvent =
-  | { k: 'pop'; x: number; y: number; z: number; text: string; color: string; big?: boolean }
-  | { k: 'banner'; text: string; color: string }
-  | { k: 'grow'; level: number }
-  | { k: 'alert'; level: number }
-  | { k: 'win' }
-  | { k: 'lose' };
+  | { k: 'pop'; x: number; y: number; z: number; text: string; color: string; big?: boolean; who?: number }
+  | { k: 'banner'; text: string; color: string; who?: number }
+  | { k: 'grow'; level: number; who?: number }
+  | { k: 'alert'; level: number; who?: number }
+  | { k: 'end'; winner: Team; who?: number };
+
+/** What the host sends a friend about 15 times a second. */
+export interface Snap {
+  g: number[]; // time, smashed, alert, over, winner (0 none, 1 monsters, 2 army)
+  u: number[][];
+  a: number[][];
+  h: number[][];
+  j: number[][];
+  s: number[][];
+  f: number[][];
+  c: number[][];
+  b: number[] | null;
+  fx: unknown[][];
+}
 
 // ---------- city layout ----------
 const BLOCK = 30;
@@ -60,30 +98,53 @@ const LIMIT = HALF + 18;
 const SCALES = [1, 1.45, 2, 2.7, 3.5];
 const GROW_AT = [0, 1800, 5500, 13000, 26000];
 const ALERT_AT = [0, 0.06, 0.18, 0.32, 0.46];
+const HELI_Y = 24;
+const JET_Y = 62;
+const BOSS_STATES = ['walk', 'aim', 'fire', 'punch', 'dead'] as const;
 
 interface Building {
   x: number; z: number; w: number; d: number; h: number;
   hp: number; maxHp: number; pts: number;
   mesh: THREE.Mesh; side: THREE.MeshStandardMaterial; base: THREE.Color;
   alive: boolean; fall: number; tiltX: number; tiltZ: number; flash: number; wob: number;
-  house: boolean;
+  house: boolean; rubble: THREE.Object3D[]; downT: number; rise: number;
 }
-interface Prop { x: number; z: number; mesh: THREE.Object3D; alive: boolean; car: boolean; tx: number; tz: number; speed: number }
-interface Tank { x: number; z: number; tx: number; tz: number; ang: number; tur: number; cd: number; mesh: THREE.Group; turret: THREE.Object3D; alive: boolean }
-interface Heli { x: number; z: number; y: number; orbit: number; dir: number; rad: number; cd: number; mesh: THREE.Group; rotor: THREE.Object3D; alive: boolean; fallV: number; dead: boolean }
-interface Jet { x: number; z: number; y: number; vx: number; vz: number; bombs: number; mesh: THREE.Group; alive: boolean }
-interface Shot { kind: 'shell' | 'missile' | 'bomb'; p: THREE.Vector3; v: THREE.Vector3; mesh: THREE.Mesh; alive: boolean; dmg: number; life: number }
-interface Food { x: number; z: number; mesh: THREE.Object3D; alive: boolean; t: number }
+interface Prop { x: number; z: number; hx: number; hz: number; mesh: THREE.Object3D; alive: boolean; car: boolean; tx: number; tz: number; speed: number; back: number }
+interface Tank { id: number; x: number; z: number; tx: number; tz: number; ang: number; tur: number; cd: number; mesh: THREE.Group; turret: THREE.Object3D; alive: boolean }
+interface Heli { id: number; x: number; z: number; y: number; orbit: number; dir: number; rad: number; cd: number; mesh: THREE.Group; rotor: THREE.Object3D; alive: boolean; fallV: number; dead: boolean; ry: number }
+interface Jet { id: number; x: number; z: number; y: number; vx: number; vz: number; bombs: number; mesh: THREE.Group; alive: boolean }
+interface Shot { id: number; kind: 'shell' | 'missile' | 'bomb'; p: THREE.Vector3; v: THREE.Vector3; mesh: THREE.Mesh; alive: boolean; dmg: number; life: number; by: Unit | null; target: Unit | null }
+interface Food { id: number; x: number; z: number; mesh: THREE.Object3D; alive: boolean; t: number }
 interface Boss {
   x: number; z: number; ang: number; hp: number; max: number; mesh: THREE.Group;
   armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; eye: THREE.Mesh;
-  state: 'walk' | 'aim' | 'fire' | 'punch' | 'dead'; t: number; cd: number; walk: number; flash: number;
+  state: typeof BOSS_STATES[number]; t: number; cd: number; walk: number; flash: number;
   aim: THREE.Vector3; beam: THREE.Mesh; deadT: number;
 }
 
-function rand(a: number, b: number) { return a + Math.random() * (b - a); }
-function pick<T>(a: T[]): T { return a[Math.floor(Math.random() * a.length)]; }
+// Random numbers: the city is built from a seed so the host and friends get the same one.
+let rnd: () => number = Math.random;
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function rand(a: number, b: number) { return a + rnd() * (b - a); }
+function pick<T>(a: T[]): T { return a[Math.floor(rnd() * a.length)]; }
 function clamp(v: number, a: number, b: number) { return v < a ? a : v > b ? b : v; }
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+function angDiff(a: number, b: number) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 /** Distance from a point to a box on the ground (0 inside). */
 function boxDist(px: number, pz: number, b: { x: number; z: number; w: number; d: number }) {
   const dx = Math.max(Math.abs(px - b.x) - b.w / 2, 0);
@@ -136,29 +197,92 @@ function roadTexture(): THREE.CanvasTexture {
   return t;
 }
 
+function nameTag(text: string, color: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.font = 'bold 34px ui-rounded, system-ui, sans-serif';
+  const w = Math.min(248, g.measureText(text).width + 28);
+  g.fillStyle = 'rgba(10,8,24,.7)';
+  g.beginPath();
+  g.roundRect((256 - w) / 2, 8, w, 48, 18);
+  g.fill();
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 128, 33, 230);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  s.scale.set(8, 2, 1);
+  s.renderOrder = 10;
+  return s;
+}
+
+/** One player: a monster or an army vehicle, played by a person or a bot. */
+export class Unit {
+  id: number; name: string; bot: boolean; role: RoleId; team: Team; color: string;
+  mdef: MonsterDef | null; vdef: VehicleDef | null;
+  mm: MonsterModel | null = null; vm: VehicleModel | null = null;
+  root!: THREE.Group;
+  tag: THREE.Sprite | null = null;
+  x = 0; y = 0; z = 0; face = 0;
+  level = 0; scale = 1; shownScale = 1;
+  hp: number; maxHp: number;
+  rage = 0; score = 0; xp = 0; combo = 0; comboT = 0;
+  walk = 0; moving = 0; px = 0; pz = 0;
+  punchT = 0; punchCd = 0; punchArm = 0; stompT = 0; stompCd = 0;
+  fireT = 0; slamT = -1; hurtT = 0; roarT = 0; safeT = 0;
+  rageLock = 0; boostT = 0; volley = 0; volleyT = 0; tur = 0; bank = 0;
+  downT = 0; downAnim = 0;
+  kos = 0; outs = 0;
+  kills = { tanks: 0, helis: 0, buildings: 0, players: 0 };
+  // bots
+  botT = 0; punchWait = 0; goal: { x: number; z: number; b: Building | null } | null = null;
+  // mirror smoothing
+  tx = 0; ty = 0; tz = 0; tface = 0;
+
+  constructor(s: Slot) {
+    this.id = s.id; this.name = s.name; this.bot = s.bot; this.role = s.role;
+    this.team = teamOf(s.role);
+    this.color = PLAYER_COLORS[s.id % PLAYER_COLORS.length];
+    this.mdef = MONSTERS.find((m) => m.id === s.role) ?? null;
+    this.vdef = VEHICLES.find((v) => v.id === s.role) ?? null;
+    if (!this.mdef && !this.vdef) { this.mdef = MONSTERS[0]; this.team = 'monster'; this.role = MONSTERS[0].id; }
+    this.hp = this.maxHp = this.mdef ? this.mdef.hp * MONSTER_HP : this.vdef!.hp;
+  }
+  get monster() { return this.team === 'monster'; }
+  get up() { return this.downT <= 0; }
+  get height() { return this.monster ? 8 * this.shownScale : 3; }
+  get radius() { return this.monster ? 1.9 * this.shownScale : 2.6; }
+}
+
+export interface WorldOpts {
+  city: CityDef;
+  seed: number;
+  slots: Slot[];
+  meId: number;
+  mirror: boolean;
+  /** True when friends are watching this (host) world. */
+  share: boolean;
+  lowPower: boolean;
+}
+
 export class World {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(55, 1, 0.5, 900);
   events: WorldEvent[] = [];
   city: CityDef;
-  def: MonsterDef;
+  mirror: boolean;
+  /** Collect effects for friends (only a host with friends does). */
+  netOn: boolean;
+  meId: number;
+  units: Unit[] = [];
 
-  // monster
-  model: MonsterModel;
-  mx = 0; mz = 0; my = 0; face = 0;
-  level = 0; scale = 1; shownScale = 1;
-  hp: number; maxHp: number;
-  rage = 0;
-  score = 0; xp = 0; combo = 0; comboT = 0; best = 0;
-  walk = 0; moving = 0;
-  punchT = 0; punchCd = 0; punchArm = 0;
-  stompT = 0; stompCd = 0;
-  fireT = 0; slamT = -1; slamFrom = { x: 0, z: 0 };
-  hurtT = 0; roarT = 0;
-  over = false; won = false; time = 0;
-  destroyed = 0; total = 0; alert = 1;
-  kills = { tanks: 0, helis: 0, buildings: 0 };
+  over = false; winner: Team | null = null; time = 0;
+  smashed = 0; total = 0; target = 0; alert = 1;
+  hasArmy: boolean;
 
   camYaw = 0.6;
   shake = 0;
@@ -174,6 +298,10 @@ export class World {
   bossSpawned = false;
   private jetT = 8;
   private spawnT = 3;
+  private nextId = 1;
+  private dt = 0.016;
+  private fx: unknown[][] = [];
+  private hitQueue = new Map<number, [number, number]>();
 
   private debris: Debris;
   private dust: Puffs;
@@ -224,12 +352,14 @@ export class World {
     donut: new THREE.TorusGeometry(1.1, 0.5, 8, 16),
   };
 
-  constructor(canvas: HTMLCanvasElement, city: CityDef, def: MonsterDef, lowPower: boolean) {
+  constructor(canvas: HTMLCanvasElement, o: WorldOpts) {
+    const city = o.city;
     this.city = city;
-    this.def = def;
-    this.hp = this.maxHp = def.hp;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.5 : 2));
+    this.mirror = o.mirror;
+    this.netOn = !o.mirror && o.share;
+    this.meId = o.meId;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !o.lowPower, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.lowPower ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -242,7 +372,7 @@ export class World {
     const sun = new THREE.DirectionalLight(city.sun, city.sunI);
     sun.position.set(60, 120, 40);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048);
+    sun.shadow.mapSize.set(o.lowPower ? 1024 : 2048, o.lowPower ? 1024 : 2048);
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -90; sc.right = sc.top = 90; sc.near = 10; sc.far = 400;
     sun.shadow.bias = -0.0008;
@@ -288,7 +418,9 @@ export class World {
     this.rubbleMat = new THREE.MeshStandardMaterial({ color: city.night ? '#4a4858' : '#8a8274', roughness: 1, flatShading: true });
     this.disposables.push(this.winTex, this.roofMat, this.rubbleMat, this.rubbleGeo);
     if (this.nightTex) this.disposables.push(this.nightTex);
+    rnd = seeded(o.seed);
     this.buildCity();
+    rnd = Math.random;
     for (const v of Object.values(this.shared)) this.disposables.push(v);
     for (const v of Object.values(this.geos)) this.disposables.push(v);
 
@@ -298,22 +430,64 @@ export class World {
     this.rings = new Rings(s);
     this.bolts = new Bolts(s);
 
-    // the monster starts on a road at the edge of town
-    this.model = buildMonster(def);
-    s.add(this.model.root);
-    this.mx = ROADS[0];
-    this.mz = ROADS[GRID] - 6;
-    this.face = Math.PI * 0.75;
-    this.camYaw = this.face + Math.PI;
-    this.roarT = 1.2;
+    // the players: monsters start on the roads at one edge of town, the army at the other
+    let mi = 0, ai = 0;
+    for (const sl of o.slots) {
+      const u = new Unit(sl);
+      if (u.mdef) {
+        u.mm = buildMonster(u.mdef);
+        u.root = u.mm.root;
+        u.x = ROADS[Math.min(GRID, mi * 2)];
+        u.z = ROADS[GRID] - 6 - (mi % 2) * 8;
+        u.face = Math.PI * (mi % 2 ? 1 : 0.75);
+        mi++;
+      } else {
+        u.vm = buildVehicle(u.vdef!, u.color);
+        u.root = u.vm.root;
+        u.x = ROADS[GRID - Math.min(GRID, ai * 2)];
+        u.z = ROADS[0] + 4;
+        u.face = 0;
+        u.y = u.role === 'heli' ? HELI_Y : u.role === 'jet' ? JET_Y : 0;
+        ai++;
+      }
+      u.tx = u.px = u.x; u.tz = u.pz = u.z; u.ty = u.y; u.tface = u.face;
+      s.add(u.root);
+      if (u.id !== this.meId) {
+        u.tag = nameTag(u.name, u.color);
+        s.add(u.tag);
+      }
+      this.units.push(u);
+    }
+    this.hasArmy = this.units.some((u) => !u.monster);
+    // more monsters smash faster, so they need to smash more
+    this.target = Math.round(this.total * this.city.goal * (1 + 0.75 * (this.units.filter((u) => u.monster).length - 1)));
+    const me = this.me;
+    if (me) {
+      this.camYaw = me.face + Math.PI;
+      if (me.monster) me.roarT = 1.2;
+    }
     play('roar');
+  }
+
+  get me(): Unit | undefined { return this.units.find((u) => u.id === this.meId); }
+  get destroyedFrac() { return this.total ? Math.min(1, this.smashed / this.total) : 0; }
+  get timeLeft() { return this.hasArmy ? Math.max(0, TIME_LIMIT - this.time) : Infinity; }
+
+  /** Turns a stick or WASD direction (relative to this screen's camera) into a direction in the world. */
+  toWorld(mx: number, mz: number) {
+    const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
+    let vx = -fz * mx + fx * mz;
+    let vz = fx * mx + fz * mz;
+    const len = Math.hypot(vx, vz);
+    if (len > 1) { vx /= len; vz /= len; }
+    return { x: vx, z: vz };
   }
 
   private addStars() {
     const n = 500;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, e = rand(0.15, 1.3), r = 600;
+      const a = Math.random() * Math.PI * 2, e = 0.15 + Math.random() * 1.15, r = 600;
       pos[i * 3] = Math.cos(a) * Math.cos(e) * r;
       pos[i * 3 + 1] = Math.sin(e) * r;
       pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
@@ -337,7 +511,7 @@ export class World {
         const d = Math.hypot(cx, cz);
         const inner = (BLOCK - ROAD) / 2 - 1; // 10
         const outer = d > 80;
-        const r = Math.random();
+        const r = rnd();
         if (outer && r < 0.18) {
           // a little park
           for (let i = 0; i < 8; i++) this.addTree(cx + rand(-inner, inner), cz + rand(-inner, inner));
@@ -346,7 +520,7 @@ export class World {
         if (outer && r < 0.62) {
           // houses
           for (const ox of [-5, 5]) for (const oz of [-5, 5]) {
-            if (Math.random() < 0.85) this.addBuilding(cx + ox + rand(-1, 1), cz + oz + rand(-1, 1), rand(5, 6.5), rand(5, 6.5), rand(3, 4), true);
+            if (rnd() < 0.85) this.addBuilding(cx + ox + rand(-1, 1), cz + oz + rand(-1, 1), rand(5, 6.5), rand(5, 6.5), rand(3, 4), true);
             else this.addTree(cx + ox, cz + oz);
           }
           continue;
@@ -357,7 +531,7 @@ export class World {
         if (pattern === 'big') {
           this.addBuilding(cx, cz, rand(14, 19), rand(14, 19), H() * 1.1, false);
         } else if (pattern === 'duo') {
-          const alongX = Math.random() < 0.5;
+          const alongX = rnd() < 0.5;
           for (const o of [-5.5, 5.5]) {
             const w = rand(8, 9.5), l = rand(14, 19);
             this.addBuilding(cx + (alongX ? o : 0), cz + (alongX ? 0 : o), alongX ? w : l, alongX ? l : w, H(), false);
@@ -371,12 +545,13 @@ export class World {
     }
     // trees around the edge of town
     for (let i = 0; i < 70; i++) {
-      const a = Math.random() * Math.PI * 2, rr = rand(HALF + 12, HALF + 60);
+      const a = rnd() * Math.PI * 2, rr = rand(HALF + 12, HALF + 60);
       this.addTree(Math.cos(a) * rr, Math.sin(a) * rr);
     }
     // cars driving about
     for (let i = 0; i < 26; i++) this.addCar();
     this.total = this.buildings.length;
+    this.target = Math.round(this.total * this.city.goal);
   }
 
   private addBuilding(x: number, z: number, w: number, d: number, h: number, house: boolean) {
@@ -385,7 +560,7 @@ export class World {
     const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
     const T = 16;
     for (let f = 0; f < 6; f++) {
-      const across = f < 2 ? d : f < 4 ? w : w;
+      const across = f < 2 ? d : w;
       const up = f < 2 || f >= 4 ? h : d;
       for (let v = 0; v < 4; v++) {
         const i = f * 4 + v;
@@ -407,37 +582,40 @@ export class World {
       roof.position.y = h / 2 + 1;
       roof.castShadow = true;
       mesh.add(roof);
-    } else if (Math.random() < 0.35) {
+    } else if (rnd() < 0.35) {
       const top = new THREE.Mesh(this.rubbleGeo, this.roofMat);
       top.scale.set(rand(2, 4), rand(1.5, 3), rand(2, 4));
       top.position.set(rand(-w / 5, w / 5), h / 2 + top.scale.y / 2, rand(-d / 5, d / 5));
       top.castShadow = true;
       mesh.add(top);
-      if (this.city.night && Math.random() < 0.6) {
-        const neon = new THREE.Mesh(this.rubbleGeo, new THREE.MeshBasicMaterial({ color: pick(['#ff3ad0', '#3af0ff', '#ffe03a', '#7aff5a']) }));
+      if (this.city.night && rnd() < 0.6) {
+        const nm = new THREE.MeshBasicMaterial({ color: pick(['#ff3ad0', '#3af0ff', '#ffe03a', '#7aff5a']) });
+        this.disposables.push(nm);
+        const neon = new THREE.Mesh(this.rubbleGeo, nm);
         neon.scale.set(w + 0.2, 0.5, d + 0.2);
         neon.position.y = h / 2 - 1.2;
         mesh.add(neon);
       }
     }
     this.scene.add(mesh);
+    this.disposables.push(geo, side);
     const hp = h * (w + d) * 0.45;
     this.buildings.push({
       x, z, w, d, h, hp, maxHp: hp, pts: Math.round(hp * 3 / 10) * 10, mesh, side, base: new THREE.Color(color),
-      alive: true, fall: -1, tiltX: 0, tiltZ: 0, flash: 0, wob: 0, house,
+      alive: true, fall: -1, tiltX: 0, tiltZ: 0, flash: 0, wob: 0, house, rubble: [], downT: 0, rise: 1,
     });
   }
 
   private addTree(x: number, z: number) {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(this.geos.trunk, this.shared.trunk));
-    g.add(new THREE.Mesh(Math.random() < 0.5 ? this.geos.cone : this.geos.ball, this.shared.leaf));
+    g.add(new THREE.Mesh(rnd() < 0.5 ? this.geos.cone : this.geos.ball, this.shared.leaf));
     g.position.set(x, 0, z);
     const sc = rand(0.8, 1.3);
     g.scale.setScalar(sc);
     g.children[1].castShadow = true;
     this.scene.add(g);
-    this.props.push({ x, z, mesh: g, alive: true, car: false, tx: 0, tz: 0, speed: 0 });
+    this.props.push({ x, z, hx: x, hz: z, mesh: g, alive: true, car: false, tx: 0, tz: 0, speed: 0, back: 0 });
   }
 
   private addCar() {
@@ -447,13 +625,13 @@ export class World {
     g.add(new THREE.Mesh(this.geos.car, m));
     g.add(new THREE.Mesh(this.geos.carTop, this.shared.glass));
     g.children[0].castShadow = true;
-    const vertical = Math.random() < 0.5;
-    const r = pick(ROADS) + (Math.random() < 0.5 ? -1.8 : 1.8);
+    const vertical = rnd() < 0.5;
+    const r = pick(ROADS) + (rnd() < 0.5 ? -1.8 : 1.8);
     const along = pick(ROADS);
     const x = vertical ? r : along, z = vertical ? along : r;
     g.position.set(x, 0, z);
     this.scene.add(g);
-    const p: Prop = { x, z, mesh: g, alive: true, car: true, tx: x, tz: z, speed: rand(7, 12) };
+    const p: Prop = { x, z, hx: x, hz: z, mesh: g, alive: true, car: true, tx: x, tz: z, speed: rand(7, 12), back: 0 };
     this.pickCarTarget(p);
     this.props.push(p);
   }
@@ -472,34 +650,76 @@ export class World {
   }
 
   // ---------- helpers ----------
-  get height() { return 8 * this.shownScale; }
-  get radius() { return 1.9 * this.shownScale; }
-  get destroyedFrac() { return this.total ? this.destroyed / this.total : 0; }
-  private ev(e: WorldEvent) { this.events.push(e); }
+  private emit(e: WorldEvent) {
+    this.events.push(e);
+    if (this.netOn) this.fx.push(['e', e]);
+  }
+  /** A sound for everyone, or only for one player's screen. */
+  private snd(s: Sound, who = -1) {
+    if (who < 0 || who === this.meId) play(s);
+    if (this.netOn) this.fx.push(['s', s, who]);
+  }
+  /** Shakes the camera of anyone close to (x, z). */
+  private shakeAt(x: number, z: number, amt: number) {
+    const v = this.viewPos();
+    const f = clamp(1.15 - Math.hypot(x - v.x, z - v.z) / 140, 0, 1);
+    this.shake = Math.max(this.shake, amt * f);
+    if (this.netOn) this.fx.push(['k', r1(x), r1(z), r2(amt)]);
+  }
+  private ring(x: number, z: number, r: number, color: string, dur = 0.5, y = 0.3) {
+    this.rings.spawn(x, z, r, color, dur, y);
+    if (this.netOn) this.fx.push(['g', r1(x), r1(z), r1(r), color, dur, y]);
+  }
+  private bolt(a: THREE.Vector3, b: THREE.Vector3) {
+    this.bolts.spawn(a, b);
+    if (this.netOn) this.fx.push(['b', r1(a.x), r1(a.y), r1(a.z), r1(b.x), r1(b.y), r1(b.z)]);
+  }
+  private viewPos() {
+    const me = this.me;
+    return me ? { x: me.x, z: me.z } : { x: 0, z: 0 };
+  }
+  private monsters() { return this.units.filter((u) => u.monster && u.up); }
+  private nearestMonster(x: number, z: number, max = Infinity): Unit | null {
+    let best: Unit | null = null, bd = max;
+    for (const u of this.units) {
+      if (!u.monster || !u.up) continue;
+      const d = Math.hypot(u.x - x, u.z - z);
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
 
-  private addScore(base: number, x: number, y: number, z: number, label = '') {
-    this.combo++;
-    this.comboT = 2.5;
-    const mult = Math.min(10, 1 + Math.floor(this.combo / 4));
+  private addScore(u: Unit | null, base: number, x: number, y: number, z: number, label = '') {
+    if (!u) return;
+    if (!u.monster) {
+      u.score += base;
+      this.emit({ k: 'pop', x, y, z, text: `${label}+${base}`, color: '#9ff4ff', who: u.id });
+      return;
+    }
+    u.combo++;
+    u.comboT = 2.5;
+    const mult = Math.min(10, 1 + Math.floor(u.combo / 4));
     const pts = base * mult;
-    this.score += pts;
-    this.xp += base;
-    this.ev({ k: 'pop', x, y, z, text: `${label}+${pts}${mult > 1 ? ` ×${mult}` : ''}`, color: mult >= 5 ? '#ff6a4a' : mult > 1 ? '#ffd23a' : '#fff', big: base >= 500 });
-    while (this.level < SCALES.length - 1 && this.xp >= GROW_AT[this.level + 1]) {
-      this.level++;
-      this.scale = SCALES[this.level];
-      this.maxHp = Math.round(this.def.hp * (1 + this.level * 0.25));
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.35);
-      this.roarT = 1.4;
-      this.shake = Math.max(this.shake, 1.2);
-      play('grow');
-      setTimeout(() => play('roar'), 350);
-      this.ev({ k: 'grow', level: this.level + 1 });
-      this.rings.spawn(this.mx, this.mz, 30 * this.scale, '#ffe066', 0.9);
+    u.score += pts;
+    u.xp += base;
+    this.emit({ k: 'pop', x, y, z, text: `${label}+${pts}${mult > 1 ? ` ×${mult}` : ''}`, color: mult >= 5 ? '#ff6a4a' : mult > 1 ? '#ffd23a' : '#fff', big: base >= 500, who: u.id });
+    while (u.level < SCALES.length - 1 && u.xp >= GROW_AT[u.level + 1]) {
+      u.level++;
+      u.scale = SCALES[u.level];
+      const old = u.maxHp;
+      u.maxHp = Math.round(u.mdef!.hp * MONSTER_HP * (1 + u.level * 0.25));
+      u.hp = Math.min(u.maxHp, u.hp + (u.maxHp - old) + u.maxHp * 0.35);
+      u.roarT = 1.4;
+      this.shakeAt(u.x, u.z, 1.2);
+      this.snd('grow', u.id);
+      this.snd('roar');
+      this.emit({ k: 'grow', level: u.level + 1, who: u.id });
+      this.ring(u.x, u.z, 30 * u.scale, '#ffe066', 0.9);
     }
   }
 
-  private addRage(v: number) { this.rage = Math.min(100, this.rage + v); }
+  /** Rage fills from smashing, but not for a few seconds after a special (so specials can't chain forever). */
+  private addRage(u: Unit | null, v: number) { if (u && u.rageLock <= 0) u.rage = Math.min(100, u.rage + v); }
 
   private flash(x: number, y: number, z: number, power: number) {
     this.flashLight.position.set(x, y + 4, z);
@@ -514,36 +734,51 @@ export class World {
       this.dust.spawn({ x: x + rand(-1, 1) * size, y: y + rand(0, size * 2), z: z + rand(-1, 1) * size, vx: rand(-1, 1) * 3, vy: rand(1, 4), vz: rand(-1, 1) * 3, size: rand(0.8, 1.6) * size, life: rand(1.2, 2.2), color: '#8a8580' });
     }
     this.flash(x, y, z, size);
+    if (this.netOn) this.fx.push(['x', r1(x), r1(y), r1(z), r1(size)]);
   }
 
   // ---------- damage ----------
-  private hitBuilding(b: Building, dmg: number, fx: number, fz: number) {
+  private hitBuilding(b: Building, dmg: number, fx: number, fz: number, by: Unit | null) {
     if (!b.alive || b.fall >= 0) return;
     b.hp -= dmg;
+    this.hitFx(b, dmg, fx, fz);
+    if (this.netOn) this.hitQueue.set(this.buildings.indexOf(b), [r1(fx), r1(fz)]);
+    if (b.hp <= 0) this.collapse(b, by);
+  }
+
+  private hitFx(b: Building, dmg: number, fx: number, fz: number) {
     b.flash = 0.12;
     b.wob = 0.35;
     // a few chips fly off where it was hit
     const n = Math.min(6, 2 + Math.floor(dmg / 30));
     for (let i = 0; i < n; i++) {
       const px = clamp(fx, b.x - b.w / 2, b.x + b.w / 2), pz = clamp(fz, b.z - b.d / 2, b.z + b.d / 2);
-      const py = rand(1, Math.min(b.h, this.height * 0.9));
+      const py = rand(1, Math.min(b.h, 12));
       this.debris.spawn({ x: px, y: py, z: pz, vx: (px - b.x) * rand(0.5, 1.2) + rand(-4, 4), vy: rand(4, 12), vz: (pz - b.z) * rand(0.5, 1.2) + rand(-4, 4), size: rand(0.4, 1.1), color: b.base, life: rand(1.5, 2.5) });
     }
     this.dust.spawn({ x: clamp(fx, b.x - b.w / 2, b.x + b.w / 2), y: rand(1, Math.min(b.h, 6)), z: clamp(fz, b.z - b.d / 2, b.z + b.d / 2), size: rand(1.5, 2.5), life: 1.2, vy: 1 });
-    if (b.hp <= 0) this.collapse(b);
   }
 
-  private collapse(b: Building) {
+  private collapse(b: Building, by: Unit | null) {
+    const tiltX = rand(-0.25, 0.25), tiltZ = rand(-0.25, 0.25);
+    this.collapseFx(b, tiltX, tiltZ);
+    if (this.netOn) this.fx.push(['c', this.buildings.indexOf(b), r2(tiltX), r2(tiltZ)]);
+    this.smashed++;
+    if (by) by.kills.buildings++;
+    this.addScore(by?.monster ? by : null, b.pts, b.x, b.h * 0.7, b.z);
+    this.addRage(by?.monster ? by : null, b.house ? 3 : 6 + Math.min(10, b.h / 4));
+    const hurt = this.units.some((u) => u.monster && u.hp < u.maxHp * 0.4);
+    if (Math.random() < 0.13 || (hurt && Math.random() < 0.25)) this.addFood(b.x, b.z);
+  }
+
+  private collapseFx(b: Building, tiltX: number, tiltZ: number) {
     b.fall = 0;
-    b.tiltX = rand(-0.25, 0.25);
-    b.tiltZ = rand(-0.25, 0.25);
-    this.destroyed++;
-    this.kills.buildings++;
+    b.tiltX = tiltX;
+    b.tiltZ = tiltZ;
     const big = b.h > 20;
     play(big ? 'bigCrash' : b.house ? 'crunch' : 'crash');
-    this.shake = Math.max(this.shake, big ? 0.9 : 0.35);
-    this.addScore(b.pts, b.x, b.h * 0.7, b.z);
-    this.addRage(b.house ? 3 : 6 + Math.min(10, b.h / 4));
+    const v = this.viewPos();
+    this.shake = Math.max(this.shake, (big ? 0.9 : 0.35) * clamp(1.15 - Math.hypot(b.x - v.x, b.z - v.z) / 140, 0, 1));
     // a burst of chunks from the whole building
     const vol = b.w * b.d * b.h;
     const n = clamp(Math.round(vol / 60), 8, 45);
@@ -557,93 +792,174 @@ export class World {
       const a = Math.random() * Math.PI * 2;
       this.dust.spawn({ x: b.x + Math.cos(a) * b.w * 0.5, y: rand(0, 4), z: b.z + Math.sin(a) * b.d * 0.5, vx: Math.cos(a) * rand(4, 10), vy: rand(0.5, 3), vz: Math.sin(a) * rand(4, 10), size: rand(2, 4) * clamp(b.w / 8, 0.8, 1.6), life: rand(1.8, 3.2) });
     }
-    if (Math.random() < 0.13 || (this.hp < this.maxHp * 0.4 && Math.random() < 0.25)) this.addFood(b.x, b.z);
   }
 
-  private crushProp(p: Prop) {
+  /** A flattened building grows back out of its rubble. */
+  private rebuild(b: Building) {
+    for (const r of b.rubble) this.scene.remove(r);
+    b.rubble = [];
+    b.alive = true;
+    b.fall = -1;
+    b.hp = b.maxHp;
+    b.flash = 0; b.wob = 0;
+    b.rise = 0;
+    b.side.color.copy(b.base);
+    b.mesh.rotation.set(0, 0, 0);
+    b.mesh.position.set(b.x, -b.h / 2, b.z);
+    this.scene.add(b.mesh);
+    if (this.netOn) this.fx.push(['r', this.buildings.indexOf(b)]);
+  }
+
+  private crushProp(p: Prop, by: Unit | null) {
     if (!p.alive) return;
+    this.crushFx(p);
+    p.back = rand(35, 55);
+    if (this.netOn) this.fx.push(['p', this.props.indexOf(p)]);
+    if (by?.monster) this.addScore(by, p.car ? 30 : 10, p.x, p.car ? 1 : 2, p.z);
+  }
+
+  private crushFx(p: Prop) {
     p.alive = false;
     this.scene.remove(p.mesh);
     play('crunch');
     if (p.car) {
-      this.addScore(30, p.x, 1, p.z);
       if (Math.random() < 0.5) this.explode(p.x, 0.5, p.z, 1);
       for (let i = 0; i < 4; i++) this.debris.spawn({ x: p.x, y: 0.8, z: p.z, vx: rand(-6, 6), vy: rand(4, 10), vz: rand(-6, 6), size: rand(0.3, 0.7), color: '#666' });
     } else {
-      this.addScore(10, p.x, 2, p.z);
       for (let i = 0; i < 5; i++) this.debris.spawn({ x: p.x, y: rand(1, 4), z: p.z, vx: rand(-5, 5), vy: rand(3, 9), vz: rand(-5, 5), size: rand(0.4, 0.9), color: '#3f8a3a' });
     }
   }
 
-  private killTank(t: Tank) {
-    if (!t.alive) return;
-    t.alive = false;
-    this.kills.tanks++;
-    this.scene.remove(t.mesh);
-    this.explode(t.x, 1, t.z, 2);
-    play('boom');
-    for (let i = 0; i < 6; i++) this.debris.spawn({ x: t.x, y: 1, z: t.z, vx: rand(-8, 8), vy: rand(6, 16), vz: rand(-8, 8), size: rand(0.5, 1.1), color: '#4a5a32' });
-    this.addScore(150, t.x, 2, t.z, '💥');
-    this.addRage(5);
+  private propBack(p: Prop) {
+    p.alive = true;
+    p.x = p.hx; p.z = p.hz;
+    p.mesh.position.set(p.x, 0, p.z);
+    this.scene.add(p.mesh);
+    if (p.car) this.pickCarTarget(p);
+    if (this.netOn) this.fx.push(['q', this.props.indexOf(p)]);
   }
 
-  private killHeli(h: Heli) {
+  private killTank(t: Tank, by: Unit | null) {
+    if (!t.alive) return;
+    t.alive = false;
+    if (by) by.kills.tanks++;
+    this.scene.remove(t.mesh);
+    this.explode(t.x, 1, t.z, 2);
+    this.snd('boom');
+    for (let i = 0; i < 6; i++) this.debris.spawn({ x: t.x, y: 1, z: t.z, vx: rand(-8, 8), vy: rand(6, 16), vz: rand(-8, 8), size: rand(0.5, 1.1), color: '#4a5a32' });
+    this.addScore(by, 150, t.x, 2, t.z, '💥');
+    this.addRage(by, 5);
+  }
+
+  private killHeli(h: Heli, by: Unit | null) {
     if (h.dead) return;
     h.dead = true;
     h.fallV = 0;
-    this.kills.helis++;
+    if (by) by.kills.helis++;
     this.explode(h.x, h.y, h.z, 1.5);
-    play('boom');
-    this.addScore(250, h.x, h.y, h.z, '🚁');
-    this.addRage(6);
+    this.snd('boom');
+    this.addScore(by, 250, h.x, h.y, h.z, '🚁');
+    this.addRage(by, 6);
   }
 
-  private hitBoss(dmg: number) {
+  private hitBoss(dmg: number, by: Unit | null) {
     const b = this.boss;
     if (!b || b.state === 'dead') return;
     b.hp -= dmg;
     b.flash = 0.12;
-    play('punch');
+    this.snd('punch');
     for (let i = 0; i < 4; i++) this.fire.spawn({ x: b.x + rand(-2, 2), y: rand(8, 20), z: b.z + rand(-2, 2), vx: rand(-8, 8), vy: rand(2, 8), vz: rand(-8, 8), size: rand(0.4, 0.8), life: 0.4, color: '#ffe080' });
     if (b.hp <= 0) {
       b.state = 'dead';
       b.deadT = 0;
       b.beam.visible = false;
-      play('bigCrash');
-      this.ev({ k: 'banner', text: 'MEGA MECH DESTROYED!', color: '#7ff6ff' });
-      this.addScore(5000, b.x, 20, b.z, '🤖 ');
+      this.snd('bigCrash');
+      this.emit({ k: 'banner', text: 'MEGA MECH DESTROYED!', color: '#7ff6ff' });
+      this.addScore(by, 5000, b.x, 20, b.z, '🤖 ');
     }
   }
 
-  /** Damage everything in a circle around (x, z). `reach` is how high the hit goes (for helicopters). */
-  private areaHit(x: number, z: number, r: number, dmg: number, reach: number, falloff = false) {
+  /** A monster's hit: damages everything in a circle around (x, z). `reach` is how high it goes (for things that fly). */
+  private areaHit(by: Unit, x: number, z: number, r: number, dmg: number, reach: number, falloff = false) {
     for (const b of this.buildings) {
       if (!b.alive || b.fall >= 0) continue;
       const d = boxDist(x, z, b);
-      if (d <= r) this.hitBuilding(b, falloff ? dmg * (1 - 0.6 * d / r) : dmg, x, z);
+      if (d <= r) this.hitBuilding(b, falloff ? dmg * (1 - 0.6 * d / r) : dmg, x, z, by);
     }
-    for (const p of this.props) if (p.alive && Math.hypot(p.x - x, p.z - z) < r + 0.8) this.crushProp(p);
-    for (const t of this.tanks) if (t.alive && Math.hypot(t.x - x, t.z - z) < r + 2) this.killTank(t);
-    for (const h of this.helis) if (!h.dead && h.y < reach && Math.hypot(h.x - x, h.z - z) < r + 3) this.killHeli(h);
-    if (this.boss && this.boss.state !== 'dead' && Math.hypot(this.boss.x - x, this.boss.z - z) < r + 4) this.hitBoss(dmg * 0.5);
+    for (const p of this.props) if (p.alive && Math.hypot(p.x - x, p.z - z) < r + 0.8) this.crushProp(p, by);
+    for (const t of this.tanks) if (t.alive && Math.hypot(t.x - x, t.z - z) < r + 2) this.killTank(t, by);
+    for (const h of this.helis) if (!h.dead && h.y < reach && Math.hypot(h.x - x, h.z - z) < r + 3) this.killHeli(h, by);
+    for (const v of this.units) {
+      if (v.monster || !v.up) continue;
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d < r + (v.role === 'tank' ? 2.5 : 3.5) && v.y < reach) this.hurtVehicle(v, dmg, by);
+    }
+    if (this.boss && this.boss.state !== 'dead' && Math.hypot(this.boss.x - x, this.boss.z - z) < r + 4) this.hitBoss(dmg * 0.5, by);
   }
 
-  private hurt(dmg: number) {
-    if (this.over || this.slamT >= 0) return;
-    this.hp -= dmg;
-    this.hurtT = 0.2;
-    this.combo = Math.max(0, this.combo - 1);
-    play('hurt');
-    if (this.hp <= 0) {
-      this.hp = 0;
-      this.over = true;
-      this.won = false;
-      play('lose');
-      this.ev({ k: 'lose' });
+  private hurtMonster(u: Unit, dmg: number, by: Unit | null) {
+    if (this.over || !u.up || u.slamT >= 0 || u.safeT > 0) return;
+    u.hp -= dmg;
+    u.hurtT = 0.2;
+    u.combo = Math.max(0, u.combo - 1);
+    this.snd('hurt', u.id);
+    if (by && !by.monster) {
+      by.score += Math.round(dmg * 5);
+      by.rage = Math.min(100, by.rage + dmg * 0.7);
     }
+    if (u.hp <= 0) this.knockOut(u, by);
+  }
+
+  private hurtVehicle(v: Unit, dmg: number, by: Unit | null) {
+    if (this.over || !v.up || v.safeT > 0) return;
+    v.hp -= dmg;
+    v.hurtT = 0.2;
+    this.snd('hurt', v.id);
+    if (v.hp <= 0) {
+      this.explode(v.x, v.y + 1, v.z, 2.2);
+      this.snd('boom');
+      this.knockOut(v, by);
+    }
+  }
+
+  private knockOut(u: Unit, by: Unit | null) {
+    u.hp = 0;
+    u.downT = RESPAWN;
+    u.outs++;
+    u.fireT = 0; u.slamT = -1; u.volley = 0; u.y = u.monster ? 0 : u.y;
+    if (by) {
+      by.kos++;
+      by.kills.players++;
+      this.addScore(by, u.monster ? 1500 : 400, u.x, u.height, u.z, '💫 ');
+      this.addRage(by, 15);
+    }
+    this.snd(u.monster ? 'lose' : 'boom', u.id);
+    this.emit({ k: 'banner', text: u.monster ? 'KNOCKED OUT!' : 'BLOWN UP!', color: '#ff8a6a', who: u.id });
+    this.emit({ k: 'pop', x: u.x, y: u.height + 2, z: u.z, text: `💫 ${u.name}${by ? ` by ${by.name}` : ''}`, color: u.color, big: true });
+  }
+
+  private revive(u: Unit) {
+    u.downT = 0;
+    u.hp = u.maxHp;
+    u.safeT = 2.5;
+    u.rage = Math.max(u.rage, 30);
+    if (!u.monster) {
+      // back at the edge of town, away from the monsters
+      const [x, z] = this.edgeCrossing();
+      u.x = x; u.z = z;
+      u.y = u.role === 'heli' ? HELI_Y : u.role === 'jet' ? JET_Y : 0;
+      const m = this.nearestMonster(x, z);
+      u.face = m ? Math.atan2(m.x - x, m.z - z) : 0;
+    } else u.roarT = 1.2;
+    this.snd('roar', u.id);
+    this.emit({ k: 'banner', text: 'BACK IN THE FIGHT!', color: '#7aff8a', who: u.id });
   }
 
   private addFood(x: number, z: number) {
+    const id = this.nextId++;
+    this.foods.push({ id, x, z, mesh: this.makeFood(x, z), alive: true, t: 0 });
+  }
+  private makeFood(x: number, z: number) {
     const g = new THREE.Group();
     const d = new THREE.Mesh(this.geos.donut, this.shared.dough);
     const icing = new THREE.Mesh(this.geos.donut, this.shared.donut);
@@ -653,10 +969,10 @@ export class World {
     g.scale.setScalar(1.4);
     g.position.set(x, 2, z);
     this.scene.add(g);
-    this.foods.push({ x, z, mesh: g, alive: true, t: 0 });
+    return g;
   }
 
-  // ---------- the army ----------
+  // ---------- the AI army ----------
   private spawnArmy(dt: number) {
     const f = this.destroyedFrac;
     let a = 1;
@@ -664,17 +980,24 @@ export class World {
     if (this.city.id !== 'bay') a = Math.min(5, a + (f > 0.02 ? 1 : 0));
     if (a > this.alert) {
       this.alert = a;
-      play('alarm');
-      this.ev({ k: 'alert', level: a });
+      this.snd('alarm');
+      this.emit({ k: 'alert', level: a });
     }
+    const mons = this.monsters().length;
+    if (!mons) return;
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     this.spawnT = rand(2.5, 4.5) / (1 + this.alert * 0.15);
+    // more monsters, more army; army players take some of the AI army's places
+    const more = 1 + 0.35 * (mons - 1);
+    const players = this.units.filter((u) => !u.monster).length;
+    const tankCap = Math.max(1, Math.round(Math.min(10, 1 + this.alert * 2) * more) - players);
+    const heliCap = Math.max(0, Math.round(Math.min(7, (this.alert - 1) * 2) * more) - players);
     const tanks = this.tanks.filter((t) => t.alive).length;
     const helis = this.helis.filter((h) => !h.dead).length;
-    if (tanks < Math.min(10, 1 + this.alert * 2)) this.addTank();
-    else if (this.alert >= 2 && helis < Math.min(7, (this.alert - 1) * 2)) this.addHeli();
-    if (this.alert >= 2 && helis < Math.min(7, (this.alert - 1) * 2) && Math.random() < 0.4) this.addHeli();
+    if (tanks < tankCap) this.addTank();
+    else if (this.alert >= 2 && helis < heliCap) this.addHeli();
+    if (this.alert >= 2 && helis < heliCap && Math.random() < 0.4) this.addHeli();
     if (this.city.boss && !this.bossSpawned && f >= 0.35) this.spawnBoss();
     if (this.alert >= 4) {
       this.jetT -= 4;
@@ -686,16 +1009,16 @@ export class World {
   }
 
   private edgeCrossing(): [number, number] {
-    // a road crossing far from the monster
-    for (let i = 0; i < 20; i++) {
+    // a road crossing far from every monster
+    const mons = this.monsters();
+    for (let i = 0; i < 30; i++) {
       const x = pick(ROADS), z = pick(ROADS);
-      if (Math.hypot(x - this.mx, z - this.mz) > 70) return [x, z];
+      if (mons.every((m) => Math.hypot(x - m.x, z - m.z) > 70)) return [x, z];
     }
-    return [ROADS[0], ROADS[0]];
+    return [pick([ROADS[0], ROADS[GRID]]), pick([ROADS[0], ROADS[GRID]])];
   }
 
-  private addTank() {
-    const [x, z] = this.edgeCrossing();
+  private makeTank(x: number, z: number) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(this.geos.tankBody, this.shared.tankBody);
     body.position.y = 1.1;
@@ -713,10 +1036,15 @@ export class World {
     g.add(tur);
     g.position.set(x, 0, z);
     this.scene.add(g);
-    this.tanks.push({ x, z, tx: x, tz: z, ang: 0, tur: 0, cd: rand(1, 3), mesh: g, turret: tur, alive: true });
+    return { mesh: g, turret: tur };
+  }
+  private addTank() {
+    const [x, z] = this.edgeCrossing();
+    const { mesh, turret } = this.makeTank(x, z);
+    this.tanks.push({ id: this.nextId++, x, z, tx: x, tz: z, ang: 0, tur: 0, cd: rand(1, 3), mesh, turret, alive: true });
   }
 
-  private addHeli() {
+  private makeHeli() {
     const g = new THREE.Group();
     const body = new THREE.Mesh(this.geos.heliBody, this.shared.heli);
     body.scale.set(1, 0.9, 1.5);
@@ -730,14 +1058,20 @@ export class World {
     rotor.add(new THREE.Mesh(this.geos.rotor, this.shared.tankDark));
     rotor.add(new THREE.Mesh(this.geos.rotor, this.shared.tankDark).rotateY(Math.PI / 2));
     g.add(body, glass, tail, rotor);
-    const a = Math.random() * Math.PI * 2;
-    const x = this.mx + Math.cos(a) * 160, z = this.mz + Math.sin(a) * 160;
-    g.position.set(x, 30, z);
     this.scene.add(g);
-    this.helis.push({ x, z, y: 30, orbit: a, dir: Math.random() < 0.5 ? 1 : -1, rad: rand(26, 38), cd: rand(2, 4), mesh: g, rotor, alive: true, fallV: 0, dead: false });
+    return { mesh: g, rotor };
+  }
+  private addHeli() {
+    const m = pick(this.monsters());
+    if (!m) return;
+    const { mesh, rotor } = this.makeHeli();
+    const a = Math.random() * Math.PI * 2;
+    const x = m.x + Math.cos(a) * 160, z = m.z + Math.sin(a) * 160;
+    mesh.position.set(x, 30, z);
+    this.helis.push({ id: this.nextId++, x, z, y: 30, orbit: a, dir: Math.random() < 0.5 ? 1 : -1, rad: rand(26, 38), cd: rand(2, 4), mesh, rotor, alive: true, fallV: 0, dead: false, ry: 0 });
   }
 
-  private addJet() {
+  private makeJet() {
     const g = new THREE.Group();
     g.add(new THREE.Mesh(this.geos.jetBody, this.shared.jet));
     const w = new THREE.Mesh(this.geos.jetWing, this.shared.jet);
@@ -747,34 +1081,47 @@ export class World {
     fin.scale.set(0.2, 1.6, 1.4);
     fin.position.set(0, 0.8, -2.6);
     g.add(fin);
-    const a = Math.random() * Math.PI * 2;
-    const x = this.mx - Math.cos(a) * 220, z = this.mz - Math.sin(a) * 220;
-    const y = this.height * 1.4 + 14;
-    g.position.set(x, y, z);
-    g.lookAt(this.mx + Math.cos(a) * 10, y, this.mz + Math.sin(a) * 10);
     this.scene.add(g);
-    this.jets.push({ x, z, y, vx: Math.cos(a) * 90, vz: Math.sin(a) * 90, bombs: 5, mesh: g, alive: true });
-    play('missile');
+    return g;
+  }
+  private addJet() {
+    const m = pick(this.monsters());
+    if (!m) return;
+    const g = this.makeJet();
+    const a = Math.random() * Math.PI * 2;
+    const x = m.x - Math.cos(a) * 220, z = m.z - Math.sin(a) * 220;
+    const y = m.height * 1.4 + 14;
+    g.position.set(x, y, z);
+    g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
+    this.jets.push({ id: this.nextId++, x, z, y, vx: Math.cos(a) * 90, vz: Math.sin(a) * 90, bombs: 5, mesh: g, alive: true });
+    this.snd('missile');
   }
 
-  private fireShot(kind: Shot['kind'], p: THREE.Vector3, v: THREE.Vector3, dmg: number) {
+  private makeShot(kind: Shot['kind']) {
     const m = new THREE.Mesh(kind === 'missile' ? this.geos.missile : this.geos.shell, kind === 'missile' ? this.shared.missile : this.shared.shell);
-    m.position.copy(p);
     if (kind === 'bomb') m.scale.setScalar(2);
     this.scene.add(m);
-    this.shots.push({ kind, p: p.clone(), v, mesh: m, alive: true, dmg, life: 8 });
+    return m;
+  }
+  private fireShot(kind: Shot['kind'], p: THREE.Vector3, v: THREE.Vector3, dmg: number, by: Unit | null = null, target: Unit | null = null) {
+    const m = this.makeShot(kind);
+    m.position.copy(p);
+    this.shots.push({ id: this.nextId++, kind, p: p.clone(), v, mesh: m, alive: true, dmg, life: 8, by, target });
+  }
+  /** Velocity for a shell from `from` that lands on `to` after `flight` seconds. */
+  private lob(from: THREE.Vector3, to: THREE.Vector3, flight: number) {
+    return new THREE.Vector3((to.x - from.x) / flight, (to.y - from.y) / flight + 0.5 * 20 * flight, (to.z - from.z) / flight);
   }
 
-  private spawnBoss() {
-    this.bossSpawned = true;
+  private makeBoss(x: number, z: number): Boss {
     const g = new THREE.Group();
     const steel = new THREE.MeshStandardMaterial({ color: '#8a90a8', metalness: 0.7, roughness: 0.35, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: '#30344a', metalness: 0.6, roughness: 0.4, flatShading: true });
     const red = new THREE.MeshBasicMaterial({ color: '#ff3040' });
     this.disposables.push(steel, dark, red);
-    const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const box = (w: number, h: number, d: number, m: THREE.Material, bx: number, by: number, bz: number) => {
       const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      o.position.set(x, y, z);
+      o.position.set(bx, by, bz);
       o.castShadow = true;
       this.disposables.push(o.geometry);
       return o;
@@ -782,13 +1129,14 @@ export class World {
     g.add(box(9, 9, 6, steel, 0, 19, 0));
     g.add(box(6, 3, 6.4, dark, 0, 14, 0));
     g.add(box(4, 4, 0.5, red, 0, 19.5, 3.1));
-    const head = box(5, 3.5, 4.5, steel, 0, 25.5, 0);
-    g.add(head);
-    const eye = box(3.6, 0.8, 0.4, red, 0, 25.8, 2.35);
+    g.add(box(5, 3.5, 4.5, steel, 0, 25.5, 0));
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff3040' });
+    this.disposables.push(eyeMat);
+    const eye = box(3.6, 0.8, 0.4, eyeMat, 0, 25.8, 2.35);
     g.add(eye);
-    const limbG = (x: number, y: number, len: number, w: number) => {
+    const limbG = (lx: number, ly: number, len: number, w: number) => {
       const p = new THREE.Group();
-      p.position.set(x, y, 0);
+      p.position.set(lx, ly, 0);
       p.add(box(w, len, w, dark, 0, -len / 2, 0));
       p.add(box(w * 1.3, w * 1.3, w * 1.3, steel, 0, -len, 0));
       g.add(p);
@@ -802,285 +1150,582 @@ export class World {
     this.disposables.push(beam.geometry, beam.material as THREE.Material);
     beam.visible = false;
     this.scene.add(beam);
-    // it stomps in from somewhere you can see it
-    const a = this.camYaw + Math.PI + rand(-0.6, 0.6);
-    const x = clamp(this.mx + Math.sin(a) * 75, -HALF, HALF), z = clamp(this.mz + Math.cos(a) * 75, -HALF, HALF);
     g.position.set(x, 0, z);
     this.scene.add(g);
-    this.boss = { x, z, ang: 0, hp: 2600, max: 2600, mesh: g, armL, armR, legL, legR, eye, state: 'walk', t: 0, cd: 4, walk: 0, flash: 0, aim: new THREE.Vector3(), beam, deadT: 0 };
-    play('alarm');
-    this.ev({ k: 'banner', text: '⚠️ MEGA MECH INCOMING! ⚠️', color: '#ff5a5a' });
+    return { x, z, ang: 0, hp: 2600, max: 2600, mesh: g, armL, armR, legL, legR, eye, state: 'walk', t: 0, cd: 4, walk: 0, flash: 0, aim: new THREE.Vector3(), beam, deadT: 0 };
+  }
+  private spawnBoss() {
+    this.bossSpawned = true;
+    const m = pick(this.monsters());
+    if (!m) return;
+    // it stomps in from somewhere the monster can see it
+    const a = (m.id === this.meId ? this.camYaw + Math.PI : m.face) + rand(-0.6, 0.6);
+    const x = clamp(m.x + Math.sin(a) * 75, -HALF, HALF), z = clamp(m.z + Math.cos(a) * 75, -HALF, HALF);
+    this.boss = this.makeBoss(x, z);
+    const n = this.monsters().length;
+    this.boss.hp = this.boss.max = 2600 * (1 + 0.5 * (n - 1));
+    this.snd('alarm');
+    this.emit({ k: 'banner', text: '⚠️ MEGA MECH INCOMING! ⚠️', color: '#ff5a5a' });
   }
 
   // ---------- one frame ----------
-  update(dt: number, inp: Input) {
+  /** `inputs` holds what each person wants (bots think for themselves). `turn` turns this screen's camera. */
+  update(dt: number, inputs: Map<number, Input>, turn: number) {
     dt = Math.min(dt, 0.05);
-    this.time += dt;
-    if (!this.over) {
-      this.updateMonster(dt, inp);
-      this.spawnArmy(dt);
+    this.dt = dt;
+    if (!this.mirror) {
+      this.time += dt;
+      for (const u of this.units) {
+        u.safeT -= dt;
+        u.hurtT -= dt;
+        if (!u.up) {
+          if (!this.over) {
+            u.downT -= dt;
+            if (u.downT <= 0) this.revive(u);
+          }
+          continue;
+        }
+        if (this.over) continue;
+        const inp = u.bot ? this.botInput(u, dt) : inputs.get(u.id) ?? NO_INPUT;
+        if (u.monster) this.logicMonster(u, dt, inp);
+        else this.logicVehicle(u, dt, inp);
+        if (u.comboT > 0) {
+          u.comboT -= dt;
+          if (u.comboT <= 0) u.combo = 0;
+        }
+      }
+      if (!this.over) this.spawnArmy(dt);
+      this.updateArmy(dt);
+      this.updateShots(dt);
+      this.updateBoss(dt);
+      this.updateFood(dt);
+      this.updateProps(dt);
+      if (!this.over) {
+        if (this.smashed >= this.target && (!this.city.boss || (this.boss && this.boss.state === 'dead'))) this.finish('monster');
+        else if (this.hasArmy && this.time >= TIME_LIMIT) this.finish('army');
+      }
+    } else {
+      this.mirrorStep(dt);
     }
     this.updateBuildings(dt);
-    this.updateProps(dt);
-    this.updateArmy(dt);
-    this.updateShots(dt);
-    this.updateBoss(dt);
-    this.updateFood(dt);
+    for (const u of this.units) {
+      if (u.monster) this.poseMonster(u, dt);
+      else this.poseVehicle(u, dt);
+      if (u.tag) {
+        u.tag.visible = u.up;
+        u.tag.position.set(u.x, u.y + u.height + (u.monster ? 3 : 4), u.z);
+        u.tag.scale.set(8 * Math.max(1, u.shownScale * 0.7), 2 * Math.max(1, u.shownScale * 0.7), 1);
+      }
+    }
+    if (this.boss) this.poseBoss(this.boss);
     this.debris.update(dt);
     this.dust.update(dt);
     this.fire.update(dt);
     this.rings.update(dt);
     this.bolts.update(dt);
     this.flashLight.intensity *= Math.exp(-dt * 8);
-    if (this.comboT > 0) {
-      this.comboT -= dt;
-      if (this.comboT <= 0) this.combo = 0;
-    }
-    if (!this.over && this.destroyedFrac >= this.city.goal && (!this.city.boss || (this.boss && this.boss.state === 'dead'))) {
-      this.over = true;
-      this.won = true;
-      play('win');
-      setTimeout(() => play('roar'), 400);
-      this.ev({ k: 'win' });
-    }
-    this.updateCamera(dt, inp);
+    this.updateCamera(dt, turn);
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateMonster(dt: number, inp: Input) {
-    const mdl = this.model;
-    this.shownScale += (this.scale - this.shownScale) * Math.min(1, dt * 2.5);
-    const S = this.shownScale;
-    // movement relative to the camera
-    const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
-    let vx = -fz * inp.mx + fx * inp.mz;
-    let vz = fx * inp.mx + fz * inp.mz;
+  private finish(winner: Team) {
+    this.over = true;
+    this.winner = winner;
+    for (const u of this.units) {
+      const won = u.team === winner;
+      this.snd(won ? 'win' : 'lose', u.id);
+    }
+    this.snd('roar');
+    this.emit({ k: 'end', winner });
+  }
+
+  // ---------- monsters ----------
+  private logicMonster(u: Unit, dt: number, inp: Input) {
+    u.shownScale += (u.scale - u.shownScale) * Math.min(1, dt * 2.5);
+    const S = u.shownScale;
+    let vx = inp.mx, vz = inp.mz;
     const len = Math.hypot(vx, vz);
     if (len > 1) { vx /= len; vz /= len; }
-    const busy = this.slamT >= 0 || this.stompT > 0.15;
-    const sp = (7 + S * 3.2) * this.def.speed * (busy ? 0.25 : 1) * (this.fireT > 0 ? 0.5 : 1);
-    this.moving += ((len > 0.1 ? 1 : 0) - this.moving) * Math.min(1, dt * 8);
-    if (len > 0.1 && this.slamT < 0) {
+    const busy = u.slamT >= 0 || u.stompT > 0.15;
+    const sp = (7 + S * 3.2) * u.mdef!.speed * (busy ? 0.25 : 1) * (u.fireT > 0 ? 0.5 : 1);
+    if (len > 0.1 && u.slamT < 0) {
       const want = Math.atan2(vx, vz);
-      let d = want - this.face;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      this.face += d * Math.min(1, dt * 10);
-      this.mx += vx * sp * dt;
-      this.mz += vz * sp * dt;
-      const before = Math.floor(this.walk / Math.PI);
-      this.walk += dt * (5 + 2 / S) * Math.min(1, len) * this.def.speed;
-      if (Math.floor(this.walk / Math.PI) !== before) {
-        // footstep
-        this.shake = Math.max(this.shake, 0.12 * S);
-        if (S > 1.6) play('stomp');
-        const side = Math.floor(this.walk / Math.PI) % 2 ? 1 : -1;
-        const ox = Math.cos(this.face) * side * 1.2 * S, oz = -Math.sin(this.face) * side * 1.2 * S;
-        for (let i = 0; i < 3; i++) this.dust.spawn({ x: this.mx + ox, y: 0.3, z: this.mz + oz, vx: rand(-3, 3), vy: rand(0.5, 2), vz: rand(-3, 3), size: 0.7 * S, life: 0.9 });
-      }
+      u.face += angDiff(want, u.face) * Math.min(1, dt * 10);
+      u.x += vx * sp * dt;
+      u.z += vz * sp * dt;
     }
-    this.mx = clamp(this.mx, -LIMIT, LIMIT);
-    this.mz = clamp(this.mz, -LIMIT, LIMIT);
+    u.x = clamp(u.x, -LIMIT, LIMIT);
+    u.z = clamp(u.z, -LIMIT, LIMIT);
 
     // walking into buildings: little ones get squashed, big ones block
-    const R = this.radius;
-    const crushH = this.height * 0.55;
+    const R = u.radius;
+    const crushH = u.height * 0.55;
     for (const b of this.buildings) {
       if (!b.alive || b.fall >= 0) continue;
-      const d = boxDist(this.mx, this.mz, b);
-      if (d >= R) continue;
-      if (b.h < crushH || this.slamT >= 0) {
-        if (len > 0.1) this.hitBuilding(b, b.maxHp + 1, this.mx, this.mz);
+      if (boxDist(u.x, u.z, b) >= R) continue;
+      if (b.h < crushH || u.slamT >= 0) {
+        if (len > 0.1) this.hitBuilding(b, b.maxHp + 1, u.x, u.z, u);
         continue;
       }
-      // push out of the box
-      const cx = clamp(this.mx, b.x - b.w / 2, b.x + b.w / 2), cz = clamp(this.mz, b.z - b.d / 2, b.z + b.d / 2);
-      let nx = this.mx - cx, nz = this.mz - cz;
-      let nl = Math.hypot(nx, nz);
-      if (nl < 0.001) {
-        // inside: push out the nearest side
-        const dx = b.w / 2 - Math.abs(this.mx - b.x), dz = b.d / 2 - Math.abs(this.mz - b.z);
-        if (dx < dz) { nx = Math.sign(this.mx - b.x) || 1; nz = 0; nl = 1; this.mx = b.x + nx * (b.w / 2 + R); }
-        else { nz = Math.sign(this.mz - b.z) || 1; nx = 0; nl = 1; this.mz = b.z + nz * (b.d / 2 + R); }
-        continue;
-      }
-      this.mx = cx + (nx / nl) * R;
-      this.mz = cz + (nz / nl) * R;
+      this.pushOut(u, b, R);
     }
-    for (const p of this.props) if (p.alive && Math.hypot(p.x - this.mx, p.z - this.mz) < R + 0.6) this.crushProp(p);
-    for (const t of this.tanks) if (t.alive && S >= 2 && Math.hypot(t.x - this.mx, t.z - this.mz) < R + 1) this.killTank(t);
+    for (const p of this.props) if (p.alive && Math.hypot(p.x - u.x, p.z - u.z) < R + 0.6) this.crushProp(p, u);
+    if (S >= 2) {
+      for (const t of this.tanks) if (t.alive && Math.hypot(t.x - u.x, t.z - u.z) < R + 1) this.killTank(t, u);
+      for (const v of this.units) if (v.role === 'tank' && v.up && Math.hypot(v.x - u.x, v.z - u.z) < R + 1) this.hurtVehicle(v, 999, u);
+    }
 
-    const power = this.def.power * Math.pow(S, 1.4);
-    const fwdX = Math.sin(this.face), fwdZ = Math.cos(this.face);
+    const power = u.mdef!.power * Math.pow(S, 1.4);
+    const fwdX = Math.sin(u.face), fwdZ = Math.cos(u.face);
 
     // punch
-    this.punchCd -= dt;
-    if (inp.punch && this.punchCd <= 0 && this.slamT < 0) {
-      this.punchT = 0.32;
-      this.punchCd = 0.36;
-      this.punchArm = 1 - this.punchArm;
-      play('punch');
+    u.punchCd -= dt;
+    if (inp.punch && u.punchCd <= 0 && u.slamT < 0) {
+      u.punchT = 0.32;
+      u.punchCd = 0.36;
+      u.punchArm = 1 - u.punchArm;
+      this.snd('punch');
     }
-    if (this.punchT > 0) {
-      const before = this.punchT;
-      this.punchT -= dt;
-      if (before > 0.2 && this.punchT <= 0.2) {
-        const hx = this.mx + fwdX * 2.8 * S, hz = this.mz + fwdZ * 2.8 * S;
-        this.areaHit(hx, hz, 2.8 * S, 32 * power, this.height * 1.35);
-        this.shake = Math.max(this.shake, 0.18);
-        for (let i = 0; i < 5; i++) this.dust.spawn({ x: hx, y: this.height * 0.5, z: hz, vx: fwdX * 6 + rand(-3, 3), vy: rand(-1, 3), vz: fwdZ * 6 + rand(-3, 3), size: 0.6 * S, life: 0.5 });
+    if (u.punchT > 0) {
+      const before = u.punchT;
+      u.punchT -= dt;
+      if (before > 0.2 && u.punchT <= 0.2) {
+        const hx = u.x + fwdX * 2.8 * S, hz = u.z + fwdZ * 2.8 * S;
+        this.areaHit(u, hx, hz, 2.8 * S, 32 * power, u.height * 1.35 + 14);
+        this.shakeAt(u.x, u.z, 0.18);
+        for (let i = 0; i < 5; i++) this.dust.spawn({ x: hx, y: u.height * 0.5, z: hz, vx: fwdX * 6 + rand(-3, 3), vy: rand(-1, 3), vz: fwdZ * 6 + rand(-3, 3), size: 0.6 * S, life: 0.5 });
       }
     }
 
     // stomp
-    this.stompCd -= dt;
-    if (inp.stomp && this.stompCd <= 0 && this.slamT < 0) {
-      this.stompT = 0.45;
-      this.stompCd = 0.75;
+    u.stompCd -= dt;
+    if (inp.stomp && u.stompCd <= 0 && u.slamT < 0) {
+      u.stompT = 0.45;
+      u.stompCd = 0.75;
     }
-    if (this.stompT > 0) {
-      const before = this.stompT;
-      this.stompT -= dt;
-      if (before > 0.18 && this.stompT <= 0.18) {
+    if (u.stompT > 0) {
+      const before = u.stompT;
+      u.stompT -= dt;
+      if (before > 0.18 && u.stompT <= 0.18) {
         const r = 5.5 * S;
-        this.areaHit(this.mx, this.mz, r, 24 * power, this.height * 0.5, true);
-        this.rings.spawn(this.mx, this.mz, r * 1.2, '#fff4d0', 0.45);
-        this.shake = Math.max(this.shake, 0.5 + S * 0.1);
-        play('stomp');
+        this.areaHit(u, u.x, u.z, r, 24 * power, u.height * 0.5, true);
+        this.ring(u.x, u.z, r * 1.2, '#fff4d0', 0.45);
+        this.shakeAt(u.x, u.z, 0.5 + S * 0.1);
+        this.snd('stomp');
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2;
-          this.dust.spawn({ x: this.mx + Math.cos(a) * r * 0.4, y: 0.4, z: this.mz + Math.sin(a) * r * 0.4, vx: Math.cos(a) * 12, vy: rand(0.5, 2), vz: Math.sin(a) * 12, size: 1.1 * S, life: 1.1 });
+          this.dust.spawn({ x: u.x + Math.cos(a) * r * 0.4, y: 0.4, z: u.z + Math.sin(a) * r * 0.4, vx: Math.cos(a) * 12, vy: rand(0.5, 2), vz: Math.sin(a) * 12, size: 1.1 * S, life: 1.1 });
         }
       }
     }
 
     // special
-    if (inp.special && this.rage >= 100 && this.fireT <= 0 && this.slamT < 0) {
-      this.rage = 0;
-      this.roarT = 0.8;
-      if (this.def.specialKind === 'fire') {
-        this.fireT = 3.2;
-        play('roar');
-      } else if (this.def.specialKind === 'thunder') {
-        this.thunder();
+    u.rageLock -= dt;
+    if (inp.special && u.rage >= 100 && u.fireT <= 0 && u.slamT < 0) {
+      u.rage = 0;
+      u.rageLock = 8;
+      u.roarT = 0.8;
+      if (u.mdef!.specialKind === 'fire') {
+        u.fireT = 3.2;
+        this.snd('roar');
+      } else if (u.mdef!.specialKind === 'thunder') {
+        this.thunder(u);
       } else {
-        this.slamT = 0;
-        this.slamFrom = { x: this.mx, z: this.mz };
-        play('roar');
+        u.slamT = 0;
+        this.snd('roar');
       }
     }
-    if (this.fireT > 0) {
-      this.fireT -= dt;
-      const headY = this.height * 0.85;
+    if (u.fireT > 0) {
+      u.fireT -= dt;
       const L = 18 * S;
-      if (Math.random() < 0.5) play('fire');
-      for (let i = 0; i < 6; i++) {
-        const sp2 = rand(20, 34) * Math.sqrt(S);
-        const spread = rand(-0.28, 0.28);
-        const dx = Math.sin(this.face + spread), dz = Math.cos(this.face + spread);
-        this.fire.spawn({ x: this.mx + fwdX * 1.8 * S, y: headY, z: this.mz + fwdZ * 1.8 * S, vx: dx * sp2, vy: rand(-6, 0) * Math.sqrt(S), vz: dz * sp2, size: rand(0.8, 1.6) * S * 0.8, life: rand(0.5, 0.75), color: pick(['#fff0a0', '#ffb030', '#ff6020']) });
-      }
+      if (Math.random() < 0.08) this.snd('fire');
       // everything inside the cone in front burns
       const dps = 95 * power * dt;
       for (const b of this.buildings) {
         if (!b.alive || b.fall >= 0) continue;
-        const cx = clamp(this.mx + fwdX * L * 0.5, b.x - b.w / 2, b.x + b.w / 2), cz = clamp(this.mz + fwdZ * L * 0.5, b.z - b.d / 2, b.z + b.d / 2);
-        const rx = cx - this.mx, rz = cz - this.mz;
+        const cx = clamp(u.x + fwdX * L * 0.5, b.x - b.w / 2, b.x + b.w / 2), cz = clamp(u.z + fwdZ * L * 0.5, b.z - b.d / 2, b.z + b.d / 2);
+        const rx = cx - u.x, rz = cz - u.z;
         const along = rx * fwdX + rz * fwdZ, across = Math.abs(rx * fwdZ - rz * fwdX);
-        if (along > 0 && along < L && across < 2 * S + along * 0.35) {
-          this.hitBuilding(b, dps, cx, cz);
-          if (Math.random() < 0.15) this.fire.spawn({ x: cx, y: rand(1, Math.min(b.h, this.height)), z: cz, vy: 6, size: 1.2, life: 0.6 });
-        }
+        if (along > 0 && along < L && across < 2 * S + along * 0.35) this.hitBuilding(b, dps, cx, cz, u);
       }
       const inCone = (x: number, z: number) => {
-        const rx = x - this.mx, rz = z - this.mz;
+        const rx = x - u.x, rz = z - u.z;
         const along = rx * fwdX + rz * fwdZ, across = Math.abs(rx * fwdZ - rz * fwdX);
         return along > 0 && along < L && across < 2.5 * S + along * 0.4;
       };
-      for (const t of this.tanks) if (t.alive && inCone(t.x, t.z)) this.killTank(t);
-      for (const h of this.helis) if (!h.dead && inCone(h.x, h.z)) this.killHeli(h);
-      for (const p of this.props) if (p.alive && inCone(p.x, p.z)) this.crushProp(p);
+      for (const t of this.tanks) if (t.alive && inCone(t.x, t.z)) this.killTank(t, u);
+      for (const h of this.helis) if (!h.dead && inCone(h.x, h.z)) this.killHeli(h, u);
+      for (const p of this.props) if (p.alive && inCone(p.x, p.z)) this.crushProp(p, u);
+      for (const v of this.units) if (!v.monster && v.up && inCone(v.x, v.z) && v.y < u.height * 2 + 10) this.hurtVehicle(v, 60 * power * dt, u);
       if (this.boss && this.boss.state !== 'dead' && inCone(this.boss.x, this.boss.z)) {
         this.boss.hp -= 40 * power * dt;
         this.boss.flash = 0.05;
-        if (this.boss.hp <= 0) this.hitBoss(1);
+        if (this.boss.hp <= 0) this.hitBoss(1, u);
       }
     }
-    if (this.slamT >= 0) {
-      this.slamT += dt;
+    if (u.slamT >= 0) {
+      u.slamT += dt;
       const T = 1.15;
-      const f = Math.min(1, this.slamT / T);
-      this.my = Math.sin(f * Math.PI) * 14 * S;
+      const f = Math.min(1, u.slamT / T);
+      u.y = Math.sin(f * Math.PI) * 14 * S;
       if (f >= 1) {
-        this.slamT = -1;
-        this.my = 0;
+        u.slamT = -1;
+        u.y = 0;
         const r = 16 * S;
-        this.areaHit(this.mx, this.mz, r, 320 * power, 999, true);
-        this.rings.spawn(this.mx, this.mz, r * 1.2, '#ffb0ff', 0.8);
-        this.rings.spawn(this.mx, this.mz, r * 0.7, '#ffffff', 0.5);
-        this.shake = 2.2;
-        this.explode(this.mx, 0, this.mz, 3);
-        play('slam');
-        for (let i = 0; i < 40; i++) {
-          const a = (i / 40) * Math.PI * 2;
-          this.dust.spawn({ x: this.mx + Math.cos(a) * 3 * S, y: 0.5, z: this.mz + Math.sin(a) * 3 * S, vx: Math.cos(a) * 26, vy: rand(1, 5), vz: Math.sin(a) * 26, size: 2 * S, life: 1.6 });
-        }
+        this.areaHit(u, u.x, u.z, r, 320 * power, 999, true);
+        this.ring(u.x, u.z, r * 1.2, '#ffb0ff', 0.8);
+        this.ring(u.x, u.z, r * 0.7, '#ffffff', 0.5);
+        this.shakeAt(u.x, u.z, 2.2);
+        this.explode(u.x, 0, u.z, 3);
+        this.snd('slam');
       }
     }
-
-    // pose the model
-    mdl.root.position.set(this.mx, this.my, this.mz);
-    mdl.root.rotation.y = this.face;
-    const sq = this.stompT > 0 ? Math.sin((1 - this.stompT / 0.45) * Math.PI) : 0;
-    mdl.root.scale.set(S * (1 + sq * 0.08), S * (1 - sq * 0.1), S * (1 + sq * 0.08));
-    const sw = Math.sin(this.walk) * 0.7 * this.moving;
-    mdl.legL.rotation.x = sw - (this.stompT > 0 ? sq * 1.1 : 0);
-    mdl.legR.rotation.x = -sw;
-    const punchCurve = this.punchT > 0 ? Math.sin((1 - this.punchT / 0.32) * Math.PI) : 0;
-    const special = this.fireT > 0 || this.slamT >= 0;
-    mdl.armL.rotation.x = -sw * 0.8 - (this.punchArm === 0 ? punchCurve * 1.9 : 0) - (special ? 2.6 : 0);
-    mdl.armR.rotation.x = sw * 0.8 - (this.punchArm === 1 ? punchCurve * 1.9 : 0) - (special ? 2.6 : 0);
-    mdl.armL.rotation.z = -0.15 - (this.roarT > 0 ? 0.8 : 0);
-    mdl.armR.rotation.z = 0.15 + (this.roarT > 0 ? 0.8 : 0);
-    this.roarT -= dt;
-    mdl.head.rotation.x = this.roarT > 0 ? -0.45 : Math.sin(this.time * 2) * 0.05 + (this.fireT > 0 ? 0.15 : 0);
-    if (mdl.tail) mdl.tail.rotation.y = Math.sin(this.time * 2.2 + this.walk) * 0.35;
-    this.hurtT -= dt;
-    const red = this.hurtT > 0 ? 0.6 : this.rage >= 100 ? 0.07 + Math.sin(this.time * 8) * 0.05 : 0;
-    for (const m of mdl.mats) m.emissive.setRGB(red, this.rage >= 100 && this.hurtT <= 0 ? red * 0.5 : 0, 0);
-    // a glow when the special is ready
-    if (this.rage >= 100 && Math.random() < 0.3) {
-      this.fire.spawn({ x: this.mx + rand(-1.5, 1.5) * S, y: rand(1, this.height), z: this.mz + rand(-1.5, 1.5) * S, vy: 4, size: 0.4 * S, life: 0.6, color: '#ffd23a' });
-    }
+    u.roarT -= dt;
   }
 
-  private thunder() {
-    const S = this.shownScale;
+  /** Pushes a unit out of a building it walked into. */
+  private pushOut(u: Unit, b: Building, R: number) {
+    const cx = clamp(u.x, b.x - b.w / 2, b.x + b.w / 2), cz = clamp(u.z, b.z - b.d / 2, b.z + b.d / 2);
+    const nx = u.x - cx, nz = u.z - cz;
+    const nl = Math.hypot(nx, nz);
+    if (nl < 0.001) {
+      // inside: push out the nearest side
+      const dx = b.w / 2 - Math.abs(u.x - b.x), dz = b.d / 2 - Math.abs(u.z - b.z);
+      if (dx < dz) u.x = b.x + (Math.sign(u.x - b.x) || 1) * (b.w / 2 + R);
+      else u.z = b.z + (Math.sign(u.z - b.z) || 1) * (b.d / 2 + R);
+      return;
+    }
+    u.x = cx + (nx / nl) * R;
+    u.z = cz + (nz / nl) * R;
+  }
+
+  private thunder(u: Unit) {
+    const S = u.shownScale;
     const r = 20 * S;
-    play('zap');
-    this.shake = 1.4;
-    this.rings.spawn(this.mx, this.mz, r, '#7ff6ff', 0.7, 2);
-    this.rings.spawn(this.mx, this.mz, r * 0.6, '#ffffff', 0.5, 4);
-    this.flash(this.mx, this.height, this.mz, 3);
-    this.flashLight.color.set('#7ff6ff');
-    setTimeout(() => this.flashLight.color.set('#ffb050'), 400);
-    const from = new THREE.Vector3(this.mx, this.height * 1.05, this.mz);
+    this.snd('zap');
+    this.shakeAt(u.x, u.z, 1.4);
+    this.ring(u.x, u.z, r, '#7ff6ff', 0.7, 2);
+    this.ring(u.x, u.z, r * 0.6, '#ffffff', 0.5, 4);
+    this.flash(u.x, u.height, u.z, 3);
+    const from = new THREE.Vector3(u.x, u.height * 1.05, u.z);
     const targets: THREE.Vector3[] = [];
-    for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(this.mx, this.mz, b) < r) targets.push(new THREE.Vector3(b.x, b.h, b.z));
-    for (const t of this.tanks) if (t.alive && Math.hypot(t.x - this.mx, t.z - this.mz) < r) targets.push(new THREE.Vector3(t.x, 2, t.z));
-    for (const h of this.helis) if (!h.dead && Math.hypot(h.x - this.mx, h.z - this.mz) < r * 1.3) targets.push(new THREE.Vector3(h.x, h.y, h.z));
-    targets.sort(() => Math.random() - 0.5).slice(0, 12).forEach((t) => this.bolts.spawn(from, t));
+    for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(u.x, u.z, b) < r) targets.push(new THREE.Vector3(b.x, b.h, b.z));
+    for (const t of this.tanks) if (t.alive && Math.hypot(t.x - u.x, t.z - u.z) < r) targets.push(new THREE.Vector3(t.x, 2, t.z));
+    for (const h of this.helis) if (!h.dead && Math.hypot(h.x - u.x, h.z - u.z) < r * 1.3) targets.push(new THREE.Vector3(h.x, h.y, h.z));
+    for (const v of this.units) if (!v.monster && v.up && Math.hypot(v.x - u.x, v.z - u.z) < r * 1.3) targets.push(new THREE.Vector3(v.x, v.y + 1, v.z));
+    targets.sort(() => Math.random() - 0.5).slice(0, 12).forEach((t) => this.bolt(from, t));
+    this.sparkBurst(u);
+    this.areaHit(u, u.x, u.z, r, 260 * u.mdef!.power * Math.pow(S, 1.4), 999, true);
+    for (const h of this.helis) if (!h.dead && Math.hypot(h.x - u.x, h.z - u.z) < r * 1.3) this.killHeli(h, u);
+    if (this.netOn) this.fx.push(['z', u.id]);
+  }
+  private sparkBurst(u: Unit) {
+    const S = u.shownScale;
     for (let i = 0; i < 60; i++) {
       const a = Math.random() * Math.PI * 2;
-      this.fire.spawn({ x: this.mx, y: this.height * 0.6, z: this.mz, vx: Math.cos(a) * rand(20, 40), vy: rand(-3, 8), vz: Math.sin(a) * rand(20, 40), size: rand(0.4, 0.9) * S, life: rand(0.4, 0.8), color: pick(['#bff8ff', '#7ff6ff', '#ffffff']) });
+      this.fire.spawn({ x: u.x, y: u.height * 0.6, z: u.z, vx: Math.cos(a) * rand(20, 40), vy: rand(-3, 8), vz: Math.sin(a) * rand(20, 40), size: rand(0.4, 0.9) * S, life: rand(0.4, 0.8), color: pick(['#bff8ff', '#7ff6ff', '#ffffff']) });
     }
-    this.areaHit(this.mx, this.mz, r, 260 * this.def.power * Math.pow(S, 1.4), 999, true);
-    for (const h of this.helis) if (!h.dead && Math.hypot(h.x - this.mx, h.z - this.mz) < r * 1.3) this.killHeli(h);
   }
 
+  /** Moves a monster's legs and arms to match what it is doing (on every screen). */
+  private poseMonster(u: Unit, dt: number) {
+    const mdl = u.mm!;
+    if (this.mirror) u.shownScale += (u.scale - u.shownScale) * Math.min(1, dt * 2.5);
+    const S = u.shownScale;
+    // walking: worked out from how far it moved, so a friend's screen walks the same way
+    const moved = Math.hypot(u.x - u.px, u.z - u.pz);
+    u.px = u.x; u.pz = u.z;
+    const mv = clamp(moved / Math.max(dt, 0.001) / (5 + S * 2.5), 0, 1);
+    u.moving += ((mv > 0.15 ? 1 : 0) - u.moving) * Math.min(1, dt * 8);
+    if (mv > 0.15 && u.up) {
+      const before = Math.floor(u.walk / Math.PI);
+      u.walk += dt * (5 + 2 / S) * mv * u.mdef!.speed;
+      if (Math.floor(u.walk / Math.PI) !== before) {
+        // footstep
+        const v = this.viewPos();
+        const near = clamp(1.15 - Math.hypot(u.x - v.x, u.z - v.z) / 140, 0, 1);
+        this.shake = Math.max(this.shake, 0.12 * S * near);
+        if (S > 1.6 && near > 0.5) play('stomp');
+        const side = Math.floor(u.walk / Math.PI) % 2 ? 1 : -1;
+        const ox = Math.cos(u.face) * side * 1.2 * S, oz = -Math.sin(u.face) * side * 1.2 * S;
+        for (let i = 0; i < 3; i++) this.dust.spawn({ x: u.x + ox, y: 0.3, z: u.z + oz, vx: rand(-3, 3), vy: rand(0.5, 2), vz: rand(-3, 3), size: 0.7 * S, life: 0.9 });
+      }
+    }
+    // knocked out: falls over, then gets back up
+    u.downAnim += ((u.up ? 0 : 1) - u.downAnim) * Math.min(1, dt * (u.up ? 3 : 5));
+    mdl.root.position.set(u.x, u.y, u.z);
+    mdl.root.rotation.set(0, u.face, 0);
+    mdl.root.rotateX(-u.downAnim * 1.45);
+    const sq = u.stompT > 0 ? Math.sin((1 - u.stompT / 0.45) * Math.PI) : 0;
+    mdl.root.scale.set(S * (1 + sq * 0.08), S * (1 - sq * 0.1), S * (1 + sq * 0.08));
+    const sw = Math.sin(u.walk) * 0.7 * u.moving;
+    mdl.legL.rotation.x = sw - (u.stompT > 0 ? sq * 1.1 : 0);
+    mdl.legR.rotation.x = -sw;
+    const punchCurve = u.punchT > 0 ? Math.sin((1 - u.punchT / 0.32) * Math.PI) : 0;
+    const special = u.fireT > 0 || u.slamT >= 0;
+    mdl.armL.rotation.x = -sw * 0.8 - (u.punchArm === 0 ? punchCurve * 1.9 : 0) - (special ? 2.6 : 0);
+    mdl.armR.rotation.x = sw * 0.8 - (u.punchArm === 1 ? punchCurve * 1.9 : 0) - (special ? 2.6 : 0);
+    mdl.armL.rotation.z = -0.15 - (u.roarT > 0 ? 0.8 : 0);
+    mdl.armR.rotation.z = 0.15 + (u.roarT > 0 ? 0.8 : 0);
+    if (this.mirror) u.roarT -= dt;
+    mdl.head.rotation.x = u.roarT > 0 ? -0.45 : Math.sin(this.time * 2) * 0.05 + (u.fireT > 0 ? 0.15 : 0);
+    if (mdl.tail) mdl.tail.rotation.y = Math.sin(this.time * 2.2 + u.walk) * 0.35;
+    const blink = u.safeT > 0 && Math.sin(this.time * 25) > 0;
+    const red = u.hurtT > 0 ? 0.6 : u.rage >= 100 ? 0.07 + Math.sin(this.time * 8) * 0.05 : 0;
+    for (const m of mdl.mats) m.emissive.setRGB(blink ? 0.5 : red, blink ? 0.5 : u.rage >= 100 && u.hurtT <= 0 ? red * 0.5 : 0, blink ? 0.5 : 0);
+    if (!u.up) return;
+    // fire breath
+    if (u.fireT > 0) {
+      const headY = u.height * 0.85;
+      const fwdX = Math.sin(u.face), fwdZ = Math.cos(u.face);
+      for (let i = 0; i < 6; i++) {
+        const sp2 = rand(20, 34) * Math.sqrt(S);
+        const spread = rand(-0.28, 0.28);
+        const dx = Math.sin(u.face + spread), dz = Math.cos(u.face + spread);
+        this.fire.spawn({ x: u.x + fwdX * 1.8 * S, y: headY, z: u.z + fwdZ * 1.8 * S, vx: dx * sp2, vy: rand(-6, 0) * Math.sqrt(S), vz: dz * sp2, size: rand(0.8, 1.6) * S * 0.8, life: rand(0.5, 0.75), color: pick(['#fff0a0', '#ffb030', '#ff6020']) });
+      }
+    }
+    // a glow when the special is ready
+    if (u.rage >= 100 && Math.random() < 0.3) {
+      this.fire.spawn({ x: u.x + rand(-1.5, 1.5) * S, y: rand(1, u.height), z: u.z + rand(-1.5, 1.5) * S, vy: 4, size: 0.4 * S, life: 0.6, color: '#ffd23a' });
+    }
+  }
+
+  // ---------- army vehicles played by people (or bots) ----------
+  private logicVehicle(u: Unit, dt: number, inp: Input) {
+    const def = u.vdef!;
+    u.punchCd -= dt; u.stompCd -= dt; u.boostT -= dt;
+    u.rage = Math.min(100, u.rage + dt * 2.5);
+    if (inp.stomp && u.stompCd <= 0) {
+      u.boostT = 1.5;
+      u.stompCd = 4;
+      this.snd('missile', u.id);
+    }
+    const boost = u.boostT > 0 ? 1.8 : 1;
+    const len = Math.min(1, Math.hypot(inp.mx, inp.mz));
+    if (def.id === 'jet') {
+      // a jet never stops: the stick steers it
+      let turn = 0;
+      if (len > 0.2) turn = clamp(angDiff(Math.atan2(inp.mx, inp.mz), u.face) * 3, -1.8, 1.8);
+      if (Math.hypot(u.x, u.z) > LIMIT + 60) turn = clamp(angDiff(Math.atan2(-u.x, -u.z), u.face) * 3, -1.8, 1.8);
+      u.face += turn * dt;
+      u.bank += (-turn * 0.4 - u.bank) * Math.min(1, dt * 4);
+      const sp = 40 * boost;
+      u.x += Math.sin(u.face) * sp * dt;
+      u.z += Math.cos(u.face) * sp * dt;
+      u.y += (JET_Y - u.y) * Math.min(1, dt);
+    } else if (def.id === 'heli') {
+      const sp = 22 * boost;
+      if (len > 0.1) {
+        u.face += angDiff(Math.atan2(inp.mx, inp.mz), u.face) * Math.min(1, dt * 5);
+        u.x += inp.mx * sp * dt;
+        u.z += inp.mz * sp * dt;
+      }
+      u.bank += (len * 0.25 - u.bank) * Math.min(1, dt * 4);
+      // fly over the buildings, and lower down over the streets
+      let want = HELI_Y;
+      for (const b of this.buildings) if (b.alive && b.h + 5 > want && boxDist(u.x, u.z, b) < 7) want = b.h + 5;
+      u.y += (want - u.y) * Math.min(1, dt * 2);
+      u.x = clamp(u.x, -LIMIT - 30, LIMIT + 30);
+      u.z = clamp(u.z, -LIMIT - 30, LIMIT + 30);
+    } else {
+      const sp = 15 * boost;
+      if (len > 0.1) {
+        const d = angDiff(Math.atan2(inp.mx, inp.mz), u.face);
+        u.face += clamp(d, -3.2 * dt, 3.2 * dt);
+        const go = Math.max(0, Math.cos(d)) * len;
+        u.x += Math.sin(u.face) * sp * go * dt;
+        u.z += Math.cos(u.face) * sp * go * dt;
+      }
+      u.x = clamp(u.x, -LIMIT, LIMIT);
+      u.z = clamp(u.z, -LIMIT, LIMIT);
+      for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(u.x, u.z, b) < u.radius) this.pushOut(u, b, u.radius);
+      for (const p of this.props) if (p.alive && Math.hypot(p.x - u.x, p.z - u.z) < 2.4) this.crushProp(p, null);
+    }
+    const tgt = this.nearestMonster(u.x, u.z, def.id === 'tank' ? 110 : 140);
+    if (def.id === 'tank') {
+      const want = tgt ? angDiff(Math.atan2(tgt.x - u.x, tgt.z - u.z), u.face) : 0;
+      u.tur += angDiff(want, u.tur) * Math.min(1, dt * 8);
+    }
+    if (inp.punch && u.punchCd <= 0) {
+      u.punchCd = def.id === 'tank' ? 0.9 : def.id === 'heli' ? 0.75 : 0.35;
+      this.fireVehicle(u, tgt, false);
+    }
+    if (inp.special && u.rage >= 100) {
+      u.rage = 0;
+      u.volley = def.id === 'tank' ? 6 : def.id === 'heli' ? 8 : 12;
+      u.volleyT = 0;
+      this.snd('alarm', u.id);
+    }
+    if (u.volley > 0) {
+      u.volleyT -= dt;
+      if (u.volleyT <= 0) {
+        u.volleyT = def.id === 'tank' ? 0.22 : def.id === 'heli' ? 0.1 : 0.09;
+        u.volley--;
+        this.fireVehicle(u, tgt, true);
+      }
+    }
+  }
+
+  private fireVehicle(u: Unit, tgt: Unit | null, spread: boolean) {
+    const def = u.vdef!;
+    const dmg = (def.id === 'tank' ? 18 : def.id === 'heli' ? 15 : 28) * def.power;
+    const j = spread ? 4 : 0;
+    if (def.id === 'tank') {
+      const a = u.face + u.tur;
+      const from = new THREE.Vector3(u.x + Math.sin(a) * 3.6, 2.5, u.z + Math.cos(a) * 3.6);
+      let to: THREE.Vector3;
+      if (tgt) to = new THREE.Vector3(tgt.x + rand(-j, j), tgt.y + tgt.height * 0.55, tgt.z + rand(-j, j));
+      else to = new THREE.Vector3(u.x + Math.sin(a) * 50, 0, u.z + Math.cos(a) * 50);
+      const flight = clamp(from.distanceTo(to) / 55, 0.45, 1.5);
+      this.fireShot('shell', from, this.lob(from, to, flight), dmg, u);
+      this.snd('shoot');
+      this.fire.spawn({ x: from.x, y: 2.5, z: from.z, size: 1.2, life: 0.2, color: '#fff0a0' });
+      if (this.netOn) this.fx.push(['m', r1(from.x), r1(from.z)]);
+    } else if (def.id === 'heli') {
+      const from = new THREE.Vector3(u.x, u.y - 1, u.z);
+      const dir = tgt
+        ? new THREE.Vector3(tgt.x - from.x + rand(-j, j), tgt.y + tgt.height * 0.55 - from.y, tgt.z - from.z + rand(-j, j)).normalize()
+        : new THREE.Vector3(Math.sin(u.face), -0.3, Math.cos(u.face)).normalize();
+      this.fireShot('missile', from, dir.multiplyScalar(42), dmg, u, tgt);
+      this.snd('missile');
+    } else {
+      const from = new THREE.Vector3(u.x + rand(-j, j) * 0.5, u.y - 1, u.z + rand(-j, j) * 0.5);
+      const sp = 40 * (u.boostT > 0 ? 1.8 : 1);
+      this.fireShot('bomb', from, new THREE.Vector3(Math.sin(u.face) * sp * 0.25, -18, Math.cos(u.face) * sp * 0.25), dmg, u);
+      this.snd('shoot');
+    }
+  }
+
+  private poseVehicle(u: Unit, dt: number) {
+    const vm = u.vm!;
+    vm.root.visible = u.up;
+    vm.root.position.set(u.x, u.y + (u.role === 'heli' ? Math.sin(this.time * 2 + u.id) * 0.4 : 0), u.z);
+    vm.root.rotation.set(0, u.face, 0);
+    if (u.role === 'jet') vm.root.rotateZ(u.bank);
+    else if (u.role === 'heli') vm.root.rotateX(u.bank);
+    if (vm.turret) vm.turret.rotation.y = u.tur;
+    if (vm.rotor) vm.rotor.rotation.y += dt * 30;
+    const blink = u.safeT > 0 && Math.sin(this.time * 25) > 0;
+    for (const m of vm.mats) if (m.emissiveIntensity !== 0.35) m.emissive.setRGB(u.hurtT > 0 ? 0.7 : blink ? 0.4 : 0, blink ? 0.4 : 0, blink ? 0.4 : 0);
+    if (u.up && u.boostT > 0 && Math.random() < 0.7) {
+      this.fire.spawn({ x: u.x - Math.sin(u.face) * 3, y: u.y + 1, z: u.z - Math.cos(u.face) * 3, vy: 1, size: 0.8, life: 0.3, color: '#9ff4ff' });
+    }
+    if (u.up && u.hp < u.maxHp * 0.35 && Math.random() < 0.3) this.dust.spawn({ x: u.x, y: u.y + 2, z: u.z, vy: 3, size: 1, life: 1, color: '#333' });
+  }
+
+  // ---------- bots ----------
+  private botInput(u: Unit, dt: number): Input {
+    return u.monster ? this.botMonster(u, dt) : this.botVehicle(u);
+  }
+
+  private botMonster(u: Unit, dt: number): Input {
+    const S = u.shownScale;
+    u.botT -= dt;
+    if (u.goal?.b && (!u.goal.b.alive || u.goal.b.fall >= 0)) u.goal = null;
+    if (u.botT <= 0 || !u.goal) {
+      u.botT = rand(0.6, 1.2);
+      u.goal = null;
+      if (u.hp < u.maxHp * 0.4 && this.foods.length) {
+        const f = this.foods.reduce((a, b) => (Math.hypot(b.x - u.x, b.z - u.z) < Math.hypot(a.x - u.x, a.z - u.z) ? b : a));
+        u.goal = { x: f.x, z: f.z, b: null };
+      }
+      if (!u.goal) {
+        let best: Unit | null = null, bd = 26 + S * 4;
+        for (const v of this.units) {
+          if (v.monster || !v.up || v.y > u.height * 1.4 + 8) continue;
+          const d = Math.hypot(v.x - u.x, v.z - u.z);
+          if (d < bd) { bd = d; best = v; }
+        }
+        if (best) u.goal = { x: best.x, z: best.z, b: null };
+      }
+      if (!u.goal) {
+        let best: Building | null = null, bd = Infinity;
+        for (const b of this.buildings) {
+          if (!b.alive || b.fall >= 0) continue;
+          const d = boxDist(u.x, u.z, b) - Math.min(b.h, 40) * 0.25 + Math.random() * 12;
+          if (d < bd) { bd = d; best = b; }
+        }
+        if (best) u.goal = { x: best.x, z: best.z, b: best };
+      }
+    }
+    const g = u.goal;
+    if (!g) return NO_INPUT;
+    const reach = u.radius + 2.8 * S;
+    const d = g.b ? boxDist(u.x, u.z, g.b) : Math.hypot(g.x - u.x, g.z - u.z) - 2;
+    const dx = g.x - u.x, dz = g.z - u.z, dl = Math.hypot(dx, dz) || 1;
+    const close = d < reach;
+    const armyNear = this.tanks.some((t) => t.alive && Math.hypot(t.x - u.x, t.z - u.z) < 6 * S)
+      || this.units.some((v) => v.role === 'tank' && v.up && Math.hypot(v.x - u.x, v.z - u.z) < 6 * S);
+    // when close, keep turning to face the target so punches land. Bots take their time, so people get the best bits.
+    const m = close ? 0.25 : 0.75;
+    u.punchWait -= dt;
+    const act = u.punchWait <= 0;
+    const punch = act && close && Math.abs(angDiff(Math.atan2(dx, dz), u.face)) < 0.8;
+    const stomp = act && (armyNear || (close && Math.random() < 0.05));
+    if (punch || stomp) u.punchWait = rand(0.8, 1.4);
+    return { mx: (dx / dl) * m, mz: (dz / dl) * m, punch, stomp, special: u.rage >= 100 && (close || armyNear) && Math.random() < 0.01 };
+  }
+
+  private botVehicle(u: Unit): Input {
+    const t = this.nearestMonster(u.x, u.z);
+    if (!t) return NO_INPUT;
+    const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1;
+    let mx = 0, mz = 0, punch = false;
+    if (u.role === 'tank') {
+      // drive along the roads, crossing to crossing, like the army's own tanks
+      if (d > 40) {
+        if (!u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) < 3) {
+          const sx = ROADS.reduce((a, r) => (Math.abs(r - u.x) < Math.abs(a - u.x) ? r : a), ROADS[0]);
+          const sz = ROADS.reduce((a, r) => (Math.abs(r - u.z) < Math.abs(a - u.z) ? r : a), ROADS[0]);
+          if (!u.goal && Math.hypot(sx - u.x, sz - u.z) > 3) u.goal = { x: sx, z: sz, b: null };
+          else {
+            let best = { x: sx, z: sz, b: null }, bd = Infinity;
+            for (const [ox, oz] of [[BLOCK, 0], [-BLOCK, 0], [0, BLOCK], [0, -BLOCK]]) {
+              const nx = sx + ox, nz = sz + oz;
+              if (Math.abs(nx) > HALF + 1 || Math.abs(nz) > HALF + 1) continue;
+              const nd = Math.hypot(nx - t.x, nz - t.z) + Math.random() * 8;
+              if (nd < bd) { bd = nd; best = { x: nx, z: nz, b: null }; }
+            }
+            u.goal = best;
+          }
+        }
+        const gx = u.goal.x - u.x, gz = u.goal.z - u.z, gl = Math.hypot(gx, gz) || 1;
+        mx = gx / gl; mz = gz / gl;
+      } else {
+        u.goal = null;
+        if (d < 18 + t.radius) { mx = -dx / d; mz = -dz / d; }
+      }
+      punch = d < 100;
+    } else if (u.role === 'heli') {
+      const a = Math.atan2(u.z - t.z, u.x - t.x) + 0.5;
+      const wx = t.x + Math.cos(a) * (34 + t.radius), wz = t.z + Math.sin(a) * (34 + t.radius);
+      const ex = wx - u.x, ez = wz - u.z, el = Math.hypot(ex, ez) || 1;
+      mx = ex / el * Math.min(1, el / 10); mz = ez / el * Math.min(1, el / 10);
+      punch = d < 80;
+    } else {
+      // fly at it and let go of the bombs just before passing over
+      if (d > 20) { mx = dx / d; mz = dz / d; }
+      const along = dx * Math.sin(u.face) + dz * Math.cos(u.face), across = Math.abs(dx * Math.cos(u.face) - dz * Math.sin(u.face));
+      punch = along > 2 && along < 26 && across < 6 + t.radius;
+    }
+    return { mx, mz, punch, stomp: d > 120 && Math.random() < 0.01, special: u.rage >= 100 && d < 60 };
+  }
+
+  // ---------- buildings, cars, the AI army, shots, the boss, donuts ----------
   private updateBuildings(dt: number) {
     for (const b of this.buildings) {
-      if (!b.alive) continue;
+      if (!b.alive) {
+        if (!this.mirror && b.downT > 0 && !this.over) {
+          b.downT -= dt;
+          if (b.downT <= 0) {
+            // only grow back when nobody is standing on it
+            if (this.units.some((u) => u.up && u.y < b.h && boxDist(u.x, u.z, b) < u.radius + 3)) b.downT = 3;
+            else this.rebuild(b);
+          }
+        }
+        continue;
+      }
       if (b.fall >= 0) {
         b.fall += dt;
         const T = b.house ? 0.5 : 1.3 + b.h / 60;
@@ -1097,9 +1742,8 @@ export class World {
         }
         if (f >= 1) {
           b.alive = false;
+          b.downT = rand(30, 45);
           this.scene.remove(b.mesh);
-          b.mesh.geometry.dispose();
-          b.side.dispose();
           // leave a pile of rubble
           const rub = new THREE.Mesh(this.rubbleGeo, this.rubbleMat);
           rub.scale.set(b.w * 0.95, rand(0.6, 1.2), b.d * 0.95);
@@ -1107,6 +1751,7 @@ export class World {
           rub.rotation.y = rand(-0.1, 0.1);
           rub.receiveShadow = true;
           this.scene.add(rub);
+          b.rubble.push(rub);
           for (let i = 0; i < 3; i++) {
             const c = new THREE.Mesh(this.rubbleGeo, this.rubbleMat);
             const s = rand(1, 2.5) * Math.min(1.5, b.w / 8);
@@ -1114,14 +1759,24 @@ export class World {
             c.position.set(b.x + rand(-0.35, 0.35) * b.w, s / 2 + 0.4, b.z + rand(-0.35, 0.35) * b.d);
             c.rotation.set(rand(0, 1), rand(0, 3), rand(0, 1));
             this.scene.add(c);
+            b.rubble.push(c);
           }
         }
         continue;
       }
+      if (b.rise < 1) {
+        b.rise = Math.min(1, b.rise + dt / 1.6);
+        const e = 1 - (1 - b.rise) * (1 - b.rise);
+        b.mesh.position.y = b.h / 2 - b.h * (1 - e);
+        if (Math.random() < 0.5) {
+          const a = Math.random() * Math.PI * 2;
+          this.dust.spawn({ x: b.x + Math.cos(a) * b.w * 0.55, y: rand(0, 2), z: b.z + Math.sin(a) * b.d * 0.55, vy: rand(1, 3), size: rand(1, 2), life: 1.2, color: '#c8c0b0' });
+        }
+      }
       if (b.flash > 0 || b.wob > 0) {
         b.flash -= dt;
         b.wob = Math.max(0, b.wob - dt);
-        const hurt = 1 - b.hp / b.maxHp;
+        const hurt = 1 - Math.max(0, b.hp) / b.maxHp;
         b.side.color.copy(b.base).multiplyScalar(1 - hurt * 0.45);
         if (b.flash > 0) b.side.color.lerp(new THREE.Color('#ffffff'), 0.6);
         b.mesh.position.x = b.x + Math.sin(this.time * 60) * b.wob * 0.4;
@@ -1131,12 +1786,23 @@ export class World {
   }
 
   private updateProps(dt: number) {
+    const mons = this.monsters();
     for (const p of this.props) {
-      if (!p.alive || !p.car) continue;
+      if (!p.alive) {
+        if (p.back > 0 && !this.over) {
+          p.back -= dt;
+          if (p.back <= 0) {
+            if (mons.some((m) => Math.hypot(m.x - p.hx, m.z - p.hz) < m.radius + 4)) p.back = 3;
+            else this.propBack(p);
+          }
+        }
+        continue;
+      }
+      if (!p.car) continue;
       const dx = p.tx - p.x, dz = p.tz - p.z;
       const d = Math.hypot(dx, dz);
-      // cars panic and speed up when the monster is close
-      const scared = Math.hypot(p.x - this.mx, p.z - this.mz) < 40 ? 1.8 : 1;
+      // cars panic and speed up when a monster is close
+      const scared = mons.some((m) => Math.hypot(p.x - m.x, p.z - m.z) < 40) ? 1.8 : 1;
       if (d < 0.5) { this.pickCarTarget(p); continue; }
       const st = Math.min(d, p.speed * scared * dt);
       p.x += (dx / d) * st;
@@ -1147,13 +1813,14 @@ export class World {
   }
 
   private updateArmy(dt: number) {
-    const S = this.shownScale;
-    const tgt = new THREE.Vector3(this.mx, this.my + this.height * 0.55, this.mz);
     const dmgMul = 1 + (this.alert - 1) * 0.18 + (this.city.id === 'neon' ? 0.2 : 0);
-    // tanks follow the roads toward the monster and shoot when close
+    // tanks follow the roads toward the nearest monster and shoot when close
     for (const t of this.tanks) {
       if (!t.alive) continue;
-      const dist = Math.hypot(this.mx - t.x, this.mz - t.z);
+      const m = this.nearestMonster(t.x, t.z);
+      if (!m) { t.mesh.position.set(t.x, 0, t.z); continue; }
+      const S = m.shownScale;
+      const dist = Math.hypot(m.x - t.x, m.z - t.z);
       const range = 34 + S * 6;
       if (dist > range) {
         const dx = t.tx - t.x, dz = t.tz - t.z;
@@ -1164,7 +1831,7 @@ export class World {
           for (const [ox, oz] of [[BLOCK, 0], [-BLOCK, 0], [0, BLOCK], [0, -BLOCK]]) {
             const nx = t.tx + ox, nz = t.tz + oz;
             if (Math.abs(nx) > HALF + 1 || Math.abs(nz) > HALF + 1) continue;
-            const nd = Math.hypot(nx - this.mx, nz - this.mz) + Math.random() * 6;
+            const nd = Math.hypot(nx - m.x, nz - m.z) + Math.random() * 6;
             if (nd < bd) { bd = nd; best = [nx, nz]; }
           }
           t.tx = best[0]; t.tz = best[1];
@@ -1174,7 +1841,7 @@ export class World {
           t.ang = Math.atan2(dx, dz);
         }
       }
-      t.tur = Math.atan2(this.mx - t.x, this.mz - t.z) - t.ang;
+      t.tur = Math.atan2(m.x - t.x, m.z - t.z) - t.ang;
       t.mesh.position.set(t.x, 0, t.z);
       t.mesh.rotation.y = t.ang;
       t.turret.rotation.y = t.tur;
@@ -1183,9 +1850,9 @@ export class World {
         t.cd = rand(2.2, 3.5);
         const from = new THREE.Vector3(t.x, 2.3, t.z);
         const flight = clamp(dist / 45, 0.5, 1.6);
-        const v = new THREE.Vector3((tgt.x - from.x) / flight, (tgt.y - from.y) / flight + 0.5 * 20 * flight, (tgt.z - from.z) / flight);
-        this.fireShot('shell', from, v, 3 * dmgMul);
-        play('shoot');
+        const tgt = new THREE.Vector3(m.x, m.y + m.height * 0.55, m.z);
+        this.fireShot('shell', from, this.lob(from, tgt, flight), 3 * dmgMul);
+        this.snd('shoot');
         this.fire.spawn({ x: from.x + Math.sin(t.ang + t.tur) * 3, y: 2.3, z: from.z + Math.cos(t.ang + t.tur) * 3, size: 1, life: 0.2, color: '#fff0a0' });
       }
     }
@@ -1195,36 +1862,40 @@ export class World {
       if (h.dead) {
         h.fallV += 25 * dt;
         h.y -= h.fallV * dt;
-        h.mesh.rotation.y += dt * 9;
+        h.ry += dt * 9;
+        h.mesh.rotation.y = h.ry;
         h.mesh.position.set(h.x, h.y, h.z);
         if (Math.random() < 0.6) this.dust.spawn({ x: h.x, y: h.y, z: h.z, size: 1.2, life: 1, color: '#333' });
         if (h.y <= 0.5) {
           h.alive = false;
           this.scene.remove(h.mesh);
           this.explode(h.x, 0.5, h.z, 2.2);
-          play('boom');
+          this.snd('boom');
           // crashes into whatever is below
-          for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(h.x, h.z, b) < 3) this.hitBuilding(b, 120, h.x, h.z);
+          for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(h.x, h.z, b) < 3) this.hitBuilding(b, 120, h.x, h.z, null);
         }
         continue;
       }
+      const m = this.nearestMonster(h.x, h.z);
+      if (!m) continue;
+      const S = m.shownScale;
       h.orbit += h.dir * dt * 0.35;
-      const want = { x: this.mx + Math.cos(h.orbit) * (h.rad + S * 4), z: this.mz + Math.sin(h.orbit) * (h.rad + S * 4) };
-      const wy = clamp(this.height * 0.8, 9, 40);
+      const want = { x: m.x + Math.cos(h.orbit) * (h.rad + S * 4), z: m.z + Math.sin(h.orbit) * (h.rad + S * 4) };
+      const wy = clamp(m.height * 0.8, 9, 40);
       h.x += (want.x - h.x) * Math.min(1, dt * 0.8);
       h.z += (want.z - h.z) * Math.min(1, dt * 0.8);
       h.y += (wy - h.y) * Math.min(1, dt);
+      h.ry = Math.atan2(m.x - h.x, m.z - h.z);
       h.mesh.position.set(h.x, h.y + Math.sin(this.time * 2 + h.orbit) * 0.5, h.z);
-      h.mesh.rotation.y = Math.atan2(this.mx - h.x, this.mz - h.z);
-      h.mesh.rotation.x = 0.15;
+      h.mesh.rotation.set(0.15, h.ry, 0);
       h.rotor.rotation.y += dt * 30;
       h.cd -= dt;
-      if (h.cd <= 0 && !this.over && Math.hypot(this.mx - h.x, this.mz - h.z) < 80) {
+      if (h.cd <= 0 && !this.over && Math.hypot(m.x - h.x, m.z - h.z) < 80) {
         h.cd = rand(2.8, 4.2);
         const from = new THREE.Vector3(h.x, h.y - 0.8, h.z);
-        const v = tgt.clone().sub(from).normalize().multiplyScalar(34);
-        this.fireShot('missile', from, v, 4 * dmgMul);
-        play('missile');
+        const v = new THREE.Vector3(m.x, m.y + m.height * 0.55, m.z).sub(from).normalize().multiplyScalar(34);
+        this.fireShot('missile', from, v, 4 * dmgMul, null, m);
+        this.snd('missile');
       }
     }
     // jets swoop over and drop bombs
@@ -1233,12 +1904,13 @@ export class World {
       j.x += j.vx * dt;
       j.z += j.vz * dt;
       j.mesh.position.set(j.x, j.y, j.z);
-      const d = Math.hypot(j.x - this.mx, j.z - this.mz);
+      const m = this.nearestMonster(j.x, j.z);
+      const d = m ? Math.hypot(j.x - m.x, j.z - m.z) : 999;
       if (j.bombs > 0 && d < 30 && Math.random() < dt * 12) {
         j.bombs--;
         this.fireShot('bomb', new THREE.Vector3(j.x, j.y - 1, j.z), new THREE.Vector3(j.vx * 0.3, -2, j.vz * 0.3), 6 * dmgMul);
       }
-      if (d > 260) { j.alive = false; this.scene.remove(j.mesh); }
+      if (Math.hypot(j.x, j.z) > 360) { j.alive = false; this.scene.remove(j.mesh); }
     }
     this.tanks = this.tanks.filter((t) => t.alive);
     this.helis = this.helis.filter((h) => h.alive);
@@ -1246,114 +1918,127 @@ export class World {
   }
 
   private updateShots(dt: number) {
-    const S = this.shownScale;
     for (const s of this.shots) {
       if (!s.alive) continue;
       s.life -= dt;
       if (s.kind !== 'missile') s.v.y -= 20 * dt;
       else {
-        // missiles turn a little toward the monster
-        const want = new THREE.Vector3(this.mx, this.my + this.height * 0.55, this.mz).sub(s.p).normalize().multiplyScalar(34);
-        s.v.lerp(want, Math.min(1, dt * 0.9));
+        // missiles turn a little toward their monster
+        const m = s.target?.up ? s.target : this.nearestMonster(s.p.x, s.p.z, 120);
+        if (m) {
+          const want = new THREE.Vector3(m.x, m.y + m.height * 0.55, m.z).sub(s.p).normalize().multiplyScalar(s.v.length());
+          s.v.lerp(want, Math.min(1, dt * (s.by ? 1.6 : 0.9)));
+        }
         if (Math.random() < 0.7) this.dust.spawn({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.5, life: 0.7, color: '#ddd' });
       }
       s.p.addScaledVector(s.v, dt);
       s.mesh.position.copy(s.p);
       if (s.kind === 'missile') s.mesh.lookAt(s.p.clone().add(s.v));
-      // did it hit the monster?
-      const dx = s.p.x - this.mx, dz = s.p.z - this.mz;
-      const inBody = Math.hypot(dx, dz) < this.radius * 1.3 && s.p.y > this.my && s.p.y < this.my + this.height * 1.05;
-      let hitGround = s.p.y <= 0.2;
-      // or a building in the way (the army hits its own city — points for you!)
+      // did it hit a monster?
+      let hitM: Unit | null = null;
+      for (const m of this.units) {
+        if (!m.monster || !m.up) continue;
+        if (Math.hypot(s.p.x - m.x, s.p.z - m.z) < m.radius * 1.3 && s.p.y > m.y && s.p.y < m.y + m.height * 1.05) { hitM = m; break; }
+      }
+      const hitGround = s.p.y <= 0.2;
+      // or a building in the way (the army hits its own city!)
       let hitB: Building | null = null;
-      if (!inBody && !hitGround) {
+      if (!hitM && !hitGround) {
         for (const b of this.buildings) {
           if (b.alive && b.fall < 0 && s.p.y < b.h && boxDist(s.p.x, s.p.z, b) < 0.3) { hitB = b; break; }
         }
       }
-      if (inBody || hitGround || hitB || s.life <= 0) {
+      if (hitM || hitGround || hitB || s.life <= 0) {
         s.alive = false;
         this.scene.remove(s.mesh);
         const big = s.kind === 'bomb';
         this.explode(s.p.x, Math.max(0.3, s.p.y), s.p.z, big ? 2 : 0.9);
-        if (inBody) {
-          this.hurt(s.dmg);
-        } else if (big && Math.hypot(dx, dz) < this.radius + 6 && this.my < 3) {
-          this.hurt(s.dmg * 0.7);
+        if (hitM) this.hurtMonster(hitM, s.dmg, s.by);
+        if (big) {
+          for (const m of this.units) {
+            if (m !== hitM && m.monster && m.up && Math.hypot(s.p.x - m.x, s.p.z - m.z) < m.radius + 6 && m.y < 3) this.hurtMonster(m, s.dmg * 0.7, s.by);
+          }
         }
-        if (hitB) this.hitBuilding(hitB, big ? 60 : 15, s.p.x, s.p.z);
+        if (hitB) this.hitBuilding(hitB, big ? 60 : 15, s.p.x, s.p.z, null);
         if (big || hitGround) {
-          play('boom');
-          for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(s.p.x, s.p.z, b) < (big ? 5 : 1.5)) this.hitBuilding(b, big ? 50 : 8, s.p.x, s.p.z);
-        } else play('punch');
-        hitGround = false;
+          this.snd('boom');
+          for (const b of this.buildings) if (b.alive && b.fall < 0 && boxDist(s.p.x, s.p.z, b) < (big ? 5 : 1.5)) this.hitBuilding(b, big ? 50 : 8, s.p.x, s.p.z, null);
+        } else this.snd('punch');
       }
     }
     this.shots = this.shots.filter((s) => s.alive);
-    void S;
   }
 
   private updateBoss(dt: number) {
     const b = this.boss;
     if (!b) return;
+    b.flash -= dt;
     if (b.state === 'dead') {
       b.deadT += dt;
       if (b.deadT < 2.5 && Math.random() < 0.4) {
         this.explode(b.x + rand(-5, 5), rand(5, 25), b.z + rand(-5, 5), 2);
-        play('boom');
+        this.snd('boom');
       }
-      b.mesh.rotation.x = Math.min(1.5, b.deadT * b.deadT * 0.25);
-      b.mesh.position.y = -Math.max(0, b.deadT - 2) * 6;
       if (b.deadT > 2.4 && b.deadT - dt <= 2.4) {
-        this.shake = 2.5;
-        play('slam');
-        this.rings.spawn(b.x, b.z, 40, '#ffb050', 1);
+        this.shakeAt(b.x, b.z, 2.5);
+        this.snd('slam');
+        this.ring(b.x, b.z, 40, '#ffb050', 1);
       }
-      if (b.deadT > 5 && b.mesh.parent) this.scene.remove(b.mesh);
       return;
     }
-    const dx = this.mx - b.x, dz = this.mz - b.z;
-    const dist = Math.hypot(dx, dz);
+    const m = this.nearestMonster(b.x, b.z);
+    if (!m) return;
+    const dx = m.x - b.x, dz = m.z - b.z;
+    const dist = Math.hypot(dx, dz) || 1;
     b.ang = Math.atan2(dx, dz);
-    b.flash -= dt;
     b.cd -= dt;
     b.t += dt;
-    const near = dist < 12 + this.radius;
+    const near = dist < 12 + m.radius;
     if (b.state === 'walk') {
       if (!near) {
         b.x += (dx / dist) * 7 * dt;
         b.z += (dz / dist) * 7 * dt;
         b.walk += dt * 3;
         // it tramples whatever is in its way too
-        for (const bd of this.buildings) if (bd.alive && bd.fall < 0 && boxDist(b.x, b.z, bd) < 3.5) this.hitBuilding(bd, 200 * dt, b.x, b.z);
-        if (Math.floor(b.walk / Math.PI) !== Math.floor((b.walk - dt * 3) / Math.PI)) { this.shake = Math.max(this.shake, 0.3); play('stomp'); }
+        for (const bd of this.buildings) if (bd.alive && bd.fall < 0 && boxDist(b.x, b.z, bd) < 3.5) this.hitBuilding(bd, 200 * dt, b.x, b.z, null);
+        if (Math.floor(b.walk / Math.PI) !== Math.floor((b.walk - dt * 3) / Math.PI)) { this.shakeAt(b.x, b.z, 0.3); this.snd('stomp'); }
       }
       if (b.cd <= 0) {
-        if (near) { b.state = 'punch'; b.t = 0; play('warn'); }
-        else if (dist < 110) { b.state = 'aim'; b.t = 0; b.aim.set(this.mx, this.height * 0.5, this.mz); play('warn'); }
+        if (near) { b.state = 'punch'; b.t = 0; this.snd('warn'); }
+        else if (dist < 110) { b.state = 'aim'; b.t = 0; b.aim.set(m.x, m.height * 0.5, m.z); this.snd('warn'); }
       }
     } else if (b.state === 'aim') {
       // a thin red line shows where the laser will hit, so you can dodge
-      b.aim.lerp(new THREE.Vector3(this.mx, this.height * 0.5, this.mz), Math.min(1, dt * 2.5));
-      if (b.t > 1.3) { b.state = 'fire'; b.t = 0; play('laser'); }
+      b.aim.lerp(new THREE.Vector3(m.x, m.height * 0.5, m.z), Math.min(1, dt * 2.5));
+      if (b.t > 1.3) { b.state = 'fire'; b.t = 0; this.snd('laser'); }
     } else if (b.state === 'fire') {
-      if (Math.hypot(b.aim.x - this.mx, b.aim.z - this.mz) < this.radius + 2.5) this.hurt(14 * dt * 2.2);
-      for (const bd of this.buildings) if (bd.alive && bd.fall < 0 && boxDist(b.aim.x, b.aim.z, bd) < 3) this.hitBuilding(bd, 150 * dt, b.aim.x, b.aim.z);
-      if (Math.random() < 0.6) this.fire.spawn({ x: b.aim.x + rand(-1, 1), y: rand(0.5, 3), z: b.aim.z + rand(-1, 1), vy: 6, size: 1.4, life: 0.5, color: '#ff4050' });
+      for (const u of this.units) if (u.monster && u.up && Math.hypot(b.aim.x - u.x, b.aim.z - u.z) < u.radius + 2.5) this.hurtMonster(u, 14 * MONSTER_HP * dt * 2.2, null);
+      for (const bd of this.buildings) if (bd.alive && bd.fall < 0 && boxDist(b.aim.x, b.aim.z, bd) < 3) this.hitBuilding(bd, 150 * dt, b.aim.x, b.aim.z, null);
       if (b.t > 0.8) { b.state = 'walk'; b.cd = rand(3, 5); }
     } else if (b.state === 'punch') {
       if (b.t > 0.55 && b.t - dt <= 0.55) {
-        play('punch');
-        this.shake = Math.max(this.shake, 0.6);
-        if (dist < 15 + this.radius) {
-          this.hurt(12);
+        this.snd('punch');
+        this.shakeAt(b.x, b.z, 0.6);
+        if (dist < 15 + m.radius) {
+          this.hurtMonster(m, 12 * MONSTER_HP, null);
           // knocked back
-          this.mx += (dx / dist) * 6;
-          this.mz += (dz / dist) * 6;
+          m.x += (dx / dist) * 6;
+          m.z += (dz / dist) * 6;
         }
       }
       if (b.t > 1) { b.state = 'walk'; b.cd = rand(1.5, 2.5); }
     }
+  }
+
+  private poseBoss(b: Boss) {
+    if (b.state === 'dead') {
+      b.beam.visible = false;
+      b.mesh.rotation.x = Math.min(1.5, b.deadT * b.deadT * 0.25);
+      b.mesh.position.y = -Math.max(0, b.deadT - 2) * 6;
+      if (b.deadT > 5 && b.mesh.parent) this.scene.remove(b.mesh);
+      return;
+    }
+    if (b.state === 'fire' && Math.random() < 0.6) this.fire.spawn({ x: b.aim.x + rand(-1, 1), y: rand(0.5, 3), z: b.aim.z + rand(-1, 1), vy: 6, size: 1.4, life: 0.5, color: '#ff4050' });
     b.mesh.position.set(b.x, 0, b.z);
     b.mesh.rotation.y = b.ang;
     const sw = Math.sin(b.walk) * 0.5;
@@ -1387,13 +2072,14 @@ export class World {
       f.t += dt;
       f.mesh.position.y = 2 + Math.sin(f.t * 3) * 0.5;
       f.mesh.rotation.y += dt * 2;
-      if (Math.hypot(f.x - this.mx, f.z - this.mz) < this.radius + 2.5) {
+      const eater = this.units.find((u) => u.monster && u.up && Math.hypot(f.x - u.x, f.z - u.z) < u.radius + 2.5);
+      if (eater) {
         f.alive = false;
         this.scene.remove(f.mesh);
-        const heal = Math.round(this.maxHp * 0.25);
-        this.hp = Math.min(this.maxHp, this.hp + heal);
-        play('eat');
-        this.ev({ k: 'pop', x: f.x, y: 4, z: f.z, text: `🍩 +${heal} HP`, color: '#7aff8a' });
+        const heal = Math.round(eater.maxHp * 0.25);
+        eater.hp = Math.min(eater.maxHp, eater.hp + heal);
+        this.snd('eat', eater.id);
+        this.emit({ k: 'pop', x: f.x, y: 4, z: f.z, text: `🍩 +${heal} HP`, color: '#7aff8a', who: eater.id });
       } else if (f.t > 25) {
         f.alive = false;
         this.scene.remove(f.mesh);
@@ -1402,15 +2088,27 @@ export class World {
     this.foods = this.foods.filter((f) => f.alive);
   }
 
-  private updateCamera(dt: number, inp: Input) {
-    this.camYaw += inp.turn * dt * 2.2;
-    const S = this.shownScale;
-    const H = 8 * S;
-    const D = 22 + H * 1.5 + (this.slamT >= 0 ? 10 : 0);
-    const pitch = 0.52 + this.level * 0.04;
-    // look a little past the monster so it does not block the view as it grows
-    const ahead = H * 0.45;
-    const tx = this.mx - Math.sin(this.camYaw) * ahead, ty = H * 0.55 + this.my * 0.5, tz = this.mz - Math.cos(this.camYaw) * ahead;
+  private updateCamera(dt: number, turn: number) {
+    const me = this.me;
+    this.camYaw += turn * dt * 2.2;
+    let tx = 0, ty = 10, tz = 0, D = 40, pitch = 0.6;
+    if (me && me.monster) {
+      const S = me.shownScale;
+      const H = 8 * S;
+      D = 22 + H * 1.5 + (me.slamT >= 0 ? 10 : 0) + me.downAnim * 6;
+      pitch = 0.52 + me.level * 0.04;
+      // look a little past the monster so it does not block the view as it grows
+      const ahead = H * 0.45;
+      tx = me.x - Math.sin(this.camYaw) * ahead; ty = H * 0.55 + me.y * 0.5; tz = me.z - Math.cos(this.camYaw) * ahead;
+    } else if (me) {
+      if (me.role === 'jet' && me.up) this.camYaw += angDiff(me.face + Math.PI, this.camYaw) * Math.min(1, dt * 2.5);
+      const ahead = me.role === 'tank' ? 4 : 8;
+      tx = me.x - Math.sin(this.camYaw) * ahead; tz = me.z - Math.cos(this.camYaw) * ahead;
+      if (me.role === 'tank') { ty = 3; D = 26; pitch = 0.42; }
+      else if (me.role === 'heli') { ty = me.y - 4; D = 26; pitch = 0.4; }
+      else { ty = me.y - 6; D = 30; pitch = 0.28; }
+      if (!me.up) { D += 14; pitch += 0.2; }
+    }
     const cx = tx + Math.sin(this.camYaw) * Math.cos(pitch) * D;
     const cy = ty + Math.sin(pitch) * D;
     const cz = tz + Math.cos(this.camYaw) * Math.cos(pitch) * D;
@@ -1418,11 +2116,188 @@ export class World {
     const k = Math.min(this.shake, 2.5);
     this.camera.position.set(cx + rand(-1, 1) * k, cy + rand(-1, 1) * k, cz + rand(-1, 1) * k);
     this.camera.lookAt(tx, ty, tz);
-    // keep the shadow box around the monster
-    this.sun.position.set(tx + 60, 120, tz + 40);
-    this.sun.target.position.set(tx, 0, tz);
+    // keep the shadow box around the player
+    const gx = me ? me.x : tx, gz = me ? me.z : tz;
+    this.sun.position.set(gx + 60, 120, gz + 40);
+    this.sun.target.position.set(gx, 0, gz);
     this.fill.position.copy(this.camera.position);
-    this.fill.target.position.set(this.mx, H * 0.5, this.mz);
+    this.fill.target.position.set(tx, ty, tz);
+  }
+
+  // ---------- network: the host packs, the friends unpack ----------
+  takeSnap(): Snap {
+    for (const [i, [fx, fz]] of this.hitQueue) this.fx.push(['h', i, r1(this.buildings[i].hp), fx, fz]);
+    this.hitQueue.clear();
+    const fx = this.fx;
+    this.fx = [];
+    const b = this.boss;
+    return {
+      g: [r1(this.time), this.smashed, this.alert, this.over ? 1 : 0, this.winner === 'monster' ? 1 : this.winner === 'army' ? 2 : 0],
+      u: this.units.map((u) => [u.id, r1(u.x), r1(u.y), r1(u.z), r2(u.face), Math.ceil(u.hp), u.maxHp, Math.floor(u.rage), u.level, r1(u.downT), u.score,
+        r2(u.punchT), r2(u.stompT), r2(u.fireT), u.slamT >= 0 ? 1 : 0, r2(u.roarT), u.hurtT > 0 ? 1 : 0, u.punchArm, r2(u.tur), u.combo, u.boostT > 0 ? 1 : 0, r2(u.bank), u.safeT > 0 ? 1 : 0, u.kos, u.outs]),
+      a: this.tanks.map((t) => [t.id, r1(t.x), r1(t.z), r2(t.ang), r2(t.tur)]),
+      h: this.helis.map((h) => [h.id, r1(h.x), r1(h.y), r1(h.z), r2(h.ry), h.dead ? 1 : 0]),
+      j: this.jets.map((j) => [j.id, r1(j.x), r1(j.y), r1(j.z), r1(j.vx), r1(j.vz)]),
+      s: this.shots.map((s) => [s.id, s.kind === 'shell' ? 0 : s.kind === 'missile' ? 1 : 2, r1(s.p.x), r1(s.p.y), r1(s.p.z), r1(s.v.x), r1(s.v.y), r1(s.v.z)]),
+      f: this.foods.map((f) => [f.id, r1(f.x), r1(f.z)]),
+      c: this.props.flatMap((p, i) => (p.alive && p.car ? [[i, r1(p.x), r1(p.z), r2(p.mesh.rotation.y)]] : [])),
+      b: b ? [r1(b.x), r1(b.z), r2(b.ang), Math.ceil(b.hp), b.max, BOSS_STATES.indexOf(b.state), r2(b.t), r1(b.aim.x), r1(b.aim.y), r1(b.aim.z), r2(b.walk), r2(b.deadT), b.flash > 0 ? 1 : 0] : null,
+      fx,
+    };
+  }
+
+  private snapT = 0;
+  applySnap(s: Snap) {
+    this.snapT = 0;
+    const [time, smashed, alert, over, win] = s.g;
+    this.time = time;
+    this.smashed = smashed;
+    this.alert = alert;
+    this.over = over === 1;
+    this.winner = win === 1 ? 'monster' : win === 2 ? 'army' : null;
+    for (const a of s.u) {
+      const u = this.units.find((x) => x.id === a[0]);
+      if (!u) continue;
+      const jump = Math.hypot(a[1] - u.tx, a[3] - u.tz) > 30;
+      u.tx = a[1]; u.ty = a[2]; u.tz = a[3]; u.tface = a[4];
+      if (jump) { u.x = u.px = u.tx; u.z = u.pz = u.tz; u.y = u.ty; u.face = u.tface; }
+      u.hp = a[5]; u.maxHp = a[6]; u.rage = a[7];
+      if (a[8] !== u.level) { u.level = a[8]; u.scale = SCALES[u.level]; }
+      u.downT = a[9]; u.score = a[10]; u.punchT = a[11]; u.stompT = a[12]; u.fireT = a[13]; u.slamT = a[14] ? 0 : -1;
+      if (a[15] > u.roarT) u.roarT = a[15];
+      u.hurtT = a[16] ? 0.1 : 0; u.punchArm = a[17]; u.tur = a[18]; u.combo = a[19]; u.boostT = a[20] ? 0.1 : 0; u.bank = a[21];
+      u.safeT = a[22] ? 0.1 : 0; u.kos = a[23]; u.outs = a[24];
+    }
+    // the AI army, shots and donuts: make, move or remove to match the host
+    this.syncList(this.tanks, s.a, (a) => {
+      const { mesh, turret } = this.makeTank(a[1], a[2]);
+      return { id: a[0], x: a[1], z: a[2], tx: 0, tz: 0, ang: a[3], tur: a[4], cd: 0, mesh, turret, alive: true };
+    }, (t, a) => { t.x = a[1]; t.z = a[2]; t.ang = a[3]; t.tur = a[4]; }, (t) => this.scene.remove(t.mesh));
+    this.syncList(this.helis, s.h, (a) => {
+      const { mesh, rotor } = this.makeHeli();
+      return { id: a[0], x: a[1], y: a[2], z: a[3], orbit: 0, dir: 1, rad: 0, cd: 0, mesh, rotor, alive: true, fallV: 0, dead: !!a[5], ry: a[4] };
+    }, (h, a) => { h.x = a[1]; h.y = a[2]; h.z = a[3]; h.ry = a[4]; h.dead = !!a[5]; }, (h) => this.scene.remove(h.mesh));
+    this.syncList(this.jets, s.j, (a) => {
+      const mesh = this.makeJet();
+      return { id: a[0], x: a[1], y: a[2], z: a[3], vx: a[4], vz: a[5], bombs: 0, mesh, alive: true };
+    }, (j, a) => { j.x = a[1]; j.y = a[2]; j.z = a[3]; j.vx = a[4]; j.vz = a[5]; }, (j) => this.scene.remove(j.mesh));
+    this.syncList(this.shots, s.s, (a) => {
+      const kind = (['shell', 'missile', 'bomb'] as const)[a[1]];
+      return { id: a[0], kind, p: new THREE.Vector3(a[2], a[3], a[4]), v: new THREE.Vector3(a[5], a[6], a[7]), mesh: this.makeShot(kind), alive: true, dmg: 0, life: 8, by: null, target: null };
+    }, (sh, a) => { sh.p.set(a[2], a[3], a[4]); sh.v.set(a[5], a[6], a[7]); }, (sh) => this.scene.remove(sh.mesh));
+    this.syncList(this.foods, s.f, (a) => ({ id: a[0], x: a[1], z: a[2], mesh: this.makeFood(a[1], a[2]), alive: true, t: 0 }), () => {}, (f) => this.scene.remove(f.mesh));
+    for (const c of s.c) {
+      const p = this.props[c[0]];
+      if (!p || !p.alive) continue;
+      p.tx = c[1]; p.tz = c[2];
+      if (Math.hypot(p.x - p.tx, p.z - p.tz) > 12) { p.x = p.tx; p.z = p.tz; }
+      p.mesh.rotation.y = c[3];
+    }
+    if (s.b) {
+      const b = s.b;
+      if (!this.boss) { this.boss = this.makeBoss(b[0], b[1]); this.bossSpawned = true; }
+      const bo = this.boss;
+      bo.x = b[0]; bo.z = b[1]; bo.ang = b[2]; bo.hp = b[3]; bo.max = b[4]; bo.state = BOSS_STATES[b[5]]; bo.t = b[6];
+      bo.aim.set(b[7], b[8], b[9]); bo.walk = b[10]; bo.deadT = b[11]; bo.flash = b[12] ? 0.1 : 0;
+    }
+    for (const f of s.fx) this.applyFx(f);
+  }
+
+  private syncList<T extends { id: number; mesh: THREE.Object3D }>(list: T[], data: number[][], make: (a: number[]) => T, set: (t: T, a: number[]) => void, drop: (t: T) => void) {
+    const byId = new Map(list.map((t) => [t.id, t]));
+    const keep: T[] = [];
+    for (const a of data) {
+      let t = byId.get(a[0]);
+      if (t) { byId.delete(a[0]); set(t, a); } else t = make(a);
+      keep.push(t);
+    }
+    for (const t of byId.values()) drop(t);
+    list.length = 0;
+    list.push(...keep);
+  }
+
+  private applyFx(f: unknown[]) {
+    const n = (i: number) => f[i] as number;
+    switch (f[0]) {
+      case 's': { const who = n(2); if (who < 0 || who === this.meId) play(f[1] as Sound); break; }
+      case 'k': this.shakeAt(n(1), n(2), n(3)); break;
+      case 'e': this.events.push(f[1] as WorldEvent); break;
+      case 'h': {
+        const b = this.buildings[n(1)];
+        if (b && b.alive && b.fall < 0) { b.hp = n(2); this.hitFx(b, 20, n(3), n(4)); }
+        break;
+      }
+      case 'c': { const b = this.buildings[n(1)]; if (b && b.alive && b.fall < 0) this.collapseFx(b, n(2), n(3)); break; }
+      case 'r': {
+        const b = this.buildings[n(1)];
+        if (!b) break;
+        if (b.fall >= 0 && b.alive) { b.alive = false; this.scene.remove(b.mesh); }
+        if (!b.alive) this.rebuild(b);
+        break;
+      }
+      case 'p': { const p = this.props[n(1)]; if (p?.alive) this.crushFx(p); break; }
+      case 'q': { const p = this.props[n(1)]; if (p && !p.alive) this.propBack(p); break; }
+      case 'x': this.explode(n(1), n(2), n(3), n(4)); break;
+      case 'g': this.ring(n(1), n(2), n(3), f[4] as string, n(5), n(6)); break;
+      case 'b': this.bolt(new THREE.Vector3(n(1), n(2), n(3)), new THREE.Vector3(n(4), n(5), n(6))); break;
+      case 'z': { const u = this.units.find((x) => x.id === n(1)); if (u) { this.sparkBurst(u); this.flash(u.x, u.height, u.z, 3); } break; }
+      case 'm': this.fire.spawn({ x: n(1), y: 2.5, z: n(2), size: 1.2, life: 0.2, color: '#fff0a0' }); break;
+    }
+  }
+
+  /** A friend's screen between messages from the host: glide everything toward where it should be. */
+  private mirrorStep(dt: number) {
+    this.snapT += dt;
+    this.time += dt;
+    const k = Math.min(1, dt * 12);
+    for (const u of this.units) {
+      u.x += (u.tx - u.x) * k;
+      u.y += (u.ty - u.y) * k;
+      u.z += (u.tz - u.z) * k;
+      u.face += angDiff(u.tface, u.face) * k;
+      if (u.punchT > 0) u.punchT -= dt;
+      if (u.stompT > 0) u.stompT -= dt;
+    }
+    for (const t of this.tanks) {
+      t.mesh.position.lerp(new THREE.Vector3(t.x, 0, t.z), k);
+      t.mesh.rotation.y = t.ang;
+      t.turret.rotation.y = t.tur;
+    }
+    for (const h of this.helis) {
+      h.mesh.position.lerp(new THREE.Vector3(h.x, h.y, h.z), k);
+      h.mesh.rotation.set(h.dead ? 0 : 0.15, h.ry, 0);
+      h.rotor.rotation.y += dt * 30;
+    }
+    for (const j of this.jets) {
+      j.x += j.vx * dt; j.z += j.vz * dt;
+      j.mesh.position.set(j.x, j.y, j.z);
+      j.mesh.rotation.y = Math.atan2(j.vx, j.vz);
+    }
+    for (const s of this.shots) {
+      if (s.kind !== 'missile') s.v.y -= 20 * dt;
+      s.p.addScaledVector(s.v, dt);
+      s.mesh.position.copy(s.p);
+      if (s.kind === 'missile') {
+        s.mesh.lookAt(s.p.clone().add(s.v));
+        if (Math.random() < 0.7) this.dust.spawn({ x: s.p.x, y: s.p.y, z: s.p.z, size: 0.5, life: 0.7, color: '#ddd' });
+      }
+    }
+    for (const f of this.foods) {
+      f.t += dt;
+      f.mesh.position.y = 2 + Math.sin(f.t * 3) * 0.5;
+      f.mesh.rotation.y += dt * 2;
+    }
+    for (const p of this.props) {
+      if (!p.alive || !p.car) continue;
+      p.x += (p.tx - p.x) * k;
+      p.z += (p.tz - p.z) * k;
+      p.mesh.position.set(p.x, 0, p.z);
+    }
+    if (this.boss) {
+      const b = this.boss;
+      if (b.state === 'dead') b.deadT += dt;
+      else b.t += dt;
+    }
   }
 
   resize(w: number, h: number) {
@@ -1439,6 +2314,7 @@ export class World {
   }
 
   dispose() {
+    for (const b of this.buildings) if (!b.mesh.parent) this.scene.add(b.mesh);
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) {
@@ -1447,6 +2323,8 @@ export class World {
         if (Array.isArray(mt)) mt.forEach((x) => x.dispose());
         else mt?.dispose();
       }
+      const sp = o as THREE.Sprite;
+      if (sp.isSprite) { sp.material.map?.dispose(); sp.material.dispose(); }
     });
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();

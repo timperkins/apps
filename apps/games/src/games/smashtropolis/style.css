@@ -118,3 +118,72 @@
 .st-end-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 6px 0; }
 .st-end-stats span { background: rgba(255,255,255,.1); border-radius: 10px; padding: 4px 8px; font-size: 13px; font-weight: 700; }
 .st-unlock { color: #7aff8a !important; font-weight: 800; }
+
+/* ---------- players, teams and friends ---------- */
+.st-team-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 480px; margin: 0 auto 6px; }
+.st-team { font-size: 12px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; padding: 3px 0; border-radius: 8px; }
+.st-team.mon { background: rgba(255, 106, 74, .25); color: #ffb89a; }
+.st-team.army { background: rgba(90, 160, 255, .25); color: #9fd0ff; }
+.st-roles { grid-template-columns: repeat(6, 1fr); max-width: 760px; }
+.st-roles .st-card b { font-size: 13px; }
+@media (max-width: 600px) { .st-roles { grid-template-columns: repeat(3, 1fr); } .st-team-row { display: none; } }
+.st-tag { font-style: normal; font-size: 11px; font-weight: 900; letter-spacing: 1px; padding: 2px 6px; border-radius: 6px; vertical-align: middle; }
+.st-tag.mon { background: #ff6a4a; color: #fff; }
+.st-tag.army { background: #3a7ad8; color: #fff; }
+.st-bots { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 16px auto 0; flex-wrap: wrap; font-weight: 900; }
+.st-bots b { font-size: 22px; min-width: 24px; }
+.st-bots small { flex-basis: 100%; font-weight: 600; color: #e8c8d8; }
+.st-bots .st-icon:disabled { opacity: .4; }
+.st-go:disabled { filter: grayscale(.8); opacity: .7; font-size: 20px; }
+.st-friends { max-width: 520px; margin: 20px auto 0; padding: 4px 14px 14px; background: rgba(0,0,0,.25); border-radius: 18px; }
+.st-name { display: block; margin: 6px 0; font-weight: 800; }
+.st-name input, .st-code { font: inherit; font-weight: 900; border: 0; border-radius: 12px; padding: 10px 12px; background: #fff; color: #2a1238; }
+.st-name input { margin-left: 6px; width: 160px; }
+.st-host { display: block; width: 100%; margin: 10px 0 4px; padding: 12px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #5ab0ff, #2a6ad8); font-size: 22px; font-weight: 1000; box-shadow: 0 5px 0 #143a8a; }
+.st-host small { display: block; font-size: 12px; font-weight: 700; opacity: .9; }
+.st-check { display: block; font-size: 13px; margin: 6px 0; }
+.st-join { display: flex; gap: 8px; margin: 10px 0; }
+.st-code { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 3px; text-align: center; }
+.st-join button { border: 0; border-radius: 12px; padding: 0 18px; background: #ffe066; color: #3a1a06 !important; font-weight: 1000; font-size: 18px; }
+.st-online { text-align: left; }
+.st-online-head { display: flex; justify-content: space-between; align-items: center; }
+.st-online-head button { background: rgba(255,255,255,.12); border: 0; border-radius: 8px; padding: 2px 10px; }
+.st-online-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font-size: 14px; }
+.st-online-list button { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: rgba(255,255,255,.1); border: 0; border-radius: 10px; padding: 8px 10px; }
+.st-online-list span { opacity: .8; font-size: 12px; }
+.st-msg { max-width: 520px; margin: 8px auto; padding: 8px 12px; border-radius: 12px; background: rgba(122, 255, 138, .15); color: #c8ffd0; font-weight: 700; }
+.st-msg.bad { background: rgba(255, 90, 70, .2); color: #ffc8c0; }
+.st-logo.small { font-size: clamp(28px, 6vw, 44px); animation: none; }
+.st-invite { display: flex; gap: 14px; align-items: center; justify-content: center; max-width: 520px; margin: 12px auto; padding: 10px; background: rgba(0,0,0,.3); border-radius: 18px; text-align: left; }
+.st-qr { width: 140px; height: 140px; border-radius: 10px; background: #fff; }
+.st-invite p { margin: 0 0 6px; font-size: 14px; }
+.st-bigcode { font-size: 38px; font-weight: 1000; letter-spacing: 6px; color: #ffe066; }
+.st-slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; max-width: 620px; margin: 0 auto; }
+@media (max-width: 520px) { .st-slots { grid-template-columns: 1fr; } }
+.st-slot { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 14px; background: rgba(255,255,255,.08); border: 3px solid transparent; border-left: 8px solid var(--pc, #555); text-align: left; min-height: 52px; }
+.st-slot.me { border-color: #ffe066; border-left-color: var(--pc); }
+.st-slot.empty { justify-content: center; opacity: .45; border-left-color: rgba(255,255,255,.2); }
+.st-slot .st-pic { width: 44px; flex: none; }
+.st-slot-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.st-slot-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-slot-txt span { font-size: 12px; opacity: .8; }
+.st-slot.monster .st-slot-txt span { color: #ffb89a; }
+.st-slot.army .st-slot-txt span { color: #9fd0ff; }
+.st-slot .st-icon { height: 34px; min-width: 34px; padding: 0 6px; }
+.st-wait { margin: 20px auto; font-weight: 800; color: #ffe066; }
+.st-toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 9; background: rgba(10,8,24,.85); border-radius: 12px; padding: 8px 14px; font-weight: 800; }
+.st-board { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 800; align-items: flex-end; }
+.st-board div { background: rgba(10,8,24,.5); border-radius: 8px; padding: 2px 8px; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+.st-board div.me { outline: 2px solid #ffe066; }
+.st-board div.out { opacity: .55; }
+.st-board i, .st-end-board i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+.st-board b { color: #ffe066; margin-left: 4px; }
+@media (max-width: 700px) { .st-board { font-size: 10px; } }
+.st-down { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; font-size: clamp(26px, 6vw, 48px); font-weight: 1000; color: #ff9a8a; text-shadow: 0 4px 0 rgba(0,0,0,.6); }
+.st-down small { display: block; font-size: .5em; color: #fff; }
+.st-end-board { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; text-align: left; font-size: 14px; }
+.st-end-board div { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.08); border-radius: 10px; padding: 4px 8px; }
+.st-end-board div.me { outline: 2px solid #ffe066; }
+.st-end-board small { opacity: .7; font-size: 11px; flex: 1; }
+.st-end-board b { color: #ffe066; }
+.st-box { max-height: 92vh; overflow-y: auto; }
