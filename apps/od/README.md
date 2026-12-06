@@ -5,6 +5,7 @@ An isometric cartoon heist game at [od.trom.dev](https://od.trom.dev). Built fro
 ## Controls
 
 - **Computer:** WASD or arrows to move, **Shift** to punch, **Space** to jump, **F** for the flamethrower, **E** to use, **P** for the phone.
+- **Rules:** press **R** and **U** together to open (or close) the phone's Rules tab.
 - **Phone/tablet:** joystick on the left half of the screen, red **Punch**, green **Jump** and blue **Use** buttons on the right, phone button top right.
 
 ## What's in it

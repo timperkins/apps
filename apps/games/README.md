@@ -9,6 +9,7 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Plays**: each card shows how many times the game has been played by everyone, and how many times today (Pacific time). A play counts when the game opens. Stored in `gamestats/{gameId}`.
 - **5-star rating** on each card, once a day per game (per device, and per profile across devices via `rated/{uid}`).
 - **Search suggestions** drop down under the search bar (arrow keys and Enter work), including 2p Games' mini games.
+- **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
 ## H&S (hide and seek)
