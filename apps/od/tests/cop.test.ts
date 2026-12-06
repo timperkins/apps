@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, IDLE, makePerson } from '../src/game';
 import { ROAD_BASES } from '../src/map';
 import { COP_PAY, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, VAULT_CASH } from '../src/data';
-import { COURSE, SPY_BANK, T, buildBank } from '../src/map';
+import { COURSE, COURSE2, SPY_BANK, T, buildBank } from '../src/map';
 
 const step = (g: Game, sec: number, input = IDLE) => {
   for (let i = 0; i < sec * 60; i++) g.update(1 / 60, input);
@@ -195,7 +195,7 @@ describe('cop job', () => {
 });
 
 describe('jailbreak buddy', () => {
-  it('finishing the course breaks someone out, who follows you and the cops chase you', () => {
+  it('finishing the course breaks someone out; the cops chase them, not you', () => {
     const g = new Game(null);
     const m = g.city.map;
     const door = [...m.places].find(([, p]) => p === 'jail')![0];
@@ -207,6 +207,45 @@ describe('jailbreak buddy', () => {
     g.leaveBank();
     const buddy = g.city.people.find((p) => p.kind === 'buddy');
     expect(buddy).toBeTruthy();
-    expect(g.wanted).toBeGreaterThan(0);
+    expect(g.wanted).toBe(0);
+    const chasers = g.city.people.filter((p) => p.kind === 'cop' && p.perp === buddy);
+    expect(chasers.length).toBeGreaterThan(0);
+    expect(chasers.every((c) => !c.hostile)).toBe(true);
+  });
+
+  it('a cop who catches your friend puts them in the 2nd jail, and 4 platforms breaks them out', () => {
+    const g = new Game(null);
+    quiet(g);
+    const pl = g.player;
+    pl.x = ROAD_BASES[3] + 1;
+    pl.y = ROAD_BASES[3] + 1;
+    const buddy = makePerson('buddy', pl.x + 2, pl.y);
+    buddy.name = 'Lefty';
+    const cop = makePerson('cop', pl.x + 2.5, pl.y);
+    g.city.people.push(buddy, cop);
+    g.copsChaseBuddy(buddy);
+    expect(cop.perp).toBe(buddy);
+    step(g, 3);
+    expect(buddy.gone).toBe(true);
+    expect(g.jailed2).toBe(1);
+    expect(g.wanted).toBe(0);
+    // saved
+    expect(new Game(JSON.parse(JSON.stringify(g.save()))).jailed2).toBe(1);
+
+    // break them out of the 2nd jail
+    const m = g.city.map;
+    const door = [...m.places].find(([, p]) => p === 'jail2')![0];
+    g.enterJail(door % m.w, Math.floor(door / m.w), 2);
+    expect(g.course).toBe(COURSE2);
+    expect(COURSE2.length).toBe(4);
+    const jailed = g.jailed;
+    g.cur.course = COURSE2.length;
+    g.winTrophy();
+    expect(g.jailed2).toBe(0);
+    expect(g.jailed).toBe(jailed); // the big jail is untouched
+    g.leaveBank();
+    const back = g.city.people.find((p) => p.kind === 'buddy' && !p.gone);
+    expect(back?.name).toBe('Lefty');
+    expect(g.wanted).toBe(0);
   });
 });

@@ -1332,6 +1332,7 @@ export function drawMinimap(canvas: HTMLCanvasElement, g: Game, near: boolean) {
     const names: Record<string, [string, string]> = {
       bank: ['Bank', '#f9a825'],
       jail: ['Jail', '#455a64'],
+      jail2: ['Jail 2', '#607d8b'],
       shop: ['Shop', '#fb8c00'],
       lot: ['Cars', '#43a047'],
       home: ['Home', '#e53935'],

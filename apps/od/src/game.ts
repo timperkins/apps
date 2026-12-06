@@ -48,6 +48,7 @@ import {
   buildJail,
   jailTick,
   COURSE,
+  COURSE2,
   buildCity,
   drivable,
   idx,
@@ -212,6 +213,7 @@ export interface SaveData {
   time: number;
   cop?: CopJob;
   jailed?: number;
+  jailed2?: number;
 }
 
 /** The cop job from Tim's pages. Times are seconds of active work; ranks come from stealers taken down. */
@@ -600,6 +602,9 @@ export class Game {
   shiftActive = 0; // active seconds this shift, for the pay
   lastActive = -99;
   jailed = 2; // stealers locked up in the jail
+  jailed2 = 0; // ones you broke out that the cops caught again: they're in the 2nd jail
+  jailNo: 1 | 2 = 1; // which jail you're in
+  jail2Name = ''; // who is in the 2nd jail
   breakoutPending = false; // finished the jail course: someone walks out with you
   copTank: Vehicle | null = null;
 
@@ -625,6 +630,7 @@ export class Game {
         this.cop.busted = Math.max(this.cop.busted, this.cop.catches);
       }
       if (typeof save.jailed === 'number') this.jailed = save.jailed;
+      if (typeof save.jailed2 === 'number') this.jailed2 = save.jailed2;
     }
     this.applyUpgrades();
     this.player.hp = this.player.maxHp;
@@ -652,6 +658,7 @@ export class Game {
       time: this.time,
       cop: this.cop,
       jailed: this.jailed,
+      jailed2: this.jailed2,
     };
   }
 
@@ -865,7 +872,7 @@ export class Game {
     }
   }
 
-  spawnCop(onRoad = false, calm = false) {
+  spawnCop(onRoad = false, calm = false): Person | undefined {
     const c = this.vehicle ?? this.player;
     const police = this.city.map.spawns.police.reduce((a, b) => (dist(a, c) < dist(b, c) ? a : b));
     let pos = this.randomSidewalk(9, 15);
@@ -885,6 +892,7 @@ export class Game {
     const p = makePerson('cop', pos.x, pos.y, this.mult);
     p.hostile = !calm;
     this.city.people.push(p);
+    return p;
   }
 
   nearestRoad(x: number, y: number) {
@@ -1481,19 +1489,29 @@ export class Game {
     );
   }
 
-  enterJail(doorX: number, doorY: number) {
+  /** The platforms of the jail you're in. */
+  get course() {
+    return this.jail.map.plats ?? COURSE;
+  }
+
+  enterJail(doorX: number, doorY: number, no: 1 | 2 = 1) {
     this.bankReturn = { x: doorX + 0.5, y: doorY + 1.5 };
-    this.jail = { map: buildJail(), people: [], vehicles: [], shots: [], fx: [] };
+    this.jailNo = no;
+    this.jail = { map: buildJail(no === 2 ? COURSE2 : COURSE), people: [], vehicles: [], shots: [], fx: [] };
     this.jailClock = 0;
     this.scene = this.jail;
     const e = this.jail.map.spawns.entry[0];
     this.placeHeroes(e.x, e.y);
     for (const h of this.heroes) h.course = 0;
     sfx('door');
+    const locked = no === 2 ? this.jailed2 : this.jailed;
+    const n = this.course.length;
     this.banner(
-      this.jailed > 0 && !this.cop.onDuty
-        ? `${this.jailed} stealer${this.jailed === 1 ? ' is' : 's are'} locked up here. Finish all ${COURSE.length} platforms to break one out!`
-        : `${COURSE.length} platforms to the golden trophy. Fall in the pit and you start over!`,
+      locked > 0 && !this.cop.onDuty
+        ? no === 2
+          ? `Your friend is locked up in the 2nd jail. Only ${n} platforms to break them out!`
+          : `${locked} stealer${locked === 1 ? ' is' : 's are'} locked up here. Finish all ${n} platforms to break one out!`
+        : `${n} platforms to the golden trophy. Fall in the pit and you start over!`,
       '#fff59d',
     );
   }
@@ -1526,15 +1544,16 @@ export class Game {
     const n = m.course?.[idx(m, Math.floor(pl.x), Math.floor(pl.y))] ?? 0;
     if (n > h.course && (landed || n === h.course + 1)) {
       h.course = n;
-      const done = n === COURSE.length;
-      this.fx('text', pl.x, pl.y, pl.z + 2, done ? 'FINISH!' : `${n}/${COURSE.length}`, done ? '#ffd54f' : '#fff', 1, done ? 1.5 : 1);
+      const total = this.course.length;
+      const done = n === total;
+      this.fx('text', pl.x, pl.y, pl.z + 2, done ? 'FINISH!' : `${n}/${total}`, done ? '#ffd54f' : '#fff', 1, done ? 1.5 : 1);
       sfx(done ? 'cash' : 'coin');
-      if (done) this.banner(`You made it across all ${COURSE.length} platforms! Grab the trophy!`, '#ffd54f');
+      if (done) this.banner(`You made it across all ${total} platforms! Grab the trophy!`, '#ffd54f');
     }
   }
 
   winTrophy() {
-    const prize = 1000;
+    const prize = this.jailNo === 2 ? 250 : 1000;
     this.money += prize;
     this.trophyT = 60;
     this.cur.course = 0;
@@ -1545,7 +1564,11 @@ export class Game {
     // ...and you can break someone out, who helps you afterwards
     const hasBuddy = this.city.people.some((b) => b.kind === 'buddy' && !b.gone);
     if (this.cop.onDuty) this.banner("Cops don't break people out of jail!", '#90caf9');
-    else if (this.jailed > 0 && !hasBuddy && !this.breakoutPending) {
+    else if (this.jailNo === 2 && this.jailed2 > 0 && !hasBuddy && !this.breakoutPending) {
+      this.jailed2--;
+      this.breakoutPending = true;
+      this.banner('You unlocked the cell! Your friend is breaking out with you. Head for the exit!', '#ffcc80');
+    } else if (this.jailNo === 1 && this.jailed > 0 && !hasBuddy && !this.breakoutPending) {
       this.jailed--;
       this.breakoutPending = true;
       this.banner('You unlocked a cell! Someone is breaking out with you. Head for the exit!', '#ffcc80');
@@ -1567,11 +1590,44 @@ export class Game {
         b.y = e.y;
       }
       this.city.people.push(b);
+      if (this.jailNo === 2) b.name = this.jail2Name || b.name;
       this.say(b, 'Thanks for breaking me out! I will help you now.', 3);
-      this.banner(`You broke ${b.name} out of jail! The cops are chasing you, but ${b.name} will distract them. Run!`, '#ffcc80');
-      this.crime(2, 'Jailbreak!', true);
+      this.banner(
+        `You broke ${b.name} out of jail! The cops aren't mad at you, but they will chase ${b.name} to put them in the 2nd jail. Help them get away!`,
+        '#ffcc80',
+      );
+      this.copsChaseBuddy(b);
     }
     if (cops && this.wanted > 0) for (let i = 0; i < 2; i++) this.spawnCop();
+  }
+
+  /** Cops nearby, plus two more, go after the one you broke out. */
+  copsChaseBuddy(b: Person) {
+    for (const c of this.city.people)
+      if (c.kind === 'cop' && c.ko === 0 && !c.gone && !c.perp && dist(c, b) < 20) {
+        c.perp = b;
+        c.perpT = 0;
+      }
+    for (let i = 0; i < 2; i++) {
+      const c = this.spawnCop(false, true);
+      if (c) {
+        c.perp = b;
+        c.perpT = 0;
+      }
+    }
+  }
+
+  /** A cop caught the one you broke out: off to the 2nd jail. */
+  jail2Person(b: Person) {
+    b.gone = true;
+    this.jailed2 = Math.min(MAX_JAILED, this.jailed2 + 1);
+    this.jail2Name = b.name;
+    for (const c of this.city.people) if (c.perp === b) c.perp = null;
+    this.fx('smoke', b.x, b.y, 0.3, '', '#ddd', 0.6);
+    this.fx('text', b.x, b.y, 2.2, 'TO JAIL 2!', '#90caf9', 1.3, 1.2);
+    this.banner(`The cops caught ${b.name} and put them in the 2nd jail. Only ${COURSE2.length} platforms to break them out!`, '#90caf9');
+    sfx('unlock');
+    this.onSave?.();
   }
 
   robVault() {
@@ -1982,6 +2038,12 @@ export class Game {
         const place = m.places.get(i);
         if (place === 'bank') return { text: 'The Bank', label: 'Go in', act: () => this.enterBank(near.x, near.y) };
         if (place === 'jail') return { text: 'The Jail: a HUGE parkour course', label: 'Go in', act: () => this.enterJail(near.x, near.y) };
+        if (place === 'jail2')
+          return {
+            text: this.jailed2 > 0 ? 'Jail 2: your friend is locked up here (4 platforms)' : 'Jail 2: a little parkour course',
+            label: 'Go in',
+            act: () => this.enterJail(near.x, near.y, 2),
+          };
         if (place === 'exit') return { text: this.scene === this.jail ? 'Leave the jail' : 'Leave the bank', label: 'Go out', act: () => this.leaveBank() };
         if (place === 'shop') return { text: 'Tools, disguises and upgrades', label: 'Shop', act: () => this.openMenu('shop') };
         if (place === 'lot') return { text: 'Rent or buy a car', label: 'Car lot', act: () => this.openMenu('lot') };
@@ -2030,7 +2092,7 @@ export class Game {
         const pt = this.cur;
         // the trophy sits next to platform 34, so you have to finish the course to reach it
         if (this.trophyT > 0) return { text: `Trophy won! Try again in ${Math.ceil(this.trophyT)}s`, label: '', act: null };
-        if (pt.course < COURSE.length) return { text: 'The golden trophy! Get here by jumping across all 34 platforms.', label: '', act: null };
+        if (pt.course < this.course.length) return { text: `The golden trophy! Get here by jumping across all ${this.course.length} platforms.`, label: '', act: null };
         return { text: 'The golden trophy!', label: 'Grab it!', act: () => this.winTrophy() };
       }
       if (near.t === T.Vault) {
@@ -2586,8 +2648,14 @@ export class Game {
         if (p.perp) {
           const t = p.perp;
           p.perpT += dt;
-          if (t.gone || p.perpT > 25) p.perp = null;
-          else if (t.ko > 0 || dist(p, t) < 1.1) {
+          if (t.gone || p.perpT > (t.kind === 'buddy' ? 45 : 25)) p.perp = null;
+          else if (t.kind === 'buddy' && (t.ko > 0 || dist(p, t) < 1.1)) {
+            this.say(p, 'Got you! Off to the 2nd jail.');
+            this.jail2Person(t);
+            p.perp = null;
+            mx = my = 0;
+            break;
+          } else if (t.ko > 0 || dist(p, t) < 1.1) {
             this.say(p, 'Got you! Off to jail.');
             this.jailPerson(t, false);
             p.perp = null;
