@@ -1,0 +1,223 @@
+import 'leaflet/dist/leaflet.css';
+import './style.css';
+import L from 'leaflet';
+import { fetchHeightGrid, type Bounds, type HeightGrid } from './elevation';
+import { buildSolid, defaultBands, triangleBands, type Band, type ModelOptions, type Solid } from './mesh';
+import { build3mf, type ColorMode } from './threemf';
+import { Viewer } from './viewer';
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+
+document.querySelector('#app')!.innerHTML = `
+  <section id="map-view">
+    <div id="map"></div>
+    <form id="search" class="bar top">
+      <input id="q" type="search" placeholder="Search a place (e.g. Mount Rainier)" autocomplete="off" />
+      <button type="submit">Go</button>
+    </form>
+    <div class="bar bottom">
+      <button id="draw" type="button">Draw area</button>
+      <button id="generate" type="button" class="primary" disabled>Generate 3D</button>
+    </div>
+    <div id="status" class="status" hidden></div>
+  </section>
+  <section id="model-view" hidden>
+    <div id="viewer"></div>
+    <aside id="panel">
+      <div class="row"><button id="back" type="button">← Map</button><label class="check"><input id="spin" type="checkbox" checked /> Spin</label></div>
+      <h3>Colors by altitude</h3>
+      <div id="bands"></div>
+      <h3>Model</h3>
+      <label>Size (longest side) <span><input id="size" type="number" min="20" max="250" value="120" /> mm</span></label>
+      <label>Base <span><input id="base" type="number" min="0.6" max="20" step="0.2" value="3" /> mm</span></label>
+      <label>Vertical exaggeration <span><input id="exag" type="range" min="1" max="6" step="0.25" value="2" /> <output id="exag-out">2×</output></span></label>
+      <label>Detail <span><select id="res"><option value="120">Low</option><option value="200" selected>Medium</option><option value="320">High</option></select></span></label>
+      <p id="zinfo" class="hint"></p>
+      <h3>Export for Bambu Studio</h3>
+      <div class="row wrap">
+        <button id="export-painted" type="button" class="primary">3MF (painted)</button>
+        <button id="export-materials" type="button">3MF (standard colors)</button>
+      </div>
+      <p class="hint">Load 4 filaments in Bambu Studio in band order (1 = lowest). Sides and bottom print in filament 1.</p>
+      <p class="hint">Elevation: <a href="https://registry.opendata.aws/terrain-tiles" target="_blank">AWS Terrain Tiles</a>. Search: <a href="https://nominatim.openstreetmap.org" target="_blank">Nominatim</a>.</p>
+    </aside>
+  </section>
+`;
+
+// ---------- Map ----------
+const map = L.map('map', { zoomControl: false }).setView([46.85, -121.76], 11);
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; OpenStreetMap contributors',
+}).addTo(map);
+
+let rect: L.Rectangle | undefined;
+let drawing = false;
+let start: L.LatLng | undefined;
+const drawBtn = $<HTMLButtonElement>('#draw');
+const genBtn = $<HTMLButtonElement>('#generate');
+const mapEl = $('#map');
+
+function setDrawing(on: boolean) {
+  drawing = on;
+  drawBtn.classList.toggle('active', on);
+  drawBtn.textContent = on ? 'Drag on the map…' : 'Draw area';
+  if (on) map.dragging.disable();
+  else map.dragging.enable();
+  mapEl.style.cursor = on ? 'crosshair' : '';
+}
+drawBtn.addEventListener('click', () => setDrawing(!drawing));
+
+const latLngOf = (e: PointerEvent) => {
+  const r = mapEl.getBoundingClientRect();
+  return map.containerPointToLatLng(L.point(e.clientX - r.left, e.clientY - r.top));
+};
+mapEl.addEventListener('pointerdown', (e) => {
+  if (!drawing) return;
+  e.preventDefault();
+  mapEl.setPointerCapture(e.pointerId);
+  start = latLngOf(e);
+  rect?.remove();
+  rect = L.rectangle(L.latLngBounds(start, start), { color: '#ff5a1f', weight: 2 }).addTo(map);
+});
+mapEl.addEventListener('pointermove', (e) => {
+  if (!drawing || !start || !rect) return;
+  rect.setBounds(L.latLngBounds(start, latLngOf(e)));
+});
+mapEl.addEventListener('pointerup', () => {
+  if (!drawing || !start) return;
+  start = undefined;
+  setDrawing(false);
+  const b = rect?.getBounds();
+  genBtn.disabled = !b || b.getNorth() === b.getSouth() || b.getEast() === b.getWest();
+});
+
+$<HTMLFormElement>('#search').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = $<HTMLInputElement>('#q').value.trim();
+  if (!q) return;
+  status('Searching…');
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+    const [hit] = (await res.json()) as { boundingbox: [string, string, string, string]; lat: string; lon: string }[];
+    if (!hit) return status('No match', 2000);
+    const [s, n, w, ea] = hit.boundingbox.map(Number);
+    map.fitBounds([
+      [s, w],
+      [n, ea],
+    ]);
+    status();
+  } catch (err) {
+    status(`Search failed: ${(err as Error).message}`, 4000);
+  }
+});
+
+let statusTimer = 0;
+function status(text?: string, ms = 0) {
+  const el = $('#status');
+  clearTimeout(statusTimer);
+  el.hidden = !text;
+  el.textContent = text ?? '';
+  if (text && ms) statusTimer = window.setTimeout(() => (el.hidden = true), ms);
+}
+
+// ---------- Model ----------
+let viewer: Viewer | undefined;
+let bounds: Bounds | undefined;
+let grid: HeightGrid | undefined;
+let gridRes = 0;
+let solid: Solid | undefined;
+let bands: Band[] = [];
+let faceBands: Int8Array = new Int8Array();
+
+const opts = (): ModelOptions => ({
+  sizeMm: Number($<HTMLInputElement>('#size').value) || 120,
+  baseMm: Number($<HTMLInputElement>('#base').value) || 3,
+  exaggeration: Number($<HTMLInputElement>('#exag').value) || 1,
+});
+
+genBtn.addEventListener('click', async () => {
+  const b = rect!.getBounds();
+  bounds = { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
+  grid = undefined;
+  await generate(true);
+});
+
+async function generate(newArea: boolean) {
+  const res = Number($<HTMLSelectElement>('#res').value);
+  try {
+    if (!grid || gridRes !== res) {
+      status('Fetching elevation…');
+      grid = await fetchHeightGrid(bounds!, res);
+      gridRes = res;
+      if (newArea) bands = defaultBands(grid);
+    }
+    $('#map-view').hidden = true;
+    $('#model-view').hidden = false;
+    status();
+    viewer ??= new Viewer($('#viewer'));
+    solid = buildSolid(grid, opts());
+    renderBands();
+    recolor(newArea);
+  } catch (err) {
+    status(`Failed: ${(err as Error).message}`, 5000);
+  }
+}
+
+function recolor(refit = false) {
+  if (!solid || !grid) return;
+  faceBands = triangleBands(solid, grid, bands);
+  viewer!.show(solid, faceBands, bands.map((b) => b.color), refit);
+  const z = bands.slice(0, -1).map((b) => `${Math.max(0, solid!.zOf(b.upTo)).toFixed(1)}`);
+  $('#zinfo').textContent = `Range ${Math.round(grid.min)}–${Math.round(grid.max)} m. Area ${(grid.widthM / 1000).toFixed(1)} × ${(grid.heightM / 1000).toFixed(1)} km. Band changes at Z = ${z.join(', ')} mm (for layer color changes).`;
+}
+
+function renderBands() {
+  const host = $('#bands');
+  host.innerHTML = '';
+  bands.forEach((band, i) => {
+    const row = document.createElement('div');
+    row.className = 'band';
+    const last = i === bands.length - 1;
+    row.innerHTML = `<span class="idx">${i + 1}</span><input type="color" value="${band.color}" />${
+      last ? `<span class="hint">above</span>` : `<span>up to <input type="number" step="10" value="${band.upTo}" /> m</span>`
+    }`;
+    row.querySelector<HTMLInputElement>('input[type=color]')!.addEventListener('input', (e) => {
+      band.color = (e.target as HTMLInputElement).value;
+      recolor();
+    });
+    row.querySelector<HTMLInputElement>('input[type=number]')?.addEventListener('change', (e) => {
+      band.upTo = Number((e.target as HTMLInputElement).value);
+      recolor();
+    });
+    host.appendChild(row);
+  });
+}
+
+$('#back').addEventListener('click', () => {
+  $('#model-view').hidden = true;
+  $('#map-view').hidden = false;
+  map.invalidateSize();
+});
+$<HTMLInputElement>('#spin').addEventListener('change', (e) => {
+  if (viewer) viewer.spinning = (e.target as HTMLInputElement).checked;
+});
+$<HTMLInputElement>('#exag').addEventListener('input', (e) => {
+  $('#exag-out').textContent = `${(e.target as HTMLInputElement).value}×`;
+  void generate(false);
+});
+for (const id of ['#size', '#base', '#res']) $(id).addEventListener('change', () => void generate(false));
+
+function download(mode: ColorMode) {
+  if (!solid) return;
+  const data = build3mf(solid, faceBands, bands.map((b) => b.color), mode);
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'model/3mf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `terrain-${mode}.3mf`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+$('#export-painted').addEventListener('click', () => download('painted'));
+$('#export-materials').addEventListener('click', () => download('materials'));
