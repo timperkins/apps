@@ -21,12 +21,12 @@ function newMat() {
 }
 
 // ---------- Player: the Laser Defender, white armour with cyan power cells ----------
-export function playerRig(): Rig {
+export function playerRig(accent = 0x3ff4ff): Rig {
   const mat = newMat();
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const WHITE = 0xe8edf2, STEEL = 0x55606e, DARK = 0x2a3140, CYAN = 0x3ff4ff, SKIN = 0xd9a074, NAVY = 0x27324a;
+  const WHITE = 0xe8edf2, STEEL = 0x55606e, DARK = 0x2a3140, CYAN = accent, SKIN = 0xd9a074, NAVY = 0x27324a;
 
   const leg: Box[] = [
     [-3.5, 0, -2, 3, 2, 4, DARK],
