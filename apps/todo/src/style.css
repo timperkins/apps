@@ -455,24 +455,17 @@ input {
 
 /* ---- Corkboard ---------------------------------------------------------------------------- */
 
+/* A plain HTML page on a cork background: the cards are ordinary elements and every line is a
+   regular text field, so the browser (and iOS) handle typing, the keyboard and scrolling. */
 body.corkboard {
-  overflow: auto;
-  background: #6e4a2c;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+  background: linear-gradient(rgb(70 40 15 / 0.22), rgb(70 40 15 / 0.22)), var(--cork, none) #6e4a2c;
+  background-size: auto, 384px 384px;
   -webkit-tap-highlight-color: transparent;
 }
 
-.cork-canvas {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
 /* Room lighting: a warm pool of light from the upper left, falling off toward the edges. */
-.cork-light {
+body.corkboard::before {
+  content: '';
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -482,55 +475,329 @@ body.corkboard {
     radial-gradient(ellipse 120% 95% at 50% 45%, transparent 55%, rgb(20 10 2 / 0.38) 100%);
 }
 
-.cork-canvas canvas {
-  display: block;
-}
-
-.cork-spacer {
+.board {
   position: relative;
   z-index: 1;
-  width: 100%;
+  width: min(100vw - 34px, 520px);
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 30px) 0 calc(env(safe-area-inset-bottom) + 60px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 38px;
 }
 
-/* A regular text field, borderless, sitting on the line being edited. */
-.cork-input {
+.pin {
   position: absolute;
-  height: 40px;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  filter: drop-shadow(4px 6px 2.5px rgb(0 0 0 / 0.38));
+}
+
+.news {
+  position: relative;
+  transform: rotate(0.025rad);
+}
+
+.news canvas,
+.scrap canvas {
+  display: block;
+  filter: drop-shadow(1px 5px 5px rgb(0 0 0 / 0.42));
+}
+
+.scrap {
+  position: relative;
+  padding: 0;
+  background: none;
+  transform: rotate(0.04rad);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* Paper: grain, light from the upper left, a red rule under the title, blue rules for each line
+   and a red margin line. */
+.card {
+  --line: 40px;
+  position: relative;
+  width: 100%;
+  animation: pin-up 520ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+@keyframes pin-up {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.03);
+  }
+}
+
+.sheet {
+  display: grid;
+  transition: transform 600ms cubic-bezier(0.45, 0, 0.55, 1) 450ms;
+}
+
+.face {
+  grid-area: 1 / 1;
+  min-height: 162px;
+  padding-bottom: 20px;
+  color: #26324a;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(160deg, rgb(255 255 255 / 0.09), rgb(60 40 20 / 0.07)),
+    linear-gradient(to right, transparent 53px, rgb(214 72 86 / 0.7) 53px 55px, transparent 55px),
+    linear-gradient(to bottom, transparent 61px, rgb(214 72 86 / 0.75) 61px 63px, transparent 63px),
+    repeating-linear-gradient(to bottom, transparent 0 39px, rgb(70 120 200 / 0.36) 39px 40px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.15 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  background-position: 0 0, 0 0, 0 0, 0 62px, 0 0;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% calc(100% - 68px), 160px 160px;
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.22),
+    0 4px 8px rgb(0 0 0 / 0.2),
+    0 16px 28px -10px rgb(0 0 0 / 0.45);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.face.off {
+  visibility: hidden;
+}
+
+.back {
+  transform: rotateY(180deg);
+}
+
+/* Flipping over to the archive: only while turning or turned, so at rest no field sits inside a
+   transformed element. */
+.card.turning,
+.card.flipped {
+  perspective: 1600px;
+}
+
+.card.turning .sheet,
+.card.flipped .sheet {
+  transform-style: preserve-3d;
+}
+
+.card.flipped .sheet {
+  transform: rotateY(180deg);
+}
+
+.face ul {
+  list-style: none;
   margin: 0;
   padding: 0;
-  border: none;
-  border-radius: 0;
-  outline: none;
-  background: transparent;
-  color: #26324a;
-  caret-color: #26324a;
-  font-size: 27px;
-  line-height: 40px;
-  transform-origin: 0 0;
-  -webkit-appearance: none;
-  appearance: none;
-  -webkit-user-select: text;
-  user-select: text;
 }
 
-.cork-input::placeholder {
-  color: rgb(38 50 74 / 0.35);
+.title {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  height: 62px;
+  margin: 0 0 0 16px;
+  padding: 12px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 700 31px/50px "Caveat", cursive;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-height: 40px;
+}
+
+.card.dragging .row {
+  transition: transform 160ms ease;
+}
+
+.card.dragging .row.lifted {
+  z-index: 2;
+  transition: none;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.25);
+}
+
+.margin {
+  flex: 0 0 54px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.line {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  margin: 0 14px 0 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 27px/40px "Caveat", cursive;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.row.done .line {
+  color: rgb(38 50 74 / 0.62);
+  text-decoration: line-through;
+  text-decoration-color: rgb(52 54 62 / 0.75);
+  text-decoration-thickness: 2px;
+}
+
+.row.empty {
+  padding-left: 64px;
+  font: 500 27px/40px "Caveat", cursive;
+  color: rgb(52 54 62 / 0.5);
+}
+
+.restore {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+.restore .line {
+  height: auto;
+  white-space: normal;
+}
+
+.check {
+  display: block;
+  width: 54px;
+  height: 40px;
+  fill: none;
+  stroke: rgb(52 54 62 / 0.85);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.check.drawing path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-check 380ms ease-out forwards;
+}
+
+@keyframes draw-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pin-button {
+  position: absolute;
+  z-index: 3;
+  top: -6px;
+  left: calc(50% - 28px);
+  width: 56px;
+  height: 48px;
+  padding: 0;
+  background: none;
+}
+
+/* Unpin, park the pin in the cork above the card while it turns over, then pin it back. */
+.pin.unpin {
+  animation: unpin 1440ms ease-in-out;
+}
+
+@keyframes unpin {
+  0% {
+    transform: none;
+  }
+  14% {
+    transform: translate(-3px, -7px) scale(1.2);
+    filter: drop-shadow(9px 13px 4px rgb(0 0 0 / 0.3));
+  }
+  28% {
+    transform: translate(-46px, -36px) scale(1.2);
+    filter: drop-shadow(9px 13px 4px rgb(0 0 0 / 0.3));
+  }
+  33%,
+  78% {
+    transform: translate(-46px, -36px);
+  }
+  82% {
+    transform: translate(-46px, -36px) scale(1.2);
+    filter: drop-shadow(9px 13px 4px rgb(0 0 0 / 0.3));
+  }
+  90% {
+    transform: translate(-3px, -7px) scale(1.2);
+    filter: drop-shadow(9px 13px 4px rgb(0 0 0 / 0.3));
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.new-card {
+  position: relative;
+  width: 210px;
+  height: 74px;
+  background: #fbfaf4;
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 0.22),
+    0 4px 8px rgb(0 0 0 / 0.2),
+    0 14px 24px -10px rgb(0 0 0 / 0.45);
+}
+
+.new-card input {
+  display: block;
+  width: 100%;
+  height: 74px;
+  padding: 6px 14px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #26324a;
+  font: 600 28px/68px "Caveat", cursive;
+  text-align: center;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.new-card input::placeholder {
+  color: rgb(52 54 62 / 0.6);
 }
 
 /* A note under the sign-in scrap, e.g. why this account can't see the list. */
 .cork-message {
-  position: fixed;
-  left: 24px;
-  right: 24px;
-  bottom: max(28px, env(safe-area-inset-bottom));
-  z-index: 2;
-  margin: 0;
+  margin: 0 8px;
   text-align: center;
   font: 600 22px/1.25 "Caveat", cursive;
   color: #fff8ec;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
-  pointer-events: none;
 }
 
 .cork-status {
