@@ -299,6 +299,8 @@ export class Renderer {
   viewHeld: ItemId | null = null;
   showHand = true;
   time = 0;
+  /** Blocks: no hearts to show over people's heads. */
+  survive = false;
   underwater = false;
 
   constructor(private canvas: HTMLCanvasElement, private w: World) {
@@ -485,7 +487,7 @@ export class Renderer {
       a.crouch = (flags & FLAG.crouch) !== 0;
       const nm = this.names.get(slot) ?? 'Player';
       const key = `${nm}|${hp}|${hearts}`;
-      if (a.key !== key) { a.key = key; setSpriteText(a.label, `${nm} 💖${hearts} ❤${Math.ceil(hp / 2)}`, COLORS[color].color, 0.32); }
+      if (a.key !== key) { a.key = key; setSpriteText(a.label, this.survive ? `${nm} ❤${Math.ceil(hp / 2)}` : `${nm} 💖${hearts} ❤${Math.ceil(hp / 2)}`, COLORS[color].color, 0.32); }
     }
     for (const [slot, a] of this.avatars) if (!seen.has(slot)) { this.scene.remove(a.g); this.avatars.delete(slot); }
     for (const [slot, b] of this.beams) if (!ps.some((p) => p[0] === slot)) { this.scene.remove(b); this.beams.delete(slot); }

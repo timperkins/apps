@@ -451,6 +451,29 @@ export const GAMES: GameEntry[] = [
     load: () => import('./steal/index'),
   },
   {
+    id: 'blocks',
+    title: 'Blocks',
+    tagline: 'Like Steal! but nobody fights: mine, craft and build together and survive 5 nights of monsters. Up to 6 players (QR code or code), bots fill in.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="blksky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2a5c"/><stop offset=".55" stop-color="#e8835a"/><stop offset="1" stop-color="#ffd27a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#blksky)"/>
+      <rect x="92" y="8" width="12" height="12" fill="#f4f1d8"/><rect x="95" y="11" width="3" height="3" fill="#d8d3b0"/>
+      <g fill="#fff" opacity=".8"><rect x="14" y="10" width="2" height="2"/><rect x="40" y="6" width="2" height="2"/><rect x="70" y="14" width="2" height="2"/></g>
+      <path d="M0 46h12v-6h12v-8h10v14h86v34H0z" fill="#7c7f86"/>
+      <rect y="52" width="120" height="6" fill="#5fae3e"/><rect y="58" width="120" height="22" fill="#8a5a35"/>
+      <g fill="#6f4628"><rect x="10" y="64" width="6" height="6"/><rect x="58" y="70" width="6" height="6"/><rect x="100" y="66" width="6" height="6"/></g>
+      <rect x="22" y="70" width="5" height="4" fill="#5fe8e0"/><rect x="84" y="72" width="5" height="4" fill="#1e1e1e"/>
+      <g transform="translate(38 28)"><rect width="30" height="24" fill="#b98a52"/><path d="M-4 0h38L15-14z" fill="#8a3a2a"/><rect x="11" y="10" width="8" height="14" fill="#5a3a1e"/><rect x="3" y="5" width="6" height="6" fill="#ffe08a"/><rect x="21" y="5" width="6" height="6" fill="#ffe08a"/>
+        <g stroke="#7a5a32" stroke-width=".8" fill="none"><path d="M0 8h30M0 16h30"/></g></g>
+      <rect x="6" y="36" width="4" height="16" fill="#6b4a2a"/><rect x="0" y="26" width="16" height="12" fill="#3f8a2e"/>
+      <g transform="translate(80 52)"><rect x="-4" y="-14" width="8" height="10" fill="#3d74e0"/><rect x="-4" y="-20" width="8" height="7" fill="#e8b98f"/><rect x="-4" y="-4" width="3" height="4" fill="#23479a"/><rect x="1" y="-4" width="3" height="4" fill="#23479a"/><rect x="4" y="-17" width="2" height="8" fill="#9aa0a8"/></g>
+      <g transform="translate(92 52)"><rect x="-4" y="-14" width="8" height="10" fill="#3fb950"/><rect x="-4" y="-20" width="8" height="7" fill="#e8b98f"/><rect x="-4" y="-4" width="3" height="4" fill="#237a30"/><rect x="1" y="-4" width="3" height="4" fill="#237a30"/><rect x="5" y="-12" width="5" height="5" fill="#9b6b3a"/></g>
+      <g transform="translate(110 52)"><rect x="-4" y="-14" width="8" height="10" fill="#2f8a8a"/><rect x="-4" y="-20" width="8" height="7" fill="#5f9e4a"/><rect x="-3" y="-18" width="2" height="2" fill="#1b1b1b"/><rect x="1" y="-18" width="2" height="2" fill="#1b1b1b"/><rect x="-4" y="-4" width="3" height="4" fill="#3a3a7a"/><rect x="1" y="-4" width="3" height="4" fill="#3a3a7a"/><rect x="-10" y="-13" width="6" height="3" fill="#5f9e4a"/></g>
+      <text x="60" y="76" font-size="13" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2b5a1e" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="2">BLOCKS</text>
+    </svg>`,
+    load: () => import('./blocks/index'),
+  },
+  {
     id: 'shadowpaw',
     title: 'Shadowpaw',
     tagline: 'Sneak a masked raccoon past guards, cameras and lasers in 6 night heists. Smoke bombs, squeaky ducks and zappers help.',
@@ -488,7 +511,7 @@ export const GAMES: GameEntry[] = [
       <path d="M96 14l-14 20M90 12l12 4" stroke="#e9eef7" stroke-width="3.5" stroke-linecap="round"/>
       <circle cx="82" cy="34" r="3" fill="#8a5a2b"/>
     </svg>`,
-    subGames: ['Factory', 'Knight Battle', 'Bed Wars', 'Steal!'],
+    subGames: ['Factory', 'Knight Battle', 'Bed Wars', 'Steal!', 'Blocks'],
     load: () => import('./2p-games/index'),
   },
   {

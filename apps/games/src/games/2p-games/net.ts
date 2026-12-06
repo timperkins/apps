@@ -179,6 +179,8 @@ export const MAX_PLAYERS = 8;
 export interface HostSession {
   role: 'host';
   name: string;
+  /** The host's id: friends join with it (the QR code link) or with its first letters (the code). */
+  uid: string;
   friends(): number[];
   send(slot: number, msg: unknown): void;
   /** For messages the next one replaces (snapshots): unordered and never resent. */
@@ -247,6 +249,7 @@ export async function hostWorld(name: string, world: string): Promise<HostSessio
   return {
     role: 'host',
     name,
+    uid: h.uid,
     friends: () => [...pipes.keys()].sort(),
     send: (slot, msg) => pipes.get(slot)?.send(msg),
     sendFast: (slot, msg) => pipes.get(slot)?.sendFast(msg),
@@ -262,6 +265,16 @@ export async function hostWorld(name: string, world: string): Promise<HostSessio
       void h.close();
     },
   };
+}
+
+/** The short code friends type to join: the first letters of the host's id. */
+export const joinCode = (uid: string) => uid.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase();
+
+/** Finds an open game by its short code. */
+export async function findByCode(code: string): Promise<HostInfo | null> {
+  const want = code.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  if (want.length < 4) return null;
+  return (await listHosts()).find((h) => joinCode(h.id) === want) ?? null;
 }
 
 /** Join a world from the list. */
