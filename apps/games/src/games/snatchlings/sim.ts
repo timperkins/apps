@@ -290,6 +290,22 @@ function collide(p: Player, rects: Rect[]) {
   }
 }
 
+/** One tick of walking for one player. Friends run this for their own player so it moves the moment they press. */
+export function movePlayer(s: State, p: Player, dt: number, stunned = p.stunUntil > s.t) {
+  if (!stunned) {
+    let { mx, my } = p.input;
+    const len = Math.hypot(mx, my);
+    if (len > 1) { mx /= len; my /= len; }
+    const sp = p.carry ? CARRY_SPEED : SPEED;
+    p.x += mx * sp * dt;
+    p.y += my * sp * dt;
+    if (Math.abs(mx) > 0.1) p.face = mx > 0 ? 1 : -1;
+  }
+  p.x = Math.max(R, Math.min(W - R, p.x));
+  p.y = Math.max(R, Math.min(1200 - R, p.y));
+  collide(p, solids(s, p));
+}
+
 export function step(s: State, dt: number) {
   s.t += dt;
   // the parade
@@ -309,18 +325,7 @@ export function step(s: State, dt: number) {
     if (p.input.grab !== p.seen.grab) { p.seen.grab = p.input.grab; if (!stunned) grab(s, p); }
     if (p.input.bonk !== p.seen.bonk) { p.seen.bonk = p.input.bonk; bonk(s, p); }
     if (p.sellArm && p.sellArm.until < s.t) p.sellArm = null;
-    if (!stunned) {
-      let { mx, my } = p.input;
-      const len = Math.hypot(mx, my);
-      if (len > 1) { mx /= len; my /= len; }
-      const sp = p.carry ? CARRY_SPEED : SPEED;
-      p.x += mx * sp * dt;
-      p.y += my * sp * dt;
-      if (Math.abs(mx) > 0.1) p.face = mx > 0 ? 1 : -1;
-    }
-    p.x = Math.max(R, Math.min(W - R, p.x));
-    p.y = Math.max(R, Math.min(1200 - R, p.y));
-    collide(p, solids(s, p));
+    movePlayer(s, p, dt, stunned);
     // made it home with a stolen creature
     if (p.carry && baseAt(p.x, p.y) === p.base) {
       const mine = s.bases[p.base];
@@ -354,7 +359,7 @@ export interface Snap {
 export function snapshot(s: State): Snap {
   return {
     t: Math.round(s.t * 1000) / 1000,
-    pl: s.players.map((p) => [p.id, p.name, p.color, Math.round(p.x), Math.round(p.y), p.base, Math.floor(p.cash), p.carry?.base ?? -1, p.carry?.ped ?? -1,
+    pl: s.players.map((p) => [p.id, p.name, p.color, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, p.base, Math.floor(p.cash), p.carry?.base ?? -1, p.carry?.ped ?? -1,
       Math.max(0, Math.round((p.stunUntil - s.t) * 10) / 10), p.steals, p.face, p.bot ? 1 : 0, Math.max(0, Math.round((p.bonkAt - s.t) * 10) / 10), p.sellArm && p.sellArm.until > s.t ? p.sellArm.ped : -1]),
     b: s.bases.map((b) => [b.owner, [...b.peds], b.out.reduce((m, o, i) => m | (o ? 1 << i : 0), 0),
       Math.max(0, Math.ceil(b.lockedUntil - s.t)), Math.max(0, Math.ceil(b.lockReadyAt - s.t))]),
