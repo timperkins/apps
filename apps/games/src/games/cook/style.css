@@ -148,3 +148,5 @@ img.ck-ic { border-radius: 4px; }
 /* buttons and cards stay clickable over "Click to play" */
 .ck-click { z-index: 4; }
 .ck-top, .ck-lobby, .ck-hotbar { z-index: 5; }
+.ck-tip { transition: opacity 1s; }
+.ck-tip.out { opacity: 0; }

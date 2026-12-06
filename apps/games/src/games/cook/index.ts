@@ -382,10 +382,11 @@ const game: GameModule = {
     }
     const held = (): ItemId | null => hotbar[sel] ?? null;
     let hudKey = '';
+    let tipText = '', tipT = 0;
     function drawHud() {
       if (!playing) return;
       const mine = board.find((b) => b.id === myId);
-      const key = JSON.stringify([me?.em, me?.loot, me?.missing, me?.unreachable, me?.open, me?.sign, me?.flowers, phase, goal, winner, board, hotbar, sel, me?.inv, code]);
+      const key = JSON.stringify([me?.em, me?.loot, me?.missing, me?.unreachable, me?.open, me?.sign, me?.flowers, phase, goal, winner, board, hotbar, sel, me?.inv, code, Math.floor((performance.now() - tipT) / 1000) < 12 ? Math.floor((performance.now() - tipT) / 1000) : 99]);
       if (key === hudKey) return;
       hudKey = key;
       const col = mine ? COLORS[mine.color].color : '#fff';
@@ -400,7 +401,11 @@ const game: GameModule = {
         else if (me.unreachable) tip = 'Customers can’t reach your cash register! Make sure there’s a door and a way in.';
         else if (!board.length || (me.served === 0 && !FOODS.some((f) => (me!.inv[f] ?? 0) > 0) && ![...chests.values()].some((c) => FOODS.some((f) => (c[f] ?? 0) > 0)))) tip = 'Bake food in your 🔥 oven (right click it), then put it in a 📦 storage chest. Stand near your 💰 register to sell.';
       }
-      tipEl.hidden = !tip; tipEl.innerHTML = tip;
+      // a tip shows for 10 seconds, then fades away (a new tip shows again)
+      if (tip !== tipText) { tipText = tip; tipT = performance.now(); tipEl.classList.remove('out'); }
+      const old = tip && performance.now() - tipT > 10000;
+      if (old) tipEl.classList.add('out');
+      tipEl.hidden = !tip || performance.now() - tipT > 11000; if (tipEl.innerHTML !== tip) tipEl.innerHTML = tip;
       hotbarEl.innerHTML = hotbar.map((id, i) => {
         const n = id ? me?.inv[id] ?? 0 : 0;
         const ic = id ? itemIcon(id) : '';
@@ -638,7 +643,14 @@ const game: GameModule = {
         knob.style.transform = `translate(${x * 34}px, ${y * 34}px)`;
       };
       stickEl.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; e.preventDefault(); moveStick(t); }, { passive: false });
-      canvas.addEventListener('touchstart', (e) => { for (const t of Array.from(e.changedTouches)) if (lookId < 0) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive: false });
+      // the HUD layer sits on top of the canvas, so drags anywhere that isn't a button turn the camera
+      playEl.addEventListener('touchstart', (e) => {
+        if (panelOpen()) return;
+        const tg = e.target as HTMLElement;
+        if (tg.closest('button, .ck-stick, .ck-card, input, select')) return;
+        for (const t of Array.from(e.changedTouches)) if (lookId < 0) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; }
+        e.preventDefault();
+      }, { passive: false });
       const onMove = (e: TouchEvent) => {
         for (const t of Array.from(e.changedTouches)) {
           if (t.identifier === sid) moveStick(t);
