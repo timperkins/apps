@@ -4,7 +4,6 @@
 // debrief when it ends. main.ts starts the mission itself.
 import './campaign.css';
 import { ui } from '../sfx';
-import { settings } from '../settings';
 import { SIDES, type Side } from '../v2/sides';
 import { CAMPAIGNS, campaignOf } from './missions';
 import { loadProgress, medalOf, saveProgress, unlocked, type MissionRecord, type Progress } from './progress';
@@ -54,8 +53,6 @@ export class CampaignMenu {
   readonly el = el('div');
   private progress: Progress = loadProgress();
   private typing = 0;
-  private voice: HTMLAudioElement | null = null;
-  private stopVoice: (() => void) | null = null;
 
   constructor(private hooks: MenuHooks) {
     this.el.id = 'campaign';
@@ -66,7 +63,6 @@ export class CampaignMenu {
   hide(): void {
     this.el.hidden = true;
     clearInterval(this.typing);
-    this.hush();
   }
 
   /** The side picker. */
@@ -167,10 +163,7 @@ export class CampaignMenu {
     key.innerHTML = '<i class="you"></i> You · <i class="foe"></i> Enemy';
     map.append(key);
     const words = el('div', 'words');
-    const from = el('div', 'from', `From ${c.commander}`);
-    const vo = button('', 'vo', () => (this.voice ? this.hush() : this.speak(m, vo)));
-    from.append(vo);
-    words.append(el('div', 'place', m.place), from);
+    words.append(el('div', 'place', m.place), el('div', 'from', `From ${c.commander}`));
     const paras = m.briefing.map((t) => {
       const p = el('p');
       p.dataset.text = t;
@@ -191,42 +184,7 @@ export class CampaignMenu {
     box.append(top, objs, foot);
     this.open(box);
     this.type(paras, words);
-    this.speak(m, vo);
     go.focus({ preventScroll: true });
-  }
-
-  // The commander reads the briefing aloud (public/briefing/<id>.mp3), at the
-  // Voices volume. The button beside their name stops it or plays it again.
-  private speak(m: Mission, btn: HTMLButtonElement): void {
-    this.hush();
-    const show = (on: boolean) => {
-      btn.textContent = on ? '■' : '▶';
-      btn.title = on ? 'Stop the briefing' : 'Hear the briefing';
-      btn.setAttribute('aria-label', btn.title);
-    };
-    show(false);
-    const vol = 0.9 * settings().voice ** 2;
-    if (vol <= 0 || typeof Audio === 'undefined') return;
-    const a = new Audio(`${import.meta.env.BASE_URL}briefing/${m.id}.mp3?v=${__AUDIO_V__}`);
-    a.volume = Math.min(1, vol);
-    const stop = () => {
-      if (this.voice !== a) return;
-      this.voice = null;
-      this.stopVoice = null;
-      a.pause();
-      show(false);
-    };
-    a.addEventListener('ended', stop);
-    a.addEventListener('error', stop);
-    this.voice = a;
-    this.stopVoice = stop;
-    show(true);
-    // a browser that won't play before a tap just leaves the button to start it
-    a.play().catch(stop);
-  }
-
-  private hush(): void {
-    this.stopVoice?.();
   }
 
   // The briefing types itself out; a tap shows it all at once.
@@ -269,7 +227,6 @@ export class CampaignMenu {
 
   private open(box: HTMLElement): void {
     clearInterval(this.typing);
-    this.hush();
     this.el.replaceChildren(box);
     this.el.hidden = false;
     this.el.scrollTop = 0;

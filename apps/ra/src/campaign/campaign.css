@@ -603,11 +603,3 @@ body.attract #comms {
 #campaign .route .medal.gold {
   background: #f2c94c;
 }
-#campaign .brief .from .vo {
-  margin-left: 8px;
-  padding: 0 6px;
-  min-width: 26px;
-  font-size: 11px;
-  line-height: 20px;
-  vertical-align: 1px;
-}
