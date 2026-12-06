@@ -12,6 +12,7 @@ import {
 } from './sim';
 import { canSeePlayer, character, draw, tileSize, type Look, type Particle, type View } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
+import { SnapBuffer, lerp } from '../../net/smooth';
 
 const GAME_ID = 'hide-and-seek';
 const NAME_KEY = 'hide-and-seek-name';
@@ -53,7 +54,7 @@ const game: GameModule = {
     let friend: FriendLink | null = null;
     let stopListing: (() => void) | null = null;
     const keyToId = new Map<number, number>();
-    const sendTo = new Map<number, (m: ToFriend) => void>();
+    const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
     let code = '';
     let myId = -1;
     let playing = false;
@@ -64,6 +65,10 @@ const game: GameModule = {
     const shown = new Map<number, { x: number; y: number; tx: number; ty: number }>();
     let decoys: Decoy[] = [];
     const decoyShown = new Map<number, { x: number; y: number }>();
+    // friends draw everyone else a moment in the past, between two snapshots (see net/smooth.ts)
+    type Snap = Extract<ToFriend, { t: 's' }>;
+    let snaps = new SnapBuffer<Snap>();
+    let lastSnapTime = -1;
     let phase: Phase = 'lobby', end = 0, seed = 0, win = '', settings: Settings = { seekers: 1, minutes: 4 };
     let clockOffset: number | null = null;
     const me = { x: 0, y: 0, f: Math.PI / 2, tp: -1 };
@@ -233,6 +238,10 @@ const game: GameModule = {
 
     function applySnap(s: Extract<ToFriend, { t: 's' }>) {
       if (!host) {
+        // snapshots come on the fast lane, which can deliver them out of order: an old one is no use
+        if (s.time <= lastSnapTime) return;
+        lastSnapTime = s.time;
+        snaps.push(s.time, s);
         const sample = s.time - now();
         clockOffset = clockOffset == null ? sample : clockOffset + (sample - clockOffset) * 0.1;
       }
@@ -534,12 +543,14 @@ const game: GameModule = {
       friend = null;
       host = null;
       players.clear(); looks.clear(); shown.clear(); decoys = []; keyToId.clear(); sendTo.clear();
+      snaps = new SnapBuffer<Snap>(); lastSnapTime = -1;
       clockOffset = null; code = ''; myId = -1;
       lobbyEl.innerHTML = '';
     }
 
     const cam = { x: 13, y: 8 };
     let lastSent = 0, lastFrame = now(), lastBroadcast = 0, raf = 0;
+    let meSeq = 0;
     const sentPos = { x: 0, y: 0, f: 0 };
 
     function view(): View {
@@ -586,7 +597,7 @@ const game: GameModule = {
         const fx = host.takeFx();
         for (const f of fx) onFx(f);
         if (sendTo.size) {
-          if (t - lastBroadcast > 1 / 15) { lastBroadcast = t; for (const s of sendTo.values()) s(snap); }
+          if (t - lastBroadcast > 1 / 20) { lastBroadcast = t; for (const s of sendTo.values()) s(snap, true); }
           if (fx.length) for (const [key, s] of sendTo) { const id = keyToId.get(key); const mine = fx.filter((f) => f.to == null || f.to === id); if (mine.length) s({ t: 'fx', list: mine }); }
         }
       }
@@ -613,15 +624,33 @@ const game: GameModule = {
         if (friend && t - lastSent > 0.05 && (Math.abs(sentPos.x - me.x) + Math.abs(sentPos.y - me.y) > 0.01 || sentPos.f !== me.f)) {
           lastSent = t;
           sentPos.x = me.x; sentPos.y = me.y; sentPos.f = me.f;
-          friend.send({ t: 'me', x: me.x, y: me.y, f: me.f });
+          friend.sendFast({ t: 'me', x: me.x, y: me.y, f: me.f, n: ++meSeq });
         }
       }
       // smooth everyone else's movement
       const k = Math.min(1, dt * 14);
-      for (const d of shown.values()) { d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k; }
-      for (const d of decoys) {
-        const s = decoyShown.get(d.id);
-        if (!s) decoyShown.set(d.id, { x: d.x, y: d.y }); else { s.x += (d.x - s.x) * k; s.y += (d.y - s.y) * k; }
+      const smp = host ? null : snaps.sample();
+      if (smp) {
+        // friends: between the two snapshots around the moment being drawn
+        const A = new Map(smp.a.p.map((a) => [a[0], a])), B = new Map(smp.b.p.map((a) => [a[0], a]));
+        for (const [id, d] of shown) {
+          const a = A.get(id), b = B.get(id);
+          if (!b) continue;
+          // a teleport (tp changed) jumps straight there
+          if (a && a[11] === b[11]) { d.x = lerp(a[1], b[1], smp.f); d.y = lerp(a[2], b[2], smp.f); } else { d.x = b[1]; d.y = b[2]; }
+        }
+        const DA = new Map(smp.a.d.map((a) => [a[0], a])), DB = new Map(smp.b.d.map((a) => [a[0], a]));
+        for (const d of decoys) {
+          const a = DA.get(d.id), b = DB.get(d.id);
+          const x = b ? (a ? lerp(a[2], b[2], smp.f) : b[2]) : d.x, y = b ? (a ? lerp(a[3], b[3], smp.f) : b[3]) : d.y;
+          decoyShown.set(d.id, { x, y });
+        }
+      } else {
+        for (const d of shown.values()) { d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k; }
+        for (const d of decoys) {
+          const s = decoyShown.get(d.id);
+          if (!s) decoyShown.set(d.id, { x: d.x, y: d.y }); else { s.x += (d.x - s.x) * k; s.y += (d.y - s.y) * k; }
+        }
       }
       for (const id of decoyShown.keys()) if (!decoys.some((d) => d.id === id)) decoyShown.delete(id);
       for (let i = particles.length - 1; i >= 0; i--) {

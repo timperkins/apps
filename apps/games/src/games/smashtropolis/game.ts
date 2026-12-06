@@ -2132,7 +2132,7 @@ export class World {
     this.fx = [];
     const b = this.boss;
     return {
-      g: [r1(this.time), this.smashed, this.alert, this.over ? 1 : 0, this.winner === 'monster' ? 1 : this.winner === 'army' ? 2 : 0],
+      g: [r2(this.time), this.smashed, this.alert, this.over ? 1 : 0, this.winner === 'monster' ? 1 : this.winner === 'army' ? 2 : 0],
       u: this.units.map((u) => [u.id, r1(u.x), r1(u.y), r1(u.z), r2(u.face), Math.ceil(u.hp), u.maxHp, Math.floor(u.rage), u.level, r1(u.downT), u.score,
         r2(u.punchT), r2(u.stompT), r2(u.fireT), u.slamT >= 0 ? 1 : 0, r2(u.roarT), u.hurtT > 0 ? 1 : 0, u.punchArm, r2(u.tur), u.combo, u.boostT > 0 ? 1 : 0, r2(u.bank), u.safeT > 0 ? 1 : 0, u.kos, u.outs]),
       a: this.tanks.map((t) => [t.id, r1(t.x), r1(t.z), r2(t.ang), r2(t.tur)]),
@@ -2147,6 +2147,11 @@ export class World {
   }
 
   private snapT = 0;
+  /** One-time effects sent on their own (snapshots can be lost on the fast lane; these mustn't be). */
+  applyFxList(list: unknown[][]) {
+    for (const f of list) if (Array.isArray(f)) this.applyFx(f);
+  }
+
   applySnap(s: Snap) {
     this.snapT = 0;
     const [time, smashed, alert, over, win] = s.g;

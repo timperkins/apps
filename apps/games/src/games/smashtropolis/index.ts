@@ -90,10 +90,14 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let friend: FriendLink | null = null;
   let stopListing: (() => void) | null = null;
   const keyToId = new Map<number, number>();
-  const sendTo = new Map<number, (m: ToFriend) => void>();
+  const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
   const friendInputs = new Map<number, Input>();
   let snapT = 0, sendT = 0;
   const friendEdge = { punch: false, stomp: false, special: false };
+  /** A tap goes in two packets in a row, so one lost packet doesn't lose it (the host's cooldowns stop a double hit). */
+  const lastEdge = { punch: false, stomp: false, special: false };
+  let inputSeq = 0, lastSnapTime = -1;
+  const friendSeq = new Map<number, number>();
   let lobbyMsg = '';
 
   const name = () => (save.name || 'Player').slice(0, 14);
@@ -349,6 +353,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         s.role = m.role;
         broadcastLobby();
       } else if (m.t === 'i') {
+        if (typeof m.n === 'number') {
+          if (m.n <= (friendSeq.get(id) ?? 0)) return;
+          friendSeq.set(id, m.n);
+        }
         friendInputs.set(id, m.i);
       }
     });
@@ -381,7 +389,12 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         slots = m.slots; cityId = m.city;
         if (m.slots.some((s) => s.id === myId)) startGame(m.seed);
       } else if (m.t === 's') {
+        // the fast lane can deliver out of order: an old snapshot is no use
+        if (m.s.g[0] < lastSnapTime) return;
+        lastSnapTime = m.s.g[0];
         world?.applySnap(m.s);
+      } else if (m.t === 'fx') {
+        world?.applyFxList(m.fx);
       }
     });
     link.onClose(() => {
@@ -398,7 +411,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     stopListing?.(); stopListing = null;
     hostLink?.close(); hostLink = null;
     const f = friend; friend = null; f?.close();
-    keyToId.clear(); sendTo.clear(); friendInputs.clear();
+    keyToId.clear(); sendTo.clear(); friendInputs.clear(); friendSeq.clear(); lastSnapTime = -1; inputSeq = 0;
   }
 
   // ---------- lobby ----------
@@ -487,6 +500,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   // ---------- playing ----------
   function startGame(seed: number) {
+    lastSnapTime = -1;
     stopGame();
     phase = 'play';
     wrap.innerHTML = '';
@@ -617,7 +631,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       sendT -= dt;
       if (sendT <= 0) {
         sendT = 0.05;
-        friend?.send({ t: 'i', i: { ...mine, ...friendEdge } });
+        const e = { punch: friendEdge.punch || lastEdge.punch, stomp: friendEdge.stomp || lastEdge.stomp, special: friendEdge.special || lastEdge.special };
+        friend?.sendFast({ t: 'i', i: { ...mine, ...e }, n: ++inputSeq });
+        Object.assign(lastEdge, friendEdge);
         friendEdge.punch = friendEdge.stomp = friendEdge.special = false;
       }
       world.update(dt, new Map(), turn);
@@ -628,9 +644,14 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (mode === 'host' && sendTo.size) {
         snapT -= dt;
         if (snapT <= 0) {
-          snapT = 1 / 15;
+          snapT = 1 / 20;
           const s = world.takeSnap();
-          for (const send of sendTo.values()) send({ t: 's', s });
+          const fx = s.fx;
+          s.fx = [];
+          for (const send of sendTo.values()) {
+            send({ t: 's', s }, true);
+            if (fx.length) send({ t: 'fx', fx });
+          }
         }
       }
     }

@@ -51,7 +51,8 @@ export interface Settings { seekers: number; minutes: number; }
 
 /** What players send the host. */
 export type ToHost =
-  | { t: 'me'; x: number; y: number; f: number }
+  /** n counts up, so a late one (they come on the fast lane, in any order) is ignored. */
+  | { t: 'me'; x: number; y: number; f: number; n?: number }
   | { t: 'swing'; x: number; y: number; f: number }
   | { t: 'power' }
   | { t: 'pick'; ch: number }
@@ -105,6 +106,7 @@ export class Host {
   private bots = new Map<number, Bot>();
   private nextId = 1;
   private nextDecoy = 1;
+  private meSeq = new Map<number, number>();
   private fx: Fx[] = [];
   private t0 = performance.now();
   rosterDirty = true;
@@ -185,6 +187,10 @@ export class Host {
       case 'me':
         if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
         if (p.blk) return; // blocks don't move
+        if (typeof msg.n === 'number') {
+          if (msg.n <= (this.meSeq.get(id) ?? 0)) return;
+          this.meSeq.set(id, msg.n);
+        }
         p.x = msg.x; p.y = msg.y; p.f = msg.f;
         break;
       case 'pick':

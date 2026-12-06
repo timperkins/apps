@@ -114,12 +114,14 @@ export interface Fx { k: 'hit' | 'boom' | 'ko' | 'pick' | 'shoot' | 'swing' | 'z
 
 /** One player in a snapshot. */
 export type PackedP = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
-export type ToHost = { t: 'hello'; name: string; gear: number } | { t: 'in'; b: number } | { t: 'gear'; w: number };
+/** 'in': b is the buttons held (older games); l is the last few ticks' buttons, numbered (see net/smooth.ts). */
+export type ToHost = { t: 'hello'; name: string; gear: number } | { t: 'in'; b?: number; l?: [number, number][] } | { t: 'gear'; w: number };
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'full' }
   | { t: 'roster'; list: { id: number; name: string; color: string; bot: boolean }[] }
-  | { t: 's'; ph: Phase; left: number; set: Settings; win: string; p: PackedP[]; b: number[][]; c: number[][] }
+  /** time: the host's game time. ack: the number of the friend's last input the host used. */
+  | { t: 's'; time: number; ack?: number; ph: Phase; left: number; set: Settings; win: string; p: PackedP[]; b: number[][]; c: number[][] }
   | { t: 'fx'; list: Fx[] };
 
 const FLAG_ALIVE = 1, FLAG_GROUND = 2, FLAG_JET = 4, FLAG_SHIELD = 8, FLAG_SAFE = 16, FLAG_OUT = 32, FLAG_HURT = 64;
@@ -143,6 +145,54 @@ export function unpackP(a: PackedP): Seen {
     alive: !!(f & FLAG_ALIVE), ground: !!(f & FLAG_GROUND), jet: !!(f & FLAG_JET), shield: !!(f & FLAG_SHIELD), safe: !!(f & FLAG_SAFE),
     out: !!(f & FLAG_OUT), hurt: !!(f & FLAG_HURT), atkAge: a[11] / 20, ko: a[12], respawnIn: a[13],
   };
+}
+
+/** The parts of a body that walking changes. */
+export type Body = Pick<SP, 'x' | 'y' | 'vx' | 'vy' | 'face' | 'ground' | 'jumps' | 'drop' | 'jet' | 'hurt' | 'btn' | 'prev'>;
+
+/**
+ * One tick of running, jumping, falling and landing for one player, using p.btn. The host runs it for
+ * everyone; a friend runs it for their own player so it moves the moment they press. `act` is where the
+ * host attacks and picks things up. Returns whether they jumped.
+ */
+export function walk(p: Body, map: ArenaMap, t: number, phase: Phase, dt: number, act?: (pressed: number) => void): boolean {
+  const b = p.btn, pressed = b & ~p.prev;
+  let jumped = false;
+  p.prev = b;
+  const stunned = t < p.hurt;
+  const dir = stunned || phase === 'count' ? 0 : ((b & RIGHT) ? 1 : 0) - ((b & LEFT) ? 1 : 0);
+  const counting = phase === 'count';
+  if (!stunned && !counting) {
+    const target = dir * RUN, a = p.ground ? ACCEL : AIR_ACCEL;
+    if (p.vx < target) p.vx = Math.min(target, p.vx + a * dt);
+    else if (p.vx > target) p.vx = Math.max(target, p.vx - a * dt);
+    if (dir) p.face = dir as 1 | -1;
+    if (pressed & JUMPB) {
+      if (p.ground) { p.vy = -JUMP; p.ground = false; p.jumps = 1; jumped = true; }
+      else if (p.jumps > 0 && t >= p.jet) { p.vy = -JUMP2; p.jumps--; jumped = true; }
+    }
+    if (t < p.jet && (b & JUMPB) && !p.ground) p.vy = Math.max(p.vy - 4200 * dt, -520);
+    if ((pressed & DOWN) && p.ground) { p.drop = t + 0.25; p.ground = false; }
+    act?.(pressed);
+  } else if (p.ground) {
+    p.vx *= Math.max(0, 1 - 8 * dt);
+  }
+  p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+  const oy = p.y;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  p.ground = false;
+  if (p.vy >= 0) {
+    for (const q of map.plats) {
+      if (p.x + HALF_W * 0.6 < q.x || p.x - HALF_W * 0.6 > q.x + q.w) continue;
+      if (oy <= q.y + 1 && p.y >= q.y && (q.solid || t >= p.drop || (b & DOWN) === 0 && t >= p.drop)) {
+        if (!q.solid && t < p.drop) continue;
+        p.y = q.y; p.vy = 0; p.ground = true; p.jumps = 1;
+        break;
+      }
+    }
+  }
+  if (p.ground && !stunned && !dir) p.vx *= Math.max(0, 1 - 14 * dt);
+  return jumped;
 }
 
 interface Bot { think: number; want: number; jumpHeld: number; aimSlop: number; target: number }
@@ -223,6 +273,8 @@ export class Host {
     if (this.phase === 'lobby' && p.alive) { p.weapon = w; p.ammo = WEAPONS[w].ammo ?? 0; }
   }
   input(id: number, b: number) { const p = this.players.get(id); if (p && !p.bot) p.btn = b; }
+  /** Runs before every game tick: the host hands out friends' inputs here, one per tick. */
+  beforeStep: () => void = () => {};
   takeFx() { return this.fx.splice(0); }
 
   setLives(n: number) { if (this.phase === 'lobby') this.set = { ...this.set, lives: n }; }
@@ -267,6 +319,7 @@ export class Host {
   }
 
   private step(dt: number) {
+    this.beforeStep();
     this.t += dt;
     const t = this.t;
     if (this.phase === 'count' && t >= this.end) { this.phase = 'fight'; this.fx.push({ k: 'toast', text: 'FIGHT!' }); }
@@ -298,42 +351,13 @@ export class Host {
       if (!p.out && t >= p.respawn && p.respawn > 0) { this.spawn(p); p.respawn = 0; }
       return;
     }
-    const b = p.btn, pressed = b & ~p.prev;
-    p.prev = b;
-    const stunned = t < p.hurt;
-    const dir = stunned || this.phase === 'count' || this.phase === 'end' && false ? 0 : ((b & RIGHT) ? 1 : 0) - ((b & LEFT) ? 1 : 0);
-    const counting = this.phase === 'count';
-    if (!stunned && !counting) {
-      const target = dir * RUN, a = p.ground ? ACCEL : AIR_ACCEL;
-      if (p.vx < target) p.vx = Math.min(target, p.vx + a * dt);
-      else if (p.vx > target) p.vx = Math.max(target, p.vx - a * dt);
-      if (dir) p.face = dir as 1 | -1;
-      if (pressed & JUMPB) {
-        if (p.ground) { p.vy = -JUMP; p.ground = false; p.jumps = 1; this.fx.push({ k: 'jump', x: p.x, y: p.y, id: p.id }); }
-        else if (p.jumps > 0 && t >= p.jet) { p.vy = -JUMP2; p.jumps--; this.fx.push({ k: 'jump', x: p.x, y: p.y, id: p.id }); }
-      }
-      if (t < p.jet && (b & JUMPB) && !p.ground) p.vy = Math.max(p.vy - 4200 * dt, -520);
-      if ((pressed & DOWN) && p.ground) { p.drop = t + 0.25; p.ground = false; }
-      if (b & ATTACK) this.attack(p);
+    // a friend whose next input hasn't arrived waits a tick (see InputQueue in net/smooth.ts)
+    if (p.btn < 0) return;
+    const jumped = walk(p, this.map, t, this.phase, dt, (pressed) => {
+      if (p.btn & ATTACK) this.attack(p);
       if (pressed & PICK) this.pickUp(p, true);
-    } else if (p.ground) {
-      p.vx *= Math.max(0, 1 - 8 * dt);
-    }
-    p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
-    const oy = p.y;
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    p.ground = false;
-    if (p.vy >= 0) {
-      for (const q of this.map.plats) {
-        if (p.x + HALF_W * 0.6 < q.x || p.x - HALF_W * 0.6 > q.x + q.w) continue;
-        if (oy <= q.y + 1 && p.y >= q.y && (q.solid || t >= p.drop || (b & DOWN) === 0 && t >= p.drop)) {
-          if (!q.solid && t < p.drop) continue;
-          p.y = q.y; p.vy = 0; p.ground = true; p.jumps = 1;
-          break;
-        }
-      }
-    }
-    if (p.ground && !stunned && !dir) p.vx *= Math.max(0, 1 - 14 * dt);
+    });
+    if (jumped) this.fx.push({ k: 'jump', x: p.x, y: p.y, id: p.id });
     this.pickUp(p, false);
     if (p.y > FALL_Y || p.x < -350 || p.x > W + 350 || p.y < -900) this.knockOut(p, true);
   }
@@ -558,7 +582,7 @@ export class Host {
   snapshot(): Extract<ToFriend, { t: 's' }> {
     const t = this.t;
     return {
-      t: 's', ph: this.phase, left: Math.max(0, Math.round((this.end - t) * 10) / 10), set: this.set, win: this.win,
+      t: 's', time: Math.round(t * 1000) / 1000, ph: this.phase, left: Math.max(0, Math.round((this.end - t) * 10) / 10), set: this.set, win: this.win,
       p: [...this.players.values()].map((p) => packP(p, t)),
       b: this.bullets.map((b) => [b.id, Math.round(b.x), Math.round(b.y), b.kind, Math.sign(b.vx), Math.round(b.vy)]),
       c: this.crates.map((c) => [c.id, Math.round(c.x), Math.round(c.y), c.kind, c.life < 4 ? 1 : 0]),
