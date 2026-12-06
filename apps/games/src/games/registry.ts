@@ -3,6 +3,25 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'cook',
+    title: 'Cook',
+    tagline: 'Build a blocky bakery on your patch of gray wool, bake crops into food, sell it to villagers for emeralds, hire workers and steal from rival bakeries. Up to 6 players.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fc8ff"/>
+      <rect y="56" width="120" height="24" fill="#5fae3e"/><rect y="62" width="120" height="18" fill="#8a5a35"/>
+      <rect x="30" y="54" width="44" height="4" fill="#7d7f86"/>
+      <rect x="32" y="26" width="40" height="28" fill="#a65a42"/><rect x="28" y="20" width="48" height="7" fill="#b88a4f"/>
+      <rect x="47" y="38" width="10" height="16" fill="#9c6b35"/><rect x="54" y="45" width="2" height="2" fill="#f2d13a"/>
+      <rect x="35" y="32" width="8" height="7" fill="#cfe8ff"/><rect x="61" y="32" width="8" height="7" fill="#cfe8ff"/>
+      <rect x="44" y="21" width="16" height="5" fill="#e04848"/><text x="52" y="25.3" font-size="4.4" font-weight="900" text-anchor="middle" fill="#fff" font-family="sans-serif">OPEN</text>
+      <rect x="88" y="34" width="22" height="22" fill="#f2c63a"/><rect x="86" y="30" width="26" height="5" fill="#d8d8dc"/><rect x="96" y="44" width="5" height="12" fill="#9c6b35"/>
+      <g transform="translate(20 56)"><rect x="-3" y="-11" width="6" height="8" fill="#e0453a"/><rect x="-3" y="-16" width="6" height="5" fill="#f1c9a5"/><rect x="-3" y="-18" width="6" height="2" fill="#fff"/><rect x="-3" y="-3" width="2.5" height="3" fill="#9a2620"/><rect x="0.5" y="-3" width="2.5" height="3" fill="#9a2620"/></g>
+      <text x="13" y="16" font-size="12">🍞</text><text x="94" y="22" font-size="9">💎</text>
+      <text x="60" y="13" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#8a4b1c" stroke-width="1.2" paint-order="stroke" font-family="sans-serif">COOK</text>
+    </svg>`,
+    load: () => import('./cook/index'),
+  },
+  {
     id: 'stick-man-wars',
     title: 'Stick Man Wars',
     tagline: 'Stick men battle! Fight bots or friends (join by QR code), grab weapon crates, earn Stick Bucks and buy better weapons. Up to 6 players.',
