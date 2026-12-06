@@ -1780,11 +1780,7 @@ export class IsoGame implements GameLike {
         for (let t = 0; t < 400; t++) {
           const r = spread * (1 + t / 50);
           const [x, y] = T.fold(...toWorld(sx + (Math.random() - 0.5) * r * 2, sy + (Math.random() - 0.5) * r, 0));
-          if (isNaval(kind)) {
-            const wet = (dx: number, dy: number) => T.k(x + dx, y + dy) === K.Water;
-            if (!wet(0, 0) || !wet(14, 0) || !wet(-14, 0) || !wet(0, 14) || !wet(0, -14)) continue;
-            if (this.units.some((o) => !o.dead && isNaval(o.kind) && Math.abs(o.x - x) + Math.abs(o.y - y) < 20)) continue;
-          } else if (!isAir(kind)) {
+          if (!isAir(kind)) {
             const k = T.k(x, y);
             if ((k !== K.Grass && k !== K.Road && k !== K.Pad) || T.isHigh(x, y)) continue;
             if (this.buildings.some((b) => !b.dead && Math.abs(b.x - x) < b.art.rx + 3 && Math.abs(b.y - y) < b.art.ry + 3)) continue;

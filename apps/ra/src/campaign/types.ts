@@ -5,7 +5,6 @@
 import type { Side } from '../v2/sides';
 import type { BotLevel, BotTune } from '../v2/bot';
 import type { BuildingKind } from '../v2/sprites';
-import type { UnitKind } from '../v2/combat';
 import type { MissionSetup, Place, Troops } from '../v2/mission';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -20,8 +19,7 @@ export type Cond =
   | { k: 'time'; s: number } // this many seconds in
   | { k: 'destroyAll' } // the enemy has no buildings left (walls and derricks aside)
   | { k: 'destroy'; kinds: BuildingKind[]; near?: Place; r?: number } // none of these enemy buildings left (only those near a place, if given)
-  | { k: 'reach'; at: Place; r?: number; n?: number; tag?: string } // n of your units (1 if left out; only those a trigger with this tag sent in, if given) are near a place
-  | { k: 'killed'; n: number; kinds?: UnitKind[] } // you have destroyed this many enemy units (of these kinds, if given)
+  | { k: 'reach'; at: Place; r?: number; n?: number } // n of your units (1 if left out) are near a place
   | { k: 'have'; kinds: BuildingKind[] } // you have one of these standing
   | { k: 'lost'; kinds: BuildingKind[] } // you have none of these left (after having had one)
   | { k: 'wiped' } // you have nothing left at all
@@ -38,7 +36,7 @@ export interface Objective {
 
 export type Action =
   | { a: 'say'; text: string; who?: string } // a message from your commander (or who)
-  | { a: 'reinforce'; units: Troops; at: Place; text?: string; tag?: string } // your units arrive here
+  | { a: 'reinforce'; units: Troops; at: Place; text?: string } // your units arrive here
   | { a: 'wave'; units: Troops; at: Place; tag?: string } // enemy units arrive here and attack you
   | { a: 'reveal'; at: Place; r?: number } // lift the shroud here
   | { a: 'show'; id: string } // reveal a hidden objective
@@ -56,7 +54,7 @@ export interface Trigger {
 export interface Mission {
   id: string;
   side: Side;
-  n: number; // its place in its side's campaign, from 1 (two missions with the same n are a choice: win either to go on)
+  n: number; // its place in its side's campaign, from 1
   title: string;
   place: string; // where on the planet, for the briefing
   briefing: string[]; // paragraphs, from your commander
