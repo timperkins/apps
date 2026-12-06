@@ -6,7 +6,8 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import * as account from '../../hub/account';
 import { COLORS, CREATURES, RARITIES, fmt } from './data';
-import { action, addPlayer, fromSnap, income, newState, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
+import { action, addPlayer, fromSnap, income, movePlayer, newState, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
+import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
 import { botName, botStep, forgetBot } from './bots';
 import { camera, draw, drawCreature, type Camera } from './render';
 import { hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
@@ -17,13 +18,21 @@ const NAME_KEY = 'snatchlings-name';
 const BOTS_KEY = 'snatchlings-bots';
 const JOIN_PARAM = 'snatch';
 const STEP = 1 / 60;
-const SEND_EVERY = 1 / 15;
+const SEND_EVERY = 1 / 20;
 
 type Msg =
   | { t: 'hi'; name: string }
-  | { t: 'in'; mx: number; my: number; grab: number; bonk: number }
-  | { t: 'snap'; s: Snap; you: number }
+  /** The friend's last few inputs, one per tick, numbered: [mx, my, grab, bonk] with mx and my out of 100. */
+  | { t: 'in'; l: Stamped<Packed>[] }
+  /** On the fast lane. ack: the number of the friend's last input the host used. */
+  | { t: 'snap'; s: Snap; you: number; ack: number }
+  /** Things that happened, on the reliable channel so none go missing. */
+  | { t: 'ev'; ev: GameEvent[] }
   | { t: 'full' };
+
+type Packed = [mx: number, my: number, grab: number, bonk: number];
+const pack = (i: Input): Packed => [Math.round(i.mx * 100), Math.round(i.my * 100), i.grab, i.bonk];
+const unpack = (p: Packed): Input => ({ mx: clamp(Number(p?.[0]) / 100), my: clamp(Number(p?.[1]) / 100), grab: Number(p?.[2]) | 0, bonk: Number(p?.[3]) | 0 });
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -304,6 +313,7 @@ const game: GameModule = {
       let session: HostSession | null = null;
       let alive = true;
       let cam: Camera | undefined;
+      const inputs = new Map<number, InputQueue<Input>>();
       const usedColor = (id: number) => COLORS.find((c) => !s.players.some((p) => p.color === c && p.id !== id)) ?? COLORS[id % COLORS.length];
 
       hostWorld(name, 'Snatchlings').then((h) => {
@@ -315,15 +325,17 @@ const game: GameModule = {
             const ok = addPlayer(s, slot, String(m.name || 'Friend').slice(0, 14), usedColor(slot), false);
             if (!ok) h.send(slot, { t: 'full' } satisfies Msg);
             else ui.toast(`${String(m.name || 'A friend').slice(0, 14)} joined!`, 'good');
-          } else if (m?.t === 'in') {
-            const p = s.players.find((x) => x.id === slot);
-            if (p) p.input = { mx: clamp(m.mx), my: clamp(m.my), grab: Number(m.grab) | 0, bonk: Number(m.bonk) | 0 };
+          } else if (m?.t === 'in' && Array.isArray(m.l)) {
+            let q = inputs.get(slot);
+            if (!q) inputs.set(slot, (q = new InputQueue<Input>({ mx: 0, my: 0, grab: 0, bonk: 0 }, (i) => ({ ...i, mx: 0, my: 0 }))));
+            q.receive(m.l.filter(Array.isArray).map(([seq, p]) => [seq, unpack(p)] as Stamped<Input>));
           }
         });
         h.onLeave((slot) => {
           const p = s.players.find((x) => x.id === slot);
           if (p) ui.toast(`${p.name} left`);
           removePlayer(s, slot);
+          inputs.delete(slot);
         });
       }).catch((err) => {
         console.warn('[snatchlings] could not open the game online', err);
@@ -353,6 +365,8 @@ const game: GameModule = {
         const me = s.players.find((p) => p.id === 0);
         if (me) me.input = { ...ui.readInput() };
         while (acc >= STEP) {
+          // each friend's inputs are used one per tick, in the order they pressed them
+          for (const [slot, q] of inputs) { const p = s.players.find((x) => x.id === slot); if (p) p.input = q.next(); }
           for (const p of s.players) if (p.bot) botStep(s, p, STEP);
           step(s, STEP);
           acc -= STEP;
@@ -361,7 +375,13 @@ const game: GameModule = {
         if (sendAcc >= SEND_EVERY) {
           sendAcc = 0;
           const snap = snapshot(s);
-          if (session) for (const slot of session.friends()) session.send(slot, { t: 'snap', s: snap, you: slot } satisfies Msg);
+          snap.ev = [];
+          if (session) {
+            for (const slot of session.friends()) {
+              session.sendFast(slot, { t: 'snap', s: snap, you: slot, ack: inputs.get(slot)?.ack ?? 0 } satisfies Msg);
+              if (s.events.length) session.send(slot, { t: 'ev', ev: s.events } satisfies Msg);
+            }
+          }
           ui.onEvents(s, s.events, 0);
           s.events = [];
           const inc = income(s, 0);
@@ -402,43 +422,84 @@ const game: GameModule = {
       if (dead) { session.close(); return; }
       const ui = playScreen(false);
       session.send({ t: 'hi', name: myName() } satisfies Msg);
-      let prev: { s: Snap; at: number } | null = null, cur: { s: Snap; at: number } | null = null;
+      // Others are drawn a moment in the past, between two snapshots. You move the moment you press:
+      // your own player is walked here with the game's own code and nudged to agree with the host.
+      const snaps = new SnapBuffer<Snap>();
+      const sender = new InputSender<Packed>();
+      const predictor = new Predictor();
+      let latest: Snap | null = null, ack = 0, fresh = false;
+      let me: { x: number; y: number } | null = null;
       let meId = session.slot, alive = true, cam: Camera | undefined, raf = 0, bestIncome = 0;
       session.onMessage((raw) => {
         const m = raw as Msg;
         if (m?.t === 'snap') {
-          prev = cur;
-          cur = { s: m.s, at: performance.now() };
+          if (!snaps.push(m.s.t, m.s)) return;
+          latest = m.s;
           meId = m.you;
-          if (m.s.ev.length) ui.onEvents(fromSnap(m.s), m.s.ev, meId);
+          ack = Number(m.ack) || 0;
+          fresh = true;
+        } else if (m?.t === 'ev') {
+          if (latest && Array.isArray(m.ev)) ui.onEvents(fromSnap(latest), m.ev, meId);
         } else if (m?.t === 'full') {
           menu('That game is full.');
         }
       });
       session.onClose(() => { if (alive) menu('The host closed the game.'); });
-      let lastSent = '';
-      const sendTimer = window.setInterval(() => {
-        const i = ui.readInput();
-        const msg = { t: 'in', mx: Math.round(i.mx * 100) / 100, my: Math.round(i.my * 100) / 100, grab: i.grab, bonk: i.bonk } satisfies Msg;
-        const key = JSON.stringify(msg);
-        if (key !== lastSent) { session.send(msg); lastSent = key; }
-      }, 1000 / 30);
+      let acc = 0, last = performance.now(), ticks = 0;
+      const tick = () => {
+        const now = performance.now();
+        acc += Math.min(0.25, (now - last) / 1000);
+        last = now;
+        if (!latest) { acc = 0; return; }
+        const s = fromSnap(latest);
+        const p = s.players.find((x) => x.id === meId);
+        if (!p) { me = null; predictor.reset(); acc = 0; return; }
+        if (!me) me = { x: p.x, y: p.y };
+        if (fresh) {
+          fresh = false;
+          me = predictor.reconcile(ack, p.x, p.y, me.x, me.y);
+        }
+        while (acc >= STEP) {
+          acc -= STEP;
+          const input = ui.readInput();
+          const seq = sender.push(pack(input));
+          p.x = me.x;
+          p.y = me.y;
+          p.input = unpack(pack(input));
+          movePlayer(s, p, STEP);
+          me = { x: p.x, y: p.y };
+          predictor.record(seq, p.x, p.y);
+          // two ticks per packet, each carrying the last few inputs
+          if (++ticks % 2 === 0) session.sendFast({ t: 'in', l: sender.packet() } satisfies Msg);
+        }
+      };
+      const sendTimer = window.setInterval(tick, 1000 / 60);
+      let lastFrame = performance.now();
       const frame = () => {
         raf = requestAnimationFrame(frame);
-        if (!cur) return;
-        const s = fromSnap(cur.s);
-        // slide between the last two snapshots so movement looks smooth
-        if (prev) {
-          const span = Math.max(16, cur.at - prev.at);
-          const a = Math.min(1, (performance.now() - cur.at) / span);
-          const old = new Map(prev.s.pl.map((p) => [p[0], p]));
-          for (const p of s.players) {
-            const o = old.get(p.id);
-            if (o) { p.x = o[3] + (p.x - o[3]) * a; p.y = o[4] + (p.y - o[4]) * a; }
+        const smp = snaps.sample();
+        if (!smp || !latest) return;
+        const nowMs = performance.now();
+        predictor.ease((nowMs - lastFrame) / 1000);
+        lastFrame = nowMs;
+        // scores, bases and buttons from the newest snapshot; everyone's position from the moment being drawn
+        const s = fromSnap(latest);
+        const A = new Map(smp.a.pl.map((p) => [p[0], p])), B = new Map(smp.b.pl.map((p) => [p[0], p]));
+        for (const p of s.players) {
+          if (p.id === meId && me) {
+            p.x = me.x + predictor.ox;
+            p.y = me.y + predictor.oy;
+            continue;
           }
-          const oldW = new Map(prev.s.pa.map((w) => [w[0], w[2]]));
-          for (const w of s.parade) { const ox = oldW.get(w.uid); if (ox !== undefined) w.x = ox + (w.x - ox) * a; }
+          const a = A.get(p.id), b = B.get(p.id);
+          if (a && b) { p.x = lerp(a[3], b[3], smp.f); p.y = lerp(a[4], b[4], smp.f); p.face = b[11]; }
+          else if (b) { p.x = b[3]; p.y = b[4]; }
         }
+        const oldW = new Map(smp.a.pa.map((w) => [w[0], w[2]]));
+        s.parade = smp.b.pa.map(([uid, cid, x]) => {
+          const ox = oldW.get(uid);
+          return { uid, cid, x: ox === undefined ? x : lerp(ox, x, smp.f) };
+        });
         cam = camera(s, meId, ui.canvas.width, ui.canvas.height, cam);
         draw(ui.ctx, s, meId, cam, performance.now() / 1000);
         ui.hudUpdate(s, meId);
