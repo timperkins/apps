@@ -814,7 +814,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'smashtropolis',
     title: 'Smashtropolis',
-    tagline: 'Be a giant monster! Stomp the city flat, grow bigger and bigger and smash the army and the MEGA MECH.',
+    tagline: 'Up to 6 players! Be a giant monster and stomp the city flat, or drive a tank, helicopter or jet and stop the monsters. Play with bots or friends.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#ff8a4a"/><circle cx="96" cy="18" r="11" fill="#ffe08a"/>
       <g fill="#7a3a4a"><rect x="4" y="34" width="12" height="46"/><rect x="18" y="22" width="14" height="58"/><rect x="88" y="30" width="12" height="50"/><rect x="102" y="40" width="14" height="40"/></g>
