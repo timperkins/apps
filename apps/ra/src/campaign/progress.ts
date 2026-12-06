@@ -69,10 +69,3 @@ export function unlocked(p: Progress, list: { id: string; n: number }[], id: str
   if (!m) return false;
   return m.n === 1 || list.some((x) => x.n === m.n - 1 && p.missions[x.id]?.won);
 }
-
-// A won mission's medal: bronze, silver or gold for the hardest difficulty
-// it was won on, with a star when every bonus objective was done too.
-const METAL: Record<Difficulty, string> = { easy: 'Bronze', normal: 'Silver', hard: 'Gold' };
-export function medalOf(rec: MissionRecord, bonusOf: number): { metal: string; star: boolean } {
-  return { metal: METAL[rec.difficulty ?? 'normal'], star: bonusOf > 0 && (rec.bonus ?? 0) >= bonusOf };
-}

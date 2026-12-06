@@ -580,26 +580,3 @@ body.attract #comms {
     filter: brightness(1.1);
   }
 }
-
-/* Medals on won missions: bronze, silver or gold, with a star for every bonus done. */
-#campaign .route .medal {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  font-size: 13px;
-  line-height: 22px;
-  text-align: center;
-  color: #10170d;
-  border: 2px solid #10170d;
-  border-radius: 50%;
-  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.25), inset 2px 2px 0 rgba(255, 255, 255, 0.35);
-}
-#campaign .route .medal.bronze {
-  background: #c27a45;
-}
-#campaign .route .medal.silver {
-  background: #c9d1d6;
-}
-#campaign .route .medal.gold {
-  background: #f2c94c;
-}

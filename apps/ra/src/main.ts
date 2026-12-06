@@ -21,7 +21,7 @@ import { mountTestNav } from './testnav';
 import { CampaignMenu, MissionHud } from './campaign/ui';
 import { Director, botLevel, scaledSetup } from './campaign/director';
 import { campaignOf } from './campaign/missions';
-import { medalOf, recordWin } from './campaign/progress';
+import { recordWin } from './campaign/progress';
 import type { Difficulty, Mission } from './campaign/types';
 import { mapDef, mapPreview, worldOf } from './v2/maps';
 
@@ -896,7 +896,6 @@ function startMission(m: Mission, d: Difficulty): void {
           }
         : undefined,
       retry: () => startMission(m, d),
-      medal: won ? medalOf({ won, difficulty: d, bonus: stats.bonus }, stats.bonusOf) : undefined,
       map: () => leaveMission(),
     });
   };
