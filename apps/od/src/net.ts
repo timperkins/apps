@@ -1,6 +1,6 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs';
 import { CopJob, Fx, Game, Hero, IDLE, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
-import { T, buildBank, buildJail, jailTick } from './map';
+import { COURSE, COURSE2, T, buildBank, buildJail, jailTick } from './map';
 import { sfx, sfxTap } from './audio';
 
 /*
@@ -229,6 +229,7 @@ interface Snapshot {
   t: 's';
   sc: 0 | 1 | 2; // city, bank or jail
   jc: number; // jail clock, for the blinking platforms
+  jn?: 1 | 2; // which jail
   tr: number; // seconds until the jail trophy is back
   bid: string;
   open: boolean; // the bank's locked door has been opened
@@ -253,6 +254,7 @@ interface Snapshot {
   ov: Hero['overlay'];
   cp?: CopJob; // the cop job (shared by the team)
   jl?: number; // stealers in jail
+  jl2?: number; // your friend in the 2nd jail
 }
 
 type GuestMsg =
@@ -284,6 +286,7 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
     t: 's',
     sc: g.scene === g.bank ? 1 : g.scene === g.jail ? 2 : 0,
     jc: r2(g.jailClock),
+    jn: g.jailNo,
     tr: Math.ceil(g.trophyT),
     bid: g.bankId,
     open: g.scene === g.bank && !g.bank.map.tiles.includes(T.Locked),
@@ -308,6 +311,7 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
     ov: guest.overlay,
     cp: g.cop,
     jl: g.jailed,
+    jl2: g.jailed2,
   };
   guest.menuReq = null;
   return snap;
@@ -535,8 +539,10 @@ export class GuestNet {
           }
       }
     } else if (s.sc === 2) {
-      if (g.scene !== g.jail) {
-        g.jail = { map: buildJail(), people: [], vehicles: [], shots: [], fx: [] };
+      const jn = s.jn ?? 1;
+      if (g.scene !== g.jail || g.jailNo !== jn) {
+        g.jailNo = jn;
+        g.jail = { map: buildJail(jn === 2 ? COURSE2 : COURSE), people: [], vehicles: [], shots: [], fx: [] };
         g.scene = g.jail;
         this.targets.clear();
         this.people.clear();
@@ -650,6 +656,7 @@ export class GuestNet {
     g.ownsCar = s.car;
     if (s.cp) g.cop = s.cp;
     if (typeof s.jl === 'number') g.jailed = s.jl;
+    if (typeof s.jl2 === 'number') g.jailed2 = s.jl2;
     if (s.menu) g.menu = s.menu;
     if (first) {
       g.cam.x = g.player.x;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, IDLE } from '../src/game';
-import { BLINK_CYCLE, COURSE, T, buildCity, buildJail, idx, tileAt } from '../src/map';
+import { BLINK_CYCLE, COURSE, COURSE2, T, buildCity, buildJail, idx, tileAt } from '../src/map';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -10,16 +10,27 @@ function closest(r: (typeof COURSE)[number], p: { x: number; y: number }, inset:
   return { x: clamp(p.x, x + inset, x + w - inset), y: clamp(p.y, y + inset, y + d - inset) };
 }
 
-function enterJail(g: Game) {
+function enterJail(g: Game, no: 1 | 2 = 1) {
   const m = g.city.map;
-  const door = [...m.places].find(([, p]) => p === 'jail')![0];
-  g.enterJail(door % m.w, Math.floor(door / m.w));
+  const door = [...m.places].find(([, p]) => p === (no === 2 ? 'jail2' : 'jail'))![0];
+  g.enterJail(door % m.w, Math.floor(door / m.w), no);
 }
 
 describe('jail parkour', () => {
-  it('has a jail door in the city', () => {
+  it('has a jail door and a jail 2 door in the city', () => {
     const m = buildCity();
     expect([...m.places.values()]).toContain('jail');
+    expect([...m.places.values()]).toContain('jail2');
+  });
+
+  it('jail 2 has 4 platforms and the trophy after the last one', () => {
+    const m = buildJail(COURSE2);
+    expect(m.courseLabels!.size).toBe(4);
+    const ti = m.tiles.indexOf(T.Trophy);
+    const [x, y, w, d] = COURSE2[3];
+    const tx = ti % m.w;
+    const ty = Math.floor(ti / m.w);
+    expect(tx === x + w && ty >= y && ty < y + d).toBe(true);
   });
 
   it('has 10 numbered platforms over a pit', () => {
@@ -52,13 +63,16 @@ describe('jail parkour', () => {
     expect(Math.hypot(g.player.x - s.x, g.player.y - s.y)).toBeLessThan(1.5);
   });
 
-  it('every jump on the course can be made', () => {
-    for (let k = 0; k < COURSE.length; k++) {
+  it.each([
+    [1, COURSE],
+    [2, COURSE2],
+  ] as const)('every jump on jail %i can be made', (no, course) => {
+    for (let k = 0; k < course.length; k++) {
       const g = new Game(null);
-      enterJail(g);
+      enterJail(g, no);
       const m = g.jail.map;
-      const from: (typeof COURSE)[number] = k === 0 ? [1, 24, 8, 5, 0, 'b'] : COURSE[k - 1];
-      const to = COURSE[k];
+      const from: (typeof COURSE)[number] = k === 0 ? [1, 24, 8, 5, 0, 'b'] : course[k - 1];
+      const to = course[k];
       // keep blinking platforms switched on for the jump
       const blink = m.blinks!.find((b) => b.tiles.includes(idx(m, to[0], to[1]))) ?? m.blinks!.find((b) => b.tiles.includes(idx(m, from[0], from[1])));
       if (blink) g.jailClock = (BLINK_CYCLE - blink.phase + 10 * BLINK_CYCLE) % BLINK_CYCLE;

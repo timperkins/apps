@@ -37,6 +37,8 @@ export interface Label {
 
 export interface GameMap {
   name: 'city' | 'bank' | 'jail';
+  /** Jail course: the platforms of this jail (the big jail or the 2nd jail). */
+  plats?: Plat[];
   w: number;
   h: number;
   tiles: Uint8Array;
@@ -188,7 +190,7 @@ const SPECIAL: Record<string, string> = {
   '11,3': 'police',
   '2,7': 'police',
   '9,12': 'police',
-  '2,2': 'park',
+  '2,2': 'jail2',
   '0,3': 'park',
   '6,0': 'park',
   '8,6': 'park',
@@ -305,6 +307,12 @@ function fillBlock(m: GameMap, kind: string, x0: number, y0: number, x1: number,
       rect(m, x0, y0, x1, y0 + 4, T.Building, 2.2, 19);
       addDoor(m, x0 + 4, y0 + 5, 'jail');
       m.labels.push({ x: x0 + 4, y: y0 + 2.5, z: 3.2, text: 'JAIL', color: '#37474f' });
+      return;
+    case 'jail2':
+      rect(m, x0, y0, x1, y1, T.Plaza);
+      rect(m, x0 + 1, y0, x1 - 1, y0 + 4, T.Building, 2, 19);
+      addDoor(m, x0 + 4, y0 + 5, 'jail2');
+      m.labels.push({ x: x0 + 4, y: y0 + 2.5, z: 3, text: 'JAIL 2', color: '#37474f' });
       return;
     case 'park':
       trees(m, x0, y0, x1, y1, r, 0.3);
@@ -429,7 +437,8 @@ export function buildBank(spy = false): GameMap {
 
 // The jail: a parkour course. 10 platforms over a deep pit, from START to the golden trophy.
 // [x, y, width, depth, height, kind]: b block, k blinks on and off, s springy pad.
-export const COURSE: [number, number, number, number, number, 'b' | 'k' | 's'][] = [
+export type Plat = [number, number, number, number, number, 'b' | 'k' | 's'];
+export const COURSE: Plat[] = [
   [10, 25, 2, 2, 0.4, 'b'], // 1
   [13, 24, 1, 1, 0.7, 'b'],
   [14, 21, 1, 2, 0.9, 'b'],
@@ -442,10 +451,19 @@ export const COURSE: [number, number, number, number, number, 'b' | 'k' | 's'][]
   [19, 5, 4, 3, 1.0, 'b'], // 10: the finish
 ];
 
-export function buildJail(): GameMap {
+// The 2nd jail: where the cops put the one you broke out. Only 4 platforms.
+export const COURSE2: Plat[] = [
+  [10, 25, 2, 2, 0.4, 'b'], // 1
+  [13, 24, 1, 1, 0.7, 'b'],
+  [14, 21, 1, 2, 0.9, 'b'],
+  [15, 17, 3, 3, 1.0, 'b'], // 4: the finish
+];
+
+export function buildJail(course: Plat[] = COURSE): GameMap {
   const w = 40;
   const h = 30;
   const m = blank('jail', w, h, T.Pit);
+  m.plats = course;
   m.course = new Int16Array(w * h);
   m.courseLabels = new Map();
   m.blinks = [];
@@ -458,7 +476,7 @@ export function buildJail(): GameMap {
   rect(m, 1, 24, 8, 28, T.Floor);
   addDoor(m, 4, h - 1, 'exit');
   const colors = [12, 13, 14, 15, 16, 17];
-  COURSE.forEach(([x, y, cw, cd, ch, kind], k) => {
+  course.forEach(([x, y, cw, cd, ch, kind], k) => {
     const n = k + 1;
     const t = kind === 's' ? T.Bounce : T.Block;
     const pal = kind === 'k' ? 18 : kind === 's' ? 12 : colors[k % colors.length];
@@ -473,7 +491,7 @@ export function buildJail(): GameMap {
     if (kind === 'k') m.blinks!.push({ tiles, h: ch, phase: n * 0.7 });
   });
   // the golden trophy waits at the end of the last platform
-  const [fx, fy, fw, fd] = COURSE[COURSE.length - 1];
+  const [fx, fy, fw, fd] = course[course.length - 1];
   const ty = fy + Math.floor(fd / 2);
   rect(m, fx + fw, ty, fx + fw, ty, T.Trophy, 1.3, 15);
   m.spawns.entry = [{ x: 4.5, y: 27.5 }];

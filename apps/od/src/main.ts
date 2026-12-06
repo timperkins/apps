@@ -3,7 +3,6 @@ import { Game, Input, SaveData } from './game';
 import { drawMinimap, render } from './draw';
 import { screenDirToWorld, copLevel } from './iso';
 import { BUY_PRICE, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
-import { COURSE } from './map';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import qrcode from 'qrcode-generator';
 import { CODE_LENGTH, GuestNet, HostNet, joinRoom, normalizeCode, openRoom } from './net';
@@ -413,7 +412,7 @@ function renderPhone() {
   const pane = document.querySelector<HTMLElement>(`[data-pane="${phoneTab}"]`)!;
   if (phoneTab === 'map') {
     drawMinimap($<HTMLCanvasElement>('minimap'), g, mapNear);
-    $('where').textContent = g.scene === g.bank ? "You're inside the Bank." : g.scene === g.jail ? `You're in the Jail. Jump across all ${COURSE.length} platforms!` : g.vehicle?.kind === 'ship' ? "You're sailing the ship!" : 'The red dot is you.';
+    $('where').textContent = g.scene === g.bank ? "You're inside the Bank." : g.scene === g.jail ? `You're in ${g.jailNo === 2 ? 'Jail 2' : 'the Jail'}. Jump across all ${g.course.length} platforms!` : g.vehicle?.kind === 'ship' ? "You're sailing the ship!" : 'The red dot is you.';
   } else if (phoneTab === 'outfits') {
     const ds = SHOP_ITEMS.filter((i) => i.kind === 'disguise');
     pane.innerHTML =
@@ -473,7 +472,8 @@ function renderPhone() {
       <p><b>Cops</b> get tired if they chase you too long. Every 10 minutes they get 25% tougher. At 4 stars the army shows up with Greniders, Heaters and Lazors. At 5 stars, tanks!</p>
       <p><b>Lose the cops</b> by staying out of sight, or change your disguise when nobody is looking.</p>
       <p><b>Stealers</b> (the bullies) hurt you and grab some of your money. If a cop sees it, they chase the stealer and send them to <b>jail</b>, and you get your money back. Knock one out yourself to get it back too.</p>
-      <p><b>Jailbreak:</b> finish the ${COURSE.length} platform course in the Jail and you break a stealer out. They follow you, fight stealers for you and distract the cops when they chase you.</p>
+      <p><b>Jailbreak:</b> finish the 10 platform course in the Jail and you break a stealer out. They follow you, fight stealers for you and distract the cops when they chase you. The cops don't get mad at you for it, but they chase the one you broke out. If they catch them, they go to <b>Jail 2</b>, where you only need to jump 4 platforms to break them out again.</p>
+      <p><b>Rules:</b> press R and U together any time to open these rules.</p>
       <p><b>Cop job:</b> use the Police Station door. Punch stealers for money. Every stealer you take down counts: after ${RANK_LIKED} you get liked (stealers stop stealing from you and go after towns people instead), after ${RANK_SHIRT} you get a t-shirt, glasses and a hat, after ${RANK_SUIT} a cop suit, after ${RANK_ARMY} you can join the army or work in a tank (but stealers get 2x smarter and harder), and after ${RANK_SPY} you are a spy who robs banks (twice the parkour) without the guards noticing.</p>
     </div>`;
   }
