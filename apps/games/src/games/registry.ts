@@ -3,6 +3,27 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'stick-man-wars',
+    title: 'Stick Man Wars',
+    tagline: 'Stick men battle! Fight bots or friends (join by QR code), grab weapon crates, earn Stick Bucks and buy better weapons. Up to 6 players.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="smwsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2b53"/><stop offset="1" stop-color="#f08a5d"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#smwsky)"/>
+      <g fill="#2b2f55"><rect x="0" y="40" width="16" height="40"/><rect x="18" y="30" width="14" height="50"/><rect x="88" y="34" width="16" height="46"/><rect x="106" y="44" width="14" height="36"/></g>
+      <rect x="8" y="64" width="104" height="6" fill="#9aa0c8"/><rect x="8" y="70" width="104" height="10" fill="#555b85"/>
+      <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <g stroke="#1b1b26" stroke-width="5"><path d="M38 64L42 52L46 64M42 52L42 38M42 42L52 36M42 42L34 48"/><path d="M82 64L78 54L74 64M78 54L80 40M80 44L70 40M80 44L88 50"/></g>
+        <g stroke="#e64545" stroke-width="3"><path d="M38 64L42 52L46 64M42 52L42 38M42 42L52 36M42 42L34 48"/></g>
+        <g stroke="#2f7de0" stroke-width="3"><path d="M82 64L78 54L74 64M78 54L80 40M80 44L70 40M80 44L88 50"/></g>
+        <path d="M52 36L64 22" stroke="#d8dde6" stroke-width="3"/>
+      </g>
+      <circle cx="42" cy="32" r="6" fill="#e64545" stroke="#1b1b26" stroke-width="2"/><circle cx="81" cy="34" r="6" fill="#2f7de0" stroke="#1b1b26" stroke-width="2"/>
+      <g fill="#ffd23f"><path d="M66 38l3 3 4-2-2 4 3 3-4 0-1 4-2-3-4 1 2-4-3-3 4 0z"/></g>
+      <text x="60" y="15" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1b1b26" stroke-width="2" paint-order="stroke" font-family="sans-serif">STICK MAN WARS</text>
+    </svg>`,
+    load: () => import('./stick-man-wars/index'),
+  },
+  {
     id: 'hide-and-seek',
     title: 'H&S',
     tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
