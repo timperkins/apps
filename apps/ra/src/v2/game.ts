@@ -12,7 +12,6 @@ import { DOOR_S, Door, clipDoorway, doorOf, drawDoor } from './doors';
 import { cameoUrl, tabIconUrl } from './cameo';
 import { BURST_CENTER, BURST_FRAME, burstFrames, type BurstKind } from '../cursors';
 import { MAPS, combatHome, mapDef, mapPreview, startsFor, worldOf } from './maps';
-import type { MissionSetup, Troops } from './mission';
 import { type PathOpts, clearLine, findWay } from './path';
 import { SeaNav } from './seanav';
 import { riversFor } from './rivers';
@@ -790,8 +789,6 @@ export class IsoGame implements GameLike {
   // The side you play in single player (picked in test mode); the enemy
   // plays the other one. In a multiplayer game each player's is in players.
   mySide: Side = CONCORD;
-  // A campaign mission's start (src/v2/mission.ts) in place of the usual one.
-  mission: MissionSetup | null = null;
   /** Which side color f plays: the Concord or the Dominion. */
   sideOf(f: number): Side {
     if (f < 0) return CONCORD;
@@ -1086,12 +1083,10 @@ export class IsoGame implements GameLike {
   preload(): Promise<unknown>[] {
     const all = [...new Set(TECH.filter((t) => t.building && (!t.side || t.side === this.sideOf(this.me))).map((t) => t.building!))];
     all.push('yard', 'derrick');
-    const m = this.mission;
-    const placed = new Set<BuildingKind>(m ? [...m.foe.base, ...(m.outposts ?? []).flatMap((o) => o.base)] : ['yard', ...(this.players ? [] : KITS[this.sideOf(ENEMY)].base)]);
+    const placed = new Set<BuildingKind>(['yard', ...(this.players ? [] : KITS[this.sideOf(ENEMY)].base)]);
     const now: [BuildingKind, number][] = [...placed].map((k) => [k, ENEMY]);
     if (this.stage === 'combat') now.push(...KITS[this.sideOf(this.me)].combatBase.map((k): [BuildingKind, number] => [k, this.me]));
     else now.push(['yard', this.me]);
-    if (m?.base) now.push(...[...new Set(m.base)].map((k): [BuildingKind, number] => [k, this.me]));
     const get = (kind: BuildingKind, f: number, urgent: boolean) => this.artLater(kind, f, urgent);
     // the tech oil derricks nobody holds yet, out on every map
     now.push(['derrick', NEUTRAL_F]);
@@ -1249,16 +1244,11 @@ export class IsoGame implements GameLike {
     this.told = [];
     this.out = new Set();
     const mp = !!this.players;
-    const mission = mp ? null : this.mission;
-    if (mp || mission) this.stage = 'initial';
+    if (mp) this.stage = 'initial';
     const combat = this.stage === 'combat';
     const myKit = KITS[this.sideOf(this.me)];
     const foeKit = KITS[this.sideOf(ENEMY)];
     this.eco = FACTIONS.map(() => newEco(combat ? COMBAT_CREDITS : START_CREDITS));
-    if (mission) {
-      this.eco[this.me].credits = mission.credits;
-      this.eco[ENEMY].credits = mission.enemyCredits ?? START_CREDITS;
-    }
     this.posts = [];
     this.aiJobs = new Map();
     this.aiT = 0;
@@ -1348,7 +1338,7 @@ export class IsoGame implements GameLike {
             const foe = at(def.enemy, ENEMY);
             return [coastal(combatHome(def), foe), foe];
           })()
-        : [at(mission?.home ?? def.home, this.me), at(mission?.enemy ?? def.enemy, ENEMY)];
+        : [at(def.home, this.me), at(def.enemy, ENEMY)];
     const homeSite = sites.find((st) => st.f === this.me) ?? sites[0];
     const foe = sites[1] ?? sites[0];
 
@@ -1415,17 +1405,7 @@ export class IsoGame implements GameLike {
         }
       }
     };
-    if (mission) {
-      place(mission.foe.base, foe.f, foe.sx, foe.sy);
-      for (const o of mission.outposts ?? []) {
-        const st = at(o.at, ENEMY);
-        place(o.base, ENEMY, st.sx, st.sy);
-      }
-      if (mission.base?.length) {
-        place(mission.base, this.me, homeSite.sx, homeSite.sy);
-        for (const t of this.available()) this.known.add(t.id);
-      }
-    } else if (!mp) place(['yard', ...foeKit.base], foe.f, foe.sx, foe.sy);
+    if (!mp) place(['yard', ...foeKit.base], foe.f, foe.sx, foe.sy);
     // in the Combat stage you have a full base too, already built
     if (combat) {
       place(myKit.combatBase, this.me, homeSite.sx, homeSite.sy);
@@ -1486,7 +1466,7 @@ export class IsoGame implements GameLike {
     };
     // (on a small or crowded map, closer to the starts if need be)
     const derrickNear = (sx0: number, sy0: number) => [1, 0.7, 0.45].some((k) => derrickAt(sx0, sy0, DERRICK.clear * k));
-    if (sites.length > 1 && mission?.derricks !== false) {
+    if (sites.length > 1) {
       const pairs = sites.length > 2 ? sites.length : 1;
       for (let i = 0; i < pairs; i++) {
         const a = sites[i];
@@ -1534,14 +1514,14 @@ export class IsoGame implements GameLike {
       }
       return null;
     };
-    const army = mission ? mission.foe.army : foeKit.army;
+    const army = foeKit.army;
     // you start with a handful: the Foundry vehicle and a small escort (each
     // player with their own side's)
-    const startOf = (f: number): [Kind, number][] => (mission && f === this.me ? mission.start : combat ? [...KITS[this.sideOf(f)].garrison, ...KITS[this.sideOf(f)].extra] : KITS[this.sideOf(f)].start);
+    const startOf = (f: number): [Kind, number][] => (combat ? [...KITS[this.sideOf(f)].garrison, ...KITS[this.sideOf(f)].extra] : KITS[this.sideOf(f)].start);
     // each player's Foundry vehicle starts on the nearest open ground to its site
     const starters = mp ? sites : [homeSite];
     const spots = starters.map((st): [number, number] => {
-      for (let r = 0; r < (combat || mission?.base?.length ? 0 : 1200); r += 12)
+      for (let r = 0; r < (combat ? 0 : 1200); r += 12)
         for (let t = 0; t < Math.max(1, r / 6); t++) {
           const a = rand() * Math.PI * 2;
           const sx = st.sx + Math.cos(a) * r;
@@ -1676,11 +1656,6 @@ export class IsoGame implements GameLike {
           }
         }
     }
-    if (mission)
-      for (const o of mission.outposts ?? []) {
-        const st = at(o.at, ENEMY);
-        for (const [kind, c] of o.army) for (let i = 0; i < c; i++) spawn(kind, ENEMY, st.sx, st.sy + 60, 120);
-      }
     if (!mp) {
       for (const [kind, c] of army) for (let i = 0; i < c; i++) spawn(kind, foe.f, foe.sx + 60, foe.sy + 140, 220);
       // enemy patrol boats on the nearest water to their base
@@ -1693,7 +1668,7 @@ export class IsoGame implements GameLike {
           const [x, y] = toWorld(sx, sy, 0);
           if (T.k(x, y) === K.Water && T.k(x + 30, y) === K.Water && T.k(x - 30, y) === K.Water && T.k(x, y + 30) === K.Water && T.k(x, y - 30) === K.Water) lake = [sx, sy];
         }
-      if (lake && (!mission || mission.foe.boats)) for (let i = 0; i < 3; i++) spawn('boat', foe.f, lake[0], lake[1], 40);
+      if (lake) for (let i = 0; i < 3; i++) spawn('boat', foe.f, lake[0], lake[1], 40);
     }
     for (const u of this.units) u.z = this.groundZ(u);
 
@@ -1770,39 +1745,6 @@ export class IsoGame implements GameLike {
     return u;
   }
 
-  /** Campaign: units for side f brought in round screen point (sx, sy), on
-   * open ground (aircraft anywhere), looking further out if it is crowded. */
-  spawnNear(list: Troops, f: number, sx: number, sy: number, spread = 70): Unit[] {
-    const T = this.terrain;
-    const out: Unit[] = [];
-    for (const [kind, n] of list)
-      for (let i = 0; i < n; i++)
-        for (let t = 0; t < 400; t++) {
-          const r = spread * (1 + t / 50);
-          const [x, y] = T.fold(...toWorld(sx + (Math.random() - 0.5) * r * 2, sy + (Math.random() - 0.5) * r, 0));
-          if (isNaval(kind)) {
-            const wet = (dx: number, dy: number) => T.k(x + dx, y + dy) === K.Water;
-            if (!wet(0, 0) || !wet(14, 0) || !wet(-14, 0) || !wet(0, 14) || !wet(0, -14)) continue;
-            if (this.units.some((o) => !o.dead && isNaval(o.kind) && Math.abs(o.x - x) + Math.abs(o.y - y) < 20)) continue;
-          } else if (!isAir(kind)) {
-            const k = T.k(x, y);
-            if ((k !== K.Grass && k !== K.Road && k !== K.Pad) || T.isHigh(x, y)) continue;
-            if (this.buildings.some((b) => !b.dead && Math.abs(b.x - x) < b.art.rx + 3 && Math.abs(b.y - y) < b.art.ry + 3)) continue;
-          }
-          const u = this.newUnit(kind, f, x, y, Math.random() * Math.PI * 2);
-          u.z = this.groundZ(u);
-          out.push(u);
-          break;
-        }
-    this.mapVersion++;
-    return out;
-  }
-
-  /** Campaign: lift the shroud round screen point (sx, sy). */
-  revealAt(sx: number, sy: number, r: number): void {
-    this.shroud?.reveal(sx, sy, r);
-  }
-
   // A soldier riding in a transport, known only from a snapshot: it is not
   // in play (not in this.units) until it gets out.
   private rider(kind: Kind, f: number, id: number): Unit {
@@ -1869,13 +1811,7 @@ export class IsoGame implements GameLike {
 
   private available(have = this.have(), f = this.me): Tech[] {
     const side = this.sideOf(f);
-    return TECH.filter((t) => (t.side === undefined || t.side === side) && this.allowed(f, t.id) && t.needs.every((k) => have.has(k)));
-  }
-
-  // A campaign mission can hold back some of your build menu.
-  private allowed(f: number, id: string): boolean {
-    const tech = this.mission?.tech;
-    return f !== this.me || !tech || tech.includes(id);
+    return TECH.filter((t) => (t.side === undefined || t.side === side) && t.needs.every((k) => have.has(k)));
   }
 
   // The build menu's picture of something: a photo-like render of it, the
@@ -2041,7 +1977,7 @@ export class IsoGame implements GameLike {
     const e = this.eco[f];
     const j = e.jobs.get(t.tab);
     const have = this.have(f);
-    const open = (t.side === undefined || t.side === this.sideOf(f)) && this.allowed(f, t.id) && t.needs.every((k) => have.has(k));
+    const open = (t.side === undefined || t.side === this.sideOf(f)) && t.needs.every((k) => have.has(k));
     if (t.unit) {
       // units queue up: tap again for another (a held one starts again)
       if (j && j.tech === t && j.paused) {

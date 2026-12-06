@@ -18,12 +18,6 @@ import { SIDES, toSide } from './v2/sides';
 import { startArtPool } from './v2/art-pool';
 import { ATTACK_CLICK_CSS, ATTACK_CLICK_FRAMES, ATTACK_FRAMES, CORNER_FRAMES, CURSORS, DEPLOY_CLICK_CSS, DEPLOY_FRAMES, ENTER_CLICK_CSS, ENTER_CLICK_FRAMES, ENTER_FRAMES, ENTER_RING_SIZE, MOVE_CLICK_FRAMES, REPAIR_CLICK_CSS, REPAIR_CLICK_FRAMES, REPAIR_FRAMES, UNLOAD_CLICK_CSS, UNLOAD_FRAMES, repairRingFrames, DROP_CLICK_CSS, DROP_CLICK_FRAMES, DROP_FRAMES, dropRingFrames, MOVE_RING_SIZE, MOVE_STEPS, attackRingFrames, enterRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames, type CursorKind } from './cursors';
 import { mountTestNav } from './testnav';
-import { CampaignMenu, MissionHud } from './campaign/ui';
-import { Director, botLevel, scaledSetup } from './campaign/director';
-import { campaignOf } from './campaign/missions';
-import { medalOf, recordWin } from './campaign/progress';
-import type { Difficulty, Mission } from './campaign/types';
-import { mapDef, mapPreview, worldOf } from './v2/maps';
 
 initCursors();
 
@@ -720,7 +714,7 @@ const banner = document.querySelector<HTMLDivElement>('#banner')!;
 // is test mode). The test pages are in test mode's bar along the top.
 function showMpMenu(): void {
   const mp = !!match;
-  regen.hidden = mp || atPath === '/campaign';
+  regen.hidden = mp;
   pauseBtn.hidden = mp;
   if (mp) setPaused(false);
 }
@@ -749,7 +743,6 @@ function showBanner(text: string, sub: string, watch = true): void {
   banner.hidden = false;
 }
 function leaveGame(): void {
-  if (played || atPath === '/campaign') return leaveMission();
   // (single player is its own page, /test)
   if (!match) return goTo('/');
   banner.hidden = true;
@@ -843,99 +836,6 @@ function startMatch(m: Match): void {
   build.reset();
   built = { w: 0, h: 0 };
   void makeWorld();
-}
-
-// ---------- Campaign ----------
-// The story missions, at /campaign (src/campaign/): a menu of sides and
-// missions over the drifting world, then each mission as a single-player
-// game set up by its mission data, run by a Director (objectives, triggers,
-// enemy waves) and, in some missions, a computer player for the enemy.
-
-let played: { mission: Mission; difficulty: Difficulty; director: Director; hud: MissionHud } | null = null;
-const campaignMenu = new CampaignMenu({
-  play: (m, d) => startMission(m, d),
-  preview: (m) => {
-    const def = mapDef(m.map);
-    const ws = worldOf(def, WORLD.w, WORLD.h);
-    return mapPreview({ ...def, home: m.setup.home ?? def.home, enemy: m.setup.enemy ?? def.enemy }, MAP_SEED, ws.w, ws.h, 300, 150);
-  },
-  leave: () => goTo('/'),
-});
-
-function startMission(m: Mission, d: Difficulty): void {
-  endMission();
-  stopAttract();
-  campaignMenu.hide();
-  setPaused(false);
-  setMenu(false);
-  showLoading(0.05, 'Loading');
-  startArtPool();
-  const camp = campaignOf(m.side);
-  seed = MAP_SEED;
-  const g = new IsoGame(ctx, MAP_SEED);
-  g.mapId = m.map;
-  g.mySide = m.side;
-  g.mission = scaledSetup(m, d);
-  g.onSelect = showSelection;
-  const director = new Director(g, m, d, camp.commander);
-  const hud = new MissionHud(camp);
-  played = { mission: m, difficulty: d, director, hud };
-  const level = botLevel(m, d);
-  bots = level ? [new Bot(g, 1, level, m.bot?.tune)] : [];
-  director.onObjectives = (list) => hud.objectives(list);
-  director.onSay = (who, text) => hud.say(who, text);
-  director.onEnd = (won, why, stats) => {
-    if (won) campaignMenu.state = recordWin(campaignMenu.state, m.id, stats.time, stats.bonus, d);
-    // the next step: one mission (its briefing) or a choice of two (the route)
-    const next = won ? camp.missions.filter((x) => x.n === m.n + 1) : [];
-    hud.over(won, why, stats, {
-      next: next.length
-        ? () => {
-            leaveMission();
-            if (next.length === 1) campaignMenu.briefing(next[0]);
-          }
-        : undefined,
-      retry: () => startMission(m, d),
-      medal: won ? medalOf({ won, difficulty: d, bonus: stats.bonus }, stats.bonusOf) : undefined,
-      map: () => leaveMission(),
-    });
-  };
-  game = g;
-  build.reset();
-  built = { w: 0, h: 0 };
-  requestAnimationFrame(() =>
-    setTimeout(async () => {
-      if (played?.director !== director) return;
-      await makeWorld();
-      if (played?.director !== director || game !== g) return;
-      director.begin();
-      hud.begin();
-    }, 0),
-  );
-}
-
-// The mission's own screens away (not the game, which the next one replaces).
-function endMission(): void {
-  if (!played) return;
-  played.hud.remove();
-  played = null;
-  bots = [];
-}
-
-// Back to the campaign's missions, with the world drifting behind them.
-function leaveMission(): void {
-  const side = played?.mission.side;
-  endMission();
-  making++;
-  banner.hidden = true;
-  setPaused(false);
-  setMenu(false);
-  setArmed(false);
-  loading.hidden = true;
-  picker.hidden = true;
-  startAttract();
-  if (side !== undefined) campaignMenu.missions(side);
-  else campaignMenu.sides();
 }
 
 // The host sends everyone how things stand ten times a second.
@@ -1053,10 +953,7 @@ if (atPath === '/test' || params.has('solo') || params.has('v')) {
   mountTestNav({ overGame: true });
   start();
 }
-else if (atPath === '/campaign') {
-  startAttract();
-  campaignMenu.sides();
-} else if (Lobby.pathCode()) void lobby.enter(Lobby.pathCode());
+else if (Lobby.pathCode()) void lobby.enter(Lobby.pathCode());
 else showPlayGate();
 
 // The landing page opens on a big Play button over the drifting world.
@@ -1081,7 +978,7 @@ function showPlayGate(): void {
   // (Enter or Space works too, from the keyboard)
   const key = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    if (e.target === test || e.target === camp) return;
+    if (e.target === test) return;
     e.preventDefault();
     go();
   };
@@ -1092,12 +989,7 @@ function showPlayGate(): void {
   test.textContent = 'Test mode';
   btn.addEventListener('click', go);
   window.addEventListener('keydown', key);
-  const camp = document.createElement('a');
-  camp.className = 'campaignBtn';
-  camp.href = '/campaign' + location.search;
-  camp.title = 'Play the story missions alone, as either side';
-  camp.textContent = 'Campaign';
-  gate.append(btn, camp, test);
+  gate.append(btn, test);
   document.body.append(gate);
 }
 
@@ -1816,8 +1708,7 @@ function frame(now: number): void {
     clampCen();
     if (!netPaused && !userPaused) {
       game.update(dt);
-      if (match?.host || played) for (const b of bots) b.update(dt);
-      played?.director.update(dt);
+      if (match?.host) for (const b of bots) b.update(dt);
       sendNet(now);
     }
     setMood(game.mood?.() ?? 'base');
@@ -1914,4 +1805,3 @@ Object.defineProperty(window, 'look', {
   },
 });
 Object.defineProperty(window, 'bots', { get: () => bots });
-Object.defineProperty(window, 'mission', { get: () => played, configurable: true }); // the campaign mission being played, for testing
