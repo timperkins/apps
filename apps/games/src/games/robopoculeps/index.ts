@@ -28,7 +28,8 @@ type ToHost =
   | { t: 'place'; x: number; y: number; k: Kind; dir: number }
   | { t: 'remove'; x: number; y: number }
   | { t: 'act' };
-type ToFriend = { t: 's'; s: Snap; snd: string[] } | { t: 'msg'; text: string } | { t: 'nope' };
+/** 's' rides the fast lane with no sounds; 'snd' brings the sounds on the reliable channel. */
+type ToFriend = { t: 's'; s: Snap; snd: string[] } | { t: 'snd'; snd: string[] } | { t: 'msg'; text: string } | { t: 'nope' };
 
 function readSave(): SaveData | null {
   try {
@@ -254,6 +255,7 @@ const game: GameModule = {
       s.onMessage((raw) => {
         const m = raw as ToFriend;
         if (net !== s || !m) return;
+        if (m.t === 'snd') { for (const n of m.snd) sfx(n); return; }
         if (m.t === 's') {
           const wasGolden = g.golden;
           g.applySnap(m.s);
@@ -278,6 +280,8 @@ const game: GameModule = {
       toast(`You're ${PLAYER_NAMES[s.slot]}! Money, bags and robots are shared with everyone.`);
     }
     const toHost = (m: ToHost) => (net?.role === 'friend' ? net.send(m) : undefined);
+    /** Your position: the fast lane, since the next one replaces it. */
+    const toHostFast = (m: ToHost) => (net?.role === 'friend' ? net.sendFast(m) : undefined);
     function friendsMenu() {
       overlay = 'menu';
       coopMenu(el, {
@@ -798,9 +802,10 @@ const game: GameModule = {
         g.step(dt, mx, my, actHeld && overlay === 'none', !isFriend());
         if (net?.role === 'friend' && sendRate(now)) {
           const p = g.player;
-          toHost({ t: 'me', x: p.x, y: p.y, dir: p.dir, face: p.face, moving: p.moving, walk: p.walk, mine: p.wantMine });
+          toHostFast({ t: 'me', x: p.x, y: p.y, dir: p.dir, face: p.face, moving: p.moving, walk: p.walk, mine: p.wantMine });
         } else if (net?.role === 'host' && net.friends().length && snapRate(now)) {
-          net.broadcast({ t: 's', s: g.snap(), snd: sounds } satisfies ToFriend);
+          net.broadcastFast({ t: 's', s: g.snap(), snd: [] } satisfies ToFriend);
+          if (sounds.length) net.broadcast({ t: 'snd', snd: sounds } satisfies ToFriend);
           sounds = [];
         }
         const near = g.nearShop();

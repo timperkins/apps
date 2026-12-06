@@ -1,4 +1,5 @@
 import { Peer, type DataConnection } from 'peerjs';
+import { FAST_MAX, lagged } from '../../net/smooth';
 
 /**
  * Co-op: up to 8 heroes in one world. The host's game runs the world; friends join with
@@ -9,6 +10,8 @@ import { Peer, type DataConnection } from 'peerjs';
 /** So our codes don't collide with other apps on the shared PeerJS server. */
 const PREFIX = 'trom-survivle-long-';
 const OPEN_TIMEOUT = 12000;
+/** The fast lane's channel id. PeerJS's own channel takes 0 or 1. */
+const FAST_ID = 100;
 /** Letters and numbers that are hard to mix up (no 0/O, 1/I/L). */
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 8;
@@ -22,6 +25,11 @@ export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, ''
 
 export interface Link {
   send(msg: unknown): void;
+  /**
+   * For messages the next one replaces (snapshots, inputs): an extra unordered channel that never resends,
+   * so one lost packet doesn't hold up the rest. Falls back to send() until it's open.
+   */
+  sendFast(msg: unknown): void;
   onMessage(cb: (msg: unknown) => void): void;
   onClose(cb: () => void): void;
   close(): void;
@@ -31,9 +39,19 @@ function wrap(conn: DataConnection): Link {
   const closeCbs: (() => void)[] = [], msgCbs: ((m: unknown) => void)[] = [], early: unknown[] = [];
   let closed = false;
   // messages that come before anyone listens wait for the first listener
-  conn.on('data', m => { if (msgCbs.length) for (const cb of msgCbs) cb(m); else early.push(m); });
+  const deliver = (m: unknown) => { if (msgCbs.length) for (const cb of msgCbs) cb(m); else early.push(m); };
+  conn.on('data', lagged(deliver, true));
+  // the fast lane: both ends add it with the same fixed id, so it needs no extra handshake
+  let fast: RTCDataChannel | null = null;
+  try {
+    fast = conn.peerConnection?.createDataChannel('fast', { negotiated: true, id: FAST_ID, ordered: false, maxRetransmits: 0 }) ?? null;
+    if (fast) {
+      const got = lagged(deliver, false);
+      fast.onmessage = (e) => { try { got(JSON.parse(e.data as string)); } catch { /* a broken packet: the next replaces it */ } };
+    }
+  } catch { /* no fast lane: everything goes the reliable way */ }
   const fireClose = () => { if (closed) return; closed = true; for (const cb of closeCbs) cb(); };
-  conn.on('close', fireClose);
+  conn.on('close', () => { fast?.close(); fireClose(); });
   conn.on('error', fireClose);
   // a phone that locks its screen can drop without a close event; the connection state catches that
   conn.peerConnection?.addEventListener('iceconnectionstatechange', () => {
@@ -42,6 +60,14 @@ function wrap(conn: DataConnection): Link {
   });
   return {
     send: msg => { if (!closed && conn.open) try { conn.send(msg); } catch { /* a dropped link closes itself */ } },
+    sendFast: msg => {
+      if (closed) return;
+      if (fast?.readyState === 'open') {
+        const s = JSON.stringify(msg);
+        if (s.length <= FAST_MAX) { try { fast.send(s); return; } catch { /* fall through */ } }
+      }
+      if (conn.open) try { conn.send(msg); } catch { /* a dropped link closes itself */ }
+    },
     onMessage: cb => { msgCbs.push(cb); for (const m of early.splice(0)) cb(m); },
     onClose: cb => closeCbs.push(cb),
     close: () => { conn.close(); fireClose(); },

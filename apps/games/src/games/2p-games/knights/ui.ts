@@ -9,7 +9,8 @@ import { HERO_HP,
 import { Renderer, RING, artUrl, loadArt, type Overlay } from './render';
 
 type ToHost = { t: 'in'; i: Input } | { t: 'cmd'; c: Cmd };
-type ToFriend = { t: 's'; s: Snap } | { t: 'err'; m: string };
+/** 's' comes on the fast lane without its one-time parts; 'o' brings those (sounds, toasts) on the reliable channel. */
+type ToFriend = { t: 's'; s: Snap } | { t: 'o'; fx: Snap['fx']; say: Snap['say']; note: Snap['note'] } | { t: 'err'; m: string };
 
 const ORDER_TEXT: Record<Order, string> = { attack: '⚔️ Attack!', defend: '🛡️ Guard my heart', follow: '🚩 Follow me' };
 const CLASS_ICON = { knight: '🗡️', archer: '🏹', monk: '✨', lancer: '🔱' };
@@ -411,7 +412,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       }
     } else {
       const msg = m as ToFriend;
-      if (msg.t === 's') applySnap(msg.s, true);
+      if (msg.t === 's') { if (msg.s.t < lastSnapT) return; lastSnapT = msg.s.t; applySnap(msg.s, true); }
+      else if (msg.t === 'o') { if (ren) oneShots(msg.fx, msg.say, msg.note); }
       else if (msg.t === 'err') toast(msg.m, true);
     }
   });
@@ -424,19 +426,14 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   // ---------- snapshots ----------
   let lastHp = -1, wasDead = false, wasGhost = false, lastEnch: string | null = null;
   const seenTaunts = new Map<number, number>();
-  function applySnap(s: Snap, smooth: boolean) {
-    if (!ren) {
-      const p = s.ps.find((q) => q.slot === me);
-      if (p) myTeam = p.team;
-      makeRenderer(s.W, s.H);
-    }
-    snap = s;
-    ren!.push(s, performance.now(), smooth);
-    mine = s.ps.find((p) => p.slot === me) ?? null;
-    for (const t of s.say) toast(t);
-    for (const [slot, text] of s.note) if (slot === me) toast(text);
+  /** Toasts and sounds for things that just happened (in the host's own snapshot, or sent on their own to friends). */
+  /** Friends: the fast lane can deliver out of order, so an older snapshot is skipped. */
+  let lastSnapT = -Infinity;
+  function oneShots(fx: Snap['fx'], say: Snap['say'], note: Snap['note']) {
+    for (const t of say) toast(t);
+    for (const [slot, text] of note) if (slot === me) toast(text);
     // sounds for things near the camera
-    for (const f of s.fx) {
+    for (const f of fx) {
       const v = ren!.onScreen(f[1], f[2]) ? 1 : 0.2;
       const kind = f[0];
       if (kind === 0) play('boom', v);
@@ -450,6 +447,18 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       else if (kind === 10) play('box');
       else if (kind === 11) play('swing', v);
     }
+  }
+
+  function applySnap(s: Snap, smooth: boolean) {
+    if (!ren) {
+      const p = s.ps.find((q) => q.slot === me);
+      if (p) myTeam = p.team;
+      makeRenderer(s.W, s.H);
+    }
+    snap = s;
+    ren!.push(s, performance.now(), smooth);
+    mine = s.ps.find((p) => p.slot === me) ?? null;
+    oneShots(s.fx, s.say, s.note);
     for (const p of s.ps) {
       if (p.tauntAt > 0 && seenTaunts.get(p.slot) !== p.tauntAt) {
         seenTaunts.set(p.slot, p.tauntAt);
@@ -565,13 +574,15 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       if (snapAcc >= SNAP_EVERY) {
         snapAcc = 0;
         const s = game.snapshot();
-        match.broadcast({ t: 's', s } satisfies ToFriend);
+        // positions on the fast lane; sounds and toasts on the reliable channel so none go missing
+        match.broadcastFast({ t: 's', s: { ...s, fx: [], say: [], note: [] } } satisfies ToFriend);
+        if (s.fx.length || s.say.length || s.note.length) match.broadcast({ t: 'o', fx: s.fx, say: s.say, note: s.note } satisfies ToFriend);
         applySnap(s, true);
         lastSnapAt = now;
       }
     } else {
       sendAcc += dt;
-      if (sendAcc >= 0.05) { sendAcc = 0; if (!ended) match.send({ t: 'in', i: input() } satisfies ToHost); }
+      if (sendAcc >= 0.05) { sendAcc = 0; if (!ended) match.sendFast({ t: 'in', i: input() } satisfies ToHost); }
     }
     if (!ren || !artReady) return;
     const hp = heroPos();

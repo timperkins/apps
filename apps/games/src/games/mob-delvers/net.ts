@@ -6,6 +6,9 @@ import { getAuth, onAuthStateChanged, signInAnonymously, type User } from 'fireb
 import {
   collection, deleteDoc, doc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, setDoc, Timestamp, updateDoc, where,
 } from 'firebase/firestore';
+import { Pipe, guestChannels, hostChannels } from '../../net/pipe';
+
+export { Pipe };
 
 const env = import.meta.env;
 const app = initializeApp({
@@ -23,7 +26,6 @@ const LIFETIME_MS = 3 * 60 * 60 * 1000;
 const expiresAt = () => Timestamp.fromMillis(Date.now() + LIFETIME_MS);
 /** Hosts that haven't checked in for this long are hidden from the list. */
 const STALE_MS = 3 * 60 * 1000;
-const CHUNK = 15000;
 const GAME = 'mob-delvers';
 
 let userPromise: Promise<User> | null = null;
@@ -81,49 +83,6 @@ function gatherIce(pc: RTCPeerConnection): Promise<void> {
 type SD = { type: RTCSdpType; sdp: string };
 const describe = (pc: RTCPeerConnection): SD => ({ type: pc.localDescription!.type, sdp: pc.localDescription!.sdp });
 
-/** A reliable message pipe that splits big messages into chunks. */
-export class Pipe {
-  onMessage: (msg: any) => void = () => {}; // eslint-disable-line @typescript-eslint/no-explicit-any
-  onClose: () => void = () => {};
-  private parts: string[] = [];
-
-  constructor(public ch: RTCDataChannel) {
-    ch.onmessage = (e) => {
-      const s = e.data as string;
-      if (s[0] === '+') {
-        this.parts.push(s.slice(1));
-        return;
-      }
-      if (s[0] === '.') {
-        this.parts.push(s.slice(1));
-        const all = this.parts.join('');
-        this.parts = [];
-        this.onMessage(JSON.parse(all));
-        return;
-      }
-      this.onMessage(JSON.parse(s));
-    };
-    ch.onclose = () => this.onClose();
-  }
-
-  send(msg: unknown) {
-    if (this.ch.readyState !== 'open') return;
-    const s = JSON.stringify(msg);
-    if (s.length < CHUNK) {
-      this.ch.send(s);
-      return;
-    }
-    for (let i = 0; i < s.length; i += CHUNK) {
-      const last = i + CHUNK >= s.length;
-      this.ch.send((last ? '.' : '+') + s.slice(i, i + CHUNK));
-    }
-  }
-
-  get open() {
-    return this.ch.readyState === 'open';
-  }
-}
-
 // ---------- host ----------
 
 export class Host {
@@ -165,11 +124,7 @@ export class Host {
     this.sessions.get(guest)?.pc.close();
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.sessions.set(guest, { session, pc });
-    pc.ondatachannel = (e) => {
-      const pipe = new Pipe(e.channel);
-      e.channel.onopen = () => this.onGuest(guest, pipe);
-      pipe.onClose = () => this.onGuestLeft(guest);
-    };
+    hostChannels(pc, (pipe) => this.onGuest(guest, pipe), () => this.onGuestLeft(guest));
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') this.onGuestLeft(guest);
     };
@@ -193,7 +148,7 @@ export class Host {
 export async function joinHost(hostId: string): Promise<{ pipe: Pipe; close: () => void }> {
   const u = await ensureUser();
   const pc = new RTCPeerConnection(RTC_CONFIG);
-  const ch = pc.createDataChannel('game');
+  const { ch, fast } = guestChannels(pc);
   const session = crypto.randomUUID();
   const ref = doc(db, 'hosts', hostId, 'rtc', u.uid);
   await pc.setLocalDescription(await pc.createOffer());
@@ -211,5 +166,6 @@ export async function joinHost(hostId: string): Promise<{ pipe: Pipe; close: () 
     };
   }).finally(stop);
   const pipe = new Pipe(ch);
+  pipe.setFast(fast);
   return { pipe, close: () => pc.close() };
 }

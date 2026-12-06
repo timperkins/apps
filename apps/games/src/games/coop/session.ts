@@ -15,6 +15,8 @@ export interface HostSession {
   friends(): number[];
   send(slot: number, msg: unknown): void;
   broadcast(msg: unknown): void;
+  /** The fast lane (unordered, never resent): only for what the next message replaces, like snapshots. */
+  broadcastFast(msg: unknown): void;
   onJoin(cb: (slot: number) => void): void;
   onLeave(cb: (slot: number) => void): void;
   onMessage(cb: (slot: number, msg: unknown) => void): void;
@@ -26,6 +28,8 @@ export interface FriendSession {
   code: string;
   slot: number;
   send(msg: unknown): void;
+  /** The fast lane (unordered, never resent): only for what the next message replaces, like your position. */
+  sendFast(msg: unknown): void;
   onMessage(cb: (msg: unknown) => void): void;
   /** The host left or the link dropped. */
   onClose(cb: () => void): void;
@@ -66,6 +70,7 @@ export async function host(prefix: string, want?: string): Promise<HostSession> 
     friends: () => [...links.keys()].sort(),
     send: (slot, msg) => links.get(slot)?.send(msg),
     broadcast: msg => { for (const l of links.values()) l.send(msg); },
+    broadcastFast: msg => { for (const l of links.values()) l.sendFast(msg); },
     onJoin: cb => joinCbs.push(cb),
     onLeave: cb => leaveCbs.push(cb),
     onMessage: cb => msgCbs.push(cb),
@@ -103,6 +108,7 @@ export async function join(prefix: string, rawCode: string): Promise<FriendSessi
     code,
     slot,
     send: msg => link.send(msg),
+    sendFast: msg => link.sendFast(msg),
     onMessage: cb => { msgCbs.push(cb); for (const m of early.splice(0)) cb(m); },
     onClose: cb => link.onClose(cb),
     close: () => link.close(),

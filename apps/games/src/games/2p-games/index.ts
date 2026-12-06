@@ -299,6 +299,8 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
         send: (msg) => { if (net?.role === 'friend') net.send(msg); },
         sendTo: (slot, msg) => { if (net?.role === 'host') net.send(slot, msg); },
         broadcast: (msg) => { if (net?.role === 'host') net.broadcast(msg); },
+        sendFast: (msg) => { if (net?.role === 'friend') net.sendFast(msg); },
+        broadcastFast: (msg) => { if (net?.role === 'host') for (const slot of net.friends()) net.sendFast(slot, msg); },
         onMsg: (cb) => { gMsg.push(cb); for (const [f, x] of early.splice(0)) cb(f, x); },
         onJoin: (cb) => gJoin.push(cb),
         onLeave: (cb) => gLeave.push(cb),

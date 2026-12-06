@@ -173,8 +173,12 @@ export class HostSession {
       const tiles = [...(g.world.changed ?? [])].map((i) => [i, g.world.res[i], g.world.amount[i], g.world.tree[i]]);
       g.world.changed?.clear();
       const fx = this.newFx.splice(0);
-      for (const [id, gst] of this.guests)
-        gst.pipe.send({ t: 'fast', bugs: bugsOut(g), nests: g.cs.nests, players: players(id), fx, tiles, toasts: g.toasts.map((t) => t.text) });
+      // bugs and players on the fast lane (the next update replaces them); effects and changed tiles on the
+      // reliable channel so none go missing
+      for (const [id, gst] of this.guests) {
+        gst.pipe.sendFast({ t: 'fast', bugs: bugsOut(g), nests: g.cs.nests, players: players(id), fx: [], tiles: [], toasts: g.toasts.map((t) => t.text) });
+        if (fx.length || tiles.length) gst.pipe.send({ t: 'delta', fx, tiles });
+      }
     }
     if (g.tick % FULL_EVERY === 0) {
       const full = {
@@ -261,6 +265,19 @@ export class GuestSession {
           g.events.push('win');
         }
         break;
+      case 'delta': {
+        if (!Array.isArray(m.fx) || !Array.isArray(m.tiles)) break;
+        for (const f of m.fx) g.cs.fx.push(f);
+        for (const [i, res, amount, tree] of m.tiles) {
+          const was = g.world.res[i];
+          g.world.res[i] = res;
+          g.world.amount[i] = amount;
+          g.world.tree[i] = tree;
+          if (was && !res) g.world.dirtyChunks.add((((i / 256) | 0) >> 5) * 256 + ((i % 256) >> 5));
+        }
+        if (m.fx.some((f: Fx) => f.kind === 'rail')) g.events.push('rail');
+        break;
+      }
       case 'fast': {
         const old = new Map(g.cs.bugs.map((b) => [b.id, b]));
         g.cs.bugs = m.bugs.map((a: number[]) => {
@@ -324,7 +341,7 @@ export class GuestSession {
   tick() {
     const g = this.game;
     if (!g || !this.pipe) return;
-    if (g.tick % 3 === 0) this.pipe.send({ t: 'pos', x: +g.px.toFixed(2), y: +g.py.toFixed(2), dir: g.pdir, moving: g.pmoving, dead: !!g.playerDead });
+    if (g.tick % 3 === 0) this.pipe.sendFast({ t: 'pos', x: +g.px.toFixed(2), y: +g.py.toFixed(2), dir: g.pdir, moving: g.pmoving, dead: !!g.playerDead });
   }
 
   fire(weapon: string, aim?: { x: number; y: number }) {

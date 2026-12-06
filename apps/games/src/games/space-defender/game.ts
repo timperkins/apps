@@ -854,7 +854,7 @@ export class Survival {
     // everyone is down: game over
     if (this.deadT > 0 && [...this.mates.values()].every(m => (m.p.deadT as number) > 0)) { this.deadT = 0; this.hp = 0; this.end(false); return; }
     this.netT += dt; this.fullT += dt;
-    if (this.netT >= 1 / 15) { this.netT = 0; for (const m of this.mates.values()) this.sendFast(m); }
+    if (this.netT >= 1 / 20) { this.netT = 0; for (const m of this.mates.values()) this.sendFast(m); }
     if (this.fullT >= 1) { this.fullT = 0; const base = this.save(); for (const m of this.mates.values()) this.sendFull(m, base); }
   }
   /** Knocked out (your guy, or a friend's while acting for them): what you carry drops in a pile here, and you wait to come back. */
@@ -877,11 +877,17 @@ export class Survival {
     return [{ id: 'host', down: this.deadT > 0, x: this.x, y: this.y, face: this.face, walk: this.walk, load: this.load, hp: this.hp, w: w(me) }, ...[...this.mates.values()].map(m => ({ id: m.id, down: (m.p.deadT as number) > 0, x: m.p.x as number, y: m.p.y as number, face: m.p.face as number, walk: m.p.walk as number, load: m.p.load as Loadout, hp: m.p.hp as number, w: w(m.p) }))];
   }
   private mineOf(m: Mate) { return { hp: m.p.hp, reload: m.p.reload, weapons: m.p.weapons, wSel: m.p.wSel, ammoSlots: m.p.ammoSlots, aSel: m.p.aSel, bag: m.p.bag, queue: m.p.queue, deadT: m.p.deadT }; }
+  /** Guest: the host time of the last update used. */
+  private lastFast = -1;
   private sendFull(m: Mate, base = this.save()) { m.link.send({ t: 'full', s: base, me: this.mineOf(m) }); }
   private sendFast(m: Mate) {
     const strip = <T extends { target?: unknown }>(o: T) => ({ ...o, target: null });
-    m.link.send({
-      t: 'fast', time: this.t, pollution: this.pollution, me: this.mineOf(m), bub: m.bub.splice(0), piles: this.piles,
+    // speech bubbles happen once, so they go on the reliable channel; the rest on the fast lane, where the
+    // next update replaces it (it falls back to the reliable channel when it's too big for one packet)
+    const bub = m.bub.splice(0);
+    if (bub.length) m.link.send({ t: 'bub', bub });
+    m.link.sendFast({
+      t: 'fast', time: this.t, pollution: this.pollution, me: this.mineOf(m), bub: [], piles: this.piles,
       bears: this.bears.filter(b => b.state !== 'dead' || b.dead < 1).map(b => ({ ...b, gate: this.gates.indexOf(b.gate) })),
       spawners: this.spawners, bolts: this.bolts.map(strip), rockets: this.rockets.map(strip), items: this.items, blasts: this.blasts, booms: this.booms, sparks: this.sparks,
       asteroids: this.asteroids, floaters: this.floaters, arms: [...this.arms].map(([k, a]) => [k, Math.round(a.x), Math.round(a.y)]), guys: this.guyList(), researching: this.researching, progress: this.progress,
@@ -891,6 +897,7 @@ export class Survival {
   /** Guest: join the host's game. The first full picture of the world comes with the welcome. */
   joinGame(link: Link, load: Loadout, ready: () => void) {
     this.link = link; this.net = 'guest'; this.others = [];
+    this.lastFast = -1;
     let started = false;
     link.onMessage(raw => {
       const msg = raw as { t: string; [k: string]: unknown };
@@ -899,7 +906,12 @@ export class Survival {
         const st = msg.s as SaveData, hl = st.load as Loadout;
         if (!started) { started = true; this.start({ ...load, space: hl.space, cheat: hl.cheat }); this.net = 'guest'; this.link = link; ready(); }
         this.applyHost(st, msg.me as Record<string, unknown>);
-      } else if (msg.t === 'fast' && started) this.applyFast(msg);
+      } else if (msg.t === 'fast' && started) {
+        // the fast lane can deliver out of order: skip an older update
+        if ((msg.time as number) < this.lastFast) return;
+        this.lastFast = msg.time as number;
+        this.applyFast(msg);
+      } else if (msg.t === 'bub' && started && Array.isArray(msg.bub)) for (const b of msg.bub as Bubble[]) this.bubbles.push(b);
       else if (msg.t === 'tp') { this.x = msg.x as number; this.y = msg.y as number; this.say('You were knocked out! Back next to the host', 3); }
       else if (msg.t === 'bye') { this.netEnded(msg.why as string); }
       else if (msg.t === 'over') { this.netEnded('The host was defeated. Game over!'); }
@@ -950,7 +962,7 @@ export class Survival {
     if (this.walkGuy(dt) > 0 && this.digAt) { this.digAt = null; this.remote('digSet', [-1]); }
     this.swing = Math.max(0, this.swing - dt); if (this.digAt && this.swing <= 0) { this.swing = 1; Sound.click(); }
     this.netT += dt;
-    if (this.netT >= 1 / 20) { this.netT = 0; this.link?.send({ t: 'pos', x: this.x, y: this.y, face: this.face, walk: this.walk, fire: this.fireHeld }); }
+    if (this.netT >= 1 / 20) { this.netT = 0; this.link?.sendFast({ t: 'pos', x: this.x, y: this.y, face: this.face, walk: this.walk, fire: this.fireHeld }); }
     for (const bl of this.blasts) bl.t += dt;
     for (const b of this.bubbles) b.t += dt;
     this.bubbles = this.bubbles.filter(b => b.t < 1.6);

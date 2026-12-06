@@ -960,7 +960,7 @@ const game: GameModule = {
         sendT -= dt;
         if (sendT <= 0) {
           sendT = 1 / 30;
-          guest.send({ t: 'in', x: local.x, y: local.y, aim, fire, block, mv: body.moving, tp: local.tp });
+          guest.sendFast({ t: 'in', x: local.x, y: local.y, aim, fire, block, mv: body.moving, tp: local.tp });
         }
         // shots keep flying between snapshots
         for (const sh of s.shots) {

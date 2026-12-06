@@ -28,6 +28,12 @@ export interface Match {
   sendTo(slot: number, msg: unknown): void;
   /** Host → every friend. */
   broadcast(msg: unknown): void;
+  /**
+   * The fast lane: unordered and never resent, so one lost packet doesn't hold up the rest. Only for messages
+   * the next one replaces (snapshots, held buttons, positions), never for one-time things.
+   */
+  sendFast(msg: unknown): void;
+  broadcastFast(msg: unknown): void;
   /** On the host, `from` is the friend's slot; on a friend it is always 0. */
   onMsg(cb: (from: number, msg: any) => void): void; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** Host only: someone joined after the start. */
