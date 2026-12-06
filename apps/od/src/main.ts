@@ -62,6 +62,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  // Tim's page: press R and U together to see the rules (the phone's Rules tab).
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  if (!typing && ((k === 'r' && keys.has('u')) || (k === 'u' && keys.has('r')))) toggleRules();
   keys.add(k);
   if (k === 'shift') punchPressed = true;
   if (k === 'e' || k === 'enter') usePressed = true;
@@ -365,6 +368,20 @@ function togglePhone() {
     renderPhone();
   } else ph.hidden = true;
 }
+/** R + U: open the phone on the Rules tab, or close it if it's already showing. */
+function toggleRules() {
+  if (!game) return;
+  const ph = $('phone');
+  if (!ph.hidden && phoneTab === 'help') {
+    ph.hidden = true;
+    return;
+  }
+  phoneTab = 'help';
+  ph.hidden = false;
+  game.menu = null;
+  $('menu').hidden = true;
+  renderPhone();
+}
 function closeModals() {
   $('phone').hidden = true;
   $('menu').hidden = true;
@@ -446,6 +463,7 @@ function renderPhone() {
     });
   } else {
     pane.innerHTML = `<div class="help">
+      <p class="rules-tip">Press <b>R</b> and <b>U</b> together any time to open or close these rules.</p>
       <p><b>Move</b> with WASD/arrows or the joystick. <b>Punch</b> with Shift or the red button. <b>Jump</b> with Space or the green button. Got the <b>flamethrower</b>? Hold F or the orange button. <b>Use</b> with E or the blue button.</p>
       <p><b>The Bank:</b> buy a screwdriver or wrench at the Shop. Inside, guards chase you if they see you in the back rooms. Open the vent grate in the lobby, crawl through, and climb out by the vault.</p>
       <p><b>Cars:</b> walk up to a car to pick up the driver, put them down and drive away. Buses and cars can bonk you, so watch out!</p>

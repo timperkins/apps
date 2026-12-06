@@ -528,3 +528,4 @@ button {
 .friendStatus.bad {
   color: #c62828;
 }
+.touchy .rules-tip { display: none; }

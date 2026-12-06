@@ -10,6 +10,7 @@ import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
 import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
 import * as gamestats from './hub/gamestats';
+import { setRulesGame, startRules } from './hub/rules';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -294,6 +295,7 @@ const RELOAD_KEY = 'hub.chunkReload';
 async function route() {
   try { stopGame?.(); } catch (err) { console.error(err); }
   stopGame = null;
+  setRulesGame(null);
   stopWeather?.();
   stopWeather = null;
   refresh = null;
@@ -336,6 +338,7 @@ async function route() {
         location.hash = '';
       },
     });
+    setRulesGame(entry);
     void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);
@@ -356,6 +359,7 @@ account.onChange(() => {
   refresh?.();
 });
 
+startRules();
 account.start();
 window.addEventListener('hashchange', route);
 void route();
