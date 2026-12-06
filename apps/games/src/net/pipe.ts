@@ -11,6 +11,8 @@ export class Pipe {
   onClose: () => void = () => {};
   private parts: string[] = [];
   private fast: RTCDataChannel | null = null;
+  /** How messages become text. A game can swap in its own (Archenimys rounds numbers). */
+  encode: (msg: unknown) => string = (msg) => JSON.stringify(msg);
 
   constructor(public ch: RTCDataChannel) {
     const recv = lagged((s: string) => {
@@ -45,8 +47,12 @@ export class Pipe {
   }
 
   send(msg: unknown) {
+    this.sendText(this.encode(msg));
+  }
+
+  /** Send a message already turned into text (so one snapshot is encoded once for every guest). */
+  sendText(s: string) {
     if (this.ch.readyState !== 'open') return;
-    const s = JSON.stringify(msg);
     if (s.length < CHUNK) {
       this.ch.send(s);
       return;
@@ -59,15 +65,23 @@ export class Pipe {
 
   /** For messages that the next one replaces (snapshots, inputs). Falls back to send(). */
   sendFast(msg: unknown) {
+    this.sendFastText(this.encode(msg));
+  }
+
+  /** sendFast() for a message already turned into text. */
+  sendFastText(s: string) {
     const f = this.fast;
-    if (!f || f.readyState !== 'open') return this.send(msg);
-    const s = JSON.stringify(msg);
-    if (s.length > FAST_MAX || s[0] === '+' || s[0] === '.') return this.send(msg);
+    if (!f || f.readyState !== 'open' || s.length > FAST_MAX) return this.sendText(s);
     try {
       f.send(s);
     } catch {
-      this.send(msg);
+      this.sendText(s);
     }
+  }
+
+  /** Bytes still waiting to go out on the reliable channel: a slow connection backs up here. */
+  get backlog() {
+    return this.ch.bufferedAmount;
   }
 
   get open() {

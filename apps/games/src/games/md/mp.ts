@@ -9,7 +9,7 @@ const KINDS = Object.keys(MONSTERS) as MonsterKind[];
 const STATES: Monster['state'][] = ['idle', 'chase', 'wind', 'recover', 'special'];
 const SHOTS: Shot['kind'][] = ['arrow', 'bolt', 'star', 'ember', 'spore', 'ice', 'firework'];
 const DROPS = ['coin', 'potion', 'arrows'] as const;
-const SNAP_EVERY = 1 / 15;
+const SNAP_EVERY = 1 / 20;
 const POS_EVERY = 1 / 20;
 /** the host and up to 3 guests */
 export const MAX_TEAM = 4;
@@ -175,7 +175,13 @@ export class HostSession {
       fx: g.fxOut?.splice(0) ?? [],
     };
     // each guest also gets the other guests
-    for (const gu of this.guests.values()) gu.pipe.send({ ...snap, o: g.peers.filter((p) => p.id !== gu.id) });
+    // positions on the fast lane (the next snapshot replaces them); effects on the reliable channel
+    const fx = snap.fx;
+    snap.fx = [];
+    for (const gu of this.guests.values()) {
+      gu.pipe.sendFast({ ...snap, o: g.peers.filter((p) => p.id !== gu.id) });
+      if (fx.length) gu.pipe.send({ t: 'fx', fx });
+    }
   }
 
   async close() {
@@ -265,6 +271,9 @@ export class GuestSession {
         break;
       case 'fail':
         this.onFail();
+        break;
+      case 'fx':
+        if (Array.isArray(m.fx)) for (const e of m.fx) this.game().playFx(e);
         break;
       case 'snap':
         this.snap(m);
@@ -357,7 +366,7 @@ export class GuestSession {
     this.posT -= dt;
     if (this.posT <= 0) {
       this.posT = POS_EVERY;
-      this.pipe.send({ t: 'pos', p: peerOf(g, 'guest', this.myName()) });
+      this.pipe.sendFast({ t: 'pos', p: peerOf(g, 'guest', this.myName()) });
     }
   }
 

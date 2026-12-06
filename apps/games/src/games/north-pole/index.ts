@@ -34,7 +34,9 @@ type ToHost =
   | { t: 'buy'; id: Buyable; n: number };
 type ToFriend =
   | { t: 'init'; trees: number[][] }
+  /** On the fast lane, with no sounds: those come in 'snd' on the reliable channel. */
   | { t: 's'; s: Snap; snd: Sound[] }
+  | { t: 'snd'; snd: Sound[] }
   | { t: 'msg'; list: { toast?: string; banner?: string }[] };
 
 // Several villages can be saved on this device. Each one is its own slot.
@@ -212,6 +214,8 @@ const game: GameModule = {
     let netSounds: Sound[] = [];
     const isFriend = () => net?.role === 'friend';
     const toHost = (m: ToHost) => (net?.role === 'friend' ? net.send(m) : undefined);
+    /** Your position: the fast lane, since the next one replaces it. */
+    const toHostFast = (m: ToHost) => (net?.role === 'friend' ? net.sendFast(m) : undefined);
     const refreshBadge = () => {
       if (!net) return badge.set('', [], 0);
       if (net.role === 'host') badge.set(net.code, [0, ...net.friends()], 0);
@@ -275,6 +279,7 @@ const game: GameModule = {
         const m = raw as ToFriend;
         if (net !== s || !m) return;
         if (m.t === 'init') g.setTrees(m.trees);
+        else if (m.t === 'snd') g.sounds.push(...m.snd);
         else if (m.t === 's') {
           g.applySnap(m.s);
           g.sounds.push(...m.snd);
@@ -764,12 +769,13 @@ const game: GameModule = {
         }
         g.update(dt, { x: mx, y: my }, !isFriend());
         if (net?.role === 'friend' && sendRate(now)) {
-          toHost({ t: 'me', x: Math.round(g.me.x), y: Math.round(g.me.y), dir: g.me.dir, aim: +g.me.aim.toFixed(2), step: +g.me.step.toFixed(1) });
+          toHostFast({ t: 'me', x: Math.round(g.me.x), y: Math.round(g.me.y), dir: g.me.dir, aim: +g.me.aim.toFixed(2), step: +g.me.step.toFixed(1) });
         } else if (net?.role === 'host') {
           for (const [slot, list] of g.outbox) net.send(slot, { t: 'msg', list } satisfies ToFriend);
           g.outbox.clear();
           if (net.friends().length && snapRate(now)) {
-            net.broadcast({ t: 's', s: g.snap(), snd: netSounds } satisfies ToFriend);
+            net.broadcastFast({ t: 's', s: g.snap(), snd: [] } satisfies ToFriend);
+            if (netSounds.length) net.broadcast({ t: 'snd', snd: netSounds } satisfies ToFriend);
             netSounds = [];
           }
         }

@@ -26,7 +26,9 @@ type ToHost =
   | { t: 'eat' };
 type ToFriend =
   | { t: 'init'; seed: number; diff: Difficulty; nodes: { trees: number[][]; golds: number[][] } }
+  /** On the fast lane, without sounds and messages: those come in 'o' on the reliable channel. */
   | { t: 's'; s: Snap }
+  | { t: 'o'; snd: Snap['snd']; msg: Snap['msg'] }
   | { t: 'err'; m: string };
 
 const icon = (r: string) => `<img class="tk-ico" src="${artUrl(`ui/${r}`)}" alt="${r}">`;
@@ -433,7 +435,8 @@ const game: GameModule = {
           ren.resize();
           beginPlay();
           refreshBadge();
-        } else if (m.t === 's' && ren) {
+        } else if (m.t === 'o') oneShots(m.snd, m.msg);
+        else if (m.t === 's' && ren) {
           const now = performance.now();
           ren.push(m.s, now, true);
           gotSnap(m.s);
@@ -447,16 +450,19 @@ const game: GameModule = {
       });
     };
 
-    const gotSnap = (s: Snap) => {
-      const firstMine = !lastSnap?.k.some(k => k.s === me) && s.k.some(k => k.s === me);
-      lastSnap = s;
-      // sounds near the camera
-      if (ren) for (const ev of s.snd) {
+    /** Sounds near the camera and messages: in the host's own snapshot, or sent to friends on their own. */
+    const oneShots = (snd: Snap['snd'], msg: Snap['msg']) => {
+      if (ren) for (const ev of snd) {
         const d = Math.hypot(ev.x - ren.camX, ev.y - ren.camY);
         const loud = ev.s === 'horn' || ev.s === 'win' || ev.s === 'lose';
         play(ev.s, loud ? 1 : Math.max(0, 1 - d / 900));
       }
-      for (const m of s.msg) toast(m);
+      for (const m of msg) toast(m);
+    };
+    const gotSnap = (s: Snap) => {
+      const firstMine = !lastSnap?.k.some(k => k.s === me) && s.k.some(k => k.s === me);
+      lastSnap = s;
+      oneShots(s.snd, s.msg);
       if (firstMine) { const k = s.k.find(k => k.s === me); if (k) orderBtn.innerHTML = `${ORDER_ICON[k.o]} ${ORDER_TEXT[k.o]}`; refreshBadge(); }
       if (s.state !== 'play') showEnd(s);
     };
@@ -542,12 +548,15 @@ const game: GameModule = {
         if (net?.role === 'host') {
           pend.fx.push(...s.fx); pend.snd.push(...s.snd); pend.msg.push(...s.msg); pend.n.push(...s.n);
           if (snapRate(now)) {
-            net.broadcast({ t: 's', s: { ...s, fx: pend.fx.splice(0), snd: pend.snd.splice(0), msg: pend.msg.splice(0), n: pend.n.splice(0) } } satisfies ToFriend);
+            // the world on the fast lane (sparks and numbers are just for show if one goes missing);
+            // sounds and messages on the reliable channel
+            net.broadcastFast({ t: 's', s: { ...s, fx: pend.fx.splice(0), snd: [], msg: [], n: pend.n.splice(0) } } satisfies ToFriend);
+            if (pend.snd.length || pend.msg.length) net.broadcast({ t: 'o', snd: pend.snd.splice(0), msg: pend.msg.splice(0) } satisfies ToFriend);
           }
         }
         gotSnap(s);
       } else if (net?.role === 'friend' && inRate(now)) {
-        sendHost({ t: 'in', mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), atk: inp.atk, guard: inp.guard });
+        if (net.role === 'friend') net.sendFast({ t: 'in', mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), atk: inp.atk, guard: inp.guard });
       }
       const k = myKingdom();
       const heroPos = k ? ren.pos(k.h, now) : null;

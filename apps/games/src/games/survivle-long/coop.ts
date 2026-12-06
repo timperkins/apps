@@ -7,7 +7,7 @@ import { sfx } from './audio';
 import { MAX_HP_CAP } from './data';
 import { VILLAGES, setVillageCount } from './world';
 
-const SNAP_HZ = 12;
+const SNAP_HZ = 20;
 const ME_HZ = 15;
 
 /** One hero as sent over the link. */
@@ -271,7 +271,8 @@ export async function hostGame(g: Game, onChange: () => void): Promise<Session> 
         sealed: g.world.sealed,
         won: g.won,
       };
-      sendAll({ t: 'snap', s });
+      // the fast lane: the next snapshot replaces this one, so a lost one is never waited for
+      for (const l of links.values()) l.sendFast({ t: 'snap', s } satisfies Msg);
     },
     close() {
       for (const l of links.values()) l.close();
@@ -393,7 +394,7 @@ export async function joinGame(code: string, name: string, outfit: string, onLef
       meT -= dt;
       if (meT > 0) return;
       meT = 1 / ME_HZ;
-      link.send({ t: 'me', h: heroOf(g, myId) } satisfies Msg);
+      link.sendFast({ t: 'me', h: heroOf(g, myId) } satisfies Msg);
     },
     close() {
       left = true;

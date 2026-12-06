@@ -38,7 +38,10 @@ type ToHost =
 type FoodRow = [number, number, number, number, number];
 type ToFriend =
   | { t: 'init'; seed: number; food: FoodRow[] }
-  | { t: 's'; ants: AntRow[]; fa: FoodRow[]; fr: number[]; ev: GameEvent[] };
+  /** On the fast lane: everyone's ants (fa, fr and ev are empty). */
+  | { t: 's'; ants: AntRow[]; fa: FoodRow[]; fr: number[]; ev: GameEvent[] }
+  /** Food that came and went and things that happened, on the reliable channel so none go missing. */
+  | { t: 'd'; fa: FoodRow[]; fr: number[]; ev: GameEvent[] };
 
 const foodRow = (f: { id: number; x: number; y: number; k: FoodKind; v: number }): FoodRow => [f.id, Math.round(f.x), Math.round(f.y), FOOD_KINDS_ALL.indexOf(f.k), f.v];
 const fromFoodRow = (r: FoodRow): ViewFood => ({ id: r[0], x: r[1], y: r[2], k: FOOD_KINDS_ALL[r[3]], v: r[4] });
@@ -456,6 +459,12 @@ export default {
         toast(`You joined ${friend?.name ?? 'a friend'}’s yard!`, '#bfffb0');
         return;
       }
+      if (m.t === 'd') {
+        for (const id of m.fr) rFood.delete(id);
+        for (const r of m.fa) { const f = fromFoodRow(r); rFood.set(f.id, f); }
+        for (const e of m.ev) handleEvent(e);
+        return;
+      }
       if (m.t === 's') {
         for (const id of m.fr) rFood.delete(id);
         for (const r of m.fa) { const f = fromFoodRow(r); rFood.set(f.id, f); }
@@ -708,10 +717,14 @@ export default {
           if (host) {
             pendingEvents.push(...evs);
             netAcc += dt;
-            if (netAcc >= 1 / 15) {
+            if (netAcc >= 1 / 20) {
               netAcc = 0;
               const rows = [...game.ants.values()].map(antRow);
-              host.broadcast({ t: 's', ants: rows, fa: game.foodAdded.map(foodRow), fr: game.foodRemoved, ev: pendingEvents } satisfies ToFriend);
+              // ants on the fast lane (the next snapshot replaces them); food and events on the reliable channel
+              for (const slot of host.friends()) host.sendFast(slot, { t: 's', ants: rows, fa: [], fr: [], ev: [] } satisfies ToFriend);
+              if (game.foodAdded.length || game.foodRemoved.length || pendingEvents.length) {
+                host.broadcast({ t: 'd', fa: game.foodAdded.map(foodRow), fr: game.foodRemoved, ev: pendingEvents } satisfies ToFriend);
+              }
               game.foodAdded = []; game.foodRemoved = []; pendingEvents = [];
             }
           } else { game.foodAdded = []; game.foodRemoved = []; }
@@ -750,7 +763,7 @@ export default {
         netAcc += dt;
         if (netAcc >= 1 / 20 && friend && myLocal) {
           netAcc = 0;
-          friend.send({ t: 'me', x: Math.round(myLocal.x * 10) / 10, y: Math.round(myLocal.y * 10) / 10, a: Math.round(myLocal.a * 100) / 100, m: myLocal.moving, b: biting() } satisfies ToHost);
+          friend.sendFast({ t: 'me', x: Math.round(myLocal.x * 10) / 10, y: Math.round(myLocal.y * 10) / 10, a: Math.round(myLocal.a * 100) / 100, m: myLocal.moving, b: biting() } satisfies ToHost);
         }
         ants = [...rAnts.values()];
         food = rFood.values();

@@ -5,7 +5,7 @@ import { MAX_PLAYERS } from './data';
 import type { Act, Fx, Game, State } from './game';
 import { Host, encode, joinHost, type Pipe } from './net';
 
-const SNAP_EVERY = 1 / 15;
+const SNAP_EVERY = 1 / 20;
 /** bytes queued on a guest's channel past which their next snapshot is skipped */
 const MAX_BACKLOG = 64 * 1024;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -98,8 +98,10 @@ export class HostSession {
     // fall further and further behind (the channel is reliable, so a backlog only ever grows)
     const ready = [...this.pipes.values()].filter((pipe) => pipe.backlog < MAX_BACKLOG);
     if (!ready.length) return;
-    const text = encode({ t: 'snap', s: this.game.s, fx: sendFx });
-    for (const pipe of ready) pipe.sendText(text);
+    // the state on the fast lane (the next snapshot replaces it); effects on the reliable channel
+    const text = encode({ t: 'snap', s: this.game.s, fx: [] });
+    for (const pipe of ready) pipe.sendFastText(text);
+    if (sendFx.length) { const fxText = encode({ t: 'fx', fx: sendFx }); for (const pipe of ready) pipe.sendText(fxText); }
   }
 
   async close() {
@@ -129,10 +131,15 @@ export class GuestSession {
       else if (m.t === 'snap') {
         this.state = m.s as State;
         this.onState(this.state, (m.fx ?? []) as Fx[]);
-      }
+      } else if (m.t === 'fx' && this.state && Array.isArray(m.fx)) this.onState(this.state, m.fx as Fx[]);
     };
     pipe.onClose = () => this.onLost('Lost the connection to the host.');
     pipe.send({ t: 'hello', name });
+  }
+
+  /** For what the next message replaces (where you are, what you're holding): the fast lane. */
+  sendFast(m: object) {
+    this.pipe?.sendFast(m);
   }
 
   send(m: object) {

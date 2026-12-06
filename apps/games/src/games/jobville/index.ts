@@ -4204,8 +4204,8 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     if (save.won && !wasWon) sendEvent({ t: 'ev', slot: 0, kind: 'won' });
     wasWon = save.won;
     if (net.role === 'host') {
-      if (net.friends().length) net.broadcast({ t: 'all', list: [meState(0), ...friends.values()].map((f) => ({ ...f, tx: undefined, ty: undefined, say: undefined, sayT: undefined })) } satisfies CoopMsg);
-    } else net.send({ t: 'me', f: meState(net.slot) } satisfies CoopMsg);
+      if (net.friends().length) net.broadcastFast({ t: 'all', list: [meState(0), ...friends.values()].map((f) => ({ ...f, tx: undefined, ty: undefined, say: undefined, sayT: undefined })) } satisfies CoopMsg);
+    } else net.sendFast({ t: 'me', f: meState(net.slot) } satisfies CoopMsg);
   }
   /** The friend standing next to you, if any. */
   function friendNear() {

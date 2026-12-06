@@ -193,6 +193,8 @@ const game: GameModule = {
     let mineTarget: { x: number; y: number } | null = null;
     const isFriend = () => net?.role === 'friend';
     const toHost = (m: ToHost) => (net?.role === 'friend' ? net.send(m) : undefined);
+    /** Your position: the fast lane, since the next one replaces it. */
+    const toHostFast = (m: ToHost) => (net?.role === 'friend' ? net.sendFast(m) : undefined);
     function refreshBadge() {
       if (!net) return badge.set('', [], 0);
       if (net.role === 'host') badge.set(net.code, [0, ...net.friends()], 0);
@@ -1145,7 +1147,7 @@ const game: GameModule = {
         g.update(dt, overlay === 'none' ? moveInput() : { mx: 0, my: 0, sprint: false }, !isFriend());
         if (overlay !== 'none') mineTarget = null;
         if (net?.role === 'friend' && sendRate(now))
-          toHost({ t: 'me', x: +g.px.toFixed(2), y: +g.py.toFixed(2), face: +g.face.toFixed(2), moving: g.moving, swimming: g.swimming, gliding: g.gliding, mine: mineTarget });
+          toHostFast({ t: 'me', x: +g.px.toFixed(2), y: +g.py.toFixed(2), face: +g.face.toFixed(2), moving: g.moving, swimming: g.swimming, gliding: g.gliding, mine: mineTarget });
         else if (net?.role === 'host' && snapRate(now)) sendSnaps();
         if (overlay === 'none' && (pointerDown || touchUse)) holdUse(dt);
         saveTimer += dt;

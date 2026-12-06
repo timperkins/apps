@@ -57,10 +57,13 @@ interface NetPick { id: string; slot: number }
 type ToFriend =
   | { t: 'lobby'; players: { slot: number; monster: string }[] }
   | { t: 'start'; picks: NetPick[]; theme: Theme; difficulty: Difficulty }
-  | { t: 's'; s: Snap; ev: GameEvent[] };
+  /** On the fast lane, with no events: those come in 'ev' on the reliable channel. */
+  | { t: 's'; s: Snap; ev: GameEvent[] }
+  | { t: 'ev'; ev: GameEvent[] };
 type ToHost =
   | { t: 'pick'; monster: string }
-  | { t: 'in'; mx: number; mz: number; j: number; a: number; s: number };
+  /** On the fast lane. j, a and s count presses since you joined (so a lost packet loses none); n counts up. */
+  | { t: 'in'; mx: number; mz: number; j: number; a: number; s: number; n?: number };
 const monster = (id: string) => MONSTERS.find((m) => m.id === id) ?? MONSTERS[0];
 
 const mount: GameModule['mount'] = (root, { onExit }) => {
@@ -89,7 +92,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let lobbyPlayers: { slot: number; monster: string }[] = []; // friend: who is in the lobby
   let evBuf: GameEvent[] = [];
   const snapRate = every(20), sendRate = every(30);
-  const sent = { j: 0, a: 0, s: 0 };
+  const sent = { j: 0, a: 0, s: 0, n: 0 };
+  /** Host: the last press counts and packet number from each friend. */
+  const friendSeen = new Map<number, { j: number; a: number; s: number; n: number }>();
   let badge: ReturnType<typeof coopBadge> | null = null;
   let redrawLobby: (() => void) | null = null; // the host's menu is up
   const lobbyChanged = () => { if (!game) (redrawLobby ? redrawLobby() : showMenu()); };
@@ -97,6 +102,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const isFriend = () => net?.role === 'friend';
   const toFriends = (m: ToFriend) => { if (net?.role === 'host') net.broadcast(m); };
   const toHost = (m: ToHost) => { if (net?.role === 'friend') net.send(m); };
+  const toHostFast = (m: ToHost) => { if (net?.role === 'friend') net.sendFast(m); };
   // everyone in the next brawl: just you when playing alone, you and your friends when hosting
   const lobbyList = () => (net?.role === 'friend'
     ? lobbyPlayers
@@ -113,6 +119,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     net = null;
     friendPicks.clear();
     friendIn.clear();
+    friendSeen.clear();
     lobbyPlayers = [];
   }
   function startHosting(s: HostSession) {
@@ -130,6 +137,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (net !== s) return;
       friendPicks.delete(sl);
       friendIn.delete(sl);
+      friendSeen.delete(sl);
       // a friend who leaves mid-brawl turns into a bot
       const i = slots.indexOf(sl);
       if (game && i >= 0) { game.fighters[i].human = false; slots[i] = -1; }
@@ -146,10 +154,18 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         lobbyChanged();
       } else if (m.t === 'in') {
         const cur = friendIn.get(sl);
+        const fresh = !friendSeen.has(sl);
+        const seen = friendSeen.get(sl) ?? { j: 0, a: 0, s: 0, n: 0 };
+        // the fast lane can deliver out of order: skip a late packet
+        if (typeof m.n === 'number') { if (m.n <= seen.n) return; seen.n = m.n; }
+        const j = Number(m.j) || 0, a = Number(m.a) || 0, sp = Number(m.s) || 0;
         friendIn.set(sl, {
           mx: Math.max(-1, Math.min(1, Number(m.mx) || 0)), mz: Math.max(-1, Math.min(1, Number(m.mz) || 0)),
-          j: (cur?.j ?? false) || m.j > 0, a: (cur?.a ?? false) || m.a > 0, s: (cur?.s ?? false) || m.s > 0,
+          // the first packet only sets where the counts start
+          j: (cur?.j ?? false) || (!fresh && j > seen.j), a: (cur?.a ?? false) || (!fresh && a > seen.a), s: (cur?.s ?? false) || (!fresh && sp > seen.s),
         });
+        seen.j = Math.max(seen.j, j); seen.a = Math.max(seen.a, a); seen.s = Math.max(seen.s, sp);
+        friendSeen.set(sl, seen);
       }
     });
     showMenu();
@@ -166,6 +182,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       } else if (m.t === 'start') {
         const picks = m.picks.map((p) => ({ def: monster(p.id), human: p.slot >= 0, slot: p.slot }));
         startGame(picks, m.theme, m.difficulty);
+      } else if (m.t === 'ev' && game && view) {
+        handleEvents(m.ev);
+        view.handle(m.ev);
       } else if (m.t === 's' && game && view) {
         applySnap(game, m.s);
         handleEvents(m.ev);
@@ -573,8 +592,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (inp.attack) sent.a++;
       if (inp.special) sent.s++;
       if (sendRate()) {
-        toHost({ t: 'in', mx: Math.round(inp.mx * 100) / 100, mz: Math.round(inp.mz * 100) / 100, j: sent.j, a: sent.a, s: sent.s });
-        sent.j = sent.a = sent.s = 0;
+        // the counts keep going up, so a lost packet's presses arrive with the next one
+        toHostFast({ t: 'in', mx: Math.round(inp.mx * 100) / 100, mz: Math.round(inp.mz * 100) / 100, j: sent.j, a: sent.a, s: sent.s, n: ++sent.n });
       }
       if (!game.over && game.countdown <= 0) coast(game, dt);
       view.render(dt);
@@ -605,7 +624,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (net) evBuf.push(...game.events);
     }
     if (isHost() && (snapRate() || game.over)) {
-      toFriends({ t: 's', s: snapGame(game), ev: evBuf });
+      if (net?.role === 'host') net.broadcastFast({ t: 's', s: snapGame(game), ev: [] } satisfies ToFriend);
+      if (evBuf.length) toFriends({ t: 'ev', ev: evBuf });
       evBuf = [];
     }
     if (dt === 0) pressed.jump = pressed.attack = pressed.special = false;

@@ -648,7 +648,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       sim.update(dt);
       sim.flushBlocks();
       snapAcc += dt; meAcc += dt;
-      if (snapAcc >= 0.05) { snapAcc = 0; const s = sim.snapshot(); match.broadcast(s); fromHost.push(s); }
+      if (snapAcc >= 0.05) { snapAcc = 0; const s = sim.snapshot(); match.broadcastFast(s); fromHost.push(s); }
       for (const p of sim.players.values()) {
         if (p.bot) continue;
         if (p.dirty || (meAcc >= 0.5 && !p.alive)) { p.dirty = false; out(p.slot, sim.meFor(p)); }
@@ -695,7 +695,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     sendAcc += dt;
     if (sendAcc >= 0.05 && free) {
       sendAcc = 0;
-      act({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life, sh: shielding() ? 1 : 0, c: crouching() ? 1 : 0 });
+      // your position goes on the fast lane (the next one replaces it)
+      (sim ? act : match.sendFast)({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life, sh: shielding() ? 1 : 0, c: crouching() ? 1 : 0 });
     }
 
     // what you're looking at, breaking, placing

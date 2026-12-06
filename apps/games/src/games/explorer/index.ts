@@ -40,7 +40,7 @@ type Panel =
   | { k: 'research' };
 
 // what friends send the host, and the host sends friends
-type ToHost = { t: 'me'; x: number; y: number; z: number; yaw: number; dim: Dim; anim: number; swing: number } | { t: 'do'; a: string; args: Record<string, unknown> };
+type ToHost = { t: 'me'; x: number; y: number; z: number; yaw: number; dim: Dim; anim: number; swing: number; n?: number } | { t: 'do'; a: string; args: Record<string, unknown> };
 type Snap = {
   t: 's'; time: number;
   ps: [number, number, number, number, number, Dim, number, number | null, number, number][];
@@ -137,6 +137,8 @@ const game: GameModule = {
     let net: Session | null = null;
     const badgeEl = $('.ex-coop'), joinEl = $('.ex-join');
     const meRate = every(15), snapRate = every(10), bRate = every(4);
+    const meSeen = new Map<number, number>();
+    let meSent = 0, lastSnapTime = -Infinity;
     const isFriend = () => net?.role === 'friend';
     const refreshBadge = () => {
       badgeEl.hidden = !net || !g;
@@ -166,6 +168,7 @@ const game: GameModule = {
       if (!g) return;
       net = s;
       s.onJoin((slot) => {
+        meSeen.delete(slot);
         if (!g) return;
         const p = newPlayer(slot, g.w);
         p.x = g.me.x + 1.5 * slot; p.z = g.me.z + 1; p.dim = g.me.dim === 'silo' ? 'earth' : g.me.dim; p.y = g.groundY(p.dim, p.x, p.z) + 0.5;
@@ -188,6 +191,8 @@ const game: GameModule = {
         if (!g || net !== s || !m || !p) return;
         if (m.t === 'me') {
           if (p.dim === 'silo') return;
+          // positions come on the fast lane, in any order: skip a late one
+          if (typeof m.n === 'number') { if (m.n <= (meSeen.get(slot) ?? 0)) return; meSeen.set(slot, m.n); }
           p.x = Number(m.x) || 0; p.y = Number(m.y) || 0; p.z = Number(m.z) || 0; p.yaw = Number(m.yaw) || 0; p.anim = Number(m.anim) || 0; p.swing = Number(m.swing) || 0;
           if (typeof m.dim === 'string' && m.dim === p.dim) { /* dims only change through the host */ }
           if (p.car) { const c = g.cars.get(p.car); if (c) { c.x = p.x; c.z = p.z; c.y = p.y; c.yaw = p.yaw; } }
@@ -223,6 +228,7 @@ const game: GameModule = {
           if (res) { ng.research.done = new Set(res.done); ng.research.cur = res.cur; ng.research.units = res.units; }
           ng.events = [];
           g = ng;
+          lastSnapTime = -Infinity;
           startPlaying();
           g.toast(`You're ${PLAYER_NAMES[s.slot]}! You're in your friend's world. Your things stay with this game.`);
           refreshBadge();
@@ -311,6 +317,10 @@ const game: GameModule = {
       for (let ox = 0; ox < BUILDS[nb.type].size; ox++) for (let oz = 0; oz < BUILDS[nb.type].size; oz++) gg.occ.set(gg.occKey(nb.dim, nb.x + ox, nb.z + oz), nb.id);
     }
     function applySnap(gg: Game, s: Snap, mySlot: number) {
+      // snapshots come on the fast lane and effects on the reliable one, so an older one can turn up late:
+      // keep its effects, skip its positions
+      if (s.time < lastSnapTime) { for (const f of s.fx) gg.fx.push(f); return; }
+      lastSnapTime = s.time;
       gg.time = s.time;
       const seen = new Set<number>([mySlot]);
       for (const [slot, x, y, z, yaw, dim, anim, car, hand, swing] of s.ps) {
@@ -1336,7 +1346,11 @@ const game: GameModule = {
           const snap = snapFor(gg, p);
           snap.fx = fxNow.filter((f) => f.dim === p.dim);
           if (!bRate(now)) snap.bs = snap.bs.filter((b) => b[2]);
-          s.send(slot, snap);
+          // positions on the fast lane; effects (which mustn't go missing) on the reliable one
+          const fx = snap.fx;
+          snap.fx = [];
+          s.sendFast(slot, snap);
+          if (fx.length) s.send(slot, { ...snap, bs: [], fx });
         } else {
           // effects between snapshots still go out
           for (const slot of s.friends()) {
@@ -1355,7 +1369,7 @@ const game: GameModule = {
         if (frame % 15 === 0) for (const slot of s.friends()) { const p = gg.players.get(slot); if (p?.open) gg.dirtyPlayers.add(slot); else gg.dirtyPlayers.delete(slot); }
         else gg.dirtyPlayers.clear();
       } else if (net?.role === 'friend') {
-        if (meRate(now)) net.send({ t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, dim: me.dim, anim: me.anim, swing: me.swing } satisfies ToHost);
+        if (meRate(now)) net.sendFast({ t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, dim: me.dim, anim: me.anim, swing: me.swing, n: ++meSent } satisfies ToHost);
         gg.dirtyPlayers.clear();
       } else gg.dirtyPlayers.clear();
       // sounds of the place
