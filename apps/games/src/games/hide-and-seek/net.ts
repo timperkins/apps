@@ -15,7 +15,8 @@ const GAME = 'hide-and-seek';
 
 export interface HostLink {
   code: string;
-  onJoin(cb: (key: number, send: (m: ToFriend) => void) => void): void;
+  /** send(m, true) uses the fast lane (snapshots). */
+  onJoin(cb: (key: number, send: (m: ToFriend, fast?: boolean) => void) => void): void;
   onLeave(cb: (key: number) => void): void;
   onMessage(cb: (key: number, m: ToHost) => void): void;
   count(): number;
@@ -25,7 +26,7 @@ export interface HostLink {
 export async function hostRoom(): Promise<HostLink> {
   const room = await openRoom(PREFIX);
   const links = new Map<number, Link>();
-  const joinCbs: ((k: number, s: (m: ToFriend) => void) => void)[] = [], leaveCbs: ((k: number) => void)[] = [], msgCbs: ((k: number, m: ToHost) => void)[] = [];
+  const joinCbs: ((k: number, s: (m: ToFriend, fast?: boolean) => void) => void)[] = [], leaveCbs: ((k: number) => void)[] = [], msgCbs: ((k: number, m: ToHost) => void)[] = [];
   let next = 1, closed = false;
   room.onLink((link) => {
     if (closed) return link.close();
@@ -38,7 +39,7 @@ export async function hostRoom(): Promise<HostLink> {
     links.set(key, link);
     link.onMessage((m) => { for (const cb of msgCbs) cb(key, m as ToHost); });
     link.onClose(() => { if (links.delete(key)) for (const cb of leaveCbs) cb(key); });
-    for (const cb of joinCbs) cb(key, (m) => link.send(m));
+    for (const cb of joinCbs) cb(key, (m, fast) => (fast ? link.sendFast(m) : link.send(m)));
   });
   return {
     code: room.code,
@@ -53,6 +54,8 @@ export async function hostRoom(): Promise<HostLink> {
 export interface FriendLink {
   code: string;
   send(m: ToHost): void;
+  /** For inputs and positions: the fast lane. */
+  sendFast(m: ToHost): void;
   onMessage(cb: (m: ToFriend) => void): void;
   onClose(cb: () => void): void;
   close(): void;
@@ -71,6 +74,7 @@ export async function joinGame(raw: string): Promise<FriendLink> {
   return {
     code,
     send: (m) => link.send(m),
+    sendFast: (m) => link.sendFast(m),
     onMessage: (cb) => cbs.push(cb),
     onClose: (cb) => link.onClose(() => cb()),
     close: () => link.close(),

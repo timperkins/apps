@@ -137,6 +137,7 @@ export class InputSender<I> {
  *
  * `idle` turns an input into "stand still, keep holding the buttons": used for a tick with no input to hand
  * out, so the friend waits a tick on the host instead of walking a step their own screen never took.
+ * After `maxIdle` such ticks in a row (the friend's connection has stalled) the last input carries on instead.
  */
 export class InputQueue<I> {
   /** Number of the last input used: send it back to the friend in each snapshot. */
@@ -147,7 +148,8 @@ export class InputQueue<I> {
   private newest = 0;
   private waiting = true;
   private calm = 0;
-  constructor(public current: I, private idle: (last: I) => I = (last) => last, private maxCushion = 10) {}
+  private idleRun = 0;
+  constructor(public current: I, private idle: (last: I) => I = (last) => last, private maxCushion = 10, private maxIdle = 15) {}
 
   receive(list: Stamped<I>[]) {
     if (!Array.isArray(list)) return;
@@ -161,7 +163,7 @@ export class InputQueue<I> {
   /** The input for one host tick. If they've run out, the last one carries on while the cushion refills. */
   next(): I {
     if (this.waiting) {
-      if (this.q.length < this.cushion) return this.idle(this.current);
+      if (this.q.length < this.cushion) return this.wait();
       this.waiting = false;
     }
     // far more than the cushion waiting (the friend's clock runs fast, or a hiccup cleared): drop one to catch up
@@ -171,8 +173,9 @@ export class InputQueue<I> {
       this.cushion = Math.min(this.maxCushion, this.cushion + 1);
       this.waiting = true;
       this.calm = 0;
-      return this.idle(this.current);
+      return this.wait();
     }
+    this.idleRun = 0;
     // a long calm spell: try a smaller cushion
     if (++this.calm > 600 && this.cushion > 1) {
       this.cushion--;
@@ -181,6 +184,10 @@ export class InputQueue<I> {
     this.current = n[1];
     this.ack = n[0];
     return this.current;
+  }
+
+  private wait(): I {
+    return ++this.idleRun > this.maxIdle ? this.current : this.idle(this.current);
   }
 }
 
@@ -206,8 +213,8 @@ export class Predictor {
    * Inputs the host hasn't used yet stay applied on top.
    */
   reconcile(ack: number, sx: number, sy: number, x: number, y: number): { x: number; y: number } {
-    // the host hasn't used any of your inputs yet: nothing to compare
-    if (ack <= 0 && this.hist.length) return { x, y };
+    // the host hasn't reached the inputs you've noted yet (it hasn't used any, or you just reset): wait
+    if (this.hist.length && ack < this.hist[0].seq) return { x, y };
     while (this.hist.length && this.hist[0].seq < ack) this.hist.shift();
     const h = this.hist[0];
     let ex: number, ey: number;
@@ -215,7 +222,7 @@ export class Predictor {
       ex = sx - h.x;
       ey = sy - h.y;
     } else {
-      // nothing to compare with (just joined, or way behind): go where the host says
+      // nothing to compare with (nothing noted yet, or way behind): go where the host says
       this.hist.length = 0;
       ex = sx - x;
       ey = sy - y;

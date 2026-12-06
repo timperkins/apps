@@ -7,8 +7,9 @@ import type { GameModule } from '../types';
 import { playerName, recordStat } from '../../hub/account';
 import {
   ATTACK, DOWN, FISTS, Host, JUMPB, LEFT, LIVES_CHOICES, MAPS, MAX_PLAYERS, PAY_KO, PAY_PLAY, PAY_WIN, PICK, RIGHT, SHOP, WEAPONS,
-  unpackP, type Fx, type Phase, type Seen, type Settings, type ToFriend, type ToHost,
+  STEP, unpackP, walk, type Body, type Fx, type Phase, type Seen, type Settings, type ToFriend, type ToHost,
 } from './sim';
+import { InputQueue, InputSender, SnapBuffer, lerp } from '../../net/smooth';
 import { aimCamera, draw, type Box, type Look, type Particle, type Shot, type View } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 
@@ -74,7 +75,9 @@ const game: GameModule = {
     let friend: FriendLink | null = null;
     let stopListing: (() => void) | null = null;
     const keyToId = new Map<number, number>();
-    const sendTo = new Map<number, (m: ToFriend) => void>();
+    const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
+    /** Host: each friend's inputs, handed out one per game tick. */
+    const queues = new Map<number, InputQueue<number>>();
     let code = '';
     let myId = -1;
     let playing = false;
@@ -90,6 +93,57 @@ const game: GameModule = {
     const particles: Particle[] = [];
     const cam = { x: 800, y: 450, z: 0 };
     const look = (id: number): Look => looks.get(id) ?? { name: '…', color: '#ccc', bot: false };
+
+    // ---------- friends: smooth drawing and your own player moving right away (see net/smooth.ts) ----------
+    type Snap = Extract<ToFriend, { t: 's' }>;
+    let snaps = new SnapBuffer<Snap>(), lastSnapT = -1, sender = new InputSender<number>();
+    /** Your own player as your inputs move it, a step ahead of the host. */
+    let body: Body | null = null;
+    /** Each tick's buttons, local time and the jump/drop state after it, so the host's word can be replayed forward. */
+    let hist: { seq: number; b: number; lt: number; jumps: number; prev: number; drop: number }[] = [];
+    let lt = 0, tickAcc = 0, ticks = 0, offX = 0, offY = 0, snapAck = 0, freshSnap: Snap | null = null;
+    function resetSmooth() {
+      snaps = new SnapBuffer<Snap>(); lastSnapT = -1; sender = new InputSender<number>();
+      body = null; hist = []; tickAcc = 0; offX = offY = 0; snapAck = 0; freshSnap = null;
+    }
+    /** The host says where you were after input `snapAck`: start there and replay the inputs it hasn't used yet. */
+    function reconcile(s: Snap) {
+      const a = s.p.find((x) => x[0] === myId);
+      const sv = a && unpackP(a);
+      if (!sv || !sv.alive || sv.out) { body = null; hist = []; return; }
+      const fresh = (): Body => ({ x: sv.x, y: sv.y, vx: sv.vx, vy: sv.vy, face: sv.face, ground: sv.ground, jumps: 1, drop: 0, jet: 0, hurt: 0, btn: 0, prev: 0 });
+      if (!body) { body = fresh(); hist = []; return; }
+      while (hist.length && hist[0].seq < snapAck) hist.shift();
+      const h = hist[0];
+      // not lined up yet: the host hasn't reached the inputs since you (re)appeared
+      if (!h || h.seq !== snapAck) return;
+      const was = { x: body.x, y: body.y };
+      const nb = fresh();
+      nb.jumps = h.jumps; nb.prev = h.prev; nb.drop = h.drop;
+      nb.jet = sv.jet ? h.lt + 0.5 : 0;
+      nb.hurt = sv.hurt ? h.lt + 0.1 : 0;
+      for (const e of hist.slice(1)) {
+        nb.btn = e.b;
+        walk(nb, MAPS[set.map], e.lt, phase, STEP);
+        e.jumps = nb.jumps; e.prev = nb.prev; e.drop = nb.drop;
+      }
+      body = nb;
+      // glide from where it was drawn instead of jumping, unless it's far (a big hit)
+      const dx = was.x - nb.x, dy = was.y - nb.y;
+      if (Math.hypot(dx + offX, dy + offY) < 140) { offX += dx; offY += dy; } else { offX = 0; offY = 0; }
+    }
+    function friendTick(b: number) {
+      if (!friend) return;
+      const seq = sender.push(b);
+      lt += STEP;
+      if (body && phase !== 'end') {
+        body.btn = b;
+        walk(body, MAPS[set.map], lt, phase, STEP);
+        hist.push({ seq, b, lt, jumps: body.jumps, prev: body.prev, drop: body.drop });
+        if (hist.length > 240) hist.shift();
+      }
+      if (++ticks % 2 === 0) friend.sendFast({ t: 'in', l: sender.packet() });
+    }
 
     // ---------- menu ----------
     let savedName = localStorage.getItem(NAME_KEY) || playerName() || '';
@@ -210,6 +264,7 @@ const game: GameModule = {
     async function startHost(name: string, pub: boolean, offline = false) {
       if (!offline) hostLink = await hostRoom();
       host = new Host();
+      { const h = host; h.beforeStep = () => { for (const [id, q] of queues) h.input(id, q.next()); }; }
       const p = host.add(name);
       myId = p.id;
       host.setGear(myId, save.gear);
@@ -231,12 +286,20 @@ const game: GameModule = {
         hl.onLeave((key) => {
           const id = keyToId.get(key);
           keyToId.delete(key); sendTo.delete(key);
+          if (id != null) queues.delete(id);
           if (id != null && host) { const pl = host.players.get(id); host.remove(id); if (pl) toast(`${pl.name} left.`); }
         });
         hl.onMessage((key, m) => {
           const id = keyToId.get(key);
           if (id == null || !host) return;
-          if (m.t === 'in') host.input(id, m.b | 0);
+          if (m.t === 'in') {
+            if (Array.isArray(m.l)) {
+              let q = queues.get(id);
+              // a tick with no input yet: the friend waits (-1) rather than moving a step they never took
+              if (!q) queues.set(id, (q = new InputQueue<number>(0, () => -1)));
+              q.receive(m.l.filter((x) => Array.isArray(x)).map(([n, b]) => [Number(n), Number(b) | 0]));
+            } else host.input(id, Number(m.b) | 0);
+          }
           else if (m.t === 'hello') { host.rename(id, String(m.name ?? '')); host.setGear(id, Number(m.gear)); }
           else if (m.t === 'gear') host.setGear(id, Number(m.w));
         });
@@ -274,6 +337,14 @@ const game: GameModule = {
     }
 
     function applySnap(s: Extract<ToFriend, { t: 's' }>) {
+      if (!host) {
+        // snapshots come on the fast lane, in any order: an old one is no use
+        if (s.time <= lastSnapT) return;
+        lastSnapT = s.time;
+        snaps.push(s.time, s);
+        snapAck = Number(s.ack) || 0;
+        freshSnap = s;
+      }
       const prev = phase;
       phase = s.ph; left = s.left; win = s.win; set = s.set;
       const ids = new Set<number>();
@@ -540,10 +611,11 @@ const game: GameModule = {
       host = null;
       seen.clear(); shownPos.clear(); looks.clear(); keyToId.clear(); sendTo.clear();
       shots = []; boxes = []; code = ''; myId = -1;
+      queues.clear(); resetSmooth();
       lobbyEl.innerHTML = ''; scoreEl.innerHTML = ''; hudEl.innerHTML = ''; deadEl.hidden = true; bigEl.hidden = true; bannerEl.hidden = true;
     }
 
-    let lastFrame = performance.now() / 1000, lastBroadcast = 0, lastSent = 0, sentBtn = -1, raf = 0;
+    let lastFrame = performance.now() / 1000, lastBroadcast = 0, raf = 0;
     const demo = { host: null as Host | null };
 
     function frame() {
@@ -588,23 +660,40 @@ const game: GameModule = {
         const fx = host.takeFx();
         for (const f of fx) onFx(f);
         if (sendTo.size) {
-          if (t - lastBroadcast > 1 / 20) { lastBroadcast = t; for (const s of sendTo.values()) s(snap); }
+          if (t - lastBroadcast > 1 / 20) {
+            lastBroadcast = t;
+            for (const [key, s] of sendTo) { const id = keyToId.get(key); s({ ...snap, ack: id == null ? 0 : queues.get(id)?.ack ?? 0 }, true); }
+          }
           if (fx.length) for (const [key, s] of sendTo) { const id = keyToId.get(key); const mine = fx.filter((f) => f.to == null || f.to === id); if (mine.length) s({ t: 'fx', list: mine }); }
         }
-      } else if (friend && (b !== sentBtn || t - lastSent > 0.25)) {
-        sentBtn = b; lastSent = t;
-        friend.send({ t: 'in', b } satisfies ToHost);
+      } else if (friend) {
+        // a fixed 60 ticks a second, the same as the host: each tick's buttons move your player here and go to the host
+        if (freshSnap) { reconcile(freshSnap); freshSnap = null; }
+        tickAcc = Math.min(tickAcc + dt, 0.25);
+        while (tickAcc >= STEP) { tickAcc -= STEP; friendTick(b); }
       }
 
-      // friends smooth everyone between snapshots, moving bullets along by their speed
-      const k = Math.min(1, dt * 16);
+      // friends: you where your inputs put you, everyone else between the two snapshots around a moment ago
       const drawn: Seen[] = [];
+      const smp = host ? null : snaps.sample();
+      const ease = Math.exp(-dt * 12);
+      offX *= ease; offY *= ease;
+      const A = smp ? new Map(smp.a.p.map((a) => [a[0], a])) : null, B = smp ? new Map(smp.b.p.map((a) => [a[0], a])) : null;
       for (const p of seen.values()) {
-        const d = shownPos.get(p.id) ?? { x: p.x, y: p.y };
-        if (!host) { d.x += (p.x + p.vx * 0.03 - d.x) * k; d.y += (p.y - d.y) * k; shownPos.set(p.id, d); }
-        drawn.push({ ...p, x: d.x, y: d.y });
+        if (host || !smp) { drawn.push(p); continue; }
+        if (p.id === myId && body) { drawn.push({ ...p, x: body.x + offX, y: body.y + offY, vx: body.vx, vy: body.vy, face: body.face, ground: body.ground }); continue; }
+        const a = A!.get(p.id), b = B!.get(p.id);
+        if (a && b && Math.hypot(a[1] - b[1], a[2] - b[2]) < 200) drawn.push({ ...p, x: lerp(a[1], b[1], smp.f), y: lerp(a[2], b[2], smp.f), face: b[5] as 1 | -1 });
+        else if (b) drawn.push({ ...p, x: b[1], y: b[2] });
+        else drawn.push(p);
       }
-      if (!host) for (const s of shots) s.x += s.dir * WEAPONS[s.kind].reach * dt * 0.9;
+      if (smp) {
+        const old = new Map(smp.a.b.map((x) => [x[0], x]));
+        shots = smp.b.b.map((x) => {
+          const o = old.get(x[0]);
+          return { id: x[0], x: o ? lerp(o[1], x[1], smp.f) : x[1], y: o ? lerp(o[2], x[2], smp.f) : x[2], kind: x[3], dir: x[4], vy: x[5] };
+        });
+      }
       for (let i = particles.length - 1; i >= 0; i--) {
         const q = particles[i];
         q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt;
