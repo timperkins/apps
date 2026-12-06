@@ -26,6 +26,12 @@ export const COLORS = [
   { name: 'Purple', color: '#9b59d0', dark: '#62308e' },
   { name: 'Orange', color: '#f08a24', dark: '#a8580f' },
 ];
+/** Blocks (survive mode): last until the morning after this many nights. */
+export const NIGHTS = 5;
+/** Day 1, 2, 3…: the game starts in the morning and each day runs to the next morning, so night N is the end of day N. */
+export const dayNum = (t: number) => Math.floor(t / DAY_LEN) + 1;
+/** Friendly things to shout in Blocks, where nobody fights. */
+export const CHEERS = ['Over here!', 'Help!', 'Nice one!', 'Follow me!', 'Watch out!', 'Night is coming!', 'I found diamonds!', 'Let’s build a house!', 'Monsters!', 'Good night!'];
 export const TAUNTS = ['Your hearts are mine!', 'Too slow!', 'Nice try!', 'Catch me if you can!', 'Ha ha ha!', 'Boo!', 'Come at me!', 'Bye bye!', 'Easy!', 'Steal!'];
 
 /** 0 midnight … 0.5 noon. The game starts in the morning. */
@@ -91,8 +97,10 @@ export interface Snap {
   mobs: MobView[];
   drops: [number, number, number, number, number, number][]; // id, item index, x, y, z, n
   arrows: [number, number, number, number, number, number][];
-  score: [number, number, number, number][]; // slot, kills, hearts, deaths
+  score: [number, number, number, number][]; // slot, kills (Blocks: monsters beaten), hearts, deaths
   winner: number;
+  /** Blocks: true while the game is the survive version. */
+  survive?: 1;
   secret: number; // who secretly did double damage (only shown when the game is over)
 }
 export type Phase = 'play' | 'over';
@@ -162,7 +170,12 @@ export class Sim {
   private rnd: () => number;
   private sk: (typeof BOT_SKILL)[number];
 
-  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1) {
+  /**
+   * `survive` is Blocks (Tim's page: "like Steal except you don't fight, you survive. You don't get slow when
+   * destroyed but you DROP 1 item from your inventory"): nobody can hurt another player, dying drops one stack
+   * and nothing else, and everyone tries to last until the morning after night ${NIGHTS}.
+   */
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1, readonly survive = false) {
     this.sk = BOT_SKILL[botLevel];
     this.rnd = rngOf(seed ^ 0x5eed);
     this.w = new World(seed);
@@ -171,10 +184,10 @@ export class Sim {
     this.started = [...this.players.values()].filter((p) => !p.out).length;
     // one player, nobody knows who, does double damage
     const list = [...this.players.values()].filter((p) => !p.out);
-    if (list.length) this.secret = list[Math.floor(this.rnd() * list.length)].slot;
+    if (list.length && !survive) this.secret = list[Math.floor(this.rnd() * list.length)].slot;
     // villagers live in the villages
     for (const v of this.w.villages) for (let i = 0; i < 3; i++) this.addMob('villager', v.x + 0.5 + (i - 1) * 2, v.z + 3.5);
-    this.say('Steal! Get all the hearts. Beat someone to steal one of theirs.');
+    this.say(survive ? `Blocks! Nobody fights. Mine, build and survive ${NIGHTS} nights together.` : 'Steal! Get all the hearts. Beat someone to steal one of theirs.');
     this.out(-1, { t: 'snd', s: 'horn', x: 0, y: 0, z: 0 });
   }
 
@@ -246,7 +259,7 @@ export class Sim {
       case 'taunt': this.taunt(p); return;
       case 'place': this.place(p, a.x | 0, a.y | 0, a.z | 0, a.s | 0); return;
       case 'break': this.breakAt(p, a.x | 0, a.y | 0, a.z | 0); return;
-      case 'hit': { const o = this.players.get(a.target); if (o) this.hit(p, o); return; }
+      case 'hit': { const o = this.players.get(a.target); if (o && !this.survive) this.hit(p, o); return; }
       case 'hitMob': { const m = this.mobs.get(a.id); if (m) this.hitMob(p, m); return; }
       case 'shoot': this.shoot(p, a.dx, a.dy, a.dz, a.pw); return;
       case 'eat': this.eat(p); return;
@@ -351,7 +364,7 @@ export class Sim {
   armorOf(p: SimPlayer) { return Math.max(0, ...p.inv.map((s) => s ? itemDef(s.id).armor ?? 0 : 0)); }
 
   private hit(p: SimPlayer, o: SimPlayer) {
-    if (p.hitCd > 0 || p === o || !this.playing(p) || !this.playing(o)) return;
+    if (this.survive || p.hitCd > 0 || p === o || !this.playing(p) || !this.playing(o)) return;
     if (Math.hypot(o.b.x - p.b.x, o.b.y - p.b.y, o.b.z - p.b.z) > REACH + 1) return;
     p.hitCd = 0.38;
     p.hitWho = { p: o.slot }; p.hitWhoAt = this.time;
@@ -399,6 +412,8 @@ export class Sim {
     }
     if (m.kind === 'zombie' && this.rnd() < 0.05) this.dropItem('iron', 1, m.b.x, m.b.y + 0.5, m.b.z);
     if (m.owner >= 0) this.out(m.owner, { t: 'say', m: '🐺 Your wolf was beaten!' });
+    // Blocks keeps score of the monsters you beat
+    if (this.survive && by && 'p' in by && MOB[m.kind].hostile) { const p = this.players.get(by.p); if (p) p.kills++; }
     if (by && 'p' in by && m.kind === 'villager') this.out(by.p, { t: 'say', m: 'Poor villager…' });
   }
   private posOf(t: Target) {
@@ -417,7 +432,8 @@ export class Sim {
   private taunt(p: SimPlayer) {
     if (this.time - p.tauntAt < 3) return;
     p.tauntAt = this.time;
-    const m = TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
+    const list = this.survive ? CHEERS : TAUNTS;
+    const m = list[Math.floor(Math.random() * list.length)];
     for (const o of this.players.values()) {
       if (o.bot) continue;
       this.out(o.slot, { t: 'bub', slot: p.slot, m });
@@ -447,6 +463,7 @@ export class Sim {
 
   private die(o: SimPlayer) {
     if (!o.alive) return;
+    if (this.survive) { this.destroyed(o); return; }
     o.alive = false; o.hp = 0; o.dirty = true; o.totalDeaths++;
     const killer = o.lastByAt > this.time - 10 ? this.players.get(o.lastBy) : undefined;
     // everything you carried spills on the ground
@@ -479,17 +496,37 @@ export class Sim {
     this.checkWin();
   }
 
+  /** Blocks: you drop one thing from your bag (one whole slot) and come back at full speed. */
+  private destroyed(o: SimPlayer) {
+    o.alive = false; o.hp = 0; o.dirty = true; o.totalDeaths++;
+    const full = o.inv.map((s, i) => s ? i : -1).filter((i) => i >= 0);
+    if (full.length) {
+      const i = full[Math.floor(this.rnd() * full.length)], s = o.inv[i]!;
+      this.dropItem(s.id, s.n, o.b.x, o.b.y + 0.8, o.b.z);
+      o.inv[i] = null;
+      const what = `${s.n > 1 ? `${s.n} ` : ''}${itemDef(s.id).name}`;
+      this.say(`💥 ${o.name} was destroyed and dropped ${what}.`, o.color);
+      this.out(o.slot, { t: 'say', m: `You dropped ${what} where you fell. Go back and grab it!` });
+    } else this.say(`💥 ${o.name} was destroyed.`, o.color);
+    o.lastBy = -1;
+    o.respawnAt = this.time + RESPAWN;
+    o.life++;
+    o.b = body(o.b.x, Math.min(H - 5, o.b.y + 8), o.b.z);
+    this.out(o.slot, { t: 'tp', x: o.b.x, y: o.b.y, z: o.b.z, life: o.life });
+  }
+
   private respawn(p: SimPlayer) {
     const at = this.w.spawnPoint(p.spawn);
     p.b = body(at.x, at.y, at.z);
     p.yaw = Math.atan2(at.x - W / 2, at.z - D / 2);
     p.hp = MAX_HP; p.alive = true; p.life++; p.dirty = true; p.hurtAt = this.time;
     this.out(p.slot, { t: 'tp', x: p.b.x, y: p.b.y, z: p.b.z, life: p.life, yaw: p.yaw });
+    if (this.survive) { this.out(p.slot, { t: 'say', m: '🏠 You’re back at your start. Everything else is still in your bag.' }); return; }
     this.out(-1, { t: 'say', m: `🔦 ${p.name} came back. A beam of light shows where they are for 5 seconds!`, c: p.color });
   }
 
   private checkWin() {
-    if (this.phase !== 'play') return;
+    if (this.phase !== 'play' || this.survive) return;
     const left = [...this.players.values()].filter((p) => !p.out && p.hearts > 0);
     if (this.started >= 2 ? left.length <= 1 : left.length === 0) {
       this.phase = 'over';
@@ -497,6 +534,19 @@ export class Sim {
       this.say(this.winner >= 0 ? `🏆 ${left[0].name} has all the hearts and wins!` : 'Game over!', left[0]?.color);
     }
   }
+
+  /** Blocks: the sun comes up after the last night. The best survivor got destroyed the fewest times. */
+  private survived() {
+    this.phase = 'over';
+    const ps = [...this.players.values()].filter((p) => p.spawn >= 0);
+    ps.sort((a, b) => a.totalDeaths - b.totalDeaths || b.kills - a.kills);
+    this.winner = ps.length ? ps[0].slot : -1;
+    this.say(`☀️ The sun is up after night ${NIGHTS}. Everyone survived!${ps.length ? ` Best survivor: ${ps[0].name}.` : ''}`, ps[0]?.color);
+    this.out(-1, { t: 'snd', s: 'horn', x: 0, y: 0, z: 0 });
+  }
+
+  /** Blocks: monsters get braver every night. */
+  private toughness() { return this.survive ? 1 + 0.2 * (dayNum(this.time) - 1) : 1; }
 
   private shoot(p: SimPlayer, dx: number, dy: number, dz: number, pw: number) {
     if (!this.playing(p) || this.heldId(p) !== 'bow') return;
@@ -590,6 +640,7 @@ export class Sim {
   // ---------- the clock ----------
   update(dt: number) {
     this.time += dt;
+    if (this.survive && this.phase === 'play' && this.time >= NIGHTS * DAY_LEN) this.survived();
     this.stepArrows(dt);
     this.stepDrops(dt);
     this.spawnT -= dt;
@@ -645,7 +696,7 @@ export class Sim {
         const dx = (nx - a.x) / len, dy = (ny - a.y) / len, dz = (nz - a.z) / len;
         const owner = this.players.get(a.owner);
         for (const o of this.players.values()) {
-          if (o.slot === a.owner || !this.playing(o)) continue;
+          if (o.slot === a.owner || !this.playing(o) || (this.survive && a.owner >= 0)) continue;
           const t = rayBody(a.x, a.y, a.z, dx, dy, dz, o.b.x, o.b.y, o.b.z, 0.15);
           if (t >= 0 && t <= len) {
             const m = Math.hypot(a.vx, a.vz) || 1;
@@ -696,6 +747,7 @@ export class Sim {
     const all = [...this.mobs.values()];
     const passive = all.filter((m) => !MOB[m.kind].hostile && m.kind !== 'villager').length;
     const hostile = all.filter((m) => MOB[m.kind].hostile).length;
+    const cap = Math.round((6 + people.length * 4) * (this.survive ? 0.6 + 0.4 * dayNum(this.time) : 1));
     const p = people[Math.floor(this.rnd() * people.length)];
     const a = this.rnd() * Math.PI * 2, dist = 22 + this.rnd() * 26;
     const x = Math.floor(p.b.x + Math.cos(a) * dist), z = Math.floor(p.b.z + Math.sin(a) * dist);
@@ -703,7 +755,7 @@ export class Sim {
     const night = isNight(this.time);
     const sy = this.w.surface(x, z), top = this.w.get(x, sy, z);
     // underground monsters: a dark cave spot near the player's height
-    if (hostile < 6 + people.length * 4 && this.rnd() < 0.5) {
+    if (hostile < cap && this.rnd() < 0.5) {
       for (let y = Math.floor(p.b.y) - 12; y < p.b.y + 12; y++) {
         if (y < 3 || y > sy - 4) continue;
         if (this.w.get(x, y, z) === B.AIR && this.w.get(x, y + 1, z) === B.AIR && this.w.solid(x, y - 1, z) && !this.w.sky(x, y, z)) {
@@ -713,7 +765,7 @@ export class Sim {
       }
     }
     if (liquid(top) || top === B.LEAVES) return;
-    if (night && hostile < 6 + people.length * 4) {
+    if (night && hostile < cap) {
       const k: MobKind = (['zombie', 'zombie', 'skeleton', 'spider'] as const)[Math.floor(this.rnd() * 4)];
       this.addMob(k, x + 0.5, z + 0.5, sy + 1);
     } else if (!night && passive < 8 + people.length * 5 && top === B.GRASS) {
@@ -778,7 +830,7 @@ export class Sim {
           const e = { x: m.b.x, y: m.b.y + 1.5, z: m.b.z };
           const dx = t2.x - e.x, dy = t2.y + 1.2 - e.y + d * 0.05, dz = t2.z - e.z, mm = Math.hypot(dx, dy, dz) || 1;
           if (!this.w.raycast(e.x, e.y, e.z, dx / mm, dy / mm, dz / mm, d)) {
-            this.arrows.push({ id: this.nid++, x: e.x, y: e.y, z: e.z, vx: dx / mm * 24, vy: dy / mm * 24, vz: dz / mm * 24, owner: -1, mob: m.id, dmg: info.dmg, life: 4 });
+            this.arrows.push({ id: this.nid++, x: e.x, y: e.y, z: e.z, vx: dx / mm * 24, vy: dy / mm * 24, vz: dz / mm * 24, owner: -1, mob: m.id, dmg: info.dmg * this.toughness(), life: 4 });
             this.snd('bow', m.b.x, m.b.y + 1, m.b.z);
           }
         }
@@ -786,7 +838,7 @@ export class Sim {
         fwd = d > 1.2 ? 1 : 0; sp *= m.kind === 'wolf' ? 1.3 : 1.15;
         if (d < 1.7 && Math.abs(t2.y - m.b.y) < 2 && m.cd <= 0) {
           m.cd = 1;
-          const dmg = m.kind === 'wolf' && m.owner >= 0 ? 4 : info.dmg;
+          const dmg = m.kind === 'wolf' && m.owner >= 0 ? 4 : info.dmg * (info.hostile ? this.toughness() : 1);
           const kx = (t2.x - m.b.x) / (d || 1) * 4, kz = (t2.z - m.b.z) / (d || 1) * 4;
           if (m.target && 'p' in m.target) {
             const o = this.players.get(m.target.p)!;
@@ -846,20 +898,21 @@ export class Sim {
     ai.think -= dt;
     // who to fight: the closest player you can see, or anyone in a beam of light
     let foe: SimPlayer | null = null, fd = sk.sight;
-    for (const o of this.players.values()) {
+    if (!this.survive) for (const o of this.players.values()) {
       if (o === p || !this.playing(o)) continue;
       const d = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z);
       const beam = this.time < o.beamUntil && d < sk.beam;
       if ((d < fd && Math.abs(o.b.y - p.b.y) < 8) || (beam && !foe)) { fd = d; foe = o; }
     }
     // someone who just hit us
-    if (p.lastByAt > this.time - 6) { const o = this.players.get(p.lastBy); if (o && this.playing(o)) { foe = o; fd = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z); } }
+    if (!this.survive && p.lastByAt > this.time - 6) { const o = this.players.get(p.lastBy); if (o && this.playing(o)) { foe = o; fd = Math.hypot(o.b.x - p.b.x, o.b.z - p.b.z); } }
     // a monster close by
     let mobFoe: Mob | null = null;
     if (!foe || fd > 6) for (const m of this.mobs.values()) {
-      if (!(MOB[m.kind].hostile && m.target && 'p' in m.target && m.target.p === p.slot)) continue;
+      if (!(MOB[m.kind].hostile && m.target && 'p' in m.target && (m.target.p === p.slot || (this.survive && this.players.get(m.target.p) && !this.players.get(m.target.p)!.bot)))) continue;
       const d = Math.hypot(m.b.x - p.b.x, m.b.z - p.b.z);
-      if (d < 8) { mobFoe = m; break; }
+      // in Blocks, bots also help fight monsters that are after a friend
+      if (d < (m.target.p === p.slot ? 8 : 14)) { mobFoe = m; break; }
     }
     if (sk.flee && p.hp < 6 && foe) { ai.mode = 'flee'; ai.until = this.time + 6; }
     if (ai.mode === 'flee' && this.time > ai.until) ai.mode = 'roam';
@@ -967,7 +1020,7 @@ export class Sim {
         (m.hurtT > 0 ? MFLAG.hurt : 0) | (m.owner >= 0 ? MFLAG.tamed : 0) | (m.target ? MFLAG.angry : 0), m.owner, Math.ceil(m.hp)]);
     }
     return {
-      t: 'S', phase: this.phase, time: +this.time.toFixed(1), ps, mobs,
+      t: 'S', phase: this.phase, time: +this.time.toFixed(2), ps, mobs, ...(this.survive ? { survive: 1 as const } : {}),
       drops: this.drops.map((d) => [d.id, itemIndex(d.item), +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2), d.n]),
       arrows: this.arrows.map((a) => [a.id, +a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2), +a.vx.toFixed(1), +a.vz.toFixed(1)]),
       score: [...this.players.values()].map((p) => [p.slot, p.kills, p.hearts, p.totalDeaths]),

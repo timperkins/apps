@@ -3,7 +3,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
-import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
+import QRCode from 'qrcode';
+import { MAX_PLAYERS, findByCode, hostWorld, joinCode, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { BOT_LEVELS, esc, type BotLevel, type Match, type Mode, type Player } from './match';
 
 const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean; max?: number }> = {
@@ -32,12 +33,22 @@ const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: bo
     bots: true,
     max: 6,
   },
+  blocks: {
+    title: 'Blocks',
+    icon: '🧱',
+    blurb: 'Like Steal! but nobody fights: you survive. Mine, craft and build together in a huge blocky world and last 5 nights. Get destroyed and you drop 1 thing from your bag. Up to 6 players.',
+    bots: true,
+    max: 6,
+  },
 };
+/** A QR code link carries the host's id here, so scanning it joins their game straight away. */
+const JOIN_PARAM = 'play2p';
 const LOADERS: Record<Mode, () => Promise<{ startGame(root: HTMLElement, match: Match): () => void }>> = {
   factory: () => import('./factory'),
   knights: () => import('./knights/ui'),
   bedwars: () => import('./bedwars/ui'),
   steal: () => import('../steal/ui'),
+  blocks: () => import('../steal/ui'),
 };
 const maxFor = (m: Mode) => MODES[m].max ?? MAX_PLAYERS;
 
@@ -126,8 +137,11 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
             : joinList.length ? joinList.map((h) => `<div class="pg-li"><span>${(Object.values(MODES).find((x) => h.world.startsWith(x.title)) ?? MODES.factory).icon}</span><b>${esc(h.name)}</b><small>${esc(h.world)} · ${h.players}/${MAX_PLAYERS}</small><button data-join="${esc(h.id)}" ${h.players >= MAX_PLAYERS || busy ? 'disabled' : ''}>${h.players >= MAX_PLAYERS ? 'Full' : 'Join'}</button></div>`).join('')
             : `<p>Nobody is hosting ${M.title} right now. Ask a friend to press <b>Host a game</b>.</p>`}</div>
           <button class="pg-link" data-a="refresh">↻ Look again</button>
+          <form class="pg-code"><input maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" ${busy ? 'disabled' : ''}>Join with code</button></form>
         </div>`;
       error = '';
+      const codeForm = screen.querySelector<HTMLFormElement>('.pg-code')!;
+      codeForm.onsubmit = (e) => { e.preventDefault(); unlockAudio(); void joinByCode(codeForm.querySelector('input')!.value); };
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { unlockAudio(); play('click'); f(); }; };
       on('home', () => { if (direct) { leaveNet(); onExit(); } else home(); });
       on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
@@ -197,6 +211,22 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       }
     }
 
+    async function joinByCode(code: string) {
+      if (busy) return;
+      busy = true;
+      try {
+        const info = await findByCode(code);
+        busy = false;
+        if (info) { void join(info); return; }
+        error = `No open game has the code ${code.toUpperCase()}. Check it and try again.`;
+      } catch (err) {
+        console.warn(err);
+        busy = false;
+        error = 'Could not look for that game. Check your connection.';
+      }
+      modeScreen();
+    }
+
     async function join(info: HostInfo) {
       busy = true;
       modeScreen();
@@ -246,18 +276,25 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
           <div class="pg-lobby">
             ${lobby.map((p) => `<div class="pg-pl${p.slot === myslot && !p.bot ? ' me' : ''}"><span>${p.bot ? '🤖' : p.slot === 0 ? '👑' : '🙂'}</span><b>${esc(p.name)}</b>${team(p)}${amHost && p.bot ? `<button class="pg-x" data-kick="${p.slot}">✕</button>` : ''}</div>`).join('')}
           </div>
-          ${amHost && M.bots && lobby.length < maxFor(mode) ? '<button class="pg-link" data-a="bot">＋ Add a bot</button>' : ''}
+          ${!solo && net?.role === 'host' ? `<div class="pg-invite"><canvas class="pg-qr"></canvas><div><p>Scan with a phone camera, or pick <b>${M.title}</b> → type the code:</p><b class="pg-bigcode">${joinCode(net.uid)}</b></div></div>` : ''}
+          ${amHost && M.bots && lobby.length < maxFor(mode) ? `<div class="pg-row"><button class="pg-link" data-a="bot">＋ Add a bot</button><button class="pg-link" data-a="fill">🤖 Fill with bots</button></div>` : ''}
           ${amHost && M.bots ? `<div class="pg-lvl"><span>Bots:</span>${BOT_LEVELS.map((l, i) => `<button class="pg-lvl-b${i === botLevel ? ' on' : ''}" data-lvl="${i}">${l}</button>`).join('')}</div>` : ''}
           ${amHost ? `<button class="pg-btn big" data-a="start" ${mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? 'disabled' : ''}>▶ Start</button>` : ''}
           ${amHost && mode === 'knights' && (!lobby.some((p) => p.team === 0) || !lobby.some((p) => p.team === 1)) ? '<p class="pg-sub">Each team needs at least one player or bot.</p>' : ''}
         </div>`;
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { play('click'); f(); }; };
       on('leave', () => { leaveNet(); joinList = null; modeScreen(); });
-      on('bot', () => {
+      const addBot = () => {
         let slot = 8; while (lobby.some((p) => p.slot === slot)) slot++;
         lobby.push({ slot, name: BOT_NAMES[(slot - 8) % BOT_NAMES.length], team: teamFor(), bot: true });
-        sendLobby(); lobbyScreen(solo);
-      });
+      };
+      on('bot', () => { addBot(); sendLobby(); lobbyScreen(solo); });
+      on('fill', () => { while (lobby.length < maxFor(mode)) addBot(); sendLobby(); lobbyScreen(solo); });
+      const qr = screen.querySelector<HTMLCanvasElement>('.pg-qr');
+      if (qr && net?.role === 'host') {
+        const url = `${location.origin}${location.pathname}?${JOIN_PARAM}=${encodeURIComponent(net.uid)}#${direct ?? '2p-games'}`;
+        void QRCode.toCanvas(qr, url, { width: 160, margin: 1 }).catch((err) => console.warn(err));
+      }
       on('start', () => {
         const players: Player[] = lobby.map((p) => ({ ...p }));
         const seed = Math.floor(Math.random() * 1e9);
@@ -333,6 +370,14 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
 
     // the hub opens us straight on the menu (or on one game)
     if (direct) { mode = direct; modeScreen(); } else home();
+    // came from a QR code: join that host (and tidy the address so a reload doesn't join again)
+    const joinId = new URLSearchParams(location.search).get(JOIN_PARAM);
+    if (joinId) {
+      const u = new URL(location.href);
+      u.searchParams.delete(JOIN_PARAM);
+      history.replaceState(null, '', u.toString());
+      void join({ id: joinId, name: 'Host', world: '', players: 0, updated: 0 });
+    }
     return () => {
       alive = false;
       leaveNet();

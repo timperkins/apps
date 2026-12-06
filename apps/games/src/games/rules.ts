@@ -256,6 +256,17 @@ export const RULES: Record<string, GameRules> = {
       'Up to 6 players; bots fill in.',
     ],
   },
+  blocks: {
+    goal: 'Survive 5 nights together. Nobody fights: the monsters are the danger.',
+    rules: [
+      'The same huge blocky world as **Steal!**: mine, craft, smelt, build and tame wolves.',
+      'You **can\'t hurt other players**. Monsters come out at night and get braver every night.',
+      'Get destroyed and you come back right away at **full speed**, but you **drop 1 thing** (one slot) from your bag where you fell.',
+      'When the sun comes up after **night 5**, everyone wins. The best survivor got destroyed the fewest times.',
+      'Up to **6 players**: friends join with the **QR code**, the **code** or the **online list**. Bots fill in and help fight monsters.',
+    ],
+    keys: ['WASD walk, mouse look, Space jump', 'Left click mine or hit monsters, right click place or eat', 'C craft, ; bag, E eat, N map, T shout', 'Phones: drag on the left, buttons on the right'],
+  },
   shadowpaw: {
     goal: 'Sneak in, grab the treasure and get back to the van without getting caught.',
     rules: [
@@ -270,11 +281,12 @@ export const RULES: Record<string, GameRules> = {
   '2p-games': {
     goal: 'Party mini games for up to 8 players. Each game has its own way to win.',
     rules: [
-      '**Host a game** and friends pick it under **Join a game**. The host presses Start.',
+      '**Host a game** and friends pick it under **Join a game**, scan the **QR code** or type the **code**. The host presses Start.',
       '**Factory**: open crates for makers that make gold. First to buy the 100,000 gold Golden Trophy wins.',
       '**Knight Battle**: blue team vs red team. Break the other team\'s hearts or knock out all their heroes.',
       '**Bed Wars**: protect your team\'s bed. Break the others\' beds and knock them out.',
       '**Steal!**: everyone has 3 hearts. Steal hearts; the last one with hearts wins.',
+      '**Blocks**: Steal!\'s world, but nobody fights. Survive 5 nights together.',
     ],
   },
   musitions: {

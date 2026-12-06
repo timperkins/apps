@@ -1,17 +1,23 @@
-// Steal!: the screen, the controls and the glue to the network. Your own player walks on your own
+// Steal! and Blocks: the screen, the controls and the glue to the network. Your own player walks on your own
 // computer (so it feels quick); the host's Sim decides everything else. Looks and plays like Bed Wars.
+// Blocks is Steal's survive version (match.mode 'blocks'): nobody fights, you last 5 nights together.
+// Netcode (src/net/smooth.ts): snapshots and your position go on the fast lane, and friends draw everyone
+// else a little in the past, sliding between the two snapshots around that moment.
 import '../2p-games/style.css';
 import './style.css';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../2p-games/audio';
 import { esc, type Match } from '../2p-games/match';
+import { SnapBuffer, lerp, lerpById } from '../../net/smooth';
 import { Renderer, itemIcon } from './render';
 import {
-  COLORS, FLAG, HOTBAR, MAX_HP, REACH, SLOTS, START_HEARTS, Sim, WOLF_FOOD, isNight,
-  type Action, type Me, type Snap, type ToFriend,
+  COLORS, DAY_LEN, FLAG, HOTBAR, MAX_HP, NIGHTS, REACH, SLOTS, START_HEARTS, Sim, WOLF_FOOD, dayNum, isNight,
+  type Action, type Me, type MobView, type PlayerView, type Snap, type ToFriend,
 } from './sim';
 import { B, D, EYE, W, World, body, dirOf, liquid, overlaps, rayBody, step, type Body } from './world';
 import { ITEM, RECIPES, breakTime, count, itemDef, type ItemId, type Recipe, type Slot, type Station } from './items';
+
+const KEYS = (t: string) => `<kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> ${t} · <kbd>J</kbd> auto jump on/off · <kbd>Esc</kbd> menu`;
 
 const HELP = `
   <h2>💖 Steal!</h2>
@@ -25,10 +31,25 @@ const HELP = `
     <li>💀 Die and come back: for <b>5 minutes you’re slower</b> (slower each time you die), and for <b>5 seconds a beam of light</b> shows everyone where you are. Everything you carried is left where you fell. Steal it back!</li>
     <li>🤫 Somebody in this game secretly does <b>double damage</b>. You’ll find out who at the end…</li>
   </ul>
-  <p><kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> taunt · <kbd>J</kbd> auto jump on/off · <kbd>Esc</kbd> menu</p>`;
+  <p>${KEYS('taunt')}</p>`;
+
+const BLOCKS_HELP = `
+  <h2>🧱 Blocks</h2>
+  <p>The same huge blocky world as Steal!, for up to 6 players, but <b>nobody fights</b>. You can’t hurt each other. Work together and <b>survive ${NIGHTS} nights</b>. Monsters get braver every night!</p>
+  <ul>
+    <li>⛏️ <b>Mine</b> anything and you get what you mined. Punch trees for logs, make planks, sticks and a <b>crafting table</b>, then tools. Stone needs a pickaxe, iron needs a stone pickaxe, gold and diamonds need an iron one.</li>
+    <li>🔥 Build a <b>furnace</b> (8 stone), smelt iron for better tools and armor, and cook meat. Build a house before it gets dark!</li>
+    <li>🌙 <b>Monsters</b> come out at night and live in the caves. Lava burns and big falls hurt.</li>
+    <li>💥 Get destroyed and you come back right away at <b>full speed</b>, but you <b>drop 1 thing</b> from your bag where you fell. Go back and grab it!</li>
+    <li>🐺 Tame wolves with meat or a bone. They follow you and fight monsters.</li>
+    <li>☀️ When the sun comes up after night ${NIGHTS}, everyone wins. The best survivor got destroyed the fewest times.</li>
+  </ul>
+  <p>${KEYS('shout')}</p>`;
 
 export function startGame(root: HTMLElement, match: Match): () => void {
-  if (!hasWebGL2()) return showNo3D(root, 'Steal!', () => match.quit());
+  const survive = match.mode === 'blocks';
+  const help = survive ? BLOCKS_HELP : HELP;
+  if (!hasWebGL2()) return showNo3D(root, survive ? 'Blocks' : 'Steal!', () => match.quit());
   root.innerHTML = `
     <div class="bw st">
       <canvas class="bw-canvas"></canvas>
@@ -77,9 +98,13 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     else if (slot === me) fromHost.push(m);
     else if (slot < 8) match.sendTo(slot, m);
   };
-  const sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel) : null;
+  const sim = match.host ? new Sim(match.seed, match.players, out, match.botLevel, survive) : null;
   const world = sim ? sim.w : new World(match.seed);
   const ren = new Renderer(canvas, world);
+  ren.survive = survive;
+  if (survive) root.querySelector('[data-t="use"] span')!.textContent = 'Mine';
+  // friends: everyone else is drawn a little in the past, between the two snapshots around that moment
+  const buf = new SnapBuffer<Snap>();
   for (const [s, n] of names) ren.setName(s, n);
 
   const act = (a: Action) => { if (sim) sim.act(me, a); else match.send(a); };
@@ -96,10 +121,11 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   function handle(m: ToFriend) {
     switch (m.t) {
       case 'S': {
+        // the fast lane can bring them late or out of order: older ones are skipped
+        if (!sim && !buf.push(m.time, m)) return;
         snap = m;
         ren.time = m.time;
-        ren.syncPlayers(m.ps, me);
-        ren.syncMobs(m.mobs, me);
+        if (sim) { ren.syncPlayers(m.ps, me); ren.syncMobs(m.mobs, me); }
         ren.setDrops(m.drops); ren.setArrows(m.arrows);
         if (m.phase === 'over' && !ended) endScreen(m.winner, m.secret);
         return;
@@ -108,6 +134,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         const was = mine;
         mine = m;
         if (was.alive && !m.alive && !m.out) { play('hurt'); closePanel(); }
+        if (survive) { hudKey = ''; return; }
         if (!was.out && m.out) { play('lose'); banner('💔 No hearts left. You’re out!', 4000); feed('You can fly around and watch: WASD, Space to go up, B to go down.'); }
         if (was.hearts < m.hearts) banner(`💖 You stole a heart! You have ${m.hearts}.`, 2200);
         hudKey = '';
@@ -279,7 +306,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (panelOpen() || !playing() || shielding()) return;
     const a = aim();
     ren.swing = 1;
-    if (a.who >= 0) { act({ t: 'hit', target: a.who }); play('swing', 0.6); return; }
+    if (a.who >= 0) { if (!survive) act({ t: 'hit', target: a.who }); play('swing', survive ? 0.3 : 0.6); return; }
     if (a.mob >= 0) { act({ t: 'hitMob', id: a.mob }); play('swing', 0.6); return; }
     // holding the button on a block mines it (in the game loop)
     if (!a.hit) play('swing', 0.4);
@@ -419,7 +446,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { save(); inp.blur(); } };
   }
   function openMenu() {
-    openPanel('menu', `${nameHtml()}${autoJumpBtn()}${HELP}
+    openPanel('menu', `${nameHtml()}${autoJumpBtn()}${help}
       <button class="bw-btn" data-a="close">Keep playing</button>
       <button class="bw-btn ghost" data-a="leave">Leave the game</button>`, () => {
       bindName(); bindAutoJump();
@@ -504,7 +531,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { c.fillStyle = world.mapColor(x, z); c.fillRect(x, z, 1, 1); }
     }
     openPanel('map', `<h2>🗺️ Map</h2><canvas class="st-map" width="${W * 2}" height="${D * 2}"></canvas>
-      <p class="bw-sub">▲ You · 🐺 your wolves · 🏠 villages · beams of light show people who just came back.</p>
+      <p class="bw-sub">▲ You · 🐺 your wolves · 🏠 villages${survive ? '' : ' · beams of light show people who just came back'}.</p>
       <button class="bw-btn" data-a="close">Done <kbd>N</kbd></button>`, () => {
       panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => closePanel();
       drawMap();
@@ -533,6 +560,14 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   }
   function endScreen(winner: number, secret: number) {
     ended = true;
+    if (survive) {
+      play('win');
+      const rows = (snap?.score ?? []).sort((a, b) => a[3] - b[3] || b[1] - a[1]).map(([slot, k, , d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === winner ? ' 🏅' : ''}</td><td>${d}</td><td>${k}</td></tr>`).join('');
+      showEnd(`☀️ You survived ${NIGHTS} nights!`,
+        `<p>${winner >= 0 ? `🏅 Best survivor: <b>${esc(names.get(winner) ?? 'Someone')}</b>${winner === me ? ' (that’s you!)' : ''}` : ''}</p>
+        <table class="bw-score"><tr><th></th><th>💥 Destroyed</th><th>🧟 Monsters</th></tr>${rows}</table>`);
+      return;
+    }
     const won = winner === me;
     play(won ? 'win' : 'lose');
     const rows = (snap?.score ?? []).sort((a, b) => b[2] - a[2]).map(([slot, k, h, d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === secret ? ' 🤫' : ''}</td><td>${h}</td><td>${k}</td><td>${d}</td></tr>`).join('');
@@ -546,7 +581,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   function drawHud() {
     const s = snap;
     const night = s ? isNight(s.time) : false;
-    const key = JSON.stringify([mine.inv, mine.hp, mine.hearts, held, mine.slowLeft > 0 ? Math.ceil(mine.slowLeft / 5) : 0, mine.slow, mine.beamLeft, mine.out, night, s?.ps.map((p) => [p[0], p[10], p[8] & (FLAG.out | FLAG.beam)])]);
+    const day = s ? dayNum(s.time) : 1;
+    const key = JSON.stringify([mine.inv, mine.hp, mine.hearts, held, mine.slowLeft > 0 ? Math.ceil(mine.slowLeft / 5) : 0, mine.slow, mine.beamLeft, mine.out, night, day, s?.ps.map((p) => [p[0], p[10], p[8] & (FLAG.out | FLAG.beam)]), survive ? s?.score : 0]);
     if (key === hudKey) return;
     hudKey = key;
     let h = '';
@@ -554,6 +590,21 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     heartsEl.innerHTML = h;
     hotbarEl.innerHTML = mine.inv.slice(0, HOTBAR).map((x, i) => slotHtml(x, i, i === held)).join('');
     hotbarEl.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.onclick = () => { held = Number(b.dataset.s); hudKey = ''; });
+    if (survive) {
+      // night N is the end of day N; the game ends the morning after night NIGHTS
+      const left = s ? Math.max(0, Math.ceil((NIGHTS * DAY_LEN - s.time) / 60)) : NIGHTS * DAY_LEN / 60;
+      meEl.innerHTML = `<span class="st-hearts" style="--c:${COLORS[mine.color].color}">${night ? `🌙 Night ${Math.min(NIGHTS, day)} of ${NIGHTS}` : `☀️ Day ${Math.min(NIGHTS + 1, day)}`}</span>
+        <span>⏳ ${left} min till the sun comes up for good</span>`;
+      if (s) {
+        const sc = new Map(s.score.map((x) => [x[0], x]));
+        teamsEl.innerHTML = s.ps.filter((p) => !(p[8] & FLAG.out)).map((p) => {
+          const x = sc.get(p[0]);
+          return `<span class="${p[0] === me ? 'mine' : ''}" style="--c:${COLORS[p[1]].color}"><b>${esc(names.get(p[0]) ?? 'Player')}</b> 💥${x?.[3] ?? 0} 🧟${x?.[1] ?? 0}</span>`;
+        }).join('');
+      }
+      if (panelKind === 'inv') { const k = JSON.stringify(mine.inv); if (k !== invKey) { invKey = k; openInventory(); } }
+      return;
+    }
     const mm = Math.floor(mine.slowLeft / 60), ss = String(mine.slowLeft % 60).padStart(2, '0');
     meEl.innerHTML = `<span class="st-hearts" style="--c:${COLORS[mine.color].color}">💖 ${mine.hearts}</span>
       <span>${night ? '🌙 Night' : '☀️ Day'}</span>
@@ -580,7 +631,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       sim.update(dt);
       sim.flushBlocks();
       snapAcc += dt; meAcc += dt;
-      if (snapAcc >= 0.05) { snapAcc = 0; const s = sim.snapshot(); match.broadcast(s); fromHost.push(s); }
+      // snapshots go on the fast lane: the next one replaces a lost one
+      if (snapAcc >= 0.05) { snapAcc = 0; const s = sim.snapshot(); match.broadcastFast(s); fromHost.push(s); }
       for (const p of sim.players.values()) {
         if (p.bot) continue;
         if (p.dirty || meAcc >= 0.5) { p.dirty = false; out(p.slot, sim.meFor(p)); }
@@ -588,6 +640,13 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       if (meAcc >= 0.5) meAcc = 0;
     }
     for (const m of fromHost.splice(0)) handle(m);
+    if (!sim) {
+      const sm = buf.sample();
+      if (sm) {
+        ren.syncPlayers(lerpById(sm.a.ps, sm.b.ps, sm.f, (p) => p[0], mixPlayer), me);
+        ren.syncMobs(lerpById(sm.a.mobs, sm.b.mobs, sm.f, (m) => m[0], mixMob), me);
+      }
+    }
 
     // walk, swim, or fly about if you're out
     const free = placed && (playing() || mine.out);
@@ -605,7 +664,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     sendAcc += dt;
     if (sendAcc >= 0.05 && free) {
       sendAcc = 0;
-      act({ t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life, sh: shielding() ? 1 : 0, c: crouching() ? 1 : 0 });
+      // your position goes on the fast lane (the next one replaces it)
+      const p: Action = { t: 'p', x: +pb.x.toFixed(3), y: +pb.y.toFixed(3), z: +pb.z.toFixed(3), yw: +yaw.toFixed(3), pt: +pitch.toFixed(3), h: held, l: life, sh: shielding() ? 1 : 0, c: crouching() ? 1 : 0 };
+      if (sim) act(p); else match.sendFast(p);
     }
 
     // what you're looking at, mining, placing
@@ -649,7 +710,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     } else if (now > toastT) { hintEl.classList.remove('warn'); hintEl.hidden = true; }
     if (!playing()) chargeEl.hidden = true;
 
-    if (snap?.phase === 'play' && !mine.alive && !mine.out) { bannerEl.hidden = false; bannerEl.textContent = `💀 You died! Back in ${mine.respawn}…`; bannerT = now + 300; }
+    if (snap?.phase === 'play' && !mine.alive && !mine.out) { bannerEl.hidden = false; bannerEl.textContent = survive ? `💥 You were destroyed! Back in ${mine.respawn}…` : `💀 You died! Back in ${mine.respawn}…`; bannerT = now + 300; }
     if (now > bannerT) bannerEl.hidden = true;
     if (panelKind === 'map') drawMap();
     craftT -= dt;
@@ -677,7 +738,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   $('[data-b="menu"]').onclick = () => openMenu();
   const onResize = () => ren.resize();
   window.addEventListener('resize', onResize);
-  openPanel('menu', `${nameHtml()}${autoJumpBtn()}${HELP}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
+  openPanel('menu', `${nameHtml()}${autoJumpBtn()}${help}<button class="bw-btn" data-a="close">Let’s go!</button>`, () => {
     bindName(); bindAutoJump();
     panel.querySelector<HTMLElement>('[data-a="close"]')!.onclick = () => { panel.querySelector<HTMLInputElement>('.bw-name input')?.dispatchEvent(new Event('change')); unlockAudio(); closePanel(); };
   });
@@ -695,4 +756,22 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     ren.dispose();
     root.innerHTML = '';
   };
+}
+
+/** Turning the short way round. */
+const lerpAngle = (a: number, b: number, f: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * f; };
+function mixPlayer(a: PlayerView, b: PlayerView, f: number): PlayerView {
+  // someone who just came back (or got teleported) jumps instead of sliding across the world
+  if (Math.abs(a[2] - b[2]) + Math.abs(a[4] - b[4]) > 8) return b;
+  const o = b.slice() as PlayerView;
+  o[2] = lerp(a[2], b[2], f); o[3] = lerp(a[3], b[3], f); o[4] = lerp(a[4], b[4], f);
+  o[5] = lerpAngle(a[5], b[5], f); o[6] = lerp(a[6], b[6], f);
+  return o;
+}
+function mixMob(a: MobView, b: MobView, f: number): MobView {
+  if (Math.abs(a[2] - b[2]) + Math.abs(a[4] - b[4]) > 8) return b;
+  const o = b.slice() as MobView;
+  o[2] = lerp(a[2], b[2], f); o[3] = lerp(a[3], b[3], f); o[4] = lerp(a[4], b[4], f);
+  o[5] = lerpAngle(a[5], b[5], f);
+  return o;
 }
