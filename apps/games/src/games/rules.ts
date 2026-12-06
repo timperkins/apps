@@ -11,6 +11,17 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'stick-man-wars': {
+    goal: 'Be the last stick man standing: knock everyone else out of lives.',
+    rules: [
+      'Play **bots**, or host a game and friends join with the **QR code**, the **code**, or the **online list**. Up to **6 players**.',
+      'You get knocked out when your health runs out or you **fall off** the map. Everyone has the same number of lives (the host picks).',
+      'The more hurt you are, the **further hits send you flying**.',
+      'Crates fall from the sky: weapons, ❤️ health, 🎒 jetpacks and 🛡️ shields. Walk over a weapon with empty hands, or press pick up.',
+      'Earn 💵 **Stick Bucks** (25 per knockout, 20 per match, 100 more for a win) and buy a better starting weapon in the **shop**.',
+    ],
+    keys: ['A/D or arrows run', 'W, ↑ or Space jump (twice to double jump)', 'J or click attack', 'S/↓ drop through a platform', 'E pick up', 'Esc pause', 'Phones: ◀ ▶ ⤒ 👊 ▼ ✋ buttons'],
+  },
   'hide-and-seek': {
     goal: 'Hiders: stay hidden until the time runs out. Seekers: find and bonk every hider.',
     rules: [

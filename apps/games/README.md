@@ -24,6 +24,18 @@ Hide and seek for up to 24 players, from Tim's handwritten page (original code a
 - Keys: WASD/arrows, Space or click to swing, E/Shift for your power, Esc to pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Codes go through PeerJS (prefix `trom-hide-seek-`), and the host's game runs the rules.
 - Profiles get "Rounds played", "Rounds won" and "Times never found".
 
+## Stick Man Wars
+
+Stick men battle in an arena, from Tim's message (original code and art, all drawn in code). Code in `src/games/stick-man-wars/`: rules, weapons, maps and bots in `sim.ts` (no DOM, so it can run headless), drawing in `render.ts`, links in `net.ts`.
+
+- **Up to 6 players.** Play bots ("Play bots" is you against 3), or host a game and friends join three ways like H&S: scan the **QR code** (opens `games.trom.dev/?smw=CODE#stick-man-wars`), type the **code**, or pick it from the **online list** (Firestore `hosts` with `game: 'stick-man-wars'`). The host can add or remove bots, and picks the map and lives.
+- **Fighting:** health runs out or you fall off the map and you're knocked out; everyone has the same number of lives (1 to 9) and the last stick man standing wins. Hits send you further the more hurt you are. Double jump, drop through thin platforms.
+- **4 maps:** Rooftops (gaps between buildings), Lava Island, Sky Islands and Treehouse.
+- **Crates** fall from the sky: Sword, Hammer, Blaster, Boom Tube (exploding rockets), Spears, plus health, a jetpack (hold jump to fly) and a shield.
+- **Stick Bucks** (Tim's message: "you get money and use it for better weapons"): 25 per knockout, 20 per match and 100 more for a win, kept in localStorage (`stick-man-wars-v1`). The shop sells a starting weapon you get every life, including three shop-only ones: Laser Sword, Mega Blaster and Thunder Hammer.
+- Keys: A/D or arrows run, W/↑/Space jump, J or click attack, S/↓ drop, E pick up, Esc pause. Phones get ◀ ▶ ⤒ 👊 ▼ ✋ buttons. Codes go through PeerJS (prefix `trom-stick-wars-`); the host's game runs the fight and friends send only the buttons they hold.
+- Profiles get "Matches played", "Matches won", "Knockouts" and "Weapons bought".
+
 ## Citys
 
 A town life game from Tim's handwritten page (original code, art, characters and stories). Code in `src/games/citys/`; items, crops, townspeople and backstories are in `data.ts`, the town layout and rooms in `map.ts`.
