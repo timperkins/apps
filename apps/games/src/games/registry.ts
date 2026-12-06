@@ -1072,6 +1072,24 @@ export const GAMES: GameEntry[] = [
     load: () => import('./o-and-d/index'),
   },
   {
+    id: 'catch-it',
+    title: 'Catch it!',
+    tagline: '7 cities, fields and caves full of 114 different pets. Touch one to catch it, then battle village people with a team of 5.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd8ff"/>
+      <ellipse cx="22" cy="14" rx="12" ry="5" fill="#fff"/><ellipse cx="96" cy="20" rx="10" ry="4" fill="#fff"/>
+      <path d="M0 46Q30 38 60 46T120 44V80H0Z" fill="#7ccb5b"/>
+      <path d="M78 46h42v34H70Z" fill="#5f5866"/><path d="M84 80q2-22 14-22t14 22z" fill="#231c2b"/>
+      <g fill="#3f9e4a"><path d="M8 60l3-8 3 8zM16 64l3-9 3 9zM40 70l3-8 3 8z"/></g>
+      <rect x="18" y="30" width="22" height="16" fill="#f3e6cf" stroke="#2b2233" stroke-width="1.2"/><path d="M15 31L29 21L43 31Z" fill="#e0533d" stroke="#2b2233" stroke-width="1.2"/><rect x="26" y="38" width="6" height="8" fill="#6a4a3a"/>
+      <g transform="translate(62 66)"><ellipse rx="11" ry="2.5" fill="rgba(0,0,0,.2)"/><ellipse cy="-9" rx="11" ry="9" fill="#ffd54f" stroke="#2b2233" stroke-width="1.4"/><path d="M-6 -16l-3-9 6 5zM6 -16l3-9-6 5z" fill="#ffd54f" stroke="#2b2233" stroke-width="1.2"/><circle cx="-4" cy="-10" r="1.8" fill="#2b2233"/><circle cx="4" cy="-10" r="1.8" fill="#2b2233"/><path d="M-2 -6q2 1.5 4 0" stroke="#2b2233" fill="none"/><path d="M8 -24l3-4-1 3 3-1-4 5z" fill="#ffe23a" stroke="#2b2233" stroke-width=".8"/></g>
+      <g transform="translate(44 52) rotate(-20)"><circle r="7" fill="#fafafa" stroke="#2b2233" stroke-width="1.4"/><path d="M-7 0a7 7 0 0 1 14 0z" fill="#e53935" stroke="#2b2233" stroke-width="1.4"/><circle r="2.2" fill="#fff" stroke="#2b2233" stroke-width="1.2"/></g>
+      <path d="M50 46q4-8 8-6" stroke="#fff" stroke-width="1.5" fill="none" stroke-dasharray="2 2"/>
+      <text x="60" y="17" font-size="16" font-weight="900" text-anchor="middle" fill="#e53935" stroke="#2b2233" stroke-width="1.4" paint-order="stroke" font-family="sans-serif" letter-spacing="1">CATCH IT!</text>
+    </svg>`,
+    load: () => import('./catch-it/index'),
+  },
+  {
     id: 'gem-grotto',
     title: 'Gem Grotto',
     tagline: 'Swap glittering gems to make rows of 3. Build Blasters, Bombs and Prisms, crack the ice and beat 24 cave levels.',

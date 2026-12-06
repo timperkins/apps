@@ -601,6 +601,19 @@ A steal-things party game from Tim's handwritten page ("join with a QR code or o
 - Controls: WASD/arrows + E/Space (grab) + F/Shift (bonk); on phones, drag on the left half to move and use the buttons on the right.
 - Profiles get "Steals", "Thieves bonked" and "Best cash per second".
 
+## Catch it!
+
+A pet-catching adventure from Tim's handwritten page (original code, pets, places and people; every pet is drawn in code). Code in `src/games/catch-it/`: pets, moves, types and places in `data.ts`, pet and people drawing in `art.ts`, maps in `world.ts`, battles in `battle.ts`.
+
+- **7 cities** (Maplebrook, Pebbleton, Rivermouth, Sparkridge, Frostvale, Duskhollow, Sunspire), joined by a field and then a **cave you have to go through** to reach the next city. After the last city is Starfall Meadow, where the rarest pets live.
+- **114 different pets** in 10 types (Leaf, Flame, Splash, Zap, Stone, Frost, Gust, Shadow, Glow, Fuzz), from common to 7 legendary ones. Pets wander the fields and caves; **touch one** to start catching it. Battle it to tire it out, then throw a Catch Ball or Mega Ball (tired pets are easier). You can have **up to 100 of the same pet**.
+- **Battles**: each pet has **4 moves** (better ones come as it levels up), with type strengths. Pets **level up slowly** (XP to the next level is 6 × level² + 24).
+- **Team of 5 in order** (🐾 Pets): the front pet fights first, and when it's knocked out the next one comes in. You can also switch during a battle.
+- **Village people** in every city, field and cave want to battle. Each city has a Captain (★); beat them for the city's badge, and the Gate Guard lets you go on. Clinics heal, shops sell balls and potions.
+- The Pet Book shows every pet you've seen and caught and where it lives.
+- Keys: arrows/WASD (Shift runs), Space/E to talk, P pets, B bag, Esc menu; 1–4 pick moves in battle. Phones get arrows and an A button.
+- Saves in localStorage (`catch-it-save-v1`); profiles get "Pets caught", "Different pets", "Battles won", "Badges" and "Highest level".
+
 ## Five more games (Tim's handwritten page: "make 5 more games, not like cookie clicker")
 
 Five new genres the hub didn't have yet. All original code and art, drawn in code, with sounds made by Web Audio. Each saves to localStorage and records profile stats.
