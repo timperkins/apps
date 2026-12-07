@@ -3,6 +3,30 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'deep-sneak',
+    title: 'Deep Sneak',
+    tagline: 'Sea critters run a submarine, but a secret Sneak is inking the crew! Do tasks, find splats, call meetings and vote out the Sneak. Up to 6 players with bots, join by QR code.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="dssea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1679a8"/><stop offset="1" stop-color="#061a33"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#dssea)"/>
+      <g fill="none" stroke="#bfefff" stroke-opacity=".5" stroke-width="1"><circle cx="14" cy="20" r="2"/><circle cx="18" cy="12" r="1.4"/><circle cx="104" cy="16" r="2.4"/><circle cx="98" cy="8" r="1.2"/></g>
+      <rect y="70" width="120" height="10" fill="#7d6a4a"/>
+      <path d="M8 72q3-10 0-16M114 72q-3-9 1-14" stroke="#2f7a4a" stroke-width="3" fill="none"/>
+      <g transform="translate(0 2)">
+        <rect x="18" y="30" width="84" height="30" rx="15" fill="#f2c84b" stroke="#8a6a1c" stroke-width="2"/>
+        <rect x="52" y="20" width="20" height="12" rx="3" fill="#e0b23a" stroke="#8a6a1c" stroke-width="2"/>
+        <path d="M62 20V12h6" stroke="#8a6a1c" stroke-width="2.5" fill="none"/>
+        <path d="M18 45l-8-8v16z" fill="#c9a24a" stroke="#8a6a1c" stroke-width="1.5"/>
+        <g stroke="#c9a24a" stroke-width="2.5" fill="#9fe6ff"><circle cx="36" cy="45" r="8"/><circle cx="60" cy="45" r="8"/><circle cx="84" cy="45" r="8"/></g>
+        <circle cx="36" cy="46" r="5" fill="#9a6a44"/><circle cx="34.5" cy="45" r="1.1" fill="#111"/><circle cx="37.5" cy="45" r="1.1" fill="#111"/>
+        <circle cx="60" cy="46" r="5" fill="#f49ac1"/><circle cx="58.5" cy="45" r="1.1" fill="#111"/><circle cx="61.5" cy="45" r="1.1" fill="#111"/>
+        <circle cx="84" cy="46" r="5" fill="#5b2a86"/><path d="M81 44l2 1M87 44l-2 1" stroke="#ff4d6d" stroke-width="1.4"/><path d="M82 48q2 1 4 0" stroke="#fff" stroke-width="1" fill="none"/>
+      </g>
+      <text x="60" y="15" font-size="12" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3b1b5a" stroke-width="2" paint-order="stroke" font-family="sans-serif">DEEP SNEAK</text>
+    </svg>`,
+    load: () => import('./deep-sneak/index'),
+  },
+  {
     id: 'cook',
     title: 'Cook',
     tagline: 'Build a blocky bakery on your patch of gray wool, bake crops into food, sell it to villagers for emeralds, hire workers and steal from rival bakeries. Up to 6 players.',

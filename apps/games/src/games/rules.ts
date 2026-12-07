@@ -11,6 +11,18 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'deep-sneak': {
+    goal: 'Crew: finish every task or vote out every Sneak. Sneaks: ink the crew until there are as many Sneaks as crew, or flood the sub.',
+    rules: [
+      'Up to **6 players**: host a game and friends join with the **QR code**, the **code** or the **online list**. **Bots** fill the empty seats.',
+      'When the sub dives, 1 or 2 players are secretly **Sneaks** (the host picks). Everyone else is **crew**.',
+      'Crew: walk to your glowing panels and do your **tasks** (wires, pumps, codes, feeding the fish…). The bar at the top fills for the whole crew.',
+      'Sneaks: walk up to a crewmate and **ink** them (then wait to ink again), crawl through **hatches**, and **sabotage**: 💡 lights out, or 🌊 a flood that needs **both valves** shut in 45 seconds.',
+      'Inked critters become **ghosts**: they float through walls, finish their tasks, and only chat with other ghosts.',
+      'Find a splat and **report** it, or ring the **bell** on the bridge (once a game) to call a **meeting**. Talk it over, then **vote**: the critter with the most votes is launched out the torpedo tube. Ties and skips launch nobody.',
+    ],
+    keys: ['WASD / arrows walk', 'E or Space use (tasks, bell, hatches, fixing)', 'Q report a splat', 'F ink, X sabotage (Sneaks)', 'In a hatch: 1-3 go to another hatch, E climb out', 'Phones: drag to walk, tap the round buttons'],
+  },
   cook: {
     goal: 'Run the best bakery in town: be the first to reach the emerald goal the host picked.',
     rules: [
