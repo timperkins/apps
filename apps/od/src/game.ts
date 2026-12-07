@@ -2350,7 +2350,8 @@ export class Game {
     }
     const ranged = p.kind !== 'cop';
     const want = p.kind === 'grenider' ? 5 : p.kind === 'lazor' ? 6 : p.kind === 'heater' ? 1.6 : 0.8;
-    if (d > want + 0.4) this.stepToward(p, dx / d, dy / d, p.speed, dt);
+    // backup sprints after whoever they're chasing
+    if (d > want + 0.4) this.stepToward(p, dx / d, dy / d, p.speed * (d > 2 ? 1.35 : 1), dt);
     else if (ranged && d < want - 1.5) this.stepToward(p, -dx / d, -dy / d, p.speed, dt);
     else p.moving = false;
     if (p.attackCd > 0 || d > want + 2.5) return;
@@ -2359,7 +2360,7 @@ export class Game {
       if (p.kind === 'heater') p.attackCd = 0.12;
       return;
     }
-    if (d > 1) return;
+    if (d > 1.3) return;
     p.attackCd = 0.8;
     p.punch = 0.2;
     if (tp) {
