@@ -11,6 +11,18 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'deep-sneak': {
+    goal: 'Crew: finish every task or vote out every Sneak. Sneaks: ink the crew until there are as many Sneaks as crew, or flood the sub.',
+    rules: [
+      'Up to **6 players**: host a game and friends join with the **QR code**, the **code** or the **online list**. **Bots** fill the empty seats.',
+      'When the sub dives, 1 or 2 players are secretly **Sneaks** (the host picks). Everyone else is **crew**.',
+      'Crew: walk to your glowing panels and do your **tasks** (wires, pumps, codes, feeding the fish…). The bar at the top fills for the whole crew.',
+      'Sneaks: walk up to a crewmate and **ink** them (then wait to ink again), crawl through **hatches**, and **sabotage**: 💡 lights out, or 🌊 a flood that needs **both valves** shut in 45 seconds.',
+      'Inked critters become **ghosts**: they float through walls, finish their tasks, and only chat with other ghosts.',
+      'Find a splat and **report** it, or ring the **bell** on the bridge (once a game) to call a **meeting**. Talk it over, then **vote**: the critter with the most votes is launched out the torpedo tube. Ties and skips launch nobody.',
+    ],
+    keys: ['WASD / arrows walk', 'E or Space use (tasks, bell, hatches, fixing)', 'Q report a splat', 'F ink, X sabotage (Sneaks)', 'In a hatch: 1-3 go to another hatch, E climb out', 'Phones: drag to walk, tap the round buttons'],
+  },
   'escape-the-room': {
     goal: 'Escape all 6 levels and stop Doctor Silas Crowe\'s evil plan in each one.',
     rules: [
@@ -30,7 +42,7 @@ export const RULES: Record<string, GameRules> = {
       'Pick your **name**, then make your **avatar**: a snowman, a jack-o-lantern, a person, monster, enemy or boss from the games, or your **Pixel Art** drawing. Pick its **color** (or the default color) and a **background**.',
       'When everyone is in, the leader 👑 presses **Choose**. Everyone goes to the games list and stays connected.',
       'When someone opens a game, everyone else gets **"Join <name> in <game>"**: **Yes** joins right away (no QR code, no code), **No** says no thanks, **Next round** asks you again when their round is over.',
-      'Games with their own multiplayer (H&S, Stick Man Wars, Cook, Smashtropolis) host and join by themselves.',
+      'Games with their own multiplayer (H&S, Stick Man Wars, Cook, Smashtropolis, Deep Sneak) host and join by themselves.',
       'Every other game, even **one-player games**, becomes a **Party Race**: everyone plays their own game at the same time, sees the others\' screens live in little windows, and races on the scoreboard for **5-minute rounds**.',
       'The 🎉 button in the bottom corner shows who is in the Party and where, sends emojis, and takes you back to the Party to change your avatar.',
     ],
