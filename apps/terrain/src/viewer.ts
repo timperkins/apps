@@ -20,8 +20,6 @@ export class Viewer {
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 1.5;
     this.scene.add(new THREE.HemisphereLight('#ffffff', '#445566', 1.6));
     const sun = new THREE.DirectionalLight('#ffffff', 1.8);
     sun.position.set(-1, -0.6, 1.2);
@@ -32,10 +30,6 @@ export class Viewer {
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     });
-  }
-
-  set spinning(on: boolean) {
-    this.controls.autoRotate = on;
   }
 
   private resize() {
