@@ -36,14 +36,41 @@ export const ZONES = [
   { name: 'Diamond Deep', floor: '#26323a', dynamite: 6000 },
 ];
 
-export type Kind = 'belt' | 'grabber' | 'payer' | 'crate';
-export const KINDS: Kind[] = ['belt', 'grabber', 'payer', 'crate'];
+export type Kind = 'belt' | 'grabber' | 'payer' | 'crate' | 'infa';
+export const KINDS: Kind[] = ['belt', 'grabber', 'payer', 'crate', 'infa'];
 export const KIND_INFO: Record<Kind, { name: string; price: number; about: string }> = {
   belt: { name: 'Belt', price: 5, about: 'Moves things along the way it points.' },
   grabber: { name: 'Grabber', price: 20, about: 'Picks things up from behind it and drops them in front.' },
   payer: { name: 'Payer', price: 40, about: 'Pays you the store price for every thing it gets.' },
   crate: { name: 'Crate', price: 30, about: 'Robots bring what they mine to the nearest crate.' },
+  infa: { name: 'Infa grabber', price: 750, about: 'Grabs EVERYTHING behind it at once and holds up to a 1 with a gazillion zeros of stuff.' },
 };
+
+/** Tim's number for how much an infa grabber holds: a 1 with hundreds and hundreds of zeros. That's bigger than
+ * the biggest number JavaScript can count to (about 1.8 × 10^308), so in the game it's Infinity, shown as ∞. */
+export const INFA_CAP = Infinity;
+/** Seconds between an infa grabber's grabs and drops. */
+export const INFA_TICK = 0.15;
+
+/** Auto buyer: buys the cheapest robot, upgrade or dynamite you can afford, every AUTO_EVERY seconds. */
+export const AUTO_BUYER = 1500;
+export const AUTO_EVERY = 0.5;
+/** It stops buying robots here, so the mine doesn't fill with so many that the game slows down. */
+export const AUTO_MAX_ROBOTS = 250;
+
+/** Short numbers for big piles: 950, 1.2K, 3.4M, 5.6B... and ∞ past what fits. */
+export function short(n: number): string {
+  if (!Number.isFinite(n)) return '∞';
+  if (n < 1000) return String(Math.floor(n));
+  if (n >= 1e36) return n.toExponential(1).replace('.0e', 'e').replace('e+', 'e');
+  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  let u = -1;
+  while (n >= 1000 && u < units.length - 1) {
+    n /= 1000;
+    u++;
+  }
+  return (n < 10 ? n.toFixed(1) : Math.floor(n).toString()).replace(/\.0$/, '') + units[u];
+}
 
 /** Robot upgrades: speed multiplier and how much a robot carries, by level. */
 export const SPEED_LV = [1, 1.35, 1.7, 2.1];

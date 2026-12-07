@@ -10,7 +10,7 @@ import { isMuted, setMuted, sfx } from './audio';
 import { getCoins, getMode, spendCoins } from '../../hub/account';
 import { COIN, CURRENCY } from '../../hub/items';
 import {
-  BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
+  AUTO_BUYER, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
 } from './data';
 
@@ -64,7 +64,10 @@ const ICON: Record<Kind, string> = {
   grabber: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#3b3f52"/><path d="M12 12L20 6" stroke="#f0a43a" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="6" r="2.4" fill="#c9ced8"/></svg>`,
   payer: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#2f8a4c"/><text x="12" y="17" font-size="14" font-weight="900" text-anchor="middle" fill="#d4ffda" font-family="sans-serif">$</text></svg>`,
   crate: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" fill="#9c6a36" stroke="#5e3c1a" stroke-width="2"/><path d="M3 3l18 18M21 3L3 21" stroke="#5e3c1a" stroke-width="2"/></svg>`,
+  infa: `<svg viewBox="0 0 24 24"><defs><linearGradient id="rp-infa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4d6d"/><stop offset=".35" stop-color="#ffe94d"/><stop offset=".65" stop-color="#4dc9ff"/><stop offset="1" stop-color="#b26bff"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#rp-infa)"/><circle cx="12" cy="12" r="7.6" fill="#241536"/><text x="12" y="16.5" font-size="13" font-weight="900" text-anchor="middle" fill="#ffec8c" font-family="sans-serif">∞</text></svg>`,
 };
+/** Number keys for the build bar (5 is remove, so the infa grabber is 6). */
+const KIND_KEY: Record<Kind, string> = { belt: '1', grabber: '2', payer: '3', crate: '4', infa: '6' };
 const oreDot = (o: OreId) =>
   `<i class="rp-ore rp-ore-${o}" style="--c:${o === 'stone' ? ORES[o].rock : ORES[o].fleck}"></i>`;
 
@@ -73,7 +76,7 @@ const CONTROLS = `
     <div><b>Arrows / WASD</b> walk</div>
     <div><b>Hold E or Space</b> mine the rock in front of you</div>
     <div><b>E</b> by the shop: shop · by a crate: take what's in it · by boulders: dynamite</div>
-    <div><b>1–4</b> pick belt, grabber, payer, crate · <b>5</b> remove · <b>R</b> turn</div>
+    <div><b>1–4</b> pick belt, grabber, payer, crate · <b>6</b> infa grabber · <b>5</b> remove · <b>R</b> turn</div>
     <div><b>Click</b> to place (drag to lay belts) · <b>right-click</b> removes</div>
     <div><b>Esc</b> menu · 💾 saves your game · <b>Play with friends</b> in the menu: up to 4 miners</div>
   </div>`;
@@ -261,7 +264,7 @@ const game: GameModule = {
           g.applySnap(m.s);
           for (const n of m.snd) sfx(n);
           if (g.golden && !wasGolden) win();
-          const key = `${g.money}|${JSON.stringify(g.bag)}|${JSON.stringify(g.tools)}|${g.unlocked}|${g.speed}|${g.bagLv}|${g.golden}|${g.robots.length}`;
+          const key = `${g.money}|${JSON.stringify(g.bag)}|${JSON.stringify(g.tools)}|${g.unlocked}|${g.speed}|${g.bagLv}|${g.golden}|${g.robots.length}|${g.autoOwned}|${g.autoOn}`;
           if (key !== friendKey) {
             friendKey = key;
             if (overlay === 'shop') renderShop();
@@ -409,6 +412,7 @@ const game: GameModule = {
       const ups =
         row('Turbo propellers', sp !== undefined ? `Robots fly faster (×${SPEED_LV[g.speed + 1]})` : 'All the way up!', sp !== undefined ? fmt(sp) : 'MAX', 'up:speed', sp !== undefined && g.money >= sp, '<i class="rp-emo">🌀</i>') +
         row('Bigger robot bags', bg !== undefined ? `Robots carry ${BAG_LV[g.bagLv + 1]} instead of ${BAG_LV[g.bagLv]}` : 'All the way up!', bg !== undefined ? fmt(bg) : 'MAX', 'up:bag', bg !== undefined && g.money >= bg, '<i class="rp-emo">🎒</i>') +
+        autoRow() +
         row('Golden Robot King', g.golden ? 'Already flying around your mine!' : 'Mines every ore 3× faster. Win the game!', fmt(GOLDEN_ROBOT), 'robot:king', !g.golden && g.money >= GOLDEN_ROBOT, '<i class="rp-emo">👑</i>');
       ui.innerHTML = `<div class="rp-dim shop"><div class="rp-panel wide">
         <div class="rp-shop-head">
@@ -434,6 +438,18 @@ const game: GameModule = {
       </div></div>`;
       const panel = ui.querySelector('.rp-panel');
       if (panel) panel.scrollTop = scroll;
+    }
+
+    /** Auto buyer: buy it once, then it's an ON / OFF switch. */
+    function autoRow() {
+      const ico = '<i class="rp-emo">🛒</i>';
+      if (!g.autoOwned)
+        return row('Auto buyer', 'Buys robots, upgrades and dynamite for you, all by itself!', fmt(AUTO_BUYER), 'auto:buy', g.money >= AUTO_BUYER, ico);
+      const next = g.autoPick();
+      const sub = !g.autoOn ? 'Switched off. Tap to turn it on.'
+        : next ? `Buying the best thing it can afford: ${next.name}`
+        : g.robots.length >= AUTO_MAX_ROBOTS ? `Saving up (it stops buying robots at ${AUTO_MAX_ROBOTS})` : 'Saving up for the next thing…';
+      return row(`Auto buyer: ${g.autoOn ? 'ON' : 'OFF'}`, sub, g.autoOn ? '🟢 ON' : '⚪ OFF', 'auto:toggle', true, ico);
     }
 
     /** Trade the hub's O-Bucks for $ (Owen's page 2: "get $, how much, buy using it"). */
@@ -474,6 +490,7 @@ const game: GameModule = {
       } else if (a === 'tool') ok = KINDS.includes(b as Kind) && g.buyTool(b as Kind, Math.max(1, Math.min(10, Number(c) | 0)));
       else if (a === 'dynamite') ok = g.buyTool('dynamite');
       else if (a === 'up') ok = (b === 'speed' || b === 'bag') && g.buyUpgrade(b);
+      else if (a === 'auto') ok = b === 'buy' ? g.buyAuto() : b === 'toggle' && g.toggleAuto();
       return ok;
     }
     /** Shift-click: buy as many as you can afford. Upgrades get dearer each level, so keep going while the next one fits. */
@@ -522,7 +539,7 @@ const game: GameModule = {
         `<button class="rp-tool ${on ? 'on' : ''}" data-tool="${t}" title="${label}">${inner}${n !== null ? `<b>${n}</b>` : ''}</button>`;
       barEl.innerHTML =
         btn('hand', '✋', null, tool === null, 'Hands (mine)') +
-        KINDS.map((k, i) => btn(k, ICON[k], g.tools[k], tool === k, `${KIND_INFO[k].name} (${i + 1})`)).join('') +
+        KINDS.map((k) => btn(k, ICON[k], g.tools[k], tool === k, `${KIND_INFO[k].name} (${KIND_KEY[k]})`)).join('') +
         btn('remove', '🗑️', null, tool === 'remove', 'Remove (5)') +
         `<button class="rp-tool" data-tool="rotate" title="Turn (R)"><span class="rp-arrow" style="transform:rotate(${dir * 90}deg)">➜</span></button>`;
     }
@@ -592,7 +609,7 @@ const game: GameModule = {
       if (k === 'e' || k === ' ') {
         actHeld = true;
         pressAct();
-      } else if (k >= '1' && k <= '4') selectTool(KINDS[Number(k) - 1]);
+      } else if (KINDS.some((kk) => KIND_KEY[kk] === k)) selectTool(KINDS.find((kk) => KIND_KEY[kk] === k)!);
       else if (k === '5' || k === 'x') selectTool('remove');
       else if (k === 'r') selectTool('rotate');
       else if (k === 'q' || k === '0') selectTool('hand');
@@ -755,6 +772,7 @@ const game: GameModule = {
 
     // ---------- loop ----------
     let hudKey = '';
+    let shopAutoKey = '';
     let hudT = 0;
     function updateHud(dt: number) {
       const show = mode === 'play';
@@ -768,6 +786,12 @@ const game: GameModule = {
       hudT -= dt;
       if (hudT > 0) return;
       hudT = 0.15;
+      // the auto buyer shops on its own: keep an open shop up to date (not on every $, so taps don't get lost)
+      const autoKey = `${g.robots.length}|${g.speed}|${g.bagLv}|${g.tools.dynamite}|${g.autoOwned}|${g.autoOn}`;
+      if (autoKey !== shopAutoKey) {
+        shopAutoKey = autoKey;
+        if (overlay === 'shop' && !isFriend()) renderShop();
+      }
       const bag = ORE_IDS.filter((o) => g.bag[o] > 0).map((o) => `<span>${oreDot(o)}${g.bag[o]}</span>`).join('');
       let tip: string;
       if (!g.robots.length) tip = g.money >= 50 ? 'You can buy a robot! Go to the shop.' : 'Mine rocks, then sell the stone at the shop in the wall. A robot costs $50.';

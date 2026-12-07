@@ -1,5 +1,5 @@
 // Robopoculeps drawing: a top-down mine lit by lanterns, the shop in the wall, robots and machines.
-import { ORES, ZONES, type Kind, type OreId } from './data';
+import { ORES, ZONES, short, type Kind, type OreId } from './data';
 import { DIVIDERS, DOOR_H, DOOR_Y0, DX, DY, Game, H, SHOP_X, Tile, W, zoneOf, type Building, type Player, type Robot } from './game';
 import { PLAYER_COLORS } from '../coop/session';
 
@@ -412,7 +412,7 @@ export class Renderer {
         ctx.fillStyle = '#ffe6a8';
         ctx.font = 'bold 0.22px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(String(n), cx, y + 0.03);
+        ctx.fillText(short(n), cx, y + 0.03);
       }
     } else if (b.k === 'payer') {
       const pop = b.swing * 0.06;
@@ -458,6 +458,52 @@ export class Renderer {
       ctx.lineTo(ax - DY[b.dir] * 0.08, ay + DX[b.dir] * 0.08);
       ctx.lineTo(ax + DY[b.dir] * 0.08, ay - DX[b.dir] * 0.08);
       ctx.fill();
+    } else if (b.k === 'infa') {
+      // a big rainbow-ringed grabber with a giant claw and an ∞ on it
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+      const ring = ctx.createConicGradient ? ctx.createConicGradient(t * 1.5, cx, cy) : null;
+      if (ring) {
+        ['#ff4d6d', '#ffb13b', '#ffe94d', '#5cff8f', '#4dc9ff', '#b26bff', '#ff4d6d'].forEach((c, n, a) => ring.addColorStop(n / (a.length - 1), c));
+        ctx.fillStyle = ring;
+      } else ctx.fillStyle = '#b26bff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 0.42, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = '#241536';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 0.33, 0, 7);
+      ctx.fill();
+      // claw reaching out the front
+      const reach = 0.12 + b.swing * 0.22;
+      const ex = cx + DX[b.dir] * (0.2 + reach), ey = cy + DY[b.dir] * (0.2 + reach);
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 0.12;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      const open = 0.1 + b.swing * 0.08;
+      ctx.lineWidth = 0.07;
+      ctx.beginPath();
+      ctx.moveTo(ex - DY[b.dir] * open, ey + DX[b.dir] * open);
+      ctx.lineTo(ex + DX[b.dir] * 0.1, ey + DY[b.dir] * 0.1);
+      ctx.lineTo(ex + DY[b.dir] * open, ey - DX[b.dir] * open);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255,236,140,${0.75 + pulse * 0.25})`;
+      ctx.font = 'bold 0.36px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('∞', cx, cy + 0.12);
+      const n = Object.values(b.store).reduce((s, v) => s + (v ?? 0), 0);
+      if (n) {
+        const label = short(n);
+        ctx.font = 'bold 0.22px system-ui, sans-serif';
+        const w = Math.max(0.5, ctx.measureText(label).width + 0.16);
+        ctx.fillStyle = 'rgba(40,10,60,.8)';
+        ctx.fillRect(cx - w / 2, y - 0.18, w, 0.28);
+        ctx.fillStyle = '#e8c8ff';
+        ctx.fillText(label, cx, y + 0.03);
+      }
     }
   }
 
