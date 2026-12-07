@@ -15,6 +15,7 @@ import {
 } from './sim';
 import { critterIcon, draw, tileSize, viewRange, type Look, type Particle, type View } from './render';
 import { runTask } from './tasks';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 
 const GAME_ID = 'deep-sneak';
@@ -127,7 +128,7 @@ const game: GameModule = {
     const saveLook = () => localStorage.setItem(LOOK_KEY, JSON.stringify(myLook));
 
     // ---------- menu ----------
-    let savedName = localStorage.getItem(NAME_KEY) || playerName() || '';
+    let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || '';
     const urlCode = new URLSearchParams(location.search).get('ds');
     if (urlCode) {
       const u = new URL(location.href);
@@ -183,7 +184,11 @@ const game: GameModule = {
         }
       };
       void refreshOnline();
-      if (urlCode && !msg) void doJoin(urlCode);
+      // Party: picked from a Party, host straight away; said Yes to an invite, join straight away
+      const ticket = msg ? null : partyTicket(GAME_ID);
+      if (ticket?.mode === 'join') void doJoin(ticket.code);
+      else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
+      else if (urlCode && !msg) void doJoin(urlCode);
       setTimeout(() => (urlCode ? null : nameIn.value ? null : nameIn)?.focus(), 0);
     }
 
@@ -208,6 +213,7 @@ const game: GameModule = {
       myId = p.id;
       host.handle(myId, { t: 'hello', name, ch: myLook.ch, color: myLook.color });
       code = hostLink?.code ?? '';
+      if (code) partyHosted(GAME_ID, code);
       if (hostLink) {
         const hl = hostLink;
         hl.onJoin((key, s) => {
@@ -634,6 +640,7 @@ const game: GameModule = {
         <p class="ds-you">${p && !p.spec ? (iWon ? 'You won! 🏆' : 'You lost this time.') : ''}</p>
         <small class="ds-endt"></small>
       </div>`;
+      if (host) partyRoundOver(GAME_ID);
       if (prev !== 'lobby' && p && !p.spec) {
         recordStat(GAME_ID, 'Games played');
         if (iWon) recordStat(GAME_ID, iWasSneak ? 'Wins as a Sneak' : 'Wins as crew');
