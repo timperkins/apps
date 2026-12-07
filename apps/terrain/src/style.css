@@ -5,6 +5,15 @@
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; }
+/* No page zoom, double-tap zoom or pull-to-refresh: the app is a fixed, full-screen surface. */
+html, body {
+  position: fixed; inset: 0; overflow: hidden;
+  overscroll-behavior: none; touch-action: manipulation;
+  -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none;
+}
+button, input, select, label { touch-action: manipulation; }
+input, select { font-size: 16px; -webkit-user-select: text; user-select: text; }
+#map { touch-action: none; }
 body { background: #14171c; color: #e8e8e8; }
 section { position: relative; height: 100%; }
 #map { position: absolute; inset: 0; }
@@ -25,7 +34,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 #model-view:not([hidden]) { display: flex; }
 #viewer { flex: 1; min-width: 0; touch-action: none; }
-#panel { width: 320px; overflow-y: auto; padding: 14px; background: #1a1e25; border-left: 1px solid #333; }
+#panel { width: 320px; overflow-y: auto; overscroll-behavior: contain; padding: 14px; background: #1a1e25; border-left: 1px solid #333; }
 #panel h3 { margin: 18px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: #aaa; }
 #panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
 #panel label.check { margin: 0; }

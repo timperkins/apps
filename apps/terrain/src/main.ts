@@ -69,6 +69,12 @@ function setDrawing(on: boolean) {
 }
 drawBtn.addEventListener('click', () => setDrawing(!drawing));
 
+// iOS Safari: block page pinch-zoom, and stop touch drags from scrolling or pull-to-refresh while drawing.
+for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault());
+for (const ev of ['touchstart', 'touchmove'] as const) {
+  mapEl.addEventListener(ev, (e) => drawing && e.preventDefault(), { passive: false });
+}
+
 const latLngOf = (e: PointerEvent) => {
   const r = mapEl.getBoundingClientRect();
   return map.containerPointToLatLng(L.point(e.clientX - r.left, e.clientY - r.top));
