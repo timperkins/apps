@@ -1,8 +1,9 @@
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
-import { fetchHeightGrid, type Bounds, type HeightGrid } from './elevation';
-import { buildSolid, defaultBands, triangleBands, type Band, type ModelOptions, type Solid } from './mesh';
+import { fetchHeightGrid, toWorld, type Bounds, type HeightGrid } from './elevation';
+import { fetchWaterMask } from './water';
+import { buildSolid, defaultBands, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
 import { build3mf, type ColorMode } from './threemf';
 import { Viewer } from './viewer';
 
@@ -16,6 +17,7 @@ document.querySelector('#app')!.innerHTML = `
       <button type="submit">Go</button>
     </form>
     <div class="bar bottom">
+      <button id="home" type="button">Home pin</button>
       <button id="draw" type="button">Draw area</button>
       <button id="generate" type="button" class="primary" disabled>Generate 3D</button>
     </div>
@@ -24,22 +26,22 @@ document.querySelector('#app')!.innerHTML = `
   <section id="model-view" hidden>
     <div id="viewer"></div>
     <aside id="panel">
-      <div class="row"><button id="back" type="button">← Map</button><label class="check"><input id="spin" type="checkbox" checked /> Spin</label></div>
+      <div class="row"><button id="back" type="button">← Map</button></div>
       <h3>Colors by altitude</h3>
       <div id="bands"></div>
       <h3>Model</h3>
       <label>Size (longest side) <span><input id="size" type="number" min="20" max="250" value="120" /> mm</span></label>
-      <label>Base <span><input id="base" type="number" min="0.6" max="20" step="0.2" value="3" /> mm</span></label>
+      <label>Base <span><input id="base" type="number" min="0.6" max="20" step="0.2" value="1.5" /> mm</span></label>
       <label>Vertical exaggeration <span><input id="exag" type="range" min="1" max="6" step="0.25" value="2" /> <output id="exag-out">2×</output></span></label>
-      <label>Detail <span><select id="res"><option value="120">Low</option><option value="200" selected>Medium</option><option value="320">High</option></select></span></label>
+      <label>Detail <span><select id="res"><option value="120">Low</option><option value="200">Medium</option><option value="320" selected>High</option></select></span></label>
       <p id="zinfo" class="hint"></p>
       <h3>Export for Bambu Studio</h3>
       <div class="row wrap">
         <button id="export-painted" type="button" class="primary">3MF (painted)</button>
         <button id="export-materials" type="button">3MF (standard colors)</button>
       </div>
-      <p class="hint">Load 4 filaments in Bambu Studio in band order (1 = lowest). Sides and bottom print in filament 1.</p>
-      <p class="hint">Elevation: <a href="https://registry.opendata.aws/terrain-tiles" target="_blank">AWS Terrain Tiles</a>. Search: <a href="https://nominatim.openstreetmap.org" target="_blank">Nominatim</a>.</p>
+      <p class="hint">Load 4 filaments in Bambu Studio in band order (1 = lowest). Sides and bottom print in filament 1. The home pin, if set, is filament 5 (red).</p>
+      <p class="hint">Elevation: <a href="https://registry.opendata.aws/terrain-tiles" target="_blank">AWS Terrain Tiles</a>. Water: © <a href="https://openmaptiles.org" target="_blank">OpenMapTiles</a> via <a href="https://openfreemap.org" target="_blank">OpenFreeMap</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>. Search: <a href="https://nominatim.openstreetmap.org" target="_blank">Nominatim</a>.</p>
     </aside>
   </section>
 `;
@@ -77,9 +79,10 @@ function setDrawing(on: boolean) {
   drawing = on;
   drawBtn.classList.toggle('active', on);
   drawBtn.textContent = on ? 'Drag on the map…' : 'Draw area';
+  if (on) placingHome = false;
   if (on) map.dragging.disable();
   else map.dragging.enable();
-  mapEl.style.cursor = on ? 'crosshair' : '';
+  updateHome();
 }
 drawBtn.addEventListener('click', () => setDrawing(!drawing));
 
@@ -88,6 +91,58 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
 for (const ev of ['touchstart', 'touchmove'] as const) {
   mapEl.addEventListener(ev, (e) => drawing && e.preventDefault(), { passive: false });
 }
+
+// ---------- Home pin ----------
+const HOME_KEY = 'terrain:home';
+const HOME_COLOR = '#e01b24';
+const homeBtn = $<HTMLButtonElement>('#home');
+let placingHome = false;
+let home: L.LatLng | null = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? 'null') as { lat: number; lng: number } | null;
+    return v && Number.isFinite(v.lat) && Number.isFinite(v.lng) ? L.latLng(v.lat, v.lng) : null;
+  } catch {
+    return null;
+  }
+})();
+const homeMarker = L.circleMarker([0, 0], { radius: 9, color: '#fff', weight: 2, fillColor: HOME_COLOR, fillOpacity: 1 });
+homeMarker.bindTooltip('Home');
+function updateHome() {
+  if (home) homeMarker.setLatLng(home).addTo(map);
+  else homeMarker.remove();
+  homeBtn.classList.toggle('active', placingHome);
+  homeBtn.textContent = placingHome ? 'Tap the map…' : home ? 'Move home' : 'Home pin';
+  mapEl.style.cursor = placingHome || drawing ? 'crosshair' : '';
+}
+homeBtn.addEventListener('click', () => {
+  placingHome = !placingHome;
+  if (placingHome) setDrawing(false);
+  updateHome();
+});
+map.on('click', (e) => {
+  if (!placingHome) return;
+  home = e.latlng;
+  placingHome = false;
+  localStorage.setItem(HOME_KEY, JSON.stringify({ lat: home.lat, lng: home.lng }));
+  updateHome();
+});
+homeMarker.on('click', (e) => {
+  L.DomEvent.stopPropagation(e);
+  if (placingHome) return;
+  if (!confirmRemove()) return;
+  home = null;
+  localStorage.removeItem(HOME_KEY);
+  updateHome();
+});
+// Tapping the pin twice within 3 s removes it (no browser dialogs).
+let removeArmed = 0;
+function confirmRemove(): boolean {
+  if (Date.now() - removeArmed < 3000) return true;
+  removeArmed = Date.now();
+  status('Tap the pin again to remove it', 3000);
+  return false;
+}
+updateHome();
 
 const latLngOf = (e: PointerEvent) => {
   const r = mapEl.getBoundingClientRect();
@@ -148,12 +203,13 @@ let bounds: Bounds | undefined;
 let grid: HeightGrid | undefined;
 let gridRes = 0;
 let solid: Solid | undefined;
+let water: Uint8Array | undefined;
 let bands: Band[] = [];
 let faceBands: Int8Array = new Int8Array();
 
 const opts = (): ModelOptions => ({
   sizeMm: Number($<HTMLInputElement>('#size').value) || 120,
-  baseMm: Number($<HTMLInputElement>('#base').value) || 3,
+  baseMm: Number($<HTMLInputElement>('#base').value) || 1.5,
   exaggeration: Number($<HTMLInputElement>('#exag').value) || 1,
 });
 
@@ -171,13 +227,19 @@ async function generate(newArea: boolean) {
       status('Fetching elevation…');
       grid = await fetchHeightGrid(bounds!, res);
       gridRes = res;
-      if (newArea) bands = defaultBands(grid);
+      status('Fetching coastlines…');
+      water = await fetchWaterMask(grid).catch((err: Error) => {
+        console.warn('water mask failed', err);
+        status('Coastline data unavailable; using elevation only', 4000);
+        return undefined;
+      });
+      if (newArea) bands = defaultBands(grid, water);
     }
     $('#map-view').hidden = true;
     $('#model-view').hidden = false;
-    status();
+    if ($('#status').textContent?.startsWith('Fetching')) status();
     viewer ??= new Viewer($('#viewer'));
-    solid = buildSolid(grid, opts());
+    solid = buildSolid(grid, opts(), water);
     renderBands();
     recolor(newArea);
   } catch (err) {
@@ -187,11 +249,21 @@ async function generate(newArea: boolean) {
 
 function recolor(refit = false) {
   if (!solid || !grid) return;
-  faceBands = triangleBands(solid, grid, bands);
-  viewer!.show(solid, faceBands, bands.map((b) => b.color), refit);
-  const z = bands.slice(0, -1).map((b) => `${Math.max(0, solid!.zOf(b.upTo)).toFixed(1)}`);
+  faceBands = triangleBands(solid, grid, bands, water, homeMarker3d());
+  viewer!.show(solid, faceBands, colors(), refit);
+  const z = bands.slice(hasWater(water) ? 1 : 0, -1).map((b) => `${Math.max(0, solid!.zOf(b.upTo)).toFixed(1)}`);
   $('#zinfo').textContent = `Range ${Math.round(grid.min)}–${Math.round(grid.max)} m. Area ${(grid.widthM / 1000).toFixed(1)} × ${(grid.heightM / 1000).toFixed(1)} km. Band changes at Z = ${z.join(', ')} mm (for layer color changes).`;
 }
+
+/** The home pin as a red disc on the model, if it lies inside the area. */
+function homeMarker3d(): Marker | undefined {
+  if (!home || !grid || !solid) return undefined;
+  const at = projectToModel(grid, solid, toWorld(home.lat, home.lng));
+  return at ? { x: at[0], y: at[1], radius: Math.max(1.5, Math.max(solid.widthMm, solid.heightMm) * 0.015) } : undefined;
+}
+
+/** Band colors, plus red for the home pin. */
+const colors = () => [...bands.map((b) => b.color), HOME_COLOR];
 
 function renderBands() {
   const host = $('#bands');
@@ -200,8 +272,13 @@ function renderBands() {
     const row = document.createElement('div');
     row.className = 'band';
     const last = i === bands.length - 1;
+    const isWater = i === 0 && hasWater(water);
     row.innerHTML = `<span class="idx">${i + 1}</span><input type="color" value="${band.color}" />${
-      last ? `<span class="hint">above</span>` : `<span>up to <input type="number" step="10" value="${band.upTo}" /> m</span>`
+      isWater
+        ? `<span class="hint">water (from map data)</span>`
+        : last
+          ? `<span class="hint">above</span>`
+          : `<span>up to <input type="number" step="10" value="${band.upTo}" /> m</span>`
     }`;
     row.querySelector<HTMLInputElement>('input[type=color]')!.addEventListener('input', (e) => {
       band.color = (e.target as HTMLInputElement).value;
@@ -220,9 +297,6 @@ $('#back').addEventListener('click', () => {
   $('#map-view').hidden = false;
   map.invalidateSize();
 });
-$<HTMLInputElement>('#spin').addEventListener('change', (e) => {
-  if (viewer) viewer.spinning = (e.target as HTMLInputElement).checked;
-});
 $<HTMLInputElement>('#exag').addEventListener('input', (e) => {
   $('#exag-out').textContent = `${(e.target as HTMLInputElement).value}×`;
   void generate(false);
@@ -231,7 +305,8 @@ for (const id of ['#size', '#base', '#res']) $(id).addEventListener('change', ()
 
 function download(mode: ColorMode) {
   if (!solid) return;
-  const data = build3mf(solid, faceBands, bands.map((b) => b.color), mode);
+  const used = faceBands.includes(bands.length) ? colors() : colors().slice(0, -1);
+  const data = build3mf(solid, faceBands, used, mode);
   const url = URL.createObjectURL(new Blob([data as BlobPart], { type: 'model/3mf' }));
   const a = document.createElement('a');
   a.href = url;

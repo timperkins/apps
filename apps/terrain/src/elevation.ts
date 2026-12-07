@@ -20,11 +20,19 @@ export interface HeightGrid {
   heightM: number;
   min: number;
   max: number;
+  /** Web mercator world coordinates (0..1) of each column and row of the grid. */
+  xs: Float64Array;
+  ys: Float64Array;
 }
 
 /** Terrarium: elevation = R*256 + G + B/256 - 32768 (meters). */
 export function decodeTerrarium(r: number, g: number, b: number): number {
   return r * 256 + g + b / 256 - 32768;
+}
+
+/** Web mercator world coordinates (0..1) of a point. */
+export function toWorld(lat: number, lon: number): [number, number] {
+  return [lonToPx(lon, 0) / TILE, latToPx(lat, 0) / TILE];
 }
 
 export function lonToPx(lon: number, z: number): number {
@@ -126,18 +134,29 @@ export async function fetchHeightGrid(b: Bounds, res: number): Promise<HeightGri
     return a * (1 - dx) * (1 - dy) + c * dx * (1 - dy) + d * (1 - dx) * dy + e * dx * dy;
   };
 
+  const world = TILE * 2 ** z;
+  const xs = new Float64Array(cols);
+  const ys = new Float64Array(rows);
+  for (let i = 0; i < cols; i++) xs[i] = (px0 + ((px1 - px0) * i) / (cols - 1)) / world;
+  for (let j = 0; j < rows; j++) ys[j] = (py0 + ((py1 - py0) * j) / (rows - 1)) / world;
+
+  // Terrarium includes sea-floor depths and the odd bad pixel (thousands of meters below sea level),
+  // which would make the model's base huge. Everything below sea level is shown at sea level.
   const heights = new Float32Array(cols * rows);
-  let min = Infinity;
-  let max = -Infinity;
   for (let j = 0; j < rows; j++) {
-    const py = py0 + ((py1 - py0) * j) / (rows - 1) - ty0 * TILE;
     for (let i = 0; i < cols; i++) {
-      const px = px0 + ((px1 - px0) * i) / (cols - 1) - tx0 * TILE;
-      const h = sample(px, py);
-      heights[j * cols + i] = h;
-      if (h < min) min = h;
-      if (h > max) max = h;
+      heights[j * cols + i] = Math.max(0, sample(xs[i] * world - tx0 * TILE, ys[j] * world - ty0 * TILE));
     }
   }
-  return { cols, rows, heights, widthM, heightM, min, max };
+  return { cols, rows, heights, widthM, heightM, xs, ys, ...range(heights) };
+}
+
+export function range(heights: Float32Array): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const h of heights) {
+    if (h < min) min = h;
+    if (h > max) max = h;
+  }
+  return { min, max };
 }
