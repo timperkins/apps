@@ -45,7 +45,21 @@ document.querySelector('#app')!.innerHTML = `
 `;
 
 // ---------- Map ----------
-const map = L.map('map', { zoomControl: false }).setView([46.85, -121.76], 11);
+// Reopen the map where it was last left (saved on every pan/zoom).
+const VIEW_KEY = 'terrain:view';
+const saved = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as { lat: number; lng: number; zoom: number } | null;
+    return v && Number.isFinite(v.lat) && Number.isFinite(v.lng) && Number.isFinite(v.zoom) ? v : null;
+  } catch {
+    return null;
+  }
+})();
+const map = L.map('map', { zoomControl: false }).setView(saved ? [saved.lat, saved.lng] : [46.85, -121.76], saved?.zoom ?? 11);
+map.on('moveend', () => {
+  const c = map.getCenter();
+  localStorage.setItem(VIEW_KEY, JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }));
+});
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18,
