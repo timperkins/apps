@@ -266,6 +266,11 @@
   "out": "2026-11-17",
   "updates": [
    {
+    "d": "2026-12-06",
+    "t": "Infa grabbers and an auto buyer",
+    "pr": 401
+   },
+   {
     "d": "2026-12-02",
     "t": "Shift-click a shop item to buy as many as you can afford",
     "pr": 315
