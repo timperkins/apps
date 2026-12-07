@@ -1,7 +1,8 @@
 // Robopoculeps simulation: the mine, the miner, flying robots, belts, grabbers, payers and crates.
 // No DOM in here; index.ts drives it and render.ts draws it. Units are tiles.
 import {
-  BAG_COST, BAG_LV, GOLDEN_ROBOT, KIND_INFO, ORES, ORE_IDS, SPEED_COST, SPEED_LV, ZONES,
+  AUTO_BUYER, AUTO_EVERY, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, INFA_CAP, INFA_TICK, KIND_INFO, ORES, ORE_IDS,
+  SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
 } from './data';
 
@@ -61,6 +62,7 @@ export const newPlayer = (slot: number, x = SPAWN.x, y = SPAWN.y): Player =>
 /** What the host sends friends about 12 times a second: everything but the cave walls (which never change). */
 export interface Snap {
   money: number; earned: number; bag: Record<OreId, number>; tools: Tools; unlocked: number; speed: number; bagLv: number; golden: boolean; time: number;
+  auto?: [number, number];
   rocks: [number, OreId, number][];
   blds: [number, Kind, number, Partial<Record<OreId, number>>, BeltItem[], number, number, OreId | null][];
   robots: [RobotKind, number, number, string, number, OreId[], number][];
@@ -83,6 +85,9 @@ export interface SaveData {
   time: number;
   earned: number;
   player: { x: number; y: number };
+  /** Auto buyer: bought, and switched on (added later, so older saves don't have it). */
+  autoOwned?: boolean;
+  autoOn?: boolean;
   rocks: [number, number, OreId, number][];
   blds: [number, Kind, number, Partial<Record<OreId, number>>, BeltItem[]][];
   robots: [RobotKind, OreId[]][];
@@ -106,6 +111,7 @@ export const zoneOf = (x: number) => {
 };
 const idx = (x: number, y: number) => y * W + x;
 const emptyBag = (): Record<OreId, number> => ({ stone: 0, coal: 0, iron: 0, gold: 0, diamond: 0 });
+const total = (store: Partial<Record<OreId, number>>) => ORE_IDS.reduce((n, o) => n + (store[o] ?? 0), 0);
 const ROCKS_PER_ZONE = 16;
 
 export class Game {
@@ -119,12 +125,16 @@ export class Game {
   money = 0;
   earned = 0;
   bag = emptyBag();
-  tools: Tools = { belt: 0, grabber: 0, payer: 0, crate: 0, dynamite: 0 };
+  tools: Tools = { belt: 0, grabber: 0, payer: 0, crate: 0, infa: 0, dynamite: 0 };
   unlocked = 0;
   speed = 0;
   bagLv = 0;
   golden = false;
   time = 0;
+  /** The auto buyer: bought from the shop, and switched on. */
+  autoOwned = false;
+  autoOn = false;
+  private autoT = 0;
   /** You. In co-op, friends are in `others` (on a friend's game, the host is in there too). */
   player: Player = newPlayer(0);
   others: Player[] = [];
@@ -331,6 +341,46 @@ export class Game {
     return true;
   }
 
+  buyAuto() {
+    if (this.autoOwned || !this.spend(AUTO_BUYER)) return false;
+    this.autoOwned = true;
+    this.autoOn = true;
+    this.onSound('buy');
+    return true;
+  }
+
+  toggleAuto() {
+    if (!this.autoOwned) return false;
+    this.autoOn = !this.autoOn;
+    this.onSound('click');
+    return true;
+  }
+
+  /** The cheapest thing the auto buyer could get right now (robots, upgrades, dynamite; never the Golden Robot King). */
+  autoPick(): { what: string; cost: number; name: string } | null {
+    const list: { what: string; cost: number; name: string }[] = [];
+    if (this.robots.length < AUTO_MAX_ROBOTS)
+      for (let z = 0; z <= this.unlocked; z++) list.push({ what: 'robot:' + ORE_IDS[z], cost: ORES[ORE_IDS[z]].robot, name: `${ORES[ORE_IDS[z]].name} robot` });
+    if (SPEED_COST[this.speed] !== undefined) list.push({ what: 'up:speed', cost: SPEED_COST[this.speed], name: 'Turbo propellers' });
+    if (BAG_COST[this.bagLv] !== undefined) list.push({ what: 'up:bag', cost: BAG_COST[this.bagLv], name: 'Bigger bags' });
+    if (this.unlocked < 4 && !this.tools.dynamite) list.push({ what: 'dynamite', cost: ZONES[this.unlocked + 1].dynamite, name: 'Dynamite' });
+    // save up for the dynamite and upgrades too: buy the priciest thing it can afford, so cheap robots don't eat all the money
+    const ok = list.filter((it) => it.cost <= this.money).sort((a, b) => b.cost - a.cost);
+    return ok[0] ?? null;
+  }
+
+  private stepAuto(dt: number) {
+    if (!this.autoOwned || !this.autoOn) return;
+    this.autoT += dt;
+    if (this.autoT < AUTO_EVERY) return;
+    this.autoT = 0;
+    const pick = this.autoPick();
+    if (!pick) return;
+    const [a, b] = pick.what.split(':');
+    const ok = a === 'robot' ? this.buyRobot(b as OreId) : a === 'up' ? this.buyUpgrade(b as 'speed' | 'bag') : this.buyTool('dynamite');
+    if (ok) this.floaters.push({ x: this.player.x, y: this.player.y - 0.9, text: `🤖🛒 ${pick.name}!`, color: '#9fe8ff', t: 0 });
+  }
+
   // ---------- building ----------
   canPlace(x: number, y: number) {
     const i = idx(x, y);
@@ -514,6 +564,7 @@ export class Game {
 
     for (const r of this.robots) this.stepRobot(r, dt);
     this.stepBuildings(dt);
+    this.stepAuto(dt);
 
     for (let z = 0; z < 5; z++) {
       this.regrow[z] += dt;
@@ -707,6 +758,11 @@ export class Game {
       b.swing = 1;
       return true;
     }
+    if (b.k === 'infa') {
+      if (total(b.store) >= INFA_CAP) return false;
+      b.store[ore] = (b.store[ore] ?? 0) + 1;
+      return true;
+    }
     if (b.k === 'belt') {
       const last = b.items[b.items.length - 1];
       if (last && last.p < 0.34) return false;
@@ -759,6 +815,72 @@ export class Game {
         }
       } else if (b.k === 'payer') {
         b.swing = Math.max(0, b.swing - dt * 3);
+      } else if (b.k === 'infa') {
+        this.stepInfa(b, x, y, dt);
+      }
+    }
+  }
+
+  /** Infa grabber: slurps up everything behind it at once, holds it (up to INFA_CAP), and dumps it all in front. */
+  private stepInfa(b: Building, x: number, y: number, dt: number) {
+    b.swing = Math.max(0, b.swing - dt * 4);
+    b.t -= dt;
+    if (b.t > 0) return;
+    b.t = INFA_TICK;
+    // grab
+    const src = this.blds.get(idx(x - DX[b.dir], y - DY[b.dir]));
+    let room = INFA_CAP - total(b.store);
+    if (src && room > 0) {
+      if (src.k === 'crate' || src.k === 'infa') {
+        for (const o of ORE_IDS) {
+          const n = Math.min(src.store[o] ?? 0, room);
+          if (!n) continue;
+          src.store[o] = (src.store[o] ?? 0) - n;
+          if (!src.store[o]) delete src.store[o];
+          b.store[o] = (b.store[o] ?? 0) + n;
+          room -= n;
+          b.swing = 1;
+        }
+      } else if (src.k === 'belt') {
+        while (room > 0 && src.items.length && src.items[0].p > 0.5) {
+          const o = src.items.shift()!.ore;
+          b.store[o] = (b.store[o] ?? 0) + 1;
+          room--;
+          b.swing = 1;
+        }
+      }
+    }
+    // drop
+    const fx = x + DX[b.dir], fy = y + DY[b.dir];
+    const dst = this.blds.get(idx(fx, fy));
+    if (!dst || !total(b.store)) return;
+    if (dst.k === 'crate' || dst.k === 'infa') {
+      if (dst.k === 'infa' && dst.dir === (b.dir + 2) % 4) return; // two infa grabbers facing each other would pass forever
+      let space = dst.k === 'infa' ? INFA_CAP - total(dst.store) : Infinity;
+      for (const o of ORE_IDS) {
+        const n = Math.min(b.store[o] ?? 0, space);
+        if (!n) continue;
+        dst.store[o] = (dst.store[o] ?? 0) + n;
+        b.store[o] = (b.store[o] ?? 0) - n;
+        if (!b.store[o]) delete b.store[o];
+        space -= n;
+        b.swing = 1;
+      }
+    } else if (dst.k === 'payer') {
+      let cash = 0;
+      for (const o of ORE_IDS) cash += (b.store[o] ?? 0) * ORES[o].price;
+      b.store = {};
+      if (cash) {
+        this.pay(cash, fx + 0.5, fy + 0.2);
+        dst.swing = 1;
+        b.swing = 1;
+      }
+    } else if (dst.k === 'belt') {
+      for (const o of ORE_IDS) if ((b.store[o] ?? 0) > 0 && this.give(fx, fy, o)) {
+        b.store[o]!--;
+        if (!b.store[o]) delete b.store[o];
+        b.swing = 1;
+        break;
       }
     }
   }
@@ -768,7 +890,7 @@ export class Game {
     const all = [this.player, ...this.others];
     return {
       money: this.money, earned: this.earned, bag: { ...this.bag }, tools: { ...this.tools }, unlocked: this.unlocked,
-      speed: this.speed, bagLv: this.bagLv, golden: this.golden, time: this.time,
+      speed: this.speed, bagLv: this.bagLv, golden: this.golden, time: this.time, auto: [+this.autoOwned, +this.autoOn],
       rocks: [...this.rocks].map(([i, r]) => [i, r.ore, r.amt]),
       blds: [...this.blds].map(([i, b]) => [i, b.k, b.dir, b.store, b.items, +b.t.toFixed(2), +b.swing.toFixed(2), b.held]),
       robots: this.robots.map((r) => [r.kind, +r.x.toFixed(2), +r.y.toFixed(2), r.state, r.face, r.carry, +r.phase.toFixed(2)]),
@@ -781,6 +903,7 @@ export class Game {
   applySnap(s: Snap) {
     this.money = s.money; this.earned = s.earned; this.bag = s.bag; this.tools = s.tools; this.speed = s.speed;
     this.bagLv = s.bagLv; this.golden = s.golden; this.time = s.time;
+    this.autoOwned = !!s.auto?.[0]; this.autoOn = !!s.auto?.[1];
     if (s.unlocked !== this.unlocked) {
       for (let k = 0; k < DIVIDERS.length; k++)
         for (let y = DOOR_Y0; y < DOOR_Y0 + DOOR_H; y++) this.tiles[idx(DIVIDERS[k], y)] = k < s.unlocked ? Tile.Floor : Tile.Boulder;
@@ -842,6 +965,8 @@ export class Game {
       time: this.time,
       earned: this.earned,
       player: { x: this.player.x, y: this.player.y },
+      autoOwned: this.autoOwned,
+      autoOn: this.autoOn,
       rocks: [...this.rocks.values()].map((r) => [r.x, r.y, r.ore, r.amt]),
       blds: [...this.blds].map(([i, b]) => {
         const items = b.items.map((it) => ({ ...it }));
@@ -861,6 +986,8 @@ export class Game {
     this.bagLv = s.bagLv;
     this.golden = s.golden;
     this.time = s.time;
+    this.autoOwned = !!s.autoOwned;
+    this.autoOn = !!s.autoOn;
     for (let k = 0; k < s.unlocked; k++) {
       for (let y = DOOR_Y0; y < DOOR_Y0 + DOOR_H; y++) this.tiles[idx(DIVIDERS[k], y)] = Tile.Floor;
     }

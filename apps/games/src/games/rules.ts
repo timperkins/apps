@@ -220,8 +220,10 @@ export const RULES: Record<string, GameRules> = {
       'Buy **robots** that fly to rocks, mine them and drop the ore in crates.',
       'Build belts, grabbers, payers and crates to sell things by themselves.',
       'Blow up the boulders with **dynamite** to open the next cave and its robots.',
+      'An **infa grabber** grabs everything behind it at once and holds a nearly endless pile.',
+      'The **auto buyer** buys robots, upgrades and dynamite for you. Switch it on or off in the shop.',
     ],
-    keys: ['Hold E or Space to mine', '1–4 pick a machine, R turns it', '5 or right click removes it', 'Phones: joystick, ⛏️ and tap to build'],
+    keys: ['Hold E or Space to mine', '1–4 pick a machine, 6 the infa grabber, R turns it', '5 or right click removes it', 'Phones: joystick, ⛏️ and tap to build'],
   },
   'survivle-long': {
     goal: 'Beat the Dark Beast (3× tougher than Survivle) before 4 hours run out.',
