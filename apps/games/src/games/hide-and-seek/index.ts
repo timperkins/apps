@@ -5,6 +5,7 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { playerName, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { PAD, makeLobby, makeVillage, move, tileAt, type GameMap } from './map';
 import {
   BAT_COOLDOWN, CHARACTERS, HIDE_TIME, HIDER, HIDER_HEARTS, Host, LOBBY, MAX_SEEKERS, MOSS, RADIUS, ROUND_CHOICES, SEEKER, WATCH,
@@ -94,7 +95,7 @@ const game: GameModule = {
     }
 
     // ---------- menu ----------
-    let savedName = localStorage.getItem(NAME_KEY) || playerName() || '';
+    let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || '';
     const urlCode = new URLSearchParams(location.search).get('hs');
     if (urlCode) {
       // came from a QR code: take the code out of the address so a refresh doesn't rejoin
@@ -160,7 +161,11 @@ const game: GameModule = {
         }
       };
       void refreshOnline();
-      if (urlCode && !msg) void doJoin(urlCode);
+      // Party: picked from a Party, host straight away; said Yes to an invite, join straight away
+      const ticket = msg ? null : partyTicket('hide-and-seek');
+      if (ticket?.mode === 'join') void doJoin(ticket.code);
+      else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
+      else if (urlCode && !msg) void doJoin(urlCode);
       setTimeout(() => (urlCode ? null : nameIn.value ? null : nameIn)?.focus(), 0);
     }
 
@@ -186,7 +191,8 @@ const game: GameModule = {
       const p = host.add(name);
       myId = p.id;
       code = hostLink?.code ?? '';
-      host.onRoundEnd = () => {};
+      if (code) partyHosted('hide-and-seek', code);
+      host.onRoundEnd = () => partyRoundOver('hide-and-seek');
       if (hostLink) {
         const hl = hostLink;
         hl.onJoin((key, s) => {

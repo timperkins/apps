@@ -11,6 +11,19 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  party: {
+    goal: 'Not really a game: get everyone together once, then play other games together without any more codes.',
+    rules: [
+      'Up to **6 players**. One person presses **Start a Party**; everyone else scans the **QR code** or types the **code**. You only do this once.',
+      'Pick your **name**, then make your **avatar**: a snowman, a jack-o-lantern, a person, monster, enemy or boss from the games, or your **Pixel Art** drawing. Pick its **color** (or the default color) and a **background**.',
+      'When everyone is in, the leader 👑 presses **Choose**. Everyone goes to the games list and stays connected.',
+      'When someone opens a game, everyone else gets **"Join <name> in <game>"**: **Yes** joins right away (no QR code, no code), **No** says no thanks, **Next round** asks you again when their round is over.',
+      'Games with their own multiplayer (H&S, Stick Man Wars, Cook, Smashtropolis) host and join by themselves.',
+      'Every other game, even **one-player games**, becomes a **Party Race**: everyone plays their own game at the same time, sees the others\' screens live in little windows, and races on the scoreboard for **5-minute rounds**.',
+      'The 🎉 button in the bottom corner shows who is in the Party and where, sends emojis, and takes you back to the Party to change your avatar.',
+    ],
+    keys: ['Invites: **Y** yes, **N** no, **X** next round (or tap)', 'Tap 🎉 for the Party panel', 'Tap the race timer to fold the race panel away'],
+  },
   cook: {
     goal: 'Run the best bakery in town: be the first to reach the emerald goal the host picked.',
     rules: [

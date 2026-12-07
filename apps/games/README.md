@@ -14,6 +14,17 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Party
+
+Tim's handwritten page: "not really a game". Code in `src/party/` (the connection, invites, the 🎉 bar and the race panel in `core.ts`, avatars and backgrounds in `avatars.ts`, the tiny piece games import in `link.ts`) and the Party screen in `src/games/party/`.
+
+- **Up to 6 players join once.** Someone presses Start a Party; everyone else scans the **QR code** (`games.trom.dev/?party=CODE#party`) or types the **code**. It's a PeerJS room (prefix `trom-party-`) run by the leader's device. It lives outside the games, so it stays connected while you browse and play, and a reload rejoins by itself (`party.session` in localStorage, for 6 hours).
+- **Name and avatar:** a snowman, a jack-o-lantern, people from the games (Owen, Remy, a stick man, a baker), monsters and enemies (slime, Spook, Moss Monster, an alien bug, a goblin) or bosses (Dark Wizard, Ember, Big Bonk, Grumble), all drawn in SVG, in their default color or any color, on one of 11 backgrounds or one color. A **Pixel Art** drawing can be the avatar or background: Pixel Art saves the picked ones as PNG data URLs in `party.pixelAvatar` / `party.pixelBg`.
+- **Choose:** the leader's start button says Choose. Everyone goes to the games list, still connected. When someone opens a game, everyone else gets **"Join <name> in <game>"**: **Yes** (join right away, no QR code or code), **No**, or **Next round** (asked again when that round is over). Keys Y / N / X.
+- **Games that host and join by themselves** (`PARTY_WIRED` in `link.ts`): H&S, Stick Man Wars, Cook and Smashtropolis. When opened from a Party, the game asks `partyTicket(id)`: `host` means host right away and report the code with `partyHosted(id, code)`; `join` means join that code right away. They call `partyRoundOver(id)` when a round ends, and use the Party name. To wire another game, do the same three things and add it to `PARTY_WIRED`.
+- **Party Race** for every other game, one-player games included: everyone plays their own copy at the same time. A panel on the right shows a 5-minute round timer, everyone's live screen in a little window (the game's biggest canvas, sent about every 1.5 s as a small JPEG over the Party), and a scoreboard from the game's `recordStat` / `recordBest` calls (`games:stat` events, guests too). When a round ends, the podium shows, the next round starts, and people who picked Next round get asked again. `?partyrace=20` makes rounds 20 seconds for testing.
+- The **🎉 button** (bottom left, on every screen) shows who's in the Party and where, sends emojis, and goes back to the Party screen.
+
 ## Cook
 
 A blocky bakery game from Tim's handwritten pages, in the Steal! look (original code, names and art, all drawn in code). Code in `src/games/cook/`: the town and walking in `world.ts`, items, crafting, the shop, oven recipes, jobs and rival bakeries in `data.ts`, the rules, villagers, workers, protectors and bots in `sim.ts` (no DOM, so it runs headless), drawing in `render.ts`, links in `net.ts`.
