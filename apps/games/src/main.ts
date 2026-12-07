@@ -11,6 +11,7 @@ import { profilePage, showCredits, topBar, welcome } from './hub/ui';
 import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
+import { datesHtml, showUpdates } from './launcher/updates';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -62,6 +63,7 @@ const ocoinsPill = () => `<span class="hub-ocoins" title="${OCOIN_NAME}">${OCOIN
 const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
+  <div class="card-dates">${datesHtml(g.id)}</div>
   <div class="card-nums">${numsHtml(g.id)}</div>
   <div class="card-stars">${starsHtml(g.id)}</div>
   <span class="play">Play</span>
@@ -233,6 +235,15 @@ function launcher() {
     redrawStats(board);
   };
   board.addEventListener('click', (e) => {
+    // The More button (Tim's page) sits inside the card's link too: show the game's updates instead of opening it.
+    const more = (e.target as HTMLElement).closest<HTMLElement>('[data-more]');
+    if (more) {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = GAMES.find((x) => x.id === more.dataset.more);
+      if (g) showUpdates(g.id, g.title);
+      return;
+    }
     if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
     void onStar(e);
   });

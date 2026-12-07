@@ -25,10 +25,16 @@ const TILE_COL: Record<number, string[]> = {
   [PLAZA]: ['#b9ae98', '#b2a690', '#c0b59f'],
   [ROCK]: ['#5fa84a', '#5aa246'],
 };
+/** The Red Gloom (Tim's page): the water turns hot pink and red. */
+const RED_WATER: Record<number, string[]> = {
+  [DEEP]: ['#c0102e', '#d0143a', '#b80c4a', '#e01860'],
+  [SHALLOW]: ['#ff3d9a', '#ff69b4', '#ff2d6f', '#ff4fa8'],
+};
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   chunks = new Map<number, HTMLCanvasElement>();
+  redChunks = new Map<number, HTMLCanvasElement>();
   map: HTMLCanvasElement;
   w = 0;
   h = 0;
@@ -59,9 +65,10 @@ export class Renderer {
     m.putImageData(img, 0, 0);
   }
 
-  private chunk(cx: number, cy: number) {
+  private chunk(cx: number, cy: number, red = false) {
     const key = cy * 1000 + cx;
-    let c = this.chunks.get(key);
+    const cache = red ? this.redChunks : this.chunks;
+    let c = cache.get(key);
     if (c) return c;
     c = document.createElement('canvas');
     c.width = c.height = CH * T;
@@ -71,7 +78,7 @@ export class Renderer {
       for (let tx = 0; tx < CH; tx++) {
         const gx = cx * CH + tx, gy = cy * CH + ty;
         const t = wd.tile(gx, gy);
-        const cols = TILE_COL[t];
+        const cols = (red && RED_WATER[t]) || TILE_COL[t];
         const hv = hash(gx, gy);
         x.fillStyle = cols[Math.floor(hv * cols.length)];
         const px = tx * T, py = ty * T;
@@ -93,7 +100,7 @@ export class Renderer {
           x.fillStyle = '#d6bd82';
           for (let k = 0; k < 4; k++) x.fillRect(px + hash(gx + k, gy) * 30, py + hash(gx, gy + k) * 30, 2, 2);
         } else if (t === DEEP || t === SHALLOW) {
-          x.strokeStyle = t === DEEP ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.18)';
+          x.strokeStyle = red ? (t === DEEP ? 'rgba(255,190,220,.25)' : 'rgba(255,230,240,.4)') : t === DEEP ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.18)';
           x.lineWidth = 2;
           if (hv > 0.6) {
             x.beginPath();
@@ -178,8 +185,8 @@ export class Renderer {
           }
         }
       }
-    this.chunks.set(key, c);
-    if (this.chunks.size > 70) this.chunks.delete(this.chunks.keys().next().value!);
+    cache.set(key, c);
+    if (cache.size > 70) cache.delete(cache.keys().next().value!);
     return c;
   }
 
@@ -200,6 +207,7 @@ export class Renderer {
     if (this.groundVersion !== g.groundVersion) {
       this.groundVersion = g.groundVersion;
       this.chunks.clear();
+      this.redChunks.clear();
       this.drawMapCanvas();
     }
     const cut = g.cut;
@@ -208,8 +216,15 @@ export class Renderer {
       this.cutUI(cut, touch);
       return;
     }
+    const red = g.surgeAmt();
     ctx.fillStyle = '#1d4f8a';
     ctx.fillRect(0, 0, w, h);
+    if (red > 0) {
+      ctx.globalAlpha = red;
+      ctx.fillStyle = '#c0102e';
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
+    }
     const z = this.z * g.zoom;
     const sh = g.cam.shake;
     const camX = g.cam.x + (sh ? (Math.random() - 0.5) * sh : 0);
@@ -225,6 +240,19 @@ export class Renderer {
     for (let cy = Math.max(0, Math.floor(vy0 / C)); cy <= Math.min(H / CH - 1, Math.floor(vy1 / C)); cy++)
       for (let cx = Math.max(0, Math.floor(vx0 / C)); cx <= Math.min(Math.ceil(W / CH) - 1, Math.floor(vx1 / C)); cx++)
         ctx.drawImage(this.chunk(cx, cy), cx * C, cy * C);
+    // the Red Gloom: fade in the hot pink and red water on top
+    if (red > 0) {
+      ctx.globalAlpha = red;
+      for (let cy = Math.max(0, Math.floor(vy0 / C)); cy <= Math.min(H / CH - 1, Math.floor(vy1 / C)); cy++)
+        for (let cx = Math.max(0, Math.floor(vx0 / C)); cx <= Math.min(Math.ceil(W / CH) - 1, Math.floor(vx1 / C)); cx++)
+          ctx.drawImage(this.chunk(cx, cy, true), cx * C, cy * C);
+      ctx.globalAlpha = 1;
+    }
+    // cracks in the ground where the Red Gloom bursts out
+    for (const gy of g.geysers) {
+      if (gy.x < vx0 - 80 || gy.x > vx1 + 80 || gy.y < vy0 - 80 || gy.y > vy1 + 80) continue;
+      drawGeyser(ctx, gy, g.time);
+    }
 
     // carved patterns on the colosseum floor
     if (Math.abs(camX - CENTER_X) < w / z + 600 && Math.abs(camY - CENTER_Y) < h / z + 600) drawArenaFloor(ctx, g);
@@ -408,6 +436,21 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.restore();
 
+    // the Red Gloom: everything tinted about 90% red and 10% pink, pulsing, with a dark red edge
+    if (red > 0.01) {
+      const pulse = 0.85 + Math.sin(g.time * 3.2) * 0.15;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgba(255,55,130,${(0.75 * red).toFixed(3)})`; // keeps the hot pink water pink
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(255,11,18,${(0.2 * red * pulse).toFixed(3)})`; // 90% red + 10% hot pink
+      ctx.fillRect(0, 0, w, h);
+      const gr = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.75);
+      gr.addColorStop(0, 'rgba(80,0,10,0)');
+      gr.addColorStop(1, `rgba(80,0,10,${(0.7 * red * pulse).toFixed(3)})`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, w, h);
+    }
     // gloomy tint inside the coliseum
     if (g.bossActive || cut?.kind === 'forming') {
       const d = Math.hypot(g.cam.x - CENTER_X, g.cam.y - CENTER_Y);
@@ -1741,6 +1784,69 @@ function drawArenaFloor(ctx: CanvasRenderingContext2D, g: Game) {
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** A Red Gloom crack: glows and widens, bursts into a column, then leaves a bubbling red puddle that fades. */
+function drawGeyser(ctx: CanvasRenderingContext2D, gy: { x: number; y: number; t: number; big: boolean }, time: number) {
+  const WARN = 1.1, BURST = 0.8, LINGER = 5;
+  const s = gy.big ? 1.5 : 1;
+  const { x, y, t } = gy;
+  if (t < WARN) {
+    const f = t / WARN;
+    ctx.fillStyle = `rgba(40,0,8,${0.25 + f * 0.45})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 30 * s * f + 4, 16 * s * f + 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // jagged glowing cracks
+    ctx.strokeStyle = Math.floor(time * 14) % 2 ? '#ff2a5a' : '#ff7ab8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + gy.x * 0.01;
+      const r = (10 + 22 * f) * s;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a + 0.3) * r * 0.5, y + Math.sin(a + 0.3) * r * 0.27);
+      ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.55);
+    }
+    ctx.stroke();
+    return;
+  }
+  if (t < WARN + BURST) {
+    const f = (t - WARN) / BURST;
+    const ht = (90 + 60 * s) * Math.sin(Math.min(1, f * 2.2) * Math.PI * 0.5) * (1 - f * 0.4);
+    const wd = 16 * s * (1 - f * 0.3);
+    const gr = ctx.createLinearGradient(x, y - ht, x, y);
+    gr.addColorStop(0, 'rgba(255,61,143,0)');
+    gr.addColorStop(0.3, 'rgba(255,40,90,.75)');
+    gr.addColorStop(1, 'rgba(120,0,20,.95)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.moveTo(x - wd, y);
+    ctx.quadraticCurveTo(x - wd * 0.4, y - ht * 0.6, x - wd * 0.6 + Math.sin(time * 20) * 4, y - ht);
+    ctx.lineTo(x + wd * 0.6 + Math.cos(time * 18) * 4, y - ht);
+    ctx.quadraticCurveTo(x + wd * 0.4, y - ht * 0.6, x + wd, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const life = t < WARN + BURST ? 1 : Math.max(0, 1 - (t - WARN - BURST) / LINGER);
+  ctx.globalAlpha = 0.85 * life;
+  ctx.fillStyle = '#5a0014';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 30 * s, 16 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c0103a';
+  ctx.beginPath();
+  ctx.ellipse(x - 4, y - 2, 18 * s, 9 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const bb = (time * 0.9 + i * 0.33 + x * 0.01) % 1;
+    ctx.globalAlpha = life * (1 - bb);
+    ctx.fillStyle = '#ff5aa0';
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(i * 2.1 + y) * 14 * s, y + Math.sin(i * 1.7) * 6 * s, 2 + bb * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawGloomBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, time: number) {
