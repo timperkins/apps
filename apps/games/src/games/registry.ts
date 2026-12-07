@@ -3,6 +3,25 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'pixel-art',
+    title: 'Pixel Art',
+    tagline: 'A screen-sized page of 800 × 600 tiny squares. Click or drag to paint, save your art, and use it as your avatar or background.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3a3150"/>
+      <rect x="14" y="10" width="92" height="62" fill="#fff"/>
+      <g shape-rendering="crispEdges">
+        <g fill="#29adff"><rect x="14" y="10" width="92" height="22"/></g>
+        <g fill="#00e436"><rect x="14" y="58" width="92" height="14"/></g>
+        <g fill="#ffec27"><rect x="86" y="14" width="12" height="12"/></g>
+        <g fill="#ff004d"><rect x="46" y="38" width="4" height="4"/><rect x="50" y="34" width="4" height="4"/><rect x="54" y="38" width="4" height="4"/><rect x="58" y="34" width="4" height="4"/><rect x="62" y="38" width="4" height="4"/><rect x="46" y="42" width="20" height="4"/><rect x="50" y="46" width="12" height="4"/><rect x="54" y="50" width="4" height="4"/></g>
+        <g fill="#000"><rect x="22" y="46" width="4" height="4"/><rect x="26" y="42" width="4" height="4"/><rect x="30" y="46" width="4" height="4"/><rect x="26" y="50" width="4" height="8"/></g>
+      </g>
+      <g transform="translate(92 56) rotate(35)"><rect x="-3" y="-22" width="6" height="18" fill="#ffa300" stroke="#1a1426" stroke-width="1"/><path d="M-3 -4L0 3L3 -4Z" fill="#f1c9a0" stroke="#1a1426" stroke-width="1"/><rect x="-3" y="-25" width="6" height="3" fill="#ff77a8" stroke="#1a1426" stroke-width="1"/></g>
+      <text x="60" y="8" font-size="7.5" font-weight="900" text-anchor="middle" fill="#ffd84a" font-family="sans-serif" letter-spacing="1">PIXEL ART</text>
+    </svg>`,
+    load: () => import('./pixel-art/index'),
+  },
+  {
     id: 'cook',
     title: 'Cook',
     tagline: 'Build a blocky bakery on your patch of gray wool, bake crops into food, sell it to villagers for emeralds, hire workers and steal from rival bakeries. Up to 6 players.',

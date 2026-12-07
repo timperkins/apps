@@ -12,6 +12,15 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Pixel Art
+
+A drawing page from Tim's handwritten page: "a page (the size of your screen) that you can draw on. There should be 800x600 tiny squares that when you click or drag across it will go the color you're using. You can use your pixel art as your avatar character or background." Code in `src/games/pixel-art/`.
+
+- **The page** is an 800 × 600 canvas, one canvas pixel per square, scaled to fit the screen (zoom 1× to 16×, with a square grid from 4 screen pixels per square up).
+- **Tools:** pencil, eraser, fill, pick a color, move (pan when zoomed in); 24 colors plus any color; brush sizes 1 to 32 squares; undo and redo (30 steps).
+- **Saving:** 💾 Save names the picture and keeps it on this device in localStorage (`pixel-art-v1`). 🖼️ My art lists saved pictures to open, delete, or pick as **avatar** or **background**.
+- **For other games** (`store.ts`): `getAvatarArt()?.sprite` is the avatar's drawn part, cropped; `getBackgroundArt()?.png` is the whole 800 × 600 picture; `onPixelArtChange(fn)` fires when either changes. Party reads two small copies kept in step: `party.pixelAvatar` (drawn part, fit in 64 × 64) and `party.pixelBg` (400 × 300, unpainted squares white). Each is removed when nothing is picked.
+
 ## Cook
 
 A blocky bakery game from Tim's handwritten pages, in the Steal! look (original code, names and art, all drawn in code). Code in `src/games/cook/`: the town and walking in `world.ts`, items, crafting, the shop, oven recipes, jobs and rival bakeries in `data.ts`, the rules, villagers, workers, protectors and bots in `sim.ts` (no DOM, so it runs headless), drawing in `render.ts`, links in `net.ts`.
