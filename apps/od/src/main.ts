@@ -2,7 +2,7 @@ import './style.css';
 import { Game, Input, SaveData } from './game';
 import { drawMinimap, render } from './draw';
 import { screenDirToWorld, copLevel } from './iso';
-import { BUY_PRICE, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
+import { ARMY_WEAPONS, BUY_PRICE, CALL_COOLDOWN, HELP_FOR_BOOST, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import qrcode from 'qrcode-generator';
 import { CODE_LENGTH, GuestNet, HostNet, joinRoom, normalizeCode, openRoom } from './net';
@@ -55,6 +55,10 @@ let stick = { x: 0, y: 0, active: false, id: -1 };
 const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 if (isTouch) document.body.classList.add('touchy');
 
+/** Shift+H catches one stealer; a number right after catches that many in all. */
+let hackWin = { n: 0, until: 0 };
+let sDown = 0;
+
 window.addEventListener('keydown', (e) => {
   if (e.repeat) {
     if (e.key.startsWith('Arrow')) e.preventDefault();
@@ -64,6 +68,21 @@ window.addEventListener('keydown', (e) => {
   // Tim's page: press R and U together to see the rules (the phone's Rules tab).
   const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
   if (!typing && ((k === 'r' && keys.has('u')) || (k === 'u' && keys.has('r')))) toggleRules();
+  if (!typing && game) {
+    // secret hack: Shift+H, or Shift+H then 1, 2, 3, 4...
+    if (k === 'h' && e.shiftKey) {
+      doHack(1);
+      hackWin = { n: 1, until: performance.now() + 2000 };
+    }
+    const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
+    if (digit && performance.now() < hackWin.until) {
+      const want = Number(digit[2]) || 10;
+      if (want > hackWin.n) doHack(want - hackWin.n);
+      hackWin = { n: Math.max(hackWin.n, want), until: performance.now() + 1200 };
+    }
+    if (k === 's') sDown = performance.now();
+    if (k === 'q') cycleWeapon();
+  }
   keys.add(k);
   if (k === 'shift') punchPressed = true;
   if (k === 'e' || k === 'enter') usePressed = true;
@@ -76,7 +95,12 @@ window.addEventListener('keydown', (e) => {
   if (k.startsWith('arrow') || k === ' ') e.preventDefault();
   unlockAudio();
 });
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys.delete(k);
+  // a quick tap of S calls backup when you're a cop or a soldier (holding S still walks)
+  if (k === 's' && game && performance.now() - sDown < 230 && game.onDuty) doBackup();
+});
 window.addEventListener('blur', () => keys.clear());
 
 const stickEl = $('stick');
@@ -158,6 +182,29 @@ tapButton($('jumpBtn'), () => (jumpPressed = true));
   window.addEventListener('mouseup', off);
 }
 tapButton($('useBtn'), () => (usePressed = true));
+tapButton($('callBtn'), () => doBackup());
+tapButton($('swapBtn'), () => cycleWeapon());
+
+function doHack(n: number) {
+  if (!game) return;
+  if (guest) guest.action('hack', String(n));
+  else game.hack(n);
+}
+function doBackup() {
+  if (!game) return;
+  if (guest) guest.action('backup');
+  else game.callBackup();
+}
+function setWeapon(id: string) {
+  if (!game) return;
+  if (guest) guest.action('weapon', id);
+  else game.setWeapon(id);
+}
+function cycleWeapon() {
+  if (!game || !game.inArmy) return;
+  const i = ARMY_WEAPONS.findIndex((a) => a.id === game!.cur.weapon);
+  setWeapon(ARMY_WEAPONS[(i + 1) % ARMY_WEAPONS.length].id);
+}
 tapButton($('phoneBtn'), () => togglePhone());
 tapButton($('muteBtn'), () => {
   setMuted(!isMuted());
@@ -427,6 +474,17 @@ function renderPhone() {
         })
         .join('');
     pane.innerHTML += copPane(g);
+    pane.querySelectorAll<HTMLButtonElement>('[data-weapon]').forEach((b) =>
+      b.addEventListener('click', () => {
+        setWeapon(b.dataset.weapon!);
+        if (guest) g.cur.weapon = b.dataset.weapon as typeof g.cur.weapon;
+        renderPhone();
+      }),
+    );
+    $('callBackup')?.addEventListener('click', () => {
+      doBackup();
+      closeModals();
+    });
     pane.querySelectorAll<HTMLButtonElement>('[data-cop]').forEach((b) =>
       b.addEventListener('click', () => {
         if (guest) return; // the host's phone runs the cop job
@@ -474,6 +532,13 @@ function renderPhone() {
       <p><b>Stealers</b> (the bullies) hurt you and grab some of your money. If a cop sees it, they chase the stealer and send them to <b>jail</b>, and you get your money back. Knock one out yourself to get it back too.</p>
       <p><b>Jailbreak:</b> finish the 10 platform course in the Jail and you break a stealer out. They follow you, fight stealers for you and distract the cops when they chase you. The cops don't get mad at you for it, but they chase the one you broke out. If they catch them, they go to <b>Jail 2</b>, where you only need to jump 4 platforms to break them out again.</p>
       <p><b>Rules:</b> press R and U together any time to open these rules.</p>
+      <p><b>Secret hack:</b> press <b>Shift+H</b> to catch a stealer instantly, or Shift+H and then a number (1, 2, 3, 4...) to catch that many.</p>
+      <p><b>Backup:</b> on duty, tap <b>S</b> (or the CALL button) to call cops. In the army it calls troops in a truck. They raid the stealers: catch them, knock down their huts and archer towers, and go after any bad guy. If you're the bad guy, you have to beat them!</p>
+      <p><b>Army:</b> after ${RANK_ARMY} stealers, join at the <b>Army base</b>. Pick your weapon on the phone (net blaster, laser, grenades or flamethrower) or press Q. The Army base also gives you a tank that shoots shells, to raid stealer bases.</p>
+      <p><b>Stealer bases</b> are dirt yards with huts and archer towers. Stealers come out of them and the towers shoot arrows. Break every hut and tower for $300. You can break houses too, but that's a crime if a cop sees it. Broken buildings get rebuilt after a while.</p>
+      <p><b>2 players:</b> if a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other. A cop can bust a wanted player.</p>
+      <p><b>Bad guys:</b> when the cops are after you, villagers get scared and run into their houses.</p>
+      <p><b>Level up with the cops:</b> every 10 minutes the cops get tougher. If you helped enough since the last time (${HELP_FOR_BOOST} stealers caught, buildings raided or minutes on duty), you get stronger and tougher too.</p>
       <p><b>Cop job:</b> use the Police Station door. Punch stealers for money. Every stealer you take down counts: after ${RANK_LIKED} you get liked (stealers stop stealing from you and go after towns people instead), after ${RANK_SHIRT} you get a t-shirt, glasses and a hat, after ${RANK_SUIT} a cop suit, after ${RANK_ARMY} you can join the army or work in a tank (but stealers get 2x smarter and harder), and after ${RANK_SPY} you are a spy who robs banks (twice the parkour) without the guards noticing.</p>
     </div>`;
   }
@@ -539,9 +604,18 @@ function copPane(g: Game): string {
     : rank(false, RANK_SHIRT, 'T-shirt', 'A t-shirt, glasses and a hat (no mask, for now).');
   if (c.gear) html += rank(c.suit, RANK_SUIT, 'Cop suit', 'Shirt, hat, shorts and a badge. Wear it with the button above.');
   html += c.tank
-    ? `<div class="row"><div class="name"><b>Work in the ${c.ride === 'tank' ? 'tank' : 'army'}</b><small>${c.ride === 'tank' ? 'Get it at the Police Station. FIRE shoots nets.' : 'Army helmet and a net blaster (FIRE).'} Catches pay double.</small></div><button class="pill" data-cop="ride">Switch to ${c.ride === 'tank' ? 'army' : 'tank'}</button></div>`
+    ? `<div class="row"><div class="name"><b>Work in the ${c.ride === 'tank' ? 'tank' : 'army'}</b><small>${c.ride === 'tank' ? 'Get it at the Police Station. FIRE shoots nets.' : 'Army helmet and your pick of weapon (FIRE). Join at the Army base.'} Catches pay double.</small></div><button class="pill" data-cop="ride">Switch to ${c.ride === 'tank' ? 'army' : 'tank'}</button></div>`
     : rank(false, RANK_ARMY, 'Army or tank', 'Stealers get 2x smarter then.');
   html += rank(c.spy, RANK_SPY, 'Spy', 'Rob banks without the guards noticing. Twice the parkour, and lasers still ring the alarm.');
+  if (c.tank)
+    html += `<p style="margin:12px 4px 6px;font-size:13px;opacity:.8"><b>Army weapon</b> (FIRE in the army, Q switches)</p>` +
+      ARMY_WEAPONS.map(
+        (w) =>
+          `<div class="row"><div class="name"><b>${w.name}</b><small>${w.desc}</small></div><button class="pill ${g.cur.weapon === w.id ? 'green' : ''}" data-weapon="${w.id}">${g.cur.weapon === w.id ? 'Using' : 'Pick'}</button></div>`,
+      ).join('');
+  if (g.onDuty)
+    html += `<div class="row"><div class="name"><b>Call ${g.inArmy ? 'troops' : 'cops'}</b><small>Or tap S. They raid the stealers. ${g.cur.callCd > 0 ? `Ready in ${Math.ceil(g.cur.callCd)}s.` : `Every ${CALL_COOLDOWN}s.`}</small></div><button class="pill green" id="callBackup">Call</button></div>`;
+  html += `<div class="row"><div class="name"><b>Power ${c.boost}</b><small>Help the cops (${c.help}/${HELP_FOR_BOOST} this level) and you level up with them every 10 minutes: more health, harder punches.</small></div></div>`;
   return html;
 }
 
@@ -549,7 +623,7 @@ function copPane(g: Game): string {
 let lastMenu: Game['menu'] = null;
 let hudCache = '';
 function updateHud(g: Game) {
-  const key = [Math.floor(g.money), Math.round(g.player.hp), g.player.maxHp, g.wanted, copLevel(g.time), Math.floor(g.time), g.hint?.text, g.hint?.label, g.owned.has('flamer'), g.banners.map((b) => b.text).join('|'), !!g.overlay, g.cop.onDuty, Math.floor(g.cop.active), g.cop.busted, g.isWorking(), g.vehicle === g.copTank].join('/');
+  const key = [Math.floor(g.money), Math.round(g.player.hp), g.player.maxHp, g.wanted, copLevel(g.time), Math.floor(g.time), g.hint?.text, g.hint?.label, g.owned.has('flamer'), g.banners.map((b) => b.text).join('|'), !!g.overlay, g.cop.onDuty, Math.floor(g.cop.active), g.cop.busted, g.isWorking(), g.vehicle === g.copTank, g.onDuty, g.inArmy, g.cur.weapon, g.cur.bad].join('/');
   if (key === hudCache) return;
   hudCache = key;
   $('money').textContent = `$${Math.floor(g.money).toLocaleString()}`;
@@ -558,7 +632,7 @@ function updateHud(g: Game) {
   $('stars').classList.toggle('flash', g.wanted > 0);
   const c = g.cop;
   const next = g.nextRank();
-  $('level').textContent = c.onDuty
+  $('level').textContent = g.onDuty
     ? `👮 On duty${g.isWorking() ? '' : ' (idle!)'} · ${fmtTime(c.active)} · ${c.catches} caught${next ? ` · ${next.left} to ${next.name}` : ' · spy'}`
     : `Cop level ${copLevel(g.time)} · ${fmtTime(g.time)}`;
   $('banners').innerHTML = g.banners.map((b) => `<div class="banner" style="color:${b.color}">${b.text}</div>`).join('');
@@ -569,9 +643,12 @@ function updateHud(g: Game) {
   use.textContent = h?.label || 'USE';
   use.classList.toggle('dim', !h?.act);
   $('punchBtn').classList.toggle('dim', !!g.vehicle);
-  const nets = (g.vehicle !== null && g.vehicle === g.copTank) || (!g.vehicle && g.inArmy);
-  $('fireBtn').hidden = !g.owned.has('flamer') && !nets;
-  $('fireBtn').textContent = nets ? 'NET' : 'FIRE';
+  const tank = g.vehicle !== null && g.vehicle === g.copTank;
+  const army = !g.vehicle && g.inArmy;
+  $('fireBtn').hidden = !g.owned.has('flamer') && !tank && !army;
+  $('fireBtn').textContent = tank ? (g.vehicle!.shells ? 'BOOM' : 'NET') : army ? { net: 'NET', laser: 'ZAP', grenade: 'BOOM', flame: 'FIRE' }[g.cur.weapon] : 'FIRE';
+  $('callBtn').hidden = !g.onDuty;
+  $('swapBtn').hidden = !army;
   const ov = $('overlay');
   ov.hidden = !g.overlay;
   if (g.overlay) {

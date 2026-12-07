@@ -110,6 +110,15 @@ function drawGround(ctx: Ctx, m: GameMap, x: number, y: number, t: number, time:
     case T.Sand:
       poly(ctx, d, v < 0.5 ? '#efdca4' : '#e9d59a');
       break;
+    case T.Dirt: {
+      poly(ctx, d, v < 0.5 ? '#b08a5e' : '#a8825a');
+      if (v > 0.6) {
+        const c = toScreen(x + 0.3 + v * 0.4, y + 0.7 - v * 0.4);
+        ctx.fillStyle = v > 0.8 ? '#8d6e4a' : '#c9a57a';
+        ctx.fillRect(c.sx - 2, c.sy - 1, 4, 2);
+      }
+      break;
+    }
     case T.Dock: {
       poly(ctx, d, '#ab7b4c');
       ctx.strokeStyle = '#8a5f37';
@@ -241,6 +250,10 @@ function drawPrism(ctx: Ctx, m: GameMap, x: number, y: number, t: number, time: 
   // blinking jail platforms flicker just before they vanish
   const warn = m.warn?.has(i);
   if (warn) ctx.globalAlpha = Math.floor(time * 10) % 2 ? 0.35 : 0.9;
+  // a building you just hit flashes
+  const own = m.owner?.[i];
+  const st = own ? m.structures?.[own - 1] : undefined;
+  if (st && st.hit > 0 && Math.floor(time * 30) % 2) ctx.globalAlpha = 0.6;
   poly(ctx, face(x, y + 1, x + 1, y + 1, 0, h), left);
   poly(ctx, face(x + 1, y, x + 1, y + 1, 0, h), right);
   poly(ctx, diamond(x, y, h), top);
@@ -277,7 +290,68 @@ function drawPrism(ctx: Ctx, m: GameMap, x: number, y: number, t: number, time: 
       }
     }
   }
-  if (warn) ctx.globalAlpha = 1;
+  if (warn || st) ctx.globalAlpha = 1;
+  if (st && st.hp < st.maxHp * 0.5) {
+    // cracks when it's about to fall down
+    ctx.strokeStyle = 'rgba(40,25,15,0.6)';
+    ctx.lineWidth = 1.5;
+    const a = toScreen(x + 0.2, y + 1, h * 0.8);
+    const b = toScreen(x + 0.5, y + 1, h * 0.45);
+    const c = toScreen(x + 0.35, y + 1, h * 0.15);
+    ctx.beginPath();
+    ctx.moveTo(a.sx, a.sy);
+    ctx.lineTo(b.sx, b.sy);
+    ctx.lineTo(c.sx, c.sy);
+    ctx.stroke();
+  }
+  if (st?.kind === 'tower') {
+    // archer tower: battlements, a flag and an archer on top
+    for (const [bx, by] of [
+      [-0.33, -0.33],
+      [0.33, -0.33],
+      [-0.33, 0.33],
+      [0.33, 0.33],
+    ])
+      poly(ctx, diamond(x + bx, y + by, h + 0.25, 0.3), shade(top, 0.9));
+    const c = toScreen(x + 0.5, y + 0.5, h);
+    ctx.strokeStyle = '#4e342e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(c.sx + 10, c.sy);
+    ctx.lineTo(c.sx + 10, c.sy - 30);
+    ctx.stroke();
+    ctx.fillStyle = '#212121';
+    ctx.beginPath();
+    ctx.moveTo(c.sx + 10, c.sy - 30);
+    ctx.lineTo(c.sx + 24, c.sy - 26 + Math.sin(time * 4) * 2);
+    ctx.lineTo(c.sx + 10, c.sy - 21);
+    ctx.fill();
+    ctx.fillStyle = '#424242';
+    roundRect(ctx, c.sx - 5, c.sy - 18, 10, 12, 3);
+    ctx.fillStyle = '#e0ac7e';
+    ctx.beginPath();
+    ctx.arc(c.sx, c.sy - 22, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8d6e63';
+    ctx.beginPath();
+    ctx.arc(c.sx - 7, c.sy - 13, 7, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+  }
+  if (st?.kind === 'hut' && x === st.x1 && y === st.y1) {
+    // a scruffy hut with a skull-and-bag flag
+    const c = toScreen(st.x0 + 1, st.y0 + 1, h);
+    ctx.fillStyle = '#8d6e63';
+    ctx.beginPath();
+    ctx.moveTo(c.sx - 34, c.sy);
+    ctx.lineTo(c.sx, c.sy - 26);
+    ctx.lineTo(c.sx + 34, c.sy);
+    ctx.lineTo(c.sx, c.sy + 16);
+    ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    ctx.font = '900 13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('$', c.sx, c.sy - 4);
+  }
   if (t === T.Block || t === T.Bounce) {
     const n = m.courseLabels?.get(i);
     if (t === T.Bounce) {
@@ -630,7 +704,7 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
       ctx.fillRect(s.sx - 8, top - 15, 16, 2.5);
     }
   }
-  if (isPlayer && g.cop.onDuty && !flash) {
+  if (isPlayer && g.onDuty && !flash) {
     ctx.fillStyle = '#ffd54f';
     star(ctx, s.sx + 3, top - 19, 2.5);
   }
@@ -679,6 +753,16 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   ctx.arc(s.sx - ax * 6, top - 15 - ay * 2, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
+  // the army player's weapon
+  if (isPlayer && g.inArmy && !g.vehicle) {
+    const col = { net: '#80cbc4', laser: '#7e57c2', grenade: '#33691e', flame: '#5d4037' }[g.cur.weapon];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(s.sx + ax * 4, top - 15);
+    ctx.lineTo(s.sx + ax * 18, top - 15 + ay * 8);
+    ctx.stroke();
+  }
   // weapons for troops
   if (p.kind === 'lazor' || p.kind === 'heater') {
     ctx.strokeStyle = p.kind === 'lazor' ? '#7e57c2' : '#5d4037';
@@ -706,6 +790,23 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
       ctx.fillRect(s.sx - 3.5 + ex, hy - 1, 2, 2.5);
       ctx.fillRect(s.sx + 1.5 + ex, hy - 1, 2, 2.5);
     }
+  }
+
+  // your backup (called with S) wears a green badge
+  if (p.ally) {
+    ctx.fillStyle = '#66bb6a';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(s.sx, hy - 26);
+    ctx.lineTo(s.sx + 6, hy - 22);
+    ctx.lineTo(s.sx + 5, hy - 15);
+    ctx.lineTo(s.sx, hy - 12);
+    ctx.lineTo(s.sx - 5, hy - 15);
+    ctx.lineTo(s.sx - 6, hy - 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
   // hats, hair and masks
@@ -979,7 +1080,8 @@ function heroTag(ctx: Ctx, g: Game, h: Hero) {
   const c = g.vehicle ?? g.player;
   const z = g.vehicle && g.vehicle.kind !== 'ship' ? g.vehicle.hgt + 0.9 : g.player.z + 1.75;
   const s = toScreen(c.x, c.y, z);
-  outlinedText(ctx, `P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.id === 0 ? '#ffd54f' : '#80deea');
+  // a player the cops are after gets a red tag: only they get chased
+  outlinedText(ctx, `${h.bad ? 'WANTED ' : h.duty ? 'COP ' : ''}P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.bad ? '#ff5252' : h.id === 0 ? '#ffd54f' : '#80deea');
 }
 
 function outlinedText(ctx: Ctx, text: string, x: number, y: number, size: number, color: string) {
@@ -1109,6 +1211,19 @@ export function render(ctx: Ctx, g: Game, W: number, H: number, zoom: number, ti
   drawables.sort((a, b) => a.d - b.d);
   for (const dr of drawables) dr.f();
 
+  // health bars over buildings you're breaking
+  for (const st of m.structures ?? []) {
+    if (st.broken || st.hp >= st.maxHp) continue;
+    const cx = (st.x0 + st.x1 + 1) / 2;
+    const cy = (st.y0 + st.y1 + 1) / 2;
+    if (!visible(Math.floor(cx), Math.floor(cy))) continue;
+    const p = toScreen(cx, cy, st.h + (st.kind === 'tower' ? 1.2 : 0.5));
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(p.sx - 21, p.sy - 4, 42, 7);
+    ctx.fillStyle = st.kind === 'house' ? '#ffb74d' : '#ef5350';
+    ctx.fillRect(p.sx - 20, p.sy - 3, 40 * Math.max(0, st.hp / st.maxHp), 5);
+  }
+
   // shots
   for (const s of g.scene.shots) {
     const p = toScreen(s.x, s.y, s.z);
@@ -1134,6 +1249,18 @@ export function render(ctx: Ctx, g: Game, W: number, H: number, zoom: number, ti
       ctx.moveTo(p.sx, p.sy - 7);
       ctx.lineTo(p.sx, p.sy + 7);
       ctx.stroke();
+    } else if (s.kind === 'arrow') {
+      const b = toScreen(s.x - s.vx * 0.05, s.y - s.vy * 0.05, s.z - s.vz * 0.05);
+      ctx.strokeStyle = '#5d4037';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.sx, p.sy);
+      ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+      ctx.fillStyle = '#9e9e9e';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, 2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (s.kind === 'flame') {
       const k = 1 - s.t / 0.45;
       ctx.fillStyle = k < 0.4 ? 'rgba(255,235,59,0.9)' : k < 0.7 ? 'rgba(255,152,0,0.8)' : 'rgba(244,81,30,0.5)';
@@ -1245,6 +1372,7 @@ const MAP_COLORS: Record<number, string> = {
   [T.Lot]: '#6a6f77',
   [T.Plaza]: '#e2d6bb',
   [T.Door]: '#c0563c',
+  [T.Dirt]: '#b08a5e',
 };
 
 function drawMapTiles(

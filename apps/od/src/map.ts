@@ -24,6 +24,7 @@ export const T = {
   Block: 21, // a parkour platform
   Bounce: 22, // a springy pad that throws you up high
   Trophy: 23,
+  Dirt: 24, // bare dirt: empty lots, stealer bases and what's left of a broken building
 } as const;
 export type Tile = (typeof T)[keyof typeof T];
 
@@ -35,8 +36,38 @@ export interface Label {
   color: string;
 }
 
+/** A building you can break: houses, stealer huts and archer towers. */
+export interface Structure {
+  id: number;
+  kind: 'house' | 'hut' | 'tower';
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  h: number;
+  pal: number;
+  hp: number;
+  maxHp: number;
+  broken: boolean;
+  brokenT: number; // seconds since it broke (it gets rebuilt later)
+  base: number; // index into GameMap.bases, or -1
+  fireCd: number; // archer towers
+  hit: number;
+}
+
+/** A stealer base: dirt, huts and archer towers. Stealers come out of it. */
+export interface StealerBase {
+  x: number;
+  y: number;
+  spawnT: number;
+}
+
 export interface GameMap {
   name: 'city' | 'bank' | 'jail';
+  /** City: buildings you can break, and which one owns each tile (index + 1, 0 = none). */
+  structures?: Structure[];
+  owner?: Int16Array;
+  bases?: StealerBase[];
   /** Jail course: the platforms of this jail (the big jail or the 2nd jail). */
   plats?: Plat[];
   w: number;
@@ -80,6 +111,9 @@ export const PALETTE: [string, string, string][] = [
   ['#ffab91', '#e08a70', '#c47358'], // 17 jail course orange
   ['#80deea', '#5fbcc8', '#4aa1ad'], // 18 jail course cyan (blinking)
   ['#6d7380', '#545a66', '#434852'], // 19 jail stone
+  ['#a1764a', '#835c36', '#6a4a2b'], // 20 archer tower wood
+  ['#5d4a3a', '#4a3a2c', '#3a2d22'], // 21 stealer hut
+  ['#7d8a52', '#626e3e', '#4f5932'], // 22 army base olive
 ];
 
 // 14 x 14 city blocks, 12 tiles apart (about 10 times the area of the first version).
@@ -199,13 +233,27 @@ const SPECIAL: Record<string, string> = {
   '13,8': 'park',
   '1,12': 'park',
   '10,1': 'park',
+  // Tim's page: stealer bases (dirt, huts and archer towers) and an army base
+  '5,0': 'army',
+  '9,8': 'army',
+  '2,4': 'stealers',
+  '6,8': 'stealers',
+  '9,3': 'stealers',
+  '12,6': 'stealers',
+  '3,9': 'stealers',
+  '11,12': 'stealers',
+  '7,11': 'stealers',
+  '13,1': 'stealers',
 };
 
 export function buildCity(): GameMap {
   const m = blank('city', CITY_W, CITY_H, T.Grass);
   const r = rng(7);
   const last = LAST_ROAD;
-  for (const k of ['police', 'lotCars', 'lotDrop', 'lots']) m.spawns[k] = [];
+  for (const k of ['police', 'lotCars', 'lotDrop', 'lots', 'army']) m.spawns[k] = [];
+  m.structures = [];
+  m.owner = new Int16Array(m.w * m.h);
+  m.bases = [];
 
   // Trees around the edge.
   for (let y = 0; y < m.h; y++)
@@ -253,6 +301,41 @@ export function buildCity(): GameMap {
   m.labels.push({ x: BEACH + 3, y: DOCK_Y - 0.5, z: 1.4, text: 'DOCK', color: '#7a4f2a' });
   m.spawns.player = [{ x: 8.5, y: 12.5 }];
   return m;
+}
+
+/** A building you can break. */
+function structure(m: GameMap, x0: number, y0: number, x1: number, y1: number, kind: Structure['kind'], h: number, pal: number, base = -1) {
+  rect(m, x0, y0, x1, y1, T.Building, h, pal);
+  const tiles = (x1 - x0 + 1) * (y1 - y0 + 1);
+  const hp = kind === 'tower' ? 160 : kind === 'hut' ? 120 : 80 + tiles * 15;
+  const st: Structure = { id: m.structures!.length, kind, x0, y0, x1, y1, h, pal, hp, maxHp: hp, broken: false, brokenT: 0, base, fireCd: 2, hit: 0 };
+  m.structures!.push(st);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.owner![idx(m, x, y)] = st.id + 1;
+}
+
+/** The building at a tile, if it's one you can break. */
+export function structureAt(m: GameMap, x: number, y: number): Structure | null {
+  if (!m.owner || !m.structures) return null;
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return null;
+  const o = m.owner[idx(m, tx, ty)];
+  const st = o ? m.structures[o - 1] : null;
+  return st && !st.broken ? st : null;
+}
+
+/** Knock a building down (it turns into dirt), or put it back up. */
+export function setBroken(m: GameMap, st: Structure, broken: boolean) {
+  st.broken = broken;
+  st.brokenT = 0;
+  if (!broken) st.hp = st.maxHp;
+  for (let y = st.y0; y <= st.y1; y++)
+    for (let x = st.x0; x <= st.x1; x++) {
+      const i = idx(m, x, y);
+      m.tiles[i] = broken ? T.Dirt : T.Building;
+      m.heights[i] = broken ? 0 : st.h;
+      m.pal[i] = st.pal;
+    }
 }
 
 function addDoor(m: GameMap, x: number, y: number, place: string) {
@@ -317,8 +400,29 @@ function fillBlock(m: GameMap, kind: string, x0: number, y0: number, x1: number,
     case 'park':
       trees(m, x0, y0, x1, y1, r, 0.3);
       return;
+    case 'army': {
+      // the army base: an olive HQ, a parade ground and room to park the tanks
+      rect(m, x0, y0, x1, y1, T.Dirt);
+      rect(m, x0 + 1, y0, x1 - 1, y0 + 3, T.Building, 1.6, 22);
+      addDoor(m, x0 + 4, y0 + 4, 'army');
+      m.labels.push({ x: x0 + 4, y: y0 + 2, z: 2.6, text: 'ARMY BASE', color: '#33691e' });
+      m.spawns.army.push({ x: x0 + 4.5, y: y0 + 6.5 });
+      return;
+    }
+    case 'stealers': {
+      // a stealer base: dirt, two huts and two archer towers you can break
+      rect(m, x0, y0, x1, y1, T.Dirt);
+      const b = m.bases!.length;
+      m.bases!.push({ x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2, spawnT: 4 + b });
+      structure(m, x0 + 1, y0 + 1, x0 + 2, y0 + 2, 'hut', 1.1, 21, b);
+      structure(m, x1 - 2, y1 - 2, x1 - 1, y1 - 1, 'hut', 1.1, 21, b);
+      structure(m, x1 - 1, y0, x1 - 1, y0, 'tower', 2.8, 20, b);
+      structure(m, x0, y1 - 1, x0, y1 - 1, 'tower', 2.8, 20, b);
+      m.labels.push({ x: (x0 + x1 + 1) / 2, y: (y0 + y1 + 1) / 2, z: 1.6, text: 'STEALERS', color: '#6d4c41' });
+      return;
+    }
   }
-  // Ordinary city block: a few buildings.
+  // Ordinary city block. Tim's page: 4x less house area than before; the rest is dirt and grass.
   const mid = x0 + 3 + Math.floor(r() * 2);
   const midY = y0 + 3 + Math.floor(r() * 2);
   const parts = [
@@ -328,12 +432,17 @@ function fillBlock(m: GameMap, kind: string, x0: number, y0: number, x1: number,
     [mid + 1, midY + 1, x1, y1],
   ];
   for (const [a, b, c, d] of parts) {
-    if (r() < 0.15) continue;
+    const roll = r();
     const h = 1 + Math.floor(r() * 3) * 0.7;
     const pal = [0, 1, 2, 3, 4, 8][Math.floor(r() * 6)];
-    rect(m, a, b, c, d, T.Building, h, pal);
+    if (roll < HOUSE_CHANCE) structure(m, a, b, c, d, 'house', h, pal);
+    else if (roll < HOUSE_CHANCE + 0.4) rect(m, a, b, c, d, T.Dirt);
+    else if (r() < 0.3) trees(m, a, b, c, d, r, 0.25);
   }
 }
+
+/** Each corner of an ordinary block gets a house this often (it was 0.85, so 4x less house area). */
+export const HOUSE_CHANCE = 0.85 / 4;
 
 function trees(m: GameMap, x0: number, y0: number, x1: number, y1: number, r: () => number, p: number) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (r() < p) rect(m, x, y, x, y, T.Tree, 1.4);

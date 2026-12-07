@@ -6,6 +6,8 @@ An isometric cartoon heist game at [od.trom.dev](https://od.trom.dev). Built fro
 
 - **Computer:** WASD or arrows to move, **Shift** to punch, **Space** to jump, **F** for the flamethrower, **E** to use, **P** for the phone.
 - **Rules:** press **R** and **U** together to open (or close) the phone's Rules tab.
+- **Secret hack:** **Shift+H** catches the closest stealer instantly; Shift+H then a number (1, 2, 3, 4...) catches that many.
+- **Backup:** on duty, tap **S** (or the CALL button) to call cops, or troops if you're in the army. **Q** (or SWAP) changes your army weapon.
 - **Phone/tablet:** joystick on the left half of the screen, red **Punch**, green **Jump** and blue **Use** buttons on the right, phone button top right.
 
 ## What's in it
@@ -20,8 +22,12 @@ An isometric cartoon heist game at [od.trom.dev](https://od.trom.dev). Built fro
 - **Army:** at 4 stars military buses drop off troops: **Greniders** (throw grenades), **Heaters** (flamethrowers) and **Lazors** (laser blasters). At 5 stars, tanks.
 - **Jail parkour:** the JAIL by Home has a HUGE course: 34 numbered platforms over a deep pit, with blinking platforms that vanish and springy pads that throw you up high. Fall in and you start over. Reach platform 34 and grab the golden trophy for $1000 (once a minute).
 - **Ship:** walk down the dock, beat the captain and his sailors, then take the wheel and sail.
+- **Stealer bases:** 8 dirt yards with huts and archer towers. Stealers come out of them and the towers shoot arrows at cops, soldiers and robbers the stealers don't like. Break every hut and tower for $300. Houses break too (a crime if a cop sees). Broken buildings get rebuilt after 3 minutes when nobody is looking. Ordinary blocks have 4x less house area than before; the rest is dirt and grass.
+- **Army:** after enough stealers you join at one of the 2 **Army bases**. Pick a weapon on the phone (net blaster, laser, grenades, flamethrower), call troops with S (a truck drops them off), or take a tank that shoots shells to raid the bases.
+- **Bad guys:** when the cops are after you, villagers run into their houses.
+- **Level up with the cops:** every 10 minutes, if you helped enough (5 stealers caught, buildings raided or minutes on duty), you get more health and harder punches.
 - **Phone:** map with your location (zoomed in, or the whole city), outfits, your car and help.
-- **2 players:** tap **Play with a friend** and the other phone scans the QR code (or taps **Join a friend's game** and types the 4 number code). You share money, stars and shop stuff; Player 2 wears the red shirt. Going into the bank takes you both in. Invite later from the phone's Car tab.
+- **2 players:** tap **Play with a friend** and the other phone scans the QR code (or taps **Join a friend's game** and types the 4 number code). You share money, stars and shop stuff; Player 2 wears the red shirt. If a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other, and each player has their own cop job. Going into the bank takes you both in. Invite later from the phone's Car tab.
 
 Progress (money, items, upgrades, car, play time) is saved in the browser. In 2 player mode the host's phone runs the game and keeps the save; the friend's phone keeps its own save untouched.
 

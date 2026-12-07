@@ -37,6 +37,17 @@ import {
   TROOP_LINES,
   VAULT_CASH,
   VAULT_REFILL,
+  ARMY_WEAPONS,
+  ArmyWeapon,
+  CALL_COOLDOWN,
+  HELP_FOR_BOOST,
+  BOOST_HP,
+  BOOST_DMG,
+  MAX_BOOST,
+  STEALER_CHANCE,
+  SCARED_LINES,
+  ALLY_LINES,
+  BASE_STEALERS,
 } from './data';
 import { copLevel, copMultiplier } from './iso';
 import {
@@ -55,6 +66,9 @@ import {
   isPlatform,
   tileAt,
   walkable,
+  structureAt,
+  setBroken,
+  Structure,
 } from './map';
 import { sfx } from './audio';
 
@@ -118,6 +132,11 @@ export interface Person {
   perp: Person | null; // the stealer a cop is chasing
   perpT: number;
   name: string;
+  ally: boolean; // called in with S: a cop or soldier on your side
+  caller: number; // the hero who called them
+  life: number; // seconds an ally stays
+  foe: Person | null; // a stealer fighting back against an ally
+  hide: { x: number; y: number; t: number } | null; // a villager running home from a bad guy
 }
 
 export type VehicleKind = 'car' | 'bus' | 'cop' | 'army' | 'tank' | 'ship' | 'sports';
@@ -133,7 +152,7 @@ export interface Vehicle {
   wid: number;
   hgt: number;
   color: string;
-  driver: 'ai' | 'player' | 'none' | 'cop' | 'army';
+  driver: 'ai' | 'player' | 'none' | 'cop' | 'army' | 'ally';
   dir: { x: number; y: number };
   lane: number;
   hp: number;
@@ -153,10 +172,12 @@ export interface Vehicle {
   hit: number;
   copOut: boolean;
   inter: number;
+  shells: boolean; // a tank from the army base: FIRE shoots shells instead of nets
+  caller: number; // ally truck: who called it
 }
 
 export interface Shot {
-  kind: 'grenade' | 'laser' | 'flame' | 'shell' | 'net';
+  kind: 'grenade' | 'laser' | 'flame' | 'shell' | 'net' | 'arrow';
   x: number;
   y: number;
   z: number;
@@ -165,7 +186,9 @@ export interface Shot {
   vz: number;
   t: number;
   dmg: number;
-  mine?: boolean;
+  mine?: boolean; // a player's shot
+  by?: number; // which player fired it
+  side?: 'ally' | 'stealer'; // fired by an ally (hits stealers and bad guys) or an archer tower
 }
 
 export interface Fx {
@@ -231,6 +254,9 @@ export interface CopJob {
   spy: boolean; // RANK_SPY: rob banks (2x the parkour) without getting noticed
   wearGear: boolean;
   ride: 'tank' | 'army';
+  weapon: ArmyWeapon; // Tim's page: in the army you choose your weapon
+  help: number; // how much you helped since the cops last leveled up
+  boost: number; // how many times you got stronger and tougher with them
 }
 
 export function freshCop(): CopJob {
@@ -248,6 +274,9 @@ export function freshCop(): CopJob {
     spy: false,
     wearGear: true,
     ride: 'tank',
+    weapon: 'net',
+    help: 0,
+    boost: 0,
   };
 }
 
@@ -317,6 +346,11 @@ export function makePerson(kind: PersonKind, x: number, y: number, mult = 1): Pe
     perp: null,
     perpT: 0,
     name: '',
+    ally: false,
+    caller: 0,
+    life: 0,
+    foe: null,
+    hide: null,
   };
   const set = (hp: number, speed: number) => {
     p.hp = p.maxHp = hp;
@@ -409,6 +443,8 @@ export function makeVehicle(kind: VehicleKind, x: number, y: number, angle: numb
     hit: 0,
     copOut: false,
     inter: -1,
+    shells: false,
+    caller: 0,
   };
   if (kind === 'bus') Object.assign(v, { len: 3.8, wid: 1.25, hgt: 1.1, color: '#f9a825', hp: 200, maxHp: 200 });
   if (kind === 'army') Object.assign(v, { len: 3.8, wid: 1.3, hgt: 1.15, color: '#5b6b35', hp: 300, maxHp: 300 });
@@ -488,6 +524,10 @@ export interface Hero {
   overlay: { title: string; sub: string; t: number } | null;
   menuReq: 'shop' | 'lot' | null; // a menu the friend's phone should open
   course: number; // highest jail platform reached since the last fall
+  duty: boolean; // working as a cop (or in the army) right now
+  bad: boolean; // a cop saw this one do something bad: only they get chased
+  weapon: ArmyWeapon;
+  callCd: number; // seconds until S can call cops or troops again
 }
 
 export const IDLE: Input = { mx: 0, my: 0, mag: 0, punch: false, fire: false, jump: false, use: false };
@@ -497,7 +537,7 @@ function makeHero(id: number, x: number, y: number): Hero {
   p.shirt = id === 0 ? '#222' : '#c62828';
   p.pants = id === 0 ? '#30343c' : '#1a237e';
   p.skin = id === 0 ? '#f2c9a0' : '#c98d5f';
-  return { id, player: p, vehicle: null, inVent: false, lift: null, invuln: 0, flameT: 0, ground: 0, regen: 0, hint: null, wearing: null, overlay: null, menuReq: null, course: 0 };
+  return { id, player: p, vehicle: null, inVent: false, lift: null, invuln: 0, flameT: 0, ground: 0, regen: 0, hint: null, wearing: null, overlay: null, menuReq: null, course: 0, duty: false, bad: false, weapon: 'net', callCd: 0 };
 }
 
 export class Game {
@@ -628,6 +668,7 @@ export class Game {
         this.cop = { ...freshCop(), ...save.cop, onDuty: false };
         // older saves only counted catches on the job
         this.cop.busted = Math.max(this.cop.busted, this.cop.catches);
+        this.cur.weapon = this.cop.weapon;
       }
       if (typeof save.jailed === 'number') this.jailed = save.jailed;
       if (typeof save.jailed2 === 'number') this.jailed2 = save.jailed2;
@@ -674,6 +715,16 @@ export class Game {
     return copMultiplier(this.time);
   }
 
+  /** Is the current player working as a cop (or in the army)? Each player has their own job. */
+  get onDuty() {
+    return this.cur.duty;
+  }
+
+  /** How hard a punch lands: gloves, plus the boosts from helping the cops. */
+  get punchDmg() {
+    return 20 + this.upgrades.gloves * 12 + this.cop.boost * BOOST_DMG;
+  }
+
   get hasTool() {
     return this.owned.has('screwdriver') || this.owned.has('wrench');
   }
@@ -681,7 +732,8 @@ export class Game {
   applyUpgrades() {
     for (const h of this.heroes) {
       h.player.speed = 4 + this.upgrades.shoes * 0.9;
-      h.player.maxHp = 100 + this.upgrades.vest * 50;
+      // helping the cops when they level up makes you tougher too
+      h.player.maxHp = 100 + this.upgrades.vest * 50 + this.cop.boost * BOOST_HP;
     }
   }
 
@@ -710,11 +762,12 @@ export class Game {
     return h.vehicle ?? h.player;
   }
 
-  nearestHero(x: number, y: number): Hero {
+  nearestHero(x: number, y: number, badOnly = false): Hero {
     let best = this.heroes[0];
     let bd = Infinity;
+    if (badOnly && !this.heroes.some((h) => h.bad && !h.overlay)) badOnly = false;
     for (const h of this.heroes) {
-      if (h.overlay) continue;
+      if (h.overlay || (badOnly && !h.bad)) continue;
       const p = this.heroPos(h);
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < bd) {
@@ -835,7 +888,8 @@ export class Game {
   spawnPed(anywhere = false) {
     const pos = anywhere ? this.randomSidewalk(2, 40) : this.randomSidewalk(13, 22);
     if (!pos) return;
-    const p = makePerson(Math.random() < (this.smart ? 0.14 * SMART : 0.14) ? 'bully' : 'ped', pos.x, pos.y);
+    // Tim's page: more stealers
+    const p = makePerson(Math.random() < (this.smart ? STEALER_CHANCE * SMART : STEALER_CHANCE) ? 'bully' : 'ped', pos.x, pos.y);
     if (p.kind === 'bully' && this.smart) {
       // 2x more smart and harder: twice the health, quicker on their feet
       p.hp = p.maxHp = p.maxHp * SMART;
@@ -980,7 +1034,7 @@ export class Game {
     const c = this.vehicle ?? this.player;
     let n = 0;
     for (const p of this.scene.people)
-      if (p.hostile && p.ko === 0 && !p.gone && p.kind !== 'bully' && dist(p, c) < r) n++;
+      if (p.hostile && !p.ally && p.ko === 0 && !p.gone && p.kind !== 'bully' && dist(p, c) < r) n++;
     for (const v of this.scene.vehicles)
       if ((v.driver === 'cop' || v.driver === 'army') && !v.gone && dist(v, c) < r) n++;
     return n;
@@ -1000,7 +1054,7 @@ export class Game {
   /** Police only get angry when they see a crime; big crimes (bank, ship) always count. */
   crime(n: number, why: string, big = false) {
     if (!big && !this.copSees()) return;
-    if (this.cop.onDuty) {
+    if (this.onDuty) {
       if (!big) {
         // cops on the job get a warning for little things
         if (this.crimeCd <= 0) this.banner("Careful, officer! Cops don't do that.", '#90caf9');
@@ -1010,6 +1064,8 @@ export class Game {
       this.endShift(false);
       this.banner("You're fired for today! Cops don't rob banks.", '#ffab91');
     }
+    // Tim's page: in 2 players only the one the cops saw gets chased
+    this.cur.bad = true;
     if (!big && this.crimeCd > 0) return;
     this.crimeCd = 6;
     const before = this.wanted;
@@ -1019,13 +1075,15 @@ export class Game {
       this.banner(`${why} ${'★'.repeat(this.wanted)}`, '#ffd54f');
       sfx('siren');
     }
-    for (const p of this.city.people) if (p.kind === 'cop' && p.ko === 0) p.hostile = true;
+    for (const p of this.city.people) if (p.kind === 'cop' && p.ko === 0 && !p.ally) p.hostile = true;
   }
 
   clearWanted() {
     this.wanted = 0;
     this.calm = 0;
+    for (const h of this.heroes) h.bad = false;
     for (const p of this.city.people) {
+      if (p.ally) continue;
       if (p.kind === 'cop' || p.kind === 'grenider' || p.kind === 'heater' || p.kind === 'lazor') {
         p.hostile = false;
         p.chase = 0;
@@ -1191,7 +1249,7 @@ export class Game {
     pl.attackCd = 0.33;
     pl.punch = 0.2;
     sfx('swing');
-    const dmg = 20 + this.upgrades.gloves * 12;
+    const dmg = this.punchDmg;
     let best: Person | null = null;
     let bestD = 1.25;
     for (const p of this.scene.people) {
@@ -1202,9 +1260,25 @@ export class Game {
         bestD = d;
       }
     }
+    // Tim's page: you can hurt Player 2 (and they can hurt you)
+    const other = this.heroes.find((h) => h !== this.cur && !h.vehicle && !h.overlay && !h.inVent && dist(h.player, pl) < Math.min(bestD, 1.1));
+    if (other) {
+      this.hurtHero(other, dmg * 0.6, pl.x, pl.y);
+      return;
+    }
     if (best) {
       this.hitPerson(best, dmg, pl.x, pl.y, true);
       return;
+    }
+    // break houses, stealer huts and archer towers
+    if (this.scene === this.city && !this.inVent) {
+      const st = structureAt(this.city.map, pl.x + pl.fx * 0.75, pl.y + pl.fy * 0.75);
+      if (st) {
+        this.fx('text', pl.x + pl.fx * 0.7, pl.y + pl.fy * 0.7, 1.2, 'THUD!', '#ffcc80');
+        sfx('punch');
+        this.hitStructure(st, dmg * 0.6, true);
+        return;
+      }
     }
     for (const v of this.scene.vehicles) {
       if (v.gone || v.kind === 'ship' || v.driver === 'player') continue;
@@ -1236,6 +1310,7 @@ export class Game {
         t: 0.45,
         dmg: 4,
         mine: true,
+        by: this.cur.id,
       });
     }
     if (Math.random() < dt * 6) sfx('flame');
@@ -1243,8 +1318,17 @@ export class Game {
 
   /** A player's flame touching someone: cartoon "HOT!", no gore. */
   flameHit(s: Shot) {
+    for (const h of this.heroes) {
+      if (h === this.cur || h.overlay || h.inVent || dist(this.heroPos(h), s) > 0.5) continue;
+      s.t = 0;
+      if (h.player.burn <= 0) {
+        h.player.burn = 0.5;
+        this.hurtHero(h, s.dmg * 2, h.player.x, h.player.y);
+      }
+      return;
+    }
     for (const p of this.scene.people) {
-      if (p === this.player || p.ko > 0 || p.gone || dist(p, s) > 0.5) continue;
+      if (p === this.player || p.ko > 0 || p.gone || p.ally || dist(p, s) > 0.5) continue;
       p.hp -= s.dmg;
       p.hit = 0.12;
       s.t = 0;
@@ -1311,7 +1395,7 @@ export class Game {
       }
     }
     if (p.hp <= 0) {
-      if (byPlayer && p.kind === 'bully' && this.cop.onDuty) this.jailPerson(p, true);
+      if (byPlayer && p.kind === 'bully' && this.onDuty) this.jailPerson(p, true);
       else {
         if (byPlayer && p.kind === 'bully') this.bust();
         this.knockOut(p);
@@ -1395,7 +1479,7 @@ export class Game {
   }
 
   playerDown() {
-    const busted = this.wanted > 0 || this.scene === this.bank;
+    const busted = (this.wanted > 0 && this.cur.bad) || this.scene === this.bank;
     const lose = Math.floor(this.money * (busted ? 0.5 : 0.1));
     this.money -= lose;
     this.overlay = {
@@ -1421,7 +1505,9 @@ export class Game {
     this.player.y = s.y;
     this.player.hp = this.player.maxHp;
     this.player.ko = 0;
-    this.clearWanted();
+    // in 2 players the cops keep chasing your friend if they did something bad too
+    if (this.heroes.some((h) => h !== this.cur && h.bad)) this.cur.bad = false;
+    else this.clearWanted();
     this.city.people = this.city.people.filter((p) => !['cop', 'grenider', 'heater', 'lazor'].includes(p.kind) || dist(p, s) > 20);
     this.city.vehicles = this.city.vehicles.filter((v) => !(v.driver === 'cop' || v.driver === 'army' || (v.kind === 'tank' && v.broken === 0)));
     this.city.shots = [];
@@ -1507,7 +1593,7 @@ export class Game {
     const locked = no === 2 ? this.jailed2 : this.jailed;
     const n = this.course.length;
     this.banner(
-      locked > 0 && !this.cop.onDuty
+      locked > 0 && !this.onDuty
         ? no === 2
           ? `Your friend is locked up in the 2nd jail. Only ${n} platforms to break them out!`
           : `${locked} stealer${locked === 1 ? ' is' : 's are'} locked up here. Finish all ${n} platforms to break one out!`
@@ -1563,7 +1649,7 @@ export class Game {
     sfx('cash');
     // ...and you can break someone out, who helps you afterwards
     const hasBuddy = this.city.people.some((b) => b.kind === 'buddy' && !b.gone);
-    if (this.cop.onDuty) this.banner("Cops don't break people out of jail!", '#90caf9');
+    if (this.onDuty) this.banner("Cops don't break people out of jail!", '#90caf9');
     else if (this.jailNo === 2 && this.jailed2 > 0 && !hasBuddy && !this.breakoutPending) {
       this.jailed2--;
       this.breakoutPending = true;
@@ -1647,6 +1733,7 @@ export class Game {
     sfx('cash');
     sfx('alarm');
     this.crime(3, 'Bank robbed!', true);
+    for (const h of this.heroes) h.bad = true; // everyone in the bank was in on it
     this.onSave?.();
   }
 
@@ -1755,7 +1842,7 @@ export class Game {
     this.jailed = Math.min(MAX_JAILED, this.jailed + 1);
     for (const c of this.scene.people) if (c.perp === p) c.perp = null;
     if (byPlayer) this.bust();
-    if (byPlayer && this.cop.onDuty) {
+    if (byPlayer && this.onDuty) {
       const pay = (this.vehicle && this.vehicle === this.copTank) || this.inArmy ? COP_TANK_PAY : COP_PAY;
       this.money += pay;
       this.cop.catches++;
@@ -1771,7 +1858,8 @@ export class Game {
       this.clearWanted();
       this.banner('You turn yourself in... and the cops give you a job instead!', '#90caf9');
     } else this.banner(this.cop.everCop ? 'Back on duty, cop!' : 'You got a job: COP! Catch the stealers (punch them) for money.', '#90caf9');
-    this.cop.onDuty = true;
+    this.cur.duty = true;
+    if (this.cur.id === 0) this.cop.onDuty = true;
     this.cop.everCop = true;
     this.shiftActive = 0;
     this.lastActive = this.time;
@@ -1780,8 +1868,9 @@ export class Game {
   }
 
   endShift(paid = true) {
-    if (!this.cop.onDuty) return;
-    this.cop.onDuty = false;
+    if (!this.onDuty) return;
+    this.cur.duty = false;
+    if (this.cur.id === 0) this.cop.onDuty = false;
     const pay = paid ? Math.round(this.shiftActive * COP_SHIFT_PAY) : 0;
     this.shiftActive = 0;
     if (this.copTank) {
@@ -1804,17 +1893,20 @@ export class Game {
 
   updateCopJob(dt: number) {
     const c = this.cop;
-    if (!c.onDuty) return;
+    if (!this.heroes.some((h) => h.duty)) return;
     c.duty += dt;
     if (this.isWorking()) {
       c.active += dt;
       this.shiftActive += dt;
+      // a minute of real work counts as helping
+      if (Math.floor(c.active / 60) > Math.floor((c.active - dt) / 60)) c.help++;
     }
   }
 
   /** You took down a stealer: count it toward your next rank. */
   bust() {
     this.cop.busted++;
+    this.cop.help++;
     this.checkRanks();
     this.onSave?.();
   }
@@ -1880,11 +1972,11 @@ export class Game {
 
   /** In the army you fight on foot with a net blaster. */
   get inArmy() {
-    return this.cop.onDuty && this.cop.tank && this.cop.ride === 'army';
+    return this.onDuty && this.cop.tank && this.cop.ride === 'army';
   }
 
 
-  getCopTank() {
+  getCopTank(shells = false) {
     if (this.copTank && !this.copTank.gone && this.copTank.broken === 0) {
       this.banner('Your tank is parked nearby.', '#c5e1a5');
       return;
@@ -1892,12 +1984,18 @@ export class Game {
     const pl = this.player;
     const rp = this.nearestRoad(pl.x, pl.y + 2) ?? { x: pl.x, y: pl.y + 2 };
     const v = makeVehicle('tank', rp.x, rp.y, 0);
-    v.color = '#2f4b45';
+    v.color = shells ? '#55663a' : '#2f4b45';
     v.mine = true;
+    v.shells = shells;
     this.copTank = v;
     this.city.vehicles.push(v);
     this.enterVehicle(v);
-    this.banner('Tank time! FIRE (F) shoots nets at stealers. Catches pay double.', '#c5e1a5');
+    this.banner(
+      shells
+        ? 'Raid time! FIRE (F) shoots shells: knock down stealer huts and archer towers. S calls troops.'
+        : 'Tank time! FIRE (F) shoots nets at stealers. Catches pay double.',
+      '#c5e1a5',
+    );
     sfx('cannon');
   }
 
@@ -1908,14 +2006,18 @@ export class Game {
       v.fireCd = 0.6;
       const a = v.turret;
       const mz = local({ ...v, angle: a }, v.len * 0.6, 0);
-      this.scene.shots.push({ kind: 'net', x: mz.x, y: mz.y, z: 0.9, vx: Math.cos(a) * 10, vy: Math.sin(a) * 10, vz: 0, t: 1, dmg: 0, mine: true });
+      if (v.shells) {
+        v.fireCd = 1.2;
+        this.scene.shots.push({ kind: 'shell', x: mz.x, y: mz.y, z: 0.9, vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, vz: 0, t: 1.1, dmg: 40, mine: true, by: this.cur.id });
+        sfx('cannon');
+      } else this.scene.shots.push({ kind: 'net', x: mz.x, y: mz.y, z: 0.9, vx: Math.cos(a) * 10, vy: Math.sin(a) * 10, vz: 0, t: 1, dmg: 0, mine: true, by: this.cur.id });
     } else if (!v && this.inArmy) {
       // army: a net blaster on foot
       const pl = this.player;
       if (pl.attackCd > 0) return;
       pl.attackCd = 0.5;
       pl.punch = 0.15;
-      this.scene.shots.push({ kind: 'net', x: pl.x + pl.fx * 0.4, y: pl.y + pl.fy * 0.4, z: 0.9, vx: pl.fx * 9, vy: pl.fy * 9, vz: 0, t: 0.9, dmg: 0, mine: true });
+      this.scene.shots.push({ kind: 'net', x: pl.x + pl.fx * 0.4, y: pl.y + pl.fy * 0.4, z: 0.9, vx: pl.fx * 9, vy: pl.fy * 9, vz: 0, t: 0.9, dmg: 0, mine: true, by: this.cur.id });
     } else return;
     this.lastActive = this.time;
     sfx('throw');
@@ -2001,6 +2103,655 @@ export class Game {
     }
   }
 
+  // ---------- Tim's 4th page: hacks, backup, army weapons, breaking buildings ----------
+
+  /** Secret hack (Shift+H, or Shift+H then a number): catch that many stealers instantly. */
+  hack(n: number): number {
+    n = clamp(Math.floor(n), 0, 20);
+    if (n <= 0) return 0;
+    if (this.scene !== this.city) {
+      this.banner('Hacks only work out in the city.', '#ffcc80');
+      return 0;
+    }
+    const me = this.vehicle ?? this.player;
+    const near = this.city.people.filter((p) => p.kind === 'bully' && !p.gone).sort((a, b) => dist(a, me) - dist(b, me));
+    let caught = 0;
+    for (const p of near.slice(0, n)) {
+      this.zapCatch(p);
+      caught++;
+    }
+    // not enough stealers around? the hack finds more
+    while (caught < n) {
+      const pos = this.randomSidewalk(3, 10) ?? { x: me.x, y: me.y };
+      const b = makePerson('bully', pos.x, pos.y);
+      this.city.people.push(b);
+      this.zapCatch(b);
+      caught++;
+    }
+    this.banner(`Secret hack! You caught ${n} stealer${n === 1 ? '' : 's'}!`, '#b388ff');
+    return caught;
+  }
+
+  zapCatch(p: Person) {
+    this.fx('text', p.x, p.y, 2.8, 'HACKED!', '#b388ff', 1.2, 1.1);
+    this.jailPerson(p, true);
+  }
+
+  /** S: a cop calls more cops, a soldier calls troops. They raid the stealers (and any bad guy). */
+  callBackup(): boolean {
+    const h = this.cur;
+    if (!h.duty) {
+      this.banner('Only cops and soldiers can call for backup. Get a job at the Police Station or the Army base.', '#ffcc80');
+      return false;
+    }
+    if (this.scene !== this.city) {
+      this.banner('Go outside first.', '#ffcc80');
+      return false;
+    }
+    if (h.callCd > 0) {
+      this.banner(`Backup is busy. Try again in ${Math.ceil(h.callCd)}s.`, '#ffcc80');
+      return false;
+    }
+    h.callCd = CALL_COOLDOWN;
+    const army = this.inArmy || (this.vehicle !== null && this.vehicle === this.copTank && this.vehicle.shells);
+    if (army) {
+      const c = this.vehicle ?? this.player;
+      let ok = false;
+      for (let tries = 0; tries < 30 && !ok; tries++) {
+        const a = Math.random() * Math.PI * 2;
+        const rp = this.nearestRoad(c.x + Math.cos(a) * 16, c.y + Math.sin(a) * 16);
+        if (!rp) continue;
+        const v = makeVehicle('army', rp.x, rp.y, Math.atan2(c.y - rp.y, c.x - rp.x));
+        v.driver = 'ally';
+        v.color = '#4e6b3a';
+        v.troops = 4;
+        v.caller = h.id;
+        this.city.vehicles.push(v);
+        ok = true;
+      }
+      if (!ok) for (let i = 0; i < 4; i++) this.spawnAlly(pick(['grenider', 'heater', 'lazor'] as const));
+      this.banner('Troops are on the way! They will raid the stealers.', '#c5e1a5');
+    } else {
+      for (let i = 0; i < 3; i++) this.spawnAlly('cop');
+      this.banner('Backup is coming! The cops will raid the stealers.', '#90caf9');
+    }
+    sfx('siren');
+    this.lastActive = this.time;
+    return true;
+  }
+
+  spawnAlly(kind: 'cop' | 'grenider' | 'heater' | 'lazor', at?: { x: number; y: number }): boolean {
+    const p = makePerson(kind, 0, 0, Math.max(1, this.mult));
+    const c = this.vehicle ?? this.player;
+    const spots = [at, this.randomSidewalk(5, 10), this.randomSidewalk(2, 6), { x: c.x + 1, y: c.y }, { x: c.x - 1, y: c.y }, { x: c.x, y: c.y + 1 }];
+    const pos = spots.find((s) => s && this.canWalk(p, s.x, s.y));
+    if (!pos) return false;
+    p.x = pos.x;
+    p.y = pos.y;
+    p.home = { x: pos.x, y: pos.y };
+    p.ally = true;
+    p.caller = this.cur.id;
+    p.life = 90;
+    p.hp = p.maxHp = p.maxHp * 1.5;
+    this.say(p, pick(ALLY_LINES));
+    this.city.people.push(p);
+    return true;
+  }
+
+  /** The truck that brings your troops: drives to you, drops them off and leaves. */
+  allyTruckAI(v: Vehicle, dt: number) {
+    const caller = this.heroes.find((h) => h.id === v.caller) ?? this.heroes[0];
+    const target = this.heroPos(caller);
+    const d = dist(v, target);
+    if (this.scene !== this.city) return;
+    if (v.leaving) {
+      const a = Math.atan2(v.y - target.y, v.x - target.x);
+      v.angle += clamp(angDiff(v.angle, a), -2 * dt, 2 * dt);
+      v.speed += clamp(6 - v.speed, -10 * dt, 5 * dt);
+      if (!this.moveVehicle(v, dt, false)) v.angle += 1.5 * dt;
+      if (d > 28) v.gone = true;
+      return;
+    }
+    v.dropT += dt;
+    const close = d < 7 || v.dropT > 7; // stuck behind houses? drop them off where it is
+    if (v.backT > 0 && !close) {
+      v.backT -= dt;
+      v.speed = -3;
+      v.angle += 1.8 * dt;
+      this.moveVehicle(v, dt, false);
+      return;
+    }
+    if (!close) {
+      const a = Math.atan2(target.y - v.y, target.x - v.x);
+      v.angle += clamp(angDiff(v.angle, a), -2.4 * dt, 2.4 * dt);
+      v.speed += clamp(5 - v.speed, -12 * dt, 6 * dt);
+      if (!this.moveVehicle(v, dt, false) || v.stuck > 0.6) {
+        v.backT = 0.7;
+        v.stuck = 0;
+      }
+      return;
+    }
+    v.speed = 0;
+    v.fireCd -= dt;
+    if (v.fireCd <= 0 && v.troops > 0) {
+      v.fireCd = 0.45;
+      v.troops--;
+      const s = local(v, -v.len / 2 + 0.4 + Math.random(), v.wid / 2 + 0.5);
+      const prev = this.cur;
+      this.cur = caller;
+      this.spawnAlly(pick(['grenider', 'heater', 'lazor'] as const), s);
+      this.cur = prev;
+      if (v.troops === 0) v.leaving = true;
+    }
+  }
+
+  /** A called-in cop or soldier: catch stealers, fight bad guys, raid stealer bases. */
+  updateAlly(p: Person, dt: number) {
+    p.life -= dt;
+    if (p.life <= 0 || this.scene !== this.city) {
+      p.gone = true;
+      this.fx('smoke', p.x, p.y, 0.3, '', '#ddd', 0.6);
+      return;
+    }
+    const caller = this.heroes.find((h) => h.id === p.caller) ?? this.heroes[0];
+    const me = this.heroPos(caller);
+    let tx = 0;
+    let ty = 0;
+    let bd = 14;
+    let tp: Person | null = null;
+    let th: Hero | null = null;
+    let ts: Structure | null = null;
+    let catchIt: Person | null = null;
+    for (const q of this.city.people) {
+      if (q.kind !== 'bully' || q.gone) continue;
+      const d = dist(q, p);
+      if (q.ko > 0) {
+        if (d < 9 && (!catchIt || d < dist(catchIt, p))) catchIt = q;
+        continue;
+      }
+      if (d < bd) {
+        bd = d;
+        tp = q;
+      }
+    }
+    for (const h of this.heroes) {
+      if (!h.bad || h.duty || h.overlay || h.inVent) continue;
+      const hp = this.heroPos(h);
+      const d = dist(hp, p);
+      if (d < bd) {
+        bd = d;
+        tp = null;
+        th = h;
+      }
+    }
+    if (tp) {
+      tx = tp.x;
+      ty = tp.y;
+    } else if (th) {
+      const hp = this.heroPos(th);
+      tx = hp.x;
+      ty = hp.y;
+    } else if (catchIt) {
+      tx = catchIt.x;
+      ty = catchIt.y;
+      bd = dist(catchIt, p);
+    } else {
+      // raid: the closest hut or tower, then the closest stealer base
+      let sd = 16;
+      for (const st of this.city.map.structures ?? []) {
+        if (st.broken || st.kind === 'house') continue;
+        const cx = clamp(p.x, st.x0, st.x1 + 1);
+        const cy = clamp(p.y, st.y0, st.y1 + 1);
+        const d = Math.hypot(cx - p.x, cy - p.y);
+        if (d < sd) {
+          sd = d;
+          ts = st;
+          tx = cx;
+          ty = cy;
+        }
+      }
+      bd = sd;
+      if (!ts) {
+        let best: { x: number; y: number } | null = null;
+        let bdd = 60;
+        for (const [i, b] of (this.city.map.bases ?? []).entries()) {
+          const alive = (this.city.map.structures ?? []).some((st) => st.base === i && !st.broken);
+          const d = dist(b, me);
+          if (alive && d < bdd) {
+            bdd = d;
+            best = b;
+          }
+        }
+        const goal = best ?? me;
+        const d = dist(goal, p);
+        if (d > (best ? 3 : 2.5)) this.stepToward(p, (goal.x - p.x) / d, (goal.y - p.y) / d, p.speed, dt);
+        else p.moving = false;
+        return;
+      }
+    }
+    if (p.sayCd <= 0 && bd < 10) {
+      this.say(p, pick(tp || catchIt ? ['Stop, thief!', 'Freeze, stealer!', 'Got you now!'] : th ? ['Freeze, bad guy!', 'Stop right there!'] : ['Knock it down!', 'Raid!', 'Take the tower!']));
+      p.sayCd = 6 + Math.random() * 4;
+    }
+    const dx = tx - p.x;
+    const dy = ty - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    p.fx = dx / d;
+    p.fy = dy / d;
+    if (!tp && !th && catchIt) {
+      // take a knocked out stealer to jail
+      if (d > 1) this.stepToward(p, dx / d, dy / d, p.speed, dt);
+      else {
+        this.say(p, 'Off to jail!');
+        this.jailPerson(catchIt, false);
+        this.cop.help++;
+      }
+      return;
+    }
+    const ranged = p.kind !== 'cop';
+    const want = p.kind === 'grenider' ? 5 : p.kind === 'lazor' ? 6 : p.kind === 'heater' ? 1.6 : 0.8;
+    // backup sprints after whoever they're chasing
+    if (d > want + 0.4) this.stepToward(p, dx / d, dy / d, p.speed * (d > 2 ? 1.35 : 1), dt);
+    else if (ranged && d < want - 1.5) this.stepToward(p, -dx / d, -dy / d, p.speed, dt);
+    else p.moving = false;
+    if (p.attackCd > 0 || d > want + 2.5) return;
+    if (ranged) {
+      this.troopAttack(p, { x: tx, y: ty }, 'ally');
+      if (p.kind === 'heater') p.attackCd = 0.12;
+      return;
+    }
+    if (d > 1.3) return;
+    p.attackCd = 0.8;
+    p.punch = 0.2;
+    if (tp) {
+      this.hitPerson(tp, 20 * p.mult, p.x, p.y, false);
+      tp.foe = p;
+    } else if (th) {
+      const hero = th;
+      this.as(hero, () => {
+        this.fx('text', hero.player.x, hero.player.y, 1.8, 'POW!', '#ff8a65');
+        this.damagePlayer(10);
+      });
+    } else if (ts) {
+      this.fx('text', tx, ty, 1.2, 'THUD!', '#ffcc80');
+      this.hitStructure(ts, 15, false);
+    }
+  }
+
+  /** A player gets hurt by another player. Hitting a friend who did nothing wrong is a crime (if a cop sees). */
+  hurtHero(h: Hero, dmg: number, fromX: number, fromY: number) {
+    const attacker = this.cur;
+    const victim = h.player;
+    this.fx('text', victim.x, victim.y, 1.8, pick(['POW!', 'BAM!', 'OOF!']), '#ff8a65');
+    sfx('punch');
+    if (!(attacker.duty && h.bad)) this.crime(1, `You hit Player ${h.id + 1}!`);
+    const d = Math.hypot(victim.x - fromX, victim.y - fromY) || 1;
+    this.as(h, () => {
+      this.damagePlayer(dmg);
+      if (!h.vehicle) {
+        victim.kx = ((victim.x - fromX) / d) * 3.5;
+        victim.ky = ((victim.y - fromY) / d) * 3.5;
+      }
+    });
+  }
+
+  structCenter(st: Structure) {
+    return { x: (st.x0 + st.x1 + 1) / 2, y: (st.y0 + st.y1 + 1) / 2 };
+  }
+
+  /** Damage a building. Smashing houses is a crime (if a cop sees). Stealer huts and towers pay. */
+  hitStructure(st: Structure, dmg: number, byPlayer: boolean) {
+    if (st.broken || dmg <= 0) return;
+    st.hp -= dmg;
+    st.hit = 0.2;
+    if (byPlayer && st.kind === 'house') this.crime(1, 'You smashed a house!');
+    if (st.hp > 0) return;
+    const m = this.city.map;
+    setBroken(m, st, true);
+    const c = this.structCenter(st);
+    this.fx('boom', c.x, c.y, 0.5, '', '#ffb74d', 0.9, 1.6);
+    this.fx('text', c.x, c.y, 2.2, st.kind === 'tower' ? 'TOWER DOWN!' : st.kind === 'hut' ? 'HUT DOWN!' : 'CRASH!', '#ffcc80', 1.3, 1.3);
+    for (let i = 0; i < 4; i++) this.fx('smoke', st.x0 + Math.random() * (st.x1 - st.x0 + 1), st.y0 + Math.random() * (st.y1 - st.y0 + 1), 0.4, '', '#bcaaa4', 1.4);
+    sfx('boom');
+    if (st.kind === 'house') return;
+    if (byPlayer) {
+      const pay = st.kind === 'tower' ? 120 : 60;
+      this.money += pay;
+      this.fx('text', c.x, c.y, 3, `+$${pay}`, '#a5d6a7', 1.4);
+      this.cop.help++;
+    }
+    const left = (m.structures ?? []).filter((s) => s.base === st.base && !s.broken).length;
+    if (left === 0) {
+      this.money += 300;
+      this.cop.help += 2;
+      this.banner('Stealer base destroyed! +$300', '#ffd54f');
+      sfx('cash');
+      const b = m.bases?.[st.base];
+      if (b) for (const p of this.city.people) if (p.kind === 'bully' && p.ko === 0 && dist(p, b) < 10) p.flee = 6;
+    } else this.banner(`${st.kind === 'tower' ? 'Archer tower' : 'Stealer hut'} down! ${left} more in this base.`, '#ffcc80');
+    this.onSave?.();
+  }
+
+  /** Who an explosion hurts: 'law' (cops and army), 'mine' (a player's), 'ally' (your backup). */
+  blast(x: number, y: number, r: number, dmg: number, side: 'law' | 'mine' | 'ally') {
+    this.fx('boom', x, y, 0.2, '', '#ffb74d', 0.7, r);
+    this.fx('text', x, y, 1.4, 'BOOM!', '#ffcc80', 0.9, 1.2);
+    sfx('boom');
+    const me = this.cur;
+    for (const h of this.heroes) {
+      const target = this.heroPos(h);
+      if (h.inVent || h.overlay || dist(target, { x, y }) >= r + (h.vehicle ? 0.6 : 0)) continue;
+      if (side === 'law' && !h.bad) continue;
+      if (side === 'ally' && (!h.bad || h.duty)) continue;
+      if (side === 'mine' && h === me) continue;
+      if (side === 'mine') this.hurtHero(h, dmg * 0.6, x, y);
+      else this.as(h, () => this.damagePlayer(dmg));
+    }
+    for (const p of this.scene.people) {
+      if (p.ko > 0 || p.gone || p.onShip) continue;
+      const d = dist(p, { x, y });
+      if (d >= r) continue;
+      const civ = p.kind === 'ped' || p.kind === 'bully' || p.kind === 'driver';
+      if (side === 'mine' && !p.ally) this.hitPerson(p, dmg, x, y, true);
+      else if (side === 'ally' && p.kind === 'bully') this.hitPerson(p, dmg, x, y, false);
+      else if (civ) {
+        p.flee = 4;
+        p.kx = ((p.x - x) / (d || 1)) * 5;
+        p.ky = ((p.y - y) / (d || 1)) * 5;
+      }
+    }
+    if (this.scene !== this.city) return;
+    const seen = new Set<Structure>();
+    for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++)
+      for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+        if (Math.hypot(tx + 0.5 - x, ty + 0.5 - y) > r + 0.5) continue;
+        const st = structureAt(this.city.map, tx, ty);
+        if (st) seen.add(st);
+      }
+    for (const st of seen) {
+      if (side === 'ally' && st.kind === 'house') continue;
+      this.hitStructure(st, dmg * 1.5, side === 'mine');
+    }
+  }
+
+  /** In the army you pick your weapon (on the phone, or Q). */
+  setWeapon(id: string) {
+    const w = ARMY_WEAPONS.find((a) => a.id === id);
+    if (!w) return;
+    this.cur.weapon = w.id;
+    if (this.cur.id === 0) this.cop.weapon = w.id;
+    this.banner(`Weapon: ${w.name}`, '#c5e1a5');
+    sfx('cloth');
+    this.onSave?.();
+  }
+
+  cycleWeapon() {
+    const i = ARMY_WEAPONS.findIndex((a) => a.id === this.cur.weapon);
+    this.setWeapon(ARMY_WEAPONS[(i + 1) % ARMY_WEAPONS.length].id);
+  }
+
+  /** Fire your army weapon on foot. */
+  fireArmy(dt: number) {
+    const pl = this.player;
+    const by = this.cur.id;
+    const w = this.cur.weapon;
+    if (w === 'flame') {
+      pl.punch = 0.1;
+      this.flameT -= dt;
+      while (this.flameT <= 0) {
+        this.flameT += 0.04;
+        const a = Math.atan2(pl.fy, pl.fx) + (Math.random() - 0.5) * 0.45;
+        this.scene.shots.push({ kind: 'flame', x: pl.x + pl.fx * 0.4, y: pl.y + pl.fy * 0.4, z: pl.z + 0.8, vx: Math.cos(a) * 6.5, vy: Math.sin(a) * 6.5, vz: 0.4, t: 0.5, dmg: 5, mine: true, by });
+      }
+      if (Math.random() < dt * 6) sfx('flame');
+      this.lastActive = this.time;
+      return;
+    }
+    if (pl.attackCd > 0) return;
+    pl.punch = 0.15;
+    if (w === 'net') {
+      pl.attackCd = 0.5;
+      this.scene.shots.push({ kind: 'net', x: pl.x + pl.fx * 0.4, y: pl.y + pl.fy * 0.4, z: 0.9, vx: pl.fx * 9, vy: pl.fy * 9, vz: 0, t: 0.9, dmg: 0, mine: true, by });
+      sfx('throw');
+    } else if (w === 'laser') {
+      pl.attackCd = 0.3;
+      this.scene.shots.push({ kind: 'laser', x: pl.x + pl.fx * 0.4, y: pl.y + pl.fy * 0.4, z: 0.9, vx: pl.fx * 12, vy: pl.fy * 12, vz: 0, t: 0.8, dmg: 14, mine: true, by });
+      sfx('laser');
+    } else {
+      pl.attackCd = 1.1;
+      const flight = 0.9;
+      this.scene.shots.push({ kind: 'grenade', x: pl.x, y: pl.y, z: 1, vx: (pl.fx * 5) / flight, vy: (pl.fy * 5) / flight, vz: 5.5, t: 3, dmg: 30, mine: true, by });
+      sfx('throw');
+    }
+    this.lastActive = this.time;
+  }
+
+  /** A player's shot flying through the world. */
+  mineShot(s: Shot, dt: number) {
+    const m = this.scene.map;
+    const t = tileAt(m, s.x, s.y);
+    if (s.kind === 'grenade') {
+      s.vz -= 12 * dt;
+      s.z += s.vz * dt;
+    }
+    const wall = !walkable(t, false) && t !== T.Water;
+    if (s.kind === 'grenade' || s.kind === 'shell') {
+      const hitSomeone =
+        s.kind === 'shell' &&
+        (this.scene.people.some((p) => p.ko === 0 && !p.gone && !p.ally && p.kind !== 'ped' && p.kind !== 'driver' && dist(p, s) < 0.6) ||
+          this.heroes.some((h) => h !== this.cur && !h.overlay && dist(this.heroPos(h), s) < 0.6));
+      if ((s.kind === 'grenade' && s.z <= 0) || wall || hitSomeone || s.t <= 0) {
+        this.blast(s.x, s.y, s.kind === 'shell' ? 1.8 : 1.6, s.dmg, 'mine');
+        s.t = 0;
+      }
+      return;
+    }
+    if (wall) {
+      const st = this.scene === this.city ? structureAt(this.city.map, s.x, s.y) : null;
+      if (st && (s.kind === 'flame' || s.kind === 'laser')) this.hitStructure(st, s.dmg, true);
+      s.t = 0;
+      return;
+    }
+    if (s.kind === 'net') this.netHit(s);
+    else if (s.kind === 'laser') this.laserHit(s);
+    else this.flameHit(s);
+  }
+
+  /** A player's laser zap. */
+  laserHit(s: Shot) {
+    for (const h of this.heroes) {
+      if (h === this.cur || h.overlay || h.inVent || dist(this.heroPos(h), s) > 0.5) continue;
+      s.t = 0;
+      this.hurtHero(h, s.dmg, s.x - s.vx * 0.05, s.y - s.vy * 0.05);
+      return;
+    }
+    for (const p of this.scene.people) {
+      if (p === this.player || p.ko > 0 || p.gone || p.ally || dist(p, s) > 0.5) continue;
+      s.t = 0;
+      this.fx('text', p.x, p.y, 1.8, 'ZAP!', '#80deea');
+      this.hitPerson(p, s.dmg, s.x - s.vx * 0.05, s.y - s.vy * 0.05, true, true);
+      return;
+    }
+    for (const v of this.scene.vehicles) {
+      if (v.gone || v.kind === 'ship' || v.driver === 'player') continue;
+      if (inRect(v, s.x, s.y, 0.1)) {
+        this.hitVehicle(v, s.dmg * 0.6);
+        s.t = 0;
+        if (v.driver === 'cop' || v.kind === 'tank' || v.kind === 'army') this.crime(1, 'You zapped a police car!');
+        return;
+      }
+    }
+  }
+
+  /** Shots fired by your backup: they only hurt stealers, bad guys and stealer buildings. */
+  allyShot(s: Shot, dt: number) {
+    const m = this.scene.map;
+    if (s.kind === 'grenade') {
+      s.vz -= 12 * dt;
+      s.z += s.vz * dt;
+      if (s.z <= 0) {
+        this.blast(s.x, s.y, 1.5, s.dmg, 'ally');
+        s.t = 0;
+      }
+      return;
+    }
+    const t = tileAt(m, s.x, s.y);
+    if (!walkable(t, false) && t !== T.Water) {
+      const st = this.scene === this.city ? structureAt(this.city.map, s.x, s.y) : null;
+      if (st && st.kind !== 'house') this.hitStructure(st, s.dmg * 1.5, false);
+      s.t = 0;
+      return;
+    }
+    for (const p of this.scene.people) {
+      if (p.kind !== 'bully' || p.ko > 0 || p.gone || dist(p, s) > 0.5) continue;
+      this.hitPerson(p, s.dmg, s.x - s.vx * 0.05, s.y - s.vy * 0.05, false, s.kind === 'flame');
+      s.t = 0;
+      return;
+    }
+    for (const h of this.heroes) {
+      if (!h.bad || h.duty || h.overlay || h.inVent || dist(this.heroPos(h), s) > 0.45) continue;
+      this.as(h, () => this.damagePlayer(s.dmg, s.kind === 'laser'));
+      s.t = 0;
+      return;
+    }
+  }
+
+  /** Arrows from the archer towers: they hit cops, soldiers and anyone the stealers don't like. */
+  arrowShot(s: Shot, dt: number) {
+    const m = this.scene.map;
+    s.z = Math.max(0.6, s.z + s.vz * dt);
+    const i = idx(m, Math.floor(s.x), Math.floor(s.y));
+    if (tileAt(m, s.x, s.y) !== T.Water && !walkable(tileAt(m, s.x, s.y), false) && (m.heights[i] || 1) > s.z) {
+      s.t = 0;
+      return;
+    }
+    for (const h of this.heroes) {
+      if (h.overlay || h.inVent || !this.stealersHate(h) || dist(this.heroPos(h), s) > 0.45) continue;
+      const hp = this.heroPos(h);
+      this.as(h, () => this.damagePlayer(s.dmg));
+      this.fx('text', hp.x, hp.y, 1.6, 'THWACK!', '#d7ccc8');
+      s.t = 0;
+      return;
+    }
+    for (const p of this.scene.people) {
+      if (!p.ally || p.ko > 0 || p.gone || dist(p, s) > 0.45) continue;
+      p.hp -= s.dmg;
+      p.hit = 0.2;
+      if (p.hp <= 0) this.knockOut(p);
+      s.t = 0;
+      return;
+    }
+  }
+
+  /** Stealers (and their towers) go after cops, soldiers, and robbers they don't like yet. */
+  stealersHate(h: Hero) {
+    return h.duty || !this.cop.liked;
+  }
+
+  /** The closest spot next to a house, for a scared villager to run inside. */
+  houseNear(p: Person): { x: number; y: number } | null {
+    const m = this.city.map;
+    let best: { x: number; y: number } | null = null;
+    let bd = 13;
+    const px = Math.floor(p.x);
+    const py = Math.floor(p.y);
+    for (let y = py - 12; y <= py + 12; y++)
+      for (let x = px - 12; x <= px + 12; x++) {
+        const st = structureAt(m, x, y);
+        if (!st || st.kind !== 'house') continue;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const t = tileAt(m, x + dx, y + dy);
+          if (!walkable(t, false) || t === T.Road) continue;
+          const d = Math.hypot(x + dx + 0.5 - p.x, y + dy + 0.5 - p.y);
+          if (d < bd) {
+            bd = d;
+            best = { x: x + dx + 0.5, y: y + dy + 0.5 };
+          }
+        }
+      }
+    return best;
+  }
+
+  /** Every 10 minutes the cops level up. If you helped enough, you get stronger and tougher too. */
+  levelUpBoost() {
+    const c = this.cop;
+    if (c.help >= HELP_FOR_BOOST && c.boost < MAX_BOOST) {
+      c.boost++;
+      this.applyUpgrades();
+      for (const h of this.heroes) h.player.hp = h.player.maxHp;
+      this.banner(`You helped the cops enough, so you leveled up too! Stronger and tougher (power ${c.boost}).`, '#ffd54f');
+      sfx('cash');
+    } else if (c.everCop && c.boost < MAX_BOOST) {
+      this.banner(`Help the cops more (${c.help}/${HELP_FOR_BOOST}) to level up with them next time.`, '#90caf9');
+    }
+    c.help = 0;
+    this.onSave?.();
+  }
+
+  /** Stealer bases: stealers come out, archer towers shoot, broken buildings get rebuilt later. */
+  updateBases(dt: number) {
+    const m = this.city.map;
+    for (const st of m.structures ?? []) {
+      st.hit = Math.max(0, st.hit - dt);
+      const c = this.structCenter(st);
+      if (st.broken) {
+        st.brokenT += dt;
+        if (st.brokenT > 180 && this.heroDist(c) > 24) setBroken(m, st, false);
+        continue;
+      }
+      if (st.kind !== 'tower' || this.heroDist(c) > 26) continue;
+      st.fireCd -= dt;
+      if (st.fireCd > 0) continue;
+      st.fireCd = 2.2;
+      let target: { x: number; y: number } | null = null;
+      let bd = 9;
+      for (const h of this.heroes) {
+        if (h.overlay || h.inVent || !this.stealersHate(h)) continue;
+        const hp = this.heroPos(h);
+        if (dist(hp, c) < bd) {
+          bd = dist(hp, c);
+          target = hp;
+        }
+      }
+      for (const p of this.city.people)
+        if (p.ally && p.ko === 0 && dist(p, c) < bd) {
+          bd = dist(p, c);
+          target = p;
+        }
+      if (!target) continue;
+      const d = dist(target, c) || 1;
+      const sp = 10;
+      const tt = d / sp + 0.15;
+      this.scene.shots.push({ kind: 'arrow', x: c.x, y: c.y, z: st.h, vx: ((target.x - c.x) / d) * sp, vy: ((target.y - c.y) / d) * sp, vz: (0.9 - st.h) / (d / sp), t: tt, dmg: 7, side: 'stealer' });
+      sfx('throw');
+    }
+    for (const [i, b] of (m.bases ?? []).entries()) {
+      if (this.heroDist(b) > 34) continue;
+      if (!(m.structures ?? []).some((st) => st.base === i && !st.broken)) continue;
+      b.spawnT -= dt;
+      if (b.spawnT > 0) continue;
+      b.spawnT = 8;
+      const near = this.city.people.filter((p) => p.kind === 'bully' && !p.gone && dist(p, b) < 9).length;
+      if (near >= BASE_STEALERS) continue;
+      const p = makePerson('bully', b.x, b.y);
+      for (let k = 0; k < 8 && !this.canWalk(p, p.x, p.y); k++) {
+        p.x = b.x + (Math.random() - 0.5) * 6;
+        p.y = b.y + (Math.random() - 0.5) * 6;
+      }
+      if (!this.canWalk(p, p.x, p.y)) continue;
+      if (this.smart) {
+        p.hp = p.maxHp = p.maxHp * SMART;
+        p.speed *= 1.3;
+      }
+      this.city.people.push(p);
+    }
+  }
+
   // ---------- hints / use ----------
 
   computeHint(): Hint | null {
@@ -2047,8 +2798,25 @@ export class Game {
         if (place === 'exit') return { text: this.scene === this.jail ? 'Leave the jail' : 'Leave the bank', label: 'Go out', act: () => this.leaveBank() };
         if (place === 'shop') return { text: 'Tools, disguises and upgrades', label: 'Shop', act: () => this.openMenu('shop') };
         if (place === 'lot') return { text: 'Rent or buy a car', label: 'Car lot', act: () => this.openMenu('lot') };
+        if (place === 'army') {
+          const c = this.cop;
+          if (!c.tank) return { text: `Army base: take down ${RANK_ARMY - c.busted} more stealers to join the army`, label: '', act: null };
+          if (!this.onDuty || c.ride !== 'army')
+            return {
+              text: 'Army base: join the army. Pick your weapon on the phone, S calls troops.',
+              label: 'Join army',
+              act: () => {
+                c.ride = 'army';
+                if (!this.onDuty) this.startShift();
+                this.banner(`You joined the army! FIRE uses your ${ARMY_WEAPONS.find((w) => w.id === this.cur.weapon)?.name}. Q or the phone changes it. S calls troops.`, '#c5e1a5');
+              },
+            };
+          if (!this.copTank || this.copTank.gone || this.copTank.broken > 0)
+            return { text: 'Army base: take a tank and raid the stealer bases', label: 'Get tank', act: () => this.getCopTank(true) };
+          return { text: 'Army base: your tank is out. S calls troops.', label: '', act: null };
+        }
         if (place === 'police') {
-          if (!this.cop.onDuty)
+          if (!this.onDuty)
             return { text: this.wanted > 0 ? 'Police Station: turn yourself in and get a cop job' : 'Police Station: get a job as a cop', label: 'Cop job', act: () => this.startShift() };
           if (this.cop.tank && this.cop.ride === 'tank' && (!this.copTank || this.copTank.gone || this.copTank.broken > 0) && this.cur.id === 0)
             return { text: 'Police Station: your tank is ready (switch to the army on your phone)', label: 'Get tank', act: () => this.getCopTank() };
@@ -2111,7 +2879,7 @@ export class Game {
     let carD = 1.9;
     for (const v of this.scene.vehicles) {
       if (v.gone || v.kind === 'ship' || (v.kind === 'tank' && v !== this.copTank) || v.broken > 0) continue;
-      if (v.driver === 'cop' || v.driver === 'army' || v.driver === 'player') continue;
+      if (v.driver === 'cop' || v.driver === 'army' || v.driver === 'ally' || v.driver === 'player') continue;
       const d = inRect(v, pl.x, pl.y, 0.9) ? 0.5 : dist(v, pl);
       if (d < carD) {
         car = v;
@@ -2192,6 +2960,7 @@ export class Game {
       this.shownLevel = lvl;
       this.banner(`10 more minutes! Cops are now 25% tougher (level ${lvl}).`, '#90caf9');
       sfx('siren');
+      this.levelUpBoost();
     }
 
     this.heroes.forEach((h, i) => {
@@ -2203,14 +2972,17 @@ export class Game {
       }
       if (h.id === 0 && this.menu) return; // shopping
       this.invuln = Math.max(0, this.invuln - dt);
+      h.callCd = Math.max(0, h.callCd - dt);
       this.updatePlayer(dt, ins[i] ?? IDLE);
     });
     for (const p of this.scene.people) {
-      this.select(this.nearestHero(p.x, p.y));
+      // cops and troops go after the player who did something bad, not their friend
+      const law = !p.ally && p.hostile && (p.kind === 'cop' || p.kind === 'grenider' || p.kind === 'heater' || p.kind === 'lazor');
+      this.select(this.nearestHero(p.x, p.y, law));
       this.updatePerson(p, dt);
     }
     for (const v of this.scene.vehicles) {
-      this.select(this.nearestHero(v.x, v.y));
+      this.select(this.nearestHero(v.x, v.y, v.driver === 'cop' || v.driver === 'army'));
       this.updateVehicle(v, dt);
     }
     this.updateShots(dt);
@@ -2224,6 +2996,7 @@ export class Game {
     if (this.scene === this.city) {
       this.select(pick(this.heroes));
       this.spawner(dt);
+      this.updateBases(dt);
     }
     this.scene.people = this.scene.people.filter((p) => !p.gone);
     this.scene.vehicles = this.scene.vehicles.filter((v) => !v.gone);
@@ -2236,7 +3009,7 @@ export class Game {
 
     // wanted cools down when no one is close to any robber
     if (this.wanted > 0 && this.scene === this.city) {
-      const seen = this.heroes.some((h) => this.as(h, () => this.hostilesNear(13) > 0));
+      const seen = this.heroes.some((h) => h.bad && this.as(h, () => this.hostilesNear(13) > 0));
       if (!seen) this.calm += dt;
       else this.calm = Math.max(0, this.calm - dt * 0.5);
       if (this.calm > 18) {
@@ -2320,7 +3093,7 @@ export class Game {
     }
     if (input.punch) this.punch();
     if (input.fire) {
-      if (this.inArmy) this.fireNet();
+      if (this.inArmy) this.fireArmy(dt);
       else this.fireFlamer(dt);
     }
     if (input.mag > 0.1) {
@@ -2598,10 +3371,66 @@ export class Game {
         break;
       }
 
+    if (p.ally) {
+      this.updateAlly(p, dt);
+      return;
+    }
+
     switch (p.kind) {
       case 'ped':
       case 'driver':
       case 'bully': {
+        // Tim's page: villagers are afraid of a bad guy and run home
+        if (p.kind !== 'bully' && this.scene === this.city) {
+          if (!p.hide && p.flee <= 0) {
+            const bad = this.heroes.some((h) => h.bad && !h.duty && !h.overlay && dist(this.heroPos(h), p) < 7);
+            if (bad) {
+              const spot = this.houseNear(p);
+              if (spot) p.hide = { ...spot, t: 9 };
+              else p.flee = 4;
+              if (p.sayCd <= 0) {
+                this.say(p, pick(SCARED_LINES));
+                p.sayCd = 6;
+              }
+            }
+          }
+          if (p.hide) {
+            p.hide.t -= dt;
+            if (dist(p, p.hide) < 0.55) {
+              p.gone = true; // made it inside
+              this.fx('text', p.x, p.y, 1.4, 'SLAM!', '#d7ccc8', 0.8);
+              break;
+            }
+            if (p.hide.t <= 0) {
+              p.hide = null;
+              p.flee = 4;
+            } else {
+              toward(p.hide.x, p.hide.y);
+              speed = 3.4;
+              break;
+            }
+          }
+        }
+        // a stealer fights back against your backup: you have to beat them
+        if (p.kind === 'bully' && p.foe && p.flee <= 0) {
+          const f = p.foe;
+          if (f.gone || f.ko > 0 || dist(f, p) > 8) p.foe = null;
+          else {
+            toward(f.x, f.y);
+            if (dist(f, p) < 0.85) {
+              mx = my = 0;
+              if (p.attackCd <= 0) {
+                p.attackCd = 1;
+                p.punch = 0.2;
+                f.hp -= this.smart ? 12 : 6;
+                f.hit = 0.25;
+                this.fx('text', f.x, f.y, 1.6, 'POW!', '#ff8a65');
+                if (f.hp <= 0) this.knockOut(f);
+              }
+            }
+            break;
+          }
+        }
         if (p.flee > 0) {
           p.flee -= dt;
           away(pl.x, pl.y);
@@ -2678,7 +3507,7 @@ export class Game {
               p.perpT = 0;
               break;
             }
-        if (!p.hostile || this.wanted === 0) {
+        if (!p.hostile || this.wanted === 0 || !this.cur.bad) {
           p.hostile = false;
           p.chase = 0;
           p.tired = false;
@@ -2794,7 +3623,7 @@ export class Game {
       case 'grenider':
       case 'heater':
       case 'lazor': {
-        if (!p.hostile || this.wanted === 0) {
+        if (!p.hostile || this.wanted === 0 || !this.cur.bad) {
           this.wander(p, dt, 6);
           if (dP > 22) p.gone = true;
           return;
@@ -2818,7 +3647,7 @@ export class Game {
     else p.moving = false;
   }
 
-  troopAttack(p: Person, target: { x: number; y: number }) {
+  troopAttack(p: Person, target: { x: number; y: number }, side?: 'ally') {
     const m = p.mult;
     const d = dist(p, target) || 1;
     const dx = (target.x - p.x) / d;
@@ -2836,18 +3665,19 @@ export class Game {
         vz: 5.5,
         t: 3,
         dmg: 18 * m,
+        side,
       });
       sfx('throw');
     } else if (p.kind === 'lazor') {
       p.attackCd = 1.3;
-      this.scene.shots.push({ kind: 'laser', x: p.x + dx * 0.4, y: p.y + dy * 0.4, z: 0.9, vx: dx * 11, vy: dy * 11, vz: 0, t: 1.2, dmg: 9 * m });
+      this.scene.shots.push({ kind: 'laser', x: p.x + dx * 0.4, y: p.y + dy * 0.4, z: 0.9, vx: dx * 11, vy: dy * 11, vz: 0, t: 1.2, dmg: 9 * m, side });
       sfx('laser');
     } else {
       p.attackCd = 0.08;
       if (d < 3) {
         const spread = (Math.random() - 0.5) * 0.5;
         const a = Math.atan2(dy, dx) + spread;
-        this.scene.shots.push({ kind: 'flame', x: p.x + dx * 0.4, y: p.y + dy * 0.4, z: 0.8, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, vz: 0.5, t: 0.45, dmg: 1.4 * m });
+        this.scene.shots.push({ kind: 'flame', x: p.x + dx * 0.4, y: p.y + dy * 0.4, z: 0.8, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, vz: 0.5, t: 0.45, dmg: 1.4 * m, side });
         if (Math.random() < 0.1) sfx('flame');
       }
     }
@@ -2927,6 +3757,7 @@ export class Game {
     if (v.driver === 'player') return;
     if (v.driver === 'ai') this.trafficAI(v, dt);
     else if (v.driver === 'cop' || v.driver === 'army') this.chaseAI(v, dt);
+    else if (v.driver === 'ally') this.allyTruckAI(v, dt);
     else {
       v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 8 * dt);
       if (Math.abs(v.speed) > 0.05) this.moveVehicle(v, dt, false);
@@ -3001,7 +3832,7 @@ export class Game {
     const target = this.vehicle ?? this.player;
     const d = dist(v, target);
     if (this.scene !== this.city) return;
-    if (v.leaving || this.wanted === 0) {
+    if (v.leaving || this.wanted === 0 || !this.cur.bad) {
       v.leaving = true;
       const a = Math.atan2(v.y - target.y, v.x - target.x);
       v.angle += clamp(angDiff(v.angle, a), -2 * dt, 2 * dt);
@@ -3085,22 +3916,29 @@ export class Game {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       if (s.mine) {
-        if (!walkable(tileAt(m, s.x, s.y), false) && tileAt(m, s.x, s.y) !== T.Water) s.t = 0;
-        else if (s.kind === 'net') this.netHit(s);
-        else this.flameHit(s);
+        const h = this.heroes.find((x) => x.id === s.by) ?? this.heroes[0];
+        this.as(h, () => this.mineShot(s, dt));
+        continue;
+      }
+      if (s.side === 'ally') {
+        this.allyShot(s, dt);
+        continue;
+      }
+      if (s.kind === 'arrow') {
+        this.arrowShot(s, dt);
         continue;
       }
       if (s.kind === 'grenade') {
         s.vz -= 12 * dt;
         s.z += s.vz * dt;
         if (s.z <= 0) {
-          this.explode(s.x, s.y, 1.5, s.dmg);
+          this.blast(s.x, s.y, 1.5, s.dmg, 'law');
           s.t = 0;
         }
         continue;
       }
       if (tileAt(m, s.x, s.y) !== T.Water && !walkable(tileAt(m, s.x, s.y), false)) {
-        if (s.kind === 'shell') this.explode(s.x, s.y, 1.6, s.dmg);
+        if (s.kind === 'shell') this.blast(s.x, s.y, 1.6, s.dmg, 'law');
         s.t = 0;
         continue;
       }
@@ -3108,8 +3946,9 @@ export class Game {
       for (const h of this.heroes) {
         const target = this.heroPos(h);
         const hitR = h.vehicle ? Math.max(h.vehicle.wid, 0.8) * 0.6 : 0.45;
-        if (h.overlay || h.inVent || dist(s, target) >= hitR) continue;
-        if (s.kind === 'shell') this.explode(s.x, s.y, 1.6, s.dmg);
+        // the cops and the army only go after the one who did something bad
+        if (h.overlay || h.inVent || !h.bad || dist(s, target) >= hitR) continue;
+        if (s.kind === 'shell') this.blast(s.x, s.y, 1.6, s.dmg, 'law');
         else
           this.as(h, () => {
             this.damagePlayer(s.dmg, s.kind === 'laser');
@@ -3119,28 +3958,9 @@ export class Game {
         hit = true;
         break;
       }
-      if (!hit && s.t <= 0 && s.kind === 'shell') this.explode(s.x, s.y, 1.6, s.dmg);
+      if (!hit && s.t <= 0 && s.kind === 'shell') this.blast(s.x, s.y, 1.6, s.dmg, 'law');
     }
     this.scene.shots = this.scene.shots.filter((s) => s.t > 0);
-  }
-
-  explode(x: number, y: number, r: number, dmg: number) {
-    this.fx('boom', x, y, 0.2, '', '#ffb74d', 0.7, r);
-    this.fx('text', x, y, 1.4, 'BOOM!', '#ffcc80', 0.9, 1.2);
-    sfx('boom');
-    for (const h of this.heroes) {
-      const target = this.heroPos(h);
-      if (!h.inVent && dist(target, { x, y }) < r + (h.vehicle ? 0.6 : 0)) this.as(h, () => this.damagePlayer(dmg));
-    }
-    for (const p of this.scene.people) {
-      if (p.ko > 0) continue;
-      if (dist(p, { x, y }) < r && (p.kind === 'ped' || p.kind === 'bully' || p.kind === 'driver')) {
-        p.flee = 4;
-        const d = dist(p, { x, y }) || 1;
-        p.kx = ((p.x - x) / d) * 5;
-        p.ky = ((p.y - y) / d) * 5;
-      }
-    }
   }
 
   updateFx(dt: number) {
