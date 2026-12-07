@@ -1,4 +1,14 @@
 {
+ "escape-the-room": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Add Escape the Room: 6 levels against Doctor Crowe, for up to 6 players",
+    "pr": 396
+   }
+  ]
+ },
  "cook": {
   "out": "2026-12-06",
   "updates": [
