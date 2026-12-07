@@ -92,6 +92,11 @@ export function play(s: string) {
     case 'win': [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.22, 'triangle', 0.08, 0, i * 0.12)); break;
     case 'place': tone(523, 0.15, 'triangle', 0.06); tone(784, 0.25, 'triangle', 0.06, 0, 0.12); break;
     case 'tap': tone(700, 0.04, 'square', 0.04); break;
+    case 'slash': noise(0.12, 0.1, 2600); tone(900, 0.12, 'sine', 0.05, -500); break;
+    case 'powerup': [660, 880, 1320].forEach((f, i) => tone(f, 0.1, 'triangle', 0.07, 0, i * 0.05)); break;
+    case 'fling': tone(200, 0.9, 'sine', 0.09, 1400); noise(0.8, 0.07, 1800); break;
+    case 'land': noise(0.25, 0.12, 500); tone(120, 0.2, 'sine', 0.1, -40); break;
+    case 'chest': [392, 523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.07, 0, i * 0.08)); break;
     case 'buy': tone(880, 0.08, 'square', 0.05); tone(1320, 0.14, 'square', 0.05, 0, 0.08); break;
     case 'no': tone(200, 0.15, 'square', 0.05, -50); break;
     case 'talk': tone(400 + Math.random() * 300, 0.03, 'square', 0.02); break;

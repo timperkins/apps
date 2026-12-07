@@ -2,8 +2,8 @@
 // Menus, cutscenes, the buff shop, changeable controls and the game loop live here. Rules: game.ts. Drawing: render.ts.
 import './style.css';
 import type { GameModule } from '../types';
-import { BOSSES, BUFFS, GEAR, GOAL, HERO_NAME, PLACES, SCENES, SECRETS, type Hero, type Line, type Speaker } from './data';
-import { Game, newSave, type PlayerInput, type Save } from './game';
+import { ALL_GEAR, BOSSES, BUFFS, CHEST_GEAR, DOZEN, DOZEN_WAVE, GEAR, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SCENES, SECRETS, type Hero, type Line, type Speaker } from './data';
+import { DOZEN_WAVES, Game, newSave, type PlayerInput, type Save } from './game';
 import { Renderer, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { addSparkles, getSparkles, SPARKLE_NAME, SPARKLE_SVG, spendSparkles } from './sparkles';
@@ -22,10 +22,11 @@ function loadSave(): Save {
     return {
       checkpoint: Math.min(PLACES.length - 1, Math.max(0, raw.checkpoint ?? 0)),
       bosses: BOSSES.map((_, i) => !!raw.bosses?.[i]),
-      gear: Array.isArray(raw.gear) ? raw.gear.filter((g) => GEAR.some((x) => x.id === g)) : [],
+      gear: Array.isArray(raw.gear) ? raw.gear.filter((g) => ALL_GEAR.some((x) => x.id === g)) : [],
       buffs: raw.buffs ?? d.buffs,
       wins: raw.wins ?? 0,
       best: Math.min(GOAL, raw.best ?? 0),
+      dozen: Math.min(DOZEN_WAVES, Math.max(0, raw.dozen ?? 0)),
     };
   } catch {
     return newSave();
@@ -79,8 +80,8 @@ function keyName(code: string) {
 }
 
 const SPEAKER_NAME: Record<Speaker, string> = {
-  owen: 'Owen', remy: 'Remy', booty: 'The Booty Man', wizard: 'The Dark Wizard', mayor: 'Mayor Pebblesworth', narrator: '',
-  boss0: 'Big Bonk', boss1: 'Queen Scuttle', boss2: 'Grumble', boss3: 'Ember',
+  owen: 'Owen', remy: 'Remy', booty: 'The Booty Man', wizard: 'The Dark Wizard', mech: 'The Dark Mech', mayor: 'Mayor Pebblesworth', narrator: '',
+  boss0: 'Big Bonk', boss1: 'Queen Scuttle', boss2: 'Grumble', boss3: 'Ember', dozen: `${DOZEN[0].name} of the Destruction Dozen`,
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
@@ -330,7 +331,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     pauseBtn.hidden = true;
     touchUi.hidden = true;
     const started = save.checkpoint > 0 || save.bosses.some(Boolean);
-    const found = save.gear.length;
+    const found = save.gear.filter((g) => GEAR.some((x) => x.id === g)).length;
     screen('title', `
       <div class="bm-menu">
         <div class="bm-top">${coinsHtml()}<button class="bm-icon" data-a="mute">${isMuted() ? '🔇' : '🔊'}</button></div>
@@ -346,7 +347,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
           </div>
           <button class="bm-btn ghost" data-a="exit">← Back to games</button>
         </div>
-        <p class="bm-note">Secret gear found: ${found} / ${GEAR.length}${save.wins ? ` · Dark Wizard beaten ${save.wins}×` : ''}${save.best ? ` · Farthest: tile ${save.best}` : ''}</p>
+        <p class="bm-note">Secret gear found: ${found} / ${GEAR.length}${save.dozen >= DOZEN_WAVES ? ' · Destruction Dozen beaten!' : ''}${save.wins ? ` · Dark Wizard beaten ${save.wins}×` : ''}${save.best ? ` · Farthest: tile ${save.best}` : ''}</p>
       </div>`);
     layer.querySelectorAll<HTMLElement>('[data-p]').forEach((d) => d.appendChild(portrait(d.dataset.p as Speaker, d.dataset.p === 'wizard' ? 110 : 96)));
     btn('[data-a="continue"]', () => pickPlayers(false));
@@ -412,6 +413,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         heroes = count === 2 ? [p1, p1 === 'owen' ? 'remy' : 'owen'] : [p1];
         if (fresh) {
           const keep = { gear: save.gear, buffs: save.buffs, wins: save.wins, best: save.best };
+          // A new adventure means the Destruction Dozen are back (the chest weapons stay).
           save = { ...newSave(), ...keep };
           writeSave(save);
         }
@@ -489,13 +491,18 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     screen('gear', `
       <div class="bm-menu">
         <h2>🎒 Secret gear</h2>
-        <p class="bm-sub">Find the red secret buttons hidden in pockets off the path. Each one has gear for Owen or Remy.</p>
+        <p class="bm-sub">Find the red secret buttons hidden in pockets off the path. Each one has gear for Owen or Remy. Some say there is a blue one too...</p>
         <div class="bm-list">
           ${GEAR.map((g) => {
             const have = save.gear.includes(g.id);
             const s = SECRETS.find((x) => x.gear === g.id)!;
             return `<div class="bm-item ${have ? '' : 'locked'}"><span class="bm-ico">${have ? g.icon : '❓'}</span>
               <div><b>${have ? g.name : '???'}</b><small>${have ? g.desc : `Hidden somewhere near tile ${Math.round(s.p / 10) * 10}`}</small></div></div>`;
+          }).join('')}
+          ${CHEST_GEAR.map((g) => {
+            const have = save.gear.includes(g.id);
+            return `<div class="bm-item ${have ? '' : 'locked'}"><span class="bm-ico">${have ? g.icon : '🔒'}</span>
+              <div><b>${have ? g.name : '??? (treasure chest)'}</b><small>${have ? g.desc : 'Somewhere up in the sky, guarded by twelve bosses...'}</small></div></div>`;
           }).join('')}
         </div>
         <button class="bm-btn ghost" data-a="back">← Back</button>
@@ -612,7 +619,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   // ---------- cutscenes ----------
   let advanceScene: (() => void) | null = null;
-  function cutscene(lines: Line[], done: () => void) {
+  function cutscene(lines: Line[], done: () => void, onLine?: (i: number) => void) {
     const wasRunning = running;
     running = false;
     held.clear();
@@ -634,6 +641,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     };
     const showLine = () => {
       const l = lines[i];
+      onLine?.(i);
       face.innerHTML = '';
       face.appendChild(portrait(l.who, 110));
       face.dataset.who = l.who;
@@ -713,17 +721,20 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         writeSave(save);
         recordBest(GAME_ID, 'Farthest tile', Math.floor(g.maxP));
       } else if (ev.e === 'boss-intro') {
-        cutscene(SCENES[`boss${ev.i}`], () => {
+        const mech = ev.i === 4 && save.dozen >= DOZEN_WAVES;
+        cutscene(SCENES[mech ? 'boss4mech' : `boss${ev.i}`], () => {
           g.startBoss();
           running = true;
           last = performance.now();
           const b = BOSSES[ev.i];
-          showBanner(b.name, b.title);
+          if (mech) showBanner('The Dark Mech', '1.5× health · rockets');
+          else showBanner(b.name, b.title);
         });
       } else if (ev.e === 'boss-won') {
         writeSave(save);
         recordStat(GAME_ID, `Beat ${BOSSES[ev.i].name}`);
-        if (ev.i === 4) setTimeout(() => cutscene(SCENES.ending, victory), 1200);
+        const mechEnd = save.dozen >= DOZEN_WAVES;
+        if (ev.i === 4) setTimeout(() => cutscene(mechEnd ? [...SCENES.endingmech, ...SCENES.ending.slice(1)] : SCENES.ending, victory), 1200);
         else
           setTimeout(() => cutscene(SCENES[`boss${ev.i}won`], () => {
             running = true;
@@ -735,6 +746,61 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         toast(`<span>${gd.icon}</span> Secret found! <b>${gd.name}</b><small>${gd.desc}${heroes.includes(gd.hero) ? '' : ` (when you play as ${HERO_NAME[gd.hero]})`}</small>`, 'big');
         writeSave(save);
         recordStat(GAME_ID, 'Secret gear found');
+      } else if (ev.e === 'buff') {
+        const b = GROUND_BUFFS[ev.id];
+        toast(`${b.icon} ${heroes.length > 1 ? `${HERO_NAME[ev.who]}: ` : ''}${b.name}! ${b.desc}${b.secs ? ` for ${b.secs} seconds` : ''}.`);
+      } else if (ev.e === 'snap') {
+        view.follow(g, 0, true);
+      } else if (ev.e === 'cloud') {
+        if (save.dozen >= DOZEN_WAVES) {
+          showBanner('The Cloud Plateau', 'The Destruction Dozen are beaten');
+          continue;
+        }
+        const go = () => {
+          running = true;
+          last = performance.now();
+          g.startDozen();
+          showBanner('The Destruction Dozen', `Wave ${save.dozen + 1} of ${DOZEN_WAVES}`);
+        };
+        if (ev.first) cutscene(SCENES.cloud, go);
+        else go();
+        recordStat(GAME_ID, 'Found the blue button');
+      } else if (ev.e === 'down-again') {
+        showBanner(PLACES[g.place].name, 'Back down from the cloud');
+      } else if (ev.e === 'dozen-wave') {
+        const names = DOZEN.slice(ev.wave * DOZEN_WAVE, (ev.wave + 1) * DOZEN_WAVE).map((d) => d.name).join(', ');
+        showBanner(`Wave ${ev.wave + 1} of ${DOZEN_WAVES}`, names);
+        writeSave(save);
+      } else if (ev.e === 'dozen-won') {
+        writeSave(save);
+        recordStat(GAME_ID, 'Beat the Destruction Dozen');
+        // The cutscene plays out on the cloud too: the Dark Wizard appears, climbs into his mech suit and blasts off.
+        setTimeout(() => cutscene(SCENES.mech, () => {
+          g.mechShow = null;
+          running = true;
+          last = performance.now();
+          g.spawnChest();
+          showBanner('Treasure chest!', 'Walk into it to open it');
+        }, (i) => {
+          const who = SCENES.mech[i].who;
+          if (i >= 1 && !g.mechShow) {
+            g.mechShow = { t: 0, suit: false, fly: -1 };
+            play('teleport');
+          }
+          if (who === 'mech' && g.mechShow && !g.mechShow.suit) {
+            g.mechShow.suit = true;
+            play('thud');
+          }
+          if (i === SCENES.mech.length - 2 && g.mechShow && g.mechShow.fly < 0) {
+            g.mechShow.fly = 0;
+            play('fling');
+          }
+        }), 1000);
+      } else if (ev.e === 'chest') {
+        writeSave(save);
+        const missing = CHEST_GEAR.filter((c) => !heroes.includes(c.hero));
+        toast(`<span>🌙🗡️</span> Treasure! <b>Magical Scythes for Owen and a Magical Sword for Remy</b><small>${missing.length ? `${missing.map((c) => HERO_NAME[c.hero]).join(' and ')} isn't here, so you're keeping it for them: it's theirs next time they play.` : 'Bonk to swing them!'}</small>`, 'big');
+        recordStat(GAME_ID, 'Opened the sky chest');
       } else if (ev.e === 'gear-old') {
         toast('Secret button! You already have this gear, so here are some Boot Sparkles.');
       } else if (ev.e === 'wipe' && !wiping) {
@@ -772,6 +838,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       }
     }
     pressedNow.clear();
+    if (game?.mechShow) {
+      game.mechShow.t += dt;
+      if (game.mechShow.fly >= 0) game.mechShow.fly += dt;
+    }
     if (game) {
       view.follow(game, dt);
       view.draw(game, { keys: heroes.map((_, i) => (touch && i === 0 ? '🧙' : keyName(binds[i].special))), sparkles: getSparkles() });
