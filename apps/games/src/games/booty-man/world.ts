@@ -1,11 +1,11 @@
 // The land: a long winding valley from Pebble Village to the Dark Wizard's Tower.
 // World coordinates: p = progress along the valley (tiles), x = sideways. Everything is worked out from p and x,
 // so nothing has to be stored and the trip costs no memory.
-import { ARENA_OFF, BOSSES, PLACES, SECRETS, WORLD_END, placeIndexAt, type Biome } from './data';
+import { ARENA_OFF, BOSSES, DETOURS, GOAL, PLACES, SECRETS, WORLD_END, placeIndexAt, type Biome, type Detour, type GroundBuffId } from './data';
 
 export type Deco =
   | 'tree' | 'pine' | 'snowpine' | 'deadtree' | 'mushroom' | 'cactus' | 'rock' | 'icerock' | 'lavarock'
-  | 'crystal' | 'lava' | 'flower' | 'grass' | 'bones' | 'snowman' | 'house' | 'well' | 'campfire' | 'tower' | 'sign';
+  | 'crystal' | 'lava' | 'flower' | 'grass' | 'bones' | 'snowman' | 'house' | 'well' | 'campfire' | 'tower' | 'sign' | 'boulder';
 
 export interface Tile {
   wall: boolean;
@@ -14,6 +14,8 @@ export interface Tile {
   deco: Deco | null;
   solid: boolean; // wall or blocking deco
   alt: boolean; // checker shade
+  /** Open sky around the cloud plateau: nothing to stand on, nothing drawn. */
+  void: boolean;
 }
 
 function hash(x: number, y: number, s = 0) {
@@ -51,6 +53,81 @@ export const secretSpot = (i: number) => {
 };
 const secretSpots = SECRETS.map((_, i) => secretSpot(i));
 
+// ---------- detours, shortcuts and the secret blue button ----------
+/** Each detour path runs from this far before its wall to this far after it. */
+export const LANE_HALF = 6.5;
+/** Sideways position of a detour path: outside the valley wall, bulging out in the middle so it's the long way round. */
+export function laneX(d: Detour, p: number) {
+  const k = Math.max(0, Math.min(1, (p - (d.p - LANE_HALF)) / (2 * LANE_HALF)));
+  return roadX(p) + d.side * (halfWidth(p) + 3.2 + 4 * Math.sin(Math.PI * k));
+}
+/** Where the cracked boulders (the shortcut) are in a detour's wall. */
+export const boulderX = (d: Detour) => roadX(d.p) - d.side * halfWidth(d.p) * 0.5;
+/** The secret blue button: at the end of a dead-end branch off a detour path. */
+const blueDetour = DETOURS.find((d) => d.blue)!;
+export const BLUE = { x: laneX(blueDetour, blueDetour.p) + blueDetour.side * 10.5, p: blueDetour.p };
+
+// ---------- the cloud plateau, far off to the side of the valley (you only get there by the blue button) ----------
+export const CLOUD = { x: Math.round(roadX(blueDetour.p) + 150) + 0.5, p: blueDetour.p + 0.5, r: 10.5 };
+/** Where you land, where the chest appears, and the blue button that takes you back down. */
+export const CLOUD_LAND = { x: CLOUD.x, p: CLOUD.p - 4 };
+export const CLOUD_CHEST = { x: CLOUD.x, p: CLOUD.p + 2.5 };
+export const CLOUD_DOWN = { x: CLOUD.x - 7, p: CLOUD.p - 4.5 };
+export const onCloud = (x: number, p: number) => Math.abs(x - CLOUD.x) < 45 && Math.abs(p - CLOUD.p) < 45;
+
+// ---------- buffs lying on the ground ----------
+export interface BuffSpot {
+  x: number;
+  p: number;
+  id: GroundBuffId;
+}
+export const BUFF_SPOTS: BuffSpot[] = (() => {
+  const ids: GroundBuffId[] = ['zoom', 'mighty', 'apple', 'rapid', 'magic', 'bubble'];
+  const out: BuffSpot[] = [];
+  let k = 0;
+  let last = -99;
+  for (let p = 8; p < GOAL - 6; p++) {
+    if (p - last < 7) continue;
+    if (PLACES.some((pl) => p > pl.at - 2 && p < pl.at + 6)) continue;
+    if (arenas.some((a) => Math.abs(p - a.p) < 10.5)) continue;
+    if (DETOURS.some((d) => Math.abs(p - d.p) < 3)) continue;
+    if (SECRETS.some((s) => Math.abs(p - s.p) < 2)) continue;
+    const side = k % 2 ? 1 : -1;
+    out.push({ x: roadX(p) + side * halfWidth(p) * 0.45, p, id: ids[k % ids.length] });
+    k++;
+    last = p;
+  }
+  // Every detour path has a treat in the middle, so the long way round is worth it.
+  DETOURS.forEach((d, i) => out.push({ x: laneX(d, d.p), p: d.p, id: (['mighty', 'zoom', 'magic', 'rapid'] as GroundBuffId[])[i % 4] }));
+  return out;
+})();
+
+type Spot = 'barrier' | 'boulder' | 'lane' | 'blue' | null;
+function detourSpot(cx: number, cp: number): Spot {
+  for (const d of DETOURS) {
+    if (Math.abs(cp - d.p) > LANE_HALF + 2) continue;
+    const rx = roadX(cp);
+    const hw = halfWidth(cp);
+    const off = (cx - rx) * d.side; // + is toward the detour side
+    // The wall across the valley (two tiles thick), with cracked boulders on the far side of the road.
+    if (Math.abs(cp - d.p) < 1 && Math.abs(cx - rx) < hw + 0.5) {
+      return Math.abs(cx - boulderX(d)) < 1 ? 'boulder' : 'barrier';
+    }
+    // The detour path and the two bits that join it to the valley.
+    if (Math.abs(cp - d.p) <= LANE_HALF && Math.abs(cx - laneX(d, cp)) < 1.5) return 'lane';
+    for (const end of [d.p - LANE_HALF, d.p + LANE_HALF]) {
+      if (Math.abs(cp - end) < 1.3 && off > hw - 1 && off < (laneX(d, end) - rx) * d.side + 1) return 'lane';
+    }
+    if (d.blue) {
+      const lx = laneX(d, d.p);
+      const bo = (cx - lx) * d.side;
+      if (Math.abs(cp - d.p) < 1.1 && bo > 0 && bo < 10) return 'lane';
+      if (Math.hypot(cx - BLUE.x, cp - BLUE.p) < 2.6) return 'blue';
+    }
+  }
+  return null;
+}
+
 export function biomeAt(p: number): Biome {
   return PLACES[placeIndexAt(Math.max(0, p))].biome;
 }
@@ -63,8 +140,9 @@ const DECOS: Record<Biome, { d: Deco; w: number }[]> = {
   frost: [{ d: 'snowpine', w: 6 }, { d: 'icerock', w: 2 }, { d: 'snowman', w: 0.4 }],
   lava: [{ d: 'lava', w: 4 }, { d: 'lavarock', w: 3 }, { d: 'deadtree', w: 1.5 }],
   shadow: [{ d: 'crystal', w: 3 }, { d: 'deadtree', w: 4 }, { d: 'rock', w: 1.5 }],
+  cloud: [],
 };
-const DENSITY: Record<Biome, number> = { meadow: 0.1, shroom: 0.12, woods: 0.17, dunes: 0.07, frost: 0.11, lava: 0.1, shadow: 0.1 };
+const DENSITY: Record<Biome, number> = { meadow: 0.1, shroom: 0.12, woods: 0.17, dunes: 0.07, frost: 0.11, lava: 0.1, shadow: 0.1, cloud: 0 };
 const SOFT: Partial<Record<Deco, true>> = { flower: true, grass: true, bones: true };
 
 const cache = new Map<number, Tile>();
@@ -84,8 +162,18 @@ export function tileAt(tx: number, tp: number): Tile {
 function makeTile(tx: number, tp: number): Tile {
   const cx = tx + 0.5;
   const cp = tp + 0.5;
-  const biome = biomeAt(cp);
   const alt = ((tx + tp) & 1) === 0;
+  if (onCloud(cx, cp)) {
+    // A round plateau with a puffy, wobbly edge, and nothing but sky around it.
+    const a = Math.atan2(cp - CLOUD.p, cx - CLOUD.x);
+    const r = CLOUD.r + Math.sin(a * 5) * 0.9 + Math.sin(a * 3 + 1) * 0.6;
+    const open = Math.hypot(cx - CLOUD.x, cp - CLOUD.p) < r;
+    return { wall: false, road: false, biome: 'cloud', deco: null, solid: !open, alt, void: !open };
+  }
+  const biome = biomeAt(cp);
+  const spot = detourSpot(cx, cp);
+  if (spot === 'barrier') return { wall: true, road: false, biome, deco: null, solid: true, alt, void: false };
+  if (spot === 'boulder') return { wall: false, road: false, biome, deco: 'boulder', solid: true, alt, void: false };
   const rx = roadX(cp);
   const off = Math.abs(cx - rx);
   let open = off < halfWidth(cp) && cp > -7 && cp < WORLD_END;
@@ -97,7 +185,8 @@ function makeTile(tx: number, tp: number): Tile {
     const d = Math.hypot(cx - s.x, cp - s.p);
     if (d < 2.2) open = secret = true;
   }
-  if (!open) return { wall: true, road: false, biome, deco: null, solid: true, alt };
+  if (spot) open = true;
+  if (!open) return { wall: true, road: false, biome, deco: null, solid: true, alt, void: false };
   const road = off < 1.25 && cp < WORLD_END - 8;
   let deco: Deco | null = null;
   // Village houses and things you'd find at named places.
@@ -115,7 +204,8 @@ function makeTile(tx: number, tp: number): Tile {
   if (tp === WORLD_END - 4 && tx === Math.floor(roadX(WORLD_END - 4))) deco = 'tower';
   const nearPlace = PLACES.some((pl) => cp > pl.at - 2 && cp < pl.at + 6);
   const inArena = arenas.some((a) => Math.hypot(cx - a.x, cp - a.p) < ARENA_R + 2.5);
-  if (!deco && !road && off > 2 && !village && !nearPlace && !inArena && !secret && cp < WORLD_END - 10) {
+  const nearBuff = BUFF_SPOTS.some((b) => Math.abs(b.p - cp) < 1.5 && Math.abs(b.x - cx) < 1.5);
+  if (!deco && !road && off > 2 && !village && !nearPlace && !inArena && !secret && !spot && !nearBuff && cp < WORLD_END - 10) {
     const h = hash(tx, tp, 1);
     // Clumps: some stretches are thick with trees, some are open.
     const clump = noise1(cp / 6 + tx * 0.37, 11);
@@ -134,12 +224,22 @@ function makeTile(tx: number, tp: number): Tile {
     // Trees hug the edges more, which also hides the secret pockets a bit.
     if (!deco && off > halfWidth(cp) - 1.3 && hash(tx, tp, 3) < 0.45) deco = biome === 'frost' ? 'snowpine' : biome === 'dunes' ? 'rock' : biome === 'lava' ? 'lavarock' : biome === 'shadow' ? 'deadtree' : biome === 'woods' ? 'pine' : 'tree';
   }
+  // Detour paths get flowers and grass, never trees in the way.
+  if (spot && !deco && hash(tx, tp, 5) < 0.12) deco = hash(tx, tp, 6) < 0.5 ? 'flower' : 'grass';
   const solid = !!deco && !SOFT[deco];
-  return { wall: false, road, biome, deco, solid, alt };
+  return { wall: false, road, biome, deco, solid, alt, void: false };
 }
 
+/** Cracked boulders that have been bonked to bits this run (tile keys). */
+export const brokenBoulders = new Set<number>();
+export const tileKey = key;
+
 export function solidAt(x: number, p: number): boolean {
-  return tileAt(Math.floor(x), Math.floor(p)).solid;
+  const tx = Math.floor(x);
+  const tp = Math.floor(p);
+  const t = tileAt(tx, tp);
+  if (t.deco === 'boulder' && brokenBoulders.has(key(tx, tp))) return false;
+  return t.solid;
 }
 
 /** Can a circle of radius r stand here? */
