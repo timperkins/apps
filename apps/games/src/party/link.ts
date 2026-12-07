@@ -11,7 +11,7 @@
 export type Ticket = { mode: 'host' } | { mode: 'join'; code: string };
 
 /** Games that host and join by themselves when you come from a Party. */
-export const PARTY_WIRED = new Set(['hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'deep-sneak']);
+export const PARTY_WIRED = new Set(['hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak']);
 
 interface Hooks {
   hosted(gameId: string, code: string): void;

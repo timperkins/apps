@@ -46,6 +46,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./party/index'),
   },
   {
+    id: 'escape-the-room',
+    title: 'Escape the Room',
+    tagline: 'Six locked-room missions against Doctor Crowe: keys, levers, secret codes in hidden ink, pneumatic tubes, traps, assassins and telekinesis. Up to 6 agents.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#1b1726"/>
+      <rect x="6" y="8" width="108" height="64" fill="#7a5636"/>
+      <g fill="#3b2a1e"><rect x="6" y="8" width="108" height="6"/><rect x="6" y="66" width="108" height="6"/><rect x="6" y="8" width="6" height="64"/><rect x="108" y="8" width="6" height="64"/></g>
+      <rect x="54" y="8" width="14" height="6" fill="#6b4a2b"/><circle cx="61" cy="11" r="2" fill="#e04848"/>
+      <rect x="18" y="20" width="16" height="16" fill="#b07a3e" stroke="#6e4620" stroke-width="2"/><path d="M19 21L33 35M33 21L19 35" stroke="#6e4620" stroke-width="2"/>
+      <rect x="86" y="52" width="16" height="12" rx="2" fill="#123a1c"/><rect x="88" y="54" width="12" height="8" fill="#5aff8c" opacity=".7"/>
+      <g transform="translate(58 46)"><circle r="8" fill="#22252e" stroke="#4aa8ff" stroke-width="2"/><circle cx="2" r="4" fill="#f1c9a5"/><circle cx="-6" cy="-8" r="3" fill="#9b7bff"/><circle cx="-6" cy="8" r="3" fill="#9b7bff"/></g>
+      <path d="M36 28Q46 34 52 42" stroke="#b9a6ff" stroke-width="2" stroke-dasharray="3 2" fill="none"/>
+      <g transform="translate(92 30)"><circle r="7" fill="#17151c"/><path d="M-5 -2A6 6 0 0 1 5 -2" stroke="#e04848" stroke-width="2" fill="none"/><circle cx="-2" cy="2" r="1" fill="#ffeb6b"/><circle cx="2" cy="2" r="1" fill="#ffeb6b"/></g>
+      <text x="60" y="78" font-size="9" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1b1726" stroke-width="2" paint-order="stroke" font-family="sans-serif">ESCAPE THE ROOM</text>
+      <text x="96" y="20" font-size="10">🔑</text>
+    </svg>`,
+    load: () => import('./escape-the-room/index'),
+  },
+  {
     id: 'cook',
     title: 'Cook',
     tagline: 'Build a blocky bakery on your patch of gray wool, bake crops into food, sell it to villagers for emeralds, hire workers and steal from rival bakeries. Up to 6 players.',

@@ -1,6 +1,7 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs';
 import { CopJob, Fx, Game, Hero, IDLE, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
-import { COURSE, COURSE2, T, buildBank, buildJail, jailTick } from './map';
+import { COURSE, COURSE2, T, buildBank, buildJail, jailTick, setBroken } from './map';
+import type { ArmyWeapon } from './data';
 import { sfx, sfxTap } from './audio';
 
 /*
@@ -173,7 +174,7 @@ type PersonRow = [
   number, // fx
   number, // fy
   number, // walk
-  number, // flags: moving 1, hostile 2, tired 4, sleeping 8, onShip 16
+  number, // flags: moving 1, hostile 2, tired 4, sleeping 8, onShip 16, ally 32
   number, // ko
   number, // hit
   number, // punch
@@ -212,7 +213,7 @@ type HeroRow = [
   number, // fx
   number, // fy
   number, // walk
-  number, // flags: moving 1, inVent 2, overlay 4
+  number, // flags: moving 1, inVent 2, overlay 4, on duty 8, wanted 16
   number, // punch
   number, // hit
   number, // hp
@@ -221,6 +222,7 @@ type HeroRow = [
   number, // ground
   string, // wearing
   number, // carried driver id or -1
+  string, // army weapon
 ];
 
 type ShotRow = [Shot['kind'], number, number, number, number, number, number, number];
@@ -255,16 +257,18 @@ interface Snapshot {
   cp?: CopJob; // the cop job (shared by the team)
   jl?: number; // stealers in jail
   jl2?: number; // your friend in the 2nd jail
+  bk?: number[]; // broken buildings in the city
+  sd?: [number, number][]; // damaged buildings near the friend: id, hp
 }
 
 type GuestMsg =
   | ({ t: 'i' } & Input)
-  | { t: 'a'; a: 'buy' | 'rent' | 'deal' | 'wear' | 'call'; id: string };
+  | { t: 'a'; a: 'buy' | 'rent' | 'deal' | 'wear' | 'call' | 'hack' | 'backup' | 'weapon'; id: string };
 
 type HostReply = { t: 'r'; text: string } | Snapshot;
 
 function personRow(p: Person): PersonRow {
-  const flags = (p.moving ? 1 : 0) | (p.hostile ? 2 : 0) | (p.tired ? 4 : 0) | (p.sleeping ? 8 : 0) | (p.onShip ? 16 : 0);
+  const flags = (p.moving ? 1 : 0) | (p.hostile ? 2 : 0) | (p.tired ? 4 : 0) | (p.sleeping ? 8 : 0) | (p.onShip ? 16 : 0) | (p.ally ? 32 : 0);
   return [p.id, p.kind, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.ko), r2(p.hit), r2(p.punch), p.sayT > 0 ? p.say : '', r2(p.sayT), Math.round(p.hp), Math.round(p.maxHp), p.shirt, p.pants, p.skin, p.hair];
 }
 
@@ -274,8 +278,8 @@ function vehicleRow(v: Vehicle): VehicleRow {
 
 function heroRow(h: Hero): HeroRow {
   const p = h.player;
-  const flags = (p.moving ? 1 : 0) | (h.inVent ? 2 : 0) | (h.overlay ? 4 : 0);
-  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1];
+  const flags = (p.moving ? 1 : 0) | (h.inVent ? 2 : 0) | (h.overlay ? 4 : 0) | (h.duty ? 8 : 0) | (h.bad ? 16 : 0);
+  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1, h.weapon];
 }
 
 export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snapshot {
@@ -312,6 +316,8 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
     cp: g.cop,
     jl: g.jailed,
     jl2: g.jailed2,
+    bk: (g.city.map.structures ?? []).filter((st) => st.broken).map((st) => st.id),
+    sd: (g.city.map.structures ?? []).filter((st) => !st.broken && st.hp < st.maxHp && near({ x: st.x0, y: st.y0 }, 30)).map((st) => [st.id, Math.round(st.hp)]),
   };
   guest.menuReq = null;
   return snap;
@@ -386,6 +392,9 @@ export class HostNet {
         if (msg.a === 'deal') return g.lotDeal(id === 'buy' ? 'buy' : 'rent');
         if (msg.a === 'wear') g.setOutfit(id || null);
         if (msg.a === 'call') g.callMyCar();
+        if (msg.a === 'hack') g.hack(Number(id) || 1);
+        if (msg.a === 'backup') g.callBackup();
+        if (msg.a === 'weapon') g.setWeapon(id);
         return '';
       });
       this.link?.send({ t: 'r', text } satisfies HostReply);
@@ -452,7 +461,7 @@ export class GuestNet {
     link.onClose(() => this.onClose?.());
   }
 
-  action(a: 'buy' | 'deal' | 'wear' | 'call', id = '') {
+  action(a: 'buy' | 'deal' | 'wear' | 'call' | 'hack' | 'backup' | 'weapon', id = '') {
     this.link.send({ t: 'a', a, id } satisfies GuestMsg);
   }
 
@@ -502,6 +511,7 @@ export class GuestNet {
     for (const f of g.scene.fx) f.t += dt;
     g.scene.fx = g.scene.fx.filter((f) => f.t < f.life);
     for (const p of g.scene.people) p.sayT = Math.max(0, p.sayT - dt);
+    for (const st of g.city.map.structures ?? []) st.hit = Math.max(0, st.hit - dt);
     const c = g.vehicle ?? g.player;
     const ck = Math.min(1, dt * 6);
     g.cam.x += (c.x - g.cam.x) * ck;
@@ -579,6 +589,7 @@ export class GuestNet {
       p.tired = !!(flags & 4);
       p.sleeping = !!(flags & 8);
       p.onShip = !!(flags & 16);
+      p.ally = !!(flags & 32);
       if (say) {
         p.say = say;
         p.sayT = sayT;
@@ -616,7 +627,7 @@ export class GuestNet {
 
     // the two robbers
     for (const row of s.h) {
-      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried] = row;
+      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried, weapon] = row;
       const h = g.heroes.find((q) => q.id === id);
       if (!h) continue;
       const p = h.player;
@@ -628,6 +639,9 @@ export class GuestNet {
       Object.assign(p, { z, fx, fy, walk, punch, hit, hp, maxHp });
       p.moving = !!(flags & 1);
       h.inVent = !!(flags & 2);
+      h.duty = !!(flags & 8);
+      h.bad = !!(flags & 16);
+      if (weapon) h.weapon = weapon as ArmyWeapon;
       h.ground = ground;
       h.wearing = wearing || null;
       h.vehicle = veh >= 0 ? (seenV.get(veh) ?? null) : null;
@@ -657,6 +671,18 @@ export class GuestNet {
     if (s.cp) g.cop = s.cp;
     if (typeof s.jl === 'number') g.jailed = s.jl;
     if (typeof s.jl2 === 'number') g.jailed2 = s.jl2;
+    if (s.bk) {
+      // knocked down (and rebuilt) buildings
+      const broken = new Set(s.bk);
+      const hp = new Map(s.sd ?? []);
+      for (const st of g.city.map.structures ?? []) {
+        const b = broken.has(st.id);
+        if (st.broken !== b) setBroken(g.city.map, st, b);
+        const nh = hp.get(st.id) ?? st.maxHp;
+        if (!b && nh < st.hp) st.hit = 0.2;
+        if (!b) st.hp = nh;
+      }
+    }
     if (s.menu) g.menu = s.menu;
     if (first) {
       g.cam.x = g.player.x;
