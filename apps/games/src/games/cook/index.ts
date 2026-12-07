@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { SnapBuffer, lerp } from '../../net/smooth';
 import { B, PLOTS, RIVAL_SPOTS, World, dirOf, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
 import {
@@ -187,9 +188,10 @@ const game: GameModule = {
           if (id === myId) onMsg(m);
           else { const key = [...keyToId].find(([, v]) => v === id)?.[0]; if (key !== undefined) sendTo.get(key)?.(m, fast); }
         };
-        h.onStat = (id, label, n) => { if (id === myId) recordStat(GAME_ID, label, n); else h.out(id, { t: 'stat', label, n }); };
+        h.onStat = (id, label, n) => { if (label === 'Games won') partyRoundOver('cook'); if (id === myId) recordStat(GAME_ID, label, n); else h.out(id, { t: 'stat', label, n }); };
         myId = 0;
         code = hostLink?.code ?? '';
+        if (code) partyHosted('cook', code);
         enterPlay();
         h.addPlayer(0, name);
         if (hostLink) {
@@ -279,7 +281,7 @@ const game: GameModule = {
     }
 
     // ---------- menu ----------
-    let savedName = (() => { try { return localStorage.getItem(NAME_KEY) || playerName() || ''; } catch { return ''; } })();
+    let savedName = (() => { try { return partyName() || localStorage.getItem(NAME_KEY) || playerName() || ''; } catch { return ''; } })();
     const urlCode = new URLSearchParams(location.search).get('cook');
     if (urlCode) {
       const u = new URL(location.href);
@@ -344,7 +346,11 @@ const game: GameModule = {
         }
       };
       void refreshOnline();
-      if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
+      // Party: picked from a Party, host straight away; said Yes to an invite, join straight away
+      const ticket = msg ? null : partyTicket('cook');
+      if (ticket?.mode === 'join') void doJoin(ticket.code);
+      else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
+      else if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
     }
     async function refreshOnline() {
       const list = screen.querySelector<HTMLElement>('.ck-online-list');

@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordBest, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
   type Input, type Slot, type Team, type Unit, type WorldEvent,
@@ -100,7 +101,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const friendSeq = new Map<number, number>();
   let lobbyMsg = '';
 
-  const name = () => (save.name || 'Player').slice(0, 14);
+  const name = () => (partyName() || save.name || 'Player').slice(0, 14);
   const freeId = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!slots.some((s) => s.id === i)) return i; return -1; };
   const mySlot = () => slots.find((s) => s.id === myId);
 
@@ -254,12 +255,13 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       try { await startFriend(c); } catch (err) { busy = false; say((err as Error).message || "Couldn't join.", true); }
     };
     m.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); unlockAudio(); void doJoin(codeIn.value); });
-    tap(m.querySelector('.st-host')!, async () => {
+    const hostNow = async () => {
       if (busy) return;
       busy = true; say('Making a code…');
       try { await startHost(m.querySelector<HTMLInputElement>('.st-public')!.checked); }
       catch (err) { busy = false; say(`Couldn't make a code (${(err as Error).message}). You can still play here with bots.`, true); }
-    });
+    };
+    tap(m.querySelector('.st-host')!, () => void hostNow());
     const list = m.querySelector<HTMLElement>('.st-online-list')!;
     const refresh = async () => {
       list.textContent = 'Looking…';
@@ -276,6 +278,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     };
     tap(m.querySelector('.st-refresh')!, () => void refresh());
     void refresh();
+    // Party: picked from a Party, host straight away; said Yes to an invite, join straight away
+    const ticket = msg ? null : partyTicket('smashtropolis');
+    if (ticket?.mode === 'join') autoJoin = cleanCode(ticket.code);
+    else if (ticket?.mode === 'host') void hostNow();
     if (autoJoin) {
       const c = autoJoin;
       autoJoin = '';
@@ -314,6 +320,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   async function startHost(pub: boolean) {
     const link = await hostRoom();
     hostLink = link;
+    partyHosted('smashtropolis', link.code);
     mode = 'host';
     myId = 0;
     slots = [{ id: 0, name: name(), role: save.monster, bot: false }];
@@ -739,6 +746,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   function showEnd() {
     if (!world || endShown || !world.winner) return;
     endShown = true;
+    partyRoundOver('smashtropolis');
     wrap.querySelector('.st-overlay')?.remove();
     const w = world;
     const me = w.me as Unit;

@@ -2,6 +2,8 @@
 
 A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in `src/games/<id>/` and is listed in `src/games/registry.ts`; adding one is a folder plus a registry entry (see `src/games/types.ts`).
 
+**Update history** (Tim's handwritten page): each card shows when the game first came out and its latest update, and **More** lists every update with its date. The list is `src/games/updates.json`, made from each game's git history by `npm run updates` (`scripts/updates.mjs`; needs the full history, since CI checkouts are shallow). Run it and commit the file whenever you change or add a game.
+
 ## Profiles, play counts, ratings and search (Tim's handwritten page)
 
 - **Passwords** for new profiles are a number from 1 to 100,000,000, and no two profiles share one: making a profile with a number someone already has says "already taken". Taken numbers are marked in `passwords/{sha256}` (nothing else stored, no listing), so "taken" never says whose it is. Profiles live in Firebase, so you can make one on any device and log in on any other. Older profiles keep their old passwords; a number password gets marked as taken the next time it logs in.
@@ -20,6 +22,17 @@ A drawing page from Tim's handwritten page: "a page (the size of your screen) th
 - **Tools:** pencil, eraser, fill, pick a color, move (pan when zoomed in); 24 colors plus any color; brush sizes 1 to 32 squares; undo and redo (30 steps).
 - **Saving:** 💾 Save names the picture and keeps it on this device in localStorage (`pixel-art-v1`). 🖼️ My art lists saved pictures to open, delete, or pick as **avatar** or **background**.
 - **For other games** (`store.ts`): `getAvatarArt()?.sprite` is the avatar's drawn part, cropped; `getBackgroundArt()?.png` is the whole 800 × 600 picture; `onPixelArtChange(fn)` fires when either changes. Party reads two small copies kept in step: `party.pixelAvatar` (drawn part, fit in 64 × 64) and `party.pixelBg` (400 × 300, unpainted squares white). Each is removed when nothing is picked.
+
+## Party
+
+Tim's handwritten page: "not really a game". Code in `src/party/` (the connection, invites, the 🎉 bar and the race panel in `core.ts`, avatars and backgrounds in `avatars.ts`, the tiny piece games import in `link.ts`) and the Party screen in `src/games/party/`.
+
+- **Up to 6 players join once.** Someone presses Start a Party; everyone else scans the **QR code** (`games.trom.dev/?party=CODE#party`) or types the **code**. It's a PeerJS room (prefix `trom-party-`) run by the leader's device. It lives outside the games, so it stays connected while you browse and play, and a reload rejoins by itself (`party.session` in localStorage, for 6 hours).
+- **Name and avatar:** a snowman, a jack-o-lantern, people from the games (Owen, Remy, a stick man, a baker), monsters and enemies (slime, Spook, Moss Monster, an alien bug, a goblin) or bosses (Dark Wizard, Ember, Big Bonk, Grumble), all drawn in SVG, in their default color or any color, on one of 11 backgrounds or one color. A **Pixel Art** drawing can be the avatar or background: Pixel Art saves the picked ones as PNG data URLs in `party.pixelAvatar` / `party.pixelBg`.
+- **Choose:** the leader's start button says Choose. Everyone goes to the games list, still connected. When someone opens a game, everyone else gets **"Join <name> in <game>"**: **Yes** (join right away, no QR code or code), **No**, or **Next round** (asked again when that round is over). Keys Y / N / X.
+- **Games that host and join by themselves** (`PARTY_WIRED` in `link.ts`): H&S, Stick Man Wars, Cook and Smashtropolis. When opened from a Party, the game asks `partyTicket(id)`: `host` means host right away and report the code with `partyHosted(id, code)`; `join` means join that code right away. They call `partyRoundOver(id)` when a round ends, and use the Party name. To wire another game, do the same three things and add it to `PARTY_WIRED`.
+- **Party Race** for every other game, one-player games included: everyone plays their own copy at the same time. A panel on the right shows a 5-minute round timer, everyone's live screen in a little window (the game's biggest canvas, sent about every 1.5 s as a small JPEG over the Party), and a scoreboard from the game's `recordStat` / `recordBest` calls (`games:stat` events, guests too). When a round ends, the podium shows, the next round starts, and people who picked Next round get asked again. `?partyrace=20` makes rounds 20 seconds for testing.
+- The **🎉 button** (bottom left, on every screen) shows who's in the Party and where, sends emojis, and goes back to the Party screen.
 
 ## Cook
 
@@ -42,7 +55,7 @@ Hide and seek for up to 24 players, from Tim's handwritten page (original code a
 - **Lobby:** everyone walks around a courtyard while people join. Join three ways: scan the host's **QR code** (it opens `games.trom.dev/?hs=CODE#hide-and-seek` and joins), type the **letter/number code**, or pick the game from the **online list** (hosts in Firestore `hosts` with `game: 'hide-and-seek'` and the code as `world`; the host can turn that off).
 - **Characters:** step on a pad in the lobby. **Spook the Ghost** turns invisible for 5 seconds every 30 seconds. **Moss Monster** turns into a block near it (crate, hay, barrel, stone, bush, pumpkin or log) for 20 seconds every 30 seconds, and takes 2× damage as a block. Two more of our own: **Zoomer the Squirrel** (super speed for 4 s every 25 s) and **Echo the Parrot** (sends out a fake copy of itself for 10 s every 30 s).
 - **Rounds:** the host picks how many seekers (1 to 10, always leaving at least one hider) and the round length; the seekers are picked at random. Hiders get 20 seconds to hide while the seekers' screens are dark. Hiders have 2 hearts, the seeker's bat does 1, and seekers are 1.25× as fast. A caught hider becomes a seeker. Anyone still hiding when time runs out wins it for the hiders.
-- **Map:** a big-ish village (92 × 92 tiles) made from a seed each round: roads, houses, farms, parks, ponds and about 900 randomly placed blocks. You only see what's in your line of sight; walls, trees and tall blocks block it.
+- **Map:** a village (72 × 72 tiles, made smaller from 92 × 92 by Tim's handwritten page) made from a seed each round: roads, houses, farms, parks, ponds and about 550 randomly placed blocks. You only see what's in your line of sight; walls, trees and tall blocks block it.
 - **Bots:** the host can add bots (hiders find spots and run, seekers hunt by sight), so you can play with only two people or alone if making a code fails.
 - Keys: WASD/arrows, Space or click to swing, E/Shift for your power, Esc to pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Codes go through PeerJS (prefix `trom-hide-seek-`), and the host's game runs the rules.
 - Profiles get "Rounds played", "Rounds won" and "Times never found".
@@ -434,6 +447,7 @@ Tim's handwritten sequel to A New Island (`src/games/a-new-island-2/`, a copy of
 - **30 seconds** of free play, then Gloomando the Gloom Dragon forms, swings its claw, gets struck and falls into a puddle of gloom. **10 seconds** later: the white speck on your right hand ("It's… not… coming… off!"), and Samuel, protector of the Lost Islands 700 years ago and now stuck in the Master Sword, tells his story. You pick up the Power Stone from the puddle and put it on the sword: on the Power Island every enemy has 3x health and the Master Sword does 3.15x damage (63).
 - **5 quests** (rescue Orrin, clear Gravel Camp, 6 sunpetals, seal 3 gloom vents, the Knight Captain), each +1 heart from 15. Then the gloom wall at the coliseum gate fades.
 - **The coliseum** in the middle has 5x the floor of the first game's arena. Gloomando (2970 health, angry at half) bites, tail-whips, claws, breathes gloom fire, spits gloom puddles, drops gloom pools, charges and summons little Dragon Knights.
+- **The Red Gloom** (Tim's handwritten page, "make it dramatic"): 75 seconds of free play after Samuel's story, and then every 2.5 to 3.5 minutes, the ground shakes for 4 seconds, then gloom comes out of the ground everywhere for about half a minute. The water turns hot pink and red, everything is tinted about 90% red and 10% pink with a pulsing dark red edge, thunder rumbles and Samuel warns you. Cracks glow and then burst into columns of gloom (a quarter heart, or half for the big ones, if you're standing in one), leaving bubbling red puddles. Never during the dragon fight (it fades away if the fight starts). Code: `updateSurge` in `game.ts`, `drawGeyser` and the tint in `render.ts`.
 - Voices use the browser's speech (deep for Gloomando, a whisper for Samuel). Saves in localStorage under `anewisland2-slot-1..3`.
 
 ## Lava Leap

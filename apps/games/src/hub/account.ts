@@ -314,6 +314,8 @@ export function look(p: Profile) {
  * Use a short, friendly label: recordStat('tic-tac-toe', 'Wins'). Does nothing for guests.
  */
 export function recordStat(gameId: string, label: string, by = 1) {
+  // Party Race scores (src/party/core.ts) listen for this, guests included
+  window.dispatchEvent(new CustomEvent('games:stat', { detail: { gameId, label, by } }));
   if (!user || !by) return;
   void updateDoc(profileRef(user.uid), new FieldPath('stats', gameId, label), increment(by)).catch((err) =>
     console.warn('[hub] recordStat failed', err),
@@ -322,6 +324,7 @@ export function recordStat(gameId: string, label: string, by = 1) {
 
 /** Keeps the highest value seen, e.g. recordBest('archenimys', 'Highest stage', 23). Does nothing for guests. */
 export function recordBest(gameId: string, label: string, value: number) {
+  window.dispatchEvent(new CustomEvent('games:stat', { detail: { gameId, label, value } }));
   if (!user) return;
   if ((profile?.stats[gameId]?.[label] ?? -Infinity) >= value) return;
   const ref = profileRef(user.uid);

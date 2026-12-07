@@ -99,11 +99,11 @@ export function makeLobby(): GameMap {
 
 const ROOFS = ['#c0533a', '#3f6fb0', '#7b4fa6', '#2f8a62', '#c98a2e', '#a33a5a', '#4b5563', '#b5652f'];
 
-/** A big-ish village: roads, houses, farms, parks, a pond and lots of randomly placed blocks. */
+/** A village (72 x 72): roads, houses, farms, parks, a pond and lots of randomly placed blocks. */
 export function makeVillage(seed: number): GameMap {
   const R = rng(seed);
   const ri = (a: number, b: number) => a + Math.floor(R() * (b - a + 1));
-  const w = 92, h = 92, m = blank(w, h, GRASS);
+  const w = 72, h = 72, m = blank(w, h, GRASS);
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? WALL : m.tiles[y * w + x]);
   const set = (x: number, y: number, t: number) => { if (x >= 0 && y >= 0 && x < w && y < h) m.tiles[y * w + x] = t; };
   const fill = (x0: number, y0: number, x1: number, y1: number, t: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, t); };
@@ -113,11 +113,11 @@ export function makeVillage(seed: number): GameMap {
     const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
     if (edge < 2 || (edge < 4 && R() < 0.55)) set(x, y, TREE);
   }
-  // roads on a grid with gaps of 18 tiles
-  const lines = [10, 28, 46, 64, 82];
+  // roads on a grid with gaps of 14 tiles (a smaller village than the first 92 x 92 one)
+  const lines = [8, 22, 36, 50, 64];
   for (const L of lines) { fill(4, L, w - 5, L + 1, ROAD); fill(L, 4, L + 1, h - 5, ROAD); }
   // the plaza in the middle with a fountain
-  const cx = 46, cy = 46;
+  const cx = 36, cy = 36;
   fill(cx - 6, cy - 6, cx + 7, cy + 7, PLAZA);
   fill(cx, cy - 4, cx + 1, cy - 3, WATER);
   m.spawn = { x: cx + 1, y: cy + 2 };
@@ -164,11 +164,11 @@ export function makeVillage(seed: number): GameMap {
   }
   // a few houses around the plaza too
   addHouse(cx - 5, cy - 11, 5, 4); addHouse(cx + 3, cy - 11, 5, 4);
-  addHouse(cx - 13, cy - 4, 5, 4); addHouse(cx + 10, cy + 2, 5, 4);
+  addHouse(cx - 12, cy - 4, 5, 4); addHouse(cx + 9, cy + 2, 5, 4);
 
   // lots of random blocks, in little clusters, on grass and at road edges
   let placed = 0;
-  for (let tries = 0; placed < 900 && tries < 20000; tries++) {
+  for (let tries = 0; placed < 550 && tries < 20000; tries++) {
     const x = ri(4, w - 5), y = ri(4, h - 5);
     if (at(x, y) !== GRASS && at(x, y) !== FLOWERS) continue;
     if (Math.abs(x - cx) < 9 && Math.abs(y - cy) < 9) continue;

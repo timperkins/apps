@@ -5,6 +5,7 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { playerName, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   ATTACK, DOWN, FISTS, Host, JUMPB, LEFT, LIVES_CHOICES, MAPS, MAX_PLAYERS, PAY_KO, PAY_PLAY, PAY_WIN, PICK, RIGHT, SHOP, WEAPONS,
   STEP, unpackP, walk, type Body, type Fx, type Phase, type Seen, type Settings, type ToFriend, type ToHost,
@@ -146,7 +147,7 @@ const game: GameModule = {
     }
 
     // ---------- menu ----------
-    let savedName = localStorage.getItem(NAME_KEY) || playerName() || '';
+    let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || '';
     const urlCode = new URLSearchParams(location.search).get('smw');
     if (urlCode) {
       // came from a QR code: take the code out of the address so a refresh doesn't rejoin
@@ -210,7 +211,11 @@ const game: GameModule = {
         }
       };
       void refreshOnline();
-      if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
+      // Party: picked from a Party, host straight away; said Yes to an invite, join straight away
+      const ticket = msg ? null : partyTicket('stick-man-wars');
+      if (ticket?.mode === 'join') void doJoin(ticket.code);
+      else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
+      else if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
     }
 
     async function refreshOnline() {
@@ -269,7 +274,9 @@ const game: GameModule = {
       myId = p.id;
       host.setGear(myId, save.gear);
       code = hostLink?.code ?? '';
+      if (code) partyHosted('stick-man-wars', code);
       host.onMatchEnd = (id, won) => {
+        partyRoundOver('stick-man-wars');
         const id2 = [...keyToId.entries()].find(([, v]) => v === id)?.[0];
         if (id2 != null) sendTo.get(id2)?.({ t: 'fx', list: [{ k: 'toast', text: won ? '🏆 You won!' : 'Match over!', to: id }] });
       };

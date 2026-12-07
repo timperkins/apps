@@ -1,0 +1,1032 @@
+{
+ "cook": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Fade the starting tip after 10 seconds, drag to look around on phones",
+    "pr": 390
+   },
+   {
+    "d": "2026-12-06",
+    "t": "Add Cook, a blocky bakery game for up to 6 players",
+    "pr": 389
+   }
+  ]
+ },
+ "stick-man-wars": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Smooth multiplayer for friends in H&S, Stick Man Wars and Smashtropolis",
+    "pr": 384
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Stick Man Wars: battle bots or friends by QR code, earn Stick Bucks for better weapons",
+    "pr": 380
+   }
+  ]
+ },
+ "hide-and-seek": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "H&S: smaller map (72 x 72 tiles instead of 92 x 92)"
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Smooth multiplayer for friends in H&S, Stick Man Wars and Smashtropolis",
+    "pr": 384
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Add H&S hide and seek"
+   }
+  ]
+ },
+ "citys": {
+  "out": "2026-12-04",
+  "updates": [
+   {
+    "d": "2026-12-04",
+    "t": "Add Citys, a desert town life game"
+   }
+  ]
+ },
+ "tower-defence": {
+  "out": "2026-12-01",
+  "updates": [
+   {
+    "d": "2026-12-01",
+    "t": "Add Tower Defence (6 orb thieves, 9 towers, 3 maps)",
+    "pr": 303
+   }
+  ]
+ },
+ "booty-man": {
+  "out": "2026-11-30",
+  "updates": [
+   {
+    "d": "2026-12-04",
+    "t": "Booty Man follows you with his lost boot, realistic cookies",
+    "pr": 364
+   },
+   {
+    "d": "2026-12-01",
+    "t": "Booty Man bosses get 3x health",
+    "pr": 299
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Make the Booty Man trip 250 tiles",
+    "pr": 288
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Add Booty Man and an O-coins counter on the hub",
+    "pr": 287
+   }
+  ]
+ },
+ "bauk-bauk": {
+  "out": "2026-11-29",
+  "updates": [
+   {
+    "d": "2026-11-30",
+    "t": "Bauk, bauk! allows up to 1e53 chickens",
+    "pr": 280
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Bauk, bauk! barn with all the chickens, 10 billion max, rainbow eggs",
+    "pr": 273
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Add Bauk, bauk! chicken farm game",
+    "pr": 266
+   }
+  ]
+ },
+ "lavalanche": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Lavalanche, a volcano lava idle game",
+    "pr": 332
+   }
+  ]
+ },
+ "factori-owen": {
+  "out": "2026-11-14",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Category rows on the picker, smaller Factori-owen tiles, Starpoculeps comet upgrades, hack mode and keys",
+    "pr": 370
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Add a gun slot",
+    "pr": 257
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Hold Z to load your hand into a building",
+    "pr": 256
+   },
+   {
+    "d": "2026-11-27",
+    "t": "Add Advanced mode",
+    "pr": 242
+   },
+   {
+    "d": "2026-11-24",
+    "t": "Add M.D. (Monster Dungeons), a blocky dungeon crawler",
+    "pr": 180
+   },
+   {
+    "d": "2026-11-17",
+    "t": "Every building is 1 tile, splitters are 2",
+    "pr": 90
+   },
+   {
+    "d": "2026-11-14",
+    "t": "Research tree wraps long rows so new techs aren't off to the side"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "30 new technologies, 5 armors with personal grids and equipment"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "No bug attacks for 10 minutes, then at most one wave every 3 minutes"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "World about 12 times bigger (896 x 896 tiles)"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "P picks up belt items, right-click takes half, burner arms fuel up"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "Visible gun, reload, explored map, 4 science packs, research tree"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "Bugs, rail guns, title screen, save slots, character customizer and multiplayer for Factori-owen"
+   },
+   {
+    "d": "2026-11-14",
+    "t": "Add games hub with cabin launcher and Factori-owen"
+   }
+  ]
+ },
+ "space-defender": {
+  "out": "2026-11-14",
+  "updates": [
+   {
+    "d": "2026-11-17",
+    "t": "Space Defender plays together with up to 8 players",
+    "pr": 89
+   },
+   {
+    "d": "2026-11-14",
+    "t": "Add Space Defender, Ground Defender's space game, to the hub"
+   }
+  ]
+ },
+ "north-pole": {
+  "out": "2026-11-17",
+  "updates": [
+   {
+    "d": "2026-11-24",
+    "t": "North Pole Village co-op for up to 4 players",
+    "pr": 190
+   },
+   {
+    "d": "2026-11-17",
+    "t": "Add North Pole Village",
+    "pr": 114
+   }
+  ]
+ },
+ "hoardfire": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Hoardfire, a dragon hoard idle game",
+    "pr": 327
+   }
+  ]
+ },
+ "jobville": {
+  "out": "2026-11-17",
+  "updates": [
+   {
+    "d": "2026-11-24",
+    "t": "Jobville, play together with up to 4 players in the same village",
+    "pr": 193
+   },
+   {
+    "d": "2026-11-17",
+    "t": "Add Jobville, a village job board game",
+    "pr": 112
+   }
+  ]
+ },
+ "survivle": {
+  "out": "2026-11-17",
+  "updates": [
+   {
+    "d": "2026-11-17",
+    "t": "Add Survivle, an open-world adventure",
+    "pr": 88
+   }
+  ]
+ },
+ "robopoculeps": {
+  "out": "2026-11-17",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Shift-click a shop item to buy as many as you can afford",
+    "pr": 315
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Profiles with cloud saves, O-Bucks, profile shop and stats; hub rows of 3, search, credits, rain and snow",
+    "pr": 267
+   },
+   {
+    "d": "2026-11-27",
+    "t": "Robopoculeps rocks never break, any number of robots can mine one",
+    "pr": 191
+   },
+   {
+    "d": "2026-11-24",
+    "t": "Robopoculeps co-op for up to 4 miners, and a shared co-op module",
+    "pr": 186
+   },
+   {
+    "d": "2026-11-17",
+    "t": "Add Robopoculeps, a mine with flying robots",
+    "pr": 115
+   }
+  ]
+ },
+ "survivle-long": {
+  "out": "2026-11-17",
+  "updates": [
+   {
+    "d": "2026-11-17",
+    "t": "Add Survivle (Long Edition)"
+   }
+  ]
+ },
+ "emberwild": {
+  "out": "2026-11-23",
+  "updates": [
+   {
+    "d": "2026-11-24",
+    "t": "Emberwild co-op for up to 4 explorers",
+    "pr": 192
+   },
+   {
+    "d": "2026-11-23",
+    "t": "Add Emberwild, an open-world mining, building and automation game",
+    "pr": 174
+   }
+  ]
+ },
+ "md": {
+  "out": "2026-11-24",
+  "updates": [
+   {
+    "d": "2026-11-24",
+    "t": "M.D. team play for up to 4 players",
+    "pr": 205
+   },
+   {
+    "d": "2026-11-24",
+    "t": "Add M.D. (Monster Dungeons), a blocky dungeon crawler",
+    "pr": 180
+   }
+  ]
+ },
+ "explorer": {
+  "out": "2026-11-25",
+  "updates": [
+   {
+    "d": "2026-12-01",
+    "t": "Fix crashes on older iPads and Chromebooks, friendlier load errors",
+    "pr": 304
+   },
+   {
+    "d": "2026-11-25",
+    "t": "2D isometric mode, research, bug spawners, realistic items",
+    "pr": 214
+   },
+   {
+    "d": "2026-11-25",
+    "t": "Ghosts, flying robots, blueprints, hosting like Factori-owen",
+    "pr": 213
+   },
+   {
+    "d": "2026-11-25",
+    "t": "New 3D open-world game designed by Tim",
+    "pr": 212
+   }
+  ]
+ },
+ "thunder-drift": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Thunder Drift, a 3D arcade racer with drifting, boosts and jumps",
+    "pr": 333
+   }
+  ]
+ },
+ "mob-delvers": {
+  "out": "2026-11-26",
+  "updates": [
+   {
+    "d": "2026-11-26",
+    "t": "Enchantment pictures and 10 new effect enchantments",
+    "pr": 227
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Much harder high difficulties, surprise mini-bosses, longer and half-outdoor levels",
+    "pr": 224
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Add Mob Delvers, an 8-mission co-op dungeon crawler",
+    "pr": 221
+   }
+  ]
+ },
+ "tiny-kingdoms": {
+  "out": "2026-11-26",
+  "updates": [
+   {
+    "d": "2026-11-27",
+    "t": "Tiny Kingdoms giant",
+    "pr": 240
+   },
+   {
+    "d": "2026-11-27",
+    "t": "Tiny Kingdoms sheep farm and super sheep farm",
+    "pr": 239
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms tiny house with million-warrior crowds",
+    "pr": 234
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms heroes can hit other players' buildings",
+    "pr": 233
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms fighter, a weak unit that costs 1 of anything",
+    "pr": 232
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, heroes can hit each other in co-op, 1 eats meat",
+    "pr": 231
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, sell buildings and units for half price",
+    "pr": 230
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, trees and gold rocks show every hit",
+    "pr": 229
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, bigger island, walls, mansions and double arrow towers",
+    "pr": 228
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, build anywhere there's open grass",
+    "pr": 226
+   },
+   {
+    "d": "2026-11-26",
+    "t": "Tiny Kingdoms, a co-op castle battle with the Tiny Swords art",
+    "pr": 225
+   }
+  ]
+ },
+ "snatchlings": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Smooth multiplayer for friends (prediction, interpolation, fast lane)",
+    "pr": 383
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Add Snatchlings, a steal-things party game with QR and online join"
+   }
+  ]
+ },
+ "steal": {
+  "out": "2026-11-29",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Blocks, Steal's world in survive mode, plus QR/code joining and fast lane for 2p Games"
+   },
+   {
+    "d": "2026-12-01",
+    "t": "Fix crashes on older iPads and Chromebooks, friendlier load errors",
+    "pr": 304
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Steal!: auto jump option",
+    "pr": 293
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Bed Wars never sticks on a blank blue screen",
+    "pr": 279
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Steal!: keep the items you mine, and climb out of water",
+    "pr": 278
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Steal!: 300-block survival world, steal everyone's hearts",
+    "pr": 276
+   }
+  ]
+ },
+ "blocks": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Blocks, Steal's world in survive mode, plus QR/code joining and fast lane for 2p Games"
+   }
+  ]
+ },
+ "shadowpaw": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Shadowpaw, a raccoon heist sneaking game",
+    "pr": 324
+   }
+  ]
+ },
+ "2p-games": {
+  "out": "2026-11-27",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Blocks, Steal's world in survive mode, plus QR/code joining and fast lane for 2p Games"
+   },
+   {
+    "d": "2026-12-01",
+    "t": "Fix crashes on older iPads and Chromebooks, friendlier load errors",
+    "pr": 304
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Fix Bed Wars blue screen on older browsers",
+    "pr": 294
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Bed Wars never sticks on a blank blue screen",
+    "pr": 279
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Steal!: 300-block survival world, steal everyone's hearts",
+    "pr": 276
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Bed Wars night, phantoms, leather armor, calmer bots",
+    "pr": 274
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Bot difficulty (Really easy, Easy, Mid, Hard) and easier bots",
+    "pr": 270
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Bed Wars from Tim's new pages",
+    "pr": 268
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Bed Wars in 2p Games; knight heroes get 6000 health and one life",
+    "pr": 263
+   },
+   {
+    "d": "2026-11-27",
+    "t": "2p Games: Factory and Knight Battle for up to 8 players",
+    "pr": 246
+   }
+  ]
+ },
+ "musitions": {
+  "out": "2026-11-27",
+  "updates": [
+   {
+    "d": "2026-11-27",
+    "t": "Add Musitions, a sled music-making game",
+    "pr": 243
+   }
+  ]
+ },
+ "archenimys": {
+  "out": "2026-11-27",
+  "updates": [
+   {
+    "d": "2026-12-01",
+    "t": "Hidden cheats (J+K for a Mythical, Shift+J to level up)",
+    "pr": 300
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Fix lag in big fights and multiplayer",
+    "pr": 292
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Make bosses easier and half as fast",
+    "pr": 289
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Mouse aim locks onto reachable enemies, X zooms in for free aim, phone pause button with zoom",
+    "pr": 251
+   },
+   {
+    "d": "2026-11-27",
+    "t": "Archenimys page 2: Sharp Crab, Enchanter, shield, sword, Tasty Bone wolves, Mythical chests and upgrades, stage 50 boss rush and World 2",
+    "pr": 247
+   },
+   {
+    "d": "2026-11-27",
+    "t": "Archer tower climb with 50 stages, bosses, chests, upgrades and 4-player archer/monster play",
+    "pr": 244
+   }
+  ]
+ },
+ "antpoculeps": {
+  "out": "2026-11-27",
+  "updates": [
+   {
+    "d": "2026-11-28",
+    "t": "Q/W/E/R abilities every 5 levels, calmer wild ants",
+    "pr": 252
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Hold J and K to level up instantly",
+    "pr": 248
+   },
+   {
+    "d": "2026-11-27",
+    "t": "New ant evolution game in the hub",
+    "pr": 245
+   }
+  ]
+ },
+ "a-new-island": {
+  "out": "2026-11-28",
+  "updates": [
+   {
+    "d": "2026-11-28",
+    "t": "A New Island: maze, Champion's Armor and a tougher Gloom Dragon",
+    "pr": 258
+   },
+   {
+    "d": "2026-11-28",
+    "t": "A New Island: press V to pick things up",
+    "pr": 255
+   },
+   {
+    "d": "2026-11-28",
+    "t": "A New Island: chop trees and get apples",
+    "pr": 254
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Add A New Island adventure",
+    "pr": 253
+   }
+  ]
+ },
+ "a-new-island-2": {
+  "out": "2026-11-28",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "A New Island 2: the Red Gloom, gloom bursts out of the ground everywhere and the water turns hot pink and red"
+   },
+   {
+    "d": "2026-11-28",
+    "t": "Add A New Island 2, Tim's sequel with Samuel, the Power Stone and Gloomando",
+    "pr": 261
+   }
+  ]
+ },
+ "tic-tac-toe": {
+  "out": "2026-11-29",
+  "updates": [
+   {
+    "d": "2026-11-29",
+    "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
+    "pr": 264
+   }
+  ]
+ },
+ "lava-leap": {
+  "out": "2026-11-29",
+  "updates": [
+   {
+    "d": "2026-11-29",
+    "t": "Lava Leap (stick man vs. lava)",
+    "pr": 265
+   }
+  ]
+ },
+ "sprout-hollow": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Sprout Hollow, a calm garden game",
+    "pr": 319
+   }
+  ]
+ },
+ "monster-brawl": {
+  "out": "2026-11-29",
+  "updates": [
+   {
+    "d": "2026-12-01",
+    "t": "Blocky Monster Brawl: you play the monster you picked again",
+    "pr": 305
+   },
+   {
+    "d": "2026-12-01",
+    "t": "Fix crashes on older iPads and Chromebooks, friendlier load errors",
+    "pr": 304
+   },
+   {
+    "d": "2026-11-30",
+    "t": "Blocky Monster Brawl: play with up to 4 players",
+    "pr": 290
+   },
+   {
+    "d": "2026-11-29",
+    "t": "Blocky Monster Brawl: a new 3D blocky monster fighting game",
+    "pr": 275
+   }
+  ]
+ },
+ "cookies-cookies": {
+  "out": "2026-12-01",
+  "updates": [
+   {
+    "d": "2026-12-04",
+    "t": "Booty Man follows you with his lost boot, realistic cookies",
+    "pr": 364
+   },
+   {
+    "d": "2026-12-01",
+    "t": "Add Cookies! Cookies!, an isometric cartoon cookie clicker",
+    "pr": 302
+   }
+  ]
+ },
+ "dictanary": {
+  "out": "2026-12-01",
+  "updates": [
+   {
+    "d": "2026-12-01",
+    "t": "Add Dictanary, the least helpful dictionary",
+    "pr": 301
+   }
+  ]
+ },
+ "jarlings": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Jarlings, a creature-catching turn-based battle game",
+    "pr": 316
+   }
+  ]
+ },
+ "skystitch": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Skystitch, a calm stargazing constellation puzzle",
+    "pr": 317
+   }
+  ]
+ },
+ "breezy-isle": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Breezy Isle, a chill tiny island builder",
+    "pr": 318
+   }
+  ]
+ },
+ "puttpocalypse": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Puttpocalypse, an 18-hole wild mini golf game",
+    "pr": 321
+   }
+  ]
+ },
+ "nova-blitz": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Nova Blitz, a space shooter with power-ups and bosses",
+    "pr": 320
+   }
+  ]
+ },
+ "smashtropolis": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Smooth multiplayer for friends in H&S, Stick Man Wars and Smashtropolis",
+    "pr": 384
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Up to 6 players, army vehicles, rebuilding city",
+    "pr": 381
+   },
+   {
+    "d": "2026-12-02",
+    "t": "Add Smashtropolis, a giant monster city smash game",
+    "pr": 326
+   }
+  ]
+ },
+ "starpoculeps": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Category rows on the picker, smaller Factori-owen tiles, Starpoculeps comet upgrades, hack mode and keys",
+    "pr": 370
+   },
+   {
+    "d": "2026-12-02",
+    "t": "Add Starpoculeps, a space asteroid-mining idle game",
+    "pr": 331
+   }
+  ]
+ },
+ "leviathan-lure": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Leviathan Lure, a deep-sea fishing adventure",
+    "pr": 329
+   }
+  ]
+ },
+ "kage-rush": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Kage Rush, an endless ninja runner",
+    "pr": 325
+   }
+  ]
+ },
+ "purrista": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Purrista, a chill cat café game",
+    "pr": 323
+   }
+  ]
+ },
+ "fold-and-float": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Fold & Float, a chill paper boat river game",
+    "pr": 322
+   }
+  ]
+ },
+ "slimepoculeps": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Slimepoculeps, a slime farm idle game",
+    "pr": 328
+   }
+  ]
+ },
+ "sweetotron": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Sweetotron, a candy factory idle game",
+    "pr": 330
+   }
+  ]
+ },
+ "bombots": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Bombots, a physics tower-toppler with 32 levels",
+    "pr": 336
+   }
+  ]
+ },
+ "zap-dash": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Zap Dash, a platformer with 8 levels and a boss",
+    "pr": 334
+   }
+  ]
+ },
+ "doomvault": {
+  "out": "2026-12-02",
+  "updates": [
+   {
+    "d": "2026-12-02",
+    "t": "Add Doomvault, an action dungeon roguelike",
+    "pr": 335
+   }
+  ]
+ },
+ "coin-flip": {
+  "out": "2026-12-04",
+  "updates": [
+   {
+    "d": "2026-12-04",
+    "t": "Number passwords that must be unique, play counts, 5-star ratings, game count, search suggestions and Coin Flip"
+   }
+  ]
+ },
+ "o-and-d": {
+  "out": "2026-11-23",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "O&D: R+U shows the rules, cops chase your jailbreak friend into a 4-platform Jail 2",
+    "pr": 378
+   },
+   {
+    "d": "2026-12-05",
+    "t": "Games and O&D: press R + U to see the rules",
+    "pr": 379
+   },
+   {
+    "d": "2026-12-05",
+    "t": "O&D: stealer rank-ups (liked, t-shirt, cop suit, army, spy) and a 10-platform jail",
+    "pr": 369
+   },
+   {
+    "d": "2026-12-04",
+    "t": "O&D: cops jail stealers, jailbreak buddy, cop job up to a tank; O&D on the games list",
+    "pr": 365
+   },
+   {
+    "d": "2026-11-24",
+    "t": "O&D: jail with a 34 platform parkour course",
+    "pr": 194
+   },
+   {
+    "d": "2026-11-23",
+    "t": "O&D: 2 players online with QR code join",
+    "pr": 176
+   },
+   {
+    "d": "2026-11-23",
+    "t": "Jump and parkour to the vault",
+    "pr": 175
+   },
+   {
+    "d": "2026-11-23",
+    "t": "Knocked-out cops drop money",
+    "pr": 173
+   },
+   {
+    "d": "2026-11-23",
+    "t": "O&D isometric heist game",
+    "pr": 166
+   }
+  ]
+ },
+ "catch-it": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Catch it! pet-catching game"
+   }
+  ]
+ },
+ "gem-grotto": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
+   }
+  ]
+ },
+ "beat-bop": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
+   }
+  ]
+ },
+ "brick-blitz": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
+   }
+  ]
+ },
+ "box-bunny": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
+   }
+  ]
+ },
+ "waddle-road": {
+  "out": "2026-12-05",
+  "updates": [
+   {
+    "d": "2026-12-05",
+    "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
+   }
+  ]
+ }
+}
