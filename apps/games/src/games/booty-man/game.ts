@@ -1,9 +1,14 @@
 // Booty Man rules: heroes, the Booty Man who tags along, enemies, bosses, wands, MP and the special wizard. No drawing here (see render.ts).
 import {
-  BIOME_ENEMIES, BOSSES, ENEMIES, GEAR, GOAL, PLACES, SECRETS, placeIndexAt,
-  type BossDef, type EnemyDef, type Hero,
+  BIOME_ENEMIES, BOSSES, BOULDER_HP, CHEST_GEAR, DOZEN, DOZEN_HEARTS, DOZEN_WAVE, ENEMIES, GEAR, GOAL, GROUND_BUFFS, GROUND_BUFF_BACK, PLACES, SECRETS, placeIndexAt,
+  type BossDef, type DozenDef, type EnemyDef, type GroundBuffId, type Hero,
 } from './data';
-import { ARENA_R, arenaFor, biomeAt, blocked, roadX, secretSpot } from './world';
+import {
+  ARENA_R, BLUE, BUFF_SPOTS, CLOUD, CLOUD_CHEST, CLOUD_DOWN, CLOUD_LAND, arenaFor, biomeAt, blocked, brokenBoulders, roadX, secretSpot, tileAt, tileKey,
+} from './world';
+
+/** Waves of the Destruction Dozen. */
+export const DOZEN_WAVES = Math.ceil(DOZEN.length / DOZEN_WAVE);
 
 export interface Save {
   checkpoint: number; // index into PLACES
@@ -12,9 +17,11 @@ export interface Save {
   buffs: Record<string, number>;
   wins: number;
   best: number;
+  /** Waves of the Destruction Dozen beaten this adventure (all of them = the Dark Wizard gets his mech suit). */
+  dozen: number;
 }
 
-export const newSave = (): Save => ({ checkpoint: 0, bosses: BOSSES.map(() => false), gear: [], buffs: {}, wins: 0, best: 0 });
+export const newSave = (): Save => ({ checkpoint: 0, bosses: BOSSES.map(() => false), gear: [], buffs: {}, wins: 0, best: 0, dozen: 0 });
 
 export interface PlayerInput {
   /** Screen-space move direction, each -1..1. */
@@ -51,6 +58,10 @@ export interface Player {
   shield: boolean;
   shieldT: number;
   slow: number;
+  /** Seconds left on each timed ground buff. */
+  boost: Record<'zoom' | 'mighty' | 'rapid', number>;
+  /** Height in the air while the blue button flings you (tiles, for drawing). */
+  air: number;
 }
 
 export interface Enemy {
@@ -71,7 +82,7 @@ export interface Enemy {
   minion: boolean;
 }
 
-export type ShotKind = 'spark' | 'zap' | 'star' | 'comet' | 'orb' | 'rock' | 'bubble' | 'snow' | 'fire' | 'dark' | 'spore' | 'ice';
+export type ShotKind = 'spark' | 'zap' | 'star' | 'comet' | 'orb' | 'rock' | 'bubble' | 'snow' | 'fire' | 'dark' | 'spore' | 'ice' | 'wave';
 export interface Shot {
   x: number;
   p: number;
@@ -87,6 +98,8 @@ export interface Shot {
   kind: ShotKind;
   /** Snowballs make a slippy patch where they land. */
   patch?: boolean;
+  /** Half-hearts it takes off a Destruction Dozen boss. */
+  halves?: number;
 }
 
 export interface Pickup {
@@ -175,6 +188,38 @@ export interface Boss {
   beamA: number;
   beamOn: boolean;
   fx: number;
+  /** The Dark Wizard in his mech suit (after you beat the Destruction Dozen). */
+  mech: boolean;
+}
+
+/** One of the Destruction Dozen. hp counts half-hearts. */
+export interface Brute {
+  def: DozenDef;
+  idx: number;
+  x: number;
+  p: number;
+  hp: number;
+  maxHp: number;
+  flash: number;
+  act: string;
+  actT: number;
+  step: number;
+  ax: number;
+  ap: number;
+  /** Hop: where it jumped from and to. */
+  hx: number;
+  hp0: number;
+  tx: number;
+  tp: number;
+  shots: number;
+  t: number;
+  fx: number;
+}
+
+export interface Fling {
+  t: number;
+  toCloud: boolean;
+  moved: boolean;
 }
 
 export type GameEvent =
@@ -185,7 +230,17 @@ export type GameEvent =
   | { e: 'gear'; id: string }
   | { e: 'gear-old'; id: string }
   | { e: 'wipe' }
-  | { e: 'toast'; text: string };
+  | { e: 'toast'; text: string }
+  | { e: 'buff'; id: GroundBuffId; who: Hero }
+  | { e: 'snap' }
+  | { e: 'cloud'; first: boolean }
+  | { e: 'down-again' }
+  | { e: 'dozen-wave'; wave: number }
+  | { e: 'dozen-won' }
+  | { e: 'chest' };
+
+/** How long the blue button's fling takes (half going up, half coming down). */
+export const FLING_T = 1.8;
 
 const BOLT_SPEED = 11;
 /** How far apart the two heroes can get. */
@@ -213,9 +268,28 @@ export class Game {
   sparklesThisRun = 0;
   /** The Booty Man: follows the heroes, and only fights while a special wizard (your ultimate) is out. */
   buddy: Buddy = { x: 0, p: 0, fx: 1, fp: 0, moving: false, walkT: 0, kickT: 0, kickCd: 0, fighting: false };
+  /** Ground buffs taken: spot index -> game time it was taken (they come back after a minute). */
+  buffTaken = new Map<number, number>();
+  boulderHits = new Map<number, number>();
+  /** Up on the secret cloud plateau. */
+  onCloud = false;
+  fling: Fling | null = null;
+  /** The blue buttons wait until everyone steps off before they work again. */
+  blueArmed = true;
+  /** Destruction Dozen bosses out right now. */
+  dozen: Brute[] = [];
+  /** Counting down to the next wave (or -1 when no wave is coming). */
+  dozenNext = -1;
+  /** Waiting for the cloud cutscene before the first wave. */
+  dozenWaiting = false;
+  /** The treasure chest on the cloud: null until the Dozen are beaten. */
+  chest: { open: boolean } | null = null;
+  /** The Dark Wizard on the cloud during the mech cutscene: suit on yet, and seconds since he blasted off (-1 = not yet). */
+  mechShow: { t: number; suit: boolean; fly: number } | null = null;
 
   constructor(public heroes: Hero[], public save: Save, public addSparkles: (n: number) => void) {
     this.players = heroes.map((hero, idx) => this.makePlayer(hero, idx));
+    brokenBoulders.clear();
     this.respawn();
   }
 
@@ -232,9 +306,20 @@ export class Game {
   power() {
     return 1 + this.buff('power') * 0.25;
   }
+  /** Damage multiplier for one hero (shop buff, and the Mighty Mushroom from the ground). */
+  powerOf(pl: Player) {
+    return this.power() * (pl.boost.mighty > 0 ? 2 : 1);
+  }
+  /** The chest weapons, once found. */
+  weaponOf(pl: Player): 'scythes' | 'sword' | null {
+    if (pl.hero === 'owen' && this.has('owen-scythes')) return 'scythes';
+    if (pl.hero === 'remy' && this.has('remy-sword')) return 'sword';
+    return null;
+  }
   speedOf(pl: Player) {
     let s = 4.2 + this.buff('speed') * 0.5;
     if (pl.hero === 'owen' && this.has('owen-shorts')) s += 1.1;
+    if (pl.boost.zoom > 0) s *= 1.6;
     if (pl.slow > 0) s *= 0.6;
     return s;
   }
@@ -247,6 +332,7 @@ export class Game {
     return {
       idx, hero, x: 0, p: 0, fx: 0.7, fp: 0.7, moving: false, walkT: 0, hp: maxHp, maxHp, mp: 0, inv: 0, atkT: 0, atkCd: 0,
       shotCd: 0, down: false, downT: 0, revive: 0, calm: 10, regenT: 0, shield: this.buff('shield') > 0, shieldT: 0, slow: 0,
+      boost: { zoom: 0, mighty: 0, rapid: 0 }, air: 0,
     };
   }
 
@@ -259,9 +345,30 @@ export class Game {
       h.hp = h.maxHp;
       h.down = false;
       h.inv = 1.5;
-      h.x = roadX(p) + (i === 0 ? -0.8 : 0.8);
-      h.p = p;
+      h.air = 0;
+      if (this.onCloud) {
+        // Knocked out on the cloud: start the wave again on the cloud.
+        h.x = CLOUD_LAND.x + (i === 0 ? -0.8 : 0.8);
+        h.p = CLOUD_LAND.p;
+      } else {
+        h.x = roadX(p) + (i === 0 ? -0.8 : 0.8);
+        h.p = p;
+      }
     });
+    this.fling = null;
+    if (this.onCloud) {
+      this.enemies = [];
+      this.shots = [];
+      this.teles = [];
+      this.patches = [];
+      this.buddy.x = CLOUD_LAND.x + 0.6;
+      this.buddy.p = CLOUD_LAND.p - 1.5;
+      if (this.dozen.length) {
+        this.dozen = [];
+        this.dozenNext = 2.5;
+      }
+      return;
+    }
     this.enemies = [];
     this.shots = [];
     this.teles = [];
@@ -315,20 +422,29 @@ export class Game {
   update(dt: number, inputs: PlayerInput[]) {
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt * 2);
+    if (this.fling) {
+      this.updateFling(dt);
+      this.updateFx(dt);
+      return;
+    }
     this.players.forEach((pl, i) => this.updatePlayer(pl, inputs[i], dt));
     this.updateRevive(dt);
     this.updateProgress();
+    this.teles = this.teles.filter((t) => (t.t += dt) < t.dur);
     if (this.pendingBoss < 0) {
       this.spawnEnemies(dt);
       this.updateEnemies(dt);
       if (this.boss) this.updateBoss(this.boss, dt);
     }
+    this.updateDozen(dt);
     this.updateShots(dt);
     this.updatePickups(dt);
     this.updateWizards(dt);
     this.updateBuddy(dt);
     this.updateFx(dt);
     this.updateSecrets();
+    this.updateGroundBuffs();
+    this.updateBlue();
   }
 
   private moveCircle(o: { x: number; p: number }, dx: number, dp: number, r: number) {
@@ -342,6 +458,9 @@ export class Game {
     pl.atkCd = Math.max(0, pl.atkCd - dt);
     pl.shotCd = Math.max(0, pl.shotCd - dt);
     pl.slow = Math.max(0, pl.slow - dt);
+    pl.boost.zoom = Math.max(0, pl.boost.zoom - dt);
+    pl.boost.mighty = Math.max(0, pl.boost.mighty - dt);
+    pl.boost.rapid = Math.max(0, pl.boost.rapid - dt);
     pl.calm += dt;
     if (pl.down) {
       pl.downT += dt;
@@ -438,27 +557,77 @@ export class Game {
       best = { x: dx / d, p: dp / d };
     };
     for (const e of this.enemies) check(e.x, e.p);
+    for (const m of this.dozen) check(m.x, m.p);
     if (this.boss && this.boss.hidden <= 0) check(this.boss.x, this.boss.p);
     return best as { x: number; p: number } | null;
   }
 
   private bonk(pl: Player, ax: number, ap: number) {
-    pl.atkCd = 0.38;
-    pl.atkT = 0.22;
+    const weapon = this.weaponOf(pl);
+    pl.atkCd = weapon ? 0.42 : 0.38;
+    pl.atkT = weapon ? 0.3 : 0.22;
     pl.fx = ax;
     pl.fp = ap;
-    this.sound('bonk');
+    this.sound(weapon ? 'slash' : 'bonk');
     const better = (pl.hero === 'owen' && this.has('owen-star')) || (pl.hero === 'remy' && this.has('remy-comet'));
-    const dmg = (better ? 5 : 3) * this.power();
-    const reach = 1.5;
-    const hx = pl.x + ax * 0.7;
-    const hp = pl.p + ap * 0.7;
-    for (const e of this.enemies) {
-      if (Math.hypot(e.x - hx, e.p - hp) < reach * 0.75 + e.def.size) this.hurtEnemy(e, dmg, ax, ap, 5);
+    let dmg = (better ? 5 : 3) * this.powerOf(pl);
+    // A normal hit takes half a heart off a Destruction Dozen boss; the chest weapons take a whole heart.
+    const halves = (weapon ? 2 : 1) * this.powerOf(pl);
+    let reach = 1.5;
+    let hx = pl.x + ax * 0.7;
+    let hp = pl.p + ap * 0.7;
+    if (weapon === 'scythes') {
+      // Two scythes spin all the way round Owen.
+      dmg = 7 * this.powerOf(pl);
+      reach = 2.9;
+      hx = pl.x;
+      hp = pl.p;
+      this.fx.push({ x: pl.x, p: pl.p, kind: 'ring', t: 0, dur: 0.35, color: '#9ff0ff' });
+    } else if (weapon === 'sword') {
+      // A long slash, plus a magic wave that flies on ahead.
+      dmg = 8 * this.powerOf(pl);
+      reach = 2.4;
+      hx = pl.x + ax * 1.2;
+      hp = pl.p + ap * 1.2;
+      this.shots.push({
+        x: pl.x + ax * 0.6, p: pl.p + ap * 0.6, vx: ax * 10, vp: ap * 10, r: 0.45, dmg: 5 * this.powerOf(pl), life: 0.6, hero: true, owner: pl.idx,
+        pierce: true, hits: new Set(), kind: 'wave', halves: this.powerOf(pl),
+      });
     }
+    const r = reach * 0.75;
+    for (const e of this.enemies) {
+      if (Math.hypot(e.x - hx, e.p - hp) < r + e.def.size) this.hurtEnemy(e, dmg, ax, ap, 5);
+    }
+    for (const m of [...this.dozen]) if (Math.hypot(m.x - hx, m.p - hp) < r + 0.8) this.hurtBrute(m, halves);
     const b = this.boss;
-    if (b && b.hidden <= 0 && Math.hypot(b.x - hx, b.p - hp) < reach * 0.75 + b.def.size) this.hurtBoss(b, dmg);
-    this.fx.push({ x: hx, p: hp, kind: 'spark', t: 0, dur: 0.2, color: '#fff3a0' });
+    if (b && b.hidden <= 0 && Math.hypot(b.x - hx, b.p - hp) < r + b.def.size) this.hurtBoss(b, dmg);
+    // Cracked boulders (the shortcuts) break after a few bonks.
+    for (let tx = Math.floor(hx - r); tx <= Math.floor(hx + r); tx++) {
+      for (let tp = Math.floor(hp - r); tp <= Math.floor(hp + r); tp++) {
+        if (Math.hypot(tx + 0.5 - hx, tp + 0.5 - hp) < r + 0.6) this.hitBoulder(tx, tp, weapon ? 2 : 1);
+      }
+    }
+    this.fx.push({ x: hx, p: hp, kind: 'spark', t: 0, dur: 0.2, color: weapon ? '#9ff0ff' : '#fff3a0' });
+  }
+
+  /** Bonk or shoot a cracked boulder. Returns true if there was one there. */
+  hitBoulder(tx: number, tp: number, n: number) {
+    const t = tileAt(tx, tp);
+    const k = tileKey(tx, tp);
+    if (t.deco !== 'boulder' || brokenBoulders.has(k)) return false;
+    const hits = (this.boulderHits.get(k) ?? 0) + n;
+    this.boulderHits.set(k, hits);
+    if (hits >= BOULDER_HP) {
+      brokenBoulders.add(k);
+      this.puff(tx + 0.5, tp + 0.5, '#a89a88', 14);
+      this.shake = Math.min(1, this.shake + 0.3);
+      this.sound('thud');
+      this.text(tx + 0.5, tp + 0.5, 'Shortcut!', '#ffe9a0');
+    } else {
+      this.puff(tx + 0.5, tp + 0.5, '#c8bca8', 4);
+      this.sound('hit');
+    }
+    return true;
   }
 
   private zap(pl: Player, ax: number, ap: number) {
@@ -494,12 +663,12 @@ export class Game {
       }
       if (this.has('remy-specs')) pierce = true;
     }
-    pl.shotCd = 0.3;
+    pl.shotCd = pl.boost.rapid > 0 ? 0.14 : 0.3;
     for (let i = 0; i < n; i++) {
       const a = base + (i - (n - 1) / 2) * spread;
       this.shots.push({
         x: pl.x + Math.cos(a) * 0.4, p: pl.p + Math.sin(a) * 0.4, vx: Math.cos(a) * speed, vp: Math.sin(a) * speed, r,
-        dmg: dmg * this.power(), life: 0.75, hero: true, owner: pl.idx, pierce, hits: new Set(), kind,
+        dmg: dmg * this.powerOf(pl), life: 0.75, hero: true, owner: pl.idx, pierce, hits: new Set(), kind, halves: this.powerOf(pl),
       });
     }
     this.sound(pl.hero === 'owen' ? 'zap' : 'zap2');
@@ -632,10 +801,12 @@ export class Game {
     this.pendingBoss = -1;
     const a = arenaFor(i);
     const def = BOSSES[i];
-    const hp = Math.round(def.hp * this.scale());
+    // Tim's page: beat the Destruction Dozen and the Dark Wizard wears his mech suit, with 1.5x health.
+    const mech = def.kind === 'wizard' && this.save.dozen >= DOZEN_WAVES;
+    const hp = Math.round(def.hp * this.scale() * (mech ? 1.5 : 1));
     this.boss = {
       def, idx: i, x: a.x, p: a.p + 3.5, hp, maxHp: hp, flash: 0, act: 'idle', actT: 1.5, step: 0, ax: 0, ap: 0,
-      hidden: 0, summonT: 8, dropAt: hp - 12, beamA: 0, beamOn: false, fx: 0,
+      hidden: 0, summonT: 8, dropAt: hp - 12, beamA: 0, beamOn: false, fx: 0, mech,
     };
     this.sound('roar');
     this.shake = 0.6;
@@ -643,7 +814,7 @@ export class Game {
 
   // ---------- enemies ----------
   private spawnEnemies(dt: number) {
-    if (this.boss) return;
+    if (this.boss || this.onCloud) return;
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     const c = this.center();
@@ -807,7 +978,10 @@ export class Game {
       s.x += s.vx * dt;
       s.p += s.vp * dt;
       let dead = s.life <= 0;
-      if (!dead && s.kind !== 'dark' && s.kind !== 'bubble' && s.kind !== 'fire' && blocked(s.x, s.p, 0.05)) dead = true;
+      if (!dead && s.kind !== 'dark' && s.kind !== 'bubble' && s.kind !== 'fire' && !this.onCloud && blocked(s.x, s.p, 0.05)) {
+        dead = true;
+        if (s.hero) this.hitBoulder(Math.floor(s.x), Math.floor(s.p), 1);
+      }
       if (!dead && s.hero) {
         for (const e of this.enemies) {
           if (s.hits.has(e)) continue;
@@ -819,6 +993,14 @@ export class Game {
               dead = true;
               break;
             }
+          }
+        }
+        for (const m of [...this.dozen]) {
+          if (dead || s.hits.has(m)) continue;
+          if (Math.hypot(m.x - s.x, m.p - s.p) < 0.8 + s.r) {
+            s.hits.add(m);
+            this.hurtBrute(m, (s.kind === 'wave' ? 2 : 1) * (s.halves ?? 1));
+            if (!s.pierce) dead = true;
           }
         }
         const b = this.boss;
@@ -917,13 +1099,20 @@ export class Game {
       w.x += (hx - w.x) * Math.min(1, dt * 2);
       w.p += (hp - w.p) * Math.min(1, dt * 2);
       // Pick the nearest thing to blast.
-      let best: { x: number; p: number; e?: Enemy; b?: Boss } | null = null;
+      let best: { x: number; p: number; e?: Enemy; b?: Boss; m?: Brute } | null = null;
       let bd = 10;
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - w.x, e.p - w.p);
         if (d < bd) {
           bd = d;
           best = { x: e.x, p: e.p, e };
+        }
+      }
+      for (const m of this.dozen) {
+        const d = Math.hypot(m.x - w.x, m.p - w.p);
+        if (d < 12 && (!best || d < bd + 2)) {
+          bd = d;
+          best = { x: m.x, p: m.p, m };
         }
       }
       const b = this.boss;
@@ -937,9 +1126,11 @@ export class Game {
         w.tick += dt;
         if (w.tick > 0.1) {
           w.tick = 0;
-          const dmg = 1.3 * this.power();
+          const dmg = 1.3 * this.powerOf(owner);
           if (best.e) this.hurtEnemyQuiet(best.e, dmg);
           if (best.b) this.hurtBoss(best.b, dmg * 0.8, true);
+          // The wizard's beam takes about one heart every 1.5 seconds off a Dozen boss.
+          if (best.m) this.hurtBrute(best.m, 0.13 * this.powerOf(owner), true);
         }
       } else {
         w.tx = null;
@@ -970,8 +1161,16 @@ export class Game {
     const c = this.center();
     // Lost far behind (a checkpoint jump or a wall in the way): hop back next to the heroes.
     if (Math.hypot(bm.x - c.x, bm.p - c.p) > 14) {
-      bm.p = c.p - 1.2;
-      bm.x = roadX(bm.p);
+      // Right next to the heroes if there's room (detour paths, the cloud), otherwise back on the road.
+      const spots = [[0.6, -1.2], [-0.6, -1.2], [0.9, 0], [-0.9, 0], [0, 1]];
+      const s = spots.find(([ox, op]) => !blocked(c.x + ox, c.p + op, 0.26));
+      if (s) {
+        bm.x = c.x + s[0];
+        bm.p = c.p + s[1];
+      } else {
+        bm.p = c.p - 1.2;
+        bm.x = roadX(bm.p);
+      }
       this.puff(bm.x, bm.p, '#ffe9a0', 8);
     }
     bm.fighting = this.wizards.length > 0;
@@ -979,7 +1178,7 @@ export class Game {
     let tp = c.p - 1.8; // walk a little behind the heroes
     let near = 1.4;
     let speed = 4.6;
-    let target: { x: number; p: number; e?: Enemy; b?: Boss } | null = null;
+    let target: { x: number; p: number; e?: Enemy; b?: Boss; m?: Brute } | null = null;
     if (bm.fighting) {
       // Ultimate is on: run at the nearest monster close to the heroes and kick it with the magic sock.
       let bd = 9;
@@ -990,12 +1189,19 @@ export class Game {
           target = { x: e.x, p: e.p, e };
         }
       }
+      for (const m of this.dozen) {
+        const d = Math.hypot(m.x - c.x, m.p - c.p);
+        if (d < bd) {
+          bd = d;
+          target = { x: m.x, p: m.p, m };
+        }
+      }
       const b = this.boss;
       if (b && b.hidden <= 0 && Math.hypot(b.x - c.x, b.p - c.p) < 11 && (!target || Math.hypot(b.x - bm.x, b.p - bm.p) < bd + 2)) target = { x: b.x, p: b.p, b };
       if (target) {
         tx = target.x;
         tp = target.p;
-        near = (target.e ? target.e.def.size : target.b!.def.size) + 0.45;
+        near = (target.e ? target.e.def.size : target.m ? 0.8 : target.b!.def.size) + 0.45;
         speed = 6.5;
       }
     }
@@ -1019,6 +1225,7 @@ export class Game {
       const kx = d > 0.01 ? dx / d : 1;
       const kp = d > 0.01 ? dp / d : 0;
       if (target.e) this.hurtEnemy(target.e, dmg, kx, kp, 7);
+      else if (target.m) this.hurtBrute(target.m, this.power());
       else if (target.b) this.hurtBoss(target.b, dmg * 0.8);
       this.fx.push({ x: bm.x + kx * 0.5, p: bm.p + kp * 0.5, kind: 'spark', t: 0, dur: 0.25, color: '#ffd84a' });
       this.sound('bonk');
@@ -1070,7 +1277,6 @@ export class Game {
     b.flash = Math.max(0, b.flash - dt);
     b.actT -= dt;
     b.hidden = Math.max(0, b.hidden - dt);
-    this.teles = this.teles.filter((t) => (t.t += dt) < t.dur);
     const { pl, d } = this.nearestPlayer(b.x, b.p);
     if (!pl) return;
     const a = arenaFor(b.idx);
@@ -1311,8 +1517,10 @@ export class Game {
           const k = Math.floor((1.6 - b.actT) / 0.5);
           if (k > b.ap && k <= 3) {
             b.ap = k;
-            fan(3, 0.25, 4.2, 'dark', 1);
-            this.sound('dark');
+            // In the mech suit: a wider fan of rockets.
+            if (b.mech) fan(5, 0.22, 4.6, 'fire', 1, 0.24);
+            else fan(3, 0.25, 4.2, 'dark', 1);
+            this.sound(b.mech ? 'fire' : 'dark');
           }
           if (b.actT <= 0) {
             b.ap = 0;
@@ -1349,6 +1557,321 @@ export class Game {
         break;
       }
     }
+  }
+
+  // ---------- buffs on the ground ----------
+  buffReady(i: number) {
+    const t = this.buffTaken.get(i);
+    return t === undefined || this.time - t >= GROUND_BUFF_BACK;
+  }
+  private updateGroundBuffs() {
+    if (this.onCloud) return;
+    BUFF_SPOTS.forEach((b, i) => {
+      if (!this.buffReady(i)) return;
+      const pl = this.alive().find((h) => Math.hypot(h.x - b.x, h.p - b.p) < 0.7);
+      if (!pl) return;
+      this.buffTaken.set(i, this.time);
+      const def = GROUND_BUFFS[b.id];
+      if (b.id === 'zoom' || b.id === 'mighty' || b.id === 'rapid') pl.boost[b.id] = def.secs;
+      else if (b.id === 'bubble') pl.shield = true;
+      else if (b.id === 'magic') pl.mp = 30;
+      else if (b.id === 'apple') pl.hp = pl.maxHp;
+      this.text(pl.x, pl.p, `${def.icon} ${def.name}!`, def.color);
+      this.fx.push({ x: b.x, p: b.p, kind: 'ring', t: 0, dur: 0.5, color: def.color });
+      this.sound('powerup');
+      this.events.push({ e: 'buff', id: b.id, who: pl.hero });
+    });
+  }
+
+  // ---------- the secret blue button and the cloud plateau ----------
+  private updateBlue() {
+    const btn = this.onCloud ? CLOUD_DOWN : BLUE;
+    const close = (r: number) => this.players.some((pl) => !pl.down && Math.hypot(pl.x - btn.x, pl.p - btn.p) < r);
+    if (!close(1.8)) this.blueArmed = true;
+    if (this.blueArmed && close(0.7) && !this.boss && this.pendingBoss < 0) {
+      this.blueArmed = false;
+      this.fling = { t: 0, toCloud: !this.onCloud, moved: false };
+      this.wizards = [];
+      this.sound('click');
+      this.sound('fling');
+      this.puff(btn.x, btn.p, '#6ab8ff', 16);
+      this.fx.push({ x: btn.x, p: btn.p, kind: 'ring', t: 0, dur: 0.8, color: '#6ab8ff' });
+    }
+    // The treasure chest.
+    const ch = this.chest;
+    if (this.onCloud && ch && !ch.open && this.alive().some((pl) => Math.hypot(pl.x - CLOUD_CHEST.x, pl.p - CLOUD_CHEST.p) < 1.1)) this.openChest();
+  }
+
+  private updateFling(dt: number) {
+    const f = this.fling!;
+    f.t += dt;
+    const half = FLING_T / 2;
+    const k = f.t < half ? f.t / half : Math.max(0, (FLING_T - f.t) / half);
+    for (const pl of this.players) pl.air = k * k * 12;
+    if (!f.moved && f.t >= half) {
+      // At the top of the fling, everyone swaps places with the sky.
+      f.moved = true;
+      this.onCloud = f.toCloud;
+      const to = f.toCloud ? CLOUD_LAND : { x: BLUE.x, p: BLUE.p - 1.6 };
+      this.players.forEach((pl, i) => {
+        pl.x = to.x + (i === 0 ? -0.8 : 0.8);
+        pl.p = to.p;
+        if (pl.down) {
+          pl.down = false;
+          pl.hp = Math.ceil(pl.maxHp / 2);
+        }
+      });
+      this.buddy.x = to.x + 0.6;
+      this.buddy.p = to.p - 1.4;
+      this.enemies = [];
+      this.shots = [];
+      this.teles = [];
+      this.patches = [];
+      this.pickups = [];
+      this.dozen = [];
+      this.dozenNext = -1;
+      this.dozenWaiting = false;
+      this.chest = f.toCloud && this.save.dozen >= DOZEN_WAVES ? { open: CHEST_GEAR.every((g) => this.has(g.id)) } : null;
+      this.events.push({ e: 'snap' });
+    }
+    if (f.t >= FLING_T) {
+      this.fling = null;
+      for (const pl of this.players) {
+        pl.air = 0;
+        pl.inv = 1;
+      }
+      this.shake = 0.5;
+      this.sound('land');
+      this.puff(this.center().x, this.center().p, '#ffffff', 14);
+      if (this.onCloud) {
+        const first = this.save.dozen === 0;
+        if (this.save.dozen < DOZEN_WAVES) this.dozenWaiting = true;
+        this.events.push({ e: 'cloud', first });
+      } else this.events.push({ e: 'down-again' });
+    }
+  }
+
+  /** After the cloud cutscene: the Destruction Dozen come out, three at a time. */
+  startDozen() {
+    if (!this.onCloud || this.save.dozen >= DOZEN_WAVES) return;
+    this.dozenWaiting = false;
+    this.dozenNext = 1;
+  }
+
+  private spawnWave() {
+    const w = this.save.dozen;
+    const defs = DOZEN.slice(w * DOZEN_WAVE, (w + 1) * DOZEN_WAVE);
+    defs.forEach((def, i) => {
+      const a = Math.PI / 2 + (i - (defs.length - 1) / 2) * 0.9;
+      const hp = DOZEN_HEARTS * 2;
+      const x = CLOUD.x + Math.cos(a) * 6;
+      const p = CLOUD.p + Math.sin(a) * 6;
+      this.dozen.push({
+        def, idx: w * DOZEN_WAVE + i, x, p, hp, maxHp: hp, flash: 0, act: 'walk', actT: 1.5 + i * 0.8, step: i, ax: 0, ap: 0,
+        hx: x, hp0: p, tx: x, tp: p, shots: 0, t: Math.random() * 3, fx: 1,
+      });
+      this.puff(x, p, def.color2, 14);
+      this.fx.push({ x, p, kind: 'ring', t: 0, dur: 0.7, color: def.color2 });
+    });
+    this.sound('roar');
+    this.shake = 0.6;
+    this.events.push({ e: 'dozen-wave', wave: w });
+  }
+
+  private updateDozen(dt: number) {
+    if (!this.onCloud) return;
+    if (this.dozenNext >= 0) {
+      this.dozenNext -= dt;
+      if (this.dozenNext < 0) this.spawnWave();
+    }
+    const rest = () => 1.4 + Math.random() * 1.2 + this.dozen.length * 0.4;
+    for (const m of this.dozen) {
+      m.t += dt;
+      m.flash = Math.max(0, m.flash - dt);
+      m.actT -= dt;
+      const { pl, d } = this.nearestPlayer(m.x, m.p);
+      if (!pl) continue;
+      const dx = (pl.x - m.x) / (d || 1);
+      const dp = (pl.p - m.p) / (d || 1);
+      const toward = Math.atan2(dp, dx);
+      if (m.act !== 'charge') m.fx = dx + dp < 0 ? -1 : 1;
+      const next = (act: string, t: number) => {
+        m.act = act;
+        m.actT = t;
+      };
+      const ring = (n: number, speed: number, off: number) => {
+        for (let i = 0; i < n; i++) this.enemyShot(m.x, m.p, off + (i / n) * Math.PI * 2, speed, m.def.shot, 1, 0.22, 4);
+      };
+      if (d < 0.95 && m.act !== 'hop') this.hurtPlayer(pl, 1, m.x, m.p);
+      switch (m.act) {
+        case 'walk': {
+          if (d > 2.2) this.moveCircle(m, dx * m.def.speed * dt, dp * m.def.speed * dt, 0.5);
+          if (m.actT <= 0) {
+            const mv = m.def.moves[m.step++ % m.def.moves.length];
+            if (mv === 'charge') {
+              m.ax = dx;
+              m.ap = dp;
+              this.teles.push({ kind: 'line', x: m.x, p: m.p, r: 7, angle: toward, width: 1.3, t: 0, dur: 1 });
+              next('chargeWind', 1);
+            } else if (mv === 'slam') {
+              this.teles.push({ kind: 'circle', x: m.x, p: m.p, r: 2.4, angle: 0, width: 0, t: 0, dur: 1 });
+              next('slamWind', 1);
+            } else if (mv === 'fan') {
+              m.shots = 0;
+              next('fan', 1.2);
+            } else if (mv === 'ring') next('ringWind', 0.6);
+            else if (mv === 'hop') {
+              m.hx = m.x;
+              m.hp0 = m.p;
+              m.tx = pl.x;
+              m.tp = pl.p;
+              this.teles.push({ kind: 'circle', x: pl.x, p: pl.p, r: 1.7, angle: 0, width: 0, t: 0, dur: 1 });
+              next('hop', 1);
+            } else if (mv === 'summon') {
+              if (this.enemies.length < 4) {
+                for (let i = 0; i < 2; i++) this.addEnemy(m.def.shot === 'spore' ? ENEMIES.spore : ENEMIES.owl, m.x + (i ? 1.2 : -1.2), m.p - 0.8, true);
+              }
+              next('walk', rest());
+            } else {
+              m.ax = 0;
+              next('spiral', 2);
+            }
+          }
+          break;
+        }
+        case 'chargeWind':
+          if (m.actT <= 0) next('charge', 0.7);
+          break;
+        case 'charge':
+          this.moveCircle(m, m.ax * 8 * dt, m.ap * 8 * dt, 0.5);
+          if (m.actT <= 0) next('walk', rest());
+          break;
+        case 'slamWind':
+          if (m.actT <= 0) {
+            for (const h of this.players) if (Math.hypot(h.x - m.x, h.p - m.p) < 2.4) this.hurtPlayer(h, 2, m.x, m.p);
+            ring(8, 3.6, Math.random());
+            this.fx.push({ x: m.x, p: m.p, kind: 'ring', t: 0, dur: 0.5, color: m.def.color2 });
+            this.shake = Math.min(1, this.shake + 0.4);
+            this.sound('thud');
+            next('walk', rest());
+          }
+          break;
+        case 'fan': {
+          const k = Math.floor((1.2 - m.actT) / 0.4);
+          if (k > m.shots && k <= 2) {
+            m.shots = k;
+            for (let i = 0; i < 3; i++) this.enemyShot(m.x, m.p, toward + (i - 1) * 0.28, 4.2, m.def.shot, 1, 0.22, 4);
+            this.sound('throw');
+          }
+          if (m.actT <= 0) next('walk', rest());
+          break;
+        }
+        case 'ringWind':
+          if (m.actT <= 0) {
+            ring(10, 3.4, Math.random());
+            this.sound('dark');
+            next('walk', rest());
+          }
+          break;
+        case 'hop': {
+          const k = Math.min(1, 1 - m.actT);
+          const nx = m.hx + (m.tx - m.hx) * k;
+          const np = m.hp0 + (m.tp - m.hp0) * k;
+          if (!blocked(nx, np, 0.3)) {
+            m.x = nx;
+            m.p = np;
+          }
+          if (m.actT <= 0) {
+            for (const h of this.players) if (Math.hypot(h.x - m.x, h.p - m.p) < 1.7) this.hurtPlayer(h, 2, m.x, m.p);
+            ring(6, 3.2, Math.random());
+            this.shake = Math.min(1, this.shake + 0.4);
+            this.sound('thud');
+            next('walk', rest());
+          }
+          break;
+        }
+        case 'spiral':
+          m.ax += dt;
+          if (m.ax > 0.38) {
+            m.ax = 0;
+            ring(6, 2.8, this.time * 1.7 + m.idx);
+            this.sound('dark');
+          }
+          if (m.actT <= 0) next('walk', rest());
+          break;
+      }
+    }
+    // Don't stand in each other.
+    for (let i = 0; i < this.dozen.length; i++) {
+      for (let j = i + 1; j < this.dozen.length; j++) {
+        const a = this.dozen[i];
+        const b = this.dozen[j];
+        const dx = b.x - a.x;
+        const dp = b.p - a.p;
+        const d = Math.hypot(dx, dp);
+        if (d > 0.001 && d < 1.4) {
+          const push = (1.4 - d) / 2;
+          this.moveCircle(a, (-dx / d) * push, (-dp / d) * push, 0.5);
+          this.moveCircle(b, (dx / d) * push, (dp / d) * push, 0.5);
+        }
+      }
+    }
+  }
+
+  /** Takes half-hearts off a Destruction Dozen boss. */
+  hurtBrute(m: Brute, halves: number, quiet = false) {
+    if (m.hp <= 0) return;
+    m.hp -= halves;
+    m.flash = 0.1;
+    if (!quiet) {
+      const h = Math.round(halves * 5) / 10;
+      this.text(m.x, m.p, `-${h === 0.5 ? '½' : h} ♥`, '#ff9aa8');
+      this.sound('hit');
+      if (Math.random() < 0.15 * halves) this.drop(m.x, m.p, 'mp', 2);
+    }
+    if (m.hp <= 0) this.bruteDown(m);
+  }
+
+  private bruteDown(m: Brute) {
+    this.dozen = this.dozen.filter((o) => o !== m);
+    this.puff(m.x, m.p, m.def.color, 24);
+    this.puff(m.x, m.p, m.def.color2, 12);
+    this.shake = 0.8;
+    this.sound('win');
+    this.text(m.x, m.p, `${m.def.name} is beaten!`, '#ffe066');
+    for (let i = 0; i < 4; i++) this.drop(m.x, m.p, 'sparkle', 3);
+    for (let i = 0; i < 2; i++) this.drop(m.x, m.p, 'mp', 2);
+    this.drop(m.x, m.p, 'heart', 2);
+    if (this.dozen.length) return;
+    // Wave cleared.
+    for (const e of this.enemies) if (e.minion) this.puff(e.x, e.p, e.def.color, 6);
+    this.enemies = this.enemies.filter((e) => !e.minion);
+    this.shots = this.shots.filter((s) => s.hero);
+    this.teles = [];
+    this.save.dozen++;
+    if (this.save.dozen >= DOZEN_WAVES) this.events.push({ e: 'dozen-won' });
+    else {
+      this.dozenNext = 3.5;
+      this.events.push({ e: 'toast', text: `Wave ${this.save.dozen} of ${DOZEN_WAVES} beaten! ${DOZEN.length - this.save.dozen * DOZEN_WAVE} of the Destruction Dozen left...` });
+    }
+  }
+
+  /** After the mech cutscene: the Dark Wizard left a treasure chest behind. */
+  spawnChest() {
+    if (!this.onCloud) return;
+    this.chest = { open: CHEST_GEAR.every((g) => this.has(g.id)) };
+    this.puff(CLOUD_CHEST.x, CLOUD_CHEST.p, '#ffe066', 20);
+    this.fx.push({ x: CLOUD_CHEST.x, p: CLOUD_CHEST.p, kind: 'ring', t: 0, dur: 0.8, color: '#ffe066' });
+    this.sound('fanfare');
+  }
+
+  private openChest() {
+    this.chest!.open = true;
+    for (const g of CHEST_GEAR) if (!this.has(g.id)) this.save.gear.push(g.id);
+    this.puff(CLOUD_CHEST.x, CLOUD_CHEST.p, '#ffe066', 24);
+    this.fx.push({ x: CLOUD_CHEST.x, p: CLOUD_CHEST.p, kind: 'ring', t: 0, dur: 0.8, color: '#ffe066' });
+    this.sound('chest');
+    this.events.push({ e: 'chest' });
   }
 
   // ---------- secret buttons ----------

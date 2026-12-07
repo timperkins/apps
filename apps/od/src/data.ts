@@ -67,3 +67,21 @@ export const STOLE_LINES = ['Mine now!', 'Thanks for the cash!', 'Hehe, got it!'
 export const TOWN_ROBBED_LINES = ['Hey! Thief!', 'My wallet!', 'Help! Stop them!', 'Officer, help!'];
 export const LIKED_LINES = ['Hey, it is you!', 'Thanks for keeping us safe!', 'You are the best!', 'Our hero!'];
 export const COP_NICE_LINES = ['Keep it up, rookie!', 'Not bad. Keep going!', 'Nice work out there!'];
+
+// ---------- Tim's 4th page: hacks, army raids, stealer bases ----------
+export type ArmyWeapon = 'net' | 'laser' | 'grenade' | 'flame';
+export const ARMY_WEAPONS: { id: ArmyWeapon; name: string; desc: string }[] = [
+  { id: 'net', name: 'Net blaster', desc: 'Nets catch stealers and send them to jail.' },
+  { id: 'laser', name: 'Laser blaster', desc: 'Fast zaps. Good against towers too.' },
+  { id: 'grenade', name: 'Grenades', desc: 'Lob them. BOOM! Breaks huts and towers.' },
+  { id: 'flame', name: 'Flamethrower', desc: 'Short range, lots of fire.' },
+];
+export const CALL_COOLDOWN = 20; // seconds between calls for backup (S)
+export const HELP_FOR_BOOST = 5; // help points in one cop level to get stronger with them
+export const BOOST_HP = 20; // more health per boost
+export const BOOST_DMG = 5; // harder punches per boost
+export const MAX_BOOST = 10;
+export const STEALER_CHANCE = 0.26; // "more stealers": was 0.14
+export const BASE_STEALERS = 4; // stealers hanging around each base
+export const SCARED_LINES = ['Run!', 'A bad guy!', 'Hide!', 'Eek!', 'Get inside!'];
+export const ALLY_LINES = ['Backup is here!', 'We got you!', 'Raid time!', 'Move in!', 'Go go go!'];

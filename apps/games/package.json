@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "escape-check": "esbuild scripts/escape-levels.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.escape.mjs && node node_modules/.escape.mjs",
     "netsim": "esbuild scripts/netsim.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.netsim.mjs && node node_modules/.netsim.mjs",
     "updates": "node scripts/updates.mjs"
   },

@@ -1,7 +1,10 @@
 // Booty Man drawing: an isometric canvas view of the valley, the heroes, the Booty Man, enemies, bosses and the HUD.
-import { ARENA_OFF, BIOME_COLORS, BOSSES, GOAL, HERO_NAME, PLACES, SECRETS, placeIndexAt, type EnemyDef, type Hero, type Speaker } from './data';
-import type { Boss, Buddy, Enemy, Game, Player, Shot, Wizard } from './game';
-import { ARENA_R, arenaFor, hash, secretSpot, tileAt, type Deco } from './world';
+import {
+  ARENA_OFF, BIOME_COLORS, BOSSES, DOZEN, DOZEN_HEARTS, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SECRETS, placeIndexAt,
+  type DozenDef, type EnemyDef, type Hero, type Speaker,
+} from './data';
+import { DOZEN_WAVES, FLING_T, type Boss, type Brute, type Buddy, type Enemy, type Game, type Player, type Shot, type Wizard } from './game';
+import { ARENA_R, BLUE, BUFF_SPOTS, CLOUD, CLOUD_CHEST, CLOUD_DOWN, arenaFor, brokenBoulders, hash, secretSpot, tileAt, tileKey, type Deco } from './world';
 
 const TW = 64;
 const TH = 32;
@@ -115,6 +118,8 @@ export interface HeroLook {
   flash: boolean;
   down: boolean;
   wandTip: string;
+  /** The chest weapons (Owen's scythes, Remy's sword) instead of the wand. */
+  weapon?: 'scythes' | 'sword' | null;
 }
 
 /** Draws Owen or Remy with their feet at (0,0) in the current transform, 1 unit = 1 px at zoom 1. */
@@ -223,12 +228,78 @@ export function drawHero(c: Ctx, hero: Hero, l: HeroLook) {
   }
   c.scale(1, tall);
   const ang = Math.atan2(l.sdy, l.sdx);
-  const swingA = l.atk > 0 ? Math.sin((1 - l.atk / 0.22) * Math.PI) * 1.4 - 0.7 : 0;
+  const swingA = l.atk > 0
+    ? l.weapon === 'scythes' ? (1 - l.atk / 0.3) * Math.PI * 2 : l.weapon === 'sword' ? (1 - l.atk / 0.3) * 2.2 - 1.1 : Math.sin((1 - l.atk / 0.22) * Math.PI) * 1.4 - 0.7
+    : 0;
   const shoulderX = 6 * flip;
   c.translate(shoulderX, -24);
   c.rotate(ang + swingA);
   c.fillStyle = skin;
   c.fillRect(0, -1.8, 8, 3.6);
+  if (l.weapon === 'sword') {
+    // Remy's magical sword: a long glowing blade with a gold guard.
+    c.fillStyle = '#ffd23f';
+    c.fillRect(7, -5, 3, 10);
+    c.fillStyle = '#5a3a1a';
+    c.fillRect(3, -1.5, 4, 3);
+    c.beginPath();
+    c.moveTo(10, -2.6);
+    c.lineTo(32, -1.4);
+    c.lineTo(36, 0);
+    c.lineTo(32, 1.4);
+    c.lineTo(10, 2.6);
+    c.closePath();
+    c.fillStyle = '#dff6ff';
+    c.fill();
+    c.fillStyle = 'rgba(120,220,255,.55)';
+    c.fillRect(11, -0.7, 21, 1.4);
+    if (l.atk > 0) {
+      c.strokeStyle = 'rgba(150,235,255,.75)';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(0, 0, 34, -1.1, 1.1);
+      c.stroke();
+    }
+    c.restore();
+    c.restore();
+    return;
+  }
+  if (l.weapon === 'scythes') {
+    // Owen's magical scythes: a handle with a glowing moon blade (and a second one when he spins).
+    const scythe = (rot: number) => {
+      c.save();
+      c.rotate(rot);
+      c.strokeStyle = '#3a2a4a';
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.moveTo(6, 0);
+      c.lineTo(24, 0);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(24, 0);
+      c.quadraticCurveTo(26, -14, 12, -16);
+      c.quadraticCurveTo(20, -9, 21, 0);
+      c.closePath();
+      c.fillStyle = '#bff4ff';
+      c.fill();
+      c.strokeStyle = 'rgba(120,230,255,.8)';
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+    };
+    scythe(0);
+    if (l.atk > 0) {
+      scythe(Math.PI);
+      c.strokeStyle = 'rgba(160,240,255,.7)';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(0, 0, 26, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.restore();
+    c.restore();
+    return;
+  }
   c.strokeStyle = '#7a4a22';
   c.lineWidth = 2.4;
   c.beginPath();
@@ -720,6 +791,71 @@ export function drawBoss(c: Ctx, kind: string, t: number, flash: boolean, flip: 
     c.fill();
     eye(18, -59, 3.5, '#ffe066');
     if (act === 'breathWind') star(c, 34, -52, 4 + Math.sin(t * 30) * 2, '#ffd23f');
+  } else if (kind === 'mech') {
+    // The Dark Mech: the Dark Wizard in a big purple metal suit with rocket boots, cannon arms and a glass dome.
+    const bob = Math.sin(t * 3) * 2;
+    c.translate(0, -10 + bob);
+    for (const s of [-1, 1]) {
+      // Rocket flames.
+      const fl = 10 + Math.sin(t * 40 + s) * 4;
+      c.fillStyle = '#ffb03a';
+      c.beginPath();
+      c.moveTo(s * 14 - 6, 4);
+      c.lineTo(s * 14, 4 + fl);
+      c.lineTo(s * 14 + 6, 4);
+      c.fill();
+      c.fillStyle = '#fff2a0';
+      c.beginPath();
+      c.moveTo(s * 14 - 3, 4);
+      c.lineTo(s * 14, 4 + fl * 0.6);
+      c.lineTo(s * 14 + 3, 4);
+      c.fill();
+      // Legs and boots.
+      c.fillStyle = white('#4a4060');
+      c.fillRect(s * 14 - 6, -26, 12, 26);
+      rrect(c, s * 14 - 9, -6, 18, 10, 3);
+      c.fillStyle = white('#2a2438');
+      c.fill();
+      // Cannon arms.
+      rrect(c, s * 30 - 7, -64, 14, 34, 5);
+      c.fillStyle = white('#5a4a7a');
+      c.fill();
+      ellipse(c, s * 30, -28, 7, 4, '#1a1428');
+      ellipse(c, s * 30, -28, 3.5, 2, act === 'volley' ? '#ff7a1a' : '#c27aff');
+    }
+    // Body.
+    rrect(c, -24, -70, 48, 46, 10);
+    c.fillStyle = white('#6a4aa8');
+    c.fill();
+    rrect(c, -16, -62, 32, 22, 6);
+    c.fillStyle = white('#3a2468');
+    c.fill();
+    star(c, 0, -51, 7, '#c27aff');
+    c.fillStyle = white('#8a7ab0');
+    for (const x of [-20, 16]) c.fillRect(x, -68, 4, 4);
+    // Glass dome with the wizard inside.
+    ellipse(c, 0, -84, 18, 17, 'rgba(180,220,255,.35)');
+    ellipse(c, 0, -82, 8, 8, white('#e8c0a0'));
+    c.beginPath();
+    c.moveTo(-8, -80);
+    c.quadraticCurveTo(0, -66, 8, -80);
+    c.fillStyle = white('#cfcfd8');
+    c.fill();
+    eye(-3, -84, 1.9, '#ff3a5a', '#2a0010');
+    eye(3, -84, 1.9, '#ff3a5a', '#2a0010');
+    c.beginPath();
+    c.moveTo(-11, -87);
+    c.lineTo(11, -87);
+    c.lineTo(3, -101);
+    c.lineTo(-4, -95);
+    c.closePath();
+    c.fillStyle = white('#2a1650');
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.7)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, -84, 18, Math.PI * 1.1, Math.PI * 1.45);
+    c.stroke();
   } else if (kind === 'wizard') {
     const bob = Math.sin(t * 2) * 3;
     c.translate(0, -8 + bob);
@@ -796,6 +932,187 @@ export function drawBoss(c: Ctx, kind: string, t: number, flash: boolean, flip: 
   c.restore();
 }
 
+// ---------- the Destruction Dozen ----------
+/** One of the Destruction Dozen, feet at (0,0), about 70 px tall at zoom 1. */
+export function drawBrute(c: Ctx, def: DozenDef, t: number, flash: boolean, flip: number, act: string) {
+  const col = flash ? '#ffffff' : def.color;
+  const col2 = flash ? '#ffffff' : def.color2;
+  const dark = flash ? '#ffffff' : shade(def.color, -40);
+  ellipse(c, 0, 0, 26, 10, 'rgba(0,0,0,.28)');
+  c.save();
+  c.scale(flip, 1);
+  const wind = act.endsWith('Wind') ? Math.sin(t * 40) * 1.5 : 0;
+  c.translate(wind, 0);
+  const eyes = (x: number, y: number, gap: number, r: number) => {
+    ellipse(c, x - gap, y, r, r * 0.8, '#fff');
+    ellipse(c, x + gap, y, r, r * 0.8, '#fff');
+    ellipse(c, x - gap + r * 0.3, y + r * 0.1, r * 0.5, r * 0.5, '#1a1020');
+    ellipse(c, x + gap + r * 0.3, y + r * 0.1, r * 0.5, r * 0.5, '#1a1020');
+    c.strokeStyle = '#1a1020';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(x - gap - r, y - r - 1);
+    c.lineTo(x - gap + r, y - r + 2);
+    c.moveTo(x + gap + r, y - r - 1);
+    c.lineTo(x + gap - r, y - r + 2);
+    c.stroke();
+  };
+  const bob = Math.sin(t * 4) * 1.5;
+  switch (def.look) {
+    case 'brute': {
+      c.fillStyle = dark;
+      c.fillRect(-16, -18, 11, 18);
+      c.fillRect(5, -18, 11, 18);
+      ellipse(c, 0, -36 + bob, 26, 24, col);
+      ellipse(c, 2, -30 + bob, 15, 14, col2);
+      ellipse(c, -26, -26 + bob, 10, 10, dark);
+      ellipse(c, 26, -26 + bob, 10, 10, dark);
+      ellipse(c, 6, -58 + bob, 13, 11, col);
+      eyes(9, -60 + bob, 5, 3.2);
+      c.fillStyle = col2;
+      c.beginPath();
+      c.moveTo(-4, -64 + bob); c.lineTo(-10, -78 + bob); c.lineTo(0, -68 + bob);
+      c.moveTo(14, -66 + bob); c.lineTo(20, -80 + bob); c.lineTo(18, -64 + bob);
+      c.fill();
+      c.fillStyle = '#fff';
+      c.fillRect(3, -52 + bob, 3, 3);
+      c.fillRect(10, -52 + bob, 3, 3);
+      break;
+    }
+    case 'knight': {
+      c.fillStyle = dark;
+      c.fillRect(-11, -20, 8, 20);
+      c.fillRect(3, -20, 8, 20);
+      rrect(c, -16, -50 + bob, 32, 32, 6);
+      c.fillStyle = col;
+      c.fill();
+      c.fillStyle = col2;
+      c.fillRect(-16, -32 + bob, 32, 4);
+      rrect(c, -12, -72 + bob, 24, 24, 8);
+      c.fillStyle = col;
+      c.fill();
+      c.fillStyle = '#1a1020';
+      c.fillRect(-8, -63 + bob, 18, 5);
+      c.fillStyle = col2;
+      c.fillRect(-6, -62 + bob, 5, 3);
+      c.fillRect(3, -62 + bob, 5, 3);
+      c.beginPath();
+      c.moveTo(-2, -72 + bob); c.quadraticCurveTo(-14, -90 + bob, -18, -80 + bob); c.quadraticCurveTo(-10, -82 + bob, -2, -70 + bob);
+      c.fill();
+      // A big sword.
+      c.fillStyle = '#5a3a1a';
+      c.fillRect(18, -40 + bob, 4, 10);
+      c.fillStyle = col2;
+      c.fillRect(14, -42 + bob, 12, 3);
+      c.fillStyle = '#e8eef8';
+      c.fillRect(18.5, -78 + bob, 3, 36);
+      break;
+    }
+    case 'robot': {
+      c.fillStyle = dark;
+      c.fillRect(-14, -16, 9, 16);
+      c.fillRect(5, -16, 9, 16);
+      rrect(c, -20, -52 + bob, 40, 38, 5);
+      c.fillStyle = col;
+      c.fill();
+      rrect(c, -12, -44 + bob, 24, 16, 3);
+      c.fillStyle = '#1a2030';
+      c.fill();
+      for (let i = 0; i < 4; i++) {
+        c.fillStyle = Math.floor(t * 6 + i) % 4 === 0 ? col2 : '#3a5a7a';
+        c.fillRect(-9 + i * 5, -38 + bob, 4, 4);
+      }
+      rrect(c, -14, -74 + bob, 28, 22, 4);
+      c.fillStyle = col;
+      c.fill();
+      c.fillStyle = '#1a2030';
+      c.fillRect(-10, -68 + bob, 20, 9);
+      c.fillStyle = col2;
+      c.fillRect(-7, -66 + bob, 5, 5);
+      c.fillRect(3, -66 + bob, 5, 5);
+      c.strokeStyle = dark;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(0, -74 + bob);
+      c.lineTo(0, -86 + bob);
+      c.stroke();
+      ellipse(c, 0, -88 + bob, 4, 4, col2);
+      rrect(c, -30, -50 + bob, 10, 26, 4);
+      c.fillStyle = dark;
+      c.fill();
+      rrect(c, 20, -50 + bob, 10, 26, 4);
+      c.fill();
+      break;
+    }
+    case 'beast': {
+      c.fillStyle = dark;
+      for (const x of [-22, -10, 6, 18]) c.fillRect(x, -14, 7, 14);
+      ellipse(c, 0, -26 + bob, 30, 17, col);
+      c.fillStyle = col2;
+      for (let i = 0; i < 6; i++) {
+        const x = -22 + i * 8;
+        c.beginPath();
+        c.moveTo(x - 4, -38 + bob);
+        c.lineTo(x, -52 + bob - (i % 2) * 4);
+        c.lineTo(x + 4, -38 + bob);
+        c.fill();
+      }
+      ellipse(c, 26, -32 + bob, 14, 12, col);
+      eyes(28, -36 + bob, 4.5, 2.8);
+      c.fillStyle = '#fff';
+      c.beginPath();
+      c.moveTo(30, -24 + bob); c.lineTo(32, -18 + bob); c.lineTo(34, -24 + bob);
+      c.moveTo(22, -24 + bob); c.lineTo(24, -18 + bob); c.lineTo(26, -24 + bob);
+      c.fill();
+      break;
+    }
+    case 'ghost': {
+      const fl = Math.sin(t * 2.5) * 4 - 10;
+      c.translate(0, fl);
+      c.beginPath();
+      c.moveTo(-24, -10);
+      c.quadraticCurveTo(-28, -70, 0, -76);
+      c.quadraticCurveTo(28, -70, 24, -10);
+      for (let i = 0; i < 4; i++) {
+        const x = 24 - i * 12;
+        c.quadraticCurveTo(x - 3, -2 + Math.sin(t * 6 + i) * 3, x - 12, -10);
+      }
+      c.closePath();
+      c.fillStyle = col;
+      c.fill();
+      ellipse(c, 0, -40, 16, 20, 'rgba(255,255,255,.12)');
+      ellipse(c, -7, -50, 5, 6, col2);
+      ellipse(c, 8, -50, 5, 6, col2);
+      ellipse(c, 0, -34, 6, 4, '#1a1020');
+      // A little crown.
+      c.fillStyle = '#ffd23f';
+      c.beginPath();
+      c.moveTo(-10, -72); c.lineTo(-10, -84); c.lineTo(-5, -78); c.lineTo(0, -88); c.lineTo(5, -78); c.lineTo(10, -84); c.lineTo(10, -72);
+      c.fill();
+      break;
+    }
+    case 'bomb': {
+      c.fillStyle = '#1a1a24';
+      c.fillRect(-12, -10, 8, 10);
+      c.fillRect(4, -10, 8, 10);
+      ellipse(c, 0, -32 + bob, 24, 24, col);
+      ellipse(c, -8, -42 + bob, 7, 6, 'rgba(255,255,255,.25)');
+      eyes(4, -34 + bob, 6, 3.5);
+      c.fillStyle = '#8a8a9a';
+      c.fillRect(-5, -60 + bob, 10, 6);
+      c.strokeStyle = '#c8a070';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(0, -60 + bob);
+      c.quadraticCurveTo(8, -70 + bob, 4, -76 + bob);
+      c.stroke();
+      star(c, 4, -78 + bob, 5 + Math.sin(t * 30) * 2, col2);
+      break;
+    }
+  }
+  c.restore();
+}
+
 function drawWizardPixels(c: Ctx, w: Wizard, px: number, rank: number[]) {
   const total = WIZ_PIXELS.length;
   const gone = w.t > w.solid ? Math.floor(((w.t - w.solid) / w.fade) * total) : 0;
@@ -815,6 +1132,26 @@ function drawDeco(c: Ctx, d: Deco, z: number, h: number, t: number) {
   c.scale(z, z);
   const v = 0.85 + h * 0.3;
   switch (d) {
+    case 'boulder': {
+      // A cracked boulder: bonk it to make a shortcut.
+      ellipse(c, 0, 2, 30, 12, 'rgba(0,0,0,.25)');
+      ellipse(c, 0, -12, 28, 20, '#9a8e7e');
+      ellipse(c, -6, -18, 18, 12, '#b2a694');
+      ellipse(c, 8, -8, 10, 7, '#867a6a');
+      c.strokeStyle = '#3a3028';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-4, -30);
+      c.lineTo(2, -20);
+      c.lineTo(-3, -12);
+      c.lineTo(4, -2);
+      c.moveTo(2, -20);
+      c.lineTo(12, -16);
+      c.moveTo(-3, -12);
+      c.lineTo(-14, -8);
+      c.stroke();
+      break;
+    }
     case 'tree': {
       ellipse(c, 0, 0, 16, 7, 'rgba(0,0,0,.2)');
       c.fillStyle = '#7a4e2a';
@@ -1122,10 +1459,22 @@ export class Renderer {
     const z = v.z;
     const t = g.time;
     const front = Math.max(0, Math.min(g.maxP, g.center().p));
-    const biome = PLACES[placeIndexAt(front)].biome;
+    const biome = g.onCloud ? 'cloud' : PLACES[placeIndexAt(front)].biome;
     c.save();
     c.fillStyle = BIOME_COLORS[biome].sky;
     c.fillRect(0, 0, v.w, v.h);
+    if (g.onCloud) {
+      // Puffy clouds drifting by far below the plateau.
+      for (let i = 0; i < 9; i++) {
+        const cx = ((i * 211 + t * (12 + i * 3)) % (v.w + 300)) - 150;
+        const cy = ((i * 137) % v.h) + 20;
+        c.globalAlpha = 0.55;
+        ellipse(c, cx, cy, 70 * z, 22 * z, '#ffffff');
+        ellipse(c, cx + 40 * z, cy - 10 * z, 40 * z, 20 * z, '#ffffff');
+        ellipse(c, cx - 35 * z, cy - 6 * z, 35 * z, 16 * z, '#ffffff');
+        c.globalAlpha = 1;
+      }
+    }
     if (g.shake > 0) c.translate((Math.random() - 0.5) * g.shake * 10, (Math.random() - 0.5) * g.shake * 10);
 
     // Tiles on screen.
@@ -1157,6 +1506,29 @@ export class Renderer {
         if (sx < -hw * 2 || sx > v.w + hw * 2 || sy < -hh * 2 - 40 || sy > v.h + hh * 2 + wallH + 200) continue;
         const tile = tileAt(tx, tp);
         const col = BIOME_COLORS[tile.biome];
+        if (tile.void) continue;
+        if (tile.biome === 'cloud') {
+          // The plateau's puffy underside where it meets the sky.
+          const dn = 26 * z;
+          if (tileAt(tx, tp - 1).void) {
+            c.beginPath();
+            c.moveTo(sx - hw, sy);
+            c.lineTo(sx, sy + hh);
+            c.quadraticCurveTo(sx - hw * 0.4, sy + hh + dn * 1.3, sx - hw, sy + dn * 0.6);
+            c.closePath();
+            c.fillStyle = col.wallSide;
+            c.fill();
+          }
+          if (tileAt(tx + 1, tp).void) {
+            c.beginPath();
+            c.moveTo(sx, sy + hh);
+            c.lineTo(sx + hw, sy);
+            c.quadraticCurveTo(sx + hw, sy + dn, sx + hw * 0.4, sy + hh + dn * 1.2);
+            c.closePath();
+            c.fillStyle = col.wallSide2;
+            c.fill();
+          }
+        }
         if (tile.wall) {
           const faceL = !tileAt(tx, tp - 1).wall;
           const faceR = !tileAt(tx + 1, tp).wall;
@@ -1196,7 +1568,7 @@ export class Renderer {
         diamond(sx, sy, 0);
         c.fillStyle = tile.road ? (tile.alt ? col.road : shade(col.road, -5)) : tile.alt ? col.a : col.b;
         c.fill();
-        if (tile.deco) {
+        if (tile.deco && !(tile.deco === 'boulder' && brokenBoulders.has(tileKey(tx, tp)))) {
           const d = tile.deco;
           const h = hash(tx, tp, 4);
           const flat = d === 'flower' || d === 'grass' || d === 'bones' || d === 'lava';
@@ -1221,6 +1593,47 @@ export class Renderer {
       ellipse(c, sx, sy, 16 * z, 8 * z, '#8d8a86');
       ellipse(c, sx, sy - (done ? 0 : 3 * z), 9 * z, 4.5 * z, done ? '#5ee08a' : '#e8403a');
       if (!done && (t * 0.7 + i * 0.3) % 2 < 0.25) star(c, sx + 8 * z, sy - 12 * z, 5 * z, '#fffbe0');
+    }
+    // Buffs lying on the ground.
+    if (!g.onCloud) {
+      BUFF_SPOTS.forEach((b, i) => {
+        if (!g.buffReady(i)) return;
+        const { sx, sy } = this.toScreen(b.x, b.p);
+        if (sx < -50 || sx > v.w + 50 || sy < -80 || sy > v.h + 50) return;
+        const def = GROUND_BUFFS[b.id];
+        const bob = Math.sin(t * 3 + i) * 3 * z;
+        ellipse(c, sx, sy, 11 * z, 5 * z, 'rgba(0,0,0,.2)');
+        const glow = c.createRadialGradient(sx, sy - 16 * z + bob, 0, sx, sy - 16 * z + bob, 20 * z);
+        glow.addColorStop(0, def.color);
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        c.globalAlpha = 0.55;
+        c.fillStyle = glow;
+        c.fillRect(sx - 20 * z, sy - 36 * z + bob, 40 * z, 40 * z);
+        c.globalAlpha = 1;
+        ellipse(c, sx, sy - 16 * z + bob, 10 * z, 10 * z, 'rgba(255,255,255,.85)');
+        c.font = `${Math.round(14 * z)}px serif`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(def.icon, sx, sy - 15 * z + bob);
+        c.textBaseline = 'alphabetic';
+      });
+    }
+    // The secret blue button (and the one on the cloud that takes you back down).
+    {
+      const bb = g.onCloud ? CLOUD_DOWN : BLUE;
+      const { sx, sy } = this.toScreen(bb.x, bb.p);
+      if (sx > -60 && sx < v.w + 60 && sy > -60 && sy < v.h + 60) {
+        ellipse(c, sx, sy, 20 * z, 10 * z, '#6a7a90');
+        ellipse(c, sx, sy - 4 * z, 12 * z, 6 * z, '#2a7aff');
+        ellipse(c, sx - 3 * z, sy - 6 * z, 4 * z, 2 * z, '#bfe0ff');
+        if ((t * 0.8) % 2 < 0.3) star(c, sx + 10 * z, sy - 14 * z, 6 * z, '#dff0ff');
+        if (g.onCloud) {
+          c.font = `900 ${Math.round(12 * z)}px ui-rounded, system-ui, sans-serif`;
+          c.textAlign = 'center';
+          c.fillStyle = '#2a4a8a';
+          c.fillText('⬇ back down', sx, sy + 20 * z);
+        }
+      }
     }
     // Boss arena ring.
     const arenaIdx = g.boss ? g.boss.idx : g.pendingBoss;
@@ -1249,8 +1662,31 @@ export class Renderer {
       const b = g.boss;
       items.push({ d: b.x - b.p, f: () => this.drawBossAt(b, t) });
     }
+    for (const m of g.dozen) items.push({ d: m.x - m.p, f: () => this.drawBruteAt(m, t) });
+    if (g.onCloud && g.mechShow) {
+      const ms = g.mechShow;
+      items.push({
+        d: CLOUD.x - (CLOUD.p + 4),
+        f: () => {
+          const { sx, sy } = this.toScreen(CLOUD.x, CLOUD.p + 4);
+          const up = ms.fly >= 0 ? ms.fly * ms.fly * 260 * z : 0;
+          c.save();
+          c.translate(sx, sy);
+          if (up < 200 * z) ellipse(c, 0, 0, 30 * z, 11 * z, 'rgba(0,0,0,.25)');
+          c.translate(0, -up);
+          c.scale(z * 1.15, z * 1.15);
+          if (ms.t < 0.4) c.globalAlpha = ms.t / 0.4;
+          drawBoss(c, ms.suit ? 'mech' : 'wizard', ms.t, false, 1, ms.fly >= 0 ? 'volley' : '');
+          c.restore();
+        },
+      });
+    }
+    if (g.onCloud && g.chest) {
+      const ch = g.chest;
+      items.push({ d: CLOUD_CHEST.x - CLOUD_CHEST.p, f: () => this.drawChest(ch.open, t) });
+    }
     for (const pl of g.players) items.push({ d: pl.x - pl.p, f: () => this.drawPlayer(g, pl, t) });
-    items.push({ d: g.buddy.x - g.buddy.p, f: () => this.drawBuddy(g.buddy, t) });
+    items.push({ d: g.buddy.x - g.buddy.p, f: () => this.drawBuddy(g.buddy, t, g.players[0]?.air ?? 0) });
     for (const w of g.wizards) items.push({ d: w.x - w.p, f: () => this.drawWizard(w, t) });
     for (const it of g.pickups) {
       items.push({
@@ -1329,6 +1765,14 @@ export class Renderer {
       }
     }
     c.restore();
+    // The blue button's whoosh: everything goes white at the top of the fling.
+    if (g.fling) {
+      const k = Math.max(0, 1 - Math.abs(g.fling.t - FLING_T / 2) / 0.35);
+      if (k > 0) {
+        c.fillStyle = `rgba(255,255,255,${k})`;
+        c.fillRect(0, 0, v.w, v.h);
+      }
+    }
     this.drawHud(g, hud);
   }
 
@@ -1412,7 +1856,74 @@ export class Renderer {
     const z = this.view.z * (0.9 + b.def.size * 0.2);
     c.scale(z, z);
     if (b.hidden > 0) c.globalAlpha = 0.25;
-    drawBoss(c, b.def.kind, t, b.flash > 0, b.fx < 0 ? -1 : 1, b.act);
+    drawBoss(c, b.mech ? 'mech' : b.def.kind, t, b.flash > 0, b.fx < 0 ? -1 : 1, b.act);
+    c.restore();
+  }
+
+  private drawBruteAt(m: Brute, t: number) {
+    const c = this.c;
+    const z = this.view.z;
+    const { sx, sy } = this.toScreen(m.x, m.p);
+    // Hopping: up in the air in the middle of the jump.
+    const hop = m.act === 'hop' ? Math.sin(Math.min(1, 1 - m.actT) * Math.PI) * 60 * z : 0;
+    c.save();
+    c.translate(sx, sy);
+    if (hop) ellipse(c, 0, 0, 22 * z, 8 * z, 'rgba(0,0,0,.2)');
+    c.translate(0, -hop);
+    c.scale(z * 1.1, z * 1.1);
+    drawBrute(c, m.def, m.t, m.flash > 0, m.fx, m.act);
+    // Ten hearts over its head.
+    const n = DOZEN_HEARTS;
+    for (let k = 0; k < n; k++) heart(c, -((n - 1) * 7) / 2 + k * 7, -100, 3.2, Math.max(0, Math.min(1, (m.hp - k * 2) / 2)));
+    c.font = '900 10px ui-rounded, system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.lineWidth = 3;
+    c.strokeStyle = 'rgba(0,0,0,.6)';
+    c.strokeText(m.def.name, 0, -108);
+    c.fillStyle = '#ffe0e0';
+    c.fillText(m.def.name, 0, -108);
+    c.restore();
+  }
+
+  private drawChest(open: boolean, t: number) {
+    const c = this.c;
+    const z = this.view.z;
+    const { sx, sy } = this.toScreen(CLOUD_CHEST.x, CLOUD_CHEST.p);
+    c.save();
+    c.translate(sx, sy);
+    c.scale(z * 1.2, z * 1.2);
+    ellipse(c, 0, 0, 22, 8, 'rgba(0,0,0,.25)');
+    if (!open) {
+      const g = c.createRadialGradient(0, -14, 0, 0, -14, 40);
+      g.addColorStop(0, `rgba(255,226,90,${0.35 + Math.sin(t * 4) * 0.15})`);
+      g.addColorStop(1, 'rgba(255,226,90,0)');
+      c.fillStyle = g;
+      c.fillRect(-40, -54, 80, 80);
+    }
+    rrect(c, -18, -22, 36, 22, 3);
+    c.fillStyle = '#8a4a1a';
+    c.fill();
+    c.fillStyle = '#ffd23f';
+    c.fillRect(-18, -14, 36, 3);
+    c.fillRect(-3, -18, 6, 8);
+    if (open) {
+      // Lid flipped back, and the treasure's glow.
+      rrect(c, -18, -38, 36, 12, 4);
+      c.fillStyle = '#a85a22';
+      c.fill();
+      c.fillStyle = 'rgba(255,240,170,.8)';
+      c.fillRect(-15, -24, 30, 4);
+    } else {
+      c.beginPath();
+      c.moveTo(-18, -22);
+      c.quadraticCurveTo(0, -38, 18, -22);
+      c.closePath();
+      c.fillStyle = '#a85a22';
+      c.fill();
+      c.fillStyle = '#ffd23f';
+      c.fillRect(-18, -24, 36, 3);
+      if ((t * 0.9) % 2 < 0.3) star(c, 14, -32, 5, '#fffbe0');
+    }
     c.restore();
   }
 
@@ -1422,11 +1933,20 @@ export class Renderer {
     const { sx, sy } = this.toScreen(pl.x, pl.p);
     const d = this.dirToScreen(pl.fx, pl.fp);
     c.save();
-    c.translate(sx, sy);
+    c.translate(sx, sy - pl.air * 30 * z);
     c.scale(z * SPRITE, z * SPRITE);
-    if (pl.inv > 0 && !pl.down && Math.floor(t * 14) % 2 === 0) c.globalAlpha = 0.45;
+    if (pl.air > 0) c.rotate(Math.sin(t * 9) * 0.25);
+    if (pl.inv > 0 && !pl.down && !pl.air && Math.floor(t * 14) % 2 === 0) c.globalAlpha = 0.45;
     const tip = pl.hero === 'owen' ? (g.has('owen-star') ? '#ffe066' : g.has('owen-sparkle') ? '#ff9af0' : '#fff3a0') : g.has('remy-comet') ? '#ff8a3a' : g.has('remy-zap') ? '#6fe0ff' : '#9fe8ff';
-    drawHero(c, pl.hero, { sdx: d.x, sdy: d.y, walk: pl.walkT, moving: pl.moving, atk: pl.atkT, flash: false, down: pl.down, wandTip: tip });
+    drawHero(c, pl.hero, { sdx: d.x, sdy: d.y, walk: pl.walkT, moving: pl.moving, atk: pl.atkT, flash: false, down: pl.down, wandTip: tip, weapon: g.weaponOf(pl) });
+    // Ground buffs glow around you while they last.
+    const boosts = (['zoom', 'mighty', 'rapid'] as const).filter((k) => pl.boost[k] > 0);
+    boosts.forEach((k, i) => {
+      const a = t * 4 + (i * Math.PI * 2) / boosts.length;
+      const left = pl.boost[k];
+      if (left < 3 && Math.floor(t * 8) % 2) return;
+      ellipse(c, Math.cos(a) * 15, -22 + Math.sin(a) * 6, 3, 3, GROUND_BUFFS[k].color);
+    });
     c.globalAlpha = 1;
     if (pl.shield) {
       c.strokeStyle = 'rgba(160,230,255,.8)';
@@ -1473,13 +1993,13 @@ export class Renderer {
     return { sx: sx - 8 * px + (WIZ_TIP.x + 0.5) * px, sy: sy + bob - 21 * px + (WIZ_TIP.y + 0.5) * px };
   }
 
-  private drawBuddy(bm: Buddy, t: number) {
+  private drawBuddy(bm: Buddy, t: number, air: number) {
     const c = this.c;
     const z = this.view.z;
     const { sx, sy } = this.toScreen(bm.x, bm.p);
     const d = this.dirToScreen(bm.fx, bm.fp);
     c.save();
-    c.translate(sx, sy);
+    c.translate(sx, sy - air * 26 * z);
     c.scale(z * SPRITE, z * SPRITE);
     drawBootyMan(c, { flip: d.x < 0 ? -1 : 1, walk: bm.walkT, moving: bm.moving, kick: bm.kickT > 0 ? Math.sin((bm.kickT / 0.25) * Math.PI) : 0, glow: bm.fighting, booted: false, t });
     c.restore();
@@ -1540,6 +2060,22 @@ export class Renderer {
         c.stroke();
         c.lineCap = 'butt';
         ellipse(c, sx, y, r, r, '#ffffff');
+        break;
+      }
+      case 'wave': {
+        // Remy's sword wave: a glowing crescent.
+        const d = this.dirToScreen(s.vx, s.vp);
+        const a = Math.atan2(d.y, d.x);
+        c.strokeStyle = 'rgba(150,235,255,.85)';
+        c.lineWidth = 5 * z;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(sx, y, r * 1.6, a - 1.1, a + 1.1);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 2 * z;
+        c.stroke();
+        c.lineCap = 'butt';
         break;
       }
       case 'bubble':
@@ -1608,6 +2144,21 @@ export class Renderer {
         c.font = font(small ? 12 : 14);
         c.fillText('🫧', x + w - 22, y + (small ? 17 : 20));
       }
+      // Ground buffs and how long they have left, just under the panel.
+      let bx = x + 6;
+      for (const k of ['zoom', 'mighty', 'rapid'] as const) {
+        const left = pl.boost[k];
+        if (left <= 0) continue;
+        const by = y + (small ? 62 : 76);
+        c.fillStyle = 'rgba(10,8,24,.6)';
+        rrect(c, bx, by, 52, 20, 8);
+        c.fill();
+        c.font = font(12, 900);
+        c.textAlign = 'left';
+        c.fillStyle = left < 3 && Math.floor(g.time * 6) % 2 ? '#ff8a8a' : '#fff';
+        c.fillText(`${GROUND_BUFFS[k].icon} ${Math.ceil(left)}s`, bx + 6, by + 15);
+        bx += 56;
+      }
       // MP meter.
       const my = y + (small ? 28 : 34);
       const mw = w - 20;
@@ -1661,7 +2212,9 @@ export class Renderer {
     c.textAlign = 'center';
     c.fillStyle = '#ffe9a0';
     const here = PLACES[placeIndexAt(Math.max(0, g.center().p))];
-    c.fillText(`${here.name} · Tile ${Math.max(0, Math.min(GOAL, Math.floor(g.center().p)))} / ${GOAL}`, v.w / 2, py + 10);
+    const beaten = Math.min(DOZEN.length, g.save.dozen * 3 + (g.dozenNext < 0 && g.dozen.length ? 3 - g.dozen.length : 0));
+    if (g.onCloud) c.fillText(`☁️ Cloud Plateau · Destruction Dozen beaten: ${g.save.dozen >= DOZEN_WAVES ? DOZEN.length : beaten} / ${DOZEN.length}`, v.w / 2, py + 10);
+    else c.fillText(`${here.name} · Tile ${Math.max(0, Math.min(GOAL, Math.floor(g.center().p)))} / ${GOAL}`, v.w / 2, py + 10);
     c.fillStyle = 'rgba(255,255,255,.15)';
     rrect(c, px, py + 17, pw, 8, 4);
     c.fill();
@@ -1710,7 +2263,7 @@ export class Renderer {
       c.textAlign = 'center';
       c.font = font(small ? 12 : 14, 900);
       c.fillStyle = '#ffd0d0';
-      c.fillText(`${b.def.name}, ${b.def.title}`, v.w / 2, by - 5);
+      c.fillText(b.mech ? 'The Dark Mech, the Dark Wizard in his mech suit' : `${b.def.name}, ${b.def.title}`, v.w / 2, by - 5);
       c.fillStyle = 'rgba(255,255,255,.15)';
       rrect(c, bx, by + 2, bw, 10, 5);
       c.fill();
@@ -1749,6 +2302,12 @@ export function portrait(who: Speaker, size = 120, booted = false): HTMLCanvasEl
   } else if (who === 'wizard') {
     c.scale(size / 120, size / 120);
     drawBoss(c, 'wizard', 0, false, 1);
+  } else if (who === 'mech') {
+    c.scale(size / 125, size / 125);
+    drawBoss(c, 'mech', 0, false, 1);
+  } else if (who === 'dozen') {
+    c.scale(size / 105, size / 105);
+    drawBrute(c, DOZEN[0], 0, false, 1, '');
   } else if (who === 'mayor') {
     c.scale(size / 70, size / 70);
     drawBoss(c, 'mayor', 0, false, 1);
