@@ -11,6 +11,18 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'escape-the-room': {
+    goal: 'Escape all 6 levels and stop Doctor Silas Crowe\'s evil plan in each one.',
+    rules: [
+      'Pick one of **6 levels**. Each one has something evil to **stop** (the shredder, the gas main, the telegraph…), then the **escape hatch** opens.',
+      'Search **drawers**, pull **levers**, hold down **floor buttons** (stand on them or put a crate there), press timed **buttons**, unscrew vents with a **screwdriver** and find **secret compartments**.',
+      '**Blank paper** has hidden ink: burn it at a **candle** or fire (E) to see the code, then type it into the **keypad**. **Pneumatic tubes** send items: levitate an item into one, or pull the lever that sends it.',
+      'Watch out for **gas vents**, **fire** (use a 🧯 fire extinguisher), **tripwires** and Crowe\'s **assassins**. Fight back with the 🏹 **crossbow**, the 🛡️ **shield**, or a 💣 **grenade** (pull the pin and throw it near them).',
+      '**Telekinesis:** **I** pulls a thing in, **A** pushes it far away, **T** throws it, **L** levitates it. Crates in pits make bridges. Cracked walls break with a grenade.',
+      'If anyone **dies**, the level **starts over**. Up to **6 agents**: friends join with the **QR code**, the **code** or the **online list**, and the host can add helper **bots**.',
+    ],
+    keys: ['Arrow keys walk', 'E use / open / search', 'I pull · A push · T throw · L levitate', 'Space crossbow · hold Shift shield · G grenade', 'Esc pause (restart level)', 'Phones: drag on the left to walk, buttons on the right'],
+  },
   party: {
     goal: 'Not really a game: get everyone together once, then play other games together without any more codes.',
     rules: [
