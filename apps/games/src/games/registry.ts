@@ -3,6 +3,25 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'party',
+    title: 'Party',
+    tagline: 'Get up to 6 friends together once with a QR code, make your avatar, then pick games together: everyone gets asked to join you, no codes needed.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ptsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1f6b"/><stop offset="1" stop-color="#9a3a6a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ptsky)"/>
+      <g fill="#ffd23f"><rect x="10" y="10" width="3" height="6" transform="rotate(30 11 13)"/><rect x="100" y="14" width="3" height="6" transform="rotate(-30 101 17)"/><rect x="60" y="6" width="3" height="6" transform="rotate(60 61 9)"/></g>
+      <g fill="#4fc3f7"><rect x="30" y="8" width="3" height="6" transform="rotate(-40 31 11)"/><rect x="86" y="6" width="3" height="6" transform="rotate(20 87 9)"/></g>
+      <g fill="#ff6b9d"><circle cx="46" cy="12" r="2"/><circle cx="76" cy="16" r="2"/><circle cx="18" cy="26" r="2"/><circle cx="108" cy="30" r="2"/></g>
+      <rect y="64" width="120" height="16" fill="#2a1a4a"/>
+      <g transform="translate(14 36)"><circle cx="8" cy="20" r="9" fill="#f4f8ff"/><circle cx="8" cy="8" r="6" fill="#f4f8ff"/><rect x="3" y="0" width="10" height="3" fill="#26263a"/><path d="M8 9l5 1-5 1z" fill="#ff8c1a"/></g>
+      <g transform="translate(34 40)"><ellipse cx="10" cy="14" rx="11" ry="12" fill="#ff8c1a"/><path d="M4 11l3-3 3 3zM11 11l3-3 3 3z" fill="#ffd84a"/><path d="M3 16q7 7 14 0z" fill="#ffd84a"/><path d="M10 2v-3" stroke="#4f7a2a" stroke-width="3"/></g>
+      <g transform="translate(58 34)"><path d="M0 30q0-22 12-22t12 22z" fill="#5fd35f"/><circle cx="8" cy="20" r="2" fill="#1b1b26"/><circle cx="16" cy="20" r="2" fill="#1b1b26"/></g>
+      <g transform="translate(84 30)"><path d="M2 34l4-18h12l4 18z" fill="#5b2a86"/><circle cx="12" cy="12" r="5" fill="#cdb7a0"/><path d="M4 9h16l-4-3-4-8-4 8z" fill="#5b2a86"/><circle cx="10" cy="12" r="1" fill="#ff3b3b"/><circle cx="14" cy="12" r="1" fill="#ff3b3b"/></g>
+      <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd23f" stroke="#3a1f6b" stroke-width="1.2" paint-order="stroke" font-family="sans-serif">PARTY</text>
+    </svg>`,
+    load: () => import('./party/index'),
+  },
+  {
     id: 'cook',
     title: 'Cook',
     tagline: 'Build a blocky bakery on your patch of gray wool, bake crops into food, sell it to villagers for emeralds, hire workers and steal from rival bakeries. Up to 6 players.',

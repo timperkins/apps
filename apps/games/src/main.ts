@@ -12,6 +12,7 @@ import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
 import { datesHtml, showUpdates } from './launcher/updates';
+import { partyRoute } from './party/link';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -319,8 +320,10 @@ async function route() {
   lastMode = account.getMode();
   const id = location.hash.slice(1);
   if (lastMode === 'out') return firstPage();
-  if (id === 'me') return profile();
   const entry = GAMES.find((g) => g.id === id);
+  // Party (Tim's page): tell it where we are before the game opens, so a game picked from a Party hosts by itself
+  partyRoute(entry?.id ?? null);
+  if (id === 'me') return profile();
   if (!entry) return launcher();
   document.title = entry.title;
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
@@ -372,5 +375,9 @@ account.onChange(() => {
 
 startRules();
 account.start();
+// A Party stays together across reloads: pick it back up (the networking only loads when there is one).
+try {
+  if (localStorage.getItem('party.session')) void import('./party/core').then((p) => p.resume());
+} catch { /* private mode */ }
 window.addEventListener('hashchange', route);
 void route();
