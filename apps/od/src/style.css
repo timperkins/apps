@@ -187,6 +187,7 @@ button {
   display: grid;
   grid-template-columns: auto auto;
   grid-template-areas:
+    'call swap'
     'fire use'
     'jump punch';
   gap: 10px;
@@ -196,6 +197,23 @@ button {
 }
 #fireBtn {
   grid-area: fire;
+}
+#callBtn {
+  grid-area: call;
+}
+#swapBtn {
+  grid-area: swap;
+}
+.act.small {
+  width: 58px;
+  height: 58px;
+  font-size: 12px;
+}
+.act.call {
+  background: rgba(30, 79, 163, 0.85);
+}
+.act.swap {
+  background: rgba(85, 102, 58, 0.85);
 }
 #useBtn {
   grid-area: use;
