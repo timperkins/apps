@@ -1,5 +1,5 @@
 // A New Island 2: game state and rules. No drawing here (see render.ts) and no DOM (see index.ts).
-import { World, T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, PLACES, rng } from './world';
+import { World, T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, PLACES, DEEP, SHALLOW, rng } from './world';
 import {
   QUESTS, EXTRA_NPCS, type QuestDef, type Weapon, weaponName, MASTER_DMG, POWER_X, HEALTH_X, MASTER_USES, MASTER_REST, START_HEARTS,
   START_TIER, MAX_TIER, tierMax, TIER_KILLS, TIER_MIN_TIME, BAG_SIZE, BOSS_HP, AMBUSH_AFTER, SAMUEL_AFTER,
@@ -254,6 +254,16 @@ const angDiff = (a: number, b: number) => {
 const randInt = (r: () => number, a: number, b: number) => a + Math.floor(r() * (b - a + 1));
 const lerp = (a: number, b: number, f: number) => a + (b - a) * Math.max(0, Math.min(1, f));
 
+/** A crack in the ground where the Red Gloom bursts out: it glows (warn), erupts (hurts if you stand in it), then leaves a puddle. */
+export interface Geyser { x: number; y: number; t: number; hit: boolean; big: boolean }
+const SURGE_FIRST = 75; // seconds of free play after Samuel's story before the first Red Gloom
+const SURGE_EVERY = [150, 210]; // then every 2.5 to 3.5 minutes
+const SURGE_RUMBLE = 4; // the ground shakes first
+const SURGE_RISE = 3; // then everything turns red
+const SURGE_LEN = 32; // how long it lasts, counting the rumble
+const SURGE_FADE = 6;
+const GEYSER_WARN = 1.1, GEYSER_BURST = 0.8, GEYSER_LINGER = 5;
+
 export class Game {
   world = new World();
   r = rng(Date.now() & 0xffffff);
@@ -298,6 +308,11 @@ export class Game {
   flash = 0;
   cam = { x: 0, y: 0, shake: 0 };
   gloomCloud: { x: number; y: number; a: number; r: number } | null = null;
+  /** Tim's page: the Red Gloom, a recurring event where gloom bursts out of the ground everywhere and the water turns hot pink and red. */
+  surge: { t: number; ending: boolean; endT: number } | null = null;
+  geysers: Geyser[] = [];
+  private surgeWait = SURGE_FIRST;
+  private geyserT = 0;
   private spawnT = 0;
   private bagWarnT = 0;
   treeHits = new Map<number, number>(); // tree index -> times hit
@@ -1939,12 +1954,138 @@ export class Game {
     if (this.flags.gloomRisen && !this.bossActive && !this.cut && dc < ARENA_IN * T - 20) this.startCut('forming');
     this.syncEntrance();
     this.updatePuddles(dt);
+    this.updateSurge(dt);
 
     if (p.hp <= 0) this.startCut('faint');
 
     // camera
     this.cam.x += (p.x - this.cam.x) * Math.min(1, dt * 6);
     this.cam.y += (p.y - 20 - this.cam.y) * Math.min(1, dt * 6);
+  }
+
+  // ---------- the Red Gloom (Tim's page) ----------
+  /** 0 to 1: how red the world is right now. */
+  surgeAmt() {
+    const sg = this.surge;
+    if (!sg) return 0;
+    let a: number;
+    if (sg.t < SURGE_RUMBLE) a = (sg.t / SURGE_RUMBLE) * 0.25;
+    else a = Math.min(1, 0.25 + ((sg.t - SURGE_RUMBLE) / SURGE_RISE) * 0.75);
+    if (sg.ending) a *= Math.max(0, 1 - sg.endT / SURGE_FADE);
+    return a;
+  }
+
+  private startSurge() {
+    this.surge = { t: 0, ending: false, endT: 0 };
+    this.geyserT = 0;
+    this.banner('⚠ The ground is shaking…', '#ff9ab8');
+    sfx.growl();
+  }
+
+  private endSurge() {
+    if (!this.surge || this.surge.ending) return;
+    this.surge.ending = true;
+    this.surge.endT = 0;
+    this.banner('The Red Gloom sinks back into the ground…', '#ffc0d0');
+  }
+
+  private updateSurge(dt: number) {
+    const p = this.player;
+    for (const gy of this.geysers) {
+      const was = gy.t;
+      gy.t += dt;
+      if (was < GEYSER_WARN && gy.t >= GEYSER_WARN) {
+        // it bursts
+        this.cam.shake = Math.max(this.cam.shake, gy.big ? 10 : 4);
+        if (Math.hypot(p.x - gy.x, p.y - gy.y) < 700) sfx.break();
+        this.redGloom(gy.x, gy.y, gy.big ? 26 : 14, gy.big ? 26 : 14, gy.big ? 220 : 160);
+        this.burst(gy.x, gy.y, '#ff4d8a', gy.big ? 18 : 10, 220, 4);
+      }
+      if (gy.t >= GEYSER_WARN && gy.t < GEYSER_WARN + GEYSER_BURST) {
+        if (this.r() < 0.7) this.redGloom(gy.x, gy.y, 2, gy.big ? 20 : 10, 200);
+        if (!gy.hit && Math.hypot(p.x - gy.x, p.y - gy.y) < (gy.big ? 46 : 32)) {
+          gy.hit = true;
+          this.hurtPlayer(gy.big ? 2 : 1, gy.x, gy.y);
+        }
+      }
+    }
+    this.geysers = this.geysers.filter((gy) => gy.t < GEYSER_WARN + GEYSER_BURST + GEYSER_LINGER);
+
+    const sg = this.surge;
+    if (!sg) {
+      // counts down only during free play, never in the dragon fight
+      if (this.flags.samuelSeen && !this.bossActive) {
+        this.surgeWait -= dt;
+        if (this.surgeWait <= 0) this.startSurge();
+      }
+      return;
+    }
+    const before = sg.t;
+    sg.t += dt;
+    if (sg.ending) sg.endT += dt;
+    if (this.bossActive) this.endSurge();
+    if (sg.ending && sg.endT >= SURGE_FADE) {
+      this.surge = null;
+      this.surgeWait = SURGE_EVERY[0] + this.r() * (SURGE_EVERY[1] - SURGE_EVERY[0]);
+      return;
+    }
+    if (!sg.ending && sg.t >= SURGE_LEN) this.endSurge();
+
+    // the rumble before it comes
+    if (sg.t < SURGE_RUMBLE) this.cam.shake = Math.max(this.cam.shake, 2 + sg.t * 1.5);
+    if (before < SURGE_RUMBLE && sg.t >= SURGE_RUMBLE) {
+      this.banner('THE RED GLOOM RISES!', '#ff3060');
+      this.flash = 0.35;
+      this.cam.shake = 16;
+      sfx.roar();
+      this.samuel('The gloom… it is coming out of the ground. Everywhere! Keep moving!');
+    }
+    const amt = this.surgeAmt();
+    if (sg.t < SURGE_RUMBLE || amt <= 0.05) return;
+
+    // rumbling thunder now and then
+    if (!sg.ending && this.r() < dt * 0.35) {
+      sfx.thunder();
+      this.cam.shake = Math.max(this.cam.shake, 8);
+    }
+    // gloom seeping up out of every bit of ground (and bubbling in the water) around you
+    const seep = Math.round(amt * 7);
+    for (let i = 0; i < seep; i++) {
+      const a = this.r() * Math.PI * 2, d = 40 + Math.sqrt(this.r()) * 680;
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+      const tx = Math.floor(x / T), ty = Math.floor(y / T);
+      const t = this.world.tile(tx, ty);
+      if (t === DEEP || t === SHALLOW) {
+        if (this.r() < 0.5) this.parts.push({ x, y, vx: 0, vy: -10, life: 0.6 + this.r() * 0.5, max: 1.1, color: this.r() < 0.5 ? '#ff69b4' : '#ff2050', size: 3 + this.r() * 4, gloom: true });
+      } else this.redGloom(x, y, 1, 8, 50);
+    }
+    // gloom bursting out of cracks: all over, and some right near you so you have to keep moving
+    if (!sg.ending) {
+      this.geyserT -= dt;
+      if (this.geyserT <= 0) {
+        this.geyserT = 0.12 + this.r() * 0.12;
+        const near = this.r() < 0.28;
+        for (let k = 0; k < 10; k++) {
+          const a = this.r() * Math.PI * 2, d = near ? 20 + this.r() * 130 : 120 + Math.sqrt(this.r()) * 600;
+          const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+          if (!this.world.free(x, y, 10)) continue;
+          this.geysers.push({ x, y, t: 0, hit: false, big: this.r() < 0.2 });
+          break;
+        }
+      }
+    }
+  }
+
+  /** Red and hot pink gloom rising out of the ground. */
+  private redGloom(x: number, y: number, n: number, spread: number, up: number) {
+    const cols = ['#5a0010', '#a00020', '#ff1f3d', '#ff3d8f', '#2a0008'];
+    for (let i = 0; i < n; i++) {
+      const a = this.r() * Math.PI * 2, d = this.r() * spread;
+      this.parts.push({
+        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: (this.r() - 0.5) * 30, vy: -up * (0.5 + this.r()),
+        life: 1.1 + this.r() * 0.9, max: 2, color: cols[Math.floor(this.r() * cols.length)], size: 5 + this.r() * 9, gloom: true,
+      });
+    }
   }
 
   canSave() {
