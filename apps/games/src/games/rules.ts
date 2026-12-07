@@ -11,6 +11,17 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'pixel-art': {
+    goal: 'Draw anything you like on a page of **800 × 600 tiny squares**, then use it as your avatar or background.',
+    rules: [
+      'Click or drag across the page and the squares turn the **color** you picked. Pick from the colors, or 🌈 for **any color**.',
+      'Tools: ✏️ **pencil**, 🧽 **eraser**, 🪣 **fill** (paints a whole area), 💧 **pick a color** from your picture, ✋ **move** around when zoomed in.',
+      'Pick a **brush size** from 1 to 32 squares. ➕ **Zoom in** to paint single squares, and ▦ shows the squares.',
+      '💾 **Save** your picture with a name. 🖼️ **My art** shows everything you saved on this device.',
+      'In My art, press 🧍 **Avatar** to make a picture your character, or 🏞️ **Background** to make it your background, in games that use them, like **Party**.',
+    ],
+    keys: ['Click or drag to paint', 'B pencil, E eraser, F fill, I pick a color, M move', '[ and ] brush size, + and - zoom, G show squares', 'Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save', 'Ctrl + mouse wheel zoom', 'Esc back to games'],
+  },
   'deep-sneak': {
     goal: 'Crew: finish every task or vote out every Sneak. Sneaks: ink the crew until there are as many Sneaks as crew, or flood the sub.',
     rules: [
