@@ -64,8 +64,8 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Up to **6 bakers**: play with **bots**, or host a game and friends join with the **QR code**, the **code**, or the **online list**.',
       'Build your bakery on your **9 × 9 patch of gray wool** with any blocks, as tall as you like, with a real **door**. Dig down under it for a storage room.',
-      '**Craft** an 🔥 oven, a 📋 menu board, a 💰 cash register and 📦 storage chests. Bake crops in the oven (1 to 3 seconds), put the food in a chest, and stand by your register so villagers can order and **pay emeralds**.',
-      'Villagers with a 📜 **diploma** can be hired as a **farmer** (a crop every 30 seconds at 3 stars), **chef**, **cashier** or **boss**: up to 5 per job and 1 boss. Pay them every 5 minutes or they quit.',
+      '**Craft** an 🔥 oven, a 📋 menu board, a 💰 cash register and 📦 storage chests. Bake crops in the oven (1 to 3 seconds): the food goes **straight into your storage chest**, and stand by your register so villagers can order and **pay emeralds**.',
+      'Villagers with a 📜 **diploma** can be hired as a **farmer** (a crop straight into your storage chest every 30 seconds at 3 stars), **chef**, **cashier** or **boss**: up to 5 per job and 1 boss. Pay them every 5 minutes or they quit.',
       'Make farmland with a **hoe** on the grass behind your patch. The 🛒 **shop** sells an open sign (more customers), flowers (8% more each) and blocks.',
       'Sneak down the ladders of the **stone, iron, gold, diamond and dragon bakeries** to grab emeralds from their chests. Get back to your lot before a **protector** catches you, or the emeralds go back.',
     ],

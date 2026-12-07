@@ -367,7 +367,7 @@ export class Host {
         const count = [...this.npcs.values()].filter((q) => q.role === 'worker' && q.owner === id && q.job === a.job).length;
         if (count >= JOBS[a.job].max) { this.toast(id, `You already have ${JOBS[a.job].max} ${JOBS[a.job].name.toLowerCase()}${JOBS[a.job].max > 1 ? 's' : ''}.`); return; }
         n.role = 'worker'; n.kind = NPC_KIND.worker; n.owner = id; n.job = a.job; n.payT = this.T + WAGE_EVERY;
-        n.mode = 'me'; n.recipe = 'auto'; n.task = ''; n.timer = 0; n.status = 'Walking to your bakery'; n.icon = JOBS[a.job].icon;
+        n.mode = 'chest'; n.recipe = 'auto'; n.task = ''; n.timer = 0; n.status = 'Walking to your bakery'; n.icon = JOBS[a.job].icon;
         n.look = (n.look % 1000) + ['farmer', 'chef', 'cashier', 'boss'].indexOf(a.job) * 1000 + 1000;
         n.label = `${n.name} ${'★'.repeat(n.stars ?? 1)}`;
         n.m.speed = 2.4 + (n.stars ?? 1) * 0.25;
@@ -456,7 +456,10 @@ export class Host {
       if (this.T < o.until || o.worker) continue;
       this.ovens.delete(i);
       const p = this.players.get(o.by);
-      if (p) { add(p.inv, o.r, 1); p.dirty = true; this.toast(p.id, `${ITEM[o.r].icon} ${ITEM[o.r].name} is ready! Put it in a storage chest to sell it.`, 'ding'); }
+      if (!p) continue;
+      const c = this.w.xyz(i), plot = this.ownerOfLot(c.x, c.z);
+      if (plot === p.plot && this.toChest(plot, o.r)) this.toast(p.id, `${ITEM[o.r].icon} ${ITEM[o.r].name} is ready and went in your storage chest.`, 'ding');
+      else { add(p.inv, o.r, 1); p.dirty = true; this.toast(p.id, `${ITEM[o.r].icon} ${ITEM[o.r].name} is ready! Put it in a storage chest to sell it.`, 'ding'); }
     }
     if (this.phase === 'play') {
       // crops sprout on farmland
@@ -822,7 +825,7 @@ export class Host {
             if (isCrop(up)) this.w.set(c.x, c.y + 1, c.z, B.AIR);
             n.carry = { [crop]: 1 };
             n.timer = 0; n.m.goalKey = '';
-            if (n.mode === 'chest' && s.chests.length) n.task = 'deliver';
+            if (n.mode === 'chest' && this.toChest(plot, crop)) { n.carry = undefined; n.task = ''; }
             else { this.giveOwner(owner, n); n.task = ''; }
           }
           return;
@@ -867,7 +870,7 @@ export class Host {
             return;
           }
           setStatus(`Cooking ${ITEM[ov.r].icon} ${ITEM[ov.r].name}`);
-          if (this.T >= ov.until) { this.ovens.delete(oi); n.carry = { [ov.r]: 1 }; n.task = 'store'; n.m.goalKey = ''; }
+          if (this.T >= ov.until) { this.ovens.delete(oi); n.m.goalKey = ''; if (this.toChest(plot, ov.r)) { n.carry = undefined; n.task = ''; } else { n.carry = { [ov.r]: 1 }; n.task = 'store'; } }
           return;
         }
         // choose what to cook and fetch it
@@ -923,6 +926,14 @@ export class Host {
     if (!n.carry) return;
     for (const k of Object.keys(n.carry) as ItemId[]) { add(owner.inv, k, n.carry[k]!); this.toast(owner.id, `${n.name} brought you ${ITEM[k].icon} ${ITEM[k].name}.`); }
     n.carry = undefined; owner.dirty = true;
+  }
+  /** Puts something straight into one of a lot's storage chests. False when the lot has no chest. */
+  private toChest(plot: number, it: ItemId, n = 1) {
+    const ci = this.scans[plot].chests[0];
+    const inv = ci === undefined ? undefined : this.chests.get(ci);
+    if (!inv) return false;
+    add(inv, it, n); this.sendChest(ci!);
+    return true;
   }
   private chestCount(plot: number, it: ItemId) { let k = 0; for (const i of this.scans[plot].chests) k += this.chests.get(i)?.[it] ?? 0; return k; }
   private takeFromChests(plot: number, it: ItemId) {

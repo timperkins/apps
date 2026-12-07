@@ -124,8 +124,8 @@ export const priceOf = (id: ItemId) => RECIPE.get(id)?.price ?? 0;
 // ---------- jobs ----------
 export type Job = 'farmer' | 'chef' | 'cashier' | 'boss';
 export const JOBS: Record<Job, { name: string; icon: string; max: number; what: string }> = {
-  farmer: { name: 'Farmer', icon: '👩‍🌾', max: 5, what: 'Tends your farmland and brings you a crop (carrot, wheat, melon or pumpkin) every 30 seconds at 3 stars. Better farmers are quicker. Needs farmland: make it with a hoe.' },
-  chef: { name: 'Chef', icon: '🧑‍🍳', max: 5, what: 'Takes the ingredients for their recipe out of your storage chests, cooks it in an oven and puts the food back in a chest.' },
+  farmer: { name: 'Farmer', icon: '👩‍🌾', max: 5, what: 'Tends your farmland and puts a crop (carrot, wheat, melon or pumpkin) straight into your storage chest every 30 seconds at 3 stars. Better farmers are quicker. Needs farmland: make it with a hoe.' },
+  chef: { name: 'Chef', icon: '🧑‍🍳', max: 5, what: 'Takes the ingredients for their recipe out of your storage chests, cooks it in an oven, and the food goes straight into a chest.' },
   cashier: { name: 'Cashier', icon: '🧑‍💼', max: 5, what: 'Stands at your cash register and checks customers out, so you don’t have to.' },
   boss: { name: 'Boss', icon: '🎩', max: 1, what: 'Walks around keeping everyone busy: all your workers go 25% faster.' },
 };

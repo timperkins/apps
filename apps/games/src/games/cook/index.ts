@@ -405,7 +405,7 @@ const game: GameModule = {
       if (me && phase === 'play') {
         if (me.missing.length) tip = `To get customers, put ${me.missing.join(' and ')} on your gray patch. Press <kbd>C</kbd> to craft.`;
         else if (me.unreachable) tip = 'Customers can’t reach your cash register! Make sure there’s a door and a way in.';
-        else if (!board.length || (me.served === 0 && !FOODS.some((f) => (me!.inv[f] ?? 0) > 0) && ![...chests.values()].some((c) => FOODS.some((f) => (c[f] ?? 0) > 0)))) tip = 'Bake food in your 🔥 oven (right click it), then put it in a 📦 storage chest. Stand near your 💰 register to sell.';
+        else if (!board.length || (me.served === 0 && !FOODS.some((f) => (me!.inv[f] ?? 0) > 0) && ![...chests.values()].some((c) => FOODS.some((f) => (c[f] ?? 0) > 0)))) tip = 'Place a 📦 storage chest, then bake food in your 🔥 oven (right click it): it goes straight into the chest. Stand near your 💰 register to sell.';
       }
       // a tip shows for 10 seconds, then fades away (a new tip shows again)
       if (tip !== tipText) { tipText = tip; tipT = performance.now(); tipEl.classList.remove('out'); }
@@ -488,7 +488,7 @@ const game: GameModule = {
         }
         case 'oven': {
           const busy = ovens.find((o) => o[0] === panelArg);
-          html = `${close}<h2>🔥 Oven</h2>${busy ? `<p class="ck-big">Cooking ${ITEM[RECIPES[busy[1]].id].icon} … ${Math.round(busy[2] * 100)}%</p>` : '<p class="ck-small">Pick something to bake. It takes 1 to 3 seconds and goes in your bag.</p>'}
+          html = `${close}<h2>🔥 Oven</h2>${busy ? `<p class="ck-big">Cooking ${ITEM[RECIPES[busy[1]].id].icon} … ${Math.round(busy[2] * 100)}%</p>` : '<p class="ck-small">Pick something to bake. It takes 1 to 3 seconds and goes straight into your storage chest (or your bag if you have no chest).</p>'}
             <div class="ck-list">${RECIPES.map((r) => { const ok = r.need.every(([it, n]) => has(inv, it, n)) && !busy; return `<div class="ck-li">${itemTag(r.id)}<div><b>${ITEM[r.id].name}</b> <em>sells for 💎 ${r.price}</em><small>${needList(r.need)} · ${r.secs}s</small></div><button data-p="cook" data-id="${r.id}" ${ok ? '' : 'disabled'}>Bake</button></div>`; }).join('')}</div>`;
           break;
         }
