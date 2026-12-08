@@ -8,7 +8,7 @@ export interface GameRow {
 
 export const ROWS: GameRow[] = [
   { label: '👆 Clicker', ids: ['cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'starpoculeps', 'sweetotron', 'coin-flip'] },
-  { label: '⚔️ War', ids: ['tower-defence', 'tiny-kingdoms', 'mob-delvers', 'md', 'doomvault', 'archenimys', 'monster-brawl', 'smashtropolis', 'nova-blitz', 'space-defender', 'north-pole', 'steal', 'antpoculeps', 'bombots'] },
+  { label: '⚔️ War', ids: ['tower-defence', 'tiny-kingdoms', 'mob-delvers', 'md', 'doomvault', 'archenimys', 'monster-brawl', 'smashtropolis', 'nova-blitz', 'space-defender', 'north-pole', 'steal', 'antpoculeps', 'bombots', 'ctf'] },
   { label: '🤖 Auto clicker', ids: ['factori-owen', 'robopoculeps', 'emberwild', 'bauk-bauk'] },
   { label: '🌷 Peace', ids: ['sprout-hollow', 'skystitch', 'breezy-isle', 'purrista', 'fold-and-float', 'musitions'] },
   { label: '🗺️ Adventure', ids: ['citys', 'booty-man', 'jobville', 'survivle', 'survivle-long', 'explorer', 'a-new-island', 'a-new-island-2', 'jarlings', 'shadowpaw', 'leviathan-lure', 'o-and-d', 'blocks'] },
