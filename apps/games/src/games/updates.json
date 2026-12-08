@@ -135,6 +135,11 @@
   "out": "2026-11-14",
   "updates": [
    {
+    "d": "2026-12-07",
+    "t": "Fly space platforms to 4 new planets, alien bugs and spitters, N+Space aim, hacks",
+    "pr": 404
+   },
+   {
     "d": "2026-12-05",
     "t": "Category rows on the picker, smaller Factori-owen tiles, Starpoculeps comet upgrades, hack mode and keys",
     "pr": 370
