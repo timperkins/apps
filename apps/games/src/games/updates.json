@@ -1,10 +1,40 @@
 {
+ "pixel-art": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Pixel Art, an 800x600 square drawing page whose art can be your avatar or background",
+    "pr": 391
+   }
+  ]
+ },
+ "deep-sneak": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Add Deep Sneak, a hidden-traitor crew game on a submarine",
+    "pr": 397
+   }
+  ]
+ },
+ "party": {
+  "out": "2026-12-06",
+  "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
+    "pr": 393
+   }
+  ]
+ },
  "escape-the-room": {
   "out": "2026-12-06",
   "updates": [
    {
     "d": "2026-12-06",
-    "t": "Add Escape the Room: 6 levels against Doctor Crowe, for up to 6 players",
+    "t": "Add Escape the Room (6 levels, story, puzzles, telekinesis, up to 6 players)",
     "pr": 396
    }
   ]
@@ -12,6 +42,16 @@
  "cook": {
   "out": "2026-12-06",
   "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Farmers' crops and baked food go straight into storage chests",
+    "pr": 399
+   },
+   {
+    "d": "2026-12-06",
+    "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
+    "pr": 393
+   },
    {
     "d": "2026-12-06",
     "t": "Fade the starting tip after 10 seconds, drag to look around on phones",
@@ -28,6 +68,11 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-06",
+    "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
+    "pr": 393
+   },
+   {
     "d": "2026-12-05",
     "t": "Smooth multiplayer for friends in H&S, Stick Man Wars and Smashtropolis",
     "pr": 384
@@ -39,12 +84,27 @@
    }
   ]
  },
+ "ctf": {
+  "out": "2026-12-07",
+  "updates": [
+   {
+    "d": "2026-12-07",
+    "t": "CTF (capture the flag) with Ghostly, Zip and Blocker"
+   }
+  ]
+ },
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
    {
     "d": "2026-12-06",
-    "t": "H&S: smaller map (72 x 72 tiles instead of 92 x 92)"
+    "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
+    "pr": 393
+   },
+   {
+    "d": "2026-12-06",
+    "t": "Update history on each card, smaller H&S map, Red Gloom in A New Island 2",
+    "pr": 392
    },
    {
     "d": "2026-12-05",
@@ -79,6 +139,11 @@
  "booty-man": {
   "out": "2026-11-30",
   "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "Ground buffs, detours and shortcuts, the blue button and the Destruction Dozen",
+    "pr": 395
+   },
    {
     "d": "2026-12-04",
     "t": "Booty Man follows you with his lost boot, realistic cookies",
@@ -667,7 +732,8 @@
   "updates": [
    {
     "d": "2026-12-06",
-    "t": "A New Island 2: the Red Gloom, gloom bursts out of the ground everywhere and the water turns hot pink and red"
+    "t": "Update history on each card, smaller H&S map, Red Gloom in A New Island 2",
+    "pr": 392
    },
    {
     "d": "2026-11-28",
@@ -810,6 +876,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-06",
+    "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
+    "pr": 393
+   },
+   {
     "d": "2026-12-05",
     "t": "Smooth multiplayer for friends in H&S, Stick Man Wars and Smashtropolis",
     "pr": 384
@@ -943,6 +1014,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-06",
+    "t": "O&D: secret hack, army raids, stealer bases, breakable buildings",
+    "pr": 394
+   },
    {
     "d": "2026-12-05",
     "t": "O&D: R+U shows the rules, cops chase your jailbreak friend into a 4-platform Jail 2",
