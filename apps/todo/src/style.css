@@ -553,11 +553,9 @@ body.corkboard::before {
     linear-gradient(160deg, rgb(255 255 255 / 0.09), rgb(60 40 20 / 0.07)),
     linear-gradient(to right, transparent 53px, rgb(214 72 86 / 0.7) 53px 55px, transparent 55px),
     linear-gradient(to bottom, transparent 61px, rgb(214 72 86 / 0.75) 61px 63px, transparent 63px),
-    repeating-linear-gradient(to bottom, transparent 0 39px, rgb(70 120 200 / 0.36) 39px 40px),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.15 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-  background-position: 0 0, 0 0, 0 0, 0 62px, 0 0;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 100% calc(100% - 68px), 160px 160px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 160px 160px;
   box-shadow:
     0 1px 1px rgb(0 0 0 / 0.22),
     0 4px 8px rgb(0 0 0 / 0.2),
@@ -623,6 +621,18 @@ body.corkboard::before {
   min-height: 40px;
 }
 
+/* One blue rule under each item, however many lines it wraps onto. */
+.row::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgb(70 120 200 / 0.36);
+  pointer-events: none;
+}
+
 .card.dragging .row {
   transition: transform 160ms ease;
 }
@@ -652,12 +662,12 @@ body.corkboard::before {
   min-width: 0;
   height: 40px;
   margin: 0 14px 0 10px;
-  padding: 0;
+  padding: 5px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   color: inherit;
-  font: 500 27px/40px "Caveat", cursive;
+  font: 500 27px/30px "Caveat", cursive;
   resize: none;
   overflow: hidden;
   outline: none;
