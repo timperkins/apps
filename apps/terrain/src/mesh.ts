@@ -164,6 +164,35 @@ export function triangleBands(solid: Solid, grid: HeightGrid, bands: Band[], wat
   return out;
 }
 
+/** Color index per grid vertex, by the same rules as triangleBands (used by the printed preview). */
+export function vertexBands(solid: Solid, grid: HeightGrid, bands: Band[], water?: Uint8Array, marker?: Marker): Int8Array {
+  const n = grid.cols * grid.rows;
+  const out = new Int8Array(n);
+  const p = solid.positions;
+  const waterMode = hasWater(water);
+  for (let v = 0; v < n; v++) {
+    if (marker) {
+      const dx = p[v * 3] - marker.x;
+      const dy = p[v * 3 + 1] - marker.y;
+      if (dx * dx + dy * dy <= marker.radius * marker.radius) {
+        out[v] = bands.length;
+        continue;
+      }
+    }
+    if (waterMode && water![v] !== LAND) continue; // 0 = water
+    const h = grid.heights[v];
+    let band = bands.length - 1;
+    for (let k = waterMode ? 1 : 0; k < bands.length - 1; k++) {
+      if (h <= bands[k].upTo) {
+        band = k;
+        break;
+      }
+    }
+    out[v] = band;
+  }
+  return out;
+}
+
 export function hasWater(water?: Uint8Array): boolean {
   return !!water && water.some((w) => w !== LAND);
 }

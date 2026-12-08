@@ -3,7 +3,8 @@ import './style.css';
 import L from 'leaflet';
 import { fetchHeightGrid, toWorld, type Bounds, type HeightGrid } from './elevation';
 import { fetchWaterMask } from './water';
-import { buildSolid, defaultBands, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
+import { buildPrintedPreview } from './preview';
+import { buildSolid, defaultBands, hasWater, projectToModel, triangleBands, vertexBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
 import { build3mf, type ColorMode } from './threemf';
 import { Viewer } from './viewer';
 
@@ -33,6 +34,8 @@ document.querySelector('#app')!.innerHTML = `
       <label>Size (longest side) <span><input id="size" type="number" min="20" max="250" value="120" /> mm</span></label>
       <label>Base <span><input id="base" type="number" min="0.6" max="20" step="0.2" value="1.5" /> mm</span></label>
       <label>Vertical exaggeration <span><input id="exag" type="range" min="1" max="6" step="0.25" value="2" /> <output id="exag-out">2×</output></span></label>
+      <label>View <span><select id="view"><option value="printed" selected>As printed</option><option value="smooth">Smooth</option></select></span></label>
+      <label>Layer height <span><select id="layer"><option value="0.12">0.12</option><option value="0.16">0.16</option><option value="0.2" selected>0.2</option><option value="0.24">0.24</option><option value="0.28">0.28</option></select> mm</span></label>
       <label>Detail <span><select id="res"><option value="120">Low</option><option value="200">Medium</option><option value="320" selected>High</option></select></span></label>
       <p id="zinfo" class="hint"></p>
       <h3>Export for Bambu Studio</h3>
@@ -250,7 +253,13 @@ async function generate(newArea: boolean) {
 function recolor(refit = false) {
   if (!solid || !grid) return;
   faceBands = triangleBands(solid, grid, bands, water, homeMarker3d());
-  viewer!.show(solid, faceBands, colors(), refit);
+  if ($<HTMLSelectElement>('#view').value === 'printed') {
+    const layerMm = Number($<HTMLSelectElement>('#layer').value) || 0.2;
+    const preview = buildPrintedPreview(solid, grid.cols, grid.rows, vertexBands(solid, grid, bands, water, homeMarker3d()), layerMm);
+    viewer!.showPrinted(preview, colors(), layerMm, refit);
+  } else {
+    viewer!.show(solid, faceBands, colors(), refit);
+  }
   const z = bands.slice(hasWater(water) ? 1 : 0, -1).map((b) => `${Math.max(0, solid!.zOf(b.upTo)).toFixed(1)}`);
   $('#zinfo').textContent = `Range ${Math.round(grid.min)}–${Math.round(grid.max)} m. Area ${(grid.widthM / 1000).toFixed(1)} × ${(grid.heightM / 1000).toFixed(1)} km. Band changes at Z = ${z.join(', ')} mm (for layer color changes).`;
 }
@@ -282,7 +291,7 @@ function renderBands() {
     }`;
     row.querySelector<HTMLInputElement>('input[type=color]')!.addEventListener('input', (e) => {
       band.color = (e.target as HTMLInputElement).value;
-      recolor();
+      viewer?.updateColors(colors());
     });
     row.querySelector<HTMLInputElement>('input[type=number]')?.addEventListener('change', (e) => {
       band.upTo = Number((e.target as HTMLInputElement).value);
@@ -301,6 +310,7 @@ $<HTMLInputElement>('#exag').addEventListener('input', (e) => {
   $('#exag-out').textContent = `${(e.target as HTMLInputElement).value}×`;
   void generate(false);
 });
+for (const id of ['#view', '#layer']) $(id).addEventListener('change', () => recolor());
 for (const id of ['#size', '#base', '#res']) $(id).addEventListener('change', () => void generate(false));
 
 function download(mode: ColorMode) {
