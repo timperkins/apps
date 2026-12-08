@@ -1,7 +1,7 @@
 // Multiplayer sessions on top of net.ts. The host's game is the real one; guests mirror it.
 import { ENTITIES, ITEMS, PLAYER_START, type EntityType, type ItemId } from './data';
 import { BUG_NAMES, hurtPlayer, packPollution, playerFireFrom, PLAYER_HP, unpackPollution, type Fx } from './combat';
-import { doSpace, spaceFromJSON, spaceToJSON } from './space';
+import { doSpace, platformsFromJSON, platformsToJSON } from './space';
 import { doMine, doSetRecipe, doTake, type Actions, type Items, type TakeWhat } from './actions';
 import { DEFAULT_LOOK, type PlayerLook } from './art';
 import { Host, joinHost, type Pipe } from './net';
@@ -42,7 +42,26 @@ export class HostSession {
   async open(world: string) {
     await this.host.open(this.me().name, world);
     this.game().world.changed = new Set();
+    this.watchTravel();
     this.status = 'Open: other players can join from the title screen';
+  }
+
+  /** Riding down to another planet takes everyone along: they get the new planet's whole world. */
+  watchTravel() {
+    const g = this.game();
+    g.onTravel = () => {
+      g.world.changed = new Set();
+      if (!this.guests.size) return;
+      const save = g.serialize();
+      for (const [id, gst] of this.guests) {
+        const o = g.others.get(id);
+        if (o) {
+          o.x = g.px + 1;
+          o.y = g.py;
+        }
+        gst.pipe.send({ t: 'world', save, x: g.px + 1, y: g.py, travel: true });
+      }
+    };
   }
 
   private addGuest(id: string, pipe: Pipe) {
@@ -138,7 +157,7 @@ export class HostSession {
         doMine(g, m.x, m.y);
         break;
       case 'space': {
-        const msg = doSpace(g, String(m.op), at());
+        const msg = doSpace(g, String(m.sop ?? m.op), at());
         if (msg) this.guests.get(id)?.pipe.send({ t: 'toast', text: msg });
         break;
       }
@@ -184,7 +203,7 @@ export class HostSession {
       const full = {
         t: 'full', tick: g.tick, ents: g.serializeEnts(), researched: [...g.researched], research: g.research,
         units: g.researchUnits, evo: g.cs.evolution, won: g.won,
-        ...(g.advanced ? { lv: g.levels, space: spaceToJSON(g.space), ghosts: g.ghosts, apol: packPollution(g.cs.apol), bots: g.bots.map((b) => [+b.x.toFixed(2), +b.y.toFixed(2)]) } : {}),
+        ...(g.advanced ? { lv: g.levels, ...platformsToJSON(g), ghosts: g.ghosts, apol: packPollution(g.cs.apol), bots: g.bots.map((b) => [+b.x.toFixed(2), +b.y.toFixed(2)]) } : {}),
       };
       for (const gst of this.guests.values()) gst.pipe.send(full);
     }
@@ -231,9 +250,20 @@ export class GuestSession {
       g.remote = true;
       g.px = g.spawnX = m.x;
       g.py = g.spawnY = m.y;
-      g.inv.slots.fill(null);
-      for (const [it, n] of PLAYER_START) g.inv.add(it, n);
-      g.craftQueue = [];
+      const was = this.game;
+      if (m.travel && was) {
+        // riding to another planet with the host: keep your own things
+        g.inv = was.inv;
+        g.craftQueue = was.craftQueue;
+        g.gun = was.gun;
+        g.suit = was.suit;
+        g.pistolRounds = was.pistolRounds;
+        g.cs.playerHp = was.cs.playerHp;
+      } else {
+        g.inv.slots.fill(null);
+        for (const [it, n] of PLAYER_START) g.inv.add(it, n);
+        g.craftQueue = [];
+      }
       g.onFire = (weapon, aim) => this.fire(weapon, aim);
       this.game = g;
       this.onWorld(g);
@@ -250,9 +280,7 @@ export class GuestSession {
         g.cs.evolution = m.evo;
         if (m.lv) g.levels = m.lv;
         if (m.space) {
-          const rocks = g.space.rocks;
-          g.space = spaceFromJSON(m.space);
-          g.space.rocks = rocks;
+          platformsFromJSON(g, m);
         }
         if (m.ghosts) g.ghosts = m.ghosts;
         if (m.apol) {
@@ -401,7 +429,7 @@ export class GuestSession {
         this.cmd('mine', { x, y });
       },
       space: (op, e) => {
-        this.cmd('space', { op, x: e?.x ?? -1, y: e?.y ?? -1 });
+        this.cmd('space', { sop: op, x: e?.x ?? -1, y: e?.y ?? -1 });
       },
     };
   }

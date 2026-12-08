@@ -5,12 +5,13 @@ import {
   type EntityDef, type EntityType, type ItemId, type Recipe,
 } from './data';
 import { drawFluid, fluidAround, nextToWater, pipeClash, pushFluid, rebuildFluids, spreadBack, type FluidNet } from './fluids';
-import { newSpace, spaceFromJSON, spaceToJSON, updateSilo, updateSpace, type Space } from './space';
+import { newSpace, platformsFromJSON, platformsToJSON, updateSilo, updateSpace, type Space } from './space';
+import { awayFromJSON, awayToJSON, findPad, stepAway, updateRecycler, type Surface } from './planets';
 import { clearGhosts, updateBots, updateRoboport, type Bot, type Ghost } from './robots';
 import { Inventory, type Stack } from './inventory';
 import { b64, RES_ITEM, Res, unb64, World, WORLD } from './world';
 import { packExplored, unpackExplored } from './minimap';
-import { asmProd, bootsMult, craftSpeed, drillSpeed, genMult, hpMult, invSize, labSpeed, miningProd } from './bonus';
+import { armStack, asmProd, bootsMult, craftSpeed, drillSpeed, genMult, hpMult, invSize, labSpeed, miningProd } from './bonus';
 import { legsMult, newSuit, suitFromJSON, suitToJSON, updateSuit } from './armor';
 import { newCombatState, nestBlocks, packPollution, type WeaponId, playerFire, PLAYER_HP, PLAYER_SPEED, spawnNests, unpackPollution, updateCombat, type CombatState } from './combat';
 
@@ -59,6 +60,8 @@ export class Entity {
   curve: -1 | Dir = -1; // direction items arrive from when this belt is a turn
   // inserter
   held: ItemId | null = null;
+  /** stack grabbers: how many of `held` it carries */
+  heldN = 1;
   phase: 'pick' | 'swing' | 'drop' | 'back' = 'pick';
   t = 0;
   // drill
@@ -96,6 +99,7 @@ export class Entity {
     const def = ENTITIES[type];
     this.hp = maxHp(type);
     if (def.kind === 'chest') this.inv = new Inventory(def.slots ?? 16);
+    if (def.kind === 'recycler') this.inv = new Inventory(8); // what it gives back
     if (def.kind === 'silo') {
       this.inv = new Inventory(4); // payload
       this.inv2 = new Inventory(12); // landing bay
@@ -193,7 +197,17 @@ export class Game {
   fnets: FluidNet[] = [];
   /** levels done of technologies you can research again and again */
   levels: Record<string, number> = {};
+  /** your space platforms; `space` is the one the space panel shows */
+  platforms: Space[] = [];
   space: Space = newSpace();
+  /** the planets you aren't standing on (see planets.ts) */
+  surfaces = new Map<number, Surface>();
+  /** set while another planet's factory runs in the background, so its messages say where */
+  away = '';
+  /** jelly: ticks of running faster */
+  jellyT = 0;
+  /** multiplayer hosts send the new planet to everyone */
+  onTravel: (() => void) | null = null;
   /** buildings the bugs destroyed, for robots to rebuild */
   ghosts: Ghost[] = [];
   /** robots flying about (not saved) */
@@ -251,6 +265,7 @@ export class Game {
   }
 
   toast(text: string, secs = 3) {
+    if (this.away) text = `${this.away}: ${text}`;
     this.toasts.push({ text, until: this.tick + secs * TPS });
     if (this.toasts.length > 4) this.toasts.shift();
   }
@@ -262,7 +277,7 @@ export class Game {
   /** Can this machine make this recipe? */
   machineCan(d: EntityDef, r: Recipe): boolean {
     if (r.smelt) return false;
-    return d.refinery ? r.machine === 'refinery' : !r.machine;
+    return d.refinery ? r.machine === 'refinery' : d.foundry ? r.machine === 'foundry' : !r.machine;
   }
 
   level(id: string) {
@@ -346,7 +361,23 @@ export class Game {
     const e = new Entity(this.nextId++, type, x, y, ENTITIES[type].rotatable ? dir : 0);
     if (e.def.ug) this.ugPair(e);
     this.addEntity(e);
+    if (e.def.kind === 'silo' && !findPad(this)) this.padForSilo(e);
     return e;
+  }
+
+  /** Owen's page: a rocket silo comes with a landing pad, built right next to it. */
+  private padForSilo(e: Entity) {
+    const spots: [number, number][] = [[e.x + e.w, e.y], [e.x - 2, e.y], [e.x, e.y + e.h], [e.x, e.y - 2], [e.x + e.w, e.y + e.h - 2], [e.x - 2, e.y + e.h - 2]];
+    for (const [px, py] of spots) {
+      if (!this.canPlace('landing-pad', px, py, 0)) continue;
+      this.addEntity(new Entity(this.nextId++, 'landing-pad', px, py, 0));
+      this.toast('Your rocket silo came with a landing pad. Space platforms drop cargo on it.', 5);
+      return;
+    }
+    if (!this.remote) {
+      this.inv.add('landing-pad', 1);
+      this.toast('Your rocket silo came with a landing pad: it is in your inventory.', 5);
+    }
   }
 
   addEntity(e: Entity) {
@@ -381,7 +412,7 @@ export class Game {
     if (e.inv) for (const s of e.inv.slots) if (s) add(s.item, s.n);
     if (e.inv2) for (const s of e.inv2.slots) if (s) add(s.item, s.n);
     for (const b of e.items) add(b.item);
-    add(e.held);
+    add(e.held, e.held ? Math.max(1, e.heldN) : 0);
     add(e.pending);
     this.ents.delete(e.id);
     this.mark(e, 0);
@@ -620,8 +651,10 @@ export class Game {
     }
     if (d.kind === 'silo') {
       if (item === 'rocket-part' || item === 'rocket-fuel') return Math.max(0, (hand ? 20 : 11) - (e.input[item] ?? 0));
-      return hand ? e.inv!.space(item) : 0;
+      // robo arms can load science packs (and anything else) into the payload, for automated platforms
+      return e.inv!.space(item);
     }
+    if (d.kind === 'recycler') return item === 'debris' ? Math.max(0, (hand ? stack : 5) - (e.input.debris ?? 0)) : 0;
     if (d.kind === 'roboport') return item === 'robot' ? Math.max(0, 50 - (e.input.robot ?? 0)) : 0;
     return 0;
   }
@@ -664,6 +697,11 @@ export class Game {
     if (d.kind === 'silo') {
       const it = e.inv2!.firstItem(want);
       if (it) e.inv2!.remove(it, 1);
+      return it;
+    }
+    if (d.kind === 'recycler') {
+      const it = e.inv!.firstItem(want);
+      if (it) e.inv!.remove(it, 1);
       return it;
     }
     if ((d.kind === 'furnace' || d.kind === 'assembler' || d.kind === 'drill') && e.output && want(e.output.item)) {
@@ -1016,9 +1054,11 @@ export class Game {
 
   /** Offshore pump: water into the pipes beside it. */
   private updatePump(e: Entity) {
-    const put = pushFluid(this, e, 'water', (e.def.speed ?? 600) / TPS);
+    // on Magmora the lakes are lava
+    const lava = this.world.planet === 1;
+    const put = pushFluid(this, e, lava ? 'lava' : 'water', (e.def.speed ?? 600) / TPS);
     e.working = put > 0;
-    e.status = e.ports.length ? (put > 0 ? 'Pumping water' : 'Pipes are full') : 'Connect a pipe to it';
+    e.status = e.ports.length ? (put > 0 ? (lava ? 'Pumping lava' : 'Pumping water') : 'Pipes are full') : 'Connect a pipe to it';
     if (e.working) e.anim++;
   }
 
@@ -1142,6 +1182,12 @@ export class Game {
         return;
       }
       e.held = it;
+      e.heldN = 1;
+      // stack grabbers grab a few more of the same thing
+      for (let k = armStack(this); e.heldN < k && this.accepts(dst, it) > e.heldN; ) {
+        if (this.take(src, (i) => i === it) !== it) break;
+        e.heldN++;
+      }
       e.phase = 'swing';
       e.t = 0;
     }
@@ -1167,8 +1213,9 @@ export class Game {
     }
     if (e.phase === 'drop') {
       if (!e.held) e.phase = 'back';
-      else if (dst && this.insert(dst, e.held, 1) === 1) {
+      else if (dst && (e.heldN = Math.max(1, e.heldN) - this.insert(dst, e.held, Math.max(1, e.heldN))) <= 0) {
         e.held = null;
+        e.heldN = 1;
         e.phase = 'back';
       } else if (!e.def.electric && !e.fuel && e.burn <= 0 && this.isFuel(e.held)) {
         e.fuel = { item: e.held, n: 1 };
@@ -1302,7 +1349,7 @@ export class Game {
       my = 0;
     }
     const under = this.entAt(Math.floor(this.px), Math.floor(this.py));
-    const sp = (PLAYER_SPEED * bootsMult(this) * legsMult(this) * (under?.def.kind === 'floor' ? 1.3 : 1)) / TPS;
+    const sp = (PLAYER_SPEED * bootsMult(this) * legsMult(this) * (under?.def.kind === 'floor' ? 1.3 : 1) * (this.jellyT > 0 ? 1.65 : 1)) / TPS;
     this.pmoving = mx !== 0 || my !== 0;
     if (this.pmoving) {
       const l = Math.hypot(mx, my);
@@ -1321,7 +1368,7 @@ export class Game {
     if (my && this.free(this.px, this.py + my)) this.py += my;
   }
 
-  private free(x: number, y: number): boolean {
+  free(x: number, y: number): boolean {
     const r = 0.28;
     for (const [cx, cy] of [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]]) {
       const tx = Math.floor(cx), ty = Math.floor(cy);
@@ -1336,6 +1383,20 @@ export class Game {
 
   step() {
     this.tick++;
+    this.stepFactory();
+    updateSpace(this);
+    stepAway(this);
+    if (this.jellyT > 0) this.jellyT--;
+    this.updateCrafting();
+    updateSuit(this);
+    if (this.shooting && !this.playerDead) playerFire(this, this.aim ?? undefined);
+    updateCombat(this);
+    this.updatePlayerLife();
+    this.toasts = this.toasts.filter((t) => t.until > this.tick);
+  }
+
+  /** Power and machines on the planet that is swapped in (also runs for the planets you're not on). */
+  stepFactory() {
     this.updatePower();
     for (const e of this.ents.values()) {
       switch (e.def.kind) {
@@ -1351,16 +1412,10 @@ export class Game {
         case 'pumpjack': this.updatePumpjack(e); break;
         case 'silo': updateSilo(this, e); break;
         case 'roboport': if (!this.remote) updateRoboport(this, e); break;
+        case 'recycler': updateRecycler(this, e); break;
       }
     }
-    updateSpace(this);
     if (!this.remote && this.bots.length) updateBots(this);
-    this.updateCrafting();
-    updateSuit(this);
-    if (this.shooting && !this.playerDead) playerFire(this, this.aim ?? undefined);
-    updateCombat(this);
-    this.updatePlayerLife();
-    this.toasts = this.toasts.filter((t) => t.until > this.tick);
   }
 
   // ---------- research ----------
@@ -1393,7 +1448,7 @@ export class Game {
       ...(e.inv2 ? { inv2: e.inv2.toJSON() } : {}),
       i: e.id, t: e.type, x: e.x, y: e.y, d: e.dir,
       f: e.fuel, b: e.burn, in: e.input, o: e.output, r: e.recipe, c: e.crafting, p: e.progress,
-      inv: e.inv?.toJSON(), it: e.items, hp: e.hp, h: e.held, ph: e.phase, tt: e.t, pe: e.pending, cu: e.cursor, w: e.wire,
+      inv: e.inv?.toJSON(), it: e.items, hp: e.hp, h: e.held, ...(e.heldN > 1 ? { hn: e.heldN } : {}), ph: e.phase, tt: e.t, pe: e.pending, cu: e.cursor, w: e.wire,
     }));
   }
 
@@ -1417,6 +1472,7 @@ export class Game {
       if (e.inv && d.inv) e.inv.load(d.inv);
       e.items = d.it ?? [];
       e.held = d.h ?? null;
+      e.heldN = d.hn ?? 1;
       e.phase = d.ph ?? 'pick';
       e.t = d.tt ?? 0;
       e.pending = d.pe ?? null;
@@ -1461,8 +1517,10 @@ export class Game {
       suit: suitToJSON(this.suit),
       adv: this.advanced,
       lv: this.levels,
-      space: spaceToJSON(this.space),
+      ...platformsToJSON(this),
       ghosts: this.ghosts,
+      ...(this.surfaces.size ? { away: awayToJSON(this) } : {}),
+      ...(this.jellyT ? { jt: this.jellyT } : {}),
       ...(this.advanced ? { apol: packPollution(this.cs.apol) } : {}),
     };
   }
@@ -1472,7 +1530,8 @@ export class Game {
     useRules(!!s.adv);
     const g = new Game(World.load({ ...s.world, adv: !!s.adv }));
     g.levels = s.lv ?? {};
-    g.space = spaceFromJSON(s.space);
+    platformsFromJSON(g, s);
+    g.jellyT = s.jt ?? 0;
     g.ghosts = Array.isArray(s.ghosts) ? s.ghosts.filter((x: Ghost) => ENTITIES[x.type]) : [];
     if (s.apol) unpackPollution(s.apol, g.cs.apol);
     g.tick = s.tick ?? 0;
@@ -1510,6 +1569,7 @@ export class Game {
     }
     g.loadEnts(s.ents ?? []);
     g.netsDirty = true;
+    awayFromJSON(g, s.away);
     return g;
   }
 }

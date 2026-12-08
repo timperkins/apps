@@ -263,6 +263,57 @@ export function drawItem(c: Ctx, item: ItemId) {
       c.restore();
       break;
     case 'red-pack': flask(c, '#e0414a', '#ffb3b3'); break;
+    case 'magma-pack': flask(c, '#ff5a1a', '#ffe14a'); break;
+    case 'frost-pack': flask(c, '#9fd4f2', '#ffffff'); break;
+    case 'jelly-pack': flask(c, '#d0469a', '#ffd23f'); break;
+    case 'electro-pack': {
+      // Owen's page: electronizium is yellow and orange
+      flask(c, '#f08a1a', '#fff6a0');
+      c.fillStyle = '#ffd23f';
+      c.beginPath();
+      c.moveTo(0.52, 0.56); c.lineTo(0.42, 0.7); c.lineTo(0.5, 0.7); c.lineTo(0.44, 0.84); c.lineTo(0.6, 0.66); c.lineTo(0.52, 0.66); c.lineTo(0.58, 0.56);
+      c.closePath();
+      c.fill();
+      break;
+    }
+    case 'carbon': rocks(c, '#2a2a30', '#5c5e66', '#ff7a1a', 13); break;
+    case 'debris': rocks(c, '#6a5a8a', '#b0a0d0', '#f2d24e', 17); break;
+    case 'em-ore': rocks(c, '#3a3a8a', '#7a7ae0', '#f2f24e', 19); break;
+    case 'em-plate': plate(c, '#6a6ad0', '#3a3a8a', '#c8c8ff', false); break;
+    case 'jellyfruit':
+      c.fillStyle = '#ffd23f';
+      c.beginPath();
+      c.arc(0.42, 0.58, 0.2, 0, Math.PI * 2);
+      c.arc(0.62, 0.48, 0.16, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,.6)';
+      c.beginPath();
+      c.arc(0.36, 0.52, 0.06, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#4f9a45';
+      c.lineWidth = 0.05;
+      c.beginPath();
+      c.moveTo(0.55, 0.35);
+      c.quadraticCurveTo(0.6, 0.2, 0.72, 0.16);
+      c.stroke();
+      break;
+    case 'jelly':
+      c.fillStyle = 'rgba(0,0,0,.3)';
+      c.beginPath();
+      c.ellipse(0.5, 0.82, 0.3, 0.07, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#d0469a';
+      c.beginPath();
+      c.moveTo(0.22, 0.8);
+      c.quadraticCurveTo(0.2, 0.3, 0.5, 0.28);
+      c.quadraticCurveTo(0.8, 0.3, 0.78, 0.8);
+      c.closePath();
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,.45)';
+      c.beginPath();
+      c.ellipse(0.38, 0.44, 0.06, 0.12, 0.3, 0, Math.PI * 2);
+      c.fill();
+      break;
     case 'green-pack': flask(c, '#43c463', '#c5ffd0'); break;
     case 'military-pack': flask(c, '#6b7280', '#d1d5db'); break;
     case 'advanced-pack': flask(c, '#3b82f6', '#bfdbfe'); break;

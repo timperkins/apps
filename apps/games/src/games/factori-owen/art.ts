@@ -1,6 +1,7 @@
 // Procedural drawings for buildings, trees and the player. All coordinates are in tiles.
 import { ENTITIES, footprint, type EntityType } from './data';
 import { gear, owenO } from './icons';
+import { TREE_COLORS } from './planetlook';
 
 type Ctx = CanvasRenderingContext2D;
 const DX = [0, 1, 0, -1];
@@ -330,6 +331,7 @@ export function drawBuilding(c: Ctx, type: EntityType, x: number, y: number, l: 
 /** Liquid colours, for pipes and tanks. */
 export const LIQUID_COLOR: Record<string, string> = {
   water: '#4fa3ff', 'crude-oil': '#2a2420', 'heavy-oil': '#c0661f', 'light-oil': '#e8c13a', lubricant: '#4fb36a', 'sulfuric-acid': '#d4e04a',
+  lava: '#ff5a1a', 'molten-owen': '#ff9a3c', 'molten-copper': '#ff6a4a',
 };
 
 function pipeArt(c: Ctx, x: number, y: number, l: Look, ug: boolean) {
@@ -876,6 +878,86 @@ function drawAdvanced(c: Ctx, type: EntityType, x: number, y: number, l: Look, w
       c.fill();
       return true;
     }
+    case 'foundry': {
+      // a squat furnace with a glowing crucible
+      box(c, x, y, w, h, '#5a3a2c', '#7b5240', '#2f1d16');
+      c.fillStyle = '#2b1a14';
+      rr(c, x + 0.4, y + 0.35, 1.2, 1.0, 0.25);
+      c.fill();
+      const glow = l.working ? 0.75 + Math.sin(l.time * 5) * 0.2 : 0.35;
+      c.fillStyle = `rgba(255,${120 + Math.round(glow * 60)},40,${glow})`;
+      c.beginPath();
+      c.ellipse(x + 1, y + 0.85, 0.42, 0.32, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#8d939e';
+      c.fillRect(x + 1.55, y + 0.05, 0.22, 0.45);
+      if (l.working) {
+        c.fillStyle = 'rgba(80,80,90,.45)';
+        c.beginPath();
+        c.arc(x + 1.66, y - 0.1 - (l.time % 1) * 0.3, 0.14 + (l.time % 1) * 0.1, 0, Math.PI * 2);
+        c.fill();
+      }
+      return true;
+    }
+    case 'recycler': {
+      // a hopper with spinning grinders and a little lightning rod
+      box(c, x, y, w, h, '#3d4a6b', '#55658e', '#222a40');
+      c.fillStyle = '#1b2030';
+      rr(c, x + 0.22, y + 0.22, 0.56, 0.42, 0.08);
+      c.fill();
+      const a = l.working ? l.time * 9 : 0;
+      for (const dx of [0.37, 0.63]) {
+        c.strokeStyle = '#c9ced8';
+        c.lineWidth = 0.05;
+        c.beginPath();
+        c.moveTo(x + dx + Math.cos(a) * 0.1, y + 0.43 + Math.sin(a) * 0.1);
+        c.lineTo(x + dx - Math.cos(a) * 0.1, y + 0.43 - Math.sin(a) * 0.1);
+        c.stroke();
+      }
+      c.strokeStyle = '#f2d24e';
+      c.lineWidth = 0.05;
+      c.beginPath();
+      c.moveTo(x + 0.82, y + 0.2);
+      c.lineTo(x + 0.82, y - 0.15);
+      c.stroke();
+      if (l.working && Math.sin(l.time * 13) > 0.6) {
+        c.beginPath();
+        c.moveTo(x + 0.82, y - 0.15);
+        c.lineTo(x + 0.7, y - 0.3);
+        c.lineTo(x + 0.86, y - 0.35);
+        c.lineTo(x + 0.74, y - 0.5);
+        c.stroke();
+      }
+      return true;
+    }
+    case 'landing-pad': {
+      // a flat pad with a big circle and landing lights
+      shadow(c, x, y, w, h);
+      c.fillStyle = '#4b525d';
+      rr(c, x + 0.06, y + 0.06, w - 0.12, h - 0.12, 0.18);
+      c.fill();
+      c.fillStyle = '#8d939e';
+      rr(c, x + 0.14, y + 0.12, w - 0.28, h - 0.28, 0.14);
+      c.fill();
+      c.strokeStyle = '#e3b341';
+      c.lineWidth = 0.1;
+      c.beginPath();
+      c.arc(x + w / 2, y + h / 2 - 0.04, 0.6, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = '#e3b341';
+      c.font = '900 0.7px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('H', x + w / 2, y + h / 2);
+      const on = Math.sin(l.time * 4) > 0;
+      c.fillStyle = on ? '#57d38c' : '#2f6b45';
+      for (const [dx, dy] of [[0.3, 0.3], [w - 0.3, 0.3], [0.3, h - 0.38], [w - 0.3, h - 0.38]] as const) {
+        c.beginPath();
+        c.arc(x + dx, y + dy, 0.07, 0, Math.PI * 2);
+        c.fill();
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -983,7 +1065,9 @@ export function drawEntityIcon(c: Ctx, type: EntityType) {
 
 const TREE_GREENS = ['#2f6b3a', '#3a7d3f', '#2b5e3d', '#4b7f36'];
 
-export function drawTree(c: Ctx, x: number, y: number, v: number, sway: number) {
+/** Trees on Sulvise; rock spires on Magmora, snowy pines on Frostholm, jelly trees on Jellora, crystals on Voltaris. */
+export function drawTree(c: Ctx, x: number, y: number, v: number, sway: number, planet = 0) {
+  if (planet) return drawAlienTree(c, x, y, v, sway, planet);
   const col = TREE_GREENS[(v - 1) % 4];
   const ox = x + 0.5, oy = y + 0.75;
   c.fillStyle = 'rgba(0,0,0,.25)';
@@ -1017,6 +1101,102 @@ export function drawTree(c: Ctx, x: number, y: number, v: number, sway: number) 
     c.beginPath();
     c.arc(ox - 0.1 + s, oy - 1.0, 0.2, 0, Math.PI * 2);
     c.fill();
+  }
+}
+
+function drawAlienTree(c: Ctx, x: number, y: number, v: number, sway: number, planet: number) {
+  const col = TREE_COLORS[planet][(v - 1) % 4];
+  const ox = x + 0.5, oy = y + 0.75;
+  const s = sway * 0.04;
+  c.fillStyle = 'rgba(0,0,0,.25)';
+  c.beginPath();
+  c.ellipse(ox + 0.2, oy + 0.05, 0.45, 0.18, 0, 0, Math.PI * 2);
+  c.fill();
+  if (planet === 1) {
+    // a jagged rock spire with lava glowing in its cracks
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(ox - 0.4, oy);
+    c.lineTo(ox - 0.18, oy - 0.9);
+    c.lineTo(ox + 0.02, oy - 1.3);
+    c.lineTo(ox + 0.2, oy - 0.8);
+    c.lineTo(ox + 0.42, oy);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#ff7a1a';
+    c.lineWidth = 0.05;
+    c.beginPath();
+    c.moveTo(ox - 0.05, oy - 0.05);
+    c.lineTo(ox + 0.05, oy - 0.45);
+    c.lineTo(ox - 0.04, oy - 0.8);
+    c.stroke();
+  } else if (planet === 2) {
+    // a pine covered in snow
+    for (let i = 0; i < 3; i++) {
+      const ty = oy - 0.3 - i * 0.38, ww = 0.55 - i * 0.12;
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(ox - ww + s * i, ty);
+      c.lineTo(ox + ww + s * i, ty);
+      c.lineTo(ox + s * (i + 1), ty - 0.6);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#f4fbff';
+      c.beginPath();
+      c.moveTo(ox - ww * 0.5 + s * i, ty - 0.3);
+      c.lineTo(ox + ww * 0.5 + s * i, ty - 0.3);
+      c.lineTo(ox + s * (i + 1), ty - 0.6);
+      c.closePath();
+      c.fill();
+    }
+  } else if (planet === 3) {
+    // a wobbly jelly tree with jellyfruit
+    c.fillStyle = '#6a4a8a';
+    c.fillRect(ox - 0.07, oy - 0.45, 0.14, 0.5);
+    c.fillStyle = col;
+    c.globalAlpha = 0.85;
+    c.beginPath();
+    c.ellipse(ox + s, oy - 0.85, 0.5, 0.42 + Math.sin(sway * 2) * 0.03, 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalAlpha = 1;
+    c.fillStyle = 'rgba(255,255,255,.4)';
+    c.beginPath();
+    c.ellipse(ox - 0.15 + s, oy - 1.0, 0.14, 0.09, -0.4, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#ffd23f';
+    for (const [dx, dy] of [[-0.25, -0.7], [0.22, -0.8], [0.02, -1.08]] as const) {
+      c.beginPath();
+      c.arc(ox + dx + s, oy + dy, 0.07, 0, Math.PI * 2);
+      c.fill();
+    }
+  } else {
+    // a crackling crystal
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(ox - 0.25, oy);
+    c.lineTo(ox - 0.12, oy - 1.0);
+    c.lineTo(ox + 0.05, oy - 1.25);
+    c.lineTo(ox + 0.25, oy - 0.7);
+    c.lineTo(ox + 0.2, oy);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,.45)';
+    c.beginPath();
+    c.moveTo(ox - 0.12, oy - 1.0);
+    c.lineTo(ox + 0.05, oy - 1.25);
+    c.lineTo(ox, oy - 0.2);
+    c.closePath();
+    c.fill();
+    if (Math.sin(sway * 7 + v) > 0.85) {
+      c.strokeStyle = '#fff6a0';
+      c.lineWidth = 0.04;
+      c.beginPath();
+      c.moveTo(ox + 0.05, oy - 1.25);
+      c.lineTo(ox + 0.2, oy - 1.45);
+      c.lineTo(ox + 0.1, oy - 1.5);
+      c.lineTo(ox + 0.28, oy - 1.7);
+      c.stroke();
+    }
   }
 }
 
@@ -1205,63 +1385,151 @@ export const DIR_ANGLE = [-Math.PI / 2 + 0.75, 0.35, Math.PI / 2 - 0.6, Math.PI 
 
 // ---------- bugs ----------
 
-export function drawBug(c: Ctx, x: number, y: number, angle: number, size: number, color: string, shell: string, anim: number) {
+/**
+ * Owen's page: the bugs aren't real bugs, they're alien "bugs": armoured critters with long jointed
+ * legs, a big chomping jaw and glowing insides. Spitters (kind 3 and 4) carry a glowing goo sac.
+ * Every planet adds its own touch: cracks of lava, ice spikes, thorns or sparks.
+ */
+export function drawBug(c: Ctx, x: number, y: number, angle: number, size: number, look: { color: string; shell: string; glow: string }, anim: number, kind = 0, planet = 0) {
+  const { color, shell, glow } = look;
   c.save();
   c.translate(x, y);
   c.fillStyle = 'rgba(0,0,0,.28)';
   c.beginPath();
-  c.ellipse(0.05, 0.08, size * 0.6, size * 0.4, 0, 0, Math.PI * 2);
+  c.ellipse(0.05, 0.08, size * 0.75, size * 0.5, 0, 0, Math.PI * 2);
   c.fill();
   c.rotate(angle);
   const s = size;
-  // legs
-  c.strokeStyle = '#2a2018';
-  c.lineWidth = s * 0.08;
+  const spitter = kind >= 3;
+  // four long legs with knees sticking out, scuttling
   c.lineCap = 'round';
-  for (let i = -1; i <= 1; i++) {
-    const w = Math.sin(anim * 0.4 + i * 2) * s * 0.15;
+  c.lineJoin = 'round';
+  for (const [i, ph] of [[0.18, 0], [-0.22, Math.PI]] as const) {
     for (const side of [-1, 1]) {
+      const w = Math.sin(anim * 0.35 + ph + (side > 0 ? 0 : Math.PI)) * s * 0.16;
+      c.strokeStyle = shell;
+      c.lineWidth = s * 0.11;
       c.beginPath();
-      c.moveTo(i * s * 0.22, 0);
-      c.lineTo(i * s * 0.25 + w * side, side * s * 0.38);
-      c.lineTo(i * s * 0.32 + w * side, side * s * 0.55);
+      c.moveTo(i * s, side * s * 0.12);
+      c.lineTo(i * s + w + s * 0.08, side * s * 0.55);
+      c.lineTo(i * s + w * 1.6 + (i > 0 ? s * 0.32 : -s * 0.22), side * s * 0.72);
       c.stroke();
+      c.strokeStyle = color;
+      c.lineWidth = s * 0.05;
+      c.beginPath();
+      c.moveTo(i * s + w + s * 0.08, side * s * 0.55);
+      c.lineTo(i * s + w * 1.6 + (i > 0 ? s * 0.32 : -s * 0.22), side * s * 0.72);
+      c.stroke();
+      // knee spike
+      c.fillStyle = shell;
+      c.beginPath();
+      c.arc(i * s + w + s * 0.08, side * s * 0.55, s * 0.07, 0, Math.PI * 2);
+      c.fill();
     }
   }
-  // abdomen + head
+  // tail: three overlapping armour plates, biggest at the back
+  for (let k = 0; k < 3; k++) {
+    const px = -s * (0.5 - k * 0.17), r = s * (0.3 - k * 0.03);
+    c.fillStyle = shell;
+    c.beginPath();
+    c.ellipse(px, 0, r * 1.05, r * 0.95, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = color;
+    c.beginPath();
+    c.ellipse(px + r * 0.12, -r * 0.1, r * 0.78, r * 0.68, 0, 0, Math.PI * 2);
+    c.fill();
+    // ridge down the middle
+    c.fillStyle = shell;
+    c.fillRect(px - r * 0.5, -s * 0.03, r, s * 0.06);
+  }
+  if (spitter) {
+    // the glowing goo sac it spits from
+    const pulse = 0.85 + Math.sin(anim * 0.2) * 0.15;
+    c.fillStyle = glow;
+    c.globalAlpha = 0.85;
+    c.beginPath();
+    c.ellipse(-s * 0.5, 0, s * 0.24 * pulse, s * 0.2 * pulse, 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalAlpha = 1;
+    c.fillStyle = 'rgba(255,255,255,.6)';
+    c.beginPath();
+    c.arc(-s * 0.56, -s * 0.07, s * 0.05, 0, Math.PI * 2);
+    c.fill();
+  }
+  // planet touches on the back
+  if (planet === 1) {
+    c.strokeStyle = glow;
+    c.lineWidth = s * 0.04;
+    c.beginPath();
+    c.moveTo(-s * 0.62, -s * 0.12); c.lineTo(-s * 0.45, s * 0.02); c.lineTo(-s * 0.3, -s * 0.1); c.lineTo(-s * 0.15, s * 0.05);
+    c.stroke();
+  } else if (planet === 2) {
+    c.fillStyle = '#f4fbff';
+    for (const [px, py] of [[-0.55, -0.18], [-0.38, 0.16], [-0.22, -0.16]] as const) {
+      c.beginPath();
+      c.moveTo(px * s - s * 0.05, py * s);
+      c.lineTo(px * s, py * s + Math.sign(py) * s * 0.2);
+      c.lineTo(px * s + s * 0.05, py * s);
+      c.closePath();
+      c.fill();
+    }
+  } else if (planet === 3) {
+    c.fillStyle = glow;
+    for (const px of [-0.55, -0.35, -0.15]) {
+      c.beginPath();
+      c.ellipse(px * s, 0, s * 0.06, s * 0.06, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+  } else if (planet === 4) {
+    c.strokeStyle = glow;
+    c.lineWidth = s * 0.035;
+    c.beginPath();
+    c.moveTo(s * 0.1, -s * 0.1); c.lineTo(-s * 0.05, -s * 0.35); c.lineTo(s * 0.02, -s * 0.38); c.lineTo(-s * 0.1, -s * 0.6);
+    if (Math.sin(anim * 0.9) > 0.3) {
+      c.moveTo(s * 0.1, s * 0.1); c.lineTo(-s * 0.05, s * 0.35); c.lineTo(s * 0.02, s * 0.38); c.lineTo(-s * 0.1, s * 0.6);
+    }
+    c.stroke();
+  }
+  // head with a big chomping jaw
+  const open = (Math.sin(anim * 0.25) * 0.5 + 0.5) * 0.35 + 0.1;
   c.fillStyle = shell;
   c.beginPath();
-  c.ellipse(-s * 0.15, 0, s * 0.42, s * 0.3, 0, 0, Math.PI * 2);
+  c.ellipse(s * 0.12, 0, s * 0.24, s * 0.22, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = color;
+  // glowing mouth inside the jaws
+  c.fillStyle = glow;
   c.beginPath();
-  c.ellipse(-s * 0.12, 0, s * 0.34, s * 0.24, 0, 0, Math.PI * 2);
+  c.moveTo(s * 0.18, 0);
+  c.lineTo(s * 0.48, -s * open * 0.6);
+  c.lineTo(s * 0.48, s * open * 0.6);
+  c.closePath();
   c.fill();
-  c.strokeStyle = shell;
-  c.lineWidth = s * 0.05;
-  c.beginPath();
-  c.moveTo(-s * 0.46, 0);
-  c.lineTo(s * 0.18, 0);
-  c.stroke();
-  c.fillStyle = shell;
-  c.beginPath();
-  c.arc(s * 0.3, 0, s * 0.16, 0, Math.PI * 2);
-  c.fill();
-  // mandibles + eyes
-  c.strokeStyle = '#2a2018';
-  c.lineWidth = s * 0.06;
-  c.beginPath();
-  const m = Math.sin(anim * 0.5) * 0.3;
-  c.moveTo(s * 0.4, -s * 0.06);
-  c.quadraticCurveTo(s * 0.6, -s * (0.16 + m * 0.1), s * 0.6, 0);
-  c.moveTo(s * 0.4, s * 0.06);
-  c.quadraticCurveTo(s * 0.6, s * (0.16 + m * 0.1), s * 0.6, 0);
-  c.stroke();
-  c.fillStyle = '#ffeb6b';
-  c.beginPath();
-  c.arc(s * 0.36, -s * 0.07, s * 0.04, 0, Math.PI * 2);
-  c.arc(s * 0.36, s * 0.07, s * 0.04, 0, Math.PI * 2);
-  c.fill();
+  // upper and lower jaw, with teeth
+  for (const side of [-1, 1]) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(s * 0.12, side * s * 0.05);
+    c.quadraticCurveTo(s * 0.36, side * s * (0.24 + open * 0.3), s * 0.56, side * s * open * 0.55);
+    c.lineTo(s * 0.4, side * s * open * 0.3);
+    c.quadraticCurveTo(s * 0.3, side * s * 0.06, s * 0.12, side * s * 0.05);
+    c.fill();
+    c.fillStyle = '#f4f0e0';
+    for (let t = 0; t < 3; t++) {
+      const tx = s * (0.3 + t * 0.07), ty = side * s * (open * 0.35 + 0.05 - t * 0.01);
+      c.beginPath();
+      c.moveTo(tx - s * 0.02, ty);
+      c.lineTo(tx, ty - side * s * 0.06);
+      c.lineTo(tx + s * 0.02, ty);
+      c.fill();
+    }
+  }
+  // a cluster of little glowing eyes
+  c.fillStyle = glow;
+  for (const [ex, ey, r] of [[0.16, -0.12, 0.045], [0.16, 0.12, 0.045], [0.08, -0.07, 0.03], [0.08, 0.07, 0.03]] as const) {
+    c.beginPath();
+    c.arc(s * ex, s * ey, s * r, 0, Math.PI * 2);
+    c.fill();
+  }
   c.restore();
 }
 

@@ -4,6 +4,7 @@
 import { Ground, Res, WORLD, type World } from './world';
 import type { Game } from './sim';
 import { AN, POLLUTION_SEEN } from './combat';
+import { GROUND_RGB } from './planetlook';
 
 /** Tiles you can see around you while walking. */
 export const REVEAL_RADIUS = 18;
@@ -21,6 +22,9 @@ const RES: Record<number, [number, number, number]> = {
   [Res.Coal]: [26, 26, 30],
   [Res.Stone]: [176, 160, 136],
   [Res.Oil]: [70, 40, 90],
+  [Res.Carbon]: [40, 40, 46],
+  [Res.Ice]: [180, 225, 250],
+  [Res.Debris]: [150, 130, 190],
 };
 const TREE: [number, number, number] = [36, 66, 34];
 const BUILDING: [number, number, number] = [196, 200, 208];
@@ -57,8 +61,8 @@ export function unpackExplored(bits: Uint8Array, into: Uint8Array) {
 
 function tileColor(w: World, i: number): [number, number, number] {
   if (w.tree[i]) return TREE;
-  if (w.res[i] && w.amount[i] > 0) return RES[w.res[i]];
-  return GROUND[w.ground[i]];
+  if (w.res[i] && w.amount[i] > 0) return RES[w.res[i]] ?? FOG;
+  return w.planet ? GROUND_RGB[w.planet][w.ground[i]] : GROUND[w.ground[i]];
 }
 
 export class Minimap {
@@ -68,6 +72,7 @@ export class Minimap {
   private img: ImageData;
   private last = -1;
   private lastGame: Game | null = null;
+  private lastWorld: unknown = null;
   /** Explored area: centre and size in tiles, for the big map. */
   private box = { x: WORLD / 2, y: WORLD / 2, span: WORLD };
   /** Advanced mode: pollution, one pixel per cell. */
@@ -146,8 +151,9 @@ export class Minimap {
   }
 
   draw(g: Game, others: { x: number; y: number }[], frame: number, bigOpen: boolean) {
-    if (g !== this.lastGame || frame - this.last >= 60) {
+    if (g !== this.lastGame || g.world !== this.lastWorld || frame - this.last >= 60) {
       this.lastGame = g;
+      this.lastWorld = g.world;
       this.rebuild(g);
       this.last = frame;
     }

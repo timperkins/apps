@@ -1,5 +1,6 @@
 // Static game data: items, recipes, buildings and research for Factori-owen.
 import { ADV_RECIPES, ADV_START, ADV_TECH_ICON, ADV_TECHS } from './advanced';
+import { PLANET_PACKS, PLANET_RECIPES, PLANET_TECH_ICON, PLANET_TECHS } from './planetdata';
 
 export type ItemId =
   | 'wood' | 'coal' | 'stone' | 'owen-ore' | 'copper-ore'
@@ -25,7 +26,10 @@ export type ItemId =
   | 'crafter' | 'big-lab' | 'plastic' | 'sulfur' | 'solid-fuel' | 'rocket-fuel' | 'adv-circuit'
   | 'rocket-part' | 'rocket-silo' | 'rocket' | 'rocket-launcher' | 'flamethrower' | 'flame-ammo' | 'sniper' | 'piercing-ammo'
   | 'fast-underground' | 'fast-splitter' | 'roboport' | 'robot' | 'armor-0' | 'eq-goggles'
-  | 'platform-kit' | 'catcher' | 'crusher' | 'thruster' | 'ice' | 'cryser-crystal';
+  | 'platform-kit' | 'catcher' | 'crusher' | 'thruster' | 'ice' | 'cryser-crystal'
+  // the four new planets
+  | 'carbon' | 'lava' | 'molten-owen' | 'molten-copper' | 'debris' | 'em-ore' | 'em-plate' | 'jellyfruit' | 'jelly'
+  | 'magma-pack' | 'frost-pack' | 'jelly-pack' | 'electro-pack' | 'foundry' | 'recycler' | 'landing-pad';
 
 export type Category = 'logistics' | 'production' | 'intermediate' | 'science' | 'military' | 'armor';
 
@@ -136,7 +140,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   'rocket': { id: 'rocket', name: 'Rocket', stack: 100, category: 'military', desc: 'Ammo for the rocket launcher. Blows up everything where it lands.' },
   'rocket-launcher': { id: 'rocket-launcher', name: 'Rocket launcher', stack: 1, category: 'military', desc: 'Carry it with rockets and pick it with X. Hold Space to fire.' },
   'flamethrower': { id: 'flamethrower', name: 'Flamethrower', stack: 1, category: 'military', desc: 'Short range, but it burns every bug in front of you. Carry flame ammo and pick it with X.' },
-  'flame-ammo': { id: 'flame-ammo', name: 'Flame ammo', stack: 100, category: 'military', desc: 'Fuel for the flamethrower. Made in a crafter from crude oil.' },
+  'flame-ammo': { id: 'flame-ammo', name: 'Flame ammo', stack: 100, category: 'military', desc: 'Fuel for the flamethrower. Craft it by hand from coal and Owen plates, or in a crafter from crude oil.' },
   'sniper': { id: 'sniper', name: 'Sniper rifle', stack: 1, category: 'military', desc: 'Very long range and hits hard, but slow. Uses the bullets in your gun. Pick it with X.' },
   'piercing-ammo': { id: 'piercing-ammo', name: 'Red bullets', stack: 200, category: 'military', desc: 'A magazine of 10 bullets that do twice the damage. Your gun and gun turrets use them first.' },
   'fast-underground': { id: 'fast-underground', name: 'Fast underground belt', stack: 50, place: 'fast-underground', category: 'logistics', desc: 'A twice-as-fast underground belt. Place two facing the same way, up to 4 tiles apart.' },
@@ -151,6 +155,23 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   'thruster': { id: 'thruster', name: 'Thruster', stack: 20, category: 'production', desc: 'Goes on the space platform and burns ice to fly it into deep space, where cryser asteroids are common.' },
   'ice': { id: 'ice', name: 'Ice', stack: 50, category: 'intermediate', desc: 'Crushed out of cryser asteroids. Thrusters burn it.' },
   'cryser-crystal': { id: 'cryser-crystal', name: 'Cryser crystal', stack: 50, category: 'intermediate', desc: 'A glowing crystal from cryser asteroids. Only found in space.' },
+  // ---------- the four new planets ----------
+  'carbon': { id: 'carbon', name: 'Carbon', stack: 50, fuel: 3e6, category: 'intermediate', desc: 'Black carbon rock from Magmora. A foundry mixes it with lava to make molten metal.' },
+  'lava': { id: 'lava', name: 'Lava', stack: 1, category: 'intermediate', fluid: true, desc: 'Pumped out of a lava lake on Magmora by an offshore pump.' },
+  'molten-owen': { id: 'molten-owen', name: 'Molten Owen', stack: 1, category: 'intermediate', fluid: true, desc: 'Made in a foundry from lava and carbon. The foundry pours it into Owen plates.' },
+  'molten-copper': { id: 'molten-copper', name: 'Molten copper', stack: 1, category: 'intermediate', fluid: true, desc: 'Made in a foundry from lava and carbon. The foundry pours it into copper plates.' },
+  'debris': { id: 'debris', name: 'Thunder debris', stack: 50, category: 'intermediate', desc: 'The only ore on Voltaris. A recycler turns it into ice, electromagnetic ore, Owen ore, stone, copper ore, carbon and coal.' },
+  'em-ore': { id: 'em-ore', name: 'Electromagnetic ore', stack: 50, category: 'intermediate', desc: 'Buzzy ore from thunder debris. Smelt it into electromagnetic plates.' },
+  'em-plate': { id: 'em-plate', name: 'Electromagnetic plate', stack: 100, category: 'intermediate', desc: 'Smelted from electromagnetic ore. Goes into electronizium science packs.' },
+  'jellyfruit': { id: 'jellyfruit', name: 'Jellyfruit', stack: 50, category: 'intermediate', desc: 'Grows on the jelly trees of Jellora. Chop a tree to get some.' },
+  'jelly': { id: 'jelly', name: 'Jelly', stack: 50, category: 'military', desc: 'Press J to eat one: heals 5% of your health and you run 65% faster for 20 seconds.' },
+  'magma-pack': { id: 'magma-pack', name: 'Magma science pack', stack: 200, category: 'science', desc: 'Made on Magmora in a foundry.' },
+  'frost-pack': { id: 'frost-pack', name: 'Frost science pack', stack: 200, category: 'science', desc: 'Made on Frostholm from ice and water.' },
+  'jelly-pack': { id: 'jelly-pack', name: 'Jelly science pack', stack: 200, category: 'science', desc: 'Made on Jellora from jellyfruit.' },
+  'electro-pack': { id: 'electro-pack', name: 'Electronizium science pack', stack: 200, category: 'science', desc: 'Made on Voltaris from electromagnetic plates.' },
+  'foundry': { id: 'foundry', name: 'Foundry', stack: 10, place: 'foundry', category: 'production', desc: 'A 2×2 machine from Magmora. Mixes lava and carbon into molten Owen and molten copper, and pours them into plates. Needs power.' },
+  'recycler': { id: 'recycler', name: 'Recycler', stack: 20, place: 'recycler', category: 'production', desc: 'Feed it thunder debris and it gives back ice, electromagnetic ore, Owen ore, stone, copper ore, carbon and coal. Runs on thunder: no power needed.' },
+  'landing-pad': { id: 'landing-pad', name: 'Landing pad', stack: 10, place: 'landing-pad', category: 'logistics', desc: 'A 2×2 pad where space platforms drop cargo. Comes free with every rocket silo. Robo arms can take things out.' },
 };
 
 export type EntityType =
@@ -164,10 +185,11 @@ export type EntityType =
   | 'stone-path' | 'steel-furnace' | 'electric-furnace' | 'splitter' | 'underground-belt' | 'lamp'
   | 'express-belt' | 'assembler-2' | 'big-pole' | 'battery-bank' | 'filter-inserter' | 'steel-wall' | 'land-mine'
   | 'pipe' | 'underground-pipe' | 'offshore-pump' | 'steam-engine' | 'pumpjack' | 'refinery' | 'storage-tank'
-  | 'crafter' | 'big-lab' | 'rocket-silo' | 'fast-underground' | 'fast-splitter' | 'roboport';
+  | 'crafter' | 'big-lab' | 'rocket-silo' | 'fast-underground' | 'fast-splitter' | 'roboport'
+  | 'foundry' | 'recycler' | 'landing-pad';
 
 export type Kind = 'chest' | 'belt' | 'inserter' | 'drill' | 'furnace' | 'assembler' | 'lab' | 'pole' | 'generator' | 'solar' | 'monument' | 'turret' | 'wall'
-  | 'floor' | 'splitter' | 'lamp' | 'battery' | 'mine' | 'pipe' | 'pump' | 'pumpjack' | 'silo' | 'roboport';
+  | 'floor' | 'splitter' | 'lamp' | 'battery' | 'mine' | 'pipe' | 'pump' | 'pumpjack' | 'silo' | 'roboport' | 'recycler';
 
 export interface EntityDef {
   type: EntityType;
@@ -208,6 +230,8 @@ export interface EntityDef {
   steam?: boolean;
   /** oil refinery: only refinery recipes */
   refinery?: boolean;
+  /** foundry: only foundry recipes */
+  foundry?: boolean;
 }
 
 export const ENTITIES: Record<EntityType, EntityDef> = {
@@ -258,13 +282,16 @@ export const ENTITIES: Record<EntityType, EntityDef> = {
   'fast-underground': { type: 'fast-underground', kind: 'belt', w: 1, h: 1, item: 'fast-underground', rotatable: true, speed: 3.75, mineTime: 0.1, ug: true },
   'fast-splitter': { type: 'fast-splitter', kind: 'splitter', w: 2, h: 1, item: 'fast-splitter', rotatable: true, speed: 15, mineTime: 0.1 },
   'roboport': { type: 'roboport', kind: 'roboport', w: 2, h: 2, item: 'roboport', power: 50e3, electric: true, mineTime: 0.4, hp: 500 },
+  'foundry': { type: 'foundry', kind: 'assembler', w: 2, h: 2, item: 'foundry', power: 200e3, electric: true, speed: 1, mineTime: 0.4, hp: 400, foundry: true },
+  'recycler': { type: 'recycler', kind: 'recycler', w: 1, h: 1, item: 'recycler', speed: 1, mineTime: 0.3, hp: 250 },
+  'landing-pad': { type: 'landing-pad', kind: 'chest', w: 2, h: 2, item: 'landing-pad', slots: 48, mineTime: 0.5, hp: 600 },
 };
 
 const DEFAULT_HP: Record<Kind, number> = {
   chest: 150, belt: 80, inserter: 100, drill: 250, furnace: 200, assembler: 300, lab: 200,
   pole: 100, generator: 400, solar: 200, monument: 5000, turret: 400, wall: 350,
   floor: 200, splitter: 100, lamp: 80, battery: 250, mine: 50,
-  pipe: 100, pump: 150, pumpjack: 300, silo: 3000, roboport: 500,
+  pipe: 100, pump: 150, pumpjack: 300, silo: 3000, roboport: 500, recycler: 250,
 };
 export function maxHp(t: EntityType): number {
   return ENTITIES[t].hp ?? DEFAULT_HP[ENTITIES[t].kind];
@@ -292,8 +319,8 @@ export interface Recipe {
   smelt?: boolean;
   hand?: boolean;
   unlock?: string; // tech id
-  /** only an oil refinery makes it */
-  machine?: 'refinery';
+  /** only an oil refinery (or a foundry) makes it */
+  machine?: 'refinery' | 'foundry';
   /** more things it makes besides `out` */
   extra?: [ItemId, number][];
 }
@@ -492,7 +519,7 @@ const CLASSIC_TECH_ICON: Record<string, ItemId> = {
   'eq-legs': 'eq-legs',
   'eq-core': 'eq-core',
 };
-export const SCIENCE_PACKS: ItemId[] = ['red-pack', 'green-pack', 'military-pack', 'advanced-pack'];
+export const SCIENCE_PACKS: ItemId[] = ['red-pack', 'green-pack', 'military-pack', 'advanced-pack', ...PLANET_PACKS];
 const CLASSIC_START: [ItemId, number][] = [
   ['owen-plate', 8],
   ['wood', 4],
@@ -522,8 +549,11 @@ export function useRules(advanced: boolean) {
   if (RULES.version && RULES.advanced === advanced) return;
   RULES.advanced = advanced;
   RULES.version++;
-  const recipes = advanced ? ADV_RECIPES : CLASSIC_RECIPES;
-  const techs = advanced ? ADV_TECHS : CLASSIC_TECHS;
+  // the new planets' recipes and research are in both games (the classic game gets there with hacks)
+  const base = advanced ? ADV_TECHS : CLASSIC_TECHS;
+  const ids = new Set(base.map((t) => t.id));
+  const recipes = [...(advanced ? ADV_RECIPES : CLASSIC_RECIPES), ...PLANET_RECIPES.filter((x) => !(advanced ? ADV_RECIPES : CLASSIC_RECIPES).some((y) => y.id === x.id))];
+  const techs = [...base, ...PLANET_TECHS.map((t) => ({ ...t, requires: t.requires.filter((q) => ids.has(q)) }))];
   RECIPES.splice(0, RECIPES.length, ...recipes);
   TECHS.splice(0, TECHS.length, ...techs);
   PLAYER_START.splice(0, PLAYER_START.length, ...(advanced ? ADV_START : CLASSIC_START));
@@ -532,7 +562,7 @@ export function useRules(advanced: boolean) {
   for (const x of recipes) if (x.smelt) smelt[x.ing[0][0]] = x;
   fill(SMELT_BY_INPUT as Record<string, Recipe>, smelt as Record<string, Recipe>);
   fill(TECH_BY_ID, Object.fromEntries(techs.map((t) => [t.id, t])));
-  fill(TECH_ICON, advanced ? ADV_TECH_ICON : CLASSIC_TECH_ICON);
+  fill(TECH_ICON, { ...(advanced ? ADV_TECH_ICON : CLASSIC_TECH_ICON), ...PLANET_TECH_ICON });
 }
 
 /** Units of research a technology needs now (infinite ones cost more each level). */

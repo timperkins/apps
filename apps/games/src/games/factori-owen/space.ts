@@ -4,8 +4,13 @@
 // grab little asteroids as they drift by, crushers turn them into ore, ice and crystals, and
 // thrusters burn ice to fly into deep space, where cryser asteroids (and their crystals) are common.
 // The asteroids are the same three kinds as in the Explorer game: rusty, carbon and cryser.
-import { ITEMS, type ItemId } from './data';
+//
+// Owen's page: you can have lots of platforms, fly them to the four new planets and ride down,
+// and put a platform on an automatic route that picks up science packs from one planet's rockets
+// and drops them on another planet's landing pad.
+import { ITEMS, SCIENCE_PACKS, type ItemId } from './data';
 import { Inventory } from './inventory';
+import { padDrop, planetName, planetOf, PLANETS, travel, hasPad } from './planets';
 import type { Entity, Game } from './sim';
 
 const TPS = 60;
@@ -14,7 +19,7 @@ export const ROCKET_FUEL = 10;
 const BUILD_SECONDS = 20;
 export const LAUNCH_TICKS = 60 * 6;
 /** Distance where deep space starts. */
-export const DEEP_KM = 5000;
+export const DEEP_KM = 7500;
 const KM_PER_THRUSTER = 25;
 const ICE_SECONDS = 20;
 const CRUSH_SECONDS = 3;
@@ -58,19 +63,28 @@ export interface Space {
   nextRock: number;
   /** what the crushers last made, for the panel */
   last: string;
+  name: string;
+  /** planet it is flying to (null: out into deep space) */
+  dest: number | null;
+  /** automatic route: pick up at one planet, drop science on another's landing pad */
+  auto: { pick: number; drop: number } | null;
+  /** ticks spent waiting at a stop on the route */
+  wait: number;
+  /** what the platform is up to, for the panel */
+  note: string;
 }
 
 export function newSpace(): Space {
   return {
     built: false, cargo: new Inventory(30), catchers: 0, crushers: 0, thrusters: 0, dist: 0, flying: false, speed: 0,
-    chunks: [0, 0, 0], crush: 0, fuelT: 0, launches: 0, rocks: [], nextRock: 1, last: '',
+    chunks: [0, 0, 0], crush: 0, fuelT: 0, launches: 0, rocks: [], nextRock: 1, last: '', name: 'Platform 1', dest: null, auto: null, wait: 0, note: '',
   };
 }
 
 export function spaceToJSON(s: Space) {
   return {
     b: s.built, c: s.cargo.toJSON(), m: [s.catchers, s.crushers, s.thrusters], d: Math.round(s.dist), f: s.flying,
-    ch: s.chunks, ft: s.fuelT, l: s.launches,
+    ch: s.chunks, ft: s.fuelT, l: s.launches, n: s.name, de: s.dest, au: s.auto, w: s.wait,
   };
 }
 
@@ -86,10 +100,51 @@ export function spaceFromJSON(d: any): Space {
   s.chunks = Array.isArray(d.ch) ? d.ch : [0, 0, 0];
   s.fuelT = d.ft ?? 0;
   s.launches = d.l ?? 0;
+  s.name = d.n ?? 'Platform 1';
+  s.dest = typeof d.de === 'number' ? d.de : null;
+  s.auto = d.au && typeof d.au.pick === 'number' ? d.au : null;
+  s.wait = d.w ?? 0;
   return s;
 }
 
+/** Every platform, plus which one the panel shows. Old saves had one platform in `space`. */
+export function platformsToJSON(g: Game) {
+  return { space: spaceToJSON(g.space), plats: g.platforms.map(spaceToJSON), ps: g.platforms.indexOf(g.space) };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function platformsFromJSON(g: Game, d: any) {
+  const keep = g.platforms;
+  if (Array.isArray(d?.plats)) g.platforms = d.plats.map(spaceFromJSON).filter((s: Space) => s.built);
+  else {
+    const one = spaceFromJSON(d?.space);
+    g.platforms = one.built ? [one] : [];
+  }
+  // a guest keeps its own asteroids drifting by (they aren't sent)
+  g.platforms.forEach((s, i) => {
+    if (keep[i]) {
+      s.rocks = keep[i].rocks;
+      s.nextRock = keep[i].nextRock;
+    }
+  });
+  g.space = g.platforms[d?.ps ?? 0] ?? g.platforms[0] ?? newSpace();
+}
+
 export const deepSpace = (s: Space) => s.dist >= DEEP_KM;
+
+/** The planet a platform is parked above, or -1 while it flies (or out in space). */
+export function orbitOf(s: Space): number {
+  if (!s.built || (s.flying && s.speed > 0)) return -1;
+  return PLANETS.findIndex((p) => Math.abs(p.km - s.dist) < 1);
+}
+
+/** The platform above planet p (the one the panel shows first). */
+export function platformAbove(g: Game, p: number): Space | null {
+  if (orbitOf(g.space) === p) return g.space;
+  return g.platforms.find((s) => orbitOf(s) === p) ?? null;
+}
+
+const isPack = (it: ItemId) => SCIENCE_PACKS.includes(it);
 
 // ---------- the silo ----------
 
@@ -104,7 +159,18 @@ export function updateSilo(g: Game, e: Entity) {
   }
   if (e.recipe === 'ready') {
     e.working = false;
-    e.status = g.space.built || e.inv!.count('platform-kit') ? 'Rocket ready: press Launch' : 'Rocket ready: put a space platform starter pack in the payload';
+    const here = planetOf(g);
+    const above = platformAbove(g, here);
+    if (e.inv!.count('platform-kit')) e.status = 'Rocket ready: press Launch to start a new space platform';
+    else if (above) {
+      e.status = `Rocket ready: press Launch to send the payload up to ${above.name}`;
+      // a platform on an automatic route waiting here: launch as soon as there's something to send
+      if (!g.remote && above.auto?.pick === here && e.inv!.slots.some((st) => st)) {
+        e.recipe = null;
+        e.t = 1;
+        g.events.push('launch');
+      }
+    } else e.status = g.platforms.length ? `Rocket ready: no space platform is above ${planetName(here)} yet` : 'Rocket ready: put a space platform starter pack in the payload';
     return;
   }
   if (!e.crafting) {
@@ -139,14 +205,34 @@ export function updateSilo(g: Game, e: Entity) {
 
 function finishLaunch(g: Game, e: Entity) {
   e.t = 0;
-  const s = g.space;
   const pay = e.inv!;
-  s.launches++;
-  if (!s.built && pay.count('platform-kit') > 0) {
+  const here = planetOf(g);
+  let s = platformAbove(g, here);
+  if (pay.count('platform-kit') > 0) {
+    // every starter pack makes a new platform, parked above this planet
     pay.remove('platform-kit', 1);
+    s = newSpace();
     s.built = true;
-    g.toast('Your space platform is in orbit! Open it with the Space button.', 6);
-  } else g.toast('The rocket made it to your space platform.', 4);
+    s.dist = PLANETS[here]?.km ?? 0;
+    let n = g.platforms.length + 1;
+    while (g.platforms.some((q) => q.name === `Platform ${n}`)) n++;
+    s.name = `Platform ${n}`;
+    g.platforms.push(s);
+    if (!g.space.built) g.space = s;
+    g.toast(`${s.name} is in orbit above ${planetName(here)}! Open it with the Space button.`, 6);
+  } else if (s) g.toast(`The rocket made it up to ${s.name}.`, 4);
+  if (!s) {
+    // nobody up there to catch it: the payload parachutes back into the landing bay
+    for (let i = 0; i < pay.slots.length; i++) {
+      const st = pay.slots[i];
+      if (!st) continue;
+      st.n -= e.inv2!.add(st.item, st.n);
+      if (st.n <= 0) pay.slots[i] = null;
+    }
+    g.toast(`No space platform was above ${planetName(here)}: the payload floated back down`, 5);
+    return;
+  }
+  s.launches++;
   let lost = false;
   for (let i = 0; i < pay.slots.length; i++) {
     const st = pay.slots[i];
@@ -162,19 +248,81 @@ function finishLaunch(g: Game, e: Entity) {
 // ---------- the platform ----------
 
 export function updateSpace(g: Game) {
-  const s = g.space;
+  for (const s of g.platforms) updatePlatform(g, s);
+}
+
+function go(s: Space, p: number | null) {
+  s.dest = p;
+  s.flying = true;
+  s.wait = 0;
+}
+
+/** The automatic route: wait for rockets at the pick-up planet, then take the science to the drop planet. */
+function autoRoute(g: Game, s: Space) {
+  const a = s.auto!;
+  if (!s.thrusters) {
+    s.note = 'Automatic: install a thruster first';
+    return;
+  }
+  if (s.flying) {
+    s.note = `Automatic: flying to ${planetName(s.dest ?? a.pick)}`;
+    if (s.fuelT <= 0 && !s.cargo.count('ice')) s.note = 'Automatic: out of ice! Send ice up in a rocket.';
+    return;
+  }
+  const o = orbitOf(s);
+  if (o === a.pick && a.pick !== a.drop) {
+    s.wait++;
+    const packs = s.cargo.slots.reduce((n, st) => n + (st && isPack(st.item) ? st.n : 0), 0);
+    s.note = `Automatic: waiting for rockets on ${planetName(o)} (${packs} science packs aboard)`;
+    if ((packs > 0 && s.wait > TPS * 20) || s.wait > TPS * 90) go(s, a.drop);
+  } else if (o === a.drop) {
+    if (!g.remote && s.wait === 0) {
+      let moved = 0, left = 0;
+      for (let i = 0; i < s.cargo.slots.length; i++) {
+        const st = s.cargo.slots[i];
+        if (!st || !isPack(st.item)) continue;
+        const k = padDrop(g, o, st.item, st.n);
+        moved += k;
+        st.n -= k;
+        left += st.n;
+        if (st.n <= 0) s.cargo.slots[i] = null;
+      }
+      if (moved) g.toast(`${s.name} dropped ${moved} science packs on the ${planetName(o)} landing pad`, 4);
+      else if (left && !hasPad(g, o)) g.toast(`${s.name}: there is no landing pad on ${planetName(o)} to drop science on`, 5);
+    }
+    s.wait++;
+    s.note = `Automatic: dropping science on ${planetName(o)}`;
+    if (s.wait > TPS * 5 && a.pick !== a.drop) go(s, a.pick);
+  } else go(s, a.pick);
+}
+
+function updatePlatform(g: Game, s: Space) {
   if (!s.built) return;
   const host = !g.remote;
-  // thrusters burn ice
+  if (s.auto) autoRoute(g, s);
+  else s.note = '';
+  // thrusters burn ice (Frost thrusters: twice as fast on half the ice)
+  const frost = g.researched.has('fast-thrusters');
   s.speed = 0;
   if (s.flying && s.thrusters > 0) {
-    if (s.fuelT <= 0 && host && s.cargo.remove('ice', 1) === 1) s.fuelT += ICE_SECONDS;
+    if (s.fuelT <= 0 && host && s.cargo.remove('ice', 1) === 1) s.fuelT += ICE_SECONDS * (frost ? 2 : 1);
     if (s.fuelT > 0) {
-      s.speed = KM_PER_THRUSTER * s.thrusters;
+      s.speed = KM_PER_THRUSTER * s.thrusters * (frost ? 2 : 1);
       s.fuelT -= s.thrusters / TPS;
     }
   }
-  s.dist += s.speed / TPS;
+  if (s.dest !== null && s.flying) {
+    // flying to a planet: stop when it gets there
+    const to = PLANETS[s.dest]?.km ?? 0;
+    const step = s.speed / TPS;
+    if (Math.abs(to - s.dist) <= step || Math.abs(to - s.dist) < 0.5) {
+      s.dist = to;
+      s.flying = false;
+      s.speed = 0;
+      s.wait = 0;
+      if (!s.auto) g.toast(`${s.name} is above ${planetName(s.dest)}`, 4);
+    } else s.dist += Math.sign(to - s.dist) * step;
+  } else s.dist += s.speed / TPS;
   // asteroids drift by: more when you fly, and bigger ones only while you're moving
   const moving = s.speed > 0;
   const rate = (moving ? 1.6 : 0.5) / TPS;
@@ -260,23 +408,59 @@ const MODULES = { catcher: 'catchers', crusher: 'crushers', thruster: 'thrusters
  * Returns items for the player (none so far) and a message when it can't be done.
  */
 export function doSpace(g: Game, op: string, e: Entity | null): string {
-  const s = g.space;
-  const [cmd, arg] = op.split(':');
+  const [cmd, arg, arg2] = op.split(':');
   if (cmd === 'launch') {
     if (!e || e.def.kind !== 'silo') return 'No silo';
     if (e.recipe !== 'ready' || e.t > 0) return 'No rocket is ready yet';
-    if (!s.built && !e.inv!.count('platform-kit')) return 'The first rocket has to carry a space platform starter pack';
+    if (!e.inv!.count('platform-kit') && !platformAbove(g, planetOf(g)))
+      return g.platforms.length ? `No space platform is above ${planetName(planetOf(g))}: fly one here first` : 'The first rocket has to carry a space platform starter pack';
     e.recipe = null;
     e.t = 1;
     g.events.push('launch');
     return '';
   }
-  if (!s.built) return 'You have no space platform yet';
-  if (cmd === 'fly') {
-    s.flying = !s.flying;
-    if (s.flying && !s.thrusters) return 'Install a thruster first';
-    if (s.flying && !s.cargo.count('ice') && s.fuelT <= 0) return 'Thrusters need ice in the cargo bay';
+  if (cmd === 'sel') {
+    const p = g.platforms[Number(arg)];
+    if (p) g.space = p;
     return '';
+  }
+  const s = g.space;
+  if (!s.built) return 'You have no space platform yet';
+  if (cmd === 'fly' || cmd === 'go') {
+    if (cmd === 'fly' && s.flying) {
+      s.flying = false;
+      s.auto = null;
+      return '';
+    }
+    if (!s.thrusters) return 'Install a thruster first';
+    s.auto = null;
+    go(s, cmd === 'go' && arg !== 'deep' ? Number(arg) : null);
+    if (!s.cargo.count('ice') && s.fuelT <= 0) return 'Thrusters need ice in the cargo bay';
+    return '';
+  }
+  if (cmd === 'stop') {
+    s.flying = false;
+    s.auto = null;
+    return '';
+  }
+  if (cmd === 'auto') {
+    if (arg === 'off') {
+      s.auto = null;
+      s.flying = false;
+      return '';
+    }
+    const pick = Number(arg), drop = Number(arg2);
+    if (!(pick in PLANETS) || !(drop in PLANETS)) return '';
+    s.auto = { pick, drop };
+    s.wait = 0;
+    if (!s.thrusters) return 'Install a thruster so it can fly the route';
+    return '';
+  }
+  if (cmd === 'land') {
+    const o = orbitOf(s);
+    if (o < 0) return `${s.name} has to stop above a planet first`;
+    if (g.remote) return '';
+    return travel(g, o);
   }
   if (cmd === 'add' || cmd === 'remove') {
     const key = MODULES[arg as keyof typeof MODULES];
@@ -290,12 +474,17 @@ export function doSpace(g: Game, op: string, e: Entity | null): string {
     return '';
   }
   if (cmd === 'drop') {
-    if (!e || e.def.kind !== 'silo') return 'Open a rocket silo to bring cargo down';
+    // down to the landing pad (or the bay of the silo you opened this from) on the planet below
+    const o = orbitOf(s);
+    if (o < 0) return `${s.name} has to stop above a planet first`;
+    if (o !== planetOf(g)) return `${s.name} is above ${planetName(o)}, not ${planetName(planetOf(g))}`;
+    const bay = e && e.def.kind === 'silo' ? e.inv2! : null;
+    if (!bay && !hasPad(g, o)) return 'Build a landing pad (or open this from a rocket silo) to bring cargo down';
     let moved = 0;
     for (let i = 0; i < s.cargo.slots.length; i++) {
       const st = s.cargo.slots[i];
       if (!st || (arg && st.item !== arg)) continue;
-      const k = e.inv2!.add(st.item, st.n);
+      const k = bay ? bay.add(st.item, st.n) : padDrop(g, o, st.item, st.n);
       moved += k;
       st.n -= k;
       if (st.n <= 0) s.cargo.slots[i] = null;
@@ -355,14 +544,16 @@ export function drawSpace(cv: HTMLCanvasElement, g: Game, time: number) {
     c.fillStyle = `rgba(255,255,255,${0.3 + (i % 4) * 0.15})`;
     c.fillRect(sx, sy, dpr * (1 + (i % 2)), dpr * (1 + (i % 2)) * (s.speed > 0 ? 3 : 1));
   }
-  // the planet below, shrinking as you fly away
-  const pr = Math.max(0, 1 - s.dist / DEEP_KM);
+  // the nearest planet below, shrinking as you fly away from it
+  const near = PLANETS.reduce((m, p, i) => (Math.abs(p.km - s.dist) < Math.abs(PLANETS[m].km - s.dist) ? i : m), 0);
+  const pr = Math.max(0, 1 - Math.abs(PLANETS[near].km - s.dist) / 700);
   if (pr > 0) {
     const R = W * (0.5 + pr * 0.6);
+    const sky = PLANETS[near].sky;
     const grd = c.createRadialGradient(W / 2, H + R * 0.75, R * 0.6, W / 2, H + R * 0.75, R);
-    grd.addColorStop(0, '#2c6bc4');
-    grd.addColorStop(0.9, '#5aa0e8');
-    grd.addColorStop(1, 'rgba(120,180,255,0)');
+    grd.addColorStop(0, sky[0]);
+    grd.addColorStop(0.9, sky[1]);
+    grd.addColorStop(1, sky[2]);
     c.fillStyle = grd;
     c.beginPath();
     c.arc(W / 2, H + R * 0.75, R, 0, Math.PI * 2);
