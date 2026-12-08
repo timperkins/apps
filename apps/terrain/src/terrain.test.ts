@@ -2,8 +2,9 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PbfWriter } from 'pbf';
 import { decodeTerrarium, toWorld, type HeightGrid } from './elevation';
-import { buildSolid, COAST_STEP_MM, defaultBands, projectToModel, triangleBands } from './mesh';
+import { buildSolid, COAST_STEP_MM, defaultBands, projectToModel, triangleBands, vertexBands } from './mesh';
 import { build3mf, paintCode } from './threemf';
+import { buildPrintedPreview } from './preview';
 import { INLAND_WATER, LAND, OCEAN, parseWaterTile, rasterize } from './water';
 
 function cone(cols = 30, rows = 20): HeightGrid {
@@ -158,6 +159,35 @@ describe('water', () => {
     const landTri = top.findIndex((_, f) => [0, 1, 2].every((k) => water[solid.triangles[f * 3 + k]] === LAND));
     expect(fb[landTri]).toBeGreaterThan(0);
     expect(projectToModel(grid, solid, toWorld(0, 0))).toBeNull();
+  });
+});
+
+describe('printed preview', () => {
+  it('stacks whole layers per sample and encloses the same volume as the columns', () => {
+    const grid = cone(12, 9);
+    const solid = buildSolid(grid, { sizeMm: 60, baseMm: 1.5, exaggeration: 2 });
+    const colors = vertexBands(solid, grid, defaultBands(grid));
+    const layer = 0.2;
+    const m = buildPrintedPreview(solid, grid.cols, grid.rows, colors, layer);
+    const p = m.positions;
+    let vol = 0;
+    for (let k = 0; k < p.length; k += 9) {
+      vol += (p[k] * (p[k + 4] * p[k + 8] - p[k + 5] * p[k + 7]) - p[k + 1] * (p[k + 3] * p[k + 8] - p[k + 5] * p[k + 6]) + p[k + 2] * (p[k + 3] * p[k + 7] - p[k + 4] * p[k + 6])) / 6;
+    }
+    const dx = solid.widthMm / (grid.cols - 1);
+    const dy = solid.heightMm / (grid.rows - 1);
+    let expected = 0;
+    for (let j = 0; j < grid.rows; j++) {
+      for (let i = 0; i < grid.cols; i++) {
+        const v = j * grid.cols + i;
+        const w = (i === 0 || i === grid.cols - 1 ? 0.5 : 1) * dx;
+        const h = (j === 0 || j === grid.rows - 1 ? 0.5 : 1) * dy;
+        expected += w * h * Math.round(solid.positions[v * 3 + 2] / layer) * layer;
+      }
+    }
+    expect(vol).toBeCloseTo(expected, 3);
+    for (let k = 2; k < p.length; k += 3) expect(Math.abs(p[k] / layer - Math.round(p[k] / layer))).toBeLessThan(1e-4);
+    expect([...new Set(m.colorIndex)].sort()).toEqual([...new Set(colors), 0].filter((c, i, a) => a.indexOf(c) === i).sort());
   });
 });
 

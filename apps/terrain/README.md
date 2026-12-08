@@ -17,7 +17,9 @@ exported as a 3MF for Bambu Studio. Deployed to https://terrain.trom.dev. Static
   Size, base thickness and vertical exaggeration are adjustable.
 - **Colors:** 4 bands by default (sea if the area touches sea level, then lowland, rock, snow). Each top triangle
   takes the band of its mean altitude.
-- **Viewer:** three.js with OrbitControls.
+- **Viewer:** three.js with OrbitControls. The default "As printed" view (`src/preview.ts`) shows the model as
+  whole layers at the chosen layer height, with layer lines and the colors the filaments will print, including
+  filament 1 on the sides and bottom. "Smooth" shows the raw mesh. G-code still comes from Bambu Studio.
 - **Export** (`src/threemf.ts`):
   - *3MF (painted)*: per-triangle `paint_color` (Bambu Studio) and `slic3rpe:mmu_segmentation` (Prusa/Orca),
     so the bands show up as color painting on filaments 1-4.
