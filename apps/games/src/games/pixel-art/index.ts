@@ -25,6 +25,8 @@ const TOOLS: { id: Tool; icon: string; name: string; key: string }[] = [
   { id: 'move', icon: '✋', name: 'Move around (when zoomed in)', key: 'M' },
 ];
 
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const game: GameModule = {
@@ -50,6 +52,7 @@ const game: GameModule = {
           <button class="pa-btn" data-a="new" title="New picture">📄 New</button>
           <button class="pa-btn pa-save" data-a="save" title="Save (Ctrl+S)">💾 Save</button>
           <button class="pa-btn" data-a="gallery" title="Your saved pictures">🖼️ My art</button>
+          <button class="pa-btn" data-a="copy" title="Copy the picture so you can paste it somewhere else (Ctrl+C)">📋 Copy</button>
         </span>
       </div>
       <div class="pa-stage"><div class="pa-paper"><canvas class="pa-canvas" width="${ART_W}" height="${ART_H}"></canvas><div class="pa-grid"></div></div></div>
@@ -355,6 +358,42 @@ const game: GameModule = {
       };
       img.src = art.png;
     }
+    // ---------- copy: put the picture on the clipboard so it can be pasted into a chat or message ----------
+    function pictureBlob(): Promise<Blob> {
+      // Empty squares are see-through on the canvas but look white on the page, so copy them as white.
+      const out = document.createElement('canvas');
+      out.width = ART_W;
+      out.height = ART_H;
+      const o = out.getContext('2d')!;
+      o.fillStyle = '#ffffff';
+      o.fillRect(0, 0, ART_W, ART_H);
+      o.drawImage(canvas, 0, 0);
+      return new Promise((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error('no image'))), 'image/png'));
+    }
+    async function copyPicture() {
+      const name = artName || 'Pixel art';
+      // Safari only allows the clipboard write if it starts right away, so hand it the image as a promise.
+      const blob = pictureBlob();
+      try {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('no clipboard');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast('Copied! Paste it anywhere with Ctrl+V');
+        return;
+      } catch { /* try sharing or saving instead */ }
+      const file = new File([await blob], `${name.replace(/[^\w -]+/g, '').trim() || 'pixel-art'}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); return; } catch (e) {
+          if ((e as Error).name === 'AbortError') return;
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      toast('Couldn\'t copy here, so it was downloaded instead');
+    }
+
     function unsavedThen(fn: () => void) {
       if (!dirty) { fn(); return; }
       confirmBox('Your picture has changes that aren\'t saved. Throw them away?', 'Throw away', fn);
@@ -417,6 +456,7 @@ const game: GameModule = {
       if (a === 'new') unsavedThen(startNew);
       if (a === 'save') save();
       if (a === 'gallery') gallery();
+      if (a === 'copy') void copyPicture();
     }
 
     const onKey = (e: KeyboardEvent) => {
@@ -428,7 +468,18 @@ const game: GameModule = {
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
       if (mod && k === 'y') { e.preventDefault(); doRedo(); return; }
       if (mod && k === 's') { e.preventDefault(); save(); return; }
+      if (mod && k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); void copyPicture(); return; }
       if (mod || e.altKey) return;
+      const arrow = ARROWS[e.key];
+      if (arrow) {
+        // Arrow keys move the page around (Shift moves farther).
+        e.preventDefault();
+        const step = e.shiftKey ? 0.5 : 0.15;
+        const canMove = stage.scrollWidth > stage.clientWidth + 1 || stage.scrollHeight > stage.clientHeight + 1;
+        if (!canMove) { if (!e.repeat) toast('Zoom in (➕) to move around with the arrow keys'); return; }
+        stage.scrollBy({ left: arrow[0] * stage.clientWidth * step, top: arrow[1] * stage.clientHeight * step, behavior: e.repeat ? 'auto' : 'smooth' });
+        return;
+      }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t) { tool = t.id; refreshBar(); return; }
       if (k === '[') { size = SIZES[Math.max(0, SIZES.indexOf(size) - 1)]; refreshBar(); }
