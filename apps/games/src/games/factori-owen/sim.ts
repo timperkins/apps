@@ -13,6 +13,7 @@ import { b64, RES_ITEM, Res, unb64, World, WORLD } from './world';
 import { packExplored, unpackExplored } from './minimap';
 import { armStack, asmProd, bootsMult, craftSpeed, drillSpeed, genMult, hpMult, invSize, labSpeed, miningProd } from './bonus';
 import { legsMult, newSuit, suitFromJSON, suitToJSON, updateSuit } from './armor';
+import { newFunState, spawnLoot, updateFun, type FunState } from './fun';
 import { newCombatState, nestBlocks, packPollution, type WeaponId, playerFire, PLAYER_HP, PLAYER_SPEED, spawnNests, unpackPollution, updateCombat, type CombatState } from './combat';
 
 export interface RemotePlayer {
@@ -167,6 +168,10 @@ export class Game {
   enemies = true;
   cs: CombatState = newCombatState();
   kills = 0;
+  /** treasure, golden bugs, meteors and squish streaks */
+  fun: FunState = newFunState();
+  /** holding Shift */
+  sprint = false;
   nestsDestroyed = 0;
   pistolRounds = 0;
   /** the gun in your gun slot (empty: your pistol) */
@@ -230,6 +235,7 @@ export class Game {
     g.enemies = enemies;
     for (const [item, n] of PLAYER_START) g.inv.add(item, n);
     if (enemies) spawnNests(g);
+    spawnLoot(g, g.spawnX, g.spawnY);
     return g;
   }
 
@@ -1353,7 +1359,7 @@ export class Game {
       my = 0;
     }
     const under = this.entAt(Math.floor(this.px), Math.floor(this.py));
-    const sp = (PLAYER_SPEED * bootsMult(this) * legsMult(this) * (under?.def.kind === 'floor' ? 1.3 : 1) * (this.jellyT > 0 ? 1.65 : 1)) / TPS;
+    const sp = (PLAYER_SPEED * bootsMult(this) * legsMult(this) * (under?.def.kind === 'floor' ? 1.3 : 1) * (this.jellyT > 0 ? 1.65 : 1) * (this.sprint ? 1.6 : 1) * (this.fun.chill > 0 ? 0.55 : 1)) / TPS;
     this.pmoving = mx !== 0 || my !== 0;
     if (this.pmoving) {
       const l = Math.hypot(mx, my);
@@ -1391,6 +1397,7 @@ export class Game {
     updateSpace(this);
     stepAway(this);
     if (this.jellyT > 0) this.jellyT--;
+    updateFun(this);
     this.updateCrafting();
     updateSuit(this);
     if (this.shooting && !this.playerDead && !this.aboard) playerFire(this, this.aim ?? undefined);
@@ -1541,6 +1548,8 @@ export class Game {
     g.ghosts = Array.isArray(s.ghosts) ? s.ghosts.filter((x: Ghost) => ENTITIES[x.type]) : [];
     if (s.apol) unpackPollution(s.apol, g.cs.apol);
     g.tick = s.tick ?? 0;
+    g.fun.nextMeteor = g.tick + 60 * 60 * 2;
+    g.fun.nextStorm = g.tick + 60 * 40;
     g.px = s.px;
     g.py = s.py;
     g.inv.load(s.inv ?? []);

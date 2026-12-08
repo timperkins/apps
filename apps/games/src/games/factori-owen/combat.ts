@@ -4,6 +4,7 @@ import type { Entity, Game } from './sim';
 import { WORLD } from './world';
 import { bulletMult, fireRate, healing, railMult, turretRange } from './bonus';
 import { absorb, lasersReady, LASER_DAMAGE, LASER_RANGE, LASER_SHOT_J } from './armor';
+import { countStreak, GOLD_CHANCE, GOLD_LOOK, goldenLoot } from './fun';
 import { addGhost } from './robots';
 import { critter } from './planetlook';
 
@@ -39,6 +40,21 @@ export const BUG_KINDS: BugKind[] = [
   { name: 'Spitter', hp: 20, speed: BUG_SPEED * 0.8, damage: 6, size: 0.36, color: '#5fd0b0', shell: '#2a6e5c', ranged: 7 },
   { name: 'Big spitter', hp: 90, speed: BUG_SPEED * 0.8, damage: 14, size: 0.5, color: '#e06a8a', shell: '#7a2a44', ranged: 9 },
 ];
+/**
+ * Every planet's critters fight differently, not just look different:
+ * Sulvise normal; Magmora's pop in a burst of fire when squished; Frostholm's are slow and tough
+ * and their bites freeze you; Jellora's are fast and the big ones split into little ones;
+ * Voltaris's blink (teleport) toward you and don't mind lightning.
+ */
+export const PLANET_TRAITS = [
+  { hp: 1, speed: 1, about: '' },
+  { hp: 1.2, speed: 1, about: 'Magmora critters burst into flames when squished: don\'t squish them up close!' },
+  { hp: 1.6, speed: 0.75, about: 'Frostholm critters are slow and tough, and their bites freeze you so you walk slowly.' },
+  { hp: 0.8, speed: 1.35, about: 'Jellora critters are fast, and the big ones split into little ones when squished.' },
+  { hp: 1, speed: 1, about: 'Voltaris critters blink (teleport) toward you, and lightning doesn\'t hurt them.' },
+];
+const trait = (g: Game) => PLANET_TRAITS[g.world.planet] ?? PLANET_TRAITS[0];
+
 /** A bug's name and colours on the planet you're on. */
 export const bugLook = (g: Game, kind: number) => critter(g.world.planet, kind);
 
@@ -57,6 +73,8 @@ export interface Bug {
   angle: number;
   anim: number;
   stuck: number;
+  /** a rare golden bug: tougher, and drops loot */
+  gold?: boolean;
 }
 
 export interface Nest {
@@ -70,7 +88,7 @@ export interface Nest {
 }
 
 export interface Fx {
-  kind: 'bullet' | 'rail' | 'splat' | 'boom' | 'bite' | 'laser' | 'grenade' | 'drone' | 'rocket' | 'flame' | 'spit';
+  kind: 'bullet' | 'rail' | 'splat' | 'boom' | 'bite' | 'laser' | 'grenade' | 'drone' | 'rocket' | 'flame' | 'spit' | 'meteor' | 'lightning' | 'warn';
   x0: number;
   y0: number;
   x1: number;
@@ -206,10 +224,14 @@ export function nestBlocks(g: Game, x: number, y: number, w: number, h: number) 
 export function spawnBug(g: Game, x: number, y: number, kind: number, nest: number, mode: Bug['mode'], tx = x, ty = y): Bug {
   const cs = g.cs;
   const b: Bug = {
-    id: cs.nextBug++, x, y, kind, hp: BUG_KINDS[kind].hp,
+    id: cs.nextBug++, x, y, kind, hp: Math.round(BUG_KINDS[kind].hp * trait(g).hp),
     name: BUG_NAMES[Math.floor(Math.random() * BUG_NAMES.length)],
     mode, tx, ty, nest, cd: 0, angle: Math.random() * 6.28, anim: Math.random() * 10, stuck: 0,
   };
+  if (!g.remote && Math.random() < GOLD_CHANCE) {
+    b.gold = true;
+    b.hp *= 3;
+  }
   cs.bugs.push(b);
   return b;
 }
@@ -241,9 +263,29 @@ export function damageBug(g: Game, b: Bug, dmg: number) {
 
 function killBug(g: Game, b: Bug) {
   const i = g.cs.bugs.indexOf(b);
-  if (i >= 0) g.cs.bugs.splice(i, 1);
-  g.cs.fx.push({ kind: 'splat', x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: 240, life: 240, color: bugLook(g, b.kind).color });
+  if (i < 0) return; // already squished
+  g.cs.bugs.splice(i, 1);
+  g.cs.fx.push({ kind: 'splat', x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: 240, life: 240, color: b.gold ? GOLD_LOOK.color : bugLook(g, b.kind).color });
   g.kills++;
+  if (b.gold) goldenLoot(g, b.x, b.y);
+  countStreak(g);
+  if (g.remote) return;
+  const p = g.world.planet;
+  if (p === 1) {
+    // Magmora: pop!
+    g.cs.fx.push({ kind: 'flame', x0: b.x, y0: b.y, x1: b.x + 0.8, y1: b.y - 0.8, t: 20, life: 20 });
+    g.cs.fx.push({ kind: 'boom', x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: 24, life: 24 });
+    const dmg = 4 + BUG_KINDS[b.kind].damage * 0.6;
+    if (!g.playerDead && Math.hypot(g.px - b.x, g.py - b.y) < 1.8) hurtPlayer(g, dmg, `a bursting ${bugLook(g, b.kind).name.toLowerCase()}`);
+    for (const o of [...g.cs.bugs]) if (o.hp > 0 && Math.hypot(o.x - b.x, o.y - b.y) < 1.8) damageBug(g, o, dmg); // chain reaction!
+  } else if (p === 3 && (b.kind === 1 || b.kind === 2 || b.kind === 4)) {
+    // Jellora: the big ones split
+    const n = b.kind === 2 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      spawnBug(g, b.x + Math.cos(a) * 0.4, b.y + Math.sin(a) * 0.4, b.kind === 4 ? 3 : 0, 0, 'chase');
+    }
+  }
 }
 
 export function damageNest(g: Game, n: Nest, dmg: number) {
@@ -737,6 +779,17 @@ function updateBug(g: Game, b: Bug) {
     }
     tx = px;
     ty = py;
+    if (g.world.planet === 4 && pd > 3 && pd < 14 && b.cd <= 0 && Math.random() < 0.012) {
+      // Voltaris critters blink toward you
+      const step = Math.min(4, pd - 1.5);
+      const nx = b.x + ((px - b.x) / pd) * step, ny = b.y + ((py - b.y) / pd) * step;
+      if (g.world.walkable(Math.floor(nx), Math.floor(ny)) && !g.entAt(Math.floor(nx), Math.floor(ny))) {
+        cs.fx.push({ kind: 'lightning', x0: b.x, y0: b.y, x1: nx, y1: ny, t: 10, life: 10 });
+        b.x = nx;
+        b.y = ny;
+        b.cd = 30;
+      }
+    }
     if (k.ranged && pd < k.ranged && pd > 1.5) {
       // spitters stop and spit at you from a distance
       b.angle = Math.atan2(py - b.y, px - b.x);
@@ -748,7 +801,13 @@ function updateBug(g: Game, b: Bug) {
         b.cd = g.advanced ? 60 : 40;
         cs.fx.push({ kind: 'bite', x0: px, y0: py, x1: px, y1: py, t: 10, life: 10 });
         if (who) g.hurtOthers.push([who, k.damage, b.name]);
-        else hurtPlayer(g, k.damage, b.name);
+        else {
+          hurtPlayer(g, k.damage, b.name);
+          if (g.world.planet === 2) {
+            if (g.fun.chill <= 0) g.toast('Brrr! You\'re frozen and walk slowly for a bit.', 2);
+            g.fun.chill = 150;
+          }
+        }
       }
       b.angle = Math.atan2(py - b.y, px - b.x);
       return;
@@ -817,7 +876,7 @@ function updateBug(g: Game, b: Bug) {
   }
 
   const a = Math.atan2(ty - b.y, tx - b.x);
-  const speed = (k.speed * (b.mode === 'idle' ? 0.4 : 1)) / 60;
+  const speed = (k.speed * trait(g).speed * (b.mode === 'idle' ? 0.4 : 1)) / 60;
   for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
     const aa = a + off * (b.id % 2 ? 1 : -1);
     const nx = b.x + Math.cos(aa) * speed, ny = b.y + Math.sin(aa) * speed;

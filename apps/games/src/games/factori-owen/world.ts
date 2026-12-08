@@ -280,6 +280,21 @@ export class World {
     }
   }
 
+  /** A meteor's crater: a small, rich patch of ore that everyone sees. */
+  oreSplat(kind: Res, cx: number, cy: number, rad: number, rich: number) {
+    const before = new Map<number, number>();
+    const r = Math.ceil(rad * 1.6);
+    for (let y = Math.floor(cy) - r; y <= cy + r; y++)
+      for (let x = Math.floor(cx) - r; x <= cx + r; x++) if (this.inside(x, y)) before.set(this.idx(x, y), this.res[this.idx(x, y)] * 1e6 + this.amount[this.idx(x, y)] + this.tree[this.idx(x, y)] * 1e9);
+    this.patch(kind, cx, cy, rad, rich);
+    for (const [i, v] of before) {
+      if (this.res[i] * 1e6 + this.amount[i] + this.tree[i] * 1e9 === v) continue;
+      this.changed?.add(i);
+      const x = i % WORLD, y = Math.floor(i / WORLD);
+      this.dirtyChunks.add(((y >> 5) << 8) | (x >> 5));
+    }
+  }
+
   /** Removes one unit of resource; returns true if any was there. */
   mineRes(x: number, y: number): boolean {
     const i = this.idx(x, y);

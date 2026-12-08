@@ -6,6 +6,7 @@ import { doMine, doSetRecipe, doTake, type Actions, type Items, type TakeWhat } 
 import { DEFAULT_LOOK, type PlayerLook } from './art';
 import { Host, joinHost, type Pipe } from './net';
 import { Game, type Dir, type Entity } from './sim';
+import { WORLD } from './world';
 
 const FULL_EVERY = 60; // ticks between full building snapshots
 const FAST_EVERY = 6; // ticks between bug/player updates
@@ -23,7 +24,7 @@ export interface PeerView {
 type Msg = any;
 
 function bugsOut(g: Game) {
-  return g.cs.bugs.map((b) => [b.id, +b.x.toFixed(2), +b.y.toFixed(2), b.kind, Math.round(b.hp), BUG_NAMES.indexOf(b.name), +b.angle.toFixed(2), b.mode === 'idle' ? 0 : 1]);
+  return g.cs.bugs.map((b) => [b.id, +b.x.toFixed(2), +b.y.toFixed(2), b.kind, Math.round(b.hp), BUG_NAMES.indexOf(b.name), +b.angle.toFixed(2), b.mode === 'idle' ? 0 : 1, b.gold ? 1 : 0]);
 }
 
 // ---------- host ----------
@@ -301,7 +302,7 @@ export class GuestSession {
           g.world.res[i] = res;
           g.world.amount[i] = amount;
           g.world.tree[i] = tree;
-          if (was && !res) g.world.dirtyChunks.add((((i / 256) | 0) >> 5) * 256 + ((i % 256) >> 5));
+          if (was !== res) g.world.dirtyChunks.add(((((i / WORLD) | 0) >> 5) << 8) | ((i % WORLD) >> 5));
         }
         if (m.fx.some((f: Fx) => f.kind === 'rail')) g.events.push('rail');
         break;
@@ -312,7 +313,7 @@ export class GuestSession {
           const prev = old.get(a[0]);
           return {
             id: a[0], x: a[1], y: a[2], kind: a[3], hp: a[4], name: BUG_NAMES[a[5]] ?? 'Roger', angle: a[6],
-            mode: a[7] ? 'attack' : 'idle', tx: a[1], ty: a[2], nest: 0, cd: 0, anim: (prev?.anim ?? 0) + 6, stuck: 0,
+            mode: a[7] ? 'attack' : 'idle', tx: a[1], ty: a[2], nest: 0, cd: 0, anim: (prev?.anim ?? 0) + 6, stuck: 0, gold: !!a[8],
           };
         });
         g.cs.nests = m.nests;
@@ -322,7 +323,7 @@ export class GuestSession {
           g.world.res[i] = res;
           g.world.amount[i] = amount;
           g.world.tree[i] = tree;
-          if (was && !res) g.world.dirtyChunks.add((((i / 256) | 0) >> 5) * 256 + ((i % 256) >> 5));
+          if (was !== res) g.world.dirtyChunks.add(((((i / WORLD) | 0) >> 5) << 8) | ((i % WORLD) >> 5));
         }
         this.others = m.players;
         for (const t of m.toasts as string[]) {

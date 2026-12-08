@@ -390,6 +390,26 @@ function drawBuildingAt(c: Ctx, type: EntityType, x: number, y: number, l: Look,
   }
   switch (d.kind) {
     case 'chest': {
+      if (type === 'loot-crate') {
+        // a treasure crate: wood with gold bands and a twinkle
+        box(c, x, y, w, h, '#8a5a2e', '#a8713d', '#4f3218');
+        c.fillStyle = '#f2c94c';
+        c.fillRect(x + 0.12, y + 0.36, 0.76, 0.08);
+        c.fillRect(x + 0.24, y + 0.14, 0.08, 0.72);
+        c.fillRect(x + 0.68, y + 0.14, 0.08, 0.72);
+        c.fillStyle = '#fff3a0';
+        c.fillRect(x + 0.44, y + 0.34, 0.12, 0.14);
+        const tw = (Math.sin(l.time * 3 + x * 1.7 + y) + 1) / 2;
+        c.globalAlpha = tw;
+        c.fillStyle = '#fffbe0';
+        c.beginPath();
+        const sx = x + 0.78, sy = y + 0.16, r = 0.12;
+        c.moveTo(sx, sy - r); c.lineTo(sx + r * 0.3, sy); c.lineTo(sx, sy + r); c.lineTo(sx - r * 0.3, sy); c.closePath();
+        c.moveTo(sx - r, sy); c.lineTo(sx, sy - r * 0.3); c.lineTo(sx + r, sy); c.lineTo(sx, sy + r * 0.3); c.closePath();
+        c.fill();
+        c.globalAlpha = 1;
+        break;
+      }
       const [body, top, edge] = type === 'wooden-chest'
         ? ['#9a6a3c', '#b98450', '#5f3e20']
         : type === 'owen-chest' ? ['#6f82c8', '#93a5e6', '#3b4a85'] : ['#8d939e', '#b9bec8', '#4e535c'];
