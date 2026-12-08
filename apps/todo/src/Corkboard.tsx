@@ -144,11 +144,11 @@ function Scrap({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
-/** Grows a textarea to fit its text, so long items wrap onto more ruled lines. */
+/** Grows a textarea to fit its text, so long items wrap onto more (tighter) lines. */
 function fit(el: HTMLTextAreaElement | null) {
   if (!el) return;
   el.style.height = '0px';
-  el.style.height = `${Math.max(CARD.lineH, Math.ceil(el.scrollHeight / CARD.lineH) * CARD.lineH)}px`;
+  el.style.height = `${Math.max(CARD.lineH, el.scrollHeight)}px`;
 }
 
 /** A pencil check in the margin. */
