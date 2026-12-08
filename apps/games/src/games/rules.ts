@@ -82,6 +82,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['A/D or arrows run', 'W, ↑ or Space jump (twice to double jump)', 'J or click attack', 'S/↓ drop through a platform', 'E pick up', 'Esc pause', 'Phones: ◀ ▶ ⤒ 👊 ▼ ✋ buttons'],
   },
+  ctf: {
+    goal: 'Grab the other team\'s **flag** and bring it back to your flag to score. First team to the target wins.',
+    rules: [
+      'Two teams, **Red** and **Blue**. Pick your team and a character in the lobby. Join with the host\'s **QR code**, the **code**, or the **online list**.',
+      'Your **bat** only works on enemies who are **on your side** of the middle line. Bonk them until their hearts run out and they go to **jail**.',
+      'Run into **your jail** (on the other side) to break your teammates out, or wait 25 seconds.',
+      'Get bonked into jail while carrying a flag and you **drop** it. Touch your own dropped flag to send it home.',
+      'Hide in **bushes**: the other team can\'t see you unless they\'re right next to you.',
+      'Specials (every 30 seconds): **Ghostly** goes 75% invisible, **Zip** zips forward, **Blocker** is invincible for 2 seconds (but 10% slower).',
+      'Items drop from the sky: ⚡ **speed**, 🐌 **slow the enemies**, 🛡️ **shield**, ❤️ **heal**.',
+    ],
+    keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
+  },
   'hide-and-seek': {
     goal: 'Hiders: stay hidden until the time runs out. Seekers: find and bonk every hider.',
     rules: [

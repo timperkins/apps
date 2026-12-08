@@ -124,6 +124,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./stick-man-wars/index'),
   },
   {
+    id: 'ctf',
+    title: 'CTF',
+    tagline: 'Capture the flag! Grab the other team\'s flag, bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="60" height="80" fill="#7dbb52"/><rect x="60" width="60" height="80" fill="#5fb86a"/>
+      <rect width="60" height="80" fill="#e53935" opacity=".1"/><rect x="60" width="60" height="80" fill="#1e88e5" opacity=".1"/>
+      <path d="M60 4V76" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>
+      <g fill="#2f8a3a"><circle cx="30" cy="16" r="6"/><circle cx="38" cy="16" r="6"/><circle cx="34" cy="10" r="6"/><circle cx="90" cy="16" r="6"/><circle cx="82" cy="16" r="6"/><circle cx="86" cy="10" r="6"/></g>
+      <circle cx="14" cy="44" r="9" fill="#e53935" opacity=".35" stroke="#e53935" stroke-width="1.5"/><circle cx="106" cy="44" r="9" fill="#1e88e5" opacity=".35" stroke="#1e88e5" stroke-width="1.5"/>
+      <g transform="translate(14 46)"><rect x="-1" y="-18" width="2" height="18" fill="#eee"/><path d="M1-18h11l-2 4 2 4H1z" fill="#e53935"/></g>
+      <g transform="translate(70 50)"><rect x="-1" y="-18" width="2" height="18" fill="#eee"/><path d="M1-18h11l-2 4 2 4H1z" fill="#1e88e5"/></g>
+      <g transform="translate(64 52)"><ellipse cx="0" cy="-6" rx="6" ry="6.5" fill="#ffd23f" stroke="#c49a00"/><rect x="-6" y="-11" width="12" height="2.5" fill="#e53935"/><path d="M1-9l-3 4h2l-1 4 3-5h-2z" fill="#fff"/></g>
+      <g transform="translate(44 50)" opacity=".8"><path d="M-6 6V-3A6 6 0 0 1 6-3V6L3 4L0 6L-3 4L-6 6Z" fill="#eef1ff" stroke="#b9bfe0"/><rect x="-6" y="0" width="12" height="2" fill="#e53935"/><circle cx="-2" cy="-3" r="1.1"/><circle cx="2" cy="-3" r="1.1"/></g>
+      <g transform="translate(88 50)"><rect x="-7" y="-10" width="14" height="14" rx="2" fill="#8d6e63" stroke="#4e342e"/><rect x="-7.5" y="-11" width="15" height="5" rx="2" fill="#1e88e5"/><rect x="-4" y="-5" width="8" height="2" fill="#1b1b2a"/><path d="M-8-2L-20-12" stroke="#a8743d" stroke-width="3" stroke-linecap="round"/></g>
+      <text x="60" y="74" font-size="13" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1b1b2a" stroke-width="2" paint-order="stroke" font-family="sans-serif" letter-spacing="2">CTF</text>
+    </svg>`,
+    load: () => import('./ctf/index'),
+  },
+  {
     id: 'hide-and-seek',
     title: 'H&S',
     tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',

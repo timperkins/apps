@@ -45,7 +45,7 @@ Tim's handwritten page: "not really a game". Code in `src/party/` (the connectio
 - **Up to 6 players join once.** Someone presses Start a Party; everyone else scans the **QR code** (`games.trom.dev/?party=CODE#party`) or types the **code**. It's a PeerJS room (prefix `trom-party-`) run by the leader's device. It lives outside the games, so it stays connected while you browse and play, and a reload rejoins by itself (`party.session` in localStorage, for 6 hours).
 - **Name and avatar:** a snowman, a jack-o-lantern, people from the games (Owen, Remy, a stick man, a baker), monsters and enemies (slime, Spook, Moss Monster, an alien bug, a goblin) or bosses (Dark Wizard, Ember, Big Bonk, Grumble), all drawn in SVG, in their default color or any color, on one of 11 backgrounds or one color. A **Pixel Art** drawing can be the avatar or background: Pixel Art saves the picked ones as PNG data URLs in `party.pixelAvatar` / `party.pixelBg`.
 - **Choose:** the leader's start button says Choose. Everyone goes to the games list, still connected. When someone opens a game, everyone else gets **"Join <name> in <game>"**: **Yes** (join right away, no QR code or code), **No**, or **Next round** (asked again when that round is over). Keys Y / N / X.
-- **Games that host and join by themselves** (`PARTY_WIRED` in `link.ts`): H&S, Stick Man Wars, Cook, Smashtropolis and Escape the Room. When opened from a Party, the game asks `partyTicket(id)`: `host` means host right away and report the code with `partyHosted(id, code)`; `join` means join that code right away. They call `partyRoundOver(id)` when a round ends, and use the Party name. To wire another game, do the same three things and add it to `PARTY_WIRED`.
+- **Games that host and join by themselves** (`PARTY_WIRED` in `link.ts`): H&S, Stick Man Wars, Cook, Smashtropolis, Escape the Room and CTF. When opened from a Party, the game asks `partyTicket(id)`: `host` means host right away and report the code with `partyHosted(id, code)`; `join` means join that code right away. They call `partyRoundOver(id)` when a round ends, and use the Party name. To wire another game, do the same three things and add it to `PARTY_WIRED`.
 - **Party Race** for every other game, one-player games included: everyone plays their own copy at the same time. A panel on the right shows a 5-minute round timer, everyone's live screen in a little window (the game's biggest canvas, sent about every 1.5 s as a small JPEG over the Party), and a scoreboard from the game's `recordStat` / `recordBest` calls (`games:stat` events, guests too). When a round ends, the podium shows, the next round starts, and people who picked Next round get asked again. `?partyrace=20` makes rounds 20 seconds for testing.
 - The **🎉 button** (bottom left, on every screen) shows who's in the Party and where, sends emojis, and goes back to the Party screen.
 
@@ -62,6 +62,25 @@ A blocky bakery game from Tim's handwritten pages, in the Steal! look (original 
 - **Bots** build a bakery block by block, furnish it, hoe farmland, hire workers, bake, sell at the register, buy flowers, and go on heists.
 - Controls: WASD, mouse, Space jump, walk into a ladder to climb and Shift to climb down, left click break, right click or E use or place, 1-9 / wheel pick a hotbar slot, C craft, B shop, J staff, I bag. Phones: stick, drag to look, ⛏ ✋ ⬆ ⬇ 🛠️ 🛒 👷 🎒 buttons. Codes go through PeerJS (prefix `trom-cook-`); friends move their own baker and send their position on the fast lane, and draw everyone else a moment in the past (`src/net/smooth.ts`).
 - Profiles get "Food sold", "Emeralds stolen", "Workers hired" and "Games won".
+
+## CTF (capture the flag)
+
+Capture the flag for up to 10 players, from Tim's handwritten page (original code, characters and art, all drawn in code). Code in `src/games/ctf/`: the field in `map.ts`, rules, characters, items and bots in `sim.ts` (no DOM, so it runs headless), drawing in `render.ts`, links in `net.ts`.
+
+- **Teams:** Red (left) and Blue (right). Pick a team and a character in the lobby, where everyone can already walk around. The host picks flags to win (1, 3 or 5) and the time (3 to 10 minutes), and adds or removes bots. A friend joining a full game takes a bot's place.
+- **Flags:** run to the other side, touch their flag to grab it, and bring it back to your own flag to score. Most flags when time runs out also wins.
+- **The bat** only works on enemies **on your side** of the middle line (Tim's page). Each hit takes a heart; out of hearts means **jail** on your side. Hearts come back slowly on your own side. Run into your team's jail (on the other side) to break everyone out, or wait 25 seconds. A flag carrier who gets jailed drops the flag; its team touches it to send it home, or it goes home by itself after 15 seconds.
+- **Bushes** on each side: the other team can't see you in one unless they're right next to you (bushes are drawn on top of players).
+- **Characters** (Tim's page, with his stats chart of speed (offence), defence and special, shown in the lobby and the menu). Specials are every 30 seconds:
+  - **Ghostly**: goes 75% invisible for 6 seconds (and fully hidden in a bush). 2 hearts.
+  - **Zip**: the fastest; zips forward 7 tiles. 1 heart.
+  - **Blocker**: invincible ("blocked") for 2 seconds, 4 hearts, and 10% slower.
+- **Items drop from the sky** on parachutes every few seconds (up to 4 at once): ⚡ speed, 🐌 slow the other team, 🛡️ shield (blocks one hit) and ❤️ heal.
+- **Bots** split into attackers (grab the flag, free teammates, use their special to get away) and defenders (chase intruders, return the flag).
+- Join three ways like H&S: the **QR code** (`games.trom.dev/?ctf=CODE#ctf`), the **code**, or the **online list** (Firestore `hosts` with `game: 'ctf'`), or **Play with bots** alone. Codes go through PeerJS (prefix `trom-ctf-`); friends move their own player and send their position on the fast lane, and draw everyone else a moment in the past (`src/net/smooth.ts`).
+- **Party:** opened from a Party it hosts or joins by itself and reports the end of each game (`PARTY_WIRED`).
+- Keys: arrow keys or WASD move, Space or click swing, E or Shift special, Esc pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Hold R + U for the rules card.
+- Profiles get "Games played", "Games won", "Flags captured", "Enemies jailed", "Jailbreaks" and "Times jailed".
 
 ## H&S (hide and seek)
 
