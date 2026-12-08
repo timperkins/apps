@@ -327,7 +327,7 @@ export class Renderer {
         const t = w.tree[y * WORLD + x];
         if (t) tall.push({ y: y + 1, f: () => drawTree(c, x, y, t, Math.sin(time * 1.3 + x * 0.7 + y * 0.3), w.planet) });
       }
-    if (!g.playerDead) {
+    if (!g.playerDead && !g.aboard) {
       const recent = g.cs.gunCd > 0 || g.cs.reload > 0 || g.shooting;
       const angle = recent ? g.cs.aimAngle : DIR_ANGLE[g.pdir];
       const gun: GunKind = playerWeapon(g) === 'rail' ? 'rail' : 'pistol';

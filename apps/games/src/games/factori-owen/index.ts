@@ -1139,7 +1139,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     }
 
     if (touchHold && !touchHold.moved && !ui.cursor && performance.now() - touchHold.t > 350) touchHold.mining = true;
-    const mining = !game.playerDead && (rightDown || (touchHold?.mining ?? false) || touchMineBtn);
+    const mining = !game.playerDead && !game.aboard && (rightDown || (touchHold?.mining ?? false) || touchMineBtn);
     let target: { key: string; time: number; x: number; y: number; w: number; h: number; done: () => void } | null = null;
     if (mining) {
       let t = hoverTile();
@@ -1260,6 +1260,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         panelDirty = true;
       }
       if (ev === 'jelly') sfx.craft();
+      if (ev === 'aboard') {
+        // up on the platform: show it
+        ui.panel = 'space';
+        panelDirty = true;
+      }
       if (ev === 'win') {
         sfx.win();
         winEl.hidden = false;
@@ -1382,7 +1387,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     gBtn.hidden = !game.inv.count('grenade');
     spaceBtn.hidden = !game.platforms.length;
     // which planet you're on, once you have been to another one
-    const pl = game.world.planet || game.surfaces.size ? `Planet: ${planetName(game.world.planet)}` : '';
+    const pl = game.aboard ? `Aboard ${game.aboard.name} (Space button)` : game.world.planet || game.surfaces.size ? `Planet: ${planetName(game.world.planet)}` : '';
     if (planetEl.textContent !== pl) planetEl.textContent = pl;
     planetEl.hidden = !pl;
     const wk = playerWeapon(game);

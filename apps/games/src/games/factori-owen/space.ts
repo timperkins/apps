@@ -10,7 +10,7 @@
 // and drops them on another planet's landing pad.
 import { ITEMS, SCIENCE_PACKS, type ItemId } from './data';
 import { Inventory } from './inventory';
-import { padDrop, planetName, planetOf, PLANETS, travel, hasPad } from './planets';
+import { landHere, padDrop, planetName, planetOf, PLANETS, travel, hasPad } from './planets';
 import type { Entity, Game } from './sim';
 
 const TPS = 60;
@@ -233,6 +233,14 @@ function finishLaunch(g: Game, e: Entity) {
     return;
   }
   s.launches++;
+  if (g.riding === e.id) {
+    // Owen's page: you rode the rocket up to the platform
+    g.riding = 0;
+    g.aboard = s;
+    g.space = s;
+    g.events.push('aboard');
+    g.toast(`You rode the rocket up to ${s.name}! Fly it somewhere, then ride down.`, 6);
+  }
   let lost = false;
   for (let i = 0; i < pay.slots.length; i++) {
     const st = pay.slots[i];
@@ -419,6 +427,19 @@ export function doSpace(g: Game, op: string, e: Entity | null): string {
     g.events.push('launch');
     return '';
   }
+  if (cmd === 'ride') {
+    // ride the rocket up yourself
+    if (!e || e.def.kind !== 'silo') return 'No silo';
+    if (g.remote) return 'Only the host can ride rockets for now';
+    if (e.recipe !== 'ready' || e.t > 0) return 'No rocket is ready yet';
+    if (!e.inv!.count('platform-kit') && !platformAbove(g, planetOf(g)))
+      return g.platforms.length ? `No space platform is above ${planetName(planetOf(g))}: fly one here first` : 'Put a space platform starter pack in the payload first';
+    e.recipe = null;
+    e.t = 1;
+    g.riding = e.id;
+    g.events.push('launch');
+    return '';
+  }
   if (cmd === 'sel') {
     const p = g.platforms[Number(arg)];
     if (p) g.space = p;
@@ -460,6 +481,11 @@ export function doSpace(g: Game, op: string, e: Entity | null): string {
     const o = orbitOf(s);
     if (o < 0) return `${s.name} has to stop above a planet first`;
     if (g.remote) return '';
+    if (o === planetOf(g)) {
+      landHere(g);
+      g.toast(`You rode back down to ${planetName(o)}`, 4);
+      return '';
+    }
     return travel(g, o);
   }
   if (cmd === 'add' || cmd === 'remove') {

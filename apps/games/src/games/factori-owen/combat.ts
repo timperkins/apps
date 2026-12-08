@@ -711,7 +711,7 @@ function updateBug(g: Game, b: Bug) {
   if (b.cd > 0) b.cd--;
   // the closest living player, local or remote
   let px = g.px, py = g.py, who = '';
-  let pd = g.playerDead ? 1e9 : Math.hypot(g.px - b.x, g.py - b.y);
+  let pd = g.playerDead || g.aboard ? 1e9 : Math.hypot(g.px - b.x, g.py - b.y);
   for (const [id, o] of g.others) {
     if (o.dead) continue;
     const d = Math.hypot(o.x - b.x, o.y - b.y);
@@ -939,6 +939,7 @@ function passable(e: Entity) {
 
 /** Damage to the local player, after the energy shield and armor. */
 export function hurtPlayer(g: Game, dmg: number, by: string) {
+  if (g.aboard) return; // up on the space platform, out of reach
   const cs = g.cs;
   cs.playerHp -= absorb(g, dmg);
   cs.lastHurt = g.tick;
