@@ -206,6 +206,10 @@ export class Game {
   away = '';
   /** jelly: ticks of running faster */
   jellyT = 0;
+  /** the space platform you rode a rocket up to (you're up there, not on the ground) */
+  aboard: Space | null = null;
+  /** the silo whose next rocket you're riding in */
+  riding = 0;
   /** multiplayer hosts send the new planet to everyone */
   onTravel: (() => void) | null = null;
   /** buildings the bugs destroyed, for robots to rebuild */
@@ -1339,7 +1343,7 @@ export class Game {
   // ---------- player ----------
 
   movePlayer(mx: number, my: number) {
-    if (this.playerDead) {
+    if (this.playerDead || this.aboard) {
       this.pmoving = false;
       return;
     }
@@ -1389,7 +1393,7 @@ export class Game {
     if (this.jellyT > 0) this.jellyT--;
     this.updateCrafting();
     updateSuit(this);
-    if (this.shooting && !this.playerDead) playerFire(this, this.aim ?? undefined);
+    if (this.shooting && !this.playerDead && !this.aboard) playerFire(this, this.aim ?? undefined);
     updateCombat(this);
     this.updatePlayerLife();
     this.toasts = this.toasts.filter((t) => t.until > this.tick);
@@ -1521,6 +1525,7 @@ export class Game {
       ghosts: this.ghosts,
       ...(this.surfaces.size ? { away: awayToJSON(this) } : {}),
       ...(this.jellyT ? { jt: this.jellyT } : {}),
+      ...(this.aboard ? { ab: this.platforms.indexOf(this.aboard) } : {}),
       ...(this.advanced ? { apol: packPollution(this.cs.apol) } : {}),
     };
   }
@@ -1532,6 +1537,7 @@ export class Game {
     g.levels = s.lv ?? {};
     platformsFromJSON(g, s);
     g.jellyT = s.jt ?? 0;
+    g.aboard = typeof s.ab === 'number' ? g.platforms[s.ab] ?? null : null;
     g.ghosts = Array.isArray(s.ghosts) ? s.ghosts.filter((x: Ghost) => ENTITIES[x.type]) : [];
     if (s.apol) unpackPollution(s.apol, g.cs.apol);
     g.tick = s.tick ?? 0;

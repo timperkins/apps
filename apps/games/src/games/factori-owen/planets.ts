@@ -68,15 +68,7 @@ export function travel(g: Game, planet: number): string {
   g.surfaces.set(from, target);
   g.netsDirty = true;
   if (fresh && g.enemies) spawnNests(g);
-  // land next to a landing pad if there is one, otherwise at the middle of the map
-  const pad = findPad(g);
-  g.px = pad ? pad.x + pad.w + 0.6 : g.spawnX;
-  g.py = pad ? pad.y + 1 : g.spawnY;
-  if (pad && !g.free(g.px, g.py)) {
-    g.px = g.spawnX;
-    g.py = g.spawnY;
-  }
-  g.aim = null;
+  landHere(g);
   g.events.push('travel');
   if (!visited(g, planet)) {
     g.researched.add(VISIT[planet]);
@@ -87,6 +79,19 @@ export function travel(g: Game, planet: number): string {
   } else g.toast(`You landed on ${planetName(planet)}`, 4);
   g.onTravel?.();
   return '';
+}
+
+/** Puts you on the ground: next to a landing pad if there is one, otherwise at the middle of the map. */
+export function landHere(g: Game) {
+  g.aboard = null;
+  const pad = findPad(g);
+  g.px = pad ? pad.x + pad.w + 0.6 : g.spawnX;
+  g.py = pad ? pad.y + 1 : g.spawnY;
+  if (pad && !g.free(g.px, g.py)) {
+    g.px = g.spawnX;
+    g.py = g.spawnY;
+  }
+  g.aim = null;
 }
 
 /** Runs the factories on the planets you aren't on. */

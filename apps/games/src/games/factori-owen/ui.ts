@@ -451,7 +451,7 @@ function siloPanel(g: Game, e: Entity): string {
   <p class="fo-note">A rocket takes ${ROCKET_PARTS} rocket parts and ${ROCKET_FUEL} rocket fuel. Robo arms can load them.</p>
   <h4>Payload</h4><div class="fo-grid chest">${pay}</div>
   <p class="fo-note">${platformNote(g)} Each space platform starter pack in the payload makes a new platform. Click items in your inventory to load them; robo arms can load science packs for an automatic platform.</p>
-  <div class="fo-row"><button class="fo-btn" data-act="space" data-id="launch" ${ready && e.t <= 0 ? '' : 'disabled'}>Launch</button>${g.platforms.length ? '<button class="fo-btn alt" data-act="open-space">Space platforms</button>' : ''}</div>
+  <div class="fo-row"><button class="fo-btn" data-act="space" data-id="launch" ${ready && e.t <= 0 ? '' : 'disabled'}>Launch</button><button class="fo-btn" data-act="space" data-id="ride" ${ready && e.t <= 0 ? '' : 'disabled'} title="Ride up to the space platform in the rocket">Launch with me inside</button>${g.platforms.length ? '<button class="fo-btn alt" data-act="open-space">Space platforms</button>' : ''}</div>
   <h4>Landing bay</h4><div class="fo-grid chest">${land}</div>
   <p class="fo-note">Things you bring down from the space platform land here. Robo arms can take them out.</p>`;
 }
@@ -482,7 +482,7 @@ function spacePanel(ui: UIState): string {
   const a = s.auto;
   const pick = PLANETS.map((p, i) => `<button class="fo-btn alt ${a?.pick === i ? 'here' : ''}" data-act="space" data-id="auto:${i}:${a?.drop ?? 0}">${esc(p.name)}</button>`).join('');
   const drop = PLANETS.map((p, i) => `<button class="fo-btn alt ${a?.drop === i ? 'here' : ''}" data-act="space" data-id="auto:${a?.pick ?? (i ? 0 : 1)}:${i}">${esc(p.name)}</button>`).join('');
-  const ride = orbit >= 0 && orbit !== here
+  const ride = orbit >= 0 && (orbit !== here || g.aboard === s)
     ? `<button class="fo-btn" data-act="space" data-id="land">Ride down to ${planetName(orbit)}</button>`
     : '';
   const mod = (item: ItemId, n: number, what: string) => `<div class="fo-mod">${icon(item, 'sm')}<span><b>${n}</b>/${MODULE_MAX} ${what}</span>
@@ -492,7 +492,7 @@ function spacePanel(ui: UIState): string {
   const zone = deepSpace(s) ? 'Deep space: lots of cryser asteroids' : `Deep space starts at ${DEEP_KM.toLocaleString()} km`;
   const silo = ui.silo && g.ents.has(ui.silo.id) ? ui.silo : null;
   const canDrop = orbit === here && (!!silo || hasPad(g, here));
-  return `<h3>${esc(s.name)} <span class="fo-sub">(${g.platforms.length} platform${g.platforms.length > 1 ? 's' : ''} · you are on ${planetName(here)})</span></h3>
+  return `<h3>${esc(s.name)} <span class="fo-sub">(${g.platforms.length} platform${g.platforms.length > 1 ? 's' : ''} · ${g.aboard ? `you are aboard ${esc(g.aboard.name)}` : `you are on ${planetName(here)}`})</span></h3>
   ${plats}
   <div class="fo-cols">
     <section class="fo-spacebox">
@@ -541,7 +541,7 @@ function helpPanel() {
   <p><b>Armor:</b> research and craft armor, then click it in your inventory to put it on. There are 5 kinds, each blocking more damage with a bigger personal grid. Fill the grid with equipment: solar panels, batteries and a power core make suit power; the personal laser, energy shield, exo legs and night vision use it. Press <kbd>G</kbd> to throw a grenade at the mouse.</p>
   <p><b>Map:</b> the map in the top right fills in as you explore. Click it or press <kbd>N</kbd> for the whole map.</p>
   <p><b>Aim:</b> hold <kbd>N</kbd> and hold or press <kbd>Space</kbd> to shoot at the mouse, even when there is no bug there. Some bugs are spitters: they shoot goo at you and your buildings from far away.</p>
-  <p><b>Planets:</b> you start on Sulvise. Put thrusters on a space platform and fly it to Magmora (lava: a foundry turns lava and carbon into molten Owen and copper), Frostholm (ice: melt ice into water and wash ore in it), Jellora (plants: jellyfruit, and jelly that heals you and makes you fast, press <kbd>J</kbd> to eat one) or Voltaris (thunder: its only ore is debris, which recyclers turn into everything). When a platform is above a planet, ride down from the space panel. Each new planet has its own bugs, its own science pack and new research. Every rocket silo comes with a landing pad, and a platform on an automatic route can carry science from one planet to another planet's landing pad.</p>
+  <p><b>Planets:</b> you start on Sulvise. Put thrusters on a space platform and fly it to Magmora (lava: a foundry turns lava and carbon into molten Owen and copper), Frostholm (ice: melt ice into water and wash ore in it), Jellora (plants: jellyfruit, and jelly that heals you and makes you fast, press <kbd>J</kbd> to eat one) or Voltaris (thunder: its only ore is debris, which recyclers turn into everything). Press "Launch with me inside" on a rocket silo to ride up to your platform, fly it to a planet and ride down from the space panel. Each new planet has its own bugs, its own science pack and new research. Every rocket silo comes with a landing pad, and a platform on an automatic route can carry science from one planet to another planet's landing pad.</p>
   <p><b>Hacks:</b> <kbd>Shift</kbd>+<kbd>P</kbd> 10 space platform starter packs with rocket parts and rocket fuel for 10 rockets · <kbd>Shift</kbd>+<kbd>T</kbd> 10 thrusters and ice · <kbd>Shift</kbd>+<kbd>R</kbd> a rocket silo · <kbd>Shift</kbd>+<kbd>G</kbd> 10 asteroid catchers · <kbd>Shift</kbd>+<kbd>F</kbd> 10 rocket fuel.</p>
   <p><b>On a phone:</b> use the stick to walk, tap to build or open, press and hold to mine, and hold Shoot to fire.</p>
   <p><b>Advanced mode:</b> recipes cost what they do in the big factory games, and you start next to coal, copper, Owen ore and stone, with a pond and an oil field a short walk away. Pipes carry water and oil: an offshore pump on the shore fills them with water for steam engines, and pump jacks on oil patches feed oil refineries, which make heavy and light oil, plastic, sulfur, sulfuric acid and lubricant. Crafters and science labs are 2×2. Your pollution shows as a brown haze, and on the map. Bug nests are twice as far away and only attack when your pollution reaches them, at most once every 3 minutes, unless you raid them. Click a gun in your inventory to put it in your gun slot (next to your health bar), and click the slot to take it out. <kbd>X</kbd> swaps in the next gun you carry (sniper, rocket launcher, flamethrower, rail gun). With the slot empty you use your pistol. At the end of the research tree: a rocket silo, a space platform with asteroid catchers, crushers and thrusters, and the Great Owen Monument, which needs cryser crystals from deep space.</p>
