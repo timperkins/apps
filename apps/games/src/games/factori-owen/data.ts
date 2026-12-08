@@ -186,7 +186,7 @@ export type EntityType =
   | 'express-belt' | 'assembler-2' | 'big-pole' | 'battery-bank' | 'filter-inserter' | 'steel-wall' | 'land-mine'
   | 'pipe' | 'underground-pipe' | 'offshore-pump' | 'steam-engine' | 'pumpjack' | 'refinery' | 'storage-tank'
   | 'crafter' | 'big-lab' | 'rocket-silo' | 'fast-underground' | 'fast-splitter' | 'roboport'
-  | 'foundry' | 'recycler' | 'landing-pad';
+  | 'foundry' | 'recycler' | 'landing-pad' | 'loot-crate';
 
 export type Kind = 'chest' | 'belt' | 'inserter' | 'drill' | 'furnace' | 'assembler' | 'lab' | 'pole' | 'generator' | 'solar' | 'monument' | 'turret' | 'wall'
   | 'floor' | 'splitter' | 'lamp' | 'battery' | 'mine' | 'pipe' | 'pump' | 'pumpjack' | 'silo' | 'roboport' | 'recycler';
@@ -285,6 +285,8 @@ export const ENTITIES: Record<EntityType, EntityDef> = {
   'foundry': { type: 'foundry', kind: 'assembler', w: 2, h: 2, item: 'foundry', power: 200e3, electric: true, speed: 1, mineTime: 0.4, hp: 400, foundry: true },
   'recycler': { type: 'recycler', kind: 'recycler', w: 1, h: 1, item: 'recycler', speed: 1, mineTime: 0.3, hp: 250 },
   'landing-pad': { type: 'landing-pad', kind: 'chest', w: 2, h: 2, item: 'landing-pad', slots: 48, mineTime: 0.5, hp: 600 },
+  // treasure crates lying around the map; picking one up gives you a wooden chest and the loot
+  'loot-crate': { type: 'loot-crate', kind: 'chest', w: 1, h: 1, item: 'wooden-chest', slots: 8, mineTime: 0.3 },
 };
 
 const DEFAULT_HP: Record<Kind, number> = {

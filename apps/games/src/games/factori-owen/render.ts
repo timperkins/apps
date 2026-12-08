@@ -1,4 +1,5 @@
 // Draws the world, buildings and overlays onto the main canvas.
+import { GOLD_LOOK } from './fun';
 import { ENTITIES, footprint, maxHp, POLE_SUPPLY_RADIUS, POLE_WIRE_REACH, RECIPE_BY_ID, type EntityType, type ItemId } from './data';
 import { BUG_KINDS, bugLook, NEST_HP, playerWeapon, RELOAD_TICKS } from './combat';
 import { GROUND_RGB as PLANET_GROUND } from './planetlook';
@@ -353,8 +354,21 @@ export class Renderer {
     for (const b of g.cs.bugs)
       if (inView(b.x, b.y, 1)) {
         const k = BUG_KINDS[b.kind] ?? BUG_KINDS[0];
-        const lk = bugLook(g, b.kind);
-        tall.push({ y: b.y + k.size * 0.4, f: () => drawBug(c, b.x, b.y, b.angle, k.size, lk, b.anim, b.kind, w.planet) });
+        const lk = b.gold ? GOLD_LOOK : bugLook(g, b.kind);
+        tall.push({ y: b.y + k.size * 0.4, f: () => {
+          drawBug(c, b.x, b.y, b.angle, k.size, lk, b.anim, b.kind, w.planet);
+          if (b.gold) {
+            // sparkles around a golden bug
+            for (let i = 0; i < 3; i++) {
+              const a = time * 2 + i * 2.1 + b.id;
+              const sx = b.x + Math.cos(a) * k.size * 1.1, sy = b.y + Math.sin(a) * k.size * 0.8;
+              c.globalAlpha = 0.5 + 0.5 * Math.sin(time * 6 + i);
+              c.fillStyle = '#fff6b0';
+              c.fillRect(sx - 0.05, sy - 0.05, 0.1, 0.1);
+            }
+            c.globalAlpha = 1;
+          }
+        } });
       }
     // splats lie on the ground
     for (const f of g.cs.fx)
@@ -425,6 +439,7 @@ export class Renderer {
     this.effects(g);
     if (g.advanced) this.pollution(g, x0, y0, x1, y1);
     this.night(g, vis, W, H, x0, y0);
+    this.storm(g);
     this.labels(g, vis, inView);
     this.overlays(g, ov);
   }
@@ -496,6 +511,60 @@ export class Renderer {
         c.beginPath();
         c.arc(f.x0 + 0.3, f.y0 - (1 - a), r * 0.7, 0, Math.PI * 2);
         c.fill();
+      } else if (f.kind === 'meteor') {
+        // a glowing rock falling out of the sky, with a shadow growing where it will land
+        const p = 1 - a;
+        const mx = f.x0 + (f.x1 - f.x0) * p, my = f.y0 + (f.y1 - f.y0) * p;
+        c.fillStyle = `rgba(0,0,0,${0.15 + p * 0.3})`;
+        c.beginPath();
+        c.ellipse(f.x1, f.y1, 0.4 + p * 1.2, 0.25 + p * 0.6, 0, 0, Math.PI * 2);
+        c.fill();
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(255,170,60,0.5)';
+        c.lineWidth = 0.5;
+        c.beginPath();
+        c.moveTo(mx - (f.x1 - f.x0) * 0.25, my - (f.y1 - f.y0) * 0.25);
+        c.lineTo(mx, my);
+        c.stroke();
+        c.fillStyle = '#ffdd88';
+        c.beginPath();
+        c.arc(mx, my, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#7a4a2a';
+        c.beginPath();
+        c.arc(mx - 0.05, my + 0.05, 0.22, 0, Math.PI * 2);
+        c.fill();
+      } else if (f.kind === 'warn') {
+        // a glowing circle where lightning is about to strike
+        const p = 1 - a;
+        c.strokeStyle = `rgba(190,230,255,${0.4 + 0.5 * Math.abs(Math.sin(p * 20))})`;
+        c.lineWidth = 0.08;
+        c.beginPath();
+        c.arc(f.x1, f.y1, 1.6, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = `rgba(160,210,255,${p * 0.35})`;
+        c.beginPath();
+        c.arc(f.x1, f.y1, 1.6 * p, 0, Math.PI * 2);
+        c.fill();
+      } else if (f.kind === 'lightning') {
+        // a jagged bolt
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        const seg = 8;
+        c.beginPath();
+        c.moveTo(f.x0, f.y0);
+        for (let i = 1; i < seg; i++) {
+          const q = i / seg;
+          const jit = (i % 2 ? 1 : -1) * (0.3 + Math.abs(Math.sin(i * 12.9898 + f.x1 * 78.233))) * Math.min(1.2, Math.hypot(f.x1 - f.x0, f.y1 - f.y0) * 0.08);
+          c.lineTo(f.x0 + (f.x1 - f.x0) * q + jit, f.y0 + (f.y1 - f.y0) * q);
+        }
+        c.lineTo(f.x1, f.y1);
+        c.strokeStyle = `rgba(150,200,255,${a * 0.6})`;
+        c.lineWidth = 0.4;
+        c.stroke();
+        c.strokeStyle = `rgba(255,255,255,${a})`;
+        c.lineWidth = 0.12;
+        c.stroke();
       } else if (f.kind === 'rocket') {
         const p = 1 - a;
         const rx = f.x0 + (f.x1 - f.x0) * p, ry = f.y0 + (f.y1 - f.y0) * p;
@@ -631,6 +700,38 @@ export class Renderer {
       c.fill();
       c.drawImage(iconCanvas(icon, 48), cx - s / 2, cy - s / 2, s, s);
     }
+  }
+
+  /** Voltaris storms: a dark sky, rain, and a white flash when lightning hits. */
+  private storm(g: Game) {
+    let flash = 0, bolts = false;
+    for (const f of g.cs.fx) {
+      if (f.kind === 'lightning' && f.life > 12) flash = Math.max(flash, f.t / f.life);
+      if (f.kind === 'warn' || (f.kind === 'lightning' && f.life > 12)) bolts = true;
+    }
+    if (!g.fun.storm && !bolts) return;
+    const c = this.c;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const W = this.cv.width, H = this.cv.height;
+    c.fillStyle = 'rgba(20,20,50,0.28)';
+    c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(170,190,255,0.35)';
+    c.lineWidth = Math.max(1, W / 900);
+    c.beginPath();
+    const t = performance.now() / 1000;
+    for (let i = 0; i < 90; i++) {
+      const x = ((i * 137.5 + t * 300) % (W + 100)) - 50;
+      const y = ((i * 89.3 + t * 900) % (H + 40)) - 20;
+      c.moveTo(x, y);
+      c.lineTo(x - W * 0.006, y + H * 0.03);
+    }
+    c.stroke();
+    if (flash > 0) {
+      c.fillStyle = `rgba(230,240,255,${flash * 0.45})`;
+      c.fillRect(0, 0, W, H);
+    }
+    c.restore();
   }
 
   private night(g: Game, vis: Entity[], W: number, H: number, x0: number, y0: number) {

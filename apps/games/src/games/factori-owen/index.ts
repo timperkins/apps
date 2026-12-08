@@ -1,4 +1,5 @@
 // Factori-owen: mount the game into a container. Title screen, input, the loop, saving and the HUD.
+import { meteorShower, startStorm } from './fun';
 import './style.css';
 import { ENTITIES, footprint, ITEMS, RECIPE_BY_ID, useRules, type ItemId } from './data';
 import { isMuted, setMuted, sfx } from './audio';
@@ -814,6 +815,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (!wrap.isConnected || mode !== 'game') return;
     if ((ev.target as HTMLElement).tagName === 'INPUT') return;
     const k = ev.key.toLowerCase();
+    if (k === 'shift') game.sprint = down;
     if (down && ev.shiftKey && !ev.repeat && hack(k)) {
       ev.preventDefault();
       return;
@@ -871,6 +873,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const blur = () => {
     keys.clear();
     leftDown = rightDown = shootKey = loadKey = nKey = false;
+    game.sprint = false;
   };
   window.addEventListener('blur', blur);
 
@@ -880,7 +883,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     lastHud = '';
   }
 
-  /** Owen's hacks: Shift+P platforms and rocket parts, Shift+T thrusters, Shift+R a rocket silo, Shift+G asteroid catchers, Shift+F rocket fuel. */
+  /** Owen's hacks: Shift+P platforms and rocket parts, Shift+T thrusters, Shift+R a rocket silo, Shift+G asteroid catchers, Shift+F rocket fuel, Shift+M meteors, Shift+L lightning. */
   function hack(k: string): boolean {
     const gifts: Record<string, [ItemId, number][]> = {
       p: [['platform-kit', 10], ['rocket-part', 100], ['rocket-fuel', 100]],
@@ -889,6 +892,15 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       g: [['catcher', 10]],
       f: [['rocket-fuel', 10]],
     };
+    if (k === 'm') {
+      if (!meteorShower(game)) game.toast('No room for meteors here');
+      return true;
+    }
+    if (k === 'l') {
+      if (game.world.planet === 4) startStorm(game);
+      else game.toast('Lightning storms only happen on Voltaris, the thunder planet.');
+      return true;
+    }
     const list = gifts[k];
     if (!list) return false;
     let lost = false;
@@ -1260,6 +1272,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         panelDirty = true;
       }
       if (ev === 'jelly') sfx.craft();
+      if (ev === 'gold') sfx.research();
+      if (ev === 'boom' || ev === 'thunder') sfx.boom();
+      if (ev === 'meteor') sfx.rocket();
       if (ev === 'aboard') {
         // up on the platform: show it
         ui.panel = 'space';
@@ -1425,7 +1440,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
 
   function hoverInfo(ht: [number, number] | null, e: Entity | null): string {
     if (touchMode) return '';
-    if (e) return `<span>${ITEMS[e.def.item].name}</span><em>${e.status || ''} · click to open · right-click to pick up</em>`;
+    if (e) return `<span>${e.type === 'loot-crate' ? 'Treasure crate' : ITEMS[e.def.item].name}</span><em>${e.status || ''} · click to open · right-click to pick up</em>`;
     if (!ht) return '';
     const w = game.world;
     const i = w.idx(ht[0], ht[1]);

@@ -34,7 +34,7 @@ export interface Bot {
 const inRange = (e: Entity, x: number, y: number) => Math.abs(x - e.cx) <= ROBO_RANGE && Math.abs(y - e.cy) <= ROBO_RANGE;
 
 export function addGhost(g: Game, e: Entity) {
-  if (!g.advanced || e.def.kind === 'mine' || e.def.kind === 'silo') return;
+  if (!g.advanced || e.def.kind === 'mine' || e.def.kind === 'silo' || e.type === 'loot-crate') return;
   g.ghosts.push({ type: e.type, x: e.x, y: e.y, dir: e.dir, t: g.tick });
   if (g.ghosts.length > 200) g.ghosts.shift();
 }

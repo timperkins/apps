@@ -128,7 +128,7 @@ function entityPanel(ui: UIState): string {
   const g = ui.game;
   const e = ui.entity!;
   const d = e.def;
-  const name = ITEMS[d.item].name;
+  const name = e.type === 'loot-crate' ? 'Treasure crate' : ITEMS[d.item].name;
   let body = `<div class="fo-status">${esc(e.status || 'Idle')}</div>`;
   const usesFuel = g.usesFuel(e);
   if (usesFuel) {
@@ -268,6 +268,7 @@ function entityPanel(ui: UIState): string {
       <p class="fo-note">Turns thunder debris into ice, electromagnetic ore, Owen ore, stone, copper ore, carbon and coal. Robo arms can feed it and take things out. Runs on thunder, so it needs no power.</p>`;
       break;
   }
+  if (e.type === 'loot-crate') body += `<p class="fo-note">You found a treasure crate! Take the loot, or right-click it to pick up the whole crate.</p>`;
   if (e.type === 'landing-pad') body += `<p class="fo-note">Space platforms drop cargo here: press "Bring cargo down" in the space panel, or put a platform on an automatic route to drop science packs here. Robo arms can take things out.</p>`;
   if (d.ug) body += `<p class="fo-note">${e.recipe === 'out' ? 'Exit: items come up here.' : g.ugExit(e) ? 'Entrance: items go under and come up at the exit.' : 'Entrance with no exit yet: place another underground belt facing the same way, up to 4 tiles ahead.'} Press R while hovering to swap entrance and exit.</p>`;
   const accepts = !['belt', 'inserter', 'pole', 'solar', 'monument', 'wall', 'battery', 'lamp', 'splitter', 'floor', 'mine', 'pipe', 'pump', 'pumpjack'].includes(d.kind);
@@ -524,7 +525,7 @@ function helpPanel() {
   <div class="fo-help">
   <p><b>Goal:</b> grow a factory from a few plates to a research empire, then build the Great Owen Monument.</p>
   <ul>
-    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse wheel zooms</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · hold <kbd>Shift</kbd> to sprint · mouse wheel zooms</li>
     <li><b>Hold right-click</b> on ore, rocks or trees to mine them by hand. Right-click a building to pick it up.</li>
     <li><kbd>E</kbd> inventory and crafting · <kbd>T</kbd> research tree · <kbd>N</kbd> map · <kbd>J</kbd> eat jelly · <kbd>Esc</kbd> menu</li>
     <li>Hold <kbd>N</kbd> + <kbd>Space</kbd> to shoot at the mouse</li>
@@ -542,7 +543,9 @@ function helpPanel() {
   <p><b>Map:</b> the map in the top right fills in as you explore. Click it or press <kbd>N</kbd> for the whole map.</p>
   <p><b>Aim:</b> hold <kbd>N</kbd> and hold or press <kbd>Space</kbd> to shoot at the mouse, even when there is no bug there. Some bugs are spitters: they shoot goo at you and your buildings from far away.</p>
   <p><b>Planets:</b> you start on Sulvise. Put thrusters on a space platform and fly it to Magmora (lava: a foundry turns lava and carbon into molten Owen and copper), Frostholm (ice: melt ice into water and wash ore in it), Jellora (plants: jellyfruit, and jelly that heals you and makes you fast, press <kbd>J</kbd> to eat one) or Voltaris (thunder: its only ore is debris, which recyclers turn into everything). Press "Launch with me inside" on a rocket silo to ride up to your platform, fly it to a planet and ride down from the space panel. Each new planet has its own bugs, its own science pack and new research. Every rocket silo comes with a landing pad, and a platform on an automatic route can carry science from one planet to another planet's landing pad.</p>
-  <p><b>Hacks:</b> <kbd>Shift</kbd>+<kbd>P</kbd> 10 space platform starter packs with rocket parts and rocket fuel for 10 rockets · <kbd>Shift</kbd>+<kbd>T</kbd> 10 thrusters and ice · <kbd>Shift</kbd>+<kbd>R</kbd> a rocket silo · <kbd>Shift</kbd>+<kbd>G</kbd> 10 asteroid catchers · <kbd>Shift</kbd>+<kbd>F</kbd> 10 rocket fuel.</p>
+  <p><b>Fun stuff:</b> treasure crates with gold bands are hidden around every planet: open them for loot. About 1 bug in 25 is a sparkly golden bug: it's tougher, but squishing it gives you a pile of goodies. Squish bugs quickly in a row for a squish streak (8 in a row gives you grenades and ammo). Every few minutes a meteor shower hits near you: each meteor leaves a rich patch of ore. On Voltaris, lightning storms roll in: get out of the glowing circles before the bolt hits!</p>
+  <p><b>Planet critters:</b> Magmora's burst into flames when squished, Frostholm's are slow and tough and their bites freeze you, Jellora's are fast and the big ones split in two, and Voltaris's blink toward you.</p>
+  <p><b>Hacks:</b> <kbd>Shift</kbd>+<kbd>P</kbd> 10 space platform starter packs with rocket parts and rocket fuel for 10 rockets · <kbd>Shift</kbd>+<kbd>T</kbd> 10 thrusters and ice · <kbd>Shift</kbd>+<kbd>R</kbd> a rocket silo · <kbd>Shift</kbd>+<kbd>G</kbd> 10 asteroid catchers · <kbd>Shift</kbd>+<kbd>F</kbd> 10 rocket fuel · <kbd>Shift</kbd>+<kbd>M</kbd> a meteor shower · <kbd>Shift</kbd>+<kbd>L</kbd> a lightning storm (on Voltaris).</p>
   <p><b>On a phone:</b> use the stick to walk, tap to build or open, press and hold to mine, and hold Shoot to fire.</p>
   <p><b>Advanced mode:</b> recipes cost what they do in the big factory games, and you start next to coal, copper, Owen ore and stone, with a pond and an oil field a short walk away. Pipes carry water and oil: an offshore pump on the shore fills them with water for steam engines, and pump jacks on oil patches feed oil refineries, which make heavy and light oil, plastic, sulfur, sulfuric acid and lubricant. Crafters and science labs are 2×2. Your pollution shows as a brown haze, and on the map. Bug nests are twice as far away and only attack when your pollution reaches them, at most once every 3 minutes, unless you raid them. Click a gun in your inventory to put it in your gun slot (next to your health bar), and click the slot to take it out. <kbd>X</kbd> swaps in the next gun you carry (sniper, rocket launcher, flamethrower, rail gun). With the slot empty you use your pistol. At the end of the research tree: a rocket silo, a space platform with asteroid catchers, crushers and thrusters, and the Great Owen Monument, which needs cryser crystals from deep space.</p>
   </div><button class="fo-btn" data-act="close">Got it</button>`;

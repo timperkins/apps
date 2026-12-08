@@ -3,7 +3,8 @@
 // stand on is the Game's own world; the others wait in g.surfaces and their factories keep running
 // in the background (their bugs sleep while you're away).
 import { ENTITIES, ITEMS, type ItemId } from './data';
-import { newCombatState, spawnNests, packPollution, unpackPollution } from './combat';
+import { spawnLoot } from './fun';
+import { PLANET_TRAITS, newCombatState, spawnNests, packPollution, unpackPollution } from './combat';
 import { packExplored, unpackExplored } from './minimap';
 import { PLANETS } from './planetlook';
 import type { Entity, Game } from './sim';
@@ -69,12 +70,18 @@ export function travel(g: Game, planet: number): string {
   g.netsDirty = true;
   if (fresh && g.enemies) spawnNests(g);
   landHere(g);
+  g.fun.meteors.length = 0;
+  g.fun.bolts.length = 0;
+  g.fun.storm = 0;
+  g.fun.nextStorm = g.tick + 60 * 30;
+  if (fresh) spawnLoot(g);
   g.events.push('travel');
   if (!visited(g, planet)) {
     g.researched.add(VISIT[planet]);
     let lost = false;
     for (const [it, n] of GIFTS[planet]) if (g.inv.add(it, n) < n) lost = true;
     g.toast(`Welcome to ${planetName(planet)}! ${PLANETS[planet].blurb}`, 8);
+    if (PLANET_TRAITS[planet]?.about) g.toast(PLANET_TRAITS[planet].about, 8);
     if (GIFTS[planet].length) g.toast(`You found a landing crate: ${GIFTS[planet].map(([it, n]) => `${n} ${ITEMS[it].name.toLowerCase()}`).join(', ')}${lost ? ' (your inventory was full)' : ''}`, 8);
   } else g.toast(`You landed on ${planetName(planet)}`, 4);
   g.onTravel?.();
