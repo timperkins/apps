@@ -197,6 +197,14 @@
 .fo-hand { bottom: 100px; }
 .fo-mpstatus { background: rgba(40,120,90,.85); border-radius: 8px; padding: 3px 9px; font-size: 12px; }
 .fo-mpstatus[hidden] { display: none; }
+.fo-planet { background: rgba(70,50,120,.85); border-radius: 8px; padding: 3px 9px; font-size: 12px; font-weight: 700; }
+.fo-planet[hidden] { display: none; }
+.fo-planets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.fo-planets .fo-btn { padding: 4px 9px; font-size: 12px; }
+.fo-planets .fo-btn.here { outline: 2px solid #ffd04a; }
+.fo-plats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.fo-plats .fo-mini.sel { background: #3a6ad0; color: #fff; }
+.fo-auto select { background: #1b2230; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
 .fo-dead { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(60,0,0,.35); pointer-events: none; }
 .fo-dead[hidden] { display: none; }
 .fo-dead h2 { margin: 0; font-size: 34px; color: #ffd0c8; text-shadow: 0 3px 0 #000; }

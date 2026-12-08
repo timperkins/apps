@@ -1,10 +1,11 @@
 // Bugs, their nests, pollution, turrets and the player's guns.
-import { ENTITIES, maxHp, type ItemId } from './data';
+import { ENTITIES, ITEMS, maxHp, type ItemId } from './data';
 import type { Entity, Game } from './sim';
 import { WORLD } from './world';
 import { bulletMult, fireRate, healing, railMult, turretRange } from './bonus';
 import { absorb, lasersReady, LASER_DAMAGE, LASER_RANGE, LASER_SHOT_J } from './armor';
 import { addGhost } from './robots';
+import { critter } from './planetlook';
 
 export const BUG_NAMES = ['Calvin', 'Archie', 'Mom', 'Dad', 'Roger'];
 /** The player walks 6 tiles/s; bugs run at 95% of that. */
@@ -26,13 +27,20 @@ export interface BugKind {
   size: number;
   color: string;
   shell: string;
+  /** spitters: tiles they shoot from, at players and buildings */
+  ranged?: number;
 }
 
 export const BUG_KINDS: BugKind[] = [
   { name: 'Small bug', hp: 15, speed: BUG_SPEED, damage: 7, size: 0.32, color: '#7fbf3f', shell: '#4e8a22' },
   { name: 'Big bug', hp: 80, speed: BUG_SPEED, damage: 16, size: 0.48, color: '#e08a2e', shell: '#a8561a' },
   { name: 'Huge bug', hp: 380, speed: BUG_SPEED, damage: 35, size: 0.7, color: '#a35ad8', shell: '#6a2c9a' },
+  // Owen's page: enemies that shoot players and buildings
+  { name: 'Spitter', hp: 20, speed: BUG_SPEED * 0.8, damage: 6, size: 0.36, color: '#5fd0b0', shell: '#2a6e5c', ranged: 7 },
+  { name: 'Big spitter', hp: 90, speed: BUG_SPEED * 0.8, damage: 14, size: 0.5, color: '#e06a8a', shell: '#7a2a44', ranged: 9 },
 ];
+/** A bug's name and colours on the planet you're on. */
+export const bugLook = (g: Game, kind: number) => critter(g.world.planet, kind);
 
 export interface Bug {
   id: number;
@@ -62,7 +70,7 @@ export interface Nest {
 }
 
 export interface Fx {
-  kind: 'bullet' | 'rail' | 'splat' | 'boom' | 'bite' | 'laser' | 'grenade' | 'drone' | 'rocket' | 'flame';
+  kind: 'bullet' | 'rail' | 'splat' | 'boom' | 'bite' | 'laser' | 'grenade' | 'drone' | 'rocket' | 'flame' | 'spit';
   x0: number;
   y0: number;
   x1: number;
@@ -106,14 +114,18 @@ export const WEAPONS: Record<WeaponId, { name: string; range: number; cooldown: 
 /** Shots in one flame ammo. */
 export const FLAME_SHOTS = 40;
 
-/** Pollution each working machine gives off per second. */
+/**
+ * Pollution each working machine gives off per second. Owen's page: pollution is a lot smaller, so
+ * 3 furnaces only reach about one block away. (These were 3 to 5 times bigger.)
+ */
 const POLLUTION: Partial<Record<string, number>> = {
-  drill: 0.18, furnace: 0.04, generator: 0.5, assembler: 0.06, lab: 0.02,
+  drill: 0.06, furnace: 0.012, generator: 0.15, assembler: 0.02, lab: 0.006,
 };
 /** Advanced mode: pollution each working machine gives off per second. */
 const ADV_POLLUTION: Partial<Record<string, number>> = {
-  'burner-drill': 3, 'electric-drill': 2, 'stone-furnace': 1, 'steel-furnace': 0.8, 'electric-furnace': 0.6,
-  generator: 5, 'steam-engine': 3, crafter: 0.6, refinery: 2, pumpjack: 1, 'big-lab': 0.2, 'rocket-silo': 1,
+  'burner-drill': 0.6, 'electric-drill': 0.4, 'stone-furnace': 0.2, 'steel-furnace': 0.16, 'electric-furnace': 0.12,
+  generator: 1, 'steam-engine': 0.6, crafter: 0.12, refinery: 0.4, pumpjack: 0.2, 'big-lab': 0.04, 'rocket-silo': 0.2,
+  foundry: 0.3,
 };
 const pollutes = (g: Game, e: Entity) => (g.advanced ? ADV_POLLUTION[e.type] : POLLUTION[e.def.kind]) ?? 0;
 
@@ -146,6 +158,8 @@ export function newCombatState() {
     grenades: [] as { x: number; y: number; t: number; r?: number; dmg?: number }[],
     /** the helper drone, when you carry one */
     drone: null as null | { x: number; y: number; cd: number; angle: number },
+    /** spitter goo in the air: lands on (tx, ty) when t runs out */
+    spits: [] as { x: number; y: number; tx: number; ty: number; t: number; dmg: number; by: string; who: string }[],
   };
 }
 export type CombatState = ReturnType<typeof newCombatState>;
@@ -203,8 +217,9 @@ export function spawnBug(g: Game, x: number, y: number, kind: number, nest: numb
 function pickKind(evo: number): number {
   const r = Math.random();
   if (evo > 0.55 && r < (evo - 0.5) * 0.8) return 2;
-  if (evo > 0.2 && r < (evo - 0.15) * 1.3) return 1;
-  return 0;
+  if (evo > 0.2 && r < (evo - 0.15) * 1.3) return Math.random() < 0.35 ? 4 : 1;
+  // some of the small ones are spitters
+  return Math.random() < 0.25 ? 3 : 0;
 }
 
 function damageEntity(g: Game, e: Entity, dmg: number) {
@@ -227,7 +242,7 @@ export function damageBug(g: Game, b: Bug, dmg: number) {
 function killBug(g: Game, b: Bug) {
   const i = g.cs.bugs.indexOf(b);
   if (i >= 0) g.cs.bugs.splice(i, 1);
-  g.cs.fx.push({ kind: 'splat', x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: 240, life: 240, color: BUG_KINDS[b.kind].color });
+  g.cs.fx.push({ kind: 'splat', x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: 240, life: 240, color: bugLook(g, b.kind).color });
   g.kills++;
 }
 
@@ -338,15 +353,23 @@ export function playerWeapon(g: Game): WeaponId | null {
   return hasBullets(g) ? 'pistol' : null;
 }
 
-/** X: put the next gun from your inventory in your gun slot (after the last one, the slot empties back to the pistol). */
-export function cycleWeapon(g: Game): WeaponId | null {
+/**
+ * X: put the next gun from your inventory in your gun slot (after the last one, the slot empties back
+ * to the pistol). Returns a message for the toast. Owen's page: switching to the flamethrower looked
+ * like it did nothing when you had no flame ammo, because the toast named the pistol you fall back to.
+ */
+export function cycleWeapon(g: Game): string {
   const owned = (Object.keys(GUNS) as ItemId[]).filter((it) => it === g.gun || g.inv.count(it) > 0);
-  if (!owned.length) return playerWeapon(g);
-  const order: (ItemId | null)[] = [null, ...owned];
-  const next = order[(order.indexOf(g.gun) + 1) % order.length];
-  if (next) equipGun(g, next);
-  else unequipGun(g);
-  return playerWeapon(g);
+  if (owned.length) {
+    const order: (ItemId | null)[] = [null, ...owned];
+    const next = order[(order.indexOf(g.gun) + 1) % order.length];
+    if (next) equipGun(g, next);
+    else unequipGun(g);
+  }
+  const w = g.gun ? GUNS[g.gun] : undefined;
+  if (w && !hasAmmo(g, w)) return `${WEAPONS[w].name}: no ${ITEMS[WEAPONS[w].ammo].name.toLowerCase()}! Craft some (E, Military tab)`;
+  const now = playerWeapon(g);
+  return now ? WEAPONS[now].name : 'No weapons with ammo';
 }
 
 /** A cone of fire: burns every bug and nest in front. */
@@ -488,6 +511,7 @@ export function updateCombat(g: Game) {
   const max = g.maxHp();
   if (g.tick - cs.lastHurt > (heal ? 180 : 600) && cs.playerHp < max) cs.playerHp = Math.min(max, cs.playerHp + (heal ? 1 : 0.25));
   updateGrenades(g);
+  if (cs.spits.length) updateSpits(g);
   for (const f of cs.fx) f.t--;
   if (cs.fx.length) cs.fx = cs.fx.filter((f) => f.t > 0);
 
@@ -515,7 +539,7 @@ function absorbMap(g: Game): Float32Array {
           if (w.tree[t]) trees++;
           if (w.ground[t] === 4) water++;
         }
-      a[cy * AN + cx] = 0.012 + trees * 0.004 - water * 0.0004;
+      a[cy * AN + cx] = 0.05 + trees * 0.004 - water * 0.0004;
     }
   return a;
 }
@@ -713,6 +737,12 @@ function updateBug(g: Game, b: Bug) {
     }
     tx = px;
     ty = py;
+    if (k.ranged && pd < k.ranged && pd > 1.5) {
+      // spitters stop and spit at you from a distance
+      b.angle = Math.atan2(py - b.y, px - b.x);
+      if (b.cd <= 0) spit(g, b, px, py, who);
+      return;
+    }
     if (pd < 0.7 + k.size * 0.5) {
       if (b.cd <= 0) {
         b.cd = g.advanced ? 60 : 40;
@@ -734,6 +764,23 @@ function updateBug(g: Game, b: Bug) {
     tx = b.tx;
     ty = b.ty;
   } else {
+    // spitters shoot buildings from a distance
+    if (k.ranged && Math.hypot(tx - b.x, ty - b.y) < k.ranged + 3) {
+      let best: Entity | null = null, bd = k.ranged;
+      for (const e of g.ents.values()) {
+        if (e.def.kind === 'floor' || e.def.kind === 'mine') continue;
+        const d = Math.hypot(e.cx - b.x, e.cy - b.y);
+        if (d < bd) {
+          bd = d;
+          best = e;
+        }
+      }
+      if (best) {
+        b.angle = Math.atan2(best.cy - b.y, best.cx - b.x);
+        if (b.cd <= 0) spit(g, b, best.cx, best.cy, '');
+        return;
+      }
+    }
     // attacking: when near the target, chew on whatever is closest
     if (Math.hypot(tx - b.x, ty - b.y) < 2.5) {
       let best: Entity | null = null, bd = 10;
@@ -796,6 +843,33 @@ function updateBug(g: Game, b: Bug) {
     return;
   }
   b.stuck++;
+}
+
+/** A spitter lobs a glob of goo at a player or a building. */
+function spit(g: Game, b: Bug, tx: number, ty: number, who: string) {
+  const k = BUG_KINDS[b.kind];
+  const d = Math.hypot(tx - b.x, ty - b.y);
+  const t = Math.max(8, Math.round(d * 4));
+  b.cd = 90;
+  g.cs.spits.push({ x: b.x, y: b.y, tx, ty, t, dmg: k.damage, by: bugLook(g, b.kind).name, who });
+  g.cs.fx.push({ kind: 'spit', x0: b.x, y0: b.y, x1: tx, y1: ty, t, life: t, color: bugLook(g, b.kind).glow });
+}
+
+function updateSpits(g: Game) {
+  const cs = g.cs;
+  for (const s of cs.spits) {
+    if (--s.t > 0) continue;
+    cs.fx.push({ kind: 'bite', x0: s.tx, y0: s.ty, x1: s.tx, y1: s.ty, t: 10, life: 10 });
+    if (g.remote) continue;
+    // hits whoever is still standing there
+    if (s.who) {
+      const o = g.others.get(s.who);
+      if (o && !o.dead && Math.hypot(o.x - s.tx, o.y - s.ty) < 1) g.hurtOthers.push([s.who, s.dmg, s.by]);
+    } else if (!g.playerDead && Math.hypot(g.px - s.tx, g.py - s.ty) < 1) hurtPlayer(g, s.dmg, s.by);
+    const e = g.entAt(Math.floor(s.tx), Math.floor(s.ty));
+    if (e && e.def.kind !== 'floor' && e.def.kind !== 'mine') damageEntity(g, e, s.dmg);
+  }
+  cs.spits = cs.spits.filter((s) => s.t > 0);
 }
 
 function updateTurrets(g: Game) {

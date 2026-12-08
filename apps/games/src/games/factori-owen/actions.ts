@@ -101,6 +101,12 @@ export function doMine(g: Game, x: number, y: number): Items {
   if (w.tree[i]) {
     w.tree[i] = 0;
     w.changed?.add(i);
+    // Jellora's jelly trees drop jellyfruit; Magmora's rock spires and Voltaris's crystals give stone
+    if (w.planet === 3) {
+      g.produced.jellyfruit = (g.produced.jellyfruit ?? 0) + 3;
+      return [['wood', 2], ['jellyfruit', 3]];
+    }
+    if (w.planet === 1 || w.planet === 4) return [['stone', 4]];
     g.produced.wood = (g.produced.wood ?? 0) + 4;
     return [['wood', 4]];
   }

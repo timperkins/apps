@@ -1,6 +1,7 @@
 // Draws the world, buildings and overlays onto the main canvas.
 import { ENTITIES, footprint, maxHp, POLE_SUPPLY_RADIUS, POLE_WIRE_REACH, RECIPE_BY_ID, type EntityType, type ItemId } from './data';
-import { BUG_KINDS, NEST_HP, playerWeapon, RELOAD_TICKS } from './combat';
+import { BUG_KINDS, bugLook, NEST_HP, playerWeapon, RELOAD_TICKS } from './combat';
+import { GROUND_RGB as PLANET_GROUND } from './planetlook';
 import { beltItemPos, DEFAULT_LOOK, DIR_ANGLE, drawBelt, drawBug, drawBuilding, drawEngineer, drawNest, type GunKind, drawRobot, drawRocket, drawTree, drawTurretHead, inserterArm, inserterBase, inserterHand, LIQUID_COLOR, type Look, type PlayerLook } from './art';
 import { AN, APC, POLLUTION_SEEN } from './combat';
 import { isPipe, usesFluid } from './fluids';
@@ -26,6 +27,9 @@ const RES_COLORS: Record<number, [string, string, string]> = {
   [Res.Copper]: ['#a85a2e', '#e08a52', '#4fb39a'],
   [Res.Coal]: ['#1f1f24', '#45454f', '#0b0b0d'],
   [Res.Stone]: ['#9b8d78', '#c9bca6', '#776b5a'],
+  [Res.Carbon]: ['#2a2a30', '#5c5e66', '#ff7a1a'],
+  [Res.Ice]: ['#9fd4f2', '#e8f8ff', '#ffffff'],
+  [Res.Debris]: ['#6a5a8a', '#b0a0d0', '#f2d24e'],
 };
 
 export interface Ghost {
@@ -104,7 +108,7 @@ export class Renderer {
       for (let tx = 0; tx < CHUNK; tx++) {
         const X = cx * CHUNK + tx, Y = cy * CHUNK + ty;
         const gr = w.ground[w.idx(X, Y)];
-        const base = GROUND_RGB[gr];
+        const base = w.planet ? PLANET_GROUND[w.planet][gr] : GROUND_RGB[gr];
         for (let py = 0; py < CPX; py++)
           for (let px = 0; px < CPX; px++) {
             const n = w.rand(X * CPX + px, Y * CPX + py, 1);
@@ -124,7 +128,7 @@ export class Renderer {
       for (let tx = 0; tx < CHUNK; tx++) {
         const X = cx * CHUNK + tx, Y = cy * CHUNK + ty;
         const gr = w.ground[w.idx(X, Y)];
-        if (gr === Ground.Grass && w.rand(X, Y, 4) < 0.25) {
+        if (gr === Ground.Grass && !w.planet && w.rand(X, Y, 4) < 0.25) {
           c.fillStyle = 'rgba(150,190,100,.35)';
           const ox = tx * CPX + w.rand(X, Y, 5) * 12, oy = ty * CPX + w.rand(X, Y, 6) * 12;
           c.fillRect(ox, oy, 1, 3);
@@ -134,7 +138,7 @@ export class Renderer {
           for (let d = 0; d < 4; d++) {
             const nx = X + DX[d], ny = Y + DY[d];
             if (w.inside(nx, ny) && w.ground[w.idx(nx, ny)] !== Ground.Water) {
-              c.fillStyle = 'rgba(210,230,240,.35)';
+              c.fillStyle = w.planet === 1 ? 'rgba(255,200,80,.5)' : 'rgba(210,230,240,.35)';
               if (d === 0) c.fillRect(tx * CPX, ty * CPX, CPX, 2);
               if (d === 2) c.fillRect(tx * CPX, ty * CPX + CPX - 2, CPX, 2);
               if (d === 1) c.fillRect(tx * CPX + CPX - 2, ty * CPX, 2, CPX);
@@ -321,7 +325,7 @@ export class Renderer {
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const t = w.tree[y * WORLD + x];
-        if (t) tall.push({ y: y + 1, f: () => drawTree(c, x, y, t, Math.sin(time * 1.3 + x * 0.7 + y * 0.3)) });
+        if (t) tall.push({ y: y + 1, f: () => drawTree(c, x, y, t, Math.sin(time * 1.3 + x * 0.7 + y * 0.3), w.planet) });
       }
     if (!g.playerDead) {
       const recent = g.cs.gunCd > 0 || g.cs.reload > 0 || g.shooting;
@@ -348,8 +352,9 @@ export class Renderer {
       if (inView(n.x, n.y, 2)) tall.push({ y: n.y + 1, f: () => drawNest(c, n.x, n.y, time * 2 + n.pulse, n.hp / NEST_HP) });
     for (const b of g.cs.bugs)
       if (inView(b.x, b.y, 1)) {
-        const k = BUG_KINDS[b.kind];
-        tall.push({ y: b.y + k.size * 0.4, f: () => drawBug(c, b.x, b.y, b.angle, k.size, k.color, k.shell, b.anim) });
+        const k = BUG_KINDS[b.kind] ?? BUG_KINDS[0];
+        const lk = bugLook(g, b.kind);
+        tall.push({ y: b.y + k.size * 0.4, f: () => drawBug(c, b.x, b.y, b.angle, k.size, lk, b.anim, b.kind, w.planet) });
       }
     // splats lie on the ground
     for (const f of g.cs.fx)
@@ -517,6 +522,18 @@ export class Renderer {
           c.arc(fx, fy, 0.18 + i * 0.09, 0, Math.PI * 2);
           c.fill();
         }
+      } else if (f.kind === 'spit') {
+        // a glob of goo flying in an arc
+        const p = 1 - a;
+        const gx = f.x0 + (f.x1 - f.x0) * p, gy = f.y0 + (f.y1 - f.y0) * p - Math.sin(p * Math.PI) * 1.2;
+        c.fillStyle = f.color ?? '#b8ff9a';
+        c.beginPath();
+        c.arc(gx, gy, 0.16, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,.6)';
+        c.beginPath();
+        c.arc(gx - 0.05, gy - 0.05, 0.05, 0, Math.PI * 2);
+        c.fill();
       } else if (f.kind === 'bite') {
         c.strokeStyle = `rgba(255,80,60,${a})`;
         c.lineWidth = 0.06;
@@ -546,7 +563,7 @@ export class Renderer {
       c.textBaseline = 'bottom';
       for (const b of g.cs.bugs) {
         if (!inView(b.x, b.y, 1)) continue;
-        const k = BUG_KINDS[b.kind];
+        const k = BUG_KINDS[b.kind] ?? BUG_KINDS[0];
         const fs = Math.max(0.3, 11 / this.zoom);
         c.font = `700 ${fs}px ui-rounded, system-ui, sans-serif`;
         const ty = b.y - k.size * 0.6 - 0.05;

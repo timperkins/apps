@@ -10,6 +10,7 @@ import { iconURL } from './icons';
 import { localActions, type Actions } from './actions';
 import { DEFAULT_LOOK, drawPlayer, LOOK_OPTIONS, type PlayerLook } from './art';
 import { cycleWeapon, MAG_SIZE, playerWeapon, throwGrenade, unequipGun, WEAPONS } from './combat';
+import { eatJelly, planetName } from './planets';
 import { drawSpace } from './space';
 import { Res } from './world';
 import { drillSpeed, reachBonus } from './bonus';
@@ -69,6 +70,7 @@ const ADV_GOALS: Goal[] = [
   { text: 'Make plastic in an oil refinery', done: (g) => (g.produced['plastic'] ?? 0) > 0 },
   { text: 'Research Rocket silo and launch a rocket', done: (g) => g.space.launches > 0 },
   { text: 'Catch an asteroid and crush it in space', done: (g) => g.space.built && (g.space.cargo.count('cryser-crystal') > 0 || (g.produced['cryser-crystal'] ?? 0) > 0 || g.space.crushers > 0 && g.space.catchers > 0) },
+  { text: 'Fly a platform with thrusters to a new planet and ride down', done: (g) => g.world.planet > 0 || g.surfaces.size > 0 },
   { text: 'Build the Great Owen Monument', done: (g) => g.won },
 ];
 const goalsFor = (g: Game) => (g.advanced ? ADV_GOALS : GOALS);
@@ -138,6 +140,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
           <button class="fo-mini" data-btn="menu" title="Menu (Esc)">Menu</button>
         </div>
         <canvas class="fo-minimap" title="Map (N): click to open the whole map"></canvas>
+        <div class="fo-planet" hidden></div>
         <div class="fo-mpstatus" hidden></div>
       </div>
       <div class="fo-health"><div class="fo-hpcol"><div class="fo-hp fo-shield" hidden><i></i></div><div class="fo-hp"><i></i></div></div><span class="fo-weapon"></span></div>
@@ -199,6 +202,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     lastHud = '';
   });
   const spaceBtn = $('[data-btn="space"]');
+  const planetEl = $('.fo-planet');
   const mpEl = $('.fo-mpstatus');
   const bigMapEl = $('.fo-bigmap');
   const minimap = new Minimap($<HTMLCanvasElement>('.fo-minimap'), $<HTMLCanvasElement>('.fo-bigmap canvas'));
@@ -641,6 +645,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let mineProgress = 0;
   let mineTick = 0;
   let shootKey = false, touchShoot = false;
+  /** Owen's page: hold N and Space to shoot at the mouse, even with no bug there (N on its own opens the map) */
+  let nKey = false, nUsed = false;
   let stick = { active: false, id: -1, ox: 0, oy: 0, dx: 0, dy: 0 };
   let touchHold: { id: number; x: number; y: number; t: number; moved: boolean; mining: boolean } | null = null;
   let pinch: { d: number; z: number } | null = null;
@@ -808,6 +814,10 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (!wrap.isConnected || mode !== 'game') return;
     if ((ev.target as HTMLElement).tagName === 'INPUT') return;
     const k = ev.key.toLowerCase();
+    if (down && ev.shiftKey && !ev.repeat && hack(k)) {
+      ev.preventDefault();
+      return;
+    }
     if (down) {
       if (k === 'e') togglePanel('inventory');
       else if (k === 't') togglePanel('research');
@@ -823,16 +833,29 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       } else if (k === 'r') rotate();
       else if (k === 'q') pipette();
       else if (k === 'm') toggleMute();
-      else if (k === 'n') toggleBigMap();
+      else if (k === 'n') {
+        if (!ev.repeat) {
+          nKey = true;
+          nUsed = false;
+        }
+      } else if (k === 'j') {
+        if (eatJelly(game)) sfx.click();
+        else game.toast(game.inv.count('jelly') ? 'You can\'t eat now' : 'No jelly. Research Jelly and make some from jellyfruit (Jellora, the plant planet).');
+      }
       else if (k === 'p') pickKey = true;
       else if (k === 'g') throwG();
       else if (k === 'x') switchWeapon();
       else if (/^[0-9]$/.test(k)) selectHot((Number(k) + 9) % 10);
     }
     if (k === 'p' && !down) pickKey = false;
+    if (k === 'n' && !down && nKey) {
+      nKey = false;
+      if (!nUsed) toggleBigMap();
+    }
     if (k === 'z') loadKey = down;
     if (k === ' ' || k === 'c') {
       shootKey = down;
+      if (down && nKey) nUsed = true;
       ev.preventDefault();
     }
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -847,15 +870,32 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   window.addEventListener('keyup', ku);
   const blur = () => {
     keys.clear();
-    leftDown = rightDown = shootKey = loadKey = false;
+    leftDown = rightDown = shootKey = loadKey = nKey = false;
   };
   window.addEventListener('blur', blur);
 
   function switchWeapon() {
-    const w = cycleWeapon(game);
-    game.toast(w ? `${WEAPONS[w].name}` : 'No weapons with ammo');
+    game.toast(cycleWeapon(game));
     sfx.click();
     lastHud = '';
+  }
+
+  /** Owen's hacks: Shift+P platforms and rocket parts, Shift+T thrusters, Shift+R a rocket silo, Shift+G asteroid catchers. */
+  function hack(k: string): boolean {
+    const gifts: Record<string, [ItemId, number][]> = {
+      p: [['platform-kit', 10], ['rocket-part', 100], ['rocket-fuel', 100]],
+      t: [['thruster', 10], ['ice', 100]],
+      r: [['rocket-silo', 1], ['landing-pad', 1]],
+      g: [['catcher', 10]],
+    };
+    const list = gifts[k];
+    if (!list) return false;
+    let lost = false;
+    for (const [it, n] of list) if (game.inv.add(it, n) < n) lost = true;
+    game.toast(`Hack: ${list.map(([it, n]) => `${n} ${ITEMS[it].name.toLowerCase()}`).join(', ')}${lost ? ' (inventory full: some didn\'t fit)' : ''}`, 4);
+    sfx.click();
+    panelDirty = true;
+    return true;
   }
 
   function selectHot(i: number) {
@@ -1091,6 +1131,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     game.movePlayer(mx, my);
     game.shooting = shootKey || touchShoot;
     game.aim = null;
+    if (nKey && shootKey && mouseIn) {
+      // aim at the mouse: shoots there even when no bug is near it
+      const [ax, ay] = renderer.screenToWorld(mouseX, mouseY);
+      game.aim = { x: ax, y: ay };
+    }
 
     if (touchHold && !touchHold.moved && !ui.cursor && performance.now() - touchHold.t > 350) touchHold.mining = true;
     const mining = !game.playerDead && (rightDown || (touchHold?.mining ?? false) || touchMineBtn);
@@ -1209,6 +1254,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (ev === 'flame' && frame % 4 === 0) sfx.flame();
       if (ev === 'rocket') sfx.rocket();
       if (ev === 'catch') sfx.catch();
+      if (ev === 'travel') {
+        sfx.launch();
+        panelDirty = true;
+      }
+      if (ev === 'jelly') sfx.craft();
       if (ev === 'win') {
         sfx.win();
         winEl.hidden = false;
@@ -1329,7 +1379,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     shEl.parentElement!.hidden = !smax;
     if (smax) shEl.style.width = `${(game.suit.shield / smax) * 100}%`;
     gBtn.hidden = !game.inv.count('grenade');
-    spaceBtn.hidden = !game.space.built;
+    spaceBtn.hidden = !game.platforms.length;
+    // which planet you're on, once you have been to another one
+    const pl = game.world.planet || game.surfaces.size ? `Planet: ${planetName(game.world.planet)}` : '';
+    if (planetEl.textContent !== pl) planetEl.textContent = pl;
+    planetEl.hidden = !pl;
     const wk = playerWeapon(game);
     const mag = game.cs.pierce ? 'piercing-ammo' : 'owen-ammo';
     const mags = game.inv.count('owen-ammo') + game.inv.count('piercing-ammo');

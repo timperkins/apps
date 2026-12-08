@@ -79,6 +79,8 @@ export const ADV_RECIPES: Recipe[] = [
   r('rocket', 1, 8, [['circuit', 1], ['coal', 1], ['sulfur', 1], ['owen-plate', 2]]),
   r('flamethrower', 1, 10, [['owen-plate', 10], ['owen-gear', 10]]),
   m('flame-ammo', 'flame-ammo', 1, 6, [['crude-oil', 10], ['owen-plate', 5]]),
+  // Owen's page: the flamethrower was no use without oil pipes, so flame ammo can be made by hand from coal too
+  { ...r('flame-ammo', 1, 4, [['coal', 5], ['owen-plate', 2]]), id: 'flame-ammo-coal' },
   r('sniper', 1, 10, [['steel-plate', 10], ['owen-gear', 5], ['circuit', 5]], { unlock: 'sniper' }),
   r('rail-ammo', 1, 3, [['steel-plate', 2], ['copper-plate', 2], ['adv-circuit', 1]], { unlock: 'rail-guns' }),
   r('rail-gun', 1, 10, [['steel-plate', 10], ['adv-circuit', 10], ['owen-gear', 5]], { unlock: 'rail-guns' }),

@@ -6,10 +6,17 @@ export const WORLD = 896;
 const SCALE = (WORLD * WORLD) / (256 * 256);
 
 export const enum Ground { Grass = 0, Dry = 1, Dirt = 2, Sand = 3, Water = 4 }
-export const enum Res { None = 0, Owen = 1, Copper = 2, Coal = 3, Stone = 4, Oil = 5 }
+export const enum Res { None = 0, Owen = 1, Copper = 2, Coal = 3, Stone = 4, Oil = 5, Carbon = 6, Ice = 7, Debris = 8 }
 
-export const RES_ITEM = ['', 'owen-ore', 'copper-ore', 'coal', 'stone', 'crude-oil'] as const;
-export const RES_NAME = ['', 'Owen ore', 'Copper ore', 'Coal', 'Stone', 'Oil patch'];
+export const RES_ITEM = ['', 'owen-ore', 'copper-ore', 'coal', 'stone', 'crude-oil', 'carbon', 'ice', 'debris'] as const;
+export const RES_NAME = ['', 'Owen ore', 'Copper ore', 'Coal', 'Stone', 'Oil patch', 'Carbon', 'Ice', 'Thunder debris'];
+
+/**
+ * Owen's page: Sulvise is where you start, and a space platform with thrusters can fly to four new
+ * planets. 0 Sulvise, 1 Magmora (lava), 2 Frostholm (ice), 3 Jellora (plants), 4 Voltaris (thunder).
+ * On the lava planet the "water" tiles are lava; on Voltaris the only ore is thunder debris.
+ */
+export const enum Planet { Sulvise = 0, Lava = 1, Ice = 2, Plant = 3, Thunder = 4 }
 
 function hash(x: number, y: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
@@ -41,7 +48,9 @@ export function fbm(x: number, y: number, seed: number, oct = 4): number {
   return v / total;
 }
 
-const GEN_CACHE = new Map<string, { ground: Uint8Array; res: Uint8Array; amount: Uint32Array; tree: Uint8Array }>();
+type Gen = { ground: Uint8Array; res: Uint8Array; amount: Uint32Array; tree: Uint8Array };
+const GEN_CACHE = new Map<string, Gen>();
+const genKey = (seed: number, advanced: boolean, planet: number) => `${seed}${advanced ? 'a' : ''}${planet ? 'p' + planet : ''}`;
 
 export class World {
   seed: number;
@@ -55,11 +64,14 @@ export class World {
   dirtyChunks = new Set<number>();
   /** Set by multiplayer hosts to learn which tiles were mined. */
   changed: Set<number> | null = null;
+  /** Which planet this is (see Planet). */
+  planet: number;
 
-  constructor(seed: number, advanced = false) {
+  constructor(seed: number, advanced = false, planet = 0) {
     this.seed = seed;
     this.advanced = advanced;
-    const key = `${seed}${advanced ? 'a' : ''}`;
+    this.planet = planet;
+    const key = genKey(seed, advanced, planet);
     const hit = GEN_CACHE.get(key);
     if (hit) {
       this.ground.set(hit.ground);
@@ -68,9 +80,11 @@ export class World {
       this.tree.set(hit.tree);
       return;
     }
-    this.generate();
-    // the big world takes a moment to generate, so remember the last few (title scenes reuse theirs)
-    if (GEN_CACHE.size >= 3) GEN_CACHE.delete(GEN_CACHE.keys().next().value!);
+    if (planet) this.generatePlanet();
+    else this.generate();
+    // the big world takes a moment to generate, so remember the last few (title scenes reuse theirs,
+    // and saving compares each planet with a fresh copy of it)
+    if (GEN_CACHE.size >= 7) GEN_CACHE.delete(GEN_CACHE.keys().next().value!);
     GEN_CACHE.set(key, { ground: this.ground.slice(), res: this.res.slice(), amount: this.amount.slice(), tree: this.tree.slice() });
   }
 
@@ -145,6 +159,66 @@ export class World {
         this.oilField(px, py, 3 + Math.floor(hash(tries, 6, s + 93) * 4));
         made++;
       }
+    }
+  }
+
+  /** The four new planets: each has its own ground and its own ores, and Owen plates, copper, coal and stone on all of them. */
+  private generatePlanet() {
+    const p = this.planet;
+    const s = this.seed + p * 1009;
+    const c = WORLD / 2;
+    // how much of each planet is lava/sea, and how thick the trees (or rocks, or crystals) are
+    const sea = [0.7, 0.68, 0.72, 0.66, 0.74][p];
+    const forest = [0, 0.04, 0.12, 0.55, 0.03][p];
+    for (let y = 0; y < WORLD; y++) {
+      for (let x = 0; x < WORLD; x++) {
+        const i = this.idx(x, y);
+        const d = Math.hypot(x - c, y - c);
+        const edge = Math.min(x, y, WORLD - 1 - x, WORLD - 1 - y);
+        let w = fbm(x / 26, y / 26, s + 11);
+        if (d < 24) w -= (24 - d) / 30;
+        if (edge < 3) w = 1;
+        const m = fbm(x / 18, y / 18, s + 23);
+        let g: Ground = Ground.Grass;
+        if (w > sea) g = Ground.Water;
+        else if (w > sea - 0.04) g = Ground.Sand;
+        else if (m > 0.62) g = Ground.Dirt;
+        else if (m > 0.52) g = Ground.Dry;
+        this.ground[i] = g;
+        if (g !== Ground.Water && forest > 0) {
+          const f = fbm(x / 14, y / 14, s + 37);
+          const r = hash(x, y, s + 3);
+          const k = f > 0.6 ? forest : f > 0.5 ? forest * 0.25 : forest * 0.02;
+          if (d > 7 && r < k) this.tree[i] = 1 + Math.floor(hash(x, y, s + 5) * 4);
+        }
+      }
+    }
+    const R = 1500;
+    let start: [Res, number, number, number][];
+    let kinds: Res[];
+    if (p === Planet.Thunder) {
+      // the only ore on the thunder planet: big patches of debris that a recycler turns into everything
+      start = [[Res.Debris, 10, -4, 6.5], [Res.Debris, -10, 5, 6]];
+      kinds = [Res.Debris];
+    } else {
+      const own: Res = p === Planet.Lava ? Res.Carbon : p === Planet.Ice ? Res.Ice : Res.Stone;
+      start = [[Res.Owen, 10, -6, 4.5], [Res.Copper, -10, -4, 4.5], [Res.Coal, 3, 10, 4], [Res.Stone, -8, 9, 3.5]];
+      if (own !== Res.Stone) start.push([own, 14, 7, 5.5]);
+      kinds = own !== Res.Stone ? [own, Res.Owen, Res.Copper, own, Res.Coal, Res.Stone] : [Res.Owen, Res.Copper, Res.Coal, Res.Stone];
+    }
+    for (const [r, dx, dy, rad] of start) this.patch(r, c + dx, c + dy, rad, r === Res.Debris ? R * 3 : R);
+    if (p === Planet.Lava) this.pond(c - 18, c + 14, 4.5); // a lava pool close by for offshore pumps
+    if (p === Planet.Ice || p === Planet.Plant) this.pond(c - 18, c + 14, 4);
+    let k = 0;
+    const patches = Math.round(22 * SCALE);
+    for (let tries = 0; tries < patches * 15 && k < patches; tries++) {
+      const px = 10 + Math.floor(hash(tries, 1, s + 91) * (WORLD - 20));
+      const py = 10 + Math.floor(hash(tries, 2, s + 91) * (WORLD - 20));
+      const d = Math.hypot(px - c, py - c);
+      if (d < 40 || this.ground[this.idx(px, py)] === Ground.Water) continue;
+      const kind = kinds[k % kinds.length];
+      this.patch(kind, px, py, 5 + hash(tries, 3, s + 91) * 6, (900 + d * 25) * (kind === Res.Debris ? 3 : 1));
+      k++;
     }
   }
 
@@ -231,7 +305,7 @@ export class World {
 
   /** Saves only the tiles that differ from a fresh world with the same seed (mined ore, cut trees). */
   serialize() {
-    const base = baseline(this.seed, this.advanced);
+    const base = baseline(this.seed, this.advanced, this.planet);
     const idx: number[] = [];
     for (let i = 0; i < WORLD * WORLD; i++) {
       if (this.res[i] !== base.res[i] || this.amount[i] !== base.amount[i] || this.tree[i] !== base.tree[i]) idx.push(i);
@@ -244,11 +318,11 @@ export class World {
       buf.setUint8(k * 10 + 8, this.res[i]);
       buf.setUint8(k * 10 + 9, this.tree[i]);
     });
-    return { seed: this.seed, size: WORLD, diff: b64(new Uint8Array(buf.buffer)), adv: this.advanced };
+    return { seed: this.seed, size: WORLD, diff: b64(new Uint8Array(buf.buffer)), adv: this.advanced, ...(this.planet ? { pl: this.planet } : {}) };
   }
 
-  static load(data: { seed: number; size?: number; diff?: string; res?: string; amount?: string; tree?: string; adv?: boolean }): World {
-    const w = new World(data.seed, !!data.adv);
+  static load(data: { seed: number; size?: number; diff?: string; res?: string; amount?: string; tree?: string; adv?: boolean; pl?: number }): World {
+    const w = new World(data.seed, !!data.adv, data.pl ?? 0);
     if (data.diff && data.size === WORLD) {
       const bytes = unb64(data.diff);
       const v = new DataView(bytes.buffer);
@@ -290,9 +364,10 @@ export function unb64(s: string): Uint8Array {
   return out;
 }
 
-let base: World | null = null;
-/** A fresh world for a seed, kept so saving doesn't have to regenerate it every time. */
-function baseline(seed: number, advanced: boolean): World {
-  if (!base || base.seed !== seed || base.advanced !== advanced) base = new World(seed, advanced);
-  return base;
+/** A fresh world for a seed and planet, from the cache, so saving doesn't have to regenerate it every time. */
+function baseline(seed: number, advanced: boolean, planet: number): Gen {
+  const hit = GEN_CACHE.get(genKey(seed, advanced, planet));
+  if (hit) return hit;
+  new World(seed, advanced, planet);
+  return GEN_CACHE.get(genKey(seed, advanced, planet))!;
 }
