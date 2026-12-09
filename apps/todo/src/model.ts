@@ -1,8 +1,23 @@
+/** Shared boards (and their cards) are seen by both people; private ones only by whoever made them. */
+export type Scope = 'shared' | 'private';
+
+/** The first board, which holds every shared card made before there were boards. */
+export const DEFAULT_BOARD = 'default';
+
+export interface Board {
+  id: string;
+  title: string;
+  order: number;
+  scope: Scope;
+}
+
 export interface Section {
   id: string;
   title: string;
   color: string;
   order: number;
+  boardId: string;
+  scope: Scope;
 }
 
 export interface Item {
@@ -13,6 +28,7 @@ export interface Item {
   done: boolean;
   /** Crossed off with a red X: not done, but taken off the active list like a completed item. */
   skipped: boolean;
+  scope: Scope;
   /** Milliseconds since epoch, or null while the item is open. */
   completedAt: number | null;
 }

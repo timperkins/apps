@@ -4,117 +4,187 @@ import {
   doc,
   onSnapshot,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
+  type CollectionReference,
   type Timestamp,
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { auth, db } from './firebase';
-import { orderForMove, orderForNew, type Item, type Section } from './model';
+import { DEFAULT_BOARD, orderForMove, orderForNew, type Board, type Item, type Scope, type Section } from './model';
 
-// Both people share one board: every section and item lives in two top-level collections.
-const sectionsCol = collection(db, 'sections');
-const itemsCol = collection(db, 'items');
+// Shared boards, cards and items live in three top-level collections that both people can read.
+// Private ones live under users/{email}/, which the rules only let that person read or write.
+type Name = 'boards' | 'sections' | 'items';
 
-export interface Board {
+function me(): string {
+  return (auth.currentUser?.email ?? '').toLowerCase();
+}
+
+function col(scope: Scope, name: Name, email = me()): CollectionReference {
+  return scope === 'shared' ? collection(db, name) : collection(db, 'users', email, name);
+}
+
+export interface BoardData {
+  boards: Board[];
   sections: Section[];
   items: Item[];
   loading: boolean;
   error: string | null;
 }
 
-export function useBoard(): Board {
-  const [sections, setSections] = useState<Section[] | null>(null);
-  const [items, setItems] = useState<Item[] | null>(null);
+/** The first board, shown even before anyone has renamed it (which is when its document is made). */
+const DEFAULT: Board = { id: DEFAULT_BOARD, title: 'Home', order: 0, scope: 'shared' };
+
+export function useBoard(): BoardData {
+  const [parts, setParts] = useState<Record<string, unknown[] | undefined>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const email = me();
     const onError = (err: Error) => setError(err.message);
-    const stopSections = onSnapshot(
-      sectionsCol,
-      (snap) => {
-        const list = snap.docs.map((d) => {
-          const data = d.data();
-          return { id: d.id, title: data.title ?? '', color: data.color ?? '#5c6770', order: data.order ?? 0 };
-        });
-        list.sort((a, b) => a.order - b.order);
-        setSections(list);
-      },
-      onError,
-    );
-    const stopItems = onSnapshot(
-      itemsCol,
-      (snap) => {
-        setItems(
-          snap.docs.map((d) => {
-            // A just-completed item's server timestamp is pending locally; estimate it so it shows at once.
-            const data = d.data({ serverTimestamps: 'estimate' });
-            const completedAt = data.completedAt as Timestamp | null | undefined;
-            return {
-              id: d.id,
-              sectionId: data.sectionId,
-              text: data.text ?? '',
-              order: data.order ?? 0,
-              done: !!data.done,
-              skipped: !!data.done && !!data.skipped,
-              completedAt: data.done && completedAt ? completedAt.toMillis() : null,
-            };
-          }),
-        );
-      },
-      onError,
-    );
-    return () => {
-      stopSections();
-      stopItems();
-    };
+    const stops: (() => void)[] = [];
+    const scopes: Scope[] = email ? ['shared', 'private'] : ['shared'];
+    for (const scope of scopes) {
+      stops.push(
+        onSnapshot(
+          col(scope, 'boards', email),
+          (snap) => {
+            const list: Board[] = snap.docs.map((d) => {
+              const data = d.data();
+              return { id: d.id, title: data.title ?? '', order: data.order ?? 0, scope };
+            });
+            setParts((p) => ({ ...p, [`${scope}/boards`]: list }));
+          },
+          onError,
+        ),
+        onSnapshot(
+          col(scope, 'sections', email),
+          (snap) => {
+            const list: Section[] = snap.docs.map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                title: data.title ?? '',
+                color: data.color ?? '#5c6770',
+                order: data.order ?? 0,
+                boardId: data.boardId ?? DEFAULT_BOARD,
+                scope,
+              };
+            });
+            setParts((p) => ({ ...p, [`${scope}/sections`]: list }));
+          },
+          onError,
+        ),
+        onSnapshot(
+          col(scope, 'items', email),
+          (snap) => {
+            const list: Item[] = snap.docs.map((d) => {
+              // A just-completed item's server timestamp is pending locally; estimate it so it shows at once.
+              const data = d.data({ serverTimestamps: 'estimate' });
+              const completedAt = data.completedAt as Timestamp | null | undefined;
+              return {
+                id: d.id,
+                sectionId: data.sectionId,
+                text: data.text ?? '',
+                order: data.order ?? 0,
+                done: !!data.done,
+                skipped: !!data.done && !!data.skipped,
+                scope,
+                completedAt: data.done && completedAt ? completedAt.toMillis() : null,
+              };
+            });
+            setParts((p) => ({ ...p, [`${scope}/items`]: list }));
+          },
+          onError,
+        ),
+      );
+    }
+    return () => stops.forEach((stop) => stop());
   }, []);
 
-  return { sections: sections ?? [], items: items ?? [], loading: sections === null || items === null, error };
-}
-
-function me(): string {
-  return auth.currentUser?.email ?? '';
+  const keys = me() ? ['shared', 'private'] : ['shared'];
+  const all = <T,>(name: Name) => keys.flatMap((s) => (parts[`${s}/${name}`] as T[] | undefined) ?? []);
+  const loading = keys.some((s) => ['boards', 'sections', 'items'].some((n) => !parts[`${s}/${n}`]));
+  const boards = all<Board>('boards');
+  if (!boards.some((b) => b.id === DEFAULT_BOARD && b.scope === 'shared')) boards.push(DEFAULT);
+  boards.sort((a, b) => a.order - b.order);
+  const sections = all<Section>('sections').sort((a, b) => a.order - b.order);
+  return { boards, sections, items: all<Item>('items'), loading, error };
 }
 
 function report(promise: Promise<unknown>) {
   promise.catch((err) => console.error('Write failed', err));
 }
 
-export function addSection(title: string, color: string, sections: Section[]): void {
+/** Makes a board and returns its id, so the page can switch to it. */
+export function addBoard(title: string, scope: Scope, boards: Board[]): string {
+  const ref = doc(col(scope, 'boards'));
+  report(
+    setDoc(ref, {
+      title,
+      order: boards.reduce((max, b) => Math.max(max, b.order), 0) + 1,
+      createdAt: serverTimestamp(),
+      createdBy: me(),
+    }),
+  );
+  return ref.id;
+}
+
+export function renameBoard(board: Board, title: string): void {
+  // merge, so renaming the first board also creates its document.
+  report(setDoc(doc(col(board.scope, 'boards'), board.id), { title, order: board.order }, { merge: true }));
+}
+
+/** Takes a board down along with its cards and their items. */
+export function deleteBoard(board: Board, sections: Section[], items: Item[]): void {
   const batch = writeBatch(db);
-  batch.set(doc(sectionsCol), {
-    title,
-    color,
-    order: sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
-    createdAt: serverTimestamp(),
-  });
+  const mine = sections.filter((s) => s.boardId === board.id && s.scope === board.scope);
+  const ids = new Set(mine.map((s) => s.id));
+  for (const item of items) if (ids.has(item.sectionId) && item.scope === board.scope) batch.delete(doc(col(item.scope, 'items'), item.id));
+  for (const s of mine) batch.delete(doc(col(s.scope, 'sections'), s.id));
+  batch.delete(doc(col(board.scope, 'boards'), board.id));
   report(batch.commit());
 }
 
-export function updateSection(id: string, patch: Partial<Pick<Section, 'title' | 'color'>>): void {
-  report(updateDoc(doc(sectionsCol, id), patch));
+export function addSection(title: string, color: string, sections: Section[], board: Board): void {
+  report(
+    setDoc(doc(col(board.scope, 'sections')), {
+      title,
+      color,
+      boardId: board.id,
+      order: sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
+      createdAt: serverTimestamp(),
+    }),
+  );
 }
 
-export function deleteSection(id: string, items: Item[]): void {
+export function updateSection(section: Section, patch: Partial<Pick<Section, 'title' | 'color'>>): void {
+  report(updateDoc(doc(col(section.scope, 'sections'), section.id), patch));
+}
+
+export function deleteSection(section: Section, items: Item[]): void {
   const batch = writeBatch(db);
-  for (const item of items) if (item.sectionId === id) batch.delete(doc(itemsCol, item.id));
-  batch.delete(doc(sectionsCol, id));
+  for (const item of items) {
+    if (item.sectionId === section.id && item.scope === section.scope) batch.delete(doc(col(item.scope, 'items'), item.id));
+  }
+  batch.delete(doc(col(section.scope, 'sections'), section.id));
   report(batch.commit());
 }
 
-export function addItem(sectionId: string, text: string, sectionItems: Item[]): void {
-  const batch = writeBatch(db);
-  batch.set(doc(itemsCol), {
-    sectionId,
-    text,
-    order: orderForNew(sectionItems),
-    done: false,
-    completedAt: null,
-    createdAt: serverTimestamp(),
-    createdBy: me(),
-  });
-  report(batch.commit());
+export function addItem(section: Section, text: string, sectionItems: Item[]): void {
+  report(
+    setDoc(doc(col(section.scope, 'items')), {
+      sectionId: section.id,
+      text,
+      order: orderForNew(sectionItems),
+      done: false,
+      completedAt: null,
+      createdAt: serverTimestamp(),
+      createdBy: me(),
+    }),
+  );
 }
 
 export type ItemState = 'open' | 'done' | 'skipped';
@@ -124,7 +194,7 @@ export type ItemState = 'open' | 'done' | 'skipped';
  * board at midnight like a checked item) and keeps the time it was first checked.
  */
 export function setItemState(item: Item, state: ItemState): void {
-  const ref = doc(itemsCol, item.id);
+  const ref = doc(col(item.scope, 'items'), item.id);
   if (state === 'open') {
     report(updateDoc(ref, { done: false, skipped: deleteField(), completedAt: null, completedBy: deleteField() }));
   } else if (item.done) {
@@ -134,13 +204,13 @@ export function setItemState(item: Item, state: ItemState): void {
   }
 }
 
-export function editItem(id: string, text: string): void {
-  report(updateDoc(doc(itemsCol, id), { text }));
+export function editItem(item: Item, text: string): void {
+  report(updateDoc(doc(col(item.scope, 'items'), item.id), { text }));
 }
 
-export function deleteItem(id: string): void {
+export function deleteItem(item: Item): void {
   const batch = writeBatch(db);
-  batch.delete(doc(itemsCol, id));
+  batch.delete(doc(col(item.scope, 'items'), item.id));
   report(batch.commit());
 }
 
@@ -149,13 +219,14 @@ export function moveItem(board: Item[], from: number, to: number): void {
   if (from === to) return;
   const order = orderForMove(board, from, to);
   const batch = writeBatch(db);
+  const ref = (item: Item) => doc(col(item.scope, 'items'), item.id);
   if (order !== null) {
-    batch.update(doc(itemsCol, board[from].id), { order });
+    batch.update(ref(board[from]), { order });
   } else {
     const next = board.slice();
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    next.forEach((item, i) => batch.update(doc(itemsCol, item.id), { order: i + 1 }));
+    next.forEach((item, i) => batch.update(ref(item), { order: i + 1 }));
   }
   report(batch.commit());
 }

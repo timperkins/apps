@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { CARD, HAND, PASTELS, canvas, corkCanvas, drawNewspaper, drawScrap } from './corkboard/draw';
+import { CARD, HAND, PASTELS, canvas, corkCanvas, drawScrap } from './corkboard/draw';
 import { PIN_COLORS, PIN_HOLE, PIN_SIZE, pinImage } from './corkboard/pins';
 import { demoApi, useDemoBoard } from './demo';
 import { logOut } from './firebase';
-import { nextMoveOff, partitionItems, type Item, type Section } from './model';
+import { DEFAULT_BOARD, nextMoveOff, partitionItems, type Board, type Item, type Scope, type Section } from './model';
 import { runSeeds } from './seed';
 import * as store from './store';
 import type { ItemState } from './store';
@@ -33,15 +33,15 @@ interface CardData {
   completed: Item[];
 }
 
-const NEWS_FONTS = ['400 12px "Old Standard TT"', 'italic 400 12px "Old Standard TT"', '700 12px "Old Standard TT"', '600 25px "Caveat"'];
+const ART_FONTS = ['600 25px "Caveat"'];
 
-/** Resolves once the newspaper and handwriting fonts are ready (or after 2.5s), for drawing on canvases. */
+/** Resolves once the handwriting font is ready (or after 2.5s), for drawing on canvases. */
 function useFontsReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let done = false;
     const finish = () => !done && ((done = true), setReady(true));
-    Promise.all(NEWS_FONTS.map((f) => document.fonts.load(f))).then(finish, finish);
+    Promise.all(ART_FONTS.map((f) => document.fonts.load(f))).then(finish, finish);
     const timer = setTimeout(finish, 2500);
     return () => clearTimeout(timer);
   }, []);
@@ -65,24 +65,27 @@ function useNow(due: (now: number) => number | null): number {
   return now;
 }
 
-function useWidth(): number {
-  const [w, setW] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const onResize = () => setW(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  return w;
-}
-
 let corkUrl = '';
+/** The wall behind the boards, which the tabs stick up from. */
+const WALL = '#2a211b';
+/** Each board is cork of a different brown: a tint laid over the same cork texture. */
+const SHADES = [
+  'rgb(70 40 15 / 0.22)',
+  'rgb(205 160 105 / 0.30)',
+  'rgb(25 14 6 / 0.45)',
+  'rgb(120 50 25 / 0.32)',
+  'rgb(160 130 90 / 0.38)',
+  'rgb(45 30 18 / 0.30)',
+];
+/** Index-tab colours. */
+const TAB_COLORS = ['#d9534f', '#e9b949', '#4a90c2', '#5aa469', '#9b6fc1', '#e8823a'];
 /** Cork board background on the page itself. */
 function useCorkPage() {
   useEffect(() => {
     if (!corkUrl) corkUrl = corkCanvas().color.toDataURL('image/jpeg', 0.85);
     document.body.style.setProperty('--cork', `url(${corkUrl})`);
     document.body.classList.add('corkboard');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#6e4a2c');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', WALL);
     return () => document.body.classList.remove('corkboard');
   }, []);
 }
@@ -115,17 +118,6 @@ function Pin({ color, x, y, className, scale = 1 }: { color: string; x: number |
     height: PIN_SIZE * scale,
   };
   return <img className={`pin ${className ?? ''}`} src={src} alt="" draggable={false} style={style} />;
-}
-
-function Newspaper({ date, width }: { date: Date; width: number }) {
-  const w = Math.min(width * 0.7, 260);
-  const h = 92;
-  return (
-    <div className="news" style={{ width: w, height: h }}>
-      <Art w={w} h={h} draw={(ctx) => drawNewspaper(ctx, w, h, date)} />
-      <Pin color={PIN_COLORS[0]} x={w / 2} y={12} />
-    </div>
-  );
 }
 
 function Scrap({ label, onClick }: { label: string; onClick: () => void }) {
@@ -497,78 +489,268 @@ function NewCard({ onAdd }: { onAdd: (title: string) => void }) {
 }
 
 /**
- * The signed-out board: just the newspaper date and one pinned scrap (sign in, or switch account
- * when the signed-in account isn't on the list), with any message under it.
+ * The signed-out board: one pinned scrap (sign in, or switch account when the signed-in account
+ * isn't on the list), with any message under it.
  */
-export function SignInBoard({ date, label, onTap, message }: { date: Date; label: string; onTap: () => void; message?: string | null }) {
+export function SignInBoard({ label, onTap, message }: { label: string; onTap: () => void; message?: string | null }) {
   useCorkPage();
-  const width = Math.min(useWidth() - 34, 520);
   return (
-    <main className="board">
-      <Newspaper date={date} width={width} />
-      <Scrap label={label} onClick={onTap} />
-      {message && <p className="cork-message">{message}</p>}
+    <main className="board-panel" style={{ '--shade': SHADES[0] } as CSSProperties}>
+      <div className="board">
+        <Scrap label={label} onClick={onTap} />
+        {message && <p className="cork-message">{message}</p>}
+      </div>
     </main>
   );
 }
 
-export function Corkboard({ date }: { date: Date }) {
+const boardKey = (b: Pick<Board, 'id' | 'scope'>) => `${b.scope}:${b.id}`;
+
+function Lock() {
+  return (
+    <svg className="lock" viewBox="0 0 12 14" aria-label="Private">
+      <rect x="1" y="6" width="10" height="7.5" rx="1.5" />
+      <path d="M3.3 6V4.2a2.7 2.7 0 0 1 5.4 0V6" fill="none" />
+    </svg>
+  );
+}
+
+/** Index tabs along the top: tap one to show its board, tap the open one to rename it, + for a new board. */
+function Tabs({
+  boards,
+  active,
+  adding,
+  onSelect,
+  onRename,
+  onAdd,
+}: {
+  boards: Board[];
+  active: Board | null;
+  adding: boolean;
+  onSelect: (b: Board) => void;
+  onRename: (b: Board, title: string) => void;
+  onAdd: () => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <nav className="tabs" aria-label="Boards">
+      {boards.map((b, i) => {
+        const on = !adding && active !== null && boardKey(b) === boardKey(active);
+        const style = { '--tab': TAB_COLORS[i % TAB_COLORS.length] } as CSSProperties;
+        if (on && renaming) {
+          return (
+            <span key={boardKey(b)} className="tab on" style={style}>
+              <input
+                autoFocus
+                defaultValue={b.title}
+                maxLength={80}
+                enterKeyHint="done"
+                aria-label="Board name"
+                size={Math.max(4, b.title.length)}
+                onBlur={(e) => {
+                  setRenaming(false);
+                  onRename(b, e.currentTarget.value.trim());
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') {
+                    e.currentTarget.value = b.title;
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            </span>
+          );
+        }
+        return (
+          <button
+            key={boardKey(b)}
+            type="button"
+            className={`tab${on ? ' on' : ''}`}
+            style={style}
+            aria-current={on ? 'page' : undefined}
+            onClick={() => (on ? setRenaming(true) : onSelect(b))}
+          >
+            {b.scope === 'private' && <Lock />}
+            {b.title}
+          </button>
+        );
+      })}
+      <button type="button" className={`tab add${adding ? ' on' : ''}`} aria-label="New board" onClick={onAdd}>
+        +
+      </button>
+    </nav>
+  );
+}
+
+/** Name a new board and choose whether both of you see it or only you. */
+function NewBoardForm({ onCreate, onCancel }: { onCreate: (title: string, scope: Scope) => void; onCancel: () => void }) {
+  const [scope, setScope] = useState<Scope>('shared');
+  return (
+    <form
+      className="new-board"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const title = (new FormData(e.currentTarget).get('title') as string).trim();
+        if (title) onCreate(title, scope);
+      }}
+    >
+      <Pin color={PIN_COLORS[2]} x="50%" y={14} />
+      <label className="new-board-title">
+        <span>New board</span>
+        <input name="title" placeholder="Name" maxLength={80} autoComplete="off" enterKeyHint="done" required />
+      </label>
+      <fieldset>
+        <legend>Who sees it</legend>
+        <label className={scope === 'shared' ? 'on' : ''}>
+          <input type="radio" name="scope" checked={scope === 'shared'} onChange={() => setScope('shared')} />
+          Shared
+        </label>
+        <label className={scope === 'private' ? 'on' : ''}>
+          <input type="radio" name="scope" checked={scope === 'private'} onChange={() => setScope('private')} />
+          <Lock /> Just me
+        </label>
+      </fieldset>
+      <div className="new-board-buttons">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="add-board">
+          Add board
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function useActiveBoard(boards: Board[]): [Board | null, (b: Board | string) => void] {
+  const [key, setKey] = useState(() => localStorage.getItem('todo-board') ?? `shared:${DEFAULT_BOARD}`);
+  const select = (b: Board | string) => {
+    const k = typeof b === 'string' ? b : boardKey(b);
+    localStorage.setItem('todo-board', k);
+    setKey(k);
+  };
+  return [boards.find((b) => boardKey(b) === key) ?? boards[0] ?? null, select];
+}
+
+export function Corkboard() {
   useCorkPage();
-  const width = Math.min(useWidth() - 34, 520);
-  const { sections, items, loading, error } = useBoardData();
+  const { boards, sections, items, loading, error } = useBoardData();
   const now = useNow((t) => nextMoveOff(items, t));
-  const latest = useRef({ sections, items });
-  latest.current = { sections, items };
+  const [active, select] = useActiveBoard(boards);
+  const [adding, setAdding] = useState(false);
+  const latest = useRef({ boards, sections, items, active });
+  latest.current = { boards, sections, items, active };
   const seeded = useRef(false);
 
   useEffect(() => {
     if (DEMO || loading || seeded.current) return;
     seeded.current = true;
-    runSeeds(sections).catch((err) => console.error('Import failed', err));
+    runSeeds(sections.filter((s) => s.scope === 'shared')).catch((err) => console.error('Import failed', err));
   }, [loading, sections]);
 
   const actions = useMemo<Actions>(() => {
-    const itemsOf = (sectionId: string) => latest.current.items.filter((i) => i.sectionId === sectionId);
+    const itemsOf = (section: Section) => latest.current.items.filter((i) => i.sectionId === section.id && i.scope === section.scope);
     return {
       setState: (item, state) => api.setItemState(item, state),
-      addItem: (section, text) => api.addItem(section.id, text, itemsOf(section.id)),
-      editItem: (item, text) => api.editItem(item.id, text),
-      deleteItem: (item) => api.deleteItem(item.id),
-      renameSection: (section, title) => api.updateSection(section.id, { title }),
+      addItem: (section, text) => api.addItem(section, text, itemsOf(section)),
+      editItem: (item, text) => api.editItem(item, text),
+      deleteItem: (item) => api.deleteItem(item),
+      renameSection: (section, title) => api.updateSection(section, { title }),
       deleteSection: (section) => {
-        const count = itemsOf(section.id).length;
+        const count = itemsOf(section).length;
         const ok =
           count === 0 ||
           window.confirm(`Take down "${section.title}" and its ${count} item${count === 1 ? '' : 's'}?`);
-        if (ok) api.deleteSection(section.id, latest.current.items);
+        if (ok) api.deleteSection(section, latest.current.items);
         return ok;
       },
-      addSection: (title) =>
-        api.addSection(title, PASTELS[latest.current.sections.length % PASTELS.length], latest.current.sections),
+      addSection: (title) => {
+        const board = latest.current.active;
+        if (!board) return;
+        const onBoard = latest.current.sections.filter((s) => s.boardId === board.id && s.scope === board.scope);
+        api.addSection(title, PASTELS[onBoard.length % PASTELS.length], latest.current.sections, board);
+      },
       move: (board, from, to) => api.moveItem(board, from, to),
     };
   }, []);
 
+  const renameBoard = (board: Board, title: string) => {
+    if (title) {
+      if (title !== board.title) api.renameBoard(board, title);
+      return;
+    }
+    // An empty name takes the board down (but the first board always stays).
+    if (board.id === DEFAULT_BOARD && board.scope === 'shared') return;
+    const count = sections.filter((s) => s.boardId === board.id && s.scope === board.scope).length;
+    const ok = count === 0 || window.confirm(`Take down the "${board.title}" board and its ${count} card${count === 1 ? '' : 's'}?`);
+    if (!ok) return;
+    api.deleteBoard(board, sections, items);
+    select(`shared:${DEFAULT_BOARD}`);
+  };
+
+  const index = active ? boards.findIndex((b) => boardKey(b) === boardKey(active)) : 0;
   const cards = useMemo(
     () =>
-      sections.map((section) => {
-        const { board, completed } = partitionItems(
-          items.filter((i) => i.sectionId === section.id),
-          now,
-        );
-        return { section, board, completed };
-      }),
-    [sections, items, now],
+      active
+        ? sections
+            .filter((s) => s.boardId === active.id && s.scope === active.scope)
+            .map((section) => {
+              const { board, completed } = partitionItems(
+                items.filter((i) => i.sectionId === section.id && i.scope === section.scope),
+                now,
+              );
+              return { section, board, completed };
+            })
+        : [],
+    [active, sections, items, now],
   );
 
+  const panelStyle = {
+    '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length],
+    '--tab': adding ? '#d8cfc0' : TAB_COLORS[index % TAB_COLORS.length],
+  } as CSSProperties;
+
   return (
-    <main className="board">
-      <Newspaper date={date} width={width} />
-      {error && <p className="cork-status">Couldn't load the list: {error}</p>}
-      {!loading &&
-        cards.map((card, i) => <Card key={card.section.id} data={card} index={i} actions={actions} />)}
-      {!loading && <NewCard onAdd={actions.addSection} />}
-      <Scrap label="Sign out" onClick={() => void logOut()} />
-    </main>
+    <>
+      {!loading && (
+        <Tabs
+          boards={boards}
+          active={active}
+          adding={adding}
+          onSelect={(b) => {
+            setAdding(false);
+            select(b);
+          }}
+          onRename={renameBoard}
+          onAdd={() => setAdding(true)}
+        />
+      )}
+      <main className="board-panel" style={panelStyle}>
+        <div className="board" key={adding ? 'new' : active ? boardKey(active) : ''}>
+          {error && <p className="cork-status">Couldn't load the list: {error}</p>}
+          {adding ? (
+            <NewBoardForm
+              onCancel={() => setAdding(false)}
+              onCreate={(title, scope) => {
+                const id = api.addBoard(title, scope, boards);
+                setAdding(false);
+                select(`${scope}:${id}`);
+              }}
+            />
+          ) : (
+            !loading && (
+              <>
+                {cards.map((card, i) => (
+                  <Card key={boardKey(card.section)} data={card} index={i} actions={actions} />
+                ))}
+                <NewCard onAdd={actions.addSection} />
+              </>
+            )
+          )}
+          <Scrap label="Sign out" onClick={() => void logOut()} />
+        </div>
+      </main>
+    </>
   );
 }

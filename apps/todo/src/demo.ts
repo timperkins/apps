@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
-import type { Item, Section } from './model';
-import type { Board } from './store';
+import { DEFAULT_BOARD, type Board, type Item, type Scope, type Section } from './model';
+import type { BoardData, ItemState } from './store';
 
 // Local, in-memory data for trying the UI without signing in (dev builds only, ?demo).
-let sections: Section[] = [
-  { id: 's1', title: 'Basement', color: '#e4572e', order: 1 },
-  { id: 's2', title: '3d printing', color: '#3a86ff', order: 2 },
-  { id: 's3', title: 'Upstairs', color: '#2a9d8f', order: 3 },
+let boards: Board[] = [
+  { id: DEFAULT_BOARD, title: 'Home', order: 0, scope: 'shared' },
+  { id: 'b2', title: 'Work', order: 1, scope: 'private' },
 ];
+const sec = (id: string, title: string, order: number, boardId = DEFAULT_BOARD, scope: Scope = 'shared'): Section => ({
+  id,
+  title,
+  color: '#5c6770',
+  order,
+  boardId,
+  scope,
+});
+let sections: Section[] = [sec('s1', 'Basement', 1), sec('s2', '3d printing', 2), sec('s3', 'Upstairs', 3), sec('s4', 'Projects', 4, 'b2', 'private')];
 let items: Item[] = [
   ['s1', 'Order a tv mount'],
   ['s1', 'Wire the outlets'],
@@ -17,43 +25,76 @@ let items: Item[] = [
   ['s2', 'Another helmet'],
   ['s3', 'Fireplace mantel'],
   ['s3', 'Get septic looked at'],
-].map(([sectionId, text], i) => ({ id: `i${i}`, sectionId, text, order: i, done: i === 1, skipped: false, completedAt: i === 1 ? Date.now() : null }));
-items.push({ id: 'old', sectionId: 's1', text: 'Call Gabe', order: 99, done: true, skipped: false, completedAt: Date.now() - 3 * 86400000 });
+  ['s4', 'Quarterly plan'],
+].map(([sectionId, text], i) => ({
+  id: `i${i}`,
+  sectionId,
+  text,
+  order: i,
+  done: i === 1,
+  skipped: false,
+  scope: sectionId === 's4' ? 'private' : 'shared',
+  completedAt: i === 1 ? Date.now() : null,
+}));
+items.push({ id: 'old', sectionId: 's1', text: 'Call Gabe', order: 99, done: true, skipped: false, scope: 'shared', completedAt: Date.now() - 3 * 86400000 });
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let n = 100;
 
-export function useDemoBoard(): Board {
+export function useDemoBoard(): BoardData {
   const [, setTick] = useState(0);
   useEffect(() => {
     const l = () => setTick((t) => t + 1);
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { sections: [...sections].sort((a, b) => a.order - b.order), items, loading: false, error: null };
+  return {
+    boards: [...boards].sort((a, b) => a.order - b.order),
+    sections: [...sections].sort((a, b) => a.order - b.order),
+    items,
+    loading: false,
+    error: null,
+  };
 }
 
 export const demoApi = {
-  addSection(title: string, color: string) {
-    sections = [...sections, { id: `s${n++}`, title, color, order: sections.length + 1 }];
+  addBoard(title: string, scope: Scope, list: Board[]) {
+    const id = `b${n++}`;
+    boards = [...boards, { id, title, scope, order: list.length + 1 }];
+    emit();
+    return id;
+  },
+  renameBoard(board: Board, title: string) {
+    boards = boards.map((b) => (b.id === board.id ? { ...b, title } : b));
     emit();
   },
-  updateSection(id: string, patch: Partial<Section>) {
-    sections = sections.map((s) => (s.id === id ? { ...s, ...patch } : s));
+  deleteBoard(board: Board) {
+    const ids = new Set(sections.filter((s) => s.boardId === board.id).map((s) => s.id));
+    boards = boards.filter((b) => b.id !== board.id);
+    sections = sections.filter((s) => !ids.has(s.id));
+    items = items.filter((i) => !ids.has(i.sectionId));
     emit();
   },
-  deleteSection(id: string) {
-    sections = sections.filter((s) => s.id !== id);
-    items = items.filter((i) => i.sectionId !== id);
+  addSection(title: string, color: string, _list: Section[], board: Board) {
+    sections = [...sections, { id: `s${n++}`, title, color, order: sections.length + 1, boardId: board.id, scope: board.scope }];
     emit();
   },
-  addItem(sectionId: string, text: string) {
-    const max = items.filter((i) => i.sectionId === sectionId).reduce((m, i) => Math.max(m, i.order), 0);
-    items = [...items, { id: `i${n++}`, sectionId, text, order: max + 1, done: false, skipped: false, completedAt: null }];
+  updateSection(section: Section, patch: Partial<Section>) {
+    sections = sections.map((s) => (s.id === section.id ? { ...s, ...patch } : s));
     emit();
   },
-  setItemState(item: Item, state: 'open' | 'done' | 'skipped') {
+  deleteSection(section: Section) {
+    sections = sections.filter((s) => s.id !== section.id);
+    items = items.filter((i) => i.sectionId !== section.id);
+    emit();
+  },
+  addItem(section: Section, text: string) {
+    const max = items.filter((i) => i.sectionId === section.id).reduce((m, i) => Math.max(m, i.order), 0);
+    items = [...items, { id: `i${n++}`, sectionId: section.id, text, order: max + 1, done: false, skipped: false, scope: section.scope, completedAt: null }];
+    emit();
+  },
+  setItemState(item: Item, state: ItemState) {
     items = items.map((i) =>
       i.id === item.id
         ? { ...i, done: state !== 'open', skipped: state === 'skipped', completedAt: state === 'open' ? null : (i.completedAt ?? Date.now()) }
@@ -61,12 +102,12 @@ export const demoApi = {
     );
     emit();
   },
-  editItem(id: string, text: string) {
-    items = items.map((i) => (i.id === id ? { ...i, text } : i));
+  editItem(item: Item, text: string) {
+    items = items.map((i) => (i.id === item.id ? { ...i, text } : i));
     emit();
   },
-  deleteItem(id: string) {
-    items = items.filter((i) => i.id !== id);
+  deleteItem(item: Item) {
+    items = items.filter((i) => i.id !== item.id);
     emit();
   },
   moveItem(board: Item[], from: number, to: number) {
