@@ -17,6 +17,11 @@ service cloud.firestore {
         && d.order is number;
     }
 
+    function validBoard(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 80
+        && d.order is number;
+    }
+
     function validItem(d) {
       return d.sectionId is string && d.sectionId.size() <= 64
         && d.text is string && d.text.size() > 0 && d.text.size() <= 500
@@ -37,6 +42,25 @@ service cloud.firestore {
     match /items/{id} {
       allow read, delete: if allowed();
       allow create, update: if allowed() && validItem(request.resource.data);
+    }
+
+    match /boards/{id} {
+      allow read, delete: if allowed();
+      allow create, update: if allowed() && validBoard(request.resource.data);
+    }
+
+    // Private boards, with their cards and items: only the person they belong to.
+    match /users/{email}/{coll}/{id} {
+      function owner() {
+        return allowed() && email == request.auth.token.email.lower();
+      }
+      function valid(d) {
+        return (coll == 'boards' && validBoard(d))
+          || (coll == 'sections' && validSection(d))
+          || (coll == 'items' && validItem(d));
+      }
+      allow read, delete: if owner();
+      allow create, update: if owner() && valid(request.resource.data);
     }
   }
 }

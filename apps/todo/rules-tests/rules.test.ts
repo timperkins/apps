@@ -70,4 +70,20 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(db, 'sections/s1'), { title: 'x', order: 1 }));
     await assertFails(setDoc(doc(db, 'other/x'), { a: 1 }));
   });
+  it('shares boards between the allowed accounts', async () => {
+    await assertSucceeds(setDoc(doc(as('tjp503@gmail.com'), 'boards/b1'), { title: 'House', order: 1 }));
+    await assertSucceeds(getDoc(doc(as('penny.perkins19@gmail.com'), 'boards/b1')));
+    await assertFails(getDoc(doc(as('someone@gmail.com'), 'boards/b1')));
+  });
+
+  it('keeps private boards, cards and items to their owner', async () => {
+    const tim = as('tjp503@gmail.com');
+    await assertSucceeds(setDoc(doc(tim, 'users/tjp503@gmail.com/boards/b1'), { title: 'Mine', order: 1 }));
+    await assertSucceeds(setDoc(doc(tim, 'users/tjp503@gmail.com/sections/s1'), { title: 'A', color: '#fff', order: 1, boardId: 'b1' }));
+    await assertSucceeds(setDoc(doc(tim, 'users/tjp503@gmail.com/items/i1'), item));
+    const penny = as('penny.perkins19@gmail.com');
+    await assertFails(getDoc(doc(penny, 'users/tjp503@gmail.com/items/i1')));
+    await assertFails(setDoc(doc(penny, 'users/tjp503@gmail.com/items/i2'), item));
+    await assertFails(setDoc(doc(tim, 'users/tjp503@gmail.com/other/x'), { a: 1 }));
+  });
 });

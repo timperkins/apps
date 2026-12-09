@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nextMoveOff, orderForMove, orderForNew, partitionItems, type Item } from './model';
 
 function item(id: string, order: number, completedAt: number | null = null): Item {
-  return { id, sectionId: 's', text: id, order, done: completedAt !== null, skipped: false, completedAt };
+  return { id, sectionId: 's', text: id, order, done: completedAt !== null, skipped: false, scope: 'shared', completedAt };
 }
 
 // Local times, so the tests pass in any time zone.
