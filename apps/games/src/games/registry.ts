@@ -143,6 +143,34 @@ export const GAMES: GameEntry[] = [
     load: () => import('./ctf/index'),
   },
   {
+    id: 'tanks',
+    title: 'Tanks',
+    tagline: 'Drive a cartoon tank on a giant yellow map: break blocks for XP, level up, pick super upgrades like Fire, Ice and Multi-shot, and blast other tanks for diamonds. Team or 1 Player, up to 10 players with bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#f6d65a"/>
+      <g stroke="rgba(150,110,0,.18)" stroke-width="1"><path d="M0 20H120M0 40H120M0 60H120M20 0V80M40 0V80M60 0V80M80 0V80M100 0V80"/></g>
+      <rect x="54" y="6" width="10" height="34" fill="#8d7b68" stroke="#4a3a2a" stroke-width="2"/>
+      <g transform="translate(96 60)"><rect x="-8" y="-8" width="16" height="16" rx="2" fill="#d6914a" stroke="#5e3510" stroke-width="2"/><path d="M-5-5L5 5M5-5L-5 5" stroke="#5e3510" stroke-width="1.5"/></g>
+      <g transform="translate(14 14)"><rect x="-7" y="-7" width="14" height="14" rx="3" fill="#ffd23f" stroke="#a77a00" stroke-width="2"/></g>
+      <circle cx="58" cy="52" r="4" fill="#2f7df6" stroke="#1a4fa8" stroke-width="1.5"/><circle cx="72" cy="48" r="4" fill="#2f7df6" stroke="#1a4fa8" stroke-width="1.5"/>
+      <g transform="translate(32 54) rotate(-12)">
+        <rect x="-17" y="-16" width="34" height="9" rx="4" fill="#3a3a44"/><rect x="-17" y="7" width="34" height="9" rx="4" fill="#3a3a44"/>
+        <rect x="-14" y="-11" width="28" height="22" rx="6" fill="#2f7df6" stroke="#1a4fa8" stroke-width="2"/>
+        <rect x="0" y="-4" width="24" height="8" rx="2" fill="#9aa0aa" stroke="#3d4048" stroke-width="1.5"/>
+        <circle r="9" fill="#2a70de" stroke="#1a4fa8" stroke-width="2"/>
+        <circle cx="2" cy="-4" r="3" fill="#fff" stroke="#222"/><circle cx="2" cy="4" r="3" fill="#fff" stroke="#222"/><circle cx="3" cy="-4" r="1.3"/><circle cx="3" cy="4" r="1.3"/>
+      </g>
+      <g transform="translate(92 26) rotate(160)">
+        <rect x="-14" y="-13" width="28" height="7" rx="3" fill="#3a3a44"/><rect x="-14" y="6" width="28" height="7" rx="3" fill="#3a3a44"/>
+        <rect x="-12" y="-9" width="24" height="18" rx="5" fill="#e8413c" stroke="#9c2522" stroke-width="2"/>
+        <rect x="0" y="-3" width="20" height="6" rx="2" fill="#9aa0aa" stroke="#3d4048" stroke-width="1.5"/>
+        <circle r="7" fill="#d63a35" stroke="#9c2522" stroke-width="2"/>
+      </g>
+      <text x="60" y="76" font-size="9" font-weight="900" text-anchor="middle" fill="#1a4fa8" font-family="sans-serif" letter-spacing="2">TANKS</text>
+    </svg>`,
+    load: () => import('./tanks/index'),
+  },
+  {
     id: 'hide-and-seek',
     title: 'H&S',
     tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
