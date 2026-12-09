@@ -1,7 +1,7 @@
 // HTML panels: inventory + crafting, building windows, research, hotbar and HUD.
 import { ENTITIES, ITEMS, RECIPES, RECIPE_BY_ID, RULES, SCIENCE_PACKS, TECH_ICON, TECHS, TECH_BY_ID, type Category, type ItemId, type Recipe } from './data';
 import { fluidAround } from './fluids';
-import { deepSpace, DEEP_KM, MODULE_MAX, orbitOf, platformAbove, ROCK_COLOR, ROCK_NAMES, ROCKET_FUEL, ROCKET_PARTS } from './space';
+import { deepSpace, DEEP_KM, FLOOR_COST, FLOOR_MAX, FLY_FLOOR, MODULE_MAX, orbitOf, platformAbove, ROCK_COLOR, ROCK_NAMES, ROCKET_FUEL, ROCKET_PARTS } from './space';
 import { planetName, PLANETS, hasPad } from './planets';
 import { iconURL } from './icons';
 import { sfx } from './audio';
@@ -478,16 +478,18 @@ function spacePanel(ui: UIState): string {
   const plats = g.platforms.length > 1
     ? `<div class="fo-plats">${g.platforms.map((q, i) => `<button class="fo-mini ${q === s ? 'sel' : ''}" data-act="space" data-id="sel:${i}" title="${esc(q.name)}: ${where(q)}">${esc(q.name.replace('Platform ', '#'))}</button>`).join('')}</div>`
     : '';
-  const fly = PLANETS.map((p, i) => `<button class="fo-btn alt ${orbit === i ? 'here' : ''}" data-act="space" data-id="go:${i}" ${s.thrusters && orbit !== i ? '' : 'disabled'} title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')
-    + `<button class="fo-btn alt" data-act="space" data-id="go:deep" ${s.thrusters ? '' : 'disabled'} title="Out past Voltaris, where cryser asteroids are common">Deep space</button>`;
+  const canFly = s.thrusters > 0 && s.floor >= FLY_FLOOR;
+  const fly = PLANETS.map((p, i) => `<button class="fo-btn alt ${orbit === i ? 'here' : ''}" data-act="space" data-id="go:${i}" ${canFly && orbit !== i ? '' : 'disabled'} title="${esc(p.blurb)}">${esc(p.name)}</button>`).join('')
+    + `<button class="fo-btn alt" data-act="space" data-id="go:deep" ${canFly ? '' : 'disabled'} title="Out past Voltaris, where cryser asteroids are common">Deep space</button>`;
   const a = s.auto;
   const pick = PLANETS.map((p, i) => `<button class="fo-btn alt ${a?.pick === i ? 'here' : ''}" data-act="space" data-id="auto:${i}:${a?.drop ?? 0}">${esc(p.name)}</button>`).join('');
   const drop = PLANETS.map((p, i) => `<button class="fo-btn alt ${a?.drop === i ? 'here' : ''}" data-act="space" data-id="auto:${a?.pick ?? (i ? 0 : 1)}:${i}">${esc(p.name)}</button>`).join('');
   const ride = orbit >= 0 && (orbit !== here || g.aboard === s)
     ? `<button class="fo-btn" data-act="space" data-id="land">Ride down to ${planetName(orbit)}</button>`
     : '';
-  const mod = (item: ItemId, n: number, what: string) => `<div class="fo-mod">${icon(item, 'sm')}<span><b>${n}</b>/${MODULE_MAX} ${what}</span>
-    <button class="fo-mini" data-act="space" data-id="add:${item}" ${s.cargo.count(item) && n < MODULE_MAX ? '' : 'disabled'}>+</button>
+  const room = Math.min(MODULE_MAX, s.floor);
+  const mod = (item: ItemId, n: number, what: string) => `<div class="fo-mod">${icon(item, 'sm')}<span><b>${n}</b>/${room} ${what}</span>
+    <button class="fo-mini" data-act="space" data-id="add:${item}" ${s.cargo.count(item) && n < room ? '' : 'disabled'}>+</button>
     <button class="fo-mini" data-act="space" data-id="remove:${item}" ${n ? '' : 'disabled'}>−</button></div>`;
   const cargo = s.cargo.slots.map((st) => slot(st?.item ?? null, st?.n ?? null)).join('');
   const zone = deepSpace(s) ? 'Deep space: lots of cryser asteroids' : `Deep space starts at ${DEEP_KM.toLocaleString()} km`;
@@ -502,6 +504,10 @@ function spacePanel(ui: UIState): string {
       <div class="fo-sub">Caught: ${s.chunks.map((n, i) => `<i class="fo-dot" style="background:${ROCK_COLOR[i]}"></i>${n} ${ROCK_NAMES[i].toLowerCase()}`).join(' · ')}${s.last ? ` · crushers just made ${esc(s.last)}` : ''}</div>
     </section>
     <section>
+      <h4>Build the platform</h4>
+      <div class="fo-mod">${icon('steel-plate', 'sm')}<span><b>${s.floor}</b>/${FLOOR_MAX} floor pieces</span>
+      <button class="fo-btn" data-act="space" data-id="build" ${s.floor < FLOOR_MAX && FLOOR_COST.every(([it, n]) => s.cargo.count(it) >= n) ? '' : 'disabled'}>Build floor</button></div>
+      <p class="fo-note">${s.floor < FLY_FLOOR ? `You build your platform yourself! It needs ${FLY_FLOOR} floor pieces before it can fly. ` : ''}Each floor piece costs ${FLOOR_COST.map(([it, n]) => `${n} ${ITEMS[it].name.toLowerCase()}`).join(' and ')} from the cargo bay, and holds one catcher, one crusher and one thruster.</p>
       ${mod('catcher', s.catchers, 'catchers')}
       ${mod('crusher', s.crushers, 'crushers')}
       ${mod('thruster', s.thrusters, 'thrusters')}
@@ -515,7 +521,7 @@ function spacePanel(ui: UIState): string {
       ${a ? '<button class="fo-btn alt" data-act="space" data-id="auto:off">Stop the automatic route</button>' : ''}
       <p class="fo-note">On a route the platform waits above the pick-up planet, where rocket silos launch on their own as soon as their payload has something in it (robo arms can load science packs). Then it flies the science packs to the other planet and drops them on its landing pad.</p>
       <h4>Cargo bay</h4><div class="fo-grid chest">${cargo}</div>
-      <p class="fo-note">Send catchers, crushers, thrusters and ice up in a rocket, then press + to install them.</p>
+      <p class="fo-note">Send steel plates, stone bricks, catchers, crushers, thrusters and ice up in a rocket. Build floor, then press + to install modules.</p>
     </section>
   </div>`;
 }
@@ -545,7 +551,7 @@ function helpPanel() {
   <p><b>Planets:</b> you start on Sulvise. Put thrusters on a space platform and fly it to Magmora (lava: a foundry turns lava and carbon into molten Owen and copper), Frostholm (ice: melt ice into water and wash ore in it), Jellora (plants: jellyfruit, and jelly that heals you and makes you fast, press <kbd>J</kbd> to eat one) or Voltaris (thunder: its only ore is debris, which recyclers turn into everything). Press "Launch with me inside" on a rocket silo to ride up to your platform, fly it to a planet and ride down from the space panel. Each new planet has its own bugs, its own science pack and new research. Every rocket silo comes with a landing pad, and a platform on an automatic route can carry science from one planet to another planet's landing pad.</p>
   <p><b>Fun stuff:</b> treasure crates with gold bands are hidden around every planet: open them for loot. About 1 bug in 25 is a sparkly golden bug: it's tougher, but squishing it gives you a pile of goodies. Squish bugs quickly in a row for a squish streak (8 in a row gives you grenades and ammo). Every few minutes a meteor shower hits near you: each meteor leaves a rich patch of ore. On Voltaris, lightning storms roll in: get out of the glowing circles before the bolt hits!</p>
   <p><b>Planet critters:</b> Magmora's burst into flames when squished, Frostholm's are slow and tough and their bites freeze you, Jellora's are fast and the big ones split in two, and Voltaris's blink toward you.</p>
-  <p><b>Hacks:</b> <kbd>Shift</kbd>+<kbd>P</kbd> 10 space platform starter packs with rocket parts and rocket fuel for 10 rockets · <kbd>Shift</kbd>+<kbd>T</kbd> 10 thrusters and ice · <kbd>Shift</kbd>+<kbd>R</kbd> a rocket silo · <kbd>Shift</kbd>+<kbd>G</kbd> 10 asteroid catchers · <kbd>Shift</kbd>+<kbd>F</kbd> 10 rocket fuel · <kbd>Shift</kbd>+<kbd>M</kbd> a meteor shower · <kbd>Shift</kbd>+<kbd>L</kbd> a lightning storm (on Voltaris).</p>
+  <p><b>Hacks:</b> <kbd>Shift</kbd>+<kbd>P</kbd> 10 space platform starter packs with rocket parts and rocket fuel for 10 rockets, plus steel plates and stone bricks for floor · <kbd>Shift</kbd>+<kbd>T</kbd> 10 thrusters and ice · <kbd>Shift</kbd>+<kbd>R</kbd> a rocket silo · <kbd>Shift</kbd>+<kbd>G</kbd> 10 asteroid catchers · <kbd>Shift</kbd>+<kbd>C</kbd> 10 crushers · <kbd>Shift</kbd>+<kbd>F</kbd> 10 rocket fuel · <kbd>Shift</kbd>+<kbd>M</kbd> a meteor shower · <kbd>Shift</kbd>+<kbd>L</kbd> a lightning storm (on Voltaris).</p>
   <p><b>On a phone:</b> use the stick to walk, tap to build or open, press and hold to mine, and hold Shoot to fire.</p>
   <p><b>Advanced mode:</b> recipes cost what they do in the big factory games, and you start next to coal, copper, Owen ore and stone, with a pond and an oil field a short walk away. Pipes carry water and oil: an offshore pump on the shore fills them with water for steam engines, and pump jacks on oil patches feed oil refineries, which make heavy and light oil, plastic, sulfur, sulfuric acid and lubricant. Crafters and science labs are 2×2. Your pollution shows as a brown haze, and on the map. Bug nests are twice as far away and only attack when your pollution reaches them, at most once every 3 minutes, unless you raid them. Click a gun in your inventory to put it in your gun slot (next to your health bar), and click the slot to take it out. <kbd>X</kbd> swaps in the next gun you carry (sniper, rocket launcher, flamethrower, rail gun). With the slot empty you use your pistol. At the end of the research tree: a rocket silo, a space platform with asteroid catchers, crushers and thrusters, and the Great Owen Monument, which needs cryser crystals from deep space.</p>
   </div><button class="fo-btn" data-act="close">Got it</button>`;

@@ -24,6 +24,14 @@ const KM_PER_THRUSTER = 25;
 const ICE_SECONDS = 20;
 const CRUSH_SECONDS = 3;
 export const MODULE_MAX = 8;
+/**
+ * Owen's page: you build your space platform yourself. A starter pack only puts the hub in orbit;
+ * each floor piece takes steel plates from the cargo bay. Each floor piece holds one of each module,
+ * and the platform needs FLY_FLOOR pieces before its thrusters can push it.
+ */
+export const FLOOR_MAX = MODULE_MAX;
+export const FLY_FLOOR = 4;
+export const FLOOR_COST: [ItemId, number][] = [['steel-plate', 10], ['stone-brick', 5]];
 
 export type RockKind = 0 | 1 | 2; // rusty, carbon, cryser
 export const ROCK_NAMES = ['Rusty', 'Carbon', 'Cryser'];
@@ -72,19 +80,21 @@ export interface Space {
   wait: number;
   /** what the platform is up to, for the panel */
   note: string;
+  /** floor pieces built (the hub is always there) */
+  floor: number;
 }
 
 export function newSpace(): Space {
   return {
     built: false, cargo: new Inventory(30), catchers: 0, crushers: 0, thrusters: 0, dist: 0, flying: false, speed: 0,
-    chunks: [0, 0, 0], crush: 0, fuelT: 0, launches: 0, rocks: [], nextRock: 1, last: '', name: 'Platform 1', dest: null, auto: null, wait: 0, note: '',
+    chunks: [0, 0, 0], crush: 0, fuelT: 0, launches: 0, rocks: [], nextRock: 1, last: '', name: 'Platform 1', dest: null, auto: null, wait: 0, note: '', floor: 0,
   };
 }
 
 export function spaceToJSON(s: Space) {
   return {
     b: s.built, c: s.cargo.toJSON(), m: [s.catchers, s.crushers, s.thrusters], d: Math.round(s.dist), f: s.flying,
-    ch: s.chunks, ft: s.fuelT, l: s.launches, n: s.name, de: s.dest, au: s.auto, w: s.wait,
+    ch: s.chunks, ft: s.fuelT, l: s.launches, n: s.name, de: s.dest, au: s.auto, w: s.wait, fl: s.floor,
   };
 }
 
@@ -93,6 +103,8 @@ export function spaceFromJSON(d: any): Space {
   const s = newSpace();
   if (!d) return s;
   s.built = !!d.b;
+  // platforms from before you had to build them came ready-made
+  s.floor = typeof d.fl === 'number' ? d.fl : s.built ? FLOOR_MAX : 0;
   if (d.c) s.cargo.load(d.c);
   [s.catchers, s.crushers, s.thrusters] = Array.isArray(d.m) ? d.m : [0, 0, 0];
   s.dist = d.d ?? 0;
@@ -213,13 +225,14 @@ function finishLaunch(g: Game, e: Entity) {
     pay.remove('platform-kit', 1);
     s = newSpace();
     s.built = true;
+    s.floor = 0;
     s.dist = PLANETS[here]?.km ?? 0;
     let n = g.platforms.length + 1;
     while (g.platforms.some((q) => q.name === `Platform ${n}`)) n++;
     s.name = `Platform ${n}`;
     g.platforms.push(s);
     if (!g.space.built) g.space = s;
-    g.toast(`${s.name} is in orbit above ${planetName(here)}! Open it with the Space button.`, 6);
+    g.toast(`${s.name}'s hub is in orbit above ${planetName(here)}! Now build it: send steel plates and stone bricks up and press Build floor in the Space panel.`, 8);
   } else if (s) g.toast(`The rocket made it up to ${s.name}.`, 4);
   if (!s) {
     // nobody up there to catch it: the payload parachutes back into the landing bay
@@ -268,6 +281,10 @@ function go(s: Space, p: number | null) {
 /** The automatic route: wait for rockets at the pick-up planet, then take the science to the drop planet. */
 function autoRoute(g: Game, s: Space) {
   const a = s.auto!;
+  if (s.floor < FLY_FLOOR) {
+    s.note = `Automatic: build ${FLY_FLOOR - s.floor} more floor piece${FLY_FLOOR - s.floor > 1 ? 's' : ''} first`;
+    return;
+  }
   if (!s.thrusters) {
     s.note = 'Automatic: install a thruster first';
     return;
@@ -406,7 +423,7 @@ export function catcherX(s: Space, i: number) {
 }
 
 export function platformWidth(s: Space) {
-  return 26 + Math.max(s.catchers, s.crushers, s.thrusters) * 5;
+  return 14 + s.floor * 6.5;
 }
 
 const MODULES = { catcher: 'catchers', crusher: 'crushers', thruster: 'thrusters' } as const;
@@ -453,6 +470,7 @@ export function doSpace(g: Game, op: string, e: Entity | null): string {
       s.auto = null;
       return '';
     }
+    if (s.floor < FLY_FLOOR) return `Build ${FLY_FLOOR - s.floor} more floor piece${FLY_FLOOR - s.floor > 1 ? 's' : ''} before the platform can fly`;
     if (!s.thrusters) return 'Install a thruster first';
     s.auto = null;
     go(s, cmd === 'go' && arg !== 'deep' ? Number(arg) : null);
@@ -488,12 +506,23 @@ export function doSpace(g: Game, op: string, e: Entity | null): string {
     }
     return travel(g, o);
   }
+  if (cmd === 'build') {
+    if (s.floor >= FLOOR_MAX) return 'The platform is as big as it gets';
+    const miss = FLOOR_COST.filter(([it, n]) => s.cargo.count(it) < n);
+    if (miss.length) return `A floor piece needs ${FLOOR_COST.map(([it, n]) => `${n} ${ITEMS[it].name.toLowerCase()}`).join(' and ')} in the cargo bay. Send them up in a rocket.`;
+    for (const [it, n] of FLOOR_COST) s.cargo.remove(it, n);
+    s.floor++;
+    g.events.push('craft');
+    if (s.floor === FLY_FLOOR) g.toast(`${s.name} is big enough to fly! Install thrusters and give it ice.`, 6);
+    return '';
+  }
   if (cmd === 'add' || cmd === 'remove') {
     const key = MODULES[arg as keyof typeof MODULES];
     if (!key) return '';
     const item = arg as ItemId;
     if (cmd === 'add') {
       if (s[key] >= MODULE_MAX) return `The platform holds up to ${MODULE_MAX}`;
+      if (s[key] >= s.floor) return s.floor ? `Each floor piece holds one ${ITEMS[item].name.toLowerCase()}: build more floor` : 'Build a floor piece first: modules go on the floor';
       if (s.cargo.remove(item, 1) < 1) return `Send a ${ITEMS[item].name.toLowerCase()} up in a rocket first`;
       s[key]++;
     } else if (s[key] > 0 && s.cargo.add(item, 1) === 1) s[key]--;
@@ -587,6 +616,15 @@ export function drawSpace(cv: HTMLCanvasElement, g: Game, time: number) {
   }
   // platform
   const pw = platformWidth(s) * u, px = W / 2 - pw / 2, py = vy(50), ph = vy(24);
+  if (s.floor < FLOOR_MAX) {
+    // the outline of the floor still to build
+    const fw = (14 + FLOOR_MAX * 6.5) * u;
+    c.strokeStyle = 'rgba(227,179,65,.45)';
+    c.lineWidth = dpr;
+    c.setLineDash([4 * dpr, 4 * dpr]);
+    c.strokeRect(W / 2 - fw / 2, py, fw, ph);
+    c.setLineDash([]);
+  }
   c.fillStyle = '#3a4250';
   c.fillRect(px, py, pw, ph);
   c.strokeStyle = '#596476';

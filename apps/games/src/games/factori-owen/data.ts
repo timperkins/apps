@@ -149,7 +149,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   'robot': { id: 'robot', name: 'Robot', stack: 50, category: 'logistics', desc: 'A little flying helper. Put it in a roboport.' },
   'armor-0': { id: 'armor-0', name: 'Owen armor', stack: 1, category: 'armor', desc: 'Armor: blocks 10% of damage. Room for one tile of equipment, like night vision goggles.' },
   'eq-goggles': { id: 'eq-goggles', name: 'Night vision goggles', stack: 20, category: 'armor', desc: 'Grid 1×1. See clearly at night. No power needed.' },
-  'platform-kit': { id: 'platform-kit', name: 'Space platform starter pack', stack: 1, category: 'production', desc: 'Put it in a rocket silo payload and launch it to start a space platform.' },
+  'platform-kit': { id: 'platform-kit', name: 'Space platform starter pack', stack: 1, category: 'production', desc: 'Put it in a rocket silo payload and launch it: it puts a platform hub in orbit. Then you build the platform yourself, floor piece by floor piece, from steel plates and stone bricks you send up.' },
   'catcher': { id: 'catcher', name: 'Asteroid catcher', stack: 20, category: 'production', desc: 'Goes on the space platform and catches little asteroids that fly past.' },
   'crusher': { id: 'crusher', name: 'Crusher', stack: 20, category: 'production', desc: 'Goes on the space platform and turns caught asteroids into ore, ice and crystals.' },
   'thruster': { id: 'thruster', name: 'Thruster', stack: 20, category: 'production', desc: 'Goes on the space platform and burns ice to fly it into deep space, where cryser asteroids are common.' },
