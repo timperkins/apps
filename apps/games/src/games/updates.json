@@ -1,4 +1,13 @@
 {
+ "tanks": {
+  "out": "2026-12-09",
+  "updates": [
+   {
+    "d": "2026-12-09",
+    "t": "Add Tanks, a tank battle game with super upgrades, a space lobby and bots"
+   }
+  ]
+ },
  "pixel-art": {
   "out": "2026-12-06",
   "updates": [

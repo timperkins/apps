@@ -714,3 +714,17 @@ Five new genres the hub didn't have yet. All original code and art, drawn in cod
 - **Brick Blitz** (`src/games/brick-blitz/`): brick breaker. 12 levels with tough bricks, steel bricks and TNT. Power-ups: Wide, Multi-ball, Laser, Slow, Sticky, Fireball and extra lives. Save: `brick-blitz-save-v1`.
 - **Box Bunny** (`src/games/box-bunny/`): box-pushing puzzle. Push every carrot crate onto a basket; you can push but never pull. 15 levels (in `levels.ts`), each checked with a solver, and `par` is the fewest moves possible. Undo (Z), restart (R), swipe or a d-pad on phones. Save: `box-bunny-save-v1`.
 - **Waddle Road** (`src/games/waddle-road/`): endless lane-crossing hopper. A duckling hops across roads, rivers (logs and lily pads) and train tracks. The camera slowly creeps forward and a hawk takes ducks that fall behind. Bread crumbs buy 6 hats. Save: `waddle-road-save-v1`.
+
+## Tanks
+
+A tank battle game from Tim's handwritten page (original art, all drawn in code). Code in `src/games/tanks/`: numbers and upgrade lists in `data.ts`, maps in `map.ts`, the rules and bots in `sim.ts` (no DOM, so it runs headless), drawing in `render.ts`, links in `net.ts` (the same PeerJS rooms and Firestore online list as CTF, `game: 'tanks'`).
+
+- **Space lobby**: everyone in the room starts in space and can see each other. Portals: **Shop**, **1 Player** (everyone for themselves) and **Team**, which leads to a room with **Blue** and **Red** portals. Each portal shows how many tanks and people are in that battle.
+- **Arenas**: 1000 × 1000 tiles of yellow floor (a tile is 20 units), with walls to hide behind and 30,000 break blocks (crates, big crates, gold blocks) that come back 40 to 80 seconds after they break. Everyone makes the same map from the host's seed; only block changes go over the network.
+- **XP and levels**: blocks give XP, destroying a tank gives half its XP and **its level × 10 diamonds** (kept in localStorage `tanks-v1`, so they ride along with profile cloud saves). Each level gives a point for the 8 **normal upgrades** (damage, speed, shooting speed, bullet speed, health, regeneration, bullet size, bullet range); keys 1 to 8 spend them.
+- **Super upgrades** every 6 levels: Multi-shot (2 bullets), Fire (burns for 5 s), Ice (20% slower for 5 s), Seeker (3× range, steers, +5% damage per tile flown), Shower (small bullets, −40% damage, 4× faster) and Crusher (not described on the page: big heavy bullets that do more damage, double damage to blocks and crush through 1 thing). Each unlocks 2 or 3 new normal upgrades (like "Burning time lasts 35% longer" and "More damage over time" for Fire). Picking one again adds +1 bullet, up to 100 times; past 30 bullets at once the extra ones add damage instead, so phones don't freeze.
+- **Bots** fill in so 1 Player has at least 4 tanks and each team has 3. They take turns farming blocks and hunting tanks, and spend their own points.
+- **Colors** (Tim's page): in Team, tanks and bullets are the team's color. In 1 Player your own tank and bullets are blue on your screen and red on everyone else's.
+- **Shop** (diamonds): Shield (blocks 50% of damage), Turbo Treads, Heavy Armor, XP Magnet, Head Start (start at level 6) and Gold Paint. Bought items can be turned on and off.
+- Getting destroyed starts you over at level 1 in the same battle (or go back to space); diamonds are never lost.
+- Controls: arrow keys or WASD drive, the mouse aims (otherwise the turret follows the way you drive), Space bar or click shoots. Phones: left thumb drives, right thumb aims and shoots.

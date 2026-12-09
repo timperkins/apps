@@ -1,0 +1,783 @@
+// Tanks, from Tim's handwritten page: drive a cartoon tank around a 1000 × 1000 tile yellow arena, break blocks for
+// XP, level up with normal upgrades, pick a super upgrade every 6 levels (Multi-shot, Fire, Ice, Seeker, Shower,
+// Crusher), and destroy other tanks for XP and diamonds (their level × 10). Before a battle you're in space with
+// Shop, Team and 1 Player portals. Up to 10 players join by QR code, code or the online list; bots fill in so
+// there are always at least 4 tanks in 1 Player and 3 per team. Space bar shoots.
+import './style.css';
+import QRCode from 'qrcode';
+import type { GameModule } from '../types';
+import { playerName, recordBest, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyTicket } from '../../party/link';
+import {
+  BASE_STATS, FFA, LOBBY, MAX_PLAYERS, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES,
+  statsFor, type PerkKey, type StatKey, type SuperKey, type Zone,
+} from './data';
+import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
+import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
+import { draw, minimap, scaleFor, type Particle, type RBullet, type RTank } from './render';
+import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
+
+const GAME_ID = 'tanks';
+const NAME_KEY = 'tanks-name';
+const SAVE_KEY = 'tanks-v1';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const angTo = (a: number, b: number) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+
+interface Save { diamonds: number; owned: PerkKey[]; off: PerkKey[] }
+function loadSave(): Save {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Save>;
+    return { diamonds: Math.max(0, Number(s.diamonds) || 0), owned: Array.isArray(s.owned) ? s.owned : [], off: Array.isArray(s.off) ? s.off : [] };
+  } catch { return { diamonds: 0, owned: [], off: [] }; }
+}
+
+const game: GameModule = {
+  mount(root, { onExit }) {
+    document.title = 'Tanks';
+    root.innerHTML = `<div class="tk">
+      <canvas class="tk-canvas"></canvas>
+      <div class="tk-screen"></div>
+      <div class="tk-play" hidden>
+        <div class="tk-top"><div class="tk-info"></div><div class="tk-btns"><span class="tk-dia"></span><button data-a="invite">📱 Invite</button><button data-a="menu">☰</button></div></div>
+        <div class="tk-board"></div>
+        <div class="tk-toasts"></div>
+        <div class="tk-banner" hidden></div>
+        <div class="tk-supers" hidden></div>
+        <div class="tk-ups"></div>
+        <div class="tk-xp" hidden><div class="tk-xpbar"><i></i></div><span></span></div>
+        <div class="tk-stick" hidden><i></i></div>
+        <div class="tk-stick aim" hidden><i></i></div>
+        <div class="tk-dead" hidden></div>
+        <div class="tk-pop tk-shop" hidden></div>
+        <div class="tk-pop tk-invite" hidden></div>
+        <div class="tk-pop tk-pause" hidden></div>
+      </div>
+    </div>`;
+    const el = root.querySelector<HTMLDivElement>('.tk')!;
+    const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+    const canvas = $<HTMLCanvasElement>('.tk-canvas');
+    const ctx = canvas.getContext('2d')!;
+    const screen = $('.tk-screen'), play = $('.tk-play');
+    const infoEl = $('.tk-info'), diaEl = $('.tk-dia'), boardEl = $('.tk-board'), toastsEl = $('.tk-toasts'), bannerEl = $('.tk-banner');
+    const supersEl = $('.tk-supers'), upsEl = $('.tk-ups'), xpEl = $('.tk-xp'), deadEl = $('.tk-dead');
+    const shopEl = $('.tk-shop'), inviteEl = $('.tk-invite'), pauseEl = $('.tk-pause');
+    const moveStick = el.querySelector<HTMLDivElement>('.tk-stick:not(.aim)')!, aimStick = $('.tk-stick.aim');
+    const touchMode = matchMedia('(pointer: coarse)').matches;
+    el.classList.toggle('touch', touchMode);
+
+    let save = loadSave();
+    const writeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    const activePerks = () => save.owned.filter((k) => !save.off.includes(k));
+
+    // ---------- session ----------
+    let host: Host | null = null;
+    let hostLink: HostLink | null = null;
+    let friend: FriendLink | null = null;
+    let stopListing: (() => void) | null = null;
+    const keyToId = new Map<number, number>();
+    const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
+    let code = '', myId = -1, playing = false;
+
+    // ---------- what this screen knows ----------
+    const names = new Map<number, string>();
+    let zone: Zone = LOBBY, seed = 1;
+    let tanks: RTank[] = [];
+    let bullets: RBullet[] = [];
+    let bulletsAt = 0;
+    let meInfo: MeInfo | null = null;
+    let counts: number[] = [];
+    const shown = new Map<number, { x: number; y: number; a: number; ta: number; tx: number; ty: number; tA: number; tTa: number; tp: number }>();
+    const me = { x: LOBBY_SPAWN.x, y: LOBBY_SPAWN.y, a: 0, ta: 0, tp: -1 };
+    const particles: Particle[] = [];
+    const lobbyMap = makeLobby();
+    const maps = new Map<Zone, GameMap>();
+
+    const now = () => performance.now() / 1000;
+    function mapFor(z: Zone, s: number): GameMap {
+      if (host) return host.map(z);
+      if (z === LOBBY) return lobbyMap;
+      let m = maps.get(z);
+      if (!m || m.seed !== s) { m = makeMap(z, s); maps.set(z, m); }
+      return m;
+    }
+    const curMap = () => mapFor(zone, seed);
+
+    function send(m: ToHost) {
+      if (host) host.handle(myId, m);
+      else friend?.send(m);
+    }
+
+    // ---------- menu ----------
+    let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || '';
+    const urlCode = new URLSearchParams(location.search).get('tanks');
+    if (urlCode) {
+      const u = new URL(location.href);
+      u.searchParams.delete('tanks');
+      history.replaceState(history.state, '', u.toString());
+    }
+
+    function showMenu(msg = '', bad = false) {
+      playing = false;
+      play.hidden = true;
+      screen.hidden = false;
+      screen.innerHTML = `<div class="tk-card tk-menu">
+        <button class="tk-back" data-a="exit">← Games</button>
+        <h1>TANKS</h1>
+        <p class="tk-sub">Break blocks for XP, level up your tank, pick super upgrades and blast other tanks for 💎 diamonds!</p>
+        <label class="tk-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
+        <button class="tk-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
+        <button class="tk-ghost" data-a="solo">Play with bots</button>
+        <label class="tk-check"><input type="checkbox" data-a="public" checked> Show my game in the online list</label>
+        <form class="tk-join"><input class="tk-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
+        <div class="tk-online"><div class="tk-online-head"><b>Online games</b><button data-a="refresh">↻</button></div><div class="tk-online-list">Looking…</div></div>
+        <p class="tk-msg${bad ? ' bad' : ''}" ${msg ? '' : 'hidden'}>${esc(msg)}</p>
+        <p class="tk-wallet">💎 ${save.diamonds} diamonds</p>
+      </div>`;
+      const nameIn = screen.querySelector<HTMLInputElement>('.tk-name input')!;
+      const codeIn = screen.querySelector<HTMLInputElement>('.tk-code')!;
+      const msgEl = screen.querySelector<HTMLParagraphElement>('.tk-msg')!;
+      const say = (t: string, isBad = false) => { msgEl.hidden = !t; msgEl.textContent = t; msgEl.classList.toggle('bad', isBad); };
+      nameIn.addEventListener('input', () => { savedName = nameIn.value.trim(); localStorage.setItem(NAME_KEY, savedName); });
+      codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
+      const name = () => savedName || 'Player';
+      let busy = false;
+      const doJoin = async (c: string) => {
+        if (busy) return;
+        busy = true; say('Joining…');
+        try { await startFriend(c, name()); } catch (err) { busy = false; say((err as Error).message || "Couldn't join.", true); }
+      };
+      screen.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); void doJoin(codeIn.value); });
+      screen.onclick = async (e) => {
+        const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
+        if (a === 'exit') onExit();
+        else if (a === 'refresh') void refreshOnline();
+        else if (a === 'solo' && !busy) { busy = true; void startHost(name(), false, true); }
+        else if (a === 'host' && !busy) {
+          busy = true; say('Making a code…');
+          const pub = screen.querySelector<HTMLInputElement>('[data-a="public"]')!.checked;
+          try { await startHost(name(), pub); } catch (err) { busy = false; say(`Couldn't make a code (${(err as Error).message}). You can still play with bots.`, true); }
+        } else if (a === 'online') {
+          const c = (e.target as HTMLElement).closest<HTMLElement>('[data-code]')?.dataset.code;
+          if (c) void doJoin(c);
+        }
+      };
+      void refreshOnline();
+      const ticket = msg ? null : partyTicket(GAME_ID);
+      if (ticket?.mode === 'join') void doJoin(ticket.code);
+      else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
+      else if (urlCode && !msg) void doJoin(urlCode);
+      setTimeout(() => (urlCode || nameIn.value ? null : nameIn)?.focus(), 0);
+    }
+
+    async function refreshOnline() {
+      const list = screen.querySelector<HTMLElement>('.tk-online-list');
+      if (!list) return;
+      list.textContent = 'Looking…';
+      try {
+        const games = await listOnline();
+        if (!screen.contains(list)) return;
+        list.innerHTML = games.length
+          ? games.map((g) => `<button data-a="online" data-code="${esc(g.code)}"><b>${esc(g.name)}</b><span>${g.players} playing · ${esc(g.code)}</span></button>`).join('')
+          : '<i>No games online right now. Host one!</i>';
+      } catch { list.innerHTML = '<i>Couldn’t load the online list.</i>'; }
+    }
+
+    // ---------- hosting ----------
+    async function startHost(name: string, pub: boolean, offline = false) {
+      if (!offline) hostLink = await hostRoom();
+      host = new Host();
+      const p = host.add(name);
+      myId = p.id;
+      host.handle(myId, { t: 'hello', name, perks: activePerks() });
+      code = hostLink?.code ?? '';
+      if (code) partyHosted(GAME_ID, code);
+      if (hostLink) {
+        const hl = hostLink;
+        hl.onJoin((key, s) => {
+          if (!host) return;
+          const humans = [...host.tanks.values()].filter((t) => !t.bot).length;
+          if (humans >= MAX_PLAYERS) { s({ t: 'fx', list: [{ k: 'toast', text: 'That game is full.' }] }); return; }
+          const np = host.add('Player');
+          keyToId.set(key, np.id);
+          sendTo.set(key, s);
+          s({ t: 'you', id: np.id });
+          s({ t: 'roster', list: host.roster() });
+        });
+        hl.onLeave((key) => {
+          const id = keyToId.get(key);
+          keyToId.delete(key); sendTo.delete(key);
+          if (id != null && host) { const t = host.tanks.get(id); host.remove(id); if (t) toast(`${t.name} left.`); }
+        });
+        hl.onMessage((key, m) => { const id = keyToId.get(key); if (id != null) host?.handle(id, m); });
+        if (pub) stopListing = listMe(code, `${name}'s game`, () => host ? [...host.tanks.values()].filter((t) => !t.bot).length : 1);
+      }
+      enterPlay();
+    }
+
+    // ---------- joining ----------
+    async function startFriend(c: string, name: string) {
+      const link = await joinGame(c);
+      friend = link;
+      code = link.code;
+      let gotId = false;
+      link.onMessage((m) => {
+        if (m.t === 'you') { myId = m.id; gotId = true; link.send({ t: 'hello', name, perks: activePerks() }); }
+        else onFromHost(m);
+      });
+      link.onClose(() => {
+        if (!playing && !gotId) return;
+        leave(false);
+        showMenu(gotId ? 'The host closed the game.' : 'That game is full.', true);
+      });
+      enterPlay();
+    }
+
+    function onFromHost(m: ToFriend) {
+      if (m.t === 'roster') { names.clear(); for (const [id, n] of m.list) names.set(id, n); }
+      else if (m.t === 's') applySnap(m);
+      else if (m.t === 'blk') applyBlocks(m.z, m.seed, m.l);
+      else if (m.t === 'fx') for (const f of m.list) onFx(f);
+    }
+
+    function applyBlocks(z: Zone, s: number, l: number[]) {
+      if (host || !isArena(z)) return;
+      const m = mapFor(z, s);
+      for (let i = 0; i + 1 < l.length; i += 2) if (l[i] >= 0 && l[i] < m.bn) m.bhp[l[i]] = l[i + 1];
+    }
+
+    function applySnap(s: Extract<ToFriend, { t: 's' }>) {
+      const prevZone = zone;
+      zone = s.z; seed = s.seed; counts = s.cnt;
+      if (zone !== prevZone) onZone(prevZone);
+      const prevInfo = meInfo;
+      meInfo = s.me;
+      if (meInfo && meInfo.tp !== me.tp) { me.x = meInfo.x; me.y = meInfo.y; me.tp = meInfo.tp; me.a = zone === TEAMS && meInfo.team === 1 ? Math.PI : 0; me.ta = me.a; }
+      if (meInfo && prevInfo && meInfo.alive !== prevInfo.alive && !meInfo.alive) onDied();
+      if (meInfo && prevInfo && meInfo.pend > prevInfo.pend) superKey = '';
+      tanks = s.T.map((a) => ({ id: a[0], x: a[1], y: a[2], a: a[3], ta: a[4], hp: a[5], maxHp: a[6], lv: a[7], team: a[8], bits: a[9], count: a[11], name: names.get(a[0]) ?? '…' }));
+      const seen = new Set<number>();
+      for (const a of s.T) {
+        const id = a[0];
+        seen.add(id);
+        if (id === myId) continue;
+        const d = shown.get(id);
+        if (!d || d.tp !== a[10]) shown.set(id, { x: a[1], y: a[2], a: a[3], ta: a[4], tx: a[1], ty: a[2], tA: a[3], tTa: a[4], tp: a[10] });
+        else { d.tx = a[1]; d.ty = a[2]; d.tA = a[3]; d.tTa = a[4]; }
+      }
+      for (const id of [...shown.keys()]) if (!seen.has(id)) shown.delete(id);
+      bullets = s.B.map((b) => ({ x: b[0], y: b[1], vx: b[2], vy: b[3], r: b[4], team: b[5], owner: b[6], flags: b[7] }));
+      bulletsAt = now();
+    }
+
+    function onZone(prev: Zone) {
+      shown.clear();
+      particles.length = 0;
+      deadEl.hidden = true;
+      supersEl.hidden = true; superKey = ''; upsKey = '';
+      // an arena map you leave goes stale, so make it fresh next time
+      if (!host && isArena(prev)) maps.delete(prev);
+      if (zone === FFA) banner('1 Player! Everyone for themselves', 2.5);
+      else if (zone === TEAMS) banner(`Team ${TEAM_NAMES[meInfo?.team ?? 0]}! Go get them!`, 2.5);
+      else if (isArena(prev)) banner('Back in space 🚀', 1.8);
+      if (isArena(zone)) {
+        toast(touchMode ? 'Left thumb drives. Right thumb aims and shoots.' : 'Arrow keys or WASD drive. Aim with the mouse. Space bar (or click) shoots.');
+        toast('Break blocks for XP. Destroy tanks for diamonds!');
+      }
+    }
+
+    function onDied() {
+      tone(140, 0.6, 'sawtooth');
+      if (navigator.vibrate) navigator.vibrate(200);
+    }
+
+    // ---------- effects ----------
+    function onFx(f: Fx) {
+      if (f.to != null && f.to !== myId) return;
+      if (f.z != null && f.z !== zone) return;
+      const near = f.x == null || Math.hypot(f.x - me.x, (f.y ?? 0) - me.y) < 900;
+      switch (f.k) {
+        case 'toast': toast(f.text ?? ''); break;
+        case 'kill': toast(`💥 ${f.text}`); break;
+        case 'hit':
+          if (!near) break;
+          burst(f.x!, f.y!, '#ffcf4a', 5, 60);
+          particles.push({ x: f.x! + (Math.random() - 0.5) * 16, y: f.y! - 26, vx: 0, vy: -40, life: 0.7, max: 0.7, color: '#fff', size: 13, text: `-${f.n}` });
+          tone(240 + Math.random() * 60, 0.05, 'square');
+          break;
+        case 'blk':
+          if (!near) break;
+          burst(f.x!, f.y!, f.n === 2 ? '#ffd23f' : '#c27c3a', 12, 140);
+          tone(f.n === 2 ? 880 : 520, 0.08, 'triangle');
+          break;
+        case 'boom':
+          if (!near) break;
+          burst(f.x!, f.y!, '#ff7a1a', 26, 220); burst(f.x!, f.y!, '#555', 14, 120);
+          tone(90, 0.5, 'sawtooth');
+          break;
+        case 'lvl':
+          particles.push({ x: me.x, y: me.y - 40, vx: 0, vy: -30, life: 1.4, max: 1.4, color: '#ffe066', size: 18, text: `LEVEL ${f.n}!` });
+          tone(660, 0.15); setTimeout(() => tone(880, 0.2), 120);
+          recordBest(GAME_ID, 'Highest level', f.n ?? 0);
+          break;
+        case 'super': banner('Super upgrade! Pick one 👇', 2); tone(990, 0.3); break;
+        case 'dia': {
+          const n = f.n ?? 0;
+          save = loadSave(); save.diamonds += n; writeSave();
+          toast(`+${n} 💎 for destroying ${f.text}!`);
+          particles.push({ x: me.x, y: me.y - 50, vx: 0, vy: -30, life: 1.6, max: 1.6, color: '#7fe3ff', size: 18, text: `+${n} 💎` });
+          recordStat(GAME_ID, 'Tanks destroyed'); recordStat(GAME_ID, 'Diamonds earned', n);
+          tone(1200, 0.2, 'triangle');
+          break;
+        }
+        case 'push': {
+          const p = move(curMap(), me.x, me.y, f.dx ?? 0, f.dy ?? 0, TANK_R);
+          me.x = p.x; me.y = p.y;
+          break;
+        }
+      }
+    }
+
+    function burst(x: number, y: number, color: string, n: number, speed: number) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random());
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4 + Math.random() * 0.4, max: 0.8, color, size: 2 + Math.random() * 3 });
+      }
+      if (particles.length > 400) particles.splice(0, particles.length - 400);
+    }
+
+    let audio: AudioContext | null = null;
+    let lastTone = 0;
+    function tone(freq: number, len: number, type: OscillatorType = 'sine') {
+      const t = now();
+      if (t - lastTone < 0.03) return;
+      lastTone = t;
+      try {
+        audio ??= new AudioContext();
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.08, audio.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+        o.connect(g).connect(audio.destination);
+        o.start(); o.stop(audio.currentTime + len);
+      } catch { /* no sound */ }
+    }
+
+    // ---------- HUD ----------
+    function toast(text: string) {
+      if (!text) return;
+      const t = document.createElement('div');
+      t.className = 'tk-toast';
+      t.textContent = text;
+      toastsEl.appendChild(t);
+      while (toastsEl.children.length > 4) toastsEl.firstElementChild!.remove();
+      setTimeout(() => t.classList.add('out'), 3500);
+      setTimeout(() => t.remove(), 4100);
+    }
+    let bannerUntil = 0;
+    function banner(text: string, secs: number) {
+      bannerEl.textContent = text;
+      bannerEl.hidden = false;
+      bannerEl.classList.remove('pop'); void bannerEl.offsetWidth; bannerEl.classList.add('pop');
+      bannerUntil = now() + secs;
+    }
+
+    let upsKey = '', superKey = '', boardKey = '', deadKey = '';
+    function hud() {
+      if (bannerUntil && now() > bannerUntil) { bannerEl.hidden = true; bannerUntil = 0; }
+      diaEl.textContent = `💎 ${save.diamonds}`;
+      const arena = isArena(zone), i = meInfo;
+      infoEl.innerHTML = !arena
+        ? `<b>🚀 Space</b>${code ? ` · Code <b class="tk-codetag">${code}</b>` : ''}<small>Drive into a portal</small>`
+        : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="tk-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed</small>`;
+      xpEl.hidden = !arena || !i;
+      if (arena && i) {
+        xpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, (i.xp / i.need) * 100)}%`;
+        const toSuper = SUPER_EVERY - (i.lv % SUPER_EVERY);
+        xpEl.querySelector('span')!.textContent = `Level ${i.lv} · ${i.xp}/${i.need} XP · super upgrade in ${toSuper} level${toSuper === 1 ? '' : 's'}`;
+      }
+      upgradesPanel();
+      superPanel();
+      leaderboard();
+      deadPanel();
+    }
+
+    function upgradesPanel() {
+      const i = meInfo;
+      if (!i || !isArena(zone) || !i.alive) { if (upsEl.innerHTML) { upsEl.innerHTML = ''; upsKey = ''; } return; }
+      const build = { ups: i.ups, supers: i.sup, perks: [] };
+      const key = `${i.pts}|${JSON.stringify(i.ups)}|${JSON.stringify(i.sup)}|${upsOpen}`;
+      if (key === upsKey) return;
+      upsKey = key;
+      const list = statsFor(build);
+      const show = i.pts > 0 || upsOpen;
+      upsEl.classList.toggle('open', show);
+      upsEl.innerHTML = `<button class="tk-ups-head" data-a="ups">${i.pts > 0 ? `⬆️ <b>${i.pts}</b> upgrade point${i.pts === 1 ? '' : 's'}!` : '⬆️ Upgrades'}</button>
+        ${show ? `<div class="tk-ups-list">${list.map((s) => {
+          const n = i.ups[s.k] ?? 0, base = BASE_STATS.indexOf(s);
+          const full = n >= s.max;
+          return `<button data-up="${s.k}" ${full || i.pts <= 0 ? 'disabled' : ''} title="${esc(s.text)}" class="${s.need ? 'new' : ''}">
+            <span class="tk-up-name">${base >= 0 && !touchMode ? `<kbd>${base + 1}</kbd>` : ''}${s.icon} ${esc(s.name)}</span>
+            <span class="tk-pips">${'<i class="f"></i>'.repeat(n)}${'<i></i>'.repeat(s.max - n)}</span>
+          </button>`;
+        }).join('')}</div>` : ''}`;
+    }
+    let upsOpen = false;
+
+    function superPanel() {
+      const i = meInfo;
+      const want = !!i && isArena(zone) && i.alive && i.pend > 0;
+      if (!want) { if (!supersEl.hidden) { supersEl.hidden = true; superKey = ''; } return; }
+      const key = `${i.pend}|${JSON.stringify(i.sup)}`;
+      if (key === superKey) return;
+      superKey = key;
+      supersEl.hidden = false;
+      supersEl.innerHTML = `<div class="tk-supers-head">⭐ Pick a super upgrade${i.pend > 1 ? ` (${i.pend} to pick)` : ''}</div><div class="tk-supers-row">${SUPERS.map((s) => {
+        const tier = i.sup[s.k] ?? 0;
+        const maxed = tier > SUPER_MAX_AGAIN;
+        const unlocks = STATS.filter((x) => x.need === s.k).map((x) => x.name);
+        return `<button data-super="${s.k}" style="--c:${s.color}" ${maxed ? 'disabled' : ''}>
+          <span class="tk-super-icon">${s.icon}</span><b>${s.name}${tier ? ` ${tier + 1}` : ''}</b>
+          <small>${tier ? `Super upgrade again: <b>+1 bullet</b> (${tier - 1}/${SUPER_MAX_AGAIN} times)` : esc(s.text)}</small>
+          ${!tier ? `<em>New upgrades: ${unlocks.map(esc).join(', ')}</em>` : ''}
+        </button>`;
+      }).join('')}</div>`;
+    }
+
+    function leaderboard() {
+      if (!isArena(zone)) { if (boardEl.innerHTML) { boardEl.innerHTML = ''; boardKey = ''; } return; }
+      const list = [...tanks].sort((a, b) => b.lv - a.lv).slice(0, 6);
+      const key = list.map((t) => `${t.id}:${t.lv}:${t.name}`).join('|');
+      if (key === boardKey) return;
+      boardKey = key;
+      boardEl.innerHTML = `<b>🏆 Top tanks</b>${list.map((t, k) => {
+        const c = t.team >= 0 ? TEAM_COLORS[t.team] : t.id === myId ? TEAM_COLORS[0] : TEAM_COLORS[1];
+        return `<div class="${t.id === myId ? 'me' : ''}"><span>${k + 1}. <i style="background:${c}"></i>${esc(t.name)}</span><span>Lv ${t.lv}</span></div>`;
+      }).join('')}`;
+    }
+
+    function deadPanel() {
+      const i = meInfo;
+      const dead = !!i && isArena(zone) && !i.alive;
+      if (!dead) { if (!deadEl.hidden) { deadEl.hidden = true; deadKey = ''; } return; }
+      const key = `${i.killer}|${i.lv}`;
+      if (key === deadKey) return;
+      deadKey = key;
+      deadEl.hidden = false;
+      deadEl.innerHTML = `<div class="tk-card"><h2>💥 Destroyed!</h2>
+        <p>${i.killer === 'fire' ? 'You burned up!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
+        <p class="tk-small">Your diamonds are safe: 💎 ${save.diamonds}</p>
+        <button class="tk-go" data-a="respawn">Drive again</button>
+        <button class="tk-ghost" data-a="space">Back to space</button></div>`;
+    }
+
+    // ---------- shop ----------
+    function showShop() {
+      save = loadSave();
+      shopEl.hidden = false;
+      shopEl.innerHTML = `<div class="tk-card tk-shopcard"><h2>🛒 Shop</h2><p>Buy super upgrades with diamonds. You get <b>their level × 10</b> 💎 for every tank you destroy. Yours to keep for every battle.</p>
+        <div class="tk-wallet big">💎 ${save.diamonds}</div>
+        <div class="tk-shoplist">${SHOP.map((p) => {
+          const own = save.owned.includes(p.k), on = own && !save.off.includes(p.k);
+          return `<div class="tk-item${own ? ' own' : ''}"><span class="tk-item-icon">${p.icon}</span><div><b>${p.name}</b><small>${esc(p.text)}</small></div>
+            ${own ? `<button data-perk="${p.k}" class="${on ? 'on' : ''}">${on ? 'On ✓' : 'Off'}</button>` : `<button data-buy="${p.k}" ${save.diamonds < p.cost ? 'disabled' : ''}>💎 ${p.cost}</button>`}</div>`;
+        }).join('')}</div>
+        <button class="tk-go" data-a="close-shop">Done</button></div>`;
+    }
+
+    async function showInvite() {
+      if (!code) { toast('This game is just you and bots, so there is no code.'); return; }
+      const url = `${location.origin}${location.pathname}?tanks=${code}#${GAME_ID}`;
+      inviteEl.hidden = false;
+      inviteEl.innerHTML = `<div class="tk-card"><h2>Join my game!</h2>
+        <p>Scan this with a phone camera:</p><img class="tk-qr" alt="QR code to join">
+        <p>Or open Tanks and type the code:</p><div class="tk-bigcode">${code}</div>
+        <p class="tk-link">${esc(url)}</p>
+        <button class="tk-go" data-a="close-invite">Done</button></div>`;
+      try { inviteEl.querySelector<HTMLImageElement>('.tk-qr')!.src = await QRCode.toDataURL(url, { margin: 1, width: 260 }); } catch { inviteEl.querySelector('.tk-qr')?.remove(); }
+    }
+
+    function showPause() {
+      pauseEl.hidden = false;
+      pauseEl.innerHTML = `<div class="tk-card"><h2>Menu</h2><p>The game keeps going for everyone else.</p>
+        <button class="tk-go" data-a="resume">Keep playing</button>
+        ${isArena(zone) ? '<button class="tk-ghost" data-a="space">Back to space</button>' : ''}
+        <button class="tk-ghost" data-a="leave">Leave game</button></div>`;
+    }
+
+    play.addEventListener('click', (e) => {
+      const tgt = e.target as HTMLElement;
+      const up = tgt.closest<HTMLElement>('[data-up]')?.dataset.up;
+      if (up) { send({ t: 'up', k: up as StatKey }); tone(760, 0.08, 'triangle'); return; }
+      const sk = tgt.closest<HTMLElement>('[data-super]')?.dataset.super;
+      if (sk) { send({ t: 'super', k: sk as SuperKey }); superKey = ''; tone(990, 0.2); return; }
+      const buy = tgt.closest<HTMLElement>('[data-buy]')?.dataset.buy as PerkKey | undefined;
+      if (buy) {
+        const p = SHOP.find((x) => x.k === buy)!;
+        save = loadSave();
+        if (save.diamonds >= p.cost && !save.owned.includes(buy)) {
+          save.diamonds -= p.cost; save.owned.push(buy); writeSave();
+          send({ t: 'perks', perks: activePerks() });
+          recordStat(GAME_ID, 'Shop items bought');
+          tone(1000, 0.25);
+          toast(`${p.icon} ${p.name} bought!`);
+        }
+        showShop();
+        return;
+      }
+      const perk = tgt.closest<HTMLElement>('[data-perk]')?.dataset.perk as PerkKey | undefined;
+      if (perk) {
+        save = loadSave();
+        save.off = save.off.includes(perk) ? save.off.filter((k) => k !== perk) : [...save.off, perk];
+        writeSave();
+        send({ t: 'perks', perks: activePerks() });
+        showShop();
+        return;
+      }
+      const a = tgt.closest<HTMLElement>('[data-a]')?.dataset.a;
+      if (!a) return;
+      if (a === 'invite') void showInvite();
+      else if (a === 'close-invite') inviteEl.hidden = true;
+      else if (a === 'close-shop') shopEl.hidden = true;
+      else if (a === 'menu') showPause();
+      else if (a === 'resume') pauseEl.hidden = true;
+      else if (a === 'ups') { upsOpen = !upsOpen; upsKey = ''; }
+      else if (a === 'respawn') send({ t: 'respawn' });
+      else if (a === 'space') { pauseEl.hidden = true; send({ t: 'go', z: LOBBY }); }
+      else if (a === 'leave') { leave(true); showMenu(); }
+    });
+
+    // ---------- input ----------
+    const keys = new Set<string>();
+    const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
+    let mouseAt = -99, mouseDown = false;
+    const mouse = { x: 0, y: 0 };
+    const onKey = (e: KeyboardEvent) => {
+      if (!playing || typing(e)) return;
+      const k = e.key.toLowerCase();
+      if (e.type === 'keydown') {
+        if (k === 'escape') {
+          if (!inviteEl.hidden) inviteEl.hidden = true;
+          else if (!shopEl.hidden) shopEl.hidden = true;
+          else if (!pauseEl.hidden) pauseEl.hidden = true;
+          else showPause();
+          return;
+        }
+        if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+        const n = Number(k);
+        if (!e.repeat && n >= 1 && n <= BASE_STATS.length && meInfo && meInfo.pts > 0) send({ t: 'up', k: BASE_STATS[n - 1].k });
+        keys.add(k);
+      } else keys.delete(k);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    const onBlur = () => { keys.clear(); mouseDown = false; };
+    window.addEventListener('blur', onBlur);
+
+    const joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+    const aim = { id: -1, ox: 0, oy: 0, x: 0, y: 0, a: 0 };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!playing) return;
+      if (e.pointerType === 'mouse') { mouseDown = e.button === 0; mouseAt = now(); mouse.x = e.offsetX; mouse.y = e.offsetY; return; }
+      const right = e.clientX > canvas.clientWidth / 2;
+      const s = right ? aim : joy;
+      if (s.id !== -1) return;
+      s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY; s.x = 0; s.y = 0;
+      const stick = right ? aimStick : moveStick;
+      stick.hidden = false;
+      stick.style.left = `${e.clientX}px`; stick.style.top = `${e.clientY}px`;
+      stick.querySelector('i')!.style.transform = '';
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') { mouse.x = e.offsetX; mouse.y = e.offsetY; mouseAt = now(); return; }
+      const s = e.pointerId === joy.id ? joy : e.pointerId === aim.id ? aim : null;
+      if (!s) return;
+      let dx = e.clientX - s.ox, dy = e.clientY - s.oy;
+      const d = Math.hypot(dx, dy), max = 55;
+      if (d > max) { dx *= max / d; dy *= max / d; }
+      s.x = dx / max; s.y = dy / max;
+      if (s === aim && d > 8) aim.a = Math.atan2(dy, dx);
+      (s === aim ? aimStick : moveStick).querySelector('i')!.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    const endTouch = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') { mouseDown = false; return; }
+      if (e.pointerId === joy.id) { joy.id = -1; joy.x = joy.y = 0; moveStick.hidden = true; }
+      if (e.pointerId === aim.id) { aim.id = -1; aim.x = aim.y = 0; aimStick.hidden = true; }
+    };
+    canvas.addEventListener('pointerup', endTouch);
+    canvas.addEventListener('pointercancel', endTouch);
+
+    // ---------- play ----------
+    function enterPlay() {
+      playing = true;
+      screen.hidden = true;
+      play.hidden = false;
+      pauseEl.hidden = true; inviteEl.hidden = true; shopEl.hidden = true; deadEl.hidden = true;
+      zone = LOBBY; me.tp = -1; meInfo = null;
+      upsKey = superKey = boardKey = deadKey = '';
+      banner('Welcome to space! 🚀', 2);
+      toast('Drive into a portal: 1 Player, Team, or the Shop.');
+      if (host && code) setTimeout(() => void showInvite(), 300);
+    }
+
+    function leave(byMe: boolean) {
+      playing = false;
+      stopListing?.(); stopListing = null;
+      hostLink?.close(); hostLink = null;
+      if (friend && byMe) friend.close();
+      friend = null; host = null;
+      names.clear(); shown.clear(); keyToId.clear(); sendTo.clear(); maps.clear();
+      tanks = []; bullets = []; meInfo = null; counts = [];
+      code = ''; myId = -1; zone = LOBBY;
+    }
+
+    const cam = { x: LOBBY_SPAWN.x, y: LOBBY_SPAWN.y };
+    let lastFrame = now(), lastBroadcast = 0, lastSent = 0, raf = 0, portalCool = 0;
+    let firing = false;
+
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      const t = now();
+      const dt = Math.min(0.05, t - lastFrame);
+      lastFrame = t;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = canvas.clientWidth, H = canvas.clientHeight;
+      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!playing) {
+        cam.x = LOBBY_SPAWN.x + 200 + Math.sin(t * 0.2) * 200; cam.y = LOBBY_SPAWN.y + Math.cos(t * 0.15) * 60;
+        draw(ctx, W, H, { map: lobbyMap, cam, tanks: [], bullets: [], myId: -1, time: t, particles: [], counts: [] });
+        return;
+      }
+
+      if (host) {
+        host.tick(dt);
+        const ht = host.tanks.get(myId);
+        if (ht) host.handle(myId, { t: 'me', x: me.x, y: me.y, a: me.a, ta: me.ta, f: firing ? 1 : 0, tp: me.tp });
+        if (host.rosterDirty) {
+          host.rosterDirty = false;
+          const r = { t: 'roster', list: host.roster() } as const;
+          onFromHost(r);
+          for (const s of sendTo.values()) s(r);
+        }
+        applySnap(host.snapFor(myId));
+        const fx = host.takeFx(), blocks = host.takeBlocks();
+        for (const f of fx) onFx(f);
+        if (sendTo.size) {
+          const zoneOf = (id: number) => host!.tanks.get(id)?.zone;
+          if (t - lastBroadcast > 1 / 20) {
+            lastBroadcast = t;
+            const cnt = host.counts();
+            for (const [key, s] of sendTo) { const id = keyToId.get(key); if (id != null) s(host.snapFor(id, cnt), true); }
+          }
+          for (const [key, s] of sendTo) {
+            const id = keyToId.get(key);
+            if (id == null) continue;
+            const z = zoneOf(id);
+            if (host.needBlocks.has(id) && z != null && isArena(z)) s({ t: 'blk', z, seed: host.seedOf(z), l: host.blockState(z) });
+            else for (const b of blocks) if (b.z === z) s({ t: 'blk', z: b.z, seed: host.seedOf(b.z), l: b.l });
+            const mine = fx.filter((f) => (f.to == null || f.to === id) && (f.z == null || f.z === z));
+            if (mine.length) s({ t: 'fx', list: mine });
+          }
+        }
+        host.needBlocks.clear();
+      }
+
+      const m = curMap();
+      const i = meInfo;
+      const alive = !!i && (i.alive || zone === LOBBY);
+      const blocked = !shopEl.hidden || !pauseEl.hidden;
+      // drive
+      let mx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + joy.x;
+      let my = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0) + joy.y;
+      const len = Math.hypot(mx, my);
+      if (len > 1) { mx /= len; my /= len; }
+      if (alive && !blocked && len > 0.15 && i) {
+        const sp = (zone === LOBBY ? 220 : i.speed) * i.sp;
+        const n = move(m, me.x, me.y, mx * sp * dt, my * sp * dt, TANK_R);
+        me.x = n.x; me.y = n.y;
+        me.a += angTo(me.a, Math.atan2(my, mx)) * Math.min(1, dt * 12);
+      }
+      // aim: the mouse if it's been used lately, the right thumb on phones, otherwise the way you drive
+      const S = scaleFor(W, H);
+      if (aim.id !== -1 && Math.hypot(aim.x, aim.y) > 0.15) me.ta = aim.a;
+      else if (!touchMode && t - mouseAt < 4) me.ta = Math.atan2((mouse.y - H / 2) / S + cam.y - me.y, (mouse.x - W / 2) / S + cam.x - me.x);
+      else if (len > 0.15) me.ta += angTo(me.ta, me.a) * Math.min(1, dt * 10);
+      firing = alive && !blocked && isArena(zone) && (keys.has(' ') || mouseDown || (aim.id !== -1 && Math.hypot(aim.x, aim.y) > 0.3));
+      if (friend && t - lastSent > 0.05) {
+        lastSent = t;
+        friend.sendFast({ t: 'me', x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, a: Math.round(me.a * 100) / 100, ta: Math.round(me.ta * 100) / 100, f: firing ? 1 : 0, tp: me.tp });
+      }
+
+      // portals in space
+      if (zone === LOBBY && t > portalCool && i) {
+        for (const p of m.portals) {
+          if (Math.hypot(p.x - me.x, p.y - me.y) > p.r + 6) continue;
+          portalCool = t + 1;
+          tone(500, 0.2); setTimeout(() => tone(800, 0.2), 100);
+          if (p.k === 'shop') { showShop(); const back = move(m, me.x, me.y, 90, 0, TANK_R); me.x = back.x; me.y = back.y; }
+          else if (p.k === 'team') { me.x = TEAMROOM_SPAWN.x; me.y = TEAMROOM_SPAWN.y; toast('Pick a team: Blue or Red!'); }
+          else if (p.k === 'back') { me.x = LOBBY_SPAWN.x; me.y = LOBBY_SPAWN.y; }
+          else if (p.k === 'ffa') send({ t: 'go', z: FFA });
+          else send({ t: 'go', z: TEAMS, team: p.k === 'red' ? 1 : 0 });
+          break;
+        }
+      }
+
+      // smooth everyone else
+      const k = Math.min(1, dt * 12);
+      for (const d of shown.values()) {
+        d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k;
+        d.a += angTo(d.a, d.tA) * k; d.ta += angTo(d.ta, d.tTa) * k;
+      }
+      for (let p = particles.length - 1; p >= 0; p--) {
+        const q = particles[p];
+        q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt;
+        if (!q.text) { q.vx *= 0.9; q.vy *= 0.9; }
+        if (q.life <= 0) particles.splice(p, 1);
+      }
+
+      cam.x += (me.x - cam.x) * Math.min(1, dt * 10);
+      cam.y += (me.y - cam.y) * Math.min(1, dt * 10);
+      if (Math.hypot(cam.x - me.x, cam.y - me.y) > 600) { cam.x = me.x; cam.y = me.y; }
+      if (zone === LOBBY) {
+        const hw = W / 2 / S, hh = H / 2 / S, mw = m.w * 20, mh = m.h * 20;
+        cam.x = mw > hw * 2 ? Math.max(hw, Math.min(mw - hw, cam.x)) : mw / 2;
+        cam.y = mh > hh * 2 ? Math.max(hh, Math.min(mh - hh, cam.y)) : mh / 2;
+      }
+
+      const age = host ? 0 : t - bulletsAt;
+      const drawn: RTank[] = tanks.map((tk) => {
+        if (tk.id === myId) return { ...tk, x: me.x, y: me.y, a: me.a, ta: me.ta };
+        const d = shown.get(tk.id);
+        return d ? { ...tk, x: d.x, y: d.y, a: d.a, ta: d.ta } : tk;
+      });
+      if (i && !i.alive && isArena(zone)) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
+      const view = {
+        map: m, cam, tanks: drawn, myId, time: t, particles, counts,
+        bullets: age ? bullets.map((b) => ({ ...b, x: b.x + b.vx * age, y: b.y + b.vy * age })) : bullets,
+      };
+      draw(ctx, W, H, view);
+      if (isArena(zone)) {
+        const size = touchMode ? 96 : 140;
+        minimap(ctx, W - size - 12, touchMode ? 56 : H - size - 12, size, view, me, i?.team ?? -1);
+      }
+      hud();
+    }
+    raf = requestAnimationFrame(frame);
+    showMenu();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      leave(true);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', onBlur);
+      void audio?.close();
+      root.innerHTML = '';
+    };
+  },
+};
+
+export default game;

@@ -95,6 +95,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
   },
+  tanks: {
+    goal: 'Level up your tank by breaking **blocks**, then destroy other tanks for XP and **💎 diamonds** (their level × 10).',
+    rules: [
+      'You start in **space**. Drive into a portal: **1 Player** (everyone for themselves), **Team** (then pick **Blue** or **Red**), or the **Shop**.',
+      'Up to **10 players**: join with the host\'s **QR code**, **code** or the **online list**. **Bots** join so there are always at least 4 tanks in 1 Player and 3 on each team.',
+      'Every level gives an upgrade point for **normal upgrades**: damage, speed, shooting speed, bullet speed, health, regeneration, bullet size and bullet range.',
+      'Every **6 levels** pick a **super upgrade**: 🔱 Multi-shot, 🔥 Fire, ❄️ Ice, 🎯 Seeker, 🌧️ Shower or 🪨 Crusher. Each one unlocks new normal upgrades. Pick one again for **+1 bullet** (up to 100 times).',
+      'Hide behind **walls**. Blocks come back after a while. Gold blocks give the most XP.',
+      'In Team your bullets are your **team\'s color**. In 1 Player yours look **blue** to you and **red** to everyone else.',
+      'Spend diamonds in the **Shop** on things like the 🛡️ **Shield** (blocks 50% of damage). Diamonds are saved on your device.',
+    ],
+    keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', '1 to 8 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots'],
+  },
   'hide-and-seek': {
     goal: 'Hiders: stay hidden until the time runs out. Seekers: find and bonk every hider.',
     rules: [
