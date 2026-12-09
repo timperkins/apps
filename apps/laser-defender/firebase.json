@@ -7,5 +7,17 @@
       "**/.*",
       "**/node_modules/**"
     ]
-  }
+  },
+  "firestore": [
+    {
+      "database": "laser-defender",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    },
+    {
+      "database": "laser-defender-preview",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ]
 }

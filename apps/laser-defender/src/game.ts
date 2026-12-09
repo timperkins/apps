@@ -16,6 +16,7 @@ const KINDS: Record<Kind, KindDef> = {
 };
 
 interface Enemy {
+  id: number;
   kind: Kind;
   rig: Rig;
   pos: THREE.Vector3;
@@ -39,10 +40,15 @@ interface Enemy {
   lz: number;
   hitDone: boolean;
   wobble: number;
+  /** Guest only: where the host last saw it. */
+  nx: number;
+  nz: number;
+  nf: number;
+  by: number;
 }
 
-interface Arrow { mesh: THREE.Mesh; x: number; z: number; dx: number; dz: number; life: number; dmg: number }
-interface Heart { mesh: THREE.Group; x: number; z: number; t: number }
+interface Arrow { id: number; mesh: THREE.Mesh; x: number; z: number; dx: number; dz: number; life: number; dmg: number }
+interface Heart { id: number; mesh: THREE.Group; x: number; z: number; t: number }
 interface Pending { kind: Kind; x: number; z: number; t: number }
 
 export interface Stats {
@@ -88,6 +94,53 @@ const CAM_DIST = 13;
 const CAM_H = 13.5;
 
 export type State = 'title' | 'play' | 'pick' | 'pause' | 'dead';
+const STATES: State[] = ['title', 'play', 'pick', 'pause', 'dead'];
+const KIND_LIST: Kind[] = ['zombie', 'spider', 'skeleton', 'brute'];
+const ESTATES: Enemy['state'][] = ['walk', 'draw', 'crouch', 'leap'];
+
+/**
+ * Online play: the host runs the whole game. Each guest moves its own hero locally (so moving
+ * feels instant) and sends where it is and what it's pressing; the host sends back snapshots of
+ * everything else plus the effects and sounds to play.
+ */
+export type NetMode = 'local' | 'host' | 'guest';
+
+/** What a guest tells the host about its hero, many times a second. */
+export interface NetIn {
+  x: number;
+  z: number;
+  f: number;
+  ax: number;
+  az: number;
+  px: number | null;
+  pz: number | null;
+  fire: boolean;
+  ml: number;
+  dashing: boolean;
+  /** Teleport count the guest has seen; positions from before a teleport are ignored. */
+  tp: number;
+  bolt: boolean;
+  dash: boolean;
+}
+
+export interface Snapshot {
+  t: 's';
+  n: number;
+  st: number;
+  sc: number;
+  w: number;
+  k: number;
+  left: number;
+  p: number[][];
+  e: number[][];
+  a: number[][];
+  h: number[][];
+  q: number[][];
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const FX_METHODS = ['burst', 'sparks', 'ring', 'bolt'] as const;
+const SFX_METHODS = ['zap', 'hit', 'die', 'hurt', 'bow', 'dash', 'pickup', 'overheat', 'spawn', 'wave', 'upgrade', 'gameOver'] as const;
 
 export const PLAYER_COLORS = [0x3ff4ff, 0xffb02e, 0x7dff5a, 0xff5ad8];
 export const PLAYER_CSS = ['#3ff4ff', '#ffb02e', '#7dff5a', '#ff5ad8'];
@@ -119,6 +172,15 @@ export class Player {
   beamGlow: THREE.Mesh;
   beamTip: THREE.Mesh;
   muzzle = new THREE.Vector3();
+  /** Host: the latest input from this player's guest device. */
+  net: NetIn | null = null;
+  /** Counts host-side teleports (new dungeon, revive). */
+  tp = 0;
+  /** Guest: the host's latest view of this player. */
+  nx = 0;
+  nz = 0;
+  nf = 0;
+  dashing = false;
 
   constructor(public idx: number, public ctl: Controller | null, public color: number) {
     this.rig = playerRig(color);
@@ -149,6 +211,7 @@ export class Game {
   fx: Fx;
   dungeon!: Dungeon;
   stats = baseStats();
+  seed = 0;
 
   state: State = 'title';
   players: Player[] = [];
@@ -160,6 +223,21 @@ export class Game {
   onPick: (choices: Upgrade[]) => void = () => {};
   onBanner: (text: string, sub?: string) => void = () => {};
   onGameOver: () => void = () => {};
+
+  mode: NetMode = 'local';
+  /** Which player this device controls when online as a guest. */
+  me = 0;
+  /** Host: effects and sounds since the last flush, for the guests to replay. */
+  private events: unknown[][] = [];
+  /** Host: true while drawing beams, which every guest draws for itself. */
+  private quiet = false;
+  /** Guest: presses to send to the host with the next input. */
+  private wantBolt = false;
+  private wantDash = false;
+  private lastSnap = -1;
+  private nextId = 1;
+  private rawFx: Record<string, (...a: any[]) => void> = {};
+  private rawSfx: Record<string, (...a: any[]) => void> = {};
 
   /** Where the camera looks: the middle of the living players. */
   private center = new THREE.Vector3();
@@ -220,15 +298,17 @@ export class Game {
     this.scene.add(this.boltLight);
 
     this.fx = new Fx(this.scene);
+    this.wrapForHost();
 
     this.setPlayers([null]);
     this.newDungeon();
     this.resize();
   }
 
-  private newDungeon() {
+  private newDungeon(seed = (Math.random() * 1e9) | 0) {
     if (this.dungeon) this.scene.remove(this.dungeon.group);
-    this.dungeon = new Dungeon(makeRng((Math.random() * 1e9) | 0));
+    this.seed = seed;
+    this.dungeon = new Dungeon(makeRng(seed));
     this.scene.add(this.dungeon.group);
     const s = this.dungeon.rooms[0];
     this.players.forEach((p, i) => {
@@ -236,6 +316,9 @@ export class Game {
       const r = this.players.length > 1 ? 1.1 : 0;
       p.pos.set(s.cx + 0.5 + Math.sin(a) * r, 0, s.cz + 0.5 + Math.cos(a) * r);
       this.dungeon.collide(p.pos, PLAYER_R);
+      p.tp++;
+      p.nx = p.pos.x;
+      p.nz = p.pos.z;
     });
     this.updateCenter();
     this.camTarget.copy(this.center);
@@ -287,7 +370,7 @@ export class Game {
 
   // ---------------- run lifecycle ----------------
 
-  start(ctls?: Controller[]) {
+  start(ctls?: (Controller | null)[], seed?: number) {
     if (ctls) this.setPlayers(ctls);
     for (const e of this.enemies) this.removeEnemy(e);
     this.enemies = [];
@@ -297,7 +380,7 @@ export class Game {
     this.hearts = [];
     this.pending = [];
     this.queue = [];
-    this.newDungeon();
+    this.newDungeon(seed);
     this.stats = baseStats();
     this.picked = [];
     for (const p of this.players) {
@@ -316,7 +399,8 @@ export class Game {
     this.camAngle = Math.PI / 4;
     this.input.reset();
     this.state = 'play';
-    this.nextWave();
+    this.lastSnap = -1;
+    if (this.mode !== 'guest') this.nextWave();
   }
 
   private nextWave() {
@@ -359,6 +443,7 @@ export class Game {
         p.invuln = 1.5;
         p.pos.set(anchor.pos.x + 0.6, 0, anchor.pos.z + 0.6);
         this.dungeon.collide(p.pos, PLAYER_R);
+        p.tp++;
         p.rig.root.visible = true;
         p.light.intensity = 6;
         this.fx.ring(p.pos.x, p.pos.z, p.color, 1.6, 0.6);
@@ -377,6 +462,7 @@ export class Game {
   }
 
   get remaining() {
+    if (this.mode === 'guest') return this.guestLeft;
     return this.queue.length + this.pending.length + this.enemies.length;
   }
 
@@ -386,7 +472,8 @@ export class Game {
   frame(dt: number) {
     dt = Math.min(dt, 1 / 20);
     this.time += dt;
-    if (this.state === 'play') this.update(dt);
+    if (this.mode === 'guest' && this.state !== 'title') this.guestUpdate(dt);
+    else if (this.state === 'play') this.update(dt);
     else if (this.state === 'dead') {
       this.deadT += dt;
       this.updateEnemies(dt);
@@ -461,6 +548,7 @@ export class Game {
   }
 
   private updatePlayer(p: Player, dt: number, fx: number, fz: number, rx: number, rz: number) {
+    if (p.net) return this.updateRemote(p, p.net, dt);
     const ctl = p.ctl;
     if (!ctl) return;
 
@@ -481,7 +569,8 @@ export class Game {
       p.dashCd = this.stats.dashCd;
       p.invuln = Math.max(p.invuln, 0.3);
       this.sfx.dash();
-      if (this.stats.staticDash) this.staticShock(p);
+      if (this.mode === 'guest') this.wantDash = true;
+      else if (this.stats.staticDash) this.staticShock(p);
     }
     p.dashCd -= dt;
     if (p.dashT > 0) {
@@ -535,7 +624,39 @@ export class Game {
 
     // ---- lightning
     p.boltCd -= dt;
-    if (ctl.takeBolt()) this.castBolt(p);
+    if (ctl.takeBolt()) {
+      if (this.mode !== 'guest') this.castBolt(p);
+      else if (p.boltCd <= 0) this.wantBolt = true;
+    }
+  }
+
+  /** Host: a guest's hero. The guest moved it; the host applies its presses. */
+  private updateRemote(p: Player, n: NetIn, dt: number) {
+    if (n.tp === p.tp) {
+      p.pos.x = n.x;
+      p.pos.z = n.z;
+      this.dungeon.collide(p.pos, PLAYER_R);
+    }
+    p.facing = n.f;
+    p.aimX = n.ax;
+    p.aimZ = n.az;
+    p.aimPoint = n.px !== null && n.pz !== null ? new THREE.Vector3(n.px, MUZZLE_Y, n.pz) : null;
+    p.dashCd -= dt;
+    if (n.dash) {
+      n.dash = false;
+      p.dashCd = this.stats.dashCd;
+      p.invuln = Math.max(p.invuln, 0.3);
+      if (this.stats.staticDash) this.staticShock(p);
+    }
+    p.dashing = n.dashing;
+    if (n.dashing) this.fx.glows.spawn(p.pos.x, 0.6 + Math.random() * 0.8, p.pos.z, 0, 0, 0, 0.3, 0.18, p.color);
+    p.firing = n.fire && !p.overheated;
+    this.animatePlayer(p, dt, n.dashing ? 1.6 : n.ml, p.firing);
+    p.boltCd -= dt;
+    if (n.bolt) {
+      n.bolt = false;
+      this.castBolt(p);
+    }
   }
 
   /** Keep everyone on screen: nobody can wander too far from the group. */
@@ -545,6 +666,8 @@ export class Game {
     if (live.length < 2) return;
     const MAX = 9;
     for (const p of live) {
+      // Guests leash their own hero (see guestUpdate).
+      if (p.net || (this.mode === 'guest' && p.idx !== this.me)) continue;
       const dx = p.pos.x - this.center.x, dz = p.pos.z - this.center.z;
       const d = Math.hypot(dx, dz);
       if (d > MAX) {
@@ -592,6 +715,13 @@ export class Game {
   }
 
   private updateLaser(p: Player, dt: number) {
+    this.updateHeat(p, dt);
+    this.quiet = true;
+    this.drawBeam(p, dt, true);
+    this.quiet = false;
+  }
+
+  private updateHeat(p: Player, dt: number) {
     const s = this.stats;
     if (p.firing) {
       p.heat += s.heatRate * dt;
@@ -608,6 +738,11 @@ export class Game {
       if (p.heatIdle > 0.25 || p.overheated) p.heat = Math.max(0, p.heat - (p.overheated ? 45 : 38) * dt);
       if (p.overheated && p.heat <= 20) p.overheated = false;
     }
+  }
+
+  /** Draw a player's beam. Only the host (or a local game) deals its damage. */
+  private drawBeam(p: Player, dt: number, harm: boolean) {
+    const s = this.stats;
     if (!p.firing) {
       p.hideBeam();
       return;
@@ -642,7 +777,7 @@ export class Game {
     const n = Math.min(hits.length, 1 + s.pierce);
     for (let i = 0; i < n; i++) {
       const { e, t } = hits[i];
-      this.damage(e, s.laserDps * dt, dx * 0.8, dz * 0.8, p);
+      if (harm) this.damage(e, s.laserDps * dt, dx * 0.8, dz * 0.8, p);
       if (Math.random() < dt * 20) this.fx.sparks(ox + dx * t, MUZZLE_Y, oz + dz * t, 0xff5a70, 2, 4);
       if (i === n - 1 && n === 1 + s.pierce) end = t;
     }
@@ -686,7 +821,7 @@ export class Game {
       if (score < bestScore && this.dungeon.los(p.pos.x, p.pos.z, e.pos.x, e.pos.z)) { bestScore = score; first = e; }
     }
     this.sfx.zap();
-    this.shake = Math.max(this.shake, 0.18);
+    this.addShake(0.18);
     if (!first) {
       // Nothing to hit: crack the floor ahead, short cooldown.
       const d = this.dungeon.raycast(p.pos.x, p.pos.z, p.aimX, p.aimZ, 6);
@@ -759,6 +894,12 @@ export class Game {
   private flashBolt(p: THREE.Vector3) {
     this.boltLight.position.set(p.x, 2.5, p.z);
     this.boltLight.intensity = 40;
+    this.record(['l', r2(p.x), r2(p.z)]);
+  }
+
+  private addShake(v: number) {
+    this.shake = Math.max(this.shake, v);
+    this.record(['k', v]);
   }
 
   // ---------------- enemies ----------------
@@ -797,6 +938,7 @@ export class Game {
     const rig = kind === 'spider' ? spiderRig() : kind === 'skeleton' ? skeletonRig() : zombieRig(kind === 'brute');
     const hpScale = (1 + (this.wave - 1) * 0.09) * (1 + (this.players.length - 1) * 0.15);
     const e: Enemy = {
+      id: this.nextId++, nx: x, nz: z, nf: 0, by: 0,
       kind, rig, pos: rig.root.position, kx: 0, kz: 0,
       hp: def.hp * hpScale, maxHp: def.hp * hpScale, r: def.r,
       speed: def.speed * (0.9 + Math.random() * 0.2) * (1 + Math.min(0.3, this.wave * 0.02)),
@@ -838,7 +980,7 @@ export class Game {
     this.score += Math.round(e.score * (1 + (this.wave - 1) * 0.1));
     if (this.stats.leech && by.alive) by.hp = Math.min(this.stats.maxHp, by.hp + this.stats.leech);
     if (big || Math.random() < 0.09) this.dropHeart(e.pos.x, e.pos.z);
-    if (big) this.shake = Math.max(this.shake, 0.4);
+    if (big) this.addShake(0.4);
     this.removeEnemy(e);
     this.enemies.splice(this.enemies.indexOf(e), 1);
   }
@@ -976,34 +1118,7 @@ export class Game {
       e.facing = turn(e.facing, face, dt * 8);
       rig.root.rotation.y = e.facing;
 
-      // Animation
-      const sp = moving ? Math.hypot(vx, vz) : 0;
-      if (rig.legs) {
-        const k = e.t * (8 + sp * 3);
-        rig.legs.forEach((l, i) => {
-          const ph = k + (i % 2 ? Math.PI : 0) + (i >= 4 ? Math.PI / 2 : 0);
-          l.rotation.y = (l.userData.baseY as number) + Math.sin(ph) * 0.35 * Math.min(1, sp);
-          l.rotation.z = Math.max(0, Math.cos(ph)) * 0.25 * Math.min(1, sp) * (i < 4 ? 1 : -1);
-        });
-      } else {
-        const k = e.t * (3 + sp * 2.6);
-        const sw = Math.sin(k) * 0.6 * Math.min(1, sp);
-        rig.legL!.rotation.x = sw;
-        rig.legR!.rotation.x = -sw;
-        if (e.kind === 'skeleton') {
-          const drawing = e.state === 'draw';
-          rig.armL!.rotation.x = drawing ? -Math.PI / 2 : -1.2 + sw * 0.3;
-          rig.armR!.rotation.x = drawing ? -Math.PI / 2 + 0.2 : -sw * 0.8;
-          rig.armR!.rotation.z = drawing ? -0.5 : 0;
-          rig.head!.rotation.z = Math.sin(e.t * 7) * 0.05;
-        } else {
-          const lunge = e.stateT > 0 ? -0.5 : 0;
-          rig.armL!.rotation.x = -1.35 + Math.sin(k * 0.5) * 0.12 + lunge;
-          rig.armR!.rotation.x = -1.35 - Math.sin(k * 0.5) * 0.12 + lunge;
-          rig.head!.rotation.z = Math.sin(e.t * 1.3 + e.wobble) * 0.12;
-        }
-        rig.body.position.y = Math.abs(Math.cos(k)) * 0.04 * Math.min(1, sp);
-      }
+      this.animateEnemy(e, dt, moving ? Math.hypot(vx, vz) : 0);
     }
 
     // Separation, then walls.
@@ -1042,13 +1157,43 @@ export class Game {
     }
   }
 
+  private animateEnemy(e: Enemy, dt: number, sp: number) {
+    const rig = e.rig;
+    if (rig.legs) {
+      const k = e.t * (8 + sp * 3);
+      rig.legs.forEach((l, i) => {
+        const ph = k + (i % 2 ? Math.PI : 0) + (i >= 4 ? Math.PI / 2 : 0);
+        l.rotation.y = (l.userData.baseY as number) + Math.sin(ph) * 0.35 * Math.min(1, sp);
+        l.rotation.z = Math.max(0, Math.cos(ph)) * 0.25 * Math.min(1, sp) * (i < 4 ? 1 : -1);
+      });
+    } else {
+      const k = e.t * (3 + sp * 2.6);
+      const sw = Math.sin(k) * 0.6 * Math.min(1, sp);
+      rig.legL!.rotation.x = sw;
+      rig.legR!.rotation.x = -sw;
+      if (e.kind === 'skeleton') {
+        const drawing = e.state === 'draw';
+        rig.armL!.rotation.x = drawing ? -Math.PI / 2 : -1.2 + sw * 0.3;
+        rig.armR!.rotation.x = drawing ? -Math.PI / 2 + 0.2 : -sw * 0.8;
+        rig.armR!.rotation.z = drawing ? -0.5 : 0;
+        rig.head!.rotation.z = Math.sin(e.t * 7) * 0.05;
+      } else {
+        const lunge = e.stateT > 0 ? -0.5 : 0;
+        rig.armL!.rotation.x = -1.35 + Math.sin(k * 0.5) * 0.12 + lunge;
+        rig.armR!.rotation.x = -1.35 - Math.sin(k * 0.5) * 0.12 + lunge;
+        rig.head!.rotation.z = Math.sin(e.t * 1.3 + e.wobble) * 0.12;
+      }
+      rig.body.position.y = Math.abs(Math.cos(k)) * 0.04 * Math.min(1, sp);
+    }
+  }
+
   private shootArrow(e: Enemy, dx: number, dz: number) {
     const mesh = this.arrowProto.clone();
     const x = e.pos.x + dx * 0.5, z = e.pos.z + dz * 0.5;
     mesh.position.set(x, 1.05, z);
     mesh.lookAt(x + dx, 1.05, z + dz);
     this.scene.add(mesh);
-    this.arrows.push({ mesh, x, z, dx, dz, life: 3, dmg: e.dmg });
+    this.arrows.push({ id: this.nextId++, mesh, x, z, dx, dz, life: 3, dmg: e.dmg });
     this.sfx.bow();
   }
 
@@ -1084,7 +1229,7 @@ export class Game {
     const mesh = this.heartProto.clone();
     mesh.position.set(x, 0.6, z);
     this.scene.add(mesh);
-    this.hearts.push({ mesh, x, z, t: 0 });
+    this.hearts.push({ id: this.nextId++, mesh, x, z, t: 0 });
   }
 
   private updateHearts(dt: number) {
@@ -1124,9 +1269,11 @@ export class Game {
     p.hp -= dmg;
     p.invuln = 0.55;
     p.hurtFlash = 1;
-    this.shake = Math.max(this.shake, 0.3);
-    p.pos.x += dx * 0.35;
-    p.pos.z += dz * 0.35;
+    this.addShake(0.3);
+    if (!p.net) {
+      p.pos.x += dx * 0.35;
+      p.pos.z += dz * 0.35;
+    }
     this.sfx.hurt();
     this.fx.sparks(p.pos.x, 1, p.pos.z, 0xff3040, 8, 3);
     if (p.hp > 0) return;
@@ -1182,6 +1329,353 @@ export class Game {
     this.camera.lookAt(t.x, t.y + 0.5, t.z);
     this.sun.position.set(t.x + 5, 18, t.z + 9);
     this.sun.target.position.copy(t);
+  }
+
+  // ---------------- online play ----------------
+
+  /** Host: copy every effect and sound into the event list so guests can replay them. */
+  private wrapForHost() {
+    const fx = this.fx as unknown as Record<string, (...a: any[]) => void>;
+    for (const k of FX_METHODS) {
+      const raw = fx[k].bind(this.fx);
+      this.rawFx[k] = raw;
+      fx[k] = (...a: any[]) => {
+        this.record(['f', k, ...a.map((v) => (v instanceof THREE.Vector3 ? [r2(v.x), r2(v.y), r2(v.z)] : typeof v === 'number' ? r2(v) : v))]);
+        raw(...a);
+      };
+    }
+    const sfx = this.sfx as unknown as Record<string, (...a: any[]) => void>;
+    for (const k of SFX_METHODS) {
+      const raw = sfx[k].bind(this.sfx);
+      this.rawSfx[k] = raw;
+      sfx[k] = (...a: any[]) => {
+        this.record(['s', k, ...a]);
+        raw(...a);
+      };
+    }
+  }
+
+  private record(ev: unknown[]) {
+    if (this.mode === 'host' && !this.quiet && this.state !== 'title') this.events.push(ev);
+  }
+
+  /** Host: effects and sounds since the last call. */
+  takeEvents() {
+    const ev = this.events;
+    this.events = [];
+    return ev;
+  }
+
+  /** Guest: replay the host's effects and sounds. */
+  applyEvents(list: unknown[][]) {
+    for (const ev of list) {
+      const [type, name, ...args] = ev as [string, ...any[]];
+      if (type === 'f') {
+        if (name === 'bolt') {
+          args[0] = new THREE.Vector3(...(args[0] as [number, number, number]));
+          args[1] = new THREE.Vector3(...(args[1] as [number, number, number]));
+        }
+        this.rawFx[name]?.(...args);
+      } else if (type === 's') {
+        this.rawSfx[name]?.(...args);
+      } else if (type === 'k') {
+        this.shake = Math.max(this.shake, name as number);
+      } else if (type === 'l') {
+        this.boltLight.position.set(name as number, 2.5, args[0] as number);
+        this.boltLight.intensity = 40;
+      }
+    }
+  }
+
+  /** Host: the state of the world for guests. */
+  snapshot(n: number): Snapshot {
+    return {
+      t: 's', n,
+      st: STATES.indexOf(this.state), sc: this.score, w: this.wave, k: this.kills, left: this.remaining,
+      p: this.players.map((p) => [
+        r2(p.pos.x), r2(p.pos.z), r2(p.facing), r2(p.hp), Math.round(p.heat), +p.overheated, +p.alive, +p.firing,
+        r2(p.aimX), r2(p.aimZ), r2(p.boltCd), +(p.dashT > 0 || p.dashing), p.tp,
+      ]),
+      e: this.enemies.map((e) => [
+        e.id, KIND_LIST.indexOf(e.kind), r2(e.pos.x), r2(e.pos.z), r2(e.facing), r2(e.rise),
+        ESTATES.indexOf(e.state) + (e.stateT > 0 ? 10 : 0), r2(e.flash), +(e.stun > 0), r2(e.rig.body.position.y),
+      ]),
+      a: this.arrows.map((a) => [a.id, r2(a.x), r2(a.z), r2(a.dx), r2(a.dz)]),
+      h: this.hearts.map((h) => [h.id, r2(h.x), r2(h.z)]),
+      q: this.pending.map((q) => [r2(q.x), r2(q.z)]),
+    };
+  }
+
+  /** Guest: take in a snapshot from the host. */
+  applySnapshot(s: Snapshot) {
+    if (s.n <= this.lastSnap || this.state === 'title') return;
+    const first = this.lastSnap < 0;
+    this.lastSnap = s.n;
+    this.state = STATES[s.st] ?? 'play';
+    this.score = s.sc;
+    this.wave = s.w;
+    this.kills = s.k;
+    this.guestLeft = s.left;
+    s.p.forEach((d, i) => {
+      const p = this.players[i];
+      if (!p) return;
+      const [x, z, f, hp, heat, ov, alive, fire, ax, az, boltCd, dashing, tp] = d;
+      if (hp < p.hp - 0.5) p.hurtFlash = 1;
+      p.hp = hp;
+      p.heat = heat;
+      p.overheated = !!ov;
+      if (!!alive !== p.alive) {
+        p.alive = !!alive;
+        p.rig.root.visible = p.alive;
+        p.light.intensity = p.alive ? 6 : 0;
+        if (!p.alive) p.hideBeam();
+      }
+      p.nx = x;
+      p.nz = z;
+      p.nf = f;
+      p.dashing = !!dashing;
+      if (i === this.me) {
+        if (tp !== p.tp || first) {
+          p.tp = tp;
+          p.pos.set(x, 0, z);
+        }
+        p.boltCd = boltCd;
+      } else {
+        if (first || tp !== p.tp) p.pos.set(x, 0, z);
+        p.tp = tp;
+        p.firing = !!fire && p.alive;
+        p.aimX = ax;
+        p.aimZ = az;
+        p.boltCd = boltCd;
+      }
+    });
+
+    const seen = new Set<number>();
+    const byId = new Map(this.enemies.map((e) => [e.id, e]));
+    for (const d of s.e) {
+      const [id, kind, x, z, f, rise, st, flash, stun, by] = d;
+      seen.add(id);
+      let e = byId.get(id);
+      if (!e) {
+        e = this.puppet(id, KIND_LIST[kind], x, z, f);
+        this.enemies.push(e);
+      }
+      e.nx = x;
+      e.nz = z;
+      e.nf = f;
+      e.rise = rise;
+      e.state = ESTATES[st % 10];
+      e.stateT = st >= 10 ? 0.1 : 0;
+      if (flash > e.flash) e.flash = flash;
+      e.stun = stun ? 0.2 : 0;
+      e.by = by;
+    }
+    this.enemies = this.enemies.filter((e) => {
+      if (seen.has(e.id)) return true;
+      this.removeEnemy(e);
+      return false;
+    });
+
+    const arrows = new Map(this.arrows.map((a) => [a.id, a]));
+    const aSeen = new Set<number>();
+    for (const [id, x, z, dx, dz] of s.a) {
+      aSeen.add(id);
+      let a = arrows.get(id);
+      if (!a) {
+        const mesh = this.arrowProto.clone();
+        mesh.position.set(x, 1.05, z);
+        mesh.lookAt(x + dx, 1.05, z + dz);
+        this.scene.add(mesh);
+        a = { id, mesh, x, z, dx, dz, life: 3, dmg: 0 };
+        this.arrows.push(a);
+      }
+      a.x = x;
+      a.z = z;
+    }
+    this.arrows = this.arrows.filter((a) => {
+      if (aSeen.has(a.id)) return true;
+      this.scene.remove(a.mesh);
+      return false;
+    });
+
+    const hearts = new Map(this.hearts.map((h) => [h.id, h]));
+    const hSeen = new Set<number>();
+    for (const [id, x, z] of s.h) {
+      hSeen.add(id);
+      let h = hearts.get(id);
+      if (!h) {
+        const mesh = this.heartProto.clone();
+        this.scene.add(mesh);
+        h = { id, mesh, x, z, t: 0 };
+        this.hearts.push(h);
+      }
+      h.x = x;
+      h.z = z;
+    }
+    this.hearts = this.hearts.filter((h) => {
+      if (hSeen.has(h.id)) return true;
+      this.scene.remove(h.mesh);
+      return false;
+    });
+
+    this.pending = s.q.map(([x, z]) => ({ kind: 'zombie', x, z, t: 1 }));
+  }
+
+  private guestLeft = 0;
+
+  private puppet(id: number, kind: Kind, x: number, z: number, f: number): Enemy {
+    const def = KINDS[kind];
+    const rig = kind === 'spider' ? spiderRig() : kind === 'skeleton' ? skeletonRig() : zombieRig(kind === 'brute');
+    const e: Enemy = {
+      id, nx: x, nz: z, nf: f, by: 0, kind, rig, pos: rig.root.position, kx: 0, kz: 0,
+      hp: 1, maxHp: 1, r: def.r, speed: def.speed, dmg: 0, score: 0, cd: 0, stun: 0, flash: 0, rise: 0,
+      t: Math.random() * 10, facing: f, state: 'walk', stateT: 0, lx: 0, lz: 0, hitDone: false, wobble: Math.random() * 10,
+    };
+    e.pos.set(x, 0, z);
+    rig.root.rotation.y = f;
+    this.scene.add(rig.root);
+    return e;
+  }
+
+  /** Guest: begin a run the host started. */
+  startGuest(players: number, me: number, seed: number) {
+    this.mode = 'guest';
+    this.me = me;
+    const ctls: (Controller | null)[] = [];
+    for (let i = 0; i < players; i++) ctls.push(i === me ? this.guestCtl : null);
+    this.start(ctls, seed);
+  }
+
+  /** The controller a guest plays with (set by main). */
+  guestCtl: Controller | null = null;
+
+  /** Guest: what to tell the host about this device's hero. */
+  netInput(): NetIn | null {
+    const p = this.players[this.me];
+    if (!p || this.mode !== 'guest' || this.state === 'title') return null;
+    const n: NetIn = {
+      x: r2(p.pos.x), z: r2(p.pos.z), f: r2(p.facing), ax: r2(p.aimX), az: r2(p.aimZ),
+      px: p.aimPoint ? r2(p.aimPoint.x) : null, pz: p.aimPoint ? r2(p.aimPoint.z) : null,
+      fire: p.firing, ml: r2(this.guestMove), dashing: p.dashT > 0, tp: p.tp, bolt: this.wantBolt, dash: this.wantDash,
+    };
+    this.wantBolt = this.wantDash = false;
+    return n;
+  }
+
+  private guestMove = 0;
+
+  private guestUpdate(dt: number) {
+    const k = 1 - Math.pow(0.0001, dt);
+    const playing = this.state === 'play';
+    const { fx, fz, rx, rz } = this.camVectors();
+    const me = this.players[this.me];
+    let anyFiring = false, heat = 0;
+
+    for (const p of this.players) {
+      if (p === me) {
+        if (playing && p.alive) {
+          const bx = p.pos.x, bz = p.pos.z;
+          this.updatePlayer(p, dt, fx, fz, rx, rz);
+          this.guestMove = Math.min(1.6, Math.hypot(p.pos.x - bx, p.pos.z - bz) / Math.max(dt, 1e-3) / this.stats.speed);
+        } else {
+          p.firing = false;
+          p.dashT = 0;
+          this.animatePlayer(p, dt, 0, false);
+        }
+        continue;
+      }
+      // Everyone else glides toward where the host last saw them.
+      const bx = p.pos.x, bz = p.pos.z;
+      p.pos.x += (p.nx - p.pos.x) * k;
+      p.pos.z += (p.nz - p.pos.z) * k;
+      p.facing = turn(p.facing, p.nf, k);
+      const sp = Math.hypot(p.pos.x - bx, p.pos.z - bz) / Math.max(dt, 1e-3) / this.stats.speed;
+      if (p.dashing && p.alive) this.fx.glows.spawn(p.pos.x, 0.6 + Math.random() * 0.8, p.pos.z, 0, 0, 0, 0.3, 0.18, p.color);
+      this.animatePlayer(p, dt, Math.min(1.6, sp), p.firing && playing);
+    }
+    // Keep this device's hero near the group, like the host does for local players.
+    this.updateCenter();
+    if (me?.alive && this.living.length > 1) {
+      const dx = me.pos.x - this.center.x, dz = me.pos.z - this.center.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 9) {
+        me.pos.x = this.center.x + (dx / d) * 9;
+        me.pos.z = this.center.z + (dz / d) * 9;
+        this.dungeon.collide(me.pos, PLAYER_R);
+      }
+    }
+    for (const p of this.players) {
+      if (!p.alive || !playing) {
+        p.hideBeam();
+        continue;
+      }
+      this.drawBeam(p, dt, false);
+      if (p.firing) { anyFiring = true; heat = Math.max(heat, p.heat); }
+    }
+    this.sfx.laser(anyFiring, heat);
+
+    for (const e of this.enemies) {
+      e.t += dt;
+      const rig = e.rig;
+      if (e.flash > 0) {
+        e.flash = Math.max(0, e.flash - dt * 8);
+        rig.mat.emissive.setRGB(e.flash, e.flash * (e.stun > 0 ? 1 : 0.8), e.flash * (e.stun > 0 ? 1.2 : 0.8));
+      }
+      const bx = e.pos.x, bz = e.pos.z;
+      e.pos.x += (e.nx - e.pos.x) * k;
+      e.pos.z += (e.nz - e.pos.z) * k;
+      if (e.rise > 0) {
+        e.pos.y = -1.6 * Math.max(0, e.rise / RISE_T) ** 2 * (e.kind === 'spider' ? 0.7 : 1);
+        if (Math.random() < dt * 20) this.fx.chunks.spawn(e.pos.x, 0.05, e.pos.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, 0.6, 0.08, 0x4d4d55);
+        continue;
+      }
+      e.pos.y = 0;
+      e.facing = turn(e.facing, e.nf, k);
+      rig.root.rotation.y = e.facing;
+      if (e.stun > 0) {
+        rig.root.rotation.z = Math.sin(e.t * 50) * 0.06;
+        if (Math.random() < dt * 8) this.fx.sparks(e.pos.x, 0.9, e.pos.z, 0x9ad8ff, 1, 2);
+      } else rig.root.rotation.z = 0;
+      const sp = Math.hypot(e.pos.x - bx, e.pos.z - bz) / Math.max(dt, 1e-3);
+      this.animateEnemy(e, dt, e.stun > 0 ? 0 : sp);
+      if (e.kind === 'spider') rig.body.position.y = e.by;
+    }
+    for (const a of this.arrows) {
+      a.mesh.position.x += (a.x - a.mesh.position.x) * k;
+      a.mesh.position.z += (a.z - a.mesh.position.z) * k;
+    }
+    for (const h of this.hearts) {
+      h.t += dt;
+      h.mesh.position.set(h.x, 0.6 + Math.sin(h.t * 3) * 0.12, h.z);
+      h.mesh.rotation.y = h.t * 2;
+    }
+    for (const q of this.pending) {
+      if (Math.random() < dt * 25) this.fx.glows.spawn(q.x + (Math.random() - 0.5), 0.1, q.z + (Math.random() - 0.5), 0, 1.5, 0, 0.6, 0.1, 0xa070ff);
+    }
+    this.fx.update(dt);
+    for (const p of this.players) {
+      p.invuln -= dt;
+      p.hurtFlash = Math.max(0, p.hurtFlash - dt * 2.5);
+    }
+    this.boltLight.intensity = Math.max(0, this.boltLight.intensity - dt * 120);
+  }
+
+  /** Guest: match the host's upgrades. */
+  setPicked(ids: string[]) {
+    this.stats = baseStats();
+    this.picked = [];
+    for (const id of ids) {
+      const u = UPGRADES.find((x) => x.id === id);
+      if (u) { u.apply(this); this.picked.push(id); }
+    }
+  }
+
+  /** Leave online play and go back to a plain local game. */
+  goLocal() {
+    this.mode = 'local';
+    this.me = 0;
+    this.events = [];
+    this.lastSnap = -1;
   }
 
   togglePause() {

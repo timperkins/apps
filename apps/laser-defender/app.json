@@ -2,5 +2,13 @@
   "name": "laser-defender",
   "type": "hosting",
   "domain": "laser-defender.trom.dev",
-  "hostingSite": "trom-laser-defender"
+  "hostingSite": "trom-laser-defender",
+  "firestore": {
+    "prod": "laser-defender",
+    "preview": "laser-defender-preview"
+  },
+  "ttlCollections": [
+    "rooms",
+    "rtc"
+  ]
 }

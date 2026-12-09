@@ -45,6 +45,26 @@
       <div id="lobby"></div>
       <p class="hint" id="lobbyHint"></p>
       <button class="primary" id="playBtn">Play</button>
+      <div class="online" id="online">
+        <div class="row" id="onlineIdle">
+          <button class="ghost" id="hostBtn">Host online game</button>
+          <button class="ghost" id="joinOpenBtn">Join with code</button>
+        </div>
+        <form class="row" id="joinForm" hidden>
+          <input id="joinCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code" />
+          <button class="ghost" id="joinBtn" type="submit">Join</button>
+          <button class="ghost" id="joinCancel" type="button">Cancel</button>
+        </form>
+        <div class="room" id="roomBox" hidden>
+          <p class="code">Room <b id="roomCode">----</b></p>
+          <p class="hint" id="roomHint"></p>
+          <div class="row">
+            <button class="ghost" id="copyBtn" type="button">Copy invite link</button>
+            <button class="ghost" id="leaveRoomBtn" type="button">Leave</button>
+          </div>
+        </div>
+        <p class="hint err" id="onlineErr"></p>
+      </div>
       <p class="best" id="bestText"></p>
       <div class="controls">
         <div class="desk">
@@ -78,6 +98,8 @@
       <p class="lead" id="finalStats"></p>
       <p class="best" id="finalBest"></p>
       <button class="primary" id="againBtn">Play again</button>
+      <p class="hint" id="waitHost" hidden>Waiting for the host to start the next run.</p>
+      <button class="ghost" id="overQuitBtn">Back to title</button>
     </section>
 
     <script type="module" src="/src/main.ts"></script>

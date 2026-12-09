@@ -2,7 +2,7 @@
 
 A voxel dungeon survival game. You hold the dungeon with a laser and chain lightning while zombies, spiders and skeleton archers rise out of the floor in waves. Every fifth wave brings a brute. Between waves you pick one of three upgrades.
 
-Live at https://laser-defender.trom.dev. Static site on Firebase Hosting, no database. Best score is kept in `localStorage`.
+Live at https://laser-defender.trom.dev. Static site on Firebase Hosting. Best score is kept in `localStorage`. Online play uses the `laser-defender` Firestore database (previews use `laser-defender-preview`) only to match players up.
 
 ## Co-op (up to 4 players, one screen)
 
@@ -13,6 +13,12 @@ Player 1 is the keyboard + mouse (or touch) player. On the title screen more pla
 - Press A, Enter or Space again (or click Play) to start.
 
 The camera follows the middle of the group and pulls back as it spreads, and nobody can walk off screen. Enemies go for the nearest player. Waves get bigger and tougher with more players. Upgrades apply to the whole team; anyone can pick (mouse, 1/2/3, or left/right + A on a gamepad). A player who falls comes back at the start of the next wave; the run ends when everyone is down.
+
+## Online co-op (each player on their own device)
+
+On the title screen, tap **Host online game** to get a 4-letter room code and an invite link. Other players open the game on their phone or computer and tap **Join with code** (or open the link). Up to 4 players in total, mixing online players with local keyboard and gamepad players on the host. The host starts the run and owns pause and quit; anyone can pick the upgrade.
+
+How it works: the host's browser runs the whole game. Each guest connects straight to the host over WebRTC (`src/net/rtc.ts`); Firestore only carries the connection offers (`src/net/rooms.ts`, rules in `firestore.rules`, documents expire through a TTL on `expiresAt`). A guest moves its own hero locally so moving feels instant and sends its position, aim and presses about 30 times a second. The host sends back a snapshot of every player, enemy, arrow and heart 20 times a second, plus every effect and sound as it happens (`snapshot`, `applySnapshot` and `applyEvents` in `src/game.ts`). Guests draw lasers themselves. There is no TURN relay, so two devices on very strict networks (some mobile carriers and office Wi-Fi) may fail to connect; the same Wi-Fi always works.
 
 ## Controls
 

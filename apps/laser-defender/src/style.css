@@ -142,3 +142,28 @@ body.touch .card .num { display: none; }
 @media (max-width: 600px) {
   #lobby { grid-template-columns: repeat(2, minmax(0, 150px)); }
 }
+
+/* ---------- Online ---------- */
+.online { display: grid; gap: 8px; justify-items: center; }
+.online .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+.online button.ghost { font-size: 12px; padding: 8px 18px; }
+.online input { font: inherit; font-size: 22px; font-weight: 800; letter-spacing: 0.3em; width: 6.5em; text-align: center; text-transform: uppercase; padding: 6px 4px 6px 10px; color: var(--ink); background: rgba(0, 0, 0, 0.5); border: 2px solid var(--line); }
+.online input:focus { outline: none; border-color: var(--cyan); }
+.room { display: grid; gap: 6px; justify-items: center; }
+.room .code { margin: 0; font-size: 14px; color: var(--muted); letter-spacing: 0.1em; }
+.room .code b { font-size: 30px; color: var(--cyan); letter-spacing: 0.25em; margin-left: 6px; }
+.hint.err { color: var(--red); min-height: 0; }
+.hint.err:empty { display: none; }
+.slot.you { box-shadow: 0 0 0 2px var(--pc), 0 0 14px var(--pc); }
+body.guest #playBtn, body.guest #againBtn, body.guest .best { display: none; }
+body.guest #waitHost { display: block; }
+@media (max-height: 500px) {
+  .room .code b { font-size: 22px; }
+  .online input { font-size: 18px; }
+}
+#title { overflow-y: auto; justify-content: safe center; }
+@media (max-height: 500px) {
+  body.online #title .lead, body.online #title .controls { display: none; }
+  body.online #title h1 { font-size: 40px; }
+  .room .hint { max-width: 520px; }
+}
