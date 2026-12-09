@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// Rules for the "laser-defender" databases. Every device signs in anonymously.
+// Firestore only matches players up: the host's browser runs the game and talks to each guest
+// over WebRTC, so a room holds nothing but the host's uid and the connection offers.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isHost(code) {
+      return signedIn() && get(/databases/$(database)/documents/rooms/$(code)).data.hostUid == request.auth.uid;
+    }
+
+    match /rooms/{code} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && code.matches('^[BCDFGHJKLMNPQRSTVWXZ]{4}$')
+        && request.resource.data.hostUid == request.auth.uid;
+
+      allow update: if isHost(code)
+        && request.resource.data.hostUid == resource.data.hostUid;
+
+      allow delete: if isHost(code);
+
+      // WebRTC offer from the guest, answer from the host.
+      match /rtc/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isHost(code));
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/rooms/$(code))
+          && !('answer' in request.resource.data);
+        allow update: if signedIn() && (
+          (request.auth.uid == uid && !('answer' in request.resource.data))
+          || (isHost(code) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer']))
+        );
+        allow delete: if signedIn() && (request.auth.uid == uid || isHost(code));
+      }
+    }
+  }
+}
