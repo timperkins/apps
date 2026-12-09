@@ -80,7 +80,7 @@ function renderLobby() {
         el.appendChild(x);
       }
     } else {
-      el.innerHTML = `<b>P${i + 1}</b><span>Press A or Enter to join</span>`;
+      el.innerHTML = `<b>P${i + 1}</b><span>${hostSession && input.touch ? 'Open' : 'Press A or Enter to join'}</span>`;
     }
     box.appendChild(el);
   }
@@ -416,6 +416,7 @@ const onlineEl = {
 const loadOnline = () => import('./online');
 
 function onlineView(view: 'idle' | 'form' | 'room', err = '') {
+  document.body.classList.toggle('online', view === 'room');
   onlineEl.idle.hidden = view !== 'idle';
   onlineEl.form.hidden = view !== 'form';
   onlineEl.room.hidden = view !== 'room';

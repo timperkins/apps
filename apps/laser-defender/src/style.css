@@ -161,3 +161,9 @@ body.guest #waitHost { display: block; }
   .room .code b { font-size: 22px; }
   .online input { font-size: 18px; }
 }
+#title { overflow-y: auto; justify-content: safe center; }
+@media (max-height: 500px) {
+  body.online #title .lead, body.online #title .controls { display: none; }
+  body.online #title h1 { font-size: 40px; }
+  .room .hint { max-width: 520px; }
+}
