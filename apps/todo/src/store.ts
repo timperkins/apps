@@ -56,6 +56,7 @@ export function useBoard(): Board {
               text: data.text ?? '',
               order: data.order ?? 0,
               done: !!data.done,
+              skipped: !!data.done && !!data.skipped,
               completedAt: data.done && completedAt ? completedAt.toMillis() : null,
             };
           }),
@@ -116,15 +117,21 @@ export function addItem(sectionId: string, text: string, sectionItems: Item[]): 
   report(batch.commit());
 }
 
-export function setItemDone(id: string, done: boolean): void {
-  report(
-    updateDoc(
-      doc(itemsCol, id),
-      done
-        ? { done: true, completedAt: serverTimestamp(), completedBy: me() }
-        : { done: false, completedAt: null, completedBy: deleteField() },
-    ),
-  );
+export type ItemState = 'open' | 'done' | 'skipped';
+
+/**
+ * Open, checked off, or crossed off with a red X. A red X counts as completed (it moves off the
+ * board at midnight like a checked item) and keeps the time it was first checked.
+ */
+export function setItemState(item: Item, state: ItemState): void {
+  const ref = doc(itemsCol, item.id);
+  if (state === 'open') {
+    report(updateDoc(ref, { done: false, skipped: deleteField(), completedAt: null, completedBy: deleteField() }));
+  } else if (item.done) {
+    report(updateDoc(ref, { skipped: state === 'skipped' }));
+  } else {
+    report(updateDoc(ref, { done: true, skipped: state === 'skipped', completedAt: serverTimestamp(), completedBy: me() }));
+  }
 }
 
 export function editItem(id: string, text: string): void {

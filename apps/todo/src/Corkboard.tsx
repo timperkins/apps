@@ -6,6 +6,7 @@ import { logOut } from './firebase';
 import { nextMoveOff, partitionItems, type Item, type Section } from './model';
 import { runSeeds } from './seed';
 import * as store from './store';
+import type { ItemState } from './store';
 
 const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
 const api = DEMO ? demoApi : store;
@@ -15,7 +16,7 @@ const LONG_PRESS_MS = 300;
 const FLIP_MS = 1440;
 
 interface Actions {
-  setDone(item: Item, done: boolean): void;
+  setState(item: Item, state: ItemState): void;
   addItem(section: Section, text: string): void;
   editItem(item: Item, text: string): void;
   deleteItem(item: Item): void;
@@ -151,11 +152,18 @@ function fit(el: HTMLTextAreaElement | null) {
   el.style.height = `${Math.max(CARD.lineH, el.scrollHeight)}px`;
 }
 
-/** A pencil check in the margin. */
-function Check({ animate }: { animate: boolean }) {
+/** A pencil check in the margin, or a red X for an item crossed off without being done. */
+function Check({ animate, skipped = false }: { animate: boolean; skipped?: boolean }) {
   return (
-    <svg className={`check${animate ? ' drawing' : ''}`} viewBox="0 0 54 40" aria-hidden="true">
-      <path d="M15 21 L22 30 L26 32 L41 10 L47 5" pathLength={1} />
+    <svg className={`check${skipped ? ' x' : ''}${animate ? ' drawing' : ''}`} viewBox="0 0 54 40" aria-hidden="true">
+      {skipped ? (
+        <>
+          <path d="M18 10 L23 17 L36 32" pathLength={1} />
+          <path className="second" d="M38 9 L30 18 L17 31" pathLength={1} />
+        </>
+      ) : (
+        <path d="M15 21 L22 30 L26 32 L41 10 L47 5" pathLength={1} />
+      )}
     </svg>
   );
 }
@@ -200,9 +208,15 @@ function ItemRow({
   };
 
   return (
-    <li data-id={item.id} className={`row${item.done ? ' done' : ''}${lifted ? ' lifted' : ''}`} style={style}>
-      <button type="button" className="margin" aria-label={item.done ? 'Mark not done' : 'Mark done'} onClick={onCheck} onPointerDown={onPressStart}>
-        {item.done && <Check animate={justChecked} />}
+    <li data-id={item.id} className={`row${item.done ? ' done' : ''}${item.skipped ? ' skipped' : ''}${lifted ? ' lifted' : ''}`} style={style}>
+      <button
+        type="button"
+        className="margin"
+        aria-label={item.skipped ? 'Put back on the list' : item.done ? 'Cross off as not done' : 'Mark done'}
+        onClick={onCheck}
+        onPointerDown={onPressStart}
+      >
+        {item.done && <Check key={item.skipped ? 'x' : 'check'} animate={justChecked} skipped={item.skipped} />}
       </button>
       <textarea
         ref={ref}
@@ -421,8 +435,10 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
                 onPressStart={startPress(i)}
                 onCheck={() => {
                   if (press.current?.fired) return;
-                  setChecked(item.done ? null : item.id);
-                  actions.setDone(item, !item.done);
+                  // Tap to check off, again for a red X (not done, but off the list), again to reset.
+                  const next: ItemState = item.skipped ? 'open' : item.done ? 'skipped' : 'done';
+                  setChecked(next === 'open' ? null : item.id);
+                  actions.setState(item, next);
                 }}
               />
             ))}
@@ -434,10 +450,10 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
           <ul>
             {completed.length === 0 && <li className="row empty">Nothing archived yet</li>}
             {completed.map((item) => (
-              <li key={item.id} className="row done">
-                <button type="button" className="restore" onClick={() => actions.setDone(item, false)}>
+              <li key={item.id} className={`row done${item.skipped ? ' skipped' : ''}`}>
+                <button type="button" className="restore" onClick={() => actions.setState(item, 'open')}>
                   <span className="margin">
-                    <Check animate={false} />
+                    <Check animate={false} skipped={item.skipped} />
                   </span>
                   <span className="line">{item.text}</span>
                 </button>
@@ -514,7 +530,7 @@ export function Corkboard({ date }: { date: Date }) {
   const actions = useMemo<Actions>(() => {
     const itemsOf = (sectionId: string) => latest.current.items.filter((i) => i.sectionId === sectionId);
     return {
-      setDone: (item, done) => api.setItemDone(item.id, done),
+      setState: (item, state) => api.setItemState(item, state),
       addItem: (section, text) => api.addItem(section.id, text, itemsOf(section.id)),
       editItem: (item, text) => api.editItem(item.id, text),
       deleteItem: (item) => api.deleteItem(item.id),

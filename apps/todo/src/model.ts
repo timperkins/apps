@@ -11,6 +11,8 @@ export interface Item {
   text: string;
   order: number;
   done: boolean;
+  /** Crossed off with a red X: not done, but taken off the active list like a completed item. */
+  skipped: boolean;
   /** Milliseconds since epoch, or null while the item is open. */
   completedAt: number | null;
 }

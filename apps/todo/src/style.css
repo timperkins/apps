@@ -682,6 +682,10 @@ body.corkboard::before {
   text-decoration-thickness: 2px;
 }
 
+.row.skipped .line {
+  text-decoration-color: rgb(200 38 38 / 0.85);
+}
+
 .row.empty {
   padding-left: 64px;
   font: 500 27px/40px "Caveat", cursive;
@@ -717,6 +721,14 @@ body.corkboard::before {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: draw-check 380ms ease-out forwards;
+}
+
+.check.x {
+  stroke: rgb(200 38 38 / 0.9);
+}
+
+.check.x.drawing .second {
+  animation-delay: 200ms;
 }
 
 @keyframes draw-check {

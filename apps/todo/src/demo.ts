@@ -17,8 +17,8 @@ let items: Item[] = [
   ['s2', 'Another helmet'],
   ['s3', 'Fireplace mantel'],
   ['s3', 'Get septic looked at'],
-].map(([sectionId, text], i) => ({ id: `i${i}`, sectionId, text, order: i, done: i === 1, completedAt: i === 1 ? Date.now() : null }));
-items.push({ id: 'old', sectionId: 's1', text: 'Call Gabe', order: 99, done: true, completedAt: Date.now() - 3 * 86400000 });
+].map(([sectionId, text], i) => ({ id: `i${i}`, sectionId, text, order: i, done: i === 1, skipped: false, completedAt: i === 1 ? Date.now() : null }));
+items.push({ id: 'old', sectionId: 's1', text: 'Call Gabe', order: 99, done: true, skipped: false, completedAt: Date.now() - 3 * 86400000 });
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -50,11 +50,15 @@ export const demoApi = {
   },
   addItem(sectionId: string, text: string) {
     const max = items.filter((i) => i.sectionId === sectionId).reduce((m, i) => Math.max(m, i.order), 0);
-    items = [...items, { id: `i${n++}`, sectionId, text, order: max + 1, done: false, completedAt: null }];
+    items = [...items, { id: `i${n++}`, sectionId, text, order: max + 1, done: false, skipped: false, completedAt: null }];
     emit();
   },
-  setItemDone(id: string, done: boolean) {
-    items = items.map((i) => (i.id === id ? { ...i, done, completedAt: done ? Date.now() : null } : i));
+  setItemState(item: Item, state: 'open' | 'done' | 'skipped') {
+    items = items.map((i) =>
+      i.id === item.id
+        ? { ...i, done: state !== 'open', skipped: state === 'skipped', completedAt: state === 'open' ? null : (i.completedAt ?? Date.now()) }
+        : i,
+    );
     emit();
   },
   editItem(id: string, text: string) {
