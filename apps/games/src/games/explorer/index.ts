@@ -15,6 +15,7 @@ import { ambience, isMuted, setMuted, sfx, stopAudio, unlockAudio } from './audi
 import { CAVE_SIZE, dist2, wd, wrap, type VillageBuilding } from './world';
 import { every } from '../coop/ui';
 import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession, type Session } from './net';
+import { gameStarted } from '../../lab';
 
 const SAVE_KEY = 'explorer-save-v1';
 const NAME_KEY = 'explorer-name';
@@ -494,6 +495,7 @@ const game: GameModule = {
       return false;
     }
     function startPlaying() {
+      gameStarted();
       titleEl.hidden = true;
       hud.hidden = false;
       playing = true;

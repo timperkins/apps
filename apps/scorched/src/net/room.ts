@@ -20,6 +20,7 @@ import {
   type LobbyPlayer,
 } from './protocol';
 import type { HostTransport, Link } from './transport';
+import { gameFinished, gameStarted } from '../lab';
 
 /** How often each phone gets a battle status update, in seconds. */
 const STATUS_INTERVAL = 0.1;
@@ -219,6 +220,7 @@ export class Room {
 
   enterBattle(): void {
     this.phase = 'battle';
+    gameStarted();
     this.statusTimer = 0;
     for (const s of this.seats) this.sendPhase(s);
     this.sendStatus();
@@ -227,6 +229,7 @@ export class Room {
 
   enterResults(summary: RoundSummary): void {
     this.phase = 'results';
+    gameFinished();
     this.lastSummary = summary;
     for (const s of this.seats) this.sendPhase(s);
     this.onChange();

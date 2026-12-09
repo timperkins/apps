@@ -3,6 +3,7 @@
 // the host keeps the scoreboard and calls the winner.
 import { play } from './audio';
 import { esc, fmt, type Match } from './match';
+import { gameFinished } from '../../lab';
 
 type Rarity = 0 | 1 | 2 | 3 | 4;
 const RARITY = [
@@ -243,6 +244,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     ended = true;
     const mine = m.slot === match.me;
     play(mine ? 'win' : 'lose');
+    gameFinished(mine ? 'win' : 'loss');
     opening = null; detail = -1;
     modal.hidden = false;
     modal.innerHTML = `<div class="fx-card win"><span class="fx-em big">🏆</span><h2>${mine ? 'You won!' : `${esc(m.name)} won!`}</h2>

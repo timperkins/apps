@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { gameFinished, gameStarted } from '../../lab';
 
 // The scene is drawn in world units: the canvas is always 400 units tall.
 const H = 400;
@@ -480,6 +481,7 @@ const game: GameModule = {
       updateHud();
       setSay('Help!', 1.2);
       newChallenge();
+      gameStarted();
     }
 
     function timeUp() {
@@ -499,6 +501,7 @@ const game: GameModule = {
       phase = 'over';
       recordStat('lava-leap', 'Games played');
       recordBest('lava-leap', 'Most rocks', score);
+      gameFinished(undefined, score);
       panel.hidden = true;
       const msg = pick([
         'The stick man fell in the lava!',

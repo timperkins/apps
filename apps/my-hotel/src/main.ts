@@ -8,6 +8,7 @@ import { players, setTwoPlayer, tick, type Hotel, type HotelEvent, type MapId } 
 import { Hud } from './ui/hud';
 import type { InviteCard } from './ui/invite';
 import { showStart } from './ui/start';
+import { gameStarted } from './lab';
 
 const STEP = 1 / 60;
 const STILL = { x: 0, z: 0 };
@@ -43,6 +44,7 @@ function makeScreen(first: Hotel) {
 }
 
 function play(map: MapId, twoPlayer: boolean) {
+  gameStarted();
   const hotel: Hotel = loadHotel(map);
   setTwoPlayer(hotel, twoPlayer);
   const screen = makeScreen(hotel);

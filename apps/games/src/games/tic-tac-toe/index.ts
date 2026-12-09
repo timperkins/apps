@@ -4,6 +4,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { botMove, isFull, other, winner, type Board, type Level, type Mark } from './game';
 import { getStats, recordResult } from '../../stats';
+import { gameFinished, gameStarted } from '../../lab';
 
 type Mode = { kind: 'bot'; level: Level } | { kind: 'friend' };
 
@@ -69,6 +70,7 @@ const game: GameModule = {
       last = -1;
       turn = starter;
       over = false;
+      gameStarted();
       draw();
       maybeBot();
     }
@@ -117,6 +119,8 @@ const game: GameModule = {
             mode: `bot-${mode.level}`,
             outcome: !w ? 'draw' : w.mark === you ? 'win' : 'loss',
           });
+        } else {
+          gameFinished(); // two players on one device: no side is this player's (a bot game's result is a finish too)
         }
         draw(w?.line);
         return;

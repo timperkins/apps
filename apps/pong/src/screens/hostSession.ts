@@ -3,6 +3,7 @@ import { inputToPaddle, newGame, step, type GameState, type Side } from '../game
 import type { ControllerMessage, DisplayMessage } from '../net/protocol';
 import { updateRoom, watchPlayers, type Phase } from '../net/rooms';
 import { DisplayHub } from '../net/rtc';
+import { gameFinished, gameStarted } from '../lab';
 
 const COUNTDOWN_S = 3;
 
@@ -152,6 +153,8 @@ export class HostSession {
 
   private setPhase(phase: HostView['phase']): void {
     this.phase = phase;
+    if (phase === 'playing') gameStarted();
+    else if (phase === 'over') gameFinished();
     if (phase !== 'countdown') void updateRoom(this.code, { phase }).catch(() => {});
     this.broadcast();
     this.emit();

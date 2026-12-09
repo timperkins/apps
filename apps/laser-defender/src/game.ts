@@ -4,6 +4,7 @@ import { Dungeon, makeRng } from './dungeon';
 import { Fx } from './fx';
 import { Controller, Input } from './input';
 import { Rig, arrowMesh, heartMesh, playerRig, skeletonRig, spiderRig, zombieRig } from './models';
+import { gameStarted } from './lab';
 
 export type Kind = 'zombie' | 'spider' | 'skeleton' | 'brute';
 
@@ -371,6 +372,7 @@ export class Game {
   // ---------------- run lifecycle ----------------
 
   start(ctls?: (Controller | null)[], seed?: number) {
+    gameStarted();
     if (ctls) this.setPlayers(ctls);
     for (const e of this.enemies) this.removeEnemy(e);
     this.enemies = [];
@@ -1539,6 +1541,7 @@ export class Game {
 
   /** Guest: begin a run the host started. */
   startGuest(players: number, me: number, seed: number) {
+    gameStarted();
     this.mode = 'guest';
     this.me = me;
     const ctls: (Controller | null)[] = [];

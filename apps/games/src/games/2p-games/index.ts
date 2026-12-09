@@ -6,6 +6,7 @@ import { isMuted, play, setMuted, unlockAudio } from './audio';
 import QRCode from 'qrcode';
 import { MAX_PLAYERS, findByCode, hostWorld, joinCode, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { BOT_LEVELS, esc, type BotLevel, type Match, type Mode, type Player } from './match';
+import { gameStarted } from '../../lab';
 
 const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean; max?: number }> = {
   factory: {
@@ -325,6 +326,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
 
     function start(m: Mode, players: Player[], seed: number, me: number) {
       started = true;
+      gameStarted(); // every mini game, and every rematch
       view = 'game';
       mode = m;
       currentPlayers = players;

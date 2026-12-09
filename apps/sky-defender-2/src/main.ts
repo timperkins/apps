@@ -5,6 +5,7 @@ import { Renderer } from './render';
 import { Game, UPGRADES, WAR_STRIKES, WAR_TIME, type Difficulty, type GameMode, type Results, type UpgradeId, type Crate, type PackKind } from './game';
 import { Tilt, isComputer } from './input';
 import { Sound } from './audio';
+import { gameFinished } from './lab';
 
 type Mode = 'loading' | 'start' | 'play' | 'paused' | 'cards' | 'countdown' | 'results' | 'recal' | 'nosensor' | 'menu';
 interface Settings { sound: boolean; music: boolean; vibration: boolean; reduceMotion: boolean; }
@@ -367,6 +368,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- results ---------- */
 function showResults(r: Results) {
+  gameFinished(r.won ? 'win' : 'loss', r.score);
   if (mode === 'start') return;
   const prevBest = best();
   const war = r.mode === 'war';

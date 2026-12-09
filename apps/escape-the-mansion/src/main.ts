@@ -10,6 +10,7 @@ import { Rng } from './rng';
 import { Bonus } from './bonus';
 import { ALL_KEEPSAKES, KEEPSAKES, isItemMaze } from './keepsakes';
 import { ENDING, JEFF_CAUGHT, JEFF_INTRO, LENNY_INTRO, freshLine, stageLines } from './story';
+import { gameFinished, gameStarted } from './lab';
 
 declare const __VERSION__: string;
 
@@ -236,6 +237,7 @@ function startLevel(n: number, withIntro: boolean) {
 
 function beginPlay(n: number) {
   mode = 'play';
+  gameStarted(); // every level, and every retry
   controls.clear();
   showScreen(null);
   const th = themeFor(n);
@@ -384,6 +386,7 @@ function handle(e: GameEvent) {
       break;
     case 'caught': {
       mode = 'caught';
+      gameFinished('loss');
       caughtTimer = 0;
       sfx('caught');
       document.body.classList.remove('playing');
@@ -402,6 +405,7 @@ function handle(e: GameEvent) {
     }
     case 'complete': {
       mode = 'complete';
+      gameFinished('win');
       document.body.classList.remove('playing');
       sfx('complete');
       setTimeout(() => finishLevel(e.ghost, e.time), 600);

@@ -20,6 +20,7 @@ import { explore, Minimap } from './minimap';
 import { buildScene, pickScene, SCENE_SECONDS, type Scene } from './scenes';
 import type { GameModule } from '../types';
 import type { GuestSession, HostSession } from './mp';
+import { gameFinished, gameStarted } from '../../lab';
 
 const OLD_SAVE_KEY = 'factori-owen-save-v1';
 const INDEX_KEY = 'factori-owen-saves';
@@ -281,6 +282,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     ui.act = act;
     mode = 'game';
     renderer.zoom = GAME_ZOOM; // the title scenes zoom in closer
+    gameStarted();
     titleEl.hidden = true;
     hud.hidden = false;
     winEl.hidden = true;
@@ -1284,6 +1286,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (ev === 'win') {
         sfx.win();
         winEl.hidden = false;
+        gameFinished('win');
       }
     }
     game.events.length = 0;

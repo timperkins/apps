@@ -10,6 +10,7 @@ import { isMuted, setMuted, sfx } from './audio';
 import { CX, CY, FLOOR_H, VILLAGES, setVillageCount } from './world';
 import { hostGame, joinGame, type Session } from './coop';
 import { cleanCode } from './net';
+import { gameFinished, gameStarted } from '../../lab';
 
 const INDEX_KEY = 'survivle-long-saves';
 const slotKey = (id: string) => `survivle-long-slot-${id}`;
@@ -466,6 +467,7 @@ const game: GameModule = {
     }
 
     function hookGame() {
+      gameStarted(); // a new, loaded or joined world
       g.onShop = openShop;
       g.onJobs = jobsMenu;
       g.onSay = narrate;
@@ -746,6 +748,7 @@ const game: GameModule = {
     function endScreen(won: boolean) {
       mode = 'end';
       endShown = true;
+      gameFinished(won ? 'win' : 'loss');
       if (won && g.role !== 'guest') save();
       show(`
         <div class="svl-dim-bg ${won ? 'win' : 'lose'}"><div class="svl-panel">

@@ -6,6 +6,7 @@ import { ARMY_WEAPONS, BUY_PRICE, CALL_COOLDOWN, HELP_FOR_BOOST, RANK_ARMY, RANK
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import qrcode from 'qrcode-generator';
 import { CODE_LENGTH, GuestNet, HostNet, joinRoom, normalizeCode, openRoom } from './net';
+import { gameStarted } from './lab';
 
 const SAVE_KEY = 'od-save-v1';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -246,6 +247,7 @@ function startGame(fresh: boolean) {
     }
   }
   game = new Game(fresh ? null : loadSave());
+  gameStarted();
   const g = game;
   g.onSave = () => writeSave(g);
   (window as unknown as { od: Game }).od = g; // handy for debugging in the console

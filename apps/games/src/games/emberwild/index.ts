@@ -10,6 +10,7 @@ import { Renderer } from './render';
 import { icon } from './art';
 import { isMuted, setMuted, sfx, startMusic, stopMusic } from './audio';
 import { add, stockSum, take, type Machine } from './sim';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'emberwild-save-v1';
 const MUTE_KEY = 'emberwild-muted';
@@ -781,6 +782,7 @@ const game: GameModule = {
       }
     }
     function beginPlay() {
+      gameStarted();
       R.camX = g.px;
       R.camY = g.py;
       R.mapSeed = -1;
@@ -820,6 +822,7 @@ const game: GameModule = {
     }
     function showWin() {
       overlay = 'win';
+      gameFinished('win');
       ui.innerHTML = `<div class="ew-dim win"><div class="ew-panel">
         ${LOGO}
         <h2>The Sky Engine wakes!</h2>

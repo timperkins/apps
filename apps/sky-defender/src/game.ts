@@ -3,6 +3,7 @@
 import { BUILDINGS, WAR_POSTS, mockToWorld, GROUND_Y, SC, HALF, type AnyPlaneType, type PlaneType, type BuildingDef, type BuildingId } from './art';
 import { paletteForWave, type ColorKey, type PaletteId } from './palettes';
 import { Sound } from './audio';
+import { gameStarted } from './lab';
 
 export type PlaneState = 'fly' | 'turn' | 'warn' | 'dive' | 'strafe' | 'climb' | 'chase' | 'falling';
 /** 'won' is only reached in war mode, when the level's clock runs out with the base still standing. */
@@ -274,6 +275,7 @@ export class Game {
   get settled() { return Math.abs(this.viewX - this.gunX) < 12; }
 
   start() {
+    gameStarted();
     this.reset();
     if (this.war) this.startWar(); else this.startWave(1);
   }

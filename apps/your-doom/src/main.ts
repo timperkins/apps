@@ -2,6 +2,7 @@ import './style.css';
 import { Game, type UpgradeId } from './game';
 import { MODES, type Mode, type OutfitId } from './modes';
 import { Input } from './input';
+import { gameStarted } from './lab';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#c')!;
 const hint = document.querySelector<HTMLDivElement>('#hint')!;
@@ -217,6 +218,7 @@ MODES.forEach((m, i) => {
     game.paused = false;
     game.setMode(m.id);
     showMode(m.id);
+    gameStarted();
   });
   modeGrid.appendChild(b);
 });
@@ -224,6 +226,7 @@ MODES.forEach((m, i) => {
 if (game.mode) {
   start.hidden = true;
   showMode(game.mode);
+  gameStarted(); // back to a saved game
 } else {
   start.hidden = false;
   game.paused = true;

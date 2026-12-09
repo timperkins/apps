@@ -1,6 +1,7 @@
 import * as sfx from './audio';
 import type { Input } from './input';
 import { OUTFITS, type Mode, type OutfitId } from './modes';
+import { gameFinished } from './lab';
 
 // ---------------------------------------------------------------------------
 // World layout (world units; x runs down-right on screen, y down-left, z up)
@@ -2095,6 +2096,7 @@ export class Game {
     this.bossWarned = false;
     this.shakeAmt = 0.5;
     this.hooks.onToast('You beat the Boss Wolf! +150 eeeddd 🏆');
+    gameFinished('win');
     sfx.upgrade();
     this.bump('escapes');
     const s = this.project(b.x, b.y, 1.5);

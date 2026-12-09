@@ -18,6 +18,7 @@ import { SIDES, toSide } from './v2/sides';
 import { startArtPool } from './v2/art-pool';
 import { ATTACK_CLICK_CSS, ATTACK_CLICK_FRAMES, ATTACK_FRAMES, CORNER_FRAMES, CURSORS, DEPLOY_CLICK_CSS, DEPLOY_FRAMES, ENTER_CLICK_CSS, ENTER_CLICK_FRAMES, ENTER_FRAMES, ENTER_RING_SIZE, MOVE_CLICK_FRAMES, REPAIR_CLICK_CSS, REPAIR_CLICK_FRAMES, REPAIR_FRAMES, UNLOAD_CLICK_CSS, UNLOAD_FRAMES, repairRingFrames, DROP_CLICK_CSS, DROP_CLICK_FRAMES, DROP_FRAMES, dropRingFrames, MOVE_RING_SIZE, MOVE_STEPS, attackRingFrames, enterRingFrames, harvestRingFrames, initCursors, moveCursor, moveRingFrames, type CursorKind } from './cursors';
 import { mountTestNav } from './testnav';
+import { gameStarted } from './lab';
 
 initCursors();
 
@@ -499,6 +500,7 @@ async function track(work: Promise<unknown>[], p0: number, p1: number, text: str
 // A game with a choice of maps asks which one first.
 function start(): void {
   stopAttract();
+  gameStarted();
   showLoading(0.05, 'Loading');
   startArtPool();
   requestAnimationFrame(() =>
@@ -795,6 +797,7 @@ resumeBtn.addEventListener('click', () => setPaused(false));
 
 function startMatch(m: Match): void {
   stopAttract();
+  gameStarted();
   match = m;
   netPaused = false;
   showMpMenu();

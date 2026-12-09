@@ -6,6 +6,7 @@ import { World, teamTotals, type BoatInput, type FishInput, type WorldEvent } fr
 import type { Action, ControllerMessage, DisplayMessage, YouStatus } from '../net/protocol';
 import { updateRoom, type Phase } from '../net/rooms';
 import { DisplayHub } from '../net/rtc';
+import { gameFinished, gameStarted } from '../lab';
 
 const STATUS_EVERY_S = 0.2;
 const VIEW_EVERY_S = 0.5;
@@ -439,6 +440,8 @@ export class HostSession {
 
   private setPhase(phase: HostView['phase']): void {
     this.phase = phase;
+    if (phase === 'playing') gameStarted();
+    else if (phase === 'over') gameFinished();
     if (phase !== 'countdown') void updateRoom(this.code, { phase }).catch(() => {});
     this.broadcast();
     this.emit(true);

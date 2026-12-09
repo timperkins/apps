@@ -7,6 +7,7 @@ import { HERO_HP,
   type BKind, type Cmd, type Input, type Order, type PView, type Snap,
 } from './sim';
 import { Renderer, RING, artUrl, loadArt, type Overlay } from './render';
+import { gameFinished } from '../../../lab';
 
 type ToHost = { t: 'in'; i: Input } | { t: 'cmd'; c: Cmd };
 /** 's' comes on the fast lane without its one-time parts; 'o' brings those (sounds, toasts) on the reliable channel. */
@@ -481,6 +482,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (s.over >= 0 && !ended) {
       const won = s.over === myTeam;
       play(won ? 'win' : 'lose');
+      gameFinished(won ? 'win' : 'loss');
       showEnd(won ? `🏆 ${TEAM_NAMES[s.over]} team wins! You won!` : `${TEAM_NAMES[s.over]} team wins.`);
     }
   }

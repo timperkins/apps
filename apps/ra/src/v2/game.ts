@@ -72,6 +72,7 @@ import {
   factionOf,
   makePumpBeam,
 } from './sprites';
+import { gameFinished } from '../lab';
 
 type Kind = UnitKind;
 const UNIT: Record<Kind, { name: string; speed: number; turn: number; r: number; hp: number }> = {
@@ -5008,8 +5009,13 @@ export class IsoGame implements GameLike {
     if (this.out.size === was || !this.players) return;
     const left = this.players.filter((p) => !this.out.has(p.f));
     for (const p of this.players) if (this.out.has(p.f) && p.f !== this.me) this.notice(`${p.name} is out`);
-    if (this.out.has(this.me)) this.onOutcome(false);
-    else if (left.length === 1 && this.players.length > 1) this.onOutcome(true);
+    if (this.out.has(this.me)) {
+      gameFinished('loss');
+      this.onOutcome(false);
+    } else if (left.length === 1 && this.players.length > 1) {
+      gameFinished('win');
+      this.onOutcome(true);
+    }
   }
 
   /** The host's word on how things stand, for everyone else's screens. */

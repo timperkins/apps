@@ -7,6 +7,7 @@ import type { ControllerMessage, DisplayMessage, PlayerStatus } from '../net/pro
 import { updateRoom, type Phase } from '../net/rooms';
 import { DisplayHub } from '../net/rtc';
 import type { Burst } from '../render/draw';
+import { gameFinished, gameStarted } from '../lab';
 
 const COUNTDOWN_S = 3;
 const STATUS_EVERY_S = 0.25;
@@ -296,6 +297,8 @@ export class HostSession {
 
   private setPhase(phase: HostView['phase']): void {
     this.phase = phase;
+    if (phase === 'playing') gameStarted();
+    else if (phase === 'over') gameFinished();
     if (phase === 'playing') {
       // Snakes that joined during the countdown were held still; release them.
       for (const s of this.world.snakes) {

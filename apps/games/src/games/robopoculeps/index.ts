@@ -13,6 +13,7 @@ import {
   AUTO_BUYER, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
 } from './data';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'robopoculeps-save-v1';
 const MUTE_KEY = 'robopoculeps-muted';
@@ -245,6 +246,7 @@ const game: GameModule = {
       endNet();
       g = new Game();
       wire(g);
+      gameStarted();
       g.rocks.clear();
       g.player.slot = s.slot;
       net = s;
@@ -321,6 +323,7 @@ const game: GameModule = {
     function startGame(save: SaveData | null) {
       g = new Game(save ?? undefined);
       wire(g);
+      gameStarted();
       mode = 'play';
       overlay = 'none';
       ui.innerHTML = '';
@@ -366,6 +369,7 @@ const game: GameModule = {
 
     function win() {
       overlay = 'win';
+      gameFinished('win');
       sfx('win');
       ui.innerHTML = `<div class="rp-dim win"><div class="rp-panel">
         ${LOGO.replace('#b8c0cc', '#f2c230').replace('#7f8896', '#c99410')}
