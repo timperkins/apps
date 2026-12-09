@@ -15,10 +15,7 @@
     <div id="hurt"></div>
 
     <div id="hud" hidden>
-      <div class="bars">
-        <div class="bar hp"><i id="hpFill"></i><span id="hpText"></span></div>
-        <div class="bar heat"><i id="heatFill"></i><span id="heatText">LASER</span></div>
-      </div>
+      <div class="bars" id="pbars"></div>
       <div class="top">
         <div id="waveText">Wave 1</div>
         <div id="scoreText">0</div>
@@ -45,12 +42,16 @@
     <section class="screen show" id="title">
       <h1>LASER<br /><span>DEFENDER</span></h1>
       <p class="lead">Lasers. Lightning. The dead don't stay down.</p>
+      <div id="lobby"></div>
+      <p class="hint" id="lobbyHint"></p>
       <button class="primary" id="playBtn">Play</button>
       <p class="best" id="bestText"></p>
       <div class="controls">
         <div class="desk">
           <p><b>WASD</b> move · <b>Mouse</b> aim · <b>Hold left click</b> laser</p>
           <p><b>Q</b> or <b>right click</b> lightning · <b>Space</b> dash · <b>P</b> pause</p>
+          <p class="co"><b>Arrow keys player:</b> arrows move · <b>/</b> laser · <b>.</b> lightning · <b>Right Shift</b> dash</p>
+          <p class="co"><b>Gamepad:</b> left stick move · right stick aim and fire (or RT) · <b>LT / RB</b> lightning · <b>A / LB</b> dash</p>
         </div>
         <div class="mob">
           <p><b>Left thumb</b> move · <b>Right thumb</b> aim and fire the laser</p>
@@ -72,7 +73,7 @@
     </section>
 
     <section class="screen" id="over">
-      <h2>You fell</h2>
+      <h2 id="overTitle">You fell</h2>
       <div class="big" id="finalScore">0</div>
       <p class="lead" id="finalStats"></p>
       <p class="best" id="finalBest"></p>
