@@ -15,10 +15,12 @@ exported as a 3MF for Bambu Studio. Deployed to https://terrain.trom.dev. Static
 - **Home pin:** tap "Home pin", then the map. It's saved locally and painted as a red disc (filament 5) on the model.
 - **Mesh** (`src/mesh.ts`): the height grid becomes a closed solid in mm: top surface, side walls, and a flat base.
   Size, base thickness and vertical exaggeration are adjustable.
-- **Colors:** 4 bands by default (sea if the area touches sea level, then lowland, rock, snow). Each top triangle
-  takes the band of its mean altitude.
-- **Viewer:** three.js with OrbitControls. The default "As printed" view (`src/preview.ts`) shows the model as
-  whole layers at the chosen layer height, with layer lines and the colors the filaments will print, including
+- **Colors:** areas with water and no mountains (highest point under 400 m) get water, a tan beach (the first land
+  layer) and green. Other areas get 4 bands: water/sea, lowland, rock, snow. Water areas smaller than the
+  "Smallest lake" slider (diameter on the print, default 4 mm) become land. In the preview, colors follow the layer
+  outlines. In the 3MF each top triangle is painted by its mean altitude.
+- **Viewer:** three.js with OrbitControls. The default "As printed" view (`src/preview.ts`) cuts the surface along
+  half-layer contour lines, so each layer has smooth outlines like a real print, at the chosen layer height, with layer lines and the colors the filaments will print, including
   filament 1 on the sides and bottom. "Smooth" shows the raw mesh. G-code still comes from Bambu Studio.
 - **Export** (`src/threemf.ts`):
   - *3MF (painted)*: per-triangle `paint_color` (Bambu Studio) and `slic3rpe:mmu_segmentation` (Prusa/Orca),
