@@ -883,13 +883,14 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     lastHud = '';
   }
 
-  /** Owen's hacks: Shift+P platforms and rocket parts, Shift+T thrusters, Shift+R a rocket silo, Shift+G asteroid catchers, Shift+F rocket fuel, Shift+M meteors, Shift+L lightning. */
+  /** Owen's hacks: Shift+P platforms and rocket parts, Shift+T thrusters, Shift+R a rocket silo, Shift+G asteroid catchers, Shift+C crushers, Shift+F rocket fuel, Shift+M meteors, Shift+L lightning. */
   function hack(k: string): boolean {
     const gifts: Record<string, [ItemId, number][]> = {
-      p: [['platform-kit', 10], ['rocket-part', 100], ['rocket-fuel', 100]],
+      p: [['platform-kit', 10], ['rocket-part', 100], ['rocket-fuel', 100], ['steel-plate', 100], ['stone-brick', 50]],
       t: [['thruster', 10], ['ice', 100]],
       r: [['rocket-silo', 1], ['landing-pad', 1]],
       g: [['catcher', 10]],
+      c: [['crusher', 10]],
       f: [['rocket-fuel', 10]],
     };
     if (k === 'm') {
