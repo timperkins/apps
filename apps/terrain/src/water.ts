@@ -83,9 +83,53 @@ export function parseWaterTile(data: Uint8Array, z: number, x: number, y: number
   return out;
 }
 
-/** Fetches water polygons over the grid's area and returns a per-vertex mask (see rasterize). */
-export async function fetchWaterMask(grid: HeightGrid): Promise<Uint8Array> {
-  const { xs, ys } = grid;
+export interface WaterData {
+  /** Per vertex: LAND, INLAND_WATER or OCEAN (whatever covers most of the vertex's cell). */
+  mask: Uint8Array;
+  /** Per vertex: fraction (0..1) of its cell that is ocean, for drawing the coast between vertices. */
+  oceanCover: Float32Array;
+}
+
+/** Supersampling per axis: each vertex's cell is sampled S x S times. */
+const S = 3;
+
+/** Turns an S-times supersampled mask (cols*S x rows*S) into per-vertex classes and ocean cover. */
+export function downsample(fine: Uint8Array, cols: number, rows: number): WaterData {
+  const mask = new Uint8Array(cols * rows);
+  const oceanCover = new Float32Array(cols * rows);
+  const fineCols = cols * S;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      let ocean = 0;
+      let inland = 0;
+      for (let b = 0; b < S; b++) {
+        for (let a = 0; a < S; a++) {
+          const k = fine[(j * S + b) * fineCols + i * S + a];
+          if (k === OCEAN) ocean++;
+          else if (k === INLAND_WATER) inland++;
+        }
+      }
+      const v = j * cols + i;
+      oceanCover[v] = ocean / (S * S);
+      if (ocean + inland > (S * S) / 2) mask[v] = ocean >= inland ? OCEAN : INLAND_WATER;
+    }
+  }
+  return { mask, oceanCover };
+}
+
+/** Fetches water polygons over the grid's area and returns per-vertex water data. */
+export async function fetchWaterMask(grid: HeightGrid): Promise<WaterData> {
+  const cols0 = grid.cols;
+  const rows0 = grid.rows;
+  // Sample points spread over each vertex's cell.
+  const sub = (arr: Float64Array) => {
+    const step = (arr[arr.length - 1] - arr[0]) / (arr.length - 1);
+    const out = new Float64Array(arr.length * S);
+    for (let k = 0; k < arr.length; k++) for (let s = 0; s < S; s++) out[k * S + s] = arr[k] + ((s + 0.5) / S - 0.5) * step;
+    return out;
+  };
+  const xs = sub(grid.xs);
+  const ys = sub(grid.ys);
   const wx0 = xs[0];
   const wx1 = xs[xs.length - 1];
   const wy0 = ys[0];
@@ -108,14 +152,14 @@ export async function fetchWaterMask(grid: HeightGrid): Promise<Uint8Array> {
     xs.forEach((v, i) => Math.floor(v * n) === x && cols.push(i));
     ys.forEach((v, j) => Math.floor(v * n) === y && rows.push(j));
     if (!cols.length || !rows.length) continue;
-    const sub = rasterize(polys, xs.slice(cols[0], cols[cols.length - 1] + 1), ys.slice(rows[0], rows[rows.length - 1] + 1));
+    const part = rasterize(polys, xs.slice(cols[0], cols[cols.length - 1] + 1), ys.slice(rows[0], rows[rows.length - 1] + 1));
     const w = cols.length;
     for (let r = 0; r < rows.length; r++) {
       for (let c = 0; c < w; c++) {
         const v = rows[r] * xs.length + cols[c];
-        mask[v] = Math.max(mask[v], sub[r * w + c]);
+        mask[v] = Math.max(mask[v], part[r * w + c]);
       }
     }
   }
-  return mask;
+  return downsample(mask, cols0, rows0);
 }

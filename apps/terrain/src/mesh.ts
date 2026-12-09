@@ -11,6 +11,8 @@ export interface ModelOptions {
   baseMm: number;
   /** Vertical exaggeration (1 = true scale). */
   exaggeration: number;
+  /** Print layer height in mm; the coast step is snapped to whole layers when given. */
+  layerMm?: number;
 }
 
 export interface Band {
@@ -27,6 +29,10 @@ export interface Solid {
   topCount: number;
   /** Converts an altitude in meters to model Z in mm. */
   zOf: (meters: number) => number;
+  /** Converts a model Z in mm back to an altitude in meters (inverse of zOf above the land floor). */
+  mOf: (zMm: number) => number;
+  /** Lowest Z of land, in mm. */
+  landFloorMm: number;
   widthMm: number;
   heightMm: number;
 }
@@ -35,22 +41,37 @@ export interface Solid {
  * Builds the solid. With a water mask (see water.ts), ocean vertices are flattened to the base and
  * land is kept at least COAST_STEP_MM above it, so the coastline follows the OSM outline.
  */
-export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array): Solid {
-  const { cols, rows, heights, widthM, heightM, min } = grid;
-  const mmPerM = opt.sizeMm / Math.max(widthM, heightM);
-  const hasOcean = !!water?.includes(OCEAN);
-  const landFloor = opt.baseMm + (hasOcean ? COAST_STEP_MM : 0);
-  const zOf = (m: number) => Math.max(landFloor, opt.baseMm + (m - min) * mmPerM * opt.exaggeration);
-  const vertexZ = (v: number) => (water?.[v] === OCEAN ? opt.baseMm : zOf(heights[v]));
-  const dx = (widthM * mmPerM) / (cols - 1);
-  const dy = (heightM * mmPerM) / (rows - 1);
-
-  // Perimeter of the grid, counter-clockwise seen from above (x east, y north).
+/** Vertex indices around the grid's edge, counter-clockwise seen from above (x east, y north). */
+export function perimeter(cols: number, rows: number): number[] {
   const perim: number[] = [];
   for (let i = 0; i < cols; i++) perim.push((rows - 1) * cols + i); // south, west to east
   for (let j = rows - 2; j >= 0; j--) perim.push(j * cols + cols - 1); // east, south to north
   for (let i = cols - 2; i >= 0; i--) perim.push(i); // north, east to west
   for (let j = 1; j < rows - 1; j++) perim.push(j * cols); // west, north to south
+  return perim;
+}
+
+export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array, oceanCover?: Float32Array): Solid {
+  const { cols, rows, heights, widthM, heightM, min } = grid;
+  const mmPerM = opt.sizeMm / Math.max(widthM, heightM);
+  const hasOcean = !!water?.includes(OCEAN);
+  // Snap the land floor to a layer top so the coast step never sits on a rounding boundary.
+  const lh = opt.layerMm;
+  const landFloor = !hasOcean ? opt.baseMm : lh ? (Math.round(opt.baseMm / lh) + Math.max(1, Math.round(COAST_STEP_MM / lh))) * lh : opt.baseMm + COAST_STEP_MM;
+  const zOf = (m: number) => Math.max(landFloor, opt.baseMm + (m - min) * mmPerM * opt.exaggeration);
+  // With cover data, blend toward the base by the ocean fraction of each vertex's cell, so the coast
+  // step falls between vertices along the true shoreline instead of zigzagging along the grid.
+  const vertexZ = (v: number) => {
+    if (oceanCover) {
+      const w = Math.min(1, Math.max(0, (oceanCover[v] - 0.25) / 0.5)); // mostly-ocean cells go fully flat
+      return zOf(heights[v]) + (opt.baseMm - zOf(heights[v])) * w;
+    }
+    return water?.[v] === OCEAN ? opt.baseMm : zOf(heights[v]);
+  };
+  const dx = (widthM * mmPerM) / (cols - 1);
+  const dy = (heightM * mmPerM) / (rows - 1);
+
+  const perim = perimeter(cols, rows);
 
   const topN = cols * rows;
   const vertCount = topN + perim.length + 1;
@@ -104,7 +125,8 @@ export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Arr
     tri(a, bb, b);
     tri(center, bb, ab); // bottom, facing down
   }
-  return { positions, triangles, topCount, zOf, widthMm: (cols - 1) * dx, heightMm: (rows - 1) * dy };
+  const mOf = (z: number) => min + (z - opt.baseMm) / (mmPerM * opt.exaggeration);
+  return { positions, triangles, topCount, zOf, mOf, landFloorMm: landFloor, widthMm: (cols - 1) * dx, heightMm: (rows - 1) * dy };
 }
 
 /** A spot on the model to mark in its own color (index bands.length), in model mm. */
@@ -164,31 +186,35 @@ export function triangleBands(solid: Solid, grid: HeightGrid, bands: Band[], wat
   return out;
 }
 
-/** Color index per grid vertex, by the same rules as triangleBands (used by the printed preview). */
-export function vertexBands(solid: Solid, grid: HeightGrid, bands: Band[], water?: Uint8Array, marker?: Marker): Int8Array {
-  const n = grid.cols * grid.rows;
-  const out = new Int8Array(n);
-  const p = solid.positions;
-  const waterMode = hasWater(water);
-  for (let v = 0; v < n; v++) {
-    if (marker) {
-      const dx = p[v * 3] - marker.x;
-      const dy = p[v * 3 + 1] - marker.y;
-      if (dx * dx + dy * dy <= marker.radius * marker.radius) {
-        out[v] = bands.length;
-        continue;
+/**
+ * Drops water areas smaller than minCells grid vertices (4-connected), turning them into land:
+ * tiny ponds and stray pixels would otherwise print as specks of blue.
+ */
+export function filterSmallWater(water: Uint8Array, cols: number, rows: number, minCells: number): Uint8Array {
+  const out = water.slice();
+  if (minCells <= 1) return out;
+  const seen = new Uint8Array(water.length);
+  const stack: number[] = [];
+  const comp: number[] = [];
+  for (let s = 0; s < water.length; s++) {
+    if (seen[s] || water[s] === LAND) continue;
+    comp.length = 0;
+    stack.push(s);
+    seen[s] = 1;
+    while (stack.length) {
+      const v = stack.pop()!;
+      comp.push(v);
+      const i = v % cols;
+      const j = (v - i) / cols;
+      const next = [i > 0 ? v - 1 : -1, i < cols - 1 ? v + 1 : -1, j > 0 ? v - cols : -1, j < rows - 1 ? v + cols : -1];
+      for (const n of next) {
+        if (n >= 0 && !seen[n] && water[n] !== LAND) {
+          seen[n] = 1;
+          stack.push(n);
+        }
       }
     }
-    if (waterMode && water![v] !== LAND) continue; // 0 = water
-    const h = grid.heights[v];
-    let band = bands.length - 1;
-    for (let k = waterMode ? 1 : 0; k < bands.length - 1; k++) {
-      if (h <= bands[k].upTo) {
-        band = k;
-        break;
-      }
-    }
-    out[v] = band;
+    if (comp.length < minCells) for (const v of comp) out[v] = LAND;
   }
   return out;
 }
@@ -198,10 +224,25 @@ export function hasWater(water?: Uint8Array): boolean {
 }
 
 /** Four default bands: water/sea (if any), lowland, rock, snow. */
-export function defaultBands(grid: HeightGrid, water?: Uint8Array): Band[] {
+/** Areas whose highest point is below this get the lowland scheme (water, beach, land). */
+export const MOUNTAIN_M = 400;
+
+/**
+ * Default color bands.
+ * - Lowland with water: water, tan beach (land that prints in the first land layer, up to beachUpTo m), green.
+ * - Otherwise four bands: water/sea (if any), lowland, rock, snow.
+ */
+export function defaultBands(grid: HeightGrid, water?: Uint8Array, beachUpTo?: number): Band[] {
   const { min, max } = grid;
   const range = max - min;
   const hasSea = hasWater(water) || min <= 1;
+  if (hasSea && max < MOUNTAIN_M) {
+    return [
+      { color: '#2f6fd6', upTo: 1 },
+      { color: '#e3c88f', upTo: Math.round(Math.max(2, beachUpTo ?? 3)) },
+      { color: '#4f9a3c', upTo: Math.round(max) },
+    ];
+  }
   const first = hasSea ? 1 : min + range * 0.25;
   const rest = max - first;
   return [
