@@ -21,6 +21,7 @@ import { Renderer, type Ghost } from './render';
 import type { Snap, Sound } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
+import { gameStarted } from '../../lab';
 
 const COOP_PREFIX = 'trom-north-pole-';
 type Buyable = 'tower' | 'belt' | 'grabber' | 'villager';
@@ -274,6 +275,7 @@ const game: GameModule = {
       ren.camX = -1e6;
       titleEl.hidden = true;
       playing = true;
+      gameStarted();
       lastHud = '';
       s.onMessage((raw) => {
         const m = raw as ToFriend;
@@ -404,6 +406,7 @@ const game: GameModule = {
       ren.camX = -1e6; // snap the camera
       titleEl.hidden = true;
       playing = true;
+      gameStarted();
       save();
     });
     const exit = () => {

@@ -3,6 +3,7 @@ import { Game, NetIn, PLAYER_CSS, Player, Snapshot, UPGRADES, Upgrade } from './
 import { Controller, DeviceId, Input, MenuAction } from './input';
 import type { HostSession } from './online';
 import type { HostLink } from './net/rtc';
+import { gameFinished } from './lab';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -260,6 +261,7 @@ game.onGameOver = () => {
 };
 
 function showOver() {
+  gameFinished(undefined, game.score);
   $('overTitle').textContent = game.solo ? 'You fell' : 'Your squad fell';
   $('finalScore').textContent = game.score.toLocaleString();
   $('finalStats').textContent = `Wave ${game.wave} · ${game.kills} kills${game.solo ? '' : ` · ${game.players.length} players`}`;

@@ -9,6 +9,7 @@ import {
   type BuildKind, type Cost, type Difficulty, type Input, type Order, type Res, type Snap, type UnitKind,
 } from './game';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
+import { gameFinished, gameStarted } from '../../lab';
 
 const COOP_PREFIX = 'trom-tiny-kingdoms-';
 const ORDERS: Order[] = ['follow', 'defend', 'attack'];
@@ -363,6 +364,7 @@ const game: GameModule = {
       if (ended) return;
       ended = true;
       const won = s.state === 'won';
+      gameFinished(won ? 'win' : 'loss');
       let best = '';
       if (won && g) {
         const key = `tiny-kingdoms-best-${g.diff}`;
@@ -515,6 +517,7 @@ const game: GameModule = {
     };
     const beginPlay = () => {
       playing = true; paused = false; ended = false; lastSnap = null;
+      gameStarted();
       titleEl.hidden = true;
       wrap.classList.add('playing');
       last = performance.now();

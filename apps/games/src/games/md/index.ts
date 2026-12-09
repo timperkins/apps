@@ -14,6 +14,7 @@ import { CHAPTERS, chapter, traderLine, type Speaker } from './story';
 import { Renderer, portrait, heroParts, traderParts } from './render';
 import { artifactIcon, gearIcon, monsterIcon, supplyIcon } from './art';
 import { isMuted, setMuted, sfx } from './audio';
+import { gameFinished } from '../../lab';
 
 const SAVE_KEY = 'md-save-v1';
 const MUTE_KEY = 'md-muted';
@@ -466,6 +467,8 @@ const game: GameModule = {
     // ---------- overlays ----------
     function show(o: Overlay) {
       overlay = o;
+      if (o === 'dead') gameFinished('loss');
+      else if (o === 'done' || o === 'win') gameFinished('win');
       ui.innerHTML = '';
       ui.className = 'md-ui' + (o === 'none' ? '' : ' on');
       hud.hidden = !playing || o === 'title';

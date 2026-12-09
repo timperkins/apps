@@ -4,6 +4,7 @@ import {
   type ArmorId, type ArrowKind, type ArtifactId, type Melee, type GearId, type ItemKey, type LevelDef, type MonsterDef, type MonsterKind, type Rarity, type Trader,
 } from './data';
 import { T, generateCamp, generateDungeon, isWallTile, rng, tileAt, type Level, type Prop } from './dungeon';
+import { gameStarted } from '../../lab';
 
 export interface SaveData {
   v: 1;
@@ -472,6 +473,7 @@ export class Game {
   }
 
   enterLevel(idx: number, seed = Math.floor(Math.random() * 1e9)) {
+    gameStarted(); // every dungeon run (and every try again) is a play
     this.seed = seed;
     this.mode = 'dungeon';
     this.levelIdx = idx;

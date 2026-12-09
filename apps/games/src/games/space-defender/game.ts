@@ -3,6 +3,7 @@
 // has waited long enough at a gate comes in. A destroyed spawner comes back elsewhere 30 seconds later.
 import { Sound } from './audio';
 import { MAX_PLAYERS, type Host, type Link } from './net';
+import { gameStarted } from '../../lab';
 
 /** Tim's numbers. Damage and healing are shares of max health. */
 export const SURVIVAL = {
@@ -678,6 +679,7 @@ export class Survival {
   }
 
   start(load: Loadout) {
+    gameStarted();
     this.load = load;
     this.hp = SURVIVAL.maxHp; this.x = CX; this.y = CY + 60; this.face = -Math.PI / 2; this.reload = 0;
     this.bears = []; this.bolts = []; this.bubbles = [];

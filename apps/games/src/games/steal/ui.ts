@@ -16,6 +16,7 @@ import {
 } from './sim';
 import { B, D, EYE, W, World, body, dirOf, liquid, overlaps, rayBody, step, type Body } from './world';
 import { ITEM, RECIPES, breakTime, count, itemDef, type ItemId, type Recipe, type Slot, type Station } from './items';
+import { gameFinished } from '../../lab';
 
 const KEYS = (t: string) => `<kbd>WASD</kbd> walk · mouse look · <kbd>Space</kbd> jump or swim · <kbd>B</kbd> crouch · <b>left click</b> hit, or hold to mine · <b>right click</b> place a block, eat, feed a wolf, open a crafting table, or shoot your bow (hold and let go) · <kbd>1</kbd>–<kbd>0</kbd> or scroll to pick · <kbd>C</kbd> craft · <kbd>;</kbd> inventory · <kbd>E</kbd> eat · <kbd>N</kbd> map · <kbd>Q</kbd> drop · <kbd>M</kbd> shield · <kbd>T</kbd> ${t} · <kbd>J</kbd> auto jump on/off · <kbd>Esc</kbd> menu`;
 
@@ -560,6 +561,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   }
   function endScreen(winner: number, secret: number) {
     ended = true;
+    gameFinished(survive ? 'win' : winner === me ? 'win' : 'loss');
     if (survive) {
       play('win');
       const rows = (snap?.score ?? []).sort((a, b) => a[3] - b[3] || b[1] - a[1]).map(([slot, k, , d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === winner ? ' 🏅' : ''}</td><td>${d}</td><td>${k}</td></tr>`).join('');

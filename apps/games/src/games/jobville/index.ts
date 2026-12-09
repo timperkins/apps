@@ -8,6 +8,7 @@ import { FUN_ITEMS, INGS, MENU_MAX, RECIPES, RECIPE_BY_ID, SEATS, STATIONS, type
 import { CATS, CAT_ICON, ITEMS, ITEM_BY_ID, LEVEL_TITLES, NAMES, ROLES, type Item } from './build';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_COLORS, PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'jobville-save-v1';
 const COOP_PREFIX = 'trom-jobville-';
@@ -2330,6 +2331,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     if (id === 'trophy') {
       save.won = true;
       sfx.win();
+      gameFinished('win');
       setTimeout(showWin, 600);
     }
   }
@@ -4248,6 +4250,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
 
   if (!save.intro) showIntro();
   if (save.music) startMusic();
+  gameStarted();
 
   const onHide = () => writeSave();
   window.addEventListener('pagehide', onHide);

@@ -4,6 +4,7 @@ import { Game, type GameEvent } from './game/machine'
 import { Renderer } from './render/renderer'
 import * as wakeLock from './wakeLock'
 import './App.css'
+import { gameFinished, gameStarted } from './lab'
 
 const TAUNT_SOUND_DELAY_MS = 900
 
@@ -12,8 +13,13 @@ function playEvents(events: GameEvent[]): void {
     if (e.type === 'join') sounds.join(e.color)
     else if (e.type === 'leave') sounds.leave(e.color)
     else if (e.type === 'restart') sounds.restart()
-    else if (e.type === 'tick') sounds.tick(e.index)
-    else if (e.type === 'chosen') sounds.chosen()
+    else if (e.type === 'tick') {
+      sounds.tick(e.index)
+      if (e.index === 1) gameStarted() // a countdown is a round
+    } else if (e.type === 'chosen') {
+      sounds.chosen()
+      gameFinished()
+    }
   }
 }
 

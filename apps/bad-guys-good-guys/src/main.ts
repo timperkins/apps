@@ -9,6 +9,7 @@ import { GameView, portrait } from './render/view';
 import { Creator } from './ui/creator';
 import { Hud } from './ui/hud';
 import { Controls } from './ui/input';
+import { gameFinished, gameStarted } from './lab';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -249,6 +250,7 @@ async function join(look: Look, code: string): Promise<void> {
 // ---------------------------------------------------------------- game
 
 function game(s: Session): void {
+  gameStarted();
   cancelAnimationFrame(menuRaf);
   clearUi();
   document.body.classList.add('playing');
@@ -259,7 +261,10 @@ function game(s: Session): void {
   hud = h;
   h.setLooks(s.looks);
   if (controls.touch) controls.mount(ui);
-  h.onRestart = () => s.restart();
+  h.onRestart = () => {
+    s.restart();
+    gameStarted();
+  };
   h.onLeave = () => leave();
   s.onLooks = () => {
     v.setLooks(s.looks);
@@ -271,6 +276,7 @@ function game(s: Session): void {
     first = false;
     h.events(evs);
     playEvents(evs, s.myId);
+    for (const ev of evs) if (ev.t === 'won' || ev.t === 'lost') gameFinished(ev.t === 'won' ? 'win' : 'loss');
   };
   if (!s.isHost) s.onLost = (why) => {
     alert(why);

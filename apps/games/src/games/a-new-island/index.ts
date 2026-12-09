@@ -6,6 +6,7 @@ import { Game, type Input, type SaveData } from './game';
 import { Renderer } from './render';
 import { weaponName, BAG_SIZE } from './data';
 import { isMuted, setMuted, sfx } from './audio';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SLOTS = [1, 2, 3];
 const slotKey = (n: number) => `anewisland-slot-${n}`;
@@ -191,6 +192,7 @@ const game: GameModule = {
       rd = new Renderer(cv, g);
       resize();
       screen = 'play';
+      gameStarted();
       render();
       g.startCut('intro');
     }
@@ -202,6 +204,7 @@ const game: GameModule = {
       rd = new Renderer(cv, g);
       resize();
       screen = 'play';
+      gameStarted();
       note = '';
       render();
     }
@@ -514,6 +517,7 @@ const game: GameModule = {
           render();
         } else if (g.winPending) {
           screen = 'win';
+          gameFinished('win');
           render();
         }
       } else if (screen === 'play') {

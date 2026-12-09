@@ -4,6 +4,7 @@ import { Survival, AMMO, HATS, COLORS, SURVIVAL, drawPreview, type Loadout, type
 import { Sound } from './audio';
 import { randomName, cleanName } from './names';
 import { openRoom, joinRoom, cleanCode, MAX_PLAYERS, type Host } from './net';
+import { gameFinished } from './lab';
 
 type Mode = 'menu' | 'play' | 'paused';
 interface Settings { sound: boolean; music: boolean; vibration: boolean; }
@@ -322,6 +323,7 @@ $('saveList').addEventListener('click', e => {
 });
 
 function gameOver(r: SurvivalResult) {
+  gameFinished(undefined, Math.round(r.time));
   const best = store.get<number>('best', 0);
   const isBest = r.time > best;
   if (isBest) store.set('best', r.time);

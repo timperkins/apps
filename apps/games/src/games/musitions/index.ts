@@ -8,6 +8,7 @@ import {
   type Award, type Line, type Played, type Pt, type RideEvent, type Tempo,
 } from './game';
 import { INSTRUMENTS, boing, fanfare, isMuted, playNote, setMuted, thump, unlockAudio, type Instrument } from './audio';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'musitions-song-v1';
 const SET_KEY = 'musitions-settings-v1';
@@ -196,6 +197,7 @@ const game: GameModule = {
       resEl.classList.add('hidden');
       helpEl.classList.add('hidden');
       ride = new Ride(lines, TEMPOS[settings.tempo]);
+      gameStarted();
       played = []; score = 0; floaters = []; trailEl.innerHTML = '';
       camX = ride.x - viewW() * 0.25;
       clampCam();
@@ -241,6 +243,7 @@ const game: GameModule = {
       const base = score;
       for (const b of bonuses) score += b.pts;
       score = Math.max(0, score);
+      gameFinished(undefined, score);
       const r = rating(score);
       const best = Number(localStorage.getItem(BEST_KEY) || 0);
       const newBest = score > best;

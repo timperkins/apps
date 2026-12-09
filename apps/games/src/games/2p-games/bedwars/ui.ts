@@ -10,6 +10,7 @@ import {
   type Action, type ItemId, type Me, type Res, type Slot, type Snap, type ToFriend,
 } from './sim';
 import { B, D, EYE, NT, TEAMS, W, World, body, breakTime, dirOf, isBed, bedTeam, overlaps, rayBody, step, type Body } from './world';
+import { gameFinished } from '../../../lab';
 
 const HELP = `
   <h2>🛏️ Bed Wars</h2>
@@ -574,6 +575,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     ended = true;
     const won = winner >= 0 && winner === mine.team;
     play(won ? 'win' : 'lose');
+    gameFinished(won ? 'win' : 'loss');
     const rows = (snap?.score ?? []).map(([slot, k, f, b]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}</td><td>${k}</td><td>${f}</td><td>${b}</td></tr>`).join('');
     showEnd(winner >= 0 ? `🏆 ${TEAMS[winner].name} team wins!${won ? ' You won!' : ''}` : 'Game over',
       `<table class="bw-score"><tr><th></th><th>Kills</th><th>Final kills</th><th>Beds</th></tr>${rows}</table>`);

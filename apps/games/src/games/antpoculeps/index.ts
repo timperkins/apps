@@ -9,6 +9,7 @@ import { Renderer, drawMinimap, stageIcon, type ViewAnt, type ViewFood } from '.
 import { isMuted, setMuted, sfx } from './audio';
 import { makeWorld, type World } from './world';
 import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
+import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'antpoculeps-save-v1';
 const NAME_KEY = 'antpoculeps-name';
@@ -368,6 +369,7 @@ export default {
       if (!game || game.ants.size === 0 || [...game.ants.values()].some((a) => a.slot >= 0)) resetYard();
       mode = 'local';
       mySlot = 0;
+      gameStarted();
       const a = game!.addPlayer(0, myName, save.level, save.food, save.rebirths);
       renderer.camX = a.x; renderer.camY = a.y;
       lastHp = 1;
@@ -452,6 +454,7 @@ export default {
         rFood.clear();
         for (const r of m.food) { const f = fromFoodRow(r); rFood.set(f.id, f); }
         mode = 'friend';
+        gameStarted();
         screen.hidden = true;
         screen.innerHTML = '';
         hud.hidden = false;
@@ -550,6 +553,7 @@ export default {
     function doRebirth() {
       const me = myView();
       if (!me || me.dead || me.level < MAX_LEVEL || myFood() < foodNeeded(me.level)) return;
+      gameFinished('win'); // the Cosmic Ant, reborn
       if (mode === 'local') game!.rebirth(mySlot);
       else friend?.send({ t: 'rebirth' } satisfies ToHost);
     }
@@ -591,6 +595,7 @@ export default {
           if (mine) {
             sfx.die();
             const down = Math.max(0, e.level - 3);
+            gameFinished('loss', e.level);
             deadBox.hidden = false;
             deadBox.innerHTML = `<b>You were eaten by ${esc(e.by)}!</b><br>Down 3 levels to ${STAGES[down].name}. Hatching again…`;
             setTimeout(() => { deadBox.hidden = true; }, 2600);

@@ -4,6 +4,7 @@
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
 import './style.css';
 import type { GameModule } from '../types';
+import { gameFinished, gameStarted } from '../../lab';
 
 const W = 960;
 const H = 600;
@@ -725,6 +726,7 @@ const game: GameModule = {
         float(p.x, p.y - 40, `New: ${LEVELS[l].name}!`, '#fff36b');
         if (l + 1 === MAX) {
           sfx.win();
+          gameFinished('win');
           toast('☀️ You made a SUN HEN, the best chicken there is! Bauk, bauk!');
         }
       }
@@ -920,6 +922,7 @@ const game: GameModule = {
       saveLook();
       if (!S) {
         S = fresh({ ...draft });
+        gameStarted();
         setTimeout(() => toast('Your chicken lays eggs onto the belt. Tap the chest to take them, then sell them at the Egg Market!'), 300);
       }
       save();
@@ -1435,6 +1438,7 @@ const game: GameModule = {
     if (S) {
       hud();
       open('none');
+      gameStarted(); // back to a saved farm
     } else open('make');
     el.focus();
 

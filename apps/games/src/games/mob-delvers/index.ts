@@ -16,6 +16,7 @@ import { listHosts, type HostInfo } from './net';
 import { Renderer, portrait, heroParts } from './render';
 import { artifactIcon, gearIcon, monsterIcon, supplyIcon } from './art';
 import { isMuted, setMuted, sfx } from './audio';
+import { gameFinished } from '../../lab';
 
 const SAVE_KEY = 'dv-save-v1';
 const MUTE_KEY = 'dv-muted';
@@ -479,6 +480,8 @@ const game: GameModule = {
     // ---------- overlays ----------
     function show(o: Overlay) {
       overlay = o;
+      if (o === 'dead') gameFinished('loss');
+      else if (o === 'done' || o === 'win') gameFinished('win');
       ui.innerHTML = '';
       ui.className = 'dv-ui' + (o === 'none' ? '' : ' on');
       hud.hidden = !playing || o === 'title';

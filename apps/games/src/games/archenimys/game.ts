@@ -6,6 +6,7 @@ import {
   BOSS_DMG, BOSS_HP, BOSS_PACE, bossFor, dmgScale as dmgScaleW, hpScale as hpScaleW, isBossStage, isChestStage, isMythicStage, rollOffers, upValue, xpNeed,
   type BossKind, type Enchant, type MonsterKind, type Offer, type UpId,
 } from './data';
+import { gameFinished, gameStarted } from '../../lab';
 
 // the current world is part of how hard everything is
 let curWorld = 1;
@@ -313,6 +314,7 @@ export class Game {
   start() {
     this.s.stage = 0;
     this.s.phase = 'play';
+    gameStarted();
     for (const p of this.s.players) if (!p.role) p.role = 'archer';
     this.nextStage();
   }
@@ -445,6 +447,7 @@ export class Game {
       if (s.world >= WORLDS) {
         s.stage = STAGES;
         s.phase = 'won';
+        gameFinished('win', s.stage);
         this.emit({ k: 'win', x: W / 2, y: H / 2 });
         return;
       }
@@ -628,6 +631,7 @@ export class Game {
     } else if (!this.archers().length) {
       this.s.phase = 'over';
       this.emit({ k: 'over', x: W / 2, y: H / 2 });
+      gameFinished('loss', this.s.stage);
     }
   }
 
