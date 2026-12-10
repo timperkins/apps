@@ -531,13 +531,37 @@ function Tabs({
   onRename: (b: Board, title: string) => void;
   onAdd: () => void;
 }) {
-  const [renaming, setRenaming] = useState(false);
+  // Which board's name is being edited (by key). Long-press any tab to edit it; tapping the open
+  // tab does too.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const press = useRef<{ key: string; timer: number; held: boolean } | null>(null);
+  const startPress = (b: Board) => {
+    const state = { key: boardKey(b), timer: 0, held: false };
+    state.timer = window.setTimeout(() => {
+      state.held = true;
+      navigator.vibrate?.(10);
+    }, LONG_PRESS_MS);
+    press.current = state;
+  };
+  const cancelPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  // Open the editor when the finger lifts, so the keyboard comes up as part of the tap.
+  const endPress = (b: Board) => {
+    const held = press.current?.held && press.current.key === boardKey(b);
+    cancelPress();
+    if (!held) return false;
+    onSelect(b);
+    setRenaming(boardKey(b));
+    return true;
+  };
   return (
     <nav className="tabs" aria-label="Boards">
       {boards.map((b, i) => {
         const on = !adding && active !== null && boardKey(b) === boardKey(active);
         const style = { '--tab': TAB_COLORS[i % TAB_COLORS.length] } as CSSProperties;
-        if (on && renaming) {
+        if (on && renaming === boardKey(b)) {
           return (
             <span key={boardKey(b)} className="tab on" style={style}>
               <input
@@ -546,9 +570,10 @@ function Tabs({
                 maxLength={80}
                 enterKeyHint="done"
                 aria-label="Board name"
-                size={Math.max(4, b.title.length)}
+                size={Math.max(4, b.title.length + 1)}
+                onInput={(e) => (e.currentTarget.size = Math.max(4, e.currentTarget.value.length + 1))}
                 onBlur={(e) => {
-                  setRenaming(false);
+                  setRenaming(null);
                   onRename(b, e.currentTarget.value.trim());
                 }}
                 onKeyDown={(e) => {
@@ -569,7 +594,18 @@ function Tabs({
             className={`tab${on ? ' on' : ''}`}
             style={style}
             aria-current={on ? 'page' : undefined}
-            onClick={() => (on ? setRenaming(true) : onSelect(b))}
+            onPointerDown={() => startPress(b)}
+            onPointerUp={(e) => {
+              if (endPress(b)) e.preventDefault();
+            }}
+            onPointerCancel={cancelPress}
+            onPointerLeave={cancelPress}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={() => {
+              if (renaming === boardKey(b)) return;
+              if (on) setRenaming(boardKey(b));
+              else onSelect(b);
+            }}
           >
             {b.scope === 'private' && <Lock />}
             {b.title}
