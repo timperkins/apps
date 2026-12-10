@@ -1,4 +1,4 @@
-// Made-up sound effects with Web Audio (no sound files): crashes, stomps, roars and booms.
+// Made-up sound effects with Web Audio (no sound files): crashes, stomps, roars and booms. Plus one looping theme song (theme.mp3).
 export type Sound =
   | 'punch' | 'stomp' | 'crash' | 'bigCrash' | 'crunch' | 'roar' | 'grow' | 'boom' | 'shoot' | 'missile'
   | 'hurt' | 'fire' | 'zap' | 'slam' | 'eat' | 'alarm' | 'win' | 'lose' | 'tap' | 'laser' | 'warn';
@@ -17,6 +17,8 @@ try {
 export const isMuted = () => muted;
 export function setMuted(m: boolean) {
   muted = m;
+  if (m) stopMusic(true);
+  else if (musicWanted) startMusic();
   try {
     localStorage.setItem(MUTE_KEY, m ? '1' : '0');
   } catch {
@@ -118,4 +120,69 @@ export function play(s: Sound) {
     case 'laser': tone(1200, 0.6, 'sawtooth', 0.08, -700); noise(0.6, 0.2, 5000, 0, 2000); break;
     case 'warn': tone(1000, 0.12, 'square', 0.06); tone(1000, 0.12, 'square', 0.06, 0, 0.18); break;
   }
+}
+
+// ---- theme music: one looping mp3 ("Monster rising"), only during a round ----
+// The track fades in and out by itself, so it loops cleanly. The file loads on first use, not with the page.
+// a glob, so the game still builds (silently, with no music) if the file is missing
+const themeUrl = Object.values(import.meta.glob<string>('./theme.mp3', { eager: true, query: '?url', import: 'default' }))[0];
+
+const MUSIC_VOL = 0.35;
+let musicBuf: Promise<AudioBuffer | null> | null = null;
+let musicSrc: AudioBufferSourceNode | null = null;
+let musicGain: GainNode | null = null;
+let musicWanted = false;
+let musicPlaying = false;
+
+function loadMusic() {
+  if (!musicBuf && ctx && themeUrl) {
+    const c = ctx;
+    musicBuf = fetch(themeUrl)
+      .then((r) => r.arrayBuffer())
+      .then((b) => c.decodeAudioData(b))
+      .catch(() => null);
+  }
+  return musicBuf;
+}
+
+export function startMusic() {
+  musicWanted = true;
+  if (muted || !ctx || musicPlaying) return;
+  musicPlaying = true;
+  void loadMusic()?.then((buf) => {
+    if (!buf || !ctx || !musicWanted || muted || musicSrc) {
+      if (!musicSrc) musicPlaying = false;
+      return;
+    }
+    // straight to the speakers, past the sound-effects limiter, so big crashes do not pump the music
+    musicGain = ctx.createGain();
+    musicGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    musicGain.gain.exponentialRampToValueAtTime(MUSIC_VOL, ctx.currentTime + 1.5);
+    musicGain.connect(ctx.destination);
+    musicSrc = ctx.createBufferSource();
+    musicSrc.buffer = buf;
+    musicSrc.loop = true;
+    musicSrc.connect(musicGain);
+    musicSrc.start();
+  });
+}
+
+export function stopMusic(keepWanted = false) {
+  musicWanted = keepWanted;
+  musicPlaying = false;
+  if (musicSrc && musicGain && ctx) {
+    const src = musicSrc;
+    const g = musicGain;
+    g.gain.cancelScheduledValues(ctx.currentTime);
+    g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.25);
+    src.stop(ctx.currentTime + 1.2);
+    src.onended = () => g.disconnect();
+  }
+  musicSrc = null;
+  musicGain = null;
+}
+
+/** Quieter while the pause menu is open. */
+export function duckMusic(on: boolean) {
+  if (musicGain && ctx) musicGain.gain.setTargetAtTime(on ? MUSIC_VOL * 0.3 : MUSIC_VOL, ctx.currentTime, 0.2);
 }

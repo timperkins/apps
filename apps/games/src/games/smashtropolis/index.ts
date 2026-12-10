@@ -13,7 +13,7 @@ import {
 } from './game';
 import { MONSTERS, portrait } from './monsters';
 import { VEHICLES, vehiclePortrait } from './vehicles';
-import { isMuted, play, setMuted, unlockAudio } from './audio';
+import { duckMusic, isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink, type ToFriend, type ToHost } from './net';
 
 const GAME_ID = 'smashtropolis';
@@ -564,9 +564,11 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     onResize();
     last = performance.now();
     raf = requestAnimationFrame(frame);
+    startMusic();
   }
 
   function stopGame() {
+    stopMusic();
     cancelAnimationFrame(raf);
     raf = 0;
     world?.dispose();
@@ -721,6 +723,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   function setPaused(p: boolean) {
     if (!world || world.over) return;
     paused = p;
+    duckMusic(p);
     wrap.querySelector('.st-overlay')?.remove();
     if (!p) { last = performance.now(); return; }
     const solo = mode === 'solo';
