@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { fetchHeightGrid, range, toWorld, type Bounds, type HeightGrid } from './elevation';
 import { fetchWaterMask, INLAND_WATER, OCEAN, type WaterData } from './water';
 import { buildPrintedPreview } from './preview';
-import { blur, buildSolid, defaultBands, filterSmallWater, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
+import { blur, buildSolid, shoreTaper, defaultBands, filterSmallWater, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
 import { build3mf, type ColorMode } from './threemf';
 import { Viewer } from './viewer';
 
@@ -265,13 +265,17 @@ async function generate(newArea: boolean) {
     oceanCover = water?.oceanCover.slice();
     // Dropped water areas become land everywhere, including their share of the coast.
     if (water && waterUsed && oceanCover) for (let v = 0; v < oceanCover.length; v++) if (waterUsed[v] !== water.mask[v]) oceanCover[v] = 0;
-    solid = buildSolid(grid, o, waterUsed);
     landness = undefined;
+    let taper: Float32Array | undefined;
     if (oceanCover && waterUsed?.includes(OCEAN)) {
       const land = new Float32Array(oceanCover.length);
       for (let v = 0; v < land.length; v++) land[v] = 1 - oceanCover[v];
       landness = blur(land, grid.cols, grid.rows, Math.max(0.6, sigma));
+      // Land slopes from sea level at the shoreline up to full height a few cells inland, as beach.
+      const shore = landness;
+      taper = shoreTaper((v) => shore[v] < 0.5, grid.cols, grid.rows, Math.max(4, 3 + 2 * sigma));
     }
+    solid = buildSolid(grid, o, waterUsed, taper);
     if (!bandsEdited) {
       // Beach: land that prints in the first layer above the coast step.
       const layerMm = Number($<HTMLSelectElement>('#layer').value) || 0.2;
@@ -317,13 +321,14 @@ function layerColor(s: Solid, g: HeightGrid) {
   const marker = homeMarker3d();
   const waterMode = hasWater(waterUsed);
   const t = s.triangles;
-  return (f: number, x: number, y: number, z: number) => {
+  return (f: number, x: number, y: number, z: number, sea: boolean) => {
+    if (sea) return 0;
     if (marker && (x - marker.x) ** 2 + (y - marker.y) ** 2 <= marker.radius ** 2) return bands.length;
     if (waterMode) {
       let lake = 0;
       for (let k = 0; k < 3; k++) if (waterUsed![t[f * 3 + k]] === INLAND_WATER) lake++;
       if (lake >= 2) return 0;
-      if (z < s.landFloorMm - 0.01) return 0;
+      if (z < s.landFloorMm - 0.01) return 1; // tapered shore below the land floor is beach
     }
     const m = s.mOf(z);
     for (let k = waterMode ? 1 : 0; k < bands.length - 1; k++) if (m <= bands[k].upTo) return k;

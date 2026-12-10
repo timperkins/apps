@@ -2,7 +2,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PbfWriter } from 'pbf';
 import { decodeTerrarium, toWorld, type HeightGrid } from './elevation';
-import { blur, buildSolid, COAST_STEP_MM, defaultBands, filterSmallWater, projectToModel, triangleBands } from './mesh';
+import { blur, buildSolid, shoreTaper, COAST_STEP_MM, defaultBands, filterSmallWater, projectToModel, triangleBands } from './mesh';
 import { build3mf, paintCode } from './threemf';
 import { buildPrintedPreview } from './preview';
 import { downsample, INLAND_WATER, LAND, OCEAN, parseWaterTile, rasterize } from './water';
@@ -211,6 +211,39 @@ describe('printed preview with a coast', () => {
     const sorted = [...tops].sort((a, b) => a - b);
     expect(sorted[0]).toBeCloseTo(1.6, 5); // sea: base rounded to a layer
     expect(sorted[1]).toBeGreaterThanOrEqual(solid.landFloorMm - 1e-6); // nothing between sea and land
+  });
+
+  it('tapers land toward the sea as single-layer steps, with the sea still on one level', () => {
+    const grid = cone(16, 12);
+    const water = new Uint8Array(grid.cols * grid.rows);
+    const land = new Float32Array(grid.cols * grid.rows);
+    for (let j = 0; j < grid.rows; j++)
+      for (let i = 0; i < grid.cols; i++) {
+        const v = j * grid.cols + i;
+        land[v] = Math.min(1, Math.max(0, (i - 3.3) / 2));
+        if (land[v] < 0.5) water[v] = OCEAN;
+      }
+    for (let v = 0; v < grid.heights.length; v++) if (v % grid.cols < 9) grid.heights[v] = 2; // low coastal plain
+    const layer = 0.2;
+    const shore = blur(land, grid.cols, grid.rows, 0.6);
+    const taper = shoreTaper((v) => shore[v] < 0.5, grid.cols, grid.rows, 4);
+    const solid = buildSolid(grid, { sizeMm: 80, baseMm: 1.5, exaggeration: 2, layerMm: layer }, water, taper);
+    const seaPieces: number[] = [];
+    const landTops = new Set<number>();
+    const m = buildPrintedPreview(solid, grid.cols, grid.rows, (_f, _x, _y, z, sea) => {
+      if (sea) seaPieces.push(z);
+      else landTops.add(Math.round(z * 1000) / 1000);
+      return sea ? 0 : 1;
+    }, layer, { land: shore });
+    expect(Math.max(...seaPieces) - Math.min(...seaPieces)).toBeLessThan(1e-9);
+    // Land now has layers between the sea and the land floor (the taper).
+    expect([...landTops].some((z) => z > 1.7 && z < solid.landFloorMm - 1e-6)).toBe(true);
+    // Walls are at most one layer tall except outer walls (which start at 0).
+    for (let k = 0; k < m.positions.length; k += 9) {
+      if (!m.wall[k / 3]) continue;
+      const zs = [2, 5, 8].map((o) => m.positions[k + o]);
+      if (Math.min(...zs) > 0) expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(layer + 1e-4);
+    }
   });
 });
 

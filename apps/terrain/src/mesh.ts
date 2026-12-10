@@ -55,7 +55,7 @@ export function perimeter(cols: number, rows: number): number[] {
   return perim;
 }
 
-export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array): Solid {
+export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array, taper?: Float32Array): Solid {
   const { cols, rows, heights, widthM, heightM, min } = grid;
   const mmPerM = opt.sizeMm / Math.max(widthM, heightM);
   const hasOcean = !!water?.includes(OCEAN);
@@ -65,7 +65,8 @@ export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Arr
   const zOf = (m: number) => Math.max(landFloor, opt.baseMm + (m - min) * mmPerM * opt.exaggeration);
   // Ocean is one flat level at the base; land keeps its own height (landZ, also used by the preview).
   const landZ = new Float32Array(cols * rows);
-  for (let v = 0; v < landZ.length; v++) landZ[v] = zOf(heights[v]);
+  // Taper (0..1 per vertex): near the shore, land slopes down toward the sea instead of a sheer cliff.
+  for (let v = 0; v < landZ.length; v++) landZ[v] = zOf(heights[v]) + (opt.baseMm - zOf(heights[v])) * (taper?.[v] ?? 0);
   const vertexZ = (v: number) => (water?.[v] === OCEAN ? opt.baseMm : landZ[v]);
   const dx = (widthM * mmPerM) / (cols - 1);
   const dy = (heightM * mmPerM) / (rows - 1);
@@ -210,6 +211,38 @@ export function blur(field: Float32Array, cols: number, rows: number, sigma: num
       out[j * cols + i] = acc;
     }
   return out;
+}
+
+/**
+ * Taper weight per vertex (1 at the sea, falling to 0 over widthCells inland), from a chamfer distance
+ * transform seeded by sea vertices. Land then slopes down to the shoreline in single-layer steps.
+ */
+export function shoreTaper(isSea: (v: number) => boolean, cols: number, rows: number, widthCells: number): Float32Array {
+  const n = cols * rows;
+  const d = new Float32Array(n).fill(Infinity);
+  for (let v = 0; v < n; v++) if (isSea(v)) d[v] = 0;
+  const D = Math.SQRT2;
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const v = j * cols + i;
+      if (i > 0) d[v] = Math.min(d[v], d[v - 1] + 1);
+      if (j > 0) {
+        d[v] = Math.min(d[v], d[v - cols] + 1);
+        if (i > 0) d[v] = Math.min(d[v], d[v - cols - 1] + D);
+        if (i < cols - 1) d[v] = Math.min(d[v], d[v - cols + 1] + D);
+      }
+    }
+  for (let j = rows - 1; j >= 0; j--)
+    for (let i = cols - 1; i >= 0; i--) {
+      const v = j * cols + i;
+      if (i < cols - 1) d[v] = Math.min(d[v], d[v + 1] + 1);
+      if (j < rows - 1) {
+        d[v] = Math.min(d[v], d[v + cols] + 1);
+        if (i < cols - 1) d[v] = Math.min(d[v], d[v + cols + 1] + D);
+        if (i > 0) d[v] = Math.min(d[v], d[v + cols - 1] + D);
+      }
+    }
+  return d.map((x) => Math.max(0, 1 - x / widthCells));
 }
 
 /**

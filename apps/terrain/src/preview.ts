@@ -6,8 +6,8 @@ export interface PreviewMesh {
   wall: Float32Array; // 1 for vertical faces (where layer lines show), 0 otherwise
 }
 
-/** Palette index for a piece of surface triangle f at (x, y) whose layer top is at zMm. */
-export type ColorAt = (f: number, x: number, y: number, zMm: number) => number;
+/** Palette index for a piece of surface triangle f at (x, y) whose layer top is at zMm; sea marks sea pieces. */
+export type ColorAt = (f: number, x: number, y: number, zMm: number, sea: boolean) => number;
 
 /** A point: x, y (mm), q = land height in layers, l = "landness" (shoreline where l = 0.5). */
 type P = [number, number, number, number];
@@ -111,7 +111,7 @@ export function buildPrintedPreview(solid: Solid, cols: number, rows: number, co
       if (m < m1) piece = clip(piece, Q, m + 0.5, false);
       if (piece.length < 3) continue;
       const [cx, cy] = centroid(piece);
-      out.fan(piece, m * layerMm, colorAt(f, cx, cy, m * layerMm));
+      out.fan(piece, m * layerMm, colorAt(f, cx, cy, m * layerMm, false));
     }
     for (let m = m0; m < m1; m++) {
       const level = m + 0.5;
@@ -137,7 +137,7 @@ export function buildPrintedPreview(solid: Solid, cols: number, rows: number, co
       // Face the wall toward the lower side: its outward normal (dy, -dx) must point at the low corners.
       if ((lowX / lowN - a[0]) * (b[1] - a[1]) - (lowY / lowN - a[1]) * (b[0] - a[0]) < 0) [a, b] = [b, a];
       const z1 = (m + 1) * layerMm;
-      const color = colorAt(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z1); // the wall is part of the upper layer
+      const color = colorAt(f, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z1, false); // the wall is part of the upper layer
       out.quad([a[0], a[1], m * layerMm], [b[0], b[1], m * layerMm], [b[0], b[1], z1], [a[0], a[1], z1], color, 1);
     }
   };
@@ -152,7 +152,7 @@ export function buildPrintedPreview(solid: Solid, cols: number, rows: number, co
     const sea = clip(tri, L, 0.5, false);
     if (sea.length >= 3) {
       const [cx, cy] = centroid(sea);
-      out.fan(sea, seaZ, colorAt(f, cx, cy, seaZ));
+      out.fan(sea, seaZ, colorAt(f, cx, cy, seaZ, true));
     }
     if (Math.max(...ls) < 0.5) continue;
     const shore = clip(tri, L, 0.5, true);
@@ -163,7 +163,7 @@ export function buildPrintedPreview(solid: Solid, cols: number, rows: number, co
       let [a, b] = pts;
       const [sx, sy] = centroid(sea);
       if ((sx - a[0]) * (b[1] - a[1]) - (sy - a[1]) * (b[0] - a[0]) < 0) [a, b] = [b, a];
-      stepWall(a, b, seaZ, (x, y, z) => colorAt(f, x, y, z));
+      stepWall(a, b, seaZ, (x, y, z) => colorAt(f, x, y, z, false));
     }
   }
 
