@@ -91,6 +91,39 @@ tile('water', (c, r) => { noisy('#3f78c8', 10)(c, r); c.fillStyle = 'rgba(255,25
 tile('sand', noisy('#e3d79a', 12, '#cfc184', 0.15));
 tile('bedrock', noisy('#4a4a4a', 40, '#222', 0.25));
 tile('door', (c, r) => { noisy('#9c6b35', 10)(c, r); c.fillStyle = '#6e4a22'; c.strokeStyle = '#6e4a22'; c.strokeRect(0.5, 0.5, 15, 15); c.strokeRect(3.5, 2.5, 9, 4); c.strokeRect(3.5, 9.5, 9, 5); c.fillStyle = '#f2d13a'; c.fillRect(12, 8, 2, 2); });
+tile('deskSide', (c, r) => {
+  c.clearRect(0, 0, TS, TS);
+  noisy('#9c6b35', 10)(c, r); c.clearRect(2, 12, 12, 4);
+  c.fillStyle = '#6e4a22'; c.fillRect(0, 0, TS, 2); c.strokeStyle = '#6e4a22'; c.strokeRect(1.5, 3.5, 13, 3); c.strokeRect(1.5, 7.5, 13, 3);
+  c.fillStyle = '#f2d13a'; c.fillRect(7, 4, 2, 2); c.fillRect(7, 8, 2, 2);
+});
+tile('tableSide', (c, r) => { c.clearRect(0, 0, TS, TS); c.fillStyle = '#b88a4f'; c.fillRect(0, 0, TS, 3); c.fillStyle = '#7d5a2e'; c.fillRect(0, 3, TS, 1); c.fillRect(1, 4, 2, 12); c.fillRect(13, 4, 2, 12); void r; });
+tile('displaySide', (c) => {
+  c.clearRect(0, 0, TS, TS);
+  c.fillStyle = '#7d5a2e'; c.fillRect(0, 12, TS, 4);
+  c.fillStyle = 'rgba(220,240,255,0.95)'; c.fillRect(0, 0, TS, 1); c.fillRect(0, 0, 1, 12); c.fillRect(15, 0, 1, 12);
+  c.fillStyle = '#f5b26b'; c.fillRect(2, 7, 5, 5); c.fillStyle = '#fff'; c.fillRect(2, 6, 5, 2); c.fillStyle = '#e0453a'; c.fillRect(4, 4, 1, 2);
+  c.fillStyle = '#c48a4a'; c.fillRect(9, 9, 5, 3); c.fillStyle = '#ef6f7f'; c.fillRect(10, 8, 3, 1);
+});
+tile('displayTop', (c) => { c.clearRect(0, 0, TS, TS); c.fillStyle = 'rgba(220,240,255,0.95)'; c.fillRect(0, 0, TS, 1); c.fillRect(0, 15, TS, 1); c.fillRect(0, 0, 1, TS); c.fillRect(15, 0, 1, TS); c.fillRect(4, 4, 3, 1); });
+tile('plant', (c, r) => {
+  c.clearRect(0, 0, TS, TS);
+  c.fillStyle = '#b5583a'; c.fillRect(4, 11, 8, 5); c.fillStyle = '#8f3f26'; c.fillRect(4, 11, 8, 1);
+  for (let i = 0; i < 14; i++) { c.fillStyle = r() < 0.5 ? '#3f8a2e' : '#5aae3e'; c.fillRect(3 + Math.floor(r() * 10), 1 + Math.floor(r() * 10), 2, 2); }
+});
+tile('painting', (c, r) => {
+  c.fillStyle = '#d9a35a'; c.fillRect(0, 0, TS, TS); c.fillStyle = '#8a6535'; c.fillRect(1, 1, 14, 14);
+  c.fillStyle = '#8fc8ff'; c.fillRect(2, 2, 12, 12); c.fillStyle = '#5fae3e'; c.fillRect(2, 11, 12, 3);
+  c.fillStyle = '#f5b26b'; c.fillRect(5, 7, 6, 4); c.fillStyle = '#fff'; c.fillRect(5, 6, 6, 1); c.fillStyle = '#e0453a'; c.fillRect(8, 4, 1, 2); void r;
+});
+tile('shopSign', (c, r) => {
+  noisy('#2f6fd0', 8)(c, r); c.fillStyle = '#fff';
+  const px = (x: number, y: number) => c.fillRect(x, y, 1, 1);
+  // S H O P in tiny pixels
+  px(2, 5); px(3, 5); px(1, 6); px(2, 7); px(3, 8); px(1, 9); px(2, 9);
+  for (let y = 5; y <= 9; y++) { px(5, y); px(7, y); px(9, y); px(11, y); px(13, y); }
+  px(6, 7); px(10, 5); px(10, 9); px(14, 5); px(14, 7); px(15, 6);
+});
 
 function faceTile(b: number, face: 0 | 1 | 2): number {
   switch (b) {
@@ -134,10 +167,16 @@ function faceTile(b: number, face: 0 | 1 | 2): number {
     case B.SAND: return T.sand;
     case B.BEDROCK: return T.bedrock;
     case B.DOOR: case B.DOOR_TOP: return T.door;
+    case B.DESK: return face === 2 ? T.deskSide : T.planks;
+    case B.TABLE: return face === 2 ? T.tableSide : T.planks;
+    case B.DISPLAY: return face === 2 ? T.displaySide : face === 0 ? T.displayTop : T.planks;
+    case B.PLANT: return T.plant;
+    case B.PAINTING: return face === 2 ? T.painting : T.planks;
+    case B.SHOP_SIGN: return face === 2 ? T.shopSign : T.planks;
   }
   return T.stone;
 }
-const crossBlock = (b: number) => isCrop(b) || b === B.FLOWERS;
+const crossBlock = (b: number) => isCrop(b) || b === B.FLOWERS || b === B.PLANT;
 
 function makeAtlas() {
   const rows = Math.ceil(PAINT.length / TILES_X);
@@ -480,6 +519,7 @@ export class Renderer {
         if (job === 'cashier') apron(b, '#2f6fd0');
         if (job === 'boss') part('#c0392b', 0.08, 0.3, 0.02, 0, 1.3, -0.135, b.g);
       } else if (kind === NPC_KIND.baker) { hat(b, 'chef'); apron(b, '#ffffff'); }
+      else if (kind === NPC_KIND.keeper) { hat(b, 'boss'); apron(b, '#3a8a4a'); }
       else if (r() < 0.4) part(['#c0392b', '#2f6fd0', '#e3c25a', '#6ab04c'][Math.floor(r() * 4)], 0.56, 0.12, 0.56, 0, 0.56, 0, b.head);
     }
     const label = textSprite(' ', '#fff', '', 0.3); label.position.y = kind === NPC_KIND.dragon ? 2.6 : 2.3; label.visible = false; b.g.add(label);
@@ -500,7 +540,7 @@ export class Renderer {
         a.heldId = p.held;
         const id = p.held >= 0 ? (Object.keys(ITEM) as ItemId[])[p.held] : undefined;
         a.held.visible = !!id;
-        if (id) { a.held.material = mat(ITEM[id].color); const s = ITEM[id].kind === 'tool' ? [0.08, 0.5, 0.08] : [0.22, 0.22, 0.22]; a.held.scale.set(s[0], s[1], s[2]); }
+        if (id) { a.held.material = mat(ITEM[id].color); const s = ITEM[id].kind === 'tool' || ITEM[id].kind === 'weapon' ? [0.08, 0.5, 0.08] : [0.22, 0.22, 0.22]; a.held.scale.set(s[0], s[1], s[2]); }
       }
       const key = `${p.name}|${p.loot}`;
       if (a.key !== key) { a.key = key; setSpriteText(a.label, p.loot ? `${p.name} 💎${p.loot}` : p.name, COLORS[p.color].color, 0.32); }
@@ -575,7 +615,7 @@ export class Renderer {
     if (id) {
       const d = ITEM[id];
       this.viewItem.material = mat(d.color);
-      if (d.kind === 'tool') this.viewItem.scale.set(0.05, 0.36, 0.05); else this.viewItem.scale.set(0.2, 0.2, 0.2);
+      if (d.kind === 'tool' || d.kind === 'weapon') this.viewItem.scale.set(0.05, 0.36, 0.05); else this.viewItem.scale.set(0.2, 0.2, 0.2);
     }
     this.viewItem.position.set(0.45 - sw * 0.15, -0.42 + sw * 0.12, -0.75 - sw * 0.2);
     this.viewItem.rotation.set(-0.3 - sw * 0.9, -0.4, 0);

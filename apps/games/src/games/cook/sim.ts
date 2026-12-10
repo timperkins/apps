@@ -1,19 +1,19 @@
 // Cook's rules. The host's game runs this (solo games too); friends send their position and what they do,
 // and get snapshots, block changes and their own bakery's numbers back. No DOM, so it can run headless.
 import {
-  B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, W, World, findPath, inBox, isCrop, isDoor, mulberry, overlaps, standable,
-  type Plot,
+  B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, TOWN_SHOP, W, World, atTownShop, dirOf, findPath, inBox, inTownShop, isCrop, isDecor, isDoor,
+  mulberry, overlaps, raycast, standable, type Plot,
 } from './world';
 import {
   BOT_NAMES, COLORS, CRAFTS, CROPS, FIRST, FOODS, GOALS, ITEM, JOBS, LAST, RECIPE, RECIPES, RIVALS, SHOP, USED_TO_BE, WAGE_EVERY,
-  add, farmEvery, has, isItem, itemForBlock, priceOf, type Inv, type ItemId, type Job,
+  UPGRADES, WEAPONS, add, farmEvery, has, isItem, itemForBlock, noUps, priceOf, type Inv, type ItemId, type Job, type UpId, type Ups,
 } from './data';
 
 export const STEP = 1 / 20;
 export const MAX_PLAYERS = 6;
 export const REACH = 7;
 export type Phase = 'lobby' | 'play' | 'end';
-export const NPC_KIND = { villager: 0, worker: 1, guard: 2, dragon: 3, baker: 4 } as const;
+export const NPC_KIND = { villager: 0, worker: 1, guard: 2, dragon: 3, baker: 4, keeper: 5 } as const;
 
 // ---------- messages ----------
 export type PSnap = [id: number, x: number, y: number, z: number, yaw: number, pitch: number, held: number, loot: number];
@@ -23,7 +23,7 @@ export interface WorkerInfo { id: number; name: string; job: Job; stars: number;
 export interface Seeker { id: number; name: string; stars: number; wage: number; past: string }
 export interface MeState {
   plot: number; inv: Inv; em: number; loot: number; open: boolean; menu: ItemId[]; workers: WorkerInfo[];
-  flowers: number; sign: boolean; missing: string[]; unreachable: boolean; served: number;
+  flowers: number; sign: boolean; missing: string[]; unreachable: boolean; served: number; up: Ups; decor: number;
 }
 export interface BoardRow { id: number; name: string; color: number; bot: boolean; plot: number; em: number; served: number; workers: number }
 export type Act =
@@ -32,6 +32,8 @@ export type Act =
   | { k: 'use'; x: number; y: number; z: number; item: ItemId | null }
   | { k: 'craft'; id: string }
   | { k: 'buy'; id: string }
+  | { k: 'upgrade'; id: UpId }
+  | { k: 'hit'; item: ItemId; yaw: number; pitch: number }
   | { k: 'cook'; i: number; r: ItemId }
   | { k: 'put'; i: number; item: ItemId; n: number }
   | { k: 'take'; i: number; item: ItemId; n: number }
@@ -84,10 +86,11 @@ interface Player {
   x: number; y: number; z: number; yaw: number; pitch: number; held: number;
   inv: Inv; em: number; loot: number; lootFrom: number; served: number; stolen: number;
   open: boolean; menu: Set<ItemId>; tpN: number; dirty: boolean;
+  up: Ups; hitT: number; safeT: number;
   brain: Brain | null;
 }
 
-type NpcRole = 'wander' | 'customer' | 'seeker' | 'worker' | 'guard' | 'baker';
+type NpcRole = 'wander' | 'customer' | 'seeker' | 'worker' | 'guard' | 'baker' | 'keeper';
 interface Npc {
   id: number; kind: number; role: NpcRole; m: Mover; look: number; icon: string; label: string;
   // customers
@@ -100,10 +103,12 @@ interface Npc {
   // guards
   rival?: number; chase?: number; lostT?: number; home?: [number, number, number][];
   idleT?: number; atRegister?: boolean;
+  /** Bonked by a weapon: stands still seeing stars until then. */
+  stunT?: number;
 }
 
 interface BakeryScan {
-  registers: [number, number, number][]; ovens: number[]; chests: number[]; menus: number; signs: number; flowers: number; farmland: number[]; doors: number;
+  registers: [number, number, number][]; ovens: number[]; chests: number[]; menus: number; signs: number; flowers: number; farmland: number[]; doors: number; decor: number;
 }
 
 interface Brain {
@@ -121,7 +126,7 @@ export class Host {
   chests = new Map<number, Inv>(); // storage chests in the lots
   rchests = new Map<number, number>(); // emeralds in the rival bakeries' chests
   ovens = new Map<number, { until: number; total: number; r: ItemId; by: number; worker: number }>();
-  scans: BakeryScan[] = PLOTS.map(() => ({ registers: [], ovens: [], chests: [], menus: 0, signs: 0, flowers: 0, farmland: [], doors: 0 }));
+  scans: BakeryScan[] = PLOTS.map(() => ({ registers: [], ovens: [], chests: [], menus: 0, signs: 0, flowers: 0, farmland: [], doors: 0, decor: 0 }));
   unreachable = new Map<number, number>(); // plot → until when customers can't find the register
   private nextNpc = 1;
   private edits: number[] = [];
@@ -161,6 +166,8 @@ export class Host {
       }
       if (rv.i === 4) this.spawnNpc('guard', NPC_KIND.dragon, rv.x0 + 5.5, GY + 2, rv.z0 + 5.5, 4.6, { rival: rv.i, home, label: 'Ember the bakery dragon', icon: '🐉' });
     }
+    // the shopkeeper of the Town Shop
+    this.spawnNpc('keeper', NPC_KIND.keeper, TOWN_SHOP.keeper.x + 0.5, GY, TOWN_SHOP.keeper.z + 0.5, 1.5, { label: 'Town Shop: furniture, upgrades, weapons', icon: '🛒' });
     for (let i = 0; i < 5; i++) { const h = HOUSES[i % HOUSES.length]; this.spawnNpc('wander', NPC_KIND.villager, h.door.x + 0.5, GY, h.door.z + (h.z0 < 95 ? 1.5 : -0.5), 1.8, {}); }
     for (let i = 0; i < 2; i++) this.spawnSeeker();
   }
@@ -191,7 +198,7 @@ export class Host {
     const p: Player = {
       id, name: name.slice(0, 16) || 'Baker', color, bot, plot, x: s.x, y: GY, z: s.z, yaw: PLOTS[plot].face === 1 ? 0 : Math.PI, pitch: 0, held: -1,
       inv: { planks: 48, brick: 32, glass: 16, cobble: 16, log: 4, register: 1, menu: 1, oven: 1, chest: 1, door: 1, ladder: 6, hoe: 1, wheat: 6, carrot: 4 },
-      em: 20, loot: 0, lootFrom: -1, served: 0, stolen: 0, open: true, menu: new Set(FOODS), tpN: 0, dirty: true,
+      em: 20, loot: 0, lootFrom: -1, served: 0, stolen: 0, open: true, menu: new Set(FOODS), tpN: 0, dirty: true, up: noUps(), hitT: 0, safeT: 0,
       brain: bot ? { level, step: 0, t: 0, mat: [B.BRICK, B.PLANKS, B.STONE_BRICK, B.WOOL_WHITE, B.WOOL_PINK][id % 5], heistT: 60 + this.rnd() * 60, heist: -1, task: 'build' } : null,
     };
     this.players.set(id, p);
@@ -290,7 +297,7 @@ export class Host {
         if (this.phase !== 'play' || !this.nearPlayer(p, x, y, z)) return this.fixBlock(p, x, y, z);
         const b = w.get(x, y, z);
         if (b === B.AIR || b === B.BEDROCK || b === B.WATER) return;
-        const tree = (b === B.LOG || b === B.LEAVES) && this.ownerOfLot(x, z) < 0 && this.inRival(x, y, z) < 0;
+        const tree = (b === B.LOG || b === B.LEAVES) && this.ownerOfLot(x, z) < 0 && this.inRival(x, y, z) < 0 && !inTownShop(x, z);
         if (!tree && !this.canBuild(p, x, y, z)) {
           if (isCrop(b) && this.ownerOfLot(x, z) === p.plot) { /* harvest your own crops anywhere in your lot */ } else { this.toastNo(p, x, z); return this.fixBlock(p, x, y, z); }
         }
@@ -326,19 +333,36 @@ export class Host {
       case 'buy': {
         const s = SHOP.find((q) => q.id === a.id);
         if (!s || p.em < s.cost) return;
+        if (s.tab && !p.bot && !atTownShop(p.x, p.y, p.z)) { this.toast(id, 'Walk to the 🛒 Town Shop in the middle of town to buy that.', 'no'); return; }
         if (s.max && (p.inv[s.out] ?? 0) + (s.out === 'openSign' ? this.scans[p.plot].signs : 0) >= s.max) { this.toast(id, 'You already have one.'); return; }
         p.em -= s.cost;
         add(p.inv, s.out, s.n);
-        p.dirty = true;
+        if (s.tab === 'weapons') this.toast(id, `${ITEM[s.out].icon} You got the ${ITEM[s.out].name}! Hold it and click (or tap ⛏) to bonk.`, 'hire');
+        p.dirty = true; this.boardT = 0;
         return;
       }
+      case 'upgrade': {
+        const u = UPGRADES.find((q) => q.id === a.id);
+        if (!u) return;
+        const lvl = p.up[u.id];
+        if (lvl >= 3) { this.toast(id, `${u.name} is already as good as it gets.`); return; }
+        if (p.em < u.cost[lvl]) return;
+        if (!p.bot && !atTownShop(p.x, p.y, p.z)) { this.toast(id, 'Walk to the 🛒 Town Shop in the middle of town to buy upgrades.', 'no'); return; }
+        p.em -= u.cost[lvl];
+        p.up[u.id] = lvl + 1;
+        this.toast(id, `${u.icon} ${u.name} level ${lvl + 1}!`, 'hire');
+        p.dirty = true; this.boardT = 0;
+        return;
+      }
+      case 'hit': this.hit(p, a); return;
       case 'cook': {
         const i = a.i | 0, { x: ox, y: oy, z: oz } = w.xyz(i);
         const r = RECIPE.get(a.r);
         if (!r || w.get(ox, oy, oz) !== B.OVEN || this.ovens.has(i) || !this.nearPlayer(p, ox, oy, oz)) return;
         if (!r.need.every(([it, n]) => has(p.inv, it, n))) return;
         for (const [it, n] of r.need) add(p.inv, it, -n);
-        this.ovens.set(i, { until: this.T + r.secs, total: r.secs, r: r.id, by: id, worker: 0 });
+        const secs = r.secs / (1 + 0.3 * p.up.oven);
+        this.ovens.set(i, { until: this.T + secs, total: secs, r: r.id, by: id, worker: 0 });
         p.dirty = true;
         return;
       }
@@ -428,6 +452,61 @@ export class Host {
     p.loot += n; p.lootFrom = rv; p.dirty = true;
     this.toast(p.id, `You grabbed ${n} emeralds! Get back to your lot before a protector catches you.`, 'steal');
   }
+  /** A weapon swing (or a thrown pie): stuns the nearest protector in front of you, or bonks another baker. */
+  private hit(p: Player, a: Extract<Act, { k: 'hit' }>) {
+    const wpn = isItem(a.item) ? WEAPONS[a.item] : undefined;
+    if (!wpn || !has(p.inv, a.item) || this.phase !== 'play' || !Number.isFinite(a.yaw) || !Number.isFinite(a.pitch) || this.T < p.hitT) return;
+    p.hitT = this.T + wpn.cool;
+    const ex = p.x, ey = p.y + 1.6, ez = p.z, d = dirOf(a.yaw, a.pitch);
+    const wall = raycast(this.w, ex, ey, ez, d.x, d.y, d.z, wpn.reach);
+    const maxT = wall ? wall.t + 0.3 : wpn.reach;
+    const along = (x: number, y: number, z: number, r: number) => {
+      const vx = x - ex, vy = y - ey, vz = z - ez, t = vx * d.x + vy * d.y + vz * d.z;
+      if (t < 0 || t > maxT + 0.4) return -1;
+      return Math.hypot(vx - d.x * t, vy - d.y * t, vz - d.z * t) <= r ? t : -1;
+    };
+    let bestT = Infinity, npc: Npc | null = null, pl: Player | null = null;
+    for (const n of this.npcs.values()) {
+      if (n.role !== 'guard') continue;
+      const t = along(n.m.x, n.m.y + 0.9, n.m.z, n.kind === NPC_KIND.dragon ? 1.4 : 0.9);
+      if (t >= 0 && t < bestT) { bestT = t; npc = n; pl = null; }
+    }
+    for (const q of this.players.values()) {
+      if (q === p) continue;
+      const t = along(q.x, q.y + 0.9, q.z, 0.9);
+      if (t >= 0 && t < bestT) { bestT = t; pl = q; npc = null; }
+    }
+    const name = ITEM[a.item].name;
+    if (npc) {
+      const dragon = npc.kind === NPC_KIND.dragon, secs = Math.round(wpn.stun * (dragon ? 0.6 : 1) * 10) / 10;
+      npc.stunT = this.T + secs; npc.chase = undefined; npc.icon = '💫'; npc.m.path = null; npc.m.ghost = null;
+      this.toast(p.id, `${wpn.thrown ? 'Splat!' : 'Bonk!'} ${dragon ? 'Ember the dragon' : 'The protector'} is seeing stars for ${secs} seconds.`, wpn.thrown ? 'pie' : 'bonk');
+      this.onStat(p.id, 'Protectors bonked', 1);
+      return;
+    }
+    if (pl) {
+      if (this.T < pl.safeT) { this.toast(p.id, `${pl.name} is still dizzy. Give them a moment.`); return; }
+      pl.safeT = this.T + 2.5;
+      // knocked back a couple of blocks, as far as there's room
+      const hx = d.x, hz = d.z, hm = Math.hypot(hx, hz) || 1;
+      for (const k of [2.5, 2, 1.5, 1, 0.5]) {
+        const nx = pl.x + hx / hm * k, nz = pl.z + hz / hm * k;
+        if (!this.w.solid(Math.floor(nx), Math.floor(pl.y + 0.1), Math.floor(nz)) && !this.w.solid(Math.floor(nx), Math.floor(pl.y + 1.1), Math.floor(nz))) { this.tp(pl, nx, pl.y, nz); break; }
+      }
+      if (pl.loot > 0) {
+        const half = Math.ceil(pl.loot / 2);
+        pl.loot -= half; p.loot += half; p.lootFrom = pl.lootFrom; pl.dirty = true; p.dirty = true;
+        if (!pl.loot) pl.lootFrom = -1;
+        this.toast(p.id, `${wpn.thrown ? 'Splat!' : 'Bonk!'} You knocked ${half} stolen emeralds out of ${pl.name}. Get them home!`, 'steal');
+        this.toast(pl.id, `${p.name} hit you with a ${name} and grabbed ${half} of your stolen emeralds!`, 'caught');
+      } else {
+        this.toast(p.id, `${wpn.thrown ? 'Splat!' : 'Bonk!'} You hit ${pl.name}.`, wpn.thrown ? 'pie' : 'bonk');
+        this.toast(pl.id, `${p.name} hit you with a ${name}!`, 'bonk');
+      }
+      return;
+    }
+    if (wpn.thrown) this.toast(p.id, 'The pie missed.', 'pie');
+  }
   private sendChest(i: number) { const inv = this.chests.get(i); if (inv) this.broadcast({ t: 'chest', i, inv }); }
   broadcast(m: ToFriend, fast = false) { for (const p of this.players.values()) if (!p.bot) this.out(p.id, m, fast); }
 
@@ -465,9 +544,9 @@ export class Host {
       // crops sprout on farmland
       if ((this.growT -= dt) <= 0) {
         this.growT = 1;
-        for (const s of this.scans) for (const i of s.farmland) {
-          const c = w.xyz(i);
-          if (w.get(c.x, c.y + 1, c.z) === B.AIR && this.rnd() < 1 / 22) w.set(c.x, c.y + 1, c.z, B.WHEAT_CROP + Math.floor(this.rnd() * 4));
+        for (const [k, s] of this.scans.entries()) for (const i of s.farmland) {
+          const c = w.xyz(i), soil = this.ownerOf(k)?.up.soil ?? 0;
+          if (w.get(c.x, c.y + 1, c.z) === B.AIR && this.rnd() < (1 + 0.5 * soil) / 22) w.set(c.x, c.y + 1, c.z, B.WHEAT_CROP + Math.floor(this.rnd() * 4));
         }
       }
       // rival chests fill up again
@@ -561,14 +640,14 @@ export class Host {
     }));
     return {
       plot: p.plot, inv: p.inv, em: p.em, loot: p.loot, open: p.open, menu: [...p.menu], workers, flowers: s.flowers, sign: s.signs > 0, missing,
-      unreachable: (this.unreachable.get(p.plot) ?? 0) > this.T, served: p.served,
+      unreachable: (this.unreachable.get(p.plot) ?? 0) > this.T, served: p.served, up: p.up, decor: s.decor,
     };
   }
 
   private scanAll() {
     const w = this.w;
     PLOTS.forEach((pl, k) => {
-      const s: BakeryScan = { registers: [], ovens: [], chests: [], menus: 0, signs: 0, flowers: 0, farmland: [], doors: 0 };
+      const s: BakeryScan = { registers: [], ovens: [], chests: [], menus: 0, signs: 0, flowers: 0, farmland: [], doors: 0, decor: 0 };
       for (let z = pl.lot.z0; z <= pl.lot.z1; z++) for (let x = pl.lot.x0; x <= pl.lot.x1; x++) {
         const deep = inBox(pl.patch, x, z) ? DIG_FLOOR : 15;
         for (let y = deep; y < H - 1; y++) {
@@ -582,10 +661,11 @@ export class Host {
           else if (b === B.FLOWERS) s.flowers++;
           else if (b === B.FARMLAND) s.farmland.push(w.idx(x, y, z));
           else if (b === B.DOOR) s.doors++;
+          else if (isDecor(b)) s.decor++;
         }
       }
       const was = this.scans[k];
-      const changed = was.registers.length !== s.registers.length || was.menus !== s.menus || was.signs !== s.signs || was.flowers !== s.flowers;
+      const changed = was.registers.length !== s.registers.length || was.menus !== s.menus || was.signs !== s.signs || was.flowers !== s.flowers || was.decor !== s.decor;
       this.scans[k] = s;
       if (changed) { const o = this.ownerOf(k); if (o) o.dirty = true; }
     });
@@ -598,7 +678,7 @@ export class Host {
     if ((this.unreachable.get(plot) ?? 0) > this.T) return 0;
     const here = [...this.npcs.values()].filter((n) => n.role === 'customer' && n.bakery === plot).length;
     if (here >= 5) return 0;
-    return (s.signs ? 2 : 1) * (1 + 0.08 * Math.min(12, s.flowers));
+    return customerBoost(s.flowers, s.signs > 0, s.decor, p.up.sign) / 100;
   }
   /** Sends a villager to a bakery. Returns the seconds until the next one. */
   private spawnCustomer(): number {
@@ -640,7 +720,7 @@ export class Host {
       if (!best || s < best) best = s;
     }
     for (const p of this.players.values()) if (p.plot === plot && dist(p.x, p.y, p.z, reg[0] + 0.5, reg[1], reg[2] + 0.5) < 3.6) { if (!best || 1.5 < best) best = 1.5; }
-    return best;
+    return best / (1 + 0.3 * (this.ownerOf(plot)?.up.register ?? 0));
   }
   private regT = new Map<number, number>();
   private customerStep(n: Npc, dt: number) {
@@ -747,6 +827,7 @@ export class Host {
       case 'worker': this.workerStep(n, dt); return;
       case 'guard': this.guardStep(n, dt); return;
       case 'baker': n.m.yaw = RIVAL_SPOTS[n.rival!].face === 1 ? 0 : Math.PI; return;
+      case 'keeper': n.m.yaw = 0; return;
       case 'wander': case 'seeker': {
         if (!this.walk(n, dt)) return;
         n.idleT = (n.idleT ?? 0) - dt;
@@ -830,7 +911,7 @@ export class Host {
           }
           return;
         }
-        n.timer = (n.timer ?? 0) + dt * this.bossBoost(owner.id);
+        n.timer = (n.timer ?? 0) + dt * this.bossBoost(owner.id) * (1 + 0.2 * owner.up.soil);
         if (n.timer >= farmEvery(n.stars!)) {
           // pick a grown crop if there is one
           const grown = s.farmland.filter((i) => { const c = this.w.xyz(i); return isCrop(this.w.get(c.x, c.y + 1, c.z)); });
@@ -864,7 +945,8 @@ export class Host {
             setStatus(`Taking ${this.carryName(n)} to the oven`);
             if (this.task(n, `oven${oi}`, c.x, c.y, c.z, 1, dt) || dist(n.m.x, n.m.y, n.m.z, c.x + 0.5, c.y, c.z + 0.5) < 2) {
               const r = RECIPE.get(n.target as unknown as ItemId)!;
-              this.ovens.set(oi, { until: this.T + r.secs / boost, total: r.secs / boost, r: r.id, by: owner.id, worker: n.id });
+              const secs = r.secs / boost / (1 + 0.3 * owner.up.oven);
+              this.ovens.set(oi, { until: this.T + secs, total: secs, r: r.id, by: owner.id, worker: n.id });
               n.carry = undefined;
             }
             return;
@@ -963,12 +1045,16 @@ export class Host {
     let target: Player | null = n.chase !== undefined ? this.players.get(n.chase) ?? null : null;
     const inside = (p: Player) => inBox(rv.box, Math.floor(p.x), Math.floor(p.z)) && p.y >= 8 && p.y <= 26;
     if (this.phase !== 'play') target = null;
+    // bonked: seeing stars, can't chase anyone
+    if (n.stunT !== undefined) {
+      if (this.T < n.stunT) { n.chase = undefined; return; }
+      n.stunT = undefined; n.icon = dragon ? '🐉' : '🛡️'; n.m.path = null; n.m.ghost = null; n.idleT = 0;
+    }
     if (!target && this.phase === 'play') {
-      let best = 13;
       for (const p of this.players.values()) {
         if (!inside(p)) continue;
         const d = dist(p.x, p.y, p.z, n.m.x, n.m.y, n.m.z);
-        if (d < best) { best = d; target = p; }
+        if (d < 13 - 3 * p.up.socks && (!target || d < dist(target.x, target.y, target.z, n.m.x, n.m.y, n.m.z))) target = p;
       }
       if (target) { n.chase = target.id; n.lostT = 0; n.icon = '❗'; if (!target.bot) this.toast(target.id, `A protector of the ${RIVALS[rv.i].name} sees you! Run!`, 'alarm'); }
     }
@@ -979,6 +1065,7 @@ export class Host {
     if (target) {
       const d = dist(target.x, target.y, target.z, n.m.x, n.m.y, n.m.z);
       if (d < 1.1) { this.caught(target, rv.i); n.chase = undefined; n.icon = dragon ? '🐉' : '🛡️'; return; }
+      dt *= 1 - 0.08 * target.up.socks;
       if (dragon) {
         n.m.ghost = { x: target.x, y: target.y + 0.5, z: target.z };
         n.m.path = null;
@@ -1132,6 +1219,11 @@ export class Host {
       if (hired?.owner === p.id && hired.job === 'farmer') hired.mode = 'chest';
       return;
     }
+    // spend spare emeralds at the Town Shop
+    if (p.em > 110) {
+      const u = (['register', 'oven', 'sign', 'soil'] as const).map((id) => UPGRADES.find((q) => q.id === id)!).find((q) => p.up[q.id] < Math.min(3, br.level + 1) && q.cost[p.up[q.id]] <= p.em - 70);
+      if (u) { this.act(p.id, { k: 'upgrade', id: u.id }); return; }
+    }
     if (p.em > 80 && s.flowers < 10) {
       for (let dx = 0; dx <= 8; dx++) {
         if (dx >= 3 && dx <= 5) continue;
@@ -1177,5 +1269,7 @@ export class Host {
 }
 
 /** The customers' appeal for a bakery, for the HUD. */
-export function customerBoost(flowers: number, sign: boolean) { return Math.round((sign ? 2 : 1) * (1 + 0.08 * Math.min(12, flowers)) * 100); }
+export function customerBoost(flowers: number, sign: boolean, decor = 0, billboard = 0) {
+  return Math.round((sign ? 2 : 1) * (1 + 0.08 * Math.min(12, flowers)) * (1 + 0.05 * Math.min(10, decor)) * (1 + 0.15 * billboard) * 100);
+}
 export const plotOf = (i: number): Plot => PLOTS[i];
