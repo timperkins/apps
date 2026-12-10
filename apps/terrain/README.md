@@ -20,7 +20,9 @@ exported as a 3MF for Bambu Studio. Deployed to https://terrain.trom.dev. Static
   "Smallest lake" slider (diameter on the print, default 4 mm) become land. In the preview, colors follow the layer
   outlines. In the 3MF each top triangle is painted by its mean altitude.
 - **Viewer:** three.js with OrbitControls. The default "As printed" view (`src/preview.ts`) cuts the surface along
-  half-layer contour lines, so each layer has smooth outlines like a real print, at the chosen layer height, with layer lines and the colors the filaments will print, including
+  half-layer contour lines, so each layer has smooth outlines like a real print. The sea is one flat layer and the
+  shoreline is drawn where a smoothed land/sea field crosses 0.5. The "Smoothing" slider blurs elevation and
+  shoreline to remove pixel noise. Layer height is chosen in the panel, at the chosen layer height, with layer lines and the colors the filaments will print, including
   filament 1 on the sides and bottom. "Smooth" shows the raw mesh. G-code still comes from Bambu Studio.
 - **Export** (`src/threemf.ts`):
   - *3MF (painted)*: per-triangle `paint_color` (Bambu Studio) and `slic3rpe:mmu_segmentation` (Prusa/Orca),

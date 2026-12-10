@@ -2,7 +2,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PbfWriter } from 'pbf';
 import { decodeTerrarium, toWorld, type HeightGrid } from './elevation';
-import { buildSolid, COAST_STEP_MM, defaultBands, filterSmallWater, projectToModel, triangleBands } from './mesh';
+import { blur, buildSolid, COAST_STEP_MM, defaultBands, filterSmallWater, projectToModel, triangleBands } from './mesh';
 import { build3mf, paintCode } from './threemf';
 import { buildPrintedPreview } from './preview';
 import { downsample, INLAND_WATER, LAND, OCEAN, parseWaterTile, rasterize } from './water';
@@ -185,6 +185,32 @@ describe('printed preview', () => {
     for (let k = 2; k < m.positions.length; k += 3) expect(Math.abs(m.positions[k] / layer - Math.round(m.positions[k] / layer))).toBeLessThan(1e-4);
     // Every wall is exactly one layer tall, or an outer wall from the bed.
     expect(m.wall.some((w) => w === 1)).toBe(true);
+  });
+});
+
+describe('printed preview with a coast', () => {
+  it('keeps the sea at one flat level and land at or above the land floor', () => {
+    const grid = cone(16, 12);
+    const water = new Uint8Array(grid.cols * grid.rows);
+    const land = new Float32Array(grid.cols * grid.rows);
+    for (let j = 0; j < grid.rows; j++)
+      for (let i = 0; i < grid.cols; i++) {
+        const v = j * grid.cols + i;
+        land[v] = Math.min(1, Math.max(0, (i - 3.3) / 2)); // shoreline between columns 4 and 5
+        if (land[v] < 0.5) water[v] = OCEAN;
+      }
+    const layer = 0.2;
+    const solid = buildSolid(grid, { sizeMm: 80, baseMm: 1.5, exaggeration: 2, layerMm: layer }, water);
+    const m = buildPrintedPreview(solid, grid.cols, grid.rows, () => 1, layer, { land: blur(land, grid.cols, grid.rows, 0.6) });
+    const tops = new Set<number>();
+    for (let k = 0; k < m.positions.length; k += 9) {
+      if (m.wall[k / 3]) continue;
+      const z = m.positions[k + 2];
+      if (z > 0) tops.add(Math.round(z * 1000) / 1000);
+    }
+    const sorted = [...tops].sort((a, b) => a - b);
+    expect(sorted[0]).toBeCloseTo(1.6, 5); // sea: base rounded to a layer
+    expect(sorted[1]).toBeGreaterThanOrEqual(solid.landFloorMm - 1e-6); // nothing between sea and land
   });
 });
 

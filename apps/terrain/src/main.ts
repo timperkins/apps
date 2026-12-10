@@ -1,10 +1,10 @@
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
-import { fetchHeightGrid, toWorld, type Bounds, type HeightGrid } from './elevation';
-import { fetchWaterMask, INLAND_WATER, type WaterData } from './water';
+import { fetchHeightGrid, range, toWorld, type Bounds, type HeightGrid } from './elevation';
+import { fetchWaterMask, INLAND_WATER, OCEAN, type WaterData } from './water';
 import { buildPrintedPreview } from './preview';
-import { buildSolid, defaultBands, filterSmallWater, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
+import { blur, buildSolid, defaultBands, filterSmallWater, hasWater, projectToModel, triangleBands, type Band, type Marker, type ModelOptions, type Solid } from './mesh';
 import { build3mf, type ColorMode } from './threemf';
 import { Viewer } from './viewer';
 
@@ -36,6 +36,7 @@ document.querySelector('#app')!.innerHTML = `
       <label>Vertical exaggeration <span><input id="exag" type="range" min="1" max="6" step="0.25" value="2" /> <output id="exag-out">2×</output></span></label>
       <label>View <span><select id="view"><option value="printed" selected>As printed</option><option value="smooth">Smooth</option></select></span></label>
       <label>Layer height <span><select id="layer"><option value="0.12">0.12</option><option value="0.16">0.16</option><option value="0.2" selected>0.2</option><option value="0.24">0.24</option><option value="0.28">0.28</option></select> mm</span></label>
+      <label>Smoothing <span><input id="smooth" type="range" min="0" max="10" step="1" value="2" /> <output id="smooth-out">2</output></span></label>
       <label>Smallest lake <span><input id="lake" type="range" min="0" max="20" step="1" value="4" /> <output id="lake-out">4 mm</output></span></label>
       <label>Detail <span><select id="res"><option value="120">Low</option><option value="200">Medium</option><option value="320" selected>High</option></select></span></label>
       <p id="zinfo" class="hint"></p>
@@ -204,6 +205,8 @@ function status(text?: string, ms = 0) {
 // ---------- Model ----------
 let viewer: Viewer | undefined;
 let bounds: Bounds | undefined;
+/** Elevation as fetched, and the smoothed copy the model is built from. */
+let rawGrid: HeightGrid | undefined;
 let grid: HeightGrid | undefined;
 let gridRes = 0;
 let solid: Solid | undefined;
@@ -211,6 +214,8 @@ let water: WaterData | undefined;
 /** The water mask after dropping lakes below the size slider. */
 let waterUsed: Uint8Array | undefined;
 let oceanCover: Float32Array | undefined;
+/** Per vertex 0 (sea) to 1 (land), smoothed; the preview draws the shoreline where it crosses 0.5. */
+let landness: Float32Array | undefined;
 /** Set once the user changes a band's altitude; until then defaults follow the model settings. */
 let bandsEdited = false;
 let bands: Band[] = [];
@@ -226,19 +231,19 @@ const opts = (): ModelOptions => ({
 genBtn.addEventListener('click', async () => {
   const b = rect!.getBounds();
   bounds = { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() };
-  grid = undefined;
+  rawGrid = undefined;
   await generate(true);
 });
 
 async function generate(newArea: boolean) {
   const res = Number($<HTMLSelectElement>('#res').value);
   try {
-    if (!grid || gridRes !== res) {
+    if (!rawGrid || gridRes !== res) {
       status('Fetching elevation…');
-      grid = await fetchHeightGrid(bounds!, res);
+      rawGrid = await fetchHeightGrid(bounds!, res);
       gridRes = res;
       status('Fetching coastlines…');
-      water = await fetchWaterMask(grid).catch((err: Error) => {
+      water = await fetchWaterMask(rawGrid).catch((err: Error) => {
         console.warn('water mask failed', err);
         status('Coastline data unavailable; using elevation only', 4000);
         return undefined;
@@ -250,13 +255,23 @@ async function generate(newArea: boolean) {
     if ($('#status').textContent?.startsWith('Fetching')) status();
     viewer ??= new Viewer($('#viewer'));
     const o = opts();
+    // Smoothing: blur the elevation (and below, the shoreline) to take the pixel noise out of the outlines.
+    const sigma = Number($<HTMLInputElement>('#smooth').value) * 0.5;
+    const heights = blur(rawGrid.heights, rawGrid.cols, rawGrid.rows, sigma);
+    grid = { ...rawGrid, heights, ...range(heights) };
     const cellMm = o.sizeMm / (Math.max(grid.cols, grid.rows) - 1);
     const lakeMm = Number($<HTMLInputElement>('#lake').value);
     waterUsed = water && filterSmallWater(water.mask, grid.cols, grid.rows, Math.round((Math.PI * (lakeMm / 2) ** 2) / (cellMm * cellMm)));
     oceanCover = water?.oceanCover.slice();
     // Dropped water areas become land everywhere, including their share of the coast.
     if (water && waterUsed && oceanCover) for (let v = 0; v < oceanCover.length; v++) if (waterUsed[v] !== water.mask[v]) oceanCover[v] = 0;
-    solid = buildSolid(grid, o, waterUsed, oceanCover);
+    solid = buildSolid(grid, o, waterUsed);
+    landness = undefined;
+    if (oceanCover && waterUsed?.includes(OCEAN)) {
+      const land = new Float32Array(oceanCover.length);
+      for (let v = 0; v < land.length; v++) land[v] = 1 - oceanCover[v];
+      landness = blur(land, grid.cols, grid.rows, Math.max(0.6, sigma));
+    }
     if (!bandsEdited) {
       // Beach: land that prints in the first layer above the coast step.
       const layerMm = Number($<HTMLSelectElement>('#layer').value) || 0.2;
@@ -278,7 +293,7 @@ function recolor(refit = false) {
   faceBands = triangleBands(solid, grid, bands, waterUsed, homeMarker3d());
   if ($<HTMLSelectElement>('#view').value === 'printed') {
     const layerMm = Number($<HTMLSelectElement>('#layer').value) || 0.2;
-    const preview = buildPrintedPreview(solid, grid.cols, grid.rows, layerColor(solid, grid), layerMm);
+    const preview = buildPrintedPreview(solid, grid.cols, grid.rows, layerColor(solid, grid), layerMm, landness && { land: landness });
     viewer!.showPrinted(preview, colors(), layerMm, refit);
   } else {
     viewer!.show(solid, faceBands, colors(), refit);
@@ -360,7 +375,10 @@ $('#view').addEventListener('change', () => recolor());
 $<HTMLInputElement>('#lake').addEventListener('input', (e) => {
   $('#lake-out').textContent = `${(e.target as HTMLInputElement).value} mm`;
 });
-for (const id of ['#layer', '#lake']) $(id).addEventListener('change', () => void generate(false));
+$<HTMLInputElement>('#smooth').addEventListener('input', (e) => {
+  $('#smooth-out').textContent = (e.target as HTMLInputElement).value;
+});
+for (const id of ['#layer', '#lake', '#smooth']) $(id).addEventListener('change', () => void generate(false));
 for (const id of ['#size', '#base', '#res']) $(id).addEventListener('change', () => void generate(false));
 
 function download(mode: ColorMode) {

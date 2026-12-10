@@ -33,6 +33,10 @@ export interface Solid {
   mOf: (zMm: number) => number;
   /** Lowest Z of land, in mm. */
   landFloorMm: number;
+  /** Z of the sea (the base), in mm. */
+  seaMm: number;
+  /** Land height (mm) of every top-surface vertex, ignoring ocean flattening. */
+  landZ: Float32Array;
   widthMm: number;
   heightMm: number;
 }
@@ -51,7 +55,7 @@ export function perimeter(cols: number, rows: number): number[] {
   return perim;
 }
 
-export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array, oceanCover?: Float32Array): Solid {
+export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Array): Solid {
   const { cols, rows, heights, widthM, heightM, min } = grid;
   const mmPerM = opt.sizeMm / Math.max(widthM, heightM);
   const hasOcean = !!water?.includes(OCEAN);
@@ -59,15 +63,10 @@ export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Arr
   const lh = opt.layerMm;
   const landFloor = !hasOcean ? opt.baseMm : lh ? (Math.round(opt.baseMm / lh) + Math.max(1, Math.round(COAST_STEP_MM / lh))) * lh : opt.baseMm + COAST_STEP_MM;
   const zOf = (m: number) => Math.max(landFloor, opt.baseMm + (m - min) * mmPerM * opt.exaggeration);
-  // With cover data, blend toward the base by the ocean fraction of each vertex's cell, so the coast
-  // step falls between vertices along the true shoreline instead of zigzagging along the grid.
-  const vertexZ = (v: number) => {
-    if (oceanCover) {
-      const w = Math.min(1, Math.max(0, (oceanCover[v] - 0.25) / 0.5)); // mostly-ocean cells go fully flat
-      return zOf(heights[v]) + (opt.baseMm - zOf(heights[v])) * w;
-    }
-    return water?.[v] === OCEAN ? opt.baseMm : zOf(heights[v]);
-  };
+  // Ocean is one flat level at the base; land keeps its own height (landZ, also used by the preview).
+  const landZ = new Float32Array(cols * rows);
+  for (let v = 0; v < landZ.length; v++) landZ[v] = zOf(heights[v]);
+  const vertexZ = (v: number) => (water?.[v] === OCEAN ? opt.baseMm : landZ[v]);
   const dx = (widthM * mmPerM) / (cols - 1);
   const dy = (heightM * mmPerM) / (rows - 1);
 
@@ -126,7 +125,7 @@ export function buildSolid(grid: HeightGrid, opt: ModelOptions, water?: Uint8Arr
     tri(center, bb, ab); // bottom, facing down
   }
   const mOf = (z: number) => min + (z - opt.baseMm) / (mmPerM * opt.exaggeration);
-  return { positions, triangles, topCount, zOf, mOf, landFloorMm: landFloor, widthMm: (cols - 1) * dx, heightMm: (rows - 1) * dy };
+  return { positions, triangles, topCount, zOf, mOf, landFloorMm: landFloor, seaMm: opt.baseMm, landZ, widthMm: (cols - 1) * dx, heightMm: (rows - 1) * dy };
 }
 
 /** A spot on the model to mark in its own color (index bands.length), in model mm. */
@@ -183,6 +182,33 @@ export function triangleBands(solid: Solid, grid: HeightGrid, bands: Band[], wat
     }
     out[f] = band;
   }
+  return out;
+}
+
+/**
+ * Gaussian blur (sigma in grid cells, edges clamped) of a per-vertex field. Used by the smoothing slider
+ * on heights and on the shoreline, so contour outlines lose the DEM's pixel noise.
+ */
+export function blur(field: Float32Array, cols: number, rows: number, sigma: number): Float32Array {
+  if (sigma <= 0) return field.slice();
+  const r = Math.ceil(sigma * 2.5);
+  const kernel = Array.from({ length: 2 * r + 1 }, (_, k) => Math.exp(-((k - r) ** 2) / (2 * sigma * sigma)));
+  const sum = kernel.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < kernel.length; k++) kernel[k] /= sum;
+  const tmp = new Float32Array(field.length);
+  const out = new Float32Array(field.length);
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      let acc = 0;
+      for (let k = -r; k <= r; k++) acc += kernel[k + r] * field[j * cols + Math.min(cols - 1, Math.max(0, i + k))];
+      tmp[j * cols + i] = acc;
+    }
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      let acc = 0;
+      for (let k = -r; k <= r; k++) acc += kernel[k + r] * tmp[Math.min(rows - 1, Math.max(0, j + k)) * cols + i];
+      out[j * cols + i] = acc;
+    }
   return out;
 }
 
