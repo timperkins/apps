@@ -10,7 +10,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { SnapBuffer, lerp } from '../../net/smooth';
-import { B, PLOTS, RIVAL_SPOTS, World, atTownShop, dirOf, inTownShop, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
+import { B, PLOTS, RIVAL_SPOTS, World, atTownShop, dirOf, inTownShop, rivalAt, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
 import {
   COLORS, CRAFTS, CROPS, FOODS, GOALS, ITEM, JOBS, JOB_IDS, RECIPES, RECIPE, SHOP, UPGRADES, WEAPONS, farmEvery, has, type Inv, type ItemId, type Job, type ShopTab,
 } from './data';
@@ -32,6 +32,12 @@ function breakTime(b: number) {
   if (isCrop(b) || b === B.FLOWERS || b === B.LEAVES || b === B.GLASS) return 0.12;
   if (b === B.STONE || b === B.COBBLE || b === B.STONE_BRICK || b === B.BRICK || b === B.OVEN) return 0.55;
   if (b === B.LOG || b === B.PLANKS || b === B.CHEST || isDoor(b)) return 0.4;
+  // the rival bakeries' tough blocks
+  if (b === B.IRON_BLOCK) return 1;
+  if (b === B.GOLD_BLOCK) return 1.2;
+  if (b === B.DIAMOND_BLOCK) return 1.5;
+  if (b === B.DRAGON_SCALE) return 1.7;
+  if (b === B.OBSIDIAN) return 2;
   return 0.25;
 }
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -877,7 +883,7 @@ const game: GameModule = {
           act({ k: 'break', x, y, z });
           // show it right away for your own blocks
           const tree = (b === B.LOG || b === B.LEAVES) && !PLOTS.some((p) => x >= p.lot.x0 && x <= p.lot.x1 && z >= p.lot.z0 && z <= p.lot.z1) && !RIVAL_SPOTS.some((r) => x >= r.box.x0 && x <= r.box.x1 && z >= r.box.z0 && z <= r.box.z1);
-          if ((inMyLot(x, z) || tree) && !isDoor(b) && b !== B.CHEST && b !== B.BEDROCK) { world.set(x, y, z, B.AIR); if (isCrop(world.get(x, y + 1, z))) world.set(x, y + 1, z, B.AIR); }
+          if ((inMyLot(x, z) || tree || rivalAt(x, y, z) >= 0) && !isDoor(b) && b !== B.CHEST && b !== B.BEDROCK) { world.set(x, y, z, B.AIR); if (isCrop(world.get(x, y + 1, z))) world.set(x, y + 1, z, B.AIR); }
           sfx('break');
         }
       } else { ren.setTarget(a?.hit ?? null, 0); if (!lmb) breakT = 0; }

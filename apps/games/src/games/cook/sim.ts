@@ -1,7 +1,7 @@
 // Cook's rules. The host's game runs this (solo games too); friends send their position and what they do,
 // and get snapshots, block changes and their own bakery's numbers back. No DOM, so it can run headless.
 import {
-  B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, TOWN_SHOP, W, World, atTownShop, dirOf, findPath, inBox, inTownShop, isCrop, isDecor, isDoor,
+  B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, TOWN_SHOP, W, World, atTownShop, rivalAt, dirOf, findPath, inBox, inTownShop, isCrop, isDecor, isDoor,
   mulberry, overlaps, raycast, standable, type Plot,
 } from './world';
 import {
@@ -297,6 +297,11 @@ export class Host {
         if (this.phase !== 'play' || !this.nearPlayer(p, x, y, z)) return this.fixBlock(p, x, y, z);
         const b = w.get(x, y, z);
         if (b === B.AIR || b === B.BEDROCK || b === B.WATER) return;
+        if (rivalAt(x, y, z) >= 0) {
+          if (b === B.CHEST) { this.toast(p.id, 'Their emerald chests are too strong to break. Open them instead!', 'no'); return this.fixBlock(p, x, y, z); }
+          this.breakRival(x, y, z);
+          return;
+        }
         const tree = (b === B.LOG || b === B.LEAVES) && this.ownerOfLot(x, z) < 0 && this.inRival(x, y, z) < 0 && !inTownShop(x, z);
         if (!tree && !this.canBuild(p, x, y, z)) {
           if (isCrop(b) && this.ownerOfLot(x, z) === p.plot) { /* harvest your own crops anywhere in your lot */ } else { this.toastNo(p, x, z); return this.fixBlock(p, x, y, z); }
@@ -442,6 +447,45 @@ export class Host {
     }
     p.dirty = true;
   }
+  /** Rival bakeries: blocks you break come back by themselves 1 to 2 minutes later. */
+  private repairs = new Map<number, { b: number; dir: number; at: number }>();
+  private repairT = 0;
+  private breakRival(x: number, y: number, z: number) {
+    const w = this.w, b = w.get(x, y, z);
+    const note = (i: number, blk: number, dir = 0) => { if (!this.repairs.has(i)) this.repairs.set(i, { b: blk, dir, at: this.T + 60 + this.rnd() * 60 }); };
+    if (isDoor(b)) {
+      const di = w.doorAt(x, y, z), c = w.xyz(di), d = w.doors.get(di);
+      const at = this.T + 60 + this.rnd() * 60;
+      if (!this.repairs.has(di)) this.repairs.set(di, { b: B.DOOR, dir: d?.dir ?? 0, at });
+      const ti = w.idx(c.x, c.y + 1, c.z);
+      if (!this.repairs.has(ti)) this.repairs.set(ti, { b: B.DOOR_TOP, dir: 0, at });
+      w.set(c.x, c.y + 1, c.z, B.AIR); w.set(c.x, c.y, c.z, B.AIR);
+      return;
+    }
+    note(w.idx(x, y, z), b);
+    w.set(x, y, z, B.AIR);
+  }
+  private repairStep() {
+    const w = this.w;
+    for (const [i, r] of this.repairs) {
+      if (this.T < r.at) continue;
+      const c = w.xyz(i);
+      if (w.data[i] !== B.AIR && w.data[i] !== r.b) { this.repairs.delete(i); continue; }
+      // wait until nobody is standing in the way
+      if (this.bodyIn(c.x, c.y, c.z) || (r.b === B.DOOR && this.bodyIn(c.x, c.y + 1, c.z))) continue;
+      let npcHere = false;
+      for (const n of this.npcs.values()) if (Math.floor(n.m.x) === c.x && Math.floor(n.m.z) === c.z && c.y >= Math.floor(n.m.y) && c.y <= Math.floor(n.m.y) + 1) npcHere = true;
+      if (npcHere) continue;
+      if (r.b === B.DOOR_TOP) { if (this.repairs.has(w.idx(c.x, c.y - 1, c.z))) continue; this.repairs.delete(i); continue; }
+      w.set(c.x, c.y, c.z, r.b);
+      if (r.b === B.DOOR) {
+        w.set(c.x, c.y + 1, c.z, B.DOOR_TOP);
+        this.repairs.delete(w.idx(c.x, c.y + 1, c.z));
+        w.setDoor(i, r.dir, false);
+      }
+      this.repairs.delete(i);
+    }
+  }
   private steal(p: Player, i: number) {
     const n = this.rchests.get(i) ?? 0;
     const c = this.w.xyz(i), rv = this.inRival(c.x, c.y, c.z);
@@ -561,6 +605,8 @@ export class Host {
           }
         }
       }
+      // broken rival bakeries fix themselves
+      if ((this.repairT -= dt) <= 0) { this.repairT = 1; this.repairStep(); }
       // cut trees grow back
       if ((this.treeT -= dt) <= 0) {
         this.treeT = 20;
