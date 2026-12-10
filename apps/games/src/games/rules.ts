@@ -69,6 +69,7 @@ export const RULES: Record<string, GameRules> = {
       'Make farmland with a **hoe** on the grass behind your patch. The 🛒 **shop** (B) delivers an open sign (more customers), flowers (8% more each), crops and blocks anywhere.',
       'The 🛒 **Town Shop** in the middle of the street sells **furniture** (desks, tables, cake display cases, plants, paintings: 5% more customers each), **upgrades** (faster shoes, ovens and register, super soil, a billboard, quiet socks) and **weapons**. Bonk a protector with a 🥖 baguette bat, 🪵 rolling pin or 🥧 pie launcher and they see stars for a few seconds. Bonk a baker carrying stolen emeralds and half of them are yours.',
       'Sneak down the ladders of the **stone, iron, gold, diamond and dragon bakeries** to grab emeralds from their chests. Get back to your lot before a **protector** catches you, or the emeralds go back.',
+      'You can **break the rival bakeries** (even iron, gold, diamond, obsidian and dragon scale, they just take longer) to make your own way in. Only their emerald chests can\'t be broken. Broken blocks **fix themselves after 1 to 2 minutes**.',
     ],
     keys: ['WASD walk, mouse look, Space jump', 'Walk into a ladder to climb, Shift to climb down', 'Left click break (or swing a weapon), right click or E use / place', '1-9 pick a block, C craft, B shop, J staff, I bag', 'Phones: stick to walk, drag to look, ⛏ break, ✋ use / place'],
   },

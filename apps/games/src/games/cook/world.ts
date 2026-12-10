@@ -110,6 +110,8 @@ function makeRivals(): Rival[] {
   });
 }
 export const RIVAL_SPOTS = makeRivals();
+/** Which rival bakery this block belongs to (storage room and roof included), or -1. Anyone can break these; they fix themselves. */
+export function rivalAt(x: number, y: number, z: number) { for (const rv of RIVAL_SPOTS) if (inBox(rv.box, x, z) && y >= 8 && y <= 30) return rv.i; return -1; }
 
 /** Little houses the villagers walk out of. */
 export const HOUSES: { x0: number; z0: number; door: { x: number; z: number } }[] = [
