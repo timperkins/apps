@@ -41,5 +41,8 @@ export function sfx(name: string) {
     case 'break': tone(160, 0.06, 'square', 0.05, 0, -80); break;
     case 'click': tone(700, 0.04, 'square', 0.03); break;
     case 'no': tone(140, 0.12, 'square', 0.05); break;
+    case 'swing': tone(500, 0.08, 'sawtooth', 0.025, 0, -300); break;
+    case 'bonk': tone(300, 0.06, 'square', 0.08, 0, 200); tone(900, 0.2, 'triangle', 0.05, 0.06, -400); break;
+    case 'pie': tone(240, 0.12, 'triangle', 0.08, 0, -150); tone(120, 0.15, 'square', 0.04, 0.1); break;
   }
 }

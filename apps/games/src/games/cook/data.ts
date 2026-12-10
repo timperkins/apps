@@ -7,14 +7,16 @@ export type ItemId =
   | 'planks' | 'log' | 'cobble' | 'stoneBrick' | 'brick' | 'glass' | 'dirt'
   | 'woolWhite' | 'woolRed' | 'woolYellow' | 'woolBlue' | 'woolGreen' | 'woolPink' | 'woolGray'
   | 'oven' | 'chest' | 'door' | 'ladder' | 'menu' | 'register' | 'openSign' | 'flowers' | 'lamp'
-  // tools
-  | 'hoe'
+  // furniture (Town Shop)
+  | 'desk' | 'table' | 'displayCase' | 'plant' | 'painting'
+  // tools and weapons
+  | 'hoe' | 'baguette' | 'rollingPin' | 'pieLauncher'
   // crops
   | 'wheat' | 'carrot' | 'melon' | 'pumpkin'
   // food
   | 'bread' | 'carrotCake' | 'pumpkinPie' | 'melonTart' | 'veggiePie' | 'cookies';
 
-export interface ItemDef { name: string; icon: string; block?: B; color: string; kind: 'block' | 'tool' | 'crop' | 'food' }
+export interface ItemDef { name: string; icon: string; block?: B; color: string; kind: 'block' | 'tool' | 'weapon' | 'crop' | 'food' }
 const bl = (name: string, icon: string, block: B, color: string): ItemDef => ({ name, icon, block, color, kind: 'block' });
 
 export const ITEM: Record<ItemId, ItemDef> = {
@@ -41,7 +43,15 @@ export const ITEM: Record<ItemId, ItemDef> = {
   openSign: bl('Open Sign', '🪧', B.OPEN_SIGN, '#e04848'),
   flowers: bl('Flowers', '🌷', B.FLOWERS, '#f06aa0'),
   lamp: bl('Lamp', '💡', B.LAMP, '#ffe08a'),
+  desk: bl('Desk', '🗄️', B.DESK, '#9c6b35'),
+  table: bl('Table', '🪑', B.TABLE, '#b88a4f'),
+  displayCase: bl('Cake Display Case', '🎂', B.DISPLAY, '#cfe8ff'),
+  plant: bl('Potted Plant', '🪴', B.PLANT, '#4fa53a'),
+  painting: bl('Painting', '🖼️', B.PAINTING, '#d9a35a'),
   hoe: { name: 'Hoe', icon: '⛏️', color: '#8a8a8a', kind: 'tool' },
+  baguette: { name: 'Baguette Bat', icon: '🥖', color: '#d9a35a', kind: 'weapon' },
+  rollingPin: { name: 'Rolling Pin', icon: '🪵', color: '#c8a070', kind: 'weapon' },
+  pieLauncher: { name: 'Pie Launcher', icon: '🥧', color: '#e08a3a', kind: 'weapon' },
   wheat: { name: 'Wheat', icon: '🌾', color: '#e3c25a', kind: 'crop' },
   carrot: { name: 'Carrot', icon: '🥕', color: '#f08a24', kind: 'crop' },
   melon: { name: 'Melon', icon: '🍉', color: '#4fa53a', kind: 'crop' },
@@ -86,8 +96,18 @@ export const CRAFTS: Craft[] = [
 ];
 
 // ---------- the shop (B), paid with emeralds ----------
-export interface ShopItem { id: string; out: ItemId; n: number; cost: number; note: string; max?: number }
+/** supplies: delivered anywhere. The rest are sold only at the Town Shop in the middle of town. */
+export type ShopTab = 'supplies' | 'furniture' | 'upgrades' | 'weapons';
+export interface ShopItem { id: string; out: ItemId; n: number; cost: number; note: string; max?: number; tab?: ShopTab }
 export const SHOP: ShopItem[] = [
+  { id: 'desk', out: 'desk', n: 1, cost: 6, tab: 'furniture', note: 'A wooden desk with drawers. Furniture in your bakery brings 5% more customers each (up to 10).' },
+  { id: 'table', out: 'table', n: 1, cost: 5, tab: 'furniture', note: 'A table for your customers. Counts as furniture.' },
+  { id: 'displayCase', out: 'displayCase', n: 1, cost: 10, tab: 'furniture', note: 'A glass case full of cakes. Counts as furniture.' },
+  { id: 'plant', out: 'plant', n: 1, cost: 4, tab: 'furniture', note: 'A plant in a pot. Counts as furniture.' },
+  { id: 'painting', out: 'painting', n: 1, cost: 8, tab: 'furniture', note: 'A painting of a cake for your wall. Counts as furniture.' },
+  { id: 'baguette', out: 'baguette', n: 1, cost: 20, max: 1, tab: 'weapons', note: 'Bonk! Hit a protector up close and they see stars for 3 seconds. Hit a baker carrying stolen emeralds and half of them are yours.' },
+  { id: 'rollingPin', out: 'rollingPin', n: 1, cost: 45, max: 1, tab: 'weapons', note: 'A harder bonk with a longer reach: protectors are knocked out for 5 seconds.' },
+  { id: 'pieLauncher', out: 'pieLauncher', n: 1, cost: 80, max: 1, tab: 'weapons', note: 'Throws a pie up to 12 blocks away: whoever it hits is stuck for 4 seconds.' },
   { id: 'openSign', out: 'openSign', n: 1, cost: 15, note: 'Put it on your bakery: twice as many customers come. Tap it to open or close.', max: 1 },
   { id: 'flowers', out: 'flowers', n: 1, cost: 5, note: 'Each one near your bakery brings 8% more customers (up to 12).' },
   { id: 'wheat', out: 'wheat', n: 4, cost: 3, note: 'For bread and cookies. Or let a farmer grow it for free.' },
@@ -107,6 +127,27 @@ export const SHOP: ShopItem[] = [
   { id: 'chest', out: 'chest', n: 1, cost: 4, note: 'More storage for food and crops.' },
   { id: 'oven', out: 'oven', n: 1, cost: 8, note: 'Another oven: chefs can cook at the same time.' },
 ];
+
+/** Weapons: how far they reach, how long a protector is stunned, and the wait between hits. */
+export const WEAPONS: Partial<Record<ItemId, { reach: number; stun: number; cool: number; thrown?: boolean }>> = {
+  baguette: { reach: 3.2, stun: 3, cool: 0.7 },
+  rollingPin: { reach: 3.8, stun: 5, cool: 0.9 },
+  pieLauncher: { reach: 12, stun: 4, cool: 1.5, thrown: true },
+};
+
+// ---------- upgrades (Town Shop), 3 levels each ----------
+export type UpId = 'shoes' | 'oven' | 'register' | 'soil' | 'sign' | 'socks';
+export const UPGRADES: { id: UpId; name: string; icon: string; what: string; cost: [number, number, number] }[] = [
+  { id: 'shoes', name: 'Speedy Shoes', icon: '👟', what: 'You walk 15% faster per level.', cost: [20, 45, 90] },
+  { id: 'oven', name: 'Hot Ovens', icon: '🔥', what: 'Your ovens bake 30% faster per level (your chefs’ too).', cost: [25, 60, 120] },
+  { id: 'register', name: 'Quick Register', icon: '💰', what: 'Customers check out 30% faster per level.', cost: [25, 60, 120] },
+  { id: 'soil', name: 'Super Soil', icon: '🌱', what: 'Crops sprout 50% faster on your farmland and farmers work 20% faster per level.', cost: [20, 50, 100] },
+  { id: 'sign', name: 'Big Billboard', icon: '📣', what: '15% more customers per level.', cost: [30, 70, 140] },
+  { id: 'socks', name: 'Quiet Socks', icon: '🧦', what: 'Protectors spot you 3 blocks later and chase you 8% slower per level.', cost: [30, 70, 140] },
+];
+export const UP_IDS = UPGRADES.map((u) => u.id);
+export type Ups = Record<UpId, number>;
+export const noUps = (): Ups => ({ shoes: 0, oven: 0, register: 0, soil: 0, sign: 0, socks: 0 });
 
 // ---------- the oven ----------
 export interface Recipe { id: ItemId; need: [ItemId, number][]; secs: number; price: number }

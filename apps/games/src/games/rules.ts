@@ -66,10 +66,11 @@ export const RULES: Record<string, GameRules> = {
       'Build your bakery on your **9 × 9 patch of gray wool** with any blocks, as tall as you like, with a real **door**. Dig down under it for a storage room.',
       '**Craft** an 🔥 oven, a 📋 menu board, a 💰 cash register and 📦 storage chests. Bake crops in the oven (1 to 3 seconds): the food goes **straight into your storage chest**, and stand by your register so villagers can order and **pay emeralds**.',
       'Villagers with a 📜 **diploma** can be hired as a **farmer** (a crop straight into your storage chest every 30 seconds at 3 stars), **chef**, **cashier** or **boss**: up to 5 per job and 1 boss. Pay them every 5 minutes or they quit.',
-      'Make farmland with a **hoe** on the grass behind your patch. The 🛒 **shop** sells an open sign (more customers), flowers (8% more each) and blocks.',
+      'Make farmland with a **hoe** on the grass behind your patch. The 🛒 **shop** (B) delivers an open sign (more customers), flowers (8% more each), crops and blocks anywhere.',
+      'The 🛒 **Town Shop** in the middle of the street sells **furniture** (desks, tables, cake display cases, plants, paintings: 5% more customers each), **upgrades** (faster shoes, ovens and register, super soil, a billboard, quiet socks) and **weapons**. Bonk a protector with a 🥖 baguette bat, 🪵 rolling pin or 🥧 pie launcher and they see stars for a few seconds. Bonk a baker carrying stolen emeralds and half of them are yours.',
       'Sneak down the ladders of the **stone, iron, gold, diamond and dragon bakeries** to grab emeralds from their chests. Get back to your lot before a **protector** catches you, or the emeralds go back.',
     ],
-    keys: ['WASD walk, mouse look, Space jump', 'Walk into a ladder to climb, Shift to climb down', 'Left click break, right click or E use / place', '1-9 pick a block, C craft, B shop, J staff, I bag', 'Phones: stick to walk, drag to look, ⛏ break, ✋ use / place'],
+    keys: ['WASD walk, mouse look, Space jump', 'Walk into a ladder to climb, Shift to climb down', 'Left click break (or swing a weapon), right click or E use / place', '1-9 pick a block, C craft, B shop, J staff, I bag', 'Phones: stick to walk, drag to look, ⛏ break, ✋ use / place'],
   },
   'stick-man-wars': {
     goal: 'Be the last stick man standing: knock everyone else out of lives.',

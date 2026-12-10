@@ -13,16 +13,20 @@ export enum B {
   FARMLAND, WHEAT_CROP, CARROT_CROP, MELON_CROP, PUMPKIN_CROP,
   OVEN, CHEST, DOOR, DOOR_TOP, LADDER, MENU, REGISTER, OPEN_SIGN, FLOWERS, LAMP,
   IRON_BLOCK, GOLD_BLOCK, DIAMOND_BLOCK, OBSIDIAN, DRAGON_SCALE, WATER, SAND, PATH,
+  // furniture from the Town Shop, and the shop's own sign
+  DESK, TABLE, DISPLAY, PLANT, PAINTING, SHOP_SIGN,
 }
-export const BLOCK_COUNT = 43;
+export const BLOCK_COUNT = 49;
+/** Furniture that makes a bakery nicer (more customers). */
+export const isDecor = (b: number) => b >= B.DESK && b <= B.PAINTING;
 export const CROP_BLOCKS = [B.WHEAT_CROP, B.CARROT_CROP, B.MELON_CROP, B.PUMPKIN_CROP];
 export const isCrop = (b: number) => b >= B.WHEAT_CROP && b <= B.PUMPKIN_CROP;
 export const isDoor = (b: number) => b === B.DOOR || b === B.DOOR_TOP;
 
 /** Blocks you walk through (doors depend on whether they're open, see World.solid). */
-export const passable = (b: number) => b === B.AIR || isCrop(b) || b === B.FLOWERS || b === B.LADDER || b === B.WATER;
+export const passable = (b: number) => b === B.AIR || isCrop(b) || b === B.FLOWERS || b === B.PLANT || b === B.LADDER || b === B.WATER;
 /** Blocks you can see past, so the faces behind them are drawn. Doors are drawn on their own. */
-export const seeThrough = (b: number) => b === B.AIR || b === B.GLASS || b === B.LEAVES || isCrop(b) || b === B.FLOWERS || b === B.LADDER || b === B.WATER || isDoor(b);
+export const seeThrough = (b: number) => b === B.AIR || b === B.GLASS || b === B.LEAVES || isCrop(b) || b === B.FLOWERS || b === B.LADDER || b === B.WATER || isDoor(b) || b === B.TABLE || b === B.DESK || b === B.DISPLAY || b === B.PLANT;
 /** Blocks nobody can ever break. */
 export const unbreakable = (b: number) => b === B.BEDROCK;
 
@@ -113,6 +117,13 @@ export const HOUSES: { x0: number; z0: number; door: { x: number; z: number } }[
   { x0: 14, z0: 100 }, { x0: 30, z0: 100 }, { x0: 72, z0: 100 }, { x0: 88, z0: 100 },
 ].map((h) => ({ ...h, door: { x: h.x0 + 2, z: h.z0 + (h.z0 < 95 ? 4 : 0) } }));
 export const PLAZA = { x: 56, z: 94 };
+/** The Town Shop in the middle of town, on the street. Furniture, upgrades and weapons are sold here. */
+export const TOWN_SHOP: Box & { door: { x: number; z: number }; keeper: { x: number; z: number } } = {
+  x0: 58, z0: 42, x1: 66, z1: 50, door: { x: 62, z: 50 }, keeper: { x: 62, z: 44 },
+};
+/** Close enough to the Town Shop to buy there. */
+export const atTownShop = (x: number, y: number, z: number) => x >= TOWN_SHOP.x0 - 3 && x <= TOWN_SHOP.x1 + 3 && z >= TOWN_SHOP.z0 - 1 && z <= TOWN_SHOP.z1 + 4 && y >= 13 && y <= 26;
+export const inTownShop = (x: number, z: number) => inBox(TOWN_SHOP, x, z);
 
 export interface DoorInfo { dir: number; open: boolean }
 
@@ -217,12 +228,14 @@ export class World {
       for (const [x, z] of [[p.farm.x0 - 1, p.farm.z0 - 1], [p.farm.x1 + 1, p.farm.z0 - 1], [p.farm.x0 - 1, p.farm.z1 + 1], [p.farm.x1 + 1, p.farm.z1 + 1]]) this.set(x, 16, z, B.LOG);
     }
     for (const rv of RIVAL_SPOTS) this.buildRival(rv);
+    this.buildTownShop();
     for (const h of HOUSES) this.buildHouse(h.x0, h.z0, h.z0 < 95 ? 1 : -1, r);
     // trees on the empty grass
     const free = (x: number, z: number) => {
       if (x < 3 || z < 3 || x > W - 4 || z > D - 4) return false;
       for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (this.get(x + dx, 15, z + dz) !== B.GRASS || this.get(x + dx, 16, z + dz) !== B.AIR) return false;
       if (PLOTS.some((p) => x >= p.lot.x0 - 2 && x <= p.lot.x1 + 2 && z >= p.lot.z0 - 2 && z <= p.lot.z1 + 2)) return false;
+      if (x >= TOWN_SHOP.x0 - 3 && x <= TOWN_SHOP.x1 + 3 && z >= TOWN_SHOP.z0 - 3 && z <= TOWN_SHOP.z1 + 3) return false;
       if (RIVAL_SPOTS.some((rv) => x >= rv.box.x0 - 2 && x <= rv.box.x1 + 2 && z >= rv.box.z0 - 2 && z <= rv.box.z1 + 2)) return false;
       return !this.trees.some((t) => Math.abs(t.x - x) < 5 && Math.abs(t.z - z) < 5);
     };
@@ -258,6 +271,37 @@ export class World {
     this.doors.set(this.idx(x0 + 2, 16, dz), { dir: face === 1 ? 0 : 2, open: false });
     this.set(x0 + 2, 16, dz + face, B.PATH); this.set(x0 + 2, 15, dz + face, B.PATH);
     this.set(x0 + 4, 16, dz + face, B.FLOWERS);
+  }
+  private buildTownShop() {
+    const { x0, z0, x1, z1, door, keeper } = TOWN_SHOP;
+    this.fill(x0, 15, z0, x1, 15, z1, B.STONE_BRICK);
+    this.fill(x0 + 1, 15, z0 + 1, x1 - 1, 15, z1 - 1, B.PLANKS);
+    this.fill(x0, 16, z0, x1, 20, z1, B.BRICK);
+    this.fill(x0 + 1, 16, z0 + 1, x1 - 1, 20, z1 - 1, B.AIR);
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) this.fill(x, 16, z, x, 20, z, B.STONE_BRICK);
+    // a striped roof and an awning over the front
+    for (let x = x0 - 1; x <= x1 + 1; x++) {
+      const stripe = (x - x0) % 2 === 0 ? B.WOOL_RED : B.WOOL_WHITE;
+      this.fill(x, 21, z0 - 1, x, 21, z1 + 1, stripe);
+      if (x > x0 - 1 && x < x1 + 1) this.fill(x, 22, z0 + 1, x, 22, z1 - 1, stripe);
+      this.set(x, 20, z1 + 1, stripe);
+    }
+    // a wide open doorway, windows and the big SHOP sign
+    this.fill(door.x - 1, 16, z1, door.x + 1, 18, z1, B.AIR);
+    for (const x of [x0 + 1, x0 + 2, x1 - 2, x1 - 1]) this.fill(x, 17, z1, x, 18, z1, B.GLASS);
+    for (const z of [z0 + 3, z0 + 5]) { this.fill(x0, 17, z, x0, 18, z, B.GLASS); this.fill(x1, 17, z, x1, 18, z, B.GLASS); }
+    this.fill(door.x - 2, 19, z1, door.x + 2, 19, z1, B.WOOL_BLUE); this.set(door.x, 19, z1, B.SHOP_SIGN);
+    this.fill(door.x - 1, 15, z1 + 1, door.x + 1, 15, STREET.z0 - 1, B.PATH);
+    // the counter with the shopkeeper behind it, and the things for sale on show
+    const cz = keeper.z + 2;
+    for (let x = x0 + 1; x <= x1 - 1; x++) this.set(x, 16, cz, [B.DISPLAY, B.DESK][x % 2]);
+    this.set(keeper.x, 16, cz, B.REGISTER);
+    this.set(x0 + 1, 16, z0 + 1, B.PLANT); this.set(x1 - 1, 16, z0 + 1, B.PLANT);
+    this.set(x0 + 1, 16, z1 - 1, B.PLANT); this.set(x1 - 1, 16, z1 - 1, B.PLANT);
+    this.set(x0 + 1, 16, z1 - 2, B.TABLE); this.set(x1 - 1, 16, z1 - 2, B.TABLE);
+    for (const x of [x0 + 2, x1 - 2]) this.set(x, 18, z0, B.PAINTING);
+    for (const x of [x0 + 2, x1 - 2]) for (const z of [z0 + 2, z1 - 2]) this.set(x, 20, z, B.LAMP);
+    this.set(x0 - 1, 16, z1 + 1, B.FLOWERS); this.set(x1 + 1, 16, z1 + 1, B.FLOWERS);
   }
   private buildRival(rv: Rival) {
     const def = [

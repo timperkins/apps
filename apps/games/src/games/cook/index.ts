@@ -10,12 +10,12 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { SnapBuffer, lerp } from '../../net/smooth';
-import { B, PLOTS, RIVAL_SPOTS, World, dirOf, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
+import { B, PLOTS, RIVAL_SPOTS, World, atTownShop, dirOf, inTownShop, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
 import {
-  COLORS, CRAFTS, CROPS, FOODS, GOALS, ITEM, JOBS, JOB_IDS, RECIPES, RECIPE, SHOP, farmEvery, has, type Inv, type ItemId, type Job,
+  COLORS, CRAFTS, CROPS, FOODS, GOALS, ITEM, JOBS, JOB_IDS, RECIPES, RECIPE, SHOP, UPGRADES, WEAPONS, farmEvery, has, type Inv, type ItemId, type Job, type ShopTab,
 } from './data';
 import {
-  HELD_IDS, Host, MAX_PLAYERS, REACH, STEP, customerBoost, type Act, type BoardRow, type MeState, type NSnap, type OSnap, type Phase, type Seeker, type ToFriend, type ToHost,
+  HELD_IDS, Host, MAX_PLAYERS, NPC_KIND, REACH, STEP, customerBoost, type Act, type BoardRow, type MeState, type NSnap, type OSnap, type Phase, type Seeker, type ToFriend, type ToHost,
 } from './sim';
 import { Renderer, itemIcon, type PlayerView } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -380,7 +380,7 @@ const game: GameModule = {
       for (let i = 0; i < 9; i++) { const id = hotbar[i]; if (id && !(me.inv[id] ?? 0)) hotbar[i] = null; }
       for (const id of Object.keys(me.inv) as ItemId[]) {
         const d = ITEM[id];
-        if (!d || (d.kind !== 'block' && d.kind !== 'tool') || hotbar.includes(id)) continue;
+        if (!d || (d.kind !== 'block' && d.kind !== 'tool' && d.kind !== 'weapon') || hotbar.includes(id)) continue;
         const i = hotbar.indexOf(null);
         if (i < 0) break;
         hotbar[i] = id;
@@ -389,22 +389,24 @@ const game: GameModule = {
     const held = (): ItemId | null => hotbar[sel] ?? null;
     let hudKey = '';
     let tipText = '', tipT = 0;
+    let sawShop = false;
     function drawHud() {
       if (!playing) return;
       const mine = board.find((b) => b.id === myId);
-      const key = JSON.stringify([me?.em, me?.loot, me?.missing, me?.unreachable, me?.open, me?.sign, me?.flowers, phase, goal, winner, board, hotbar, sel, me?.inv, code, Math.floor((performance.now() - tipT) / 1000) < 12 ? Math.floor((performance.now() - tipT) / 1000) : 99]);
+      const key = JSON.stringify([sawShop, me?.decor, me?.up, me?.em, me?.loot, me?.missing, me?.unreachable, me?.open, me?.sign, me?.flowers, phase, goal, winner, board, hotbar, sel, me?.inv, code, Math.floor((performance.now() - tipT) / 1000) < 12 ? Math.floor((performance.now() - tipT) / 1000) : 99]);
       if (key === hudKey) return;
       hudKey = key;
       const col = mine ? COLORS[mine.color].color : '#fff';
       meEl.innerHTML = me ? `
         <span class="ck-em" style="--c:${col}">💎 <b>${me.em}</b> emeralds${goal ? ` <small>/ ${goal} to win</small>` : ''}</span>
         ${me.loot ? `<span class="ck-loot">🟩 ${me.loot} stolen: get back to your lot!</span>` : ''}
-        <span class="ck-sold">🧾 ${me.served} sold · 👥 ${customerBoost(me.flowers, me.sign)}% customers${me.sign && !me.open ? ' · <b>CLOSED</b>' : ''}</span>` : '';
+        <span class="ck-sold">🧾 ${me.served} sold · 👥 ${customerBoost(me.flowers, me.sign, me.decor, me.up.sign)}% customers${me.sign && !me.open ? ' · <b>CLOSED</b>' : ''}</span>` : '';
       boardEl.innerHTML = [...board].sort((a, b) => b.em - a.em).map((b) => `<div class="${b.id === myId ? 'me' : ''}" style="--c:${COLORS[b.color].color}">${esc(b.name)}${b.bot ? ' 🤖' : ''}<b>💎${b.em}</b></div>`).join('');
       let tip = '';
       if (me && phase === 'play') {
         if (me.missing.length) tip = `To get customers, put ${me.missing.join(' and ')} on your gray patch. Press <kbd>C</kbd> to craft.`;
         else if (me.unreachable) tip = 'Customers can’t reach your cash register! Make sure there’s a door and a way in.';
+        else if (!sawShop && me.served > 0) tip = 'The 🛒 Town Shop in the middle of the street sells furniture, upgrades and weapons. Walk in and talk to the shopkeeper.';
         else if (!board.length || (me.served === 0 && !FOODS.some((f) => (me!.inv[f] ?? 0) > 0) && ![...chests.values()].some((c) => FOODS.some((f) => (c[f] ?? 0) > 0)))) tip = 'Place a 📦 storage chest, then bake food in your 🔥 oven (right click it): it goes straight into the chest. Stand near your 💰 register to sell.';
       }
       // a tip shows for 10 seconds, then fades away (a new tip shows again)
@@ -444,6 +446,8 @@ const game: GameModule = {
     // ---------- panels ----------
     type PanelKind = '' | 'craft' | 'shop' | 'chest' | 'rchest' | 'oven' | 'menu' | 'staff' | 'diploma' | 'bag' | 'pause' | 'invite';
     let panelKind: PanelKind = '';
+    let shopTab: ShopTab = 'supplies';
+    function openShop() { shopTab = pb && atTownShop(pb.x, pb.y, pb.z) ? (shopTab === 'supplies' ? 'furniture' : shopTab) : 'supplies'; openPanel('shop'); }
     let panelArg = -1;
     function openPanel(kind: PanelKind, arg = -1) {
       panelKind = kind; panelArg = arg;
@@ -466,14 +470,35 @@ const game: GameModule = {
           html = `${close}<h2>🛠️ Craft</h2><p class="ck-small">Logs come from trees, cobblestone from digging under your patch. Buy more blocks in the 🛒 shop (B).</p>
             <div class="ck-list">${CRAFTS.map((c) => { const ok = c.need.every(([it, n]) => has(inv, it, n)); return `<div class="ck-li">${itemTag(c.out)}<div><b>${c.n > 1 ? `${c.n} × ` : ''}${ITEM[c.out].name}</b><small>${needList(c.need)}</small></div><button data-p="craft" data-id="${c.id}" ${ok ? '' : 'disabled'}>Craft</button></div>`; }).join('')}</div>`;
           break;
-        case 'shop':
-          html = `${close}<h2>🛒 Shop</h2><p class="ck-small">You have <b>💎 ${me!.em}</b> emeralds.</p>
-            <div class="ck-list">${SHOP.map((s) => `<div class="ck-li">${itemTag(s.out)}<div><b>${s.n > 1 ? `${s.n} × ` : ''}${ITEM[s.out].name}</b><small>${s.note}</small></div><button data-p="buy" data-id="${s.id}" ${me!.em >= s.cost ? '' : 'disabled'}>💎 ${s.cost}</button></div>`).join('')}</div>`;
+        case 'shop': {
+          const here = !!pb && atTownShop(pb.x, pb.y, pb.z);
+          if (here) sawShop = true;
+          const tabs: [ShopTab, string][] = [['supplies', '📦 Supplies'], ['furniture', '🪑 Furniture'], ['upgrades', '⭐ Upgrades'], ['weapons', '🥖 Weapons']];
+          const where = shopTab === 'supplies' ? 'Delivered to you anywhere in town.'
+            : here ? 'Welcome to the Town Shop!' : '<b>Walk to the 🛒 Town Shop in the middle of the street to buy these.</b>';
+          let list = '';
+          if (shopTab === 'upgrades') {
+            list = UPGRADES.map((u) => {
+              const lvl = me!.up[u.id], cost = u.cost[lvl];
+              return `<div class="ck-li"><span class="ck-ic">${u.icon}</span><div><b>${u.name}</b> <em>${'●'.repeat(lvl)}${'○'.repeat(3 - lvl)}</em><small>${u.what}</small></div>${lvl >= 3 ? '<button disabled>Max</button>' : `<button data-p="upgrade" data-id="${u.id}" ${here && me!.em >= cost ? '' : 'disabled'}>💎 ${cost}</button>`}</div>`;
+            }).join('');
+          } else {
+            list = SHOP.filter((s) => (s.tab ?? 'supplies') === shopTab).map((s) => {
+              const owned = s.max && (inv[s.out] ?? 0) >= s.max;
+              const ok = me!.em >= s.cost && (!s.tab || here) && !owned;
+              return `<div class="ck-li">${itemTag(s.out)}<div><b>${s.n > 1 ? `${s.n} × ` : ''}${ITEM[s.out].name}</b><small>${s.note}</small></div><button data-p="buy" data-id="${s.id}" ${ok ? '' : 'disabled'}>${owned ? 'Got it' : `💎 ${s.cost}`}</button></div>`;
+            }).join('');
+          }
+          html = `${close}<h2>🛒 ${here ? 'Town Shop' : 'Shop'}</h2>
+            <div class="ck-tabs">${tabs.map(([t, l]) => `<button data-p="tab" data-id="${t}" class="${t === shopTab ? 'on' : ''}">${l}</button>`).join('')}</div>
+            <p class="ck-small">You have <b>💎 ${me!.em}</b> emeralds. ${where}</p>
+            <div class="ck-list">${list}</div>`;
           break;
+        }
         case 'bag': {
           const ids = (Object.keys(inv) as ItemId[]).filter((k) => (inv[k] ?? 0) > 0);
           html = `${close}<h2>🎒 Bag</h2><p class="ck-small">Tap a block or tool to put it in hotbar slot ${sel + 1}.</p>
-            <div class="ck-grid">${ids.map((id) => `<button data-p="pin" data-id="${id}" ${ITEM[id].kind === 'block' || ITEM[id].kind === 'tool' ? '' : 'class="nopin"'}>${itemTag(id)}<b>${inv[id]}</b><small>${ITEM[id].name}</small></button>`).join('') || '<i>Empty</i>'}</div>`;
+            <div class="ck-grid">${ids.map((id) => `<button data-p="pin" data-id="${id}" ${ITEM[id].kind === 'block' || ITEM[id].kind === 'tool' || ITEM[id].kind === 'weapon' ? '' : 'class="nopin"'}>${itemTag(id)}<b>${inv[id]}</b><small>${ITEM[id].name}</small></button>`).join('') || '<i>Empty</i>'}</div>`;
           break;
         }
         case 'chest': {
@@ -546,11 +571,13 @@ const game: GameModule = {
       else if (p === 'staff') openPanel('staff');
       else if (p === 'craft') act({ k: 'craft', id: b.dataset.id! });
       else if (p === 'buy') act({ k: 'buy', id: b.dataset.id! });
+      else if (p === 'upgrade') act({ k: 'upgrade', id: b.dataset.id as typeof UPGRADES[number]['id'] });
+      else if (p === 'tab') { shopTab = b.dataset.id as ShopTab; refreshPanel(); }
       else if (p === 'cook') { act({ k: 'cook', i: panelArg, r: id }); closePanel(); }
       else if (p === 'putAll') act({ k: 'putAll', i: panelArg });
       else if (p === 'put') act({ k: 'put', i: panelArg, item: id, n: Number(b.dataset.n) });
       else if (p === 'take') act({ k: 'take', i: panelArg, item: id, n: Number(b.dataset.n) });
-      else if (p === 'pin') { if (ITEM[id].kind === 'block' || ITEM[id].kind === 'tool') { const was = hotbar.indexOf(id); if (was >= 0) hotbar[was] = null; hotbar[sel] = id; drawHud(); closePanel(); } }
+      else if (p === 'pin') { if (ITEM[id].kind === 'block' || ITEM[id].kind === 'tool' || ITEM[id].kind === 'weapon') { const was = hotbar.indexOf(id); if (was >= 0) hotbar[was] = null; hotbar[sel] = id; drawHud(); closePanel(); } }
       else if (p === 'mode') act({ k: 'mode', w: Number(b.dataset.w), mode: b.dataset.m as 'me' | 'chest' });
       else if (p === 'fire') act({ k: 'fire', w: Number(b.dataset.w) });
       else if (p === 'hire') { act({ k: 'hire', npc: panelArg, job: b.dataset.job as Job }); closePanel(); }
@@ -622,7 +649,7 @@ const game: GameModule = {
       if (down && k === 'escape') { if (panelOpen()) { closePanel(); e.preventDefault(); } return; }
       if (down && !e.repeat) {
         if (k === 'c') { panelKind === 'craft' ? closePanel() : openPanel('craft'); return; }
-        if (k === 'b') { panelKind === 'shop' ? closePanel() : openPanel('shop'); return; }
+        if (k === 'b') { panelKind === 'shop' ? closePanel() : openShop(); return; }
         if (k === 'j') { panelKind === 'staff' ? closePanel() : openPanel('staff'); return; }
         if (k === 'i') { panelKind === 'bag' ? closePanel() : openPanel('bag'); return; }
         if (panelOpen()) return;
@@ -682,7 +709,7 @@ const game: GameModule = {
           if (k === 'brk') lmb = true;
           if (k === 'use') { rmb = true; rmbT = 0; use(); }
           if (k === 'craft') openPanel('craft');
-          if (k === 'shop') openPanel('shop');
+          if (k === 'shop') openShop();
           if (k === 'staff') openPanel('staff');
           if (k === 'bag') openPanel('bag');
         }, { passive: false });
@@ -718,6 +745,7 @@ const game: GameModule = {
       if (a.npc >= 0) {
         if (seekers.some((s) => s.id === a.npc)) { openPanel('diploma', a.npc); return; }
         const n = latestNpcs.find((q) => q[0] === a.npc);
+        if (n && n[1] === NPC_KIND.keeper) { openShop(); return; }
         if (n && n[8]) toast(n[8]);
         return;
       }
@@ -726,6 +754,7 @@ const game: GameModule = {
       const { x, y, z, b } = h;
       const id = held();
       if (isDoor(b)) { act({ k: 'use', x, y, z, item: id }); return; }
+      if (inTownShop(x, z) && y >= 16) { openShop(); return; }
       if (b === B.CHEST) {
         if (isRivalChest(x, y, z)) { act({ k: 'use', x, y, z, item: id }); return; }
         if (inMyLot(x, z)) { openPanel('chest', world.idx(x, y, z)); return; }
@@ -753,7 +782,7 @@ const game: GameModule = {
     }
 
     // ---------- the frame loop ----------
-    let raf = 0, lastT = performance.now(), sendT = 0, hudT = 0;
+    let raf = 0, lastT = performance.now(), sendT = 0, hudT = 0, swingT = 0;
     function frame() {
       raf = requestAnimationFrame(frame);
       const now = performance.now();
@@ -767,7 +796,8 @@ const game: GameModule = {
         fwd = (keys.has('f') ? 1 : 0) - (keys.has('b') ? 1 : 0) - stick.y;
         side = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + stick.x;
       }
-      step(world, pb, dt, fwd, side, yaw, !busy && (keys.has('jump') || touchJump), !busy && (keys.has('down') || touchDown));
+      step(world, pb, dt, fwd, side, yaw, !busy && (keys.has('jump') || touchJump), !busy && (keys.has('down') || touchDown), 1 + 0.15 * (me?.up.shoes ?? 0));
+      if (!sawShop && atTownShop(pb.x, pb.y, pb.z)) sawShop = true;
       if (pb.y < 0) { spawnBody(); }
       ren.setCamera(pb.x, pb.y, pb.z, yaw, pitch);
       ren.viewHeld = held();
@@ -808,9 +838,12 @@ const game: GameModule = {
       if (a?.npc !== undefined && a.npc >= 0) {
         const s = seekers.find((q) => q.id === a.npc);
         if (s) hint = `📜 ${esc(s.name)} ${stars(s.stars)}: ${touch ? 'tap ✋' : 'press <kbd>E</kbd>'} to see their diploma`;
+        else if (latestNpcs.find((q) => q[0] === a.npc)?.[1] === NPC_KIND.keeper) hint = `🛒 Town Shop: ${touch ? 'tap ✋' : 'press <kbd>E</kbd>'} to buy furniture, upgrades and weapons`;
+        else if (held() && WEAPONS[held()!]) hint = `${touch ? 'Tap ⛏' : 'Click'} to bonk with your ${ITEM[held()!].name}`;
       } else if (a?.hit) {
         const { x, y, z, b } = a.hit;
-        if (b === B.CHEST && isRivalChest(x, y, z)) hint = `💎 ${rchests.get(world.idx(x, y, z)) ?? 0} emeralds inside: ${touch ? 'tap ✋' : 'press <kbd>E</kbd>'} to grab them!`;
+        if (inTownShop(x, z) && y >= 16 && !isDoor(b)) hint = `🛒 ${touch ? 'Tap ✋' : 'Press <kbd>E</kbd>'} to shop: furniture, upgrades and weapons`;
+        else if (b === B.CHEST && isRivalChest(x, y, z)) hint = `💎 ${rchests.get(world.idx(x, y, z)) ?? 0} emeralds inside: ${touch ? 'tap ✋' : 'press <kbd>E</kbd>'} to grab them!`;
         else if (b === B.CHEST && inMyLot(x, z)) hint = `${touch ? 'Tap ✋' : '<kbd>E</kbd> or right click'} to open your storage chest`;
         else if (b === B.OVEN && inMyLot(x, z)) hint = `${touch ? 'Tap ✋' : '<kbd>E</kbd> or right click'} to bake`;
         else if (b === B.MENU && inMyLot(x, z)) hint = `${touch ? 'Tap ✋' : '<kbd>E</kbd>'} to choose what’s on the menu`;
@@ -820,8 +853,18 @@ const game: GameModule = {
         else if (held() === 'hoe' && (b === B.GRASS || b === B.DIRT) && inMyLot(x, z)) hint = `${touch ? 'Tap ✋' : 'Right click'} to make farmland`;
       }
       if (hintEl.innerHTML !== hint) { hintEl.innerHTML = hint; hintEl.hidden = !hint; }
-      // breaking
-      if (lmb && a?.hit) {
+      // swinging a weapon (no breaking blocks with it)
+      const wpn = held() ? WEAPONS[held()!] : undefined;
+      swingT -= dt;
+      if (wpn && lmb && !busy) {
+        ren.setTarget(null, 0);
+        if (swingT <= 0) {
+          swingT = wpn.cool;
+          ren.swing = 1;
+          sfx(wpn.thrown ? 'pie' : 'swing');
+          act({ k: 'hit', item: held()!, yaw, pitch });
+        }
+      } else if (lmb && a?.hit) {
         const { x, y, z, b } = a.hit;
         const cell = `${x},${y},${z}`;
         if (cell !== breakCell) { breakCell = cell; breakT = 0; }

@@ -126,6 +126,9 @@ img.ck-ic { border-radius: 4px; }
 .ck-row2 button.on { background: #6ad08a; box-shadow: 0 3px 0 #2a8a4a; }
 .ck-row2 select { padding: 5px; border-radius: 8px; border: 2px solid #e2cfa8; }
 .ck-row2 .ck-fire { margin-left: auto; background: #f0d0c8; box-shadow: 0 3px 0 #c09088; }
+.ck-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.ck-tabs button { border: 0; border-radius: 9px; background: #f3e6cc; color: #3a2416; font-weight: 800; padding: 7px 10px; box-shadow: 0 3px 0 #c9b48a; }
+.ck-tabs button.on { background: #ffb627; box-shadow: 0 3px 0 #b77800; }
 
 /* phones */
 .ck-touch { display: none; }
