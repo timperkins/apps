@@ -205,3 +205,8 @@
   .updates-list li { grid-template-columns: 1fr; gap: 2px; }
 }
 .card-dates + .card-nums { margin-top: 0; }
+/* Esc menu (Tim's page: "press Esc to see rules and save, quit etc.") */
+.esc-card { width: min(92vw, 360px); }
+.esc-btns { display: flex; flex-direction: column; gap: 10px; }
+.esc-btns .hub-btn { width: 100%; text-align: left; }
+.esc-note { margin: 12px 0 0; font-size: 15px; line-height: 1.35; color: #ffe3a0; }

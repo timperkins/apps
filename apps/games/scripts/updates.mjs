@@ -15,6 +15,8 @@ const ids = [...readFileSync('src/games/registry.ts', 'utf8').matchAll(/^\s{4}id
 const extra = { 'o-and-d': ['../od'] };
 // A commit that touches this many games at once is a sweep (a shared fix), not news for each game.
 const SWEEP = 12;
+// Tim's page: "you should not be able to go on instructions to see cheats", so updates about cheats stay off the list.
+const HIDDEN = /cheat|\bJ ?\+ ?K\b|\bJ and K\b/i;
 
 const day = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }); // YYYY-MM-DD
 
@@ -48,6 +50,7 @@ for (const id of ids) {
   for (const r of rows) {
     if (r !== first && (touched.get(r.hash)?.size ?? 0) >= SWEEP) continue;
     const { text, pr } = clean(r.subject);
+    if (HIDDEN.test(text)) continue;
     const d = day(r.date);
     if (seen.has(d + text)) continue;
     seen.add(d + text);

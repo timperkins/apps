@@ -364,3 +364,12 @@ export async function spendCoins(n: number): Promise<boolean> {
 export function playerName() {
   return profile?.username ?? null;
 }
+
+/** The Esc menu's Save button: games write their own saves to this device; a profile also uploads them now. */
+export async function saveNow(): Promise<'cloud' | 'device' | 'guest'> {
+  if (user && mode === 'in') {
+    await sync.push(user.uid);
+    return 'cloud';
+  }
+  return mode === 'guest' ? 'guest' : 'device';
+}
