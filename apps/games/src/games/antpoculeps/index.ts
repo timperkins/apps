@@ -87,7 +87,7 @@ export default {
             <div class="ap-stick" hidden><i></i></div>
             <button class="ap-bitebtn">BITE</button>
           </div>
-          <div class="ap-help">Arrows (or hold right mouse) to walk · Space or click to bite · Q W E R abilities · Enter to evolve · J+K level up · Esc menu</div>
+          <div class="ap-help">Arrows (or hold right mouse) to walk · Space or click to bite · Q W E R abilities · Enter to evolve · Esc menu</div>
         </div>
         <div class="ap-toasts"></div>
         <div class="ap-dead" hidden></div>

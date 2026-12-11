@@ -1,8 +1,11 @@
 // Tim's page: "press r and u to see the rules in any game". Holding R and U together while a game is open shows
 // that game's rules (from src/games/rules.ts) on top of it. R + U again, Esc, ✕ or a click outside closes them.
 // Whichever of the two keys goes down second is kept from the game, so pressing U first never sets off a game's R.
+// Tim's later page: "on all games press Esc to see rules and save, quit etc." Esc in any game opens the hub's menu
+// (escmenu.ts) instead of going to the game; its "Game's own menu" button passes the Esc on to the game.
 import { RULES } from '../games/rules';
 import type { GameEntry } from '../games/types';
+import { closeEscMenu, escMenuOpen, isForwarding, openEscMenu, setRulesOpener } from './escmenu';
 
 let current: GameEntry | null = null;
 let box: HTMLElement | null = null;
@@ -15,7 +18,7 @@ const fmt = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 /** Tells the rules which game is open (null on the hub's own pages). */
 export function setRulesGame(entry: GameEntry | null) {
   current = entry;
-  if (!entry) closeRules();
+  if (!entry) { closeRules(); closeEscMenu(); }
 }
 
 export function closeRules() {
@@ -23,7 +26,7 @@ export function closeRules() {
   box = null;
 }
 
-function openRules() {
+export function openRules() {
   if (!current || box) return;
   const r = RULES[current.id];
   box = document.createElement('div');
@@ -53,7 +56,20 @@ const typing = (t: EventTarget | null) => {
 };
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!current || typing(e.target)) return;
+  if (!current || isForwarding()) return;
+  if (escMenuOpen()) {
+    // While the menu is up, keys don't reach the game. Esc closes it.
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) closeEscMenu(); }
+    return;
+  }
+  if (typing(e.target)) return;
+  if ((e.code === 'Escape' || e.key === 'Escape') && !box) {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (!e.repeat) openEscMenu(current, e.view ?? window);
+    return;
+  }
   const k = e.code === 'KeyR' || e.code === 'KeyU' ? e.code : (e.key ?? '').toLowerCase() === 'r' ? 'KeyR' : (e.key ?? '').toLowerCase() === 'u' ? 'KeyU' : '';
   if (box) {
     // While the rules are up, keys don't reach the game.
@@ -76,6 +92,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 function onKeyUp(e: KeyboardEvent) {
+  if (current && !isForwarding() && (e.code === 'Escape' || e.key === 'Escape')) e.stopImmediatePropagation();
   const k = e.code === 'KeyR' || e.code === 'KeyU' ? e.code : (e.key ?? '').toLowerCase() === 'r' ? 'KeyR' : (e.key ?? '').toLowerCase() === 'u' ? 'KeyU' : '';
   if (k) down.delete(k);
 }
@@ -90,6 +107,7 @@ function hook(w: Window) {
 
 /** Starts listening. Games that run in a same-site frame (Space Defender) get the keys too; O&D has its own. */
 export function startRules() {
+  setRulesOpener(openRules);
   hook(window);
   window.addEventListener('blur', () => {
     // Focus moved into a frame: listen there too if it's ours.

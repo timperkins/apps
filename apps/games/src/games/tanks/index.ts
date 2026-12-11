@@ -1,6 +1,6 @@
-// Tanks, from Tim's handwritten page: drive a cartoon tank around a 1000 × 1000 tile yellow arena, break blocks for
-// XP, level up with normal upgrades, pick a super upgrade every 6 levels (Multi-shot, Fire, Ice, Seeker, Shower,
-// Crusher), and destroy other tanks for XP and diamonds (their level × 10). Before a battle you're in space with
+// Tanks, from Tim's handwritten pages: drive a cartoon tank around a 250 × 250 tile yellow arena, shoot shapes
+// (triangles up to 20 sides) for XP, level up with normal upgrades, pick a super upgrade every 6 levels (Good mode:
+// just 1, and it changes your gun), and destroy other tanks for some of their XP and diamonds (their level × 10). Before a battle you're in space with
 // Shop, Team and 1 Player portals. Up to 10 players join by QR code, code or the online list; bots fill in so
 // there are always at least 4 tanks in 1 Player and 3 per team. Space bar shoots.
 import './style.css';
@@ -9,12 +9,12 @@ import type { GameModule } from '../types';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyTicket } from '../../party/link';
 import {
-  BASE_STATS, FFA, LOBBY, MAX_PLAYERS, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES,
-  statsFor, type PerkKey, type StatKey, type SuperKey, type Zone,
+  BASE_STATS, DEFAULT_BOTS, FFA, FREE_SUPERS, LOBBY, MAX_BOTS, MAX_PLAYERS, MODES, PERM_MAX, SHAPES, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN,
+  TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, permCost, statsFor, superOf, type Mode, type PerkKey, type StatKey, type SuperKey, type Zone,
 } from './data';
 import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
 import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
-import { draw, minimap, scaleFor, type Particle, type RBullet, type RTank } from './render';
+import { draw, minimap, scaleFor, type Beam, type Particle, type RBullet, type RTank } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 
 const GAME_ID = 'tanks';
@@ -24,13 +24,25 @@ const SAVE_KEY = 'tanks-v1';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const angTo = (a: number, b: number) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
-interface Save { diamonds: number; owned: PerkKey[]; off: PerkKey[] }
+interface Save {
+  diamonds: number; owned: PerkKey[]; off: PerkKey[];
+  /** Permanent upgrades bought in the shop (Tim's page), and super upgrades bought there. */
+  perm: Partial<Record<StatKey, number>>; sup: SuperKey[];
+  /** What the host picked last time. */
+  mode: Mode; bots: number;
+}
 function loadSave(): Save {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Save>;
-    return { diamonds: Math.max(0, Number(s.diamonds) || 0), owned: Array.isArray(s.owned) ? s.owned : [], off: Array.isArray(s.off) ? s.off : [] };
-  } catch { return { diamonds: 0, owned: [], off: [] }; }
+    return {
+      diamonds: Math.max(0, Number(s.diamonds) || 0), owned: Array.isArray(s.owned) ? s.owned : [], off: Array.isArray(s.off) ? s.off : [],
+      perm: s.perm && typeof s.perm === 'object' ? s.perm : {}, sup: Array.isArray(s.sup) ? s.sup : [],
+      mode: s.mode === 'messed' ? 'messed' : 'good', bots: Number.isFinite(s.bots) ? Math.max(0, Math.min(MAX_BOTS, Number(s.bots))) : DEFAULT_BOTS,
+    };
+  } catch { return { diamonds: 0, owned: [], off: [], perm: {}, sup: [], mode: 'good', bots: DEFAULT_BOTS }; }
 }
+/** The normal upgrades you can buy for keeps: every one but the last (Bullet range). */
+const PERM_STATS = BASE_STATS.slice(0, -1);
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -69,6 +81,7 @@ const game: GameModule = {
     let save = loadSave();
     const writeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     const activePerks = () => save.owned.filter((k) => !save.off.includes(k));
+    const loadout = () => ({ perks: activePerks(), perm: save.perm, sup: save.sup });
 
     // ---------- session ----------
     let host: Host | null = null;
@@ -85,6 +98,7 @@ const game: GameModule = {
     let tanks: RTank[] = [];
     let bullets: RBullet[] = [];
     let bulletsAt = 0;
+    const beams: Beam[] = [];
     let meInfo: MeInfo | null = null;
     let counts: number[] = [];
     const shown = new Map<number, { x: number; y: number; a: number; ta: number; tx: number; ty: number; tA: number; tTa: number; tp: number }>();
@@ -124,8 +138,10 @@ const game: GameModule = {
       screen.innerHTML = `<div class="tk-card tk-menu">
         <button class="tk-back" data-a="exit">← Games</button>
         <h1>TANKS</h1>
-        <p class="tk-sub">Break blocks for XP, level up your tank, pick super upgrades and blast other tanks for 💎 diamonds!</p>
+        <p class="tk-sub">Shoot shapes for XP, level up your tank, pick super upgrades and blast other tanks for 💎 diamonds!</p>
         <label class="tk-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
+        <div class="tk-modes" role="radiogroup" aria-label="Mode">${MODES.map((m) => `<button role="radio" data-mode="${m.k}" aria-checked="${save.mode === m.k}"><b>${m.name}</b><small>${m.text}</small></button>`).join('')}</div>
+        <label class="tk-bots">🤖 Bots: <b>${save.bots}</b><input type="range" min="0" max="${MAX_BOTS}" step="1" value="${save.bots}" aria-label="How many bots"></label>
         <button class="tk-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
         <button class="tk-ghost" data-a="solo">Play with bots</button>
         <label class="tk-check"><input type="checkbox" data-a="public" checked> Show my game in the online list</label>
@@ -139,6 +155,11 @@ const game: GameModule = {
       const msgEl = screen.querySelector<HTMLParagraphElement>('.tk-msg')!;
       const say = (t: string, isBad = false) => { msgEl.hidden = !t; msgEl.textContent = t; msgEl.classList.toggle('bad', isBad); };
       nameIn.addEventListener('input', () => { savedName = nameIn.value.trim(); localStorage.setItem(NAME_KEY, savedName); });
+      const botsIn = screen.querySelector<HTMLInputElement>('.tk-bots input')!;
+      botsIn.addEventListener('input', () => {
+        save = loadSave(); save.bots = Number(botsIn.value); writeSave();
+        screen.querySelector('.tk-bots b')!.textContent = botsIn.value;
+      });
       codeIn.addEventListener('input', () => { codeIn.value = cleanCode(codeIn.value); });
       const name = () => savedName || 'Player';
       let busy = false;
@@ -150,6 +171,12 @@ const game: GameModule = {
       screen.querySelector('form')!.addEventListener('submit', (e) => { e.preventDefault(); void doJoin(codeIn.value); });
       screen.onclick = async (e) => {
         const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
+        const md = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]')?.dataset.mode as Mode | undefined;
+        if (md) {
+          save = loadSave(); save.mode = md; writeSave();
+          screen.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === md)));
+          return;
+        }
         if (a === 'exit') onExit();
         else if (a === 'refresh') void refreshOnline();
         else if (a === 'solo' && !busy) { busy = true; void startHost(name(), false, true); }
@@ -186,10 +213,11 @@ const game: GameModule = {
     // ---------- hosting ----------
     async function startHost(name: string, pub: boolean, offline = false) {
       if (!offline) hostLink = await hostRoom();
-      host = new Host();
+      save = loadSave();
+      host = new Host({ mode: save.mode, bots: save.bots });
       const p = host.add(name);
       myId = p.id;
-      host.handle(myId, { t: 'hello', name, perks: activePerks() });
+      host.handle(myId, { t: 'hello', name, ...loadout() });
       code = hostLink?.code ?? '';
       if (code) partyHosted(GAME_ID, code);
       if (hostLink) {
@@ -222,7 +250,7 @@ const game: GameModule = {
       code = link.code;
       let gotId = false;
       link.onMessage((m) => {
-        if (m.t === 'you') { myId = m.id; gotId = true; link.send({ t: 'hello', name, perks: activePerks() }); }
+        if (m.t === 'you') { myId = m.id; gotId = true; link.send({ t: 'hello', name, ...loadout() }); }
         else onFromHost(m);
       });
       link.onClose(() => {
@@ -255,7 +283,7 @@ const game: GameModule = {
       if (meInfo && meInfo.tp !== me.tp) { me.x = meInfo.x; me.y = meInfo.y; me.tp = meInfo.tp; me.a = zone === TEAMS && meInfo.team === 1 ? Math.PI : 0; me.ta = me.a; }
       if (meInfo && prevInfo && meInfo.alive !== prevInfo.alive && !meInfo.alive) onDied();
       if (meInfo && prevInfo && meInfo.pend > prevInfo.pend) superKey = '';
-      tanks = s.T.map((a) => ({ id: a[0], x: a[1], y: a[2], a: a[3], ta: a[4], hp: a[5], maxHp: a[6], lv: a[7], team: a[8], bits: a[9], count: a[11], name: names.get(a[0]) ?? '…' }));
+      tanks = s.T.map((a) => ({ id: a[0], x: a[1], y: a[2], a: a[3], ta: a[4], hp: a[5], maxHp: a[6], lv: a[7], team: a[8], bits: a[9], count: a[11], gun: a[12] ?? 0, name: names.get(a[0]) ?? '…' }));
       const seen = new Set<number>();
       for (const a of s.T) {
         const id = a[0];
@@ -266,13 +294,14 @@ const game: GameModule = {
         else { d.tx = a[1]; d.ty = a[2]; d.tA = a[3]; d.tTa = a[4]; }
       }
       for (const id of [...shown.keys()]) if (!seen.has(id)) shown.delete(id);
-      bullets = s.B.map((b) => ({ x: b[0], y: b[1], vx: b[2], vy: b[3], r: b[4], team: b[5], owner: b[6], flags: b[7] }));
+      bullets = s.B.map((b) => ({ x: b[0], y: b[1], vx: b[2], vy: b[3], r: b[4], team: b[5], owner: b[6], look: b[7] }));
       bulletsAt = now();
     }
 
     function onZone(prev: Zone) {
       shown.clear();
       particles.length = 0;
+      beams.length = 0;
       deadEl.hidden = true;
       supersEl.hidden = true; superKey = ''; upsKey = '';
       // an arena map you leave goes stale, so make it fresh next time
@@ -282,7 +311,8 @@ const game: GameModule = {
       else if (isArena(prev)) banner('Back in space 🚀', 1.8);
       if (isArena(zone)) {
         toast(touchMode ? 'Left thumb drives. Right thumb aims and shoots.' : 'Arrow keys or WASD drive. Aim with the mouse. Space bar (or click) shoots.');
-        toast('Break blocks for XP. Destroy tanks for diamonds!');
+        toast('Shoot shapes for XP: the more sides, the more XP. Destroy tanks for diamonds!');
+        if (meInfo?.mode === 'good') toast('Good mode: you get to pick just 1 super upgrade, so choose well!');
       }
     }
 
@@ -305,15 +335,28 @@ const game: GameModule = {
           particles.push({ x: f.x! + (Math.random() - 0.5) * 16, y: f.y! - 26, vx: 0, vy: -40, life: 0.7, max: 0.7, color: '#fff', size: 13, text: `-${f.n}` });
           tone(240 + Math.random() * 60, 0.05, 'square');
           break;
-        case 'blk':
+        case 'blk': {
           if (!near) break;
-          burst(f.x!, f.y!, f.n === 2 ? '#ffd23f' : '#c27c3a', 12, 140);
-          tone(f.n === 2 ? 880 : 520, 0.08, 'triangle');
+          const k = SHAPES[f.n ?? 0] ?? SHAPES[0];
+          burst(f.x!, f.y!, k.color, 10 + (f.n ?? 0), 140);
+          tone(440 + (f.n ?? 0) * 40, 0.08, 'triangle');
           break;
+        }
         case 'boom':
           if (!near) break;
+          if (f.n) { burst(f.x!, f.y!, '#ffb21a', 18, f.n * 2.2); burst(f.x!, f.y!, '#ff5a1a', 10, f.n * 1.5); tone(120, 0.25, 'sawtooth'); break; }
           burst(f.x!, f.y!, '#ff7a1a', 26, 220); burst(f.x!, f.y!, '#555', 14, 120);
           tone(90, 0.5, 'sawtooth');
+          break;
+        case 'beam': case 'zap':
+          if (!near) break;
+          beams.push({ x: f.x!, y: f.y!, x2: f.x2 ?? f.x!, y2: f.y2 ?? f.y!, team: f.team ?? -1, owner: f.owner ?? -1, life: f.k === 'zap' ? 0.25 : 0.35, max: f.k === 'zap' ? 0.25 : 0.35, zap: f.k === 'zap' });
+          if (beams.length > 60) beams.splice(0, beams.length - 60);
+          tone(f.k === 'zap' ? 1400 : 1800, 0.12, 'sawtooth');
+          break;
+        case 'pop':
+          if (!near) break;
+          particles.push({ x: f.x!, y: f.y!, vx: 0, vy: -50, life: 0.8, max: 0.8, color: '#ffe14d', size: 15, text: f.text ?? '' });
           break;
         case 'lvl':
           particles.push({ x: me.x, y: me.y - 40, vx: 0, vy: -30, life: 1.4, max: 1.4, color: '#ffe066', size: 18, text: `LEVEL ${f.n}!` });
@@ -324,9 +367,10 @@ const game: GameModule = {
         case 'dia': {
           const n = f.n ?? 0;
           save = loadSave(); save.diamonds += n; writeSave();
-          toast(`+${n} 💎 for destroying ${f.text}!`);
+          toast(`+${n} 💎 for ${f.text?.startsWith('a ') ? 'breaking' : 'destroying'} ${f.text}!`);
           particles.push({ x: me.x, y: me.y - 50, vx: 0, vy: -30, life: 1.6, max: 1.6, color: '#7fe3ff', size: 18, text: `+${n} 💎` });
-          recordStat(GAME_ID, 'Tanks destroyed'); recordStat(GAME_ID, 'Diamonds earned', n);
+          if (!f.text?.startsWith('a ')) recordStat(GAME_ID, 'Tanks destroyed');
+          recordStat(GAME_ID, 'Diamonds earned', n);
           tone(1200, 0.2, 'triangle');
           break;
         }
@@ -394,7 +438,9 @@ const game: GameModule = {
       if (arena && i) {
         xpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, (i.xp / i.need) * 100)}%`;
         const toSuper = SUPER_EVERY - (i.lv % SUPER_EVERY);
-        xpEl.querySelector('span')!.textContent = `Level ${i.lv} · ${i.xp}/${i.need} XP · super upgrade in ${toSuper} level${toSuper === 1 ? '' : 's'}`;
+        const picked = Object.keys(i.sup).length > 0;
+        const tail = i.mode === 'good' && picked ? `${superOf(Object.keys(i.sup)[0])?.icon ?? ''} ${superOf(Object.keys(i.sup)[0])?.name ?? ''}` : `super upgrade in ${toSuper} level${toSuper === 1 ? '' : 's'}`;
+        xpEl.querySelector('span')!.textContent = `Level ${i.lv} · ${i.xp}/${i.need} XP · ${tail}`;
       }
       upgradesPanel();
       superPanel();
@@ -428,20 +474,24 @@ const game: GameModule = {
       const i = meInfo;
       const want = !!i && isArena(zone) && i.alive && i.pend > 0;
       if (!want) { if (!supersEl.hidden) { supersEl.hidden = true; superKey = ''; } return; }
-      const key = `${i.pend}|${JSON.stringify(i.sup)}`;
+      const key = `${i.pend}|${JSON.stringify(i.sup)}|${save.sup.length}`;
       if (key === superKey) return;
       superKey = key;
       supersEl.hidden = false;
-      supersEl.innerHTML = `<div class="tk-supers-head">⭐ Pick a super upgrade${i.pend > 1 ? ` (${i.pend} to pick)` : ''}</div><div class="tk-supers-row">${SUPERS.map((s) => {
+      const good = i.mode === 'good';
+      // the free ones, then the ones bought in the shop
+      const list = SUPERS.filter((s) => FREE_SUPERS.includes(s.k) || save.sup.includes(s.k));
+      const locked = SUPERS.length - list.length;
+      supersEl.innerHTML = `<div class="tk-supers-head">⭐ Pick a super upgrade${good ? ' (just 1 in Good mode: it changes your gun!)' : i.pend > 1 ? ` (${i.pend} to pick)` : ''}</div><div class="tk-supers-row">${list.map((s) => {
         const tier = i.sup[s.k] ?? 0;
         const maxed = tier > SUPER_MAX_AGAIN;
         const unlocks = STATS.filter((x) => x.need === s.k).map((x) => x.name);
         return `<button data-super="${s.k}" style="--c:${s.color}" ${maxed ? 'disabled' : ''}>
           <span class="tk-super-icon">${s.icon}</span><b>${s.name}${tier ? ` ${tier + 1}` : ''}</b>
           <small>${tier ? `Super upgrade again: <b>+1 bullet</b> (${tier - 1}/${SUPER_MAX_AGAIN} times)` : esc(s.text)}</small>
-          ${!tier ? `<em>New upgrades: ${unlocks.map(esc).join(', ')}</em>` : ''}
+          ${!tier && unlocks.length ? `<em>New upgrades: ${unlocks.map(esc).join(', ')}</em>` : ''}
         </button>`;
-      }).join('')}</div>`;
+      }).join('')}</div>${locked ? `<div class="tk-supers-foot">🛒 ${locked} more super upgrades in the Shop (in space)</div>` : ''}`;
     }
 
     function leaderboard() {
@@ -465,25 +515,49 @@ const game: GameModule = {
       deadKey = key;
       deadEl.hidden = false;
       deadEl.innerHTML = `<div class="tk-card"><h2>💥 Destroyed!</h2>
-        <p>${i.killer === 'fire' ? 'You burned up!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
+        <p>${i.killer === 'fire' ? 'You burned up!' : i.killer === 'poison' ? 'The poison got you!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
         <p class="tk-small">Your diamonds are safe: 💎 ${save.diamonds}</p>
         <button class="tk-go" data-a="respawn">Drive again</button>
         <button class="tk-ghost" data-a="space">Back to space</button></div>`;
     }
 
     // ---------- shop ----------
+    let shopTab: 'items' | 'perm' | 'super' = 'items';
     function showShop() {
       save = loadSave();
       shopEl.hidden = false;
-      shopEl.innerHTML = `<div class="tk-card tk-shopcard"><h2>🛒 Shop</h2><p>Buy super upgrades with diamonds. You get <b>their level × 10</b> 💎 for every tank you destroy. Yours to keep for every battle.</p>
-        <div class="tk-wallet big">💎 ${save.diamonds}</div>
-        <div class="tk-shoplist">${SHOP.map((p) => {
+      const tabs = [['items', '🛒 Items'], ['perm', '⬆️ Forever upgrades'], ['super', '⭐ Super upgrades']] as const;
+      let body = '';
+      if (shopTab === 'items') {
+        body = SHOP.map((p) => {
           const own = save.owned.includes(p.k), on = own && !save.off.includes(p.k);
           return `<div class="tk-item${own ? ' own' : ''}"><span class="tk-item-icon">${p.icon}</span><div><b>${p.name}</b><small>${esc(p.text)}</small></div>
             ${own ? `<button data-perk="${p.k}" class="${on ? 'on' : ''}">${on ? 'On ✓' : 'Off'}</button>` : `<button data-buy="${p.k}" ${save.diamonds < p.cost ? 'disabled' : ''}>💎 ${p.cost}</button>`}</div>`;
-        }).join('')}</div>
+        }).join('');
+      } else if (shopTab === 'perm') {
+        // Tim's page: in the shop these upgrades are permanent, except the last one
+        body = `<p class="tk-small">Yours to keep: every battle starts with these, on top of the upgrades you pick while playing.</p>` + PERM_STATS.map((st) => {
+          const n = save.perm[st.k] ?? 0, full = n >= PERM_MAX, cost = permCost(n);
+          return `<div class="tk-item${n ? ' own' : ''}"><span class="tk-item-icon">${st.icon}</span><div><b>${st.name} ${n ? `+${n}` : ''}</b><small>${esc(st.text)} for keeps</small>
+            <span class="tk-pips">${'<i class="f"></i>'.repeat(n)}${'<i></i>'.repeat(PERM_MAX - n)}</span></div>
+            ${full ? '<button disabled>Max</button>' : `<button data-perm="${st.k}" ${save.diamonds < cost ? 'disabled' : ''}>💎 ${cost}</button>`}</div>`;
+        }).join('');
+      } else {
+        const buy = SUPERS.filter((s) => s.cost);
+        const have = buy.filter((s) => save.sup.includes(s.k)).length;
+        body = `<p class="tk-small">Bought ones show up when you pick a super upgrade. You have <b>${have} of ${buy.length}</b>.</p>` + buy.map((s) => {
+          const own = save.sup.includes(s.k);
+          return `<div class="tk-item${own ? ' own' : ''}"><span class="tk-item-icon">${s.icon}</span><div><b>${s.name}</b><small>${esc(s.text)}</small></div>
+            ${own ? '<button disabled class="on">Got it ✓</button>' : `<button data-bsup="${s.k}" ${save.diamonds < (s.cost ?? 0) ? 'disabled' : ''}>💎 ${s.cost}</button>`}</div>`;
+        }).join('');
+      }
+      shopEl.innerHTML = `<div class="tk-card tk-shopcard"><h2>🛒 Shop</h2><p>Spend diamonds. You get <b>their level × 10</b> 💎 for every tank you destroy, and a few for big shapes. Everything here is yours to keep.</p>
+        <div class="tk-wallet big">💎 ${save.diamonds}</div>
+        <div class="tk-tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${shopTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="tk-shoplist">${body}</div>
         <button class="tk-go" data-a="close-shop">Done</button></div>`;
     }
+    const sendLoadout = () => send({ t: 'perks', ...loadout() });
 
     async function showInvite() {
       if (!code) { toast('This game is just you and bots, so there is no code.'); return; }
@@ -517,10 +591,39 @@ const game: GameModule = {
         save = loadSave();
         if (save.diamonds >= p.cost && !save.owned.includes(buy)) {
           save.diamonds -= p.cost; save.owned.push(buy); writeSave();
-          send({ t: 'perks', perks: activePerks() });
+          sendLoadout();
           recordStat(GAME_ID, 'Shop items bought');
           tone(1000, 0.25);
           toast(`${p.icon} ${p.name} bought!`);
+        }
+        showShop();
+        return;
+      }
+      const tab = tgt.closest<HTMLElement>('[data-tab]')?.dataset.tab as typeof shopTab | undefined;
+      if (tab) { shopTab = tab; showShop(); return; }
+      const pk = tgt.closest<HTMLElement>('[data-perm]')?.dataset.perm as StatKey | undefined;
+      if (pk) {
+        save = loadSave();
+        const n = save.perm[pk] ?? 0, cost = permCost(n);
+        if (n < PERM_MAX && save.diamonds >= cost && PERM_STATS.some((x) => x.k === pk)) {
+          save.diamonds -= cost; save.perm[pk] = n + 1; writeSave();
+          sendLoadout();
+          recordStat(GAME_ID, 'Shop items bought');
+          tone(1000, 0.25);
+        }
+        showShop();
+        return;
+      }
+      const bs = tgt.closest<HTMLElement>('[data-bsup]')?.dataset.bsup;
+      if (bs) {
+        save = loadSave();
+        const d = superOf(bs);
+        if (d?.cost && save.diamonds >= d.cost && !save.sup.includes(bs)) {
+          save.diamonds -= d.cost; save.sup.push(bs); writeSave();
+          sendLoadout();
+          recordStat(GAME_ID, 'Shop items bought');
+          tone(1100, 0.25);
+          toast(`${d.icon} ${d.name} unlocked! Pick it at your next super upgrade.`);
         }
         showShop();
         return;
@@ -530,7 +633,7 @@ const game: GameModule = {
         save = loadSave();
         save.off = save.off.includes(perk) ? save.off.filter((k) => k !== perk) : [...save.off, perk];
         writeSave();
-        send({ t: 'perks', perks: activePerks() });
+        sendLoadout();
         showShop();
         return;
       }
@@ -731,6 +834,7 @@ const game: GameModule = {
         d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k;
         d.a += angTo(d.a, d.tA) * k; d.ta += angTo(d.ta, d.tTa) * k;
       }
+      for (let b = beams.length - 1; b >= 0; b--) { beams[b].life -= dt; if (beams[b].life <= 0) beams.splice(b, 1); }
       for (let p = particles.length - 1; p >= 0; p--) {
         const q = particles[p];
         q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt;
@@ -755,7 +859,7 @@ const game: GameModule = {
       });
       if (i && !i.alive && isArena(zone)) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
       const view = {
-        map: m, cam, tanks: drawn, myId, time: t, particles, counts,
+        map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, tracker: activePerks().includes('tracker'),
         bullets: age ? bullets.map((b) => ({ ...b, x: b.x + b.vx * age, y: b.y + b.vy * age })) : bullets,
       };
       draw(ctx, W, H, view);

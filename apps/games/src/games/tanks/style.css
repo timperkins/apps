@@ -122,3 +122,19 @@
 .tk-item button:disabled { background: #bdb6a3; box-shadow: 0 3px 0 #8f8876; cursor: default; }
 .tk-item button.on { background: #43b05c; box-shadow: 0 3px 0 #2a7a3c; }
 .tk-item button[data-perk]:not(.on) { background: #9a9282; box-shadow: 0 3px 0 #6d6656; }
+
+/* Tim's next page: modes, bot count, shop tabs */
+.tk-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tk-modes button { border: 3px solid #d9cfb4; background: #fff; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; text-align: center; color: #1b2333; }
+.tk-modes button[aria-checked="true"] { border-color: #2f7df6; background: #e7f0ff; box-shadow: 0 3px 0 #1a4fa8; }
+.tk-modes small { font-size: 11px; color: #5b5444; line-height: 1.25; }
+.tk-bots { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: #5b5444; }
+.tk-bots b { min-width: 2.2em; text-align: right; color: #1b2333; }
+.tk-bots input { flex: 1; accent-color: #2f7df6; }
+.tk-tabs { display: flex; gap: 6px; }
+.tk-tabs button { flex: 1; border: 2px solid #d9cfb4; background: #f2ebd8; border-radius: 10px; padding: 6px 4px; font-weight: 800; font-size: 13px; color: #5b5444; }
+.tk-tabs button.on { background: #2f7df6; border-color: #1a4fa8; color: #fff; }
+.tk-item .tk-pips { margin-top: 3px; }
+.tk-supers-row { max-height: 46vh; overflow-y: auto; }
+.tk-supers-foot { color: #cfd8ff; text-align: center; font-size: 12px; }
+.tk-item .tk-pips i { background: #d9cfb4; } .tk-item .tk-pips i.f { background: #43b05c; }

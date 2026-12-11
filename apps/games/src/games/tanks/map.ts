@@ -1,7 +1,7 @@
-// Tanks maps. The battle arenas are 1000 × 1000 tiles of yellow floor with walls to hide behind and break blocks
-// (Tim's page). Everyone makes the same map from the same seed, so only the blocks that change go over the network.
+// Tanks maps. The battle arenas are 250 × 250 tiles of yellow floor (Tim's next page: "4x smaller") with a few big
+// thick walls to hide behind ("less but bigger walls") and shapes to shoot for XP: triangles up to 20 sides. Everyone makes the same map from the same seed, so only the blocks that change go over the network.
 // The space lobby is a small room with the Shop, Team and 1 Player portals, and a team room behind the Team portal.
-import { ARENA_TILES, BLOCKS, FFA, LOBBY, TEAMS, TS, type Zone } from './data';
+import { ARENA_TILES, FFA, SHAPES, SHAPE_WEIGHTS, LOBBY, TEAMS, TS, type Zone } from './data';
 
 export interface Portal { k: 'shop' | 'team' | 'ffa' | 'blue' | 'red' | 'back'; x: number; y: number; r: number; label: string; color: string }
 
@@ -71,31 +71,34 @@ export function makeArena(zone: Zone, seed: number): GameMap {
   const r = rng(seed);
   border(m);
   const set = (x: number, y: number) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) m.walls[y * N + x] = 1; };
-  // walls to hide behind: straight pieces, L shapes and little forts
-  for (let i = 0; i < 7500; i++) {
-    const x = 2 + Math.floor(r() * (N - 4)), y = 2 + Math.floor(r() * (N - 4));
-    const len = 3 + Math.floor(r() * 10), kind = r();
-    if (kind < 0.4) for (let k = 0; k < len; k++) set(x + k, y);
-    else if (kind < 0.8) for (let k = 0; k < len; k++) set(x, y + k);
-    else if (kind < 0.95) { for (let k = 0; k < len; k++) set(x + k, y); for (let k = 0; k < len; k++) set(x, y + k); }
-    else { // a fort with gaps in the middle of each side
-      const s = 6 + Math.floor(r() * 5);
-      for (let k = 0; k <= s; k++) {
-        if (Math.abs(k - s / 2) < 1.5) continue;
-        set(x + k, y); set(x + k, y + s); set(x, y + k); set(x + s, y + k);
-      }
-    }
+  // Tim's sketch: lots of little walls become a few big thick ones (bars, L shapes, 7 shapes, plus signs and big blocks)
+  const rect = (x: number, y: number, w: number, h: number) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) set(xx, yy); };
+  const mid = N / 2;
+  const pieces = Math.round((N * N) / 520);
+  for (let i = 0; i < pieces; i++) {
+    const x = 4 + Math.floor(r() * (N - 36)), y = 4 + Math.floor(r() * (N - 36));
+    // keep the middle (where 1 Player starts) a little open
+    if (Math.abs(x + 8 - mid) < 14 && Math.abs(y + 8 - mid) < 14) continue;
+    const th = 3 + Math.floor(r() * 3), len = 12 + Math.floor(r() * 18), kind = r();
+    if (kind < 0.25) rect(x, y, len, th);
+    else if (kind < 0.5) rect(x, y, th, len);
+    else if (kind < 0.7) { rect(x, y, len, th); rect(x, y, th, Math.round(len * 0.7)); } // L
+    else if (kind < 0.85) { rect(x, y, len, th); rect(x + len - th, y, th, len); } // 7
+    else if (kind < 0.93) { const c = Math.floor(len / 2); rect(x, y + c - 1, len, th); rect(x + c - 1, y, th, len); } // plus
+    else rect(x, y, 6 + Math.floor(r() * 5), 6 + Math.floor(r() * 5)); // a big block
   }
-  // break blocks
-  const n = 30000;
+  // shapes: lots of triangles, fewer squares, … very few 20-sided ones
+  const n = Math.round((N * N) * 0.03);
+  const total = SHAPE_WEIGHTS.reduce((t, w) => t + w, 0);
+  const pick = () => { let q = r() * total; for (let k = 0; k < SHAPE_WEIGHTS.length; k++) { q -= SHAPE_WEIGHTS[k]; if (q <= 0) return k; } return 0; };
   const bx = new Float32Array(n), by = new Float32Array(n), bk = new Uint8Array(n);
   let c = 0;
-  for (let i = 0; i < n * 2 && c < n; i++) {
-    const tx = 2 + Math.floor(r() * (N - 4)), ty = 2 + Math.floor(r() * (N - 4));
-    const roll = r();
-    const kind = roll < 0.05 ? 2 : roll < 0.3 ? 1 : 0;
+  for (let i = 0; i < n * 3 && c < n; i++) {
+    const tx = 3 + Math.floor(r() * (N - 6)), ty = 3 + Math.floor(r() * (N - 6));
+    const kind = pick();
+    const rad = Math.ceil(SHAPES[kind].size / 2 / TS) + 1;
     let clear = true;
-    for (let dy = -1; dy <= 1 && clear; dy++) for (let dx = -1; dx <= 1; dx++) if (m.walls[(ty + dy) * N + tx + dx]) { clear = false; break; }
+    for (let dy = -rad; dy <= rad && clear; dy++) for (let dx = -rad; dx <= rad; dx++) if (m.walls[(ty + dy) * N + tx + dx]) { clear = false; break; }
     if (!clear) continue;
     bx[c] = tx * TS + TS / 2; by[c] = ty * TS + TS / 2; bk[c] = kind;
     c++;
@@ -103,7 +106,7 @@ export function makeArena(zone: Zone, seed: number): GameMap {
   m.bn = c; m.bx = bx.slice(0, c); m.by = by.slice(0, c); m.bk = bk.slice(0, c);
   m.bhp = new Float32Array(c);
   for (let i = 0; i < c; i++) {
-    m.bhp[i] = BLOCKS[m.bk[i]].hp;
+    m.bhp[i] = SHAPES[m.bk[i]].hp;
     m.grid[cellOf(m, m.bx[i], m.by[i])].push(i);
   }
   return m;
@@ -147,7 +150,7 @@ export function move(m: GameMap, x: number, y: number, dx: number, dy: number, r
     if (!hitsWall(m, x, ny, r)) y = ny;
   }
   blocksNear(m, x, y, r + 40, (i) => {
-    const half = BLOCKS[m.bk[i]].size / 2;
+    const half = SHAPES[m.bk[i]].size / 2;
     const ddx = x - m.bx[i], ddy = y - m.by[i], d = Math.hypot(ddx, ddy), min = r + half * 0.9;
     if (d < min && d > 0.001) {
       const px = x + (ddx / d) * (min - d), py = y + (ddy / d) * (min - d);
@@ -161,7 +164,7 @@ export function move(m: GameMap, x: number, y: number, dx: number, dy: number, r
 export function findSpawn(m: GameMap, cx: number, cy: number, spread: number, rand = Math.random) {
   for (let i = 0; i < 200; i++) {
     const x = cx + (rand() * 2 - 1) * spread, y = cy + (rand() * 2 - 1) * spread;
-    if (hitsWall(m, x, y, 34)) continue;
+    if (x < 40 || y < 40 || x > m.w * TS - 40 || y > m.h * TS - 40 || hitsWall(m, x, y, 34)) continue;
     let free = true;
     blocksNear(m, x, y, 80, (b) => { if (Math.hypot(m.bx[b] - x, m.by[b] - y) < 50) free = false; });
     if (free) return { x, y };
@@ -172,6 +175,6 @@ export function findSpawn(m: GameMap, cx: number, cy: number, spread: number, ra
 /** Where each side starts (world units). 1 Player starts anywhere near the middle. */
 export function spawnArea(zone: Zone, team: number) {
   const mid = (ARENA_TILES * TS) / 2;
-  if (zone === TEAMS) return { x: mid + (team === 0 ? -1 : 1) * 1500, y: mid, spread: 700 };
-  return { x: mid, y: mid, spread: 2200 };
+  if (zone === TEAMS) return { x: mid + (team === 0 ? -1 : 1) * mid * 0.6, y: mid, spread: mid * 0.3 };
+  return { x: mid, y: mid, spread: mid * 0.85 };
 }
