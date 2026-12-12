@@ -184,10 +184,18 @@ const mod: GameModule = {
       } else r.shot = null;
       // input → movement relative to the camera
       let f = 0, s = 0;
-      if (keys.has('w') || keys.has('arrowup')) f += 1;
-      if (keys.has('s') || keys.has('arrowdown')) f -= 1;
-      if (keys.has('a') || keys.has('arrowleft')) s -= 1;
-      if (keys.has('d') || keys.has('arrowright')) s += 1;
+      // Tim: Shift + arrow keys turn the camera (arrows alone still walk)
+      const turn = keys.has('shift');
+      if (keys.has('w') || (!turn && keys.has('arrowup'))) f += 1;
+      if (keys.has('s') || (!turn && keys.has('arrowdown'))) f -= 1;
+      if (keys.has('a') || (!turn && keys.has('arrowleft'))) s -= 1;
+      if (keys.has('d') || (!turn && keys.has('arrowright'))) s += 1;
+      if (turn && !cut) {
+        if (keys.has('arrowleft')) r.camYaw += dt * 2.4;
+        if (keys.has('arrowright')) r.camYaw -= dt * 2.4;
+        if (keys.has('arrowup')) r.camPitch = Math.max(-0.6, r.camPitch - dt * 1.2);
+        if (keys.has('arrowdown')) r.camPitch = Math.min(1.1, r.camPitch + dt * 1.2);
+      }
       f += -joy.y; s += joy.x;
       const yaw = r.camYaw;
       const mx = Math.sin(yaw) * f + -Math.cos(yaw) * s;
@@ -195,7 +203,8 @@ const mod: GameModule = {
       const busy = modalOpen || !!cut;
       if (!busy) {
         const before = g.paused;
-        g.update(dt, { mx, mz, run: keys.has('shift') || runToggle });
+        const arrowsOnly = turn && !['w', 'a', 's', 'd'].some((k) => keys.has(k));
+        g.update(dt, { mx, mz, run: (keys.has('shift') && !arrowsOnly) || runToggle });
         if (!before && Math.hypot(mx, mz) > 0.05 && g.me.hiding < 0 && g.sub !== 'race') {
           if (r.view === 1) g.me.dir = yaw; else g.me.dir += angD(g.me.dir, Math.atan2(mx, mz)) * Math.min(1, dt * 14);
         }
@@ -936,13 +945,20 @@ const mod: GameModule = {
       });
       on('keyup', (e) => keys.delete(e.key.toLowerCase()));
       on('blur', () => keys.clear());
-      // drag to look around
+      // drag to look around. Tim: left click attacks, right click talks / uses (like E)
       let drag: { id: number; x: number; y: number } | null = null;
+      view.addEventListener('contextmenu', (e) => e.preventDefault());
       view.addEventListener('pointerdown', (e) => {
         if (joyId === e.pointerId) return;
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         view.setPointerCapture(e.pointerId);
-        if (g.sub === 'dodgeball' && e.pointerType === 'mouse') action(' ');
+        if (e.pointerType !== 'mouse') return;
+        if (e.button === 2) { e.preventDefault(); action('e'); return; }
+        if (e.button === 0) {
+          if (g.sub === 'dodgeball') action(' ');
+          else if (g.sub === 'race') action(' ');
+          else action('f');
+        }
       });
       view.addEventListener('pointermove', (e) => {
         if (!drag || drag.id !== e.pointerId) return;

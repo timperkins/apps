@@ -23,7 +23,7 @@ export const RULES: Record<string, GameRules> = {
       'Lockers can have **first aid kits** and **money**. Buy food at the **cafeteria** or **vending machines**. Exercise in the **gym** to get strong and fast. With **$1000** buy a **pickaxe** and dig a tiny room behind the cracked cafeteria wall.',
       'Your clothes start **raggy, torn and muddy** and get cleaner every year. **Apocalypse** mode: zombies attack, bonk them with your bat!',
     ],
-    keys: ['WASD / arrows walk, Shift run', 'Drag the mouse to look around, V 1st / 3rd person', 'E talk / use / search a locker', 'Q hide in a locker', 'F punch (bat in Apocalypse)', 'H first aid kit, M meters', 'Space throw (dodgeball) / run (race)', 'Phones: joystick and buttons'],
+    keys: ['WASD / arrows walk, Shift run', 'Shift + arrow keys turn the camera, or drag the mouse; V 1st / 3rd person', 'Right click or E: talk / use / search a locker', 'Q hide in a locker', 'Left click or F: punch (bat in Apocalypse)', 'H first aid kit, M meters', 'Space throw (dodgeball) / run (race)', 'Phones: joystick and buttons'],
   },
   'pixel-art': {
     goal: 'Draw anything you like on a page of **800 × 600 tiny squares**, then use it as your avatar or background.',
