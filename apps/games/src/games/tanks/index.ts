@@ -541,7 +541,7 @@ const game: GameModule = {
         const unlocks = STATS.filter((x) => x.need === s.k).map((x) => x.name);
         return `<button data-super="${s.k}" style="--c:${s.color}" ${maxed ? 'disabled' : ''}>
           <span class="tk-super-icon">${s.icon}</span><b>${s.name}${tier ? ` ${tier + 1}` : ''}</b>
-          <small>${tier ? `Super upgrade again: <b>+1 bullet</b> (${tier - 1}/${SUPER_MAX_AGAIN} times)` : esc(s.text)}</small>
+          <small>${tier ? `Super upgrade again: <b>+1 ${s.k === 'rail' ? 'laser' : 'bullet'}</b> (${tier - 1}/${SUPER_MAX_AGAIN} times)` : esc(s.text)}</small>
           ${!tier && unlocks.length ? `<em>New upgrades: ${unlocks.map(esc).join(', ')}</em>` : ''}
         </button>`;
       }).join('')}</div>${locked ? `<div class="tk-supers-foot">🛒 ${locked} more super upgrades in the Shop (in space)</div>` : ''}`;
