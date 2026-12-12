@@ -328,3 +328,191 @@ export function shade(hex: string, amt: number): string {
   const b = ch(n & 255);
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
+
+const GOLD_LOOK: HumanLook = { shirt: '#ffd23c', skin: '#ffe58a', hat: '#e0a800', pants: '#c99a00' };
+const STRONG_LOOK_SHIRT = '#b3261e';
+
+/** Extra strong humans are big and wear a red tank top and a helmet; gold ones glow. */
+export function humanLookFor(kind: 'normal' | 'strong' | 'gold', look: HumanLook): HumanLook {
+  if (kind === 'gold') return GOLD_LOOK;
+  if (kind === 'strong') return { ...look, shirt: STRONG_LOOK_SHIRT, hat: '#5b5f66' };
+  return look;
+}
+
+/** The sparkly halo behind a glowing gold human. */
+export function drawGoldGlow(c: CanvasRenderingContext2D, t: number): void {
+  const pulse = 0.35 + Math.sin(t * 5) * 0.12;
+  const g = c.createRadialGradient(0, -34, 4, 0, -34, 46);
+  g.addColorStop(0, `rgba(255,230,120,${pulse + 0.25})`);
+  g.addColorStop(1, 'rgba(255,200,40,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(0, -34, 46, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#fff6c2';
+  for (let i = 0; i < 3; i++) {
+    const a = t * 2 + i * 2.1;
+    const x = Math.cos(a) * 22;
+    const y = -40 + Math.sin(a * 1.3) * 26;
+    const s = 2.5 + Math.sin(t * 8 + i) * 1.2;
+    c.beginPath();
+    c.moveTo(x, y - s * 2);
+    c.lineTo(x + s * 0.6, y);
+    c.lineTo(x, y + s * 2);
+    c.lineTo(x - s * 0.6, y);
+    c.closePath();
+    c.moveTo(x - s * 2, y);
+    c.lineTo(x, y + s * 0.6);
+    c.lineTo(x + s * 2, y);
+    c.lineTo(x, y - s * 0.6);
+    c.closePath();
+    c.fill();
+  }
+}
+
+/** Big arms for strong humans, drawn over the body. */
+export function drawMuscles(c: CanvasRenderingContext2D, skin: string, flash: boolean): void {
+  c.fillStyle = flash ? '#fff' : skin;
+  c.strokeStyle = '#222';
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.ellipse(-10, -30, 5, 7, 0.3, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+}
+
+/**
+ * A dino turret: a stone post with a big dinosaur head on top that breathes fire.
+ * (0, 0) is the bottom of the post. `aim` is the angle the head points at.
+ */
+export function drawDinoTurret(c: CanvasRenderingContext2D, aim: number, firing: boolean, t: number): void {
+  c.lineJoin = 'round';
+  c.lineWidth = 3;
+  c.strokeStyle = '#1d2a1a';
+  // Stone post.
+  c.fillStyle = '#8f8a80';
+  rr(c, -16, -34, 32, 34, 6);
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#a9a398';
+  rr(c, -20, -40, 40, 10, 4);
+  c.fill();
+  c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,0.25)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(-16, -20);
+  c.lineTo(16, -20);
+  c.moveTo(0, -20);
+  c.lineTo(0, -8);
+  c.stroke();
+
+  // Head, turned toward its target. Flip it so it never ends up upside down.
+  c.save();
+  c.translate(0, -50);
+  c.rotate(aim);
+  if (Math.cos(aim) < 0) c.scale(1, -1);
+  const open = firing ? 0.35 + Math.sin(t * 30) * 0.05 : 0.08;
+  c.strokeStyle = '#1d2a1a';
+  c.lineWidth = 3;
+  // Lower jaw.
+  c.save();
+  c.translate(-6, 4);
+  c.rotate(open);
+  c.fillStyle = '#3f9a3a';
+  c.beginPath();
+  c.moveTo(0, -2);
+  c.lineTo(34, -2);
+  c.quadraticCurveTo(38, 6, 30, 9);
+  c.lineTo(2, 10);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#fff';
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.moveTo(8 + i * 7, -2);
+    c.lineTo(11 + i * 7, -8);
+    c.lineTo(14 + i * 7, -2);
+    c.fill();
+  }
+  c.restore();
+  // Upper head and snout.
+  c.fillStyle = '#4cb544';
+  c.beginPath();
+  c.moveTo(-18, 8);
+  c.quadraticCurveTo(-22, -22, 4, -24);
+  c.quadraticCurveTo(26, -24, 40, -12);
+  c.quadraticCurveTo(46, -6, 40, 2);
+  c.lineTo(-6, 4);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  // Teeth on top.
+  c.fillStyle = '#fff';
+  for (let i = 0; i < 5; i++) {
+    c.beginPath();
+    c.moveTo(4 + i * 7, 2);
+    c.lineTo(7 + i * 7, 9);
+    c.lineTo(10 + i * 7, 2);
+    c.fill();
+  }
+  // Spikes on the back of the head.
+  c.fillStyle = '#ff9a3c';
+  for (let i = 0; i < 3; i++) {
+    c.beginPath();
+    c.moveTo(-16 + i * 9, -16 - i * 3);
+    c.lineTo(-22 + i * 9, -28 - i * 3);
+    c.lineTo(-8 + i * 9, -20 - i * 3);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+  // Brow, eye and nostril.
+  c.fillStyle = '#fff';
+  c.beginPath();
+  c.arc(10, -12, 6, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  c.fillStyle = firing ? '#ff3d00' : '#1d2a1a';
+  c.beginPath();
+  c.arc(12, -12, 3, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#1d2a1a';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(2, -20);
+  c.lineTo(18, -17);
+  c.stroke();
+  c.fillStyle = '#1d2a1a';
+  c.beginPath();
+  c.ellipse(36, -10, 2.5, 1.5, 0.4, 0, Math.PI * 2);
+  c.fill();
+  // Smoke puffs from the nose while firing.
+  if (firing) {
+    c.fillStyle = 'rgba(80,80,80,0.35)';
+    const p = (t * 3) % 1;
+    c.beginPath();
+    c.arc(38 + p * 8, -16 - p * 14, 3 + p * 5, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** The flame a dino turret breathes, drawn from the mouth along +x. */
+export function drawFlame(c: CanvasRenderingContext2D, len: number, t: number): void {
+  const cols = ['rgba(255,70,20,0.55)', 'rgba(255,140,30,0.7)', 'rgba(255,220,80,0.85)'];
+  for (let layer = 0; layer < 3; layer++) {
+    c.fillStyle = cols[layer];
+    const w = 1 - layer * 0.3;
+    for (let i = 0; i < 9; i++) {
+      const k = ((i / 9 + t * 2.4) % 1);
+      const x = 30 + k * len * w;
+      const r = (6 + k * 28) * w * (0.85 + Math.sin(t * 40 + i * 3) * 0.15);
+      const y = Math.sin(t * 25 + i * 1.7) * k * 8;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+}
