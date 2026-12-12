@@ -1,7 +1,20 @@
 {
+ "school-life": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add School Life, a cartoon school from kindergarten to the 9,004,000,000th year of college"
+   }
+  ]
+ },
  "tanks": {
   "out": "2026-12-09",
   "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Customize your tank's paint, pattern, treads and hat"
+   },
    {
     "d": "2026-12-09",
     "t": "Add Tanks, a tank battle game with super upgrades, a space lobby and bots"
