@@ -3,6 +3,24 @@ import type { GameEntry } from './types';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'school-life',
+    title: 'School Life',
+    tagline: 'Name your kid and live through school, from kindergarten (in muddy, torn clothes) to the 9,004,000,000th year of college: classes, friends, bullies, skipping class from teachers, field day, love, and an Apocalypse mode with zombies.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#f3ead2"/>
+      <g fill="#7cc4b8"><rect x="0" y="52" width="15" height="14"/><rect x="30" y="52" width="15" height="14"/><rect x="60" y="52" width="15" height="14"/><rect x="90" y="52" width="15" height="14"/><rect x="15" y="66" width="15" height="14"/><rect x="45" y="66" width="15" height="14"/><rect x="75" y="66" width="15" height="14"/><rect x="105" y="66" width="15" height="14"/></g>
+      <rect x="0" y="0" width="120" height="52" fill="#f0e3c4"/>
+      <g stroke="#1a2448" stroke-width="1.2"><rect x="4" y="12" width="12" height="40" fill="#3f7fd6"/><rect x="16" y="12" width="12" height="40" fill="#3f7fd6"/><rect x="92" y="12" width="12" height="40" fill="#d64545"/><rect x="104" y="12" width="12" height="40" fill="#d64545"/></g>
+      <g fill="#1a2448"><rect x="7" y="16" width="6" height="1.5"/><rect x="7" y="19" width="6" height="1.5"/><rect x="19" y="16" width="6" height="1.5"/><rect x="19" y="19" width="6" height="1.5"/><rect x="95" y="16" width="6" height="1.5"/><rect x="107" y="16" width="6" height="1.5"/></g>
+      <circle cx="60" cy="12" r="8" fill="#fff" stroke="#2a2a30" stroke-width="2"/><path d="M60 12V7M60 12l3 2" stroke="#2a2a30" stroke-width="1.5"/>
+      <path d="M78 66L100 40L104 66Z" fill="#ffe14a" opacity=".55"/>
+      <g transform="translate(104 48)"><rect x="-5" y="0" width="10" height="16" rx="3" fill="#e33b3b" stroke="#21182b" stroke-width="1.2"/><circle cy="-6" r="7" fill="#e8b48f" stroke="#21182b" stroke-width="1.2"/><path d="M-7-8a7 7 0 0 1 14 0" fill="#3b2414"/><circle cx="-5" cy="-6" r="2" fill="none" stroke="#21182b"/><circle cx="2" cy="-6" r="2" fill="none" stroke="#21182b"/></g>
+      <g transform="translate(46 50)"><rect x="-6" y="0" width="12" height="16" rx="3" fill="#e9643a" stroke="#21182b" stroke-width="1.2"/><circle cx="-3" cy="5" r="1.8" fill="#6b4a2b"/><circle cx="3" cy="11" r="2" fill="#6b4a2b"/><path d="M-6 16l2-3 2 3 2-3 2 3 2-3 2 3" fill="#e9643a" stroke="#21182b" stroke-width=".8"/><circle cy="-7" r="8.5" fill="#f6d2b3" stroke="#21182b" stroke-width="1.2"/><path d="M-9-9a9 9 0 0 1 18 0l-3-2-3 3-3-3-3 3-3-3z" fill="#c88a3a"/><circle cx="-3" cy="-7" r="1.4" fill="#21182b"/><circle cx="3" cy="-7" r="1.4" fill="#21182b"/><path d="M-3-3q3 3 6 0" fill="none" stroke="#7a1f2a" stroke-width="1.3"/><circle cx="5" cy="-4" r="1.6" fill="#6b4a2b"/></g>
+      <text x="60" y="34" font-size="11" font-weight="900" text-anchor="middle" fill="#ffd23f" stroke="#3a2416" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">SCHOOL LIFE</text>
+    </svg>`,
+    load: () => import('./school-life/index'),
+  },
+  {
     id: 'pixel-art',
     title: 'Pixel Art',
     tagline: 'A screen-sized page of 800 × 600 tiny squares. Click or drag to paint, save your art, and use it as your avatar or background.',

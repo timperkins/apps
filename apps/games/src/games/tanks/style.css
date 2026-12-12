@@ -138,3 +138,22 @@
 .tk-supers-row { max-height: 46vh; overflow-y: auto; }
 .tk-supers-foot { color: #cfd8ff; text-align: center; font-size: 12px; }
 .tk-item .tk-pips i { background: #d9cfb4; } .tk-item .tk-pips i.f { background: #43b05c; }
+
+/* Customize your tank */
+.tk-custom-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 9px; }
+.tk-custom-btn canvas { width: 40px; height: 40px; }
+.tk-cz { max-height: 94vh; overflow-y: auto; }
+.tk-cz h2 { text-align: center; margin-top: 4px; }
+.tk-cz-preview { width: 150px; height: 150px; align-self: center; background: radial-gradient(circle, #1b2340 0 55%, transparent 70%); border-radius: 50%; }
+.tk-cz-note { font-size: 12px; color: #6d6552; text-align: center; }
+.tk-cz-row { display: flex; flex-direction: column; gap: 4px; }
+.tk-cz-row > b { font-size: 14px; color: #3d3729; }
+.tk-cz-opts { display: flex; flex-wrap: wrap; gap: 5px; }
+.tk-cz-opts button { border: 2px solid #d9cfb5; background: #fff; border-radius: 10px; padding: 5px 8px; font-weight: 700; font-size: 13px; color: #3d3729; display: inline-flex; align-items: center; gap: 5px; }
+.tk-cz-opts button[aria-pressed="true"] { border-color: #2f7df6; background: #e3eeff; box-shadow: 0 0 0 2px #2f7df6; }
+.tk-cz-opts .tk-cz-swatch { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-width: 3px; }
+.tk-cz-opts .tk-cz-swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #2f7df6; background-clip: padding-box; }
+.tk-cz-tread i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.tk-cz-btns { display: flex; gap: 8px; }
+.tk-cz-btns > * { flex: 1; }
+.tk-cz h2 { margin-top: 34px; }

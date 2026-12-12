@@ -16,6 +16,23 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## School Life
+
+A cartoon 3D school life game from Tim's 3 handwritten pages. Code in `src/games/school-life/`: names, classes, schedule, foods, store and goals in `data.ts`, the school map (rooms, doors, lockers, seats, the secret crack) in `world.ts`, the rules and everyone's AI in `game.ts` (no DOM), quiz questions in `questions.ts`, three.js drawing (toon shading, outlines, cartoon people who age and get cleaner) in `render.ts`, synthesized sounds in `audio.ts`, and the screens in `index.ts`.
+
+- **Name your character** (boy or girl, skin, hair, style, favorite color) and start in **kindergarten** with raggy, torn, muddy clothes. Clothes get cleaner every year, up to a suit in college. College goes on to the **9,004,000,000th year**.
+- **8 seconds = 30 minutes** of game time. Each day has before school, 2 classes, recess, lunch, 2 more classes and after school; 3 days a year, and the last one is **Field Day** (win 2 of 3 events: race, tug-of-war, big throw, for **$500**).
+- **Goals** per grade: K: see the teacher's rules and explore the school; 1st to 5th: survive and make friends; 6th to college: get a girlfriend/boyfriend; late college: marry someone.
+- **Classes** (reading, math, spelling, P.E. with dodgeball, plus art, music, science extra classes) pop up **Attend / Skip**. Classes give **S.P.** (smart points); questions get harder with grade and easier when S.P. is low. Skipping makes the teacher **search** with a sight cone. Caught: "Sorry" (−12 health, 35% detention), "I had a dentist appointment" (overused: −60 health, 95% detention) or run. Detention makes every teacher like you less and friends a little less.
+- **Meters**: S.P., popularity, hunger and mood always on screen; **M** shows strength, speed, health, and each friend's friendship (later love) and dislike. Low food lowers mood and a little health; low mood lowers S.P. and turns class answers into "I hate class".
+- **Choices** (Yes / No / Skip) from other kids and bullies; bullies punch you if they don't like you. **Lockers** can have first aid kits or money, and you can hide in them. Food from the cafeteria or vending machines; the school store sells a **pickaxe** ($1000) to dig a tiny secret room for you and friends. Weights and treadmill make you buff for Field Day.
+- **Apocalypse** mode: zombies attack the school; you carry a bat (F) to knock them down.
+- **V** switches 1st and 3rd person. Saves on this device (`school-life-v1`).
+
+## Tanks: customize your tank
+
+From Tim's page: "in tanks add a thing so you can customize your tank's look". 🎨 **Customize your tank** on the Tanks start screen (`src/games/tanks/look.ts`): 12 paints, 10 patterns, 7 tread colors (one is rainbow) and 12 hats, saved on this device (`tanks-look`). The look goes to the host in `hello` and to everyone in the roster as one packed number, so friends see it; bots get random looks. In space the whole tank is your paint; in battles the body keeps its team (or blue/red) color so you can tell friends from enemies, with your pattern painted on in your color.
+
 ## Pixel Art
 
 A drawing page from Tim's handwritten page: "a page (the size of your screen) that you can draw on. There should be 800x600 tiny squares that when you click or drag across it will go the color you're using. You can use your pixel art as your avatar character or background." Code in `src/games/pixel-art/`.

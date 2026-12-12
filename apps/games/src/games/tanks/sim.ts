@@ -10,9 +10,12 @@ import {
 import {
   LOBBY_SPAWN, blocksNear, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
+import { packLook, randomLook, unpackLook } from './look';
 
 export interface Tank {
   id: number; name: string; bot: boolean;
+  /** Paint, pattern, treads and hat from Customize (see look.ts), packed into one number. */
+  look: number;
   zone: Zone; team: number;
   x: number; y: number; a: number; ta: number; tp: number;
   alive: boolean; diedAt: number; killer: string;
@@ -58,7 +61,7 @@ export interface MeInfo {
 }
 
 export type ToHost =
-  | { t: 'hello'; name: string; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[] }
+  | { t: 'hello'; name: string; look?: number; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[] }
   | { t: 'me'; x: number; y: number; a: number; ta: number; f: 0 | 1; tp: number }
   | { t: 'go'; z: Zone; team?: number }
   | { t: 'up'; k: StatKey }
@@ -68,7 +71,7 @@ export type ToHost =
 
 export type ToFriend =
   | { t: 'you'; id: number }
-  | { t: 'roster'; list: [number, string, number][] }
+  | { t: 'roster'; list: [number, string, number, number?][] }
   | { t: 's'; time: number; z: Zone; seed: number; T: number[][]; B: number[][]; me: MeInfo | null; cnt: number[] }
   | { t: 'blk'; z: Zone; seed: number; l: number[] }
   | { t: 'fx'; list: Fx[] };
@@ -124,7 +127,7 @@ export class Host {
   private newTank(name: string, bot: boolean): Tank {
     const build: Build = { ups: {}, supers: {}, perks: [] };
     const t: Tank = {
-      id: this.nextId++, name, bot, zone: LOBBY, team: -1,
+      id: this.nextId++, name, bot, look: bot ? randomLook() : 0, zone: LOBBY, team: -1,
       x: LOBBY_SPAWN.x + (Math.random() - 0.5) * 120, y: LOBBY_SPAWN.y + (Math.random() - 0.5) * 120, a: 0, ta: 0, tp: 0,
       alive: true, diedAt: 0, killer: '',
       hp: 100, level: 1, xp: 0, points: 0, picks: 0, build, st: statsOf(build), perks: [], perm: {}, unlocked: [], first: '',
@@ -147,7 +150,7 @@ export class Host {
     this.fillBots();
   }
 
-  roster(): [number, string, number][] { return [...this.tanks.values()].map((t) => [t.id, t.name, t.bot ? 1 : 0]); }
+  roster(): [number, string, number, number][] { return [...this.tanks.values()].map((t) => [t.id, t.name, t.bot ? 1 : 0, t.look]); }
 
   takeFx() { const f = this.fx; this.fx = []; return f; }
   private emit(f: Fx) { this.fx.push(f); }
@@ -325,6 +328,7 @@ export class Host {
     switch (m.t) {
       case 'hello':
         t.name = String(m.name || 'Player').slice(0, 14);
+        t.look = packLook(unpackLook(Number(m.look) || 0));
         this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup);
         this.rosterDirty = true;
         break;

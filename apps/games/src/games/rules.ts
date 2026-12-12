@@ -11,6 +11,20 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'school-life': {
+    goal: 'Live through school from **kindergarten** to the **9,004,000,000th year of college**, and finish each grade\'s goal.',
+    rules: [
+      'Goals: **Kindergarten** see the teacher\'s rules and explore the school. **1st-5th** survive and make 3 friends. **6th to college** get a girlfriend or boyfriend. **Late college** marry someone.',
+      'Every **8 seconds is 30 minutes** of school. Each year is 3 days, and day 3 is **Field Day** (win 2 of 3 events for **$500**).',
+      'When class starts, pick **Attend** (a quiz or dodgeball, gives **S.P.**) or **Skip**. Skip and a teacher searches with a **sight cone**: run, or hide in a **locker**. Caught? Say **"Sorry"** (−12 health, 35% detention), **"I had a dentist appointment"** (don\'t use it too much!) or run.',
+      '**Detention** makes all teachers like you less and friends a little less.',
+      'Always on screen: **S.P., popularity, hunger, mood**. Low food lowers mood and health. Low mood lowers S.P. and makes class answers "I hate class" (detention!). Too many classes, no rest or too much exercise lower mood.',
+      'Talk, joke, share snacks and say **yes / no / skip** to make friends (or enemies). **Bullies punch you** if they don\'t like you.',
+      'Lockers can have **first aid kits** and **money**. Buy food at the **cafeteria** or **vending machines**. Exercise in the **gym** to get strong and fast. With **$1000** buy a **pickaxe** and dig a tiny room behind the cracked cafeteria wall.',
+      'Your clothes start **raggy, torn and muddy** and get cleaner every year. **Apocalypse** mode: zombies attack, bonk them with your bat!',
+    ],
+    keys: ['WASD / arrows walk, Shift run', 'Drag the mouse to look around, V 1st / 3rd person', 'E talk / use / search a locker', 'Q hide in a locker', 'F punch (bat in Apocalypse)', 'H first aid kit, M meters', 'Space throw (dodgeball) / run (race)', 'Phones: joystick and buttons'],
+  },
   'pixel-art': {
     goal: 'Draw anything you like on a page of **800 × 600 tiny squares**, then use it as your avatar or background.',
     rules: [
@@ -108,6 +122,7 @@ export const RULES: Record<string, GameRules> = {
       'Every **6 levels** pick a **super upgrade**, like 🔥 Fire, ❄️ Ice, ⚡ **Railgun** (a laser the instant you click) and more. Destroying a tank gives you **8 to 20%** of its XP.',
       'The **Shop** sells items (🛡️ Shield, 📡 **Shape Tracker**…), **forever upgrades** (every normal upgrade but bullet range) and **40 more super upgrades**. Diamonds are saved on your device.',
       'In Team your bullets are your **team\'s color**. In 1 Player yours look **blue** to you and **red** to everyone else.',
+      '🎨 **Customize your tank** on the start screen: paint color, pattern (stripes, camo, flames, stars…), tread color and a hat. Everyone sees it. In space your whole tank is your paint; in battles the body keeps its team color with your pattern on top.',
     ],
     keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', '1 to 8 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots'],
   },
