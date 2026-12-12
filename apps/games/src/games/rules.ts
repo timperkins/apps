@@ -11,6 +11,61 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'moonlight-mayhem': {
+    goal: 'Survive the night until **10:00**, then beat the boss. Unlock every hero, place and forever upgrade.',
+    rules: [
+      'You just walk: your **weapons fire by themselves**. Monsters come from every side, more and more of them.',
+      'Grab the glowing **gems** to fill the XP bar. Each **level up** lets you pick a new weapon or power (up to 5 of each), or make one stronger.',
+      'Big glowing monsters drop **treasure chests** with a free prize. 🍗 heals you, 💣 clears the screen, 🪙 is gold.',
+      'At **10:00** the boss comes. Beat it to win and open the next place: **Moonlit Meadow**, **Spooky Swamp**, **Crystal Caves**.',
+      'Spend gold at camp on **forever upgrades** and **new heroes** (each starts with a different weapon). **Quests** give big gold and unlock new weapons.',
+    ],
+    keys: ['WASD / arrow keys walk', '1, 2, 3 pick a power', 'P pause', 'Phones: drag anywhere to walk'],
+  },
+  'hamster-hurl': {
+    goal: 'Fling Nibbles the hamster as far and high as you can, and reach the **Cheese Moon** (2,500 m up).',
+    rules: [
+      'Tap once to pick the **angle**, and again to pick the **power**.',
+      'Bounce on 🍄 **mushrooms** and orange **ramps**, pop 🎈 **balloons** to go up, and ride **fans**. Cactuses, mud and birds slow you down.',
+      'Grab 🌻 **seeds** in the air. Every throw pays seeds for distance, height, seeds and balloons.',
+      'Spend seeds on a bigger **slingshot**, a **bouncy ball**, a **rocket**, **wings** and more. Finish **missions** for bonus seeds.',
+      'Pass five lands: Sunny Meadow, Sandy Dunes, Snowy Hills (slippery!), Candy Land and the Cloud Kingdom. ⭐ stars in the sky refill your rocket.',
+    ],
+    keys: ['Space or tap: angle, then power', 'Hold Space / hold your finger: rocket', '↑ rocket straight up, → rocket forward', '↓ dive (wings fold)', 'Esc ends the throw'],
+  },
+  'bubble-brew': {
+    goal: 'Discover all **32 potion recipes**, earn **7 stars** and brew the legendary **Potion of Everything**.',
+    rules: [
+      'Put **2 ingredients** in the cauldron and **stir**. If it\'s a recipe, you get a potion and it goes in your 📖 **Recipe Book**. If not, sludge!',
+      'Critter **customers** come and say what they need. Read their clues, brew it, then tap **Give!** before they get tired of waiting.',
+      'Buy ingredients at the 🧺 **Market**, or plant them in your 🌱 **Garden** (they keep growing while you\'re away).',
+      'Happy customers give **stars**. More stars unlock rarer ingredients and upgrades, like a **bigger cauldron** for 3- and 4-ingredient recipes and a **shop cat** who serves for you.',
+      'Sludge tells you when you were **close**. The Recipe Book has a **hint** for every potion you haven\'t found.',
+    ],
+    keys: ['Tap ingredients to add them, tap the cauldron slots to take them out', 'Space stirs', 'Tap the customer (or Give!) to serve'],
+  },
+  'satchel-of-spells': {
+    goal: 'Cross **Whisperwood**, the **Sunken Caves** and the **Sky Castle**, and beat **King Grimble**.',
+    rules: [
+      'Each turn you get **3 energy** and **5 cards**. Cards cost energy (the yellow number). Attacks hurt monsters, **Block** stops damage this turn.',
+      'Monsters show what they will do next above their heads: ⚔️ attack, 🛡️ block, 💪 get stronger, 🌀 a curse, 💚 heal.',
+      '**Poison** hurts at the start of each turn. **Weak** hits 25% softer. **Dizzy** takes 50% more damage. **Thorns** hurt attackers. **Strength** adds to every hit.',
+      'Pick your path: ⚔️ fights give a new card, 💀 elites give a **charm**, 🛒 shops, 🔥 camps (heal or upgrade a card), ❓ mysteries, 🎁 treasure.',
+      'Every adventure gives **hero XP**, even if you lose. Level up to unlock new cards, charms and heroes (Mossy the Toad Witch, Pip the Squirrel Rogue). Win to unlock **🌶️ spice levels**.',
+    ],
+    keys: ['Click a card to play it (then click a monster if it needs a target)', '1-9 play a card, then 1-3 pick a monster', 'E or Enter ends your turn', 'Click a monster to see what it will do'],
+  },
+  'trade-winds': {
+    goal: 'Trade your way from a dinghy to a fleet captain, sink **Pirate Queen Morwenna**, and buy the **Golden Lighthouse**.',
+    rules: [
+      'Sail to a port and **dock**. Buy goods where they\'re 🏷️ **cheap** and sell them where they\'re ⭐ **wanted**. Prices change every day.',
+      'Take **jobs** at the tavern: bring goods to another port for big pay. A yellow arrow points the way.',
+      '**Pirates** 🏴‍☠️ chase you and fire cannons from their sides. Fire back (your cannons shoot out of both sides too) and grab their treasure. They get tougher far from Pebble Harbor.',
+      'If your ship sinks you lose your cargo and some gold. **Repair** at the shipyard and buy **upgrades** and **bigger ships**.',
+      'Earn gold to go up in rank. At **Commodore** the Pirate Queen appears near Skull Reef. The **Golden Lighthouse** costs 🪙 50,000 in Pebble Harbor.',
+    ],
+    keys: ['↑ raise sails, ↓ lower sails', '← → steer', 'Space fire cannons', 'E dock', 'Phones: tap the sea to sail there, or use the buttons'],
+  },
   'school-life': {
     goal: 'Live through school from **kindergarten** to the **9,004,000,000th year of college**, and finish each grade\'s goal.',
     rules: [
