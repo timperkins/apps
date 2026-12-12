@@ -45,7 +45,7 @@ svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
 
 #toast {
   position: fixed;
-  top: calc(64px + env(safe-area-inset-top));
+  top: calc(112px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
@@ -60,7 +60,7 @@ svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
 #help {
   position: fixed;
   left: 50%;
-  top: calc(104px + env(safe-area-inset-top));
+  top: calc(152px + env(safe-area-inset-top));
   transform: translateX(-50%);
   margin: 0;
   color: #fff;
@@ -178,3 +178,55 @@ svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
   box-shadow: 0 4px 0 #b08a00;
 }
 .buy:disabled { background: #ddd2bd; color: #8c7f6a; box-shadow: none; cursor: default; }
+
+#hud .status {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pill.base .bar { width: 110px; }
+.pill.base .bar i { background: #3b9bff; }
+.pill.base b { font-variant-numeric: tabular-nums; }
+.pill.wave { gap: 8px; font-size: 16px; }
+.pill.wave b { color: #7a2e00; }
+.pill.wave span { font-variant-numeric: tabular-nums; }
+
+#banner {
+  position: fixed;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 28px;
+  border-radius: 20px;
+  background: rgba(30, 20, 10, 0.78);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+  animation: bannerPop 0.35s ease-out;
+  max-width: 90vw;
+}
+#banner b {
+  font-size: 44px;
+  font-weight: 900;
+  color: #ffd23c;
+  -webkit-text-stroke: 2px #7a2e00;
+  letter-spacing: 1px;
+}
+#banner span { font-size: 18px; }
+@keyframes bannerPop {
+  from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+#banner { width: max-content; }
+#banner b { white-space: nowrap; }
+@media (max-width: 520px) {
+  #toast { top: calc(186px + env(safe-area-inset-top)); }
+  #help { top: calc(226px + env(safe-area-inset-top)); }
+  #banner b { font-size: 36px; }
+  #banner span { font-size: 16px; }
+}
