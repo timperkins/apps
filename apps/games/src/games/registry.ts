@@ -1,7 +1,43 @@
 import type { GameEntry } from './types';
+import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART } from './covers';
 
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
+  {
+    id: 'moonlight-mayhem',
+    title: 'Moonlight Mayhem',
+    tagline: 'Survive a spooky night as your weapons fire by themselves. Level up, pick powers, beat the boss at 10:00, then unlock heroes, places and forever upgrades.',
+    art: MOONLIGHT_MAYHEM_ART,
+    load: () => import('./moonlight-mayhem/index'),
+  },
+  {
+    id: 'hamster-hurl',
+    title: 'Hamster Hurl',
+    tagline: 'Fling a hamster in a ball off a slingshot! Bounce on mushrooms, pop balloons, buy a rocket and wings, and fly all the way to the Cheese Moon.',
+    art: HAMSTER_HURL_ART,
+    load: () => import('./hamster-hurl/index'),
+  },
+  {
+    id: 'bubble-brew',
+    title: 'Bubble & Brew',
+    tagline: 'Run a potion shop in the woods. Mix ingredients to discover 32 secret recipes, grow a garden, serve critter customers and brew the Potion of Everything.',
+    art: BUBBLE_BREW_ART,
+    load: () => import('./bubble-brew/index'),
+  },
+  {
+    id: 'satchel-of-spells',
+    title: 'Satchel of Spells',
+    tagline: 'A card adventure! Build a deck as a bunny knight, toad witch or squirrel rogue, collect charms, cross 3 lands and beat King Grimble. Unlock new cards every run.',
+    art: SATCHEL_OF_SPELLS_ART,
+    load: () => import('./satchel-of-spells/index'),
+  },
+  {
+    id: 'trade-winds',
+    title: 'Trade Winds',
+    tagline: 'Sail between 8 island ports: buy cheap, sell where it\'s wanted, take jobs, blast pirates, buy bigger ships, sink the Pirate Queen and buy the Golden Lighthouse.',
+    art: TRADE_WINDS_ART,
+    load: () => import('./trade-winds/index'),
+  },
   {
     id: 'school-life',
     title: 'School Life',

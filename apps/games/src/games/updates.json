@@ -1,4 +1,49 @@
 {
+ "moonlight-mayhem": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add Moonlight Mayhem, survive the night with auto weapons, heroes, places and forever upgrades"
+   }
+  ]
+ },
+ "hamster-hurl": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add Hamster Hurl, fling a hamster to the Cheese Moon with upgrades and missions"
+   }
+  ]
+ },
+ "bubble-brew": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add Bubble & Brew, a potion shop with 32 recipes to discover, a garden and critter customers"
+   }
+  ]
+ },
+ "satchel-of-spells": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add Satchel of Spells, a card adventure with 3 heroes, charms and unlocks"
+   }
+  ]
+ },
+ "trade-winds": {
+  "out": "2026-12-11",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Add Trade Winds, sail and trade between 8 ports, fight pirates and buy bigger ships"
+   }
+  ]
+ },
  "school-life": {
   "out": "2026-12-11",
   "updates": [
