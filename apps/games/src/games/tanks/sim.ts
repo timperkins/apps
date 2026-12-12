@@ -84,6 +84,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const angTo = (a: number, b: number) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 /** Too many bullets at once slows phones down, so past this new ones aren't made. */
 const BULLET_CAP = 2500;
+/** Most lasers one railgun shot can fire (picking Railgun again adds one each time). */
+const RAIL_CAP = 24;
 
 const emptyAi = () => ({ think: 0, target: -1, block: -1, wander: Math.random() * Math.PI * 2, stuck: 0, lx: 0, ly: 0, strafe: Math.random() < 0.5 ? 1 : -1, hunt: false, huntUntil: 0 });
 
@@ -392,8 +394,6 @@ export class Host {
 
   private shoot(t: Tank, near: Tank[]) {
     const st = t.st;
-    // Tim's page: the railgun shoots a laser right away
-    if (st.rail) { this.rail(t, near); return; }
     // which ways the gun shoots: forward, plus behind / both sides / all around
     const dirs: number[] = [0];
     if (st.ring) { dirs.length = 0; for (let i = 0; i < st.ring; i++) dirs.push((i * Math.PI * 2) / st.ring); }
@@ -403,6 +403,15 @@ export class Host {
     }
     const per = Math.max(1, Math.min(st.count, Math.floor(40 / dirs.length)));
     const step = Math.min(st.spreadStep, (Math.PI * 2) / per);
+    // Tim's page: the railgun shoots a laser right away. Picking it again (or Multi-shot, Backfire...)
+    // adds more lasers, the same way it adds more bullets.
+    if (st.rail) {
+      let left = RAIL_CAP;
+      dirs.forEach((d) => {
+        for (let i = 0; i < per && left-- > 0; i++) this.rail(t, near, t.ta + d + (i - (per - 1) / 2) * step);
+      });
+      return;
+    }
     if (this.bullets.length > BULLET_CAP) return;
     dirs.forEach((d, di) => {
       for (let i = 0; i < per; i++) {
@@ -427,9 +436,9 @@ export class Host {
   }
 
   /** The railgun: a straight laser that hits every enemy and shape in a line, up to a wall. */
-  private rail(t: Tank, near: Tank[]) {
+  private rail(t: Tank, near: Tank[], ang: number) {
     const m = this.map(t.zone), a = this.arena(t.zone), st = t.st;
-    const c = Math.cos(t.ta), s = Math.sin(t.ta);
+    const c = Math.cos(ang), s = Math.sin(ang);
     let len = 0;
     const max = st.range * 1.4;
     while (len < max) {
