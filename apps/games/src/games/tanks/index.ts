@@ -14,7 +14,8 @@ import {
 } from './data';
 import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
 import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
-import { draw, minimap, scaleFor, type Beam, type Particle, type RBullet, type RTank } from './render';
+import { draw, minimap, scaleFor, tank as drawTank, type Beam, type Particle, type RBullet, type RTank } from './render';
+import { HATS, PAINTS, PATTERNS, TREADS, loadLook, packLook, randomLook, saveLook, unpackLook, type Look } from './look';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 
 const GAME_ID = 'tanks';
@@ -81,7 +82,8 @@ const game: GameModule = {
     let save = loadSave();
     const writeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     const activePerks = () => save.owned.filter((k) => !save.off.includes(k));
-    const loadout = () => ({ perks: activePerks(), perm: save.perm, sup: save.sup });
+    let look = loadLook();
+    const loadout = () => ({ look: packLook(look), perks: activePerks(), perm: save.perm, sup: save.sup });
 
     // ---------- session ----------
     let host: Host | null = null;
@@ -94,6 +96,7 @@ const game: GameModule = {
 
     // ---------- what this screen knows ----------
     const names = new Map<number, string>();
+    const looks = new Map<number, number>();
     let zone: Zone = LOBBY, seed = 1;
     let tanks: RTank[] = [];
     let bullets: RBullet[] = [];
@@ -131,7 +134,7 @@ const game: GameModule = {
       history.replaceState(history.state, '', u.toString());
     }
 
-    function showMenu(msg = '', bad = false) {
+    function showMenu(msg = '', bad = false, auto = true) {
       playing = false;
       play.hidden = true;
       screen.hidden = false;
@@ -144,6 +147,7 @@ const game: GameModule = {
         <label class="tk-bots">🤖 Bots: <b>${save.bots}</b><input type="range" min="0" max="${MAX_BOTS}" step="1" value="${save.bots}" aria-label="How many bots"></label>
         <button class="tk-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
         <button class="tk-ghost" data-a="solo">Play with bots</button>
+        <button class="tk-ghost tk-custom-btn" data-a="custom"><canvas width="96" height="96" aria-hidden="true"></canvas>🎨 Customize your tank</button>
         <label class="tk-check"><input type="checkbox" data-a="public" checked> Show my game in the online list</label>
         <form class="tk-join"><input class="tk-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
         <div class="tk-online"><div class="tk-online-head"><b>Online games</b><button data-a="refresh">↻</button></div><div class="tk-online-list">Looking…</div></div>
@@ -178,6 +182,7 @@ const game: GameModule = {
           return;
         }
         if (a === 'exit') onExit();
+        else if (a === 'custom' && !busy) showCustomize();
         else if (a === 'refresh') void refreshOnline();
         else if (a === 'solo' && !busy) { busy = true; void startHost(name(), false, true); }
         else if (a === 'host' && !busy) {
@@ -189,12 +194,60 @@ const game: GameModule = {
           if (c) void doJoin(c);
         }
       };
+      paintPreview(screen.querySelector<HTMLCanvasElement>('.tk-custom-btn canvas')!, 0);
       void refreshOnline();
-      const ticket = msg ? null : partyTicket(GAME_ID);
+      const ticket = msg || !auto ? null : partyTicket(GAME_ID);
       if (ticket?.mode === 'join') void doJoin(ticket.code);
       else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
-      else if (urlCode && !msg) void doJoin(urlCode);
+      else if (urlCode && !msg && auto) void doJoin(urlCode);
       setTimeout(() => (urlCode || nameIn.value ? null : nameIn)?.focus(), 0);
+    }
+
+    // ---------- customize (Tim's page: "add a thing so you can customize your tank's look") ----------
+    function paintPreview(cv: HTMLCanvasElement, time: number) {
+      const c = cv.getContext('2d');
+      if (!c) return;
+      const k = cv.width / (TANK_R * 3.6);
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.save(); c.scale(k, k);
+      const p = PAINTS[look.paint];
+      const fake: RTank = { id: 3, x: TANK_R * 1.8, y: TANK_R * 2.05, a: -0.35, ta: -0.35, hp: 1, maxHp: 1, lv: 1, team: -1, bits: 0, count: 1, gun: 0, look: packLook(look), name: '' };
+      drawTank(c, fake, p.c, p.d, time);
+      c.restore();
+    }
+
+    function showCustomize() {
+      let raf = 0;
+      const row = (key: keyof Look, label: string, items: string[]) => `<div class="tk-cz-row"><b>${label}</b><div class="tk-cz-opts" data-k="${key}">${items.join('')}</div></div>`;
+      const render = () => {
+        cancelAnimationFrame(raf);
+        screen.innerHTML = `<div class="tk-card tk-menu tk-cz">
+          <button class="tk-back" data-a="done">← Back</button>
+          <h2>🎨 Customize your tank</h2>
+          <canvas class="tk-cz-preview" width="220" height="220" aria-label="Your tank"></canvas>
+          <p class="tk-cz-note">Everyone sees your look! In battles your tank keeps its team color, with your pattern painted on in your color.</p>
+          ${row('paint', 'Paint', PAINTS.map((p, i) => `<button data-v="${i}" aria-pressed="${look.paint === i}" title="${p.name}" class="tk-cz-swatch" style="background:${p.c};border-color:${p.d}"></button>`))}
+          ${row('pattern', 'Pattern', PATTERNS.map((p, i) => `<button data-v="${i}" aria-pressed="${look.pattern === i}">${p}</button>`))}
+          ${row('tread', 'Treads', TREADS.map((t, i) => `<button data-v="${i}" aria-pressed="${look.tread === i}" class="tk-cz-tread"><i style="background:${t.name === 'Rainbow' ? 'linear-gradient(90deg,#e8413c,#ffd23f,#2ecc71,#2f7df6,#9b59b6)' : t.c}"></i>${t.name}</button>`))}
+          ${row('hat', 'Hat', HATS.map((h, i) => `<button data-v="${i}" aria-pressed="${look.hat === i}" title="${h.name}"><span>${h.icon}</span> ${h.name}</button>`))}
+          <div class="tk-cz-btns"><button class="tk-ghost" data-a="random">🎲 Surprise me</button><button class="tk-go" data-a="done">Done</button></div>
+        </div>`;
+        const cv = screen.querySelector<HTMLCanvasElement>('.tk-cz-preview')!;
+        const loop = () => { if (!cv.isConnected) return; paintPreview(cv, now()); raf = requestAnimationFrame(loop); };
+        loop();
+      };
+      render();
+      screen.onclick = (e) => {
+        const tgt = e.target as HTMLElement;
+        const a = tgt.closest<HTMLElement>('[data-a]')?.dataset.a;
+        const opt = tgt.closest<HTMLElement>('[data-v]'), k = opt?.parentElement?.dataset.k as keyof Look | undefined;
+        if (opt && k) {
+          look = { ...look, [k]: Number(opt.dataset.v) }; saveLook(look);
+          opt.parentElement!.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b === opt)));
+        } else if (a === 'random') {
+          look = unpackLook(randomLook()); saveLook(look); render();
+        } else if (a === 'done') { cancelAnimationFrame(raf); showMenu('', false, false); }
+      };
     }
 
     async function refreshOnline() {
@@ -262,7 +315,7 @@ const game: GameModule = {
     }
 
     function onFromHost(m: ToFriend) {
-      if (m.t === 'roster') { names.clear(); for (const [id, n] of m.list) names.set(id, n); }
+      if (m.t === 'roster') { names.clear(); looks.clear(); for (const [id, n, , lk] of m.list) { names.set(id, n); looks.set(id, lk ?? 0); } }
       else if (m.t === 's') applySnap(m);
       else if (m.t === 'blk') applyBlocks(m.z, m.seed, m.l);
       else if (m.t === 'fx') for (const f of m.list) onFx(f);
@@ -283,7 +336,7 @@ const game: GameModule = {
       if (meInfo && meInfo.tp !== me.tp) { me.x = meInfo.x; me.y = meInfo.y; me.tp = meInfo.tp; me.a = zone === TEAMS && meInfo.team === 1 ? Math.PI : 0; me.ta = me.a; }
       if (meInfo && prevInfo && meInfo.alive !== prevInfo.alive && !meInfo.alive) onDied();
       if (meInfo && prevInfo && meInfo.pend > prevInfo.pend) superKey = '';
-      tanks = s.T.map((a) => ({ id: a[0], x: a[1], y: a[2], a: a[3], ta: a[4], hp: a[5], maxHp: a[6], lv: a[7], team: a[8], bits: a[9], count: a[11], gun: a[12] ?? 0, name: names.get(a[0]) ?? '…' }));
+      tanks = s.T.map((a) => ({ id: a[0], x: a[1], y: a[2], a: a[3], ta: a[4], hp: a[5], maxHp: a[6], lv: a[7], team: a[8], bits: a[9], count: a[11], gun: a[12] ?? 0, look: looks.get(a[0]) ?? 0, name: names.get(a[0]) ?? '…' }));
       const seen = new Set<number>();
       for (const a of s.T) {
         const id = a[0];
@@ -730,7 +783,7 @@ const game: GameModule = {
       hostLink?.close(); hostLink = null;
       if (friend && byMe) friend.close();
       friend = null; host = null;
-      names.clear(); shown.clear(); keyToId.clear(); sendTo.clear(); maps.clear();
+      names.clear(); looks.clear(); shown.clear(); keyToId.clear(); sendTo.clear(); maps.clear();
       tanks = []; bullets = []; meInfo = null; counts = [];
       code = ''; myId = -1; zone = LOBBY;
     }

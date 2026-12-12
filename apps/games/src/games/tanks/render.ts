@@ -1,10 +1,11 @@
 // Tanks drawing: yellow-floor arenas with walls and break blocks, the space lobby with its portals, and cartoon
 // tanks with googly eyes. All of it is drawn in code on a 2D canvas.
 import { LOBBY, SHAPES, SHOTS, SUPERS, TANK_R, TEAM_COLORS, TEAM_DARK, TS, type GunStyle } from './data';
+import { PAINTS, drawHat, drawPattern, treadColors, unpackLook } from './look';
 import { blocksNear, type GameMap } from './map';
 import { F_BURN, F_CRUSH, F_DEAD, F_GOLD, F_GUARD, F_ICE, F_POISON, F_SHIELD, F_SHOWER, F_STUN } from './sim';
 
-export interface RTank { id: number; x: number; y: number; a: number; ta: number; hp: number; maxHp: number; lv: number; team: number; bits: number; count: number; name: string; gun: number }
+export interface RTank { id: number; x: number; y: number; a: number; ta: number; hp: number; maxHp: number; lv: number; team: number; bits: number; count: number; name: string; gun: number; look: number }
 export interface RBullet { x: number; y: number; vx: number; vy: number; r: number; team: number; owner: number; look: number }
 /** Railgun lasers and lightning zaps, fading out. */
 export interface Beam { x: number; y: number; x2: number; y2: number; team: number; owner: number; life: number; max: number; zap: boolean }
@@ -118,7 +119,9 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   // tanks (the dead ones show as a scorch mark)
   for (const t of v.tanks) if (t.bits & F_DEAD) scorch(ctx, t.x, t.y);
   for (const t of v.tanks) if (!(t.bits & F_DEAD)) {
-    const [c, d] = lobby ? (t.id === v.myId ? [TEAM_COLORS[0], TEAM_DARK[0]] : ['#9b59b6', '#5e2d73']) : colorOf(t.team, t.id, v.myId);
+    // in space everyone shows their own paint (Customize); in battles the body keeps the team color
+    const lk = unpackLook(t.look), paint = PAINTS[lk.paint];
+    const [c, d] = lobby ? [paint.c, paint.d] : colorOf(t.team, t.id, v.myId);
     tank(ctx, t, c, d, v.time);
     label(ctx, t, t.id === v.myId, lobby);
   }
@@ -463,11 +466,13 @@ export function tank(ctx: CanvasRenderingContext2D, t: RTank, color: string, dar
   ctx.beginPath(); ctx.ellipse(3, 5, R * 1.15, R * 0.95, 0, 0, Math.PI * 2); ctx.fill();
   ctx.save();
   ctx.rotate(t.a);
+  const lk = unpackLook(t.look), paint = PAINTS[lk.paint];
+  const tr = treadColors(lk.tread, time);
   // treads
   for (const side of [-1, 1]) {
-    ctx.fillStyle = '#3a3a44'; ctx.strokeStyle = '#17171d'; ctx.lineWidth = 2;
+    ctx.fillStyle = tr.c; ctx.strokeStyle = tr.d; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(-R * 1.05, side * R * 0.78 - R * 0.28, R * 2.1, R * 0.56, R * 0.25); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#5c5c68'; ctx.lineWidth = 2;
+    ctx.strokeStyle = tr.l; ctx.lineWidth = 2;
     const off = ((t.x + t.y) * 0.4) % 7;
     ctx.beginPath();
     for (let x = -R * 0.95 + off; x < R * 0.95; x += 7) { ctx.moveTo(x, side * R * 0.78 - R * 0.2); ctx.lineTo(x, side * R * 0.78 + R * 0.2); }
@@ -475,7 +480,17 @@ export function tank(ctx: CanvasRenderingContext2D, t: RTank, color: string, dar
   }
   // body
   ctx.fillStyle = color; ctx.strokeStyle = dark; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.roundRect(-R * 0.85, -R * 0.62, R * 1.7, R * 1.24, R * 0.35); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(-R * 0.85, -R * 0.62, R * 1.7, R * 1.24, R * 0.35); ctx.fill();
+  if (lk.pattern) {
+    // the pattern in your paint color; if that's the body color too, use a lighter shade so it still shows
+    const same = paint.c.toLowerCase() === color.toLowerCase();
+    ctx.save(); ctx.clip();
+    drawPattern(ctx, lk.pattern, R, same ? shade(color, 0.45) : paint.c, same ? shade(color, -0.3) : paint.d, t.id);
+    ctx.restore();
+    ctx.strokeStyle = dark; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(-R * 0.85, -R * 0.62, R * 1.7, R * 1.24, R * 0.35);
+  }
+  ctx.stroke();
   ctx.fillStyle = shade(color, 0.25);
   ctx.beginPath(); ctx.roundRect(-R * 0.65, -R * 0.5, R * 1.1, R * 0.3, R * 0.15); ctx.fill();
   if (t.bits & F_GOLD) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(-R * 0.7, -R * 0.47, R * 1.4, R * 0.94, R * 0.25); ctx.stroke(); }
@@ -506,6 +521,7 @@ export function tank(ctx: CanvasRenderingContext2D, t: RTank, color: string, dar
     if (!blink) { ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(R * 0.2, s * R * 0.2, R * 0.08, 0, Math.PI * 2); ctx.fill(); }
   }
   ctx.restore();
+  drawHat(ctx, lk.hat, R, paint.c, time + t.id);
 
   if (t.bits & F_ICE) {
     ctx.fillStyle = 'rgba(150, 225, 255, .35)'; ctx.strokeStyle = 'rgba(220, 250, 255, .9)'; ctx.lineWidth = 2;
@@ -659,10 +675,12 @@ function label(ctx: CanvasRenderingContext2D, t: RTank, mine: boolean, lobby: bo
   ctx.textAlign = 'center';
   ctx.font = `800 ${mine ? 13 : 12}px ui-rounded, system-ui, sans-serif`;
   const text = lobby ? t.name : `${t.name} · Lv ${t.lv}`;
+  // a hat (Customize) sits on top of the tank, so lift the name above it
+  const ly = t.y - R * (unpackLook(t.look).hat ? 2 : 1.45);
   ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.55)';
-  ctx.strokeText(text, t.x, t.y - R * 1.45);
+  ctx.strokeText(text, t.x, ly);
   ctx.fillStyle = '#fff';
-  ctx.fillText(text, t.x, t.y - R * 1.45);
+  ctx.fillText(text, t.x, ly);
   if (lobby || t.hp >= t.maxHp) return;
   const w = R * 2.2;
   ctx.fillStyle = 'rgba(0,0,0,.5)';
