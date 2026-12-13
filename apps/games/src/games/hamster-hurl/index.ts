@@ -329,7 +329,7 @@ const game: GameModule = {
     let held = false;
     function step(dt: number) {
       throwT += dt;
-      const wantBoost = (keys.has('Space') || held || keys.has('ArrowUp') || keys.has('KeyW')) && fuel > 0;
+      const wantBoost = (keys.has('Space') || held || keys.has('ArrowUp')) && fuel > 0;
       diving = keys.has('ArrowDown') || keys.has('KeyS');
       if (wantBoost !== boosting) { boosting = wantBoost; sfx.rocket(boosting); }
       const thr = 520 + 85 * ul('thrust');
@@ -338,7 +338,7 @@ const game: GameModule = {
         // push up and forward; holding → pushes more forward, ↑ more up
         let ax = 0.55, ah = 0.85;
         if (keys.has('ArrowRight') || keys.has('KeyD')) { ax = 0.95; ah = 0.3; }
-        if (keys.has('ArrowUp') || keys.has('KeyW')) { ax = 0.15; ah = 1; }
+        if (keys.has('ArrowUp')) { ax = 0.15; ah = 1; }
         const l = Math.hypot(ax, ah);
         vx += (ax / l) * thr * dt; vh += (ah / l) * thr * dt;
         for (let i = 0; i < 2; i++) parts.push({ x: bx - 20, h: bh, vx: -200 - Math.random() * 100, vh: (Math.random() - 0.5) * 80, life: 0.5, c: Math.random() < 0.5 ? '#ffb02a' : '#fff0a0', r: 4 + Math.random() * 4 });
@@ -666,6 +666,7 @@ const game: GameModule = {
         else if (mode === 'done' || mode === 'shop') { if (e.code === 'Enter' || mode === 'done') newThrow(); }
       }
       keys.add(e.code);
+      if (e.code === 'KeyW' && !e.repeat && mode === 'fly') { finish(); return; }
       if (e.code === 'Escape' && (mode === 'fly' || mode === 'aim' || mode === 'power')) { if (mode === 'fly') finish(); else shop(); }
     };
     window.addEventListener('keydown', onKey);

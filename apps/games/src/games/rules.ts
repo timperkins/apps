@@ -31,7 +31,7 @@ export const RULES: Record<string, GameRules> = {
       'Spend seeds on a bigger **slingshot**, a **bouncy ball**, a **rocket**, **wings** and more. Finish **missions** for bonus seeds.',
       'Pass five lands: Sunny Meadow, Sandy Dunes, Snowy Hills (slippery!), Candy Land and the Cloud Kingdom. ⭐ stars in the sky refill your rocket.',
     ],
-    keys: ['Space or tap: angle, then power', 'Hold Space / hold your finger: rocket', '↑ rocket straight up, → rocket forward', '↓ dive (wings fold)', 'Esc ends the throw'],
+    keys: ['Space or tap: angle, then power', 'Hold Space / hold your finger: rocket', '↑ rocket straight up, → rocket forward', '↓ dive (wings fold)', 'W stops the hamster and ends the throw'],
   },
   'bubble-brew': {
     goal: 'Discover all **32 potion recipes**, earn **7 stars** and brew the legendary **Potion of Everything**.',
