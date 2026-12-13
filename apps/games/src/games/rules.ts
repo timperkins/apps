@@ -11,6 +11,19 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'being-santa': {
+    goal: 'Be Santa: deliver presents and coal to as many houses as you can, eat the cookies, and never get caught.',
+    rules: [
+      'At the **North Pole**, spend 🍪 cookies to upgrade **Santa** (fast boots, quiet steps), the **workshop** (makes 🎁 toys) and the **mines** (digs 🪨 coal). Then hop in the 🛷 **sleigh**.',
+      'In a house, **click the Christmas tree** to leave a 🎁 present for each 😇 nice kid and 🪨 coal for each 😈 naughty one. A toy for a naughty kid makes them wake up faster. Without enough toys and coal, kids wake easier and leave fewer cookies.',
+      'Kids can **wake up**. Stay out of their flashlights! If one **sees** you, you have **3 seconds** to get out of sight. Hide in the **closet**, the **pantry**, **behind the couch** or **behind the curtains**.',
+      'Let out a 🔧 **wind-up Santa** (3 per house): it looks just like you and zigzags to the tree or the cookies to fool the kids.',
+      'The 🍪 **cookies** are in the kitchen. 🥛 **Milk** doubles them. Then go back **up the chimney** to the next house or the North Pole. On real **Christmas** every cookie counts **10x**.',
+      'Caught? You lose **75%** of your toys and coal, but the next house gives **1.25x** cookies.',
+      '**With friends:** one Santa and up to 5 kids. Kids see only their flashlight. Tap **Space 30 times** (or hold it 20 seconds) to wake up, then touch Santa to catch him for 🧸 toys. Kids are **1.10x** faster than Santa. While Santa is away, kids buy upgrades and 🔔 jingle or 🍯 sticky **traps**.',
+    ],
+    keys: ['Arrow keys or WASD walk', 'Click the tree: leave gifts', 'E hide / eat cookies / go up the chimney (kids: look in hiding spots)', 'Q wind-up Santa', 'Kids: Space wakes up, mouse aims the flashlight, T sets a trap, B shop', 'Phones: drag on the left to walk, buttons on the right'],
+  },
   'moonlight-mayhem': {
     goal: 'Survive the night until **10:00**, then beat the boss. Unlock every hero, place and forever upgrade.',
     rules: [
