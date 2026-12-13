@@ -13,7 +13,7 @@ npm run build && npm run preview
 
 ## Controls
 
-- Computer: arrow keys or WASD to walk, Space (or click) to chomp, B to open the shop at your base.
+- Computer: arrow keys or WASD to walk, Space (or click) to chomp, B to open the shop at your base. Shift+click a shop item to buy as many as you can afford.
 - Phone: drag anywhere to walk, tap CHOMP to bite. Shop and Sell buttons show up in your base.
 
 ## Rules from the design

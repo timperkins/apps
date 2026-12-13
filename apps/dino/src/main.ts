@@ -288,6 +288,7 @@ app.innerHTML = `
     <h2>Base Shop</h2>
     <p class="wallet">${MEAT_SVG}<b id="shopMeat"></b> ${COIN_SVG}<b id="shopCoins"></b></p>
     <div id="items"></div>
+    <p class="fine" id="shopTip">Tip: Shift+click to buy as many as you can afford.</p>
     <button id="closeShop" class="primary">Back to the hunt</button>
   </section>
 `;
@@ -1081,10 +1082,19 @@ function renderShop(): void {
     } else {
       b.innerHTML = `${it.cost} ${COIN_SVG}`;
       b.disabled = coins < it.cost;
-      b.addEventListener('click', () => {
+      b.addEventListener('click', (e) => {
         if (coins < it.cost) return sfx.nope();
-        coins -= it.cost;
-        it.buy();
+        // Shift+click buys as many as you can afford (helpers stop at 1,000 per click).
+        let bought = 0;
+        let cur: Item | undefined = it;
+        while (cur && !cur.done && coins >= cur.cost && bought < 1000) {
+          coins -= cur.cost;
+          cur.buy();
+          bought++;
+          if (!e.shiftKey) break;
+          cur = items().find((x) => x.id === it.id);
+        }
+        if (bought > 1) toast(`Bought ${bought}!`);
         sfx.buy();
         writeSave();
         renderShop();
@@ -1106,6 +1116,7 @@ function sellMeat(): void {
 }
 
 function openShop(): void {
+  $('shopTip').hidden = touchFirst;
   renderShop();
   shopEl.hidden = false;
 }
