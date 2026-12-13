@@ -1,4 +1,13 @@
 {
+ "being-santa": {
+  "out": "2026-12-13",
+  "updates": [
+   {
+    "d": "2026-12-13",
+    "t": "Add Being Santa, deliver presents down chimneys without getting caught, or play a kid with a flashlight"
+   }
+  ]
+ },
  "moonlight-mayhem": {
   "out": "2026-12-11",
   "updates": [

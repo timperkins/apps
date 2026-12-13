@@ -16,6 +16,16 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Being Santa
+
+From Tim's handwritten page. Code in `src/games/being-santa/`: numbers in `data.ts`, the house layout (bedroom and kitchen on top, the chimney's living room and the tree room below, built from a seed), walking, sight lines and paths in `house.ts`, the rules and the bot kids in `sim.ts` (no DOM), drawing in `render.ts`, links in `net.ts`, screens in `index.ts`.
+
+- **North Pole:** spend 🍪 cookies on Santa (fast boots, quiet steps), the workshop (🎁 toys a minute) and the mines (🪨 coal a minute), or make toys and dig coal by hand (5 clicks each). Then the 🛷 sleigh flies to a house.
+- **A house:** Santa lands at the fireplace. Click the tree to leave a present for each 😇 nice kid and coal for each 😈 naughty one (a toy for a naughty kid makes them wake faster). Without enough toys and coal, kids wake easier and leave fewer cookies. The 🍪 plate is in the kitchen; 🥛 milk (35% of houses) doubles it. Up the chimney: next house or the North Pole.
+- **Kids wake up** and walk around with flashlights. Seen: 3 seconds to get out of sight. Caught: lose 75% of toys and coal, and the next house gives 1.25x cookies. Hiding spots: closet, pantry, behind the couch, behind the curtains (E). 3 🔧 wind-up Santas a house (Q) look just like Santa and zigzag to the tree or the cookies. On December 25th every cookie counts 10x.
+- **Multiplayer:** one Santa and up to 5 kids (host picks Santa in the lobby). Join by QR code (`games.trom.dev/?santa=CODE#being-santa`), the code, or the online list (Firestore `hosts` with `game: 'being-santa'`, PeerJS prefix `trom-being-santa-`). Kids see only flashlights, tap Space 30 times or hold it 20 seconds to wake (after a 3-second grace), are 1.10x Santa's base speed, catch Santa by touching him (or E on his hiding spot) for 🧸 toys, and spend them on upgrades and 🔔 jingle / 🍯 sticky traps while Santa is away (T sets one). Each device moves its own Santa or kid; the host decides everything else.
+- Santa's progress saves on this device (`being-santa-v1`) when you're Santa on your own device.
+
 ## School Life
 
 A cartoon 3D school life game from Tim's 3 handwritten pages. Code in `src/games/school-life/`: names, classes, schedule, foods, store and goals in `data.ts`, the school map (rooms, doors, lockers, seats, the secret crack) in `world.ts`, the rules and everyone's AI in `game.ts` (no DOM), quiz questions in `questions.ts`, three.js drawing (toon shading, outlines, cartoon people who age and get cleaner) in `render.ts`, synthesized sounds in `audio.ts`, and the screens in `index.ts`.

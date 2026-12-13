@@ -4,6 +4,25 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'being-santa',
+    title: 'Being Santa',
+    tagline: 'Fly your sleigh to houses, sneak down the chimney, leave presents for nice kids and coal for naughty ones, and eat the cookies without getting caught. Or be a kid with a flashlight and catch Santa! Up to 6 players.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#0b1a3a"/>
+      <g fill="#fff"><circle cx="12" cy="10" r="1"/><circle cx="40" cy="6" r="1.2"/><circle cx="70" cy="12" r="1"/><circle cx="100" cy="8" r="1.3"/></g>
+      <circle cx="98" cy="16" r="8" fill="#fdf6d0"/>
+      <rect x="0" y="36" width="120" height="44" fill="#6a5a86"/>
+      <rect x="0" y="34" width="120" height="4" fill="#2b2236"/><rect x="58" y="34" width="4" height="46" fill="#2b2236"/>
+      <path d="M18 78L48 52L34 78Z" fill="#ffec8a" opacity=".35"/>
+      <g transform="translate(18 74)"><circle r="6" fill="#5aa0ff"/><circle cx="1" r="3.2" fill="#f2c9a0"/></g>
+      <g transform="translate(88 58)"><circle r="13" fill="#2a7a3e"/><circle r="9" fill="#36924c"/><circle cx="-5" cy="-3" r="1.6" fill="#ff4b4b"/><circle cx="4" cy="4" r="1.6" fill="#ffd23f"/><circle cx="3" cy="-6" r="1.6" fill="#4bc8ff"/><path d="M0-4l1.5 3h3l-2.5 2 1 3-3-2-3 2 1-3-2.5-2h3z" fill="#ffe066"/></g>
+      <rect x="74" y="70" width="7" height="7" fill="#e33"/><rect x="96" y="70" width="7" height="7" fill="#38f"/>
+      <g transform="translate(50 60)"><circle cx="-6" r="5" fill="#7a5230"/><circle r="8" fill="#d42a2a" stroke="#fff" stroke-width="1.8"/><circle cx="2" r="3.8" fill="#f5c9a2"/><path d="M3.5-3.8a3.8 3.8 0 0 1 0 7.6z" fill="#fff"/><path d="M0-3.6L-8 1.5L0 3.6z" fill="#d42a2a"/><circle cx="-8" cy="1.5" r="1.6" fill="#fff"/></g>
+      <text x="60" y="26" font-size="13" font-weight="900" text-anchor="middle" fill="#ff5a5a" stroke="#3a0a10" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">BEING SANTA</text>
+    </svg>`,
+    load: () => import('./being-santa/index'),
+  },
+  {
     id: 'moonlight-mayhem',
     title: 'Moonlight Mayhem',
     tagline: 'Survive a spooky night as your weapons fire by themselves. Level up, pick powers, beat the boss at 10:00, then unlock heroes, places and forever upgrades.',
