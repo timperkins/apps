@@ -11,6 +11,18 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'zomby-defender': {
+    goal: 'You are the **mob**! Keep the 💜 **Mob Heart** safe from waves of **players** for as many waves as you can.',
+    rules: [
+      'Pick your mob (🎭 or C): 🧟 **Groaner** (tough, big punches), 💀 **Rattlebones** (shoots bones), 🧨 **Fizzlump** (blows up), 🧪 **Brewbeak** (poison potions and healing), 👁️ **Blinkstalk** (tall, teleports) or 🗿 **Rumblor** (giant brute). Each one has its own **special** (Q).',
+      'Players walk in from the edges of the island to smash the Mob Heart. **Big players** come from wave 3. Every **5th wave** a **boss** comes with **100x health**: the 🗣️ **Giant Head** or the 👟 **Stompy Shoes**. Players can **dig through blocks**, so walls only slow them down.',
+      '⛏️ **Mine** blocks: trees and leaves give 🍎 **apples** (H to eat and heal), 💎 **gem ore** (blue spots) gives gems, and pink **power ore** gives a **power-up**: ⚡ speed, 💪 strength, 🛡️ shield or a 🔫 **blaster**.',
+      '🛒 Spend gems on **upgrades**: damage, health, speed, a faster special, faster digging, and 🛡️ **Heart Armor** for the Mob Heart. You also get gems for knockouts and for beating waves.',
+      'If you\'re knocked out you come back at the den in **5 seconds**. If the Mob Heart breaks, the game starts over on a new island.',
+      'Friends join with 📱 **Invite** (code or QR code), or by opening the game. They can be a mob, or switch sides and be a **player**, a **Big Player** or even a **boss**!',
+    ],
+    keys: ['Click the game to aim with the mouse', 'WASD or arrow keys move, Space jump (Giant Head: Space up, Shift down)', 'Click or F: attack (hold to keep going)', 'Right-click or E: mine the block you\'re looking at', 'Q special, H eat an apple, B upgrades, C change mob, V first or third person', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, ⛏️ mine'],
+  },
   'ship-wars': {
     goal: 'Sink the other ships! Break **60%** of a ship and it sinks. The last ship afloat wins.',
     rules: [

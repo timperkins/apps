@@ -1,4 +1,13 @@
 {
+ "zomby-defender": {
+  "out": "2026-12-14",
+  "updates": [
+   {
+    "d": "2026-12-14",
+    "t": "Add Zomby Defender Calvin's Edition, be the mob and defend the Mob Heart from waves of players"
+   }
+  ]
+ },
  "haunted-house": {
   "out": "2026-12-14",
   "updates": [
