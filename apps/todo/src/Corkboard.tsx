@@ -1,7 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { CARD, HAND, PASTELS, canvas, corkCanvas, drawScrap } from './corkboard/draw';
 import { PIN_COLORS, PIN_HOLE, PIN_SIZE, pinImage } from './corkboard/pins';
-import { demoApi, useDemoBoard } from './demo';
+import { demoApi, useDemoBoard, useDemoProfiles } from './demo';
 import { logOut } from './firebase';
 import { DEFAULT_BOARD, nextMoveOff, partitionItems, type Board, type Item, type Scope, type Section } from './model';
 import { runSeeds } from './seed';
@@ -11,6 +21,7 @@ import type { ItemState } from './store';
 const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
 const api = DEMO ? demoApi : store;
 const useBoardData = DEMO ? useDemoBoard : store.useBoard;
+const useProfiles = DEMO ? useDemoProfiles : store.useProfiles;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const LONG_PRESS_MS = 300;
 const FLIP_MS = 1440;
@@ -21,6 +32,7 @@ interface Actions {
   editItem(item: Item, text: string): void;
   deleteItem(item: Item): void;
   renameSection(section: Section, title: string): void;
+  recolorSection(section: Section, paper: string): void;
   /** Returns false if the person cancelled. */
   deleteSection(section: Section): boolean;
   addSection(title: string): void;
@@ -76,7 +88,58 @@ const SHADES = [
   'rgb(45 30 18 / 0.30)',
 ];
 /** Index-tab colours. */
-const TAB_COLORS = ['#d9534f', '#e9b949', '#4a90c2', '#5aa469', '#9b6fc1', '#e8823a'];
+const TAB_COLORS = ['#d9534f', '#e9b949', '#4a90c2', '#5aa469', '#9b6fc1', '#e8823a', '#e07aa5', '#8a9aa8'];
+/** Paper colours to pick from for a card: the pastels it gets by default, plus white. */
+const PAPERS = [...PASTELS, '#f7f4ec'];
+
+/** Google photos by email, for the avatars. */
+const Photos = createContext<Record<string, string>>({});
+
+/** A tiny round photo of whoever wrote something, or their initial if there's no photo. */
+function Avatar({ email, className = '' }: { email?: string; className?: string }) {
+  const photos = useContext(Photos);
+  if (!email) return null;
+  const photo = photos[email];
+  return photo ? (
+    <img className={`avatar ${className}`} src={photo} alt="" referrerPolicy="no-referrer" title={email} />
+  ) : (
+    <span className={`avatar initial ${className}`} title={email}>
+      {email[0].toUpperCase()}
+    </span>
+  );
+}
+
+/** True while `on`, and for a moment after, so a tap that ends a text edit still lands on a swatch. */
+function useLinger(on: boolean, ms = 500): boolean {
+  const [shown, setShown] = useState(on);
+  useEffect(() => {
+    if (on) return setShown(true);
+    const timer = setTimeout(() => setShown(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on || shown;
+}
+
+/** A row of colour dots. */
+function Swatches({ colors, value, onPick, className = '' }: { colors: string[]; value: string; onPick: (c: string) => void; className?: string }) {
+  return (
+    <div className={`swatches ${className}`} role="radiogroup" aria-label="Colour">
+      {colors.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={c === value}
+          aria-label={c}
+          className={`swatch${c === value ? ' on' : ''}`}
+          style={{ background: c }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(c)}
+        />
+      ))}
+    </div>
+  );
+}
 /** Cork board background on the page itself. */
 function useCorkPage() {
   useEffect(() => {
@@ -166,7 +229,10 @@ function ItemRow({
   onPressStart,
   style,
   lifted,
+  who,
 }: {
+  /** Show the writer's avatar (on cards written by more than one person). */
+  who: boolean;
   item: Item;
   actions: Actions;
   justChecked: boolean;
@@ -215,6 +281,11 @@ function ItemRow({
       >
         {item.done && <Check key={item.skipped ? 'x' : 'check'} animate={justChecked} skipped={item.skipped} />}
       </button>
+      {who && (
+        <span className="who">
+          <Avatar email={item.createdBy} />
+        </span>
+      )}
       <textarea
         ref={ref}
         className="line"
@@ -240,7 +311,7 @@ function ItemRow({
 }
 
 /** The blank ruled line under the items: type on it to add one. */
-function NewLine({ section, actions }: { section: Section; actions: Actions }) {
+function NewLine({ section, actions, who }: { section: Section; actions: Actions; who: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const add = () => {
     const el = ref.current!;
@@ -252,6 +323,7 @@ function NewLine({ section, actions }: { section: Section; actions: Actions }) {
   return (
     <li className="row">
       <span className="margin" />
+      {who && <span className="who" />}
       <textarea
         ref={ref}
         className="line"
@@ -274,7 +346,7 @@ function NewLine({ section, actions }: { section: Section; actions: Actions }) {
   );
 }
 
-function TitleField({ section, actions }: { section: Section; actions: Actions }) {
+function TitleField({ section, actions, onEditing }: { section: Section; actions: Actions; onEditing: (on: boolean) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -288,7 +360,9 @@ function TitleField({ section, actions }: { section: Section; actions: Actions }
       maxLength={200}
       enterKeyHint="done"
       autoComplete="off"
+      onFocus={() => onEditing(true)}
       onBlur={(e) => {
+        onEditing(false);
         const el = e.currentTarget;
         const text = el.value.trim();
         if (!text) {
@@ -325,6 +399,13 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
   const [drag, setDrag] = useState<Drag | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const picking = useLinger(editingTitle);
+  const paper = section.paper ?? PASTELS[index % PASTELS.length];
+  // Who put the card up: recorded on newer cards; for older ones, whoever wrote its first item.
+  const all = [...board, ...completed];
+  const creator = section.createdBy ?? [...all].sort((a, b) => a.order - b.order).find((i) => i.createdBy)?.createdBy;
+  const mixed = new Set(all.map((i) => i.createdBy).filter(Boolean)).size > 1;
 
   const flip = () => {
     if (busy) return;
@@ -354,7 +435,14 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
         /* the pointer is gone */
       }
       navigator.vibrate?.(10);
-      setDrag({ id: board[index].id, from: index, to: index, dy: 0, startY, rows });
+      setDrag({
+        id: board[index].id,
+        from: index,
+        to: index,
+        dy: 0,
+        startY,
+        rows,
+      });
     }, LONG_PRESS_MS);
     const cancel = () => {
       clearTimeout(state.timer);
@@ -413,13 +501,20 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
 
   const showFront = !flipped || busy;
   const showBack = flipped || busy;
-  const style = { '--paper': PASTELS[index % PASTELS.length], animationDelay: `${index * 90}ms` } as CSSProperties;
+  const style = {
+    '--paper': paper,
+    animationDelay: `${index * 90}ms`,
+  } as CSSProperties;
 
   return (
     <section className={`card${busy ? ' turning' : ''}${flipped ? ' flipped' : ''}${drag ? ' dragging' : ''}`} style={style}>
       <div className="sheet">
         <div className={`face front${showFront ? '' : ' off'}`}>
-          <TitleField section={section} actions={actions} />
+          <div className="title-row">
+            <Avatar email={creator} />
+            <TitleField section={section} actions={actions} onEditing={setEditingTitle} />
+          </div>
+          {picking && <Swatches className="card-swatches" colors={PAPERS} value={paper} onPick={(c) => actions.recolorSection(section, c)} />}
           <ul ref={listRef}>
             {board.map((item, i) => (
               <ItemRow
@@ -428,6 +523,7 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
                 actions={actions}
                 justChecked={checked === item.id}
                 lifted={drag?.id === item.id}
+                who={mixed}
                 style={rowStyle(i)}
                 onPressStart={startPress(i)}
                 onCheck={() => {
@@ -439,7 +535,7 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
                 }}
               />
             ))}
-            <NewLine section={section} actions={actions} />
+            <NewLine section={section} actions={actions} who={mixed} />
           </ul>
         </div>
         <div className={`face back${showBack ? '' : ' off'}`} aria-label={`${section.title}: done`}>
@@ -528,9 +624,11 @@ function Tabs({
   onSelect,
   onRename,
   onAdd,
+  onRecolor,
   band,
 }: {
   band: string;
+  onRecolor: (b: Board, color: string) => void;
   boards: Board[];
   active: Board | null;
   adding: boolean;
@@ -541,6 +639,12 @@ function Tabs({
   // Which board's name is being edited (by key). Long-press any tab to edit it; tapping the open
   // tab does too.
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The colour dots show while a tab's name is being edited (and a moment after, for the tap).
+  const editing = useRef<Board | null>(null);
+  const picking = useLinger(renaming !== null);
+  if (renaming) editing.current = boards.find((b) => boardKey(b) === renaming) ?? null;
+  const tabColor = (b: Board) => b.color ?? TAB_COLORS[boards.indexOf(b) % TAB_COLORS.length];
+  const picked = picking ? editing.current : null;
   const press = useRef<{ key: string; timer: number; held: boolean } | null>(null);
   const startPress = (b: Board) => {
     const state = { key: boardKey(b), timer: 0, held: false };
@@ -564,65 +668,75 @@ function Tabs({
     return true;
   };
   return (
-    <nav className="tabs" aria-label="Boards" style={{ '--band': band } as CSSProperties}>
-      {boards.map((b, i) => {
-        const on = !adding && active !== null && boardKey(b) === boardKey(active);
-        const style = { '--tab': TAB_COLORS[i % TAB_COLORS.length] } as CSSProperties;
-        if (on && renaming === boardKey(b)) {
+    <div className="tabs-bar">
+      <nav className="tabs" aria-label="Boards" style={{ '--band': band } as CSSProperties}>
+        {boards.map((b) => {
+          const on = !adding && active !== null && boardKey(b) === boardKey(active);
+          const style = { '--tab': tabColor(b) } as CSSProperties;
+          if (on && renaming === boardKey(b)) {
+            return (
+              <span key={boardKey(b)} className="tab on" style={style}>
+                <input
+                  autoFocus
+                  defaultValue={b.title}
+                  maxLength={80}
+                  enterKeyHint="done"
+                  aria-label="Board name"
+                  size={Math.max(4, b.title.length + 1)}
+                  onInput={(e) => (e.currentTarget.size = Math.max(4, e.currentTarget.value.length + 1))}
+                  onBlur={(e) => {
+                    setRenaming(null);
+                    onRename(b, e.currentTarget.value.trim());
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') {
+                      e.currentTarget.value = b.title;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                />
+              </span>
+            );
+          }
           return (
-            <span key={boardKey(b)} className="tab on" style={style}>
-              <input
-                autoFocus
-                defaultValue={b.title}
-                maxLength={80}
-                enterKeyHint="done"
-                aria-label="Board name"
-                size={Math.max(4, b.title.length + 1)}
-                onInput={(e) => (e.currentTarget.size = Math.max(4, e.currentTarget.value.length + 1))}
-                onBlur={(e) => {
-                  setRenaming(null);
-                  onRename(b, e.currentTarget.value.trim());
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
-                  if (e.key === 'Escape') {
-                    e.currentTarget.value = b.title;
-                    e.currentTarget.blur();
-                  }
-                }}
-              />
-            </span>
+            <button
+              key={boardKey(b)}
+              type="button"
+              className={`tab${on ? ' on' : ''}`}
+              style={style}
+              aria-current={on ? 'page' : undefined}
+              onPointerDown={() => startPress(b)}
+              onPointerUp={(e) => {
+                if (endPress(b)) e.preventDefault();
+              }}
+              onPointerCancel={cancelPress}
+              onPointerLeave={cancelPress}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={() => {
+                if (renaming === boardKey(b)) return;
+                if (on) setRenaming(boardKey(b));
+                else onSelect(b);
+              }}
+            >
+              {b.scope === 'private' && <Lock />}
+              {b.title}
+            </button>
           );
-        }
-        return (
-          <button
-            key={boardKey(b)}
-            type="button"
-            className={`tab${on ? ' on' : ''}`}
-            style={style}
-            aria-current={on ? 'page' : undefined}
-            onPointerDown={() => startPress(b)}
-            onPointerUp={(e) => {
-              if (endPress(b)) e.preventDefault();
-            }}
-            onPointerCancel={cancelPress}
-            onPointerLeave={cancelPress}
-            onContextMenu={(e) => e.preventDefault()}
-            onClick={() => {
-              if (renaming === boardKey(b)) return;
-              if (on) setRenaming(boardKey(b));
-              else onSelect(b);
-            }}
-          >
-            {b.scope === 'private' && <Lock />}
-            {b.title}
-          </button>
-        );
-      })}
-      <button type="button" className={`tab add${adding ? ' on' : ''}`} aria-label="New board" onClick={onAdd}>
-        +
-      </button>
-    </nav>
+        })}
+        <button type="button" className={`tab add${adding ? ' on' : ''}`} aria-label="New board" onClick={onAdd}>
+          +
+        </button>
+      </nav>
+      {picked && (
+        <Swatches
+          className="tab-swatches"
+          colors={TAB_COLORS}
+          value={tabColor(boards.find((b) => boardKey(b) === boardKey(picked)) ?? picked)}
+          onPick={(c) => onRecolor(picked, c)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -679,6 +793,7 @@ function useActiveBoard(boards: Board[]): [Board | null, (b: Board | string) => 
 export function Corkboard() {
   useCorkPage();
   const { boards, sections, items, loading, error } = useBoardData();
+  const photos = useProfiles();
   const now = useNow((t) => nextMoveOff(items, t));
   const [active, select] = useActiveBoard(boards);
   const [adding, setAdding] = useState(false);
@@ -700,11 +815,10 @@ export function Corkboard() {
       editItem: (item, text) => api.editItem(item, text),
       deleteItem: (item) => api.deleteItem(item),
       renameSection: (section, title) => api.updateSection(section, { title }),
+      recolorSection: (section, paper) => api.updateSection(section, { paper }),
       deleteSection: (section) => {
         const count = itemsOf(section).length;
-        const ok =
-          count === 0 ||
-          window.confirm(`Take down "${section.title}" and its ${count} item${count === 1 ? '' : 's'}?`);
+        const ok = count === 0 || window.confirm(`Take down "${section.title}" and its ${count} item${count === 1 ? '' : 's'}?`);
         if (ok) api.deleteSection(section, latest.current.items);
         return ok;
       },
@@ -749,13 +863,17 @@ export function Corkboard() {
     [active, sections, items, now],
   );
 
-  const band = adding ? '#d8cfc0' : TAB_COLORS[index % TAB_COLORS.length];
-  const panelStyle = { '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length], '--tab': band } as CSSProperties;
+  const band = adding ? '#d8cfc0' : (active?.color ?? TAB_COLORS[index % TAB_COLORS.length]);
+  const panelStyle = {
+    '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length],
+    '--tab': band,
+  } as CSSProperties;
 
   return (
-    <>
+    <Photos.Provider value={photos}>
       {!loading && (
         <Tabs
+          onRecolor={(b, c) => api.recolorBoard(b, c)}
           band={band}
           boards={boards}
           active={active}
@@ -793,6 +911,6 @@ export function Corkboard() {
           <Scrap label="Sign out" onClick={() => void logOut()} />
         </div>
       </main>
-    </>
+    </Photos.Provider>
   );
 }

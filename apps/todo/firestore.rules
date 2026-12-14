@@ -44,6 +44,14 @@ service cloud.firestore {
       allow create, update: if allowed() && validItem(request.resource.data);
     }
 
+    // Each person's Google photo, for the little avatars on cards. Anyone allowed can read them;
+    // each person writes only their own.
+    match /profiles/{email} {
+      allow read: if allowed();
+      allow create, update: if allowed() && email == request.auth.token.email.lower()
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 2000;
+    }
+
     match /boards/{id} {
       allow read, delete: if allowed();
       allow create, update: if allowed() && validBoard(request.resource.data);
