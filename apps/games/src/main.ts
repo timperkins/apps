@@ -1,4 +1,5 @@
 import './hub/compat';
+import { characterSvg, getCharacter } from './hub/character';
 import './launcher/launcher.css';
 import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
@@ -200,6 +201,7 @@ function launcher() {
         <input class="hub-search" type="search" placeholder="🔍 Search games" aria-label="Search games" autocomplete="off">
         <div class="hub-suggest" role="listbox" hidden></div>
       </div>
+      <a class="hub-btn ghost small hub-mychar" href="#my-character" title="My Character: you in the games">${characterSvg(getCharacter(), { bg: false })}<span>My Character</span></a>
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
     <p class="hub-count">${gameCount()} games</p>

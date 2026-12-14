@@ -5,6 +5,8 @@
 // with three pads (2, 4 or 6 ships). Ships are built from blocks around it: hull, deck, railings (drawn like a
 // little fence), a cabin, masts, sails and a flag. Break 60% of a ship's blocks and it sinks.
 
+import { DEFAULT_CHARACTER, cleanCharacter, randomCharacter, type Character } from '../../hub/character';
+
 export const MAX_PLAYERS = 12;
 export type Mode = 2 | 4 | 6;
 export const MODES: Mode[] = [2, 4, 6];
@@ -25,10 +27,14 @@ export const SHIP_COLORS = [
 ];
 
 // ---------- blocks ----------
-export const B = { hull: 1, deck: 2, rail: 3, cabin: 4, roof: 5, mast: 6, sail: 7, flag: 8, stone: 9, trim: 10 } as const;
-export const BLOCK_TYPES = 11;
-export const BLOCK_HP = [0, 5, 3, 2, 3, 3, 6, 1, 1, 0, 5];
-export const SOLID = [false, true, true, true, true, true, true, false, false, true, true];
+export const B = { hull: 1, deck: 2, rail: 3, cabin: 4, roof: 5, mast: 6, sail: 7, flag: 8, stone: 9, trim: 10, spawn: 11 } as const;
+export const BLOCK_TYPES = 12;
+export const BLOCK_HP = [0, 5, 3, 2, 3, 3, 6, 1, 1, 0, 5, 4];
+export const SOLID = [false, true, true, true, true, true, true, false, false, true, true, false];
+/** Tim's second page: 12 spawn points on each ship, in 4 rows of 3, and you can break them. */
+export const SPAWNS = 12;
+/** Tim's second page: 3.5 seconds in the water (without your boat) and you drown. */
+export const DROWN_TIME = 3.5;
 
 export const key = (x: number, y: number, z: number) => (y + 16) * 1048576 + (z + 512) * 1024 + (x + 512);
 export const unkey = (k: number): [number, number, number] => [(k % 1024) - 512, Math.floor(k / 1048576) - 16, (Math.floor(k / 1024) % 1024) - 512];
@@ -87,8 +93,16 @@ function shipShape(mode: Mode): [number, number, number, number][] {
       out.push([lx, 5, lz, B.roof]);
     }
   }
+  // 12 spawn points, 4 rows of 3, on the deck between the cabin and the bow
+  const masts = [Math.round(L * 0.45), Math.round(L * 0.72)];
+  let rows = 0;
+  for (let lx = c1 + 2; rows < 4 && lx < L - 3; lx += 2) {
+    if (masts.includes(lx)) lx++;
+    for (const lz of [-2, 0, 2]) out.push([lx, 2, lz, B.spawn]);
+    rows++;
+  }
   // two masts with sails and a flag on top
-  for (const m of [Math.round(L * 0.45), Math.round(L * 0.72)]) {
+  for (const m of masts) {
     for (let y = 2; y <= 11; y++) out.push([m, y, 0, B.mast]);
     const s = Math.max(1, hw(m) - 1);
     for (let y = 5; y <= 10; y++) for (let lz = -s; lz <= s; lz++) out.push([m + 1, y, lz, B.sail]);
@@ -272,7 +286,7 @@ export interface Item { id: string; name: string; icon: string; price: number; k
 export const ITEMS: Item[] = [
   { id: 'bat', name: 'Bat', icon: '🏏', price: 0, kind: 'melee', cd: 0.45, reach: 2.0, bd: 1, pd: 12, n: 1, kb: 7, about: 'Breaks blocks and bonks sailors.' },
   { id: 'boat', name: 'Boat', icon: '🛶', price: 0, kind: 'boat', cd: 0, about: 'Your tiny boat: hold it in the water to zoom to other ships.' },
-  { id: 'plane', name: 'Plane', icon: '✈️', price: 350, kind: 'plane', cd: 0, pd: 95, about: 'Fly fast anywhere. Crash into a sailor for 95 damage.' },
+  { id: 'plane', name: 'Plane', icon: '✈️', price: 500, kind: 'plane', cd: 0, pd: 95, about: 'Fly fast anywhere. Crash into a sailor for 95 damage. You trade one of your other items for it.' },
   { id: 'gun', name: 'Gun', icon: '🔫', price: 150, kind: 'shoot', cd: 0.22, pd: 14, bd: 1, range: 45, about: 'Fast shots: 14 damage, chips blocks.' },
   { id: 'sniper', name: 'Sniper', icon: '🎯', price: 300, kind: 'shoot', cd: 1.4, pd: 65, bd: 2, range: 140, about: 'Slow but far: 65 damage.' },
   { id: 'hammer', name: 'Hammer', icon: '🔨', price: 120, kind: 'melee', cd: 0.55, reach: 2.2, bd: 2, pd: 18, n: 2, kb: 8, about: 'Breaks blocks twice as fast, two at a time.' },
@@ -281,17 +295,21 @@ export const ITEMS: Item[] = [
   { id: 'bomb', name: 'Bomb', icon: '💣', price: 150, kind: 'bomb', cd: 0.8, bd: 4, pd: 60, about: '3 bombs. Throw one, it blows up in 2 seconds.' },
   { id: 'bazooka', name: 'Bazooka', icon: '🚀', price: 500, kind: 'rocket', cd: 1.8, bd: 3, pd: 50, about: 'Rockets that blow up ships from far away.' },
 ];
+/** The shop items someone has (slots 3 to 0). */
+export const ownedShopItems = (owned: number) => ITEMS.map((_, j) => j).filter((j) => j >= 2 && owned & (1 << j));
 export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 export const PLANE_SLOT = 2, BOMB_SLOT = 8;
-export const MONEY = { block: 3, ko: 30, win: 250, sink: 60 };
+/** Ship Bucks. Tim's second page: 5 for every 1% of a ship you destroy. */
+export const MONEY = { percent: 5, ko: 30, win: 250, sink: 60 };
 
 // ---------- messages ----------
 export type Phase = 'lobby' | 'count' | 'round' | 'over';
 export type ToHost =
-  | { t: 'hi'; name: string }
+  | { t: 'hi'; name: string; look?: Character }
+  | { t: 'drown' }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; m: number; s: number }
   | { t: 'use'; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number }
-  | { t: 'buy'; i: number }
+  | { t: 'buy'; i: number; drop?: number }
   | { t: 'pick'; ship: number }
   | { t: 'start' };
 export type ToFriend =
@@ -300,8 +318,9 @@ export type ToFriend =
   | { t: 'world'; mode: number; mods: number[] }
   /** Block changes, four numbers each: key, health (0 = broken), type (-1 when the ship sank) and ship. */
   | { t: 'b'; m: number[] }
+  /** ships: [broken, total, sunk, spawn points left] each. */
   | { t: 'state'; phase: Phase; mode: number; endAt: number; ships: number[][]; winner: number; picks: number[] }
-  | { t: 'roster'; ps: [number, string, number, number][] }
+  | { t: 'roster'; ps: [number, string, number, number, Character][] }
   | { t: 's'; time: number; ps: number[]; pr: number[] }
   | { t: 'me'; money: number; owned: number; bombs: number; slot: number }
   | { t: 'tp'; x: number; y: number; z: number }
@@ -315,7 +334,7 @@ export const SNAP_FIELDS = 11;
 export interface P {
   id: number; name: string; bot: boolean; team: number; want: number;
   x: number; y: number; z: number; yaw: number; pitch: number; mode: number; slot: number;
-  hp: number; dead: number; swing: number; cd: number; planeCd: number;
+  hp: number; dead: number; out: boolean; swing: number; cd: number; planeCd: number; look: Character; shipBroke: number[];
   money: number; owned: number; bombs: number; broke: number; kos: number; earnedAt: number;
   body: Body; ai: Ai | null;
 }
@@ -349,10 +368,35 @@ export class Host {
   private send(to: number, m: ToFriend) { this.out.push({ to, m }); }
   private toast(text: string) { this.send(-1, { t: 'msg', text }); }
 
-  private spawnPoint(p: P): [number, number, number] {
-    const s = p.team >= 0 ? this.world.ships[p.team] : undefined;
-    if (s && !s.sunk && this.phase === 'round') return [s.spawn[0] + (Math.random() - 0.5) * 2, s.spawn[1], s.spawn[2] + (Math.random() - 0.5) * 2];
+  /** Spawn points still standing on a ship. */
+  spawnsLeft(i: number) {
+    const s = this.world.ships[i];
+    if (!s || s.sunk) return [];
+    return s.keys.filter((k) => this.world.blocks.get(k)?.t === B.spawn);
+  }
+
+  /** Where a sailor appears: a random spawn point on their ship, or the platform. Null when their ship has none left. */
+  private spawnPoint(p: P): [number, number, number] | null {
+    if (this.phase === 'round' && p.team >= 0) {
+      const left = this.spawnsLeft(p.team);
+      if (!left.length) return null;
+      const [x, y, z] = unkey(left[Math.floor(Math.random() * left.length)]);
+      return [x + 0.5, y + 0.01, z + 0.5];
+    }
     return [(Math.random() - 0.5) * 6, PLAT_Y + 0.01, 2 + Math.random() * 3];
+  }
+
+  /** Puts a sailor at a spawn point, or marks them out of the round when there is none. */
+  private respawn(p: P) {
+    const at = this.spawnPoint(p);
+    if (at) { p.out = false; this.place(p, at); return true; }
+    p.hp = 0;
+    p.dead = this.now() + 1;
+    if (!p.out) {
+      p.out = true;
+      if (!p.bot) this.send(p.id, { t: 'msg', text: 'Your ship has no spawn points left. You\'re out until the round ends!' });
+    }
+    return false;
   }
 
   private place(p: P, at: [number, number, number]) {
@@ -366,22 +410,24 @@ export class Host {
     const p: P = {
       id, name, bot, team, want: -1, x: 0, y: PLAT_Y, z: 0, yaw: Math.PI, pitch: 0, mode: WALK, slot: 0,
       hp: 100, dead: 0, swing: 0, cd: 0, planeCd: 0, money: 0, owned: 0, bombs: 0, broke: 0, kos: 0, earnedAt: 0,
+      out: false, look: bot ? randomCharacter() : DEFAULT_CHARACTER, shipBroke: [],
       body: newBody(0, PLAT_Y, 0), ai: bot ? { role: 'raid', tgt: -1, blk: -1, blkAt: 0, goal: null, goalAt: 0, lastX: 0, lastZ: 0, stuckFor: 0, jumpUntil: 0, wet: 0 } : null,
     };
     this.players.set(id, p);
-    this.place(p, this.spawnPoint(p));
+    this.respawn(p);
     return p;
   }
 
   /** A person joins (the host itself too). Returns their id. */
-  join(name: string) {
+  join(name: string, look?: unknown) {
     const p = this.add(name.slice(0, 14) || 'Sailor', false);
+    p.look = cleanCharacter(look);
     if (this.phase === 'round') {
       const t = this.fewestHumans();
       p.team = t;
       const bot = [...this.players.values()].find((q) => q.bot && q.team === t);
       if (bot) this.players.delete(bot.id);
-      this.place(p, this.spawnPoint(p));
+      this.respawn(p);
     }
     this.send(p.id, { t: 'welcome', id: p.id });
     this.send(p.id, { t: 'world', mode: this.world.mode, mods: this.mods() });
@@ -397,8 +443,7 @@ export class Host {
     if (!p) return;
     this.players.delete(id);
     if (this.phase === 'round' && p.team >= 0) {
-      const bot = this.add(this.botName(), true, p.team);
-      this.place(bot, this.spawnPoint(bot));
+      this.add(this.botName(), true, p.team);
     }
     this.toast(`${p.name} left`);
     this.sendRoster();
@@ -417,7 +462,7 @@ export class Host {
     let best = 0, bestN = 1e9;
     for (let i = 0; i < n; i++) {
       if (this.world.ships[i].sunk) continue;
-      const c = [...this.players.values()].filter((p) => !p.bot && p.team === i).length + Math.random() * 0.1;
+      const c = (this.spawnsLeft(i).length ? 0 : 100) + [...this.players.values()].filter((p) => !p.bot && p.team === i).length + Math.random() * 0.1;
       if (c < bestN) { bestN = c; best = i; }
     }
     return best;
@@ -437,13 +482,13 @@ export class Host {
   }
 
   private sendRoster() {
-    this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.bot ? 1 : 0, p.team] as [number, string, number, number]) });
+    this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.bot ? 1 : 0, p.team, p.look] as [number, string, number, number, Character]) });
   }
 
   private sendState() {
     this.send(-1, {
       t: 'state', phase: this.phase, mode: this.mode, endAt: this.endAt, winner: this.winner,
-      ships: this.world.ships.map((s) => [s.broken, s.total, s.sunk ? 1 : 0]),
+      ships: this.world.ships.map((s, i) => [s.broken, s.total, s.sunk ? 1 : 0, this.spawnsLeft(i).length]),
       picks: [...this.players.values()].filter((p) => !p.bot).flatMap((p) => [p.id, p.want]),
     });
   }
@@ -462,17 +507,20 @@ export class Host {
       const len = Math.hypot(m.dx, m.dy, m.dz) || 1;
       this.use(p, m.dx / len, m.dy / len, m.dz / len);
     } else if (m.t === 'buy') {
-      this.buy(p, m.i);
+      this.buy(p, m.i, m.drop);
+    } else if (m.t === 'drown') {
+      if (!p.dead && this.phase === 'round') { this.hurt(p, 1000, null, 0, 0, 0, true); }
     } else if (m.t === 'pick') {
       if (this.phase === 'count' || this.phase === 'lobby') {
         p.want = m.ship >= 0 && m.ship < this.mode ? m.ship : -1;
         this.stateDirty = true;
       } else if (this.phase === 'round' && !p.dead && m.ship >= 0 && m.ship < this.world.ships.length && !this.world.ships[m.ship].sunk && m.ship !== p.team) {
         // switching ships mid-round takes a bot's place
+        if (!this.spawnsLeft(m.ship).length) return;
         const bot = [...this.players.values()].find((q) => q.bot && q.team === m.ship);
-        if (bot) { bot.team = p.team; this.place(bot, this.spawnPoint(bot)); }
+        if (bot) { bot.team = p.team; this.respawn(bot); }
         p.team = m.ship;
-        this.place(p, this.spawnPoint(p));
+        this.respawn(p);
         this.sendRoster();
       }
     } else if (m.t === 'start') {
@@ -480,11 +528,20 @@ export class Host {
     }
   }
 
-  private buy(p: P, i: number) {
+  private buy(p: P, i: number, drop?: number) {
     const it = ITEMS[i];
     if (!it || !it.price) return;
     if (it.kind !== 'bomb' && p.owned & (1 << i)) { p.slot = i; this.dirtyMe.add(p.id); return; }
     if (p.money < it.price) return;
+    if (i === PLANE_SLOT) {
+      // Tim's second page: the plane takes the place of one other item you choose
+      const others = ownedShopItems(p.owned).filter((j) => j !== PLANE_SLOT);
+      if (others.length) {
+        if (drop === undefined || !others.includes(drop)) return;
+        p.owned &= ~(1 << drop);
+        if (drop === BOMB_SLOT) p.bombs = 0;
+      }
+    }
     p.money -= it.price;
     p.owned |= 1 << i;
     if (it.kind === 'bomb') p.bombs += 3;
@@ -588,13 +645,16 @@ export class Host {
     this.changes.push(k, hp, b.t, b.s);
     if (hp === 0 && by) {
       by.broke++;
-      by.money += MONEY.block;
-      this.dirtyMe.add(by.id);
+      const n = (by.shipBroke[b.s] ?? 0) + 1;
+      by.shipBroke[b.s] = n;
+      const pct = Math.floor((n * 100) / ship.total) - Math.floor(((n - 1) * 100) / ship.total);
+      if (pct > 0) { by.money += MONEY.percent * pct; this.dirtyMe.add(by.id); }
+      if (b.t === B.spawn) this.toast(`${by.name} broke a ${SHIP_COLORS[b.s].name} spawn point (${this.spawnsLeft(b.s).length} left)`);
     }
     this.stateDirty = true;
   }
 
-  private hurt(q: P, dmg: number, by: P | null, kx: number, kz: number, up: number) {
+  private hurt(q: P, dmg: number, by: P | null, kx: number, kz: number, up: number, drowned = false) {
     if (q.dead) return;
     if (this.phase === 'lobby' || this.phase === 'count' || this.phase === 'over') dmg = 0;
     q.hp -= dmg;
@@ -611,7 +671,7 @@ export class Host {
         this.dirtyMe.add(by.id);
       }
       this.send(-1, { t: 'fx', k: 'ko', x: q.x, y: q.y + 1, z: q.z });
-      this.toast(by && by !== q ? `${by.name} knocked out ${q.name}` : `${q.name} got knocked out`);
+      this.toast(drowned ? `🫧 ${q.name} drowned` : by && by !== q ? `${by.name} knocked out ${q.name}` : `${q.name} got knocked out`);
     }
   }
 
@@ -673,10 +733,10 @@ export class Host {
     for (let i = 0; i < mode; i++) for (let n = count[i]; n < CREW[mode]; n++) this.add(this.botName(), true, i);
     let gi = 0;
     for (const p of this.players.values()) {
-      p.hp = 100; p.dead = 0; p.broke = 0; p.kos = 0; p.mode = WALK;
+      p.hp = 100; p.dead = 0; p.broke = 0; p.kos = 0; p.mode = WALK; p.out = false; p.shipBroke = [];
       this.startMoney.set(p.id, p.money);
       if (p.ai) p.ai.role = gi++ % 3 === 0 && CREW[mode] >= 3 ? 'guard' : 'raid';
-      this.place(p, this.spawnPoint(p));
+      this.respawn(p);
       this.dirtyMe.add(p.id);
     }
     this.send(-1, { t: 'world', mode, mods: [] });
@@ -717,8 +777,8 @@ export class Host {
     this.send(-1, { t: 'world', mode: 0, mods: [] });
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
     for (const p of this.players.values()) {
-      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.owned = 0; p.bombs = 0; p.slot = 0; p.mode = WALK;
-      this.place(p, this.spawnPoint(p));
+      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.owned = 0; p.bombs = 0; p.slot = 0; p.mode = WALK; p.out = false;
+      this.respawn(p);
       this.dirtyMe.add(p.id);
     }
     this.sendRoster();
@@ -747,8 +807,7 @@ export class Host {
     for (const p of this.players.values()) {
       if (p.dead && t >= p.dead) {
         p.dead = 0;
-        p.hp = 100;
-        this.place(p, this.spawnPoint(p));
+        if (this.respawn(p)) p.hp = 100;
       }
     }
     if (this.changes.length) { this.send(-1, { t: 'b', m: this.changes }); this.changes = []; }
@@ -798,6 +857,12 @@ export class Host {
     // sinking and winning
     const ships = this.world.ships;
     ships.forEach((s, i) => { if (!s.sunk && s.broken / s.total >= SINK_AT) this.sink(i); });
+    // a ship with no spawn points and its whole crew knocked out is out too
+    ships.forEach((s, i) => {
+      if (s.sunk || this.spawnsLeft(i).length) return;
+      const crew = [...this.players.values()].filter((p) => p.team === i);
+      if (crew.length && crew.every((p) => p.dead)) { this.toast(`The ${SHIP_COLORS[i].name} crew is all out!`); this.sink(i); }
+    });
     const afloat = ships.map((s, i) => (s.sunk ? -1 : i)).filter((i) => i >= 0);
     if (afloat.length <= 1) this.endRound(afloat[0] ?? -1);
     else if (t >= this.endAt) {
@@ -861,6 +926,12 @@ export class Host {
       if (ai.blk < 0 || !w.blocks.has(ai.blk)) {
         ai.blkAt = t;
         let best = -1, bd = 1e9;
+        const spawns = Math.random() < 0.35 ? this.spawnsLeft(ai.tgt) : [];
+        for (const k of spawns) {
+          const [x, , z] = unkey(k);
+          const d = Math.hypot(x - p.x, z - p.z) - 6;
+          if (d < bd) { bd = d; best = k; }
+        }
         for (let n = 0; n < 40; n++) {
           const k = s.keys[Math.floor(Math.random() * s.keys.length)];
           const blk = w.blocks.get(k);
@@ -973,7 +1044,7 @@ export class Host {
   snapshot(): ToFriend {
     const ps: number[] = [];
     for (const p of this.players.values()) {
-      ps.push(p.id, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), Math.max(0, Math.round(p.hp)), p.slot, p.mode, p.swing % 1000, p.dead ? 1 : 0);
+      ps.push(p.id, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), Math.max(0, Math.round(p.hp)), p.slot, p.mode, p.swing % 1000, p.out ? 2 : p.dead ? 1 : 0);
     }
     const pr: number[] = [];
     for (const q of this.projs) pr.push(q.kind, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10));

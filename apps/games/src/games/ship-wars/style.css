@@ -99,3 +99,5 @@
 .sw.touch .sw-bar button span { font-size: 17px; }
 .sw.touch .sw-me { bottom: 50px; }
 @media (max-width: 600px) { .sw-ships { width: 120px; } .sw-ship span { display: none; } .sw-bar button { width: 32px; height: 40px; } .sw-bar button span { font-size: 16px; } .sw-me { bottom: 52px; } }
+.sw-drown { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); background: rgba(20, 70, 130, .9); color: #fff; padding: 8px 16px 14px; border-radius: 14px; font-size: 18px; font-weight: 800; overflow: hidden; }
+.sw-drown i { position: absolute; left: 0; bottom: 0; height: 6px; background: #8fd3ff; }
