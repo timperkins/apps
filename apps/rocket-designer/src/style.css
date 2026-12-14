@@ -21,7 +21,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--grass);
+  background: var(--g1, var(--grass));
   user-select: none;
   -webkit-user-select: none;
 }
@@ -125,15 +125,15 @@ button:disabled {
 .sky {
   position: absolute;
   inset: 0 0 50% 0;
-  background: linear-gradient(#5db6ff, #bfe6ff);
+  background: linear-gradient(var(--sky1, #5db6ff), var(--sky2, #bfe6ff));
   transition: background 2s;
   overflow: hidden;
 }
 .grass {
   position: absolute;
   inset: 50% 0 0 0;
-  background: repeating-linear-gradient(90deg, #4cb84a 0 46px, #55c353 46px 92px);
-  border-top: 6px solid #3a9a39;
+  background: repeating-linear-gradient(90deg, var(--g1, #4cb84a) 0 46px, var(--g2, #55c353) 46px 92px);
+  border-top: 6px solid var(--edge, #3a9a39);
 }
 .sun {
   position: absolute;
@@ -315,7 +315,7 @@ button:disabled {
 /* ---------------------------------------------------------------- panels (design, print, shop) */
 
 .screen {
-  background: repeating-linear-gradient(90deg, #4cb84a 0 46px, #55c353 46px 92px);
+  background: repeating-linear-gradient(90deg, var(--g1, #4cb84a) 0 46px, var(--g2, #55c353) 46px 92px);
   overflow-y: auto !important;
   padding: calc(var(--hud) + env(safe-area-inset-top) + 6px) 10px calc(20px + env(safe-area-inset-bottom));
 }
@@ -958,7 +958,7 @@ button:disabled {
 }
 .fly-top {
   position: absolute;
-  top: calc(var(--hud) + env(safe-area-inset-top) + 96px);
+  top: calc(var(--hud) + env(safe-area-inset-top) + 128px);
   left: 0;
   right: 0;
   display: flex;
@@ -1023,4 +1023,85 @@ button:disabled {
   flex: 1;
   margin: 0;
   background: #5b3fd8;
+}
+
+.starry .sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(2px 2px at 70% 20%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 40% 70%, #fff, transparent), radial-gradient(2px 2px at 85% 60%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 10% 80%, #fff, transparent), radial-gradient(2px 2px at 55% 45%, #fff, transparent);
+}
+.starry .cloud {
+  display: none;
+}
+.fly-choices {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.fly-choices .go {
+  width: min(100%, 380px);
+  margin: 0;
+}
+.chest-btn {
+  background: #e0a21c;
+  animation: bob 0.7s ease-in-out infinite alternate;
+}
+.build-btn {
+  background: #2f7fe0;
+}
+.dramatic-btn {
+  background: #e63946;
+  animation: bob 0.5s ease-in-out infinite alternate;
+}
+.safe-btn {
+  background: #3fa34d;
+}
+.ask {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.ask-card {
+  width: min(100%, 360px);
+  padding: 18px;
+  background: #fff;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 6px 0 var(--ink);
+  text-align: center;
+  font-size: 22px;
+}
+.ask-card p {
+  margin: 0 0 6px;
+}
+.ask-card .row {
+  display: flex;
+  gap: 10px;
+}
+.ask-card .no {
+  background: #8c949e;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  font: inherit;
+  font-size: 18px;
 }

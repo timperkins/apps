@@ -1,7 +1,7 @@
 import './style.css';
 import { sfx, unlockAudio } from './audio';
 import { closeCamera, fallbackFaces, makeVariants, openCamera, snap } from './face';
-import { startFlight } from './flight';
+import { CHEST_COINS, startFlight } from './flight';
 import { gameFinished, gameStarted } from './lab';
 import {
   COLORS,
@@ -32,6 +32,41 @@ interface Save {
   stage: Stage;
   /** The rocket being made (or last made, as a starting point for the next one). */
   design: Design;
+  /** The planet you build and launch on. */
+  base: string;
+  /** Planets whose treasure chest you opened (you can build there). */
+  unlocked: string[];
+}
+
+interface Theme {
+  sky: [string, string];
+  ground: [string, string];
+  edge: string;
+  stars?: boolean;
+}
+
+const THEMES: Record<string, Theme> = {
+  Earth: { sky: ['#5db6ff', '#bfe6ff'], ground: ['#4cb84a', '#55c353'], edge: '#3a9a39' },
+  'the Sun': { sky: ['#ff9d2e', '#ffe08a'], ground: ['#ffb02e', '#ffc246'], edge: '#e07a12' },
+  Mercury: { sky: ['#0b0f26', '#2b2f45'], ground: ['#a39b90', '#b2aa9f'], edge: '#7d756b', stars: true },
+  Venus: { sky: ['#e0a85a', '#f5d9a0'], ground: ['#d9a560', '#e2b06c'], edge: '#b07a3a' },
+  'the Moon': { sky: ['#05070f', '#1b2033'], ground: ['#c9c9c9', '#d6d6d6'], edge: '#9a9a9a', stars: true },
+  Mars: { sky: ['#e8a07a', '#f5cdb0'], ground: ['#c8562f', '#d4623a'], edge: '#9c3a1d' },
+  Jupiter: { sky: ['#5a3a22', '#b08058'], ground: ['#d9ae80', '#e3bb8e'], edge: '#a87444' },
+  Saturn: { sky: ['#1a1a33', '#5a5070'], ground: ['#e8d29a', '#efdba8'], edge: '#c0a060', stars: true },
+  Uranus: { sky: ['#5fb6c4', '#c4f2f7'], ground: ['#8fdbe5', '#9fe3eb'], edge: '#5fb6c4' },
+  Neptune: { sky: ['#14246a', '#3d64e0'], ground: ['#3a5fd6', '#4a6ee0'], edge: '#26409a' },
+};
+
+function applyTheme(): void {
+  const t = THEMES[save.base] ?? THEMES.Earth;
+  const b = document.body.style;
+  b.setProperty('--sky1', t.sky[0]);
+  b.setProperty('--sky2', t.sky[1]);
+  b.setProperty('--g1', t.ground[0]);
+  b.setProperty('--g2', t.ground[1]);
+  b.setProperty('--edge', t.edge);
+  document.body.classList.toggle('starry', !!t.stars);
 }
 
 const ENGINE_PRICE = 5;
@@ -50,7 +85,16 @@ const freshDesign = (): Design => ({
 });
 
 function load(): Save {
-  const fresh: Save = { coins: 10, engines: 0, batteries: 0, launches: 0, stage: 'design', design: freshDesign() };
+  const fresh: Save = {
+    coins: 10,
+    engines: 0,
+    batteries: 0,
+    launches: 0,
+    stage: 'design',
+    design: freshDesign(),
+    base: 'Earth',
+    unlocked: ['Earth'],
+  };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh;
@@ -101,6 +145,7 @@ function show(html: string, cls: string): void {
   cleanup = null;
   app.className = cls;
   app.innerHTML = html;
+  applyTheme();
   hud();
 }
 
@@ -175,10 +220,11 @@ function showField(): void {
     save.stage === 'design'
       ? ''
       : `<div class="carry">${rocketSvg(save.design)}</div>`;
+  const where = save.base === 'Earth' ? '' : `You’re building on ${save.base}! `;
   const msg =
     save.launches === 0 && save.stage === 'design'
       ? 'You start on a green field with 10 R. Let’s make a rocket!'
-      : {
+      : where + {
           design: 'Make another rocket!',
           print: 'Now print it on the 3D printer.',
           shop: 'Go to the shop for an engine or batteries.',
@@ -651,7 +697,25 @@ function showLaunch(): void {
 
 function showFlight(): void {
   show('', 'flight');
-  cleanup = startFlight(app, save.design, showField);
+  const unlocked = new Set(save.unlocked);
+  cleanup = startFlight(app, save.design, {
+    base: save.base,
+    unlocked,
+    onUnlock: (name) => {
+      unlocked.add(name);
+      if (!save.unlocked.includes(name)) save.unlocked.push(name);
+      save.coins += CHEST_COINS;
+      persist();
+      hud();
+    },
+    onBuildHere: (name) => {
+      save.base = name;
+      persist();
+      toast(`Now you build rockets on ${name}!`);
+      showField();
+    },
+    onExit: showField,
+  });
 }
 
 function escapeHtml(s: string): string {

@@ -1,7 +1,11 @@
-// After the launch you fly the rocket yourself. First you steer it around the
-// sky; press "Outer space" to blast up into space, where you can fly to the
-// Sun, the Moon and the planets and land on them. Press W (or the W button)
-// to go back to the field and design another rocket.
+// After the launch you fly the rocket yourself. From Earth you first steer it
+// around the sky; press "Outer space" to blast up into space, where you can fly
+// to the Sun, the Moon and the planets and land on them. Each one you land on
+// has a treasure chest that unlocks a building area there, so you can design
+// and launch your next rocket from that planet. Near the Sun you pick
+// "Dramatic" (crash all the way to the farthest planet) or "Land safely".
+// W (or the W button) asks "Do you really want to fly?" and takes you back to
+// the planet you built the rocket on.
 
 import { sfx } from './audio';
 import { rocketSvg, type Design } from './rocket';
@@ -30,7 +34,27 @@ const PLANETS: Planet[] = [
   { name: 'Neptune', x: -3400, y: -2200, r: 88, color: '#3d64e0', dark: '#2a3d9a', say: 'Neptune is very cold and very windy.' },
 ];
 
-const START = { x: 1300, y: 300 - 70 - 60 };
+/** Coins in each planet's treasure chest. */
+export const CHEST_COINS = 3;
+
+export const PLANET_NAMES = PLANETS.map((p) => p.name);
+const SUN = PLANETS[0];
+const EARTH = PLANETS[3];
+/** The farthest planet from the Sun, where a dramatic crash ends up. */
+const FARTHEST = PLANETS.reduce((a, b) => (Math.hypot(b.x, b.y) > Math.hypot(a.x, a.y) ? b : a));
+
+/** "the Sun" -> "The Sun", for the start of a sentence or a label. */
+export const nice = (name: string) => name.replace(/^the /, 'The ');
+
+export interface FlightOpts {
+  /** The planet the rocket was built and launched on. */
+  base: string;
+  /** Planets whose treasure chest has been opened. */
+  unlocked: ReadonlySet<string>;
+  onUnlock(name: string): void;
+  onBuildHere(name: string): void;
+  onExit(): void;
+}
 
 function svgImage(svg: string): HTMLImageElement {
   const img = new Image();
@@ -38,28 +62,47 @@ function svgImage(svg: string): HTMLImageElement {
   return img;
 }
 
-export function startFlight(root: HTMLElement, design: Design, onExit: () => void): () => void {
+export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts): () => void {
+  const basePlanet = PLANETS.find((p) => p.name === opts.base) ?? EARTH;
   root.innerHTML = `
     <canvas class="fly" id="fly"></canvas>
     <div class="fly-top"><div class="visited" id="visited"></div></div>
     <p class="bubble fly-say" id="flySay">Steer your rocket! Drag on the screen (or use the arrow keys).</p>
+    <div class="fly-choices">
+      <button class="go chest-btn" id="chest" hidden>🎁 Open the chest <kbd>E</kbd></button>
+      <button class="go build-btn" id="build" hidden>🏗️ Build rockets here</button>
+      <button class="go dramatic-btn" id="dramatic" hidden>😱 Dramatic!</button>
+      <button class="go safe-btn" id="safe" hidden>🛬 Land safely</button>
+    </div>
     <div class="fly-btns">
-      <button class="wbtn" id="wbtn"><b>W</b> Go back</button>
+      <button class="wbtn" id="wbtn"><b>W</b> Go home</button>
       <button class="go space-btn" id="spaceBtn">🌌 Outer space</button>
       <button class="go space-btn" id="takeoff" hidden>🚀 Take off</button>
-    </div>`;
+    </div>
+    <div class="ask" id="ask" hidden><div class="ask-card">
+      <p>Do you really want to fly back to <b>${nice(basePlanet.name)}</b>?</p>
+      <div class="row"><button class="go no" id="askNo">No</button><button class="go" id="askYes">Yes, fly!</button></div>
+    </div></div>`;
   const canvas = root.querySelector<HTMLCanvasElement>('#fly')!;
   const g = canvas.getContext('2d')!;
   const say = root.querySelector<HTMLElement>('#flySay')!;
   const visitedEl = root.querySelector<HTMLElement>('#visited')!;
   const spaceBtn = root.querySelector<HTMLButtonElement>('#spaceBtn')!;
   const takeoffBtn = root.querySelector<HTMLButtonElement>('#takeoff')!;
+  const btn = (id: string) => root.querySelector<HTMLButtonElement>(`#${id}`)!;
+  const chestBtn = btn('chest');
+  const buildBtn = btn('build');
+  const dramaticBtn = btn('dramatic');
+  const safeBtn = btn('safe');
+  const ask = root.querySelector<HTMLElement>('#ask')!;
 
   const look: Design = { ...design };
   const still = svgImage(rocketSvg(look, { engineIn: true, batteries: 2 }));
   const fire = svgImage(rocketSvg(look, { engineIn: true, batteries: 2, flame: true }));
 
-  let mode: 'sky' | 'warp' | 'space' = 'sky';
+  let mode: 'sky' | 'warp' | 'space' | 'crash' = 'sky';
+  let crashT = 0;
+  let nearSun = false;
   let warpT = 0;
   // Rocket position and speed in world units (sky: y goes up as negative).
   let x = 0;
@@ -103,7 +146,16 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
   const onKey = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
     if (e.type === 'keydown' && k === 'w') {
-      exit();
+      askHome();
+      return;
+    }
+    if (e.type === 'keydown' && k === 'e' && ask.hidden) {
+      if (!chestBtn.hidden) chestBtn.click();
+      return;
+    }
+    if (e.type === 'keydown' && !ask.hidden) {
+      if (k === 'escape' || k === 'n') ask.hidden = true;
+      if (k === 'enter' || k === 'y') exit();
       return;
     }
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -152,19 +204,75 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
     ignore = p;
     landed = null;
     takeoffBtn.hidden = true;
+    chestBtn.hidden = true;
+    buildBtn.hidden = true;
     say.textContent = 'Where next? Follow the arrow to a new planet!';
   }
   spaceBtn.addEventListener('click', goSpace);
   takeoffBtn.addEventListener('click', takeOff);
+
+  function askHome(): void {
+    sfx.tap();
+    ask.hidden = false;
+  }
+  btn('askNo').addEventListener('click', () => {
+    sfx.tap();
+    ask.hidden = true;
+  });
+  btn('askYes').addEventListener('click', () => exit());
+
+  chestBtn.addEventListener('click', () => {
+    if (!landed) return;
+    sfx.coin();
+    sfx.ready();
+    opts.onUnlock(landed.name);
+    chestBtn.hidden = true;
+    say.textContent = `🎁 Treasure! +${CHEST_COINS} R, and a building area on ${landed.name}. Now you can build rockets here!`;
+    showBuild();
+  });
+  buildBtn.addEventListener('click', () => {
+    if (!landed || gone) return;
+    sfx.tap();
+    const name = landed.name;
+    stop();
+    opts.onBuildHere(name);
+  });
+  function showBuild(): void {
+    buildBtn.hidden = !landed || !opts.unlocked.has(landed.name) || landed.name === opts.base;
+  }
+
+  function sunChoice(show: boolean): void {
+    if (show === nearSun) return;
+    nearSun = show;
+    dramaticBtn.hidden = safeBtn.hidden = !show;
+    if (show) {
+      sfx.beep();
+      say.textContent = 'You’re close to the Sun! Dramatic, or land safely?';
+    }
+  }
+  dramaticBtn.addEventListener('click', () => {
+    if (mode !== 'space' || landed) return;
+    sunChoice(false);
+    mode = 'crash';
+    crashT = 0;
+    sfx.boom();
+    say.textContent = 'DRAMATIC! 💥';
+    root.classList.add('shake');
+  });
+  safeBtn.addEventListener('click', () => {
+    if (mode !== 'space' || landed) return;
+    sunChoice(false);
+    land(SUN);
+  });
 
   let gone = false;
   function exit(): void {
     if (gone) return;
     sfx.tap();
     stop();
-    onExit();
+    opts.onExit();
   }
-  root.querySelector<HTMLButtonElement>('#wbtn')!.addEventListener('click', exit);
+  btn('wbtn').addEventListener('click', askHome);
 
   function land(p: Planet): void {
     landed = p;
@@ -177,10 +285,12 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
     visited.add(p.name);
     if (isNew) sfx.ready();
     else sfx.plug();
-    const nice = p.name.replace(/^the /, 'The ');
     say.textContent = `You landed on ${p.name}! ${p.say}`;
-    if (visited.size === PLANETS.length) say.textContent = `${nice}! You landed on every planet! 🏆`;
+    if (visited.size === PLANETS.length) say.textContent = `${nice(p.name)}! You landed on every planet! 🏆`;
+    if (!opts.unlocked.has(p.name)) say.textContent += ' There’s a treasure chest here!';
     takeoffBtn.hidden = false;
+    chestBtn.hidden = opts.unlocked.has(p.name);
+    showBuild();
     drawVisited();
   }
 
@@ -227,8 +337,10 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
     if (mode === 'sky' || mode === 'space') {
       if (!landed) {
         const max = mode === 'sky' ? 7 : 9;
-        const tx = inp.on ? inp.x * max : vx * 0.995;
-        const ty = inp.on ? inp.y * max : vy * 0.995;
+        // Near the Sun the rocket slows down and waits for you to pick a button.
+        const drift = nearSun ? 0.85 : 0.995;
+        const tx = inp.on ? inp.x * max : vx * drift;
+        const ty = inp.on ? inp.y * max : vy * drift;
         vx += (tx - vx) * 0.06 * dt;
         vy += (ty - vy) * 0.06 * dt;
         x += vx * dt;
@@ -260,21 +372,54 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
       angle += (0 - angle) * 0.1;
       if (warpT >= 1) {
         mode = 'space';
-        x = START.x;
-        y = START.y;
+        x = EARTH.x;
+        y = EARTH.y - EARTH.r - 60;
         vx = 0;
         vy = -3;
         angle = 0;
         visited.clear();
-        ignore = PLANETS[3];
+        ignore = EARTH;
         say.textContent = 'You’re in outer space! Fly to a planet and land on it.';
         drawVisited();
       }
       drawSky(W, H);
+    } else if (mode === 'crash') {
+      crashT += dt / 60;
+      angle += 0.5 * dt;
+      x += vx * dt;
+      y += vy * dt;
+      if (crashT >= 1.6) {
+        root.classList.remove('shake');
+        mode = 'space';
+        const a = Math.atan2(FARTHEST.y, FARTHEST.x);
+        x = FARTHEST.x + Math.cos(a) * FARTHEST.r;
+        y = FARTHEST.y + Math.sin(a) * FARTHEST.r;
+        land(FARTHEST);
+        sfx.boom();
+        say.textContent = `CRASH! 💥 You crashed all the way to ${FARTHEST.name}, the farthest planet from the Sun!` +
+          (opts.unlocked.has(FARTHEST.name) ? '' : ' There’s a treasure chest here!');
+      }
+      drawSpace(W, H);
+      const k = Math.min(1, crashT / 1.6);
+      g.fillStyle = `rgba(255,${Math.round(160 - k * 100)},40,${(Math.sin(crashT * 20) * 0.5 + 0.5) * 0.5 * (1 - k * 0.5)})`;
+      g.fillRect(0, 0, W, H);
     } else {
       // Landing: touch a planet.
       if (!landed) {
+        const ds = Math.hypot(x - SUN.x, y - SUN.y);
+        if (ignore === SUN && ds > SUN.r + 300) ignore = null;
+        if (ds < SUN.r + 220 && ignore !== SUN) sunChoice(true);
+        else if (ds > SUN.r + 300) sunChoice(false);
+        if (ds < SUN.r + 40) {
+          // Too close: the Sun pushes you back until you pick a button.
+          const a = Math.atan2(y - SUN.y, x - SUN.x);
+          x = SUN.x + Math.cos(a) * (SUN.r + 40);
+          y = SUN.y + Math.sin(a) * (SUN.r + 40);
+          vx = Math.cos(a) * 2;
+          vy = Math.sin(a) * 2;
+        }
         for (const p of PLANETS) {
+          if (p === SUN) continue;
           const d = Math.hypot(x - p.x, y - p.y);
           if (p === ignore) {
             if (d > p.r + 120) ignore = null;
@@ -477,8 +622,22 @@ export function startFlight(root: HTMLElement, design: Design, onExit: () => voi
     window.removeEventListener('pointercancel', onUp);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('keyup', onKey);
+    root.classList.remove('shake');
   }
 
+  if (basePlanet !== EARTH) {
+    // Launched from another planet: no sky, straight into space.
+    mode = 'space';
+    spaceBtn.hidden = true;
+    const a = basePlanet === SUN ? -Math.PI / 2 : Math.atan2(basePlanet.y, basePlanet.x);
+    x = basePlanet.x + Math.cos(a) * (basePlanet.r + 70);
+    y = basePlanet.y + Math.sin(a) * (basePlanet.r + 70);
+    vx = Math.cos(a) * 4;
+    vy = Math.sin(a) * 4;
+    angle = a + Math.PI / 2;
+    ignore = basePlanet;
+    say.textContent = `You blasted off from ${basePlanet.name}! Fly to a planet and land on it.`;
+  }
   drawVisited();
   raf = requestAnimationFrame(frame);
   return stop;
