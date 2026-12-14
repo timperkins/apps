@@ -16,6 +16,19 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Rules (R + U)**: hold R and U together in any game to see its goal, rules and controls (`src/games/rules.ts`, one entry per game; shown by `src/hub/rules.ts`). R + U again, Esc or ✕ closes it. O&D runs in a frame from another site, so it has its own R + U (its phone's Rules tab).
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Ship Wars
+
+From Tim's handwritten page. Code in `src/games/ship-wars/`: the block world, ships, physics, items, rounds and bots in `sim.ts` (no DOM, so `Host` runs headless), three.js drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'ship-wars'`, PeerJS prefix `trom-ship-wars-`), sounds in `audio.ts`, screens and controls in `index.ts`.
+
+- **Auto-join** (Tim's rule on the same page: "when you choose a game, if it's multiplayer you will auto join a host; if there's no host you will host and bots will fill in"): opening Ship Wars joins the first online Ship Wars game with room, and hosts one when there isn't any (or it can't connect). The ☰ menu can still host your own, look for another game or join by code; 📱 Invite shows a QR code (`games.trom.dev/?ships=CODE#ship-wars`). If the host leaves, friends look for another game the same way. Party tickets work too (`PARTY_WIRED`).
+- **The platform** floats in the middle of the sea with three pads: **2, 4 or 6 ships**. Stepping on one starts a **30 second countdown** (the host can press Start now). During it everyone picks a ship color; empty spots get **bots** (crews of 4, 3 or 2). Fewer ships means bigger ships.
+- **Ships** are blocks (hull in the ship's color, deck, fence-style railings, a cabin, two masts with sails and flags). Break **60%** of a ship's blocks and it sinks; the last ship afloat wins. A round is at most 10 minutes (then the least broken ship wins); with bots alone a round takes about 6 minutes. The meters on the right count down from 100% to sinking.
+- **Items**, keys 1-9 and 0: 🏏 bat and 🛶 tiny boat (everyone), then the shop in the order on Tim's page: ✈️ plane (fast flying, crash into a sailor for 95 damage), 🔫 gun, 🎯 sniper, 🔨 hammer, 🌟 golden hammer, 🗡️ sword (no ship damage, 40 to sailors and bots), 💣 bombs (3 a buy) and 🚀 bazooka. Bought items equip by themselves and last until the round ends.
+- **Money**: $3 a broken block, $30 a knockout, $60 when an enemy ship sinks, $250 for the winning crew. It stays for the whole session.
+- **Moving**: walk, jump, swim; walk into a ship from the water (or hold Space against a wall) to climb. Falling into a hold through a hole: swim under the hole and jump.
+- Controls: click to aim with the mouse (pointer lock), WASD or arrows, Space, click or F to use, B shop, V first person. Phones: stick on the left, drag on the right to look, 💥 to use.
+- Profiles get "Blocks broken", "Sailors knocked out", "Rounds won", "Rounds played" and "Most blocks in a round".
+
 ## Being Santa
 
 From Tim's handwritten page. Code in `src/games/being-santa/`: numbers in `data.ts`, the house layout (bedroom and kitchen on top, the chimney's living room and the tree room below, built from a seed), walking, sight lines and paths in `house.ts`, the rules and the bot kids in `sim.ts` (no DOM), drawing in `render.ts`, links in `net.ts`, screens in `index.ts`.

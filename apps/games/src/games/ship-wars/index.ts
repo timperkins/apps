@@ -1,0 +1,696 @@
+// Ship Wars, from Tim's handwritten page: start on a platform, step on a pad for a 2, 4 or 6 ship match, a 30
+// second countdown, then join a ship (color) of your choice. Everyone has a tiny boat to get to other ships and a
+// bat to break them. Break 60% of an enemy ship to sink it; the last ship afloat wins. Earn money by breaking
+// things (bonus for winning) and buy a plane, gun, sniper, hammer, golden hammer, sword, bombs and a bazooka.
+// Keys 1-9 and 0 pick items; bought items equip by themselves.
+//
+// Tim's rule on the same page: opening a multiplayer game joins a host by itself, and with no host you host and
+// bots fill in. So the game looks for an online Ship Wars first, and hosts one when there isn't any.
+import './style.css';
+import QRCode from 'qrcode';
+import type { GameModule } from '../types';
+import { playerName, recordBest, recordStat } from '../../hub/account';
+import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
+import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import {
+  BOAT, BOMB_SLOT, CREW, Host, ITEMS, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT_Y, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
+  newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
+} from './sim';
+import { View, blockColor, type Shown } from './render';
+import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
+import { sound } from './audio';
+
+const GAME_ID = 'ship-wars';
+const NAME_KEY = 'ship-wars-name';
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const game: GameModule = {
+  mount(root, { onExit }) {
+    document.title = 'Ship Wars';
+    if (!hasWebGL2()) return showNo3D(root, 'Ship Wars', onExit);
+    root.innerHTML = `<div class="sw">
+      <canvas class="sw-canvas"></canvas>
+      <div class="sw-hud" hidden>
+        <div class="sw-top">
+          <div class="sw-status"></div>
+          <div class="sw-btns"><button data-a="shop">🛒 Shop</button><button data-a="invite">📱 Invite</button><button data-a="menu">☰</button></div>
+        </div>
+        <div class="sw-ships"></div>
+        <div class="sw-toasts"></div>
+        <div class="sw-banner" hidden></div>
+        <div class="sw-cross">+</div>
+        <div class="sw-ko" hidden></div>
+        <div class="sw-pick" hidden></div>
+        <div class="sw-me"><div class="sw-money"></div><div class="sw-hp"><i></i><span></span></div></div>
+        <div class="sw-bar"></div>
+        <div class="sw-touch"><div class="sw-stick"><i></i></div><button class="sw-tjump" data-a="jump">⤒</button><button class="sw-tuse" data-a="use">💥</button></div>
+        <div class="sw-hint"></div>
+      </div>
+      <div class="sw-pop sw-shop" hidden></div>
+      <div class="sw-pop sw-invite" hidden></div>
+      <div class="sw-pop sw-menu" hidden></div>
+      <div class="sw-screen"></div>
+    </div>`;
+    const el = root.querySelector<HTMLDivElement>('.sw')!;
+    const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+    const canvas = $<HTMLCanvasElement>('.sw-canvas');
+    const hud = $('.sw-hud'), screen = $('.sw-screen'), statusEl = $('.sw-status'), shipsEl = $('.sw-ships');
+    const toastsEl = $('.sw-toasts'), bannerEl = $('.sw-banner'), koEl = $('.sw-ko'), pickEl = $('.sw-pick');
+    const moneyEl = $('.sw-money'), hpEl = $('.sw-hp'), barEl = $('.sw-bar'), hintEl = $('.sw-hint');
+    const shopEl = $('.sw-shop'), inviteEl = $('.sw-invite'), menuEl = $('.sw-menu');
+    const touchMode = matchMedia('(pointer: coarse)').matches;
+    el.classList.toggle('touch', touchMode);
+
+    const view = new View(canvas);
+    let alive = true;
+
+    // ---------- session ----------
+    let host: Host | null = null;
+    let hostLink: HostLink | null = null;
+    let friend: FriendLink | null = null;
+    let stopListing: (() => void) | null = null;
+    let hostTimer = 0, snapTimer = 0;
+    const keyToId = new Map<number, number>();
+    const idToSend = new Map<number, (m: ToFriend, fast?: boolean) => void>();
+    let code = '';
+    let myId = -1;
+    let world = new World();
+
+    // ---------- what this screen knows ----------
+    const roster = new Map<number, { name: string; bot: boolean; team: number }>();
+    let others: number[] = [];
+    let projs: number[] = [];
+    let phase: Phase = 'lobby', mode = 2, endAt = 0, winner = -1, shipStats: number[][] = [], picks: number[] = [];
+    let money = 0, owned = 0, bombs = 0, lastMeSlot = 0;
+    let myHp = 100, myDead = false, deadUntil = 0;
+    let clockOffset: number | null = null;
+    const now = () => performance.now() / 1000;
+    const hostTime = () => (host ? host.now() : now() + (clockOffset ?? 0));
+
+    // my sailor, moved right here on this screen
+    let body: Body = newBody(0, PLAT_Y, 3);
+    let yaw = Math.PI, pitch = -0.2, slot = 0, swing = 0, cdUntil = 0;
+    let firstPerson = false;
+    const myTeam = () => roster.get(myId)?.team ?? -1;
+    const has = (i: number) => i < 2 || !!(owned & (1 << i));
+    const moveMode = () => (slot === PLANE_SLOT && has(PLANE_SLOT) ? PLANE : slot === 1 ? BOAT : WALK);
+
+    function send(m: ToHost, fast = false) {
+      if (host) host.handle(myId, m);
+      else if (friend) (fast ? friend.sendFast(m) : friend.send(m));
+    }
+
+    let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || `Sailor ${Math.floor(Math.random() * 900 + 100)}`;
+
+    // ---------- messages from the host ----------
+    function apply(m: ToFriend) {
+      switch (m.t) {
+        case 'welcome': myId = m.id; break;
+        case 'full': break;
+        case 'world':
+          if (!host) {
+            if (m.mode) world.build(m.mode as 2 | 4 | 6); else world.clearShips();
+            for (let i = 0; i < m.mods.length; i += 2) world.setHp(m.mods[i], m.mods[i + 1]);
+          }
+          break;
+        case 'b':
+          for (let i = 0; i < m.m.length; i += 4) {
+            const k = m.m[i], hp = m.m[i + 1], t = m.m[i + 2], s = m.m[i + 3];
+            if (!host) world.setHp(k, hp);
+            if (hp === 0 && t >= 0) {
+              const x = k % 1024 - 512, y = Math.floor(k / 1048576) - 16, z = Math.floor(k / 1024) % 1024 - 512;
+              view.debris(x, y, z, blockColor(t, s));
+              if (Math.hypot(x - body.x, y - body.y, z - body.z) < 20) sound('crack');
+            }
+          }
+          break;
+        case 'state': {
+          const was = phase;
+          phase = m.phase; mode = m.mode; endAt = m.endAt; winner = m.winner; shipStats = m.ships; picks = m.picks;
+          if (was !== phase) onPhase(was);
+          drawShips();
+          drawPick();
+          break;
+        }
+        case 'roster':
+          roster.clear();
+          for (const [id, name, bot, team] of m.ps) roster.set(id, { name, bot: !!bot, team });
+          drawPick();
+          drawShips();
+          break;
+        case 's': {
+          const off = m.time - now();
+          clockOffset = clockOffset === null ? off : Math.max(clockOffset - 0.02, Math.min(off, clockOffset + 0.5) * 0.1 + clockOffset * 0.9);
+          others = m.ps;
+          projs = m.pr;
+          for (let i = 0; i < m.ps.length; i += SNAP_FIELDS) {
+            if (m.ps[i] !== myId) continue;
+            myHp = m.ps[i + 6];
+            const dead = !!m.ps[i + 10];
+            if (dead && !myDead) { deadUntil = now() + 5; sound('ko'); }
+            myDead = dead;
+          }
+          break;
+        }
+        case 'me':
+          if (m.money > money && phase === 'round') sound('coin');
+          money = m.money; owned = m.owned; bombs = m.bombs;
+          if (m.slot !== lastMeSlot) { slot = m.slot; lastMeSlot = m.slot; }
+          if (!has(slot)) slot = 0;
+          drawBar();
+          drawShop();
+          break;
+        case 'tp':
+          body = newBody(m.x, m.y, m.z);
+          if (slot === PLANE_SLOT) slot = 0;
+          break;
+        case 'kb':
+          body.kx += m.x; body.kz += m.z; body.vy = Math.max(body.vy, m.y);
+          sound('bonk');
+          break;
+        case 'fx':
+          if (m.k === 'boom') { view.boom(m.x, m.y, m.z, m.r ?? 3); sound('boom'); }
+          else if (m.k === 'hit') view.ring(m.x, m.y, m.z, 0xff5050);
+          else if (m.k === 'ko') view.ring(m.x, m.y, m.z, 0xffffff);
+          else if (m.k === 'shot' && m.a) { view.shot([m.x, m.y, m.z], m.a); sound('shot'); }
+          break;
+        case 'msg': toast(m.text); break;
+        case 'over':
+          banner(m.win ? '🏆 Your ship wins!' : 'Your ship lost!', `You broke ${m.broke} blocks, knocked out ${m.kos} and earned $${m.earned}`);
+          sound(m.win ? 'win' : 'lose');
+          if (m.broke) recordStat(GAME_ID, 'Blocks broken', m.broke);
+          if (m.kos) recordStat(GAME_ID, 'Sailors knocked out', m.kos);
+          if (m.win) recordStat(GAME_ID, 'Rounds won');
+          recordStat(GAME_ID, 'Rounds played');
+          recordBest(GAME_ID, 'Most blocks in a round', m.broke);
+          partyRoundOver(GAME_ID);
+          break;
+      }
+    }
+
+    function onPhase(was: Phase) {
+      if (phase === 'count') { sound('bell'); }
+      if (phase === 'round') { banner('⚓ Go!', 'Break 60% of the other ships to sink them'); sound('bell'); slot = 0; }
+      if (phase === 'lobby' && was !== 'lobby') { bannerEl.hidden = true; slot = 0; }
+      if (phase !== 'count' && phase !== 'lobby') pickEl.hidden = true;
+    }
+
+    // ---------- host side ----------
+    function flush() {
+      if (!host) return;
+      const out = host.out;
+      host.out = [];
+      for (const { to, m } of out) {
+        if (to === -1 || to === myId) apply(m);
+        if (to === -1) { for (const [id, s] of idToSend) if (id >= 0) s(m); }
+        else if (to !== myId) idToSend.get(to)?.(m);
+      }
+    }
+
+    async function startHosting() {
+      leaveSession();
+      host = new Host();
+      world = host.world;
+      myId = host.join(savedName);
+      flush();
+      let last = now();
+      hostTimer = window.setInterval(() => {
+        const t = now();
+        host!.tick(Math.min(0.1, t - last));
+        last = t;
+        flush();
+      }, 50);
+      snapTimer = window.setInterval(() => {
+        if (!host) return;
+        const s = host.snapshot();
+        apply(s);
+        for (const [id, f] of idToSend) if (id >= 0) f(s, true);
+      }, 66);
+      showGame();
+      try {
+        const link = await hostRoom();
+        if (host === null || !alive) { link.close(); return; }
+        hostLink = link;
+        code = link.code;
+        link.onJoin((k, sendFn) => {
+          // wait for their hello before they get an id
+          keyToId.set(k, -1);
+          idToSend.set(-1000 - k, sendFn);
+        });
+        link.onMessage((k, m) => {
+          if (!host) return;
+          let id = keyToId.get(k) ?? -1;
+          if (id < 0 && m.t === 'hi') {
+            if (host.humans() >= MAX_PLAYERS) { idToSend.get(-1000 - k)?.({ t: 'full' }); return; }
+            const s = idToSend.get(-1000 - k)!;
+            idToSend.delete(-1000 - k);
+            id = host.join(m.name);
+            keyToId.set(k, id);
+            idToSend.set(id, s);
+            flush();
+            return;
+          }
+          if (id >= 0) host.handle(id, m);
+        });
+        link.onLeave((k) => {
+          const id = keyToId.get(k);
+          keyToId.delete(k);
+          idToSend.delete(-1000 - k);
+          if (id !== undefined && id >= 0) { idToSend.delete(id); host?.leave(id); flush(); }
+        });
+        stopListing = listMe(code, savedName, () => host?.humans() ?? 1);
+        partyHosted(GAME_ID, code);
+        drawStatus();
+      } catch (err) {
+        console.warn('Ship Wars: could not open the game to friends', err);
+        toast('Playing with bots (friends can’t join right now)');
+      }
+    }
+
+    // ---------- friend side ----------
+    async function startJoining(raw: string) {
+      const c = cleanCode(raw);
+      const link = await joinGame(c);
+      if (!alive) { link.close(); return; }
+      leaveSession();
+      friend = link;
+      code = c;
+      world = new World();
+      link.onMessage((m) => apply(m));
+      link.onClose(() => {
+        if (friend !== link) return;
+        friend = null;
+        toast('The host left. Finding another game…');
+        void autoStart();
+      });
+      link.send({ t: 'hi', name: savedName });
+      showGame();
+      setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; void autoStart(true); } }, 1500);
+    }
+
+    function leaveSession() {
+      clearInterval(hostTimer); clearInterval(snapTimer);
+      stopListing?.(); stopListing = null;
+      hostLink?.close(); hostLink = null;
+      friend?.close(); friend = null;
+      host = null;
+      keyToId.clear(); idToSend.clear(); roster.clear();
+      others = []; projs = []; code = ''; myId = -1; clockOffset = null;
+      money = 0; owned = 0; bombs = 0; slot = 0; lastMeSlot = 0; phase = 'lobby'; shipStats = [];
+    }
+
+    /** Tim's rule: join a host by itself; with no host, host and let bots fill in. */
+    async function autoStart(skipJoin = false) {
+      hud.hidden = true;
+      screen.hidden = false;
+      screen.innerHTML = `<div class="sw-card sw-finding"><h1>⚓ Ship Wars</h1><p class="sw-spin">Looking for a game to join…</p>
+        <button class="sw-ghost" data-a="host-now">Host my own game</button><button class="sw-ghost" data-a="exit">← Games</button></div>`;
+      let cancelled = false;
+      screen.querySelector<HTMLElement>('[data-a="host-now"]')!.onclick = () => { cancelled = true; void startHosting(); };
+      screen.querySelector<HTMLElement>('[data-a="exit"]')!.onclick = () => onExit();
+      if (!skipJoin) {
+        try {
+          const games = (await Promise.race([listOnline(), new Promise<never>((_, r) => setTimeout(() => r(new Error('slow')), 6000))]))
+            .filter((g) => g.players < MAX_PLAYERS && g.code !== code);
+          for (const g of games.slice(0, 2)) {
+            if (cancelled || !alive) return;
+            screen.querySelector('.sw-spin')!.textContent = `Joining ${g.name}’s game…`;
+            try { await startJoining(g.code); return; } catch { /* try the next one, then host */ }
+          }
+        } catch (err) { console.warn('Ship Wars: could not look for games', err); }
+      }
+      if (cancelled || !alive) return;
+      await startHosting();
+    }
+
+    // ---------- screens ----------
+    function showGame() {
+      screen.hidden = true;
+      screen.innerHTML = '';
+      hud.hidden = false;
+      drawBar();
+      drawStatus();
+      hintEl.textContent = touchMode ? 'Left: move · drag right: look' : 'Click to aim · WASD move · Space jump · click/F use · 1-9,0 items · B shop · V view';
+      setTimeout(() => { hintEl.textContent = ''; }, 12000);
+    }
+
+    let toastN = 0;
+    function toast(text: string) {
+      const t = document.createElement('div');
+      t.className = 'sw-toast';
+      t.textContent = text;
+      toastsEl.appendChild(t);
+      while (toastsEl.children.length > 4) toastsEl.firstElementChild!.remove();
+      const n = ++toastN;
+      setTimeout(() => t.classList.add('out'), 3500);
+      setTimeout(() => t.remove(), 4000 + n * 0);
+    }
+    let bannerTimer = 0;
+    function banner(big: string, small = '') {
+      bannerEl.hidden = false;
+      bannerEl.innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ''}`;
+      bannerEl.classList.remove('pop'); void bannerEl.offsetWidth; bannerEl.classList.add('pop');
+      clearTimeout(bannerTimer);
+      bannerTimer = window.setTimeout(() => { bannerEl.hidden = true; }, 4500);
+    }
+
+    function drawStatus() {
+      const left = Math.max(0, endAt - hostTime());
+      let s = '';
+      if (phase === 'lobby') s = '🏝️ Step on a pad: 2, 4 or 6 ships';
+      else if (phase === 'count') s = `⏳ ${mode} ships in <b>${Math.ceil(left)}</b>`;
+      else if (phase === 'round') s = `⚔️ ${fmt(left)}`;
+      else s = winner >= 0 ? `🏆 ${SHIP_COLORS[winner].name} wins!` : 'Round over';
+      const tag = code ? ` <span class="sw-code">${host ? 'Hosting' : 'Code'} ${esc(code)}</span>` : host ? ' <span class="sw-code">Offline</span>' : '';
+      const html = s + tag;
+      if (statusEl.innerHTML !== html) statusEl.innerHTML = html;
+    }
+
+    function drawShips() {
+      if (phase !== 'round' && phase !== 'over') { shipsEl.innerHTML = ''; return; }
+      const mine = myTeam();
+      shipsEl.innerHTML = shipStats.map(([broken, total, sunk], i) => {
+        const pct = Math.min(100, Math.round((broken / total / SINK_AT) * 100));
+        const c = SHIP_COLORS[i];
+        return `<div class="sw-ship ${sunk ? 'sunk' : ''} ${i === mine ? 'mine' : ''}"><b style="color:${c.css}">${i === mine ? '⭐ ' : ''}${c.name}</b>
+          <div class="sw-meter"><i style="width:${pct}%;background:${c.css}"></i></div><span>${sunk ? '☠️ sunk' : `${100 - pct}% left`}</span></div>`;
+      }).join('');
+    }
+
+    function drawPick() {
+      const show = phase === 'count';
+      pickEl.hidden = !show;
+      if (!show) return;
+      const wants = new Map<number, string[]>();
+      for (let i = 0; i < picks.length; i += 2) {
+        const who = roster.get(picks[i])?.name ?? '?';
+        const w = picks[i + 1];
+        if (!wants.has(w)) wants.set(w, []);
+        wants.get(w)!.push(who);
+      }
+      const mineWant = (() => { for (let i = 0; i < picks.length; i += 2) if (picks[i] === myId) return picks[i + 1]; return -1; })();
+      pickEl.innerHTML = `<b>Pick your ship</b><div class="sw-picks">${SHIP_COLORS.slice(0, mode).map((c, i) => `<button data-pick="${i}" class="${mineWant === i ? 'on' : ''}" style="--c:${c.css}">${c.name}<small>${esc((wants.get(i) ?? []).join(', ')) || `${CREW[mode as 2 | 4 | 6]} sailors`}</small></button>`).join('')}</div>
+        ${host ? '<button class="sw-go" data-a="start">Start now</button>' : ''}`;
+    }
+
+    function drawBar() {
+      barEl.innerHTML = ITEMS.map((it, i) => {
+        const ok = has(i);
+        const extra = i === BOMB_SLOT && bombs ? `<em>${bombs}</em>` : '';
+        return `<button data-slot="${i}" class="${i === slot ? 'on' : ''} ${ok ? '' : 'locked'}" title="${esc(it.name)}"><span>${it.icon}</span><small>${SLOT_KEYS[i]}</small>${extra}</button>`;
+      }).join('');
+      moneyEl.textContent = `💰 $${money}`;
+    }
+
+    let shopFocus = -1;
+    function drawShop() {
+      if (shopEl.hidden) return;
+      shopEl.innerHTML = `<div class="sw-card sw-shopcard"><h2>🛒 Shop <span class="sw-cash">💰 $${money}</span></h2>
+        <p class="sw-small">Break blocks for $3, knock out sailors for $30, sink a ship for $60, win for $250. Items last until the round ends.</p>
+        <div class="sw-items">${ITEMS.map((it, i) => {
+          if (!it.price) return '';
+          const own = has(i) && it.kind !== 'bomb';
+          return `<button data-buy="${i}" class="${own ? 'own' : ''} ${i === shopFocus ? 'focus' : ''}" ${!own && money < it.price ? 'disabled' : ''}>
+            <span class="sw-ic">${it.icon}</span><b>${esc(it.name)} <kbd>${SLOT_KEYS[i]}</kbd></b><small>${esc(it.about)}</small><i>${own ? 'Owned' : `$${it.price}`}</i></button>`;
+        }).join('')}</div><button class="sw-go" data-a="close-shop">Done</button></div>`;
+    }
+    function openShop(focus = -1) {
+      shopFocus = focus;
+      shopEl.hidden = false;
+      document.exitPointerLock?.();
+      drawShop();
+    }
+
+    async function showInvite() {
+      if (!code) { toast(friend ? 'Ask the host to invite your friends' : 'Friends can’t join right now'); return; }
+      const url = `${location.origin}/?ships=${code}#ship-wars`;
+      inviteEl.hidden = false;
+      document.exitPointerLock?.();
+      inviteEl.innerHTML = `<div class="sw-card"><h2>Join my ship battle!</h2><img class="sw-qr" alt="QR code"><p>Or open Ship Wars and it joins by itself. Code: <b class="sw-code">${esc(code)}</b></p><button class="sw-go" data-a="close-invite">Done</button></div>`;
+      try { inviteEl.querySelector<HTMLImageElement>('.sw-qr')!.src = await QRCode.toDataURL(url, { margin: 1, width: 240 }); }
+      catch { inviteEl.querySelector('.sw-qr')?.remove(); }
+    }
+
+    function showMenu() {
+      menuEl.hidden = false;
+      document.exitPointerLock?.();
+      menuEl.innerHTML = `<div class="sw-card"><h2>⚓ Ship Wars</h2>
+        <label class="sw-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
+        <button class="sw-go" data-a="close-menu">Keep playing</button>
+        <button class="sw-ghost" data-a="invite">📱 Invite friends</button>
+        ${friend ? '<button class="sw-ghost" data-a="host-own">Host my own game</button>' : '<button class="sw-ghost" data-a="find">Look for another game</button>'}
+        <div class="sw-join"><input class="sw-codein" maxlength="12" placeholder="CODE"><button data-a="join-code">Join</button></div>
+        <button class="sw-ghost" data-a="exit">← Quit to games</button></div>`;
+      const input = menuEl.querySelector<HTMLInputElement>('.sw-name input')!;
+      input.onchange = () => { savedName = input.value.trim().slice(0, 14) || savedName; localStorage.setItem(NAME_KEY, savedName); };
+    }
+
+    // ---------- clicks ----------
+    el.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const b = t.closest<HTMLElement>('[data-a],[data-slot],[data-buy],[data-pick]');
+      if (!b) return;
+      if (b.dataset.slot !== undefined) { pickSlot(Number(b.dataset.slot)); return; }
+      if (b.dataset.buy !== undefined) { send({ t: 'buy', i: Number(b.dataset.buy) }); sound('coin'); return; }
+      if (b.dataset.pick !== undefined) { send({ t: 'pick', ship: Number(b.dataset.pick) }); return; }
+      const a = b.dataset.a;
+      if (a === 'shop') openShop();
+      else if (a === 'close-shop') shopEl.hidden = true;
+      else if (a === 'invite') { menuEl.hidden = true; void showInvite(); }
+      else if (a === 'close-invite') inviteEl.hidden = true;
+      else if (a === 'menu') showMenu();
+      else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
+      else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
+      else if (a === 'join-code') {
+        const c = menuEl.querySelector<HTMLInputElement>('.sw-codein')!.value;
+        menuEl.hidden = true;
+        startJoining(c).catch((err) => toast(err instanceof Error ? err.message : 'Could not join that game'));
+      } else if (a === 'start') send({ t: 'start' });
+      else if (a === 'exit') onExit();
+    });
+
+    function pickSlot(i: number) {
+      if (!has(i)) {
+        if (ITEMS[i].price) openShop(i);
+        return;
+      }
+      if (i === PLANE_SLOT && slot !== PLANE_SLOT) body.y += 1;
+      slot = i;
+      drawBar();
+    }
+
+    // ---------- keys, mouse and touch ----------
+    const keys = new Set<string>();
+    let useHeld = false;
+    const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      const k = e.key.toLowerCase();
+      if (e.type === 'keyup') { keys.delete(k); if (k === 'f') useHeld = false; return; }
+      if (hud.hidden) return;
+      if (k === 'escape') {
+        if (!shopEl.hidden) shopEl.hidden = true;
+        else if (!inviteEl.hidden) inviteEl.hidden = true;
+        else if (!menuEl.hidden) menuEl.hidden = true;
+        else showMenu();
+        return;
+      }
+      keys.add(k);
+      const si = SLOT_KEYS.indexOf(k);
+      if (si >= 0) pickSlot(si);
+      else if (k === 'b') { if (shopEl.hidden) openShop(); else shopEl.hidden = true; }
+      else if (k === 'f') useHeld = true;
+      else if (k === 'v') { firstPerson = !firstPerson; view.firstPerson = firstPerson; }
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    };
+    addEventListener('keydown', onKey);
+    addEventListener('keyup', onKey);
+    const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden;
+    canvas.addEventListener('mousedown', (e) => {
+      if (touchMode || popOpen()) return;
+      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
+      if (e.button === 0) useHeld = true;
+    });
+    const onUp = () => { if (!touchMode) useHeld = false; };
+    addEventListener('mouseup', onUp);
+    const onMouse = (e: MouseEvent) => {
+      if (document.pointerLockElement !== canvas) return;
+      yaw -= e.movementX * 0.0028;
+      pitch = Math.max(-1.3, Math.min(1.1, pitch - e.movementY * 0.0028));
+    };
+    addEventListener('mousemove', onMouse);
+    canvas.addEventListener('wheel', (e) => {
+      const d = Math.sign(e.deltaY);
+      let i = slot;
+      for (let n = 0; n < ITEMS.length; n++) { i = (i + d + ITEMS.length) % ITEMS.length; if (has(i)) break; }
+      pickSlot(i);
+    }, { passive: true });
+
+    // touch: a stick on the left, drag anywhere else to look
+    const stickEl = $('.sw-stick'), knob = stickEl.querySelector('i')!;
+    let stickId = -1, stickX = 0, stickY = 0, sx0 = 0, sy0 = 0, lookId = -1, lx0 = 0, ly0 = 0, touchJump = false;
+    canvas.addEventListener('touchstart', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.clientX < innerWidth * 0.4 && stickId < 0) { stickId = t.identifier; sx0 = t.clientX; sy0 = t.clientY; stickEl.style.left = `${sx0 - 50}px`; stickEl.style.top = `${sy0 - 50}px`; stickEl.classList.add('on'); }
+        else if (lookId < 0) { lookId = t.identifier; lx0 = t.clientX; ly0 = t.clientY; }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === stickId) {
+          const dx = t.clientX - sx0, dy = t.clientY - sy0, l = Math.hypot(dx, dy), m = Math.min(1, l / 45);
+          stickX = l ? (dx / l) * m : 0; stickY = l ? (dy / l) * m : 0;
+          knob.style.transform = `translate(${stickX * 35}px, ${stickY * 35}px)`;
+        } else if (t.identifier === lookId) {
+          yaw -= (t.clientX - lx0) * 0.006;
+          pitch = Math.max(-1.3, Math.min(1.1, pitch - (t.clientY - ly0) * 0.006));
+          lx0 = t.clientX; ly0 = t.clientY;
+        }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    const endTouch = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === stickId) { stickId = -1; stickX = stickY = 0; knob.style.transform = ''; stickEl.classList.remove('on'); }
+        if (t.identifier === lookId) lookId = -1;
+      }
+    };
+    canvas.addEventListener('touchend', endTouch);
+    canvas.addEventListener('touchcancel', endTouch);
+    const tUse = $('.sw-tuse'), tJump = $('.sw-tjump');
+    tUse.addEventListener('touchstart', (e) => { useHeld = true; e.preventDefault(); }, { passive: false });
+    tUse.addEventListener('touchend', () => { useHeld = false; });
+    tJump.addEventListener('touchstart', (e) => { touchJump = true; e.preventDefault(); }, { passive: false });
+    tJump.addEventListener('touchend', () => { touchJump = false; });
+
+    // ---------- using items ----------
+    function useItem() {
+      const t = now();
+      if (t < cdUntil || myDead || phase === 'over') return;
+      const it = ITEMS[slot];
+      if (!it || it.kind === 'boat' || it.kind === 'plane' || !has(slot)) return;
+      if (it.kind === 'bomb' && bombs <= 0) return;
+      cdUntil = t + it.cd;
+      swing++;
+      let dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+      if (it.kind !== 'melee') {
+        // aim where the middle of the screen points
+        const { o, d } = view.aimRay();
+        const hit = rayBlock(world, o.x, o.y, o.z, d.x, d.y, d.z, 150);
+        let dist = hit ? hit.d : 150;
+        for (let i = 0; i < others.length; i += SNAP_FIELDS) {
+          if (others[i] === myId) continue;
+          const px = others[i + 1] / 100 - o.x, py = others[i + 2] / 100 + 0.9 - o.y, pz = others[i + 3] / 100 - o.z;
+          const along = px * d.x + py * d.y + pz * d.z;
+          if (along > 0 && along < dist && Math.hypot(px - d.x * along, py - d.y * along, pz - d.z * along) < 0.7) dist = along;
+        }
+        const tx = o.x + d.x * dist - body.x, ty = o.y + d.y * dist - (body.y + 1.35), tz = o.z + d.z * dist - body.z;
+        const l = Math.hypot(tx, ty, tz) || 1;
+        dx = tx / l; dy = ty / l; dz = tz / l;
+        if (it.kind === 'bomb') dy = Math.max(dy, -0.2);
+      }
+      sound(it.kind === 'melee' ? 'swing' : it.kind === 'rocket' ? 'rocket' : it.kind === 'bomb' ? 'throw' : 'shot');
+      send({ t: 'use', s: slot, x: body.x, y: body.y, z: body.z, dx, dy, dz });
+    }
+
+    // ---------- the loop ----------
+    let lastFrame = now(), lastSend = 0, raf = 0;
+    const onResize = () => view.resize();
+    addEventListener('resize', onResize);
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      const t = now();
+      const dt = Math.min(0.05, t - lastFrame);
+      lastFrame = t;
+      if (!hud.hidden && myId >= 0) {
+        const blocked = popOpen();
+        let fwd = 0, side = 0;
+        if (!blocked && !myDead) {
+          if (keys.has('w') || keys.has('arrowup')) fwd += 1;
+          if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
+          if (keys.has('d')) side += 1;
+          if (keys.has('a')) side -= 1;
+          if (keys.has('arrowleft')) yaw += 2.6 * dt;
+          if (keys.has('arrowright')) yaw -= 2.6 * dt;
+          if (stickId >= 0) { fwd = -stickY; side = stickX; }
+        }
+        const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+        let mx = fx * fwd + rx * side, mz = fz * fwd + rz * side;
+        const ml = Math.hypot(mx, mz);
+        if (ml > 1) { mx /= ml; mz /= ml; }
+        const jump = !blocked && !myDead && (keys.has(' ') || touchJump);
+        const mm = moveMode();
+        if (!myDead) step(world, body, mx, mz, jump, mm, dt, [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]);
+        if (useHeld && !blocked) useItem();
+        if (t - lastSend > 0.066) {
+          lastSend = t;
+          send({ t: 'p', x: body.x, y: body.y, z: body.z, yaw, pitch, m: mm, s: slot }, true);
+        }
+        // everyone to draw
+        const list: Shown[] = [];
+        for (let i = 0; i < others.length; i += SNAP_FIELDS) {
+          const id = others[i];
+          const r = roster.get(id);
+          if (id === myId) continue;
+          list.push({
+            id, name: r?.name ?? '…', team: r?.team ?? -1, me: false,
+            x: others[i + 1] / 100, y: others[i + 2] / 100, z: others[i + 3] / 100, yaw: others[i + 4] / 100, pitch: others[i + 5] / 100,
+            hp: others[i + 6], slot: others[i + 7], mode: others[i + 8], swing: others[i + 9], dead: !!others[i + 10],
+          });
+        }
+        list.push({ id: myId, name: savedName, team: myTeam(), me: true, x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, slot, mode: mm, swing, dead: myDead });
+        view.setPlayers(list, dt);
+        view.setProjectiles(projs);
+        view.syncWorld(world);
+        view.setPads(mode, phase === 'count', phase === 'lobby');
+        view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: mm === PLANE ? 7 : 4.5 });
+        // the HUD
+        drawStatus();
+        hpEl.querySelector('i')!.style.width = `${myHp}%`;
+        hpEl.querySelector('span')!.textContent = `❤️ ${myHp}`;
+        koEl.hidden = !myDead;
+        if (myDead) koEl.textContent = `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
+        const onBar = barEl.querySelector('.on');
+        if (!onBar || Number((onBar as HTMLElement).dataset.slot) !== slot) drawBar();
+      } else {
+        view.syncWorld(world);
+        view.frame(dt, { x: Math.sin(t * 0.1) * 30, y: 8, z: Math.cos(t * 0.1) * 30, yaw: t * 0.1 + Math.PI, pitch: -0.15, dist: 0 });
+      }
+    }
+    raf = requestAnimationFrame(frame);
+
+    // ---------- start: Party, a link, or Tim's auto-join rule ----------
+    const urlCode = new URLSearchParams(location.search).get('ships');
+    if (urlCode) {
+      const u = new URL(location.href);
+      u.searchParams.delete('ships');
+      history.replaceState(history.state, '', u.toString());
+    }
+    const ticket = partyTicket(GAME_ID);
+    if (ticket?.mode === 'host') void startHosting();
+    else if (ticket?.mode === 'join' || urlCode) {
+      const c = ticket?.mode === 'join' ? ticket.code : urlCode!;
+      startJoining(c).catch(() => { toast('Couldn’t join that game'); void autoStart(); });
+      screen.innerHTML = '<div class="sw-card sw-finding"><h1>⚓ Ship Wars</h1><p class="sw-spin">Joining…</p></div>';
+    } else void autoStart();
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      leaveSession();
+      removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKey);
+      removeEventListener('mouseup', onUp);
+      removeEventListener('mousemove', onMouse);
+      removeEventListener('resize', onResize);
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      view.dispose();
+      root.innerHTML = '';
+    };
+  },
+};
+
+export default game;

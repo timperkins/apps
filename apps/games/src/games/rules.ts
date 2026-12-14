@@ -11,6 +11,20 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'ship-wars': {
+    goal: 'Sink the other ships! Break **60%** of a ship and it sinks. The last ship afloat wins.',
+    rules: [
+      'You start on the **platform**. Step on a pad for a **2, 4 or 6 ship** match: a **30 second countdown** starts. Fewer ships means bigger ships.',
+      'During the countdown, **pick your ship** (its color). Empty spots get **bots**.',
+      'Everyone has a 🏏 **bat** (breaks blocks, bonks sailors) and a 🛶 **tiny boat**: hold it (2) in the water to zoom to other ships. Walk into a ship from the water, or hold Space against a wall, to **climb**.',
+      'The meters on the right show how close each ship is to sinking. A round lasts up to **10 minutes**; then the least broken ship wins.',
+      'Earn 💰 money: **$3** a broken block, **$30** a knockout, **$60** when a ship sinks, **$250** for winning. Money stays between rounds; items last one round.',
+      '🛒 **Shop**: ✈️ plane (fast travel, crash into a sailor for **95** damage), 🔫 gun, 🎯 sniper, 🔨 hammer, 🌟 golden hammer, 🗡️ sword (doesn\'t break ships, big damage to sailors and bots), 💣 bombs and 🚀 bazooka. Bought items equip by themselves.',
+      'Knocked out? You\'re back on your ship in 5 seconds.',
+      'Opening Ship Wars **joins a game by itself**. If nobody is hosting, you host and bots fill in. Friends join with 📱 Invite.',
+    ],
+    keys: ['Click the game to aim with the mouse', 'WASD or arrow keys move, Space jump / climb', 'Click or F: use your item (hold to keep swinging)', '1-9 and 0 pick items, mouse wheel too', 'B shop, V first or third person', 'Phones: drag on the left to move, drag on the right to look, 💥 use'],
+  },
   'being-santa': {
     goal: 'Be Santa: deliver presents and coal to as many houses as you can, eat the cookies, and never get caught.',
     rules: [
