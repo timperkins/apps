@@ -33,6 +33,13 @@ const GAMES: Game[] = [
     blurb: 'Head out into the snowy woods, chop wood, and sell it to the camp.',
     color: '#4a8fd6',
   },
+  {
+    id: 'rocket-designer',
+    name: 'Rocket Designer',
+    emoji: '🚀',
+    blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
+    color: '#8a4fd8',
+  },
 ];
 
 function gameUrl(id: string): string {

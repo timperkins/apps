@@ -1,0 +1,485 @@
+// After the launch you fly the rocket yourself. First you steer it around the
+// sky; press "Outer space" to blast up into space, where you can fly to the
+// Sun, the Moon and the planets and land on them. Press W (or the W button)
+// to go back to the field and design another rocket.
+
+import { sfx } from './audio';
+import { rocketSvg, type Design } from './rocket';
+
+interface Planet {
+  name: string;
+  x: number;
+  y: number;
+  r: number;
+  color: string;
+  dark: string;
+  ring?: boolean;
+  say: string;
+}
+
+const PLANETS: Planet[] = [
+  { name: 'the Sun', x: 0, y: 0, r: 260, color: '#ffd23f', dark: '#ff7b1c', say: 'Sooo hot! 🔥 Don’t stay too long!' },
+  { name: 'Mercury', x: 620, y: -260, r: 40, color: '#b9b2a8', dark: '#7d756b', say: 'Mercury is the closest planet to the Sun.' },
+  { name: 'Venus', x: -560, y: 760, r: 62, color: '#f2c879', dark: '#c48a3a', say: 'Venus is cloudy and super hot.' },
+  { name: 'Earth', x: 1300, y: 300, r: 70, color: '#3f8cff', dark: '#2a9a4a', say: 'Home sweet home! 🌍' },
+  { name: 'the Moon', x: 1500, y: 40, r: 28, color: '#e3e3e3', dark: '#a8a8a8', say: 'Boing! You can jump really high on the Moon.' },
+  { name: 'Mars', x: -1300, y: -900, r: 50, color: '#e0643a', dark: '#9c3a1d', say: 'Mars is red and dusty.' },
+  { name: 'Jupiter', x: 2300, y: -1500, r: 150, color: '#e2b98a', dark: '#b07a4a', say: 'Jupiter is the biggest planet of all!' },
+  { name: 'Saturn', x: -2600, y: 1500, r: 120, color: '#f0d9a0', dark: '#c8a860', ring: true, say: 'Look at those rings!' },
+  { name: 'Uranus', x: 3200, y: 1700, r: 90, color: '#9ee6ee', dark: '#5fb6c4', say: 'Uranus is icy and spins on its side.' },
+  { name: 'Neptune', x: -3400, y: -2200, r: 88, color: '#3d64e0', dark: '#2a3d9a', say: 'Neptune is very cold and very windy.' },
+];
+
+const START = { x: 1300, y: 300 - 70 - 60 };
+
+function svgImage(svg: string): HTMLImageElement {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return img;
+}
+
+export function startFlight(root: HTMLElement, design: Design, onExit: () => void): () => void {
+  root.innerHTML = `
+    <canvas class="fly" id="fly"></canvas>
+    <div class="fly-top"><div class="visited" id="visited"></div></div>
+    <p class="bubble fly-say" id="flySay">Steer your rocket! Drag on the screen (or use the arrow keys).</p>
+    <div class="fly-btns">
+      <button class="wbtn" id="wbtn"><b>W</b> Go back</button>
+      <button class="go space-btn" id="spaceBtn">🌌 Outer space</button>
+      <button class="go space-btn" id="takeoff" hidden>🚀 Take off</button>
+    </div>`;
+  const canvas = root.querySelector<HTMLCanvasElement>('#fly')!;
+  const g = canvas.getContext('2d')!;
+  const say = root.querySelector<HTMLElement>('#flySay')!;
+  const visitedEl = root.querySelector<HTMLElement>('#visited')!;
+  const spaceBtn = root.querySelector<HTMLButtonElement>('#spaceBtn')!;
+  const takeoffBtn = root.querySelector<HTMLButtonElement>('#takeoff')!;
+
+  const look: Design = { ...design };
+  const still = svgImage(rocketSvg(look, { engineIn: true, batteries: 2 }));
+  const fire = svgImage(rocketSvg(look, { engineIn: true, batteries: 2, flame: true }));
+
+  let mode: 'sky' | 'warp' | 'space' = 'sky';
+  let warpT = 0;
+  // Rocket position and speed in world units (sky: y goes up as negative).
+  let x = 0;
+  let y = -300;
+  let vx = 0;
+  let vy = -6;
+  let angle = 0; // 0 = nose up
+  let landed: Planet | null = null;
+  let ignore: Planet | null = null;
+  const visited = new Set<string>();
+  let flame = 0;
+
+  // Controls: drag like a joystick, or arrow keys.
+  const stick = { x: 0, y: -1, on: false };
+  let dragFrom: { x: number; y: number } | null = null;
+  const keys = new Set<string>();
+
+  const onDown = (e: PointerEvent) => {
+    dragFrom = { x: e.clientX, y: e.clientY };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!dragFrom) return;
+    const dx = e.clientX - dragFrom.x;
+    const dy = e.clientY - dragFrom.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 8) return;
+    const k = Math.min(1, len / 70);
+    stick.x = (dx / len) * k;
+    stick.y = (dy / len) * k;
+    stick.on = true;
+  };
+  const onUp = () => {
+    dragFrom = null;
+    stick.on = false;
+  };
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+
+  const onKey = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (e.type === 'keydown' && k === 'w') {
+      exit();
+      return;
+    }
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      e.preventDefault();
+      if (e.type === 'keydown') keys.add(k);
+      else keys.delete(k);
+    }
+    if (e.type === 'keydown' && (k === ' ' || k === 'enter')) {
+      if (mode === 'sky') goSpace();
+      else if (landed) takeOff();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
+
+  function input(): { x: number; y: number; on: boolean } {
+    let kx = 0;
+    let ky = 0;
+    if (keys.has('arrowleft')) kx -= 1;
+    if (keys.has('arrowright')) kx += 1;
+    if (keys.has('arrowup')) ky -= 1;
+    if (keys.has('arrowdown')) ky += 1;
+    if (kx || ky) {
+      const l = Math.hypot(kx, ky);
+      return { x: kx / l, y: ky / l, on: true };
+    }
+    return stick;
+  }
+
+  function goSpace(): void {
+    if (mode !== 'sky') return;
+    sfx.boom();
+    mode = 'warp';
+    warpT = 0;
+    spaceBtn.hidden = true;
+    say.textContent = 'To outer space!';
+  }
+
+  function takeOff(): void {
+    if (!landed) return;
+    sfx.plug();
+    const p = landed;
+    const a = Math.atan2(y - p.y, x - p.x);
+    vx = Math.cos(a) * 5;
+    vy = Math.sin(a) * 5;
+    ignore = p;
+    landed = null;
+    takeoffBtn.hidden = true;
+    say.textContent = 'Where next? Follow the arrow to a new planet!';
+  }
+  spaceBtn.addEventListener('click', goSpace);
+  takeoffBtn.addEventListener('click', takeOff);
+
+  let gone = false;
+  function exit(): void {
+    if (gone) return;
+    sfx.tap();
+    stop();
+    onExit();
+  }
+  root.querySelector<HTMLButtonElement>('#wbtn')!.addEventListener('click', exit);
+
+  function land(p: Planet): void {
+    landed = p;
+    const a = Math.atan2(y - p.y, x - p.x);
+    x = p.x + Math.cos(a) * (p.r + 34);
+    y = p.y + Math.sin(a) * (p.r + 34);
+    vx = vy = 0;
+    angle = a + Math.PI / 2;
+    const isNew = !visited.has(p.name);
+    visited.add(p.name);
+    if (isNew) sfx.ready();
+    else sfx.plug();
+    const nice = p.name.replace(/^the /, 'The ');
+    say.textContent = `You landed on ${p.name}! ${p.say}`;
+    if (visited.size === PLANETS.length) say.textContent = `${nice}! You landed on every planet! 🏆`;
+    takeoffBtn.hidden = false;
+    drawVisited();
+  }
+
+  function drawVisited(): void {
+    visitedEl.innerHTML =
+      mode === 'sky'
+        ? ''
+        : `<span>${visited.size}/${PLANETS.length}</span>` +
+          PLANETS.map(
+            (p) =>
+              `<i class="${visited.has(p.name) ? 'on' : ''}" style="--c:${p.color}" title="${p.name}"></i>`,
+          ).join('');
+  }
+
+  // Stars for space, made once.
+  const stars = Array.from({ length: 220 }, () => ({
+    x: Math.random() * 4000 - 2000,
+    y: Math.random() * 4000 - 2000,
+    z: 0.2 + Math.random() * 0.8,
+  }));
+  const clouds = Array.from({ length: 40 }, () => ({
+    x: Math.random() * 3000 - 1500,
+    y: -200 - Math.random() * 6000,
+    s: 0.6 + Math.random() * 0.9,
+  }));
+
+  let raf = 0;
+  let last = performance.now();
+
+  function frame(now: number): void {
+    const dt = Math.min(2.5, (now - last) / 16.67);
+    last = now;
+    const dpr = devicePixelRatio || 1;
+    const W = innerWidth;
+    const H = innerHeight;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const inp = input();
+    const thrust = inp.on && !landed;
+    if (mode === 'sky' || mode === 'space') {
+      if (!landed) {
+        const max = mode === 'sky' ? 7 : 9;
+        const tx = inp.on ? inp.x * max : vx * 0.995;
+        const ty = inp.on ? inp.y * max : vy * 0.995;
+        vx += (tx - vx) * 0.06 * dt;
+        vy += (ty - vy) * 0.06 * dt;
+        x += vx * dt;
+        y += vy * dt;
+        if (Math.hypot(vx, vy) > 0.4) {
+          const want = Math.atan2(vy, vx) + Math.PI / 2;
+          let d = want - angle;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          angle += d * Math.min(1, 0.15 * dt);
+        }
+      } else if (inp.on) {
+        // Pushing away from the planet takes off too.
+        const a = Math.atan2(y - landed.y, x - landed.x);
+        if (inp.x * Math.cos(a) + inp.y * Math.sin(a) > 0.5) takeOff();
+      }
+    }
+    flame += ((thrust || mode === 'warp' ? 1 : 0.35) - flame) * 0.2;
+
+    if (mode === 'sky') {
+      if (y > -120) {
+        y = -120;
+        vy = Math.min(vy, 0);
+      }
+      drawSky(W, H);
+    } else if (mode === 'warp') {
+      warpT += dt / 90;
+      y -= 30 * dt;
+      angle += (0 - angle) * 0.1;
+      if (warpT >= 1) {
+        mode = 'space';
+        x = START.x;
+        y = START.y;
+        vx = 0;
+        vy = -3;
+        angle = 0;
+        visited.clear();
+        ignore = PLANETS[3];
+        say.textContent = 'You’re in outer space! Fly to a planet and land on it.';
+        drawVisited();
+      }
+      drawSky(W, H);
+    } else {
+      // Landing: touch a planet.
+      if (!landed) {
+        for (const p of PLANETS) {
+          const d = Math.hypot(x - p.x, y - p.y);
+          if (p === ignore) {
+            if (d > p.r + 120) ignore = null;
+            continue;
+          }
+          if (d < p.r + 40) {
+            land(p);
+            break;
+          }
+        }
+      }
+      drawSpace(W, H);
+    }
+
+    // The rocket, always in the middle of the screen.
+    const img = flame > 0.5 ? fire : still;
+    if (img.complete && img.naturalWidth) {
+      const h = Math.min(150, H * 0.2);
+      const w = (h * 128) / 300;
+      g.save();
+      g.translate(W / 2, H / 2);
+      g.rotate(angle);
+      g.drawImage(img, -w / 2, -h * 0.45, w, h);
+      g.restore();
+    }
+
+    if (mode === 'warp') {
+      g.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - Math.abs(warpT - 0.85) * 6)})`;
+      g.fillRect(0, 0, W, H);
+    }
+
+    raf = requestAnimationFrame(frame);
+  }
+
+  function drawSky(W: number, H: number): void {
+    const alt = Math.max(0, -y);
+    const k = Math.min(1, alt / 7000 + (mode === 'warp' ? warpT : 0));
+    const top = mix([93, 182, 255], [6, 10, 36], k);
+    const bot = mix([191, 230, 255], [35, 48, 107], k);
+    const grd = g.createLinearGradient(0, 0, 0, H);
+    grd.addColorStop(0, top);
+    grd.addColorStop(1, bot);
+    g.fillStyle = grd;
+    g.fillRect(0, 0, W, H);
+    const cx = W / 2 - x;
+    const cy = H / 2 - y;
+    // Ground.
+    if (cy < H + 200) {
+      g.fillStyle = '#4cb84a';
+      g.fillRect(0, cy, W, H);
+      g.fillStyle = '#3a9a39';
+      g.fillRect(0, cy, W, 6);
+      // The launch pad, far below.
+      g.strokeStyle = '#3a3f47';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(cx - 30, cy);
+      g.lineTo(cx, cy - 50);
+      g.lineTo(cx + 30, cy);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    for (const c of clouds) {
+      const sx = (((c.x + cx) % (W + 300)) + W + 300) % (W + 300) - 150;
+      const sy = c.y + cy;
+      if (sy < -60 || sy > H + 60) continue;
+      cloud(sx, sy, c.s);
+    }
+  }
+
+  function cloud(sx: number, sy: number, s: number): void {
+    g.beginPath();
+    g.ellipse(sx, sy, 60 * s, 20 * s, 0, 0, Math.PI * 2);
+    g.ellipse(sx - 15 * s, sy - 16 * s, 26 * s, 22 * s, 0, 0, Math.PI * 2);
+    g.ellipse(sx + 18 * s, sy - 10 * s, 22 * s, 18 * s, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  function drawSpace(W: number, H: number): void {
+    g.fillStyle = '#070b22';
+    g.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      const sx = ((((s.x - x * s.z * 0.3) % 2000) + 2000) % 2000) * (W / 2000) * 1.2;
+      const sy = ((((s.y - y * s.z * 0.3) % 2000) + 2000) % 2000) * (H / 2000) * 1.2;
+      g.fillStyle = `rgba(255,255,255,${0.4 + s.z * 0.6})`;
+      g.fillRect(sx, sy, 1.5 + s.z, 1.5 + s.z);
+    }
+    const cx = W / 2 - x;
+    const cy = H / 2 - y;
+    for (const p of PLANETS) {
+      const px = p.x + cx;
+      const py = p.y + cy;
+      if (px < -p.r * 2 || px > W + p.r * 2 || py < -p.r * 2 || py > H + p.r * 2) continue;
+      if (p.name === 'the Sun') {
+        const glow = g.createRadialGradient(px, py, p.r * 0.8, px, py, p.r * 1.6);
+        glow.addColorStop(0, 'rgba(255,180,40,0.6)');
+        glow.addColorStop(1, 'rgba(255,120,20,0)');
+        g.fillStyle = glow;
+        g.beginPath();
+        g.arc(px, py, p.r * 1.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (p.ring) {
+        g.strokeStyle = '#d9c38a';
+        g.lineWidth = 14;
+        g.beginPath();
+        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, Math.PI, Math.PI * 2);
+        g.stroke();
+      }
+      const body = g.createRadialGradient(px - p.r * 0.35, py - p.r * 0.35, p.r * 0.1, px, py, p.r);
+      body.addColorStop(0, p.color);
+      body.addColorStop(1, p.dark);
+      g.fillStyle = body;
+      g.beginPath();
+      g.arc(px, py, p.r, 0, Math.PI * 2);
+      g.fill();
+      if (p.name === 'Earth') {
+        g.fillStyle = '#3fa34d';
+        g.beginPath();
+        g.ellipse(px - p.r * 0.3, py - p.r * 0.1, p.r * 0.35, p.r * 0.5, 0.4, 0, Math.PI * 2);
+        g.ellipse(px + p.r * 0.4, py + p.r * 0.3, p.r * 0.25, p.r * 0.3, -0.3, 0, Math.PI * 2);
+        g.fill();
+      }
+      if (p.ring) {
+        g.strokeStyle = '#d9c38a';
+        g.lineWidth = 14;
+        g.beginPath();
+        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, 0, Math.PI);
+        g.stroke();
+      }
+      if (visited.has(p.name)) {
+        g.font = `${Math.max(20, p.r * 0.5)}px sans-serif`;
+        g.textAlign = 'center';
+        g.fillText('🚩', px, py - p.r + 4);
+      }
+      g.font = "20px 'Lilita One', system-ui, sans-serif";
+      g.textAlign = 'center';
+      g.lineWidth = 4;
+      g.strokeStyle = '#070b22';
+      const label = p.name.replace(/^the /, 'The ');
+      g.strokeText(label, px, py + p.r + 26);
+      g.fillStyle = '#fff';
+      g.fillText(label, px, py + p.r + 26);
+    }
+    // An arrow at the edge pointing to the nearest planet you haven't landed on.
+    let best: Planet | null = null;
+    let bd = Infinity;
+    for (const p of PLANETS) {
+      if (visited.has(p.name)) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    if (best && !landed) {
+      const px = best.x + cx;
+      const py = best.y + cy;
+      const onScreen = px > 0 && px < W && py > 0 && py < H;
+      if (!onScreen) {
+        const a = Math.atan2(py - H / 2, px - W / 2);
+        const rx = W / 2 - 50;
+        const ry = H / 2 - 110;
+        const t = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
+        const ax = W / 2 + Math.cos(a) * t;
+        const ay = H / 2 + Math.sin(a) * t;
+        g.save();
+        g.translate(ax, ay);
+        g.rotate(a);
+        g.fillStyle = '#ffcf33';
+        g.strokeStyle = '#1d2228';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(22, 0);
+        g.lineTo(-10, -16);
+        g.lineTo(-10, 16);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        g.font = "16px 'Lilita One', system-ui, sans-serif";
+        g.textAlign = 'center';
+        g.fillStyle = '#fff';
+        g.fillText(best.name.replace(/^the /, 'The '), ax - Math.cos(a) * 34, ay - Math.sin(a) * 34 + 6);
+      }
+    }
+  }
+
+  function mix(a: number[], b: number[], k: number): string {
+    return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
+  }
+
+  function stop(): void {
+    if (gone) return;
+    gone = true;
+    cancelAnimationFrame(raf);
+    canvas.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
+  }
+
+  drawVisited();
+  raf = requestAnimationFrame(frame);
+  return stop;
+}
