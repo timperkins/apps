@@ -821,8 +821,7 @@ body.corkboard {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  /* iOS 26 blurs about 44px below the status bar in the home-screen app; start the tabs below it. */
-  padding: calc(env(safe-area-inset-top) + 48px) 12px 0;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1003,5 +1002,19 @@ body.corkboard {
 
 /* Signed out there are no tabs, so the board starts under the status bar. */
 .board-panel:first-child {
-  padding-top: calc(env(safe-area-inset-top) + 44px);
+  padding-top: env(safe-area-inset-top);
+}
+
+/* A solid black bar behind the iPhone status bar in the home-screen app, so whatever scrolls under
+   it is hidden rather than blurred. */
+body.corkboard::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  z-index: 100;
+  background: #000;
+  pointer-events: none;
 }

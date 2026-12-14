@@ -66,8 +66,6 @@ function useNow(due: (now: number) => number | null): number {
 }
 
 let corkUrl = '';
-/** The wall behind the boards, which the tabs stick up from. */
-const WALL = '#2a211b';
 /** Each board is cork of a different brown: a tint laid over the same cork texture. */
 const SHADES = [
   'rgb(70 40 15 / 0.22)',
@@ -85,7 +83,7 @@ function useCorkPage() {
     if (!corkUrl) corkUrl = corkCanvas().color.toDataURL('image/jpeg', 0.85);
     document.body.style.setProperty('--cork', `url(${corkUrl})`);
     document.body.classList.add('corkboard');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', WALL);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
     return () => document.body.classList.remove('corkboard');
   }, []);
 }
