@@ -182,18 +182,21 @@ export function deleteSection(section: Section, items: Item[]): void {
   report(batch.commit());
 }
 
-export function addItem(section: Section, text: string, sectionItems: Item[]): void {
+/** Adds an item (at the bottom, unless an order is given) and returns its id. */
+export function addItem(section: Section, text: string, sectionItems: Item[], order?: number): string {
+  const ref = doc(col(section.scope, 'items'));
   report(
-    setDoc(doc(col(section.scope, 'items')), {
+    setDoc(ref, {
       sectionId: section.id,
       text,
-      order: orderForNew(sectionItems),
+      order: order ?? orderForNew(sectionItems),
       done: false,
       completedAt: null,
       createdAt: serverTimestamp(),
       createdBy: me(),
     }),
   );
+  return ref.id;
 }
 
 export type ItemState = 'open' | 'done' | 'skipped';
