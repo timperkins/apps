@@ -15,7 +15,7 @@ const sec = (id: string, title: string, order: number, boardId = DEFAULT_BOARD, 
   boardId,
   scope,
 });
-let sections: Section[] = [sec('s1', 'Basement', 1), sec('s2', '3d printing', 2), sec('s3', 'Upstairs', 3), sec('s4', 'Projects', 4, 'b2', 'private')];
+let sections: Section[] = [{ ...sec('s1', 'Basement', 1), createdBy: 'tim@example.com' }, sec('s2', '3d printing', 2), sec('s3', 'Upstairs', 3), sec('s4', 'Projects', 4, 'b2', 'private')];
 let items: Item[] = [
   ['s1', 'Order a tv mount'],
   ['s1', 'Wire the outlets'],
@@ -35,6 +35,7 @@ let items: Item[] = [
   skipped: false,
   scope: sectionId === 's4' ? 'private' : 'shared',
   completedAt: i === 1 ? Date.now() : null,
+  createdBy: i === 2 ? 'penny@example.com' : 'tim@example.com',
 }));
 items.push({ id: 'old', sectionId: 's1', text: 'Call Gabe', order: 99, done: true, skipped: false, scope: 'shared', completedAt: Date.now() - 3 * 86400000 });
 
@@ -58,6 +59,12 @@ export function useDemoBoard(): BoardData {
   };
 }
 
+const face = (bg: string, letter: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${bg}"/><text x="20" y="27" font-size="20" text-anchor="middle" fill="#fff" font-family="sans-serif">${letter}</text></svg>`)}`;
+export function useDemoProfiles(): Record<string, string> {
+  return { 'tim@example.com': face('#3a6ea5', 'T'), 'penny@example.com': face('#b5487a', 'P') };
+}
+
 export const demoApi = {
   addBoard(title: string, scope: Scope, list: Board[]) {
     const id = `b${n++}`;
@@ -67,6 +74,10 @@ export const demoApi = {
   },
   renameBoard(board: Board, title: string) {
     boards = boards.map((b) => (b.id === board.id ? { ...b, title } : b));
+    emit();
+  },
+  recolorBoard(board: Board, color: string) {
+    boards = boards.map((b) => (b.id === board.id ? { ...b, color } : b));
     emit();
   },
   deleteBoard(board: Board) {
@@ -91,7 +102,7 @@ export const demoApi = {
   },
   addItem(section: Section, text: string) {
     const max = items.filter((i) => i.sectionId === section.id).reduce((m, i) => Math.max(m, i.order), 0);
-    items = [...items, { id: `i${n++}`, sectionId: section.id, text, order: max + 1, done: false, skipped: false, scope: section.scope, completedAt: null }];
+    items = [...items, { id: `i${n++}`, sectionId: section.id, text, order: max + 1, done: false, skipped: false, scope: section.scope, completedAt: null, createdBy: 'tim@example.com' }];
     emit();
   },
   setItemState(item: Item, state: ItemState) {

@@ -9,6 +9,8 @@ export interface Board {
   title: string;
   order: number;
   scope: Scope;
+  /** The tab's colour, once someone has picked one. */
+  color?: string;
 }
 
 export interface Section {
@@ -18,6 +20,10 @@ export interface Section {
   order: number;
   boardId: string;
   scope: Scope;
+  /** The card's paper colour, once someone has picked one. */
+  paper?: string;
+  /** Email of whoever put the card up (cards made before this was recorded have none). */
+  createdBy?: string;
 }
 
 export interface Item {
@@ -31,6 +37,8 @@ export interface Item {
   scope: Scope;
   /** Milliseconds since epoch, or null while the item is open. */
   completedAt: number | null;
+  /** Email of whoever wrote the item. */
+  createdBy?: string;
 }
 
 /** When an item completed at `completedAt` moves off the board: the next local midnight. */

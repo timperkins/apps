@@ -53,7 +53,7 @@ export function useBoard(): BoardData {
           (snap) => {
             const list: Board[] = snap.docs.map((d) => {
               const data = d.data();
-              return { id: d.id, title: data.title ?? '', order: data.order ?? 0, scope };
+              return { id: d.id, title: data.title ?? '', order: data.order ?? 0, scope, color: data.color };
             });
             setParts((p) => ({ ...p, [`${scope}/boards`]: list }));
           },
@@ -71,6 +71,8 @@ export function useBoard(): BoardData {
                 order: data.order ?? 0,
                 boardId: data.boardId ?? DEFAULT_BOARD,
                 scope,
+                paper: data.paper,
+                createdBy: data.createdBy,
               };
             });
             setParts((p) => ({ ...p, [`${scope}/sections`]: list }));
@@ -93,6 +95,7 @@ export function useBoard(): BoardData {
                 skipped: !!data.done && !!data.skipped,
                 scope,
                 completedAt: data.done && completedAt ? completedAt.toMillis() : null,
+                createdBy: data.createdBy,
               };
             });
             setParts((p) => ({ ...p, [`${scope}/items`]: list }));
@@ -137,6 +140,11 @@ export function renameBoard(board: Board, title: string): void {
   report(setDoc(doc(col(board.scope, 'boards'), board.id), { title, order: board.order }, { merge: true }));
 }
 
+export function recolorBoard(board: Board, color: string): void {
+  // merge with the title and order, so the first board's document is made if it isn't yet.
+  report(setDoc(doc(col(board.scope, 'boards'), board.id), { title: board.title, order: board.order, color }, { merge: true }));
+}
+
 /** Takes a board down along with its cards and their items. */
 export function deleteBoard(board: Board, sections: Section[], items: Item[]): void {
   const batch = writeBatch(db);
@@ -156,11 +164,12 @@ export function addSection(title: string, color: string, sections: Section[], bo
       boardId: board.id,
       order: sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
       createdAt: serverTimestamp(),
+      createdBy: me(),
     }),
   );
 }
 
-export function updateSection(section: Section, patch: Partial<Pick<Section, 'title' | 'color'>>): void {
+export function updateSection(section: Section, patch: Partial<Pick<Section, 'title' | 'color' | 'paper'>>): void {
   report(updateDoc(doc(col(section.scope, 'sections'), section.id), patch));
 }
 
@@ -229,4 +238,21 @@ export function moveItem(board: Item[], from: number, to: number): void {
     next.forEach((item, i) => batch.update(ref(item), { order: i + 1 }));
   }
   report(batch.commit());
+}
+
+/** Each person's Google photo by email, and keeps the signed-in person's own up to date. */
+export function useProfiles(): Record<string, string> {
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (user?.email && user.photoURL) {
+      report(setDoc(doc(db, 'profiles', me()), { photo: user.photoURL, name: user.displayName ?? '' }, { merge: true }));
+    }
+    return onSnapshot(
+      collection(db, 'profiles'),
+      (snap) => setPhotos(Object.fromEntries(snap.docs.map((d) => [d.id, String(d.data().photo ?? '')]))),
+      (err) => console.error('Profiles failed', err),
+    );
+  }, []);
+  return photos;
 }
