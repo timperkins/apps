@@ -27,10 +27,13 @@ export const SHIP_COLORS = [
 ];
 
 // ---------- blocks ----------
-export const B = { hull: 1, deck: 2, rail: 3, cabin: 4, roof: 5, mast: 6, sail: 7, flag: 8, stone: 9, trim: 10, spawn: 11 } as const;
-export const BLOCK_TYPES = 12;
-export const BLOCK_HP = [0, 5, 3, 2, 3, 3, 6, 1, 1, 0, 5, 4];
-export const SOLID = [false, true, true, true, true, true, true, false, false, true, true, false];
+export const B = { hull: 1, deck: 2, rail: 3, cabin: 4, roof: 5, mast: 6, sail: 7, flag: 8, stone: 9, trim: 10, spawn: 11, floor: 12 } as const;
+export const BLOCK_TYPES = 13;
+/** 0 means it can't be broken (the platform, and the 2nd floor and stairs inside a ship). */
+export const BLOCK_HP = [0, 5, 3, 2, 3, 3, 6, 1, 1, 0, 5, 4, 0];
+export const SOLID = [false, true, true, true, true, true, true, false, false, true, true, false, true];
+/** Tim's third page: ships have floors. The top deck is blocks at this height (you stand at DECK_Y + 1); the 2nd floor is just above the sea. */
+export const DECK_Y = 3;
 /** Tim's second page: 12 spawn points on each ship, in 4 rows of 3, and you can break them. */
 export const SPAWNS = 12;
 /** Tim's second page: 3.5 seconds in the water (without your boat) and you drown. */
@@ -40,7 +43,7 @@ export const key = (x: number, y: number, z: number) => (y + 16) * 1048576 + (z 
 export const unkey = (k: number): [number, number, number] => [(k % 1024) - 512, Math.floor(k / 1048576) - 16, (Math.floor(k / 1024) % 1024) - 512];
 
 export interface Blk { t: number; hp: number; s: number }
-export interface Ship { c: number; alongX: boolean; total: number; broken: number; sunk: boolean; cx: number; cz: number; spawn: [number, number, number]; keys: number[] }
+export interface Ship { c: number; alongX: boolean; door: [number, number]; total: number; broken: number; sunk: boolean; cx: number; cz: number; spawn: [number, number, number]; keys: number[] }
 
 /** Platform size and the three pads on it (Tim's page: one for 2 ships, one for 6 ships, one for 4 ships). */
 export const PLAT = 7;
@@ -61,6 +64,7 @@ const DIMS: Record<Mode, { L: number; W: number; R: number }> = {
 /** One ship's blocks in its own coordinates: lx from stern (0) to bow, lz across. */
 function shipShape(mode: Mode): [number, number, number, number][] {
   const { L, W } = DIMS[mode];
+  const D = DECK_Y;
   const base = Math.floor(W / 2);
   const hw = (lx: number) => {
     if (lx < 0 || lx >= L) return -1;
@@ -71,12 +75,24 @@ function shipShape(mode: Mode): [number, number, number, number][] {
   };
   const inside = (lx: number, lz: number) => hw(lx) >= 0 && Math.abs(lz) <= hw(lx);
   const edge = (lx: number, lz: number) => inside(lx, lz) && (!inside(lx + 1, lz) || !inside(lx - 1, lz) || !inside(lx, lz + 1) || !inside(lx, lz - 1));
+  // Tim's drawing: a door at the waterline to come in with your boat, a 2nd floor inside, stairs up to the top deck
+  const door0 = Math.round(L * 0.4);
+  const isDoor = (lx: number, lz: number) => (lx === door0 || lx === door0 + 1) && lz === base;
+  const stair0 = Math.round(L * 0.55), stairZ = [-(base - 1), -(base - 2)];
+  const stairStep = (lx: number, lz: number) => (stairZ.includes(lz) && lx >= stair0 && lx <= stair0 + 2 ? lx - stair0 + 1 : 0);
   const out: [number, number, number, number][] = [];
   for (let lx = 0; lx < L; lx++) {
     for (let lz = -base; lz <= base; lz++) {
       if (!inside(lx, lz)) continue;
-      if (edge(lx, lz)) out.push([lx, -1, lz, B.hull], [lx, 0, lz, B.hull], [lx, 1, lz, B.trim], [lx, 2, lz, B.rail]);
-      else out.push([lx, 1, lz, B.deck]);
+      if (edge(lx, lz)) {
+        for (let y = -1; y < D; y++) if (!(isDoor(lx, lz) && (y === 0 || y === 1))) out.push([lx, y, lz, B.hull]);
+        out.push([lx, D, lz, B.trim], [lx, D + 1, lz, B.rail]);
+      } else {
+        out.push([lx, -1, lz, B.floor]);
+        const st = stairStep(lx, lz);
+        for (let y = 0; y < st; y++) out.push([lx, y, lz, B.floor]);
+        if (!st) out.push([lx, D, lz, B.deck]);
+      }
     }
   }
   // the cabin at the back, with a door toward the bow and little windows
@@ -84,29 +100,29 @@ function shipShape(mode: Mode): [number, number, number, number][] {
   for (let lx = c0; lx <= c1; lx++) {
     for (let lz = -cz; lz <= cz; lz++) {
       const wall = lx === c0 || lx === c1 || Math.abs(lz) === cz;
-      for (let y = 2; y <= 4; y++) {
+      for (let y = D + 1; y <= D + 3; y++) {
         if (!wall) continue;
-        if (lx === c1 && Math.abs(lz) <= 0 && y < 4) continue; // door
-        if (y === 3 && Math.abs(lz) === cz && lx % 3 === 1) continue; // windows
+        if (lx === c1 && Math.abs(lz) <= 0 && y < D + 3) continue; // door
+        if (y === D + 2 && Math.abs(lz) === cz && lx % 3 === 1) continue; // windows
         out.push([lx, y, lz, B.cabin]);
       }
-      out.push([lx, 5, lz, B.roof]);
+      out.push([lx, D + 4, lz, B.roof]);
     }
   }
-  // 12 spawn points, 4 rows of 3, on the deck between the cabin and the bow
+  // 12 spawn points, 4 rows of 3, on the top deck between the cabin and the bow
   const masts = [Math.round(L * 0.45), Math.round(L * 0.72)];
   let rows = 0;
   for (let lx = c1 + 2; rows < 4 && lx < L - 3; lx += 2) {
-    if (masts.includes(lx)) lx++;
-    for (const lz of [-2, 0, 2]) out.push([lx, 2, lz, B.spawn]);
+    while (masts.includes(lx) || (lx >= stair0 - 1 && lx <= stair0 + 3)) lx++;
+    for (const lz of [-1, 1, 3].map((z) => Math.min(z, base - 2))) out.push([lx, D + 1, lz, B.spawn]);
     rows++;
   }
   // two masts with sails and a flag on top
   for (const m of masts) {
-    for (let y = 2; y <= 11; y++) out.push([m, y, 0, B.mast]);
-    const s = Math.max(1, hw(m) - 1);
-    for (let y = 5; y <= 10; y++) for (let lz = -s; lz <= s; lz++) out.push([m + 1, y, lz, B.sail]);
-    out.push([m, 12, 0, B.flag], [m, 12, 1, B.flag], [m, 11, 1, B.flag]);
+    for (let y = D + 1; y <= D + 10; y++) out.push([m, y, 0, B.mast]);
+    const sw = Math.max(1, hw(m) - 1);
+    for (let y = D + 4; y <= D + 9; y++) for (let lz = -sw; lz <= sw; lz++) out.push([m + 1, y, lz, B.sail]);
+    out.push([m, D + 11, 0, B.flag], [m, D + 11, 1, B.flag], [m, D + 10, 1, B.flag]);
   }
   return out;
 }
@@ -159,8 +175,10 @@ export class World {
         this.blocks.set(k, { t, hp: BLOCK_HP[t], s: i });
         keys.push(k);
       }
-      const [sx, sz] = place(Math.round(L * 0.58), 2);
-      this.ships.push({ c: i, alongX, total: keys.length, broken: 0, sunk: false, cx, cz, spawn: [sx + 0.5, 2.01, sz + 0.5], keys });
+      const [sx, sz] = place(Math.round(L * 0.4), 0);
+      const [dx0, dz0] = place(Math.round(L * 0.4), Math.floor(DIMS[mode].W / 2) + 2);
+      const total = keys.filter((k) => BLOCK_HP[this.blocks.get(k)!.t] > 0).length;
+      this.ships.push({ c: i, alongX, door: [dx0 + 0.5, dz0 + 0.5], total, broken: 0, sunk: false, cx, cz, spawn: [sx + 0.5, DECK_Y + 1.01, sz + 0.5], keys });
       this.shipVersion.push(0);
     }
     this.version++;
@@ -202,7 +220,7 @@ function overlaps(w: World, x: number, y: number, z: number) {
  * your boat; walk into a wall while holding jump (or from the water) and you climb it. A plane flies along
  * (fx, fy, fz) and ignores gravity.
  */
-export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, mode: number, dt: number, fly?: [number, number, number]) {
+export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, mode: number, dt: number, fly?: [number, number, number], boatMul = 1) {
   b.kx *= Math.exp(-3 * dt);
   b.kz *= Math.exp(-3 * dt);
   if (mode === PLANE && fly) {
@@ -219,7 +237,7 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, m
     return;
   }
   b.water = b.y < -0.3;
-  const speed = b.water ? (mode === BOAT ? SPEED.boat : SPEED.swim) : SPEED.walk;
+  const speed = b.water ? (mode === BOAT ? SPEED.boat * boatMul : SPEED.swim) : SPEED.walk;
   const vx = mx * speed + b.kx, vz = mz * speed + b.kz;
   let blocked = false;
   const tryMove = (dx: number, dz: number) => {
@@ -240,9 +258,12 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, m
   if (blocked && (jump || b.water)) {
     b.vy = 5;
   } else if (b.water) {
-    if (jump && mode !== BOAT && b.y < -0.6) b.vy = 9.5;
-    else if (b.vy <= 0 || b.y < -0.2) b.vy += ((-0.9 - b.y) * 10 - b.vy * 3) * dt;
-    else b.vy -= GRAV * dt;
+    if (mode === BOAT) {
+      if (b.vy <= 0 || b.y < -0.2) b.vy += ((-0.9 - b.y) * 10 - b.vy * 3) * dt;
+      else b.vy -= GRAV * dt;
+    } else if (jump && b.y < -0.6) b.vy = Math.max(b.vy, 4); // kick up
+    else if (b.vy > 0) b.vy -= GRAV * dt;
+    else b.vy = Math.max(b.vy - 3 * dt, -1.1); // Tim's third page: without your boat you start sinking
   } else {
     b.vy -= GRAV * dt;
     if (jump && b.ground) b.vy = JUMP;
@@ -259,7 +280,7 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, m
     }
     b.vy = 0;
   }
-  if (b.y < -1.6) { b.y = -1.6; b.vy = Math.max(b.vy, 0); }
+  if (b.y < -4) { b.y = -4; b.vy = Math.max(b.vy, 0); }
   clampWorld(b);
 }
 
@@ -283,18 +304,30 @@ export function rayBlock(w: World, ox: number, oy: number, oz: number, dx: numbe
 // ---------- items ----------
 export interface Item { id: string; name: string; icon: string; price: number; kind: 'melee' | 'boat' | 'plane' | 'shoot' | 'bomb' | 'rocket'; cd: number; reach?: number; bd?: number; pd?: number; n?: number; kb?: number; range?: number; about: string }
 /** Slots 1-9 and 0. Slot 1 (bat) and 2 (boat) everyone has; the rest are in the shop, in the order on Tim's page. */
+// Tim's third page: everything but the sword is mostly for breaking ships, but still hurts a little.
 export const ITEMS: Item[] = [
-  { id: 'bat', name: 'Bat', icon: '🏏', price: 0, kind: 'melee', cd: 0.45, reach: 2.0, bd: 1, pd: 12, n: 1, kb: 7, about: 'Breaks blocks and bonks sailors.' },
-  { id: 'boat', name: 'Boat', icon: '🛶', price: 0, kind: 'boat', cd: 0, about: 'Your tiny boat: hold it in the water to zoom to other ships.' },
+  { id: 'bat', name: 'Bat', icon: '🏏', price: 0, kind: 'melee', cd: 0.45, reach: 2.0, bd: 2, pd: 8, n: 1, kb: 7, about: 'Breaks blocks, and bonks sailors a little.' },
+  { id: 'boat', name: 'Boat', icon: '🛶', price: 0, kind: 'boat', cd: 0, about: 'Your tiny boat. Put it in the water (2), then hold anything and you stay in it.' },
   { id: 'plane', name: 'Plane', icon: '✈️', price: 500, kind: 'plane', cd: 0, pd: 95, about: 'Fly fast anywhere. Crash into a sailor for 95 damage. You trade one of your other items for it.' },
-  { id: 'gun', name: 'Gun', icon: '🔫', price: 150, kind: 'shoot', cd: 0.22, pd: 14, bd: 1, range: 45, about: 'Fast shots: 14 damage, chips blocks.' },
-  { id: 'sniper', name: 'Sniper', icon: '🎯', price: 300, kind: 'shoot', cd: 1.4, pd: 65, bd: 2, range: 140, about: 'Slow but far: 65 damage.' },
-  { id: 'hammer', name: 'Hammer', icon: '🔨', price: 120, kind: 'melee', cd: 0.55, reach: 2.2, bd: 2, pd: 18, n: 2, kb: 8, about: 'Breaks blocks twice as fast, two at a time.' },
-  { id: 'golden', name: 'Golden Hammer', icon: '🌟', price: 450, kind: 'melee', cd: 0.6, reach: 2.6, bd: 3, pd: 28, n: 6, kb: 10, about: 'Smashes a big chunk of ship at once.' },
+  { id: 'gun', name: 'Gun', icon: '🔫', price: 150, kind: 'shoot', cd: 0.22, pd: 6, bd: 2, range: 45, about: 'Fast shots that chip ships. 6 damage to sailors.' },
+  { id: 'sniper', name: 'Sniper', icon: '🎯', price: 300, kind: 'shoot', cd: 1.4, pd: 25, bd: 5, range: 140, about: 'Breaks blocks from far away. 25 damage to sailors.' },
+  { id: 'hammer', name: 'Hammer', icon: '🔨', price: 120, kind: 'melee', cd: 0.55, reach: 2.2, bd: 3, pd: 10, n: 2, kb: 8, about: 'Breaks blocks twice as fast, two at a time.' },
+  { id: 'golden', name: 'Golden Hammer', icon: '🌟', price: 450, kind: 'melee', cd: 0.6, reach: 2.6, bd: 4, pd: 14, n: 6, kb: 10, about: 'Smashes a big chunk of ship at once.' },
   { id: 'sword', name: 'Sword', icon: '🗡️', price: 200, kind: 'melee', cd: 0.35, reach: 2.4, bd: 0, pd: 40, n: 0, kb: 6, about: 'Doesn\'t break ships, but 40 damage to sailors and bots.' },
-  { id: 'bomb', name: 'Bomb', icon: '💣', price: 150, kind: 'bomb', cd: 0.8, bd: 4, pd: 60, about: '3 bombs. Throw one, it blows up in 2 seconds.' },
-  { id: 'bazooka', name: 'Bazooka', icon: '🚀', price: 500, kind: 'rocket', cd: 1.8, bd: 3, pd: 50, about: 'Rockets that blow up ships from far away.' },
+  { id: 'bomb', name: 'Bomb', icon: '💣', price: 150, kind: 'bomb', cd: 0.8, bd: 5, pd: 30, about: '3 bombs. Throw one, it blows up a hole in 2 seconds.' },
+  { id: 'bazooka', name: 'Bazooka', icon: '🚀', price: 500, kind: 'rocket', cd: 1.8, bd: 4, pd: 25, about: 'Rockets that blow up ships from far away.' },
 ];
+/** Tim's third page: upgrade your items. Each one goes up to level 3. */
+export const MAX_LEVEL = 3;
+export const upgradeCost = (i: number, lv: number) => (ITEMS[i].price ? Math.max(60, Math.round(ITEMS[i].price * 0.6)) : 80) * lv;
+/** What a level does: more block damage, more sailor damage, faster swings, a wider swing for hammers, a faster boat. */
+export const levelStats = (it: Item, lv: number) => ({
+  bd: it.bd ? Math.ceil(it.bd * (1 + 0.5 * (lv - 1))) : 0,
+  pd: it.pd ? Math.round(it.pd * (1 + 0.25 * (lv - 1))) : 0,
+  cd: it.cd * (1 - 0.15 * (lv - 1)),
+  n: (it.n ?? 1) + (it.n && it.n > 1 ? lv - 1 : 0),
+  boat: 1 + 0.2 * (lv - 1),
+});
 /** The shop items someone has (slots 3 to 0). */
 export const ownedShopItems = (owned: number) => ITEMS.map((_, j) => j).filter((j) => j >= 2 && owned & (1 << j));
 export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -308,7 +341,9 @@ export type ToHost =
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'drown' }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; m: number; s: number }
-  | { t: 'use'; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number }
+  | { t: 'use'; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; tk?: number }
+  | { t: 'up'; i: number }
+  | { t: 'goship' }
   | { t: 'buy'; i: number; drop?: number }
   | { t: 'pick'; ship: number }
   | { t: 'start' };
@@ -322,7 +357,7 @@ export type ToFriend =
   | { t: 'state'; phase: Phase; mode: number; endAt: number; ships: number[][]; winner: number; picks: number[] }
   | { t: 'roster'; ps: [number, string, number, number, Character][] }
   | { t: 's'; time: number; ps: number[]; pr: number[] }
-  | { t: 'me'; money: number; owned: number; bombs: number; slot: number }
+  | { t: 'me'; money: number; owned: number; bombs: number; slot: number; lv: number[]; out: boolean }
   | { t: 'tp'; x: number; y: number; z: number }
   | { t: 'kb'; x: number; y: number; z: number }
   | { t: 'fx'; k: 'boom' | 'ko' | 'hit' | 'shot'; x: number; y: number; z: number; r?: number; a?: number[] }
@@ -334,15 +369,15 @@ export const SNAP_FIELDS = 11;
 export interface P {
   id: number; name: string; bot: boolean; team: number; want: number;
   x: number; y: number; z: number; yaw: number; pitch: number; mode: number; slot: number;
-  hp: number; dead: number; out: boolean; swing: number; cd: number; planeCd: number; look: Character; shipBroke: number[];
+  hp: number; dead: number; out: boolean; lv: number[]; swing: number; cd: number; planeCd: number; look: Character; shipBroke: number[];
   money: number; owned: number; bombs: number; broke: number; kos: number; earnedAt: number;
   body: Body; ai: Ai | null;
 }
 interface Ai { role: 'raid' | 'guard'; tgt: number; blk: number; blkAt: number; goal: [number, number, number] | null; goalAt: number; lastX: number; lastZ: number; stuckFor: number; jumpUntil: number; wet: number }
-interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; team: number }
+interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; team: number; bd: number; pd: number }
 
 /** Bots swing slower than people, so rounds last 5 to 10 minutes and people make the difference. */
-const BOT_SLOW = 2;
+const BOT_SLOW = 1.3;
 const BOT_NAMES = ['Barnacle', 'Splinter', 'Cap\'n Bob', 'Sandy', 'Anchor', 'Gull', 'Plank', 'Rusty', 'Kelp', 'Squid', 'Pickles', 'Bilge', 'Scurvy', 'Mopsy', 'Dinghy', 'Coral', 'Skipper', 'Salty'];
 
 export class Host {
@@ -377,7 +412,7 @@ export class Host {
 
   /** Where a sailor appears: a random spawn point on their ship, or the platform. Null when their ship has none left. */
   private spawnPoint(p: P): [number, number, number] | null {
-    if (this.phase === 'round' && p.team >= 0) {
+    if (this.phase === 'round' && p.team >= 0 && !p.out) {
       const left = this.spawnsLeft(p.team);
       if (!left.length) return null;
       const [x, y, z] = unkey(left[Math.floor(Math.random() * left.length)]);
@@ -386,17 +421,17 @@ export class Host {
     return [(Math.random() - 0.5) * 6, PLAT_Y + 0.01, 2 + Math.random() * 3];
   }
 
-  /** Puts a sailor at a spawn point, or marks them out of the round when there is none. */
+  /** Puts a sailor at a spawn point. Tim's third page: once you're defeated (no spawn points left, or your ship sank), you go back to the platform. */
   private respawn(p: P) {
-    const at = this.spawnPoint(p);
-    if (at) { p.out = false; this.place(p, at); return true; }
-    p.hp = 0;
-    p.dead = this.now() + 1;
-    if (!p.out) {
+    let at = this.spawnPoint(p);
+    if (!at) {
       p.out = true;
-      if (!p.bot) this.send(p.id, { t: 'msg', text: 'Your ship has no spawn points left. You\'re out until the round ends!' });
+      this.dirtyMe.add(p.id);
+      if (!p.bot) this.send(p.id, { t: 'msg', text: 'Your ship is defeated! Back to the platform until the round ends.' });
+      at = this.spawnPoint(p)!;
     }
-    return false;
+    this.place(p, at);
+    return true;
   }
 
   private place(p: P, at: [number, number, number]) {
@@ -410,7 +445,7 @@ export class Host {
     const p: P = {
       id, name, bot, team, want: -1, x: 0, y: PLAT_Y, z: 0, yaw: Math.PI, pitch: 0, mode: WALK, slot: 0,
       hp: 100, dead: 0, swing: 0, cd: 0, planeCd: 0, money: 0, owned: 0, bombs: 0, broke: 0, kos: 0, earnedAt: 0,
-      out: false, look: bot ? randomCharacter() : DEFAULT_CHARACTER, shipBroke: [],
+      out: false, lv: [], look: bot ? randomCharacter() : DEFAULT_CHARACTER, shipBroke: [],
       body: newBody(0, PLAT_Y, 0), ai: bot ? { role: 'raid', tgt: -1, blk: -1, blkAt: 0, goal: null, goalAt: 0, lastX: 0, lastZ: 0, stuckFor: 0, jumpUntil: 0, wet: 0 } : null,
     };
     this.players.set(id, p);
@@ -505,11 +540,17 @@ export class Host {
       if (m.s >= 0 && m.s < ITEMS.length) p.slot = m.s;
       p.x = m.x; p.y = m.y; p.z = m.z;
       const len = Math.hypot(m.dx, m.dy, m.dz) || 1;
-      this.use(p, m.dx / len, m.dy / len, m.dz / len);
+      this.use(p, m.dx / len, m.dy / len, m.dz / len, m.tk ?? -1);
     } else if (m.t === 'buy') {
       this.buy(p, m.i, m.drop);
     } else if (m.t === 'drown') {
-      if (!p.dead && this.phase === 'round') { this.hurt(p, 1000, null, 0, 0, 0, true); }
+      if (!p.dead && this.phase !== 'over') { this.hurt(p, 1000, null, 0, 0, 0, true); }
+    } else if (m.t === 'up') {
+      const lv = p.lv[m.i] ?? 1, cost = upgradeCost(m.i, lv);
+      if (ITEMS[m.i] && this.has(p, m.i) && lv < MAX_LEVEL && p.money >= cost) { p.money -= cost; p.lv[m.i] = lv + 1; this.dirtyMe.add(p.id); }
+    } else if (m.t === 'goship') {
+      // Tim's third page: press S to go to your ship
+      if (this.phase === 'round' && !p.dead && !p.out && p.team >= 0 && Math.abs(p.x) <= PLAT + 1 && Math.abs(p.z) <= PLAT + 1) this.respawn(p);
     } else if (m.t === 'pick') {
       if (this.phase === 'count' || this.phase === 'lobby') {
         p.want = m.ship >= 0 && m.ship < this.mode ? m.ship : -1;
@@ -551,25 +592,27 @@ export class Host {
 
   private has(p: P, i: number) { return i < 2 || !!(p.owned & (1 << i)); }
 
-  private use(p: P, dx: number, dy: number, dz: number) {
+  private use(p: P, dx: number, dy: number, dz: number, tk = -1) {
     const t = this.now();
     if (p.dead || t < p.cd || this.phase === 'over') return;
-    const it = ITEMS[p.slot];
-    if (!it || !this.has(p, p.slot)) return;
-    if (it.kind === 'boat' || it.kind === 'plane') return;
-    p.cd = t + it.cd * (p.bot ? BOT_SLOW : 1);
+    const base = ITEMS[p.slot];
+    if (!base || !this.has(p, p.slot)) return;
+    if (base.kind === 'boat' || base.kind === 'plane') return;
+    const st = levelStats(base, p.lv[p.slot] ?? 1);
+    const it: Item = { ...base, bd: st.bd, pd: st.pd, n: st.n };
+    p.cd = t + st.cd * (p.bot ? BOT_SLOW : 1);
     p.swing++;
     const ex = p.x, ey = p.y + 1.35, ez = p.z;
-    if (it.kind === 'melee') this.melee(p, it, dx, dy, dz);
+    if (it.kind === 'melee') this.melee(p, it, dx, dy, dz, tk);
     else if (it.kind === 'shoot') this.shoot(p, it, ex, ey, ez, dx, dy, dz);
     else if (it.kind === 'bomb') {
       if (p.bombs <= 0) return;
       p.bombs--;
       if (!p.bombs) { p.owned &= ~(1 << BOMB_SLOT); p.slot = 0; }
       this.dirtyMe.add(p.id);
-      this.projs.push({ kind: 0, x: ex + dx * 0.6, y: ey, z: ez + dz * 0.6, vx: dx * 13, vy: dy * 13 + 5, vz: dz * 13, life: 2, owner: p.id, team: p.team });
+      this.projs.push({ kind: 0, x: ex + dx * 0.6, y: ey, z: ez + dz * 0.6, vx: dx * 13, vy: dy * 13 + 5, vz: dz * 13, life: 2, owner: p.id, team: p.team, bd: it.bd ?? 4, pd: it.pd ?? 30 });
     } else if (it.kind === 'rocket') {
-      this.projs.push({ kind: 1, x: ex + dx * 0.8, y: ey, z: ez + dz * 0.8, vx: dx * 34, vy: dy * 34, vz: dz * 34, life: 3, owner: p.id, team: p.team });
+      this.projs.push({ kind: 1, x: ex + dx * 0.8, y: ey, z: ez + dz * 0.8, vx: dx * 34, vy: dy * 34, vz: dz * 34, life: 3, owner: p.id, team: p.team, bd: it.bd ?? 3, pd: it.pd ?? 25 });
     }
   }
 
@@ -577,7 +620,7 @@ export class Host {
     return q !== p && !q.dead && (p.team < 0 || q.team !== p.team);
   }
 
-  private melee(p: P, it: Item, dx: number, dy: number, dz: number) {
+  private melee(p: P, it: Item, dx: number, dy: number, dz: number, tk = -1) {
     const ox = p.x, oy = p.y + 1.0, oz = p.z;
     const reach = it.reach ?? 2;
     const hl = Math.hypot(dx, dz) || 1;
@@ -604,7 +647,7 @@ export class Host {
         for (let z = Math.floor(oz) - R; z <= Math.floor(oz) + R; z++) {
           const k = key(x, y, z);
           const b = this.world.blocks.get(k);
-          if (!b || b.s < 0 || b.s === p.team) continue;
+          if (!b || b.s < 0 || b.s === p.team || !BLOCK_HP[b.t]) continue;
           const vx = x + 0.5 - ox, vy = y + 0.5 - oy, vz = z + 0.5 - oz;
           const d = Math.hypot(vx, vy, vz);
           if (d > reach + 0.6) continue;
@@ -612,6 +655,11 @@ export class Host {
           if (cos < 0.2) continue;
           cand.push({ k, s: d - cos * 1.5 });
         }
+    // Tim's third page: you hit where your mouse points. That block first, then the ones closest to it.
+    if (tk >= 0 && cand.some((c) => c.k === tk)) {
+      const [tx, ty, tz] = unkey(tk);
+      for (const c of cand) { const [x, y, z] = unkey(c.k); c.s = c.k === tk ? -1 : Math.hypot(x - tx, y - ty, z - tz); }
+    }
     cand.sort((a, b) => a.s - b.s);
     for (const c of cand.slice(0, it.n ?? 1)) this.hitBlock(c.k, it.bd, p);
   }
@@ -637,7 +685,7 @@ export class Host {
 
   private hitBlock(k: number, dmg: number, by: P | null) {
     const b = this.world.blocks.get(k);
-    if (!b || b.s < 0 || (by && b.s === by.team)) return;
+    if (!b || b.s < 0 || !BLOCK_HP[b.t] || (by && b.s === by.team)) return;
     const ship = this.world.ships[b.s];
     if (!ship || ship.sunk || this.phase !== 'round') return;
     const hp = Math.max(0, b.hp - dmg);
@@ -656,7 +704,7 @@ export class Host {
 
   private hurt(q: P, dmg: number, by: P | null, kx: number, kz: number, up: number, drowned = false) {
     if (q.dead) return;
-    if (this.phase === 'lobby' || this.phase === 'count' || this.phase === 'over') dmg = 0;
+    if (this.phase === 'over') dmg = 0; // Tim's third page: you can hit each other while choosing 2, 4 or 6 ships
     q.hp -= dmg;
     if (q.bot) { q.body.kx += kx; q.body.kz += kz; q.body.vy = Math.max(q.body.vy, up); }
     else this.send(q.id, { t: 'kb', x: kx, y: up, z: kz });
@@ -777,7 +825,7 @@ export class Host {
     this.send(-1, { t: 'world', mode: 0, mods: [] });
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
     for (const p of this.players.values()) {
-      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.owned = 0; p.bombs = 0; p.slot = 0; p.mode = WALK; p.out = false;
+      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.owned = 0; p.bombs = 0; p.lv = []; p.slot = 0; p.mode = WALK; p.out = false;
       this.respawn(p);
       this.dirtyMe.add(p.id);
     }
@@ -813,7 +861,7 @@ export class Host {
     if (this.changes.length) { this.send(-1, { t: 'b', m: this.changes }); this.changes = []; }
     for (const id of this.dirtyMe) {
       const p = this.players.get(id);
-      if (p && !p.bot) this.send(id, { t: 'me', money: p.money, owned: p.owned, bombs: p.bombs, slot: p.slot });
+      if (p && !p.bot) this.send(id, { t: 'me', money: p.money, owned: p.owned, bombs: p.bombs, slot: p.slot, lv: ITEMS.map((_, i) => p.lv[i] ?? 1), out: p.out });
     }
     this.dirtyMe.clear();
     if (this.stateDirty && t - this.lastState > 0.3) { this.stateDirty = false; this.lastState = t; this.sendState(); }
@@ -842,7 +890,7 @@ export class Host {
         if (this.world.solidAt(Math.floor(nx), Math.floor(ny), Math.floor(nz))) { pr.vx *= -0.3; pr.vz *= -0.3; pr.vy = Math.abs(pr.vy) * 0.3; }
         else { pr.x = nx; pr.y = ny; pr.z = nz; }
         if (pr.y < 0.1) { pr.y = 0.1; pr.vy = 0; pr.vx *= 0.9; pr.vz *= 0.9; }
-        if (pr.life <= 0) this.explode(pr, 3.2, ITEMS[BOMB_SLOT].bd ?? 4, ITEMS[BOMB_SLOT].pd ?? 60);
+        if (pr.life <= 0) this.explode(pr, 3.2, pr.bd, pr.pd);
       } else {
         pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
         let boom = pr.life <= 0 || pr.y < 0 || this.world.blocks.has(key(Math.floor(pr.x), Math.floor(pr.y), Math.floor(pr.z)));
@@ -850,7 +898,7 @@ export class Host {
           if (q.id === pr.owner || q.dead || (pr.team >= 0 && q.team === pr.team)) continue;
           if (Math.hypot(q.x - pr.x, q.y + 0.9 - pr.y, q.z - pr.z) < 0.9) { boom = true; break; }
         }
-        if (boom) { pr.life = 0; this.explode(pr, 2.6, ITEMS[9].bd ?? 3, ITEMS[9].pd ?? 50); }
+        if (boom) { pr.life = 0; this.explode(pr, 2.6, pr.bd, pr.pd); }
       }
     }
     this.projs = this.projs.filter((p) => p.life > 0);
@@ -861,7 +909,7 @@ export class Host {
     ships.forEach((s, i) => {
       if (s.sunk || this.spawnsLeft(i).length) return;
       const crew = [...this.players.values()].filter((p) => p.team === i);
-      if (crew.length && crew.every((p) => p.dead)) { this.toast(`The ${SHIP_COLORS[i].name} crew is all out!`); this.sink(i); }
+      if (crew.length && crew.every((p) => p.dead || p.out)) { this.toast(`The ${SHIP_COLORS[i].name} crew is all out!`); this.sink(i); }
     });
     const afloat = ships.map((s, i) => (s.sunk ? -1 : i)).filter((i) => i >= 0);
     if (afloat.length <= 1) this.endRound(afloat[0] ?? -1);
@@ -935,9 +983,9 @@ export class Host {
         for (let n = 0; n < 40; n++) {
           const k = s.keys[Math.floor(Math.random() * s.keys.length)];
           const blk = w.blocks.get(k);
-          if (!blk || !SOLID[blk.t]) continue;
+          if (!blk || !SOLID[blk.t] || !BLOCK_HP[blk.t]) continue;
           const [x, y, z] = unkey(k);
-          const d = Math.hypot(x - p.x, z - p.z) + Math.abs(y - Math.max(1.5, p.y)) * 2;
+          const d = Math.hypot(x - p.x, z - p.z) + Math.abs(y - (p.y + 0.5)) * 2;
           if (d < bd) { bd = d; best = k; }
         }
         ai.blk = best;
@@ -957,17 +1005,19 @@ export class Host {
     }
     // in the water by a ship: climbing out of a hold can be tricky, so a bot that's been splashing about
     // for a while hops onto the nearest deck
+    // on our own 2nd floor: out through the boat door
+    if (!b.water && b.y < DECK_Y - 0.5 && !attack && ai.role === 'raid' && this.shipUnder(p) === p.team && w.ships[p.team]) goal = [w.ships[p.team].door[0], 0, w.ships[p.team].door[1]];
     let mx = 0, mz = 0, jump = false;
     if (goal) {
       const dx = goal[0] - p.x, dz = goal[2] - p.z, d = Math.hypot(dx, dz);
       if (d > (attack ? 1.1 : 0.3)) { mx = dx / d; mz = dz / d; }
       if (d > 0.3) p.yaw = Math.atan2(dx, dz);
     }
-    const byShip = b.water && (w.solidAt(Math.floor(b.x), 1, Math.floor(b.z)) || this.nearDeck(b.x, b.z));
+    const byShip = b.water && (w.solidAt(Math.floor(b.x), DECK_Y, Math.floor(b.z)) || this.nearDeck(b.x, b.z));
     ai.wet = byShip ? ai.wet + dt : 0;
     if (ai.wet > 3) {
       const spot = this.standSpot(b.x, b.z);
-      if (spot) { b.x = spot[0]; b.y = 2.01; b.z = spot[1]; b.vy = 0; }
+      if (spot) { b.x = spot[0]; b.y = DECK_Y + 1.01; b.z = spot[1]; b.vy = 0; }
       ai.wet = 0;
     }
     if (attack) {
@@ -984,6 +1034,11 @@ export class Host {
     if ((mx || mz) && moved < 0.02) ai.stuckFor += dt; else ai.stuckFor = 0;
     if (ai.stuckFor > 0.4) ai.jumpUntil = t + 0.8;
     if (ai.stuckFor > 3) { ai.blk = -1; ai.goal = null; ai.stuckFor = 0; mx = Math.random() - 0.5; mz = Math.random() - 0.5; }
+    if (ai.stuckFor > 2.5 && b.y < DECK_Y && !b.water) {
+      // stuck on a 2nd floor: climb the stairs the quick way
+      const spot = this.standSpot(b.x, b.z);
+      if (spot) { b.x = spot[0]; b.y = DECK_Y + 1.01; b.z = spot[1]; b.vy = 0; ai.stuckFor = 0; }
+    }
     jump = t < ai.jumpUntil;
     const mode = b.water ? BOAT : WALK;
     p.mode = mode;
@@ -999,8 +1054,8 @@ export class Host {
       for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const cx = X + dx, cz = Z + dz;
-        const floor = w.get(cx, 1, cz);
-        if (floor && floor.t === B.deck && !w.solidAt(cx, 2, cz) && !w.solidAt(cx, 3, cz)) return [cx + 0.5, cz + 0.5];
+        const floor = w.get(cx, DECK_Y, cz);
+        if (floor && floor.t === B.deck && !w.solidAt(cx, DECK_Y + 1, cz) && !w.solidAt(cx, DECK_Y + 2, cz)) return [cx + 0.5, cz + 0.5];
       }
     }
     return null;
@@ -1014,7 +1069,7 @@ export class Host {
       for (let y = Math.floor(oy) - R; y <= Math.floor(oy) + R; y++)
         for (let z = Math.floor(oz) - R; z <= Math.floor(oz) + R; z++) {
           const b = this.world.get(x, y, z);
-          if (!b || b.s < 0 || b.s === p.team || this.world.ships[b.s]?.sunk) continue;
+          if (!b || b.s < 0 || !BLOCK_HP[b.t] || b.s === p.team || this.world.ships[b.s]?.sunk) continue;
           const d = Math.hypot(x + 0.5 - ox, y + 0.5 - oy, z + 0.5 - oz);
           if (d < reach && d < bd) { bd = d; best = key(x, y, z); }
         }
@@ -1025,7 +1080,7 @@ export class Host {
   private nearDeck(x: number, z: number) {
     const X = Math.floor(x), Z = Math.floor(z);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const b = this.world.get(X + dx, 1, Z + dz);
+      const b = this.world.get(X + dx, DECK_Y, Z + dz);
       if (b && b.t !== B.trim) return true;
     }
     return false;
@@ -1044,7 +1099,7 @@ export class Host {
   snapshot(): ToFriend {
     const ps: number[] = [];
     for (const p of this.players.values()) {
-      ps.push(p.id, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), Math.max(0, Math.round(p.hp)), p.slot, p.mode, p.swing % 1000, p.out ? 2 : p.dead ? 1 : 0);
+      ps.push(p.id, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), Math.max(0, Math.round(p.hp)), p.slot, p.mode, p.swing % 1000, p.dead ? 1 : 0);
     }
     const pr: number[] = [];
     for (const q of this.projs) pr.push(q.kind, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10));
