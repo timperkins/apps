@@ -42,6 +42,19 @@ Tim's second Ship Wars page: "add an avatar (custom) thing. It starts with [a pl
 - The data and the flat drawing live in `src/hub/character.ts`: `getCharacter()`, `saveCharacter()`, `onCharacterChange()`, `characterSvg(c)` and `cleanCharacter(x)` for characters from the network. It's saved in localStorage (`character-v1`), so profiles carry it to every device with the other cloud saves.
 - **Games using it:** Ship Wars (3D). Other games still draw their own characters; to use it in one, read `getCharacter()` and draw from its fields.
 
+## Haunted House
+
+From Tim's handwritten page. Code in `src/games/haunted-house/`: the numbers (items, houses, ads, prices, how many people come) in `data.ts` (no DOM), the night scene, the house, the items on it, the people and the tour bus in `render.ts`, the shop and the game loop in `index.ts`.
+
+- **g.coins** (ghost coins, a gold coin with a little ghost on it like on Tim's page) buy **spooky things**: spider webs, jack-o'-lanterns, creaky doors, bats, skeletons, coffins, witch's cauldrons, ghosts, zombies, vampires, haunted mirrors and the phantom organ. Each one adds **scare**, costs 15% more than the last, and shows up on the house.
+- **The scarier the house, the more people come**, and the more a ticket is worth (the **fair price**). People pay at the ticket booth, walk in, and run out screaming.
+- **You pick the ticket price** (− / +, or **Fair price** to follow the fair price). A little cheaper brings a few more people; too much and they slow right down (1 ÷ (price ÷ fair)³).
+- **Bigger houses** (Little House, Old Cottage, Creepy Farmhouse, Spooky Manor, Haunted Mansion, Dark Castle, Ghost Palace) fit more people a minute, multiply every item's scare and unlock new items. When the house is full, raising the price earns more.
+- **Ads** for bonus customers: posters, signs, flyers, billboard, radio, TV and a spooky blimp, 5 levels each.
+- Tap the scene to **BOO!** for a tip; click the 🚌 **Ghost Tour Bus** when it drives by for 45 seconds of tickets at once. While you're away it keeps earning at half speed for up to 2 hours.
+- **Goal: 10,000,000,000 g.coins** (about an hour of good play). Then you can keep going.
+- Saves on this device (`haunted-house-v1`). Profiles get "Most g.coins made", "People scared", "Spooky items bought", "Biggest house" and "Games won".
+
 ## Being Santa
 
 From Tim's handwritten page. Code in `src/games/being-santa/`: numbers in `data.ts`, the house layout (bedroom and kitchen on top, the chimney's living room and the tree room below, built from a seed), walking, sight lines and paths in `house.ts`, the rules and the bot kids in `sim.ts` (no DOM), drawing in `render.ts`, links in `net.ts`, screens in `index.ts`.
