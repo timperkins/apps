@@ -832,6 +832,14 @@ body.corkboard {
   gap: 4px;
   padding: calc(env(safe-area-inset-top) + 10px) 12px 0;
   overflow-x: auto;
+  /* Pinned to the top with a solid background, like an app bar. On iOS 26 a pinned bar at the top
+     edge gives the status bar its solid colour; with nothing pinned the system blurs whatever
+     scrolls under it. The open tab's colour runs along the bottom, joining it to its board. */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #000;
+  border-bottom: 5px solid var(--band);
   scrollbar-width: none;
 }
 
@@ -1014,16 +1022,12 @@ body.corkboard {
   padding-top: env(safe-area-inset-top);
 }
 
-/* A solid black bar behind the iPhone status bar in the home-screen app, so whatever scrolls under
-   it is hidden rather than blurred. */
-body.corkboard::after {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: env(safe-area-inset-top);
-  z-index: 100;
-  background: #000;
-  pointer-events: none;
+.tabs + .board-panel {
+  border-top: 0;
+}
+
+/* Keep a field the keyboard scrolls to clear of the pinned tabs. */
+.board-panel textarea,
+.board-panel input {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 72px);
 }
