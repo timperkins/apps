@@ -22,6 +22,12 @@ function me(): string {
   return (auth.currentUser?.email ?? '').toLowerCase();
 }
 
+/** The signed-in person's Google photo (from the account, or from the Google sign-in itself). */
+function myPhoto(): string {
+  const user = auth.currentUser;
+  return user?.photoURL || user?.providerData.find((p) => p.photoURL)?.photoURL || '';
+}
+
 function col(scope: Scope, name: Name, email = me()): CollectionReference {
   return scope === 'shared' ? collection(db, name) : collection(db, 'users', email, name);
 }
@@ -73,6 +79,7 @@ export function useBoard(): BoardData {
                 scope,
                 paper: data.paper,
                 createdBy: data.createdBy,
+                createdByPhoto: data.createdByPhoto,
               };
             });
             setParts((p) => ({ ...p, [`${scope}/sections`]: list }));
@@ -96,6 +103,7 @@ export function useBoard(): BoardData {
                 scope,
                 completedAt: data.done && completedAt ? completedAt.toMillis() : null,
                 createdBy: data.createdBy,
+                createdByPhoto: data.createdByPhoto,
               };
             });
             setParts((p) => ({ ...p, [`${scope}/items`]: list }));
@@ -130,6 +138,7 @@ export function addBoard(title: string, scope: Scope, boards: Board[]): string {
       order: boards.reduce((max, b) => Math.max(max, b.order), 0) + 1,
       createdAt: serverTimestamp(),
       createdBy: me(),
+      createdByPhoto: myPhoto(),
     }),
   );
   return ref.id;
@@ -165,6 +174,7 @@ export function addSection(title: string, color: string, sections: Section[], bo
       order: sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
       createdAt: serverTimestamp(),
       createdBy: me(),
+      createdByPhoto: myPhoto(),
     }),
   );
 }
@@ -194,6 +204,7 @@ export function addItem(section: Section, text: string, sectionItems: Item[], or
       completedAt: null,
       createdAt: serverTimestamp(),
       createdBy: me(),
+      createdByPhoto: myPhoto(),
     }),
   );
   return ref.id;
@@ -243,19 +254,23 @@ export function moveItem(board: Item[], from: number, to: number): void {
   report(batch.commit());
 }
 
-/** Each person's Google photo by email, and keeps the signed-in person's own up to date. */
+/**
+ * Each person's Google photo by email. Saves the signed-in person's own photo for the other to see,
+ * and always knows its own (straight from the sign-in) even before that save comes back.
+ */
 export function useProfiles(): Record<string, string> {
   const [photos, setPhotos] = useState<Record<string, string>>({});
   useEffect(() => {
-    const user = auth.currentUser;
-    if (user?.email && user.photoURL) {
-      report(setDoc(doc(db, 'profiles', me()), { photo: user.photoURL, name: user.displayName ?? '' }, { merge: true }));
+    const photo = myPhoto();
+    if (me() && photo) {
+      report(setDoc(doc(db, 'profiles', me()), { photo, name: auth.currentUser?.displayName ?? '' }, { merge: true }));
     }
     return onSnapshot(
       collection(db, 'profiles'),
-      (snap) => setPhotos(Object.fromEntries(snap.docs.map((d) => [d.id, String(d.data().photo ?? '')]))),
+      (snap) => setPhotos(Object.fromEntries(snap.docs.map((d) => [d.id, String(d.data().photo ?? '')]).filter(([, url]) => url))),
       (err) => console.error('Profiles failed', err),
     );
   }, []);
-  return photos;
+  const own = myPhoto();
+  return own ? { ...photos, [me()]: own } : photos;
 }

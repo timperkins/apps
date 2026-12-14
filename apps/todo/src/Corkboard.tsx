@@ -98,13 +98,17 @@ const PAPERS = [...PASTELS, '#f7f4ec'];
 /** Google photos by email, for the avatars. */
 const Photos = createContext<Record<string, string>>({});
 
-/** A tiny round photo of whoever wrote something, or their initial if there's no photo. */
-function Avatar({ email, className = '' }: { email?: string; className?: string }) {
+/**
+ * A tiny round Google photo of whoever wrote something: from their profile, else the one saved with
+ * what they wrote. Their initial only if neither is known or the photo won't load.
+ */
+function Avatar({ email, photo, className = '' }: { email?: string; photo?: string; className?: string }) {
   const photos = useContext(Photos);
+  const src = (email && photos[email]) || photo || '';
+  const [failed, setFailed] = useState('');
   if (!email) return null;
-  const photo = photos[email];
-  return photo ? (
-    <img className={`avatar ${className}`} src={photo} alt="" referrerPolicy="no-referrer" title={email} />
+  return src && failed !== src ? (
+    <img className={`avatar ${className}`} src={src} alt="" referrerPolicy="no-referrer" title={email} onError={() => setFailed(src)} />
   ) : (
     <span className={`avatar initial ${className}`} title={email}>
       {email[0].toUpperCase()}
@@ -338,7 +342,7 @@ function ItemRow({
       </button>
       {who && (
         <span className="who">
-          <Avatar email={item.createdBy} />
+          <Avatar email={item.createdBy} photo={item.createdByPhoto} />
         </span>
       )}
       <textarea
@@ -497,7 +501,9 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
   const paper = section.paper ?? PASTELS[index % PASTELS.length];
   // Who put the card up: recorded on newer cards; for older ones, whoever wrote its first item.
   const all = [...board, ...completed];
-  const creator = section.createdBy ?? [...all].sort((a, b) => a.order - b.order).find((i) => i.createdBy)?.createdBy;
+  const first = [...all].sort((a, b) => a.order - b.order).find((i) => i.createdBy);
+  const creator = section.createdBy ?? first?.createdBy;
+  const creatorPhoto = section.createdBy ? section.createdByPhoto : first?.createdByPhoto;
   const mixed = new Set(all.map((i) => i.createdBy).filter(Boolean)).size > 1;
 
   const flip = () => {
@@ -604,7 +610,7 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
       <div className="sheet">
         <div className={`face front${showFront ? '' : ' off'}`}>
           <div className="title-row">
-            <Avatar email={creator} />
+            <Avatar email={creator} photo={creatorPhoto} />
             <TitleField section={section} actions={actions} onEditing={setEditingTitle} />
           </div>
           {picking && <Swatches className="card-swatches" colors={PAPERS} value={paper} onPick={(c) => actions.recolorSection(section, c)} />}

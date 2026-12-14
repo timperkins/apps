@@ -78,7 +78,7 @@ describe('firestore.rules', () => {
 
   it('lets each person write only their own profile photo', async () => {
     const tim = as('tjp503@gmail.com');
-    await assertSucceeds(setDoc(doc(tim, 'profiles/tjp503@gmail.com'), { photo: 'https://example.com/a.jpg' }));
+    await assertSucceeds(setDoc(doc(tim, 'profiles/tjp503@gmail.com'), { photo: 'https://lh3.googleusercontent.com/a/x=s96-c', name: 'Tim' }, { merge: true }));
     await assertSucceeds(getDoc(doc(as('penny.perkins19@gmail.com'), 'profiles/tjp503@gmail.com')));
     await assertFails(setDoc(doc(tim, 'profiles/penny.perkins19@gmail.com'), { photo: 'x' }));
     await assertFails(getDoc(doc(as('someone@gmail.com'), 'profiles/tjp503@gmail.com')));
