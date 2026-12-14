@@ -528,7 +528,9 @@ function Tabs({
   onSelect,
   onRename,
   onAdd,
+  band,
 }: {
+  band: string;
   boards: Board[];
   active: Board | null;
   adding: boolean;
@@ -562,7 +564,7 @@ function Tabs({
     return true;
   };
   return (
-    <nav className="tabs" aria-label="Boards">
+    <nav className="tabs" aria-label="Boards" style={{ '--band': band } as CSSProperties}>
       {boards.map((b, i) => {
         const on = !adding && active !== null && boardKey(b) === boardKey(active);
         const style = { '--tab': TAB_COLORS[i % TAB_COLORS.length] } as CSSProperties;
@@ -747,15 +749,14 @@ export function Corkboard() {
     [active, sections, items, now],
   );
 
-  const panelStyle = {
-    '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length],
-    '--tab': adding ? '#d8cfc0' : TAB_COLORS[index % TAB_COLORS.length],
-  } as CSSProperties;
+  const band = adding ? '#d8cfc0' : TAB_COLORS[index % TAB_COLORS.length];
+  const panelStyle = { '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length], '--tab': band } as CSSProperties;
 
   return (
     <>
       {!loading && (
         <Tabs
+          band={band}
           boards={boards}
           active={active}
           adding={adding}
