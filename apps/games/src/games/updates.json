@@ -1,4 +1,13 @@
 {
+ "ship-wars": {
+  "out": "2026-12-14",
+  "updates": [
+   {
+    "d": "2026-12-14",
+    "t": "Add Ship Wars, sink the other ships with your bat, boat, bombs and planes"
+   }
+  ]
+ },
  "being-santa": {
   "out": "2026-12-13",
   "updates": [
@@ -1018,7 +1027,7 @@
   "updates": [
    {
     "d": "2026-12-02",
-    "t": "Add Purrista, a chill cat caf\u00e9 game",
+    "t": "Add Purrista, a chill cat café game",
     "pr": 323
    }
   ]

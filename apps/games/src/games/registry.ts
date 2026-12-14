@@ -4,6 +4,21 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'ship-wars',
+    title: 'Ship Wars',
+    tagline: 'Pick a ship, hop in your tiny boat and smash the other ships with your bat! Break 60% of a ship to sink it. Earn money for planes, bazookas and golden hammers. 2, 4 or 6 ships, bots fill in.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fd3ff"/>
+      <rect y="52" width="120" height="28" fill="#2a8fd0"/>
+      <path d="M0 54q6-3 12 0t12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0 12 0" stroke="#bfe6ff" stroke-width="1.5" fill="none"/>
+      <g transform="translate(8 34)"><rect x="0" y="12" width="46" height="10" fill="#e0443c"/><rect x="2" y="10" width="42" height="3" fill="#b07d45"/><rect x="4" y="4" width="10" height="7" fill="#a0703c"/><rect x="26" y="-22" width="3" height="33" fill="#5e3b1c"/><rect x="29" y="-18" width="2" height="18" fill="#f6f1e3"/><rect x="29" y="-24" width="6" height="4" fill="#e0443c"/><g stroke="#6b4423" stroke-width="1"><path d="M2 8h42M6 8v4M14 8v4M22 8v4M30 8v4M38 8v4"/></g><path d="M46 12l6 0-6 10z" fill="#e0443c"/></g>
+      <g transform="translate(70 36)"><rect x="0" y="10" width="44" height="10" fill="#3c7be0"/><rect x="2" y="8" width="40" height="3" fill="#b07d45"/><rect x="30" y="2" width="10" height="7" fill="#a0703c"/><rect x="16" y="-20" width="3" height="29" fill="#5e3b1c"/><rect x="12" y="-16" width="2" height="16" fill="#f6f1e3"/><rect x="10" y="-22" width="6" height="4" fill="#3c7be0"/><path d="M-6 10l6 0 0 10z" fill="#3c7be0"/><rect x="6" y="14" width="4" height="4" fill="#2a8fd0"/><rect x="12" y="16" width="3" height="3" fill="#2a8fd0"/></g>
+      <g transform="translate(58 58)"><path d="M-7 0h14l-3 4h-8z" fill="#8a5a2b"/><rect x="-2" y="-7" width="4" height="7" fill="#e0443c"/><rect x="-2" y="-11" width="4" height="4" fill="#f2c9a0"/><rect x="2" y="-12" width="2" height="9" fill="#c08a4a" transform="rotate(35 3 -8)"/></g>
+      <text x="60" y="18" font-size="15" font-weight="900" text-anchor="middle" fill="#ffd23f" stroke="#14365a" stroke-width="3" paint-order="stroke" font-family="sans-serif">SHIP WARS</text>
+    </svg>`,
+    load: () => import('./ship-wars/index'),
+  },
+  {
     id: 'being-santa',
     title: 'Being Santa',
     tagline: 'Fly your sleigh to houses, sneak down the chimney, leave presents for nice kids and coal for naughty ones, and eat the cookies without getting caught. Or be a kid with a flashlight and catch Santa! Up to 6 players.',
