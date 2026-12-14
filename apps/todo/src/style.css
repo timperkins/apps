@@ -571,6 +571,15 @@ body.corkboard {
   visibility: hidden;
 }
 
+/* At rest the hidden side takes no height, so a long archive doesn't stretch the list (or the
+   reverse). Both sides keep their size while the card turns. */
+.card:not(.turning) .face.off {
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 .back {
   transform: rotateY(180deg);
 }
