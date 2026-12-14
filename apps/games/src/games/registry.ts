@@ -4,6 +4,26 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'zomby-defender',
+    title: 'Zomby Defender Calvin\'s Edition',
+    tagline: 'YOU are the mob! Defend the Mob Heart from waves of players in a blocky world. Be a Groaner, Rattlebones, Fizzlump, Brewbeak, Blinkstalk or Rumblor. Mine trees for apples, mine ore for gems, upgrades and power-ups, and beat bosses with 100x health. Friends join as mobs or players.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#6c69bf"/>
+      <circle cx="100" cy="14" r="8" fill="#fff6c0"/>
+      <g fill="#fff"><circle cx="14" cy="8" r=".9"/><circle cx="44" cy="5" r=".8"/><circle cx="72" cy="11" r="1"/></g>
+      <rect y="56" width="120" height="24" fill="#7a5a36"/><rect y="52" width="120" height="6" fill="#5cb247"/>
+      <rect x="6" y="40" width="12" height="12" fill="#5cb247"/><rect x="6" y="44" width="12" height="8" fill="#7a5a36"/>
+      <g transform="translate(96 30)"><rect x="3" y="0" width="5" height="22" fill="#6e4a26"/><rect x="-4" y="-10" width="19" height="13" fill="#3f8f3a"/><rect x="5" y="-6" width="3" height="3" fill="#e0443c"/></g>
+      <ellipse cx="60" cy="40" rx="9" ry="12" fill="#5a2a7a" stroke="#30ff80" stroke-width="1.2"/><circle cx="57" cy="36" r="2" fill="#9a5ae0"/><circle cx="63" cy="44" r="2.2" fill="#9a5ae0"/>
+      <g transform="translate(30 24)"><rect x="0" y="26" width="4" height="8" fill="#5a3e2a"/><rect x="5" y="26" width="4" height="8" fill="#5a3e2a"/><rect x="-1" y="14" width="11" height="12" fill="#e07a2a"/><rect x="-1" y="3" width="11" height="11" fill="#8f86a8"/><rect x="1" y="6" width="3" height="3" fill="#fff6a0"/><rect x="6" y="7" width="2" height="2" fill="#fff6a0"/><rect x="10" y="15" width="10" height="3" fill="#8f86a8"/></g>
+      <g transform="translate(80 18)"><rect x="1" y="18" width="2" height="18" fill="#241f36"/><rect x="5" y="18" width="2" height="18" fill="#241f36"/><rect x="0" y="6" width="8" height="12" fill="#241f36"/><rect x="0" y="-2" width="8" height="8" fill="#241f36"/><rect x="1" y="1" width="2" height="1" fill="#60f8ff"/><rect x="5" y="1" width="2" height="1" fill="#60f8ff"/></g>
+      <g transform="translate(106 40)"><rect x="0" y="0" width="5" height="5" fill="#f2c9a0"/><rect x="0" y="5" width="5" height="6" fill="#3c7be0"/><rect x="-3" y="3" width="3" height="1" fill="#dfe6ee"/></g>
+      <text x="60" y="15" font-size="12" font-weight="900" text-anchor="middle" fill="#9dff9d" stroke="#1a1030" stroke-width="3" paint-order="stroke" font-family="sans-serif">ZOMBY DEFENDER</text>
+      <text x="60" y="76" font-size="7" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1a1030" stroke-width="2" paint-order="stroke" font-family="sans-serif">CALVIN'S EDITION</text>
+    </svg>`,
+    load: () => import('./zomby-defender/index'),
+  },
+  {
     id: 'haunted-house',
     title: 'Haunted House',
     tagline: 'Turn a little house into the scariest haunted house in town! Buy spider webs, bats, ghosts and zombies with g.coins, pick the ticket price, put up posters and signs, and move into bigger houses. Goal: 10,000,000,000 g.coins.',
