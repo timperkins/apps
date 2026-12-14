@@ -24,6 +24,8 @@ export interface Section {
   paper?: string;
   /** Email of whoever put the card up (cards made before this was recorded have none). */
   createdBy?: string;
+  /** Their Google photo when they made it. */
+  createdByPhoto?: string;
 }
 
 export interface Item {
@@ -39,6 +41,8 @@ export interface Item {
   completedAt: number | null;
   /** Email of whoever wrote the item. */
   createdBy?: string;
+  /** Their Google photo when they wrote it. */
+  createdByPhoto?: string;
 }
 
 /** When an item completed at `completedAt` moves off the board: the next local midnight. */
