@@ -1,4 +1,5 @@
 import {
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -12,6 +13,7 @@ import {
 import { CARD, HAND, PASTELS, canvas, corkCanvas, drawScrap } from './corkboard/draw';
 import { PIN_COLORS, PIN_HOLE, PIN_SIZE, pinImage } from './corkboard/pins';
 import { demoApi, useDemoBoard, useDemoProfiles } from './demo';
+import { flushSync } from 'react-dom';
 import { logOut } from './firebase';
 import { DEFAULT_BOARD, nextMoveOff, partitionItems, type Board, type Item, type Scope, type Section } from './model';
 import { runSeeds } from './seed';
@@ -28,7 +30,8 @@ const FLIP_MS = 1440;
 
 interface Actions {
   setState(item: Item, state: ItemState): void;
-  addItem(section: Section, text: string): void;
+  /** Adds an item (at the bottom, or at `order`) and returns its id. */
+  addItem(section: Section, text: string, order?: number): string;
   editItem(item: Item, text: string): void;
   deleteItem(item: Item): void;
   renameSection(section: Section, title: string): void;
@@ -221,6 +224,20 @@ function Check({ animate, skipped = false }: { animate: boolean; skipped?: boole
   );
 }
 
+/** Spaces tidied, ends trimmed. */
+const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** How long typing pauses before an edit is saved. */
+const SAVE_MS = 400;
+
+/**
+ * Hands typing over from a blank line to the item it just created, so the cursor carries on in
+ * the item's own field. `from` is the blank line's field, still holding what's been typed so far.
+ */
+interface Handoff {
+  id: string;
+  from: HTMLTextAreaElement;
+}
+
 function ItemRow({
   item,
   actions,
@@ -230,6 +247,9 @@ function ItemRow({
   style,
   lifted,
   who,
+  handoff,
+  onHandedOff,
+  onEnter,
 }: {
   /** Show the writer's avatar (on cards written by more than one person). */
   who: boolean;
@@ -240,8 +260,13 @@ function ItemRow({
   onPressStart: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   style?: CSSProperties;
   lifted: boolean;
+  handoff: Handoff | null;
+  onHandedOff: () => void;
+  /** Return pressed on a line with text: open a blank line under this one. */
+  onEnter: () => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const timer = useRef(0);
   // Show changes made elsewhere, unless this line is being edited.
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -258,12 +283,42 @@ function ItemRow({
     return () => {
       window.removeEventListener('resize', onResize);
       document.fonts.removeEventListener('loadingdone', onResize);
+      clearTimeout(timer.current);
     };
   }, []);
 
-  const commit = () => {
+  // Saves what's typed so far (an emptied line is only taken down when editing ends).
+  const save = () => {
+    clearTimeout(timer.current);
+    const text = clean(ref.current?.value ?? '');
+    if (text && text !== item.text) actions.editItem(item, text);
+  };
+  const saveSoon = () => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, SAVE_MS);
+  };
+
+  // Just made from a blank line: take over its text and the cursor.
+  const takeOver = handoff?.id === item.id;
+  useLayoutEffect(() => {
+    if (!takeOver || !handoff) return;
     const el = ref.current!;
-    const text = el.value.replace(/\s+/g, ' ').trim();
+    const typed = handoff.from.value;
+    handoff.from.value = '';
+    fit(handoff.from);
+    if (typed.trim()) el.value = typed;
+    fit(el);
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    if (clean(el.value) !== item.text) saveSoon();
+    onHandedOff();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [takeOver]);
+
+  const finish = () => {
+    clearTimeout(timer.current);
+    const el = ref.current!;
+    const text = clean(el.value);
     if (!text) actions.deleteItem(item);
     else if (text !== item.text) actions.editItem(item, text);
     el.value = text || item.text;
@@ -292,14 +347,23 @@ function ItemRow({
         rows={1}
         defaultValue={item.text}
         maxLength={500}
-        enterKeyHint="done"
+        enterKeyHint="enter"
         autoComplete="off"
-        onInput={(e) => fit(e.currentTarget)}
-        onBlur={commit}
+        onInput={(e) => {
+          fit(e.currentTarget);
+          saveSoon();
+        }}
+        onBlur={finish}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            e.currentTarget.blur();
+            if (!clean(e.currentTarget.value)) {
+              // Nothing on the line: done editing (the empty item is taken down on blur).
+              e.currentTarget.blur();
+              return;
+            }
+            save();
+            onEnter();
           } else if (e.key === 'Escape') {
             e.currentTarget.value = item.text;
             e.currentTarget.blur();
@@ -310,18 +374,35 @@ function ItemRow({
   );
 }
 
-/** The blank ruled line under the items: type on it to add one. */
-function NewLine({ section, actions, who }: { section: Section; actions: Actions; who: boolean }) {
+/**
+ * A blank ruled line: the one under the items, or one opened under an item by pressing return.
+ * The first letter typed makes the item, which then takes over the typing.
+ */
+function BlankLine({
+  section,
+  actions,
+  who,
+  order,
+  autoFocus = false,
+  onCreated,
+  onLeave,
+}: {
+  section: Section;
+  actions: Actions;
+  who: boolean;
+  /** Where the new item goes; the bottom if not given. */
+  order?: number;
+  autoFocus?: boolean;
+  onCreated: (handoff: Handoff) => void;
+  onLeave?: () => void;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const add = () => {
-    const el = ref.current!;
-    const text = el.value.replace(/\s+/g, ' ').trim();
-    el.value = '';
-    fit(el);
-    if (text) actions.addItem(section, text);
-  };
+  const made = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (autoFocus) ref.current!.focus();
+  }, [autoFocus]);
   return (
-    <li className="row">
+    <li className="row blank">
       <span className="margin" />
       {who && <span className="who" />}
       <textarea
@@ -329,17 +410,24 @@ function NewLine({ section, actions, who }: { section: Section; actions: Actions
         className="line"
         rows={1}
         maxLength={500}
-        enterKeyHint="done"
+        enterKeyHint="enter"
         autoComplete="off"
         aria-label={`New item in ${section.title}`}
-        onInput={(e) => fit(e.currentTarget)}
-        onBlur={add}
+        onInput={(e) => {
+          const el = e.currentTarget;
+          fit(el);
+          // Wait for the item already made to take over, rather than making another.
+          if (!clean(el.value) || (made.current && el.value)) return;
+          made.current = actions.addItem(section, clean(el.value), order);
+          onCreated({ id: made.current, from: el });
+        }}
+        onFocus={() => (made.current = null)}
+        onBlur={() => onLeave?.()}
         onKeyDown={(e) => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          // Keep the keyboard up for the next item.
-          if (e.currentTarget.value.trim()) add();
-          else e.currentTarget.blur();
+          // Return on an empty line: done, so put the keyboard away.
+          if (!clean(e.currentTarget.value)) e.currentTarget.blur();
         }}
       />
     </li>
@@ -400,6 +488,11 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
   const listRef = useRef<HTMLUListElement>(null);
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
+  // A blank line opened under an item by pressing return, and an item about to take over typing.
+  const [blankAfter, setBlankAfter] = useState<string | null>(null);
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const openBlankAfter = (id: string) => flushSync(() => setBlankAfter(id));
+  const orderAfter = (i: number) => (board[i + 1] ? (board[i].order + board[i + 1].order) / 2 : board[i].order + 1);
   const picking = useLinger(editingTitle);
   const paper = section.paper ?? PASTELS[index % PASTELS.length];
   // Who put the card up: recorded on newer cards; for older ones, whoever wrote its first item.
@@ -517,25 +610,43 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
           {picking && <Swatches className="card-swatches" colors={PAPERS} value={paper} onPick={(c) => actions.recolorSection(section, c)} />}
           <ul ref={listRef}>
             {board.map((item, i) => (
-              <ItemRow
-                key={item.id}
-                item={item}
-                actions={actions}
-                justChecked={checked === item.id}
-                lifted={drag?.id === item.id}
-                who={mixed}
-                style={rowStyle(i)}
-                onPressStart={startPress(i)}
-                onCheck={() => {
-                  if (press.current?.fired) return;
-                  // Tap to check off, again for a red X (not done, but off the list), again to reset.
-                  const next: ItemState = item.skipped ? 'open' : item.done ? 'skipped' : 'done';
-                  setChecked(next === 'open' ? null : item.id);
-                  actions.setState(item, next);
-                }}
-              />
+              <Fragment key={item.id}>
+                <ItemRow
+                  handoff={handoff}
+                  onHandedOff={() => {
+                    setHandoff(null);
+                    setBlankAfter(null);
+                  }}
+                  onEnter={() => openBlankAfter(item.id)}
+                  item={item}
+                  actions={actions}
+                  justChecked={checked === item.id}
+                  lifted={drag?.id === item.id}
+                  who={mixed}
+                  style={rowStyle(i)}
+                  onPressStart={startPress(i)}
+                  onCheck={() => {
+                    if (press.current?.fired) return;
+                    // Tap to check off, again for a red X (not done, but off the list), again to reset.
+                    const next: ItemState = item.skipped ? 'open' : item.done ? 'skipped' : 'done';
+                    setChecked(next === 'open' ? null : item.id);
+                    actions.setState(item, next);
+                  }}
+                />
+                {blankAfter === item.id && (
+                  <BlankLine
+                    section={section}
+                    actions={actions}
+                    who={mixed}
+                    order={orderAfter(i)}
+                    autoFocus
+                    onCreated={setHandoff}
+                    onLeave={() => setBlankAfter((b) => (b === item.id && !handoff ? null : b))}
+                  />
+                )}
+              </Fragment>
             ))}
-            <NewLine section={section} actions={actions} who={mixed} />
+            <BlankLine section={section} actions={actions} who={mixed} onCreated={setHandoff} />
           </ul>
         </div>
         <div className={`face back${showBack ? '' : ' off'}`} aria-label={`${section.title}: done`}>
@@ -780,6 +891,48 @@ function NewBoardForm({ onCreate, onCancel }: { onCreate: (title: string, scope:
   );
 }
 
+/**
+ * While typing on a phone, a round check button floats at the top right; tapping it puts the
+ * keyboard away (edits are already saved as they're typed).
+ */
+function KeyboardDone() {
+  const [typing, setTyping] = useState(false);
+  const [top, setTop] = useState(0);
+  useEffect(() => {
+    const isField = (t: EventTarget | null) => t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement;
+    const onIn = (e: FocusEvent) => isField(e.target) && setTyping(true);
+    const onOut = () => setTimeout(() => setTyping(isField(document.activeElement)), 0);
+    // With the keyboard up iOS can scroll the visible area away from the top of the page, so follow it.
+    const vv = window.visualViewport;
+    const onView = () => setTop(vv?.offsetTop ?? 0);
+    document.addEventListener('focusin', onIn);
+    document.addEventListener('focusout', onOut);
+    vv?.addEventListener('resize', onView);
+    vv?.addEventListener('scroll', onView);
+    return () => {
+      document.removeEventListener('focusin', onIn);
+      document.removeEventListener('focusout', onOut);
+      vv?.removeEventListener('resize', onView);
+      vv?.removeEventListener('scroll', onView);
+    };
+  }, []);
+  if (!typing || !matchMedia('(pointer: coarse)').matches) return null;
+  return (
+    <button
+      type="button"
+      className="keyboard-done"
+      aria-label="Done"
+      style={{ transform: `translateY(${top}px)` }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+    </button>
+  );
+}
+
 function useActiveBoard(boards: Board[]): [Board | null, (b: Board | string) => void] {
   const [key, setKey] = useState(() => localStorage.getItem('todo-board') ?? `shared:${DEFAULT_BOARD}`);
   const select = (b: Board | string) => {
@@ -811,7 +964,7 @@ export function Corkboard() {
     const itemsOf = (section: Section) => latest.current.items.filter((i) => i.sectionId === section.id && i.scope === section.scope);
     return {
       setState: (item, state) => api.setItemState(item, state),
-      addItem: (section, text) => api.addItem(section, text, itemsOf(section)),
+      addItem: (section, text, order) => api.addItem(section, text, itemsOf(section), order),
       editItem: (item, text) => api.editItem(item, text),
       deleteItem: (item) => api.deleteItem(item),
       renameSection: (section, title) => api.updateSection(section, { title }),
@@ -871,6 +1024,7 @@ export function Corkboard() {
 
   return (
     <Photos.Provider value={photos}>
+      <KeyboardDone />
       {!loading && (
         <Tabs
           onRecolor={(b, c) => api.recolorBoard(b, c)}

@@ -100,10 +100,12 @@ export const demoApi = {
     items = items.filter((i) => i.sectionId !== section.id);
     emit();
   },
-  addItem(section: Section, text: string) {
+  addItem(section: Section, text: string, _list: Item[], order?: number) {
     const max = items.filter((i) => i.sectionId === section.id).reduce((m, i) => Math.max(m, i.order), 0);
-    items = [...items, { id: `i${n++}`, sectionId: section.id, text, order: max + 1, done: false, skipped: false, scope: section.scope, completedAt: null, createdBy: 'tim@example.com' }];
+    const id = `i${n++}`;
+    items = [...items, { id, sectionId: section.id, text, order: order ?? max + 1, done: false, skipped: false, scope: section.scope, completedAt: null, createdBy: 'tim@example.com' }];
     emit();
+    return id;
   },
   setItemState(item: Item, state: ItemState) {
     items = items.map((i) =>
