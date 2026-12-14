@@ -210,3 +210,7 @@
 .esc-btns { display: flex; flex-direction: column; gap: 10px; }
 .esc-btns .hub-btn { width: 100%; text-align: left; }
 .esc-note { margin: 12px 0 0; font-size: 15px; line-height: 1.35; color: #ffe3a0; }
+
+/* Tim's page: My Character, next to the search bar */
+.hub-mychar { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; padding-top: 3px; padding-bottom: 3px; }
+.hub-mychar svg { width: 26px; height: 34px; }

@@ -91,6 +91,17 @@ export const GAMES: GameEntry[] = [
     load: () => import('./school-life/index'),
   },
   {
+    id: 'my-character',
+    title: 'My Character',
+    tagline: 'Make your own blocky character: shirt, pants, colors, background, hats, necklaces, capes and glasses. It\'s you in the games, like Ship Wars.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a3f66"/>
+      <g transform="translate(36 4) scale(.56)"><rect x="0" y="-8" width="100" height="128" rx="10" fill="#4fc3f7"/><path d="M32 44 L68 44 L76 112 L24 112 Z" fill="#c23a32"/><rect x="38" y="74" width="10" height="28" fill="#2c3e66"/><rect x="52" y="74" width="10" height="28" fill="#2c3e66"/><rect x="36" y="102" width="13" height="6" fill="#3a3f4a"/><rect x="51" y="102" width="13" height="6" fill="#3a3f4a"/><rect x="22" y="46" width="10" height="28" fill="#3cb85a"/><rect x="68" y="46" width="10" height="28" fill="#3cb85a"/><rect x="32" y="44" width="36" height="32" fill="#3cb85a"/><rect x="34" y="14" width="32" height="30" rx="3" fill="#f2c9a0"/><rect x="41" y="26" width="5" height="5" fill="#222"/><rect x="54" y="26" width="5" height="5" fill="#222"/><path d="M38 44 Q50 58 62 44" fill="none" stroke="#ffd23f" stroke-width="2.5"/><path d="M34 16 L34 4 L40 10 L45 2 L50 10 L55 2 L60 10 L66 4 L66 16 Z" fill="#ffd23f"/></g>
+      <text x="96" y="30" font-size="16" text-anchor="middle">🎩</text><text x="96" y="52" font-size="16" text-anchor="middle">👕</text><text x="22" y="40" font-size="16" text-anchor="middle">🦸</text>
+    </svg>`,
+    load: () => import('./my-character/index'),
+  },
+  {
     id: 'pixel-art',
     title: 'Pixel Art',
     tagline: 'A screen-sized page of 800 × 600 tiny squares. Click or drag to paint, save your art, and use it as your avatar or background.',

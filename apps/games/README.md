@@ -24,10 +24,22 @@ From Tim's handwritten page. Code in `src/games/ship-wars/`: the block world, sh
 - **The platform** floats in the middle of the sea with three pads: **2, 4 or 6 ships**. Stepping on one starts a **30 second countdown** (the host can press Start now). During it everyone picks a ship color; empty spots get **bots** (crews of 4, 3 or 2). Fewer ships means bigger ships.
 - **Ships** are blocks (hull in the ship's color, deck, fence-style railings, a cabin, two masts with sails and flags). Break **60%** of a ship's blocks and it sinks; the last ship afloat wins. A round is at most 10 minutes (then the least broken ship wins); with bots alone a round takes about 6 minutes. The meters on the right count down from 100% to sinking.
 - **Items**, keys 1-9 and 0: 🏏 bat and 🛶 tiny boat (everyone), then the shop in the order on Tim's page: ✈️ plane (fast flying, crash into a sailor for 95 damage), 🔫 gun, 🎯 sniper, 🔨 hammer, 🌟 golden hammer, 🗡️ sword (no ship damage, 40 to sailors and bots), 💣 bombs (3 a buy) and 🚀 bazooka. Bought items equip by themselves and last until the round ends.
-- **Money**: $3 a broken block, $30 a knockout, $60 when an enemy ship sinks, $250 for the winning crew. It stays for the whole session.
+- **Ship Bucks** (Tim's second page): 5 for every 1% of a ship you break (counted per ship, per player), 30 a knockout, 60 when an enemy ship sinks, 250 for the winning crew. They stay for the whole session.
+- **Plane** (second page): 500 Ship Bucks, and it replaces one other item you choose (the shop asks which; with no other items it's just bought).
+- **Drowning** (second page): 3.5 seconds in the water without holding your boat and you drown (the screen counts down; bots always use their boat). You have 100 health and respawn 5 seconds later.
+- **Spawn points** (second page): 12 breakable pads on each deck, 4 rows of 3 (block type `B.spawn`). You respawn on a random one of your ship's. With none left you're out until the round ends, and a ship with no spawn points and its whole crew out counts as sunk. Bots go after spawn points some of the time.
+- **Your character**: each sailor is drawn from their My Character (sent in `hi`, cleaned by `cleanCharacter`, in the roster), with a band on each arm in the ship's color. Bots get random characters.
 - **Moving**: walk, jump, swim; walk into a ship from the water (or hold Space against a wall) to climb. Falling into a hold through a hole: swim under the hole and jump.
 - Controls: click to aim with the mouse (pointer lock), WASD or arrows, Space, click or F to use, B shop, V first person. Phones: stick on the left, drag on the right to look, 💥 to use.
 - Profiles get "Blocks broken", "Sailors knocked out", "Rounds won", "Rounds played" and "Most blocks in a round".
+
+## My Character
+
+Tim's second Ship Wars page: "add an avatar (custom) thing. It starts with [a plain blocky person] but you can add things like a color background or different shirt/pants/etc types and colors. Also you can add accessories like a necklace, hat, cape, etc. It is your character in ALL games."
+
+- The maker is a hub page (`src/games/my-character/`, `#my-character`), also opened by the **My Character** button next to the search bar, which shows your character. Background color, skin, hair style and color, shirt (T-shirt, tank top, stripes, hoodie, jacket, suit), pants (pants, shorts, skirt, overalls), shoes, hats, necklaces, capes and glasses, each color from swatches or any color. 🎲 Random and ↺ Start over.
+- The data and the flat drawing live in `src/hub/character.ts`: `getCharacter()`, `saveCharacter()`, `onCharacterChange()`, `characterSvg(c)` and `cleanCharacter(x)` for characters from the network. It's saved in localStorage (`character-v1`), so profiles carry it to every device with the other cloud saves.
+- **Games using it:** Ship Wars (3D). Other games still draw their own characters; to use it in one, read `getCharacter()` and draw from its fields.
 
 ## Being Santa
 
