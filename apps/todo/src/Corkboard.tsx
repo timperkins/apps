@@ -183,9 +183,16 @@ function ItemRow({
     fit(el);
   }, [item.text]);
   useEffect(() => {
+    // Re-measure when the width changes or the handwriting font arrives: measured in the fallback
+    // font, a line can wrap that won't once the narrower font draws, leaving an empty second line.
     const onResize = () => fit(ref.current);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    document.fonts.addEventListener('loadingdone', onResize);
+    void document.fonts.ready.then(onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.fonts.removeEventListener('loadingdone', onResize);
+    };
   }, []);
 
   const commit = () => {
