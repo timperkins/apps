@@ -17,6 +17,7 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/character';
+import { autoJoinOn } from '../../hub/joinmode';
 import {
   BOAT, BOMB_SLOT, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT_Y, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
   newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
@@ -288,12 +289,12 @@ const game: GameModule = {
       link.onClose(() => {
         if (friend !== link) return;
         friend = null;
-        toast('The host left. Finding another game…');
-        void autoStart();
+        toast(autoJoinOn() ? 'The host left. Finding another game…' : 'The host left.');
+        startOrLobby();
       });
       link.send({ t: 'hi', name: savedName, look: getCharacter() });
       showGame();
-      setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; void autoStart(true); } }, 1500);
+      setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
 
     function leaveSession() {
@@ -305,6 +306,56 @@ const game: GameModule = {
       keyToId.clear(); idToSend.clear(); roster.clear();
       others = []; projs = []; code = ''; myId = -1; clockOffset = null;
       money = 0; owned = 0; bombs = 0; slot = 0; lastMeSlot = 0; phase = 'lobby'; shipStats = [];
+    }
+
+    /** Tim's setting on the game picker: auto-join (the default) or show the lobby. */
+    function startOrLobby() {
+      if (autoJoinOn()) void autoStart();
+      else showLobby();
+    }
+
+    /** The lobby, for players who picked "Lobby" in Settings: host, join from the online list, or join by code. */
+    function showLobby(msg = '') {
+      leaveSession();
+      hud.hidden = true;
+      screen.hidden = false;
+      screen.innerHTML = `<div class="sw-card sw-lobby"><h1>⚓ Ship Wars</h1>
+        <label class="sw-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
+        <button class="sw-go" data-l="host">Host a game<small>Bots fill the empty spots</small></button>
+        <button class="sw-ghost" data-l="auto">Join any game</button>
+        <div class="sw-join"><input class="sw-codein" maxlength="12" placeholder="CODE"><button data-l="code">Join</button></div>
+        <div class="sw-online"><b>Online games</b><div class="sw-online-list">Looking…</div></div>
+        <p class="sw-lmsg" ${msg ? '' : 'hidden'}>${esc(msg)}</p>
+        <button class="sw-ghost" data-l="exit">← Games</button></div>`;
+      const card = screen.querySelector<HTMLElement>('.sw-lobby')!;
+      const say = (t: string) => { const m = card.querySelector<HTMLElement>('.sw-lmsg')!; m.hidden = !t; m.textContent = t; };
+      const nameIn = card.querySelector<HTMLInputElement>('.sw-name input')!;
+      nameIn.onchange = () => { savedName = nameIn.value.trim().slice(0, 14) || savedName; localStorage.setItem(NAME_KEY, savedName); };
+      let busy = false;
+      const join = (c: string) => {
+        if (busy || !c) return;
+        busy = true; say('Joining…');
+        startJoining(c).catch((err) => { busy = false; say(err instanceof Error ? err.message : 'Couldn’t join that game'); });
+      };
+      card.onclick = (e) => {
+        const t = e.target as HTMLElement;
+        const code = t.closest<HTMLElement>('[data-code]')?.dataset.code;
+        if (code) { join(code); return; }
+        const a = t.closest<HTMLElement>('[data-l]')?.dataset.l;
+        if (a === 'exit') onExit();
+        else if (busy) return;
+        else if (a === 'host') { busy = true; void startHosting(); }
+        else if (a === 'auto') { busy = true; void autoStart(); }
+        else if (a === 'code') join(card.querySelector<HTMLInputElement>('.sw-codein')!.value);
+      };
+      void listOnline().then((games) => {
+        const list = card.querySelector<HTMLElement>('.sw-online-list');
+        if (!list || !screen.contains(list)) return;
+        const open = games.filter((g) => g.players < MAX_PLAYERS);
+        list.innerHTML = open.length
+          ? open.map((g) => `<button data-code="${esc(g.code)}"><b>${esc(g.name)}</b><span>${g.players} playing</span></button>`).join('')
+          : '<i>No games online right now. Host one!</i>';
+      }).catch(() => { const list = card.querySelector('.sw-online-list'); if (list) list.textContent = 'Couldn’t load the online list.'; });
     }
 
     /** Tim's rule: join a host by itself; with no host, host and let bots fill in. */
@@ -456,6 +507,7 @@ const game: GameModule = {
         <button class="sw-go" data-a="close-menu">Keep playing</button>
         <button class="sw-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="sw-ghost" data-a="host-own">Host my own game</button>' : '<button class="sw-ghost" data-a="find">Look for another game</button>'}
+        ${autoJoinOn() ? '' : '<button class="sw-ghost" data-a="lobby">Back to the lobby</button>'}
         <div class="sw-join"><input class="sw-codein" maxlength="12" placeholder="CODE"><button data-a="join-code">Join</button></div>
         <button class="sw-ghost" data-a="exit">← Quit to games</button></div>`;
       const input = menuEl.querySelector<HTMLInputElement>('.sw-name input')!;
@@ -486,6 +538,7 @@ const game: GameModule = {
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
+      else if (a === 'lobby') { menuEl.hidden = true; showLobby(); }
       else if (a === 'join-code') {
         const c = menuEl.querySelector<HTMLInputElement>('.sw-codein')!.value;
         menuEl.hidden = true;
@@ -707,9 +760,9 @@ const game: GameModule = {
     if (ticket?.mode === 'host') void startHosting();
     else if (ticket?.mode === 'join' || urlCode) {
       const c = ticket?.mode === 'join' ? ticket.code : urlCode!;
-      startJoining(c).catch(() => { toast('Couldn’t join that game'); void autoStart(); });
+      startJoining(c).catch(() => { toast('Couldn’t join that game'); startOrLobby(); });
       screen.innerHTML = '<div class="sw-card sw-finding"><h1>⚓ Ship Wars</h1><p class="sw-spin">Joining…</p></div>';
-    } else void autoStart();
+    } else startOrLobby();
 
     return () => {
       alive = false;

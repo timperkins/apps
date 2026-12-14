@@ -3,6 +3,7 @@
 // Up to 6 players, hosted the Factori-owen way (net.ts). Game design by Tim; original code and art.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { ABILITIES, ABILITY_KEYS, DASH_TIME, JUMP_TIME, MAX_LEVEL, PLAYER_COLORS, STAGES, foodNeeded, power, type AbilityKey, type FoodKind } from './data';
 import { Game, maxHp, moveAnt, type Ant, type GameEvent } from './game';
 import { Renderer, drawMinimap, stageIcon, type ViewAnt, type ViewFood } from './render';
@@ -417,13 +418,16 @@ export default {
       });
     }
 
-    async function startFriend(info: HostInfo, btn: HTMLButtonElement) {
-      btn.disabled = true;
-      btn.querySelector('span')!.textContent = 'Joining…';
+    async function startFriend(info: HostInfo, btn?: HTMLButtonElement) {
+      if (btn) {
+        btn.disabled = true;
+        btn.querySelector('span')!.textContent = 'Joining…';
+      }
       let f: FriendSession;
       try {
         f = await joinWorld(info);
       } catch (err) {
+        if (!btn) throw err;
         btn.disabled = false;
         btn.querySelector('span')!.textContent = (err as Error).message || 'Could not join.';
         return;
@@ -792,6 +796,24 @@ export default {
     window.addEventListener('beforeunload', persist);
 
     showTitle();
+    if (autoJoinOn()) void autoStart();
+
+    /** Tim's setting on the game picker: join a friend's yard by itself, or start yours and open it to friends. */
+    async function autoStart() {
+      const status = document.createElement('p');
+      status.className = 'ap-sub';
+      screen.querySelector('.ap-title')?.appendChild(status);
+      const found = new Map<string, HostInfo>();
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => { found.set(h.id, h); return { code: h.id, name: h.name, players: h.players }; }),
+        max: MAX_PLAYERS,
+        join: (id) => startFriend(found.get(id)!),
+        host: async () => startLocal(true),
+        say: (t) => { status.textContent = t; },
+        cancelled: () => mode !== 'title' || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find a game online. Pick an option here instead.';
+    }
     raf = requestAnimationFrame(frame);
 
     return () => {

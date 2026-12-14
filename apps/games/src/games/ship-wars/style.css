@@ -26,6 +26,12 @@
 .sw-join { display: flex; gap: 8px; }
 .sw-codein { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .15em; text-align: center; font-weight: 900; }
 .sw-join button { border: 0; border-radius: 12px; background: #4fa3f7; color: #fff; font-weight: 900; padding: 0 18px; box-shadow: 0 4px 0 #2a6cb0; }
+.sw-go small { display: block; font-size: 12px; font-weight: 700; opacity: .75; }
+.sw-online { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #5b5444; }
+.sw-online-list { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+.sw-online-list button { display: flex; justify-content: space-between; gap: 8px; border: 2px solid #d9cfb4; border-radius: 10px; background: #fff; padding: 8px 12px; color: #1b2333; }
+.sw-online-list span { color: #5b5444; font-size: 13px; }
+.sw-lmsg { color: #b0302a; font-weight: 700; text-align: center; }
 
 /* shop */
 .sw-shopcard { width: min(96vw, 640px); }

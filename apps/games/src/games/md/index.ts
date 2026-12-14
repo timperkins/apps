@@ -2,6 +2,7 @@
 // pick a dungeon on the mission map, fight through its rooms and beat the guardian at the end.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import {
   ARMOR, ARMOR_STOCK, ARTIFACTS, ARROWS, DIFFS, ENCHANTS, ENCH_SLOTS, HERO_MAX, heroXpNeed, type EnchId, enchantArmor, enchantMelee, enchantRanged, LEVELS, MAX_LEVEL, xpNeed, MYSTIC_STOCK, TRADERS, MELEE, MONSTERS, PEDDLER_STOCK, RANGED, SMITH_STOCK, SUPPLIES,
   armorOf, isArmor, isMelee, isRanged, itemName, meleeOf, parseKey, rangedOf,
@@ -845,11 +846,11 @@ const game: GameModule = {
         })
         .finally(() => overlay === 'join' && joinPanel());
     }
-    async function joinGame(id: string) {
-      if (guest) return;
+    async function joinGame(id: string, quiet = false) {
+      if (guest) return false;
       await endTeam();
       joinStatus = 'Connecting…';
-      joinPanel();
+      if (!quiet) joinPanel();
       if (g.mode === 'dungeon') g.enterCamp();
       const s2 = new GuestSession(() => g, () => myName);
       s2.onLost = (why) => {
@@ -867,10 +868,28 @@ const game: GameModule = {
         playing = true;
         show('none');
         banner('Team up!', 'You joined your friend’s game.');
+        return true;
       } catch (e) {
         joinStatus = `Couldn’t join: ${(e as Error).message || e}`;
         if (overlay === 'join') joinPanel();
+        return false;
       }
+    }
+
+    /** Tim's setting on the game picker: join a friend's open game by itself, or start yours and open it to friends. */
+    async function autoStart() {
+      const status = document.createElement('p');
+      status.className = 'md-tag';
+      ui.querySelector('.md-title')?.appendChild(status);
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => ({ code: h.id, name: `${h.name}’s game`, players: h.players })),
+        max: 2,
+        join: async (id) => { if (!(await joinGame(id, true))) throw new Error('Could not join'); },
+        host: async () => { start(); await openTeam(); },
+        say: (t) => { status.textContent = t; },
+        cancelled: () => overlay !== 'title' || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find a game online. Pick an option here instead.';
     }
 
     // --- shop ---
@@ -1311,6 +1330,7 @@ const game: GameModule = {
       if (playing) updateHud();
     }
     show('title');
+    if (autoJoinOn()) void autoStart();
     raf = requestAnimationFrame(frame);
 
     if (import.meta.env.DEV)

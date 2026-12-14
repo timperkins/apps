@@ -4,6 +4,7 @@
 // archer or a monster.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import {
   ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
   isBossStage, upValue, xpNeed, type MonsterKind, type Offer,
@@ -351,16 +352,17 @@ const game: GameModule = {
       }
     }
 
-    async function joinGame(hostId: string) {
+    async function joinGame(hostId: string, quiet = false) {
       stopHostSearch();
-      ui.innerHTML = `<div class="ar-panel"><p><span class="ar-spin"></span> Joining…</p></div>`;
+      if (!quiet) ui.innerHTML = `<div class="ar-panel"><p><span class="ar-spin"></span> Joining…</p></div>`;
       const gs = new GuestSession();
       try {
         await gs.join(hostId, myName);
       } catch (err) {
+        if (quiet) return false;
         toast(err instanceof Error ? err.message : 'Could not join.');
         show('join');
-        return;
+        return false;
       }
       guest = gs;
       g = null;
@@ -379,6 +381,24 @@ const game: GameModule = {
         if (screen === 'lobby') renderLobby();
       };
       show('lobby');
+      return true;
+    }
+
+    /** Tim's setting on the game picker: auto-join a host with room, or host one, instead of waiting on the title screen. */
+    async function autoStart() {
+      const panel = ui.querySelector<HTMLElement>('.ar-title, .ar-panel');
+      const status = document.createElement('p');
+      status.className = 'ar-best';
+      panel?.appendChild(status);
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => ({ code: h.id, name: `${h.name}’s game`, players: h.players })),
+        max: 4,
+        join: async (id) => { if (!(await joinGame(id, true))) throw new Error('Could not join'); },
+        host: async () => { await startHost(); if (!host) throw new Error('Could not host'); },
+        say: (t) => { status.textContent = t; },
+        cancelled: () => screen !== 'title' || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find or host a game online. Pick an option here instead.';
     }
 
     async function leave() {
@@ -1009,6 +1029,7 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     show('title');
+    if (autoJoinOn()) void autoStart();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (import.meta.env.DEV) (window as any).__ar = { game: () => g, act };
 

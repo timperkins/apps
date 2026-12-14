@@ -4,6 +4,7 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
@@ -135,6 +136,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     history.replaceState(history.state, '', u.toString());
   }
   let autoJoin = urlCode ? cleanCode(urlCode) : '';
+  /** Auto-join runs once, when the game first opens (not on every return to the menu). */
+  let autoTried = false;
 
   function roleCards(sel: string) {
     const card = (id: string, nm: string, color: string) => `
@@ -287,6 +290,17 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       autoJoin = '';
       m.querySelector('.st-friends')!.scrollIntoView();
       void doJoin(c);
+    } else if (!msg && !ticket && !autoTried && autoJoinOn()) {
+      // Tim's setting on the game picker: auto-join an online game, or host one, instead of waiting in the menu.
+      autoTried = true; busy = true;
+      m.querySelector('.st-friends')!.scrollIntoView();
+      void autoJoinOrHost({
+        list: listOnline,
+        join: (c) => startFriend(c),
+        host: () => startHost(true),
+        say: (t) => say(t),
+        cancelled: () => !m.isConnected,
+      }).then((r) => { if (r === 'failed' && m.isConnected) { busy = false; say('Couldn’t find or host a game online. Pick an option here instead.', true); } });
     }
   }
 

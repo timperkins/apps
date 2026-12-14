@@ -19,6 +19,7 @@ import { shieldMax } from './armor';
 import { explore, Minimap } from './minimap';
 import { buildScene, pickScene, SCENE_SECONDS, type Scene } from './scenes';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import type { GuestSession, HostSession } from './mp';
 import { gameFinished, gameStarted } from '../../lab';
 
@@ -522,9 +523,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     t.parentElement!.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === t));
   }
 
-  async function join(id: string) {
+  async function join(id: string, quiet = false) {
     joinStatus = 'Connecting…';
-    renderTitle();
+    if (!quiet) renderTitle();
     try {
       const { GuestSession } = await import('./mp');
       const gs = new GuestSession();
@@ -545,12 +546,41 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       };
       await gs.join(id, profile);
       joinStatus = 'Connected, loading the world…';
-      renderTitle();
+      if (!quiet) renderTitle();
+      return true;
     } catch (err) {
       console.warn(err);
       joinStatus = err instanceof Error ? err.message : 'Could not connect.';
+      if (quiet) return false;
       renderTitle();
+      return false;
     }
+  }
+
+  /** Tim's setting on the game picker: join a friend's factory by itself, or play your newest one and open it to friends. */
+  async function autoStart() {
+    const status = document.createElement('p');
+    status.className = 'fo-autonote';
+    status.style.cssText = 'text-align:center;font-weight:700;margin:8px 0';
+    titleEl.querySelector('h1')?.after(status);
+    const r = await autoJoinOrHost({
+      list: async () => (await (await import('./net')).listHosts()).map((h) => ({ code: h.id, name: `${h.name}’s factory`, players: h.players })),
+      join: async (id) => { if (!(await join(id, true))) throw new Error(joinStatus); },
+      host: async () => {
+        const meta = listSaves()[0];
+        const data = meta && readJSON<unknown>(slotKey(meta.id), null);
+        let loaded = false;
+        if (meta && data) { try { startGame(Game.load(data), meta); loaded = true; } catch (err) { console.error(err); } }
+        if (!loaded) {
+          const fresh: SaveMeta = { id: Date.now().toString(36), name: 'My factory', saved: Date.now(), enemies: newBugs, advanced: newAdvanced };
+          startGame(Game.fresh(Math.floor(Math.random() * 1e9), newBugs, newAdvanced), fresh);
+        }
+        await openToJoin();
+      },
+      say: (t) => { status.textContent = t; },
+      cancelled: () => mode !== 'title' || titleView !== 'main' || !status.isConnected,
+    });
+    if (r === 'failed') status.textContent = 'Couldn’t find a factory online. Pick an option here instead.';
   }
 
   // ---------- in-game menu ----------
@@ -1465,6 +1495,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   renderer.camX = game.px;
   renderer.camY = game.py;
   renderTitle();
+  if (autoJoinOn()) void autoStart();
   raf = requestAnimationFrame(loop);
   wrap.focus();
 
