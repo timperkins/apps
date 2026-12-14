@@ -107,3 +107,10 @@
 @media (max-width: 600px) { .sw-ships { width: 120px; } .sw-ship span { display: none; } .sw-bar button { width: 32px; height: 40px; } .sw-bar button span { font-size: 16px; } .sw-me { bottom: 52px; } }
 .sw-drown { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); background: rgba(20, 70, 130, .9); color: #fff; padding: 8px 16px 14px; border-radius: 14px; font-size: 18px; font-weight: 800; overflow: hidden; }
 .sw-drown i { position: absolute; left: 0; bottom: 0; height: 6px; background: #8fd3ff; }
+/* Tim's third page: attack where the mouse is (no crosshair on a computer), S to go to your ship, upgrades */
+.sw:not(.touch) .sw-cross { display: none; }
+.sw:not(.touch) .sw-canvas { cursor: crosshair; }
+.sw-goship { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); background: rgba(20, 90, 60, .92); color: #fff; border: 0; padding: 10px 18px; border-radius: 14px; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+.sw-goship.out { background: rgba(110, 30, 30, .9); cursor: default; }
+.sw-bar button u { position: absolute; left: 3px; bottom: 1px; font-size: 9px; color: #ffd84a; text-decoration: none; }
+.sw-shopcard h3 { margin: 14px 0 6px; font-size: 17px; }

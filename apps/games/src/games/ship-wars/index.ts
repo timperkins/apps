@@ -9,7 +9,12 @@
 // of a ship you break pays 5 Ship Bucks, and you are your own character from My Character (src/hub/character.ts).
 //
 // Tim's rule on the same page: opening a multiplayer game joins a host by itself, and with no host you host and
-// bots fill in. So the game looks for an online Ship Wars first, and hosts one when there isn't any.
+// bots fill in. Tim's third page: with no host you host right away, so the game starts hosting at once and only
+// moves over if it finds someone else's open game while nobody has joined you yet.
+//
+// Tim's third page also: once your boat is in the water you stay in it while you hold a weapon, you attack where
+// your mouse is, items can be upgraded, the hotbar only shows items you have, a defeated ship's crew go back to the
+// platform, and S on the platform takes you to your ship.
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
@@ -19,7 +24,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn } from '../../hub/joinmode';
 import {
-  BOAT, BOMB_SLOT, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT_Y, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
+  BOAT, BOMB_SLOT, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
   newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
 } from './sim';
 import { View, blockColor, type Shown } from './render';
@@ -48,6 +53,7 @@ const game: GameModule = {
         <div class="sw-cross">+</div>
         <div class="sw-ko" hidden></div>
         <div class="sw-drown" hidden></div>
+        <button class="sw-goship" data-a="goship" hidden></button>
         <div class="sw-pick" hidden></div>
         <div class="sw-me"><div class="sw-money"></div><div class="sw-hp"><i></i><span></span></div></div>
         <div class="sw-bar"></div>
@@ -63,7 +69,7 @@ const game: GameModule = {
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const canvas = $<HTMLCanvasElement>('.sw-canvas');
     const hud = $('.sw-hud'), screen = $('.sw-screen'), statusEl = $('.sw-status'), shipsEl = $('.sw-ships');
-    const drownEl = $('.sw-drown'), toastsEl = $('.sw-toasts'), bannerEl = $('.sw-banner'), koEl = $('.sw-ko'), pickEl = $('.sw-pick');
+    const drownEl = $('.sw-drown'), goshipEl = $('.sw-goship'), toastsEl = $('.sw-toasts'), bannerEl = $('.sw-banner'), koEl = $('.sw-ko'), pickEl = $('.sw-pick');
     const moneyEl = $('.sw-money'), hpEl = $('.sw-hp'), barEl = $('.sw-bar'), hintEl = $('.sw-hint');
     const shopEl = $('.sw-shop'), inviteEl = $('.sw-invite'), menuEl = $('.sw-menu');
     const touchMode = matchMedia('(pointer: coarse)').matches;
@@ -89,7 +95,7 @@ const game: GameModule = {
     let others: number[] = [];
     let projs: number[] = [];
     let phase: Phase = 'lobby', mode = 2, endAt = 0, winner = -1, shipStats: number[][] = [], picks: number[] = [];
-    let money = 0, owned = 0, bombs = 0, lastMeSlot = 0;
+    let money = 0, owned = 0, bombs = 0, lastMeSlot = 0, lv: number[] = ITEMS.map(() => 1);
     let myHp = 100, myDead = false, myOut = false, deadUntil = 0, wetFor = 0;
     let clockOffset: number | null = null;
     const now = () => performance.now() / 1000;
@@ -98,10 +104,12 @@ const game: GameModule = {
     // my sailor, moved right here on this screen
     let body: Body = newBody(0, PLAT_Y, 3);
     let yaw = Math.PI, pitch = -0.2, slot = 0, swing = 0, cdUntil = 0;
-    let firstPerson = false;
+    let firstPerson = false, inBoat = false;
     const myTeam = () => roster.get(myId)?.team ?? -1;
     const has = (i: number) => i < 2 || !!(owned & (1 << i));
-    const moveMode = () => (slot === PLANE_SLOT && has(PLANE_SLOT) ? PLANE : slot === 1 ? BOAT : WALK);
+    // Tim's third page: put your boat in the water (2), then hold anything and you're still in it
+    const moveMode = () => (slot === PLANE_SLOT && has(PLANE_SLOT) ? PLANE : slot === 1 || inBoat ? BOAT : WALK);
+    const onPlatform = () => Math.abs(body.x) <= PLAT + 1 && Math.abs(body.z) <= PLAT + 1 && body.y > PLAT_Y - 1.5;
 
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
@@ -155,15 +163,14 @@ const game: GameModule = {
             if (m.ps[i] !== myId) continue;
             myHp = m.ps[i + 6];
             const dead = !!m.ps[i + 10];
-            if (dead && !myDead) { deadUntil = now() + 5; sound('ko'); }
+            if (dead && !myDead) { deadUntil = now() + 5; sound('ko'); inBoat = false; }
             myDead = dead;
-            myOut = m.ps[i + 10] === 2;
           }
           break;
         }
         case 'me':
           if (m.money > money && phase === 'round') sound('coin');
-          money = m.money; owned = m.owned; bombs = m.bombs;
+          money = m.money; owned = m.owned; bombs = m.bombs; lv = m.lv ?? lv; myOut = !!m.out;
           if (m.slot !== lastMeSlot) { slot = m.slot; lastMeSlot = m.slot; }
           if (!has(slot)) slot = 0;
           drawBar();
@@ -171,6 +178,7 @@ const game: GameModule = {
           break;
         case 'tp':
           body = newBody(m.x, m.y, m.z);
+          inBoat = false;
           if (slot === PLANE_SLOT) slot = 0;
           break;
         case 'kb':
@@ -305,7 +313,7 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear();
       others = []; projs = []; code = ''; myId = -1; clockOffset = null;
-      money = 0; owned = 0; bombs = 0; slot = 0; lastMeSlot = 0; phase = 'lobby'; shipStats = [];
+      money = 0; owned = 0; bombs = 0; slot = 0; lastMeSlot = 0; lv = ITEMS.map(() => 1); myOut = false; inBoat = false; phase = 'lobby'; shipStats = [];
     }
 
     /** Tim's setting on the game picker: auto-join (the default) or show the lobby. */
@@ -358,28 +366,24 @@ const game: GameModule = {
       }).catch(() => { const list = card.querySelector('.sw-online-list'); if (list) list.textContent = 'Couldn’t load the online list.'; });
     }
 
-    /** Tim's rule: join a host by itself; with no host, host and let bots fill in. */
+    /**
+     * Tim's rule: join a host by itself; with no host, host and let bots fill in. Tim's third page: you become the host
+     * at once, so there is no waiting. If an open game shows up while nobody has joined yours yet, you move over to
+     * it. When two players host at the same moment, only the one with the later code moves, so they meet.
+     */
     async function autoStart(skipJoin = false) {
-      hud.hidden = true;
-      screen.hidden = false;
-      screen.innerHTML = `<div class="sw-card sw-finding"><h1>⚓ Ship Wars</h1><p class="sw-spin">Looking for a game to join…</p>
-        <button class="sw-ghost" data-a="host-now">Host my own game</button><button class="sw-ghost" data-a="exit">← Games</button></div>`;
-      let cancelled = false;
-      screen.querySelector<HTMLElement>('[data-a="host-now"]')!.onclick = () => { cancelled = true; void startHosting(); };
-      screen.querySelector<HTMLElement>('[data-a="exit"]')!.onclick = () => onExit();
-      if (!skipJoin) {
-        try {
-          const games = (await Promise.race([listOnline(), new Promise<never>((_, r) => setTimeout(() => r(new Error('slow')), 6000))]))
-            .filter((g) => g.players < MAX_PLAYERS && g.code !== code);
-          for (const g of games.slice(0, 2)) {
-            if (cancelled || !alive) return;
-            screen.querySelector('.sw-spin')!.textContent = `Joining ${g.name}’s game…`;
-            try { await startJoining(g.code); return; } catch { /* try the next one, then host */ }
-          }
-        } catch (err) { console.warn('Ship Wars: could not look for games', err); }
-      }
-      if (cancelled || !alive) return;
+      const looking = skipJoin ? null : Promise.race([listOnline(), new Promise<never>((_, r) => setTimeout(() => r(new Error('slow')), 8000))]);
       await startHosting();
+      const mine = host;
+      if (!looking || !alive) return;
+      try {
+        const games = (await looking).filter((g) => g.players < MAX_PLAYERS && g.code && g.code !== code && (!code || g.code < code))
+          .sort((x, y) => y.players - x.players);
+        for (const g of games.slice(0, 2)) {
+          if (!alive || !host || host !== mine || host.humans() > 1 || phase !== 'lobby') return;
+          try { await startJoining(g.code); toast(`Joined ${g.name}’s game`); return; } catch { /* try the next one, or keep hosting */ }
+        }
+      } catch (err) { console.warn('Ship Wars: could not look for games', err); }
     }
 
     // ---------- screens ----------
@@ -389,7 +393,7 @@ const game: GameModule = {
       hud.hidden = false;
       drawBar();
       drawStatus();
-      hintEl.textContent = touchMode ? 'Left: move · drag right: look' : 'Click to aim · WASD move · Space jump · click/F use · 1-9,0 items · B shop · V view';
+      hintEl.textContent = touchMode ? 'Left: move · drag right: look' : 'WASD move · right-drag or Q/E turn · click hits where your mouse is · Space jump · 1-9,0 items · B shop · V view';
       setTimeout(() => { hintEl.textContent = ''; }, 12000);
     }
 
@@ -453,10 +457,12 @@ const game: GameModule = {
     }
 
     function drawBar() {
+      // Tim's third page: don't show items you don't have, at all
       barEl.innerHTML = ITEMS.map((it, i) => {
-        const ok = has(i);
+        if (!has(i)) return '';
         const extra = i === BOMB_SLOT && bombs ? `<em>${bombs}</em>` : '';
-        return `<button data-slot="${i}" class="${i === slot ? 'on' : ''} ${ok ? '' : 'locked'}" title="${esc(it.name)}"><span>${it.icon}</span><small>${SLOT_KEYS[i]}</small>${extra}</button>`;
+        const level = (lv[i] ?? 1) > 1 ? `<u>${'★'.repeat(lv[i] - 1)}</u>` : '';
+        return `<button data-slot="${i}" class="${i === slot ? 'on' : ''}" title="${esc(it.name)} (level ${lv[i] ?? 1})"><span>${it.icon}</span><small>${SLOT_KEYS[i]}</small>${extra}${level}</button>`;
       }).join('');
       moneyEl.textContent = `💵 ${money} Ship Bucks`;
     }
@@ -479,7 +485,27 @@ const game: GameModule = {
           const own = has(i) && it.kind !== 'bomb';
           return `<button data-buy="${i}" class="${own ? 'own' : ''} ${i === shopFocus ? 'focus' : ''}" ${!own && money < it.price ? 'disabled' : ''}>
             <span class="sw-ic">${it.icon}</span><b>${esc(it.name)} <kbd>${SLOT_KEYS[i]}</kbd></b><small>${esc(it.about)}</small><i>${own ? 'Owned' : `${it.price} Ship Bucks`}</i></button>`;
-        }).join('')}</div><button class="sw-go" data-a="close-shop">Done</button></div>`;
+        }).join('')}</div>
+        <h3>⬆️ Upgrades</h3>
+        <div class="sw-items sw-ups">${ITEMS.map((it, i) => {
+          if (!has(i) || it.kind === 'plane') return '';
+          const l = lv[i] ?? 1, max = l >= MAX_LEVEL, cost = upgradeCost(i, l);
+          return `<button data-up="${i}" ${max || money < cost ? 'disabled' : ''}><span class="sw-ic">${it.icon}</span><b>${esc(it.name)} ${'★'.repeat(l)}${'☆'.repeat(MAX_LEVEL - l)}</b>
+            <small>${esc(upText(i, l))}</small><i>${max ? 'Max level' : `${cost} Ship Bucks`}</i></button>`;
+        }).join('')}</div>
+        <button class="sw-go" data-a="close-shop">Done</button></div>`;
+    }
+    /** What the next level gives, in words. */
+    function upText(i: number, l: number) {
+      const it = ITEMS[i];
+      if (l >= MAX_LEVEL) return 'All upgraded!';
+      if (it.kind === 'boat') return `Level ${l + 1}: a faster boat`;
+      const a = levelStats(it, l), b = levelStats(it, l + 1), parts: string[] = [];
+      if (b.bd > a.bd) parts.push(`breaks ships faster (${a.bd}→${b.bd})`);
+      if (b.pd > a.pd) parts.push(`${b.pd} damage to sailors`);
+      if (b.n > a.n) parts.push(`${b.n} blocks a hit`);
+      parts.push('quicker');
+      return `Level ${l + 1}: ${parts.join(', ')}`;
     }
     function openShop(focus = -1) {
       shopFocus = focus;
@@ -517,10 +543,11 @@ const game: GameModule = {
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-slot],[data-buy],[data-pick],[data-trade]');
+      const b = t.closest<HTMLElement>('[data-a],[data-slot],[data-buy],[data-pick],[data-trade],[data-up]');
       if (!b) return;
       if (b.dataset.trade !== undefined) { trading = false; send({ t: 'buy', i: PLANE_SLOT, drop: Number(b.dataset.trade) }); sound('coin'); drawShop(); return; }
       if (b.dataset.slot !== undefined) { pickSlot(Number(b.dataset.slot)); return; }
+      if (b.dataset.up !== undefined) { send({ t: 'up', i: Number(b.dataset.up) }); sound('coin'); return; }
       if (b.dataset.buy !== undefined) {
         const i = Number(b.dataset.buy);
         // Tim's second page: the plane replaces an item you choose
@@ -535,6 +562,7 @@ const game: GameModule = {
       else if (a === 'invite') { menuEl.hidden = true; void showInvite(); }
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') showMenu();
+      else if (a === 'goship') goShip();
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
@@ -546,6 +574,11 @@ const game: GameModule = {
       } else if (a === 'start') send({ t: 'start' });
       else if (a === 'exit') onExit();
     });
+
+    /** Tim's third page: press S on the platform to go to your ship. */
+    function goShip() {
+      if (phase === 'round' && !myOut && !myDead && myTeam() >= 0 && onPlatform()) { send({ t: 'goship' }); sound('bell'); }
+    }
 
     function pickSlot(i: number) {
       if (!has(i)) {
@@ -578,23 +611,33 @@ const game: GameModule = {
       if (si >= 0) pickSlot(si);
       else if (k === 'b') { if (shopEl.hidden) openShop(); else shopEl.hidden = true; }
       else if (k === 'f') useHeld = true;
+      else if (k === 's') goShip();
       else if (k === 'v') { firstPerson = !firstPerson; view.firstPerson = firstPerson; }
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKey);
     const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden;
+    // Tim's third page: you attack where your mouse is. Left click (or F) hits there; right-drag, Q/E or the arrows turn.
+    let mouseX = innerWidth / 2, mouseY = innerHeight / 2, turning = false;
     canvas.addEventListener('mousedown', (e) => {
       if (touchMode || popOpen()) return;
-      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
+      mouseX = e.clientX; mouseY = e.clientY;
       if (e.button === 0) useHeld = true;
+      else if (e.button === 2) { turning = true; e.preventDefault(); }
     });
-    const onUp = () => { if (!touchMode) useHeld = false; };
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const onUp = (e: MouseEvent) => {
+      if (touchMode) return;
+      if (e.button === 0) useHeld = false;
+      if (e.button === 2) turning = false;
+    };
     addEventListener('mouseup', onUp);
     const onMouse = (e: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
-      yaw -= e.movementX * 0.0028;
-      pitch = Math.max(-1.3, Math.min(1.1, pitch - e.movementY * 0.0028));
+      mouseX = e.clientX; mouseY = e.clientY;
+      if (!turning) return;
+      yaw -= e.movementX * 0.005;
+      pitch = Math.max(-1.3, Math.min(1.1, pitch - e.movementY * 0.004));
     };
     addEventListener('mousemove', onMouse);
     canvas.addEventListener('wheel', (e) => {
@@ -649,27 +692,27 @@ const game: GameModule = {
       const it = ITEMS[slot];
       if (!it || it.kind === 'boat' || it.kind === 'plane' || !has(slot)) return;
       if (it.kind === 'bomb' && bombs <= 0) return;
-      cdUntil = t + it.cd;
       swing++;
-      let dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-      if (it.kind !== 'melee') {
-        // aim where the middle of the screen points
-        const { o, d } = view.aimRay();
-        const hit = rayBlock(world, o.x, o.y, o.z, d.x, d.y, d.z, 150);
-        let dist = hit ? hit.d : 150;
-        for (let i = 0; i < others.length; i += SNAP_FIELDS) {
-          if (others[i] === myId) continue;
-          const px = others[i + 1] / 100 - o.x, py = others[i + 2] / 100 + 0.9 - o.y, pz = others[i + 3] / 100 - o.z;
-          const along = px * d.x + py * d.y + pz * d.z;
-          if (along > 0 && along < dist && Math.hypot(px - d.x * along, py - d.y * along, pz - d.z * along) < 0.7) dist = along;
-        }
-        const tx = o.x + d.x * dist - body.x, ty = o.y + d.y * dist - (body.y + 1.35), tz = o.z + d.z * dist - body.z;
-        const l = Math.hypot(tx, ty, tz) || 1;
-        dx = tx / l; dy = ty / l; dz = tz / l;
-        if (it.kind === 'bomb') dy = Math.max(dy, -0.2);
+      cdUntil = t + levelStats(it, lv[slot] ?? 1).cd;
+      // Tim's third page: aim where the mouse is (on a phone, the middle of the screen)
+      const { o, d } = touchMode ? view.aimRay() : view.rayAt(mouseX, mouseY);
+      const hit = rayBlock(world, o.x, o.y, o.z, d.x, d.y, d.z, 150);
+      let dist = hit ? hit.d : 150, onSailor = false;
+      for (let i = 0; i < others.length; i += SNAP_FIELDS) {
+        if (others[i] === myId || others[i + 10]) continue;
+        const px = others[i + 1] / 100 - o.x, py = others[i + 2] / 100 + 0.9 - o.y, pz = others[i + 3] / 100 - o.z;
+        const along = px * d.x + py * d.y + pz * d.z;
+        if (along > 0 && along < dist && Math.hypot(px - d.x * along, py - d.y * along, pz - d.z * along) < 0.7) { dist = along; onSailor = true; }
       }
-      sound(it.kind === 'melee' ? 'swing' : it.kind === 'rocket' ? 'rocket' : it.kind === 'bomb' ? 'throw' : 'shot');
-      send({ t: 'use', s: slot, x: body.x, y: body.y, z: body.z, dx, dy, dz });
+      const melee = it.kind === 'melee';
+      const fromY = body.y + (melee ? 1.0 : 1.35);
+      const tx = o.x + d.x * dist - body.x, ty = o.y + d.y * dist - fromY, tz = o.z + d.z * dist - body.z;
+      const l = Math.hypot(tx, ty, tz) || 1;
+      let dx = tx / l, dy = ty / l, dz = tz / l;
+      if (it.kind === 'bomb') dy = Math.max(dy, -0.2);
+      const tk = melee && !onSailor && hit && hit.k >= 0 ? hit.k : undefined;
+      sound(melee ? 'swing' : it.kind === 'rocket' ? 'rocket' : it.kind === 'bomb' ? 'throw' : 'shot');
+      send({ t: 'use', s: slot, x: body.x, y: body.y, z: body.z, dx, dy, dz, tk });
     }
 
     // ---------- the loop ----------
@@ -689,8 +732,8 @@ const game: GameModule = {
           if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
           if (keys.has('d')) side += 1;
           if (keys.has('a')) side -= 1;
-          if (keys.has('arrowleft')) yaw += 2.6 * dt;
-          if (keys.has('arrowright')) yaw -= 2.6 * dt;
+          if (keys.has('arrowleft') || keys.has('q')) yaw += 2.6 * dt;
+          if (keys.has('arrowright') || keys.has('e')) yaw -= 2.6 * dt;
           if (stickId >= 0) { fwd = -stickY; side = stickX; }
         }
         const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
@@ -698,11 +741,13 @@ const game: GameModule = {
         const ml = Math.hypot(mx, mz);
         if (ml > 1) { mx /= ml; mz /= ml; }
         const jump = !blocked && !myDead && (keys.has(' ') || touchJump);
+        if (slot === 1 && body.water) inBoat = true;
         const mm = moveMode();
-        if (!myDead) step(world, body, mx, mz, jump, mm, dt, [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]);
+        if (!myDead) step(world, body, mx, mz, jump, mm, dt, [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], levelStats(ITEMS[1], lv[1] ?? 1).boat);
+        if (!body.water && slot !== 1) inBoat = false;
         if (useHeld && !blocked) useItem();
-        // Tim's second page: 3.5 seconds in the water without your boat and you drown
-        if (!myDead && phase === 'round' && body.water && mm !== BOAT) {
+        // Tim's second page: 3.5 seconds in the water without your boat and you drown (third page: you sink, too)
+        if (!myDead && phase !== 'over' && body.water && mm !== BOAT) {
           wetFor += dt;
           if (wetFor >= DROWN_TIME) { wetFor = 0; send({ t: 'drown' }); sound('ko'); }
         } else wetFor = Math.max(0, wetFor - dt * 2);
@@ -739,7 +784,13 @@ const game: GameModule = {
         hpEl.querySelector('i')!.style.width = `${myHp}%`;
         hpEl.querySelector('span')!.textContent = `❤️ ${myHp}`;
         koEl.hidden = !myDead;
-        if (myDead) koEl.textContent = myOut ? 'Your ship has no spawn points left. You\'re out until the round ends!' : `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
+        if (myDead) koEl.textContent = `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
+        // Tim's third page: a defeated ship's crew wait on the platform; everyone else can press S to go back to their ship
+        const plat = !myDead && phase === 'round' && myTeam() >= 0 && onPlatform();
+        const gs = plat ? (myOut ? '☠️ Your ship is defeated. Watch from here until the round ends!' : touchMode ? '⚓ Tap to go to your ship' : '⚓ Press <b>S</b> to go to your ship') : '';
+        goshipEl.hidden = !gs;
+        if (goshipEl.innerHTML !== gs) goshipEl.innerHTML = gs;
+        goshipEl.classList.toggle('out', myOut);
         const onBar = barEl.querySelector('.on');
         if (!onBar || Number((onBar as HTMLElement).dataset.slot) !== slot) drawBar();
       } else {

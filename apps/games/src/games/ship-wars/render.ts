@@ -14,7 +14,7 @@ export interface Shown {
 const WOOD = [0x8a5a2b, 0x7d5126, 0x94632f];
 const BLOCK_COLOR: Record<number, number> = {
   [B.deck]: 0xb07d45, [B.rail]: 0x6b4423, [B.cabin]: 0xa0703c, [B.roof]: 0x5a3a1e, [B.mast]: 0x5e3b1c,
-  [B.sail]: 0xf6f1e3, [B.stone]: 0x9aa3ad, [B.trim]: 0x4a2e14,
+  [B.sail]: 0xf6f1e3, [B.stone]: 0x9aa3ad, [B.trim]: 0x4a2e14, [B.floor]: 0x6e4a26,
 };
 
 /** A block's color (hull and flags take the ship's color). */
@@ -529,6 +529,14 @@ export class View {
   }
 
   /** Where the middle of the screen points: the direction the camera looks. */
+  /** Tim's third page: you attack where your mouse is. The ray from the camera through a point on the screen. */
+  rayAt(clientX: number, clientY: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1, 0.5).unproject(this.camera);
+    const o = this.camera.position.clone();
+    return { o, d: v.sub(o).normalize() };
+  }
+
   aimRay() {
     const d = new THREE.Vector3();
     this.camera.getWorldDirection(d);
