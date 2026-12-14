@@ -9,6 +9,7 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyName } from '../../party/link';
 import {
@@ -101,6 +102,8 @@ const game: GameModule = {
     if (urlCode) { const u = new URL(location.href); u.searchParams.delete('santa'); history.replaceState(history.state, '', u.toString()); }
     let autoJoin = urlCode;
 
+    /** Auto-join runs once, when the game first opens (not on every return to the lobby). */
+    let autoTried = false;
     function showMenu(msg = '', bad = false) {
       playing = false;
       play.hidden = true;
@@ -156,6 +159,17 @@ const game: GameModule = {
       };
       void refreshOnline();
       if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
+      else if (!msg && !autoTried && autoJoinOn()) {
+        // Tim's setting on the game picker: auto-join an online game, or host one, instead of waiting in the lobby.
+        autoTried = true; busy = true;
+        void autoJoinOrHost({
+          list: listOnline,
+          join: (c) => startFriend(c, name()),
+          host: () => startHost(name(), true, false),
+          say: (t) => say(t),
+          cancelled: () => !msgEl.isConnected,
+        }).then((r) => { if (r === 'failed' && msgEl.isConnected) { busy = false; say('Couldn’t find or host a game online. Pick an option here instead.', true); } });
+      }
     }
 
     async function refreshOnline() {

@@ -3,6 +3,7 @@
 // up: the level it drops at is the level it keeps). Up to 4 players, hosted the Factori-owen way.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import {
   ARMOR, ARTIFACTS, DIFF_COUNT, ENCHANTS, HERO_MAX, LEVELS, MAX_SOULS, MELEE, MODES, MONSTERS, RANGED,
   armorDef, armorOf, dropRange, enchChoices, enchantArmor, enchantMelee, enchantRanged, heroXpNeed, isArmor, isArtifact, isMelee, isRanged, itemName, meleeOf, modeOf, parseKey, powerOf, rangedOf,
@@ -798,11 +799,11 @@ const game: GameModule = {
         })
         .finally(() => overlay === 'join' && joinPanel());
     }
-    async function joinGame(id: string) {
-      if (guest) return;
+    async function joinGame(id: string, quiet = false) {
+      if (guest) return false;
       await endTeam();
       joinStatus = 'Connecting…';
-      joinPanel();
+      if (!quiet) joinPanel();
       if (g.mode === 'dungeon') g.enterCamp();
       const s2 = new GuestSession(() => g, () => myName);
       s2.onLost = (why) => {
@@ -820,10 +821,28 @@ const game: GameModule = {
         playing = true;
         show('none');
         banner('Team up!', 'You joined your friend’s game.');
+        return true;
       } catch (e) {
         joinStatus = `Couldn’t join: ${(e as Error).message || e}`;
         if (overlay === 'join') joinPanel();
+        return false;
       }
+    }
+
+    /** Tim's setting on the game picker: join a friend's open game by itself, or start yours and open it to friends. */
+    async function autoStart() {
+      const status = document.createElement('p');
+      status.className = 'dv-tag';
+      ui.querySelector('.dv-title')?.appendChild(status);
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => ({ code: h.id, name: `${h.name}’s game`, players: h.players })),
+        max: MAX_TEAM,
+        join: async (id) => { if (!(await joinGame(id, true))) throw new Error('Could not join'); },
+        host: async () => { start(); await openTeam(); },
+        say: (t) => { status.textContent = t; },
+        cancelled: () => overlay !== 'title' || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find a game online. Pick an option here instead.';
     }
 
     // --- item text ---
@@ -1212,6 +1231,7 @@ const game: GameModule = {
       if (playing) updateHud();
     }
     show('title');
+    if (autoJoinOn()) void autoStart();
     raf = requestAnimationFrame(frame);
 
     if (import.meta.env.DEV)

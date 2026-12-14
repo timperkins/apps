@@ -87,6 +87,15 @@
 .credits dl { margin: 0 0 18px; }
 .credits dt { color: #f3d6b3; font-size: 14px; margin-top: 12px; }
 .credits dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; color: #fff3d6; }
+.settings { text-align: left; }
+.settings h2 { text-align: center; }
+.settings h3 { margin: 4px 0 10px; color: #f3d6b3; font-size: 16px; }
+.hub-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: rgba(0,0,0,.18); cursor: pointer; }
+.hub-opt:has(input:checked) { background: rgba(255,216,74,.18); outline: 2px solid #ffd84a; }
+.hub-opt input { margin-top: 4px; accent-color: #ffd84a; width: 18px; height: 18px; flex: none; }
+.hub-opt b { display: block; color: #fff3d6; font-size: 18px; }
+.hub-opt small { display: block; color: #f3d6b3; font-size: 13px; line-height: 1.35; margin-top: 2px; }
+.settings .hub-btn { display: block; margin: 14px auto 0; }
 
 /* Gray background option (Owen's page 4): hides the cabin scene. */
 .launcher.gray { background: linear-gradient(#6d7077, #4a4d53); }

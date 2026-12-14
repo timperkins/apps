@@ -4,6 +4,7 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
@@ -157,6 +158,8 @@ const game: GameModule = {
     }
     let autoJoin = urlCode;
 
+    /** Auto-join runs once, when the game first opens (not on every return to the lobby). */
+    let autoTried = false;
     function showMenu(msg = '', bad = false) {
       playing = false;
       play.hidden = true;
@@ -216,6 +219,17 @@ const game: GameModule = {
       if (ticket?.mode === 'join') void doJoin(ticket.code);
       else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
       else if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
+      else if (!msg && !autoTried && autoJoinOn()) {
+        // Tim's setting on the game picker: auto-join an online game, or host one, instead of waiting in the lobby.
+        autoTried = true; busy = true;
+        void autoJoinOrHost({
+          list: listOnline,
+          join: (c) => startFriend(c, name()),
+          host: () => startHost(name(), true),
+          say: (t) => say(t),
+          cancelled: () => !msgEl.isConnected,
+        }).then((r) => { if (r === 'failed' && msgEl.isConnected) { busy = false; say('Couldn’t find or host a game online. Pick an option here instead.', true); } });
+      }
     }
 
     async function refreshOnline() {

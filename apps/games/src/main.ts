@@ -14,6 +14,7 @@ import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
 import { datesHtml, showUpdates } from './launcher/updates';
 import { partyRoute } from './party/link';
+import { showSettings } from './hub/settings';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -202,6 +203,7 @@ function launcher() {
         <div class="hub-suggest" role="listbox" hidden></div>
       </div>
       <a class="hub-btn ghost small hub-mychar" href="#my-character" title="My Character: you in the games">${characterSvg(getCharacter(), { bg: false })}<span>My Character</span></a>
+      <button class="hub-btn ghost small" data-a="settings">⚙️ Settings</button>
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
     <p class="hub-count">${gameCount()} games</p>
@@ -225,6 +227,7 @@ function launcher() {
   const updateRows = wireRows(board);
   wireSuggestions(board, search);
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
+  board.querySelector('[data-a="settings"]')!.addEventListener('click', showSettings);
   // Tapping a star rates the game (the stars sit inside the card's link, so stop it from opening the game).
   const onStar = async (e: Event) => {
     const star = (e.target as HTMLElement).closest<HTMLElement>('[data-star]');

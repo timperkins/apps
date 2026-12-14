@@ -2,6 +2,7 @@
 // This file is the menu, the host/join lobby and the glue between the network and each mini game.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import QRCode from 'qrcode';
 import { MAX_PLAYERS, findByCode, hostWorld, joinCode, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
@@ -150,6 +151,26 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       on('refresh', () => void refresh());
       screen.querySelectorAll<HTMLElement>('[data-join]').forEach((b) => b.onclick = () => void join(joinList!.find((h) => h.id === b.dataset.join)!));
       if (joinList === null) void refresh();
+      if (autoJoinOn() && !autoTried.has(mode) && !net && !busy) { autoTried.add(mode); void autoMode(); }
+    }
+
+    /** Tim's setting on the game picker: picking a mini game joins someone hosting it, or hosts one, by itself. */
+    const autoTried = new Set<Mode>();
+    async function autoMode() {
+      const m = mode;
+      const say = (t: string) => { const row = screen.querySelector('.pg-row'); if (row && view === 'mode') row.innerHTML = `<p>${esc(t)}</p>`; };
+      busy = true;
+      const found = new Map<string, HostInfo>();
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).filter((h) => h.world.startsWith(MODES[m].title))
+          .map((h) => { found.set(h.id, h); return { code: h.id, name: `${h.name}’s game`, players: h.players }; }),
+        max: MAX_PLAYERS,
+        join: async (id) => { busy = false; await join(found.get(id)!); if (!net) { busy = true; throw new Error('Could not join'); } },
+        host: async () => { busy = false; await host(); if (!net) throw new Error('Could not host'); },
+        say,
+        cancelled: () => !alive || view !== 'mode' || mode !== m || !!net,
+      });
+      if (r === 'cancelled' || r === 'failed') { busy = false; if (alive && view === 'mode' && !net) modeScreen(); }
     }
 
     async function refresh() {

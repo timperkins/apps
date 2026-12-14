@@ -4,13 +4,14 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import * as account from '../../hub/account';
 import { COLORS, CREATURES, RARITIES, fmt } from './data';
 import { action, addPlayer, fromSnap, income, movePlayer, newState, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
 import { botName, botStep, forgetBot } from './bots';
 import { camera, draw, drawCreature, type Camera } from './render';
-import { hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
+import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { isMuted, sfx, toggleMute } from './sound';
 
 const ID = 'snatchlings';
@@ -410,12 +411,13 @@ const game: GameModule = {
 
     // ---------- guest ----------
 
-    async function startGuest(info: HostInfo) {
-      el.innerHTML = `<div class="sn-menu"><h1>Snatchlings</h1><p class="sn-tag">Joining ${esc(info.name)}…</p></div>`;
+    async function startGuest(info: HostInfo, quiet = false) {
+      if (!quiet) el.innerHTML = `<div class="sn-menu"><h1>Snatchlings</h1><p class="sn-tag">Joining ${esc(info.name)}…</p></div>`;
       let session: FriendSession;
       try {
         session = await joinWorld(info);
       } catch (err) {
+        if (quiet) throw err;
         menu(err instanceof Error ? err.message : 'Could not join that game.');
         return;
       }
@@ -523,7 +525,27 @@ const game: GameModule = {
     });
 
     if (joinId) void startGuest({ id: joinId, name: 'your friend', world: '', players: 1, updated: 0 });
-    else menu();
+    else {
+      menu();
+      if (autoJoinOn()) void autoStart();
+    }
+
+    /** Tim's setting on the game picker: join an online game by itself, or host one with computer snatchers. */
+    async function autoStart() {
+      const status = document.createElement('p');
+      status.className = 'sn-msg';
+      el.querySelector('.sn-tag')?.after(status);
+      const found = new Map<string, HostInfo>();
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => { found.set(h.id, h); return { code: h.id, name: `${h.name}’s game`, players: h.players }; }),
+        max: MAX_PLAYERS,
+        join: async (id) => { stop?.(); stop = null; await startGuest(found.get(id)!, true); },
+        host: async () => { stop?.(); stop = null; await startHost(Number(localStorage.getItem(BOTS_KEY) ?? 3)); },
+        say: (t) => { status.textContent = t; },
+        cancelled: () => dead || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find a game online. Pick an option here instead.';
+    }
 
     return () => {
       dead = true;

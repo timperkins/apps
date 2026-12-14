@@ -2,6 +2,7 @@
 // This file is the screens and controls; game.ts runs the world, render.ts draws it.
 import './style.css';
 import type { GameModule } from '../types';
+import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import {
   BIOME_NAME, BUILDS, DAY_LEN, type BuildId, CARS, DESTINATIONS, FOOD_MENU, HOMES, ITEMS, MAX_HP, MOBS, PETS, RECIPE, RECIPES, SHOP_NAME, SILO_CARGO, SPACE_UNITS_TO_LAUNCH,
@@ -515,6 +516,29 @@ const game: GameModule = {
       titleMenu();
     }
     titleMenu();
+
+    /** Tim's setting on the game picker: join a friend's world by itself, or play yours and open it to friends. */
+    async function autoStart() {
+      const status = document.createElement('p');
+      status.className = 'ex-small';
+      $('.ex-menu').prepend(status);
+      const found = new Map<string, HostInfo>();
+      const r = await autoJoinOrHost({
+        list: async () => (await listHosts()).map((h) => { found.set(h.id, h); return { code: h.id, name: `${h.name}’s world`, players: h.players }; }),
+        max: MAX_PLAYERS,
+        join: async (id) => { const s = await joinWorld(found.get(id)!); if (g) toTitle(true); startFriend(s); },
+        host: async () => {
+          const sv = readSave();
+          try { g = sv ? Game.load(sv) : new Game(Math.floor(Math.random() * 1e9)); } catch { g = new Game(Math.floor(Math.random() * 1e9)); }
+          startPlaying();
+          await openWorld(myName() || 'Explorer');
+        },
+        say: (t) => { status.textContent = t; },
+        cancelled: () => playing || titleEl.hidden || !joinEl.hidden || !status.isConnected,
+      });
+      if (r === 'failed') status.textContent = 'Couldn’t find a world online. Pick an option here instead.';
+    }
+    if (autoJoinOn()) void autoStart();
 
     // ---------- keys and mouse ----------
     const keys = new Set<string>();
