@@ -1,0 +1,61 @@
+import './style.css';
+
+// The ROG game picker. Each game is its own app in this repo (apps/<id>/),
+// deployed to <id>.trom.dev; this page only links to them.
+
+interface Game {
+  id: string;
+  name: string;
+  emoji: string;
+  blurb: string;
+  color: string;
+}
+
+const GAMES: Game[] = [
+  {
+    id: 'dino',
+    name: 'Dino Roar',
+    emoji: '🦖',
+    blurb: "You're a T-rex. Chomp the humans, sell meat, buy helpers and morphs.",
+    color: '#3fa34d',
+  },
+  {
+    id: 'my-hotel',
+    name: 'My Hotel',
+    emoji: '🏨',
+    blurb: 'Run your own little hotel: check guests in, clean rooms, and keep building.',
+    color: '#e08a2c',
+  },
+  {
+    id: 'your-doom',
+    name: 'Your Doom',
+    emoji: '🪓',
+    blurb: 'Head out into the snowy woods, chop wood, and sell it to the camp.',
+    color: '#4a8fd6',
+  },
+];
+
+function gameUrl(id: string): string {
+  return `https://${id}.trom.dev/`;
+}
+
+const list = document.querySelector<HTMLUListElement>('#games')!;
+for (const g of GAMES) {
+  const li = document.createElement('li');
+  const a = document.createElement('a');
+  a.className = 'card';
+  a.href = gameUrl(g.id);
+  a.style.setProperty('--accent', g.color);
+  a.innerHTML = `
+    <span class="icon" aria-hidden="true"></span>
+    <span class="text">
+      <span class="name"></span>
+      <span class="blurb"></span>
+    </span>
+    <span class="play" aria-hidden="true">▶</span>`;
+  a.querySelector('.icon')!.textContent = g.emoji;
+  a.querySelector('.name')!.textContent = g.name;
+  a.querySelector('.blurb')!.textContent = g.blurb;
+  li.append(a);
+  list.append(li);
+}
