@@ -26,6 +26,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to aim with the mouse', 'WASD or arrow keys move, Space jump / climb', 'Click or F: use your item (hold to keep swinging)', '1-9 and 0 pick items, mouse wheel too', 'B shop, V first or third person', 'Phones: drag on the left to move, drag on the right to look, 💥 use'],
   },
+  'haunted-house': {
+    goal: 'Get **10,000,000,000 g.coins** by running the scariest haunted house in town.',
+    rules: [
+      'Buy **spooky things** with g.coins: spider webs, jack-o\'-lanterns, creaky doors, bats, skeletons, ghosts and more. Each one makes your house **scarier**.',
+      'The **scarier** your house, the **more people** come through it, and the more they will pay.',
+      '**You pick the ticket price.** Each person pays it at the booth. Too high and people **slow down** in coming. **Fair price** keeps it fair as your house gets scarier.',
+      'Buy a **bigger house** to fit more people, make every item scarier and unlock new spooky things. When the house is **full**, try raising the price!',
+      'Buy **posters, signs** and other ads for **bonus customers**.',
+      'Tap the house to **BOO!** for tips, and click the 🚌 **Ghost Tour Bus** when it drives by for a big crowd.',
+    ],
+    keys: ['Click things in the shop to buy them', '+ / - change the ticket price, F fair price', '1, 2, 3 switch shop tabs', 'Tap the house: BOO!'],
+  },
   'being-santa': {
     goal: 'Be Santa: deliver presents and coal to as many houses as you can, eat the cookies, and never get caught.',
     rules: [

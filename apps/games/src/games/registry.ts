@@ -4,6 +4,29 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'haunted-house',
+    title: 'Haunted House',
+    tagline: 'Turn a little house into the scariest haunted house in town! Buy spider webs, bats, ghosts and zombies with g.coins, pick the ticket price, put up posters and signs, and move into bigger houses. Goal: 10,000,000,000 g.coins.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#1a1238"/>
+      <g fill="#fff"><circle cx="10" cy="8" r="1"/><circle cx="34" cy="14" r=".8"/><circle cx="96" cy="6" r="1"/><circle cx="110" cy="22" r=".8"/></g>
+      <circle cx="20" cy="20" r="10" fill="#fff8d0"/>
+      <rect y="62" width="120" height="18" fill="#20301f"/>
+      <rect x="40" y="34" width="44" height="30" fill="#5c5a6c"/>
+      <path d="M34 35L62 14L90 35Z" fill="#2a2438"/>
+      <rect x="76" y="22" width="14" height="42" fill="#5c5a6c"/><path d="M73 23L83 6L93 23Z" fill="#2a2438"/>
+      <rect x="45" y="40" width="9" height="10" fill="#9dff6a"/><rect x="80" y="30" width="6" height="8" fill="#9dff6a"/>
+      <rect x="57" y="50" width="10" height="14" fill="#05030a"/><rect x="57" y="50" width="6" height="14" fill="#4a2a1c"/>
+      <circle cx="62" cy="26" r="4" fill="#ffad4a"/>
+      <path d="M40 34l9 0M40 34l0 9M40 34l7 7" stroke="#ddd" stroke-width=".6"/>
+      <g transform="translate(100 44)"><path d="M-8 4a8 8 0 0 1 16 0v10l-3-2-2.6 2-2.6-2-2.6 2-2.6-2-2.6 2z" fill="#fff" opacity=".9"/><circle cx="-3" cy="3" r="1.3" fill="#222"/><circle cx="3" cy="3" r="1.3" fill="#222"/></g>
+      <path d="M28 52q3-3 6 0q-3-1-6 0zM92 14q3-3 6 0q-3-1-6 0z" fill="#111"/>
+      <g transform="translate(26 70)"><circle r="5" fill="#ff8a2a"/><path d="M-2-1l1 1M2-1l-1 1M-2 2h4" stroke="#3a1a00" stroke-width="1"/></g>
+      <g transform="translate(14 64)"><ellipse rx="5" ry="6" fill="#7a5a10"/><ellipse cy="-.4" rx="4.2" ry="5.2" fill="#ffd23a"/></g>
+    </svg>`,
+    load: () => import('./haunted-house/index'),
+  },
+  {
     id: 'ship-wars',
     title: 'Ship Wars',
     tagline: 'Pick a ship, hop in your tiny boat and smash the other ships with your bat! Break 60% of a ship to sink it. Earn money for planes, bazookas and golden hammers. 2, 4 or 6 ships, bots fill in.',
