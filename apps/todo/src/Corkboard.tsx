@@ -116,6 +116,107 @@ function Avatar({ email, photo, className = '' }: { email?: string; photo?: stri
   );
 }
 
+/** A card or tab picked up by a long press and being dragged along its row or column. */
+interface ListDrag {
+  from: number;
+  to: number;
+  /** How far it has moved, in pixels. */
+  d: number;
+  start: number;
+  moved: boolean;
+  /** Where each one started along the axis, and its size. */
+  spans: { pos: number; size: number }[];
+  gap: number;
+}
+
+/**
+ * Drag to reorder along one axis, after a long press has picked something up. `begin` measures the
+ * elements and starts following the finger; `onRelease` gets where it was dropped.
+ */
+function useListDrag(axis: 'x' | 'y', onRelease: (moved: boolean, from: number, to: number) => void) {
+  const [drag, setDragState] = useState<ListDrag | null>(null);
+  const current = useRef<ListDrag | null>(null);
+  const setDrag = (g: ListDrag | null) => {
+    current.current = g;
+    setDragState(g);
+  };
+  const release = useRef(onRelease);
+  release.current = onRelease;
+  const coord = (e: { pageX: number; pageY: number }) => (axis === 'x' ? e.pageX : e.pageY);
+
+  const begin = (els: HTMLElement[], from: number, start: number, capture?: { el: Element; pointerId: number }) => {
+    const spans = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return axis === 'x' ? { pos: r.left + window.scrollX, size: r.width } : { pos: r.top + window.scrollY, size: r.height };
+    });
+    const gap = spans.length > 1 ? spans[1].pos - spans[0].pos - spans[0].size : 0;
+    try {
+      if (capture) capture.el.setPointerCapture(capture.pointerId);
+    } catch {
+      /* the pointer is gone */
+    }
+    navigator.vibrate?.(10);
+    setDrag({ from, to: from, d: 0, start, moved: false, spans, gap });
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    const preventScroll = (e: TouchEvent) => e.preventDefault();
+    const onMove = (e: PointerEvent) => {
+      const g = current.current;
+      if (!g) return;
+      const d = coord(e) - g.start;
+      const me = g.spans[g.from];
+      const middle = me.pos + d + me.size / 2;
+      let to = 0;
+      g.spans.forEach((sp, i) => {
+        if (i !== g.from && sp.pos + sp.size / 2 < middle) to++;
+      });
+      setDrag({ ...g, d, to, moved: g.moved || Math.abs(d) > 6 });
+      if (axis === 'y') {
+        const edge = 80;
+        if (e.clientY < edge) window.scrollBy(0, -8);
+        else if (e.clientY > window.innerHeight - edge) window.scrollBy(0, 8);
+      }
+    };
+    // Released inside the pointer event, so what it opens (a keyboard) counts as part of the tap.
+    const onUp = () => {
+      const g = current.current;
+      setDrag(null);
+      if (g) release.current(g.moved, g.from, g.to);
+    };
+    document.addEventListener('touchmove', preventScroll, { passive: false });
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      document.removeEventListener('touchmove', preventScroll);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [drag !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The offset for element i: the one picked up follows the finger, the others make room. */
+  const offset = (i: number): number => {
+    if (!drag) return 0;
+    if (i === drag.from) return drag.d;
+    const room = drag.spans[drag.from].size + drag.gap;
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -room;
+    if (drag.from > drag.to && i >= drag.to && i < drag.from) return room;
+    return 0;
+  };
+  return { drag, begin, offset };
+}
+
+/** The list with the item at `from` moved to `to`. */
+function reordered<T>(list: T[], from: number, to: number): T[] {
+  const next = list.slice();
+  const [m] = next.splice(from, 1);
+  next.splice(to, 0, m);
+  return next;
+}
+
 /** True while `on`, and for a moment after, so a tap that ends a text edit still lands on a swatch. */
 function useLinger(on: boolean, ms = 500): boolean {
   const [shown, setShown] = useState(on);
@@ -482,7 +583,24 @@ interface Drag {
   rows: { top: number; h: number }[];
 }
 
-function Card({ data, index, actions }: { data: CardData; index: number; actions: Actions }) {
+function Card({
+  data,
+  index,
+  actions,
+  shift = 0,
+  lifted = false,
+  onHold,
+}: {
+  data: CardData;
+  index: number;
+  actions: Actions;
+  /** How far the card is moved while cards are being reordered. */
+  shift?: number;
+  /** This card is the one picked up. */
+  lifted?: boolean;
+  /** A long press on the header picked the card up. */
+  onHold: (startY: number, capture: { el: Element; pointerId: number }) => void;
+}) {
   const { section, board, completed } = data;
   const [flipped, setFlipped] = useState(false);
   const [turning, setTurning] = useState(0); // a counter, so each flip restarts the pin's animation
@@ -498,6 +616,23 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
   const openBlankAfter = (id: string) => flushSync(() => setBlankAfter(id));
   const orderAfter = (i: number) => (board[i + 1] ? (board[i].order + board[i + 1].order) / 2 : board[i].order + 1);
   const picking = useLinger(editingTitle);
+  // Long-press the header (title) to pick the card up and drag it to a new place.
+  const hold = useRef(0);
+  const heldAt = useRef(0);
+  const startHold = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || document.activeElement?.closest('.title-row') === e.currentTarget) return;
+    const el = e.currentTarget;
+    const { pointerId, pageY } = e;
+    clearTimeout(hold.current);
+    hold.current = window.setTimeout(() => {
+      heldAt.current = Date.now();
+      onHold(pageY, { el, pointerId });
+    }, LONG_PRESS_MS);
+  };
+  const endHold = () => clearTimeout(hold.current);
+  useEffect(() => {
+    if (!lifted && heldAt.current) heldAt.current = Date.now();
+  }, [lifted]);
   const paper = section.paper ?? PASTELS[index % PASTELS.length];
   // Who put the card up: recorded on newer cards; for older ones, whoever wrote its first item.
   const all = [...board, ...completed];
@@ -603,13 +738,25 @@ function Card({ data, index, actions }: { data: CardData; index: number; actions
   const style = {
     '--paper': paper,
     animationDelay: `${index * 90}ms`,
+    transform: shift ? `translateY(${shift}px)` : undefined,
   } as CSSProperties;
 
   return (
-    <section className={`card${busy ? ' turning' : ''}${flipped ? ' flipped' : ''}${drag ? ' dragging' : ''}`} style={style}>
+    <section className={`card${busy ? ' turning' : ''}${flipped ? ' flipped' : ''}${drag ? ' dragging' : ''}${lifted ? ' lifted' : ''}`} style={style}>
       <div className="sheet">
         <div className={`face front${showFront ? '' : ' off'}`}>
-          <div className="title-row">
+          <div
+            className="title-row"
+            onPointerDown={startHold}
+            onPointerUp={endHold}
+            onPointerCancel={endHold}
+            onPointerLeave={endHold}
+            onContextMenu={(e) => e.preventDefault()}
+            onFocusCapture={(e) => {
+              // Letting go of a picked-up card isn't a tap on its title.
+              if (lifted || Date.now() - heldAt.current < 600) (e.target as HTMLElement).blur();
+            }}
+          >
             <Avatar email={creator} photo={creatorPhoto} />
             <TitleField section={section} actions={actions} onEditing={setEditingTitle} />
           </div>
@@ -742,9 +889,11 @@ function Tabs({
   onRename,
   onAdd,
   onRecolor,
+  onReorder,
   band,
 }: {
   band: string;
+  onReorder: (list: Board[]) => void;
   onRecolor: (b: Board, color: string) => void;
   boards: Board[];
   active: Board | null;
@@ -762,37 +911,45 @@ function Tabs({
   if (renaming) editing.current = boards.find((b) => boardKey(b) === renaming) ?? null;
   const tabColor = (b: Board) => b.color ?? TAB_COLORS[boards.indexOf(b) % TAB_COLORS.length];
   const picked = picking ? editing.current : null;
-  const press = useRef<{ key: string; timer: number; held: boolean } | null>(null);
-  const startPress = (b: Board) => {
-    const state = { key: boardKey(b), timer: 0, held: false };
-    state.timer = window.setTimeout(() => {
-      state.held = true;
-      navigator.vibrate?.(10);
+  // Long-press a tab to pick it up: drag it to reorder, or let go where it is to rename it.
+  const navRef = useRef<HTMLElement>(null);
+  const press = useRef(0);
+  const justHeld = useRef(false);
+  const { drag, begin, offset } = useListDrag('x', (moved, from, to) => {
+    justHeld.current = true;
+    setTimeout(() => (justHeld.current = false), 400);
+    if (moved) {
+      if (from !== to) onReorder(reordered(boards, from, to));
+      return;
+    }
+    // Open the editor as the finger lifts, so the keyboard comes up as part of the tap.
+    const b = boards[from];
+    flushSync(() => {
+      onSelect(b);
+      setRenaming(boardKey(b));
+    });
+  });
+  const startPress = (i: number, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!e.isPrimary) return;
+    const el = e.currentTarget;
+    const { pointerId, pageX } = e;
+    clearTimeout(press.current);
+    press.current = window.setTimeout(() => {
+      const tabs = [...navRef.current!.querySelectorAll<HTMLElement>(':scope > [data-key]')];
+      begin(tabs, i, pageX, { el, pointerId });
     }, LONG_PRESS_MS);
-    press.current = state;
   };
-  const cancelPress = () => {
-    if (press.current) clearTimeout(press.current.timer);
-    press.current = null;
-  };
-  // Open the editor when the finger lifts, so the keyboard comes up as part of the tap.
-  const endPress = (b: Board) => {
-    const held = press.current?.held && press.current.key === boardKey(b);
-    cancelPress();
-    if (!held) return false;
-    onSelect(b);
-    setRenaming(boardKey(b));
-    return true;
-  };
+  const cancelPress = () => clearTimeout(press.current);
   return (
     <div className="tabs-bar">
-      <nav className="tabs" aria-label="Boards" style={{ '--band': band } as CSSProperties}>
-        {boards.map((b) => {
+      <nav ref={navRef} className={`tabs${drag ? ' dragging' : ''}`} aria-label="Boards" style={{ '--band': band } as CSSProperties}>
+        {boards.map((b, i) => {
           const on = !adding && active !== null && boardKey(b) === boardKey(active);
-          const style = { '--tab': tabColor(b) } as CSSProperties;
+          const shift = offset(i);
+          const style = { '--tab': tabColor(b), transform: shift ? `translateX(${shift}px)` : undefined } as CSSProperties;
           if (on && renaming === boardKey(b)) {
             return (
-              <span key={boardKey(b)} className="tab on" style={style}>
+              <span key={boardKey(b)} data-key={boardKey(b)} className="tab on" style={style}>
                 <input
                   autoFocus
                   defaultValue={b.title}
@@ -820,18 +977,17 @@ function Tabs({
             <button
               key={boardKey(b)}
               type="button"
-              className={`tab${on ? ' on' : ''}`}
+              data-key={boardKey(b)}
+              className={`tab${on ? ' on' : ''}${drag?.from === i ? ' lifted' : ''}`}
               style={style}
               aria-current={on ? 'page' : undefined}
-              onPointerDown={() => startPress(b)}
-              onPointerUp={(e) => {
-                if (endPress(b)) e.preventDefault();
-              }}
+              onPointerDown={(e) => startPress(i, e)}
+              onPointerUp={cancelPress}
               onPointerCancel={cancelPress}
               onPointerLeave={cancelPress}
               onContextMenu={(e) => e.preventDefault()}
               onClick={() => {
-                if (renaming === boardKey(b)) return;
+                if (justHeld.current || renaming === boardKey(b)) return;
                 if (on) setRenaming(boardKey(b));
                 else onSelect(b);
               }}
@@ -1022,6 +1178,19 @@ export function Corkboard() {
     [active, sections, items, now],
   );
 
+  // Long-press a card's header to drag it to a new place on the board.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const cardDrag = useListDrag('y', (moved, from, to) => {
+    if (moved && from !== to)
+      api.reorderSections(
+        reordered(
+          cards.map((c) => c.section),
+          from,
+          to,
+        ),
+      );
+  });
+
   const band = adding ? '#d8cfc0' : (active?.color ?? TAB_COLORS[index % TAB_COLORS.length]);
   const panelStyle = {
     '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length],
@@ -1034,6 +1203,7 @@ export function Corkboard() {
       {!loading && (
         <Tabs
           onRecolor={(b, c) => api.recolorBoard(b, c)}
+          onReorder={(list) => api.reorderBoards(list)}
           band={band}
           boards={boards}
           active={active}
@@ -1047,7 +1217,7 @@ export function Corkboard() {
         />
       )}
       <main className="board-panel" style={panelStyle}>
-        <div className="board" key={adding ? 'new' : active ? boardKey(active) : ''}>
+        <div ref={boardRef} className={`board${cardDrag.drag ? ' reordering' : ''}`} key={adding ? 'new' : active ? boardKey(active) : ''}>
           {error && <p className="cork-status">Couldn't load the list: {error}</p>}
           {adding ? (
             <NewBoardForm
@@ -1062,7 +1232,18 @@ export function Corkboard() {
             !loading && (
               <>
                 {cards.map((card, i) => (
-                  <Card key={boardKey(card.section)} data={card} index={i} actions={actions} />
+                  <Card
+                    key={boardKey(card.section)}
+                    data={card}
+                    index={i}
+                    actions={actions}
+                    shift={cardDrag.offset(i)}
+                    lifted={cardDrag.drag?.from === i}
+                    onHold={(startY, capture) => {
+                      (document.activeElement as HTMLElement | null)?.blur();
+                      cardDrag.begin([...boardRef.current!.querySelectorAll<HTMLElement>(':scope > .card')], i, startY, capture);
+                    }}
+                  />
                 ))}
                 <NewCard onAdd={actions.addSection} />
               </>

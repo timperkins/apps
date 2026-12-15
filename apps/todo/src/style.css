@@ -1136,3 +1136,28 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Long-press a card's header or a board tab, then drag, to reorder. */
+.title-row {
+  -webkit-touch-callout: none;
+}
+
+.board.reordering > .card {
+  transition: transform 180ms ease;
+}
+
+.board.reordering > .card.lifted {
+  z-index: 5;
+  transition: none;
+  filter: drop-shadow(0 18px 22px rgb(0 0 0 / 0.45));
+}
+
+.tabs.dragging .tab {
+  transition: transform 160ms ease;
+}
+
+.tabs.dragging .tab.lifted {
+  z-index: 3;
+  transition: none;
+  filter: brightness(1.05) drop-shadow(0 4px 8px rgb(0 0 0 / 0.5));
+}

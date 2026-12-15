@@ -154,6 +154,20 @@ export function recolorBoard(board: Board, color: string): void {
   report(setDoc(doc(col(board.scope, 'boards'), board.id), { title: board.title, order: board.order, color }, { merge: true }));
 }
 
+/** Puts the boards in this order (the first board's document is made if it isn't yet). */
+export function reorderBoards(list: Board[]): void {
+  const batch = writeBatch(db);
+  list.forEach((b, i) => batch.set(doc(col(b.scope, 'boards'), b.id), { title: b.title, order: i }, { merge: true }));
+  report(batch.commit());
+}
+
+/** Puts a board's cards in this order. */
+export function reorderSections(list: Section[]): void {
+  const batch = writeBatch(db);
+  list.forEach((s, i) => batch.update(doc(col(s.scope, 'sections'), s.id), { order: i + 1 }));
+  report(batch.commit());
+}
+
 /** Takes a board down along with its cards and their items. */
 export function deleteBoard(board: Board, sections: Section[], items: Item[]): void {
   const batch = writeBatch(db);
