@@ -479,7 +479,7 @@ const game: GameModule = {
         return;
       }
       shopEl.innerHTML = `<div class="sw-card sw-shopcard"><h2>🛒 Shop <span class="sw-cash">💵 ${money} Ship Bucks</span></h2>
-        <p class="sw-small">Earn 5 Ship Bucks for every 1% of a ship you break, 30 for a knockout, 60 when a ship sinks and 250 for winning. Items last until the round ends.</p>
+        <p class="sw-small">Earn 5 Ship Bucks for every block you break, 30 for a knockout, 60 when a ship sinks and 250 for winning. Items last until the round ends.</p>
         <div class="sw-items">${ITEMS.map((it, i) => {
           if (!it.price) return '';
           const own = has(i) && it.kind !== 'bomb';
