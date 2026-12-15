@@ -332,8 +332,8 @@ export const levelStats = (it: Item, lv: number) => ({
 export const ownedShopItems = (owned: number) => ITEMS.map((_, j) => j).filter((j) => j >= 2 && owned & (1 << j));
 export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 export const PLANE_SLOT = 2, BOMB_SLOT = 8;
-/** Ship Bucks. Tim's second page: 5 for every 1% of a ship you destroy. */
-export const MONEY = { percent: 5, ko: 30, win: 250, sink: 60 };
+/** Ship Bucks. Tim: 5 for every block you break (it was 5 for every 1% of a ship). */
+export const MONEY = { block: 5, ko: 30, win: 250, sink: 60 };
 
 // ---------- messages ----------
 export type Phase = 'lobby' | 'count' | 'round' | 'over';
@@ -693,10 +693,9 @@ export class Host {
     this.changes.push(k, hp, b.t, b.s);
     if (hp === 0 && by) {
       by.broke++;
-      const n = (by.shipBroke[b.s] ?? 0) + 1;
-      by.shipBroke[b.s] = n;
-      const pct = Math.floor((n * 100) / ship.total) - Math.floor(((n - 1) * 100) / ship.total);
-      if (pct > 0) { by.money += MONEY.percent * pct; this.dirtyMe.add(by.id); }
+      by.shipBroke[b.s] = (by.shipBroke[b.s] ?? 0) + 1;
+      by.money += MONEY.block;
+      this.dirtyMe.add(by.id);
       if (b.t === B.spawn) this.toast(`${by.name} broke a ${SHIP_COLORS[b.s].name} spawn point (${this.spawnsLeft(b.s).length} left)`);
     }
     this.stateDirty = true;
