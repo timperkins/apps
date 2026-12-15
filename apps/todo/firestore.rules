@@ -63,7 +63,8 @@ service cloud.firestore {
         return allowed() && email == request.auth.token.email.lower();
       }
       function valid(d) {
-        return (coll == 'boards' && validBoard(d))
+        return (coll == 'prefs' && id == 'view' && d.keys().hasOnly(['boardOrder', 'cardOrder', 'onlyMine']))
+          || (coll == 'boards' && validBoard(d))
           || (coll == 'sections' && validSection(d))
           || (coll == 'items' && validItem(d));
       }

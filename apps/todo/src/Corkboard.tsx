@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { CARD, HAND, PASTELS, canvas, corkCanvas, drawScrap } from './corkboard/draw';
 import { PIN_COLORS, PIN_HOLE, PIN_SIZE, pinImage } from './corkboard/pins';
-import { demoApi, useDemoBoard, useDemoProfiles } from './demo';
+import { demoApi, demoMe, useDemoBoard, useDemoPrefs, useDemoProfiles } from './demo';
 import { flushSync } from 'react-dom';
 import { logOut } from './firebase';
 import { DEFAULT_BOARD, nextMoveOff, partitionItems, type Board, type Item, type Scope, type Section } from './model';
@@ -24,6 +24,18 @@ const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('de
 const api = DEMO ? demoApi : store;
 const useBoardData = DEMO ? useDemoBoard : store.useBoard;
 const useProfiles = DEMO ? useDemoProfiles : store.useProfiles;
+const usePrefs = DEMO ? useDemoPrefs : store.usePrefs;
+const myEmail = DEMO ? demoMe : store.me;
+
+/** `list` in the order of `keys` (as the person arranged it); anything not listed keeps its place after. */
+function inOrder<T>(list: T[], keys: string[] | undefined, key: (t: T) => string): T[] {
+  if (!keys?.length) return list;
+  const at = new Map(keys.map((k, i) => [k, i]));
+  return list
+    .map((t, i) => ({ t, i, k: at.get(key(t)) }))
+    .sort((a, b) => (a.k ?? keys.length + a.i) - (b.k ?? keys.length + b.i))
+    .map((x) => x.t);
+}
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const LONG_PRESS_MS = 300;
 const FLIP_MS = 1440;
@@ -890,9 +902,12 @@ function Tabs({
   onAdd,
   onRecolor,
   onReorder,
+  colorOf,
   band,
 }: {
   band: string;
+  /** A board's tab colour (its own pick, else one by its place in the shared order). */
+  colorOf: (b: Board) => string;
   onReorder: (list: Board[]) => void;
   onRecolor: (b: Board, color: string) => void;
   boards: Board[];
@@ -909,7 +924,7 @@ function Tabs({
   const editing = useRef<Board | null>(null);
   const picking = useLinger(renaming !== null);
   if (renaming) editing.current = boards.find((b) => boardKey(b) === renaming) ?? null;
-  const tabColor = (b: Board) => b.color ?? TAB_COLORS[boards.indexOf(b) % TAB_COLORS.length];
+  const tabColor = colorOf;
   const picked = picking ? editing.current : null;
   // Long-press a tab to pick it up: drag it to reorder, or let go where it is to rename it.
   const navRef = useRef<HTMLElement>(null);
@@ -1095,6 +1110,44 @@ function KeyboardDone() {
   );
 }
 
+/** The ⋯ button at the top right: settings and sign out. */
+function OverflowMenu({ onlyMine, onOnlyMine }: { onlyMine: boolean; onOnlyMine: (on: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+  return (
+    <div className="overflow" ref={ref}>
+      <button type="button" className="overflow-button" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="2.2" />
+          <circle cx="12" cy="12" r="2.2" />
+          <circle cx="19" cy="12" r="2.2" />
+        </svg>
+      </button>
+      {open && (
+        <div className="overflow-menu" role="menu">
+          <div className="overflow-heading">Settings</div>
+          <label className="overflow-item">
+            <span>Only show items I added</span>
+            <input type="checkbox" role="switch" checked={onlyMine} onChange={(e) => onOnlyMine(e.currentTarget.checked)} />
+          </label>
+          <hr />
+          <button type="button" className="overflow-item" role="menuitem" onClick={() => void logOut()}>
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function useActiveBoard(boards: Board[]): [Board | null, (b: Board | string) => void] {
   const [key, setKey] = useState(() => localStorage.getItem('todo-board') ?? `shared:${DEFAULT_BOARD}`);
   const select = (b: Board | string) => {
@@ -1109,8 +1162,13 @@ export function Corkboard() {
   useCorkPage();
   const { boards, sections, items, loading, error } = useBoardData();
   const photos = useProfiles();
+  const prefs = usePrefs();
+  const mine = myEmail();
   const now = useNow((t) => nextMoveOff(items, t));
-  const [active, select] = useActiveBoard(boards);
+  // Tabs in this person's own order; colours stay tied to the shared order, so they don't jump.
+  const tabs = useMemo(() => inOrder(boards, prefs.boardOrder, boardKey), [boards, prefs.boardOrder]);
+  const colorOf = (b: Board) => b.color ?? TAB_COLORS[Math.max(0, boards.indexOf(b)) % TAB_COLORS.length];
+  const [active, select] = useActiveBoard(tabs);
   const [adding, setAdding] = useState(false);
   const latest = useRef({ boards, sections, items, active });
   latest.current = { boards, sections, items, active };
@@ -1162,36 +1220,35 @@ export function Corkboard() {
   };
 
   const index = active ? boards.findIndex((b) => boardKey(b) === boardKey(active)) : 0;
-  const cards = useMemo(
-    () =>
-      active
-        ? sections
-            .filter((s) => s.boardId === active.id && s.scope === active.scope)
-            .map((section) => {
-              const { board, completed } = partitionItems(
-                items.filter((i) => i.sectionId === section.id && i.scope === section.scope),
-                now,
-              );
-              return { section, board, completed };
-            })
-        : [],
-    [active, sections, items, now],
-  );
+  const cards = useMemo(() => {
+    if (!active) return [];
+    // Default paper colours follow the shared order (rank), so reordering doesn't recolour cards.
+    const onBoard = sections.filter((s) => s.boardId === active.id && s.scope === active.scope).map((section, rank) => ({ section, rank }));
+    return inOrder(onBoard, prefs.cardOrder?.[boardKey(active)], (c) => boardKey(c.section)).flatMap(({ section, rank }) => {
+      let own = items.filter((i) => i.sectionId === section.id && i.scope === section.scope);
+      if (prefs.onlyMine) {
+        own = own.filter((i) => i.createdBy === mine);
+        if (!own.length && section.createdBy !== mine) return [];
+      }
+      return [{ section, rank, ...partitionItems(own, now) }];
+    });
+  }, [active, sections, items, now, prefs.cardOrder, prefs.onlyMine, mine]);
 
-  // Long-press a card's header to drag it to a new place on the board.
+  // Long-press a card's header to drag it to a new place on the board (in this person's order).
   const boardRef = useRef<HTMLDivElement>(null);
   const cardDrag = useListDrag('y', (moved, from, to) => {
-    if (moved && from !== to)
-      api.reorderSections(
-        reordered(
-          cards.map((c) => c.section),
-          from,
-          to,
-        ),
-      );
+    if (!moved || from === to || !active) return;
+    const shown = reordered(
+      cards.map((c) => boardKey(c.section)),
+      from,
+      to,
+    );
+    // Cards hidden by "only mine" keep their places after the ones shown.
+    const hidden = (prefs.cardOrder?.[boardKey(active)] ?? []).filter((k) => !shown.includes(k));
+    api.savePrefs({ cardOrder: { [boardKey(active)]: [...shown, ...hidden] } });
   });
 
-  const band = adding ? '#d8cfc0' : (active?.color ?? TAB_COLORS[index % TAB_COLORS.length]);
+  const band = adding ? '#d8cfc0' : active ? colorOf(active) : TAB_COLORS[0];
   const panelStyle = {
     '--shade': adding ? SHADES[0] : SHADES[index % SHADES.length],
     '--tab': band,
@@ -1200,12 +1257,14 @@ export function Corkboard() {
   return (
     <Photos.Provider value={photos}>
       <KeyboardDone />
+      <OverflowMenu onlyMine={!!prefs.onlyMine} onOnlyMine={(on) => api.savePrefs({ onlyMine: on })} />
       {!loading && (
         <Tabs
           onRecolor={(b, c) => api.recolorBoard(b, c)}
-          onReorder={(list) => api.reorderBoards(list)}
+          onReorder={(list) => api.savePrefs({ boardOrder: list.map(boardKey) })}
+          colorOf={colorOf}
           band={band}
-          boards={boards}
+          boards={tabs}
           active={active}
           adding={adding}
           onSelect={(b) => {
@@ -1235,7 +1294,7 @@ export function Corkboard() {
                   <Card
                     key={boardKey(card.section)}
                     data={card}
-                    index={i}
+                    index={card.rank}
                     actions={actions}
                     shift={cardDrag.offset(i)}
                     lifted={cardDrag.drag?.from === i}
@@ -1249,7 +1308,6 @@ export function Corkboard() {
               </>
             )
           )}
-          <Scrap label="Sign out" onClick={() => void logOut()} />
         </div>
       </main>
     </Photos.Provider>

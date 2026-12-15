@@ -18,7 +18,8 @@ import { DEFAULT_BOARD, orderForMove, orderForNew, type Board, type Item, type S
 // Private ones live under users/{email}/, which the rules only let that person read or write.
 type Name = 'boards' | 'sections' | 'items';
 
-function me(): string {
+/** The signed-in person's email (lower case). */
+export function me(): string {
   return (auth.currentUser?.email ?? '').toLowerCase();
 }
 
@@ -154,20 +155,6 @@ export function recolorBoard(board: Board, color: string): void {
   report(setDoc(doc(col(board.scope, 'boards'), board.id), { title: board.title, order: board.order, color }, { merge: true }));
 }
 
-/** Puts the boards in this order (the first board's document is made if it isn't yet). */
-export function reorderBoards(list: Board[]): void {
-  const batch = writeBatch(db);
-  list.forEach((b, i) => batch.set(doc(col(b.scope, 'boards'), b.id), { title: b.title, order: i }, { merge: true }));
-  report(batch.commit());
-}
-
-/** Puts a board's cards in this order. */
-export function reorderSections(list: Section[]): void {
-  const batch = writeBatch(db);
-  list.forEach((s, i) => batch.update(doc(col(s.scope, 'sections'), s.id), { order: i + 1 }));
-  report(batch.commit());
-}
-
 /** Takes a board down along with its cards and their items. */
 export function deleteBoard(board: Board, sections: Section[], items: Item[]): void {
   const batch = writeBatch(db);
@@ -287,4 +274,34 @@ export function useProfiles(): Record<string, string> {
   }, []);
   const own = myPhoto();
   return own ? { ...photos, [me()]: own } : photos;
+}
+
+/** Each person's own view of the boards: their order for tabs and cards, and what to show. */
+export interface Prefs {
+  /** Board keys (scope:id), first tab first. */
+  boardOrder?: string[];
+  /** For each board key, its card keys (scope:id) top to bottom. */
+  cardOrder?: Record<string, string[]>;
+  /** Show only the items (and cards) this person wrote. */
+  onlyMine?: boolean;
+}
+
+const prefsDoc = () => doc(db, 'users', me(), 'prefs', 'view');
+
+export function usePrefs(): Prefs {
+  const [prefs, setPrefs] = useState<Prefs>({});
+  useEffect(() => {
+    if (!me()) return;
+    return onSnapshot(
+      prefsDoc(),
+      (snap) => setPrefs((snap.data() as Prefs | undefined) ?? {}),
+      (err) => console.error('Prefs failed', err),
+    );
+  }, []);
+  return prefs;
+}
+
+/** Saves part of this person's prefs (a board's card order replaces just that board's). */
+export function savePrefs(patch: Prefs): void {
+  report(setDoc(prefsDoc(), patch, { merge: true }));
 }
