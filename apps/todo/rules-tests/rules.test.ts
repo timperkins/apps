@@ -93,5 +93,8 @@ describe('firestore.rules', () => {
     await assertFails(getDoc(doc(penny, 'users/tjp503@gmail.com/items/i1')));
     await assertFails(setDoc(doc(penny, 'users/tjp503@gmail.com/items/i2'), item));
     await assertFails(setDoc(doc(tim, 'users/tjp503@gmail.com/other/x'), { a: 1 }));
+    await assertSucceeds(setDoc(doc(tim, 'users/tjp503@gmail.com/prefs/view'), { boardOrder: ['shared:default'], cardOrder: { 'shared:default': ['shared:s1'] }, onlyMine: true }));
+    await assertFails(getDoc(doc(penny, 'users/tjp503@gmail.com/prefs/view')));
+    await assertFails(setDoc(doc(tim, 'users/tjp503@gmail.com/prefs/view'), { other: 1 }));
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_BOARD, type Board, type Item, type Scope, type Section } from './model';
-import type { BoardData, ItemState } from './store';
+import type { BoardData, ItemState, Prefs } from './store';
 
 // Local, in-memory data for trying the UI without signing in (dev builds only, ?demo).
 let boards: Board[] = [
@@ -65,7 +65,18 @@ export function useDemoProfiles(): Record<string, string> {
   return { 'tim@example.com': face('#3a6ea5', 'T'), 'penny@example.com': face('#b5487a', 'P') };
 }
 
+let prefs: Prefs = {};
+export function useDemoPrefs(): Prefs {
+  useDemoBoard();
+  return prefs;
+}
+export const demoMe = () => 'tim@example.com';
+
 export const demoApi = {
+  savePrefs(patch: Prefs) {
+    prefs = { ...prefs, ...patch, cardOrder: { ...prefs.cardOrder, ...patch.cardOrder } };
+    emit();
+  },
   addBoard(title: string, scope: Scope, list: Board[]) {
     const id = `b${n++}`;
     boards = [...boards, { id, title, scope, order: list.length + 1 }];
@@ -78,16 +89,6 @@ export const demoApi = {
   },
   recolorBoard(board: Board, color: string) {
     boards = boards.map((b) => (b.id === board.id ? { ...b, color } : b));
-    emit();
-  },
-  reorderBoards(list: Board[]) {
-    const order = new Map(list.map((b, i) => [b.id, i]));
-    boards = boards.map((b) => (order.has(b.id) ? { ...b, order: order.get(b.id)! } : b));
-    emit();
-  },
-  reorderSections(list: Section[]) {
-    const order = new Map(list.map((s, i) => [s.id, i + 1]));
-    sections = sections.map((s) => (order.has(s.id) ? { ...s, order: order.get(s.id)! } : s));
     emit();
   },
   deleteBoard(board: Board) {
