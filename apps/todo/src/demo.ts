@@ -6,6 +6,8 @@ import type { BoardData, ItemState, Prefs } from './store';
 let boards: Board[] = [
   { id: DEFAULT_BOARD, title: 'Home', order: 0, scope: 'shared' },
   { id: 'b2', title: 'Work', order: 1, scope: 'private' },
+  { id: 'b3', title: 'Shopping', order: 2, scope: 'shared' },
+  { id: 'b4', title: 'Aaaaghhhhh', order: 3, scope: 'shared' },
 ];
 const sec = (id: string, title: string, order: number, boardId = DEFAULT_BOARD, scope: Scope = 'shared'): Section => ({
   id,

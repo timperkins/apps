@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import { CARD, HAND, PASTELS, canvas, corkCanvas, drawScrap } from './corkboard/draw';
 import { PIN_COLORS, PIN_HOLE, PIN_SIZE, pinImage } from './corkboard/pins';
@@ -902,6 +903,7 @@ function Tabs({
   onAdd,
   onRecolor,
   onReorder,
+  menu,
   colorOf,
   band,
 }: {
@@ -909,6 +911,8 @@ function Tabs({
   /** A board's tab colour (its own pick, else one by its place in the shared order). */
   colorOf: (b: Board) => string;
   onReorder: (list: Board[]) => void;
+  /** The ⋯ menu, at the right end of the tabs. */
+  menu: ReactNode;
   onRecolor: (b: Board, color: string) => void;
   boards: Board[];
   active: Board | null;
@@ -957,65 +961,68 @@ function Tabs({
   const cancelPress = () => clearTimeout(press.current);
   return (
     <div className="tabs-bar">
-      <nav ref={navRef} className={`tabs${drag ? ' dragging' : ''}`} aria-label="Boards" style={{ '--band': band } as CSSProperties}>
-        {boards.map((b, i) => {
-          const on = !adding && active !== null && boardKey(b) === boardKey(active);
-          const shift = offset(i);
-          const style = { '--tab': tabColor(b), transform: shift ? `translateX(${shift}px)` : undefined } as CSSProperties;
-          if (on && renaming === boardKey(b)) {
+      <div className="tabs-row">
+        <nav ref={navRef} className={`tabs${drag ? ' dragging' : ''}`} aria-label="Boards" style={{ '--band': band } as CSSProperties}>
+          {boards.map((b, i) => {
+            const on = !adding && active !== null && boardKey(b) === boardKey(active);
+            const shift = offset(i);
+            const style = { '--tab': tabColor(b), transform: shift ? `translateX(${shift}px)` : undefined } as CSSProperties;
+            if (on && renaming === boardKey(b)) {
+              return (
+                <span key={boardKey(b)} data-key={boardKey(b)} className="tab on" style={style}>
+                  <input
+                    autoFocus
+                    defaultValue={b.title}
+                    maxLength={80}
+                    enterKeyHint="done"
+                    aria-label="Board name"
+                    size={Math.max(4, b.title.length + 1)}
+                    onInput={(e) => (e.currentTarget.size = Math.max(4, e.currentTarget.value.length + 1))}
+                    onBlur={(e) => {
+                      setRenaming(null);
+                      onRename(b, e.currentTarget.value.trim());
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                      if (e.key === 'Escape') {
+                        e.currentTarget.value = b.title;
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                </span>
+              );
+            }
             return (
-              <span key={boardKey(b)} data-key={boardKey(b)} className="tab on" style={style}>
-                <input
-                  autoFocus
-                  defaultValue={b.title}
-                  maxLength={80}
-                  enterKeyHint="done"
-                  aria-label="Board name"
-                  size={Math.max(4, b.title.length + 1)}
-                  onInput={(e) => (e.currentTarget.size = Math.max(4, e.currentTarget.value.length + 1))}
-                  onBlur={(e) => {
-                    setRenaming(null);
-                    onRename(b, e.currentTarget.value.trim());
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                    if (e.key === 'Escape') {
-                      e.currentTarget.value = b.title;
-                      e.currentTarget.blur();
-                    }
-                  }}
-                />
-              </span>
+              <button
+                key={boardKey(b)}
+                type="button"
+                data-key={boardKey(b)}
+                className={`tab${on ? ' on' : ''}${drag?.from === i ? ' lifted' : ''}`}
+                style={style}
+                aria-current={on ? 'page' : undefined}
+                onPointerDown={(e) => startPress(i, e)}
+                onPointerUp={cancelPress}
+                onPointerCancel={cancelPress}
+                onPointerLeave={cancelPress}
+                onContextMenu={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (justHeld.current || renaming === boardKey(b)) return;
+                  if (on) setRenaming(boardKey(b));
+                  else onSelect(b);
+                }}
+              >
+                {b.scope === 'private' && <Lock />}
+                {b.title}
+              </button>
             );
-          }
-          return (
-            <button
-              key={boardKey(b)}
-              type="button"
-              data-key={boardKey(b)}
-              className={`tab${on ? ' on' : ''}${drag?.from === i ? ' lifted' : ''}`}
-              style={style}
-              aria-current={on ? 'page' : undefined}
-              onPointerDown={(e) => startPress(i, e)}
-              onPointerUp={cancelPress}
-              onPointerCancel={cancelPress}
-              onPointerLeave={cancelPress}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={() => {
-                if (justHeld.current || renaming === boardKey(b)) return;
-                if (on) setRenaming(boardKey(b));
-                else onSelect(b);
-              }}
-            >
-              {b.scope === 'private' && <Lock />}
-              {b.title}
-            </button>
-          );
-        })}
-        <button type="button" className={`tab add${adding ? ' on' : ''}`} aria-label="New board" onClick={onAdd}>
-          +
-        </button>
-      </nav>
+          })}
+          <button type="button" className={`tab add${adding ? ' on' : ''}`} aria-label="New board" onClick={onAdd}>
+            +
+          </button>
+        </nav>
+        {menu}
+      </div>
       {picked && (
         <Swatches
           className="tab-swatches"
@@ -1257,11 +1264,11 @@ export function Corkboard() {
   return (
     <Photos.Provider value={photos}>
       <KeyboardDone />
-      <OverflowMenu onlyMine={!!prefs.onlyMine} onOnlyMine={(on) => api.savePrefs({ onlyMine: on })} />
       {!loading && (
         <Tabs
           onRecolor={(b, c) => api.recolorBoard(b, c)}
           onReorder={(list) => api.savePrefs({ boardOrder: list.map(boardKey) })}
+          menu={<OverflowMenu onlyMine={!!prefs.onlyMine} onOnlyMine={(on) => api.savePrefs({ onlyMine: on })} />}
           colorOf={colorOf}
           band={band}
           boards={tabs}
