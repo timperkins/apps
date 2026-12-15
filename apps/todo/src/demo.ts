@@ -80,6 +80,16 @@ export const demoApi = {
     boards = boards.map((b) => (b.id === board.id ? { ...b, color } : b));
     emit();
   },
+  reorderBoards(list: Board[]) {
+    const order = new Map(list.map((b, i) => [b.id, i]));
+    boards = boards.map((b) => (order.has(b.id) ? { ...b, order: order.get(b.id)! } : b));
+    emit();
+  },
+  reorderSections(list: Section[]) {
+    const order = new Map(list.map((s, i) => [s.id, i + 1]));
+    sections = sections.map((s) => (order.has(s.id) ? { ...s, order: order.get(s.id)! } : s));
+    emit();
+  },
   deleteBoard(board: Board) {
     const ids = new Set(sections.filter((s) => s.boardId === board.id).map((s) => s.id));
     boards = boards.filter((b) => b.id !== board.id);
