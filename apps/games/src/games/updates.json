@@ -1,4 +1,13 @@
 {
+ "war": {
+  "out": "2026-12-16",
+  "updates": [
+   {
+    "d": "2026-12-16",
+    "t": "Add War, buy extractors and lines of soldiers, grow your castle, build towers up to rail guns and beat 1 to 4 opponents"
+   }
+  ]
+ },
  "zombie-invasion": {
   "out": "2026-12-15",
   "updates": [

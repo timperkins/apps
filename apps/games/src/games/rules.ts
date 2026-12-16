@@ -11,6 +11,20 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  war: {
+    goal: 'Be the **last castle standing**: knock down every red castle while keeping your blue one up.',
+    rules: [
+      'You and **1 to 4 opponents** (bots, or friends who join with the **QR code**, the **code** or the **online list**). Friends take a bot\'s place.',
+      '⛏️ **Extractors** dig gold. Buy as many as you want; each costs a little more. Better drills make all of them dig faster.',
+      '⚔️ Buy **lines** of soldiers. They wait at your flag and **charge** together every 22 seconds (press ⚔️ to charge now, or 🛡️ Hold to keep them home). Each line sends out a soldier every few seconds for the rest of the war: dwarves every 2.5 seconds, warriors every 5, giants every 16. **Upgrade** a line (up to 5 stars) to make its soldiers come faster and hit harder. The ⚒️ **blacksmith** makes every soldier stronger, **barracks** make room for a bigger army, and 📣 **reinforcements** send 6 soldiers right away.',
+      '🏰 Grow your **castle** to unlock mages, knights, assassins, giants and dragons, more tower spots, and better towers: **crossbow → ballista → cannon → tesla coil → rail gun**.',
+      '🤴 You are the **hero**: walk around and fight. Buy a better sword, armor, training, and a **mount** (pony, horse, warhorse, up to a griffin that flies). 📯 **War cry** makes your soldiers near you stronger.',
+      'Tap a castle on the left list to send your army there, or let them attack the nearest one.',
+      'Events: 💰 gold rush, 🎁 treasure chests, ☄️ meteors and the 👹 **Ogre King**. After 12 minutes it\'s **Overtime**: no repairs, and soldiers hit harder every minute.',
+      'Win wars to earn **XP** and **War Ranks**, which unlock **banners** (small boosts) and medals.',
+    ],
+    keys: ['WASD or arrows walk, or click the ground', 'C charge, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
+  },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
     rules: [
