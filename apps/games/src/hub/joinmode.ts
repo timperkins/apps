@@ -43,6 +43,10 @@ const timeout = <T,>(p: Promise<T>, ms: number) =>
  */
 export async function autoJoinOrHost(o: AutoJoinOpts): Promise<'joined' | 'hosted' | 'cancelled' | 'failed'> {
   const stop = () => !!o.cancelled?.();
+  if (openGame && takeForceHost(openGame)) {
+    o.say?.('Hosting a game…');
+    try { await o.host(); return 'hosted'; } catch (err) { console.warn('[auto-join] could not host', err); return 'failed'; }
+  }
   o.say?.('Looking for a game to join…');
   try {
     const games = (await timeout(o.list(), 6000)).filter((g) => g.code && (o.max == null || (g.players ?? 1) < o.max));
@@ -55,4 +59,29 @@ export async function autoJoinOrHost(o: AutoJoinOpts): Promise<'joined' | 'hoste
   if (stop()) return 'cancelled';
   o.say?.('No games to join. Hosting one…');
   try { await o.host(); return 'hosted'; } catch (err) { console.warn('[auto-join] could not host', err); return 'failed'; }
+}
+
+// Tim's Zombie Invasion message: "if you hold Shift and then click on the game, you will automatically be one of
+// the servers". Shift+click on a game's card marks it here (for this tab only), and the game hosts right away
+// instead of joining someone. autoJoinOrHost() honors it too, so every game using it gets Shift+click hosting.
+const HOST_KEY = 'hub.forceHost';
+
+/** The game that's open right now (set by the hub), so autoJoinOrHost() knows which Shift+click to look for. */
+let openGame = '';
+export function setOpenGame(gameId: string) {
+  openGame = gameId;
+  try { if (sessionStorage.getItem(HOST_KEY) !== gameId) sessionStorage.removeItem(HOST_KEY); } catch { /* ignore */ }
+}
+
+export function markForceHost(gameId: string) {
+  try { sessionStorage.setItem(HOST_KEY, gameId); } catch { /* private mode: just opens normally */ }
+}
+
+/** True (once) if the player Shift+clicked this game to host it. */
+export function takeForceHost(gameId: string) {
+  try {
+    if (sessionStorage.getItem(HOST_KEY) !== gameId) return false;
+    sessionStorage.removeItem(HOST_KEY);
+    return true;
+  } catch { return false; }
 }

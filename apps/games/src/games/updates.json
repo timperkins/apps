@@ -1,4 +1,13 @@
 {
+ "zombie-invasion": {
+  "out": "2026-12-15",
+  "updates": [
+   {
+    "d": "2026-12-15",
+    "t": "Add Zombie Invasion, hold the platform against waves of zombies with turrets, bombs, barricades and upgrades"
+   }
+  ]
+ },
  "zomby-defender": {
   "out": "2026-12-14",
   "updates": [
