@@ -1,3 +1,4 @@
+import { beesTheme } from './bees'
 import { classicTheme } from './classic'
 import { spidersTheme } from './spiders'
 import { stinkyTheme } from './stinky'
@@ -5,7 +6,7 @@ import type { Theme } from './types'
 
 export type { Theme } from './types'
 
-export const THEMES: readonly Theme[] = [classicTheme, stinkyTheme, spidersTheme]
+export const THEMES: readonly Theme[] = [classicTheme, stinkyTheme, spidersTheme, beesTheme]
 
 const STORAGE_KEY = 'choozie.theme'
 
