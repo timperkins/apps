@@ -338,7 +338,7 @@ export const MONEY = { block: 5, ko: 30, win: 250, sink: 60 };
 // ---------- messages ----------
 export type Phase = 'lobby' | 'count' | 'round' | 'over';
 export type ToHost =
-  | { t: 'hi'; name: string; look?: Character }
+  | { t: 'hi'; name: string; look?: Character; bucks?: number }
   | { t: 'drown' }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; m: number; s: number }
   | { t: 'use'; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; tk?: number }
@@ -454,9 +454,11 @@ export class Host {
   }
 
   /** A person joins (the host itself too). Returns their id. */
-  join(name: string, look?: unknown) {
+  /** bucks: the Ship Bucks this sailor saved last time (Tim: progress has to save). */
+  join(name: string, look?: unknown, bucks?: unknown) {
     const p = this.add(name.slice(0, 14) || 'Sailor', false);
     p.look = cleanCharacter(look);
+    p.money = typeof bucks === 'number' && Number.isFinite(bucks) ? Math.max(0, Math.min(1e7, Math.floor(bucks))) : 0;
     if (this.phase === 'round') {
       const t = this.fewestHumans();
       p.team = t;
