@@ -11,6 +11,9 @@ rules_version = '2';
 // gamestats/{gameId}: plays (ever and today) and the 5-star rating, shown to everyone. Anyone may add
 //   one play or one 1-5 star vote at a time, guests included.
 // rated/{uid}: which games a profile rated on which day (rating is once a day).
+// presence/{deviceId}: an open games tab checking in (Tim's page: code 32123 shows how many devices are on).
+//   Holds only the check-in time, whether a profile is logged in and which game is open. Guests aren't signed
+//   in on the hub, so anyone may write one, but only with the server's time and that exact shape.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -101,6 +104,18 @@ service cloud.firestore {
           && request.resource.data.ratingSum >= resource.data.ratingSum + 1
           && request.resource.data.ratingSum <= resource.data.ratingSum + 5)
       );
+    }
+
+    match /presence/{deviceId} {
+      allow read: if true;
+      allow create, update: if deviceId.matches('^[a-z0-9]{16,32}$')
+        && request.resource.data.keys().hasOnly(['at', 'loggedIn', 'game', 'expiresAt'])
+        && request.resource.data.keys().hasAll(['at', 'loggedIn', 'game', 'expiresAt'])
+        && request.resource.data.at == request.time
+        && request.resource.data.loggedIn is bool
+        && request.resource.data.game is string && request.resource.data.game.size() <= 40
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt < request.time + duration.value(2, 'd');
     }
 
     match /rated/{uid} {

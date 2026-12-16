@@ -9,6 +9,7 @@
   },
   "ttlCollections": [
     "hosts",
-    "rtc"
+    "rtc",
+    "presence"
   ]
 }

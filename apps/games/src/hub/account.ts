@@ -17,6 +17,7 @@ import {
 import { auth, db } from './firebase';
 import { DEFAULT_EQUIP, FREE_ITEMS, itemById, type Item } from './items';
 import * as sync from './sync';
+import { hubName } from './name';
 import type { GameResult } from '../stats';
 
 export interface Profile {
@@ -360,9 +361,10 @@ export async function spendCoins(n: number): Promise<boolean> {
   }
 }
 
-/** Who's playing, for a game that wants to show it: null for guests. */
+/** Who's playing, for a game that wants to show it: the name box on the game picker, else the profile's
+ * username, else null (a guest who hasn't typed a name). */
 export function playerName() {
-  return profile?.username ?? null;
+  return hubName() || profile?.username || null;
 }
 
 /** The Esc menu's Save button: games write their own saves to this device; a profile also uploads them now. */
