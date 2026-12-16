@@ -330,6 +330,21 @@ export const levelStats = (it: Item, lv: number) => ({
 });
 /** The shop items someone has (slots 3 to 0). */
 export const ownedShopItems = (owned: number) => ITEMS.map((_, j) => j).filter((j) => j >= 2 && owned & (1 << j));
+/** Items, bombs and upgrade levels a sailor keeps between rounds and games. */
+export interface Kit { owned: number; bombs: number; lv: number[] }
+/** A kit from the network or storage, made safe: only shop items, at most one plane trade, levels 1 to MAX_LEVEL. */
+export function cleanKit(x: unknown): Kit {
+  const k = (x && typeof x === 'object' ? x : {}) as Partial<Kit>;
+  let owned = Number.isInteger(k.owned) ? (k.owned as number) & ((1 << ITEMS.length) - 1) & ~3 : 0;
+  const bombs = Number.isInteger(k.bombs) ? Math.max(0, Math.min(30, k.bombs as number)) : 0;
+  if (!bombs) owned &= ~(1 << 8);
+  else owned |= 1 << 8;
+  const lv = ITEMS.map((_, i) => {
+    const v = Array.isArray(k.lv) ? Number(k.lv[i]) : 1;
+    return Number.isInteger(v) ? Math.max(1, Math.min(MAX_LEVEL, v)) : 1;
+  });
+  return { owned, bombs, lv };
+}
 export const SLOT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 export const PLANE_SLOT = 2, BOMB_SLOT = 8;
 /** Ship Bucks. Tim: 5 for every block you break (it was 5 for every 1% of a ship). */
@@ -338,7 +353,7 @@ export const MONEY = { block: 5, ko: 30, win: 250, sink: 60 };
 // ---------- messages ----------
 export type Phase = 'lobby' | 'count' | 'round' | 'over';
 export type ToHost =
-  | { t: 'hi'; name: string; look?: Character; bucks?: number }
+  | { t: 'hi'; name: string; look?: Character; bucks?: number; kit?: Kit }
   | { t: 'drown' }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; m: number; s: number }
   | { t: 'use'; s: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; tk?: number }
@@ -454,11 +469,13 @@ export class Host {
   }
 
   /** A person joins (the host itself too). Returns their id. */
-  /** bucks: the Ship Bucks this sailor saved last time (Tim: progress has to save). */
-  join(name: string, look?: unknown, bucks?: unknown) {
+  /** bucks and kit: the Ship Bucks, items and upgrades this sailor saved last time (Tim: progress has to save, and you don't lose your weapons). */
+  join(name: string, look?: unknown, bucks?: unknown, kit?: unknown) {
     const p = this.add(name.slice(0, 14) || 'Sailor', false);
     p.look = cleanCharacter(look);
     p.money = typeof bucks === 'number' && Number.isFinite(bucks) ? Math.max(0, Math.min(1e7, Math.floor(bucks))) : 0;
+    const k = cleanKit(kit);
+    p.owned = k.owned; p.bombs = k.bombs; p.lv = k.lv;
     if (this.phase === 'round') {
       const t = this.fewestHumans();
       p.team = t;
@@ -826,7 +843,8 @@ export class Host {
     this.send(-1, { t: 'world', mode: 0, mods: [] });
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
     for (const p of this.players.values()) {
-      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.owned = 0; p.bombs = 0; p.lv = []; p.slot = 0; p.mode = WALK; p.out = false;
+      p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.slot = 0; p.mode = WALK; // Tim: you keep your items and upgrades between rounds
+      p.out = false;
       this.respawn(p);
       this.dirtyMe.add(p.id);
     }
