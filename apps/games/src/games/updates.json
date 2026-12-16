@@ -1,4 +1,13 @@
 {
+ "miners-go": {
+  "out": "2026-12-16",
+  "updates": [
+   {
+    "d": "2026-12-16",
+    "t": "Add Miners Go: blast the mine with TNT, process 8 ores on their lines, build museum statues and reach a 1 with 100 zeros"
+   }
+  ]
+ },
  "boing-up": {
   "out": "2026-12-16",
   "updates": [

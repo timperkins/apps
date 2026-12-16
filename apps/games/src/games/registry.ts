@@ -4,6 +4,27 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'miners-go',
+    title: 'Miners Go',
+    tagline: 'Place TNT on the mine wall, take its string to the starter and BOOM! Carry the rocks to the right ore line (stone, iron, copper, gold, diamond, ruby, topaz, uranium), process and polish them, build museum statues, buy deeper mines and try to reach a 1 with 100 zeros.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#c9a26b"/>
+      <path d="M0 0h120v30q-10 4-20 0t-20 2-20-2-20 2-20-2-20 0z" fill="#7a5a3a"/>
+      <g fill="#ffd23f"><circle cx="14" cy="10" r="2"/><circle cx="88" cy="16" r="2"/></g><circle cx="40" cy="8" r="2" fill="#4aa8ff"/><circle cx="104" cy="6" r="2" fill="#8aff4a"/><circle cx="66" cy="20" r="2" fill="#ff3a5c"/>
+      <path d="M22 32q2-16 12-17 10 1 12 17z" fill="#20160e"/>
+      <g stroke="#1e1a12" stroke-width="1"><rect x="28" y="20" width="4" height="12" rx="1" fill="#e8302a"/><rect x="33" y="20" width="4" height="12" rx="1" fill="#e8302a"/></g>
+      <path d="M35 20q8-6 20 4t22 18" stroke="#f4ead0" stroke-width="1.6" fill="none"/>
+      <circle cx="44" cy="17" r="3" fill="#ffdf4a"/><circle cx="44" cy="17" r="6" fill="#ff8a22" opacity=".35"/>
+      <g stroke="#1e1a12" stroke-width="1"><rect x="74" y="42" width="14" height="8" rx="1" fill="#7a4e24"/><rect x="79" y="34" width="4" height="8" fill="#555"/><rect x="75" y="32" width="12" height="3" rx="1" fill="#e8302a"/></g>
+      <rect x="6" y="60" width="74" height="8" rx="3" fill="#3a3a40"/>
+      <g stroke="#1e1a12" stroke-width="1"><path d="M2 54h16l-4 10H6z" fill="#ef8a3c"/><rect x="30" y="52" width="12" height="7" rx="2" fill="#5a9ad8"/><rect x="52" y="52" width="12" height="7" rx="2" fill="#f0d060"/></g>
+      <path d="M18 62l4-3h6l2 3-6 3z" fill="#ef8a3c" stroke="#1e1a12" stroke-width=".8"/><path d="M66 62l4-3h6l3 3-5 4z" fill="#ffd23f" stroke="#1e1a12" stroke-width=".8"/>
+      <g transform="translate(100 66)" stroke="#1e1a12" stroke-width="1"><rect x="-5" y="-8" width="4" height="8" fill="#3a3a5a"/><rect x="1" y="-8" width="4" height="8" fill="#3a3a5a"/><rect x="-6" y="-19" width="12" height="12" rx="3" fill="#3a7ad8"/><circle cy="-24" r="6" fill="#f1c9a0"/><path d="M-7-26a7 7 0 0 1 14 0z" fill="#ffcc22"/><path d="M-5-34l3 3 3-2 3 2" fill="none"/><path d="M-7-38l4-4 5 3 4-2 3 4-6 3z" fill="#9a9aa0"/><circle cx="-2" cy="-40" r="1.6" fill="#7ee8ff"/></g>
+      <text x="100" y="76" font-size="6" font-weight="900" text-anchor="middle" fill="#2a8a2a" font-family="sans-serif">$$$</text>
+    </svg>`,
+    load: () => import('./miners-go/index'),
+  },
+  {
     id: 'boing-up',
     title: 'Boing Up!',
     tagline: 'Bounce up and up forever as your own blocky character! Hop across grassy, moving, jelly and crumbly platforms, hit springs, grab rocket boots and bubble shields, bop the buzzing Grumbugs, and see how high you can go.',

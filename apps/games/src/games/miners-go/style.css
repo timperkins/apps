@@ -1,0 +1,57 @@
+.mg { position: absolute; inset: 0; background: #1a120c; overflow: hidden; font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif;
+  user-select: none; -webkit-user-select: none; touch-action: none; }
+.mg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mg-hud { position: absolute; top: 34px; left: 8px; right: 8px; pointer-events: none; display: flex; flex-direction: column; gap: 6px; }
+.mg-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mg-gap { flex: 1; }
+.mg-pill { background: rgba(30,18,10,.8); color: #fff; border-radius: 99px; padding: 5px 12px; font-weight: 900; font-size: 15px; white-space: pre; }
+.mg-money { color: #7dff6a; font-size: 18px; }
+.mg-top button { pointer-events: auto; font: inherit; font-size: 18px; width: 40px; height: 40px; border: 0; border-radius: 12px; cursor: pointer; background: rgba(30,18,10,.8); color: #fff; }
+.mg-goal { display: flex; gap: 8px; align-items: center; color: #fff; font-weight: 800; font-size: 12px; text-shadow: 0 1px 2px #000; }
+.mg-goal-bar { width: 140px; height: 10px; background: rgba(0,0,0,.5); border-radius: 99px; overflow: hidden; border: 1px solid rgba(255,255,255,.3); }
+.mg-goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffd23f, #8aff4a); }
+.mg-hint { align-self: center; background: rgba(255,230,120,.92); color: #3a2410; font-weight: 900; font-size: 14px; border-radius: 12px; padding: 6px 12px; position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); max-width: 90vw; text-align: center; }
+.mg-toast { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); background: rgba(30,18,10,.92); color: #fff; padding: 10px 16px; border-radius: 14px; font-weight: 800; font-size: 15px; max-width: 86vw; text-align: center; pointer-events: none; transition: opacity .2s; }
+.mg-ov { position: absolute; inset: 0; background: rgba(10,6,2,.55); display: none; align-items: center; justify-content: center; padding: 12px; }
+.mg-ov.show { display: flex; }
+.mg-card { background: #f6ead2; color: #3a2410; border: 5px solid #7a4e24; border-radius: 18px; padding: 14px 16px; width: min(560px, 100%); max-height: 88%; overflow: auto; box-shadow: 0 10px 0 rgba(0,0,0,.35); }
+.mg-card h2 { margin: 0 0 8px; font-size: 22px; display: flex; align-items: center; gap: 8px; }
+.mg-card p { margin: 6px 0; font-size: 14.5px; line-height: 1.35; }
+.mg-cash { margin-left: auto; color: #2a8a2a; font-size: 18px; }
+.mg-small { font-size: 12.5px !important; opacity: .8; }
+.mg-zeros { word-break: break-all; font-family: ui-monospace, monospace; font-size: 12px !important; background: #fff; border-radius: 8px; padding: 6px; }
+.mg-steps { margin: 6px 0; padding-left: 22px; font-size: 14.5px; line-height: 1.4; }
+.mg-steps li { margin: 3px 0; }
+.mg-tabs { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; }
+.mg-tabs button { font: inherit; font-weight: 900; font-size: 14px; border: 0; border-radius: 10px; padding: 7px 11px; cursor: pointer; background: #e0c89a; color: #5a3a1a; }
+.mg-tabs button.on { background: #7a4e24; color: #fff; }
+.mg-list { display: flex; flex-direction: column; gap: 5px; }
+.mg-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fffaf0; border: 2px solid #e0c89a; border-radius: 12px; padding: 7px 9px; }
+.mg-row.mg-here { border-color: #3a9a3a; background: #eaffea; }
+.mg-row b { font-size: 15px; }
+.mg-row small { flex: 1 1 160px; font-size: 12.5px; color: #6a4a2a; }
+.mg-row .mg-btn { margin-left: auto; }
+.mg-row-c { display: flex; justify-content: center; margin-top: 10px; }
+.mg-ore { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2px solid #2a1e14; flex: none; }
+.mg-ore.rainbow { background: conic-gradient(#ff3a5c, #ffd23f, #8aff4a, #4aa8ff, #c8f6ff, #ff3a5c); }
+.mg-ic { font-size: 20px; }
+.mg-sts { display: flex; gap: 2px; }
+.mg-st { font-size: 14px; opacity: .25; filter: grayscale(1); }
+.mg-st.on { opacity: 1; filter: none; }
+.mg-done { margin-left: auto; font-weight: 900; color: #3a8a3a; font-size: 13px; }
+.mg-btn { font: inherit; font-weight: 900; font-size: 16px; border: 0; border-radius: 99px; padding: 9px 18px; cursor: pointer; background: #e86a2a; color: #fff; box-shadow: 0 4px 0 #9a3a0a; white-space: nowrap; }
+.mg-btn.alt { background: #e0c89a; color: #5a3a1a; box-shadow: 0 4px 0 #b08a5a; }
+.mg-btn.sm { font-size: 13px; padding: 6px 12px; box-shadow: 0 3px 0 #9a3a0a; }
+.mg-btn:disabled { opacity: .45; cursor: default; }
+.mg-check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; font-weight: 700; margin-top: 8px; }
+@media (max-width: 600px) {
+  .mg-pill { font-size: 13px; padding: 4px 9px; }
+  .mg-money { font-size: 15px; }
+  .mg-top button { width: 34px; height: 34px; font-size: 16px; }
+  .mg-hint { font-size: 12.5px; }
+  .mg-top { flex-wrap: nowrap; gap: 4px; }
+  .mg-top [data-h="mine"] { display: none; }
+  .mg-top button[data-a="help"] { display: none; }
+  .mg-goal span { display: none; }
+  .mg-toast { top: 100px; font-size: 13.5px; }
+}
