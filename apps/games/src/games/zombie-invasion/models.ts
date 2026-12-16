@@ -67,9 +67,9 @@ const concreteTex = (rep: number) => tex('concrete', () => {
 const dirtTex = (rep: number) => tex('dirt', () => noiseCanvas(512, '#3d3427', [['#2a241b', 120, 4, 30], ['#5a4b36', 80, 3, 20], ['#364a26', 50, 3, 16]], 40), rep);
 
 const zombieSkinTex = () => tex('zskin', () => {
-  const cv = noiseCanvas(256, '#8a9a76', [['#5f6e4f', 50, 3, 18], ['#6b3a3a', 22, 2, 9], ['#b2b89a', 25, 2, 10], ['#3e4a35', 20, 1, 5]], 22);
+  const cv = noiseCanvas(256, '#8a9a76', [['#5f6e4f', 50, 3, 18], ['#56604a', 22, 2, 9], ['#b2b89a', 25, 2, 10], ['#3e4a35', 20, 1, 5]], 22);
   const c = cv.getContext('2d')!;
-  c.strokeStyle = 'rgba(70,40,60,.35)'; c.lineWidth = 1;
+  c.strokeStyle = 'rgba(50,60,40,.35)'; c.lineWidth = 1;
   for (let k = 0; k < 18; k++) { // veins
     let x = Math.random() * 256, y = Math.random() * 256;
     c.beginPath(); c.moveTo(x, y);
@@ -79,7 +79,7 @@ const zombieSkinTex = () => tex('zskin', () => {
   return cv;
 });
 
-const ragTex = (color: string) => tex('rag' + color, () => noiseCanvas(256, color, [['#2b2219', 45, 3, 22], ['#4a1d18', 14, 2, 10], ['#000000', 20, 1, 6]], 34));
+const ragTex = (color: string) => tex('rag' + color, () => noiseCanvas(256, color, [['#2b2219', 45, 3, 22], ['#3a3226', 14, 2, 10], ['#000000', 20, 1, 6]], 34));
 const woodTex = () => tex('wood', () => {
   const cv = noiseCanvas(256, '#7a5534', [['#4f3520', 40, 2, 10]], 20);
   const c = cv.getContext('2d')!;
@@ -354,8 +354,6 @@ export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
     const r = mesh(new THREE.ConeGeometry(0.035, 0.09 + ((i * 7) % 3) * 0.04, 3).rotateX(Math.PI), shirt, Math.sin(a) * 0.17, 0.02, Math.cos(a) * 0.11);
     rig.torso.add(r);
   }
-  // wounds: dark stains on the body
-  for (let i = 0; i < 3; i++) rig.torso.add(mesh(new THREE.SphereGeometry(0.03 + i * 0.008, 8, 6).scale(1, 1.3, 0.3), mat('#4a1410', 0.6), (i - 1) * 0.08, 0.2 + i * 0.09, 0.105));
   rig.jaw = jaw;
   return rig;
 }

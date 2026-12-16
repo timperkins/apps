@@ -237,7 +237,7 @@ export class View {
     this.fx.push({ o: m, life: 0.6, max: 0.6, kind: 'puff', vx: Math.cos(a) * spd * Math.random(), vy: 1 + Math.random() * spd, vz: Math.sin(a) * spd * Math.random() });
   }
 
-  splat(x: number, y: number, z: number, n = 5) { for (let i = 0; i < n; i++) this.puff(x, y, z, i % 2 ? 0x4a5a30 : 0x5a1a14, 2.2); }
+  splat(x: number, y: number, z: number, n = 5) { for (let i = 0; i < n; i++) this.puff(x, y, z, i % 2 ? 0x6a7458 : 0x9a9c8a, 2.2); }
 
   text(x: number, y: number, z: number, s: string, color = '#ffdd55') {
     const t = nameTag(s, color);
