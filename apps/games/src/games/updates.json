@@ -30,6 +30,10 @@
   "out": "2026-12-14",
   "updates": [
    {
+    "d": "2026-12-16",
+    "t": "Ship Bucks save, and the game no longer freezes after a round where a ship sank"
+   },
+   {
     "d": "2026-12-15",
     "t": "5 Ship Bucks for every block you break"
    },
