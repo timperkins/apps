@@ -24,7 +24,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn } from '../../hub/joinmode';
 import {
-  BOAT, BOMB_SLOT, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
+  BOAT, BOMB_SLOT, cleanKit, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
   newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
 } from './sim';
 import { View, blockColor, type Shown } from './render';
@@ -36,6 +36,9 @@ const NAME_KEY = 'ship-wars-name';
 // Tim: Ship Bucks have to save. Kept here (and in your profile, which syncs every key not starting with hub.).
 const BUCKS_KEY = 'ship-wars-bucks';
 const savedBucks = () => Math.max(0, Number(localStorage.getItem(BUCKS_KEY)) || 0);
+// Tim: you don't lose your weapons. Items, bombs and upgrades save too.
+const KIT_KEY = 'ship-wars-kit';
+const savedKit = () => { try { return cleanKit(JSON.parse(localStorage.getItem(KIT_KEY) || 'null')); } catch { return cleanKit(null); } };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -175,6 +178,7 @@ const game: GameModule = {
           if (m.money > money && phase === 'round') sound('coin');
           if (m.money !== money) localStorage.setItem(BUCKS_KEY, String(m.money));
           money = m.money; owned = m.owned; bombs = m.bombs; lv = m.lv ?? lv; myOut = !!m.out;
+          if (myId >= 0) localStorage.setItem(KIT_KEY, JSON.stringify({ owned, bombs, lv }));
           if (m.slot !== lastMeSlot) { slot = m.slot; lastMeSlot = m.slot; }
           if (!has(slot)) slot = 0;
           drawBar();
@@ -232,7 +236,7 @@ const game: GameModule = {
       leaveSession();
       host = new Host();
       world = host.world;
-      myId = host.join(savedName, getCharacter(), savedBucks());
+      myId = host.join(savedName, getCharacter(), savedBucks(), savedKit());
       flush();
       let last = now();
       hostTimer = window.setInterval(() => {
@@ -265,7 +269,7 @@ const game: GameModule = {
             if (host.humans() >= MAX_PLAYERS) { idToSend.get(-1000 - k)?.({ t: 'full' }); return; }
             const s = idToSend.get(-1000 - k)!;
             idToSend.delete(-1000 - k);
-            id = host.join(m.name, m.look, m.bucks);
+            id = host.join(m.name, m.look, m.bucks, m.kit);
             keyToId.set(k, id);
             idToSend.set(id, s);
             flush();
@@ -304,7 +308,7 @@ const game: GameModule = {
         toast(autoJoinOn() ? 'The host left. Finding another game…' : 'The host left.');
         startOrLobby();
       });
-      link.send({ t: 'hi', name: savedName, look: getCharacter(), bucks: savedBucks() });
+      link.send({ t: 'hi', name: savedName, look: getCharacter(), bucks: savedBucks(), kit: savedKit() });
       showGame();
       setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
@@ -483,7 +487,7 @@ const game: GameModule = {
         return;
       }
       shopEl.innerHTML = `<div class="sw-card sw-shopcard"><h2>🛒 Shop <span class="sw-cash">💵 ${money} Ship Bucks</span></h2>
-        <p class="sw-small">Earn 5 Ship Bucks for every block you break, 30 for a knockout, 60 when a ship sinks and 250 for winning. Items last until the round ends.</p>
+        <p class="sw-small">Earn 5 Ship Bucks for every block you break, 30 for a knockout, 60 when a ship sinks and 250 for winning. Your items and upgrades save, so you keep them.</p>
         <div class="sw-items">${ITEMS.map((it, i) => {
           if (!it.price) return '';
           const own = has(i) && it.kind !== 'bomb';

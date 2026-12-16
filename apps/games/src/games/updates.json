@@ -58,6 +58,10 @@
   "updates": [
    {
     "d": "2026-12-16",
+    "t": "You keep your weapons and upgrades between rounds, and they save"
+   },
+   {
+    "d": "2026-12-16",
     "t": "Ship Bucks save, and the game no longer freezes after a round where a ship sank"
    },
    {
