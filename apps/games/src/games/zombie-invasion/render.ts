@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import {
   animate, bakeRig, buildBarricade, buildBomb, buildMap, buildPerson, buildTurret, buildWeapon, buildZombie, cloneRig, healthBar,
-  nameTag, setupLighting, type Rig, type ZombieKind,
+  nameTag, setupLighting, toon, type Rig, type ZombieKind,
 } from './models';
+import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { BARRICADE, MELEE, OBJ, OS, PR, RANGED, ZK, ZS } from './sim';
 import { floorAt } from './map';
 
@@ -33,10 +34,11 @@ export class View {
   private projMeshes: THREE.Object3D[] = [];
   private fx: Fx[] = [];
   private time = 0;
+  private outline: OutlineEffect;
   private arrowGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.7, 5).rotateX(Math.PI / 2);
   private rocketGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.5, 8).rotateX(Math.PI / 2);
-  private arrowMat = new THREE.MeshStandardMaterial({ color: '#d8c090', roughness: 0.6 });
-  private rocketMat = new THREE.MeshStandardMaterial({ color: '#56623a', emissive: '#ff6020', emissiveIntensity: 0.4 });
+  private arrowMat = toon({ color: '#d8c090', roughness: 0.6 });
+  private rocketMat = toon({ color: '#56623a', emissive: '#ff6020', emissiveIntensity: 0.4 });
 
   constructor(private canvas: HTMLCanvasElement, phone: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
@@ -47,6 +49,8 @@ export class View {
     setupLighting(this.scene, lamps, this.renderer, phone ? 3 : 6);
     if (phone) this.renderer.shadowMap.enabled = false;
     this.scene.add(this.camera);
+    // cartoon look: dark outlines around everything
+    this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.005 : 0.0038, defaultColor: [0.07, 0.07, 0.09], defaultAlpha: 1 });
     this.resize();
   }
 
@@ -275,7 +279,7 @@ export class View {
       }
     }
     this.fx = this.fx.filter((f) => f.life > 0);
-    this.renderer.render(this.scene, this.camera);
+    this.outline.render(this.scene, this.camera);
   }
 
   /** A ray from the camera through the middle of the screen. */
