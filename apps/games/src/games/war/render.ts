@@ -199,7 +199,7 @@ export class Renderer {
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
       const n = Math.max(1, u.flags >> 3);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { unit(ctx, sx, sy, z, d.icon, d.r * squadSize(n), col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > 1) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + d.r * squadSize(n) * z, sy - d.r * squadSize(n) * 1.9 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { unit(ctx, sx, sy, z, d.key, d.r * squadSize(n), col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > 1) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + d.r * squadSize(n) * z, sy - d.r * squadSize(n) * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;
@@ -483,19 +483,146 @@ function tower(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, t
   ctx.fillStyle = col; ctx.fillRect(x - 12 * s, y - 14 * s, 24 * s, 4 * s);
   if (hp < 0.99) bar(ctx, x, y + 8 * s, 32 * s, hp, '#4fd06a');
 }
-function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, icon: string, r: number, col: string, hp: number, flags: number, fly: boolean, t: number) {
-  const s = z, atk = flags & 1, buff = flags & 2, left = !!(flags & 4);
+function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, key: string, r: number, col: string, hp: number, flags: number, fly: boolean, t: number) {
+  const s = z, atk = !!(flags & 1), buff = flags & 2, left = !!(flags & 4);
   const lift = fly ? 36 * s + Math.sin(t * 3) * 4 * s : 0;
   ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, y + 2 * s, r * s, r * 0.45 * s, 0, 0, Math.PI * 2); ctx.fill();
   const lunge = atk ? (left ? -3 : 3) * s : 0;
-  const bob = Math.abs(Math.sin(t * 9)) * 1.5 * s;
-  const cy = y - r * 0.9 * s - lift - bob;
+  const cy = y - r * 0.9 * s - lift;
   if (buff) { ctx.fillStyle = 'rgba(255,215,60,.45)'; ctx.beginPath(); ctx.arc(x, cy, r * 1.6 * s, 0, Math.PI * 2); ctx.fill(); }
-  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(x + lunge, cy, r * 1.2 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  emoji(ctx, icon, x + lunge, cy - r * 0.1 * s, r * 1.75 * s, !left);
-  if (hp < 0.99) bar(ctx, x, cy - r * 1.5 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
+  // each soldier is drawn at the size of a "r = 10" soldier, then scaled
+  const k = (r / 10) * s;
+  ctx.save();
+  ctx.translate(x + lunge, y - lift);
+  ctx.scale(left ? -k : k, k);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  SOLDIERS[key]?.(ctx, col, t, atk);
+  ctx.restore();
+  if (hp < 0.99) bar(ctx, x, y - lift - r * 2.9 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
+
+// ---------- the soldiers: feet at 0, facing right, about 26 tall ----------
+type Draw = (g: CanvasRenderingContext2D, col: string, t: number, atk: boolean) => void;
+const INK = 'rgba(20,14,10,.75)';
+const SKIN = '#f1c9a0';
+function shape(g: CanvasRenderingContext2D, fill: string, f: () => void, line = 1.1) {
+  g.beginPath(); f(); g.fillStyle = fill; g.fill(); g.strokeStyle = INK; g.lineWidth = line; g.stroke();
+}
+const circ = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => g.arc(x, y, r, 0, Math.PI * 2);
+function legs(g: CanvasRenderingContext2D, t: number, top: number, len: number, w: number, color: string) {
+  const sw = Math.sin(t * 9) * 3;
+  g.strokeStyle = INK; g.lineWidth = w + 1.4;
+  g.beginPath(); g.moveTo(-2, top); g.lineTo(-2 - sw, top + len); g.moveTo(2, top); g.lineTo(2 + sw, top + len); g.stroke();
+  g.strokeStyle = color; g.lineWidth = w;
+  g.beginPath(); g.moveTo(-2, top); g.lineTo(-2 - sw, top + len); g.moveTo(2, top); g.lineTo(2 + sw, top + len); g.stroke();
+}
+function line(g: CanvasRenderingContext2D, color: string, w: number, pts: number[]) {
+  g.strokeStyle = INK; g.lineWidth = w + 1.4; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke();
+  g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke();
+}
+
+const SOLDIERS: Record<string, Draw> = {
+  // short and wide, big orange beard, an axe
+  dwarf: (g, col, t, atk) => {
+    g.save(); g.scale(1.15, 0.8);
+    legs(g, t, -8, 8, 3, '#5a3e2a');
+    shape(g, col, () => g.roundRect(-7, -20, 14, 13, 4));
+    shape(g, SKIN, () => circ(g, 0, -24, 5));
+    shape(g, '#e07a2a', () => { g.moveTo(-4, -23); g.quadraticCurveTo(0, -10, 5, -23); g.closePath(); });
+    shape(g, '#9aa3ad', () => { g.moveTo(-5, -26); g.quadraticCurveTo(0, -33, 5, -26); g.closePath(); });
+    g.save(); g.translate(6, -16); g.rotate(atk ? 0.9 : -0.3);
+    line(g, '#7a5230', 2, [0, 4, 0, -11]);
+    shape(g, '#cfd6de', () => { g.moveTo(0, -11); g.quadraticCurveTo(7, -11, 6, -4); g.lineTo(0, -6); g.closePath(); });
+    g.restore(); g.restore();
+  },
+  // the default soldier: helmet, sword and a round shield
+  warrior: (g, col, t, atk) => {
+    legs(g, t, -9, 9, 3, '#4a4a55');
+    shape(g, col, () => g.roundRect(-5, -19, 10, 11, 3));
+    shape(g, SKIN, () => circ(g, 0, -23, 4.5));
+    shape(g, '#b8c0c8', () => { g.arc(0, -24, 5, Math.PI, 0); g.lineTo(5, -22); g.lineTo(-5, -22); g.closePath(); });
+    g.save(); g.translate(5, -15); g.rotate(atk ? 1.4 : 0.2);
+    line(g, '#e8eef4', 2, [0, 0, 0, -12]); line(g, '#8a6a2a', 2, [-2.5, 0, 2.5, 0]);
+    g.restore();
+    shape(g, col, () => circ(g, -5, -14, 5)); shape(g, '#f2c94c', () => circ(g, -5, -14, 1.6), 0.6);
+  },
+  // a hood and a long bow
+  archer: (g, col, t, atk) => {
+    legs(g, t, -9, 9, 2.6, '#5a4a2a');
+    shape(g, '#5f7a3a', () => g.roundRect(-4.5, -19, 9, 11, 3));
+    shape(g, col, () => { g.moveTo(-4.5, -19); g.lineTo(4.5, -19); g.lineTo(3, -12); g.lineTo(-3, -12); g.closePath(); });
+    shape(g, SKIN, () => circ(g, 0, -23, 4));
+    shape(g, col, () => { g.arc(0, -23, 5, Math.PI * 0.9, Math.PI * 2.1); g.lineTo(-6, -18); g.closePath(); });
+    const pull = atk ? 3 : 0;
+    g.strokeStyle = INK; g.lineWidth = 2.2; g.beginPath(); g.arc(4, -15, 8, -1.3, 1.3); g.stroke();
+    g.strokeStyle = '#8a5a2a'; g.lineWidth = 1.4; g.beginPath(); g.arc(4, -15, 8, -1.3, 1.3); g.stroke();
+    g.strokeStyle = '#eee'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(6.1, -22.7); g.lineTo(4 - pull, -15); g.lineTo(6.1, -7.3); g.stroke();
+    line(g, '#7a5230', 1.2, [-3, -19, -6, -25]);
+  },
+  // a pointy hat, a robe and a glowing staff
+  mage: (g, col, t, atk) => {
+    shape(g, col, () => { g.moveTo(-4, -18); g.lineTo(4, -18); g.lineTo(7, 0); g.lineTo(-7, 0); g.closePath(); });
+    shape(g, SKIN, () => circ(g, 0, -21, 4));
+    shape(g, '#e8e8f0', () => { g.moveTo(-3, -20); g.quadraticCurveTo(0, -12, 3, -20); g.closePath(); }, 0.8);
+    shape(g, '#5a3aa0', () => { g.moveTo(-7, -23); g.lineTo(7, -23); g.lineTo(-1, -38 + Math.sin(t * 2) * 1.5); g.closePath(); });
+    shape(g, '#f2c94c', () => circ(g, 2, -30, 1.2), 0.5);
+    line(g, '#7a5230', 1.6, [7, 0, 7, -24]);
+    g.fillStyle = atk ? '#fff' : '#c58cff'; g.shadowColor = '#c58cff'; g.shadowBlur = atk ? 14 : 8;
+    g.beginPath(); circ(g, 7, -26, 3); g.fill(); g.shadowBlur = 0;
+  },
+  // on a brown horse, with a lance and a plumed helmet
+  knight: (g, col, t, atk) => {
+    const sw = Math.sin(t * 12) * 3;
+    line(g, '#6b4423', 2.4, [-7, -8, -9 - sw, 0]); line(g, '#6b4423', 2.4, [7, -8, 9 + sw, 0]);
+    line(g, '#6b4423', 2.4, [-4, -8, -4 + sw, 0]); line(g, '#6b4423', 2.4, [4, -8, 4 - sw, 0]);
+    shape(g, '#8a5a30', () => g.ellipse(0, -10, 11, 5, 0, 0, Math.PI * 2));
+    shape(g, '#8a5a30', () => { g.moveTo(8, -12); g.lineTo(14, -20); g.lineTo(17, -17); g.lineTo(11, -9); g.closePath(); });
+    shape(g, col, () => g.roundRect(-9, -13, 15, 4, 1));
+    line(g, '#3a2a1a', 1.5, [-11, -11, -15, -6]);
+    shape(g, '#b8c0c8', () => g.roundRect(-4, -25, 8, 11, 3));
+    shape(g, '#b8c0c8', () => g.roundRect(-3.5, -31, 7, 7, 2));
+    shape(g, col, () => { g.moveTo(-1, -31); g.quadraticCurveTo(-8, -36, -9, -28); g.quadraticCurveTo(-5, -31, -1, -30); g.closePath(); }, 0.8);
+    line(g, '#7a5230', 1.6, atk ? [0, -19, 22, -17] : [0, -17, 16, -30]);
+  },
+  // dark, slim and masked, with two daggers
+  assassin: (g, col, t, atk) => {
+    legs(g, t * 1.3, -9, 9, 2.4, '#26222e');
+    shape(g, '#2e2a38', () => g.roundRect(-4, -19, 8, 11, 3));
+    line(g, col, 2, [-4, -15, 4, -13]);
+    shape(g, '#2e2a38', () => circ(g, 0, -23, 4.5));
+    shape(g, SKIN, () => g.roundRect(-1, -25, 5, 2.5, 1), 0.6);
+    g.fillStyle = '#e04040'; g.fillRect(1.5, -24.5, 1.2, 1.2);
+    shape(g, col, () => { g.moveTo(-3, -24); g.lineTo(-9, -21 + Math.sin(t * 8) * 1.5); g.lineTo(-3, -21); g.closePath(); }, 0.6);
+    const a = atk ? 1.2 : 0.3;
+    g.save(); g.translate(4, -14); g.rotate(a); line(g, '#dfe6ee', 1.3, [0, 0, 0, -7]); g.restore();
+    g.save(); g.translate(-3, -13); g.rotate(-a * 0.6); line(g, '#dfe6ee', 1.3, [0, 0, 0, -6]); g.restore();
+  },
+  // huge and grey with a club (drawn the same size, the game makes giants bigger)
+  giant: (g, col, t, atk) => {
+    legs(g, t * 0.6, -9, 9, 4, '#8a8d84');
+    shape(g, '#a4a89c', () => g.roundRect(-7, -22, 14, 14, 5));
+    shape(g, col, () => g.roundRect(-7, -12, 14, 5, 2));
+    shape(g, '#a4a89c', () => circ(g, 1, -25, 4.5));
+    g.fillStyle = '#2a2a2a'; g.fillRect(2.5, -26.5, 1.4, 1.4);
+    line(g, '#8a8d84', 3, [-6, -19, -9, -11]);
+    g.save(); g.translate(6, -18); g.rotate(atk ? 1.6 : -0.2);
+    line(g, '#8a8d84', 3, [0, 0, 2, -5]);
+    shape(g, '#6b4a2a', () => { g.moveTo(0, -4); g.lineTo(3, -4); g.lineTo(5, -16); g.lineTo(-1, -16); g.closePath(); });
+    g.restore();
+  },
+  // a flying dragon in team colors
+  dragon: (g, col, t, atk) => {
+    const flap = Math.sin(t * 6) * 6;
+    shape(g, shade(col.startsWith('#') ? col : '#888888', -0.25), () => { g.moveTo(-2, -14); g.lineTo(-12, -26 - flap); g.lineTo(-4, -22 - flap * 0.5); g.lineTo(2, -14); g.closePath(); });
+    shape(g, col, () => { g.moveTo(-8, -10); g.quadraticCurveTo(-16, -8, -18, -14); g.quadraticCurveTo(-13, -10, -8, -13); g.closePath(); });
+    shape(g, col, () => g.ellipse(0, -11, 9, 5, 0, 0, Math.PI * 2));
+    shape(g, col, () => { g.moveTo(5, -13); g.quadraticCurveTo(9, -20, 12, -20); g.lineTo(16, -18); g.lineTo(11, -15); g.closePath(); });
+    g.fillStyle = '#fff2a0'; g.fillRect(12, -19.5, 1.5, 1.5);
+    shape(g, '#f2c94c', () => { g.moveTo(11, -20); g.lineTo(10, -24); g.lineTo(13, -20.5); g.closePath(); }, 0.6);
+    shape(g, shade(col.startsWith('#') ? col : '#888888', 0.25), () => { g.moveTo(2, -14); g.lineTo(6, -28 - flap); g.lineTo(9, -22 - flap * 0.5); g.lineTo(6, -13); g.closePath(); });
+    if (atk) { g.fillStyle = 'rgba(255,140,30,.85)'; g.beginPath(); g.moveTo(16, -18); g.lineTo(26, -22); g.lineTo(26, -13); g.closePath(); g.fill(); }
+  },
+};
 function hero(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, col: string, h: HeroV, mount: number, name: string, mine: boolean, t: number) {
   const s = z * 1.1;
   const fly = mount >= 5;
