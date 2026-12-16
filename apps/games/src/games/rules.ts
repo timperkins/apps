@@ -127,6 +127,17 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Space or tap: angle, then power', 'Hold Space / hold your finger: rocket', '↑ rocket straight up, → rocket forward', '↓ dive (wings fold)', 'W stops the hamster and ends the throw'],
   },
+  'miners-go': {
+    goal: 'Mine, process and sell ores until you have **a 1 with 100 zeros** (a googol)!',
+    rules: [
+      'Grab 🧨 **TNT** from the **TNT Maker** (it makes 1 every 4 seconds). Tap a **crack in the mine wall** to place it, then walk its **string** to the 🔴 **STARTER**. The fire runs along the string and the TNT goes **BOOM**. Put more TNT on the same string before you light it to blow up lots at once.',
+      'Pick up the rocks and put each one in its **matching ore line**: stone, iron, copper, gold, diamond, ruby, topaz and uranium. You can\'t see an ore in the mine until you **buy its line**.',
+      'Each line starts with a crusher. Buy better machines (washer, smelter, refiner) and the last one, **polishing**. Grab the ores from the crates and **$ SELL** them. Raw rocks sell too, but processed ore is worth more, and better ores are worth more (copper > iron > stone).',
+      '🏛️ **Museum**: give **10 polished ores** of one kind, or **1 polished of each**, to build a statue. A visitor comes every **2 seconds** and pays **$10 for every statue**.',
+      'Buy **better TNT**, a bigger backpack, helper miners and **deeper mines** in the 🛒 shop. Every new mine makes all ores worth 100,000× more.',
+    ],
+    keys: ['Tap or click where to go (tap a thing to use it)', 'WASD / arrows move', 'E or Space use what you\'re next to', 'B shop'],
+  },
   'bubble-brew': {
     goal: 'Discover all **32 potion recipes**, earn **7 stars** and brew the legendary **Potion of Everything**.',
     rules: [

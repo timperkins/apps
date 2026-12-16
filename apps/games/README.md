@@ -19,6 +19,18 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Secret code 32123** (same page: "enter the code 32123 in a place to see how many devices are playing/looking at games"): type 32123 in the search box to see how many devices have games.trom.dev open right now, split into logged in and guests, and how many are in each game. Every open tab checks in to `presence/{deviceId}` every 45 seconds while it's showing (`src/hub/presence.ts`); a device counts if it checked in within 2 minutes. TTL (`expiresAt`) clears them after a day.
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Miners Go
+
+From Tim's handwritten page. Code in `src/games/miners-go/`: every number (ores, stations, TNT, upgrades, mines, museum, the goal) in `data.ts`, the game, drawing and screens in `index.ts`. Single player, saved on this device (`miners-go-v1`, synced to profiles like every save).
+
+- **TNT**: the TNT Maker makes 1 TNT every 4 seconds (up to its storage). Tap a crack in the mine wall to place TNT; you then hold its **string**, which trails behind you. More TNT can go on the same string. Walk to the **STARTER** and the string catches fire; the fire runs back along the path you walked and each TNT explodes when it gets there. Standing too close knocks you over.
+- **Ores**: stone, iron, copper, gold, diamond, ruby, topaz, uranium (each worth more than the last). You only find an ore after buying its **processing line** (until then it comes out as stone). Lines are bought in order.
+- **Lines**: put rocks in their own line's hopper; they ride the belt through the machines and land in the crate. Every line starts with a crusher; upgrades add a washer, smelter (gem cutter for gems), refiner and, last, a **polisher**. Raw rocks sell too, but processed ore is worth more.
+- **Museum**: 10 polished ores of one kind, or 1 polished of each kind (rainbow statue), build a statue. A visitor comes every 2 seconds and pays $10 per statue (times the mine bonus where it was built). Polished ores aren't sold while "keep for the museum" is on.
+- **Shop**: better TNT (more rocks a blast), faster TNT maker, TNT storage, backpack, boots, helper miners (carry rocks to the right line), and 20 **mines**, each making every ore worth 100,000× more.
+- **Goal**: a 1 with 100 zeros (a googol) of money. The bar under the money counts the zeros.
+- Testing on a computer: `npm run dev`, then `window.__mg` in the console is the game state (only in dev).
+
 ## Zombie Invasion
 
 From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floorAt`) in `map.ts`, the rules, waves, zombies, turrets, bombs, barricades and upgrades in `sim.ts` (no DOM, so `Host` runs headless), the 3D models (people from My Character with real proportions, zombies, weapons, the map) in `models.ts`, drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zombie-invasion'`, PeerJS prefix `trom-zombie-invasion-`), sounds in `audio.ts`, screens and controls in `index.ts`.
