@@ -244,6 +244,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', '1 to 8 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots'],
   },
+  tanks2: {
+    goal: 'Level up an epic tank by shooting **shapes** and ramming things, then destroy other tanks for XP and **💎 diamonds** (their level × 10).',
+    rules: [
+      'Pick a mode: **Normal** (choose **1 super upgrade**, then every 6 levels **power it up**: more damage, faster, or its own special thing, like Fire\'s flames getting wider until they go all the way around you) or **Messed up** (pick super upgrades again and again for more bullets).',
+      '**Sprint** recharges after a few seconds. In **Settings** pick **Turbo** (5× speed for half a second) or **Dash** (zoom straight forward).',
+      'Your tank does **body damage** to anything it touches. **Grinder** adds spinning blades and makes your bullets super tiny (same damage). In Normal mode you can even rip the gun off and just grind.',
+      '**Multi-shot** gives you **2 more bullets** every time you upgrade it.',
+      'Every super upgrade (the shop ones too) brings new **weird upgrades**, like curly bullets, ember trails, orbiting bullets and magnets.',
+      'The map has meadows, deserts, snow, **lava** and **crystal** fields, with only a few walls.',
+      'The **Shop** (in space) sells items, **forever upgrades** and **53 more super upgrades**. Each one shows a turning picture of your tank with it.',
+      'Up to **10 players**: join with the host\'s **QR code**, **code** or the **online list**. Pick how many **bots** (0 to 100).',
+    ],
+    keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', 'Shift or E sprints', '1 to 9 and 0 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots, ⚡ sprints'],
+  },
   'hide-and-seek': {
     goal: 'Hiders: stay hidden until the time runs out. Seekers: find and bonk every hider.',
     rules: [
