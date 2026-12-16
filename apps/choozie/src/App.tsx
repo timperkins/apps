@@ -40,7 +40,10 @@ export default function App() {
       renderer = renderers.get(themeIndex) ?? theme.createRenderer(canvas)
       renderers.set(themeIndex, renderer)
       renderer.resize()
+      game.countdownMs = theme.countdownMs
+      game.countdownJitterMs = theme.countdownJitterMs ?? 0
       game.eliminationMs = theme.eliminationMs
+      game.eliminationJitterMs = theme.eliminationJitterMs ?? 0
       game.eliminationLeadMs = theme.eliminationLeadMs
       preload(theme.preload)
       setMusic(theme.music ?? null, theme.musicGain)

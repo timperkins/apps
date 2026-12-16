@@ -10,8 +10,14 @@ export interface Theme {
   name: string
   /** Page background and PWA theme color while this theme is showing. */
   background: string
-  /** Gap between knockouts; 0 picks the winner all at once. */
+  /** Shortest countdown before the pick. */
+  countdownMs: number
+  /** Random extra countdown, from 0 up to this, so nobody knows when it ends. */
+  countdownJitterMs?: number
+  /** Shortest gap between knockouts; 0 picks the winner all at once. */
   eliminationMs: number
+  /** Random extra time per gap, from 0 up to this. */
+  eliminationJitterMs?: number
   /** Pause between the countdown ending and the first knockout. */
   eliminationLeadMs: number
   /** Looping background track, if any. */

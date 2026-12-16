@@ -10,8 +10,23 @@ const ROTTEN = '#6e5a2c'
 const GOLD = '#ffd23f'
 const APPEAR_MS = 350
 const DEPART_MS = 220
-const PUFF_MS = 1600
-const WORDS = ['PFFFT!', 'BRAAAP!', 'TOOT!', 'PFRRRT!', 'BLORP!', 'FWEEP!', 'THPPPT!', 'PARP!', 'BRRRT!', 'POOT!']
+const PUFF_MS = 3000
+const SHAKE_MS = 650
+/** What gets said over each loser as they're gassed. */
+export const STINKY_LOSER_LINES = [
+  'Smell you later!',
+  'Ew!',
+  'Ewww, gross!',
+  'P.U.!',
+  'Pee-yew!',
+  'Yuck!',
+  'You reek!',
+  'Who dealt it?',
+  'Hold your nose!',
+  'Smells like defeat',
+  'Phew, nasty!',
+  'Stinky loser!',
+]
 
 /** Gross-but-distinct ring colors for this theme. */
 export const STINKY_COLORS = [
@@ -42,8 +57,7 @@ interface Puff {
 interface Knockout {
   fingerId: number
   at: number
-  word: string
-  tilt: number
+  line: string
   puffs: Puff[]
 }
 
@@ -79,13 +93,21 @@ export class StinkyRenderer extends BaseRenderer {
     if (game.result && !this.reducedMotion) {
       for (let i = 0; i < game.result.eliminations.length; i++) {
         const t = now - eliminationTime(game, i)
-        if (t >= 0 && t < 400) shake += Math.sin(t / 16) * 7 * (1 - t / 400)
+        if (t >= 0 && t < SHAKE_MS) shake += Math.sin(t / 14) * 16 * (1 - t / SHAKE_MS)
       }
     }
     ctx.translate(shake, shake * 0.4)
     if (game.result) this.drawResult(game, now, dt)
     else this.drawPlaying(game, now)
     ctx.restore()
+    if (game.result) {
+      this.drawGasFlash(game, now, fade)
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.translate(shake, shake * 0.4)
+      for (const k of this.knockouts) this.drawLoserLine(game, k, now)
+      ctx.restore()
+    }
 
     if (game.phase === 'idle' && game.fingers.size === 0) this.drawZeroState(now)
   }
@@ -118,14 +140,14 @@ export class StinkyRenderer extends BaseRenderer {
       this.ring(d.x, d.y, r * (1 - 0.5 * k), stinkyColor(d.color), 1 - k)
     }
     const counting = game.phase === 'counting'
-    const progress = game.progress(now)
+    // No countdown ring: the knockouts come whenever they like, so the tension just builds.
+    const tension = counting ? clamp((now - game.countdownStart) / 2500, 0, 1) : 0
     for (const f of game.fingers.values()) {
       const color = stinkyColor(f.color)
       const appear = easeOutBack(clamp((now - f.joinedAt) / APPEAR_MS, 0, 1))
-      const wobble = counting ? 0.06 + 0.08 * progress : 0.04
-      this.wisps(f.x, f.y, r, color, now, f.id, counting ? 0.35 + 0.5 * progress : 0.25)
+      const wobble = counting ? 0.06 + 0.08 * tension : 0.04
+      this.wisps(f.x, f.y, r, color, now, f.id, counting ? 0.35 + 0.5 * tension : 0.25)
       this.blob(f.x, f.y, r * appear, color, now, f.id, wobble, 0.22)
-      if (counting) this.arc(f.x, f.y, r + 16, progress, color, 'rgba(0,0,0,0.25)')
     }
   }
 
@@ -149,9 +171,10 @@ export class StinkyRenderer extends BaseRenderer {
       }
       const k = easeOutCubic(clamp(t / 500, 0, 1))
       const shade = mixColor(color, ROTTEN, 0.85 * k)
-      this.wisps(f.x, f.y, r * (1 - 0.25 * k), shade, now, f.id, 0.6)
+      this.stinkCloud(f.x, f.y, r, now, f.id, k)
       this.blob(f.x, f.y, r * (1 - 0.25 * k), shade, now, f.id, 0.05, 0.16)
-      this.flies(f.x, f.y, r * 0.9, now, f.id, clamp(t / 700, 0, 1))
+      this.stinkLines(f.x, f.y, r, now, f.id, k)
+      this.flies(f.x, f.y, r * 1.1, now, f.id, clamp(t / 700, 0, 1), 4)
     }
 
     const winner = game.fingers.get(result.winnerId)
@@ -169,23 +192,24 @@ export class StinkyRenderer extends BaseRenderer {
 
   private planKnockouts(game: Game): void {
     const result = game.result!
-    const rand = seeded(game.round * 7919 + 17)
-    const words = [...WORDS].sort(() => rand() - 0.5)
+    // Math.random, not the round, so the lines differ from game to game.
+    const lines = [...STINKY_LOSER_LINES].sort(() => Math.random() - 0.5)
+    const rand = seeded(game.round * 7919 + Math.floor(Math.random() * 1e6))
+    const scale = this.radius / 45
     this.knockouts = result.eliminations.map((fingerId, i) => ({
       fingerId,
       at: eliminationTime(game, i),
-      word: words[i % words.length],
-      tilt: (rand() - 0.5) * 0.5,
-      puffs: Array.from({ length: 16 }, () => {
+      line: lines[i % lines.length],
+      puffs: Array.from({ length: 36 }, () => {
         const a = rand() * Math.PI * 2
-        const speed = 40 + rand() * 120
+        const speed = (60 + rand() * 180) * scale
         return {
           dx: Math.cos(a) * 10,
           dy: Math.sin(a) * 10,
           vx: Math.cos(a) * speed,
-          vy: Math.sin(a) * speed * 0.7 - 30,
-          r: 14 + rand() * 18,
-          grow: 30 + rand() * 50,
+          vy: Math.sin(a) * speed * 0.7 - 50,
+          r: (20 + rand() * 26) * scale,
+          grow: (60 + rand() * 110) * scale,
           color: GAS[Math.floor(rand() * GAS.length)],
         }
       }),
@@ -193,44 +217,101 @@ export class StinkyRenderer extends BaseRenderer {
     this.knockRound = game.round
   }
 
+  /** The whole screen goes sickly green for a moment with each knockout. */
+  private drawGasFlash(game: Game, now: number, fade: number): void {
+    if (this.reducedMotion) return
+    let flash = 0
+    for (let i = 0; i < game.result!.eliminations.length; i++) {
+      const t = now - eliminationTime(game, i)
+      if (t >= 0 && t < 700) flash = Math.max(flash, 1 - t / 700)
+    }
+    if (flash <= 0) return
+    this.ctx.fillStyle = withAlpha('#9fc42a', 0.3 * flash * fade)
+    this.ctx.fillRect(0, 0, this.w, this.h)
+  }
+
+  /** A thick, lingering green fug that hangs around a loser for the rest of the round. */
+  private stinkCloud(x: number, y: number, r: number, now: number, seed: number, k: number): void {
+    const { ctx } = this
+    const t = this.reducedMotion ? 0 : now / 1000
+    for (let i = 0; i < 5; i++) {
+      const a = t * (0.5 + i * 0.13) + seed + i * 1.3
+      const cx = x + Math.cos(a) * r * 0.9
+      const cy = y + Math.sin(a * 1.2) * r * 0.6 - r * 0.3
+      const rr = r * (1.6 + 0.4 * Math.sin(t * 1.7 + i)) * k
+      if (rr <= 0) continue
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr)
+      g.addColorStop(0, withAlpha(GAS[i % GAS.length], 0.42))
+      g.addColorStop(1, withAlpha(GAS[i % GAS.length], 0))
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  /** Big cartoon stink lines curling way up off a loser. */
+  private stinkLines(x: number, y: number, r: number, now: number, seed: number, k: number): void {
+    const { ctx } = this
+    const t = this.reducedMotion ? 0 : now / 1000
+    ctx.save()
+    ctx.lineCap = 'round'
+    for (let i = 0; i < 5; i++) {
+      const cycle = (t * 0.45 + i / 5 + seed * 0.17) % 1
+      const baseX = x + (i - 2) * r * 0.42
+      const baseY = y - r * 0.6 - cycle * r * 1.2
+      const len = r * (2.2 + (i % 2) * 0.8) * k
+      const alpha = 0.85 * Math.sin(cycle * Math.PI) * k
+      for (const [width, color] of [[11, withAlpha(INK, alpha * 0.5)], [6, withAlpha('#b6d43a', alpha)]] as const) {
+        ctx.lineWidth = width
+        ctx.strokeStyle = color
+        ctx.beginPath()
+        for (let s = 0; s <= 14; s++) {
+          const q = s / 14
+          const px = baseX + Math.sin(q * Math.PI * 2.5 + t * 5 + i) * r * 0.16 * (0.5 + q)
+          const py = baseY - q * len
+          if (s === 0) ctx.moveTo(px, py)
+          else ctx.lineTo(px, py)
+        }
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  }
+
   private drawKnockout(game: Game, k: Knockout, now: number): void {
     const f = game.fingers.get(k.fingerId)
     const t = now - k.at
-    if (!f || t < 0 || t > PUFF_MS) return
+    if (!f || t < 0) return
     const { ctx } = this
     const s = t / 1000
     const life = 1 - t / PUFF_MS
     // Gas cloud billows out and drifts up.
-    for (const p of k.puffs) {
+    for (const p of t < PUFF_MS ? k.puffs : []) {
       const x = f.x + p.dx + p.vx * s * (1 - s * 0.25)
       const y = f.y + p.dy + p.vy * s - 25 * s * s
       const rr = p.r + p.grow * easeOutCubic(clamp(s / 1.2, 0, 1))
       const g = ctx.createRadialGradient(x, y, 0, x, y, rr)
-      g.addColorStop(0, withAlpha(p.color, 0.7 * life))
+      g.addColorStop(0, withAlpha(p.color, 0.6 * life))
       g.addColorStop(1, withAlpha(p.color, 0))
       ctx.fillStyle = g
       ctx.beginPath()
       ctx.arc(x, y, rr, 0, Math.PI * 2)
       ctx.fill()
     }
-    // Sound-effect word pops and floats up.
-    const pop = easeOutBack(clamp(t / 260, 0, 1))
-    const textAlpha = clamp((PUFF_MS - t) / 400, 0, 1)
-    ctx.save()
-    ctx.globalAlpha *= textAlpha
-    ctx.translate(f.x, f.y - this.radius - 30 - s * 40)
-    ctx.rotate(k.tilt)
-    ctx.scale(pop, pop)
-    ctx.font = titleFont(30)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineJoin = 'round'
-    ctx.lineWidth = 7
-    ctx.strokeStyle = INK
-    ctx.strokeText(k.word, 0, 0)
-    ctx.fillStyle = '#d8f05a'
-    ctx.fillText(k.word, 0, 0)
-    ctx.restore()
+  }
+
+  /** The loser's line pops in and hangs over them for the rest of the round. */
+  private drawLoserLine(game: Game, k: Knockout, now: number): void {
+    const f = game.fingers.get(k.fingerId)
+    const t = now - k.at
+    if (!f || t < 120) return
+    const r = this.radius
+    const pop = this.reducedMotion ? 1 : easeOutBack(clamp((t - 120) / 380, 0, 1))
+    const bob = this.reducedMotion ? 0 : Math.sin(now / 300 + f.id) * 3
+    const above = f.y - r - 70 > 0
+    const y = above ? f.y - r - 40 + bob : f.y + r + 44 + bob
+    this.headline(k.line, f.x, y, 30, '#e4f76a', INK, pop)
   }
 
   private drawWinner(game: Game, winner: Finger, now: number, t: number, dt: number): void {
@@ -257,16 +338,8 @@ export class StinkyRenderer extends BaseRenderer {
     const color = mixColor(stinkyColor(winner.color), GOLD, clamp(t / 500, 0, 1))
     this.wisps(winner.x, winner.y, wr, GOLD, now, winner.id, 0.9)
     this.blob(winner.x, winner.y, wr, color, now, winner.id, 0.05, 0.4)
-    this.plunger(winner.x, winner.y - wr, t, now)
     this.flies(winner.x, winner.y, wr * 1.25, now, winner.id + 99, clamp(t / 900, 0, 1), 5)
 
-    const pop = easeOutBack(clamp((t - 300) / 450, 0, 1))
-    if (pop > 0) {
-      const above = winner.y - wr - 170 > 0
-      const bob = this.reducedMotion ? 0 : Math.sin(t / 260) * 5
-      const y = above ? winner.y - wr - 105 + bob : winner.y + wr + 58 + bob
-      this.headline('You survived the stink!', winner.x, y, 32, '#fff7c2', INK, pop)
-    }
     this.drawToiletPaper(game.round, winner, dt)
   }
 
@@ -316,48 +389,6 @@ export class StinkyRenderer extends BaseRenderer {
       }
       ctx.restore()
     }
-  }
-
-  /** A plunger crown that lands on the winner's head with a boing. */
-  private plunger(x: number, top: number, t: number, now: number): void {
-    const { ctx } = this
-    const drop = this.reducedMotion ? 1 : easeOutBack(clamp((t - 150) / 600, 0, 1))
-    if (drop <= 0) return
-    const y = top - (1 - drop) * 220 + 6
-    const tilt = this.reducedMotion ? 0 : Math.sin(now / 180) * 0.12 * clamp(1 - (t - 700) / 2500, 0.3, 1)
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(tilt)
-    // Handle.
-    ctx.fillStyle = '#c98a4b'
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.roundRect(-5, -78, 10, 66, 4)
-    ctx.fill()
-    ctx.stroke()
-    // Rubber cup.
-    const cup = ctx.createLinearGradient(-30, 0, 30, 0)
-    cup.addColorStop(0, '#a3121b')
-    cup.addColorStop(0.45, '#ff4a4a')
-    cup.addColorStop(1, '#8a0f16')
-    ctx.fillStyle = cup
-    ctx.beginPath()
-    ctx.moveTo(-30, 2)
-    ctx.bezierCurveTo(-30, -26, 30, -26, 30, 2)
-    ctx.closePath()
-    ctx.fill()
-    ctx.stroke()
-    ctx.fillStyle = '#6d0b10'
-    ctx.beginPath()
-    ctx.ellipse(0, 2, 30, 5, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.stroke()
-    ctx.fillStyle = 'rgba(255,255,255,0.45)'
-    ctx.beginPath()
-    ctx.ellipse(-12, -12, 5, 8, -0.5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
   }
 
   /** A jelly-like ring whose edge ripples. */

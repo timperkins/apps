@@ -14,7 +14,7 @@ describe('Game', () => {
     expect(g.phase).toBe('idle')
   })
 
-  it('starts counting at two fingers and picks after 4 seconds', () => {
+  it('starts counting at two fingers and picks after 3 seconds', () => {
     const g = new Game(() => 0)
     g.add(1, 0, 0, 0)
     g.add(2, 0, 0, 100)
@@ -26,15 +26,15 @@ describe('Game', () => {
     expect(g.result?.winnerId).toBe(1)
   })
 
-  it('restarts the countdown when a finger joins at 3.9s', () => {
+  it('restarts the countdown when a finger joins at 2.9s', () => {
     const g = new Game()
     g.add(1, 0, 0, 0)
     g.add(2, 0, 0, 0)
-    g.tick(3900)
-    expect(g.add(3, 0, 0, 3900)).toContainEqual({ type: 'restart' })
-    g.tick(4100)
+    g.tick(2900)
+    expect(g.add(3, 0, 0, 2900)).toContainEqual({ type: 'restart' })
+    g.tick(3100)
     expect(g.phase).toBe('counting')
-    g.tick(3900 + COUNTDOWN_MS)
+    g.tick(2900 + COUNTDOWN_MS)
     expect(g.phase).toBe('chosen')
   })
 
@@ -64,12 +64,12 @@ describe('Game', () => {
     expect(g.fingers.get(1)).toMatchObject({ x: 50, y: 50 })
   })
 
-  it('fires seven ticks before the pick', () => {
+  it('fires five ticks before the pick', () => {
     const g = new Game()
     g.add(1, 0, 0, 0)
     g.add(2, 0, 0, 0)
     const ticks = g.tick(COUNTDOWN_MS).filter((e) => e.type === 'tick')
-    expect(ticks).toHaveLength(7)
+    expect(ticks).toHaveLength(5)
   })
 
   it('taunts one loser with 2-3 players and two with 4+', () => {
@@ -168,6 +168,35 @@ describe('Game', () => {
       expect(g.phase).toBe('chosen')
       g.tick(COUNTDOWN_MS + 1000 + RESULT_HOLD_MS)
       expect(g.phase).toBe('fading')
+    })
+  })
+
+  describe('random timing', () => {
+    it('picks a countdown length between the minimum and minimum plus jitter', () => {
+      const g = new Game(seq(0.5))
+      g.countdownMs = 2000
+      g.countdownJitterMs = 1000
+      g.add(1, 0, 0, 0)
+      g.add(2, 0, 0, 0)
+      expect(g.countdownLength).toBe(2500)
+      expect(g.tick(2499).some((e) => e.type === 'eliminate' || e.type === 'chosen')).toBe(false)
+      g.tick(2500)
+      expect(g.phase).toBe('chosen')
+    })
+
+    it('spaces knockouts by the gap plus a random share of the jitter', () => {
+      const g = new Game(seq(0, 0, 0, 0, 0.25, 0.75, 0.5))
+      g.eliminationMs = 1000
+      g.eliminationJitterMs = 1000
+      for (const id of [1, 2, 3, 4]) g.add(id, 0, 0, 0)
+      g.tick(COUNTDOWN_MS)
+      const r = g.result!
+      expect(r.eliminations).toHaveLength(3)
+      const gaps = r.eliminationTimes.slice(1).map((t, i) => t - r.eliminationTimes[i])
+      for (const gap of [...gaps, r.revealAt - COUNTDOWN_MS - r.eliminationTimes[2]]) {
+        expect(gap).toBeGreaterThanOrEqual(1000)
+        expect(gap).toBeLessThanOrEqual(2000)
+      }
     })
   })
 })
