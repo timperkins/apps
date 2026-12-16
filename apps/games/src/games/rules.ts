@@ -11,6 +11,19 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'boing-up': {
+    goal: 'Bounce **as high as you can**. Your score is how many meters up you get.',
+    rules: [
+      'You bounce by yourself every time you land on a platform. Just steer left and right.',
+      'Go off one side of the screen and you come back on the other.',
+      '🟩 Grass platforms stay put, 🟦 blue ones slide back and forth, 🩷 pink jelly bounces you higher, and 🟫 cracked ones crumble after one bounce.',
+      'Land on a **spring** for a giant boing. Grab 🚀 **rocket boots** to fly straight up, and a 🫧 **bubble shield** to survive one bug.',
+      'Land on top of a purple **Grumbug** to bop it. Bump into one any other way and you fall.',
+      'Collect ⭐ stars on the way. If you fall off the bottom of the screen, the run is over.',
+      'Your jumper is **your My Character**. Press 🎨 My Character to change it (try the new Wavy and Curly hair).',
+    ],
+    keys: ['← → or A / D move', 'P pause', 'Phones: hold the left or right side of the screen'],
+  },
   war: {
     goal: 'Be the **last castle standing**: knock down every red castle while keeping your blue one up.',
     rules: [

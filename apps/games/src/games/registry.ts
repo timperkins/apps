@@ -4,6 +4,33 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'boing-up',
+    title: 'Boing Up!',
+    tagline: 'Bounce up and up forever as your own blocky character! Hop across grassy, moving, jelly and crumbly platforms, hit springs, grab rocket boots and bubble shields, bop the buzzing Grumbugs, and see how high you can go.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="busky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a6a"/><stop offset=".5" stop-color="#8fd3ff"/><stop offset="1" stop-color="#d6f1ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#busky)"/>
+      <g fill="#fff" opacity=".85"><circle cx="18" cy="20" r="7"/><circle cx="27" cy="17" r="8"/><circle cx="36" cy="21" r="6"/><circle cx="94" cy="54" r="6"/><circle cx="102" cy="51" r="7"/></g>
+      <rect x="8" y="68" width="34" height="7" rx="3" fill="#8a5a2b"/><rect x="8" y="66" width="34" height="4" rx="2" fill="#5ec44a"/>
+      <rect x="74" y="36" width="32" height="7" rx="3.5" fill="#2f6fd0"/>
+      <ellipse cx="34" cy="40" rx="14" ry="4" fill="#ff6fb5"/>
+      <rect x="82" y="68" width="28" height="6" rx="2" fill="#c9a06a"/><path d="M90 68l2 3-2 3M101 68l-2 3 2 3" stroke="#7a5530" fill="none"/>
+      <path d="M50 12l1.6 3.4 3.7.4-2.8 2.5.8 3.7-3.3-1.9-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" fill="#ffe14a" stroke="#c9971a" stroke-width=".6"/>
+      <g transform="translate(82 18)"><circle r="6" fill="#7b45c9"/><circle cx="-2" cy="0" r="1.8" fill="#fff"/><circle cx="2" cy="0" r="1.8" fill="#fff"/><ellipse cx="-5" cy="-5" rx="4" ry="2" fill="#e6f5ff" opacity=".9"/><ellipse cx="5" cy="-5" rx="4" ry="2" fill="#e6f5ff" opacity=".9"/></g>
+      <g transform="translate(60 20) scale(.42)">
+        <path d="M27 50 L-2 22" stroke="#e0443c" stroke-width="10" stroke-linecap="round"/><path d="M73 50 L102 22" stroke="#e0443c" stroke-width="10" stroke-linecap="round"/>
+        <rect x="38" y="74" width="10" height="36" fill="#2c3e66"/><rect x="52" y="74" width="10" height="36" fill="#2c3e66"/>
+        <rect x="36" y="110" width="14" height="6" rx="2" fill="#3a3f4a"/><rect x="51" y="110" width="14" height="6" rx="2" fill="#3a3f4a"/>
+        <rect x="32" y="44" width="36" height="32" rx="2" fill="#e0443c"/>
+        <rect x="34" y="14" width="32" height="30" rx="3" fill="#f2c9a0"/>
+        <rect x="41" y="26" width="5" height="5" fill="#222"/><rect x="54" y="26" width="5" height="5" fill="#222"/>
+        <path d="M44 36 Q50 41 56 36" stroke="#a0724a" stroke-width="2" fill="none"/>
+        <path d="M31 20 L31 12 Q34 4 40 9 Q44 2 50 8 Q55 1 60 8 Q66 3 69 12 L69 20 Q66 15 63 18 Q60 13 56 16 Q52 11 48 15 Q44 11 40 16 Q36 13 34 18 Z" fill="#5a3618"/>
+      </g>
+    </svg>`,
+    load: () => import('./boing-up/index'),
+  },
+  {
     id: 'war',
     title: 'War',
     tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',

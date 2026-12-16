@@ -350,13 +350,13 @@ export class View {
     P(0.08, 0.08, 0.02, 0x222222, -0.11, 0.05, 0.23);
     P(0.08, 0.08, 0.02, 0x222222, 0.11, 0.05, 0.23);
     if (s > 1) { P(0.2, 0.04, 0.02, 0x7a2a2a, 0, -0.12, 0.23); P(0.1, 0.1, 0.02, 0xffffff, -0.11, 0.05, 0.226); P(0.1, 0.1, 0.02, 0xffffff, 0.11, 0.05, 0.226); P(0.05, 0.05, 0.03, 0xff2020, -0.11, 0.05, 0.235, 0xff0000); P(0.05, 0.05, 0.03, 0xff2020, 0.11, 0.05, 0.235, 0xff0000); }
-    if (c.hair === 'short' || c.hair === 'ponytail') P(0.52, 0.12, 0.47, hair, 0, 0.25, 0);
-    if (c.hair === 'short' || c.hair === 'ponytail' || c.hair === 'long') P(0.52, 0.3, 0.12, hair, 0, 0.09, -0.19);
+    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail') P(0.52, 0.12, 0.47, hair, 0, 0.25, 0);
+    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail' || c.hair === 'long') P(0.52, 0.3, 0.12, hair, 0, 0.09, -0.19);
     if (c.hair === 'spiky') for (const x of [-0.16, 0, 0.16]) P(0.12, 0.2, 0.3, hair, x, 0.31, 0);
     if (c.hair === 'long') { P(0.54, 0.12, 0.49, hair, 0, 0.25, 0); P(0.54, 0.6, 0.12, hair, 0, -0.1, -0.2); }
-    if (c.hair === 'afro') P(0.66, 0.4, 0.6, hair, 0, 0.27, -0.04);
+    if ((c.hair === 'afro' || c.hair === 'curly')) P(0.66, 0.4, 0.6, hair, 0, 0.27, -0.04);
     if (c.glasses === 'sun') P(0.42, 0.1, 0.03, 0x111111, 0, 0.05, 0.235);
-    const top = c.hair === 'afro' ? 0.47 : 0.31;
+    const top = (c.hair === 'afro' || c.hair === 'curly') ? 0.47 : 0.31;
     if (c.hat === 'cap') { P(0.54, 0.12, 0.49, hat, 0, top, 0); P(0.4, 0.04, 0.22, hat, 0, top - 0.05, 0.3); }
     if (c.hat === 'beanie') P(0.54, 0.18, 0.49, hat, 0, top + 0.02, 0);
     if (c.hat === 'top') { P(0.36, 0.4, 0.36, 0x1a1a1a, 0, top + 0.18, 0); P(0.6, 0.04, 0.6, 0x1a1a1a, 0, top - 0.04, 0); }

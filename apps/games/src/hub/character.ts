@@ -25,7 +25,7 @@ export const HAIR_COLORS = ['#2a1a10', '#5a3618', '#a86b2d', '#e8c66a', '#d8d8d8
 export const BG_COLORS = ['#4fc3f7', '#8fd3ff', '#ffd23f', '#ff8a65', '#ff7eb6', '#b39ddb', '#81c784', '#26323f', '#ffffff', '#f4e3c8'];
 
 export const OPTIONS = {
-  hair: [['none', 'Bald'], ['short', 'Short'], ['spiky', 'Spiky'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['afro', 'Puffy']],
+  hair: [['none', 'Bald'], ['short', 'Short'], ['spiky', 'Spiky'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['afro', 'Puffy'], ['wavy', 'Wavy'], ['curly', 'Curly']],
   shirt: [['tee', 'T-shirt'], ['tank', 'Tank top'], ['stripes', 'Stripes'], ['hoodie', 'Hoodie'], ['jacket', 'Jacket'], ['suit', 'Suit']],
   pants: [['pants', 'Pants'], ['shorts', 'Shorts'], ['skirt', 'Skirt'], ['overalls', 'Overalls']],
   hat: [['none', 'None'], ['cap', 'Cap'], ['beanie', 'Beanie'], ['top', 'Top hat'], ['pirate', 'Pirate hat'], ['cowboy', 'Cowboy hat'], ['crown', 'Crown'], ['party', 'Party hat']],
@@ -131,6 +131,9 @@ export function characterSvg(c: Character, opts: { bg?: boolean; size?: number }
   if (c.hair === 'spiky') out.push(`<path d="M32 18 L36 6 L42 14 L48 4 L54 14 L60 5 L64 14 L68 8 L68 18 Z" fill="${hc}"/>`);
   if (c.hair === 'long') out.push(r(30, 10, 40, 8, hc, 'rx="2"'), r(28, 14, 7, 36, hc), r(65, 14, 7, 36, hc));
   if (c.hair === 'ponytail') out.push(r(32, 10, 36, 8, hc, 'rx="2"'), r(66, 14, 10, 8, hc), r(70, 20, 8, 22, hc, 'rx="3"'));
+  // Wavy and Curly come from Tim's Boing Up page ("his hair should kinda be wavy", "add curly hair!")
+  if (c.hair === 'wavy') out.push(`<path d="M31 20 L31 12 Q34 4 40 9 Q44 2 50 8 Q55 1 60 8 Q66 3 69 12 L69 20 Q66 15 63 18 Q60 13 56 16 Q52 11 48 15 Q44 11 40 16 Q36 13 34 18 Z" fill="${hc}"/>`);
+  if (c.hair === 'curly') out.push([[34, 14], [41, 9], [50, 7], [59, 9], [66, 14], [33, 22], [67, 22], [45, 13], [55, 13]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${hc}" stroke="${shade(hc, -0.18)}" stroke-width="1"/>`).join(''));
   if (c.hair === 'afro') out.push(`<circle cx="50" cy="16" r="20" fill="${hc}"/>`, r(34, 18, 32, 26, sk, 'rx="3"'), r(41, 26, 5, 5, '#222'), r(54, 26, 5, 5, '#222'), r(44, 36, 12, 3, shade(sk, -0.3)));
   // glasses
   if (c.glasses === 'round') out.push(`<g fill="none" stroke="#222" stroke-width="2"><circle cx="43.5" cy="28.5" r="5"/><circle cx="56.5" cy="28.5" r="5"/><path d="M48.5 28.5h3"/></g>`);

@@ -262,7 +262,7 @@ function face(head: THREE.Group, skin: THREE.Material, eye: THREE.Material, iris
 function hairAndHat(head: THREE.Group, c: Character) {
   const hm = mat(c.hairColor, 0.9);
   const cap = (r: number, y: number, sy = 0.62) => mesh(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI * 2, 0, Math.PI * sy).scale(0.92, 1.05, 1.02), hm, 0, y, -0.005);
-  if (c.hair === 'short') head.add(cap(0.122, 0.13, 0.5));
+  if ((c.hair === 'short' || c.hair === 'wavy')) head.add(cap(0.122, 0.13, 0.5));
   if (c.hair === 'spiky') {
     head.add(cap(0.122, 0.13, 0.48));
     for (let i = 0; i < 9; i++) {
@@ -282,7 +282,7 @@ function hairAndHat(head: THREE.Group, c: Character) {
     p.rotation.x = 0.5;
     head.add(p);
   }
-  if (c.hair === 'afro') head.add(mesh(new THREE.SphereGeometry(0.17, 18, 14), hm, 0, 0.2, -0.03));
+  if ((c.hair === 'afro' || c.hair === 'curly')) head.add(mesh(new THREE.SphereGeometry(0.17, 18, 14), hm, 0, 0.2, -0.03));
   const h = mat(c.hatColor, 0.7);
   const y = 0.24;
   if (c.hat === 'cap') { head.add(mesh(new THREE.SphereGeometry(0.128, 18, 10, 0, 7, 0, 1.6), h, 0, 0.13, 0)); head.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 16, 1, false, -1, 2).scale(1, 1, 1.2), h, 0, 0.17, 0.08)); }

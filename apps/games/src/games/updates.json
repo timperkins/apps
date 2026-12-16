@@ -1,4 +1,13 @@
 {
+ "boing-up": {
+  "out": "2026-12-16",
+  "updates": [
+   {
+    "d": "2026-12-16",
+    "t": "Add Boing Up!, an endless jumping game where you bounce as your own character, plus Wavy and Curly hair in My Character"
+   }
+  ]
+ },
  "war": {
   "out": "2026-12-16",
   "updates": [

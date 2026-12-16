@@ -78,13 +78,24 @@ From Tim's handwritten page. Code in `src/games/ship-wars/`: the block world, sh
 - Controls (third page: "you attack where your mouse is"): no pointer lock; click or F attacks at the mouse (`View.rayAt`; melee aims at that block first), right-drag, Q/E or arrows turn, WASD, Space, B shop, V first person. Sailors can hit each other on the platform while ships are picked. Phones: stick on the left, drag on the right to look, 💥 to use.
 - Profiles get "Blocks broken", "Sailors knocked out", "Rounds won", "Rounds played" and "Most blocks in a round".
 
+## Boing Up!
+
+From Tim's handwritten page: a new endless jumping game (our own, not a copy) where your character bounces up forever. Code in `src/games/boing-up/`: the game, platforms, items, bugs and screens in `index.ts`, the jumper in `jumper.ts`.
+
+- **The jumper is made in parts** (Tim: "it should all be made in parts: head, hair, body and legs", with "little more legs"): `drawJumper()` draws My Character on a canvas with the same layout as its picture but longer legs, and each part moves: legs squash when you land, arms go up while you fly, the cape and wavy hair flap.
+- **Default character** (Tim's drawing): a blocky guy with **wavy** hair (`JUMPER_DEFAULT`), used until you've made your own My Character. 🎨 **My Character** on the start and game-over screens opens the maker, starting from that wavy-haired guy.
+- **Platforms**: grass, moving (blue), jelly (pink, bounces higher) and crumbly (falls after one bounce; always extras, so there's always a way up). Some have **springs**. Gaps grow and platforms shrink as you climb (`difficulty()`, full at 900 m).
+- **Items**: ⭐ stars, 🚀 rocket boots (fly up for 2.4 seconds), 🫧 bubble shield (survives one bug). **Grumbugs** (from 120 m) buzz side to side: land on top to bop them; touching one otherwise knocks you out.
+- The sky goes from day to sunset to night to space as you climb. A dashed line shows your best. Wrap around the sides.
+- Controls: ← → or A/D, P pause; phones hold the left or right side. Saves best height and total stars on this device (`boing-up-v1`). Profiles get "Best height (m)", "Games played", "Stars collected" and "Bugs bopped".
+
 ## My Character
 
 Tim's second Ship Wars page: "add an avatar (custom) thing. It starts with [a plain blocky person] but you can add things like a color background or different shirt/pants/etc types and colors. Also you can add accessories like a necklace, hat, cape, etc. It is your character in ALL games."
 
-- The maker is a hub page (`src/games/my-character/`, `#my-character`), also opened by the **My Character** button next to the search bar, which shows your character. Background color, skin, hair style and color, shirt (T-shirt, tank top, stripes, hoodie, jacket, suit), pants (pants, shorts, skirt, overalls), shoes, hats, necklaces, capes and glasses, each color from swatches or any color. 🎲 Random and ↺ Start over.
+- The maker is a hub page (`src/games/my-character/`, `#my-character`), also opened by the **My Character** button next to the search bar, which shows your character. Background color, skin, hair style (including **Wavy** and **Curly**, from Tim's Boing Up page) and color, shirt (T-shirt, tank top, stripes, hoodie, jacket, suit), pants (pants, shorts, skirt, overalls), shoes, hats, necklaces, capes and glasses, each color from swatches or any color. 🎲 Random and ↺ Start over.
 - The data and the flat drawing live in `src/hub/character.ts`: `getCharacter()`, `saveCharacter()`, `onCharacterChange()`, `characterSvg(c)` and `cleanCharacter(x)` for characters from the network. It's saved in localStorage (`character-v1`), so profiles carry it to every device with the other cloud saves.
-- **Games using it:** Ship Wars (3D). Other games still draw their own characters; to use it in one, read `getCharacter()` and draw from its fields.
+- **Games using it:** Ship Wars (3D), Boing Up! (2D, in parts). Other games still draw their own characters; to use it in one, read `getCharacter()` and draw from its fields.
 
 ## Haunted House
 

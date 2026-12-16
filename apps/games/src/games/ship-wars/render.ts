@@ -333,16 +333,16 @@ export class View {
     box(0.5, 0.45, 0.45, sk, 0, 1.55, 0);
     box(0.08, 0.08, 0.02, 0x222222, -0.11, 1.6, 0.23);
     box(0.08, 0.08, 0.02, 0x222222, 0.11, 1.6, 0.23);
-    if (c.hair === 'short' || c.hair === 'ponytail') box(0.52, 0.12, 0.47, hair, 0, 1.8, 0);
-    if (c.hair === 'short' || c.hair === 'ponytail' || c.hair === 'long') box(0.52, 0.3, 0.12, hair, 0, 1.64, -0.19);
+    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail') box(0.52, 0.12, 0.47, hair, 0, 1.8, 0);
+    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail' || c.hair === 'long') box(0.52, 0.3, 0.12, hair, 0, 1.64, -0.19);
     if (c.hair === 'spiky') for (const x of [-0.16, 0, 0.16]) box(0.12, 0.2, 0.3, hair, x, 1.86, 0);
     if (c.hair === 'long') { box(0.54, 0.12, 0.49, hair, 0, 1.8, 0); box(0.54, 0.6, 0.12, hair, 0, 1.45, -0.2); }
     if (c.hair === 'ponytail') box(0.14, 0.4, 0.14, hair, 0, 1.5, -0.3);
-    if (c.hair === 'afro') box(0.66, 0.4, 0.6, hair, 0, 1.82, -0.04);
+    if ((c.hair === 'afro' || c.hair === 'curly')) box(0.66, 0.4, 0.6, hair, 0, 1.82, -0.04);
     if (c.glasses === 'sun') box(0.42, 0.1, 0.03, 0x111111, 0, 1.6, 0.235);
     if (c.glasses === 'round') { box(0.14, 0.14, 0.02, 0x333333, -0.11, 1.6, 0.235); box(0.14, 0.14, 0.02, 0x333333, 0.11, 1.6, 0.235); }
     if (c.glasses === 'eyepatch') box(0.14, 0.14, 0.03, 0x111111, -0.11, 1.6, 0.235);
-    const top = c.hair === 'afro' ? 2.02 : 1.86;
+    const top = (c.hair === 'afro' || c.hair === 'curly') ? 2.02 : 1.86;
     if (c.hat === 'cap') { box(0.54, 0.12, 0.49, hat, 0, top, 0); box(0.4, 0.04, 0.22, hat, 0, top - 0.05, 0.3); }
     if (c.hat === 'beanie') box(0.54, 0.18, 0.49, hat, 0, top + 0.02, 0);
     if (c.hat === 'top') { box(0.36, 0.4, 0.36, 0x1a1a1a, 0, top + 0.18, 0); box(0.37, 0.07, 0.37, hat, 0, top + 0.03, 0); box(0.6, 0.04, 0.6, 0x1a1a1a, 0, top - 0.04, 0); }
