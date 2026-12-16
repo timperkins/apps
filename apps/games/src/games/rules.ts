@@ -38,6 +38,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD or arrows walk, or click the ground', 'C charge, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
   },
+  battle: {
+    goal: 'Be the **last one standing**! Everyone starts with **nothing**.',
+    rules: [
+      'There are **20 maps**. Each round is on a new one; the host can pick the next map in ☰.',
+      'Walk over things to **pick them up**: weapons, 📦 **ammo** and 🩹 **med kits**. Open the ⭐ **chests** scattered around (E) for better stuff.',
+      'Weapons: 🗡️ **Sword**, 🪓 **Battle Axe**, 🔫 **Pistol**, 💨 **Gun**, 💥 **Shotgun**, 🎯 **Sniper**, 🏹 **Crossbow**, 🔥 **Flamethrower**, 🚀 **Bazooka** and 🎆 **Rocket Launcher**. You can carry **5**.',
+      'Ammo is **all the same kind**. One 📦 box is **6 shots** for the Bazooka or Rocket Launcher, **10** for the Sniper, **12** for the Shotgun, **20** for the Crossbow, **40** for the Pistol, **60** for the Gun and **120** puffs of fire. Swords and axes need no ammo.',
+      'After a while the 🌪️ **storm** closes in. Stay inside the circle or it hurts!',
+      'Watch out for 🌋 **lava**, 💧 **water** slows you down, the 🌙 **Moon** has floaty jumps, and on ☁️ **Sky Islands** don\'t fall off!',
+      'If you\'re knocked out, everything you had drops on the ground and you **watch** until the next round. **Bots** fill the empty spots.',
+      'You play as **your own character** (My Character). Friends join with 📱 Invite or by opening the game. Hold **Shift** when you click the game to **host** right away.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold for the Gun and Flamethrower', '1-5 or the mouse wheel pick a weapon, Q next weapon', 'E open a chest, or swap for a weapon when your hands are full', 'G drop your weapon', 'Right-click (or Z) zoom, the Sniper zooms a lot', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, ✋ open / swap, 🔁 next weapon'],
+  },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
     rules: [
