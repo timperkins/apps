@@ -31,6 +31,20 @@ From Tim's handwritten page. Code in `src/games/miners-go/`: every number (ores,
 - **Goal**: a 1 with 100 zeros (a googol) of money. The bar under the money counts the zeros.
 - Testing on a computer: `npm run dev`, then `window.__mg` in the console is the game state (only in dev).
 
+## Battle
+
+From Tim's handwritten page: "make a new game called Battle where you have 20 maps and you join a player to fight. You have nothing but you can pick up items (on the ground or in scattered chests) like sword, bazooka, flamethrower, crossbow etc. For gun types you pick up ammo (all the same): 1 ammo could be 6 shots for bazooka/rocket launcher but 60 shots for gun." Code in `src/games/battle/`: the 20 maps (boxes you can't walk through but can stand on, chests, loot spots, spawns, lava and water) and moving around in them in `maps.ts`, the weapons, ammo, loot, chests, rounds, the storm and the bots in `sim.ts` (no DOM, so `Host` runs headless), weapon, chest and map models in `models.ts` (people come from Zombie Invasion's `models.ts`), drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'battle'`, PeerJS prefix `trom-battle-`), sounds in `audio.ts`, screens and controls in `index.ts`.
+
+- **Rounds**: everyone starts on a new map with **nothing** (fists). Last one standing wins, then the next map (random, or the host picks it in ☰). After 75 seconds a 🌪️ **storm** ring closes in over 100 seconds, so every round ends. Knocked out: everything you had drops, and you watch someone else until the next round. People who join late watch until the next round.
+- **Loot**: walk over things to pick them up (5 weapon slots). **Chests** (E, or ✋ on phones) pop out a better weapon, ammo and sometimes a med kit. With full hands, E swaps the weapon you're holding for the one at your feet; G drops it.
+- **Weapons**: Sword, Battle Axe, Pistol, Gun, Shotgun, Sniper, Crossbow, Flamethrower, Bazooka, Rocket Launcher.
+- **Ammo is one pool** counted in boxes (📦, up to 5). One box is 600 units and a shot costs 600 ÷ (shots a box): 6 for the Bazooka and Rocket Launcher, 10 Sniper, 12 Shotgun, 20 Crossbow, 40 Pistol, 60 Gun, 120 Flamethrower puffs. Picking up a weapon you already have gives half a box.
+- **The 20 maps**: Meadow, Desert Ruins, Snowy Peaks, Lava Lands (lava hurts), City Block, Castle Courtyard, Jungle, Beach, Moon Base (low gravity), Candy Land, Pirate Cove, Farm, Frozen Lake, Neon Arena, Pyramid, Swamp (water slows you), Junkyard, Sky Islands (fall off and you're out), Maze and Mushroom Forest. Each is built from its number with a fixed seed, so only the number goes over the network.
+- **Bots** fill up to 6 fighters (the host can change it in ☰, 0 to 11). They go for weapons, ammo and chests, fight whoever they see or whoever hits them, strafe, and run from the storm.
+- **Multiplayer** (Tim's ⚙️ Settings rule): auto-join the first online battle with room, or host one; **Lobby** mode shows a lobby. 📱 Invite shows a QR code (`games.trom.dev/?battle=CODE#battle`). Party tickets work (`PARTY_WIRED`). Shift+click hosts. Up to 12 people.
+- Profiles get "Wins", "Knockouts", "Rounds played" and "Most knockouts in a round".
+- `npm run battle-check` plays a bots-only round on every map headless and checks each one ends with a winner.
+
 ## Zombie Invasion
 
 From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floorAt`) in `map.ts`, the rules, waves, zombies, turrets, bombs, barricades and upgrades in `sim.ts` (no DOM, so `Host` runs headless), the 3D models (people from My Character with real proportions, zombies, weapons, the map) in `models.ts`, drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zombie-invasion'`, PeerJS prefix `trom-zombie-invasion-`), sounds in `audio.ts`, screens and controls in `index.ts`.

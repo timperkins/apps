@@ -52,6 +52,23 @@ export const GAMES: GameEntry[] = [
     load: () => import('./boing-up/index'),
   },
   {
+    id: 'battle',
+    title: 'Battle',
+    tagline: 'Join a fight on one of 20 maps! You start with nothing: grab swords, guns, crossbows, flamethrowers, bazookas and rocket launchers off the ground or out of chests. One kind of ammo for everything. Last one standing wins. Play as your own character against friends and bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="bt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a90d9"/><stop offset="1" stop-color="#cfe8ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#bt-sky)"/>
+      <path d="M0 56q30-6 60 0t60 0v24H0z" fill="#6fae4f"/>
+      <circle cx="96" cy="16" r="40" fill="none" stroke="#9a3aff" stroke-width="3" opacity=".45"/>
+      <g transform="translate(46 50)"><rect x="-11" y="-6" width="22" height="14" rx="2" fill="#9a5a2a" stroke="#4a2a10" stroke-width="1.5"/><path d="M-11 -6q11-10 22 0" fill="#b06a32" stroke="#4a2a10" stroke-width="1.5"/><rect x="-9" y="-6" width="3" height="14" fill="#f0c040"/><rect x="6" y="-6" width="3" height="14" fill="#f0c040"/><circle cx="0" cy="-2" r="2" fill="#f0c040"/></g>
+      <g stroke-linecap="round"><path d="M14 58l22-26" stroke="#dfe8f0" stroke-width="4"/><path d="M12 54l8 6" stroke="#e0b040" stroke-width="3"/></g>
+      <g transform="translate(84 46) rotate(-18)"><rect x="-16" y="-4" width="32" height="8" rx="2" fill="#4a5a32"/><rect x="14" y="-5" width="5" height="10" fill="#2a2d31"/><rect x="-4" y="3" width="4" height="7" fill="#2a2d31"/></g>
+      <path d="M106 40q8-2 12 2q-4 3-12 2z" fill="#ff8a30"/><circle cx="104" cy="42" r="2.4" fill="#ffd23f"/>
+      <text x="60" y="18" font-size="15" font-weight="900" text-anchor="middle" fill="#fff" stroke="#7a3a06" stroke-width="2.6" paint-order="stroke" font-family="sans-serif">BATTLE</text>
+    </svg>`,
+    load: () => import('./battle/index'),
+  },
+  {
     id: 'war',
     title: 'War',
     tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',
