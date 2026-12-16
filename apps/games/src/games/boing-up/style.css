@@ -1,0 +1,25 @@
+.bu { position: absolute; inset: 0; overflow: hidden; background: #6ec8ff; color: #fff; user-select: none; -webkit-user-select: none;
+  font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif; touch-action: none; }
+.bu > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bu-hud { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 14px; pointer-events: none; }
+.bu-hud > div { background: rgba(20, 16, 48, .55); padding: 6px 14px; border-radius: 99px; font-size: 20px; font-weight: 800; }
+.bu-hud b { color: #ffe14a; }
+.bu-pause { pointer-events: auto; position: absolute; right: 12px; top: 0; font-size: 20px; width: 42px; height: 42px; border: 0; border-radius: 50%;
+  background: rgba(20, 16, 48, .55); color: #fff; cursor: pointer; }
+.bu-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 360px); max-height: 96vh; overflow: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 18px; text-align: center;
+  background: rgba(28, 22, 64, .82); border-radius: 24px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); backdrop-filter: blur(4px); }
+.bu-panel[hidden] { display: none; }
+.bu-panel h1 { margin: 0; font-size: 46px; font-weight: 900; color: #ffe14a; text-shadow: 0 4px 0 #c2410c, 0 6px 10px rgba(0, 0, 0, .35); transform: rotate(-3deg); }
+.bu-panel h2 { margin: 0; font-size: 34px; color: #ffe14a; }
+.bu-panel p { margin: 0; line-height: 1.45; }
+.bu-panel b { color: #ffe14a; }
+.bu-new { font-size: 22px; }
+.bu-me canvas { width: 160px; height: 184px; display: block; }
+.bu-panel button { font: inherit; font-weight: 800; font-size: 17px; border: 0; border-radius: 99px; padding: 10px 22px; cursor: pointer;
+  background: #f4e3c8; color: #3a2416; box-shadow: 0 3px 0 #a07d55; min-width: 200px; }
+.bu-panel button:active { transform: translateY(2px); box-shadow: 0 1px 0 #a07d55; }
+.bu-panel .bu-big { font-size: 24px; background: #5ec44a; color: #fff; box-shadow: 0 4px 0 #2e7a22; text-shadow: 0 2px 0 #2e7a22; }
+.bu-panel .bu-back { background: transparent; color: #fff; box-shadow: none; font-size: 15px; opacity: .85; }
+.bu-tip { font-size: 14px; opacity: .85; }
+.bu-hud[hidden] { display: none; }
