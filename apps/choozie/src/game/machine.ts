@@ -1,13 +1,14 @@
 import { cryptoRng, shuffle, type Rng } from './random'
 import { pickTaunts } from './taunts'
 
-export const COUNTDOWN_MS = 4000
+/** Default countdown before the pick. */
+export const COUNTDOWN_MS = 3000
 export const MIN_PLAYERS = 2
 export const MAX_FINGERS = 10
 /** How long the result stays up at minimum, even if everyone lets go at once. */
 export const RESULT_HOLD_MS = 2500
 export const FADE_OUT_MS = 600
-/** The countdown ticks this often (8 ticks over 4 seconds). */
+/** The countdown ticks this often (6 ticks over 3 seconds). */
 export const TICK_MS = 500
 
 export type Phase = 'idle' | 'counting' | 'chosen' | 'fading'
@@ -56,6 +57,11 @@ export class Game {
   /** Pointers that touched down while a result was showing; they don't play. */
   readonly ignored = new Set<number>()
   countdownStart = 0
+  /** How long this round's countdown lasts; picked fresh at each (re)start. */
+  countdownLength = COUNTDOWN_MS
+  /** Shortest countdown. Themes with a hidden countdown add some random jitter on top. */
+  countdownMs = COUNTDOWN_MS
+  countdownJitterMs = 0
   lastRestartAt = -Infinity
   result: Result | null = null
   fadeStart = 0
@@ -66,6 +72,8 @@ export class Game {
    * 0 reveals the winner the instant the countdown ends.
    */
   eliminationMs = 0
+  /** Extra random time added to each gap between knockouts, from 0 up to this. */
+  eliminationJitterMs = 0
   /** Pause between the countdown ending and the first knockout. */
   eliminationLeadMs = 0
   private ticksFired = 0
@@ -84,7 +92,7 @@ export class Game {
   /** 0..1 progress through the countdown, or 0 when not counting. */
   progress(now: number): number {
     if (this.phase !== 'counting') return 0
-    return Math.min(1, Math.max(0, (now - this.countdownStart) / COUNTDOWN_MS))
+    return Math.min(1, Math.max(0, (now - this.countdownStart) / this.countdownLength))
   }
 
   add(id: number, x: number, y: number, now: number): GameEvent[] {
@@ -125,11 +133,11 @@ export class Game {
     const events: GameEvent[] = []
     if (this.phase === 'counting') {
       const elapsed = now - this.countdownStart
-      while (this.ticksFired < COUNTDOWN_MS / TICK_MS - 1 && elapsed >= (this.ticksFired + 1) * TICK_MS) {
+      while (this.ticksFired < Math.ceil(this.countdownLength / TICK_MS) - 1 && elapsed >= (this.ticksFired + 1) * TICK_MS) {
         this.ticksFired++
         events.push({ type: 'tick', index: this.ticksFired })
       }
-      if (elapsed >= COUNTDOWN_MS) {
+      if (elapsed >= this.countdownLength) {
         this.choose(now)
         events.push(...this.advanceResult(now))
       }
@@ -150,6 +158,7 @@ export class Game {
       const wasCounting = this.phase === 'counting'
       this.phase = 'counting'
       this.countdownStart = now
+      this.countdownLength = this.countdownMs + (this.countdownJitterMs ? this.rng() * this.countdownJitterMs : 0)
       this.ticksFired = 0
       if (wasCounting) {
         this.lastRestartAt = now
@@ -169,8 +178,13 @@ export class Game {
     const taunted = shuffle(losers, this.rng).slice(0, tauntCount)
     const messages = pickTaunts(taunted.length, this.rng)
     const eliminations = this.eliminationMs > 0 ? shuffle(losers, this.rng) : []
-    const eliminationTimes = eliminations.map((_, i) => this.eliminationLeadMs + i * this.eliminationMs)
-    const revealAt = eliminations.length ? now + this.eliminationLeadMs + eliminations.length * this.eliminationMs : now
+    const eliminationTimes: number[] = []
+    let at = this.eliminationLeadMs
+    for (let i = 0; i < eliminations.length; i++) {
+      eliminationTimes.push(at)
+      at += this.eliminationMs + (this.eliminationJitterMs ? this.rng() * this.eliminationJitterMs : 0)
+    }
+    const revealAt = eliminations.length ? now + at : now
     this.result = {
       winnerId,
       chosenAt: now,

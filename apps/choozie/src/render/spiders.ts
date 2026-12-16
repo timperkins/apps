@@ -3,35 +3,54 @@ import { BaseRenderer, eliminationTime, seeded, titleFont } from './base'
 import { clamp, easeOutBack, easeOutCubic, easeOutElastic, mixColor, withAlpha } from './easing'
 import { drawSpider, makeSpider, stepSpider, type Spider } from './spider'
 
-/** How long a hunter takes to run in from the edge before it strikes. */
-export const SPIDER_APPROACH_MS = 1100
+/** How long the spider gets to run at its first victim once the round is decided. */
+export const SPIDER_LEAD_MS = 900
+/** How long it thrashes on a victim before letting go. */
+const ATTACK_MS = 650
 const APPEAR_MS = 350
 const DEPART_MS = 220
-const WRAP_MS = 700
-const DEAD = '#5d5a66'
-const EERIE = '#9dff9a'
+const WRAP_MS = 900
+const DEAD = '#7d7889'
+const EERIE = '#7dff7a'
+const INK = '#1b1424'
 
-/** Pale, ghostly ring colors for this theme. */
+/** What gets said over each loser as the spider gets them. */
+export const SPIDER_LOSER_LINES = [
+  'Ouch!',
+  'Yummy!',
+  'Chomp!',
+  'Gotcha!',
+  'Snack time!',
+  'Crunchy!',
+  'Nom nom nom',
+  'Delicious!',
+  'Ow ow ow!',
+  'Tasty!',
+  'Lunch is served',
+  'Bon appétit!',
+]
+
+/** Rich ring colors that stand out against the pale, misty backdrop. */
 export const SPIDER_COLORS = [
-  '#b8ffb0', // ectoplasm
-  '#e2d4ff', // ghost lilac
-  '#ff9e9e', // blood moon
-  '#a8e6ff', // will-o'-wisp
-  '#fff1a8', // candle
-  '#ffb8ec', // phantom pink
-  '#c4ffef', // mist
-  '#ffcf9e', // pumpkin
-  '#d9ffa3', // slime
-  '#f2f2f2', // bone
+  '#1faa4a', // venom green
+  '#7a3cff', // nightshade
+  '#e0263a', // blood red
+  '#1677d9', // deep sky
+  '#e88a00', // amber
+  '#d8338f', // orchid
+  '#00968a', // teal
+  '#f05a14', // ember
+  '#5e8f12', // moss
+  '#3b2a5c', // plum
 ] as const
 
 const spiderColor = (i: number) => SPIDER_COLORS[i % SPIDER_COLORS.length]
 
-interface Hunter {
+interface Strike {
   fingerId: number
-  spawnAt: number
-  strikeAt: number
-  spider: Spider | null
+  at: number
+  line: string
+  splats: { a: number; d: number; r: number }[]
 }
 
 interface Silk {
@@ -40,69 +59,148 @@ interface Silk {
   ry: number
 }
 
-/** Dark, cobwebbed and moonlit. Hairy spiders roam and run in to wrap up the losers. */
+/**
+ * A pale, misty, cobwebbed attic with one big hairy spider. It stalks the fingers while
+ * everyone waits, then runs down the losers one at a time and savages each one.
+ */
 export class SpidersRenderer extends BaseRenderer {
   private backdrop: HTMLCanvasElement | null = null
   private dpr = 1
-  private wanderers: Spider[] = []
-  private hunters: Hunter[] = []
-  private huntRound = -1
+  private spider: Spider | null = null
+  private strikes: Strike[] = []
+  private strikeRound = -1
   private silk = new Map<number, Silk[]>()
+  private stalkUntil = 0
   private readonly rand = seeded(12345)
 
   protected override onResize(): void {
     this.dpr = Math.min(window.devicePixelRatio || 1, 3)
     this.backdrop = null
-    if (this.wanderers.length === 0) {
-      const size = this.spiderSize
-      this.wanderers = [0, 1, 2].map((i) =>
-        makeSpider(this.w * (0.2 + 0.3 * i), this.h * (0.25 + 0.25 * ((i * 2) % 3)), size * (0.85 + 0.15 * i), i + 1),
-      )
-    }
+    if (!this.spider) this.spider = makeSpider(this.w * 0.3, this.h * 0.3, this.spiderSize, 7)
+    else this.spider.size = this.spiderSize
   }
 
   private get spiderSize(): number {
-    return this.radius * 0.75
+    return clamp(Math.min(this.w, this.h) * 0.2, 60, 110)
   }
 
   draw(game: Game, now: number): void {
     const dt = this.frameDt(now)
     const { ctx } = this
     this.trackDepartures(game, now, DEPART_MS)
+    if (game.result && this.strikeRound !== game.round) this.planStrikes(game)
+
+    // Each bite rattles the screen.
+    let shake = 0
+    if (game.result && !this.reducedMotion) {
+      for (const st of this.strikes) {
+        const t = now - st.at
+        if (t >= 0 && t < 450) shake += Math.sin(t / 15) * 12 * (1 - t / 450)
+      }
+    }
+    ctx.save()
+    ctx.translate(shake, shake * 0.5)
     this.drawBackdrop(now)
 
     const fade = game.phase === 'fading' ? 1 - clamp((now - game.fadeStart) / FADE_OUT_MS, 0, 1) : 1
     ctx.save()
     ctx.globalAlpha = fade
-    if (game.result) this.drawResult(game, now, dt)
+    if (game.result) this.drawResult(game, now)
     else this.drawPlaying(game, now)
     ctx.restore()
 
-    this.moveWanderers(game, now, dt)
-    for (const s of this.wanderers) drawSpider(ctx, s, this.dpr)
-
     if (game.result && now >= game.result.revealAt) this.drawReveal(game, now)
+
+    this.moveSpider(game, now, dt)
+    if (this.spider) drawSpider(ctx, this.spider, this.dpr)
+
+    if (game.result) {
+      ctx.save()
+      ctx.globalAlpha = fade
+      for (const st of this.strikes) this.drawLoserLine(game, st, now)
+      ctx.restore()
+    }
+    ctx.restore()
+
+    if (game.result) this.drawBiteFlash(now)
     if (game.phase === 'idle' && game.fingers.size === 0) this.drawZeroState(now)
   }
 
-  private moveWanderers(game: Game, now: number, dt: number): void {
+  /** Decide what the one spider is doing this frame, from the round's timeline. */
+  private moveSpider(game: Game, now: number, dt: number): void {
+    const s = this.spider
+    if (!s) return
+    const step = () => stepSpider(s, this.reducedMotion ? dt * 0.5 : dt, now, this.w, this.h, this.rand)
     const result = game.result
-    const winner = result && now >= result.revealAt ? game.fingers.get(result.winnerId) : undefined
-    for (const s of this.wanderers) {
-      if (winner && s.mode !== 'flee') {
-        s.mode = 'flee'
-        s.tx = winner.x
-        s.ty = winner.y
-      } else if (!winner && s.mode === 'flee') {
-        // Next round: creep back in from just off screen.
-        s.mode = 'wander'
+
+    if (!result) {
+      if (s.mode === 'flee' || s.mode === 'feed' || s.mode === 'attack' || s.mode === 'hunt') {
+        // A new round: creep back in from just off screen.
         const off = this.offscreenPoint(s.x, s.y)
         s.x = off.x
         s.y = off.y
+        s.heading = Math.atan2(this.h / 2 - s.y, this.w / 2 - s.x)
+        s.mode = 'wander'
       }
-      if (s.mode === 'flee' && (s.x < -80 || s.x > this.w + 80 || s.y < -80 || s.y > this.h + 80)) continue
-      stepSpider(s, this.reducedMotion ? dt * 0.4 : dt, now, this.w, this.h, this.rand)
+      s.bite = Math.max(0, s.bite - dt * 3)
+      const fingers = [...game.fingers.values()]
+      if (game.phase === 'counting' && fingers.length) {
+        // Stalk: sidle up to one finger, linger, then pick another.
+        if (s.mode !== 'stalk' || now >= this.stalkUntil) {
+          const f = fingers[Math.floor(this.rand() * fingers.length)]
+          const a = this.rand() * Math.PI * 2
+          const d = this.radius + s.size * 1.1
+          s.tx = clamp(f.x + Math.cos(a) * d, s.size, this.w - s.size)
+          s.ty = clamp(f.y + Math.sin(a) * d, s.size, this.h - s.size)
+          s.mode = 'stalk'
+          this.stalkUntil = now + 700 + this.rand() * 700
+        }
+      } else if (s.mode === 'stalk') {
+        s.mode = 'wander'
+      }
+      step()
+      return
     }
+
+    // Which strike are we on?
+    let current = -1
+    for (let i = 0; i < this.strikes.length; i++) if (now >= this.strikes[i].at) current = i
+    const attacking = current >= 0 && now - this.strikes[current].at < ATTACK_MS
+    const next = this.strikes[current + 1]
+
+    if (attacking) {
+      const f = game.fingers.get(this.strikes[current].fingerId)
+      if (f) {
+        s.mode = 'attack'
+        s.tx = f.x
+        s.ty = f.y
+      }
+      const t = now - this.strikes[current].at
+      s.bite = t < 120 ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(t / 45))
+    } else if (next) {
+      const f = game.fingers.get(next.fingerId)
+      if (f) {
+        s.mode = 'hunt'
+        s.tx = f.x
+        s.ty = f.y
+        s.arriveAt = next.at
+        // Fangs come out in the last stretch of the charge.
+        s.bite = clamp(1 - (next.at - now) / 300, 0, 1) * 0.8
+      }
+    } else if (now < result.revealAt) {
+      s.mode = 'feed'
+      s.bite = Math.max(0, s.bite - dt * 2)
+    } else {
+      const winner = game.fingers.get(result.winnerId)
+      if (s.mode !== 'flee' && winner) {
+        s.mode = 'flee'
+        s.tx = winner.x
+        s.ty = winner.y
+      }
+      s.bite = Math.max(0, s.bite - dt * 3)
+      if (s.x < -s.size * 3 || s.x > this.w + s.size * 3 || s.y < -s.size * 3 || s.y > this.h + s.size * 3) return
+    }
+    step()
   }
 
   /** The point just past the screen edge closest to (x, y), seen from the center. */
@@ -124,68 +222,56 @@ export class SpidersRenderer extends BaseRenderer {
   private drawBackdrop(now: number): void {
     const { ctx, w, h } = this
     if (!this.backdrop) this.backdrop = this.paintBackdrop()
-    ctx.drawImage(this.backdrop, 0, 0, w, h)
-    // Low mist drifting along the bottom.
+    ctx.drawImage(this.backdrop, -20, -20, w + 40, h + 40)
+    // Pale mist drifting along the bottom.
     const t = this.reducedMotion ? 0 : now / 1000
     for (let i = 0; i < 4; i++) {
       const x = (((i * 0.31 + t * 0.015 * (i % 2 ? 1 : -1)) % 1.4) + 1.4) % 1.4 * w - w * 0.2
       const y = h * (0.75 + 0.07 * i)
       const r = Math.max(w, h) * 0.4
       const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, 'rgba(150,140,190,0.07)')
-      g.addColorStop(1, 'rgba(150,140,190,0)')
+      g.addColorStop(0, 'rgba(255,255,255,0.16)')
+      g.addColorStop(1, 'rgba(255,255,255,0)')
       ctx.fillStyle = g
       ctx.fillRect(0, 0, w, h)
     }
   }
 
-  /** Sky, moon, vignette and corner cobwebs; static, so painted once per size. */
+  /** Misty lavender-grey dusk, a soft glow, vignette and corner cobwebs; painted once per size. */
   private paintBackdrop(): HTMLCanvasElement {
-    const { w, h, dpr } = this
+    const { dpr } = this
+    const w = this.w + 40
+    const h = this.h + 40
     const c = document.createElement('canvas')
     c.width = Math.round(w * dpr)
     c.height = Math.round(h * dpr)
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     const sky = g.createLinearGradient(0, 0, 0, h)
-    sky.addColorStop(0, '#0d0b18')
-    sky.addColorStop(0.6, '#140f1f')
-    sky.addColorStop(1, '#07060b')
+    sky.addColorStop(0, '#c9c2d8')
+    sky.addColorStop(0.55, '#b3abc6')
+    sky.addColorStop(1, '#948ba9')
     g.fillStyle = sky
     g.fillRect(0, 0, w, h)
-    // Moon.
-    const mx = w * 0.74
-    const my = h * 0.13
-    const mr = Math.min(w, h) * 0.09
-    const glow = g.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 4)
-    glow.addColorStop(0, 'rgba(220,230,255,0.25)')
-    glow.addColorStop(1, 'rgba(220,230,255,0)')
+    // Hazy light from the top corner.
+    const lx = w * 0.78
+    const ly = h * 0.08
+    const glow = g.createRadialGradient(lx, ly, 0, lx, ly, Math.max(w, h) * 0.7)
+    glow.addColorStop(0, 'rgba(255,253,240,0.55)')
+    glow.addColorStop(1, 'rgba(255,253,240,0)')
     g.fillStyle = glow
     g.fillRect(0, 0, w, h)
-    const moon = g.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, 0, mx, my, mr)
-    moon.addColorStop(0, '#f4f1e6')
-    moon.addColorStop(1, '#bdb8a6')
-    g.fillStyle = moon
-    g.beginPath()
-    g.arc(mx, my, mr, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = 'rgba(120,115,100,0.35)'
-    for (const [ox, oy, rr] of [[-0.3, 0.1, 0.2], [0.25, -0.25, 0.14], [0.2, 0.35, 0.11]]) {
-      g.beginPath()
-      g.arc(mx + ox * mr, my + oy * mr, rr * mr, 0, Math.PI * 2)
-      g.fill()
-    }
     // Vignette.
-    const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75)
-    v.addColorStop(0, 'rgba(0,0,0,0)')
-    v.addColorStop(1, 'rgba(0,0,0,0.7)')
+    const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.8)
+    v.addColorStop(0, 'rgba(40,30,60,0)')
+    v.addColorStop(1, 'rgba(40,30,60,0.35)')
     g.fillStyle = v
     g.fillRect(0, 0, w, h)
     // Cobwebs in three corners.
     const size = Math.min(w, h) * 0.42
-    cobweb(g, 0, 0, 0, size, 1)
-    cobweb(g, w, 0, Math.PI / 2, size * 0.8, 2)
-    cobweb(g, 0, h, -Math.PI / 2, size * 0.65, 3)
+    cobweb(g, 20, 20, 0, size, 1)
+    cobweb(g, w - 20, 20, Math.PI / 2, size * 0.8, 2)
+    cobweb(g, 20, h - 20, -Math.PI / 2, size * 0.65, 3)
     return c
   }
 
@@ -196,89 +282,125 @@ export class SpidersRenderer extends BaseRenderer {
       this.ring(d.x, d.y, r * (1 - 0.5 * k), spiderColor(d.color), 1 - k)
     }
     const counting = game.phase === 'counting'
-    const progress = game.progress(now)
     const t = (now - game.countdownStart) / 1000
     for (const f of game.fingers.values()) {
       const color = spiderColor(f.color)
       const appear = easeOutBack(clamp((now - f.joinedAt) / APPEAR_MS, 0, 1))
-      // A slow, uneasy heartbeat.
-      const beat = counting && !this.reducedMotion ? Math.max(0, Math.sin(t * Math.PI * 2)) ** 8 * 0.08 : 0
+      // An uneasy heartbeat that quickens while the spider circles. No countdown ring.
+      const rate = 1 + Math.min(1.5, t * 0.6)
+      const beat = counting && !this.reducedMotion ? Math.max(0, Math.sin(t * Math.PI * 2 * rate)) ** 8 * 0.1 : 0
       this.glowRing(f.x, f.y, r * appear * (1 + beat), color, 1)
-      if (counting) this.arc(f.x, f.y, r + 15, progress, color, 'rgba(255,255,255,0.08)')
     }
   }
 
-  private drawResult(game: Game, now: number, dt: number): void {
+  private drawResult(game: Game, now: number): void {
     const result = game.result!
     const r = this.radius
-    if (this.huntRound !== game.round) this.planHunt(game)
-
-    const strikeAt = new Map(this.hunters.map((hu) => [hu.fingerId, hu.strikeAt]))
+    const struck = new Map(this.strikes.map((st) => [st.fingerId, st]))
     for (const f of game.fingers.values()) {
       if (f.id === result.winnerId) continue
-      const t = now - (strikeAt.get(f.id) ?? Infinity)
+      const st = struck.get(f.id)
+      const t = st ? now - st.at : -1
       const color = spiderColor(f.color)
-      if (t < 0) {
-        this.glowRing(f.x, f.y, r, color, 1)
+      if (!st || t < 0) {
+        // Waiting their turn: trembling.
+        const tremble = this.reducedMotion ? 0 : Math.sin(now / 22 + f.id) * 1.5
+        this.glowRing(f.x + tremble, f.y, r, color, 1)
         continue
       }
-      const k = easeOutCubic(clamp(t / WRAP_MS, 0, 1))
+      const k = easeOutCubic(clamp((t - ATTACK_MS * 0.6) / WRAP_MS, 0, 1))
       const shade = mixColor(color, DEAD, k)
-      this.glowRing(f.x, f.y, r * (1 - 0.2 * k), shade, 1 - 0.6 * k)
+      this.glowRing(f.x, f.y, r * (1 - 0.2 * k), shade, 1 - 0.5 * k)
+      this.splatter(f, st, t)
       this.wrap(f, r * (1 - 0.2 * k), k)
     }
 
     const winner = game.fingers.get(result.winnerId)
-    if (winner && now < result.revealAt) this.glowRing(winner.x, winner.y, r, spiderColor(winner.color), 1)
-
-    // Hunters run in from the edge and land on their target right on cue.
-    for (const hu of this.hunters) {
-      const f = game.fingers.get(hu.fingerId)
-      if (!f || now < hu.spawnAt) continue
-      if (!hu.spider) {
-        const start = this.offscreenPoint(f.x, f.y)
-        hu.spider = makeSpider(start.x, start.y, this.spiderSize * 1.15, hu.fingerId + game.round * 3)
-        hu.spider.heading = Math.atan2(f.y - start.y, f.x - start.x)
-        hu.spider.mode = 'hunt'
-        hu.spider.arriveAt = hu.strikeAt
-      }
-      const s = hu.spider
-      if (s.mode === 'hunt') {
-        s.tx = f.x
-        s.ty = f.y
-      }
-      stepSpider(s, dt, now, this.w, this.h, this.rand)
-      drawSpider(this.ctx, s, this.dpr)
+    if (winner && now < result.revealAt) {
+      const tremble = this.reducedMotion ? 0 : Math.sin(now / 22 + winner.id) * 1.5
+      this.glowRing(winner.x + tremble, winner.y, r, spiderColor(winner.color), 1)
     }
   }
 
-  private planHunt(game: Game): void {
+  private planStrikes(game: Game): void {
     const result = game.result!
-    this.hunters = result.eliminations.map((fingerId, i) => {
-      const strikeAt = eliminationTime(game, i)
-      return { fingerId, strikeAt, spawnAt: strikeAt - SPIDER_APPROACH_MS, spider: null }
-    })
-    const rand = seeded(game.round * 131 + 9)
+    const lines = [...SPIDER_LOSER_LINES].sort(() => Math.random() - 0.5)
+    const rand = seeded(game.round * 131 + Math.floor(Math.random() * 1e6))
+    this.strikes = result.eliminations.map((fingerId, i) => ({
+      fingerId,
+      at: eliminationTime(game, i),
+      line: lines[i % lines.length],
+      splats: Array.from({ length: 9 }, () => ({ a: rand() * Math.PI * 2, d: 0.3 + rand() * 1.1, r: 2 + rand() * 6 })),
+    }))
     this.silk.clear()
     for (const id of result.eliminations) {
       this.silk.set(
         id,
-        Array.from({ length: 14 }, () => ({ rot: rand() * Math.PI, rx: 0.8 + rand() * 0.35, ry: 0.25 + rand() * 0.75 })),
+        Array.from({ length: 16 }, () => ({ rot: rand() * Math.PI, rx: 0.8 + rand() * 0.35, ry: 0.25 + rand() * 0.75 })),
       )
     }
-    this.huntRound = game.round
+    this.strikeRound = game.round
+  }
+
+  /** Bite marks and spatter where the fangs went in. */
+  private splatter(f: Finger, st: Strike, t: number): void {
+    const { ctx } = this
+    const r = this.radius
+    const k = easeOutCubic(clamp(t / 200, 0, 1))
+    ctx.save()
+    ctx.fillStyle = 'rgba(150,10,25,0.85)'
+    for (const sp of st.splats) {
+      const d = r * sp.d * k
+      ctx.beginPath()
+      ctx.arc(f.x + Math.cos(sp.a) * d, f.y + Math.sin(sp.a) * d, sp.r * k, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    // Two puncture wounds.
+    ctx.fillStyle = '#5a0710'
+    for (const side of [-1, 1]) {
+      ctx.beginPath()
+      ctx.ellipse(f.x + side * r * 0.22, f.y - r * 0.1, 4 * k, 6 * k, side * 0.3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  /** A brief red flash on every bite. */
+  private drawBiteFlash(now: number): void {
+    if (this.reducedMotion) return
+    let flash = 0
+    for (const st of this.strikes) {
+      const t = now - st.at
+      if (t >= 0 && t < 260) flash = Math.max(flash, 1 - t / 260)
+    }
+    if (flash <= 0) return
+    this.ctx.fillStyle = `rgba(200,20,40,${0.28 * flash})`
+    this.ctx.fillRect(0, 0, this.w, this.h)
+  }
+
+  /** The loser's line pops in once the spider has them, and stays. */
+  private drawLoserLine(game: Game, st: Strike, now: number): void {
+    const f = game.fingers.get(st.fingerId)
+    const t = now - st.at
+    if (!f || t < 150) return
+    const r = this.radius
+    const pop = this.reducedMotion ? 1 : easeOutBack(clamp((t - 150) / 380, 0, 1))
+    const bob = this.reducedMotion ? 0 : Math.sin(now / 300 + f.id) * 3
+    const above = f.y - r - 80 > 0
+    const y = above ? f.y - r - 44 + bob : f.y + r + 48 + bob
+    this.headline(st.line, f.x, y, 32, '#ffffff', '#8a0d1d', pop)
   }
 
   /** Silk wrapped round and round a caught finger. */
   private wrap(f: Finger, r: number, k: number): void {
     const strands = this.silk.get(f.id)
-    if (!strands) return
+    if (!strands || k <= 0) return
     const { ctx } = this
     const n = Math.ceil(strands.length * k)
     ctx.save()
-    ctx.strokeStyle = 'rgba(235,235,245,0.75)'
-    ctx.lineWidth = 1.4
-    ctx.fillStyle = `rgba(220,220,235,${0.28 * k})`
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+    ctx.lineWidth = 1.6
+    ctx.fillStyle = `rgba(245,245,250,${0.45 * k})`
     ctx.beginPath()
     ctx.arc(f.x, f.y, r * 0.95, 0, Math.PI * 2)
     ctx.fill()
@@ -306,21 +428,21 @@ export class SpidersRenderer extends BaseRenderer {
     const pulse = 0.5 + 0.5 * Math.sin(t / 300)
     const far = Math.max(this.w, this.h) * 0.6
     const light = ctx.createRadialGradient(winner.x, winner.y, 0, winner.x, winner.y, far)
-    light.addColorStop(0, withAlpha(EERIE, 0.28 + 0.08 * pulse))
+    light.addColorStop(0, withAlpha(EERIE, 0.35 + 0.08 * pulse))
     light.addColorStop(1, withAlpha(EERIE, 0))
     ctx.fillStyle = light
     ctx.fillRect(0, 0, this.w, this.h)
 
     const grow = this.reducedMotion ? easeOutCubic(clamp(t / 500, 0, 1)) : easeOutElastic(clamp(t / 1000, 0, 1))
     const wr = r * (1 + 0.5 * grow)
-    const color = mixColor(spiderColor(winner.color), EERIE, 0.5)
+    const color = mixColor(spiderColor(winner.color), '#1faa4a', 0.4)
     this.glowRing(winner.x, winner.y, wr, color, 1, 9)
     // A web halo spins slowly around them.
     ctx.save()
     ctx.translate(winner.x, winner.y)
     ctx.rotate(t / 3000)
-    ctx.strokeStyle = `rgba(230,240,230,${0.6 * clamp(t / 500, 0, 1)})`
-    ctx.lineWidth = 1.2
+    ctx.strokeStyle = withAlpha(INK, 0.55 * clamp(t / 500, 0, 1))
+    ctx.lineWidth = 1.3
     const spokes = 12
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2
@@ -343,40 +465,11 @@ export class SpidersRenderer extends BaseRenderer {
     }
     ctx.restore()
 
-    // A big spider drops down on a thread and dangles over the winner.
-    const drop = this.reducedMotion ? 1 : easeOutBack(clamp((t - 200) / 900, 0, 1))
-    const hangY = Math.max(this.spiderSize * 2, winner.y - wr - 70)
-    const sy = -this.spiderSize * 3 + (hangY + this.spiderSize * 3) * drop
-    const sway = this.reducedMotion ? 0 : Math.sin(t / 500) * 10
-    const sx = winner.x + sway
-    ctx.strokeStyle = 'rgba(235,235,245,0.8)'
-    ctx.lineWidth = 1.2
-    ctx.beginPath()
-    ctx.moveTo(winner.x, 0)
-    ctx.lineTo(sx, sy - this.spiderSize * 0.3)
-    ctx.stroke()
-    const dangler = makeSpider(sx, sy, this.spiderSize * 1.3, 77)
-    dangler.heading = -Math.PI / 2 + sway * 0.01
-    dangler.gait = this.reducedMotion ? 0 : t / 140
-    drawSpider(ctx, dangler, this.dpr)
-
-    const pop = easeOutBack(clamp((t - 400) / 450, 0, 1))
-    if (pop > 0) {
-      const below = winner.y + wr + 120 < this.h
-      const bob = this.reducedMotion ? 0 : Math.sin(t / 300) * 4
-      const y = below ? winner.y + wr + 60 + bob : winner.y - wr - 110
-      ctx.save()
-      ctx.shadowColor = EERIE
-      ctx.shadowBlur = 18
-      this.headline('The spiders spared you', winner.x, y, 30, '#efffee', '#0b0a12', pop)
-      ctx.restore()
-    }
-
     // Lightning: two quick flashes.
     if (!this.reducedMotion) {
-      const flash = Math.max(0, 1 - t / 180) * 0.7 + Math.max(0, 1 - Math.abs(t - 380) / 90) * 0.45
+      const flash = Math.max(0, 1 - t / 180) * 0.6 + Math.max(0, 1 - Math.abs(t - 380) / 90) * 0.4
       if (flash > 0) {
-        ctx.fillStyle = `rgba(230,235,255,${flash})`
+        ctx.fillStyle = `rgba(255,255,255,${flash})`
         ctx.fillRect(0, 0, this.w, this.h)
       }
     }
@@ -385,10 +478,10 @@ export class SpidersRenderer extends BaseRenderer {
 
   private glowRing(x: number, y: number, r: number, color: string, alpha: number, width = 6): void {
     const { ctx } = this
-    this.disc(x, y, r, color, 0.1 * alpha)
+    this.disc(x, y, r, color, 0.18 * alpha)
     ctx.save()
     ctx.shadowColor = color
-    ctx.shadowBlur = 16
+    ctx.shadowBlur = 14
     this.ring(x, y, r, color, alpha, width)
     ctx.restore()
   }
@@ -412,11 +505,11 @@ export class SpidersRenderer extends BaseRenderer {
     }
     ctx.shadowColor = EERIE
     ctx.shadowBlur = 26 * flicker
-    ctx.fillStyle = `rgba(236,255,232,${flicker})`
+    ctx.fillStyle = `rgba(36,26,52,${flicker})`
     ctx.fillText('Choozie', cx, cy)
     // Slime drips from the letters.
     ctx.shadowBlur = 8
-    ctx.fillStyle = `rgba(190,255,180,${0.85 * flicker})`
+    ctx.fillStyle = `rgba(40,150,50,${0.9 * flicker})`
     const drips = [0.08, 0.27, 0.46, 0.63, 0.88]
     drips.forEach((d, i) => {
       const x = cx - width / 2 + d * width
@@ -439,7 +532,7 @@ function cobweb(g: CanvasRenderingContext2D, x: number, y: number, rot: number, 
   g.save()
   g.translate(x, y)
   g.rotate(rot)
-  g.strokeStyle = 'rgba(210,210,225,0.22)'
+  g.strokeStyle = 'rgba(50,40,70,0.28)'
   g.lineWidth = 1
   const spokes = 7
   const angles = Array.from({ length: spokes }, (_, i) => (i / (spokes - 1)) * (Math.PI / 2) + (rand() - 0.5) * 0.08)

@@ -5,7 +5,7 @@ import { seeded } from './base'
  * The body (with its fur) is painted once to an offscreen sprite; legs are drawn live.
  */
 
-export type SpiderMode = 'wander' | 'hunt' | 'feed' | 'flee'
+export type SpiderMode = 'wander' | 'stalk' | 'hunt' | 'attack' | 'feed' | 'flee'
 
 export interface Spider {
   x: number
@@ -22,14 +22,16 @@ export interface Spider {
   /** For hunters: when to arrive at the target. */
   arriveAt: number
   seed: number
+  /** 0..1, how far the fangs are open and lunging. */
+  bite: number
 }
 
 const LEG_ANGLES = [0.55, 1.05, 1.75, 2.35]
-const LEG_REACH = [1.4, 1.2, 1.15, 1.45]
+const LEG_REACH = [1.75, 1.5, 1.4, 1.8]
 const BODY_SPRITES = new Map<string, HTMLCanvasElement>()
 
 export function makeSpider(x: number, y: number, size: number, seed: number): Spider {
-  return { x, y, heading: seed * 2.4, speed: 0, size, gait: seed, turn: 0, mode: 'wander', tx: x, ty: y, arriveAt: 0, seed }
+  return { x, y, heading: seed * 2.4, speed: 0, size, gait: seed, turn: 0, mode: 'wander', tx: x, ty: y, arriveAt: 0, seed, bite: 0 }
 }
 
 export function drawSpider(ctx: CanvasRenderingContext2D, s: Spider, dpr: number): void {
@@ -55,21 +57,43 @@ export function drawSpider(ctx: CanvasRenderingContext2D, s: Spider, dpr: number
       const restY = hipY + Math.sin(a) * reach
       const tipX = restX + fx * swing * stride
       const tipY = restY + fy * swing * stride
-      const baseX = hipX + Math.cos(a) * S * 0.22
-      const baseY = hipY + Math.sin(a) * S * 0.22
-      // Two-bone leg: the knee bows outward and up from the body.
-      const dx = tipX - baseX
-      const dy = tipY - baseY
-      const d = Math.hypot(dx, dy) || 1
-      const seg = reach * 0.56
-      const bend = Math.sqrt(Math.max(0, seg * seg - (d / 2) * (d / 2)))
-      const nx = (-dy / d) * side * (i < 2 ? 1 : -1)
-      const ny = (dx / d) * side * (i < 2 ? 1 : -1)
-      const kneeX = baseX + dx / 2 + nx * bend * 0.8
-      const kneeY = baseY + dy / 2 + ny * bend * 0.8
-      legSegment(ctx, baseX, baseY, kneeX, kneeY, S * 0.17, S * 0.13, rand)
-      legSegment(ctx, kneeX, kneeY, tipX, tipY, S * 0.12, S * 0.05, rand)
+      const baseX = hipX + Math.cos(a) * S * 0.2
+      const baseY = hipY + Math.sin(a) * S * 0.2
+      // Three joints like a real leg: the femur reaches out and up to a high knee, then the
+      // tibia and metatarsus curve back down to the foot.
+      const kneeLift = 1 + 0.08 * Math.cos(s.gait + group * Math.PI)
+      const kneeA = a + side * (i < 2 ? -0.18 : 0.18)
+      const kneeX = baseX + Math.cos(kneeA) * reach * 0.55 * kneeLift + fx * swing * stride * 0.4
+      const kneeY = baseY + Math.sin(kneeA) * reach * 0.55 * kneeLift + fy * swing * stride * 0.4
+      const ankleX = kneeX + (tipX - kneeX) * 0.55 + Math.cos(a) * reach * 0.1
+      const ankleY = kneeY + (tipY - kneeY) * 0.55 + Math.sin(a) * reach * 0.1
+      legSegment(ctx, baseX, baseY, kneeX, kneeY, S * 0.105, S * 0.085, rand)
+      legSegment(ctx, kneeX, kneeY, ankleX, ankleY, S * 0.08, S * 0.055, rand)
+      legSegment(ctx, ankleX, ankleY, tipX, tipY, S * 0.05, S * 0.02, rand)
     }
+  }
+  ctx.restore()
+
+  // Soft contact shadow so it sits on the ground rather than floating.
+  ctx.save()
+  ctx.translate(s.x, s.y)
+  ctx.rotate(s.heading)
+  const shadow = ctx.createRadialGradient(-S * 0.2, S * 0.12, 0, -S * 0.2, S * 0.12, S * 1.1)
+  shadow.addColorStop(0, 'rgba(20,10,30,0.35)')
+  shadow.addColorStop(1, 'rgba(20,10,30,0)')
+  ctx.fillStyle = shadow
+  ctx.fillRect(-S * 1.4, -S, S * 2.6, S * 2.2)
+  // Pedipalps: short feelers either side of the fangs, twitching as it walks.
+  for (const side of [-1, 1]) {
+    const twitch = Math.sin(s.gait * 1.7 + side) * 0.18 + s.bite * 0.5
+    const ax = S * 0.42
+    const ay = side * S * 0.12
+    const kx = ax + S * 0.2
+    const ky = ay + side * S * (0.14 + twitch * 0.2)
+    const tx = kx + S * 0.2
+    const ty = ky - side * S * 0.02
+    legSegment(ctx, ax, ay, kx, ky, S * 0.09, S * 0.08, rand)
+    legSegment(ctx, kx, ky, tx, ty, S * 0.08, S * 0.06, rand)
   }
   ctx.restore()
 
@@ -78,6 +102,30 @@ export function drawSpider(ctx: CanvasRenderingContext2D, s: Spider, dpr: number
   ctx.translate(s.x, s.y)
   ctx.rotate(s.heading)
   ctx.drawImage(sprite, -S * 1.25, -S * 0.75, S * 2.1, S * 1.5)
+  // Curved black fangs that swing open to strike.
+  if (s.bite > 0.02) {
+    for (const side of [-1, 1]) {
+      ctx.save()
+      ctx.translate(S * 0.52, side * S * 0.07)
+      ctx.rotate(side * (0.15 + 0.9 * s.bite))
+      const L = S * (0.22 + 0.12 * s.bite)
+      const fang = ctx.createLinearGradient(0, 0, L, 0)
+      fang.addColorStop(0, '#1a0f08')
+      fang.addColorStop(1, '#4a3a30')
+      ctx.fillStyle = fang
+      ctx.beginPath()
+      ctx.moveTo(0, -S * 0.045)
+      ctx.quadraticCurveTo(L * 0.7, -S * 0.06, L, side * S * 0.05)
+      ctx.quadraticCurveTo(L * 0.55, side * S * 0.01, 0, S * 0.045)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'
+      ctx.beginPath()
+      ctx.arc(L * 0.4, -S * 0.02, S * 0.012, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+  }
   ctx.restore()
 }
 
@@ -96,8 +144,12 @@ function legSegment(
   const len = Math.hypot(dx, dy) || 1
   const nx = -dy / len
   const ny = dx / len
-  // Tapered segment.
-  ctx.fillStyle = '#20150e'
+  // Tapered segment, shaded so it reads as round.
+  const shade = ctx.createLinearGradient(x0 + nx * w0 / 2, y0 + ny * w0 / 2, x0 - nx * w0 / 2, y0 - ny * w0 / 2)
+  shade.addColorStop(0, '#4a3220')
+  shade.addColorStop(0.45, '#24170e')
+  shade.addColorStop(1, '#110a05')
+  ctx.fillStyle = shade
   ctx.beginPath()
   ctx.moveTo(x0 + nx * w0 / 2, y0 + ny * w0 / 2)
   ctx.lineTo(x1 + nx * w1 / 2, y1 + ny * w1 / 2)
@@ -108,24 +160,24 @@ function legSegment(
   ctx.beginPath()
   ctx.arc(x0, y0, w0 / 2, 0, Math.PI * 2)
   ctx.fill()
-  // Banding near the joint.
-  ctx.strokeStyle = 'rgba(150,110,70,0.45)'
-  ctx.lineWidth = w0 * 0.35
+  // Pale banding at the joint, like a tarantula's knees.
+  ctx.strokeStyle = 'rgba(176,138,96,0.5)'
+  ctx.lineWidth = w0 * 0.3
   ctx.beginPath()
-  ctx.moveTo(x0 + dx * 0.12 + nx * w0 * 0.45, y0 + dy * 0.12 + ny * w0 * 0.45)
-  ctx.lineTo(x0 + dx * 0.12 - nx * w0 * 0.45, y0 + dy * 0.12 - ny * w0 * 0.45)
+  ctx.moveTo(x0 + dx * 0.08 + nx * w0 * 0.42, y0 + dy * 0.08 + ny * w0 * 0.42)
+  ctx.lineTo(x0 + dx * 0.08 - nx * w0 * 0.42, y0 + dy * 0.08 - ny * w0 * 0.42)
   ctx.stroke()
   // Bristles sticking out both sides.
-  ctx.strokeStyle = 'rgba(70,50,35,0.9)'
-  ctx.lineWidth = 0.6
+  ctx.strokeStyle = 'rgba(60,42,28,0.85)'
+  ctx.lineWidth = 0.5
   ctx.beginPath()
-  const hairs = Math.max(6, Math.round(len / 2.2))
+  const hairs = Math.max(8, Math.round(len / 1.4))
   for (let h = 0; h < hairs; h++) {
     const k = (h + 0.5) / hairs
     const px = x0 + dx * k
     const py = y0 + dy * k
     const sideK = h % 2 ? 1 : -1
-    const hl = (w0 + (w1 - w0) * k) * (0.5 + rand() * 0.6)
+    const hl = (w0 + (w1 - w0) * k) * (0.6 + rand() * 0.9)
     ctx.moveTo(px, py)
     ctx.lineTo(px + nx * sideK * hl + (dx / len) * hl * 0.6, py + ny * sideK * hl + (dy / len) * hl * 0.6)
   }
@@ -188,8 +240,9 @@ function bodySprite(S: number, dpr: number): HTMLCanvasElement {
     }
   }
 
-  // Abdomen, behind.
-  furBlob(-S * 0.55, 0, S * 0.58, S * 0.44, '#5e4029', '#120a05', S * 0.1, 360)
+  // Abdomen, behind. Bigger spiders get proportionally more fur.
+  const furScale = Math.max(1, S / 40)
+  furBlob(-S * 0.55, 0, S * 0.58, S * 0.44, '#5e4029', '#120a05', S * 0.1, Math.round(360 * furScale * furScale))
   // Chevron markings down the abdomen.
   g.strokeStyle = 'rgba(196,160,112,0.55)'
   g.lineWidth = S * 0.05
@@ -204,7 +257,7 @@ function bodySprite(S: number, dpr: number): HTMLCanvasElement {
     g.stroke()
   }
   // Cephalothorax.
-  furBlob(S * 0.15, 0, S * 0.34, S * 0.29, '#4f3520', '#100804', S * 0.07, 220)
+  furBlob(S * 0.15, 0, S * 0.34, S * 0.29, '#4f3520', '#100804', S * 0.07, Math.round(220 * furScale * furScale))
   g.strokeStyle = 'rgba(190,150,100,0.45)'
   g.lineWidth = S * 0.035
   g.beginPath()
@@ -267,6 +320,22 @@ export function stepSpider(s: Spider, dt: number, now: number, w: number, h: num
       s.y = s.ty
       s.mode = 'feed'
     }
+  } else if (s.mode === 'stalk') {
+    // Creep toward a spot near a finger, slowing as it closes in.
+    const dx = s.tx - s.x
+    const dy = s.ty - s.y
+    const d = Math.hypot(dx, dy)
+    desired = Math.atan2(dy, dx)
+    targetSpeed = d < s.size * 0.3 ? 0 : Math.min(s.size * 3.2, d * 2.2)
+  } else if (s.mode === 'attack') {
+    // Pinned on the victim, thrashing: jerky twists and lunges.
+    const k = Math.sin(now / 28 + s.seed) * Math.sin(now / 53)
+    s.x = s.tx + Math.cos(now / 31) * s.size * 0.12
+    s.y = s.ty + Math.sin(now / 37) * s.size * 0.12
+    s.heading += k * 0.35
+    s.gait += dt * 30
+    s.speed = 0
+    return
   } else if (s.mode === 'feed') {
     // Sit on the catch and slowly turn it over.
     s.heading += dt * 0.8
@@ -279,7 +348,7 @@ export function stepSpider(s: Spider, dt: number, now: number, w: number, h: num
   }
   let diff = desired - s.heading
   diff = Math.atan2(Math.sin(diff), Math.cos(diff))
-  const turnRate = s.mode === 'hunt' || s.mode === 'flee' ? 10 : 3
+  const turnRate = s.mode === 'hunt' || s.mode === 'flee' ? 12 : s.mode === 'stalk' ? 5 : 3
   s.heading += clampAbs(diff, turnRate * dt)
   s.speed += (targetSpeed - s.speed) * Math.min(1, dt * (s.mode === 'hunt' ? 20 : 6))
   s.x += Math.cos(s.heading) * s.speed * dt

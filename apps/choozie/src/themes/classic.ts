@@ -1,3 +1,4 @@
+import { COUNTDOWN_MS } from '../game/machine'
 import { sounds } from '../audio/sound'
 import { Renderer } from '../render/renderer'
 import type { Theme } from './types'
@@ -10,6 +11,7 @@ export const classicTheme: Theme = {
   id: 'classic',
   name: 'Classic',
   background: '#1a0b2e',
+  countdownMs: COUNTDOWN_MS,
   eliminationMs: 0,
   eliminationLeadMs: 0,
   preload: [],
