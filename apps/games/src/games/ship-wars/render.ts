@@ -222,7 +222,9 @@ export class View {
     if (world.mode !== this.lastWorldMode) {
       // a new round (or back to the lobby): old ships go away, except ones still sinking
       for (const [i, s] of this.shipGroups) if (!s.sinking) { this.dropGroup(s.g); this.shipGroups.delete(i); }
-      for (const [i, s] of this.shipGroups) { this.shipGroups.delete(i); this.shipGroups.set(-100 - i - Math.random(), s); }
+      // (a copy of the list: moving entries while looping over the map itself visits them again forever, which froze
+      // the game after every round that ended with a sunk ship)
+      for (const [i, s] of [...this.shipGroups]) { this.shipGroups.delete(i); this.shipGroups.set(-100 - i - Math.random(), s); }
       this.lastWorldMode = world.mode;
     }
     world.ships.forEach((ship, i) => {

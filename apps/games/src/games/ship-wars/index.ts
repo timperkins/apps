@@ -33,6 +33,9 @@ import { sound } from './audio';
 
 const GAME_ID = 'ship-wars';
 const NAME_KEY = 'ship-wars-name';
+// Tim: Ship Bucks have to save. Kept here (and in your profile, which syncs every key not starting with hub.).
+const BUCKS_KEY = 'ship-wars-bucks';
+const savedBucks = () => Math.max(0, Number(localStorage.getItem(BUCKS_KEY)) || 0);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -170,6 +173,7 @@ const game: GameModule = {
         }
         case 'me':
           if (m.money > money && phase === 'round') sound('coin');
+          if (m.money !== money) localStorage.setItem(BUCKS_KEY, String(m.money));
           money = m.money; owned = m.owned; bombs = m.bombs; lv = m.lv ?? lv; myOut = !!m.out;
           if (m.slot !== lastMeSlot) { slot = m.slot; lastMeSlot = m.slot; }
           if (!has(slot)) slot = 0;
@@ -228,7 +232,7 @@ const game: GameModule = {
       leaveSession();
       host = new Host();
       world = host.world;
-      myId = host.join(savedName, getCharacter());
+      myId = host.join(savedName, getCharacter(), savedBucks());
       flush();
       let last = now();
       hostTimer = window.setInterval(() => {
@@ -261,7 +265,7 @@ const game: GameModule = {
             if (host.humans() >= MAX_PLAYERS) { idToSend.get(-1000 - k)?.({ t: 'full' }); return; }
             const s = idToSend.get(-1000 - k)!;
             idToSend.delete(-1000 - k);
-            id = host.join(m.name, m.look);
+            id = host.join(m.name, m.look, m.bucks);
             keyToId.set(k, id);
             idToSend.set(id, s);
             flush();
@@ -300,7 +304,7 @@ const game: GameModule = {
         toast(autoJoinOn() ? 'The host left. Finding another game…' : 'The host left.');
         startOrLobby();
       });
-      link.send({ t: 'hi', name: savedName, look: getCharacter() });
+      link.send({ t: 'hi', name: savedName, look: getCharacter(), bucks: savedBucks() });
       showGame();
       setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
