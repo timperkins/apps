@@ -7,6 +7,7 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordBest, recordStat } from '../../hub/account';
+import { hubName } from '../../hub/name';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
@@ -102,7 +103,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const friendSeq = new Map<number, number>();
   let lobbyMsg = '';
 
-  const name = () => (partyName() || save.name || 'Player').slice(0, 14);
+  const name = () => (partyName() || hubName() || save.name || 'Player').slice(0, 14);
   const freeId = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!slots.some((s) => s.id === i)) return i; return -1; };
   const mySlot = () => slots.find((s) => s.id === myId);
 

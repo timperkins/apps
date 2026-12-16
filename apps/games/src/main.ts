@@ -16,6 +16,8 @@ import { datesHtml, showUpdates } from './launcher/updates';
 import { partyRoute } from './party/link';
 import { showSettings } from './hub/settings';
 import { markForceHost, setOpenGame } from './hub/joinmode';
+import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
+import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -195,7 +197,7 @@ function launcher() {
   const board = cabinScreen();
   // Rows by kind (Owen's page); inside each row the games come out shuffled every time.
   board.innerHTML = `
-    <div class="hub-top">${ocoinsPill()}<span class="hub-top-me">${topBar()}</span></div>
+    <div class="hub-top"><span class="hub-top-coins">${ocoinsPill()}</span>${nameBox()}<span class="hub-top-me">${topBar()}</span></div>
     <h1>Games by Owen</h1>
     ${owenNote()}
     <div class="hub-tools">
@@ -208,11 +210,24 @@ function launcher() {
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
     <p class="hub-count">${gameCount()} games</p>
+    <div class="hub-online" hidden></div>
     <div class="hub-rows">${rowsHtml()}</div>
     <p class="hub-none" hidden>No games match that.</p>`;
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
+    // Tim's page: the secret code 32123 shows how many devices are on the games right now
+    const secret = q === SECRET_CODE;
+    if (secret !== !!stopOnline) {
+      stopOnline?.();
+      stopOnline = secret ? showOnline(board.querySelector<HTMLElement>('.hub-online')!) : null;
+    }
+    if (secret) {
+      board.querySelectorAll<HTMLElement>('.card, .hub-cat').forEach((c) => { c.hidden = true; });
+      board.querySelector<HTMLElement>('.hub-none')!.hidden = true;
+      updateRows();
+      return;
+    }
     let shown = 0;
     board.querySelectorAll<HTMLElement>('.card').forEach((c) => {
       const hit = !q || c.dataset.q!.includes(q);
@@ -227,6 +242,7 @@ function launcher() {
   });
   const updateRows = wireRows(board);
   wireSuggestions(board, search);
+  wireNameBox(board);
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
   board.querySelector('[data-a="settings"]')!.addEventListener('click', showSettings);
   // Tapping a star rates the game (the stars sit inside the card's link, so stop it from opening the game).
@@ -271,9 +287,54 @@ function launcher() {
     .catch((err) => console.warn('[hub] loading play counts failed', err))
     .finally(() => { if (board.isConnected) redrawStats(board); });
   refresh = () => {
-    board.querySelector('.hub-top')!.innerHTML = ocoinsPill() + `<span class="hub-top-me">${topBar()}</span>`;
+    board.querySelector('.hub-top-coins')!.innerHTML = ocoinsPill();
+    board.querySelector('.hub-top-me')!.innerHTML = topBar();
+    const nameIn = board.querySelector<HTMLInputElement>('.hub-namebox input');
+    if (nameIn) nameIn.placeholder = namePlaceholder();
     void gamestats.loadMyRatings().then(() => { if (board.isConnected) redrawStats(board); });
   };
+}
+
+// ---------- Tim's page: a name box at the top for all games ----------
+
+const namePlaceholder = () => (account.getMode() === 'in' && account.getProfile()?.username) || 'Type your name';
+const escAttr = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const nameBox = () => `<label class="hub-namebox" title="Your name in every game">✏️ <span>Your name</span>
+  <input maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" placeholder="${escAttr(namePlaceholder())}" value="${escAttr(hubName())}"></label>`;
+
+function wireNameBox(board: HTMLElement) {
+  const input = board.querySelector<HTMLInputElement>('.hub-namebox input')!;
+  input.addEventListener('input', () => setHubName(input.value));
+  input.addEventListener('change', () => { input.value = hubName(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+}
+
+// ---------- Tim's page: code 32123 shows how many devices are on ----------
+
+let stopOnline: (() => void) | null = null;
+
+function onlineHtml(o: Online) {
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  const games = [...o.games].sort((a, b) => b[1] - a[1])
+    .map(([id, n]) => `<li><span>${escAttr(GAMES.find((g) => g.id === id)?.title ?? id)}</span><b>${n}</b></li>`).join('');
+  return `<div class="hub-online-big"><b>${o.total.toLocaleString()}</b> ${o.total === 1 ? 'device is' : 'devices are'} on Games right now</div>
+    <div class="hub-online-split"><span>🔑 ${plural(o.loggedIn, 'logged in', 'logged in')}</span><span>👤 ${plural(o.guests, 'guest', 'guests')}</span><span>🏕️ ${plural(o.picking, 'picking a game', 'picking a game')}</span></div>
+    ${games ? `<ul class="hub-online-games">${games}</ul>` : ''}
+    <small>Counts every phone, tablet and computer with games.trom.dev open in the last 2 minutes, this one too. Updates every 10 seconds.</small>`;
+}
+
+/** Shows the count in el and keeps it fresh; returns a stop function. */
+function showOnline(el: HTMLElement) {
+  let stopped = false;
+  el.hidden = false;
+  el.innerHTML = '<div class="hub-online-big">Counting…</div>';
+  const load = () => countOnline()
+    .then((o) => { if (!stopped) el.innerHTML = onlineHtml(o); })
+    .catch((err) => { console.warn('[hub] counting devices failed', err); if (!stopped) el.innerHTML = '<div class="hub-online-big">Couldn’t count right now. Check the internet.</div>'; });
+  void load();
+  const t = setInterval(() => { if (el.isConnected) void load(); else stop(); }, 10_000);
+  const stop = () => { stopped = true; clearInterval(t); el.hidden = true; el.innerHTML = ''; if (stopOnline === stop) stopOnline = null; };
+  return stop;
 }
 
 /** A little note on a card that fades away (no browser pop-ups). */
@@ -321,6 +382,7 @@ const RELOAD_KEY = 'hub.chunkReload';
 
 async function route() {
   try { stopGame?.(); } catch (err) { console.error(err); }
+  stopOnline?.();
   stopGame = null;
   setRulesGame(null);
   stopWeather?.();
@@ -339,6 +401,7 @@ async function route() {
   // Party (Tim's page): tell it where we are before the game opens, so a game picked from a Party hosts by itself
   partyRoute(entry?.id ?? null);
   setOpenGame(entry?.id ?? '');
+  setPresence({ game: entry?.id ?? (id === 'me' ? 'me' : ''), loggedIn: lastMode === 'in' });
   if (id === 'me') return profile();
   if (!entry) return launcher();
   document.title = entry.title;
@@ -358,6 +421,7 @@ async function route() {
   }
   if (location.hash.slice(1) !== id) return;
   app.innerHTML = '';
+  applyNameToGames();
   const holder = document.createElement('div');
   holder.className = 'game-root';
   app.appendChild(holder);
@@ -386,11 +450,13 @@ account.onChange(() => {
     return;
   }
   lastMode = m;
+  setPresence({ loggedIn: m === 'in' });
   refresh?.();
 });
 
 startRules();
 account.start();
+startPresence();
 // A Party stays together across reloads: pick it back up (the networking only loads when there is one).
 try {
   if (localStorage.getItem('party.session')) void import('./party/core').then((p) => p.resume());
