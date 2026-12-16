@@ -4,6 +4,26 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'zombie-invasion',
+    title: 'Zombie Invasion',
+    tagline: 'Hold the platform against waves of zombies that get tougher every couple of rounds! Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="zi-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1422"/><stop offset=".7" stop-color="#3a4656"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#zi-sky)"/>
+      <circle cx="98" cy="14" r="7" fill="#e8ecd8"/>
+      <g fill="#1a1d22"><rect x="4" y="30" width="12" height="28"/><rect x="18" y="38" width="9" height="20"/><rect x="100" y="34" width="14" height="24"/></g>
+      <path d="M0 58 L120 58 L120 80 L0 80Z" fill="#8a8c88"/><path d="M0 58 L120 58 L120 61 L0 61Z" fill="#5d6064"/>
+      <path d="M8 58 L8 46 L30 46 L44 58Z" fill="#9a9c98"/><path d="M8 46 L30 46" stroke="#e8b81c" stroke-width="1.5"/>
+      <g transform="translate(70 34)"><ellipse cx="6" cy="2" rx="4" ry="4.6" fill="#8fa070"/><circle cx="4.6" cy="1.6" r=".9" fill="#f4ffb0"/><circle cx="7.4" cy="1.6" r=".9" fill="#f4ffb0"/><rect x="2" y="6" width="8" height="10" rx="2" fill="#4b5563"/><rect x="9" y="7" width="10" height="2.2" rx="1" fill="#8fa070"/><rect x="9" y="10.5" width="9" height="2.2" rx="1" fill="#8fa070"/><rect x="3" y="16" width="2.6" height="8" fill="#3d4b3a"/><rect x="6.6" y="16" width="2.6" height="8" fill="#3d4b3a"/></g>
+      <g transform="translate(88 30) scale(1.25)"><ellipse cx="6" cy="2" rx="4" ry="4.6" fill="#7f8f6a"/><circle cx="4.6" cy="1.6" r=".9" fill="#ff5a3a"/><circle cx="7.4" cy="1.6" r=".9" fill="#ff5a3a"/><rect x="2" y="6" width="8" height="10" rx="2" fill="#5b4636"/><rect x="9" y="7" width="10" height="2.2" rx="1" fill="#7f8f6a"/><rect x="3" y="16" width="2.6" height="8" fill="#2f3b52"/><rect x="6.6" y="16" width="2.6" height="8" fill="#2f3b52"/></g>
+      <g transform="translate(36 36)"><circle cx="5" cy="2" r="3.6" fill="#f2c9a0"/><path d="M1.4 1 Q5 -3 8.6 1Z" fill="#e0443c"/><rect x="1" y="6" width="8" height="10" rx="2" fill="#3c7be0"/><rect x="3" y="16" width="2.6" height="8" fill="#2c3e66"/><rect x="5.8" y="16" width="2.6" height="8" fill="#2c3e66"/><path d="M8 9 L22 9" stroke="#6b4a2a" stroke-width="2"/><path d="M20 3 Q24 9 20 15" stroke="#2a2d31" stroke-width="1.4" fill="none"/></g>
+      <path d="M58 46 L64 46" stroke="#d8c090" stroke-width="1"/>
+      <g transform="translate(50 50)"><rect x="0" y="4" width="10" height="4" fill="#4f5a3a"/><path d="M1 8 L-1 12 M5 8 L5 12 M9 8 L11 12" stroke="#5d646c" stroke-width="1"/><rect x="9" y="5" width="7" height="1.4" fill="#25282c"/></g>
+      <text x="60" y="14" font-size="13" font-weight="900" text-anchor="middle" fill="#b8e05a" stroke="#0d1422" stroke-width="3" paint-order="stroke" font-family="sans-serif">ZOMBIE INVASION</text>
+    </svg>`,
+    load: () => import('./zombie-invasion/index'),
+  },
+  {
     id: 'zomby-defender',
     title: 'Zomby Defender Calvin\'s Edition',
     tagline: 'YOU are the mob! Defend the Mob Heart from waves of players in a blocky world. Be a Groaner, Rattlebones, Fizzlump, Brewbeak, Blinkstalk or Rumblor. Mine trees for apples, mine ore for gems, upgrades and power-ups, and beat bosses with 100x health. Friends join as mobs or players.',

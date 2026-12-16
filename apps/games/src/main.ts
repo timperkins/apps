@@ -15,6 +15,7 @@ import { setRulesGame, startRules } from './hub/rules';
 import { datesHtml, showUpdates } from './launcher/updates';
 import { partyRoute } from './party/link';
 import { showSettings } from './hub/settings';
+import { markForceHost, setOpenGame } from './hub/joinmode';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -241,6 +242,15 @@ function launcher() {
     redrawStats(board);
   };
   board.addEventListener('click', (e) => {
+    // Tim's Zombie Invasion message: Shift+click a game to host it right away instead of joining someone
+    // (a plain Shift+click on a link would open a new window instead).
+    const shiftCard = (e as MouseEvent).shiftKey ? (e.target as HTMLElement).closest<HTMLAnchorElement>('a.card') : null;
+    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],.card-stars')) {
+      e.preventDefault();
+      markForceHost(shiftCard.dataset.id!);
+      location.hash = shiftCard.dataset.id!;
+      return;
+    }
     // The More button (Tim's page) sits inside the card's link too: show the game's updates instead of opening it.
     const more = (e.target as HTMLElement).closest<HTMLElement>('[data-more]');
     if (more) {
@@ -328,6 +338,7 @@ async function route() {
   const entry = GAMES.find((g) => g.id === id);
   // Party (Tim's page): tell it where we are before the game opens, so a game picked from a Party hosts by itself
   partyRoute(entry?.id ?? null);
+  setOpenGame(entry?.id ?? '');
   if (id === 'me') return profile();
   if (!entry) return launcher();
   document.title = entry.title;
