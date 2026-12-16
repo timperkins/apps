@@ -86,7 +86,7 @@
 .zi-banner.pop { animation: zi-pop .5s cubic-bezier(.2,1.6,.4,1); }
 @keyframes zi-pop { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }
 .zi-ko { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); background: rgba(120, 20, 20, .85); color: #fff; padding: 12px 20px; border-radius: 14px; font-size: 22px; font-weight: 900; }
-.zi-hurt { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px rgba(200, 0, 0, .55); opacity: 0; transition: opacity .35s; }
+.zi-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(200, 0, 0, .55); opacity: 0; transition: opacity .35s; }
 .zi-hurt.on { opacity: 1; transition: none; }
 .zi-hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
 .zi-touch { display: none; }
