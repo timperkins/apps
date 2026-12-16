@@ -313,6 +313,34 @@ export const GAMES: GameEntry[] = [
     load: () => import('./tanks/index'),
   },
   {
+    id: 'tanks2',
+    title: 'Tanks 2 Never-Ending Destruction',
+    tagline: 'Tanks, but more: an epic tank on a cool map of meadows, deserts, snow, lava and crystals. Sprint or dash, grind enemies with Grinder, and pick from 61 super upgrades, each with weird upgrades of its own. Up to 10 players with bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#36302f"/>
+      <path d="M0 0H62L48 30L70 52L56 80H0Z" fill="#4f9a3f"/><path d="M62 0H120V34L92 40L70 52L48 30Z" fill="#2a2152"/>
+      <path d="M70 52L92 40L120 34V80H56Z" fill="#36302f"/>
+      <path d="M76 62l8-4 6 5 8-3" stroke="#ff5a1a" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M76 62l8-4 6 5 8-3" stroke="#ffd36b" stroke-width="1" fill="none" stroke-linecap="round"/>
+      <g fill="#7df9ff" stroke="#1aa7c2" stroke-width=".8"><path d="M96 16l3-9 3 9z"/><path d="M101 18l4-7 2 8z"/><path d="M106 26l2-6 3 6z" fill="#ff7ef5" stroke="#b02aa5"/></g>
+      <g stroke="#2e6a2a" stroke-width="1.2" stroke-linecap="round"><path d="M12 14l-1-4M15 14l1-4M30 30l-1-4M33 30l1-4M10 60l-1-4M13 60l1-4"/></g>
+      <rect x="64" y="8" width="20" height="9" fill="#4a5160" stroke="#5ef2ff" stroke-width="1.2"/>
+      <g transform="translate(46 46) rotate(-20)">
+        <path d="M-34-6q-10 6 0 12" fill="none"/>
+        <path d="M-24-8L-40-6-24-4z" fill="#ffb21a"/><path d="M-24 4L-40 6-24 8z" fill="#ffb21a"/>
+        <rect x="-23" y="-21" width="46" height="13" rx="6" fill="#1d1d22"/><rect x="-23" y="8" width="46" height="13" rx="6" fill="#1d1d22"/>
+        <g fill="#6b707a"><circle cx="-14" cy="-14.5" r="3"/><circle cx="-4" cy="-14.5" r="3"/><circle cx="6" cy="-14.5" r="3"/><circle cx="16" cy="-14.5" r="3"/><circle cx="-14" cy="14.5" r="3"/><circle cx="-4" cy="14.5" r="3"/><circle cx="6" cy="14.5" r="3"/><circle cx="16" cy="14.5" r="3"/></g>
+        <path d="M22-8L16-13H-18L-21-10V10L-18 13H16L22 8Z" fill="#2f7df6" stroke="#0f2f6e" stroke-width="1.8"/>
+        <path d="M-10-11H14M-10 11H14" stroke="#cfe3ff" stroke-width="1.5"/>
+        <rect x="6" y="-3.5" width="30" height="7" rx="2" fill="#8a929e" stroke="#2c313c" stroke-width="1.4"/><rect x="32" y="-4.5" width="5" height="9" rx="1.5" fill="#ff7a1a" stroke="#2c313c"/>
+        <path d="M10-5L5-11H-5L-11-5V5L-5 11H5L10 5Z" fill="#2a6ce0" stroke="#0f2f6e" stroke-width="1.8"/>
+        <path d="M6-5A7 7 0 0 1 6 5" stroke="#d8fbff" stroke-width="2.2" fill="none"/>
+      </g>
+      <g fill="#ffd23f"><circle cx="96" cy="56" r="2"/><circle cx="100" cy="50" r="1.5"/></g>
+      <text x="60" y="76" font-size="10" font-weight="900" text-anchor="middle" fill="#ff7a1a" stroke="#1b2333" stroke-width="2.4" paint-order="stroke" font-family="sans-serif" letter-spacing="2">TANKS 2</text>
+    </svg>`,
+    load: () => import('./tanks2/index'),
+  },
+  {
     id: 'hide-and-seek',
     title: 'H&S',
     tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',

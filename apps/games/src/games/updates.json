@@ -1,4 +1,13 @@
 {
+ "tanks2": {
+  "out": "2026-12-15",
+  "updates": [
+   {
+    "d": "2026-12-15",
+    "t": "Add Tanks 2 Never-Ending Destruction: an epic tank, a cooler map, sprint boosts, Grinder and 61 super upgrades"
+   }
+  ]
+ },
  "zomby-defender": {
   "out": "2026-12-14",
   "updates": [
