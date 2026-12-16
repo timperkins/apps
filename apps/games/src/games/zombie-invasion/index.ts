@@ -643,7 +643,7 @@ const game: GameModule = {
         view.setObjects(os);
         view.setProjectiles(pr);
         view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: 3.4 });
-        if (zs.length && t > nextGroan) { nextGroan = t + 1.5 + Math.random() * 3; sound('groan'); }
+        if (zs.length && t > nextGroan) { nextGroan = t + 4 + Math.random() * 5; sound('groan'); }
         // the HUD
         if (t - lastHud > 0.2) { lastHud = t; drawWave(); drawTeam(); }
         hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / myMax) * 100)}%`;

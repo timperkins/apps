@@ -310,10 +310,10 @@ export function buildPerson(c: Character): Rig {
 
 const ZOMBIE_CLOTHES = ['#4b5563', '#5b4636', '#3d4b3a', '#6b5a48', '#2f3b52', '#5a3a3a'];
 
-/** A zombie: gray-green skin, torn clothes, glowing eyes and arms out in front. */
+/** A zombie: gray-green skin, torn clothes, sleepy eyes and arms out in front. */
 export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
   const skinT = zombieSkinTex();
-  const skin = new THREE.MeshStandardMaterial({ color: kind === 'runner' ? '#b4b49a' : kind === 'brute' ? '#9aa88a' : '#c6d0b0', map: skinT, roughness: 0.7 });
+  const skin = new THREE.MeshStandardMaterial({ color: kind === 'runner' ? '#c8dcae' : kind === 'brute' ? '#b4cc9a' : '#d2e6b8', map: skinT, roughness: 0.7 });
   const cloth = ZOMBIE_CLOTHES[Math.floor(seed * ZOMBIE_CLOTHES.length)];
   const shirt = new THREE.MeshStandardMaterial({ color: '#ffffff', map: ragTex(cloth), roughness: 0.95 });
   const pants = new THREE.MeshStandardMaterial({ color: '#ffffff', map: ragTex(ZOMBIE_CLOTHES[Math.floor(seed * 37) % ZOMBIE_CLOTHES.length]), roughness: 0.95 });
@@ -324,24 +324,22 @@ export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
   }, kind);
   const h = rig.head;
   h.add(mesh(new THREE.SphereGeometry(0.115, 22, 16).scale(0.9, 1.1, 1), skin, 0, 0.12, 0));
-  const sock = mat('#1d1712', 0.9);
-  const glow = new THREE.MeshStandardMaterial({ color: runner ? '#ff5a3a' : '#f4ffb0', emissive: runner ? '#ff2a10' : '#d8ff60', emissiveIntensity: 1.6 });
-  for (const s of [-1, 1]) {
-    h.add(mesh(new THREE.SphereGeometry(0.03, 10, 8).scale(1, 0.8, 0.5), sock, 0.042 * s, 0.14, 0.088));
-    h.add(mesh(new THREE.SphereGeometry(0.013, 8, 6), glow, 0.042 * s, 0.14, 0.1));
-    h.add(mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02).rotateZ(0.3 * s), mat('#3a4030'), 0.042 * s, 0.175, 0.1)); // angry brow
+  // friendly-ish cartoon eyes: no glow, no dark sockets, a little sleepy
+  const white = mat('#f4f2e4', 0.4), pupil = mat('#2a2a2a', 0.4), lid = mat('#7e9a62', 0.7);
+  for (const sd of [-1, 1]) {
+    h.add(mesh(new THREE.SphereGeometry(0.024, 12, 10), white, 0.042 * sd, 0.14, 0.092));
+    h.add(mesh(new THREE.SphereGeometry(0.011, 8, 6), pupil, 0.042 * sd + (runner ? 0.004 : -0.004) * sd, 0.135, 0.114));
+    h.add(mesh(new THREE.SphereGeometry(0.026, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), lid, 0.042 * sd, 0.142, 0.09)); // droopy lids
   }
   h.add(mesh(new THREE.ConeGeometry(0.016, 0.04, 6).rotateX(Math.PI / 2 + 0.3), skin, 0, 0.1, 0.112));
   // open jaw with teeth
   const jaw = new THREE.Group();
   jaw.position.set(0, 0.06, 0.02);
   jaw.add(mesh(new THREE.SphereGeometry(0.07, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.8, 1.1), skin, 0, 0.02, 0.02));
-  jaw.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.01), mat('#d8d0a8', 0.5), 0, 0.02, 0.095));
-  jaw.rotation.x = 0.35;
+  jaw.rotation.x = 0.15;
   jaw.name = 'jaw';
   h.add(jaw);
-  h.add(mesh(new THREE.SphereGeometry(0.04, 10, 8).scale(1.2, 0.6, 0.5), mat('#140c0a'), 0, 0.065, 0.095)); // dark mouth
-  h.add(mesh(new THREE.BoxGeometry(0.055, 0.012, 0.01), mat('#c8bf94', 0.5), 0, 0.083, 0.11)); // top teeth
+  h.add(mesh(new THREE.SphereGeometry(0.022, 10, 8).scale(1.3, 0.55, 0.5), mat('#3a2a26'), 0, 0.07, 0.1)); // small open mouth
   // a few hair strands / bald patches
   if (seed > 0.35) for (let i = 0; i < 5; i++) {
     const st = mesh(new THREE.BoxGeometry(0.012, 0.09, 0.012), mat('#2c2620'), (i - 2) * 0.03, 0.24, -0.02 - (i % 2) * 0.03);
@@ -432,7 +430,7 @@ export function animate(r: Rig, t: number, speed: number, attack = 0, pose: { ai
       r.arm[s].rotation.set(-1.35 + Math.sin(p + s * 2) * 0.15 + off - attack * 0.6, 0, (s ? -1 : 1) * 0.12);
       r.elbow[s].rotation.x = -0.25 - attack * 0.4;
     }
-    if (r.jaw) r.jaw.rotation.x = 0.25 + Math.abs(Math.sin(t * 3 + r.phase)) * 0.25;
+    if (r.jaw) r.jaw.rotation.x = 0.1 + Math.abs(Math.sin(t * 2 + r.phase)) * 0.1;
   } else {
     r.torso.rotation.set(0.05 * walk, 0, 0);
     r.head.rotation.set(0, 0, 0);
@@ -792,7 +790,7 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
 /** Night sky, fog, moonlight and the lamp lights. */
 export function setupLighting(scene: THREE.Scene, lamps: THREE.Vector3[], renderer: THREE.WebGLRenderer, lampLights = 6) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.35;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const sky = new THREE.Color('#3a4656');
