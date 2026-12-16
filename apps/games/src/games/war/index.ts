@@ -10,7 +10,7 @@ import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
-  ACHIEVEMENTS, ARMORS, BANNERS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, reinforceCost, smithCost, unitCap, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
+  ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
   HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, drillMult, extCost,
   heroCost, lineUpCost, rankOf, rankXp, repairCost, towerSlots,
 } from './data';
@@ -507,7 +507,7 @@ const game: GameModule = {
           h += '<div class="war-sec">Make the whole army better</div>';
           h += it('smithW', 0, '⚒️', `Blacksmith: weapons <em>lv ${p.smithW}</em>`, `Every soldier hits ${Math.round(SMITH_STEP * 100)}% harder`, smithCost(p.smithW));
           h += it('smithA', 0, '🛡️', `Blacksmith: armor <em>lv ${p.smithA}</em>`, `New soldiers get ${Math.round(SMITH_STEP * 100)}% more health`, smithCost(p.smithA));
-          h += it('barracks', 0, '🏠', `Barracks <em>${p.barracks}/${BARRACKS_MAX}</em>`, `Room for ${unitCap(p.barracks)}${p.barracks < BARRACKS_MAX ? ` → ${unitCap(p.barracks + 1)}` : ''} soldiers at once`, p.barracks < BARRACKS_MAX ? BARRACKS_COST[p.barracks] : null);
+          h += it('barracks', 0, '🏠', `Barracks <em>${p.barracks}/${BARRACKS_MAX}</em>`, `Every line trains soldiers ${Math.round((1 / barracksSpeed(p.barracks) - 1) * 100)}% faster${p.barracks < BARRACKS_MAX ? ` → ${Math.round((1 / barracksSpeed(p.barracks + 1) - 1) * 100)}%` : ''}`, p.barracks < BARRACKS_MAX ? BARRACKS_COST[p.barracks] : null);
           h += it('reinforce', 0, '📣', 'Reinforcements', s.reinforceCd > 0 ? `Ready in ${s.reinforceCd}s` : `${REINFORCE_N} of your best soldiers, right now`, s.reinforceCd > 0 ? null : reinforceCost(p.reinforced));
           if (p.lines.length) {
             h += `<div class="war-sec">Your lines (${p.lines.length})</div>`;
@@ -542,8 +542,8 @@ const game: GameModule = {
       const ac = bodyEl.querySelector<HTMLElement>('.war-armycount');
       if (ac && snap) {
         let n = 0;
-        for (let i = 2; i < snap.U.length; i += 7) if (snap.U[i] === myId) n++;
-        ac.textContent = `${n}/${unitCap(p.barracks)}`;
+        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += Math.max(1, snap.U[i + 4] >> 3);
+        ac.textContent = `${n.toLocaleString()} / ${ARMY_MAX.toLocaleString()}`;
       }
     }
     panelEl.addEventListener('click', (e) => {
