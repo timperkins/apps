@@ -67,9 +67,9 @@ const concreteTex = (rep: number) => tex('concrete', () => {
 const dirtTex = (rep: number) => tex('dirt', () => noiseCanvas(512, '#3d3427', [['#2a241b', 120, 4, 30], ['#5a4b36', 80, 3, 20], ['#364a26', 50, 3, 16]], 40), rep);
 
 const zombieSkinTex = () => tex('zskin', () => {
-  const cv = noiseCanvas(256, '#8a9a76', [['#5f6e4f', 50, 3, 18], ['#6b3a3a', 22, 2, 9], ['#b2b89a', 25, 2, 10], ['#3e4a35', 20, 1, 5]], 22);
+  const cv = noiseCanvas(256, '#8a9a76', [['#5f6e4f', 50, 3, 18], ['#56604a', 22, 2, 9], ['#b2b89a', 25, 2, 10], ['#3e4a35', 20, 1, 5]], 22);
   const c = cv.getContext('2d')!;
-  c.strokeStyle = 'rgba(70,40,60,.35)'; c.lineWidth = 1;
+  c.strokeStyle = 'rgba(50,60,40,.35)'; c.lineWidth = 1;
   for (let k = 0; k < 18; k++) { // veins
     let x = Math.random() * 256, y = Math.random() * 256;
     c.beginPath(); c.moveTo(x, y);
@@ -79,7 +79,7 @@ const zombieSkinTex = () => tex('zskin', () => {
   return cv;
 });
 
-const ragTex = (color: string) => tex('rag' + color, () => noiseCanvas(256, color, [['#2b2219', 45, 3, 22], ['#4a1d18', 14, 2, 10], ['#000000', 20, 1, 6]], 34));
+const ragTex = (color: string) => tex('rag' + color, () => noiseCanvas(256, color, [['#2b2219', 45, 3, 22], ['#3a3226', 14, 2, 10], ['#000000', 20, 1, 6]], 34));
 const woodTex = () => tex('wood', () => {
   const cv = noiseCanvas(256, '#7a5534', [['#4f3520', 40, 2, 10]], 20);
   const c = cv.getContext('2d')!;
@@ -89,13 +89,35 @@ const woodTex = () => tex('wood', () => {
 });
 
 // ---------- materials ----------
+// Tim: "make the game cartoon w/ details". Everything uses toon shading (3 flat tones) and gets a dark outline
+// (OutlineEffect in render.ts); textures keep the details (cracks, wood grain, ragged clothes).
+
+let gradient: THREE.DataTexture | null = null;
+function toonGradient() {
+  if (!gradient) {
+    gradient = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
+    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+    gradient.needsUpdate = true;
+  }
+  return gradient;
+}
+
+/** A toon material. Roughness and metalness are accepted (and ignored) so the models read like before. */
+export function toon(p: THREE.MeshStandardMaterialParameters & { metalness?: number; roughness?: number }) {
+  const { roughness, metalness, ...rest } = p;
+  void roughness;
+  const m = new THREE.MeshToonMaterial({ ...(rest as THREE.MeshToonMaterialParameters), gradientMap: toonGradient() });
+  if (metalness && metalness > 0.5) m.color.multiplyScalar(1.15); // shiny things a touch brighter
+  return m;
+}
+
 
 const matCache = new Map<string, THREE.Material>();
 export function mat(color: string | number, rough = 0.8, metal = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) {
   const key = `${color}|${rough}|${metal}|${JSON.stringify(Object.keys(extra))}${extra.emissive ?? ''}`;
   let m = matCache.get(key);
   if (!m || Object.keys(extra).length) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
+    m = toon({ color, roughness: rough, metalness: metal, ...extra });
     if (!Object.keys(extra).length) matCache.set(key, m);
   }
   return m;
@@ -194,6 +216,7 @@ function buildBody(look: Look, zombie?: ZombieKind): Rig {
   torso.add(mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 12), look.skin, 0, 0.64, 0));
   const head = new THREE.Group();
   head.position.y = 0.68;
+  head.scale.setScalar(1.22); // cartoon: a bit bigger head
   torso.add(head);
   // arms: upper 0.052 to 0.044 at the elbow, forearm 0.044 to 0.036 at the wrist
   const arm: THREE.Group[] = [], elbow: THREE.Group[] = [], hand: THREE.Group[] = [];
@@ -310,13 +333,13 @@ export function buildPerson(c: Character): Rig {
 
 const ZOMBIE_CLOTHES = ['#4b5563', '#5b4636', '#3d4b3a', '#6b5a48', '#2f3b52', '#5a3a3a'];
 
-/** A zombie: gray-green skin, torn clothes, glowing eyes and arms out in front. */
+/** A zombie: gray-green skin, torn clothes, sleepy eyes and arms out in front. */
 export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
   const skinT = zombieSkinTex();
-  const skin = new THREE.MeshStandardMaterial({ color: kind === 'runner' ? '#b4b49a' : kind === 'brute' ? '#9aa88a' : '#c6d0b0', map: skinT, roughness: 0.7 });
+  const skin = toon({ color: kind === 'runner' ? '#c4ec98' : kind === 'brute' ? '#a8dc86' : '#bff0a0', map: skinT, roughness: 0.7 });
   const cloth = ZOMBIE_CLOTHES[Math.floor(seed * ZOMBIE_CLOTHES.length)];
-  const shirt = new THREE.MeshStandardMaterial({ color: '#ffffff', map: ragTex(cloth), roughness: 0.95 });
-  const pants = new THREE.MeshStandardMaterial({ color: '#ffffff', map: ragTex(ZOMBIE_CLOTHES[Math.floor(seed * 37) % ZOMBIE_CLOTHES.length]), roughness: 0.95 });
+  const shirt = toon({ color: '#ffffff', map: ragTex(cloth), roughness: 0.95 });
+  const pants = toon({ color: '#ffffff', map: ragTex(ZOMBIE_CLOTHES[Math.floor(seed * 37) % ZOMBIE_CLOTHES.length]), roughness: 0.95 });
   const brute = kind === 'brute', runner = kind === 'runner';
   const rig = buildBody({
     skin, shirt: brute ? skin : shirt, upper: brute || seed > 0.5 ? skin : shirt, sleeve: skin, thigh: pants, shin: seed > 0.3 ? pants : skin,
@@ -324,24 +347,22 @@ export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
   }, kind);
   const h = rig.head;
   h.add(mesh(new THREE.SphereGeometry(0.115, 22, 16).scale(0.9, 1.1, 1), skin, 0, 0.12, 0));
-  const sock = mat('#1d1712', 0.9);
-  const glow = new THREE.MeshStandardMaterial({ color: runner ? '#ff5a3a' : '#f4ffb0', emissive: runner ? '#ff2a10' : '#d8ff60', emissiveIntensity: 1.6 });
-  for (const s of [-1, 1]) {
-    h.add(mesh(new THREE.SphereGeometry(0.03, 10, 8).scale(1, 0.8, 0.5), sock, 0.042 * s, 0.14, 0.088));
-    h.add(mesh(new THREE.SphereGeometry(0.013, 8, 6), glow, 0.042 * s, 0.14, 0.1));
-    h.add(mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02).rotateZ(0.3 * s), mat('#3a4030'), 0.042 * s, 0.175, 0.1)); // angry brow
+  // friendly-ish cartoon eyes: no glow, no dark sockets, a little sleepy
+  const white = mat('#f4f2e4', 0.4), pupil = mat('#2a2a2a', 0.4), lid = mat('#7e9a62', 0.7);
+  for (const sd of [-1, 1]) {
+    h.add(mesh(new THREE.SphereGeometry(0.024, 12, 10), white, 0.042 * sd, 0.14, 0.092));
+    h.add(mesh(new THREE.SphereGeometry(0.011, 8, 6), pupil, 0.042 * sd + (runner ? 0.004 : -0.004) * sd, 0.135, 0.114));
+    h.add(mesh(new THREE.SphereGeometry(0.026, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), lid, 0.042 * sd, 0.142, 0.09)); // droopy lids
   }
   h.add(mesh(new THREE.ConeGeometry(0.016, 0.04, 6).rotateX(Math.PI / 2 + 0.3), skin, 0, 0.1, 0.112));
   // open jaw with teeth
   const jaw = new THREE.Group();
   jaw.position.set(0, 0.06, 0.02);
   jaw.add(mesh(new THREE.SphereGeometry(0.07, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.8, 1.1), skin, 0, 0.02, 0.02));
-  jaw.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.01), mat('#d8d0a8', 0.5), 0, 0.02, 0.095));
-  jaw.rotation.x = 0.35;
+  jaw.rotation.x = 0.15;
   jaw.name = 'jaw';
   h.add(jaw);
-  h.add(mesh(new THREE.SphereGeometry(0.04, 10, 8).scale(1.2, 0.6, 0.5), mat('#140c0a'), 0, 0.065, 0.095)); // dark mouth
-  h.add(mesh(new THREE.BoxGeometry(0.055, 0.012, 0.01), mat('#c8bf94', 0.5), 0, 0.083, 0.11)); // top teeth
+  h.add(mesh(new THREE.SphereGeometry(0.022, 10, 8).scale(1.3, 0.55, 0.5), mat('#3a2a26'), 0, 0.07, 0.1)); // small open mouth
   // a few hair strands / bald patches
   if (seed > 0.35) for (let i = 0; i < 5; i++) {
     const st = mesh(new THREE.BoxGeometry(0.012, 0.09, 0.012), mat('#2c2620'), (i - 2) * 0.03, 0.24, -0.02 - (i % 2) * 0.03);
@@ -354,8 +375,6 @@ export function buildZombie(kind: ZombieKind, seed = Math.random()): Rig {
     const r = mesh(new THREE.ConeGeometry(0.035, 0.09 + ((i * 7) % 3) * 0.04, 3).rotateX(Math.PI), shirt, Math.sin(a) * 0.17, 0.02, Math.cos(a) * 0.11);
     rig.torso.add(r);
   }
-  // wounds: dark stains on the body
-  for (let i = 0; i < 3; i++) rig.torso.add(mesh(new THREE.SphereGeometry(0.03 + i * 0.008, 8, 6).scale(1, 1.3, 0.3), mat('#4a1410', 0.6), (i - 1) * 0.08, 0.2 + i * 0.09, 0.105));
   rig.jaw = jaw;
   return rig;
 }
@@ -434,7 +453,7 @@ export function animate(r: Rig, t: number, speed: number, attack = 0, pose: { ai
       r.arm[s].rotation.set(-1.35 + Math.sin(p + s * 2) * 0.15 + off - attack * 0.6, 0, (s ? -1 : 1) * 0.12);
       r.elbow[s].rotation.x = -0.25 - attack * 0.4;
     }
-    if (r.jaw) r.jaw.rotation.x = 0.25 + Math.abs(Math.sin(t * 3 + r.phase)) * 0.25;
+    if (r.jaw) r.jaw.rotation.x = 0.1 + Math.abs(Math.sin(t * 2 + r.phase)) * 0.1;
   } else {
     r.torso.rotation.set(0.05 * walk, 0, 0);
     r.head.rotation.set(0, 0, 0);
@@ -465,7 +484,7 @@ export type WeaponId = 'bat' | 'spikedBat' | 'machete' | 'axe' | 'scythe' | 'cro
 
 export function buildWeapon(id: WeaponId): THREE.Group {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.7 });
+  const wood = toon({ map: woodTex(), roughness: 0.7 });
   const steel = mat('#b8bec6', 0.3, 0.9);
   const dark = mat('#2a2d31', 0.5, 0.6);
   if (id === 'bat' || id === 'spikedBat') {
@@ -493,8 +512,8 @@ export function buildWeapon(id: WeaponId): THREE.Group {
     g.add(mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.6, 10), mat('#1a1418', 0.5), 0, 0.75, 0));
     const blade = new THREE.Shape();
     blade.moveTo(0, 0); blade.quadraticCurveTo(0.45, 0.2, 0.75, -0.18); blade.quadraticCurveTo(0.42, 0.06, 0, -0.08);
-    g.add(mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006), new THREE.MeshStandardMaterial({ color: '#30243a', metalness: 0.8, roughness: 0.25, emissive: '#7a2cff', emissiveIntensity: 0.5 }), 0.02, 1.5, 0));
-    g.add(mesh(new THREE.SphereGeometry(0.04, 12, 10), new THREE.MeshStandardMaterial({ color: '#b080ff', emissive: '#8a40ff', emissiveIntensity: 2 }), 0, 1.53, 0));
+    g.add(mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -0.006), toon({ color: '#30243a', metalness: 0.8, roughness: 0.25, emissive: '#7a2cff', emissiveIntensity: 0.5 }), 0.02, 1.5, 0));
+    g.add(mesh(new THREE.SphereGeometry(0.04, 12, 10), toon({ color: '#b080ff', emissive: '#8a40ff', emissiveIntensity: 2 }), 0, 1.53, 0));
   }
   if (id === 'crossbow' || id === 'repeater') {
     g.add(mesh(new THREE.BoxGeometry(0.05, 0.06, 0.6), wood, 0, 0, 0.1));
@@ -543,7 +562,7 @@ export function buildTurret(): { g: THREE.Group; head: THREE.Group } {
     head.add(mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 10).rotateX(Math.PI / 2), metal, 0.08 * s, 0.0, 0.78));
   }
   head.add(mesh(new THREE.BoxGeometry(0.16, 0.18, 0.2), olive, -0.26, -0.03, -0.05)); // ammo box
-  head.add(mesh(new THREE.SphereGeometry(0.03, 8, 8), new THREE.MeshStandardMaterial({ color: '#ff3020', emissive: '#ff2010', emissiveIntensity: 2 }), 0.1, 0.1, 0.2));
+  head.add(mesh(new THREE.SphereGeometry(0.03, 8, 8), toon({ color: '#ff3020', emissive: '#ff2010', emissiveIntensity: 2 }), 0.1, 0.1, 0.2));
   g.add(head);
   g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
   return { g, head };
@@ -551,7 +570,7 @@ export function buildTurret(): { g: THREE.Group; head: THREE.Group } {
 
 export function buildBarricade(): THREE.Group {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.8 });
+  const wood = toon({ map: woodTex(), roughness: 0.8 });
   const metal = mat('#4d5258', 0.5, 0.7);
   const sand = mat('#a3916a', 0.95);
   // sandbags along the bottom
@@ -577,7 +596,7 @@ export function buildBomb(): { g: THREE.Group; light: THREE.Mesh } {
   for (const y of [0.15, 0.75]) g.add(mesh(new THREE.TorusGeometry(0.325, 0.025, 6, 24).rotateX(Math.PI / 2), mat('#2a2a2a', 0.5, 0.7), 0, y, 0));
   g.add(mesh(new THREE.BoxGeometry(0.4, 0.12, 0.01), mat('#f0c43a', 0.6), 0, 0.5, 0.32)); // hazard stripe
   g.add(mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), mat('#222'), 0, 0.93, 0));
-  const light = mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshStandardMaterial({ color: '#ff2a1a', emissive: '#ff2010', emissiveIntensity: 3 }), 0, 0.99, 0);
+  const light = mesh(new THREE.SphereGeometry(0.045, 10, 8), toon({ color: '#ff2a1a', emissive: '#ff2010', emissiveIntensity: 3 }), 0, 0.99, 0);
   g.add(light);
   g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
   return { g, light };
@@ -671,9 +690,9 @@ function railing(points: [number, number, number][], m: THREE.Material) {
 /** Builds the whole map: platform, the lowered part and ramps, the tall platform, zombie ramps, lamps and scenery. */
 export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
   const g = new THREE.Group();
-  const conc = new THREE.MeshStandardMaterial({ map: concreteTex(1), roughness: 0.92, color: '#c8c8c4' });
-  const concDark = new THREE.MeshStandardMaterial({ map: concreteTex(1), roughness: 0.95, color: '#8a8a86' });
-  const dirt = new THREE.MeshStandardMaterial({ map: dirtTex(1), roughness: 1 });
+  const conc = toon({ map: concreteTex(1), roughness: 0.92, color: '#c8c8c4' });
+  const concDark = toon({ map: concreteTex(1), roughness: 0.95, color: '#8a8a86' });
+  const dirt = toon({ map: dirtTex(1), roughness: 1 });
   const rail = mat('#c9a227', 0.5, 0.6);
   const B = GROUND_Y - 0.2;
   // the ground
@@ -686,6 +705,7 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
     guv.setXY(i, x / 10, z / 10);
   }
   groundGeo.computeVertexNormals();
+  dirt.userData.outlineParameters = { visible: false };
   const ground = mesh(groundGeo, dirt, 0, GROUND_Y, 0);
   ground.castShadow = false;
   g.add(ground);
@@ -715,7 +735,7 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
   });
   const stripe = (x0: number, x1: number, z0: number, z1: number) => {
     const t2 = stripeTex.clone(); t2.repeat.set(Math.max(x1 - x0, z1 - z0) / 2, 1); t2.needsUpdate = true;
-    const s = mesh(new THREE.PlaneGeometry(x1 - x0 || 0.3, z1 - z0 || 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t2, roughness: 0.8 }), (x0 + x1) / 2, FLOOR_Y + 0.012, (z0 + z1) / 2);
+    const s = mesh(new THREE.PlaneGeometry(x1 - x0 || 0.3, z1 - z0 || 0.3).rotateX(-Math.PI / 2), toon({ map: t2, roughness: 0.8 }), (x0 + x1) / 2, FLOOR_Y + 0.012, (z0 + z1) / 2);
     if (x1 - x0 < z1 - z0) (s.material as THREE.MeshStandardMaterial).map!.rotation = Math.PI / 2;
     g.add(s);
   };
@@ -744,7 +764,7 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
   // lamp posts
   const lamps: THREE.Vector3[] = [];
   const pole = mat('#2d3136', 0.5, 0.7);
-  const bulb = new THREE.MeshStandardMaterial({ color: '#fff2c8', emissive: '#ffd890', emissiveIntensity: 3 });
+  const bulb = toon({ color: '#fff2c8', emissive: '#ffd890', emissiveIntensity: 3 });
   for (const [x, y, z] of [[-26, HIGH.y, -26], [24, 0, -24], [24, 0, 24], [-24, 0, 24], [0, 0, 0], [-14, PIT.y, -16]] as [number, number, number][]) {
     g.add(mesh(new THREE.CylinderGeometry(0.08, 0.12, 6, 10), pole, x, y + 3, z));
     g.add(mesh(new THREE.BoxGeometry(0.9, 0.12, 0.3), pole, x + 0.4, y + 6, z));
@@ -768,7 +788,7 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
     g.add(tree);
   }
   const bld = mat('#3a3d42', 0.95);
-  const win = new THREE.MeshStandardMaterial({ color: '#1a1a14', emissive: '#ffb050', emissiveIntensity: 0.25 });
+  const win = toon({ color: '#1a1a14', emissive: '#ffb050', emissiveIntensity: 0.25 });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2 + 0.3, r = 110 + ((i * 53) % 40);
     const h = 10 + ((i * 29) % 22), w = 10 + ((i * 17) % 10);
@@ -794,13 +814,13 @@ export function buildMap(): { g: THREE.Group; lamps: THREE.Vector3[] } {
 /** Night sky, fog, moonlight and the lamp lights. */
 export function setupLighting(scene: THREE.Scene, lamps: THREE.Vector3[], renderer: THREE.WebGLRenderer, lampLights = 6) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.35;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const sky = new THREE.Color('#3a4656');
+  const sky = new THREE.Color('#5a6a8a');
   scene.background = skyTexture();
   scene.fog = new THREE.FogExp2(sky, 0.0075);
-  scene.add(new THREE.HemisphereLight('#9fb4d2', '#3a3224', 1.7));
+  scene.add(new THREE.HemisphereLight('#c8d4ff', '#4a4030', 2.0));
   const moon = new THREE.DirectionalLight('#d0dcff', 2.8);
   moon.position.set(-40, 70, 30);
   moon.castShadow = true;
@@ -821,7 +841,7 @@ function skyTexture() {
   cv.width = 16; cv.height = 256;
   const c = cv.getContext('2d')!;
   const gr = c.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#0d1422'); gr.addColorStop(0.45, '#2a3446'); gr.addColorStop(0.6, '#5a5048'); gr.addColorStop(1, '#3a4656');
+  gr.addColorStop(0, '#2a2a6a'); gr.addColorStop(0.45, '#6a4a9a'); gr.addColorStop(0.6, '#e08a6a'); gr.addColorStop(1, '#5a6a8a');
   c.fillStyle = gr; c.fillRect(0, 0, 16, 256);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;

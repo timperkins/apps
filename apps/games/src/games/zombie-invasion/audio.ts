@@ -61,7 +61,7 @@ export function sound(name: string) {
     case 'bell': tone(440, 0.8, 'sine', 0.18); tone(466, 0.8, 'sine', 0.1, 1, 0.02); break;
     case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'square', 0.08, 1, i * 0.12)); break;
     case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, 0.35, 'triangle', 0.15, 1, i * 0.2)); break;
-    case 'groan': { const f = 70 + Math.random() * 40; tone(f, 0.9, 'sawtooth', 0.05, 0.8); tone(f * 1.06, 0.9, 'sawtooth', 0.04, 0.75); break; }
-    case 'giant': tone(45, 1.4, 'sawtooth', 0.12, 0.7); tone(48, 1.4, 'sawtooth', 0.1, 0.65); break;
+    case 'groan': { const f = 150 + Math.random() * 60; tone(f, 0.45, 'triangle', 0.05, 0.85); break; } // a silly 'uhh', not a scary growl
+    case 'giant': [196, 147, 110].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, 1, i * 0.2)); break;
   }
 }
