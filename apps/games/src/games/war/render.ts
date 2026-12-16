@@ -1,6 +1,6 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
 import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
-import { CASTLE_R, arenaR, basePos, extPos, towerPos, type Details, type Fx } from './sim';
+import { CASTLE_R, arenaR, basePos, extPos, squadSize, towerPos, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
 const REDS = ['#e0443c', '#c2185b', '#ff7043', '#a12a2a', '#e86a8a'];
@@ -198,7 +198,8 @@ export class Renderer {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => unit(ctx, sx, sy, z, d.icon, d.r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) });
+      const n = Math.max(1, u.flags >> 3);
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { unit(ctx, sx, sy, z, d.icon, d.r * squadSize(n), col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > 1) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + d.r * squadSize(n) * z, sy - d.r * squadSize(n) * 1.9 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;

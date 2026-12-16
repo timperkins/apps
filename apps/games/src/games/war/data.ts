@@ -36,11 +36,18 @@ export const LINE_MAX = 5;
 export const LINE_SPEED = [1, 0.8, 0.65, 0.52, 0.42];
 export const lineStat = (lvl: number) => 1 + 0.2 * (lvl - 1);
 export const lineUpCost = (k: number, lvl: number) => Math.round(UNITS[k].cost * 0.9 * lvl);
-/** Soldiers one player can have out at once; barracks make room for more. */
-export const UNIT_CAP = 50;
+/** Tim: "you can have 1000000 people not 50". Soldiers one player can have out at once. */
+export const ARMY_MAX = 1_000_000;
+/**
+ * So a giant army still runs smoothly (and fits down the wire to friends), each player only has this many soldiers
+ * walking around on their own. Past it, new soldiers join a squad of the same kind waiting at the flag: a squad of 12
+ * warriors counts as 12, hits 12 times as hard and has 12 warriors' health.
+ */
+export const squadLimit = (players: number) => Math.max(60, Math.min(150, Math.floor(450 / Math.max(1, players))));
 export const BARRACKS_MAX = 5;
 export const BARRACKS_COST = [700, 1500, 2800, 4500, 7000];
-export const unitCap = (barracks: number) => UNIT_CAP + 10 * barracks;
+/** Barracks train soldiers faster: every line sends them out 12% quicker per level. */
+export const barracksSpeed = (lvl: number) => 1 / (1 + 0.12 * lvl);
 /** The blacksmith: better weapons and armor for every soldier, as many levels as you can pay for. */
 export const smithCost = (lvl: number) => Math.round(350 * 1.32 ** lvl);
 export const SMITH_STEP = 0.12;
