@@ -4,6 +4,26 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'war',
+    title: 'War',
+    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="warsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b26b"/><stop offset="1" stop-color="#ffe2a8"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#warsky)"/>
+      <path d="M0 52q30-8 60 0t60 0v28H0z" fill="#6fae4f"/><path d="M0 62q40-6 80 0t40-2v20H0z" fill="#5c9842"/>
+      <g fill="#a59d90"><rect x="4" y="30" width="26" height="26"/><rect x="2" y="24" width="6" height="8"/><rect x="26" y="24" width="6" height="8"/><rect x="12" y="20" width="10" height="12"/></g>
+      <path d="M17 20v-10l10 3-10 3" fill="#2f7de0"/><rect x="14" y="44" width="6" height="12" rx="3" fill="#4a3020"/>
+      <g fill="#a59d90"><rect x="90" y="30" width="26" height="26"/><rect x="88" y="24" width="6" height="8"/><rect x="112" y="24" width="6" height="8"/><rect x="98" y="20" width="10" height="12"/></g>
+      <path d="M103 20v-10l10 3-10 3" fill="#e0443c"/><rect x="100" y="44" width="6" height="12" rx="3" fill="#4a3020"/>
+      <g stroke="#1e1a12" stroke-width="1"><circle cx="40" cy="60" r="4" fill="#2f7de0"/><circle cx="48" cy="64" r="4" fill="#2f7de0"/><circle cx="44" cy="54" r="4" fill="#2f7de0"/><circle cx="76" cy="60" r="4" fill="#e0443c"/><circle cx="70" cy="65" r="4" fill="#e0443c"/><circle cx="80" cy="53" r="4" fill="#e0443c"/></g>
+      <path d="M52 52l10-8M58 46l6 6" stroke="#e8eef4" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M68 52l-10-8M62 46l-6 6" stroke="#e8eef4" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="60" cy="40" r="5" fill="#ffd23f" opacity=".85"/>
+      <text x="60" y="16" font-size="14" font-weight="900" text-anchor="middle" fill="#fff" stroke="#7a1e16" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">WAR</text>
+    </svg>`,
+    load: () => import('./war/index'),
+  },
+  {
     id: 'zombie-invasion',
     title: 'Zombie Invasion',
     tagline: 'Hold the platform against waves of zombies that get tougher every couple of rounds! Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',

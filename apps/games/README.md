@@ -32,6 +32,21 @@ From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floo
 - Controls: click to look around (pointer lock), WASD, Space jump, Shift run, click or F attack, 1/2, Q, right-click or the wheel switch weapons, 3/4/5 put things down, B shop. Phones: stick on the left, drag on the right to look, 💥, 🔁 and ⤒.
 - Profiles get "Best wave", "Zombies knocked out" and "Games played".
 
+## War
+
+From Tim's message: you and 1 to 4 opponents across from each other, extractors for money, lines of soldiers that keep spawning, a castle that grows, crossbow towers that turn into cannons and rail guns, and a hero you upgrade (a horse, armor, damage, speed). Code in `src/games/war/`: every number in `data.ts`, the battle and the bots in `sim.ts` (no DOM, so `Host` runs headless), canvas drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'war'`, PeerJS prefix `trom-war-`), screens and controls in `index.ts`.
+
+- **Blue and red** (Tim: "your base will be blue, but everyone else's will be red, at least to your perspective"): every screen turns the round map so its own castle is at the bottom, in blue. Enemies are shades of red with their own animal emblem.
+- **Gold:** ⛏️ extractors, as many as you like (each 12% dearer), and better drills (5 levels). Kills, towers, heroes and castles pay bounties.
+- **Soldier lines:** buying a line makes it send out a soldier forever: 🧔 dwarf every 2.5s, ⚔️ warrior 5s (Tim's "every around 5 seconds"), 🏹 archer, 🧙 mage, 🏇 knight, 🥷 assassin (hunts heroes and archers), 🗿 giant 16s (only hits buildings) and 🐉 dragon (flies; swords can't reach it). Lines upgrade to 5 stars (faster and stronger). Soldiers wait at your flag and **charge** together every 22 seconds (⚔️ charges now, 🛡️ Hold keeps them home). The ⚒️ blacksmith (weapons and armor, no level limit), barracks (a bigger army, 50 up to 100 soldiers) and 📣 reinforcements turn extra gold into a stronger army.
+- **Castle:** 5 levels (Keep to Citadel): more health, one more tower spot each, and new soldiers. Towers: crossbow → ballista → cannon → tesla coil → rail gun, each step needing a bigger castle. Repair every 25 seconds.
+- **Hero:** walk with WASD/arrows or tap the ground; fights whatever is near. Sword, armor, training and mount (pony, horse, warhorse, armored warhorse, griffin that flies), 5 levels each. 📯 War cry (Q) makes nearby soldiers stronger.
+- **Events** every minute and a half or so: 💰 gold rush, 🎁 treasure chest in the middle, ☄️ meteors, 👹 Ogre King. **Overtime** at 11 minutes: no repairs, soldiers hit harder each minute and castles crumble, so every war ends.
+- **Bots** have a style (saver, rusher, builder, mixed) and a difficulty (Easy, Normal, Hard, set in the lobby). Even bots tend to hold each other off until Overtime; whoever builds a better army breaks through.
+- **Multiplayer** (Tim's ⚙️ Settings rule): auto-join the first online war with room, or host one with 2 bots; **Lobby** mode shows the menu. The host picks bots, difficulty and map in the lobby. A friend who joins takes a bot's seat (in the middle of a war, a bot's castle); someone who leaves is replaced by a bot. 📱 Invite shows a QR code (`games.trom.dev/?war=CODE#war`). Party tickets work (`PARTY_WIRED`).
+- **Replaying:** wars give XP toward 11 **War Ranks** (Recruit to Legend). Ranks unlock **banners**, small boosts picked on the menu (more starting gold, cheaper extractors, a tougher castle, stronger soldiers, a pony, longer tower range, faster mages). 16 **medals**. Maps change look each war (meadow, desert, snow, volcano, swamp) and seats are shuffled. Saved on this device (`war-v1`). Profiles get "Wars played", "Wars won", "Soldiers defeated" and "Castles destroyed".
+- Testing on a computer: `npm run dev`, then `window.__war.host()` in the console is the running war (only in dev).
+
 ## Zomby Defender Calvin's Edition
 
 From Calvin's handwritten page ("call it actually Zomby Defender Calvin's Edition"). Code in `src/games/zomby-defender/`: the island, mobs, players, waves, mining, upgrades and bots in `sim.ts` (no DOM, so `Host` runs headless), three.js drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zomby-defender'`, PeerJS prefix `trom-zomby-defender-`), sounds in `audio.ts`, screens and controls in `index.ts`.
