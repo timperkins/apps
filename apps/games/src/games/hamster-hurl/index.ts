@@ -85,6 +85,7 @@ function makeSfx(save: Save) {
     bump: () => tone(110, 0.1, 'triangle', 0.08, -40),
     seed: () => tone(1100 + Math.random() * 200, 0.06, 'square', 0.03, 300),
     pop: () => { tone(800, 0.08, 'square', 0.06, -600); },
+    flap: () => tone(240, 0.07, 'triangle', 0.05, -140),
     squeak: () => { tone(1600, 0.08, 'sine', 0.06, 400); tone(1900, 0.1, 'sine', 0.05, -300, 0.09); },
     buy: () => [660, 880, 1100].forEach((f, i) => tone(f, 0.12, 'triangle', 0.1, 0, i * 0.08)),
     win: () => [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, 0.3, 'triangle', 0.1, 0, i * 0.12)),
@@ -113,11 +114,12 @@ const groundH = (x: number) => x < 300 ? 0 : (Math.sin(x / 520) * 46 + Math.sin(
 type OKind = 'shroom' | 'balloon' | 'seed' | 'cactus' | 'mud' | 'wind' | 'ramp' | 'bird' | 'star';
 interface Obj { kind: OKind; x: number; h: number; taken: boolean; ph: number; w?: number }
 
-function drawHamster(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, roll: number, skin: Skin, t: number, wings: number, rocket: boolean, glide: boolean) {
+function drawHamster(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, roll: number, skin: Skin, t: number, wings: number, rocket: boolean, glide: boolean, flap = false) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  if (wings > 0 && glide) {
+  if (wings > 0 && (glide || flap)) {
     for (const sd of [-1, 1]) {
-      ctx.save(); ctx.scale(sd, 1); ctx.rotate(-0.2 + Math.sin(t * 10) * 0.1);
+      // flapping (the brake button): big fast beats; gliding: a gentle wobble
+      ctx.save(); ctx.scale(sd, 1); ctx.rotate(flap ? -0.35 + Math.sin(t * 28) * 0.65 : -0.2 + Math.sin(t * 10) * 0.1);
       ctx.beginPath(); ctx.moveTo(6, -6); ctx.quadraticCurveTo(30 + wings * 2, -30, 44 + wings * 2, -8); ctx.quadraticCurveTo(30, -12, 6, 2); ctx.closePath();
       ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(14, -6); ctx.lineTo(32, -14); ctx.moveTo(14, -2); ctx.lineTo(34, -8); ctx.lineWidth = 1.2; ctx.stroke();
@@ -173,6 +175,7 @@ const game: GameModule = {
     root.innerHTML = `<div class="hh">
       <canvas class="hh-cv"></canvas>
       <div class="hh-top"><button class="hh-btn" data-a="mute"></button></div>
+      <button class="hh-flap" data-flap hidden>🪽<b>Flap</b><small>hold to slow</small></button>
       <div class="hh-ov" data-ov><div class="hh-panel" data-panel></div></div>
       <div class="hh-toast" data-toast hidden></div>
     </div>`;
@@ -183,6 +186,7 @@ const game: GameModule = {
     const panel = wrap.querySelector<HTMLElement>('[data-panel]')!;
     const toastEl = wrap.querySelector<HTMLElement>('[data-toast]')!;
     const muteBtn = wrap.querySelector<HTMLElement>('[data-a="mute"]')!;
+    const flapBtn = wrap.querySelector<HTMLElement>('[data-flap]')!;
     muteBtn.textContent = save.muted ? '🔇' : '🔊';
     let toastT = 0;
     const toast = (s: string) => { toastEl.textContent = s; toastEl.hidden = false; toastEl.style.opacity = '1'; toastT = 2.4; };
@@ -196,7 +200,7 @@ const game: GameModule = {
     let tab: 'up' | 'missions' | 'skins' = 'up';
     // throw state
     let bx = 0, bh = 0, vx = 0, vh = 0, roll = 0, fuel = 0, maxH = 0, stillT = 0, angle = 0.7, power = 0.5, aimT = 0, throwT = 0;
-    let seeds = 0, shrooms = 0, balloons = 0, bounces = 0, boosting = false, diving = false, gliding = false, reachedMoon = false;
+    let seeds = 0, shrooms = 0, balloons = 0, bounces = 0, boosting = false, diving = false, gliding = false, flapping = false, reachedMoon = false;
     let objs: Obj[] = [];
     let genTo = 0;
     let gen: () => number = rng(1);
@@ -325,8 +329,10 @@ const game: GameModule = {
     }
 
     // ---------- physics
+    let flapT = 0;
     let keys = new Set<string>();
     let held = false;
+    let flapHeld = false; // the Flap button (or ← / A): stop and slow down in the air
     function step(dt: number) {
       throwT += dt;
       const wantBoost = (keys.has('Space') || held || keys.has('ArrowUp')) && fuel > 0;
@@ -345,8 +351,17 @@ const game: GameModule = {
       }
       const g = G * (diving ? 2.2 : 1);
       vh -= g * dt;
-      gliding = ul('wings') > 0 && vh < 0 && !diving && !boosting && bh - groundH(bx) > 40;
-      if (gliding) {
+      flapping = ul('wings') > 0 && (flapHeld || keys.has('ArrowLeft') || keys.has('KeyA')) && !boosting && bh - groundH(bx) > 40;
+      gliding = !flapping && ul('wings') > 0 && vh < 0 && !diving && !boosting && bh - groundH(bx) > 40;
+      if (flapping) {
+        // flap hard: brake the forward speed almost to a stop and hover, sinking slowly (better wings sink slower)
+        vx -= vx * Math.min(1, 2.6 * dt);
+        if (Math.abs(vx) < 3) vx = 0;
+        const sink = -(90 - 8 * ul('wings'));
+        vh += (sink - vh) * Math.min(1, 3.5 * dt);
+        flapT -= dt;
+        if (flapT <= 0) { flapT = 0.22; sfx.flap(); }
+      } else if (gliding) {
         const lift = 0.1 + 0.045 * ul('wings');
         // turn some falling into forward speed, and fall slower
         const take = Math.min(-vh, -vh * lift * 6 * dt + 0);
@@ -546,7 +561,7 @@ const game: GameModule = {
       }
       for (const p of parts) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(sx(p.x), sy(p.h), p.r * Math.max(0.5, zoom), 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
-      drawHamster(ctx, sx(bx), sy(bh), Math.max(0.55, zoom), roll, skin(), t, ul('wings'), boosting, gliding);
+      drawHamster(ctx, sx(bx), sy(bh), Math.max(0.55, zoom), roll, skin(), t, ul('wings'), boosting, gliding, flapping);
       ctx.font = `900 ${Math.round(18 * Math.max(0.7, zoom))}px ui-rounded, sans-serif`; ctx.textAlign = 'center';
       for (const p of pops) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(p.s, sx(p.x), sy(p.h)); ctx.fillStyle = '#e0407a'; ctx.fillText(p.s, sx(p.x), sy(p.h)); }
       ctx.globalAlpha = 1;
@@ -650,6 +665,10 @@ const game: GameModule = {
       ctx.lineJoin = 'round';
       drawWorld(t);
       if (mode === 'fly' || mode === 'aim' || mode === 'power') hud();
+      const showFlap = mode === 'fly' && ul('wings') > 0;
+      if (flapBtn.hidden === showFlap) flapBtn.hidden = !showFlap;
+      if (!showFlap) flapHeld = false;
+      flapBtn.classList.toggle('on', flapping);
       if (mode === 'aim' || mode === 'power') drawAim(t);
       skinCanvases.forEach((c) => { const pc = c.getContext('2d')!; pc.clearRect(0, 0, 140, 140); drawHamster(pc, 70, 72, 2.6, t, SKINS.find((s) => s.id === c.dataset.sk)!, t, 0, false, false); });
     };
@@ -671,11 +690,15 @@ const game: GameModule = {
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
-    const onBlur = () => { keys.clear(); held = false; };
+    const onBlur = () => { keys.clear(); held = false; flapHeld = false; };
     window.addEventListener('blur', onBlur);
     cv.addEventListener('pointerdown', (e) => { if (mode === 'aim' || mode === 'power') press(); else if (mode === 'fly') { held = true; cv.setPointerCapture(e.pointerId); } });
     const up = () => { held = false; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    flapBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); flapHeld = true; flapBtn.setPointerCapture(e.pointerId); });
+    const flapUp = () => { flapHeld = false; };
+    flapBtn.addEventListener('pointerup', flapUp); flapBtn.addEventListener('pointercancel', flapUp);
+    flapBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
     wrap.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
@@ -689,7 +712,7 @@ const game: GameModule = {
         if (save.coins < c) { toast(`You need 🌻 ${(c - save.coins).toLocaleString()} more seeds.`); return; }
         save.coins -= c; save.up[d.id] = l + 1; sfx.buy(); persist(); recordStat(GAME_ID, 'Upgrades bought'); shop();
         if (d.id === 'fuel' && l === 0) toast('🚀 Rocket! Hold Space (or hold your finger down) while flying.');
-        if (d.id === 'wings' && l === 0) toast('🪽 Wings open by themselves when you fall. Hold ↓ to dive.');
+        if (d.id === 'wings' && l === 0) toast('🪽 Wings open by themselves when you fall. Hold ↓ to dive. Hold 🪽 Flap (or ←) to stop and slow down.');
         return;
       }
       const sk = el.closest<HTMLElement>('[data-skin]');
