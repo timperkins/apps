@@ -38,6 +38,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD or arrows walk, or click the ground', 'C charge, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
   },
+  mine: {
+    goal: 'Mine ore, buy gear and be the **last one standing**!',
+    rules: [
+      'You start in the **lobby**. Step into one of the **3 portals**: after 10 seconds a round starts with **everyone standing in it** (bots fill the empty spots).',
+      'The map is **300 × 300 blocks** and **100 high**. Dig down for ore: ⚫ coal, 🟠 copper, ⚪ iron, 🟡 gold, 🔴 ruby and 💎 diamond. The best ore is deepest.',
+      'Open the 🛒 **shop** (B) any time to **sell your ore** for 🪙 coins and buy **pickaxes** (faster digging, and harder ore), **swords**, a **bow** and arrows, **armor**, **TNT**, **blocks** and **food**. Some ore needs a better pickaxe.',
+      'Fight the others with your sword, bow and TNT. Knock someone out and **their ore is yours**.',
+      'The map **shrinks 25 blocks** every **5 minutes**, and right away when only **2 are left**. Outside the red border hurts!',
+      'Knocked out? You go to a **room** with a 🥤 **vending machine** (the fake coin never runs out: get a soda with 30 sips, or chips with 15 in the bag), a 💻 **computer** and a 📺 **TV** showing the round. Pick up the **remote** to move the TV view. Someone else has it? Press **Shift** to steal it!',
+      'You play as **your own character** (My Character). Friends join with 📱 Invite or by opening the game. Hold **Shift** when you click the game to **host** right away.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Hold click: dig, hit, pull the bow or eat', 'Right-click: put a block down', '1-9 or the mouse wheel pick what to hold', 'B shop, V third person view', 'In the room: click things, Shift steals the remote; with the remote: arrows move the view, Q/E change who it follows, + / - zoom', 'Phones: drag on the left to move, drag on the right to look, ⛏️ dig / hit, 🧱 build, ⤒ jump, tap things in the room'],
+  },
   battle: {
     goal: 'Be the **last one standing**! Everyone starts with **nothing**.',
     rules: [
