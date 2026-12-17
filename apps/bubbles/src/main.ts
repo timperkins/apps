@@ -631,8 +631,8 @@ function commitTitle() {
 focusTitle.addEventListener('change', commitTitle);
 focusTitle.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
-    focusTitle.blur();
-    focusAddInput.focus();
+    e.preventDefault();
+    closeFocus();
   }
 });
 
