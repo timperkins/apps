@@ -32,8 +32,16 @@ body {
 }
 
 .photo.has-photo {
-  background-color: #ebe7dc;
+  background-color: transparent;
   background-repeat: no-repeat;
+}
+
+/* Fills any space around the photo with a soft, blurred copy of it. */
+.photo-blur {
+  position: absolute;
+  inset: -40px;
+  background: center / cover no-repeat;
+  filter: blur(28px) saturate(0.9) brightness(1.04);
 }
 
 .board,

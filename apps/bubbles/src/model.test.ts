@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { type Bubble, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+import { type Bubble, MAX_ZOOM, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
 });
 
 describe('model', () => {
-  it('covers the screen and keeps the head on it', () => {
-    for (const [w, h] of [[390, 844], [1280, 800], [768, 1024]]) {
+  it('never zooms the photo far past fitting it, and keeps the head on screen', () => {
+    for (const [w, h] of [[390, 844], [1280, 800], [768, 1024], [2560, 1440]]) {
       const l = coverLayout(w, h);
-      expect(l.offsetX).toBeLessThanOrEqual(0);
-      expect(l.offsetY).toBeLessThanOrEqual(0);
-      expect(l.offsetX + l.photo.width * l.scale).toBeGreaterThanOrEqual(w - 0.01);
+      const contain = Math.min(w / l.photo.width, h / l.photo.height);
+      expect(l.scale).toBeLessThanOrEqual(contain * MAX_ZOOM + 1e-9);
+      const pw = l.photo.width * l.scale;
+      // Either it fills the width, or it's centred in it.
+      if (pw >= w) expect(l.offsetX + pw).toBeGreaterThanOrEqual(w - 0.01);
+      else expect(l.offsetX).toBeCloseTo((w - pw) / 2);
       const head = headPoint(l);
       expect(head.x).toBeGreaterThan(0);
       expect(head.x).toBeLessThan(w);
+      expect(head.y).toBeGreaterThan(0);
     }
   });
 

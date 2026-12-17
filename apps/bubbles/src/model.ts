@@ -68,9 +68,14 @@ export interface Layout {
   top: PhotoPoint;
 }
 
+/** How far past "the whole photo fits" the photo may be enlarged to fill more of the screen. */
+export const MAX_ZOOM = 1.2;
+
 /**
- * Cover the viewport with the photo, keeping the head about a third of the way across where
- * the photo is wide enough to allow it.
+ * Show the photo large but not so zoomed in that it turns soft: it fills the screen when that
+ * needs little enlargement, and otherwise shows nearly all of it, with the gaps filled by a
+ * blurred copy. Where the photo is bigger than the screen, the head sits about a third of the way
+ * across and a bit under halfway down.
  */
 export function coverLayout(
   vw: number,
@@ -78,11 +83,17 @@ export function coverLayout(
   photo: PhotoSize = DEFAULT_PHOTO,
   top: PhotoPoint = DEFAULT_HEAD,
 ): Layout {
-  const scale = Math.max(vw / photo.width, vh / photo.height);
+  const cover = Math.max(vw / photo.width, vh / photo.height);
+  const contain = Math.min(vw / photo.width, vh / photo.height);
+  const scale = Math.min(cover, contain * MAX_ZOOM);
   const w = photo.width * scale;
   const h = photo.height * scale;
-  const offsetX = clamp(vw * 0.3 - top.x * w, vw - w, 0);
-  const offsetY = clamp(vh * 0.45 - top.y * h, vh - h, 0);
+  const fit = (view: number, size: number, at: number, mark: number) =>
+    clamp(view * at - mark * size, view - size, 0);
+  // Narrower than the screen: centre it. Shorter: sit it on the bottom, leaving room above the
+  // head for bubbles.
+  const offsetX = w >= vw ? fit(vw, w, 0.3, top.x) : (vw - w) / 2;
+  const offsetY = h >= vh ? fit(vh, h, 0.45, top.y) : vh - h;
   return { scale, offsetX, offsetY, photo, top };
 }
 

@@ -30,6 +30,7 @@ import {
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
+  <div class="photo-blur" aria-hidden="true"></div>
   <div class="photo" aria-hidden="true"></div>
 
   <section class="gate" hidden>
@@ -87,6 +88,7 @@ app.innerHTML = `
 
 const $ = <T extends Element>(sel: string) => app.querySelector<T>(sel)!;
 const photoEl = $<HTMLDivElement>('.photo');
+const photoBlur = $<HTMLDivElement>('.photo-blur');
 const gate = $<HTMLElement>('.gate');
 const board = $<HTMLElement>('.board');
 const tails = $<HTMLDivElement>('.tails');
@@ -114,6 +116,7 @@ function showGate(message: string, error = '') {
   board.hidden = true;
   closeFocus(false);
   photoEl.style.backgroundImage = '';
+  photoBlur.style.backgroundImage = '';
   $<HTMLParagraphElement>('.gate-text').textContent = message;
   $<HTMLParagraphElement>('.gate-error').textContent = error;
 }
@@ -160,6 +163,7 @@ onAuthStateChanged(auth, (user: User | null) => {
 
 function applyPhoto() {
   photoEl.style.backgroundImage = photo ? `url("${photo.data}")` : '';
+  photoBlur.style.backgroundImage = photoEl.style.backgroundImage;
   photoEl.classList.toggle('has-photo', !!photo);
   photoPrompt.hidden = photo !== null;
   updateHint();
@@ -175,6 +179,21 @@ function applyLayout() {
   const { width, height } = layout.photo;
   photoEl.style.backgroundSize = `${width * layout.scale}px ${height * layout.scale}px`;
   photoEl.style.backgroundPosition = `${layout.offsetX}px ${layout.offsetY}px`;
+  // Feather the photo's edges into the blurred copy where it doesn't reach the screen's edges.
+  const w = width * layout.scale;
+  const ox = layout.offsetX;
+  const oy = layout.offsetY;
+  const solid = 'linear-gradient(#000, #000)';
+  const fadeX =
+    ox > 0
+      ? `linear-gradient(to right, transparent ${ox}px, #000 ${ox + 40}px, #000 ${ox + w - 40}px, transparent ${ox + w}px)`
+      : solid;
+  const fadeY = oy > 0 ? `linear-gradient(to bottom, transparent ${oy}px, #000 ${oy + 70}px)` : solid;
+  const mask = `${fadeX}, ${fadeY}`;
+  photoEl.style.maskImage = mask;
+  photoEl.style.webkitMaskImage = mask;
+  photoEl.style.maskComposite = 'intersect';
+  photoEl.style.setProperty('-webkit-mask-composite', 'source-in');
   for (const b of bubbles) positionBubble(b);
   drawTails();
   if (focusId) sizeFocusCloud();

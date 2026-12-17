@@ -63,8 +63,11 @@ export function saveHead(email: string, head: PhotoPoint): Promise<void> {
 export async function prepareJpeg(file: File): Promise<StoredPhoto> {
   const bitmap = await createImageBitmap(file);
   for (const [maxSide, quality] of [
-    [1400, 0.82],
-    [1200, 0.75],
+    [2000, 0.82],
+    [1800, 0.8],
+    [1600, 0.78],
+    [1400, 0.75],
+    [1200, 0.72],
     [1000, 0.7],
     [800, 0.65],
   ] as const) {
