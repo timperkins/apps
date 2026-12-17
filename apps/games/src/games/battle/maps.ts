@@ -541,18 +541,16 @@ export class World {
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
     let best = max;
     if (!this.def.void && dy < -1e-6) { const t = -oy / dy; if (t >= 0 && t < best) best = t; }
+    // slab test per box, written out without arrays: this runs every frame for the camera and a lot for bots
+    const ix = Math.abs(dx) < 1e-9 ? 0 : 1 / dx, iy = Math.abs(dy) < 1e-9 ? 0 : 1 / dy, iz = Math.abs(dz) < 1e-9 ? 0 : 1 / dz;
     for (const b of this.boxes) {
-      let t0 = 0, t1 = best;
-      const axes: [number, number, number, number][] = [[ox, dx, b.x0, b.x1], [oy, dy, b.y0, b.y1], [oz, dz, b.z0, b.z1]];
-      let hit = true;
-      for (const [o, d, lo, hi] of axes) {
-        if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { hit = false; break; } continue; }
-        let a = (lo - o) / d, c = (hi - o) / d;
-        if (a > c) [a, c] = [c, a];
-        if (a > t0) t0 = a;
-        if (c < t1) t1 = c;
-        if (t0 > t1) { hit = false; break; }
-      }
+      let t0 = 0, t1 = best, hit = true;
+      if (ix === 0) { if (ox < b.x0 || ox > b.x1) continue; }
+      else { let a = (b.x0 - ox) * ix, c = (b.x1 - ox) * ix; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue; }
+      if (iy === 0) { if (oy < b.y0 || oy > b.y1) continue; }
+      else { let a = (b.y0 - oy) * iy, c = (b.y1 - oy) * iy; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue; }
+      if (iz === 0) { if (oz < b.z0 || oz > b.z1) hit = false; }
+      else { let a = (b.z0 - oz) * iz, c = (b.z1 - oz) * iz; if (a > c) { const s = a; a = c; c = s; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) hit = false; }
       if (hit && t0 < best) best = t0;
     }
     return best;

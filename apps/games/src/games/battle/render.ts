@@ -14,9 +14,12 @@ export interface ShownP {
   weapon: number; swing: number; dead: boolean;
 }
 
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite | null; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3 }
-interface LootV { g: THREE.Group; seen: boolean; y: number; phase: number }
+interface PersonV { rig: Rig; key: string; lookRef: Character; nameRef: string; tag: THREE.Sprite | null; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3 }
+interface LootV { g: THREE.Group; item: THREE.Object3D; seen: boolean; y: number; phase: number }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'ring'; vx?: number; vy?: number; vz?: number; s?: number }
+
+// Quality steps the game drops through when frames get slow: how sharp the picture is, then shadows and outlines.
+const SHARPNESS = [2, 1.5, 1.25, 1, 0.8, 0.65];
 
 export class View {
   renderer: THREE.WebGLRenderer;
@@ -28,7 +31,7 @@ export class View {
   private lights: THREE.Object3D[] = [];
   private people = new Map<number, PersonV>();
   private loot = new Map<number, LootV>();
-  private lootKey = '';
+  private lootRef: number[] | null = null;
   private projMeshes: THREE.Mesh[] = [];
   private fx: Fx[] = [];
   private time = 0;
@@ -41,19 +44,37 @@ export class View {
   private smallRocketMat = toon({ color: '#c8301c', emissive: '#ff6020', emissiveIntensity: 0.4 });
   private flameGeo = new THREE.SphereGeometry(0.18, 7, 5);
   private puffGeo = new THREE.SphereGeometry(1, 6, 4);
+  private boomGeo = new THREE.SphereGeometry(1, 20, 14);
+  // Puffs, flames and booms are reused instead of made new each time, and muzzle flashes and blasts share a few
+  // lights that never leave the scene: adding or removing a light makes every material rebuild its shader, which
+  // froze the game for a moment on every shot.
+  private spare: THREE.Mesh[] = [];
+  private spareLines: THREE.Line[] = [];
+  private flashes: { l: THREE.PointLight; until: number }[] = [];
   private shadows: boolean;
+  private quality = 0;
+  private slowT = 0;
+  private fastT = 0;
+  private useOutline = true;
   fov = 68;
 
   constructor(private canvas: HTMLCanvasElement, private phone: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(phone ? 1.5 : 2, devicePixelRatio));
+    this.quality = SHARPNESS.findIndex((r) => r <= Math.min(phone ? 1.5 : 1.75, devicePixelRatio));
+    if (this.quality < 0) this.quality = SHARPNESS.length - 1;
+    this.renderer.setPixelRatio(Math.min(SHARPNESS[this.quality], devicePixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.shadows = !phone;
     this.renderer.shadowMap.enabled = this.shadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.add(this.camera);
+    for (let i = 0; i < 3; i++) {
+      const l = new THREE.PointLight(0xffd080, 0, 6);
+      this.scene.add(l);
+      this.flashes.push({ l, until: 0 });
+    }
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.005 : 0.0038, defaultColor: [0.07, 0.07, 0.09], defaultAlpha: 1 });
     // the storm: a tall purple wall that closes in
     this.storm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 80, 64, 1, true), new THREE.MeshBasicMaterial({ color: '#9a3aff', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
@@ -78,7 +99,7 @@ export class View {
     }
     for (const l of this.lights) this.scene.remove(l);
     for (const v of this.loot.values()) this.scene.remove(v.g);
-    this.loot.clear(); this.lootKey = '';
+    this.loot.clear(); this.lootRef = null;
     this.world = new World(index);
     this.mapView = buildMap(this.world);
     this.scene.add(this.mapView.g);
@@ -90,16 +111,18 @@ export class View {
     const seen = new Set<number>();
     for (const s of list) {
       seen.add(s.id);
-      const key = JSON.stringify(s.look) + s.name;
       let v = this.people.get(s.id);
-      if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
+      if (v && (v.lookRef !== s.look || v.nameRef !== s.name)) {
+        const key = JSON.stringify(s.look) + s.name;
+        if (v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; } else { v.lookRef = s.look; v.nameRef = s.name; }
+      }
       if (!v) {
         const rig = bakeRig(buildPerson(s.look));
         const tag = s.me ? null : nameTag(s.name);
         // Battle: walls hide name tags, so they don't give away where people are hiding
         if (tag) { tag.position.y = 2.25; tag.material.depthTest = true; rig.root.add(tag); }
         this.scene.add(rig.root);
-        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z) };
+        v = { rig, key: JSON.stringify(s.look) + s.name, lookRef: s.look, nameRef: s.name, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z) };
         this.people.set(s.id, v);
       }
       if (v.gunId !== s.weapon) {
@@ -115,11 +138,19 @@ export class View {
         const hp = Math.max(0, Math.round(s.hp));
         if (hp !== v.barV) {
           v.barV = hp;
-          if (v.bar) { v.rig.root.remove(v.bar); (v.bar.material as THREE.SpriteMaterial).map?.dispose(); v.bar.material.dispose(); }
-          v.bar = healthBar(hp / 100, hp > 50 ? '#5ad05a' : hp > 25 ? '#f0c43a' : '#e0443c');
-          v.bar.position.y = 2.0;
-          v.bar.material.depthTest = true;
-          v.rig.root.add(v.bar);
+          const fresh = healthBar(hp / 100, hp > 50 ? '#5ad05a' : hp > 25 ? '#f0c43a' : '#e0443c');
+          if (v.bar) {
+            // keep the old sprite and its material, just swap the picture (a new material would rebuild its shader)
+            v.bar.material.map?.dispose();
+            v.bar.material.map = fresh.material.map;
+            v.bar.scale.copy(fresh.scale);
+            fresh.material.dispose();
+          } else {
+            v.bar = fresh;
+            v.bar.position.y = 2.0;
+            v.bar.material.depthTest = true;
+            v.rig.root.add(v.bar);
+          }
         }
         v.bar!.visible = !s.dead && s.hp < 100;
       }
@@ -131,7 +162,7 @@ export class View {
       v.px = s.x; v.pz = s.z;
       const r = v.rig.root;
       if (s.me) v.pos.set(s.x, s.y, s.z);
-      else v.pos.lerp(new THREE.Vector3(s.x, s.y, s.z), Math.min(1, dt * 14));
+      else { const k = Math.min(1, dt * 14); v.pos.x += (s.x - v.pos.x) * k; v.pos.y += (s.y - v.pos.y) * k; v.pos.z += (s.z - v.pos.z) * k; }
       r.position.copy(v.pos);
       r.rotation.set(0, s.yaw, 0);
       r.visible = !s.dead;
@@ -148,9 +179,8 @@ export class View {
     const fx = Math.sin(yaw) * Math.cos(pitch), fy = Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
     const o = v.pos.clone().add(new THREE.Vector3(fx * 0.9 - Math.cos(yaw) * 0.2, 1.35 + fy * 0.9, fz * 0.9 + Math.sin(yaw) * 0.2));
     for (let i = 0; i < 2; i++) {
-      const m = new THREE.Mesh(this.flameGeo, new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? '#ffb030' : '#ff5a1a', transparent: true, opacity: 0.9, depthWrite: false }));
+      const m = this.grab(this.flameGeo, Math.random() < 0.5 ? 0xffb030 : 0xff5a1a, 0.9);
       m.position.copy(o);
-      this.scene.add(m);
       const sp = 11 + Math.random() * 3, s = 0.09;
       this.fx.push({ o: m, life: 0.5, max: 0.5, kind: 'flame', vx: (fx + (Math.random() - 0.5) * s * 2) * sp, vy: (fy + (Math.random() - 0.5) * s * 2) * sp + 0.6, vz: (fz + (Math.random() - 0.5) * s * 2) * sp });
     }
@@ -167,9 +197,8 @@ export class View {
 
   // ---------- loot and chests ----------
   setLoot(ls: number[]) {
-    const key = ls.join(',');
-    if (key !== this.lootKey) {
-      this.lootKey = key;
+    if (ls !== this.lootRef) {
+      this.lootRef = ls;
       for (const v of this.loot.values()) v.seen = false;
       for (let i = 0; i < ls.length; i += LS) {
         const id = ls[i], type = ls[i + 1], wi = ls[i + 2], x = ls[i + 3] / 100, y = ls[i + 4] / 100, z = ls[i + 5] / 100;
@@ -196,7 +225,7 @@ export class View {
           if (type === LOOT.weapon && wi >= 6) g.add(beam);
           g.position.set(x, y, z);
           this.scene.add(g);
-          v = { g, seen: true, y, phase: Math.random() * 6 };
+          v = { g, item, seen: true, y, phase: Math.random() * 6 };
           this.loot.set(id, v);
         }
         v.seen = true;
@@ -204,8 +233,8 @@ export class View {
       for (const [id, v] of this.loot) if (!v.seen) { this.scene.remove(v.g); this.loot.delete(id); }
     }
     for (const v of this.loot.values()) {
-      const it = v.g.getObjectByName('item');
-      if (it) { it.rotation.y = this.time * 1.4 + v.phase; it.position.y = (it.position.y > 0.4 ? 0.55 : 0.15) + Math.sin(this.time * 2.5 + v.phase) * 0.06; }
+      const it = v.item;
+      { it.rotation.y = this.time * 1.4 + v.phase; it.position.y = (it.position.y > 0.4 ? 0.55 : 0.15) + Math.sin(this.time * 2.5 + v.phase) * 0.06; }
     }
   }
 
@@ -243,37 +272,69 @@ export class View {
   shot(from: THREE.Vector3 | [number, number, number], ends: number[], color = 0xffe08a) {
     const a = from instanceof THREE.Vector3 ? from : new THREE.Vector3(...from);
     for (let i = 0; i + 2 < ends.length; i += 3) {
-      const g = new THREE.BufferGeometry().setFromPoints([a, new THREE.Vector3(ends[i], ends[i + 1], ends[i + 2])]);
-      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: true }));
-      this.scene.add(l);
+      let l = this.spareLines.pop();
+      if (!l) {
+        l = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ transparent: true }));
+        l.frustumCulled = false;
+        l.userData.pooled = true;
+        this.scene.add(l);
+      }
+      const pos = l.geometry.getAttribute('position') as THREE.BufferAttribute;
+      pos.setXYZ(0, a.x, a.y, a.z); pos.setXYZ(1, ends[i], ends[i + 1], ends[i + 2]);
+      pos.needsUpdate = true;
+      (l.material as THREE.LineBasicMaterial).color.set(color);
+      (l.material as THREE.LineBasicMaterial).opacity = 1;
+      l.visible = true;
       this.fx.push({ o: l, life: 0.09, max: 0.09, kind: 'tracer' });
       this.puff(ends[i], ends[i + 1], ends[i + 2], 0xcfc8b8, 1, 0.06);
     }
-    const flash = new THREE.PointLight(0xffd080, 6, 6);
-    flash.position.copy(a);
-    this.scene.add(flash);
-    this.fx.push({ o: flash, life: 0.06, max: 0.06, kind: 'flash', s: 6 });
+    this.flash(a.x, a.y, a.z, 0xffd080, 6, 6, 0.06);
   }
 
   boom(x: number, y: number, z: number, r: number) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true }));
+    const m = this.grab(this.boomGeo, 0xffa040, 1);
     m.position.set(x, y, z);
-    this.scene.add(m);
     this.fx.push({ o: m, life: 0.5, max: 0.5, kind: 'boom', s: r });
-    const light = new THREE.PointLight(0xff9040, 80, r * 5);
-    light.position.set(x, y + 1, z);
-    this.scene.add(light);
-    this.fx.push({ o: light, life: 0.35, max: 0.35, kind: 'flash', s: 80 });
+    this.flash(x, y + 1, z, 0xff9040, 80, r * 5, 0.35);
     for (let i = 0; i < 14; i++) this.puff(x, y, z, 0x3a3430, 4);
   }
 
   puff(x: number, y: number, z: number, color: number, spd = 2, size = 0.09) {
-    const m = new THREE.Mesh(this.puffGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    const m = this.grab(this.puffGeo, color, 1);
     m.scale.setScalar(size * (0.7 + Math.random() * 0.6));
     m.position.set(x, y, z);
-    this.scene.add(m);
     const a = Math.random() * Math.PI * 2;
     this.fx.push({ o: m, life: 0.6, max: 0.6, kind: 'puff', vx: Math.cos(a) * spd * Math.random(), vy: 1 + Math.random() * spd, vz: Math.sin(a) * spd * Math.random() });
+  }
+
+  /** A spare effect ball (a puff, flame or blast), or a new one if none are free. */
+  private grab(geo: THREE.BufferGeometry, color: number, opacity: number) {
+    let m = this.spare.pop();
+    if (!m) {
+      m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+      m.userData.pooled = true;
+      this.scene.add(m);
+    }
+    m.geometry = geo;
+    const mat = m.material as THREE.MeshBasicMaterial;
+    mat.color.set(color);
+    mat.opacity = opacity;
+    m.scale.setScalar(1);
+    m.visible = true;
+    return m;
+  }
+
+  /** Light up a spot for a moment with one of the shared flash lights. */
+  private flash(x: number, y: number, z: number, color: number, power: number, dist: number, life: number) {
+    let f = this.flashes[0];
+    for (const c of this.flashes) if (c.until < f.until) f = c;
+    f.l.position.set(x, y, z);
+    f.l.color.set(color);
+    f.l.distance = dist;
+    f.l.intensity = power;
+    f.until = this.time + life;
+    if (this.fx.some((e) => e.o === f.l)) this.fx = this.fx.filter((e) => e.o !== f.l);
+    this.fx.push({ o: f.l, life, max: life, kind: 'flash', s: power });
   }
 
   sparkle(x: number, y: number, z: number, color = 0xffe066, n = 12) { for (let i = 0; i < n; i++) this.puff(x, y + 0.5, z, color, 2.5, 0.06); }
@@ -315,14 +376,41 @@ export class View {
         ((f.o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = k * 0.9;
       } else if (f.kind === 'text') { f.o.position.y += dt * 1.2; ((f.o as THREE.Sprite).material as THREE.SpriteMaterial).opacity = k; }
       if (f.life <= 0) {
-        this.scene.remove(f.o);
         const m = f.o as THREE.Mesh;
-        if (f.kind === 'tracer' || f.kind === 'boom' || f.kind === 'text') m.geometry?.dispose?.();
-        if (f.kind !== 'flash') (m.material as THREE.Material)?.dispose?.();
+        if (f.kind === 'flash') {
+          // the light stays in the scene (see flashes); it just goes dark unless something newer took it over
+          if (this.time >= (this.flashes.find((c) => c.l === f.o)?.until ?? 0) - 1e-6) (f.o as THREE.PointLight).intensity = 0;
+        } else if (m.userData.pooled) { m.visible = false; if (f.kind === 'tracer') this.spareLines.push(f.o as THREE.Line); else this.spare.push(m); }
+        else {
+          this.scene.remove(f.o);
+          if (f.kind === 'tracer' || f.kind === 'text') m.geometry?.dispose?.();
+          if (f.kind === 'text') ((m.material as THREE.SpriteMaterial).map)?.dispose();
+          (m.material as THREE.Material)?.dispose?.();
+        }
       }
     }
     this.fx = this.fx.filter((f) => f.life > 0);
-    this.outline.render(this.scene, this.camera);
+    if (this.useOutline) this.outline.render(this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
+    this.adapt(dt);
+  }
+
+  /** If frames keep coming slowly, draw a less sharp picture (and then drop shadows and outlines) until it's smooth. */
+  private adapt(dt: number) {
+    if (dt > 1 / 45) { this.slowT += dt; this.fastT = 0; } else { this.fastT += dt; this.slowT = Math.max(0, this.slowT - dt * 0.5); }
+    if (this.slowT > 1.5) {
+      this.slowT = 0;
+      if (this.quality < SHARPNESS.length - 1) {
+        this.quality++;
+        this.renderer.setPixelRatio(Math.min(SHARPNESS[this.quality], devicePixelRatio));
+        this.resize();
+      } else if (this.shadows) {
+        this.shadows = false;
+        this.renderer.shadowMap.enabled = false;
+        this.renderer.shadowMap.needsUpdate = true;
+        this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
+      } else this.useOutline = false;
+    }
   }
 
   /** Where the middle of the screen points: the first person (not me) or wall along the camera's ray. */
