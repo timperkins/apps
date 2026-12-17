@@ -86,7 +86,7 @@ const game: GameModule = {
     const openChests = new Set<number>();
     const weaponOf = new Map<number, number>();
     let phase: Phase = 'start', map = -1, endAt = 0, round = 0, ring: [number, number, number, number] = [1e9, 1e9, 100, 5], aliveN = 0, winner = '';
-    let slots: number[] = [], ammo = 0, kills = 0, lastKills = 0;
+    let slots: number[] = [], ammo = 0, kills = 0, lastKills = 0, shownHp = NaN;
     let myHp = HP_MAX, myDead = 0, watchId = -1;
     let clockOffset: number | null = null;
     const now = () => performance.now() / 1000;
@@ -679,10 +679,9 @@ const game: GameModule = {
         if (!blocked && !frozen) {
           if (keys.has('w') || keys.has('arrowup')) fwd += 1;
           if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
-          if (keys.has('d')) side += 1;
-          if (keys.has('a')) side -= 1;
-          if (keys.has('arrowleft')) yaw += 2.6 * dt;
-          if (keys.has('arrowright')) yaw -= 2.6 * dt;
+          // only the mouse turns the camera: the arrow keys walk, like W A S D
+          if (keys.has('d') || keys.has('arrowright')) side += 1;
+          if (keys.has('a') || keys.has('arrowleft')) side -= 1;
           if (stickId >= 0) { fwd = -stickY; side = stickX; }
           jump = keys.has(' ') || touchJump;
         }
@@ -742,9 +741,12 @@ const game: GameModule = {
           if (near) promptEl.textContent = near === 'chest' ? `${touchMode ? '✋' : 'E'} Open the chest` : `${touchMode ? '✋' : 'E'} Swap your ${WEAPONS[myWeapon()].name} for this`;
           if (myDead && watched) outEl.dataset.watch = watched.name;
         }
-        hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / HP_MAX) * 100)}%`;
-        hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${HP_MAX}`;
-        hpEl.classList.toggle('low', myHp < 30);
+        if (myHp !== shownHp) {
+          shownHp = myHp;
+          hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / HP_MAX) * 100)}%`;
+          hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${HP_MAX}`;
+          hpEl.classList.toggle('low', myHp < 30);
+        }
         const outside = phase === 'fight' && !myDead && Math.hypot(body.x, body.z) > ringNow();
         el.classList.toggle('in-storm', outside);
       } else {
