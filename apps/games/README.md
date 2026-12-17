@@ -19,6 +19,18 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Secret code 32123** (same page: "enter the code 32123 in a place to see how many devices are playing/looking at games"): type 32123 in the search box to see how many devices have games.trom.dev open right now, split into logged in and guests, and how many are in each game. Every open tab checks in to `presence/{deviceId}` every 45 seconds while it's showing (`src/hub/presence.ts`); a device counts if it checked in within 2 minutes. TTL (`expiresAt`) clears them after a day.
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## Mine
+
+From Tim's handwritten page. Code in `src/games/mine/`: blocks, ores, the shop and round timing in `data.ts`, the block worlds (the 300 × 300 × 100 arena made from a seed one 16 × 16 column at a time, the lobby, the knocked-out room), walking and pointing at blocks in `world.ts`, the rounds, fighting, TNT, arrows, the shrinking border, the remote and the bots in `sim.ts` (no DOM, so `Host` runs headless), block textures, block drawing and the TV in `render.ts`, models (held items, soda, chips, remote, vending machine, computer, TV, couch) in `models.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'mine'`, PeerJS prefix `trom-mine-`), sounds (sipping, slurping, crunching) in `audio.ts`, screens and controls in `index.ts`.
+
+- **Lobby**: 3 portal pads. Standing on one starts a 10 second countdown; the round starts with everyone on the pad, and bots fill up to the host's bot setting (☰, 4 by default). Stepping onto a pad whose round is still going takes you to its room to watch.
+- **The map**: 300 × 300 blocks, 100 high: grass, dirt and stone with caves, trees, and ore veins (coal, copper, iron, gold, ruby, diamond; the best ones deepest). Everyone builds the same map from the round's seed; only dug and placed blocks go over the network.
+- **Shop** (B): sell ore for coins; buy pickaxes (faster, and needed for harder ore), swords, a bow and arrows, armor, TNT, blocks and food. Knocking someone out gives you their ore and half their coins.
+- **Shrinking**: the border (red wall, hurts outside it) shrinks 25 blocks every 5 minutes, and right away once only 2 are left.
+- **Knocked out**: you go to a room with a vending machine (fake coin, never runs out: soda with 30 sips and a sipping / slurping sound, or chips with 15 in the bag, a crunch, and crumbs that land on the edges of your screen), a computer (who's left, back to the lobby) and a TV showing the round. Click the remote to pick it up and move the TV view (arrows, Q / E, + / -); Shift steals it, and the person who had it isn't told who.
+- **Multiplayer**: auto-join or Lobby mode like the other games, 📱 Invite QR code (`games.trom.dev/?mine=CODE#mine`), Party tickets, Shift+click hosts. Up to 12 people.
+- `npm run mine-check` plays bots-only rounds headless and checks each one starts, ends with a winner and goes back to the lobby. In dev, `window.__mine` has test helpers.
+
 ## Miners Go
 
 From Tim's handwritten page. Code in `src/games/miners-go/`: every number (ores, stations, TNT, upgrades, mines, museum, the goal) in `data.ts`, the game, drawing and screens in `index.ts`. Single player, saved on this device (`miners-go-v1`, synced to profiles like every save).

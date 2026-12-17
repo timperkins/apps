@@ -4,6 +4,22 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'mine',
+    title: 'Mine',
+    tagline: 'Step into one of 3 portals to start a round with whoever is in it. Dig through a 300 × 300 block map full of ore, sell it for blocks, pickaxes, swords, bows, armor and TNT, and fight to be the last one standing. The map shrinks every 5 minutes. Knocked out? Grab a soda or chips from the vending machine and watch the round on TV (Shift steals the remote).',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#8fc8ff"/>
+      <rect y="30" width="120" height="6" fill="#5fae3e"/><rect y="36" width="120" height="10" fill="#8a5a36"/><rect y="46" width="120" height="34" fill="#8b8f96"/>
+      <g fill="#6f737a"><rect x="8" y="52" width="6" height="3"/><rect x="40" y="66" width="7" height="3"/><rect x="92" y="58" width="6" height="3"/><rect x="70" y="72" width="8" height="3"/></g>
+      <g><rect x="18" y="60" width="6" height="6" fill="#4ee0d8"/><rect x="24" y="66" width="5" height="5" fill="#4ee0d8"/><rect x="100" y="68" width="6" height="6" fill="#e0244a"/><rect x="56" y="54" width="5" height="5" fill="#ffd23a"/><rect x="61" y="58" width="5" height="5" fill="#ffd23a"/><rect x="80" y="48" width="5" height="5" fill="#2b2b2b"/></g>
+      <path d="M34 46h14v34H34z" fill="#3a2a1a" opacity=".55"/>
+      <g transform="translate(90 26)"><rect x="-6" y="-14" width="3" height="16" fill="#2a1a40"/><rect x="9" y="-14" width="3" height="16" fill="#2a1a40"/><rect x="-6" y="-16" width="18" height="3" fill="#2a1a40"/><rect x="-3" y="-13" width="12" height="14" fill="#b070ff" opacity=".75"/></g>
+      <g transform="translate(30 20) rotate(-35)"><rect x="-1.5" y="-2" width="3" height="20" fill="#6b4a2a"/><path d="M-11 -1q11-8 22 0l-2 2q-9-5-18 0z" fill="#5fe8e0" stroke="#1c4a48" stroke-width=".8"/></g>
+      <text x="60" y="18" font-size="16" font-weight="900" text-anchor="middle" fill="#ffb23a" stroke="#3a1a06" stroke-width="2.6" paint-order="stroke" font-family="sans-serif">MINE</text>
+    </svg>`,
+    load: () => import('./mine/index'),
+  },
+  {
     id: 'miners-go',
     title: 'Miners Go',
     tagline: 'Place TNT on the mine wall, take its string to the starter and BOOM! Carry the rocks to the right ore line (stone, iron, copper, gold, diamond, ruby, topaz, uranium), process and polish them, build museum statues, buy deeper mines and try to reach a 1 with 100 zeros.',
