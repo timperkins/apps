@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Rules for the "bubbles" databases. Only this Google account can read or write anything.
+// src/config.ts has the same list for the UI; keep them in sync.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(email) {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['tjp503@gmail.com']
+        && email == request.auth.token.email.lower();
+    }
+
+    function validBubble(d) {
+      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt'])
+        && d.text is string && d.text.size() <= 80
+        && d.color is string && d.color.size() <= 40
+        && d.x is number && d.y is number
+        && d.items is list && d.items.size() <= 200
+        && d.createdAt is number;
+    }
+
+    match /users/{email}/bubbles/{id} {
+      allow read, delete: if owner(email);
+      allow create, update: if owner(email) && validBubble(request.resource.data);
+    }
+
+    // The background photo, as a JPEG data URL, so it's never public.
+    match /users/{email}/photo/{id} {
+      allow read: if owner(email);
+      allow create, update: if owner(email) && id == 'background'
+        && request.resource.data.data is string && request.resource.data.data.size() <= 1000000
+        && request.resource.data.width is number && request.resource.data.height is number;
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "bubbles",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-bubbles \"vitest run --config rules-tests/vitest.config.ts\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "vitest": "^5.1.2"
+  }
+}

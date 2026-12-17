@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { type Bubble, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart } from './model';
+
+const bubble = (over: Partial<Bubble> = {}): Bubble => ({
+  id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
+});
+
+describe('model', () => {
+  it('covers the screen and keeps the head on it', () => {
+    for (const [w, h] of [[390, 844], [1280, 800], [768, 1024]]) {
+      const l = coverLayout(w, h);
+      expect(l.offsetX).toBeLessThanOrEqual(0);
+      expect(l.offsetY).toBeLessThanOrEqual(0);
+      expect(l.offsetX + l.photo.width * l.scale).toBeGreaterThanOrEqual(w - 0.01);
+      const head = headPoint(l);
+      expect(head.x).toBeGreaterThan(0);
+      expect(head.x).toBeLessThan(w);
+    }
+  });
+
+  it('starts tails on the side of the head facing the bubble', () => {
+    const l = coverLayout(1280, 800);
+    const above = tailStart(l, 600, 0);
+    const right = tailStart(l, 1280, 400);
+    expect(above.y).toBeLessThan(right.y);
+    expect(right.x).toBeGreaterThan(above.x);
+  });
+
+  it('places new bubbles away from existing ones', () => {
+    const l = coverLayout(1280, 800);
+    const first = placeBubble([], { w: 180, h: 95 }, 1280, 800, l);
+    const taken = [{ x: first.x * 1280 - 90, y: first.y * 800 - 47, w: 180, h: 95 }];
+    const second = placeBubble(taken, { w: 180, h: 95 }, 1280, 800, l);
+    const gap = Math.hypot((second.x - first.x) * 1280, (second.y - first.y) * 800);
+    expect(gap).toBeGreaterThan(150);
+  });
+
+  it('gives neighbouring bubbles different colours', () => {
+    expect(nextColor([bubble({ color: PALETTE[0] })])).not.toBe(PALETTE[0]);
+  });
+
+  it('counts and sorts to-dos', () => {
+    const items = [
+      { id: '1', text: 'a', done: true },
+      { id: '2', text: 'b', done: false },
+    ];
+    expect(openCount(bubble({ items }))).toBe(1);
+    expect(sortedItems(items).map((i) => i.id)).toEqual(['2', '1']);
+  });
+
+  it('draws a closed cloud', () => {
+    expect(cloudPath(200, 100)).toMatch(/^M.*Z$/);
+  });
+});
