@@ -1,6 +1,5 @@
 import './style.css';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { isAllowed } from './config';
 import { auth, logOut, redirectError, signIn } from './firebase';
 import {
   type Bubble,
@@ -15,12 +14,14 @@ import {
   placeBubble,
   sortedItems,
   tailStart,
+  toPhoto,
 } from './model';
 import {
   type StoredPhoto,
   deleteBubble,
   prepareJpeg,
   saveBubble,
+  saveHead,
   savePhoto,
   updateBubble,
   watchBubbles,
@@ -37,7 +38,6 @@ app.innerHTML = `
       <h1>Thought Bubbles</h1>
       <p class="gate-text">Sign in to see what's on your mind.</p>
       <button class="gate-signin primary" type="button">Sign in with Google</button>
-      <button class="gate-signout link" type="button" hidden>Use a different account</button>
       <p class="gate-error" role="alert"></p>
     </div>
   </section>
@@ -47,15 +47,20 @@ app.innerHTML = `
     <div class="bubbles"></div>
     <p class="hint" hidden>Tap + to add something you're thinking about.</p>
     <div class="photo-prompt" hidden>
-      <p>Choose the photo of you to float your thoughts above.</p>
+      <p>Choose a photo of yourself to float your thoughts above.</p>
       <button class="primary choose-photo" type="button">Choose photo</button>
     </div>
     <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false">⋯</button>
     <div class="menu" hidden>
       <button type="button" class="choose-photo">Change photo</button>
+      <button type="button" class="mark-head">Move head marker</button>
       <button type="button" class="signout">Sign out</button>
     </div>
     <button class="add" type="button" aria-label="Add a thought bubble">+</button>
+  </section>
+
+  <section class="marker" hidden>
+    <p>Tap the top of your head</p>
   </section>
 
   <section class="focus" hidden>
@@ -104,21 +109,18 @@ let draggingId: string | null = null;
 
 // ---- Sign-in -----------------------------------------------------------------------------------
 
-function showGate(message: string, error = '', signedInElsewhere = false) {
+function showGate(message: string, error = '') {
   gate.hidden = false;
   board.hidden = true;
   closeFocus(false);
   photoEl.style.backgroundImage = '';
   $<HTMLParagraphElement>('.gate-text').textContent = message;
   $<HTMLParagraphElement>('.gate-error').textContent = error;
-  $<HTMLButtonElement>('.gate-signin').hidden = signedInElsewhere;
-  $<HTMLButtonElement>('.gate-signout').hidden = !signedInElsewhere;
 }
 
 $('.gate-signin').addEventListener('click', () => {
   signIn().catch((e: Error) => showGate("Sign in to see what's on your mind.", e.message));
 });
-$('.gate-signout').addEventListener('click', () => logOut());
 
 redirectError().then((err) => {
   if (err) $<HTMLParagraphElement>('.gate-error').textContent = err;
@@ -131,11 +133,10 @@ onAuthStateChanged(auth, (user: User | null) => {
   elements.clear();
   bubbles = [];
   photo = undefined;
+  marker.hidden = true;
   if (!user) return showGate("Sign in to see what's on your mind.");
-  if (!isAllowed(user.email)) {
-    return showGate(`${user.email} can't open these Thought Bubbles.`, '', true);
-  }
-  email = user.email!.toLowerCase();
+  if (!user.email) return showGate('This Google account has no email address.');
+  email = user.email.toLowerCase();
   gate.hidden = true;
   board.hidden = false;
   unsubscribe.push(
@@ -170,7 +171,7 @@ function updateHint() {
 }
 
 function applyLayout() {
-  layout = coverLayout(innerWidth, innerHeight, photo ?? undefined);
+  layout = coverLayout(innerWidth, innerHeight, photo ?? undefined, photo?.head);
   const { width, height } = layout.photo;
   photoEl.style.backgroundSize = `${width * layout.scale}px ${height * layout.scale}px`;
   photoEl.style.backgroundPosition = `${layout.offsetX}px ${layout.offsetY}px`;
@@ -193,10 +194,38 @@ fileInput.addEventListener('change', async () => {
   try {
     showToast('Saving your photo…');
     await savePhoto(email, await prepareJpeg(file));
-    showToast('Photo saved.');
+    toast.hidden = true;
+    startMarking();
   } catch (e) {
     showToast((e as Error).message);
   }
+});
+
+// ---- Marking the top of the head ---------------------------------------------------------------
+
+const marker = $<HTMLElement>('.marker');
+
+function startMarking() {
+  menu.hidden = true;
+  closeFocus(false);
+  marker.hidden = false;
+  board.classList.add('marking');
+}
+
+marker.addEventListener('click', (e) => {
+  marker.hidden = true;
+  board.classList.remove('marking');
+  const head = toPhoto(layout, e.clientX, e.clientY);
+  if (photo) {
+    photo = { ...photo, head };
+    applyLayout();
+  }
+  write(saveHead(email, head));
+});
+
+$('.mark-head').addEventListener('click', () => {
+  if (photo) startMarking();
+  else showToast('Choose a photo first.');
 });
 
 menuButton.addEventListener('click', () => {

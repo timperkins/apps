@@ -9,7 +9,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Bubble, PhotoSize } from './model';
+import type { Bubble, PhotoPoint, PhotoSize } from './model';
 
 // Everything lives under users/{email}: bubbles/{id} and photo/background.
 const base = (email: string) => `users/${email.toLowerCase()}`;
@@ -39,6 +39,8 @@ export function deleteBubble(email: string, id: string): Promise<void> {
 export interface StoredPhoto extends PhotoSize {
   /** A JPEG data URL. Kept under Firestore's 1 MiB document limit. */
   data: string;
+  /** Where the person marked the top of their head. */
+  head?: PhotoPoint;
 }
 
 export function watchPhoto(email: string, onChange: (photo: StoredPhoto | null) => void) {
@@ -51,6 +53,10 @@ export function watchPhoto(email: string, onChange: (photo: StoredPhoto | null) 
 
 export function savePhoto(email: string, photo: StoredPhoto): Promise<void> {
   return setDoc(doc(db, base(email), 'photo', 'background'), photo);
+}
+
+export function saveHead(email: string, head: PhotoPoint): Promise<void> {
+  return updateDoc(doc(db, base(email), 'photo', 'background'), { head });
 }
 
 /** Shrink a picked image to a JPEG data URL small enough for one Firestore document. */

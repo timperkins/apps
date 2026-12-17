@@ -30,7 +30,7 @@ const bubble = { text: 'Work', color: 'rgba(1, 2, 3, 0.82)', x: 0.5, y: 0.2, ite
 const photo = { data: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 };
 
 describe('firestore.rules', () => {
-  it('lets Tim read and write his bubbles and photo', async () => {
+  it('lets Tim read and write his own bubbles and photo', async () => {
     const db = as(TIM);
     await assertSucceeds(setDoc(doc(db, `users/${TIM}/bubbles/b1`), bubble));
     await assertSucceeds(updateDoc(doc(db, `users/${TIM}/bubbles/b1`), { items: [{ id: 'i', text: 'Email boss', done: false }] }));
@@ -40,7 +40,14 @@ describe('firestore.rules', () => {
     await assertSucceeds(getDoc(doc(db, `users/${TIM}/photo/background`)));
   });
 
-  it('keeps everyone else out, including signed-out visitors', async () => {
+  it('lets anyone with Google sign-in keep their own bubbles', async () => {
+    const db = as('Someone@Example.com');
+    await assertSucceeds(setDoc(doc(db, 'users/someone@example.com/bubbles/b1'), bubble));
+    await assertSucceeds(setDoc(doc(db, 'users/someone@example.com/photo/background'), { ...photo, head: { x: 0.3, y: 0.2 } }));
+    await assertSucceeds(getDoc(doc(db, 'users/someone@example.com/bubbles/b1')));
+  });
+
+  it("keeps people out of each other's bubbles, and signed-out visitors out of all", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), `users/${TIM}/bubbles/b1`), bubble);
       await setDoc(doc(ctx.firestore(), `users/${TIM}/photo/background`), photo);
@@ -55,8 +62,7 @@ describe('firestore.rules', () => {
       await assertFails(getDoc(doc(db, `users/${TIM}/photo/background`)));
       await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b2`), bubble));
     }
-    const other = as('someone@example.com');
-    await assertFails(setDoc(doc(other, 'users/someone@example.com/bubbles/b1'), bubble));
+    await assertFails(setDoc(doc(as('someone@example.com', { provider: 'password' }), 'users/someone@example.com/bubbles/b1'), bubble));
   });
 
   it('rejects malformed data', async () => {
@@ -65,5 +71,6 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, extra: true }));
     await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, items: 'nope' }));
     await assertFails(setDoc(doc(db, `users/${TIM}/photo/other`), photo));
+    await assertFails(setDoc(doc(db, `users/${TIM}/photo/background`), { ...photo, head: 'top' }));
   });
 });

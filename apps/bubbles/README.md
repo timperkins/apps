@@ -1,13 +1,13 @@
 # Thought Bubbles
 
 A little productivity board at [bubbles.trom.dev](https://bubbles.trom.dev): the categories of
-things Tim is responsible for float as thought bubbles above his head.
+things you're responsible for float as thought bubbles above your head.
 
-- Sign in with Google. Only `tjp503@gmail.com` can get in, enforced in `firestore.rules` (and
-  mirrored in `src/config.ts` for the UI).
-- The first time, pick the background photo. It's shrunk to a JPEG and stored in Firestore
-  (`users/{email}/photo/background`), so it's never in this public repo or on the public site.
-  Change it later from the `⋯` menu.
+- Sign in with Google. Anyone can, and each person gets their own private bubbles, to-dos and
+  photo under `users/{email}`; `firestore.rules` keeps everyone out of everyone else's.
+- The first time, pick a photo of yourself and tap the top of your head in it. The photo is shrunk
+  to a JPEG and stored in Firestore (`users/{email}/photo/background`, with the head mark), so it's
+  never in this public repo or on the public site. Change either from the `⋯` menu.
 - Tap **+** to add a bubble. It finds an open spot near the head and opens for naming.
 - Tap a bubble to open it into a big cloud with its to-do list: add, tick, edit or delete items.
 - Drag a bubble to move it. A trail of circles always connects it back to the head.
@@ -16,8 +16,8 @@ things Tim is responsible for float as thought bubbles above his head.
 Data lives in Firestore database `bubbles` (`bubbles-preview` for branch previews and local dev),
 under `users/{email}/bubbles/{id}` (`text`, `color`, `x`, `y`, `items[]`, `createdAt`).
 
-The head position (used for the tails and for keeping new bubbles off the face) is set in
-`src/model.ts` as fractions of the photo, measured on Tim's photo.
+The tails start on a head-sized ellipse below the mark, and new bubbles avoid a face-sized box
+under it (`headParts` in `src/model.ts`, sized from a typical portrait photo).
 
 ```sh
 npm run dev          # local, uses the preview database

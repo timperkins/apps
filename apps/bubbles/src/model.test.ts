@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Bubble, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart } from './model';
+import { type Bubble, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
@@ -33,6 +33,14 @@ describe('model', () => {
     const second = placeBubble(taken, { w: 180, h: 95 }, 1280, 800, l);
     const gap = Math.hypot((second.x - first.x) * 1280, (second.y - first.y) * 800);
     expect(gap).toBeGreaterThan(150);
+  });
+
+  it('follows the head marker and maps screen points back to the photo', () => {
+    const l = coverLayout(1280, 800, { width: 1000, height: 800 }, { x: 0.6, y: 0.3 });
+    const head = headPoint(l);
+    const back = toPhoto(l, head.x, head.y);
+    expect(back.x).toBeCloseTo(0.6);
+    expect(back.y).toBeCloseTo(0.3);
   });
 
   it('gives neighbouring bubbles different colours', () => {

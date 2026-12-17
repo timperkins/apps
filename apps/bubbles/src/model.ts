@@ -24,7 +24,7 @@ export interface PhotoSize {
 }
 
 /**
- * Soft, slightly translucent colours drawn from the photo: hazy sky, sage shorts, misty water,
+ * Soft, slightly translucent colours drawn from Tim's photo: hazy sky, sage shorts, misty water,
  * slate hills, weathered wood and warm skin tones.
  */
 export const PALETTE = [
@@ -38,35 +38,52 @@ export const PALETTE = [
   'rgba(148, 167, 160, 0.82)', // slate green
 ];
 
+/** A point in the photo, as fractions of its width and height. */
+export interface PhotoPoint {
+  x: number;
+  y: number;
+}
+
 /**
- * Where things are in Tim's photo, as fractions of its width and height (measured on a 992x1323
- * copy): the top of the head, the head as an ellipse (tails start on its edge, facing their
- * bubble), and the face, which new bubbles stay off. Without a photo the same spots are used on
- * a plain sky.
+ * Each person marks the top of their head in their photo. The head (an ellipse that tails start
+ * from, facing their bubble) and the face (which new bubbles stay off) are placed relative to that
+ * mark, sized as in a typical portrait photo (measured on a 992x1323 one). Without a photo or a
+ * mark, the same spots are used on a plain sky.
  */
 export const DEFAULT_PHOTO: PhotoSize = { width: 992, height: 1323 };
-const TOP = { x: 305 / 992, y: 292 / 1323 };
-const HEAD = { cx: 300 / 992, cy: 385 / 1323, rx: 100 / 992, ry: 100 / 1323 };
-const FACE = { x: 215 / 992, y: 250 / 1323, w: 190 / 992, h: 230 / 1323 };
+export const DEFAULT_HEAD: PhotoPoint = { x: 305 / 992, y: 292 / 1323 };
+
+function headParts(top: PhotoPoint) {
+  return {
+    head: { cx: top.x - 5 / 992, cy: top.y + 93 / 1323, rx: 100 / 992, ry: 100 / 1323 },
+    face: { x: top.x - 90 / 992, y: top.y - 42 / 1323, w: 190 / 992, h: 230 / 1323 },
+  };
+}
 
 export interface Layout {
   scale: number;
   offsetX: number;
   offsetY: number;
   photo: PhotoSize;
+  top: PhotoPoint;
 }
 
 /**
  * Cover the viewport with the photo, keeping the head about a third of the way across where
  * the photo is wide enough to allow it.
  */
-export function coverLayout(vw: number, vh: number, photo: PhotoSize = DEFAULT_PHOTO): Layout {
+export function coverLayout(
+  vw: number,
+  vh: number,
+  photo: PhotoSize = DEFAULT_PHOTO,
+  top: PhotoPoint = DEFAULT_HEAD,
+): Layout {
   const scale = Math.max(vw / photo.width, vh / photo.height);
   const w = photo.width * scale;
   const h = photo.height * scale;
-  const offsetX = clamp(vw * 0.3 - TOP.x * w, vw - w, 0);
-  const offsetY = clamp(vh * 0.45 - TOP.y * h, vh - h, 0);
-  return { scale, offsetX, offsetY, photo };
+  const offsetX = clamp(vw * 0.3 - top.x * w, vw - w, 0);
+  const offsetY = clamp(vh * 0.45 - top.y * h, vh - h, 0);
+  return { scale, offsetX, offsetY, photo, top };
 }
 
 /** Photo fractions to screen pixels. */
@@ -78,11 +95,20 @@ function toScreen(layout: Layout, fx: number, fy: number): { x: number; y: numbe
 }
 
 export function headPoint(layout: Layout): { x: number; y: number } {
-  return toScreen(layout, TOP.x, TOP.y);
+  return toScreen(layout, layout.top.x, layout.top.y);
+}
+
+/** Screen pixels to a point in the photo. */
+export function toPhoto(layout: Layout, x: number, y: number): PhotoPoint {
+  return {
+    x: clamp((x - layout.offsetX) / (layout.photo.width * layout.scale), 0, 1),
+    y: clamp((y - layout.offsetY) / (layout.photo.height * layout.scale), 0, 1),
+  };
 }
 
 /** Where a tail toward (x, y) leaves the head: on the head's outline, facing that point. */
 export function tailStart(layout: Layout, x: number, y: number): { x: number; y: number } {
+  const HEAD = headParts(layout.top).head;
   const { x: cx, y: cy } = toScreen(layout, HEAD.cx, HEAD.cy);
   const rx = HEAD.rx * layout.photo.width * layout.scale;
   const ry = HEAD.ry * layout.photo.height * layout.scale;
@@ -134,6 +160,7 @@ export function placeBubble(
   layout: Layout,
 ): { x: number; y: number } {
   const head = headPoint(layout);
+  const FACE = headParts(layout.top).face;
   const faceTopLeft = toScreen(layout, FACE.x, FACE.y);
   const face: Rect = {
     ...faceTopLeft,
