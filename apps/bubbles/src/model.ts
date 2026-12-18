@@ -15,6 +15,8 @@ export interface Bubble {
   y: number;
   items: TodoItem[];
   createdAt: number;
+  /** A picture the person chose; without one, it's guessed from the name. */
+  icon?: string;
 }
 
 /** The background photo's pixel size. */

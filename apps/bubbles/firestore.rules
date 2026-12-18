@@ -12,7 +12,8 @@ service cloud.firestore {
     }
 
     function validBubble(d) {
-      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt'])
+      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt', 'icon'])
+        && (!('icon' in d) || (d.icon is string && d.icon.size() <= 16))
         && d.text is string && d.text.size() <= 80
         && d.color is string && d.color.size() <= 40
         && d.x is number && d.y is number

@@ -245,6 +245,20 @@ button {
   pointer-events: none;
 }
 
+.bubble .icon {
+  text-align: center;
+  font-size: 26px;
+  line-height: 1;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 1px 1px rgba(60, 60, 50, 0.2));
+}
+
+@media (max-width: 500px) {
+  .bubble .icon {
+    font-size: 22px;
+  }
+}
+
 .bubble .count {
   text-align: center;
   font-size: 12px;
@@ -642,4 +656,60 @@ button {
 .board.marking .tails,
 .board.marking .hint {
   opacity: 0.25;
+}
+
+/* ---- Bubble pictures ---- */
+
+.focus-icon {
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 38px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+
+.focus-icon:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 2px;
+  margin: 8px 0;
+  padding: 8px;
+  max-height: 40%;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.75);
+  flex: none;
+}
+
+.icon-picker[hidden] {
+  display: none;
+}
+
+.icon-picker button {
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.icon-picker button:hover,
+.icon-picker button.selected {
+  background: rgba(125, 138, 114, 0.25);
+}
+
+.icon-picker .icon-auto {
+  grid-column: span 2;
+  font-size: 13px;
+  font-weight: 600;
 }
