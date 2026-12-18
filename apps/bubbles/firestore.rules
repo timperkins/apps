@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Rules for the "bubbles" databases. Anyone signed in with Google gets their own private space
+// under users/{their email}; nobody can read or write anyone else's.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(email) {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && email == request.auth.token.email.lower();
+    }
+
+    function validBubble(d) {
+      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt'])
+        && d.text is string && d.text.size() <= 80
+        && d.color is string && d.color.size() <= 40
+        && d.x is number && d.y is number
+        && d.items is list && d.items.size() <= 200
+        && d.createdAt is number;
+    }
+
+    match /users/{email}/bubbles/{id} {
+      allow read, delete: if owner(email);
+      allow create, update: if owner(email) && validBubble(request.resource.data);
+    }
+
+    // The background photo, as a JPEG data URL, so it's never public.
+    match /users/{email}/photo/{id} {
+      allow read: if owner(email);
+      allow create, update: if owner(email) && id == 'background'
+        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 1000000
+        && request.resource.data.width is number && request.resource.data.height is number
+        && (!('head' in request.resource.data) || (request.resource.data.head.x is number
+          && request.resource.data.head.y is number));
+    }
+  }
+}

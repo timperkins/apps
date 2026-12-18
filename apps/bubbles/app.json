@@ -1,0 +1,10 @@
+{
+  "name": "bubbles",
+  "type": "hosting",
+  "domain": "bubbles.trom.dev",
+  "hostingSite": "trom-bubbles",
+  "firestore": {
+    "prod": "bubbles",
+    "preview": "bubbles-preview"
+  }
+}

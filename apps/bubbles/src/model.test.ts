@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { type Bubble, MAX_ZOOM, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+
+const bubble = (over: Partial<Bubble> = {}): Bubble => ({
+  id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
+});
+
+describe('model', () => {
+  it('never zooms the photo far past fitting it, and keeps the head on screen', () => {
+    for (const [w, h] of [[390, 844], [1280, 800], [768, 1024], [2560, 1440]]) {
+      const l = coverLayout(w, h);
+      const contain = Math.min(w / l.photo.width, h / l.photo.height);
+      expect(l.scale).toBeLessThanOrEqual(contain * MAX_ZOOM + 1e-9);
+      const pw = l.photo.width * l.scale;
+      // Either it fills the width, or it's centred in it.
+      if (pw >= w) expect(l.offsetX + pw).toBeGreaterThanOrEqual(w - 0.01);
+      else expect(l.offsetX).toBeCloseTo((w - pw) / 2);
+      const head = headPoint(l);
+      expect(head.x).toBeGreaterThan(0);
+      expect(head.x).toBeLessThan(w);
+      expect(head.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('starts tails on the side of the head facing the bubble', () => {
+    const l = coverLayout(1280, 800);
+    const above = tailStart(l, 600, 0);
+    const right = tailStart(l, 1280, 400);
+    expect(above.y).toBeLessThan(right.y);
+    expect(right.x).toBeGreaterThan(above.x);
+  });
+
+  it('places new bubbles away from existing ones', () => {
+    const l = coverLayout(1280, 800);
+    const first = placeBubble([], { w: 180, h: 95 }, 1280, 800, l);
+    const taken = [{ x: first.x * 1280 - 90, y: first.y * 800 - 47, w: 180, h: 95 }];
+    const second = placeBubble(taken, { w: 180, h: 95 }, 1280, 800, l);
+    const gap = Math.hypot((second.x - first.x) * 1280, (second.y - first.y) * 800);
+    expect(gap).toBeGreaterThan(150);
+  });
+
+  it('follows the head marker and maps screen points back to the photo', () => {
+    const l = coverLayout(1280, 800, { width: 1000, height: 800 }, { x: 0.6, y: 0.3 });
+    const head = headPoint(l);
+    const back = toPhoto(l, head.x, head.y);
+    expect(back.x).toBeCloseTo(0.6);
+    expect(back.y).toBeCloseTo(0.3);
+  });
+
+  it('gives neighbouring bubbles different colours', () => {
+    expect(nextColor([bubble({ color: PALETTE[0] })])).not.toBe(PALETTE[0]);
+  });
+
+  it('counts and sorts to-dos', () => {
+    const items = [
+      { id: '1', text: 'a', done: true },
+      { id: '2', text: 'b', done: false },
+    ];
+    expect(openCount(bubble({ items }))).toBe(1);
+    expect(sortedItems(items).map((i) => i.id)).toEqual(['2', '1']);
+  });
+
+  it('draws a closed cloud', () => {
+    expect(cloudPath(200, 100)).toMatch(/^M.*Z$/);
+  });
+});
