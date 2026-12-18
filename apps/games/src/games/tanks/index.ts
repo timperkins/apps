@@ -11,7 +11,7 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyTicket } from '../../party/link';
 import {
   BASE_STATS, DEFAULT_BOTS, FFA, FREE_SUPERS, LOBBY, MAX_BOTS, MAX_PLAYERS, MODES, PERM_MAX, SHAPES, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN,
-  TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, permCost, statsFor, superOf, type Mode, type PerkKey, type StatKey, type SuperKey, type Zone,
+  TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, WRONG_NAME_SECS, WRONG_NAME_TEXT, nameCode, permCost, statsFor, superOf, type Mode, type PerkKey, type StatKey, type SuperKey, type Zone,
 } from './data';
 import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
 import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
@@ -475,15 +475,17 @@ const game: GameModule = {
     }
 
     // ---------- HUD ----------
-    function toast(text: string) {
+    /** A message at the top. Long ones (secs > 3.5) stay put and aren't pushed out by newer ones. */
+    function toast(text: string, secs = 3.5) {
       if (!text) return;
       const t = document.createElement('div');
-      t.className = 'tk-toast';
+      t.className = secs > 3.5 ? 'tk-toast tk-stay' : 'tk-toast';
       t.textContent = text;
       toastsEl.appendChild(t);
-      while (toastsEl.children.length > 4) toastsEl.firstElementChild!.remove();
-      setTimeout(() => t.classList.add('out'), 3500);
-      setTimeout(() => t.remove(), 4100);
+      const short = () => [...toastsEl.children].filter((c) => !c.classList.contains('tk-stay'));
+      while (short().length > 4) short()[0].remove();
+      setTimeout(() => t.classList.add('out'), secs * 1000);
+      setTimeout(() => t.remove(), secs * 1000 + 600);
     }
     let bannerUntil = 0;
     function banner(text: string, secs: number) {
@@ -582,7 +584,7 @@ const game: GameModule = {
       deadKey = key;
       deadEl.hidden = false;
       deadEl.innerHTML = `<div class="tk-card"><h2>💥 Destroyed!</h2>
-        <p>${i.killer === 'fire' ? 'You burned up!' : i.killer === 'poison' ? 'The poison got you!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
+        <p>${i.killer === 'fire' ? 'You burned up!' : i.killer === 'poison' ? 'The poison got you!' : i.killer === 'remy' ? 'Being Remy wore you down!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
         <p class="tk-small">Your diamonds are safe: 💎 ${save.diamonds}</p>
         <button class="tk-go" data-a="respawn">Drive again</button>
         <button class="tk-ghost" data-a="space">Back to space</button></div>`;
@@ -788,6 +790,8 @@ const game: GameModule = {
       upsKey = superKey = boardKey = deadKey = '';
       banner('Welcome to space! 🚀', 2);
       toast('Drive into a portal: 1 Player, Team, or the Shop.');
+      // Owen's page: "cooper" or "Cooper" gets this for 30 seconds
+      if (nameCode(savedName) === 'wrong') toast(WRONG_NAME_TEXT, WRONG_NAME_SECS);
       if (host && code) setTimeout(() => void showInvite(), 300);
     }
 

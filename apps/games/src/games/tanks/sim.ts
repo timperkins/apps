@@ -3,9 +3,9 @@
 // decides everything else.
 import {
   BOT_NAMES, DEFAULT_BOTS, FFA, FREE_SUPERS, KILL_XP_MAX, KILL_XP_MIN, LOBBY, MAX_BOTS, PERM_MAX, SHAPES, STATS, SUPERS,
-  SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TS,
-  needFor, statsFor, statsOf, superIndex, totalXp,
-  type Build, type Mode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
+  SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TS, BOSS_SUPERS, REMY_DPS,
+  nameCode, needFor, statsFor, statsOf, superIndex, totalXp,
+  type Build, type Mode, type NameCode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
 } from './data';
 import {
   LOBBY_SPAWN, blocksNear, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
@@ -14,6 +14,8 @@ import { packLook, randomLook, unpackLook } from './look';
 
 export interface Tank {
   id: number; name: string; bot: boolean;
+  /** Owen's secret names (see nameCode in data.ts). */
+  code: NameCode;
   /** Paint, pattern, treads and hat from Customize (see look.ts), packed into one number. */
   look: number;
   zone: Zone; team: number;
@@ -39,6 +41,8 @@ export interface Bullet {
   /** The shooter's numbers when it was fired (fire, ice, splash, bounce…). */
   st: TankStats;
   age: number; base: number; bounce: number; split: boolean; back: boolean;
+  /** Bounces left off the outer barrier (Owen's secret name). */
+  edge: number;
   /** Mines: stopped and waiting until this time (0 = still flying). */
   mineUntil: number;
   look: number;
@@ -129,7 +133,7 @@ export class Host {
   private newTank(name: string, bot: boolean): Tank {
     const build: Build = { ups: {}, supers: {}, perks: [] };
     const t: Tank = {
-      id: this.nextId++, name, bot, look: bot ? randomLook() : 0, zone: LOBBY, team: -1,
+      id: this.nextId++, name, bot, code: bot ? '' : nameCode(name), look: bot ? randomLook() : 0, zone: LOBBY, team: -1,
       x: LOBBY_SPAWN.x + (Math.random() - 0.5) * 120, y: LOBBY_SPAWN.y + (Math.random() - 0.5) * 120, a: 0, ta: 0, tp: 0,
       alive: true, diedAt: 0, killer: '',
       hp: 100, level: 1, xp: 0, points: 0, picks: 0, build, st: statsOf(build), perks: [], perm: {}, unlocked: [], first: '',
@@ -176,16 +180,19 @@ export class Host {
     const old = t.st.maxHp;
     t.build.perks = t.perks;
     t.build.perm = t.perm;
+    t.build.boss = t.code === 'boss';
     t.st = statsOf(t.build, t.first || undefined);
     t.hp = Math.min(t.st.maxHp, t.hp * (t.st.maxHp / old));
   }
 
   private resetBuild(t: Tank, startLevel = 1) {
-    t.build = { ups: {}, supers: {}, perks: t.perks, perm: t.perm };
+    t.build = { ups: {}, supers: {}, perks: t.perks, perm: t.perm, boss: t.code === 'boss' };
     t.level = 1; t.xp = 0; t.points = 0; t.picks = 0; t.first = '';
+    // Owen's page: COOPER or OWEN start every life with Ghost Shots and Minigun (free, so the normal picks still come)
+    if (t.code === 'boss') { for (const k of BOSS_SUPERS) t.build.supers[k] = 1; t.first = BOSS_SUPERS[0]; }
     if (t.perks.includes('start')) startLevel = Math.max(startLevel, SUPER_EVERY);
     t.level = startLevel; t.points = startLevel - 1;
-    t.st = statsOf(t.build);
+    t.st = statsOf(t.build, t.first || undefined);
     t.hp = t.st.maxHp;
     t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.firing = false;
     if (t.bot) this.botSpend(t);
@@ -330,6 +337,7 @@ export class Host {
     switch (m.t) {
       case 'hello':
         t.name = String(m.name || 'Player').slice(0, 14);
+        t.code = nameCode(t.name);
         t.look = packLook(unpackLook(Number(m.look) || 0));
         this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup);
         this.rosterDirty = true;
@@ -370,6 +378,8 @@ export class Host {
       const heal = t.st.regen * (now - t.lastHurt > 4 ? 2 : 0.5);
       t.hp = Math.min(t.st.maxHp, t.hp + heal * dt);
       if (now < t.burnUntil) this.hurt(t, t.burnDps * dt, this.tanks.get(t.burnBy) ?? null, false);
+      // Owen's page: if your name is Remy you take 1 damage per second
+      if (t.code === 'remy' && t.alive) { this.hurt(t, REMY_DPS * dt, null, false); if (!t.alive) t.killer = 'remy'; }
       if (!t.alive) continue;
       if (t.bot) this.botThink(t, byZone.get(t.zone) ?? [], dt);
       if (t.firing && now >= t.nextShot) { t.nextShot = now + t.st.reload; this.shoot(t, byZone.get(t.zone) ?? []); }
@@ -431,7 +441,7 @@ export class Host {
       x, y, vx: Math.cos(ang) * st.bspeed, vy: Math.sin(ang) * st.bspeed, r, r0: r,
       dmg, dist: 0, max, pierce: st.pierce, hit: [],
       seek: st.seeker, target: -1, retarget: 0,
-      st, age: 0, base: ang, bounce: st.bounce, split: split && st.split > 0, back, mineUntil: 0, look: st.look,
+      st, age: 0, base: ang, bounce: st.bounce, edge: st.edge, split: split && st.split > 0, back, mineUntil: 0, look: st.look,
     });
   }
 
@@ -596,11 +606,18 @@ export class Host {
             this.burst(b);
             dead = true; break;
           }
-          if (!st.ghost && solidAt(m, Math.floor(b.x / TS), Math.floor(b.y / TS))) {
-            if (b.bounce > 0) {
+          // Ghost Shots fly through walls, except with Owen's secret name: then the outer barrier still stops them
+          const hard = (x: number, y: number) => {
+            const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
+            if (!st.ghost) return solidAt(m, tx, ty);
+            return st.edge > 0 && (tx <= 0 || ty <= 0 || tx >= m.w - 1 || ty >= m.h - 1);
+          };
+          if (hard(b.x, b.y)) {
+            const outer = st.ghost;
+            if (outer ? b.edge > 0 : b.bounce > 0) {
               // bounce: flip whichever way went into the wall
-              b.bounce--;
-              const hitX = solidAt(m, Math.floor(b.x / TS), Math.floor(py / TS)), hitY = solidAt(m, Math.floor(px / TS), Math.floor(b.y / TS));
+              if (outer) b.edge--; else b.bounce--;
+              const hitX = hard(b.x, py), hitY = hard(px, b.y);
               if (hitX || !hitY) b.vx = -b.vx;
               if (hitY || !hitX) b.vy = -b.vy;
               b.x = px; b.y = py; b.base = Math.atan2(b.vy, b.vx);

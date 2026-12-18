@@ -52,6 +52,7 @@
 .tk-toasts { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; width: min(460px, 70vw); }
 .tk-toast { background: rgba(14, 20, 34, .88); color: #fff; padding: 7px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; text-align: center; animation: tk-in .25s ease-out; transition: opacity .5s; }
 .tk-toast.out { opacity: 0; }
+.tk-toast.tk-stay { background: rgba(160, 24, 24, .92); font-size: 16px; }
 @keyframes tk-in { from { transform: translateY(-8px); opacity: 0; } }
 .tk-banner { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%); font-size: clamp(26px, 6vw, 50px); font-weight: 900; color: #fff; text-align: center; width: 92vw; text-shadow: 0 4px 0 #1b2333, 0 0 24px rgba(0,0,0,.6); pointer-events: none; }
 .tk-banner.pop { animation: tk-pop .5s cubic-bezier(.2,1.6,.4,1); }
