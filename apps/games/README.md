@@ -19,6 +19,15 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 - **Secret code 32123** (same page: "enter the code 32123 in a place to see how many devices are playing/looking at games"): type 32123 in the search box to see how many devices have games.trom.dev open right now, split into logged in and guests, and how many are in each game. Every open tab checks in to `presence/{deviceId}` every 45 seconds while it's showing (`src/hub/presence.ts`); a device counts if it checked in within 2 minutes. TTL (`expiresAt`) clears them after a day.
 - **Coin Flip** (`src/games/coin-flip/`): click the coin (or press Space) to flip it; counts heads and tails.
 
+## P.C. (Popcorn)
+
+From Tim's handwritten page: "make a game called P.C. (pop corn) where you are a kernel with one ability: shield, throw, and heal ... you have 2 hearts ... 4 stages butter, salt, fire, microwave (easy, hard, super hard, nightmare) ... once 1 min is past the butter melts sending dense waves of projectiles." Code in `src/games/popcorn/` (one file, canvas 2D). Single player; unlocked stages, the chosen power and best times are saved on this device (`pc-popcorn-v1`).
+
+- **Powers** (pick one on the menu, Space to use, 5 second cool down): **Shield** blocks everything for 2 seconds. **Throw** grabs the closest projectile, and Space again throws it toward the mouse (or the way you're moving on phones); it knocks out projectiles in its way, and hitting the stage's butter, shaker or flame stuns it for 3 seconds. **Heal** eats every projectile within reach and heals ½ heart.
+- **Hearts**: 2. Each hit takes 1 heart; at 0 the kernel pops into popcorn.
+- **Stages**: Butter (Easy, 1:00), Salt (Hard, 1:30), Fire (Super Hard, 2:00), Microwave (Nightmare, 2:30): each round is 30 seconds longer than the last. Clearing one unlocks the next. When the timer runs out, the **meltdown** (the butter melts, the shaker spills, the fire flares, the microwave dings) sends 15 seconds of dense waves, each with one gap.
+- Profiles get "Stages cleared", "Best stage cleared", "Times popped" and "Games played". In dev, `window.__pc` has test helpers.
+
 ## Mine
 
 From Tim's handwritten page. Code in `src/games/mine/`: blocks, ores, the shop and round timing in `data.ts`, the block worlds (the 300 × 300 × 100 arena made from a seed one 16 × 16 column at a time, the lobby, the knocked-out room), walking and pointing at blocks in `world.ts`, the rounds, fighting, TNT, arrows, the shrinking border, the remote and the bots in `sim.ts` (no DOM, so `Host` runs headless), block textures, block drawing and the TV in `render.ts`, models (held items, soda, chips, remote, vending machine, computer, TV, couch) in `models.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'mine'`, PeerJS prefix `trom-mine-`), sounds (sipping, slurping, crunching) in `audio.ts`, screens and controls in `index.ts`.
