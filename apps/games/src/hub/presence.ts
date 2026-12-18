@@ -6,6 +6,7 @@
 // profile is logged in, and which game is open; Firestore's TTL removes them a day after the last check-in.
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
 import { db } from './firebase';
+import { playerName } from './account';
 
 export const SECRET_CODE = '32123';
 const BEAT_MS = 45_000;
@@ -13,7 +14,7 @@ const FRESH_MS = 120_000;
 const DEVICE_KEY = 'hub.deviceId';
 
 let deviceId = '';
-function myDevice(): string {
+export function myDevice(): string {
   if (deviceId) return deviceId;
   try { deviceId = localStorage.getItem(DEVICE_KEY) || ''; } catch { /* private mode */ }
   if (!/^[a-z0-9]{16,32}$/.test(deviceId)) {
@@ -35,6 +36,8 @@ async function beat() {
       at: serverTimestamp(),
       loggedIn,
       game,
+      // the 32123 list shows who's who, so a message can go to the right person
+      name: (playerName() ?? '').slice(0, 16),
       expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600_000),
     });
   } catch (err) {
@@ -66,13 +69,24 @@ export interface Online {
   /** Devices in each game (game id -> count); devices on the game picker aren't in here. */
   games: Map<string, number>;
   picking: number;
+  /** Every device that's on (newest check-in first), so the 32123 list can send one a message. */
+  devices: Device[];
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  game: string;
+  loggedIn: boolean;
+  me: boolean;
 }
 
 /** Counts the devices that checked in within the last 2 minutes. */
 export async function countOnline(): Promise<Online> {
   const since = Timestamp.fromMillis(Date.now() - FRESH_MS);
   const snap = await getDocs(query(collection(db, 'presence'), where('at', '>=', since)));
-  const out: Online = { total: 0, loggedIn: 0, guests: 0, games: new Map(), picking: 0 };
+  const out: Online = { total: 0, loggedIn: 0, guests: 0, games: new Map(), picking: 0, devices: [] };
+  const at = new Map<string, number>();
   snap.forEach((d) => {
     const v = d.data();
     out.total++;
@@ -81,7 +95,10 @@ export async function countOnline(): Promise<Online> {
     const g = typeof v.game === 'string' ? v.game : '';
     if (g && g !== 'me') out.games.set(g, (out.games.get(g) ?? 0) + 1);
     else out.picking++;
+    out.devices.push({ id: d.id, name: typeof v.name === 'string' ? v.name : '', game: g === 'me' ? '' : g, loggedIn: v.loggedIn === true, me: d.id === myDevice() });
+    at.set(d.id, (v.at as Timestamp | null)?.toMillis?.() ?? 0);
   });
+  out.devices.sort((a, b) => Number(b.me) - Number(a.me) || (at.get(b.id) ?? 0) - (at.get(a.id) ?? 0));
   // this device always counts, even if its first check-in hasn't landed yet
   if (out.total === 0) { out.total = 1; out[loggedIn ? 'loggedIn' : 'guests'] = 1; if (game) out.games.set(game, 1); else out.picking = 1; }
   return out;

@@ -18,6 +18,7 @@ import { showSettings } from './hub/settings';
 import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
+import { composeTo, startMessages } from './hub/messages';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -320,6 +321,14 @@ function onlineHtml(o: Online) {
   return `<div class="hub-online-big"><b>${o.total.toLocaleString()}</b> ${o.total === 1 ? 'device is' : 'devices are'} on Games right now</div>
     <div class="hub-online-split"><span>🔑 ${plural(o.loggedIn, 'logged in', 'logged in')}</span><span>👤 ${plural(o.guests, 'guest', 'guests')}</span><span>🏕️ ${plural(o.picking, 'picking a game', 'picking a game')}</span></div>
     ${games ? `<ul class="hub-online-games">${games}</ul>` : ''}
+    <h3 class="hub-online-h">💬 Players</h3>
+    <ul class="hub-online-players">${o.devices.map((d) => {
+      const name = d.name || (d.loggedIn ? 'Player' : 'Guest');
+      const where = d.game ? `in ${GAMES.find((g) => g.id === d.game)?.title ?? d.game}` : 'picking a game';
+      return d.me
+        ? `<li><span class="hub-online-me">${escAttr(name)} (you)</span><small>${escAttr(where)}</small></li>`
+        : `<li><button type="button" data-msg="${escAttr(d.id)}" data-name="${escAttr(name)}" data-where="${escAttr(where)}">${d.loggedIn ? '🔑' : '👤'} ${escAttr(name)}</button><small>${escAttr(where)}</small></li>`;
+    }).join('')}</ul>
     <small>Counts every phone, tablet and computer with games.trom.dev open in the last 2 minutes, this one too. Updates every 10 seconds.</small>`;
 }
 
@@ -328,12 +337,18 @@ function showOnline(el: HTMLElement) {
   let stopped = false;
   el.hidden = false;
   el.innerHTML = '<div class="hub-online-big">Counting…</div>';
+  // Tim's page: click a player to send them a message that pops up on their screen
+  const onClick = (e: MouseEvent) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-msg]');
+    if (b) composeTo(b.dataset.msg!, b.dataset.name!, b.dataset.where!);
+  };
+  el.addEventListener('click', onClick);
   const load = () => countOnline()
     .then((o) => { if (!stopped) el.innerHTML = onlineHtml(o); })
     .catch((err) => { console.warn('[hub] counting devices failed', err); if (!stopped) el.innerHTML = '<div class="hub-online-big">Couldn’t count right now. Check the internet.</div>'; });
   void load();
   const t = setInterval(() => { if (el.isConnected) void load(); else stop(); }, 10_000);
-  const stop = () => { stopped = true; clearInterval(t); el.hidden = true; el.innerHTML = ''; if (stopOnline === stop) stopOnline = null; };
+  const stop = () => { stopped = true; clearInterval(t); el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; if (stopOnline === stop) stopOnline = null; };
   return stop;
 }
 
@@ -457,6 +472,7 @@ account.onChange(() => {
 startRules();
 account.start();
 startPresence();
+startMessages();
 // A Party stays together across reloads: pick it back up (the networking only loads when there is one).
 try {
   if (localStorage.getItem('party.session')) void import('./party/core').then((p) => p.resume());
