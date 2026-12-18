@@ -149,7 +149,8 @@ export const SUPER_MAX_AGAIN = 100;
 export const MAX_BULLETS = 30;
 
 // ---------- shop (diamonds) ----------
-export type PerkKey = 'shield' | 'treads' | 'armor' | 'magnet' | 'start' | 'gold' | 'tracker';
+export type PerkKey = 'shield' | 'treads' | 'armor' | 'magnet' | 'start' | 'gold' | 'tracker'
+  | 'nitro' | 'titan' | 'rapid' | 'mega' | 'xp2' | 'drill' | 'superstart' | 'legend';
 export interface PerkDef { k: PerkKey; name: string; icon: string; cost: number; text: string }
 export const SHOP: PerkDef[] = [
   { k: 'tracker', name: 'Shape Tracker', icon: '📡', cost: 250, text: 'Arrows point to the best shapes near you, and shapes show on your map.' },
@@ -159,6 +160,15 @@ export const SHOP: PerkDef[] = [
   { k: 'magnet', name: 'XP Magnet', icon: '⭐', cost: 400, text: 'Earn 50% more XP.' },
   { k: 'start', name: 'Head Start', icon: '🚀', cost: 600, text: 'Start every battle at level 6, so you pick a super upgrade right away.' },
   { k: 'gold', name: 'Gold Paint', icon: '✨', cost: 150, text: 'Shiny gold trim on your tank. Everyone sees it.' },
+  // Owen's page: "add expensive things to store"
+  { k: 'nitro', name: 'Nitro Engine', icon: '🔥', cost: 2000, text: 'Your tank drives 40% faster.' },
+  { k: 'titan', name: 'Titan Armor', icon: '🦾', cost: 2500, text: '2.5× health.' },
+  { k: 'rapid', name: 'Rapid Loader', icon: '⚡', cost: 3000, text: 'Shoot 30% faster.' },
+  { k: 'mega', name: 'Mega Cannon', icon: '💣', cost: 4000, text: '+60% bullet damage.' },
+  { k: 'xp2', name: 'XP Galaxy', icon: '🌌', cost: 5000, text: 'Earn double XP.' },
+  { k: 'drill', name: 'Diamond Drill', icon: '💎', cost: 6000, text: 'Get double diamonds for everything.' },
+  { k: 'superstart', name: 'Super Head Start', icon: '🛸', cost: 8000, text: 'Start every battle at level 12.' },
+  { k: 'legend', name: 'Legend Core', icon: '👑', cost: 20000, text: '+25% health, damage, speed and shooting speed.' },
 ];
 
 /** Tim's page: in the shop the normal upgrades become permanent upgrades, except the last one (Bullet range). */
@@ -206,7 +216,7 @@ export interface Build {
   perks: PerkKey[];
   /** Permanent upgrades bought in the shop. */
   perm?: Partial<Record<StatKey, number>>;
-  /** Owen's secret name (COOPER or OWEN): 4× health, 3× XP, and Ghost Shots bounce off the outer barrier. */
+  /** Owen's secret name (COOPER or OWEN): 4× health, 3× XP, and bullets bounce off walls 3 times, going through tanks and shapes. */
   boss?: boolean;
 }
 
@@ -223,7 +233,7 @@ export interface TankStats {
   splash: number; bounce: number; split: number; lifesteal: number; chain: number; ghost: boolean;
   grow: number; crit: number; accel: number; mine: number; wave: boolean; xpMul: number;
   boomerang: boolean; rail: boolean; thorns: number;
-  /** Bounces off the arena's outer barrier wall (Owen's secret name); the next hit stops the bullet. */
+  /** Bounces off walls (Owen's secret name); the next wall hit stops the bullet. Until then it goes through tanks and shapes. */
   edge: number;
   /** SHOTS index for how bullets look. */
   look: number;
@@ -242,6 +252,12 @@ export function statsOf(b: Build, first?: SuperKey): TankStats {
   let bspeed = BASE.bspeed * (1 + 0.08 * u('bspd'));
   let range = BASE.range * (1 + 0.12 * u('range'));
   let hpMul = 1, speedMul = 1, regenAdd = 0;
+  // the expensive shop items
+  if (has('nitro')) speedMul *= 1.4;
+  if (has('titan')) hpMul *= 2.5;
+  if (has('rapid')) reload *= 0.7;
+  if (has('mega')) dmg *= 1.6;
+  if (has('legend')) { hpMul *= 1.25; speedMul *= 1.25; dmg *= 1.25; reload /= 1.25; }
   // bullets: 1, Multi-shot makes it 2, and every super upgrade picked again adds 1
   let count = 1;
   for (const sd of SUPERS) count += Math.max(0, s(sd.k) - 1);
@@ -301,6 +317,7 @@ export function statsOf(b: Build, first?: SuperKey): TankStats {
   if (s('crusher')) { bsize *= 1.6; dmg *= 1.5; bspeed *= 0.85; st.pierce += 1 + u('pierce'); st.blockMul *= 2 * (1 + 0.3 * u('crush')); st.knock += 60 + 40 * u('knock'); }
   if (s('seeker')) { range *= 3; st.seeker = true; }
   if (b.boss) st.xpMul *= BOSS_XP;
+  if (has('xp2')) st.xpMul *= 2;
   const maxHp = BASE.hp * (1 + 0.15 * u('hp')) * (has('armor') ? 1.5 : 1) * hpMul * (b.boss ? BOSS_HP : 1);
   const firstDef = first ? superOf(first) : owned[0];
   return {
@@ -334,7 +351,7 @@ export function nameCode(name: string): NameCode {
 /** What 'boss' starts every life with, on top of the normal super upgrade picks. */
 export const BOSS_SUPERS: SuperKey[] = ['ghost', 'minigun'];
 export const BOSS_HP = 4, BOSS_XP = 3;
-/** Bullets bounce off the outer barrier 3 times and stop on the 4th. */
+/** Bullets bounce off walls 3 times and stop on the 4th, going through tanks and shapes until then. */
 export const BOSS_EDGE = 3;
 export const WRONG_NAME_TEXT = 'Wrong name, it\'s "COOPER" in all caps. Also this is Owen (I did it). Train, get good.';
 export const WRONG_NAME_SECS = 30;

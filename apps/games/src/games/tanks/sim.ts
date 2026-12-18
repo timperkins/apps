@@ -41,7 +41,7 @@ export interface Bullet {
   /** The shooter's numbers when it was fired (fire, ice, splash, bounce…). */
   st: TankStats;
   age: number; base: number; bounce: number; split: boolean; back: boolean;
-  /** Bounces left off the outer barrier (Owen's secret name). */
+  /** Wall bounces left (Owen's secret name). */
   edge: number;
   /** Mines: stopped and waiting until this time (0 = still flying). */
   mineUntil: number;
@@ -191,6 +191,7 @@ export class Host {
     // Owen's page: COOPER or OWEN start every life with Ghost Shots and Minigun (free, so the normal picks still come)
     if (t.code === 'boss') { for (const k of BOSS_SUPERS) t.build.supers[k] = 1; t.first = BOSS_SUPERS[0]; }
     if (t.perks.includes('start')) startLevel = Math.max(startLevel, SUPER_EVERY);
+    if (t.perks.includes('superstart')) startLevel = Math.max(startLevel, SUPER_EVERY * 2);
     t.level = startLevel; t.points = startLevel - 1;
     t.st = statsOf(t.build, t.first || undefined);
     t.hp = t.st.maxHp;
@@ -291,7 +292,7 @@ export class Host {
   respawn(t: Tank) { if (!t.alive && isArena(t.zone)) this.spawn(t); }
 
   setPerks(t: Tank, perks: PerkKey[], perm?: Partial<Record<StatKey, number>>, sup?: SuperKey[]) {
-    t.perks = perks.slice(0, 10);
+    t.perks = perks.slice(0, 30);
     if (perm && typeof perm === 'object') {
       t.perm = {};
       for (const st of STATS) {
@@ -606,17 +607,12 @@ export class Host {
             this.burst(b);
             dead = true; break;
           }
-          // Ghost Shots fly through walls, except with Owen's secret name: then the outer barrier still stops them
-          const hard = (x: number, y: number) => {
-            const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
-            if (!st.ghost) return solidAt(m, tx, ty);
-            return st.edge > 0 && (tx <= 0 || ty <= 0 || tx >= m.w - 1 || ty >= m.h - 1);
-          };
+          // Ghost Shots fly through walls, but Owen's secret name bounces off every wall (his second page)
+          const hard = (x: number, y: number) => (!st.ghost || st.edge > 0) && solidAt(m, Math.floor(x / TS), Math.floor(y / TS));
           if (hard(b.x, b.y)) {
-            const outer = st.ghost;
-            if (outer ? b.edge > 0 : b.bounce > 0) {
+            if (b.edge > 0 || b.bounce > 0) {
               // bounce: flip whichever way went into the wall
-              if (outer) b.edge--; else b.bounce--;
+              if (b.edge > 0) b.edge--; else b.bounce--;
               const hitX = hard(b.x, py), hitY = hard(px, b.y);
               if (hitX || !hitY) b.vx = -b.vx;
               if (hitY || !hitX) b.vy = -b.vy;
@@ -638,6 +634,7 @@ export class Host {
           const spd = sp || 1;
           this.hitTank(t, owner, dmg, st, sp ? b.vx / spd : 0, sp ? b.vy / spd : 0);
           b.hit.push(t.id);
+          if (st.edge) continue; // Owen's secret name: goes through tanks until the 4th wall bounce
           if (b.pierce > 0) b.pierce--;
           else { if (st.splash) this.splash(b, t.id); this.burst(b); dead = true; break; }
         }
@@ -650,6 +647,7 @@ export class Host {
           this.hurtBlock(a, i, dmg * st.blockMul, owner);
           if (st.burnDps && m.bhp[i] > 0) a.burning.push({ i, until: now + st.burnTime, dps: st.burnDps, by: b.owner });
           b.hit.push(-1 - i);
+          if (st.edge) return; // ...and through shapes
           if (b.pierce > 0) b.pierce--;
           else { if (st.splash) this.splash(b, -1 - i); this.burst(b); dead = true; }
         });
