@@ -206,6 +206,8 @@ export interface Build {
   perks: PerkKey[];
   /** Permanent upgrades bought in the shop. */
   perm?: Partial<Record<StatKey, number>>;
+  /** Owen's secret name (COOPER or OWEN): 4× health, 3× XP, and Ghost Shots bounce off the outer barrier. */
+  boss?: boolean;
 }
 
 export interface TankStats {
@@ -221,6 +223,8 @@ export interface TankStats {
   splash: number; bounce: number; split: number; lifesteal: number; chain: number; ghost: boolean;
   grow: number; crit: number; accel: number; mine: number; wave: boolean; xpMul: number;
   boomerang: boolean; rail: boolean; thorns: number;
+  /** Bounces off the arena's outer barrier wall (Owen's secret name); the next hit stops the bullet. */
+  edge: number;
   /** SHOTS index for how bullets look. */
   look: number;
 }
@@ -296,7 +300,8 @@ export function statsOf(b: Build, first?: SuperKey): TankStats {
   if (s('shower')) { bsize *= 0.5 * (1 + 0.15 * u('drops')); dmg *= 0.6; reload /= 4 * (1 + 0.1 * u('pour')); }
   if (s('crusher')) { bsize *= 1.6; dmg *= 1.5; bspeed *= 0.85; st.pierce += 1 + u('pierce'); st.blockMul *= 2 * (1 + 0.3 * u('crush')); st.knock += 60 + 40 * u('knock'); }
   if (s('seeker')) { range *= 3; st.seeker = true; }
-  const maxHp = BASE.hp * (1 + 0.15 * u('hp')) * (has('armor') ? 1.5 : 1) * hpMul;
+  if (b.boss) st.xpMul *= BOSS_XP;
+  const maxHp = BASE.hp * (1 + 0.15 * u('hp')) * (has('armor') ? 1.5 : 1) * hpMul * (b.boss ? BOSS_HP : 1);
   const firstDef = first ? superOf(first) : owned[0];
   return {
     ...st,
@@ -308,11 +313,32 @@ export function statsOf(b: Build, first?: SuperKey): TankStats {
     burnDps: st.burnDps * dmg, turn: 2 + 0.8 * u('seek'), perTile: s('seeker') ? 0.05 + 0.01 * u('bonus') : 0,
     crusher: !!s('crusher'),
     shield: has('shield'),
+    edge: b.boss ? BOSS_EDGE : 0,
     look: Math.max(0, SHOTS.indexOf(firstDef?.shot ?? 'ball')),
   };
 }
 
 /** Normal upgrades this build can see: the 8 basics plus the ones its super upgrades unlocked. */
 export const statsFor = (b: Build) => STATS.filter((s) => !s.need || (b.supers[s.need] ?? 0) > 0);
+
+// ---------- Owen's secret names (his handwritten page) ----------
+/** 'boss': COOPER or OWEN in all capitals. 'wrong': cooper or Cooper (gets told off for 30 seconds). 'remy': loses 1 health a second. */
+export type NameCode = 'boss' | 'wrong' | 'remy' | '';
+export function nameCode(name: string): NameCode {
+  const n = name.trim();
+  if (n === 'COOPER' || n === 'OWEN') return 'boss';
+  if (n.toLowerCase() === 'cooper') return 'wrong';
+  if (n.toLowerCase() === 'remy') return 'remy';
+  return '';
+}
+/** What 'boss' starts every life with, on top of the normal super upgrade picks. */
+export const BOSS_SUPERS: SuperKey[] = ['ghost', 'minigun'];
+export const BOSS_HP = 4, BOSS_XP = 3;
+/** Bullets bounce off the outer barrier 3 times and stop on the 4th. */
+export const BOSS_EDGE = 3;
+export const WRONG_NAME_TEXT = 'Wrong name, it\'s "COOPER" in all caps. Also this is Owen (I did it). Train, get good.';
+export const WRONG_NAME_SECS = 30;
+/** 'remy' takes this much damage every second. */
+export const REMY_DPS = 1;
 
 export const BOT_NAMES = ['Rusty', 'Boomer', 'Clank', 'Tread', 'Sparky', 'Bolt', 'Dozer', 'Gizmo', 'Turbo', 'Chomp', 'Pickle', 'Biscuit', 'Nugget', 'Waffles', 'Blitz', 'Moose'];
