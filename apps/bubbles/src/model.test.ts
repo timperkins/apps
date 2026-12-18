@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iconFor } from './icons';
-import { type Bubble, MAX_ZOOM, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+import { type Bubble, MAX_ZOOM, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
@@ -73,7 +73,18 @@ describe('model', () => {
     expect(iconFor('Work', '')).toBe('💼');
   });
 
-  it('draws a closed cloud', () => {
-    expect(cloudPath(200, 100)).toMatch(/^M.*Z$/);
+  it('keeps every puff of a cloud inside its box, and the same shape each time', () => {
+    for (const [w, h] of [[120, 70], [240, 90], [560, 680], [374, 812]]) {
+      const shape = cloudShape(w, h, 'abc');
+      expect(shape.puffs.length).toBeGreaterThanOrEqual(4);
+      for (const c of shape.puffs) {
+        expect(c.r).toBeGreaterThan(0);
+        expect(c.cx - c.r).toBeGreaterThanOrEqual(0);
+        expect(c.cy - c.r).toBeGreaterThanOrEqual(0);
+        expect(c.cx + c.r).toBeLessThanOrEqual(w);
+        expect(c.cy + c.r).toBeLessThanOrEqual(h);
+      }
+      expect(cloudShape(w, h, 'abc')).toEqual(shape);
+    }
   });
 });

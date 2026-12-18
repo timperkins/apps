@@ -17,6 +17,7 @@
     "vite": "7.3.7"
   },
   "dependencies": {
+    "emojibase-data": "^18.0.0",
     "firebase": "^13.5.1",
     "vitest": "^5.1.2"
   }
