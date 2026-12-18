@@ -1,6 +1,7 @@
 import './style.css';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, logOut, redirectError, signIn } from './firebase';
+import { ICON_CHOICES, iconFor } from './icons';
 import {
   type Bubble,
   type Layout,
@@ -70,6 +71,11 @@ app.innerHTML = `
       <svg aria-hidden="true"><path></path></svg>
       <div class="focus-body">
         <button class="focus-close" type="button" aria-label="Close">×</button>
+        <button class="focus-icon" type="button" aria-label="Change picture" aria-expanded="false"></button>
+        <div class="icon-picker" hidden>
+          <button type="button" class="icon-auto" data-icon="">Auto</button>
+          ${ICON_CHOICES.map((i) => `<button type="button" data-icon="${i}">${i}</button>`).join('')}
+        </div>
         <input class="focus-title" maxlength="${LIMITS.title}" aria-label="Bubble name" enterkeyhint="done" />
         <p class="focus-count"></p>
         <ul class="focus-items"></ul>
@@ -284,7 +290,7 @@ function renderBubble(b: Bubble) {
   el.dataset.id = b.id;
   el.innerHTML = `
     <svg aria-hidden="true"><path></path></svg>
-    <div class="label"><div class="text"></div><div class="count"></div></div>
+    <div class="label"><div class="icon" aria-hidden="true"></div><div class="text"></div><div class="count"></div></div>
     <button class="pop" type="button" aria-label="Delete this bubble">×</button>
   `;
   layer.append(el);
@@ -303,6 +309,7 @@ function renderBubble(b: Bubble) {
 
 function updateBubbleEl(b: Bubble, el: HTMLDivElement) {
   el.querySelector('.text')!.textContent = b.text || 'Untitled';
+  el.querySelector('.icon')!.textContent = iconFor(b.text, b.icon);
   const open = openCount(b);
   el.querySelector('.count')!.textContent = b.items.length
     ? open
@@ -509,6 +516,7 @@ function openFocus(id: string, isNew = false) {
   sizeFocusCloud();
   focusList.innerHTML = '';
   focusTitle.value = b.text;
+  iconPicker.hidden = true;
   renderFocus();
   // Grow out of the small bubble.
   const from = elements.get(id)?.getBoundingClientRect();
@@ -568,6 +576,7 @@ function renderFocus() {
   }
   focusCloud.querySelector('path')!.setAttribute('fill', b.color.replace(/[\d.]+\)$/, '0.94)'));
   if (document.activeElement !== focusTitle) focusTitle.value = b.text;
+  showFocusIcon();
   const open = openCount(b);
   focusCount.textContent = b.items.length
     ? open
@@ -648,6 +657,37 @@ function commitTitle() {
 }
 
 focusTitle.addEventListener('change', commitTitle);
+focusTitle.addEventListener('input', showFocusIcon);
+
+const focusIcon = $<HTMLButtonElement>('.focus-icon');
+const iconPicker = $<HTMLDivElement>('.icon-picker');
+
+/** The opened bubble's picture, following its name as it's typed unless one was chosen. */
+function showFocusIcon() {
+  const b = focused();
+  if (!b) return;
+  focusIcon.textContent = iconFor(focusTitle.value, b.icon);
+  for (const btn of iconPicker.querySelectorAll<HTMLButtonElement>('button')) {
+    btn.classList.toggle('selected', btn.dataset.icon === (b.icon ?? ''));
+  }
+}
+
+focusIcon.addEventListener('click', () => {
+  iconPicker.hidden = !iconPicker.hidden;
+  focusIcon.setAttribute('aria-expanded', String(!iconPicker.hidden));
+});
+
+iconPicker.addEventListener('click', (e) => {
+  const btn = (e.target as Element).closest<HTMLButtonElement>('button');
+  const b = focused();
+  if (!btn || !b) return;
+  const icon = btn.dataset.icon ?? '';
+  b.icon = icon;
+  showFocusIcon();
+  iconPicker.hidden = true;
+  focusIcon.setAttribute('aria-expanded', 'false');
+  write(updateBubble(email, b.id, { icon }));
+});
 focusTitle.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();

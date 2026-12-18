@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { iconFor } from './icons';
 import { type Bubble, MAX_ZOOM, PALETTE, cloudPath, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
@@ -58,6 +59,18 @@ describe('model', () => {
     ];
     expect(openCount(bubble({ items }))).toBe(1);
     expect(sortedItems(items).map((i) => i.id)).toEqual(['2', '1']);
+  });
+
+  it('guesses a picture from the name, unless one was chosen', () => {
+    expect(iconFor('Work')).toBe('💼');
+    expect(iconFor('Kids')).toBe('🧒');
+    expect(iconFor('House projects')).toBe('🏠');
+    expect(iconFor('Health & exercise')).toBe('💪');
+    expect(iconFor('Money')).toBe('💰');
+    expect(iconFor('Friends')).toBe('🧑‍🤝‍🧑');
+    expect(iconFor('Zxqv')).toBe('💭');
+    expect(iconFor('Work', '🎯')).toBe('🎯');
+    expect(iconFor('Work', '')).toBe('💼');
   });
 
   it('draws a closed cloud', () => {

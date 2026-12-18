@@ -70,6 +70,8 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, text: 'x'.repeat(81) }));
     await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, extra: true }));
     await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, items: 'nope' }));
+    await assertFails(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, icon: 'x'.repeat(17) }));
+    await assertSucceeds(setDoc(doc(db, `users/${TIM}/bubbles/b1`), { ...bubble, icon: '🏠' }));
     await assertFails(setDoc(doc(db, `users/${TIM}/photo/other`), photo));
     await assertFails(setDoc(doc(db, `users/${TIM}/photo/background`), { ...photo, head: 'top' }));
   });
