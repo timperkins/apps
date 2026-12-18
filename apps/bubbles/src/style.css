@@ -195,7 +195,8 @@ button {
 .tails span {
   position: absolute;
   border-radius: 50%;
-  box-shadow: 0 1px 4px rgba(60, 60, 50, 0.12);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(60, 60, 50, 0.3);
 }
 
 .bubble {
@@ -203,9 +204,9 @@ button {
   transform: translate(-50%, -50%);
   pointer-events: auto;
   width: max-content;
-  min-width: 120px;
-  max-width: min(240px, 70vw);
-  padding: 30px 34px;
+  min-width: 150px;
+  max-width: min(260px, 72vw);
+  padding: 34px 40px 24px;
   cursor: grab;
   filter: drop-shadow(0 3px 10px rgba(60, 60, 50, 0.16));
   transition: filter 0.15s;
@@ -218,8 +219,8 @@ button {
 
 @media (max-width: 500px) {
   .bubble {
-    min-width: 96px;
-    padding: 22px 26px;
+    min-width: 128px;
+    padding: 28px 32px 18px;
   }
 
   .bubble .text {
@@ -235,9 +236,17 @@ button {
   overflow: visible;
 }
 
-.bubble path {
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 1.5;
+/* Clouds: a white rim under solid puffs, made see-through as one. */
+.cloud {
+  opacity: var(--cloud-opacity, 0.82);
+}
+
+.cloud .rim {
+  fill: rgba(255, 255, 255, 0.9);
+}
+
+.cloud .fill {
+  fill: var(--cloud, #a8bfa0);
 }
 
 .bubble .label {
@@ -437,10 +446,7 @@ button {
   overflow: visible;
 }
 
-.focus-cloud path {
-  stroke: rgba(255, 255, 255, 0.6);
-  stroke-width: 2;
-}
+
 
 .focus-body {
   position: absolute;
@@ -678,9 +684,7 @@ button {
 }
 
 .icon-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
-  gap: 2px;
+  display: block;
   margin: 8px 0;
   padding: 8px;
   max-height: 40%;
@@ -708,8 +712,350 @@ button {
   background: rgba(125, 138, 114, 0.25);
 }
 
-.icon-picker .icon-auto {
-  grid-column: span 2;
-  font-size: 13px;
+.icon-picker-top {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.icon-picker-top button {
+  flex: 1;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(125, 138, 114, 0.18);
+  font-size: 14px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.icon-picker-top button.selected {
+  background: rgba(125, 138, 114, 0.4);
+}
+
+.icon-search {
+  width: 100%;
+  margin-bottom: 6px;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.9);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 2px;
+}
+
+.icon-grid p {
+  grid-column: 1 / -1;
+  margin: 6px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+/* AI drawings, and a gentle pulse while one is being drawn. */
+.bubble .icon img {
+  width: 36px;
+  height: 36px;
+  display: block;
+  margin: 0 auto;
+}
+
+@media (max-width: 500px) {
+  .bubble .icon img {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.focus-icon img {
+  width: 54px;
+  height: 54px;
+  display: block;
+  margin: auto;
+}
+
+.icon.drawing,
+.focus-icon.drawing {
+  animation: drawing 1.2s ease-in-out infinite;
+}
+
+@keyframes drawing {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+}
+
+.art-describe {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.art-describe input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.9);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.art-describe button {
+  border: none;
+  border-radius: 10px;
+  padding: 0 14px;
+  background: #7d8a72;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- Sidebar with every to-do ---- */
+
+.todo-toggle {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  top: max(14px, env(safe-area-inset-top));
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 3px 12px rgba(60, 60, 50, 0.15);
+}
+
+.todo-toggle b {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #7d8a72;
+  color: #fff;
+  font-size: 12px;
+}
+
+.todo-toggle b:empty {
+  display: none;
+}
+
+.board.panel-open .todo-toggle {
+  display: none;
+}
+
+.todo-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  width: min(340px, 86vw);
+  display: flex;
+  flex-direction: column;
+  padding: max(14px, env(safe-area-inset-top)) 14px 14px;
+  background: rgba(250, 248, 242, 0.55);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  border-left: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: -8px 0 30px rgba(60, 60, 50, 0.15);
+  animation: panel-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.todo-panel[hidden] {
+  display: none;
+}
+
+@keyframes panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.todo-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.todo-panel h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.todo-close {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.todo-groups {
+  flex: 1;
+  overflow-y: auto;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.todo-group {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--group) 55%, transparent);
+}
+
+.todo-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0 6px;
+  border: none;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo-group-head .icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.todo-group-head .icon img {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.todo-row input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.todo-row .box {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(63, 69, 63, 0.5);
+  background: rgba(255, 255, 255, 0.6);
+  display: grid;
+  place-items: center;
+  transition: transform 0.2s;
+}
+
+.todo-row:hover .box {
+  transform: scale(1.1);
+}
+
+.todo-row input:focus-visible + .box {
+  outline: 2px solid #3f453f;
+  outline-offset: 2px;
+}
+
+.todo-row.celebrating .box {
+  background: #7d8a72;
+  border-color: #7d8a72;
+  animation: box-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.todo-row.celebrating .box::after {
+  content: '✓';
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.todo-row.celebrating .text {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+@keyframes box-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.5);
+  }
+}
+
+.todo-empty {
+  margin: 30px 0;
+  text-align: center;
+  opacity: 0.75;
+}
+
+.confetti {
+  position: fixed;
+  z-index: 50;
+  width: 11px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.confetti.emoji {
+  width: auto;
+  height: auto;
+  font-size: 20px;
+}
+
+.confetti-ring {
+  position: fixed;
+  z-index: 50;
+  width: 26px;
+  height: 26px;
+  border: 3px solid;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti,
+  .confetti-ring {
+    display: none;
+  }
+}
+
+.board.panel-open .add {
+  right: calc(min(340px, 86vw) + 20px);
+}
+
+@media (max-width: 600px) {
+  .board.panel-open .add,
+  .board.panel-open .hint {
+    display: none;
+  }
 }

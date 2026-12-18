@@ -20,7 +20,7 @@ const authDomain = SAME_ORIGIN_AUTH_HOSTS.includes(location.hostname)
   : 'apps-97595.firebaseapp.com';
 
 // Firebase web config is public by design; access is enforced by firestore.rules.
-const app = initializeApp({
+export const app = initializeApp({
   apiKey: 'AIzaSyDqgldIcbiEGPtlDoVVohbwuyKBiWZq3Qc',
   authDomain,
   projectId: 'apps-97595',

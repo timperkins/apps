@@ -1,14 +1,15 @@
 import './style.css';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, logOut, redirectError, signIn } from './firebase';
-import { ICON_CHOICES, iconFor } from './icons';
+import { drawArt } from './art';
+import { ICON_CHOICES, iconFor, loadEmoji, searchEmoji } from './icons';
 import {
   type Bubble,
   type Layout,
   type TodoItem,
   LIMITS,
   clamp,
-  cloudPath,
+  cloudSvg,
   coverLayout,
   nextColor,
   openCount,
@@ -59,6 +60,16 @@ app.innerHTML = `
       <button type="button" class="signout">Sign out</button>
     </div>
     <button class="add" type="button" aria-label="Add a thought bubble">+</button>
+    <button class="todo-toggle" type="button" aria-expanded="false" aria-controls="todo-panel">
+      <span aria-hidden="true">✓</span> To-dos <b class="todo-count"></b>
+    </button>
+    <aside class="todo-panel" id="todo-panel" aria-label="All to-dos" hidden>
+      <header>
+        <h2>All to-dos</h2>
+        <button class="todo-close" type="button" aria-label="Collapse">›</button>
+      </header>
+      <div class="todo-groups"></div>
+    </aside>
   </section>
 
   <section class="marker" hidden>
@@ -68,13 +79,21 @@ app.innerHTML = `
   <section class="focus" hidden>
     <div class="focus-backdrop"></div>
     <div class="focus-cloud" role="dialog" aria-modal="true" aria-label="Thought bubble">
-      <svg aria-hidden="true"><path></path></svg>
+      <svg aria-hidden="true"></svg>
       <div class="focus-body">
         <button class="focus-close" type="button" aria-label="Close">×</button>
         <button class="focus-icon" type="button" aria-label="Change picture" aria-expanded="false"></button>
         <div class="icon-picker" hidden>
-          <button type="button" class="icon-auto" data-icon="">Auto</button>
-          ${ICON_CHOICES.map((i) => `<button type="button" data-icon="${i}">${i}</button>`).join('')}
+          <div class="icon-picker-top">
+            <button type="button" class="icon-auto" data-icon="">🎨 Draw it</button>
+            <button type="button" class="icon-redraw">Draw again</button>
+          </div>
+          <form class="art-describe">
+            <input maxlength="200" placeholder="Describe the picture you want…" aria-label="Describe the picture" enterkeyhint="go" />
+            <button type="submit">Draw</button>
+          </form>
+          <input class="icon-search" type="search" placeholder="Or search emoji…" aria-label="Search emoji" />
+          <div class="icon-grid"></div>
         </div>
         <input class="focus-title" maxlength="${LIMITS.title}" aria-label="Bubble name" enterkeyhint="done" />
         <p class="focus-count"></p>
@@ -282,6 +301,8 @@ function sync() {
   updateHint();
   drawTails();
   if (focusId) renderFocus();
+  renderTodoPanel();
+  drawMissingArt();
 }
 
 function renderBubble(b: Bubble) {
@@ -289,7 +310,7 @@ function renderBubble(b: Bubble) {
   el.className = 'bubble';
   el.dataset.id = b.id;
   el.innerHTML = `
-    <svg aria-hidden="true"><path></path></svg>
+    <svg aria-hidden="true"></svg>
     <div class="label"><div class="icon" aria-hidden="true"></div><div class="text"></div><div class="count"></div></div>
     <button class="pop" type="button" aria-label="Delete this bubble">×</button>
   `;
@@ -300,7 +321,7 @@ function renderBubble(b: Bubble) {
     popBubble(el.dataset.id!);
   });
   new ResizeObserver(() => {
-    shapeCloud(el, el.offsetWidth, el.offsetHeight);
+    shapeCloud(el, el.offsetWidth, el.offsetHeight, el.dataset.id!);
     drawTails();
   }).observe(el);
   attachDrag(el);
@@ -309,15 +330,77 @@ function renderBubble(b: Bubble) {
 
 function updateBubbleEl(b: Bubble, el: HTMLDivElement) {
   el.querySelector('.text')!.textContent = b.text || 'Untitled';
-  el.querySelector('.icon')!.textContent = iconFor(b.text, b.icon);
+  renderIcon(el.querySelector<HTMLElement>('.icon')!, b, b.text);
   const open = openCount(b);
   el.querySelector('.count')!.textContent = b.items.length
     ? open
       ? `${open} to do`
       : 'all done ✓'
     : '';
-  el.querySelector('path')!.setAttribute('fill', b.color);
+  setCloudColor(el, b.color);
   if (draggingId !== b.id) positionBubble(b);
+}
+
+/** A bubble's picture: its chosen emoji, else its AI drawing, else an emoji guessed from its name. */
+function renderIcon(target: HTMLElement, b: Bubble, text: string) {
+  const art = !b.icon && b.art && b.artFor === text ? b.art : '';
+  const key = art ? `art:${b.id}:${b.artFor}` : `emoji:${iconFor(text, b.icon)}`;
+  target.classList.toggle('drawing', !b.icon && drawing.has(b.id));
+  if (target.dataset.key === key) return;
+  target.dataset.key = key;
+  if (art) {
+    const img = document.createElement('img');
+    img.src = art;
+    img.alt = '';
+    target.replaceChildren(img);
+  } else {
+    target.textContent = iconFor(text, b.icon);
+  }
+}
+
+// ---- AI drawings -------------------------------------------------------------------------------
+
+/** Bubbles being drawn right now, and names whose drawing failed (not retried until reload). */
+const drawing = new Set<string>();
+const failed = new Set<string>();
+let artErrorShown = false;
+
+/** Draw a picture for every bubble whose name has none yet, two at a time. */
+function drawMissingArt() {
+  for (const b of bubbles) {
+    if (drawing.size >= 2) return;
+    const text = b.text.trim();
+    if (b.icon || drawing.has(b.id) || !text || text === 'New thought' || b.artFor === text) continue;
+    if (failed.has(text) || (focusId === b.id && document.activeElement === focusTitle)) continue;
+    drawing.add(b.id);
+    refreshIcons(b.id);
+    drawArt(text, b.artDesc)
+      .then((art) => {
+        // Note it locally too, so the next pass doesn't draw it again before the save echoes back.
+        const current = bubbles.find((x) => x.id === b.id);
+        if (current) Object.assign(current, { art, artFor: text });
+        return updateBubble(email, b.id, { art, artFor: text });
+      })
+      .catch((e: Error) => {
+        failed.add(text);
+        if (!artErrorShown) {
+          artErrorShown = true;
+          showToast(`Couldn't draw a picture, so it shows an emoji for now: ${e.message}`);
+        }
+      })
+      .finally(() => {
+        drawing.delete(b.id);
+        refreshIcons(b.id);
+        drawMissingArt();
+      });
+  }
+}
+
+function refreshIcons(id: string) {
+  const b = bubbles.find((x) => x.id === id);
+  const el = elements.get(id);
+  if (b && el) renderIcon(el.querySelector<HTMLElement>('.icon')!, b, b.text);
+  if (b && focusId === id) showFocusIcon();
 }
 
 function positionBubble(b: Bubble) {
@@ -327,15 +410,29 @@ function positionBubble(b: Bubble) {
   el.style.top = `${b.y * innerHeight}px`;
 }
 
-function shapeCloud(container: Element, w: number, h: number) {
+function shapeCloud(container: Element, w: number, h: number, seed: string) {
+  if (w < 20 || h < 20) return; // Not laid out yet.
   const svg = container.querySelector('svg')!;
+  const key = `${w}x${h}:${seed}`;
+  if (svg.dataset.key === key) return;
+  svg.dataset.key = key;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-  svg.querySelector('path')!.setAttribute('d', cloudPath(w, h));
+  svg.innerHTML = cloudSvg(w, h, seed, w > 300 ? 2.5 : 1.5);
+}
+
+/**
+ * Colour a cloud. The puffs are drawn solid and the whole cloud is made see-through at once, so
+ * overlapping puffs don't show darker.
+ */
+function setCloudColor(container: HTMLElement, rgba: string, opacity?: number) {
+  const m = rgba.match(/rgba\(([^)]+),\s*([\d.]+)\)/);
+  container.style.setProperty('--cloud', m ? `rgb(${m[1]})` : rgba);
+  container.style.setProperty('--cloud-opacity', String(opacity ?? (m ? Number(m[2]) : 1)));
 }
 
 /** The little trail of circles from the head to each bubble. */
 function drawTails() {
-  const size = clamp(layout.scale * 1.4, 0.7, 1.4);
+  const size = clamp(layout.scale * 1.4, 1, 1.5);
   const parts: string[] = [];
   for (const b of bubbles) {
     const el = elements.get(b.id);
@@ -355,16 +452,19 @@ function drawTails() {
     const edge = 1 / Math.sqrt((ux * ux) / (rx * rx) + (uy * uy) / (ry * ry));
     const span = dist - edge;
     if (span < 30) continue;
-    for (const [t, r] of [
-      [0.1, 7],
-      [0.36, 11],
-      [0.66, 16],
-    ]) {
-      const d = r * size;
+    // A steady trail of circles, growing from the head toward the bubble, closer together on
+    // longer trails so the connection never breaks up. Solid colour with a white rim so they stand
+    // out against the photo.
+    const count = clamp(Math.round(span / 30), 4, 10);
+    const solid = b.color.replace(/[\d.]+\)$/, '1)');
+    for (let i = 0; i < count; i++) {
+      const f = i / (count - 1);
+      const t = 0.03 + f * 0.85;
+      const d = (6 + f * 12) * size;
       const x = head.x + ux * span * t;
       const y = head.y + uy * span * t;
       parts.push(
-        `<span style="left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;background:${b.color}"></span>`,
+        `<span style="left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;background:${solid}"></span>`,
       );
     }
   }
@@ -423,7 +523,7 @@ $('.add').addEventListener('click', () => {
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   });
   const isPhone = innerWidth <= 500;
-  const spot = placeBubble(taken, { w: isPhone ? 150 : 180, h: isPhone ? 80 : 95 }, innerWidth, innerHeight, layout);
+  const spot = placeBubble(taken, { w: isPhone ? 150 : 190, h: isPhone ? 105 : 125 }, innerWidth, innerHeight, layout);
   const b: Bubble = {
     id: crypto.randomUUID(),
     text: 'New thought',
@@ -504,7 +604,7 @@ function sizeFocusCloud() {
   const h = Math.min(680, innerHeight - 32);
   focusCloud.style.width = `${w}px`;
   focusCloud.style.height = `${h}px`;
-  shapeCloud(focusCloud, w, h);
+  shapeCloud(focusCloud, w, h, focusId ?? '');
 }
 
 function openFocus(id: string, isNew = false) {
@@ -537,6 +637,9 @@ function openFocus(id: string, isNew = false) {
   if (isNew) {
     focusTitle.focus();
     focusTitle.select();
+  } else {
+    // Ready to type a to-do straight away.
+    focusAddInput.focus({ preventScroll: true });
   }
 }
 
@@ -574,7 +677,7 @@ function renderFocus() {
     if (focusId) closeFocus(false);
     return;
   }
-  focusCloud.querySelector('path')!.setAttribute('fill', b.color.replace(/[\d.]+\)$/, '0.94)'));
+  setCloudColor(focusCloud, b.color, 0.94);
   if (document.activeElement !== focusTitle) focusTitle.value = b.text;
   showFocusIcon();
   const open = openCount(b);
@@ -614,6 +717,8 @@ function renderItem(item: TodoItem): HTMLLIElement {
   `;
   li.querySelector<HTMLInputElement>('input[type=checkbox]')!.addEventListener('change', (e) => {
     const done = (e.target as HTMLInputElement).checked;
+    const b = focused();
+    if (done && b) celebrate(li.querySelector<HTMLElement>('.check span')!, b.color);
     editItems((items) => items.map((i) => (i.id === item.id ? { ...i, done } : i)));
   });
   const text = li.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -658,27 +763,81 @@ function commitTitle() {
 
 focusTitle.addEventListener('change', commitTitle);
 focusTitle.addEventListener('input', showFocusIcon);
+focusTitle.addEventListener('blur', () => setTimeout(drawMissingArt, 0));
 
 const focusIcon = $<HTMLButtonElement>('.focus-icon');
 const iconPicker = $<HTMLDivElement>('.icon-picker');
+
+const iconGrid = $<HTMLDivElement>('.icon-grid');
+const iconSearch = $<HTMLInputElement>('.icon-search');
 
 /** The opened bubble's picture, following its name as it's typed unless one was chosen. */
 function showFocusIcon() {
   const b = focused();
   if (!b) return;
-  focusIcon.textContent = iconFor(focusTitle.value, b.icon);
-  for (const btn of iconPicker.querySelectorAll<HTMLButtonElement>('button')) {
+  renderIcon(focusIcon, b, focusTitle.value.trim() || b.text);
+  for (const btn of iconPicker.querySelectorAll<HTMLButtonElement>('button[data-icon]')) {
     btn.classList.toggle('selected', btn.dataset.icon === (b.icon ?? ''));
   }
 }
 
+function fillIconGrid() {
+  const query = iconSearch.value.trim();
+  const list = query ? searchEmoji(query, 80) : ICON_CHOICES;
+  iconGrid.innerHTML = list.length
+    ? list.map((i) => `<button type="button" data-icon="${i}">${i}</button>`).join('')
+    : '<p>No emoji match that.</p>';
+  showFocusIcon();
+}
+
+iconSearch.addEventListener('input', fillIconGrid);
+iconSearch.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.preventDefault();
+});
+
+const describeForm = $<HTMLFormElement>('.art-describe');
+const describeInput = describeForm.querySelector('input')!;
+
+/** Redraw the opened bubble's picture, from a description if one is given. */
+function redraw(description?: string) {
+  const b = focused();
+  if (!b) return;
+  failed.delete(b.text.trim());
+  artErrorShown = false;
+  const artDesc = description ?? b.artDesc ?? '';
+  Object.assign(b, { icon: '', artFor: '', artDesc });
+  iconPicker.hidden = true;
+  focusIcon.setAttribute('aria-expanded', 'false');
+  write(updateBubble(email, b.id, { icon: '', artFor: '', artDesc }));
+  drawMissingArt();
+}
+
+describeForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = describeInput.value.trim();
+  if (text) redraw(text);
+});
+
+$('.icon-redraw').addEventListener('click', () => redraw());
+
+$('.icon-auto').addEventListener('click', () => {
+  const b = focused();
+  // Back to a drawing of the name itself.
+  if (b?.artDesc) redraw('');
+});
+
 focusIcon.addEventListener('click', () => {
+  if (iconPicker.hidden) {
+    iconSearch.value = '';
+    describeInput.value = focused()?.artDesc ?? '';
+    fillIconGrid();
+  }
   iconPicker.hidden = !iconPicker.hidden;
   focusIcon.setAttribute('aria-expanded', String(!iconPicker.hidden));
 });
 
 iconPicker.addEventListener('click', (e) => {
-  const btn = (e.target as Element).closest<HTMLButtonElement>('button');
+  const btn = (e.target as Element).closest<HTMLButtonElement>('button[data-icon]');
   const b = focused();
   if (!btn || !b) return;
   const icon = btn.dataset.icon ?? '';
@@ -687,6 +846,7 @@ iconPicker.addEventListener('click', (e) => {
   iconPicker.hidden = true;
   focusIcon.setAttribute('aria-expanded', 'false');
   write(updateBubble(email, b.id, { icon }));
+  drawMissingArt();
 });
 focusTitle.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -712,3 +872,168 @@ addEventListener('keydown', (e) => {
 
 addEventListener('resize', applyLayout);
 applyLayout();
+loadEmoji().then(sync, () => {});
+
+// ---- Sidebar with every to-do ------------------------------------------------------------------
+
+const todoPanel = $<HTMLElement>('.todo-panel');
+const todoToggle = $<HTMLButtonElement>('.todo-toggle');
+const todoGroups = $<HTMLDivElement>('.todo-groups');
+const todoCount = $<HTMLElement>('.todo-count');
+/** Items mid-celebration: kept on screen until their animation ends, then saved as done. */
+const celebrating = new Set<string>();
+
+function setPanelOpen(open: boolean) {
+  todoPanel.hidden = !open;
+  board.classList.toggle('panel-open', open);
+  todoToggle.setAttribute('aria-expanded', String(open));
+  localStorage.setItem('bubbles:panel', open ? 'open' : 'closed');
+  if (open) renderTodoPanel();
+}
+
+todoToggle.addEventListener('click', () => setPanelOpen(todoPanel.hidden));
+$('.todo-close').addEventListener('click', () => setPanelOpen(false));
+setPanelOpen(localStorage.getItem('bubbles:panel') === 'open');
+
+function renderTodoPanel() {
+  const open = bubbles.reduce((n, b) => n + openCount(b), 0);
+  todoCount.textContent = open ? String(open) : '';
+  if (todoPanel.hidden) return;
+  const groups = bubbles
+    .map((b) => ({ b, items: b.items.filter((i) => !i.done || celebrating.has(i.id)) }))
+    .filter((g) => g.items.length);
+  if (!groups.length) {
+    todoGroups.innerHTML = `<p class="todo-empty">${
+      bubbles.some((b) => b.items.length) ? 'All done! 🎉' : 'Open a bubble to add to-dos.'
+    }</p>`;
+    return;
+  }
+  // Rebuild, but leave rows that are mid-animation alone.
+  const keep = new Map<string, HTMLElement>();
+  for (const row of todoGroups.querySelectorAll<HTMLElement>('.todo-row.celebrating')) keep.set(row.dataset.id!, row);
+  todoGroups.replaceChildren(
+    ...groups.map(({ b, items }) => {
+      const section = document.createElement('section');
+      section.className = 'todo-group';
+      section.style.setProperty('--group', b.color);
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'todo-group-head';
+      head.innerHTML = `<span class="icon" aria-hidden="true"></span><span class="name"></span>`;
+      renderIcon(head.querySelector<HTMLElement>('.icon')!, b, b.text);
+      head.querySelector('.name')!.textContent = b.text;
+      head.addEventListener('click', () => openFocus(b.id));
+      section.append(head);
+      for (const item of items) section.append(keep.get(item.id) ?? todoRow(b, item));
+      return section;
+    }),
+  );
+}
+
+function todoRow(b: Bubble, item: TodoItem): HTMLElement {
+  const row = document.createElement('label');
+  row.className = 'todo-row';
+  row.dataset.id = item.id;
+  row.innerHTML = `<input type="checkbox" /><span class="box" aria-hidden="true"></span><span class="text"></span>`;
+  row.querySelector('.text')!.textContent = item.text;
+  const box = row.querySelector<HTMLInputElement>('input')!;
+  box.addEventListener('change', () => {
+    if (!box.checked || celebrating.has(item.id)) return;
+    celebrating.add(item.id);
+    row.classList.add('celebrating');
+    celebrate(row.querySelector<HTMLElement>('.box')!, b.color);
+    elements.get(b.id)?.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(1)' },
+        { transform: 'translate(-50%, -50%) scale(1.15) rotate(-4deg)' },
+        { transform: 'translate(-50%, -50%) scale(0.95) rotate(3deg)' },
+        { transform: 'translate(-50%, -50%) scale(1)' },
+      ],
+      { duration: 600, easing: 'ease-out', delay: 250 },
+    );
+    row
+      .animate(
+        [
+          { transform: 'none', opacity: 1, offset: 0 },
+          { transform: 'scale(1.04)', opacity: 1, offset: 0.35 },
+          { transform: 'translateX(40px)', opacity: 0, offset: 1 },
+        ],
+        { duration: 900, delay: 350, easing: 'ease-in', fill: 'forwards' },
+      )
+      .finished.then(() =>
+        row.animate([{ height: `${row.offsetHeight}px` }, { height: '0px', paddingTop: '0px', paddingBottom: '0px' }], {
+          duration: 200,
+          fill: 'forwards',
+        }).finished,
+      )
+      .then(() => {
+        const current = bubbles.find((x) => x.id === b.id);
+        if (current) {
+          write(
+            updateBubble(email, b.id, {
+              items: current.items.map((i) => (i.id === item.id ? { ...i, done: true } : i)),
+            }),
+          );
+        }
+      })
+      .finally(() => {
+        celebrating.delete(item.id);
+        renderTodoPanel();
+      });
+  });
+  return row;
+}
+
+/** A burst of confetti and sparkles from a checkbox. */
+function celebrate(from: HTMLElement, color: string) {
+  const r = from.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const solid = color.replace(/[\d.]+\)$/, '1)');
+  const colors = [solid, '#f2c14e', '#e07a5f', '#81b29a', '#9fb4c0', '#b8b0c8', '#ffffff'];
+  const bits = ['✨', '⭐', '🎉', '💫'];
+  for (let i = 0; i < 48; i++) {
+    const p = document.createElement('span');
+    p.className = 'confetti';
+    const isEmoji = i % 6 === 0;
+    if (isEmoji) {
+      p.textContent = bits[(i / 6) % bits.length | 0];
+      p.classList.add('emoji');
+    } else {
+      p.style.background = colors[i % colors.length];
+      p.style.borderRadius = i % 3 ? '2px' : '50%';
+    }
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    document.body.append(p);
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 70 + Math.random() * 150;
+    const dx = Math.cos(angle) * speed;
+    const dy = Math.sin(angle) * speed - 40;
+    const spin = (Math.random() - 0.5) * 720;
+    p.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.4) rotate(0deg)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(calc(-50% + ${dx * 1.3}px), calc(-50% + ${dy + 120}px)) scale(0.8) rotate(${spin}deg)`, opacity: 0 },
+      ],
+      { duration: 1000 + Math.random() * 500, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' },
+    ).finished.then(() => p.remove());
+  }
+  // A ring that pops out from the checkbox.
+  const ring = document.createElement('span');
+  ring.className = 'confetti-ring';
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  ring.style.borderColor = solid;
+  document.body.append(ring);
+  ring
+    .animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.3)', opacity: 1 },
+        { transform: 'translate(-50%, -50%) scale(2.6)', opacity: 0 },
+      ],
+      { duration: 600, easing: 'ease-out' },
+    )
+    .finished.then(() => ring.remove());
+}

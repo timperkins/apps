@@ -15,8 +15,13 @@ export interface Bubble {
   y: number;
   items: TodoItem[];
   createdAt: number;
-  /** A picture the person chose; without one, it's guessed from the name. */
+  /** An emoji the person chose; without one, the AI drawing (or a guessed emoji) shows. */
   icon?: string;
+  /** An AI-drawn cartoon as a small PNG data URL, and the name it was drawn for. */
+  art?: string;
+  artFor?: string;
+  /** What the person asked the picture to look like, if they described it. */
+  artDesc?: string;
 }
 
 /** The background photo's pixel size. */
@@ -204,28 +209,110 @@ export function placeBubble(
   return best;
 }
 
+export interface Circle {
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+/** A cloud: overlapping puffs around a rounded body, all inside a w by h box. */
+export interface CloudShape {
+  puffs: Circle[];
+  body: { x: number; y: number; w: number; h: number; r: number };
+}
+
+/** A small repeatable random number generator, so each cloud keeps its own shape. */
+function seeded(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
 /**
- * A cloud outline in pixel units: round puffs of roughly equal size all the way around an
- * ellipse, so small and large clouds look alike.
+ * A cumulus-like cloud: big uneven puffs billowing across the top, smaller ones down the sides,
+ * and a flatter base, around a solid rounded body. `seed` makes each bubble's cloud its own.
  */
-export function cloudPath(w: number, h: number): string {
-  const cx = w / 2;
-  const cy = h / 2;
-  const rx = w / 2 - 2;
-  const ry = h / 2 - 2;
-  const d = clamp(Math.min(w, h) * 0.12, 8, 26);
-  const perimeter = Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
-  const puffs = Math.max(7, Math.round(perimeter / (d * 3)));
-  const at = (a: number, r: number) =>
-    [cx + Math.cos(a) * (rx - d + r), cy + Math.sin(a) * (ry - d + r)].map((v) => v.toFixed(1)).join(',');
-  let path = `M${at(0, 0)}`;
-  for (let i = 0; i < puffs; i++) {
-    const a1 = ((i + 0.5) / puffs) * Math.PI * 2;
-    const a2 = ((i + 1) / puffs) * Math.PI * 2;
-    // A quadratic curve peaks halfway to its control point, so 2d puts the puff's top on the ellipse.
-    path += ` Q${at(a1, 2 * d)} ${at(a2, 0)}`;
+export function cloudShape(w: number, h: number, seed = ''): CloudShape {
+  const rand = seeded(`${seed}:${Math.round(w / 8)}x${Math.round(h / 8)}`);
+  if (w >= h * 0.9 && w < 420) return cumulus(w, h, rand);
+  const d = clamp(Math.min(w, h) * 0.2, 9, 70);
+  const top = d * 1.35;
+  const side = d * 1.05;
+  const bottom = d * 0.7;
+  const puffs: Circle[] = [];
+  // Puffs along one edge, from (x1, y1) to (x2, y2), with radii between rMin and rMax.
+  const edge = (x1: number, y1: number, x2: number, y2: number, rMin: number, rMax: number, bulge = 0) => {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const n = Math.max(1, Math.round(len / (((rMin + rMax) / 2) * 1.25)));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      // Bigger in the middle of the top edge, like a cumulus heaping up.
+      const mid = Math.sin(Math.PI * t) * bulge;
+      const r = rMin + (rMax - rMin) * (0.5 * rand() + 0.5 * mid);
+      puffs.push({ cx: x1 + (x2 - x1) * t, cy: y1 + (y2 - y1) * t + (rand() - 0.5) * r * 0.25, r });
+    }
+  };
+  const left = side;
+  const right = w - side;
+  edge(left + d * 0.3, top, right - d * 0.3, top, d * 0.85, top - 1, 1);
+  edge(left, top + d * 0.4, left, h - bottom - d * 0.2, side * 0.75, side - 1);
+  edge(right, top + d * 0.4, right, h - bottom - d * 0.2, side * 0.75, side - 1);
+  edge(left + d * 0.2, h - bottom, right - d * 0.2, h - bottom, bottom * 0.8, bottom - 1);
+  // Keep every puff inside the box.
+  for (const c of puffs) {
+    c.r = Math.max(1, Math.min(c.r, c.cx - 1, w - 1 - c.cx, c.cy - 1, h - 1 - c.cy));
   }
-  return path + 'Z';
+  return {
+    puffs,
+    body: { x: left, y: top, w: right - left, h: h - bottom - top, r: d * 0.5 },
+  };
+}
+
+/**
+ * A wide cartoon cumulus: a few big, uneven puffs heaped along the top, a smaller one at each end,
+ * and a flat, rounded base.
+ */
+function cumulus(w: number, h: number, rand: () => number): CloudShape {
+  const baseH = h * 0.42;
+  const body = { x: h * 0.12, y: h - baseH - 1, w: w - h * 0.24, h: baseH, r: baseH / 2 };
+  const puffs: Circle[] = [];
+  // Big puffs heaped along the top, tallest a little left of centre.
+  const n = clamp(Math.round((w / h) * 2), 3, 7);
+  const span = w - h * 0.7;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const heap = Math.max(0, 1 - Math.abs(t - 0.42) * 1.5);
+    const r = Math.min(h * (0.24 + 0.2 * heap + 0.05 * rand()), (span / (n - 1)) * 0.95 + h * 0.1);
+    const cx = h * 0.35 + span * t + (rand() - 0.5) * (span / n) * 0.25;
+    const cy = Math.max(r + 1, h * 0.5 - heap * h * 0.12 - rand() * h * 0.04);
+    puffs.push({ cx, cy, r });
+  }
+  // Rounder puffs low on each end and along the base, so it billows all the way round.
+  const endR = h * (0.27 + rand() * 0.05);
+  puffs.push({ cx: endR + 1, cy: h - endR - 1, r: endR });
+  puffs.push({ cx: w - endR - 1, cy: h - endR - 1, r: endR });
+  const m = Math.max(1, Math.round(w / (h * 0.45)) - 1);
+  for (let i = 1; i < m; i++) {
+    const r = h * (0.2 + rand() * 0.05);
+    puffs.push({ cx: endR + ((w - 2 * endR) * i) / m, cy: h - r - 1, r });
+  }
+  for (const c of puffs) {
+    c.r = Math.max(1, Math.min(c.r, c.cx - 1, w - 1 - c.cx, c.cy - 1, h - 1 - c.cy));
+  }
+  return { puffs, body };
+}
+
+/** The cloud as SVG: a white rim drawn under the coloured puffs, both inside one group. */
+export function cloudSvg(w: number, h: number, seed: string, rim = 1.5): string {
+  const { puffs, body } = cloudShape(w, h, seed);
+  const shapes = (grow: number) =>
+    puffs.map((c) => `<circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${(c.r + grow).toFixed(1)}"/>`).join('') +
+    `<rect x="${(body.x - grow).toFixed(1)}" y="${(body.y - grow).toFixed(1)}" width="${(body.w + 2 * grow).toFixed(1)}" height="${(body.h + 2 * grow).toFixed(1)}" rx="${body.r}"/>`;
+  return `<g class="cloud"><g class="rim">${shapes(rim)}</g><g class="fill">${shapes(0)}</g></g>`;
 }
 
 /** How many to-dos in a bubble are still open. */
