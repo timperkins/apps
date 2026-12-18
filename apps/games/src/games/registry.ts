@@ -4,6 +4,23 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'popcorn',
+    title: 'P.C.',
+    tagline: 'You\'re a popcorn kernel! Pick Shield, Throw or Heal and dodge butter, salt, fire and microwave sparks. Survive the timer, then the meltdown, or you POP. 4 stages from Easy to Nightmare.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#3b3632"/>
+      <circle cx="60" cy="44" r="40" fill="#4a4540"/><circle cx="60" cy="44" r="28" fill="none" stroke="#5a554f" stroke-width="2"/>
+      <rect x="44" y="4" width="32" height="12" fill="#ffd84a"/><rect x="44" y="4" width="32" height="3" fill="#fff0a0"/><ellipse cx="60" cy="17" rx="20" ry="3" fill="#ffd84a"/>
+      <g fill="#ffd84a"><ellipse cx="38" cy="34" rx="4" ry="3"/><ellipse cx="84" cy="40" rx="4" ry="3"/><ellipse cx="66" cy="28" rx="3.5" ry="2.8"/></g>
+      <g transform="translate(58 54)"><path d="M0 14C-12 6-13-9 0-11 13-9 12 6 0 14z" fill="#f0a01e" stroke="#6a3a08" stroke-width="1.6"/><path d="M0 14q-5-3-3-6 3 2 6 0 2 3-3 6z" fill="#fff1c4"/><circle cx="-4" cy="-2" r="3" fill="#fff"/><circle cx="4" cy="-2" r="3" fill="#fff"/><circle cx="-3.5" cy="-2.6" r="1.5" fill="#2a1606"/><circle cx="4.5" cy="-2.6" r="1.5" fill="#2a1606"/><path d="M-3 4q3 3 6 0" stroke="#2a1606" stroke-width="1.3" fill="none"/></g>
+      <circle cx="58" cy="54" r="20" fill="none" stroke="#7ad8ff" stroke-width="2" opacity=".8"/>
+      <g transform="translate(96 64)" fill="#fffaf0"><circle r="7"/><circle cx="-6" cy="-4" r="5"/><circle cx="6" cy="-4" r="5"/><circle cy="-8" r="5"/></g>
+      <g transform="translate(20 66)" fill="#fffaf0"><circle r="5"/><circle cx="-4" cy="-3" r="4"/><circle cx="4" cy="-3" r="4"/></g>
+      <text x="22" y="22" font-size="17" font-weight="900" text-anchor="middle" fill="#ffd84a" stroke="#a2470e" stroke-width="1.8" paint-order="stroke" font-family="sans-serif">P.C.</text>
+    </svg>`,
+    load: () => import('./popcorn/index'),
+  },
+  {
     id: 'mine',
     title: 'Mine',
     tagline: 'Step into one of 3 portals to start a round with whoever is in it. Dig through a 300 × 300 block map full of ore, sell it for blocks, pickaxes, swords, bows, armor and TNT, and fight to be the last one standing. The map shrinks every 5 minutes. Knocked out? Grab a soda or chips from the vending machine and watch the round on TV (Shift steals the remote).',

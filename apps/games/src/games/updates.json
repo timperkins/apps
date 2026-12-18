@@ -1,4 +1,13 @@
 {
+ "popcorn": {
+  "out": "2026-12-17",
+  "updates": [
+   {
+    "d": "2026-12-17",
+    "t": "Add P.C.: be a popcorn kernel with Shield, Throw or Heal and survive 4 stages (butter, salt, fire, microwave) without popping"
+   }
+  ]
+ },
  "miners-go": {
   "out": "2026-12-16",
   "updates": [

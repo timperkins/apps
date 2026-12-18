@@ -882,6 +882,17 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD move, mouse aim', 'Click / hold attack', 'Space dash', 'Right click or Q special', 'F potion, E use, P pause'],
   },
+  popcorn: {
+    goal: 'You\'re a popcorn kernel. Survive all 4 stages without popping.',
+    rules: [
+      'Pick **one power** before you play: **Shield** (blocks everything for 2 seconds), **Throw** (grab a projectile, then throw it) or **Heal** (eat the projectiles next to you for ½ heart). Each one is ready every **5 seconds**.',
+      'You have **2 hearts**. Every hit takes 1 heart. Lose both and you **POP**.',
+      'Stages: **Butter** (Easy, 1:00), **Salt** (Hard, 1:30), **Fire** (Super Hard, 2:00), **Microwave** (Nightmare, 2:30). Clear one to unlock the next.',
+      'When the timer runs out, the **meltdown** starts: 15 seconds of dense waves. Find the gap in each wave!',
+      'A thrown projectile knocks out others in its way, and hitting the butter, shaker or flame **stuns** it for 3 seconds.',
+    ],
+    keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
+  },
   'coin-flip': {
     goal: 'Flip the coin. Heads or tails?',
     rules: [
