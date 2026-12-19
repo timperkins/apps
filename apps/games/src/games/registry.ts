@@ -179,6 +179,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./zombie-invasion/index'),
   },
   {
+    id: 'emberwake',
+    title: 'Emberwake',
+    tagline: 'The sun is a dragon, and she is dying. Up to 8 Lightbearers carry the Last Lantern across a huge open world: climb anything, glide off cliffs, farm glowpumpkins and cook, hold the Last Wall against the Umbral Legion at night, race the Lantern Relay, light three shrines and free the Umbral King.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ew-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a6a"/><stop offset=".55" stop-color="#c8604a"/><stop offset="1" stop-color="#ffb060"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ew-sky)"/>
+      <circle cx="92" cy="22" r="13" fill="#ffd27a" opacity=".35"/>
+      <g transform="translate(92 22)" fill="#ffb347"><ellipse rx="9" ry="3"/><path d="M-2-1L-14-9L-6 0ZM2-1L14-9L6 0Z"/><circle cx="9" cy="-1" r="2.4"/></g>
+      <path d="M0 58L18 44L34 52L52 38L70 50L88 40L120 52V80H0Z" fill="#3a3460"/>
+      <g fill="#2a2448"><rect x="44" y="30" width="7" height="22"/><rect x="43" y="27" width="9" height="4"/><rect x="74" y="36" width="5" height="16"/></g>
+      <path d="M0 66Q30 58 60 64T120 62V80H0Z" fill="#4a7a3a"/>
+      <g transform="translate(26 40)"><path d="M-12 -6Q0 -12 12 -6L10 -3Q0 -8 -10 -3Z" fill="#3c7be0"/><path d="M-9 -4L-1 6M9 -4L1 6" stroke="#6a4a2a" stroke-width=".8"/><circle cx="0" cy="7" r="2.2" fill="#f2c9a0"/><rect x="-2" y="9" width="4" height="6" rx="1.5" fill="#9a5ae0"/></g>
+      <g transform="translate(60 60)"><circle r="6" fill="#ffd27a" opacity=".35"/><rect x="-2" y="-3" width="4" height="5" rx="1" fill="#c8963a"/><circle cy="-.5" r="1.4" fill="#fff3c0"/></g>
+      <g fill="#1a1428"><ellipse cx="100" cy="64" rx="2.6" ry="4"/><ellipse cx="108" cy="66" rx="2.4" ry="3.6"/></g>
+      <g fill="#d6a8ff"><circle cx="99.2" cy="62.6" r=".6"/><circle cx="100.8" cy="62.6" r=".6"/><circle cx="107.3" cy="64.8" r=".55"/><circle cx="108.7" cy="64.8" r=".55"/></g>
+    </svg>`,
+    load: () => import('./emberwake/index'),
+  },
+  {
     id: 'zomby-defender',
     title: 'Zomby Defender Calvin\'s Edition',
     tagline: 'YOU are the mob! Defend the Mob Heart from waves of players in a blocky world. Be a Groaner, Rattlebones, Fizzlump, Brewbeak, Blinkstalk or Rumblor. Mine trees for apples, mine ore for gems, upgrades and power-ups, and beat bosses with 100x health. Friends join as mobs or players.',
