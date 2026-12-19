@@ -1,5 +1,5 @@
 import type { GameEntry } from './types';
-import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART } from './covers';
+import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART, ARCADIA_DRIFT_ART } from './covers';
 
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
@@ -25,6 +25,13 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#f2b544" stroke="#2a1410" stroke-width="2.6" paint-order="stroke" font-family="Georgia, serif">THE ENDLESS LIBRARY</text>
     </svg>`,
     load: () => import('./endless-library/index'),
+  },
+  {
+    id: 'arcadia-drift',
+    title: 'Arcadia Drift',
+    tagline: 'Every forgotten game lives on in a hidden arcade, and the Glitch Tide is eating them. Up to 8 friends: dig Blockdeep Caverns, race the Neon Rail Grand Prix, hold back the Tide, fix up the arcade, and learn Tokens\' sad secret.',
+    art: ARCADIA_DRIFT_ART,
+    load: () => import('./arcadia-drift/index'),
   },
   {
     id: 'mythmash',
