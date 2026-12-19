@@ -32,11 +32,17 @@ window.cancelAnimationFrame = (id: number) => {
   else realCancel(id);
 };
 
-function hold() {
+// Things holding the game still (the Esc menu, a message from the 32123 list); it moves again when none are left.
+const holders = new Set<string>();
+export function holdGame(who: string) {
+  holders.add(who);
   if (!pausedAt) pausedAt = performance.now();
 }
-function release() {
-  if (!pausedAt) return;
+/** Whether who is holding the game still right now. */
+export const heldBy = (who: string) => holders.has(who);
+export function releaseGame(who: string) {
+  holders.delete(who);
+  if (!pausedAt || holders.size) return;
   pausedFor += performance.now() - pausedAt;
   pausedAt = 0;
   const list = held;
@@ -54,7 +60,7 @@ export function setRulesOpener(fn: () => void) {
 export function closeEscMenu() {
   box?.remove();
   box = null;
-  release();
+  releaseGame('esc');
 }
 
 /** Sends the game the Esc it would have had, for its own pause or settings menu. */
@@ -74,7 +80,7 @@ function forwardEsc() {
 export function openEscMenu(entry: GameEntry, from: Window) {
   if (box) return;
   gameWin = from;
-  hold();
+  holdGame('esc');
   box = document.createElement('div');
   box.className = 'rules-dim esc-dim';
   box.innerHTML = `<div class="rules-card esc-card" role="dialog" aria-label="${esc(entry.title)} menu">

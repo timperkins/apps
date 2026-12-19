@@ -5,7 +5,7 @@
 // (escmenu.ts) instead of going to the game; its "Game's own menu" button passes the Esc on to the game.
 import { RULES } from '../games/rules';
 import type { GameEntry } from '../games/types';
-import { closeEscMenu, escMenuOpen, isForwarding, openEscMenu, setRulesOpener } from './escmenu';
+import { closeEscMenu, escMenuOpen, heldBy, isForwarding, openEscMenu, setRulesOpener } from './escmenu';
 
 let current: GameEntry | null = null;
 let box: HTMLElement | null = null;
@@ -56,6 +56,11 @@ const typing = (t: EventTarget | null) => {
 };
 
 function onKeyDown(e: KeyboardEvent) {
+  if (heldBy('msg')) {
+    // A message from the 32123 list is up: typing goes to its reply box, nothing reaches the game.
+    if (!typing(e.target)) e.stopImmediatePropagation();
+    return;
+  }
   if (!current || isForwarding()) return;
   if (escMenuOpen()) {
     // While the menu is up, keys don't reach the game. Esc closes it.
