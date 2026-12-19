@@ -41,6 +41,13 @@ const GAMES: Game[] = [
     blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
     color: '#8a4fd8',
   },
+  {
+    id: 'hatchlings',
+    name: 'Hatchlings',
+    emoji: '🥚',
+    blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
+    color: '#d6408f',
+  },
 ];
 
 function gameUrl(id: string): string {
