@@ -1253,3 +1253,50 @@ body.no-select * {
   user-select: none !important;
   -webkit-touch-callout: none !important;
 }
+
+/* The + in each gap between cards (and above the first): no background or border, and it sits in
+   the gap rather than adding to it. */
+.insert {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: rgb(58 34 16 / 0.7);
+  transform: translate(-50%, -50%);
+  touch-action: manipulation;
+}
+
+.insert.below {
+  top: calc(100% + 19px);
+}
+
+.insert.above {
+  top: -19px;
+}
+
+.insert.alone {
+  position: relative;
+  left: auto;
+  transform: none;
+}
+
+.insert svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.insert:active {
+  color: rgb(58 34 16 / 0.95);
+}
+
+.card.flipped .insert,
+.card.turning .insert {
+  display: none;
+}

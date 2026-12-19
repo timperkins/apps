@@ -166,18 +166,21 @@ export function deleteBoard(board: Board, sections: Section[], items: Item[]): v
   report(batch.commit());
 }
 
-export function addSection(title: string, color: string, sections: Section[], board: Board): void {
+/** Puts up a card (at the bottom, unless an order is given) and returns its id. */
+export function addSection(title: string, color: string, sections: Section[], board: Board, order?: number): string {
+  const ref = doc(col(board.scope, 'sections'));
   report(
-    setDoc(doc(col(board.scope, 'sections')), {
+    setDoc(ref, {
       title,
       color,
       boardId: board.id,
-      order: sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
+      order: order ?? sections.reduce((max, s) => Math.max(max, s.order), 0) + 1,
       createdAt: serverTimestamp(),
       createdBy: me(),
       createdByPhoto: myPhoto(),
     }),
   );
+  return ref.id;
 }
 
 export function updateSection(section: Section, patch: Partial<Pick<Section, 'title' | 'color' | 'paper'>>): void {

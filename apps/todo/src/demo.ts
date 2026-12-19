@@ -100,9 +100,12 @@ export const demoApi = {
     items = items.filter((i) => !ids.has(i.sectionId));
     emit();
   },
-  addSection(title: string, color: string, _list: Section[], board: Board) {
-    sections = [...sections, { id: `s${n++}`, title, color, order: sections.length + 1, boardId: board.id, scope: board.scope }];
+  addSection(title: string, color: string, _list: Section[], board: Board, order?: number) {
+    const id = `s${n++}`;
+    sections = [...sections, { id, title, color, order: order ?? sections.length + 1, boardId: board.id, scope: board.scope, createdBy: 'tim@example.com' }];
+    sections.sort((a, b) => a.order - b.order);
     emit();
+    return id;
   },
   updateSection(section: Section, patch: Partial<Section>) {
     sections = sections.map((s) => (s.id === section.id ? { ...s, ...patch } : s));
