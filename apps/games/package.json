@@ -18,7 +18,8 @@
     "emberwake-check": "esbuild scripts/emberwake-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.emberwake.mjs && node node_modules/.emberwake.mjs",
     "library-check": "esbuild scripts/library-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.library.mjs && node node_modules/.library.mjs",
     "arcadia-check": "esbuild scripts/arcadia-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.arcadia.mjs && node node_modules/.arcadia.mjs",
-    "mythmash-check": "esbuild scripts/mythmash-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mythmash.mjs && node node_modules/.mythmash.mjs"
+    "mythmash-check": "esbuild scripts/mythmash-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mythmash.mjs && node node_modules/.mythmash.mjs",
+    "tidebound-check": "esbuild scripts/tidebound-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tidebound.mjs && node node_modules/.tidebound.mjs"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
