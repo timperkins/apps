@@ -63,6 +63,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Hold click: dig, hit, pull the bow or eat', 'Right-click: put a block down', '1-9 or the mouse wheel pick what to hold', 'B shop, V third person view', 'In the room: click things, Shift steals the remote; with the remote: arrows move the view, Q/E change who it follows, + / - zoom', 'Phones: drag on the left to move, drag on the right to look, ⛏️ dig / hit, 🧱 build, ⤒ jump, tap things in the room'],
   },
+  mythmash: {
+    goal: 'Learn every kind of hero at a school in the sky, then **save the school** from Vesper.',
+    rules: [
+      'Follow the 📜 **goal** at the top left: your first day, a **field trip** to the Jade Ruins, the **Grand Tourney**, then **Vesper Returns**.',
+      '**8 classes**: Knight, Racer, Beast Tamer, Builder, Spellcaster, Inventor, Bard and Ranger. Stand on a tower\'s glowing circle and press E, or press **C** anywhere to **switch any time**.',
+      'Each class has its own attack and a **special** (Shield Bash, Lightning Dash, Beast Pounce, Crossbow Turret, Fire Nova, Boom Bomb, Healing Song, Arrow Rain).',
+      'Ms. Wren at the stables gives you a **beast** that follows you and fights with you. Calm the wild griffin in the Jade Ruins to unlock it.',
+      'Beating enemies gives everyone **XP**. Every level adds health and damage.',
+      '**Peace**: change your robe in the dorms, pet your beast, and answer the library quiz for XP. After Year One, the notice board has field trips, races and battle practice.',
+      'Up to **8 students**. Friends join with 📱 Invite (QR code) or the room code; **bot classmates** fill the empty seats. Hold **Shift** when you click the game to host.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q or right-click special', 'E talk and use things, C switch class', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ✋ use, 🎓 class'],
+  },
   battle: {
     goal: 'Be the **last one standing**! Everyone starts with **nothing**.',
     rules: [
