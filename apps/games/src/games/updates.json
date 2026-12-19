@@ -1,4 +1,13 @@
 {
+ "arcadia-drift": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Arcadia Drift: bring a broken arcade back to life with up to 8 friends, through a block cavern, a hover-board race and a tide defence, to find out what happened to Milo"
+   }
+  ]
+ },
  "popcorn": {
   "out": "2026-12-17",
   "updates": [
