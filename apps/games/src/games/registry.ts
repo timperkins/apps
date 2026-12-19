@@ -80,7 +80,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'arcadia-drift',
     title: 'Arcadia Drift',
-    tagline: 'Every forgotten game lives on in a hidden arcade, and the Glitch Tide is eating them. Up to 8 friends: dig Blockdeep Caverns, race the Neon Rail Grand Prix, hold back the Tide, fix up the arcade, and learn Tokens\' sad secret.',
+    tagline: 'Every forgotten game lives on in a hidden arcade, and every cabinet is a different game. Up to 8 friends: dig Blockdeep Caverns, climb the side-scrolling Glitch Tower, trap worms as neon serpents, then save the Glitch Heart in Milo\'s unfinished brick breaker. No clocks, nobody is ever out.',
     art: ARCADIA_DRIFT_ART,
     load: () => import('./arcadia-drift/index'),
   },

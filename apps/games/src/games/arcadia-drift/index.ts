@@ -8,14 +8,18 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import * as account from '../../hub/account';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
-import { BARRICADE_COST, ENEMIES, HEROES, MAX_PLAYERS, PRIZES, SCENES, TILE, UPGRADES, newProgress, upgradeCost, type Progress, type SceneId, type ZoneId } from './data';
+import { ENEMIES, HEROES, MAX_PLAYERS, PRIZES, SCENES, TILE, UPGRADES, newProgress, upgradeCost, type Progress, type SceneId, type ZoneId } from './data';
 import { HUB_THINGS } from './maps';
 import { drawHero } from './art';
 import { Renderer } from './render';
 import {
-  LAPS, addPlayer, boardTop, buy, enterZone, newState, noInput, packView, removePlayer, setHero, step, stepMove, stepRacer, toView, track, unpackView, zoneMap, zoneName,
-  type Ev, type Input, type Mover, type RacerMover, type State, type View,
+  CAB_NEED, addPlayer, buy, enterZone, newState, noInput, packView, removePlayer, setHero, step, stepMove, toView, unpackView, zoneMap, zoneName,
+  type Ev, type Input, type Mover, type State, type View,
 } from './sim';
+import { jumpSpeed, newBody, stepBody, towerMap, type Body, type TowerMap } from './tower';
+import { PY, padWidth, stepPaddle } from './breaker';
+import { WAVE_COUNT } from './snake';
+import { mixModes } from './drawmodes';
 import { hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { isMuted, music, sfx, toggleMute, unlock } from './audio';
 import a1 from './img/a1.jpg';
@@ -95,7 +99,7 @@ const game: GameModule = {
         <button class="ad-back" data-a="exit">← Games</button>
         <div class="ad-banner" style="background-image:url(${a1})"><div class="ad-banner-in">
           <h1>Arcadia Drift</h1>
-          <p class="ad-tag">Every game you ever forgot is still alive in here. Explore, build, race and fight the Glitch Tide with up to 8 friends.</p>
+          <p class="ad-tag">Every forgotten game is still alive in here, and every cabinet is a different one. Dig, climb, slither and break bricks with up to 8 friends.</p>
         </div></div>
         ${msg ? `<p class="ad-msg">${esc(msg)}</p>` : ''}
         <div class="ad-card">
@@ -116,14 +120,12 @@ const game: GameModule = {
         </div>
         <details class="ad-how"><summary>How to play</summary>
           <ul>
-            <li><b>Move</b> with WASD or the arrow keys. <b>Attack</b> with J or the mouse (it aims where you point). <b>Special</b> with K or Space. <b>Roll</b> with Shift or L (you can't be hit while rolling). <b>Use</b> with E.</li>
-            <li>On a phone: drag on the left side to move, and use the buttons on the right. Attacks aim at the closest enemy for you.</li>
-            <li><b>Adventure:</b> every cabinet in the arcade is a door to a world. Stand by one and press Use, and the whole team jumps in.</li>
-            <li><b>Blockdeep Caverns:</b> dig through blocks (hit them), find 3 Pixel Keys, and beat the Cube Warden.</li>
-            <li><b>Party:</b> the Neon Rail Grand Prix, an 8-racer hoverboard race. Hold a direction to fly that way, hit the yellow boost pads, and Attack to zap whoever is in front.</li>
-            <li><b>War:</b> the Glitch Tide. Protect the Restore Beacon for 5 waves. Use builds a barricade for ${BARRICADE_COST} cubes.</li>
-            <li><b>Peace:</b> spend tickets at the Prize Counter to fix up the arcade, and cubes at the Workbench for team upgrades.</li>
-            <li>Knocked out? Stand next to a friend to pick them up faster. Moon Witch's Moonlight brings everyone nearby back.</li>
+            <li><b>The arcade:</b> walk with WASD or the arrow keys (or drag on the left on a phone). Stand by a cabinet and press Use (E), and the whole team jumps into that game. Every cabinet is a different kind of game, and none of them has a clock.</li>
+            <li><b>Blockdeep Caverns</b> (a digging adventure): Attack with J or the mouse, Special with K or Space, Roll with Shift. Dig blocks, find 3 Pixel Keys and beat the Cube Warden.</li>
+            <li><b>The Glitch Tower</b> (jump and climb, seen from the side): Space, W or ↑ jumps (press again in the air to jump twice), Shift dashes, J attacks, and landing on a glitch stomps it. Use zips you up to your team's highest flag.</li>
+            <li><b>Pixel Serpents</b> (snakes): steer, eat pixels to grow, hold Attack to zoom. A glitch worm pops when its head bumps into anybody's tail, so wrap around them together. Bumping a worm only costs you half your tail.</li>
+            <li><b>Heart Breaker</b> (Milo's brick breaker): slide your paddle, Attack launches your ball, Special makes it a fireball. A lost ball comes right back.</li>
+            <li><b>The Prize Counter</b> turns tickets into things for the arcade, and <b>the Workbench</b> turns cubes into upgrades for the whole team.</li>
           </ul>
         </details>
       </div>`;
@@ -220,10 +222,10 @@ const game: GameModule = {
           <div class="ad-results" hidden></div>
           <div class="ad-stick"><div class="ad-knob"></div></div>
           <div class="ad-pad">
-            <button class="ad-act use" data-k="use">USE</button>
-            <button class="ad-act roll" data-k="roll">ROLL</button>
-            <button class="ad-act spc" data-k="spc">★<i></i></button>
-            <button class="ad-act atk" data-k="atk">⚔</button>
+            <button class="ad-act use" data-k="use"><span>USE</span></button>
+            <button class="ad-act roll" data-k="roll"><span>ROLL</span></button>
+            <button class="ad-act spc" data-k="spc"><span>★</span><i></i></button>
+            <button class="ad-act atk" data-k="atk"><span>⚔</span></button>
           </div>
           <div class="ad-cool"><i></i><span></span></div>
         </div>
@@ -488,6 +490,11 @@ const game: GameModule = {
           if (openWhat === 'shop' || openWhat === 'bench') closeModal();
           if (homeBtn) homeBtn.hidden = v.zone === 'hub';
           resultsEl.hidden = true;
+          // the buttons mean different things in each cabinet
+          const L: Record<ZoneId, [string, string, string]> = { hub: ['⚔', '★', 'ROLL'], blockdeep: ['⚔', '★', 'ROLL'], tower: ['⚔', 'JUMP', 'DASH'], snake: ['ZOOM', '', ''], breaker: ['GO', '🔥', ''] };
+          const [a, b, c] = L[v.zone];
+          const set = (k: string, txt: string) => { const btn = el.querySelector<HTMLButtonElement>(`.ad-act.${k}`)!; btn.hidden = !txt; btn.querySelector('span')!.textContent = txt; };
+          set('atk', a); set('spc', b); set('roll', c);
         }
         // warp countdown
         const w = v.warp ? `${v.warp.to}-${Math.ceil(v.warp.t)}` : '';
@@ -499,10 +506,18 @@ const game: GameModule = {
         // special cooldown
         if (mine) {
           const h = HEROES[mine.hero];
-          const f = v.zone === 'rail' ? mine.zap / 2.4 : mine.spc / h.specialCd;
+          let f = mine.spc / h.specialCd;
+          let text = v.zone === 'hub' ? h.specialName : mine.spc > 0 ? `${h.specialName} ${Math.ceil(mine.spc)}s` : `${h.specialName} ready!`;
+          if (v.zone === 'breaker') {
+            const pd = (Array.isArray(v.brk?.pd) ? v.brk!.pd : []).find((r) => Number(r[0]) === me);
+            const c = pd ? Number(pd[3]) || 0 : 0;
+            f = c / 10;
+            text = c > 0 ? `Fireball ${Math.ceil(c)}s` : 'Fireball ready (Special)';
+          } else if (v.zone === 'tower') { f = 0; text = 'Jump twice, dash, stomp!'; }
+          else if (v.zone === 'snake') { f = 0; text = 'Hold Attack to zoom'; }
           spcBtn.style.height = `${Math.max(0, Math.min(1, f)) * 100}%`;
           coolEl.querySelector('i')!.style.width = `${(1 - Math.max(0, Math.min(1, f))) * 100}%`;
-          coolEl.querySelector('span')!.textContent = v.zone === 'rail' ? (mine.zap > 0 ? 'Zap charging' : 'Zap ready (Attack)') : v.zone === 'hub' ? h.specialName : mine.spc > 0 ? `${h.specialName} ${Math.ceil(mine.spc)}s` : `${h.specialName} ready!`;
+          coolEl.querySelector('span')!.textContent = text;
         }
         // boss bar
         const boss = v.enemies.find((e) => ENEMIES[e.kind].boss && e.awake);
@@ -520,22 +535,24 @@ const game: GameModule = {
         // the goal line
         let goal = '';
         if (v.zone === 'hub') {
-          goal = ['⭐ Story: jump into Blockdeep Caverns (first cabinet)', '⭐ Story: get on the podium in the Neon Rail Grand Prix', '⭐ Story: stop the Glitch Tide (third cabinet)', '⭐ Chapter 1 complete! Fix up the arcade and race'][Math.min(3, v.prog.shards)];
+          goal = [
+            '⭐ Story: jump into Blockdeep Caverns (first cabinet)',
+            '⭐ Story: climb the Glitch Tower (second cabinet)',
+            '⭐ Story: trap the worms in Pixel Serpents (third cabinet)',
+            '⭐ Story: Milo\'s own game is on (the last cabinet)',
+            '⭐ Chapter 1 complete! Every cabinet is open for fun',
+          ][v.prog.finale ? 4 : Math.min(3, v.prog.shards)];
         } else if (v.zone === 'blockdeep') {
           const warden = v.enemies.find((e) => e.kind === 'warden');
           goal = v.portal ? '🌀 Step into the portal and press Use to go home' : v.keys < 3 ? `🔑 Find the Pixel Keys: ${v.keys} / 3 (they glow on the map)` : warden ? '⚔️ The gate is open! Beat the Cube Warden (far right)' : '';
-        } else if (v.zone === 'rail' && v.race && mine) {
-          const order = [...v.players].sort((a, b) => (a.done && b.done ? a.place - b.place : (b.done ? 1e9 : b.lap * track.len + track.ds[b.ti]) - (a.done ? 1e9 : a.lap * track.len + track.ds[a.ti])));
-          const place = mine.done ? mine.place : order.findIndex((p) => p.id === me) + 1;
-          goal = v.race.phase === 'count' ? '🏁 Get ready…' : v.race.phase === 'done' ? '🏆 Results' : mine.done ? `🏁 You finished ${ord(mine.place)}!` : `🏁 Lap ${Math.min(LAPS, mine.lap + 1)} / ${LAPS} · ${ord(place)} place`;
-          if (v.race.phase === 'done') {
-            resultsEl.hidden = false;
-            const res = [...v.players].sort((a, b) => a.place - b.place);
-            resultsEl.innerHTML = `<h2>Neon Rail Grand Prix</h2><ol>${res.map((p) => `<li class="${p.id === me ? 'me' : ''}"><b>${ord(p.place)}</b><i style="background:${HEROES[p.hero].c2}"></i>${esc(p.name)}${p.bot ? ' 🤖' : ''}</li>`).join('')}</ol><p class="ad-small">Back to the arcade in ${Math.ceil(v.race.t)}…</p>`;
-          }
-        } else if (v.zone === 'tide' && v.tide) {
-          const td = v.tide;
-          goal = td.phase === 'build' ? `🧱 Wave ${td.wave + 1} in ${Math.ceil(td.t)}s · Use builds a barricade (${BARRICADE_COST} 🧊)` : td.phase === 'fight' ? `🌊 Wave ${td.wave} / 5 · ${td.left} glitches left · Beacon ${Math.round((td.hp / td.max) * 100)}%` : td.phase === 'won' ? '🌀 You held the line! The portal home is by the Beacon' : '💥 The Beacon broke! Rebooting…';
+        } else if (v.zone === 'tower' && v.tower) {
+          goal = v.tower.top ? '🏆 Milo\'s cabinet reached! Use there to go home' : '🧗 Climb to Milo\'s golden cabinet at the top · Use jumps you to the highest flag';
+        } else if (v.zone === 'snake' && v.snake) {
+          const sv = v.snake;
+          goal = sv.done ? '🏆 Every worm is pixels again! Press Use to go home' : sv.left > 0 ? `🐍 Wave ${sv.wave} of ${WAVE_COUNT} · ${sv.left} worm${sv.left === 1 ? '' : 's'} left: wrap your tails around them` : `🐍 Eat pixels and grow… wave ${sv.wave + 1} is coming`;
+        } else if (v.zone === 'breaker' && v.brk) {
+          const hz = Array.isArray(v.brk.hz) ? v.brk.hz : [0, 0, 1, 0];
+          goal = v.brk.done ? '💖 The Heart is free! Press Use to go home' : `💖 Bounce your ball off the Glitch Heart · ${Math.max(0, Number(hz[1]) || 0)} left`;
         }
         goalEl.textContent = goal;
         // what Use would do here
@@ -549,7 +566,7 @@ const game: GameModule = {
           }
           const b = best as (typeof HUB_THINGS)[number] | null;
           if (b) {
-            if (b.kind === 'cab') hint = b.world === 'soon' ? 'Coming in Chapter 2' : v.warp?.to === b.world ? 'Use: stop the jump' : `Use: jump into ${zoneName(b.world)}`;
+            if (b.kind === 'cab') hint = v.prog.shards < CAB_NEED[b.world] ? `Needs ${CAB_NEED[b.world]} Memory Shard${CAB_NEED[b.world] === 1 ? '' : 's'}` : v.warp?.to === b.world ? 'Use: stop the jump' : `Use: jump into ${zoneName(b.world)}`;
             else hint = b.kind === 'tokens' ? 'Use: talk to Tokens' : b.kind === 'shop' ? 'Use: Prize Counter' : 'Use: Workbench';
           }
         } else if (mine && v.portal && Math.hypot(v.portal.x - mine.x, v.portal.y - mine.y) < 70) hint = 'Use: go home to the arcade';
@@ -577,7 +594,7 @@ const game: GameModule = {
               break;
             }
             case 'hit': if (e.d > 0) sfx.hit(); else sfx.block(); break;
-            case 'die': sfx.die(); if (ENEMIES[e.e].boss) { sfx.boom(); account.recordStat(ID, ENEMIES[e.e].name === 'The Cube Warden' ? 'Cube Wardens beaten' : 'Glitch Hearts saved'); } break;
+            case 'die': sfx.die(); if (ENEMIES[e.e].boss) { sfx.boom(); account.recordStat(ID, e.e === 'warden' ? 'Cube Wardens beaten' : 'Glitch Hearts saved'); } break;
             case 'boom': if (e.r > 30) sfx.boom(); else sfx.break(); break;
             case 'pick':
               if (e.p === me) { if (e.what === 'ticket') sfx.ticket(); else if (e.what === 'cube') sfx.cube(); else if (e.what === 'heart') sfx.heal(); else if (e.what === 'key') sfx.key(); else sfx.buy(); }
@@ -588,15 +605,12 @@ const game: GameModule = {
             case 'up': if (e.p === me) sfx.up(); break;
             case 'spc': if (e.p === me) sfx.special(); break;
             case 'heal': sfx.heal(); break;
-            case 'zap': sfx.zap(); break;
+            case 'sfx': if (e.p === undefined || e.p === me) (sfx as unknown as Record<string, (() => void) | undefined>)[e.s]?.(); break;
             case 'say': if (e.p === undefined || e.p === me) say(e.who, e.text); break;
             case 'toast': if (e.p === undefined || e.p === me) toast(e.text); break;
             case 'scene': showScene(e.id); account.recordBest(ID, 'Memory Shards', v.prog.shards); break;
             case 'open': if (e.p === me) openShop(e.what); break;
-            case 'beep': sfx.beep(e.n === 0); big(e.n === 0 ? 'GO!' : String(e.n), 800); break;
-            case 'lap': if (e.p === me) { sfx.lap(); big(e.lap === LAPS ? 'Final lap!' : `Lap ${e.lap}`, 1200); } break;
-            case 'finish': if (e.p === me) { sfx.win(); big(`${ord(e.place)} place!`, 2500); if (e.place === 1) account.recordStat(ID, 'Grand Prix wins'); } break;
-            case 'wave': sfx.wave(); big(e.n === 5 ? 'Final wave!' : `Wave ${e.n}`, 1800); break;
+            case 'wave': sfx.wave(); big(e.n === WAVE_COUNT ? 'The Mega Worm!' : `Wave ${e.n}`, 1800); break;
             case 'win': sfx.win(); break;
           }
         }
@@ -682,7 +696,7 @@ const game: GameModule = {
         ui.modal.querySelector<HTMLButtonElement>('[data-a="close"]')!.onclick = ui.closeModal;
       };
       el.querySelector<HTMLButtonElement>('[data-a="home"]')!.onclick = () => {
-        if (s.zone !== 'hub' && !s.warp) { s.warp = { to: 'hub', t: 3, by: 0 }; s.events.push({ k: 'toast', text: `${name} is taking everyone home to the arcade.` }); }
+        if (s.zone !== 'hub' && !s.warp) { s.warp = { to: 'hub', t: 1.5, by: 0 }; s.events.push({ k: 'toast', text: `${name} is taking everyone home to the arcade.` }); }
       };
 
       let acc = 0, sendAcc = 0, last = performance.now(), raf = 0, saveAcc = 0;
@@ -724,6 +738,7 @@ const game: GameModule = {
         const dt = Math.min(0.1, (now - lastFrame) / 1000);
         lastFrame = now;
         const v = toView(s);
+        ui.renderer.tower = s.tower?.map ?? null;
         ui.renderer.draw(ui.ctx, v, s.map, 0, now / 1000, dt);
         ui.hudUpdate(v, 0, s.map);
         raf = requestAnimationFrame(frame);
@@ -766,8 +781,9 @@ const game: GameModule = {
       let map: TileMap | null = null, mapRev = -1;
       let pendingTiles: [number, number][] = [];
       let mover: Mover | null = null;
-      let racer: RacerMover | null = null;
-      let wasSpin = false;
+      let tmap: TowerMap | null = null;
+      let body: Body | null = null;
+      let padX: number | null = null;
       let meId = session.slot, alive = true, raf = 0;
       session.onMessage((raw) => {
         const m = raw as Msg;
@@ -783,11 +799,14 @@ const game: GameModule = {
           if (latest) ui.onEvents(m.ev, meId, latest);
         } else if (m?.t === 'zone') {
           map = zoneMap(m.zone, Number(m.seed) | 0, Array.isArray(m.ch) ? m.ch : []);
+          tmap = m.zone === 'tower' ? towerMap(Number(m.seed) | 0) : null;
+          ui.renderer.tower = tmap;
+          body = null;
+          padX = null;
           if (map) for (const [i, v] of pendingTiles) map.t[i] = v;
           pendingTiles = [];
           mapRev = Number(m.rev);
           mover = null;
-          racer = null;
           predictor.reset();
         } else if (m?.t === 'full') {
           menu('That arcade is full (8 players).');
@@ -810,15 +829,17 @@ const game: GameModule = {
           const seq = sender.push(pack(inp));
           if (ready && p) {
             const local = unpack(pack(inp));
-            if (v.zone === 'rail') {
-              if (!racer) racer = { x: p.x, y: p.y, ang: p.face, spd: p.spd, ti: p.ti, spin: 0, rboost: 0 };
-              if (p.spin && !wasSpin) racer.spin = 0.9;
-              wasSpin = p.spin;
-              const top = boardTop({ prog: v.prog } as State, p.hero);
-              if (p.done) { racer.x = p.x; racer.y = p.y; racer.ang = p.face; }
-              else stepRacer(racer, local, top, STEP, v.race?.phase !== 'count');
-              predictor.record(seq, racer.x, racer.y);
-            } else if (map && !p.down) {
+            if (v.zone === 'tower' && tmap) {
+              if (!body) body = newBody(p.x, p.y, local);
+              const speed = 250 * (1 + 0.06 * v.prog.up.speed);
+              stepBody(tmap, body, local, speed, jumpSpeed(v.prog.up.board), STEP);
+              predictor.record(seq, body.x, body.y);
+            } else if (v.zone === 'breaker' && v.brk) {
+              if (padX === null) padX = p.x;
+              const pd = (Array.isArray(v.brk.pd) ? v.brk.pd : []).find((r) => Number(r[0]) === p.id);
+              if (!(pd && Number(pd[2]))) padX = stepPaddle(padX, local.mx, padWidth(v, !!(pd && Number(pd[1]))), STEP);
+              predictor.record(seq, padX, PY);
+            } else if (map && !p.down && (v.zone === 'hub' || v.zone === 'blockdeep')) {
               if (!mover) mover = { x: p.x, y: p.y, face: p.face, rollT: 0, rollCd: 0, rvx: 0, rvy: 0, seenRoll: local.roll, dashT: 0, dvx: 0, dvy: 0, boostT: 0 };
               mover.boostT = p.boost ? Math.max(mover.boostT, STEP * 2) : 0;
               const speed = HEROES[p.hero].speed * (1 + 0.06 * v.prog.up.speed);
@@ -832,7 +853,8 @@ const game: GameModule = {
         }
         if (fresh && ready && p) {
           fresh = false;
-          if (v.zone === 'rail' && racer) { const r = predictor.reconcile(ack, p.x, p.y, racer.x, racer.y); racer.x = r.x; racer.y = r.y; }
+          if (v.zone === 'tower' && body) { const r = predictor.reconcile(ack, p.x, p.y, body.x, body.y); if (Math.hypot(r.x - body.x, r.y - body.y) > 100) { body.vx = 0; body.vy = 0; } body.x = r.x; body.y = r.y; }
+          else if (v.zone === 'breaker' && padX !== null) { padX = predictor.reconcile(ack, p.x, PY, padX, PY).x; }
           else if (mover) { const r = predictor.reconcile(ack, p.x, p.y, mover.x, mover.y); mover.x = r.x; mover.y = r.y; }
         }
       };
@@ -858,8 +880,9 @@ const game: GameModule = {
             const now = latest!.players.find((x) => x.id === p.id) ?? p;
             const out = { ...now, x: p.x, y: p.y, face: now.id === meId ? now.face : p.face };
             if (p.id === meId && latest!.rev === mapRev) {
-              if (latest!.zone === 'rail' && racer) { out.x = racer.x + predictor.ox; out.y = racer.y + predictor.oy; out.face = racer.ang; out.spd = racer.spd; }
-              else if (mover && !now.down) { out.x = mover.x + predictor.ox; out.y = mover.y + predictor.oy; if (!now.atk) out.face = mover.face; }
+              if (latest!.zone === 'tower' && body) { out.x = body.x + predictor.ox; out.y = body.y + predictor.oy; out.face = body.face > 0 ? 0 : Math.PI; }
+              else if (latest!.zone === 'breaker' && padX !== null) { out.x = padX + predictor.ox; out.y = PY; }
+              else if (mover && !now.down && (latest!.zone === 'hub' || latest!.zone === 'blockdeep')) { out.x = mover.x + predictor.ox; out.y = mover.y + predictor.oy; if (!now.atk) out.face = mover.face; }
             }
             return out;
           }),
@@ -867,9 +890,11 @@ const game: GameModule = {
           shots: mix(A.shots, B.shots),
           pickups: mix(A.pickups, B.pickups),
           allies: mix(A.allies, B.allies),
+          ...mixModes(A, B, f),
         };
         const drawMap = latest.rev === mapRev ? map : null;
-        if (latest.zone !== 'rail' && !drawMap) return;
+        if ((latest.zone === 'hub' || latest.zone === 'blockdeep') && !drawMap) return;
+        if (latest.rev !== mapRev) return;
         ui.renderer.draw(ui.ctx, v, drawMap, meId, nowMs / 1000, dt);
         ui.hudUpdate(v, meId, drawMap);
       };

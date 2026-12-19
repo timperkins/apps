@@ -4,7 +4,8 @@
 export const TILE = 32;
 export const MAX_PLAYERS = 8;
 
-export type ZoneId = 'hub' | 'blockdeep' | 'rail' | 'tide';
+/** The arcade, and the four cabinets. Each cabinet is a different kind of game. */
+export type ZoneId = 'hub' | 'blockdeep' | 'tower' | 'snake' | 'breaker';
 
 export type AttackKind = 'melee' | 'shot';
 export type SpecialId = 'spin' | 'dash' | 'grav' | 'heal' | 'boost' | 'turret' | 'cannon' | 'pet';
@@ -133,12 +134,10 @@ export interface Upgrade {
 export const UPGRADES: Upgrade[] = [
   { id: 'power', name: 'Sharper Code', desc: '+15% damage for everyone.', max: 4, cubes: [6, 12, 20, 30], tickets: [10, 20, 35, 50] },
   { id: 'heart', name: 'Extra Life Bar', desc: '+20 health for everyone.', max: 4, cubes: [5, 10, 18, 26], tickets: [10, 20, 30, 45] },
-  { id: 'speed', name: 'Turbo Sneakers', desc: '+6% walking speed.', max: 3, cubes: [6, 12, 20], tickets: [15, 25, 40] },
-  { id: 'board', name: 'Hoverboard Tune-up', desc: 'Faster boards in the Grand Prix.', max: 3, cubes: [8, 14, 22], tickets: [15, 25, 40] },
-  { id: 'walls', name: 'Sturdy Blocks', desc: 'Glitch Tide barricades get +50% health.', max: 2, cubes: [10, 20], tickets: [20, 35] },
+  { id: 'speed', name: 'Turbo Sneakers', desc: '+6% speed (walking, climbing and slithering).', max: 3, cubes: [6, 12, 20], tickets: [15, 25, 40] },
+  { id: 'board', name: 'Spring Boots', desc: 'Higher jumps in the Glitch Tower.', max: 3, cubes: [8, 14, 22], tickets: [15, 25, 40] },
+  { id: 'walls', name: 'Wide Paddles', desc: 'Bigger paddles in Heart Breaker.', max: 2, cubes: [10, 20], tickets: [20, 35] },
 ];
-
-export const BARRICADE_COST = 3;
 
 // ---------- story ----------
 
@@ -149,7 +148,7 @@ export interface Slide {
   text: string;
 }
 
-export type SceneId = 'intro' | 'blockdeep_in' | 'blockdeep_win' | 'rail_in' | 'rail_win' | 'tide_in' | 'tide_win';
+export type SceneId = 'intro' | 'blockdeep_in' | 'blockdeep_win' | 'tower_in' | 'tower_win' | 'snake_in' | 'snake_win' | 'breaker_in' | 'heart_win';
 
 export const SCENES: Record<SceneId, { title: string; slides: Slide[] }> = {
   intro: {
@@ -157,16 +156,16 @@ export const SCENES: Record<SceneId, { title: string; slides: Slide[] }> = {
     slides: [
       { img: 'a1', text: 'When people stop playing a game, it doesn\'t just disappear. Its world drifts away, all the way to the edge of the internet…' },
       { img: 'a1', text: '…to Arcadia, a hidden arcade where every forgotten game is still alive inside its cabinet.' },
-      { img: 'a4', text: 'But something is wrong. A pink static called the Glitch Tide is eating the forgotten worlds, pixel by pixel.' },
+      { img: 'a4', text: 'But something is wrong. A pink static called the Glitch is eating the forgotten games, pixel by pixel.' },
       { img: 'a1', who: 'Tokens', text: 'Oh! Visitors! Real players! I haven\'t seen a player in thirty years. I\'m Tokens. I used to be a cabinet. Now I\'m… mostly vines.' },
-      { img: 'a1', who: 'Tokens', text: 'Every glowing cabinet in here is a door. If you jump in, you can push the Glitch back and bring home the Memory Shards it stole.' },
+      { img: 'a1', who: 'Tokens', text: 'Every cabinet in here is a door into a different game. Jump in and you become part of it: a digger, a climber, a serpent, even a paddle!' },
       { img: 'a1', who: 'Tokens', text: 'I keep one screen on every night, just in case someone comes back. Somebody promised me once. Anyway! Blockdeep Caverns is first. Go stand by its cabinet!' },
     ],
   },
   blockdeep_in: {
     title: 'Blockdeep Caverns',
     slides: [
-      { img: 'a2', text: 'Blockdeep Caverns: a world made of blocks. Dig through stone, grab ore and cubes, and find the 3 Pixel Keys that open the Warden\'s gate.' },
+      { img: 'a2', text: 'Blockdeep Caverns: a digging game. Dig through stone, grab ore and cubes, and find the 3 Pixel Keys that open the Warden\'s gate.' },
       { img: 'a2', who: 'Tokens', text: 'Cubes are great for crafting at my Workbench. Tickets buy prizes. Stick together and pick each other up!' },
     ],
   },
@@ -175,52 +174,69 @@ export const SCENES: Record<SceneId, { title: string; slides: Slide[] }> = {
     slides: [
       { img: 'memory', text: 'The Warden crumbles, and a glowing shard floats up. Inside it is a memory: a kid in a red cap, standing on a stool to reach Tokens\' joystick.' },
       { img: 'memory', who: 'Kid', text: '"Tomorrow I\'m beating the high score, Tokens. Leave your screen on for me. Promise?"' },
-      { img: 'a1', who: 'Tokens', text: 'Milo. His name was Milo. He never came back for that high score. …That\'s okay! The Neon Rail Grand Prix is open. Go race!' },
+      { img: 'a1', who: 'Tokens', text: 'Milo. His name was Milo. He never came back for that high score. …That\'s okay! The Glitch Tower cabinet just woke up. Time to climb!' },
     ],
   },
-  rail_in: {
-    title: 'Neon Rail Grand Prix',
+  tower_in: {
+    title: 'The Glitch Tower',
     slides: [
-      { img: 'a3', text: 'The Neon Rail Grand Prix: 3 laps of hoverboard racing between giant arcade machines. Hit the boost pads and zap whoever is ahead!' },
-      { img: 'a3', who: 'Tokens', text: 'Win a spot on the podium and the Grand Prix gives up its Memory Shard. Everyone else in the race is a computer, unless your friends join in!' },
+      { img: 'a3', text: 'The Glitch Tower: a jump-and-climb game, seen from the side. Jump, jump again in the air, dash, and stomp on glitches.' },
+      { img: 'a3', who: 'Tokens', text: 'Milo\'s golden cabinet is at the very top. Falling just drops you to a lower ledge, and Use zips you up to the highest flag your team has raised. Take your time!' },
     ],
   },
-  rail_win: {
+  tower_win: {
     title: 'Memory Shard 2',
     slides: [
       { img: 'memory', text: 'The second shard shows Milo at the kitchen table at night, drawing levels in a notebook. On the cover he wrote: MY OWN GAME. DON\'T TOUCH.' },
       { img: 'memory', who: 'Milo', text: '"When I finish it, Tokens can live in it. And nobody will ever turn it off."' },
-      { img: 'a4', who: 'Tokens', text: 'The Glitch Tide is getting closer to the arcade. With two shards I can power the Restore Beacon. Meet me at the last cabinet. Bring everybody.' },
+      { img: 'a4', who: 'Tokens', text: 'Pixel Serpents is waking up. That was the game Milo played with his friends after school. Bring everybody!' },
     ],
   },
-  tide_in: {
-    title: 'The Glitch Tide',
+  snake_in: {
+    title: 'Pixel Serpents',
     slides: [
-      { img: 'a4', text: 'The Pixel Meadow, the last world before the arcade itself. The Glitch Tide is coming in waves.' },
-      { img: 'a4', who: 'Tokens', text: 'Protect the Restore Beacon! Press Use to build block barricades with your cubes. Hold the line for 5 waves!' },
+      { img: 'a4', text: 'Pixel Serpents: everyone is a long neon serpent! Steer with the stick or the arrow keys, eat pixels to grow, and hold Attack to zoom.' },
+      { img: 'a4', who: 'Tokens', text: 'A glitch worm pops when its head bumps into anybody\'s tail. Wrap around them together! If you bump into a worm, you only lose half your tail.' },
     ],
   },
-  tide_win: {
+  snake_win: {
+    title: 'Memory Shard 3',
+    slides: [
+      { img: 'memory', text: 'The third shard shows Milo, much older now, packing his notebook into a box marked OLD STUFF. He stops at the door and looks back at the arcade.' },
+      { img: 'memory', who: 'Milo', text: '"I\'ll finish it someday, Tokens. I promise."' },
+      { img: 'a1', who: 'Tokens', text: 'Three shards. That\'s enough to turn on the last cabinet, the one in the corner. Milo\'s own game. The Glitch Heart is hiding in there.' },
+    ],
+  },
+  breaker_in: {
+    title: 'Heart Breaker',
+    slides: [
+      { img: 'glitch', text: 'Milo\'s unfinished game is a brick breaker! Everyone gets a paddle and a ball. Break through the wall and bounce your ball off the Glitch Heart.' },
+      { img: 'glitch', who: 'Tokens', text: 'Lost your ball? It comes right back to your paddle. Press Special for a fireball that smashes through bricks. Dodge the sparks!' },
+    ],
+  },
+  heart_win: {
     title: 'The Lonely Game',
     slides: [
       { img: 'glitch', text: 'The Glitch Heart cracks open. There is no monster inside. Just a tiny unfinished level, a stool, a joystick, and a title screen that says: MILO\'S GAME v0.1.' },
       { img: 'glitch', who: 'Glitch Heart', text: '"He… drew me… and then he grew up. Nobody… finished… me. I just wanted… somebody… to play."' },
-      { img: 'a1', who: 'Tokens', text: 'So you were waiting too. You didn\'t have to eat the other worlds, little one. You could have just knocked.' },
+      { img: 'a1', who: 'Tokens', text: 'So you were waiting too. You didn\'t have to eat the other games, little one. You could have just knocked.' },
       { img: 'a1', who: 'Tokens', text: 'Milo is still out there somewhere, all grown up. Let\'s find him. Let\'s bring him home to finish his game.' },
-      { img: 'a4', text: 'End of Chapter 1. Chapter 2, The Long Way Home, is coming. Keep decorating the arcade and racing in the Grand Prix until then!' },
+      { img: 'a4', text: 'End of Chapter 1. Chapter 2, The Long Way Home, is coming. Until then every cabinet stays open, and the arcade still needs decorating!' },
     ],
   },
 };
 
-/** What Tokens says when you talk to him, by how far the story has got. */
-export function tokensLine(shards: number, n: number): string {
-  const lines = shards === 0
+/** What Tokens says when you talk to him, by how far the story has got (4 once the Heart is saved). */
+export function tokensLine(stage: number, n: number): string {
+  const lines = stage === 0
     ? ['Blockdeep Caverns is the cabinet with the blocks. Gather by it and press Use!', 'Cubes from Blockdeep make upgrades at the Workbench on the right.', 'Thirty years is a long time to keep a screen on. Worth it, though. You came!']
-    : shards === 1
-      ? ['The Neon Rail Grand Prix is open! Finish in the top 3 for the next shard.', 'Spend your tickets at the Prize Counter. The arcade could use some love.', 'Milo always picked the red hoverboard. Always.']
-      : shards === 2
-        ? ['The Glitch Tide cabinet is awake. That is where it all ends. Or starts.', 'Build barricades with cubes in the Glitch Tide. Use, while standing still.', 'I wonder what Milo looks like now. Does he still wear the red cap?']
-        : ['You saved Arcadia. Well, Chapter 1 of it. The Grand Prix is always open!', 'The little Glitch Heart lives in the fountain now. It likes the bubbles.', 'Every prize you buy makes this place feel like home again.'];
+    : stage === 1
+      ? ['The Glitch Tower is open! It\'s a jumping game. Climb to the top for the next shard.', 'Spend your tickets at the Prize Counter. The arcade could use some love.', 'Milo could never get past the spikes on level 2. He just kept trying. Every day.']
+      : stage === 2
+        ? ['Pixel Serpents is awake! Wrap your tails around the glitch worms.', 'The more friends you bring to Pixel Serpents, the easier it is to trap the worms.', 'I wonder what Milo looks like now. Does he still wear the red cap?']
+        : stage === 3
+          ? ['Milo\'s own cabinet is on. The Glitch Heart is waiting inside his brick breaker.', 'In Heart Breaker, a lost ball isn\'t a problem. It just comes back to you.', 'Whatever is in that Heart, be kind to it. It\'s been alone a long time.']
+          : ['You saved Arcadia. Well, Chapter 1 of it. Every cabinet is open for fun now!', 'The little Glitch Heart lives in the fountain now. It likes the bubbles.', 'Every prize you buy makes this place feel like home again.'];
   return lines[n % lines.length];
 }
 
@@ -235,13 +251,12 @@ export interface Progress {
   prizes: string[];
   up: Record<Upgrade['id'], number>;
   seen: string[];
-  bestPlace: number;
-  bestLap: number;
-  tideBest: number;
+  /** Saved the Glitch Heart (the end of Chapter 1). */
+  finale: boolean;
 }
 
 export const newProgress = (): Progress => ({
-  shards: 0, tickets: 0, cubes: 0, prizes: [], up: { power: 0, heart: 0, speed: 0, board: 0, walls: 0 }, seen: [], bestPlace: 0, bestLap: 0, tideBest: 0,
+  shards: 0, tickets: 0, cubes: 0, prizes: [], up: { power: 0, heart: 0, speed: 0, board: 0, walls: 0 }, seen: [], finale: false,
 });
 
 export function upgradeCost(u: Upgrade, level: number) {

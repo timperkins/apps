@@ -40,16 +40,16 @@ export const RULES: Record<string, GameRules> = {
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click attack (hold to keep going), 1 sword, 2 ink, Q / right-click switch', 'F Color Burst, E talk / plant / use, R ride your steed, B Bookbinder', 'Phones: drag on the left to move, drag on the right to look, ✒️ attack, 🔁 switch, 🌈 burst, ✋ use, 🐴 ride'],
   },
   'arcadia-drift': {
-    goal: 'Save the forgotten worlds from the **Glitch Tide** and win all 3 **Memory Shards**.',
+    goal: 'Every cabinet is a different game. Win a **Memory Shard** in three of them, then save the **Glitch Heart** in Milo\'s own game. No clocks!',
     rules: [
-      'Stand by a cabinet in the arcade and press **Use**: the whole team jumps into that world.',
-      '**Blockdeep Caverns**: dig through blocks, find 3 **Pixel Keys**, then beat the Cube Warden.',
-      '**Neon Rail Grand Prix**: 3 laps on hoverboards. Hit boost pads, zap racers ahead. Top 3 wins the shard.',
-      '**Glitch Tide**: protect the Restore Beacon for 5 waves. Use builds a barricade for 3 cubes.',
+      'Stand by a cabinet in the arcade and press **Use**: the whole team jumps into that game.',
+      '**Blockdeep Caverns** (digging): dig through blocks, find 3 **Pixel Keys**, then beat the Cube Warden.',
+      '**Glitch Tower** (jump and climb, side view): jump twice, dash, stomp glitches and reach Milo\'s golden cabinet at the top. Use zips you to the highest flag.',
+      '**Pixel Serpents** (snakes): eat pixels to grow. A glitch worm pops when its head bumps into anybody\'s tail. Bumping a worm only costs half your tail.',
+      '**Heart Breaker** (brick breaker): everyone has a paddle and a ball. Bounce it off the Glitch Heart. Lost balls come right back.',
       'Tickets buy prizes for the arcade at the **Prize Counter**. Cubes craft team upgrades at the **Workbench**.',
-      'Knocked out? Friends standing next to you pick you up faster.',
     ],
-    keys: ['WASD / arrows move', 'J or mouse attack (aims at the mouse)', 'K, Space or right click special', 'Shift or L roll', 'E use', 'Phones: drag on the left, buttons on the right'],
+    keys: ['WASD / arrows move', 'J or mouse attack (or zoom, or launch)', 'K or Space special (jump in the Tower, fireball in Heart Breaker)', 'Shift or L roll / dash', 'E use', 'Phones: drag on the left, buttons on the right'],
   },
   'boing-up': {
     goal: 'Bounce **as high as you can**. Your score is how many meters up you get.',
