@@ -4,6 +4,27 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'mythmash',
+    title: 'Mythmash Academy',
+    tagline: 'A floating school for heroes! Learn all 8 classes (knight, racer, beast tamer, builder, spellcaster, inventor, bard and ranger) and switch any time. Get a beast, go on a field trip to the Jade Ruins, race in the Grand Tourney, and save the school when Vesper returns. Up to 8 players with bot classmates.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="mm-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a90e0"/><stop offset=".6" stop-color="#a8d4ff"/><stop offset="1" stop-color="#ffe8c8"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#mm-sky)"/>
+      <g fill="#fff" opacity=".9"><ellipse cx="18" cy="70" rx="22" ry="7"/><ellipse cx="100" cy="72" rx="26" ry="8"/><ellipse cx="60" cy="76" rx="30" ry="6"/></g>
+      <path d="M22 50h76l-10 14q-28 10-56 0z" fill="#8a7a6a"/><path d="M22 50h76v3H22z" fill="#6dbb4a"/>
+      <g stroke="#3a2a1a" stroke-width=".8"><rect x="30" y="28" width="9" height="22" fill="#e8dcc4"/><path d="M28 28l6.5-12 6.5 12z" fill="#4a8cff"/>
+      <rect x="81" y="28" width="9" height="22" fill="#e8dcc4"/><path d="M79 28l6.5-12 6.5 12z" fill="#a96bff"/>
+      <rect x="52" y="20" width="16" height="30" fill="#e8dcc4"/><path d="M50 20l10-16 10 16z" fill="#f2b544"/>
+      <rect x="42" y="34" width="7" height="16" fill="#e8dcc4"/><path d="M41 34l4.5-8 4.5 8z" fill="#3fcf6a"/>
+      <rect x="71" y="34" width="7" height="16" fill="#e8dcc4"/><path d="M70 34l4.5-8 4.5 8z" fill="#ff6fb0"/></g>
+      <path d="M57 50v-8a3 3 0 0 1 6 0v8z" fill="#6a4422"/>
+      <path d="M60 30l3 5-3 5-3-5z" fill="#7ae8ff" stroke="#2a8ac8" stroke-width=".6"/>
+      <g fill="#ffd88a"><rect x="33" y="34" width="3" height="4"/><rect x="84" y="34" width="3" height="4"/><rect x="58" y="26" width="4" height="5"/></g>
+      <text x="60" y="13" font-size="10.5" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3a1f6a" stroke-width="2.2" paint-order="stroke" font-family="Georgia, serif">MYTHMASH</text>
+    </svg>`,
+    load: () => import('./mythmash/index'),
+  },
+  {
     id: 'plaque-invader',
     title: 'Plaque Invader',
     tagline: 'One player is the toothbrush, everyone else is plaque trying to give the tooth 4 cavities. Click the glowing weak spots to scrub plaque off (it\'s back in 10 seconds) and brush the tooth for a 10 second shield. Play with friends or against bots.',
