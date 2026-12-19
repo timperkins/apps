@@ -6,19 +6,27 @@
 // class, robe and beast on their own device.
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import {
-  BEASTS, CLASSES, ENEMIES, EN, STEP, STEPS, Z, classOf, lvlBonus,
+  BEASTS, BEAT_LEN, CLASSES, CUP_GOAL, ENEMIES, EN, HOUSES, LESSONS, STEP, STEPS, WIN_BONUS, Z, classOf, lvlBonus,
   type EnemyDef, type ProjKind, type ZoneId,
 } from './data';
 import { PLAYER_H, World, step, type Body } from './world';
 
 export const MAX_PLAYERS = 8;
-export const RESPAWN = 7;
+export const RESPAWN = 3;
 export const PROJ: ProjKind[] = ['bolt', 'spark', 'note', 'arrow', 'orb', 'rock', 'bomb', 'turret'];
 const PK = Object.fromEntries(PROJ.map((p, i) => [p, i])) as Record<ProjKind, number>;
 
 export interface ZoneState {
   zone: ZoneId; step: number; stage: number; wave: number; heart: number; heartMax: number;
   runes: number; door: boolean; calm: number; raceAt: number; boss: number; unlocked: number; replay: boolean;
+  /** The lesson game being played on the Practice Grounds (a class index), or -1. raceAt is when it starts. */
+  lesson: number;
+  /** Points each house has scored in this lesson, and in the House Cup. */
+  lp: number[]; cup: number[];
+  /** Things left to get in this lesson (rings, critters, gears, targets), and the score to win (Spell Ball). */
+  left: number; goal: number;
+  /** Seed for the Beat Keeper song. */
+  seed: number;
 }
 
 export type ToHost =
@@ -34,13 +42,14 @@ export type ToHost =
   | { t: 'busy'; on: boolean }
   | { t: 'fin' }
   | { t: 'board'; act: 'ruins' | 'tourney' | 'siege' }
-  | { t: 'pet' };
+  | { t: 'pet' }
+  | { t: 'beat'; score: number };
 
 export type FxKind = 'hit' | 'boom' | 'nova' | 'heal' | 'slam' | 'warn' | 'ko' | 'swing' | 'shoot' | 'dash' | 'bash' | 'pounce' | 'build' | 'rune' | 'calm' | 'spawn' | 'trophy' | 'heart' | 'door' | 'poof' | 'hurt';
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'roster'; ps: [number, string, Character, number, number, number, number, number][] }
+  | { t: 'roster'; ps: [number, string, Character, number, number, number, number, number, number][] }
   | { t: 'state'; z: ZoneState }
   /** ps: id, x, y, z, yaw (x100), hp, maxHp, cls, down, swing, flags (1 shield, 2 haste, 4 busy).
    *  es: id, kind, x, y, z, yaw (x100), hp, max, attacks, state. pr: kind, x, y, z (x100).
@@ -54,7 +63,8 @@ export type ToFriend =
   | { t: 'tp'; x: number; y: number; z: number; yaw: number }
   | { t: 'kb'; vx: number; vy: number; vz: number }
   | { t: 'xp'; n: number }
-  | { t: 'race'; places: string[]; done: boolean };
+  | { t: 'race'; places: string[]; done: boolean }
+  | { t: 'lessonEnd'; lesson: number; lp: number[]; win: number[]; cupWon: number; best: string };
 export const PS = 11, ES = 10, PR = 6, BS = 7, TS = 5;
 
 interface AI { think: number; tx: number; tz: number; target: number; path: number; stuckT: number; lastX: number; lastZ: number; jumpCd: number; speedK: number; side: number }
@@ -64,6 +74,9 @@ export interface P {
   x: number; y: number; z: number; yaw: number;
   hp: number; down: number; swing: number; cd: number; spCd: number; shieldUntil: number; hasteUntil: number; busy: boolean;
   hurtAt: number; body: Body; ai: AI | null; fin: number; calmCd: number;
+  /** House (0-3), the class to go back to after a lesson, this lesson's own points, Beat Keeper score (-1 = playing),
+   *  and when a Spell Ball bonk can land again. */
+  house: number; homeCls: number; pts: number; beat: number; bonkUntil: number;
 }
 interface E { id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; cd: number; atk: number; target: number; wake: number; state: number; stateT: number; skill: number; skill2: number; stun: number; done: boolean }
 interface Proj { k: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; team: 0 | 1; owner: number; dmg: number; splash: number; grav: number; fuse: number }
@@ -74,7 +87,7 @@ const BOT_NAMES = ['Aria', 'Bram', 'Cleo', 'Dex', 'Elio', 'Fern', 'Gus', 'Hana',
 const d2 = (ax: number, az: number, bx: number, bz: number) => (ax - bx) ** 2 + (az - bz) ** 2;
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
-export interface Progress { step: number; unlocked: number }
+export interface Progress { step: number; unlocked: number; cup?: number[] }
 
 export class Host {
   players = new Map<number, P>();
@@ -106,9 +119,13 @@ export class Host {
   private places: string[] = [];
   private storyRace = false;
   private regenT = 0;
+  private lessonStarted = false;
+  private lessonOver = false;
+  private spawned = 0;
 
   constructor(progress: Progress = { step: 0, unlocked: 0 }) {
-    this.s = { zone: Z.academy, step: Math.max(0, Math.min(STEPS.length - 1, progress.step)), stage: 0, wave: 0, heart: 0, heartMax: 0, runes: 0, door: true, calm: 0, raceAt: 0, boss: -1, unlocked: progress.unlocked, replay: false };
+    const cup = Array.isArray(progress.cup) && progress.cup.length === 4 ? progress.cup.map((n) => Math.max(0, Math.floor(Number(n) || 0))) : [0, 0, 0, 0];
+    this.s = { zone: Z.academy, step: Math.max(0, Math.min(STEPS.length - 1, progress.step)), stage: 0, wave: 0, heart: 0, heartMax: 0, runes: 0, door: true, calm: 0, raceAt: 0, boss: -1, unlocked: progress.unlocked, replay: false, lesson: -1, lp: [0, 0, 0, 0], cup, left: 0, goal: 0, seed: 1 };
     // a save from the middle of a field trip or the siege picks up back at the academy
     if (this.s.step >= STEP.guardians && this.s.step <= STEP.return) this.s.step = STEP.board;
     if (this.s.step === STEP.race) this.s.step = STEP.tourney;
@@ -129,12 +146,13 @@ export class Host {
   private setStep(n: number) {
     if (n <= this.s.step && n !== STEP.free) return;
     this.s.step = n;
-    this.onProgress({ step: n, unlocked: this.s.unlocked });
+    this.save();
   }
   private unlock(beast: number) {
     this.s.unlocked |= 1 << beast;
-    this.onProgress({ step: this.s.step, unlocked: this.s.unlocked });
+    this.save();
   }
+  private save() { this.onProgress({ step: this.s.step, unlocked: this.s.unlocked, cup: [...this.s.cup] }); }
   /** Start the story (the airship intro is shown on the host's own screen first). */
   begin() { if (this.s.step === 0) this.setStep(STEP.headmaster); }
 
@@ -149,6 +167,7 @@ export class Host {
       cls, lvl, robe: Math.max(0, Math.floor(o.robe ?? 0)) % 8, beast: this.okBeast(o.beast ?? -1),
       x: sp[0], y: sp[1], z: sp[2], yaw: Math.PI, hp: 0, down: 0, swing: 0, cd: 0, spCd: 0, shieldUntil: 0, hasteUntil: 0, busy: false,
       hurtAt: -99, body: { x: sp[0], y: sp[1], z: sp[2], vy: 0, ground: true }, ai: null, fin: 0, calmCd: 0,
+      house: this.emptiestHouse(), homeCls: cls, pts: 0, beat: -1, bonkUntil: 0,
     };
     p.hp = this.maxHp(p);
     if (bot) {
@@ -165,7 +184,17 @@ export class Host {
     this.sendRoster(true);
     this.sendState(true);
     if (!bot && id !== 0) this.toast(`${p.name} joined the class!`);
+    if (!bot) { const h = HOUSES[p.house]; this.toast(`${h.icon} The Sorting Stone says... House ${h.name}!`, id); }
+    if (this.s.lesson >= 0) { p.homeCls = p.cls; p.cls = this.s.lesson; p.hp = this.maxHp(p); if (this.s.lesson === 6) p.beat = -1; }
     return id;
+  }
+
+  private emptiestHouse() {
+    const n = [0, 0, 0, 0];
+    for (const q of this.players.values()) n[q.house]++;
+    let best = 0;
+    for (let i = 1; i < 4; i++) if (n[i] < n[best]) best = i;
+    return best;
   }
 
   private okBeast(b: number) {
@@ -210,7 +239,7 @@ export class Host {
   }
 
   sendRoster(force = false) {
-    const ps = [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0, p.cls, p.robe, p.beast, p.lvl] as [number, string, Character, number, number, number, number, number]);
+    const ps = [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0, p.cls, p.robe, p.beast, p.lvl, p.house] as [number, string, Character, number, number, number, number, number, number]);
     const key = JSON.stringify(ps);
     if (!force && key === this.lastRoster) return;
     this.lastRoster = key;
@@ -238,6 +267,7 @@ export class Host {
       case 'cls': {
         const c = Math.floor(m.cls);
         if (c < 0 || c >= CLASSES.length || c === p.cls) return;
+        if (this.s.lesson >= 0) { this.toast(`Everyone plays this lesson as a ${CLASSES[this.s.lesson].name}!`, p.id); this.sendRoster(true); return; }
         const frac = p.hp / this.maxHp(p);
         p.cls = c;
         p.hp = Math.max(1, Math.round(this.maxHp(p) * frac));
@@ -273,6 +303,13 @@ export class Host {
         if (pet && d2(pet.x, pet.z, p.x, p.z) < 16) { this.fx('heart', pet.x, pet.y + 0.8, pet.z); pet.act++; }
         break;
       }
+      case 'beat':
+        if (this.s.lesson === 6 && p.beat < 0 && Number.isFinite(m.score)) {
+          p.beat = Math.max(0, Math.min(400, Math.floor(m.score)));
+          this.score(p, Math.round(p.beat / 10));
+          this.toast(`🎵 ${p.name} kept the beat: ${p.beat} points!`);
+        }
+        break;
       case 'hi': break;
     }
   }
@@ -310,11 +347,23 @@ export class Host {
   private autoAim(p: P, yaw: number, pitch: number, range: number) {
     let best: E | null = null, bestA = 0.3;
     for (const e of this.enemies.values()) {
-      if (e.done) continue;
+      if (e.done || ENEMIES[e.k].touch) continue;
       const dx = e.x - p.x, dz = e.z - p.z, dist = Math.hypot(dx, dz);
       if (dist > range) continue;
       const da = Math.abs(angDiff(Math.atan2(dx, dz), yaw));
       if (da < bestA) { bestA = da; best = e; }
+    }
+    if (this.spellBall()) {
+      // Spell Ball: bend toward students from other houses
+      let bp: P | null = null;
+      for (const q of this.players.values()) {
+        if (q.house === p.house || q.down) continue;
+        const dx = q.x - p.x, dz = q.z - p.z, dist = Math.hypot(dx, dz);
+        if (dist > range) continue;
+        const da = Math.abs(angDiff(Math.atan2(dx, dz), yaw));
+        if (da < bestA) { bestA = da; bp = q; }
+      }
+      if (bp) { const dx = bp.x - p.x, dz = bp.z - p.z; return { yaw: Math.atan2(dx, dz), pitch: Math.atan2(bp.y + 1 - (p.y + 1.3), Math.hypot(dx, dz)) }; }
     }
     if (!best) return { yaw, pitch: Math.max(-0.4, Math.min(0.6, pitch)) };
     const def = ENEMIES[best.k];
@@ -366,7 +415,7 @@ export class Host {
       case 'tamer': {
         const pet = this.pets.get(p.id);
         let best: E | null = null, bd = 18 * 18;
-        for (const e of this.enemies.values()) { if (e.done) continue; const dd = d2(e.x, e.z, p.x, p.z); if (dd < bd) { bd = dd; best = e; } }
+        for (const e of this.enemies.values()) { if (e.done || ENEMIES[e.k].touch) continue; const dd = d2(e.x, e.z, p.x, p.z); if (dd < bd) { bd = dd; best = e; } }
         if (pet && best) {
           pet.x = best.x - Math.sin(yaw); pet.z = best.z - Math.cos(yaw); pet.act++;
           this.hitEnemy(best, this.dmgOf(p, 65), p, 0, 0, 3);
@@ -379,11 +428,15 @@ export class Host {
         if (mine.length >= 2) this.turrets = this.turrets.filter((t) => t !== mine[0]);
         const x = p.x + Math.sin(yaw) * 1.6, z = p.z + Math.cos(yaw) * 1.6;
         const y = this.world.floorAt(x, z, p.y + 0.5);
-        this.turrets.push({ id: this.nextT++, owner: p.id, x, y: Number.isFinite(y) ? y : p.y, z, yaw, until: this.time + 25, cd: 0.5 });
+        this.turrets.push({ id: this.nextT++, owner: p.id, x, y: Number.isFinite(y) ? y : p.y, z, yaw, until: this.time + (this.eggGuard() ? 60 : 40), cd: 0.5 });
         this.fx('build', x, p.y, z, 0, p.id);
         break;
       }
-      case 'mage': area(6.2, 50, 6); this.fx('nova', p.x, p.y + 0.3, p.z, 6.2, p.id); break;
+      case 'mage':
+        area(6.2, 50, 6);
+        if (this.spellBall()) for (const q of this.players.values()) if (q.house !== p.house && d2(q.x, q.z, p.x, p.z) < 6.2 ** 2) this.bonk(q, p, p.x, p.z);
+        this.fx('nova', p.x, p.y + 0.3, p.z, 6.2, p.id);
+        break;
       case 'inventor': this.shoot(p, 'bomb', yaw, Math.max(0.25, pitch + 0.35), 13, this.dmgOf(p, 70), 4.2, 18, 1.1); break;
       case 'bard':
         for (const q of this.players.values()) {
@@ -404,6 +457,7 @@ export class Host {
   private hitEnemy(e: E, dmg: number, by: P | null, nx: number, nz: number, push: number) {
     if (e.done) return;
     const def = ENEMIES[e.k];
+    if (def.touch) return;
     if (this.time < e.wake) e.wake = this.time; // hitting something wakes it up
     if (def.id === 'vesper' && e.hp <= e.max * 0.25) return;
     e.hp -= dmg;
@@ -415,16 +469,17 @@ export class Host {
     }
     this.fx('hit', e.x, e.y + def.h * 0.7, e.z, Math.round(dmg), by?.id ?? -1);
     if (def.id === 'vesper' && e.hp <= e.max * 0.25) { e.hp = e.max * 0.25; this.vesperDown(e); return; }
-    if (e.hp <= 0) this.killEnemy(e);
+    if (e.hp <= 0) this.killEnemy(e, by);
   }
 
-  private killEnemy(e: E) {
+  private killEnemy(e: E, by: P | null = null) {
     const def = ENEMIES[e.k];
     e.done = true;
     this.enemies.delete(e.id);
-    this.fx('ko', e.x, e.y + def.h * 0.5, e.z, def.boss ? 4 : 1, -1, e.k);
+    this.fx(def.prop ? 'poof' : 'ko', e.x, e.y + def.h * 0.5, e.z, def.boss ? 4 : 1, by?.id ?? -1, e.k);
     this.all({ t: 'xp', n: def.xp });
     if (def.id === 'colossus') this.colossusDown();
+    if (this.s.lesson >= 0 && by) this.lessonKill(e, def, by);
   }
 
   private hurt(p: P, dmg: number, fromX: number, fromZ: number, push = 5) {
@@ -484,10 +539,12 @@ export class Host {
   }
 
   private targetOf(e: E, def: EnemyDef): { x: number; y: number; z: number; p: P | null } | null {
-    const siege = this.s.zone === Z.siege;
-    let best: P | null = null, bd = (def.boss ? 60 : siege ? 7 : 20) ** 2;
+    const siege = this.s.zone === Z.siege || this.eggGuard();
+    // on the Practice Grounds the training golems can see the whole field
+    const far = def.boss || (this.s.zone === Z.grounds && !siege);
+    let best: P | null = null, bd = (far ? 60 : siege ? 7 : 20) ** 2;
     const cur = this.players.get(e.target);
-    if (cur && !cur.down && !cur.busy && d2(cur.x, cur.z, e.x, e.z) < (def.boss ? 60 : 24) ** 2) return { x: cur.x, y: cur.y, z: cur.z, p: cur };
+    if (cur && !cur.down && !cur.busy && d2(cur.x, cur.z, e.x, e.z) < (far ? 60 : 24) ** 2) return { x: cur.x, y: cur.y, z: cur.z, p: cur };
     for (const p of this.players.values()) {
       if (p.down || p.busy) continue;
       const dd = d2(p.x, p.z, e.x, e.z);
@@ -526,6 +583,8 @@ export class Host {
       // bosses' special moves
       if (def.id === 'colossus') { this.colossusAI(e, dt); continue; }
       if (def.id === 'vesper') { this.vesperAI(e, dt); continue; }
+      if (def.id === 'critter') { this.critterAI(e, def, dt); continue; }
+      if (def.prop) { if (def.touch) e.yaw += dt * 1.5; continue; }
       const tg = this.targetOf(e, def);
       if (!tg) continue;
       const reach = tg.p ? def.range + 0.3 : def.range + 1.6;
@@ -540,6 +599,7 @@ export class Host {
     // keep them from piling into one spot
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
+      if ((ENEMIES[a.k].prop && ENEMIES[a.k].id !== 'critter') || (ENEMIES[b.k].prop && ENEMIES[b.k].id !== 'critter')) continue;
       const ra = ENEMIES[a.k].r, rb = ENEMIES[b.k].r;
       const dx = b.x - a.x, dz = b.z - a.z, dd = Math.hypot(dx, dz), min = ra + rb;
       if (dd > 0.01 && dd < min) {
@@ -622,9 +682,13 @@ export class Host {
   }
 
   private hurtHeart(dmg: number) {
-    if (this.s.zone !== Z.siege || this.s.heart <= 0) return;
+    if ((this.s.zone !== Z.siege && !this.eggGuard()) || this.s.heart <= 0) return;
     this.s.heart = Math.max(0, this.s.heart - dmg);
     if (Math.random() < 0.3) this.fx('hit', 0, 2.5, 0, Math.round(dmg), -2);
+    if (this.eggGuard()) {
+      if (this.s.heart <= 0) { this.toast('🥚 Crack! The Golden Egg broke... but look, it was a chocolate one. Lesson over!'); this.endLesson(false); }
+      return;
+    }
     if (this.s.heart <= 0) {
       this.toast('The Heartstone cracked! The teachers patch it up... try again!');
       for (const e of this.enemies.values()) this.fx('poof', e.x, e.y + 1, e.z, 1);
@@ -648,8 +712,16 @@ export class Host {
         if (pr.y <= f + 0.15) { pr.y = f + 0.15; pr.vx *= 0.6; pr.vz *= 0.6; pr.vy = Math.abs(pr.vy) * 0.3; }
         if (pr.fuse <= 0) hit = true;
       } else if (pr.team === 0) {
-        for (const e of this.enemies.values()) {
+        if (this.spellBall()) {
+          const by = this.players.get(pr.owner);
+          for (const q of this.players.values()) {
+            if (!by || q.house === by.house || q.down) continue;
+            if (d2(pr.x, pr.z, q.x, q.z) < 0.8 ** 2 && pr.y > q.y - 0.2 && pr.y < q.y + PLAYER_H + 0.2) { this.bonk(q, by, pr.x - pr.vx, pr.z - pr.vz); hit = true; break; }
+          }
+        }
+        if (!hit) for (const e of this.enemies.values()) {
           const def = ENEMIES[e.k];
+          if (def.touch) continue;
           if (d2(pr.x, pr.z, e.x, e.z) < (def.r + 0.45) ** 2 && pr.y > e.y - 0.3 && pr.y < e.y + def.h + 0.3) {
             if (!pr.splash) this.hitEnemy(e, pr.dmg, this.players.get(pr.owner) ?? null, pr.vx / 30, pr.vz / 30, 1);
             hit = true;
@@ -675,7 +747,7 @@ export class Host {
           const by = this.players.get(pr.owner) ?? null;
           for (const e of [...this.enemies.values()]) {
             const dd = Math.hypot(e.x - pr.x, e.z - pr.z);
-            if (dd < pr.splash + ENEMIES[e.k].r) this.hitEnemy(e, pr.dmg * (1 - (dd / (pr.splash + 2)) * 0.5), by, (e.x - pr.x) / (dd || 1), (e.z - pr.z) / (dd || 1), 6);
+            if (dd < pr.splash + ENEMIES[e.k].r && !ENEMIES[e.k].touch) this.hitEnemy(e, pr.dmg * (1 - (dd / (pr.splash + 2)) * 0.5), by, (e.x - pr.x) / (dd || 1), (e.z - pr.z) / (dd || 1), 6);
           }
         } else for (const p of this.players.values()) if (Math.hypot(p.x - pr.x, p.z - pr.z) < pr.splash && Math.abs(p.y - pr.y) < 2.5) this.hurt(p, pr.dmg, pr.x, pr.z, 7);
       }
@@ -690,7 +762,7 @@ export class Host {
     for (const t of this.turrets) {
       if (this.time < t.cd) continue;
       let best: E | null = null, bd = 17 * 17;
-      for (const e of this.enemies.values()) { const dd = d2(e.x, e.z, t.x, t.z); if (dd < bd && this.time >= e.wake) { bd = dd; best = e; } }
+      for (const e of this.enemies.values()) { if (ENEMIES[e.k].prop) continue; const dd = d2(e.x, e.z, t.x, t.z); if (dd < bd && this.time >= e.wake) { bd = dd; best = e; } }
       if (!best) continue;
       t.cd = this.time + 0.7;
       const def = ENEMIES[best.k];
@@ -711,7 +783,7 @@ export class Host {
       let goal: E | null = null;
       if (this.fighting() && !p.down) {
         let bd = 10 * 10;
-        for (const e of this.enemies.values()) { if (this.time < e.wake) continue; const dd = d2(e.x, e.z, p.x, p.z); if (dd < bd) { bd = dd; goal = e; } }
+        for (const e of this.enemies.values()) { if (this.time < e.wake || ENEMIES[e.k].touch || ENEMIES[e.k].id === 'target') continue; const dd = d2(e.x, e.z, p.x, p.z); if (dd < bd) { bd = dd; goal = e; } }
       }
       if (goal) { tx = goal.x; tz = goal.z; }
       const dx = tx - pet.x, dz = tz - pet.z, dist = Math.hypot(dx, dz);
@@ -751,6 +823,8 @@ export class Host {
       const c = classOf(p.cls);
       let speed = c.speed * ai.speedK * (this.time < p.hasteUntil ? 1.35 : 1);
       let mx = 0, mz = 0, jump = false;
+      const lessonL = this.s.zone === Z.grounds ? this.s.lesson : -1;
+      let climb: [number, number, boolean] | null = null;
       if (this.s.zone === Z.tourney) {
         if (this.time < this.s.raceAt || p.fin) { this.botStep(p, 0, 0, false, speed, dt); continue; }
         const wp = w.path[Math.min(ai.path, w.path.length - 1)];
@@ -769,9 +843,17 @@ export class Host {
         }
         speed *= 1;
         if (d2(p.x, p.z, w.points.trophy[0], w.points.trophy[2]) < 2.6 && p.y > 9) this.finish(p);
+      } else if (lessonL >= 0 && (this.time < this.s.raceAt || this.lessonOver || lessonL === 6)) {
+        // waiting for the lesson to start, or playing the Beat Keeper song
+        this.botStep(p, 0, 0, false, speed, dt);
+        continue;
+      } else if (lessonL === 7 && (climb = this.targetClimb(p))) {
+        [mx, mz, jump] = climb;
+      } else if (lessonL === 1 || lessonL === 4 || lessonL === 5) {
+        [mx, mz, jump] = this.lessonBot(p, lessonL);
       } else {
         // fight the closest enemy, or follow the class
-        let goal: E | null = null, bd = 28 * 28;
+        let goal: E | null = null, bd = (this.s.zone === Z.grounds ? 60 : 28) ** 2;
         if (this.fighting()) for (const e of this.enemies.values()) {
           if (this.time < e.wake - 0.5) continue;
           const dd = d2(e.x, e.z, p.x, p.z);
@@ -806,6 +888,7 @@ export class Host {
           if (!Number.isFinite(ahead)) { mx = 0; mz = 0; }
         }
       }
+      if (this.s.zone === Z.grounds && (mx || mz)) [mx, mz] = this.steer(p, mx, mz);
       // stuck on something: hop
       if (Math.hypot(p.x - ai.lastX, p.z - ai.lastZ) < 0.02 && (mx || mz)) { ai.stuckT += dt; if (ai.stuckT > 0.6 && p.body.ground) { jump = true; ai.stuckT = 0; ai.side = -ai.side; } }
       else ai.stuckT = 0;
@@ -835,13 +918,16 @@ export class Host {
 
   // ---------- things you press E on ----------
   private near(p: P, id: string) {
-    const u = this.world.uses.find((q) => q.id === id);
+    const key = id.startsWith('lesson:') ? 'class:' + id.slice(7) : id;
+    const u = this.world.uses.find((q) => q.id === key);
     return !!u && d2(p.x, p.z, u.x, u.z) < (u.r + 1.5) ** 2;
   }
 
   private use(p: P, id: string) {
     if (p.down || !this.near(p, id)) return;
     const st = this.s.step;
+    if (id.startsWith('lesson:')) { this.goLesson(Number(id.slice(7)), p); return; }
+    if (id === 'exit') { if (this.s.lesson >= 0 && !this.lessonOver) { this.toast(`${p.name} ended the lesson early.`); this.endLesson(false); } return; }
     if (id.startsWith('class:')) {
       const c = Number(id.slice(6));
       this.handle(p.id, { t: 'cls', cls: c });
@@ -900,8 +986,10 @@ export class Host {
   }
 
   // ---------- going places ----------
-  private travel(zone: ZoneId) {
-    this.world = new World(zone);
+  private travel(zone: ZoneId, lesson = -1) {
+    this.world = new World(zone, lesson);
+    if (this.s.lesson >= 0 && lesson < 0) for (const p of this.players.values()) { p.cls = p.homeCls; p.beat = -1; }
+    this.s.lesson = lesson;
     this.enemies.clear();
     this.projs = [];
     this.turrets = [];
@@ -918,6 +1006,7 @@ export class Host {
       if (p.ai) p.ai.path = 0;
       this.place(p, sp[0], sp[1], sp[2], zone === Z.tourney ? 0 : Math.PI);
     }
+    this.sendRoster(true);
   }
 
   goAcademy() {
@@ -943,7 +1032,7 @@ export class Host {
     this.s.replay = !story;
     if (story) this.setStep(STEP.race);
     this.places = []; this.raceFirstAt = 0; this.raceOver = false;
-    this.s.raceAt = this.time + 7;
+    this.s.raceAt = this.time + 4;
     this.scene('raceStart');
     this.holdUntil = 0;
     this.sendState();
@@ -1030,8 +1119,9 @@ export class Host {
   private tickRace() {
     if (this.raceOver || !this.s.raceAt || this.time < this.s.raceAt) return;
     const humansLeft = [...this.players.values()].some((p) => !p.bot && !p.fin);
-    const tooLong = this.time > this.s.raceAt + 210;
-    if ((this.places.length && !humansLeft) || (this.raceFirstAt && this.time > this.raceFirstAt + 30) || tooLong) {
+    // no clock: it ends when every person has finished (bots don't count), or 2 minutes after the first one did
+    const firstHuman = this.places.length && [...this.players.values()].some((p) => !p.bot && p.fin);
+    if ((this.places.length && !humansLeft) || (firstHuman && this.raceFirstAt && this.time > this.raceFirstAt + 120)) {
       this.raceOver = true;
       this.all({ t: 'race', places: this.places, done: true });
       this.after(7, () => {
@@ -1079,7 +1169,7 @@ export class Host {
     if (s.heart <= 0 || this.time < this.holdUntil) return;
     if (this.enemies.size) return;
     if (s.wave >= 4) return;
-    if (!this.waveAt) { this.waveAt = this.time + 6; this.toast(`Wave ${s.wave} cleared! Next wave in 6 seconds.`); return; }
+    if (!this.waveAt) { this.waveAt = this.time + 4; this.toast(`Wave ${s.wave} cleared! Catch your breath...`); return; }
     if (this.time < this.waveAt) return;
     this.waveAt = 0;
     s.wave++;
@@ -1099,6 +1189,266 @@ export class Host {
       s.boss = e.id;
       this.spawnRing(EN.shade, v[0], v[2], 3, 5, 2.5);
     }
+  }
+
+  // ---------- lessons on the Practice Grounds ----------
+  // Each tower runs a lesson game. Everyone plays it as that tower's class, and every point goes to your house.
+  // Nothing runs on a clock: a lesson ends when its job is done (or someone walks out through the exit arch).
+  spellBall() { return this.s.lesson === 4 && this.lessonStarted && !this.lessonOver; }
+  private eggGuard() { return this.s.zone === Z.grounds && this.s.lesson === 3; }
+  private housesInPlay() { const set = new Set<number>(); for (const p of this.players.values()) set.add(p.house); return [...set].sort(); }
+
+  goLesson(i: number, by: P) {
+    if (!Number.isInteger(i) || i < 0 || i >= LESSONS.length || this.s.zone !== Z.academy) return;
+    if (this.s.step <= STEP.class) { this.toast('Pick your class first! Then any tower\'s lesson is open.', by.id); return; }
+    for (const p of this.players.values()) p.homeCls = p.cls;
+    this.travel(Z.grounds, i);
+    const s = this.s, n = this.players.size;
+    for (const p of this.players.values()) { p.cls = i; p.hp = this.maxHp(p); p.pts = 0; p.beat = -1; p.bonkUntil = 0; p.spCd = 0; p.cd = 0; }
+    s.lp = [0, 0, 0, 0]; s.left = 0; s.goal = 0; s.wave = 0; s.seed = 1 + Math.floor(Math.random() * 1e6);
+    s.raceAt = this.time + 4;
+    this.lessonStarted = false; this.lessonOver = false; this.spawned = 0; this.waveAt = 0;
+    if (i === 3) s.heart = s.heartMax = 420 + n * 50;
+    if (i === 4) s.goal = 8 + 2 * n;
+    const L = LESSONS[i];
+    this.toast(`${L.icon} ${by.name} started ${L.name}! ${L.about}`);
+    this.sendRoster(true);
+    this.sendState(true);
+  }
+
+  private score(p: P, n: number) {
+    if (n <= 0) return;
+    p.pts += n;
+    this.s.lp[p.house] += n;
+  }
+
+  /** Spell Ball: a bolt or a Starburst hit someone from another house. No damage, just a bonk. */
+  private bonk(q: P, by: P, fromX: number, fromZ: number) {
+    if (this.time < q.bonkUntil || q.down) return;
+    q.bonkUntil = this.time + 1.1;
+    this.score(by, 1);
+    this.fx('hit', q.x, q.y + 1.4, q.z, 1, by.id);
+    this.fx('poof', q.x, q.y + 1, q.z, 1, HOUSES[by.house] ? by.house : 0);
+    const dx = q.x - fromX, dz = q.z - fromZ, l = Math.hypot(dx, dz) || 1;
+    if (q.bot) { q.body.vy = 5; q.body.ground = false; }
+    else this.send(q.id, { t: 'kb', vx: (dx / l) * 9, vy: 5, vz: (dz / l) * 9 });
+  }
+
+  private lessonKill(e: E, def: EnemyDef, by: P) {
+    switch (def.id) {
+      case 'dummy': this.score(by, 1); break;
+      case 'thornling': this.score(by, 1); break;
+      case 'guardian': this.score(by, 3); break;
+      case 'critter': this.score(by, 2); this.fx('heart', e.x, e.y + 1, e.z); this.toast(`🐾 ${by.name} caught a critter!`); break;
+      case 'target': this.score(by, Math.hypot(e.x, e.z) > 18 || e.y > 1 ? 2 : 1); break;
+      case 'ring': this.score(by, 3); this.toast(`💫 ${HOUSES[by.house].icon} ${by.name} got the ring!`); break;
+      case 'gear': this.score(by, e.y > 3 ? 2 : 1); break;
+    }
+  }
+
+  private critterAI(e: E, def: EnemyDef, dt: number) {
+    let near: P | null = null, bd = 8 * 8;
+    for (const p of this.players.values()) { if (p.down) continue; const dd = d2(p.x, p.z, e.x, e.z); if (dd < bd) { bd = dd; near = p; } }
+    if (near) {
+      // run away, zig-zagging a little
+      const dx = e.x - near.x, dz = e.z - near.z, l = Math.hypot(dx, dz) || 1;
+      const zig = Math.sin(this.time * 3 + e.id) * 0.8;
+      let tx = e.x + (dx / l) * 4 + (-dz / l) * zig * 3, tz = e.z + (dz / l) * 4 + (dx / l) * zig * 3;
+      // near the edge: turn along it instead of getting stuck
+      if (tx * tx + tz * tz > 24 * 24) { tx = e.x - (dz / l) * 4; tz = e.z + (dx / l) * 4; }
+      this.moveEnemy(e, def, tx, tz, def.speed * (bd < 9 ? 1 : 0.85), dt, 0);
+    } else {
+      if (this.time > e.skill) { e.skill = this.time + 2 + Math.random() * 2; const a = Math.random() * Math.PI * 2, d = 4 + Math.random() * 16; e.skill2 = 0; e.stateT = Math.sin(a) * d; e.cd = Math.cos(a) * d; }
+      this.moveEnemy(e, def, e.stateT, e.cd, 1.6, dt, 0.5);
+    }
+  }
+
+  private spawnAt(kind: number, sp: [number, number, number], wake = 0.3) {
+    const e = this.spawn(kind, sp[0], sp[2], wake, sp[1] + (ENEMIES[kind].id === 'ring' ? 0 : 0));
+    if (ENEMIES[kind].id === 'target') e.yaw = Math.atan2(-sp[0], -sp[2]);
+    e.state = Math.floor(Math.random() * 3);
+    return e;
+  }
+
+  private count(id: string) { let n = 0; for (const e of this.enemies.values()) if (ENEMIES[e.k].id === id) n++; return n; }
+
+  private tickLesson() {
+    const s = this.s, L = s.lesson, w = this.world, n = this.players.size;
+    if (L < 0 || this.lessonOver || this.time < s.raceAt) return;
+    const first = !this.lessonStarted;
+    if (first) { this.lessonStarted = true; this.toast(`${LESSONS[L].icon} Go!`); }
+    const pick = (list: [number, number, number][]) => list[Math.floor(Math.random() * list.length)];
+    switch (L) {
+      case 0: case 3: {
+        // waves: golems (Golem Smash) or thornlings at the egg (Egg Guard). The next one comes when it's clear.
+        if (this.enemies.size) { s.left = this.enemies.size; break; }
+        if (s.wave >= 3) { this.endLesson(true); break; }
+        if (!this.waveAt) { this.waveAt = this.time + (s.wave ? 3 : 0.5); if (s.wave) this.toast(`Wave ${s.wave} done! Here comes the next one...`); break; }
+        if (this.time < this.waveAt) break;
+        this.waveAt = 0;
+        s.wave++;
+        const sides = ['n', 's', 'e', 'w'];
+        const many = (L === 0 ? 3 : 4) + s.wave * 2 + Math.floor(n * 0.8);
+        for (let i = 0; i < many; i++) { const pt = w.points[sides[i % 4]]; this.spawnRing(L === 0 ? EN.dummy : EN.thornling, pt[0], pt[2], 1, 3, 0.6 + i * 0.15); }
+        if (L === 3 && s.wave === 3) for (let i = 0; i < 1 + Math.floor(n / 4); i++) { const pt = w.points[sides[i]]; this.spawnRing(EN.guardian, pt[0], pt[2], 1, 2, 1.5); }
+        s.left = this.enemies.size;
+        this.toast(`Wave ${s.wave} of 3!`);
+        break;
+      }
+      case 1: {
+        const total = 12;
+        if (!this.count('ring')) {
+          if (this.spawned >= total) { this.endLesson(true); break; }
+          this.spawned++;
+          this.spawnAt(EN.ring, pick(w.lessonSpots.ring));
+        }
+        s.left = total - this.spawned + 1;
+        break;
+      }
+      case 2:
+        if (first) {
+          const many = 10 + n;
+          for (let i = 0; i < many; i++) { const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 14; this.spawnAt(EN.critter, [Math.sin(a) * d, 0, Math.cos(a) * d], 0.2); }
+        }
+        s.left = this.count('critter');
+        if (!s.left) this.endLesson(true);
+        break;
+      case 4: {
+        const top = Math.max(...s.lp);
+        if (top >= s.goal) this.endLesson(true);
+        break;
+      }
+      case 5:
+        if (first) for (const sp of w.lessonSpots.gear.slice(0, 30)) this.spawnAt(EN.gear, sp, 0.1);
+        s.left = this.count('gear');
+        if (!s.left) this.endLesson(true);
+        break;
+      case 6:
+        if (first) {
+          for (const p of this.players.values()) if (p.bot) this.after(BEAT_LEN + 1 + Math.random() * 3, () => {
+            if (this.s.lesson !== 6 || p.beat >= 0 || !this.players.has(p.id)) return;
+            p.beat = Math.floor(120 + Math.random() * 170);
+            this.score(p, Math.round(p.beat / 10));
+          }, false);
+          this.after(BEAT_LEN + 25, () => { if (this.s.lesson === 6) this.endLesson(true); }, false);
+        }
+        s.left = [...this.players.values()].filter((p) => p.beat < 0).length;
+        if (!s.left) this.endLesson(true);
+        break;
+      case 7: {
+        const total = 18 + n * 2, active = this.count('target');
+        // a target nobody can get at hops somewhere else after a while
+        for (const e of this.enemies.values()) if (ENEMIES[e.k].id === 'target' && this.time - e.wake > 25) {
+          const sp = pick(w.lessonSpots.target);
+          this.fx('poof', e.x, e.y + 1.5, e.z, 1);
+          e.x = sp[0]; e.y = sp[1]; e.z = sp[2]; e.wake = this.time; e.yaw = Math.atan2(-sp[0], -sp[2]);
+          this.fx('spawn', e.x, e.y, e.z, 0.7, -1, e.k);
+        }
+        if (this.spawned >= total && !active) { this.endLesson(true); break; }
+        if (this.spawned < total && active < 4 + Math.floor(n / 2) && this.time > this.waveAt) {
+          const free = w.lessonSpots.target.filter((sp) => ![...this.enemies.values()].some((e) => d2(e.x, e.z, sp[0], sp[2]) < 4));
+          if (free.length) { this.spawned++; this.spawnAt(EN.target, pick(free)); this.waveAt = this.time + 0.5; }
+        }
+        s.left = total - this.spawned + active;
+        break;
+      }
+    }
+    // walk into rings and gears to grab them
+    for (const e of [...this.enemies.values()]) {
+      const def = ENEMIES[e.k];
+      if (!def.touch || this.time < e.wake) continue;
+      for (const p of this.players.values()) {
+        if (p.down) continue;
+        if (d2(p.x, p.z, e.x, e.z) < (def.r + 0.5) ** 2 && p.y > e.y - 1.2 && p.y < e.y + def.h) { this.killEnemy(e, p); break; }
+      }
+    }
+  }
+
+  private endLesson(done: boolean) {
+    if (this.lessonOver || this.s.lesson < 0) return;
+    this.lessonOver = true;
+    const s = this.s, L = s.lesson, houses = this.housesInPlay();
+    if (done && L === 3 && s.heart > 0) { for (const h of houses) s.lp[h] += 10; this.toast('🥚 The Golden Egg is safe! +10 for every house.'); }
+    const top = Math.max(0, ...houses.map((h) => s.lp[h]));
+    const win = top > 0 ? houses.filter((h) => s.lp[h] === top) : [];
+    for (let h = 0; h < 4; h++) s.cup[h] += s.lp[h] + (win.includes(h) ? WIN_BONUS : 0);
+    let best = '', bp = 0;
+    for (const p of this.players.values()) if (p.pts > bp) { bp = p.pts; best = p.name; }
+    let cupWon = -1;
+    const cupTop = Math.max(...s.cup);
+    if (cupTop >= CUP_GOAL) { cupWon = s.cup.indexOf(cupTop); s.cup = [0, 0, 0, 0]; }
+    for (const e of this.enemies.values()) this.fx('poof', e.x, e.y + 0.5, e.z, 1);
+    this.enemies.clear();
+    this.projs = [];
+    this.save();
+    this.all({ t: 'lessonEnd', lesson: L, lp: [...s.lp], win, cupWon, best });
+    this.sendState(true);
+    this.after(7, () => { if (this.s.zone === Z.grounds) this.goAcademy(); }, false);
+  }
+
+  /** Bots in Ring Rush, Gear Hunt and Spell Ball. */
+  private lessonBot(p: P, L: number): [number, number, boolean] {
+    if (L === 4) {
+      let best: P | null = null, bd = Infinity;
+      for (const q of this.players.values()) { if (q.house === p.house || q.down) continue; const dd = d2(q.x, q.z, p.x, p.z); if (dd < bd) { bd = dd; best = q; } }
+      if (!best) return [0, 0, false];
+      const dist = Math.sqrt(bd), yaw = Math.atan2(best.x - p.x, best.z - p.z);
+      p.yaw = yaw;
+      if (dist < 22 && this.time >= p.cd) this.attack(p, yaw, 0);
+      if (dist < 5 && this.time >= p.spCd) this.special(p, yaw, 0);
+      const side = p.ai!.side || 1;
+      if (dist > 10) return [Math.sin(yaw), Math.cos(yaw), false];
+      if (dist < 5) return [-Math.sin(yaw) * 0.7, -Math.cos(yaw) * 0.7, false];
+      return [Math.cos(yaw) * side * 0.6, -Math.sin(yaw) * side * 0.6, Math.random() < 0.015];
+    }
+    let goal: E | null = null, bd = Infinity;
+    for (const e of this.enemies.values()) {
+      if (!ENEMIES[e.k].touch || this.time < e.wake) continue;
+      const dd = d2(e.x, e.z, p.x, p.z) + Math.max(0, e.y - p.y) * 40;
+      if (dd < bd) { bd = dd; goal = e; }
+    }
+    if (!goal) return [0, 0, false];
+    return this.approach(p, goal.x, goal.y, goal.z);
+  }
+
+  /** Target Pop: only the targets up on the platforms are left, so climb up to them (shots from below hit the edge). */
+  private targetClimb(p: P): [number, number, boolean] | null {
+    let low = false, goal: E | null = null, bd = Infinity;
+    for (const e of this.enemies.values()) {
+      if (e.y < p.y + 0.8) { low = true; break; }
+      const dd = d2(e.x, e.z, p.x, p.z);
+      if (dd < bd) { bd = dd; goal = e; }
+    }
+    if (low || !goal) return null;
+    return this.approach(p, goal.x, goal.y, goal.z);
+  }
+
+  /** Walk toward a spot, going round by the ramps or the bounce pads for the platforms. */
+  private approach(p: P, x: number, y: number, z: number): [number, number, boolean] {
+    let tx = x, tz = z;
+    if (p.y < y - 0.6 && p.body.ground) {
+      if (y > 3.5) { tx = 0; tz = Math.sign(z) * 16.2; }
+      else if (y > 1.5) {
+        const cx = Math.sign(x) * 12, cz = Math.sign(z) * 12;
+        const onRamp = Math.abs(p.z - cz) < 1.3 && Math.abs(p.x) > Math.abs(cx) - 7.8 && Math.abs(p.x) < Math.abs(cx) - 2.5;
+        if (!onRamp) { tx = cx - Math.sign(cx) * 7.8; tz = cz; if (Math.hypot(tx - p.x, tz - p.z) < 0.8) tx = cx - Math.sign(cx) * 7; }
+        else { tx = cx; tz = cz; }
+      }
+    }
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1;
+    return [dx / d, dz / d, false];
+  }
+
+  /** A platform or wall in the way: turn along its side until the way is clear. */
+  private steer(p: P, mx: number, mz: number): [number, number] {
+    const base = Math.atan2(mx, mz), side = p.ai?.side || 1, w = this.world, l = Math.min(1, Math.hypot(mx, mz));
+    for (const turn of [0, 0.6, 1.1, 1.6, 2.1]) {
+      for (const sgn of turn ? [Math.sign(side), -Math.sign(side)] : [1]) {
+        const a = base + turn * sgn;
+        if (!w.blocked(p.x + Math.sin(a) * 0.8, p.z + Math.cos(a) * 0.8, p.y)) return [Math.sin(a) * l, Math.cos(a) * l];
+      }
+    }
+    return [mx, mz];
   }
 
   // ---------- the clock ----------
@@ -1131,6 +1481,7 @@ export class Host {
     if (this.s.zone === Z.ruins) this.tickRuins();
     else if (this.s.zone === Z.siege) this.tickSiege();
     else if (this.s.zone === Z.tourney) this.tickRace();
+    else if (this.s.zone === Z.grounds) this.tickLesson();
     this.sendState();
     this.sendRoster();
   }

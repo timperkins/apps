@@ -8,6 +8,7 @@ import { animate, healthBar, nameTag, type Rig } from '../zombie-invasion/models
 import { BEASTS, CLASSES, ENEMIES, NPC_LINES, Z, type BeastId, type ZoneId } from './data';
 import {
   NPC_LOOKS, buildAirship, buildArch, buildArenaGate, buildBeast, buildBench, buildBoard, buildCircle, buildClouds,
+  buildCritter, buildDummy, buildEgg, buildGearProp, buildRingProp, buildTargetProp,
   buildColossus, buildColumn, buildDock, buildFire, buildFlag, buildGate, buildGuardian, buildHall, buildHeartstone,
   buildIsland, buildIslet, buildLamp, buildNpc, buildPad, buildPen, buildRuinBlock, buildRunePillar, buildShade,
   buildShadowKnight, buildStables, buildStand, buildStudent, buildSweeper, buildTempleBack, buildTempleWall,
@@ -74,6 +75,9 @@ export class View {
   private airship: THREE.Object3D | null = null;
   private heart: THREE.Group | null = null;
   private trophy: THREE.Object3D | null = null;
+  private egg: THREE.Object3D | null = null;
+  /** How full the Golden Egg's health is (Egg Guard), 0 to 1. */
+  eggFrac = 1;
   private door: THREE.Object3D | null = null;
   private runes: THREE.Group[] = [];
   private griffin: { m: BeastModel; vines: THREE.Group; y: number } | null = null;
@@ -118,9 +122,11 @@ export class View {
   }
 
   // ---------- building a zone ----------
-  setZone(zone: ZoneId) {
-    if (zone === this.zone) return;
+  lesson = -1;
+  setZone(zone: ZoneId, lesson = -1) {
+    if (zone === this.zone && lesson === this.lesson) return;
     this.zone = zone;
+    this.lesson = lesson;
     if (this.zoneG) {
       this.scene.remove(this.zoneG);
       this.zoneG.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry && !m.userData.keep) m.geometry.dispose(); });
@@ -132,9 +138,9 @@ export class View {
     for (const t of this.turrets.values()) this.scene.remove(t);
     this.turrets.clear();
     this.sweepers = []; this.blinks = []; this.spinners = []; this.bobbers = []; this.flames = []; this.falls = []; this.crowds = []; this.cloths = []; this.props = [];
-    this.npcs = []; this.runes = []; this.griffin = null; this.airship = null; this.heart = null; this.trophy = null; this.door = null; this.warnRings = [];
+    this.npcs = []; this.runes = []; this.griffin = null; this.airship = null; this.heart = null; this.trophy = null; this.egg = null; this.door = null; this.warnRings = [];
     this.runesLit = 0; this.doorOpen = false; this.calm = 0; this.tamed = false; this.heartFrac = 1;
-    const w = new World(zone);
+    const w = new World(zone, lesson);
     this.world = w;
     const g = new THREE.Group();
     this.zoneG = g;
@@ -177,6 +183,15 @@ export class View {
       }
     }
     for (const r of w.ramps) {
+      if (r.axis === 'x') {
+        const len = Math.hypot(r.x1 - r.x0, r.b - r.a), ang = Math.atan2(r.b - r.a, r.x1 - r.x0);
+        const m = texBox(len, 0.5, r.z1 - r.z0, kindMat(r.k), 4);
+        m.position.set((r.x0 + r.x1) / 2, (r.a + r.b) / 2 - 0.25, (r.z0 + r.z1) / 2);
+        m.rotation.z = ang;
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+        continue;
+      }
       const len = Math.hypot(r.z1 - r.z0, r.b - r.a), ang = Math.atan2(r.b - r.a, r.z1 - r.z0);
       const m = texBox(r.x1 - r.x0, 0.5, len, kindMat(r.k), 4);
       m.position.set((r.x0 + r.x1) / 2, (r.a + r.b) / 2 - 0.25, (r.z0 + r.z1) / 2);
@@ -275,6 +290,8 @@ export class View {
         break;
       }
       case 'startArch': o = buildArch('START', '#4a8cff'); break;
+      case 'exitArch': o = buildArch('EXIT', '#a96bff'); break;
+      case 'egg': o = buildEgg(); this.egg = o; break;
       case 'finishArch': o = buildArch('FINISH', '#ff4a6a'); break;
       case 'trophy': o = buildTrophy(); this.trophy = o; break;
       case 'stand': o = buildStand(); o.rotation.y = sp.a ?? 0; break;
@@ -292,6 +309,7 @@ export class View {
       [Z.ruins]: { sky: ['#5aa8e0', '#cdeee0', '#fff2c8'], fog: '#d8ecd8', fd: 0.0055, sun: '#fff0c0', si: 2.5, hs: '#e0ffe8', hg: '#5a6a3a', hi: 1.5 },
       [Z.tourney]: { sky: ['#2f7ae0', '#9ccaff', '#fff0d0'], fog: '#cfe4ff', fd: 0.003, sun: '#ffffff', si: 2.8, hs: '#e0f0ff', hg: '#6a7a8a', hi: 1.6 },
       [Z.siege]: { sky: ['#1a1040', '#6a2a5a', '#ff8a4a'], fog: '#5a2a4a', fd: 0.0075, sun: '#ff9a6a', si: 1.7, hs: '#9a7aff', hg: '#3a2030', hi: 1.15 },
+      [Z.grounds]: { sky: ['#5a7ae8', '#b8c8ff', '#ffd8e8'], fog: '#d8dcff', fd: 0.0048, sun: '#fff4e0', si: 2.7, hs: '#e8e0ff', hg: '#6a8a5a', hi: 1.55 },
     }[zone];
     this.scene.background = skyTexture(L.sky[0], L.sky[1], L.sky[2]);
     this.scene.fog = new THREE.FogExp2(L.fog, L.fd);
@@ -405,9 +423,14 @@ export class View {
         else if (def.id === 'thornling') m = buildThornling();
         else if (def.id === 'shade') m = buildShade();
         else if (def.id === 'shadowknight') rig = buildShadowKnight();
+        else if (def.id === 'dummy') m = buildDummy();
+        else if (def.id === 'critter') m = buildCritter(state);
+        else if (def.id === 'target') m = buildTargetProp();
+        else if (def.id === 'ring') m = buildRingProp();
+        else if (def.id === 'gear') m = buildGearProp();
         else rig = buildVesper();
         const root = (m?.root ?? rig!.root) as THREE.Group;
-        if (!def.boss) {
+        if (!def.boss && !def.prop) {
           // a name and a health bar over regular enemies (bosses get the big bar at the top)
           const tag = nameTag(def.name, '#ff9a9a');
           tag.scale.multiplyScalar(0.8);
@@ -420,7 +443,7 @@ export class View {
         this.enemies.set(id, v);
       }
       const def = ENEMIES[k];
-      if (!def.boss) {
+      if (!def.boss && !def.prop) {
         const frac = Math.max(0, hp) / Math.max(1, max);
         const hv = Math.round(frac * 30);
         if (hv !== v.barV) {
@@ -456,6 +479,18 @@ export class View {
     const atk = v.atkT < 0.5 ? Math.sin((v.atkT / 0.5) * Math.PI) : 0;
     if (v.m) {
       const m = v.m;
+      if (m.kind === 'critter') {
+        m.body.position.y = Math.abs(Math.sin(t * 12 + v.pos.x)) * 0.18 * walk;
+        m.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 16 + i * Math.PI) * 0.8 * walk; });
+        m.arms.forEach((a, i) => { a.rotation.z = (i ? -1 : 1) * (0.3 + Math.sin(t * 14) * 0.5 * walk); });
+        return;
+      }
+      if (m.kind === 'ring' || m.kind === 'gear') {
+        m.body.position.y = Math.sin(t * 2.4 + v.pos.x) * 0.15;
+        for (const e of m.extra) e.rotation.y = t * (m.kind === 'gear' ? 2 : 1.2);
+        return;
+      }
+      if (m.kind === 'target') { m.head.scale.setScalar(1 + Math.max(0, 0.4 - v.spawnT * 0.4)); return; }
       if (m.kind === 'golem') {
         const p = t * 5;
         m.legs.forEach((l, i) => { l.rotation.x = Math.sin(p + i * Math.PI) * 0.5 * walk; });
@@ -702,6 +737,7 @@ export class View {
       this.heart.children.forEach((o) => { if (o.name === 'ring') o.rotation.z += dt * 0.5; });
     }
     if (this.trophy) this.trophy.rotation.y = t * 1.2;
+    if (this.egg) { const e = this.egg.getObjectByName('egg'); if (e) { const shake = (1 - this.eggFrac) * 0.12; e.rotation.z = Math.sin(t * 9) * shake; e.rotation.y = t * 0.4; } }
     if (this.door) {
       const L = this.door.getObjectByName('doorL'), R = this.door.getObjectByName('doorR');
       const want = this.doorOpen ? 5.8 : 0;

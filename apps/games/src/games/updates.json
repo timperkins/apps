@@ -75,6 +75,10 @@
   "updates": [
    {
     "d": "2026-12-19",
+    "t": "Lesson games in all 8 towers (Golem Smash, Ring Rush, Critter Catch, Egg Guard, Spell Ball, Gear Hunt, Beat Keeper, Target Pop), a House Cup for 4 houses, and fewer time limits"
+   },
+   {
+    "d": "2026-12-19",
     "t": "Arrows point the way they fly",
     "pr": 494
    },

@@ -68,9 +68,13 @@ export class World {
   fallY = -18;
   night = false;
 
-  constructor(public zone: ZoneId) {
+  /** Where lesson things can go on the Practice Grounds: rings, gears and targets (x, y, z). */
+  lessonSpots: Record<'ring' | 'gear' | 'target', [number, number, number][]> = { ring: [], gear: [], target: [] };
+
+  constructor(public zone: ZoneId, public lesson = -1) {
     if (zone === Z.academy || zone === Z.siege) this.academy(zone === Z.siege);
     else if (zone === Z.ruins) this.ruins();
+    else if (zone === Z.grounds) this.grounds(lesson);
     else this.tourney();
   }
 
@@ -171,6 +175,75 @@ export class World {
     this.points.n = [0, 0, -44]; this.points.s = [0, 0, 44]; this.points.e = [44, 0, 0]; this.points.w = [-44, 0, 0];
     this.points.vesper = [0, 6, -20];
     if (siege) for (let i = 0; i < 14; i++) { const a = r() * TAU, d = 18 + r() * 24; this.spot('fire', Math.sin(a) * d, Math.cos(a) * d, 0, { s: 0.7 + r() }); }
+  }
+
+  // ---------- the Practice Grounds (where every lesson game happens) ----------
+  private grounds(lesson: number) {
+    const r = rng(99);
+    this.disc(0, 0, 27, 0, 'grass', -10);
+    this.disc(0, 0, 6.5, 0.2, 'plaza', -1);
+    // 4 wooden platforms with ramps up from the middle
+    const mid: [number, number][] = [[12, 12], [-12, 12], [12, -12], [-12, -12]];
+    for (const [x, z] of mid) {
+      this.box(x, z, 6, 6, 2.2, 'wood');
+      const sx = Math.sign(x);
+      // the ramp comes off the side facing the middle
+      if (sx > 0) this.ramps.push({ x0: x - 7, x1: x - 3, z0: z - 1.6, z1: z + 1.6, a: 0, b: 2.2, axis: 'x', k: 'wood' });
+      else this.ramps.push({ x0: x + 3, x1: x + 7, z0: z - 1.6, z1: z + 1.6, a: 2.2, b: 0, axis: 'x', k: 'wood' });
+      this.lessonSpots.ring.push([x, 2.2, z]);
+      this.lessonSpots.gear.push([x + 1.6, 2.2, z + 1.6], [x - 1.6, 2.2, z - 1.6]);
+    }
+    // 2 high platforms, up by bounce pads
+    for (const sz of [-1, 1]) {
+      this.box(0, sz * 21, 8, 5, 4.6, 'stone');
+      this.pads.push({ x: 0, z: sz * 16.2, r: 1.3, y: 0, up: 15.5, fwd: 0 });
+      this.box(0, sz * 16.2, 2.6, 2.6, 0.05, 'pad');
+      this.lessonSpots.ring.push([0, 4.6, sz * 21]);
+      this.lessonSpots.gear.push([-2.6, 4.6, sz * 21], [2.6, 4.6, sz * 21]);
+    }
+    // low walls to hide behind
+    this.box(8.5, 0, 0.8, 4.5, 1.4, 'stone');
+    this.box(-8.5, 0, 0.8, 4.5, 1.4, 'stone');
+    this.box(0, 7.8, 4.5, 0.8, 1.4, 'stone');
+    this.box(0, -7.8, 4.5, 0.8, 1.4, 'stone');
+    // rings and gears on the ground, targets around the edge
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU + 0.3, d = 6 + (i % 3) * 6.5;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (!this.blocked(x, z, 0) && this.floorAt(x, z, 0.5) < 0.5) this.lessonSpots.ring.push([x, 0, z]);
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = r() * TAU, d = 4 + r() * 21;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (!this.blocked(x, z, 0) && this.floorAt(x, z, 0.5) < 0.5) this.lessonSpots.gear.push([x, this.floorAt(x, z, 0.5), z]);
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU + 0.11, d = 22 + (i % 2) * 2.5;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (Math.abs(x) < 6 && Math.abs(z) > 16) continue; // hidden behind a high platform
+      this.lessonSpots.target.push([x, 0, z]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.5, d = 15;
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      if (!this.blocked(x, z, 0)) this.lessonSpots.target.push([x, 0, z]);
+    }
+    // the Golden Egg (Egg Guard)
+    if (lesson === 3) { this.disc(0, 0, 1.4, 0.9, 'gold', 0); this.spot('egg', 0, 0, 0.9); }
+    // way out, house flags, lamps, scenery
+    this.use('exit', 0, 25, 'End the lesson (back to the academy)', 2.4);
+    this.spot('exitArch', 0, 25.2, 0);
+    const colors = ['#ff6a3a', '#3aa8ff', '#4ad06a', '#ffd23a'];
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + TAU / 16; this.spot('flag', Math.sin(a) * 25.5, Math.cos(a) * 25.5, 0, { c: colors[i % 4] }); }
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; this.spot('lamp', Math.sin(a) * 6.8, Math.cos(a) * 6.8, 0.2); }
+    for (let i = 0; i < 7; i++) {
+      const a = r() * TAU, d = 40 + r() * 30;
+      this.spot('islet', Math.sin(a) * d, Math.cos(a) * d, -6 + r() * 14, { s: 3 + r() * 5, n: Math.floor(r() * 3) });
+    }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; this.spawns.push([Math.sin(a) * 4.2, 0.2, Math.cos(a) * 4.2]); }
+    // where golems and thornlings come in: between the platforms, so they can walk straight to the middle
+    this.points.n = [-9, 0, -22]; this.points.s = [9, 0, 22]; this.points.e = [22, 0, -9]; this.points.w = [-22, 0, 9];
+    this.points.egg = [0, 0, 0];
   }
 
   // ---------- the Jade Ruins ----------

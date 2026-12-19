@@ -159,8 +159,40 @@
 .mm.touch .mm-skill.big { width: 58px; height: 58px; }
 .mm.touch .mm-me { bottom: 12px; }
 .mm.touch .mm-prompt { bottom: 290px; }
+
+/* houses, the House Cup and lessons */
+.mm-house { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; font-size: 10px; flex: none; box-shadow: 0 0 0 1.5px rgba(0,0,0,.35); }
+.mm-cup { display: flex; flex-direction: column; gap: 3px; min-width: 170px; font-size: 12px; font-weight: 800; }
+.mm-cup[hidden] { display: none; }
+.mm-cuphead { font-size: 12px; color: #ffe27a; }
+.mm-cuphead small { color: #9a94b0; font-weight: 700; }
+.mm-cuprow { position: relative; display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.05); }
+.mm-cuprow i { position: absolute; left: 0; top: 0; bottom: 0; opacity: .35; transition: width .3s; }
+.mm-cuprow span, .mm-cuprow em { position: relative; }
+.mm-cuprow em { margin-left: auto; font-style: normal; }
+.mm-cuprow.mine { box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
+.mm-ghost small { display: block; font-size: 12px; font-weight: 600; opacity: .75; }
+.mm-lessonbtn { background: linear-gradient(#ffd46a, #f2a83a); }
+.mm-lessonbtn:disabled { opacity: .5; }
+.mm-results { display: flex; flex-direction: column; gap: 6px; }
+.mm-results div { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.06); border-left: 6px solid var(--c); font-weight: 800; }
+.mm-results div.win { background: rgba(255,214,90,.16); }
+.mm-results em { margin-left: auto; font-style: normal; font-size: 18px; }
+.mm-beat { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(440px, 94vw); height: min(70vh, 560px); pointer-events: auto; }
+.mm-beat[hidden] { display: none; }
+.mm-lanes { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mm-lane { position: relative; border-radius: 14px 14px 0 0; background: linear-gradient(transparent, rgba(14,10,32,.7)); border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); border-bottom: 0; touch-action: none; }
+.mm-lane span { position: absolute; left: 0; right: 0; top: 84%; transform: translateY(-50%); text-align: center; font-weight: 900; font-size: 20px; color: var(--c); }
+.mm-lane.hit { animation: mm-lanehit .18s; }
+@keyframes mm-lanehit { from { background: color-mix(in srgb, var(--c) 45%, transparent); } }
+.mm-note { position: absolute; left: 12%; right: 12%; height: 22px; margin-top: -11px; border-radius: 11px; background: var(--c); box-shadow: 0 0 14px var(--c), inset 0 -4px 0 rgba(0,0,0,.25); }
+.mm-beatline { position: absolute; left: 0; right: 0; top: 84%; height: 4px; margin-top: -2px; background: #fff; opacity: .7; border-radius: 2px; pointer-events: none; }
+.mm-beatscore { position: absolute; left: 0; right: 0; top: 6px; text-align: center; pointer-events: none; text-shadow: 0 2px 6px #000; }
+.mm-beatscore b { display: block; font-size: 34px; color: #ffe27a; }
+.mm-beatscore small { font-weight: 800; font-size: 15px; }
 @media (max-width: 700px) {
   .mm-party { display: none; }
+  .mm-cup { min-width: 130px; font-size: 11px; }
   .mm-quest { max-width: 60vw; }
   .mm-quest b { font-size: 13px; }
   .mm-quest i { display: none; }

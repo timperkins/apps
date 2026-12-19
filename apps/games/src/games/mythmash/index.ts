@@ -14,8 +14,8 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BEASTS, CLASSES, ENEMIES, MAX_LEVEL, NPC_LINES, QUIZ, ROBES, ROBE_NAMES, SCENES, STEP, STEPS, Z, ZONE_ICONS, ZONE_NAMES,
-  classOf, xpFor, type Line, type ZoneId,
+  BEASTS, BEAT_LEN, CLASSES, CUP_GOAL, ENEMIES, HOUSES, LESSONS, MAX_LEVEL, NPC_LINES, QUIZ, ROBES, ROBE_NAMES, SCENES, STEP, STEPS,
+  WIN_BONUS, Z, ZONE_ICONS, ZONE_NAMES, classOf, xpFor, type Line, type ZoneId,
 } from './data';
 import { Host, MAX_PLAYERS, PS, ES, type Progress, type ToFriend, type ToHost, type ZoneState } from './sim';
 import { View, type Cine, type ShownP } from './render';
@@ -48,7 +48,7 @@ const game: GameModule = {
       <div class="mm-hud" hidden>
         <div class="mm-quest mm-box"></div>
         <div class="mm-top"><div class="mm-bossbar" hidden><b></b><div class="mm-bar"><i></i></div></div><div class="mm-race" hidden></div></div>
-        <div class="mm-right"><div class="mm-btns"><button data-a="invite" title="Invite friends">📱</button><button data-a="mute" title="Sound">🔊</button><button data-a="menu" title="Menu">☰</button></div><div class="mm-party mm-box"></div></div>
+        <div class="mm-right"><div class="mm-btns"><button data-a="invite" title="Invite friends">📱</button><button data-a="mute" title="Sound">🔊</button><button data-a="menu" title="Menu">☰</button></div><div class="mm-party mm-box"></div><div class="mm-cup mm-box"></div></div>
         <div class="mm-me mm-box"><div class="mm-who"></div><div class="mm-bar mm-hpbar"><i></i><span></span></div><div class="mm-bar mm-xpbar"><i></i></div></div>
         <div class="mm-skills"></div>
         <div class="mm-cross"></div>
@@ -58,6 +58,7 @@ const game: GameModule = {
         <div class="mm-prompt" hidden></div>
         <div class="mm-touch"><div class="mm-stick"><i></i></div><button class="mm-tjump">⤒</button><button class="mm-tuse">✋</button><button class="mm-tcls">🎓</button><button class="mm-tsp">✨</button><button class="mm-tatk">⚔️</button></div>
         <div class="mm-hint"></div>
+        <div class="mm-beat" hidden><div class="mm-lanes"></div><div class="mm-beatline"></div><div class="mm-beatscore"></div></div>
       </div>
       <div class="mm-talk" hidden><div class="mm-talkbox"><b class="mm-talkwho"></b><p class="mm-talktext"></p><div class="mm-talkbtns"><button data-a="skip">Skip ⏭</button><span>Click, E or Space ▶</span></div></div></div>
       <div class="mm-pop" hidden></div>
@@ -69,6 +70,7 @@ const game: GameModule = {
     const hud = $('.mm-hud'), screen = $('.mm-screen'), questEl = $('.mm-quest'), partyEl = $('.mm-party'), meEl = $('.mm-me'), skillsEl = $('.mm-skills');
     const toastsEl = $('.mm-toasts'), bannerEl = $('.mm-banner'), downEl = $('.mm-down'), promptEl = $('.mm-prompt'), hintEl = $('.mm-hint'), hurtEl = $('.mm-hurt');
     const bossEl = $('.mm-bossbar'), raceEl = $('.mm-race'), popEl = $('.mm-pop'), talkEl = $('.mm-talk'), talkWho = $('.mm-talkwho'), talkText = $('.mm-talktext');
+    const cupEl = $('.mm-cup'), beatEl = $('.mm-beat');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
     $<HTMLButtonElement>('[data-a="mute"]').textContent = isMuted() ? '🔇' : '🔊';
@@ -91,7 +93,9 @@ const game: GameModule = {
     let myId = -1;
 
     // ---------- what this screen knows ----------
-    const roster = new Map<number, { name: string; look: Character; bot: boolean; cls: number; robe: number; beast: number; lvl: number }>();
+    // Beat Keeper (the Bard tower's lesson): the song on this screen
+    let beat: { notes: { t: number; lane: number; el: HTMLElement | null; done: boolean }[]; score: number; streak: number; sent: boolean; started: boolean; lastJudge: string } | null = null;
+    const roster = new Map<number, { name: string; look: Character; bot: boolean; cls: number; robe: number; beast: number; lvl: number; house: number }>();
     let others: number[] = [], es: number[] = [], pr: number[] = [], bs: number[] = [], ts: number[] = [];
     let zs: ZoneState | null = null;
     let racePlaces: string[] = [];
@@ -178,10 +182,11 @@ const game: GameModule = {
         case 'state': setState(m.z); break;
         case 'roster':
           roster.clear();
-          for (const [id, name, look, bot, cls, robe, beast, lvl] of m.ps) roster.set(id, { name, look, bot: !!bot, cls, robe, beast, lvl });
+          for (const [id, name, look, bot, cls, robe, beast, lvl, house] of m.ps) roster.set(id, { name, look, bot: !!bot, cls, robe, beast, lvl, house: house ?? 0 });
           {
             const me = roster.get(myId);
-            if (me && me.cls !== myCls) { myCls = me.cls; save.cls = myCls; persist(); drawSkills(); }
+            // in a lesson everyone plays that tower's class for a bit: don't save it as your own
+            if (me && me.cls !== myCls) { myCls = me.cls; if (!zs || zs.lesson < 0) { save.cls = myCls; persist(); } drawSkills(); drawMe(); }
             if (me && me.beast !== save.beast && me.beast >= 0) { save.beast = me.beast; persist(); }
           }
           drawParty();
@@ -210,6 +215,7 @@ const game: GameModule = {
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; kbx = kbz = 0; dashT = 0; yaw = m.yaw; break;
         case 'kb': body.vy = Math.max(body.vy, m.vy); body.ground = false; kbx += m.vx; kbz += m.vz; break;
         case 'xp': gainXp(m.n); recordStat(GAME_ID, 'Enemies beaten'); break;
+        case 'lessonEnd': showLessonEnd(m); break;
         case 'race': {
           racePlaces = m.places;
           drawRace();
@@ -226,13 +232,17 @@ const game: GameModule = {
     function setState(s: ZoneState) {
       const was = zs;
       zs = s;
-      if (!was || was.zone !== s.zone) {
-        view.setZone(s.zone);
+      if (!was || was.zone !== s.zone || was.lesson !== s.lesson) {
+        view.setZone(s.zone, s.lesson);
         music(s.zone);
-        banner(`${ZONE_ICONS[s.zone]} ${ZONE_NAMES[s.zone]}`, s.zone === Z.siege && !s.replay ? 'Protect the Heartstone!' : s.zone === Z.tourney ? 'Race to the golden trophy!' : '');
+        if (s.lesson >= 0) { const L = LESSONS[s.lesson]; banner(`${L.icon} ${L.name}`, L.about); toast(`📖 ${L.how}`); }
+        else banner(`${ZONE_ICONS[s.zone]} ${ZONE_NAMES[s.zone]}`, s.zone === Z.siege && !s.replay ? 'Protect the Heartstone!' : s.zone === Z.tourney ? 'Race to the golden trophy!' : '');
         racePlaces = [];
-        closePop();
+        beat = null;
+        beatEl.hidden = true;
+        if (!was || was.lesson !== s.lesson) closePop();
       }
+      view.eggFrac = s.lesson === 3 && s.heartMax ? s.heart / s.heartMax : 1;
       view.runesLit = s.runes;
       view.doorOpen = !s.door;
       view.calm = s.calm;
@@ -240,7 +250,7 @@ const game: GameModule = {
       view.heartFrac = s.heartMax ? s.heart / s.heartMax : 1;
       if (view.world) { if (s.door) view.world.flags.add('door'); else view.world.flags.delete('door'); }
       if (s.unlocked !== save.unlocked) { save.unlocked |= s.unlocked; persist(); }
-      if (host) { save.story = { step: s.step, unlocked: s.unlocked }; persist(); }
+      if (host) { save.story = { step: s.step, unlocked: s.unlocked, cup: [...s.cup] }; persist(); }
       if (was && was.step !== s.step && s.step === STEP.free) recordBest(GAME_ID, 'Chapters finished', 4);
       drawQuest();
     }
@@ -320,7 +330,7 @@ const game: GameModule = {
     async function startHosting(fresh = false) {
       leaveSession();
       if (fresh) { save.story = { step: 0, unlocked: save.unlocked }; persist(); }
-      host = new Host({ step: save.story.step, unlocked: save.story.unlocked | save.unlocked });
+      host = new Host({ step: save.story.step, unlocked: save.story.unlocked | save.unlocked, cup: save.story.cup });
       host.botFill = botFill;
       host.onProgress = (p) => { save.story = p; save.unlocked |= p.unlocked; persist(); };
       const h = hiMsg();
@@ -548,11 +558,26 @@ const game: GameModule = {
         if (zs.stage === 2) goal += ` (${Math.round(zs.calm * 100)}%)`;
         return { chapter: zs.replay ? '🌿 Field trip (again!)' : s.chapter, goal, hint: s.hint };
       }
+      if (zs.zone === Z.grounds && zs.lesson >= 0) {
+        const L = LESSONS[zs.lesson], z = zs;
+        const goal = [
+          `Smash the training golems (wave ${Math.max(1, z.wave)} of 3)`,
+          `Be first through the glowing ring (${z.left} to go)`,
+          `Catch the runaway critters (${z.left} left)`,
+          `Guard the Golden Egg (wave ${Math.max(1, z.wave)} of 3)`,
+          `Bonk students from other houses (first house to ${z.goal})`,
+          `Grab Professor Pim's gears (${z.left} left)`,
+          'Keep the beat!',
+          `Pop the targets (${z.left} to go)`,
+        ][zs.lesson];
+        return { chapter: `${L.icon} Lesson: ${L.name}`, goal, hint: L.how };
+      }
       if (zs.zone === Z.tourney) return { chapter: zs.replay ? '🏆 The Grand Tourney' : STEPS[STEP.race].chapter, goal: STEPS[STEP.race].goal, hint: 'Jump over the spinning hammers! Blinking floors vanish!' };
       if (zs.zone === Z.siege) {
         const s = zs.wave >= 4 ? STEPS[STEP.vesper] : STEPS[STEP.siege];
         return { chapter: zs.replay ? '🔥 Battle practice' : s.chapter, goal: zs.wave >= 4 ? s.goal : `${s.goal} (wave ${Math.max(1, zs.wave)} of 3)`, hint: 'Shadows go for the Heartstone. Stop them first!' };
       }
+      if (zs.zone === Z.academy && zs.step > STEP.class) return { ...st, hint: st.id === 'free' ? `${st.hint ?? ''} Lesson games are open at every tower door (E)!`.trim() : '🎯 Any time: press E at a tower circle to play its lesson game for the House Cup!' };
       return st;
     }
     function drawQuest() {
@@ -566,7 +591,8 @@ const game: GameModule = {
       for (let i = 0; i < others.length; i += PS) downs.set(others[i], others[i + 8]);
       const html = [...roster].map(([id, r]) => {
         const c = classOf(r.cls);
-        return `<div class="${downs.get(id) ? 'down' : ''}"><span style="color:${c.color}">${c.icon}</span> ${esc(r.name)}${id === myId ? ' (you)' : r.bot ? ' 🤖' : ''}<em>Lv ${r.lvl}</em></div>`;
+        const h = HOUSES[r.house] ?? HOUSES[0];
+        return `<div class="${downs.get(id) ? 'down' : ''}"><span class="mm-house" title="House ${h.name}" style="background:${h.color}">${h.icon}</span><span style="color:${c.color}">${c.icon}</span> ${esc(r.name)}${id === myId ? ' (you)' : r.bot ? ' 🤖' : ''}<em>Lv ${r.lvl}</em></div>`;
       }).join('') + (code ? `<div class="mm-code-tag">${host ? 'Room' : 'Code'} ${esc(code)}</div>` : host ? '<div class="mm-code-tag">Offline</div>' : '');
       if (partyEl.innerHTML !== html) partyEl.innerHTML = html;
     }
@@ -589,7 +615,29 @@ const game: GameModule = {
       if (skillsEl.innerHTML !== html) skillsEl.innerHTML = html;
     }
 
+    function drawCup() {
+      if (!zs) { cupEl.hidden = true; return; }
+      cupEl.hidden = false;
+      const inPlay = new Set([...roster.values()].map((r) => r.house));
+      const me = roster.get(myId);
+      const lesson = zs.zone === Z.grounds && zs.lesson >= 0;
+      const vals = lesson ? zs.lp : zs.cup;
+      const top = Math.max(1, ...vals);
+      const rows = HOUSES.map((h, i) => ({ h, i, v: vals[i] })).filter((r) => lesson ? inPlay.has(r.i) : true).sort((a, b) => b.v - a.v);
+      const html = `<b class="mm-cuphead">${lesson ? `${LESSONS[zs.lesson].icon} This lesson` : `🏆 House Cup <small>first to ${CUP_GOAL}</small>`}</b>` + rows.map((r) =>
+        `<div class="mm-cuprow${me && me.house === r.i ? ' mine' : ''}"><span>${r.h.icon} ${esc(r.h.name)}</span><i style="width:${(r.v / (lesson ? top : CUP_GOAL)) * 100}%;background:${r.h.color}"></i><em>${r.v}</em></div>`).join('');
+      if (cupEl.innerHTML !== html) cupEl.innerHTML = html;
+    }
+
     function drawRace() {
+      drawCup();
+      if (zs && zs.zone === Z.grounds && zs.lesson >= 0) {
+        const left = zs.raceAt - hostTime();
+        raceEl.hidden = left <= 0;
+        const html = left > 0 ? `<b class="mm-count">${Math.ceil(left)}</b>` : '';
+        if (raceEl.innerHTML !== html) raceEl.innerHTML = html;
+        return;
+      }
       if (!zs || zs.zone !== Z.tourney) { raceEl.hidden = true; return; }
       raceEl.hidden = false;
       const t = hostTime();
@@ -601,7 +649,8 @@ const game: GameModule = {
     }
 
     function drawBoss() {
-      if (!zs || zs.boss < 0) { bossEl.hidden = !zs || zs.zone !== Z.siege; if (zs?.zone === Z.siege) drawHeart(); return; }
+      const egg = zs && zs.zone === Z.grounds && zs.lesson === 3;
+      if (!zs || zs.boss < 0) { bossEl.hidden = !zs || (zs.zone !== Z.siege && !egg); if (zs?.zone === Z.siege || egg) drawHeart(); return; }
       for (let i = 0; i < es.length; i += ES) {
         if (es[i] !== zs.boss) continue;
         const def = ENEMIES[es[i + 1]];
@@ -618,7 +667,7 @@ const game: GameModule = {
       if (!zs) return;
       bossEl.hidden = false;
       bossEl.classList.add('heart');
-      bossEl.querySelector('b')!.textContent = `💎 The Heartstone`;
+      bossEl.querySelector('b')!.textContent = zs.zone === Z.grounds ? '🥚 The Golden Egg' : '💎 The Heartstone';
       bossEl.querySelector<HTMLElement>('i')!.style.width = `${(zs.heart / Math.max(1, zs.heartMax)) * 100}%`;
     }
 
@@ -639,6 +688,7 @@ const game: GameModule = {
 
     function showClasses() {
       if (!zs) return;
+      if (zs.lesson >= 0) { toast(`Everyone is a ${CLASSES[zs.lesson].name} in this lesson!`); return; }
       const t = now();
       pop(`<h2>🎓 Switch class <button class="mm-x" data-a="close">✕</button></h2>
         <p class="mm-small">Every tower teaches a different kind of hero. Switch any time${clsCd > t ? ` (ready in ${Math.ceil(clsCd - t)}s)` : ''}!</p>
@@ -646,6 +696,108 @@ const game: GameModule = {
           <span class="mm-ci">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.tower)} · ${esc(c.teacher)}</small>
           <em>❤️ ${c.hp} · 👟 ${c.speed}</em><span class="mm-cs">${c.special.icon} <b>${esc(c.special.name)}</b>: ${esc(c.special.about)}</span><span class="mm-ca">${esc(c.about)}</span></button>`).join('')}</div>`, 'mm-wide');
     }
+
+    function showTower(i: number) {
+      const c = CLASSES[i], L = LESSONS[i];
+      const ready = !!zs && zs.step > STEP.class;
+      pop(`<h2>${c.icon} ${esc(c.tower)} <button class="mm-x" data-a="close">✕</button></h2>
+        <p class="mm-small">${esc(c.teacher)}'s tower.</p>
+        <button class="mm-go mm-lessonbtn" data-lesson="${i}" ${ready ? '' : 'disabled'} style="--c:${c.color}">${L.icon} Play the lesson: ${esc(L.name)}<small>${esc(L.about)} Everyone comes along and plays as a ${esc(c.name)}. Points go to your house!</small></button>
+        ${i === myCls ? `<p class="mm-small">You're already a ${esc(c.name)}.</p>` : `<button class="mm-ghost" data-cls="${i}">🎓 Become a ${esc(c.name)}<small>${c.special.icon} ${esc(c.special.name)}: ${esc(c.special.about)}</small></button>`}
+        ${ready ? '' : '<p class="mm-small">Lessons open once you\'ve picked your first class.</p>'}`);
+    }
+
+    function showLessonEnd(m: Extract<ToFriend, { t: 'lessonEnd' }>) {
+      const L = LESSONS[m.lesson];
+      const inPlay = new Set([...roster.values()].map((r) => r.house));
+      const me = roster.get(myId);
+      const rows = HOUSES.map((h, i) => ({ h, i, v: m.lp[i] })).filter((r) => inPlay.has(r.i) || r.v > 0).sort((a, b) => b.v - a.v);
+      const won = !!me && m.win.includes(me.house);
+      recordStat(GAME_ID, 'Lessons played');
+      if (won) recordStat(GAME_ID, 'Lessons won');
+      sound(won ? 'win' : 'level');
+      pop(`<h2>${L.icon} ${esc(L.name)}: class dismissed!</h2>
+        <div class="mm-results">${rows.map((r, k) => `<div class="${m.win.includes(r.i) ? 'win' : ''}" style="--c:${r.h.color}"><b>${['🥇', '🥈', '🥉', '4th'][k]}</b> ${r.h.icon} House ${esc(r.h.name)} <em>${r.v}${m.win.includes(r.i) ? ` +${WIN_BONUS}` : ''}</em></div>`).join('')}</div>
+        ${m.best ? `<p>⭐ Star student: <b>${esc(m.best)}</b></p>` : ''}
+        <p class="mm-small">Back to the academy in a moment…</p>`);
+      if (m.cupWon >= 0) {
+        const h = HOUSES[m.cupWon];
+        setTimeout(() => { banner(`🏆 House ${h.name} wins the House Cup!`, 'A new term starts. Every house back to 0!'); sound('win'); }, 1200);
+        if (me && me.house === m.cupWon) recordStat(GAME_ID, 'House Cups won');
+      }
+    }
+
+    // ---------- Beat Keeper (the Bard tower's lesson) ----------
+    const LANE_COLORS = ['#ff6a8a', '#ffd23a', '#4ad06a', '#3aa8ff'];
+    function makeSong(seed: number) {
+      let s = seed >>> 0 || 1;
+      const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+      const notes: { t: number; lane: number; el: HTMLElement | null; done: boolean }[] = [];
+      let lane = 0;
+      for (let t = 2; t < BEAT_LEN - 1; t += 0.5) {
+        const busy = t > BEAT_LEN * 0.45 ? 0.9 : 0.75;
+        if (rnd() > busy) continue;
+        lane = (lane + 1 + Math.floor(rnd() * 3)) % 4;
+        notes.push({ t, lane, el: null, done: false });
+        if (t > 10 && rnd() < 0.22) notes.push({ t: t + 0.25, lane: (lane + 2) % 4, el: null, done: false });
+      }
+      return notes;
+    }
+    function startBeat() {
+      if (!zs) return;
+      beat = { notes: makeSong(zs.seed), score: 0, streak: 0, sent: false, started: false, lastJudge: '' };
+      const lanes = beatEl.querySelector<HTMLElement>('.mm-lanes')!;
+      lanes.innerHTML = ['D', 'F', 'J', 'K'].map((k, i) => `<div class="mm-lane" data-lane="${i}" style="--c:${LANE_COLORS[i]}"><span>${touchMode ? '' : k}</span></div>`).join('');
+      beatEl.hidden = false;
+      document.exitPointerLock?.();
+    }
+    function hitLane(lane: number) {
+      if (!beat || beat.sent || !zs) return;
+      const st = hostTime() - zs.raceAt;
+      let best: (typeof beat.notes)[number] | null = null, bd = 0.16;
+      for (const n of beat.notes) { if (n.done || n.lane !== lane) continue; const d = Math.abs(n.t - st); if (d < bd) { bd = d; best = n; } }
+      const laneEl = beatEl.querySelector<HTMLElement>(`.mm-lane[data-lane="${lane}"]`);
+      laneEl?.classList.remove('hit'); void laneEl?.offsetWidth; laneEl?.classList.add('hit');
+      if (!best) { beat.streak = 0; beat.lastJudge = 'Oops!'; sound('wrong'); return; }
+      best.done = true;
+      best.el?.remove();
+      const perfect = bd < 0.06;
+      beat.streak++;
+      beat.score += (perfect ? 3 : 1) + (beat.streak >= 10 ? 1 : 0);
+      beat.lastJudge = perfect ? 'Perfect!' : 'Good!';
+      sound('note');
+    }
+    function tickBeat() {
+      if (!zs) return;
+      const st = hostTime() - zs.raceAt;
+      if (!beat) { if (st > -0.5 && st < BEAT_LEN) startBeat(); else return; }
+      if (!beat || beat.sent) return;
+      if (!beat.started && st >= 0) { beat.started = true; music(5); }
+      const lanes = beatEl.querySelectorAll<HTMLElement>('.mm-lane');
+      const lineAt = 0.84, fall = 1.7;
+      for (const n of beat.notes) {
+        if (n.done) continue;
+        const k = 1 - (n.t - st) / fall;
+        if (st - n.t > 0.16) { n.done = true; n.el?.remove(); beat.streak = 0; beat.lastJudge = 'Miss'; continue; }
+        if (k < -0.05) continue;
+        if (!n.el) { n.el = document.createElement('i'); n.el.className = 'mm-note'; lanes[n.lane]?.appendChild(n.el); }
+        n.el.style.top = `${k * lineAt * 100}%`;
+      }
+      const html = `<b>${beat.score}</b><small>${beat.lastJudge}${beat.streak >= 5 ? ` · ${beat.streak} in a row!` : ''}</small>`;
+      const sc = beatEl.querySelector<HTMLElement>('.mm-beatscore')!;
+      if (sc.innerHTML !== html) sc.innerHTML = html;
+      if (st > BEAT_LEN + 0.3) {
+        beat.sent = true;
+        send({ t: 'beat', score: beat.score });
+        music(4);
+        beatEl.hidden = true;
+        banner(`🎵 ${beat.score} points!`, 'Waiting for everyone else to finish the song…');
+      }
+    }
+    beatEl.addEventListener('pointerdown', (e) => {
+      const lane = (e.target as HTMLElement).closest<HTMLElement>('.mm-lane');
+      if (lane) { e.preventDefault(); hitLane(Number(lane.dataset.lane)); }
+    });
 
     function showBeasts() {
       pop(`<h2>🐾 Ms. Wren's beasts <button class="mm-x" data-a="close">✕</button></h2>
@@ -665,7 +817,7 @@ const game: GameModule = {
 
     let quiz: { qs: number[]; at: number; right: number } | null = null;
     function showLibrary() {
-      const wait = save.quizAt + 90_000 - Date.now();
+      const wait = save.quizAt + 4_000 - Date.now();
       if (wait > 0 && !quiz) { pop(`<h2>📚 The library <button class="mm-x" data-a="close">✕</button></h2><p>Librarian Quill: "You've studied enough for now! Come back in ${Math.ceil(wait / 1000)} seconds."</p><button class="mm-go" data-a="close">OK</button>`); return; }
       if (!quiz) {
         const order = QUIZ.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 3);
@@ -750,10 +902,11 @@ const game: GameModule = {
         if (t.closest('[data-a="skip"]')) { talkQueue = []; endTalk(); } else advanceTalk();
         return;
       }
-      const b = t.closest<HTMLElement>('[data-a],[data-cls],[data-beast],[data-robe],[data-ans],[data-board]');
+      const b = t.closest<HTMLElement>('[data-a],[data-cls],[data-lesson],[data-beast],[data-robe],[data-ans],[data-board]');
       if (!b) return;
       sound('click');
       if (b.dataset.cls !== undefined) { switchClass(Number(b.dataset.cls)); return; }
+      if (b.dataset.lesson !== undefined) { send({ t: 'use', id: `lesson:${b.dataset.lesson}` }); closePop(); return; }
       if (b.dataset.beast !== undefined) { const i = Number(b.dataset.beast); save.beast = i; persist(); send({ t: 'beast', b: i }); toast(`${BEASTS[i].icon} ${BEASTS[i].name} is your beast now!`); closePop(); return; }
       if (b.dataset.robe !== undefined) { save.robe = Number(b.dataset.robe); persist(); send({ t: 'robe', r: save.robe }); showWardrobe(); return; }
       if (b.dataset.board !== undefined) { send({ t: 'board', act: b.dataset.board as 'ruins' }); closePop(); return; }
@@ -824,6 +977,7 @@ const game: GameModule = {
       }
       if (k === 'escape') { if (popOpen()) closePop(); else showMenu(); return; }
       if (popOpen()) return;
+      if (beat && !beat.sent && ['d', 'f', 'j', 'k'].includes(k)) { if (!e.repeat) hitLane(['d', 'f', 'j', 'k'].indexOf(k)); return; }
       keys.add(k);
       if (k === 'e') use();
       else if (k === 'q') special();
@@ -905,21 +1059,21 @@ const game: GameModule = {
         if (d < u.r && d < bd && Math.abs(u.y - body.y) < 3.5) {
           if (u.id.startsWith('rune:') && zs && (zs.stage !== 1 || zs.runes & (1 << Number(u.id.slice(5))))) continue;
           if (u.id === 'griffin' && zs && zs.stage !== 2) continue;
-          if (u.id.startsWith('class:') && Number(u.id.slice(6)) === myCls) continue;
           bd = d; best = u;
         }
       }
       return best;
     }
     function useLabel(u: { id: string; label: string }) {
-      if (u.id.startsWith('class:')) { const c = CLASSES[Number(u.id.slice(6))]; return `Become a ${c.icon} ${c.name} (${c.tower})`; }
+      if (u.id.startsWith('class:')) { const i = Number(u.id.slice(6)), c = CLASSES[i]; return `${c.icon} ${c.tower}: ${i === myCls ? '' : `become a ${c.name}, or `}play ${LESSONS[i].icon} ${LESSONS[i].name}`; }
       if (u.id === 'airship' && zs?.zone === Z.academy) return zs.step >= STEP.free ? 'Fly to the Jade Ruins' : u.label;
       return u.label;
     }
     function use() {
       if (myDown || myId < 0 || talking()) return;
       const u = nearUse();
-      if (u) send({ t: 'use', id: u.id });
+      if (u && u.id.startsWith('class:')) showTower(Number(u.id.slice(6)));
+      else if (u) send({ t: 'use', id: u.id });
       else {
         // pet your beast if it's close
         const p = view.petPos(myId);
@@ -969,7 +1123,8 @@ const game: GameModule = {
       if (!hud.hidden && myId >= 0 && w && zs) {
         w.t = view.clock;
         const blocked = popOpen() || talking();
-        const frozen = !!myDown || (zs.zone === Z.tourney && hostTime() < zs.raceAt);
+        const frozen = !!myDown || (zs.zone === Z.tourney && hostTime() < zs.raceAt) || (zs.lesson === 6 && !!beat && !beat.sent);
+        if (zs.zone === Z.grounds && zs.lesson === 6) tickBeat();
         let fwd = 0, side = 0, jump = false;
         if (!blocked && !frozen) {
           if (keys.has('w') || keys.has('arrowup')) fwd += 1;
@@ -988,7 +1143,7 @@ const game: GameModule = {
         const speed = c.speed * (sprint ? 1.3 : 1) * (myFlags & 2 ? 1.35 : 1);
         if (!myDown) {
           const r = step(w, body, mx, mz, jump, speed, dt);
-          if (r === 'pad') { sound('boing'); kbz += 5; }
+          if (r === 'pad') { sound('boing'); if (zs.zone === Z.tourney) kbz += 5; }
           if (jump && wasGround && !body.ground) sound('jump');
           wasGround = body.ground;
           if (dashT > 0) {
