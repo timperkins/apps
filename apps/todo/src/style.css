@@ -880,7 +880,16 @@ body.corkboard {
 .tab.add {
   --tab: #d8cfc0;
   padding: 0 14px;
-  font-size: 28px;
+  font-size: 30px;
+  /* Just a grey +, with no tab behind it. */
+  background: none;
+  box-shadow: none;
+  filter: none;
+  color: #9b958d;
+}
+
+.tab.add.on {
+  color: #d8cfc0;
 }
 
 .tab input {
