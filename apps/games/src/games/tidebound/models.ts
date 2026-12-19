@@ -341,9 +341,9 @@ function squash(bone: THREE.Object3D, k: THREE.Vector3, keep?: (o: THREE.Object3
   }
 }
 /** How far the inner body is lowered: the legs are about half as long, so the feet stay on the ground. */
-export const SAILOR_DROP = 0.4;
+export const SAILOR_DROP = (0.94 - (0.02 + 0.92 * 0.5)) * 0.9;
 /** Height of a round sailor's chest and the top of their head (for swimming, tags and the camera). */
-export const SAILOR_CHEST = 0.67, SAILOR_TOP = 1.35;
+export const SAILOR_CHEST = 0.63, SAILOR_TOP = 1.3;
 
 /**
  * Tim: "your character should look ... less tall, they should just look pretty even and round small like isometric".
@@ -354,8 +354,9 @@ function roundUp(rig: Rig) {
   const body = rig.root.children[0];
   body.scale.multiplyScalar(0.9);
   body.position.y = -SAILOR_DROP;
-  const legK = new THREE.Vector3(1.35, 0.5, 1.35), trunk = new THREE.Vector3(1.3, 0.75, 1.25), armK = new THREE.Vector3(1.3, 0.6, 1.3);
-  squash(rig.hips, legK); // the skirt, if any
+  // the same numbers as the other new games' CHIBI (zombie-invasion/models.ts), so everyone looks alike
+  const legK = new THREE.Vector3(1.4, 0.5, 1.4), trunk = new THREE.Vector3(1.35, 0.66, 1.6), armK = new THREE.Vector3(1.35, 0.62, 1.35);
+  squash(rig.hips, new THREE.Vector3(1.3, 0.5, 1.3)); // the skirt, if any
   for (const s of [0, 1]) {
     squash(rig.leg[s], legK);
     squash(rig.knee[s], legK, (o) => (o instanceof THREE.Mesh ? new THREE.Vector3(1.3, 1, 1.2) : null)); // the shoe keeps its height
@@ -364,7 +365,7 @@ function roundUp(rig: Rig) {
     squash(rig.hand[s], new THREE.Vector3(1.35, 1.35, 1.35));
   }
   squash(rig.torso, trunk);
-  rig.head.scale.multiplyScalar(1.5);
+  rig.head.scale.multiplyScalar(1.6);
 }
 
 export function buildSailor(c: Character, opts: { beard?: string; cutlass?: boolean } = {}): Rig & { cutlass?: THREE.Object3D } {
