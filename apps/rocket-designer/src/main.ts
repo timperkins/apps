@@ -1,6 +1,7 @@
 import './style.css';
 import { sfx, unlockAudio } from './audio';
 import { closeCamera, fallbackFaces, makeVariants, openCamera, snap } from './face';
+import { startDragons } from './dragons';
 import { CHEST_COINS, startFlight } from './flight';
 import { gameFinished, gameStarted } from './lab';
 import {
@@ -36,6 +37,13 @@ interface Save {
   base: string;
   /** Planets whose treasure chest you opened (you can build there). */
   unlocked: string[];
+  /** The black hole has appeared (you landed on every planet in one flight). */
+  blackHole: boolean;
+  /** Upgrade levels, 0 to MAX_LEVEL. */
+  speed: number;
+  strength: number;
+  /** Times you beat the Dragon King. */
+  wins: number;
 }
 
 interface Theme {
@@ -72,6 +80,11 @@ function applyTheme(): void {
 const ENGINE_PRICE = 5;
 const BATTERY_PRICE = 2;
 const PRIZE = 10;
+/** Beating the Dragon King. */
+const BIG_PRIZE = 50;
+const MAX_LEVEL = 3;
+/** Cost of the next upgrade level. */
+const UPGRADE_PRICES = [8, 15, 25];
 const PRINT_SECONDS = 10;
 const KEY = 'rocket-designer.v1';
 
@@ -94,6 +107,10 @@ function load(): Save {
     design: freshDesign(),
     base: 'Earth',
     unlocked: ['Earth'],
+    blackHole: false,
+    speed: 0,
+    strength: 0,
+    wins: 0,
   };
   try {
     const raw = localStorage.getItem(KEY);
@@ -523,6 +540,14 @@ function showShop(): void {
          <div class="item"><svg viewBox="-14 -20 28 40">${batteryShape()}</svg><b>Battery</b><span>${BATTERY_PRICE} ${COIN}</span>
            <button class="buy" data-buy="battery">Buy</button></div>
        </div>
+       <h3>Upgrades</h3>
+       <div class="items upgrades">
+         <div class="item"><span class="big">⚡</span><b>Faster rocket</b><span class="lvl" data-lvl="speed"></span>
+           <button class="buy" data-up="speed"></button></div>
+         <div class="item"><span class="big">💪</span><b>Stronger pilot</b><span class="lvl" data-lvl="strength"></span>
+           <button class="buy" data-up="strength"></button></div>
+       </div>
+       <p class="hint">Stronger pilots get more hearts and hit dragons harder.</p>
        <button class="grass-coins" id="grass" hidden>🍀 Look in the grass for coins</button>
        <button class="go" id="leave">Go to the launch pad ▶</button>
        <button class="back" id="back">✕ Back to the field</button></div>`,
@@ -530,9 +555,21 @@ function showShop(): void {
   );
   const refresh = () => {
     hud();
-    $$<HTMLButtonElement>('.buy').forEach((b) => {
+    $$<HTMLButtonElement>('[data-buy]').forEach((b) => {
       const price = b.dataset.buy === 'engine' ? ENGINE_PRICE : BATTERY_PRICE;
       b.disabled = save.coins < price;
+    });
+    $$<HTMLButtonElement>('[data-up]').forEach((b) => {
+      const key = b.dataset.up as 'speed' | 'strength';
+      const lvl = save[key];
+      $(`[data-lvl="${key}"]`).textContent = `${'★'.repeat(lvl)}${'☆'.repeat(MAX_LEVEL - lvl)}`;
+      if (lvl >= MAX_LEVEL) {
+        b.textContent = 'Max!';
+        b.disabled = true;
+      } else {
+        b.innerHTML = `${UPGRADE_PRICES[lvl]} ${COIN}`;
+        b.disabled = save.coins < UPGRADE_PRICES[lvl];
+      }
     });
     const ok = hasParts();
     $<HTMLButtonElement>('#leave').disabled = !ok;
@@ -542,7 +579,20 @@ function showShop(): void {
     $('#grass').hidden = ok || save.coins >= cost;
   };
   refresh();
-  $$<HTMLButtonElement>('.buy').forEach((b) =>
+  $$<HTMLButtonElement>('[data-up]').forEach((b) =>
+    onTap(b, () => {
+      const key = b.dataset.up as 'speed' | 'strength';
+      const lvl = save[key];
+      if (lvl >= MAX_LEVEL || save.coins < UPGRADE_PRICES[lvl]) return;
+      save.coins -= UPGRADE_PRICES[lvl];
+      save[key]++;
+      sfx.ready();
+      toast(key === 'speed' ? 'Your rocket is faster! ⚡' : 'Your pilot is stronger! 💪');
+      persist();
+      refresh();
+    }),
+  );
+  $$<HTMLButtonElement>('[data-buy]').forEach((b) =>
     onTap(b, () => {
       const engine = b.dataset.buy === 'engine';
       const price = engine ? ENGINE_PRICE : BATTERY_PRICE;
@@ -715,6 +765,42 @@ function showFlight(): void {
       showField();
     },
     onExit: showField,
+    blackHole: save.blackHole,
+    speed: save.speed,
+    onAllPlanets: () => {
+      save.blackHole = true;
+      persist();
+    },
+    onBlackHole: showDragons,
+  });
+}
+
+function showDragons(): void {
+  show('', 'flight dragons');
+  cleanup = startDragons(app, save.design, {
+    strength: save.strength,
+    onExit: showField,
+    onWin: () => {
+      save.coins += BIG_PRIZE;
+      save.wins++;
+      persist();
+      show('', 'flight dragons');
+      sfx.ready();
+      sfx.coin();
+      fireworks(8000);
+      gameFinished('win', BIG_PRIZE);
+      const panel = document.createElement('div');
+      panel.className = 'win';
+      panel.innerHTML = `<div class="win-card"><h2>YOU BEAT THE GAME! 🏆</h2>
+        <p>You beat every dragon and the Dragon King! 🐉👑</p>
+        <p class="prize">+${BIG_PRIZE} ${COIN}</p>
+        <button class="go" id="home">Fly home 🚀</button></div>`;
+      app.append(panel);
+      onTap(panel.querySelector<HTMLElement>('#home')!, () => {
+        sfx.tap();
+        showField();
+      });
+    },
   });
 }
 

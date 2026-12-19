@@ -12,6 +12,8 @@ You start on a green field with 10 R (coins). Then, over and over:
    - Every planet (and the Moon and the Sun) has a treasure chest: press E (or the button) to open it for 3 R and a building area there. Press **Build rockets here** and your field moves to that planet: design, print, shop and launch from there.
    - Near the Sun you pick **Dramatic** (crash all the way to Neptune, the farthest planet) or **Land safely**.
    - Press W (or the W button) and confirm "Do you really want to fly back?" to go back to the planet you built on and design another rocket.
+6. **Black hole**: land on every planet in one flight and a black hole appears (and stays, on later flights). Fly into it and it sucks you to a grassy land full of dragons. Your pilot hops out and blasts the nearest dragon by itself while you run around (drag or arrow keys). Green dragons chase, blue ice dragons zoom, red fire dragons spit fireballs. Beat all seven and the Dragon King comes; beat him and you beat the game (+50 R).
+7. **Upgrades** (in the shop, 3 levels each, 8/15/25 R): ⚡ Faster rocket (30% faster per level) and 💪 Stronger pilot (+1 heart and harder blasts per level in the dragon land).
 
 Coins and parts are saved in the browser's localStorage. No server or database. Parts are used up at lift-off.
 

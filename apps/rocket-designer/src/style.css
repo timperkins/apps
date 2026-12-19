@@ -1105,3 +1105,50 @@ kbd {
   font: inherit;
   font-size: 18px;
 }
+
+/* ---------------------------------------------------------------- upgrades and dragon land */
+
+.shop h3 {
+  margin: 14px 0 6px;
+  font-size: 22px;
+  font-weight: normal;
+}
+.item .big {
+  font-size: 44px;
+  line-height: 1.2;
+}
+.item .lvl {
+  color: #b8860b;
+  letter-spacing: 2px;
+}
+.shop .hint {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: #5a616b;
+}
+.hearts {
+  display: flex;
+  gap: 2px;
+  font-size: 22px;
+}
+.hearts i {
+  font-style: normal;
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+.hearts i.on {
+  filter: none;
+  opacity: 1;
+}
+.dragons-left {
+  flex: 1;
+  padding: 10px 14px;
+  color: #fff;
+  font-size: 20px;
+  text-align: center;
+  background: rgba(29, 34, 40, 0.75);
+  border-radius: 14px;
+}
+.dragons-left:empty {
+  visibility: hidden;
+}
