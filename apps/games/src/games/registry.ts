@@ -262,7 +262,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'emberwake',
     title: 'Emberwake',
-    tagline: 'The sun is a dragon, and she is dying. Up to 8 Lightbearers carry the Last Lantern across a huge open world: climb anything, glide off cliffs, farm glowpumpkins and cook, hold the Last Wall against the Umbral Legion at night, race the Lantern Relay, light three shrines and free the Umbral King.',
+    tagline: 'The sun is a dragon, and as she fades the color drains out of the world. Up to 8 Lightbearers paint it back: your lantern colors every step, Ember Lamps flood whole hills with color, smash Gloom Hearts, climb, glide, light three shrines and free the Umbral King. No timers.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ew-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a6a"/><stop offset=".55" stop-color="#c8604a"/><stop offset="1" stop-color="#ffb060"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ew-sky)"/>
