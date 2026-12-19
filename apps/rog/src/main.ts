@@ -1,4 +1,5 @@
 import './style.css';
+import { runGate } from './gate';
 
 // The ROG game picker. Each game is its own app in this repo (apps/<id>/),
 // deployed to <id>.trom.dev; this page only links to them.
@@ -73,3 +74,7 @@ for (const g of GAMES) {
   li.append(a);
   list.append(li);
 }
+
+runGate(() => {
+  document.querySelector<HTMLElement>('#hub')!.hidden = false;
+});
