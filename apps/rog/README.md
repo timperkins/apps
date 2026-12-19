@@ -8,3 +8,5 @@ The ROG game picker at `rog.trom.dev`. It links to four games, each its own app 
 - Rocket Designer: `apps/rocket-designer/`, `rocket-designer.trom.dev`
 
 To add a game, add an entry to `GAMES` in `src/main.ts`.
+
+A passcode screen (`src/gate.ts`, code `123`) comes first. Three wrong tries lock it for 5 minutes; the lock clears by itself. The right code lasts until the tab is closed.
