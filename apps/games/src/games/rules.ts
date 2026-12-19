@@ -65,6 +65,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold for the Gun and Flamethrower', '1-5 or the mouse wheel pick a weapon, Q next weapon', 'E open a chest, or swap for a weapon when your hands are full', 'G drop your weapon', 'Right-click (or Z) zoom, the Sniper zooms a lot', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, ✋ open / swap, 🔁 next weapon'],
   },
+  'eight-crowns': {
+    goal: 'You are one of the **eight heirs** of Aldermere. Bring home the 8 **crown shards**, rebuild the town, keep the **Crown Altar** safe, and face the **Hollow King**.',
+    rules: [
+      'The story goes in **chapters**. The goal is always at the top of the screen, and **Old Maren** by the altar (E) tells you what to do next.',
+      '✨ **Crown shards**: follow the **beams of light**. Beat the Thornlings guarding each one, then walk into it. Every shard makes **every hero stronger**.',
+      '🏗️ **Peace seasons**: gather 🪵 wood, 🪨 stone and 🪙 gold outside the walls (E, or hit trees and rocks), then build on the glowing **plots**: cottages, a bakery, windmill, market, barracks (soldiers), watchtowers, a forge, and the **Griffin Roost** so you can **fly** (G).',
+      '⚔️ **War seasons**: the Hollow King\'s army marches down from the north. Keep the **Crown Altar** in the middle of town safe for every wave. If it breaks, you try again.',
+      '🎉 **Feast nights**: party games! **Crown Catch** (grab the falling gems) and **King of the Fountain** (stay in the ring, bump everyone else out).',
+      '📜 **Council**: the heirs **vote**, and the choice changes the kingdom.',
+      'Each heir has their own attack and **special** (Q): Aric\'s Lion Charge, Lyra\'s Frost Nova, Finn\'s Arrow Rain, Pip\'s Healing Light, Tobin\'s Shadow Step, Seren\'s Battle Hymn, Bram\'s Ballista and Mira\'s Wolf Pack. Defeating enemies gives **XP** and levels.',
+      'Up to **8 players**, one for each heir. Friends join with 📱 **Invite** (QR code or room code) or by opening the game. The kingdom is **saved** on the host\'s device.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold to keep going', 'Q (or right-click) special', 'E gather, build, talk, pick up', 'G fly on a griffin (Space up, Shift down)', 'Tab the story so far, Esc menu', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✋ use'],
+  },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
     rules: [
