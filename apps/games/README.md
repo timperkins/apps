@@ -115,6 +115,18 @@ From Tim's message ("6 mash-up game ideas, 8-player, ... adventure, peace, war a
 - Controls: click to look around, WASD, Space jump, Shift run, click or F attack, Q or right-click special, E gather, build (on your plots) or talk, G griffin, Tab story log, 1/2 vote, Enter next line. Phones: stick on the left, drag on the right to look, and buttons.
 - Profiles get "Shards found", "Buildings built", "Wars won", "Feasts won", "Enemies defeated", "Highest level" and which ending you reached.
 
+## Tidebound
+
+One of the six mash-up ideas Tim approved ("Start building all of them. Make them really good"). Code in `src/games/tidebound/`: the sea, islands, temple and ship deck layout in `world.ts`, story, quests, fish, upgrades and enemy numbers in `data.ts`, the host-authoritative rules (ship sailing, cannons, leaks, ghost ships, crabs, eels, the barrel race, the Drowned Lantern boss) in `sim.ts` (no DOM, so `Host` runs headless: `npm run tidebound-check` plays the whole voyage with bots), 3D models in `models.ts`, drawing (toon water and sky shaders, day and night, storm and fog) in `render.ts`, sounds and the shanty in `audio.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'tidebound'`, PeerJS prefix `trom-tidebound-`), screens and controls in `index.ts`. Story pictures are `public/tidebound/t1-t4.jpg` (the concept art).
+
+- **Story**: the Great Lighthouse sank in a storm and became the **Drowned Lantern**, a ghost leviathan pulling islands under. The crew of the **Second Chance** sails with Captain Bram to gather three **Tide Pearls**. The sad part: the leviathan is **Marisol**, Bram's daughter, who kept the light burning through the storm.
+- **Adventure**: Haven Rock (Bram, Wren the Shipwright, Mayor Pip) → **Coral Reach**: dive into the sunken temple (air meter, bubble helmet), pull the levers, turn the Ring Door to the symbols on the tablets, take the **Pearl of Courage**. **Grey Shallows**: fog and ghost ships, sink them for the **Pearl of Sorrow**. **Raft Market**: win a top-3 place in the barrel race for the **Pearl of Joy**. With all three the storm lets you through to the **Drowned Lantern** boss (tentacles, ghostfire, a second phase), then the ending.
+- **Peace**: fish (F, timing minigame, rare fish), sell fish and buy upgrades (hull, sails, cannons, cutlass, air), turtle Shellby gives hints.
+- **War**: 4 cannons (port and starboard, aim with the mouse), broadside from the wheel, ghost ships roam once you have the Pearl of Sorrow. Hits make leaks: hold E to fix them. If the ship sinks you start again at the last dock and lose 15% of your coins.
+- **Party**: the Raft Market Festival barrel race around 10 gates with floating logs and NPC racers.
+- **Crew**: up to 8. Stations: the wheel (W/S sails, A/D steer), 4 cannons, the crow's nest. Saves on this device (`tidebound-v1`).
+- **Multiplayer**: auto-join or host (Tim's ⚙️ Settings rule), Shift+click to host, 📱 Invite QR (`games.trom.dev/?tide=CODE#tidebound`), party tickets (`PARTY_WIRED`).
+
 ## Zombie Invasion
 
 From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floorAt`) in `map.ts`, the rules, waves, zombies, turrets, bombs, barricades and upgrades in `sim.ts` (no DOM, so `Host` runs headless), the 3D models (people from My Character with real proportions, zombies, weapons, the map) in `models.ts`, drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zombie-invasion'`, PeerJS prefix `trom-zombie-invasion-`), sounds in `audio.ts`, screens and controls in `index.ts`.

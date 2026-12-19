@@ -4,6 +4,32 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'tidebound',
+    title: 'Tidebound',
+    tagline: 'The sea took the Great Lighthouse, and the girl who kept it burning. Crew the Second Chance with old Captain Bram and up to 8 friends: steer, fire the cannons, fix leaks, dive the Sunken Temple, race barrels at the Raft Market festival, fish, sink ghost ships and face the Drowned Lantern in the storm.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="tb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a7a"/><stop offset=".55" stop-color="#e88a62"/><stop offset="1" stop-color="#ffc878"/></linearGradient>
+      <linearGradient id="tb-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa8b8"/><stop offset="1" stop-color="#0b3a5a"/></linearGradient>
+      <radialGradient id="tb-glow"><stop offset="0" stop-color="#8affd0"/><stop offset="1" stop-color="#8affd0" stop-opacity="0"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#tb-sky)"/>
+      <circle cx="94" cy="44" r="9" fill="#fff0c0" opacity=".9"/>
+      <path d="M78 46q8-16 20-10t18 10z" fill="#1c3a3c"/>
+      <circle cx="92" cy="38" r="9" fill="url(#tb-glow)"/>
+      <rect x="90" y="30" width="4" height="10" fill="#e8e8e0"/><rect x="90" y="33" width="4" height="2" fill="#c03a30"/><rect x="89.5" y="28" width="5" height="3" fill="#8affd0"/>
+      <rect y="46" width="120" height="34" fill="url(#tb-sea)"/>
+      <path d="M0 52q10-3 20 0t20 0 20 0 20 0 20 0 20 0" stroke="#bff4ff" stroke-width="1" fill="none" opacity=".7"/>
+      <path d="M0 64q10-3 20 0t20 0 20 0 20 0 20 0 20 0" stroke="#bff4ff" stroke-width="1" fill="none" opacity=".5"/>
+      <path d="M22 56h44l-6 9H30z" fill="#6b4226" stroke="#2a1606" stroke-width="1.2"/><path d="M24 57h40" stroke="#2a6f8a" stroke-width="1.6"/>
+      <path d="M42 56V20M54 56V27" stroke="#4a2e18" stroke-width="1.6"/>
+      <path d="M32 23q10 6 20 0v22q-10 4-20 0z" fill="#efe2c4" stroke="#7a5a30" stroke-width="1"/>
+      <path d="M48 30q8 5 14 0v16q-7 3-14 0z" fill="#efe2c4" stroke="#7a5a30" stroke-width="1"/>
+      <path d="M42 28l2 5 5 1-5 1-2 5-2-5-5-1 5-1z" fill="#ffbe46"/>
+      <path d="M42 20l7 2-7 2z" fill="#2a6f8a"/>
+      <text x="60" y="14" font-size="13" font-weight="900" text-anchor="middle" fill="#ffe2a0" stroke="#0a1a22" stroke-width="2.6" paint-order="stroke" font-family="Georgia, serif" letter-spacing="1.5">TIDEBOUND</text>
+    </svg>`,
+    load: () => import('./tidebound/index'),
+  },
+  {
     id: 'endless-library',
     title: 'The Endless Library',
     tagline: 'Every book is a world you jump into! Up to 8 Inkwardens free story folk trapped in paper cocoons in a wild-west gulch with a crashed starship, a snowy castle kingdom and a jungle of waterfalls, beat giant bosses, grow flowers in Hearthpage, defend the Library in the Siege, and vote on wild twists at Story Night. And find out what the Blank really is.',

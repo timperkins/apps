@@ -1,10 +1,20 @@
 {
+ "tidebound": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Tidebound, an 8-player sailing adventure"
+   }
+  ]
+ },
  "endless-library": {
   "out": "2026-12-19",
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add The Endless Library: jump into books with up to 8 friends, free trapped story folk, beat bosses, grow Hearthpage, defend the Stacks and vote on Story Night twists"
+    "t": "Add The Endless Library",
+    "pr": 490
    }
   ]
  },
@@ -22,7 +32,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Arcadia Drift: bring a broken arcade back to life with up to 8 friends, through a block cavern, a hover-board race and a tide defence, to find out what happened to Milo"
+    "t": "Add Arcadia Drift, an 8-player arcade adventure",
+    "pr": 487
    }
   ]
  },
@@ -31,16 +42,7 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Mythmash Academy: learn 8 hero classes at a floating school, get a beast, explore the Jade Ruins, race in the Grand Tourney and stop Vesper, with up to 8 players"
-   }
-  ]
- },
- "emberwake": {
-  "out": "2026-12-19",
-  "updates": [
-   {
-    "d": "2026-12-19",
-    "t": "Add Emberwake: carry the Last Lantern across an open world with up to 8 Lightbearers, farm and cook, hold the Last Wall at night, race the Lantern Relay, light three shrines and free the Umbral King"
+    "t": "Add Mythmash Academy"
    }
   ]
  },
@@ -49,7 +51,7 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Plaque Invader: one player is a toothbrush clicking weak spots on plaque, everyone else is plaque trying to give the tooth 4 cavities"
+    "t": "Add Plaque Invader (toothbrush vs plaque)"
    }
   ]
  },
@@ -58,7 +60,18 @@
   "updates": [
    {
     "d": "2026-12-17",
-    "t": "Add P.C.: be a popcorn kernel with Shield, Throw or Heal and survive 4 stages (butter, salt, fire, microwave) without popping"
+    "t": "Add P.C., a popcorn kernel dodging game with Shield, Throw or Heal and 4 stages",
+    "pr": 481
+   }
+  ]
+ },
+ "mine": {
+  "out": "2026-12-16",
+  "updates": [
+   {
+    "d": "2026-12-16",
+    "t": "A new block mining battle with 3 portals, a shrinking map and a snack room",
+    "pr": 471
    }
   ]
  },
@@ -66,8 +79,14 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-18",
+    "t": "Miners Go: helpers blast mini TNT from a tiny TNT maker, helper TNT upgrades, better ores make better statues",
+    "pr": 479
+   },
+   {
     "d": "2026-12-16",
-    "t": "Add Miners Go: blast the mine with TNT, process 8 ores on their lines, build museum statues and reach a 1 with 100 zeros"
+    "t": "Miners Go: TNT mining, ore lines, museum statues",
+    "pr": 468
    }
   ]
  },
@@ -76,24 +95,43 @@
   "updates": [
    {
     "d": "2026-12-16",
-    "t": "Add Boing Up!, an endless jumping game where you bounce as your own character, plus Wavy and Curly hair in My Character"
+    "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
+    "pr": 467
+   }
+  ]
+ },
+ "battle": {
+  "out": "2026-12-16",
+  "updates": [
+   {
+    "d": "2026-12-17",
+    "t": "Fix the lag and stop the arrow keys turning the camera",
+    "pr": 473
+   },
+   {
+    "d": "2026-12-16",
+    "t": "20 maps, loot and chests, shared ammo, bots and online play",
+    "pr": 469
    }
   ]
  },
  "war": {
-  "out": "2026-12-16",
+  "out": "2026-12-15",
   "updates": [
    {
-    "d": "2026-12-16",
-    "t": "Every soldier type has its own look: bearded dwarves, shield warriors, hooded archers, wizard mages, knights on horses, masked assassins, club giants and flying dragons"
+    "d": "2026-12-15",
+    "t": "Give every soldier type its own look",
+    "pr": 459
    },
    {
-    "d": "2026-12-16",
-    "t": "Armies of up to 1,000,000 soldiers, big armies form squads, barracks train soldiers faster"
+    "d": "2026-12-15",
+    "t": "Armies of up to 1,000,000 soldiers (squads past the on-screen limit)",
+    "pr": 457
    },
    {
-    "d": "2026-12-16",
-    "t": "Add War, buy extractors and lines of soldiers, grow your castle, build towers up to rail guns and beat 1 to 4 opponents"
+    "d": "2026-12-15",
+    "t": "Add War: extractors, soldier lines, castles, towers up to rail guns, and 1 to 4 opponents",
+    "pr": 454
    }
   ]
  },
@@ -101,17 +139,39 @@
   "out": "2026-12-15",
   "updates": [
    {
+    "d": "2026-12-16",
+    "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
+    "pr": 467
+   },
+   {
     "d": "2026-12-15",
-    "t": "Add Zombie Invasion, hold the platform against waves of zombies with turrets, bombs, barricades and upgrades"
+    "t": "Zombie Invasion: cartoon style with details"
+   },
+   {
+    "d": "2026-12-15",
+    "t": "Zombie Invasion: less creepy zombies"
+   },
+   {
+    "d": "2026-12-15",
+    "t": "Zombie Invasion: no blood"
+   },
+   {
+    "d": "2026-12-15",
+    "t": "Zombie Invasion: let touches and clicks reach the game so you can look around"
+   },
+   {
+    "d": "2026-12-15",
+    "t": "Add Zombie Invasion, and Shift+click a game to host it"
    }
   ]
  },
- "tanks2": {
-  "out": "2026-12-15",
+ "emberwake": {
+  "out": "2026-12-19",
   "updates": [
    {
-    "d": "2026-12-15",
-    "t": "Add Tanks 2 Never-Ending Destruction: an epic tank, a cooler map, sprint boosts, Grinder and 61 super upgrades"
+    "d": "2026-12-19",
+    "t": "Add Emberwake, an 8-player co-op adventure",
+    "pr": 488
    }
   ]
  },
@@ -119,8 +179,14 @@
   "out": "2026-12-14",
   "updates": [
    {
+    "d": "2026-12-16",
+    "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
+    "pr": 467
+   },
+   {
     "d": "2026-12-14",
-    "t": "Add Zomby Defender Calvin's Edition, be the mob and defend the Mob Heart from waves of players"
+    "t": "Add Zomby Defender Calvin's Edition, be the mob and defend the Mob Heart from waves of players",
+    "pr": 443
    }
   ]
  },
@@ -129,45 +195,48 @@
   "updates": [
    {
     "d": "2026-12-14",
-    "t": "Add Haunted House, buy spooky things, pick the ticket price and get 10,000,000,000 g.coins"
-   }
-  ]
- },
- "my-character": {
-  "out": "2026-12-14",
-  "updates": [
-   {
-    "d": "2026-12-14",
-    "t": "Add My Character, make your own blocky character with clothes, colors, hats, necklaces and capes"
+    "t": "Add Haunted House, buy spooky things, pick the ticket price and get 10,000,000,000 g.coins",
+    "pr": 441
    }
   ]
  },
  "ship-wars": {
-  "out": "2026-12-14",
+  "out": "2026-12-13",
   "updates": [
    {
     "d": "2026-12-16",
-    "t": "You keep your weapons and upgrades between rounds, and they save"
-   },
-   {
-    "d": "2026-12-16",
-    "t": "Ship Bucks save, and the game no longer freezes after a round where a ship sank"
+    "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
+    "pr": 467
    },
    {
     "d": "2026-12-15",
-    "t": "5 Ship Bucks for every block you break"
+    "t": "Ship Wars: keep your weapons and upgrades",
+    "pr": 456
+   },
+   {
+    "d": "2026-12-15",
+    "t": "Ship Wars: fix the freeze after a round, save Ship Bucks",
+    "pr": 451
    },
    {
     "d": "2026-12-14",
-    "t": "Stay in your boat with any item, ships with a 2nd floor, stairs and a boat door, attack where your mouse is, item upgrades, S to go to your ship, and instant hosting"
+    "t": "Ship Wars: 5 Ship Bucks per block",
+    "pr": 447
    },
    {
     "d": "2026-12-14",
-    "t": "Drowning, 12 breakable spawn points per ship, 500 Ship Bucks plane that replaces an item, and your own character"
+    "t": "Ship Wars: Tim's third page",
+    "pr": 442
    },
    {
-    "d": "2026-12-14",
-    "t": "Add Ship Wars, sink the other ships with your bat, boat, bombs and planes"
+    "d": "2026-12-13",
+    "t": "Ship Wars: drowning, spawn points, plane trade-in, Ship Bucks; add My Character",
+    "pr": 436
+   },
+   {
+    "d": "2026-12-13",
+    "t": "Add Ship Wars: sink the other ships with your bat, boat, bombs and planes",
+    "pr": 434
    }
   ]
  },
@@ -176,7 +245,8 @@
   "updates": [
    {
     "d": "2026-12-13",
-    "t": "Add Being Santa, deliver presents down chimneys without getting caught, or play a kid with a flashlight"
+    "t": "Add Being Santa, deliver presents down chimneys without getting caught, or play a kid with a flashlight",
+    "pr": 431
    }
   ]
  },
@@ -185,7 +255,8 @@
   "updates": [
    {
     "d": "2026-12-11",
-    "t": "Add Moonlight Mayhem, survive the night with auto weapons, heroes, places and forever upgrades"
+    "t": "Add five new games with progression and cover art",
+    "pr": 427
    }
   ]
  },
@@ -193,8 +264,19 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-16",
+    "t": "Hold the Flap button to stop and slow down in the air",
+    "pr": 470
+   },
+   {
+    "d": "2026-12-12",
+    "t": "Press W to stop the hamster",
+    "pr": 429
+   },
+   {
     "d": "2026-12-11",
-    "t": "Add Hamster Hurl, fling a hamster to the Cheese Moon with upgrades and missions"
+    "t": "Add five new games with progression and cover art",
+    "pr": 427
    }
   ]
  },
@@ -203,7 +285,8 @@
   "updates": [
    {
     "d": "2026-12-11",
-    "t": "Add Bubble & Brew, a potion shop with 32 recipes to discover, a garden and critter customers"
+    "t": "Add five new games with progression and cover art",
+    "pr": 427
    }
   ]
  },
@@ -212,7 +295,8 @@
   "updates": [
    {
     "d": "2026-12-11",
-    "t": "Add Satchel of Spells, a card adventure with 3 heroes, charms and unlocks"
+    "t": "Add five new games with progression and cover art",
+    "pr": 427
    }
   ]
  },
@@ -221,7 +305,8 @@
   "updates": [
    {
     "d": "2026-12-11",
-    "t": "Add Trade Winds, sail and trade between 8 ports, fight pirates and buy bigger ships"
+    "t": "Add five new games with progression and cover art",
+    "pr": 427
    }
   ]
  },
@@ -230,26 +315,34 @@
   "updates": [
    {
     "d": "2026-12-11",
-    "t": "Add School Life, a cartoon school from kindergarten to the 9,004,000,000th year of college"
+    "t": "School Life: Shift + arrows turn the camera, left click attacks, right click interacts",
+    "pr": 425
+   },
+   {
+    "d": "2026-12-11",
+    "t": "School Life, and customize your tank in Tanks",
+    "pr": 423
    }
   ]
  },
- "tanks": {
-  "out": "2026-12-09",
+ "my-character": {
+  "out": "2026-12-13",
   "updates": [
    {
-    "d": "2026-12-11",
-    "t": "Customize your tank's paint, pattern, treads and hat"
-   },
-   {
-    "d": "2026-12-09",
-    "t": "Add Tanks, a tank battle game with super upgrades, a space lobby and bots"
+    "d": "2026-12-13",
+    "t": "Ship Wars: drowning, spawn points, plane trade-in, Ship Bucks; add My Character",
+    "pr": 436
    }
   ]
  },
  "pixel-art": {
   "out": "2026-12-06",
   "updates": [
+   {
+    "d": "2026-12-07",
+    "t": "Pixel Art: copy the picture and move around with arrow keys",
+    "pr": 402
+   },
    {
     "d": "2026-12-06",
     "t": "Pixel Art, an 800x600 square drawing page whose art can be your avatar or background",
@@ -290,6 +383,16 @@
  "cook": {
   "out": "2026-12-06",
   "updates": [
+   {
+    "d": "2026-12-09",
+    "t": "Break rival bakeries, they repair in 1-2 minutes",
+    "pr": 419
+   },
+   {
+    "d": "2026-12-09",
+    "t": "Town Shop in the middle of town",
+    "pr": 418
+   },
    {
     "d": "2026-12-06",
     "t": "Farmers' crops and baked food go straight into storage chests",
@@ -337,7 +440,37 @@
   "updates": [
    {
     "d": "2026-12-07",
-    "t": "CTF (capture the flag) with Ghostly, Zip and Blocker"
+    "t": "Capture the flag with Ghostly, Zip and Blocker",
+    "pr": 403
+   }
+  ]
+ },
+ "tanks": {
+  "out": "2026-12-08",
+  "updates": [
+   {
+    "d": "2026-12-11",
+    "t": "Picking Railgun again fires more lasers",
+    "pr": 426
+   },
+   {
+    "d": "2026-12-11",
+    "t": "School Life, and customize your tank in Tanks",
+    "pr": 423
+   },
+   {
+    "d": "2026-12-08",
+    "t": "Add Tanks, a tank battle game with super upgrades, a space lobby and bots",
+    "pr": 410
+   }
+  ]
+ },
+ "tanks2": {
+  "out": "2026-12-15",
+  "updates": [
+   {
+    "d": "2026-12-15",
+    "t": "Add Tanks 2 Never-Ending Destruction"
    }
   ]
  },
@@ -449,17 +582,27 @@
   "updates": [
    {
     "d": "2026-12-08",
-    "t": "Build your space platform yourself, floor piece by floor piece; Shift+C crushers",
+    "t": "Build your space platform yourself, Shift+C crushers",
     "pr": 411
    },
    {
     "d": "2026-12-07",
-    "t": "Treasure crates, golden bugs, meteor showers, Shift sprint, squish streaks, Voltaris lightning storms, planet critters that fight differently",
+    "t": "Treasure, golden bugs, meteors, sprint, streaks, lightning storms, planet critters",
     "pr": 408
    },
    {
     "d": "2026-12-07",
-    "t": "Fly space platforms to 4 new planets, alien bugs and spitters, N+Space aim, hacks",
+    "t": "Ride a rocket up to your space platform",
+    "pr": 407
+   },
+   {
+    "d": "2026-12-07",
+    "t": "Shift+F hack gives 10 rocket fuel",
+    "pr": 406
+   },
+   {
+    "d": "2026-12-07",
+    "t": "Space planets, alien bugs, N+Space aim and hacks",
     "pr": 404
    },
    {
@@ -1128,6 +1271,11 @@
  "smashtropolis": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-16",
+    "t": "Name box for all games and secret code 32123 device counter",
+    "pr": 466
+   },
    {
     "d": "2026-12-06",
     "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
