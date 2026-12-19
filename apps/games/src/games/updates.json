@@ -8,6 +8,15 @@
    }
   ]
  },
+ "emberwake": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Emberwake: carry the Last Lantern across an open world with up to 8 Lightbearers, farm and cook, hold the Last Wall at night, race the Lantern Relay, light three shrines and free the Umbral King"
+   }
+  ]
+ },
  "plaque-invader": {
   "out": "2026-12-19",
   "updates": [
