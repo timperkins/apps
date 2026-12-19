@@ -48,6 +48,13 @@ const GAMES: Game[] = [
     blurb: 'The floor is melting! Race up to 8 friends up the tower to the rescue balloon.',
     color: '#e8461a',
   },
+  {
+    id: 'cookie-tapper',
+    name: 'Cookie Tapper',
+    emoji: '🍪',
+    blurb: 'Tap a giant cookie, double your taps, and hire grandmas, rolling pins and PCs to bake for you.',
+    color: '#c9772f',
+  },
 ];
 
 function gameUrl(id: string): string {

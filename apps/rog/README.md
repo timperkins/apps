@@ -7,6 +7,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Your Doom: `apps/your-doom/`, `your-doom.trom.dev`
 - Rocket Designer: `apps/rocket-designer/`, `rocket-designer.trom.dev`
 - Lava Escape: `apps/lava-escape/`, `lava-escape.trom.dev`
+- Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 
 To add a game, add an entry to `GAMES` in `src/main.ts`.
 
