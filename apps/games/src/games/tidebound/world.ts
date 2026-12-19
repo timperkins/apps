@@ -273,3 +273,34 @@ export function logAt(i: number, t: number): { x: number; z: number; a: number }
   return { x: mx + px * off, z: mz + pz * off, a: Math.atan2(dx, dz) };
 }
 export const LOGS = 5;
+
+// ---------- buried treasure ----------
+/**
+ * Where treasure can be buried: flat, dry spots on Haven Rock and the Coral Reach atoll (the Grey Shallows rocks are too steep),
+ * spread out so two maps never point to the same corner. Each treasure map marks one of these with an X.
+ */
+export const DIG_SPOTS: { x: number; y: number; z: number; place: string }[] = (() => {
+  const out: { x: number; y: number; z: number; place: string }[] = [];
+  for (const [key, want] of [['haven', 8], ['coral', 5], ['grey', 3]] as const) {
+    const p = PLACES[key];
+    const cand: { x: number; y: number; z: number }[] = [];
+    for (let r = 4; r < 160; r += 3) for (let a = 0; a < 48; a++) {
+      const x = p.x + Math.cos((a / 48) * Math.PI * 2) * r, z = p.z + Math.sin((a / 48) * Math.PI * 2) * r, y = groundAt(x, z);
+      if (y < 0.9 || y > 9) continue;
+      const slope = Math.max(Math.abs(groundAt(x + 1, z) - groundAt(x - 1, z)), Math.abs(groundAt(x, z + 1) - groundAt(x, z - 1))) / 2;
+      if (slope > 0.35 || blocked(x, y + 0.5, z, false)) continue;
+      cand.push({ x, y, z });
+    }
+    const mine: typeof cand = [];
+    // farthest point first: start from the spot nearest the island's middle
+    cand.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    if (cand.length) mine.push(cand[Math.floor(cand.length / 3)]);
+    while (mine.length < want && mine.length < cand.length) {
+      let best = cand[0], bd = -1;
+      for (const c of cand) { const d = Math.min(...mine.map((m) => Math.hypot(m.x - c.x, m.z - c.z))); if (d > bd) { bd = d; best = c; } }
+      mine.push(best);
+    }
+    for (const m of mine) out.push({ ...m, place: key });
+  }
+  return out;
+})();

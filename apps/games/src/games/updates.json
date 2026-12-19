@@ -4,7 +4,12 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Tidebound swims level and its people are short and round"
+    "t": "Tidebound becomes a treasure-hunting sandbox with fewer time limits"
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Tidebound swims level, people are short and round",
+    "pr": 492
    },
    {
     "d": "2026-12-19",
@@ -16,6 +21,11 @@
  "endless-library": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
+   },
    {
     "d": "2026-12-19",
     "t": "Add The Endless Library",
@@ -32,6 +42,11 @@
    },
    {
     "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
+   },
+   {
+    "d": "2026-12-19",
     "t": "Add Eight Crowns, an 8-player story adventure"
    }
   ]
@@ -39,6 +54,11 @@
  "arcadia-drift": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
+   },
    {
     "d": "2026-12-19",
     "t": "Add Arcadia Drift, an 8-player arcade adventure",
@@ -49,6 +69,16 @@
  "mythmash": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
+   },
    {
     "d": "2026-12-19",
     "t": "Add Mythmash Academy"
@@ -113,6 +143,11 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
+   {
     "d": "2026-12-17",
     "t": "Fix the lag and stop the arrow keys turning the camera",
     "pr": 473
@@ -127,6 +162,11 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
    {
     "d": "2026-12-15",
     "t": "Give every soldier type its own look",
@@ -147,6 +187,16 @@
  "zombie-invasion": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
+   },
    {
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
@@ -179,7 +229,18 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Emberwake is now a painting adventure: the world starts grey and your lantern paints the color back. Light Ember Lamps, smash Gloom Hearts, no day clock or night siege"
+    "t": "Emberwake becomes a painting adventure with no clock",
+    "pr": 495
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
+    "pr": 493
    },
    {
     "d": "2026-12-19",
@@ -191,6 +252,11 @@
  "zomby-defender": {
   "out": "2026-12-14",
   "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Arrows point the way they fly",
+    "pr": 494
+   },
    {
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",

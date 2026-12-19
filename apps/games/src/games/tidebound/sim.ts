@@ -4,10 +4,10 @@
 import type { Character } from '../../hub/character';
 import {
   ALL_PEARLS, CRAB, EEL, GHOST, GHOSTS_FOR_SORROW, LEVIATHAN, MAX_PLAYERS, NO_FLAGS, NO_UPS, PLAYER_HP, RACE_NPCS, RACE_PRIZES,
-  RING_ANSWER, UPGRADES, bladeDmg, cannonDmg, hullMax, shipSpeed, type Flags, type UpId, type Ups,
+  MAP_PRICE, MAX_MAPS, RING_ANSWER, STARTER_TREASURES, TREASURES, UPGRADES, bladeDmg, cannonDmg, digCoins, digPower, hullMax, shipSpeed, type Flags, type UpId, type Ups,
 } from './data';
 import {
-  CORAL_ANCHOR, DECK_Y, GATES, GATE_R, HAVEN_DOCK, LEVERS, LOGS, MARKET_DOCK, PEDESTAL, PLACES, STATIONS, TEMPLE, WORLD,
+  CORAL_ANCHOR, DECK_Y, DIG_SPOTS, GATES, GATE_R, HAVEN_DOCK, LEVERS, LOGS, MARKET_DOCK, PEDESTAL, PLACES, STATIONS, TEMPLE, WORLD,
   floorAt, groundAt, hullHalf, logAt, toLocal, toWorld,
 } from './world';
 
@@ -17,8 +17,9 @@ export const BALL_SPEED = 48;
 
 /** 0 on the deck (ship-local x, z), 1 out in the world, 2 racing in a barrel. */
 export type Mode = 0 | 1 | 2;
-export interface Save { coins: number; ups: Ups; flags: Flags; chests: number[]; rings: number[] }
-export const freshSave = (): Save => ({ coins: 60, ups: { ...NO_UPS }, flags: { ...NO_FLAGS }, chests: [], rings: [0, 0, 0] });
+/** maps: the dig spots your crew holds a treasure map for. owned: treasures dug up. paint: the sail and flag flying now. */
+export interface Save { coins: number; ups: Ups; flags: Flags; chests: number[]; rings: number[]; maps: number[]; owned: string[]; paint: [string, string]; dug: number }
+export const freshSave = (): Save => ({ coins: 60, ups: { ...NO_UPS }, flags: { ...NO_FLAGS }, chests: [], rings: [0, 0, 0], maps: [], owned: [...STARTER_TREASURES], paint: ['sail-classic', 'flag-tide'], dug: 0 });
 export function cleanSave(x: unknown): Save {
   const s = freshSave();
   if (!x || typeof x !== 'object') return s;
@@ -31,6 +32,11 @@ export function cleanSave(x: unknown): Save {
   }
   s.chests = Array.isArray(o.chests) ? o.chests.filter((n) => Number.isInteger(n)).slice(0, 20) : [];
   s.rings = Array.isArray(o.rings) && o.rings.length === 3 ? o.rings.map((n) => ((Math.floor(Number(n)) % 6) + 6) % 6) : [0, 0, 0];
+  if (Array.isArray(o.maps)) s.maps = [...new Set(o.maps.filter((n) => Number.isInteger(n) && n >= 0 && n < DIG_SPOTS.length))].slice(0, MAX_MAPS);
+  if (Array.isArray(o.owned)) s.owned = [...new Set([...STARTER_TREASURES, ...o.owned.filter((id) => TREASURES.some((t) => t.id === id))])];
+  const owns = (id: unknown, kind: string) => typeof id === 'string' && s.owned.includes(id) && id.startsWith(kind);
+  if (Array.isArray(o.paint)) s.paint = [owns(o.paint[0], 'sail-') ? o.paint[0] : 'sail-classic', owns(o.paint[1], 'flag-') ? o.paint[1] : 'flag-tide'];
+  s.dug = Math.max(0, Math.floor(Number(o.dug) || 0));
   return s;
 }
 
@@ -56,11 +62,12 @@ export type ToHost =
   | { t: 'fire' }
   | { t: 'broad'; side: number }
   | { t: 'atk'; x: number; y: number; z: number; yaw: number }
-  | { t: 'act'; k: 'lever' | 'pearl' | 'chest' | 'repair' | 'talk' | 'race' | 'buy' | 'sell' | 'gate' | 'dmg' | 'grab'; i?: number; s?: string; n?: number };
+  | { t: 'act'; k: 'lever' | 'pearl' | 'chest' | 'repair' | 'talk' | 'race' | 'buy' | 'sell' | 'gate' | 'dmg' | 'grab' | 'dig' | 'buymap' | 'paint'; i?: number; s?: string; n?: number };
 
 export interface RaceState { ph: 'off' | 'count' | 'go' | 'results'; t0: number; ng: Record<number, number>; order: string[] }
 export interface StateMsg {
   t: 'state'; flags: Flags; coins: number; ups: Ups; rings: number[]; chests: number[]; race: RaceState; boss: boolean; day0: number; drops: number[];
+  maps: number[]; owned: string[]; paint: [string, string]; digs: Record<number, number>;
 }
 export type ToFriend =
   | { t: 'welcome'; id: number }
@@ -72,6 +79,7 @@ export type ToFriend =
   | { t: 'msg'; text: string }
   | { t: 'say'; lines: string }
   | { t: 'story'; id: string }
+  | { t: 'found'; id: string; coins: number; by: string }
   | { t: 'tp'; m: Mode; x: number; y: number; z: number; yaw?: number }
   | { t: 'hp'; hp: number; dead: boolean };
 
@@ -114,6 +122,9 @@ export class Host {
   private stateDirty = true;
   private stateT = 0;
   private raceEnd = 0;
+  private bossRest = 0;
+  /** how far each X has been dug, 0 to 1 */
+  private digs: Record<number, number> = {};
 
   constructor(save?: Save) {
     this.save = save ? cleanSave(save) : freshSave();
@@ -229,7 +240,7 @@ export class Host {
     const [wx, wy, wz] = this.worldOf(p);
     switch (m.k) {
       case 'talk':
-        if (m.s === 'bram' && !f.talked) { f.talked = true; this.dirty(); }
+        if (m.s === 'bram' && !f.talked) { f.talked = true; this.giveMap(null); this.dirty(); }
         break;
       case 'lever': {
         if (f.door || i < 0 || i > 2) break;
@@ -265,6 +276,7 @@ export class Host {
         this.save.coins += c.coins;
         this.fx('chest', c.x, c.y, c.z, c.coins);
         this.msg(`${p.name} found a treasure chest: +${c.coins} coins!`);
+        this.giveMap('There was a treasure map inside!');
         this.dirty();
         break;
       }
@@ -302,9 +314,62 @@ export class Host {
         break;
       }
       case 'dmg': this.hurt(p, Math.max(0, Math.min(30, Number(m.n) || 0))); break;
+      case 'buymap': {
+        if (this.save.coins < MAP_PRICE || this.save.maps.length >= MAX_MAPS) break;
+        if (this.giveMap(`${p.name} bought a treasure map!`)) { this.save.coins -= MAP_PRICE; this.dirty(); }
+        break;
+      }
+      case 'dig': this.dig(p, i); break;
+      case 'paint': {
+        const t = TREASURES.find((x) => x.id === m.s);
+        if (!t || !this.save.owned.includes(t.id) || t.kind === 'keep') break;
+        this.save.paint[t.kind === 'sail' ? 0 : 1] = t.id;
+        this.msg(`${p.name} hoisted the ${t.name} ${t.kind}!`);
+        this.dirty();
+        break;
+      }
     }
   }
 
+  // ---------- buried treasure ----------
+  /** A new treasure map for a spot nobody holds yet. Returns false when the crew can't carry more. */
+  private giveMap(note: string | null) {
+    const sv = this.save;
+    if (sv.maps.length >= MAX_MAPS) { if (note) this.msg('Your map case is full: dig up a treasure first!'); return false; }
+    const free = DIG_SPOTS.map((_, k) => k).filter((k) => !sv.maps.includes(k));
+    if (!free.length) return false;
+    // prefer spots on islands you're close to, so the first maps don't send you far away
+    const near = free.filter((k) => Math.hypot(DIG_SPOTS[k].x - this.ship.x, DIG_SPOTS[k].z - this.ship.z) < 160);
+    const pool = near.length && Math.random() < 0.6 ? near : free;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    sv.maps.push(pick);
+    if (note) this.msg(`${note} 🗺️ X marks the spot on ${DIG_SPOTS[pick].place === 'coral' ? 'Coral Reach' : 'Haven Rock'}.`);
+    this.dirty();
+    return true;
+  }
+
+  private dig(p: P, i: number) {
+    const sv = this.save, d = DIG_SPOTS[i];
+    if (!d || !sv.maps.includes(i) || p.mode !== 1 || p.dead) return;
+    if (Math.hypot(p.x - d.x, p.z - d.z) > 3 || Math.abs(p.y - d.y) > 2.5) return;
+    // everyone digging at the same X adds their shovel, so the crew digs faster together
+    this.digs[i] = (this.digs[i] ?? 0) + digPower(sv.ups);
+    this.fx('dig', d.x, d.y, d.z);
+    if (this.digs[i] < 1) { this.dirty(); return; }
+    delete this.digs[i];
+    sv.maps = sv.maps.filter((k) => k !== i);
+    sv.dug++;
+    const left = TREASURES.filter((t) => !sv.owned.includes(t.id));
+    const t = left.length ? left[Math.floor(Math.random() * left.length)] : null;
+    const coins = digCoins(sv.ups) + Math.floor(Math.random() * 40) + (t ? 0 : 80);
+    sv.coins += coins;
+    if (t) sv.owned.push(t.id);
+    this.fx('chest', d.x, d.y, d.z, coins);
+    this.all({ t: 'found', id: t?.id ?? '', coins, by: p.name });
+    // every third treasure has another map tucked inside
+    if (sv.dug % 3 === 0) this.giveMap('A second map was tucked inside the chest!');
+    this.dirty();
+  }
   // ---------- fighting ----------
   private fireCannon(s: number, aimYaw: number, aimPitch: number, power: number) {
     const st = STATIONS[s], side = st.side ?? 1;
@@ -345,6 +410,7 @@ export class Host {
     const coins = e.kind === EK.ghost ? GHOST.coins : e.kind === EK.crab ? CRAB.coins : e.kind === EK.eel ? EEL.coins : 8;
     this.save.coins += coins;
     this.fx(e.kind === EK.ghost ? 'sink' : 'ko', e.x, e.y, e.z, coins, e.kind);
+    if (e.kind === EK.ghost && (this.save.flags.ghosts === 0 || Math.random() < 0.4)) this.giveMap('A treasure map floats up from the wreck!');
     if (e.kind === EK.ghost && e.area === 'grey' && !this.save.flags.sorrow) {
       this.save.flags.ghosts++;
       if (this.save.flags.ghosts >= GHOSTS_FOR_SORROW && !this.drops.length) {
@@ -370,7 +436,7 @@ export class Host {
     if (p.dead || n <= 0) return;
     p.hp = Math.max(0, p.hp - n);
     if (p.hp <= 0) {
-      p.dead = true; p.deadUntil = this.clock + 5; p.station = -1;
+      p.dead = true; p.deadUntil = this.clock + 3; p.station = -1;
       const [x, y, z] = this.worldOf(p);
       this.fx('down', x, y, z, 0, p.id);
     }
@@ -466,7 +532,7 @@ export class Host {
     const r = this.race;
     r.order.push(name);
     const place = r.order.length;
-    if (!this.raceEnd) this.raceEnd = this.clock + 45;
+    if (!this.raceEnd) this.raceEnd = this.clock + 90;
     if (id >= 0) {
       const prize = RACE_PRIZES[place - 1] ?? 20;
       this.save.coins += prize;
@@ -721,16 +787,12 @@ export class Host {
   private tickBoss(dt: number) {
     const f = this.save.flags, s = this.ship, L = PLACES.lantern;
     const d = Math.hypot(s.x - L.x, s.z - L.z);
-    const allPearls = f.courage && f.joy && f.sorrow;
-    if (!f.boss && !allPearls && d < 230) {
-      // the storm pushes you back until you have the pearls
-      const k = (230 - d) / 230;
-      s.x += ((s.x - L.x) / d) * 14 * k * dt; s.z += ((s.z - L.z) / d) * 14 * k * dt;
-      if (!this.said.has('noPearls') || Math.random() < dt / 25) { this.said.add('noPearls'); this.say('bramNoPearls'); }
-    }
-    if (!this.boss.on && !f.boss && allPearls && d < 170 && !s.sinking) {
+    // the storm is open to everyone; each Tide Pearl you carry makes her weaker
+    const pearls = (f.courage ? 1 : 0) + (f.joy ? 1 : 0) + (f.sorrow ? 1 : 0);
+    if (!this.boss.on && d < 170 && !s.sinking && this.clock > this.bossRest) {
       this.boss = { on: true, phase: 1, nextTent: 5, nextFire: 8, adds: false };
-      const e = this.spawn(EK.leviathan, L.x, -30, L.z, LEVIATHAN.hp * (1 + 0.3 * (this.ps.size - 1)), 'lantern');
+      if (pearls < 3) this.say('bramNoPearls', true);
+      const e = this.spawn(EK.leviathan, L.x, -30, L.z, LEVIATHAN.hp * (1.6 - 0.2 * pearls) * (1 + 0.3 * (this.ps.size - 1)), 'lantern');
       e.yaw = Math.atan2(s.x - L.x, s.z - L.z);
       this.say('bramStorm');
       this.fx('bossrise', L.x, 0, L.z);
@@ -773,13 +835,16 @@ export class Host {
   private bossDown(e: E) {
     e.st = 9; e.hp = 0;
     const f = this.save.flags;
+    const first = !f.boss;
     f.boss = true;
     this.boss.on = false;
+    this.bossRest = this.clock + 60;
     this.save.coins += LEVIATHAN.coins;
+    this.giveMap('The Drowned Lantern left a treasure map in the waves!');
     this.es = this.es.filter((x) => x === e || x.kind !== EK.tentacle);
     for (const x of this.es) if (x.kind === EK.ghost && x.area === 'lantern') x.hp = -1;
     this.fx('bossdown', e.x, 10, e.z);
-    this.all({ t: 'story', id: 'ending' });
+    if (first) this.all({ t: 'story', id: 'ending' });
     this.dirty();
   }
 
@@ -848,7 +913,7 @@ export class Host {
 
   state(): StateMsg {
     const sv = this.save;
-    return { t: 'state', flags: { ...sv.flags }, coins: sv.coins, ups: { ...sv.ups }, rings: [...sv.rings], chests: [...sv.chests], race: { ...this.race, ng: { ...this.race.ng }, order: [...this.race.order] }, boss: this.boss.on, day0: this.day0, drops: [...this.drops] };
+    return { t: 'state', flags: { ...sv.flags }, coins: sv.coins, ups: { ...sv.ups }, rings: [...sv.rings], chests: [...sv.chests], race: { ...this.race, ng: { ...this.race.ng }, order: [...this.race.order] }, boss: this.boss.on, day0: this.day0, drops: [...this.drops], maps: [...sv.maps], owned: [...sv.owned], paint: [...sv.paint] as [string, string], digs: { ...this.digs } };
   }
 
   snapshot(): Extract<ToFriend, { t: 's' }> {

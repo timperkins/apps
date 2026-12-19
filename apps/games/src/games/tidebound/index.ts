@@ -15,14 +15,14 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BARREL_SPEED, FISH, NPCS, PEARLS, PLAYER_HP, RING_NAMES, STORIES, SYMBOLS, RING_ANSWER, TALK, UPGRADES, airMax, hullMax, pickFish, questFor,
+  BARREL_SPEED, FISH, NPCS, PEARLS, PLAYER_HP, RING_NAMES, STORIES, SYMBOLS, RING_ANSWER, TALK, TREASURES, UPGRADES, MAP_PRICE, MAX_MAPS, hullMax, pickFish, questFor,
   type Fish, type Flags, type Line, type Ups,
 } from './data';
 import { BALL_SPEED, CHESTS, EK, ES, Host, MAX_PLAYERS, PS, cleanSave, freshSave, logHit, type Mode, type RaceState, type Save, type ToFriend, type ToHost } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import {
-  BRAM_SPOT, CORAL_ANCHOR, CORAL_CHANNEL, DECK_Y, GATES, GATE_R, HAVEN_DOCK, LEVERS, LOGS, MARKET_DOCK, MASTS, NEST_Y, PEDESTAL, PLACES, QUARTER_Y, STATIONS, TABLETS, TEMPLE, VENTS,
+  BRAM_SPOT, CORAL_ANCHOR, CORAL_CHANNEL, DECK_Y, DIG_SPOTS, GATES, GATE_R, HAVEN_DOCK, LEVERS, LOGS, MARKET_DOCK, MASTS, NEST_Y, PEDESTAL, PLACES, QUARTER_Y, STATIONS, TABLETS, TEMPLE, VENTS,
   blocked, clampDeck, deckY, floorAt, fogAt, groundAt, hullHalf, logAt, stormAt, toLocal, toWorld,
 } from './world';
 import { musicIsOn, setSea, sound, startSea, stopSea, toggleMusic } from './audio';
@@ -62,7 +62,7 @@ const game: GameModule = {
         <div class="tb-quest"><div class="tb-compass"><i></i></div><div class="tb-qtext"></div></div>
         <div class="tb-left"><div class="tb-box tb-coins"></div><div class="tb-box tb-pearls"></div></div>
         <div class="tb-right"><div class="tb-btns"><button data-a="map" title="Map (M)">🗺️</button><button data-a="bag" title="Fish bag (I)">🎒</button><button data-a="music" title="Music">🎵</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div><div class="tb-box tb-crew"></div></div>
-        <div class="tb-bars"><div class="tb-bar tb-hp"><span></span><i></i></div><div class="tb-bar tb-air" hidden><span></span><i></i></div><div class="tb-bar tb-hull"><span></span><i></i></div></div>
+        <div class="tb-bars"><div class="tb-bar tb-hp"><span></span><i></i></div><div class="tb-bar tb-hull"><span></span><i></i></div></div>
         <div class="tb-boss" hidden><b>THE DROWNED LANTERN</b><div><i></i></div></div>
         <div class="tb-race" hidden></div>
         <div class="tb-marker" hidden>✦<small></small></div>
@@ -89,7 +89,7 @@ const game: GameModule = {
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const canvas = $<HTMLCanvasElement>('.tb-canvas');
     const hud = $('.tb-hud'), screen = $('.tb-screen'), questEl = $('.tb-qtext'), compassEl = $('.tb-compass i'), coinsEl = $('.tb-coins'), pearlsEl = $('.tb-pearls'), crewEl = $('.tb-crew');
-    const hpEl = $('.tb-hp'), airEl = $('.tb-air'), hullEl = $('.tb-hull'), bossEl = $('.tb-boss'), raceEl = $('.tb-race'), markerEl = $('.tb-marker'), crossEl = $('.tb-cross');
+    const hpEl = $('.tb-hp'), hullEl = $('.tb-hull'), bossEl = $('.tb-boss'), raceEl = $('.tb-race'), markerEl = $('.tb-marker'), crossEl = $('.tb-cross');
     const promptEl = $('.tb-prompt'), fishUi = $('.tb-fishui'), biteEl = $('.tb-bite'), toastsEl = $('.tb-toasts'), bannerEl = $('.tb-banner'), koEl = $('.tb-ko'), sayEl = $('.tb-say'), hintEl = $('.tb-hint');
     const talkEl = $('.tb-talk'), shopEl = $('.tb-shop'), mapEl = $('.tb-map'), inviteEl = $('.tb-invite'), menuEl = $('.tb-menu'), storyEl = $('.tb-story'), underEl = $('.tb-under'), hurtEl = $('.tb-hurt');
     const touchMode = matchMedia('(pointer: coarse)').matches;
@@ -114,6 +114,7 @@ const game: GameModule = {
     let others: number[] = [], es: number[] = [], pr: number[] = [], lk: number[] = [], cn: number[] = [], rc: number[] = [];
     let sh = [HAVEN_DOCK.ship.x * 100, HAVEN_DOCK.ship.z * 100, 0, 0, 300, 300, 0, 0, 0];
     let flags: Flags = freshSave().flags, coins = 0, ups: Ups = freshSave().ups, rings = [0, 0, 0], chests: number[] = [], drops: number[] = [];
+    let maps: number[] = [], owned: string[] = [], paint: [string, string] = ['sail-classic', 'flag-tide'], digs: Record<number, number> = {};
     let race: RaceState = { ph: 'off', t0: 0, ng: {}, order: [] }, bossOn = false, day0 = 0;
     let clockOffset: number | null = null;
     const now = () => performance.now() / 1000;
@@ -126,7 +127,7 @@ const game: GameModule = {
     // me
     let mode: Mode = 0;
     const me = { x: 0, y: DECK_Y, z: 0, vy: 0, ground: true };
-    let yaw = 0, pitch = -0.15, hp = PLAYER_HP, dead = false, swing = 0, atkCd = 0, station = -1, air = 35, anim = 0;
+    let yaw = 0, pitch = -0.15, hp = PLAYER_HP, dead = false, swing = 0, atkCd = 0, station = -1, anim = 0, digT = 0;
     let camYaw = 0, camPitch = 0.35; // helm/nest camera
     let aimYaw = 0, aimPitch = 0.12, sail = 0, turn = 0;
     let racer = { speed: 0, hop: 0, vy: 0 };
@@ -155,6 +156,9 @@ const game: GameModule = {
         case 'state': {
           const was = race.ph;
           flags = m.flags; coins = m.coins; ups = m.ups; rings = m.rings; chests = m.chests; race = m.race; bossOn = m.boss; day0 = m.day0; drops = m.drops;
+          maps = m.maps ?? []; owned = m.owned ?? []; paint = m.paint ?? paint; digs = m.digs ?? {};
+          view.setPaint(paint[0], paint[1]); view.setMaps(maps.map((k) => DIG_SPOTS[k]));
+          view.setDigs(maps.map((k) => DIG_SPOTS[k]), maps.map((k) => digs[k] ?? 0));
           const pearls = (flags.courage ? 1 : 0) + (flags.joy ? 1 : 0) + (flags.sorrow ? 1 : 0);
           if (lastPearls >= 0 && pearls > lastPearls) {
             sound('pearl');
@@ -187,7 +191,7 @@ const game: GameModule = {
         }
         case 'hp': {
           if (m.hp < hp && !m.dead) { hurtEl.classList.add('on'); setTimeout(() => hurtEl.classList.remove('on'), 80); sound('hurt'); }
-          if (m.dead && !dead) { koEl.hidden = false; koEl.textContent = 'Knocked out! Back on the ship in 5…'; station = -1; stopFishing(); }
+          if (m.dead && !dead) { koEl.hidden = false; koEl.textContent = 'Knocked out! Back on the ship in 3…'; station = -1; stopFishing(); }
           hp = m.hp; dead = m.dead;
           if (!dead) koEl.hidden = true;
           break;
@@ -198,13 +202,19 @@ const game: GameModule = {
           station = -1; stopFishing();
           racer = { speed: 0, hop: 0, vy: 0 };
           if (mode === 2) { yaw = Math.atan2(GATES[1].x - me.x, GATES[1].z - me.z) * 0 + Math.atan2(GATES[0].x - me.x, GATES[0].z - me.z); }
-          air = airMax(ups);
           break;
         }
         case 'fx': onFx(m); break;
         case 'msg': toast(m.text); break;
         case 'say': { const lines = TALK[m.lines]; if (lines) showSay(lines); break; }
         case 'story': showStory(m.id); break;
+        case 'found': {
+          const t = TREASURES.find((x) => x.id === m.id);
+          sound('pearl');
+          banner(t ? `${t.e} ${t.name}!` : '💰 Treasure!', t ? `${m.by} dug it up${t.kind === 'keep' ? ' for the Treasure Log' : `: hoist it from 🎒 Paint`} · +${m.coins} 🪙` : `${m.by} dug up 🪙 ${m.coins}`);
+          recordStat(GAME_ID, 'Treasures dug up');
+          break;
+        }
       }
     }
     let lastFlags: Flags = { ...flags };
@@ -512,7 +522,7 @@ const game: GameModule = {
     }
 
     function drawTop() {
-      coinsEl.textContent = `🪙 ${coins.toLocaleString('en-US')}`;
+      coinsEl.innerHTML = `🪙 ${coins.toLocaleString('en-US')}<span class="tb-maps" title="Treasure maps">🗺️ ${maps.length}/${MAX_MAPS}</span>`;
       pearlsEl.innerHTML = `${PEARLS.map((p) => `<i class="tb-pearl${flags[p.id] ? ' on' : ''}" style="--c:${p.color}" title="${esc(p.name)}"></i>`).join('')}${'<i class="tb-pearl"></i>'.repeat(4)}<small>Tide Pearls</small>`;
     }
 
@@ -534,15 +544,32 @@ const game: GameModule = {
     function drawShop() {
       if (shopEl.hidden) return;
       const total = bagTotal();
-      shopEl.innerHTML = `<div class="tb-card tb-shopcard"><h2>${shopWho ? `${NPCS[shopWho].e} ${esc(NPCS[shopWho].name)}` : '🎒 Fish bag'} <span class="tb-cash">🪙 ${coins.toLocaleString('en-US')}</span></h2>
+      shopEl.innerHTML = `<div class="tb-card tb-shopcard"><h2>${shopWho ? `${NPCS[shopWho].e} ${esc(NPCS[shopWho].name)}` : '🎒 Bag'} <span class="tb-cash">🪙 ${coins.toLocaleString('en-US')}</span></h2>
         <p class="tb-small">The whole crew shares one purse. Upgrades are for the ship and everyone on it.</p>
         <h3>Fish bag</h3>${bagHtml()}
         ${shopWho ? `<button class="tb-go" data-a="sell" ${total ? '' : 'disabled'}>Sell all fish for 🪙 ${total}</button>
         <h3>Upgrades</h3><div class="tb-items">${UPGRADES.map((u) => {
           const lv = ups[u.id], cost = u.costs[lv];
           return `<button data-buy="${u.id}" ${cost === undefined || coins < cost ? 'disabled' : ''}><span class="tb-ic">${u.e}</span><b>${esc(u.name)}</b><small>${esc(u.about)}</small><em>Level ${lv} / ${u.costs.length}</em><i>${cost === undefined ? 'Max' : `🪙 ${cost}`}</i></button>`;
-        }).join('')}</div>` : '<p class="tb-small">Sell fish to Wren at Haven Rock or Coralie at the Raft Market.</p>'}
+        }).join('')}</div>
+        <h3>Treasure maps <small>🗺️ ${maps.length} / ${MAX_MAPS}</small></h3>
+        <button class="tb-go" data-a="buymap" ${coins < MAP_PRICE || maps.length >= MAX_MAPS ? 'disabled' : ''}>🗺️ Buy a treasure map for 🪙 ${MAP_PRICE}</button>` : '<p class="tb-small">Sell fish and buy maps from Wren at Haven Rock or Coralie at the Raft Market.</p>'}
+        ${paintHtml()}
         <button class="tb-ghost" data-a="close-shop">Done</button></div>`;
+    }
+    /** The crew's sails, flags and keepsakes: tap a sail or flag to hoist it. */
+    function paintHtml() {
+      const row = (kind: 'sail' | 'flag' | 'keep') => TREASURES.filter((t) => t.kind === kind).map((t) => {
+        const has = owned.includes(t.id), on = paint.includes(t.id);
+        const sw = t.a ? `<i class="tb-sw" style="--a:${t.a};--b:${t.b}"></i>` : '';
+        return kind === 'keep'
+          ? `<span class="tb-keep${has ? '' : ' locked'}" title="${has ? esc(t.name) : '???'}">${has ? t.e : '❔'}</span>`
+          : `<button class="tb-paint${on ? ' on' : ''}" data-paint="${t.id}" ${has ? '' : 'disabled'} title="${has ? esc(t.name) : 'Still buried somewhere…'}">${has ? sw + t.e : '❔'}</button>`;
+      }).join('');
+      const n = owned.length, all = TREASURES.length;
+      return `<h3>🎨 Paint the ship <small>${n} / ${all} treasures</small></h3>
+        <div class="tb-paints"><b>Sails</b>${row('sail')}</div><div class="tb-paints"><b>Flags</b>${row('flag')}</div>
+        <h3>📜 Treasure Log</h3><div class="tb-keeps">${row('keep')}</div>`;
     }
     function openShop(who: 'wren' | 'coralie' | null) { shopWho = who; shopEl.hidden = false; document.exitPointerLock?.(); drawShop(); }
 
@@ -566,6 +593,9 @@ const game: GameModule = {
       for (const p of Object.values(PLACES)) { c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.strokeText(p.name, X(p.x), Z(p.z) - p.r * S * 0.4 - 10); c.fillText(p.name, X(p.x), Z(p.z) - p.r * S * 0.4 - 10); }
       // ghosts
       for (let i = 0; i < es.length; i += ES) if (es[i + 1] === EK.ghost) { c.fillStyle = '#5affb0'; c.beginPath(); c.arc(X(es[i + 2] / 100), Z(es[i + 4] / 100), 4, 0, 7); c.fill(); }
+      // treasure maps
+      c.font = '700 20px system-ui';
+      for (const k of maps) { const d = DIG_SPOTS[k]; c.fillStyle = '#ff3a3a'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeText('✖', X(d.x), Z(d.z) + 7); c.fillText('✖', X(d.x), Z(d.z) + 7); }
       // quest
       const q = questTarget();
       if (q) { c.fillStyle = '#ffd36a'; c.font = '22px serif'; c.fillText('✦', X(q[0]), Z(q[2]) + 8); }
@@ -610,15 +640,17 @@ const game: GameModule = {
     let resetArmed = false;
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-buy]');
+      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-paint]');
       if (!b) { if (!storyEl.hidden && storyEl.contains(t)) storyNext(); return; }
       if (b.dataset.buy) { send({ t: 'act', k: 'buy', s: b.dataset.buy }); sound('buy'); return; }
+      if (b.dataset.paint) { send({ t: 'act', k: 'paint', s: b.dataset.paint }); sound('buy'); return; }
       const a = b.dataset.a;
       if (a === 'map') drawMap();
       else if (a === 'close-map') mapEl.hidden = true;
       else if (a === 'bag') openShop(null);
       else if (a === 'music') { const on = toggleMusic(); b.style.opacity = on ? '1' : '.45'; }
       else if (a === 'close-shop') shopEl.hidden = true;
+      else if (a === 'buymap') { send({ t: 'act', k: 'buymap' }); sound('coin'); }
       else if (a === 'sell') {
         const n = bagTotal();
         if (n) { send({ t: 'act', k: 'sell', n }); for (const k of Object.keys(bag)) delete bag[k]; writeBag(); sound('coin'); toast(`Sold your fish for 🪙 ${n}!`); setTimeout(drawShop, 100); }
@@ -668,6 +700,12 @@ const game: GameModule = {
         case 'pip': return [PLACES.market.x, 3, PLACES.market.z - 7];
         case 'grey': return drops.length ? [drops[0], 2, drops[1]] : [PLACES.grey.x, 2, PLACES.grey.z];
         case 'lantern': return [PLACES.lantern.x, 10, PLACES.lantern.z];
+        case 'map': {
+          const [mx, , mz] = myWorld();
+          let best: (typeof DIG_SPOTS)[number] | null = null, bd = Infinity;
+          for (const k of maps) { const d = DIG_SPOTS[k], dd = Math.hypot(d.x - mx, d.z - mz); if (dd < bd) { bd = dd; best = d; } }
+          return best ? [best.x, best.y + 1.5, best.z] : null;
+        }
       }
       return null;
     }
@@ -677,7 +715,7 @@ const game: GameModule = {
       const nearCoral = Math.hypot(x - PLACES.coral.x, z - PLACES.coral.z) < 110 || Math.hypot(s.x - PLACES.coral.x, s.z - PLACES.coral.z) < 110;
       const nearMarket = Math.hypot(s.x - PLACES.market.x, s.z - PLACES.market.z) < 150 || Math.hypot(x - PLACES.market.x, z - PLACES.market.z) < 120;
       const underwater = mode === 1 && (y < -1 || Math.hypot(x - TEMPLE.x, z - TEMPLE.z) < 36);
-      return questFor(flags, { coral: nearCoral, market: nearMarket, underwater, tablets: seen.tablets.length });
+      return questFor(flags, { coral: nearCoral, market: nearMarket, underwater, tablets: seen.tablets.length, maps: maps.length });
     }
 
     // ---------- keys, mouse and touch ----------
@@ -904,6 +942,13 @@ const game: GameModule = {
       // in the world
       for (let i = 0; i < CHESTS.length; i++) { const c = CHESTS[i]; if (!chests.includes(i) && Math.hypot(wx - c.x, wz - c.z) < 2.6 && Math.abs(wy - c.y) < 3) return { label: 'Open the treasure chest', go: () => send({ t: 'act', k: 'chest', i }) }; }
       if (mode === 1) {
+        for (const k of maps) {
+          const d = DIG_SPOTS[k];
+          if (Math.hypot(wx - d.x, wz - d.z) < 2.6 && Math.abs(wy - d.y) < 2.5) {
+            const done = Math.round((digs[k] ?? 0) * 100);
+            return { label: `Hold E: dig for treasure${done ? ` (${done}%)` : ''}`, go: () => { send({ t: 'act', k: 'dig', i: k }); digT = 0.4; }, hold: true };
+          }
+        }
         if (Math.hypot(wx - TEMPLE.x, wz - TEMPLE.z) < 45) {
           if (!flags.door) for (let i = 0; i < 3; i++) { const L = LEVERS[i]; if (Math.hypot(wx - L.x, wz - L.z) < 2.4 && Math.abs(wy - L.y) < 3) return { label: `Turn the ${RING_NAMES[i]} ring (${SYMBOLS[rings[i]]} at the top)`, go: () => send({ t: 'act', k: 'lever', i }) }; }
           if (flags.door && !flags.courage && Math.hypot(wx - PEDESTAL.x, wz - PEDESTAL.z) < 2.6) return { label: 'Take the Pearl of Courage', go: () => send({ t: 'act', k: 'pearl' }) };
@@ -949,7 +994,6 @@ const game: GameModule = {
       me.x = Math.sign(lx || 1) * (hullHalf(0) - 0.8);
       me.y = DECK_Y + 0.2; me.vy = 0;
       yaw = yaw - s.h;
-      air = airMax(ups);
       sound('splash', 0.5);
     }
 
@@ -1037,19 +1081,13 @@ const game: GameModule = {
         if (me.y <= fl) { me.y = fl; me.vy = 0; me.ground = true; }
         else if (me.ground && me.y - fl < 0.5 && me.vy <= 0) me.y = fl;
         else me.ground = false;
-        anim = fishing ? 3 : 0;
+        digT = Math.max(0, digT - dt);
+        anim = fishing ? 3 : digT > 0 ? 4 : 0;
       }
-      // air
-      const max = airMax(ups);
-      if (anim === 2) {
-        const vent = VENTS.some((v) => Math.hypot(me.x - v.x, me.z - v.z) < 2.2);
-        air = vent ? Math.min(max, air + dt * 25) : air - dt;
-        if (vent && Math.random() < dt * 6) sound('bubble');
-        if (air <= 0) { air = 0; drownT -= dt; if (drownT <= 0) { drownT = 1; send({ t: 'act', k: 'dmg', n: 10 }); } }
-      } else air = Math.min(max, air + dt * 12);
+      // the bubble helmet never runs out (Tim: fewer time limits); the vents still bubble
+      if (anim === 2 && Math.random() < dt * 6 && VENTS.some((v) => Math.hypot(me.x - v.x, me.z - v.z) < 2.2)) sound('bubble');
       me.x = Math.max(-740, Math.min(740, me.x)); me.z = Math.max(-740, Math.min(740, me.z));
     }
-    let drownT = 1;
 
     function overboard(lx: number, lz: number) {
       const p = view.shipToWorld(lx, me.y, lz);
@@ -1217,11 +1255,6 @@ const game: GameModule = {
       if (questEl.textContent !== q.text) { questEl.textContent = q.text; questEl.parentElement!.classList.remove('pop'); void questEl.offsetWidth; questEl.parentElement!.classList.add('pop'); }
       hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, Math.round(hp))}`;
       hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, hp)}%`;
-      const max = airMax(ups);
-      airEl.hidden = anim !== 2 && air >= max - 0.5;
-      airEl.querySelector('span')!.textContent = `🫧 ${Math.ceil(air)}s`;
-      airEl.querySelector<HTMLElement>('i')!.style.width = `${(air / max) * 100}%`;
-      airEl.classList.toggle('low', air < 8);
       const hull = sh[4], hmax = sh[5] || hullMax(ups);
       hullEl.querySelector('span')!.textContent = `🚢 ${Math.round(hull)} / ${hmax}${lk.length ? ` · 💧 ${lk.length / 4} leak${lk.length > 4 ? 's' : ''}!` : ''}`;
       hullEl.querySelector<HTMLElement>('i')!.style.width = `${(hull / hmax) * 100}%`;

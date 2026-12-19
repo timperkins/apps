@@ -12,15 +12,16 @@ export interface GameRules {
 
 export const RULES: Record<string, GameRules> = {
   tidebound: {
-    goal: 'Gather the **Tide Pearls** with Captain Bram and your crew, then face the 👻 **Drowned Lantern** in the storm. Follow the ✦ on the compass at the top.',
+    goal: 'A treasure-hunting sandbox at sea. Get 🗺️ **treasure maps**, sail to the ❌, dig up sails, flags and keepsakes, and paint the **Second Chance**. No set path: chase the legends of the Tide Pearls and the 👻 **Drowned Lantern** whenever you like.',
     rules: [
-      'You start on the **Second Chance**, Bram\'s ship. Walk up to things and press **E**: the ☸️ **wheel** (steer and raise the sails), four 💣 **cannons**, the 🔭 **crow\'s nest**, and Bram himself.',
-      '**Chapter 1** has three pearls: the **Pearl of Courage** in the Sunken Temple at Coral Reach, the **Pearl of Joy** from the Barrel Race at the Raft Market, and the **Pearl of Sorrow** at the foggy Grey Shallows, where ghost ships hunt. With all three, sail south into the storm.',
-      '**Diving**: jump off at the gangway (the gap in the middle of the rail). **Shift** dives, **Space** swims up. Watch your 🫧 **air** and breathe at the bubble vents. Read the 3 stone tablets, then turn the Ring Door\'s rings with the levers to match.',
-      '**Cannons**: aim with the mouse and click. The dotted line shows where the ball will land. At the wheel, click to fire every cannon on the side you\'re looking at.',
-      'When the ship is hit it gets 💧 **leaks**: hold **E** on one to fix it. If the hull reaches zero, Bram patches her up at the last dock and you lose a few coins.',
-      '🎣 **Fishing**: press **F** facing open water, wait for the ❗, press F again, then hold F to keep the green zone on the fish. Sell fish to **Wren** (Haven Rock) or **Coralie** (Raft Market) and buy **upgrades**: hull, sails, cannons, cutlass and air.',
-      'The whole crew shares one purse and one voyage. Up to **8 players**: friends join with 📱 **Invite** (a QR code) or a code, or just open the game to auto-join. Your voyage is saved on the captain\'s device.',
+      'You start on the **Second Chance**, Bram\'s ship. Walk up to things and press **E**: the ☸️ **wheel** (steer and raise the sails), four 💣 **cannons**, the 🔭 **crow\'s nest**, and Bram.',
+      '🗺️ **Treasure maps**: Bram gives you the first. Buy more from **Wren** or **Coralie**, find them in chests, and fish them out of sunk ghost ships. Each map puts a ❌ with a golden beam on an island. Stand on it and **hold E** to dig. Digging together is faster.',
+      '🎨 Every chest has coins and a new **sail**, **flag** or **keepsake**. Open 🎒 to hoist sails and flags on the ship and see your Treasure Log.',
+      '**Legends** (any order): the Ring Door and **Pearl of Courage** in the Sunken Temple, the Barrel Race at the Raft Market for the **Pearl of Joy**, ghost ships in the Grey Shallows for the **Pearl of Sorrow**, and the **Drowned Lantern** in the southern storm. You can fight her any time: each pearl makes her weaker.',
+      '**Diving**: jump off at the gangway. **Shift** dives, **Space** swims up. Your bubble helmet never runs out.',
+      '**Cannons**: aim with the mouse and click. At the wheel, click to fire every cannon on the side you\'re looking at. Hits make 💧 **leaks**: hold **E** on one to fix it.',
+      '🎣 **Fishing**: press **F** facing open water, wait for the ❗, then hold F to keep the green zone on the fish. Sell fish for coins.',
+      'The whole crew shares one purse and one voyage. Up to **8 players**: friends join with 📱 **Invite** (a QR code) or a code, or just open the game to auto-join.',
     ],
     keys: ['Click the game to look around with the mouse', 'WASD move, Shift run (or dive in the water), Space jump (or swim up)', 'E use / talk / take the wheel or a cannon, E again to let go', 'Click: swing your cutlass, or fire a cannon', 'At the wheel: W / S sails up and down, A / D steer', 'F fish · M map · I fish bag', 'Phones: drag on the left to move, drag on the right to look, ✋ use, 🗡️ attack, 🎣 fish, ⤒ ⤓ swim up and down'],
   },
