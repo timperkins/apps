@@ -1126,7 +1126,7 @@ const game: GameModule = {
         const [wx, wy, wz] = myWorld();
         const dist = mode === 2 ? 7 : anim === 2 ? 4.5 : 5;
         const p = mode === 2 ? 0.25 : pitch;
-        const head = new THREE.Vector3(wx, wy + (anim >= 1 && anim <= 2 ? 0.6 : 1.6), wz);
+        const head = new THREE.Vector3(wx, wy + (anim >= 1 && anim <= 2 ? 0.6 : 1.25), wz);
         const back = new THREE.Vector3(-Math.sin(wyaw) * Math.cos(p), Math.sin(-p) * -1, -Math.cos(wyaw) * Math.cos(p));
         const right = new THREE.Vector3(-Math.cos(wyaw), 0, Math.sin(wyaw));
         camPos.copy(head).addScaledVector(back, dist).addScaledVector(right, 0.6);

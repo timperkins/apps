@@ -6,7 +6,7 @@ import { randomCharacter } from '../../hub/character';
 import { animate, cloneRig, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
   BRAM_LOOK, CORALIE_LOOK, PIP_LOOK, WREN_LOOK, barrelBoat, bubbleHelmet, buildBuoy, buildCrab, buildEel, buildLeviathan, buildLighthouse,
-  buildPearl, buildSailor, buildShip, buildTentacle, buildWorld, fishingRod, glow, softDot, symbolTex, type ShipModel, type WorldModel,
+  buildPearl, buildSailor, SAILOR_CHEST, SAILOR_TOP, buildShip, buildTentacle, buildWorld, fishingRod, glow, softDot, symbolTex, type ShipModel, type WorldModel,
 } from './models';
 import { CHESTS, ES, EK, PR, lanternPos } from './sim';
 import { PEARLS, RING_ANSWER, RING_NAMES } from './data';
@@ -20,7 +20,7 @@ export interface ShownP {
 }
 export interface Env { tod: number; storm: number; fog: number; under: boolean; t: number }
 
-interface PersonV { rig: Rig & { cutlass?: THREE.Object3D }; key: string; tag: THREE.Sprite | null; helmet: THREE.Mesh; rod: THREE.Object3D; barrel: THREE.Group; lastSwing: number; swingT: number; px: number; py: number; pz: number; speed: number; mode: number }
+interface PersonV { rig: Rig & { cutlass?: THREE.Object3D }; key: string; tag: THREE.Sprite | null; helmet: THREE.Mesh; rod: THREE.Object3D; barrel: THREE.Group; lastSwing: number; swingT: number; px: number; py: number; pz: number; speed: number; mode: number; base: THREE.Vector3; swimT?: number; swimLast?: number }
 interface EnemyV { kind: number; o: THREE.Object3D; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; hp: number; st: number; bar?: THREE.Sprite; barV: number; seen: boolean; dying: number; t: number; parts?: ReturnType<typeof buildLeviathan> }
 interface Particle { s: THREE.Sprite; vx: number; vy: number; vz: number; g: number; life: number; max: number; grow: number; fade: boolean }
 
@@ -92,7 +92,7 @@ const SKIES = [
   [1.0, '#081030', '#1c2c54', '#8aa0d8', 0.7, 0.75, '#1a2844'],
 ] as const;
 
-const tmpTag = new THREE.Vector3();
+const tmpTag = new THREE.Vector3(), tmpV = new THREE.Vector3();
 
 export class View {
   renderer: THREE.WebGLRenderer;
@@ -193,7 +193,7 @@ export class View {
     this.bram.root.position.set(BRAM_SPOT.x, QUARTER_Y, BRAM_SPOT.z);
     this.bram.root.rotation.y = -0.4;
     const bramTag = nameTag('Captain Bram', '#ffd36a');
-    bramTag.position.y = 2.25;
+    bramTag.position.y = SAILOR_TOP + 0.45;
     this.tags.push(bramTag);
     this.bram.root.add(bramTag);
     this.ship.g.add(this.bram.root);
@@ -201,7 +201,7 @@ export class View {
       const [x, y, z, yaw] = this.world.npcSpots[id];
       const rig = buildSailor(look, { cutlass: false });
       const tag = nameTag(label, '#ffd36a');
-      tag.position.y = 2.25;
+      tag.position.y = SAILOR_TOP + 0.45;
       this.tags.push(tag);
       rig.root.add(tag);
       rig.root.position.set(x, y, z);
@@ -334,17 +334,17 @@ export class View {
       if (!v) {
         const rig = buildSailor(s.look);
         const tag = s.me ? null : nameTag(s.name);
-        if (tag) { tag.position.y = 2.2; rig.root.add(tag); this.tags.push(tag); }
+        if (tag) { tag.position.y = SAILOR_TOP + 0.45; rig.root.add(tag); this.tags.push(tag); }
         const helmet = bubbleHelmet();
         helmet.visible = false;
-        rig.root.add(helmet);
+        rig.head.add(helmet);
         const rod = fishingRod();
         rod.visible = false;
         rig.hand[1].add(rod);
         const barrel = barrelBoat();
         barrel.visible = false;
         rig.root.add(barrel);
-        v = { rig, key, tag, helmet, rod, barrel, lastSwing: s.swing, swingT: 1, px: s.x, py: s.y, pz: s.z, speed: 0, mode: -1 };
+        v = { rig, key, tag, helmet, rod, barrel, lastSwing: s.swing, swingT: 1, px: s.x, py: s.y, pz: s.z, speed: 0, mode: -1, base: new THREE.Vector3(s.x, s.y, s.z) };
         this.people.set(s.id, v);
       }
       const r = v.rig.root;
@@ -353,6 +353,7 @@ export class View {
         (s.mode === 0 ? this.ship.g : this.scene).add(r);
         v.mode = s.mode;
         r.position.set(s.x, s.y, s.z);
+        v.base.set(s.x, s.y, s.z);
         v.px = s.x; v.py = s.y; v.pz = s.z;
       }
       if (s.swing !== v.lastSwing) { v.lastSwing = s.swing; v.swingT = 0; }
@@ -360,25 +361,22 @@ export class View {
       const moved = Math.hypot(s.x - v.px, s.z - v.pz) / Math.max(dt, 0.001);
       v.speed += (Math.min(8, moved) - v.speed) * Math.min(1, dt * 10);
       v.px = s.x; v.py = s.y; v.pz = s.z;
-      if (s.me) r.position.set(s.x, s.y, s.z);
-      else r.position.lerp(new THREE.Vector3(s.x, s.y, s.z), Math.min(1, dt * 12));
+      if (s.me) v.base.set(s.x, s.y, s.z);
+      else v.base.lerp(tmpV.set(s.x, s.y, s.z), Math.min(1, dt * 12));
+      r.position.copy(v.base);
+      // yaw first, then lean: a swimmer leans forward the way they face
+      r.rotation.order = 'YXZ';
       r.rotation.set(0, s.yaw, 0);
       const swim = s.anim === 1 || s.anim === 2;
       const racing = s.mode === 2;
       v.helmet.visible = s.anim === 2;
       v.rod.visible = s.anim === 3;
-      if (v.rig.cutlass) v.rig.cutlass.visible = s.anim !== 3 && !racing && s.station < 0;
+      if (v.rig.cutlass) v.rig.cutlass.visible = s.anim === 0 && !racing && s.station < 0;
       v.barrel.visible = racing;
-      animate(v.rig, this.time, s.dead ? 0 : swim ? Math.max(3, v.speed) : racing ? 0 : v.speed, 0, s.anim === 3 || racing ? {} : { swing: v.swingT });
-      if (swim) {
-        r.rotation.x = s.anim === 2 ? 1.25 - s.pitch * 0.8 : 1.1;
-        v.rig.hips.position.y = 0.2;
-        if (s.anim === 1) r.position.y = s.y - 0.5;
-        const k = this.time * 6;
-        v.rig.arm[0].rotation.set(-2.6 + Math.sin(k) * 0.8, 0, 0.3); v.rig.arm[1].rotation.set(-2.6 - Math.sin(k) * 0.8, 0, -0.3);
-        v.rig.leg[0].rotation.x = Math.sin(k * 1.3) * 0.4; v.rig.leg[1].rotation.x = -Math.sin(k * 1.3) * 0.4;
-      } else if (racing) {
-        v.rig.hips.position.y = 0.35;
+      animate(v.rig, this.time, s.dead || swim || racing ? 0 : v.speed, 0, s.anim === 3 || racing ? {} : { swing: v.swingT });
+      if (swim) this.swimPose(v, s, r);
+      else if (racing) {
+        v.rig.hips.position.y = 0.75;
         v.barrel.position.y = -0.05 + Math.sin(this.time * 3 + s.id) * 0.06;
         const oar = v.barrel.getObjectByName('oar')!;
         oar.rotation.x = Math.sin(this.time * 8) * 0.5;
@@ -387,7 +385,7 @@ export class View {
       } else if (s.station === 0) {
         v.rig.arm[0].rotation.set(-1.2, 0, 0.2); v.rig.arm[1].rotation.set(-1.2, 0, -0.2);
       } else if (s.station >= 1 && s.station <= 4) {
-        v.rig.hips.position.y = 0.75;
+        v.rig.hips.position.y = 0.85;
         v.rig.knee[0].rotation.x = v.rig.knee[1].rotation.x = 0.8; v.rig.leg[0].rotation.x = v.rig.leg[1].rotation.x = -0.6;
         v.rig.arm[0].rotation.set(-1.1, 0, 0.3); v.rig.arm[1].rotation.set(-1.1, 0, -0.3);
       } else if (s.anim === 3) {
@@ -397,6 +395,48 @@ export class View {
       if (v.tag) v.tag.visible = !s.dead;
     }
     for (const [id, v] of this.people) if (!seen.has(id)) { v.rig.root.removeFromParent(); this.people.delete(id); }
+  }
+
+  /**
+   * Swimming: the body lies level (or tips with the dive), turning around the chest, not the feet. At the top:
+   * a front crawl with the head up and a flutter kick. Under water: a slow breaststroke and frog kick.
+   */
+  private swimPose(v: PersonV, s: ShownP, r: THREE.Object3D) {
+    const rig = v.rig, dive = s.anim === 2;
+    const lean = dive ? Math.max(0.35, Math.min(2.5, 1.5 - s.pitch * 0.9)) : 1.42;
+    r.rotation.set(lean, s.yaw, 0);
+    // put the chest where the swimmer is: at the surface it sits just under the water, so the head is out
+    const chest = tmpV.set(0, SAILOR_CHEST, 0).applyEuler(r.rotation);
+    r.position.set(v.base.x - chest.x, v.base.y + (dive ? 0.6 : 0.7) - chest.y, v.base.z - chest.z);
+    const pace = 0.45 + Math.min(1, v.speed / 3.5) * 0.55;
+    v.swimT = (v.swimT ?? 0) + (dive ? 3.2 : 5.5) * pace * (this.time - (v.swimLast ?? this.time));
+    v.swimLast = this.time;
+    const k = v.swimT + s.id;
+    rig.hips.position.y = 0.93;
+    rig.torso.rotation.set(0, 0, 0);
+    if (!dive) {
+      // front crawl: each arm turns all the way round, half a turn apart, and the body rolls with it
+      for (const i of [0, 1]) {
+        const a = -Math.PI + ((k + i * Math.PI) % (Math.PI * 2));
+        rig.arm[i].rotation.set(a, 0, (i ? -1 : 1) * 0.18);
+        rig.elbow[i].rotation.x = a > 0 ? -0.9 : -0.15; // bend coming back over the water
+        rig.leg[i].rotation.set(Math.sin(k * 2.2 + i * Math.PI) * 0.32, 0, (i ? -1 : 1) * 0.05);
+        rig.knee[i].rotation.x = 0.12 + Math.max(0, Math.sin(k * 2.2 + i * Math.PI)) * 0.25;
+      }
+      rig.torso.rotation.y = Math.sin(k) * 0.28;
+      rig.head.rotation.set(-1.05, -Math.sin(k) * 0.2, 0); // look ahead, out of the water
+    } else {
+      // breaststroke: arms sweep out and back together, then the legs kick
+      const p = Math.sin(k), pull = Math.max(0, p), kick = Math.max(0, -p);
+      for (const i of [0, 1]) {
+        const sd = i ? -1 : 1;
+        rig.arm[i].rotation.set(-2.95 + pull * 1.3, 0, sd * (0.15 + pull * 1.0));
+        rig.elbow[i].rotation.x = -0.2 - pull * 0.6;
+        rig.leg[i].rotation.set(-0.15 - kick * 0.5, 0, sd * (0.08 + kick * 0.45));
+        rig.knee[i].rotation.x = 0.15 + kick * 1.3;
+      }
+      rig.head.rotation.set(-0.55, 0, 0);
+    }
   }
 
   // ---------- enemies ----------
@@ -536,7 +576,7 @@ export class View {
     while (this.racers.length < n) {
       const g = new THREE.Group();
       const rig = buildSailor(randomCharacter(), { cutlass: false });
-      rig.hips.position.y = 0.35;
+      rig.hips.position.y = 0.75;
       g.add(barrelBoat(), rig.root);
       g.userData.rig = rig;
       this.scene.add(g);

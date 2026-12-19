@@ -331,6 +331,42 @@ export const PIP_LOOK: Character = { skin: '#f2c9a0', hair: 'curly', hairColor: 
 export const CORALIE_LOOK: Character = { skin: '#9a6440', hair: 'long', hairColor: '#2a1a10', shirt: 'stripes', shirtColor: '#2fbfb0', pants: 'skirt', pantsColor: '#e0443c', shoes: '#8a5a2b', hat: 'none', hatColor: '#e0443c', necklace: 'pearls', cape: 'none', capeColor: '#e0443c', glasses: 'none', bg: '#4fc3f7' };
 
 /** A person from My Character, holding a cutlass. Bram gets a big white beard. */
+const BONE_NAMES = new Set(['hips', 'torso', 'head', 'jaw', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR']);
+/** Scales what a bone holds (not the bones under it), and moves the bones under it to match. */
+function squash(bone: THREE.Object3D, k: THREE.Vector3, keep?: (o: THREE.Object3D) => THREE.Vector3 | null) {
+  for (const c of bone.children) {
+    c.position.multiply(k);
+    if (BONE_NAMES.has(c.name) || c instanceof THREE.Sprite) continue;
+    c.scale.multiply(keep?.(c) ?? k);
+  }
+}
+/** How far the inner body is lowered: the legs are about half as long, so the feet stay on the ground. */
+export const SAILOR_DROP = 0.4;
+/** Height of a round sailor's chest and the top of their head (for swimming, tags and the camera). */
+export const SAILOR_CHEST = 0.67, SAILOR_TOP = 1.35;
+
+/**
+ * Tim: "your character should look ... less tall, they should just look pretty even and round small like isometric".
+ * Short legs and body, wide and deep, a big head, stubby arms, 10% smaller overall. The hips stay at the same
+ * height inside the body (the body group is lowered instead), so every pose that sets hips.position.y still works.
+ */
+function roundUp(rig: Rig) {
+  const body = rig.root.children[0];
+  body.scale.multiplyScalar(0.9);
+  body.position.y = -SAILOR_DROP;
+  const legK = new THREE.Vector3(1.35, 0.5, 1.35), trunk = new THREE.Vector3(1.3, 0.75, 1.25), armK = new THREE.Vector3(1.3, 0.6, 1.3);
+  squash(rig.hips, legK); // the skirt, if any
+  for (const s of [0, 1]) {
+    squash(rig.leg[s], legK);
+    squash(rig.knee[s], legK, (o) => (o instanceof THREE.Mesh ? new THREE.Vector3(1.3, 1, 1.2) : null)); // the shoe keeps its height
+    squash(rig.arm[s], armK);
+    squash(rig.elbow[s], armK);
+    squash(rig.hand[s], new THREE.Vector3(1.35, 1.35, 1.35));
+  }
+  squash(rig.torso, trunk);
+  rig.head.scale.multiplyScalar(1.5);
+}
+
 export function buildSailor(c: Character, opts: { beard?: string; cutlass?: boolean } = {}): Rig & { cutlass?: THREE.Object3D } {
   const rig = buildPerson(c);
   if (opts.beard) {
@@ -338,6 +374,7 @@ export function buildSailor(c: Character, opts: { beard?: string; cutlass?: bool
     rig.head.add(mesh(new THREE.SphereGeometry(0.1, 14, 10).scale(1, 1.2, 0.7), bm, 0, 0.03, 0.07));
     rig.head.add(mesh(new THREE.SphereGeometry(0.05, 10, 8).scale(1.6, 0.6, 0.8), bm, 0, 0.085, 0.1));
   }
+  roundUp(rig);
   const baked = bakeRig(rig) as Rig & { cutlass?: THREE.Object3D };
   if (opts.cutlass !== false) {
     const cut = new THREE.Group();
@@ -354,8 +391,9 @@ export function buildSailor(c: Character, opts: { beard?: string; cutlass?: bool
 export function bubbleHelmet() {
   const m = new THREE.MeshPhysicalMaterial({ color: '#cfefff', transparent: true, opacity: 0.25, roughness: 0.05, transmission: 0, depthWrite: false });
   noOutline(m);
-  const s = new THREE.Mesh(new THREE.SphereGeometry(0.3, 18, 14), m);
-  s.position.y = 1.62;
+  // goes on the head bone (scaled about 1.8 times), so this is about 0.36 m across the face
+  const s = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), m);
+  s.position.y = 0.13;
   return s;
 }
 
