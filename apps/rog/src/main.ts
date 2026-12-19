@@ -42,6 +42,13 @@ const GAMES: Game[] = [
     color: '#8a4fd8',
   },
   {
+    id: 'lava-escape',
+    name: 'Lava Escape',
+    emoji: '🌋',
+    blurb: 'The floor is melting! Race up to 8 friends up the tower to the rescue balloon.',
+    color: '#e8461a',
+  },
+  {
     id: 'cookie-tapper',
     name: 'Cookie Tapper',
     emoji: '🍪',
