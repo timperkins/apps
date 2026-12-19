@@ -967,6 +967,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD move, mouse aim', 'Click / hold attack', 'Space dash', 'Right click or Q special', 'F potion, E use, P pause'],
   },
+  'stack-siege': {
+    goal: 'Build a castle, then knock down the rival kingdom\'s king before they knock down yours.',
+    rules: [
+      '**Build:** pick a piece at the bottom and tap the grid. Pieces stack on the ground or on blocks. Tap a piece to take it away and get your gold back.',
+      'You need your **👑 King** and at least one **weapon**. Hide the king behind thick walls!',
+      '**Wood** is cheap, **Stone** is strong, **Iron** (after 3 wins) is super tough. **Catapults** (after 1 win) lob over walls, **Fire Mortars** (after 5 wins) blow up.',
+      '**Battle:** drag back from anywhere and let go to fire the picked weapon. The dots show where it starts to fly. Each weapon has to reload.',
+      'Hits break pieces, towers fall over for real, and falling blocks hurt what they land on. The king who loses all his health loses.',
+      'Every battle pays **gold**, even a loss. Spend it on more pieces and **📏 Bigger land** to build a bigger castle. Beat all 12 kingdoms!',
+    ],
+    keys: ['Build: click to place, right click to take away, 1-9 pick a piece, E erase', 'Battle: drag and let go to fire, click a weapon or press 1-9 to pick it', 'Phones: tap and drag'],
+  },
   'plaque-invader': {
     goal: 'Toothbrush: keep the tooth safe until time runs out. Plaque: give the tooth 4 cavities.',
     rules: [
