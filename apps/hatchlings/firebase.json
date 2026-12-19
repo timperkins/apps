@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "trom-hatchlings",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

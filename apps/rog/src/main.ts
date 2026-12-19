@@ -62,6 +62,13 @@ const GAMES: Game[] = [
     blurb: 'Tap a giant cookie, double your taps, and hire grandmas, rolling pins and PCs to bake for you.',
     color: '#c9772f',
   },
+  {
+    id: 'hatchlings',
+    name: 'Hatchlings',
+    emoji: '🥚',
+    blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
+    color: '#d6408f',
+  },
 ];
 
 function gameUrl(id: string): string {
