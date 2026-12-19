@@ -11,6 +11,19 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'greatest-hits': {
+    goal: 'Keep your glowing **Power Core** alive for **20 nights** and beat **The Monster King**. The best bits of Tanks, Zombie Invasion, Battle, Smashtropolis, War and the clicker games in one.',
+    rules: [
+      '**Day**: drive around the city and smash crates, rocks and 💎 crystals for XP gems. Shoot gold-trimmed **chests** for a weapon (shotgun, flamethrower, bazooka, laser, minigun). Press 🌙 **Start night** early for bonus gold.',
+      '**Night**: zombies come down the roads to the core. Red arrows show where from. Every 5th night a **giant monster** stomps through the city.',
+      '**Level up**: pick 1 of 3 super upgrades, like Multi-shot, Fire, Ice, Ricochet, Grinder saws and Rail Shot.',
+      '🪙 **Gold Mine**: shoot it or tap it for gold. Hire diggers and dragons in the 🛒 **Shop** and they mine for you.',
+      '🛒 **Shop**: turrets, barricades and bombs go where your tank is, inside the base ring. Knights and archers fight by themselves. Upgrade towers from crossbows to cannons to rail guns.',
+      '🦖 **Mega Mode**: knocking out zombies fills the meter. When it is full, turn into a giant monster for 12 seconds and smash everything, even buildings.',
+      'If your tank gets smashed it is back at the base in 4 seconds. Standing near the core heals you. Your game saves every morning.',
+    ],
+    keys: ['WASD / arrows drive, mouse aims, hold click to shoot', 'Click the Gold Mine to mine it', 'Space Mega Mode · B Shop · N Start night · 1 2 3 pick an upgrade · M sound', 'Phones: drag on the left to drive, drag on the right to aim and shoot; let go and the tank shoots the closest thing by itself'],
+  },
   tidebound: {
     goal: 'A treasure-hunting sandbox at sea. Get 🗺️ **treasure maps**, sail to the ❌, dig up sails, flags and keepsakes, and paint the **Second Chance**. No set path: chase the legends of the Tide Pearls and the 👻 **Drowned Lantern** whenever you like.',
     rules: [

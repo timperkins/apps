@@ -8,6 +8,15 @@
    }
   ]
  },
+ "greatest-hits": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Greatest Hits, the best bits of the most-played games in one"
+   }
+  ]
+ },
  "stack-siege": {
   "out": "2026-12-19",
   "updates": [
