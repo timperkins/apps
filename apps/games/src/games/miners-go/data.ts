@@ -49,6 +49,16 @@ export const BOOTS = [
   { v: 230, cost: 0 }, { v: 265, cost: 500 }, { v: 300, cost: 5_000 }, { v: 340, cost: 50_000 }, { v: 390, cost: 500_000 },
 ];
 export const HELPER_COST = [2_500, 25_000, 250_000, 2_500_000, 25_000_000];
+/** Tim's page: when you get a helper you get a tiny TNT maker. It makes 15 mini TNT a minute, and every other helper adds 5 more. */
+export const MINI_PER_MIN = 15;
+export const MINI_PER_HELPER = 5;
+export const miniPerMin = (helpers: number) => (helpers > 0 ? MINI_PER_MIN + (helpers - 1) * MINI_PER_HELPER : 0);
+export const MINI_STORE = 10;
+/** Helpers place and blow up mini TNT. Their TNT is one kind below yours ("what you hold -1"), and each upgrade makes it one kind better ("-1+1+1").
+ *  A mini blast gives 2 rocks fewer than that TNT ("what you get -2"). Upgrades are for the helpers only, not you. */
+export const HELPER_TNT_COST = [5_000, 60_000, 800_000, 10_000_000, 150_000_000, 2_000_000_000];
+export const helperTntKind = (yourTnt: number, ups: number) => Math.max(0, Math.min(TNT_TYPES.length - 1, yourTnt - 1 + ups));
+export const miniRocks = (yourTnt: number, ups: number) => Math.max(1, TNT_TYPES[helperTntKind(yourTnt, ups)].rocks - 2);
 
 /** Mines: each one makes every ore worth a lot more, and rare ores show up more often. */
 export const MINE_NAMES = [
@@ -71,6 +81,9 @@ export const STATUE_SAME = 10;
 /** A visitor comes every 2 seconds and pays $10 for every statue (statues from deeper mines are worth more). */
 export const VISITOR_EVERY = 2;
 export const VISITOR_PAY = 10;
+/** Tim's page: better ores make better museum statues. A statue pays $10 times its ore's raw price (stone ×1 ... uranium ×3,000),
+ *  and a rainbow statue pays for all 8 ores at once. */
+export const statuePay = (ore: number) => VISITOR_PAY * (ore < 0 ? ORES.reduce((a, o) => a + o.raw, 0) : ORES[ore].raw);
 
 /** Tim's goal: a 1 with a LOT of zeros. A googol is a 1 with 100 zeros. */
 export const GOAL = 1e100;
