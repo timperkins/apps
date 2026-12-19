@@ -179,7 +179,7 @@ export type ToFriend =
   | { t: 'fx'; k: 'boom' | 'hit' | 'ko' | 'shot' | 'swing' | 'break' | 'hurt'; x: number; y: number; z: number; r?: number; a?: number[]; c?: number }
   | { t: 'msg'; text: string }
   | { t: 'over'; wave: number };
-export const PS = 13, ZS = 8, OS = 7, PR = 5;
+export const PS = 13, ZS = 8, OS = 7, PR = 6;
 
 // ---------- the host ----------
 export interface P {
@@ -610,7 +610,7 @@ export class Host {
     const os: number[] = [];
     for (const o of this.objs.values()) os.push(o.id, o.type, r(o.x), r(o.z), r(o.rot), Math.ceil((o.hp / o.max) * 100), r(o.aim));
     const pr: number[] = [];
-    for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)));
+    for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)), r(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
     return { t: 's', time: t, ps, zs, os, pr };
   }
 }

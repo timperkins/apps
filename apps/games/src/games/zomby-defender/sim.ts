@@ -1010,7 +1010,7 @@ export class Host {
         Math.ceil(p.hp), maxHpOf(p.kind, p.up), p.swing, p.dead ? 1 : 0, flags);
     }
     const pr: number[] = [];
-    for (const q of this.projs) pr.push(q.kind, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10));
+    for (const q of this.projs) pr.push(q.kind, Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.z * 10), Math.round(Math.atan2(q.vx, q.vz) * 100), Math.round(Math.atan2(q.vy, Math.hypot(q.vx, q.vz)) * 100));
     return { t: 's', time: t, ps, pr };
   }
 

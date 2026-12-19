@@ -55,7 +55,7 @@ export type ToFriend =
   | { t: 'kb'; vx: number; vy: number; vz: number }
   | { t: 'xp'; n: number }
   | { t: 'race'; places: string[]; done: boolean };
-export const PS = 11, ES = 10, PR = 4, BS = 7, TS = 5;
+export const PS = 11, ES = 10, PR = 6, BS = 7, TS = 5;
 
 interface AI { think: number; tx: number; tz: number; target: number; path: number; stuckT: number; lastX: number; lastZ: number; jumpCd: number; speedK: number; side: number }
 export interface P {
@@ -1143,7 +1143,7 @@ export class Host {
       ps.push(p.id, r(p.x * 100), r(p.y * 100), r(p.z * 100), r(p.yaw * 100), Math.ceil(p.hp), this.maxHp(p), p.cls, p.down ? Math.max(1, Math.ceil(p.down - this.time)) : 0, p.swing, flags);
     }
     for (const e of this.enemies.values()) es.push(e.id, e.k, r(e.x * 100), r(e.y * 100), r(e.z * 100), r(e.yaw * 100), Math.ceil(e.hp), e.max, e.atk, e.state);
-    for (const q of this.projs) pr.push(q.k, r(q.x * 100), r(q.y * 100), r(q.z * 100));
+    for (const q of this.projs) pr.push(q.k, r(q.x * 100), r(q.y * 100), r(q.z * 100), r(Math.atan2(q.vx, q.vz) * 100), r(Math.atan2(q.vy, Math.hypot(q.vx, q.vz)) * 100));
     for (const q of this.pets.values()) bs.push(q.owner, q.b, r(q.x * 100), r(q.y * 100), r(q.z * 100), r(q.yaw * 100), q.act);
     for (const t of this.turrets) ts.push(t.id, r(t.x * 100), r(t.y * 100), r(t.z * 100), r(t.yaw * 100));
     return { t: 's', time: this.time, ps, es, pr, bs, ts };

@@ -80,7 +80,7 @@ export type ToFriend =
   | { t: 'feed'; text: string }
   | { t: 'out'; place: number; by: string }
   | { t: 'over'; winner: string; id: number };
-export const PS = 10, PR = 5, LS = 6;
+export const PS = 10, PR = 6, LS = 6;
 
 // ---------- the host ----------
 interface Bot { goalX: number; goalZ: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number }
@@ -747,7 +747,7 @@ export class Host {
     const ps: number[] = [];
     for (const p of this.players.values()) ps.push(p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.ceil(p.hp), this.held(p), p.swing, p.dead);
     const pr: number[] = [];
-    for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)));
+    for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)), r(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
     return { t: 's', time: this.now(), ps, pr };
   }
 }

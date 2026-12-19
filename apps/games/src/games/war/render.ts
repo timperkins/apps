@@ -245,7 +245,9 @@ export class Renderer {
           const style = a.s ?? 0;
           const arc = style === 5 ? Math.sin(f * Math.PI) * 50 * z : style === 0 || style === 4 ? Math.sin(f * Math.PI) * 14 * z : 0;
           const x = sx + (ex - sx) * f, y = sy + (ey - sy) * f - arc;
-          const ang = Math.atan2(ey - sy, ex - sx);
+          // point along the arc: its slope is the straight line plus the arc's rise or fall
+          const lift = style === 5 ? 50 * z : style === 0 || style === 4 ? 14 * z : 0;
+          const ang = Math.atan2(ey - sy - lift * Math.PI * Math.cos(f * Math.PI), ex - sx);
           if (style === 0 || style === 4) {
             const L = (style === 4 ? 14 : 10) * z;
             ctx.strokeStyle = style === 4 ? '#4a3524' : '#f4e2c0'; ctx.lineWidth = Math.max(1, (style === 4 ? 2.5 : 1.6) * z);

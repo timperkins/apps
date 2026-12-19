@@ -640,7 +640,8 @@ export class View {
   }
 
   setProjectiles(pr: number[]) {
-    const n = pr.length / 4;
+    const PRZ = 6; // kind, x, y, z, heading*100, tilt*100
+    const n = pr.length / PRZ;
     while (this.projMeshes.length < n) {
       const m = new THREE.Mesh(this.geo('proj', () => new THREE.BoxGeometry(1, 1, 1)), this.mat(new THREE.MeshLambertMaterial({ color: 0xffffff })));
       this.scene.add(m);
@@ -649,13 +650,15 @@ export class View {
     this.projMeshes.forEach((m, i) => {
       m.visible = i < n;
       if (i >= n) return;
-      const kind = pr[i * 4];
-      m.position.set(pr[i * 4 + 1] / 10, pr[i * 4 + 2] / 10, pr[i * 4 + 3] / 10);
+      const o = i * PRZ, kind = pr[o];
+      m.position.set(pr[o + 1] / 10, pr[o + 2] / 10, pr[o + 3] / 10);
       const mat = m.material as THREE.MeshLambertMaterial;
       if (kind === 0) { m.scale.set(0.12, 0.12, 0.45); mat.color.setHex(0xf2eee0); }
       else if (kind === 1) { m.scale.set(0.06, 0.06, 0.7); mat.color.setHex(0x8a5a2b); }
       else { m.scale.set(0.25, 0.3, 0.25); mat.color.setHex(0x9a5ae0); }
-      m.rotation.y += 0.3;
+      // point it the way it's flying; only the round blobs spin
+      if (kind === 2) m.rotation.y += 0.3;
+      else m.rotation.set(-pr[o + 5] / 100, pr[o + 4] / 100, 0, 'YXZ');
     });
   }
 
