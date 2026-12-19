@@ -39,74 +39,58 @@ export const ROLES: Role[] = [
 ];
 
 // ---------- the Umbral Legion ----------
-export const EK = { shade: 0, wisp: 1, brute: 2, king: 3, chain: 4 } as const;
-export interface EnemyKind { name: string; hp: number; dmg: number; speed: number; reach: number; cd: number; ranged: boolean; embers: number; xp: number; size: number }
+export const EK = { shade: 0, wisp: 1, brute: 2, king: 3, chain: 4, heart: 5 } as const;
+export interface EnemyKind { name: string; hp: number; dmg: number; speed: number; reach: number; cd: number; ranged: boolean; xp: number; size: number }
 export const ENEMIES: EnemyKind[] = [
-  { name: 'Shade', hp: 60, dmg: 9, speed: 3.6, reach: 1.7, cd: 1.1, ranged: false, embers: 3, xp: 10, size: 1 },
-  { name: 'Wisp Archer', hp: 42, dmg: 8, speed: 3.0, reach: 22, cd: 2.2, ranged: true, embers: 4, xp: 12, size: 0.9 },
-  { name: 'Gloom Brute', hp: 340, dmg: 24, speed: 2.4, reach: 2.6, cd: 1.8, ranged: false, embers: 18, xp: 50, size: 1.9 },
-  { name: 'The Umbral King', hp: 4000, dmg: 30, speed: 0, reach: 0, cd: 0, ranged: true, embers: 200, xp: 600, size: 5 },
-  { name: 'Moon Chain', hp: 700, dmg: 0, speed: 0, reach: 0, cd: 0, ranged: false, embers: 30, xp: 60, size: 1 },
+  { name: 'Shade', hp: 60, dmg: 9, speed: 3.6, reach: 1.7, cd: 1.1, ranged: false, xp: 10, size: 1 },
+  { name: 'Wisp Archer', hp: 42, dmg: 8, speed: 3.0, reach: 22, cd: 2.2, ranged: true, xp: 12, size: 0.9 },
+  { name: 'Gloom Brute', hp: 340, dmg: 24, speed: 2.4, reach: 2.6, cd: 1.8, ranged: false, xp: 50, size: 1.9 },
+  { name: 'The Umbral King', hp: 4000, dmg: 30, speed: 0, reach: 0, cd: 0, ranged: true, xp: 600, size: 5 },
+  { name: 'Moon Chain', hp: 700, dmg: 0, speed: 0, reach: 0, cd: 0, ranged: false, xp: 60, size: 1 },
+  { name: 'Gloom Heart', hp: 900, dmg: 0, speed: 0, reach: 0, cd: 0, ranged: false, xp: 150, size: 2.2 },
 ];
 
 // ---------- leveling ----------
 export const xpFor = (lv: number) => 80 + lv * 60;
 export const levelHp = (role: Role, lv: number) => role.hp + (lv - 1) * 12;
 export const levelDmg = (lv: number) => 1 + (lv - 1) * 0.07;
-
-// ---------- the day and night ----------
-/** Solenne is sick: every day is shorter than it should be. Each shrine you light gives some daylight back. */
-export const dayLength = (night: number, shrines: number, done: boolean) =>
-  done ? 360 : night === 0 ? 260 : Math.max(110, 170 - night * 12) + shrines * 45;
-export const NIGHT_SECS = 95;
-export const DAWN_SECS = 6;
-
-export const nightCount = (night: number, players: number) => Math.round((9 + night * 4) * (1 + 0.55 * (players - 1)));
 export const enemyHpScale = (players: number) => 1 + 0.35 * (players - 1);
 
-// ---------- peace: farming and cooking ----------
-export const GROW_SECS = 40;
-export const RECIPES = [
-  { id: 'pie', name: 'Pumpkin Pie', icon: '🥧', cost: 1, about: 'Heals you to full.' },
-  { id: 'stew', name: 'Ember Stew', icon: '🍲', cost: 3, about: 'Warms the whole team: +25% damage and slow healing for 3 minutes.' },
-  { id: 'feast', name: 'Harvest Feast', icon: '🍗', cost: 6, about: 'The Hearth heals 500 and everyone is warmed for 5 minutes.' },
-] as const;
-export const WARM_SECS = 180;
-
-// ---------- war: things to build at the Last Wall ----------
-export const BALLISTA = { cost: 30, up: 60, range: 38, cd: 1.3, dmg: 34 };
-export const PUMPKIN_LAMP = { cost: 2, r: 6.5, dps: 14 };
-export const HEARTH_HP = 1500;
-
-// ---------- party: the Lantern Relay ----------
-export const RACE_SECS = 150;
+// ---------- painting the world ----------
+/** How far your own lantern paints color as you walk (and glide). */
+export const TRAIL_R = 5;
+/** How far a lit Ember Lamp brings the color back. */
+export const LAMP_R = 32;
+/** A broken Gloom Heart floods this much with color. */
+export const HEART_R = 36;
+/** Down? You get back up at the nearest lamp after this many seconds (or right away if a friend helps). */
+export const RESPAWN_SECS = 4;
 
 // ---------- the story ----------
 export interface Slide { img: 'e1' | 'e2' | 'e3' | 'e4'; title: string; text: string }
 
 export const INTRO: Slide[] = [
-  { img: 'e4', title: 'The sun is a dragon', text: 'The sun was never a star. It is Solenne, a great dragon of fire who circles the sky, and every morning her light wakes the world.' },
+  { img: 'e4', title: 'The sun is a dragon', text: 'The sun was never a star. It is Solenne, a great dragon of fire who circles the sky, and her light gives the world its colors.' },
   { img: 'e3', title: 'The falling moon', text: 'A thousand years ago a moon fell toward the world. Solenne flew up and swallowed it to save everyone. Its cold has been putting out her fire ever since.' },
-  { img: 'e2', title: 'The days get shorter', text: 'Now Solenne is dying. Every day is shorter than the last, and in the growing dark the Umbral Legion crawls out of the shadows to attack Emberhollow.' },
-  { img: 'e1', title: 'The Lightbearers', text: 'The Last Lantern still holds a spark of her fire. Carry it to the three Ember Shrines, then to Solenne\'s Crater, and light her again before the final sunset.' },
+  { img: 'e2', title: 'The grey', text: 'Now Solenne is fading, and the color is draining out of the world. Grass, flowers, rivers, all grey. In the grey, the Umbral Legion creeps out of the shadows.' },
+  { img: 'e1', title: 'The Lightbearers', text: 'Every Lightbearer carries a lantern with a spark of her fire. Wherever you walk, the color comes back. Paint the world bright again, and carry the light to Solenne.' },
 ];
 
 export const ENDING: Slide[] = [
   { img: 'e4', title: 'The last chain breaks', text: 'The Umbral King was never a king. He is the spirit of the moon Solenne swallowed, trapped inside her for a thousand years, only trying to get home.' },
-  { img: 'e1', title: 'Going home', text: 'Free at last, he rises into the night sky and becomes the moon again. The cold leaves Solenne, and the Last Lantern\'s spark lights her fire.' },
-  { img: 'e2', title: 'Dawn', text: 'Solenne wakes and climbs into the sky. The days grow long again, and every night the moon shines down on Emberhollow, keeping watch over her.' },
+  { img: 'e1', title: 'Going home', text: 'Free at last, he rises into the night sky and becomes the moon again. The cold leaves Solenne, and all the light you gathered rushes into her heart.' },
+  { img: 'e2', title: 'Color', text: 'Solenne wakes and climbs into the sky, and the color pours back over the whole world. Every night the moon shines down on Emberhollow, keeping watch over her.' },
 ];
 
 export interface Quest { id: string; title: string; text: string }
 export const QUESTS: Quest[] = [
-  { id: 'arrive', title: 'The Last Lantern', text: 'Talk to Elder Maren by the Hearth in Emberhollow.' },
-  { id: 'farm', title: 'Seeds of Light', text: 'Plant glowpumpkins in the garden and harvest 3.' },
-  { id: 'cook', title: 'Warm Bellies', text: 'Cook Ember Stew at Pip\'s pot (3 pumpkins).' },
-  { id: 'night', title: 'Hold the Last Wall', text: 'Night is coming. Build ballistas on the Wall and protect the Hearth until dawn.' },
-  { id: 'shrines', title: 'The Three Shrines', text: 'Carry the Last Lantern to the three Ember Shrines and light them.' },
-  { id: 'crater', title: 'Solenne\'s Crater', text: 'Bring the Lantern to the dragon\'s crater in the far north.' },
+  { id: 'arrive', title: 'A Spark Each', text: 'Talk to Elder Maren by the Hearth in Emberhollow.' },
+  { id: 'lamps', title: 'Bring Back the Color', text: 'Go out into the grey and light 3 Ember Lamps.' },
+  { id: 'heart', title: 'The Gloom Hearts', text: 'Smash a Gloom Heart. Nothing can be lit near one.' },
+  { id: 'shrines', title: 'The Three Shrines', text: 'Each Ember Shrine is guarded by a Gloom Heart. Smash it, then light the shrine.' },
+  { id: 'crater', title: 'Solenne\'s Crater', text: 'Go to the dragon\'s crater in the far north.' },
   { id: 'king', title: 'The Umbral King', text: 'Break the 4 Moon Chains to free the Umbral King.' },
-  { id: 'done', title: 'A New Dawn', text: 'Solenne is lit! Explore, farm, cook and race. The Legion still comes at night.' },
+  { id: 'done', title: 'Paint It All', text: 'Solenne is lit! Light every lamp and smash every Gloom Heart to paint the whole world.' },
 ];
 
 export interface Line { who: string; text: string }
@@ -114,34 +98,35 @@ export const TALK: Record<string, Line[][]> = {
   // Elder Maren, one list of lines for each quest step
   maren: [
     [
-      { who: 'Elder Maren', text: 'Lightbearers! You came. Look at the sky... the sun sets earlier every evening.' },
-      { who: 'Elder Maren', text: 'Solenne, our sun-dragon, is sick. When the light goes out for good, the Umbral Legion will cover the world.' },
-      { who: 'Elder Maren', text: 'This is the Last Lantern. It holds the final spark of her fire. Whoever carries it lights the way, and the shadows hate it.' },
-      { who: 'Elder Maren', text: 'But a long road needs full bellies. Go to the garden and grow some glowpumpkins first.' },
+      { who: 'Elder Maren', text: 'Lightbearers! You came. Look around you... Emberhollow is the last place with any color left.' },
+      { who: 'Elder Maren', text: 'Solenne, our sun-dragon, is fading. As her fire goes, the color goes with it, and the Umbral Legion lives in the grey.' },
+      { who: 'Elder Maren', text: 'Hold out your lanterns. There... a spark of her fire for each of you. Wherever you walk, the color will follow.' },
+      { who: 'Elder Maren', text: 'Out past the Wall are the old Ember Lamps. Light them and the color will come rushing back. Take your time. The grey isn\'t going anywhere.' },
     ],
-    [{ who: 'Elder Maren', text: 'The garden is just past the Hearth. Press E on a patch to plant, and again when the pumpkin glows.' }],
-    [{ who: 'Elder Maren', text: 'Good harvest! Take the pumpkins to Pip. Ember Stew makes a Lightbearer twice as brave.' }],
+    [{ who: 'Elder Maren', text: 'Look at the map (M): the lamps are the little flames. Shadows hate the light, so they burn where the color is bright.' }],
     [
-      { who: 'Elder Maren', text: 'Do you hear the horns? Night comes fast now. The Legion will march on the Last Wall.' },
-      { who: 'Elder Maren', text: 'Spend embers to build ballistas on the Wall, and pumpkins for Pumpkin Lamps at the gate. Shadows burn in their light.' },
+      { who: 'Elder Maren', text: 'Those purple crystals are Gloom Hearts. They drink the light. Nothing can be lit near one.' },
+      { who: 'Elder Maren', text: 'Smash one, and all the color it stole comes back at once.' },
     ],
     [
-      { who: 'Elder Maren', text: 'You held the wall! Now the real journey begins.' },
-      { who: 'Elder Maren', text: 'Three Ember Shrines still stand in the ruined kingdoms: Dawn in the west, Embers on the eastern mesa, and the Hollow in the north.' },
-      { who: 'Elder Maren', text: 'Climb anything. Hold Space in the air to glide. Light all three, and Solenne may live long enough for you to reach her.' },
+      { who: 'Elder Maren', text: 'Three Ember Shrines still stand: Dawn on a ruined tower in the west, Embers on the eastern mesa, and the Hollow in the north.' },
+      { who: 'Elder Maren', text: 'Each has a Gloom Heart beside it. Climb anything, hold Space in the air to glide, and ride the warm air up.' },
     ],
-    [{ who: 'Elder Maren', text: 'All three shrines burn! Their light has opened the way. Go north, to Solenne\'s Crater. Be brave, little lights.' }],
+    [{ who: 'Elder Maren', text: 'All three shrines burn! The mist over the crater is gone. Go north, to Solenne. Be brave, little lights.' }],
     [{ who: 'Elder Maren', text: 'The Umbral King... I always wondered why he never left her. Free him, but don\'t lose her.' }],
-    [{ who: 'Elder Maren', text: 'Look at that sunrise. You did it. Every night the moon will watch over us now. Thank you, Lightbearers.' }],
+    [{ who: 'Elder Maren', text: 'Look at that sky. You did it. There\'s still grey out there, though. Paint it all, Lightbearers!' }],
   ],
   pip: [[
-    { who: 'Pip the Cook', text: 'Hungry? Bring me glowpumpkins and I\'ll cook something warm. Stew for the whole team, if you bring three!' },
+    { who: 'Pip', text: 'My mum painted the sign over the bakery. Bright red, with a yellow loaf. It went grey last winter, and she... she went out to find the old lamps and didn\'t come back.' },
+    { who: 'Pip', text: 'If you light enough of them, maybe I\'ll see that red again. Maybe she\'ll see it too, wherever she is.' },
   ]],
   tula: [[
-    { who: 'Tula', text: 'Harvest Night is the best night of the year! Want to run the Lantern Relay? Through every ring, fastest Lightbearer wins.' },
+    { who: 'Tula', text: 'Want a tip? Your lantern paints as you glide, and it paints a lot wider than you\'d think. Jump off the Wall and swoop!' },
+    { who: 'Tula', text: 'Splitting up paints the world way faster. Meet back at a lamp if you get in trouble.' },
   ]],
   bram: [[
-    { who: 'Old Bram', text: 'I\'ve stood on this wall for forty winters. The Legion gets bolder every night. Build those ballistas, young one.' },
+    { who: 'Old Bram', text: 'Forty winters I stood on this wall. We built it to keep the Legion out. But walls don\'t stop the grey.' },
+    { who: 'Old Bram', text: 'Light does. Go on. You young ones don\'t need a wall, you need to go out there.' },
   ]],
 };
 
