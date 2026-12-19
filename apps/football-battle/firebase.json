@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "trom-football-battle",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

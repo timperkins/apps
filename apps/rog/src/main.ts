@@ -40,6 +40,13 @@ const GAMES: Game[] = [
     blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
     color: '#8a4fd8',
   },
+  {
+    id: 'football-battle',
+    name: 'Football Battle',
+    emoji: '🏈',
+    blurb: 'Own a football team and beat the other cities. Throw, dash, tackle and kick field goals. Up to 8 players.',
+    color: '#2f8f3a',
+  },
 ];
 
 function gameUrl(id: string): string {
