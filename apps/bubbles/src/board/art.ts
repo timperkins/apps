@@ -1,40 +1,24 @@
-// AI-drawn cartoons for bubbles, made in the browser with Firebase AI Logic (Gemini's image
-// model, billed to the Firebase project). Each picture is shrunk to a small transparent PNG and
-// stored on the bubble, so it's drawn once, not on every visit.
-import { GoogleAIBackend, ResponseModality, getAI, getGenerativeModel } from 'firebase/ai';
-import { app } from './firebase';
+// AI-drawn cartoons for bubbles. The app's server (/api/draw) asks Gemini's image model using
+// the project's GEMINI_API_KEY secret, after checking the person is signed in and under their
+// daily allowance. Each picture is shrunk here to a small transparent PNG and stored on the
+// bubble, so it's drawn once, not on every visit.
+import { auth } from './firebase';
 
-const MODEL = 'gemini-3.1-flash-image';
 /** Stored size in pixels (shown at about 36px, so this stays sharp on high-density screens). */
 const SIZE = 112;
 
-let model: ReturnType<typeof getGenerativeModel> | null = null;
-
-function imageModel() {
-  model ??= getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
-    model: MODEL,
-    generationConfig: { responseModalities: [ResponseModality.IMAGE] },
-  });
-  return model;
-}
-
-export function artPrompt(name: string, description?: string): string {
-  return [
-    description
-      ? `A single cute, simple cartoon icon of: ${description}. It stands for "${name}", a category of things to do in someone's life.`
-      : `A single cute, simple cartoon icon that represents "${name}", as a category of things to do in someone's life.`,
-    'Friendly sticker style: bold rounded shapes, thick soft dark outline, flat warm muted colours.',
-    'One object or scene, centred, filling most of the frame.',
-    'Plain pure white background. No text, letters, numbers or borders.',
-  ].join(' ');
-}
-
 /** Draw a cartoon for a bubble's name; resolves with a small PNG data URL. */
 export async function drawArt(name: string, description?: string): Promise<string> {
-  const result = await imageModel().generateContent(artPrompt(name, description));
-  const part = result.response.inlineDataParts()?.[0]?.inlineData;
-  if (!part) throw new Error('No picture came back.');
-  return shrink(`data:${part.mimeType};base64,${part.data}`);
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Sign in first.');
+  const res = await fetch('/api/draw', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ name, description }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { mimeType?: string; data?: string; error?: string };
+  if (!res.ok || !body.data) throw new Error(body.error ?? `The drawing server answered ${res.status}.`);
+  return shrink(`data:${body.mimeType ?? 'image/png'};base64,${body.data}`);
 }
 
 /** Scale to SIZE and turn the white background transparent. */

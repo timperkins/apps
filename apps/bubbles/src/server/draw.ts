@@ -1,0 +1,46 @@
+import 'server-only';
+import { GoogleGenAI, Modality } from '@google/genai';
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb } from './admin';
+import { artPrompt } from '@/board/prompt';
+
+/** Pictures one person can have drawn per day (UTC). Each costs a few cents of Gemini usage. */
+export const DAILY_LIMIT = 30;
+
+let client: GoogleGenAI | undefined;
+
+function ai(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not set');
+  client ??= new GoogleGenAI({ apiKey });
+  return client;
+}
+
+export class LimitError extends Error {}
+
+/**
+ * Counts one drawing against today's allowance (stored at drawQuota/{uid}, which the client
+ * rules don't expose), throwing LimitError once it's used up.
+ */
+export async function takeQuota(uid: string, day = new Date().toISOString().slice(0, 10)): Promise<void> {
+  const ref = adminDb().collection('drawQuota').doc(uid);
+  await adminDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const used = snap.get('day') === day ? Number(snap.get('count') ?? 0) : 0;
+    if (used >= DAILY_LIMIT) throw new LimitError(`That's ${DAILY_LIMIT} pictures today. Try again tomorrow.`);
+    tx.set(ref, { day, count: used + 1, updatedAt: FieldValue.serverTimestamp() });
+  });
+}
+
+/** Draws a cartoon and returns it as { mimeType, data (base64) }. */
+export async function drawPicture(name: string, description?: string): Promise<{ mimeType: string; data: string }> {
+  const response = await ai().models.generateContent({
+    model: process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image',
+    contents: artPrompt(name, description),
+    config: { responseModalities: [Modality.IMAGE] },
+  });
+  for (const part of response.candidates?.[0]?.content?.parts ?? []) {
+    if (part.inlineData?.data) return { mimeType: part.inlineData.mimeType ?? 'image/png', data: part.inlineData.data };
+  }
+  throw new Error('No picture came back.');
+}

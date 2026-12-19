@@ -1049,6 +1049,100 @@ button {
   }
 }
 
+/* ---- Check-off party (party.ts) ---- */
+
+.party-crowd {
+  position: fixed;
+  z-index: 49;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 190px;
+  padding: 0 4px env(safe-area-inset-bottom);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(255, 250, 240, 0.9), rgba(255, 250, 240, 0.55) 45%, transparent);
+}
+
+.party-fan {
+  position: relative;
+  transform-origin: 50% 100%;
+  margin-bottom: -4px;
+}
+
+.party-fan svg {
+  display: block;
+  overflow: visible;
+}
+
+.party-shout {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  margin-bottom: 26px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: #fffaf0;
+  border: 2px solid #3f453f;
+  color: #3f453f;
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+}
+
+.party-shout::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 8px;
+  height: 8px;
+  background: #fffaf0;
+  border: 2px solid #3f453f;
+  border-top: 0;
+  border-left: 0;
+  transform: translate(-50%, -4px) rotate(45deg);
+}
+
+.party-float {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  font-size: 20px;
+}
+
+.party-banner {
+  position: fixed;
+  z-index: 51;
+  left: 50%;
+  top: 40%;
+  display: flex;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: clamp(38px, 11vw, 72px);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  color: var(--accent, #e07a5f);
+  -webkit-text-stroke: 2px #3f453f;
+  paint-order: stroke fill;
+  text-shadow:
+    0 4px 0 #fffaf0,
+    0 8px 22px rgba(0, 0, 0, 0.25);
+}
+
+.party-banner span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party-crowd {
+    display: none;
+  }
+}
+
 .board.panel-open .add {
   right: calc(min(340px, 86vw) + 20px);
 }

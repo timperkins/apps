@@ -1,7 +1,7 @@
-import './style.css';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, logOut, redirectError, signIn } from './firebase';
 import { drawArt } from './art';
+import { throwParty } from './party';
 import { ICON_CHOICES, iconFor, loadEmoji, searchEmoji } from './icons';
 import {
   type Bubble,
@@ -718,7 +718,10 @@ function renderItem(item: TodoItem): HTMLLIElement {
   li.querySelector<HTMLInputElement>('input[type=checkbox]')!.addEventListener('change', (e) => {
     const done = (e.target as HTMLInputElement).checked;
     const b = focused();
-    if (done && b) celebrate(li.querySelector<HTMLElement>('.check span')!, b.color);
+    if (done && b) {
+      celebrate(li.querySelector<HTMLElement>('.check span')!, b.color);
+      throwParty(b.color);
+    }
     editItems((items) => items.map((i) => (i.id === item.id ? { ...i, done } : i)));
   });
   const text = li.querySelector<HTMLTextAreaElement>('textarea')!;
@@ -942,6 +945,7 @@ function todoRow(b: Bubble, item: TodoItem): HTMLElement {
     celebrating.add(item.id);
     row.classList.add('celebrating');
     celebrate(row.querySelector<HTMLElement>('.box')!, b.color);
+    throwParty(b.color);
     elements.get(b.id)?.animate(
       [
         { transform: 'translate(-50%, -50%) scale(1)' },

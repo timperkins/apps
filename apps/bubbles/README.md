@@ -10,25 +10,32 @@ things you're responsible for float as thought bubbles above your head.
   never in this public repo or on the public site. Change either from the `⋯` menu.
 - Tap **+** to add a bubble. It finds an open spot near the head and opens for naming.
 - Tap a bubble to open it into a big cloud with its to-do list (the cursor starts in "Add a to-do"): add, tick, edit or delete items.
-- Each bubble gets a little cartoon drawn by AI from its name (`src/art.ts`, Firebase AI Logic with
-  the Gemini image model, billed to the Firebase project; needs AI Logic turned on in the Firebase
-  console). It's shrunk to a 112px PNG and stored on the bubble. Until it's drawn, or if drawing
-  fails, an emoji inferred from the name shows (`src/icons.ts`, using emojibase's keywords). Tap
+- Each bubble gets a little cartoon drawn by AI from its name. The browser (`src/board/art.ts`)
+  asks the app's server route `/api/draw` (`src/server/draw.ts`), which checks the Firebase ID
+  token, counts the drawing against a daily allowance of 30 per person (`drawQuota/{uid}`, server
+  only) and calls Gemini's image model with the project's `GEMINI_API_KEY` secret. It's shrunk to a 112px PNG and stored on the bubble. Until it's drawn, or if drawing
+  fails, an emoji inferred from the name shows (`src/board/icons.ts`, using emojibase's keywords). Tap
   the picture in an opened bubble to describe what you want and redraw it, or pick any emoji.
 - The `✓ To-dos` button opens a see-through sidebar with every open to-do from every bubble;
-  checking one off sets off confetti.
+  checking one off (there or in an opened bubble) throws a party (`src/board/party.ts`): a crowd of
+  stick figures pops up to clap, jump for joy and wave tiny flags, confetti cannons fire and a
+  cheer bounces across the screen. Check off more while they're up for a combo.
 - Drag a bubble to move it. A trail of circles always connects it back to the head.
 - Tap **×** (or "Let go of this bubble") to delete one. Undo is offered for 5 seconds.
+
+It's a Next.js app on Firebase App Hosting (backends `bubbles` and `bubbles-preview`). The board
+itself is plain DOM code in `src/board/`, started by `src/app/page.tsx` in the browser.
 
 Data lives in Firestore database `bubbles` (`bubbles-preview` for branch previews and local dev),
 under `users/{email}/bubbles/{id}` (`text`, `color`, `x`, `y`, `items[]`, `createdAt`).
 
 The tails start on a head-sized ellipse below the mark, and new bubbles avoid a face-sized box
-under it (`headParts` in `src/model.ts`, sized from a typical portrait photo).
+under it (`headParts` in `src/board/model.ts`, sized from a typical portrait photo).
 
 ```sh
 npm run dev          # local, uses the preview database
 npm test             # unit tests
 npm run test:rules   # firestore.rules against the emulator (needs Java 25+)
-npm run build        # typecheck + build
+npm run typecheck    # TypeScript
+npm run build        # Next.js build
 ```

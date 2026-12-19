@@ -31,13 +31,13 @@ export const app = initializeApp({
 
 export const auth = getAuth(app);
 
-// CI sets VITE_FIRESTORE_DATABASE_ID to `bubbles` for prod and `bubbles-preview` for previews;
+// apphosting.yaml sets NEXT_PUBLIC_FIRESTORE_DATABASE_ID to `bubbles` for prod and `bubbles-preview` for previews;
 // local builds use the preview database. The local cache shows bubbles instantly on reopen and
 // keeps offline edits until the connection is back.
 export const db = initializeFirestore(
   app,
   { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
-  import.meta.env.VITE_FIRESTORE_DATABASE_ID || 'bubbles-preview',
+  process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID || 'bubbles-preview',
 );
 
 /** Resolves with an error message if returning from a redirect sign-in failed. */
