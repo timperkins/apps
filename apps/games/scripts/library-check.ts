@@ -1,11 +1,11 @@
 // Plays The Endless Library headless with simple bot heroes and checks the whole story works: each book's cocoons
-// get their story words, get painted back to life, open and free their folk, its boss appears and goes down, the
+// get their story words (and the surprise blanks while you play), open and free their folk, its boss appears and goes down, the
 // Margin's Blank is beaten and the last chapter is read, plus a Story Night round. Run with `npm run library-check`.
 let fake = 0;
 (globalThis as unknown as { performance: { now: () => number } }).performance = { now: () => fake };
 const { Host, COCOON } = await import('../src/games/endless-library/sim');
 const { AREAS, ENEMIES, CH, PLAYER_SPEED, SWORDS, SPLASHES } = await import('../src/games/endless-library/data');
-const { step, heightAt, paintGrid } = await import('../src/games/endless-library/world');
+const { step, heightAt } = await import('../src/games/endless-library/world');
 type HostT = InstanceType<typeof Host>;
 type AreaId = keyof typeof AREAS;
 
@@ -51,46 +51,25 @@ function travel(h: HostT, ids: number[], to: AreaId, kind = 'book') {
   return h.state.area === to;
 }
 
-/** The nearest grey patch of ground for a bot to go and paint. */
-function greySpot(h: HostT, x: number, z: number, salt: number) {
-  const paint = (h as unknown as { paint: Uint8Array }).paint;
-  const g = paintGrid(h.state.area as AreaId);
-  let best: { x: number; z: number } | null = null, bd = Infinity;
-  for (let i = 0; i < paint.length; i++) {
-    if (paint[i] || !g.inside(i)) continue;
-    const cx = (i % g.G) * g.cell - g.R + g.cell / 2, cz = Math.floor(i / g.G) * g.cell - g.R + g.cell / 2;
-    const d = Math.hypot(cx - x, cz - z) + ((i * 7 + salt * 13) % 9);
-    if (d < bd) { bd = d; best = { x: cx, z: cz }; }
-  }
-  return best;
-}
-
 function playBook(h: HostT, ids: number[], book: 'gulch' | 'frost' | 'jungle' | 'margin', limit = 900) {
   const a = AREAS[book];
-  let t = 0, deaths = 0, frees = 0, wordsAt = -1, paintedAt = -1;
+  let t = 0, deaths = 0, frees = 0, wordsAt = -1, suddens = 0;
   const start = Date.now();
   for (; t < limit; t += dt) {
     fake += dt * 1000;
     const s = h.state;
     let goal: { x: number; z: number } | null = null;
-    const needPaint = s.phase === 'explore' && s.color < s.colorNeed;
     if (s.phase === 'words') { for (const id of ids) if (h.players.get(id)!.vote < 0) h.handle(id, { t: 'vote', i: Math.floor(Math.random() * 3) }); }
     else if (wordsAt < 0) wordsAt = t;
-    if (paintedAt < 0 && s.color >= s.colorNeed) paintedAt = t;
+    if (s.sudden.length) { suddens += ids.some((id) => h.players.get(id)!.svote >= 0) ? 0 : 1; for (const id of ids) if (h.players.get(id)!.svote < 0) h.handle(id, { t: 'sudden', i: Math.floor(Math.random() * 3) }); }
     if (s.phase === 'explore' && a.rescues.length && s.cocoons.some((c) => c !== 3)) {
       const i = s.cocoons.findIndex((c) => c !== 3);
       goal = a.rescues[i];
-    } else if (s.phase === 'boss' || (s.phase === 'explore' && !needPaint)) goal = { x: a.bossAt![0], z: a.bossAt![1] };
+    } else if (s.phase === 'boss' || s.phase === 'explore') goal = { x: a.bossAt![0], z: a.bossAt![1] };
     else if (s.phase === 'read') {
       for (const id of ids) { const p = h.players.get(id)!; h.handle(id, { t: 'p', x: a.bossAt![0], y: 0, z: a.bossAt![1] + 8, yaw: 0, held: 0, riding: false }); h.handle(id, { t: 'read', on: true }); void p; }
     }
-    if (s.phase !== 'read' && s.phase !== 'words') for (const id of ids) {
-      const p = h.players.get(id)!;
-      // free folk first, then go paint the grey parts (shooting ink ahead) until the book is colorful enough
-      const g = needPaint && !(a.rescues.length && s.cocoons.some((c) => c !== 3)) ? greySpot(h, p.x, p.z, id) : goal;
-      botTick(h, id, g, 0);
-      if (needPaint && g && !p.dead) { const yaw = Math.atan2(g.x - p.x, g.z - p.z); h.handle(id, { t: 'p', x: p.x, y: p.y, z: p.z, yaw, held: 1, riding: false }); h.handle(id, { t: 'atk', dx: Math.sin(yaw), dy: -0.25, dz: Math.cos(yaw) }); }
-    }
+    if (s.phase !== 'read' && s.phase !== 'words') for (const id of ids) botTick(h, id, goal, 0);
     h.tick(dt);
     for (const o of h.out) {
       if (o.m.t === 'fx' && o.m.k === 'ko' && o.m.r === -1) deaths++;
@@ -100,7 +79,7 @@ function playBook(h: HostT, ids: number[], book: 'gulch' | 'frost' | 'jungle' | 
     if (s.phase === 'cleared' || s.phase === 'end') break;
   }
   void start;
-  return { t, deaths, frees, phase: h.state.phase, words: wordsAt, painted: paintedAt, story: h.state.words.join(','), fear: h.state.fear };
+  return { t, deaths, frees, phase: h.state.phase, words: wordsAt, suddens, story: h.state.story.join(' '), fear: h.state.fear };
 }
 
 for (const n of [1, 4, 8]) {
@@ -116,7 +95,8 @@ for (const n of [1, 4, 8]) {
     if (!ok) break;
     const r = playBook(h, ids, book);
     const done = r.phase === (book === 'margin' ? 'end' : 'cleared');
-    check(done && (h.state.chapters & CH[book]) > 0, `${n}p: ${AREAS[book].name} saved in ${Math.round(r.t)}s (words picked at ${Math.round(r.words)}s [${r.story}, ${r.fear}], ${h.state.colorNeed}% painted at ${Math.round(r.painted)}s, ${r.frees} freed, ${r.deaths} times turned to paper)`);
+    check(done && (h.state.chapters & CH[book]) > 0, `${n}p: ${AREAS[book].name} saved in ${Math.round(r.t)}s (words picked at ${Math.round(r.words)}s, ${r.suddens} surprise blanks, ${r.frees} freed, ${r.deaths} times turned to paper)`);
+    if (n === 1) console.log(`   story: ${r.story} (boss scared of ${r.fear})`);
     if (!done) { console.log('   stuck in phase', h.state.phase, 'cocoons', h.state.cocoons, 'enemies', h.enemies.size); break; }
     check(travel(h, ids, 'stacks', 'door'), `${n}p: back to the Great Stacks`);
   }

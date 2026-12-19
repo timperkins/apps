@@ -3,11 +3,11 @@
 // countdown, and the whole party jumps into that book together.
 import { cleanCharacter, type Character } from '../../hub/character';
 import {
-  AREAS, BLANKS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PAINT, PARTY,
+  AREAS, BLANKS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY, SUDDEN,
   PLOTS, RESPAWN, SPLASHES, SWORDS, TWISTS, checkpoint, hpCost, hpScale, maxHp, plotPos,
   type AreaId, type BookId, type BossMove, type Fear, type PadKind, type Rain, type SteedKind, type Twist,
 } from './data';
-import { collide, heightAt, paintable, paintGrid, propsOf } from './world';
+import { collide, heightAt, isBook, propsOf } from './world';
 
 export { MAX_PLAYERS };
 
@@ -27,8 +27,10 @@ export interface State {
   /** story words: the chosen option per blank (-1 not yet), which blank is being voted on, and its options */
   words: number[]; wordI: number; wordOpts: number[];
   steed: SteedKind; rain: Rain | ''; fear: Fear | '';
-  /** how much of this book is painted (0-100) and how much wakes the boss */
-  color: number; colorNeed: number;
+  /** "Then, all of a sudden, ___!" votes that pop up while you play (options are SUDDEN indexes) */
+  sudden: number[]; sVotes: number[];
+  /** the story so far, line by line, read back when the book is saved */
+  story: string[];
   party: boolean; game: '' | 'pages' | 'race'; twist: Twist | ''; twistOpts: Twist[]; votes: number[];
   scores: [number, number][]; plots: [number, number][]; folk: string[]; readers: number; readNeed: number;
 }
@@ -42,6 +44,7 @@ export type ToHost =
   | { t: 'plot'; i: number }
   | { t: 'vote'; i: number }
   | { t: 'read'; on: boolean }
+  | { t: 'sudden'; i: number }
   | { t: 'skip' };
 
 export type FxKind = 'hit' | 'ko' | 'boom' | 'free' | 'burst' | 'heal' | 'hurt' | 'pick' | 'shoot' | 'splash' | 'bossdown' | 'swipe' | 'grow' | 'cp';
@@ -56,8 +59,7 @@ export type ToFriend =
   | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; c?: number; s?: string }
   | { t: 'msg'; text: string; big?: boolean }
   | { t: 'story'; key: StoryKey }
-  | { t: 'chapter'; bit: number }
-  | { t: 'paint'; area: AreaId; on: number[]; off: number[]; full?: boolean; c: number };
+  | { t: 'chapter'; bit: number };
 
 /** Snapshot strides. */
 export const PS = 13, ES = 10, PR = 4, PK = 4, WS = 5;
@@ -71,11 +73,11 @@ interface P {
   hp: number; max: number; dead: boolean; deadUntil: number; hurtAt: number;
   ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number;
   cdUntil: number; swing: number; reading: boolean;
-  score: number; cp: number; lap: number; done: number; vote: number; dirty: boolean;
+  score: number; cp: number; lap: number; done: number; vote: number; svote: number; dirty: boolean;
 }
 interface E {
   id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number;
-  cd: number; atk: number; zone: number; flag: number;
+  cd: number; atk: number; zone: number; flag: number; sleep: number;
   // bosses
   move?: BossMove | ''; moveAt?: number; nextAt?: number; moveI?: number; tx?: number; tz?: number; dashUntil?: number; hitIds?: Set<number>; angry?: boolean;
   thinkAt: number; ox: number; oz: number;
@@ -115,15 +117,8 @@ export class Host {
   private dirty = true;
   private stateAt = 0;
   private spawnAt = 0;
-  private paint = new Uint8Array(0);
-  private paintTotal = 1;
-  private paintCount = 0;
-  private paintOn: number[] = [];
-  private paintOff: number[] = [];
-  private paintAt = 0;
-  private smudgeAt = 0;
   private rainAt = 0;
-  private colorReached = false;
+  private bossTwist = false;
   private pagesLeft = 0;
   private partyRound = 0;
   private bossDue = 0;
@@ -143,7 +138,7 @@ export class Host {
     };
     this.state = {
       area: 'stacks', phase: 'explore', endAt: 0, chapters: this.world.chapters, travel: null,
-      cocoons: [], boss: 0, bossName: '', words: [], wordI: 0, wordOpts: [], steed: 'horse', rain: '', fear: '', color: 0, colorNeed: Math.round(PAINT.need * 100),
+      cocoons: [], boss: 0, bossName: '', words: [], wordI: 0, wordOpts: [], steed: 'horse', rain: '', fear: '', sudden: [], sVotes: [], story: [],
       party: false, game: '', twist: '', twistOpts: [], votes: [], scores: [], plots: this.world.plots, folk: this.world.folk,
       readers: 0, readNeed: 1,
     };
@@ -168,17 +163,12 @@ export class Host {
       id, name: String(name || 'Inkwarden').slice(0, 14), look: cleanCharacter(look),
       x: a.spawn[0] + Math.sin(ang) * 2, y: 0, z: a.spawn[1] + Math.cos(ang) * 2, yaw: Math.PI, held: 0, riding: false,
       hp: maxHp(s.hpLv), max: maxHp(s.hpLv), dead: false, deadUntil: 0, hurtAt: 0,
-      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, dirty: true,
+      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, svote: -1, dirty: true,
     };
     p.y = heightAt(this.state.area, p.x, p.z);
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: this.state.area, yaw: p.yaw });
-    if (this.paint.length) {
-      const on: number[] = [];
-      for (let i = 0; i < this.paint.length; i++) if (this.paint[i]) on.push(i);
-      this.send(id, { t: 'paint', area: this.state.area, on, off: [], full: true, c: this.state.color });
-    }
     if (this.state.phase === 'words' || this.state.phase === 'vote') this.tally();
     this.roster();
     this.touch();
@@ -192,6 +182,7 @@ export class Host {
     this.players.delete(id);
     this.roster();
     if (this.players.size && (this.state.phase === 'words' || this.state.phase === 'vote')) this.tally();
+    if (this.players.size && this.state.sudden.length) this.suddenTally();
     this.touch();
     this.msg(`${p.name} closed their book.`);
   }
@@ -208,7 +199,7 @@ export class Host {
         if (p.dead) return;
         if ([m.x, m.y, m.z, m.yaw].some((v) => !Number.isFinite(v))) return;
         p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.held = m.held ? 1 : 0;
-        p.riding = !!m.riding && (p.steed || this.state.phase === 'race' || paintable(this.state.area));
+        p.riding = !!m.riding && (p.steed || this.state.phase === 'race' || isBook(this.state.area));
         break;
       case 'atk': this.attack(p, m.dx, m.dy, m.dz); break;
       case 'burst': this.burst(p); break;
@@ -219,6 +210,9 @@ export class Host {
         if (this.state.phase === 'words' && m.i >= 0 && m.i < this.state.wordOpts.length) { p.vote = m.i; this.tally(); }
         break;
       case 'read': p.reading = !!m.on; break;
+      case 'sudden':
+        if (this.state.sudden.length && m.i >= 0 && m.i < this.state.sudden.length) { p.svote = m.i; this.suddenTally(); }
+        break;
       case 'skip':
         if (id !== 1) return;
         if (this.state.travel) this.state.travel.at = Math.min(this.state.travel.at, this.time + 0.5);
@@ -253,8 +247,6 @@ export class Host {
     if (ENEMIES[e.k]?.brain === 'boss') {
       if ((fear === 'pillows' && how === 'sword') || (fear === 'balloons' && how === 'ink')) dmg *= 2;
       if (fear === 'dancing' && how === 'burst') { dmg *= 1.5; e.move = ''; e.nextAt = Math.max(e.nextAt ?? 0, this.time + 3.5); this.msg(`${ENEMIES[e.k].name} is too dizzy from dancing to attack!`); }
-      // every hit paints the boss a little more
-      this.paintCircle(e.x, e.z, 1.5 + ENEMIES[e.k].r * 0.5);
     }
     e.hp -= dmg;
     this.fx('hit', e.x, e.y + (e.k === COCOON ? 1.2 : ENEMIES[e.k].h * 0.7), e.z, { r: Math.round(dmg) });
@@ -268,7 +260,6 @@ export class Host {
     const def = ENEMIES[e.k];
     if (def.brain === 'boss') { this.bossDown(e); return; }
     this.fx('ko', e.x, e.y + 0.6, e.z, { r: e.k });
-    this.paintCircle(e.x, e.z, 2.6 + def.r);
     // ink drops for whoever's nearby to pick up
     const n = 1 + (def.ink > 5 ? 1 : 0);
     for (let i = 0; i < n; i++) this.drop(e.x + (Math.random() - 0.5) * 1.5, e.z + (Math.random() - 0.5) * 1.5, 0, Math.ceil(def.ink / n));
@@ -304,7 +295,6 @@ export class Host {
         .sort((a, b) => a.d - b.d)
         .slice(0, w.hits);
       this.fx('swipe', p.x + fx * 1.2, p.y + 1.1, p.z + fz * 1.2, { c: p.id, r: p.sword });
-      this.paintCircle(p.x + fx * 1.8, p.z + fz * 1.8, PAINT.swing);
       for (const h of hits) this.hurtEnemy(h.e, w.dmg, p, 'sword');
     } else {
       const w = SPLASHES[p.splash];
@@ -347,7 +337,6 @@ export class Host {
       const r = e.k === COCOON ? 0 : ENEMIES[e.k].r;
       if (DIST(e.x, e.z, p.x, p.z) < BURST.r + r) this.hurtEnemy(e, BURST.dmg * (1 + p.sword * 0.3), null, 'burst');
     }
-    this.paintCircle(p.x, p.z, PAINT.burst);
     for (const q of this.players.values()) {
       if (q.dead || DIST(q.x, q.z, p.x, p.z) > BURST.r) continue;
       q.hp = Math.min(q.max, q.hp + BURST.heal);
@@ -364,7 +353,6 @@ export class Host {
       p.hp = 0; p.dead = true; p.deadUntil = this.time + RESPAWN; p.riding = false;
       this.fx('ko', p.x, p.y + 0.8, p.z, { c: p.id, r: -1 });
       this.msg(`${p.name} turned into paper! Back in ${RESPAWN} seconds.`);
-      this.paintCircle(p.x, p.z, 2.5, true);
     }
   }
 
@@ -378,7 +366,7 @@ export class Host {
     const e: E = {
       id: this.nextE++, k, x: pos.x, y: heightAt(a, pos.x, pos.z), z: pos.z, yaw: Math.random() * 6.28,
       hp: Math.round(def.hp * scale), max: Math.round(def.hp * scale), cd: this.time + 1 + Math.random(), atk: 0, zone, flag: 0,
-      thinkAt: 0, ox: pos.x, oz: pos.z,
+      thinkAt: 0, ox: pos.x, oz: pos.z, sleep: 0,
     };
     if (def.brain === 'boss') { e.move = ''; e.nextAt = this.time + 2.5; e.moveI = 0; }
     this.enemies.set(e.id, e);
@@ -402,9 +390,8 @@ export class Host {
     s.party = to === 'hearth' && kind === 'party';
     s.phase = s.party ? 'vote' : 'explore';
     s.fear = ''; s.rain = ''; s.words = []; s.wordOpts = [];
-    this.bossDue = 0; this.colorReached = false;
-    this.resetPaint(to);
-    if (paintable(to)) { s.words = BLANKS.map(() => -1); this.startWord(0); }
+    this.bossDue = 0; this.bossTwist = false; s.sudden = []; s.sVotes = []; s.story = [];
+    if (isBook(to)) { s.words = BLANKS.map(() => -1); this.startWord(0); }
     const a = AREAS[to];
     if (s.party) { this.partyRound = 0; this.startVote(); }
     if (a.rescues.length) {
@@ -417,7 +404,7 @@ export class Host {
     }
     if (to === 'margin') {
       const b = this.spawnEnemy(a.boss!, a.bossAt![0], a.bossAt![1], 9);
-      b.flag = 1; b.yaw = 0; b.nextAt = Infinity; // asleep until the Margin has color again
+      b.flag = 1; b.yaw = 0; b.nextAt = Infinity; // asleep until you come close
       s.boss = b.id; s.bossName = ENEMIES[b.k].name;
       this.spawnAt = this.time + 2;
     }
@@ -527,17 +514,10 @@ export class Host {
       if (who === 'bolt' && !p.steed) { p.steed = true; p.dirty = true; }
     }
     if (s.cocoons.every((c) => c === 3)) {
-      if (this.colorReached) this.callBoss();
-      else this.msg(`Everyone is free! Now paint the book to ${s.colorNeed}% to call out whoever is behind this.`, true);
-    }
+      this.bossDue = this.time + 4;
+      this.msg('Everyone is free! But the ground is shaking...', true);
+    } else this.startSudden();
     this.touch();
-  }
-
-  private callBoss() {
-    if (this.bossDue || this.state.boss || this.state.phase !== 'explore') return;
-    if (this.state.area === 'margin') return; // the Blank wakes in marginTick
-    this.bossDue = this.time + 4;
-    this.msg('The book is full of color again! But the ground is shaking...', true);
   }
 
   private bossDown(e: E) {
@@ -546,7 +526,7 @@ export class Host {
     this.warns = [];
     for (const x of [...this.enemies.values()]) if (x.k !== COCOON) { this.fx('ko', x.x, x.y + 0.5, x.z, { r: x.k }); this.enemies.delete(x.id); }
     s.boss = 0;
-    this.fillPaint();
+    s.sudden = []; s.sVotes = [];
     const book = s.area as BookId | 'margin';
     if (book === 'margin') {
       s.phase = 'read';
@@ -571,7 +551,7 @@ export class Host {
   private marginTick() {
     const s = this.state;
     const b = s.boss ? this.enemies.get(s.boss) : undefined;
-    if (s.phase === 'explore' && b && this.colorReached) {
+    if (s.phase === 'explore' && b && this.alive().some((p) => DIST(p.x, p.z, b.x, b.z) < 26)) {
       b.flag = 0; b.nextAt = this.time + 3;
       s.phase = 'boss';
       this.msg('The Blank wakes up!', true);
@@ -640,83 +620,67 @@ export class Host {
     s.phase = 'explore'; s.endAt = 0; s.votes = []; s.wordOpts = [];
     this.spawnAt = this.time + 4;
     for (const p of this.players.values()) p.vote = -1;
-    this.msg(`📖 The story is written! Paint the grey world back to life. ${s.area === 'margin' ? 'Color wakes the Blank...' : 'Free the trapped story folk.'}`, true);
+    s.story = BLANKS.map((b, i) => b.line.replace('___', b.opts[s.words[i]].word));
+    this.msg(`📖 The story is written! ${s.area === 'margin' ? 'Now find the Blank...' : 'Now free the trapped story folk.'}`, true);
     this.touch();
   }
 
-  // ---------- paint ----------
-  private resetPaint(id: AreaId) {
-    if (!paintable(id)) { this.paint = new Uint8Array(0); this.paintCount = 0; this.state.color = 0; return; }
-    const g = paintGrid(id);
-    this.paint = new Uint8Array(g.G * g.G);
-    let total = 0;
-    for (let i = 0; i < g.G * g.G; i++) if (g.inside(i)) total++;
-    this.paintTotal = total; this.paintCount = 0; this.state.color = 0;
-    this.paintOn = []; this.paintOff = [];
-    this.all({ t: 'paint', area: id, on: [], off: [], full: true, c: 0 });
-  }
-
-  private fillPaint() {
-    const id = this.state.area;
-    if (!paintable(id)) return;
-    const g = paintGrid(id);
-    for (let i = 0; i < this.paint.length; i++) if (g.inside(i)) this.paint[i] = 1;
-    this.paintCount = this.paintTotal;
-    this.state.color = 100;
-    this.all({ t: 'paint', area: id, on: [-1], off: [], full: true, c: 100 });
-    this.paintOn = []; this.paintOff = [];
-  }
-
-  /** Paint (or with `erase`, smudge) every cell in a circle. */
-  private paintCircle(x: number, z: number, r: number, erase = false) {
-    const id = this.state.area;
-    if (!this.paint.length || this.state.phase === 'words') return;
-    const g = paintGrid(id);
-    const c = g.cell;
-    const x0 = Math.max(0, Math.floor((x - r + g.R) / c)), x1 = Math.min(g.G - 1, Math.floor((x + r + g.R) / c));
-    const z0 = Math.max(0, Math.floor((z - r + g.R) / c)), z1 = Math.min(g.G - 1, Math.floor((z + r + g.R) / c));
-    for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
-      const cx = ix * c - g.R + c / 2, cz = iz * c - g.R + c / 2;
-      if ((cx - x) ** 2 + (cz - z) ** 2 > (r + c * 0.35) ** 2) continue;
-      const i = iz * g.G + ix;
-      if (!g.inside(i)) continue;
-      if (!erase && !this.paint[i]) { this.paint[i] = 1; this.paintCount++; this.paintOn.push(i); }
-      else if (erase && this.paint[i]) { this.paint[i] = 0; this.paintCount--; this.paintOff.push(i); }
-    }
-  }
-
-  private paintTick() {
+  // ---------- "Then, all of a sudden, ___!" ----------
+  private startSudden() {
     const s = this.state;
-    if (!this.paint.length || s.phase === 'words') return;
-    for (const p of this.players.values()) if (!p.dead && p.y < heightAt(s.area, p.x, p.z) + 0.6) this.paintCircle(p.x, p.z, p.riding ? PAINT.ride : PAINT.walk);
-    // the Blank's creatures smudge the color away where they walk
-    if (this.time > this.smudgeAt && s.color < 100) {
-      this.smudgeAt = this.time + 0.6;
-      for (const e of this.enemies.values()) if (e.zone === -1 && e.k !== COCOON && ENEMIES[e.k].brain !== 'boss') this.paintCircle(e.x, e.z, PAINT.smudge, true);
-    }
-    // what the sky rains
-    const ps = this.alive();
-    if (s.rain && ps.length && this.time > this.rainAt && (s.phase === 'explore' || s.phase === 'boss')) {
-      const p = ps[Math.floor(Math.random() * ps.length)];
-      const ang = Math.random() * Math.PI * 2, d = 3 + Math.random() * 9;
-      const x = p.x + Math.sin(ang) * d, z = p.z + Math.cos(ang) * d;
-      if (s.rain === 'paint') { this.rainAt = this.time + 0.9; this.paintCircle(x, z, 3.5); this.fx('splash', x, heightAt(s.area, x, z) + 0.2, z, { r: 3.5, c: Math.floor(Math.random() * 5) }); }
-      else if (s.rain === 'ink') { this.rainAt = this.time + 2.5; this.drop(x, z, 0, 6); }
-      else { this.rainAt = this.time + 6; this.drop(x, z, 1, 25); }
-    }
-    if (this.time > this.paintAt && (this.paintOn.length || this.paintOff.length)) {
-      this.paintAt = this.time + 0.15;
-      const c = Math.floor((this.paintCount / this.paintTotal) * 100);
-      this.all({ t: 'paint', area: s.area, on: this.paintOn, off: this.paintOff, c });
-      this.paintOn = []; this.paintOff = [];
-      s.color = c;
-      if (!this.colorReached && c >= s.colorNeed) {
-        this.colorReached = true;
-        if (s.area === 'margin') this.msg('Color is flooding back into the Margin. Something wakes up...', true);
-        else if (s.cocoons.every((x) => x === 3)) this.callBoss();
-        else this.msg(`The book is ${c}% painted! Free the rest of the story folk to finish it.`, true);
-        this.touch();
+    if (s.sudden.length) return;
+    const pool = SUDDEN.map((_, i) => i).filter((i) => SUDDEN[i].v !== `tw:${s.twist}` && SUDDEN[i].v !== `rain:${s.rain}`);
+    s.sudden = pool.sort(() => Math.random() - 0.5).slice(0, 3);
+    s.sVotes = [0, 0, 0];
+    for (const p of this.players.values()) p.svote = -1;
+    this.msg('✏️ A new blank in the story! Pick what happens next (Z, X or C).');
+    this.touch();
+  }
+
+  private suddenTally() {
+    const s = this.state;
+    s.sVotes = s.sudden.map(() => 0);
+    for (const p of this.players.values()) if (p.svote >= 0 && p.svote < s.sudden.length) s.sVotes[p.svote]++;
+    this.touch();
+    if (![...this.players.values()].every((p) => p.svote >= 0)) return;
+    const top = Math.max(...s.sVotes);
+    const ties = s.sVotes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
+    const w = SUDDEN[s.sudden[ties[Math.floor(Math.random() * ties.length)]]];
+    s.sudden = []; s.sVotes = [];
+    s.story.push(`Then, all of a sudden, ${w.word}!`);
+    this.msg(`${w.icon} All of a sudden, ${w.word}!`, true);
+    const [kind, arg] = w.v.split(':');
+    if (kind === 'tw') s.twist = arg as Twist;
+    else if (kind === 'rain') { s.rain = arg as Rain; this.rainAt = this.time + 1; }
+    else if (kind === 'sleep') {
+      for (const e of this.enemies.values()) {
+        if (e.k === COCOON) continue;
+        if (ENEMIES[e.k].brain === 'boss') e.nextAt = Math.max(e.nextAt ?? 0, this.time + 7);
+        else e.sleep = this.time + 14;
       }
+    } else if (kind === 'cake') {
+      for (const p of this.alive()) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, d = 2 + Math.random() * 4; this.drop(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, i ? 0 : 1, i ? 8 : 30); }
+    } else if (kind === 'heal') {
+      for (const p of this.players.values()) { p.burst = BURST.fill; p.hp = p.max; p.dirty = true; }
+    }
+    this.touch();
+  }
+
+  private rainTick() {
+    const s = this.state;
+    const ps = this.alive();
+    if (!s.rain || !ps.length || this.time < this.rainAt || (s.phase !== 'explore' && s.phase !== 'boss')) return;
+    const p = ps[Math.floor(Math.random() * ps.length)];
+    const ang = Math.random() * Math.PI * 2, d = 3 + Math.random() * 9;
+    const x = p.x + Math.sin(ang) * d, z = p.z + Math.cos(ang) * d;
+    if (s.rain === 'ink') { this.rainAt = this.time + 2.5; this.drop(x, z, 0, 6); }
+    else if (s.rain === 'hearts') { this.rainAt = this.time + 6; this.drop(x, z, 1, 25); }
+    else {
+      // shooting stars land on a monster near someone
+      this.rainAt = this.time + 3.5;
+      const near = [...this.enemies.values()].filter((e) => e.k !== COCOON && e.flag !== 1 && this.alive().some((q) => DIST(q.x, q.z, e.x, e.z) < 22));
+      const e = near[Math.floor(Math.random() * near.length)];
+      if (e) { this.fx('boom', e.x, e.y + 0.5, e.z, { r: 2.5, s: 'star' }); this.hurtEnemy(e, ENEMIES[e.k].brain === 'boss' ? 60 : 80, null); }
     }
   }
 
@@ -832,6 +796,8 @@ export class Host {
     const a = s.area;
     if (e.k === COCOON || e.flag === 1) return;
     if (def.brain === 'boss') { this.bossTick(e, def, dt); return; }
+    if (this.time < e.sleep) return; // "all of a sudden, the monsters fell asleep"
+
     // who to go after
     let tx = 0, tz = 0, target: P | null = null, best = Infinity;
     for (const p of this.players.values()) {
@@ -882,6 +848,7 @@ export class Host {
   }
 
   private bossTick(e: E, def: (typeof ENEMIES)[number], dt: number) {
+    if (!this.bossTwist && e.hp < e.max * 0.5) { this.bossTwist = true; this.startSudden(); }
     const a = this.state.area;
     const ps = this.alive();
     if (!ps.length) return;
@@ -1047,7 +1014,6 @@ export class Host {
       if (!gone) keep.push(pr);
       else if (!pr.enemy) {
         if (!pr.splash) this.fx('splash', pr.x, pr.y, pr.z, { r: 0.4, c: pr.k });
-        this.paintCircle(pr.x, pr.z, PAINT.splash + pr.splash * 0.6);
       }
     }
     this.projs = keep;
@@ -1093,7 +1059,7 @@ export class Host {
     else if (s.area === 'margin') this.marginTick();
     else if (AREAS[s.area].rescues.length) this.bookTick(dt);
     else if (s.party) this.partyTick();
-    this.paintTick();
+    this.rainTick();
     for (const e of [...this.enemies.values()]) if (this.enemies.has(e.id)) this.enemyTick(e, dt);
     this.warnTick(dt);
     this.projTick(dt);
@@ -1106,7 +1072,7 @@ export class Host {
     }
     if (this.dirty || this.time - this.stateAt > 1) {
       this.dirty = false; this.stateAt = this.time;
-      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], words: [...s.words], wordOpts: [...s.wordOpts], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
+      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], words: [...s.words], wordOpts: [...s.wordOpts], sudden: [...s.sudden], sVotes: [...s.sVotes], story: [...s.story], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
     }
   }
 

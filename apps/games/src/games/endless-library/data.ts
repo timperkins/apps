@@ -220,8 +220,8 @@ export const INTRO: Line[] = [
   { who: 'Professor Quill', text: 'Every story ever told lives on these shelves. Open a book and you step right inside its world.' },
   { who: 'Professor Quill', text: 'But something is erasing them. We call it the Blank. Wherever it passes, the words fade and the colors turn to empty paper.' },
   { who: 'Professor Quill', text: 'The characters inside get wrapped in paper cocoons. If a story loses all of its characters, it is gone forever.' },
-  { who: 'Professor Quill', text: 'Your Quill-swords and your ink paint color back into the world. Even your footsteps leave color behind! Paint a book back to life, free its characters and bring them home to Hearthpage.' },
-  { who: 'Professor Quill', text: 'Oh, and a story is only half written until you choose its words. Before each book, you all fill in the blanks, and the book becomes whatever you wrote!' },
+  { who: 'Professor Quill', text: 'Your Quill-swords write color back into the world, and your ink pushes the Blank\'s creatures away. Free the trapped characters and bring them home to Hearthpage.' },
+  { who: 'Professor Quill', text: 'Oh, and a story is only half written until you choose its words. Before each book, you all fill in the blanks, and the book becomes whatever you wrote. And stories have surprises: new blanks will pop up while you play!' },
   { who: 'Professor Quill', text: 'Start with Dustwater Gulch. Cowboys, robots, a crashed starship, even a dragon or two. Step on its glowing book.' },
   { who: 'Professor Quill', text: '...And Inkwardens? If you ever find the very first book, the one with no title... please, call me.' },
 ];
@@ -259,13 +259,9 @@ export const ENDING: Line[] = [
   { who: 'Professor Quill', text: 'Thank you, Inkwardens. Come back any time. There is always another story.' },
 ];
 /** What Quill says when you talk to him, by progress. */
-// ---------- painting the books back to life ----------
-/** Each book starts grey. Your feet, your ink and your Color Burst paint it; reach `need` to wake the boss. */
-export const PAINT = { cell: 2.5, walk: 1.9, ride: 2.8, swing: 2.4, splash: 3.2, burst: 9, need: 0.3, smudge: 1.4 };
-
 // ---------- story words: before each book the team fills in the blanks ----------
 export type SteedKind = 'horse' | 'duck' | 'dragon';
-export type Rain = 'paint' | 'ink' | 'hearts';
+export type Rain = 'stars' | 'ink' | 'hearts';
 export type Fear = 'pillows' | 'balloons' | 'dancing';
 export interface Blank { line: string; opts: { word: string; icon: string; v: string }[] }
 export const BLANKS: Blank[] = [
@@ -274,10 +270,25 @@ export const BLANKS: Blank[] = [
   { line: 'Everyone in this book was ___.', opts: [
     { word: 'tiny as mice', icon: '🐭', v: 'tiny' }, { word: 'super bouncy', icon: '🌙', v: 'low' }, { word: 'zoomy fast', icon: '⚡', v: 'fast' }, { word: 'big-headed', icon: '🎈', v: 'heads' }] },
   { line: 'And the sky was raining ___.', opts: [
-    { word: 'paint', icon: '🎨', v: 'paint' }, { word: 'ink drops', icon: '💧', v: 'ink' }, { word: 'hearts', icon: '❤️', v: 'hearts' }] },
+    { word: 'shooting stars', icon: '🌠', v: 'stars' }, { word: 'ink drops', icon: '💧', v: 'ink' }, { word: 'hearts', icon: '❤️', v: 'hearts' }] },
   { line: 'But the villain was scared of ___!', opts: [
     { word: 'pillow fights', icon: '🛏️', v: 'pillows' }, { word: 'water balloons', icon: '🎈', v: 'balloons' }, { word: 'dance parties', icon: '🪩', v: 'dancing' }] },
 ];
+/** Blanks that pop up while you play: every time you free someone, and when the boss is half beaten. */
+export const SUDDEN: { word: string; icon: string; v: string }[] = [
+  { word: 'everyone shrank to the size of a mouse', icon: '🐭', v: 'tw:tiny' },
+  { word: 'gravity went wobbly', icon: '🌙', v: 'tw:low' },
+  { word: 'everyone got super speedy', icon: '⚡', v: 'tw:fast' },
+  { word: 'everybody\'s head got HUGE', icon: '🎈', v: 'tw:heads' },
+  { word: 'the sun went down', icon: '🌙', v: 'tw:night' },
+  { word: 'it started raining ink drops', icon: '💧', v: 'rain:ink' },
+  { word: 'it started raining hearts', icon: '❤️', v: 'rain:hearts' },
+  { word: 'shooting stars fell on the monsters', icon: '🌠', v: 'rain:stars' },
+  { word: 'every monster fell fast asleep', icon: '😴', v: 'sleep' },
+  { word: 'a giant cake fell from the sky', icon: '🎂', v: 'cake' },
+  { word: 'everyone felt AMAZING', icon: '🌈', v: 'heal' },
+];
+
 export const FEAR_ABOUT: Record<Fear, string> = {
   pillows: 'Quill-swords do double damage to the boss',
   balloons: 'Ink splashes do double damage to the boss',
@@ -285,9 +296,9 @@ export const FEAR_ABOUT: Record<Fear, string> = {
 };
 
 export function quillHint(ch: number): string {
-  if (!(ch & CH.gulch)) return 'Step onto the glowing book of Dustwater Gulch, on the left. Fill in the story words, paint the grey world back to life, free the three trapped characters, then face whatever guards them.';
+  if (!(ch & CH.gulch)) return 'Step onto the glowing book of Dustwater Gulch, on the left. Fill in the story words together, free the three trapped characters, then face whatever guards them. Watch for new blanks while you play!';
   if (!(ch & CH.frost)) return 'The Frostspire Tales have opened. Watch out for the Frost Wyrm. It breathes ice in a cone: step to the side!';
   if (!(ch & CH.jungle)) return 'The Verdant Deep is next. Old Mossjaw sweeps his tail in a ring. When you see the ring, get far away.';
   if (!(ch & CH.margin)) return 'The Untitled Book is open. Please... bring everyone. The Blank is stronger than anything you have faced.';
-  return 'Thank you for finishing my story. Every book can be painted again with new words, and Story Night is always open!';
+  return 'Thank you for finishing my story. Every book can be written again with new words, and Story Night is always open!';
 }

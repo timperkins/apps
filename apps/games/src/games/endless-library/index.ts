@@ -2,9 +2,9 @@
 // world you jump into (a wild-west gulch with a crashed starship, a snowy castle kingdom, a jungle of waterfalls).
 // Professor Quill, an old owl librarian, sends up to 8 Inkwardens into books the Blank has drained to grey paper.
 // What makes it different: before each book the team fills in the story's blanks (what you ride, what everyone is
-// like, what the sky rains, what the villain is scared of), and then you PAINT the book back to life. Your footsteps,
-// sword swipes, ink splashes and Color Burst all leave color behind; trees and houses pop back into color when you
-// paint them; the Blank's creatures smudge it away again. Peace in Hearthpage (flowers, rescued friends, the
+// like, what the sky rains, what the villain is scared of), and the book becomes what you wrote. While you play,
+// new blanks pop up ("Then, all of a sudden, ___!") every time you free someone and when the boss is half beaten,
+// and the whole team picks what happens next. Quill reads your story back when the book is saved. Peace in Hearthpage (flowers, rescued friends, the
 // Bookbinder's shop), a party in Story Night (vote on a twist, then race or grab pages, no clocks), and a sad
 // backstory: the Blank is the first story ever written, the one Quill never finished.
 //
@@ -19,13 +19,13 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AREAS, BURST, CHAPTER_END, ENDING, ENEMIES, FOLK, GROW_MS, HP_LEVELS, INTRO, MAX_PLAYERS, PARTY, PLAYER_SPEED, RESPAWN, SHOP_AT, BLANKS, FEAR_ABOUT,
+  AREAS, BURST, CHAPTER_END, ENDING, ENEMIES, FOLK, GROW_MS, HP_LEVELS, INTRO, MAX_PLAYERS, PARTY, PLAYER_SPEED, RESPAWN, SHOP_AT, BLANKS, FEAR_ABOUT, SUDDEN,
   SPLASHES, STEED_SPEED, SWORDS, TWISTS, checkpoint, hpCost, maxHp, plotPos, quillHint, type AreaId, type Line,
 } from './data';
 import { COCOON, ES, Host, PS, emptyWorld, type Save, type State, type ToFriend, type ToHost, type WorldSave } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
-import { heightAt, paintable, step, type Body } from './world';
+import { heightAt, isBook, step, type Body } from './world';
 import { sound } from './audio';
 
 const GAME_ID = 'endless-library';
@@ -68,6 +68,7 @@ const game: GameModule = {
         <div class="el-ko" hidden></div>
         <div class="el-prompt" hidden></div>
         <div class="el-vote" hidden></div>
+        <div class="el-sudden" hidden></div>
         <div class="el-slots"></div>
         <div class="el-touch"><div class="el-stick"><i></i></div><button class="el-t el-tjump">⤒</button><button class="el-t el-tswap">🔁</button><button class="el-t el-tatk">✒️</button><button class="el-t el-tburst">🌈</button><button class="el-t el-tuse">✋</button><button class="el-t el-tride">🐴</button></div>
         <div class="el-hint"></div>
@@ -83,7 +84,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.el-canvas');
     const hud = $('.el-hud'), screen = $('.el-screen'), hpEl = $('.el-hp'), goalEl = $('.el-goal'), inkEl = $('.el-ink'), teamEl = $('.el-team');
     const toastsEl = $('.el-toasts'), bannerEl = $('.el-banner'), koEl = $('.el-ko'), slotsEl = $('.el-slots'), hintEl = $('.el-hint'), hurtEl = $('.el-hurt');
-    const shopEl = $('.el-shop'), inviteEl = $('.el-invite'), menuEl = $('.el-menu'), talkEl = $('.el-talk'), promptEl = $('.el-prompt'), voteEl = $('.el-vote');
+    const shopEl = $('.el-shop'), inviteEl = $('.el-invite'), menuEl = $('.el-menu'), talkEl = $('.el-talk'), promptEl = $('.el-prompt'), voteEl = $('.el-vote'), suddenEl = $('.el-sudden');
     const bossEl = $('.el-boss'), arrowEl = $('.el-arrow'), scoresEl = $('.el-scores'), rideBtn = $<HTMLButtonElement>('[data-a="ride"]');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
@@ -209,18 +210,12 @@ const game: GameModule = {
           view.nextGate(cp);
           break;
         }
-        case 'paint': {
-          const was = view.color;
-          view.paint(m);
-          if (was < m.c && Math.floor(was / 10) !== Math.floor(m.c / 10) && m.c < 100) sound('page');
-          drawGoal();
-          break;
-        }
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; area = m.area; yaw = m.yaw; break;
         case 'fx': fx(m); break;
         case 'msg': if (m.big) banner(m.text.split('! ')[0] + (m.text.includes('! ') ? '!' : ''), m.text.includes('! ') ? m.text.slice(m.text.indexOf('! ') + 2) : ''); else toast(m.text); break;
         case 'story': {
-          const lines = m.key === 'ending' ? ENDING : CHAPTER_END[m.key];
+          const told = st && st.story.length && m.key !== 'ending' ? [{ who: 'Professor Quill', text: `What a story! ${st.story.join(' ')}` }] : [];
+          const lines = [...told, ...(m.key === 'ending' ? ENDING : CHAPTER_END[m.key])];
           sound('chapter');
           setTimeout(() => talk(lines), 1200);
           if (m.key === 'ending') { recordStat(GAME_ID, 'Times you finished the story'); partyRoundOver(GAME_ID); }
@@ -287,10 +282,10 @@ const game: GameModule = {
         sound('chapter');
         talk([
           { who: 'Professor Quill', text: `Here is the story you wrote: ${storyText(s)}` },
-          { who: 'Professor Quill', text: `Now paint it back to life! Everything you touch gets its color back. ${s.fear ? `And remember: ${FEAR_ABOUT[s.fear]}.` : ''}` },
+          { who: 'Professor Quill', text: `Now go and live it! Watch out: stories have surprises, and new blanks will pop up while you play. ${s.fear ? `And remember: ${FEAR_ABOUT[s.fear]}.` : ''}` },
         ]);
       }
-      if (s.phase === 'cleared' || s.phase === 'end') recordStat(GAME_ID, 'Books painted');
+      if (s.phase === 'cleared' || s.phase === 'end') recordStat(GAME_ID, 'Stories written');
       if (s.phase === 'results') {
         const top = s.scores[0];
         if (top && top[0] === myId && s.scores.length > 1) recordStat(GAME_ID, 'Story Night wins');
@@ -500,7 +495,7 @@ const game: GameModule = {
       bannerTimer = window.setTimeout(() => { bannerEl.hidden = true; }, 4200);
     }
 
-    function drawInk() { inkEl.textContent = `💧 ${num(ink)} ink`; rideBtn.hidden = !steed && !(st && paintable(st.area)); }
+    function drawInk() { inkEl.textContent = `💧 ${num(ink)} ink`; rideBtn.hidden = !steed && !(st && isBook(st.area)); }
 
     function bossInfo(): { hp: number; max: number } | null {
       for (let i = 0; i < es.length; i += ES) {
@@ -536,13 +531,13 @@ const game: GameModule = {
         big = '✏️ Write the story';
         small = `Blank ${s.wordI + 1} of ${BLANKS.length} · ${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} picked${host && roster.size > 1 ? ' <button data-a="skip">Pick now</button>' : ''}`;
       } else if (s.area === 'margin') {
-        if (s.phase === 'explore') small = `🎨 Paint the Margin: ${view.color}% / ${s.colorNeed}% · color wakes the Blank`;
+        if (s.phase === 'explore') small = 'Walk toward the Blank...';
         else if (s.phase === 'read') { big = '📖 Read the last chapter'; small = `Stand in the glowing circle and hold E: ${s.readers} / ${s.readNeed}`; }
         else if (s.phase === 'end') { big = '✨ The End'; small = 'Walk back to the door to go home'; }
         else small = s.bossName;
       } else {
         const freed = s.cocoons.filter((c) => c === 3).length;
-        if (s.phase === 'explore') small = `🎨 Painted ${view.color}% / ${s.colorNeed}% · Freed ${freed} / ${s.cocoons.length} · ${a.rescues.map((r, i) => `${s.cocoons[i] === 3 ? '✅' : '📄'} ${FOLK[r.who].name}`).join(' ')}`;
+        if (s.phase === 'explore') small = `Free the trapped story folk: ${freed} / ${s.cocoons.length} · ${a.rescues.map((r, i) => `${s.cocoons[i] === 3 ? '✅' : '📄'} ${FOLK[r.who].name}`).join(' ')}`;
         else if (s.phase === 'boss') small = `Beat the boss to save the story!${s.fear ? ` (${FEAR_ABOUT[s.fear]})` : ''}`;
         else small = 'Story saved! Walk back to the open book to go home';
       }
@@ -566,7 +561,20 @@ const game: GameModule = {
       }).join(' ');
     }
 
+    let mySudden = -1;
+    function drawSudden() {
+      const s = st;
+      if (!s || !s.sudden.length) { suddenEl.hidden = true; mySudden = -1; return; }
+      suddenEl.hidden = false;
+      const keys = ['Z', 'X', 'C'];
+      const html = `<h3>✏️ Then, all of a sudden, ___!<small>${s.sVotes.reduce((x, y) => x + y, 0)} / ${roster.size} picked</small></h3>`
+        + s.sudden.map((o, i) => `<button data-sudden="${i}" class="${mySudden === i ? 'mine' : ''}"><kbd>${keys[i]}</kbd> ${SUDDEN[o].icon} ${esc(SUDDEN[o].word)} <em>${s.sVotes[i] ?? 0}</em></button>`).join('');
+      if (suddenEl.innerHTML !== html) suddenEl.innerHTML = html;
+    }
+    function sudden(i: number) { if (!st?.sudden.length) return; mySudden = i; send({ t: 'sudden', i }); sound('cp'); drawSudden(); }
+
     function drawVote() {
+      drawSudden();
       if (st && st.phase === 'words') {
         const s = st;
         voteEl.hidden = false;
@@ -641,11 +649,12 @@ const game: GameModule = {
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-slot],[data-vote]');
+      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-slot],[data-vote],[data-sudden]');
       if (!b) return;
       if (b.dataset.buy) { send({ t: 'buy', what: b.dataset.buy as 'sword' | 'splash' | 'hp' }); sound('buy'); return; }
       if (b.dataset.slot) { setHeld(Number(b.dataset.slot) - 1); return; }
       if (b.dataset.vote !== undefined) { vote(Number(b.dataset.vote)); return; }
+      if (b.dataset.sudden !== undefined) { sudden(Number(b.dataset.sudden)); return; }
       const a = b.dataset.a;
       if (a === 'shop') openShop();
       else if (a === 'close-shop') shopEl.hidden = true;
@@ -688,6 +697,7 @@ const game: GameModule = {
       keys.add(k);
       if (k === 'b') { if (shopEl.hidden) openShop(); else shopEl.hidden = true; }
       else if ((st?.phase === 'vote' || st?.phase === 'words') && (k === '1' || k === '2' || k === '3')) vote(Number(k) - 1);
+      else if (st?.sudden.length && (k === 'z' || k === 'x' || k === 'c')) sudden('zxc'.indexOf(k));
       else if (k === 'q') setHeld(held ? 0 : 1);
       else if (k === '1' || k === '2') setHeld(Number(k) - 1);
       else if (k === 'f') burst();
@@ -768,7 +778,7 @@ const game: GameModule = {
       send({ t: 'burst' });
     }
     function toggleRide() {
-      if (!steed && !(st && paintable(st.area))) { toast('Free Bolt the robot in Dustwater Gulch to get a clockwork steed to ride everywhere'); return; }
+      if (!steed && !(st && isBook(st.area))) { toast('Free Bolt the robot in Dustwater Gulch to get a clockwork steed to ride everywhere'); return; }
       if (myDead || st?.phase === 'race') return;
       riding = !riding;
       sound(riding ? 'neigh' : 'cp');
