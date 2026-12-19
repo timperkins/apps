@@ -1220,3 +1220,83 @@ export function buildTurret() {
   g.add(head);
   return g;
 }
+
+// ---------- lesson things (Practice Grounds) ----------
+export function buildDummy(): Monster {
+  const m = golem(0.72, '#ffb03a', false);
+  // a straw-yellow practice target painted on its chest
+  const face = new THREE.Group();
+  face.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 20).rotateX(Math.PI / 2), mat('#ffffff', 0.7), 0, 0, 0));
+  face.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 20).rotateX(Math.PI / 2), mat('#e04a3a', 0.7), 0, 0, 0.005));
+  face.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 16).rotateX(Math.PI / 2), mat('#ffffff', 0.7), 0, 0, 0.01));
+  face.position.set(0, 0.25, 0.45);
+  m.body.add(face);
+  return m;
+}
+
+export function buildCritter(v: number): Monster {
+  const ids: BeastId[] = ['fox', 'turtle', 'owl'];
+  const b = buildBeast(ids[((v % 3) + 3) % 3]);
+  b.root.scale.setScalar(0.75);
+  const root = new THREE.Group();
+  root.add(b.root);
+  return { root, body: b.body, arms: b.wings, legs: b.legs, head: b.head, extra: b.tail ? [b.tail] : [], kind: 'critter' };
+}
+
+export function buildTargetProp(): Monster {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  body.add(mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.4, 8), mat('#8a5a32', 0.9), 0, 0.7, -0.05));
+  const board = new THREE.Group();
+  const cols = ['#ffffff', '#e04a3a', '#ffffff', '#e04a3a', '#ffd23a'];
+  cols.forEach((c, i) => board.add(mesh(new THREE.CylinderGeometry(0.7 - i * 0.14, 0.7 - i * 0.14, 0.08 + i * 0.012, 28).rotateX(Math.PI / 2), mat(c, 0.6), 0, 0, i * 0.012)));
+  board.position.y = 1.6;
+  body.add(board);
+  return { root, body, arms: [], legs: [], head: board, extra: [], kind: 'target' };
+}
+
+export function buildRingProp(): Monster {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const ring = mesh(new THREE.TorusGeometry(1.25, 0.16, 10, 36), glow('#ffd23a', 1.6), 0, 1.5, 0);
+  body.add(ring);
+  const inner = mesh(new THREE.TorusGeometry(0.95, 0.05, 6, 30), glow('#fff4c0', 2), 0, 1.5, 0);
+  body.add(inner);
+  // a light beam so you can see it from anywhere
+  const beam = mesh(new THREE.CylinderGeometry(0.35, 0.35, 30, 10, 1, true), toon({ color: '#ffe680', transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }), 0, 15, 0);
+  body.add(beam);
+  return { root, body, arms: [], legs: [], head: body, extra: [ring, inner], kind: 'ring' };
+}
+
+export function buildGearProp(): Monster {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const gear = new THREE.Group();
+  const brass = toon({ color: '#e0a83a', emissive: '#6a4410', emissiveIntensity: 0.5 });
+  gear.add(mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 16).rotateX(Math.PI / 2), brass, 0, 0, 0));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const t = mesh(new THREE.BoxGeometry(0.14, 0.16, 0.14), brass, Math.sin(a) * 0.44, Math.cos(a) * 0.44, 0);
+    t.rotation.z = -a;
+    gear.add(t);
+  }
+  gear.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.18, 10).rotateX(Math.PI / 2), mat('#5a3a1a', 0.8), 0, 0, 0));
+  gear.position.y = 0.8;
+  body.add(gear);
+  return { root, body, arms: [], legs: [], head: gear, extra: [gear], kind: 'gear' };
+}
+
+export function buildEgg() {
+  const g = new THREE.Group();
+  const egg = mesh(new THREE.SphereGeometry(0.9, 24, 18).scale(1, 1.3, 1), toon({ color: '#ffd23a', emissive: '#a06a10', emissiveIntensity: 0.55 }), 0, 1.1, 0);
+  egg.name = 'egg';
+  g.add(egg);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    g.add(mesh(new THREE.OctahedronGeometry(0.12), glow('#fff4a0', 1.8), Math.sin(a) * 0.92, 1.1 + Math.cos(i * 2) * 0.4, Math.cos(a) * 0.92));
+  }
+  return g;
+}

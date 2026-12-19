@@ -47,7 +47,7 @@ export const CLASSES: HeroClass[] = [
     id: 'builder', name: 'Builder', icon: '🔨', color: '#ff8a3a', tower: 'Forgeworks', teacher: 'Master Dunmore',
     hp: 125, speed: 5.0,
     atk: { kind: 'melee', dmg: 28, cd: 0.62, range: 2.5, arc: 1.2 },
-    special: { name: 'Crossbow Turret', icon: '🏗️', cd: 11, about: 'Build a turret that shoots enemies for 25 seconds. Up to 2 at a time.' },
+    special: { name: 'Crossbow Turret', icon: '🏗️', cd: 11, about: 'Build a turret that shoots enemies for 40 seconds. Up to 2 at a time.' },
     about: 'Builds turrets and hits hard. War hammer.',
   },
   {
@@ -98,10 +98,13 @@ export const ROBES = ['#26305c', '#3a1f4f', '#1f4a3a', '#5a1f24', '#2e2e34', '#f
 export const ROBE_NAMES = ['Midnight Blue', 'Royal Purple', 'Forest Green', 'Crimson', 'Shadow Gray', 'Cloud White', 'Sky Blue', 'Oak Brown'];
 
 // ---------- enemies ----------
-export type EnemyId = 'guardian' | 'thornling' | 'colossus' | 'shade' | 'shadowknight' | 'vesper';
+export type EnemyId = 'guardian' | 'thornling' | 'colossus' | 'shade' | 'shadowknight' | 'vesper' | 'dummy' | 'critter' | 'target' | 'ring' | 'gear';
 export interface EnemyDef {
   id: EnemyId; name: string; hp: number; speed: number; dmg: number; range: number; cd: number; r: number; h: number;
   xp: number; boss?: boolean; flies?: boolean;
+  /** Lesson things: 'touch' ones are picked up by walking into them (rings, gears) and can't be hit; 'prop' ones
+   *  get hit but don't fight back, and show no name or health bar. */
+  touch?: boolean; prop?: boolean;
 }
 export const ENEMIES: EnemyDef[] = [
   { id: 'guardian', name: 'Stone Guardian', hp: 90, speed: 2.7, dmg: 13, range: 2.2, cd: 1.4, r: 0.8, h: 2.4, xp: 12 },
@@ -110,6 +113,12 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'shade', name: 'Shadow Shade', hp: 46, speed: 3.7, dmg: 7, range: 1.6, cd: 1.0, r: 0.5, h: 1.9, xp: 6, flies: true },
   { id: 'shadowknight', name: 'Shadow Knight', hp: 150, speed: 2.9, dmg: 17, range: 2.3, cd: 1.5, r: 0.6, h: 2.1, xp: 16 },
   { id: 'vesper', name: 'Vesper, the Expelled', hp: 1700, speed: 3.4, dmg: 14, range: 2.0, cd: 1.6, r: 0.7, h: 2.2, xp: 300, boss: true, flies: true },
+  // lesson things
+  { id: 'dummy', name: 'Training Golem', hp: 34, speed: 2.4, dmg: 4, range: 1.9, cd: 1.6, r: 0.6, h: 1.8, xp: 3 },
+  { id: 'critter', name: 'Runaway Critter', hp: 1, speed: 4.7, dmg: 0, range: 0, cd: 9, r: 0.5, h: 0.8, xp: 3, prop: true },
+  { id: 'target', name: 'Target', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 0.7, h: 2.2, xp: 2, prop: true },
+  { id: 'ring', name: 'Ring', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 1.5, h: 3, xp: 2, prop: true, touch: true },
+  { id: 'gear', name: 'Gear', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 0.7, h: 1.2, xp: 2, prop: true, touch: true },
 ];
 export const EN: Record<EnemyId, number> = Object.fromEntries(ENEMIES.map((e, i) => [e.id, i])) as Record<EnemyId, number>;
 
@@ -120,10 +129,39 @@ export const MAX_LEVEL = 30;
 export const lvlBonus = (lvl: number) => 1 + (Math.min(MAX_LEVEL, lvl) - 1) * 0.04;
 
 // ---------- zones ----------
-export const Z = { academy: 0, ruins: 1, tourney: 2, siege: 3 } as const;
+export const Z = { academy: 0, ruins: 1, tourney: 2, siege: 3, grounds: 4 } as const;
 export type ZoneId = (typeof Z)[keyof typeof Z];
-export const ZONE_NAMES = ['Mythmash Academy', 'The Jade Ruins', 'The Grand Tourney', 'Vesper Returns'];
-export const ZONE_ICONS = ['🏰', '🌿', '🏆', '🔥'];
+export const ZONE_NAMES = ['Mythmash Academy', 'The Jade Ruins', 'The Grand Tourney', 'Vesper Returns', 'The Practice Grounds'];
+export const ZONE_ICONS = ['🏰', '🌿', '🏆', '🔥', '🎯'];
+
+// ---------- houses and lessons ----------
+// Everyone is sorted into one of 4 houses. Every lesson game earns points for your house, and the House Cup
+// goes to the first house to CUP_GOAL points (then a new term starts).
+export interface House { id: string; name: string; icon: string; color: string }
+export const HOUSES: House[] = [
+  { id: 'ember', name: 'Ember', icon: '🔥', color: '#ff6a3a' },
+  { id: 'tide', name: 'Tide', icon: '🌊', color: '#3aa8ff' },
+  { id: 'grove', name: 'Grove', icon: '🌿', color: '#4ad06a' },
+  { id: 'storm', name: 'Storm', icon: '⚡', color: '#ffd23a' },
+];
+export const CUP_GOAL = 300;
+/** How long the Beat Keeper song lasts (seconds). */
+export const BEAT_LEN = 36;
+/** Points a lesson's winning house gets on top of what it scored. */
+export const WIN_BONUS = 15;
+
+/** One lesson game per tower, in CLASSES order. Everyone plays it as that tower's class. */
+export interface Lesson { name: string; icon: string; about: string; how: string }
+export const LESSONS: Lesson[] = [
+  { name: 'Golem Smash', icon: '🛡️', about: 'Training golems march out in 3 waves. Smash them!', how: 'Every golem you smash is a point for your house. Shield Bash (Q) hits everything around you.' },
+  { name: 'Ring Rush', icon: '💨', about: 'One glowing ring lights up at a time. Be first through it!', how: 'Run through the lit ring for 3 points. Dash with Q, and the bounce pads throw you up to the high ones.' },
+  { name: 'Critter Catch', icon: '🐾', about: 'The stables left the gate open! Catch the runaway critters.', how: 'Get close and attack to catch one. They run from you, so team up and corner them. Q sends your beast after one.' },
+  { name: 'Egg Guard', icon: '🥚', about: 'Thornlings want the Golden Egg. Build turrets and guard it through 3 waves!', how: 'Q builds a turret. Every thornling you or your turrets beat is a point. Keep the egg safe for a big bonus.' },
+  { name: 'Spell Ball', icon: '🔮', about: 'House against house! Bonk students from other houses with spell bolts.', how: 'Each bonk is a point for your house. Q is a Starburst that bonks everyone close. Bonks don\'t hurt, they just knock you back.' },
+  { name: 'Gear Hunt', icon: '⚙️', about: 'Professor Pim dropped all his gears! Find them everywhere, even up high.', how: 'Walk into a gear to grab it. Bounce pads throw you onto the high platforms. Gears up high are worth 2.' },
+  { name: 'Beat Keeper', icon: '🎵', about: 'Keep the beat with Maestro Zephyra\'s band!', how: 'Hit the notes when they reach the line: D F J K on a keyboard, or tap the lanes. Perfect hits score the most.' },
+  { name: 'Target Pop', icon: '🏹', about: 'Targets pop up all around the field. Pop them before anyone else!', how: 'Shoot targets for points; far ones are worth more. Q is a Volley of 7 arrows.' },
+];
 
 // ---------- the story ----------
 // Each step is one goal on the quest tracker. The host's game moves through them; everyone else sees the same.
@@ -182,6 +220,8 @@ export const SCENES: Record<string, Line[]> = {
   ],
   beastPicked: [
     w('They like you already. I can tell.'),
+    o('One more thing! Every tower runs a lesson game, any time you like. Press E at a tower door to start one.'),
+    o('Every lesson wins points for your house. First house to 300 takes the House Cup!'),
     o('Attention, first-years! Your very first field trip leaves NOW. The airship is at the south dock.'),
     o('The Jade Ruins have been quiet for a hundred years. I\'m sure it will be perfectly safe.'),
   ],

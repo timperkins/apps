@@ -116,6 +116,10 @@ const TUNES: Tune[] = [
   { bpm: 132, wave: 'square', vol: 0.55, bass: [5, 5, 12, 5, 10, 10, 12, 12], mel: [17, 21, 24, 21, 22, 21, 19, 17, 19, 21, 22, 24, 26, 24, 21, -99] },
   // the siege: tense
   { bpm: 112, wave: 'sawtooth', vol: 0.45, bass: [0, 0, 0, 1, 0, 0, -2, -1], mel: [12, -99, 15, 12, 13, -99, 12, 10, 12, -99, 15, 17, 18, 17, 15, 13] },
+  // the Practice Grounds: playful
+  { bpm: 120, wave: 'square', vol: 0.5, bass: [7, 7, 14, 7, 12, 12, 10, 10], mel: [19, 23, 26, 23, 24, -99, 23, 21, 19, 21, 23, 19, 16, -99, 19, -99] },
+  // Beat Keeper: Maestro Zephyra's band (120 bpm, so a note every 0.25 s lines up with the song)
+  { bpm: 120, wave: 'triangle', vol: 0.8, bass: [0, 0, 7, 7, 5, 5, 7, 7], mel: [12, 16, 19, 16, 17, 16, 14, 12, 14, 16, 17, 19, 21, 19, 16, 14] },
 ];
 let tuneTimer = 0;
 let tuneIx = -1;
@@ -141,5 +145,6 @@ export function music(zone: number) {
     const m = tune.mel[b % tune.mel.length];
     if (m > -90) tone(hz(m), stepS * 1.6, tune.wave, 0.32 * tune.vol, 0, 0, musicGain);
     if (b % 8 === 4 && zone >= 2) noise(0.05, 0.05, 6000);
+    if (zone === 5 && b % 2 === 0) noise(0.03, 0.08, 1800);
   }, stepS * 1000);
 }

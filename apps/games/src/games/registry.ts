@@ -87,7 +87,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'mythmash',
     title: 'Mythmash Academy',
-    tagline: 'A floating school for heroes! Learn all 8 classes (knight, racer, beast tamer, builder, spellcaster, inventor, bard and ranger) and switch any time. Get a beast, go on a field trip to the Jade Ruins, race in the Grand Tourney, and save the school when Vesper returns. Up to 8 players with bot classmates.',
+    tagline: 'A floating school where every tower is a different game! Get sorted into a house and win the House Cup: smash golems, race through rings, catch runaway critters, guard the Golden Egg, play Spell Ball, hunt gears, keep the beat and pop targets. Plus a story: the Jade Ruins, the Grand Tourney and Vesper. Up to 8 players.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="mm-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a90e0"/><stop offset=".6" stop-color="#a8d4ff"/><stop offset="1" stop-color="#ffe8c8"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#mm-sky)"/>
