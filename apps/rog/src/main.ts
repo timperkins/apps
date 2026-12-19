@@ -48,6 +48,13 @@ const GAMES: Game[] = [
     blurb: 'Own a football team and beat the other cities. Throw, dash, tackle and kick field goals. Up to 8 players.',
     color: '#2f8f3a',
   },
+  {
+    id: 'lava-escape',
+    name: 'Lava Escape',
+    emoji: '🌋',
+    blurb: 'The floor is melting! Race up to 8 friends up the tower to the rescue balloon.',
+    color: '#e8461a',
+  },
 ];
 
 function gameUrl(id: string): string {
