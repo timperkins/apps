@@ -23,6 +23,8 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="15" font-size="13" font-weight="900" text-anchor="middle" fill="#ffd54f" stroke="#2a1040" stroke-width="2.6" paint-order="stroke" font-family="system-ui, sans-serif" letter-spacing="1">GREATEST <tspan fill="#ff7043">HITS</tspan></text>
     </svg>`,
     load: () => import('./greatest-hits/index'),
+  },
+  {
     id: 'stack-siege',
     title: 'Stack & Siege',
     tagline: 'Build your castle block by block out of wood, stone and iron, put your king inside, then fire cannons, catapults and fire mortars at 12 rival kingdoms. Walls crumble and towers topple for real. Every battle pays gold for bigger land and a bigger castle.',
