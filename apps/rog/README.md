@@ -6,6 +6,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - My Hotel: `apps/my-hotel/`, `my-hotel.trom.dev`
 - Your Doom: `apps/your-doom/`, `your-doom.trom.dev`
 - Rocket Designer: `apps/rocket-designer/`, `rocket-designer.trom.dev`
+- Football Battle: `apps/football-battle/`, `football-battle.trom.dev`
 - Lava Escape: `apps/lava-escape/`, `lava-escape.trom.dev`
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 

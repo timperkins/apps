@@ -42,6 +42,13 @@ const GAMES: Game[] = [
     color: '#8a4fd8',
   },
   {
+    id: 'football-battle',
+    name: 'Football Battle',
+    emoji: '🏈',
+    blurb: 'Own a football team and beat the other cities. Throw, dash, tackle and kick field goals. Up to 8 players.',
+    color: '#2f8f3a',
+  },
+  {
     id: 'lava-escape',
     name: 'Lava Escape',
     emoji: '🌋',
