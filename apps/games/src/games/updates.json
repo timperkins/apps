@@ -4,7 +4,12 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Tidebound, an 8-player sailing adventure"
+    "t": "Tidebound swims level and its people are short and round"
+   },
+   {
+    "d": "2026-12-19",
+    "t": "Add Tidebound, an 8-player sailing adventure",
+    "pr": 491
    }
   ]
  },
