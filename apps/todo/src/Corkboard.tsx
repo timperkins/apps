@@ -492,6 +492,7 @@ function ItemRow({
         maxLength={500}
         enterKeyHint="enter"
         autoComplete="off"
+        spellCheck={false}
         onInput={(e) => {
           fit(e.currentTarget);
           saveSoon();
@@ -555,6 +556,7 @@ function BlankLine({
         maxLength={500}
         enterKeyHint="enter"
         autoComplete="off"
+        spellCheck={false}
         aria-label={`New item in ${section.title}`}
         onInput={(e) => {
           const el = e.currentTarget;
@@ -591,6 +593,7 @@ function TitleField({ section, actions, onEditing }: { section: Section; actions
       maxLength={200}
       enterKeyHint="done"
       autoComplete="off"
+      spellCheck={false}
       onFocus={() => onEditing(true)}
       onBlur={(e) => {
         onEditing(false);
@@ -628,7 +631,12 @@ function Card({
   shift = 0,
   lifted = false,
   onHold,
+  onInsert,
+  firstCard = false,
 }: {
+  firstCard?: boolean;
+  /** Tapping a + above (0) or below (1) the card puts a new card there; none while reordering. */
+  onInsert?: (where: 0 | 1) => void;
   data: CardData;
   index: number;
   actions: Actions;
@@ -861,6 +869,8 @@ function Card({
           </ul>
         </div>
       </div>
+      {onInsert && firstCard && <InsertButton where="above" onClick={() => onInsert(0)} />}
+      {onInsert && <InsertButton where="below" onClick={() => onInsert(1)} />}
       <button type="button" className="pin-button" aria-label={flipped ? 'Show the list' : 'Show what is done'} onClick={flip}>
         <Pin key={turning} color={PIN_COLORS[hashId(section.id) % PIN_COLORS.length]} x={28} y={22} className={turning ? 'unpin' : ''} />
       </button>
@@ -874,19 +884,36 @@ function hashId(id: string): number {
   return h >>> 0;
 }
 
-function NewCard({ onAdd }: { onAdd: (title: string) => void }) {
+/** A small brown + in the gap between cards: puts a new card there. Takes no room of its own. */
+function InsertButton({ where, onClick }: { where: 'above' | 'below' | 'alone'; onClick: () => void }) {
+  return (
+    <button type="button" className={`insert ${where}`} aria-label="Put a card here" onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+  );
+}
+
+/** A blank card put up by tapping a +: name it to keep it. */
+function NewCard({ onAdd, onDone }: { onAdd: (title: string) => void; onDone: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => ref.current?.focus(), []);
   return (
     <div className="new-card">
       <input
-        placeholder="+ new card"
+        ref={ref}
+        placeholder="Name the card"
         maxLength={200}
         enterKeyHint="done"
         autoComplete="off"
+        spellCheck={false}
         aria-label="New card title"
         onBlur={(e) => {
           const text = e.currentTarget.value.trim();
           e.currentTarget.value = '';
           if (text) onAdd(text);
+          onDone();
         }}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
@@ -1081,7 +1108,7 @@ function NewBoardForm({ onCreate, onCancel }: { onCreate: (title: string, scope:
       <Pin color={PIN_COLORS[2]} x="50%" y={14} />
       <label className="new-board-title">
         <span>New board</span>
-        <input name="title" placeholder="Name" maxLength={80} autoComplete="off" enterKeyHint="done" required />
+        <input name="title" placeholder="Name" maxLength={80} autoComplete="off" spellCheck={false} enterKeyHint="done" required />
       </label>
       <fieldset>
         <legend>Who sees it</legend>
@@ -1272,6 +1299,36 @@ export function Corkboard() {
     });
   }, [active, sections, items, now, prefs.cardOrder, prefs.onlyMine, mine]);
 
+  // Tapping a + between cards opens a blank card at that place (an index into the cards shown).
+  const [inserting, setInserting] = useState<number | null>(null);
+  const insertAt = (at: number) => flushSync(() => setInserting(at));
+  const addCardAt = (title: string, at: number) => {
+    if (!active) return;
+    const key = boardKey(active);
+    const before = cards[at - 1]?.section;
+    const after = cards[at]?.section;
+    const mineOrder = prefs.cardOrder?.[key];
+    // Shared order: between its neighbours (at the end if this person keeps their own order).
+    const order = mineOrder?.length
+      ? undefined
+      : before && after
+        ? (before.order + after.order) / 2
+        : before
+          ? before.order + 1
+          : after
+            ? after.order - 1
+            : undefined;
+    const paper = PASTELS[sections.filter((s) => s.boardId === active.id && s.scope === active.scope).length % PASTELS.length];
+    const id = api.addSection(title, paper, sections, active, order);
+    if (mineOrder?.length) {
+      const k = `${active.scope}:${id}`;
+      const list = mineOrder.filter((x) => x !== k);
+      const at2 = after ? list.indexOf(boardKey(after)) : -1;
+      list.splice(at2 < 0 ? list.length : at2, 0, k);
+      api.savePrefs({ cardOrder: { [key]: list } });
+    }
+  };
+
   // Long-press a card's header to drag it to a new place on the board (in this person's order).
   const boardRef = useRef<HTMLDivElement>(null);
   const cardDrag = useListDrag('y', (moved, from, to) => {
@@ -1328,21 +1385,26 @@ export function Corkboard() {
           ) : (
             !loading && (
               <>
+                {cards.length === 0 && inserting === null && <InsertButton where="alone" onClick={() => insertAt(0)} />}
                 {cards.map((card, i) => (
-                  <Card
-                    key={boardKey(card.section)}
-                    data={card}
-                    index={card.rank}
-                    actions={actions}
-                    shift={cardDrag.offset(i)}
-                    lifted={cardDrag.drag?.from === i}
-                    onHold={(startY, capture) => {
-                      (document.activeElement as HTMLElement | null)?.blur();
-                      cardDrag.begin([...boardRef.current!.querySelectorAll<HTMLElement>(':scope > .card')], i, startY, capture);
-                    }}
-                  />
+                  <Fragment key={boardKey(card.section)}>
+                    {inserting === i && <NewCard onAdd={(t) => addCardAt(t, i)} onDone={() => setInserting(null)} />}
+                    <Card
+                      data={card}
+                      index={card.rank}
+                      actions={actions}
+                      shift={cardDrag.offset(i)}
+                      lifted={cardDrag.drag?.from === i}
+                      onHold={(startY, capture) => {
+                        (document.activeElement as HTMLElement | null)?.blur();
+                        cardDrag.begin([...boardRef.current!.querySelectorAll<HTMLElement>(':scope > .card')], i, startY, capture);
+                      }}
+                      firstCard={i === 0}
+                      onInsert={inserting === null && !cardDrag.drag ? (where) => insertAt(i + where) : undefined}
+                    />
+                  </Fragment>
                 ))}
-                <NewCard onAdd={actions.addSection} />
+                {inserting !== null && inserting >= cards.length && <NewCard onAdd={(t) => addCardAt(t, cards.length)} onDone={() => setInserting(null)} />}
               </>
             )
           )}
