@@ -4,6 +4,31 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'eight-crowns',
+    title: 'Eight Crowns',
+    tagline: 'The Crown of Aldermere shattered into eight pieces, one for each heir. Find the shards in Thornwood, rebuild your town in peace seasons, hold the Crown Altar against the Hollow King\'s iron golems in war, win feast-night party games and vote in the council. Up to 8 friends. Who is the Hollow King, really?',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ec-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1240"/><stop offset=".6" stop-color="#5a3a7a"/><stop offset="1" stop-color="#e08a5a"/></linearGradient>
+      <radialGradient id="ec-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff2b0" stop-opacity=".9"/><stop offset="1" stop-color="#fff2b0" stop-opacity="0"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#ec-sky)"/>
+      <g fill="#fff"><circle cx="12" cy="8" r=".8"/><circle cx="40" cy="5" r=".7"/><circle cx="104" cy="9" r=".9"/><circle cx="84" cy="4" r=".6"/></g>
+      <g fill="#2a1a3a"><path d="M0 62 L10 44 L14 50 L22 36 L30 52 L40 46 L48 60Z"/><path d="M74 60 L86 30 L90 38 L96 22 L102 40 L108 34 L120 56 L120 62Z"/></g>
+      <rect y="60" width="120" height="20" fill="#3a5a34"/>
+      <g fill="#cfc4b0"><rect x="34" y="48" width="52" height="14"/><rect x="30" y="40" width="8" height="22"/><rect x="82" y="40" width="8" height="22"/><rect x="54" y="36" width="12" height="26"/></g>
+      <g fill="#3a5a9a"><path d="M29 40 L34 32 L39 40Z"/><path d="M81 40 L86 32 L91 40Z"/><path d="M53 36 L60 26 L67 36Z"/></g>
+      <rect x="57" y="52" width="6" height="10" rx="3" fill="#4a2a1a"/>
+      <circle cx="60" cy="24" r="20" fill="url(#ec-glow)"/>
+      <g transform="translate(60 24)">
+        <path d="M-15 6 L-15 -4 L-9 1 L-4 -8 L-1 -2" fill="#f2c45a" stroke="#8a5410" stroke-width="1"/>
+        <path d="M2 -3 L5 -8 L9 1 L15 -4 L15 6 L3 6Z" fill="#f2c45a" stroke="#8a5410" stroke-width="1" transform="rotate(12) translate(2 -2)"/>
+        <rect x="-15" y="4" width="14" height="4" fill="#d8a030"/>
+      </g>
+      <g><path d="M30 22 l3 -4 3 4 -3 4z" fill="#ff5040"/><path d="M88 20 l3 -4 3 4 -3 4z" fill="#6aa8ff"/><path d="M22 34 l2.5 -3.5 2.5 3.5 -2.5 3.5z" fill="#6aff7a"/><path d="M96 34 l2.5 -3.5 2.5 3.5 -2.5 3.5z" fill="#c080ff"/><path d="M42 10 l2.5 -3.5 2.5 3.5 -2.5 3.5z" fill="#ffd860"/><path d="M74 8 l2.5 -3.5 2.5 3.5 -2.5 3.5z" fill="#50fff0"/><path d="M14 24 l2 -3 2 3 -2 3z" fill="#fff6d0"/><path d="M104 26 l2 -3 2 3 -2 3z" fill="#b8d0ff"/></g>
+      <text x="60" y="75" font-size="11" font-weight="900" text-anchor="middle" fill="#f2c45a" stroke="#2a1606" stroke-width="2.5" paint-order="stroke" font-family="Georgia, serif" letter-spacing="1">EIGHT CROWNS</text>
+    </svg>`,
+    load: () => import('./eight-crowns/index'),
+  },
+  {
     id: 'arcadia-drift',
     title: 'Arcadia Drift',
     tagline: 'Every forgotten game lives on in a hidden arcade, and the Glitch Tide is eating them. Up to 8 friends: dig Blockdeep Caverns, race the Neon Rail Grand Prix, hold back the Tide, fix up the arcade, and learn Tokens\' sad secret.',
