@@ -1,8 +1,7 @@
-// Emberwake, from Tim's game-ideas page: "The sun is a dragon, and she is dying." Eight Lightbearers carry the Last
-// Lantern across a big open world to light three Ember Shrines and reach Solenne's Crater before the final sunset.
-// Adventure (climb anything, glide, explore ruins), peace (farm glowpumpkins and cook in Emberhollow), war (hold the
-// Last Wall when the Umbral Legion attacks at night) and party (the Lantern Relay race), with a story that starts with
-// an intro and ends with freeing the Umbral King.
+// Emberwake, from Tim's game-ideas page: "The sun is a dragon, and she is dying." As Solenne fades the color drains
+// out of the world, and up to eight Lightbearers paint it back: every lantern colors the ground it passes, Ember Lamps
+// flood whole hillsides with color, and smashing a Gloom Heart brings back everything it stole. Climb anything, glide,
+// light the three Ember Shrines, and free the Umbral King in Solenne's Crater. No clock anywhere: the world waits.
 //
 // Up to 8 players. Multiplayer is the hub's usual: auto-join an online game or host one (⚙️ Settings), a lobby
 // otherwise, room codes, QR links and Party tickets. Shift+click the game to host right away.
@@ -16,13 +15,14 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BALLISTA, ENDING, INTRO, MAX_PLAYERS, PUMPKIN_LAMP, QUESTS, RECIPES, ROLES, SHRINE_NAMES, TALK, dayLength, xpFor, type Line, type Slide,
+  ENDING, INTRO, MAX_PLAYERS, QUESTS, RESPAWN_SECS, ROLES, SHRINE_NAMES, TALK, xpFor, type Line, type Slide,
 } from './data';
+import { LightMap, landMask } from './light';
 import { Host, PS, type Save, type ToFriend, type ToHost, type WorldSave, type WorldState } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import {
-  BOARD, BUILD_SPOTS, CRATER, HEARTH, LAMP_SPOTS, M, NPCS, PLOTS, POT, RINGS, SHRINES, SIZE, STAMINA, VILLAGE, WALL, groundAt, move, newBody, terrain,
+  CRATER, HEARTH, HEARTS, LAMPS, M, NPCS, SHRINES, SIZE, SMOTHER_R, STAMINA, VILLAGE, groundAt, move, newBody, terrain,
   WATER, type Body,
 } from './world';
 import { music, sound } from './audio';
@@ -36,9 +36,8 @@ const GAME_ID = 'emberwake';
 const TITLE = 'Emberwake';
 const NAME_KEY = 'emberwake-name';
 const SAVE_KEY = 'emberwake-v1';
-const WORLD_KEY = 'emberwake-world-v1';
+const WORLD_KEY = 'emberwake-world-v2'; // v1 was the old day-and-night game
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const bold = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
 interface MySave extends Save { intro: boolean; music: boolean; ending: boolean }
@@ -76,16 +75,14 @@ const game: GameModule = {
         <div class="ew-toasts"></div>
         <div class="ew-banner" hidden></div>
         <div class="ew-down" hidden></div>
-        <div class="ew-race" hidden></div>
         <div class="ew-skill"></div>
         <div class="ew-touch"><div class="ew-stick"><i></i></div><button class="t-use">✋</button><button class="t-jump">⤒</button><button class="t-sp">✨</button><button class="t-atk">⚔️</button><button class="t-run">🏃</button></div>
         <div class="ew-hint"></div>
       </div>
       <div class="ew-talk" hidden></div>
-      <div class="ew-pop ew-cookpop" hidden></div>
       <div class="ew-pop ew-invite" hidden></div>
       <div class="ew-pop ew-menu" hidden></div>
-      <div class="ew-pop ew-mappop" hidden><div class="ew-card ew-mapcard"><h2>🗺️ The World <button data-a="close-map">✕</button></h2><canvas width="500" height="500"></canvas><p class="ew-small">🏠 Emberhollow · 🧱 the Last Wall · 🔥 shrines · 🐉 Solenne's Crater · 🏮 the Last Lantern · ⬤ you</p></div></div>
+      <div class="ew-pop ew-mappop" hidden><div class="ew-card ew-mapcard"><h2>🗺️ The World <button data-a="close-map">✕</button></h2><canvas width="500" height="500"></canvas><p class="ew-small">The bright parts have their color back. 🏠 Emberhollow · 🔥 shrines · 🟡 lit lamps · ○ lamps to light · 💜 Gloom Hearts · 🐉 Solenne's Crater</p></div></div>
       <div class="ew-pop ew-roles" hidden></div>
       <div class="ew-slides" hidden></div>
       <div class="ew-screen"></div>
@@ -95,8 +92,8 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.ew-canvas');
     const hud = $('.ew-hud'), screen = $('.ew-screen');
     const hpEl = $('.ew-hp'), resEl = $('.ew-res'), clockEl = $('.ew-clock'), questEl = $('.ew-quest'), teamEl = $('.ew-team'), bossEl = $('.ew-boss');
-    const promptEl = $('.ew-prompt'), toastsEl = $('.ew-toasts'), bannerEl = $('.ew-banner'), downEl = $('.ew-down'), raceEl = $('.ew-race'), skillEl = $('.ew-skill'), hintEl = $('.ew-hint'), hurtEl = $('.ew-hurt');
-    const talkEl = $('.ew-talk'), cookEl = $('.ew-cookpop'), inviteEl = $('.ew-invite'), menuEl = $('.ew-menu'), mapEl = $('.ew-mappop'), rolesEl = $('.ew-roles'), slidesEl = $('.ew-slides');
+    const promptEl = $('.ew-prompt'), toastsEl = $('.ew-toasts'), bannerEl = $('.ew-banner'), downEl = $('.ew-down'), skillEl = $('.ew-skill'), hintEl = $('.ew-hint'), hurtEl = $('.ew-hurt');
+    const talkEl = $('.ew-talk'), inviteEl = $('.ew-invite'), menuEl = $('.ew-menu'), mapEl = $('.ew-mappop'), rolesEl = $('.ew-roles'), slidesEl = $('.ew-slides');
     const stamEl = el.querySelector<SVGSVGElement>('.ew-stam')!, stamFg = stamEl.querySelector<SVGCircleElement>('.fg')!;
     const cstrip = $('.ew-cstrip');
     const touchMode = matchMedia('(pointer: coarse)').matches;
@@ -129,7 +126,10 @@ const game: GameModule = {
     let body: Body = newBody(HEARTH.x, HEARTH.z - 6);
     let yaw = Math.PI, pitch = -0.12, face = Math.PI, camDist = 5.2;
     let cdAtk = 0, cdSp = 0, faceCamUntil = 0, dashT = 0, swing = 0;
-    let lastQuest = -1, lastPhase = '', lastShrines = -1, lastCarrier = -2;
+    let lastQuest = -1, musicOn = false;
+    const light = new LightMap();
+    const land = landMask(groundAt, WATER);
+    let litFrac = 0, litVersion = -1;
 
     const writeSave = () => {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ role: myRole, lv: myLv, xp: myXp, intro: save.intro, music: save.music, ending: save.ending })); } catch { /* full */ }
@@ -184,6 +184,8 @@ const game: GameModule = {
           break;
         }
         case 'tp': body = newBody(m.x, m.z); body.y = Math.max(m.y, groundAt(m.x, m.z)); break;
+        case 'lit': for (let i = 0; i + 3 < m.ops.length; i += 4) light.paint(m.ops[i] / 2, m.ops[i + 1] / 2, m.ops[i + 2] / 2, m.ops[i + 3]); break;
+        case 'litall': light.load(m.b64); break;
         case 'fx': onFx(m); break;
         case 'msg':
           if (m.big) banner(m.big, m.text); else toast(m.text);
@@ -191,7 +193,7 @@ const game: GameModule = {
         case 'story':
           if (!save.ending) recordStat(GAME_ID, 'Story finished');
           save.ending = true; writeSave();
-          showSlides(ENDING, 'Keep playing', () => banner('A New Dawn', 'Solenne flies again. The Legion still comes at night, so keep the Wall strong!'));
+          showSlides(ENDING, 'Keep playing', () => banner('Color!', 'Solenne flies again. There\'s still grey out there: light every lamp!'));
           partyRoundOver(GAME_ID);
           break;
       }
@@ -212,16 +214,13 @@ const game: GameModule = {
         case 'wall': view.ring(m.x, m.y, m.z, m.r ?? 14, '#8ab8ff', 0.8); if (near) sound('wall'); break;
         case 'dash': for (let i = 0; i < 10; i++) view.puff(m.x + (m.a?.[0] ?? 0) * i, m.y, m.z + (m.a?.[1] ?? 0) * i, '#ff9a6a', 1); break;
         case 'slam': view.ring(m.x, m.y, m.z, m.r ?? 3, '#a070ff', 0.5); if (near) sound('slam'); break;
-        case 'plant': for (let i = 0; i < 6; i++) view.puff(m.x, m.y + 0.3, m.z, '#6a4a2a', 1.5); sound('plant'); break;
-        case 'harvest': for (let i = 0; i < 10; i++) view.puff(m.x, m.y, m.z, '#ffb040', 2.5); sound('harvest'); break;
-        case 'cook': for (let i = 0; i < 14; i++) view.puff(m.x, m.y, m.z, '#ffffff', 1.6); sound('cook'); break;
-        case 'build': for (let i = 0; i < 12; i++) view.puff(m.x, m.y + 0.5, m.z, '#c8b890', 2.5); if (near) sound('build'); break;
+        case 'lamp': view.pillar(m.x, m.y, m.z, '#ffd27a'); view.ring(m.x, m.y + 0.3, m.z, m.r ?? 20, '#ffe08a', 1.2); view.flash(m.x, m.y + 3, m.z, '#ffd080', 120, 40); sound('shrine'); recordStat(GAME_ID, 'Lamps lit'); break;
+        case 'heart': view.ring(m.x, m.y + 0.5, m.z, m.r ?? 30, '#ffe08a', 1.4); view.flash(m.x, m.y + 3, m.z, '#ffffff', 200, 50); for (let i = 0; i < 24; i++) view.puff(m.x, m.y + 2, m.z, i % 2 ? '#d08aff' : '#fff0b0', 5, 1.4); sound('ko'); recordStat(GAME_ID, 'Gloom Hearts smashed'); break;
+        case 'pulse': if (near) view.ring(m.x, m.y - 1.5, m.z, 6, '#a060ff', 0.6); break;
+        case 'spark': for (let i = 0; i < 16; i++) view.puff(m.x, m.y, m.z, '#ffd27a', 3); view.flash(m.x, m.y, m.z, '#ffd080', 60, 12); sound('level'); break;
         case 'shrine': view.pillar(m.x, m.y, m.z, '#ffb347'); view.flash(m.x, m.y + 4, m.z, '#ffb347', 200, 50); sound('shrine'); recordStat(GAME_ID, 'Shrines lit'); break;
         case 'level': view.pillar(m.x, m.y - 1, m.z, '#ffe066'); break;
         case 'revive': view.pillar(m.x, m.y - 1, m.z, '#9aff9a'); sound('song'); break;
-        case 'hearthhit': for (let i = 0; i < 4; i++) view.puff(m.x, m.y, m.z, '#6a4a9a', 2); break;
-        case 'horn': sound('horn'); music(save.music ? 'night' : 'off'); break;
-        case 'dawn': sound('dawn'); music(save.music ? 'day' : 'off'); break;
         case 'roar': sound('roar'); break;
         case 'mark': view.mark(m.x, m.y, m.z, m.r ?? 3, (m.c ?? 16) / 10); break;
         case 'shard': view.ring(m.x, m.y, m.z, m.r ?? 3, '#d0e0ff', 0.4); for (let i = 0; i < 8; i++) view.puff(m.x, m.y + 0.3, m.z, '#d0e0ff', 3); if (near) sound('shard'); break;
@@ -232,16 +231,10 @@ const game: GameModule = {
     function onWorld() {
       if (!w) return;
       if (w.quest !== lastQuest) {
-        if (lastQuest >= 0 && w.quest > lastQuest) { sound('win'); if (w.quest === 1) { /* the Lantern banner comes from the host */ } }
+        if (lastQuest >= 0 && w.quest > lastQuest) sound('win');
         lastQuest = w.quest;
       }
-      if (w.phase !== lastPhase) {
-        if (lastPhase === 'night' && w.phase === 'dawn') recordStat(GAME_ID, 'Nights survived');
-        if (lastPhase === '') music(save.music ? (w.phase === 'night' ? 'night' : 'day') : 'off');
-        lastPhase = w.phase;
-      }
-      lastShrines = w.shrines;
-      if (w.carrier !== lastCarrier) { lastCarrier = w.carrier; }
+      if (!musicOn) { musicOn = true; music(save.music ? 'day' : 'off'); }
       drawQuest();
       drawRes();
     }
@@ -345,7 +338,8 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear();
       others = []; es = []; pr = []; ts = []; code = ''; myId = -1; clockOffset = null; w = null;
-      myDown = false; lastQuest = -1; lastPhase = '';
+      myDown = false; lastQuest = -1;
+      light.v.fill(0); light.version++;
     }
 
     function startOrLobby() {
@@ -429,7 +423,7 @@ const game: GameModule = {
       drawTeam(); drawQuest(); drawRes();
       hintEl.textContent = touchMode
         ? 'Left: move · drag right: look · ⚔️ attack · ✨ special · ⤒ jump (again in the air to glide) · ✋ use'
-        : 'Click to look · WASD move · Shift sprint · Space jump, Space in the air to glide · walk into walls to climb · click attack · Q / right-click special · E use · G pass the Lantern · M map';
+        : 'Click to look · WASD move · Shift sprint · Space jump, Space in the air to glide · walk into walls to climb · click attack · Q / right-click special · E use · M map';
       setTimeout(() => { hintEl.textContent = ''; }, 18000);
       if (!save.intro) showSlides(INTRO, 'Begin', () => { save.intro = true; writeSave(); if (save.role < 0) showRoles(true); });
       else if (save.role < 0) showRoles(true);
@@ -515,22 +509,8 @@ const game: GameModule = {
         const q = Math.min(w.quest, TALK.maren.length - 1);
         const lines = TALK.maren[q];
         if (w.quest === 0) talk(lines, () => use('talk', i));
-        else if (w.quest === 3 && w.phase === 'day') talk(lines, null, [['We\'re ready! Bring on the night', () => use('talk', i)], ['Not yet', () => {}]]);
         else talk(lines);
-      } else if (npc.id === 'pip') talk(TALK.pip[0], () => openCook());
-      else if (npc.id === 'tula') {
-        talk(TALK.tula[0], null, [['Start the Lantern Relay!', () => use('race')], ['Maybe later', () => {}]]);
-      } else talk(TALK.bram[0]);
-    }
-
-    function openCook() {
-      if (!w) return;
-      cookEl.hidden = false;
-      document.exitPointerLock?.();
-      cookEl.innerHTML = `<div class="ew-card"><h2>🍲 Pip's Pot <span class="ew-cash">🎃 ${w.pantry}</span></h2>
-        <p class="ew-small">The team shares one pantry. Grow more glowpumpkins in the garden.</p>
-        <div class="ew-items">${RECIPES.map((r, i) => `<button data-cook="${i}" ${w!.pantry < r.cost ? 'disabled' : ''}><span class="ew-ic">${r.icon}</span><b>${esc(r.name)}</b><small>${esc(r.about)}</small><i>🎃 ${r.cost}</i></button>`).join('')}</div>
-        <button class="ew-go" data-a="close-cook">Done</button></div>`;
+      } else talk(TALK[npc.id]?.[0] ?? []);
     }
 
     // ---------- the HUD ----------
@@ -538,38 +518,35 @@ const game: GameModule = {
       if (!w) return;
       const q = QUESTS[Math.min(w.quest, QUESTS.length - 1)];
       let extra = '';
-      if (w.quest === 1) extra = ` (${Math.min(3, w.harvested)}/3)`;
-      if (w.quest === 4) extra = ` (${[0, 1, 2].filter((i) => w!.shrines & (1 << i)).length}/3)`;
-      const lantern = w.carrier === myId ? '<div class="ew-qsub">🏮 You carry the Last Lantern. Press G near a friend to pass it.</div>'
-        : w.carrier < 0 && w.quest > 0 ? '<div class="ew-qsub warn">🏮 The Lantern is on the ground! Find it (look at the compass).</div>'
-          : w.carrier >= 0 ? `<div class="ew-qsub">🏮 ${esc(roster.get(w.carrier)?.name ?? 'A friend')} carries the Lantern</div>` : '';
-      const html = `<b>${esc(q.title)}${extra}</b><span>${esc(q.text)}</span>${lantern}`;
+      const lit = w.lamps.reduce((a, b) => a + b, 0);
+      if (w.quest === 1) extra = ` (${Math.min(3, lit)}/3)`;
+      if (w.quest === 3) extra = ` (${[0, 1, 2].filter((i) => w!.shrines & (1 << i)).length}/3)`;
+      if (w.quest === 6) extra = ` (${lit}/${LAMPS.length} lamps)`;
+      const html = `<b>${esc(q.title)}${extra}</b><span>${esc(q.text)}</span>`;
       if (questEl.innerHTML !== html) questEl.innerHTML = html;
     }
 
     function drawRes() {
       if (!w) return;
-      const html = `<span title="Embers (from shadows): build ballistas">🔥 ${w.embers}</span><span title="Glowpumpkins">🎃 ${w.pantry}</span>`;
+      const lit = w.lamps.reduce((a, b) => a + b, 0), hearts = w.hearts.reduce((a, b) => a + b, 0);
+      const html = `<span title="Ember Lamps lit">🏮 ${lit}/${LAMPS.length}</span><span title="Gloom Hearts left">💜 ${hearts}</span>`;
       if (resEl.innerHTML !== html) resEl.innerHTML = html;
     }
 
+    /** How much of the world has its color back (the big number at the top). */
     function drawClock() {
       if (!w) return;
-      const t = hostTime();
-      const left = Math.max(0, w.endAt - t);
-      let html: string;
-      if (w.race.on) html = `🏮 Lantern Relay<small>${t < w.race.startAt ? `Starts in ${Math.ceil(w.race.startAt - t)}` : fmt(Math.max(0, w.race.endAt - t))}</small>`;
-      else if (w.phase === 'day') html = `☀️ Day ${w.night + 1}<small class="${left < 25 ? 'warn' : ''}">${left < 25 ? `Sunset in ${Math.ceil(left)}s! Get to the Wall!` : `Sunset in ${fmt(left)}`}</small>${host && w.quest >= 3 ? '<button data-a="night">Start night</button>' : ''}`;
-      else if (w.phase === 'night') html = `🌑 Night ${w.night + 1}<small>Dawn in ${fmt(left)} · Hearth ${Math.max(0, Math.round((w.hearth / w.hearthMax) * 100))}%</small><div class="ew-hearth"><i style="width:${Math.max(0, (w.hearth / w.hearthMax) * 100)}%"></i></div>`;
-      else html = `🌅 Dawn<small>The light returns…</small>`;
+      if (light.version !== litVersion) { litVersion = light.version; litFrac = light.fraction(land); }
+      const pct = Math.floor(litFrac * 100);
+      const html = `🎨 ${pct}% of the world<small>has its color back</small><div class="ew-hearth"><i style="width:${Math.max(1, litFrac * 100)}%"></i></div>`;
       if (clockEl.innerHTML !== html) clockEl.innerHTML = html;
-      clockEl.classList.toggle('night', w.phase === 'night');
+      if (pct >= 25) recordBest(GAME_ID, 'Most color', pct);
     }
 
     function drawTeam() {
       const down = new Set<number>();
       for (let i = 0; i < others.length; i += PS) if (others[i + 8]) down.add(others[i]);
-      const html = [...roster].map(([id, r]) => `<div class="${down.has(id) ? 'down' : ''}">${ROLES[r.role]?.icon ?? '👤'} ${esc(r.name)} <small>Lv ${r.lv}</small>${w?.carrier === id ? ' 🏮' : ''}${id === myId ? ' (you)' : ''}</div>`).join('')
+      const html = [...roster].map(([id, r]) => `<div class="${down.has(id) ? 'down' : ''}">${ROLES[r.role]?.icon ?? '👤'} ${esc(r.name)} <small>Lv ${r.lv}</small>${id === myId ? ' (you)' : ''}</div>`).join('')
         + (code ? `<div class="ew-code-tag">${host ? 'Room' : 'Room'} ${esc(code)} · ${roster.size}/${MAX_PLAYERS}</div>` : host ? '<div class="ew-code-tag">Offline</div>' : '');
       if (teamEl.innerHTML !== html) teamEl.innerHTML = html;
     }
@@ -584,12 +561,16 @@ const game: GameModule = {
     // the compass: where things are, around the top of the screen
     function drawCompass() {
       if (!w) return;
-      const marks: [string, number, number, boolean][] = [['🏠', HEARTH.x, HEARTH.z, w.quest <= 3 || w.phase === 'night']];
-      SHRINES.forEach((s, i) => marks.push([w!.shrines & (1 << i) ? '🔥' : '◈', s.x, s.z, w!.quest === 4 && !(w!.shrines & (1 << i))]));
-      if (w.quest >= 5) marks.push(['🐉', CRATER.x, CRATER.z, w.quest === 5 || w.quest === 6]);
-      if (w.carrier < 0 && w.quest > 0) marks.push(['🏮', w.lantern[0], w.lantern[2], true]);
-      if (w.phase === 'night') marks.push(['🧱', 0, (WALL.z0 + WALL.z1) / 2, true]);
-      if (w.race.on) { const n = w.race.next[myId] ?? 0; const r = RINGS[n]; if (r) marks.push(['◯', r[0], r[2], true]); }
+      const marks: [string, number, number, boolean][] = [['🏠', HEARTH.x, HEARTH.z, w.quest === 0]];
+      SHRINES.forEach((s, i) => marks.push([w!.shrines & (1 << i) ? '🔥' : '◈', s.x, s.z, w!.quest === 3 && !(w!.shrines & (1 << i))]));
+      if (w.quest >= 4) marks.push(['🐉', CRATER.x, CRATER.z, w.quest === 4 || w.quest === 5]);
+      // the closest unlit lamp, and the closest Gloom Heart
+      let bl = -1, bd = Infinity;
+      LAMPS.forEach((l, i) => { if (w!.lamps[i]) return; const d = Math.hypot(l.x - body.x, l.z - body.z); if (d < bd) { bd = d; bl = i; } });
+      if (bl >= 0 && w.quest >= 1) marks.push(['🏮', LAMPS[bl].x, LAMPS[bl].z, w.quest === 1 || w.quest === 6]);
+      let bh = -1; bd = Infinity;
+      HEARTS.forEach((h, i) => { if (!w!.hearts[i]) return; const d = Math.hypot(h.x - body.x, h.z - body.z); if (d < bd) { bd = d; bh = i; } });
+      if (bh >= 0 && w.quest >= 2) marks.push(['💜', HEARTS[bh].x, HEARTS[bh].z, w.quest === 2]);
       const dirs: [string, number][] = [['N', Math.PI], ['E', -Math.PI / 2], ['S', 0], ['W', Math.PI / 2]];
       const half = cstrip.clientWidth / 2 || 170;
       const place = (ang: number) => {
@@ -630,14 +611,28 @@ const game: GameModule = {
         }
         mapImg = img;
       }
-      c.putImageData(mapImg, 0, 0);
+      // grey where the color hasn't come back yet
+      const shown = c.createImageData(cv.width, cv.height);
+      for (let j = 0; j < cv.height; j++) for (let i = 0; i < cv.width; i++) {
+        const o = (j * cv.width + i) * 4;
+        const x = (i / cv.width) * SIZE * 2 - SIZE, z = (j / cv.height) * SIZE * 2 - SIZE;
+        const k = Math.max(0, Math.min(1, (light.at(x, z) - 30) / 120));
+        const r = mapImg.data[o], g = mapImg.data[o + 1], b = mapImg.data[o + 2], gr = (r * 0.3 + g * 0.59 + b * 0.11) * 0.7;
+        shown.data[o] = gr + (r - gr) * k; shown.data[o + 1] = gr + (g - gr) * k; shown.data[o + 2] = gr * 1.12 + (b - gr * 1.12) * k; shown.data[o + 3] = 255;
+      }
+      c.putImageData(shown, 0, 0);
       const to = (x: number, z: number): [number, number] => [((x + SIZE) / (SIZE * 2)) * cv.width, ((z + SIZE) / (SIZE * 2)) * cv.height];
       c.font = '20px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const icon = (s: string, x: number, z: number) => { const [px, pz] = to(x, z); c.fillText(s, px, pz); };
       icon('🏠', VILLAGE.x, VILLAGE.z);
       SHRINES.forEach((s, i) => icon(w && w.shrines & (1 << i) ? '🔥' : '◈', s.x, s.z));
       icon('🐉', CRATER.x, CRATER.z);
-      if (w && w.carrier < 0) icon('🏮', w.lantern[0], w.lantern[2]);
+      LAMPS.forEach((l, i) => {
+        const [px, pz] = to(l.x, l.z), lit = !!w?.lamps[i];
+        c.beginPath(); c.arc(px, pz, lit ? 4.5 : 3, 0, Math.PI * 2);
+        if (lit) { c.fillStyle = '#ffd23f'; c.fill(); } else { c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1.5; c.stroke(); }
+      });
+      HEARTS.forEach((h, i) => { if (w && w.hearts[i]) { const [px, pz] = to(h.x, h.z); c.fillStyle = 'rgba(90,40,140,0.35)'; c.beginPath(); c.arc(px, pz, (SMOTHER_R / (SIZE * 2)) * cv.width, 0, Math.PI * 2); c.fill(); icon('💜', h.x, h.z); } });
       for (let i = 0; i < others.length; i += PS) {
         if (others[i] === myId) continue;
         const [px, pz] = to(others[i + 1] / 100, others[i + 3] / 100);
@@ -681,9 +676,8 @@ const game: GameModule = {
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-cook],[data-role],[data-choice]');
+      const b = t.closest<HTMLElement>('[data-a],[data-role],[data-choice]');
       if (!b) return;
-      if (b.dataset.cook !== undefined) { use('cook', Number(b.dataset.cook)); cookEl.hidden = true; return; }
       if (b.dataset.role !== undefined) {
         myRole = Number(b.dataset.role); save.role = myRole;
         use('role', myRole); writeSave(); rolesEl.hidden = true; sound('level');
@@ -693,7 +687,6 @@ const game: GameModule = {
       if (b.dataset.choice !== undefined) { const c = talkChoices[Number(b.dataset.choice)]; closeTalk(); c?.[1](); return; }
       const a = b.dataset.a;
       if (a === 'talk-next') talkNext();
-      else if (a === 'close-cook') cookEl.hidden = true;
       else if (a === 'invite') { menuEl.hidden = true; void showInvite(); }
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') showMenu();
@@ -703,8 +696,7 @@ const game: GameModule = {
       else if (a === 'roles') { menuEl.hidden = true; showRoles(); }
       else if (a === 'close-roles') rolesEl.hidden = true;
       else if (a === 'story') { menuEl.hidden = true; showSlides(save.ending ? [...INTRO, ...ENDING] : INTRO, 'Back to the game', () => {}); }
-      else if (a === 'music') { save.music = !save.music; writeSave(); music(save.music ? (w?.phase === 'night' ? 'night' : 'day') : 'off'); showMenu(); }
-      else if (a === 'night') use('night');
+      else if (a === 'music') { save.music = !save.music; writeSave(); music(save.music ? 'day' : 'off'); showMenu(); }
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
       else if (a === 'lobby') { menuEl.hidden = true; showLobby(); }
@@ -729,51 +721,27 @@ const game: GameModule = {
         if (others[i] === myId || !others[i + 8]) continue;
         if (d(others[i + 1] / 100, others[i + 3] / 100) < 2.6) { const id = others[i]; return { label: `Hold E: help ${roster.get(id)?.name ?? 'them'} up`, go: () => use('revive', id), hold: true }; }
       }
-      if (w.carrier < 0 && w.quest > 0 && d(w.lantern[0], w.lantern[2]) < 3) return { label: 'E: Pick up the Last Lantern', go: () => use('lantern') };
       for (let i = 0; i < NPCS.length; i++) if (d(NPCS[i].x, NPCS[i].z) < 3.6 && Math.abs(body.y - groundAt(NPCS[i].x, NPCS[i].z)) < 3) return { label: `E: Talk to ${NPCS[i].name}`, go: () => talkTo(i) };
-      if (d(POT.x, POT.z) < 3.2) return { label: 'E: Cook at Pip\'s pot', go: openCook };
-      if (d(BOARD.x, BOARD.z) < 3.4) return { label: 'E: The Lantern Relay board', go: () => talkTo(2) };
-      for (let i = 0; i < PLOTS.length; i++) {
-        if (d(PLOTS[i].x, PLOTS[i].z) > 2.4) continue;
-        const r = w.plots[i], t = hostTime();
-        if (r === 0) return { label: 'E: Plant a glowpumpkin', go: () => use('plot', i) };
-        if (r <= t) return { label: 'E: Harvest the glowpumpkin 🎃', go: () => use('plot', i) };
-        return { label: `Growing… ${Math.ceil(r - t)}s`, go: () => {} };
-      }
       for (let i = 0; i < SHRINES.length; i++) {
         if (d(SHRINES[i].x, SHRINES[i].z) > 5 || w.shrines & (1 << i)) continue;
-        return w.carrier === myId ? { label: `E: Light the ${SHRINE_NAMES[i]} 🔥`, go: () => use('shrine', i) } : { label: `Bring the Last Lantern to light the ${SHRINE_NAMES[i]}`, go: () => {} };
+        if (w.quest < 1) return { label: 'Talk to Elder Maren in Emberhollow first', go: () => {} };
+        return w.hearts[i] ? { label: `The ${SHRINE_NAMES[i]}'s Gloom Heart is close by. Smash it first!`, go: () => {} } : { label: `E: Light the ${SHRINE_NAMES[i]} 🔥`, go: () => use('shrine', i) };
       }
-      for (let i = 0; i < BUILD_SPOTS.length; i++) {
-        if (d(BUILD_SPOTS[i].x, BUILD_SPOTS[i].z) > 3.2 || body.y < WALL.top - 1) continue;
-        const lv = w.ballistas[i];
-        if (lv >= 2) return { label: 'A big ballista (max level)', go: () => {} };
-        return { label: `E: ${lv ? 'Upgrade' : 'Build a'} ballista (🔥 ${lv ? BALLISTA.up : BALLISTA.cost})`, go: () => use('build', i) };
-      }
-      for (let i = 0; i < LAMP_SPOTS.length; i++) {
-        if (d(LAMP_SPOTS[i].x, LAMP_SPOTS[i].z) > 2.4 || w.lamps[i]) continue;
-        return { label: `E: Light a Pumpkin Lamp (🎃 ${PUMPKIN_LAMP.cost}) · burns shadows until dawn`, go: () => use('lamp', i) };
+      for (let i = 0; i < LAMPS.length; i++) {
+        const l = LAMPS[i];
+        if (w.lamps[i] || d(l.x, l.z) > 3.4 || Math.abs(body.y - l.y) > 4) continue;
+        if (w.quest < 1) return { label: 'Talk to Elder Maren in Emberhollow first', go: () => {} };
+        const smothered = HEARTS.some((h, j) => w!.hearts[j] && Math.hypot(l.x - h.x, l.z - h.z) < SMOTHER_R);
+        return smothered ? { label: 'A Gloom Heart is drinking this lamp\'s light. Smash it first!', go: () => {} } : { label: 'E: Light the Ember Lamp 🏮', go: () => use('lamp', i) };
       }
       return null;
-    }
-
-    function passLantern() {
-      if (!w || w.carrier !== myId) return;
-      let best = -1, bd = 5;
-      for (let i = 0; i < others.length; i += PS) {
-        if (others[i] === myId || others[i + 8]) continue;
-        const dd = Math.hypot(others[i + 1] / 100 - body.x, others[i + 3] / 100 - body.z);
-        if (dd < bd) { bd = dd; best = others[i]; }
-      }
-      if (best >= 0) use('pass', best);
-      else toast('Stand next to a friend to pass them the Lantern');
     }
 
     // ---------- keys, mouse and touch ----------
     const keys = new Set<string>();
     let atkHeld = false, jumpPressed = false, usePressed = false, useHeld = false, sprintToggle = false;
     const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
-    const popOpen = () => !cookEl.hidden || !inviteEl.hidden || !menuEl.hidden || !mapEl.hidden || !rolesEl.hidden || !slidesEl.hidden;
+    const popOpen = () => !inviteEl.hidden || !menuEl.hidden || !mapEl.hidden || !rolesEl.hidden || !slidesEl.hidden;
     const onKey = (e: KeyboardEvent) => {
       if (typing(e)) return;
       const k = e.key.toLowerCase();
@@ -782,7 +750,6 @@ const game: GameModule = {
       if (k === 'escape') {
         if (!slidesEl.hidden) return;
         if (!talkEl.hidden) closeTalk();
-        else if (!cookEl.hidden) cookEl.hidden = true;
         else if (!inviteEl.hidden) inviteEl.hidden = true;
         else if (!mapEl.hidden) mapEl.hidden = true;
         else if (!rolesEl.hidden && save.role >= 0) rolesEl.hidden = true;
@@ -796,7 +763,6 @@ const game: GameModule = {
       else if (k === ' ') { jumpPressed = true; e.preventDefault(); }
       else if (k === 'q') special();
       else if (k === 'f') attack();
-      else if (k === 'g') passLantern();
       else if (k === 'm') { if (mapEl.hidden) { mapEl.hidden = false; document.exitPointerLock?.(); drawMap(); } else mapEl.hidden = true; }
       else if (k === 'c') { if (rolesEl.hidden) showRoles(); else if (save.role >= 0) rolesEl.hidden = true; }
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
@@ -873,7 +839,6 @@ const game: GameModule = {
       const t = now();
       const role = ROLES[myRole];
       if (t < cdAtk || myDown || myId < 0 || popOpen() || !talkEl.hidden || body.mode === M.glide || body.mode === M.climb) return;
-      if (w?.race.on) return;
       cdAtk = t + role.cd;
       face = yaw; faceCamUntil = t + 0.7;
       swing++;
@@ -884,7 +849,7 @@ const game: GameModule = {
     function special() {
       const t = now();
       const role = ROLES[myRole];
-      if (t < cdSp || myDown || myId < 0 || popOpen() || w?.race.on) return;
+      if (t < cdSp || myDown || myId < 0 || popOpen()) return;
       cdSp = t + role.specialCd;
       face = yaw; faceCamUntil = t + 0.7;
       if (role.special === 'dash') dashT = 0.24;
@@ -894,22 +859,16 @@ const game: GameModule = {
     }
 
     // ---------- the loop ----------
-    let lastFrame = now(), lastSend = 0, raf = 0, lastHud = 0, reviveSent = 0, mistToast = 0, ringSent = -1, lastEv = 0;
+    let lastFrame = now(), lastSend = 0, raf = 0, lastHud = 0, reviveSent = 0, mistToast = 0, lastEv = 0;
     const focus = new Vector3();
     const onResize = () => view.resize();
     addEventListener('resize', onResize);
+    /** The sky brightens as the world gets its color back (and turns to full day once Solenne is lit). */
     function lightNow() {
       if (!w) return { day: 1, sun: 0.4, sunset: 0, done: false };
-      const t = hostTime(), left = Math.max(0, w.endAt - t), done = w.quest >= 7;
-      if (w.phase === 'day') {
-        const len = dayLength(w.night, [0, 1, 2].filter((i) => w!.shrines & (1 << i)).length, done) + (w.race.on ? 160 : 0);
-        const p = Math.max(0, Math.min(1, 1 - left / len));
-        const sunset = Math.max(0, Math.min(1, (30 - left) / 30));
-        return { day: 1 - sunset * 0.65, sun: 0.08 + p * 0.84, sunset, done };
-      }
-      if (w.phase === 'night') return { day: 0, sun: 1.2, sunset: 0, done };
-      const k = 1 - left / 6;
-      return { day: 0.2 + k * 0.8, sun: 0.04 + k * 0.05, sunset: 1 - k, done };
+      const done = w.quest >= 6;
+      const k = done ? 1 : Math.min(1, 0.3 + litFrac * 1.4 + [0, 1, 2].filter((i) => w!.shrines & (1 << i)).length * 0.08);
+      return { day: 0.35 + k * 0.6, sun: 0.25 + k * 0.25, sunset: Math.max(0, 0.75 - k * 0.8), done };
     }
     function frame() {
       raf = requestAnimationFrame(frame);
@@ -972,21 +931,6 @@ const game: GameModule = {
           if (act.hold && useHeld && t - reviveSent > 0.22) { reviveSent = t; act.go(); }
         }
         usePressed = false;
-        // the relay rings
-        if (w.race.on && hostTime() > w.race.startAt) {
-          const n = w.race.next[myId] ?? 0;
-          view.setNextRing(n);
-          const r = RINGS[n];
-          if (r && ringSent !== n && Math.hypot(body.x - r[0], body.y + 1 - (groundAt(r[0], r[2]) + r[1]), body.z - r[2]) < r[3] + 1.5) { ringSent = n; send({ t: 'use', what: 'ring', i: n }); sound('ring'); }
-          if (n === 0) ringSent = ringSent > 0 ? -1 : ringSent;
-          raceEl.hidden = false;
-          raceEl.textContent = n >= RINGS.length ? '🏁 Finished!' : `Ring ${n + 1} / ${RINGS.length}`;
-        } else if (w.race.on) {
-          raceEl.hidden = false; ringSent = -1;
-          const c = Math.ceil(w.race.startAt - hostTime());
-          raceEl.textContent = c > 0 ? `${c}…` : 'GO!';
-          view.setNextRing(0);
-        } else raceEl.hidden = true;
         // everyone to draw
         const list: ShownP[] = [];
         for (let i = 0; i < others.length; i += PS) {
@@ -1001,7 +945,8 @@ const game: GameModule = {
         view.setEnemies(es, dt);
         view.setProjectiles(pr);
         view.setTurrets(ts);
-        view.setWorld(w, hostTime(), w.carrier === myId);
+        view.setWorld(w);
+        view.setLightMap(light);
         view.setLight(lightNow(), focus.set(body.x, body.y, body.z));
         view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: body.mode === M.glide ? camDist + 2 : camDist });
         // the HUD
@@ -1009,7 +954,7 @@ const game: GameModule = {
         drawCompass();
         hpEl.querySelector<HTMLElement>('.ew-bar i')!.style.width = `${Math.max(0, (myHp / myMax) * 100)}%`;
         hpEl.querySelector<HTMLElement>('.ew-xp i')!.style.width = `${Math.min(100, (myXp / xpFor(myLv)) * 100)}%`;
-        hpEl.querySelector('span')!.textContent = `${ROLES[myRole].icon} Lv ${myLv} · ❤️ ${myHp} / ${myMax}${myFlags & 2 ? ' · 🍲 warm' : ''}`;
+        hpEl.querySelector('span')!.textContent = `${ROLES[myRole].icon} Lv ${myLv} · ❤️ ${myHp} / ${myMax}`;
         hpEl.classList.toggle('low', myHp < myMax * 0.3);
         const st = body.stamina / STAMINA;
         stamEl.classList.toggle('show', st < 0.999);
@@ -1020,10 +965,11 @@ const game: GameModule = {
         const sk = `<b>✨ ${esc(role.specialName)}</b>${spLeft > 0 ? `<i>${Math.ceil(spLeft)}s</i>` : `<i class="ready">${touchMode ? 'ready' : 'Q'}</i>`}`;
         if (skillEl.innerHTML !== sk) skillEl.innerHTML = sk;
         downEl.hidden = !myDown;
-        if (myDown) downEl.textContent = `💫 You're down! A friend can help you up, or you'll wake at the nearest fire in ${Math.max(1, Math.ceil(12 - (t - downAt)))}…`;
+        if (myDown) downEl.textContent = `💫 You're down! Back up at the nearest lamp in ${Math.max(1, Math.ceil(RESPAWN_SECS - (t - downAt)))}…`;
       } else {
         view.setEnemies([], dt);
         const a = t * 0.05;
+        view.setLightMap(light);
         view.setLight({ day: 0.75, sun: 0.85, sunset: 0.7, done: false }, focus.set(0, 30, 120));
         view.frame(dt, { x: Math.sin(a) * 40, y: 22, z: 120 + Math.cos(a) * 40, yaw: a + Math.PI, pitch: -0.18, dist: 6 });
       }

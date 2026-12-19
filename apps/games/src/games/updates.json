@@ -175,6 +175,10 @@
   "updates": [
    {
     "d": "2026-12-19",
+    "t": "Emberwake is now a painting adventure: the world starts grey and your lantern paints the color back. Light Ember Lamps, smash Gloom Hearts, no day clock or night siege"
+   },
+   {
+    "d": "2026-12-19",
     "t": "Add Emberwake, an 8-player co-op adventure",
     "pr": 488
    }
