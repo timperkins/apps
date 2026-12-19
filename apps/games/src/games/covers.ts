@@ -279,3 +279,40 @@ export const TRADE_WINDS_ART = `<svg viewBox="0 0 240 160" aria-hidden="true">
   <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M20 150q20-6 40 0M100 152q30-8 52 0"/></g>
   <g font-family="system-ui,sans-serif" font-weight="900" font-size="11" fill="#ffe84a" stroke="${INK}" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round"><text x="8" y="16">🪙 2,450</text></g>
 </svg>`;
+
+export const ARCADIA_DRIFT_ART = `<svg viewBox="0 0 240 160" aria-hidden="true">
+  <defs>
+    <linearGradient id="cvad-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e1238"/><stop offset="1" stop-color="#3e2a62"/></linearGradient>
+    <linearGradient id="cvad-win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#6a4aa0"/></linearGradient>
+    <radialGradient id="cvad-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff3fb4" stop-opacity=".7"/><stop offset="1" stop-color="#ff3fb4" stop-opacity="0"/></radialGradient>
+    <linearGradient id="cvad-screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16283a"/><stop offset="1" stop-color="#0a1220"/></linearGradient>
+  </defs>
+  <rect width="240" height="160" fill="url(#cvad-wall)"/>
+  <g fill="url(#cvad-win)" stroke="${INK}" stroke-width="2"><path d="M14 70V30a18 18 0 0 1 36 0v40z"/><path d="M190 70V30a18 18 0 0 1 36 0v40z"/></g>
+  <rect y="104" width="240" height="56" fill="#221a3e"/>
+  <g stroke="#ff3fb4" stroke-opacity=".35" fill="none"><circle cx="40" cy="132" r="6"/><circle cx="200" cy="140" r="6"/></g>
+  <g stroke="${INK}" stroke-width="2">
+    <rect x="58" y="44" width="34" height="62" rx="4" fill="#3a2e5a"/><rect x="62" y="52" width="26" height="20" rx="2" fill="#1a1630"/>
+    <rect x="148" y="44" width="34" height="62" rx="4" fill="#4a1e3a"/><rect x="152" y="52" width="26" height="20" rx="2" fill="#3a8a3a"/>
+  </g>
+  <g fill="#d8b040"><rect x="64" y="64" width="5" height="5"/><rect x="75" y="64" width="5" height="5"/></g><g fill="#6a6478"><rect x="70" y="64" width="5" height="5"/><rect x="80" y="64" width="5" height="5"/></g>
+  <g fill="#ff3fb4"><rect x="156" y="56" width="4" height="4"/><rect x="166" y="62" width="4" height="4"/><rect x="172" y="54" width="4" height="4"/></g>
+  <circle cx="120" cy="80" r="56" fill="url(#cvad-glow)"/>
+  <g stroke="${INK}" stroke-width="2.2">
+    <rect x="112" y="104" width="7" height="22" rx="3" fill="#d8d2c4"/><rect x="121" y="104" width="7" height="22" rx="3" fill="#d8d2c4"/>
+    <rect x="102" y="70" width="36" height="40" rx="5" fill="#a8423c"/><rect x="106" y="90" width="28" height="12" rx="2" fill="#e6dcc6"/>
+    <rect x="98" y="38" width="44" height="34" rx="6" fill="#b8483e"/><rect x="103" y="43" width="34" height="24" rx="4" fill="url(#cvad-screen)"/>
+  </g>
+  <g fill="none" stroke="#6ef0ff" stroke-width="2.6" stroke-linecap="round"><path d="M110 54q3-4 6 0M124 54q3-4 6 0"/><path d="M114 59q6 5 12 0"/></g>
+  <g fill="#e8484a"><circle cx="112" cy="96" r="2"/></g><g fill="#ffd23f"><circle cx="118" cy="96" r="2"/></g><g fill="#3d8bff"><circle cx="124" cy="96" r="2"/></g>
+  <path d="M98 44c-8 14 6 22-2 40M142 60c6 12-6 20 0 34" stroke="#3e8c3c" stroke-width="2.4" fill="none"/>
+  <g stroke="${INK}" stroke-width="1.6">
+    <g transform="translate(36 136)"><ellipse cx="0" cy="8" rx="9" ry="3" fill="#000" opacity=".3" stroke="none"/><rect x="-7" y="-14" width="14" height="14" rx="5" fill="#5a7bd8"/><circle cx="0" cy="-20" r="8" fill="#8ea4c8"/><rect x="-6" y="-22" width="12" height="6" rx="2" fill="#f2c9a0"/></g>
+    <g transform="translate(70 142)"><rect x="-7" y="-14" width="14" height="14" rx="5" fill="#5b3a8e"/><circle cx="0" cy="-20" r="8" fill="#f6d2b2"/><path d="M-12 -24h24l-8-2-4-14-4 14z" fill="#5b3a8e"/></g>
+    <g transform="translate(172 142)"><rect x="-7" y="-14" width="14" height="14" rx="5" fill="#eef1f8"/><circle cx="0" cy="-21" r="9" fill="#eef1f8"/><circle cx="0" cy="-20" r="6" fill="#8c5a3c"/></g>
+    <g transform="translate(206 136)"><rect x="-7" y="-14" width="14" height="14" rx="5" fill="#2c2a3a"/><circle cx="0" cy="-20" r="8" fill="#f0c49c"/><path d="M-8 -22a8 8 0 0 1 16 0z" fill="#151320"/><rect x="-8" y="-23" width="16" height="2.5" fill="#e2384a" stroke="none"/></g>
+  </g>
+  <g fill="#ff3fb4"><rect x="222" y="96" width="6" height="6"/><rect x="230" y="104" width="6" height="6"/><rect x="214" y="110" width="6" height="6"/><rect x="230" y="88" width="6" height="6"/></g>
+  <g fill="#1a0a24"><rect x="224" y="110" width="6" height="6"/><rect x="232" y="96" width="6" height="6"/></g>
+  <text x="120" y="24" font-family="system-ui,sans-serif" font-weight="900" font-size="20" text-anchor="middle" fill="#ffe8f6" stroke="#b0207e" stroke-width="3" paint-order="stroke" stroke-linejoin="round">ARCADIA DRIFT</text>
+</svg>`;
