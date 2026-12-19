@@ -32,6 +32,16 @@ From the six mash-up ideas Tim approved: an arcade hub you fix up with friends, 
 - **Multiplayer**: up to 8. Auto-join or Lobby mode like the other games, the Join online list, and 📱 Invite QR (`games.trom.dev/?arcadia=CODE#arcadia-drift`). The host runs the game; guests predict their own moves.
 - Progress is saved on the host's device (`arcadia-drift-save-v1`). `npm run arcadia-check` checks 300 caves are winnable, an 8 player race finishes, the tide can be won and lost, and snapshots stay small. In dev, or with `?adtest`, `window.__ad` has test helpers.
 
+## Plaque Invader
+
+Tim's ask: "one person is a toothbrush brushing someone's tooth, and the other people are plaque trying to break the teeth and give it cavities. The toothbrush has to try to click on the right spots on plaque to damage them. Once they die, they respawn after 10 seconds. And if a part of the tooth gets brushed, it has a shield making it so it takes 90% less damage for 10 seconds." Code in `src/games/plaque-invader/`: the rules and both kinds of bots in `sim.ts` (no DOM), screens, links, input and drawing in `index.ts`. `npm run plaque-check` plays bot against bot to check the balance.
+
+- **Toothbrush**: every plaque has 3 glowing weak spots that move every 2.4 seconds. A click on one takes 1 of its 3 hearts; at 0 it's scrubbed off and respawns at an edge 10 seconds later. Holding and moving over one of the tooth's 8 parts fills a ring; when it's full, that part gets a 10 second shield (90% less damage).
+- **Plaque**: chews the part it sits on (7 damage a second with 3 plaque; more plaque each chew less, so 3 to 6 is still fair). A part at 0 is a cavity. 4 cavities and the plaque win; the toothbrush wins if the tooth lasts 2½ minutes. Space or Shift dashes (every 4 seconds).
+- **Playing**: solo against bots on either side (Easy, Normal, Hard set the bot toothbrush's skill), or host a room (PeerJS prefix `trom-plaque-`, code or QR link `?pi=CODE`). The host picks the toothbrush (or a bot) in the lobby; bots fill the plaque team up to 3. Friends who join mid-round take over a plaque bot. There's no online list, so it always shows its own menu. Party wired.
+- A friend's toothbrush checks clicks against the plaque where it sees them and tells the host which spot it hit, so moving plaque isn't missed because of lag.
+- Profiles get "Games played", "Wins as toothbrush" and "Wins as plaque".
+
 ## P.C. (Popcorn)
 
 From Tim's handwritten page: "make a game called P.C. (pop corn) where you are a kernel with one ability: shield, throw, and heal ... you have 2 hearts ... 4 stages butter, salt, fire, microwave (easy, hard, super hard, nightmare) ... once 1 min is past the butter melts sending dense waves of projectiles." Code in `src/games/popcorn/` (one file, canvas 2D). Single player; unlocked stages, the chosen power and best times are saved on this device (`pc-popcorn-v1`).
