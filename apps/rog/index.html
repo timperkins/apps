@@ -4,12 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1b1430" />
-    <meta name="description" content="ROG games: pick Dino Roar, My Hotel, Your Doom or Rocket Designer." />
+    <meta name="description" content="ROG games: pick Dino Roar, My Hotel, Your Doom, Rocket Designer or Lava Escape." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
     <title>ROG games</title>
   </head>
   <body>
-    <main>
+    <section id="gate" class="gate" hidden>
+      <h1>ROG</h1>
+      <p id="gate-msg" class="gate-msg">Type the code to get on</p>
+      <div id="gate-dots" class="dots" aria-live="polite"></div>
+      <div id="keypad" class="keypad"></div>
+    </section>
+    <main id="hub" hidden>
       <header>
         <h1>ROG</h1>
         <p class="tag">Pick a game</p>

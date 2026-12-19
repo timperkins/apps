@@ -11,6 +11,19 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'greatest-hits': {
+    goal: 'Keep your glowing **Power Core** alive for **20 nights** and beat **The Monster King**. The best bits of Tanks, Zombie Invasion, Battle, Smashtropolis, War and the clicker games in one.',
+    rules: [
+      '**Day**: drive around the city and smash crates, rocks and 💎 crystals for XP gems. Shoot gold-trimmed **chests** for a weapon (shotgun, flamethrower, bazooka, laser, minigun). Press 🌙 **Start night** early for bonus gold.',
+      '**Night**: zombies come down the roads to the core. Red arrows show where from. Every 5th night a **giant monster** stomps through the city.',
+      '**Level up**: pick 1 of 3 super upgrades, like Multi-shot, Fire, Ice, Ricochet, Grinder saws and Rail Shot.',
+      '🪙 **Gold Mine**: shoot it or tap it for gold. Hire diggers and dragons in the 🛒 **Shop** and they mine for you.',
+      '🛒 **Shop**: turrets, barricades and bombs go where your tank is, inside the base ring. Knights and archers fight by themselves. Upgrade towers from crossbows to cannons to rail guns.',
+      '🦖 **Mega Mode**: knocking out zombies fills the meter. When it is full, turn into a giant monster for 12 seconds and smash everything, even buildings.',
+      'If your tank gets smashed it is back at the base in 4 seconds. Standing near the core heals you. Your game saves every morning.',
+    ],
+    keys: ['WASD / arrows drive, mouse aims, hold click to shoot', 'Click the Gold Mine to mine it', 'Space Mega Mode · B Shop · N Start night · 1 2 3 pick an upgrade · M sound', 'Phones: drag on the left to drive, drag on the right to aim and shoot; let go and the tank shoots the closest thing by itself'],
+  },
   tidebound: {
     goal: 'A treasure-hunting sandbox at sea. Get 🗺️ **treasure maps**, sail to the ❌, dig up sails, flags and keepsakes, and paint the **Second Chance**. No set path: chase the legends of the Tide Pearls and the 👻 **Drowned Lantern** whenever you like.',
     rules: [
@@ -1000,6 +1013,20 @@ export const RULES: Record<string, GameRules> = {
       'A thrown projectile knocks out others in its way, and hitting the butter, shaker or flame **stuns** it for 3 seconds.',
     ],
     keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
+  },
+  lifetime: {
+    goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
+    rules: [
+      'Tap him, then tap where he should go. Tap furniture or people to see what he can do.',
+      'Keep his needs up: feed him, take him to the toilet and **send him to bed** when he\'s tired. All-nighters make him grumpy.',
+      'Pick a job in the Jobs tab. Exhausting or stressful jobs make him grumpy, and grumpy guys make friends like them less.',
+      'On **Fast** or **Super fast** he eats and uses the toilet on his own, but you can\'t do those by hand.',
+      'Visit friends to talk and play. Talking over and over only gives tiny bits of friendship.',
+      'Best friends at friendship 70. Date at 55 and propose at 85, then buy a crib to have kids.',
+      'Cooking while very tired can start a fire. Fire extinguishers let you spray it out yourself.',
+      'Routines (wake, bed, work) are free. A butler ($5,000) lets routines handle meals and the toilet.',
+    ],
+    keys: ['Click or tap to move and pick actions', '1-5 change speed, Space pause', 'Esc cancel placing furniture'],
   },
   'coin-flip': {
     goal: 'Flip the coin. Heads or tails?',

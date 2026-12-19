@@ -1,4 +1,5 @@
 import './style.css';
+import { runGate } from './gate';
 
 // The ROG game picker. Each game is its own app in this repo (apps/<id>/),
 // deployed to <id>.trom.dev; this page only links to them.
@@ -40,6 +41,13 @@ const GAMES: Game[] = [
     blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
     color: '#8a4fd8',
   },
+  {
+    id: 'lava-escape',
+    name: 'Lava Escape',
+    emoji: '🌋',
+    blurb: 'The floor is melting! Race up to 8 friends up the tower to the rescue balloon.',
+    color: '#e8461a',
+  },
 ];
 
 function gameUrl(id: string): string {
@@ -66,3 +74,7 @@ for (const g of GAMES) {
   li.append(a);
   list.append(li);
 }
+
+runGate(() => {
+  document.querySelector<HTMLElement>('#hub')!.hidden = false;
+});
