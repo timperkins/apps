@@ -10,6 +10,7 @@
 // to the dragon land (dragons.ts).
 
 import { sfx } from './audio';
+import { crew, type Other } from './crew';
 import { rocketSvg, type Design } from './rocket';
 
 interface Planet {
@@ -384,6 +385,8 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       }
     }
     flame += ((thrust || mode === 'warp' ? 1 : 0.35) - flame) * 0.2;
+    crew.set({ where: mode === 'sky' || mode === 'warp' ? 'sky' : 'space', x, y, a: angle });
+    crew.ease(dt);
 
     if (mode === 'sky') {
       if (y > -120) {
@@ -628,6 +631,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       g.fillStyle = '#fff';
       g.fillText(label, px, py + p.r + 26);
     }
+    drawFriends(cx, cy, W, H);
     // An arrow at the edge pointing to the nearest planet you haven't landed on.
     let best: { name: string; x: number; y: number } | null = null;
     let bd = Infinity;
@@ -671,6 +675,57 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
         g.textAlign = 'center';
         g.fillStyle = '#fff';
         g.fillText(best.name.replace(/^the /, 'The '), ax - Math.cos(a) * 34, ay - Math.sin(a) * 34 + 6);
+      }
+    }
+  }
+
+  // Friends flying in space too: their rockets, or a little dot at the edge.
+  const friendImgs = new Map<string, { key: string; img: HTMLImageElement }>();
+  function friendImg(o: Other): HTMLImageElement {
+    const key = JSON.stringify(o.look);
+    let f = friendImgs.get(o.id);
+    if (!f || f.key !== key) {
+      f = { key, img: svgImage(rocketSvg(o.look, { engineIn: true, batteries: 2, flame: true })) };
+      friendImgs.set(o.id, f);
+    }
+    return f.img;
+  }
+  function drawFriends(cx: number, cy: number, W: number, H: number): void {
+    for (const o of crew.others.values()) {
+      if (o.where !== 'space') continue;
+      const px = o.rx + cx;
+      const py = o.ry + cy;
+      const name = o.look.name.trim() || 'Friend';
+      if (px > -60 && px < W + 60 && py > -60 && py < H + 60) {
+        const img = friendImg(o);
+        if (img.complete && img.naturalWidth) {
+          const h = Math.min(110, H * 0.15);
+          const w = (h * 128) / 300;
+          g.save();
+          g.translate(px, py);
+          g.rotate(o.a);
+          g.drawImage(img, -w / 2, -h * 0.45, w, h);
+          g.restore();
+        }
+        g.font = "16px 'Lilita One', system-ui, sans-serif";
+        g.textAlign = 'center';
+        g.lineWidth = 4;
+        g.strokeStyle = '#070b22';
+        g.strokeText(name, px, py + 70);
+        g.fillStyle = '#fff';
+        g.fillText(name, px, py + 70);
+      } else {
+        const a = Math.atan2(py - H / 2, px - W / 2);
+        const rx = W / 2 - 24;
+        const ry = H / 2 - 90;
+        const t = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
+        g.fillStyle = o.look.color;
+        g.strokeStyle = '#fff';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(W / 2 + Math.cos(a) * t, H / 2 + Math.sin(a) * t, 9, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
       }
     }
   }

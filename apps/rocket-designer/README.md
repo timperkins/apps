@@ -15,7 +15,9 @@ You start on a green field with 10 R (coins). Then, over and over:
 6. **Black hole**: land on every planet in one flight and a black hole appears (and stays, on later flights). Fly into it and it sucks you to a grassy land full of dragons. Your pilot hops out and blasts the nearest dragon by itself while you run around (drag or arrow keys). Green dragons chase, blue ice dragons zoom, red fire dragons spit fireballs. Beat all seven and the Dragon King comes; beat him and you beat the game (+50 R).
 7. **Upgrades** (in the shop, 3 levels each, 8/15/25 R): ⚡ Faster rocket (30% faster per level) and 💪 Stronger pilot (+1 heart and harder blasts per level in the dragon land).
 
-Coins and parts are saved in the browser's localStorage. No server or database. Parts are used up at lift-off.
+**Playing together** (👥 button, top right): up to 8 players, each on their own device. One player hosts and gets a code and a QR code; friends scan it or type the code. Everyone keeps their own rockets, coins and upgrades. In space you see each other's rockets (a colored dot at the edge points to friends off screen), and in the dragon land everyone fights the same dragons: the host's device runs them (`DragonWorld` in `src/dragons.ts`) and sends a snapshot 15 times a second. Knocked out with friends around, you come back after 3 seconds. Solo is the default. Networking is PeerJS (`src/net.ts`, the same as Ground Defender): the free PeerJS server only brokers the WebRTC handshake. For a local test server, add `?peer=localhost:9000/myapp`.
+
+Coins and parts are saved in the browser's localStorage. No database. Parts are used up at lift-off.
 
 ```
 npm run dev        # local dev server

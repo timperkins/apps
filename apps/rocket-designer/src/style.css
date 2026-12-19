@@ -1152,3 +1152,106 @@ kbd {
 .dragons-left:empty {
   visibility: hidden;
 }
+
+/* ---------------------------------------------------------------- playing together */
+
+.pill.friends {
+  pointer-events: auto;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.pill.friends.on {
+  background: #c8f5cf;
+}
+.ask.crew {
+  position: fixed;
+  z-index: 30;
+}
+.crew-card {
+  max-height: 100%;
+  overflow-y: auto;
+  font-size: 18px;
+}
+.crew-card h2 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  font-weight: normal;
+}
+.crew-card h3 {
+  margin: 10px 0 4px;
+  font-size: 18px;
+  font-weight: normal;
+}
+.crew-card .go {
+  width: 100%;
+}
+.crew-card .or {
+  margin: 12px 0 6px;
+  color: #5a616b;
+  font-size: 16px;
+}
+.join-row {
+  display: flex;
+  gap: 8px;
+}
+.join-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 24px;
+  text-align: center;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+}
+.join-row .go {
+  width: auto;
+  margin: 0;
+}
+.crew-card .code {
+  font-size: 44px;
+  letter-spacing: 6px;
+  color: #2f7fe0;
+}
+.crew-card .qr {
+  width: 170px;
+  margin: 4px auto;
+}
+.crew-card .qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.roster {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.roster li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-bottom: 2px solid #eef1f4;
+}
+.roster li i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+.roster li small {
+  color: #8c949e;
+}
+.roster li span {
+  margin-left: auto;
+}
+.crew-card .err {
+  color: #e63946;
+}

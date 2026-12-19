@@ -1,7 +1,10 @@
 import './style.css';
 import { sfx, unlockAudio } from './audio';
 import { closeCamera, fallbackFaces, makeVariants, openCamera, snap } from './face';
+import qrcode from 'qrcode-generator';
+import { crew, type Member } from './crew';
 import { startDragons } from './dragons';
+import { cleanCode, MAX_PLAYERS } from './net';
 import { CHEST_COINS, startFlight } from './flight';
 import { gameFinished, gameStarted } from './lab';
 import {
@@ -160,6 +163,8 @@ function toast(msg: string): void {
 function show(html: string, cls: string): void {
   cleanup?.();
   cleanup = null;
+  crew.setLook(save.design);
+  crew.set({ where: 'field', strength: save.strength, ko: false });
   app.className = cls;
   app.innerHTML = html;
   applyTheme();
@@ -900,6 +905,147 @@ function tick(now: number): void {
   else {
     fxRunning = false;
     g.clearRect(0, 0, fx.width, fx.height);
+  }
+}
+
+// ---------------------------------------------------------------- playing together
+
+const friendsBtn = document.querySelector<HTMLButtonElement>('#friends')!;
+let crewPanel: HTMLDivElement | null = null;
+let crewBusy = '';
+let crewErr = '';
+
+const WHERE_ICON: Record<Member['where'], string> = { field: '🏗️', sky: '☁️', space: '🌌', dragons: '🐉' };
+
+function friendsPill(): void {
+  friendsBtn.innerHTML = crew.mode === 'solo' ? '👥' : `👥<b>${crew.count}</b>`;
+  friendsBtn.classList.toggle('on', crew.mode !== 'solo');
+}
+
+function joinUrl(): string {
+  const url = new URL(location.href);
+  const peer = new URLSearchParams(location.search).get('peer');
+  url.search = `?join=${crew.code}${peer ? `&peer=${peer}` : ''}`;
+  url.hash = '';
+  return url.toString();
+}
+
+function drawCrew(): void {
+  if (!crewPanel) return;
+  const people = [{ ...crew.me, you: true }, ...[...crew.others.values()].map((o) => ({ ...o, you: false }))];
+  const roster = `<ul class="roster">${people
+    .map(
+      (m) =>
+        `<li><i style="background:${m.look.color}"></i>${m.look.name.trim() ? escapeHtml(m.look.name.trim()) + (m.you ? ' <small>(you)</small>' : '') : m.you ? 'You' : 'Friend'}<span>${WHERE_ICON[m.where]}</span></li>`,
+    )
+    .join('')}</ul>`;
+  let body = '';
+  if (crew.mode === 'solo') {
+    body = `<p>Up to ${MAX_PLAYERS} players, each on their own phone or tablet. Everyone keeps their own rockets and coins. You fly in space together and fight the dragons as a team!</p>
+      <button class="go" id="crewHost" ${crewBusy ? 'disabled' : ''}>${crewBusy === 'host' ? 'Making a code…' : '🏠 Host a game'}</button>
+      <p class="or">or join a friend’s game</p>
+      <div class="join-row"><input id="crewCode" placeholder="CODE" maxlength="12" autocomplete="off" autocapitalize="characters" />
+        <button class="go" id="crewJoin" ${crewBusy ? 'disabled' : ''}>${crewBusy === 'join' ? 'Joining…' : 'Join'}</button></div>`;
+  } else if (crew.mode === 'host') {
+    const qr = qrcode(0, 'M');
+    qr.addData(joinUrl());
+    qr.make();
+    body = `<p>Friends scan this, or type the code:</p>
+      <div class="code">${crew.code}</div>
+      <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+      <h3>${crew.count}/${MAX_PLAYERS} players</h3>${roster}
+      <button class="go no" id="crewLeave">Stop playing together</button>`;
+  } else {
+    body = `<p>You’re in game <b>${crew.code}</b>.</p>
+      <h3>${crew.count}/${MAX_PLAYERS} players</h3>${roster}
+      <button class="go no" id="crewLeave">Leave the game</button>`;
+  }
+  crewPanel.innerHTML = `<div class="ask-card crew-card"><h2>👥 Play with friends</h2>${body}
+    ${crewErr ? `<p class="err">${escapeHtml(crewErr)}</p>` : ''}
+    <button class="back" id="crewClose">✕ Close</button></div>`;
+  const q = <T extends HTMLElement>(id: string) => crewPanel!.querySelector<T>(`#${id}`);
+  q('crewClose')?.addEventListener('click', closeCrew);
+  q('crewHost')?.addEventListener('click', () => {
+    unlockAudio();
+    sfx.tap();
+    void startCrew('host');
+  });
+  const join = () => {
+    const code = cleanCode(q<HTMLInputElement>('crewCode')?.value ?? '');
+    if (!code) return;
+    unlockAudio();
+    sfx.tap();
+    void startCrew('join', code);
+  };
+  q('crewJoin')?.addEventListener('click', join);
+  q<HTMLInputElement>('crewCode')?.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') join();
+  });
+  q('crewLeave')?.addEventListener('click', () => {
+    sfx.tap();
+    crew.leave();
+    toast('You’re playing solo now.');
+  });
+}
+
+async function startCrew(how: 'host' | 'join', code = ''): Promise<void> {
+  if (crewBusy) return;
+  crewBusy = how;
+  crewErr = '';
+  drawCrew();
+  try {
+    if (how === 'host') await crew.host();
+    else await crew.join(code);
+    if (how === 'join') toast(`You joined game ${code}! 👋`);
+  } catch (err) {
+    crewErr = (err as Error).message || 'That didn’t work. Try again.';
+  }
+  crewBusy = '';
+  drawCrew();
+}
+
+function openCrew(): void {
+  if (!crewPanel) {
+    crewPanel = document.createElement('div');
+    crewPanel.className = 'ask crew';
+    crewPanel.addEventListener('click', (e) => {
+      if (e.target === crewPanel) closeCrew();
+    });
+    document.body.append(crewPanel);
+  }
+  crewErr = '';
+  drawCrew();
+}
+function closeCrew(): void {
+  sfx.tap();
+  crewPanel?.remove();
+  crewPanel = null;
+}
+
+friendsBtn.addEventListener('click', () => {
+  unlockAudio();
+  sfx.tap();
+  openCrew();
+});
+crew.onChange(() => {
+  friendsPill();
+  drawCrew();
+});
+crew.onNote(toast);
+friendsPill();
+
+// A QR code or link with ?join=CODE joins that game right away.
+{
+  const params = new URLSearchParams(location.search);
+  const code = cleanCode(params.get('join') ?? '');
+  if (code) {
+    params.delete('join');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+    crew.setLook(save.design);
+    openCrew();
+    void startCrew('join', code);
   }
 }
 
