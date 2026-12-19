@@ -8,8 +8,9 @@ import {
   buildSoldier, buildThornling, buildVillager, buildWolf, glowMat, mat, mesh, noOutline, noiseCanvas, oakParts, pineParts, roofTex, stoneTex, tex, toon, type MRig,
 } from './models';
 import {
-  ALTAR, GATE_ANGLES, GATE_HALF, HEIRS, KEEP, KEEP_WALL, MAREN, NODES, NODE, PLOTS, SCENERY, SHARDS, TOWN_R, WORLD_R, heightAt,
+  ALTAR, BELL, GATE_ANGLES, GATE_HALF, HEIRS, KEEP, KEEP_WALL, MAREN, NODES, NODE, PLOTS, SCENERY, SHARDS, TOWN_R, WORLD_R, heightAt,
 } from './world';
+import { RARITY_COLORS } from './loot';
 import { EK, ES, IT, PK, PR, RING, type KState } from './sim';
 
 export interface ShownP {
@@ -62,6 +63,9 @@ export class View {
   private kingRevealed = false;
   private maren: Rig;
   shake = 0;
+  private bell!: THREE.Group;
+  private reticle!: THREE.Mesh;
+  private bellSwing = 0;
 
   constructor(private canvas: HTMLCanvasElement, phone: boolean) {
     this.phone = phone;
@@ -98,6 +102,25 @@ export class View {
     this.scene.add(this.maren.root);
     this.ringMesh = mesh(new THREE.RingGeometry(RING.r - 0.35, RING.r, 40).rotateX(-Math.PI / 2), noOutline(new THREE.MeshBasicMaterial({ color: '#ffd860', transparent: true, opacity: 0.8 })), RING.x, 0.17, RING.z);
     this.scene.add(this.ringMesh);
+    // the war bell by the altar
+    const bell = new THREE.Group();
+    const wood = toon({ color: '#7a5030' });
+    for (const s of [-1, 1]) bell.add(mesh(new THREE.BoxGeometry(0.25, 3.2, 0.25), wood, s * 1.1, 1.6, 0));
+    bell.add(mesh(new THREE.BoxGeometry(2.6, 0.3, 0.35), wood, 0, 3.2, 0));
+    bell.add(mesh(new THREE.CylinderGeometry(0.25, 0.75, 1.1, 14, 1, true), toon({ color: '#e0b040', side: THREE.DoubleSide }), 0, 2.4, 0));
+    bell.add(mesh(new THREE.SphereGeometry(0.16, 8, 6), toon({ color: '#6a4a20' }), 0, 1.85, 0));
+    const bt = nameTag('War Bell', '#ffd860', 'E to ring');
+    bt.position.y = 4;
+    bell.add(bt);
+    bell.position.set(BELL.x, heightAt(BELL.x, BELL.z), BELL.z);
+    bell.rotation.y = -0.6;
+    this.bell = bell;
+    this.scene.add(bell);
+    // where the mouse points (top-down aiming)
+    this.reticle = mesh(new THREE.RingGeometry(0.45, 0.62, 28).rotateX(-Math.PI / 2), noOutline(new THREE.MeshBasicMaterial({ color: '#fff6c0', transparent: true, opacity: 0.85, depthTest: false })));
+    this.reticle.renderOrder = 10;
+    this.reticle.visible = false;
+    this.scene.add(this.reticle);
     this.clouds = new THREE.Group();
     const cm = noOutline(new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
     for (let i = 0; i < 26; i++) {
@@ -187,8 +210,8 @@ export class View {
     const pineM = toon({ color: '#2e6a3a' }), oakM = toon({ color: '#4a9a3a' }), oakM2 = toon({ color: '#5aaa44' });
     const p = pineParts(), o = oakParts();
     const pines = SCENERY.filter((s) => s.kind === 'pine'), oaks = SCENERY.filter((s) => s.kind === 'oak');
-    this.instanced([p.trunk, ...p.leaves], [bark, pineM, pineM, pineM], pines);
-    this.instanced([o.trunk, ...o.leaves], [bark, oakM, oakM2, oakM, oakM2], oaks);
+    this.cutGroups.push({ ims: this.instanced([p.trunk, ...p.leaves], [bark, pineM, pineM, pineM], pines), spots: pines, hidden: new Set() });
+    this.cutGroups.push({ ims: this.instanced([o.trunk, ...o.leaves], [bark, oakM, oakM2, oakM, oakM2], oaks), spots: oaks, hidden: new Set() });
     const bushes = SCENERY.filter((s) => s.kind === 'bush');
     this.instanced([new THREE.IcosahedronGeometry(0.9, 1).translate(0, 0.5, 0), new THREE.IcosahedronGeometry(0.6, 1).translate(0.6, 0.4, 0.2)], [toon({ color: '#4a8a34' }), toon({ color: '#6aa844' })], bushes, false);
     const boulders = SCENERY.filter((s) => s.kind === 'boulder');
@@ -202,6 +225,7 @@ export class View {
     const trees = NODES.filter((n) => n.kind === NODE.tree), rocks = NODES.filter((n) => n.kind === NODE.rock), gold = NODES.filter((n) => n.kind === NODE.gold);
     const fruit = toon({ color: '#3a8a30' });
     this.nodeMeshes[NODE.tree] = this.instanced([o.trunk, o.leaves[0], o.leaves[1], o.leaves[2]], [bark, fruit, oakM2, fruit], trees);
+    this.cutGroups.push({ ims: this.nodeMeshes[NODE.tree], spots: trees, hidden: new Set(), ids: trees.map((t) => t.id) });
     const rockG = new THREE.DodecahedronGeometry(1.3, 0).scale(1, 0.8, 1).translate(0, 0.6, 0);
     this.nodeMeshes[NODE.rock] = this.instanced([rockG, new THREE.DodecahedronGeometry(0.7, 0).translate(0.9, 0.4, 0.5)], [toon({ map: stoneTex(), color: '#d8d2c8' }), toon({ map: stoneTex(), color: '#b8b2a8' })], rocks);
     const crystals = new THREE.OctahedronGeometry(0.35).scale(0.6, 1.4, 0.6);
@@ -440,9 +464,13 @@ export class View {
       for (const n of NODES) {
         const i = idx[n.kind]++;
         const s = down.has(n.id) ? 0.0001 : n.s;
+        const cut = n.kind === NODE.tree && this.cutGroups[2]?.hidden.has(i);
         e.set(0, (n.x * 13.7 + n.z * 7.1) % 6.28, 0); q.setFromEuler(e);
-        m4.compose(new THREE.Vector3(n.x, heightAt(n.x, n.z) - 0.1, n.z), q, new THREE.Vector3(s, s, s));
-        for (const im of this.nodeMeshes[n.kind]) im.setMatrixAt(i, m4);
+        this.nodeMeshes[n.kind].forEach((im, gi) => {
+          const k = cut && gi > 0 ? 0.0001 : s;
+          m4.compose(new THREE.Vector3(n.x, heightAt(n.x, n.z) - 0.1, n.z), q, new THREE.Vector3(k, k, k));
+          im.setMatrixAt(i, m4);
+        });
       }
       for (const l of this.nodeMeshes) for (const im of l) im.instanceMatrix.needsUpdate = true;
     }
@@ -646,14 +674,33 @@ export class View {
       seen.add(id);
       let v = this.items.get(id);
       if (!v) {
-        const color = kind ? '#ffd040' : ['#4ac8ff', '#ff5a8a', '#6aff7a', '#c080ff'][id % 4];
-        const m = mesh(new THREE.OctahedronGeometry(kind ? 0.55 : 0.38), glowMat(color, 1.6));
-        m.position.set(x, 14, z);
+        let m: THREE.Mesh;
+        if (kind >= 2) {
+          // loot: a little treasure chest with a beam in its rarity's color
+          const c = RARITY_COLORS[kind - 2];
+          m = mesh(new THREE.BoxGeometry(0.9, 0.55, 0.6), toon({ color: '#8a5a2a' }));
+          m.add(mesh(new THREE.BoxGeometry(0.94, 0.2, 0.64), glowMat(c, 1.2), 0, 0.3, 0));
+          m.add(mesh(new THREE.BoxGeometry(0.16, 0.2, 0.08), glowMat('#ffe070', 1.4), 0, 0.12, 0.32));
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 7, 10, 1, true), beamMat(c));
+          beam.position.y = 3.6;
+          m.add(beam);
+          m.position.set(x, heightAt(x, z) + 6, z);
+        } else {
+          const color = kind ? '#ffd040' : ['#4ac8ff', '#ff5a8a', '#6aff7a', '#c080ff'][id % 4];
+          m = mesh(new THREE.OctahedronGeometry(kind ? 0.55 : 0.38), glowMat(color, 1.6));
+          m.position.set(x, 14, z);
+        }
         this.scene.add(m);
         v = { m, born: this.time };
         this.items.set(id, v);
       }
       const age = this.time - v.born;
+      if (kind >= 2) {
+        const g = heightAt(x, z) + 0.3;
+        v.m.position.y = Math.max(g + Math.sin(this.time * 2.5 + id) * 0.08, g + 6 - age * age * 14);
+        v.m.rotation.y = Math.sin(this.time + id) * 0.4;
+        continue;
+      }
       v.m.position.y = Math.max(0.9 + Math.sin(this.time * 3 + id) * 0.15, 14 - age * age * 20);
       v.m.rotation.y = this.time * 2;
     }
@@ -747,6 +794,34 @@ export class View {
     }
   }
 
+  // ---------- top-down: trees between the camera and the heir lose their leaves for a moment ----------
+  private cutGroups: { ims: THREE.InstancedMesh[]; spots: { x: number; z: number; s: number }[]; hidden: Set<number>; ids?: number[] }[] = [];
+  private cutAt = 0;
+  cutaway(px: number, pz: number, on: boolean) {
+    if (this.time - this.cutAt < 0.1) return;
+    this.cutAt = this.time;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (const g of this.cutGroups) {
+      let changed = false;
+      g.spots.forEach((s, i) => {
+        const dz = s.z - pz, dx = Math.abs(s.x - px);
+        const hide = on && dz > -2.5 && dz < 11 && dx < 3.2 + s.s * 1.6 + dz * 0.12;
+        if (hide === g.hidden.has(i)) return;
+        if (hide) g.hidden.add(i); else g.hidden.delete(i);
+        changed = true;
+        const down = g.ids ? this.nodeDown.has(g.ids[i]) : false;
+        e.set(0, (s.x * 13.7 + s.z * 7.1) % 6.28, 0); q.setFromEuler(e);
+        v.set(s.x, heightAt(s.x, s.z) - 0.1, s.z);
+        g.ims.forEach((im, gi) => {
+          const k = down ? 0.0001 : gi > 0 && hide ? 0.0001 : s.s;
+          m4.compose(v, q, sc.set(k, k, k));
+          im.setMatrixAt(i, m4);
+        });
+      });
+      if (changed) for (const im of g.ims) im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   // ---------- camera and drawing ----------
   private blockers?: { x: number; z: number; r: number; id: number }[];
   private camBlock() {
@@ -757,15 +832,39 @@ export class View {
     }
     return this.blockers;
   }
-  frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number; look?: THREE.Vector3 }) {
+  /** Ring the war bell (it swings for a moment). */
+  ringBell() { this.bellSwing = 1; }
+
+  /** Top-down aiming: where the screen point (-1..1) hits the ground near height y. */
+  groundPoint(nx: number, ny: number, y: number): THREE.Vector3 {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const o = ray.ray.origin, d = ray.ray.direction;
+    let h = y;
+    let p = o.clone();
+    // walk the plane hit over the hills a couple of times
+    for (let i = 0; i < 3; i++) {
+      const tt = d.y < -0.01 ? (h - o.y) / d.y : 40;
+      p = o.clone().addScaledVector(d, Math.max(0, tt));
+      h = heightAt(p.x, p.z) + 1.1;
+    }
+    return p;
+  }
+  showReticle(p: THREE.Vector3 | null) {
+    this.reticle.visible = !!p;
+    if (p) { this.reticle.position.set(p.x, heightAt(p.x, p.z) + 0.12, p.z); this.reticle.rotation.y = this.time; }
+  }
+
+  frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number; look?: THREE.Vector3; top?: number }) {
     this.time += dt;
+    if (this.bellSwing > 0) { this.bellSwing = Math.max(0, this.bellSwing - dt * 0.5); this.bell.children[3].rotation.x = Math.sin(this.time * 14) * 0.5 * this.bellSwing; this.bell.children[4].rotation.x = this.bell.children[3].rotation.x; }
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     const eye = new THREE.Vector3(cam.x - fz * 0.7, cam.y + 1.7, cam.z + fx * 0.7);
     const back = new THREE.Vector3(-fx * cp * cam.dist, -sp * cam.dist + 0.5, -fz * cp * cam.dist);
     // pull the camera in front of trees and rocks so it never ends up inside one
     const bl = Math.hypot(back.x, back.z);
-    if (bl > 0.01) {
+    if (bl > 0.01 && !cam.top) {
       let hit = 1;
       const ux = back.x / bl, uz = back.z / bl;
       for (const o of this.camBlock()) {
@@ -780,11 +879,19 @@ export class View {
       if (hit < 1) back.multiplyScalar(hit);
     }
     const pos = eye.clone().add(back);
+    let target: THREE.Vector3 | null = null;
+    if (cam.top && !cam.look) {
+      // the dungeon-crawler view: high up behind, looking down at the heir. North is up the screen.
+      const a = 0.96;
+      target = new THREE.Vector3(cam.x, cam.y + 1, cam.z - 0.8);
+      pos.set(cam.x, cam.y + 1 + cam.top * Math.sin(a), cam.z + cam.top * Math.cos(a));
+    }
     const minY = heightAt(pos.x, pos.z) + 0.5;
     if (pos.y < minY) pos.y = minY;
     if (this.shake > 0) { pos.x += (Math.random() - 0.5) * this.shake; pos.y += (Math.random() - 0.5) * this.shake; this.shake = Math.max(0, this.shake - dt * 2); }
     this.camera.position.copy(pos);
-    if (cam.look) this.camera.lookAt(cam.look);
+    if (target) this.camera.lookAt(target);
+    else if (cam.look) this.camera.lookAt(cam.look);
     else this.camera.lookAt(eye.x + fx * cp * 20, eye.y + sp * 20, eye.z + fz * cp * 20);
     // the sun follows the camera so shadows stay sharp nearby
     this.sun.position.set(cam.x + 40, cam.y + 80, cam.z + 30);
@@ -826,6 +933,20 @@ export class View {
   }
 
   /** Where the middle of the screen points: the first enemy, or the ground along the camera's ray. */
+  /** Phones: the closest enemy roughly in front (or anywhere close), for auto-aim. */
+  nearestFoe(x: number, z: number, fx: number, fz: number, reach: number): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null, bd = Infinity;
+    for (const v of this.ents.values()) {
+      if (DEFS_ALLY.has(v.kind)) continue;
+      const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz);
+      if (d > reach + 1) continue;
+      const front = (dx * fx + dz * fz) / (d || 1);
+      const score = d * (front > 0.3 ? 1 : 2.2);
+      if (score < bd) { bd = score; best = new THREE.Vector3(v.x, v.y + (v.kind === EK.golem ? 2 : 1), v.z); }
+    }
+    return best;
+  }
+
   aimPoint(): THREE.Vector3 {
     const o = this.camera.position.clone();
     const d = new THREE.Vector3();
