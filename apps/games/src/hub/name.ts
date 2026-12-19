@@ -11,7 +11,7 @@ const GAME_NAME_KEYS = [
   '2p-name', 'antpoculeps-name', 'archenimys-name', 'being-santa-name', 'cook-name', 'ctf-name', 'deep-sneak-name',
   'dv-name', 'escape-the-room-name', 'explorer-name', 'hide-and-seek-name', 'md-name', 'ship-wars-name',
   'snatchlings-name', 'stick-man-wars-name', 'tanks-name', 'tanks2-name', 'war-name', 'zombie-invasion-name',
-  'zomby-defender-name', 'battle-name', 'mine-name', 'plaque-invader-name', 'emberwake-name', 'mythmash-name', 'eight-crowns-name',
+  'zomby-defender-name', 'battle-name', 'mine-name', 'plaque-invader-name', 'emberwake-name', 'mythmash-name', 'arcadia-drift-name', 'eight-crowns-name',
 ];
 
 export function cleanName(raw: string) {

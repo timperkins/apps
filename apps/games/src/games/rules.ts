@@ -11,6 +11,18 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'arcadia-drift': {
+    goal: 'Save the forgotten worlds from the **Glitch Tide** and win all 3 **Memory Shards**.',
+    rules: [
+      'Stand by a cabinet in the arcade and press **Use**: the whole team jumps into that world.',
+      '**Blockdeep Caverns**: dig through blocks, find 3 **Pixel Keys**, then beat the Cube Warden.',
+      '**Neon Rail Grand Prix**: 3 laps on hoverboards. Hit boost pads, zap racers ahead. Top 3 wins the shard.',
+      '**Glitch Tide**: protect the Restore Beacon for 5 waves. Use builds a barricade for 3 cubes.',
+      'Tickets buy prizes for the arcade at the **Prize Counter**. Cubes craft team upgrades at the **Workbench**.',
+      'Knocked out? Friends standing next to you pick you up faster.',
+    ],
+    keys: ['WASD / arrows move', 'J or mouse attack (aims at the mouse)', 'K, Space or right click special', 'Shift or L roll', 'E use', 'Phones: drag on the left, buttons on the right'],
+  },
   'boing-up': {
     goal: 'Bounce **as high as you can**. Your score is how many meters up you get.',
     rules: [

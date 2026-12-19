@@ -16,6 +16,7 @@
     "updates": "node scripts/updates.mjs",
     "crowns-check": "esbuild scripts/crowns-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.crowns.mjs && node node_modules/.crowns.mjs",
     "emberwake-check": "esbuild scripts/emberwake-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.emberwake.mjs && node node_modules/.emberwake.mjs",
+    "arcadia-check": "esbuild scripts/arcadia-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.arcadia.mjs && node node_modules/.arcadia.mjs",
     "mythmash-check": "esbuild scripts/mythmash-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mythmash.mjs && node node_modules/.mythmash.mjs"
   },
   "devDependencies": {

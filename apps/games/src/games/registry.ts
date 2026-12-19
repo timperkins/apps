@@ -1,5 +1,5 @@
 import type { GameEntry } from './types';
-import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART } from './covers';
+import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART, ARCADIA_DRIFT_ART } from './covers';
 
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
@@ -27,6 +27,13 @@ export const GAMES: GameEntry[] = [
       <text x="60" y="75" font-size="11" font-weight="900" text-anchor="middle" fill="#f2c45a" stroke="#2a1606" stroke-width="2.5" paint-order="stroke" font-family="Georgia, serif" letter-spacing="1">EIGHT CROWNS</text>
     </svg>`,
     load: () => import('./eight-crowns/index'),
+  },
+  {
+    id: 'arcadia-drift',
+    title: 'Arcadia Drift',
+    tagline: 'Every forgotten game lives on in a hidden arcade, and the Glitch Tide is eating them. Up to 8 friends: dig Blockdeep Caverns, race the Neon Rail Grand Prix, hold back the Tide, fix up the arcade, and learn Tokens\' sad secret.',
+    art: ARCADIA_DRIFT_ART,
+    load: () => import('./arcadia-drift/index'),
   },
   {
     id: 'mythmash',
