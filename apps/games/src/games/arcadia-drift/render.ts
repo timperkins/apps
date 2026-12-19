@@ -451,7 +451,7 @@ export class Renderer {
       if (!blink) drawHero(ctx, p.hero, p.x, p.y, p.face, t, { walk: w.w, atk: p.atk, down: p.down > 0, ghost: p.roll });
       if (p.boost && !p.down) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = p.face + Math.PI + (i - 1) * 0.4; ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 16, p.y - 16 + Math.sin(a) * 10); ctx.lineTo(p.x + Math.cos(a) * 32, p.y - 16 + Math.sin(a) * 20); ctx.stroke(); } }
       // health bar for hurt teammates
-      if (!p.down && p.hp < p.max) bar(ctx, p.x, p.y - 52, 30, p.hp / p.max, '#7affb0');
+      if (!p.down && p.hp < p.max) bar(ctx, p.x, p.y - 48, 30, p.hp / p.max, '#7affb0');
       if (p.down) {
         bar(ctx, p.x, p.y - 44, 34, 1 - Math.min(1, p.down / 7), '#ffe26a');
         label(ctx, p.x, p.y - 52, 'HELP!', '#ffe26a', 11);

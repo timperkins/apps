@@ -239,7 +239,7 @@ export class View {
         rig.root.position.set(sp.x, sp.y, sp.z);
         rig.root.rotation.y = sp.a ?? 0;
         const tag = nameTag(NPC_LOOKS[id]?.name ?? id, '#ffe27a');
-        tag.position.y = 2.35;
+        tag.position.y = 1.75;
         rig.root.add(tag);
         g.add(rig.root);
         this.npcs.push({ id, rig, x: sp.x, z: sp.z, a: sp.a ?? 0, tag });
@@ -334,9 +334,10 @@ export class View {
       if (!v) {
         const st = buildStudent(s.look, s.cls, s.robe);
         const tag = s.me ? null : nameTag(s.name, '#ffffff', `${CLASSES[s.cls]?.icon ?? ''} ${CLASSES[s.cls]?.name ?? ''}`);
-        if (tag) { tag.position.y = 2.45; st.rig.root.add(tag); }
+        if (tag) { tag.position.y = 1.85; st.rig.root.add(tag); }
         const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 14), new THREE.MeshBasicMaterial({ color: '#7ab8ff', transparent: true, opacity: 0.22, depthWrite: false }));
-        bubble.position.y = 1;
+        bubble.position.y = 0.7;
+        bubble.scale.setScalar(0.85);
         bubble.visible = false;
         st.rig.root.add(bubble);
         const trail = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff9ad8', transparent: true, opacity: 0.6, depthWrite: false }));
@@ -354,7 +355,7 @@ export class View {
           v.barV = hv;
           const fresh = healthBar(frac, frac > 0.5 ? '#5ad05a' : frac > 0.25 ? '#f0c43a' : '#e0443c');
           if (v.bar) { v.bar.material.map?.dispose(); v.bar.material.map = fresh.material.map; fresh.material.dispose(); }
-          else { v.bar = fresh; v.bar.position.y = 2.15; v.st.rig.root.add(v.bar); }
+          else { v.bar = fresh; v.bar.position.y = 1.6; v.st.rig.root.add(v.bar); }
         }
         v.bar!.visible = !s.down && frac < 0.999;
       }

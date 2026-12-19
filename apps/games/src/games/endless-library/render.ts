@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
-import { animate, bakeRig, buildPerson, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
+import { CHIBI_HEAD, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import { AREAS, ENEMIES, FLOWERS, FOLK, GROW_MS, PARTY, PLOTS, SPLASHES, SWORDS, checkpoint, plotPos, type AreaId, type Pad } from './data';
 import {
   addSatchel, bookArt, buildFlower, buildFolk, buildMonster, buildOwl, buildPickup, buildPlot, buildSteed, buildSword, buildWand,
@@ -537,7 +537,7 @@ export class View {
         const hx = Math.sin(ang) * d, hz = Math.cos(ang) * d;
         g.position.set(hx, who === 'marina' ? 0.5 : 0, hz);
         const tag = nameTag(FOLK[who].name, '#ffffff', 'E to talk');
-        tag.position.y = who === 'gus' ? 5.4 : 2.3;
+        tag.position.y = who === 'gus' ? 4.0 : 1.75;
         g.add(tag);
         this.world.add(g);
         this.folk.set(who, { g, who, hx, hz, tx: hx, tz: hz, wait: Math.random() * 3, tag });
@@ -589,10 +589,10 @@ export class View {
       let v = this.people.get(s.id);
       if (v && v.key !== key) { v.rig.root.removeFromParent(); v.steed?.g.removeFromParent(); this.people.delete(s.id); v = undefined; }
       if (!v) {
-        const rig = bakeRig(buildPerson(s.look));
+        const rig = bakeRig(chibify(buildPerson(s.look)));
         addSatchel(rig);
         const tag = s.me ? null : nameTag(s.name);
-        if (tag) { tag.position.y = 2.2; rig.root.add(tag); }
+        if (tag) { tag.position.y = 1.7; rig.root.add(tag); }
         this.scene.add(rig.root);
         v = { rig, key, tag, sword: null, wand: null, gear: '', lastSwing: s.swing, swingT: 1, px: s.x, pz: s.z, speed: 0, steed: null, held: s.held };
         this.people.set(s.id, v);
@@ -617,7 +617,7 @@ export class View {
       else r.position.lerp(target, Math.min(1, dt * 14));
       r.rotation.set(0, s.yaw, 0);
       r.scale.setScalar(tiny ? 0.45 : 1);
-      v.rig.head.scale.setScalar(heads ? 2.3 : 1);
+      v.rig.head.scale.setScalar(CHIBI_HEAD * (heads ? 1.9 : 1));
       // riding a clockwork steed
       if (s.riding && !s.dead) {
         if (!v.steed) { v.steed = buildSteed(); this.scene.add(v.steed.g); }
@@ -628,7 +628,7 @@ export class View {
         const gal = this.time * 12, run = Math.min(1, v.speed / 6);
         st.legs.forEach((l, i) => { l.rotation.x = Math.sin(gal + (i % 2 ? Math.PI : 0) + (i > 1 ? 0.8 : 0)) * 0.7 * run; });
         st.head.rotation.x = Math.sin(gal) * 0.08 * run;
-        r.position.y += (0.55 + Math.abs(Math.sin(gal)) * 0.08 * run) * (tiny ? 0.45 : 1);
+        r.position.y += (1.05 + Math.abs(Math.sin(gal)) * 0.08 * run) * (tiny ? 0.45 : 1);
         animate(v.rig, this.time, 0, 0, {});
         v.rig.leg[0].rotation.set(-1.3, 0, 0.35); v.rig.leg[1].rotation.set(-1.3, 0, -0.35);
         v.rig.knee[0].rotation.x = v.rig.knee[1].rotation.x = 1.4;
