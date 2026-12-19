@@ -46,18 +46,28 @@ for (const ending of ['defeat', 'heal'] as const) {
     } else if (s.kind === 'peace') {
       h.k.wood += 2000; h.k.stone += 2000; h.k.gold += 2000;
       let built = 0;
+      h.handle(id, { t: 'bell' });
+      run(h, 5);
+      if (h.k.step !== at) fail('the war bell rang before anything was built');
       for (const p of PLOTS) { if (built >= (s.need ?? 3)) break; if (h.k.plots[p.id] < 0) { h.handle(id, { t: 'build', plot: p.id, kind: (p.id % 8) }); built++; } }
-      run(h, 33);
+      run(h, 400);
+      if (h.k.step !== at) fail('a peace season ended by itself (there should be no clock)');
+      h.handle(id, { t: 'bell' });
+      run(h, 5);
     } else if (s.kind === 'war') {
-      h.skip();
+      run(h, 120);
+      if (h.sub !== 'prep') fail('a war started by itself (it should wait for the bell)');
+      h.handle(id, { t: 'bell' });
       let waves = 0;
-      run(h, 200, () => { if (h.sub === 'rest' || h.sub === 'prep') h.skip(); if (h.sub === 'wave') { killAll(h, id, ['war']); waves = Math.max(waves, h.wave); } });
+      run(h, 200, () => { if (h.sub === 'rest' || h.sub === 'prep') h.handle(id, { t: 'bell' }); if (h.sub === 'wave') { killAll(h, id, ['war']); waves = Math.max(waves, h.wave); } });
       if (waves < (s.need ?? 3)) fail(`war at step ${at} only reached wave ${waves}`);
     } else if (s.kind === 'feast') {
       h.skip();
       goTo(h, id, 0, 11);
       run(h, 70);
     } else if (s.kind === 'council') {
+      run(h, 120);
+      if (h.k.step !== at) fail('a council vote ended by itself before anyone voted');
       h.handle(id, { t: 'vote', opt: 1 });
       run(h, 10);
     } else if (s.kind === 'march') {
@@ -116,5 +126,29 @@ for (const s of SHARDS) if (blocked(s.x, s.z, 0.4)) fail(`${s.name} is inside so
 for (const p of PLOTS) if (Math.hypot(p.x, p.z) > 50) fail(`plot ${p.id} is outside the walls`);
 if (blocked(KEEP.x, KEEP.z + 20, 0.4)) fail('the keep entrance is blocked');
 
+
+// ---------- loot: golems drop chests, walking over one gives a piece of gear ----------
+{
+  const h = new Host() as AnyHost;
+  const id = h.join('Looter', 0, { lvl: 5, xp: 0 });
+  for (let i = 0; i < 20; i++) { const e = h.spawn(EK.golem, 70 + i, 70, 'wild'); h.hurtEnt(e, 1e7, id); }
+  const chests = h.items.filter((it: { kind: number }) => it.kind >= 2);
+  if (chests.length < 5) fail(`20 golems only dropped ${chests.length} loot chests`);
+  let got = 0;
+  for (const c of chests) {
+    goTo(h, id, c.x, c.z);
+    fake += dt * 1000; h.tick(dt);
+    got += h.out.filter((o: { to: number; m: { t: string } }) => o.to === id && o.m.t === 'loot').length;
+    h.out = [];
+  }
+  if (got !== chests.length) fail(`picked up ${got} of ${chests.length} chests`);
+  const p = h.players.get(id);
+  const before = h.dmgMul(p), hpBefore = h.maxHp(p);
+  h.handle(id, { t: 'gear', w: 100, a: 120, c: 0 });
+  if (!(h.dmgMul(p) > before * 1.9) || !(h.maxHp(p) > hpBefore * 1.9)) fail('gear did not make the heir stronger');
+  h.handle(id, { t: 'gear', w: 1e9, a: -5, c: 0 });
+  if (p.gw > 400 || p.ga < 0) fail('gear power was not clamped');
+  if (!bad) console.log(`✓ loot: ${chests.length} chests from 20 golems, all picked up, gear makes you stronger`);
+}
 if (bad) { console.error(`${bad} problem(s)`); process.exit(1); }
 console.log('All good.');

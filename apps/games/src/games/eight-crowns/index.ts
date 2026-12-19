@@ -14,13 +14,14 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BUILDINGS, HEIRS, KEEP, MAREN, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WORLD_R, heightAt, step, type Body,
+  BELL, BUILDINGS, HEIRS, KEEP, MAREN, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WORLD_R, heightAt, step, type Body,
 } from './world';
 import {
-  EK, ES, Host, MAX_LVL, PS, cleanKingdom, popcount, xpNeed, type KState, type Kingdom, type Save, type ToFriend, type ToHost,
+  EK, ES, FEAST_WIN, Host, MAX_LVL, PS, cleanKingdom, popcount, xpNeed, type KState, type Kingdom, type Save, type ToFriend, type ToHost,
 } from './sim';
 import { CHOICE, DECREES, ENDINGS, INTRO, REVEAL, stepAt, type Line, type Slide } from './story';
 import { View, type ShownP } from './render';
+import { RARITY_COLORS, RARITY_NAMES, SLOT_ICONS, SLOT_NAMES, cleanGear, describe, type Gear } from './loot';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { musicEnabled, playSong, setMusic, sound, stopMusic, type Song } from './audio';
 import c1 from './art/c1.jpg';
@@ -38,12 +39,12 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const RANGED_ROLES = new Set(['mage', 'ranger', 'healer', 'bard']);
 
-function loadMe(): Save & { heir: number } {
+function loadMe(): { lvl: number; xp: number; heir: number; gear: (Gear | null)[] } {
   try {
     const s = JSON.parse(localStorage.getItem(ME_KEY) ?? 'null');
-    if (s && typeof s === 'object') return { lvl: Math.max(1, Math.min(MAX_LVL, +s.lvl || 1)), xp: Math.max(0, +s.xp || 0), heir: Math.max(0, Math.min(7, Math.floor(+s.heir || 0))) };
+    if (s && typeof s === 'object') return { lvl: Math.max(1, Math.min(MAX_LVL, +s.lvl || 1)), xp: Math.max(0, +s.xp || 0), heir: Math.max(0, Math.min(7, Math.floor(+s.heir || 0))), gear: cleanGear(s.gear) };
   } catch { /* fresh */ }
-  return { lvl: 1, xp: 0, heir: Math.floor(Math.random() * 8) };
+  return { lvl: 1, xp: 0, heir: Math.floor(Math.random() * 8), gear: [null, null, null] };
 }
 function loadKingdom(): Kingdom | undefined {
   try { const s = localStorage.getItem(KINGDOM_KEY); return s ? cleanKingdom(JSON.parse(s)) : undefined; } catch { return undefined; }
@@ -69,7 +70,9 @@ const game: GameModule = {
         <div class="ec-prompt" hidden></div>
         <div class="ec-bar"></div>
         <div class="ec-say" hidden><b></b><p></p><small>Click or press Enter</small></div>
-        <div class="ec-touch"><div class="ec-stick"><i></i></div><button class="ec-tatk">⚔️</button><button class="ec-tsp"></button><button class="ec-tuse">✋</button><button class="ec-tjump">⤒</button><button class="ec-tfly">🦅</button><button class="ec-tdown">⤓</button></div>
+        <div class="ec-touch"><div class="ec-stick"><i></i></div><button class="ec-tatk">⚔️</button><button class="ec-tsp"></button><button class="ec-tuse">✋</button><button class="ec-tjump">🌀</button><button class="ec-tfly">🦅</button></div>
+        <div class="ec-gear"></div>
+        <div class="ec-loot" hidden></div>
       </div>
       <div class="ec-pop ec-build" hidden></div>
       <div class="ec-pop ec-vote" hidden></div>
@@ -85,6 +88,7 @@ const game: GameModule = {
     const hud = $('.ec-hud'), screen = $('.ec-screen'), meEl = $('.ec-me'), goalEl = $('.ec-goal'), resEl = $('.ec-res'), teamEl = $('.ec-team');
     const toastsEl = $('.ec-toasts'), bannerEl = $('.ec-banner'), koEl = $('.ec-ko'), promptEl = $('.ec-prompt'), barEl = $('.ec-bar'), sayEl = $('.ec-say'), hurtEl = $('.ec-hurt');
     const buildEl = $('.ec-build'), voteEl = $('.ec-vote'), inviteEl = $('.ec-invite'), menuEl = $('.ec-menu'), logEl = $('.ec-log'), cutEl = $('.ec-cut');
+    const gearEl = $('.ec-gear'), lootEl = $('.ec-loot');
     const mapEl = $<HTMLCanvasElement>('.ec-map'), map = mapEl.getContext('2d')!;
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
@@ -119,8 +123,12 @@ const game: GameModule = {
     let kbx = 0, kbz = 0;
     let lastStep = -1, lastSub = '';
     let myVote = -1;
+    const gear: (Gear | null)[] = meSave.gear;
+    const gearPowers = () => gear.map((g) => g?.power ?? 0);
+    let mouseX = 0, mouseY = 0.3, zoom = touchMode ? 15 : 14, rollCd = 0, rolling = 0;
+    let aim = new THREE.Vector3();
 
-    const writeMe = () => { try { localStorage.setItem(ME_KEY, JSON.stringify({ lvl, xp, heir: myHeir })); } catch { /* full */ } };
+    const writeMe = () => { try { localStorage.setItem(ME_KEY, JSON.stringify({ lvl, xp, heir: myHeir, gear })); } catch { /* full */ } };
     const writeKingdom = () => { if (host) try { localStorage.setItem(KINGDOM_KEY, JSON.stringify(host.save())); } catch { /* full */ } };
     const writeSave = () => { writeMe(); writeKingdom(); };
     addEventListener('games:save', writeSave);
@@ -222,6 +230,7 @@ const game: GameModule = {
           else if (m.id === 'reveal') cutscene(REVEAL, () => drawVote());
           else { cutscene(ENDINGS[m.id], () => banner('THE END', 'Thank you for playing. The kingdom lives on!')); recordStat(GAME_ID, m.id === 'heal' ? 'Healed Cael' : 'Defeated the Hollow King'); partyRoundOver(GAME_ID); }
           break;
+        case 'loot': gotLoot(m.g); break;
         case 'feast':
           banner(`🏆 ${m.winner} wins the feast!`, `${m.score} points`);
           sound('win');
@@ -262,6 +271,8 @@ const game: GameModule = {
         case 'poof': for (let i = 0; i < 8; i++) view.puff(m.x, m.y + 0.5, m.z, 0xe8e8f0, 2); break;
         case 'catch': view.spark(m.x, m.y, m.z, m.c ? '#ffd040' : '#8ae0ff', 10, 3); if (m.n === myId) sound('catch'); break;
         case 'horn': sound('horn'); break;
+        case 'loot': view.spark(m.x, m.y, m.z, RARITY_COLORS[m.c ?? 0], m.c ? 26 : 12, 4); if (near && m.c) sound('shard'); break;
+        case 'pick': view.spark(m.x, m.y, m.z, RARITY_COLORS[m.c ?? 0], 20, 3); break;
         case 'win': sound('win'); recordStat(GAME_ID, 'Wars won'); partyRoundOver(GAME_ID); break;
         case 'lose': sound('lose'); break;
       }
@@ -310,7 +321,7 @@ const game: GameModule = {
     async function startHosting(fresh = false) {
       leaveSession();
       host = new Host(fresh ? undefined : loadKingdom());
-      myId = host.join(myName(), myHeir, { lvl, xp });
+      myId = host.join(myName(), myHeir, { lvl, xp, gear: gearPowers() });
       flush();
       let last = now();
       hostTimer = window.setInterval(() => {
@@ -379,7 +390,7 @@ const game: GameModule = {
         toast(autoJoinOn() ? 'The host left. Finding another game…' : 'The host left.');
         startOrLobby();
       });
-      link.send({ t: 'hi', name: savedName, heir: myHeir, save: { lvl, xp } });
+      link.send({ t: 'hi', name: savedName, heir: myHeir, save: { lvl, xp, gear: gearPowers() } });
       showGame();
       setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
@@ -530,32 +541,32 @@ const game: GameModule = {
       switch (s.kind) {
         case 'shards': line = `✨ Crown shards: <b>${k.prog} / ${k.need}</b>`; extra = 'Follow the beams of light. Beat the guards, then grab the shard.'; break;
         case 'peace':
-          line = `🏗️ Built this season: <b>${k.prog} / ${k.need}</b> · 🔔 War in <b>${mmss(t)}</b>`;
-          extra = 'Gather outside the walls (E or attack trees and rocks). Build on the glowing plots (E).';
-          if (isHost) btn = '<button data-a="skip">🔔 Ring the war bell now</button>';
+          line = `🏗️ Built this season: <b>${k.prog} / ${k.need}</b>${k.endAt ? ' · 🔔 The bell rings!' : ''}`;
+          extra = k.prog >= k.need ? 'No rush! Keep building and exploring, then ring the war bell by the altar.' : 'Gather outside the walls (E or attack trees and rocks). Build on the glowing plots (E). No rush!';
+          if (k.prog >= k.need && !k.endAt) btn = '<button data-a="bell">🔔 Ring the war bell</button>';
           break;
         case 'war': {
           const pct = k.altarMax ? Math.round((k.altar / k.altarMax) * 100) : 0;
-          if (k.sub === 'prep') { line = `⚔️ The army marches in <b>${Math.ceil(t)}s</b>`; if (isHost) btn = '<button data-a="skip">Start now</button>'; }
+          if (k.sub === 'prep') { line = k.endAt ? '⚔️ Here they come!' : '⚔️ Get ready. Ring the war bell when you are!'; if (!k.endAt) btn = '<button data-a="bell">🔔 Start the war</button>'; }
           else if (k.sub === 'wave') line = `⚔️ Wave <b>${k.wave} / ${k.waves}</b>`;
-          else if (k.sub === 'rest') { line = `Next wave in <b>${Math.ceil(t)}s</b> (${k.wave} / ${k.waves} done)`; if (isHost) btn = '<button data-a="skip">Next wave now</button>'; }
+          else if (k.sub === 'rest') { line = `Wave ${k.wave} of ${k.waves} beaten! Rest, then ring the bell.`; if (!k.endAt) btn = '<button data-a="bell">🔔 Next wave</button>'; }
           else if (k.sub === 'won') line = '🏆 Victory!';
           else line = '💔 The altar fell. The army regroups...';
           extra = `<div class="ec-altar"><span>👑 Crown Altar</span><div class="ec-barw"><i style="width:${pct}%"></i></div><em>${k.altar} / ${k.altarMax}</em></div>`;
           break;
         }
         case 'feast':
-          if (k.sub === 'ready') { line = `🎉 ${esc(s.title)} starts in <b>${Math.ceil(t)}s</b>`; if (isHost) btn = '<button data-a="skip">Start now</button>'; }
-          else if (k.sub === 'play') line = `🎉 ${esc(s.title)} · ⏱ <b>${Math.ceil(t)}s</b>`;
+          if (k.sub === 'ready') { line = `🎉 ${esc(s.title)} starts in <b>${Math.ceil(t)}s</b>`; btn = '<button data-a="bell">Start now</button>'; }
+          else if (k.sub === 'play') line = `🎉 ${esc(s.title)} · first to <b>${s.feast === 'catch' ? FEAST_WIN.catch : FEAST_WIN.hill}</b> wins`;
           else line = '🎉 The feast is over!';
           extra = `<div class="ec-scores">${k.scores.slice(0, 5).map(([n, v], i) => `<span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${esc(n)} <b>${v}</b></span>`).join('')}</div>`;
           break;
-        case 'council': line = k.sub === 'vote' ? `📜 The council votes · <b>${Math.ceil(t)}s</b>` : '📜 The council has decided.'; break;
+        case 'council': line = k.sub === 'vote' ? '📜 The council votes' : '📜 The council has decided.'; if (isHost && k.sub === 'vote') btn = '<button data-a="skip">Count the votes now</button>'; break;
         case 'march': line = `🏰 To the Throne of Thorns: <b>${Math.round(Math.hypot(body.x - KEEP.x, body.z - KEEP.z))} m</b> north`; break;
         case 'boss':
           if (k.sub === 'fight') { line = '👑 The Hollow King'; extra = `<div class="ec-altar ec-boss"><span>💀</span><div class="ec-barw"><i style="width:${Math.max(0, k.boss)}%"></i></div></div>`; }
           else if (k.sub === 'reveal') { line = '...'; if (isHost) btn = '<button data-a="skip">Continue</button>'; }
-          else line = `👑 Decide Cael's fate · <b>${Math.ceil(t)}s</b>`;
+          else { line = '👑 Decide Cael\'s fate'; if (isHost) btn = '<button data-a="skip">Count the votes now</button>'; }
           break;
         case 'ending': line = k.ending === 'heal' ? '💛 Cael came home. The End.' : '👑 The crown is whole. The End.'; extra = 'The kingdom lives on. Keep building and exploring!'; if (isHost) btn = '<button data-a="skip">▶ Keep playing: endless seasons</button>'; break;
       }
@@ -573,6 +584,37 @@ const game: GameModule = {
       $<HTMLButtonElement>('.ec-tsp').textContent = h.special.icon;
     }
 
+    // ---------- loot ----------
+    let lootTimer = 0;
+    function gotLoot(g: Gear) {
+      const cur = gear[g.slot];
+      const better = !cur || g.power > cur.power;
+      if (better) {
+        gear[g.slot] = g;
+        send({ t: 'gear', w: gear[0]?.power ?? 0, a: gear[1]?.power ?? 0, c: gear[2]?.power ?? 0 });
+        writeMe();
+        recordStat(GAME_ID, 'Loot found');
+        if (g.rarity === 2) recordStat(GAME_ID, 'Unique loot found');
+      } else { send({ t: 'gear', w: gear[0]?.power ?? 0, a: gear[1]?.power ?? 0, c: gear[2]?.power ?? 0 }); }
+      sound(g.rarity ? 'shard' : 'catch');
+      lootEl.style.setProperty('--r', RARITY_COLORS[g.rarity]);
+      lootEl.innerHTML = `<small>${SLOT_ICONS[g.slot]} ${RARITY_NAMES[g.rarity]} ${SLOT_NAMES[g.slot].toLowerCase()} · Power ${g.power}</small>
+        <b>${esc(g.name)}</b><span>${esc(describe(g))}</span>
+        <em>${better ? (cur ? `✅ Equipped! (was ${cur.power})` : '✅ Equipped!') : `Your ${esc(cur!.name)} (${cur!.power}) is better, so you kept it.`}</em>`;
+      lootEl.hidden = false;
+      lootEl.classList.remove('pop'); void lootEl.offsetWidth; lootEl.classList.add('pop');
+      clearTimeout(lootTimer);
+      lootTimer = window.setTimeout(() => { lootEl.hidden = true; }, 4200);
+      drawGear();
+    }
+    function drawGear() {
+      const html = gear.map((g, i) => g
+        ? `<div style="--r:${RARITY_COLORS[g.rarity]}" title="${esc(g.name)}: ${esc(describe(g))}"><span>${SLOT_ICONS[i]}</span><b>${g.power}</b></div>`
+        : `<div class="none" title="No ${SLOT_NAMES[i].toLowerCase()} yet: beat enemies for loot"><span>${SLOT_ICONS[i]}</span><b>-</b></div>`).join('');
+      if (gearEl.innerHTML !== html) gearEl.innerHTML = html;
+    }
+    drawGear();
+
     function drawMe() {
       const h = HEIRS[myHeir];
       const need = xpNeed(lvl);
@@ -586,7 +628,6 @@ const game: GameModule = {
       if (sp) { sp.classList.toggle('cool', spLeft > 0); sp.querySelector('i')!.textContent = spLeft > 0 ? `${Math.ceil(spLeft)}` : ''; }
       $('.ec-tsp').classList.toggle('cool', spLeft > 0);
       $('.ec-tfly').hidden = !k?.griffins;
-      $('.ec-tdown').hidden = !flying;
     }
 
     function drawTeam() {
@@ -680,8 +721,6 @@ const game: GameModule = {
     function drawVote() {
       if (!k?.vote || (k.sub !== 'vote' && k.sub !== 'choice') || !cutEl.hidden) { voteEl.hidden = true; voteKey = ''; return; }
       const v = k.vote;
-      const t = Math.max(0, k.endAt - hostTime());
-      if (voteEl.hidden) document.exitPointerLock?.();
       voteEl.hidden = false;
       const key = `${k.step}/${k.sub}`;
       if (voteKey !== key) {
@@ -689,7 +728,7 @@ const game: GameModule = {
         const opt = (i: number, o: [string, string]) => `<button data-vote="${i}"><b>${esc(o[0])}</b><small>${esc(o[1])}</small><em></em></button>`;
         voteEl.innerHTML = `<div class="ec-card ec-votecard ${k.sub === 'choice' ? 'sad' : ''}"><h2>${k.sub === 'choice' ? '👑' : '📜'} ${esc(v.q)}</h2>
           <div class="ec-opts">${opt(0, v.a)}${opt(1, v.b)}</div>
-          <p class="ec-small"><span class="ec-vmsg"></span> ⏱ <b class="ec-vt"></b></p></div>`;
+          <p class="ec-small"><span class="ec-vmsg"></span></p></div>`;
       }
       voteEl.querySelectorAll<HTMLElement>('[data-vote]').forEach((b) => {
         const i = Number(b.dataset.vote);
@@ -697,7 +736,6 @@ const game: GameModule = {
         b.querySelector('em')!.textContent = `${v.n[i]} vote${v.n[i] === 1 ? '' : 's'}`;
       });
       voteEl.querySelector('.ec-vmsg')!.textContent = myVote >= 0 ? 'You voted. Waiting for the others…' : `Every heir gets one vote${touchMode ? '' : ' (or press 1 or 2)'}.`;
-      voteEl.querySelector('.ec-vt')!.textContent = `${Math.ceil(t)}s`;
     }
 
     // ---------- invite, menu, story log ----------
@@ -740,8 +778,10 @@ const game: GameModule = {
         <h3>Crown shards</h3><div class="ec-shards">${SHARDS.map((sh) => `<span class="${k && k.shards & (1 << sh.heir) ? 'got' : ''}" style="--g:${HEIRS[sh.heir].glow}">${HEIRS[sh.heir].sigil}</span>`).join('')}</div>
         ${decreeText ? `<h3>The council decided</h3><ul>${decreeText}</ul>` : ''}
         <h3>How to play</h3>
-        <ul class="ec-small"><li>${touchMode ? 'Left side moves, drag the right side to look' : 'WASD to move, mouse to look (click the game first), Space to jump, Shift to run'}</li>
-        <li>Attack: ${touchMode ? '⚔️' : 'click (hold to keep going)'}. Special: ${touchMode ? 'the big button' : 'Q'}. Gather and use: ${touchMode ? '✋' : 'E'}. Fly on a griffin: ${touchMode ? '🦅' : 'G, then Space up and Shift down'}</li>
+        <ul class="ec-small"><li>${touchMode ? 'Left side moves, drag up and down on the right to zoom, 🌀 rolls' : 'WASD to move, the mouse aims, Space rolls (nothing can hurt you mid-roll), Shift runs, the mouse wheel zooms'}</li>
+        <li>Attack: ${touchMode ? '⚔️' : 'click (hold to keep going)'}. Special: ${touchMode ? 'the big button' : 'Q'}. Gather and use: ${touchMode ? '✋' : 'E'}. Fly on a griffin: ${touchMode ? '🦅' : 'G'}</li>
+        <li>Beat enemies for 🎁 loot: weapons, armor and charms. Better ones are worn right away. Golems, camps and feast wins drop the good stuff.</li>
+        <li>Nothing runs on a clock: ring the 🔔 war bell by the altar when you're ready for a war or the next wave.</li>
         <li>Talk to Old Maren by the Crown Altar (E) to hear what to do next.</li></ul>
         <button class="ec-ghost" data-a="replay-intro">▶ Watch the beginning again</button>
         <button class="ec-go" data-a="close-log">Close</button></div>`;
@@ -767,6 +807,7 @@ const game: GameModule = {
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'skip') send({ t: 'skip' });
+      else if (a === 'bell') { send({ t: 'bell' }); view.ringBell(); }
       else if (a === 'music') { setMusic(!musicEnabled()); if (!musicEnabled()) stopMusic(); else musicFor(); showMenu(); }
       else if (a === 'restart') { menuEl.hidden = true; host?.restartStory(); flush(); }
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
@@ -806,7 +847,8 @@ const game: GameModule = {
       if (key === 'enter' && !sayEl.hidden) { nextLine(); return; }
       if (!voteEl.hidden && (key === '1' || key === '2')) { myVote = Number(key) - 1; send({ t: 'vote', opt: myVote }); drawVote(); return; }
       keys.add(key);
-      if (key === 'q') special();
+      if (key === ' ') roll();
+      else if (key === 'q') special();
       else if (key === 'e') use();
       else if (key === 'g') toggleFly();
       else if (key === 'f') attack();
@@ -817,21 +859,22 @@ const game: GameModule = {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
       if (touchMode || popOpen()) return;
-      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.(); return; }
       if (e.button === 0) atkHeld = true;
       if (e.button === 2) special();
     });
     const onUp = (e: MouseEvent) => { if (!touchMode && e.button === 0) atkHeld = false; };
     addEventListener('mouseup', onUp);
+    // top-down: the heir faces wherever the mouse points
     const onMouse = (e: MouseEvent) => {
-      if (document.pointerLockElement !== canvas) return;
-      yaw -= e.movementX * 0.0025;
-      pitch = Math.max(-1.1, Math.min(0.85, pitch - e.movementY * 0.0025));
+      const r = canvas.getBoundingClientRect();
+      mouseX = ((e.clientX - r.left) / r.width) * 2 - 1;
+      mouseY = -((e.clientY - r.top) / r.height) * 2 + 1;
     };
     addEventListener('mousemove', onMouse);
+    canvas.addEventListener('wheel', (e) => { zoom = Math.max(9, Math.min(28, zoom + Math.sign(e.deltaY) * 1.5)); e.preventDefault(); }, { passive: false });
 
     const stickEl = $('.ec-stick'), knob = stickEl.querySelector('i')!;
-    let stickId = -1, stickX = 0, stickY = 0, sx0 = 0, sy0 = 0, lookId = -1, lx0 = 0, ly0 = 0, touchJump = false, touchDown = false;
+    let stickId = -1, stickX = 0, stickY = 0, sx0 = 0, sy0 = 0, lookId = -1, lx0 = 0, ly0 = 0;
     canvas.addEventListener('touchstart', (e) => {
       for (const t of Array.from(e.changedTouches)) {
         if (t.clientX < innerWidth * 0.4 && stickId < 0) { stickId = t.identifier; sx0 = t.clientX; sy0 = t.clientY; stickEl.style.left = `${sx0 - 50}px`; stickEl.style.top = `${sy0 - 50}px`; stickEl.classList.add('on'); }
@@ -846,8 +889,8 @@ const game: GameModule = {
           stickX = l ? (dx / l) * m : 0; stickY = l ? (dy / l) * m : 0;
           knob.style.transform = `translate(${stickX * 35}px, ${stickY * 35}px)`;
         } else if (t.identifier === lookId) {
-          yaw -= (t.clientX - lx0) * 0.006;
-          pitch = Math.max(-1.1, Math.min(0.85, pitch - (t.clientY - ly0) * 0.006));
+          // drag up and down on the right to zoom
+          zoom = Math.max(9, Math.min(28, zoom + (t.clientY - ly0) * 0.05));
           lx0 = t.clientX; ly0 = t.clientY;
         }
       }
@@ -867,8 +910,7 @@ const game: GameModule = {
       b.addEventListener('touchend', (e) => { e.preventDefault(); on(false); }, { passive: false });
     };
     hold('.ec-tatk', (v) => { atkHeld = v; });
-    hold('.ec-tjump', (v) => { touchJump = v; });
-    hold('.ec-tdown', (v) => { touchDown = v; });
+    hold('.ec-tjump', (v) => { if (v) roll(); });
     hold('.ec-tsp', (v) => { if (v) special(); });
     hold('.ec-tuse', (v) => { if (v) use(); });
     hold('.ec-tfly', (v) => { if (v) toggleFly(); });
@@ -882,8 +924,10 @@ const game: GameModule = {
       const ox = body.x, oy = body.y + 1.4 + (flying ? 0.7 : 0), oz = body.z;
       let dx = Math.sin(yaw), dy = 0, dz = Math.cos(yaw);
       if (h.atk.kind !== 'melee') {
-        const p = view.aimPoint();
-        dx = p.x - ox; dy = p.y - oy; dz = p.z - oz;
+        const p = aimAt(h.atk.reach);
+        dx = p.x - ox; dz = p.z - oz;
+        const flat = Math.hypot(dx, dz) || 1;
+        dy = Math.max(-0.5, Math.min(0.5, (p.y - oy) / flat)) * flat;
       }
       sound(h.atk.kind === 'melee' ? 'swing' : h.atk.kind === 'arrow' ? 'bow' : h.atk.kind === 'note' ? 'note' : 'magic');
       send({ t: 'atk', ox, oy, oz, dx, dy, dz });
@@ -896,14 +940,41 @@ const game: GameModule = {
       if (s.kind === 'feast' || s.kind === 'council') { toast('No specials during the feast!'); return; }
       const h = HEIRS[myHeir];
       spUntil = t + h.special.cd;
-      const p = view.aimPoint();
+      const p = aimAt(18);
       send({ t: 'sp', dx: Math.sin(yaw), dz: Math.cos(yaw), tx: p.x, ty: p.y, tz: p.z });
+    }
+
+    /** Where attacks go: the mouse on a computer, the closest enemy in front on a phone. */
+    function aimAt(reach: number) {
+      if (!touchMode) return aim.clone();
+      const e = view.nearestFoe(body.x, body.z, Math.sin(yaw), Math.cos(yaw), reach);
+      if (e) { yaw = Math.atan2(e.x - body.x, e.z - body.z); return e; }
+      return new THREE.Vector3(body.x + Math.sin(yaw) * reach * 0.7, body.y + 1.2, body.z + Math.cos(yaw) * reach * 0.7);
+    }
+
+    /** Space or 🌀: a quick roll. Nothing can hurt you while you roll. */
+    function roll() {
+      const t = now();
+      if (t < rollCd || myDead || myId < 0 || flying || popOpen()) return;
+      rollCd = t + 0.9; rolling = t + 0.32;
+      let dx = 0, dz = 0;
+      if (keys.has('w') || keys.has('arrowup')) dz -= 1;
+      if (keys.has('s') || keys.has('arrowdown')) dz += 1;
+      if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+      if (keys.has('d') || keys.has('arrowright')) dx += 1;
+      if (stickId >= 0) { dx = stickX; dz = stickY; }
+      if (!dx && !dz) { dx = Math.sin(yaw); dz = Math.cos(yaw); }
+      const l = Math.hypot(dx, dz);
+      dash = { dx: dx / l, dz: dz / l, speed: 21, until: t + 0.32 };
+      send({ t: 'roll' });
+      sound('dash');
     }
 
     function use() {
       if (myDead || myId < 0 || !k) return;
       // talk to Maren
       if (Math.hypot(body.x - MAREN.x, body.z - MAREN.z) < 3.5) { const s = stepAt(k.step); say(s.lines.length ? [...s.lines, ['Old Maren', s.goal]] : [['Old Maren', s.goal]]); return; }
+      if (Math.hypot(body.x - BELL.x, body.z - BELL.z) < 3.5) { send({ t: 'bell' }); view.ringBell(); sound('horn'); return; }
       const s = stepAt(k.step);
       const plot = nearPlot();
       if (plot >= 0 && k.plots[plot] < 0) {
@@ -932,27 +1003,28 @@ const game: GameModule = {
       if (!hud.hidden && myId >= 0) {
         const blocked = popOpen();
         const h = HEIRS[myHeir];
-        let fwd = 0, side = 0, jump = false, climb = 0;
+        // top-down: W is always up the screen (north), whichever way the heir faces
+        let mx = 0, mz = 0, climb = 0;
         if (!blocked && !myDead) {
-          if (keys.has('w') || keys.has('arrowup')) fwd += 1;
-          if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
-          if (keys.has('d')) side += 1;
-          if (keys.has('a')) side -= 1;
-          if (keys.has('arrowleft')) yaw += 2.6 * dt;
-          if (keys.has('arrowright')) yaw -= 2.6 * dt;
-          if (stickId >= 0) { fwd = -stickY; side = stickX; }
-          jump = keys.has(' ') || touchJump;
-          if (flying) climb = (jump ? 9 : 0) - (keys.has('shift') || keys.has('c') || touchDown ? 9 : 0);
+          if (keys.has('w') || keys.has('arrowup')) mz -= 1;
+          if (keys.has('s') || keys.has('arrowdown')) mz += 1;
+          if (keys.has('d') || keys.has('arrowright')) mx += 1;
+          if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+          if (stickId >= 0) { mx = stickX; mz = stickY; }
         }
-        const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-        let mx = fx * fwd + rx * side, mz = fz * fwd + rz * side;
         const ml = Math.hypot(mx, mz);
         if (ml > 1) { mx /= ml; mz /= ml; }
-        const sprint = keys.has('shift') && fwd > 0 && !flying;
-        let speed = flying ? 16 : h.speed * (sprint ? 1.4 : 1);
+        if (!touchMode) {
+          aim = view.groundPoint(mouseX, mouseY, body.y + 1.1);
+          if (Math.hypot(aim.x - body.x, aim.z - body.z) > 0.4) yaw = Math.atan2(aim.x - body.x, aim.z - body.z);
+          view.showReticle(blocked || myDead ? null : aim);
+        } else if (ml > 0.15 && !atkHeld) yaw = Math.atan2(mx, mz);
+        if (flying) climb = (heightAt(body.x, body.z) + 7 - body.y) * 3 || 0.0001;
+        const sprint = keys.has('shift') && ml > 0 && !flying;
+        let speed = flying ? 16 : h.speed * (sprint ? 1.35 : 1);
         if (dash && t < dash.until) { mx = dash.dx; mz = dash.dz; speed = dash.speed; } else dash = null;
         if (!myDead) {
-          step(body, mx, mz, jump && !flying, speed, dt, k?.plots, flying ? climb || 0.0001 : 0);
+          step(body, mx, mz, false, speed, dt, k?.plots, flying ? climb : 0);
           if (kbx || kbz) {
             step(body, kbx / 10, kbz / 10, false, 10, dt, k?.plots, 0);
             kbx *= Math.pow(0.02, dt); kbz *= Math.pow(0.02, dt);
@@ -987,9 +1059,10 @@ const game: GameModule = {
         // cutscene camera: look at the Hollow King when he is unmasked
         let look: THREE.Vector3 | undefined;
         if (k && stepAt(k.step).kind === 'boss' && k.sub !== 'fight') { const p = view.entPos(EK.king); if (p) { p.y += 2.6; look = p; } }
-        view.frame(dt, { x: body.x, y: body.y + (flying ? 0.7 : 0), z: body.z, yaw, pitch, dist: flying ? 7 : 4.3, look });
+        view.cutaway(body.x, body.z, !look);
+        view.frame(dt, { x: body.x, y: body.y + (flying ? 0.7 : 0), z: body.z, yaw, pitch, dist: 6, look, top: zoom + (flying ? 6 : 0) });
         // the HUD
-        if (t - lastHud > 0.2) { lastHud = t; drawGoal(); drawTeam(); drawMe(); drawRes(); drawVote(); prompt(); }
+        if (t - lastHud > 0.2) { lastHud = t; drawGear(); drawGoal(); drawTeam(); drawMe(); drawRes(); drawVote(); prompt(); }
         if (t - lastMap > 0.1) { lastMap = t; drawMap(); }
         koEl.hidden = !myDead;
         if (myDead) koEl.textContent = `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
@@ -1014,6 +1087,7 @@ const game: GameModule = {
       let text = '';
       const key = touchMode ? '✋' : 'E';
       if (Math.hypot(body.x - MAREN.x, body.z - MAREN.z) < 3.5) text = `${key}: Talk to Old Maren`;
+      else if (Math.hypot(body.x - BELL.x, body.z - BELL.z) < 3.5) text = `${key}: Ring the war bell`;
       else {
         const plot = nearPlot();
         if (plot >= 0 && k.plots[plot] < 0) text = `${key}: Build in ${HEIRS[PLOTS[plot].heir].name}'s district`;

@@ -19,7 +19,6 @@ export interface Step {
   feast?: 'catch' | 'hill';
   council?: number;
   /** Seconds the season lasts (peace). */
-  secs?: number;
   lines: Line[];
 }
 
@@ -36,26 +35,26 @@ export const STEPS: Step[] = [
     ],
   },
   {
-    kind: 'peace', chapter: 'Chapter 2', title: 'Peace Season: Rebuild Aldermere', need: 3, secs: 300,
-    goal: 'Gather wood, stone and gold outside the walls (E), then build 3 buildings on the empty plots in the districts.',
+    kind: 'peace', chapter: 'Chapter 2', title: 'Peace Season: Rebuild Aldermere', need: 3,
+    goal: 'Gather wood, stone and gold outside the walls (E), then build 3 buildings on the empty plots. Take your time: ring the war bell by the altar when you\'re ready.',
     lines: [
       [MAREN, 'Two shards home! The crown glows a little brighter already.'],
       [MAREN, 'But look at our town. Half of it burned the night the crown broke. Each of you has a district. Rebuild it.'],
       [MAREN, 'Chop trees, break rocks and dig gold out past the walls. Cottages bring villagers, a Barracks gives you soldiers, and a Griffin Roost... well. You\'ll see.'],
-      [MAREN, 'Hurry, though. When the war bell rings, the Hollow King\'s army comes.'],
+      [MAREN, 'Take your time. The Hollow King\'s army only comes when we ring the war bell, here by the altar.'],
     ],
   },
   {
     kind: 'war', chapter: 'Chapter 3', title: 'War Season: The Battle of Greyvale', need: 3, war: 1,
-    goal: 'The Hollow King\'s army marches from the north. Keep the Crown Altar safe for 3 waves.',
+    goal: 'The Hollow King\'s army marches from the north. Keep the Crown Altar safe for 3 waves. Ring the war bell to start each wave.',
     lines: [
-      [MAREN, 'The bell! They\'re coming down the Greyvale. Iron golems, Thornlings, archers...'],
+      [MAREN, 'His army is gathering in the Greyvale. Iron golems, Thornlings, archers... Ring the war bell when you\'re ready to face them.'],
       [MAREN, 'They want the Crown Altar. If it breaks, the shards are his. Hold the north gate!'],
     ],
   },
   {
     kind: 'feast', chapter: 'Chapter 4', title: 'Feast Night: Crown Catch', feast: 'catch',
-    goal: 'The whole town is celebrating! Catch the most falling gems in the courtyard before time runs out.',
+    goal: 'The whole town is celebrating! First to catch 15 falling gems wins the Crown Catch!',
     lines: [
       [MAREN, 'You did it! The golems are scrap and the town is still standing.'],
       [MAREN, 'Tonight we feast. Your brother Cael used to love Crown Catch. He always let Pip win.'],
@@ -80,8 +79,8 @@ export const STEPS: Step[] = [
     ],
   },
   {
-    kind: 'peace', chapter: 'Chapter 7', title: 'Peace Season: Stronger Walls', need: 3, secs: 300,
-    goal: 'Build 3 more buildings. Towers, a Forge and Barracks will help in the next war.',
+    kind: 'peace', chapter: 'Chapter 7', title: 'Peace Season: Stronger Walls', need: 3,
+    goal: 'Build 3 more buildings. Towers, a Forge and Barracks will help in the next war. Ring the war bell when you\'re ready.',
     lines: [
       [MAREN, 'The scouts say the next army is twice as big. And there is a knight leading it, all in thorns.'],
       [MAREN, 'Build towers. Build a forge. Your villagers believe in you.'],
@@ -96,7 +95,7 @@ export const STEPS: Step[] = [
   },
   {
     kind: 'feast', chapter: 'Chapter 9', title: 'Feast Night: King of the Fountain', feast: 'hill',
-    goal: 'Stand in the glowing ring by the fountain to score. Bump everyone else out!',
+    goal: 'Stand in the glowing ring by the fountain to score. First to 30 wins. Bump everyone else out!',
     lines: [
       [MAREN, 'The Thorn Knight dropped this. It\'s... a little wooden sword.'],
       [MAREN, 'Pip, isn\'t this yours? Cael carved it for you on your fourth birthday. How would the Hollow King\'s knight have it?'],
@@ -143,10 +142,10 @@ export const STEPS: Step[] = [
 
 /** After the ending: seasons keep coming, each war a bit tougher. */
 export const LOOP: Step[] = [
-  { kind: 'peace', chapter: 'Endless Seasons', title: 'Peace Season', need: 2, secs: 240, goal: 'Build, gather and explore. The war bell rings when the season ends.', lines: [[MAREN, 'Another peace season. The kingdom keeps growing!']] },
+  { kind: 'peace', chapter: 'Endless Seasons', title: 'Peace Season', need: 2, goal: 'Build, gather and explore. Ring the war bell by the altar when you\'re ready.', lines: [[MAREN, 'Another peace season. The kingdom keeps growing!']] },
   { kind: 'war', chapter: 'Endless Seasons', title: 'War Season', need: 4, war: 3, goal: 'Thorn remnants attack! Keep the Crown Altar safe.', lines: [[MAREN, 'Leftover thorn armies, still marching. Show them who rules Aldermere.']] },
-  { kind: 'feast', chapter: 'Endless Seasons', title: 'Feast Night', feast: 'catch', goal: 'Catch the most gems!', lines: [] },
-  { kind: 'feast', chapter: 'Endless Seasons', title: 'Feast Night', feast: 'hill', goal: 'Hold the ring by the fountain!', lines: [] },
+  { kind: 'feast', chapter: 'Endless Seasons', title: 'Feast Night', feast: 'catch', goal: 'First to 15 gems wins!', lines: [] },
+  { kind: 'feast', chapter: 'Endless Seasons', title: 'Feast Night', feast: 'hill', goal: 'Hold the ring by the fountain! First to 30 wins.', lines: [] },
 ];
 
 export function stepAt(i: number): Step {
