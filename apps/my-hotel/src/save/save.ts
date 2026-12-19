@@ -18,6 +18,9 @@ export function deserialize(text: string | null, map: MapId): Hotel | null {
     if ((h.version as number) === 2) migrateFrom2(h);
     if ((h.version as number) === 3) migrateFrom3(h);
     if (h.version !== 4) return null;
+    // Other players only last as long as the game they joined.
+    delete (h as { player2?: unknown }).player2;
+    h.others = [];
     return h;
   } catch {
     return null;

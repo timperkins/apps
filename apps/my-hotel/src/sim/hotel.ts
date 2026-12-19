@@ -136,7 +136,8 @@ export interface Hotel {
   nextVip?: number; // game time of the next VIP visit
   checkin: number; // 0..1 progress on the guest at the front
   player: Player;
-  player2?: Player | null; // the second player in 2-player mode
+  // Everyone else: 'local' is player 2 on the same keyboard, any other id is a friend on their own device.
+  others?: Player[];
   nextGuestId: number;
   nextRoomId: number;
   nextArrival: number;
@@ -145,20 +146,45 @@ export interface Hotel {
 }
 
 export interface Player {
+  id?: string;
+  slot?: number; // 0 for the host, 1..7 for everyone else: picks their colour and "P2".."P8" tag
   pos: Point;
   heading: number;
   moving: boolean;
   lock?: string | null; // a pad this player just bought from; it waits until they step off
 }
 
-/** Everyone the keyboard controls: one player, or two in 2-player mode. */
-export const players = (h: Hotel): Player[] => (h.player2 ? [h.player, h.player2] : [h.player]);
+/** Up to 8 players in one hotel: the host, player 2 on the same keyboard, and friends on their own devices. */
+export const MAX_PLAYERS = 8;
+export const LOCAL_P2 = 'local';
 
-/** Turn 2-player mode on or off. Player 2 starts next to player 1. */
+/** Everyone in the hotel. The host's player is always first. */
+export const players = (h: Hotel): Player[] => [h.player, ...(h.others ?? [])];
+
+export const findPlayer = (h: Hotel, id: string): Player | undefined => h.others?.find((p) => p.id === id);
+
+/** Add a player next to the host's. Returns false when the hotel is full. */
+export function addPlayer(h: Hotel, id: string): boolean {
+  if (findPlayer(h, id)) return true;
+  if (players(h).length >= MAX_PLAYERS) return false;
+  h.others ??= [];
+  const taken = new Set(h.others.map((o) => o.slot));
+  let n = 1;
+  while (taken.has(n)) n++;
+  const p: Player = { id, slot: n, pos: { x: h.player.pos.x + 0.9 * Math.cos(n), z: h.player.pos.z + 0.9 * Math.sin(n) }, heading: 0, moving: false };
+  if (isBlocked(grid(h), p.pos.x, p.pos.z)) p.pos = { ...h.player.pos };
+  h.others.push(p);
+  return true;
+}
+
+export function removePlayer(h: Hotel, id: string) {
+  if (h.others) h.others = h.others.filter((p) => p.id !== id);
+}
+
+/** Turn player 2 on the same keyboard on or off. */
 export function setTwoPlayer(h: Hotel, on: boolean) {
-  if (!on) h.player2 = null;
-  else if (!h.player2) h.player2 = { pos: { x: h.player.pos.x + 0.9, z: h.player.pos.z }, heading: 0, moving: false };
-  if (h.player2 && isBlocked(grid(h), h.player2.pos.x, h.player2.pos.z)) h.player2.pos = { ...h.player.pos };
+  if (on) addPlayer(h, LOCAL_P2);
+  else removePlayer(h, LOCAL_P2);
 }
 
 export interface Input {
@@ -210,6 +236,7 @@ export function createHotel(map: MapId, seed = Date.now()): Hotel {
     padPaid: {},
     checkin: 0,
     player: { pos: { x: 0.9, z: 9.5 }, heading: 0, moving: false },
+    others: [],
     nextGuestId: 1,
     nextRoomId: 1,
     nextArrival: 1,
@@ -357,11 +384,15 @@ export const playerAtDesk = (h: Hotel) => players(h).some((p) => inRect(DESK_ZON
 
 // ---------- simulation ----------
 
-export function tick(h: Hotel, dt: number, input: Input = { x: 0, z: 0 }, input2: Input = { x: 0, z: 0 }): HotelEvent[] {
+/**
+ * One step of the hotel. `input` moves the host's player; `more` moves other players by id
+ * (player 2 on the keyboard is 'local'). Players not in `more` stay where they were put.
+ */
+export function tick(h: Hotel, dt: number, input: Input = { x: 0, z: 0 }, more: Record<string, Input> = {}): HotelEvent[] {
   const ev: HotelEvent[] = [];
   h.time += dt;
   movePlayer(h, h.player, dt, input);
-  if (h.player2) movePlayer(h, h.player2, dt, input2);
+  for (const p of h.others ?? []) if (p.id && more[p.id]) movePlayer(h, p, dt, more[p.id]);
   spawnGuests(h);
   spawnVip(h);
   arrangeQueue(h);

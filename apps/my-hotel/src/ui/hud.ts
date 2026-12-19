@@ -1,5 +1,5 @@
 // The heads-up display: coins, hotel level, hints, toasts and floating "+coins".
-import { levelInfo, padUnderPlayer, players, playerAtDesk, rating, type Hotel, type HotelEvent } from '../sim/hotel';
+import { LOCAL_P2, findPlayer, levelInfo, padUnderPlayer, players, playerAtDesk, rating, type Hotel, type HotelEvent } from '../sim/hotel';
 import { THEMES } from '../render/theme';
 
 export class Hud {
@@ -20,11 +20,11 @@ export class Hud {
       <div class="pill coins"><span class="coin"></span><b>0</b></div>
       <div class="pill level"><div class="star"><b>1</b></div><div class="bar"><span></span><em></em></div></div>
       <div class="top-right">
-        ${opts.onInvite ? '<button class="pill invite-btn" type="button">📱 Invite</button>' : ''}
+        ${opts.onInvite ? '<button class="pill invite-btn" type="button">📱 Invite friends</button>' : ''}
         <button class="pill menu" type="button" title="${opts.guest ? 'Leave' : 'Change map'}">${opts.guest ? 'Leave' : `${THEMES[h.map].name} · Maps`}</button>
       </div>
       <div class="pill keys">${
-        h.player2 && !opts.guest
+        findPlayer(h, LOCAL_P2) && !opts.guest
           ? 'Player 1: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · Player 2: <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd>'
           : 'Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys'
       }</div>

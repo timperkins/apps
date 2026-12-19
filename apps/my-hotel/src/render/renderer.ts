@@ -1,14 +1,23 @@
 // Draws a hotel each frame: the static world (rebuilt when the layout changes) plus the live
 // layer of people, pads, coins, bubbles and progress rings.
 import * as THREE from 'three';
-import { CLEAN_TIME, MACHINE_STOCK, pads, type Hotel, type Pad } from '../sim/hotel';
+import { CLEAN_TIME, LOCAL_P2, MACHINE_STOCK, pads, players, type Hotel, type Pad, type Player } from '../sim/hotel';
 import { COIN_PILE, DESK_ZONE, roomGeom } from '../sim/layout';
 import { Label, UI_FONT, ball, box, drawBubble, drawRing, mat, roundRect } from './kit';
-import { PLAYER2_LOOK, PLAYER_LOOK, animatePerson, makePerson, turnTowards, type Person } from './people';
+import { PLAYER_LOOKS, animatePerson, makePerson, turnTowards, type Person } from './people';
 import { THEMES, type Theme } from './theme';
 import { buildWorld } from './world';
 
 const CAM_OFFSET = new THREE.Vector3(0, 23, 17.5);
+
+interface PlayerView {
+  person: Person;
+  ring: THREE.Mesh;
+  tag: Label;
+}
+
+/** Ring colours under each player, P1..P8. */
+const RING_COLORS = ['#ffffff', '#ffb74d', '#81c784', '#f48fb1', '#4fc3f7', '#ffe082', '#80cbc4', '#ff8a65'];
 
 interface GuestView {
   person: Person;
@@ -30,11 +39,7 @@ export class Renderer {
   private world: THREE.Group | null = null;
   private worldVersion = -1;
   private live = new THREE.Group();
-  private player: Person;
-  private playerRing: THREE.Mesh;
-  private player2: Person;
-  private player2Ring: THREE.Mesh;
-  private tags = [new Label(256, 128, 0.6), new Label(256, 128, 0.6)];
+  private playerViews: PlayerView[] = [];
   private guests = new Map<number, GuestView>();
   private staff = new Map<string, Person>();
   private rooms = new Map<number, RoomView>();
@@ -46,8 +51,11 @@ export class Renderer {
   private camTarget = new THREE.Vector3();
   private time = 0;
   private zoom = 1;
-  /** Which player the camera follows: both (one screen), or just one (each device has its own). */
-  follow: 'all' | 0 | 1 = 'all';
+  /**
+   * Which player the camera follows: 'all' frames everyone on this screen (the host and player 2
+   * on the same keyboard), or a player's id ('host' for the host's player) when each device has its own.
+   */
+  follow: string = 'all';
 
   constructor(canvas: HTMLCanvasElement, h: Hotel) {
     this.T = THEMES[h.map];
@@ -68,36 +76,37 @@ export class Renderer {
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sun, this.sun.target, this.live);
 
-    this.player = makePerson(PLAYER_LOOK, 1.15);
-    this.playerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.75, 0.95, 40),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }),
-    );
-    this.playerRing.rotation.x = -Math.PI / 2;
-    this.player2 = makePerson(PLAYER2_LOOK, 1.15);
-    this.player2Ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.75, 0.95, 40),
-      new THREE.MeshBasicMaterial({ color: '#ffb74d', transparent: true, opacity: 0.9 }),
-    );
-    this.player2Ring.rotation.x = -Math.PI / 2;
-    this.tags.forEach((t, k) =>
-      t.draw(`p${k}`, (c, w, hh) => {
-        c.fillStyle = k ? '#ef6c00' : '#5e35b1';
-        roundRect(c, 64, 14, w - 128, hh - 28, 40);
-        c.fill();
-        c.fillStyle = '#fff';
-        c.font = `bold 64px ${UI_FONT}`;
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(`P${k + 1}`, w / 2, hh / 2 + 3);
-      }),
-    );
-    this.live.add(this.player.root, this.playerRing, this.player2.root, this.player2Ring, ...this.tags.map((t) => t.sprite));
     this.live.add(this.pile, this.deskRing.sprite);
     this.deskRing.sprite.position.set((DESK_ZONE.x0 + DESK_ZONE.x1) / 2, 3.4, (DESK_ZONE.z0 + DESK_ZONE.z1) / 2);
 
     this.camTarget.set(h.player.pos.x, 0, h.player.pos.z);
-    if (h.player2) this.camTarget.set((h.player.pos.x + h.player2.pos.x) / 2, 0, (h.player.pos.z + h.player2.pos.z) / 2);
+  }
+
+  private playerView(slot: number): PlayerView {
+    let v = this.playerViews[slot];
+    if (v) return v;
+    const person = makePerson(PLAYER_LOOKS[slot % PLAYER_LOOKS.length], 1.15);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 0.95, 40),
+      new THREE.MeshBasicMaterial({ color: RING_COLORS[slot % RING_COLORS.length], transparent: true, opacity: 0.9 }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    const tag = new Label(256, 128, 0.6);
+    const color = PLAYER_LOOKS[slot % PLAYER_LOOKS.length].outfit;
+    tag.draw(`p${slot}`, (c, w, hh) => {
+      c.fillStyle = color;
+      roundRect(c, 64, 14, w - 128, hh - 28, 40);
+      c.fill();
+      c.fillStyle = '#fff';
+      c.font = `bold 64px ${UI_FONT}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(`P${slot + 1}`, w / 2, hh / 2 + 3);
+    });
+    this.live.add(person.root, ring, tag.sprite);
+    v = { person, ring, tag };
+    this.playerViews[slot] = v;
+    return v;
   }
 
   resize(w: number, h: number) {
@@ -127,8 +136,9 @@ export class Renderer {
 
     // follow the player, or the middle of both players, pulling back when they're far apart
     // on two devices each screen follows its own player
-    const p = this.follow === 1 && h.player2 ? h.player2.pos : h.player.pos;
-    const q = this.follow === 'all' ? (h.player2?.pos ?? p) : p;
+    const followed = h.others?.find((o) => o.id === this.follow);
+    const p = followed ? followed.pos : h.player.pos;
+    const q = this.follow === 'all' ? (h.others?.find((o) => o.id === LOCAL_P2)?.pos ?? p) : p;
     const mid = new THREE.Vector3((p.x + q.x) / 2, 0, (p.z + q.z) / 2);
     const apart = Math.hypot(p.x - q.x, (p.z - q.z) * 1.5);
     const zoom = Math.min(2.2, Math.max(1, 1 + (apart - 10) / 22));
@@ -165,22 +175,26 @@ export class Renderer {
   // ---------- live layer ----------
 
   private updatePlayer(h: Hotel) {
-    const r = this.player.root;
-    r.position.set(h.player.pos.x, 0, h.player.pos.z);
-    if (h.player.moving) turnTowards(r, h.player.heading, 0.3);
-    animatePerson(this.player, h.player.moving, this.time);
-    this.playerRing.position.set(h.player.pos.x, 0.04, h.player.pos.z);
-    const two = h.player2;
-    this.player2.root.visible = this.player2Ring.visible = !!two;
-    this.tags.forEach((t) => (t.sprite.visible = !!two));
-    if (!two) return;
-    const r2 = this.player2.root;
-    r2.position.set(two.pos.x, 0, two.pos.z);
-    if (two.moving) turnTowards(r2, two.heading, 0.3);
-    animatePerson(this.player2, two.moving, this.time + 0.5);
-    this.player2Ring.position.set(two.pos.x, 0.04, two.pos.z);
-    this.tags[0].sprite.position.set(h.player.pos.x, 3.3, h.player.pos.z);
-    this.tags[1].sprite.position.set(two.pos.x, 3.3, two.pos.z);
+    const all = players(h);
+    const tagged = all.length > 1;
+    const shown = new Set<number>();
+    all.forEach((p: Player, i) => {
+      const slot = i === 0 ? 0 : (p.slot ?? i);
+      shown.add(slot);
+      const v = this.playerView(slot);
+      const r = v.person.root;
+      r.visible = v.ring.visible = true;
+      r.position.set(p.pos.x, 0, p.pos.z);
+      if (p.moving) turnTowards(r, p.heading, 0.3);
+      animatePerson(v.person, p.moving, this.time + slot * 0.5);
+      v.ring.position.set(p.pos.x, 0.04, p.pos.z);
+      v.tag.sprite.visible = tagged;
+      v.tag.sprite.position.set(p.pos.x, 3.3, p.pos.z);
+    });
+    this.playerViews.forEach((v, slot) => {
+      if (shown.has(slot)) return;
+      v.person.root.visible = v.ring.visible = v.tag.sprite.visible = false;
+    });
   }
 
   private updateGuests(h: Hotel) {

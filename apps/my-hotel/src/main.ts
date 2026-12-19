@@ -4,7 +4,7 @@ import { isValidCode, normalizeCode } from './net/codes';
 import type { Guest, OnlineHost } from './net/online';
 import { Renderer } from './render/renderer';
 import { loadHotel, saveHotel } from './save/save';
-import { players, setTwoPlayer, tick, type Hotel, type HotelEvent, type MapId } from './sim/hotel';
+import { LOCAL_P2, findPlayer, players, setTwoPlayer, tick, type Hotel, type HotelEvent, type Input, type MapId } from './sim/hotel';
 import { Hud } from './ui/hud';
 import type { InviteCard } from './ui/invite';
 import { showStart } from './ui/start';
@@ -59,14 +59,14 @@ function play(map: MapId, twoPlayer: boolean) {
       const [{ OnlineHost }, { InviteCard }] = await Promise.all([import('./net/online'), import('./ui/invite')]);
       if (!running) return;
       online = new OnlineHost(() => hotel, {
-        onJoined: () => {
-          renderer.follow = 0;
-          hud.toast('📱 Player 2 joined!', 'They play on their own device.');
+        onJoined: (slot) => {
+          renderer.follow = 'host';
+          hud.toast(`📱 Player ${slot + 1} joined!`, 'They play on their own device.');
           invite?.refresh();
         },
-        onLeft: () => {
-          renderer.follow = 'all';
-          hud.toast('📱 Player 2 left', 'You can invite them again any time.');
+        onLeft: (slot) => {
+          if (!online?.connected) renderer.follow = 'all';
+          hud.toast(`📱 Player ${slot + 1} left`, 'You can invite them again any time.');
           invite?.refresh();
         },
       });
@@ -101,14 +101,13 @@ function play(map: MapId, twoPlayer: boolean) {
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
     acc += dt;
-    // with a friend on another device, this keyboard is all player 1's
-    const remote = online?.connected ?? false;
-    const local2 = !!hotel.player2 && !remote;
+    // with player 2 on this keyboard, player 1 has WASD and player 2 the arrows
+    const local2 = !!findPlayer(hotel, LOCAL_P2);
     const input = controls.read(local2 ? 'p1' : 'all');
-    const input2 = local2 ? controls.read('p2') : STILL;
+    const more: Record<string, Input> = local2 ? { [LOCAL_P2]: controls.read('p2') } : {};
     while (acc >= STEP) {
       online?.applyRemote();
-      const ev = tick(hotel, STEP, input, input2);
+      const ev = tick(hotel, STEP, input, more);
       online?.applyRemote();
       hud.events(ev, (text, by) => screen.popAt(hotel, text, by));
       acc -= STEP;
@@ -145,7 +144,7 @@ function notice(title: string, body: string, button?: { label: string; onClick: 
   return el;
 }
 
-/** Join someone else's hotel as player 2. Their device runs the hotel; this one shows it. */
+/** Join someone else's hotel with a player of your own. Their device runs the hotel; this one shows it. */
 function join(code: string) {
   history.replaceState(null, '', `${location.pathname}?join=${code}`);
   const joining = notice(`Joining ${code}…`, 'Connecting to the other device.');
@@ -165,12 +164,15 @@ function join(code: string) {
     else start();
   };
 
+  const mine = (h: Hotel | null) => (h && guest ? findPlayer(h, guest.id) : undefined);
+
   const begin = (first: Hotel) => {
     const screen = makeScreen(first);
     const { renderer, controls } = screen;
-    renderer.follow = 1;
+    renderer.follow = guest?.id ?? 'all';
     const hud = new Hud(first, () => leave(), { guest: true });
-    hud.toast('📱 You joined!', "You're player 2. Walk with the arrows or drag on the screen.");
+    const slot = mine(first)?.slot ?? 1;
+    hud.toast('📱 You joined!', `You're player ${slot + 1}. Walk with the arrows or drag on the screen.`);
     let running = true;
     let last = performance.now();
     let acc = 0;
@@ -180,17 +182,19 @@ function join(code: string) {
       last = now;
       acc += dt;
       const input = controls.read('all');
+      const more = guest ? { [guest.id]: input } : {};
       const ev: HotelEvent[] = [];
       // play on between snapshots so everything keeps moving smoothly
       while (acc >= STEP) {
-        ev.push(...tick(hotel, STEP, STILL, input));
+        ev.push(...tick(hotel, STEP, STILL, more));
         acc -= STEP;
       }
       hud.events(
         ev.filter((e) => e.kind !== 'review' && e.kind !== 'levelUp'),
         (text, by) => screen.popAt(hotel!, text, by),
       );
-      if (hotel.player2) guest?.sendMe(hotel.player2);
+      const me = mine(hotel);
+      if (me) guest?.sendMe(me);
       hud.update(hotel, controls.used);
       renderer.render(hotel, dt);
       requestAnimationFrame(frame);
@@ -208,11 +212,13 @@ function join(code: string) {
 
   const onState = (h: Hotel) => {
     if (ended) return;
-    // this device is in charge of where player 2 is
-    if (hotel?.player2 && h.player2) h.player2 = hotel.player2;
+    // this device is in charge of where its own player is
+    const before = mine(hotel);
+    const after = mine(h);
+    if (before && after) Object.assign(after, { pos: before.pos, heading: before.heading, moving: before.moving });
     const firstState = !hotel;
     hotel = h;
-    if (firstState) {
+    if (firstState && guest) {
       joining.remove();
       begin(h);
     }
@@ -220,11 +226,23 @@ function join(code: string) {
 
   import('./net/online')
     .then(({ joinOnline }) =>
-      joinOnline(code, onState, () => leave('Disconnected', 'The other device closed the game or lost its connection.')),
+      joinOnline(code, onState, (reason) =>
+        reason === 'full'
+          ? leave('Hotel is full', 'That hotel already has 8 players. Ask someone to leave, then try again.')
+          : leave('Disconnected', 'The other device closed the game or lost its connection.'),
+      ),
     )
     .then((g) => {
-      if (ended) g.close();
-      else guest = g;
+      if (ended) {
+        g.close();
+        return;
+      }
+      guest = g;
+      // the first state can arrive before the link is handed over
+      if (hotel && !game) {
+        joining.remove();
+        begin(hotel);
+      }
     })
     .catch((err) => {
       console.error(err);

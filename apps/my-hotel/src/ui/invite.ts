@@ -1,4 +1,4 @@
-// The "play on another device" card: a QR code and room code for the second device.
+// The "play on other devices" card: a QR code and room code for up to 7 friends to join with.
 import QRCode from 'qrcode';
 import { joinUrl, type OnlineHost } from '../net/online';
 
@@ -12,8 +12,8 @@ export class InviteCard {
     this.el.innerHTML = `
       <div class="card">
         <button class="close" type="button" aria-label="Close">✕</button>
-        <h2>Play on another device</h2>
-        <p>Scan this with a phone or tablet to join as player 2.</p>
+        <h2>Play with friends</h2>
+        <p>Scan this with phones or tablets to join. Up to 8 players, each on their own device.</p>
         <div class="qr"><span>Making a room…</span></div>
         <p class="code"></p>
         <p class="status"></p>
@@ -47,7 +47,15 @@ export class InviteCard {
   }
 
   refresh() {
-    this.status.textContent = this.host.connected ? '✅ Player 2 is here!' : this.host.code ? 'Waiting for player 2…' : '';
+    const n = this.host.count;
+    const full = n >= this.host.max;
+    this.status.textContent = !this.host.code
+      ? ''
+      : full
+        ? `✅ ${n} of ${this.host.max} players: the hotel is full!`
+        : this.host.connected
+          ? `✅ ${n} of ${this.host.max} players here. More can still join.`
+          : 'Waiting for friends to join…';
   }
 
   hide() {
