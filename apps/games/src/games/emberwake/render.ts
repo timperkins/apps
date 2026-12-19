@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
-import { animate, bakeRig, buildPerson, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
+import { addToTorso, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
   animateEnemy, buildBallista, buildChain, buildChainStone, buildDragon, buildEnemy, buildGlider, buildHouse, buildKing, buildLantern,
   buildNpc, buildPumpkin, buildRing, buildRuinTower, buildShield, buildShrine, buildStoneBox, buildWeapon, toon, type ERig,
@@ -376,10 +376,11 @@ export class View {
     // the villagers
     NPCS.forEach((n) => {
       const g = buildNpc(n.look);
+      g.scale.setScalar(0.75); // about as tall as the short, round players
       this.add(g, n.x, groundAt(n.x, n.z), n.z, Math.atan2(HEARTH.x - n.x, HEARTH.z - n.z), true);
       const tag = nameTag(n.name, '#ffe9a8');
       tag.position.y = 2.6;
-      tag.scale.multiplyScalar(0.8);
+      tag.scale.multiplyScalar(0.8 / 0.75);
       g.add(tag);
       this.npcs.push(g);
     });
@@ -733,16 +734,16 @@ export class View {
   }
 
   private makePerson(s: ShownP, key: string): PersonV {
-    const rig = bakeRig(buildPerson(s.look));
+    const rig = bakeRig(chibify(buildPerson(s.look)));
     const role = ROLES[s.role];
     const tag = s.me ? null : nameTag(s.name, '#ffffff', `${role.icon} ${role.name}`);
-    if (tag) { tag.position.y = 2.3; rig.root.add(tag); }
+    if (tag) { tag.position.y = 1.75; rig.root.add(tag); }
     // a cape in the role's color, so you can tell the roles apart
     const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.85, 1, 3).translate(0, -0.42, 0), toon({ color: role.color, side: THREE.DoubleSide }));
     cape.position.set(0, 0.58, -0.13); cape.rotation.x = 0.15;
-    rig.torso.add(cape);
+    addToTorso(rig, cape);
     const pad = toon({ color: role.color });
-    for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6).scale(1.2, 0.7, 1.1), pad); p.position.set(sx * 0.2, 0.52, 0); rig.torso.add(p); }
+    for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6).scale(1.2, 0.7, 1.1), pad); p.position.set(sx * 0.2, 0.52, 0); addToTorso(rig, p); }
     const weapon = buildWeapon(role.weapon);
     weapon.rotation.x = Math.PI / 2;
     if (role.weapon === 'bow') weapon.rotation.set(0, 0, 0);
@@ -751,6 +752,7 @@ export class View {
     if (role.weapon === 'sword') { shield = buildShield(role.color); shield.position.set(0, 0, 0.06); rig.hand[0].add(shield); }
     if (role.weapon === 'claws' || role.weapon === 'fists') { const w2 = buildWeapon(role.weapon); w2.rotation.x = Math.PI / 2; rig.hand[0].add(w2); }
     const glider = buildGlider(role.color);
+    glider.position.y = -0.6; // the glider was made for a taller person
     rig.root.add(glider);
     const lan = buildLantern();
     lan.g.position.set(0, -0.35, 0.05);
@@ -758,7 +760,8 @@ export class View {
     let lanternLight: THREE.PointLight | null = null;
     if (s.me || !this.phone) { lanternLight = new THREE.PointLight('#ffc060', 0, 18, 1.3); lanternLight.position.set(0, 0.2, 0.4); lan.g.add(lanternLight); }
     const aura = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffb060', transparent: true, opacity: 0.2, depthWrite: false }));
-    aura.position.y = 1;
+    aura.position.y = 0.7;
+    aura.scale.setScalar(0.85);
     rig.root.add(aura);
     noOutline(rig.root);
     this.scene.add(rig.root);

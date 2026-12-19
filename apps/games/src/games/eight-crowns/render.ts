@@ -93,7 +93,7 @@ export class View {
     this.maren.root.position.set(MAREN.x, 0.1, MAREN.z);
     this.maren.root.rotation.y = 0.6;
     const mt = nameTag('Old Maren', '#ffe8b0', 'E to talk');
-    mt.position.y = 2.3;
+    mt.position.y = 1.7;
     this.maren.root.add(mt);
     this.scene.add(this.maren.root);
     this.ringMesh = mesh(new THREE.RingGeometry(RING.r - 0.35, RING.r, 40).rotateX(-Math.PI / 2), noOutline(new THREE.MeshBasicMaterial({ color: '#ffd860', transparent: true, opacity: 0.8 })), RING.x, 0.17, RING.z);
@@ -481,7 +481,7 @@ export class View {
       if (!s.me && v.tagKey !== key) {
         if (v.tag) v.rig.root.remove(v.tag);
         v.tag = nameTag(s.name, HEIRS[s.heir].glow, `${HEIRS[s.heir].sigil} Lv ${s.lvl}`);
-        v.tag.position.y = 2.35 / HEIRS[s.heir].scale;
+        v.tag.position.y = 1.75 / HEIRS[s.heir].scale;
         v.rig.root.add(v.tag);
         v.tagKey = key;
       }
@@ -542,11 +542,11 @@ export class View {
     let bar: THREE.Sprite | null = null;
     if (kind !== EK.guest && kind !== EK.king) {
       bar = healthBar(1, DEFS_ALLY.has(kind) ? '#5ad05a' : '#e0443c');
-      bar.position.y = kind === EK.golem ? 4.6 : kind === EK.knight ? 2.0 : kind === EK.ballista ? 2.2 : 1.9;
+      bar.position.y = kind === EK.golem ? 4.6 : kind === EK.knight ? 2.0 : kind === EK.ballista ? 2.2 : kind === EK.soldier ? 1.5 : 1.9;
       if (kind === EK.golem) bar.scale.set(1.4, 0.15, 1);
       root.add(bar);
     }
-    if (kind === EK.guest) { const tag = nameTag(['Baker Tom', 'Old Wynn', 'Little Bea'][(id - 1) % 3] ?? 'Villager', '#ffe8b0'); tag.position.y = 2.2; root.add(tag); }
+    if (kind === EK.guest) { const tag = nameTag(['Baker Tom', 'Old Wynn', 'Little Bea'][(id - 1) % 3] ?? 'Villager', '#ffe8b0'); tag.position.y = 1.65; root.add(tag); }
     this.scene.add(root);
     return { kind, rig, m, root, speed: 0, bar, barV: 100, atk: 0, atkT: 1, seen: true, ice: null, helmet };
   }

@@ -3,7 +3,7 @@
 // People (you, Sheriff Dot, the knights...) come from My Character through Zombie Invasion's buildPerson.
 import * as THREE from 'three';
 import { DEFAULT_CHARACTER, type Character } from '../../hub/character';
-import { bakeRig, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
+import { addToTorso, bakeRig, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import { FLOWERS, SPLASHES, SWORDS } from './data';
 
 export { mat, toon };
@@ -119,11 +119,11 @@ export function buildWand(tier: number) {
 
 /** A satchel, so every Inkwarden looks like they're on an adventure (like the heroes in the concept pictures). */
 export function addSatchel(r: Rig) {
-  r.torso.add(mesh(box(0.26, 0.28, 0.12), mat('#7a5232', 0.8), 0, 0.3, -0.16));
-  r.torso.add(mesh(box(0.27, 0.06, 0.13), mat('#5a3a22', 0.8), 0, 0.42, -0.16));
+  addToTorso(r, mesh(box(0.26, 0.28, 0.12), mat('#7a5232', 0.8), 0, 0.3, -0.16));
+  addToTorso(r, mesh(box(0.27, 0.06, 0.13), mat('#5a3a22', 0.8), 0, 0.42, -0.16));
   const strap = mesh(box(0.03, 0.6, 0.02), mat('#5a3a22'), 0, 0.32, 0.11);
   strap.rotation.z = 0.6;
-  r.torso.add(strap);
+  addToTorso(r, strap);
 }
 
 // ---------- Professor Quill ----------
@@ -581,11 +581,12 @@ function bunny() {
 function mermaid() {
   const g = new THREE.Group();
   const look = { ...DEFAULT_CHARACTER, skin: '#f2c9a0', hair: 'long', hairColor: '#2fbfb0', shirt: 'tank', shirtColor: '#9a5ae0', pants: 'shorts', pantsColor: '#2fbfb0', shoes: '#2fbfb0' } as Character;
-  const rig = bakeRig(buildPerson(look));
+  const rig = bakeRig(chibify(buildPerson(look)));
   rig.leg[0].visible = rig.leg[1].visible = false;
   g.add(rig.root);
   const tail = new THREE.Group();
-  tail.position.y = 0.95;
+  tail.position.y = 0.42; // at her (short, round) hips
+  tail.scale.set(1.3, 0.5, 1.3);
   const scale = mat('#2fbfb0', 0.4), fin = mat('#5ae8d8', 0.4, 0, { side: THREE.DoubleSide });
   tail.add(mesh(cone(0.2, 1.0, 14).rotateX(Math.PI), scale, 0, -0.45, 0));
   const f = mesh(new THREE.CircleGeometry(0.35, 3), fin, 0, -1.0, 0.0);
@@ -619,7 +620,7 @@ export function buildFolk(who: string): THREE.Group {
   if (who === 'marina') return mermaid();
   if (who === 'cinder') return dragonPup();
   const look = PEOPLE[who] ?? DEFAULT_CHARACTER;
-  const rig = bakeRig(buildPerson(look));
+  const rig = bakeRig(chibify(buildPerson(look)));
   const g = new THREE.Group();
   g.add(rig.root);
   if (who === 'juniper') {

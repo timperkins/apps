@@ -229,7 +229,9 @@ function buildBody(look: Look, zombie?: ZombieKind): Rig {
     e.add(limb(0.044 * t, 0.036 * t, 0.26, look.sleeve));
     const h = new THREE.Group();
     h.position.y = -0.3;
-    h.add(mesh(new THREE.SphereGeometry(0.045 * t, 12, 10).scale(0.8, 1.2, 0.55), look.skin));
+    const palm = mesh(new THREE.SphereGeometry(0.045 * t, 12, 10).scale(0.8, 1.2, 0.55), look.skin);
+    palm.name = 'palm';
+    h.add(palm);
     e.add(h);
     a.add(e);
     torso.add(a);
@@ -419,6 +421,68 @@ export function bakeRig(r: Rig): Rig {
   for (const o of empties) o.removeFromParent();
   return r;
 }
+
+/** How chibify reshapes each joint's pieces: [x, y, z] scale. */
+const CHIBI = {
+  leg: [1.4, 0.5, 1.4], // short, chunky legs and feet
+  hips: [1.3, 0.5, 1.3], // a skirt shortens with the legs; legs sit a bit wider apart
+  torso: [1.35, 0.66, 1.6], // a short, round, deep body
+  arm: [1.35, 0.62, 1.35], // stubby arms
+  head: 1.6, // on top of the cartoon head size
+  palm: 1.35, // round mitten hands
+  size: 0.9, // a bit smaller overall
+} as const;
+/** How far below the hips the feet are, before and after (see buildBody). */
+const FEET = 0.94, CHIBI_FEET = 0.02 + 0.92 * CHIBI.leg[1];
+
+/** Scales the pieces fastened to a joint (not the joints below it, which only move to stay attached). */
+function squash(bone: THREE.Object3D, [x, y, z]: readonly number[], bones = BONES) {
+  for (const c of bone.children) {
+    c.position.set(c.position.x * x, c.position.y * y, c.position.z * z);
+    if (!bones.includes(c.name)) c.scale.set(c.scale.x * x, c.scale.y * y, c.scale.z * z);
+  }
+}
+
+/**
+ * Makes a person short, even and round, like a little isometric figure: a big head, a round body and short legs and arms.
+ * Call it after adding clothes and gear, and before bakeRig. animate() and any hips.position.y pose still work in the same
+ * numbers, because the whole body is lowered instead. The person ends up about 1.3 tall instead of 1.9 (times any root scale).
+ */
+export function chibify(r: Rig): Rig {
+  const body = r.hips.parent!;
+  if (body.userData.chibi) return r;
+  body.userData.chibi = true;
+  squash(r.hips, CHIBI.hips);
+  squash(r.torso, CHIBI.torso);
+  for (const i of [0, 1] as const) {
+    squash(r.leg[i], CHIBI.leg);
+    squash(r.knee[i], CHIBI.leg);
+    squash(r.arm[i], CHIBI.arm);
+    squash(r.elbow[i], CHIBI.arm);
+    r.hand[i].getObjectByName('palm')?.scale.multiplyScalar(CHIBI.palm);
+  }
+  r.head.scale.multiplyScalar(CHIBI.head);
+  body.scale.multiplyScalar(CHIBI.size);
+  body.position.y -= (FEET - CHIBI_FEET) * body.scale.y;
+  return r;
+}
+
+/** Adds a piece (a cape, shoulder pads) to a person's torso after chibify (or bakeRig) ran, giving it the same short, round shape. */
+export function addToTorso(r: Rig, o: THREE.Object3D) {
+  if (r.hips.parent?.userData.chibi) {
+    const [x, y, z] = CHIBI.torso;
+    o.position.set(o.position.x * x, o.position.y * y, o.position.z * z);
+    o.scale.set(o.scale.x * x, o.scale.y * y, o.scale.z * z);
+  }
+  r.torso.add(o);
+  return o;
+}
+
+/** A chibify'd person's head scale, for code that sets it (big-head modes). */
+export const CHIBI_HEAD = 1.22 * CHIBI.head;
+
+/** How tall a chibify'd person is (feet to the top of the head), before any root scale. */
+export const CHIBI_HEIGHT = 1.3;
 
 /** A copy of a rig that shares its shapes and materials. */
 export function cloneRig(r: Rig): Rig {

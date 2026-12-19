@@ -71,23 +71,27 @@ export function drawHero(ctx: C, hero: number, x: number, y: number, face: numbe
   const step = Math.sin(pose.walk * 9) * 3;
   ctx.translate(0, -bob);
 
+  // short, round proportions: stubby legs, a body that is wider than tall and the head sitting low on it
+  // (the body and back items are drawn in their old numbers and squashed by torso())
+  const torso = (draw: () => void) => { ctx.save(); ctx.translate(0, -6); ctx.scale(1.1, 13 / 16); ctx.translate(0, 7); draw(); ctx.restore(); };
+
   // legs
   const pants = hero === 5 ? '#c9d0dc' : hero === 2 ? '#e8ebf2' : shade(h.c1, -0.45);
   for (const side of [-1, 1]) {
-    rr(ctx, side * 4.5 - 3, -9 + (side > 0 ? step : -step) * 0.5, 6, 9, 2.5);
+    rr(ctx, side * 4.5 - 3.5, -6 + (side > 0 ? step : -step) * 0.4, 7, 6, 2.5);
     fillStroke(ctx, pants, 1.3);
     // boots
-    rr(ctx, side * 4.5 - 3.5, -2.5 + (side > 0 ? step : -step) * 0.5, 7, 4, 2);
+    rr(ctx, side * 4.5 - 4, -2.5 + (side > 0 ? step : -step) * 0.4, 8, 4, 2);
     fillStroke(ctx, hero === 4 ? '#ffffff' : '#3a2a26', 1.2);
   }
 
   // things worn on the back
-  if (!back) backItems(ctx, hero, flip, t);
+  if (!back) torso(() => backItems(ctx, hero, flip, t));
 
   // arms: the weapon arm swings when attacking
   const swing = pose.atk > 0 ? Math.sin((1 - pose.atk / 0.22) * Math.PI) : 0;
   const armA = face + (pose.atk > 0 ? (swing - 0.5) * 2.2 : 0);
-  const hx = Math.cos(armA) * 11, hy = Math.sin(armA) * 7 - 15;
+  const hx = Math.cos(armA) * 12, hy = Math.sin(armA) * 6 - 12;
   const drawWeapon = () => {
     weapon(ctx, hero, hx, hy, armA, t, pose.atk);
     ctx.beginPath();
@@ -97,30 +101,32 @@ export function drawHero(ctx: C, hero: number, x: number, y: number, face: numbe
   if (back) drawWeapon();
 
   // body
-  rr(ctx, -9.5, -23, 19, 16, 6);
-  fillStroke(ctx, vgrad(ctx, -23, -7, h.c1));
-  // trim and belt
-  ctx.fillStyle = h.c2;
-  if (hero === 1) { ctx.fillRect(-9, -22, 18, 3.5); }
-  else if (hero === 2) { ctx.fillRect(-9, -15, 18, 2.4); ctx.fillStyle = '#5ab0ff'; ctx.fillRect(-3, -20, 6, 4); }
-  else if (hero === 3) { ctx.beginPath(); ctx.moveTo(-6, -22); ctx.lineTo(0, -12); ctx.lineTo(6, -22); ctx.fill(); }
-  else if (hero === 4) { ctx.fillRect(-1.5, -23, 3, 16); }
-  else if (hero === 5) { ctx.fillStyle = h.c2; ctx.globalAlpha *= 0.9; ctx.beginPath(); ctx.arc(0, -16, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha /= 0.9; }
-  else { ctx.fillRect(-9, -12.5, 18, 2.6); }
-  if (hero === 0) {
-    // pixel armor squares
-    ctx.fillStyle = 'rgba(255,255,255,.18)';
-    for (let i = 0; i < 6; i++) ctx.fillRect(-8 + (i % 3) * 6, -21 + Math.floor(i / 3) * 5, 4, 4);
-  }
+  torso(() => {
+    rr(ctx, -9.5, -23, 19, 16, 6);
+    fillStroke(ctx, vgrad(ctx, -23, -7, h.c1));
+    // trim and belt
+    ctx.fillStyle = h.c2;
+    if (hero === 1) { ctx.fillRect(-9, -22, 18, 3.5); }
+    else if (hero === 2) { ctx.fillRect(-9, -15, 18, 2.4); ctx.fillStyle = '#5ab0ff'; ctx.fillRect(-3, -20, 6, 4); }
+    else if (hero === 3) { ctx.beginPath(); ctx.moveTo(-6, -22); ctx.lineTo(0, -12); ctx.lineTo(6, -22); ctx.fill(); }
+    else if (hero === 4) { ctx.fillRect(-1.5, -23, 3, 16); }
+    else if (hero === 5) { ctx.fillStyle = h.c2; ctx.globalAlpha *= 0.9; ctx.beginPath(); ctx.arc(0, -16, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha /= 0.9; }
+    else { ctx.fillRect(-9, -12.5, 18, 2.6); }
+    if (hero === 0) {
+      // pixel armor squares
+      ctx.fillStyle = 'rgba(255,255,255,.18)';
+      for (let i = 0; i < 6; i++) ctx.fillRect(-8 + (i % 3) * 6, -21 + Math.floor(i / 3) * 5, 4, 4);
+    }
+  });
 
   // the off hand
   ctx.beginPath();
-  ctx.arc(-flip * 10, -14 + step * 0.3, 3.4, 0, Math.PI * 2);
+  ctx.arc(-flip * 11, -11 + step * 0.3, 3.4, 0, Math.PI * 2);
   fillStroke(ctx, hero === 5 ? '#dfe5ee' : h.skin, 1.2);
 
   // head
   ctx.save();
-  ctx.translate(0, -31);
+  ctx.translate(0, -27);
   drawHead(ctx, hero, back, flip, fx, t);
   ctx.restore();
 
@@ -130,7 +136,7 @@ export function drawHero(ctx: C, hero: number, x: number, y: number, face: numbe
   if (pose.flash) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = 'rgba(255,120,120,.35)';
-    ctx.beginPath(); ctx.ellipse(0, -20, 15, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -17, 15, 19, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
   }
   ctx.restore();

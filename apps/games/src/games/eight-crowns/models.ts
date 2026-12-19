@@ -3,7 +3,7 @@
 // wolves, griffins, the eight kinds of buildings, the Crown Altar, the town wall and the Throne of Thorns.
 // Cartoon style like Zombie Invasion: toon shading plus dark outlines (render.ts).
 import * as THREE from 'three';
-import { buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
+import { buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import type { Character } from '../../hub/character';
 import { HEIRS, type Role } from './world';
 
@@ -208,6 +208,7 @@ export function buildHeir(i: number, extraLook?: Partial<Character>): Rig {
     sh.rotation.y = -Math.PI / 2;
     rig.hand[0].add(sh);
   }
+  chibify(rig);
   rig.root.scale.setScalar(h.scale);
   return rig;
 }
@@ -230,20 +231,20 @@ export function buildSoldier(): Rig {
   rig.hand[1].add(sp);
   const sh = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 16).rotateZ(Math.PI / 2), mat('#2a4aa8', 0.6), 0, -0.05, 0.05);
   rig.hand[0].add(sh);
-  return rig;
+  return chibify(rig);
 }
 
 /** A villager at the feast (or walking in town). */
 export function buildVillager(seed: number): Rig {
   const pick = <T,>(a: T[]) => a[Math.floor(((seed * 9301 + 49297) % 233280) / 233280 * a.length + a.length) % a.length];
   seed = (seed * 7 + 3) % 1000;
-  return buildPerson({
+  return chibify(buildPerson({
     skin: pick(['#f6d7b8', '#f2c9a0', '#e0a878', '#c68a5a', '#9a6440', '#6b4428']), hair: pick(['short', 'long', 'ponytail', 'curly', 'none']),
     hairColor: pick(['#2a1a10', '#5a3618', '#a86b2d', '#d8d8d8', '#e8c66a']), shirt: pick(['tee', 'jacket', 'hoodie']),
     shirtColor: pick(['#a86a3a', '#6a8a4a', '#8a5a7a', '#c8b080', '#5a7aa0', '#b04a3a']), pants: pick(['pants', 'skirt', 'overalls']),
     pantsColor: pick(['#4a3a2a', '#3a3a4a', '#5a4a3a']), shoes: '#3a2a1a', hat: pick(['none', 'none', 'beanie', 'cap']), hatColor: pick(['#a04030', '#406040', '#c0a060']),
     necklace: 'none', cape: 'none', capeColor: '#000', glasses: 'none', bg: '#000',
-  });
+  }));
 }
 
 /** Old Maren, the royal steward: grey hair, a long blue dress and a shawl, with a walking stick. */
@@ -257,6 +258,7 @@ export function buildMaren(): Rig {
   st.add(mesh(new THREE.SphereGeometry(0.04, 8, 6), mat('#ecc65a', 0.3, 0.9), 0, 0.86, 0));
   st.rotation.x = Math.PI / 2;
   rig.hand[1].add(st);
+  chibify(rig);
   rig.root.scale.setScalar(0.95);
   return rig;
 }

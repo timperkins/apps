@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import { DEFAULT_CHARACTER } from '../../hub/character';
-import { bakeRig, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
+import { bakeRig, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import { CLASSES, ROBES, type BeastId } from './data';
 
 export { mat, toon };
@@ -292,7 +292,7 @@ export function buildStudent(look: Character, cls: number, robe: number): Studen
   const rig = buildPerson(look);
   addRobe(rig, ROBES[robe % ROBES.length], CLASSES[cls]?.color ?? '#4a8cff');
   const gear = buildGear(cls, rig);
-  bakeRig(rig);
+  bakeRig(chibify(rig));
   return { rig, gear, cls };
 }
 
@@ -347,7 +347,7 @@ export function buildNpc(id: string) {
   const rig = buildPerson(d.c);
   addRobe(rig, d.robe, d.trim);
   d.extra?.(rig);
-  bakeRig(rig);
+  bakeRig(chibify(rig));
   if (d.scale) rig.root.scale.setScalar(d.scale);
   return rig;
 }
