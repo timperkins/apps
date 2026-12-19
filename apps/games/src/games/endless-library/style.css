@@ -1,0 +1,140 @@
+.el { position: absolute; inset: 0; overflow: hidden; background: #120f26; color: #f3efe6; font-family: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.el [hidden] { display: none !important; }
+.el button { font: inherit; cursor: pointer; }
+.el input { font: inherit; user-select: text; -webkit-user-select: text; }
+.el-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* cards (lobby, shop, menu, invite) */
+.el-card { background: linear-gradient(#221c44, #17132e); border: 2px solid #6a5a2a; border-radius: 18px; padding: 18px; box-shadow: 0 16px 44px rgba(0,0,0,.6), inset 0 0 0 1px rgba(242,181,68,.25); display: flex; flex-direction: column; gap: 10px; width: min(94vw, 440px); color: #f3efe6; }
+.el-card h1 { margin: 0; text-align: center; font-family: Marcellus, Georgia, serif; font-weight: 400; font-size: 40px; line-height: 1.05; color: #f2b544; text-shadow: 0 3px 0 #3a2410, 0 0 22px rgba(242,181,68,.35); }
+.el-card h1 small { display: block; font-family: 'Nunito Sans', system-ui, sans-serif; font-size: 13px; color: #c9c3dc; letter-spacing: .16em; text-shadow: none; font-weight: 700; margin-top: 6px; }
+.el-card h2 { margin: 0; font-family: Marcellus, Georgia, serif; font-weight: 400; font-size: 24px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #f2b544; }
+.el-card h3 { margin: 6px 0 0; font-size: 13px; color: #c9c3dc; text-transform: uppercase; letter-spacing: .1em; }
+.el-card p { margin: 0; line-height: 1.45; }
+.el-small { font-size: 13px; color: #c9c3dc; }
+.el-go { border: 0; border-radius: 12px; background: linear-gradient(#ffd27a, #f2b544); color: #2a1a06; font-weight: 900; font-size: 18px; padding: 11px; box-shadow: 0 4px 0 #a8640a; }
+.el-go:active { transform: translateY(2px); box-shadow: 0 2px 0 #a8640a; }
+.el-go small { display: block; font-size: 12px; font-weight: 700; opacity: .75; }
+.el-ghost { border: 2px solid rgba(242,181,68,.35); border-radius: 12px; background: transparent; padding: 9px; font-weight: 700; color: #f3efe6; }
+.el-screen { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at 50% 40%, rgba(18,15,38,.35), rgba(8,6,20,.8)); overflow-y: auto; }
+.el-spin { text-align: center; font-weight: 700; color: #f2b544; }
+.el-spin::before { content: '📖 '; display: inline-block; animation: el-bob 1s ease-in-out infinite; }
+@keyframes el-bob { 50% { transform: translateY(-4px); } }
+.el-pop { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5, 4, 15, .6); z-index: 5; padding: 12px; overflow-y: auto; }
+.el-qr { width: 240px; height: 240px; align-self: center; image-rendering: pixelated; border-radius: 10px; background: #fff; padding: 6px; }
+.el-code { letter-spacing: .14em; color: #f2b544; font-weight: 900; }
+.el-name { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; color: #c9c3dc; }
+.el-name input, .el-codein { font-size: 18px; padding: 8px 12px; border-radius: 10px; border: 2px solid rgba(242,181,68,.35); background: #0e0b20; color: #fff; }
+.el-join { display: flex; gap: 8px; }
+.el-codein { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .15em; text-align: center; font-weight: 900; }
+.el-join button { border: 0; border-radius: 12px; background: #6fb6ff; color: #0a1a30; font-weight: 900; padding: 0 18px; }
+.el-online { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #c9c3dc; }
+.el-online-list { display: flex; flex-direction: column; gap: 6px; max-height: 26vh; overflow-y: auto; }
+.el-online-list button { display: flex; justify-content: space-between; gap: 8px; border: 2px solid rgba(242,181,68,.25); border-radius: 10px; background: #0e0b20; padding: 8px 12px; color: #fff; }
+.el-lmsg { color: #ff9a7a; font-weight: 700; text-align: center; }
+.el-tip { font-size: 12px; color: #9a94b0; text-align: center; }
+
+/* the Bookbinder's shop */
+.el-shopcard { width: min(96vw, 680px); max-height: 92vh; overflow-y: auto; }
+.el-cash { font-size: 20px; color: #6fb6ff; font-family: 'Nunito Sans', sans-serif; font-weight: 900; }
+.el-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.el-items button { border: 2px solid rgba(242,181,68,.25); background: #0e0b20; color: #f3efe6; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.el-items button:disabled { opacity: .5; cursor: default; }
+.el-items button.max { border-color: #f2b544; }
+.el-ic { font-size: 30px; }
+.el-items b { font-size: 15px; }
+.el-items small { font-size: 12px; color: #c9c3dc; line-height: 1.3; }
+.el-items i { font-style: normal; font-weight: 900; color: #6fb6ff; }
+.el-path { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; font-size: 11px; }
+.el-path span { padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: #9a94b0; }
+.el-path span.on { background: #f2b544; color: #2a1a06; font-weight: 800; }
+.el-path span.have { color: #f3efe6; }
+
+/* playing */
+.el-hud { position: absolute; inset: 0; pointer-events: none; }
+.el-hud button { pointer-events: auto; }
+.el-box { background: rgba(14, 11, 32, .68); border: 1px solid rgba(242,181,68,.25); border-radius: 14px; padding: 8px 14px; font-weight: 700; }
+.el-hp { position: absolute; left: 14px; top: max(12px, env(safe-area-inset-top)); width: min(280px, 40vw); }
+.el-bar { height: 13px; background: #2a2440; border-radius: 7px; overflow: hidden; margin-top: 5px; }
+.el-bar i { display: block; height: 100%; background: linear-gradient(#ff7a8a, #d0304a); transition: width .15s; }
+.el-burst { height: 8px; margin-top: 5px; background: #2a2440; border-radius: 5px; overflow: hidden; }
+.el-burst i { display: block; height: 100%; background: linear-gradient(90deg, #ff6fb4, #ffd23a, #6fb6ff); transition: width .2s; }
+.el-burst.full i { animation: el-shine .8s linear infinite; }
+@keyframes el-shine { 50% { filter: brightness(1.6); } }
+.el-hp small { display: block; font-size: 11px; color: #c9c3dc; margin-top: 3px; }
+.el-hp.low .el-bar i { animation: el-blink .6s infinite; }
+@keyframes el-blink { 50% { opacity: .45; } }
+.el-goal { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); text-align: center; font-size: 17px; max-width: min(520px, 52vw); }
+.el-goal small { display: block; font-size: 13px; font-weight: 600; color: #c9c3dc; }
+.el-goal button { border: 0; border-radius: 8px; background: #f2b544; color: #2a1a06; font-weight: 900; font-size: 12px; padding: 3px 8px; margin-top: 4px; }
+.el-boss { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 64px); transform: translateX(-50%); width: min(560px, 80vw); text-align: center; font-family: Marcellus, Georgia, serif; font-size: 20px; color: #fff; text-shadow: 0 2px 4px #000; }
+.el-boss .el-bar { height: 16px; border: 2px solid #f2b544; }
+.el-boss .el-bar i { background: linear-gradient(#b06aff, #5a2aa0); }
+.el-right { position: absolute; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.el-ink { font-size: 21px; color: #8ac4ff; }
+.el-btns { display: flex; gap: 6px; }
+.el-btns button { border: 0; background: rgba(14, 11, 32, .7); color: #fff; border-radius: 12px; height: 40px; min-width: 40px; padding: 0 10px; font-weight: 800; font-size: 16px; }
+.el-team { position: absolute; left: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 84px); font-size: 13px; line-height: 1.6; }
+.el-team .dead { opacity: .5; }
+.el-code-tag { font-size: 12px; color: #f2b544; letter-spacing: .1em; }
+.el-cross { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px; border: 2px solid rgba(255,240,200,.9); border-radius: 50%; box-shadow: 0 0 3px #000; }
+.el-arrow { position: absolute; left: 50%; top: 30%; width: 44px; height: 44px; margin-left: -22px; font-size: 30px; color: #ffd23a; text-shadow: 0 0 6px #000, 0 2px 0 #6a4010; text-align: center; line-height: 44px; transition: opacity .3s; }
+.el-arrow small { position: absolute; top: 42px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #fff; white-space: nowrap; text-shadow: 0 1px 3px #000; font-weight: 800; }
+.el-slots { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 7px; }
+.el-slot { position: relative; width: 74px; height: 70px; background: rgba(14, 11, 32, .7); border: 2px solid rgba(242,181,68,.3); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; color: #fff; padding: 0; }
+.el-slot small { font-size: 10px; font-weight: 700; margin-top: 1px; line-height: 1.1; }
+.el-slot b { position: absolute; left: 6px; top: 3px; font-size: 10px; opacity: .65; }
+.el-slot.on { border-color: #ffd23a; background: rgba(90, 64, 16, .75); }
+.el-slot.off { opacity: .45; }
+.el-prompt { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: rgba(14, 11, 32, .8); border: 2px solid #f2b544; border-radius: 999px; padding: 6px 16px; font-weight: 800; font-size: 15px; white-space: nowrap; }
+.el-toasts { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; width: min(520px, 76vw); }
+.el-toast { background: rgba(14, 11, 32, .82); color: #fff; padding: 6px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; text-align: center; animation: el-in .25s ease-out; transition: opacity .5s; }
+.el-toast.out { opacity: 0; }
+@keyframes el-in { from { transform: translateY(-8px); opacity: 0; } }
+.el-banner { position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%); font-family: Marcellus, Georgia, serif; font-size: clamp(28px, 5.4vw, 56px); color: #fff4d8; text-align: center; width: 92vw; text-shadow: 0 3px 0 #3a2410, 0 0 26px rgba(0,0,0,.7); }
+.el-banner small { display: block; font-family: 'Nunito Sans', system-ui, sans-serif; font-size: 18px; font-weight: 700; margin-top: 6px; color: #ffe6a0; }
+.el-banner.pop { animation: el-pop .55s cubic-bezier(.2,1.6,.4,1); }
+@keyframes el-pop { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }
+.el-ko { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); background: rgba(246, 241, 226, .92); color: #2a2440; padding: 12px 20px; border-radius: 14px; font-size: 20px; font-weight: 900; text-align: center; }
+.el-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(30, 20, 60, .7); opacity: 0; transition: opacity .35s; }
+.el-hurt.on { opacity: 1; transition: none; }
+.el-hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+
+/* story */
+.el-talk { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(760px, 94vw); background: linear-gradient(#f9f3e2, #efe4c6); color: #2a1f14; border: 3px solid #a8743a; border-radius: 16px; padding: 16px 20px 14px 96px; box-shadow: 0 12px 40px rgba(0,0,0,.6); pointer-events: auto; z-index: 4; min-height: 110px; }
+.el-talk .who { font-family: Marcellus, Georgia, serif; font-size: 22px; color: #7a3a10; }
+.el-talk .say { font-size: 17px; line-height: 1.45; margin-top: 4px; }
+.el-talk .face { position: absolute; left: 16px; top: 16px; width: 66px; height: 66px; border-radius: 50%; background: #3a4a7a; display: grid; place-items: center; font-size: 40px; border: 3px solid #f2b544; }
+.el-talk .more { position: absolute; right: 16px; bottom: 8px; font-size: 12px; color: #7a5a3a; font-weight: 800; }
+.el-talk .skip { position: absolute; right: 10px; top: 8px; border: 0; background: transparent; color: #7a5a3a; font-weight: 800; font-size: 12px; }
+
+/* Story Night */
+.el-vote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: auto; }
+.el-vote h2 { margin: 0; font-family: Marcellus, Georgia, serif; font-weight: 400; color: #ffd23a; font-size: 32px; text-shadow: 0 3px 0 #3a2410; text-align: center; }
+.el-vote h2 small { display: block; font-family: 'Nunito Sans', sans-serif; font-size: 14px; color: #fff; }
+.el-vote .opts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.el-vote button { width: 170px; border: 3px solid #f2b544; border-radius: 16px; background: rgba(14, 11, 32, .85); color: #fff; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.el-vote button.mine { background: #6a4010; }
+.el-vote button span { font-size: 36px; }
+.el-vote button b { font-size: 16px; }
+.el-vote button small { font-size: 12px; color: #e8e0f8; }
+.el-vote button em { font-style: normal; font-weight: 900; color: #ffd23a; }
+.el-scores { position: absolute; right: 12px; top: 130px; font-size: 14px; line-height: 1.6; min-width: 150px; }
+.el-scores b { color: #ffd23a; }
+
+.el-touch { display: none; }
+.el.touch .el-touch { display: block; }
+.el-stick { position: absolute; width: 100px; height: 100px; border-radius: 50%; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.4); opacity: 0; }
+.el-stick.on { opacity: 1; }
+.el-stick i { position: absolute; left: 30px; top: 30px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.7); }
+.el-t { position: absolute; border: 0; border-radius: 50%; background: rgba(14, 11, 32, .72); color: #fff; font-size: 24px; pointer-events: auto; width: 56px; height: 56px; }
+.el-tatk { width: 80px; height: 80px; right: 16px; bottom: 110px; font-size: 30px; }
+.el-tswap { right: 108px; bottom: 118px; }
+.el-tjump { right: 28px; bottom: 200px; }
+.el-tburst { right: 100px; bottom: 190px; }
+.el-tuse { right: 172px; bottom: 150px; }
+.el-tride { right: 176px; bottom: 80px; }
+.el.touch .el-slot { width: 56px; height: 54px; font-size: 20px; }
+.el.touch .el-slot small { display: none; }
+.el.touch .el-team { display: none; }
+.el.touch .el-goal { max-width: 46vw; font-size: 14px; }

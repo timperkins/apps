@@ -4,6 +4,29 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'endless-library',
+    title: 'The Endless Library',
+    tagline: 'Every book is a world you jump into! Up to 8 Inkwardens free story folk trapped in paper cocoons in a wild-west gulch with a crashed starship, a snowy castle kingdom and a jungle of waterfalls, beat giant bosses, grow flowers in Hearthpage, defend the Library in the Siege, and vote on wild twists at Story Night. And find out what the Blank really is.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="el-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1e5a"/><stop offset=".6" stop-color="#8a5aa0"/><stop offset="1" stop-color="#f0c890"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#el-sky)"/>
+      <g fill="#3a2412"><rect x="0" y="10" width="16" height="70"/><rect x="104" y="10" width="16" height="70"/></g>
+      <g><rect x="2" y="14" width="3" height="9" fill="#8a2a2a"/><rect x="6" y="15" width="3" height="8" fill="#2a4a8a"/><rect x="10" y="13" width="3" height="10" fill="#2a6a3a"/><rect x="2" y="30" width="3" height="9" fill="#a8743a"/><rect x="6" y="29" width="4" height="10" fill="#6a3a8a"/><rect x="11" y="31" width="3" height="8" fill="#8a2a2a"/><rect x="106" y="14" width="3" height="9" fill="#2a6a3a"/><rect x="110" y="13" width="4" height="10" fill="#a83a5a"/><rect x="115" y="15" width="3" height="8" fill="#2a4a8a"/><rect x="106" y="30" width="4" height="9" fill="#8a2a2a"/><rect x="111" y="31" width="3" height="8" fill="#a8743a"/></g>
+      <path d="M0 64h120v16H0z" fill="#6a4a30"/>
+      <ellipse cx="60" cy="68" rx="30" ry="5" fill="none" stroke="#f2b544" stroke-width="1.2"/>
+      <g transform="translate(60 40)"><path d="M-2 0 L-30 -4 L-30 18 L-2 22Z" fill="#f6f1e2" stroke="#a8743a" stroke-width="1.2"/><path d="M2 0 L30 -4 L30 18 L2 22Z" fill="#f6f1e2" stroke="#a8743a" stroke-width="1.2"/>
+        <path d="M-28 6 L-20 -1 L-14 8 L-8 2 L-4 10 L-4 19 L-28 15Z" fill="#c86a3a"/><circle cx="-22" cy="3" r="2" fill="#ffd23a"/>
+        <path d="M4 8 L12 0 L18 6 L24 -1 L28 6 L28 16 L4 19Z" fill="#e8f0fa"/><rect x="14" y="4" width="3" height="8" fill="#8ac0f0"/><path d="M13 4 L15.5 0 L18 4Z" fill="#4a6ab8"/>
+        <path d="M-2 0 L2 0 L2 22 L-2 22Z" fill="#a8743a"/></g>
+      <g transform="translate(60 52)" fill="#ffe6a0" opacity=".55"><path d="M-30 0 L30 0 L22 -30 L-22 -30Z"/></g>
+      <g transform="translate(28 60)"><path d="M-6 6 Q0 -10 6 6Z" fill="#3a4a7a"/><circle cy="-6" r="5" fill="#a88a64"/><circle cx="-2" cy="-6.5" r="1.8" fill="#fff"/><circle cx="2" cy="-6.5" r="1.8" fill="#fff"/><circle cx="-2" cy="-6.5" r=".9" fill="#c8841a"/><circle cx="2" cy="-6.5" r=".9" fill="#c8841a"/><path d="M-1 -4 L0 -2 L1 -4Z" fill="#e8a03a"/></g>
+      <g transform="translate(92 60)"><path d="M-6 6 Q-6 -6 0 -8 Q6 -6 6 6Z" fill="#14141e"/><circle cx="-2" cy="-1" r="1.6" fill="#fff"/><circle cx="2" cy="-1" r="1.6" fill="#fff"/></g>
+      <g fill="#f6f1e2"><rect x="40" y="10" width="6" height="8" transform="rotate(-20 43 14)"/><rect x="76" y="6" width="6" height="8" transform="rotate(25 79 10)"/><rect x="88" y="22" width="5" height="7" transform="rotate(-10 90 25)"/></g>
+      <text x="60" y="14" font-size="11" font-weight="900" text-anchor="middle" fill="#f2b544" stroke="#2a1410" stroke-width="2.6" paint-order="stroke" font-family="Georgia, serif">THE ENDLESS LIBRARY</text>
+    </svg>`,
+    load: () => import('./endless-library/index'),
+  },
+  {
     id: 'plaque-invader',
     title: 'Plaque Invader',
     tagline: 'One player is the toothbrush, everyone else is plaque trying to give the tooth 4 cavities. Click the glowing weak spots to scrub plaque off (it\'s back in 10 seconds) and brush the tooth for a 10 second shield. Play with friends or against bots.',
