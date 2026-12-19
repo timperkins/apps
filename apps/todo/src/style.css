@@ -1245,3 +1245,11 @@ body {
   border: 0;
   border-top: 1px solid rgb(0 0 0 / 0.1);
 }
+
+/* While a long press might be picking something up: no text selection, magnifier or callout. */
+body.no-select,
+body.no-select * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}

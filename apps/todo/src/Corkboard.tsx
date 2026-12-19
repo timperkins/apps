@@ -129,6 +129,30 @@ function Avatar({ email, photo, className = '' }: { email?: string; photo?: stri
   );
 }
 
+/**
+ * Turns text selection off from the moment a long press might start until the finger lifts, so
+ * holding a tab, card header or item margin never starts selecting text (or shows the magnifier)
+ * on iPhone. Lifting the finger, or the page starting to scroll, turns it back on.
+ */
+function noSelectUntilRelease() {
+  const block = (e: Event) => e.preventDefault();
+  document.body.classList.add('no-select');
+  document.addEventListener('selectstart', block);
+  const done = () => {
+    document.body.classList.remove('no-select');
+    document.removeEventListener('selectstart', block);
+    window.removeEventListener('pointerup', done, true);
+    window.removeEventListener('pointercancel', done, true);
+  };
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
+}
+
+/** Clears any text selection, once something has been picked up. */
+function clearSelection() {
+  window.getSelection()?.removeAllRanges();
+}
+
 /** A card or tab picked up by a long press and being dragged along its row or column. */
 interface ListDrag {
   from: number;
@@ -169,6 +193,7 @@ function useListDrag(axis: 'x' | 'y', onRelease: (moved: boolean, from: number, 
       /* the pointer is gone */
     }
     navigator.vibrate?.(10);
+    clearSelection();
     setDrag({ from, to: from, d: 0, start, moved: false, spans, gap });
   };
 
@@ -636,9 +661,11 @@ function Card({
     if (!e.isPrimary || document.activeElement?.closest('.title-row') === e.currentTarget) return;
     const el = e.currentTarget;
     const { pointerId, pageY } = e;
+    noSelectUntilRelease();
     clearTimeout(hold.current);
     hold.current = window.setTimeout(() => {
       heldAt.current = Date.now();
+      clearSelection();
       onHold(pageY, { el, pointerId });
     }, LONG_PRESS_MS);
   };
@@ -670,8 +697,10 @@ function Card({
     const startY = e.pageY;
     const state = { timer: 0, fired: false };
     press.current = state;
+    noSelectUntilRelease();
     state.timer = window.setTimeout(() => {
       state.fired = true;
+      clearSelection();
       const rows = [...listRef.current!.querySelectorAll<HTMLElement>(':scope > li.row[data-id]')].map((li) => {
         const r = li.getBoundingClientRect();
         return { top: r.top + window.scrollY, h: r.height };
@@ -952,8 +981,10 @@ function Tabs({
     if (!e.isPrimary) return;
     const el = e.currentTarget;
     const { pointerId, pageX } = e;
+    noSelectUntilRelease();
     clearTimeout(press.current);
     press.current = window.setTimeout(() => {
+      clearSelection();
       const tabs = [...navRef.current!.querySelectorAll<HTMLElement>(':scope > [data-key]')];
       begin(tabs, i, pageX, { el, pointerId });
     }, LONG_PRESS_MS);
