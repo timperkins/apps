@@ -4,6 +4,24 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'lifetime',
+    title: 'Lifetime',
+    tagline: 'Watch over one guy\'s whole life like a friendly ghost, from age 20 to old age. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#1f6f78"/>
+      <rect x="10" y="10" width="100" height="62" rx="4" fill="#d9b382" stroke="#3c2b24" stroke-width="3"/>
+      <rect x="84" y="12" width="24" height="26" fill="#e6eef2"/>
+      <rect x="16" y="15" width="12" height="24" rx="2" fill="#8b5a3c"/><rect x="18" y="17" width="8" height="5" rx="2" fill="#fff"/><rect x="18" y="26" width="8" height="11" rx="2" fill="#6c8ebf"/>
+      <rect x="40" y="13" width="10" height="11" rx="2" fill="#eef2f5" stroke="#9aa6b0"/>
+      <ellipse cx="98" cy="26" rx="5" ry="6" fill="#fff" stroke="#a9b4be"/>
+      <rect x="44" y="34" width="20" height="8" rx="2" fill="#b07a4a"/>
+      <g transform="translate(70 62)"><ellipse rx="6" ry="2" fill="rgba(0,0,0,.2)"/><rect x="-5" y="-16" width="10" height="11" rx="3" fill="#2f80ed"/><rect x="-4" y="-6" width="3" height="6" fill="#2f3b52"/><rect x="1" y="-6" width="3" height="6" fill="#2f3b52"/><circle cy="-21" r="5.5" fill="#f1c27d"/><path d="M-5.6-22a5.6 5.6 0 0 1 11.2 0z" fill="#4a2f1b"/><circle cx="-2" cy="-21" r=".9" fill="#222"/><circle cx="2" cy="-21" r=".9" fill="#222"/></g>
+      <g transform="translate(92 54)" opacity=".85"><path d="M-7 8v-12a7 7 0 0 1 14 0v12l-3.5-3-3.5 3-3.5-3z" fill="#fff"/><circle cx="-2.5" cy="-3" r="1.3" fill="#1f6f78"/><circle cx="2.5" cy="-3" r="1.3" fill="#1f6f78"/></g>
+      <text x="60" y="78" font-size="10" font-weight="900" text-anchor="middle" fill="#fff" stroke="#123c42" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">LIFETIME</text>
+    </svg>`,
+    load: () => import('./lifetime/index'),
+  },
+  {
     id: 'greatest-hits',
     title: 'Greatest Hits',
     tagline: 'The best bits of your most-played games in one! Drive a tank and pick super upgrades like Tanks, hold your Power Core against Zombie Invasion waves, grab Battle weapons from chests, click the Gold Mine like Cookies! Cookies!, buy War soldiers and towers, fight Smashtropolis giant monsters, and turn into one yourself.',
