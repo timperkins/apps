@@ -4,6 +4,25 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'greatest-hits',
+    title: 'Greatest Hits',
+    tagline: 'The best bits of your most-played games in one! Drive a tank and pick super upgrades like Tanks, hold your Power Core against Zombie Invasion waves, grab Battle weapons from chests, click the Gold Mine like Cookies! Cookies!, buy War soldiers and towers, fight Smashtropolis giant monsters, and turn into one yourself.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="gh-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2060"/><stop offset=".6" stop-color="#6a3a8a"/><stop offset="1" stop-color="#ff8a50"/></linearGradient>
+      <radialGradient id="gh-core"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#40c4ff"/><stop offset="1" stop-color="#40c4ff" stop-opacity="0"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#gh-sky)"/>
+      <g fill="#3a2a5a"><rect x="0" y="40" width="14" height="40"/><rect x="16" y="34" width="12" height="46"/><rect x="92" y="30" width="14" height="50"/><rect x="108" y="42" width="12" height="38"/></g>
+      <g fill="#ffd26a" opacity=".8"><rect x="3" y="45" width="3" height="3"/><rect x="8" y="51" width="3" height="3"/><rect x="19" y="40" width="3" height="3"/><rect x="95" y="36" width="3" height="3"/><rect x="100" y="44" width="3" height="3"/><rect x="111" y="48" width="3" height="3"/></g>
+      <g transform="translate(78 30)"><path d="M-14 26 Q-20 0 -8 -10 Q0 -16 8 -10 Q14 -4 12 10 L16 26Z" fill="#43a047"/><path d="M-8 -10 L-12 -18 L-4 -13 L-2 -22 L3 -13 L8 -18 L8 -10Z" fill="#c5e1a5"/><circle cx="-3" cy="-4" r="2.5" fill="#fff"/><circle cx="5" cy="-4" r="2.5" fill="#fff"/><circle cx="-3" cy="-4" r="1.2" fill="#d50000"/><circle cx="5" cy="-4" r="1.2" fill="#d50000"/><path d="M-4 3 L0 6 L4 3" stroke="#1b5e20" stroke-width="1.5" fill="none"/></g>
+      <rect y="62" width="120" height="18" fill="#6d7680"/><path d="M0 71h120" stroke="#ffe082" stroke-width="1.5" stroke-dasharray="7 6"/>
+      <circle cx="60" cy="66" r="16" fill="url(#gh-core)"/>
+      <g transform="translate(34 64)"><rect x="-13" y="-9" width="26" height="5" fill="#263238"/><rect x="-13" y="4" width="26" height="5" fill="#263238"/><rect x="-12" y="-6" width="24" height="12" rx="3" fill="#3c7be0" stroke="#1a2a4a"/><rect x="0" y="-2" width="16" height="4" fill="#37474f" transform="rotate(-25)"/><circle r="5" fill="#2f5fb0"/></g>
+      <g transform="translate(96 66)"><circle r="6" fill="#7cb342"/><circle cx="3" cy="-2" r="1.3" fill="#fff"/><circle cx="3" cy="2" r="1.3" fill="#fff"/></g>
+      <g transform="translate(14 68)"><circle r="5" fill="#ba68c8"/></g>
+      <g fill="#ffd54f"><circle cx="50" cy="50" r="2.4"/><circle cx="70" cy="46" r="2"/><circle cx="58" cy="42" r="1.6"/></g>
+      <text x="60" y="15" font-size="13" font-weight="900" text-anchor="middle" fill="#ffd54f" stroke="#2a1040" stroke-width="2.6" paint-order="stroke" font-family="system-ui, sans-serif" letter-spacing="1">GREATEST <tspan fill="#ff7043">HITS</tspan></text>
+    </svg>`,
+    load: () => import('./greatest-hits/index'),
     id: 'stack-siege',
     title: 'Stack & Siege',
     tagline: 'Build your castle block by block out of wood, stone and iron, put your king inside, then fire cannons, catapults and fire mortars at 12 rival kingdoms. Walls crumble and towers topple for real. Every battle pays gold for bigger land and a bigger castle.',
