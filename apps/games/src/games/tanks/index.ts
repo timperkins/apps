@@ -432,7 +432,7 @@ const game: GameModule = {
           break;
         case 'super': banner('Super upgrade! Pick one 👇', 2); tone(990, 0.3); break;
         case 'dia': {
-          const n = f.n ?? 0;
+          const n = (f.n ?? 0) * (activePerks().includes('drill') ? 2 : 1);
           save = loadSave(); save.diamonds += n; writeSave();
           toast(`+${n} 💎 for ${f.text?.startsWith('a ') ? 'breaking' : 'destroying'} ${f.text}!`);
           particles.push({ x: me.x, y: me.y - 50, vx: 0, vy: -30, life: 1.6, max: 1.6, color: '#7fe3ff', size: 18, text: `+${n} 💎` });
