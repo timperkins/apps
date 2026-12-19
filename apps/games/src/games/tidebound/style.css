@@ -163,3 +163,13 @@
   .tb-crew { display: none; }
   .tb-banner { font-size: 30px; }
 }
+.tb-maps { margin-left: 10px; }
+.tb-paints { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.tb-paints b { width: 46px; font-size: 13px; opacity: .8; }
+.tb-paint { position: relative; width: 44px; height: 44px; border-radius: 12px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); font-size: 20px; cursor: pointer; overflow: hidden; }
+.tb-paint .tb-sw { position: absolute; inset: 0; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); opacity: .55; }
+.tb-paint.on { border-color: #ffd36a; box-shadow: 0 0 0 2px #ffd36a; }
+.tb-paint:disabled { opacity: .45; cursor: default; }
+.tb-keeps { display: flex; flex-wrap: wrap; gap: 6px; }
+.tb-keep { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: rgba(255,211,106,.18); }
+.tb-keep.locked { background: rgba(0,0,0,.25); opacity: .5; }

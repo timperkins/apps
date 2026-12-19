@@ -1,4 +1,4 @@
-// Tidebound's numbers and words: the story, the quest, fish, upgrades and the people you meet.
+// Tidebound's numbers and words: the story, treasure, the legends, fish, upgrades and the people you meet.
 
 export const MAX_PLAYERS = 8;
 
@@ -11,7 +11,7 @@ export const STORIES: Record<string, Panel[]> = {
     { img: IMG(1), text: 'Then came the Night of the Great Storm. The fishing boats were lost in the dark, so Marisol climbed the tower and kept the light burning, all night long, all by herself.' },
     { img: IMG(4), text: 'Every boat came home. But the sea rose up and swallowed the lighthouse, and Marisol with it. Now something glows in the deep. Sailors call it the Drowned Lantern. It pulls whole islands under the waves.' },
     { img: IMG(1), text: 'Old Captain Bram is Marisol’s father. He has never stopped sailing toward that light. He has one ship left, the Second Chance, and he needs a crew. He needs you.' },
-    { img: IMG(4), text: 'Find the Tide Pearls. Raise the lighthouse. Bring her home.' },
+    { img: IMG(4), text: 'The sea is wide, and full of buried treasure. Dig it up, paint your ship, and maybe, one day, bring her home.' },
   ],
   temple: [
     { img: IMG(2), text: 'The Pearl of Courage glows in your hands, warm as a candle. The whole temple hums.' },
@@ -51,25 +51,58 @@ export const NO_FLAGS: Flags = { talked: false, sailed: false, courage: false, j
 
 export const GHOSTS_FOR_SORROW = 3;
 
-/** The quest line shown at the top: what to do next, and where the ✦ marker points. */
-export function questFor(f: Flags, near: { coral: boolean; market: boolean; underwater: boolean; tablets: number }): { text: string; target: string } {
+/**
+ * The line at the top: what to do next, and where the ✦ marker points. Tidebound has no locked path: after Bram,
+ * your treasure maps come first, and the legends (temple, race, ghosts, the Drowned Lantern) can be done in any order.
+ */
+export function questFor(f: Flags, near: { coral: boolean; market: boolean; underwater: boolean; tablets: number; maps: number }): { text: string; target: string } {
   if (!f.talked) return { text: 'Talk to Captain Bram (by the ship’s wheel)', target: 'bram' };
+  if (near.maps > 0) return { text: `Dig up your treasure! Follow the ✦ to the ❌ and hold E (${near.maps} ${near.maps === 1 ? 'map' : 'maps'})`, target: 'map' };
   if (!f.sailed) return { text: 'Take the wheel and sail out of the harbor, past the buoys', target: 'buoys' };
-  if (!f.courage) {
-    if (!near.coral) return { text: 'Sail east to Coral Reach', target: 'coral' };
-    if (!f.door) return near.underwater
-      ? { text: `Find the 3 stone tablets (${near.tablets}/3), then turn the rings of the Ring Door to match`, target: near.tablets < 3 ? 'tablet' : 'door' }
-      : { text: 'Jump in and dive to the Sunken Temple in the lagoon', target: 'temple' };
-    return { text: 'Take the Pearl of Courage from the temple', target: 'pedestal' };
+  if (near.underwater && !f.courage && near.coral) {
+    if (!f.door) return { text: `Legend: find the 3 stone tablets (${near.tablets}/3), then turn the Ring Door to match`, target: near.tablets < 3 ? 'tablet' : 'door' };
+    return { text: 'Legend: take the Pearl of Courage from the temple', target: 'pedestal' };
   }
-  if (!f.joy) {
-    if (!near.market) return { text: 'Sail north to the Raft Market', target: 'market' };
-    return { text: 'Talk to Mayor Pip and finish the Barrel Race in the top 3', target: 'pip' };
-  }
-  if (!f.sorrow) return { text: `Sail west to the Grey Shallows and sink ghost ships (${f.ghosts}/${GHOSTS_FOR_SORROW})`, target: 'grey' };
-  if (!f.boss) return { text: 'Sail south into the storm and face the Drowned Lantern. Aim for the glowing light!', target: 'lantern' };
-  return { text: 'Chapter 1 complete! Sail free: fish, race, and hunt ghost ships', target: '' };
+  if (near.market && !f.joy) return { text: 'Win a Barrel Race in the top 3 for the Pearl of Joy (talk to Mayor Pip)', target: 'pip' };
+  if (!f.courage) return { text: 'Get treasure maps from Wren, chests and ghost ships. Legend: the Sunken Temple at Coral Reach', target: near.coral ? 'temple' : 'coral' };
+  if (!f.joy) return { text: 'Get treasure maps from Coralie, chests and ghost ships. Legend: the Barrel Race at the Raft Market', target: 'market' };
+  if (!f.sorrow) return { text: `Get treasure maps by sinking ghost ships. Legend: the Grey Shallows (${f.ghosts}/${GHOSTS_FOR_SORROW} sunk)`, target: 'grey' };
+  if (!f.boss) return { text: 'Legend: face the Drowned Lantern in the southern storm. Aim for the glowing light!', target: 'lantern' };
+  return { text: 'Sail free! Dig treasure, paint your ship, race, and hunt ghost ships', target: '' };
 }
+
+// ---------- buried treasure ----------
+export const MAP_PRICE = 40;
+export const MAX_MAPS = 3;
+export type TreasureKind = 'sail' | 'flag' | 'keep';
+export interface Treasure { id: string; kind: TreasureKind; name: string; e: string; a: string; b: string }
+/** What you can dig up. Sails and flags paint the Second Chance; keepsakes go in the Treasure Log. */
+export const TREASURES: Treasure[] = [
+  { id: 'sail-classic', kind: 'sail', name: 'Bram’s compass sails', e: '⛵', a: '#efe2c4', b: '#ffbe46' },
+  { id: 'sail-sunset', kind: 'sail', name: 'Sunset stripes', e: '🌅', a: '#ffb070', b: '#e0443c' },
+  { id: 'sail-midnight', kind: 'sail', name: 'Midnight stars', e: '🌌', a: '#24306a', b: '#ffe58a' },
+  { id: 'sail-seafoam', kind: 'sail', name: 'Seafoam waves', e: '🌊', a: '#bff4e4', b: '#2aa8b8' },
+  { id: 'sail-royal', kind: 'sail', name: 'Royal purple', e: '👑', a: '#7a3ab8', b: '#ffd23f' },
+  { id: 'sail-candy', kind: 'sail', name: 'Candy stripes', e: '🍬', a: '#ffffff', b: '#ff5fa2' },
+  { id: 'sail-ember', kind: 'sail', name: 'Dragon ember', e: '🔥', a: '#3a1a14', b: '#ff7a2a' },
+  { id: 'flag-tide', kind: 'flag', name: 'Haven blue', e: '🏳️', a: '#2a6f8a', b: '#ffffff' },
+  { id: 'flag-skull', kind: 'flag', name: 'Jolly skull', e: '☠️', a: '#151515', b: '#ffffff' },
+  { id: 'flag-turtle', kind: 'flag', name: 'Shellby’s turtle', e: '🐢', a: '#3cb85a', b: '#f4e8a0' },
+  { id: 'flag-star', kind: 'flag', name: 'Golden star', e: '⭐', a: '#1c3a7a', b: '#ffd23f' },
+  { id: 'flag-octopus', kind: 'flag', name: 'Red octopus', e: '🐙', a: '#f4e8d0', b: '#e0443c' },
+  { id: 'flag-rainbow', kind: 'flag', name: 'Rainbow', e: '🌈', a: '#e0443c', b: '#3c7be0' },
+  { id: 'flag-heart', kind: 'flag', name: 'Big heart', e: '💖', a: '#ffd6e8', b: '#ff3a7a' },
+  { id: 'keep-spyglass', kind: 'keep', name: 'Golden spyglass', e: '🔭', a: '', b: '' },
+  { id: 'keep-bottle', kind: 'keep', name: 'Ship in a bottle', e: '🍾', a: '', b: '' },
+  { id: 'keep-crown', kind: 'keep', name: 'Pirate king’s crown', e: '👑', a: '', b: '' },
+  { id: 'keep-comb', kind: 'keep', name: 'Mermaid’s comb', e: '🪮', a: '', b: '' },
+  { id: 'keep-glass', kind: 'keep', name: 'Glowing sea glass', e: '💎', a: '', b: '' },
+  { id: 'keep-compass', kind: 'keep', name: 'Compass that points home', e: '🧭', a: '', b: '' },
+  { id: 'keep-duck', kind: 'keep', name: 'Rubber duck captain', e: '🦆', a: '', b: '' },
+  { id: 'keep-shell', kind: 'keep', name: 'Singing conch', e: '🐚', a: '', b: '' },
+];
+/** You start with these. */
+export const STARTER_TREASURES = ['sail-classic', 'flag-tide'];
 
 // ---------- the Ring Door ----------
 export const SYMBOLS = ['🌊', '🐢', '🐚', '🐙', '⭐', '🌙'];
@@ -99,21 +132,23 @@ export function pickFish(area: Fish['where'], r: number): Fish {
 }
 
 // ---------- upgrades (the crew shares one purse) ----------
-export type UpId = 'hull' | 'sails' | 'cannons' | 'blade' | 'air';
+export type UpId = 'hull' | 'sails' | 'cannons' | 'blade' | 'shovel';
 export const UPGRADES: { id: UpId; name: string; e: string; about: string; costs: number[] }[] = [
   { id: 'hull', name: 'Stronger hull', e: '🛡️', about: '+100 ship health', costs: [120, 260, 480, 800] },
   { id: 'sails', name: 'Faster sails', e: '⛵', about: 'The ship sails faster', costs: [100, 220, 420, 700] },
   { id: 'cannons', name: 'Heavy cannons', e: '💥', about: 'Cannonballs hit harder', costs: [150, 300, 520, 850] },
   { id: 'blade', name: 'Sharper cutlass', e: '🗡️', about: 'Your cutlass hits harder', costs: [80, 180, 340, 600] },
-  { id: 'air', name: 'Bigger air bubble', e: '🫧', about: 'Stay underwater longer', costs: [60, 140, 280, 500] },
+  { id: 'shovel', name: 'Golden shovel', e: '⛏️', about: 'Dig faster and find more coins', costs: [60, 140, 280, 500] },
 ];
 export type Ups = Record<UpId, number>;
-export const NO_UPS: Ups = { hull: 0, sails: 0, cannons: 0, blade: 0, air: 0 };
+export const NO_UPS: Ups = { hull: 0, sails: 0, cannons: 0, blade: 0, shovel: 0 };
 export const hullMax = (u: Ups) => 300 + 100 * u.hull;
 export const shipSpeed = (u: Ups) => 13 + 2.2 * u.sails;
 export const cannonDmg = (u: Ups) => 40 + 15 * u.cannons;
 export const bladeDmg = (u: Ups) => 25 + 12 * u.blade;
-export const airMax = (u: Ups) => 35 + 15 * u.air;
+/** How much one push of the shovel digs (1 is a whole hole), and the coins in a buried chest. */
+export const digPower = (u: Ups) => 0.16 + 0.05 * u.shovel;
+export const digCoins = (u: Ups) => 40 + 15 * u.shovel;
 export const PLAYER_HP = 100;
 
 // ---------- people ----------
@@ -132,23 +167,24 @@ export const TALK: Record<string, Line[]> = {
   bramIntro: [
     { who: 'bram', text: 'So you’re my new crew. Good. The Second Chance is an old girl, but she’s never let me down.' },
     { who: 'bram', text: 'Eight of us can run her proper: one at the wheel, four on the cannons, one up the crow’s nest, and the rest fixing leaks and catching supper.' },
-    { who: 'bram', text: 'There are Tide Pearls hidden out there. Old songs say they can raise the Great Lighthouse. My Marisol’s lighthouse.' },
-    { who: 'bram', text: 'The first is in the Sunken Temple at Coral Reach, east of here. Take the wheel (walk up to it and press E) and sail us out past the buoys.' },
+    { who: 'bram', text: 'This sea is full of buried treasure. Here, take my old map. See the ❌? Row ashore, stand on it and dig!' },
+    { who: 'bram', text: 'Wren and Coralie sell more maps, chests hide them, and ghost ships drop them when they sink. Dig up new sails and flags and we’ll make her the prettiest ship afloat.' },
+    { who: 'bram', text: 'And if you’re brave: the old songs say the Tide Pearls can raise my Marisol’s lighthouse. Go after them whenever you like. Take the wheel with E when you want to sail.' },
   ],
   bramAgain: [
     { who: 'bram', text: 'Follow the ✦ on your compass, sailor. And if you get lost, look for the lighthouse.' },
   ],
   bramNoPearls: [
-    { who: 'bram', text: 'Turn back! We can’t face her without all three pearls. The storm will tear us apart.' },
+    { who: 'bram', text: 'She’s strong without the Tide Pearls, crew. Each pearl we find makes her light weaker. But we can try!' },
   ],
   bramStorm: [
     { who: 'bram', text: 'There she is. The Drowned Lantern. Aim for the light in her mouth, crew… and Marisol, if you can hear me: we’re coming.' },
   ],
-  bramCoral: [{ who: 'bram', text: 'Coral Reach! The temple is down in the lagoon. Jump off at the gangway and dive. Mind your air!' }],
+  bramCoral: [{ who: 'bram', text: 'Coral Reach! The temple is down in the lagoon. Jump off at the gangway and dive. Your bubble helmet never runs out!' }],
   bramGrey: [{ who: 'bram', text: 'The Grey Shallows… ghost ships hunt in this fog. Man the cannons!' }],
   bramPearl: [{ who: 'bram', text: 'Another pearl! I can almost see her light again.' }],
   wren: [
-    { who: 'wren', text: 'Ahoy! Bring me fish and coins and I’ll make that old tub fly. Bram never lets me paint her, though.' },
+    { who: 'wren', text: 'Ahoy! Bring me fish and coins and I’ll make that old tub fly. Dig up new sails and flags and I’ll paint her for free!' },
   ],
   coralie: [
     { who: 'coralie', text: 'Fresh fish? I buy it all! And if you need your ship fixed up, my cousin Wren taught me everything.' },
@@ -162,7 +198,7 @@ export const TALK: Record<string, Line[]> = {
   shellby: [
     { who: 'shellby', text: 'Slooow down, little swimmer. I am Shellby. I have guarded this temple for three hundred years.' },
     { who: 'shellby', text: 'The Ring Door opens for those who read the old stones. Three tablets, three rings. One tablet hides in the grotto, past the eels.' },
-    { who: 'shellby', text: 'Breathe at the bubble vents when your air runs low. And be brave. The girl in the light was brave.' },
+    { who: 'shellby', text: 'Take your time, little one. Your bubble never runs out down here. And be brave. The girl in the light was brave.' },
   ],
   ghost: [
     { who: 'ghost', text: 'You… you sank us. Thank you. We were lost in the Great Storm, and we have sailed in this fog ever since.' },

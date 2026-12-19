@@ -1,10 +1,11 @@
-// Plays through Tidebound's first chapter headless and checks each part works: talking to Bram, sailing out of
+// Plays through Tidebound headless and checks each part works: talking to Bram, digging up treasure and painting the ship, sailing out of
 // the harbor and across to Coral Reach, the Ring Door and the Pearl of Courage, the Barrel Race and the Pearl of
 // Joy, cannonballs hitting, the ghost ships and the Pearl of Sorrow, the Drowned Lantern, and sinking.
 // Run with `npm run tidebound-check`.
 const { Host, EK } = await import('../src/games/tidebound/sim');
-const { CORAL_ANCHOR, CORAL_CHANNEL, PLACES, GATES, LEVERS, PEDESTAL, TEMPLE, STATIONS, toWorld, groundAt } = await import('../src/games/tidebound/world');
-const { RING_ANSWER } = await import('../src/games/tidebound/data');
+const { DIG_SPOTS, CORAL_ANCHOR, CORAL_CHANNEL, PLACES, GATES, LEVERS, PEDESTAL, TEMPLE, STATIONS, toWorld, groundAt } = await import('../src/games/tidebound/world');
+const { RING_ANSWER, MAP_PRICE } = await import('../src/games/tidebound/data');
+const { Host: FreshHost } = await import('../src/games/tidebound/sim');
 const { DEFAULT_CHARACTER } = await import('../src/hub/character');
 
 let bad = 0;
@@ -18,6 +19,35 @@ const p = () => h.ps.get(id)!;
 // Bram
 h.handle(id, { t: 'act', k: 'talk', s: 'bram' });
 check(h.save.flags.talked, 'Talking to Bram starts the voyage');
+check(h.save.maps.length === 1, `Bram gives you a treasure map (${h.save.maps.length})`);
+{
+  // dig it up: stand on the X and hold E
+  const k = h.save.maps[0], d = DIG_SPOTS[k], before = h.save.owned.length, coins0 = h.save.coins;
+  h.handle(id, { t: 'p', m: 1, x: d.x, y: d.y, z: d.z, yaw: 0, pitch: 0, sw: 0, an: 4 });
+  let n = 0;
+  while (h.save.maps.includes(k) && n++ < 30) h.handle(id, { t: 'act', k: 'dig', i: k });
+  check(!h.save.maps.includes(k) && h.save.owned.length === before + 1 && h.save.coins > coins0, `Digging at the X finds treasure (${n} pushes, +${h.save.coins - coins0} coins, ${h.save.owned.at(-1)})`);
+  // dig until something you can hoist turns up (a keepsake goes in the log instead)
+  let tries = 0;
+  while (!h.save.owned.some((t) => !t.startsWith('keep-') && t !== 'sail-classic' && t !== 'flag-tide') && tries++ < 20) {
+    const j = h.save.maps[0] ?? (h.handle(id, { t: 'act', k: 'buymap' }), h.save.coins += 100, h.save.maps[0]);
+    if (j === undefined) { h.save.coins += 100; h.handle(id, { t: 'act', k: 'buymap' }); continue; }
+    const e = DIG_SPOTS[j];
+    h.handle(id, { t: 'p', m: 1, x: e.x, y: e.y, z: e.z, yaw: 0, pitch: 0, sw: 0, an: 4 });
+    for (let m = 0; m < 30 && h.save.maps.includes(j); m++) h.handle(id, { t: 'act', k: 'dig', i: j });
+  }
+  const found = h.save.owned.find((t) => !t.startsWith('keep-') && t !== 'sail-classic' && t !== 'flag-tide')!;
+  h.handle(id, { t: 'act', k: 'paint', s: found });
+  check(h.save.paint.includes(found), `Hoisting a treasure paints the ship (${h.save.paint.join(', ')})`);
+  h.handle(id, { t: 'act', k: 'paint', s: 'sail-ember-not-real' });
+  check(h.save.paint.length === 2 && !h.save.paint.includes('sail-ember-not-real'), 'You can only hoist what you dug up');
+  const had = h.save.maps.length;
+  h.save.coins = MAP_PRICE;
+  h.handle(id, { t: 'act', k: 'buymap' });
+  check(h.save.maps.length === had + 1 && h.save.coins === 0, 'Buying a treasure map');
+  h.save.coins = 500;
+  h.handle(id, { t: 'p', m: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, sw: 0, an: 0 });
+}
 
 // sail to Coral Reach with a simple autopilot
 h.handle(id, { t: 'st', s: 0 });
@@ -130,6 +160,15 @@ check(h.ship.hull > 100 && !h.ship.sinking, `A sunk ship comes back at the last 
 check(groundAt(PLACES.haven.x, PLACES.haven.z) > 5, 'Haven Rock is above the water');
 check(groundAt(TEMPLE.x, TEMPLE.z) < -15, 'The temple lagoon is deep');
 check(h.snapshot().ps.length === 12, 'Snapshots carry the crew');
+{
+  // a brand new crew can sail straight into the storm: no pearls needed
+  const h2 = new FreshHost();
+  h2.join('Brave', DEFAULT_CHARACTER);
+  Object.assign(h2.ship, { x: PLACES.lantern.x, z: PLACES.lantern.z - 150, h: 0, speed: 0 });
+  for (let t = 0; t < 3; t += dt) { h2.tick(dt); h2.out = []; }
+  const lev = h2.es.find((e) => e.kind === EK.leviathan);
+  check(!!lev && h2.boss.on, `The Drowned Lantern can be fought without pearls (health ${lev?.max ?? 0})`);
+}
 void ticks;
 
 console.log(bad ? `\n${bad} check(s) failed` : '\nAll good!');
