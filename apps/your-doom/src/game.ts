@@ -1,4 +1,4 @@
-import * as sfx from './audio';
+import * as audio from './audio';
 import type { Input } from './input';
 import { OUTFITS, type Mode, type OutfitId } from './modes';
 import { gameFinished } from './lab';
@@ -6,6 +6,20 @@ import { gameFinished } from './lab';
 // ---------------------------------------------------------------------------
 // World layout (world units; x runs down-right on screen, y down-left, z up)
 // ---------------------------------------------------------------------------
+
+// Every sound goes through here so the host can pass it on to the devices that joined.
+type SoundName = Exclude<keyof typeof audio, 'unlockAudio'>;
+let soundTap: ((name: SoundName) => void) | null = null;
+const sfx = new Proxy(audio, {
+  get(target, key: string) {
+    const fn = (target as Record<string, unknown>)[key] as () => void;
+    if (key === 'unlockAudio') return fn;
+    return () => {
+      soundTap?.(key as SoundName);
+      fn();
+    };
+  },
+}) as typeof audio;
 
 const ISO_X = 0.866;
 const ISO_Y = 0.5;
@@ -309,6 +323,93 @@ interface FloatText {
   text: string;
 }
 
+/** Everyone chopping wood together: the first player is the host's (or the only one when playing alone). */
+export const MAX_PLAYERS = 8;
+
+interface Player {
+  id: string;
+  slot: number; // 0..7: colour and "P1".."P8" tag
+  x: number;
+  y: number;
+  face: number;
+  walk: number;
+  moving: boolean;
+  stack: number;
+  incoming: number;
+  chopT: number;
+  swing: number;
+  chopping: Tree | null;
+  dropT: number;
+  fighting: boolean;
+  hitT: number;
+  stepDist: number;
+  stepSide: number;
+  /** Set on a joined device from what the host sent. */
+  look?: { hat: string; coat: string; hatStyle: HatStyle };
+}
+
+/** Coat and hat colours for players 2..8 (player 1 wears their outfit). */
+const SLOT_LOOKS = [
+  { coat: '#d8452f', hat: '#2f6db5' },
+  { coat: '#2f6db5', hat: '#ffd23a' },
+  { coat: '#3f8a4a', hat: '#d23f3f' },
+  { coat: '#7a4fb5', hat: '#3fbf7f' },
+  { coat: '#e46aa0', hat: '#22252e' },
+  { coat: '#e0b12a', hat: '#7a4fb5' },
+  { coat: '#1f9e9a', hat: '#ff7a1a' },
+  { coat: '#2b2f3a', hat: '#e46aa0' },
+];
+
+function newPlayer(id: string, slot: number, x: number, y: number): Player {
+  return { id, slot, x, y, face: 1, walk: 0, moving: false, stack: 0, incoming: 0, chopT: 0, swing: 0, chopping: null, dropT: 0, fighting: false, hitT: 0, stepDist: 0, stepSide: 1 };
+}
+
+/** Where a player stands and walks: the joining device moves its own player and tells the host. */
+export interface PlayerPose {
+  x: number;
+  y: number;
+  face: number;
+  walk: number;
+  moving: boolean;
+}
+
+/** Everything another device needs to draw the game, sent by the host several times a second. */
+export interface Snapshot {
+  mode: Mode | null;
+  money: number;
+  stars: number;
+  goal: number;
+  stats: Record<Stat, number>;
+  upgrades: [number, number][];
+  players: (Omit<Player, 'chopping'> & { chopping: boolean; hat: string; coat: string; hatStyle: HatStyle })[];
+  /** Only trees that aren't standing whole: [index, hp, stump, regrow, grow, shake, golden]. */
+  trees: number[][];
+  customers: Customer[];
+  workers: Omit<Worker, 'tree' | 'path'>[];
+  beltItems: { d: number }[];
+  pile: number;
+  pileIncoming: number;
+  wolf: Wolf | null;
+  boss: Boss | null;
+  guards: Guard[];
+  fishers: Omit<Fisher, 'path'>[];
+  houses: House[];
+  pets: Pet[];
+  chest: Game['chest'];
+  clock: number;
+  fuel: number;
+  fish: number;
+  fishT: number;
+  lastChest: number;
+  shake: number;
+  flyers: { from: V3; to: V3; t: number; dur: number; delay: number; arc: number; spin: number }[];
+  texts: FloatText[];
+  particles: Particle[];
+  /** Sounds and messages since the last snapshot, so every device hears and sees them. */
+  sounds: string[];
+  toasts: string[];
+}
+
 export interface GameHooks {
   moneyTarget: () => { x: number; y: number };
   onGoal: (text: string, cur: number, target: number, reward: number) => void;
@@ -345,22 +446,19 @@ export class Game {
   private camY = 1;
   private time = 0;
 
-  private player = {
-    x: 0,
-    y: 1,
-    face: 1,
-    walk: 0,
-    moving: false,
-    stack: 0,
-    incoming: 0,
-    chopT: 0,
-    swing: 0,
-    chopping: null as Tree | null,
-    dropT: 0,
-    fighting: false,
-    stepDist: 0,
-    stepSide: 1,
-  };
+  /** Everyone playing. The first is the host's player (or the only one when playing alone). */
+  private players: Player[] = [newPlayer('host', 0, 0, 1)];
+  /** The player the current bit of game logic is about (each player's turn in update), or this device's own. */
+  private player: Player = this.players[0];
+  /** This device's own player id: 'host' on the host's (or a solo) device, the device's id when it joined. */
+  meId = 'host';
+  /** 'guest' when this device joined someone else's game: it only draws what the host sends. */
+  role: 'solo' | 'host' | 'guest' = 'solo';
+  /** On a guest device: sends an upgrade purchase to the host. */
+  onBuy: ((id: UpgradeId) => void) | null = null;
+  private outSounds: string[] = [];
+  private outToasts: string[] = [];
+  private lastPose = new WeakMap<object, { x: number; y: number }>();
 
   private trees: Tree[] = [];
   private posts: Post[] = [];
@@ -444,7 +542,6 @@ export class Game {
   private boss: Boss | null = null;
   private bossT = 45;
   private bossWarned = false;
-  private bossHitT = 0;
   private guards: Guard[] = [];
   private fishers: Fisher[] = [];
   // Town
@@ -477,16 +574,37 @@ export class Game {
     private canvas: HTMLCanvasElement,
     private input: Input,
     private hooks: GameHooks,
+    opts: { guest?: boolean } = {},
   ) {
     this.g = canvas.getContext('2d')!;
+    if (opts.guest) {
+      // A joined device shows the host's game: no save of its own, everything comes in snapshots.
+      this.role = 'guest';
+      this.saveBlocked = true;
+    }
+    const toast = hooks.onToast;
+    this.hooks = {
+      ...hooks,
+      onToast: (text) => {
+        if (this.role === 'host' && this.players.length > 1) this.outToasts.push(text);
+        toast(text);
+      },
+    };
+    soundTap = (name) => {
+      if (this.role === 'host' && this.players.length > 1 && this.outSounds.length < 40) this.outSounds.push(name);
+    };
     this.upgrades.push(...this.goldens);
     input.onGesture(() => sfx.unlockAudio());
-    this.load();
-    for (let i = 0; i < this.upgrade('worker').level; i++) this.hireWorker(i);
+    if (!opts.guest) {
+      this.load();
+      for (let i = 0; i < this.upgrade('worker').level; i++) this.hireWorker(i);
+    }
     hooks.onMoney(this.money, false);
     this.buildWorld();
-    this.applyMode();
-    this.checkGoal();
+    if (!opts.guest) {
+      this.applyMode();
+      this.checkGoal();
+    }
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -618,7 +736,7 @@ export class Game {
     for (const u of this.upgrades) {
       const price = u.prices[u.level];
       if (price === undefined || u.menuOnly || !this.available(u)) continue;
-      const inside = p.x > u.x0 && p.x < u.x1 && p.y > u.y0 && p.y < u.y1;
+      const inside = this.anyIn(u);
       if (!inside || this.money <= 0) {
         u.payT = -0.25; // short pause before paying starts
         continue;
@@ -711,6 +829,233 @@ export class Game {
     }
   }
 
+  // --- Playing together on several devices ------------------------------------
+
+  /** How player `p` looks: player 1 wears their outfit, everyone else has their own colours. */
+  private lookOf(p: Player): { hat: string; coat: string; hatStyle: HatStyle } {
+    if (p.look) return p.look;
+    if (p.slot === 0) {
+      const hat = OUTFITS.find((o) => o.id === this.hat)!;
+      const coat = OUTFITS.find((o) => o.id === this.coat)!;
+      return { hat: hat.color, coat: coat.color, hatStyle: hat.style as HatStyle };
+    }
+    const l = SLOT_LOOKS[p.slot % SLOT_LOOKS.length];
+    return { hat: l.hat, coat: l.coat, hatStyle: 'beanie' };
+  }
+
+  get playerCount() {
+    return this.players.length;
+  }
+
+  /** This device's player number, 1..8. */
+  get myNumber() {
+    return this.me.slot + 1;
+  }
+
+  /** Add a player for a device that joined. Returns their slot (1..7), or null when the game is full. */
+  addPlayer(id: string): number | null {
+    const have = this.players.find((p) => p.id === id);
+    if (have) return have.slot;
+    if (this.players.length >= MAX_PLAYERS) return null;
+    const taken = new Set(this.players.map((p) => p.slot));
+    let slot = 1;
+    while (taken.has(slot)) slot++;
+    const host = this.players[0];
+    const a = slot * 0.9;
+    const p = newPlayer(id, slot, host.x + Math.cos(a) * 0.9, host.y + Math.sin(a) * 0.9);
+    this.collide(p);
+    this.players.push(p);
+    return slot;
+  }
+
+  /** A device left: its logs go back to the camp pile. */
+  removePlayer(id: string): number | null {
+    const p = this.players.find((q) => q.id === id);
+    if (!p || p.id === this.meId) return null;
+    this.players = this.players.filter((q) => q !== p);
+    this.player = this.me;
+    this.pile += p.stack;
+    return p.slot;
+  }
+
+  /** Where a joined device says its player is. */
+  setPose(id: string, pose: PlayerPose) {
+    const p = this.players.find((q) => q.id === id);
+    if (!p || p.id === this.meId) return;
+    p.x = Math.max(-WORLD, Math.min(WORLD, Number(pose.x) || 0));
+    p.y = Math.max(-WORLD, Math.min(WORLD, Number(pose.y) || 0));
+    p.face = pose.face < 0 ? -1 : 1;
+    p.walk = Number(pose.walk) || 0;
+    p.moving = !!pose.moving;
+  }
+
+  /** This device's own player, to send to the host. */
+  pose(): PlayerPose | null {
+    const p = this.players.find((q) => q.id === this.meId);
+    if (!p) return null;
+    return { x: p.x, y: p.y, face: p.face, walk: p.walk, moving: p.moving };
+  }
+
+  /** The whole game as plain data for the devices that joined. */
+  snapshot(): Snapshot {
+    const trees: number[][] = [];
+    this.trees.forEach((t, i) => {
+      if (!t.stump && t.hp === HITS_PER_TREE && t.grow >= 1 && !t.shake && !t.golden) return;
+      trees.push([i, t.hp, t.stump ? 1 : 0, t.regrow, t.grow, t.shake, t.golden ? 1 : 0]);
+    });
+    const snap: Snapshot = {
+      mode: this.mode,
+      money: this.money,
+      stars: this.stars,
+      goal: this.goal,
+      stats: this.stats,
+      upgrades: this.upgrades.map((u) => [u.level, u.paid]),
+      players: this.players.map(({ chopping, look: _, ...p }) => ({ ...p, ...this.lookOf(p as Player), chopping: !!chopping })),
+      trees,
+      customers: this.customers,
+      workers: this.workers.map(({ tree: _t, path: _p, ...w }) => w),
+      beltItems: this.beltItems,
+      pile: this.pile,
+      pileIncoming: this.pileIncoming,
+      wolf: this.wolf,
+      boss: this.boss,
+      guards: this.guards,
+      fishers: this.fishers.map(({ path: _, ...f }) => f),
+      houses: this.houses,
+      pets: this.pets,
+      chest: this.chest,
+      clock: this.clock,
+      fuel: this.fuel,
+      fish: this.fish,
+      fishT: this.fishT,
+      lastChest: this.lastChest,
+      shake: this.shakeAmt,
+      flyers: this.flyers.map((f) => ({ from: f.from, to: f.to(), t: f.t, dur: f.dur, delay: f.delay, arc: f.arc, spin: f.spin })),
+      texts: this.texts,
+      particles: this.particles.slice(-40),
+      sounds: this.outSounds,
+      toasts: this.outToasts,
+    };
+    this.outSounds = [];
+    this.outToasts = [];
+    return snap;
+  }
+
+  /** Show what the host sent. This device keeps moving its own player itself. */
+  applySnapshot(s: Snapshot) {
+    if (s.mode !== this.mode) {
+      this.mode = s.mode;
+      // Same trees as the host: the lake clears the ones around it.
+      if (s.mode === 'lake') this.trees = this.trees.filter((t) => Math.hypot(t.x - LAKE.x, t.y - LAKE.y) > LAKE.r + 1.3);
+    }
+    const bump = s.money > this.money;
+    if (s.money !== this.money) {
+      this.money = s.money;
+      this.hooks.onMoney(this.money, bump);
+    }
+    this.stars = s.stars;
+    const goalChanged = s.goal !== this.goal || s.stats[goalAt(s.goal).stat] !== this.stats[goalAt(s.goal).stat];
+    this.goal = s.goal;
+    this.stats = s.stats;
+    if (goalChanged) this.showGoal();
+    s.upgrades.forEach(([level, paid], i) => {
+      const u = this.upgrades[i];
+      if (u) Object.assign(u, { level, paid });
+    });
+
+    // Glide everyone towards where the host says they are, instead of jumping 10 times a second.
+    const glide = <T extends { x: number; y: number }>(old: T[], next: T[]): T[] => {
+      next.forEach((n, i) => {
+        const o = old[i];
+        this.lastPose.set(n, { x: n.x, y: n.y });
+        if (o && Math.hypot(o.x - n.x, o.y - n.y) < 2) {
+          n.x = o.x;
+          n.y = o.y;
+        }
+      });
+      return next;
+    };
+    const mine = this.players.find((p) => p.id === this.meId);
+    const oldOthers = this.players.filter((p) => p.id !== this.meId);
+    const players = s.players.map(({ hat, coat, hatStyle, chopping, ...p }) => ({ ...p, look: { hat, coat, hatStyle }, chopping: chopping ? ({} as Tree) : null }));
+    const others = glide(
+      oldOthers,
+      players.filter((p) => p.id !== this.meId),
+    );
+    const me = players.find((p) => p.id === this.meId);
+    if (me && mine) Object.assign(me, { x: mine.x, y: mine.y, face: mine.face, walk: mine.walk, moving: mine.moving, stepDist: mine.stepDist, stepSide: mine.stepSide });
+    this.players = me ? [me, ...others].sort((a, b) => a.slot - b.slot) : others;
+    this.player = this.me;
+
+    const byIndex = new Map(s.trees.map((t) => [t[0], t]));
+    this.trees.forEach((t, i) => {
+      const d = byIndex.get(i);
+      t.hp = d ? d[1] : HITS_PER_TREE;
+      t.stump = d ? !!d[2] : false;
+      t.regrow = d ? d[3] : 0;
+      t.grow = d ? d[4] : 1;
+      t.shake = d ? d[5] : 0;
+      t.golden = d ? !!d[6] : false;
+    });
+    this.customers = glide(this.customers, s.customers);
+    this.workers = glide(this.workers, s.workers.map((w) => ({ ...w, tree: null, path: [] })));
+    this.beltItems = s.beltItems;
+    this.pile = s.pile;
+    this.pileIncoming = s.pileIncoming;
+    this.wolf = s.wolf ? glide(this.wolf ? [this.wolf] : [], [s.wolf])[0] : null;
+    this.boss = s.boss ? glide(this.boss ? [this.boss] : [], [s.boss])[0] : null;
+    this.guards = glide(this.guards, s.guards);
+    this.fishers = glide(this.fishers, s.fishers.map((f) => ({ ...f, path: [] })));
+    this.houses = s.houses;
+    this.pets = glide(this.pets, s.pets);
+    this.chest = s.chest;
+    this.clock = s.clock;
+    this.fuel = s.fuel;
+    this.fish = s.fish;
+    this.fishT = s.fishT;
+    this.lastChest = s.lastChest;
+    this.shakeAmt = Math.max(this.shakeAmt, s.shake);
+    this.flyers = s.flyers.map((f) => ({ ...f, to: () => f.to, onArrive: () => {} }));
+    this.texts = s.texts;
+    this.particles = s.particles;
+    for (const name of s.sounds) (audio as unknown as Record<string, () => void>)[name]?.();
+    for (const t of s.toasts) this.hooks.onToast(t);
+  }
+
+  /** A joined device between snapshots: walk its own player and keep everything else gliding. */
+  private updateAsGuest(dt: number) {
+    this.time += dt;
+    this.player = this.me;
+    if (this.players.some((p) => p.id === this.meId)) this.updatePlayer(dt);
+    const k = Math.min(1, dt * 12);
+    const lists: { x: number; y: number }[][] = [
+      this.players.filter((p) => p.id !== this.meId),
+      this.customers,
+      this.workers,
+      this.guards,
+      this.fishers,
+      this.pets,
+      this.wolf ? [this.wolf] : [],
+      this.boss ? [this.boss] : [],
+    ];
+    for (const list of lists) {
+      for (const o of list) {
+        const to = this.lastPose.get(o);
+        if (!to) continue;
+        o.x += (to.x - o.x) * k;
+        o.y += (to.y - o.y) * k;
+      }
+    }
+    this.updateEffects(dt);
+    this.shakeAmt = Math.max(0, this.shakeAmt - dt);
+    this.followCamera(dt);
+  }
+
+  private showGoal() {
+    const g = goalAt(this.goal);
+    this.hooks.onGoal(g.text, Math.min(g.target, this.stats[g.stat]), g.target, g.reward);
+  }
+
   // --- Public API for the upgrades menu ---------------------------------------
 
   get eeeddd() {
@@ -772,6 +1117,11 @@ export class Game {
 
   /** Buy the next level of an upgrade outright. Returns false if it's maxed or too expensive. */
   buy(id: UpgradeId): boolean {
+    if (this.role === 'guest') {
+      // The host's device runs the game: ask it to buy.
+      this.onBuy?.(id);
+      return false;
+    }
     const u = this.upgrade(id);
     const price = u.prices[u.level];
     if (price === undefined || !this.available(u)) return false;
@@ -888,10 +1238,19 @@ export class Game {
   // -------------------------------------------------------------------------
 
   update(dt: number) {
+    if (this.role === 'guest') {
+      this.updateAsGuest(dt);
+      return;
+    }
     this.time += dt;
-    this.updatePlayer(dt);
-    this.updateChopping(dt);
-    this.updateDropping(dt);
+    for (const p of this.players) {
+      this.player = p;
+      // Players on other devices move themselves; their positions arrive through setPose.
+      if (p.id === this.meId) this.updatePlayer(dt);
+      this.updateChopping(dt);
+      this.updateDropping(dt);
+    }
+    this.player = this.me;
     this.updateBelt(dt);
     this.updateUpgrades(dt);
     this.updateWorkers(dt);
@@ -906,9 +1265,24 @@ export class Game {
     this.updateBoss(dt);
     this.updatePets(dt);
     this.updateChest(dt);
+    this.player = this.me;
     this.shakeAmt = Math.max(0, this.shakeAmt - dt);
-    this.camX += (this.player.x - this.camX) * Math.min(1, dt * 6);
-    this.camY += (this.player.y - this.camY) * Math.min(1, dt * 6);
+    this.followCamera(dt);
+  }
+
+  private followCamera(dt: number) {
+    this.camX += (this.me.x - this.camX) * Math.min(1, dt * 6);
+    this.camY += (this.me.y - this.camY) * Math.min(1, dt * 6);
+  }
+
+  /** This device's own player. */
+  private get me(): Player {
+    return this.players.find((p) => p.id === this.meId) ?? this.players[0];
+  }
+
+  /** Is anyone standing inside this rectangle? */
+  private anyIn(r: { x0: number; y0: number; x1: number; y1: number }) {
+    return this.players.find((p) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1);
   }
 
   private updatePlayer(dt: number) {
@@ -1521,8 +1895,24 @@ export class Game {
     }
   }
 
+  /** The wolf goes after the nearest player out in the woods. */
+  private wolfTarget(): Player {
+    const from = this.wolf ?? this.me;
+    let best = this.me;
+    let bd = Infinity;
+    for (const p of this.players) {
+      const d = Math.hypot(p.x - from.x, p.y - from.y) + (inCamp(p.x, p.y) ? 1000 : 0);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
   private updateWolf(dt: number) {
-    const p = this.player;
+    const p = this.wolfTarget();
+    this.player = p;
     const outside = !inCamp(p.x, p.y);
     if (!this.wolf) {
       if (!outside) return;
@@ -1908,9 +2298,8 @@ export class Game {
 
   private updateLake(dt: number) {
     if (this.mode !== 'lake') return;
-    const p = this.player;
     if (this.lvl('lake')) {
-      const hole = HOLES.find((h) => Math.hypot(h.x - p.x, h.y - p.y) < 0.65);
+      const hole = HOLES.find((h) => this.players.some((p) => Math.hypot(h.x - p.x, h.y - p.y) < 0.65));
       if (hole && this.fish < FISH_CAP) {
         this.fishT += dt * (1 + 0.6 * this.lvl('rod'));
         if (this.fishT >= 1.6) {
@@ -1930,8 +2319,8 @@ export class Game {
         this.fishT = 0;
       }
     }
-    const inside = p.x > FISH_DROP.x0 && p.x < FISH_DROP.x1 && p.y > FISH_DROP.y0 && p.y < FISH_DROP.y1;
-    if (!inside || this.fish <= 0) {
+    const p = this.anyIn(FISH_DROP);
+    if (!p || this.fish <= 0) {
       this.fishSellT = 0;
       return;
     }
@@ -1954,8 +2343,7 @@ export class Game {
   }
 
   private updateBoss(dt: number) {
-    const p = this.player;
-    p.fighting = false;
+    for (const p of this.players) p.fighting = false;
     if (this.mode !== 'boss') return;
     const wall = this.lvl('wall');
     if (!this.boss) {
@@ -2021,30 +2409,34 @@ export class Game {
         }
       }
     }
-    const d = Math.hypot(p.x - b.x, p.y - b.y);
-    if (d < 1.6) {
-      p.fighting = true;
-      const sx = b.x - b.y - (p.x - p.y);
-      if (!p.moving && Math.abs(sx) > 0.05) p.face = sx > 0 ? 1 : -1;
-      this.bossHitT += dt;
-      if (this.bossHitT >= 0.35 / this.starSpeed) {
-        this.bossHitT = 0;
-        p.swing = 1;
-        this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw'));
-        if (!this.boss) return;
+    for (const p of this.players) {
+      this.player = p;
+      const d = Math.hypot(p.x - b.x, p.y - b.y);
+      if (d < 1.6) {
+        p.fighting = true;
+        const sx = b.x - b.y - (p.x - p.y);
+        if (!p.moving && Math.abs(sx) > 0.05) p.face = sx > 0 ? 1 : -1;
+        p.hitT += dt;
+        if (p.hitT >= 0.35 / this.starSpeed) {
+          p.hitT = 0;
+          p.swing = 1;
+          this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw'));
+          if (!this.boss) return;
+        }
+      } else {
+        p.hitT = 0;
       }
-    } else {
-      this.bossHitT = 0;
+      // Bumping into it while it walks knocks logs off.
+      if (b.path.length && d < 0.9 && b.hitCD <= 0 && p.stack > 0) {
+        b.hitCD = 3;
+        const lost = Math.ceil(p.stack / 2);
+        p.stack -= lost;
+        this.texts.push({ x: p.x, y: p.y, z: 2.2, t: 0, text: `-${lost} logs!` });
+        this.shakeAmt = 0.4;
+        sfx.growl();
+      }
     }
-    // Bumping into it while it walks knocks logs off.
-    if (b.path.length && d < 0.9 && b.hitCD <= 0 && p.stack > 0) {
-      b.hitCD = 3;
-      const lost = Math.ceil(p.stack / 2);
-      p.stack -= lost;
-      this.texts.push({ x: p.x, y: p.y, z: 2.2, t: 0, text: `-${lost} logs!` });
-      this.shakeAmt = 0.4;
-      sfx.growl();
-    }
+    this.player = this.me;
     for (const gd of this.guards) {
       const near = Math.hypot(gd.post.x - b.x, gd.post.y - b.y) < 6 || inCamp(b.x, b.y);
       this.moveGuard(gd, near ? { x: b.x - 0.9, y: b.y + 0.3 } : gd.post, dt);
@@ -2121,8 +2513,8 @@ export class Game {
         life: 1, max: 1, color: ['#ffd23a', '#ffffff', '#ff7a1a', '#3fbf7f'][i % 4], size: 0.07, gravity: 9,
       });
     }
-    // Keep the player out of the new walls.
-    this.collide(this.player);
+    // Keep everyone out of the new walls.
+    for (const p of this.players) this.collide(p);
   }
 
   private drawHouse(h: House) {
@@ -2301,8 +2693,7 @@ export class Game {
       return;
     }
     const c = this.chest;
-    const p = this.player;
-    if (!c.done && c.open === 0 && Math.hypot(p.x - c.x, p.y - c.y) < 1.0) c.open = 0.001;
+    if (!c.done && c.open === 0 && this.players.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 1.0)) c.open = 0.001;
     if (c.open > 0 && !c.done) {
       c.open = Math.min(1, c.open + dt * 1.6);
       if (c.open >= 1) {
@@ -2589,12 +2980,11 @@ export class Game {
   }
 
   private updateTrees(dt: number) {
-    const p = this.player;
     for (const t of this.trees) {
       if (t.shake > 0) t.shake = Math.max(0, t.shake - dt);
       if (t.stump) {
         t.regrow -= dt;
-        if (t.regrow <= 0 && Math.hypot(p.x - t.x, p.y - t.y) > 1) {
+        if (t.regrow <= 0 && this.players.every((p) => Math.hypot(p.x - t.x, p.y - t.y) > 1)) {
           t.stump = false;
           t.hp = HITS_PER_TREE;
           t.grow = 0;
@@ -2817,6 +3207,7 @@ export class Game {
   // -------------------------------------------------------------------------
 
   render() {
+    this.player = this.me;
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = '#e6eef6';
@@ -2849,8 +3240,16 @@ export class Game {
       items.push({ key: b.x + b.y, draw: () => this.logWorld(b.x, b.y, 0.26, b.axis === 'x' ? 'y' : 'x', 0.42) });
     }
     for (const c of this.customers) items.push({ key: c.x + c.y + 0.01, draw: () => this.drawCustomer(c) });
-    const p = this.player;
-    items.push({ key: p.x + p.y + 0.02, draw: () => this.drawPlayer() });
+    for (const q of this.players) {
+      items.push({
+        key: q.x + q.y + 0.02,
+        draw: () => {
+          this.player = q;
+          this.drawPlayer();
+          this.player = this.me;
+        },
+      });
+    }
     // A woodcutter waits by the hire pad until every slot is filled.
     const hire = this.upgrade('worker');
     if (hire.prices[hire.level] !== undefined) {
@@ -3380,9 +3779,8 @@ export class Game {
       p.x,
       p.y,
       (() => {
-        const hat = OUTFITS.find((o) => o.id === this.hat)!;
-        const coat = OUTFITS.find((o) => o.id === this.coat)!;
-        return { face: p.face, walk: p.walk, moving: p.moving, coat: coat.color, coatDark: shade(coat.color, -0.22), skin: '#f5cfa7', hat: 'beanie' as const, hatColor: hat.color, hatStyle: hat.style as HatStyle };
+        const look = this.lookOf(p);
+        return { face: p.face, walk: p.walk, moving: p.moving, coat: look.coat, coatDark: shade(look.coat, -0.22), skin: '#f5cfa7', hat: 'beanie' as const, hatColor: look.hat, hatStyle: look.hatStyle };
       })(),
       (bx, by) => {
         // Wood stack on the back.
@@ -3390,7 +3788,7 @@ export class Game {
         for (let i = 0; i < p.stack; i++) {
           this.logScreen(sx, by - u * 0.55 - i * u * 0.17, u * 0.72, u * 0.21, 0);
         }
-        for (let i = 0; i < this.fish; i++) this.drawFish(bx + p.face * u * 0.42, by - u * 0.35 - i * u * 0.14, u * 0.22);
+        if (p.slot === 0) for (let i = 0; i < this.fish; i++) this.drawFish(bx + p.face * u * 0.42, by - u * 0.35 - i * u * 0.14, u * 0.22);
       },
       (bx, by) => {
         // Axe.
@@ -3593,6 +3991,14 @@ export class Game {
       g.fillStyle = '#ffd23a';
       g.fillText(t.text, s.x, s.y);
       g.globalAlpha = 1;
+    }
+
+    // "P2" tags under everyone's feet when playing together.
+    if (this.players.length > 1) {
+      for (const q of this.players) {
+        const s = this.project(q.x, q.y, 0);
+        this.label(s.x, s.y + u * 0.42, q.id === this.meId ? `P${q.slot + 1} · you` : `P${q.slot + 1}`, this.lookOf(q).coat);
+      }
     }
 
     // Upgrade pad labels.

@@ -135,6 +135,7 @@ kbd {
 .start .how.two { display: none; }
 .start.is-two .how.two { display: block; }
 .start.is-two .how.one { display: none; }
+.start .how.online { margin-top: 6px; font-size: 15px; opacity: 0.85; }
 
 /* ---------- playing on two devices ---------- */
 .top-right { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; pointer-events: auto; }

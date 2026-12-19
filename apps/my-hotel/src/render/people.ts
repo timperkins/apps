@@ -107,3 +107,15 @@ export function turnTowards(obj: THREE.Object3D, heading: number, k = 0.25) {
 
 export const PLAYER2_LOOK: Look = { outfit: '#ef6c00', skin: '#a86b4c', hat: 'manager', hatColor: '#ef6c00', bowTie: '#81d4fa' };
 export const PLAYER_LOOK: Look = { outfit: '#5e35b1', skin: '#e8b48f', hat: 'manager', hatColor: '#5e35b1', bowTie: '#ffd54f' };
+
+/** One look per player slot (P1..P8), each in its own colour. */
+export const PLAYER_LOOKS: Look[] = [
+  PLAYER_LOOK,
+  PLAYER2_LOOK,
+  { outfit: '#2e7d32', skin: '#f1c27d', hat: 'manager', hatColor: '#2e7d32', bowTie: '#ffeb3b' },
+  { outfit: '#c2185b', skin: '#8d5524', hat: 'manager', hatColor: '#c2185b', bowTie: '#ffffff' },
+  { outfit: '#0277bd', skin: '#e0ac69', hat: 'manager', hatColor: '#0277bd', bowTie: '#ff8a65' },
+  { outfit: '#f9a825', skin: '#c68642', hat: 'manager', hatColor: '#f9a825', bowTie: '#5d4037' },
+  { outfit: '#00897b', skin: '#ffdbac', hat: 'manager', hatColor: '#00897b', bowTie: '#f48fb1' },
+  { outfit: '#d84315', skin: '#e8b48f', hat: 'manager', hatColor: '#424242', bowTie: '#ffd54f' },
+];

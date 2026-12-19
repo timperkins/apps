@@ -135,9 +135,9 @@ export class HostHub {
     });
   }
 
-  send(uid: string, msg: HostMessage): void {
+  send(uid: string, msg: HostMessage | string): void {
     const ch = this.peers.get(uid)?.control;
-    if (ch?.readyState === 'open') ch.send(JSON.stringify(msg));
+    if (ch?.readyState === 'open') ch.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
   }
 
   /** Bytes still waiting to go out to a peer, so the host can skip a snapshot on a slow link. */

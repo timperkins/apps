@@ -30,6 +30,7 @@
         </div>
         <div id="stars" hidden>★ 0</div>
         <button id="menuBtn" type="button">⬆ Upgrades</button>
+        <button id="friendsBtn" type="button">👥 Play with friends</button>
         <button id="restartBtn" type="button">↺ Restart</button>
       </div>
     </div>
@@ -59,6 +60,12 @@
         <div class="startTitle">YOUR<span>DOOM</span></div>
         <p class="startLead">How do you want to play?</p>
         <div id="modeGrid"></div>
+        <p class="startTogether">Pick a way to play on your own. To play together (up to 8), tap <b>👥 Play with friends</b> once you're in.</p>
+        <form id="joinForm" class="join">
+          <label for="joinCode">Joining a friend? Type their code:</label>
+          <input id="joinCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" />
+          <button type="submit">Join</button>
+        </form>
       </div>
     </div>
     <div id="toast"></div>

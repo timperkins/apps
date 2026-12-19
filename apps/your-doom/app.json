@@ -2,5 +2,14 @@
   "name": "your-doom",
   "type": "hosting",
   "domain": "your-doom.trom.dev",
-  "hostingSite": "trom-your-doom"
+  "hostingSite": "trom-your-doom",
+  "firestore": {
+    "prod": "your-doom",
+    "preview": "your-doom-preview"
+  },
+  "ttlCollections": [
+    "rooms",
+    "players",
+    "rtc"
+  ]
 }

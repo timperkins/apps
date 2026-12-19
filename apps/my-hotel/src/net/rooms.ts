@@ -1,8 +1,9 @@
-// Firestore rooms: the host's device creates one, a second device joins it by code, and the two
-// swap a WebRTC offer and answer through it. After that, play goes over the direct link.
+// Firestore rooms: the host's device creates one, other devices (up to 7) join it by code, and each
+// swaps a WebRTC offer and answer with the host through it. After that, play goes over the direct link.
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { randomCode } from './codes';
+import { MAX_PLAYERS } from '../sim/hotel';
 
 export interface SessionDescription {
   type: RTCSdpType;
@@ -28,7 +29,7 @@ export async function createRoom(hostUid: string): Promise<string> {
     const created = await runTransaction(db, async (tx) => {
       const snap = await tx.get(roomRef(code));
       if (snap.exists()) return false;
-      tx.set(roomRef(code), { hostUid, maxPlayers: 2, createdAt: serverTimestamp(), expiresAt: expiresAt() });
+      tx.set(roomRef(code), { hostUid, maxPlayers: MAX_PLAYERS, createdAt: serverTimestamp(), expiresAt: expiresAt() });
       return true;
     });
     if (created) return code;

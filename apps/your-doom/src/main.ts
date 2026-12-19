@@ -3,6 +3,13 @@ import { Game, type UpgradeId } from './game';
 import { MODES, type Mode, type OutfitId } from './modes';
 import { Input } from './input';
 import { gameStarted } from './lab';
+import { isValidCode, normalizeCode } from './net/codes';
+import type { Guest, OnlineHost } from './net/online';
+import type { InviteCard } from './ui/invite';
+
+// Opened from a friend's QR code (or the join form): this device joins their game instead.
+const joinCode = normalizeCode(new URLSearchParams(location.search).get('join') ?? '');
+const joining = isValidCode(joinCode);
 
 const canvas = document.querySelector<HTMLCanvasElement>('#c')!;
 const hint = document.querySelector<HTMLDivElement>('#hint')!;
@@ -48,7 +55,7 @@ const game = new Game(canvas, input, {
     goalBar.style.width = `${(cur / target) * 100}%`;
   },
   onToast: (text) => showToast(text),
-});
+}, { guest: joining });
 
 // Upgrades menu.
 const menu = document.querySelector<HTMLDivElement>('#menu')!;
@@ -88,6 +95,7 @@ const extra = document.querySelector<HTMLDivElement>('#extra')!;
 /** Mode-specific sections at the top of the menu: outfits and rebirth. */
 function renderExtra() {
   extra.innerHTML = '';
+  if (game.role === 'guest') return; // outfits and rebirth belong to the host's save
   if (game.mode === 'outfits') {
     const money = game.eeeddd;
     const h = document.createElement('h3');
@@ -154,6 +162,7 @@ function renderMenu() {
 }
 
 function openMenu() {
+  resetBtn.hidden = game.role === 'guest';
   resetBtn.classList.remove('confirm');
   resetBtn.textContent = 'Start over';
   renderMenu();
@@ -182,7 +191,11 @@ resetBtn.addEventListener('click', () => {
 
 // Restart button with a confirm dialog.
 const confirmEl = document.querySelector<HTMLDivElement>('#confirm')!;
-document.querySelector('#restartBtn')!.addEventListener('click', () => (confirmEl.hidden = false));
+const restartBtn = document.querySelector<HTMLButtonElement>('#restartBtn')!;
+restartBtn.addEventListener('click', () => {
+  if (game.role === 'guest') leaveGame();
+  else confirmEl.hidden = false;
+});
 document.querySelector('#confirmNo')!.addEventListener('click', () => (confirmEl.hidden = true));
 confirmEl.addEventListener('click', (e) => {
   if (e.target === confirmEl) confirmEl.hidden = true;
@@ -223,7 +236,117 @@ MODES.forEach((m, i) => {
   modeGrid.appendChild(b);
 });
 
-if (game.mode) {
+// Joining a friend by code from the start screen: reopen the page as a joining device.
+const joinForm = document.querySelector<HTMLFormElement>('#joinForm')!;
+const joinInput = document.querySelector<HTMLInputElement>('#joinCode')!;
+joinInput.addEventListener('input', () => (joinInput.value = normalizeCode(joinInput.value)));
+joinForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = normalizeCode(joinInput.value);
+  if (isValidCode(code)) location.assign(`${location.pathname}?join=${code}`);
+});
+
+// --- Playing together -----------------------------------------------------------
+
+const friendsBtn = document.querySelector<HTMLButtonElement>('#friendsBtn')!;
+let online: OnlineHost | null = null;
+let invite: InviteCard | null = null;
+let guest: Guest | null = null;
+
+/** A message card with an optional button, used while joining and when the link drops. */
+function notice(title: string, body: string, button?: { label: string; onClick: () => void }) {
+  const el = document.createElement('div');
+  el.className = 'notice';
+  el.innerHTML = `<div class="card"><h2></h2><p></p></div>`;
+  el.querySelector('h2')!.textContent = title;
+  el.querySelector('p')!.textContent = body;
+  if (button) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = button.label;
+    b.addEventListener('click', () => {
+      el.remove();
+      button.onClick();
+    });
+    el.querySelector('.card')!.appendChild(b);
+  }
+  document.body.appendChild(el);
+  return el;
+}
+
+/** Back to this device's own game. */
+function leaveGame() {
+  guest?.close();
+  location.replace(location.pathname);
+}
+
+friendsBtn.addEventListener('click', async () => {
+  if (!invite) {
+    // The online code (Firebase, QR codes) only loads once someone wants to play together.
+    const [{ OnlineHost }, { InviteCard }] = await Promise.all([import('./net/online'), import('./ui/invite')]);
+    online = new OnlineHost(game, {
+      onJoined: (n) => {
+        showToast(`👋 Player ${n} joined!`);
+        invite?.refresh();
+      },
+      onLeft: (n) => {
+        showToast(`Player ${n} left`);
+        invite?.refresh();
+      },
+    });
+    invite = new InviteCard(online);
+    addEventListener('pagehide', () => online?.close());
+  }
+  await invite.show();
+});
+
+function joinGame(code: string) {
+  game.meId = ''; // known once connected
+  start.hidden = true;
+  friendsBtn.hidden = true;
+  restartBtn.textContent = '✕ Leave';
+  hint.classList.add('hide');
+  const wait = notice(`Joining ${code}…`, 'Connecting to your friend\'s game.');
+  let begun = false;
+  const fail = (title: string, body: string) => {
+    wait.remove();
+    guest?.close();
+    notice(title, body, { label: 'OK', onClick: () => location.replace(location.pathname) });
+  };
+  import('./net/online')
+    .then(({ joinOnline }) =>
+      joinOnline(
+        code,
+        (s) => {
+          game.applySnapshot(s);
+          if (!begun && game.mode) {
+            begun = true;
+            wait.remove();
+            showMode(game.mode);
+            showToast(`You're player ${game.myNumber}! 🪓`);
+            gameStarted();
+          }
+        },
+        (reason) =>
+          reason === 'full'
+            ? fail('Camp is full', 'That game already has 8 players. Ask someone to leave, then try again.')
+            : fail('Disconnected', 'Your friend closed the game or lost the connection.'),
+      ),
+    )
+    .then((g) => {
+      guest = g;
+      game.meId = g.id;
+      game.onBuy = (id) => g.buy(id);
+    })
+    .catch((err) => {
+      console.error(err);
+      fail("Couldn't join", `Make sure your friend has the 👥 Play with friends card open with the code ${code}, and you're both online (ideally on the same Wi-Fi).`);
+    });
+}
+
+if (joining) {
+  joinGame(joinCode);
+} else if (game.mode) {
   start.hidden = true;
   showMode(game.mode);
   gameStarted(); // back to a saved game
@@ -237,6 +360,9 @@ function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!game.paused) game.update(dt);
+  online?.update(now);
+  const pose = guest && game.pose();
+  if (pose) guest!.sendPose(pose);
   game.render();
   requestAnimationFrame(frame);
 }

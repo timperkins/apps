@@ -22,7 +22,7 @@ export function showStart(onPick: (map: MapId, twoPlayer: boolean) => void, onJo
     <h1>My hotel</h1>
     <div class="mode" role="group" aria-label="Players">
       <button type="button" data-n="1">👤 1 player</button>
-      <button type="button" data-n="2">👥 2 players</button>
+      <button type="button" data-n="2">👥 2 on one keyboard</button>
     </div>
     <p class="tag">Pick a spot for your hotel</p>
     <div class="maps"></div>
@@ -32,7 +32,8 @@ export function showStart(onPick: (map: MapId, twoPlayer: boolean) => void, onJo
       <button type="submit">Join</button>
     </form>
     <p class="how two">2 players share one keyboard: player 1 walks with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, player 2 with the arrow keys. You share the coins.</p>
-    <p class="how one">Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys. Check guests in at the desk, pick up their coins, clean rooms, and stand on pads to build.</p>`;
+    <p class="how one">Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys. Check guests in at the desk, pick up their coins, clean rooms, and stand on pads to build.</p>
+    <p class="how online">Up to 8 players on their own phones: start a hotel, tap <b>📱 Invite</b> and let friends scan the code.</p>`;
   const showMode = () => {
     el.querySelectorAll<HTMLButtonElement>('.mode button').forEach((b) => b.classList.toggle('on', (b.dataset.n === '2') === two));
     el.classList.toggle('is-two', two);
