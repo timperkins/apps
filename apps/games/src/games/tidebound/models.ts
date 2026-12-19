@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
 import { bakeRig, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
-import { SYMBOLS, RING_NAMES } from './data';
+import { SYMBOLS, RING_NAMES, TREASURES } from './data';
 import {
   BOXES, BOW, COLUMNS, DECK_Y, GANGWAY, GATES, GATE_R, LEVERS, NEST_Y, PEDESTAL, QUARTER_Y, RAFTS, STATIONS, STERN, TABLETS, TEMPLE, VENTS,
   deckY, groundAt, hullHalf, noise, PLACES,
@@ -1016,4 +1016,58 @@ export function buildWorld(chests: { x: number; y: number; z: number }[]): World
     coralie: [RAFTS[1].x, 0.9, RAFTS[1].z, Math.atan2(PLACES.market.x - RAFTS[1].x, PLACES.market.z - RAFTS[1].z)],
   };
   return { g, lighthouse, door, rings, levers, pedestalPearl, chests: chestModels, turtle, gates, logs, vents, fish, jellies, npcSpots, villagers, fireworksAt: [PLACES.market.x, 30, PLACES.market.z], seaweed };
+}
+
+// ---------- the crew's paint ----------
+/** The sail picture for a sail you dug up (Bram's compass sails are the classic ones). */
+export function paintedSailTex(id: string) {
+  const t = TREASURES.find((x) => x.id === id);
+  if (!t || id === 'sail-classic') return sailTex(false);
+  return canvasTex(`psail-${id}`, 256, 256, (c) => {
+    c.fillStyle = t.a; c.fillRect(0, 0, 256, 256);
+    c.fillStyle = t.b; c.strokeStyle = t.b;
+    if (id === 'sail-sunset') for (let i = 0; i < 5; i++) { c.globalAlpha = 0.35 + i * 0.13; c.fillRect(0, 150 + i * 22, 256, 14); }
+    else if (id === 'sail-midnight') { for (let i = 0; i < 40; i++) { c.globalAlpha = 0.5 + rand() * 0.5; c.beginPath(); c.arc(rand() * 256, rand() * 256, 1 + rand() * 2.5, 0, 7); c.fill(); } c.globalAlpha = 1; c.beginPath(); c.arc(150, 100, 34, 0, 7); c.fill(); c.fillStyle = t.a; c.beginPath(); c.arc(166, 90, 30, 0, 7); c.fill(); }
+    else if (id === 'sail-seafoam') { c.lineWidth = 10; for (let r = 0; r < 4; r++) { c.beginPath(); for (let x = 0; x <= 256; x += 8) c.lineTo(x, 70 + r * 50 + Math.sin(x / 20) * 10); c.stroke(); } }
+    else if (id === 'sail-royal') { c.beginPath(); c.moveTo(78, 160); c.lineTo(70, 90); c.lineTo(100, 120); c.lineTo(128, 76); c.lineTo(156, 120); c.lineTo(186, 90); c.lineTo(178, 160); c.closePath(); c.fill(); }
+    else if (id === 'sail-candy') for (let x = 0; x < 256; x += 64) c.fillRect(x, 0, 32, 256);
+    else if (id === 'sail-ember') { for (let i = 0; i < 9; i++) { const x = i * 32 + 16; c.beginPath(); c.moveTo(x - 18, 256); c.quadraticCurveTo(x - 20, 170, x, 120 + (i % 3) * 25); c.quadraticCurveTo(x + 20, 170, x + 18, 256); c.fill(); } }
+    c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = 2;
+    for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(0, i * 43); c.lineTo(256, i * 43); c.stroke(); }
+  });
+}
+/** A flag: its color with its picture in the middle. */
+export function flagTex(id: string) {
+  const t = TREASURES.find((x) => x.id === id) ?? TREASURES.find((x) => x.id === 'flag-tide')!;
+  return canvasTex(`flag-${t.id}`, 256, 140, (c) => {
+    if (t.id === 'flag-rainbow') { ['#e0443c', '#ff9a2a', '#ffd23f', '#3cb85a', '#3c7be0', '#8a4ad0'].forEach((col, i) => { c.fillStyle = col; c.fillRect(0, i * 24, 256, 24); }); return; }
+    c.fillStyle = t.a; c.fillRect(0, 0, 256, 140);
+    if (t.id === 'flag-tide') { c.fillStyle = t.b; c.beginPath(); for (let x = 0; x <= 256; x += 8) c.lineTo(x, 92 + Math.sin(x / 18) * 8); c.lineTo(256, 140); c.lineTo(0, 140); c.fill(); return; }
+    c.font = '96px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(t.e, 128, 76);
+  });
+}
+
+/** The ❌ on the sand for a treasure map, with a faint beam so you can spot it from the sea. */
+export function buildDigMark() {
+  const g = new THREE.Group();
+  const red = toon({ color: '#e02a2a', emissive: '#801010', emissiveIntensity: 0.6 });
+  for (const a of [Math.PI / 4, -Math.PI / 4]) { const b = mesh(new THREE.BoxGeometry(1.8, 0.08, 0.32), red, 0, 0.05, 0, false); b.rotation.y = a; g.add(b); }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 26, 12, 1, true).translate(0, 13, 0), new THREE.MeshBasicMaterial({ color: '#ffd36a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.name = 'beam';
+  g.add(beam);
+  const mound = mesh(new THREE.SphereGeometry(0.55, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), mat('#a87a4a', 0.95), 0, 0, 0, false);
+  mound.name = 'mound';
+  mound.scale.setScalar(0.01);
+  g.add(mound);
+  return g;
+}
+
+export function shovel() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 6).translate(0, 0.35, 0), mat('#7a4f2c')));
+  g.add(mesh(new THREE.BoxGeometry(0.22, 0.28, 0.03).translate(0, -0.25, 0), mat('#b8c0c8', 0.3, 0.8)));
+  g.rotation.x = Math.PI / 2;
+  return g;
 }

@@ -1,10 +1,10 @@
-// The worlds' maps: the arcade, Blockdeep Caverns (made from a seed so every device builds the same one),
-// the Pixel Meadow for the Glitch Tide, and the Neon Rail track. No DOM here.
+// The top-down maps: the arcade and Blockdeep Caverns (made from a seed so every device builds the same one).
+// No DOM here.
 import { TILE, type EnemyKind } from './data';
 
 export const T = { floor: 0, stone: 1, wall: 2, ore: 3, glitch: 4, barricade: 5, gate: 6, solid: 7 } as const;
 
-export type Theme = 'hub' | 'cave' | 'meadow';
+export type Theme = 'hub' | 'cave';
 
 export interface TileMap {
   w: number;
@@ -76,15 +76,15 @@ export function lineClear(m: TileMap, ax: number, ay: number, bx: number, by: nu
 
 // ---------- the arcade ----------
 
-export type HubThing = { kind: 'cab'; world: 'blockdeep' | 'rail' | 'tide' | 'soon'; x: number; y: number } | { kind: 'shop' | 'bench' | 'tokens'; x: number; y: number };
+export type HubThing = { kind: 'cab'; world: 'blockdeep' | 'tower' | 'snake' | 'breaker'; x: number; y: number } | { kind: 'shop' | 'bench' | 'tokens'; x: number; y: number };
 
 export const HUB_W = 34;
 export const HUB_H = 22;
 export const HUB_THINGS: HubThing[] = [
   { kind: 'cab', world: 'blockdeep', x: 7 * TILE, y: 3 * TILE },
-  { kind: 'cab', world: 'rail', x: 13 * TILE, y: 3 * TILE },
-  { kind: 'cab', world: 'tide', x: 21 * TILE, y: 3 * TILE },
-  { kind: 'cab', world: 'soon', x: 27 * TILE, y: 3 * TILE },
+  { kind: 'cab', world: 'tower', x: 13 * TILE, y: 3 * TILE },
+  { kind: 'cab', world: 'snake', x: 21 * TILE, y: 3 * TILE },
+  { kind: 'cab', world: 'breaker', x: 27 * TILE, y: 3 * TILE },
   { kind: 'tokens', x: 17 * TILE, y: 7 * TILE },
   { kind: 'shop', x: 3.5 * TILE, y: 11 * TILE },
   { kind: 'bench', x: 30.5 * TILE, y: 11 * TILE },
@@ -270,89 +270,3 @@ export function caveMap(seed: number): Cave {
   };
 }
 
-// ---------- the Pixel Meadow (Glitch Tide) ----------
-
-export const MEADOW_W = 50;
-export const MEADOW_H = 26;
-export const BEACON = { x: 5 * TILE, y: 13 * TILE, r: 34 };
-
-export function meadowMap(): TileMap {
-  const w = MEADOW_W, h = MEADOW_H;
-  const t = new Uint8Array(w * h);
-  const r = rng(77);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (y <= 1 || y >= h - 2 || x === 0) t[y * w + x] = T.wall;
-      // rocky edges that wobble
-      else if ((y === 2 || y === h - 3) && r() < 0.4) t[y * w + x] = T.wall;
-    }
-  }
-  // a few boulders to fight around (not near the beacon or the spawn side)
-  for (const [bx, by] of [[14, 6], [15, 6], [22, 19], [23, 19], [28, 8], [19, 12], [33, 16], [34, 16], [38, 7], [26, 14]]) t[by * w + bx] = T.wall;
-  return { w, h, t, theme: 'meadow' };
-}
-
-// ---------- the Neon Rail track ----------
-
-export interface Track {
-  xs: Float32Array;
-  ys: Float32Array;
-  /** Distance along the track at each point. */
-  ds: Float32Array;
-  len: number;
-  n: number;
-  half: number;
-  pads: number[];
-  minX: number; minY: number; maxX: number; maxY: number;
-}
-
-const TRACK_POINTS: [number, number][] = [
-  [600, 1800], [600, 1100], [760, 640], [1200, 440], [1650, 560], [1950, 850], [2350, 640], [2900, 620], [3250, 980], [3080, 1460],
-  [2550, 1600], [2250, 1980], [2620, 2420], [2380, 2860], [1600, 2950], [1080, 2600], [1300, 2160], [900, 2140],
-];
-
-export function buildTrack(): Track {
-  const per = 26;
-  const P = TRACK_POINTS;
-  const m = P.length;
-  const n = m * per;
-  const xs = new Float32Array(n), ys = new Float32Array(n), ds = new Float32Array(n);
-  for (let i = 0; i < m; i++) {
-    const p0 = P[(i - 1 + m) % m], p1 = P[i], p2 = P[(i + 1) % m], p3 = P[(i + 2) % m];
-    for (let k = 0; k < per; k++) {
-      const s = k / per, s2 = s * s, s3 = s2 * s;
-      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * s + (2 * a - 5 * b + 4 * c - d) * s2 + (-a + 3 * b - 3 * c + d) * s3);
-      xs[i * per + k] = f(p0[0], p1[0], p2[0], p3[0]);
-      ys[i * per + k] = f(p0[1], p1[1], p2[1], p3[1]);
-    }
-  }
-  let len = 0;
-  for (let i = 0; i < n; i++) {
-    ds[i] = len;
-    const j = (i + 1) % n;
-    len += Math.hypot(xs[j] - xs[i], ys[j] - ys[i]);
-  }
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (let i = 0; i < n; i++) { minX = Math.min(minX, xs[i]); maxX = Math.max(maxX, xs[i]); minY = Math.min(minY, ys[i]); maxY = Math.max(maxY, ys[i]); }
-  const pads = [Math.round(n * 0.12), Math.round(n * 0.3), Math.round(n * 0.47), Math.round(n * 0.62), Math.round(n * 0.8), Math.round(n * 0.93)];
-  return { xs, ys, ds, len, n, half: 120, pads, minX, minY, maxX, maxY };
-}
-
-/** The closest track point to (x, y), searching near `hint` first. */
-export function nearestOnTrack(tr: Track, x: number, y: number, hint: number): number {
-  let best = hint, bd = Infinity;
-  const look = (i: number) => {
-    const j = ((i % tr.n) + tr.n) % tr.n;
-    const d = (tr.xs[j] - x) ** 2 + (tr.ys[j] - y) ** 2;
-    if (d < bd) { bd = d; best = j; }
-  };
-  for (let k = -40; k <= 40; k++) look(hint + k);
-  // way off (just spawned or warped): check everything
-  if (bd > (tr.half * 3) ** 2) for (let i = 0; i < tr.n; i++) look(i);
-  return best;
-}
-
-export const trackDir = (tr: Track, i: number) => {
-  const a = ((i % tr.n) + tr.n) % tr.n, b = (a + 1) % tr.n;
-  return Math.atan2(tr.ys[b] - tr.ys[a], tr.xs[b] - tr.xs[a]);
-};

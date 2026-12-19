@@ -1,20 +1,21 @@
 // Emberwake's picture: the open world (terrain, forests, the lake, Emberhollow, the Last Wall, ruins, shrines and
-// the crater), the sky with Solenne flying across it, day and night, the Lightbearers, the Legion and the effects.
+// the crater), the sky with Solenne flying across it, the grey the color is painted back into, the Lightbearers, the Legion and the effects.
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
 import { addToTorso, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
-  animateEnemy, buildBallista, buildChain, buildChainStone, buildDragon, buildEnemy, buildGlider, buildHouse, buildKing, buildLantern,
-  buildNpc, buildPumpkin, buildRing, buildRuinTower, buildShield, buildShrine, buildStoneBox, buildWeapon, toon, type ERig,
+  animateEnemy, buildChain, buildChainStone, buildDragon, buildEnemy, buildGlider, buildHouse, buildKing, buildLantern,
+  buildHeart, buildNpc, buildRuinTower, buildShield, buildShrine, buildStoneBox, buildWeapon, toon, type ERig,
 } from './models';
 import { EK, ENEMIES, ROLES } from './data';
 import {
-  BOARD, BUILD_SPOTS, CHAIN_SPOTS, CRATER, HEARTH, HOUSES, LAKE, LAMP_SPOTS, NPCS, PLOTS, POT, RINGS, SHRINES, SIZE, SOLIDS, SPIRE,
+  CHAIN_SPOTS, CRATER, HEARTH, HOUSES, LAKE, LAMPS, NPCS, SHRINES, SIZE, SMOTHER_R, SOLIDS, SPIRE,
   UPDRAFTS, VILLAGE, WALL, WATER, groundAt, terrain,
 } from './world';
 import { ES, PK, PRS, TS, type WorldState } from './sim';
+import { LN, type LightMap } from './light';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character; role: number;
@@ -22,7 +23,7 @@ export interface ShownP {
 }
 
 interface PersonV { rig: Rig; key: string; tag: THREE.Sprite | null; weapon: THREE.Group; shield: THREE.Group | null; glider: THREE.Group; lantern: THREE.Group; lanternLight: THREE.PointLight | null; aura: THREE.Mesh; role: number; lastSwing: number; swingT: number; px: number; pz: number; speed: number; pos: THREE.Vector3 }
-interface EnemyV { rig: ERig | null; king?: ReturnType<typeof buildKing>; stone?: ReturnType<typeof buildChainStone>; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; bar: THREE.Sprite | null; barV: number; atk: number; atkT: number; seen: boolean }
+interface EnemyV { rig: ERig | null; king?: ReturnType<typeof buildKing>; stone?: ReturnType<typeof buildChainStone>; heart?: ReturnType<typeof buildHeart>; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; bar: THREE.Sprite | null; barV: number; atk: number; atkT: number; seen: boolean }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: string; vx?: number; vy?: number; vz?: number; r?: number }
 
 export interface Light { day: number; sun: number; sunset: number; done: boolean }
@@ -58,15 +59,16 @@ export class View {
   private sleeping: ReturnType<typeof buildDragon>;
   private windowMats = new Set<THREE.MeshToonMaterial>();
   private nightK = 0;
-  private plots: THREE.Group[] = [];
-  private ballistas: { g: THREE.Group; arm: THREE.Group; ghost: THREE.Mesh; lv: number }[] = [];
-  private lamps: { g: THREE.Group; light: THREE.PointLight; base: THREE.Mesh }[] = [];
+  private lampGlobes!: THREE.InstancedMesh;
+  private lampHalos!: THREE.InstancedMesh;
+  private lampLit: number[] = [];
+  /** The light map as a picture every world material reads, to know how much color to show. */
+  private lightTex = new THREE.DataTexture(new Uint8Array(LN * LN), LN, LN, THREE.RedFormat, THREE.UnsignedByteType);
+  private lightVersion = -1;
   private shrines: (ReturnType<typeof buildShrine> & { light: THREE.PointLight; lit: boolean })[] = [];
   private turrets: THREE.Group[] = [];
   private turretTemplate: THREE.Group;
-  private rings: THREE.Mesh[] = [];
   private chains: (THREE.Group | null)[] = [];
-  private groundLantern: THREE.Group;
   private water!: THREE.Mesh;
   private mist: THREE.Mesh;
   private updrafts: THREE.Points[] = [];
@@ -100,6 +102,7 @@ export class View {
     this.buildVillage();
     this.buildWallAndRuins();
     this.buildShrines();
+    this.buildLamps();
     this.sky = this.buildSky();
     this.sleeping = buildDragon(false, 1.4);
     this.sleeping.g.position.set(CRATER.x, CRATER.floor + 2.2, CRATER.z - 4);
@@ -127,14 +130,6 @@ export class View {
     this.hearthLight.position.set(HEARTH.x, VILLAGE.y + 3.5, HEARTH.z);
     this.scene.add(this.hearthLight);
 
-    // the Last Lantern when it's on the ground
-    this.groundLantern = buildLantern().g;
-    this.groundLantern.scale.setScalar(2);
-    const gl = new THREE.PointLight('#ffc060', 25, 14, 1.5);
-    gl.position.y = 0.5;
-    this.groundLantern.add(gl);
-    this.scene.add(this.groundLantern);
-
     // the mist that hides the crater until the shrines burn
     this.mist = new THREE.Mesh(new THREE.CylinderGeometry(CRATER.rim + 4, CRATER.rim + 4, 50, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#3a2a5a', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
     this.mist.position.set(CRATER.x, CRATER.floor + 20, CRATER.z);
@@ -147,6 +142,9 @@ export class View {
     this.turretTemplate.add(tHead);
 
     this.mergeStatics();
+    this.lightTex.magFilter = this.lightTex.minFilter = THREE.LinearFilter;
+    this.lightTex.needsUpdate = true;
+    this.greyWorld();
     noOutline(this.scene);
     this.outline = phone ? null : new OutlineEffect(this.renderer, { defaultThickness: 0.0032, defaultColor: [0.08, 0.06, 0.1], defaultAlpha: 1 });
     this.resize();
@@ -336,32 +334,6 @@ export class View {
     // the Hearth's stone ring
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.8, 14), toon({ color: '#8a8478' }));
     this.add(ring, HEARTH.x, VILLAGE.y + 0.4, HEARTH.z);
-    // garden plots
-    PLOTS.forEach((p) => {
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.8), toon({ color: '#5a3a22' }));
-      this.add(soil, p.x, VILLAGE.y + 0.05, p.z);
-      const g = new THREE.Group();
-      this.add(g, p.x, VILLAGE.y + 0.18, p.z, 0, true);
-      this.plots.push(g);
-    });
-    // a fence around the garden
-    const fence = toon({ color: '#8a6a40' });
-    for (let i = 0; i <= 10; i++) {
-      for (const z of [159.6, 171.6]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), fence); this.add(post, -32.5 + i * 1.9, VILLAGE.y + 0.45, z); }
-    }
-    // Pip's pot
-    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), toon({ color: '#2a2a32', side: THREE.DoubleSide }));
-    this.add(pot, POT.x, VILLAGE.y + 1.0, POT.z);
-    const soup = new THREE.Mesh(new THREE.CircleGeometry(0.75, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff9a3a' }));
-    this.add(soup, POT.x, VILLAGE.y + 1.25, POT.z);
-    const potFire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.7, 8), new THREE.MeshBasicMaterial({ color: '#ff7a20' }));
-    this.add(potFire, POT.x, VILLAGE.y + 0.3, POT.z);
-    // Tula's festival board and strings of lanterns
-    const board = new THREE.Group();
-    board.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.6, 0.15), toon({ color: '#c8a070' })).translateY(1.8));
-    for (const s of [-1, 1]) board.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.6, 0.15), toon({ color: '#6a4a2a' })).translateX(s * 1.2).translateY(1.3));
-    board.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.02), toon({ color: '#fff3d8' })).translateY(1.85).translateZ(0.09));
-    this.add(board, BOARD.x, VILLAGE.y, BOARD.z, -2.5);
     const bulbM = new THREE.MeshBasicMaterial({ color: '#ffcf6a' });
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * Math.PI * 2, r = 20;
@@ -383,17 +355,6 @@ export class View {
       tag.scale.multiplyScalar(0.8 / 0.75);
       g.add(tag);
       this.npcs.push(g);
-    });
-    // pumpkin lamp spots
-    LAMP_SPOTS.forEach((s) => {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.5, 8), toon({ color: '#8a8478' }));
-      this.add(base, s.x, groundAt(s.x, s.z) + 0.25, s.z);
-      const g = buildPumpkin(2.2);
-      this.add(g, s.x, groundAt(s.x, s.z) + 0.5, s.z, 0, true);
-      const light = new THREE.PointLight('#ff8a20', 0, 14, 1.5);
-      light.position.set(s.x, groundAt(s.x, s.z) + 2, s.z);
-      this.scene.add(light);
-      this.lamps.push({ g, light, base });
     });
   }
 
@@ -459,15 +420,6 @@ export class View {
         this.add(m, s.cx!, (s.top + base) / 2, s.cz!);
       }
     }
-    // ballista spots on the wall
-    BUILD_SPOTS.forEach((s) => {
-      const { g, arm } = buildBallista();
-      this.add(g, s.x, WALL.top, s.z, Math.PI, true);
-      g.visible = false;
-      const ghost = new THREE.Mesh(new THREE.RingGeometry(1, 1.3, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.6 }));
-      this.add(ghost, s.x, WALL.top + 0.05, s.z, 0, true);
-      this.ballistas.push({ g, arm, ghost, lv: 0 });
-    });
     // warm air columns
     UPDRAFTS.forEach((u) => {
       const n = 60, pos = new Float32Array(n * 3);
@@ -493,6 +445,82 @@ export class View {
       this.shrines.push({ ...sh, light, lit: false });
     });
     CHAIN_SPOTS.forEach(() => this.chains.push(null));
+  }
+
+  /** Ember Lamps: a stone post with a glass globe. Lit ones glow gold with a soft halo. */
+  private buildLamps() {
+    const post = toon({ color: '#6a6258' }), cap = toon({ color: '#3a3430' });
+    for (const l of LAMPS) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 2.6, 6), post);
+      this.add(p, l.x, l.y + 1.3, l.z);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.5, 6), cap);
+      this.add(top, l.x, l.y + 3.55, l.z);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.35, 6), post);
+      this.add(foot, l.x, l.y + 0.15, l.z);
+    }
+    this.lampGlobes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 12, 9), new THREE.MeshBasicMaterial({ color: '#ffffff' }), LAMPS.length);
+    this.lampHalos = new THREE.InstancedMesh(new THREE.SphereGeometry(1.4, 12, 9), new THREE.MeshBasicMaterial({ color: '#ffc860', transparent: true, opacity: 0.22, depthWrite: false }), LAMPS.length);
+    const m = new THREE.Matrix4();
+    LAMPS.forEach((l, i) => {
+      m.makeTranslation(l.x, l.y + 3.05, l.z);
+      this.lampGlobes.setMatrixAt(i, m);
+      this.lampGlobes.setColorAt(i, new THREE.Color('#4a4a58'));
+      this.lampHalos.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      this.lampLit.push(-1);
+    });
+    (this.lampGlobes.material as THREE.Material).userData.outlineParameters = { visible: false };
+    (this.lampHalos.material as THREE.Material).userData.outlineParameters = { visible: false };
+    this.scene.add(this.lampGlobes, this.lampHalos);
+  }
+
+  /** Every world material shows grey where the light map is dark and full color where it's lit. People, shadows,
+   *  fire and the sky keep their own colors (they're added later, or skipped here). */
+  private greyWorld() {
+    const tex = this.lightTex, size = SIZE;
+    // patched copies, so materials shared with other models (and other games) stay as they were
+    const copies = new Map<THREE.Material, THREE.Material>();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      const orig = mesh.material as THREE.Material;
+      const have = copies.get(orig);
+      if (have) { mesh.material = have; return; }
+      if (!(orig instanceof THREE.MeshToonMaterial || orig instanceof THREE.MeshStandardMaterial || orig instanceof THREE.MeshLambertMaterial)) return;
+      if ((orig as THREE.MeshToonMaterial).emissiveIntensity > 0.3 && (orig as THREE.MeshToonMaterial).emissive?.getHex()) return; // glowing things stay bright
+      const mat = orig.clone();
+      mat.userData = { ...(orig as THREE.Material).userData };
+      copies.set(orig, mat);
+      mesh.material = mat;
+      if (this.windowMats.has(orig as THREE.MeshToonMaterial)) { this.windowMats.delete(orig as THREE.MeshToonMaterial); this.windowMats.add(mat as THREE.MeshToonMaterial); }
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.ewLight = { value: tex };
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vEwUv;')
+          .replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 ewW = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  ewW = instanceMatrix * ewW;
+  #endif
+  ewW = modelMatrix * ewW;
+  vEwUv = (ewW.xz + ${size.toFixed(1)}) / ${(size * 2).toFixed(1)};`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vEwUv;\nuniform sampler2D ewLight;')
+          .replace('#include <tonemapping_fragment>', `float ewL = smoothstep(0.12, 0.62, texture2D(ewLight, vEwUv).r);
+  float ewG = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+  gl_FragColor.rgb = mix(vec3(ewG) * vec3(0.66, 0.66, 0.78), gl_FragColor.rgb * (1.0 + 0.06 * ewL), ewL);
+  #include <tonemapping_fragment>`);
+      };
+      mat.customProgramCacheKey = () => 'ew-grey';
+      mat.needsUpdate = true;
+    });
+  }
+
+  /** Copies the light map into the picture (only when it changed). */
+  setLightMap(map: LightMap) {
+    if (map.version === this.lightVersion) return;
+    this.lightVersion = map.version;
+    (this.lightTex.image.data as Uint8Array).set(map.v);
+    this.lightTex.needsUpdate = true;
   }
 
   private buildSky() {
@@ -527,48 +555,21 @@ export class View {
   }
 
   // ---------- the world's state ----------
-  setWorld(w: WorldState, now: number, myCarrier: boolean) {
-    // the Hearth glows weaker as it's hurt
-    const hf = Math.max(0.15, w.hearth / w.hearthMax);
-    this.hearthFire.scale.set(0.5 + hf * 0.5, 0.5 + hf * 0.5, 0.5 + hf * 0.5);
+  setWorld(w: WorldState) {
     this.hearthFire.children.forEach((f, i) => { if (f.userData.base) { f.scale.y = 0.85 + Math.sin(this.time * (7 + i) + i * 2) * 0.18; f.rotation.y += 0.02; } });
-    // plots
-    w.plots.forEach((ready, i) => {
-      const g = this.plots[i];
-      const want = ready === 0 ? 'empty' : ready <= now ? 'ripe' : 'grow';
-      const k = ready === 0 ? 0 : Math.max(0.15, 1 - (ready - now) / 40);
-      if (g.userData.state !== want) {
-        g.clear();
-        g.userData.state = want;
-        if (want !== 'empty') {
-          for (let j = 0; j < 4; j++) {
-            const p = buildPumpkin(1, want === 'ripe');
-            p.position.set((j % 2 - 0.5) * 1.6, 0, (Math.floor(j / 2) - 0.5) * 1.8);
-            g.add(p);
-          }
-          for (let j = 0; j < 6; j++) {
-            const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 4).scale(1, 0.3, 1), toon({ color: '#5a9a3a' }));
-            leaf.position.set(Math.sin(j) * 1.2, 0.08, Math.cos(j) * 1.2);
-            g.add(leaf);
-          }
-        }
-      }
-      if (want === 'grow') g.children.forEach((c, j) => { if (j < 4) c.scale.setScalar(k * 1.3); });
-      if (want === 'ripe') g.children.forEach((c, j) => { if (j < 4) c.scale.setScalar(1.3 + Math.sin(this.time * 3 + j) * 0.05); });
-    });
-    // ballistas
-    w.ballistas.forEach((lv, i) => {
-      const b = this.ballistas[i];
-      b.g.visible = lv > 0;
-      b.ghost.visible = lv === 0;
-      if (lv !== b.lv) { b.lv = lv; b.g.scale.setScalar(lv === 2 ? 1.35 : 1); }
-    });
     // lamps
+    const m = new THREE.Matrix4(), col = new THREE.Color();
+    let changed = false;
     w.lamps.forEach((on, i) => {
-      const l = this.lamps[i];
-      l.g.visible = !!on;
-      l.light.intensity = on ? 30 + Math.sin(this.time * 7 + i) * 4 : 0;
+      if (this.lampLit[i] === on) return;
+      this.lampLit[i] = on;
+      changed = true;
+      const l = LAMPS[i];
+      this.lampGlobes.setColorAt(i, col.set(on ? '#ffe08a' : '#4a4a58'));
+      this.lampHalos.setMatrixAt(i, on ? m.makeTranslation(l.x, l.y + 3.05, l.z) : m.makeScale(0, 0, 0));
     });
+    if (changed) { this.lampGlobes.instanceColor!.needsUpdate = true; this.lampHalos.instanceMatrix.needsUpdate = true; }
+    (this.lampHalos.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(this.time * 3) * 0.04;
     // shrines
     this.shrines.forEach((s, i) => {
       const lit = !!(w.shrines & (1 << i));
@@ -581,13 +582,9 @@ export class View {
         s.g.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial; if (m?.emissive && m.color?.getHexString() === 'ffb347') m.emissiveIntensity = lit ? 1.2 : 0; });
       }
     });
-    // the Lantern on the ground
-    this.groundLantern.visible = w.carrier < 0;
-    if (w.carrier < 0) this.groundLantern.position.set(w.lantern[0], w.lantern[1] + Math.sin(this.time * 2) * 0.15, w.lantern[2]);
     // the crater: mist until the shrines are lit, the sleeping dragon until the end
-    const allLit = w.shrines === 7;
-    this.mist.visible = !allLit;
-    this.sleeping.g.visible = w.quest < 7;
+    this.mist.visible = w.shrines !== 7;
+    this.sleeping.g.visible = w.quest < 6;
     // the Moon Chains
     CHAIN_SPOTS.forEach((c, i) => {
       const on = w.boss.on && (w.boss.chains[i] ?? 0) > 0;
@@ -599,32 +596,6 @@ export class View {
         this.scene.remove(this.chains[i]!);
         this.chains[i] = null;
       }
-    });
-    // relay rings
-    if (w.race.on && !this.rings.length) {
-      RINGS.forEach(([x, h, z, r], i) => {
-        const ring = buildRing(r);
-        const nx = RINGS[(i + 1) % RINGS.length];
-        ring.position.set(x, groundAt(x, z) + h, z);
-        ring.lookAt(nx[0], groundAt(nx[0], nx[2]) + nx[1], nx[2]);
-        noOutline(ring);
-        this.scene.add(ring);
-        this.rings.push(ring);
-      });
-    } else if (!w.race.on && this.rings.length) {
-      for (const r of this.rings) this.scene.remove(r);
-      this.rings = [];
-    }
-    void myCarrier;
-  }
-
-  /** Marks the ring you need next (the rest go faint). */
-  setNextRing(next: number) {
-    this.rings.forEach((r, i) => {
-      const m = r.material as THREE.MeshBasicMaterial;
-      m.opacity = i === next ? 0.95 : i < next ? 0.08 : 0.3;
-      m.color.set(i === next ? '#ffd23f' : '#ffffff');
-      r.scale.setScalar(i === next ? 1 + Math.sin(this.time * 5) * 0.06 : 1);
     });
   }
 
@@ -719,14 +690,13 @@ export class View {
       v.glider.visible = gliding;
       v.weapon.visible = !gliding && !climbing && !swimming;
       if (v.shield) v.shield.visible = v.weapon.visible;
-      const carrier = !!(s.flags & 1);
-      v.lantern.visible = carrier;
-      if (v.lanternLight) v.lanternLight.intensity = carrier ? 3 + this.nightK * 20 : 0;
-      v.aura.visible = !!(s.flags & 8) || !!(s.flags & 4) || !!(s.flags & 2);
+      v.lantern.visible = !s.down;
+      if (v.lanternLight) v.lanternLight.intensity = s.down ? 0 : 2 + this.nightK * 6;
+      v.aura.visible = !!(s.flags & 8) || !!(s.flags & 4);
       if (v.aura.visible) {
         const m = v.aura.material as THREE.MeshBasicMaterial;
         m.color.set(s.flags & 4 ? '#8ab8ff' : s.flags & 8 ? '#ff6a4a' : '#ffb060');
-        m.opacity = (s.flags & 2 && !(s.flags & 12) ? 0.12 : 0.25) + Math.sin(this.time * 6) * 0.05;
+        m.opacity = 0.25 + Math.sin(this.time * 6) * 0.05;
       }
       if (v.tag) v.tag.visible = !s.down || Math.sin(this.time * 6) > 0;
     }
@@ -781,6 +751,7 @@ export class View {
         v = { rig: null, k, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, bar: null, barV: -1, atk, atkT: 1, seen: true };
         if (k === EK.king) { v.king = buildKing(); noOutline(v.king.g); this.add(v.king.g, x, y, z, 0, true); }
         else if (k === EK.chain) { v.stone = buildChainStone(); noOutline(v.stone.g); this.add(v.stone.g, x, CRATER.floor, z, 0, true); }
+        else if (k === EK.heart) { v.heart = buildHeart(SMOTHER_R); noOutline(v.heart.g); this.add(v.heart.g, x, y, z, 0, true); }
         else {
           v.rig = buildEnemy(k);
           noOutline(v.rig.root);
@@ -795,14 +766,14 @@ export class View {
       const pct = Math.round(frac * 50);
       if (pct !== v.barV && k !== EK.king) {
         v.barV = pct;
-        const holder = v.rig?.root ?? v.stone?.g;
+        const holder = v.rig?.root ?? v.stone?.g ?? v.heart?.crystal;
         if (v.bar) { holder?.remove(v.bar); (v.bar.material as THREE.SpriteMaterial).map?.dispose(); v.bar.material.dispose(); }
         v.bar = healthBar(frac, k === EK.chain ? '#8ab8ff' : '#c070ff');
-        v.bar.position.y = k === EK.chain ? 4.2 : ENEMIES[k].size * 2.1 + 0.2;
-        if (k === EK.brute || k === EK.chain) v.bar.scale.set(1.6, 0.16, 1);
+        v.bar.position.y = k === EK.chain ? 4.2 : k === EK.heart ? 3.4 : ENEMIES[k].size * 2.1 + 0.2;
+        if (k === EK.brute || k === EK.chain || k === EK.heart) v.bar.scale.set(1.6, 0.16, 1);
         holder?.add(v.bar);
       }
-      if (v.bar) v.bar.visible = frac < 1 || k === EK.chain;
+      if (v.bar) v.bar.visible = frac < 1 || k === EK.chain || k === EK.heart;
       if (v.rig) {
         const slowed = es[i + 9] & 3;
         v.rig.body.scale.setScalar(1);
@@ -812,7 +783,7 @@ export class View {
     }
     for (const [id, v] of this.enemies) {
       if (!v.seen) {
-        const o = v.rig?.root ?? v.king?.g ?? v.stone?.g;
+        const o = v.rig?.root ?? v.king?.g ?? v.stone?.g ?? v.heart?.g;
         if (o) this.scene.remove(o);
         this.enemies.delete(id);
         continue;
@@ -839,6 +810,11 @@ export class View {
         g.rotation.y = Math.atan2(cam.x - v.x, cam.z - v.z);
         v.king.crown.rotation.y += dt * 0.4;
         v.king.hands.forEach((h, i) => { h.rotation.x = -0.3 - atkPose * 1.2 + Math.sin(this.time + i) * 0.15; });
+      } else if (v.heart) {
+        v.heart.crystal.rotation.y += dt * 0.6;
+        v.heart.crystal.position.y = 2.2 + Math.sin(this.time * 1.4) * 0.25;
+        const beat = 1 + Math.max(0, Math.sin(this.time * 3)) * 0.08 + (v.atkT < 1 ? 0.1 : 0);
+        v.heart.crystal.scale.setScalar(beat);
       } else if (v.stone) {
         v.stone.rune.rotation.y += dt * 1.5;
         v.stone.rune.position.y = 2.4 + Math.sin(this.time * 2) * 0.2;

@@ -6,6 +6,7 @@ import {
   ALTAR, BK, BUILDINGS, CAMP_R, HEIRS, KEEP, KEEP_Y, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WAR_SPAWNS,
   blocked, heightAt, nextPoint, type Body, type Res,
 } from './world';
+import { armorBlock, armorMul, charmMul, MAX_POWER, rollGear, weaponMul, type Gear, type Rarity } from './loot';
 import { CHOICE, DECREES, ENDING_STEP, STEPS, loopWar, stepAt, type Line, type StepKind } from './story';
 
 export { MAX_PLAYERS };
@@ -32,7 +33,7 @@ const PROJ_KINDS: Record<string, number> = { bolt: PK.frost, arrow: PK.arrow, no
 
 // ---------- messages ----------
 export type Sub = '' | 'prep' | 'wave' | 'rest' | 'lost' | 'won' | 'ready' | 'play' | 'done' | 'vote' | 'result' | 'fight' | 'reveal' | 'choice';
-export interface Save { lvl: number; xp: number }
+export interface Save { lvl: number; xp: number; gear?: number[] }
 export type ToHost =
   | { t: 'hi'; name: string; heir: number; save?: Save }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; fly: number }
@@ -42,7 +43,10 @@ export type ToHost =
   | { t: 'build'; plot: number; kind: number }
   | { t: 'vote'; opt: number }
   | { t: 'heir'; heir: number }
-  | { t: 'skip' };
+  | { t: 'skip' }
+  | { t: 'bell' }
+  | { t: 'roll' }
+  | { t: 'gear'; w: number; a: number; c: number };
 export interface KState {
   step: number; sub: Sub; endAt: number; prog: number; need: number;
   wood: number; stone: number; gold: number; plots: number[]; shards: number; camps: number;
@@ -66,7 +70,8 @@ export type ToFriend =
   | { t: 'msg'; text: string }
   | { t: 'say'; lines: Line[]; chapter: string; title: string }
   | { t: 'cut'; id: 'intro' | 'reveal' | 'defeat' | 'heal' }
-  | { t: 'feast'; winner: string; score: number };
+  | { t: 'feast'; winner: string; score: number }
+  | { t: 'loot'; g: Gear };
 export const PS = 14, ES = 9, PR = 6, IT = 4;
 
 // ---------- what gets saved (the host's kingdom) ----------
@@ -95,6 +100,7 @@ export interface P {
   x: number; y: number; z: number; yaw: number; pitch: number; fly: number;
   hp: number; dead: number; swing: number; sp: number; cd: number; spCd: number; buff: number; lastHurt: number; useCd: number;
   lvl: number; xp: number; kills: number;
+  roll: number; gw: number; ga: number; gc: number;
 }
 interface E {
   id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; body: Body;
@@ -109,6 +115,8 @@ interface Item { id: number; kind: number; x: number; z: number; until: number }
 const RESPAWN = 6;
 const spawnPoint = (i: number): [number, number] => { const a = i * 2.4; return [ALTAR.x + Math.cos(a) * 6, ALTAR.z + 7 + Math.sin(a) * 2]; };
 export const RING = { x: 0, z: 11, r: 3.6 };
+/** First to this many points wins a feast game (no clock). */
+export const FEAST_WIN = { catch: 15, hill: 30 };
 
 export class Host {
   players = new Map<number, P>();
@@ -170,9 +178,9 @@ export class Host {
   griffins() { return this.count('roost') > 0; }
   freeHeirs() { const used = new Set([...this.players.values()].map((p) => p.heir)); return HEIRS.map((_, i) => i).filter((i) => !used.has(i)); }
 
-  maxHp(p: P) { return Math.round(HEIRS[p.heir].hp * (1 + 0.08 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount())); }
+  maxHp(p: P) { return Math.round(HEIRS[p.heir].hp * (1 + 0.08 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * armorMul(p.ga)); }
   dmgMul(p: P) {
-    let m = (1 + 0.06 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * (1 + 0.12 * Math.min(2, this.count('forge')));
+    let m = weaponMul(p.gw) * (1 + 0.06 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * (1 + 0.12 * Math.min(2, this.count('forge')));
     if (this.k.decrees[0] === 1) m *= 1.15;
     if (p.buff > this.now()) m *= 2;
     return m;
@@ -189,6 +197,7 @@ export class Host {
       id, name: String(name).slice(0, 14) || HEIRS[h].name, heir: h, x: sx, y: heightAt(sx, sz), z: sz, yaw: Math.PI, pitch: 0, fly: 0,
       hp: 1, dead: 0, swing: 0, sp: 0, cd: 0, spCd: 0, buff: 0, lastHurt: -99, useCd: 0,
       lvl: n(save?.lvl, 1, MAX_LVL), xp: n(save?.xp, 0, 1e6), kills: 0,
+      roll: 0, gw: n(save?.gear?.[0], 0, MAX_POWER), ga: n(save?.gear?.[1], 0, MAX_POWER), gc: n(save?.gear?.[2], 0, MAX_POWER),
     };
     this.players.set(id, p);
     p.hp = this.maxHp(p);
@@ -235,12 +244,21 @@ export class Host {
       case 'vote':
         if (this.sub !== 'vote' && this.sub !== 'choice') return;
         this.votes.set(id, m.opt ? 1 : 0); this.kDirty = true;
-        if (this.votes.size >= this.players.size) this.endAt = Math.min(this.endAt, t + 1.5);
+        if (this.votes.size >= this.players.size) this.endAt = t + 1.5;
         break;
       case 'heir':
         if (this.freeHeirs().includes(m.heir)) { p.heir = m.heir; p.hp = this.maxHp(p); this.rosterDirty = true; this.dirtyMe.add(id); this.kDirty = true; }
         break;
       case 'skip': if (id === 0) this.skip(); break;
+      case 'bell': this.ringBell(p); break;
+      case 'roll': if (!p.dead) p.roll = t + 0.45; break;
+      case 'gear': {
+        const c = (v: unknown) => Math.max(0, Math.min(MAX_POWER, Math.floor(Number(v) || 0)));
+        const frac = p.hp / this.maxHp(p);
+        p.gw = c(m.w); p.ga = c(m.a); p.gc = c(m.c);
+        p.hp = Math.max(1, Math.round(this.maxHp(p) * frac));
+        break;
+      }
     }
   }
 
@@ -279,6 +297,7 @@ export class Host {
       // everyone close by shares some of it
       for (const q of this.players.values()) if (q.id !== by && Math.hypot(q.x - e.x, q.z - e.z) < 30) this.gainXp(q, Math.round(d.xp * 0.4));
       if (d.gold) { this.k.gold += d.gold; this.kDirty = true; }
+      this.maybeDrop(e);
       if (e.kind === EK.knight) this.toast('⚔️ The Thorn Knight falls! Something small and wooden clatters to the ground...');
     }
   }
@@ -287,7 +306,8 @@ export class Host {
     if (p.dead) return;
     const s = this.step().kind;
     if (s === 'feast' || s === 'council' || s === 'ending' || (s === 'boss' && this.sub !== 'fight')) return;
-    p.hp -= Math.round(dmg);
+    if (p.roll > this.now()) return;
+    p.hp -= Math.round(dmg * (1 - armorBlock(p.ga)));
     p.lastHurt = this.now();
     this.send(p.id, { t: 'fx', k: 'hurt', x: p.x, y: p.y, z: p.z, c: p.id });
     if (p.hp <= 0) {
@@ -347,7 +367,7 @@ export class Host {
     const h = HEIRS[p.heir];
     if (p.dead || t < p.spCd - 0.1) return;
     if (this.step().kind === 'feast' || this.step().kind === 'council') return;
-    p.spCd = t + h.special.cd;
+    p.spCd = t + h.special.cd * charmMul(p.gc);
     p.sp++;
     this.dirtyMe.add(p.id);
     const mul = this.dmgMul(p);
@@ -487,27 +507,27 @@ export class Host {
     const t = this.now();
     this.stepAt = t;
     this.prog = 0; this.wave = 0; this.queue = []; this.builtThisSeason = 0; this.bell = false;
-    this.scores.clear(); this.votes.clear(); this.voteKind = ''; this.items = []; this.guestNames.clear();
+    this.scores.clear(); this.votes.clear(); this.voteKind = ''; this.items = s.kind === 'feast' ? [] : this.items.filter((it) => it.kind >= 2); this.guestNames.clear();
     this.clearGroup('war', 'guest', 'road', 'boss');
     for (const e of [...this.ents.values()]) if (e.kind === EK.soldier) this.ents.delete(e.id);
     this.sub = '';
     this.endAt = 0;
     switch (s.kind) {
-      case 'peace': this.endAt = t + (s.secs ?? 300); break;
+      case 'peace': break; // no clock: someone rings the war bell when the town is ready
       case 'war':
-        this.sub = 'prep'; this.endAt = t + 15;
+        this.sub = 'prep'; // waits for the war bell
         this.altarMax = Math.round(3000 * this.scale() * (this.k.decrees[1] === 1 ? 1.5 : 1) * (1 + 0.2 * loopWar(i)));
         this.altar = this.altarMax;
         this.clearGroup('wild');
         break;
       case 'feast':
-        this.sub = 'ready'; this.endAt = t + 8;
+        this.sub = 'ready'; this.endAt = t + 5;
         this.clearGroup('wild', 'camp'); this.campUp.clear();
         GUESTS.forEach((n, gi) => { const e = this.spawn(EK.guest, Math.cos(gi * 2) * 8, Math.sin(gi * 2) * 8 + 6, 'guest'); this.guestNames.set(e.id, n); });
         for (const p of this.players.values()) { const [x, z] = spawnPoint(p.id); this.tpTo(p, x, z + 2); this.scores.set(p.id, 0); }
         for (const g of this.guestNames.keys()) this.scores.set(-g, 0);
         break;
-      case 'council': this.sub = 'vote'; this.endAt = t + 35; this.voteKind = 'council'; break;
+      case 'council': this.sub = 'vote'; this.voteKind = 'council'; break; // ends when every heir has voted
       case 'march':
         for (let n = 0; n < 6; n++) this.spawn(EK.thornling, (n % 3 - 1) * 8, -70 - n * 4, 'road');
         this.spawn(EK.golem, -6, -100, 'road'); this.spawn(EK.golem, 6, -100, 'road');
@@ -532,13 +552,56 @@ export class Host {
   /** The host's "skip" button: ring the war bell early, start a feast now, end a vote, keep playing after the end. */
   skip() {
     const s = this.step(), t = this.now();
-    if (s.kind === 'peace') { this.endAt = Math.min(this.endAt, t + 3); this.toast('🔔 The war bell rings!'); }
-    else if (s.kind === 'war' && (this.sub === 'prep' || this.sub === 'rest')) this.endAt = t;
-    else if (s.kind === 'feast' && this.sub === 'ready') this.endAt = t;
-    else if ((s.kind === 'council' && this.sub === 'vote') || this.sub === 'choice') this.endAt = t;
+    if (s.kind === 'peace' && !this.endAt) { this.endAt = t + 3; this.toast('🔔 The war bell rings!'); }
+    else if (s.kind === 'war' && (this.sub === 'prep' || this.sub === 'rest')) this.endAt = t + 0.05;
+    else if (s.kind === 'feast' && this.sub === 'ready') this.endAt = t + 0.05;
+    else if (s.kind === 'feast' && this.sub === 'play') this.endFeast(t);
+    else if ((s.kind === 'council' && this.sub === 'vote') || this.sub === 'choice') this.endAt = t + 0.05;
     else if (this.sub === 'reveal') this.endAt = t;
     else if (s.kind === 'ending') this.nextStep();
     this.kDirty = true;
+  }
+
+  /** Anyone can ring the war bell (by the altar, or the button): start the war, the next wave, or the feast. Nothing runs on a clock. */
+  ringBell(p?: P) {
+    const s = this.step(), t = this.now();
+    if (s.kind === 'peace') {
+      if (this.endAt) return;
+      const need = s.need ?? 3;
+      if (p && this.builtThisSeason < need) { this.send(p.id, { t: 'msg', text: `Build ${need - this.builtThisSeason} more first, then ring the bell.` }); return; }
+      this.endAt = t + 3; this.toast(`🔔 ${p ? p.name : 'Someone'} rang the war bell!`);
+    } else if (s.kind === 'war' && (this.sub === 'prep' || this.sub === 'rest')) { if (this.endAt) return; this.endAt = t + 1; if (p) this.toast(`🔔 ${p.name} rang the war bell!`); }
+    else if (s.kind === 'feast' && this.sub === 'ready') this.endAt = t + 0.05;
+    else return;
+    this.kDirty = true;
+  }
+
+  // ---------- loot ----------
+  private maybeDrop(e: E) {
+    const chance = [0.14, 0.2, 0.7, 1, 1][e.kind] ?? 0;
+    if (Math.random() >= chance) return;
+    const r = Math.random();
+    let rarity: Rarity = e.kind === EK.golem ? (r < 0.15 ? 2 : r < 0.65 ? 1 : 0) : r < 0.03 ? 2 : r < 0.25 ? 1 : 0;
+    if (e.kind === EK.knight) rarity = 2;
+    this.dropLoot(e.x, e.z, rarity);
+  }
+  private dropLoot(x: number, z: number, rarity: Rarity) {
+    this.items.push({ id: this.nextItem++, kind: 2 + rarity, x, z, until: this.now() + 120 });
+    this.fx('loot', x, heightAt(x, z) + 0.6, z, { c: rarity });
+  }
+  private lootTick(t: number) {
+    if (!this.items.length || this.step().kind === 'feast') return;
+    this.items = this.items.filter((it) => {
+      if (it.kind < 2) return true;
+      if (t > it.until) return false;
+      for (const p of this.players.values()) {
+        if (p.dead || Math.hypot(p.x - it.x, p.z - it.z) > 1.8) continue;
+        this.send(p.id, { t: 'loot', g: rollGear((it.kind - 2) as Rarity, p.heir, p.lvl, this.shardCount()) });
+        this.fx('pick', it.x, heightAt(it.x, it.z) + 0.6, it.z, { c: it.kind - 2 });
+        return false;
+      }
+      return true;
+    });
   }
 
   restartStory() {
@@ -598,6 +661,7 @@ export class Host {
       if (inc) { this.k.gold += inc; this.kDirty = true; }
     }
     this.storyTick(t, s.kind);
+    this.lootTick(t);
     this.campsTick(t, s.kind);
     this.entsTick(t, dt, s.kind);
     this.projTick(dt);
@@ -629,13 +693,13 @@ export class Host {
         break;
       case 'peace':
         this.prog = this.builtThisSeason;
-        if (this.prog >= (s.need ?? 3) && !this.bell && this.endAt - t > 30) { this.bell = true; this.endAt = t + 30; this.toast('🔔 Great building! The war bell rings in 30 seconds.'); this.kDirty = true; }
-        if (t >= this.endAt) this.nextStep();
+        if (this.prog >= (s.need ?? 3) && !this.bell) { this.bell = true; this.toast('🔔 Great building! Ring the war bell by the altar when you\'re ready.'); this.kDirty = true; }
+        if (this.endAt && t >= this.endAt) this.nextStep();
         break;
       case 'war': this.warTick(t); break;
       case 'feast': this.feastTick(t); break;
       case 'council':
-        if (this.sub === 'vote' && t >= this.endAt) {
+        if (this.sub === 'vote' && this.endAt && t >= this.endAt) {
           const c = s.council ?? 0;
           const r = this.tally();
           this.k.decrees[c] = r;
@@ -656,8 +720,8 @@ export class Host {
             if (king && t - this.lastWarnAt > 8) { king.hp = Math.min(king.max, king.hp + king.max * 0.2); this.lastWarnAt = t; this.toast('The Hollow King\'s thorns push you all back...'); this.kDirty = true; }
           }
         } else if (this.sub === 'reveal' && t >= this.endAt) {
-          this.sub = 'choice'; this.voteKind = 'choice'; this.votes.clear(); this.endAt = t + 45; this.kDirty = true;
-        } else if (this.sub === 'choice' && t >= this.endAt) {
+          this.sub = 'choice'; this.voteKind = 'choice'; this.votes.clear(); this.endAt = 0; this.kDirty = true;
+        } else if (this.sub === 'choice' && this.endAt && t >= this.endAt) {
           const r = this.tally();
           this.k.ending = r ? 'heal' : 'defeat';
           this.clearGroup('boss');
@@ -673,7 +737,7 @@ export class Host {
     const waves = s.need ?? 3;
     const W = (s.war ?? 1) + loopWar(this.k.step);
     if (this.sub === 'prep' || this.sub === 'rest') {
-      if (t >= this.endAt) {
+      if (this.endAt && t >= this.endAt) {
         this.wave++;
         this.sub = 'wave';
         this.queue = this.waveList(W, this.wave, waves);
@@ -693,7 +757,7 @@ export class Host {
       }
       if (!this.queue.length && !alive) {
         if (this.wave >= waves) { this.sub = 'won'; this.endAt = t + 6; this.toast('🏆 Victory! The Crown Altar is safe!'); this.fx('win', 0, 0, 0); }
-        else { this.sub = 'rest'; this.endAt = t + 12; }
+        else { this.sub = 'rest'; this.endAt = 0; this.toast(`Wave ${this.wave} beaten! Heal up, then ring the war bell for the next one.`); }
         this.kDirty = true;
       }
     } else if (this.sub === 'won' && t >= this.endAt) this.nextStep();
@@ -731,7 +795,7 @@ export class Host {
 
   private feastTick(t: number) {
     const s = this.step();
-    if (this.sub === 'ready' && t >= this.endAt) { this.sub = 'play'; this.endAt = t + 60; this.ringAt = t + 1; this.kDirty = true; this.fx('horn', 0, 0, 0); }
+    if (this.sub === 'ready' && t >= this.endAt) { this.sub = 'play'; this.endAt = 0; this.ringAt = t + 1; this.kDirty = true; this.fx('horn', 0, 0, 0); }
     else if (this.sub === 'play') {
       const racers: { id: number; x: number; z: number }[] = [...this.players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z }));
       for (const [g] of this.guestNames) { const e = this.ents.get(g); if (e) racers.push({ id: -g, x: e.x, z: e.z }); }
@@ -758,14 +822,18 @@ export class Host {
         for (const r of inside) this.scores.set(r.id, (this.scores.get(r.id) ?? 0) + (inside.length === 1 ? 2 : 1));
         if (inside.length) this.kDirty = true;
       }
-      if (t >= this.endAt) {
-        this.sub = 'done'; this.endAt = t + 7; this.items = [];
-        const best = [...this.scores].sort((a, b) => b[1] - a[1])[0];
-        const name = best ? (best[0] >= 0 ? this.players.get(best[0])?.name : this.guestNames.get(-best[0])) ?? 'Someone' : 'Nobody';
-        this.send(-1, { t: 'feast', winner: name, score: best?.[1] ?? 0 });
-        this.k.gold += 60; this.kDirty = true;
-      }
+      if (Math.max(0, ...this.scores.values()) >= (s.feast === 'catch' ? FEAST_WIN.catch : FEAST_WIN.hill)) this.endFeast(t);
     } else if (this.sub === 'done' && t >= this.endAt) this.nextStep();
+  }
+
+  private endFeast(t: number) {
+    this.sub = 'done'; this.endAt = t + 7; this.items = [];
+    const best = [...this.scores].sort((a, b) => b[1] - a[1])[0];
+    const name = best ? (best[0] >= 0 ? this.players.get(best[0])?.name : this.guestNames.get(-best[0])) ?? 'Someone' : 'Nobody';
+    this.send(-1, { t: 'feast', winner: name, score: best?.[1] ?? 0 });
+    this.k.gold += 60; this.kDirty = true;
+    // the winner gets a prize
+    if (best && best[0] >= 0) { const p = this.players.get(best[0]); if (p) this.send(p.id, { t: 'loot', g: rollGear(1, p.heir, p.lvl, this.shardCount()) }); }
   }
 
   private campsTick(t: number, kind: StepKind) {
@@ -787,7 +855,7 @@ export class Host {
         continue;
       }
       const left = [...this.ents.values()].filter((e) => e.group === 'camp' && e.camp === s.heir).length;
-      if (!left) { this.campClear |= bit; this.toast(`The ${s.name} is free! Go grab it (walk into it or press E).`); this.kDirty = true; }
+      if (!left) { this.campClear |= bit; this.toast(`The ${s.name} is free! Grab it, and the treasure chest!`); this.dropLoot(s.x + 2.5, s.z + 2.5, Math.random() < 0.3 ? 2 : 1); this.kDirty = true; }
       else if (!near && ![...this.players.values()].some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 90)) {
         for (const e of [...this.ents.values()]) if (e.group === 'camp' && e.camp === s.heir) this.ents.delete(e.id);
         this.campUp.delete(s.heir);

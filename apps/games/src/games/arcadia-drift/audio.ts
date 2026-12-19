@@ -92,6 +92,12 @@ export const sfx = {
   warp: () => tone(200, 1.2, 'sine', 0.06, 0, 1600),
   buy: () => [660, 880, 1320].forEach((f, i) => tone(f, 0.1, 'square', 0.05, i * 0.06)),
   nope: () => tone(160, 0.2, 'square', 0.05),
+  paddle: () => tone(520, 0.05, 'square', 0.04),
+  brick: () => tone(880 + Math.random() * 200, 0.05, 'square', 0.035),
+  launch: () => tone(400, 0.12, 'triangle', 0.05, 0, 500),
+  lost: () => tone(300, 0.25, 'triangle', 0.05, 0, -220),
+  jump: () => tone(330, 0.1, 'square', 0.035, 0, 380),
+  spring: () => tone(220, 0.3, 'sine', 0.07, 0, 900),
   wave: () => [262, 262, 392].forEach((f, i) => tone(f, 0.22, 'sawtooth', 0.06, i * 0.18)),
 };
 
@@ -116,15 +122,20 @@ const SONGS: Record<ZoneId | 'cozy', Song> = {
     lead: [69, 0, 72, 0, 76, 0, 72, 0, 74, 0, 0, 72, 69, 0, 0, 0, 67, 0, 71, 0, 74, 0, 71, 0, 72, 0, 0, 71, 69, 0, 64, 0],
     bass: [45, 0, 45, 0, 45, 0, 45, 0, 41, 0, 41, 0, 41, 0, 41, 0, 43, 0, 43, 0, 43, 0, 43, 0, 40, 0, 40, 0, 44, 0, 44, 0],
   },
-  rail: {
-    bpm: 148, wave: 'sawtooth', leadVol: 0.022,
+  tower: {
+    bpm: 140, wave: 'sawtooth', leadVol: 0.022,
     lead: [76, 76, 0, 79, 0, 76, 0, 74, 72, 0, 74, 0, 76, 0, 0, 0, 77, 77, 0, 81, 0, 77, 0, 76, 74, 0, 76, 0, 79, 0, 83, 0],
     bass: [40, 52, 40, 52, 40, 52, 40, 52, 36, 48, 36, 48, 36, 48, 36, 48, 41, 53, 41, 53, 41, 53, 41, 53, 43, 55, 43, 55, 43, 55, 43, 55],
   },
-  tide: {
+  snake: {
     bpm: 128, wave: 'square', leadVol: 0.026,
     lead: [74, 0, 74, 77, 0, 74, 0, 72, 70, 0, 70, 74, 0, 70, 0, 69, 67, 0, 67, 70, 0, 67, 0, 69, 70, 0, 72, 0, 74, 0, 0, 0],
     bass: [38, 0, 38, 38, 0, 38, 0, 38, 34, 0, 34, 34, 0, 34, 0, 34, 31, 0, 31, 31, 0, 31, 0, 31, 33, 0, 33, 33, 0, 33, 0, 33],
+  },
+  breaker: {
+    bpm: 120, wave: 'square', leadVol: 0.024,
+    lead: [72, 0, 79, 0, 76, 0, 79, 0, 74, 0, 79, 0, 77, 0, 76, 74, 72, 0, 79, 0, 76, 0, 84, 0, 83, 0, 79, 0, 77, 76, 74, 0],
+    bass: [36, 0, 48, 0, 43, 0, 48, 0, 41, 0, 53, 0, 43, 0, 55, 0, 36, 0, 48, 0, 45, 0, 52, 0, 41, 0, 43, 0, 43, 0, 47, 0],
   },
 };
 
@@ -152,7 +163,7 @@ export function music(which: ZoneId | 'cozy' | null) {
         const at = nextAt - ac.currentTime;
         if (song.lead[i]) tone(n(song.lead[i]), stepLen * 1.8, song.wave, song.leadVol, at);
         if (song.bass[i]) tone(n(song.bass[i]), stepLen * 2.5, 'triangle', 0.05, at);
-        if (i % 4 === 0 && (song === SONGS.rail || song === SONGS.tide || song === SONGS.blockdeep)) noise(0.05, 0.03, at, 6000);
+        if (i % 4 === 0 && (song !== SONGS.hub && song !== SONGS.cozy)) noise(0.05, 0.03, at, 6000);
       }
       nextAt += stepLen;
       stepN++;

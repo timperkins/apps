@@ -1,5 +1,5 @@
 // Emberwake's world: the ground's height everywhere, the solid things (houses, the Last Wall, ruined towers) you
-// can stand on and climb, where everything is, and how a Lightbearer moves (walk, sprint, climb, glide, swim).
+// can stand on and climb, where everything is (Ember Lamps and Gloom Hearts too), and how a Lightbearer moves (walk, sprint, climb, glide, swim).
 // No DOM, so the host's sim and the headless check use the same shapes as the picture.
 
 export const SIZE = 250; // the world goes from -SIZE to SIZE on x and z
@@ -39,21 +39,12 @@ export const CRATER = { x: 0, z: -212, rim: 40, floor: 7, inner: 28, rimTop: 27 
 export const DAWN_TOWER = { x: -152, z: -18, r: 6.5, top: 34 };
 export const LAKE = { x: -92, z: 30, r: 34 };
 
-export const PLOTS: { x: number; z: number }[] = [];
-for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) PLOTS.push({ x: -30 + i * 4.4, z: 162 + j * 4.6 });
-export const POT = { x: 11, z: 157 };
-export const BOARD = { x: 25, z: 140 };
 export const NPCS = [
   { id: 'maren', name: 'Elder Maren', x: 4.5, z: 145, look: 0 },
-  { id: 'pip', name: 'Pip the Cook', x: 13.5, z: 160, look: 1 },
+  { id: 'pip', name: 'Pip', x: 13.5, z: 160, look: 1 },
   { id: 'tula', name: 'Tula', x: 27, z: 143, look: 2 },
   { id: 'bram', name: 'Old Bram', x: 12, z: 87, look: 3 },
 ];
-/** Ballista spots on top of the Last Wall. */
-export const BUILD_SPOTS = [-78, -50, -22, 22, 50, 78].map((x) => ({ x, z: (WALL.z0 + WALL.z1) / 2 }));
-/** Pumpkin Lamp spots just inside the gate. */
-export const LAMP_SPOTS = [{ x: -8, z: 88 }, { x: 8, z: 88 }, { x: -9, z: 100 }, { x: 9, z: 100 }];
-export const GATE = { x: 0, z: (WALL.z0 + WALL.z1) / 2 };
 /** Warm air: glide over one and it lifts you up. */
 export const UPDRAFTS = [
   { x: 88, z: 0, r: 5, top: 64 },
@@ -62,12 +53,6 @@ export const UPDRAFTS = [
   { x: 0, z: -96, r: 5, top: 30 },
   { x: 120, z: -40, r: 5, top: 50 },
 ];
-/** The Lantern Relay's rings, in order: [x, y above ground, z, radius]. */
-export const RINGS: [number, number, number, number][] = [
-  [0, 3, 128, 3.5], [28, 3, 122, 3.5], [40, 18, 112, 4.5], [52, 14, 96, 4.5], [50, 15, 82, 4.5], [22, 3, 92, 3.5],
-  [-10, 3, 104, 3.5], [-36, 3, 118, 3.5], [-44, 3, 140, 3.5], [-38, 3, 170, 3.5], [-12, 3, 184, 3.5], [18, 3, 176, 3.5], [0, 3, 152, 4],
-];
-
 // ---------- solids ----------
 export interface Solid { kind: 'box' | 'cyl' | 'ramp'; x0: number; x1: number; z0: number; z1: number; top: number; /** ramps: height at z0 and z1 */ y0?: number; y1?: number; r?: number; cx?: number; cz?: number; tag?: string }
 export const SOLIDS: Solid[] = [];
@@ -343,13 +328,6 @@ export function walkToward(p: { x: number; y: number; z: number }, tx: number, t
   if (p.y < WATER - 0.9) p.y = Math.max(p.y, WATER - 0.9);
 }
 
-/** Where the Legion walks at night: to the gate, then to the Hearth. */
-export function siegeTarget(x: number, z: number): { x: number; z: number } {
-  if (z < WALL.z0 - 1 && Math.abs(x) > WALL.gate - 1.5) return { x: x * 0.4, z: WALL.z0 - 2 };
-  if (z < WALL.z1 + 2) return { x: 0, z: WALL.z1 + 4 };
-  return HEARTH;
-}
-
 /** A spot for a camp or wanderer: [x, z]. Deterministic from n. */
 export function wanderSpot(n: number): [number, number] {
   for (let k = 0; k < 20; k++) {
@@ -359,3 +337,38 @@ export function wanderSpot(n: number): [number, number] {
   }
   return [0, 0];
 }
+
+// ---------- Ember Lamps and Gloom Hearts ----------
+/** Gloom Hearts: big dark crystals that keep the color out around them. The first three guard the shrines. */
+export const HEARTS = [
+  { x: SHRINES[0].x + 12, z: SHRINES[0].z + 10 },
+  { x: SHRINES[1].x - 9, z: SHRINES[1].z + 7 },
+  { x: SHRINES[2].x, z: SHRINES[2].z + 9 },
+  { x: -58, z: 12 }, { x: 66, z: 24 }, { x: -118, z: -70 }, { x: 104, z: -112 }, { x: -36, z: -150 }, { x: 160, z: 60 },
+];
+export const SMOTHER_R = 30;
+
+/** Ember Lamps: light one and the color comes back all around it. On a loose grid over the land, plus a few up high. */
+export const LAMPS: { x: number; z: number; y: number }[] = (() => {
+  const out: { x: number; z: number; y: number }[] = [];
+  const ok = (x: number, z: number) => {
+    const g = groundAt(x, z), t = terrain(x, z);
+    if (g < WATER + 0.6 || g !== t) return false;
+    if (Math.abs(terrain(x + 1.5, z) - t) + Math.abs(terrain(x, z + 1.5) - t) > 1.6) return false;
+    if (inCrater(x, z) || Math.hypot(x - CRATER.x, z - CRATER.z) < CRATER.rim + 14) return false;
+    if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 40) return false;
+    if (z > WALL.z0 - 8 && z < WALL.z1 + 8 && Math.abs(x) < WALL.x + 6) return false;
+    if (SHRINES.some((s) => Math.hypot(x - s.x, z - s.z) < 16)) return false;
+    return !out.some((l) => Math.hypot(l.x - x, l.z - z) < 30);
+  };
+  for (let gx = -SIZE + 30; gx <= SIZE - 30; gx += 48) for (let gz = -SIZE + 30; gz <= SIZE - 30; gz += 48) {
+    for (let k = 0; k < 6; k++) {
+      const x = gx + (hash(gx * 3 + k, gz) - 0.5) * 22, z = gz + (hash(gz * 7 + k, gx) - 0.5) * 22;
+      if (ok(x, z)) { out.push({ x, z, y: groundAt(x, z) }); break; }
+    }
+  }
+  // a few up high, for climbers and gliders
+  out.push({ x: SPIRE.x + 2.6, z: SPIRE.z, y: SPIRE.top });
+  for (const [x, z] of [[-90, -128], [-38, -158], [42, -74]] as [number, number][]) out.push({ x, z, y: groundAt(x, z) });
+  return out;
+})();

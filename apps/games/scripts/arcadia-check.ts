@@ -1,8 +1,11 @@
 // Headless checks for Arcadia Drift: every cavern can be finished, every world runs without errors,
-// the race can be won, and snapshots stay small enough for the fast lane. Run with `npm run arcadia-check`.
+// every cabinet can be finished, and snapshots stay small enough for the fast lane. Run with `npm run arcadia-check`.
 import { caveMap, T, tileAt } from '../src/games/arcadia-drift/maps';
 import { TILE } from '../src/games/arcadia-drift/data';
-import { addPlayer, enterZone, newState, packView, step, toView, track, unpackView, type State } from '../src/games/arcadia-drift/sim';
+import { addPlayer, enterZone, newState, packView, step, toView, unpackView, type State } from '../src/games/arcadia-drift/sim';
+import { TT, newBody, stepBody, towerMap } from '../src/games/arcadia-drift/tower';
+import { HEART_Y } from '../src/games/arcadia-drift/breaker';
+import { noInput } from '../src/games/arcadia-drift/sim';
 
 let fails = 0;
 const ok = (cond: boolean, msg: string) => { if (!cond) { fails++; console.log('FAIL', msg); } };
@@ -76,62 +79,97 @@ for (let i = 0; i < 120; i++) step(s, 1 / 60);
 ok(!!s.portal, 'blockdeep: a portal home after the Warden');
 ok(s.prog.shards >= 1, 'blockdeep: shard');
 
-// 3. the race: one human driving like a bot finishes and everyone gets placed
-enterZone(s, 'rail');
-ok(s.players.length === 8, `rail: ${s.players.length} racers`);
-const human = s.players[0];
-for (let i = 0; i < 60 * 240 && s.race?.phase !== 'done'; i++) {
-  for (const p of s.players) {
-    if (p.bot) continue;
-    const ti = (p.rc.ti + 16) % track.n;
-    const dx = track.xs[ti] - p.rc.x, dy = track.ys[ti] - p.rc.y, d = Math.hypot(dx, dy) || 1;
-    p.input.mx = dx / d; p.input.my = dy / d; p.input.atk = i % 90 === 0 ? 1 : 0;
-  }
-  step(s, 1 / 60);
-  s.events = [];
-}
-ok(s.race?.phase === 'done', `rail: race finished (phase ${s.race?.phase}, lap ${human.lap})`);
-ok(s.players.every((p) => p.place > 0), 'rail: everyone placed');
-console.log(`race ok: human placed ${human.place} (lap ${human.lap}, done ${human.done}), bots ${s.players.filter((p) => p.bot).map((p) => p.place + '/' + p.lap).join(' ')}, best lap ${s.prog.bestLap}s, track ${Math.round(track.len)}px`);
-
-// 3b. one human against 7 computer racers
+// 3. the Glitch Tower: a jump clears 3 tiles, every tower's ledges link up to the top, and the top gives the shard
 {
-  const r = newState();
-  addPlayer(r, 0, 'Solo', 4);
-  enterZone(r, 'rail');
-  ok(r.players.length === 8 && r.players.filter((p) => p.bot).length === 7, 'rail: 7 bots fill the grid');
-  const me = r.players[0];
-  for (let i = 0; i < 60 * 240 && r.race?.phase !== 'done'; i++) {
-    const ti = (me.rc.ti + 16) % track.n;
-    const dx = track.xs[ti] - me.rc.x, dy = track.ys[ti] - me.rc.y, d = Math.hypot(dx, dy) || 1;
-    me.input.mx = dx / d; me.input.my = dy / d;
-    step(r, 1 / 60);
-    r.events = [];
+  const m = towerMap(5);
+  const inp = noInput();
+  const b = newBody(m.start.x, m.start.y, inp);
+  let minY = b.y;
+  for (let i = 0; i < 10; i++) stepBody(m, b, inp, 250, 700, 1 / 60);
+  ok(b.ground, 'tower: standing on the floor');
+  inp.spc++;
+  for (let i = 0; i < 90; i++) { stepBody(m, b, inp, 250, 700, 1 / 60); minY = Math.min(minY, b.y); }
+  ok(m.start.y - minY > 3.3 * TILE, `tower: a jump goes ${((m.start.y - minY) / TILE).toFixed(1)} tiles up`);
+  ok(b.ground, 'tower: lands on something after a jump');
+}
+for (let seed = 1; seed <= 200; seed++) {
+  const m = towerMap(seed * 104729);
+  // ledges: runs of platform tiles in a row
+  const ledges: { y: number; x0: number; x1: number }[] = [];
+  for (let y = 0; y < m.h; y++) {
+    let x0 = -1;
+    for (let x = 0; x <= m.w; x++) {
+      const v = x < m.w ? m.t[y * m.w + x] : 0;
+      const on = v === TT.plat || (v === TT.solid && y >= m.h - 2 && x > 0 && x < m.w - 1);
+      if (on && x0 < 0) x0 = x;
+      if (!on && x0 >= 0) { ledges.push({ y, x0, x1: x - 1 }); x0 = -1; }
+    }
   }
-  ok(r.race?.phase === 'done', 'rail solo: race finished');
-  console.log(`solo race: you ${me.place}, bots ${r.players.filter((p) => p.bot).map((p) => p.place).join(' ')}`);
-  ok(me.place <= 4, `rail solo: a good driver should place well (got ${me.place})`);
+  const start = ledges.findIndex((l) => l.y === m.h - 2);
+  const seen = new Set([start]);
+  const q = [start];
+  for (let k = 0; k < q.length; k++) {
+    const a = ledges[q[k]];
+    ledges.forEach((l, i) => {
+      if (seen.has(i)) return;
+      const gap = Math.max(0, l.x0 - a.x1 - 1, a.x0 - l.x1 - 1);
+      // up to 3 tiles up and 4 across, or any drop down
+      if ((a.y - l.y <= 3 && gap <= 4) || (l.y > a.y && gap <= 6)) { seen.add(i); q.push(i); }
+    });
+  }
+  const top = ledges.findIndex((l) => l.y === m.goal.y / TILE);
+  ok(seen.has(top), `tower seed ${seed}: the top can't be reached`);
+  ok(m.flags.length >= 4, `tower seed ${seed}: only ${m.flags.length} flags`);
+}
+console.log('towers checked');
+enterZone(s, 'tower');
+mash(s, 60, 5);
+ok(s.zone === 'tower', 'tower: still there after a minute');
+const towerSnap = JSON.stringify(packView(toView(s))).length;
+ok(towerSnap < 12000, `tower snapshot too big: ${towerSnap}`);
+{
+  const b = s.tower!.bodies.get(0)!;
+  b.x = s.tower!.map.goal.x; b.y = s.tower!.map.goal.y - 40; b.vy = 0;
+  for (let i = 0; i < 60; i++) { s.players[0].input = { ...s.players[0].input, mx: 0, my: 0, atk: 0 }; step(s, 1 / 60); }
+  ok(!!s.tower!.top, 'tower: reaching the cabinet counts');
+  ok(s.prog.shards >= 2, `tower: second shard (${s.prog.shards})`);
+  console.log(`tower ok (snapshot ${towerSnap} bytes, best row ${s.tower!.best})`);
 }
 
-// 4. the Glitch Tide: with nobody defending, the beacon falls and the tide restarts; with a strong team it can be won
-enterZone(s, 'tide');
-for (const p of s.players) { p.x = 30; p.y = 80; }
-for (let i = 0; i < 60 * 200 && s.tide?.phase !== 'lost'; i++) { for (const p of s.players) { p.inv = 99; p.input = { ...p.input, mx: 0, my: 0, atk: 0 }; } step(s, 1 / 60); s.events = []; }
-ok(s.tide?.phase === 'lost', `tide: an undefended beacon falls (phase ${s.tide?.phase}, wave ${s.tide?.wave})`);
-enterZone(s, 'tide');
-s.prog.up.power = 4;
-for (let i = 0; i < 60 * 600 && s.tide?.phase !== 'won' && s.tide?.phase !== 'lost'; i++) {
-  for (const [j, p] of s.players.entries()) {
-    p.inv = 99;
-    const tgt = s.enemies[j % Math.max(1, s.enemies.length)];
-    if (tgt) { const dx = tgt.x - p.x, dy = tgt.y - p.y, d = Math.hypot(dx, dy) || 1; p.input.mx = d > 120 ? dx / d : 0; p.input.my = d > 120 ? dy / d : 0; }
-    p.input.atk = 1; if (i % 200 === j) p.input.spc++;
-  }
+// 4. Pixel Serpents: 8 serpents mash about, snapshots stay small with long tails, and trapping every worm wins
+enterZone(s, 'snake');
+mash(s, 60, 7);
+ok(s.zone === 'snake', 'snake: still there after a minute');
+for (const sn of s.snake!.snakes.values()) sn.len = 90;
+for (let i = 0; i < 300; i++) step(s, 1 / 60);
+s.events = [];
+const snakeSnap = JSON.stringify(packView(toView(s))).length;
+ok(snakeSnap < 14000, `snake snapshot too big: ${snakeSnap}`);
+for (let i = 0; i < 60 * 300 && !s.snake!.done; i++) {
+  const st = s.snake!;
+  const body = st.snakes.get(0)!.segs;
+  // steer every worm's head into player 0's tail
+  for (const w of st.worms) if (w.hit <= 0 && i % 30 === 0) { w.x = body[20]; w.y = body[21]; }
   step(s, 1 / 60);
   s.events = [];
 }
-ok(s.tide?.phase === 'won', `tide: a strong team wins (phase ${s.tide?.phase}, wave ${s.tide?.wave}, beacon ${s.tide?.hp})`);
-ok(s.prog.shards === 3, 'tide: third shard');
+ok(s.snake!.done, `snake: all waves trapped (wave ${s.snake!.wave}, ${s.snake!.worms.length} worms left)`);
+ok(s.prog.shards === 3, `snake: third shard (${s.prog.shards})`);
+console.log(`snake ok (snapshot with long tails ${snakeSnap} bytes)`);
+
+// 4b. Heart Breaker: balls bounce for a minute without escaping, then the Heart can be beaten
+enterZone(s, 'breaker');
+mash(s, 60, 9);
+const st = s.brk!;
+ok(st.balls.every((b) => b.x >= 0 && b.x <= 1400 && b.y >= 0 && b.y < 960), 'breaker: balls stay in the field');
+ok(st.heart.hp < st.heart.max || [...st.bricks].filter(Boolean).length < 120, 'breaker: something got hit in a minute');
+const brkSnap = JSON.stringify(packView(toView(s))).length;
+ok(brkSnap < 12000, `breaker snapshot too big: ${brkSnap}`);
+console.log(`breaker ok (heart ${st.heart.hp}/${st.heart.max}, bricks left ${[...st.bricks].filter(Boolean).length}, snapshot ${brkSnap} bytes)`);
+st.heart.hp = 1;
+st.balls.push({ id: 9999, owner: 0, x: st.heart.x, y: HEART_Y + 70, vx: 0, vy: -560, held: false, fire: 0, extra: true });
+for (let i = 0; i < 30; i++) step(s, 1 / 60);
+ok(st.done && s.prog.finale, 'breaker: the Heart is saved');
 
 // 5. snapshots survive the trip
 const v = unpackView(JSON.parse(JSON.stringify(packView(toView(s)))));

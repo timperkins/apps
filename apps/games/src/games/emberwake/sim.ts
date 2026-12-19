@@ -1,35 +1,36 @@
 // Emberwake's host: the real game runs here (on the host's device, or headless in the check script). Friends send
-// where they are and what they do; the host runs the Umbral Legion, the day and night, the quests, the farm, the
-// Wall's defenses, the shrines, the Umbral King and the Lantern Relay, and sends everyone snapshots.
+// where they are and what they do; the host paints the color back into the world behind everyone's lanterns, runs
+// the Ember Lamps, the Gloom Hearts, the Umbral Legion, the quests, the shrines and the Umbral King, and sends
+// everyone snapshots. There's no clock: the world waits for you.
 import {
-  BALLISTA, DAWN_SECS, EK, ENEMIES, GROW_SECS, HEARTH_HP, MAX_PLAYERS, NIGHT_SECS, PUMPKIN_LAMP, RACE_SECS, RECIPES, ROLES,
-  WARM_SECS, dayLength, enemyHpScale, levelDmg, levelHp, nightCount, xpFor,
+  EK, ENEMIES, HEART_R, LAMP_R, MAX_PLAYERS, RESPAWN_SECS, ROLES, TRAIL_R, enemyHpScale, levelDmg, levelHp, xpFor,
 } from './data';
+import { BRIGHT, LightMap, TRAIL } from './light';
 import {
-  BOARD, BUILD_SPOTS, CHAIN_SPOTS, CRATER, HEARTH, LAMP_SPOTS, NPCS, PLOTS, POT, RINGS, SHRINES, SIZE, VILLAGE, WALL,
-  groundAt, siegeTarget, walkToward, wanderSpot,
+  CHAIN_SPOTS, CRATER, HEARTH, HEARTS, LAMPS, M, NPCS, SHRINES, SIZE, SMOTHER_R, VILLAGE,
+  groundAt, walkToward, wanderSpot,
 } from './world';
 
 export { MAX_PLAYERS };
 
 export interface Save { role: number; lv: number; xp: number }
-export interface WorldSave { night: number; shrines: number; quest: number; pantry: number; embers: number; harvested: number; ballistas: number[]; cooked: number }
-
-export type Phase = 'day' | 'night' | 'dawn';
+export interface WorldSave { quest: number; shrines: number; lamps: number[]; hearts: number[]; light: string }
 
 export type ToHost =
   | { t: 'hi'; name: string; look: unknown; save: Save }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; mode: number }
   | { t: 'atk'; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
   | { t: 'sp'; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
-  | { t: 'use'; what: 'plot' | 'cook' | 'talk' | 'shrine' | 'build' | 'lamp' | 'lantern' | 'pass' | 'revive' | 'race' | 'ring' | 'role' | 'night'; i: number };
+  | { t: 'use'; what: 'talk' | 'shrine' | 'lamp' | 'revive' | 'role'; i: number };
 
-export interface RaceState { on: boolean; startAt: number; endAt: number; next: Record<number, number>; done: [number, number][] }
 export interface BossState { on: boolean; chains: number[]; max: number }
 export interface WorldState {
-  phase: Phase; endAt: number; night: number; shrines: number; quest: number; pantry: number; embers: number; harvested: number; cooked: number;
-  hearth: number; hearthMax: number; carrier: number; lantern: [number, number, number]; plots: number[]; ballistas: number[]; lamps: number[];
-  boss: BossState; race: RaceState; time: number;
+  quest: number; shrines: number;
+  /** 1 for each Ember Lamp that's lit. */
+  lamps: number[];
+  /** 1 for each Gloom Heart still standing. */
+  hearts: number[];
+  boss: BossState; time: number;
 }
 
 export type ToFriend =
@@ -42,7 +43,11 @@ export type ToFriend =
   | { t: 'msg'; text: string; big?: string }
   | { t: 'me'; lv: number; xp: number; role: number; hp: number; max: number }
   | { t: 'tp'; x: number; y: number; z: number }
-  | { t: 'story'; which: 'end' };
+  | { t: 'story'; which: 'end' }
+  /** Paints: x*2, z*2, r*2, level, for each one. Run them through LightMap.paint in order. */
+  | { t: 'lit'; ops: number[] }
+  /** The whole light map (for someone who just joined). */
+  | { t: 'litall'; b64: string };
 
 export const PS = 12, ES = 10, PRS = 6, TS = 3;
 
@@ -50,11 +55,11 @@ interface P {
   id: number; name: string; look: unknown; role: number; lv: number; xp: number;
   x: number; y: number; z: number; yaw: number; mode: number;
   hp: number; max: number; down: boolean; downAt: number; swing: number; cdAtk: number; cdSp: number;
-  warmUntil: number; wallUntil: number; howlUntil: number; revive: number; reviveAt: number; regenAt: number;
+  wallUntil: number; howlUntil: number; revive: number; reviveAt: number; regenAt: number; paintX: number; paintZ: number;
 }
 interface E {
   id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; cd: number; atk: number;
-  slowUntil: number; rootUntil: number; camp: number; hx: number; hz: number; night: boolean; tauntBy: number; tauntUntil: number; burn: number;
+  slowUntil: number; rootUntil: number; camp: number; hx: number; hz: number; tauntBy: number; tauntUntil: number; burn: number;
 }
 interface Pr { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: number; dmg: number; splash: number; slow: number; life: number; grav: number }
 interface Turret { owner: number; x: number; y: number; z: number; until: number; cd: number }
@@ -63,9 +68,12 @@ interface Mark { x: number; z: number; at: number; r: number; dmg: number; kind:
 // projectile kinds (also what the picture draws)
 export const PK = { arrow: 0, orb: 1, note: 2, bolt: 3, thorn: 4, dark: 5, ballista: 6, shard: 7, spark: 8 } as const;
 const ROLE_PK = [PK.arrow, PK.arrow, PK.orb, PK.note, PK.bolt, PK.arrow, PK.thorn, PK.arrow];
+/** Camps: wanderers are -2, the King's fight is -1, a Gloom Heart's shadows are HEART_CAMP + its number. */
+const HEART_CAMP = 100;
 
 export class Host {
   out: { to: number; m: ToFriend }[] = [];
+  light = new LightMap();
   private ps = new Map<number, P>();
   private es: E[] = [];
   private pr: Pr[] = [];
@@ -75,45 +83,67 @@ export class Host {
   private nextE = 1;
   private t = 0;
   w: WorldState;
-  private campAt = [0, 0, 0];
-  private campAlive = [0, 0, 0];
-  private nightLeft = 0;
-  private spawnT = 0;
+  private heartAt = HEARTS.map(() => 0);
   private wanderT = 0;
   private stateT = 0;
+  private litT = 0;
+  private ops: number[] = [];
   private dirty = true;
   private bossT = 0;
   private bossStep = 0;
   private kingId = 0;
   private toldKing = 0;
+  private toldSmother = 0;
 
   constructor(save?: Partial<WorldSave>) {
     const s = save ?? {};
-    const night = s.night ?? 0;
-    const shrines = s.shrines ?? 0, quest = Math.min(s.quest ?? 0, 7);
+    const quest = Math.max(0, Math.min(s.quest ?? 0, 6));
     this.w = {
-      phase: 'day', endAt: 0, night, shrines, quest: quest === 6 ? 5 : quest, pantry: s.pantry ?? 0, embers: s.embers ?? 0, harvested: s.harvested ?? 0, cooked: s.cooked ?? 0,
-      hearth: HEARTH_HP, hearthMax: HEARTH_HP, carrier: -1, lantern: [HEARTH.x + 1.5, VILLAGE.y + 1.2, HEARTH.z - 2.5],
-      plots: PLOTS.map(() => 0), ballistas: BUILD_SPOTS.map((_, i) => s.ballistas?.[i] ?? 0), lamps: LAMP_SPOTS.map(() => 0),
-      boss: { on: false, chains: [], max: 0 }, race: { on: false, startAt: 0, endAt: 0, next: {}, done: [] }, time: 0,
+      quest: quest === 5 ? 4 : quest, shrines: (s.shrines ?? 0) & 7,
+      lamps: LAMPS.map((_, i) => (s.lamps?.[i] ? 1 : 0)), hearts: HEARTS.map((_, i) => (s.hearts && s.hearts[i] === 0 ? 0 : 1)),
+      boss: { on: false, chains: [], max: 0 }, time: 0,
     };
-    this.w.endAt = dayLength(night, this.countShrines(), quest >= 7);
+    if (s.light) this.light.load(s.light);
+    // Emberhollow never lost its color, and whatever you lit stays lit
+    this.paint(VILLAGE.x, VILLAGE.z, 50, BRIGHT);
+    LAMPS.forEach((l, i) => { if (this.w.lamps[i]) this.paint(l.x, l.z, LAMP_R, BRIGHT); });
+    SHRINES.forEach((sh, i) => { if (this.w.shrines & (1 << i)) this.paint(sh.x, sh.z, 44, BRIGHT); });
+    HEARTS.forEach((h, i) => {
+      if (!this.w.hearts[i]) { this.paint(h.x, h.z, HEART_R, BRIGHT); return; }
+      const e = this.spawn(EK.heart, h.x, h.z, HEART_CAMP + i);
+      e.yaw = i;
+    });
+    if (quest >= 6) this.paint(CRATER.x, CRATER.z, CRATER.rim + 20, BRIGHT);
+    this.ops = [];
   }
 
   now() { return this.t; }
   humans() { return this.ps.size; }
   private countShrines() { let n = 0; for (let i = 0; i < 3; i++) if (this.w.shrines & (1 << i)) n++; return n; }
   private scale() { return Math.max(1, this.ps.size); }
+  litLamps() { return this.w.lamps.reduce((a, b) => a + b, 0); }
 
   worldSave(): WorldSave {
     const w = this.w;
-    return { night: w.night, shrines: w.shrines, quest: w.quest, pantry: w.pantry, embers: w.embers, harvested: w.harvested, ballistas: [...w.ballistas], cooked: w.cooked };
+    return { quest: w.quest, shrines: w.shrines, lamps: [...w.lamps], hearts: [...w.hearts], light: this.light.toString() };
   }
 
   private send(to: number, m: ToFriend) { this.out.push({ to, m }); }
   private all(m: ToFriend) { this.out.push({ to: -1, m }); }
   private fx(k: string, x: number, y: number, z: number, r?: number, c?: number, a?: number[]) { this.all({ t: 'fx', k, x, y, z, r, c, a }); }
   private msg(text: string, big?: string, to = -1) { this.send(to, { t: 'msg', text, big }); }
+
+  // ---------- color ----------
+  /** Is this spot too close to a standing Gloom Heart (or in the crater's mist) to light? */
+  smothered(x: number, z: number) {
+    if (this.w.shrines !== 7 && Math.hypot(x - CRATER.x, z - CRATER.z) < CRATER.rim + 6) return true;
+    return HEARTS.some((h, i) => this.w.hearts[i] && Math.hypot(x - h.x, z - h.z) < SMOTHER_R);
+  }
+
+  private paint(x: number, z: number, r: number, level: number) {
+    const qx = Math.round(x * 2), qz = Math.round(z * 2), qr = Math.round(r * 2);
+    if (this.light.paint(qx / 2, qz / 2, qr / 2, level)) this.ops.push(qx, qz, qr, level);
+  }
 
   // ---------- people ----------
   join(name: string, look: unknown, save: Save): number {
@@ -125,10 +155,11 @@ export class Host {
     const p: P = {
       id, name: String(name).slice(0, 16) || 'Lightbearer', look, role, lv, xp: Math.max(0, Math.floor(save.xp) || 0),
       x: spot.x, y: spot.y, z: spot.z, yaw: Math.PI, mode: 0, hp: max, max, down: false, downAt: 0, swing: 0, cdAtk: 0, cdSp: 0,
-      warmUntil: 0, wallUntil: 0, howlUntil: 0, revive: 0, reviveAt: 0, regenAt: 0,
+      wallUntil: 0, howlUntil: 0, revive: 0, reviveAt: 0, regenAt: 0, paintX: spot.x, paintZ: spot.z,
     };
     this.ps.set(id, p);
     this.send(id, { t: 'welcome', id });
+    this.send(id, { t: 'litall', b64: this.light.toString() });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z });
     this.sendMe(p);
     this.roster();
@@ -141,8 +172,6 @@ export class Host {
     const p = this.ps.get(id);
     if (!p) return;
     this.ps.delete(id);
-    if (this.w.carrier === id) this.dropLantern(p);
-    delete this.w.race.next[id];
     this.roster();
     this.msg(`${p.name} left`);
   }
@@ -156,15 +185,14 @@ export class Host {
     return { x, y: groundAt(x, z), z };
   }
 
-  /** Respawn at the closest lit shrine or the Hearth. */
+  /** Get back up at the closest lit lamp or shrine, or the Hearth. */
   private respawnSpot(p: P) {
-    let best = { x: HEARTH.x + 3, z: HEARTH.z - 4 }, bd = Math.hypot(p.x - best.x, p.z - best.z);
-    SHRINES.forEach((s, i) => {
-      if (!(this.w.shrines & (1 << i))) return;
-      const d = Math.hypot(p.x - s.x, p.z - s.z);
-      if (d < bd) { bd = d; best = { x: s.x + 2.5, z: s.z + 2.5 }; }
-    });
-    return { x: best.x, y: groundAt(best.x, best.z), z: best.z };
+    let best = { x: HEARTH.x + 3, z: HEARTH.z - 4, y: 0 }, bd = Math.hypot(p.x - best.x, p.z - best.z);
+    const tryAt = (x: number, z: number, y?: number) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = { x, z, y: y ?? 0 }; } };
+    SHRINES.forEach((s, i) => { if (this.w.shrines & (1 << i)) tryAt(s.x + 2.5, s.z + 2.5); });
+    LAMPS.forEach((l, i) => { if (this.w.lamps[i]) tryAt(l.x + 1.8, l.z + 1.8, l.y > groundAt(l.x + 1.8, l.z + 1.8) + 2 ? l.y : 0); });
+    const y = Math.max(groundAt(best.x, best.z), best.y);
+    return { x: best.x, y, z: best.z };
   }
 
   handle(id: number, m: ToHost) {
@@ -183,12 +211,12 @@ export class Host {
 
   // ---------- fighting ----------
   private power(p: P) {
-    return levelDmg(p.lv) * (p.warmUntil > this.t ? 1.25 : 1) * (p.howlUntil > this.t ? 1.5 : 1);
+    return levelDmg(p.lv) * (p.howlUntil > this.t ? 1.5 : 1);
   }
 
   private attack(p: P, m: { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }) {
     const role = ROLES[p.role];
-    if (p.down || this.t < p.cdAtk - 0.05 || this.w.race.on) return;
+    if (p.down || this.t < p.cdAtk - 0.05) return;
     p.cdAtk = this.t + role.cd;
     p.swing++;
     const dmg = role.dmg * this.power(p);
@@ -227,13 +255,13 @@ export class Host {
 
   private special(p: P, m: { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }) {
     const role = ROLES[p.role];
-    if (p.down || this.t < p.cdSp - 0.05 || this.w.race.on) return;
+    if (p.down || this.t < p.cdSp - 0.05) return;
     p.cdSp = this.t + role.specialCd;
     const pow = this.power(p);
     switch (role.special) {
       case 'wall':
         p.wallUntil = this.t + 5;
-        for (const e of this.es) if (Math.hypot(e.x - p.x, e.z - p.z) < 14 && e.k !== EK.chain && e.k !== EK.king) { e.tauntBy = p.id; e.tauntUntil = this.t + 5; }
+        for (const e of this.es) if (Math.hypot(e.x - p.x, e.z - p.z) < 14 && e.k !== EK.chain && e.k !== EK.king && e.k !== EK.heart) { e.tauntBy = p.id; e.tauntUntil = this.t + 5; }
         this.fx('wall', p.x, p.y, p.z, 14, p.id);
         break;
       case 'volley':
@@ -268,7 +296,7 @@ export class Host {
         break;
       }
       case 'roots':
-        for (const e of this.es) if (Math.hypot(e.x - p.x, e.z - p.z) < 9.5) { e.rootUntil = this.t + 3.2; this.hurt(e, role.dmg * pow, p); }
+        for (const e of this.es) if (Math.hypot(e.x - p.x, e.z - p.z) < 9.5 + (e.k === EK.heart ? 2 : 0)) { e.rootUntil = this.t + 3.2; this.hurt(e, role.dmg * pow, p); }
         this.fx('roots', p.x, p.y, p.z, 9.5);
         break;
       case 'howl':
@@ -294,13 +322,23 @@ export class Host {
   private kill(e: E, by: P | null) {
     const k = ENEMIES[e.k];
     this.fx('ko', e.x, e.y + k.size, e.z, k.size, e.k);
-    this.w.embers += k.embers;
     this.dirty = true;
-    if (e.camp >= 0) this.campAlive[e.camp] = Math.max(0, this.campAlive[e.camp] - 1);
     // everyone nearby shares the xp
     for (const p of this.ps.values()) {
       if (p !== by && Math.hypot(p.x - e.x, p.z - e.z) > 45) continue;
       this.giveXp(p, p === by ? k.xp : Math.round(k.xp * 0.6));
+    }
+    if (e.k === EK.heart) {
+      const i = e.camp - HEART_CAMP, h = HEARTS[i];
+      this.w.hearts[i] = 0;
+      this.paint(h.x, h.z, HEART_R, BRIGHT);
+      // its shadows go with it
+      for (const o of this.es) if (o.camp === e.camp && o !== e) { o.hp = 0; this.fx('ko', o.x, o.y + 1, o.z, 1, o.k); }
+      this.fx('heart', h.x, groundAt(h.x, h.z), h.z, HEART_R);
+      const left = this.w.hearts.reduce((a, b) => a + b, 0);
+      this.msg(i < 3 ? `The ${['Shrine of Dawn', 'Shrine of Embers', 'Shrine of the Hollow'][i]} can be lit now!` : `${left} Gloom Heart${left === 1 ? '' : 's'} left.`, `💥 ${by ? by.name : 'Someone'} smashed a Gloom Heart`);
+      for (const p of this.ps.values()) this.giveXp(p, 60);
+      this.advance();
     }
     if (e.k === EK.chain) {
       const i = this.w.boss.chains.findIndex((_, j) => this.chainIds[j] === e.id);
@@ -326,15 +364,14 @@ export class Host {
   }
 
   private hurtPlayer(p: P, dmg: number) {
-    if (p.down || this.w.race.on) return;
+    if (p.down) return;
     const d = Math.round(dmg * (p.wallUntil > this.t ? 0.5 : 1));
     p.hp -= d;
     p.regenAt = this.t + 5;
     this.fx('hurt', p.x, p.y + 1.2, p.z, d, p.id);
     if (p.hp <= 0) {
       p.hp = 0; p.down = true; p.downAt = this.t; p.revive = 0;
-      this.msg(`💫 ${p.name} is down! Stand next to them and hold E to help them up.`);
-      if (this.w.carrier === p.id) this.dropLantern(p);
+      this.msg(`💫 ${p.name} is down! Hold E next to them to help them up.`);
     }
     this.sendMe(p);
   }
@@ -345,75 +382,35 @@ export class Host {
     this.sendMe(p);
   }
 
-  // ---------- the Lantern ----------
-  private dropLantern(p: P) {
-    this.w.carrier = -1;
-    this.w.lantern = [p.x, groundAt(p.x, p.z) + 0.6, p.z];
-    this.msg('🏮 The Last Lantern fell! Pick it up (E).');
-    this.dirty = true;
-  }
-
   // ---------- using things ----------
   private use(p: P, what: string, i: number) {
     const w = this.w;
     const near = (x: number, z: number, r: number) => Math.hypot(p.x - x, p.z - z) < r;
     if (p.down && what !== 'role') return;
     switch (what) {
-      case 'plot': {
-        const pl = PLOTS[i];
-        if (!pl || !near(pl.x, pl.z, 3.5)) return;
-        if (w.plots[i] === 0) { w.plots[i] = this.t + GROW_SECS; this.fx('plant', pl.x, VILLAGE.y, pl.z); }
-        else if (w.plots[i] > 0 && w.plots[i] <= this.t) {
-          w.plots[i] = 0; w.pantry++; w.harvested++;
-          this.fx('harvest', pl.x, VILLAGE.y + 0.5, pl.z);
-          this.msg(`🎃 ${p.name} harvested a glowpumpkin`);
-          this.advance();
-        }
-        this.dirty = true;
-        break;
-      }
-      case 'cook': {
-        const r = RECIPES[i];
-        if (!r || !near(POT.x, POT.z, 4.5)) return;
-        if (w.pantry < r.cost) { this.msg(`${r.name} needs ${r.cost} pumpkin${r.cost > 1 ? 's' : ''}. Grow more in the garden!`, undefined, p.id); return; }
-        w.pantry -= r.cost;
-        if (r.id === 'pie') { p.hp = p.max; this.sendMe(p); }
-        else {
-          const secs = r.id === 'feast' ? 300 : WARM_SECS;
-          for (const q of this.ps.values()) { q.warmUntil = this.t + secs; q.hp = q.max; this.sendMe(q); }
-          if (r.id === 'feast') w.hearth = Math.min(w.hearthMax, w.hearth + 500);
-          w.cooked++;
-          this.msg(`${r.icon} ${p.name} cooked ${r.name}! Everyone is warm.`);
-        }
-        this.fx('cook', POT.x, VILLAGE.y + 1, POT.z);
-        this.advance();
-        this.dirty = true;
-        break;
-      }
       case 'talk': {
         const npc = NPCS[i];
         if (!npc || !near(npc.x, npc.z, 5)) return;
         if (npc.id === 'maren' && w.quest === 0) {
           w.quest = 1;
-          if (w.carrier < 0) w.carrier = p.id;
-          this.msg(`🏮 ${p.name} carries the Last Lantern`, 'The Last Lantern');
+          this.msg('Every lantern has a spark of Solenne\'s fire. Wherever you walk, the color follows.', '🏮 A Spark Each');
+          this.fx('spark', npc.x, groundAt(npc.x, npc.z) + 1.5, npc.z);
+          this.advance();
           this.dirty = true;
         }
-        if (npc.id === 'maren' && w.quest === 3 && w.phase === 'day') this.startNight();
         break;
       }
-      case 'lantern':
-        if (w.carrier >= 0 || !near(w.lantern[0], w.lantern[2], 3.5)) return;
-        if (w.quest === 0) { this.msg('Talk to Elder Maren first.', undefined, p.id); return; }
-        w.carrier = p.id;
-        this.msg(`🏮 ${p.name} picked up the Last Lantern`);
-        this.dirty = true;
-        break;
-      case 'pass': {
-        const q = this.ps.get(i);
-        if (w.carrier !== p.id || !q || q.down || !near(q.x, q.z, 5)) return;
-        w.carrier = q.id;
-        this.msg(`🏮 ${p.name} passed the Lantern to ${q.name}`);
+      case 'lamp': {
+        const l = LAMPS[i];
+        if (!l || w.lamps[i] || !near(l.x, l.z, 4.5) || Math.abs(p.y - l.y) > 4) return;
+        if (this.smothered(l.x, l.z)) { this.msg('A Gloom Heart nearby is drinking the light. Smash it first!', undefined, p.id); return; }
+        w.lamps[i] = 1;
+        this.paint(l.x, l.z, LAMP_R, BRIGHT);
+        this.fx('lamp', l.x, l.y, l.z, LAMP_R);
+        const n = this.litLamps();
+        this.msg(`🏮 ${p.name} lit an Ember Lamp (${n}/${LAMPS.length})`, n === LAMPS.length ? '🌈 Every lamp is lit!' : undefined);
+        for (const q of this.ps.values()) this.giveXp(q, q === p ? 40 : 20);
+        this.advance();
         this.dirty = true;
         break;
       }
@@ -423,67 +420,21 @@ export class Host {
         if (this.t - q.reviveAt > 0.6) q.revive = 0;
         q.reviveAt = this.t;
         q.revive += 0.25;
-        if (q.revive >= 1.5) { this.reviveNow(q); this.msg(`${p.name} helped ${q.name} up!`); }
+        if (q.revive >= 1) { this.reviveNow(q); this.msg(`${p.name} helped ${q.name} up!`); }
         break;
       }
       case 'shrine': {
         const s = SHRINES[i];
         if (!s || (w.shrines & (1 << i)) || !near(s.x, s.z, 6)) return;
-        if (w.carrier !== p.id) { this.msg('Only the Lantern carrier can light a shrine.', undefined, p.id); return; }
-        if (this.es.some((e) => Math.hypot(e.x - s.x, e.z - s.z) < 22)) { this.msg('The shadows are too close! Beat the guardians first.', undefined, p.id); return; }
+        if (w.quest < 1) { this.msg('Talk to Elder Maren first.', undefined, p.id); return; }
+        if (w.hearts[i]) { this.msg('This shrine\'s Gloom Heart is drinking its light. Smash it first!', undefined, p.id); return; }
         w.shrines |= 1 << i;
         const n = this.countShrines();
+        this.paint(s.x, s.z, 44, BRIGHT);
         this.fx('shrine', s.x, groundAt(s.x, s.z), s.z, i);
-        this.msg(`${n === 3 ? 'All three shrines burn! Solenne\'s Crater is open.' : 'The days grow a little longer.'}`, `🔥 ${['Shrine of Dawn', 'Shrine of Embers', 'Shrine of the Hollow'][i]} lit (${n}/3)`);
-        w.embers += 40;
+        this.msg(`${n === 3 ? 'All three shrines burn! The mist over Solenne\'s Crater is gone.' : 'Solenne burns a little brighter.'}`, `🔥 ${['Shrine of Dawn', 'Shrine of Embers', 'Shrine of the Hollow'][i]} lit (${n}/3)`);
         for (const q of this.ps.values()) this.giveXp(q, 120);
-        if (w.phase === 'day') w.endAt += 45;
         this.advance();
-        this.dirty = true;
-        break;
-      }
-      case 'build': {
-        const spot = BUILD_SPOTS[i];
-        if (!spot || !near(spot.x, spot.z, 6)) return;
-        const lv = w.ballistas[i];
-        if (lv >= 2) return;
-        const cost = lv ? BALLISTA.up : BALLISTA.cost;
-        if (w.embers < cost) { this.msg(`Needs ${cost} embers. Beat shadows to get more!`, undefined, p.id); return; }
-        w.embers -= cost; w.ballistas[i] = lv + 1;
-        this.fx('build', spot.x, WALL.top, spot.z);
-        this.msg(`🏹 ${p.name} ${lv ? 'upgraded' : 'built'} a ballista`);
-        this.dirty = true;
-        break;
-      }
-      case 'lamp': {
-        const spot = LAMP_SPOTS[i];
-        if (!spot || w.lamps[i] || !near(spot.x, spot.z, 4)) return;
-        if (w.pantry < PUMPKIN_LAMP.cost) { this.msg(`A Pumpkin Lamp needs ${PUMPKIN_LAMP.cost} pumpkins.`, undefined, p.id); return; }
-        w.pantry -= PUMPKIN_LAMP.cost; w.lamps[i] = 1;
-        this.fx('build', spot.x, groundAt(spot.x, spot.z), spot.z);
-        this.dirty = true;
-        break;
-      }
-      case 'race': {
-        if (!near(BOARD.x, BOARD.z, 5) || w.race.on) return;
-        if (w.phase !== 'day') { this.msg('The Relay is a daytime game. Hold the Wall first!', undefined, p.id); return; }
-        this.startRace();
-        break;
-      }
-      case 'ring': {
-        const r = w.race;
-        if (!r.on || this.t < r.startAt || r.next[p.id] !== i) return;
-        const [x, h, z, rad] = RINGS[i];
-        if (Math.hypot(p.x - x, p.y - (groundAt(x, z) + h), p.z - z) > rad + 3) return;
-        r.next[p.id] = i + 1;
-        if (i + 1 >= RINGS.length) {
-          const secs = Math.round((this.t - r.startAt) * 10) / 10;
-          r.done.push([p.id, secs]);
-          const place = r.done.length;
-          this.msg(`${place === 1 ? '🏆' : '🏁'} ${p.name} finished ${['1st', '2nd', '3rd'][place - 1] ?? `${place}th`} in ${secs}s!`);
-          if (place === 1) { w.embers += 25; this.giveXp(p, 80); }
-          if (r.done.length >= this.ps.size) this.endRace();
-        }
         this.dirty = true;
         break;
       }
@@ -493,108 +444,34 @@ export class Host {
         this.sendMe(p); this.roster();
         break;
       }
-      case 'night':
-        if (p.id === 0 && w.phase === 'day' && !w.race.on) this.startNight();
-        break;
     }
   }
 
-  /** Moves the quest line forward when its goal is done. */
+  /** Moves the quest line forward when its goal is done (it can skip steps you've already done). */
   private advance() {
     const w = this.w;
     const before = w.quest;
-    if (w.quest === 1 && w.harvested >= 3) w.quest = 2;
-    if (w.quest === 2 && w.cooked >= 1) {
-      w.quest = 3;
-      if (w.phase === 'day' && w.endAt - this.t > 50) w.endAt = this.t + 50;
-      this.msg('The sun is sinking fast... Get to the Last Wall!', '🌇 Night is coming');
+    for (let k = 0; k < 4; k++) {
+      if (w.quest === 1 && this.litLamps() >= 3) w.quest = 2;
+      if (w.quest === 2 && w.hearts.some((h) => !h)) w.quest = 3;
+      if (w.quest === 3 && this.countShrines() === 3) w.quest = 4;
     }
-    if (w.quest >= 1 && w.quest <= 4 && this.countShrines() === 3) w.quest = 5;
     if (w.quest !== before) this.dirty = true;
-  }
-
-  // ---------- the day and night ----------
-  private startNight() {
-    const w = this.w;
-    w.phase = 'night';
-    w.endAt = this.t + NIGHT_SECS;
-    this.nightLeft = nightCount(w.night, this.scale());
-    this.spawnT = this.t + 3;
-    w.lamps = w.lamps.map((l) => l);
-    this.msg('The Umbral Legion marches on the Last Wall!', `🌑 Night ${w.night + 1}`);
-    this.fx('horn', 0, 0, 0);
-    this.dirty = true;
-  }
-
-  private startDawn(lost: boolean) {
-    const w = this.w;
-    w.phase = 'dawn';
-    w.endAt = this.t + DAWN_SECS;
-    // the sun burns away every shadow out at night
-    for (const e of this.es) if (e.night) { this.fx('ko', e.x, e.y + 1, e.z, ENEMIES[e.k].size, e.k); w.embers += ENEMIES[e.k].embers; }
-    this.es = this.es.filter((e) => !e.night);
-    w.lamps = w.lamps.map(() => 0);
-    if (lost) {
-      w.hearth = Math.round(w.hearthMax * 0.4);
-      w.embers = Math.floor(w.embers / 2);
-      this.msg('The shadows reached the Hearth... It still glows. Rebuild and try again.', '🌅 Dawn');
-    } else {
-      w.night++;
-      w.embers += 20 + w.night * 5;
-      w.hearth = Math.min(w.hearthMax, w.hearth + 400);
-      for (const p of this.ps.values()) this.giveXp(p, 60 + w.night * 15);
-      if (w.quest === 3) w.quest = 4;
-      this.msg(w.quest === 4 && w.night === 1 ? 'You held the wall! Talk to Elder Maren.' : 'You held the wall!', `🌅 Dawn, day ${w.night + 1}`);
-    }
-    this.fx('dawn', 0, 0, 0);
-    this.dirty = true;
-  }
-
-  private startDay() {
-    const w = this.w;
-    w.phase = 'day';
-    w.endAt = this.t + dayLength(w.night, this.countShrines(), w.quest >= 7);
-    this.dirty = true;
-  }
-
-  // ---------- the Lantern Relay ----------
-  private startRace() {
-    const r = this.w.race;
-    r.on = true; r.startAt = this.t + 5; r.endAt = r.startAt + RACE_SECS; r.done = []; r.next = {};
-    let k = 0;
-    for (const p of this.ps.values()) {
-      r.next[p.id] = 0;
-      const x = -6 + (k % 4) * 4, z = 133 + Math.floor(k / 4) * 3;
-      k++;
-      if (p.down) this.reviveNow(p);
-      this.send(p.id, { t: 'tp', x, y: groundAt(x, z), z });
-    }
-    this.w.endAt += RACE_SECS + 10;
-    this.msg('Fly through every ring in order. Glide off the Wall and catch the warm air!', '🏮 The Lantern Relay');
-    this.dirty = true;
-  }
-
-  private endRace() {
-    const r = this.w.race;
-    r.on = false;
-    const names = r.done.map(([id, s], i) => `${i + 1}. ${this.ps.get(id)?.name ?? '?'} ${s}s`).join('   ');
-    this.msg(names || 'Nobody finished this time!', '🏁 Relay over');
-    this.dirty = true;
   }
 
   // ---------- the Umbral King ----------
   private chainIds: number[] = [];
   private startBoss() {
     const w = this.w;
-    w.quest = 6;
+    w.quest = 5;
     const sc = enemyHpScale(this.scale());
     const max = Math.round(ENEMIES[EK.chain].hp * sc);
     w.boss = { on: true, chains: CHAIN_SPOTS.map(() => max), max };
-    const king = this.spawn(EK.king, CRATER.x, CRATER.z, -1, false);
+    const king = this.spawn(EK.king, CRATER.x, CRATER.z, -1);
     king.y = CRATER.floor + 2;
     this.kingId = king.id;
     this.chainIds = CHAIN_SPOTS.map((c) => {
-      const e = this.spawn(EK.chain, c.x, c.z, -1, false);
+      const e = this.spawn(EK.chain, c.x, c.z, -1);
       e.hp = e.max = max;
       e.y = CRATER.floor + 1.2;
       return e.id;
@@ -610,12 +487,10 @@ export class Host {
     w.boss.on = false;
     this.es = this.es.filter((e) => e.k !== EK.king && Math.hypot(e.x - CRATER.x, e.z - CRATER.z) > 60);
     this.marks = [];
-    w.quest = 7;
-    w.embers += 300;
+    w.quest = 6;
+    this.paint(CRATER.x, CRATER.z, CRATER.rim + 20, BRIGHT);
     for (const p of this.ps.values()) { this.giveXp(p, 600); p.hp = p.max; this.sendMe(p); }
     this.all({ t: 'story', which: 'end' });
-    if (w.phase !== 'day') this.startDay();
-    else w.endAt = this.t + dayLength(w.night, 3, true);
     this.dirty = true;
   }
 
@@ -649,104 +524,82 @@ export class Host {
       const n = Math.min(3 + this.scale(), 8);
       for (let k = 0; k < n; k++) {
         const a = Math.random() * Math.PI * 2;
-        this.spawn(k % 3 === 2 ? EK.wisp : EK.shade, CRATER.x + Math.sin(a) * 10, CRATER.z + Math.cos(a) * 10, -1, false);
+        this.spawn(k % 3 === 2 ? EK.wisp : EK.shade, CRATER.x + Math.sin(a) * 10, CRATER.z + Math.cos(a) * 10, -1);
       }
       this.bossT = this.t + 5;
     }
   }
 
   // ---------- the Legion ----------
-  private spawn(k: number, x: number, z: number, camp: number, night: boolean): E {
-    const sc = k === EK.king || k === EK.chain ? 1 : enemyHpScale(this.scale()) * (1 + this.w.night * 0.06);
+  private spawn(k: number, x: number, z: number, camp: number): E {
+    const sc = k === EK.king || k === EK.chain ? 1 : enemyHpScale(this.scale()) * (1 + this.countShrines() * 0.1);
     const max = Math.round(ENEMIES[k].hp * sc);
-    const e: E = { id: this.nextE++, k, x, y: groundAt(x, z), z, yaw: 0, hp: max, max, cd: 1 + Math.random(), atk: 0, slowUntil: 0, rootUntil: 0, camp, hx: x, hz: z, night, tauntBy: -1, tauntUntil: 0, burn: 0 };
+    const e: E = { id: this.nextE++, k, x, y: groundAt(x, z), z, yaw: 0, hp: max, max, cd: 1 + Math.random(), atk: 0, slowUntil: 0, rootUntil: 0, camp, hx: x, hz: z, tauntBy: -1, tauntUntil: 0, burn: 0 };
     this.es.push(e);
     return e;
   }
 
-  private campTick() {
-    const w = this.w;
-    SHRINES.forEach((s, i) => {
-      if (w.shrines & (1 << i)) return;
-      if (this.campAlive[i] > 0 || this.t < this.campAt[i]) return;
-      const close = [...this.ps.values()].some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 75);
+  /** A Gloom Heart wakes when someone comes near and keeps sending out shadows (a few at a time). */
+  private heartTick() {
+    HEARTS.forEach((h, i) => {
+      if (!this.w.hearts[i] || this.t < this.heartAt[i]) return;
+      const close = [...this.ps.values()].some((p) => !p.down && Math.hypot(p.x - h.x, p.z - h.z) < 48);
       if (!close) return;
-      const kinds = i === 0 ? [0, 0, 0, 0, 1, 1] : i === 1 ? [0, 0, 0, 1, 1, 1] : [2, 0, 0, 0, 0, 1, 1];
-      const extra = Math.floor((this.scale() - 1) * 1.2);
-      for (let k = 0; k < extra; k++) kinds.push(k % 2);
-      kinds.forEach((kind, j) => {
-        const a = (j / kinds.length) * Math.PI * 2;
-        const r = kind === 2 ? 3 : 6 + (j % 3) * 2;
-        this.spawn(kind, s.x + Math.sin(a) * r, s.z + Math.cos(a) * r, i, false);
-      });
-      this.campAlive[i] = kinds.length;
-      this.campAt[i] = this.t + 90;
+      this.heartAt[i] = this.t + 9;
+      const alive = this.es.filter((e) => e.camp === HEART_CAMP + i && e.k !== EK.heart).length;
+      const want = Math.min(4 + this.scale(), 10) - alive;
+      const n = Math.min(want, 2 + Math.floor(this.scale() / 2));
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const kind = i < 3 && i === 2 && k === 0 && Math.random() < 0.4 ? EK.brute : Math.random() < 0.3 ? EK.wisp : EK.shade;
+        this.spawn(kind, h.x + Math.sin(a) * 5, h.z + Math.cos(a) * 5, HEART_CAMP + i);
+      }
+      if (n > 0) this.fx('pulse', h.x, groundAt(h.x, h.z) + 2, h.z);
     });
   }
 
+  /** Shadows drift through the grey. They only show up where there's no color yet. */
   private wanderTick() {
     if (this.t < this.wanderT) return;
     this.wanderT = this.t + 6;
     const wanderers = this.es.filter((e) => e.camp === -2).length;
-    const want = Math.min(14, 5 + this.scale() * 2);
+    const want = Math.min(12, 4 + this.scale() * 2);
     if (wanderers >= want) return;
-    const ps = [...this.ps.values()].filter((p) => p.z < 60);
+    const ps = [...this.ps.values()].filter((p) => !p.down && p.z < 70);
     if (!ps.length) return;
     const p = ps[Math.floor(Math.random() * ps.length)];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 8; k++) {
       const [x, z] = wanderSpot(Math.floor(Math.random() * 1e6));
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 40 || d > 110) continue;
+      if (d < 35 || d > 100 || this.light.at(x, z) > 60) continue;
       const n = 1 + Math.floor(Math.random() * 3);
-      for (let j = 0; j < n; j++) this.spawn(Math.random() < 0.3 ? EK.wisp : Math.random() < 0.08 ? EK.brute : EK.shade, x + j * 2, z + j, -2, false);
+      for (let j = 0; j < n; j++) this.spawn(Math.random() < 0.3 ? EK.wisp : Math.random() < 0.06 ? EK.brute : EK.shade, x + j * 2, z + j, -2);
       return;
     }
   }
 
-  private nightTick() {
-    if (this.nightLeft <= 0 || this.t < this.spawnT) return;
-    const alive = this.es.filter((e) => e.night).length;
-    if (alive > 34) { this.spawnT = this.t + 1; return; }
-    const n = Math.min(this.nightLeft, 2 + Math.floor(this.scale() / 2));
-    for (let i = 0; i < n; i++) {
-      const night = this.w.night;
-      const r = Math.random();
-      const k = night >= 1 && r < 0.08 + night * 0.02 ? EK.brute : r < 0.35 ? EK.wisp : EK.shade;
-      const x = (Math.random() - 0.5) * 150, z = -6 + Math.random() * 20;
-      this.spawn(k, x, z, -1, true);
-    }
-    this.nightLeft -= n;
-    this.spawnT = this.t + 2.6;
-  }
-
   private enemyTick(dt: number) {
-    const w = this.w;
     const alive = [...this.ps.values()].filter((p) => !p.down);
-    const raceOn = w.race.on;
     for (const e of this.es) {
       const k = ENEMIES[e.k];
-      if (e.k === EK.chain || e.k === EK.king) continue;
-      if (raceOn) continue;
-      // light burns shadows: the Lantern and Pumpkin Lamps
-      let burn = 0;
-      const carrier = w.carrier >= 0 ? this.ps.get(w.carrier) : null;
-      if (carrier && Math.hypot(carrier.x - e.x, carrier.z - e.z) < 6) burn += 7;
-      LAMP_SPOTS.forEach((s, i) => { if (w.lamps[i] && Math.hypot(s.x - e.x, s.z - e.z) < PUMPKIN_LAMP.r) burn += PUMPKIN_LAMP.dps; });
+      if (e.k === EK.chain || e.k === EK.king || e.k === EK.heart) continue;
+      // light burns shadows: bright color, a bit of color, and everyone's lanterns
+      const lv = this.light.at(e.x, e.z);
+      let burn = lv >= 200 ? 12 : lv >= 140 ? 4 : 0;
+      for (const p of alive) if (Math.abs(p.x - e.x) < 5 && Math.abs(p.z - e.z) < 5 && Math.hypot(p.x - e.x, p.z - e.z) < 5) { burn += 5; break; }
       if (burn) {
         e.burn += burn * dt;
         if (e.burn >= 6) { const b = Math.floor(e.burn); e.burn -= b; this.hurt(e, b, null); if (e.hp <= 0) continue; }
-      }
+      } else e.burn = Math.max(0, e.burn - dt);
       // who to go after
       let target: P | null = null, td = Infinity;
       if (e.tauntUntil > this.t) { const tp = this.ps.get(e.tauntBy); if (tp && !tp.down) { target = tp; td = Math.hypot(tp.x - e.x, tp.z - e.z); } }
       if (!target) {
-        const sight = e.night ? 13 : e.camp >= 0 ? 24 : 18;
+        const sight = e.camp >= HEART_CAMP ? 26 : 18;
         for (const p of alive) {
-          let d = Math.hypot(p.x - e.x, p.z - e.z);
-          if (p.id === w.carrier) d -= 5; // the shadows want the Lantern most
+          const d = Math.hypot(p.x - e.x, p.z - e.z);
           if (d < sight && d < td) { td = d; target = p; }
         }
-        if (target) td = Math.hypot(target.x - e.x, target.z - e.z);
       }
       e.cd -= dt;
       const speed = k.speed * (e.slowUntil > this.t ? 0.45 : 1) * (e.rootUntil > this.t ? 0 : 1);
@@ -770,17 +623,8 @@ export class Host {
             else this.hurtPlayer(target, k.dmg);
           }
         }
-      } else if (e.night) {
-        const tg = siegeTarget(e.x, e.z);
-        const dh = Math.hypot(HEARTH.x - e.x, HEARTH.z - e.z);
-        if (dh < 4.5) {
-          if (e.cd <= 0) { e.cd = k.cd; e.atk++; w.hearth -= k.dmg * (e.k === EK.brute ? 3 : 1.5); this.dirty = true; this.fx('hearthhit', HEARTH.x, VILLAGE.y + 1, HEARTH.z); }
-        } else {
-          e.yaw = Math.atan2(tg.x - e.x, tg.z - e.z);
-          walkToward(e, tg.x + (e.id % 5 - 2) * 0.8, tg.z, speed, dt);
-        }
       } else {
-        // home: camps stay near their shrine, wanderers wander
+        // home: a heart's shadows stay near it, wanderers wander
         const dHome = Math.hypot(e.hx - e.x, e.hz - e.z);
         if (dHome > 3) { e.yaw = Math.atan2(e.hx - e.x, e.hz - e.z); walkToward(e, e.hx, e.hz, speed * 0.6, dt); }
         else if (e.camp === -2 && Math.random() < dt * 0.15) { e.hx += (Math.random() - 0.5) * 20; e.hz += (Math.random() - 0.5) * 20; }
@@ -839,38 +683,25 @@ export class Host {
     this.fx('burst', p.x, p.y, p.z, p.splash);
   }
 
-  private towerTick(dt: number) {
-    const w = this.w;
-    const shootAt = (x: number, y: number, z: number, range: number, dmg: number, kind: number) => {
-      let best: E | null = null, bd = range;
-      for (const e of this.es) {
-        if (e.k === EK.king) continue;
-        const d = Math.hypot(e.x - x, e.z - z);
-        if (d < bd) { bd = d; best = e; }
-      }
-      if (!best) return false;
-      const ty = best.y + ENEMIES[best.k].size, dd = Math.hypot(best.x - x, ty - y, best.z - z) || 1, sp = 55;
-      this.pr.push({ kind, x, y, z, vx: ((best.x - x) / dd) * sp, vy: ((ty - y) / dd) * sp, vz: ((best.z - z) / dd) * sp, owner: -9, dmg, splash: 0, slow: 0, life: 1.2, grav: 0 });
-      return true;
-    };
-    if (!w.race.on) {
-      BUILD_SPOTS.forEach((s, i) => {
-        const lv = w.ballistas[i];
-        if (!lv) return;
-        this.ballCd[i] = (this.ballCd[i] ?? 0) - dt;
-        if (this.ballCd[i] > 0) return;
-        if (shootAt(s.x, WALL.top + 1.6, s.z, BALLISTA.range, BALLISTA.dmg * (lv === 2 ? 1.6 : 1) * enemyHpScale(this.scale()) ** 0.5, PK.ballista)) this.ballCd[i] = BALLISTA.cd / (lv === 2 ? 1.5 : 1);
-      });
-    }
+  private turretTick(dt: number) {
     this.turrets = this.turrets.filter((t) => t.until > this.t);
     for (const t of this.turrets) {
       t.cd -= dt;
       if (t.cd > 0) continue;
+      let best: E | null = null, bd = 26;
+      for (const e of this.es) {
+        if (e.k === EK.king) continue;
+        const d = Math.hypot(e.x - t.x, e.z - t.z);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) continue;
       const owner = this.ps.get(t.owner);
-      if (shootAt(t.x, t.y + 1, t.z, 26, 9 * (owner ? this.power(owner) : 1), PK.spark)) t.cd = 0.4;
+      const x = t.x, y = t.y + 1, z = t.z;
+      const ty = best.y + ENEMIES[best.k].size, dd = Math.hypot(best.x - x, ty - y, best.z - z) || 1, sp = 55;
+      this.pr.push({ kind: PK.spark, x, y, z, vx: ((best.x - x) / dd) * sp, vy: ((ty - y) / dd) * sp, vz: ((best.z - z) / dd) * sp, owner: -9, dmg: 9 * (owner ? this.power(owner) : 1), splash: 0, slow: 0, life: 1.2, grav: 0 });
+      t.cd = 0.4;
     }
   }
-  private ballCd: number[] = [];
 
   private markTick() {
     this.marks = this.marks.filter((m) => {
@@ -890,64 +721,57 @@ export class Host {
     const w = this.w;
     for (const p of this.ps.values()) {
       if (p.down) {
-        if (this.t - p.downAt > 12) {
+        if (this.t - p.downAt > RESPAWN_SECS) {
           const s = this.respawnSpot(p);
           p.x = s.x; p.y = s.y; p.z = s.z;
           this.reviveNow(p);
           p.hp = p.max;
+          p.paintX = p.x; p.paintZ = p.z;
           this.send(p.id, { t: 'tp', x: s.x, y: s.y, z: s.z });
           this.sendMe(p);
         }
         continue;
       }
-      // slow healing out of a fight (faster when warm)
+      // healing out of a fight: quick, and quicker in the color
       if (this.t > p.regenAt && p.hp < p.max) {
-        p.hp = Math.min(p.max, p.hp + Math.max(1, Math.round(p.max * (p.warmUntil > this.t ? 0.04 : 0.02))));
+        const bright = this.light.at(p.x, p.z) >= 200;
+        p.hp = Math.min(p.max, p.hp + Math.max(1, Math.round(p.max * (bright ? 0.06 : 0.03))));
         p.regenAt = this.t + 1;
         this.sendMe(p);
       }
+      // your lantern paints the ground as you go (wider when you glide)
+      if (w.quest >= 1 && Math.hypot(p.x - p.paintX, p.z - p.paintZ) > 1.6) {
+        p.paintX = p.x; p.paintZ = p.z;
+        if (!this.smothered(p.x, p.z)) this.paint(p.x, p.z, p.mode === M.glide ? TRAIL_R * 1.6 : TRAIL_R, TRAIL);
+        else if (this.t > this.toldSmother) { this.toldSmother = this.t + 20; this.msg('The color won\'t stick here. A Gloom Heart is close by.', undefined, p.id); }
+      }
       // the crater
-      if (w.quest === 5 && w.carrier === p.id && Math.hypot(p.x - CRATER.x, p.z - CRATER.z) < CRATER.inner + 2) this.startBoss();
+      if (w.quest === 4 && w.shrines === 7 && Math.hypot(p.x - CRATER.x, p.z - CRATER.z) < CRATER.inner + 2) this.startBoss();
     }
-    if (w.carrier >= 0 && !this.ps.has(w.carrier)) w.carrier = -1;
   }
 
   tick(dt: number) {
     this.t += dt;
-    const w = this.w;
-    w.time = this.t;
-    // the clock
-    if (w.race.on) {
-      if (this.t > w.race.endAt) this.endRace();
-    } else if (this.t >= w.endAt) {
-      if (w.phase === 'day') { if (w.boss.on) w.endAt = this.t + 30; else this.startNight(); }
-      else if (w.phase === 'night') this.startDawn(false);
-      else this.startDay();
-    }
-    if (w.phase === 'night') {
-      this.nightTick();
-      if (this.nightLeft <= 0 && !this.es.some((e) => e.night) && this.t > w.endAt - NIGHT_SECS + 20) this.startDawn(false);
-      if (w.hearth <= 0) this.startDawn(true);
-    } else if (!w.race.on) {
-      this.campTick();
-      if (w.phase === 'day') this.wanderTick();
-    }
+    this.w.time = this.t;
+    this.heartTick();
+    this.wanderTick();
     this.playerTick();
     this.enemyTick(dt);
     this.projTick(dt);
-    this.towerTick(dt);
+    this.turretTick(dt);
     this.markTick();
     this.bossTick();
     this.es = this.es.filter((e) => e.hp > 0);
+    this.litT -= dt;
+    if (this.ops.length && this.litT <= 0) { this.litT = 0.2; this.all({ t: 'lit', ops: this.ops }); this.ops = []; }
     this.stateT -= dt;
-    if (this.dirty || this.stateT <= 0) { this.dirty = false; this.stateT = 1; this.all({ t: 'state', ...this.w, race: { ...w.race, next: { ...w.race.next }, done: [...w.race.done] }, boss: { ...w.boss, chains: [...w.boss.chains] } }); }
+    if (this.dirty || this.stateT <= 0) { this.dirty = false; this.stateT = 1; this.all({ t: 'state', ...this.w, lamps: [...this.w.lamps], hearts: [...this.w.hearts], boss: { ...this.w.boss, chains: [...this.w.boss.chains] } }); }
   }
 
   snapshot(): ToFriend {
     const ps: number[] = [], es: number[] = [], pr: number[] = [], ts: number[] = [];
-    const w = this.w;
     for (const p of this.ps.values()) {
-      const flags = (w.carrier === p.id ? 1 : 0) | (p.warmUntil > this.t ? 2 : 0) | (p.wallUntil > this.t ? 4 : 0) | (p.howlUntil > this.t ? 8 : 0);
+      const flags = (p.wallUntil > this.t ? 4 : 0) | (p.howlUntil > this.t ? 8 : 0);
       ps.push(p.id, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), p.mode, p.hp, p.max, p.down ? 1 : 0, p.swing, p.role, flags);
     }
     for (const e of this.es) {
@@ -960,6 +784,7 @@ export class Host {
   }
 
   // ---------- for the headless check ----------
-  debug() { return { es: this.es.length, night: this.es.filter((e) => e.night).length, pr: this.pr.length, ps: [...this.ps.values()] }; }
-  forcePos(id: number, x: number, z: number) { const p = this.ps.get(id); if (p) { p.x = x; p.z = z; p.y = groundAt(x, z); } }
+  debug() { return { es: this.es.length, pr: this.pr.length, ps: [...this.ps.values()], hearts: this.es.filter((e) => e.k === EK.heart).map((e) => ({ id: e.id, i: e.camp - HEART_CAMP, hp: e.hp })) }; }
+  hurtForTest(id: number, dmg: number) { const e = this.es.find((q) => q.id === id); const by = this.ps.values().next().value ?? null; if (e) this.hurt(e, dmg, by); }
+  forcePos(id: number, x: number, z: number, y?: number) { const p = this.ps.get(id); if (p) { p.x = x; p.z = z; p.y = y ?? groundAt(x, z); } }
 }

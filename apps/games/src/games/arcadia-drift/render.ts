@@ -1,9 +1,11 @@
-// Draws a View: the arcade, Blockdeep's lit caverns, the Neon Rail track, the Pixel Meadow, everyone in
-// them, and the effects. Runs the same on the host and on friends' devices.
+// Draws a View: the arcade, Blockdeep's lit caverns, everyone in them, and the effects (the other cabinets
+// are drawn in drawmodes.ts). Runs the same on the host and on friends' devices.
 import { ENEMIES, HEROES, PRIZES, TILE, type ZoneId } from './data';
 import { INK, drawAlly, drawEnemy, drawHero, drawPickup, drawShot, drawTokens, rr, shadow, star } from './art';
-import { BEACON, HUB_THINGS, PRIZE_SPOTS, T, hash2, rng, tileAt, type TileMap } from './maps';
-import { track, type Ev, type View, type VP } from './sim';
+import { HUB_THINGS, PRIZE_SPOTS, T, hash2, rng, tileAt, type TileMap } from './maps';
+import { CAB_NEED, type Ev, type View, type VP } from './sim';
+import { drawBreaker, drawSnake, drawTower } from './drawmodes';
+import type { TowerMap } from './tower';
 
 type C = CanvasRenderingContext2D;
 
@@ -33,16 +35,8 @@ export class Renderer {
   private seen: Uint8Array | null = null;
   private seenKey = '';
   private walk = new Map<number, { x: number; y: number; w: number }>();
-  private city: { x: number; y: number; w: number; h: number; c: string; s: number }[] = [];
-
-  constructor() {
-    const r = rng(9);
-    for (let i = 0; i < 90; i++) {
-      const x = track.minX - 600 + r() * (track.maxX - track.minX + 1200);
-      const y = track.minY - 600 + r() * (track.maxY - track.minY + 1200);
-      this.city.push({ x, y, w: 80 + r() * 140, h: 80 + r() * 160, c: ['#ff3fb4', '#5ae8ff', '#ffd23f', '#9a6aff', '#4aff9a'][i % 5], s: r() });
-    }
-  }
+  /** The Glitch Tower's map, while everyone is in it. */
+  tower: TowerMap | null = null;
 
   // ---------- effects from game events ----------
 
@@ -74,9 +68,6 @@ export class Renderer {
       case 'heal':
         this.fx.push({ kind: 'ring', x: e.x, y: e.y, vx: 0, vy: 0, life: 0.6, max: 0.6, c: '#7affb0', size: 170 });
         for (let i = 0; i < 12; i++) this.fx.push({ kind: 'plus', x: e.x + (Math.random() - 0.5) * 200, y: e.y + (Math.random() - 0.5) * 120, vx: 0, vy: -60, life: 0.9, max: 0.9, c: '#7affb0', size: 6 });
-        break;
-      case 'zap':
-        this.fx.push({ kind: 'beam', x: e.x, y: e.y, x2: e.x2, y2: e.y2, vx: 0, vy: 0, life: 0.25, max: 0.25, c: '#5ae8ff', size: 4 });
         break;
       case 'down': {
         const p = this.pos(view, e.p);
@@ -111,23 +102,24 @@ export class Renderer {
 
   draw(ctx: C, view: View, map: TileMap | null, me: number, t: number, dt: number) {
     const W = ctx.canvas.width, H = ctx.canvas.height;
+    if (view.zone === 'tower') { if (view.tower && this.tower) drawTower(this, ctx, view, this.tower, me, t, dt); return; }
+    if (view.zone === 'snake') { if (view.snake) drawSnake(this, ctx, view, me, t, dt); return; }
+    if (view.zone === 'breaker') { if (view.brk) drawBreaker(this, ctx, view, me, t, dt); return; }
     const mine = view.players.find((p) => p.id === me);
-    const rail = view.zone === 'rail';
     // camera: show about 22 tiles across on a wide screen, a bit more zoomed in on phones
-    const [vw0, vh0] = rail ? [40, 22.5] : view.zone === 'hub' ? [30, 17] : view.zone === 'tide' ? [28, 16] : [25, 14];
+    const [vw0, vh0] = view.zone === 'hub' ? [30, 17] : [25, 14];
     // phones held sideways are short: zoom in a little so heroes aren't tiny
     const small = H / (window.devicePixelRatio || 1) < 500 ? 0.8 : 1;
     const base = Math.min(W / (vw0 * small), H / (vh0 * small)) / TILE;
     const z = Math.max(0.45, Math.min(3.2, base));
     let tx = mine?.x ?? this.cam.x, ty = (mine?.y ?? this.cam.y) - 20;
-    if (rail && mine) { tx += Math.cos(mine.face) * mine.spd * 0.35; ty += Math.sin(mine.face) * mine.spd * 0.35; }
     if (map) {
       // keep the camera inside the map
       const vw = W / z, vh = H / z, mw = map.w * TILE, mh = map.h * TILE;
       tx = mw < vw ? mw / 2 : Math.max(vw / 2, Math.min(mw - vw / 2, tx));
       ty = mh < vh ? mh / 2 : Math.max(vh / 2 - 60, Math.min(mh - vh / 2, ty));
     }
-    const k = 1 - Math.exp(-dt * (rail ? 6 : 8));
+    const k = 1 - Math.exp(-dt * 8);
     if (Math.hypot(tx - this.cam.x, ty - this.cam.y) > 900) { this.cam.x = tx; this.cam.y = ty; }
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
@@ -136,18 +128,16 @@ export class Renderer {
     const sh = this.cam.shake * 10;
 
     ctx.save();
-    ctx.fillStyle = view.zone === 'hub' ? '#120c22' : view.zone === 'blockdeep' ? '#06040c' : view.zone === 'tide' ? '#2a5a3a' : '#07061a';
+    ctx.fillStyle = view.zone === 'hub' ? '#120c22' : '#06040c';
     ctx.fillRect(0, 0, W, H);
     ctx.translate(W / 2 + (Math.random() - 0.5) * sh, H / 2 + (Math.random() - 0.5) * sh);
     ctx.scale(z, z);
     ctx.translate(-this.cam.x, -this.cam.y);
     const view0 = { x0: this.cam.x - W / 2 / z - TILE, y0: this.cam.y - H / 2 / z - TILE * 2, x1: this.cam.x + W / 2 / z + TILE, y1: this.cam.y + H / 2 / z + TILE * 2 };
 
-    if (rail) this.drawTrack(ctx, view, t, view0);
-    else if (map) {
+    if (map) {
       this.drawTiles(ctx, map, view.zone, t, view0);
       if (view.zone === 'hub') this.drawHub(ctx, view, t);
-      if (view.zone === 'tide') this.drawMeadowExtras(ctx, view, map, t);
     }
 
     // everything that stands up, sorted by feet
@@ -169,17 +159,16 @@ export class Renderer {
       if (e.x < view0.x0 - 120 || e.x > view0.x1 + 120 || e.y < view0.y0 - 120 || e.y > view0.y1 + 200) continue;
       list.push({ y: e.y, f: () => this.enemy(ctx, e, t) });
     }
-    for (const p of view.players) list.push({ y: p.y, f: () => this.player(ctx, p, p.id === me, rail, t, dt) });
+    for (const p of view.players) list.push({ y: p.y, f: () => this.player(ctx, p, p.id === me, t, dt) });
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
     for (const s of view.shots) drawShot(ctx, s.kind, s.x, s.y, s.a, t);
 
-    this.drawFx(ctx, dt);
+    this.fxDraw(ctx, dt);
     ctx.restore();
 
     if (view.zone === 'blockdeep' && map) this.lighting(ctx, view, map, W, H, z, t);
     if (view.zone === 'blockdeep' && map) this.minimap(ctx, view, map, me, W);
-    if (rail) this.raceMap(ctx, view, me, W, H);
   }
 
   // ---------- tiles ----------
@@ -198,13 +187,6 @@ export class Renderer {
         c.fillRect(0, 0, TILE, TILE);
         for (let i = 0; i < 6; i++) { c.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.18)'; c.fillRect(Math.floor(r() * 8) * 4, Math.floor(r() * 8) * 4, 4 + Math.floor(r() * 2) * 4, 4); }
         if (v % 9 === 0) { c.fillStyle = 'rgba(90,232,255,.35)'; c.fillRect(12, 18, 3, 3); }
-      } else if (theme === 'tide') {
-        c.fillStyle = v % 2 ? '#5aa84a' : '#54a046';
-        c.fillRect(0, 0, TILE, TILE);
-        c.strokeStyle = 'rgba(30,80,30,.35)';
-        c.lineWidth = 1.2;
-        for (let i = 0; i < 5; i++) { const x = r() * TILE, y = r() * TILE; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 1, y - 4); c.moveTo(x + 2, y); c.lineTo(x + 3, y - 4); c.stroke(); }
-        if (v % 4 === 0) { const x = 6 + r() * 20, y = 6 + r() * 20; c.fillStyle = ['#fff4f0', '#ffd23f', '#ff8ac0', '#a8d8ff'][v % 4 === 0 ? (v >> 2) % 4 : 0]; for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x + Math.cos(i * 1.256) * 2.2, y + Math.sin(i * 1.256) * 2.2, 1.6, 0, Math.PI * 2); c.fill(); } c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x, y, 1.2, 0, Math.PI * 2); c.fill(); }
       } else {
         // the arcade carpet
         c.fillStyle = '#221a3e';
@@ -223,8 +205,7 @@ export class Renderer {
     return this.tile(`b-${theme}-${kind}-${v}`, () => sprite(TILE, TILE + 8, (c) => {
       const r = rng(v * 17 + kind);
       let top = v % 2 ? '#5e5468' : '#585064', front = '#2e2836';
-      if (theme === 'tide') { top = '#8a8a7a'; front = '#5a5a4e'; }
-      if (kind === T.wall) { top = theme === 'blockdeep' ? '#3a3444' : theme === 'tide' ? '#6a6a5c' : '#3a2e58'; front = theme === 'blockdeep' ? '#221e2a' : theme === 'tide' ? '#45453a' : '#261c3c'; }
+      if (kind === T.wall) { top = theme === 'blockdeep' ? '#3a3444' : '#3a2e58'; front = theme === 'blockdeep' ? '#221e2a' : '#261c3c'; }
       if (kind === T.barricade) { top = '#c89a5a'; front = '#8a6232'; }
       if (kind === T.gate) { top = '#3a1a3a'; front = '#220e22'; }
       if (kind === T.glitch) { top = '#2a1030'; front = '#160818'; }
@@ -254,11 +235,6 @@ export class Renderer {
         c.strokeRect(2, 2, TILE - 4, TILE - 4);
         c.beginPath(); c.moveTo(3, 3); c.lineTo(TILE - 3, TILE - 3); c.moveTo(TILE - 3, 3); c.lineTo(3, TILE - 3); c.stroke();
         c.fillStyle = '#5ae8ff'; c.fillRect(13, 13, 6, 6);
-      }
-      if (kind === T.wall && theme === 'tide' && v % 3 === 0) {
-        // a bush on the rocks
-        c.fillStyle = '#3a7a34';
-        for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(8 + i * 5, 10 + (i % 2) * 4, 7, 0, Math.PI * 2); c.fill(); }
       }
     }));
   }
@@ -357,7 +333,7 @@ export class Renderer {
     const sh = view.prog.shards;
     for (const th of HUB_THINGS) {
       if (th.kind === 'cab') {
-        const locked = th.world === 'soon' || (th.world === 'rail' && sh < 1) || (th.world === 'tide' && sh < 2);
+        const locked = sh < CAB_NEED[th.world];
         const warping = view.warp?.to === th.world;
         list.push({ y: th.y + 14, f: () => cabinet(ctx, th.x - TILE / 2 + 16 - 16, th.y + 14, th.world, locked, warping, t) });
       } else if (th.kind === 'shop') {
@@ -386,39 +362,9 @@ export class Renderer {
     if (sh >= 2) { const x = 25 * TILE + Math.cos(t * 0.3) * 50, y = 10 * TILE; list.push({ y, f: () => drawHero(ctx, 4, x, y, -Math.sin(t * 0.3) > 0 ? 0 : Math.PI, t, { walk: t * 0.5, atk: 0 }, 0.9) }); }
   }
 
-  private drawMeadowExtras(ctx: C, view: View, m: TileMap, t: number) {
-    // the Glitch Tide eating the right side of the meadow
-    const edge = (m.w - 4) * TILE;
-    for (let y = 0; y < m.h * TILE; y += 8) for (let x = edge - 64; x < m.w * TILE; x += 8) {
-      const d = (x - edge + 64) / 160;
-      const n = hash2(x >> 3, (y >> 3) + Math.floor(t * 6));
-      if (n < d) { ctx.fillStyle = n < d * 0.4 ? '#1a0a24' : n < d * 0.7 ? '#4a1a5a' : '#ff3fb4'; ctx.fillRect(x, y, 8, 8); }
-    }
-    // the Restore Beacon
-    const b = BEACON;
-    shadow(ctx, b.x, b.y + 6, 36, 12);
-    const hp = view.tide ? view.tide.hp / view.tide.max : 1;
-    const beam = ctx.createLinearGradient(0, b.y - 400, 0, b.y);
-    beam.addColorStop(0, 'rgba(90,232,255,0)'); beam.addColorStop(1, `rgba(90,232,255,${0.25 + 0.2 * hp})`);
-    ctx.fillStyle = beam;
-    ctx.fillRect(b.x - 14, b.y - 400, 28, 380);
-    rr(ctx, b.x - 26, b.y - 18, 52, 24, 6); ctx.fillStyle = '#6a6a7a'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(b.x, b.y - 76 + Math.sin(t * 2) * 4); ctx.lineTo(b.x + 18, b.y - 40); ctx.lineTo(b.x, b.y - 14); ctx.lineTo(b.x - 18, b.y - 40); ctx.closePath();
-    const cg = ctx.createLinearGradient(b.x - 18, b.y - 76, b.x + 18, b.y - 14);
-    cg.addColorStop(0, '#e8fbff'); cg.addColorStop(1, hp > 0.3 ? '#36a8ff' : '#ff3fb4');
-    ctx.fillStyle = cg; ctx.fill(); ctx.stroke();
-    // beacon health ring
-    ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(b.x, b.y - 40, 50, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = hp > 0.5 ? '#7affb0' : hp > 0.25 ? '#ffd23f' : '#ff4a6a';
-    ctx.beginPath(); ctx.arc(b.x, b.y - 40, 50, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, hp)); ctx.stroke();
-    // Tokens stands guard beside it
-    drawTokens(ctx, b.x - 6, b.y + 70, t, 1, 0.45, 0.5);
-  }
-
   // ---------- characters ----------
 
-  private player(ctx: C, p: VP, me: boolean, rail: boolean, t: number, dt: number) {
+  private player(ctx: C, p: VP, me: boolean, t: number, dt: number) {
     let w = this.walk.get(p.id);
     if (!w) { w = { x: p.x, y: p.y, w: 0 }; this.walk.set(p.id, w); }
     const moved = Math.hypot(p.x - w.x, p.y - w.y);
@@ -429,25 +375,7 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 17, 7, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    if (rail) {
-      // the hoverboard
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.face);
-      if (p.boost) {
-        const g = ctx.createLinearGradient(-70, 0, 0, 0);
-        g.addColorStop(0, 'rgba(90,232,255,0)'); g.addColorStop(1, 'rgba(90,232,255,.8)');
-        ctx.fillStyle = g; ctx.fillRect(-70, -7, 60, 14);
-      }
-      const glowc = HEROES[p.hero].c2;
-      ctx.fillStyle = glowc; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.ellipse(0, 0, 30, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      rr(ctx, -24, -9, 48, 18, 9); ctx.fillStyle = HEROES[p.hero].c1; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = glowc; ctx.fillRect(-16, -2, 32, 4);
-      ctx.restore();
-      const spinFace = p.spin ? t * 14 : p.face;
-      drawHero(ctx, p.hero, p.x, p.y - 2 + Math.sin(t * 6 + p.id) * 1.5, spinFace, t, { walk: 0, atk: 0 }, 1);
-      if (p.spin) for (let i = 0; i < 3; i++) star(ctx, p.x + Math.cos(t * 8 + i * 2) * 16, p.y - 44, 4, '#5ae8ff');
-    } else {
+    {
       if (!blink) drawHero(ctx, p.hero, p.x, p.y, p.face, t, { walk: w.w, atk: p.atk, down: p.down > 0, ghost: p.roll });
       if (p.boost && !p.down) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const a = p.face + Math.PI + (i - 1) * 0.4; ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 16, p.y - 16 + Math.sin(a) * 10); ctx.lineTo(p.x + Math.cos(a) * 32, p.y - 16 + Math.sin(a) * 20); ctx.stroke(); } }
       // health bar for hurt teammates
@@ -457,7 +385,7 @@ export class Renderer {
         label(ctx, p.x, p.y - 52, 'HELP!', '#ffe26a', 11);
       }
     }
-    label(ctx, p.x, p.y + (rail ? 26 : 18), p.name, me ? '#ffe26a' : '#ffffff', 11);
+    label(ctx, p.x, p.y + 18, p.name, me ? '#ffe26a' : '#ffffff', 11);
   }
 
   private enemy(ctx: C, e: View['enemies'][number], t: number) {
@@ -465,67 +393,6 @@ export class Renderer {
     const d = ENEMIES[e.kind];
     if (!d.boss && e.hp < e.max) bar(ctx, e.x, e.y - d.r * 2 - 14, Math.max(24, d.r * 2), e.hp / e.max, '#ff3fb4');
     if (e.kind === 'warden' && !e.awake) label(ctx, e.x, e.y - 150, 'Zzz…', '#c8b8ff', 14);
-  }
-
-  // ---------- the Neon Rail ----------
-
-  private drawTrack(ctx: C, view: View, t: number, v: { x0: number; y0: number; x1: number; y1: number }) {
-    // the city: arcade-machine towers glowing in the dark
-    for (const b of this.city) {
-      if (b.x + b.w < v.x0 || b.x > v.x1 || b.y + b.h < v.y0 || b.y > v.y1) continue;
-      ctx.fillStyle = '#120e2c';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = b.c;
-      ctx.globalAlpha = 0.25 + 0.15 * Math.sin(t * 2 + b.s * 10);
-      ctx.fillRect(b.x + 10, b.y + 10, b.w - 20, b.h * 0.45);
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = b.c; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
-      for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#ff3fb4', '#ffd23f', '#5ae8ff', '#7affb0'][i]; ctx.beginPath(); ctx.arc(b.x + 18 + i * 14, b.y + b.h * 0.7, 4, 0, Math.PI * 2); ctx.fill(); }
-    }
-    const path = () => {
-      ctx.beginPath();
-      for (let i = 0; i <= track.n; i++) { const j = i % track.n; if (i === 0) ctx.moveTo(track.xs[j], track.ys[j]); else ctx.lineTo(track.xs[j], track.ys[j]); }
-    };
-    ctx.lineJoin = 'round';
-    path(); ctx.strokeStyle = '#ff3fb4'; ctx.lineWidth = track.half * 2 + 22; ctx.stroke();
-    path(); ctx.strokeStyle = '#5ae8ff'; ctx.lineWidth = track.half * 2 + 10; ctx.stroke();
-    path(); ctx.strokeStyle = '#1a1638'; ctx.lineWidth = track.half * 2; ctx.stroke();
-    path(); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 3; ctx.setLineDash([30, 30]); ctx.lineDashOffset = -t * 60; ctx.stroke(); ctx.setLineDash([]);
-    // start line
-    const a0 = Math.atan2(track.ys[1] - track.ys[0], track.xs[1] - track.xs[0]);
-    ctx.save(); ctx.translate(track.xs[0], track.ys[0]); ctx.rotate(a0);
-    for (let i = -6; i < 6; i++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (i + j) % 2 ? '#fff' : '#111'; ctx.fillRect(j * 10 - 10, i * 20, 10, 20); }
-    ctx.restore();
-    // boost pads
-    for (const pi of track.pads) {
-      const a = Math.atan2(track.ys[(pi + 1) % track.n] - track.ys[pi], track.xs[(pi + 1) % track.n] - track.xs[pi]);
-      ctx.save(); ctx.translate(track.xs[pi], track.ys[pi]); ctx.rotate(a);
-      rr(ctx, -40, -40, 80, 80, 10); ctx.fillStyle = 'rgba(255,210,63,.18)'; ctx.fill();
-      for (let k = 0; k < 3; k++) {
-        const f = ((t * 2 + k / 3) % 1);
-        ctx.strokeStyle = `rgba(255,210,63,${1 - f})`; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(-20 + k * 16, -22); ctx.lineTo(0 + k * 16, 0); ctx.lineTo(-20 + k * 16, 22); ctx.stroke();
-      }
-      ctx.restore();
-    }
-    void view;
-  }
-
-  private raceMap(ctx: C, view: View, me: number, W: number, H: number) {
-    const s = Math.min(150, W * 0.18) / (track.maxX - track.minX);
-    const ox = W - 16 - (track.maxX - track.minX) * s, oy = H - 16 - (track.maxY - track.minY) * s;
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = 'rgba(10,8,30,.6)';
-    rr(ctx, ox - 10, oy - 10, (track.maxX - track.minX) * s + 20, (track.maxY - track.minY) * s + 20, 10); ctx.fill();
-    ctx.beginPath();
-    for (let i = 0; i <= track.n; i += 3) { const j = i % track.n; const x = ox + (track.xs[j] - track.minX) * s, y = oy + (track.ys[j] - track.minY) * s; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-    ctx.closePath(); ctx.strokeStyle = '#5ae8ff'; ctx.lineWidth = 3; ctx.stroke();
-    for (const p of view.players) {
-      ctx.fillStyle = p.id === me ? '#ffe26a' : p.bot ? '#aaa' : HEROES[p.hero].c2;
-      ctx.beginPath(); ctx.arc(ox + (p.x - track.minX) * s, oy + (p.y - track.minY) * s, p.id === me ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
   }
 
   // ---------- caverns: darkness and the minimap ----------
@@ -599,7 +466,7 @@ export class Renderer {
 
   // ---------- effects ----------
 
-  private drawFx(ctx: C, dt: number) {
+  fxDraw(ctx: C, dt: number) {
     const keep: Fx[] = [];
     for (const f of this.fx) {
       f.life -= dt;
@@ -677,9 +544,9 @@ function portal(ctx: C, x: number, y: number, t: number) {
 
 const CAB_STYLE: Record<string, { name: string; c: string; body: string }> = {
   blockdeep: { name: 'BLOCKDEEP', c: '#5ae8ff', body: '#3a2e5a' },
-  rail: { name: 'NEON RAIL', c: '#ff3fb4', body: '#2a1e4a' },
-  tide: { name: 'GLITCH TIDE', c: '#ffd23f', body: '#4a1e3a' },
-  soon: { name: 'CHAPTER 2', c: '#888', body: '#2a2636' },
+  tower: { name: 'GLITCH TOWER', c: '#ff3fb4', body: '#2a1e4a' },
+  snake: { name: 'SERPENTS', c: '#7affb0', body: '#1e3a3a' },
+  breaker: { name: 'MILO\'S GAME', c: '#ffd23f', body: '#4a1e3a' },
 };
 
 function cabinet(ctx: C, x: number, y: number, world: string, locked: boolean, warping: boolean, t: number) {
@@ -702,12 +569,23 @@ function cabinet(ctx: C, x: number, y: number, world: string, locked: boolean, w
     ctx.fillStyle = '#1a1630'; ctx.fillRect(-23, -84, 46, 38);
     for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 4 === 0 ? '#d8b040' : '#6a6478'; ctx.fillRect(-23 + (i % 6) * 8, -54 + Math.floor(i / 6) * 8, 7, 7); }
     ctx.fillStyle = '#5ae8ff'; ctx.fillRect(-4 + Math.sin(t * 2) * 10, -66, 6, 8);
-  } else if (world === 'rail') {
-    ctx.fillStyle = '#0a0820'; ctx.fillRect(-23, -84, 46, 38);
-    for (let i = 0; i < 6; i++) { const yy = -84 + ((t * 40 + i * 8) % 38); ctx.strokeStyle = i % 2 ? '#ff3fb4' : '#5ae8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-20 + (yy + 84) * 0.2, yy); ctx.lineTo(20 - (yy + 84) * 0.2, yy); ctx.stroke(); }
-  } else if (world === 'tide') {
-    ctx.fillStyle = '#3a8a3a'; ctx.fillRect(-23, -84, 46, 38);
-    for (let i = 0; i < 30; i++) { const xx = -23 + ((i * 13 + Math.floor(t * 8) * 7) % 46); const yy = -84 + ((i * 7) % 38); ctx.fillStyle = i % 3 ? '#ff3fb4' : '#1a0a24'; ctx.fillRect(xx, yy, 4, 4); }
+  } else if (world === 'tower') {
+    // a little climber hopping up ledges
+    ctx.fillStyle = '#1c1440'; ctx.fillRect(-23, -84, 46, 38);
+    ctx.fillStyle = '#5ae8ff';
+    for (let i = 0; i < 4; i++) ctx.fillRect(-20 + ((i * 17) % 30), -52 - i * 9, 14, 2);
+    const hop = (t * 1.2) % 4;
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(-15 + ((Math.floor(hop) * 17) % 30), -60 - Math.floor(hop) * 9 - Math.abs(Math.sin(hop * Math.PI)) * 6, 4, 6);
+  } else if (world === 'snake') {
+    ctx.fillStyle = '#100a2e'; ctx.fillRect(-23, -84, 46, 38);
+    for (let i = 0; i < 9; i++) { const a = t * 2 - i * 0.35; ctx.fillStyle = i ? (i % 2 ? '#7affb0' : '#3a9a6a') : '#fff4c0'; ctx.fillRect(Math.cos(a) * 13 - 2, -65 + Math.sin(a * 1.3) * 10 - 2, 4, 4); }
+    ctx.fillStyle = '#ff3fb4'; ctx.fillRect(12, -78, 3, 3);
+  } else if (world === 'breaker') {
+    ctx.fillStyle = '#fbf6e6'; ctx.fillRect(-23, -84, 46, 38);
+    for (let i = 0; i < 10; i++) { ctx.fillStyle = ['#e84a5a', '#f2c94c', '#4aa0e8', '#5ac46a'][i % 4]; ctx.fillRect(-21 + (i % 5) * 9, -80 + Math.floor(i / 5) * 5, 8, 4); }
+    const bx = Math.sin(t * 2.3) * 18, by = -60 + Math.abs(Math.sin(t * 3.1)) * -10 + 8;
+    ctx.fillStyle = '#ff3fb4'; ctx.fillRect(bx - 1.5, by, 3, 3);
+    ctx.fillStyle = '#5a7bd8'; ctx.fillRect(bx - 7, -50, 14, 2);
   } else {
     for (let i = 0; i < 60; i++) { ctx.fillStyle = Math.random() < 0.5 ? '#333' : '#666'; ctx.fillRect(-23 + Math.random() * 46, -84 + Math.random() * 38, 3, 2); }
   }
