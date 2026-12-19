@@ -642,19 +642,74 @@ export function buildFolk(who: string): THREE.Group {
 }
 
 // ---------- the clockwork steed ----------
-export function buildSteed() {
+export function buildSteed(kind: 'horse' | 'duck' | 'dragon' = 'horse') {
   const g = new THREE.Group();
+  const legs: THREE.Group[] = [];
+  const head = new THREE.Group();
+  if (kind === 'duck') {
+    // a giant rubber duck that waddles
+    const yel = mat('#ffd23a', 0.3), orange = mat('#ff8a1a', 0.4);
+    g.add(mesh(sph(0.62, 18, 14).scale(1, 0.78, 1.25), yel, 0, 1.0, 0));
+    g.add(mesh(cone(0.3, 0.45, 10).rotateX(-2.2), yel, 0, 1.25, -0.8));
+    for (const s of [-1, 1]) g.add(mesh(sph(0.3, 12, 10).scale(0.4, 0.7, 1.1), yel, s * 0.58, 1.05, -0.05));
+    head.position.set(0, 1.62, 0.55);
+    head.add(mesh(sph(0.36, 16, 12), yel, 0, 0.12, 0));
+    head.add(mesh(box(0.36, 0.1, 0.34).translate(0, 0, 0.12), orange, 0, 0.04, 0.3));
+    for (const s of [-1, 1]) head.add(noOutline(mesh(sph(0.06), mat('#1a1a2a'), s * 0.17, 0.24, 0.28)));
+    g.add(head);
+    for (const x of [-0.25, 0.25]) {
+      for (const z of [0.15, -0.15]) {
+        const l = new THREE.Group();
+        l.position.set(x, 0.6, z);
+        l.add(mesh(cyl(0.06, 0.06, 0.5, 6), orange, 0, -0.3, 0));
+        l.add(mesh(box(0.26, 0.05, 0.3), orange, 0, -0.56, 0.06));
+        g.add(l);
+        legs.push(l);
+      }
+    }
+    return { g, legs, head };
+  }
+  if (kind === 'dragon') {
+    // a baby dragon with flappy wings
+    const grn = mat('#4ac86a', 0.4), belly = mat('#ffe08a', 0.4), horn = mat('#fff4d8', 0.3);
+    g.add(mesh(new THREE.CapsuleGeometry(0.42, 1.0, 6, 14).rotateX(Math.PI / 2), grn, 0, 1.05, 0));
+    g.add(mesh(sph(0.36, 14, 10).scale(0.9, 0.7, 1.4), belly, 0, 0.88, 0.05));
+    g.add(mesh(cone(0.22, 1.3, 10).rotateX(-1.9), grn, 0, 1.0, -1.1));
+    for (const z of [-0.3, 0.1, 0.5]) g.add(mesh(cone(0.08, 0.22, 6), mat('#ff7a4a'), 0, 1.5, z));
+    for (const s of [-1, 1]) {
+      const w = new THREE.Group();
+      w.position.set(s * 0.35, 1.35, 0);
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0); sh.lineTo(s * 1.1, 0.4); sh.lineTo(s * 0.9, -0.1); sh.lineTo(s * 0.6, 0.05); sh.lineTo(s * 0.4, -0.2); sh.lineTo(0, -0.1);
+      w.add(mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), toon({ color: '#3aa85a', side: THREE.DoubleSide })));
+      w.name = 'wing';
+      g.add(w);
+    }
+    head.position.set(0, 1.55, 0.8);
+    head.add(mesh(cyl(0.2, 0.26, 0.5, 10).rotateX(0.6), grn, 0, -0.05, -0.1));
+    head.add(mesh(box(0.38, 0.32, 0.55), grn, 0, 0.25, 0.2));
+    head.add(mesh(box(0.3, 0.14, 0.3), belly, 0, 0.12, 0.42));
+    for (const s of [-1, 1]) { head.add(noOutline(mesh(sph(0.06), mat('#1a1a2a'), s * 0.15, 0.36, 0.42))); head.add(mesh(cone(0.06, 0.26, 6).rotateX(-0.5), horn, s * 0.12, 0.5, 0.0)); }
+    g.add(head);
+    for (const [x, z] of [[-0.24, 0.45], [0.24, 0.45], [-0.24, -0.45], [0.24, -0.45]]) {
+      const l = new THREE.Group();
+      l.position.set(x, 0.9, z);
+      l.add(mesh(cyl(0.12, 0.1, 0.8, 8), grn, 0, -0.4, 0));
+      l.add(mesh(box(0.22, 0.1, 0.28), belly, 0, -0.85, 0.05));
+      g.add(l);
+      legs.push(l);
+    }
+    return { g, legs, head };
+  }
   const white = mat('#eef0f4', 0.35, 0.6), dark = mat('#3a3f4a', 0.4, 0.6), blue = glow('#4ad8ff', 1.8);
   g.add(mesh(new THREE.CapsuleGeometry(0.36, 1.0, 6, 14).rotateX(Math.PI / 2), white, 0, 1.05, 0));
   g.add(noOutline(mesh(cyl(0.1, 0.1, 0.72, 12).rotateZ(Math.PI / 2), blue, 0, 1.05, 0)));
-  const head = new THREE.Group();
   head.position.set(0, 1.5, 0.75);
   head.add(mesh(cyl(0.16, 0.22, 0.6, 10).rotateX(0.6), white, 0, 0, 0));
   head.add(mesh(box(0.24, 0.24, 0.55), white, 0, 0.28, 0.25));
   for (const s of [-1, 1]) { head.add(noOutline(mesh(sph(0.05), blue, s * 0.13, 0.33, 0.35))); head.add(mesh(cone(0.05, 0.16, 6), white, s * 0.08, 0.48, 0.05)); }
   head.add(mesh(box(0.06, 0.12, 0.5), dark, 0, 0.42, -0.05));
   g.add(head);
-  const legs: THREE.Group[] = [];
   for (const [x, z] of [[-0.2, 0.5], [0.2, 0.5], [-0.2, -0.5], [0.2, -0.5]]) {
     const l = new THREE.Group();
     l.position.set(x, 0.95, z);

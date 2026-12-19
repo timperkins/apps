@@ -44,6 +44,9 @@ export function heightAt(id: AreaId, x: number, z: number): number {
 
 const propCache = new Map<AreaId, Prop[]>();
 
+/** The books (and the Margin): where you write the story and can always ride. */
+export function isBook(id: AreaId) { return id !== 'stacks' && id !== 'hearth'; }
+
 /** Everything standing in an area. r is how wide it blocks you (0 = walk through). */
 export function propsOf(id: AreaId): Prop[] {
   const hit = propCache.get(id);
@@ -81,7 +84,6 @@ export function propsOf(id: AreaId): Prop[] {
     }
     put('bookpile', -13, 15, 1.2, 1.2, 0.4); put('bookpile', 13, 16, 1.2, 1, 1.2); put('bookpile', -25, -4, 1.2, 1.1, 2);
     put('bookpile', 25, -2, 1.2, 1.3, 0.8);
-    put('drum', 21, 9, 0, 1);
   } else if (id === 'hearth') {
     put('fountain', 0, 0, 2.7);
     put('stall', SHOP_AT[0], SHOP_AT[1], 1.6, 1, -Math.PI / 2);

@@ -1,6 +1,6 @@
 // Plays The Endless Library headless with simple bot heroes and checks the whole story works: each book's cocoons
-// open and free their folk, its boss appears and goes down, the Margin's Blank is beaten and the last chapter is
-// read, plus a Siege of the Stacks and a Story Night round. Run with `npm run library-check`.
+// get their story words (and the surprise blanks while you play), open and free their folk, its boss appears and goes down, the
+// Margin's Blank is beaten and the last chapter is read, plus a Story Night round. Run with `npm run library-check`.
 let fake = 0;
 (globalThis as unknown as { performance: { now: () => number } }).performance = { now: () => fake };
 const { Host, COCOON } = await import('../src/games/endless-library/sim');
@@ -53,20 +53,23 @@ function travel(h: HostT, ids: number[], to: AreaId, kind = 'book') {
 
 function playBook(h: HostT, ids: number[], book: 'gulch' | 'frost' | 'jungle' | 'margin', limit = 900) {
   const a = AREAS[book];
-  let t = 0, deaths = 0, frees = 0;
+  let t = 0, deaths = 0, frees = 0, wordsAt = -1, suddens = 0;
   const start = Date.now();
   for (; t < limit; t += dt) {
     fake += dt * 1000;
     const s = h.state;
     let goal: { x: number; z: number } | null = null;
-    if (s.phase === 'explore' && a.rescues.length) {
+    if (s.phase === 'words') { for (const id of ids) if (h.players.get(id)!.vote < 0) h.handle(id, { t: 'vote', i: Math.floor(Math.random() * 3) }); }
+    else if (wordsAt < 0) wordsAt = t;
+    if (s.sudden.length) { suddens += ids.some((id) => h.players.get(id)!.svote >= 0) ? 0 : 1; for (const id of ids) if (h.players.get(id)!.svote < 0) h.handle(id, { t: 'sudden', i: Math.floor(Math.random() * 3) }); }
+    if (s.phase === 'explore' && a.rescues.length && s.cocoons.some((c) => c !== 3)) {
       const i = s.cocoons.findIndex((c) => c !== 3);
-      if (i >= 0) goal = a.rescues[i];
-    } else if (s.phase === 'explore' || s.phase === 'boss') goal = { x: a.bossAt![0], z: a.bossAt![1] };
+      goal = a.rescues[i];
+    } else if (s.phase === 'boss' || s.phase === 'explore') goal = { x: a.bossAt![0], z: a.bossAt![1] };
     else if (s.phase === 'read') {
       for (const id of ids) { const p = h.players.get(id)!; h.handle(id, { t: 'p', x: a.bossAt![0], y: 0, z: a.bossAt![1] + 8, yaw: 0, held: 0, riding: false }); h.handle(id, { t: 'read', on: true }); void p; }
     }
-    if (s.phase !== 'read') for (const id of ids) botTick(h, id, goal, 0);
+    if (s.phase !== 'read' && s.phase !== 'words') for (const id of ids) botTick(h, id, goal, 0);
     h.tick(dt);
     for (const o of h.out) {
       if (o.m.t === 'fx' && o.m.k === 'ko' && o.m.r === -1) deaths++;
@@ -76,7 +79,7 @@ function playBook(h: HostT, ids: number[], book: 'gulch' | 'frost' | 'jungle' | 
     if (s.phase === 'cleared' || s.phase === 'end') break;
   }
   void start;
-  return { t, deaths, frees, phase: h.state.phase };
+  return { t, deaths, frees, phase: h.state.phase, words: wordsAt, suddens, story: h.state.story.join(' '), fear: h.state.fear };
 }
 
 for (const n of [1, 4, 8]) {
@@ -92,23 +95,12 @@ for (const n of [1, 4, 8]) {
     if (!ok) break;
     const r = playBook(h, ids, book);
     const done = r.phase === (book === 'margin' ? 'end' : 'cleared');
-    check(done && (h.state.chapters & CH[book]) > 0, `${n}p: ${AREAS[book].name} saved in ${Math.round(r.t)}s (${r.frees} freed, ${r.deaths} times turned to paper)`);
+    check(done && (h.state.chapters & CH[book]) > 0, `${n}p: ${AREAS[book].name} saved in ${Math.round(r.t)}s (words picked at ${Math.round(r.words)}s, ${r.suddens} surprise blanks, ${r.frees} freed, ${r.deaths} times turned to paper)`);
+    if (n === 1) console.log(`   story: ${r.story} (boss scared of ${r.fear})`);
     if (!done) { console.log('   stuck in phase', h.state.phase, 'cocoons', h.state.cocoons, 'enemies', h.enemies.size); break; }
     check(travel(h, ids, 'stacks', 'door'), `${n}p: back to the Great Stacks`);
   }
   if (n === 4) {
-    // Siege of the Stacks: a few waves
-    const pad = AREAS.stacks.pads.find((p) => p.kind === 'siege')!;
-    for (let t = 0; t < 10 && !h.state.phase.startsWith('siege'); t += dt) { fake += dt * 1000; for (const id of ids) botTick(h, id, pad, 0, 'go'); h.tick(dt); h.out = []; }
-    let waves = 0;
-    for (let t = 0; t < 600 && h.state.phase.startsWith('siege') && h.state.phase !== 'siege-won' && h.state.phase !== 'siege-lost'; t += dt) {
-      fake += dt * 1000;
-      for (const id of ids) botTick(h, id, { x: 0, z: 3 }, 0);
-      h.tick(dt); h.out = [];
-      waves = h.state.wave;
-    }
-    check(h.state.phase === 'siege-won' || h.state.phase === 'siege-lost', `4p: the siege ended (${h.state.phase}, wave ${waves}, lantern ${h.state.lantern})`);
-    for (let t = 0; t < 15 && h.state.phase !== 'explore'; t += dt) { fake += dt * 1000; h.tick(dt); h.out = []; }
     // Story Night
     check(travel(h, ids, 'hearth', 'party'), '4p: went to Story Night');
     for (const id of ids) h.handle(id, { t: 'vote', i: id % 3 });
@@ -116,7 +108,8 @@ for (const n of [1, 4, 8]) {
     for (let t = 0; t < 260; t += dt) {
       fake += dt * 1000;
       saw.add(h.state.phase);
-      if (h.state.phase === 'pages') {
+      if (h.state.phase === 'vote') { for (const id of ids) if (h.players.get(id)!.vote < 0) h.handle(id, { t: 'vote', i: id % 3 }); }
+      else if (h.state.phase === 'pages') {
         for (const id of ids) { const k = [...h.picks.values()].find((x) => x.k >= 2); if (k) botTick(h, id, k, 0, 'go'); }
       } else if (h.state.phase === 'race') {
         for (const id of ids) {

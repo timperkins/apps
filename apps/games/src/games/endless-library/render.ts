@@ -4,14 +4,14 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { CHIBI_HEAD, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { AREAS, ENEMIES, FLOWERS, FOLK, GROW_MS, PARTY, PLOTS, SPLASHES, SWORDS, checkpoint, plotPos, type AreaId, type Pad } from './data';
+import { AREAS, ENEMIES, type SteedKind, FLOWERS, FOLK, GROW_MS, PARTY, PLOTS, SPLASHES, SWORDS, checkpoint, plotPos, type AreaId, type Pad } from './data';
 import {
   addSatchel, bookArt, buildFlower, buildFolk, buildMonster, buildOwl, buildPickup, buildPlot, buildSteed, buildSword, buildWand,
   canvasTex, glow, mat, mesh, noOutline, paper, toon, type Monster,
 } from './models';
 import { BOOK_COLORS, buildProp, spineMat } from './props';
 import { COCOON, ES, PK, PR, WS, type State } from './sim';
-import { heightAt, propsOf } from './world';
+import { heightAt, isBook, propsOf } from './world';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
@@ -130,8 +130,7 @@ export class View {
   private time = 0;
   private owl: ReturnType<typeof buildOwl> | null = null;
   private lanternCore: THREE.Object3D | null = null;
-  private lanternBar: THREE.Sprite | null = null;
-  private lanternV = -1;
+  private steedKind: SteedKind = 'horse';
   private plots: { g: THREE.Group; flower: THREE.Group | null; key: string; sparkle: THREE.Mesh }[] = [];
   private folk = new Map<string, FolkV>();
   private gates: THREE.Group[] = [];
@@ -182,7 +181,7 @@ export class View {
     for (const g of geos) if (!g.userData.keep) g.dispose();
     this.world.clear();
     this.particles = []; this.plots = []; this.gates = []; this.falls = [];
-    this.owl = null; this.lanternCore = null; this.lanternBar = null; this.lanternV = -1; this.circle = null; this.padKey = '';
+    this.owl = null; this.lanternCore = null; this.circle = null; this.padKey = '';
     for (const f of this.folk.values()) f.g.removeFromParent();
     this.folk.clear();
     this.talkSpots.clear();
@@ -221,11 +220,6 @@ export class View {
       this.world.add(g);
       if (p.k === 'lantern') {
         this.lanternCore = g.getObjectByName('core') ?? null;
-        this.lanternBar = healthBar(1, '#ffd23a');
-        this.lanternBar.scale.set(3, 0.3, 1);
-        this.lanternBar.position.set(0, 5.6, 0);
-        this.lanternBar.visible = false;
-        g.add(this.lanternBar);
       }
       if (p.k === 'waterfall') { const f = g.getObjectByName('falls') as THREE.Mesh; if (f) this.falls.push(f); }
     }
@@ -449,7 +443,7 @@ export class View {
   private buildPad(p: Pad, open: boolean) {
     const g = new THREE.Group();
     g.position.set(p.x, heightAt(this.area as AreaId, p.x, p.z), p.z);
-    const c = open ? (p.kind === 'party' ? '#ff6fb4' : p.kind === 'siege' ? '#ff5a3a' : '#6fb6ff') : '#5a5a6a';
+    const c = open ? (p.kind === 'party' ? '#ff6fb4' : '#6fb6ff') : '#5a5a6a';
     const ring = noOutline(mesh(new THREE.RingGeometry(p.r - 0.25, p.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false }), 0, 0.05, 0));
     ring.name = 'ring';
     g.add(ring);
@@ -546,23 +540,9 @@ export class View {
     // the party's checkpoints
     for (const g of this.gates) g.visible = st.phase === 'race';
     if (this.circle) this.circle.visible = st.phase === 'read' || st.phase === 'end';
-    if (this.lanternBar) {
-      const on = st.phase.startsWith('siege');
-      this.lanternBar.visible = on;
-      const v = Math.round((st.lantern / st.lanternMax) * 40);
-      if (on && v !== this.lanternV) {
-        this.lanternV = v;
-        const nb = healthBar(Math.max(0, st.lantern / st.lanternMax), '#ffd23a');
-        nb.scale.set(3, 0.3, 1);
-        nb.position.copy(this.lanternBar.position);
-        const parent = this.lanternBar.parent!;
-        parent.remove(this.lanternBar);
-        parent.add(nb);
-        this.lanternBar = nb;
-      }
-    }
-    const tw = st.phase === 'pages' || st.phase === 'race' ? st.twist : '';
+    const tw = st.party ? (st.phase === 'pages' || st.phase === 'race' ? st.twist : '') : st.twist;
     if (tw !== this.twist) { this.twist = tw; this.applyLight(); }
+    if (st.steed !== this.steedKind) { this.steedKind = st.steed; for (const v of this.people.values()) if (v.steed) { v.steed.g.removeFromParent(); v.steed = null; } }
   }
 
   /** The next race gate glows brighter. */
@@ -575,8 +555,9 @@ export class View {
     this.sun.intensity = this.night ? 0.15 : stacks ? 1.6 : 2.6;
     this.myLight.intensity = this.night ? 40 : 0;
     this.renderer.toneMappingExposure = this.night ? 1.4 : 1.15;
-    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.set(this.night ? '#101828' : AREAS[(this.area || 'stacks') as AreaId].fog);
-    this.scene.background = this.night ? new THREE.Color('#0a1020') : skyTex(AREAS[(this.area || 'stacks') as AreaId].sky);
+    const ar = AREAS[(this.area || 'stacks') as AreaId];
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.set(this.night ? '#101828' : ar.fog);
+    this.scene.background = this.night ? new THREE.Color('#0a1020') : skyTex(ar.sky);
   }
 
   // ---------- heroes ----------
@@ -620,7 +601,7 @@ export class View {
       v.rig.head.scale.setScalar(CHIBI_HEAD * (heads ? 1.9 : 1));
       // riding a clockwork steed
       if (s.riding && !s.dead) {
-        if (!v.steed) { v.steed = buildSteed(); this.scene.add(v.steed.g); }
+        if (!v.steed) { v.steed = buildSteed(this.area && isBook(this.area as AreaId) ? this.steedKind : 'horse'); this.scene.add(v.steed.g); }
         const st = v.steed;
         st.g.position.copy(r.position);
         st.g.rotation.y = s.yaw;
@@ -628,6 +609,7 @@ export class View {
         const gal = this.time * 12, run = Math.min(1, v.speed / 6);
         st.legs.forEach((l, i) => { l.rotation.x = Math.sin(gal + (i % 2 ? Math.PI : 0) + (i > 1 ? 0.8 : 0)) * 0.7 * run; });
         st.head.rotation.x = Math.sin(gal) * 0.08 * run;
+        st.g.children.forEach((c) => { if (c.name === 'wing') c.rotation.z = Math.sin(this.time * 7) * 0.5 * Math.sign(c.position.x); });
         r.position.y += (1.05 + Math.abs(Math.sin(gal)) * 0.08 * run) * (tiny ? 0.45 : 1);
         animate(v.rig, this.time, 0, 0, {});
         v.rig.leg[0].rotation.set(-1.3, 0, 0.35); v.rig.leg[1].rotation.set(-1.3, 0, -0.35);

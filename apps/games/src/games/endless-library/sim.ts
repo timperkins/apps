@@ -3,17 +3,16 @@
 // countdown, and the whole party jumps into that book together.
 import { cleanCharacter, type Character } from '../../hub/character';
 import {
-  AREAS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY,
-  PLOTS, RESPAWN, SIEGE, SPLASHES, SWORDS, TWISTS, checkpoint, hpCost, hpScale, maxHp, plotPos, siegeList,
-  type AreaId, type BookId, type BossMove, type PadKind, type Twist,
+  AREAS, BLANKS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY, SUDDEN,
+  PLOTS, RESPAWN, SPLASHES, SWORDS, TWISTS, checkpoint, hpCost, hpScale, maxHp, plotPos,
+  type AreaId, type BookId, type BossMove, type Fear, type PadKind, type Rain, type SteedKind, type Twist,
 } from './data';
-import { collide, heightAt, propsOf } from './world';
+import { collide, heightAt, isBook, propsOf } from './world';
 
 export { MAX_PLAYERS };
 
 export type Phase =
-  | 'explore' | 'boss' | 'cleared'
-  | 'siege-rest' | 'siege' | 'siege-won' | 'siege-lost'
+  | 'words' | 'explore' | 'boss' | 'cleared'
   | 'vote' | 'pages' | 'race' | 'results'
   | 'read' | 'end';
 
@@ -25,7 +24,13 @@ export interface State {
   area: AreaId; phase: Phase; endAt: number; chapters: number;
   travel: { to: AreaId; kind: PadKind; label: string; at: number } | null;
   cocoons: number[]; boss: number; bossName: string;
-  wave: number; lantern: number; lanternMax: number;
+  /** story words: the chosen option per blank (-1 not yet), which blank is being voted on, and its options */
+  words: number[]; wordI: number; wordOpts: number[];
+  steed: SteedKind; rain: Rain | ''; fear: Fear | '';
+  /** "Then, all of a sudden, ___!" votes that pop up while you play (options are SUDDEN indexes) */
+  sudden: number[]; sVotes: number[];
+  /** the story so far, line by line, read back when the book is saved */
+  story: string[];
   party: boolean; game: '' | 'pages' | 'race'; twist: Twist | ''; twistOpts: Twist[]; votes: number[];
   scores: [number, number][]; plots: [number, number][]; folk: string[]; readers: number; readNeed: number;
 }
@@ -39,6 +44,7 @@ export type ToHost =
   | { t: 'plot'; i: number }
   | { t: 'vote'; i: number }
   | { t: 'read'; on: boolean }
+  | { t: 'sudden'; i: number }
   | { t: 'skip' };
 
 export type FxKind = 'hit' | 'ko' | 'boom' | 'free' | 'burst' | 'heal' | 'hurt' | 'pick' | 'shoot' | 'splash' | 'bossdown' | 'swipe' | 'grow' | 'cp';
@@ -67,11 +73,11 @@ interface P {
   hp: number; max: number; dead: boolean; deadUntil: number; hurtAt: number;
   ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number;
   cdUntil: number; swing: number; reading: boolean;
-  score: number; cp: number; lap: number; done: number; vote: number; dirty: boolean;
+  score: number; cp: number; lap: number; done: number; vote: number; svote: number; dirty: boolean;
 }
 interface E {
   id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number;
-  cd: number; atk: number; zone: number; flag: number;
+  cd: number; atk: number; zone: number; flag: number; sleep: number;
   // bosses
   move?: BossMove | ''; moveAt?: number; nextAt?: number; moveI?: number; tx?: number; tz?: number; dashUntil?: number; hitIds?: Set<number>; angry?: boolean;
   thinkAt: number; ox: number; oz: number;
@@ -111,7 +117,9 @@ export class Host {
   private dirty = true;
   private stateAt = 0;
   private spawnAt = 0;
-  private siegeQueue: number[] = [];
+  private rainAt = 0;
+  private bossTwist = false;
+  private pagesLeft = 0;
   private partyRound = 0;
   private bossDue = 0;
   private readSince = 0;
@@ -130,7 +138,7 @@ export class Host {
     };
     this.state = {
       area: 'stacks', phase: 'explore', endAt: 0, chapters: this.world.chapters, travel: null,
-      cocoons: [], boss: 0, bossName: '', wave: 0, lantern: SIEGE.lanternHp, lanternMax: SIEGE.lanternHp,
+      cocoons: [], boss: 0, bossName: '', words: [], wordI: 0, wordOpts: [], steed: 'horse', rain: '', fear: '', sudden: [], sVotes: [], story: [],
       party: false, game: '', twist: '', twistOpts: [], votes: [], scores: [], plots: this.world.plots, folk: this.world.folk,
       readers: 0, readNeed: 1,
     };
@@ -155,12 +163,13 @@ export class Host {
       id, name: String(name || 'Inkwarden').slice(0, 14), look: cleanCharacter(look),
       x: a.spawn[0] + Math.sin(ang) * 2, y: 0, z: a.spawn[1] + Math.cos(ang) * 2, yaw: Math.PI, held: 0, riding: false,
       hp: maxHp(s.hpLv), max: maxHp(s.hpLv), dead: false, deadUntil: 0, hurtAt: 0,
-      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, dirty: true,
+      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, svote: -1, dirty: true,
     };
     p.y = heightAt(this.state.area, p.x, p.z);
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: this.state.area, yaw: p.yaw });
+    if (this.state.phase === 'words' || this.state.phase === 'vote') this.tally();
     this.roster();
     this.touch();
     if (this.players.size > 1) this.msg(`${p.name} jumped into the Library!`);
@@ -172,6 +181,8 @@ export class Host {
     if (!p) return;
     this.players.delete(id);
     this.roster();
+    if (this.players.size && (this.state.phase === 'words' || this.state.phase === 'vote')) this.tally();
+    if (this.players.size && this.state.sudden.length) this.suddenTally();
     this.touch();
     this.msg(`${p.name} closed their book.`);
   }
@@ -188,7 +199,7 @@ export class Host {
         if (p.dead) return;
         if ([m.x, m.y, m.z, m.yaw].some((v) => !Number.isFinite(v))) return;
         p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.held = m.held ? 1 : 0;
-        p.riding = !!m.riding && (p.steed || this.state.phase === 'race');
+        p.riding = !!m.riding && (p.steed || this.state.phase === 'race' || isBook(this.state.area));
         break;
       case 'atk': this.attack(p, m.dx, m.dy, m.dz); break;
       case 'burst': this.burst(p); break;
@@ -196,12 +207,17 @@ export class Host {
       case 'plot': this.plot(p, m.i); break;
       case 'vote':
         if (this.state.phase === 'vote' && m.i >= 0 && m.i < this.state.twistOpts.length) { p.vote = m.i; this.tally(); }
+        if (this.state.phase === 'words' && m.i >= 0 && m.i < this.state.wordOpts.length) { p.vote = m.i; this.tally(); }
         break;
       case 'read': p.reading = !!m.on; break;
+      case 'sudden':
+        if (this.state.sudden.length && m.i >= 0 && m.i < this.state.sudden.length) { p.svote = m.i; this.suddenTally(); }
+        break;
       case 'skip':
         if (id !== 1) return;
         if (this.state.travel) this.state.travel.at = Math.min(this.state.travel.at, this.time + 0.5);
-        else if (this.state.phase === 'siege-rest' || this.state.phase === 'vote') this.state.endAt = Math.min(this.state.endAt, this.time + 0.5);
+        else if (this.state.phase === 'vote' || this.state.phase === 'words') this.state.endAt = this.time + 0.3;
+        else if (this.state.phase === 'pages' || this.state.phase === 'race') this.endParty();
         this.touch();
         break;
     }
@@ -225,11 +241,16 @@ export class Host {
   }
 
   // ---------- fighting ----------
-  private hurtEnemy(e: E, dmg: number, by: P | null) {
+  private hurtEnemy(e: E, dmg: number, by: P | null, how: 'sword' | 'ink' | 'burst' | '' = '') {
     if (e.flag === 1 || e.hp <= 0) return;
+    const fear = this.state.fear;
+    if (ENEMIES[e.k]?.brain === 'boss') {
+      if ((fear === 'pillows' && how === 'sword') || (fear === 'balloons' && how === 'ink')) dmg *= 2;
+      if (fear === 'dancing' && how === 'burst') { dmg *= 1.5; e.move = ''; e.nextAt = Math.max(e.nextAt ?? 0, this.time + 3.5); this.msg(`${ENEMIES[e.k].name} is too dizzy from dancing to attack!`); }
+    }
     e.hp -= dmg;
     this.fx('hit', e.x, e.y + (e.k === COCOON ? 1.2 : ENEMIES[e.k].h * 0.7), e.z, { r: Math.round(dmg) });
-    if (by && e.k !== COCOON) { by.burst = Math.min(BURST.fill, by.burst + dmg * 0.5); by.dirty = true; }
+    if (by && e.k !== COCOON) { by.burst = Math.min(BURST.fill, by.burst + dmg * (fear === 'dancing' ? 1 : 0.5)); by.dirty = true; }
     if (e.hp <= 0) this.killEnemy(e, by);
   }
 
@@ -248,7 +269,7 @@ export class Host {
 
   private drop(x: number, z: number, k: number, v: number) {
     const id = this.nextE++;
-    this.picks.set(id, { id, x, z, k, v, until: this.time + (k >= 2 ? 30 : 40) });
+    this.picks.set(id, { id, x, z, k, v, until: this.time + (k >= 2 ? 1e9 : 40) });
   }
 
   private attack(p: P, dx: number, dy: number, dz: number) {
@@ -274,7 +295,7 @@ export class Host {
         .sort((a, b) => a.d - b.d)
         .slice(0, w.hits);
       this.fx('swipe', p.x + fx * 1.2, p.y + 1.1, p.z + fz * 1.2, { c: p.id, r: p.sword });
-      for (const h of hits) this.hurtEnemy(h.e, w.dmg, p);
+      for (const h of hits) this.hurtEnemy(h.e, w.dmg, p, 'sword');
     } else {
       const w = SPLASHES[p.splash];
       p.cdUntil = this.time + w.cd;
@@ -314,7 +335,7 @@ export class Host {
     this.fx('burst', p.x, p.y + 0.3, p.z, { r: BURST.r, c: p.id });
     for (const e of [...this.enemies.values()]) {
       const r = e.k === COCOON ? 0 : ENEMIES[e.k].r;
-      if (DIST(e.x, e.z, p.x, p.z) < BURST.r + r) this.hurtEnemy(e, BURST.dmg * (1 + p.sword * 0.3), null);
+      if (DIST(e.x, e.z, p.x, p.z) < BURST.r + r) this.hurtEnemy(e, BURST.dmg * (1 + p.sword * 0.3), null, 'burst');
     }
     for (const q of this.players.values()) {
       if (q.dead || DIST(q.x, q.z, p.x, p.z) > BURST.r) continue;
@@ -345,7 +366,7 @@ export class Host {
     const e: E = {
       id: this.nextE++, k, x: pos.x, y: heightAt(a, pos.x, pos.z), z: pos.z, yaw: Math.random() * 6.28,
       hp: Math.round(def.hp * scale), max: Math.round(def.hp * scale), cd: this.time + 1 + Math.random(), atk: 0, zone, flag: 0,
-      thinkAt: 0, ox: pos.x, oz: pos.z,
+      thinkAt: 0, ox: pos.x, oz: pos.z, sleep: 0,
     };
     if (def.brain === 'boss') { e.move = ''; e.nextAt = this.time + 2.5; e.moveI = 0; }
     this.enemies.set(e.id, e);
@@ -354,7 +375,7 @@ export class Host {
 
   // ---------- going places ----------
   private startTravel(to: AreaId, kind: PadKind, label: string) {
-    this.state.travel = { to, kind, label, at: this.time + (this.players.size > 1 ? 5 : 3) };
+    this.state.travel = { to, kind, label, at: this.time + (this.players.size > 1 ? 3 : 2) };
     this.touch();
   }
 
@@ -368,6 +389,9 @@ export class Host {
     s.readers = 0;
     s.party = to === 'hearth' && kind === 'party';
     s.phase = s.party ? 'vote' : 'explore';
+    s.fear = ''; s.rain = ''; s.words = []; s.wordOpts = [];
+    this.bossDue = 0; this.bossTwist = false; s.sudden = []; s.sVotes = []; s.story = [];
+    if (isBook(to)) { s.words = BLANKS.map(() => -1); this.startWord(0); }
     const a = AREAS[to];
     if (s.party) { this.partyRound = 0; this.startVote(); }
     if (a.rescues.length) {
@@ -414,8 +438,7 @@ export class Host {
       if (!on || on.to !== s.travel.to || on.kind !== s.travel.kind) { s.travel = null; this.touch(); return; }
       if (this.time >= s.travel.at) {
         const t = s.travel;
-        if (t.kind === 'siege') { s.travel = null; this.startSiege(); }
-        else this.arrive(t.to, t.kind);
+        this.arrive(t.to, t.kind);
       }
     } else if (on) this.startTravel(on.to, on.kind, on.label);
   }
@@ -493,7 +516,7 @@ export class Host {
     if (s.cocoons.every((c) => c === 3)) {
       this.bossDue = this.time + 4;
       this.msg('Everyone is free! But the ground is shaking...', true);
-    }
+    } else this.startSudden();
     this.touch();
   }
 
@@ -503,6 +526,7 @@ export class Host {
     this.warns = [];
     for (const x of [...this.enemies.values()]) if (x.k !== COCOON) { this.fx('ko', x.x, x.y + 0.5, x.z, { r: x.k }); this.enemies.delete(x.id); }
     s.boss = 0;
+    s.sudden = []; s.sVotes = [];
     const book = s.area as BookId | 'margin';
     if (book === 'margin') {
       s.phase = 'read';
@@ -553,64 +577,6 @@ export class Host {
     }
   }
 
-  // ---------- Siege of the Stacks (war) ----------
-  private startSiege() {
-    const s = this.state;
-    s.phase = 'siege-rest'; s.wave = 0; s.endAt = this.time + SIEGE.firstRest; s.lantern = s.lanternMax = SIEGE.lanternHp;
-    this.msg('The Blank\'s army is coming for the Great Lantern! Protect it!', true);
-    // everyone gathers around the lantern, looking out toward the shelves
-    let i = 0;
-    const n = this.players.size;
-    for (const p of this.players.values()) {
-      const ang = (i++ / Math.max(1, n)) * Math.PI * 2 + 0.4;
-      p.x = Math.sin(ang) * 5; p.z = Math.cos(ang) * 5; p.y = 0; p.riding = false; p.dirty = true;
-      this.send(p.id, { t: 'tp', x: p.x, y: 0, z: p.z, area: 'stacks', yaw: ang });
-    }
-    this.touch();
-  }
-
-  private siegeTick() {
-    const s = this.state;
-    if (s.phase === 'siege-rest' && this.time >= s.endAt) {
-      s.wave++; s.phase = 'siege';
-      this.siegeQueue = siegeList(s.wave);
-      const extra = Math.floor(this.siegeQueue.length * 0.25 * (this.humans() - 1));
-      for (let i = 0; i < extra; i++) this.siegeQueue.push(this.siegeQueue[i % this.siegeQueue.length]);
-      this.spawnAt = this.time;
-      this.msg(`Wave ${s.wave} of ${SIEGE.waves}!`, true);
-      this.touch();
-    } else if (s.phase === 'siege') {
-      if (this.siegeQueue.length && this.time >= this.spawnAt && this.enemies.size < 26) {
-        this.spawnAt = this.time + Math.max(0.25, 0.8 - s.wave * 0.05);
-        const k = this.siegeQueue.shift()!;
-        const ang = Math.random() * Math.PI * 2;
-        this.spawnEnemy(k, Math.sin(ang) * 27, Math.cos(ang) * 27, 10);
-      }
-      if (!this.siegeQueue.length && !this.enemies.size) {
-        if (s.wave >= SIEGE.waves) {
-          s.phase = 'siege-won'; s.endAt = this.time + 10;
-          for (const p of this.players.values()) this.give(p, 400);
-          this.msg('You saved the Great Stacks! +400 ink', true);
-        } else {
-          s.phase = 'siege-rest'; s.endAt = this.time + SIEGE.rest;
-          s.lantern = Math.min(s.lanternMax, s.lantern + s.lanternMax * 0.15);
-          for (const p of this.players.values()) { this.give(p, 20 + s.wave * 10); p.hp = p.max; }
-          this.msg(`Wave ${s.wave} beaten! +${20 + s.wave * 10} ink`);
-        }
-        this.touch();
-      }
-      if (s.lantern <= 0) {
-        s.phase = 'siege-lost'; s.endAt = this.time + 8; s.lantern = 0;
-        this.enemies.clear(); this.projs = []; this.warns = [];
-        this.msg(`The Great Lantern went out at wave ${s.wave}...`, true);
-        this.touch();
-      }
-    } else if ((s.phase === 'siege-won' || s.phase === 'siege-lost') && this.time >= s.endAt) {
-      s.phase = 'explore'; s.lantern = s.lanternMax;
-      this.touch();
-    }
-  }
-
   // ---------- Hearthpage (peace) ----------
   private plot(p: P, i: number) {
     const s = this.state;
@@ -631,35 +597,123 @@ export class Host {
     this.touch();
   }
 
+  // ---------- story words ----------
+  private startWord(i: number) {
+    const s = this.state;
+    const opts = BLANKS[i].opts.map((_, j) => j);
+    s.wordI = i; s.phase = 'words'; s.endAt = 0;
+    s.wordOpts = opts.length > 3 ? opts.sort(() => Math.random() - 0.5).slice(0, 3).sort() : opts;
+    s.votes = s.wordOpts.map(() => 0);
+    for (const p of this.players.values()) p.vote = -1;
+    this.touch();
+  }
+
+  private wordsTick() {
+    const s = this.state;
+    if (!s.endAt || this.time < s.endAt) return;
+    const top = Math.max(...s.votes);
+    const ties = s.votes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
+    s.words[s.wordI] = s.wordOpts[ties[Math.floor(Math.random() * ties.length)]];
+    if (s.wordI + 1 < BLANKS.length) { this.startWord(s.wordI + 1); return; }
+    const v = (i: number) => BLANKS[i].opts[s.words[i]].v;
+    s.steed = v(0) as SteedKind; s.twist = v(1) as Twist; s.rain = v(2) as Rain; s.fear = v(3) as Fear;
+    s.phase = 'explore'; s.endAt = 0; s.votes = []; s.wordOpts = [];
+    this.spawnAt = this.time + 4;
+    for (const p of this.players.values()) p.vote = -1;
+    s.story = BLANKS.map((b, i) => b.line.replace('___', b.opts[s.words[i]].word));
+    this.msg(`📖 The story is written! ${s.area === 'margin' ? 'Now find the Blank...' : 'Now free the trapped story folk.'}`, true);
+    this.touch();
+  }
+
+  // ---------- "Then, all of a sudden, ___!" ----------
+  private startSudden() {
+    const s = this.state;
+    if (s.sudden.length) return;
+    const pool = SUDDEN.map((_, i) => i).filter((i) => SUDDEN[i].v !== `tw:${s.twist}` && SUDDEN[i].v !== `rain:${s.rain}`);
+    s.sudden = pool.sort(() => Math.random() - 0.5).slice(0, 3);
+    s.sVotes = [0, 0, 0];
+    for (const p of this.players.values()) p.svote = -1;
+    this.msg('✏️ A new blank in the story! Pick what happens next (Z, X or C).');
+    this.touch();
+  }
+
+  private suddenTally() {
+    const s = this.state;
+    s.sVotes = s.sudden.map(() => 0);
+    for (const p of this.players.values()) if (p.svote >= 0 && p.svote < s.sudden.length) s.sVotes[p.svote]++;
+    this.touch();
+    if (![...this.players.values()].every((p) => p.svote >= 0)) return;
+    const top = Math.max(...s.sVotes);
+    const ties = s.sVotes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
+    const w = SUDDEN[s.sudden[ties[Math.floor(Math.random() * ties.length)]]];
+    s.sudden = []; s.sVotes = [];
+    s.story.push(`Then, all of a sudden, ${w.word}!`);
+    this.msg(`${w.icon} All of a sudden, ${w.word}!`, true);
+    const [kind, arg] = w.v.split(':');
+    if (kind === 'tw') s.twist = arg as Twist;
+    else if (kind === 'rain') { s.rain = arg as Rain; this.rainAt = this.time + 1; }
+    else if (kind === 'sleep') {
+      for (const e of this.enemies.values()) {
+        if (e.k === COCOON) continue;
+        if (ENEMIES[e.k].brain === 'boss') e.nextAt = Math.max(e.nextAt ?? 0, this.time + 7);
+        else e.sleep = this.time + 14;
+      }
+    } else if (kind === 'cake') {
+      for (const p of this.alive()) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, d = 2 + Math.random() * 4; this.drop(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, i ? 0 : 1, i ? 8 : 30); }
+    } else if (kind === 'heal') {
+      for (const p of this.players.values()) { p.burst = BURST.fill; p.hp = p.max; p.dirty = true; }
+    }
+    this.touch();
+  }
+
+  private rainTick() {
+    const s = this.state;
+    const ps = this.alive();
+    if (!s.rain || !ps.length || this.time < this.rainAt || (s.phase !== 'explore' && s.phase !== 'boss')) return;
+    const p = ps[Math.floor(Math.random() * ps.length)];
+    const ang = Math.random() * Math.PI * 2, d = 3 + Math.random() * 9;
+    const x = p.x + Math.sin(ang) * d, z = p.z + Math.cos(ang) * d;
+    if (s.rain === 'ink') { this.rainAt = this.time + 2.5; this.drop(x, z, 0, 6); }
+    else if (s.rain === 'hearts') { this.rainAt = this.time + 6; this.drop(x, z, 1, 25); }
+    else {
+      // shooting stars land on a monster near someone
+      this.rainAt = this.time + 3.5;
+      const near = [...this.enemies.values()].filter((e) => e.k !== COCOON && e.flag !== 1 && this.alive().some((q) => DIST(q.x, q.z, e.x, e.z) < 22));
+      const e = near[Math.floor(Math.random() * near.length)];
+      if (e) { this.fx('boom', e.x, e.y + 0.5, e.z, { r: 2.5, s: 'star' }); this.hurtEnemy(e, ENEMIES[e.k].brain === 'boss' ? 60 : 80, null); }
+    }
+  }
+
   // ---------- Story Night (party) ----------
   private startVote() {
     const s = this.state;
     const all = Object.keys(TWISTS) as Twist[];
     s.twistOpts = all.sort(() => Math.random() - 0.5).slice(0, 3);
     s.votes = [0, 0, 0]; s.twist = ''; s.game = '';
-    s.phase = 'vote'; s.endAt = this.time + PARTY.vote;
+    s.phase = 'vote'; s.endAt = 0;
     for (const p of this.players.values()) { p.vote = -1; p.riding = false; }
     this.picks.clear();
     this.touch();
   }
 
   private tally() {
-    const v = [0, 0, 0];
-    for (const p of this.players.values()) if (p.vote >= 0) v[p.vote]++;
+    const v = (this.state.phase === 'words' ? this.state.wordOpts : this.state.twistOpts).map(() => 0);
+    for (const p of this.players.values()) if (p.vote >= 0 && p.vote < v.length) v[p.vote]++;
     this.state.votes = v;
-    if ([...this.players.values()].every((p) => p.vote >= 0)) this.state.endAt = Math.min(this.state.endAt, this.time + 1.5);
+    if ([...this.players.values()].every((p) => p.vote >= 0)) this.state.endAt = this.time + 1.2;
     this.touch();
   }
 
   private partyTick() {
     const s = this.state;
-    if (s.phase === 'vote' && this.time >= s.endAt) {
+    if (s.phase === 'vote' && s.endAt && this.time >= s.endAt) {
       const top = Math.max(...s.votes);
       const ties = s.votes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
       s.twist = s.twistOpts[ties[Math.floor(Math.random() * ties.length)]];
       s.game = this.partyRound++ % 2 === 0 ? 'pages' : 'race';
       s.phase = s.game;
-      s.endAt = this.time + (s.game === 'pages' ? PARTY.pages : PARTY.race);
+      s.endAt = 0;
+      this.pagesLeft = PARTY.pages + 4 * this.players.size;
       const n = this.players.size;
       let i = 0;
       for (const p of this.players.values()) {
@@ -677,14 +731,14 @@ export class Host {
         p.x = x; p.z = z; p.y = 0; p.dirty = true;
         this.send(p.id, { t: 'tp', x, y: 0, z, area: 'hearth', yaw });
       }
-      this.msg(`${TWISTS[s.twist].icon} ${TWISTS[s.twist].name}! ${s.game === 'pages' ? 'Page Scramble: grab the most glowing pages!' : 'Steed Race: 2 laps around town. Follow the glowing gates!'}`, true);
+      this.msg(`${TWISTS[s.twist].icon} ${TWISTS[s.twist].name}! ${s.game === 'pages' ? 'Page Scramble: grab the most glowing pages! It ends when every page is found.' : 'Steed Race: 2 laps around town. Follow the glowing gates!'}`, true);
       this.pageAt = 0;
       this.touch();
     } else if (s.phase === 'pages') {
       if (this.time > this.pageAt) {
         this.pageAt = this.time + 0.5;
         const pages = [...this.picks.values()].filter((k) => k.k >= 2).length;
-        if (pages < 10 + this.players.size * 2) {
+        if (this.pagesLeft > 0 && pages < 10 + this.players.size * 2) {
           for (let t = 0; t < 10; t++) {
             const ang = Math.random() * Math.PI * 2, d = 4 + Math.random() * 26;
             const pos = { x: Math.sin(ang) * d, z: Math.cos(ang) * d };
@@ -692,11 +746,12 @@ export class Host {
             collide('hearth', pos, 0.5);
             if (DIST(pos.x, pos.z, before.x, before.z) > 0.01) continue;
             this.drop(pos.x, pos.z, Math.random() < 0.12 ? 3 : 2, 1);
+            this.pagesLeft--;
             break;
           }
         }
       }
-      if (this.time >= s.endAt) this.endParty();
+      if (this.pagesLeft <= 0 && ![...this.picks.values()].some((k) => k.k >= 2)) this.endParty();
     } else if (s.phase === 'race') {
       for (const p of this.players.values()) {
         if (p.done) continue;
@@ -714,7 +769,7 @@ export class Host {
         }
         p.score = p.done ? 100 - p.done : p.lap * PARTY.checkpoints + p.cp;
       }
-      if (this.time >= s.endAt || [...this.players.values()].every((p) => p.done)) this.endParty();
+      if ([...this.players.values()].every((p) => p.done)) this.endParty();
     } else if (s.phase === 'results' && this.time >= s.endAt) this.startVote();
     if ((s.phase === 'pages' || s.phase === 'race') && this.time > this.scoreAt) {
       this.scoreAt = this.time + 0.5;
@@ -741,6 +796,8 @@ export class Host {
     const a = s.area;
     if (e.k === COCOON || e.flag === 1) return;
     if (def.brain === 'boss') { this.bossTick(e, def, dt); return; }
+    if (this.time < e.sleep) return; // "all of a sudden, the monsters fell asleep"
+
     // who to go after
     let tx = 0, tz = 0, target: P | null = null, best = Infinity;
     for (const p of this.players.values()) {
@@ -748,17 +805,14 @@ export class Host {
       const d = DIST(p.x, p.z, e.x, e.z);
       if (d < best) { best = d; target = p; }
     }
-    const siege = e.zone === 10;
-    const aggro = siege ? 9 : e.zone >= 0 ? 30 : 22;
-    let goLantern = false;
+    const aggro = e.zone >= 0 ? 30 : 22;
     if (target && best < aggro) { tx = target.x; tz = target.z; }
-    else if (siege) { tx = 0; tz = 0; goLantern = true; }
     else if (e.zone >= 0 && e.zone < 3) { tx = e.ox; tz = e.oz; target = null; }
     else { target = null; tx = e.ox + Math.sin(this.time * 0.3 + e.id) * 4; tz = e.oz + Math.cos(this.time * 0.3 + e.id) * 4; }
     const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
     if (d > 0.01) e.yaw = Math.atan2(dx, dz);
     let speed = def.speed;
-    let stop = goLantern ? 1.3 + def.reach * 0.8 : target ? def.reach * 0.8 : 0.5;
+    let stop = target ? def.reach * 0.8 : 0.5;
     if (def.brain === 'shoot' && target) stop = 9;
     if (def.brain === 'shoot' && target && d < 6) speed = -def.speed * 0.8; // back off
     if (def.brain === 'root') speed = 0;
@@ -779,11 +833,6 @@ export class Host {
     e.y = e.k === 1 ? gy + 0.6 + Math.sin(this.time * 3 + e.id) * 0.25 : gy;
     // attacking
     if (this.time < e.cd) return;
-    if (goLantern && d < 1.3 + def.reach + 0.3) {
-      e.cd = this.time + def.cd; e.atk++;
-      s.lantern -= def.dmg; this.dirty = true;
-      return;
-    }
     if (!target) return;
     if (def.brain === 'shoot') {
       if (d < def.reach) {
@@ -799,6 +848,7 @@ export class Host {
   }
 
   private bossTick(e: E, def: (typeof ENEMIES)[number], dt: number) {
+    if (!this.bossTwist && e.hp < e.max * 0.5) { this.bossTwist = true; this.startSudden(); }
     const a = this.state.area;
     const ps = this.alive();
     if (!ps.length) return;
@@ -948,7 +998,7 @@ export class Host {
         for (const e of this.enemies.values()) {
           const r = e.k === COCOON ? 1 : ENEMIES[e.k].r, h = e.k === COCOON ? 2.2 : ENEMIES[e.k].h;
           if (DIST(pr.x, pr.z, e.x, e.z) < r + 0.35 && pr.y > e.y - 0.3 && pr.y < e.y + h + 0.3) {
-            if (e.flag !== 1) this.hurtEnemy(e, pr.dmg, this.players.get(pr.owner) ?? null);
+            if (e.flag !== 1) this.hurtEnemy(e, pr.dmg, this.players.get(pr.owner) ?? null, 'ink');
             gone = true;
             break;
           }
@@ -957,12 +1007,14 @@ export class Host {
           this.fx('splash', pr.x, pr.y, pr.z, { r: pr.splash, c: pr.k });
           for (const e of [...this.enemies.values()]) {
             if (e.k === COCOON) continue;
-            if (DIST(pr.x, pr.z, e.x, e.z) < pr.splash + ENEMIES[e.k].r) this.hurtEnemy(e, pr.dmg * 0.5, this.players.get(pr.owner) ?? null);
+            if (DIST(pr.x, pr.z, e.x, e.z) < pr.splash + ENEMIES[e.k].r) this.hurtEnemy(e, pr.dmg * 0.5, this.players.get(pr.owner) ?? null, 'ink');
           }
         }
       }
       if (!gone) keep.push(pr);
-      else if (!pr.enemy && !pr.splash) this.fx('splash', pr.x, pr.y, pr.z, { r: 0.4, c: pr.k });
+      else if (!pr.enemy) {
+        if (!pr.splash) this.fx('splash', pr.x, pr.y, pr.z, { r: 0.4, c: pr.k });
+      }
     }
     this.projs = keep;
   }
@@ -997,16 +1049,17 @@ export class Host {
         this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: s.area, yaw: Math.PI });
       }
       if (!p.dead && p.hp < p.max) {
-        const calm = s.area === 'hearth' || (s.area === 'stacks' && !s.phase.startsWith('siege'));
+        const calm = s.area === 'hearth' || s.area === 'stacks' || s.phase === 'words' || s.phase === 'cleared';
         const rate = calm ? 15 : this.time - p.hurtAt > 5 ? 4 : 0;
         if (rate) p.hp = Math.min(p.max, p.hp + rate * dt);
       }
     }
     this.padsTick();
-    if (s.area === 'margin') this.marginTick();
+    if (s.phase === 'words') this.wordsTick();
+    else if (s.area === 'margin') this.marginTick();
     else if (AREAS[s.area].rescues.length) this.bookTick(dt);
-    else if (s.area === 'stacks' && s.phase.startsWith('siege')) this.siegeTick();
     else if (s.party) this.partyTick();
+    this.rainTick();
     for (const e of [...this.enemies.values()]) if (this.enemies.has(e.id)) this.enemyTick(e, dt);
     this.warnTick(dt);
     this.projTick(dt);
@@ -1019,8 +1072,7 @@ export class Host {
     }
     if (this.dirty || this.time - this.stateAt > 1) {
       this.dirty = false; this.stateAt = this.time;
-      s.lantern = Math.max(0, Math.round(s.lantern));
-      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
+      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], words: [...s.words], wordOpts: [...s.wordOpts], sudden: [...s.sudden], sVotes: [...s.sVotes], story: [...s.story], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
     }
   }
 

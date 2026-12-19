@@ -138,3 +138,13 @@
 .el.touch .el-slot small { display: none; }
 .el.touch .el-team { display: none; }
 .el.touch .el-goal { max-width: 46vw; font-size: 14px; }
+.el-vote .el-story { margin: 0; max-width: min(720px, 92vw); padding: 14px 20px; border-radius: 6px; background: #f6f1e2; color: #3a2410; font-family: Marcellus, Georgia, serif; font-size: 22px; line-height: 1.45; text-align: center; box-shadow: 0 6px 0 #a8743a, 0 10px 30px rgba(0,0,0,.35); }
+.el-vote .el-story b { color: #c8402a; border-bottom: 3px dashed #c8402a; padding: 0 4px; }
+.el-sudden { position: absolute; right: 14px; top: 118px; width: min(330px, 70vw); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; padding: 10px; border-radius: 10px; background: rgba(246, 241, 226, .95); box-shadow: 0 5px 0 #a8743a, 0 8px 24px rgba(0,0,0,.35); animation: el-pop .3s ease-out; }
+.el-sudden h3 { margin: 0 0 2px; font-family: Marcellus, Georgia, serif; font-weight: 400; color: #3a2410; font-size: 18px; }
+.el-sudden h3 small { display: block; font-family: 'Nunito Sans', sans-serif; font-size: 12px; color: #7a5a3a; }
+.el-sudden button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 7px 9px; border-radius: 8px; border: 2px solid #c8a060; background: #fff8e8; color: #3a2410; font: 700 14px 'Nunito Sans', sans-serif; cursor: pointer; }
+.el-sudden button.mine { background: #ffd23a; border-color: #c8402a; }
+.el-sudden button em { margin-left: auto; font-style: normal; color: #c8402a; }
+.el-sudden kbd { font: 700 11px monospace; background: #3a2410; color: #fff; border-radius: 4px; padding: 1px 5px; }
+@keyframes el-pop { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
