@@ -1,4 +1,13 @@
 {
+ "plaque-invader": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Plaque Invader: one player is a toothbrush clicking weak spots on plaque, everyone else is plaque trying to give the tooth 4 cavities"
+   }
+  ]
+ },
  "popcorn": {
   "out": "2026-12-17",
   "updates": [

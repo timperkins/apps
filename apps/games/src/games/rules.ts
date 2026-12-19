@@ -883,6 +883,17 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD move, mouse aim', 'Click / hold attack', 'Space dash', 'Right click or Q special', 'F potion, E use, P pause'],
   },
+  'plaque-invader': {
+    goal: 'Toothbrush: keep the tooth safe until time runs out. Plaque: give the tooth 4 cavities.',
+    rules: [
+      'One player is the **toothbrush**, everyone else is **plaque**. Bots fill the plaque team up to 3.',
+      'Every plaque has 3 glowing **weak spots**. The toothbrush clicks them to hurt it. 3 hits and it\'s scrubbed off, and it comes back in **10 seconds**. The spots move every couple of seconds.',
+      'The toothbrush **scrubs** a part of the tooth (hold and move) to give it a **shield** for 10 seconds. A shielded part takes **90% less damage**.',
+      'Plaque **chews** the part of the tooth it sits on. Chew it all the way down and it becomes a **cavity**. 4 cavities breaks the tooth.',
+      'The toothbrush wins if the tooth lasts 2½ minutes.',
+    ],
+    keys: ['Toothbrush: click the weak spots, hold and scrub on the tooth', 'Plaque: WASD / arrows move (or hold the mouse), Space or Shift dash', 'Phones: tap and drag; plaque taps 💨 to dash'],
+  },
   popcorn: {
     goal: 'You\'re a popcorn kernel. Survive all 4 stages without popping.',
     rules: [

@@ -4,6 +4,22 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'plaque-invader',
+    title: 'Plaque Invader',
+    tagline: 'One player is the toothbrush, everyone else is plaque trying to give the tooth 4 cavities. Click the glowing weak spots to scrub plaque off (it\'s back in 10 seconds) and brush the tooth for a 10 second shield. Play with friends or against bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#5a1422"/>
+      <path d="M0 66q15-8 30 0t30 0 30 0 30 0v14H0z" fill="#e07a8c"/>
+      <path d="M38 70c-3-14-3-34-2-42 1-9 11-11 16-6 5-4 11-4 14 0 5-5 15-3 16 6 1 8 1 28-2 42z" fill="#fffaf0" stroke="#b9a98a" stroke-width="2"/>
+      <circle cx="52" cy="40" r="7" fill="#2a1608"/><circle cx="68" cy="52" r="7" fill="none" stroke="#7ad8ff" stroke-width="2.5"/><circle cx="68" cy="52" r="7" fill="#7ad8ff" opacity=".3"/>
+      <g transform="translate(22 30)"><circle r="11" fill="#c8d84a" stroke="#4a5a10" stroke-width="1.5"/><circle cx="-3.5" cy="-2" r="2.6" fill="#fff"/><circle cx="3.5" cy="-2" r="2.6" fill="#fff"/><circle cx="-3" cy="-1.5" r="1.2"/><circle cx="4" cy="-1.5" r="1.2"/><path d="M-6-6l4 2M6-6l-4 2" stroke="#1a1a08" stroke-width="1.4"/><circle cx="5" cy="6" r="2.4" fill="#ff3a6a" stroke="#fff3a0"/><circle cx="-6" cy="5" r="2.4" fill="#ff3a6a" stroke="#fff3a0"/></g>
+      <g transform="translate(96 46)"><circle r="10" fill="#e0b83a" stroke="#5a4a10" stroke-width="1.5"/><circle cx="-3" cy="-2" r="2.4" fill="#fff"/><circle cx="3" cy="-2" r="2.4" fill="#fff"/><circle cx="-3" cy="-1.5" r="1.1"/><circle cx="3.5" cy="-1.5" r="1.1"/><circle cx="-4" cy="5" r="2.2" fill="#ff3a6a" stroke="#fff3a0"/></g>
+      <g transform="translate(84 18) rotate(-30)"><rect x="8" y="-4" width="40" height="8" rx="4" fill="#3aa0e8" stroke="#1a5a90" stroke-width="1.2"/><rect x="-14" y="-5" width="26" height="10" rx="3" fill="#3aa0e8" stroke="#1a5a90" stroke-width="1.2"/><g fill="#fff"><rect x="-12" y="-15" width="3" height="10"/><rect x="-7" y="-15" width="3" height="10"/><rect x="-2" y="-15" width="3" height="10"/><rect x="3" y="-15" width="3" height="10"/><rect x="8" y="-15" width="3" height="10"/></g></g>
+      <text x="60" y="13" font-size="11" font-weight="900" text-anchor="middle" fill="#9fe0ff" stroke="#0a3a60" stroke-width="2" paint-order="stroke" font-family="sans-serif">PLAQUE INVADER</text>
+    </svg>`,
+    load: () => import('./plaque-invader/index'),
+  },
+  {
     id: 'popcorn',
     title: 'P.C.',
     tagline: 'You\'re a popcorn kernel! Pick Shield, Throw or Heal and dodge butter, salt, fire and microwave sparks. Survive the timer, then the meltdown, or you POP. 4 stages from Easy to Nightmare.',
