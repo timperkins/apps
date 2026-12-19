@@ -4,6 +4,28 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'stack-siege',
+    title: 'Stack & Siege',
+    tagline: 'Build your castle block by block out of wood, stone and iron, put your king inside, then fire cannons, catapults and fire mortars at 12 rival kingdoms. Walls crumble and towers topple for real. Every battle pays gold for bigger land and a bigger castle.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sg-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#d8f0ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sg-sky)"/>
+      <path d="M0 62q30-8 60-2t60-2v22H0z" fill="#7ac46a"/><rect y="68" width="120" height="12" fill="#8a5a32"/><rect y="66" width="120" height="3" fill="#5aa83a"/>
+      <g fill="#b4b0a8" stroke="#4a4640" stroke-width=".8"><rect x="6" y="38" width="8" height="28"/><rect x="14" y="54" width="8" height="12"/><rect x="30" y="46" width="8" height="20"/><rect x="38" y="46" width="8" height="20"/>
+      <rect x="6" y="34" width="2.5" height="4"/><rect x="11.5" y="34" width="2.5" height="4"/><rect x="38" y="42" width="2.5" height="4"/><rect x="43.5" y="42" width="2.5" height="4"/></g>
+      <rect x="22" y="58" width="8" height="8" fill="#c8894a" stroke="#6a3a14" stroke-width=".8"/>
+      <g transform="translate(26 50)"><ellipse cy="3" rx="3.4" ry="2.6" fill="#3a8ae8"/><circle cy="-1" r="2.6" fill="#ffd8b0"/><path d="M-2 -3l-.3-2.4 1.2 1 1.1-1.6 1.1 1.6 1.2-1-.3 2.4z" fill="#ffd23a"/></g>
+      <g transform="translate(42 40) rotate(-25)"><rect x="-2" y="-2" width="8" height="4" fill="#2a2a32"/></g><rect x="38" y="40" width="7" height="4" fill="#7a4a22"/>
+      <path d="M10 34v-10" stroke="#6a4a2a" stroke-width="1"/><path d="M10 24l7 2-7 3z" fill="#3a8ae8"/>
+      <g fill="#b4b0a8" stroke="#4a4640" stroke-width=".8"><rect x="96" y="42" width="8" height="24" transform="rotate(14 100 66)"/><rect x="104" y="50" width="8" height="16"/><rect x="82" y="56" width="8" height="10"/></g>
+      <g fill="#c8894a" stroke="#6a3a14" stroke-width=".6"><rect x="90" y="30" width="5" height="5" transform="rotate(30 92 32)"/><rect x="100" y="22" width="4" height="4" transform="rotate(-20 102 24)"/></g>
+      <path d="M48 36q20-26 44-4" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2.5" fill="none"/>
+      <circle cx="92" cy="32" r="6" fill="#fff0a0" opacity=".8"/><circle cx="92" cy="32" r="2.6" fill="#1a1a22"/>
+      <text x="60" y="14" font-size="12" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">STACK &amp; SIEGE</text>
+    </svg>`,
+    load: () => import('./stack-siege/index'),
+  },
+  {
     id: 'tidebound',
     title: 'Tidebound',
     tagline: 'A treasure-hunting pirate sandbox for up to 8. Crew the Second Chance, follow treasure maps to the X, dig up new sails, flags and keepsakes to paint your ship, fish, race barrels, sink ghost ships, and take on the Drowned Lantern whenever you dare.',
