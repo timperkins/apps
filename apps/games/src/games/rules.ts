@@ -65,6 +65,21 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold for the Gun and Flamethrower', '1-5 or the mouse wheel pick a weapon, Q next weapon', 'E open a chest, or swap for a weapon when your hands are full', 'G drop your weapon', 'Right-click (or Z) zoom, the Sniper zooms a lot', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, ✋ open / swap, 🔁 next weapon'],
   },
+  emberwake: {
+    goal: 'Carry the **Last Lantern** to the three **Ember Shrines**, then to **Solenne\'s Crater**, and free the **Umbral King** before the final sunset.',
+    rules: [
+      '**The story:** the sun is **Solenne**, a dragon who swallowed a falling moon to save the world. Its cold is putting out her fire, every day is shorter, and the **Umbral Legion** comes out at night.',
+      '**Quests** (top left) lead the way: talk to **Elder Maren**, grow 🎃 **glowpumpkins**, cook at **Pip\'s pot**, hold the **Last Wall** for a night, light the three shrines, then go to the crater. The compass at the top points to where you need to go, and 🗺️ **M** shows the map.',
+      '**Adventure:** walk into any wall, tower or cliff to **climb** it. Press **Space in the air** to **glide**, and glide over the shimmering **warm air** to rise. Climbing, gliding and sprinting use **stamina** (the green ring).',
+      '**Peace:** plant and harvest glowpumpkins in the garden. Pip cooks 🥧 **Pumpkin Pie** (heal), 🍲 **Ember Stew** (the whole team is **warm**: hits harder and heals) and 🍗 the **Harvest Feast**.',
+      '**War:** at **night** the Legion marches on the Wall and the **Hearth**. Spend 🔥 **embers** (from beating shadows) on **ballistas** on top of the Wall, and 🎃 pumpkins on **Pumpkin Lamps** at the gate. Shadows **burn** in the light, and the Lantern burns them too.',
+      '**Party:** talk to **Tula** for the 🏮 **Lantern Relay**: fly through every ring in order. Fastest Lightbearer wins.',
+      '**8 roles:** 🛡️ Knight, 🏹 Ranger, 🔮 Mage, 🪕 Bard, ⚙️ Tinker, 👊 Monk, 🌿 Druid and 🐺 Beastkin, each with its own attack and ✨ **special**. Beating shadows gives **XP** and levels, which are saved.',
+      'Only the **Lantern carrier** can light a shrine. If they go down, the Lantern drops: pick it up with **E**. Help a friend who\'s down by holding **E** next to them.',
+      '**Up to 8 players.** Friends join with the 📱 **QR code**, the **room code**, or auto-join. Hold **Shift** when you click the game to host right away. The host\'s story progress is saved.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD move, Shift sprint, Space jump (Space again in the air: glide)', 'Walk into a wall to climb, Space jumps up while climbing', 'Click (or F) attack, Q or right-click special', 'E talk, plant, cook, build and use things · G pass the Lantern', 'M map, C change role, mouse wheel zoom', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ⤒ jump / glide, ✋ use, 🏃 sprint'],
+  },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
     rules: [
