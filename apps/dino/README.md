@@ -6,7 +6,7 @@ Static site on Firebase Hosting at https://dino.trom.dev (Hosting site `trom-din
 
 ## Playing with friends
 
-Each player uses their own device. Solo is still the default: tap Play.
+Up to 8 players, each on their own device. Solo is still the default: tap Play.
 
 1. One player taps Play, then the 👥 Friends button. It shows a 4-letter code (and a Share link button).
 2. Friends open Dino Roar, tap "Join a friend's game" and type the code, or open the shared link (`?join=CODE`).

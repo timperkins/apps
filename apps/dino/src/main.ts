@@ -1834,7 +1834,7 @@ function drawWorld(cam: Vec): void {
   ctx.restore();
 }
 
-const TAG_COLORS = ['#ff7a2f', '#3b9bff', '#b05cff', '#2fbf71', '#ff4fa3', '#ffd23c'];
+const TAG_COLORS = ['#ff7a2f', '#3b9bff', '#b05cff', '#2fbf71', '#ff4fa3', '#d4a20a', '#1fb5b5', '#8a6a4a'];
 const tagColor = (p: Player) => TAG_COLORS[p.id % TAG_COLORS.length];
 /** "You" over your own dino and a player number over friends, so you can tell them apart. */
 function drawTag(p: Player, x: number, y: number): void {
@@ -1959,13 +1959,13 @@ interface Snap {
   F: [number, number, number, number, number, string?, string?][];
   E: NetEvent[];
 }
-type HostMsg = { t: 'welcome'; id: number; x: number; y: number } | Snap;
+type HostMsg = { t: 'welcome'; id: number; x: number; y: number } | { t: 'full' } | Snap;
+const MAX_PLAYERS = 8;
 
 const SNAP_EVERY = 1 / 15;
 const VIEW = 1300; // how far from a friend's dino the host sends humans, helpers and meat
 const FX_KINDS: Fx['kind'][] = ['poof', 'ring', 'text', 'crack'];
 const KINDS: HumanKind[] = ['normal', 'strong', 'gold'];
-let nextPlayerId = 1;
 let snapT = 0;
 const r1 = (n: number) => Math.round(n);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -1983,7 +1983,15 @@ async function hostGame(): Promise<void> {
       const m = raw as GuestMsg;
       if (m.t === 'hi') {
         if (p) return;
-        const np = newPlayer(nextPlayerId++);
+        if (players.length >= MAX_PLAYERS) {
+          link.send({ t: 'full' } satisfies HostMsg);
+          setTimeout(() => link.close(), 500);
+          return;
+        }
+        // The lowest free number, so a friend who rejoins gets P2 back rather than P9.
+        let id = 1;
+        while (players.some((o) => o.id === id)) id++;
+        const np = newPlayer(id);
         p = np;
         players.push(np);
         net.links.set(link, np);
@@ -2054,6 +2062,7 @@ function sendSnaps(): void {
 // --- Guest side ---
 
 let sendT = 0;
+let gameFull = false;
 let lastSent = '';
 
 async function joinGame(code: string): Promise<void> {
@@ -2084,6 +2093,8 @@ async function joinGame(code: string): Promise<void> {
       $('join').hidden = true;
       start();
       showToast(`You joined as P${m.id + 1}!`);
+    } else if (m.t === 'full') {
+      gameFull = true;
     } else if (m.t === 's') {
       applySnap(m);
     }
@@ -2096,7 +2107,7 @@ async function joinGame(code: string): Promise<void> {
     $('join').hidden = false;
     $('joinGo').hidden = true;
     $('joinCode').hidden = true;
-    msg.textContent = "Your friend's game ended or the connection dropped.";
+    msg.textContent = gameFull ? `That game is full (${MAX_PLAYERS} players).` : "Your friend's game ended or the connection dropped.";
     $('joinBack').textContent = 'Back to the start';
   });
   link.send({ t: 'hi' } satisfies GuestMsg);
@@ -2276,7 +2287,7 @@ function renderInvite(): void {
   $('inviteWho').textContent = others.length
     ? `Playing now: you${others.map((p) => `, P${p.id + 1}`).join('')}. Coins, helpers, turrets, morphs and the base are shared. Each dino carries its own meat.`
     : code
-      ? 'Waiting for friends… Keep this game open while you play together.'
+      ? `Up to ${MAX_PLAYERS} players. Waiting for friends… Keep this game open while you play together.`
       : '';
 }
 
