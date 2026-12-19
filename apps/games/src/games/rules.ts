@@ -1001,6 +1001,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
   },
+  lifetime: {
+    goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
+    rules: [
+      'Tap him, then tap where he should go. Tap furniture or people to see what he can do.',
+      'Keep his needs up: feed him, take him to the toilet and **send him to bed** when he\'s tired. All-nighters make him grumpy.',
+      'Pick a job in the Jobs tab. Exhausting or stressful jobs make him grumpy, and grumpy guys make friends like them less.',
+      'On **Fast** or **Super fast** he eats and uses the toilet on his own, but you can\'t do those by hand.',
+      'Visit friends to talk and play. Talking over and over only gives tiny bits of friendship.',
+      'Best friends at friendship 70. Date at 55 and propose at 85, then buy a crib to have kids.',
+      'Cooking while very tired can start a fire. Fire extinguishers let you spray it out yourself.',
+      'Routines (wake, bed, work) are free. A butler ($5,000) lets routines handle meals and the toilet.',
+    ],
+    keys: ['Click or tap to move and pick actions', '1-5 change speed, Space pause', 'Esc cancel placing furniture'],
+  },
   'coin-flip': {
     goal: 'Flip the coin. Heads or tails?',
     rules: [

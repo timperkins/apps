@@ -1,4 +1,13 @@
 {
+ "lifetime": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Lifetime, a life sim where you watch over one guy from age 20 to old age"
+   }
+  ]
+ },
  "stack-siege": {
   "out": "2026-12-19",
   "updates": [
