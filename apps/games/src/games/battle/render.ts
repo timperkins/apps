@@ -258,7 +258,7 @@ export class View {
       m.scale.setScalar(kind === 2 ? 0.75 : 1);
       m.visible = true;
       m.position.set(pr[o + 1] / 100, pr[o + 2] / 100, pr[o + 3] / 100);
-      m.rotation.set(0, pr[o + 4] / 100, 0);
+      m.rotation.set(-pr[o + 5] / 100, pr[o + 4] / 100, 0, 'YXZ');
       if (kind > 0 && Math.random() < 0.6) this.puff(m.position.x, m.position.y, m.position.z, 0xd8d8d8, 0.3, 0.12);
     });
   }

@@ -858,8 +858,8 @@ export class View {
       const arrow = kind === PK.arrow || kind === PK.bolt || kind === PK.ballista;
       m.geometry = arrow ? this.arrowGeo : this.projGeo;
       const nx = pr[o + 1] / 100, ny = pr[o + 2] / 100, nz = pr[o + 3] / 100;
-      if (arrow) m.lookAt(nx + (nx - m.position.x), ny + (ny - m.position.y), nz + (nz - m.position.z));
       m.position.set(nx, ny, nz);
+      m.rotation.set(-pr[o + 5] / 100, pr[o + 4] / 100, 0, 'YXZ');
       m.scale.setScalar(kind === PK.orb ? 2.2 : kind === PK.ballista ? 2 : kind === PK.dark ? 1.6 : 1);
       m.visible = true;
     });

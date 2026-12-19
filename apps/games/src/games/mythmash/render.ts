@@ -551,10 +551,8 @@ export class View {
       const o = i * PR, kind = PROJ[pr[o]] ?? 'bolt';
       const x = pr[o + 1] / 100, y = pr[o + 2] / 100, z = pr[o + 3] / 100;
       if (m.userData.kind !== kind) { m.geometry = this.projGeo[kind]; m.material = this.projMat[kind]; m.userData.kind = kind; }
-      // point it the way it's flying
-      const lx = m.userData.lx ?? x, lz = m.userData.lz ?? z;
-      if (Math.hypot(x - lx, z - lz) > 0.01) m.rotation.set(0, Math.atan2(x - lx, z - lz), 0);
-      m.userData.lx = x; m.userData.lz = z;
+      // point it the way it's flying (the host sends its heading and tilt)
+      m.rotation.set(-pr[o + 5] / 100, pr[o + 4] / 100, 0, 'YXZ');
       if (kind === 'note' || kind === 'rock') { m.rotation.x = this.time * 8; }
       m.position.set(x, y, z);
       m.visible = true;

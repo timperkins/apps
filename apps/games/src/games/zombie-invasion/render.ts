@@ -209,7 +209,7 @@ export class View {
       mesh.material = rocket ? this.rocketMat : this.arrowMat;
       m.visible = true;
       m.position.set(pr[o + 1] / 100, pr[o + 2] / 100, pr[o + 3] / 100);
-      m.rotation.set(0, pr[o + 4] / 100, 0);
+      m.rotation.set(-pr[o + 5] / 100, pr[o + 4] / 100, 0, 'YXZ');
     });
   }
 

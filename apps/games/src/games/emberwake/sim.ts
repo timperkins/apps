@@ -44,7 +44,7 @@ export type ToFriend =
   | { t: 'tp'; x: number; y: number; z: number }
   | { t: 'story'; which: 'end' };
 
-export const PS = 12, ES = 10, PRS = 4, TS = 3;
+export const PS = 12, ES = 10, PRS = 6, TS = 3;
 
 interface P {
   id: number; name: string; look: unknown; role: number; lv: number; xp: number;
@@ -954,7 +954,7 @@ export class Host {
       const flags = (e.slowUntil > this.t ? 1 : 0) | (e.rootUntil > this.t ? 2 : 0) | (e.burn > 0.5 ? 4 : 0);
       es.push(e.id, e.k, Math.round(e.x * 100), Math.round(e.y * 100), Math.round(e.z * 100), Math.round(e.yaw * 100), Math.max(0, Math.round(e.hp)), e.max, e.atk, flags);
     }
-    for (const p of this.pr) pr.push(p.kind, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100));
+    for (const p of this.pr) pr.push(p.kind, Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(Math.atan2(p.vx, p.vz) * 100), Math.round(Math.atan2(p.vy, Math.hypot(p.vx, p.vz)) * 100));
     for (const t of this.turrets) ts.push(Math.round(t.x * 100), Math.round(t.y * 100), Math.round(t.z * 100));
     return { t: 's', time: this.t, ps, es, pr, ts };
   }
