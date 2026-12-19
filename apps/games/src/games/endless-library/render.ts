@@ -4,14 +4,14 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { CHIBI_HEAD, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { AREAS, ENEMIES, FLOWERS, FOLK, GROW_MS, PARTY, PLOTS, SPLASHES, SWORDS, checkpoint, plotPos, type AreaId, type Pad } from './data';
+import { AREAS, ENEMIES, PAINT, type SteedKind, FLOWERS, FOLK, GROW_MS, PARTY, PLOTS, SPLASHES, SWORDS, checkpoint, plotPos, type AreaId, type Pad } from './data';
 import {
   addSatchel, bookArt, buildFlower, buildFolk, buildMonster, buildOwl, buildPickup, buildPlot, buildSteed, buildSword, buildWand,
   canvasTex, glow, mat, mesh, noOutline, paper, toon, type Monster,
 } from './models';
 import { BOOK_COLORS, buildProp, spineMat } from './props';
 import { COCOON, ES, PK, PR, WS, type State } from './sim';
-import { heightAt, propsOf } from './world';
+import { heightAt, paintable, paintGrid, propsOf } from './world';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
@@ -37,6 +37,9 @@ function rigFrom(root: THREE.Object3D): Rig {
     phase: Math.random() * 10,
   };
 }
+
+const AREAS_NEED = Math.round(PAINT.need * 100);
+const PAINT_COLORS = ['#ff5a7a', '#ffd23a', '#5ad88a', '#6fb6ff', '#b07aff', '#ff8a3a'];
 
 function skyTex(c: [string, string, string]) {
   return canvasTex(16, 256, (x) => {
@@ -130,8 +133,7 @@ export class View {
   private time = 0;
   private owl: ReturnType<typeof buildOwl> | null = null;
   private lanternCore: THREE.Object3D | null = null;
-  private lanternBar: THREE.Sprite | null = null;
-  private lanternV = -1;
+  private steedKind: SteedKind = 'horse';
   private plots: { g: THREE.Group; flower: THREE.Group | null; key: string; sparkle: THREE.Mesh }[] = [];
   private folk = new Map<string, FolkV>();
   private gates: THREE.Group[] = [];
@@ -147,6 +149,18 @@ export class View {
   private warnRims: THREE.Mesh[] = [];
   twist = '';
   private night = false;
+  // ---------- paint: books start grey and get painted back to life ----------
+  private paintArea: AreaId | '' = '';
+  private paintCells = new Uint8Array(0);
+  private paintPct = 0;
+  private ground: { mesh: THREE.Mesh; base: Float32Array; grey: Float32Array; cx: Int16Array; cz: Int16Array; tx: Float32Array; tz: Float32Array; byCell: Map<number, number[]>; outside: Uint8Array } | null = null;
+  private paintProps: { g: THREE.Object3D; cells: number[]; on: boolean; x: number; y: number; z: number; s: number }[] = [];
+  private sceneryObjs: THREE.Object3D[] = [];
+  private greyMats = new Map<THREE.Material, THREE.Material>();
+  private origMat = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private worldBright = true;
+  /** How much of this book is painted, 0-100. */
+  get color() { return this.paintPct; }
   /** Where things you can talk to are (for E). */
   talkSpots = new Map<string, THREE.Vector3>();
 
@@ -182,7 +196,8 @@ export class View {
     for (const g of geos) if (!g.userData.keep) g.dispose();
     this.world.clear();
     this.particles = []; this.plots = []; this.gates = []; this.falls = [];
-    this.owl = null; this.lanternCore = null; this.lanternBar = null; this.lanternV = -1; this.circle = null; this.padKey = '';
+    this.ground = null; this.paintProps = []; this.sceneryObjs = []; this.worldBright = true;
+    this.owl = null; this.lanternCore = null; this.circle = null; this.padKey = '';
     for (const f of this.folk.values()) f.g.removeFromParent();
     this.folk.clear();
     this.talkSpots.clear();
@@ -219,17 +234,16 @@ export class View {
       g.rotation.y = p.rot;
       g.scale.setScalar(p.s);
       this.world.add(g);
+      if (paintable(id)) this.paintProps.push({ g, cells: this.cellsNear(id, p.x, p.z, Math.max(1.3, p.r * 0.9)), on: true, x: p.x, y: g.position.y, z: p.z, s: p.s });
       if (p.k === 'lantern') {
         this.lanternCore = g.getObjectByName('core') ?? null;
-        this.lanternBar = healthBar(1, '#ffd23a');
-        this.lanternBar.scale.set(3, 0.3, 1);
-        this.lanternBar.position.set(0, 5.6, 0);
-        this.lanternBar.visible = false;
-        g.add(this.lanternBar);
       }
       if (p.k === 'waterfall') { const f = g.getObjectByName('falls') as THREE.Mesh; if (f) this.falls.push(f); }
     }
+    const before = this.world.children.length;
     this.scenery(id);
+    this.sceneryObjs = this.world.children.slice(before);
+    if (paintable(id)) this.applyPaintAll();
     if (id === 'hearth') {
       for (let i = 0; i < PLOTS; i++) {
         const [x, z] = plotPos(i);
@@ -301,6 +315,32 @@ export class View {
     m.userData.outlineParameters = { visible: false };
     const g = new THREE.Mesh(geo, m);
     g.receiveShadow = true;
+    if (paintable(id)) {
+      // remember the real colors, make a paper-grey copy, and work out which paint cells each corner of the ground
+      // sits between (so painted patches blend softly instead of looking like squares)
+      const grid = paintGrid(id);
+      const n = pos.count, base = cols.slice(), grey = new Float32Array(n * 3);
+      const cx = new Int16Array(n), cz = new Int16Array(n), tx = new Float32Array(n), tz = new Float32Array(n), outside = new Uint8Array(n);
+      const byCell = new Map<number, number[]>();
+      for (let i = 0; i < n; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const lum = base[i * 3] * 0.3 + base[i * 3 + 1] * 0.55 + base[i * 3 + 2] * 0.15;
+        const k = 0.62 + lum * 0.5, wob = Math.sin(x * 1.7 + z * 0.9) * 0.02;
+        grey[i * 3] = (0.93 + wob) * k; grey[i * 3 + 1] = (0.91 + wob) * k; grey[i * 3 + 2] = (0.86 + wob) * k;
+        const fx = (x + grid.R) / grid.cell - 0.5, fz = (z + grid.R) / grid.cell - 0.5;
+        const ix = Math.floor(fx), iz = Math.floor(fz);
+        tx[i] = fx - ix; tz[i] = fz - iz;
+        outside[i] = Math.hypot(x, z) > grid.R - 3 ? 1 : 0;
+        cx[i] = ix; cz[i] = iz;
+        if (ix >= -1 && iz >= -1 && ix < grid.G && iz < grid.G) {
+          const key = (iz + 1) * (grid.G + 1) + (ix + 1);
+          let l = byCell.get(key);
+          if (!l) byCell.set(key, (l = []));
+          l.push(i);
+        }
+      }
+      this.ground = { mesh: g, base, grey, cx, cz, tx, tz, byCell, outside };
+    }
     return g;
   }
 
@@ -449,7 +489,7 @@ export class View {
   private buildPad(p: Pad, open: boolean) {
     const g = new THREE.Group();
     g.position.set(p.x, heightAt(this.area as AreaId, p.x, p.z), p.z);
-    const c = open ? (p.kind === 'party' ? '#ff6fb4' : p.kind === 'siege' ? '#ff5a3a' : '#6fb6ff') : '#5a5a6a';
+    const c = open ? (p.kind === 'party' ? '#ff6fb4' : '#6fb6ff') : '#5a5a6a';
     const ring = noOutline(mesh(new THREE.RingGeometry(p.r - 0.25, p.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false }), 0, 0.05, 0));
     ring.name = 'ring';
     g.add(ring);
@@ -546,23 +586,9 @@ export class View {
     // the party's checkpoints
     for (const g of this.gates) g.visible = st.phase === 'race';
     if (this.circle) this.circle.visible = st.phase === 'read' || st.phase === 'end';
-    if (this.lanternBar) {
-      const on = st.phase.startsWith('siege');
-      this.lanternBar.visible = on;
-      const v = Math.round((st.lantern / st.lanternMax) * 40);
-      if (on && v !== this.lanternV) {
-        this.lanternV = v;
-        const nb = healthBar(Math.max(0, st.lantern / st.lanternMax), '#ffd23a');
-        nb.scale.set(3, 0.3, 1);
-        nb.position.copy(this.lanternBar.position);
-        const parent = this.lanternBar.parent!;
-        parent.remove(this.lanternBar);
-        parent.add(nb);
-        this.lanternBar = nb;
-      }
-    }
-    const tw = st.phase === 'pages' || st.phase === 'race' ? st.twist : '';
+    const tw = st.party ? (st.phase === 'pages' || st.phase === 'race' ? st.twist : '') : st.twist;
     if (tw !== this.twist) { this.twist = tw; this.applyLight(); }
+    if (st.steed !== this.steedKind) { this.steedKind = st.steed; for (const v of this.people.values()) if (v.steed) { v.steed.g.removeFromParent(); v.steed = null; } }
   }
 
   /** The next race gate glows brighter. */
@@ -575,8 +601,143 @@ export class View {
     this.sun.intensity = this.night ? 0.15 : stacks ? 1.6 : 2.6;
     this.myLight.intensity = this.night ? 40 : 0;
     this.renderer.toneMappingExposure = this.night ? 1.4 : 1.15;
-    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.set(this.night ? '#101828' : AREAS[(this.area || 'stacks') as AreaId].fog);
-    this.scene.background = this.night ? new THREE.Color('#0a1020') : skyTex(AREAS[(this.area || 'stacks') as AreaId].sky);
+    const ar = AREAS[(this.area || 'stacks') as AreaId];
+    const blank = !!this.area && paintable(this.area as AreaId) && !this.worldBright;
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.set(this.night ? '#101828' : blank ? '#e4e0d6' : ar.fog);
+    this.scene.background = this.night ? new THREE.Color('#0a1020') : blank ? skyTex(['#c8c6c0', '#e0ded8', '#f0ece2']) : skyTex(ar.sky);
+  }
+
+  // ---------- paint ----------
+  private cellsNear(id: AreaId, x: number, z: number, r: number) {
+    const g = paintGrid(id);
+    const out: number[] = [];
+    for (let iz = Math.floor((z - r + g.R) / g.cell); iz <= Math.floor((z + r + g.R) / g.cell); iz++) {
+      for (let ix = Math.floor((x - r + g.R) / g.cell); ix <= Math.floor((x + r + g.R) / g.cell); ix++) {
+        if (ix < 0 || iz < 0 || ix >= g.G || iz >= g.G) continue;
+        const cx = ix * g.cell - g.R + g.cell / 2, cz = iz * g.cell - g.R + g.cell / 2;
+        if (Math.hypot(cx - x, cz - z) <= r + g.cell * 0.5 && g.inside(iz * g.G + ix)) out.push(iz * g.G + ix);
+      }
+    }
+    return out;
+  }
+
+  /** Paint news from the host. */
+  paint(m: { area: AreaId; on: number[]; off: number[]; full?: boolean; c: number }) {
+    const g = paintGrid(m.area);
+    if (m.full || this.paintArea !== m.area) {
+      this.paintArea = m.area;
+      this.paintCells = new Uint8Array(g.G * g.G);
+      if (m.on[0] === -1) { for (let i = 0; i < this.paintCells.length; i++) if (g.inside(i)) this.paintCells[i] = 1; }
+    }
+    const changed: number[] = [];
+    if (m.on[0] !== -1) for (const i of m.on) { if (!this.paintCells[i]) { this.paintCells[i] = 1; changed.push(i); } }
+    for (const i of m.off) { if (this.paintCells[i]) { this.paintCells[i] = 0; changed.push(i); } }
+    const was = this.paintPct;
+    this.paintPct = m.c;
+    if (this.area !== m.area) return;
+    if (m.full) { this.applyPaintAll(); return; }
+    this.paintGround(changed);
+    this.paintTheProps(true);
+    if ((was < AREAS_NEED) !== (m.c < AREAS_NEED)) this.brighten();
+  }
+
+  private applyPaintAll() {
+    if (!this.area || this.paintArea !== this.area) {
+      this.paintArea = this.area as AreaId;
+      this.paintCells = new Uint8Array(paintGrid(this.area as AreaId).G ** 2);
+      this.paintPct = 0;
+    }
+    this.paintGround(null);
+    this.paintTheProps(false);
+    this.brighten();
+  }
+
+  private paintGround(changed: number[] | null) {
+    const gr = this.ground;
+    if (!gr || !this.area) return;
+    const g = paintGrid(this.area as AreaId);
+    const attr = gr.mesh.geometry.attributes.color as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const val = (ix: number, iz: number) => (ix < 0 || iz < 0 || ix >= g.G || iz >= g.G ? 0 : this.paintCells[iz * g.G + ix]);
+    const bright = this.paintPct >= AREAS_NEED;
+    const doV = (i: number) => {
+      let v: number;
+      if (gr.outside[i]) v = bright ? 1 : 0;
+      else {
+        const ix = gr.cx[i], iz = gr.cz[i];
+        const t = gr.tx[i], u = gr.tz[i];
+        const a0 = val(ix, iz), a1 = val(ix + 1, iz), b0 = val(ix, iz + 1), b1 = val(ix + 1, iz + 1);
+        v = (a0 * (1 - t) + a1 * t) * (1 - u) + (b0 * (1 - t) + b1 * t) * u;
+        v = Math.min(1, v * 1.6);
+      }
+      for (let k = 0; k < 3; k++) arr[i * 3 + k] = gr.grey[i * 3 + k] + (gr.base[i * 3 + k] - gr.grey[i * 3 + k]) * v;
+    };
+    if (!changed) { for (let i = 0; i < gr.cx.length; i++) doV(i); }
+    else {
+      const seen = new Set<number>();
+      for (const c of changed) {
+        const ix = c % g.G, iz = Math.floor(c / g.G);
+        for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
+          const key = (iz + dz + 1) * (g.G + 1) + (ix + dx + 1);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          for (const i of gr.byCell.get(key) ?? []) doV(i);
+        }
+      }
+    }
+    attr.needsUpdate = true;
+  }
+
+  private grey(m: THREE.Material): THREE.Material {
+    let gm = this.greyMats.get(m);
+    if (!gm) {
+      gm = m.clone();
+      const c = (gm as THREE.MeshToonMaterial).color;
+      if (c) { const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15; c.setRGB(0.55 + l * 0.42, 0.54 + l * 0.41, 0.5 + l * 0.4); }
+      const e = (gm as THREE.MeshToonMaterial).emissive;
+      if (e) { const l = (e.r + e.g + e.b) / 3; e.setRGB(l * 0.5, l * 0.5, l * 0.5); }
+      gm.userData = m.userData;
+      this.greyMats.set(m, gm);
+    }
+    return gm;
+  }
+
+  private setGrey(o: THREE.Object3D, greyOn: boolean) {
+    o.traverse((x) => {
+      const mm = x as THREE.Mesh;
+      if (!mm.isMesh || !mm.material) return;
+      if (greyOn) {
+        if (!this.origMat.has(mm)) this.origMat.set(mm, mm.material);
+        const orig = this.origMat.get(mm)!;
+        mm.material = Array.isArray(orig) ? orig.map((q) => this.grey(q)) : this.grey(orig);
+      } else if (this.origMat.has(mm)) mm.material = this.origMat.get(mm)!;
+    });
+  }
+
+  private paintTheProps(pop: boolean) {
+    for (const p of this.paintProps) {
+      const on = p.cells.some((c) => this.paintCells[c]);
+      if (on === p.on) continue;
+      p.on = on;
+      this.setGrey(p.g, !on);
+      if (on && pop) {
+        this.puff(p.x, p.y + 1.2 * p.s, p.z, PAINT_COLORS[Math.floor(Math.random() * PAINT_COLORS.length)], 8, 4, 0.16);
+        p.g.scale.setScalar(p.s * 1.12);
+        setTimeout(() => p.g.scale.setScalar(p.s), 140);
+      }
+    }
+  }
+
+  /** The sky, far scenery and the edges of the book get their color back once enough is painted. */
+  private brighten() {
+    if (!this.area || !paintable(this.area as AreaId)) return;
+    const bright = this.paintPct >= AREAS_NEED;
+    if (bright !== this.worldBright || !this.sceneryObjs.length) {
+      this.worldBright = bright;
+      for (const o of this.sceneryObjs) this.setGrey(o, !bright);
+      this.paintGround(null);
+    }
+    this.applyLight();
   }
 
   // ---------- heroes ----------
@@ -620,7 +781,7 @@ export class View {
       v.rig.head.scale.setScalar(CHIBI_HEAD * (heads ? 1.9 : 1));
       // riding a clockwork steed
       if (s.riding && !s.dead) {
-        if (!v.steed) { v.steed = buildSteed(); this.scene.add(v.steed.g); }
+        if (!v.steed) { v.steed = buildSteed(this.area && paintable(this.area as AreaId) ? this.steedKind : 'horse'); this.scene.add(v.steed.g); }
         const st = v.steed;
         st.g.position.copy(r.position);
         st.g.rotation.y = s.yaw;
@@ -628,6 +789,7 @@ export class View {
         const gal = this.time * 12, run = Math.min(1, v.speed / 6);
         st.legs.forEach((l, i) => { l.rotation.x = Math.sin(gal + (i % 2 ? Math.PI : 0) + (i > 1 ? 0.8 : 0)) * 0.7 * run; });
         st.head.rotation.x = Math.sin(gal) * 0.08 * run;
+        st.g.children.forEach((c) => { if (c.name === 'wing') c.rotation.z = Math.sin(this.time * 7) * 0.5 * Math.sign(c.position.x); });
         r.position.y += (1.05 + Math.abs(Math.sin(gal)) * 0.08 * run) * (tiny ? 0.45 : 1);
         animate(v.rig, this.time, 0, 0, {});
         v.rig.leg[0].rotation.set(-1.3, 0, 0.35); v.rig.leg[1].rotation.set(-1.3, 0, -0.35);

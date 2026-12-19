@@ -138,3 +138,5 @@
 .el.touch .el-slot small { display: none; }
 .el.touch .el-team { display: none; }
 .el.touch .el-goal { max-width: 46vw; font-size: 14px; }
+.el-vote .el-story { margin: 0; max-width: min(720px, 92vw); padding: 14px 20px; border-radius: 6px; background: #f6f1e2; color: #3a2410; font-family: Marcellus, Georgia, serif; font-size: 22px; line-height: 1.45; text-align: center; box-shadow: 0 6px 0 #a8743a, 0 10px 30px rgba(0,0,0,.35); }
+.el-vote .el-story b { color: #c8402a; border-bottom: 3px dashed #c8402a; padding: 0 4px; }

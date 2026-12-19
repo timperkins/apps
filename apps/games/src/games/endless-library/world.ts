@@ -1,6 +1,6 @@
 // The Endless Library's ground: hills, and the things standing on it (trees, mesas, houses...). Everything here
 // comes from a fixed seed, so the host and every friend build the same world with nothing sent over the network.
-import { AREAS, PLOTS, SHOP_AT, plotPos, type AreaId } from './data';
+import { AREAS, PAINT, PLOTS, SHOP_AT, plotPos, type AreaId } from './data';
 
 export interface Prop { k: string; x: number; z: number; s: number; rot: number; r: number }
 
@@ -44,6 +44,26 @@ export function heightAt(id: AreaId, x: number, z: number): number {
 
 const propCache = new Map<AreaId, Prop[]>();
 
+/** Books (and the Margin) start grey and get painted back to life. */
+export function paintable(id: AreaId) { return id !== 'stacks' && id !== 'hearth'; }
+
+export interface PaintGrid { G: number; R: number; cell: number; inside: (i: number) => boolean }
+const gridCache = new Map<AreaId, PaintGrid>();
+/** The paint grid covers the book in square cells; only cells inside the walkable circle count. */
+export function paintGrid(id: AreaId): PaintGrid {
+  const hit = gridCache.get(id);
+  if (hit) return hit;
+  const R = AREAS[id].radius, cell = PAINT.cell, G = Math.ceil((2 * R) / cell);
+  const ok = new Uint8Array(G * G);
+  for (let iz = 0; iz < G; iz++) for (let ix = 0; ix < G; ix++) {
+    const x = ix * cell - R + cell / 2, z = iz * cell - R + cell / 2;
+    ok[iz * G + ix] = Math.hypot(x, z) < R - 2.5 ? 1 : 0;
+  }
+  const g = { G, R, cell, inside: (i: number) => ok[i] === 1 };
+  gridCache.set(id, g);
+  return g;
+}
+
 /** Everything standing in an area. r is how wide it blocks you (0 = walk through). */
 export function propsOf(id: AreaId): Prop[] {
   const hit = propCache.get(id);
@@ -81,7 +101,6 @@ export function propsOf(id: AreaId): Prop[] {
     }
     put('bookpile', -13, 15, 1.2, 1.2, 0.4); put('bookpile', 13, 16, 1.2, 1, 1.2); put('bookpile', -25, -4, 1.2, 1.1, 2);
     put('bookpile', 25, -2, 1.2, 1.3, 0.8);
-    put('drum', 21, 9, 0, 1);
   } else if (id === 'hearth') {
     put('fountain', 0, 0, 2.7);
     put('stall', SHOP_AT[0], SHOP_AT[1], 1.6, 1, -Math.PI / 2);

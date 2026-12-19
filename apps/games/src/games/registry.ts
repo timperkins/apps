@@ -32,7 +32,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'endless-library',
     title: 'The Endless Library',
-    tagline: 'Every book is a world you jump into! Up to 8 Inkwardens free story folk trapped in paper cocoons in a wild-west gulch with a crashed starship, a snowy castle kingdom and a jungle of waterfalls, beat giant bosses, grow flowers in Hearthpage, defend the Library in the Siege, and vote on wild twists at Story Night. And find out what the Blank really is.',
+    tagline: 'The Blank drained every book to grey paper. Up to 8 Inkwardens fill in each story\'s blanks together (ride rubber ducks or baby dragons? rain paint or hearts?), then paint the world back to life with your footsteps, sword and ink, free the trapped story folk and beat the boss. Plus Hearthpage Gardens and clock-free Story Night.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="el-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1e5a"/><stop offset=".6" stop-color="#8a5aa0"/><stop offset="1" stop-color="#f0c890"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#el-sky)"/>

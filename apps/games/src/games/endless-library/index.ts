@@ -1,9 +1,12 @@
 // The Endless Library, one of Tim's six mash-up ideas: "a tiny bit of every game". Every book on the shelves is a
 // world you jump into (a wild-west gulch with a crashed starship, a snowy castle kingdom, a jungle of waterfalls).
-// Professor Quill, an old owl librarian, sends up to 8 Inkwardens to free the story characters trapped in paper
-// cocoons before the Blank erases them. Adventure in the books, peace in Hearthpage (flowers, rescued friends, the
-// Bookbinder's shop), war in the Siege of the Stacks, a party in Story Night (vote on a twist, then race or grab
-// pages), and a sad backstory: the Blank is the first story ever written, the one Quill never finished.
+// Professor Quill, an old owl librarian, sends up to 8 Inkwardens into books the Blank has drained to grey paper.
+// What makes it different: before each book the team fills in the story's blanks (what you ride, what everyone is
+// like, what the sky rains, what the villain is scared of), and then you PAINT the book back to life. Your footsteps,
+// sword swipes, ink splashes and Color Burst all leave color behind; trees and houses pop back into color when you
+// paint them; the Blank's creatures smudge it away again. Peace in Hearthpage (flowers, rescued friends, the
+// Bookbinder's shop), a party in Story Night (vote on a twist, then race or grab pages, no clocks), and a sad
+// backstory: the Blank is the first story ever written, the one Quill never finished.
 //
 // Multiplayer is the hub's usual: auto-join an online game or host one (⚙️ Settings), the lobby otherwise, a room
 // code or a QR code to scan, Party tickets, and Shift+click to host.
@@ -16,13 +19,13 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AREAS, BURST, CHAPTER_END, ENDING, ENEMIES, FOLK, GROW_MS, HP_LEVELS, INTRO, MAX_PLAYERS, PARTY, PLAYER_SPEED, RESPAWN, SHOP_AT, SIEGE,
+  AREAS, BURST, CHAPTER_END, ENDING, ENEMIES, FOLK, GROW_MS, HP_LEVELS, INTRO, MAX_PLAYERS, PARTY, PLAYER_SPEED, RESPAWN, SHOP_AT, BLANKS, FEAR_ABOUT,
   SPLASHES, STEED_SPEED, SWORDS, TWISTS, checkpoint, hpCost, maxHp, plotPos, quillHint, type AreaId, type Line,
 } from './data';
 import { COCOON, ES, Host, PS, emptyWorld, type Save, type State, type ToFriend, type ToHost, type WorldSave } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
-import { heightAt, step, type Body } from './world';
+import { heightAt, paintable, step, type Body } from './world';
 import { sound } from './audio';
 
 const GAME_ID = 'endless-library';
@@ -164,10 +167,10 @@ const game: GameModule = {
         case 'state': {
           const was = st;
           st = m.s;
-          if (st.area !== shownArea) arrived(st.area);
+          if (st.area !== shownArea) { arrived(st.area); drawInk(); }
           view.update(st);
           if (was && was.phase !== st.phase) phaseChanged(was, st);
-          if (st.phase === 'vote' && was?.phase !== 'vote') myVote = -1;
+          if ((st.phase === 'vote' && was?.phase !== 'vote') || (st.phase === 'words' && (was?.phase !== 'words' || was.wordI !== st.wordI))) myVote = -1;
           drawGoal(); drawVote();
           break;
         }
@@ -204,6 +207,13 @@ const game: GameModule = {
           writeSave();
           drawSlots(); drawShop(); drawInk();
           view.nextGate(cp);
+          break;
+        }
+        case 'paint': {
+          const was = view.color;
+          view.paint(m);
+          if (was < m.c && Math.floor(was / 10) !== Math.floor(m.c / 10) && m.c < 100) sound('page');
+          drawGoal();
           break;
         }
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; area = m.area; yaw = m.yaw; break;
@@ -273,14 +283,18 @@ const game: GameModule = {
 
     function phaseChanged(was: State, s: State) {
       if (s.phase === 'boss') sound('boss');
-      if (s.phase === 'siege-won') { recordBest(GAME_ID, 'Best siege wave', s.wave); sound('win'); }
-      if (s.phase === 'siege-lost') { recordBest(GAME_ID, 'Best siege wave', s.wave - 1); sound('lose'); }
-      if (s.phase === 'siege') sound('drum');
+      if (was.phase === 'words' && s.phase === 'explore' && s.words.every((w) => w >= 0)) {
+        sound('chapter');
+        talk([
+          { who: 'Professor Quill', text: `Here is the story you wrote: ${storyText(s)}` },
+          { who: 'Professor Quill', text: `Now paint it back to life! Everything you touch gets its color back. ${s.fear ? `And remember: ${FEAR_ABOUT[s.fear]}.` : ''}` },
+        ]);
+      }
+      if (s.phase === 'cleared' || s.phase === 'end') recordStat(GAME_ID, 'Books painted');
       if (s.phase === 'results') {
         const top = s.scores[0];
         if (top && top[0] === myId && s.scores.length > 1) recordStat(GAME_ID, 'Story Night wins');
       }
-      if (s.phase === 'siege-won' || s.phase === 'siege-lost') { save.bestWave = Math.max(save.bestWave, s.wave); writeSave(); }
       void was;
     }
 
@@ -486,7 +500,7 @@ const game: GameModule = {
       bannerTimer = window.setTimeout(() => { bannerEl.hidden = true; }, 4200);
     }
 
-    function drawInk() { inkEl.textContent = `💧 ${num(ink)} ink`; rideBtn.hidden = !steed; }
+    function drawInk() { inkEl.textContent = `💧 ${num(ink)} ink`; rideBtn.hidden = !steed && !(st && paintable(st.area)); }
 
     function bossInfo(): { hp: number; max: number } | null {
       for (let i = 0; i < es.length; i += ES) {
@@ -504,32 +518,32 @@ const game: GameModule = {
       let big = a.name, small = '';
       if (s.travel) {
         const left = Math.max(0, Math.ceil(s.travel.at - hostTime()));
-        big = s.travel.kind === 'siege' ? `⚔️ Siege in ${left}…` : `📖 ${s.travel.label} in ${left}…`;
+        big = `📖 ${s.travel.label} in ${left}…`;
         small = roster.size > 1 ? 'The whole party jumps in together!' : 'Step off the circle to stay here';
         if (host) small += '<br><button data-a="skip">Go now</button>';
       } else if (s.area === 'stacks') {
-        if (s.phase === 'siege-rest') { big = `⚔️ Wave ${s.wave + 1} of ${SIEGE.waves} in ${Math.ceil(t)}s`; small = `Great Lantern: ${s.lantern} / ${s.lanternMax}${host ? ' <button data-a="skip">Start now</button>' : ''}`; }
-        else if (s.phase === 'siege') { big = `⚔️ Wave ${s.wave} of ${SIEGE.waves}`; small = `Protect the Great Lantern: ${s.lantern} / ${s.lanternMax}`; }
-        else if (s.phase === 'siege-won') big = '🏆 The Great Stacks are safe!';
-        else if (s.phase === 'siege-lost') big = '💨 The Lantern went out';
-        else small = s.chapters & 8 ? 'Story finished! Play Siege (right) or Story Night (left)' : 'Talk to Professor Quill (E), then step on a glowing book';
+        small = s.chapters & 8 ? 'Story finished! Paint any book again with new words, or try Story Night (left)' : 'Talk to Professor Quill (E), then step on a glowing book';
       } else if (s.area === 'hearth') {
         if (s.party) {
-          if (s.phase === 'vote') { big = '🎭 Story Night'; small = `Vote for a twist! ${Math.ceil(t)}s`; }
-          else if (s.phase === 'pages') { big = `📄 Page Scramble ${Math.ceil(t)}s`; small = `You have ${score} pages`; }
-          else if (s.phase === 'race') { big = `🐴 Steed Race ${Math.ceil(t)}s`; small = done ? `You finished #${done}!` : `Lap ${Math.min(PARTY.laps, lap + 1)} / ${PARTY.laps} · Gate ${((cp - 1) % PARTY.checkpoints) + 1} / ${PARTY.checkpoints}`; }
+          const end = host ? ' <button data-a="skip">End round</button>' : '';
+          if (s.phase === 'vote') { big = '🎭 Story Night'; small = `Vote for a twist! ${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} voted`; }
+          else if (s.phase === 'pages') { big = '📄 Page Scramble'; small = `You have ${score} pages · it ends when every page is found${end}`; }
+          else if (s.phase === 'race') { big = '🐴 Steed Race'; small = done ? `You finished #${done}!` : `Lap ${Math.min(PARTY.laps, lap + 1)} / ${PARTY.laps} · Gate ${((cp - 1) % PARTY.checkpoints) + 1} / ${PARTY.checkpoints}${end}`; }
           else if (s.phase === 'results') { big = '🏆 Results'; small = `Next round in ${Math.ceil(t)}s · walk to the door to leave`; }
           if (s.twist && (s.phase === 'pages' || s.phase === 'race')) small += ` · ${TWISTS[s.twist].icon} ${TWISTS[s.twist].name}`;
         } else small = `${s.folk.length ? `${s.folk.length} story friends live here · ` : ''}Plant flowers (E) · visit the 📖 Bookbinder`;
+      } else if (s.phase === 'words') {
+        big = '✏️ Write the story';
+        small = `Blank ${s.wordI + 1} of ${BLANKS.length} · ${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} picked${host && roster.size > 1 ? ' <button data-a="skip">Pick now</button>' : ''}`;
       } else if (s.area === 'margin') {
-        if (s.phase === 'explore') small = 'Walk toward the Blank...';
+        if (s.phase === 'explore') small = `🎨 Paint the Margin: ${view.color}% / ${s.colorNeed}% · color wakes the Blank`;
         else if (s.phase === 'read') { big = '📖 Read the last chapter'; small = `Stand in the glowing circle and hold E: ${s.readers} / ${s.readNeed}`; }
         else if (s.phase === 'end') { big = '✨ The End'; small = 'Walk back to the door to go home'; }
         else small = s.bossName;
       } else {
         const freed = s.cocoons.filter((c) => c === 3).length;
-        if (s.phase === 'explore') small = `Free the trapped story folk: ${freed} / ${s.cocoons.length} · ${a.rescues.map((r, i) => `${s.cocoons[i] === 3 ? '✅' : '📄'} ${FOLK[r.who].name}`).join(' ')}`;
-        else if (s.phase === 'boss') small = 'Beat the boss to save the story!';
+        if (s.phase === 'explore') small = `🎨 Painted ${view.color}% / ${s.colorNeed}% · Freed ${freed} / ${s.cocoons.length} · ${a.rescues.map((r, i) => `${s.cocoons[i] === 3 ? '✅' : '📄'} ${FOLK[r.who].name}`).join(' ')}`;
+        else if (s.phase === 'boss') small = `Beat the boss to save the story!${s.fear ? ` (${FEAR_ABOUT[s.fear]})` : ''}`;
         else small = 'Story saved! Walk back to the open book to go home';
       }
       const html = `${esc(big)}<small>${small}</small>`;
@@ -544,7 +558,25 @@ const game: GameModule = {
       }
     }
 
+    function storyText(s: State, upTo = BLANKS.length, live = false) {
+      return BLANKS.slice(0, upTo).map((b, i) => {
+        const w = s.words[i];
+        const word = w >= 0 ? b.opts[w].word : live && i === s.wordI ? '_____' : '___';
+        return b.line.replace('___', live ? `<b>${esc(word)}</b>` : word);
+      }).join(' ');
+    }
+
     function drawVote() {
+      if (st && st.phase === 'words') {
+        const s = st;
+        voteEl.hidden = false;
+        const b = BLANKS[s.wordI];
+        const html = `<h2>✏️ Fill in the story!<small>${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} picked · press 1, 2 or 3 · the most picks wins</small></h2>`
+          + `<p class="el-story">${storyText(s, s.wordI + 1, true)}</p>`
+          + `<div class="opts">${s.wordOpts.map((o, i) => `<button data-vote="${i}" class="${myVote === i ? 'mine' : ''}"><span>${b.opts[o].icon}</span><b>${esc(b.opts[o].word)}</b><em>${s.votes[i] ?? 0} picks</em></button>`).join('')}</div>`;
+        if (voteEl.innerHTML !== html) voteEl.innerHTML = html;
+        return;
+      }
       if (!st || st.phase !== 'vote' || !st.party) { voteEl.hidden = true; return; }
       voteEl.hidden = false;
       const html = `<h2>Vote for tonight's twist!<small>${st.votes.reduce((a, b) => a + b, 0)} / ${roster.size} voted · press 1, 2 or 3</small></h2><div class="opts">${st.twistOpts.map((tw, i) => `<button data-vote="${i}" class="${myVote === i ? 'mine' : ''}"><span>${TWISTS[tw].icon}</span><b>${TWISTS[tw].name}</b><small>${TWISTS[tw].about}</small><em>${st!.votes[i] ?? 0} votes</em></button>`).join('')}</div>`;
@@ -655,7 +687,7 @@ const game: GameModule = {
       }
       keys.add(k);
       if (k === 'b') { if (shopEl.hidden) openShop(); else shopEl.hidden = true; }
-      else if (st?.phase === 'vote' && (k === '1' || k === '2' || k === '3')) vote(Number(k) - 1);
+      else if ((st?.phase === 'vote' || st?.phase === 'words') && (k === '1' || k === '2' || k === '3')) vote(Number(k) - 1);
       else if (k === 'q') setHeld(held ? 0 : 1);
       else if (k === '1' || k === '2') setHeld(Number(k) - 1);
       else if (k === 'f') burst();
@@ -730,13 +762,13 @@ const game: GameModule = {
 
     // ---------- actions ----------
     function setHeld(h: number) { if (held !== h) { held = h; drawSlots(); } }
-    function vote(i: number) { if (st?.phase !== 'vote') return; myVote = i; send({ t: 'vote', i }); sound('cp'); drawVote(); }
+    function vote(i: number) { if (st?.phase !== 'vote' && st?.phase !== 'words') return; myVote = i; send({ t: 'vote', i }); sound('cp'); drawVote(); }
     function burst() {
       if (myDead || burstV < BURST.fill) { if (!myDead) toast('🌈 Color Burst fills up as you hit monsters'); return; }
       send({ t: 'burst' });
     }
     function toggleRide() {
-      if (!steed) { toast('Free Bolt the robot in Dustwater Gulch to get a clockwork steed'); return; }
+      if (!steed && !(st && paintable(st.area))) { toast('Free Bolt the robot in Dustwater Gulch to get a clockwork steed to ride everywhere'); return; }
       if (myDead || st?.phase === 'race') return;
       riding = !riding;
       sound(riding ? 'neigh' : 'cp');
@@ -821,7 +853,7 @@ const game: GameModule = {
         let mx = fx * fwd + rx * side, mz = fz * fwd + rz * side;
         const ml = Math.hypot(mx, mz);
         if (ml > 1) { mx /= ml; mz /= ml; }
-        const tw = st.phase === 'pages' || st.phase === 'race' ? st.twist : '';
+        const tw = st.party ? (st.phase === 'pages' || st.phase === 'race' ? st.twist : '') : st.twist;
         const sprint = keys.has('shift') && fwd > 0;
         let speed = riding ? STEED_SPEED : PLAYER_SPEED * (sprint ? 1.35 : 1);
         if (tw === 'fast') speed *= 1.6;
