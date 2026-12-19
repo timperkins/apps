@@ -1,17 +1,17 @@
 // Arcadia Drift rules. The host's device runs this; friends send inputs and draw the host's snapshots.
 // No DOM here.
 import {
-  BARRICADE_COST, BOT_NAMES, ENEMIES, HEROES, MAX_PLAYERS, PRIZES, TILE, UPGRADES, newProgress, tokensLine, upgradeCost,
+  ENEMIES, HEROES, MAX_PLAYERS, PRIZES, TILE, UPGRADES, newProgress, tokensLine, upgradeCost,
   type EnemyKind, type Progress, type SceneId, type ZoneId,
 } from './data';
 import {
-  BEACON, HUB_START, HUB_THINGS, T, TOKENS_R, breakable, buildTrack, caveMap, hubMap, isSolid, lineClear, meadowMap, moveCircle,
-  nearestOnTrack, rng, tileAt, trackDir, type Cave, type TileMap, type Track,
+  HUB_START, HUB_THINGS, T, TOKENS_R, breakable, caveMap, hubMap, isSolid, lineClear, moveCircle, rng, tileAt, type Cave, type TileMap,
 } from './maps';
+import { newTower, stepTower, towerJoin, towerView, type TowerState, type TowerView } from './tower';
+import { newSnake, snakeJoin, snakeView, stepSnake, type SnakeState, type SnakeView } from './snake';
+import { breakerJoin, breakerView, newBreaker, stepBreaker, type BreakerState, type BreakerView } from './breaker';
 
 export const PR = 13; // player radius
-export const LAPS = 3;
-export const track: Track = buildTrack();
 
 export interface Input {
   mx: number;
@@ -43,16 +43,6 @@ export interface Mover {
   boostT: number;
 }
 
-export interface RacerMover {
-  x: number;
-  y: number;
-  ang: number;
-  spd: number;
-  ti: number;
-  spin: number;
-  rboost: number;
-}
-
 export interface Player extends Mover {
   id: number;
   name: string;
@@ -71,15 +61,6 @@ export interface Player extends Mover {
   dashHit: Set<number>;
   bumpCd: number;
   kills: number;
-  // racing
-  rc: RacerMover;
-  lap: number;
-  half: boolean;
-  done: number;
-  place: number;
-  zapCd: number;
-  botSkill: number;
-  lapStart: number;
 }
 
 export interface Enemy {
@@ -153,16 +134,11 @@ export type Ev =
   | { k: 'scene'; id: SceneId }
   | { k: 'open'; p: number; what: 'shop' | 'bench' }
   | { k: 'heal'; x: number; y: number }
-  | { k: 'zap'; x: number; y: number; x2: number; y2: number }
-  | { k: 'lap'; p: number; lap: number }
-  | { k: 'finish'; p: number; place: number }
-  | { k: 'beep'; n: number }
+  | { k: 'sfx'; s: string; p?: number }
   | { k: 'spc'; p: number; hero: number }
   | { k: 'wave'; n: number }
   | { k: 'win' };
 
-export interface RaceState { phase: 'count' | 'go' | 'done'; t: number; finished: number }
-export interface TideState { wave: number; phase: 'build' | 'fight' | 'won' | 'lost'; t: number; hp: number; max: number; queue: EnemyKind[]; spawnT: number }
 
 export interface State {
   t: number;
@@ -182,8 +158,9 @@ export interface State {
   keys: number;
   portal: { x: number; y: number } | null;
   warp: { to: ZoneId; t: number; by: number } | null;
-  race: RaceState | null;
-  tide: TideState | null;
+  tower: TowerState | null;
+  snake: SnakeState | null;
+  brk: BreakerState | null;
   bossId: number;
   events: Ev[];
   nid: number;
@@ -201,7 +178,7 @@ export function newState(prog: Progress = newProgress()): State {
   const s: State = {
     t: 0, zone: 'hub', seed: 1, map: hubMap(), cave: null, tileHp: new Map(), changes: new Map(),
     players: [], enemies: [], shots: [], pickups: [], allies: [], prog, keys: 0, portal: null, warp: null,
-    race: null, tide: null, bossId: -1, events: [], nid: 1, talkN: 0, flow: null, flowT: 0, zoneRev: 0, homeT: 0,
+    tower: null, snake: null, brk: null, bossId: -1, events: [], nid: 1, talkN: 0, flow: null, flowT: 0, zoneRev: 0, homeT: 0,
   };
   return s;
 }
@@ -211,7 +188,6 @@ export function newState(prog: Progress = newProgress()): State {
 export const playerSpeed = (s: State, hero: number) => HEROES[hero].speed * (1 + 0.06 * s.prog.up.speed);
 export const playerMaxHp = (s: State, hero: number) => HEROES[hero].hp + 20 * s.prog.up.heart;
 const dmgMult = (s: State) => 1 + 0.15 * s.prog.up.power;
-export const boardTop = (s: State, hero: number) => 560 * (1 + 0.05 * s.prog.up.board) * (HEROES[hero].special === 'boost' ? 1.04 : 1);
 
 const humans = (s: State) => s.players.filter((p) => !p.bot);
 
@@ -222,24 +198,22 @@ export function addPlayer(s: State, id: number, name: string, hero: number, bot 
     id, name, hero: h, bot, x: HUB_START.x, y: HUB_START.y, face: Math.PI / 2, rollT: 0, rollCd: 0, rvx: 0, rvy: 0, seenRoll: 0,
     dashT: 0, dvx: 0, dvy: 0, boostT: 0, hp: 0, maxHp: 0, down: 0, inv: 0, atkCd: 0, spcCd: 0, atkAnim: 0, input: noInput(),
     seenSpc: 0, seenUse: 0, dashHit: new Set(), bumpCd: 0, kills: 0,
-    rc: { x: 0, y: 0, ang: 0, spd: 0, ti: 0, spin: 0, rboost: 0 }, lap: 0, half: false, done: 0, place: 0, zapCd: 0, botSkill: 0.8, lapStart: 0,
   };
   p.maxHp = playerMaxHp(s, h);
   p.hp = p.maxHp;
   s.players.push(p);
   placePlayer(s, p, s.players.length - 1);
-  if (s.zone === 'rail' && !bot) {
-    // a friend joining mid race takes a computer racer's spot
-    const b = s.players.find((x) => x.bot);
-    if (b) { Object.assign(p.rc, b.rc); p.lap = b.lap; p.half = b.half; removePlayer(s, b.id); }
-    else gridRacer(s, p, s.players.length - 1);
-  }
+  // a friend joining in the middle of a cabinet gets a climber, a serpent or a paddle
+  if (s.tower) towerJoin(s, s.tower, p);
+  if (s.snake) snakeJoin(s.snake, p);
+  if (s.brk) breakerJoin(s, s.brk, p);
   return p;
 }
 
 export function removePlayer(s: State, id: number) {
   s.players = s.players.filter((p) => p.id !== id);
-  if (s.zone === 'rail' && s.race && s.race.phase !== 'done') fillBots(s);
+  s.tower?.bodies.delete(id);
+  s.snake?.snakes.delete(id);
 }
 
 export function setHero(s: State, id: number, hero: number) {
@@ -251,7 +225,7 @@ export function setHero(s: State, id: number, hero: number) {
 }
 
 function placePlayer(s: State, p: Player, i: number) {
-  const base = s.zone === 'hub' ? HUB_START : s.zone === 'blockdeep' && s.cave ? s.cave.start : s.zone === 'tide' ? { x: BEACON.x + 70, y: BEACON.y } : HUB_START;
+  const base = s.zone === 'hub' ? HUB_START : s.zone === 'blockdeep' && s.cave ? s.cave.start : HUB_START;
   const a = (i / 8) * Math.PI * 2;
   const rr = i === 0 ? 0 : 34;
   p.x = base.x + Math.cos(a) * rr;
@@ -300,53 +274,9 @@ export function stepMove(map: TileMap | null, zone: ZoneId, m: Mover, input: Inp
   }
 }
 
-/** Hoverboard driving. Shared by the host and a friend's own prediction. */
-export function stepRacer(r: RacerMover, input: Input, top: number, dt: number, canGo: boolean) {
-  if (r.spin > 0) {
-    r.spin -= dt;
-    r.ang += 11 * dt;
-    r.spd *= Math.exp(-2.5 * dt);
-  } else if (canGo) {
-    const l = Math.hypot(input.mx, input.my);
-    if (l > 0.2) {
-      const want = Math.atan2(input.my, input.mx);
-      let d = want - r.ang;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      const turn = 3.4 * dt;
-      r.ang += Math.max(-turn, Math.min(turn, d));
-      // sharp turns bleed speed a little
-      const lim = top * (r.rboost > 0 ? 1.45 : 1) * (1 - Math.min(0.35, Math.abs(d) / 6));
-      r.spd += (lim - r.spd) * Math.min(1, dt * 1.6);
-    } else {
-      r.spd *= Math.exp(-0.9 * dt);
-    }
-  } else {
-    r.spd = 0;
-  }
-  if (r.rboost > 0) r.rboost -= dt;
-  r.ti = nearestOnTrack(track, r.x, r.y, r.ti);
-  const cx = track.xs[r.ti], cy = track.ys[r.ti];
-  const off = Math.hypot(r.x - cx, r.y - cy);
-  if (off > track.half) r.spd *= Math.exp(-2.2 * dt);
-  for (const pi of track.pads) {
-    if ((track.xs[pi] - r.x) ** 2 + (track.ys[pi] - r.y) ** 2 < 75 * 75 && r.rboost < 0.9) { r.rboost = 1.3; r.spd = Math.max(r.spd, top * 1.35); }
-  }
-  r.x += Math.cos(r.ang) * r.spd * dt;
-  r.y += Math.sin(r.ang) * r.spd * dt;
-  // the rails: way off the track pushes you back on
-  const off2 = Math.hypot(r.x - cx, r.y - cy);
-  if (off2 > track.half + 55) {
-    const k = (off2 - track.half - 55) / off2;
-    r.x -= (r.x - cx) * k;
-    r.y -= (r.y - cy) * k;
-    r.spd *= 0.97;
-  }
-}
-
 // ---------- zones ----------
 
-const ZONE_NAMES: Record<ZoneId, string> = { hub: 'the Old Arcade', blockdeep: 'Blockdeep Caverns', rail: 'the Neon Rail Grand Prix', tide: 'the Glitch Tide' };
+const ZONE_NAMES: Record<ZoneId, string> = { hub: 'the Old Arcade', blockdeep: 'Blockdeep Caverns', tower: 'the Glitch Tower', snake: 'Pixel Serpents', breaker: 'Heart Breaker' };
 export const zoneName = (z: ZoneId) => ZONE_NAMES[z];
 
 function sceneOnce(s: State, id: SceneId) {
@@ -356,7 +286,6 @@ function sceneOnce(s: State, id: SceneId) {
 }
 
 export function enterZone(s: State, zone: ZoneId) {
-  if (s.zone === 'rail') s.players = s.players.filter((p) => !p.bot);
   s.zone = zone;
   s.zoneRev++;
   s.enemies = [];
@@ -367,8 +296,9 @@ export function enterZone(s: State, zone: ZoneId) {
   s.changes.clear();
   s.portal = null;
   s.warp = null;
-  s.race = null;
-  s.tide = null;
+  s.tower = null;
+  s.snake = null;
+  s.brk = null;
   s.cave = null;
   s.keys = 0;
   s.bossId = -1;
@@ -388,16 +318,12 @@ export function enterZone(s: State, zone: ZoneId) {
     const boss = spawnEnemy(s, 'warden', s.cave.boss.x, s.cave.boss.y, n);
     s.bossId = boss.id;
     sceneOnce(s, 'blockdeep_in');
-  } else if (zone === 'rail') {
+  } else {
     s.map = null;
-    s.race = { phase: 'count', t: 3.5, finished: 0 };
-    fillBots(s);
-    s.players.forEach((p, i) => gridRacer(s, p, i));
-    sceneOnce(s, 'rail_in');
-  } else if (zone === 'tide') {
-    s.map = meadowMap();
-    s.tide = { wave: 0, phase: 'build', t: 14, hp: 700, max: 700, queue: [], spawnT: 0 };
-    sceneOnce(s, 'tide_in');
+    s.players.forEach((p) => { p.inv = 0; p.atkCd = 0; p.atkAnim = 0; p.seenUse = p.input.use; p.seenSpc = p.input.spc; });
+    if (zone === 'tower') { s.tower = newTower(s); sceneOnce(s, 'tower_in'); }
+    else if (zone === 'snake') { s.snake = newSnake(s); sceneOnce(s, 'snake_in'); }
+    else if (zone === 'breaker') { s.brk = newBreaker(s); sceneOnce(s, 'breaker_in'); }
   }
   s.players.forEach((p, i) => {
     p.down = 0;
@@ -406,35 +332,8 @@ export function enterZone(s: State, zone: ZoneId) {
     p.inv = 1.5;
     p.rollT = 0; p.dashT = 0; p.boostT = 0;
     p.spcCd = 0;
-    if (zone !== 'rail') placePlayer(s, p, i);
+    if (zone === 'hub' || zone === 'blockdeep') placePlayer(s, p, i);
   });
-}
-
-function fillBots(s: State) {
-  const want = MAX_PLAYERS - s.players.length;
-  for (let i = 0; i < want; i++) {
-    const id = 100 + ((s.nid++) % 900);
-    const used = new Set(s.players.map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${i + 1}`;
-    const b = addPlayer(s, id, name, Math.floor(rnd() * HEROES.length), true)!;
-    b.botSkill = 0.82 + rnd() * 0.16;
-    gridRacer(s, b, s.players.length - 1);
-  }
-}
-
-function gridRacer(s: State, p: Player, i: number) {
-  // two by two behind the start line
-  const back = 10 + Math.floor(i / 2) * 3;
-  const ti = (track.n - back) % track.n;
-  const a = trackDir(track, ti);
-  const side = (i % 2 ? 1 : -1) * 48;
-  p.rc = { x: track.xs[ti] - Math.sin(a) * side, y: track.ys[ti] + Math.cos(a) * side, ang: a, spd: 0, ti, spin: 0, rboost: 0 };
-  p.lap = 0;
-  p.half = false;
-  p.done = 0;
-  p.place = 0;
-  p.zapCd = 0;
-  p.lapStart = s.t;
 }
 
 // ---------- spawning ----------
@@ -467,17 +366,14 @@ export function step(s: State, dt: number) {
     s.warp.t -= dt;
     if (s.warp.t <= 0) { enterZone(s, s.warp.to); return; }
   }
-  if (s.zone === 'rail') { stepRace(s, dt); return; }
+  if (s.tower) { stepTower(s, s.tower, dt); return; }
+  if (s.snake) { stepSnake(s, s.snake, dt); return; }
+  if (s.brk) { stepBreaker(s, s.brk, dt); return; }
   for (const p of s.players) stepPlayer(s, p, dt);
   stepEnemies(s, dt);
   stepShots(s, dt);
   stepAllies(s, dt);
   stepPickups(s, dt);
-  if (s.zone === 'tide') stepTide(s, dt);
-  if (s.zone === 'blockdeep' && s.portal) {
-    s.homeT += dt;
-    if (s.homeT > 40 && !s.warp) s.warp = { to: 'hub', t: 4, by: -1 };
-  }
 }
 
 function stepPlayer(s: State, p: Player, dt: number) {
@@ -616,46 +512,37 @@ function use(s: State, p: Player) {
     else if (best.kind === 'shop' || best.kind === 'bench') s.events.push({ k: 'open', p: p.id, what: best.kind });
     else if (best.kind === 'cab') {
       const w = best.world;
-      if (w === 'soon') { s.events.push({ k: 'say', who: 'Tokens', text: 'That cabinet is still asleep. It wakes up in Chapter 2!', p: p.id }); return; }
-      const need = w === 'rail' ? 1 : w === 'tide' ? 2 : 0;
+      const need = CAB_NEED[w];
       if (s.prog.shards < need) {
-        s.events.push({ k: 'say', who: 'Tokens', text: w === 'rail' ? 'The Grand Prix needs power from a Memory Shard. Try Blockdeep Caverns first!' : 'The Glitch Tide is too strong right now. We need two Memory Shards first.', p: p.id });
+        s.events.push({ k: 'say', who: 'Tokens', text: CAB_LOCKED[w], p: p.id });
         return;
       }
       if (s.warp && s.warp.to === w) { s.warp = null; s.events.push({ k: 'toast', text: `${p.name} stopped the jump.` }); return; }
-      s.warp = { to: w, t: 5, by: p.id };
+      s.warp = { to: w, t: 2.5, by: p.id };
       s.events.push({ k: 'toast', text: `${p.name} is jumping everyone into ${zoneName(w)}!` });
     }
-  } else if (s.zone === 'blockdeep' || s.zone === 'tide') {
+  } else if (s.zone === 'blockdeep') {
     if (s.portal && Math.hypot(s.portal.x - p.x, s.portal.y - p.y) < 70) {
-      if (!s.warp) { s.warp = { to: 'hub', t: 3, by: p.id }; s.events.push({ k: 'toast', text: 'Heading home to the arcade…' }); }
-      return;
+      if (!s.warp) { s.warp = { to: 'hub', t: 1.5, by: p.id }; s.events.push({ k: 'toast', text: 'Heading home to the arcade…' }); }
     }
-    if (s.zone === 'tide') build(s, p);
   }
 }
 
+/** Memory Shards each cabinet needs before it wakes up. */
+export const CAB_NEED: Record<'blockdeep' | 'tower' | 'snake' | 'breaker', number> = { blockdeep: 0, tower: 1, snake: 2, breaker: 3 };
+const CAB_LOCKED: Record<'blockdeep' | 'tower' | 'snake' | 'breaker', string> = {
+  blockdeep: '',
+  tower: 'The Glitch Tower needs power from a Memory Shard. Try Blockdeep Caverns first!',
+  snake: 'Pixel Serpents is still asleep. Climb the Glitch Tower to wake it up!',
+  breaker: 'That\'s Milo\'s own cabinet. It needs all three Memory Shards to turn on.',
+};
+
 let tokensCount = 0;
 function tokensSays(s: State) {
-  const lines = tokensLines(s.prog.shards);
+  const lines = tokensLines(s.prog.shards + (s.prog.finale ? 1 : 0));
   return lines[tokensCount++ % lines.length];
 }
 const tokensLines = (sh: number) => [0, 1, 2].map((n) => tokensLine(sh, n));
-
-function build(s: State, p: Player) {
-  if (!s.map || !s.tide || s.tide.phase === 'won' || s.tide.phase === 'lost') return;
-  if (s.prog.cubes < BARRICADE_COST) { s.events.push({ k: 'toast', text: `You need ${BARRICADE_COST} cubes for a barricade. Blockdeep Caverns has lots!`, p: p.id }); return; }
-  const tx = Math.floor((p.x + Math.cos(p.face) * 34) / TILE), ty = Math.floor((p.y + Math.sin(p.face) * 34) / TILE);
-  if (tileAt(s.map, tx, ty) !== T.floor) return;
-  const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
-  if (Math.hypot(cx - BEACON.x, cy - BEACON.y) < 70) return;
-  if (s.players.some((o) => Math.abs(o.x - cx) < TILE * 0.5 + PR && Math.abs(o.y - cy) < TILE * 0.5 + PR)) return;
-  if (s.enemies.some((e) => Math.hypot(e.x - cx, e.y - cy) < ENEMIES[e.kind].r + 20)) return;
-  s.prog.cubes -= BARRICADE_COST;
-  setTile(s, tx, ty, T.barricade);
-  s.tileHp.set(ty * s.map.w + tx, Math.round(90 * (1 + 0.5 * s.prog.up.walls)));
-  s.flowT = 0;
-}
 
 // ---------- tiles ----------
 
@@ -715,10 +602,6 @@ function killEnemy(s: State, e: Enemy) {
     else s.events.push({ k: 'toast', text: 'The Warden dropped a big pile of cubes and tickets!' });
     s.events.push({ k: 'win' });
   }
-  if (e.kind === 'heart' && s.tide) {
-    for (const o of [...s.enemies]) killEnemy(s, o);
-    tideWon(s);
-  }
 }
 
 /** Walking distances (in tiles) to the nearest player, or to the beacon in the Glitch Tide. */
@@ -732,9 +615,7 @@ function buildFlow(s: State) {
     flow[i] = 0;
     q.push(i);
   };
-  if (s.zone === 'tide') {
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) seed(BEACON.x + dx * TILE, BEACON.y + dy * TILE);
-  } else for (const p of s.players) if (p.down <= 0) seed(p.x, p.y);
+  for (const p of s.players) if (p.down <= 0) seed(p.x, p.y);
   for (let k = 0; k < q.length; k++) {
     const c = q[k], cx = c % m.w, cy = (c / m.w) | 0;
     if (flow[c] > 40) continue;
@@ -786,7 +667,7 @@ function stepEnemies(s: State, dt: number) {
   const m = s.map;
   if (!m) return;
   s.flowT -= dt;
-  if (s.flowT <= 0) { buildFlow(s); s.flowT = s.zone === 'tide' ? 1.5 : 0.4; }
+  if (s.flowT <= 0) { buildFlow(s); s.flowT = 0.4; }
   const alive = s.players.filter((p) => p.down <= 0);
   for (const e of [...s.enemies]) {
     const def = ENEMIES[e.kind];
@@ -804,7 +685,7 @@ function stepEnemies(s: State, dt: number) {
       const d = Math.hypot(p.x - e.x, p.y - e.y);
       if (d < td) { td = d; tgt = p; tp = p; }
     }
-    const aggro = def.boss ? 2000 : s.zone === 'tide' ? 170 : 360;
+    const aggro = def.boss ? 2000 : 360;
     let chase = tgt !== null && td < aggro;
     if (e.kind === 'warden') {
       if (!e.awake && s.cave && alive.some((p) => p.x > s.cave!.bossRoom.x0 && p.x < s.cave!.bossRoom.x1 && p.y > s.cave!.bossRoom.y0 && p.y < s.cave!.bossRoom.y1)) {
@@ -812,10 +693,6 @@ function stepEnemies(s: State, dt: number) {
         s.events.push({ k: 'say', who: 'Tokens', text: 'That\'s the Cube Warden! Watch for the glowing ring before it slams. Roll out of the way!' });
       }
       if (!e.awake) continue;
-    }
-    let toBeacon = false;
-    if (s.zone === 'tide' && (!chase || e.kind === 'heart')) {
-      tgt = BEACON; td = Math.hypot(BEACON.x - e.x, BEACON.y - e.y); chase = true; toBeacon = true; tp = null;
     }
     if (!tgt || !chase) {
       // wander a little
@@ -826,7 +703,7 @@ function stepEnemies(s: State, dt: number) {
     const dx = tgt.x - e.x, dy = tgt.y - e.y;
     e.face = Math.atan2(dy, dx);
     let mvx = 0, mvy = 0;
-    const reach = (toBeacon ? BEACON.r : PR) + def.r + 4;
+    const reach = PR + def.r + 4;
     const see = lineClear(m, e.x, e.y, tgt.x, tgt.y);
     if (def.ranged) {
       const want = 210;
@@ -850,8 +727,7 @@ function stepEnemies(s: State, dt: number) {
       if (e.kind === 'bat') { mvx += Math.cos(e.t * 6 + e.id) * 0.7; mvy += Math.sin(e.t * 5 + e.id) * 0.7; }
     } else if (e.cd <= 0 && e.kind !== 'warden') {
       e.cd = e.kind === 'golem' ? 1.4 : 0.9;
-      if (toBeacon && s.tide) { s.tide.hp -= def.dmg; s.events.push({ k: 'hit', x: BEACON.x, y: BEACON.y - 30, d: def.dmg, c: 99 }); }
-      else if (tp) hurtPlayer(s, tp, def.dmg);
+      if (tp) hurtPlayer(s, tp, def.dmg);
     }
     if (e.kind === 'warden') wardenBrain(s, e, tgt, td, dt);
     if (e.kind === 'heart') heartBrain(s, e, tp ?? alive[0] ?? null, dt);
@@ -862,7 +738,7 @@ function stepEnemies(s: State, dt: number) {
     if ((mvx || mvy) && Math.hypot(e.x - ox, e.y - oy) < sp * dt * 0.3 && e.cd <= 0) {
       const tx = Math.floor((e.x + mvx * (def.r + 10)) / TILE), ty = Math.floor((e.y + mvy * (def.r + 10)) / TILE);
       const v = tileAt(m, tx, ty);
-      if (v === T.barricade || (s.zone === 'tide' && breakable(v))) { e.cd = 0.8; hurtTile(s, tx, ty, def.dmg); }
+      if (v === T.barricade) { e.cd = 0.8; hurtTile(s, tx, ty, def.dmg); }
     }
   }
   // enemies push each other apart a little
@@ -975,7 +851,6 @@ function stepShots(s: State, dt: number) {
         if (p.down > 0) continue;
         if (Math.hypot(p.x - sh.x, p.y - sh.y) < PR + sh.r) { hurtPlayer(s, p, sh.dmg); dead = true; break; }
       }
-      if (!dead && s.zone === 'tide' && s.tide && Math.hypot(BEACON.x - sh.x, BEACON.y - sh.y) < BEACON.r) { s.tide.hp -= sh.dmg * 0.5; dead = true; }
     } else if (!dead) {
       for (const e of s.enemies) {
         if ((e.kind === 'warden' && !e.awake) || sh.hitIds?.includes(e.id)) continue;
@@ -1066,188 +941,6 @@ function take(s: State, p: Player, k: Pickup) {
   }
 }
 
-// ---------- the Glitch Tide ----------
-
-const WAVES: [EnemyKind, number][][] = [
-  [['glitchling', 8]],
-  [['glitchling', 8], ['crawler', 4], ['bat', 3]],
-  [['crawler', 7], ['wisp', 4], ['glitchling', 6], ['golem', 2]],
-  [['crawler', 10], ['golem', 4], ['bat', 6], ['wisp', 4]],
-  [['heart', 1], ['crawler', 8], ['glitchling', 6]],
-];
-
-function stepTide(s: State, dt: number) {
-  const td = s.tide!;
-  td.t -= dt;
-  const n = humans(s).length;
-  if (td.phase === 'build') {
-    if (td.t <= 0) {
-      td.wave++;
-      td.phase = 'fight';
-      const q: EnemyKind[] = [];
-      for (const [kind, count] of WAVES[td.wave - 1]) {
-        const c = kind === 'heart' ? 1 : Math.round(count * (0.6 + 0.25 * n));
-        for (let i = 0; i < c; i++) q.push(kind);
-      }
-      // the boss comes last
-      td.queue = q.sort((a, b) => (a === 'heart' ? 1 : 0) - (b === 'heart' ? 1 : 0));
-      s.events.push({ k: 'wave', n: td.wave });
-      s.prog.tideBest = Math.max(s.prog.tideBest, td.wave);
-      if (td.wave === 5) s.events.push({ k: 'say', who: 'Tokens', text: 'Something huge is coming out of the Tide… it\'s the Glitch Heart!' });
-    }
-  } else if (td.phase === 'fight') {
-    td.spawnT -= dt;
-    if (td.queue.length && td.spawnT <= 0) {
-      td.spawnT = Math.max(0.25, 1.1 - td.wave * 0.12);
-      const kind = td.queue.shift()!;
-      const y = (4 + Math.random() * (s.map!.h - 8)) * TILE;
-      spawnEnemy(s, kind, (s.map!.w - 2.5) * TILE, kind === 'heart' ? s.map!.h * TILE * 0.5 : y, n);
-    }
-    if (!td.queue.length && !s.enemies.length && td.wave < 5) {
-      td.phase = 'build';
-      td.t = 10;
-      s.prog.tickets += 5 * td.wave;
-      s.events.push({ k: 'toast', text: `Wave ${td.wave} cleared! +${5 * td.wave} tickets. Build barricades before the next one!` });
-    }
-  } else if (td.phase === 'lost' && td.t <= 0) {
-    enterZone(s, 'tide');
-    s.events.push({ k: 'toast', text: 'Try again! Barricades near the beacon really help.' });
-    return;
-  } else if (td.phase === 'won') {
-    s.homeT += dt;
-    if (s.homeT > 45 && !s.warp) s.warp = { to: 'hub', t: 4, by: -1 };
-  }
-  if (td.hp <= 0 && td.phase !== 'lost' && td.phase !== 'won') {
-    td.hp = 0;
-    td.phase = 'lost';
-    td.t = 6;
-    s.events.push({ k: 'say', who: 'Tokens', text: 'The Beacon broke! Hang on, I\'ll reboot it…' });
-  }
-}
-
-function tideWon(s: State) {
-  const td = s.tide!;
-  td.phase = 'won';
-  s.portal = { x: BEACON.x + 90, y: BEACON.y };
-  s.prog.tickets += 60;
-  s.prog.tideBest = 5;
-  s.events.push({ k: 'win' });
-  if (s.prog.shards < 3) { s.prog.shards = 3; s.events.push({ k: 'scene', id: 'tide_win' }); }
-  else s.events.push({ k: 'say', who: 'Tokens', text: 'You held back the Tide again! +60 tickets. The portal home is by the Beacon.' });
-}
-
-// ---------- the Neon Rail Grand Prix ----------
-
-function stepRace(s: State, dt: number) {
-  const r = s.race!;
-  r.t -= dt;
-  if (r.phase === 'count') {
-    const before = Math.ceil(r.t + dt);
-    if (Math.ceil(r.t) !== before && r.t > 0) s.events.push({ k: 'beep', n: Math.ceil(r.t) });
-    if (r.t <= 0) { r.phase = 'go'; r.t = 0; s.events.push({ k: 'beep', n: 0 }); s.players.forEach((p) => (p.lapStart = s.t)); }
-  }
-  const go = r.phase !== 'count';
-  for (const p of s.players) {
-    if (p.zapCd > 0) p.zapCd -= dt;
-    const inp = p.bot ? botDrive(s, p) : p.input;
-    if (p.done) { stepRacer(p.rc, { ...inp, mx: Math.cos(trackDir(track, p.rc.ti)), my: Math.sin(trackDir(track, p.rc.ti)) }, boardTop(s, p.hero) * 0.5, dt, true); continue; }
-    const before = p.rc.ti;
-    stepRacer(p.rc, inp, boardTop(s, p.hero) * (p.bot ? p.botSkill : 1), dt, go);
-    if (!go) continue;
-    const ti = p.rc.ti, n = track.n;
-    if (ti > n * 0.45 && ti < n * 0.6) p.half = true;
-    if (before > n * 0.8 && ti < n * 0.2) {
-      if (p.half) {
-        p.lap++;
-        p.half = false;
-        const lapTime = s.t - p.lapStart;
-        p.lapStart = s.t;
-        if (!p.bot && (s.prog.bestLap === 0 || lapTime < s.prog.bestLap)) s.prog.bestLap = Math.round(lapTime * 100) / 100;
-        if (p.lap >= LAPS) {
-          r.finished++;
-          p.done = s.t;
-          p.place = r.finished;
-          s.events.push({ k: 'finish', p: p.id, place: p.place });
-          if (!p.bot) {
-            s.prog.tickets += [30, 20, 15, 10, 8, 6, 5, 4][p.place - 1] ?? 3;
-            if (!s.prog.bestPlace || p.place < s.prog.bestPlace) s.prog.bestPlace = p.place;
-          }
-        } else s.events.push({ k: 'lap', p: p.id, lap: p.lap + 1 });
-      }
-    } else if (before < n * 0.2 && ti > n * 0.8) p.half = false;
-    if (inp.atk && p.zapCd <= 0) zap(s, p);
-  }
-  // racers bump each other
-  const ps = s.players;
-  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
-    const a = ps[i].rc, b = ps[j].rc;
-    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-    if (d < 30 && d > 0.01) {
-      const push = (30 - d) / 2;
-      a.x -= (dx / d) * push; a.y -= (dy / d) * push;
-      b.x += (dx / d) * push; b.y += (dy / d) * push;
-    }
-  }
-  if (r.phase === 'go') {
-    const hs = humans(s);
-    const allHumansDone = hs.length > 0 && hs.every((p) => p.done);
-    const firstDone = ps.filter((p) => p.done).reduce((m, p) => Math.min(m, p.done), Infinity);
-    if (allHumansDone || (isFinite(firstDone) && s.t - firstDone > 25)) {
-      r.phase = 'done';
-      r.t = 12;
-      // everyone still racing gets placed by how far they got
-      const rest = ps.filter((p) => !p.done).sort((a, b) => progress(b) - progress(a));
-      for (const p of rest) { r.finished++; p.place = r.finished; p.done = s.t; }
-      const podium = hs.some((p) => p.place <= 3);
-      if (podium && s.prog.shards === 1) { s.prog.shards = 2; s.events.push({ k: 'scene', id: 'rail_win' }); }
-      else if (!podium && s.prog.shards === 1) s.events.push({ k: 'say', who: 'Tokens', text: 'So close! Get on the podium (top 3) to win the Memory Shard. Try again from the cabinet!' });
-      s.events.push({ k: 'win' });
-    }
-  } else if (r.phase === 'done' && r.t <= 0 && !s.warp) {
-    s.warp = { to: 'hub', t: 0.01, by: -1 };
-  }
-}
-
-export const progress = (p: Player) => p.lap * track.len + track.ds[p.rc.ti] + (p.done ? 1e7 - p.place : 0);
-
-export function raceOrder(s: State) {
-  return [...s.players].sort((a, b) => (a.done && b.done ? a.place - b.place : progress(b) - progress(a)));
-}
-
-function zap(s: State, p: Player) {
-  p.zapCd = 2.4;
-  const a = p.rc.ang;
-  let best: Player | null = null, bd = 300;
-  for (const o of s.players) {
-    if (o === p || o.rc.spin > 0) continue;
-    const dx = o.rc.x - p.rc.x, dy = o.rc.y - p.rc.y, d = Math.hypot(dx, dy);
-    if (d > bd) continue;
-    let da = Math.atan2(dy, dx) - a;
-    while (da > Math.PI) da -= Math.PI * 2;
-    while (da < -Math.PI) da += Math.PI * 2;
-    if (Math.abs(da) < 0.6) { bd = d; best = o; }
-  }
-  const x2 = best ? best.rc.x : p.rc.x + Math.cos(a) * 260, y2 = best ? best.rc.y : p.rc.y + Math.sin(a) * 260;
-  s.events.push({ k: 'zap', x: p.rc.x, y: p.rc.y, x2, y2 });
-  if (best) best.rc.spin = 0.9;
-}
-
-function botDrive(s: State, p: Player): Input {
-  const look = 14 + Math.round(p.rc.spd / 60);
-  const ti = (p.rc.ti + look) % track.n;
-  // each bot keeps its own lane
-  const lane = (((p.id * 37) % 100) / 100 - 0.5) * track.half * 1.1;
-  const a = trackDir(track, ti);
-  const tx = track.xs[ti] - Math.sin(a) * lane, ty = track.ys[ti] + Math.cos(a) * lane;
-  const dx = tx - p.rc.x, dy = ty - p.rc.y, d = Math.hypot(dx, dy) || 1;
-  const inp = noInput();
-  inp.mx = dx / d;
-  inp.my = dy / d;
-  // zap someone just ahead now and then
-  if (p.zapCd <= 0 && s.players.some((o) => o !== p && Math.hypot(o.rc.x - p.rc.x, o.rc.y - p.rc.y) < 220 && progress(o) > progress(p)) && Math.random() < 0.02) inp.atk = 1;
-  return inp;
-}
-
 // ---------- shop and workbench ----------
 
 export function buy(s: State, pid: number, what: 'prize' | 'up', id: string): string {
@@ -1283,7 +976,6 @@ export function buy(s: State, pid: number, what: 'prize' | 'up', id: string): st
 export interface VP {
   id: number; name: string; hero: number; bot: boolean; x: number; y: number; face: number; hp: number; max: number;
   down: number; roll: boolean; inv: boolean; atk: number; boost: boolean; spc: number;
-  lap: number; place: number; done: boolean; spin: boolean; ti: number; spd: number; zap: number;
 }
 export interface VE { id: number; kind: EnemyKind; x: number; y: number; hp: number; max: number; face: number; hit: boolean; tele: number; awake: boolean }
 export interface VS { id: number; kind: Shot['kind']; x: number; y: number; a: number }
@@ -1303,20 +995,21 @@ export interface View {
   keys: number;
   portal: { x: number; y: number } | null;
   warp: { to: ZoneId; t: number } | null;
-  race: RaceState | null;
-  tide: { wave: number; phase: TideState['phase']; t: number; hp: number; max: number; left: number } | null;
+  /** The arcade-game cabinets' own things (the tower, the serpents, the bricks). */
+  tower: TowerView | null;
+  snake: SnakeView | null;
+  brk: BreakerView | null;
 }
 
 export function toView(s: State): View {
-  const rail = s.zone === 'rail';
   return {
     t: s.t,
     zone: s.zone,
     rev: s.zoneRev,
     players: s.players.map((p) => ({
-      id: p.id, name: p.name, hero: p.hero, bot: p.bot, x: rail ? p.rc.x : p.x, y: rail ? p.rc.y : p.y, face: rail ? p.rc.ang : p.face,
-      hp: p.hp, max: p.maxHp, down: p.down, roll: p.rollT > 0 || p.dashT > 0, inv: p.inv > 0, atk: Math.max(0, p.atkAnim), boost: p.boostT > 0 || p.rc.rboost > 0,
-      spc: Math.max(0, p.spcCd), lap: p.lap, place: p.place, done: !!p.done, spin: p.rc.spin > 0, ti: p.rc.ti, spd: p.rc.spd, zap: Math.max(0, p.zapCd),
+      id: p.id, name: p.name, hero: p.hero, bot: p.bot, x: p.x, y: p.y, face: p.face,
+      hp: p.hp, max: p.maxHp, down: p.down, roll: p.rollT > 0 || p.dashT > 0, inv: p.inv > 0, atk: Math.max(0, p.atkAnim), boost: p.boostT > 0,
+      spc: Math.max(0, p.spcCd),
     })),
     enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, max: e.maxHp, face: e.face, hit: e.hit > 0, tele: Math.max(0, e.tele), awake: !!e.awake })),
     shots: s.shots.map((h) => ({ id: h.id, kind: h.kind, x: h.x, y: h.y, a: Math.atan2(h.vy, h.vx) })),
@@ -1326,8 +1019,9 @@ export function toView(s: State): View {
     keys: s.keys,
     portal: s.portal,
     warp: s.warp ? { to: s.warp.to, t: s.warp.t } : null,
-    race: s.race ? { ...s.race } : null,
-    tide: s.tide ? { wave: s.tide.wave, phase: s.tide.phase, t: s.tide.t, hp: s.tide.hp, max: s.tide.max, left: s.tide.queue.length + s.enemies.length } : null,
+    tower: s.tower ? towerView(s.tower) : null,
+    snake: s.snake ? snakeView(s.snake) : null,
+    brk: s.brk ? breakerView(s.brk) : null,
   };
 }
 
@@ -1337,7 +1031,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const KINDS_S: Shot['kind'][] = ['bolt', 'orb', 'laser', 'ball', 'grav', 'arrow', 'bullet', 'ebolt', 'cube', 'spark'];
 const KINDS_E: EnemyKind[] = ['glitchling', 'golem', 'wisp', 'bat', 'warden', 'heart', 'crawler'];
 const KINDS_K: Pickup['kind'][] = ['ticket', 'cube', 'heart', 'key', 'chest'];
-const ZONES: ZoneId[] = ['hub', 'blockdeep', 'rail', 'tide'];
+const ZONES: ZoneId[] = ['hub', 'blockdeep', 'tower', 'snake', 'breaker'];
 
 export type Packed = ReturnType<typeof packView>;
 
@@ -1346,7 +1040,7 @@ export function packView(v: View) {
     t: r2(v.t),
     z: ZONES.indexOf(v.zone),
     rv: v.rev,
-    pl: v.players.map((p) => [p.id, p.name, p.hero, p.bot ? 1 : 0, r1(p.x), r1(p.y), r2(p.face), r1(p.hp), r1(p.max), r2(p.down), (p.roll ? 1 : 0) | (p.inv ? 2 : 0) | (p.boost ? 4 : 0) | (p.done ? 8 : 0) | (p.spin ? 16 : 0), r2(p.atk), r2(p.spc), p.lap, p.place, p.ti, r1(p.spd), r2(p.zap)] as const),
+    pl: v.players.map((p) => [p.id, p.name, p.hero, p.bot ? 1 : 0, r1(p.x), r1(p.y), r2(p.face), r1(p.hp), r1(p.max), r2(p.down), (p.roll ? 1 : 0) | (p.inv ? 2 : 0) | (p.boost ? 4 : 0), r2(p.atk), r2(p.spc)] as const),
     en: v.enemies.map((e) => [e.id, KINDS_E.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), r1(e.max), r2(e.face), (e.hit ? 1 : 0) | (e.awake ? 2 : 0), r2(e.tele)] as const),
     sh: v.shots.map((h) => [h.id, KINDS_S.indexOf(h.kind), r1(h.x), r1(h.y), r2(h.a)] as const),
     pk: v.pickups.map((k) => [k.id, KINDS_K.indexOf(k.kind), r1(k.x), r1(k.y)] as const),
@@ -1355,8 +1049,9 @@ export function packView(v: View) {
     k: v.keys,
     po: v.portal ? [r1(v.portal.x), r1(v.portal.y)] : null,
     w: v.warp ? [ZONES.indexOf(v.warp.to), r2(v.warp.t)] : null,
-    rc: v.race ? [v.race.phase, r2(v.race.t), v.race.finished] : null,
-    td: v.tide ? [v.tide.wave, v.tide.phase, r2(v.tide.t), r1(v.tide.hp), v.tide.max, v.tide.left] : null,
+    tw: v.tower,
+    sn: v.snake,
+    bk: v.brk,
   };
 }
 
@@ -1370,8 +1065,8 @@ export function unpackView(d: any): View | null {
     rev: n(d.rv),
     players: d.pl.map((p: any[]) => ({
       id: n(p[0]), name: String(p[1] ?? '').slice(0, 16), hero: Math.max(0, Math.min(HEROES.length - 1, n(p[2]))), bot: !!p[3], x: n(p[4]), y: n(p[5]), face: n(p[6]),
-      hp: n(p[7]), max: n(p[8]) || 1, down: n(p[9]), roll: !!(p[10] & 1), inv: !!(p[10] & 2), boost: !!(p[10] & 4), done: !!(p[10] & 8), spin: !!(p[10] & 16),
-      atk: n(p[11]), spc: n(p[12]), lap: n(p[13]), place: n(p[14]), ti: n(p[15]), spd: n(p[16]), zap: n(p[17]),
+      hp: n(p[7]), max: n(p[8]) || 1, down: n(p[9]), roll: !!(p[10] & 1), inv: !!(p[10] & 2), boost: !!(p[10] & 4),
+      atk: n(p[11]), spc: n(p[12]),
     })),
     enemies: (d.en ?? []).map((e: any[]) => ({ id: n(e[0]), kind: KINDS_E[n(e[1])] ?? 'glitchling', x: n(e[2]), y: n(e[3]), hp: n(e[4]), max: n(e[5]) || 1, face: n(e[6]), hit: !!(e[7] & 1), awake: !!(e[7] & 2), tele: n(e[8]) })),
     shots: (d.sh ?? []).map((h: any[]) => ({ id: n(h[0]), kind: KINDS_S[n(h[1])] ?? 'bolt', x: n(h[2]), y: n(h[3]), a: n(h[4]) })),
@@ -1381,15 +1076,17 @@ export function unpackView(d: any): View | null {
     keys: n(d.k),
     portal: Array.isArray(d.po) ? { x: n(d.po[0]), y: n(d.po[1]) } : null,
     warp: Array.isArray(d.w) ? { to: ZONES[n(d.w[0])] ?? 'hub', t: n(d.w[1]) } : null,
-    race: Array.isArray(d.rc) ? { phase: d.rc[0], t: n(d.rc[1]), finished: n(d.rc[2]) } : null,
-    tide: Array.isArray(d.td) ? { wave: n(d.td[0]), phase: d.td[1], t: n(d.td[2]), hp: n(d.td[3]), max: n(d.td[4]) || 1, left: n(d.td[5]) } : null,
+    // the cabinets' own parts are checked where they're drawn
+    tower: d.tw && typeof d.tw === 'object' ? d.tw : null,
+    snake: d.sn && typeof d.sn === 'object' ? d.sn : null,
+    brk: d.bk && typeof d.bk === 'object' ? d.bk : null,
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** Builds the zone's map on a friend's device: the same seed makes the same caverns, then the changes so far. */
 export function zoneMap(zone: ZoneId, seed: number, changes: [number, number][]): TileMap | null {
-  const m = zone === 'hub' ? hubMap() : zone === 'blockdeep' ? caveMap(seed).map : zone === 'tide' ? meadowMap() : null;
+  const m = zone === 'hub' ? hubMap() : zone === 'blockdeep' ? caveMap(seed).map : null;
   if (m) for (const [i, v] of changes) if (i >= 0 && i < m.t.length) m.t[i] = v;
   return m;
 }
