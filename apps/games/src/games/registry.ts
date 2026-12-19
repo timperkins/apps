@@ -6,7 +6,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tidebound',
     title: 'Tidebound',
-    tagline: 'The sea took the Great Lighthouse, and the girl who kept it burning. Crew the Second Chance with old Captain Bram and up to 8 friends: steer, fire the cannons, fix leaks, dive the Sunken Temple, race barrels at the Raft Market festival, fish, sink ghost ships and face the Drowned Lantern in the storm.',
+    tagline: 'A treasure-hunting pirate sandbox for up to 8. Crew the Second Chance, follow treasure maps to the X, dig up new sails, flags and keepsakes to paint your ship, fish, race barrels, sink ghost ships, and take on the Drowned Lantern whenever you dare.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="tb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a7a"/><stop offset=".55" stop-color="#e88a62"/><stop offset="1" stop-color="#ffc878"/></linearGradient>
       <linearGradient id="tb-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa8b8"/><stop offset="1" stop-color="#0b3a5a"/></linearGradient>
@@ -262,7 +262,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'emberwake',
     title: 'Emberwake',
-    tagline: 'The sun is a dragon, and she is dying. Up to 8 Lightbearers carry the Last Lantern across a huge open world: climb anything, glide off cliffs, farm glowpumpkins and cook, hold the Last Wall against the Umbral Legion at night, race the Lantern Relay, light three shrines and free the Umbral King.',
+    tagline: 'The sun is a dragon, and as she fades the color drains out of the world. Up to 8 Lightbearers paint it back: your lantern colors every step, Ember Lamps flood whole hills with color, smash Gloom Hearts, climb, glide, light three shrines and free the Umbral King. No timers.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ew-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a6a"/><stop offset=".55" stop-color="#c8604a"/><stop offset="1" stop-color="#ffb060"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ew-sky)"/>

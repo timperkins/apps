@@ -6,7 +6,7 @@ import { randomCharacter } from '../../hub/character';
 import { animate, cloneRig, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
   BRAM_LOOK, CORALIE_LOOK, PIP_LOOK, WREN_LOOK, barrelBoat, bubbleHelmet, buildBuoy, buildCrab, buildEel, buildLeviathan, buildLighthouse,
-  buildPearl, buildSailor, SAILOR_CHEST, SAILOR_TOP, buildShip, buildTentacle, buildWorld, fishingRod, glow, softDot, symbolTex, type ShipModel, type WorldModel,
+  buildPearl, buildSailor, SAILOR_CHEST, SAILOR_TOP, buildDigMark, flagTex, paintedSailTex, shovel, buildShip, buildTentacle, buildWorld, fishingRod, glow, softDot, symbolTex, type ShipModel, type WorldModel,
 } from './models';
 import { CHESTS, ES, EK, PR, lanternPos } from './sim';
 import { PEARLS, RING_ANSWER, RING_NAMES } from './data';
@@ -20,7 +20,7 @@ export interface ShownP {
 }
 export interface Env { tod: number; storm: number; fog: number; under: boolean; t: number }
 
-interface PersonV { rig: Rig & { cutlass?: THREE.Object3D }; key: string; tag: THREE.Sprite | null; helmet: THREE.Mesh; rod: THREE.Object3D; barrel: THREE.Group; lastSwing: number; swingT: number; px: number; py: number; pz: number; speed: number; mode: number; base: THREE.Vector3; swimT?: number; swimLast?: number }
+interface PersonV { rig: Rig & { cutlass?: THREE.Object3D }; key: string; tag: THREE.Sprite | null; helmet: THREE.Mesh; rod: THREE.Object3D; spade: THREE.Object3D; barrel: THREE.Group; lastSwing: number; swingT: number; px: number; py: number; pz: number; speed: number; mode: number; base: THREE.Vector3; swimT?: number; swimLast?: number }
 interface EnemyV { kind: number; o: THREE.Object3D; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; hp: number; st: number; bar?: THREE.Sprite; barV: number; seen: boolean; dying: number; t: number; parts?: ReturnType<typeof buildLeviathan> }
 interface Particle { s: THREE.Sprite; vx: number; vy: number; vz: number; g: number; life: number; max: number; grow: number; fade: boolean }
 
@@ -341,10 +341,13 @@ export class View {
         const rod = fishingRod();
         rod.visible = false;
         rig.hand[1].add(rod);
+        const spade = shovel();
+        spade.visible = false;
+        rig.hand[1].add(spade);
         const barrel = barrelBoat();
         barrel.visible = false;
         rig.root.add(barrel);
-        v = { rig, key, tag, helmet, rod, barrel, lastSwing: s.swing, swingT: 1, px: s.x, py: s.y, pz: s.z, speed: 0, mode: -1, base: new THREE.Vector3(s.x, s.y, s.z) };
+        v = { rig, key, tag, helmet, rod, spade, barrel, lastSwing: s.swing, swingT: 1, px: s.x, py: s.y, pz: s.z, speed: 0, mode: -1, base: new THREE.Vector3(s.x, s.y, s.z) };
         this.people.set(s.id, v);
       }
       const r = v.rig.root;
@@ -371,6 +374,7 @@ export class View {
       const racing = s.mode === 2;
       v.helmet.visible = s.anim === 2;
       v.rod.visible = s.anim === 3;
+      v.spade.visible = s.anim === 4;
       if (v.rig.cutlass) v.rig.cutlass.visible = s.anim === 0 && !racing && s.station < 0;
       v.barrel.visible = racing;
       animate(v.rig, this.time, s.dead || swim || racing ? 0 : v.speed, 0, s.anim === 3 || racing ? {} : { swing: v.swingT });
@@ -388,6 +392,12 @@ export class View {
         v.rig.hips.position.y = 0.85;
         v.rig.knee[0].rotation.x = v.rig.knee[1].rotation.x = 0.8; v.rig.leg[0].rotation.x = v.rig.leg[1].rotation.x = -0.6;
         v.rig.arm[0].rotation.set(-1.1, 0, 0.3); v.rig.arm[1].rotation.set(-1.1, 0, -0.3);
+      } else if (s.anim === 4) {
+        // digging: bend over and scoop
+        const k = Math.sin(this.time * 9 + s.id);
+        v.rig.torso.rotation.x = 0.45 + k * 0.15;
+        v.rig.arm[0].rotation.set(-0.9 - k * 0.4, 0, 0.35); v.rig.arm[1].rotation.set(-0.9 - k * 0.4, 0, -0.2);
+        v.rig.elbow[0].rotation.x = v.rig.elbow[1].rotation.x = -0.5;
       } else if (s.anim === 3) {
         v.rig.arm[1].rotation.set(-0.9, 0, -0.1); v.rig.elbow[1].rotation.x = -0.3;
       }
@@ -395,6 +405,38 @@ export class View {
       if (v.tag) v.tag.visible = !s.dead;
     }
     for (const [id, v] of this.people) if (!seen.has(id)) { v.rig.root.removeFromParent(); this.people.delete(id); }
+  }
+
+  private paintNow = '';
+  /** Hoist the crew's sail and flag. */
+  setPaint(sail: string, flag: string) {
+    if (this.paintNow === sail + flag) return;
+    this.paintNow = sail + flag;
+    const sm = this.ship.sails[0].material as THREE.MeshToonMaterial;
+    sm.map = paintedSailTex(sail); sm.needsUpdate = true;
+    const fm = this.ship.flag.material as THREE.MeshToonMaterial;
+    fm.map = flagTex(flag); fm.color.set('#ffffff'); fm.needsUpdate = true;
+  }
+
+  private marks: THREE.Group[] = [];
+  private markKey = '';
+  /** The ❌ for every treasure map the crew holds. */
+  setMaps(spots: { x: number; y: number; z: number }[]) {
+    const key = spots.map((d) => `${d.x},${d.z}`).join(';');
+    if (key === this.markKey) return;
+    this.markKey = key;
+    for (const m of this.marks) m.removeFromParent();
+    this.marks = spots.map((d) => { const g = buildDigMark(); g.position.set(d.x, d.y + 0.02, d.z); this.scene.add(g); return g; });
+  }
+  /** Dig progress makes a little dirt pile grow on the ❌. */
+  setDigs(spots: { x: number; z: number }[], prog: number[]) {
+    for (const m of this.marks) {
+      const i = spots.findIndex((d) => Math.abs(d.x - m.position.x) < 0.01 && Math.abs(d.z - m.position.z) < 0.01);
+      const mound = m.getObjectByName('mound')!;
+      mound.scale.setScalar(Math.max(0.01, i >= 0 ? prog[i] : 0));
+      const beam = m.getObjectByName('beam') as THREE.Mesh;
+      (beam.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.time * 2.5) * 0.06;
+    }
   }
 
   /**
@@ -646,6 +688,7 @@ export class View {
       case 'cannon': this.burst(x, y, z, '#e8e8e8', 14, 4, 1.6, 1.2, -1); this.burst(x, y, z, '#ffb040', 6, 8, 1, 0.25, 0, true); this.flash = Math.max(this.flash, 0.15); break;
       case 'gcannon': this.burst(x, y, z, '#5affb0', 12, 5, 1.6, 0.8, -1, true); break;
       case 'splash': this.burst(x, 0.2, z, '#ffffff', 16, 7, 0.8, 0.9, 12); break;
+      case 'dig': this.burst(x, y + 0.2, z, '#a87a4a', 7, 4, 0.35, 0.7, 12); break;
       case 'splashbig': this.burst(x, 0.2, z, '#ffffff', 40, 12, 1.4, 1.4, 12); break;
       case 'boom': case 'shiphit': this.burst(x, y, z, '#ff9a40', 14, 7, 1.4, 0.5, 0, true); this.burst(x, y, z, '#555555', 12, 3, 2, 1.6, -1); this.burst(x, y, z, '#a87a4a', 10, 9, 0.4, 1, 14); break;
       case 'rock': this.burst(x, y, z, '#a89a88', 12, 6, 0.6, 0.8, 12); break;

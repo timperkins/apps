@@ -1,5 +1,5 @@
 // Emberwake's 3D models, made from simple shapes with toon shading: the Umbral Legion, the Umbral King, the Lightbearers'
-// weapons and gliders, the Last Lantern, Emberhollow's houses, the Last Wall, shrines, ballistas, pumpkins and Solenne.
+// weapons, gliders and lanterns, Emberhollow's houses, the Last Wall, shrines, Gloom Hearts and Solenne.
 import * as THREE from 'three';
 import { mat, toon } from '../zombie-invasion/models';
 
@@ -329,33 +329,6 @@ export function buildHouse(w: number, d: number, h: number, seed: number): { g: 
   return { g, windows };
 }
 
-export function buildPumpkin(scale = 1, lit = true): THREE.Group {
-  const g = new THREE.Group();
-  const m = toon({ color: '#ff9a2a', emissive: lit ? '#ff6a00' : '#000000', emissiveIntensity: lit ? 0.45 : 0 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    g.add(mesh(new THREE.SphereGeometry(0.2, 10, 8).scale(0.7, 0.85, 1), m, Math.sin(a) * 0.12, 0.17, Math.cos(a) * 0.12));
-  }
-  g.add(mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.12, 5), toon({ color: '#4a7a2a' }), 0, 0.36, 0));
-  g.scale.setScalar(scale);
-  return g;
-}
-
-export function buildBallista(): { g: THREE.Group; arm: THREE.Group } {
-  const g = new THREE.Group();
-  const wood = toon({ color: '#7a5030' }), iron = toon({ color: '#5a5a66' });
-  g.add(mesh(new THREE.CylinderGeometry(0.5, 0.7, 0.6, 8), wood, 0, 0.3, 0));
-  const arm = new THREE.Group();
-  arm.position.y = 0.9;
-  arm.add(mesh(new THREE.BoxGeometry(0.25, 0.25, 2.2), wood, 0, 0, 0.2));
-  const bow = mesh(new THREE.TorusGeometry(0.9, 0.07, 6, 14, Math.PI), iron, 0, 0, 1.1);
-  bow.rotation.x = Math.PI / 2;
-  arm.add(bow);
-  arm.add(mesh(new THREE.ConeGeometry(0.08, 0.4, 6).rotateX(Math.PI / 2), iron, 0, 0.15, 1.4));
-  g.add(arm);
-  return { g, arm };
-}
-
 export function buildShrine(): { g: THREE.Group; fire: THREE.Group; beam: THREE.Mesh } {
   const g = new THREE.Group();
   const stone = toon({ color: '#b8ae98' }), dark = toon({ color: '#7a7262' });
@@ -439,7 +412,34 @@ export function buildNpc(kind: number): THREE.Group {
   return g;
 }
 
-export function buildRing(r: number): THREE.Mesh {
-  const m = mesh(new THREE.TorusGeometry(r, 0.18, 8, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.85 }), 0, 0, 0, false);
-  return m;
+/** A Gloom Heart: a big floating dark crystal on a nest of black thorns, inside a faint purple dome (where nothing
+ *  can be lit). */
+export function buildHeart(domeR: number): { g: THREE.Group; crystal: THREE.Group } {
+  const g = new THREE.Group();
+  const crystal = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.OctahedronGeometry(1.5, 0).scale(1, 1.6, 1), toon({ color: '#2a1840', emissive: '#6a2aa8', emissiveIntensity: 0.7 }));
+  crystal.add(outer);
+  const inner = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0).scale(1, 1.6, 1), new THREE.MeshBasicMaterial({ color: '#d08aff' }));
+  crystal.add(inner);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0).scale(1, 2, 1), toon({ color: '#3a2058', emissive: '#7a3ac8', emissiveIntensity: 0.6 }));
+    shard.position.set(Math.sin(a) * 2.1, Math.sin(i * 2) * 0.6, Math.cos(a) * 2.1);
+    shard.rotation.z = Math.sin(a) * 0.4;
+    crystal.add(shard);
+  }
+  crystal.position.y = 2.2;
+  g.add(crystal);
+  const thorn = toon({ color: '#1a1424' });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    const t = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.2, 5), thorn);
+    t.position.set(Math.sin(a) * 1.4, 0.7, Math.cos(a) * 1.4);
+    t.rotation.set(Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6);
+    g.add(t);
+  }
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(domeR, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5a2a8a', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+  dome.scale.y = 0.45;
+  g.add(dome);
+  return { g, crystal };
 }

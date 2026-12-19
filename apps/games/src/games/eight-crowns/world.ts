@@ -93,6 +93,8 @@ export const TOWN_R = 52; // the town wall
 export const ALTAR = { x: 0, z: 0 };
 /** Old Maren, the royal steward who raised the heirs, waits by the altar. */
 export const MAREN = { x: 4.5, z: 7.5 };
+/** The war bell: ring it (E) to start a war or the next wave. No clocks. */
+export const BELL = { x: -4.5, z: 7.5 };
 export const KEEP = { x: 0, z: -138 };
 export const KEEP_Y = 5;
 export const KEEP_WALL = 28;
