@@ -41,6 +41,13 @@ const GAMES: Game[] = [
     blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
     color: '#8a4fd8',
   },
+  {
+    id: 'lava-escape',
+    name: 'Lava Escape',
+    emoji: '🌋',
+    blurb: 'The floor is melting! Race up to 8 friends up the tower to the rescue balloon.',
+    color: '#e8461a',
+  },
 ];
 
 function gameUrl(id: string): string {
