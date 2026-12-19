@@ -36,5 +36,17 @@
         ]
       }
     ]
-  }
+  },
+  "firestore": [
+    {
+      "database": "your-doom",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    },
+    {
+      "database": "your-doom-preview",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ]
 }

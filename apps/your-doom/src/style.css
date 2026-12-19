@@ -659,3 +659,132 @@ body {
 .goldicon {
   filter: sepia(1) saturate(4) hue-rotate(5deg);
 }
+
+/* Playing together on several devices */
+#friendsBtn {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  background: #2f6db5;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  box-shadow: 0 3px 0 #1d4a80;
+  cursor: pointer;
+}
+
+#friendsBtn[hidden] {
+  display: none;
+}
+
+.invite,
+.notice {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(30, 38, 56, 0.5);
+  padding: 16px;
+}
+
+.invite .card,
+.notice .card {
+  position: relative;
+  max-width: 360px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+}
+
+.invite h2,
+.notice h2 {
+  margin: 0 0 6px;
+  font-family: 'Lilita One', system-ui, sans-serif;
+  font-weight: 400;
+}
+
+.invite p,
+.notice p {
+  margin: 8px 0;
+}
+
+.invite .qr {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  margin: 12px 0;
+}
+
+.invite .qr canvas {
+  border-radius: 12px;
+}
+
+.invite .big {
+  font-size: 1.6em;
+  letter-spacing: 0.15em;
+  color: #2f6db5;
+}
+
+.invite .status {
+  font-weight: 600;
+  min-height: 1.4em;
+}
+
+.invite .close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.notice button,
+.join button {
+  font: inherit;
+  font-family: 'Lilita One', system-ui, sans-serif;
+  font-size: 18px;
+  color: #fff;
+  background: #2f6db5;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 18px;
+  cursor: pointer;
+}
+
+.startTogether {
+  color: var(--ink);
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+
+.join {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.join input {
+  font: inherit;
+  font-size: 20px;
+  width: 5.5em;
+  text-align: center;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  border: 2px solid #c9d6e2;
+  border-radius: 999px;
+  padding: 6px 10px;
+}

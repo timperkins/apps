@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   setTwoPlayer,
+  addPlayer,
+  removePlayer,
+  findPlayer,
+  players,
+  LOCAL_P2,
+  MAX_PLAYERS,
   MACHINE_STOCK,
   SODA_PRICE,
   createHotel,
@@ -341,18 +347,20 @@ describe('soda machines', () => {
   });
 });
 
+const p2 = (h: Hotel) => findPlayer(h, LOCAL_P2)!;
+
 describe('2 players', () => {
   it('both players move on their own and share the coins', () => {
     const h = createHotel('seaside', 3);
     setTwoPlayer(h, true);
-    const start2 = { ...h.player2!.pos };
+    const start2 = { ...p2(h).pos };
     run(h, 0.5, { x: 0, z: 0 });
-    for (let t = 0; t < 0.5; t += DT) tick(h, DT, { x: 0, z: 0 }, { x: 1, z: 0 });
-    expect(h.player2!.pos.x).toBeGreaterThan(start2.x + 1);
+    for (let t = 0; t < 0.5; t += DT) tick(h, DT, { x: 0, z: 0 }, { [LOCAL_P2]: { x: 1, z: 0 } });
+    expect(p2(h).pos.x).toBeGreaterThan(start2.x + 1);
     expect(h.player.pos).toEqual({ x: 0.9, z: 9.5 });
     // player 2 picks up the coins, player 1 spends them on a pad
     h.pile = 300;
-    h.player2!.pos = { ...COIN_PILE };
+    p2(h).pos = { ...COIN_PILE };
     tick(h, DT);
     expect(h.coins).toBe(300);
     const pad = pads(h).find((p) => p.kind === 'room')!;
@@ -364,7 +372,7 @@ describe('2 players', () => {
   it('either player can check guests in and clean', () => {
     const h = createHotel('seaside', 3);
     setTwoPlayer(h, true);
-    h.player2!.pos = { x: 1, z: 6 };
+    p2(h).pos = { x: 1, z: 6 };
     let paid = false;
     for (let t = 0; t < 10 && !paid; t += DT) paid = tick(h, DT).some((e) => e.kind === 'paid');
     expect(paid).toBe(true);
@@ -374,7 +382,42 @@ describe('2 players', () => {
     const h = createHotel('seaside', 3);
     setTwoPlayer(h, true);
     setTwoPlayer(h, false);
-    expect(h.player2).toBeNull();
+    expect(players(h)).toHaveLength(1);
+  });
+});
+
+describe('up to 8 players', () => {
+  it('lets 7 friends join and turns the 9th away', () => {
+    const h = createHotel('seaside', 3);
+    for (let i = 0; i < 7; i++) expect(addPlayer(h, `friend-${i}`)).toBe(true);
+    expect(players(h)).toHaveLength(MAX_PLAYERS);
+    expect(addPlayer(h, 'one-too-many')).toBe(false);
+    expect(addPlayer(h, 'friend-3')).toBe(true); // rejoining keeps the same spot
+    expect(players(h)).toHaveLength(8);
+    removePlayer(h, 'friend-3');
+    expect(players(h)).toHaveLength(7);
+    expect(addPlayer(h, 'one-too-many')).toBe(true);
+  });
+
+  it('moves only the players it gets input for', () => {
+    const h = createHotel('seaside', 3);
+    addPlayer(h, 'a');
+    addPlayer(h, 'b');
+    const a0 = { ...findPlayer(h, 'a')!.pos };
+    const b0 = { ...findPlayer(h, 'b')!.pos };
+    for (let t = 0; t < 0.5; t += DT) tick(h, DT, { x: 0, z: 0 }, { a: { x: 1, z: 0 } });
+    expect(findPlayer(h, 'a')!.pos.x).toBeGreaterThan(a0.x + 1);
+    expect(findPlayer(h, 'b')!.pos).toEqual(b0);
+  });
+
+  it('a friend standing on the coin pile picks the coins up for everyone', () => {
+    const h = createHotel('seaside', 3);
+    for (let i = 0; i < 5; i++) addPlayer(h, `f${i}`);
+    h.pile = 120;
+    findPlayer(h, 'f4')!.pos = { ...COIN_PILE };
+    const ev = tick(h, DT);
+    expect(h.coins).toBe(120);
+    expect(ev.find((e) => e.kind === 'collect')).toMatchObject({ by: 5 });
   });
 });
 

@@ -32,8 +32,10 @@ Extra fun:
 - A **wolf** roams the woods. If it catches you, you drop half your logs; run back into camp to escape.
 - **Restart** (top right) starts a new game after a confirm.
 
+Play together: up to 8 players, each on their own phone or tablet. Tap **👥 Play with friends** in the game and let friends scan the QR code (or type the 4-letter code under "Joining a friend?" on their start screen). Everyone shares the camp, the upgrades and the eeeddd; each player has their own coloured coat, a "P2".."P8" tag and their own stack of logs. The wolf chases whoever is nearest. Playing alone works as before.
+
 Controls: drag anywhere on touch screens, WASD or arrow keys on desktop.
-Progress (eeeddd and upgrades) is saved in the browser's localStorage. No server or database.
+Progress (eeeddd and upgrades) is saved in the host's browser (localStorage).
 
 ```
 npm run dev        # local dev server
@@ -41,3 +43,5 @@ npm run build      # typecheck + production build
 ```
 
 All drawing is code in `src/game.ts` (canvas 2D, no image assets).
+
+Playing together (`src/net/`): the host's device runs the game and keeps a WebRTC data channel to each device that joined. A joining device walks its own player, sends where it is 20 times a second and sends upgrade purchases; the host sends back `Game.snapshot()` (a few KB) 10 times a second, which the joining device draws with `applySnapshot`. Firestore (`your-doom` / `your-doom-preview` databases) only carries the room code and the WebRTC handshake, and its documents expire after 6 hours. There's no TURN relay, so devices usually need to be on the same Wi-Fi.
