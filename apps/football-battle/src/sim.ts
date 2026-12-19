@@ -45,6 +45,12 @@ export interface Player {
   slot: number;
   /** Jersey number. */
   num: number;
+  /** Star player rating, 1 to 5 (3 is average), and name, for this play's role. */
+  stars: number;
+  name: string;
+  /** Who plays this spot on offense and on defense. */
+  off: Star;
+  def: Star;
   role: string;
   x: number;
   y: number;
@@ -108,6 +114,36 @@ export interface Input {
 }
 
 export const NO_INPUT: Input = { moveTo: null, dir: null, throwAt: null, dash: false, tackle: false, switchPlayer: false };
+
+/** A named player in one spot (star rating 1 to 5). */
+export interface Star {
+  name: string;
+  stars: number;
+  num: number;
+}
+
+/** A team's lineup: 6 offense spots (C, QB, RB, WR, WR, WR) and 6 defense spots (DL, DL, LB, CB, CB, S). */
+export interface Lineup {
+  off: Star[];
+  def: Star[];
+}
+
+/** Everyone average, with plain numbers (for teams without a roster). */
+export function plainLineup(side: Side): Lineup {
+  const nums: number[][] = [
+    [55, 12, 28, 81, 88, 17],
+    [92, 97, 54, 24, 21, 33],
+  ];
+  const otherNums: number[][] = [
+    [64, 7, 32, 11, 84, 19],
+    [90, 99, 52, 22, 26, 31],
+  ];
+  const n = side === 0 ? [nums[0], nums[1]] : [otherNums[0], otherNums[1]];
+  return {
+    off: n[0].map((num) => ({ name: '', stars: 3, num })),
+    def: n[1].map((num) => ({ name: '', stars: 3, num })),
+  };
+}
 
 /** A person playing. */
 export interface Human {
@@ -232,18 +268,21 @@ export function newMatch(
   target: number,
   humans: { id: string; name: string; side: Side }[],
   rand = Math.random,
+  lineups: [Lineup, Lineup] = [plainLineup(0), plainLineup(1)],
 ): Match {
   const players: Player[] = [];
-  const nums: number[][] = [
-    [55, 12, 28, 81, 88, 17],
-    [92, 97, 54, 24, 21, 33],
-  ];
   for (const side of [0, 1] as Side[]) {
     for (let slot = 0; slot < 6; slot++) {
+      const off = lineups[side].off[slot];
+      const def = lineups[side].def[slot];
       players.push({
         side,
         slot,
-        num: nums[side][slot],
+        num: off.num,
+        stars: off.stars,
+        name: off.name,
+        off,
+        def,
         role: '',
         x: CX,
         y: 50,
@@ -365,9 +404,11 @@ export function formation(m: Match): void {
     const o = m.players[offIdx(m, s)];
     place(o, CX + offSpots[s][0] * d, los + offSpots[s][1] * d);
     o.role = OFF_ROLE[s];
+    wear(o, o.off);
     const df = m.players[defIdx(m, s)];
     place(df, CX + defSpots[s][0] * d, los + defSpots[s][1] * d);
     df.role = DEF_ROLE[s];
+    wear(df, df.def);
   }
   for (const p of m.players) p.face = p.side === m.poss ? (d > 0 ? 0 : Math.PI) : d > 0 ? Math.PI : 0;
   m.ball = blankBall();
@@ -413,6 +454,17 @@ function giveControl(m: Match, to: number, from = -1): void {
     }
   }
   if (h && h.side === side) h.ctl = to;
+}
+
+function wear(p: Player, who: Star): void {
+  p.num = who.num;
+  p.stars = who.stars;
+  p.name = who.name;
+}
+
+/** How much better than average a player is: -2 to +2. */
+function plus(p: Player): number {
+  return p.stars - 3;
 }
 
 function place(p: Player, x: number, y: number): void {
@@ -534,6 +586,7 @@ function topSpeed(m: Match, p: Player): number {
   const roleBonus: Record<string, number> = { C: -1.4, QB: -0.4, RB: 0.5, WR: 0.7, DL: -1, LB: 0, CB: 0.7, S: 0.4 };
   let v = 5.6 + sp * 0.32 + (roleBonus[p.role] ?? 0);
   if (p.role === 'QB') v += m.stats[p.side].qbSpeed * 0.35;
+  v += plus(p) * 0.3;
   const carrying = m.ball.state === 'held' && m.players[m.ball.carrier] === p;
   if (carrying) v -= 0.3;
   const h = humanOf(m, m.players.indexOf(p));
@@ -839,6 +892,7 @@ export function step(m: Match, dt: number, inputs: Record<string, Input>, rand =
     }
     if (c.role === 'QB' && m.offPlay !== 'run') breakChance -= 0.05;
     if (c.role === 'RB') breakChance += 0.1;
+    breakChance += plus(c) * 0.05 - plus(t) * 0.05;
     if (rand() < Math.max(0.03, Math.min(0.85, breakChance))) {
       t.down = 1.1;
       m.events.push({ kind: 'broke', side: c.side });
@@ -1031,14 +1085,14 @@ function cpuQB(m: Match, rand: () => number): void {
 }
 
 function passSpeed(m: Match): number {
-  return 17 + m.stats[m.poss].passing * 1.3;
+  return 17 + m.stats[m.poss].passing * 1.3 + plus(m.players[offIdx(m, 1)]) * 0.8;
 }
 
 function throwBall(m: Match, spot: Vec, target: number, rand: () => number): void {
   const P = m.players;
   const qb = P[m.ball.carrier];
   const pass = m.stats[m.poss].passing;
-  const maxRange = 34 + pass * 3;
+  const maxRange = 34 + pass * 3 + plus(qb) * 3;
   let dx = spot.x - qb.x;
   let dy = spot.y - qb.y;
   let len = Math.hypot(dx, dy);
@@ -1052,7 +1106,7 @@ function throwBall(m: Match, spot: Vec, target: number, rand: () => number): voi
     len = maxRange;
   }
   // Wobble: worse with longer throws and weaker arms.
-  const wob = (0.25 + (7 - pass) * 0.12) * (0.4 + len / 25);
+  const wob = (0.25 + (7 - pass) * 0.12) * (0.4 + len / 25) * (1 - plus(qb) * 0.12);
   const toX = qb.x + dx + (rand() - 0.5) * 2 * wob;
   const toY = qb.y + dy + (rand() - 0.5) * 2 * wob;
   // Who is it for? The teammate nearest the landing spot.
@@ -1108,13 +1162,13 @@ function arrive(m: Match, rand: () => number): void {
   const outOfBounds = spot.x < 0 || spot.x > W || spot.y < -10 || spot.y > 110;
   const catchR = 1.9;
   if (!outOfBounds && bestD >= 0 && dD < 1.4 && dD < dO - 0.2) {
-    const pickChance = 0.28 + m.stats[1 - off].defense * 0.04;
+    const pickChance = 0.28 + m.stats[1 - off].defense * 0.04 + plus(P[bestD]) * 0.04;
     if (rand() < pickChance) {
       // Intercepted! The defense runs it back.
       b.state = 'held';
       b.carrier = bestD;
       m.next = null;
-      m.events.push({ kind: 'pick', side: P[bestD].side });
+      m.events.push({ kind: 'pick', side: P[bestD].side, text: P[bestD].name });
       turnoverLive(m);
       return;
     }
@@ -1122,14 +1176,14 @@ function arrive(m: Match, rand: () => number): void {
     return;
   }
   if (!outOfBounds && bestO >= 0 && dO < catchR) {
-    let chance = 0.82 + m.stats[off].passing * 0.025 - (dO / catchR) * 0.15;
+    let chance = 0.82 + m.stats[off].passing * 0.025 - (dO / catchR) * 0.15 + plus(P[bestO]) * 0.035;
     if (bestD >= 0 && dD < 1.8) chance -= (1.8 - dD) * 0.25;
     if (rand() < chance) {
       b.state = 'held';
       b.carrier = bestO;
       b.z = 1;
       giveControl(m, bestO, offIdx(m, 1));
-      m.events.push({ kind: 'catch', side: off });
+      m.events.push({ kind: 'catch', side: off, text: P[bestO].name });
       return;
     }
     endIncomplete(m, 'Dropped it!');
@@ -1212,8 +1266,9 @@ function touchdown(m: Match, side: Side): void {
   m.picked = false;
   m.score[side] += 7;
   m.tds[side]++;
-  m.result = 'TOUCHDOWN!';
-  m.events.push({ kind: 'td', side });
+  const scorer = m.players[m.ball.carrier];
+  m.result = scorer?.name ? `TOUCHDOWN ${scorer.name.toUpperCase()}!` : 'TOUCHDOWN!';
+  m.events.push({ kind: 'td', side, text: scorer?.name });
   m.next = { poss: (1 - side) as Side, los: -1, turnover: true, score: true };
 }
 

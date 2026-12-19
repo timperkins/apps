@@ -6,6 +6,11 @@ The teams are cartoon teams from the 32 NFL cities, in colors like each city's r
 
 ## How it plays
 
+- **Like Retro Bowl College** (Tim asked for that feel; the names, art and look are all our own): run a team through seasons with named star players.
+- **Seasons**: 8 games (you pick each opponent from 2). Win 5 to make the playoffs: a semifinal, then the championship against the strongest teams. Season bonus $100 for the playoffs, $300 for a title. Then seniors graduate (walk-on freshmen take their spots) and the others may gain a star.
+- **Star players** (`src/roster.ts`): QB, RB, 2 WRs, TE, OL, DL, LB, DB and K, each with a made-up name, 1-5 stars and a school year (FR/SO/JR/SR). Stars make a player faster and better at catching, breaking or making tackles; a QB's stars make throws longer and straighter; the kicker's stars widen the field goal window. Other teams get stars too (more for better teams and in the playoffs). Ball carriers' names show on the field.
+- **Recruiting**: after every game, new recruits want to join. Signing one costs money (more for more stars) and takes that position's spot. More fans bring better recruits.
+- **Quick games** (a checkbox on the home screen): the computer plays your defense in a blink and shows how their drive went, so you only play your own drives.
 - **Your team**: pick the team you own. Every game, your fans pay to watch (a dollar each); a win pays $50 more and brings more fans. After a win you choose between 2 teams to play next. Beat all 31 to be champions.
 - **Upgrade shop**: better quarterback (throws farther and straighter), faster quarterback, better tackling, slide farther (longer dashes and tackle dives), faster team. Each goes up 4 times.
 - **Each play**: the offense picks a play (Bombs Away, Quick Slants, Sneaky Screen, Power Run), the defense picks a plan (Blitz, Stick Like Glue, Zone Wall). Tap HIKE (or Space).
@@ -26,7 +31,7 @@ Solo progress (team, money, fans, upgrades, beaten teams) is saved in localStora
 
 - `src/sim.ts`: rules and player brains, no DOM.
 - `src/render.ts`: the field, stands and players on a canvas.
-- `src/main.ts`: screens, shop, lobby, play calling, the field goal arrow, controls and networking glue.
+- `src/main.ts`: screens, seasons, recruiting, shop, lobby, play calling, the field goal arrow, controls and networking glue.
 - `src/net.ts`: PeerJS rooms. `src/teams.ts`: the 32 teams. `src/audio.ts`: Web Audio sounds.
 
 ```

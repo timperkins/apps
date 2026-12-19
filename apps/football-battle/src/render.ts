@@ -227,6 +227,21 @@ export function draw(ctx: CanvasRenderingContext2D, w: number, h: number, m: Mat
     ctx.arc(lx, ly, sc * 1.1, 0, Math.PI * 2);
     ctx.stroke();
   }
+  // The ball carrier's name, if they're a star player.
+  if (b.state === 'held' && (m.phase === 'live' || m.phase === 'dead')) {
+    const c = m.players[b.carrier];
+    if (c?.name && !v.names.has(b.carrier)) {
+      const [sx, sy] = S(c.x, c.y);
+      ctx.font = `bold ${Math.max(10, Math.round(sc * 0.8))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.strokeText(c.name, sx, sy + sc * 1.1);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(c.name, sx, sy + sc * 1.1);
+    }
+  }
   // Names over people's players.
   ctx.font = `bold ${Math.max(11, Math.round(sc * 0.95))}px system-ui, sans-serif`;
   ctx.textAlign = 'center';

@@ -3,6 +3,7 @@
 // npm run check
 import { hike, callPlays, cpuCall, cpuDefense, fgOdds, kickDistance, kickFieldGoal, newMatch, punt, step, type Input, type Match, type Side } from '../src/sim';
 import { TEAMS } from '../src/teams';
+import { cpuRoster, lineupOf } from '../src/roster';
 
 let seed = 1;
 const rand = () => {
@@ -21,7 +22,7 @@ function call(m: Match) {
 function play(humans: { id: string; name: string; side: Side }[], g: number) {
   const a = TEAMS[g % TEAMS.length];
   const b = TEAMS[(g * 3 + 1) % TEAMS.length];
-  const m = newMatch(a.stats, b.stats, 21, humans, rand);
+  const m = newMatch(a.stats, b.stats, 21, humans, rand, [lineupOf(cpuRoster(a)), lineupOf(cpuRoster(b, 1))]);
   let ticks = 0;
   const counts: Record<string, number> = {};
   let longest = 0;

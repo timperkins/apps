@@ -17,6 +17,7 @@ import {
   downText,
   fgOdds,
   formation,
+  assignControl,
   hike,
   kickDistance,
   kickFieldGoal,
@@ -27,12 +28,26 @@ import {
   type DefPlay,
   type Event,
   type Input,
+  type Lineup,
   type Match,
   type OffPlay,
   type Side,
   type Vec,
 } from './sim';
 import { TEAMS, fullName, rating, teamById, type Stats, type Team } from './teams';
+import {
+  POS_NAMES,
+  YEARS,
+  cpuRoster,
+  graduate,
+  kickerStars,
+  lineupOf,
+  recruitCost,
+  rollRecruits,
+  starText,
+  starterRoster,
+  type Athlete,
+} from './roster';
 
 // Football Battle: own a team, pick which one you are, and beat the other
 // teams. Solo against the computer, or up to 8 people on their own devices.
@@ -63,6 +78,35 @@ interface Save {
   up: Record<UpKey, number>;
   name: string;
   target: number;
+  /** Your star players. */
+  roster: Athlete[];
+  /** Recruits who want to join (sign them in the Recruit screen). */
+  recruits: Athlete[];
+  season: Season;
+  /** Championships won. */
+  titles: number;
+  /** The computer plays your defense, so you only play your drives. */
+  quick: boolean;
+}
+
+interface Season {
+  num: number;
+  /** Regular season game number, 1..SEASON_GAMES. */
+  week: number;
+  wins: number;
+  losses: number;
+  stage: 'regular' | 'semi' | 'final' | 'over';
+  /** Who you meet in the playoffs. */
+  playoffOpp: string;
+  champion: boolean;
+  madePlayoffs: boolean;
+}
+
+const SEASON_GAMES = 8;
+const PLAYOFF_WINS = 5;
+
+function newSeason(num: number): Season {
+  return { num, week: 1, wins: 0, losses: 0, stage: 'regular', playoffOpp: '', champion: false, madePlayoffs: false };
 }
 
 const SAVE_KEY = 'football-battle-v1';
@@ -79,10 +123,19 @@ function loadSave(): Save {
     up: { arm: 0, qbSpeed: 0, tackle: 0, slide: 0, speed: 0 },
     name: '',
     target: 21,
+    roster: [],
+    recruits: [],
+    season: newSeason(1),
+    titles: 0,
+    quick: false,
   };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Partial<Save> | null;
-    if (s) return { ...base, ...s, up: { ...base.up, ...(s.up ?? {}) } };
+    if (s) {
+      const out = { ...base, ...s, up: { ...base.up, ...(s.up ?? {}) }, season: { ...base.season, ...(s.season ?? {}) } };
+      if (!out.roster.length) out.roster = starterRoster();
+      return out;
+    }
   } catch {
     /* start fresh */
   }
@@ -90,6 +143,8 @@ function loadSave(): Save {
 }
 
 const save = loadSave();
+if (!save.roster.length) save.roster = starterRoster();
+if (!save.recruits.length) save.recruits = rollRecruits(save.fans);
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 
 function myTeam(): Team {
@@ -197,12 +252,21 @@ function pickTeamScreen(): void {
   );
 }
 
+function seasonLine(): string {
+  const se = save.season;
+  if (se.stage === 'semi') return `Season ${se.num} · PLAYOFFS: semifinal · ${se.wins}-${se.losses}`;
+  if (se.stage === 'final') return `Season ${se.num} · CHAMPIONSHIP GAME · ${se.wins}-${se.losses}`;
+  if (se.stage === 'over') return `Season ${se.num} is over · ${se.wins}-${se.losses}`;
+  return `Season ${se.num} · Game ${se.week} of ${SEASON_GAMES} · ${se.wins}-${se.losses}`;
+}
+
 function homeScreen(): void {
   stopMatch();
   if (!save.teamId) return pickTeamScreen();
   if (save.choices.length < 2) rollChoices();
+  if (save.season.stage === 'over') return seasonEndScreen();
   const t = myTeam();
-  const champ = save.beaten.length >= TEAMS.length - 1;
+  const best = [...save.roster].sort((x, y) => y.stars - x.stars).slice(0, 3);
   show(`
     <h1 class="logo">FOOTBALL<span>BATTLE</span></h1>
     <div class="card mine" style="--main:${t.main};--trim:${t.trim}">
@@ -210,55 +274,129 @@ function homeScreen(): void {
       <div>
         <div class="owner">Owner: ${esc(playerName())}</div>
         <h2>${esc(fullName(t))}</h2>
-        <div class="money">💵 $${save.money} · 🙋 ${save.fans} fans · ${save.wins}-${save.losses}</div>
-        <div class="trophies">🏆 Beaten ${save.beaten.length} of ${TEAMS.length - 1} teams${champ ? ' · <b>CHAMPIONS!</b>' : ''}</div>
+        <div class="money">💵 $${save.money} · 🙋 ${save.fans} fans</div>
+        <div class="trophies">${esc(seasonLine())}${save.titles ? ` · 🏆×${save.titles}` : ''}</div>
       </div>
     </div>
-    ${statBars(myStats())}
+    <div class="stars-mini">${best.map((a) => `<span><b>${esc(a.name)}</b> ${a.pos.replace(/\d/, '')} <i>${starText(a.stars)}</i></span>`).join('')}</div>
     <div class="buttons">
-      <button class="big go" id="solo">▶ Play a game</button>
-      <button class="big" id="friends">👥 Play with friends (up to 8)</button>
-      <button id="shop">🛒 Upgrade shop</button>
-      <button id="change">🔁 Change team</button>
+      <button class="big go" id="solo">▶ ${save.season.stage === 'regular' ? 'Play the next game' : save.season.stage === 'semi' ? 'Play the semifinal!' : 'Play the CHAMPIONSHIP!'}</button>
+      <div class="two">
+        <button id="team">⭐ My players</button>
+        <button id="recruit">📝 Recruit${save.recruits.length ? ` (${save.recruits.length})` : ''}</button>
+      </div>
+      <div class="two">
+        <button id="shop">🛒 Upgrade shop</button>
+        <button id="friends">👥 Friends (up to 8)</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="quick" ${save.quick ? 'checked' : ''}> Quick games: the computer plays my defense</label>
+      <button id="change" class="small">🔁 Change team</button>
     </div>
     ${nameBox()}
-    <p class="tip">Drag your finger or mouse to throw. Hold to run. 💨 Dash and 💥 Tackle buttons. Get close and kick a field goal!</p>`);
+    <p class="tip">Drag your finger or mouse to throw. Hold to run. 💨 Dash and 💥 Tackle buttons. Get close and kick a field goal! Win ${PLAYOFF_WINS} of ${SEASON_GAMES} games to make the playoffs.</p>`);
   hookName();
-  document.querySelector('#solo')!.addEventListener('click', () => {
-    unlockAudio();
-    sfx.tap();
-    nextScreen();
-  });
-  document.querySelector('#friends')!.addEventListener('click', () => {
-    unlockAudio();
-    sfx.tap();
-    friendsScreen();
-  });
-  document.querySelector('#shop')!.addEventListener('click', () => {
-    sfx.tap();
-    shopScreen();
-  });
-  document.querySelector('#change')!.addEventListener('click', () => {
-    sfx.tap();
-    pickTeamScreen();
+  const on = (sel: string, fn: () => void) =>
+    document.querySelector(sel)!.addEventListener('click', () => {
+      unlockAudio();
+      sfx.tap();
+      fn();
+    });
+  on('#solo', nextScreen);
+  on('#friends', friendsScreen);
+  on('#shop', shopScreen);
+  on('#team', rosterScreen);
+  on('#recruit', recruitScreen);
+  on('#change', pickTeamScreen);
+  document.querySelector<HTMLInputElement>('#quick')!.addEventListener('change', (e) => {
+    save.quick = (e.target as HTMLInputElement).checked;
+    persist();
   });
 }
 
-function nextScreen(): void {
-  if (save.choices.length < 2) rollChoices();
-  const opts = save.choices.map(teamById);
+function athleteRow(a: Athlete, right = ''): string {
+  return `<div class="item player">
+    <span class="num">${a.num}</span>
+    <span class="what"><b>${esc(a.name)}</b><small>${POS_NAMES[a.pos]} · ${YEARS[a.year - 1]}</small></span>
+    <span class="stars">${starText(a.stars)}</span>${right}
+  </div>`;
+}
+
+function rosterScreen(): void {
   show(`
-    <h2 class="title">Who do you want to play?</h2>
-    <div class="vs-list">${opts
-      .map(
-        (t) => `<button class="team wide" data-opp="${t.id}" style="--main:${t.main};--trim:${t.trim}">
-        ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(t.stats)}</span></button>`,
-      )
-      .join('')}</div>
-    <div class="row">Points to win:
-      ${[14, 21, 28].map((n) => `<button class="pill${save.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}
-    </div>
+    <h2 class="title">⭐ My players</h2>
+    <p class="sub">More stars = faster, stronger, better hands (and a steadier kick). FR, SO, JR, SR is their school year. Seniors (SR) graduate when the season ends; everyone else can get better.</p>
+    <div class="shop">${save.roster.map((a) => athleteRow(a)).join('')}</div>
     <button id="back">◀ Back</button>`);
+  document.querySelector('#back')!.addEventListener('click', homeScreen);
+}
+
+function recruitScreen(): void {
+  show(`
+    <h2 class="title">📝 Recruiting</h2>
+    <div class="money center">💵 $${save.money} · 🙋 ${save.fans} fans</div>
+    <p class="sub">These players want to join. Signing one takes the spot of your player at that position. More fans bring better recruits, and new ones come after every game.</p>
+    <div class="shop">${
+      save.recruits
+        .map((r, i) => {
+          const now = save.roster.find((a) => a.pos === r.pos);
+          const cost = recruitCost(r.stars);
+          return `<div class="recruit">${athleteRow(r, `<button data-sign="${i}" ${save.money < cost ? 'disabled' : ''}>$${cost}</button>`)}
+            ${now ? `<small class="replaces">Replaces ${esc(now.name)} ${starText(now.stars)}</small>` : ''}</div>`;
+        })
+        .join('') || '<p class="sub">No recruits right now. Play a game and more will come.</p>'
+    }</div>
+    <button id="back">◀ Back</button>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-sign]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.sign);
+      const r = save.recruits[i];
+      if (!r || save.money < recruitCost(r.stars)) return;
+      save.money -= recruitCost(r.stars);
+      save.roster = save.roster.map((a) => (a.pos === r.pos ? r : a));
+      save.recruits.splice(i, 1);
+      persist();
+      sfx.coin();
+      recruitScreen();
+    }),
+  );
+  document.querySelector('#back')!.addEventListener('click', homeScreen);
+}
+
+/** The strongest teams you haven't met in these playoffs. */
+function pickPlayoffOpp(): string {
+  const pool = TEAMS.filter((t) => t.id !== save.teamId && t.id !== save.season.playoffOpp).sort((a, b) => rating(b) - rating(a));
+  return pool[Math.floor(Math.random() * Math.min(8, pool.length))].id;
+}
+
+function nextScreen(): void {
+  const se = save.season;
+  if (se.stage === 'semi' || se.stage === 'final') {
+    if (!se.playoffOpp) {
+      se.playoffOpp = pickPlayoffOpp();
+      persist();
+    }
+    const t = teamById(se.playoffOpp);
+    show(`
+      <h2 class="title big">${se.stage === 'semi' ? '🔥 PLAYOFFS: Semifinal' : '🏆 CHAMPIONSHIP GAME'}</h2>
+      <p class="sub">${se.stage === 'semi' ? 'Win and you play for the championship!' : 'Win this one and you are the champions!'}</p>
+      <div class="vs-list"><button class="team wide" data-opp="${t.id}" style="--main:${t.main};--trim:${t.trim}">
+        ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(t.stats)}</span></button></div>
+      ${targetRow()}
+      <button id="back">◀ Back</button>`);
+  } else {
+    if (save.choices.length < 2) rollChoices();
+    const opts = save.choices.map(teamById);
+    show(`
+      <h2 class="title">Game ${se.week} of ${SEASON_GAMES}: who do you want to play?</h2>
+      <div class="vs-list">${opts
+        .map(
+          (t) => `<button class="team wide" data-opp="${t.id}" style="--main:${t.main};--trim:${t.trim}">
+          ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(t.stats)}</span></button>`,
+        )
+        .join('')}</div>
+      ${targetRow()}
+      <button id="back">◀ Back</button>`);
+  }
   ui.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((b) =>
     b.addEventListener('click', () => {
       save.target = Number(b.dataset.target);
@@ -273,6 +411,78 @@ function nextScreen(): void {
     }),
   );
   document.querySelector('#back')!.addEventListener('click', homeScreen);
+}
+
+function targetRow(): string {
+  return `<div class="row">Points to win:
+    ${[14, 21, 28].map((n) => `<button class="pill${save.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}
+  </div>`;
+}
+
+/** Count a finished solo game toward the season. */
+function countGame(won: boolean): void {
+  const se = save.season;
+  if (se.stage === 'regular') {
+    if (won) se.wins++;
+    else se.losses++;
+    se.week++;
+    if (se.week > SEASON_GAMES) {
+      se.madePlayoffs = se.wins >= PLAYOFF_WINS;
+      se.stage = se.madePlayoffs ? 'semi' : 'over';
+      se.playoffOpp = '';
+    }
+  } else if (se.stage === 'semi') {
+    if (won) {
+      se.wins++;
+      se.stage = 'final';
+      se.playoffOpp = pickPlayoffOpp();
+    } else {
+      se.losses++;
+      se.stage = 'over';
+    }
+  } else if (se.stage === 'final') {
+    if (won) {
+      se.wins++;
+      se.champion = true;
+      save.titles++;
+    } else se.losses++;
+    se.stage = 'over';
+  }
+}
+
+function seasonEndScreen(): void {
+  const se = save.season;
+  const why = se.champion
+    ? '🏆 CHAMPIONS! You won it all!'
+    : se.madePlayoffs
+      ? 'Knocked out in the playoffs. So close!'
+      : `You needed ${PLAYOFF_WINS} wins to make the playoffs.`;
+  const bonus = se.champion ? 300 : se.madePlayoffs ? 100 : 0;
+  show(`
+    <h2 class="title big">Season ${se.num} is over</h2>
+    <div class="reward">
+      <div><b>${esc(why)}</b></div>
+      <div>Record: <b>${se.wins}-${se.losses}</b></div>
+      ${bonus ? `<div>💵 Season bonus: <b>$${bonus}</b></div>` : ''}
+    </div>
+    <button class="big go" id="nextSeason">▶ Start season ${se.num + 1}</button>`);
+  document.querySelector('#nextSeason')!.addEventListener('click', () => {
+    sfx.tap();
+    save.money += bonus;
+    const g = graduate(save.roster);
+    save.roster = g.roster;
+    save.season = newSeason(se.num + 1);
+    save.recruits = rollRecruits(save.fans, 4);
+    rollChoices();
+    persist();
+    show(`
+      <h2 class="title">🎓 New season!</h2>
+      ${g.left.length ? `<p class="sub">Graduated: ${g.left.map((a) => `${esc(a.name)} (${a.pos.replace(/\d/, '')})`).join(', ')}. Walk-on freshmen took their spots.</p>` : '<p class="sub">Nobody graduated this year.</p>'}
+      ${g.improved.length ? `<p class="sub">Got better: ${g.improved.map((a) => `${esc(a.name)} ${starText(a.stars)}`).join(', ')}</p>` : ''}
+      <p class="sub">New recruits are waiting!</p>
+      <button class="big go" id="ok">OK</button>`);
+    document.querySelector('#ok')!.addEventListener('click', homeScreen);
+  });
 }
 
 function shopScreen(): void {
@@ -671,9 +881,25 @@ function uniforms(home: Team, away: Team): [Team, Team] {
 }
 
 /** The host (or solo) side of a match: runs the rules. */
-function hostedGame(teams: [Team, Team], stats: [Stats, Stats], target: number, people: LobbyPlayer[], solo: boolean): Game {
+interface Extras {
+  lineups?: [Lineup, Lineup];
+  /** Kicker stars for each side. */
+  kickers?: [number, number];
+  /** The computer plays side 0's defense (quick games). */
+  quick?: boolean;
+}
+
+function hostedGame(
+  teams: [Team, Team],
+  stats: [Stats, Stats],
+  target: number,
+  people: LobbyPlayer[],
+  solo: boolean,
+  extras: Extras = {},
+): Game {
   teams = uniforms(teams[0], teams[1]);
-  const m = newMatch(stats[0], stats[1], target, people);
+  const m = newMatch(stats[0], stats[1], target, people, Math.random, extras.lineups);
+  const kickers = extras.kickers ?? [3, 3];
   const inputs: Record<string, Input> = {};
   const pending: Record<string, Partial<Input> & { hike?: boolean }> = {};
   const calls = { off: null as string | null, def: null as DefPlay | null, kicker: '' };
@@ -697,7 +923,7 @@ function hostedGame(teams: [Team, Team], stats: [Stats, Stats], target: number, 
     if (calls.off === 'kick') {
       if (offCap) calls.kicker = offCap;
       else {
-        kickFieldGoal(m, Math.random() < fgOdds(kickDistance(m)));
+        kickFieldGoal(m, Math.random() < fgOdds(kickDistance(m)) + (kickers[m.poss] - 3) * 0.06);
         resetCalls();
       }
       return;
@@ -713,6 +939,43 @@ function hostedGame(teams: [Team, Team], stats: [Stats, Stats], target: number, 
     calls.def = null;
     calls.kicker = '';
     callWait = 0;
+  }
+
+  /** Quick games: play the other team's whole drive in a blink, with bots on both sides. */
+  function simDrive(): void {
+    const people = m.humans;
+    m.humans = [];
+    const before = [...m.score];
+    let plays = 0;
+    let guard = 0;
+    while (m.poss === 1 && m.phase !== 'over' && guard++ < 30 * 60 * 20) {
+      if (m.phase === 'call') {
+        const o = cpuCall(m);
+        if (o === 'kick') kickFieldGoal(m, Math.random() < fgOdds(kickDistance(m)) + (kickers[1] - 3) * 0.06);
+        else if (o === 'punt') punt(m);
+        else {
+          callPlays(m, o, cpuDefense(m));
+          plays++;
+        }
+      }
+      step(m, 1 / 30, {});
+      // Skip the pause after each play.
+      if (m.phase === 'dead') m.timer = 99;
+    }
+    m.events.length = 0;
+    m.humans = people;
+    assignControl(m);
+    const pts = m.score[1] - before[1];
+    const ours = m.score[0] - before[0];
+    let text: string;
+    if (pts >= 7) text = `Their drive: TOUCHDOWN (${plays} plays)`;
+    else if (pts === 3) text = 'Their drive: field goal, +3';
+    else if (ours > 0) text = 'Your defense scored!';
+    else text = `Your defense stopped them! (${plays} plays)`;
+    if (pts) sfx.boo();
+    else sfx.cheer();
+    flash(text);
+    if (m.phase === 'over') onEvent({ kind: 'over', side: m.winner ?? 0 });
   }
 
   const g: Game = {
@@ -755,6 +1018,7 @@ function hostedGame(teams: [Team, Team], stats: [Stats, Stats], target: number, 
       /* the host makes snapshots, it doesn't get them */
     },
     tick(dt) {
+      if (extras.quick && m.phase === 'call' && m.poss === 1) simDrive();
       if (m.phase === 'call') decide();
       // Your own input.
       const mine = pending[myId] ?? {};
@@ -967,7 +1231,14 @@ function startSolo(opp: Team): void {
   const me: LobbyPlayer = { id: 'me', name: playerName(), side: 0 };
   myId = 'me';
   isHost = true;
-  game = hostedGame([myTeam(), opp], [myStats(), opp.stats], save.target, [me], true);
+  const se = save.season;
+  const bump = se.stage === 'final' ? 1 : se.stage === 'semi' ? 0.6 : 0;
+  const them = cpuRoster(opp, bump);
+  game = hostedGame([myTeam(), opp], [myStats(), opp.stats], save.target, [me], true, {
+    lineups: [lineupOf(save.roster), lineupOf(them)],
+    kickers: [kickerStars(save.roster), kickerStars(them)],
+    quick: save.quick,
+  });
   beginMatch();
 }
 
@@ -1213,7 +1484,8 @@ function kickWindow(dist: number): number {
 function doKick(): void {
   if (!kick || kick.done !== 0) return;
   sfx.kick();
-  kick.good = Math.abs(kick.angle) <= kickWindow(kick.dist);
+  const kStars = game?.solo ? kickerStars(save.roster) : 3;
+  kick.good = Math.abs(kick.angle) <= kickWindow(kick.dist) * (1 + (kStars - 3) * 0.18);
   kick.done = 1.4;
   const ball = kickBox.querySelector<HTMLDivElement>('.kball')!;
   const drift = Math.tan((kick.angle * Math.PI) / 180) * 120;
@@ -1251,6 +1523,8 @@ function endMatch(): void {
         if (!save.beaten.includes(b.id)) save.beaten.push(b.id);
       } else save.losses++;
       if (won) rollChoices();
+      countGame(won);
+      save.recruits = rollRecruits(save.fans);
       persist();
       reward = `
         <div class="reward">
@@ -1258,6 +1532,8 @@ function endMatch(): void {
           ${won ? `<div>🏆 Win money: <b>$${prize}</b></div>` : ''}
           <div>🙋 New fans: <b>+${newFans}</b></div>
           <div class="money">💵 You have $${save.money}</div>
+          <div>📝 New recruits want to join!</div>
+          <div>${esc(seasonLine())}</div>
         </div>`;
       sfx.coin();
     }
@@ -1271,16 +1547,15 @@ function endMatch(): void {
       <div class="buttons">
         ${
           g.solo
-            ? `<button class="big go" id="again">${won ? '▶ Pick the next team' : '▶ Try again'}</button>
-               <button id="shop">🛒 Upgrade shop</button>
-               <button id="home">🏠 Home</button>`
+            ? `<button class="big go" id="home">▶ Continue</button>
+               <div class="two"><button id="recruit">📝 Recruit</button><button id="shop">🛒 Upgrade shop</button></div>`
             : isHost
               ? `<button class="big go" id="lobbyBack">▶ Back to the lobby</button><button id="home">🏠 Leave</button>`
               : `<p class="sub">Waiting for the host…</p><button id="home">🏠 Leave</button>`
         }
       </div>`);
-    document.querySelector('#again')?.addEventListener('click', () => (won ? nextScreen() : startSolo(b)));
     document.querySelector('#shop')?.addEventListener('click', shopScreen);
+    document.querySelector('#recruit')?.addEventListener('click', recruitScreen);
     document.querySelector('#home')?.addEventListener('click', () => {
       leaveOnline();
       homeScreen();
