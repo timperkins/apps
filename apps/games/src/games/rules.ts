@@ -11,6 +11,21 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'endless-library': {
+    goal: 'Save the stories! Free the **story folk** trapped in paper cocoons, beat each book\'s **boss**, and find out what **the Blank** really is.',
+    rules: [
+      'You are an **Inkwarden**. Professor Quill the owl sends you into the **books** of the Great Stacks: step on a glowing book and **the whole party jumps in together**. Books open in order: 🤠 **Dustwater Gulch**, ❄️ **The Frostspire Tales**, 🌴 **The Verdant Deep**, and last the **Untitled Book**.',
+      'In each book, **3 story folk** are stuck in paper cocoons. Walk close and the Blank\'s guards climb out of the ink. Beat them, then **hit the cocoon** to free your friend. Free all 3 and the book\'s **boss** appears. Watch the **glowing circles** on the ground: that\'s where the boss is about to hit, so get out!',
+      '✒️ **Quill-sword** (1) hits everything in front of you. 💧 **Ink** (2) shoots, and helps you aim. 🌈 **Color Burst** (F) fills up as you hit things: it blasts every monster near you and heals your friends.',
+      'Monsters drop 💧 **ink**. Spend it at the 📖 **Bookbinder** (B) on better swords, better ink and more health. Everything is **saved**.',
+      'Free **Bolt** the robot and everyone gets a 🐴 **clockwork steed** (R to ride).',
+      '🌷 **Hearthpage Gardens** (the door in the Stacks) is the cozy town where everyone you rescue moves in. **Plant flowers** in the garden plots (E), come back to pick them for ink, and talk to your friends.',
+      '⚔️ **Siege of the Stacks** (the war drum): protect the Great Lantern from **10 waves** of the Blank\'s army.',
+      '🎭 **Story Night** (the balloons): everyone **votes on a twist** (moon gravity, super speed, tiny heroes, big heads, lights out), then plays **Page Scramble** or a **Steed Race**.',
+      'Up to **8 players**. Friends join with 📱 **Invite** (a QR code to scan or a room code), the online list, or auto-join. More players means tougher monsters. If you turn into paper you come back in 6 seconds.',
+    ],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click attack (hold to keep going), 1 sword, 2 ink, Q / right-click switch', 'F Color Burst, E talk / plant / use, R ride your steed, B Bookbinder', 'Phones: drag on the left to move, drag on the right to look, ✒️ attack, 🔁 switch, 🌈 burst, ✋ use, 🐴 ride'],
+  },
   'arcadia-drift': {
     goal: 'Save the forgotten worlds from the **Glitch Tide** and win all 3 **Memory Shards**.',
     rules: [

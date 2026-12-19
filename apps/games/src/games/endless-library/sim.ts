@@ -1,0 +1,1040 @@
+// The Endless Library's rules. No DOM here: the host's game is the real one and friends get snapshots, the same
+// way Zombie Invasion and Battle work. Everyone is in the same place at once: stepping on a glowing pad starts a
+// countdown, and the whole party jumps into that book together.
+import { cleanCharacter, type Character } from '../../hub/character';
+import {
+  AREAS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY,
+  PLOTS, RESPAWN, SIEGE, SPLASHES, SWORDS, TWISTS, checkpoint, hpCost, hpScale, maxHp, plotPos, siegeList,
+  type AreaId, type BookId, type BossMove, type PadKind, type Twist,
+} from './data';
+import { collide, heightAt, propsOf } from './world';
+
+export { MAX_PLAYERS };
+
+export type Phase =
+  | 'explore' | 'boss' | 'cleared'
+  | 'siege-rest' | 'siege' | 'siege-won' | 'siege-lost'
+  | 'vote' | 'pages' | 'race' | 'results'
+  | 'read' | 'end';
+
+export interface Save { ink: number; sword: number; splash: number; hpLv: number; steed: boolean }
+export interface WorldSave { chapters: number; folk: string[]; plots: [number, number][] }
+export type StoryKey = BookId | 'margin' | 'ending';
+
+export interface State {
+  area: AreaId; phase: Phase; endAt: number; chapters: number;
+  travel: { to: AreaId; kind: PadKind; label: string; at: number } | null;
+  cocoons: number[]; boss: number; bossName: string;
+  wave: number; lantern: number; lanternMax: number;
+  party: boolean; game: '' | 'pages' | 'race'; twist: Twist | ''; twistOpts: Twist[]; votes: number[];
+  scores: [number, number][]; plots: [number, number][]; folk: string[]; readers: number; readNeed: number;
+}
+
+export type ToHost =
+  | { t: 'hi'; name: string; look: Character; save: Save }
+  | { t: 'p'; x: number; y: number; z: number; yaw: number; held: number; riding: boolean }
+  | { t: 'atk'; dx: number; dy: number; dz: number }
+  | { t: 'burst' }
+  | { t: 'buy'; what: 'sword' | 'splash' | 'hp' }
+  | { t: 'plot'; i: number }
+  | { t: 'vote'; i: number }
+  | { t: 'read'; on: boolean }
+  | { t: 'skip' };
+
+export type FxKind = 'hit' | 'ko' | 'boom' | 'free' | 'burst' | 'heal' | 'hurt' | 'pick' | 'shoot' | 'splash' | 'bossdown' | 'swipe' | 'grow' | 'cp';
+export type ToFriend =
+  | { t: 'welcome'; id: number }
+  | { t: 'full' }
+  | { t: 'roster'; ps: [number, string, Character][] }
+  | { t: 'state'; s: State }
+  | { t: 's'; time: number; ps: number[]; es: number[]; pr: number[]; pk: number[]; ws: number[] }
+  | { t: 'me'; ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number; score: number; lap: number; cp: number; done: number }
+  | { t: 'tp'; x: number; y: number; z: number; area: AreaId; yaw: number }
+  | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; c?: number; s?: string }
+  | { t: 'msg'; text: string; big?: boolean }
+  | { t: 'story'; key: StoryKey }
+  | { t: 'chapter'; bit: number };
+
+/** Snapshot strides. */
+export const PS = 13, ES = 10, PR = 4, PK = 4, WS = 5;
+/** Special enemy kinds: a paper cocoon with someone inside. */
+export const COCOON = 30;
+export const COCOON_HP = 60;
+
+interface P {
+  id: number; name: string; look: Character;
+  x: number; y: number; z: number; yaw: number; held: number; riding: boolean;
+  hp: number; max: number; dead: boolean; deadUntil: number; hurtAt: number;
+  ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number;
+  cdUntil: number; swing: number; reading: boolean;
+  score: number; cp: number; lap: number; done: number; vote: number; dirty: boolean;
+}
+interface E {
+  id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number;
+  cd: number; atk: number; zone: number; flag: number;
+  // bosses
+  move?: BossMove | ''; moveAt?: number; nextAt?: number; moveI?: number; tx?: number; tz?: number; dashUntil?: number; hitIds?: Set<number>; angry?: boolean;
+  thinkAt: number; ox: number; oz: number;
+}
+interface Proj { x: number; y: number; z: number; vx: number; vy: number; vz: number; dmg: number; splash: number; owner: number; enemy: boolean; k: number; life: number }
+interface Pick { id: number; x: number; z: number; k: number; v: number; until: number }
+interface Warn { x: number; z: number; r: number; at: number; dmg: number; kind: number; until: number; done: boolean }
+
+const DIST = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+const clampN = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
+
+export function cleanSave(s: Partial<Save> | undefined): Save {
+  return {
+    ink: clampN(s?.ink, 0, 1e9), sword: clampN(s?.sword, 0, SWORDS.length - 1), splash: clampN(s?.splash, 0, SPLASHES.length - 1),
+    hpLv: clampN(s?.hpLv, 0, HP_LEVELS), steed: !!s?.steed,
+  };
+}
+
+export function emptyWorld(): WorldSave {
+  return { chapters: 0, folk: [], plots: Array.from({ length: PLOTS }, () => [-1, 0] as [number, number]) };
+}
+
+export class Host {
+  out: { to: number; m: ToFriend }[] = [];
+  players = new Map<number, P>();
+  enemies = new Map<number, E>();
+  projs: Proj[] = [];
+  picks = new Map<number, Pick>();
+  warns: Warn[] = [];
+  state: State;
+  world: WorldSave;
+  /** Set when the world save changed (the host's screen writes it to the device). */
+  worldDirty = false;
+  private nextId = 1;
+  private nextE = 1;
+  private time = 0;
+  private dirty = true;
+  private stateAt = 0;
+  private spawnAt = 0;
+  private siegeQueue: number[] = [];
+  private partyRound = 0;
+  private bossDue = 0;
+  private readSince = 0;
+  private pageAt = 0;
+  private scoreAt = 0;
+
+  constructor(world?: Partial<WorldSave>) {
+    const w = emptyWorld();
+    this.world = {
+      chapters: clampN(world?.chapters, 0, 15),
+      folk: Array.isArray(world?.folk) ? world!.folk.filter((f) => typeof f === 'string' && f in FOLK) : [],
+      plots: w.plots.map((p, i) => {
+        const q = world?.plots?.[i];
+        return Array.isArray(q) ? [clampN(q[0], -1, FLOWERS.length - 1), Number(q[1]) || 0] : p;
+      }),
+    };
+    this.state = {
+      area: 'stacks', phase: 'explore', endAt: 0, chapters: this.world.chapters, travel: null,
+      cocoons: [], boss: 0, bossName: '', wave: 0, lantern: SIEGE.lanternHp, lanternMax: SIEGE.lanternHp,
+      party: false, game: '', twist: '', twistOpts: [], votes: [], scores: [], plots: this.world.plots, folk: this.world.folk,
+      readers: 0, readNeed: 1,
+    };
+  }
+
+  now() { return this.time; }
+  humans() { return this.players.size; }
+  private alive() { return [...this.players.values()].filter((p) => !p.dead); }
+  private send(to: number, m: ToFriend) { this.out.push({ to, m }); }
+  private all(m: ToFriend) { this.out.push({ to: -1, m }); }
+  private fx(k: FxKind, x: number, y: number, z: number, extra: { r?: number; c?: number; s?: string } = {}) { this.all({ t: 'fx', k, x, y, z, ...extra }); }
+  private msg(text: string, big = false) { this.all({ t: 'msg', text, big }); }
+  private touch() { this.dirty = true; }
+
+  // ---------- people ----------
+  join(name: string, look?: unknown, save?: Partial<Save>) {
+    const id = this.nextId++;
+    const s = cleanSave(save);
+    const a = AREAS[this.state.area];
+    const ang = Math.random() * Math.PI * 2;
+    const p: P = {
+      id, name: String(name || 'Inkwarden').slice(0, 14), look: cleanCharacter(look),
+      x: a.spawn[0] + Math.sin(ang) * 2, y: 0, z: a.spawn[1] + Math.cos(ang) * 2, yaw: Math.PI, held: 0, riding: false,
+      hp: maxHp(s.hpLv), max: maxHp(s.hpLv), dead: false, deadUntil: 0, hurtAt: 0,
+      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, dirty: true,
+    };
+    p.y = heightAt(this.state.area, p.x, p.z);
+    this.players.set(id, p);
+    this.send(id, { t: 'welcome', id });
+    this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: this.state.area, yaw: p.yaw });
+    this.roster();
+    this.touch();
+    if (this.players.size > 1) this.msg(`${p.name} jumped into the Library!`);
+    return id;
+  }
+
+  leave(id: number) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.roster();
+    this.touch();
+    this.msg(`${p.name} closed their book.`);
+  }
+
+  private roster() { this.all({ t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look]) }); }
+
+  private give(p: P, ink: number) { p.ink += ink; p.dirty = true; }
+
+  handle(id: number, m: ToHost) {
+    const p = this.players.get(id);
+    if (!p) return;
+    switch (m.t) {
+      case 'p':
+        if (p.dead) return;
+        if ([m.x, m.y, m.z, m.yaw].some((v) => !Number.isFinite(v))) return;
+        p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.held = m.held ? 1 : 0;
+        p.riding = !!m.riding && (p.steed || this.state.phase === 'race');
+        break;
+      case 'atk': this.attack(p, m.dx, m.dy, m.dz); break;
+      case 'burst': this.burst(p); break;
+      case 'buy': this.buy(p, m.what); break;
+      case 'plot': this.plot(p, m.i); break;
+      case 'vote':
+        if (this.state.phase === 'vote' && m.i >= 0 && m.i < this.state.twistOpts.length) { p.vote = m.i; this.tally(); }
+        break;
+      case 'read': p.reading = !!m.on; break;
+      case 'skip':
+        if (id !== 1) return;
+        if (this.state.travel) this.state.travel.at = Math.min(this.state.travel.at, this.time + 0.5);
+        else if (this.state.phase === 'siege-rest' || this.state.phase === 'vote') this.state.endAt = Math.min(this.state.endAt, this.time + 0.5);
+        this.touch();
+        break;
+    }
+  }
+
+  private buy(p: P, what: 'sword' | 'splash' | 'hp') {
+    if (what === 'sword') {
+      const n = SWORDS[p.sword + 1];
+      if (!n || p.ink < n.cost) return;
+      p.ink -= n.cost; p.sword++;
+    } else if (what === 'splash') {
+      const n = SPLASHES[p.splash + 1];
+      if (!n || p.ink < n.cost) return;
+      p.ink -= n.cost; p.splash++;
+    } else {
+      if (p.hpLv >= HP_LEVELS || p.ink < hpCost(p.hpLv)) return;
+      p.ink -= hpCost(p.hpLv); p.hpLv++;
+      p.max = maxHp(p.hpLv); p.hp = p.max;
+    }
+    p.dirty = true;
+  }
+
+  // ---------- fighting ----------
+  private hurtEnemy(e: E, dmg: number, by: P | null) {
+    if (e.flag === 1 || e.hp <= 0) return;
+    e.hp -= dmg;
+    this.fx('hit', e.x, e.y + (e.k === COCOON ? 1.2 : ENEMIES[e.k].h * 0.7), e.z, { r: Math.round(dmg) });
+    if (by && e.k !== COCOON) { by.burst = Math.min(BURST.fill, by.burst + dmg * 0.5); by.dirty = true; }
+    if (e.hp <= 0) this.killEnemy(e, by);
+  }
+
+  private killEnemy(e: E, by: P | null) {
+    this.enemies.delete(e.id);
+    if (e.k === COCOON) { this.freeCocoon(e); return; }
+    const def = ENEMIES[e.k];
+    if (def.brain === 'boss') { this.bossDown(e); return; }
+    this.fx('ko', e.x, e.y + 0.6, e.z, { r: e.k });
+    // ink drops for whoever's nearby to pick up
+    const n = 1 + (def.ink > 5 ? 1 : 0);
+    for (let i = 0; i < n; i++) this.drop(e.x + (Math.random() - 0.5) * 1.5, e.z + (Math.random() - 0.5) * 1.5, 0, Math.ceil(def.ink / n));
+    if (Math.random() < 0.08) this.drop(e.x, e.z, 1, 25);
+    void by;
+  }
+
+  private drop(x: number, z: number, k: number, v: number) {
+    const id = this.nextE++;
+    this.picks.set(id, { id, x, z, k, v, until: this.time + (k >= 2 ? 30 : 40) });
+  }
+
+  private attack(p: P, dx: number, dy: number, dz: number) {
+    if (p.dead || p.riding || this.time < p.cdUntil - 0.05) return;
+    if (this.state.phase === 'pages' || this.state.phase === 'race' || this.state.phase === 'vote' || this.state.phase === 'results') {
+      // Story Night: swords just bonk (they knock a page loose from nobody; it's for fun)
+      p.swing++; p.cdUntil = this.time + 0.4;
+      return;
+    }
+    if (p.held === 0) {
+      const w = SWORDS[p.sword];
+      p.cdUntil = this.time + w.cd;
+      p.swing++;
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      const hits = [...this.enemies.values()]
+        .map((e) => {
+          const ex = e.x - p.x, ez = e.z - p.z, d = Math.hypot(ex, ez);
+          const r = e.k === COCOON ? 1 : ENEMIES[e.k].r;
+          const front = d < 0.01 ? 1 : (ex * fx + ez * fz) / d;
+          return { e, d: d - r, front, high: e.y - p.y };
+        })
+        .filter((h) => h.d < w.reach && (h.front > 0.15 || h.d < 0.6) && h.high < 3.5 && h.high > -2.5)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, w.hits);
+      this.fx('swipe', p.x + fx * 1.2, p.y + 1.1, p.z + fz * 1.2, { c: p.id, r: p.sword });
+      for (const h of hits) this.hurtEnemy(h.e, w.dmg, p);
+    } else {
+      const w = SPLASHES[p.splash];
+      p.cdUntil = this.time + w.cd;
+      p.swing++;
+      let l = Math.hypot(dx, dy, dz) || 1;
+      dx /= l; dy /= l; dz /= l;
+      const ox = p.x + Math.sin(p.yaw) * 0.5, oy = p.y + 1.35, oz = p.z + Math.cos(p.yaw) * 0.5;
+      // a little help aiming: pick the monster closest to where you're pointing
+      let best: E | null = null, bestA = 0.965;
+      for (const e of this.enemies.values()) {
+        if (e.flag === 1) continue;
+        const h = e.k === COCOON ? 1 : ENEMIES[e.k].h * 0.55;
+        const ex = e.x - ox, ey = e.y + h - oy, ez = e.z - oz, d = Math.hypot(ex, ey, ez);
+        if (d > 34 || d < 0.5) continue;
+        const a = (ex * dx + ey * dy + ez * dz) / d;
+        if (a > bestA) { bestA = a; best = e; }
+      }
+      if (best) {
+        const h = best.k === COCOON ? 1 : ENEMIES[best.k].h * 0.55;
+        dx = best.x - ox; dy = best.y + h - oy; dz = best.z - oz;
+        l = Math.hypot(dx, dy, dz) || 1;
+        dx /= l; dy /= l; dz /= l;
+      }
+      for (let i = 0; i < w.shots; i++) {
+        const spread = (i - (w.shots - 1) / 2) * 0.12;
+        const c = Math.cos(spread), s = Math.sin(spread);
+        const vx = dx * c + dz * s, vz = -dx * s + dz * c;
+        this.projs.push({ x: ox, y: oy, z: oz, vx: vx * w.speed, vy: dy * w.speed, vz: vz * w.speed, dmg: w.dmg, splash: w.splash, owner: p.id, enemy: false, k: p.splash, life: 1.4 });
+      }
+      this.fx('shoot', ox, oy, oz, { c: p.id, r: p.splash });
+    }
+  }
+
+  private burst(p: P) {
+    if (p.dead || p.burst < BURST.fill) return;
+    p.burst = 0; p.dirty = true;
+    this.fx('burst', p.x, p.y + 0.3, p.z, { r: BURST.r, c: p.id });
+    for (const e of [...this.enemies.values()]) {
+      const r = e.k === COCOON ? 0 : ENEMIES[e.k].r;
+      if (DIST(e.x, e.z, p.x, p.z) < BURST.r + r) this.hurtEnemy(e, BURST.dmg * (1 + p.sword * 0.3), null);
+    }
+    for (const q of this.players.values()) {
+      if (q.dead || DIST(q.x, q.z, p.x, p.z) > BURST.r) continue;
+      q.hp = Math.min(q.max, q.hp + BURST.heal);
+      this.fx('heal', q.x, q.y + 1, q.z, { c: q.id });
+    }
+  }
+
+  private hurtPlayer(p: P, dmg: number) {
+    if (p.dead || dmg <= 0) return;
+    p.hp -= Math.round(dmg);
+    p.hurtAt = this.time;
+    this.fx('hurt', p.x, p.y + 1, p.z, { c: p.id, r: Math.round(dmg) });
+    if (p.hp <= 0) {
+      p.hp = 0; p.dead = true; p.deadUntil = this.time + RESPAWN; p.riding = false;
+      this.fx('ko', p.x, p.y + 0.8, p.z, { c: p.id, r: -1 });
+      this.msg(`${p.name} turned into paper! Back in ${RESPAWN} seconds.`);
+    }
+  }
+
+  private spawnEnemy(k: number, x: number, z: number, zone: number) {
+    const def = ENEMIES[k];
+    const n = this.humans();
+    const scale = def.brain === 'boss' ? hpScale(n) : 1 + 0.18 * Math.max(0, n - 1);
+    const a = this.state.area;
+    const pos = { x, z };
+    if (def.brain !== 'boss') collide(a, pos, def.r);
+    const e: E = {
+      id: this.nextE++, k, x: pos.x, y: heightAt(a, pos.x, pos.z), z: pos.z, yaw: Math.random() * 6.28,
+      hp: Math.round(def.hp * scale), max: Math.round(def.hp * scale), cd: this.time + 1 + Math.random(), atk: 0, zone, flag: 0,
+      thinkAt: 0, ox: pos.x, oz: pos.z,
+    };
+    if (def.brain === 'boss') { e.move = ''; e.nextAt = this.time + 2.5; e.moveI = 0; }
+    this.enemies.set(e.id, e);
+    return e;
+  }
+
+  // ---------- going places ----------
+  private startTravel(to: AreaId, kind: PadKind, label: string) {
+    this.state.travel = { to, kind, label, at: this.time + (this.players.size > 1 ? 5 : 3) };
+    this.touch();
+  }
+
+  private arrive(to: AreaId, kind: PadKind) {
+    const s = this.state;
+    const from = s.area;
+    s.travel = null;
+    s.area = to;
+    this.enemies.clear(); this.projs = []; this.picks.clear(); this.warns = [];
+    s.cocoons = []; s.boss = 0; s.bossName = ''; s.game = ''; s.twist = ''; s.twistOpts = []; s.votes = []; s.scores = [];
+    s.readers = 0;
+    s.party = to === 'hearth' && kind === 'party';
+    s.phase = s.party ? 'vote' : 'explore';
+    const a = AREAS[to];
+    if (s.party) { this.partyRound = 0; this.startVote(); }
+    if (a.rescues.length) {
+      s.cocoons = a.rescues.map((r, i) => {
+        const e = this.spawnEnemy(COCOON, r.x, r.z, i);
+        e.hp = e.max = COCOON_HP; e.flag = 1; e.yaw = 0;
+        return 0;
+      });
+      this.spawnAt = this.time + 3;
+    }
+    if (to === 'margin') {
+      const b = this.spawnEnemy(a.boss!, a.bossAt![0], a.bossAt![1], 9);
+      b.flag = 1; b.yaw = 0; b.nextAt = Infinity; // asleep until you come close
+      s.boss = b.id; s.bossName = ENEMIES[b.k].name;
+      this.spawnAt = this.time + 2;
+    }
+    let i = 0;
+    const n = this.players.size;
+    for (const p of this.players.values()) {
+      const ang = (i++ / Math.max(1, n)) * Math.PI * 2;
+      let x = a.spawn[0] + Math.sin(ang) * (n > 1 ? 2.5 : 0), z = a.spawn[1] + Math.cos(ang) * (n > 1 ? 2.5 : 0), face = Math.PI;
+      if (to === 'stacks' && from !== 'stacks') {
+        const pad = AREAS.stacks.pads.find((q) => q.to === from && (kind === 'party' ? q.kind === 'party' : q.kind !== 'party'));
+        if (pad) { const L = Math.hypot(pad.x, pad.z); x = pad.x * (1 - 8 / L) + Math.sin(ang) * 1.2; z = pad.z * (1 - 8 / L) + Math.cos(ang) * 1.2; face = Math.atan2(-pad.x, -pad.z); }
+      }
+      p.x = x; p.z = z; p.y = heightAt(to, x, z);
+      p.dead = false; p.hp = p.max; p.riding = false; p.reading = false; p.score = 0; p.cp = 1; p.lap = 0; p.done = 0; p.vote = -1; p.dirty = true;
+      this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: to, yaw: face });
+    }
+    this.touch();
+  }
+
+  private padsTick() {
+    const s = this.state;
+    if (s.phase !== 'explore' && s.phase !== 'cleared' && s.phase !== 'end' && !(s.party) && s.phase !== 'boss') return;
+    const a = AREAS[s.area];
+    let on: (typeof a.pads)[number] | null = null;
+    for (const pad of a.pads) {
+      if (pad.need && (s.chapters & pad.need) !== pad.need) continue;
+      if (s.phase === 'boss' && pad.kind !== 'door') continue;
+      for (const p of this.players.values()) if (!p.dead && DIST(p.x, p.z, pad.x, pad.z) < pad.r) on = pad;
+    }
+    if (s.travel) {
+      if (!on || on.to !== s.travel.to || on.kind !== s.travel.kind) { s.travel = null; this.touch(); return; }
+      if (this.time >= s.travel.at) {
+        const t = s.travel;
+        if (t.kind === 'siege') { s.travel = null; this.startSiege(); }
+        else this.arrive(t.to, t.kind);
+      }
+    } else if (on) this.startTravel(on.to, on.kind, on.label);
+  }
+
+  // ---------- books: cocoons, guards and the boss ----------
+  private bookTick(dt: number) {
+    const s = this.state;
+    const a = AREAS[s.area];
+    // cocoons wake when someone comes close; their guards climb out of the ink
+    for (const e of this.enemies.values()) {
+      if (e.k !== COCOON) continue;
+      const st = s.cocoons[e.zone];
+      if (st === 0) {
+        if ([...this.players.values()].some((p) => !p.dead && DIST(p.x, p.z, e.x, e.z) < 15)) {
+          s.cocoons[e.zone] = 1;
+          const n = Math.min(14, 4 + 2 * this.humans());
+          for (let i = 0; i < n; i++) {
+            const ang = (i / n) * Math.PI * 2;
+            this.spawnEnemy(a.guards[i % a.guards.length], e.x + Math.sin(ang) * 6, e.z + Math.cos(ang) * 6, e.zone);
+          }
+          this.fx('boom', e.x, e.y, e.z, { r: 6, s: 'ink' });
+          this.msg(`The ink is rising! Beat the guards to open ${FOLK[a.rescues[e.zone].who].name}'s cocoon.`);
+          this.touch();
+        }
+      } else if (st === 1) {
+        const guards = [...this.enemies.values()].some((g) => g.zone === e.zone && g.k !== COCOON);
+        if (!guards) {
+          s.cocoons[e.zone] = 2; e.flag = 0;
+          this.msg(`The cocoon is open! Hit it to free ${FOLK[a.rescues[e.zone].who].name}.`);
+          this.touch();
+        }
+      }
+    }
+    // roaming monsters, so there's always something to fight
+    if ((s.phase === 'explore' || s.phase === 'boss') && this.time > this.spawnAt) {
+      this.spawnAt = this.time + (s.phase === 'boss' ? 4 : 2.5);
+      const roam = [...this.enemies.values()].filter((e) => e.zone === -1).length;
+      const cap = (s.phase === 'boss' ? 2 : 5) + 2 * this.humans();
+      const ps = this.alive();
+      if (roam < cap && ps.length && a.roam.length) {
+        for (let tries = 0; tries < 12; tries++) {
+          const ang = Math.random() * Math.PI * 2, d = Math.random() * (a.radius - 6);
+          const x = Math.sin(ang) * d, z = Math.cos(ang) * d;
+          if (z > a.spawn[1] - 8) continue;
+          const near = Math.min(...ps.map((p) => DIST(p.x, p.z, x, z)));
+          if (near < 16 || near > 34) continue;
+          this.spawnEnemy(a.roam[Math.floor(Math.random() * a.roam.length)], x, z, -1);
+          break;
+        }
+      }
+    }
+    if (this.bossDue && this.time > this.bossDue) {
+      this.bossDue = 0;
+      const b = this.spawnEnemy(a.boss!, a.bossAt![0], a.bossAt![1], 9);
+      s.boss = b.id; s.bossName = ENEMIES[b.k].name; s.phase = 'boss';
+      this.fx('boom', b.x, b.y, b.z, { r: 8, s: 'ink' });
+      this.msg(`${s.bossName} appears!`, true);
+      this.touch();
+    }
+    void dt;
+  }
+
+  private freeCocoon(e: E) {
+    const s = this.state;
+    const a = AREAS[s.area];
+    const who = a.rescues[e.zone].who;
+    s.cocoons[e.zone] = 3;
+    this.fx('free', e.x, e.y + 1, e.z, { s: who });
+    this.msg(`${FOLK[who].name} is free! "${FOLK[who].free}"`, true);
+    if (!this.world.folk.includes(who)) { this.world.folk.push(who); this.worldDirty = true; }
+    for (const p of this.players.values()) {
+      this.give(p, 50);
+      if (who === 'bolt' && !p.steed) { p.steed = true; p.dirty = true; }
+    }
+    if (s.cocoons.every((c) => c === 3)) {
+      this.bossDue = this.time + 4;
+      this.msg('Everyone is free! But the ground is shaking...', true);
+    }
+    this.touch();
+  }
+
+  private bossDown(e: E) {
+    const s = this.state;
+    this.fx('bossdown', e.x, e.y + 2, e.z, { r: e.k });
+    this.warns = [];
+    for (const x of [...this.enemies.values()]) if (x.k !== COCOON) { this.fx('ko', x.x, x.y + 0.5, x.z, { r: x.k }); this.enemies.delete(x.id); }
+    s.boss = 0;
+    const book = s.area as BookId | 'margin';
+    if (book === 'margin') {
+      s.phase = 'read';
+      this.all({ t: 'story', key: 'margin' });
+      this.msg('Stand in the reading circle together and hold E to read the last chapter.', true);
+    } else {
+      s.phase = 'cleared';
+      this.chapter(CH[book]);
+      this.all({ t: 'story', key: book });
+      this.msg(`${ENEMIES[e.k].name} is beaten! The story is saved. Walk back to the open book to go home.`, true);
+    }
+    for (const p of this.players.values()) this.give(p, book === 'margin' ? 300 : 200);
+    this.touch();
+  }
+
+  private chapter(bit: number) {
+    if (!(this.world.chapters & bit)) { this.world.chapters |= bit; this.worldDirty = true; }
+    this.state.chapters = this.world.chapters;
+    this.all({ t: 'chapter', bit });
+  }
+
+  private marginTick() {
+    const s = this.state;
+    const b = s.boss ? this.enemies.get(s.boss) : undefined;
+    if (s.phase === 'explore' && b && this.alive().some((p) => DIST(p.x, p.z, b.x, b.z) < 26)) {
+      b.flag = 0; b.nextAt = this.time + 3;
+      s.phase = 'boss';
+      this.msg('The Blank wakes up!', true);
+      this.touch();
+    }
+    if (s.phase === 'explore' || s.phase === 'boss') this.bookTick(0);
+    if (s.phase === 'read') {
+      const here = this.players.size;
+      const circle = AREAS.margin.bossAt!;
+      const readers = [...this.players.values()].filter((p) => p.reading && !p.dead && DIST(p.x, p.z, circle[0], circle[1] + 8) < 6).length;
+      if (readers !== s.readers || s.readNeed !== here) { s.readers = readers; s.readNeed = here; this.touch(); }
+      if (readers >= here && here > 0) {
+        if (!this.readSince) this.readSince = this.time;
+        if (this.time - this.readSince > 3) {
+          s.phase = 'end';
+          this.chapter(CH.margin);
+          if (!this.world.folk.includes('page')) { this.world.folk.push('page'); this.worldDirty = true; }
+          this.all({ t: 'story', key: 'ending' });
+          for (const p of this.players.values()) this.give(p, 500);
+          this.touch();
+        }
+      } else this.readSince = 0;
+    }
+  }
+
+  // ---------- Siege of the Stacks (war) ----------
+  private startSiege() {
+    const s = this.state;
+    s.phase = 'siege-rest'; s.wave = 0; s.endAt = this.time + SIEGE.firstRest; s.lantern = s.lanternMax = SIEGE.lanternHp;
+    this.msg('The Blank\'s army is coming for the Great Lantern! Protect it!', true);
+    // everyone gathers around the lantern, looking out toward the shelves
+    let i = 0;
+    const n = this.players.size;
+    for (const p of this.players.values()) {
+      const ang = (i++ / Math.max(1, n)) * Math.PI * 2 + 0.4;
+      p.x = Math.sin(ang) * 5; p.z = Math.cos(ang) * 5; p.y = 0; p.riding = false; p.dirty = true;
+      this.send(p.id, { t: 'tp', x: p.x, y: 0, z: p.z, area: 'stacks', yaw: ang });
+    }
+    this.touch();
+  }
+
+  private siegeTick() {
+    const s = this.state;
+    if (s.phase === 'siege-rest' && this.time >= s.endAt) {
+      s.wave++; s.phase = 'siege';
+      this.siegeQueue = siegeList(s.wave);
+      const extra = Math.floor(this.siegeQueue.length * 0.25 * (this.humans() - 1));
+      for (let i = 0; i < extra; i++) this.siegeQueue.push(this.siegeQueue[i % this.siegeQueue.length]);
+      this.spawnAt = this.time;
+      this.msg(`Wave ${s.wave} of ${SIEGE.waves}!`, true);
+      this.touch();
+    } else if (s.phase === 'siege') {
+      if (this.siegeQueue.length && this.time >= this.spawnAt && this.enemies.size < 26) {
+        this.spawnAt = this.time + Math.max(0.25, 0.8 - s.wave * 0.05);
+        const k = this.siegeQueue.shift()!;
+        const ang = Math.random() * Math.PI * 2;
+        this.spawnEnemy(k, Math.sin(ang) * 27, Math.cos(ang) * 27, 10);
+      }
+      if (!this.siegeQueue.length && !this.enemies.size) {
+        if (s.wave >= SIEGE.waves) {
+          s.phase = 'siege-won'; s.endAt = this.time + 10;
+          for (const p of this.players.values()) this.give(p, 400);
+          this.msg('You saved the Great Stacks! +400 ink', true);
+        } else {
+          s.phase = 'siege-rest'; s.endAt = this.time + SIEGE.rest;
+          s.lantern = Math.min(s.lanternMax, s.lantern + s.lanternMax * 0.15);
+          for (const p of this.players.values()) { this.give(p, 20 + s.wave * 10); p.hp = p.max; }
+          this.msg(`Wave ${s.wave} beaten! +${20 + s.wave * 10} ink`);
+        }
+        this.touch();
+      }
+      if (s.lantern <= 0) {
+        s.phase = 'siege-lost'; s.endAt = this.time + 8; s.lantern = 0;
+        this.enemies.clear(); this.projs = []; this.warns = [];
+        this.msg(`The Great Lantern went out at wave ${s.wave}...`, true);
+        this.touch();
+      }
+    } else if ((s.phase === 'siege-won' || s.phase === 'siege-lost') && this.time >= s.endAt) {
+      s.phase = 'explore'; s.lantern = s.lanternMax;
+      this.touch();
+    }
+  }
+
+  // ---------- Hearthpage (peace) ----------
+  private plot(p: P, i: number) {
+    const s = this.state;
+    if (s.area !== 'hearth' || s.party || i < 0 || i >= PLOTS) return;
+    const [x, z] = plotPos(i);
+    if (DIST(p.x, p.z, x, z) > 3.5) return;
+    const pl = this.world.plots[i];
+    if (pl[0] < 0) {
+      this.world.plots[i] = [Math.floor(Math.random() * FLOWERS.length), Date.now() + GROW_MS];
+      this.fx('grow', x, 0.3, z, { r: i });
+    } else if (Date.now() >= pl[1]) {
+      this.world.plots[i] = [-1, 0];
+      this.give(p, 15);
+      this.fx('pick', x, 0.6, z, { c: p.id, s: '+15 ink 🌸' });
+    } else return;
+    s.plots = this.world.plots;
+    this.worldDirty = true;
+    this.touch();
+  }
+
+  // ---------- Story Night (party) ----------
+  private startVote() {
+    const s = this.state;
+    const all = Object.keys(TWISTS) as Twist[];
+    s.twistOpts = all.sort(() => Math.random() - 0.5).slice(0, 3);
+    s.votes = [0, 0, 0]; s.twist = ''; s.game = '';
+    s.phase = 'vote'; s.endAt = this.time + PARTY.vote;
+    for (const p of this.players.values()) { p.vote = -1; p.riding = false; }
+    this.picks.clear();
+    this.touch();
+  }
+
+  private tally() {
+    const v = [0, 0, 0];
+    for (const p of this.players.values()) if (p.vote >= 0) v[p.vote]++;
+    this.state.votes = v;
+    if ([...this.players.values()].every((p) => p.vote >= 0)) this.state.endAt = Math.min(this.state.endAt, this.time + 1.5);
+    this.touch();
+  }
+
+  private partyTick() {
+    const s = this.state;
+    if (s.phase === 'vote' && this.time >= s.endAt) {
+      const top = Math.max(...s.votes);
+      const ties = s.votes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
+      s.twist = s.twistOpts[ties[Math.floor(Math.random() * ties.length)]];
+      s.game = this.partyRound++ % 2 === 0 ? 'pages' : 'race';
+      s.phase = s.game;
+      s.endAt = this.time + (s.game === 'pages' ? PARTY.pages : PARTY.race);
+      const n = this.players.size;
+      let i = 0;
+      for (const p of this.players.values()) {
+        p.score = 0; p.cp = 1; p.lap = 0; p.done = 0;
+        let x: number, z: number, yaw = Math.PI;
+        if (s.game === 'race') {
+          const [cx, cz] = checkpoint(0);
+          x = cx - 2.5 - (i % 4) * 1.6; z = cz - 3 + Math.floor(i / 4) * 2.2 - 1; yaw = Math.PI / 2;
+          p.riding = true;
+        } else {
+          const ang = (i / Math.max(1, n)) * Math.PI * 2;
+          x = Math.sin(ang) * 6; z = Math.cos(ang) * 6;
+        }
+        i++;
+        p.x = x; p.z = z; p.y = 0; p.dirty = true;
+        this.send(p.id, { t: 'tp', x, y: 0, z, area: 'hearth', yaw });
+      }
+      this.msg(`${TWISTS[s.twist].icon} ${TWISTS[s.twist].name}! ${s.game === 'pages' ? 'Page Scramble: grab the most glowing pages!' : 'Steed Race: 2 laps around town. Follow the glowing gates!'}`, true);
+      this.pageAt = 0;
+      this.touch();
+    } else if (s.phase === 'pages') {
+      if (this.time > this.pageAt) {
+        this.pageAt = this.time + 0.5;
+        const pages = [...this.picks.values()].filter((k) => k.k >= 2).length;
+        if (pages < 10 + this.players.size * 2) {
+          for (let t = 0; t < 10; t++) {
+            const ang = Math.random() * Math.PI * 2, d = 4 + Math.random() * 26;
+            const pos = { x: Math.sin(ang) * d, z: Math.cos(ang) * d };
+            const before = { ...pos };
+            collide('hearth', pos, 0.5);
+            if (DIST(pos.x, pos.z, before.x, before.z) > 0.01) continue;
+            this.drop(pos.x, pos.z, Math.random() < 0.12 ? 3 : 2, 1);
+            break;
+          }
+        }
+      }
+      if (this.time >= s.endAt) this.endParty();
+    } else if (s.phase === 'race') {
+      for (const p of this.players.values()) {
+        if (p.done) continue;
+        const [cx, cz] = checkpoint(p.cp % PARTY.checkpoints);
+        if (DIST(p.x, p.z, cx, cz) < 5) {
+          if (p.cp % PARTY.checkpoints === 0) p.lap++;
+          p.cp++;
+          p.dirty = true;
+          this.send(p.id, { t: 'fx', k: 'cp', x: cx, y: 1, z: cz });
+          if (p.lap >= PARTY.laps) {
+            p.done = [...this.players.values()].filter((q) => q.done).length + 1;
+            p.riding = false;
+            this.msg(`${p.name} finished ${['1st', '2nd', '3rd'][p.done - 1] ?? `${p.done}th`}!`);
+          }
+        }
+        p.score = p.done ? 100 - p.done : p.lap * PARTY.checkpoints + p.cp;
+      }
+      if (this.time >= s.endAt || [...this.players.values()].every((p) => p.done)) this.endParty();
+    } else if (s.phase === 'results' && this.time >= s.endAt) this.startVote();
+    if ((s.phase === 'pages' || s.phase === 'race') && this.time > this.scoreAt) {
+      this.scoreAt = this.time + 0.5;
+      const list = [...this.players.values()].sort((a, b) => b.score - a.score).map((p) => [p.id, p.score] as [number, number]);
+      if (JSON.stringify(list) !== JSON.stringify(s.scores)) { s.scores = list; this.touch(); }
+    }
+  }
+
+  private endParty() {
+    const s = this.state;
+    const list = [...this.players.values()].sort((a, b) => b.score - a.score);
+    s.scores = list.map((p) => [p.id, p.score]);
+    s.phase = 'results'; s.endAt = this.time + PARTY.results;
+    this.picks.clear();
+    list.forEach((p, i) => { this.give(p, Math.max(5, 40 - i * 8)); p.riding = false; });
+    if (list[0]) this.msg(`🏆 ${list[0].name} wins ${s.game === 'pages' ? 'Page Scramble' : 'the Steed Race'}!`, true);
+    this.touch();
+  }
+
+  // ---------- monsters ----------
+  private enemyTick(e: E, dt: number) {
+    const def = ENEMIES[e.k];
+    const s = this.state;
+    const a = s.area;
+    if (e.k === COCOON || e.flag === 1) return;
+    if (def.brain === 'boss') { this.bossTick(e, def, dt); return; }
+    // who to go after
+    let tx = 0, tz = 0, target: P | null = null, best = Infinity;
+    for (const p of this.players.values()) {
+      if (p.dead) continue;
+      const d = DIST(p.x, p.z, e.x, e.z);
+      if (d < best) { best = d; target = p; }
+    }
+    const siege = e.zone === 10;
+    const aggro = siege ? 9 : e.zone >= 0 ? 30 : 22;
+    let goLantern = false;
+    if (target && best < aggro) { tx = target.x; tz = target.z; }
+    else if (siege) { tx = 0; tz = 0; goLantern = true; }
+    else if (e.zone >= 0 && e.zone < 3) { tx = e.ox; tz = e.oz; target = null; }
+    else { target = null; tx = e.ox + Math.sin(this.time * 0.3 + e.id) * 4; tz = e.oz + Math.cos(this.time * 0.3 + e.id) * 4; }
+    const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
+    if (d > 0.01) e.yaw = Math.atan2(dx, dz);
+    let speed = def.speed;
+    let stop = goLantern ? 1.3 + def.reach * 0.8 : target ? def.reach * 0.8 : 0.5;
+    if (def.brain === 'shoot' && target) stop = 9;
+    if (def.brain === 'shoot' && target && d < 6) speed = -def.speed * 0.8; // back off
+    if (def.brain === 'root') speed = 0;
+    if (d > stop || speed < 0) {
+      const mv = Math.min(Math.abs(speed) * dt, Math.max(0, d - stop) + (speed < 0 ? 1 : 0)) * Math.sign(speed);
+      e.x += (dx / (d || 1)) * mv; e.z += (dz / (d || 1)) * mv;
+    }
+    // keep apart from each other
+    for (const o of this.enemies.values()) {
+      if (o === e || o.k === COCOON) continue;
+      const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), min = def.r + (ENEMIES[o.k]?.r ?? 0.5);
+      if (od < min && od > 0.001) { e.x += (ox / od) * (min - od) * 0.5; e.z += (oz / od) * (min - od) * 0.5; }
+    }
+    const pos = { x: e.x, z: e.z };
+    collide(a, pos, def.r);
+    e.x = pos.x; e.z = pos.z;
+    const gy = heightAt(a, e.x, e.z);
+    e.y = e.k === 1 ? gy + 0.6 + Math.sin(this.time * 3 + e.id) * 0.25 : gy;
+    // attacking
+    if (this.time < e.cd) return;
+    if (goLantern && d < 1.3 + def.reach + 0.3) {
+      e.cd = this.time + def.cd; e.atk++;
+      s.lantern -= def.dmg; this.dirty = true;
+      return;
+    }
+    if (!target) return;
+    if (def.brain === 'shoot') {
+      if (d < def.reach) {
+        e.cd = this.time + def.cd; e.atk++;
+        const ox = e.x, oy = e.y + 1, oz = e.z;
+        const vx = target.x - ox, vy = target.y + 1 - oy, vz = target.z - oz, l = Math.hypot(vx, vy, vz) || 1;
+        this.projs.push({ x: ox, y: oy, z: oz, vx: (vx / l) * 13, vy: (vy / l) * 13, vz: (vz / l) * 13, dmg: def.dmg, splash: 0, owner: -1, enemy: true, k: 10, life: 2 });
+      }
+    } else if (d < def.reach + 0.5 && Math.abs(target.y - e.y) < 2.5) {
+      e.cd = this.time + def.cd; e.atk++;
+      this.hurtPlayer(target, def.dmg);
+    }
+  }
+
+  private bossTick(e: E, def: (typeof ENEMIES)[number], dt: number) {
+    const a = this.state.area;
+    const ps = this.alive();
+    if (!ps.length) return;
+    const angry = e.hp < e.max * 0.5;
+    if (angry && !e.angry) { e.angry = true; this.msg(`${def.name} is getting angry!`, true); }
+    const cd = def.cd * (angry ? 0.7 : 1);
+    // dashing
+    if (e.dashUntil && this.time < e.dashUntil) {
+      const dx = Math.sin(e.yaw), dz = Math.cos(e.yaw);
+      e.x += dx * 15 * dt; e.z += dz * 15 * dt;
+      const pos = { x: e.x, z: e.z };
+      collide(a, pos, def.r * 0.5);
+      e.x = pos.x; e.z = pos.z;
+      e.y = heightAt(a, e.x, e.z);
+      for (const p of ps) if (!e.hitIds!.has(p.id) && DIST(p.x, p.z, e.x, e.z) < def.r + 0.8) { e.hitIds!.add(p.id); this.hurtPlayer(p, def.dmg * 1.3); }
+      return;
+    }
+    e.flag = 0;
+    let target = ps[0], best = Infinity;
+    for (const p of ps) { const d = DIST(p.x, p.z, e.x, e.z); if (d < best) { best = d; target = p; } }
+    // a move that's winding up
+    if (e.move) {
+      if (this.time >= e.moveAt!) this.doMove(e, def, e.move, ps);
+      return;
+    }
+    // walk toward the closest hero, swipe at anyone too close
+    if (def.speed > 0 && best > def.r + 2.5) {
+      const dx = target.x - e.x, dz = target.z - e.z;
+      e.yaw = Math.atan2(dx, dz);
+      e.x += (dx / best) * def.speed * dt; e.z += (dz / best) * def.speed * dt;
+      const pos = { x: e.x, z: e.z };
+      collide(a, pos, def.r * 0.5);
+      e.x = pos.x; e.z = pos.z;
+      e.y = heightAt(a, e.x, e.z);
+    } else if (def.speed > 0) e.yaw = Math.atan2(target.x - e.x, target.z - e.z);
+    if (this.time > e.cd && best < def.r + 1.6) {
+      e.cd = this.time + 1.6; e.atk++;
+      this.hurtPlayer(target, def.dmg * 0.8);
+    }
+    if (this.time < e.nextAt!) return;
+    const moves = BOSS_MOVES[e.k];
+    const mv = moves[e.moveI! % moves.length];
+    e.moveI!++;
+    const pick = ps[Math.floor(Math.random() * ps.length)];
+    e.tx = pick.x; e.tz = pick.z;
+    e.yaw = def.speed > 0 ? Math.atan2(pick.x - e.x, pick.z - e.z) : e.yaw;
+    const big = e.k === 23 ? 1.4 : 1;
+    switch (mv) {
+      case 'slam':
+        for (const q of e.k === 23 ? ps.slice(0, 2) : [pick]) this.warn(q.x, q.z, 3.6 * big, 1.25, def.dmg * 1.5, 0);
+        if (e.k === 23 && ps.length === 1) this.warn(pick.x + 5, pick.z + 2, 3.6 * big, 1.6, def.dmg * 1.5, 0);
+        e.move = 'slam'; e.moveAt = this.time + 1.25;
+        break;
+      case 'ring':
+        this.warn(e.x, e.z, def.r + 6.5, 1.5, def.dmg * 1.4, 1);
+        e.move = 'ring'; e.moveAt = this.time + 1.5;
+        break;
+      case 'breath': {
+        const dx = pick.x - e.x, dz = pick.z - e.z, l = Math.hypot(dx, dz) || 1;
+        for (let i = 1; i <= 6; i++) this.warn(e.x + (dx / l) * (def.r + i * 2.6), e.z + (dz / l) * (def.r + i * 2.6), 1.4 + i * 0.35, 1.1 + i * 0.05, def.dmg * 1.2, 3);
+        e.move = 'breath'; e.moveAt = this.time + 1.4;
+        break;
+      }
+      case 'rain':
+        for (let i = 0; i < 5 + ps.length * 2; i++) {
+          const q = ps[i % ps.length];
+          const ang = Math.random() * Math.PI * 2, d = Math.random() * 6;
+          this.warn(q.x + Math.sin(ang) * d, q.z + Math.cos(ang) * d, 2.1, 1.0 + Math.random() * 1.2, def.dmg, e.k === 21 ? 3 : 4);
+        }
+        e.move = 'rain'; e.moveAt = this.time + 2.2;
+        break;
+      case 'erase':
+        for (const q of ps.slice(0, 3)) this.warn(q.x, q.z, 3.2, 1.1, def.dmg * 0.6, 2, 6);
+        e.move = 'erase'; e.moveAt = this.time + 1.1;
+        break;
+      case 'volley':
+      case 'charge':
+      case 'summon':
+        e.move = mv; e.moveAt = this.time + (mv === 'charge' ? 0.9 : 0.6);
+        if (mv === 'charge') { e.flag = 2; e.yaw = Math.atan2(pick.x - e.x, pick.z - e.z); }
+        break;
+    }
+    e.atk++;
+    e.nextAt = this.time + cd + 1.2;
+  }
+
+  private doMove(e: E, def: (typeof ENEMIES)[number], mv: BossMove, ps: P[]) {
+    e.move = '';
+    if (mv === 'volley') {
+      const n = e.k === 23 ? 14 : 9;
+      const base = e.k === 23 ? 0 : Math.atan2(e.tx! - e.x, e.tz! - e.z);
+      const spread = e.k === 23 ? Math.PI * 2 : 1.1;
+      for (let i = 0; i < n; i++) {
+        const ang = base + (i / (n - (e.k === 23 ? 0 : 1)) - (e.k === 23 ? 0 : 0.5)) * spread;
+        const oy = e.y + (e.k === 23 ? 5 : 2.2);
+        this.projs.push({ x: e.x + Math.sin(ang) * def.r, y: oy, z: e.z + Math.cos(ang) * def.r, vx: Math.sin(ang) * 12, vy: e.k === 23 ? -1.6 : -0.3, vz: Math.cos(ang) * 12, dmg: def.dmg * 0.7, splash: 0, owner: -1, enemy: true, k: 11, life: 3 });
+      }
+    } else if (mv === 'charge') {
+      e.dashUntil = this.time + 1.1; e.hitIds = new Set(); e.flag = 2;
+    } else if (mv === 'summon') {
+      const kinds = AREAS[this.state.area].roam.length ? AREAS[this.state.area].guards.concat(AREAS[this.state.area].roam) : [0];
+      const n = Math.min(BOSS_MINIONS[e.k] ?? 3, 2 + ps.length);
+      for (let i = 0; i < n; i++) {
+        if (this.enemies.size > 30) break;
+        const ang = (i / n) * Math.PI * 2;
+        this.spawnEnemy(kinds[i % kinds.length], e.x + Math.sin(ang) * (def.r + 3), e.z + Math.cos(ang) * (def.r + 3), 11);
+      }
+      this.fx('boom', e.x, e.y, e.z, { r: def.r + 3, s: 'ink' });
+    }
+    // slam, ring, breath, rain and erase land by themselves (see warnTick)
+  }
+
+  private warn(x: number, z: number, r: number, delay: number, dmg: number, kind: number, linger = 0) {
+    this.warns.push({ x, z, r, at: this.time + delay, dmg, kind, until: linger ? this.time + delay + linger : 0, done: false });
+  }
+
+  private warnTick(dt: number) {
+    for (const w of this.warns) {
+      if (this.time < w.at) continue;
+      if (!w.done) {
+        w.done = true;
+        this.fx('boom', w.x, heightAt(this.state.area, w.x, w.z), w.z, { r: w.r, s: ['slam', 'ring', 'erase', 'ice', 'rain'][w.kind] });
+        for (const p of this.players.values()) if (!p.dead && DIST(p.x, p.z, w.x, w.z) < w.r + 0.3 && p.y - heightAt(this.state.area, p.x, p.z) < 1.2) this.hurtPlayer(p, w.dmg);
+      } else if (w.until > this.time) {
+        for (const p of this.players.values()) if (!p.dead && DIST(p.x, p.z, w.x, w.z) < w.r) this.hurtPlayer(p, w.dmg * dt * 0.8);
+      }
+    }
+    this.warns = this.warns.filter((w) => !w.done || w.until > this.time);
+  }
+
+  private projTick(dt: number) {
+    const a = this.state.area;
+    const keep: Proj[] = [];
+    for (const pr of this.projs) {
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt; pr.life -= dt;
+      if (pr.enemy) pr.vy -= 2 * dt;
+      let gone = pr.life <= 0 || pr.y < heightAt(a, pr.x, pr.z) || Math.hypot(pr.x, pr.z) > AREAS[a].radius + 4;
+      if (!gone) {
+        for (const o of propsOf(a)) if (o.r && DIST(pr.x, pr.z, o.x, o.z) < o.r * 0.85 && pr.y < heightAt(a, o.x, o.z) + 3 * o.s) { gone = true; break; }
+      }
+      if (!gone && pr.enemy) {
+        for (const p of this.players.values()) {
+          if (p.dead) continue;
+          if (DIST(pr.x, pr.z, p.x, p.z) < 0.7 && pr.y > p.y - 0.2 && pr.y < p.y + 2) { this.hurtPlayer(p, pr.dmg); gone = true; break; }
+        }
+      } else if (!gone) {
+        for (const e of this.enemies.values()) {
+          const r = e.k === COCOON ? 1 : ENEMIES[e.k].r, h = e.k === COCOON ? 2.2 : ENEMIES[e.k].h;
+          if (DIST(pr.x, pr.z, e.x, e.z) < r + 0.35 && pr.y > e.y - 0.3 && pr.y < e.y + h + 0.3) {
+            if (e.flag !== 1) this.hurtEnemy(e, pr.dmg, this.players.get(pr.owner) ?? null);
+            gone = true;
+            break;
+          }
+        }
+        if (gone && pr.splash) {
+          this.fx('splash', pr.x, pr.y, pr.z, { r: pr.splash, c: pr.k });
+          for (const e of [...this.enemies.values()]) {
+            if (e.k === COCOON) continue;
+            if (DIST(pr.x, pr.z, e.x, e.z) < pr.splash + ENEMIES[e.k].r) this.hurtEnemy(e, pr.dmg * 0.5, this.players.get(pr.owner) ?? null);
+          }
+        }
+      }
+      if (!gone) keep.push(pr);
+      else if (!pr.enemy && !pr.splash) this.fx('splash', pr.x, pr.y, pr.z, { r: 0.4, c: pr.k });
+    }
+    this.projs = keep;
+  }
+
+  private pickTick(dt: number) {
+    for (const k of [...this.picks.values()]) {
+      if (this.time > k.until) { this.picks.delete(k.id); continue; }
+      for (const p of this.players.values()) {
+        if (p.dead) continue;
+        const d = DIST(p.x, p.z, k.x, k.z);
+        if (k.k < 2 && d < 4.5 && d > 0.01) { k.x += ((p.x - k.x) / d) * 9 * dt; k.z += ((p.z - k.z) / d) * 9 * dt; }
+        if (d < 1.4) {
+          this.picks.delete(k.id);
+          if (k.k === 0) { this.give(p, k.v); this.send(p.id, { t: 'fx', k: 'pick', x: k.x, y: p.y + 1, z: k.z, s: `+${k.v} ink` }); }
+          else if (k.k === 1) { p.hp = Math.min(p.max, p.hp + k.v); this.fx('heal', p.x, p.y + 1, p.z, { c: p.id }); }
+          else { p.score += k.k === 3 ? 3 : 1; p.dirty = true; this.fx('pick', k.x, 0.8, k.z, { c: p.id, s: k.k === 3 ? '+3 ✨' : '+1 📄' }); }
+          break;
+        }
+      }
+    }
+  }
+
+  // ---------- every frame ----------
+  tick(dt: number) {
+    this.time += dt;
+    const s = this.state;
+    for (const p of this.players.values()) {
+      if (p.dead && this.time >= p.deadUntil) {
+        p.dead = false; p.hp = p.max;
+        const a = AREAS[s.area];
+        p.x = a.spawn[0] + (Math.random() - 0.5) * 3; p.z = a.spawn[1] + (Math.random() - 0.5) * 3; p.y = heightAt(s.area, p.x, p.z);
+        this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: s.area, yaw: Math.PI });
+      }
+      if (!p.dead && p.hp < p.max) {
+        const calm = s.area === 'hearth' || (s.area === 'stacks' && !s.phase.startsWith('siege'));
+        const rate = calm ? 15 : this.time - p.hurtAt > 5 ? 4 : 0;
+        if (rate) p.hp = Math.min(p.max, p.hp + rate * dt);
+      }
+    }
+    this.padsTick();
+    if (s.area === 'margin') this.marginTick();
+    else if (AREAS[s.area].rescues.length) this.bookTick(dt);
+    else if (s.area === 'stacks' && s.phase.startsWith('siege')) this.siegeTick();
+    else if (s.party) this.partyTick();
+    for (const e of [...this.enemies.values()]) if (this.enemies.has(e.id)) this.enemyTick(e, dt);
+    this.warnTick(dt);
+    this.projTick(dt);
+    this.pickTick(dt);
+    // grown flowers tell everyone once
+    for (const p of this.players.values()) {
+      if (!p.dirty) continue;
+      p.dirty = false;
+      this.send(p.id, { t: 'me', ink: p.ink, sword: p.sword, splash: p.splash, hpLv: p.hpLv, steed: p.steed, burst: Math.round(p.burst), score: p.score, lap: p.lap, cp: p.cp, done: p.done });
+    }
+    if (this.dirty || this.time - this.stateAt > 1) {
+      this.dirty = false; this.stateAt = this.time;
+      s.lantern = Math.max(0, Math.round(s.lantern));
+      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
+    }
+  }
+
+  snapshot(): ToFriend {
+    const ps: number[] = [], es: number[] = [], pr: number[] = [], pk: number[] = [], ws: number[] = [];
+    const r = (v: number) => Math.round(v * 100);
+    for (const p of this.players.values()) ps.push(p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), Math.ceil(p.hp), p.max, p.held, p.swing, p.dead ? 1 : 0, p.sword, p.splash, p.riding ? 1 : 0);
+    for (const e of this.enemies.values()) es.push(e.id, e.k, r(e.x), r(e.y), r(e.z), r(e.yaw), Math.max(0, Math.ceil(e.hp)), e.max, e.atk, e.flag);
+    for (const q of this.projs) pr.push(r(q.x), r(q.y), r(q.z), q.k);
+    for (const k of this.picks.values()) pk.push(k.id, r(k.x), r(k.z), k.k);
+    for (const w of this.warns) ws.push(r(w.x), r(w.z), Math.round(w.r * 10), Math.round(Math.max(0, w.at - this.time) * 10), w.until > this.time && w.done ? 2 : w.kind);
+    return { t: 's', time: this.time, ps, es, pr, pk, ws };
+  }
+}
+
+/** For the headless check: which books there are. */
+export { BOOKS };
