@@ -957,7 +957,7 @@ export class Game {
     const goalChanged = s.goal !== this.goal || s.stats[goalAt(s.goal).stat] !== this.stats[goalAt(s.goal).stat];
     this.goal = s.goal;
     this.stats = s.stats;
-    if (goalChanged) this.showGoal();
+    if (goalChanged || !this.goalShown) this.showGoal();
     s.upgrades.forEach(([level, paid], i) => {
       const u = this.upgrades[i];
       if (u) Object.assign(u, { level, paid });
@@ -1051,7 +1051,10 @@ export class Game {
     this.followCamera(dt);
   }
 
+  private goalShown = false;
+
   private showGoal() {
+    this.goalShown = true;
     const g = goalAt(this.goal);
     this.hooks.onGoal(g.text, Math.min(g.target, this.stats[g.stat]), g.target, g.reward);
   }
