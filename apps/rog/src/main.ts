@@ -41,6 +41,13 @@ const GAMES: Game[] = [
     blurb: 'Design a rocket with your face on it, print it, launch it and fly to the planets.',
     color: '#8a4fd8',
   },
+  {
+    id: 'cookie-tapper',
+    name: 'Cookie Tapper',
+    emoji: '🍪',
+    blurb: 'Tap a giant cookie, double your taps, and hire grandmas, rolling pins and PCs to bake for you.',
+    color: '#c9772f',
+  },
 ];
 
 function gameUrl(id: string): string {
