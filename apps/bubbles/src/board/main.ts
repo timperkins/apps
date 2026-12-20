@@ -1,6 +1,7 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, logOut, redirectError, signIn } from './firebase';
 import { drawArt } from './art';
+import { ART_STYLE } from './prompt';
 import { throwParty } from './party';
 import { SCENES, type RunningScene, type SceneId, hasSound, isScene, startScene } from './scenes';
 import { isMuted, setMuted } from './sounds';
@@ -490,8 +491,10 @@ function updateBubbleEl(b: Bubble, el: HTMLDivElement) {
 /** A bubble's picture: its chosen emoji, else its AI drawing, else an emoji guessed from its name. */
 function renderIcon(target: HTMLElement, b: Bubble, text: string) {
   const art = !b.icon && b.art && b.artFor === text ? b.art : '';
-  const key = art ? `art:${b.id}:${b.artFor}` : `emoji:${iconFor(text, b.icon)}`;
-  target.classList.toggle('drawing', !b.icon && drawing.has(b.id));
+  const busy = !b.icon && drawing.has(b.id);
+  // While the first picture is being painted, a soft dab of paint stands in rather than an emoji.
+  const key = art ? `art:${art.length}:${art.slice(-32)}` : busy ? 'paint' : `emoji:${iconFor(text, b.icon)}`;
+  target.classList.toggle('drawing', busy);
   if (target.dataset.key === key) return;
   target.dataset.key = key;
   if (art) {
@@ -499,6 +502,11 @@ function renderIcon(target: HTMLElement, b: Bubble, text: string) {
     img.src = art;
     img.alt = '';
     target.replaceChildren(img);
+  } else if (busy) {
+    const dab = document.createElement('span');
+    dab.className = 'paint-dab';
+    dab.style.setProperty('--dab', b.color.replace(/[\d.]+\)$/, '1)'));
+    target.replaceChildren(dab);
   } else {
     target.textContent = iconFor(text, b.icon);
   }
@@ -516,7 +524,8 @@ function drawMissingArt() {
   for (const b of bubbles) {
     if (drawing.size >= 2) return;
     const text = b.text.trim();
-    if (b.icon || drawing.has(b.id) || !text || text === 'New thought' || b.artFor === text) continue;
+    if (b.icon || drawing.has(b.id) || !text || text === 'New thought') continue;
+    if (b.artFor === text && b.artStyle === ART_STYLE) continue;
     if (failed.has(text) || (focusId === b.id && document.activeElement === focusTitle)) continue;
     drawing.add(b.id);
     refreshIcons(b.id);
@@ -524,8 +533,8 @@ function drawMissingArt() {
       .then((art) => {
         // Note it locally too, so the next pass doesn't draw it again before the save echoes back.
         const current = bubbles.find((x) => x.id === b.id);
-        if (current) Object.assign(current, { art, artFor: text });
-        return updateBubble(email, b.id, { art, artFor: text });
+        if (current) Object.assign(current, { art, artFor: text, artStyle: ART_STYLE });
+        return updateBubble(email, b.id, { art, artFor: text, artStyle: ART_STYLE });
       })
       .catch((e: Error) => {
         failed.add(text);

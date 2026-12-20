@@ -759,6 +759,17 @@ button {
 }
 
 /* AI drawings, and a gentle pulse while one is being drawn. */
+.paint-dab {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto;
+  border-radius: 46% 54% 50% 50% / 52% 44% 56% 48%;
+  background: radial-gradient(circle at 40% 38%, rgba(255, 255, 255, 0.7), transparent 55%), var(--dab, #c9b8a0);
+  opacity: 0.7;
+  filter: blur(0.4px);
+}
+
 .bubble .icon img {
   width: 36px;
   height: 36px;

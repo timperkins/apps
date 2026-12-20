@@ -20,6 +20,8 @@ export interface Bubble {
   /** An AI-drawn cartoon as a small PNG data URL, and the name it was drawn for. */
   art?: string;
   artFor?: string;
+  /** The style the picture was drawn in (ART_STYLE in prompt.ts). */
+  artStyle?: string;
   /** What the person asked the picture to look like, if they described it. */
   artDesc?: string;
 }
