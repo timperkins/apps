@@ -1,12 +1,12 @@
 // Little synth sounds, no files to load.
 
 let ctx: AudioContext | null = null;
-let muted = localStorage.getItem('snowball-muted') === '1';
+let muted = localStorage.getItem('snowball-fort-muted') === '1';
 
 export const isMuted = () => muted;
 export function setMuted(m: boolean) {
   muted = m;
-  localStorage.setItem('snowball-muted', m ? '1' : '0');
+  localStorage.setItem('snowball-fort-muted', m ? '1' : '0');
 }
 
 /** Call from a tap so phones let sound play. */

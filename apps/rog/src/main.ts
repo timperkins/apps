@@ -78,6 +78,14 @@ const GAMES: Game[] = [
     blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
     color: '#d9a21b',
   },
+  {
+    id: 'snowball-fort',
+    name: 'Snowball Fort',
+    emoji: '⛄',
+    blurb: 'Build a snow fort with your team, then win the snowball fight. Up to 8 players.',
+    color: '#3b8ee8',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {

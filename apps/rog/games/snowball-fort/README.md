@@ -1,6 +1,6 @@
 # Snowball Fort
 
-`snowball-fort.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/snowball-fort/`, one of the ROG games (built and deployed with the picker in `apps/rog`).
 
 Build a snow fort with your team, then win the snowball fight. Solo (you and two bots against three bots), or up to 8 friends, each on their own phone. Empty spots on either team are filled with snow bots, so teams are always even (3 to 4 a side).
 

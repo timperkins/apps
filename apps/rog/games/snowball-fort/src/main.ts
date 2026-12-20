@@ -36,9 +36,9 @@ const params = new URLSearchParams(location.search);
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('snowball-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('snowball-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('snowball-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('snowball-fort-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('snowball-fort-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('snowball-fort-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -47,7 +47,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this coat color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('snowball-color', c);
+    localStorage.setItem('snowball-fort-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -59,7 +59,7 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Snow Kid';
 
 function showBest() {
-  const w = Number(localStorage.getItem('snowball-wins') || 0);
+  const w = Number(localStorage.getItem('snowball-fort-wins') || 0);
   $('best').textContent = w ? `Solo matches won: ${w} 🏆` : '';
 }
 showBest();
@@ -504,7 +504,7 @@ function finish() {
   $('res-title').textContent = s.win < 0 ? "It's a tie! 🤝" : won ? 'Your team won! 🏆' : `${TEAM_NAMES[s.win]} team won`;
   $('res-score').textContent = `Blue ${s.sc[0]} – ${s.sc[1]} Red`;
   if (won) sfx.win();
-  if (mode === 'solo' && won) localStorage.setItem('snowball-wins', String(Number(localStorage.getItem('snowball-wins') || 0) + 1));
+  if (mode === 'solo' && won) localStorage.setItem('snowball-fort-wins', String(Number(localStorage.getItem('snowball-fort-wins') || 0) + 1));
   msg(mode === 'guest' ? 'Waiting for the host to start the next fight…' : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
@@ -818,7 +818,7 @@ const joinCode = params.get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('snowball-name')) void join(joinCode);
+  if (localStorage.getItem('snowball-fort-name')) void join(joinCode);
   else {
     msg('Type your name, pick a coat color, then tap Join.');
     nameInput.focus();
