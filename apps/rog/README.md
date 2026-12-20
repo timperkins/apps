@@ -11,6 +11,6 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 - Hatchlings: `apps/hatchlings/`, `hatchlings.trom.dev`
 
-To add a game, add an entry to `GAMES` in `src/main.ts`.
+New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
 
 A passcode screen (`src/gate.ts`, code `123`) comes first. Three wrong tries lock it for 5 minutes; the lock clears by itself. The right code lasts until the tab is closed.
