@@ -1,4 +1,13 @@
 {
+ "football": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Football, run the ball, dive and charge through tacklers, and upgrade your team"
+   }
+  ]
+ },
  "lifetime": {
   "out": "2026-12-19",
   "updates": [

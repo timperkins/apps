@@ -1014,6 +1014,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
   },
+  football: {
+    goal: 'Score more touchdowns than the other team, then spend your upgrade points to make your team better.',
+    rules: [
+      'Every play starts with a pass. **Drag back and let go** like a slingshot to throw. Pull farther to throw farther. A green ring means a receiver is open, red means he\'s covered.',
+      'Throw into coverage and the pass can be dropped or intercepted. Wait too long and you get sacked.',
+      'After the catch you run up the field on your own while your blockers hold off the tacklers.',
+      '**Swipe left or right** to juke out of the way of a tackler.',
+      '**Swipe up** to dive forward. Tacklers can\'t grab you in the air, and the play ends where you land.',
+      '**Hold** to charge. You run slower, but any tackler you hit gets knocked down. The charge bar runs out.',
+      'Get 10 yards in 4 tries for a first down. Each game has 3 drives, and a tie goes to overtime.',
+      'Win for 3 upgrade points, lose for 1. Beat all 8 teams to be champions, then every team gets tougher.',
+    ],
+    keys: ['Passing: ← ↑ → throw to the left, middle or right receiver, ↓ run it yourself', 'Running: ← → juke, ↑ dive, hold Space to charge', 'Phones and mouse: drag back to throw, then swipe sideways, swipe up, or hold'],
+  },
   lifetime: {
     goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
     rules: [
