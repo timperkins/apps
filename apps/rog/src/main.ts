@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'bake-off',
+    name: 'Bake-Off',
+    emoji: '🎂',
+    blurb: 'Race up to 8 friends to bake the fanciest cake: mix, bake, stack layers and decorate.',
+    color: '#e0407e',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
