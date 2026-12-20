@@ -3,9 +3,7 @@
   "type": "apphosting",
   "domain": "bubbles.trom.dev",
   "backend": "bubbles",
-  "previewBackend": "bubbles-preview",
   "firestore": {
-    "prod": "bubbles",
-    "preview": "bubbles-preview"
+    "prod": "bubbles"
   }
 }

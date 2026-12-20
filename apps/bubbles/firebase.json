@@ -4,11 +4,6 @@
       "database": "bubbles",
       "rules": "firestore.rules",
       "indexes": "firestore.indexes.json"
-    },
-    {
-      "database": "bubbles-preview",
-      "rules": "firestore.rules",
-      "indexes": "firestore.indexes.json"
     }
   ]
 }

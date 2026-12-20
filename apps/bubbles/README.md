@@ -23,17 +23,17 @@ things you're responsible for float as thought bubbles above your head.
 - Drag a bubble to move it. A trail of circles always connects it back to the head.
 - Tap **×** (or "Let go of this bubble") to delete one. Undo is offered for 5 seconds.
 
-It's a Next.js app on Firebase App Hosting (backends `bubbles` and `bubbles-preview`). The board
+It's a Next.js app on Firebase App Hosting (one backend, `bubbles`; there are no branch previews, so merging to `main` deploys straight to prod). The board
 itself is plain DOM code in `src/board/`, started by `src/app/page.tsx` in the browser.
 
-Data lives in Firestore database `bubbles` (`bubbles-preview` for branch previews and local dev),
+Data lives in Firestore database `bubbles` (`bubbles-preview` for local dev),
 under `users/{email}/bubbles/{id}` (`text`, `color`, `x`, `y`, `items[]`, `createdAt`).
 
 The tails start on a head-sized ellipse below the mark, and new bubbles avoid a face-sized box
 under it (`headParts` in `src/board/model.ts`, sized from a typical portrait photo).
 
 ```sh
-npm run dev          # local, uses the preview database
+npm run dev          # local, uses the bubbles-preview database
 npm test             # unit tests
 npm run test:rules   # firestore.rules against the emulator (needs Java 25+)
 npm run typecheck    # TypeScript
