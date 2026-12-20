@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'space-restaurant',
+    name: 'Space Restaurant',
+    emoji: '🛸',
+    blurb: 'Cook weird alien food for hungry space customers. Cook together with up to 8 friends.',
+    color: '#6a3fd0',
+  },
 ];
 
 function gameUrl(id: string): string {
