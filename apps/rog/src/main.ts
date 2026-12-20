@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'penguin-slide',
+    name: 'Penguin Slide',
+    emoji: '🐧',
+    blurb: 'Belly-slide down icy hills, grab fish, and race up to 8 friends to the igloo.',
+    color: '#2a8fd6',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
