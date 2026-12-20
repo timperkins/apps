@@ -216,6 +216,13 @@ const EVENT_SOUNDS: Record<string, () => void> = {
     );
   },
   steal: () => tone(500, now(), 0.1, 0.07, 'triangle', 900),
+  glass: () => {
+    // A crash, then tinkling shards.
+    const t = now();
+    noise(t, 0.35, 0.5, 4000);
+    for (let i = 0; i < 9; i++)
+      tone(2200 + Math.random() * 2600, t + 0.08 + i * 0.05 + Math.random() * 0.04, 0.12, 0.04, 'triangle');
+  },
 };
 
 const now = () => (ctx ? ctx.currentTime : 0);

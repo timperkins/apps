@@ -1,5 +1,3 @@
-import type { ReplyOption } from './types';
-
 export const DAYCARE = 'Tiny Tots Daycare & Screaming Center';
 export const RIVAL = 'Little Angels Elite Academy';
 export const MANAGER = 'Doreen';
@@ -299,10 +297,6 @@ export const RIVAL_REVIEWS = [
 
 export function fill(text: string, baby: string): string {
   return text.replaceAll('{baby}', baby).replaceAll('{rival}', RIVAL);
-}
-
-export function replyOptions(c: Complaint, baby: string): ReplyOption[] {
-  return c.replies.map((text, i) => ({ text: fill(text, baby), q: 2 - i }));
 }
 
 export type { Complaint };

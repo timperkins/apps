@@ -44,10 +44,10 @@ function goalFor(s: GameState, p: Player): Goal | null {
     return { key: `drop${b.id}`, x: p.x, y: p.y, act: 'grab' };
   }
   if (s.phone.ringing && free('phone')) return { key: 'phone', ...PHONE, act: 'hold' };
-  const talk = lineParents(s)
+  const drop = lineParents(s)
     .slice(0, 2)
-    .find((q) => q.state === 'queue' && q.talksLeft > 0 && (!q.talking || q.talking === p.id));
-  if (talk && free(`talk${talk.id}`)) return { key: `talk${talk.id}`, ...DESK, act: 'press' };
+    .find((q) => q.kind === 'drop' && q.state === 'queue');
+  if (drop && free(`drop${drop.id}`)) return { key: `drop${drop.id}`, ...DESK, act: 'grab' };
   const wanted = lineParents(s)
     .slice(0, 3)
     .find((q) => q.state === 'waitBaby');
@@ -101,15 +101,15 @@ export function botTick(s: GameState, p: Player, skill: number, rand: Rand) {
     return;
   }
   if (s.phase === 'heist') {
-    if (!p.stole) steal(s, p.id, p.stealOptions[0] ?? ITEM_IDS[0], rand);
+    const free = s.pedestals.find((x) => !x.takenBy);
+    if (!p.stole) steal(s, p.id, free?.item ?? ITEM_IDS[0]);
     return;
   }
   if (s.phase !== 'day') return;
   const m = p.mini;
   if (m) {
     const ok = rand() < skill;
-    const choice = m.kind === 'talk' ? (ok ? m.options.findIndex((o) => o.q === 2) : Math.floor(rand() * 3)) : 0;
-    miniResult(s, p.id, m.id, ok, choice, rand);
+    miniResult(s, p.id, m.id, ok, 0, rand);
     return;
   }
   let g = goals.get(p.id) ?? null;

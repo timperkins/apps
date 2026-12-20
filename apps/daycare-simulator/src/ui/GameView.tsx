@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ambient, isMuted, playEvent, setMuted, unlockAudio } from '../audio/sound';
 import { grabLabel, grabTarget, useLabel, useTarget } from '../game/actions';
-import { DAY_NAMES, DAYS, H, W, clock } from '../game/constants';
-import { level, type ItemId } from '../game/items';
+import { DAY_NAMES, DAYS, clock } from '../game/constants';
 import type { GameState } from '../game/types';
 import type { ClientMessage } from '../net/protocol';
-import { draw, type Positions } from '../render/draw';
+import { Renderer } from '../render3d/renderer';
 import { TouchControls, isTouch, useKeyboard, type InputState } from './controls';
-import { BottleGame, CribGame, TalkGame } from './minis';
-import { Ending, HeistPanel, Intro, Lobby, ReviewPanel, Stars } from './overlays';
+import { BottleGame, CribGame } from './minis';
+import { Ending, HeistBanner, Intro, Lobby, ReviewPanel, Stars } from './overlays';
 
 interface Props {
   // Returns the newest state; called every frame.
@@ -32,16 +31,16 @@ interface Toast {
 }
 
 export default function GameView({ getState, version, me, code, isHost, send, onStart, onAgain }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const input = useRef<InputState>({ mx: 0, my: 0, use: false });
-  const positions = useRef<Positions>({ players: {} });
   const lastSeq = useRef<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [muted, setMutedState] = useState(isMuted());
   const [touch] = useState(isTouch);
   const s = getState();
   const meP = s?.players[me];
-  const playing = s?.phase === 'day' && !!meP && !meP.mini;
+  const active = s?.phase === 'day' || s?.phase === 'heist';
+  const playing = active && !!meP && !meP.mini;
 
   useKeyboard(
     input,
@@ -73,43 +72,31 @@ export default function GameView({ getState, version, me, code, isHost, send, on
 
   // Render loop.
   useEffect(() => {
-    const c = canvas.current;
-    if (!c) return;
-    const ctx = c.getContext('2d')!;
+    const el = stage.current;
+    if (!el) return;
+    const r = new Renderer(el);
+    if (import.meta.env.DEV) (window as unknown as { __r: Renderer }).__r = r;
     let raf = 0;
     let last = performance.now();
+    let n = 0;
     const frame = (t: number) => {
-      const dt = Math.min(0.1, (t - last) / 1000);
-      last = t;
       const state = getState();
-      if (state) {
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const rect = c.getBoundingClientRect();
-        const scale = (rect.width / W) * dpr;
-        if (c.width !== Math.round(rect.width * dpr)) {
-          c.width = Math.round(rect.width * dpr);
-          c.height = Math.round(rect.height * dpr);
-        }
-        // Smooth other players between snapshots.
-        const pos = positions.current.players;
-        for (const p of Object.values(state.players)) {
-          const cur = pos[p.id];
-          if (!cur || isHost) pos[p.id] = { x: p.x, y: p.y };
-          else {
-            const k = Math.min(1, dt * 14);
-            cur.x += (p.x - cur.x) * k;
-            cur.y += (p.y - cur.y) * k;
-          }
-        }
-        ctx.setTransform(scale, 0, 0, scale, 0, 0);
-        draw(ctx, state, me, t / 1000, positions.current);
-        ambient(state);
+      // While a mini-game covers the screen, draw the scene at about 10fps so the mini-game gets the phone's attention.
+      const covered = !!state?.players[me]?.mini;
+      if (state && (!covered || n++ % 6 === 0)) {
+        const dt = Math.min(0.1, (t - last) / 1000);
+        last = t;
+        r.render(state, me, t / 1000, dt);
       }
+      if (state) ambient(state);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [getState, me, isHost]);
+    return () => {
+      cancelAnimationFrame(raf);
+      r.dispose();
+    };
+  }, [getState, me]);
 
   // Sounds and toasts for new events.
   useEffect(() => {
@@ -142,8 +129,8 @@ export default function GameView({ getState, version, me, code, isHost, send, on
 
   if (!s) return null;
   const mini = meP?.mini ?? null;
-  const gLabel = meP && s.phase === 'day' ? grabLabel(s, grabTarget(s, meP), meP) : '';
-  const uLabel = meP && s.phase === 'day' ? useLabel(s, useTarget(s, meP)) : '';
+  const gLabel = meP && active ? grabLabel(s, grabTarget(s, meP), meP) : '';
+  const uLabel = meP && active ? useLabel(s, useTarget(s, meP)) : '';
   const overtime = s.t > s.dayLength;
   const lastStars = s.results[s.results.length - 1]?.stars;
 
@@ -178,7 +165,8 @@ export default function GameView({ getState, version, me, code, isHost, send, on
         </button>
       </div>
       <div className="stage">
-        <canvas ref={canvas} className="world" style={{ aspectRatio: `${W} / ${H}` }} />
+        <div ref={stage} className="world" />
+        {s.phase === 'heist' && <HeistBanner s={s} me={me} />}
         {touch && <div className="rotate-hint">Turn your phone sideways 📱↪️</div>}
         <div className="toasts">
           {toasts.map((t) => (
@@ -187,7 +175,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
             </div>
           ))}
         </div>
-        {s.phase === 'day' && !touch && (gLabel || uLabel || meP?.act?.waiting) && (
+        {active && !touch && (gLabel || uLabel || meP?.act?.waiting) && (
           <div className="hint">
             {gLabel && (
               <span>
@@ -202,9 +190,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
           </div>
         )}
       </div>
-      {s.phase === 'day' && touch && !mini && (
-        <TouchControls grabLabel={gLabel} useLabel={uLabel} onGrab={() => send({ t: 'grab' })} />
-      )}
+      {active && touch && !mini && <TouchControls grabLabel={gLabel} useLabel={uLabel} onGrab={() => send({ t: 'grab' })} />}
 
       {mini && (
         <div className="overlay">
@@ -218,26 +204,14 @@ export default function GameView({ getState, version, me, code, isHost, send, on
               onDone={(ok) => finishMini(ok)}
             />
           )}
-          {mini.kind === 'talk' && (
-            <TalkGame
-              key={mini.id}
-              who={mini.who}
-              emoji={mini.emoji}
-              says={mini.says}
-              options={mini.options}
-              hint={level(s.items, 'script') > 0}
-              onDone={(choice) => finishMini(choice >= 0, choice)}
-            />
-          )}
         </div>
       )}
 
-      {s.phase !== 'day' && (
+      {!active && (
         <div className="overlay scroll">
           {s.phase === 'lobby' && <Lobby s={s} code={code} isHost={isHost} onStart={() => onStart?.()} />}
           {s.phase === 'intro' && <Intro s={s} />}
           {s.phase === 'review' && <ReviewPanel s={s} me={me} onReady={() => send({ t: 'ready' })} />}
-          {s.phase === 'heist' && <HeistPanel s={s} me={me} onSteal={(item: ItemId) => send({ t: 'steal', item })} />}
           {(s.phase === 'won' || s.phase === 'closed') && <Ending s={s} isHost={isHost} onAgain={() => onAgain?.()} />}
         </div>
       )}

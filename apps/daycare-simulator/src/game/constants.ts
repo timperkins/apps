@@ -1,7 +1,8 @@
-// World is a fixed 760 x 470 canvas: the daycare room, the sidewalk where parents line up,
-// and the rival daycare on the right.
-export const W = 760;
-export const H = 470;
+// World units are "pixels": 40 make a meter in the 3D scene. Our daycare is on the left, the
+// sidewalk where parents line up runs along the bottom, and the rival daycare is next door on
+// the right, across a strip of grass.
+export const PX_PER_M = 40;
+export const WORLD = { x0: 0, y0: 0, x1: 1010, y1: 470 };
 
 export const ROOM = { x0: 16, y0: 16, x1: 624, y1: 396 };
 export const WALK = { x0: 28, y0: 30, x1: 612, y1: 386 };
@@ -15,6 +16,20 @@ export const TABLES = [
 ];
 export const BIN = { x: 455, y: 46 };
 export const CRATE = { x: 560, y: 60 };
+export const RIVAL = { x0: 690, y0: 16, x1: 994, y1: 396 };
+// The rival's side window, facing our daycare across the grass.
+export const RIVAL_WINDOW = { x: 690, y: 206, half: 26 };
+export const PEDESTALS = [
+  { x: 760, y: 110 },
+  { x: 840, y: 110 },
+  { x: 920, y: 110 },
+  { x: 760, y: 200 },
+  { x: 920, y: 200 },
+  { x: 760, y: 290 },
+  { x: 840, y: 290 },
+  { x: 920, y: 290 },
+];
+export const T_WINDOW = 1.8;
 export const DESK = { x: 110, y: 372 };
 export const DOOR = { x: 46, y: 396 };
 export const CRIBS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({
@@ -32,7 +47,7 @@ export const DAYS = 7;
 export const DAY_LENGTH = 200;
 export const OVERTIME = 45;
 export const INTRO_TIME = 6;
-export const HEIST_TIME = 30;
+export const HEIST_TIME = 60;
 export const PICKUP_START = 0.66;
 
 export const MAX_MESSES = 40;

@@ -65,7 +65,7 @@ export default function Host() {
         setReady(s, from, rand);
         break;
       case 'steal':
-        steal(s, from, msg.item, rand);
+        steal(s, from, msg.item);
         break;
     }
   }, []);

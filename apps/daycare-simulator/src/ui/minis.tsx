@@ -2,7 +2,6 @@
 // sleeping baby into a crib, and answering a rude parent.
 import { useEffect, useRef, useState } from 'react';
 import { BABY_LOOKS } from '../game/constants';
-import type { ReplyOption } from '../game/types';
 
 function useHold(keys: string[], enabled = true) {
   const held = useRef(false);
@@ -48,7 +47,7 @@ function useFrame(fn: (dt: number) => void, running: boolean) {
     let last = performance.now();
     let raf = 0;
     const loop = (t: number) => {
-      const dt = Math.min(0.05, (t - last) / 1000);
+      const dt = Math.min(0.25, (t - last) / 1000);
       last = t;
       cb.current(dt);
       raf = requestAnimationFrame(loop);
@@ -152,12 +151,24 @@ export function BottleGame({ difficulty, onDone }: { difficulty: number; onDone:
   );
 }
 
-// ---------------------------------------------------------------- crib
+// ---------------------------------------------------------------- crib: pat to sleep
 
-const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
-const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
-const LOWER_KEYS = ['Space', 'KeyS', 'ArrowDown', 'KeyK'];
+const LANE_KEYS = [
+  ['KeyA', 'ArrowLeft', 'KeyF'],
+  ['KeyD', 'ArrowRight', 'KeyJ'],
+];
+const FALL = 1.6;
+const WINDOW_S = 0.2;
 
+interface Note {
+  t: number;
+  lane: number;
+  hit: boolean;
+  missed: boolean;
+}
+
+// Pat the baby's back in rhythm while lowering them into the crib, like a rhythm game:
+// notes slide down two lanes and you tap when each one reaches the line.
 export function CribGame({
   difficulty,
   look,
@@ -169,143 +180,152 @@ export function CribGame({
   name: string;
   onDone: (ok: boolean) => void;
 }) {
-  const left = useHold(LEFT_KEYS);
-  const right = useHold(RIGHT_KEYS);
-  const lower = useHold(LOWER_KEYS);
   const [, render] = useState(0);
-  const st = useRef({
-    n: 0,
-    v: 0,
-    h: 1,
-    done: false,
-    ok: false,
-    msg: `Hold LOWER to put ${name} down. Keep the needle in the middle.`,
-    gust: 0,
+  const st = useRef<{
+    time: number;
+    notes: Note[];
+    hits: number;
+    misses: number;
+    done: boolean;
+    ok: boolean;
+    msg: string;
+    flash: number[];
+  } | null>(null);
+  const allowed = Math.max(3, 5 - Math.round(difficulty * 2));
+  if (!st.current) {
+    const beat = 60 / (78 + difficulty * 30);
+    const notes: Note[] = [];
+    let t = 1.2;
+    let lane = 0;
+    for (let i = 0; i < 12; i++) {
+      notes.push({ t, lane, hit: false, missed: false });
+      lane = Math.random() < 0.6 ? 1 - lane : lane;
+      t += beat * (Math.random() < 0.2 + difficulty * 0.2 ? 0.5 : 1);
+    }
+    st.current = { time: 0, notes, hits: 0, misses: 0, done: false, ok: false, msg: `Pat ${name} to the beat!`, flash: [0, 0] };
+  }
+
+  const finish = (ok: boolean) => {
+    const s = st.current!;
+    if (s.done) return;
+    s.done = true;
+    s.ok = ok;
+    s.msg = ok ? `${name} is out cold. Gently into the crib…` : `${name} WOKE UP. 😱 WAAAAAH`;
+    setTimeout(() => onDone(ok), 1100);
+  };
+
+  const tap = (lane: number) => {
+    const s = st.current!;
+    if (s.done) return;
+    s.flash[lane] = 0.15;
+    const note = s.notes.find((n) => !n.hit && !n.missed && n.lane === lane && Math.abs(n.t - s.time) < WINDOW_S);
+    if (note) {
+      note.hit = true;
+      s.hits += 1;
+      playPat(lane);
+    }
+  };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const lane = LANE_KEYS.findIndex((keys) => keys.includes(e.code));
+      if (lane >= 0) {
+        e.preventDefault();
+        tap(lane);
+      }
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
   });
 
   useFrame((dt) => {
-    const s = st.current;
+    const s = st.current!;
     if (s.done) return;
-    const lowering = lower.current;
-    s.gust -= dt;
-    let kick = 0;
-    if (s.gust <= 0) {
-      // Every so often the baby twitches. More often when overtired.
-      s.gust = 0.6 + Math.random() * (1.6 - difficulty);
-      kick = (Math.random() < 0.5 ? -1 : 1) * (0.3 + difficulty * 0.9);
+    s.time += dt;
+    s.flash = s.flash.map((f) => Math.max(0, f - dt));
+    for (const n of s.notes) {
+      if (!n.hit && !n.missed && s.time - n.t > WINDOW_S) {
+        n.missed = true;
+        s.misses += 1;
+      }
     }
-    const k = (2 + difficulty * 5) * (lowering ? 1.5 : 0.6) * (s.h < 0.3 ? 1.4 : 1);
-    s.v += (Math.random() - 0.5) * k * dt * 6 + s.n * 0.9 * dt + kick * (lowering ? 1 : 0.4);
-    if (left.current) s.v -= 2.6 * dt;
-    if (right.current) s.v += 2.6 * dt;
-    s.v *= 1 - 1.2 * dt;
-    s.n += s.v * dt;
-    if (lowering) s.h = Math.max(0, s.h - 0.2 * dt);
-    if (Math.abs(s.n) >= 1) {
-      s.done = true;
-      s.msg = `${name} WOKE UP. 😱 WAAAAAH`;
-      setTimeout(() => onDone(false), 1200);
-    } else if (s.h <= 0) {
-      s.done = true;
-      s.ok = true;
-      s.msg = `Asleep in the crib. Back away slowly…`;
-      setTimeout(() => onDone(true), 1000);
-    }
+    if (s.misses > allowed) finish(false);
+    else if (s.notes.every((n) => n.hit || n.missed)) finish(true);
     render((x) => x + 1);
   }, true);
 
   const s = st.current;
-  const danger = Math.abs(s.n);
+  if (import.meta.env.DEV) (window as unknown as { __pat: unknown }).__pat = { s, tap };
+  const sleepy = s.hits / (s.notes.length - allowed);
   return (
     <div className="mini">
-      <h2>Crib transfer 🤫</h2>
-      <div className="crib-scene">
-        <div className="crib-baby" style={{ top: `${8 + (1 - s.h) * 58}%`, transform: `rotate(${s.n * 35}deg)` }}>
-          {BABY_LOOKS[look]}
-          <span className="zz">{s.done && !s.ok ? '😭' : '💤'}</span>
-        </div>
-        <div className="crib-box" />
+      <h2>Pat {name} to sleep 🤫</h2>
+      <div className="pat-baby" style={{ transform: `rotate(${s.misses * 6 * (s.misses % 2 ? 1 : -1)}deg)` }}>
+        {BABY_LOOKS[look]}
+        <span className="zz">{s.done && !s.ok ? '😭' : sleepy > 0.6 ? '💤' : '😪'}</span>
       </div>
-      <div className="needle-bar">
-        <div className="safe" />
-        <div
-          className="needle"
-          style={{ left: `${50 + s.n * 50}%`, background: danger > 0.7 ? '#e53935' : danger > 0.4 ? '#ffb300' : '#43a047' }}
-        />
+      <div className="meters">
+        <span>Sleepy {Math.min(100, Math.round(sleepy * 100))}%</span>
+        <span className={s.misses ? 'bad' : ''}>
+          Stirring {s.misses}/{allowed + 1}
+        </span>
+      </div>
+      <div className="lanes">
+        {[0, 1].map((lane) => (
+          <div key={lane} className={`lane ${s.flash[lane] > 0 ? 'flash' : ''}`}>
+            {s.notes
+              .filter((n) => n.lane === lane && !n.hit && s.time > n.t - FALL && s.time < n.t + WINDOW_S + 0.15)
+              .map((n, i) => (
+                <div
+                  key={i}
+                  className={`note ${n.missed ? 'missed' : ''}`}
+                  style={{ top: `${((s.time - (n.t - FALL)) / FALL) * 82}%` }}
+                >
+                  ✋
+                </div>
+              ))}
+            <div className="hitline" />
+          </div>
+        ))}
       </div>
       <p className={s.done ? (s.ok ? 'good' : 'bad') : ''}>{s.msg}</p>
       <div className="row">
-        <button className="hold-btn small-btn" disabled={s.done} {...holdProps(left)}>
-          ◀
-        </button>
-        <button className="hold-btn" disabled={s.done} {...holdProps(lower)}>
-          LOWER ⬇
-        </button>
-        <button className="hold-btn small-btn" disabled={s.done} {...holdProps(right)}>
-          ▶
-        </button>
+        {[0, 1].map((lane) => (
+          <button
+            key={lane}
+            className="hold-btn pad-btn"
+            disabled={s.done}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              tap(lane);
+            }}
+          >
+            {lane === 0 ? '◀ PAT' : 'PAT ▶'}
+          </button>
+        ))}
       </div>
-      <p className="dim small">Keys: A / D to steady, hold Space to lower</p>
+      <p className="dim small">Keys: A and D (or ← →) when a hand reaches the line</p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- parent
-
-const TALK_TIME = 12;
-
-export function TalkGame({
-  who,
-  emoji,
-  says,
-  options,
-  hint,
-  onDone,
-}: {
-  who: string;
-  emoji: string;
-  says: string;
-  options: ReplyOption[];
-  hint: boolean;
-  onDone: (choice: number) => void;
-}) {
-  const [left, setLeft] = useState(TALK_TIME);
-  const done = useRef(false);
-  const answer = (i: number) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(i);
-  };
-  useFrame((dt) => {
-    setLeft((l) => {
-      const next = l - dt;
-      if (next <= 0) answer(-1);
-      return Math.max(0, next);
-    });
-  }, true);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
-      if (i >= 0) answer(i);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  });
-  return (
-    <div className="mini talk">
-      <div className="parent-face">{emoji}</div>
-      <div className="who">{who}</div>
-      <div className="says">“{says}”</div>
-      <div className="timer">
-        <div style={{ width: `${(left / TALK_TIME) * 100}%` }} />
-      </div>
-      <div className="replies">
-        {options.map((o, i) => (
-          <button key={i} className={`reply ${hint && o.q === 2 ? 'hinted' : ''}`} onClick={() => answer(i)}>
-            <b>{i + 1}</b> {o.text} {hint && o.q === 2 ? '⭐' : ''}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+let patCtx: AudioContext | null = null;
+function playPat(lane: number) {
+  try {
+    patCtx ??= new AudioContext();
+    const t = patCtx.currentTime;
+    const o = patCtx.createOscillator();
+    const g = patCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(lane ? 180 : 150, t);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    g.gain.setValueAtTime(0.35, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(patCtx.destination);
+    o.start(t);
+    o.stop(t + 0.16);
+  } catch {
+    /* no audio */
+  }
 }

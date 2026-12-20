@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { COLORS, DAY_NAMES, DAYS } from '../game/constants';
 import { DAY_INTROS, RIVAL } from '../game/content';
-import { ITEMS, level, type ItemId } from '../game/items';
+import { ITEMS, type ItemId } from '../game/items';
 import type { GameState } from '../game/types';
 
 export function Stars({ value, size = 22 }: { value: number; size?: number }) {
@@ -84,9 +84,9 @@ export function HowTo() {
       <ul>
         <li>🍼 Hungry: make a bottle at the stove, carry it over, hold Use. Too hot and it burns.</li>
         <li>💩 Dirty: put the baby on a changing table and hold Use. 💥 Blowouts need two people.</li>
-        <li>🥱 Tired: carry the baby and hold Use to rock, then Grab at a crib and lower them gently.</li>
+        <li>🥱 Tired: carry the baby and hold Use to rock, then Grab at a crib and pat their back to the beat.</li>
         <li>☎️ Phone, 🧽 messes, 🧸 toys (into the bin), 📦 deliveries (two people).</li>
-        <li>❗ Parents at the front desk: press Use to talk, and hand over the right baby at pickup.</li>
+        <li>👪 Parents at the front desk: Grab to take their baby at drop-off, and bring them the right baby at pickup.</li>
       </ul>
       <p>Reach 10 stars on Yowl by day 7, or Tiny Tots closes forever.</p>
     </div>
@@ -175,7 +175,7 @@ export function ReviewPanel({ s, me, onReady }: { s: GameState; me: string; onRe
           ? 'TEN STARS. Is this... real?'
           : last
             ? 'That was day 7…'
-            : 'Tonight, you all sneak into the rival daycare. Each of you steals one thing.'}
+            : 'Tonight, you all break into the rival daycare. Each of you steals one thing.'}
       </p>
       <button className="big-btn" onClick={onReady} disabled={meP?.ready}>
         {meP?.ready ? 'Waiting for the others…' : r.stars >= 10 || last ? 'See what happens' : 'Sneak next door 🥷'}
@@ -187,42 +187,20 @@ export function ReviewPanel({ s, me, onReady }: { s: GameState; me: string; onRe
   );
 }
 
-export function HeistPanel({ s, me, onSteal }: { s: GameState; me: string; onSteal: (id: ItemId) => void }) {
+export function HeistBanner({ s, me }: { s: GameState; me: string }) {
   const p = s.players[me];
+  const taken = Object.values(s.players).filter((x) => x.stole);
   return (
-    <div className="panel heist">
-      <h1>🥷 Night heist</h1>
-      <p className="lede">{s.heistText}</p>
-      <p>Grab ONE thing before the motion lights come on ({Math.ceil(s.timer)}s).</p>
-      <div className="cards">
-        {p?.stealOptions.map((id) => {
-          const item = ITEMS[id];
-          const lvl = level(s.items, id);
-          return (
-            <button
-              key={id}
-              className={`card ${p.stole === id ? 'picked' : ''}`}
-              disabled={!!p.stole}
-              onClick={() => onSteal(id)}
-            >
-              <div className="card-emoji">{item.emoji}</div>
-              <b>
-                {item.name}
-                {lvl > 0 ? ` (have ×${lvl})` : ''}
-              </b>
-              <span className="small">{item.desc}</span>
-            </button>
-          );
-        })}
-      </div>
-      <ul className="players">
-        {Object.values(s.players).map((x) => (
-          <li key={x.id}>
-            <span className="dot" style={{ background: COLORS[x.color % COLORS.length] }} />
-            {x.name}: {x.stole ? `${ITEMS[x.stole].emoji} ${ITEMS[x.stole].name}` : 'sneaking…'}
-          </li>
-        ))}
-      </ul>
+    <div className="heist-banner">
+      <b>🥷 Night heist · {Math.ceil(s.timer)}s</b>
+      <span>
+        {p?.stole
+          ? `You got the ${ITEMS[p.stole].emoji} ${ITEMS[p.stole].name}. Waiting on the others (${taken.length}/${Object.keys(s.players).length}).`
+          : s.windowBroken
+            ? 'The window is open! Climb in and Grab ONE item off a golden pedestal.'
+            : "Sneak out the front door, cross the grass to the rival's side window and hold Use to smash it."}
+      </span>
+      <span className="dim small">{s.heistText}</span>
     </div>
   );
 }

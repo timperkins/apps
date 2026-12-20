@@ -1,6 +1,6 @@
 // Works out what a player's two buttons would do right now. The host uses it to run the game;
 // every device uses it to show the "[E] pick up Mia" hints.
-import { BIN, BOTTLE, CRATE, CRIBS, DESK, PHONE, REACH, TABLES } from './constants';
+import { BIN, BOTTLE, CRATE, CRIBS, DESK, PHONE, REACH, RIVAL_WINDOW, TABLES } from './constants';
 import type { Baby, GameState, Player } from './types';
 
 export type GrabTarget =
@@ -9,13 +9,15 @@ export type GrabTarget =
   | { kind: 'crib'; crib: number; transfer: boolean }
   | { kind: 'table'; table: number }
   | { kind: 'handover'; parentId: number }
+  | { kind: 'receive'; parentId: number }
+  | { kind: 'steal'; index: number }
   | { kind: 'bin' }
   | { kind: 'drop' };
 
 export type UseTarget =
   | { kind: 'feed'; babyId: number }
   | { kind: 'phone' }
-  | { kind: 'talk'; parentId: number }
+  | { kind: 'window' }
   | { kind: 'bottle' }
   | { kind: 'change'; table: number }
   | { kind: 'rock'; babyId: number }
@@ -42,13 +44,26 @@ export const isHungry = (b: Baby) => b.hunger >= 1;
 export const isDirty = (b: Baby) => b.dirty >= 1;
 export const isTired = (b: Baby) => b.tired >= 1 && !b.asleep;
 
-// Parents at the desk: the first two in line can be talked to, the first three can take a baby.
+// Parents at the desk: the first two in line can hand a baby over, the first three can take one.
 export function lineParents(s: GameState) {
   return s.parents.filter((p) => p.state === 'queue' || p.state === 'waitBaby');
 }
 
 export function grabTarget(s: GameState, p: Player): GrabTarget | null {
   if (p.mini) return null;
+  if (s.phase === 'heist') {
+    if (p.stole) return null;
+    let best: GrabTarget | null = null;
+    let bestD = REACH;
+    s.pedestals.forEach((ped, i) => {
+      const d = dist(p.x, p.y, ped.x, ped.y);
+      if (!ped.takenBy && d < bestD) {
+        bestD = d;
+        best = { kind: 'steal', index: i };
+      }
+    });
+    return best;
+  }
   const h = p.holding;
   if (h?.kind === 'baby') {
     const baby = s.babies.find((b) => b.id === h.id);
@@ -76,7 +91,13 @@ export function grabTarget(s: GameState, p: Player): GrabTarget | null {
   if (h?.kind === 'toy') return near(p, BIN, REACH + 6) ? { kind: 'bin' } : { kind: 'drop' };
   if (h?.kind === 'bottle') return { kind: 'drop' };
 
-  // Empty hands: nearest baby or thing on the floor.
+  // Empty hands: take a baby from a parent at drop-off, or the nearest baby or thing on the floor.
+  if (near(p, DESK, REACH + 14)) {
+    const parent = lineParents(s)
+      .slice(0, 2)
+      .find((q) => q.kind === 'drop' && q.state === 'queue');
+    if (parent) return { kind: 'receive', parentId: parent.id };
+  }
   let target: GrabTarget | null = null;
   let bestD = REACH;
   for (const b of s.babies) {
@@ -100,6 +121,9 @@ export function grabTarget(s: GameState, p: Player): GrabTarget | null {
 
 export function useTarget(s: GameState, p: Player): UseTarget | null {
   if (p.mini) return null;
+  if (s.phase === 'heist') {
+    return !s.windowBroken && dist(p.x, p.y, RIVAL_WINDOW.x, RIVAL_WINDOW.y) < REACH + 6 ? { kind: 'window' } : null;
+  }
   const h = p.holding;
   if (h?.kind === 'bottle') {
     let best: UseTarget | null = null;
@@ -116,12 +140,6 @@ export function useTarget(s: GameState, p: Player): UseTarget | null {
     if (best) return best;
   }
   if (s.phone.ringing && near(p, PHONE)) return { kind: 'phone' };
-  if (near(p, DESK, REACH + 14)) {
-    const parent = lineParents(s)
-      .slice(0, 2)
-      .find((q) => q.state === 'queue' && q.talksLeft > 0 && (q.talking === null || q.talking === p.id));
-    if (parent) return { kind: 'talk', parentId: parent.id };
-  }
   if (!h && near(p, BOTTLE)) return { kind: 'bottle' };
   if (!h) {
     for (let i = 0; i < TABLES.length; i++) {
@@ -172,6 +190,12 @@ export function grabLabel(s: GameState, t: GrabTarget | null, p: Player): string
       return 'Put on changing table';
     case 'handover':
       return 'Hand to parent';
+    case 'receive': {
+      const parent = s.parents.find((q) => q.id === t.parentId);
+      return `Take ${parent ? babyName(s, parent.babyId) : 'baby'}`;
+    }
+    case 'steal':
+      return 'Steal it!';
     case 'bin':
       return 'Toss in toy bin';
     case 'drop':
@@ -186,8 +210,8 @@ export function useLabel(s: GameState, t: UseTarget | null): string {
       return `Feed ${babyName(s, t.babyId)}`;
     case 'phone':
       return 'Answer phone';
-    case 'talk':
-      return 'Talk to parent';
+    case 'window':
+      return 'Break the window';
     case 'bottle':
       return s.formula > 0 ? 'Make a bottle' : 'Out of formula!';
     case 'change':

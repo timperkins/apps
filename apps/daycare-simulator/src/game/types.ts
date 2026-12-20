@@ -2,27 +2,18 @@ import type { ItemId } from './items';
 
 export type Phase = 'lobby' | 'intro' | 'day' | 'review' | 'heist' | 'won' | 'closed';
 
-export type Holding = { kind: 'baby'; id: number } | { kind: 'bottle' } | { kind: 'toy'; emoji: string };
-
-export interface ReplyOption {
-  text: string;
-  // 2 = smooth, 1 = meh, 0 = makes it worse.
-  q: number;
+export interface Pedestal {
+  item: ItemId;
+  x: number;
+  y: number;
+  takenBy: string | null;
 }
+
+export type Holding = { kind: 'baby'; id: number } | { kind: 'bottle' } | { kind: 'toy'; emoji: string };
 
 export type Mini =
   | { id: number; kind: 'bottle'; difficulty: number; started: number }
-  | { id: number; kind: 'crib'; difficulty: number; babyId: number; crib: number; started: number }
-  | {
-      id: number;
-      kind: 'talk';
-      parentId: number;
-      who: string;
-      emoji: string;
-      says: string;
-      options: ReplyOption[];
-      started: number;
-    };
+  | { id: number; kind: 'crib'; difficulty: number; babyId: number; crib: number; started: number };
 
 export interface Player {
   id: string;
@@ -40,8 +31,8 @@ export interface Player {
   act: { label: string; p: number; x: number; y: number; waiting?: string } | null;
   ready: boolean;
   interview: string;
-  stealOptions: ItemId[];
   stole: ItemId | null;
+  look: number;
   connected: boolean;
 }
 
@@ -112,9 +103,7 @@ export interface Parent {
   arrive: number;
   state: ParentState;
   patience: number;
-  talksLeft: number;
-  talking: string | null;
-  quality: number[];
+  look: number;
   x: number;
   y: number;
   bubble: string;
@@ -209,6 +198,10 @@ export interface GameState {
   taunt: { text: string; until: number } | null;
   nextTaunt: number;
   heistText: string;
+  // The heist: break the rival's window, then each player grabs one item off a pedestal.
+  windowHP: number;
+  windowBroken: boolean;
+  pedestals: Pedestal[];
   roomba: { x: number; y: number } | null;
   tables: (number | null)[];
   cribs: (number | null)[];

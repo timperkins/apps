@@ -20,7 +20,10 @@ import {
   MINI_TIMEOUT,
   OVERTIME,
   PICKUP_START,
+  PEDESTALS,
   PHONE,
+  RIVAL_WINDOW,
+  T_WINDOW,
   SPEED,
   T_CHANGE,
   T_CRATE,
@@ -48,9 +51,8 @@ import {
   TAUNTS,
   VOICEMAILS,
   fill,
-  replyOptions,
 } from './content';
-import { ITEM_IDS, MAX_LEVEL, level, type ItemId } from './items';
+import { ITEMS, ITEM_IDS, MAX_LEVEL, level, type ItemId } from './items';
 import { rateDay } from './rating';
 import type { Baby, DayStats, GameState, Mini, Parent, Player } from './types';
 
@@ -121,6 +123,9 @@ export function createState(hostId: string): GameState {
     taunt: null,
     nextTaunt: 12,
     heistText: '',
+    windowHP: 1,
+    windowBroken: false,
+    pedestals: [],
     roomba: null,
     tables: TABLES.map(() => null),
     cribs: CRIBS.map(() => null),
@@ -168,8 +173,8 @@ export function addPlayer(s: GameState, id: string, name: string, interview: str
     act: null,
     ready: false,
     interview,
-    stealOptions: [],
     stole: null,
+    look: Math.floor(Math.random() * 1000),
     connected: true,
   };
   s.players[id] = player;
@@ -311,12 +316,10 @@ function startDay(s: GameState, rand: Rand) {
     p.act = null;
     p.ready = false;
     p.stole = null;
-    p.stealOptions = [];
   });
 }
 
 function newParent(s: GameState, rand: Rand, b: Baby, kind: 'drop' | 'pick', arrive: number): Parent {
-  const talks = kind === 'drop' ? (s.day === 1 && rand() < 0.5 ? 2 : 1) : 1;
   return {
     id: s.nextId++,
     babyId: b.id,
@@ -326,9 +329,7 @@ function newParent(s: GameState, rand: Rand, b: Baby, kind: 'drop' | 'pick', arr
     arrive,
     state: 'waiting',
     patience: 1,
-    talksLeft: talks,
-    talking: null,
-    quality: [],
+    look: b.id * 7 + (kind === 'pick' ? 0 : 0),
     x: -40,
     y: LINE_Y,
     bubble: '',
@@ -369,10 +370,11 @@ export function setInput(s: GameState, id: string, mx: number, my: number, use: 
   p.my = len > 1 ? my / len : my;
   const pressed = use && !p.use;
   p.use = use;
-  if (pressed && s.phase === 'day') pressUse(s, p, rand);
+  if (pressed && s.phase === 'day') pressUse(s, p);
+  void rand;
 }
 
-function pressUse(s: GameState, p: Player, rand: Rand) {
+function pressUse(s: GameState, p: Player) {
   const t = useTarget(s, p);
   if (!t) return;
   if (t.kind === 'bottle') {
@@ -384,24 +386,6 @@ function pressUse(s: GameState, p: Player, rand: Rand) {
     const warmer = level(s.items, 'warmer');
     p.mini = { id: s.nextId++, kind: 'bottle', difficulty: clamp(0.8 - warmer * 0.25 - (s.day - 1) * 0.02, 0, 1), started: s.t };
     return;
-  }
-  if (t.kind === 'talk') {
-    const parent = s.parents.find((q) => q.id === t.parentId);
-    if (!parent) return;
-    const baby = s.babies.find((b) => b.id === parent.babyId);
-    const pool = parent.kind === 'drop' ? DROP_COMPLAINTS : PICK_COMPLAINTS;
-    const c = pick(rand, pool);
-    parent.talking = p.id;
-    p.mini = {
-      id: s.nextId++,
-      kind: 'talk',
-      parentId: parent.id,
-      who: parent.who,
-      emoji: parent.emoji,
-      says: fill(c.says, baby?.name ?? 'the baby'),
-      options: shuffle(rand, replyOptions(c, baby?.name ?? 'the baby')),
-      started: s.t,
-    };
   }
 }
 
@@ -428,7 +412,7 @@ function wake(s: GameState, b: Baby, text: string) {
 
 export function grab(s: GameState, id: string, rand: Rand) {
   const p = s.players[id];
-  if (!p || s.phase !== 'day') return;
+  if (!p || (s.phase !== 'day' && s.phase !== 'heist')) return;
   const t = grabTarget(s, p);
   if (!t) return;
   switch (t.kind) {
@@ -499,6 +483,22 @@ export function grab(s: GameState, id: string, rand: Rand) {
     case 'handover':
       handOver(s, p, t.parentId, rand);
       break;
+    case 'receive': {
+      const parent = s.parents.find((q) => q.id === t.parentId);
+      const b = parent && s.babies.find((x) => x.id === parent.babyId);
+      if (!parent || !b) return;
+      finishParent(s, parent, 0);
+      parent.bubble = pick(rand, ['Finally.', "Don't lose him.", 'Ugh. Bye.', "I'm watching you."]);
+      parent.bubbleUntil = s.t + 3;
+      b.at = 'held';
+      b.heldBy = p.id;
+      p.holding = { kind: 'baby', id: b.id };
+      event(s, 'dropoff', { text: `${b.name} has arrived. Good luck.` });
+      break;
+    }
+    case 'steal':
+      takePedestal(s, p, t.index);
+      break;
     case 'bin':
       p.holding = null;
       s.stats.toysBinned += 1;
@@ -555,11 +555,9 @@ function handOver(s: GameState, p: Player, parentId: number, rand: Rand) {
 }
 
 function finishParent(s: GameState, parent: Parent, penalty: number) {
-  const q = parent.quality.length ? parent.quality.reduce((a, b) => a + b, 0) / parent.quality.length / 2 : 0.5;
-  const score = clamp(0.35 + 0.35 * parent.patience + 0.3 * q - penalty, 0, 1);
+  const score = clamp(0.3 + 0.7 * parent.patience - penalty, 0, 1);
   s.stats.parentScores.push(score);
   parent.state = 'leaving';
-  parent.talking = null;
 }
 
 export function miniResult(s: GameState, id: string, miniId: number, ok: boolean, choice: number, rand: Rand) {
@@ -567,10 +565,11 @@ export function miniResult(s: GameState, id: string, miniId: number, ok: boolean
   const m = p?.mini;
   if (!p || !m || m.id !== miniId) return;
   p.mini = null;
-  resolveMini(s, p, m, ok, choice, rand);
+  void choice;
+  resolveMini(s, p, m, ok, rand);
 }
 
-function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, choice: number, rand: Rand) {
+function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, rand: Rand) {
   if (m.kind === 'bottle') {
     if (ok) {
       p.holding = { kind: 'bottle' };
@@ -600,42 +599,6 @@ function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, choice: numb
     }
     return;
   }
-  const parent = s.parents.find((q) => q.id === m.parentId);
-  if (!parent || parent.state !== 'queue') return;
-  parent.talking = null;
-  const q = m.options[choice]?.q ?? 0;
-  parent.quality.push(q);
-  const script = level(s.items, 'script');
-  if (q === 2) {
-    parent.talksLeft -= 1;
-    parent.patience = clamp(parent.patience + 0.2, 0, 1);
-    parent.bubble = pick(rand, ['Hmph. Fine.', 'Okay... good.', "That's... acceptable."]);
-  } else if (q === 1) {
-    parent.talksLeft -= 1;
-    parent.patience = clamp(parent.patience - 0.08 + script * 0.04, 0, 1);
-    parent.bubble = pick(rand, ['*eye roll*', 'Whatever.', 'Wow. Okay.']);
-  } else {
-    parent.patience = clamp(parent.patience - 0.25 + script * 0.06, 0, 1);
-    parent.bubble = pick(rand, ['EXCUSE ME?!', "I'd like to speak to your MANAGER.", "I'm writing this down."]);
-    event(s, 'angry', { text: `${parent.who}: "${parent.bubble}"` });
-  }
-  parent.bubbleUntil = s.t + 3;
-  if (parent.talksLeft <= 0) {
-    const b = s.babies.find((x) => x.id === parent.babyId);
-    if (parent.kind === 'drop' && b) {
-      finishParent(s, parent, 0);
-      b.at = 'floor';
-      b.x = DESK.x + 40;
-      b.y = DESK.y - 50;
-      b.tx = b.x;
-      b.ty = b.y;
-      event(s, 'dropoff', { text: `${b.name} has arrived. Good luck.` });
-    } else {
-      parent.state = 'waitBaby';
-      parent.bubble = `Bring me ${b?.name ?? 'my baby'}. NOW.`;
-      parent.bubbleUntil = s.t + 5;
-    }
-  }
 }
 
 function cancelMini(s: GameState, p: Player) {
@@ -643,10 +606,6 @@ function cancelMini(s: GameState, p: Player) {
   if (!m) return;
   p.mini = null;
   if (m.kind === 'crib') s.cribs[m.crib] = null;
-  if (m.kind === 'talk') {
-    const parent = s.parents.find((q) => q.id === m.parentId);
-    if (parent) parent.talking = null;
-  }
 }
 
 // ---------------------------------------------------------------- between days
@@ -678,32 +637,56 @@ function startHeist(s: GameState, rand: Rand) {
   s.phase = 'heist';
   s.timer = HEIST_TIME;
   s.heistText = pick(rand, HEIST_LINES);
-  const offered = new Set<ItemId>();
-  for (const p of Object.values(s.players)) {
-    const pool = ITEM_IDS.filter((id) => level(s.items, id) < MAX_LEVEL);
-    // Prefer things nobody has stolen yet, and avoid offering the same thing twice.
-    const ranked = shuffle(rand, pool).sort(
-      (a, b) => (offered.has(a) ? 1 : 0) - (offered.has(b) ? 1 : 0) || level(s.items, a) - level(s.items, b),
-    );
-    p.stealOptions = ranked.slice(0, 3);
-    p.stealOptions.forEach((id) => offered.add(id));
+  s.windowBroken = false;
+  s.windowHP = 1;
+  s.taunt = null;
+  const n = Math.min(PEDESTALS.length, Math.max(4, playerCount(s) + 2));
+  const pool = ITEM_IDS.filter((id) => level(s.items, id) < MAX_LEVEL);
+  // Prefer things nobody has stolen yet.
+  const ranked = shuffle(rand, pool).sort((a, b) => level(s.items, a) - level(s.items, b));
+  s.pedestals = shuffle(rand, PEDESTALS.slice(0, PEDESTALS.length))
+    .slice(0, n)
+    .map((pos, i) => ({ item: ranked[i % ranked.length], x: pos.x, y: pos.y, takenBy: null }));
+  Object.values(s.players).forEach((p, i) => {
     p.stole = null;
-  }
+    p.holding = null;
+    p.mini = null;
+    p.x = 470 + (i % 3) * 40;
+    p.y = 330 + Math.floor(i / 3) * 30;
+  });
 }
 
-export function steal(s: GameState, id: string, item: ItemId, rand: Rand) {
+function takePedestal(s: GameState, p: Player, index: number) {
+  const ped = s.pedestals[index];
+  if (!ped || ped.takenBy || p.stole) return;
+  ped.takenBy = p.id;
+  p.stole = ped.item;
+  event(s, 'steal', { pid: p.id, text: `${p.name} swiped the ${ITEMS[ped.item].name}!` });
+  // Everyone has loot: run home after a short beat so the last swipe is seen.
+  if (Object.values(s.players).every((x) => x.stole)) s.timer = Math.min(s.timer, 2.5);
+}
+
+// Used by the bots: walks no-one anywhere, just takes the pedestal holding that item.
+export function steal(s: GameState, id: string, item: ItemId) {
   const p = s.players[id];
-  if (!p || s.phase !== 'heist' || p.stole || !p.stealOptions.includes(item)) return;
-  p.stole = item;
-  event(s, 'steal', { pid: id, text: `${p.name} swiped the ${item}.` });
-  if (Object.values(s.players).every((x) => x.stole)) endHeist(s, rand);
+  if (!p || s.phase !== 'heist') return;
+  const index = s.pedestals.findIndex((x) => x.item === item && !x.takenBy);
+  if (index >= 0) takePedestal(s, p, index);
 }
 
 function endHeist(s: GameState, rand: Rand) {
+  // Anyone still empty-handed when the alarm goes off gets whatever was left.
   for (const p of Object.values(s.players)) {
-    if (!p.stole && p.stealOptions.length) p.stole = pick(rand, p.stealOptions);
+    if (!p.stole) {
+      const free = s.pedestals.find((x) => !x.takenBy);
+      if (free) {
+        free.takenBy = p.id;
+        p.stole = free.item;
+      }
+    }
     if (p.stole) s.items[p.stole] = Math.min(MAX_LEVEL, (s.items[p.stole] ?? 0) + 1);
   }
+  void rand;
   s.day += 1;
   startDay(s, rand);
 }
@@ -737,6 +720,18 @@ export function step(s: GameState, dt: number, rand: Rand) {
   }
   if (s.phase === 'heist') {
     s.timer -= dt;
+    for (const p of Object.values(s.players)) {
+      movePlayer(s, p, dt);
+      p.act = null;
+      if (p.use && useTarget(s, p)?.kind === 'window') {
+        s.windowHP -= dt / T_WINDOW;
+        p.act = { label: 'Break the window', p: 1 - s.windowHP, x: RIVAL_WINDOW.x, y: RIVAL_WINDOW.y };
+        if (s.windowHP <= 0 && !s.windowBroken) {
+          s.windowBroken = true;
+          event(s, 'glass', { text: 'CRASH! The window is open. Grab something and GO.' });
+        }
+      }
+    }
     if (s.timer <= 0) endHeist(s, rand);
     return;
   }
@@ -748,7 +743,7 @@ export function step(s: GameState, dt: number, rand: Rand) {
     if (p.mini && s.t - p.mini.started > MINI_TIMEOUT) {
       const m = p.mini;
       p.mini = null;
-      resolveMini(s, p, m, false, -1, rand);
+      resolveMini(s, p, m, false, rand);
     }
     movePlayer(s, p, dt);
   }
@@ -776,8 +771,29 @@ function movePlayer(s: GameState, p: Player, dt: number) {
   if (s.messes.some((m) => dist(p.x, p.y, m.x, m.y) < 14)) speed *= 0.5;
   else if (s.things.some((t) => t.kind === 'toy' && dist(p.x, p.y, t.x, t.y) < 12)) speed *= 0.7;
   if (p.holding?.kind === 'baby') speed *= 0.9;
-  p.x = clamp(p.x + p.mx * speed * dt, WALK.x0, WALK.x1);
-  p.y = clamp(p.y + p.my * speed * dt, WALK.y0, WALK.y1);
+  const nx = p.x + p.mx * speed * dt;
+  const ny = p.y + p.my * speed * dt;
+  if (walkable(s, nx, p.y)) p.x = nx;
+  if (walkable(s, p.x, ny)) p.y = ny;
+  if (!walkable(s, p.x, p.y)) {
+    p.x = clamp(p.x, WALK.x0, WALK.x1);
+    p.y = clamp(p.y, WALK.y0, WALK.y1);
+  }
+}
+
+const inside = (x: number, y: number, x0: number, y0: number, x1: number, y1: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+// Where a player can stand. During the day that is just our room; at night the door, the
+// sidewalk, the grass next door and (once the window is broken) the rival's daycare open up.
+export function walkable(s: GameState, x: number, y: number): boolean {
+  if (inside(x, y, WALK.x0, WALK.y0, WALK.x1, WALK.y1)) return true;
+  if (s.phase !== 'heist') return false;
+  if (inside(x, y, DOOR.x - 22, WALK.y1, DOOR.x + 22, 412)) return true;
+  if (inside(x, y, 12, 408, 998, 460)) return true;
+  if (inside(x, y, 634, 28, 678, 460)) return true;
+  if (!s.windowBroken) return false;
+  if (inside(x, y, 670, RIVAL_WINDOW.y - RIVAL_WINDOW.half + 8, 712, RIVAL_WINDOW.y + RIVAL_WINDOW.half - 8)) return true;
+  return inside(x, y, 704, 30, 980, 384);
 }
 
 function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
@@ -1033,16 +1049,18 @@ function tickParents(s: GameState, dt: number, rand: Rand) {
         q.state = 'done';
         continue;
       }
-      q.state = 'queue';
+      q.state = q.kind === 'drop' ? 'queue' : 'waitBaby';
       q.x = -30;
-      event(s, 'arrive', { text: `${q.who} is at the door.` });
+      const b2 = s.babies.find((x) => x.id === q.babyId);
+      q.bubble = fill(pick(rand, q.kind === 'drop' ? DROP_COMPLAINTS : PICK_COMPLAINTS).says, b2?.name ?? 'the baby');
+      q.bubbleUntil = s.t + 6;
+      event(s, 'arrive', { text: `${q.who} is at the door${q.kind === 'pick' ? ` for ${b2?.name ?? 'their baby'}` : ''}.` });
     }
   }
   line.forEach((q, slot) => {
     const target = lineX(slot);
     q.x += Math.sign(target - q.x) * Math.min(Math.abs(target - q.x), 90 * dt);
     q.y = LINE_Y;
-    if (q.talking) return;
     q.patience = Math.max(0, q.patience - (dt / 70) * sign * script * (slot < 2 ? 1.2 : 1));
     q.honkIn -= dt * (1.5 - q.patience);
     if (q.honkIn <= 0) {
