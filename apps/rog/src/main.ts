@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'shark-tank-escape',
+    name: 'Shark Tank Escape',
+    emoji: '🦈',
+    blurb: 'Grab treasure off the reef and get it to the boat before the shark gets you. Up to 8 players.',
+    color: '#1f8fc4',
+  },
 ];
 
 function gameUrl(id: string): string {

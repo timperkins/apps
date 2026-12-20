@@ -8,6 +8,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Rocket Designer: `apps/rocket-designer/`, `rocket-designer.trom.dev`
 - Football Battle: `apps/football-battle/`, `football-battle.trom.dev`
 - Lava Escape: `apps/lava-escape/`, `lava-escape.trom.dev`
+- Shark Tank Escape: `apps/shark-tank-escape/`, `shark-tank-escape.trom.dev`
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 - Hatchlings: `apps/hatchlings/`, `hatchlings.trom.dev`
 
