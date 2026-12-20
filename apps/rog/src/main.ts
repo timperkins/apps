@@ -72,11 +72,19 @@ const GAMES: Game[] = [
     color: '#d6408f',
   },
   {
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
+  },
+  {
     id: 'space-restaurant',
     name: 'Space Restaurant',
     emoji: '🛸',
     blurb: 'Cook weird alien food for hungry space customers. Cook together with up to 8 friends.',
     color: '#6a3fd0',
+    path: true,
   },
 ];
 

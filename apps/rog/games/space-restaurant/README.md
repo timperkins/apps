@@ -1,6 +1,6 @@
 # Space Restaurant
 
-Cook weird alien food for hungry space customers, at [space-restaurant.trom.dev](https://space-restaurant.trom.dev), linked from the ROG picker.
+Cook weird alien food for hungry space customers, at [rog.trom.dev/space-restaurant/](https://rog.trom.dev/space-restaurant/), linked from the ROG picker.
 
 - Aliens land at the counter and order a dish. Their speech bubble shows the dish and its recipe (ingredients → station).
 - Tap ingredients to put them on your tray (up to 3), then tap a station: 🔥 Laser Grill, 🫕 Bubble Pot or ❄️ Freeze Ray. When it dings, tap it to put the food on your plate, then tap the alien. Leave it too long and it burns.
