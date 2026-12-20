@@ -8,10 +8,11 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Rocket Designer: `apps/rocket-designer/`, `rocket-designer.trom.dev`
 - Football Battle: `apps/football-battle/`, `football-battle.trom.dev`
 - Lava Escape: `apps/lava-escape/`, `lava-escape.trom.dev`
-- Shark Tank Escape: `apps/shark-tank-escape/`, `shark-tank-escape.trom.dev`
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 - Hatchlings: `apps/hatchlings/`, `hatchlings.trom.dev`
 
 New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
+
+- Shark Tank Escape: `games/shark-tank-escape/`, `rog.trom.dev/shark-tank-escape/`
 
 A passcode screen (`src/gate.ts`, code `123`) comes first. Three wrong tries lock it for 5 minutes; the lock clears by itself. The right code lasts until the tab is closed.

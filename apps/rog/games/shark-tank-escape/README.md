@@ -1,6 +1,6 @@
 # Shark Tank Escape
 
-`shark-tank-escape.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/shark-tank-escape/`, one of the ROG games, built and deployed with the picker (see `../README.md`).
 
 Grab treasure off the reef and swim it back to the boat before a shark eats you. Two-minute dives.
 Solo, or up to 8 friends, each on their own phone.

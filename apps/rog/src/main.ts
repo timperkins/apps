@@ -77,6 +77,7 @@ const GAMES: Game[] = [
     emoji: '🦈',
     blurb: 'Grab treasure off the reef and get it to the boat before the shark gets you. Up to 8 players.',
     color: '#1f8fc4',
+    path: true,
   },
 ];
 

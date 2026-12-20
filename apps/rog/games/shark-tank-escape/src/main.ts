@@ -20,9 +20,9 @@ function showScreen(which: keyof typeof screens | null) {
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('shark-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('shark-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('shark-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('shark-tank-escape-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('shark-tank-escape-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('shark-tank-escape-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -31,7 +31,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('shark-color', c);
+    localStorage.setItem('shark-tank-escape-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -43,7 +43,7 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Diver';
 
 function showBest() {
-  const b = Number(localStorage.getItem('shark-best') || 0);
+  const b = Number(localStorage.getItem('shark-tank-escape-best') || 0);
   $('best').textContent = b ? `Your best solo haul: 💰 ${b}` : '';
 }
 showBest();
@@ -376,9 +376,9 @@ function finish(res: [number, number][]) {
   const mine = res.find(([id]) => id === myId)?.[1] ?? 0;
   let title = 'Time’s up!';
   if (mode === 'solo') {
-    const prev = Number(localStorage.getItem('shark-best') || 0);
+    const prev = Number(localStorage.getItem('shark-tank-escape-best') || 0);
     if (mine > prev) {
-      localStorage.setItem('shark-best', String(mine));
+      localStorage.setItem('shark-tank-escape-best', String(mine));
       title = prev ? 'New best haul! 🏆' : `You banked 💰 ${mine}!`;
     } else title = `You banked 💰 ${mine}`;
   } else if (sorted[0]?.[0] === myId && mine > 0 && (sorted[1]?.[1] ?? -1) < mine) title = 'You won! 🏆';
@@ -529,7 +529,7 @@ const joinCode = new URLSearchParams(location.search).get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('shark-name')) void join(joinCode);
+  if (localStorage.getItem('shark-tank-escape-name')) void join(joinCode);
   else {
     msg('Type your name, pick a color, then tap Join.');
     nameInput.focus();
