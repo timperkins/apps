@@ -199,9 +199,23 @@ const SKINS = ['#f5d0a9', '#e0ac7e', '#c68642', '#8d5524', '#ffdbb5'];
 const HATS = ['#8a5a2b', '#555', '#c0392b', '#2c3e50', '#d4ac0d'];
 const PANTS = ['#34495e', '#5d4037', '#2d3e66', '#4a4a4a'];
 
-export function randomHuman(): HumanLook {
-  const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-  return { shirt: pick(SHIRTS), skin: pick(SKINS), hat: pick(HATS), pants: pick(PANTS) };
+/** Number of different human looks; a look is picked by a number below this. */
+export const HUMAN_LOOKS = SHIRTS.length * SKINS.length * HATS.length * PANTS.length;
+const lookCache = new Map<number, HumanLook>();
+/** The look for a number, so a host can tell other players which look a human has. */
+export function humanLook(n: number): HumanLook {
+  let look = lookCache.get(n);
+  if (!look) {
+    let k = Math.abs(Math.floor(n)) % HUMAN_LOOKS;
+    const take = <T>(a: T[]) => {
+      const v = a[k % a.length];
+      k = Math.floor(k / a.length);
+      return v;
+    };
+    look = { shirt: take(SHIRTS), skin: take(SKINS), hat: take(HATS), pants: take(PANTS) };
+    lookCache.set(n, look);
+  }
+  return look;
 }
 
 /** A little cartoon hunter with a big foam club. */

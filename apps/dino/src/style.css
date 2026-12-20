@@ -230,3 +230,58 @@ svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
   #banner b { font-size: 36px; }
   #banner span { font-size: 16px; }
 }
+
+/* Playing with friends */
+#mute { margin-left: 0; }
+#invite span:empty { display: none; }
+#join h2, #invitePanel h2 { margin: 0; color: #fff; font-size: 34px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+input.code {
+  width: 6.2em;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  background: rgba(255, 250, 235, 0.96);
+  color: #2b2118;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
+p.code.big {
+  margin: 0;
+  padding: 6px 24px;
+  border-radius: 18px;
+  background: rgba(255, 250, 235, 0.96);
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+p.code.big:empty { display: none; }
+#invitePanel .lead, #join .lead { max-width: 30em; }
+.wavepick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 250, 235, 0.92);
+  font-size: 18px;
+  font-weight: 700;
+}
+.wavepick input, .wavepick select {
+  font: inherit;
+  font-size: 18px;
+  border: 2px solid #d9cdb4;
+  border-radius: 10px;
+  padding: 2px 6px;
+  background: #fff;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
+.wavepick input { width: 4.2em; text-align: center; }

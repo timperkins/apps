@@ -14,10 +14,11 @@ import {
   drawMuscles,
   humanLookFor,
   drawMeat,
-  randomHuman,
-  type HumanLook,
+  humanLook,
+  HUMAN_LOOKS,
 } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 
 // ---------------------------------------------------------------------------
 // Rules, straight from the paper design.
@@ -27,7 +28,8 @@ export const RULES = {
   humanDamage: 5, // "Each human does 5 damage."
   humanHealth: 10, // "The humans have 10 health."
   meatPerHuman: 3, // "A human drops three meat."
-  bagSize: 10, // "You can hold 10 meat."
+  // The paper said "You can hold 10 meat", but Tim asked for no limit, so you can sell
+  // 80 or 1,000 meat in one go.
   coinsPerMeat: 2, // "Sell one meat for two coins."
   areaCost: 200, // "Spend 200 coins on a bigger area."
   helperCost: 5, // "Spend 5 coins to get a T-rex that will fight and bring you meat."
@@ -46,7 +48,9 @@ export const RULES = {
   baseHitDamage: 13_555, // "enemies do 13,555 damage to base"
   barrierBreakSecs: 5, // "humans can temporarily break your base barrier (for 5 sec)"
   barrierHits: 25, // guess: hits the barrier takes before it breaks
-  waveEvery: 300, // "each 5 min a huge wave of humans comes"
+  waveEvery: 30, // default seconds between waves; players pick their own on the title screen
+  minWaveEvery: 5,
+  maxWaveEvery: 60 * 60,
   waveStep: 100, // "1st = 100, 2nd = 200, 3rd = 300 etc."
   wavesPerMap: 5, // "once wave 5 ... you move to a new map"
   mapHealthMult: 6, // "with enemies 6x harder in health"
@@ -89,19 +93,32 @@ interface Dino extends Vec {
   hurtT: number;
   atkCd: number;
 }
-interface Player extends Dino {
-  dead: number; // > 0 while waiting to respawn
+/** Where a guest should draw something; it slides there smoothly between updates. */
+interface Smooth {
+  tx?: number;
+  ty?: number;
+  moving?: boolean;
 }
-interface Helper extends Dino {
+interface Player extends Dino, Smooth {
+  id: number; // 0 is the device hosting the world
+  dead: number; // > 0 while waiting to respawn
+  meat: number;
+  spawnN: number; // goes up each time this dino respawns at the base
+  fullWarnT: number;
+  atkHeld: boolean;
+}
+interface Helper extends Dino, Smooth {
+  id: number;
   wander: Vec;
 }
 type HumanKind = 'normal' | 'strong' | 'gold';
-interface Human extends Vec {
+interface Human extends Vec, Smooth {
+  id: number;
   hp: number;
   maxHp: number;
   kind: HumanKind;
   wave: boolean;
-  look: HumanLook;
+  look: number;
   face: 1 | -1;
   walk: number;
   atkCd: number;
@@ -116,6 +133,7 @@ interface Meat extends Vec {
   age: number;
 }
 interface Fx {
+  sent?: boolean; // the host already passed it on to friends
   kind: 'poof' | 'ring' | 'text' | 'crack';
   x: number;
   y: number;
@@ -126,6 +144,7 @@ interface Fx {
 }
 
 interface Save {
+  waveEvery: number;
   coins: number;
   meat: number;
   morph: number;
@@ -142,6 +161,7 @@ const SAVE_KEY = 'dino.save.v1';
 
 function loadSave(): Save {
   const fresh: Save = {
+    waveEvery: RULES.waveEvery,
     coins: 0,
     meat: 0,
     morph: 0,
@@ -158,15 +178,17 @@ function loadSave(): Save {
     if (!raw) return fresh;
     const s = JSON.parse(raw) as Partial<Save>;
     const num = (v: unknown, max: number) => (typeof v === 'number' && v >= 0 ? Math.min(Math.floor(v), max) : 0);
+    const every = typeof s.waveEvery === 'number' ? Math.min(RULES.maxWaveEvery, Math.max(RULES.minWaveEvery, Math.round(s.waveEvery))) : RULES.waveEvery;
     return {
+      waveEvery: every,
       coins: num(s.coins, 1e9),
-      meat: num(s.meat, RULES.bagSize),
+      meat: num(s.meat, 1e9),
       morph: num(s.morph, RULES.maxMorphs),
       area: num(s.area, RULES.maxAreas - 1),
       helpers: num(s.helpers, 100_000),
       mapNo: num(s.mapNo, 1000),
       waveNo: num(s.waveNo, RULES.wavesPerMap - 1),
-      waveT: typeof s.waveT === 'number' && s.waveT > 0 ? Math.min(s.waveT, RULES.waveEvery) : RULES.waveEvery,
+      waveT: typeof s.waveT === 'number' && s.waveT > 0 ? Math.min(s.waveT, every) : every,
       baseHp: typeof s.baseHp === 'number' && s.baseHp > 0 ? Math.min(s.baseHp, RULES.baseMaxHp) : RULES.baseMaxHp,
       turrets: num(s.turrets, RULES.maxTurrets),
     };
@@ -176,8 +198,8 @@ function loadSave(): Save {
 }
 
 const save = loadSave();
+let waveEvery = save.waveEvery; // seconds between waves, picked on the title screen
 let coins = save.coins;
-let meat = save.meat;
 let morph = save.morph;
 let area = save.area;
 let mapNo = save.mapNo; // 0 = Grassy Hills, 1 = Cold Ice, ... 4 = Grassy Hills again (harder)
@@ -216,20 +238,39 @@ function layoutTurrets(): void {
 }
 layoutTurrets();
 
-const player: Player = { x: 0, y: 30, hp: maxHp(), face: 1, walk: 0, biteT: 0, hurtT: 0, atkCd: 0, dead: 0 };
+let nextId = 1;
+function newPlayer(id: number): Player {
+  const a = Math.random() * Math.PI * 2;
+  const r = id === 0 ? 0 : 50;
+  return { id, x: BASE.x + Math.cos(a) * r, y: BASE.y + 30 + Math.sin(a) * r * 0.5, hp: maxHp(), face: 1, walk: 0, biteT: 0, hurtT: 0, atkCd: 0, dead: 0, meat: 0, spawnN: 0, fullWarnT: 0, atkHeld: false };
+}
+/** This device's dino. On a guest it moves right away and the host is told where it went. */
+let player: Player = newPlayer(0);
+player.meat = save.meat;
+let players: Player[] = [player];
+
+/** Solo, hosting a world friends can join, or playing in a friend's world. */
+const net = {
+  role: 'solo' as 'solo' | 'host' | 'guest',
+  room: null as Room | null,
+  /** Host only: each friend's connection and their dino. */
+  links: new Map<Link, Player>(),
+  /** Guest only: the connection to the host. */
+  host: null as Link | null,
+};
 let humans: Human[] = [];
 let meats: Meat[] = [];
 let helpers: Helper[] = [];
 let fx: Fx[] = [];
 let spawnT = 1;
 let saveT = 0;
-let fullWarnT = 0;
 let time = 0;
 let running = false;
 
 function newHelper(): Helper {
   const a = Math.random() * Math.PI * 2;
   return {
+    id: nextId++,
     x: BASE.x + Math.cos(a) * 50,
     y: BASE.y + Math.sin(a) * 50,
     hp: RULES.helperHealth,
@@ -244,7 +285,8 @@ function newHelper(): Helper {
 for (let i = 0; i < save.helpers; i++) helpers.push(newHelper());
 
 function writeSave(): void {
-  const s: Save = { coins, meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets };
+  if (net.role === 'guest') return; // a guest is playing in someone else's world
+  const s: Save = { waveEvery, coins, meat: player.meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets };
   localStorage.setItem(SAVE_KEY, JSON.stringify(s));
 }
 
@@ -258,6 +300,7 @@ app.innerHTML = `
     <div class="pill hp"><span class="heart">❤</span><div class="bar"><i></i></div><b id="hpText"></b></div>
     <div class="pill">${MEAT_SVG}<b id="meatText"></b></div>
     <div class="pill">${COIN_SVG}<b id="coinText"></b></div>
+    <button id="invite" class="pill btn" aria-label="Play with friends">👥 <span id="inviteText">Friends</span></button>
     <button id="mute" class="pill btn" aria-label="Sound"></button>
     <div class="status">
       <div class="pill base"><span>🏰</span><div class="bar"><i></i></div><b id="baseText"></b></div>
@@ -277,12 +320,34 @@ app.innerHTML = `
       <li>Chomp humans to get ${MEAT_SVG}</li>
       <li>Sell meat at your base for ${COIN_SVG}</li>
       <li>Buy helper T-rexes, dino turrets, a bigger area and morphs</li>
-      <li>Every 5 minutes a huge wave attacks your base!</li>
+      <li>Every <span id="waveHow"></span> a huge wave attacks your base!</li>
       <li>Beat wave 5 to move on to a new map.</li>
     </ul>
+    <label class="wavepick">Waves every
+      <input id="waveNum" type="number" inputmode="numeric" min="1" max="3600" />
+      <select id="waveUnit"><option value="1">seconds</option><option value="60">minutes</option></select>
+    </label>
     <button id="play" class="primary">Play</button>
+    <button id="joinOpen" class="ghost">👥 Join a friend's game</button>
     <p class="fine" id="controls"></p>
     <button id="reset" class="ghost small" hidden>Start over</button>
+  </section>
+  <section id="join" class="screen" hidden>
+    <h2>Join a friend</h2>
+    <p class="lead">Type the code on your friend's screen</p>
+    <input id="joinCode" class="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" />
+    <button id="joinGo" class="primary">Join</button>
+    <p class="fine" id="joinMsg"></p>
+    <button id="joinBack" class="ghost small">Back</button>
+  </section>
+  <section id="invitePanel" class="screen" hidden>
+    <h2>Play with friends</h2>
+    <p class="lead" id="inviteLead">Opening your game…</p>
+    <p class="code big" id="inviteCode"></p>
+    <p class="fine" id="inviteHow"></p>
+    <button id="inviteShare" class="ghost" hidden>Share link</button>
+    <p class="fine" id="inviteWho"></p>
+    <button id="inviteClose" class="primary">Back to the hunt</button>
   </section>
   <section id="shop" class="screen" hidden>
     <h2>Base Shop</h2>
@@ -310,7 +375,7 @@ const touchFirst = matchMedia('(pointer: coarse)').matches;
 $('controls').textContent = touchFirst
   ? 'Drag anywhere to walk. Tap CHOMP to bite.'
   : 'Move with arrow keys or WASD. Space to chomp. B for the shop at your base.';
-if (coins || meat || morph || area || helpers.length || mapNo || waveNo || turrets) {
+if (coins || player.meat || morph || area || helpers.length || mapNo || waveNo || turrets) {
   $('play').textContent = 'Keep playing';
   $('reset').hidden = false;
 }
@@ -332,8 +397,29 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
+// Messages and sounds. On the host, ones for everyone (or for one friend) are also sent on.
+type SoundName = keyof typeof sfx;
+interface NetEvent {
+  k: 'toast' | 'banner' | 'sfx';
+  to?: number;
+  a: string;
+  b?: string;
+}
+let outEvents: NetEvent[] = [];
+const forOthers = (to?: Player) => net.role === 'host' && net.links.size > 0 && (!to || to !== player);
+const forMe = (to?: Player) => !to || to === player;
+
+function toast(msg: string, to?: Player): void {
+  if (forOthers(to)) outEvents.push({ k: 'toast', to: to?.id, a: msg });
+  if (forMe(to)) showToast(msg);
+}
+function sound(name: SoundName, to?: Player): void {
+  if (forOthers(to)) outEvents.push({ k: 'sfx', to: to?.id, a: name });
+  if (forMe(to)) sfx[name]();
+}
+
 let toastTimer = 0;
-function toast(msg: string): void {
+function showToast(msg: string): void {
   toastEl.textContent = msg;
   toastEl.hidden = false;
   clearTimeout(toastTimer);
@@ -342,6 +428,7 @@ function toast(msg: string): void {
 
 let bannerTimer = 0;
 function banner(big: string, small: string): void {
+  if (forOthers()) outEvents.push({ k: 'banner', a: big, b: small });
   bannerEl.innerHTML = '<b></b><span></span>';
   bannerEl.querySelector('b')!.textContent = big;
   bannerEl.querySelector('span')!.textContent = small;
@@ -368,6 +455,7 @@ let joy: { id: number; sx: number; sy: number; x: number; y: number } | null = n
 
 window.addEventListener('keydown', (e) => {
   unlockAudio();
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   const k = e.key.toLowerCase();
@@ -470,11 +558,12 @@ function makeHuman(p: Vec, wave: boolean): Human {
   const hp = RULES.humanHealth * mult * healthMult();
   return {
     ...p,
+    id: nextId++,
     hp,
     maxHp: hp,
     kind,
     wave,
-    look: randomHuman(),
+    look: Math.floor(Math.random() * HUMAN_LOOKS),
     face: 1,
     walk: 0,
     atkCd: 1,
@@ -489,7 +578,7 @@ function spawnHuman(): void {
   const half = worldHalf();
   for (let tries = 0; tries < 30; tries++) {
     const p = { x: (Math.random() * 2 - 1) * (half - 40), y: (Math.random() * 2 - 1) * (half - 40) };
-    if (dist(p, player) < 520 || dist(p, BASE) < baseR() + 220) continue;
+    if (players.some((pl) => dist(p, pl) < 520) || dist(p, BASE) < baseR() + 220) continue;
     humans.push(makeHuman(p, false));
     return;
   }
@@ -503,19 +592,19 @@ function spawnWaveHuman(): void {
     const t = Math.random() * 2 - 1;
     const side = Math.floor(Math.random() * 4);
     p = side === 0 ? { x: t * half, y: -half } : side === 1 ? { x: t * half, y: half } : side === 2 ? { x: -half, y: t * half } : { x: half, y: t * half };
-    if (dist(p, player) > 380) break;
+    if (players.every((pl) => dist(p, pl) > 380)) break;
   }
   humans.push(makeHuman(p, true));
 }
 
-function hitHuman(h: Human, dmg: number, byPlayer: boolean, quiet = false): void {
+function hitHuman(h: Human, dmg: number, byPlayer: Player | null, quiet = false): void {
   if (h.hp <= 0) return;
   h.hp -= dmg;
   h.hurtT = 0.15;
   if (!quiet) addText(h.x, h.y - 70, `-${fmt(dmg)}`, '#ffe066');
   if (h.hp <= 0) {
     fx.push({ kind: 'poof', x: h.x, y: h.y - 25, t: 0, life: 0.5 });
-    if (byPlayer) sfx.poof();
+    if (byPlayer) sound('poof', byPlayer);
     const drops = RULES.meatPerHuman * (h.kind === 'gold' ? 4 : h.kind === 'strong' ? 2 : 1);
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -528,51 +617,65 @@ function hitHuman(h: Human, dmg: number, byPlayer: boolean, quiet = false): void
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 
-function playerAttack(): void {
-  if (player.atkCd > 0 || player.dead) return;
+/** The attack button. On a guest it only shows the bite; the host does the damage. */
+function playerAttack(p: Player = player): void {
+  if (p.atkCd > 0 || p.dead) return;
+  if (net.role === 'guest') {
+    p.atkCd = morph >= 3 ? 0.65 : 0.4;
+    p.biteT = morph >= 3 ? 0.45 : 0.25;
+    sfx[morph >= 3 ? 'roar' : 'chomp']();
+    net.host?.send({ t: 'atk' });
+    return;
+  }
   const dmg = RULES.damage[morph];
   if (morph >= 3) {
     // Third morph: a big roar that hits every human close by.
-    player.atkCd = 0.65;
-    player.biteT = 0.45;
-    fx.push({ kind: 'ring', x: player.x, y: player.y - 30, t: 0, life: 0.45 });
-    sfx.roar();
-    for (const h of humans) if (dist(h, player) < ROAR_RADIUS) hitHuman(h, dmg, true);
+    p.atkCd = 0.65;
+    p.biteT = 0.45;
+    fx.push({ kind: 'ring', x: p.x, y: p.y - 30, t: 0, life: 0.45 });
+    if (p === player) sfx.roar();
+    for (const h of humans) if (dist(h, p) < ROAR_RADIUS) hitHuman(h, dmg, p);
     return;
   }
-  player.atkCd = 0.4;
-  player.biteT = 0.25;
+  p.atkCd = 0.4;
+  p.biteT = 0.25;
   const reach = 85 + morph * 8;
   let best: Human | null = null;
   let bestD = reach;
   for (const h of humans) {
-    const d = dist(h, player);
+    const d = dist(h, p);
     if (d < bestD) {
       best = h;
       bestD = d;
     }
   }
   if (best) {
-    player.face = best.x >= player.x ? 1 : -1;
-    hitHuman(best, dmg, true);
-    sfx.chomp();
-  } else {
-    sfx.chomp();
+    p.face = best.x >= p.x ? 1 : -1;
+    hitHuman(best, dmg, p);
+  }
+  if (p === player) sfx.chomp();
+}
+
+function hurtPlayer(p: Player, dmg: number): void {
+  if (p.dead || safeIn(p)) return;
+  p.hp -= dmg;
+  p.hurtT = 0.2;
+  sound('hurt', p);
+  addText(p.x, p.y - 90, `-${dmg}`, '#ff6b6b');
+  if (p.hp <= 0) {
+    p.hp = 0;
+    p.dead = 2;
+    fx.push({ kind: 'poof', x: p.x, y: p.y - 30, t: 0, life: 0.7 });
+    toast('Oh no! Back to your base...', p);
   }
 }
 
-function hurtPlayer(dmg: number): void {
-  if (player.dead || safeIn(player)) return;
-  player.hp -= dmg;
-  player.hurtT = 0.2;
-  sfx.hurt();
-  addText(player.x, player.y - 90, `-${dmg}`, '#ff6b6b');
-  if (player.hp <= 0) {
-    player.hp = 0;
-    player.dead = 2;
-    fx.push({ kind: 'poof', x: player.x, y: player.y - 30, t: 0, life: 0.7 });
-    toast('Oh no! Back to your base...');
-  }
+function respawn(p: Player): void {
+  p.dead = 0;
+  p.x = BASE.x + (p.id ? (Math.random() - 0.5) * 80 : 0);
+  p.y = BASE.y + 30;
+  p.hp = maxHp();
+  p.spawnN++;
 }
 
 function moveToward(e: Vec, target: Vec, speed: number, dt: number, stopAt = 0): boolean {
@@ -592,17 +695,9 @@ function clampWorld(e: Vec): void {
   e.y = Math.max(-half, Math.min(half, e.y));
 }
 
-function updatePlayer(dt: number): void {
-  if (player.dead > 0) {
-    player.dead -= dt;
-    if (player.dead <= 0) {
-      player.dead = 0;
-      player.x = BASE.x;
-      player.y = BASE.y + 30;
-      player.hp = maxHp();
-    }
-    return;
-  }
+/** Walk this device's dino with the keys or the joystick. */
+function moveMe(dt: number): void {
+  if (player.dead) return;
   const mv = moveInput();
   const speed = 210 + morph * 12;
   player.x += mv.x * speed * dt;
@@ -610,30 +705,35 @@ function updatePlayer(dt: number): void {
   clampWorld(player);
   if (mv.x) player.face = mv.x > 0 ? 1 : -1;
   player.walk = mv.x || mv.y ? player.walk + dt : 0;
-  player.atkCd -= dt;
-  player.biteT -= dt;
-  player.hurtT -= dt;
-  if (attackHeld) playerAttack();
+}
+
+/** Host only: every dino. Friends' dinos are moved by their own devices. */
+function updatePlayer(p: Player, dt: number): void {
+  if (p.dead > 0) {
+    p.dead -= dt;
+    if (p.dead <= 0) respawn(p);
+    return;
+  }
+  if (p === player) moveMe(dt);
+  else p.walk = p.moving ? p.walk + dt : 0;
+  p.atkCd -= dt;
+  p.biteT -= dt;
+  p.hurtT -= dt;
+  p.fullWarnT -= dt;
+  if (p === player ? attackHeld : p.atkHeld) playerAttack(p);
 
   // Heal in the base (not while the barrier is broken).
-  if (safeIn(player) && player.hp < maxHp()) {
-    player.hp = Math.min(maxHp(), player.hp + 15 * dt);
+  if (safeIn(p) && p.hp < maxHp()) {
+    p.hp = Math.min(maxHp(), p.hp + 15 * dt);
   }
 
-  // Pick up meat.
+  // Pick up meat. There's no limit to how much you can carry.
   for (const m of meats) {
-    if (m.age < 0.3 || dist(m, player) > 50) continue;
-    if (meat >= RULES.bagSize) {
-      if (fullWarnT <= 0) {
-        toast('Your bag is full! Sell meat at your base.');
-        fullWarnT = 4;
-      }
-      break;
-    }
-    meat++;
+    if (m.age < 0.3 || dist(m, p) > 50) continue;
+    p.meat++;
     m.age = -1; // mark taken
-    sfx.pickup();
-    addText(player.x, player.y - 95, '+1 🍖');
+    sound('pickup', p);
+    addText(p.x, p.y - 95, '+1 🍖');
   }
 }
 
@@ -649,7 +749,7 @@ function hitBase(h: Human): void {
       barrierBroken = RULES.barrierBreakSecs;
       barrierHits = RULES.barrierHits;
       fx.push({ kind: 'crack', x: BASE.x, y: BASE.y, t: 0, life: 0.8 });
-      sfx.hurt();
+      sound('hurt');
       toast(`The humans broke your barrier! It's down for ${RULES.barrierBreakSecs} seconds!`);
     }
   }
@@ -659,18 +759,18 @@ function hitBase(h: Human): void {
 function baseDestroyed(): void {
   baseHp = RULES.baseMaxHp;
   waveNo = 0;
-  waveT = RULES.waveEvery;
+  waveT = waveEvery;
   waveQueue = 0;
   barrierBroken = 0;
   barrierHits = RULES.barrierHits;
   humans = humans.filter((h) => !h.wave);
   banner('Base smashed!', `The waves start over on ${mapName()}.`);
-  sfx.hurt();
+  sound('hurt');
 }
 
 function updateHumans(dt: number): void {
   const targets: Dino[] = [];
-  if (!player.dead && !safeIn(player)) targets.push(player);
+  for (const p of players) if (!p.dead && !safeIn(p)) targets.push(p);
   for (const hp of helpers) if (!safeIn(hp)) targets.push(hp);
   const open = barrierBroken > 0;
   const keepOut = baseR() + 18;
@@ -698,7 +798,7 @@ function updateHumans(dt: number): void {
         h.atkCd = 1.1;
         h.swing = 1;
         const mult = h.kind === 'gold' ? RULES.gold.youDamage : h.kind === 'strong' ? RULES.strong.youDamage : 1;
-        if (target === player) hurtPlayer(RULES.humanDamage * mult);
+        if (players.includes(target as Player)) hurtPlayer(target as Player, RULES.humanDamage * mult);
         else hurtHelper(target as Helper, RULES.humanDamage * mult);
       }
     } else if (h.wave) {
@@ -717,7 +817,7 @@ function updateHumans(dt: number): void {
         const half = worldHalf() - 60;
         h.wander = { x: (Math.random() * 2 - 1) * half, y: (Math.random() * 2 - 1) * half };
         // When the T-rex hides in its base, humans prowl around outside it.
-        if (!player.dead && inBase(player) && Math.random() < 0.6) {
+        if (players.some((p) => !p.dead && inBase(p)) && Math.random() < 0.6) {
           const a = Math.random() * Math.PI * 2;
           const r = baseR() + 50 + Math.random() * 120;
           h.wander = { x: BASE.x + Math.cos(a) * r, y: BASE.y + Math.sin(a) * r };
@@ -807,7 +907,7 @@ function updateHelpers(dt: number): void {
         goal.age = -1;
         coins += RULES.coinsPerMeat;
         addText(h.x, h.y - 60, `+${RULES.coinsPerMeat}`, '#ffd23c');
-        sfx.pickup();
+        sound('pickup');
       }
     } else {
       let prey: Human | null = null;
@@ -825,11 +925,12 @@ function updateHelpers(dt: number): void {
         if (pd < 60 && h.atkCd <= 0) {
           h.atkCd = 0.8;
           h.biteT = 0.25;
-          hitHuman(prey, 5, false, humans.length > 60);
+          hitHuman(prey, 5, null, humans.length > 60);
         }
       } else {
         if (dist(h, h.wander) < 20 || Math.random() < 0.005) {
-          h.wander = { x: player.x + (Math.random() - 0.5) * 300, y: player.y + (Math.random() - 0.5) * 300 };
+          const lead = players[Math.floor(Math.random() * players.length)];
+          h.wander = { x: lead.x + (Math.random() - 0.5) * 300, y: lead.y + (Math.random() - 0.5) * 300 };
         }
         moved = moveToward(h, h.wander, 120, dt, 10);
         if (moved) h.face = h.wander.x >= h.x ? 1 : -1;
@@ -905,7 +1006,7 @@ function updateTurrets(dt: number): void {
       let ad = Math.atan2(dy, dx) - t.aim;
       while (ad > Math.PI) ad -= Math.PI * 2;
       while (ad < -Math.PI) ad += Math.PI * 2;
-      if (Math.abs(ad) < 0.3) hitHuman(h, dps * dt, false, true);
+      if (Math.abs(ad) < 0.3) hitHuman(h, dps * dt, null, true);
     }
   }
 }
@@ -914,24 +1015,22 @@ function startWave(): void {
   waveNo++;
   const size = waveNo * RULES.waveStep;
   waveQueue += size;
-  waveT = RULES.waveEvery;
+  waveT = waveEvery;
   banner(`WAVE ${waveNo}!`, `${size} humans are coming for your base!`);
-  sfx.roar();
+  sound('roar');
 }
 
 function nextMap(): void {
   mapNo++;
   waveNo = 0;
-  waveT = RULES.waveEvery;
+  waveT = waveEvery;
   waveQueue = 0;
   baseHp = RULES.baseMaxHp;
   barrierBroken = 0;
   barrierHits = RULES.barrierHits;
   humans = [];
   meats = [];
-  player.x = BASE.x;
-  player.y = BASE.y + 30;
-  player.hp = maxHp();
+  for (const p of players) respawn(p);
   const harder = mapNo >= MAPS.length ? ' It is a LOT harder this time!' : '';
   banner(mapName(), `Humans have ${fmt(healthMult())}x health now.${harder}`);
   writeSave();
@@ -960,7 +1059,7 @@ function updateWaves(dt: number): void {
 
 function update(dt: number): void {
   time += dt;
-  updatePlayer(dt);
+  for (const p of players) updatePlayer(p, dt);
   updateHelpers(dt);
   updateTurrets(dt);
   updateHumans(dt);
@@ -976,7 +1075,6 @@ function update(dt: number): void {
   for (const f of fx) f.t += dt;
   fx = fx.filter((f) => f.t < f.life);
   if (fx.length > 250) fx.splice(0, fx.length - 250);
-  fullWarnT -= dt;
   saveT -= dt;
   if (saveT <= 0) {
     saveT = 3;
@@ -996,11 +1094,11 @@ interface Item {
   buy: () => void;
 }
 
-function items(): Item[] {
+function items(buyer: Player = player): Item[] {
   const list: Item[] = [];
   list.push({
     id: 'helper',
-    title: `Helper T-rex (you have ${helpers.length})`,
+    title: `Helper T-rex (you have ${fmt(net.role === 'guest' ? guestHelperCount : helpers.length)})`,
     desc: 'Fights humans and sells the meat it grabs right away, so the coins go straight to you. If it gets knocked out it is gone for good.',
     cost: RULES.helperCost,
     buy: () => helpers.push(newHelper()),
@@ -1038,17 +1136,19 @@ function items(): Item[] {
     cost: RULES.morphCost,
     done: morph >= RULES.maxMorphs ? 'You are the ultimate T-rex!' : undefined,
     buy: () => {
+      // Morphs are for the whole team, so every dino grows and heals up.
       morph++;
-      player.hp = maxHp();
-      fx.push({ kind: 'ring', x: player.x, y: player.y - 30, t: 0, life: 0.6 });
-      sfx.roar();
+      for (const p of players) p.hp = maxHp();
+      fx.push({ kind: 'ring', x: buyer.x, y: buyer.y - 30, t: 0, life: 0.6 });
+      sound('roar');
     },
   });
   return list;
 }
 
 function renderShop(): void {
-  $('shopMeat').textContent = `${meat}/${RULES.bagSize}`;
+  const meat = player.meat;
+  $('shopMeat').textContent = fmt(meat);
   $('shopCoins').textContent = String(coins);
   const box = $('items');
   box.innerHTML = '';
@@ -1059,7 +1159,7 @@ function renderShop(): void {
   const sb = document.createElement('button');
   sb.className = 'buy';
   sb.disabled = meat === 0;
-  sb.innerHTML = meat ? `Sell ${meat} for ${meat * RULES.coinsPerMeat} ${COIN_SVG}` : 'No meat';
+  sb.innerHTML = meat ? `Sell all ${fmt(meat)} for ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}` : 'No meat';
   sb.addEventListener('click', () => {
     sellMeat();
     renderShop();
@@ -1084,19 +1184,12 @@ function renderShop(): void {
       b.disabled = coins < it.cost;
       b.addEventListener('click', (e) => {
         if (coins < it.cost) return sfx.nope();
-        // Shift+click buys as many as you can afford (helpers stop at 1,000 per click).
-        let bought = 0;
-        let cur: Item | undefined = it;
-        while (cur && !cur.done && coins >= cur.cost && bought < 1000) {
-          coins -= cur.cost;
-          cur.buy();
-          bought++;
-          if (!e.shiftKey) break;
-          cur = items().find((x) => x.id === it.id);
-        }
-        if (bought > 1) toast(`Bought ${bought}!`);
         sfx.buy();
-        writeSave();
+        if (net.role === 'guest') {
+          net.host?.send({ t: 'buy', id: it.id, many: e.shiftKey });
+          return; // the shop redraws when the host says the coins changed
+        }
+        buyItem(player, it.id, e.shiftKey);
         renderShop();
       });
     }
@@ -1105,13 +1198,34 @@ function renderShop(): void {
   }
 }
 
-function sellMeat(): void {
-  if (!meat) return;
-  const got = meat * RULES.coinsPerMeat;
+/** Host only. Shift+click buys as many as you can afford (helpers stop at 1,000 per click). */
+function buyItem(p: Player, id: string, many: boolean): void {
+  let bought = 0;
+  let cur = items(p).find((x) => x.id === id);
+  while (cur && !cur.done && coins >= cur.cost && bought < 1000) {
+    coins -= cur.cost;
+    cur.buy();
+    bought++;
+    if (!many) break;
+    cur = items(p).find((x) => x.id === id);
+  }
+  if (bought > 1) toast(`Bought ${bought}!`, p);
+  writeSave();
+}
+
+/** Sells every bit of meat you carry at once, however much that is. */
+function sellMeat(p: Player = player): void {
+  if (!p.meat) return;
+  if (net.role === 'guest') {
+    net.host?.send({ t: 'sell' });
+    sfx.coin();
+    return;
+  }
+  const got = p.meat * RULES.coinsPerMeat;
   coins += got;
-  addText(player.x, player.y - 100, `+${got}`, '#ffd23c');
-  meat = 0;
-  sfx.coin();
+  addText(p.x, p.y - 100, `+${fmt(got)}`, '#ffd23c');
+  p.meat = 0;
+  sound('coin', p);
   writeSave();
 }
 
@@ -1124,7 +1238,7 @@ function closeShop(): void {
   shopEl.hidden = true;
 }
 shopBtn.addEventListener('click', openShop);
-sellBtn.addEventListener('click', sellMeat);
+sellBtn.addEventListener('click', () => sellMeat());
 $('closeShop').addEventListener('click', closeShop);
 
 // ---------------------------------------------------------------------------
@@ -1592,7 +1706,7 @@ function drawWorld(cam: Vec): void {
         ctx.translate(h.x, h.y);
         if (h.kind === 'gold') drawGoldGlow(ctx, time + h.x * 0.01);
         ctx.scale(h.face * big, big);
-        const look = humanLookFor(h.kind, h.look);
+        const look = humanLookFor(h.kind, humanLook(h.look));
         drawHuman(ctx, look, h.walk, h.swing, h.hurtT > 0);
         if (h.kind === 'strong') drawMuscles(ctx, look.skin, h.hurtT > 0);
         ctx.restore();
@@ -1628,28 +1742,30 @@ function drawWorld(cam: Vec): void {
       },
     });
   }
-  if (!player.dead) {
+  for (const p of players) {
+    if (p.dead) continue;
     list.push({
-      y: player.y,
+      y: p.y,
       draw: () => {
         const s = 1 + morph * 0.12;
-        shadow(player.x, player.y, 30 * s);
+        shadow(p.x, p.y, 30 * s);
         if (morph >= 3) {
           ctx.fillStyle = `rgba(200,150,255,${0.18 + Math.sin(time * 4) * 0.08})`;
           ctx.beginPath();
-          ctx.arc(player.x, player.y - 35 * s, 55 * s, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y - 35 * s, 55 * s, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.save();
-        ctx.translate(player.x, player.y);
-        ctx.scale(player.face * s, s);
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.face * s, s);
         drawDino(ctx, MORPH_LOOKS[morph], {
-          walk: player.walk,
-          mouth: player.biteT > 0 ? 1 : 0,
-          flash: player.hurtT > 0,
+          walk: p.walk,
+          mouth: p.biteT > 0 ? 1 : 0,
+          flash: p.hurtT > 0,
         });
         ctx.restore();
-        drawBar(player.x, player.y - 92 * s, 50, player.hp / maxHp(), inBase(player) ? '#7dff8a' : '#4ade80');
+        drawBar(p.x, p.y - 92 * s, 50, p.hp / maxHp(), inBase(p) ? '#7dff8a' : '#4ade80');
+        if (players.length > 1) drawTag(p, p.x, p.y - 100 * s);
       },
     });
   }
@@ -1718,6 +1834,22 @@ function drawWorld(cam: Vec): void {
   ctx.restore();
 }
 
+const TAG_COLORS = ['#ff7a2f', '#3b9bff', '#b05cff', '#2fbf71', '#ff4fa3', '#d4a20a', '#1fb5b5', '#8a6a4a'];
+const tagColor = (p: Player) => TAG_COLORS[p.id % TAG_COLORS.length];
+/** "You" over your own dino and a player number over friends, so you can tell them apart. */
+function drawTag(p: Player, x: number, y: number): void {
+  const text = p === player ? 'YOU' : `P${p.id + 1}`;
+  ctx.font = '900 14px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const w = ctx.measureText(text).width + 14;
+  ctx.fillStyle = tagColor(p);
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - 18, w, 20, 10);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, x, y - 3);
+}
+
 /** An arrow at the edge of the screen pointing home when the base is off screen. */
 function drawBaseArrow(cam: Vec): void {
   const sx = (BASE.x - cam.x) * scale + W / 2;
@@ -1766,8 +1898,11 @@ function drawJoystick(): void {
 }
 
 let hudKey = '';
+/** Wave humans still to beat. A guest only sees humans near it, so the host sends the count. */
+let guestWaveLeft = 0;
+const waveLeft = () => (net.role === 'guest' ? guestWaveLeft : waveQueue + humans.filter((h) => h.wave).length);
 function wavePillText(): string {
-  const live = waveQueue + humans.filter((h) => h.wave).length;
+  const live = waveLeft();
   if (live > 0) return `Wave ${waveNo}/${RULES.wavesPerMap}: ${live} left`;
   if (waveNo >= RULES.wavesPerMap) return 'Map cleared!';
   const t = Math.ceil(waveT);
@@ -1776,7 +1911,8 @@ function wavePillText(): string {
 function updateHud(): void {
   const atBase = !player.dead && inBase(player);
   const waveLabel = wavePillText();
-  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}`;
+  const meat = player.meat;
+  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${players.length}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}`;
   if (key === hudKey) return;
   hudKey = key;
   $('baseText').textContent = fmt(baseHp);
@@ -1787,15 +1923,391 @@ function updateHud(): void {
   $('waveText').textContent = waveLabel;
   $('hpText').textContent = `${Math.ceil(player.hp)}/${maxHp()}`;
   ($('hud').querySelector('.hp .bar i') as HTMLElement).style.width = `${(player.hp / maxHp()) * 100}%`;
-  $('meatText').textContent = `${meat}/${RULES.bagSize}`;
-  $('coinText').textContent = String(coins);
+  $('meatText').textContent = fmt(meat);
+  $('coinText').textContent = fmt(coins);
+  $('inviteText').textContent = players.length > 1 ? String(players.length) : net.role === 'guest' ? '' : 'Friends';
   shopBtn.hidden = !atBase;
   sellBtn.hidden = !atBase || meat === 0;
-  sellBtn.innerHTML = `Sell ${meat} ${MEAT_SVG} → ${meat * RULES.coinsPerMeat} ${COIN_SVG}`;
+  sellBtn.innerHTML = `Sell ${fmt(meat)} ${MEAT_SVG} → ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}`;
   helpEl.hidden = !atBase;
   helpEl.textContent = atBase ? (barrierBroken > 0 ? 'Barrier is down! Your base is not safe!' : 'Safe in your base. Healing!') : '';
   if (!atBase && !shopEl.hidden) closeShop();
 }
+
+// ---------------------------------------------------------------------------
+// Playing with friends. The device that invites runs the world (the host). Each friend's
+// device moves its own dino and tells the host where it is and when it bites; the host
+// sends back what's near that dino about 15 times a second.
+// ---------------------------------------------------------------------------
+type GuestMsg =
+  | { t: 'hi' }
+  | { t: 'me'; x: number; y: number; f: 1 | -1; m: boolean; a: boolean; n: number }
+  | { t: 'atk' }
+  | { t: 'sell' }
+  | { t: 'buy'; id: string; many: boolean };
+interface Snap {
+  t: 's';
+  /** coins, morph, area, mapNo, waveNo, waveT, wave humans left, baseHp, barrierHits, barrierBroken, turrets, helpers, waveEvery */
+  g: number[];
+  /** hp, dead, meat, spawnN, x, y, hurt */
+  you: number[];
+  P: number[][];
+  H: number[][];
+  D: number[][];
+  M: number[];
+  T: number[][];
+  F: [number, number, number, number, number, string?, string?][];
+  E: NetEvent[];
+}
+type HostMsg = { t: 'welcome'; id: number; x: number; y: number } | { t: 'full' } | Snap;
+const MAX_PLAYERS = 8;
+
+const SNAP_EVERY = 1 / 15;
+const VIEW = 1300; // how far from a friend's dino the host sends humans, helpers and meat
+const FX_KINDS: Fx['kind'][] = ['poof', 'ring', 'text', 'crack'];
+const KINDS: HumanKind[] = ['normal', 'strong', 'gold'];
+let snapT = 0;
+const r1 = (n: number) => Math.round(n);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+// --- Host side ---
+
+async function hostGame(): Promise<void> {
+  if (net.room || net.role === 'guest') return;
+  const room = await openRoom();
+  net.room = room;
+  net.role = 'host';
+  room.onLink((link) => {
+    let p: Player | null = null;
+    link.onMessage((raw) => {
+      const m = raw as GuestMsg;
+      if (m.t === 'hi') {
+        if (p) return;
+        if (players.length >= MAX_PLAYERS) {
+          link.send({ t: 'full' } satisfies HostMsg);
+          setTimeout(() => link.close(), 500);
+          return;
+        }
+        // The lowest free number, so a friend who rejoins gets P2 back rather than P9.
+        let id = 1;
+        while (players.some((o) => o.id === id)) id++;
+        const np = newPlayer(id);
+        p = np;
+        players.push(np);
+        net.links.set(link, np);
+        link.send({ t: 'welcome', id: np.id, x: np.x, y: np.y } satisfies HostMsg);
+        snapT = 0;
+        toast(`P${np.id + 1} joined the hunt!`);
+        sfx.roar();
+        renderInvite();
+        return;
+      }
+      if (p) fromGuest(p, m);
+    });
+    link.onClose(() => {
+      if (!p) return;
+      const gone = p;
+      players = players.filter((x) => x !== gone);
+      net.links.delete(link);
+      toast(`P${gone.id + 1} left the game.`);
+      renderInvite();
+    });
+  });
+}
+
+function fromGuest(p: Player, m: GuestMsg): void {
+  if (m.t === 'me') {
+    // Ignore where a dino says it is while it's knocked out or from before it respawned.
+    if (p.dead || m.n !== p.spawnN || !Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+    p.x = m.x;
+    p.y = m.y;
+    clampWorld(p);
+    p.face = m.f === -1 ? -1 : 1;
+    p.moving = !!m.m;
+    p.atkHeld = !!m.a;
+  } else if (m.t === 'atk') {
+    playerAttack(p);
+  } else if (m.t === 'sell') {
+    if (inBase(p)) sellMeat(p);
+  } else if (m.t === 'buy') {
+    if (inBase(p) && typeof m.id === 'string') buyItem(p, m.id, !!m.many);
+  }
+}
+
+function sendSnaps(): void {
+  const newFx = fx.filter((f) => !f.sent);
+  for (const f of newFx) f.sent = true;
+  const events = outEvents;
+  outEvents = [];
+  const g = [coins, morph, area, mapNo, waveNo, r2(waveT), waveLeft(), baseHp, barrierHits, r2(barrierBroken), turrets, helpers.length, waveEvery];
+  const T = turretList.map((t) => [r2(t.aim), t.firing > 0 ? 1 : 0]);
+  for (const [link, me] of net.links) {
+    const near = (v: Vec) => Math.abs(v.x - me.x) < VIEW && Math.abs(v.y - me.y) < VIEW;
+    const snap: Snap = {
+      t: 's',
+      g,
+      you: [r2(me.hp), me.dead > 0 ? 1 : 0, me.meat, me.spawnN, r1(me.x), r1(me.y), me.hurtT > 0 ? 1 : 0],
+      P: players.filter((o) => o !== me).map((o) => [o.id, r1(o.x), r1(o.y), o.face, o.walk > 0 ? 1 : 0, o.biteT > 0 ? 1 : 0, o.hurtT > 0 ? 1 : 0, r2(o.hp), o.dead > 0 ? 1 : 0]),
+      H: humans.filter(near).map((h) => [h.id, r1(h.x), r1(h.y), KINDS.indexOf(h.kind), h.look, h.face, h.walk > 0 ? 1 : 0, r2(h.swing), h.hurtT > 0 ? 1 : 0, r2(h.hp / h.maxHp), h.wave ? 1 : 0]),
+      D: helpers.filter(near).map((d) => [d.id, r1(d.x), r1(d.y), d.face, d.walk > 0 ? 1 : 0, d.biteT > 0 ? 1 : 0, d.hurtT > 0 ? 1 : 0, r2(d.hp / RULES.helperHealth)]),
+      M: meats.filter(near).flatMap((m) => [r1(m.x), r1(m.y)]),
+      T,
+      F: newFx.filter(near).map((f) => [FX_KINDS.indexOf(f.kind), r1(f.x), r1(f.y), r2(f.t), f.life, f.text, f.color]),
+      E: events.filter((e) => e.to === undefined || e.to === me.id),
+    };
+    link.send(snap);
+  }
+}
+
+// --- Guest side ---
+
+let sendT = 0;
+let gameFull = false;
+let lastSent = '';
+
+async function joinGame(code: string): Promise<void> {
+  const msg = $('joinMsg');
+  msg.textContent = 'Looking for the game…';
+  $<HTMLButtonElement>('joinGo').disabled = true;
+  let link: Link;
+  try {
+    link = await joinRoom(code);
+  } catch (err) {
+    msg.textContent = `Couldn't join: ${(err as Error).message || 'no game with that code'}. Check the code and try again.`;
+    $<HTMLButtonElement>('joinGo').disabled = false;
+    return;
+  }
+  net.role = 'guest';
+  net.host = link;
+  link.onMessage((raw) => {
+    const m = raw as HostMsg;
+    if (m.t === 'welcome') {
+      player = newPlayer(m.id);
+      player.x = m.x;
+      player.y = m.y;
+      players = [player];
+      humans = [];
+      helpers = [];
+      meats = [];
+      fx = [];
+      $('join').hidden = true;
+      start();
+      showToast(`You joined as P${m.id + 1}!`);
+    } else if (m.t === 'full') {
+      gameFull = true;
+    } else if (m.t === 's') {
+      applySnap(m);
+    }
+  });
+  link.onClose(() => {
+    running = false;
+    shopEl.hidden = true;
+    hud.hidden = true;
+    atkBtn.hidden = shopBtn.hidden = sellBtn.hidden = helpEl.hidden = true;
+    $('join').hidden = false;
+    $('joinGo').hidden = true;
+    $('joinCode').hidden = true;
+    msg.textContent = gameFull ? `That game is full (${MAX_PLAYERS} players).` : "Your friend's game ended or the connection dropped.";
+    $('joinBack').textContent = 'Back to the start';
+  });
+  link.send({ t: 'hi' } satisfies GuestMsg);
+}
+
+/** Keep a thing from the host, sliding it to where the host says it is. */
+function syncList<T extends Smooth & Vec & { id: number }>(old: T[], rows: number[][], make: (row: number[]) => T, apply: (o: T, row: number[]) => void): T[] {
+  const byId = new Map(old.map((o) => [o.id, o]));
+  return rows.map((row) => {
+    let o = byId.get(row[0]);
+    if (!o) {
+      o = make(row);
+      o.x = row[1];
+      o.y = row[2];
+    }
+    o.tx = row[1];
+    o.ty = row[2];
+    apply(o, row);
+    return o;
+  });
+}
+
+let shopKey = '';
+let guestHelperCount = 0;
+function applySnap(m: Snap): void {
+  const oldTurrets = `${turrets}|${area}`;
+  [coins, morph, area, mapNo, waveNo, waveT, guestWaveLeft, baseHp, barrierHits, barrierBroken, turrets] = m.g;
+  waveEvery = m.g[12];
+  const helperCount = m.g[11];
+  const [hp, dead, meat, spawnN, x, y, hurt] = m.you;
+  player.hp = hp;
+  player.dead = dead;
+  player.meat = meat;
+  if (hurt) player.hurtT = 0.15;
+  if (spawnN !== player.spawnN) {
+    player.spawnN = spawnN;
+    player.x = x;
+    player.y = y;
+  }
+  const others = syncList(
+    players.filter((p) => p !== player),
+    m.P,
+    (row) => newPlayer(row[0]),
+    (o, row) => {
+      o.face = row[3] === -1 ? -1 : 1;
+      o.moving = !!row[4];
+      if (row[5]) o.biteT = 0.15;
+      if (row[6]) o.hurtT = 0.15;
+      o.hp = row[7];
+      o.dead = row[8];
+    },
+  );
+  players = [player, ...others].sort((a, b) => a.id - b.id);
+  humans = syncList(
+    humans,
+    m.H,
+    (row) => ({ ...makeHuman({ x: row[1], y: row[2] }, false), id: row[0] }),
+    (h, row) => {
+      h.kind = KINDS[row[3]] ?? 'normal';
+      h.look = row[4];
+      h.face = row[5] === -1 ? -1 : 1;
+      h.moving = !!row[6];
+      h.swing = row[7];
+      if (row[8]) h.hurtT = 0.15;
+      h.maxHp = 1;
+      h.hp = row[9];
+      h.wave = !!row[10];
+    },
+  );
+  const shown = syncList(
+    helpers,
+    m.D,
+    (row) => ({ ...newHelper(), id: row[0] }),
+    (d, row) => {
+      d.face = row[3] === -1 ? -1 : 1;
+      d.moving = !!row[4];
+      if (row[5]) d.biteT = 0.15;
+      if (row[6]) d.hurtT = 0.15;
+      d.hp = row[7] * RULES.helperHealth;
+    },
+  );
+  // The shop counts every helper, but only the ones nearby are drawn.
+  helpers = shown;
+  guestHelperCount = helperCount;
+  meats = [];
+  for (let i = 0; i + 1 < m.M.length; i += 2) meats.push({ x: m.M[i], y: m.M[i + 1], vx: 0, vy: 0, age: 1 });
+  if (oldTurrets !== `${turrets}|${area}`) layoutTurrets();
+  m.T.forEach(([aim, firing], i) => {
+    const t = turretList[i];
+    if (!t) return;
+    t.aim = aim;
+    if (firing) t.firing = 0.15;
+  });
+  for (const [k, fx_x, fx_y, t, life, text, color] of m.F) {
+    fx.push({ kind: FX_KINDS[k] ?? 'text', x: fx_x, y: fx_y, t, life, text, color, sent: true });
+  }
+  for (const e of m.E) {
+    if (e.k === 'toast') showToast(e.a);
+    else if (e.k === 'banner') banner(e.a, e.b ?? '');
+    else if (e.k === 'sfx' && e.a in sfx) sfx[e.a as SoundName]();
+  }
+  const key = `${coins}|${player.meat}|${morph}|${area}|${turrets}|${helperCount}`;
+  if (key !== shopKey) {
+    shopKey = key;
+    if (!shopEl.hidden) renderShop();
+  }
+}
+
+function guestUpdate(dt: number): void {
+  time += dt;
+  moveMe(dt);
+  player.atkCd -= dt;
+  player.biteT -= dt;
+  player.hurtT -= dt;
+  if (attackHeld) playerAttack();
+  const k = Math.min(1, dt * 12);
+  const slide = (o: Smooth & Vec & { walk: number }) => {
+    if (o.tx !== undefined && o.ty !== undefined) {
+      o.x += (o.tx - o.x) * k;
+      o.y += (o.ty - o.y) * k;
+    }
+    o.walk = o.moving ? o.walk + dt : 0;
+  };
+  for (const p of players) {
+    if (p === player) continue;
+    slide(p);
+    p.biteT -= dt;
+    p.hurtT -= dt;
+  }
+  for (const h of humans) {
+    slide(h);
+    h.hurtT -= dt;
+  }
+  for (const d of helpers) {
+    slide(d);
+    d.biteT -= dt;
+    d.hurtT -= dt;
+  }
+  for (const t of turretList) t.firing = Math.max(0, t.firing - dt);
+  for (const f of fx) f.t += dt;
+  fx = fx.filter((f) => f.t < f.life);
+  sendT -= dt;
+  if (sendT <= 0 && net.host) {
+    sendT = 0.05;
+    const msg: GuestMsg = { t: 'me', x: r1(player.x), y: r1(player.y), f: player.face, m: player.walk > 0, a: attackHeld, n: player.spawnN };
+    const key = JSON.stringify(msg);
+    if (key !== lastSent) {
+      lastSent = key;
+      net.host.send(msg);
+    }
+  }
+}
+
+// --- Invite panel ---
+
+const inviteLink = (code: string) => {
+  const u = new URL(location.origin + location.pathname);
+  u.searchParams.set('join', code);
+  if (new URLSearchParams(location.search).get('net') === 'tabs') u.searchParams.set('net', 'tabs');
+  return u.toString();
+};
+
+function renderInvite(): void {
+  const code = net.room?.code;
+  if (net.role === 'guest') {
+    $('inviteLead').textContent = 'You are playing in a friend\'s game.';
+    $('inviteCode').textContent = '';
+    $('inviteHow').textContent = 'Their base, coins, helpers and waves are shared by everyone.';
+    $('inviteShare').hidden = true;
+  } else if (code) {
+    $('inviteLead').textContent = 'Friends open Dino Roar on their own phone, tap “Join a friend\'s game” and type:';
+    $('inviteCode').textContent = code;
+    $('inviteHow').textContent = `Or they can open ${inviteLink(code).replace(/^https?:\/\//, '')}`;
+    $('inviteShare').hidden = false;
+  }
+  const others = players.filter((p) => p !== player);
+  $('inviteWho').textContent = others.length
+    ? `Playing now: you${others.map((p) => `, P${p.id + 1}`).join('')}. Coins, helpers, turrets, morphs and the base are shared. Each dino carries its own meat.`
+    : code
+      ? `Up to ${MAX_PLAYERS} players. Waiting for friends… Keep this game open while you play together.`
+      : '';
+}
+
+$('invite').addEventListener('click', () => {
+  $('invitePanel').hidden = false;
+  renderInvite();
+  if (net.role === 'solo' && !net.room) {
+    hostGame().then(renderInvite, (err: Error) => {
+      $('inviteLead').textContent = `Couldn't open your game to friends (${err.message || 'no connection'}). Try again in a moment.`;
+    });
+  }
+});
+$('inviteClose').addEventListener('click', () => ($('invitePanel').hidden = true));
+$('inviteShare').addEventListener('click', () => {
+  const code = net.room?.code;
+  if (!code) return;
+  const url = inviteLink(code);
+  if (navigator.share) navigator.share({ title: 'Dino Roar', text: `Join my Dino Roar game! Code: ${code}`, url }).catch(() => {});
+  else navigator.clipboard?.writeText(url).then(() => showToast('Link copied!'), () => {});
+});
 
 // ---------------------------------------------------------------------------
 // Main loop.
@@ -1805,7 +2317,17 @@ let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (running) update(dt);
+  if (running) {
+    if (net.role === 'guest') guestUpdate(dt);
+    else update(dt);
+  }
+  if (net.role === 'host' && net.links.size) {
+    snapT -= dt;
+    if (snapT <= 0) {
+      snapT = SNAP_EVERY;
+      sendSnaps();
+    }
+  }
   cam.x += (player.x - cam.x) * Math.min(1, dt * 8);
   cam.y += (player.y - 30 - cam.y) * Math.min(1, dt * 8);
   drawGround(cam);
@@ -1826,8 +2348,41 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+/** Seconds, as words: 30 seconds, 1 minute, 2 minutes 30 seconds. */
+function fmtSecs(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const sec = secs % 60;
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (!m) return part(sec, 'second');
+  return sec ? `${part(m, 'minute')} ${part(sec, 'second')}` : part(m, 'minute');
+}
+const waveNum = $<HTMLInputElement>('waveNum');
+const waveUnit = $<HTMLSelectElement>('waveUnit');
+function showWavePick(): void {
+  const mins = waveEvery >= 60 && waveEvery % 60 === 0;
+  waveUnit.value = mins ? '60' : '1';
+  waveNum.value = String(mins ? waveEvery / 60 : waveEvery);
+  $('waveHow').textContent = fmtSecs(waveEvery);
+}
+showWavePick();
+/** Reads the "Waves every ..." box on the title screen. */
+function readWavePick(): void {
+  const n = parseFloat(waveNum.value);
+  if (!Number.isFinite(n) || n <= 0) return showWavePick();
+  const secs = Math.min(RULES.maxWaveEvery, Math.max(RULES.minWaveEvery, Math.round(n * Number(waveUnit.value))));
+  if (secs !== waveEvery) {
+    waveEvery = secs;
+    waveT = waveEvery; // start the countdown over with the new time
+    writeSave();
+  }
+  showWavePick();
+}
+waveNum.addEventListener('change', readWavePick);
+waveUnit.addEventListener('change', readWavePick);
+
 function start(): void {
   unlockAudio();
+  if (net.role !== 'guest') readWavePick();
   titleEl.hidden = true;
   hud.hidden = false;
   atkBtn.hidden = false;
@@ -1836,6 +2391,41 @@ function start(): void {
   sfx.roar();
 }
 $('play').addEventListener('click', start);
+const joinCode = $<HTMLInputElement>('joinCode');
+function openJoin(code = ''): void {
+  unlockAudio();
+  titleEl.hidden = true;
+  $('join').hidden = false;
+  joinCode.value = code;
+  $('joinMsg').textContent = '';
+  joinCode.focus();
+}
+$('joinOpen').addEventListener('click', () => openJoin());
+joinCode.addEventListener('input', () => (joinCode.value = cleanCode(joinCode.value)));
+const tryJoin = () => {
+  unlockAudio();
+  const code = cleanCode(joinCode.value);
+  if (code.length !== 4) {
+    $('joinMsg').textContent = 'The code is 4 letters.';
+    return;
+  }
+  void joinGame(code);
+};
+$('joinGo').addEventListener('click', tryJoin);
+joinCode.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') tryJoin();
+});
+$('joinBack').addEventListener('click', () => {
+  if (net.role === 'guest') {
+    location.href = location.pathname; // start fresh in your own world
+    return;
+  }
+  $('join').hidden = true;
+  titleEl.hidden = false;
+});
+const joinParam = new URLSearchParams(location.search).get('join');
+if (joinParam) openJoin(cleanCode(joinParam));
 $('reset').addEventListener('click', () => {
   localStorage.removeItem(SAVE_KEY);
   location.reload();
@@ -1852,7 +2442,7 @@ requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).has('debug')) {
   (window as unknown as Record<string, unknown>).__dino = {
     get state() {
-      return { coins, meat, morph, area, mapNo, waveNo, waveT, waveQueue, baseHp, barrierBroken, turrets, hp: player.hp, maxHp: maxHp(), humans: humans.length, helpers: helpers.length, player: { ...player } };
+      return { coins, meat: player.meat, role: net.role, players: players.length, waveEvery, morph, area, mapNo, waveNo, waveT, waveQueue, baseHp, barrierBroken, turrets, hp: player.hp, maxHp: maxHp(), humans: humans.length, helpers: helpers.length, player: { ...player } };
     },
     give(c: number) {
       coins += c;
