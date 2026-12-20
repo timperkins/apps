@@ -6,8 +6,11 @@
 // "Dramatic" (crash all the way to the farthest planet) or "Land safely".
 // W (or the W button) asks "Do you really want to fly?" and takes you back to
 // the planet you built the rocket on.
+// Land on every planet and a black hole appears. Fly into it and it takes you
+// to the dragon land (dragons.ts).
 
 import { sfx } from './audio';
+import { crew, type Other } from './crew';
 import { rocketSvg, type Design } from './rocket';
 
 interface Planet {
@@ -54,7 +57,16 @@ export interface FlightOpts {
   onUnlock(name: string): void;
   onBuildHere(name: string): void;
   onExit(): void;
+  /** True once the black hole has appeared (you landed on every planet). */
+  blackHole: boolean;
+  onAllPlanets(): void;
+  onBlackHole(): void;
+  /** Speed upgrade level, 0 to 3: each makes the rocket 30% faster. */
+  speed: number;
 }
+
+/** Where the black hole sits, away from every planet. */
+const HOLE = { x: 600, y: 2500, r: 90 };
 
 function svgImage(svg: string): HTMLImageElement {
   const img = new Image();
@@ -100,7 +112,10 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
   const still = svgImage(rocketSvg(look, { engineIn: true, batteries: 2 }));
   const fire = svgImage(rocketSvg(look, { engineIn: true, batteries: 2, flame: true }));
 
-  let mode: 'sky' | 'warp' | 'space' | 'crash' = 'sky';
+  let mode: 'sky' | 'warp' | 'space' | 'crash' | 'suck' = 'sky';
+  let hole = opts.blackHole;
+  let suckT = 0;
+  let holeSpin = 0;
   let crashT = 0;
   let nearSun = false;
   let warpT = 0;
@@ -206,7 +221,11 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     takeoffBtn.hidden = true;
     chestBtn.hidden = true;
     buildBtn.hidden = true;
-    say.textContent = 'Where next? Follow the arrow to a new planet!';
+    say.textContent = hole && visited.size === PLANETS.length
+      ? 'Follow the arrow to the black hole… if you dare! 🌀'
+      : hole
+        ? 'Where next? Follow the arrow to a planet, or to the black hole! 🌀'
+        : 'Where next? Follow the arrow to a new planet!';
   }
   spaceBtn.addEventListener('click', goSpace);
   takeoffBtn.addEventListener('click', takeOff);
@@ -286,7 +305,14 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     if (isNew) sfx.ready();
     else sfx.plug();
     say.textContent = `You landed on ${p.name}! ${p.say}`;
-    if (visited.size === PLANETS.length) say.textContent = `${nice(p.name)}! You landed on every planet! 🏆`;
+    if (visited.size === PLANETS.length && isNew) {
+      say.textContent = `${nice(p.name)}! You landed on every planet! 🏆 Whoa… a BLACK HOLE appeared! Take off and follow the arrow. 🌀`;
+      if (!hole) {
+        hole = true;
+        opts.onAllPlanets();
+      }
+      sfx.boom();
+    }
     if (!opts.unlocked.has(p.name)) say.textContent += ' There’s a treasure chest here!';
     takeoffBtn.hidden = false;
     chestBtn.hidden = opts.unlocked.has(p.name);
@@ -336,7 +362,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     const thrust = inp.on && !landed;
     if (mode === 'sky' || mode === 'space') {
       if (!landed) {
-        const max = mode === 'sky' ? 7 : 9;
+        const max = (mode === 'sky' ? 7 : 9) * (1 + 0.3 * opts.speed);
         // Near the Sun the rocket slows down and waits for you to pick a button.
         const drift = nearSun ? 0.85 : 0.995;
         const tx = inp.on ? inp.x * max : vx * drift;
@@ -359,6 +385,8 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       }
     }
     flame += ((thrust || mode === 'warp' ? 1 : 0.35) - flame) * 0.2;
+    crew.set({ where: mode === 'sky' || mode === 'warp' ? 'sky' : 'space', x, y, a: angle });
+    crew.ease(dt);
 
     if (mode === 'sky') {
       if (y > -120) {
@@ -379,7 +407,9 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
         angle = 0;
         visited.clear();
         ignore = EARTH;
-        say.textContent = 'You’re in outer space! Fly to a planet and land on it.';
+        say.textContent = hole
+          ? 'You’re in outer space! Land on every planet, or fly into the black hole! 🌀'
+          : 'You’re in outer space! Fly to a planet and land on it.';
         drawVisited();
       }
       drawSky(W, H);
@@ -403,6 +433,21 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       const k = Math.min(1, crashT / 1.6);
       g.fillStyle = `rgba(255,${Math.round(160 - k * 100)},40,${(Math.sin(crashT * 20) * 0.5 + 0.5) * 0.5 * (1 - k * 0.5)})`;
       g.fillRect(0, 0, W, H);
+    } else if (mode === 'suck') {
+      suckT += dt / 60;
+      // Spiral into the middle.
+      const a = Math.atan2(y - HOLE.y, x - HOLE.x) + 0.12 * dt;
+      const d = Math.max(0, Math.hypot(x - HOLE.x, y - HOLE.y) - 1.2 * dt);
+      x = HOLE.x + Math.cos(a) * d;
+      y = HOLE.y + Math.sin(a) * d;
+      angle += 0.4 * dt;
+      drawSpace(W, H);
+      if (suckT >= 2.4 && !gone) {
+        root.classList.remove('shake');
+        stop();
+        opts.onBlackHole();
+        return;
+      }
     } else {
       // Landing: touch a planet.
       if (!landed) {
@@ -418,7 +463,24 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
           vx = Math.cos(a) * 2;
           vy = Math.sin(a) * 2;
         }
+        if (hole) {
+          const dh = Math.hypot(x - HOLE.x, y - HOLE.y);
+          if (dh < HOLE.r + 30) {
+            mode = 'suck';
+            suckT = 0;
+            sunChoice(false);
+            sfx.boom();
+            say.textContent = 'AAAH! The black hole is pulling you in! 🌀';
+            root.classList.add('shake');
+            spaceBtn.hidden = takeoffBtn.hidden = chestBtn.hidden = buildBtn.hidden = true;
+          } else if (dh < HOLE.r + 260) {
+            // It pulls on you when you get close.
+            vx += ((HOLE.x - x) / dh) * 0.12 * dt;
+            vy += ((HOLE.y - y) / dh) * 0.12 * dt;
+          }
+        }
         for (const p of PLANETS) {
+          if (mode !== 'space') break;
           if (p === SUN) continue;
           const d = Math.hypot(x - p.x, y - p.y);
           if (p === ignore) {
@@ -437,7 +499,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     // The rocket, always in the middle of the screen.
     const img = flame > 0.5 ? fire : still;
     if (img.complete && img.naturalWidth) {
-      const h = Math.min(150, H * 0.2);
+      const h = Math.min(150, H * 0.2) * (mode === 'suck' ? Math.max(0.05, 1 - suckT / 2.4) : 1);
       const w = (h * 128) / 300;
       g.save();
       g.translate(W / 2, H / 2);
@@ -448,6 +510,10 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
 
     if (mode === 'warp') {
       g.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - Math.abs(warpT - 0.85) * 6)})`;
+      g.fillRect(0, 0, W, H);
+    }
+    if (mode === 'suck' && suckT > 1.6) {
+      g.fillStyle = `rgba(20,0,40,${Math.min(1, (suckT - 1.6) / 0.8)})`;
       g.fillRect(0, 0, W, H);
     }
 
@@ -509,6 +575,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     }
     const cx = W / 2 - x;
     const cy = H / 2 - y;
+    if (hole) drawHole(HOLE.x + cx, HOLE.y + cy, W, H);
     for (const p of PLANETS) {
       const px = p.x + cx;
       const py = p.y + cy;
@@ -564,8 +631,9 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       g.fillStyle = '#fff';
       g.fillText(label, px, py + p.r + 26);
     }
+    drawFriends(cx, cy, W, H);
     // An arrow at the edge pointing to the nearest planet you haven't landed on.
-    let best: Planet | null = null;
+    let best: { name: string; x: number; y: number } | null = null;
     let bd = Infinity;
     for (const p of PLANETS) {
       if (visited.has(p.name)) continue;
@@ -575,7 +643,10 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
         best = p;
       }
     }
-    if (best && !landed) {
+    // Once the black hole is there, the arrow points to it (after you've seen
+    // it appear, or right away on later flights).
+    if (hole && (opts.blackHole || visited.size === PLANETS.length)) best = { name: 'Black hole', ...HOLE };
+    if (best && !landed && mode === 'space') {
       const px = best.x + cx;
       const py = best.y + cy;
       const onScreen = px > 0 && px < W && py > 0 && py < H;
@@ -606,6 +677,101 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
         g.fillText(best.name.replace(/^the /, 'The '), ax - Math.cos(a) * 34, ay - Math.sin(a) * 34 + 6);
       }
     }
+  }
+
+  // Friends flying in space too: their rockets, or a little dot at the edge.
+  const friendImgs = new Map<string, { key: string; img: HTMLImageElement }>();
+  function friendImg(o: Other): HTMLImageElement {
+    const key = JSON.stringify(o.look);
+    let f = friendImgs.get(o.id);
+    if (!f || f.key !== key) {
+      f = { key, img: svgImage(rocketSvg(o.look, { engineIn: true, batteries: 2, flame: true })) };
+      friendImgs.set(o.id, f);
+    }
+    return f.img;
+  }
+  function drawFriends(cx: number, cy: number, W: number, H: number): void {
+    for (const o of crew.others.values()) {
+      if (o.where !== 'space') continue;
+      const px = o.rx + cx;
+      const py = o.ry + cy;
+      const name = o.look.name.trim() || 'Friend';
+      if (px > -60 && px < W + 60 && py > -60 && py < H + 60) {
+        const img = friendImg(o);
+        if (img.complete && img.naturalWidth) {
+          const h = Math.min(110, H * 0.15);
+          const w = (h * 128) / 300;
+          g.save();
+          g.translate(px, py);
+          g.rotate(o.a);
+          g.drawImage(img, -w / 2, -h * 0.45, w, h);
+          g.restore();
+        }
+        g.font = "16px 'Lilita One', system-ui, sans-serif";
+        g.textAlign = 'center';
+        g.lineWidth = 4;
+        g.strokeStyle = '#070b22';
+        g.strokeText(name, px, py + 70);
+        g.fillStyle = '#fff';
+        g.fillText(name, px, py + 70);
+      } else {
+        const a = Math.atan2(py - H / 2, px - W / 2);
+        const rx = W / 2 - 24;
+        const ry = H / 2 - 90;
+        const t = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
+        g.fillStyle = o.look.color;
+        g.strokeStyle = '#fff';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(W / 2 + Math.cos(a) * t, H / 2 + Math.sin(a) * t, 9, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
+  }
+
+  function drawHole(hx: number, hy: number, W: number, H: number): void {
+    const R = HOLE.r;
+    if (hx < -R * 4 || hx > W + R * 4 || hy < -R * 4 || hy > H + R * 4) return;
+    holeSpin += 0.03;
+    const glow = g.createRadialGradient(hx, hy, R * 0.6, hx, hy, R * 3);
+    glow.addColorStop(0, 'rgba(170,80,255,0.7)');
+    glow.addColorStop(0.5, 'rgba(90,30,200,0.25)');
+    glow.addColorStop(1, 'rgba(40,0,120,0)');
+    g.fillStyle = glow;
+    g.beginPath();
+    g.arc(hx, hy, R * 3, 0, Math.PI * 2);
+    g.fill();
+    // Swirling arms.
+    g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      g.strokeStyle = i % 2 ? 'rgba(255,140,240,0.75)' : 'rgba(140,170,255,0.75)';
+      g.lineWidth = 6;
+      g.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.05) {
+        const a = holeSpin + (i / 6) * Math.PI * 2 + t * 3;
+        const rr = R * (2.4 - t * 1.4);
+        const px = hx + Math.cos(a) * rr;
+        const py = hy + Math.sin(a) * rr * 0.8;
+        if (t === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.stroke();
+    }
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.arc(hx, hy, R, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#ffb3f5';
+    g.lineWidth = 4;
+    g.stroke();
+    g.font = "20px 'Lilita One', system-ui, sans-serif";
+    g.textAlign = 'center';
+    g.lineWidth = 4;
+    g.strokeStyle = '#070b22';
+    g.strokeText('Black hole', hx, hy + R * 2.6);
+    g.fillStyle = '#fff';
+    g.fillText('Black hole', hx, hy + R * 2.6);
   }
 
   function mix(a: number[], b: number[], k: number): string {

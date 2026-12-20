@@ -1,6 +1,10 @@
 import './style.css';
 import { sfx, unlockAudio } from './audio';
 import { closeCamera, fallbackFaces, makeVariants, openCamera, snap } from './face';
+import qrcode from 'qrcode-generator';
+import { crew, type Member } from './crew';
+import { startDragons } from './dragons';
+import { cleanCode, MAX_PLAYERS } from './net';
 import { CHEST_COINS, startFlight } from './flight';
 import { gameFinished, gameStarted } from './lab';
 import {
@@ -36,6 +40,13 @@ interface Save {
   base: string;
   /** Planets whose treasure chest you opened (you can build there). */
   unlocked: string[];
+  /** The black hole has appeared (you landed on every planet in one flight). */
+  blackHole: boolean;
+  /** Upgrade levels, 0 to MAX_LEVEL. */
+  speed: number;
+  strength: number;
+  /** Times you beat the Dragon King. */
+  wins: number;
 }
 
 interface Theme {
@@ -72,6 +83,11 @@ function applyTheme(): void {
 const ENGINE_PRICE = 5;
 const BATTERY_PRICE = 2;
 const PRIZE = 10;
+/** Beating the Dragon King. */
+const BIG_PRIZE = 50;
+const MAX_LEVEL = 3;
+/** Cost of the next upgrade level. */
+const UPGRADE_PRICES = [8, 15, 25];
 const PRINT_SECONDS = 10;
 const KEY = 'rocket-designer.v1';
 
@@ -94,6 +110,10 @@ function load(): Save {
     design: freshDesign(),
     base: 'Earth',
     unlocked: ['Earth'],
+    blackHole: false,
+    speed: 0,
+    strength: 0,
+    wins: 0,
   };
   try {
     const raw = localStorage.getItem(KEY);
@@ -143,6 +163,8 @@ function toast(msg: string): void {
 function show(html: string, cls: string): void {
   cleanup?.();
   cleanup = null;
+  crew.setLook(save.design);
+  crew.set({ where: 'field', strength: save.strength, ko: false });
   app.className = cls;
   app.innerHTML = html;
   applyTheme();
@@ -523,6 +545,14 @@ function showShop(): void {
          <div class="item"><svg viewBox="-14 -20 28 40">${batteryShape()}</svg><b>Battery</b><span>${BATTERY_PRICE} ${COIN}</span>
            <button class="buy" data-buy="battery">Buy</button></div>
        </div>
+       <h3>Upgrades</h3>
+       <div class="items upgrades">
+         <div class="item"><span class="big">⚡</span><b>Faster rocket</b><span class="lvl" data-lvl="speed"></span>
+           <button class="buy" data-up="speed"></button></div>
+         <div class="item"><span class="big">💪</span><b>Stronger pilot</b><span class="lvl" data-lvl="strength"></span>
+           <button class="buy" data-up="strength"></button></div>
+       </div>
+       <p class="hint">Stronger pilots get more hearts and hit dragons harder.</p>
        <button class="grass-coins" id="grass" hidden>🍀 Look in the grass for coins</button>
        <button class="go" id="leave">Go to the launch pad ▶</button>
        <button class="back" id="back">✕ Back to the field</button></div>`,
@@ -530,9 +560,21 @@ function showShop(): void {
   );
   const refresh = () => {
     hud();
-    $$<HTMLButtonElement>('.buy').forEach((b) => {
+    $$<HTMLButtonElement>('[data-buy]').forEach((b) => {
       const price = b.dataset.buy === 'engine' ? ENGINE_PRICE : BATTERY_PRICE;
       b.disabled = save.coins < price;
+    });
+    $$<HTMLButtonElement>('[data-up]').forEach((b) => {
+      const key = b.dataset.up as 'speed' | 'strength';
+      const lvl = save[key];
+      $(`[data-lvl="${key}"]`).textContent = `${'★'.repeat(lvl)}${'☆'.repeat(MAX_LEVEL - lvl)}`;
+      if (lvl >= MAX_LEVEL) {
+        b.textContent = 'Max!';
+        b.disabled = true;
+      } else {
+        b.innerHTML = `${UPGRADE_PRICES[lvl]} ${COIN}`;
+        b.disabled = save.coins < UPGRADE_PRICES[lvl];
+      }
     });
     const ok = hasParts();
     $<HTMLButtonElement>('#leave').disabled = !ok;
@@ -542,7 +584,20 @@ function showShop(): void {
     $('#grass').hidden = ok || save.coins >= cost;
   };
   refresh();
-  $$<HTMLButtonElement>('.buy').forEach((b) =>
+  $$<HTMLButtonElement>('[data-up]').forEach((b) =>
+    onTap(b, () => {
+      const key = b.dataset.up as 'speed' | 'strength';
+      const lvl = save[key];
+      if (lvl >= MAX_LEVEL || save.coins < UPGRADE_PRICES[lvl]) return;
+      save.coins -= UPGRADE_PRICES[lvl];
+      save[key]++;
+      sfx.ready();
+      toast(key === 'speed' ? 'Your rocket is faster! ⚡' : 'Your pilot is stronger! 💪');
+      persist();
+      refresh();
+    }),
+  );
+  $$<HTMLButtonElement>('[data-buy]').forEach((b) =>
     onTap(b, () => {
       const engine = b.dataset.buy === 'engine';
       const price = engine ? ENGINE_PRICE : BATTERY_PRICE;
@@ -715,6 +770,42 @@ function showFlight(): void {
       showField();
     },
     onExit: showField,
+    blackHole: save.blackHole,
+    speed: save.speed,
+    onAllPlanets: () => {
+      save.blackHole = true;
+      persist();
+    },
+    onBlackHole: showDragons,
+  });
+}
+
+function showDragons(): void {
+  show('', 'flight dragons');
+  cleanup = startDragons(app, save.design, {
+    strength: save.strength,
+    onExit: showField,
+    onWin: () => {
+      save.coins += BIG_PRIZE;
+      save.wins++;
+      persist();
+      show('', 'flight dragons');
+      sfx.ready();
+      sfx.coin();
+      fireworks(8000);
+      gameFinished('win', BIG_PRIZE);
+      const panel = document.createElement('div');
+      panel.className = 'win';
+      panel.innerHTML = `<div class="win-card"><h2>YOU BEAT THE GAME! 🏆</h2>
+        <p>You beat every dragon and the Dragon King! 🐉👑</p>
+        <p class="prize">+${BIG_PRIZE} ${COIN}</p>
+        <button class="go" id="home">Fly home 🚀</button></div>`;
+      app.append(panel);
+      onTap(panel.querySelector<HTMLElement>('#home')!, () => {
+        sfx.tap();
+        showField();
+      });
+    },
   });
 }
 
@@ -814,6 +905,147 @@ function tick(now: number): void {
   else {
     fxRunning = false;
     g.clearRect(0, 0, fx.width, fx.height);
+  }
+}
+
+// ---------------------------------------------------------------- playing together
+
+const friendsBtn = document.querySelector<HTMLButtonElement>('#friends')!;
+let crewPanel: HTMLDivElement | null = null;
+let crewBusy = '';
+let crewErr = '';
+
+const WHERE_ICON: Record<Member['where'], string> = { field: '🏗️', sky: '☁️', space: '🌌', dragons: '🐉' };
+
+function friendsPill(): void {
+  friendsBtn.innerHTML = crew.mode === 'solo' ? '👥' : `👥<b>${crew.count}</b>`;
+  friendsBtn.classList.toggle('on', crew.mode !== 'solo');
+}
+
+function joinUrl(): string {
+  const url = new URL(location.href);
+  const peer = new URLSearchParams(location.search).get('peer');
+  url.search = `?join=${crew.code}${peer ? `&peer=${peer}` : ''}`;
+  url.hash = '';
+  return url.toString();
+}
+
+function drawCrew(): void {
+  if (!crewPanel) return;
+  const people = [{ ...crew.me, you: true }, ...[...crew.others.values()].map((o) => ({ ...o, you: false }))];
+  const roster = `<ul class="roster">${people
+    .map(
+      (m) =>
+        `<li><i style="background:${m.look.color}"></i>${m.look.name.trim() ? escapeHtml(m.look.name.trim()) + (m.you ? ' <small>(you)</small>' : '') : m.you ? 'You' : 'Friend'}<span>${WHERE_ICON[m.where]}</span></li>`,
+    )
+    .join('')}</ul>`;
+  let body = '';
+  if (crew.mode === 'solo') {
+    body = `<p>Up to ${MAX_PLAYERS} players, each on their own phone or tablet. Everyone keeps their own rockets and coins. You fly in space together and fight the dragons as a team!</p>
+      <button class="go" id="crewHost" ${crewBusy ? 'disabled' : ''}>${crewBusy === 'host' ? 'Making a code…' : '🏠 Host a game'}</button>
+      <p class="or">or join a friend’s game</p>
+      <div class="join-row"><input id="crewCode" placeholder="CODE" maxlength="12" autocomplete="off" autocapitalize="characters" />
+        <button class="go" id="crewJoin" ${crewBusy ? 'disabled' : ''}>${crewBusy === 'join' ? 'Joining…' : 'Join'}</button></div>`;
+  } else if (crew.mode === 'host') {
+    const qr = qrcode(0, 'M');
+    qr.addData(joinUrl());
+    qr.make();
+    body = `<p>Friends scan this, or type the code:</p>
+      <div class="code">${crew.code}</div>
+      <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+      <h3>${crew.count}/${MAX_PLAYERS} players</h3>${roster}
+      <button class="go no" id="crewLeave">Stop playing together</button>`;
+  } else {
+    body = `<p>You’re in game <b>${crew.code}</b>.</p>
+      <h3>${crew.count}/${MAX_PLAYERS} players</h3>${roster}
+      <button class="go no" id="crewLeave">Leave the game</button>`;
+  }
+  crewPanel.innerHTML = `<div class="ask-card crew-card"><h2>👥 Play with friends</h2>${body}
+    ${crewErr ? `<p class="err">${escapeHtml(crewErr)}</p>` : ''}
+    <button class="back" id="crewClose">✕ Close</button></div>`;
+  const q = <T extends HTMLElement>(id: string) => crewPanel!.querySelector<T>(`#${id}`);
+  q('crewClose')?.addEventListener('click', closeCrew);
+  q('crewHost')?.addEventListener('click', () => {
+    unlockAudio();
+    sfx.tap();
+    void startCrew('host');
+  });
+  const join = () => {
+    const code = cleanCode(q<HTMLInputElement>('crewCode')?.value ?? '');
+    if (!code) return;
+    unlockAudio();
+    sfx.tap();
+    void startCrew('join', code);
+  };
+  q('crewJoin')?.addEventListener('click', join);
+  q<HTMLInputElement>('crewCode')?.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') join();
+  });
+  q('crewLeave')?.addEventListener('click', () => {
+    sfx.tap();
+    crew.leave();
+    toast('You’re playing solo now.');
+  });
+}
+
+async function startCrew(how: 'host' | 'join', code = ''): Promise<void> {
+  if (crewBusy) return;
+  crewBusy = how;
+  crewErr = '';
+  drawCrew();
+  try {
+    if (how === 'host') await crew.host();
+    else await crew.join(code);
+    if (how === 'join') toast(`You joined game ${code}! 👋`);
+  } catch (err) {
+    crewErr = (err as Error).message || 'That didn’t work. Try again.';
+  }
+  crewBusy = '';
+  drawCrew();
+}
+
+function openCrew(): void {
+  if (!crewPanel) {
+    crewPanel = document.createElement('div');
+    crewPanel.className = 'ask crew';
+    crewPanel.addEventListener('click', (e) => {
+      if (e.target === crewPanel) closeCrew();
+    });
+    document.body.append(crewPanel);
+  }
+  crewErr = '';
+  drawCrew();
+}
+function closeCrew(): void {
+  sfx.tap();
+  crewPanel?.remove();
+  crewPanel = null;
+}
+
+friendsBtn.addEventListener('click', () => {
+  unlockAudio();
+  sfx.tap();
+  openCrew();
+});
+crew.onChange(() => {
+  friendsPill();
+  drawCrew();
+});
+crew.onNote(toast);
+friendsPill();
+
+// A QR code or link with ?join=CODE joins that game right away.
+{
+  const params = new URLSearchParams(location.search);
+  const code = cleanCode(params.get('join') ?? '');
+  if (code) {
+    params.delete('join');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+    crew.setLook(save.design);
+    openCrew();
+    void startCrew('join', code);
   }
 }
 
