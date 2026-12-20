@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'pizza-rush',
+    name: 'Pizza Rush',
+    emoji: '🍕',
+    blurb: 'Run a pizza shop: make, bake and deliver pizzas, then get a bigger oven and delivery scooters. Up to 8 players.',
+    color: '#e0402f',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
