@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'dragon-rider',
+    name: 'Dragon Rider',
+    emoji: '🐉',
+    blurb: 'Fly a dragon to the Sky Castle. Grab gems, dodge storms and race up to 8 friends.',
+    color: '#2a9d8f',
+  },
 ];
 
 function gameUrl(id: string): string {

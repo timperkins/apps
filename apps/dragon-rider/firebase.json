@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "trom-dragon-rider",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
