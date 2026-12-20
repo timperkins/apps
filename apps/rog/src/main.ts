@@ -1,8 +1,8 @@
 import './style.css';
 import { runGate } from './gate';
 
-// The ROG game picker. Each game is its own app in this repo (apps/<id>/),
-// deployed to <id>.trom.dev; this page only links to them.
+// The ROG game picker. Older games are their own apps in this repo (apps/<id>/), deployed to
+// <id>.trom.dev. Newer ones (path: true) live in games/<id>/ and are served at rog.trom.dev/<id>/.
 
 interface Game {
   id: string;
@@ -10,6 +10,8 @@ interface Game {
   emoji: string;
   blurb: string;
   color: string;
+  /** Served from this site at /<id>/ (games/<id>/) instead of <id>.trom.dev. */
+  path?: boolean;
 }
 
 const GAMES: Game[] = [
@@ -78,8 +80,9 @@ const GAMES: Game[] = [
   },
 ];
 
-function gameUrl(id: string): string {
-  return `https://${id}.trom.dev/`;
+function gameUrl(g: Game): string {
+  // relative, so it also works on preview channels
+  return g.path ? `./${g.id}/` : `https://${g.id}.trom.dev/`;
 }
 
 const list = document.querySelector<HTMLUListElement>('#games')!;
@@ -87,7 +90,7 @@ for (const g of GAMES) {
   const li = document.createElement('li');
   const a = document.createElement('a');
   a.className = 'card';
-  a.href = gameUrl(g.id);
+  a.href = gameUrl(g);
   a.style.setProperty('--accent', g.color);
   a.innerHTML = `
     <span class="icon" aria-hidden="true"></span>
