@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'underwater-city',
+    name: 'Underwater City',
+    emoji: '🐠',
+    blurb: 'Build a city under the sea for the fish people. Pumps for air, kelp for food, and watch out for sharks!',
+    color: '#1b8fc4',
+  },
 ];
 
 function gameUrl(id: string): string {

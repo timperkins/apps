@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "trom-underwater-city",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
