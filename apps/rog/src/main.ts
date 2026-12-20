@@ -72,11 +72,19 @@ const GAMES: Game[] = [
     color: '#d6408f',
   },
   {
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
+  },
+  {
     id: 'ice-cream-tower',
     name: 'Ice Cream Tower',
     emoji: '🍦',
     blurb: 'Stack scoops as high as you can without dropping them. Up to 8 players.',
     color: '#ff7aa8',
+    path: true,
   },
 ];
 
