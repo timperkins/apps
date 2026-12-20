@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'tiny-cars',
+    name: 'Tiny Cars',
+    emoji: '🏎️',
+    blurb: 'Race toy cars around a giant kitchen. Dodge milk puddles and hit the zoom pads. Up to 8 players.',
+    color: '#2f80ed',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
