@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'monster-truck-smash',
+    name: 'Monster Truck Smash',
+    emoji: '🛻',
+    blurb: 'Jump ramps, crush cars and do flips, then upgrade your truck. Up to 8 players.',
+    color: '#e8a31a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
