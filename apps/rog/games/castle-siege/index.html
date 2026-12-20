@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Castle Siege</title>
+    <meta name="description" content="Build a castle, then fling rocks and bombs to knock down your friends' castles. Up to 8 players." />
+    <meta name="theme-color" content="#2b3a67" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Castle Siege" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" hidden>
+      <button id="quit" class="round" aria-label="Leave the game">✕</button>
+      <div id="banner" class="banner"></div>
+      <div id="clock" class="stat" hidden></div>
+      <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
+    </div>
+
+    <!-- building your castle -->
+    <div id="build-bar" class="bar" hidden>
+      <div class="bar-top">
+        <span id="coins" class="coins">🪙 80</span>
+        <span id="build-help" class="bar-help">Tap a column to drop a block. Tap a block to take it away.</span>
+      </div>
+      <div class="tools">
+        <button class="tool" data-kind="1"><span>🪵</span>Wood<small>1 🪙</small></button>
+        <button class="tool" data-kind="2"><span>🧱</span>Stone<small>2 🪙 · 2 hits</small></button>
+        <button class="tool" data-kind="3"><span>👑</span>Crown<small>protect it!</small></button>
+        <button id="random" class="tool"><span>🎲</span>Surprise<small>new castle</small></button>
+        <button id="clear" class="tool"><span>🧹</span>Clear</button>
+      </div>
+      <button id="ready" class="big">✅ My castle is ready</button>
+    </div>
+
+    <!-- the siege -->
+    <div id="siege-bar" class="bar slim" hidden>
+      <button id="pan-l" class="round pan" aria-label="Look left">◀</button>
+      <div class="ammo">
+        <button class="am" data-ammo="rock"><span>🪨</span><b id="n-rock">∞</b></button>
+        <button class="am" data-ammo="bomb"><span>💣</span><b id="n-bomb">2</b></button>
+        <button class="am" data-ammo="triple"><span>☄️</span><b id="n-triple">1</b></button>
+      </div>
+      <button id="pan-r" class="round pan" aria-label="Look right">▶</button>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+
+    <section id="title" class="screen">
+      <div class="panel">
+        <div class="logo">🏰</div>
+        <h1>CASTLE<span>SIEGE</span></h1>
+        <p class="tag">Build a castle, hide your crown, then fling rocks and bombs to knock everyone else's crown down.</p>
+        <label class="name">Your name <input id="name" maxlength="12" autocomplete="off" /></label>
+        <div class="colors" id="colors"></div>
+        <button id="solo" class="big">▶ Play the computer</button>
+        <div class="bots">
+          Computer castles:
+          <button class="nbot" data-n="1">1</button>
+          <button class="nbot" data-n="2">2</button>
+          <button class="nbot" data-n="3">3</button>
+        </div>
+        <button id="host" class="big alt">👥 Play friends</button>
+        <div class="join">
+          <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" />
+          <button id="join">Join</button>
+        </div>
+        <p id="title-msg" class="msg"></p>
+        <p class="help">
+          1. Build: drop 🪵 wood and 🧱 stone blocks and place your 👑 crown. 2. Siege: on your turn, pull back anywhere on the
+          screen and let go to fling. 💣 bombs blow up big, ☄️ throws three rocks. Last crown standing wins!
+        </p>
+        <p id="best" class="help"></p>
+      </div>
+    </section>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="panel">
+        <h2>Castle room</h2>
+        <div class="room-code" id="room-code">····</div>
+        <canvas id="qr" width="180" height="180"></canvas>
+        <p class="help" id="share-help">Friends scan this, or type the code on their own phone.</p>
+        <button id="share" class="small">Copy link</button>
+        <ul id="roster" class="roster"></ul>
+        <div class="row" id="bot-row">
+          <button id="add-bot" class="small">+ 🤖 Computer</button>
+          <button id="rm-bot" class="small">− 🤖</button>
+        </div>
+        <p id="lobby-msg" class="msg"></p>
+        <button id="start" class="big">🏰 Start building</button>
+        <button id="leave" class="small ghost">Leave</button>
+      </div>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="panel">
+        <div class="logo" id="res-logo">🏆</div>
+        <h2 id="res-title">Results</h2>
+        <ol id="res-list" class="res"></ol>
+        <p id="res-msg" class="msg"></p>
+        <button id="again" class="big">🏰 Play again</button>
+        <button id="to-lobby" class="small" hidden>Back to the room</button>
+        <button id="menu" class="small ghost">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

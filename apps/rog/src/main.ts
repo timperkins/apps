@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'castle-siege',
+    name: 'Castle Siege',
+    emoji: '🏰',
+    blurb: "Build a castle, hide your crown, then fling rocks and bombs at your friends' castles. Up to 8 players.",
+    color: '#5b6ee1',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
