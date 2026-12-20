@@ -72,11 +72,19 @@ const GAMES: Game[] = [
     color: '#d6408f',
   },
   {
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
+  },
+  {
     id: 'zombie-farm',
     name: 'Zombie Farm',
     emoji: '🧟',
     blurb: 'Grow crops by day and protect your farm from zombies at night. Solo or up to 8 players.',
     color: '#4f9a2f',
+    path: true,
   },
 ];
 
