@@ -10,6 +10,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Lava Escape: `apps/lava-escape/`, `lava-escape.trom.dev`
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 - Hatchlings: `apps/hatchlings/`, `hatchlings.trom.dev`
+- Ice Cream Tower: `apps/ice-cream-tower/`, `ice-cream-tower.trom.dev`
 
 To add a game, add an entry to `GAMES` in `src/main.ts`.
 

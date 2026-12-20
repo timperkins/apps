@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'ice-cream-tower',
+    name: 'Ice Cream Tower',
+    emoji: '🍦',
+    blurb: 'Stack scoops as high as you can without dropping them. Up to 8 players.',
+    color: '#ff7aa8',
+  },
 ];
 
 function gameUrl(id: string): string {
