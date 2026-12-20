@@ -4,6 +4,26 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'pet-simulator',
+    title: 'Pet Simulator',
+    tagline: 'You\'re a young wizard. Travel from your house through the Leaf, Ice, Fire, Water and Electric lands to each keystone, battle wild pets, rescue them to join your team and upgrade them with coins. Bring all five crystals together to fight Malvor the Dark Wizard.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ps-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a5a"/><stop offset="1" stop-color="#7a4bc4"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ps-sky)"/>
+      <rect y="56" width="120" height="24" fill="#4cc25a"/>
+      <g transform="translate(14 14) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#4cc25a"/></g>
+      <g transform="translate(34 10) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#8fe3ff"/></g>
+      <g transform="translate(60 8) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#ff6a2b"/></g>
+      <g transform="translate(86 10) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#3a8dff"/></g>
+      <g transform="translate(106 14) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#ffd635"/></g>
+      <g transform="translate(36 60)"><path d="M-11 0q2-16 6-20h10q4 4 6 20z" fill="#4b5bd6" stroke="#232a6a" stroke-width="1.5"/><circle cy="-24" r="6" fill="#f4c9a0" stroke="#232a6a"/><path d="M-9-29q4-12 14-17q-4 8-2 17z" fill="#4b5bd6" stroke="#232a6a"/><path d="M7-14l9-10" stroke="#7a4a22" stroke-width="2"/><circle cx="17" cy="-25" r="3.5" fill="#fff6a8"/></g>
+      <g transform="translate(78 60)"><ellipse cy="-10" rx="13" ry="12" fill="#ff7a2e" stroke="#8a3a10" stroke-width="1.5"/><path d="M-9-19l-2-9 7 5zM9-19l2-9-7 5z" fill="#ff7a2e" stroke="#8a3a10"/><ellipse cx="1" cy="-6" rx="7" ry="5.5" fill="#ffe0b0"/><circle cx="-4" cy="-13" r="2.3" fill="#1c1530"/><circle cx="5" cy="-13" r="2.3" fill="#1c1530"/></g>
+      <g transform="translate(100 62)"><ellipse cy="-8" rx="9" ry="8.5" fill="#5fcf5a" stroke="#2c6a2a" stroke-width="1.5"/><circle cx="-3" cy="-10" r="1.8" fill="#1c1530"/><circle cx="3" cy="-10" r="1.8" fill="#1c1530"/><path d="M0-17v-4" stroke="#2c6a2a"/><ellipse cx="-3" cy="-21" rx="3" ry="1.5" fill="#6fdc5c"/><ellipse cx="3" cy="-21" rx="3" ry="1.5" fill="#6fdc5c"/></g>
+      <text x="60" y="77" font-size="10" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a1a5a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PET SIMULATOR</text>
+    </svg>`,
+    load: () => import('./pet-simulator/index'),
+  },
+  {
     id: 'football',
     title: 'Football',
     tagline: 'Lead the Hometown Bolts against 8 rival teams. Drag back to throw a pass to an open receiver, then swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Every win makes your team better.',
