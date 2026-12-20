@@ -1,6 +1,6 @@
 # Ninja Rooftops
 
-`ninja-rooftops.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/ninja-rooftops/`, one of the ROG games (a card on the `rog.trom.dev` picker).
 
 Run and jump across the city rooftops at night, dodge the traps, and hit the gong at the end (720 m).
 Solo, or race up to 8 friends, each on their own phone.

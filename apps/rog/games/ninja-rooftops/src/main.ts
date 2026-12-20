@@ -19,9 +19,9 @@ function showScreen(which: keyof typeof screens | null) {
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('ninja-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('ninja-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('ninja-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('ninja-rooftops-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('ninja-rooftops-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('ninja-rooftops-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -30,7 +30,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('ninja-color', c);
+    localStorage.setItem('ninja-rooftops-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -42,8 +42,8 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Ninja';
 
 function showBest() {
-  const t = Number(localStorage.getItem('ninja-best-time') || 0);
-  const d = Number(localStorage.getItem('ninja-best-dist') || 0);
+  const t = Number(localStorage.getItem('ninja-rooftops-best-time') || 0);
+  const d = Number(localStorage.getItem('ninja-rooftops-best-dist') || 0);
   $('best').textContent = t ? `Your best solo run: ${t.toFixed(1)} s` : d ? `Your furthest solo run: ${Math.round(d / 10)} m` : '';
 }
 showBest();
@@ -291,11 +291,11 @@ function throwStar(x: number, y: number, dir: number) {
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
     if (o.finished) {
-      const prev = Number(localStorage.getItem('ninja-best-time') || 0);
-      if (!prev || o.time < prev) localStorage.setItem('ninja-best-time', String(o.time));
+      const prev = Number(localStorage.getItem('ninja-rooftops-best-time') || 0);
+      if (!prev || o.time < prev) localStorage.setItem('ninja-rooftops-best-time', String(o.time));
     } else {
-      const prev = Number(localStorage.getItem('ninja-best-dist') || 0);
-      if (o.best > prev) localStorage.setItem('ninja-best-dist', String(o.best));
+      const prev = Number(localStorage.getItem('ninja-rooftops-best-dist') || 0);
+      if (o.best > prev) localStorage.setItem('ninja-rooftops-best-dist', String(o.best));
     }
     setTimeout(() => finish([[0, o]]), o.finished ? 2200 : 1400);
   } else if (mode === 'host') {
@@ -505,7 +505,7 @@ const joinCode = new URLSearchParams(location.search).get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('ninja-name')) void join(joinCode);
+  if (localStorage.getItem('ninja-rooftops-name')) void join(joinCode);
   else {
     msg('Type your name, pick a color, then tap Join.');
     nameInput.focus();
