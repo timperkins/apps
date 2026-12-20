@@ -140,6 +140,7 @@ export class Renderer {
     this.syncClutter(s, t);
     this.syncRival(s, t, heist);
     this.syncProps(s, t);
+    this.tickHearts(dt);
     this.follow(s, me, dt);
     if (this.debugCam) {
       const [x, y, z, lx, ly, lz] = this.debugCam;
@@ -151,6 +152,75 @@ export class Renderer {
     this.putLabels(s, me, t);
     this.labels.end();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // A little burst of hearts over a baby whose need was just met.
+  private floating: { sprite: THREE.Sprite; age: number; vx: number; vz: number }[] = [];
+  private heartMat: THREE.SpriteMaterial | null = null;
+
+  hearts(babyId: number) {
+    const b = this.babies.get(babyId);
+    if (!b) return;
+    if (!this.heartMat) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#ff4f7b';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(32, 56);
+      g.bezierCurveTo(4, 36, 4, 10, 20, 10);
+      g.bezierCurveTo(28, 10, 32, 18, 32, 22);
+      g.bezierCurveTo(32, 18, 36, 10, 44, 10);
+      g.bezierCurveTo(60, 10, 60, 36, 32, 56);
+      g.closePath();
+      g.stroke();
+      g.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.heartMat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        toneMapped: false,
+      });
+    }
+    const at = new THREE.Vector3();
+    b.obj.root.getWorldPosition(at);
+    for (let i = 0; i < 6; i++) {
+      const sprite = new THREE.Sprite(this.heartMat.clone());
+      sprite.renderOrder = 10;
+      sprite.position.set(
+        at.x + (Math.random() - 0.5) * 0.3,
+        at.y + 0.55 + Math.random() * 0.2,
+        at.z + (Math.random() - 0.5) * 0.3,
+      );
+      sprite.scale.setScalar(0.01);
+      this.scene.add(sprite);
+      this.floating.push({ sprite, age: -i * 0.08, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.3 });
+    }
+  }
+
+  private tickHearts(dt: number) {
+    const LIFE = 1.4;
+    this.floating = this.floating.filter((h) => {
+      h.age += dt;
+      if (h.age < 0) return true;
+      const k = h.age / LIFE;
+      if (k >= 1) {
+        this.scene.remove(h.sprite);
+        h.sprite.material.dispose();
+        return false;
+      }
+      h.sprite.position.x += h.vx * dt;
+      h.sprite.position.z += h.vz * dt;
+      h.sprite.position.y += 0.9 * dt;
+      h.sprite.scale.setScalar(0.45 * Math.min(1, h.age * 6) * (1 - 0.3 * k));
+      h.sprite.material.opacity = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      return true;
+    });
   }
 
   private setNight(night: boolean) {

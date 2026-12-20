@@ -132,7 +132,14 @@ export function createState(hostId: string): GameState {
   };
 }
 
-export function event(s: GameState, kind: string, extra: { text?: string; pid?: string; x?: number; y?: number } = {}) {
+export // With only one player, chores that need two people can be done alone.
+const crew = (s: GameState) => Math.min(2, Object.keys(s.players).length);
+
+export function event(
+  s: GameState,
+  kind: string,
+  extra: { text?: string; pid?: string; x?: number; y?: number; baby?: number } = {},
+) {
   s.seq += 1;
   s.events.push({ seq: s.seq, kind, ...extra });
   if (s.events.length > 40) s.events.splice(0, s.events.length - 40);
@@ -591,7 +598,7 @@ function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, rand: Rand) 
       b.napLeft = 35 * (1 + 0.25 * level(s.items, 'nightlight'));
       p.holding = null;
       s.stats.naps += 1;
-      event(s, 'nap', { pid: p.id, text: `${b.name} is down for a nap. Miracle.` });
+      event(s, 'nap', { pid: p.id, baby: b.id, text: `${b.name} is down for a nap. Miracle.` });
     } else {
       s.cribs[m.crib] = null;
       if (b.heldBy === p.id) wake(s, b, 'The crib transfer failed.');
@@ -841,7 +848,7 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
           b.cry = Math.max(0, b.cry - 0.6);
           p.holding = null;
           s.stats.feeds += 1;
-          event(s, 'fed', { pid: p.id, x: pos.x, y: pos.y });
+          event(s, 'fed', { pid: p.id, x: pos.x, y: pos.y, baby: b.id });
           if (rand() < 0.25) {
             addMess(s, rand, pos.x, pos.y + 10);
             event(s, 'spit', { text: `${b.name} spat up. Of course.`, x: pos.x, y: pos.y });
@@ -856,7 +863,9 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
         rocked.add(b.id);
         const hungerDrag = isHungry(b) ? 1 / (2.5 + (s.t - b.hungrySince) / 15) : 1;
         const rate = (t.kind === 'rock' ? 0.5 : 0.25) * rockMul * (1 + 0.5 * level(s.items, 'pacis')) * hungerDrag;
+        const wasCrying = b.cry >= 0.15;
         b.cry = Math.max(0, b.cry - rate * dt);
+        if (wasCrying && b.cry < 0.15) event(s, 'calmed', { pid: p.id, baby: b.id });
         let shown = 1 - b.cry;
         if (t.kind === 'rock' && isTired(b) && b.cry < 0.3) {
           b.sleepP += (dt / 4.5) * rockMul * (1 + 0.3 * level(s.items, 'nightlight')) * (isHungry(b) ? 0.4 : 1);
@@ -865,7 +874,7 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
             b.asleep = true;
             b.sleepP = 1;
             b.wakeIn = 8;
-            event(s, 'asleep', { pid: p.id, text: `${b.name} is asleep! Get them into a crib. Gently.` });
+            event(s, 'asleep', { pid: p.id, baby: b.id, text: `${b.name} is asleep! Get them into a crib. Gently.` });
           }
         }
         if (b.asleep) {
@@ -903,7 +912,7 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
       helpers.forEach((p) => (p.act = { label: 'Out of diapers!', p: 0, x: pos.x, y: pos.y, waiting: 'Unpack the delivery' }));
       return;
     }
-    const need = b.blowout ? 2 : 1;
+    const need = b.blowout ? crew(s) : 1;
     if (helpers.length < need) {
       helpers.forEach((p) => (p.act = { label, p: b.changeP, x: pos.x, y: pos.y, waiting: 'Needs a 2nd person!' }));
       return;
@@ -917,12 +926,12 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
       b.blowout = false;
       s.diapers -= 1;
       s.stats.changes += 1;
-      event(s, 'changed', { pid: helpers[0].id, text: `${b.name} is fresh. For now.` });
+      event(s, 'changed', { pid: helpers[0].id, baby: b.id, text: `${b.name} is fresh. For now.` });
     }
   });
 
   if (crateHelpers.length && s.crate.present) {
-    const need = level(s.items, 'truck') > 0 ? 1 : 2;
+    const need = level(s.items, 'truck') > 0 ? 1 : crew(s);
     if (crateHelpers.length < need) {
       crateHelpers.forEach(
         (p) => (p.act = { label: 'Unpack delivery', p: s.crate.p, x: CRATE.x, y: CRATE.y, waiting: 'Too heavy! Needs 2 people' }),
@@ -972,7 +981,7 @@ function tickBabies(s: GameState, dt: number, rand: Rand) {
       b.dirtySince = s.t;
       b.blowout = rand() < 0.3 * 0.5 ** onesies;
       b.leakIn = b.blowout ? 6 : 16;
-      if (b.blowout) event(s, 'blowout', { text: `${b.name} had a BLOWOUT. This is a two-person job.` });
+      if (b.blowout) event(s, 'blowout', { text: `${b.name} had a BLOWOUT.${crew(s) > 1 ? ' This is a two-person job.' : ''}` });
     }
     if (b.tired >= 1 && b.tiredSince < 0) {
       b.tired = 1;
@@ -1139,7 +1148,9 @@ function tickCrate(s: GameState, dt: number, rand: Rand) {
     c.age = 0;
     c.p = 0;
     c.next = Infinity;
-    event(s, 'delivery', { text: 'Supply delivery! Heavy box, needs two people.' });
+    event(s, 'delivery', {
+      text: crew(s) > 1 ? 'Supply delivery! Heavy box, needs two people.' : 'Supply delivery! Go unpack it.',
+    });
     void rand;
   }
 }
