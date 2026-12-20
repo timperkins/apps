@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
+  },
 ];
 
 function gameUrl(id: string): string {
