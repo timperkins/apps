@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'zombie-farm',
+    name: 'Zombie Farm',
+    emoji: '🧟',
+    blurb: 'Grow crops by day and protect your farm from zombies at night. Solo or up to 8 players.',
+    color: '#4f9a2f',
+  },
 ];
 
 function gameUrl(id: string): string {
