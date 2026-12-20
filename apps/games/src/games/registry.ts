@@ -4,6 +4,27 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'football',
+    title: 'Football',
+    tagline: 'Lead the Hometown Bolts against 8 rival teams. Throw a pass to an open receiver, then swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Every win makes your team better.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#2a8037"/>
+      <g fill="#2f8b3d"><rect y="0" width="120" height="10"/><rect y="20" width="120" height="10"/><rect y="40" width="120" height="10"/><rect y="60" width="120" height="10"/></g>
+      <g stroke="#fff" stroke-width="1.5" opacity=".9"><path d="M0 10h120M0 30h120M0 50h120M0 70h120"/></g>
+      <rect y="0" width="120" height="8" fill="#8a5a3b"/>
+      <path d="M0 44h120" stroke="#ffd400" stroke-width="2"/>
+      <g transform="translate(40 30)"><ellipse rx="7" ry="4" fill="#8a5a3b"/><circle r="4.2" fill="#8a5a3b" stroke="#f2d7a6" stroke-width="1"/></g>
+      <g transform="translate(82 26)"><ellipse rx="7" ry="4" fill="#8a5a3b"/><circle r="4.2" fill="#8a5a3b" stroke="#f2d7a6" stroke-width="1"/></g>
+      <g transform="translate(52 40) rotate(80)"><ellipse rx="7" ry="4" fill="#8a5a3b"/><circle r="4.2" fill="#8a5a3b"/></g>
+      <path d="M46 33l-3-4M58 33l3-4M52 30v-5" stroke="#ffc61a" stroke-width="1.6" stroke-linecap="round"/>
+      <g transform="translate(60 54)"><circle r="12" fill="rgba(255,170,40,.45)"/><ellipse rx="7.5" ry="4.5" fill="#1d5fd1" stroke="#0b2a66"/><circle r="4.6" fill="#1d5fd1" stroke="#0b2a66"/><path d="M0-4.6v9.2" stroke="#ffc61a" stroke-width="1.4"/><ellipse cx="8" cy="-1" rx="2.6" ry="1.6" fill="#7a3e1d"/></g>
+      <g transform="translate(44 62)"><ellipse rx="6.5" ry="4" fill="#1d5fd1"/><circle r="4" fill="#1d5fd1"/></g>
+      <g transform="translate(76 62)"><ellipse rx="6.5" ry="4" fill="#1d5fd1"/><circle r="4" fill="#1d5fd1"/></g>
+      <text x="60" y="78" font-size="10" font-weight="900" text-anchor="middle" fill="#fff" stroke="#0b2a66" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">FOOTBALL</text>
+    </svg>`,
+    load: () => import('./football/index'),
+  },
+  {
     id: 'lifetime',
     title: 'Lifetime',
     tagline: 'Watch over one guy\'s whole life like a friendly ghost, from age 20 to old age. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
