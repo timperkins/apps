@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'maze-monster',
+    name: 'Maze Monster',
+    emoji: '👹',
+    blurb: 'Find 3 keys and escape the dark maze before the monster catches you. Up to 8 players.',
+    color: '#7a2fe0',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
