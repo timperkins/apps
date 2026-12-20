@@ -53,9 +53,9 @@ function showScreen(which: keyof typeof screens | null) {
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('zfarm-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('zfarm-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('zfarm-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('zombie-farm-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('zombie-farm-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('zombie-farm-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -64,7 +64,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('zfarm-color', c);
+    localStorage.setItem('zombie-farm-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -76,7 +76,7 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Farmer';
 
 function showBest() {
-  const n = Number(localStorage.getItem('zfarm-best') || 0);
+  const n = Number(localStorage.getItem('zombie-farm-best') || 0);
   $('best').textContent = n >= NIGHTS_TO_WIN ? '🏆 You have saved the farm before!' : n ? `Your best: ${n} night${n > 1 ? 's' : ''} survived` : '';
 }
 showBest();
@@ -674,8 +674,8 @@ function endGameView() {
 
 function finish(r: Result) {
   endGameView();
-  const prev = Number(localStorage.getItem('zfarm-best') || 0);
-  if (r.nights > prev) localStorage.setItem('zfarm-best', String(r.nights));
+  const prev = Number(localStorage.getItem('zombie-farm-best') || 0);
+  if (r.nights > prev) localStorage.setItem('zombie-farm-best', String(r.nights));
   if (r.won) sfx.win();
   else sfx.lose();
   $('res-logo').textContent = r.won ? '🏆' : '🧟';
@@ -842,7 +842,7 @@ const joinCode = new URLSearchParams(location.search).get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('zfarm-name')) void join(joinCode);
+  if (localStorage.getItem('zombie-farm-name')) void join(joinCode);
   else {
     msg('Type your name, pick a color, then tap Join.');
     nameInput.focus();

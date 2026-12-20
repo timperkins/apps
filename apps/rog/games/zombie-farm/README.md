@@ -1,6 +1,6 @@
 # Zombie Farm
 
-`zombie-farm.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/zombie-farm/`, one of the ROG games (linked from the picker at `rog.trom.dev`).
 
 Grow crops by day and protect the farm at night. Solo, or with up to 8 friends, each on their own phone, all on the same farm.
 
