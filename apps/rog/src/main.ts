@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'bug-battle',
+    name: 'Bug Battle',
+    emoji: '🪲',
+    blurb: 'Raise ants, beetles and spiders, then battle up to 8 friends on a tree stump.',
+    color: '#5a9a2f',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
