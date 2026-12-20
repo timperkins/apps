@@ -10,7 +10,7 @@ import { Peer, type DataConnection } from 'peerjs';
  * ?peer=localhost:9000/myapp uses a local PeerJS server instead of the public one.
  */
 
-const PREFIX = 'trom-lava-escape-';
+const PREFIX = 'trom-skate-park-';
 const OPEN_TIMEOUT = 12000;
 /** Letters and numbers that are hard to mix up (no 0/O, 1/I/L). */
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -208,7 +208,7 @@ interface TabMsg {
 
 function openTabsRoom(): Promise<Host> {
   const code = randomCode();
-  const ch = new BroadcastChannel('lava-escape-' + code);
+  const ch = new BroadcastChannel('skate-park-' + code);
   const links = new Map<string, ReturnType<typeof makeLink>>();
   const cbs: ((l: Link) => void)[] = [];
   ch.onmessage = e => {
@@ -240,7 +240,7 @@ function openTabsRoom(): Promise<Host> {
 
 function joinTabsRoom(code: string): Promise<Link> {
   const me = Math.random().toString(36).slice(2);
-  const ch = new BroadcastChannel('lava-escape-' + code);
+  const ch = new BroadcastChannel('skate-park-' + code);
   const made = makeLink(
     data => ch.postMessage({ k: 'msg', from: me, to: 'host', data } satisfies TabMsg),
     () => {

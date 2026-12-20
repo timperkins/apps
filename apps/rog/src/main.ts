@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'skate-park',
+    name: 'Skate Park',
+    emoji: '🛹',
+    blurb: 'Ollie, flip, grab and grind for big combos. Earn coins to unlock new boards. Up to 8 players.',
+    color: '#3a7bd5',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {

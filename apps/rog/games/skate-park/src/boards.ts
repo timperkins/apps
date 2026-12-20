@@ -38,7 +38,7 @@ export const boardById = (id: string | undefined) => BOARDS.find(b => b.id === i
 
 // ---- what you have (saved on this device) ----
 
-const KEY = 'skate-save';
+const KEY = 'skate-park-save';
 
 export interface Save {
   coins: number;
