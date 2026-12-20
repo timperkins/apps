@@ -1,6 +1,6 @@
 # Dragon Rider
 
-`dragon-rider.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/dragon-rider/`, one of the ROG games (built and deployed with the picker in `apps/rog`).
 
 Fly your dragon up through the sky to the Sky Castle at 720 m. Grab gems on the way and dodge the storms.
 Solo, or race up to 8 friends, each on their own phone.

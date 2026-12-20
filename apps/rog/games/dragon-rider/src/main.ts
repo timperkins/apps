@@ -19,9 +19,9 @@ function showScreen(which: keyof typeof screens | null) {
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('dragon-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('dragon-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('dragon-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('dragon-rider-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('dragon-rider-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('dragon-rider-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -30,7 +30,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('dragon-color', c);
+    localStorage.setItem('dragon-rider-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -42,7 +42,7 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Rider';
 
 function showBest() {
-  const g = Number(localStorage.getItem('dragon-best-gems') || 0);
+  const g = Number(localStorage.getItem('dragon-rider-best-gems') || 0);
   $('best').textContent = g ? `Your best solo flight: ${g} 💎` : '';
 }
 showBest();
@@ -275,8 +275,8 @@ function beginRace(seed: number, ids: number[]) {
 
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
-    const prev = Number(localStorage.getItem('dragon-best-gems') || 0);
-    if (o.gems > prev) localStorage.setItem('dragon-best-gems', String(o.gems));
+    const prev = Number(localStorage.getItem('dragon-rider-best-gems') || 0);
+    if (o.gems > prev) localStorage.setItem('dragon-rider-best-gems', String(o.gems));
     setTimeout(() => finish([[0, o]]), 2200);
   } else if (mode === 'host') {
     outcomes.set(0, o);
@@ -484,7 +484,7 @@ const joinCode = new URLSearchParams(location.search).get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('dragon-name')) void join(joinCode);
+  if (localStorage.getItem('dragon-rider-name')) void join(joinCode);
   else {
     msg('Type your name, pick a color, then tap Join.');
     nameInput.focus();

@@ -77,6 +77,7 @@ const GAMES: Game[] = [
     emoji: '🐉',
     blurb: 'Fly a dragon to the Sky Castle. Grab gems, dodge storms and race up to 8 friends.',
     color: '#2a9d8f',
+    path: true,
   },
 ];
 
