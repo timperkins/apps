@@ -1,4 +1,13 @@
 {
+ "pet-simulator": {
+  "out": "2026-12-19",
+  "updates": [
+   {
+    "d": "2026-12-19",
+    "t": "Add Pet Simulator, a wizard adventure where you rescue pets, battle with them and beat the Dark Wizard"
+   }
+  ]
+ },
  "football": {
   "out": "2026-12-19",
   "updates": [

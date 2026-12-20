@@ -1014,6 +1014,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
   },
+  'pet-simulator': {
+    goal: 'Get the crystal from all five lands, bring them together at the Crystal Altar and beat Malvor the Dark Wizard.',
+    rules: [
+      'Pick your first pet in your house, then walk out the door to Wizard Town. The portals at the top go to the **Leaf, Ice, Fire, Water and Electric** lands. Each one opens when you have the crystal from the land before it.',
+      'Walk into wild pets to battle them. Follow the path to the **keystone** at the end, beat its 👑 guardians and the crystal is yours.',
+      'Battles take turns. Pick one of your pet\'s moves, cast your wand\'s spell (every 3 turns), use an item or switch pets. Pets start with 1 move and learn the others at levels 3, 6 and 10.',
+      'Most moves have an effect: **burn** for 3 turns, poison, freeze, stun, shock, soak, curse, shields, healing, and **Big Burst** moves that hit huge after 2 turns.',
+      'Every pet has an element. Leaf beats Electric and Fire, Ice beats Leaf, Fire beats Ice, Water beats Fire, Electric beats Water, and Astral and Dark beat each other. 🔺 means super effective, 🔻 means not very effective.',
+      'When you win, you get coins and ⭐ battle stars that level up you and your pets. Then you can **rescue** the pets you beat: some are free, some cost coins. Sometimes you also find armor, fireworks, potions or feathers.',
+      'In town, buy wands and armor, heal at the Pet Center or your bed, and upgrade pets with coins from 🐾 Pets. Your team is up to 3 pets.',
+    ],
+    keys: ['WASD / arrows walk', '1-4 pick a move in battle', 'Esc closes menus', 'Phones: drag anywhere to walk, tap buttons to battle'],
+  },
   football: {
     goal: 'Score more touchdowns than the other team, then spend your upgrade points to make your team better.',
     rules: [
