@@ -14,6 +14,10 @@ import {
   clamp,
   cloudSvg,
   coverLayout,
+  fitScale,
+  tidyLayout,
+  type Placed,
+  type Rect,
   headCutout,
   headLayout,
   nextColor,
@@ -77,6 +81,7 @@ app.innerHTML = `
       </header>
       <div class="scene-groups"></div>
     </div>
+    <button class="tidy" type="button" aria-label="Spread the bubbles out evenly" hidden><span aria-hidden="true">✦</span> Tidy up</button>
     <button class="add" type="button" aria-label="Add a thought bubble">+</button>
     <button class="todo-toggle" type="button" aria-expanded="false" aria-controls="todo-panel">
       <span aria-hidden="true">✓</span> To-dos <b class="todo-count"></b>
@@ -238,6 +243,7 @@ function applyLayout() {
     const r = Math.max(c.rx, c.ry) * 1.35;
     Object.assign(headHalo.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${r * 2}px`, height: `${r * 2}px` });
     for (const b of bubbles) positionBubble(b);
+    fitBubbles();
     drawTails();
     if (focusId) sizeFocusCloud();
     return;
@@ -262,6 +268,7 @@ function applyLayout() {
   photoEl.style.maskComposite = 'intersect';
   photoEl.style.setProperty('-webkit-mask-composite', 'source-in');
   for (const b of bubbles) positionBubble(b);
+  fitBubbles();
   drawTails();
   if (focusId) sizeFocusCloud();
 }
@@ -431,6 +438,68 @@ board.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' || e.buttons) running.scene.poke(e.clientX, e.clientY, false, e.buttons > 0);
 });
 
+// ---- Keeping bubbles apart ----------------------------------------------------------------------
+
+/** How much the bubbles are shrunk so they don't overlap (1 when there's room). */
+let bubbleScale = 1;
+
+function placedBubbles(): Placed[] {
+  return bubbles.flatMap((b) => {
+    const el = elements.get(b.id);
+    if (!el || el.classList.contains('popping')) return [];
+    return [{ id: b.id, x: b.x * innerWidth, y: b.y * innerHeight, w: el.offsetWidth, h: el.offsetHeight }];
+  });
+}
+
+/** Shrink every bubble just enough that none overlap where they are (say, after a resize). */
+function fitBubbles() {
+  if (draggingId) return;
+  const items = placedBubbles();
+  bubbleScale = fitScale(items);
+  layer.style.setProperty('--bubble-scale', bubbleScale.toFixed(3));
+  tidyButton.hidden = items.length < 2;
+}
+
+const tidyButton = $<HTMLButtonElement>('.tidy');
+
+/** Screen areas bubbles keep clear of when tidying: the buttons, and the head cut-out if shown. */
+function keepClear(): Rect[] {
+  const rects: Rect[] = [];
+  for (const sel of ['.menu-button', '.sound-toggle', '.todo-toggle', '.add', '.tidy']) {
+    const el = app.querySelector<HTMLElement>(sel);
+    if (!el || el.hidden || el.offsetParent === null) continue;
+    const r = el.getBoundingClientRect();
+    rects.push({ x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 });
+  }
+  if (currentScene() !== 'photo') {
+    const c = headCutout(layout);
+    rects.push({ x: c.x - c.rx * 0.8, y: c.y - c.ry * 0.85, w: c.rx * 1.6, h: c.ry * 1.7 });
+  }
+  return rects;
+}
+
+tidyButton.addEventListener('click', () => {
+  const items = placedBubbles();
+  if (items.length < 2) return;
+  const { positions } = tidyLayout(items, innerWidth, innerHeight, layout, keepClear());
+  layer.classList.add('tidying');
+  tails.classList.add('tidying');
+  for (const b of bubbles) {
+    const p = positions.get(b.id);
+    if (!p) continue;
+    b.x = p.x;
+    b.y = p.y;
+    positionBubble(b);
+    write(updateBubble(email, b.id, { x: p.x, y: p.y }));
+  }
+  fitBubbles();
+  setTimeout(() => {
+    layer.classList.remove('tidying');
+    drawTails();
+    tails.classList.remove('tidying');
+  }, 650);
+});
+
 // ---- Small bubbles -----------------------------------------------------------------------------
 
 function sync() {
@@ -446,6 +515,7 @@ function sync() {
     updateBubbleEl(b, el);
   }
   updateHint();
+  fitBubbles();
   drawTails();
   if (focusId) renderFocus();
   renderTodoPanel();
@@ -600,8 +670,8 @@ function drawTails() {
     const dist = Math.hypot(dx, dy);
     if (dist < 1) continue;
     // Distance from the bubble's centre to its edge along the line to the head.
-    const rx = el.offsetWidth / 2;
-    const ry = el.offsetHeight / 2;
+    const rx = (el.offsetWidth / 2) * bubbleScale;
+    const ry = (el.offsetHeight / 2) * bubbleScale;
     const ux = dx / dist;
     const uy = dy / dist;
     const edge = 1 / Math.sqrt((ux * ux) / (rx * rx) + (uy * uy) / (ry * ry));
@@ -665,7 +735,11 @@ function attachDrag(el: HTMLDivElement) {
     el.classList.remove('dragging');
     const b = bubble();
     if (!b) return;
-    if (wasDrag) write(updateBubble(email, b.id, { x: b.x, y: b.y }));
+    if (wasDrag) {
+      fitBubbles();
+      drawTails();
+      write(updateBubble(email, b.id, { x: b.x, y: b.y }));
+    }
     else if (e.type === 'pointerup') openFocus(b.id);
   };
   el.addEventListener('pointerup', end);

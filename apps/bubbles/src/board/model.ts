@@ -363,3 +363,151 @@ export function sortedItems(items: TodoItem[]): TodoItem[] {
 }
 
 export const LIMITS = { title: 80, item: 300, items: 200 };
+
+// ---- Keeping bubbles apart -----------------------------------------------------------------------
+
+/** A bubble's centre (px) and its natural (unscaled) size. */
+export interface Placed {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Smallest scale bubbles shrink to before they're allowed to overlap. */
+export const MIN_BUBBLE_SCALE = 0.55;
+
+/**
+ * The largest scale (up to 1) at which no two bubbles overlap where they are. Pairs that overlap
+ * even at the smallest scale (stacked on purpose, say) are left out, since shrinking can't help.
+ */
+export function fitScale(items: Placed[], gap = 6): number {
+  let s = 1;
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i];
+      const b = items[j];
+      const need = Math.max(
+        Math.abs(a.x - b.x) / ((a.w + b.w) / 2 + gap),
+        Math.abs(a.y - b.y) / ((a.h + b.h) / 2 + gap),
+      );
+      if (need >= MIN_BUBBLE_SCALE) s = Math.min(s, need);
+    }
+  }
+  return Math.max(MIN_BUBBLE_SCALE, s);
+}
+
+function rectOf(p: { x: number; y: number }, w: number, h: number): Rect {
+  return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+}
+
+/**
+ * Spread bubbles out evenly around and above the head: start them on a fan around the head (in
+ * their current order around it), then nudge them apart until nothing overlaps, staying on screen
+ * and off the face and the given areas (buttons). Shrinks them only if they can't all fit.
+ * Returns screen-fraction positions and the scale to show them at.
+ */
+export function tidyLayout(
+  items: Placed[],
+  vw: number,
+  vh: number,
+  layout: Layout,
+  avoid: Rect[] = [],
+): { scale: number; positions: Map<string, { x: number; y: number }> } {
+  const head = headPoint(layout);
+  const FACE = headParts(layout.top).face;
+  const faceTopLeft = toScreen(layout, FACE.x, FACE.y);
+  const face: Rect = {
+    ...faceTopLeft,
+    w: FACE.w * layout.photo.width * layout.scale,
+    h: FACE.h * layout.photo.height * layout.scale,
+  };
+  const blocked = [face, ...avoid];
+  const margin = 18; // room for the × buttons that poke out of each bubble
+  // Keep the current order around the head, left to right over the top.
+  const ordered = [...items].sort(
+    (a, b) => angleOver(a.x - head.x, a.y - head.y) - angleOver(b.x - head.x, b.y - head.y),
+  );
+
+  let fallback: { x: number; y: number }[] = [];
+  for (let s = 1; s >= MIN_BUBBLE_SCALE - 1e-9; s -= 0.05) {
+    const { pts, ok } = spread(ordered, s, vw, vh, head, blocked, margin);
+    fallback = pts;
+    if (ok) return { scale: s, positions: new Map(ordered.map((b, i) => [b.id, { x: pts[i].x / vw, y: pts[i].y / vh }])) };
+  }
+  return {
+    scale: MIN_BUBBLE_SCALE,
+    positions: new Map(ordered.map((b, i) => [b.id, { x: fallback[i].x / vw, y: fallback[i].y / vh }])),
+  };
+}
+
+/** 0 for straight left of the head, rising over the top to 1 for straight right; below is >1. */
+function angleOver(dx: number, dy: number): number {
+  let a = Math.atan2(dy, dx); // -PI..PI, negative is above.
+  if (a > Math.PI / 2) a -= Math.PI * 2; // lower left wraps round to the start
+  return (a + Math.PI) / Math.PI;
+}
+
+/**
+ * Give each bubble an evenly spaced target on a fan around and above the head, then put it at the
+ * free spot nearest its target (no overlap with bubbles already placed or the blocked areas).
+ * ok is false if some bubble found no free spot at this scale.
+ */
+function spread(
+  items: Placed[],
+  s: number,
+  vw: number,
+  vh: number,
+  head: { x: number; y: number },
+  blocked: Rect[],
+  margin: number,
+): { pts: { x: number; y: number }[]; ok: boolean } {
+  const n = items.length;
+  const avgW = items.reduce((t, b) => t + b.w * s, 0) / Math.max(1, n);
+  const avgH = items.reduce((t, b) => t + b.h * s, 0) / Math.max(1, n);
+  // Room for everyone on one arc, or two staggered arcs when there are many.
+  const rings = n > 6 ? 2 : 1;
+  const perRing = Math.ceil(n / rings);
+  const base = clamp((perRing * (avgW + 16)) / Math.PI / 1.3, avgH * 1.6, Math.min(vw, vh) * 0.42);
+  const placed: Rect[] = [];
+  const pts: { x: number; y: number }[] = [];
+  let ok = true;
+  items.forEach((b, i) => {
+    const w = b.w * s;
+    const h = b.h * s;
+    const ring = rings === 2 ? i % 2 : 0;
+    const k = rings === 2 ? Math.floor(i / 2) : i;
+    const count = rings === 2 ? (ring === 0 ? Math.ceil(n / 2) : Math.floor(n / 2)) : n;
+    const f = count === 1 ? 0.5 : (k + (ring ? 0.5 : 0)) / Math.max(1, count - (ring ? 0 : 1));
+    const a = Math.PI + Math.min(1, f) * Math.PI;
+    const r = base * (ring ? 1.55 : 1);
+    const target = {
+      x: clamp(head.x + Math.cos(a) * r * 1.3, margin + w / 2, vw - margin - w / 2),
+      y: clamp(head.y + Math.sin(a) * r, margin + h / 2, vh - margin - h / 2),
+    };
+    let best: { x: number; y: number } | null = null;
+    let bestCost = Infinity;
+    for (let cy = margin + h / 2; cy <= vh - margin - h / 2; cy += 8) {
+      for (let cx = margin + w / 2; cx <= vw - margin - w / 2; cx += 8) {
+        const rect = { x: cx - w / 2 - 5, y: cy - h / 2 - 5, w: w + 10, h: h + 10 };
+        if (blocked.some((q) => overlap(rect, q) > 0) || placed.some((q) => overlap(rect, q) > 0)) continue;
+        // Nearest the target, and rather above the head than below it.
+        const cost = Math.hypot(cx - target.x, cy - target.y) + Math.max(0, cy - head.y) * 0.8;
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = { x: cx, y: cy };
+        }
+      }
+    }
+    if (!best) {
+      ok = false;
+      best = target;
+    }
+    // Far down past the head doesn't count as fitting: better to shrink them a little instead.
+    if (best.y > head.y + Math.max(80, vh * 0.12)) ok = false;
+    pts.push(best);
+    placed.push({ x: best.x - w / 2 - 5, y: best.y - h / 2 - 5, w: w + 10, h: h + 10 });
+  });
+  return { pts, ok };
+}
