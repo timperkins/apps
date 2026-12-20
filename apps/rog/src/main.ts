@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'haunted-house',
+    name: 'Haunted House',
+    emoji: '👻',
+    blurb: 'Hide and seek in a spooky house. Hide from the ghosts, or be the ghost and find everyone. Up to 8 players.',
+    color: '#7b52e0',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
