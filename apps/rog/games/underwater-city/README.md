@@ -1,6 +1,6 @@
 # Underwater City
 
-Build a city under the sea for the fish people, alone or with up to 8 friends. Static site on Firebase Hosting at https://underwater-city.trom.dev (Hosting site `trom-underwater-city`, no database), linked from the ROG picker at `rog.trom.dev`. Your city is saved in the browser's localStorage and keeps earning pearls for up to an hour while the game is closed.
+Build a city under the sea for the fish people, alone or with up to 8 friends. Served at https://rog.trom.dev/underwater-city/ as part of the ROG picker (`apps/rog`), no database. Your city is saved in the browser's localStorage and keeps earning pearls for up to an hour while the game is closed.
 
 ## How it plays
 

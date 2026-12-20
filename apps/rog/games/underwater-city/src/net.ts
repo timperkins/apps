@@ -21,7 +21,7 @@ export interface Room {
   close(): void;
 }
 
-const PREFIX = 'underwater-city-room-';
+const PREFIX = 'trom-underwater-city-';
 const TIMEOUT = 15000;
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O, which look like 1 and 0
 

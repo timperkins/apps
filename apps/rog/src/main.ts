@@ -72,11 +72,19 @@ const GAMES: Game[] = [
     color: '#d6408f',
   },
   {
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
+  },
+  {
     id: 'underwater-city',
     name: 'Underwater City',
     emoji: '🐠',
     blurb: 'Build a city under the sea for the fish people. Pumps for air, kelp for food, and watch out for sharks!',
     color: '#1b8fc4',
+    path: true,
   },
 ];
 

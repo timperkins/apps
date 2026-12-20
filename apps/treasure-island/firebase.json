@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "trom-underwater-city",
+    "site": "trom-treasure-island",
     "public": "dist",
     "ignore": [
       "firebase.json",
