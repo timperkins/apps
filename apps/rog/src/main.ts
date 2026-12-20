@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'snowball-fort',
+    name: 'Snowball Fort',
+    emoji: '⛄',
+    blurb: 'Build a snow fort with your team, then win the snowball fight. Up to 8 players.',
+    color: '#3b8ee8',
+  },
 ];
 
 function gameUrl(id: string): string {
