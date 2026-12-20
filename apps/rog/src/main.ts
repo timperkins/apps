@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'ninja-rooftops',
+    name: 'Ninja Rooftops',
+    emoji: '🥷',
+    blurb: 'Run and jump across the city rooftops, dodge spikes, saws and lasers, and race up to 8 friends to the gong.',
+    color: '#c8203c',
+  },
 ];
 
 function gameUrl(id: string): string {
