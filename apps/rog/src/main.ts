@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'mini-golf',
+    name: 'Mini Golf Madness',
+    emoji: '⛳',
+    blurb: 'Crazy mini golf with loops, lava, windmills and moving walls. Up to 8 players.',
+    color: '#2fb84f',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
