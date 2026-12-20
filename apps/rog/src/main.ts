@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'robot-arena',
+    name: 'Robot Builder Arena',
+    emoji: '🤖',
+    blurb: 'Build a robot from parts, then battle computer robots or up to 8 friends in the arena.',
+    color: '#3a7bd5',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {

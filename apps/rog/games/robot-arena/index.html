@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Robot Builder Arena</title>
+    <meta name="description" content="Build a robot from parts and battle up to 8 friends in the arena." />
+    <meta name="theme-color" content="#10141f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Robot Arena" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤖</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" hidden>
+      <button id="quit" class="round" aria-label="Leave the battle">✕</button>
+      <div class="stat"><span>🤖</span><b id="left">0</b></div>
+      <div class="stat"><span>⏱</span><b id="clock">0</b></div>
+      <div class="stat"><span>💥</span><b id="kos">0</b></div>
+      <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
+    </div>
+    <p id="spectate" hidden>You're out! Watching the rest of the fight…</p>
+
+    <div id="controls" hidden>
+      <div id="zone"></div>
+      <div id="stick" hidden><div id="knob"></div></div>
+      <button id="gad" aria-label="Gadget">💨</button>
+      <button id="atk" aria-label="Attack">ATTACK</button>
+    </div>
+
+    <section id="title" class="screen">
+      <div class="panel">
+        <h1>ROBOT<span>BUILDER ARENA</span></h1>
+        <canvas id="preview" class="preview" width="240" height="200"></canvas>
+        <div id="build-line" class="build-line"></div>
+        <button id="to-garage" class="big alt">🔧 Build your robot</button>
+        <div class="stepper">
+          <span>Computer robots</span>
+          <button id="bots-minus" class="small">−</button><b id="bots-n">3</b><button id="bots-plus" class="small">+</button>
+        </div>
+        <button id="solo" class="big">⚔️ Battle!</button>
+        <button id="host" class="big green">👥 Battle friends</button>
+        <div class="join">
+          <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" />
+          <button id="join">Join</button>
+        </div>
+        <p id="title-msg" class="msg"></p>
+        <p class="help">Drag on the left side to drive. ATTACK uses your weapon, the round button uses your gadget. (Keys: arrows or WASD, space, shift.) Knock robots into the spiky walls and the pit! The pit grows, so keep fighting.</p>
+        <p id="record" class="help"></p>
+      </div>
+    </section>
+
+    <section id="garage" class="screen" hidden>
+      <div class="panel">
+        <h2>🔧 Garage</h2>
+        <canvas id="garage-preview" class="preview" width="240" height="200"></canvas>
+        <label class="name">Name <input id="name" maxlength="12" autocomplete="off" /></label>
+        <div class="bars" id="bars"></div>
+        <div class="tabs" id="tabs"></div>
+        <div class="parts" id="parts"></div>
+        <button id="random" class="small">🎲 Random robot</button>
+        <button id="garage-done" class="big">✅ Done</button>
+      </div>
+    </section>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="panel">
+        <h2>Battle room</h2>
+        <div class="room-code" id="room-code">····</div>
+        <canvas id="qr" width="180" height="180"></canvas>
+        <p class="help" id="share-help">Friends scan this, or type the code on their own phone.</p>
+        <button id="share" class="small">Copy link</button>
+        <ul id="roster" class="roster"></ul>
+        <div class="stepper" id="lobby-bots">
+          <span>Computer robots</span>
+          <button id="lbots-minus" class="small">−</button><b id="lbots-n">0</b><button id="lbots-plus" class="small">+</button>
+        </div>
+        <p id="lobby-msg" class="msg"></p>
+        <button id="start" class="big">⚔️ Start the battle</button>
+        <button id="lobby-garage" class="small">🔧 Change my robot</button>
+        <button id="leave" class="small ghost">Leave</button>
+      </div>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="panel">
+        <h2 id="res-title">Results</h2>
+        <ol id="res-list" class="res"></ol>
+        <p id="res-msg" class="msg"></p>
+        <button id="again" class="big">⚔️ Battle again</button>
+        <button id="res-garage" class="small">🔧 Change my robot</button>
+        <button id="to-lobby" class="small" hidden>Back to the room</button>
+        <button id="menu" class="small ghost">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
