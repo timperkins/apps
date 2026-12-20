@@ -41,6 +41,8 @@ export interface StoredPhoto extends PhotoSize {
   data: string;
   /** Where the person marked the top of their head. */
   head?: PhotoPoint;
+  /** The chosen background (see scenes.ts); the photo itself when missing. */
+  scene?: string;
 }
 
 export function watchPhoto(email: string, onChange: (photo: StoredPhoto | null) => void) {
@@ -57,6 +59,10 @@ export function savePhoto(email: string, photo: StoredPhoto): Promise<void> {
 
 export function saveHead(email: string, head: PhotoPoint): Promise<void> {
   return updateDoc(doc(db, base(email), 'photo', 'background'), { head });
+}
+
+export function saveScene(email: string, scene: string): Promise<void> {
+  return updateDoc(doc(db, base(email), 'photo', 'background'), { scene });
 }
 
 /** Shrink a picked image to a JPEG data URL small enough for one Firestore document. */

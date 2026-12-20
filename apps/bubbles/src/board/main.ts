@@ -2,6 +2,8 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, logOut, redirectError, signIn } from './firebase';
 import { drawArt } from './art';
 import { throwParty } from './party';
+import { SCENES, type RunningScene, type SceneId, hasSound, isScene, startScene } from './scenes';
+import { isMuted, setMuted } from './sounds';
 import { ICON_CHOICES, iconFor, loadEmoji, searchEmoji } from './icons';
 import {
   type Bubble,
@@ -11,6 +13,8 @@ import {
   clamp,
   cloudSvg,
   coverLayout,
+  headCutout,
+  headLayout,
   nextColor,
   openCount,
   placeBubble,
@@ -24,6 +28,7 @@ import {
   prepareJpeg,
   saveBubble,
   saveHead,
+  saveScene,
   savePhoto,
   updateBubble,
   watchBubbles,
@@ -34,6 +39,9 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <div class="photo-blur" aria-hidden="true"></div>
   <div class="photo" aria-hidden="true"></div>
+  <canvas class="scene" aria-hidden="true" hidden></canvas>
+  <div class="head-halo" aria-hidden="true" hidden></div>
+  <div class="head-cut" aria-hidden="true" hidden></div>
 
   <section class="gate" hidden>
     <div class="gate-card">
@@ -55,9 +63,18 @@ app.innerHTML = `
     </div>
     <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false">⋯</button>
     <div class="menu" hidden>
+      <button type="button" class="choose-scene">Background…</button>
       <button type="button" class="choose-photo">Change photo</button>
       <button type="button" class="mark-head">Move head marker</button>
       <button type="button" class="signout">Sign out</button>
+    </div>
+    <button class="sound-toggle" type="button" hidden></button>
+    <div class="scene-picker" role="dialog" aria-label="Background" hidden>
+      <header>
+        <h2>Background</h2>
+        <button class="scene-close" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="scene-groups"></div>
     </div>
     <button class="add" type="button" aria-label="Add a thought bubble">+</button>
     <button class="todo-toggle" type="button" aria-expanded="false" aria-controls="todo-panel">
@@ -124,6 +141,11 @@ const menuButton = $<HTMLButtonElement>('.menu-button');
 const menu = $<HTMLDivElement>('.menu');
 const fileInput = $<HTMLInputElement>('.file');
 const toast = $<HTMLDivElement>('.toast');
+const sceneCanvas = $<HTMLCanvasElement>('.scene');
+const headCut = $<HTMLDivElement>('.head-cut');
+const headHalo = $<HTMLDivElement>('.head-halo');
+const soundToggle = $<HTMLButtonElement>('.sound-toggle');
+const scenePicker = $<HTMLDivElement>('.scene-picker');
 
 let email = '';
 let bubbles: Bubble[] = [];
@@ -189,6 +211,7 @@ onAuthStateChanged(auth, (user: User | null) => {
 function applyPhoto() {
   photoEl.style.backgroundImage = photo ? `url("${photo.data}")` : '';
   photoBlur.style.backgroundImage = photoEl.style.backgroundImage;
+  headCut.style.backgroundImage = photoEl.style.backgroundImage;
   photoEl.classList.toggle('has-photo', !!photo);
   photoPrompt.hidden = photo !== null;
   updateHint();
@@ -200,6 +223,24 @@ function updateHint() {
 }
 
 function applyLayout() {
+  const scene = currentScene();
+  applyScene(scene);
+  if (scene !== 'photo') {
+    layout = headLayout(innerWidth, innerHeight, photo ?? undefined, photo?.head);
+    const { width, height } = layout.photo;
+    headCut.style.backgroundSize = `${width * layout.scale}px ${height * layout.scale}px`;
+    headCut.style.backgroundPosition = `${layout.offsetX}px ${layout.offsetY}px`;
+    const c = headCutout(layout);
+    const mask = `radial-gradient(ellipse ${c.rx}px ${c.ry}px at ${c.x}px ${c.y}px, #000 80%, transparent 100%)`;
+    headCut.style.maskImage = mask;
+    headCut.style.webkitMaskImage = mask;
+    const r = Math.max(c.rx, c.ry) * 1.35;
+    Object.assign(headHalo.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${r * 2}px`, height: `${r * 2}px` });
+    for (const b of bubbles) positionBubble(b);
+    drawTails();
+    if (focusId) sizeFocusCloud();
+    return;
+  }
   layout = coverLayout(innerWidth, innerHeight, photo ?? undefined, photo?.head);
   const { width, height } = layout.photo;
   photoEl.style.backgroundSize = `${width * layout.scale}px ${height * layout.scale}px`;
@@ -237,7 +278,8 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   try {
     showToast('Saving your photo…');
-    await savePhoto(email, await prepareJpeg(file));
+    const prepared = await prepareJpeg(file);
+    await savePhoto(email, photo?.scene ? { ...prepared, scene: photo.scene } : prepared);
     toast.hidden = true;
     startMarking();
   } catch (e) {
@@ -254,16 +296,15 @@ function startMarking() {
   closeFocus(false);
   marker.hidden = false;
   board.classList.add('marking');
+  applyLayout();
 }
 
 marker.addEventListener('click', (e) => {
   marker.hidden = true;
   board.classList.remove('marking');
   const head = toPhoto(layout, e.clientX, e.clientY);
-  if (photo) {
-    photo = { ...photo, head };
-    applyLayout();
-  }
+  if (photo) photo = { ...photo, head };
+  applyLayout();
   write(saveHead(email, head));
 });
 
@@ -282,6 +323,111 @@ $('.signout').addEventListener('click', () => {
 });
 document.addEventListener('pointerdown', (e) => {
   if (!menu.hidden && !(e.target as Element).closest('.menu, .menu-button')) menu.hidden = true;
+});
+
+// ---- Backgrounds (scenes.ts) --------------------------------------------------------------------
+
+let running: { id: SceneId; scene: RunningScene } | null = null;
+
+/** The background to show: the photo itself while marking the head, or with no photo yet. */
+function currentScene(): SceneId {
+  const chosen = photo?.scene;
+  if (!photo || !marker.hidden || !isScene(chosen)) return 'photo';
+  return chosen;
+}
+
+function applyScene(id: SceneId) {
+  const onPhoto = id === 'photo';
+  photoEl.hidden = !onPhoto;
+  photoBlur.hidden = !onPhoto;
+  sceneCanvas.hidden = onPhoto;
+  headCut.hidden = onPhoto;
+  headHalo.hidden = onPhoto;
+  board.dataset.scene = id;
+  soundToggle.hidden = !hasSound(id);
+  updateSoundToggle();
+  if (running?.id === id) return;
+  running?.scene.stop();
+  running = null;
+  if (id !== 'photo') running = { id, scene: startScene(id, sceneCanvas, () => hasSound(id)) };
+}
+
+function updateSoundToggle() {
+  soundToggle.textContent = isMuted() ? '🔇' : '🔊';
+  soundToggle.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off');
+}
+
+soundToggle.addEventListener('click', () => {
+  setMuted(!isMuted());
+  running?.scene.wake();
+  updateSoundToggle();
+});
+
+function renderScenePicker() {
+  const groups = [
+    { key: 'photo', title: 'Photo' },
+    { key: 'pattern', title: 'Your head, with a calming pattern' },
+    { key: 'zen', title: 'Your head, in a zen place with sound' },
+  ] as const;
+  const current = photo?.scene && isScene(photo.scene) ? photo.scene : 'photo';
+  const wrap = $<HTMLDivElement>('.scene-groups');
+  wrap.replaceChildren();
+  for (const group of groups) {
+    const section = document.createElement('section');
+    const h = document.createElement('h3');
+    h.textContent = group.title;
+    const grid = document.createElement('div');
+    grid.className = 'scene-grid';
+    for (const sc of SCENES.filter((x) => x.group === group.key)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'scene-choice';
+      btn.dataset.scene = sc.id;
+      btn.setAttribute('aria-pressed', String(sc.id === current));
+      btn.innerHTML = `<span class="scene-icon" aria-hidden="true"></span><span class="scene-name"></span>`;
+      btn.querySelector('.scene-icon')!.textContent = sc.icon;
+      btn.querySelector('.scene-name')!.textContent = sc.name;
+      btn.addEventListener('click', () => chooseScene(sc.id));
+      grid.append(btn);
+    }
+    section.append(h, grid);
+    wrap.append(section);
+  }
+}
+
+function chooseScene(id: SceneId) {
+  if (!photo) {
+    showToast('Choose a photo first.');
+    return;
+  }
+  photo = { ...photo, scene: id };
+  applyLayout();
+  running?.scene.wake();
+  renderScenePicker();
+  write(saveScene(email, id));
+}
+
+$('.choose-scene').addEventListener('click', () => {
+  menu.hidden = true;
+  renderScenePicker();
+  scenePicker.hidden = false;
+});
+$('.scene-close').addEventListener('click', () => {
+  scenePicker.hidden = true;
+});
+
+// Taps and drags on empty space go to the background. The first one also lets sound start.
+function onEmpty(e: PointerEvent): boolean {
+  const t = e.target as Element;
+  return t === board || t === layer || t === tails || t.closest('.tails') !== null;
+}
+board.addEventListener('pointerdown', (e) => {
+  running?.scene.wake();
+  if (running && onEmpty(e)) running.scene.poke(e.clientX, e.clientY, true);
+});
+board.addEventListener('pointermove', (e) => {
+  if (!running || !onEmpty(e)) return;
+  if (e.pointerType === 'mouse' || e.buttons) running.scene.poke(e.clientX, e.clientY, false, e.buttons > 0);
 });
 
 // ---- Small bubbles -----------------------------------------------------------------------------

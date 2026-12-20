@@ -112,6 +112,41 @@ function toScreen(layout: Layout, fx: number, fy: number): { x: number; y: numbe
   };
 }
 
+/** How much bigger the head is shown when it's cut out and centred (head-only backgrounds). */
+export const HEAD_ZOOM = 1.15;
+
+/**
+ * The layout for the head-only backgrounds: the same photo scale as coverLayout (a little larger),
+ * moved so the head sits in the middle of the screen, a touch below centre to leave room above.
+ */
+export function headLayout(
+  vw: number,
+  vh: number,
+  photo: PhotoSize = DEFAULT_PHOTO,
+  top: PhotoPoint = DEFAULT_HEAD,
+): Layout {
+  const head = headParts(top).head;
+  // At least a fifth of the screen's short side across, so it isn't tiny on a phone.
+  const minScale = (0.2 * Math.min(vw, vh)) / (head.rx * photo.width * 1.5);
+  const scale = Math.max(coverLayout(vw, vh, photo, top).scale * HEAD_ZOOM, minScale);
+  return {
+    scale,
+    offsetX: vw / 2 - head.cx * photo.width * scale,
+    offsetY: vh * 0.56 - head.cy * photo.height * scale,
+    photo,
+    top,
+  };
+}
+
+/** The head cut-out on screen: centre and radii in px (a bit larger than the head, for hair). */
+export function headCutout(layout: Layout): { x: number; y: number; rx: number; ry: number } {
+  const head = headParts(layout.top).head;
+  const rx = head.rx * layout.photo.width * layout.scale * 1.5;
+  const ry = head.ry * layout.photo.height * layout.scale * 1.6;
+  const c = toScreen(layout, head.cx, head.cy);
+  return { x: c.x, y: c.y - ry * 0.1, rx, ry };
+}
+
 export function headPoint(layout: Layout): { x: number; y: number } {
   return toScreen(layout, layout.top.x, layout.top.y);
 }
