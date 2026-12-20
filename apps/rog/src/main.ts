@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'dino-race',
+    name: 'Dino Race',
+    emoji: '🦕',
+    blurb: 'Ride a dinosaur through the jungle. Jump logs and rivers, grab fruit and ROAR past up to 8 friends.',
+    color: '#5aa83a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
