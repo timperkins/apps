@@ -75,6 +75,7 @@ const GAMES: Game[] = [
     emoji: '🍭',
     blurb: 'Build candy machines and make them faster and faster. Race up to 8 friends.',
     color: '#e64980',
+    path: true,
   },
 ];
 

@@ -1,6 +1,6 @@
 # Candy Factory
 
-A candy factory game at [candy-factory.trom.dev](https://candy-factory.trom.dev), linked from the ROG picker.
+A candy factory game at [rog.trom.dev/candy-factory/](https://rog.trom.dev/candy-factory/), linked from the ROG picker. It lives in `apps/rog/games/` and deploys with the picker (see `../README.md`).
 
 - Eight machine spots sit over a conveyor belt that runs to the truck. Machines make candy, the belt carries it to the truck, and the truck sells it for coins.
 - **Machines**, built in order: Gumdrop Popper 🍬, Lollipop Spinner 🍭, Chocolate Press 🍫, Donut Fryer 🍩, Cupcake Oven 🧁, Ice Cream Swirler 🍦, Cake Tower 🎂, Rainbow Maker 🌈. Build the next one by tapping its spot or from the list.

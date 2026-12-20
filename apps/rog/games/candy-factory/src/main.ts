@@ -44,7 +44,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // ---------------------------------------------------------------------------
 document.querySelector('#app')!.innerHTML = `
   <header class="bar">
-    <a class="home" href="https://rog.trom.dev/" aria-label="Back to ROG games">🏠</a>
+    <a class="home" href="../" aria-label="Back to ROG games">🏠</a>
     <div class="count">
       <button class="factory-name" id="factory-name" type="button" aria-label="Rename your factory"></button>
       <div><b id="coins">0</b> <span>coins</span></div>
