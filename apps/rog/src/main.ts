@@ -78,6 +78,14 @@ const GAMES: Game[] = [
     blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
     color: '#d9a21b',
   },
+  {
+    id: 'volcano-island',
+    name: 'Volcano Island',
+    emoji: '🏝️',
+    blurb: 'Chop wood, build a shelter, and sail away on a raft before the volcano blows. Up to 8 players.',
+    color: '#1f8fb4',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {

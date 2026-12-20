@@ -20,9 +20,9 @@ function showScreen(which: keyof typeof screens | null) {
 // ---- you ----
 
 const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('volcano-name') || '';
-nameInput.addEventListener('input', () => localStorage.setItem('volcano-name', nameInput.value.trim()));
-let myColor = localStorage.getItem('volcano-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
+nameInput.value = localStorage.getItem('volcano-island-name') || '';
+nameInput.addEventListener('input', () => localStorage.setItem('volcano-island-name', nameInput.value.trim()));
+let myColor = localStorage.getItem('volcano-island-color') || COLORS[Math.floor(Math.random() * COLORS.length)];
 const colorsEl = $('colors');
 for (const c of COLORS) {
   const b = document.createElement('button');
@@ -31,7 +31,7 @@ for (const c of COLORS) {
   b.setAttribute('aria-label', 'Pick this color');
   b.onclick = () => {
     myColor = c;
-    localStorage.setItem('volcano-color', c);
+    localStorage.setItem('volcano-island-color', c);
     paintSwatches();
   };
   colorsEl.append(b);
@@ -43,7 +43,7 @@ paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Islander';
 
 function showBest() {
-  const t = Number(localStorage.getItem('volcano-best') || 0);
+  const t = Number(localStorage.getItem('volcano-island-best') || 0);
   $('best').textContent = t ? `Your fastest solo escape: ${clock(t)}` : '';
 }
 showBest();
@@ -347,8 +347,8 @@ function gameOver(res: Result) {
   ended = true;
   game.endWith(res.kind === 'sail' || res.players.every(p => p[2]) ? 'sail' : 'boom');
   if (mode === 'solo' && res.players[0]?.[2]) {
-    const prev = Number(localStorage.getItem('volcano-best') || 0);
-    if (!prev || res.time < prev) localStorage.setItem('volcano-best', String(res.time));
+    const prev = Number(localStorage.getItem('volcano-island-best') || 0);
+    if (!prev || res.time < prev) localStorage.setItem('volcano-island-best', String(res.time));
   }
   clearTimeout(resultTimer);
   resultTimer = window.setTimeout(() => showResults(res), 3500);
@@ -552,7 +552,7 @@ const joinCode = new URLSearchParams(location.search).get('join');
 if (joinCode) {
   $<HTMLInputElement>('code').value = cleanCode(joinCode);
   // someone new picks a name first; someone who's played before goes straight in
-  if (localStorage.getItem('volcano-name')) void join(joinCode);
+  if (localStorage.getItem('volcano-island-name')) void join(joinCode);
   else {
     msg('Type your name, pick a color, then tap Join.');
     nameInput.focus();

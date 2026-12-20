@@ -1,6 +1,6 @@
 # Volcano Island
 
-`volcano-island.trom.dev`, one of the ROG games (linked from `rog.trom.dev`).
+`rog.trom.dev/volcano-island/`, one of the ROG games (a card on the `rog.trom.dev` picker). Built with the picker (see `../README.md`).
 
 Gather wood, build a shelter, and sail away on a raft before the volcano blows (3 minutes).
 Solo, or a crew of up to 8 friends, each on their own phone, working together.

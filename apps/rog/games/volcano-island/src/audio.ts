@@ -1,12 +1,12 @@
 // Little synth sounds, no files to load.
 
 let ctx: AudioContext | null = null;
-let muted = localStorage.getItem('volcano-muted') === '1';
+let muted = localStorage.getItem('volcano-island-muted') === '1';
 
 export const isMuted = () => muted;
 export function setMuted(m: boolean) {
   muted = m;
-  localStorage.setItem('volcano-muted', m ? '1' : '0');
+  localStorage.setItem('volcano-island-muted', m ? '1' : '0');
 }
 
 /** Call from a tap so phones let sound play. */
