@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iconFor } from './icons';
-import { type Bubble, MAX_ZOOM, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+import { type Bubble, MAX_ZOOM, fitScale, tidyLayout, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
@@ -86,5 +86,56 @@ describe('model', () => {
       }
       expect(cloudShape(w, h, 'abc')).toEqual(shape);
     }
+  });
+});
+
+describe('keeping bubbles apart', () => {
+  const sizes = (n: number, w = 170, h = 110) =>
+    Array.from({ length: n }, (_, i) => ({ id: `b${i}`, x: 100 + (i % 3) * 10, y: 100 + i * 5, w, h }));
+
+  function overlaps(items: { w: number; h: number; id: string }[], pos: Map<string, { x: number; y: number }>, s: number, vw: number, vh: number) {
+    const r = items.map((b) => {
+      const p = pos.get(b.id)!;
+      return { x: p.x * vw - (b.w * s) / 2, y: p.y * vh - (b.h * s) / 2, w: b.w * s, h: b.h * s };
+    });
+    let count = 0;
+    for (let i = 0; i < r.length; i++)
+      for (let j = i + 1; j < r.length; j++) {
+        const w = Math.min(r[i].x + r[i].w, r[j].x + r[j].w) - Math.max(r[i].x, r[j].x);
+        const h = Math.min(r[i].y + r[i].h, r[j].y + r[j].h) - Math.max(r[i].y, r[j].y);
+        if (w > 4 && h > 4) count++;
+      }
+    return count;
+  }
+
+  it('spreads bubbles out without overlaps on a phone and a desktop', () => {
+    for (const [vw, vh, n] of [
+      [390, 844, 5],
+      [390, 844, 9],
+      [1280, 800, 6],
+      [1280, 800, 12],
+    ]) {
+      const items = sizes(n, vw < 500 ? 140 : 180, vw < 500 ? 95 : 120);
+      const layout = coverLayout(vw, vh);
+      const { scale, positions } = tidyLayout(items, vw, vh, layout);
+      expect(overlaps(items, positions, scale, vw, vh)).toBe(0);
+      for (const p of positions.values()) {
+        expect(p.x).toBeGreaterThan(0);
+        expect(p.x).toBeLessThan(1);
+        expect(p.y).toBeGreaterThan(0);
+        expect(p.y).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('shrinks bubbles just enough to stop them overlapping', () => {
+    const a = { id: 'a', x: 100, y: 100, w: 200, h: 100 };
+    const b = { id: 'b', x: 260, y: 100, w: 200, h: 100 };
+    expect(fitScale([a, { ...b, x: 400 }])).toBe(1);
+    const s = fitScale([a, b]);
+    expect(s).toBeLessThan(1);
+    expect(s * 200).toBeLessThanOrEqual(160);
+    // Stacked on purpose: shrinking can't separate them, so they're ignored.
+    expect(fitScale([a, { ...b, x: 101 }])).toBe(1);
   });
 });

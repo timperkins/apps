@@ -209,7 +209,48 @@ button {
   padding: 34px 40px 24px;
   cursor: grab;
   filter: drop-shadow(0 3px 10px rgba(60, 60, 50, 0.16));
-  transition: filter 0.15s;
+}
+
+.bubble {
+  scale: var(--bubble-scale, 1);
+  transition:
+    filter 0.15s,
+    scale 0.3s ease;
+}
+
+.bubbles.tidying .bubble {
+  transition:
+    left 0.6s cubic-bezier(0.3, 1.2, 0.4, 1),
+    top 0.6s cubic-bezier(0.3, 1.2, 0.4, 1),
+    scale 0.4s ease;
+}
+
+.tails {
+  transition: opacity 0.25s;
+}
+
+.tails.tidying {
+  opacity: 0;
+}
+
+.tidy {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  padding: 10px 16px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.tidy[hidden] {
+  display: none;
 }
 
 .bubble.dragging {
@@ -759,6 +800,17 @@ button {
 }
 
 /* AI drawings, and a gentle pulse while one is being drawn. */
+.paint-dab {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto;
+  border-radius: 46% 54% 50% 50% / 52% 44% 56% 48%;
+  background: radial-gradient(circle at 40% 38%, rgba(255, 255, 255, 0.7), transparent 55%), var(--dab, #c9b8a0);
+  opacity: 0.7;
+  filter: blur(0.4px);
+}
+
 .bubble .icon img {
   width: 36px;
   height: 36px;
@@ -1045,6 +1097,239 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .confetti,
   .confetti-ring {
+    display: none;
+  }
+}
+
+/* ---- Backgrounds other than the photo (scenes.ts) ---- */
+
+.scene,
+.head-cut {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene[hidden],
+.head-cut[hidden],
+.head-halo[hidden],
+.photo[hidden],
+.photo-blur[hidden],
+.scene-picker[hidden] {
+  display: none;
+}
+
+.head-cut {
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.head-halo {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 252, 244, 0.75) 0%, rgba(255, 252, 244, 0.45) 45%, rgba(255, 252, 244, 0) 70%);
+  animation: halo-breathe 7s ease-in-out infinite;
+}
+
+@keyframes halo-breathe {
+  50% {
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+.board[data-scene='sand'],
+.board[data-scene='ripples'],
+.board[data-scene='lights'],
+.board[data-scene='pond'],
+.board[data-scene='shore'],
+.board[data-scene='chimes'] {
+  touch-action: none;
+}
+
+.sound-toggle {
+  position: absolute;
+  left: calc(max(14px, env(safe-area-inset-left)) + 50px);
+  top: max(14px, env(safe-area-inset-top));
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.scene-picker {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 28px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  padding: 18px 18px 20px;
+  border-radius: 24px;
+  background: rgba(255, 252, 246, 0.9);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #3f453f;
+}
+
+.scene-picker header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scene-picker h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.scene-close {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.scene-picker h3 {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.scene-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 6px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.scene-choice[aria-pressed='true'] {
+  border-color: #7d8a72;
+  background: #fff;
+}
+
+.scene-icon {
+  font-size: 26px;
+}
+
+/* ---- Check-off party (party.ts) ---- */
+
+.party-crowd {
+  position: fixed;
+  z-index: 49;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 190px;
+  padding: 0 4px env(safe-area-inset-bottom);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(255, 250, 240, 0.9), rgba(255, 250, 240, 0.55) 45%, transparent);
+}
+
+.party-fan {
+  position: relative;
+  transform-origin: 50% 100%;
+  margin-bottom: -4px;
+}
+
+.party-fan svg {
+  display: block;
+  overflow: visible;
+}
+
+.party-shout {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  margin-bottom: 26px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: #fffaf0;
+  border: 2px solid #3f453f;
+  color: #3f453f;
+  font-weight: 800;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+}
+
+.party-shout::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 8px;
+  height: 8px;
+  background: #fffaf0;
+  border: 2px solid #3f453f;
+  border-top: 0;
+  border-left: 0;
+  transform: translate(-50%, -4px) rotate(45deg);
+}
+
+.party-float {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  font-size: 20px;
+}
+
+.party-banner {
+  position: fixed;
+  z-index: 51;
+  left: 50%;
+  top: 40%;
+  display: flex;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: clamp(38px, 11vw, 72px);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  color: var(--accent, #e07a5f);
+  -webkit-text-stroke: 2px #3f453f;
+  paint-order: stroke fill;
+  text-shadow:
+    0 4px 0 #fffaf0,
+    0 8px 22px rgba(0, 0, 0, 0.25);
+}
+
+.party-banner span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .party-crowd {
     display: none;
   }
 }

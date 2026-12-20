@@ -1,0 +1,34 @@
+import { verifyRequest } from '@/server/admin';
+import { LimitError, drawPicture, takeQuota } from '@/server/draw';
+
+export const maxDuration = 60;
+
+const MAX_NAME = 80;
+const MAX_DESC = 200;
+
+/** POST { name, description? } with a Firebase ID token; answers { mimeType, data } (base64). */
+export async function POST(request: Request) {
+  const user = await verifyRequest(request);
+  if (!user) return Response.json({ error: 'Sign in to draw pictures.' }, { status: 401 });
+
+  const body = (await request.json().catch(() => null)) as { name?: unknown; description?: unknown } | null;
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  const description = typeof body?.description === 'string' ? body.description.trim() : '';
+  if (!name || name.length > MAX_NAME || description.length > MAX_DESC) {
+    return Response.json({ error: 'Give the bubble a name first.' }, { status: 400 });
+  }
+
+  try {
+    await takeQuota(user.uid);
+  } catch (err) {
+    if (err instanceof LimitError) return Response.json({ error: err.message }, { status: 429 });
+    throw err;
+  }
+
+  try {
+    return Response.json(await drawPicture(name, description || undefined));
+  } catch (err) {
+    console.error('draw failed', err);
+    return Response.json({ error: "Couldn't draw that one. Try again." }, { status: 502 });
+  }
+}

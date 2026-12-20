@@ -12,11 +12,12 @@ service cloud.firestore {
     }
 
     function validBubble(d) {
-      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt', 'icon', 'art', 'artFor', 'artDesc'])
+      return d.keys().hasOnly(['text', 'color', 'x', 'y', 'items', 'createdAt', 'icon', 'art', 'artFor', 'artDesc', 'artStyle'])
         && (!('icon' in d) || (d.icon is string && d.icon.size() <= 16))
         && (!('art' in d) || (d.art is string && d.art.size() <= 100000))
         && (!('artFor' in d) || (d.artFor is string && d.artFor.size() <= 80))
         && (!('artDesc' in d) || (d.artDesc is string && d.artDesc.size() <= 200))
+        && (!('artStyle' in d) || (d.artStyle is string && d.artStyle.size() <= 20))
         && d.text is string && d.text.size() <= 80
         && d.color is string && d.color.size() <= 40
         && d.x is number && d.y is number
@@ -33,11 +34,13 @@ service cloud.firestore {
     match /users/{email}/photo/{id} {
       allow read: if owner(email);
       allow create, update: if owner(email) && id == 'background'
-        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head'])
+        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head', 'scene'])
         && request.resource.data.data is string && request.resource.data.data.size() <= 1000000
         && request.resource.data.width is number && request.resource.data.height is number
         && (!('head' in request.resource.data) || (request.resource.data.head.x is number
-          && request.resource.data.head.y is number));
+          && request.resource.data.head.y is number))
+        && (!('scene' in request.resource.data) || (request.resource.data.scene is string
+          && request.resource.data.scene.size() <= 20));
     }
   }
 }
