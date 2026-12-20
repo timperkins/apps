@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'volcano-island',
+    name: 'Volcano Island',
+    emoji: '🏝️',
+    blurb: 'Chop wood, build a shelter, and sail away on a raft before the volcano blows. Up to 8 players.',
+    color: '#1f8fb4',
+  },
 ];
 
 function gameUrl(id: string): string {
