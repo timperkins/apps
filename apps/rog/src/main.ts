@@ -70,11 +70,11 @@ const GAMES: Game[] = [
     color: '#d6408f',
   },
   {
-    id: 'snowball-fort',
-    name: 'Snowball Fort',
-    emoji: '⛄',
-    blurb: 'Build a snow fort with your team, then win the snowball fight. Up to 8 players.',
-    color: '#3b8ee8',
+    id: 'treasure-island',
+    name: 'Treasure Island',
+    emoji: '🏝️',
+    blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
+    color: '#d9a21b',
   },
 ];
 
