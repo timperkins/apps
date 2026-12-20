@@ -1017,8 +1017,8 @@ export const RULES: Record<string, GameRules> = {
   football: {
     goal: 'Score more touchdowns than the other team, then spend your upgrade points to make your team better.',
     rules: [
-      'Every play starts with a pass. **Tap a receiver** to throw to him. A green ring means he\'s open, red means he\'s covered.',
-      'Throw into coverage and the pass can be dropped or intercepted. Wait too long and you get sacked. Swipe up to run it yourself instead.',
+      'Every play starts with a pass. **Drag back and let go** like a slingshot to throw. Pull farther to throw farther. A green ring means a receiver is open, red means he\'s covered.',
+      'Throw into coverage and the pass can be dropped or intercepted. Wait too long and you get sacked.',
       'After the catch you run up the field on your own while your blockers hold off the tacklers.',
       '**Swipe left or right** to juke out of the way of a tackler.',
       '**Swipe up** to dive forward. Tacklers can\'t grab you in the air, and the play ends where you land.',
@@ -1026,7 +1026,7 @@ export const RULES: Record<string, GameRules> = {
       'Get 10 yards in 4 tries for a first down. Each game has 3 drives, and a tie goes to overtime.',
       'Win for 3 upgrade points, lose for 1. Beat all 8 teams to be champions, then every team gets tougher.',
     ],
-    keys: ['Passing: ← ↑ → throw to the left, middle or right receiver, ↓ run it yourself', 'Running: ← → juke, ↑ dive, hold Space to charge', 'Phones: tap a receiver, then swipe sideways, swipe up, or hold'],
+    keys: ['Passing: ← ↑ → throw to the left, middle or right receiver, ↓ run it yourself', 'Running: ← → juke, ↑ dive, hold Space to charge', 'Phones and mouse: drag back to throw, then swipe sideways, swipe up, or hold'],
   },
   lifetime: {
     goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',

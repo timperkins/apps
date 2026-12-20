@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Football</title>
-<meta name="claude:search" content="A mobile-friendly American football running game seen from above. Each play starts with a pass: tap an open receiver to throw, then run after the catch. Swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Win games to earn points that make your team faster, stronger and tougher. Night-stadium look with a TV-style scoreboard.">
+<meta name="claude:search" content="A mobile-friendly American football running game seen from above. Each play starts with a pass: drag back like a slingshot to throw to an open receiver, then run after the catch. Swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Win games to earn points that make your team faster, stronger and tougher. Night-stadium look with a TV-style scoreboard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Graduate&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -101,7 +101,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <button class="ghost" id="bTeam">Upgrade team</button>
     <div class="ladder" id="ladder"></div>
     <div class="how">
-      <div><b>🏈</b>Tap a receiver to throw. Green means open</div>
+      <div><b>🏈</b>Drag back and let go to throw. Green means open</div>
       <div><b>← →</b>Swipe sideways to juke</div>
       <div><b>↑</b>Swipe up to dive forward</div>
       <div><b>●</b>Hold to charge and knock players down</div>
@@ -311,6 +311,16 @@ function throwTo(rec) {
   const R = P.R;
   let tx = rec.x, ty = rec.y, T = 0;
   for (let i = 0; i < 3; i++) { T = Math.hypot(tx - R.x, ty - R.y) / BALLV; tx = rec.x + rec.vx * T; ty = rec.y + rec.vy * T; }
+  P.ball = { x0: R.x + .6, y0: R.y + .3, tx, ty, t: 0, T: Math.max(.3, T), rec };
+  P.mode = 'air';
+  sfx.juke(); tone(600, .25, 'triangle', .05, 300);
+}
+function throwToPoint(tx, ty) {
+  if (!live() || P.mode !== 'pass') return;
+  const R = P.R;
+  let rec = null, bd = 1e9;
+  for (const r of P.recs) { const d = Math.hypot(r.x - tx, r.y - ty); if (d < bd) { bd = d; rec = r; } }
+  const T = Math.hypot(tx - R.x, ty - R.y) / BALLV;
   P.ball = { x0: R.x + .6, y0: R.y + .3, tx, ty, t: 0, T: Math.max(.3, T), rec };
   P.mode = 'air';
   sfx.juke(); tone(600, .25, 'triangle', .05, 300);
@@ -715,12 +725,21 @@ cv.addEventListener('pointerdown', e => {
   if (!P) return;
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
-  Object.assign(inp, { down: true, id: e.pointerId, x0: e.clientX, y0: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now(), moved: false, dived: false, charge: false });
+  Object.assign(inp, { down: true, id: e.pointerId, x0: e.clientX, y0: e.clientY, sx: e.clientX, sy: e.clientY, ax: undefined, ay: undefined, t0: performance.now(), moved: false, dived: false, charge: false });
 });
 cv.addEventListener('pointermove', e => {
   if (!inp.down || e.pointerId !== inp.id) return;
+  if (P && P.mode === 'pass') { inp.ax = e.clientX; inp.ay = e.clientY; if (Math.hypot(e.clientX - inp.sx, e.clientY - inp.sy) > 14) inp.moved = true; return; }
   gesture(e.clientX, e.clientY);
 });
+// drag back like a slingshot: the ball flies the opposite way, farther the longer you pull
+function aimPoint(px, py) {
+  if (!P) return null;
+  const dx = px - inp.sx, dy = py - inp.sy, len = Math.hypot(dx, dy);
+  if (len < 18) return null;
+  const yd = Math.min(48, len / S * 2.6), R = P.R;
+  return { x: R.x - dx / len * yd, y: R.y + dy / len * yd };
+}
 function gesture(x, y) {
   const dx = x - inp.x0, dy = y - inp.y0, ax = Math.abs(dx), ay = Math.abs(dy);
   if (Math.hypot(x - inp.sx, y - inp.sy) > 14) inp.moved = true;
@@ -733,7 +752,12 @@ function gesture(x, y) {
 }
 function release(e) {
   if (!inp.down || e.pointerId !== inp.id) return;
-  if (P && P.mode === 'pass' && !inp.moved && e.type === 'pointerup') { inp.down = false; inp.charge = false; throwAt(e.clientX, e.clientY); return; }
+  if (P && P.mode === 'pass') {
+    inp.down = false; inp.charge = false;
+    const a = e.type === 'pointerup' && aimPoint(e.clientX, e.clientY);
+    if (a && live()) throwToPoint(a.x, a.y);
+    return;
+  }
   gesture(e.clientX, e.clientY);
   inp.down = false; inp.charge = false;
 }
@@ -916,7 +940,18 @@ function draw() {
       cx.restore();
       cx.strokeStyle = 'rgba(255,230,90,.7)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(sx(b.tx), sy(b.ty), S * .9, 0, 7); cx.stroke();
     }
-    const ht = P.mode === 'run' ? 'Swipe ← → to juke · Swipe ↑ to dive · Hold to charge' : 'Tap a receiver to throw · Green = open · Swipe ↑ to run';
+    if (P.mode === 'pass' && inp.down && inp.ax !== undefined) {
+      const a = aimPoint(inp.ax, inp.ay);
+      if (a) {
+        const x0 = sx(R.x), y0 = sy(R.y), x1 = sx(a.x), y1 = sy(a.y), d = Math.hypot(a.x - R.x, a.y - R.y);
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - d * S * .25;
+        cx.setLineDash([6, 7]); cx.lineWidth = 3; cx.strokeStyle = 'rgba(255,255,255,.85)';
+        cx.beginPath(); cx.moveTo(x0, y0); cx.quadraticCurveTo(mx, my, x1, y1); cx.stroke(); cx.setLineDash([]);
+        cx.strokeStyle = '#ffe65a'; cx.lineWidth = 3; cx.beginPath(); cx.arc(x1, y1, S * 1.1, 0, 7); cx.stroke();
+        cx.beginPath(); cx.moveTo(x1 - S * .5, y1); cx.lineTo(x1 + S * .5, y1); cx.moveTo(x1, y1 - S * .5); cx.lineTo(x1, y1 + S * .5); cx.stroke();
+      }
+    }
+    const ht = P.mode === 'run' ? 'Swipe ← → to juke · Swipe ↑ to dive · Hold to charge' : 'Drag back and let go to throw · Green = open';
     if (hintEl.textContent !== ht) { hintEl.textContent = ht; $('stam').style.opacity = P.mode === 'run' ? '1' : '0'; }
     // stamina
     $('stamBar').style.width = (R.stam / G.me.stam * 100).toFixed(1) + '%';
@@ -931,7 +966,7 @@ const hintEl = $('hint');
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (inp.down && !inp.charge && !inp.moved && P && performance.now() - inp.t0 > 160) inp.charge = true;
+  if (inp.down && !inp.charge && !inp.moved && P && P.mode === 'run' && performance.now() - inp.t0 > 160) inp.charge = true;
   update(dt);
   draw();
   requestAnimationFrame(frame);

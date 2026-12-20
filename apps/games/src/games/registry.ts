@@ -6,7 +6,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'football',
     title: 'Football',
-    tagline: 'Lead the Hometown Bolts against 8 rival teams. Throw a pass to an open receiver, then swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Every win makes your team better.',
+    tagline: 'Lead the Hometown Bolts against 8 rival teams. Drag back to throw a pass to an open receiver, then swipe sideways to juke, swipe up to dive, and hold to charge through tacklers and knock them down. Every win makes your team better.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a8037"/>
       <g fill="#2f8b3d"><rect y="0" width="120" height="10"/><rect y="20" width="120" height="10"/><rect y="40" width="120" height="10"/><rect y="60" width="120" height="10"/></g>
