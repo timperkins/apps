@@ -69,6 +69,13 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'candy-factory',
+    name: 'Candy Factory',
+    emoji: '🍭',
+    blurb: 'Build candy machines and make them faster and faster. Race up to 8 friends.',
+    color: '#e64980',
+  },
 ];
 
 function gameUrl(id: string): string {
