@@ -153,6 +153,7 @@ function setBuzz(level: number) {
 
 const EVENT_SOUNDS: Record<string, () => void> = {
   fed: () => chime([660, 880]),
+  calmed: () => chime([784, 988], 0.07),
   changed: () => chime([523, 659, 784]),
   nap: () => chime([784, 659, 523, 392], 0.12, 'triangle'),
   clean: () => chime([1200], 0.05),

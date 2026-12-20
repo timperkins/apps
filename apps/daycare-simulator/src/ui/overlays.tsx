@@ -83,9 +83,9 @@ export function HowTo() {
       </p>
       <ul>
         <li>🍼 Hungry: make a bottle at the stove, carry it over, hold Use. Too hot and it burns.</li>
-        <li>💩 Dirty: put the baby on a changing table and hold Use. 💥 Blowouts need two people.</li>
+        <li>💩 Dirty: put the baby on a changing table and hold Use. 💥 Blowouts need two people (one if you play alone).</li>
         <li>🥱 Tired: carry the baby and hold Use to rock, then Grab at a crib and pat their back to the beat.</li>
-        <li>☎️ Phone, 🧽 messes, 🧸 toys (into the bin), 📦 deliveries (two people).</li>
+        <li>☎️ Phone, 🧽 messes, 🧸 toys (into the bin), 📦 deliveries (two people, or one if you play alone).</li>
         <li>👪 Parents at the front desk: Grab to take their baby at drop-off, and bring them the right baby at pickup.</li>
       </ul>
       <p>Reach 10 stars on Yowl by day 7, or Tiny Tots closes forever.</p>

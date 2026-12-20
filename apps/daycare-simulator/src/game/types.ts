@@ -171,6 +171,7 @@ export interface GameEvent {
   pid?: string;
   x?: number;
   y?: number;
+  baby?: number; // a baby whose need was just met: they show hearts
 }
 
 export interface GameState {

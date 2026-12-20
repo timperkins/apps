@@ -34,6 +34,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
   const stage = useRef<HTMLDivElement>(null);
   const input = useRef<InputState>({ mx: 0, my: 0, use: false });
   const lastSeq = useRef<number | null>(null);
+  const renderer = useRef<Renderer | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [muted, setMutedState] = useState(isMuted());
   const [touch] = useState(isTouch);
@@ -75,6 +76,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
     const el = stage.current;
     if (!el) return;
     const r = new Renderer(el);
+    renderer.current = r;
     if (import.meta.env.DEV) (window as unknown as { __r: Renderer }).__r = r;
     let raf = 0;
     let last = performance.now();
@@ -112,6 +114,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
     const add: Toast[] = [];
     for (const e of fresh) {
       playEvent(e, me);
+      if (e.baby !== undefined) renderer.current?.hearts(e.baby);
       if (e.text && e.kind !== 'review' && (!e.pid || e.pid === me || !['nope', 'bottle'].includes(e.kind))) {
         add.push({ id: e.seq, text: e.text, until: nowMs + (e.kind === 'call' ? 5000 : 3500) });
       }
