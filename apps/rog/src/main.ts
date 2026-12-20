@@ -71,6 +71,14 @@ const GAMES: Game[] = [
     blurb: "Hatch a monster from an egg, raise it, and battle your friends' monsters.",
     color: '#d6408f',
   },
+  {
+    id: 'pet-hotel',
+    name: 'Pet Hotel',
+    emoji: '🐶',
+    blurb: 'Feed, wash and play with puppies, kitties and even dragons, and grow your pet hotel. Up to 8 players.',
+    color: '#ff7a59',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
