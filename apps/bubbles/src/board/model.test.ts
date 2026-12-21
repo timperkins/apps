@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iconFor } from './icons';
-import { type Bubble, MAX_ZOOM, fitScale, tidyLayout, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+import { type Bubble, ARRANGEMENTS, MAX_ZOOM, fitScale, tidyLayout, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
@@ -124,6 +124,25 @@ describe('keeping bubbles apart', () => {
         expect(p.x).toBeLessThan(1);
         expect(p.y).toBeGreaterThan(0);
         expect(p.y).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('every arrangement keeps bubbles apart and on screen', () => {
+    for (const mode of ARRANGEMENTS) {
+      for (const [vw, vh, n] of [
+        [390, 844, 7],
+        [1280, 800, 10],
+      ]) {
+        const items = sizes(n, vw < 500 ? 140 : 180, vw < 500 ? 95 : 120);
+        const { scale, positions } = tidyLayout(items, vw, vh, coverLayout(vw, vh), [], mode);
+        expect(overlaps(items, positions, scale, vw, vh), `${mode} ${vw}x${vh}`).toBe(0);
+        for (const p of positions.values()) {
+          expect(p.x).toBeGreaterThan(0);
+          expect(p.x).toBeLessThan(1);
+          expect(p.y).toBeGreaterThan(0);
+          expect(p.y).toBeLessThan(1);
+        }
       }
     }
   });

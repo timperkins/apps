@@ -360,6 +360,39 @@ button {
   }
 }
 
+/* A gentle float up and a soft bounce back down. Uses the separate translate property so it adds
+   to the centring transform and the other animations. */
+.bubble {
+  animation: bob var(--bob-time, 5s) var(--bob-delay, 0s) infinite;
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.35, 0, 0.45, 1);
+  }
+  45% {
+    translate: 0 calc(var(--bob-height, 6px) * -1);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.7, 0.4);
+  }
+  88% {
+    translate: 0 1.5px;
+    animation-timing-function: ease-out;
+  }
+}
+
+.bubble.dragging,
+.bubbles.tidying .bubble {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}
+
 .bubble.appearing {
   animation: appear 0.35s cubic-bezier(0.3, 1.5, 0.6, 1);
 }
@@ -1326,6 +1359,82 @@ button {
 
 .party-banner span {
   display: inline-block;
+}
+
+.star-cameo {
+  position: fixed;
+  z-index: 52;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: 175px;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  transform-origin: 100% 100%;
+}
+
+.star-figure {
+  position: relative;
+  flex: none;
+}
+
+.star-figure svg {
+  display: block;
+  overflow: visible;
+}
+
+.star-arm {
+  transform-box: view-box;
+  transform-origin: 86px 112px;
+}
+
+.star-spot {
+  position: absolute;
+  right: -30px;
+  bottom: -20px;
+  width: 210px;
+  height: 230px;
+  background: radial-gradient(ellipse at 60% 60%, rgba(255, 244, 200, 0.75), rgba(255, 244, 200, 0) 65%);
+}
+
+.star-says {
+  position: relative;
+  max-width: min(240px, 52vw);
+  margin-bottom: 92px;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: #fffaf0;
+  border: 2px solid #3f453f;
+  color: #3f453f;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transform-origin: 100% 100%;
+}
+
+.star-says p {
+  margin: 0;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.star-says small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.star-flash {
+  position: fixed;
+  z-index: 48;
+  width: 90px;
+  height: 90px;
+  margin: -45px 0 0 -45px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 65%);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -408,12 +408,25 @@ function rectOf(p: { x: number; y: number }, w: number, h: number): Rect {
  * and off the face and the given areas (buttons). Shrinks them only if they can't all fit.
  * Returns screen-fraction positions and the scale to show them at.
  */
+/** The ways Tidy up can arrange bubbles; each tap moves on to the next. */
+export const ARRANGEMENTS = ['fan', 'circle', 'rows', 'grid', 'spiral'] as const;
+export type Arrangement = (typeof ARRANGEMENTS)[number];
+
+export const ARRANGEMENT_NAMES: Record<Arrangement, string> = {
+  fan: 'in a fan',
+  circle: 'in a circle',
+  rows: 'in rows',
+  grid: 'evenly spaced',
+  spiral: 'in a spiral',
+};
+
 export function tidyLayout(
   items: Placed[],
   vw: number,
   vh: number,
   layout: Layout,
   avoid: Rect[] = [],
+  mode: Arrangement = 'fan',
 ): { scale: number; positions: Map<string, { x: number; y: number }> } {
   const head = headPoint(layout);
   const FACE = headParts(layout.top).face;
@@ -432,7 +445,7 @@ export function tidyLayout(
 
   let fallback: { x: number; y: number }[] = [];
   for (let s = 1; s >= MIN_BUBBLE_SCALE - 1e-9; s -= 0.05) {
-    const { pts, ok } = spread(ordered, s, vw, vh, head, blocked, margin);
+    const { pts, ok } = spread(ordered, s, vw, vh, head, blocked, margin, mode);
     fallback = pts;
     if (ok) return { scale: s, positions: new Map(ordered.map((b, i) => [b.id, { x: pts[i].x / vw, y: pts[i].y / vh }])) };
   }
@@ -462,6 +475,7 @@ function spread(
   head: { x: number; y: number },
   blocked: Rect[],
   margin: number,
+  mode: Arrangement = 'fan',
 ): { pts: { x: number; y: number }[]; ok: boolean } {
   const n = items.length;
   const avgW = items.reduce((t, b) => t + b.w * s, 0) / Math.max(1, n);
@@ -470,6 +484,41 @@ function spread(
   const rings = n > 6 ? 2 : 1;
   const perRing = Math.ceil(n / rings);
   const base = clamp((perRing * (avgW + 16)) / Math.PI / 1.3, avgH * 1.6, Math.min(vw, vh) * 0.42);
+  const usableW = vw - margin * 2;
+  // Where bubble i is aimed for each arrangement other than the fan.
+  const targetFor = (m: Arrangement, i: number): { x: number; y: number } => {
+    if (m === 'circle') {
+      const R = clamp((n * (avgW + 14)) / (Math.PI * 2 * 1.1), avgH * 1.8, Math.min(vw, vh) * 0.42);
+      const a = -Math.PI / 2 + (i / n) * Math.PI * 2 - Math.PI / 2 + Math.PI / n;
+      return { x: head.x + Math.cos(a) * R * 1.15, y: head.y + Math.sin(a) * R };
+    }
+    if (m === 'rows') {
+      const cols = Math.max(1, Math.min(n, Math.floor(usableW / (avgW + 14))));
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, n - row * cols);
+      const col = i % cols;
+      const top = margin + 56 + avgH / 2;
+      return { x: vw / 2 + (col - (inRow - 1) / 2) * (avgW + 14), y: top + row * (avgH + 14) };
+    }
+    if (m === 'grid') {
+      // An even grid over the whole screen, filled row by row.
+      const cols = Math.max(1, Math.round(Math.sqrt((n * vw) / vh)));
+      const rows = Math.ceil(n / cols);
+      const cells = [];
+      for (let r = 0; r < rows + 1; r++)
+        for (let c = 0; c < cols; c++) cells.push({ x: ((c + 0.5) / cols) * vw, y: ((r + 0.5) / (rows + 1)) * vh });
+      const free = cells
+        .filter((c) => !blocked.some((q) => overlap({ x: c.x - 4, y: c.y - 4, w: 8, h: 8 }, q) > 0))
+        .sort((p, q) => p.y - q.y || p.x - q.x);
+      return free[i] ?? cells[i % cells.length];
+    }
+    // Spiral: golden-angle steps outwards from just above the head.
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    const step = Math.max(avgW, avgH) * 0.62;
+    const r = step * (1.3 + Math.sqrt(i + 1) * 1.05);
+    const a = -Math.PI / 2 + i * golden;
+    return { x: head.x + Math.cos(a) * r * 1.2, y: head.y + Math.sin(a) * r };
+  };
   const placed: Rect[] = [];
   const pts: { x: number; y: number }[] = [];
   let ok = true;
@@ -482,9 +531,10 @@ function spread(
     const f = count === 1 ? 0.5 : (k + (ring ? 0.5 : 0)) / Math.max(1, count - (ring ? 0 : 1));
     const a = Math.PI + Math.min(1, f) * Math.PI;
     const r = base * (ring ? 1.55 : 1);
+    const aim = mode === 'fan' ? { x: head.x + Math.cos(a) * r * 1.3, y: head.y + Math.sin(a) * r } : targetFor(mode, i);
     const target = {
-      x: clamp(head.x + Math.cos(a) * r * 1.3, margin + w / 2, vw - margin - w / 2),
-      y: clamp(head.y + Math.sin(a) * r, margin + h / 2, vh - margin - h / 2),
+      x: clamp(aim.x, margin + w / 2, vw - margin - w / 2),
+      y: clamp(aim.y, margin + h / 2, vh - margin - h / 2),
     };
     let best: { x: number; y: number } | null = null;
     let bestCost = Infinity;
@@ -493,7 +543,8 @@ function spread(
         const rect = { x: cx - w / 2 - 5, y: cy - h / 2 - 5, w: w + 10, h: h + 10 };
         if (blocked.some((q) => overlap(rect, q) > 0) || placed.some((q) => overlap(rect, q) > 0)) continue;
         // Nearest the target, and rather above the head than below it.
-        const cost = Math.hypot(cx - target.x, cy - target.y) + Math.max(0, cy - head.y) * 0.8;
+        const below = mode === 'fan' || mode === 'rows' ? Math.max(0, cy - head.y) * 0.8 : 0;
+        const cost = Math.hypot(cx - target.x, cy - target.y) + below;
         if (cost < bestCost) {
           bestCost = cost;
           best = { x: cx, y: cy };
@@ -504,8 +555,11 @@ function spread(
       ok = false;
       best = target;
     }
-    // Far down past the head doesn't count as fitting: better to shrink them a little instead.
-    if (best.y > head.y + Math.max(80, vh * 0.12)) ok = false;
+    // For the fan and rows, far down past the head doesn't count as fitting: better to shrink them
+    // a little instead. The other arrangements may go all round.
+    if ((mode === 'fan' || mode === 'rows') && best.y > head.y + Math.max(80, vh * 0.12)) ok = false;
+    // Too far from where it was meant to go spoils the shape, so shrink and try again.
+    if ((mode === 'circle' || mode === 'grid') && Math.hypot(best.x - target.x, best.y - target.y) > Math.max(w, h) * 1.2) ok = false;
     pts.push(best);
     placed.push({ x: best.x - w / 2 - 5, y: best.y - h / 2 - 5, w: w + 10, h: h + 10 });
   });

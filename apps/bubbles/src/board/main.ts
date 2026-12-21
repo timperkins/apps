@@ -14,7 +14,9 @@ import {
   clamp,
   cloudSvg,
   coverLayout,
-  fitScale,
+  ARRANGEMENTS,
+  ARRANGEMENT_NAMES,
+  MIN_BUBBLE_SCALE,
   tidyLayout,
   type Placed,
   type Rect,
@@ -440,8 +442,22 @@ board.addEventListener('pointermove', (e) => {
 
 // ---- Keeping bubbles apart ----------------------------------------------------------------------
 
-/** How much the bubbles are shrunk so they don't overlap (1 when there's room). */
+/**
+ * How much the bubbles are shrunk. They're shown full size at the window size they were arranged
+ * in (or the size the page opened at), shrink in step when the window gets smaller, and never
+ * shrink just because two of them overlap. Tidy up can pick a smaller size when space is tight;
+ * that and the window size it was made for are remembered on this device.
+ */
 let bubbleScale = 1;
+const savedFit = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem('bubbles:fit') ?? 'null') as { scale: number; w: number; h: number } | null;
+    return v && v.scale > 0 && v.w > 0 && v.h > 0 ? v : null;
+  } catch {
+    return null;
+  }
+})();
+let fitBase = savedFit ?? { scale: 1, w: innerWidth, h: innerHeight };
 
 function placedBubbles(): Placed[] {
   return bubbles.flatMap((b) => {
@@ -453,11 +469,15 @@ function placedBubbles(): Placed[] {
 
 /** Shrink every bubble just enough that none overlap where they are (say, after a resize). */
 function fitBubbles() {
-  if (draggingId) return;
-  const items = placedBubbles();
-  bubbleScale = fitScale(items);
+  const shrink = Math.min(1, innerWidth / fitBase.w, innerHeight / fitBase.h);
+  bubbleScale = Math.max(MIN_BUBBLE_SCALE * 0.8, fitBase.scale * shrink);
   layer.style.setProperty('--bubble-scale', bubbleScale.toFixed(3));
-  tidyButton.hidden = items.length < 2;
+  tidyButton.hidden = bubbles.length < 2;
+}
+
+function setFitBase(scale: number) {
+  fitBase = { scale, w: innerWidth, h: innerHeight };
+  localStorage.setItem('bubbles:fit', JSON.stringify(fitBase));
 }
 
 const tidyButton = $<HTMLButtonElement>('.tidy');
@@ -478,10 +498,18 @@ function keepClear(): Rect[] {
   return rects;
 }
 
+/** Which arrangement the next tap on Tidy up uses; it cycles. */
+let nextArrangement = 0;
+
 tidyButton.addEventListener('click', () => {
   const items = placedBubbles();
   if (items.length < 2) return;
-  const { positions } = tidyLayout(items, innerWidth, innerHeight, layout, keepClear());
+  const mode = ARRANGEMENTS[nextArrangement % ARRANGEMENTS.length];
+  nextArrangement++;
+  remember('tidying up', items.map((b) => b.id));
+  const { positions, scale } = tidyLayout(items, innerWidth, innerHeight, layout, keepClear(), mode);
+  setFitBase(scale);
+  showToast(`Arranged ${ARRANGEMENT_NAMES[mode]}. Tap again for another way.`);
   layer.classList.add('tidying');
   tails.classList.add('tidying');
   for (const b of bubbles) {
@@ -526,6 +554,12 @@ function renderBubble(b: Bubble) {
   const el = document.createElement('div');
   el.className = 'bubble';
   el.dataset.id = b.id;
+  // Each cloud bobs at its own gentle pace, so they don't move in lockstep.
+  let h = 0;
+  for (const ch of b.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  el.style.setProperty('--bob-time', `${(4.2 + (h % 100) / 40).toFixed(2)}s`);
+  el.style.setProperty('--bob-delay', `${(-((h >> 8) % 100) / 20).toFixed(2)}s`);
+  el.style.setProperty('--bob-height', `${(5 + ((h >> 16) % 4)).toFixed(0)}px`);
   el.innerHTML = `
     <svg aria-hidden="true"></svg>
     <div class="label"><div class="icon" aria-hidden="true"></div><div class="text"></div><div class="count"></div></div>
@@ -729,6 +763,7 @@ function attachDrag(el: HTMLDivElement) {
   const end = (e: PointerEvent) => {
     if (!start || e.pointerId !== start.id) return;
     const wasDrag = dragging;
+    const { x: startX, y: startY } = start;
     start = null;
     dragging = false;
     draggingId = null;
@@ -736,7 +771,7 @@ function attachDrag(el: HTMLDivElement) {
     const b = bubble();
     if (!b) return;
     if (wasDrag) {
-      fitBubbles();
+      remember('moving a bubble', [b.id], { [b.id]: { x: startX, y: startY } });
       drawTails();
       write(updateBubble(email, b.id, { x: b.x, y: b.y }));
     }
@@ -761,6 +796,7 @@ $('.add').addEventListener('click', () => {
     items: [],
     createdAt: Date.now(),
   };
+  remember('adding a bubble', [b.id]);
   bubbles = [...bubbles, b];
   sync();
   write(saveBubble(email, b));
@@ -772,14 +808,13 @@ $('.add').addEventListener('click', () => {
 
 // ---- Deleting with undo ------------------------------------------------------------------------
 
-let lastPopped: Bubble | null = null;
 let toastTimer = 0;
 
 function popBubble(id: string) {
   const b = bubbles.find((x) => x.id === id);
   const el = elements.get(id);
   if (!b) return;
-  lastPopped = structuredClone(b);
+  remember(`letting go of "${truncate(b.text, 28)}"`, [id]);
   if (el) {
     el.classList.add('popping');
     elements.delete(id);
@@ -797,14 +832,82 @@ function showToast(message: string, undo = false) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toast.hidden = true;
-    lastPopped = null;
   }, 5000);
 }
 
 toast.querySelector('button')!.addEventListener('click', () => {
-  if (lastPopped) write(saveBubble(email, lastPopped));
-  lastPopped = null;
   toast.hidden = true;
+  undo();
+});
+
+// ---- Undo (Ctrl+Z / ⌘Z, and the toast's Undo button) --------------------------------------------
+
+interface Step {
+  label: string;
+  /** Each bubble as it was before, or null if it didn't exist yet. */
+  before: Map<string, Bubble | null>;
+  /** Steps with the same key close together (typing) count as one. */
+  key?: string;
+  at: number;
+}
+const history: Step[] = [];
+
+/**
+ * Note the bubbles a change is about to touch, so undo() can put them back. `override` gives
+ * fields that have already changed locally (a drag moves the bubble before it's saved).
+ */
+function remember(label: string, ids: string[], override: Record<string, Partial<Bubble>> = {}, key?: string) {
+  const now = Date.now();
+  const last = history[history.length - 1];
+  if (key && last?.key === key && now - last.at < 2000) {
+    last.at = now;
+    return;
+  }
+  const before = new Map<string, Bubble | null>();
+  for (const id of ids) {
+    const b = bubbles.find((x) => x.id === id);
+    before.set(id, b ? { ...structuredClone(b), ...override[id] } : null);
+  }
+  history.push({ label, before, key, at: now });
+  if (history.length > 60) history.shift();
+}
+
+function undo() {
+  const step = history.pop();
+  if (!step) {
+    showToast('Nothing to undo.');
+    return;
+  }
+  for (const [id, prev] of step.before) {
+    if (prev) {
+      const existing = bubbles.find((x) => x.id === id);
+      if (existing) Object.assign(existing, prev);
+      else bubbles = [...bubbles, prev];
+      write(saveBubble(email, prev));
+    } else {
+      bubbles = bubbles.filter((x) => x.id !== id);
+      if (focusId === id) closeFocus(false);
+      write(deleteBubble(email, id));
+    }
+  }
+  layer.classList.add('tidying');
+  sync();
+  for (const b of bubbles) positionBubble(b);
+  setTimeout(() => {
+    layer.classList.remove('tidying');
+    drawTails();
+  }, 650);
+  showToast(`Undid ${step.label}.`);
+}
+
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+  // Inside a text box with something typed, leave the browser's own undo alone.
+  const t = e.target as HTMLElement;
+  const field = t.closest('input, textarea, [contenteditable="true"]') as HTMLInputElement | HTMLTextAreaElement | null;
+  if (field && field.value !== '') return;
+  e.preventDefault();
+  undo();
 });
 
 function write(p: Promise<void>) {
@@ -979,9 +1082,10 @@ function fitText(t: HTMLTextAreaElement) {
   t.style.height = `${t.scrollHeight}px`;
 }
 
-function editItems(change: (items: TodoItem[]) => TodoItem[]) {
+function editItems(change: (items: TodoItem[]) => TodoItem[], key?: string) {
   const b = focused();
   if (!b) return;
+  remember(`changing "${truncate(b.text, 28)}"`, [b.id], {}, key);
   write(updateBubble(email, b.id, { items: change(b.items).slice(0, LIMITS.items) }));
 }
 
@@ -989,7 +1093,10 @@ function commitTitle() {
   const b = focused();
   if (!b) return;
   const value = focusTitle.value.replace(/\s+/g, ' ').trim().slice(0, LIMITS.title);
-  if (value && value !== b.text) write(updateBubble(email, b.id, { text: value }));
+  if (value && value !== b.text) {
+    remember('renaming a bubble', [b.id]);
+    write(updateBubble(email, b.id, { text: value }));
+  }
   else focusTitle.value = b.text;
 }
 
@@ -1037,6 +1144,7 @@ function redraw(description?: string) {
   failed.delete(b.text.trim());
   artErrorShown = false;
   const artDesc = description ?? b.artDesc ?? '';
+  remember('changing a picture', [b.id]);
   Object.assign(b, { icon: '', artFor: '', artDesc });
   iconPicker.hidden = true;
   focusIcon.setAttribute('aria-expanded', 'false');
@@ -1073,6 +1181,7 @@ iconPicker.addEventListener('click', (e) => {
   const b = focused();
   if (!btn || !b) return;
   const icon = btn.dataset.icon ?? '';
+  remember('changing a picture', [b.id]);
   b.icon = icon;
   showFocusIcon();
   iconPicker.hidden = true;
@@ -1171,6 +1280,7 @@ function todoRow(b: Bubble, item: TodoItem): HTMLElement {
   const box = row.querySelector<HTMLInputElement>('input')!;
   box.addEventListener('change', () => {
     if (!box.checked || celebrating.has(item.id)) return;
+    remember('checking off a to-do', [b.id]);
     celebrating.add(item.id);
     row.classList.add('celebrating');
     celebrate(row.querySelector<HTMLElement>('.box')!, b.color);

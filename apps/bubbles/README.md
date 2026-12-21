@@ -19,7 +19,13 @@ things you're responsible for float as thought bubbles above your head.
 - The `✓ To-dos` button opens a see-through sidebar with every open to-do from every bubble;
   checking one off (there or in an opened bubble) throws a party (`src/board/party.ts`): a crowd of
   stick figures pops up to clap, jump for joy and wave tiny flags, confetti cannons fire and a
-  cheer bounces across the screen. Check off more while they're up for a combo.
+  cheer bounces across the screen, and a cartoon movie star (an original character, not a real
+  actor) pops in to wink, give a thumbs up and cheer you on with a nod to a famous film. Check off
+  more while they're up for a combo.
+- **Tidy up** arranges the bubbles; tap again for another arrangement (fan, circle, rows, evenly
+  spaced, spiral). Bubbles shrink only when the window gets smaller than they were arranged for.
+- Ctrl+Z / ⌘Z (or the toast's Undo) undoes the last change: moving, tidying, adding, deleting,
+  renaming, pictures and to-dos.
 - Drag a bubble to move it. A trail of circles always connects it back to the head.
 - Tap **×** (or "Let go of this bubble") to delete one. Undo is offered for 5 seconds.
 

@@ -280,6 +280,7 @@ export function throwParty(color: string) {
   const solid = color.replace(/[\d.]+\)$/, '1)');
   const cheer = combo >= 2 ? COMBOS[Math.min(combo, COMBOS.length - 1)] || `Combo x${combo}!` : pick(CHEERS);
   banner(cheer, solid);
+  starCameo();
   navigator.vibrate?.([25, 60, 25, 60, 40]);
   if (reducedMotion()) return;
   const el = showCrowd();
@@ -287,4 +288,163 @@ export function throwParty(color: string) {
   cannons(solid);
   clearTimeout(hideTimer);
   hideTimer = window.setTimeout(hideCrowd, STAY);
+}
+
+// ---- A movie-star cameo --------------------------------------------------------------------------
+// An original cartoon star (no real person's likeness) strolls on, winks and gives a thumbs up,
+// with a line of encouragement that nods to a famous film.
+
+const STAR_LINES: { line: string; film: string }[] = [
+  { line: "You're gonna need a bigger to-do list!", film: 'Jaws' },
+  { line: 'May the focus be with you.', film: 'Star Wars' },
+  { line: 'To infinity and the next task!', film: 'Toy Story' },
+  { line: 'You went the distance, champ!', film: 'Rocky' },
+  { line: 'Just keep swimming. You’re crushing it!', film: 'Finding Nemo' },
+  { line: 'Show me the progress! Oh wait, you just did.', film: 'Jerry Maguire' },
+  { line: 'Houston, we have a success!', film: 'Apollo 13' },
+  { line: 'There’s no place like done.', film: 'The Wizard of Oz' },
+  { line: 'Hakuna matata. That one’s handled!', film: 'The Lion King' },
+  { line: 'Here’s looking at you, kid. Nicely done.', film: 'Casablanca' },
+  { line: 'Carpe diem! You seized it.', film: 'Dead Poets Society' },
+  { line: 'I’ll be back… to cheer the next one.', film: 'The Terminator' },
+  { line: 'Life is like a box of chocolates. You just finished one!', film: 'Forrest Gump' },
+  { line: 'You’re the chosen one. Of getting things done.', film: 'The Matrix' },
+  { line: 'Roads? Where you’re going, there are only more wins.', film: 'Back to the Future' },
+  { line: 'Ogres have layers. So do to-do lists. Layer done!', film: 'Shrek' },
+  { line: 'Just when you thought it was safe… another task, gone.', film: 'Jaws 2' },
+  { line: 'Nobody puts a finished task in the corner!', film: 'Dirty Dancing' },
+  { line: 'You is kind, you is smart, you is productive.', film: 'The Help' },
+  { line: 'Adventure is out there. And you just found some.', film: 'Up' },
+];
+
+const SKIN = ['#f6d3b3', '#e8b48f', '#c98d63', '#9a6644', '#6f4a33', '#f3c7a1'];
+const HAIR = ['#2f2420', '#5a3a22', '#c48a3a', '#e8c66a', '#8a2d1d', '#d9d4cc', '#1c1c24'];
+const OUTFIT = ['#2b2d42', '#7b2d42', '#1f4e5f', '#5b3a7a', '#b23a48', '#d4a017'];
+
+function starSvg(): string {
+  const skin = pick(SKIN);
+  const hair = pick(HAIR);
+  const suit = pick(OUTFIT);
+  const gown = Math.random() < 0.5;
+  const hairStyle = Math.floor(Math.random() * 3);
+  const hairBack =
+    hairStyle === 2 ? `<path d="M30 60 Q28 30 60 28 Q92 30 90 60 L96 112 Q60 122 24 112 Z" fill="${hair}"/>` : '';
+  const hairTop = [
+    // A big swoop.
+    `<path d="M32 58 Q28 26 62 26 Q92 28 88 56 Q80 38 62 40 Q52 34 40 46 Q36 50 32 58 Z" fill="${hair}"/>`,
+    // Curls.
+    [30, 40, 50, 60, 70, 80, 90].map((x, i) => `<circle cx="${x}" cy="${40 - Math.abs(3 - i) * -1.5 - (i % 2) * 4}" r="10" fill="${hair}"/>`).join(''),
+    // Long hair with a side part.
+    `<path d="M32 60 Q30 28 62 28 Q90 30 88 60 Q84 40 70 38 Q50 36 40 48 Z" fill="${hair}"/>`,
+  ][hairStyle];
+  const outfit = gown
+    ? `<path d="M30 150 Q34 106 60 100 Q86 106 90 150 Z" fill="${suit}"/>
+       <g fill="#fff" opacity="0.7">${[38, 50, 62, 74, 84].map((x, i) => `<circle cx="${x}" cy="${118 + (i % 2) * 14}" r="1.6"/>`).join('')}</g>
+       <path d="M44 104 Q60 112 76 104" stroke="#f2c14e" stroke-width="3" fill="none"/>`
+    : `<path d="M28 150 Q32 104 60 100 Q88 104 92 150 Z" fill="${suit}"/>
+       <path d="M52 101 L60 128 L68 101 Z" fill="#fffaf0"/>
+       <path d="M52 106 L60 110 L52 114 Z M68 106 L60 110 L68 114 Z" fill="#c0392b"/>`;
+  return `<svg viewBox="0 0 130 150" width="130" height="150" aria-hidden="true" overflow="visible">
+    <g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      ${hairBack}
+      ${outfit}
+      <rect x="53" y="84" width="14" height="18" rx="5" fill="${skin}"/>
+      <circle cx="60" cy="62" r="27" fill="${skin}"/>
+      ${hairTop}
+      <!-- Sunglasses pushed up on the head. -->
+      <g transform="translate(0 -22)">
+        <rect x="38" y="50" width="19" height="12" rx="5" fill="#1d1d24"/>
+        <rect x="63" y="50" width="19" height="12" rx="5" fill="#1d1d24"/>
+        <path d="M57 55 L63 55" />
+      </g>
+      <!-- Eyes: the right one winks. -->
+      <circle cx="50" cy="60" r="3.2" fill="${INK}" stroke="none"/>
+      <g>
+        <circle cx="70" cy="60" r="3.2" fill="${INK}" stroke="none">
+          <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
+        </circle>
+        <path d="M65 61 Q70 56 75 61" fill="none" opacity="0">
+          <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
+        </path>
+      </g>
+      <path d="M46 52 Q50 49 54 51 M66 51 Q70 48 74 51" fill="none" stroke-width="2"/>
+      <circle cx="43" cy="68" r="4" fill="#f4a6a6" stroke="none" opacity="0.7"/>
+      <circle cx="77" cy="68" r="4" fill="#f4a6a6" stroke="none" opacity="0.7"/>
+      <!-- A big grin. -->
+      <path d="M47 70 Q60 84 73 70 Z" fill="#fff"/>
+      <path d="M47 70 Q60 84 73 70" fill="none"/>
+      <!-- Thumbs up. -->
+      <g class="star-arm">
+        <path d="M86 112 Q100 104 104 86" stroke="${suit}" stroke-width="11" fill="none"/>
+        <path d="M86 112 Q100 104 104 86" stroke="${INK}" stroke-width="2.5" fill="none" opacity="0"/>
+        <rect x="96" y="70" width="17" height="17" rx="6" fill="${skin}"/>
+        <rect x="100" y="56" width="7" height="17" rx="3.5" fill="${skin}"/>
+      </g>
+      <!-- Ting! -->
+      <g fill="#fff8d0" stroke="#f2c14e" stroke-width="1.5" opacity="0">
+        <path d="M80 74 l3 -7 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 Z"/>
+        <animate attributeName="opacity" values="0;0;1;0" keyTimes="0;0.58;0.65;0.8" dur="2.8s" fill="freeze"/>
+      </g>
+    </g>
+  </svg>`;
+}
+
+/** The star steps in with a line, winks and gives a thumbs up, then bows out. */
+export function starCameo() {
+  document.querySelector('.star-cameo')?.remove();
+  const { line, film } = pick(STAR_LINES);
+  const el = document.createElement('div');
+  el.className = 'star-cameo';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="star-spot" aria-hidden="true"></div><div class="star-figure">${starSvg()}</div>
+    <div class="star-says"><p></p><small></small></div>`;
+  el.querySelector('p')!.textContent = `“${line}”`;
+  el.querySelector('small')!.textContent = `a little nod to ${film}`;
+  document.body.append(el);
+  const still = reducedMotion();
+  el.animate(
+    still
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }]
+      : [
+          { transform: 'translateX(120%) rotate(12deg)', opacity: 0 },
+          { transform: 'translateX(-6%) rotate(-3deg)', opacity: 1, offset: 0.1 },
+          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.16 },
+          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.88 },
+          { transform: 'translateX(120%) rotate(8deg)', opacity: 0 },
+        ],
+    { duration: 3600, easing: 'ease-out', fill: 'forwards' },
+  ).finished.then(() => el.remove());
+  if (still) return;
+  el.querySelector('.star-arm')?.animate(
+    [
+      { transform: 'rotate(40deg)' },
+      { transform: 'rotate(40deg)', offset: 0.15 },
+      { transform: 'rotate(-8deg)', offset: 0.24 },
+      { transform: 'rotate(4deg)', offset: 0.3 },
+      { transform: 'rotate(0deg)' },
+    ],
+    { duration: 3200, easing: 'ease-out', fill: 'forwards' },
+  );
+  el.querySelector('.star-says')?.animate(
+    [
+      { transform: 'scale(0)', opacity: 0 },
+      { transform: 'scale(0)', opacity: 0, offset: 0.12 },
+      { transform: 'scale(1.08)', opacity: 1, offset: 0.2 },
+      { transform: 'scale(1)', opacity: 1 },
+    ],
+    { duration: 3000, easing: 'ease-out', fill: 'forwards' },
+  );
+  // Camera flashes from the paparazzi.
+  for (let i = 0; i < 5; i++) {
+    const f = document.createElement('span');
+    f.className = 'star-flash';
+    f.style.left = `${rand(5, 95)}%`;
+    f.style.top = `${rand(8, 70)}%`;
+    document.body.append(f);
+    f.animate([{ opacity: 0, transform: 'scale(0.4)' }, { opacity: 1, transform: 'scale(1)', offset: 0.2 }, { opacity: 0, transform: 'scale(1.4)' }], {
+      duration: 420,
+      delay: 300 + i * rand(150, 320),
+      fill: 'both',
+    }).finished.then(() => f.remove());
+  }
 }
