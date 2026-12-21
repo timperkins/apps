@@ -15,10 +15,11 @@ A co-op rage game for 1 to 6 players. You're all new hires at Tiny Tots Daycare 
    - 🍼 Hungry babies: make a bottle at the stove (heat mini-game; too hot and you start over), carry it over and hold Use.
    - 💩 Dirty diapers: put the baby on a changing table and hold Use. 💥 Blowouts need two players holding Use together. Ignored diapers leak messes onto the floor.
    - 🥱 Tired babies: carry and hold Use to rock them to sleep, then Grab at a crib to start the back-patting rhythm game: hands fall down two lanes and you pat (A/D or the two PAT buttons) as each one reaches the line. Overtired babies are faster and forgive fewer misses, and a failed transfer wakes them up screaming.
-   - ☎️ The phone, 🧽 messes, 🧸 toys (into the bin), 📦 supply deliveries (two players).
+   - ☎️ The phone, 🧽 messes, 🧸 toys (carry up to two at a time to the bin), 📦 supply deliveries (two players, or one when playing alone).
+   - 😴 Nap time: babies get sleepy in the late morning and nap for about a minute once they're in a crib, which is the window for cleaning up before afternoon pickup.
    - ❗ Parents at the front desk: grab their baby at drop-off, or bring theirs at pickup. They get ruder the longer they wait.
    - Hungry babies take longer to calm down, and everything ignored gets louder.
-5. Every night you get a star rating and reviews, then everyone walks out the front door, across the grass, smashes the rival's side window (hold Use) and climbs in to grab one item off a golden pedestal: an item that makes a chore easier for the rest of the week. Items stack up to 3 times.
+5. Every night you get a star rating and reviews, and the team votes on one cosmetic upgrade for the daycare (wood paneling, an orange retro sofa, a petal chandelier, plants and more), so Tiny Tots ends the week looking like a warm 70s living room. Then everyone sneaks out to the rival. The way in changes each night: smash the side window, pick the front door lock (a timing mini-game), bribe the night guard with a toy, or smash the big front window. Inside, walk up to a golden pedestal to read what its item does and grab one: an item that makes a chore easier for the rest of the week. Items stack up to 3 times.
 
 Controls: WASD or arrows to move, E to grab or drop, hold Space to use. On touch screens, drag on the left side to move and use the GRAB and USE buttons.
 

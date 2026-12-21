@@ -30,6 +30,11 @@ export const PEDESTALS = [
   { x: 920, y: 290 },
 ];
 export const T_WINDOW = 1.8;
+// The rival's glass front faces the sidewalk: a door in the middle and a big front window.
+export const RIVAL_DOOR = { x: 842, y: 396, half: 22 };
+export const RIVAL_FRONT_WINDOW = { x: 940, y: 396, half: 26 };
+// The night guard stands on the sidewalk in front of the door.
+export const GUARD = { x: 842, y: 430 };
 export const DESK = { x: 110, y: 372 };
 export const DOOR = { x: 46, y: 396 };
 export const CRIBS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({
@@ -48,7 +53,9 @@ export const DAY_LENGTH = 200;
 export const OVERTIME = 45;
 export const INTRO_TIME = 6;
 export const HEIST_TIME = 60;
-export const PICKUP_START = 0.66;
+export const PICKUP_START = 0.72;
+// Seconds a baby naps in a crib: long enough for the room to go quiet and get cleaned.
+export const NAP_TIME = 65;
 
 export const MAX_MESSES = 40;
 export const MAX_TOYS = 26;

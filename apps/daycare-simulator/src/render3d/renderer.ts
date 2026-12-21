@@ -2,9 +2,9 @@
 // Static scenery comes from world.ts; this file keeps people, babies and clutter in sync with
 // each game state, and pins HTML labels over them.
 import * as THREE from 'three';
-import { isDirty, isHungry, isTired, lineParents } from '../game/actions';
-import { CRATE, CRIBS, COLORS, DESK, BOTTLE, TABLES, PHONE, RIVAL, RIVAL_WINDOW, ROOM } from '../game/constants';
-import { ITEMS } from '../game/items';
+import { entrySpot, isDirty, isHungry, isTired, lineParents } from '../game/actions';
+import { CRATE, CRIBS, COLORS, DESK, BOTTLE, GUARD, TABLES, PHONE, RIVAL, ROOM } from '../game/constants';
+import { ITEMS, level } from '../game/items';
 import type { GameState, Player } from '../game/types';
 import { Labels, esc, ring } from './labels';
 import {
@@ -17,9 +17,13 @@ import {
   rng,
   type Adult,
   type Baby3D,
+  type BabyPose,
   type Expression,
+  type AdultPose,
 } from './people';
 import { cardboard } from './textures';
+import { buildDecor } from './decor';
+import type { DecorId } from '../game/decor';
 import { buildWorld, cube, m, part, type World } from './world';
 
 const MESS_COLORS = ['#7a4a1f', '#e8cf4a', '#f3efe2', '#f08a2a'];
@@ -40,7 +44,7 @@ export class Renderer {
   private camera = new THREE.PerspectiveCamera(36, 1, 0.1, 120);
   private world: World;
   private labels: Labels;
-  private players = new Map<string, Tracked<Adult> & { moving: number }>();
+  private players = new Map<string, Tracked<Adult> & { moving: number; key: string; bendT: number }>();
   private babies = new Map<number, Tracked<Baby3D>>();
   private parents = new Map<number, Tracked<Adult>>();
   private messes = new Map<number, Tracked<THREE.Object3D>>();
@@ -48,6 +52,10 @@ export class Renderer {
   private carried = new Map<string, THREE.Object3D>();
   private pedestals: THREE.Group[] = [];
   private rivalStaff: Adult[] = [];
+  private guard: Adult;
+  private decor = buildDecor();
+  private decorKey = '-';
+  private guardX = 0;
   private rivalBabies: Baby3D[] = [];
   private crate: THREE.Group;
   private roomba: THREE.Group;
@@ -102,6 +110,14 @@ export class Renderer {
       this.scene.add(a.root);
       this.rivalStaff.push(a);
     }
+    for (const g of Object.values(this.decor)) {
+      g.visible = false;
+      this.scene.add(g);
+    }
+    // The night guard, out front on guard nights.
+    this.guard = buildAdult({ ...adultLook(77, '#2c3e66'), pants: '#1f2a44', uniform: true, build: 1.15, height: 1.06 });
+    this.guard.root.visible = false;
+    this.scene.add(this.guard.root);
     for (let i = 0; i < 5; i++) {
       const b = buildBaby(900 + i * 13);
       const a = (i / 5) * Math.PI * 2;
@@ -140,6 +156,7 @@ export class Renderer {
     this.syncClutter(s, t);
     this.syncRival(s, t, heist);
     this.syncProps(s, t);
+    this.syncDecor(s);
     this.tickHearts(dt);
     this.follow(s, me, dt);
     if (this.debugCam) {
@@ -223,6 +240,20 @@ export class Renderer {
     });
   }
 
+  // Show the décor the team has picked so far.
+  private syncDecor(s: GameState) {
+    const key = s.decor.join(',');
+    if (key === this.decorKey) return;
+    this.decorKey = key;
+    const has = (d: DecorId) => s.decor.includes(d);
+    for (const [id, g] of Object.entries(this.decor)) g.visible = has(id as DecorId);
+    const L = this.world.looks;
+    L.floor.map = has('hardwood') ? L.floorTex.walnut : L.floorTex.plain;
+    L.rug.map = has('rug') ? L.rugTex.retro : L.rugTex.plain;
+    L.walls.forEach((w, i) => (w.map = has('paneling') ? L.wallTex.wood[i] : L.wallTex.paper[i]));
+    for (const mtl of [L.floor, L.rug, ...L.walls]) mtl.needsUpdate = true;
+  }
+
   private setNight(night: boolean) {
     if (night === this.night) return;
     this.night = night;
@@ -271,7 +302,7 @@ export class Renderer {
           a.root.add(halo);
         }
         this.scene.add(a.root);
-        tr = { obj: a, seen: true, x: m(p.x), z: m(p.y), moving: 0 };
+        tr = { obj: a, seen: true, x: m(p.x), z: m(p.y), moving: 0, key: '', bendT: 0 };
         this.players.set(p.id, tr);
       }
       tr.seen = true;
@@ -286,8 +317,10 @@ export class Renderer {
       tr.moving += (Math.min(1, speed / 2) - tr.moving) * Math.min(1, dt * 10);
       const a = tr.obj;
       a.root.position.set(tr.x, 0, tr.z);
-      if (Math.hypot(dx, dz) > 0.004) {
-        const want = Math.atan2(dx, dz);
+      // Face whatever you're working on; otherwise face where you're going.
+      const face = p.act ? { x: m(p.act.x) - tr.x, z: m(p.act.y) - tr.z } : { x: dx, z: dz };
+      if (Math.hypot(face.x, face.z) > (p.act ? 0.05 : 0.004)) {
+        const want = Math.atan2(face.x, face.z);
         let diff = want - a.root.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
@@ -300,7 +333,16 @@ export class Renderer {
           : s.phase === 'heist'
             ? 'smug'
             : 'neutral';
-      animateAdult(a, tr.moving, t, !!p.holding, mood);
+      // A quick bend down whenever something is picked up or put down.
+      const h = p.holding;
+      const key = h ? (h.kind === 'baby' ? `b${h.id}` : h.kind === 'toy' ? `t${h.emoji}${h.second ?? ''}` : h.kind) : '';
+      if (key !== tr.key) {
+        if (!(h?.kind === 'baby' && tr.key.startsWith('b')) && s.phase !== 'heist') tr.bendT = 0.55;
+        tr.key = key;
+      }
+      tr.bendT = Math.max(0, tr.bendT - dt);
+      const bend = tr.bendT > 0 ? Math.sin((1 - tr.bendT / 0.55) * Math.PI) : 0;
+      animateAdult(a, { moving: tr.moving, t, mood, pose: playerPose(s, p), bend });
       this.syncCarried(p, a);
     }
     for (const [id, tr] of this.players) {
@@ -314,7 +356,8 @@ export class Renderer {
   // Bottles and toys in a player's hands (babies are handled with the babies).
   private syncCarried(p: Player, a: Adult) {
     const h = p.holding;
-    const key = h?.kind === 'bottle' ? 'bottle' : h?.kind === 'toy' ? `toy${h.emoji}` : p.stole ? `loot${p.stole}` : '';
+    const key =
+      h?.kind === 'bottle' ? 'bottle' : h?.kind === 'toy' ? `toy${h.emoji}${h.second ?? ''}` : p.stole ? `loot${p.stole}` : '';
     const current = this.carried.get(p.id);
     if (current && current.userData.key === key) return;
     if (current) {
@@ -322,7 +365,16 @@ export class Renderer {
       this.carried.delete(p.id);
     }
     if (!key) return;
-    const obj = h?.kind === 'bottle' ? bottleModel() : h?.kind === 'toy' ? toyModel(h.emoji) : lootModel();
+    let obj: THREE.Object3D;
+    if (h?.kind === 'toy') {
+      obj = new THREE.Group();
+      obj.add(toyModel(h.emoji));
+      if (h.second) {
+        const two = toyModel(h.second);
+        two.position.set(-0.12, 0.12, 0.04);
+        obj.add(two);
+      }
+    } else obj = h?.kind === 'bottle' ? bottleModel() : lootModel();
     obj.userData.key = key;
     a.carry.add(obj);
     this.carried.set(p.id, obj);
@@ -344,12 +396,13 @@ export class Renderer {
       tr.seen = true;
       const obj = tr.obj;
       let anchor: THREE.Object3D = this.scene;
-      let pose: 'sit' | 'crawl' | 'lie' | 'held' = 'sit';
+      let pose: BabyPose = 'sit';
       const local = new THREE.Vector3();
       let rotY = 0;
       if (b.at === 'held' && b.heldBy && this.players.get(b.heldBy)) {
         anchor = this.players.get(b.heldBy)!.obj.hold;
-        pose = 'held';
+        const k = s.players[b.heldBy]?.act?.kind;
+        pose = k === 'feed' ? 'cradle' : k === 'pat' ? 'shoulder' : 'held';
         local.set(0, -0.25, 0);
       } else if (b.at === 'outside' || b.at === 'home') {
         const parent = s.parents.find(
@@ -374,7 +427,9 @@ export class Renderer {
       } else if (b.at === 'table') {
         const tb = TABLES[b.table];
         local.set(m(tb.x) - 0.25, 0.92, m(tb.y) - 0.2);
-        pose = 'lie';
+        pose = Object.values(s.players).some((p) => p.act?.kind === 'change' && Math.hypot(p.act.x - tb.x, p.act.y - tb.y) < 40)
+          ? 'change'
+          : 'lie';
         rotY = Math.PI / 2;
       } else {
         const tx = m(b.x);
@@ -388,6 +443,15 @@ export class Renderer {
         pose = moving && b.cry < 0.5 ? 'crawl' : 'sit';
         rotY = moving ? Math.atan2(dx, dz) : obj.root.rotation.y;
         if (!moving && Math.abs(obj.root.rotation.y) > 0) rotY = obj.root.rotation.y * (1 - dt) + 0.3 * dt;
+        const feeder = Object.values(s.players).find(
+          (p) =>
+            (p.act?.kind === 'feed' || p.act?.kind === 'pat' || p.act?.kind === 'rock') &&
+            Math.hypot(p.act.x - b.x, p.act.y - b.y) < 4,
+        );
+        if (feeder) {
+          if (feeder.act?.kind === 'feed') pose = 'fed';
+          rotY = Math.atan2(m(feeder.x) - tr.x, m(feeder.y) - tr.z);
+        }
       }
       if (obj.root.parent !== anchor) anchor.add(obj.root);
       obj.root.visible = true;
@@ -431,7 +495,7 @@ export class Renderer {
       const holding = (q.kind === 'drop' && q.state === 'queue') || (q.kind === 'pick' && q.state === 'leaving');
       const mood: Expression =
         q.state === 'leaving' ? 'neutral' : q.patience < 0.35 ? 'angry' : q.patience < 0.7 ? 'stressed' : 'neutral';
-      animateAdult(a, moving, t + q.id, holding, mood);
+      animateAdult(a, { moving, t: t + q.id, mood, pose: holding ? 'hold' : 'walk' });
     }
     for (const [id, tr] of this.parents) {
       if (!tr.seen) {
@@ -503,9 +567,30 @@ export class Renderer {
     )
       ? 1.5 + Math.sin(t * 10) * 0.3
       : 0.2;
-    const broken = s.phase === 'heist' && s.windowBroken;
-    w.rivalWindowGlass.visible = !broken;
-    w.shards.visible = broken;
+    const open = s.phase === 'heist' && s.windowBroken;
+    w.rivalWindowGlass.visible = !(open && s.entry === 'side');
+    w.shards.visible = open && s.entry === 'side';
+    w.frontGlass.visible = !(open && s.entry === 'front');
+    w.frontShards.visible = open && s.entry === 'front';
+    const doorOpen = open && (s.entry === 'lock' || s.entry === 'guard');
+    w.rivalDoor.rotation.y += ((doorOpen ? -1.7 : 0) - w.rivalDoor.rotation.y) * 0.1;
+    // The guard blocks the door until someone bribes him, then steps aside to admire his new toy.
+    const g = this.guard;
+    g.root.visible = s.phase === 'heist' && s.entry === 'guard';
+    if (g.root.visible) {
+      const want = m(GUARD.x) + (s.windowBroken ? 1.3 : 0);
+      const moving = Math.abs(want - this.guardX) > 0.02 ? 1 : 0;
+      this.guardX += (want - this.guardX) * 0.06;
+      g.root.position.set(this.guardX, 0, m(GUARD.y));
+      g.root.rotation.y = moving ? Math.PI / 2 : 0;
+      animateAdult(g, { moving, t, mood: s.windowBroken ? 'happy' : 'neutral', pose: s.windowBroken ? 'carry' : 'walk' });
+      if (!s.windowBroken) {
+        g.armL.rotation.set(-0.3, 0, 0.9);
+        g.armR.rotation.set(-0.3, 0, -0.9);
+        g.elbowL.rotation.x = -1.6;
+        g.elbowR.rotation.x = -1.6; // arms crossed-ish
+      }
+    } else this.guardX = m(GUARD.x);
     const wf = w.waterfall.material as THREE.MeshStandardMaterial;
     wf.emissiveIntensity = 0.25 + Math.sin(t * 6) * 0.1;
     const pos = w.sparkles.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -520,7 +605,7 @@ export class Renderer {
   private syncRival(s: GameState, t: number, heist: boolean) {
     this.rivalStaff.forEach((a, i) => {
       a.root.visible = !heist;
-      animateAdult(a, 0, t + i, false, 'smug');
+      animateAdult(a, { moving: 0, t: t + i, mood: 'smug', pose: 'walk' });
       a.armR.rotation.set(-0.3 + Math.sin(t * 2 + i) * 0.2, 0, -0.5);
     });
     this.rivalBabies.forEach((b, i) => {
@@ -638,7 +723,16 @@ export class Renderer {
       L.put('st-bottle', at(m(BOTTLE.x), 1.25, m(BOTTLE.y)), cam, `🍼 ${s.formula} formula`, 'lbl station');
       L.put('st-table', at(m(TABLES[0].x + 37), 1.3, m(TABLES[0].y)), cam, `🧷 ${s.diapers} diapers`, 'lbl station');
       L.put('st-desk', at(m(DESK.x), 1.4, m(DESK.y) + 0.2), cam, 'Front desk', 'lbl station');
-      if (s.crate.present) L.put('crate', at(m(CRATE.x), 1.1, m(CRATE.y)), cam, '📦 Delivery! Needs 2 people', 'lbl alert');
+      if (s.crate.present)
+        L.put(
+          'crate',
+          at(m(CRATE.x), 1.1, m(CRATE.y)),
+          cam,
+          Object.keys(s.players).length > 1 && !level(s.items, 'truck')
+            ? '📦 Delivery! Needs 2 people'
+            : '📦 Delivery! Unpack it',
+          'lbl alert',
+        );
       if (s.taunt) {
         const staff = this.rivalStaff[2];
         L.put(
@@ -651,17 +745,42 @@ export class Renderer {
       }
     }
     if (s.phase === 'heist') {
-      if (!s.windowBroken)
-        L.put('win', at(m(RIVAL_WINDOW.x) - 0.2, 1.8, m(RIVAL_WINDOW.y)), cam, '🪟 Break in here!', 'lbl alert');
+      if (!s.windowBroken) {
+        const spot = entrySpot(s);
+        const text = {
+          side: '🪟 Break in here!',
+          front: '🪟 Smash this window!',
+          lock: '🔐 Pick the lock',
+          guard: '💂 Bring me a toy for my kid',
+        }[s.entry];
+        const cls = s.entry === 'guard' ? 'lbl parent' : 'lbl alert';
+        const html = s.entry === 'guard' ? `<div class="bubble">${text}</div>` : text;
+        L.put('win', at(m(spot.x), s.entry === 'guard' ? 2.3 : 1.8, m(spot.y)), cam, html, cls);
+      }
+      const mine = s.players[me];
+      // Only the pedestal you're standing at explains itself.
+      let nearest = -1;
+      let nd = 70;
+      s.pedestals.forEach((ped, i) => {
+        const d = mine && !mine.stole && !ped.takenBy ? Math.hypot(mine.x - ped.x, mine.y - ped.y) : Infinity;
+        if (d < nd) {
+          nd = d;
+          nearest = i;
+        }
+      });
       s.pedestals.forEach((ped, i) => {
         if (ped.takenBy) return;
         const it = ITEMS[ped.item];
+        const lvl = level(s.items, ped.item);
+        // Walk up to a pedestal to read what the item does before you take it.
+        const close = i === nearest;
         L.put(
           `ped${i}`,
           at(m(ped.x), 1.6, m(ped.y)),
           cam,
-          `<span class="loot-name">${it.emoji} ${esc(it.name)}</span>`,
-          'lbl loot',
+          `<span class="loot-name">${it.emoji} ${esc(it.name)}${lvl ? ` <small>Lv ${lvl}→${lvl + 1}</small>` : ''}</span>` +
+            (close ? `<span class="loot-desc">${esc(it.desc)}</span>` : ''),
+          close ? 'lbl loot near' : 'lbl loot',
         );
       });
     }
@@ -738,4 +857,24 @@ function lootModel(): THREE.Object3D {
   cube(mat('#ffd54f', 0.2, { metalness: 0.6, emissive: '#ffb300', emissiveIntensity: 0.3 }), 0.24, 0.18, 0.18, 0, 0.09, 0, g);
   cube(mat('#e53935', 0.5), 0.26, 0.04, 0.05, 0, 0.18, 0, g);
   return g;
+}
+
+// Which animation a staff member plays right now.
+function playerPose(s: GameState, p: Player): AdultPose {
+  const k = p.act?.kind;
+  const held = p.holding?.kind === 'baby';
+  if (p.mini?.kind === 'lock') return 'crouch';
+  if (p.mini?.kind === 'crib') return 'rock';
+  if (k === 'phone') return 'phone';
+  if (k === 'mop') return 'mop';
+  if (k === 'crate') return 'crate';
+  if (k === 'window') return 'smash';
+  if (k === 'change') return 'change';
+  if (k === 'feed') return 'feed';
+  if (k === 'rock') return held ? 'rock' : 'crouch';
+  if (k === 'pat') return held ? 'pat' : 'crouch';
+  if (held) return 'hold';
+  if (p.holding || p.stole) return 'carry';
+  void s;
+  return 'walk';
 }

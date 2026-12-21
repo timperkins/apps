@@ -27,7 +27,7 @@ function cached(key: string, make: () => THREE.Texture) {
 }
 
 // Warm honey-colored floorboards.
-export const woodFloor = (rx: number, ry: number) =>
+export const woodFloor = (rx: number, ry: number, tint: [number, number, number] = [196, 140, 88]) =>
   canvas(
     512,
     512,
@@ -38,7 +38,7 @@ export const woodFloor = (rx: number, ry: number) =>
         while (x < 512) {
           const len = 180 + ((r * 31 + x) % 140);
           const shade = 0.85 + ((r * 13 + Math.floor(x)) % 7) * 0.025;
-          g.fillStyle = `rgb(${Math.round(196 * shade)},${Math.round(140 * shade)},${Math.round(88 * shade)})`;
+          g.fillStyle = `rgb(${Math.round(tint[0] * shade)},${Math.round(tint[1] * shade)},${Math.round(tint[2] * shade)})`;
           g.fillRect(x, r * 64, len, 64);
           g.strokeStyle = 'rgba(80,45,20,0.18)';
           for (let i = 0; i < 6; i++) {
@@ -260,4 +260,78 @@ export const concrete = () =>
       g.fillRect(0, 0, 3, 256);
     },
     [26, 2],
+  );
+
+// Warm vertical wood paneling, like a 70s den.
+export const woodPanel = (rx: number) =>
+  canvas(
+    512,
+    256,
+    (g) => {
+      const boards = 8;
+      for (let i = 0; i < boards; i++) {
+        const shade = 0.82 + ((i * 7) % 5) * 0.05;
+        g.fillStyle = `rgb(${Math.round(176 * shade)},${Math.round(112 * shade)},${Math.round(62 * shade)})`;
+        g.fillRect(i * 64, 0, 64, 256);
+        g.strokeStyle = 'rgba(90,50,20,0.22)';
+        for (let k = 0; k < 5; k++) {
+          g.beginPath();
+          const x = i * 64 + 8 + k * 11;
+          g.moveTo(x, 0);
+          g.bezierCurveTo(x + 4, 80, x - 4, 170, x + 2, 256);
+          g.stroke();
+        }
+        g.fillStyle = 'rgba(50,25,8,0.55)';
+        g.fillRect(i * 64, 0, 3, 256);
+      }
+    },
+    [rx, 1],
+  );
+
+// A mid-century rug in oranges, browns and teal.
+export const retroRug = () =>
+  cached('retroRug', () =>
+    canvas(1024, 640, (g) => {
+      g.fillStyle = '#f3e3c3';
+      g.fillRect(0, 0, 1024, 640);
+      const blobs = ['#e8741e', '#8a4b22', '#f2b134', '#1f6f78', '#c4421a', '#5a3a22'];
+      for (let i = 0; i < 26; i++) {
+        g.fillStyle = blobs[i % blobs.length];
+        g.beginPath();
+        const x = (i * 211) % 1024;
+        const y = (i * 137) % 640;
+        g.ellipse(x, y, 60 + ((i * 17) % 70), 34 + ((i * 29) % 50), (i * 0.7) % 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.strokeStyle = '#5a3a22';
+      g.lineWidth = 26;
+      g.strokeRect(13, 13, 998, 614);
+      g.strokeStyle = '#e8741e';
+      g.lineWidth = 8;
+      g.strokeRect(40, 40, 944, 560);
+    }),
+  );
+
+// A big, bold abstract painting.
+export const painting = () =>
+  cached('painting', () =>
+    canvas(512, 384, (g) => {
+      const bands = ['#2e7d5b', '#f2b134', '#e8741e', '#1f6f78', '#c4421a', '#9ccc65'];
+      g.fillStyle = '#f4e6c8';
+      g.fillRect(0, 0, 512, 384);
+      for (let i = 0; i < 14; i++) {
+        g.fillStyle = bands[i % bands.length];
+        g.globalAlpha = 0.85;
+        g.fillRect((i * 83) % 460, (i * 59) % 330, 60 + ((i * 31) % 120), 40 + ((i * 47) % 110));
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#c4421a';
+      g.beginPath();
+      g.ellipse(300, 150, 40, 90, 0.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#f2b134';
+      g.beginPath();
+      g.arc(300, 70, 34, 0, Math.PI * 2);
+      g.fill();
+    }),
   );

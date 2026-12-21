@@ -1,3 +1,4 @@
+import type { DecorId } from '../game/decor';
 import type { ItemId } from '../game/items';
 import type { GameState } from '../game/types';
 
@@ -8,6 +9,7 @@ export type ClientMessage =
   | { t: 'grab' }
   | { t: 'mini'; id: number; ok: boolean; choice: number }
   | { t: 'ready' }
+  | { t: 'vote'; decor: DecorId }
   | { t: 'steal'; item: ItemId };
 
 // Host to player: the whole game state, several times a second.

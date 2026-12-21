@@ -426,6 +426,29 @@ button:disabled {
   text-shadow: none;
 }
 
+.lbl.loot .loot-name small {
+  font-weight: 600;
+  color: #8d6e63;
+}
+
+.lbl.loot.near {
+  z-index: 2000 !important;
+}
+
+.lbl.loot .loot-desc {
+  display: block;
+  max-width: 190px;
+  margin-top: 3px;
+  background: rgba(30, 20, 40, 0.9);
+  color: #fff;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .heist-banner {
   position: absolute;
   top: 6px;
@@ -1074,5 +1097,94 @@ kbd {
     border-radius: 10px;
     white-space: nowrap;
     pointer-events: none;
+  }
+}
+
+/* Lock picking */
+.pins {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 10px 0;
+}
+.pin {
+  width: 18px;
+  height: 34px;
+  border-radius: 6px;
+  border: 3px solid var(--ink);
+  background: #ddd;
+  transform: translateY(8px);
+  transition: transform 0.15s;
+}
+.pin.set {
+  background: #ffc53d;
+  transform: none;
+}
+.lockbar {
+  position: relative;
+  width: 100%;
+  align-self: stretch;
+  height: 34px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #3b2f2a;
+  margin: 8px 0;
+  overflow: hidden;
+}
+.lockzone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #ffc53d;
+}
+.lockpick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  margin-left: -3px;
+  background: #e0e0e0;
+  box-shadow: 0 0 6px #fff;
+}
+
+/* Nightly décor pick */
+.decor-pick {
+  margin: 10px 0;
+  text-align: left;
+}
+.decor-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+.decor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border: 3px solid #d7c4a5;
+  border-radius: 12px;
+  background: #fffaf0;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  color: inherit;
+}
+.decor-card.on {
+  border-color: #e8741e;
+  background: #ffe8cc;
+}
+.decor-emoji {
+  font-size: 26px;
+}
+.decor-votes {
+  font-size: 14px;
+}
+@media (max-width: 520px) {
+  .decor-row {
+    grid-template-columns: 1fr;
   }
 }
