@@ -4,6 +4,24 @@ import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPE
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'darkness-rising',
+    title: 'Darkness Rising',
+    tagline: 'A 3D open-world adventure. You wake with nothing. Find swords, spears and bats, climb cliffs, glide from mountains and freeze things in time. Free the four guardians, Zaptrose, Frostbeak, Heat Blast and Windor, then face the six-armed Darkness in the castle.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="dr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1030"/><stop offset="1" stop-color="#c46a5a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#dr-sky)"/>
+      <path d="M0 58l18-22 14 14 16-26 20 30 18-18 34 26v18H0z" fill="#5a6a4a"/>
+      <path d="M40 30l8-6 8 6z" fill="#f3f6fa"/>
+      <g fill="#2a1520"><rect x="48" y="40" width="26" height="18"/><rect x="45" y="34" width="6" height="24"/><rect x="71" y="34" width="6" height="24"/><rect x="57" y="26" width="8" height="16"/><path d="M56 26l5-9 5 9z"/></g>
+      <circle cx="61" cy="34" r="2.2" fill="#ff2a48"/>
+      <path d="M38 32q8-10 18-4M66 28q10-6 18 4" stroke="#8e1b2a" stroke-width="2.4" fill="none"/>
+      <rect y="62" width="120" height="18" fill="#3f7a35"/>
+      <g transform="translate(30 66)"><rect x="-3" y="-11" width="6" height="9" rx="2" fill="#1e5f7a"/><circle cy="-14" r="3.2" fill="#e9b48a"/><path d="M-3.4-15.5a3.4 3.4 0 0 1 6.8 0z" fill="#5b2a1c"/><rect x="-3.4" y="-11" width="6.8" height="1.6" fill="#e8832f"/><path d="M3-8l8-9" stroke="#d6dde6" stroke-width="1.6"/><rect x="-2.6" y="-2" width="2" height="4" fill="#3b3430"/><rect x=".6" y="-2" width="2" height="4" fill="#3b3430"/></g>
+      <text x="60" y="77" font-size="9" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3a1030" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">DARKNESS RISING</text>
+    </svg>`,
+    load: () => import('./darkness-rising/index'),
+  },
+  {
     id: 'pet-simulator',
     title: 'Pet Simulator',
     tagline: 'You\'re a young wizard. Travel from your house through the Leaf, Ice, Fire, Water and Electric lands to each keystone, battle wild pets, rescue them to join your team and upgrade them with coins. Bring all five crystals together to fight Malvor the Dark Wizard.',

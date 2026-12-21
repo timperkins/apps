@@ -1,4 +1,13 @@
 {
+ "darkness-rising": {
+  "out": "2026-12-21",
+  "updates": [
+   {
+    "d": "2026-12-21",
+    "t": "Add Darkness Rising, a 3D open-world adventure where you free four guardians and beat the six-armed Darkness"
+   }
+  ]
+ },
  "pet-simulator": {
   "out": "2026-12-19",
   "updates": [
