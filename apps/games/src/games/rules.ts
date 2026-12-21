@@ -1014,6 +1014,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
   },
+  'darkness-rising': {
+    goal: 'Free the four guardians, Heat Blast, Windor, Frostbeak and Zaptrose, then beat the six-armed Darkness in the castle.',
+    rules: [
+      'You start with **nothing**. Swords, spears and bats lie around, sit in chests and drop from enemies. Weapons **break** after a while, so keep picking up new ones.',
+      'Touch the glowing stone east of the starting hut for **Stillstone**: freeze a rock or enemy in time, hit it to store force, and it flies when time starts again.',
+      'Climb the old tower west of the hut for the **Sailcloth glider**. Walk into any cliff or wall to **climb**. Climbing, sprinting, swimming and gliding use the green stamina wheel.',
+      'Guardians: **Heat Blast** in the lava (north-west), **Windor** on the ice (north-east), **Frostbeak** in the snowy peaks (south-west), **Zaptrose** in the desert (south-east). Each has a moment when it opens up. Strike then!',
+      'Every guardian you free gives a new power and a heart, and makes the Darkness weaker.',
+      'Rest at a hut with a bed to heal and **save**. Apples heal half a heart.',
+    ],
+    keys: ['WASD move', 'Mouse look (click to lock)', 'Shift sprint', 'Space jump, again in the air to glide', 'Click attack', 'E pick up, open, rest', 'F use power, R switch power', 'Q or wheel switch weapon', 'M map', 'Phones: stick to move, drag to look, buttons for the rest'],
+  },
   'pet-simulator': {
     goal: 'Get the crystal from all five lands, bring them together at the Crystal Altar and beat Malvor the Dark Wizard.',
     rules: [
