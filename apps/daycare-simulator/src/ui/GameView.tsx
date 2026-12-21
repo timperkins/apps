@@ -8,7 +8,7 @@ import type { GameState } from '../game/types';
 import type { ClientMessage } from '../net/protocol';
 import { Renderer } from '../render3d/renderer';
 import { TouchControls, isTouch, useKeyboard, type InputState } from './controls';
-import { BottleGame, CribGame } from './minis';
+import { BottleGame, CribGame, LockGame } from './minis';
 import { Ending, HeistBanner, Intro, Lobby, ReviewPanel, Stars } from './overlays';
 
 interface Props {
@@ -198,6 +198,7 @@ export default function GameView({ getState, version, me, code, isHost, send, on
       {mini && (
         <div className="overlay">
           {mini.kind === 'bottle' && <BottleGame key={mini.id} difficulty={mini.difficulty} onDone={(ok) => finishMini(ok)} />}
+          {mini.kind === 'lock' && <LockGame key={mini.id} difficulty={mini.difficulty} onDone={(ok) => finishMini(ok)} />}
           {mini.kind === 'crib' && (
             <CribGame
               key={mini.id}
@@ -214,7 +215,9 @@ export default function GameView({ getState, version, me, code, isHost, send, on
         <div className="overlay scroll">
           {s.phase === 'lobby' && <Lobby s={s} code={code} isHost={isHost} onStart={() => onStart?.()} />}
           {s.phase === 'intro' && <Intro s={s} />}
-          {s.phase === 'review' && <ReviewPanel s={s} me={me} onReady={() => send({ t: 'ready' })} />}
+          {s.phase === 'review' && (
+            <ReviewPanel s={s} me={me} onReady={() => send({ t: 'ready' })} onVote={(decor) => send({ t: 'vote', decor })} />
+          )}
           {(s.phase === 'won' || s.phase === 'closed') && <Ending s={s} isHost={isHost} onAgain={() => onAgain?.()} />}
         </div>
       )}

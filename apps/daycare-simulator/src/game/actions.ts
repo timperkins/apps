@@ -1,6 +1,19 @@
 // Works out what a player's two buttons would do right now. The host uses it to run the game;
 // every device uses it to show the "[E] pick up Mia" hints.
-import { BIN, BOTTLE, CRATE, CRIBS, DESK, PHONE, REACH, RIVAL_WINDOW, TABLES } from './constants';
+import {
+  BIN,
+  BOTTLE,
+  CRATE,
+  CRIBS,
+  DESK,
+  PHONE,
+  REACH,
+  RIVAL_WINDOW,
+  TABLES,
+  GUARD,
+  RIVAL_DOOR,
+  RIVAL_FRONT_WINDOW,
+} from './constants';
 import type { Baby, GameState, Player } from './types';
 
 export type GrabTarget =
@@ -11,6 +24,7 @@ export type GrabTarget =
   | { kind: 'handover'; parentId: number }
   | { kind: 'receive'; parentId: number }
   | { kind: 'steal'; index: number }
+  | { kind: 'bribe' }
   | { kind: 'bin' }
   | { kind: 'drop' };
 
@@ -18,12 +32,21 @@ export type UseTarget =
   | { kind: 'feed'; babyId: number }
   | { kind: 'phone' }
   | { kind: 'window' }
+  | { kind: 'lock' }
   | { kind: 'bottle' }
   | { kind: 'change'; table: number }
   | { kind: 'rock'; babyId: number }
   | { kind: 'mop'; messId: number }
   | { kind: 'crate' }
   | { kind: 'pat'; babyId: number };
+
+// Where tonight's way in is.
+export function entrySpot(s: GameState): { x: number; y: number } {
+  if (s.entry === 'side') return RIVAL_WINDOW;
+  if (s.entry === 'front') return { x: RIVAL_FRONT_WINDOW.x, y: RIVAL_FRONT_WINDOW.y + 14 };
+  if (s.entry === 'guard') return GUARD;
+  return { x: RIVAL_DOOR.x, y: RIVAL_DOOR.y + 14 };
+}
 
 export const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
 
@@ -62,6 +85,18 @@ export function grabTarget(s: GameState, p: Player): GrabTarget | null {
         best = { kind: 'steal', index: i };
       }
     });
+    if (best) return best;
+    // Guard nights: the guard can be bought off with a toy for his kid.
+    const h = p.holding;
+    if (s.entry === 'guard' && !s.windowBroken && h?.kind === 'toy' && near(p, GUARD, REACH + 10)) return { kind: 'bribe' };
+    if (h) return { kind: 'drop' };
+    for (const t of s.things) {
+      const d = dist(p.x, p.y, t.x, t.y);
+      if (t.kind === 'toy' && d < bestD) {
+        bestD = d;
+        best = { kind: 'pickThing', id: t.id };
+      }
+    }
     return best;
   }
   const h = p.holding;
@@ -88,7 +123,23 @@ export function grabTarget(s: GameState, p: Player): GrabTarget | null {
     if (best >= 0) return { kind: 'crib', crib: best, transfer: !!baby?.asleep };
     return { kind: 'drop' };
   }
-  if (h?.kind === 'toy') return near(p, BIN, REACH + 6) ? { kind: 'bin' } : { kind: 'drop' };
+  if (h?.kind === 'toy') {
+    if (near(p, BIN, REACH + 6)) return { kind: 'bin' };
+    // One hand is still free: scoop up a second toy.
+    if (!h.second) {
+      let best: GrabTarget | null = null;
+      let bestD = REACH;
+      for (const t of s.things) {
+        const d = dist(p.x, p.y, t.x, t.y);
+        if (t.kind === 'toy' && d < bestD) {
+          bestD = d;
+          best = { kind: 'pickThing', id: t.id };
+        }
+      }
+      if (best) return best;
+    }
+    return { kind: 'drop' };
+  }
   if (h?.kind === 'bottle') return { kind: 'drop' };
 
   // Empty hands: take a baby from a parent at drop-off, or the nearest baby or thing on the floor.
@@ -122,7 +173,10 @@ export function grabTarget(s: GameState, p: Player): GrabTarget | null {
 export function useTarget(s: GameState, p: Player): UseTarget | null {
   if (p.mini) return null;
   if (s.phase === 'heist') {
-    return !s.windowBroken && dist(p.x, p.y, RIVAL_WINDOW.x, RIVAL_WINDOW.y) < REACH + 6 ? { kind: 'window' } : null;
+    if (s.windowBroken) return null;
+    const spot = entrySpot(s);
+    if (s.entry === 'guard' || dist(p.x, p.y, spot.x, spot.y) >= REACH + 6) return null;
+    return s.entry === 'lock' ? { kind: 'lock' } : { kind: 'window' };
   }
   const h = p.holding;
   if (h?.kind === 'bottle') {
@@ -182,6 +236,7 @@ export function grabLabel(s: GameState, t: GrabTarget | null, p: Player): string
       return `Pick up ${babyName(s, t.id)}`;
     case 'pickThing': {
       const thing = s.things.find((x) => x.id === t.id);
+      if (p.holding?.kind === 'toy') return 'Grab a 2nd toy';
       return thing?.kind === 'bottle' ? 'Pick up bottle' : 'Pick up toy';
     }
     case 'crib':
@@ -196,6 +251,8 @@ export function grabLabel(s: GameState, t: GrabTarget | null, p: Player): string
     }
     case 'steal':
       return 'Steal it!';
+    case 'bribe':
+      return 'Bribe the guard';
     case 'bin':
       return 'Toss in toy bin';
     case 'drop':
@@ -212,6 +269,8 @@ export function useLabel(s: GameState, t: UseTarget | null): string {
       return 'Answer phone';
     case 'window':
       return 'Break the window';
+    case 'lock':
+      return 'Pick the lock';
     case 'bottle':
       return s.formula > 0 ? 'Make a bottle' : 'Out of formula!';
     case 'change':

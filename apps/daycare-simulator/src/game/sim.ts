@@ -1,6 +1,18 @@
 // The whole game, run by the host's device. Pure functions over GameState so it can be tested
 // without a browser; every other device just draws the snapshots the host sends.
-import { babyPos, grabTarget, isDirty, isHungry, isPresent, isTired, lineParents, useLabel, useTarget, dist } from './actions';
+import {
+  babyPos,
+  grabTarget,
+  isDirty,
+  isHungry,
+  isPresent,
+  isTired,
+  lineParents,
+  useLabel,
+  useTarget,
+  dist,
+  entrySpot,
+} from './actions';
 import {
   BABY_LOOKS,
   BOTTLE,
@@ -20,6 +32,7 @@ import {
   MINI_TIMEOUT,
   OVERTIME,
   PICKUP_START,
+  NAP_TIME,
   PEDESTALS,
   PHONE,
   RIVAL_WINDOW,
@@ -35,6 +48,9 @@ import {
   WALK,
   babyCount,
   lineX,
+  GUARD,
+  RIVAL_DOOR,
+  RIVAL_FRONT_WINDOW,
 } from './constants';
 import {
   BABY_NAMES,
@@ -54,7 +70,8 @@ import {
 } from './content';
 import { ITEMS, ITEM_IDS, MAX_LEVEL, level, type ItemId } from './items';
 import { rateDay } from './rating';
-import type { Baby, DayStats, GameState, Mini, Parent, Player } from './types';
+import type { Baby, DayStats, Entry, GameState, Mini, Parent, Player } from './types';
+import { DECOR, DECOR_IDS, type DecorId } from './decor';
 
 export type Rand = () => number;
 
@@ -112,6 +129,9 @@ export function createState(hostId: string): GameState {
     parents: [],
     phone: { ringing: false, age: 0, nextRing: 10, p: 0, caller: '' },
     crate: { present: false, age: 0, p: 0, next: 999 },
+    napTime: false,
+    decor: [],
+    decorOptions: [],
     diapers: 0,
     formula: 0,
     items: {},
@@ -125,6 +145,7 @@ export function createState(hostId: string): GameState {
     heistText: '',
     windowHP: 1,
     windowBroken: false,
+    entry: 'side',
     pedestals: [],
     roomba: null,
     tables: TABLES.map(() => null),
@@ -179,6 +200,7 @@ export function addPlayer(s: GameState, id: string, name: string, interview: str
     mini: null,
     act: null,
     ready: false,
+    vote: null,
     interview,
     stole: null,
     look: Math.floor(Math.random() * 1000),
@@ -196,9 +218,18 @@ function dropEverything(s: GameState, p: Player) {
     const b = s.babies.find((x) => x.id === h.id);
     if (b) putOnFloor(s, b, p.x, p.y);
   } else if (h) {
-    s.things.push({ id: s.nextId++, x: p.x, y: p.y, kind: h.kind, emoji: h.kind === 'toy' ? h.emoji : '🍼' });
+    dropThings(s, p, 0);
   }
   p.holding = null;
+}
+
+function dropThings(s: GameState, p: Player, dy: number) {
+  const h = p.holding;
+  if (h?.kind === 'bottle') s.things.push({ id: s.nextId++, x: p.x, y: p.y + dy, kind: 'bottle', emoji: '🍼' });
+  if (h?.kind === 'toy') {
+    s.things.push({ id: s.nextId++, x: p.x, y: p.y + dy, kind: 'toy', emoji: h.emoji });
+    if (h.second) s.things.push({ id: s.nextId++, x: p.x + 10, y: p.y + dy, kind: 'toy', emoji: h.second });
+  }
 }
 
 export function removePlayer(s: GameState, id: string) {
@@ -218,6 +249,8 @@ export function playerCount(s: GameState): number {
 export function startGame(s: GameState, rand: Rand) {
   s.items = {};
   s.results = [];
+  s.decor = [];
+  s.decorOptions = [];
   s.day = 1;
   startDay(s, rand);
 }
@@ -266,7 +299,7 @@ function startDay(s: GameState, rand: Rand) {
       table: -1,
       hunger: inside ? between(rand, 0.6, 1) : between(rand, 0, 0.5),
       dirty: inside ? between(rand, 0.6, 1) : between(rand, 0, 0.5),
-      tired: inside ? between(rand, 0.4, 0.9) : between(rand, 0, 0.4),
+      tired: inside ? between(rand, 0.4, 0.9) : between(rand, 0.1, 0.35),
       hungrySince: -1,
       dirtySince: -1,
       tiredSince: -1,
@@ -286,7 +319,8 @@ function startDay(s: GameState, rand: Rand) {
       parentEmoji,
       hr: (between(rand, 70, 100) * puffs ** -1) / ramp,
       dr: between(rand, 75, 110) / ramp,
-      tr: between(rand, 90, 130) / ramp,
+      // Everyone gets sleepy around late morning, so naps line up into a real nap time before pickup.
+      tr: between(rand, 45, 65) / ramp,
     };
     return b;
   });
@@ -312,6 +346,7 @@ function startDay(s: GameState, rand: Rand) {
   const machine = level(s.items, 'machine');
   s.phone = { ringing: false, age: 0, nextRing: day === 1 ? 1 : between(rand, 6, 14) * (1 + 0.4 * machine), p: 0, caller: '' };
   s.crate = { present: false, age: 0, p: 0, next: day === 1 ? 20 : 50 };
+  s.napTime = false;
 
   const ids = Object.keys(s.players);
   ids.forEach((id, i) => {
@@ -444,7 +479,9 @@ export function grab(s: GameState, id: string, rand: Rand) {
       if (i < 0) return;
       const thing = s.things[i];
       s.things.splice(i, 1);
-      p.holding = thing.kind === 'bottle' ? { kind: 'bottle' } : { kind: 'toy', emoji: thing.emoji };
+      const h = p.holding;
+      if (h?.kind === 'toy' && !h.second) h.second = thing.emoji;
+      else p.holding = thing.kind === 'bottle' ? { kind: 'bottle' } : { kind: 'toy', emoji: thing.emoji };
       break;
     }
     case 'crib': {
@@ -506,9 +543,14 @@ export function grab(s: GameState, id: string, rand: Rand) {
     case 'steal':
       takePedestal(s, p, t.index);
       break;
-    case 'bin':
+    case 'bribe':
       p.holding = null;
-      s.stats.toysBinned += 1;
+      s.windowBroken = true;
+      event(s, 'bribe', { pid: p.id, text: `The guard pockets the toy, shrugs and opens the door. "I didn't see nothin'."` });
+      break;
+    case 'bin':
+      s.stats.toysBinned += p.holding?.kind === 'toy' && p.holding.second ? 2 : 1;
+      p.holding = null;
       event(s, 'bin', { pid: p.id });
       break;
     case 'drop': {
@@ -517,7 +559,7 @@ export function grab(s: GameState, id: string, rand: Rand) {
         const b = s.babies.find((x) => x.id === h.id);
         if (b) putOnFloor(s, b, p.x, p.y);
       } else if (h) {
-        s.things.push({ id: s.nextId++, x: p.x, y: p.y + 8, kind: h.kind, emoji: h.kind === 'toy' ? h.emoji : '🍼' });
+        dropThings(s, p, 8);
       }
       p.holding = null;
       break;
@@ -588,6 +630,15 @@ function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, rand: Rand) 
     }
     return;
   }
+  if (m.kind === 'lock') {
+    if (ok && !s.windowBroken) {
+      s.windowBroken = true;
+      event(s, 'unlock', { pid: p.id, text: `Click. ${p.name} picked the lock. Get in!` });
+    } else if (!ok) {
+      event(s, 'nope', { pid: p.id, text: 'The pins dropped. Try again, quietly.' });
+    }
+    return;
+  }
   if (m.kind === 'crib') {
     const b = s.babies.find((x) => x.id === m.babyId);
     if (!b) return;
@@ -595,7 +646,7 @@ function resolveMini(s: GameState, p: Player, m: Mini, ok: boolean, rand: Rand) 
       b.at = 'crib';
       b.crib = m.crib;
       b.heldBy = null;
-      b.napLeft = 35 * (1 + 0.25 * level(s.items, 'nightlight'));
+      b.napLeft = NAP_TIME * (1 + 0.25 * level(s.items, 'nightlight'));
       p.holding = null;
       s.stats.naps += 1;
       event(s, 'nap', { pid: p.id, baby: b.id, text: `${b.name} is down for a nap. Miracle.` });
@@ -624,8 +675,22 @@ export function setReady(s: GameState, id: string, rand: Rand) {
   if (Object.values(s.players).every((x) => x.ready)) afterReview(s, rand);
 }
 
+export function voteDecor(s: GameState, id: string, decor: DecorId) {
+  const p = s.players[id];
+  if (!p || s.phase !== 'review' || !s.decorOptions.includes(decor)) return;
+  p.vote = decor;
+}
+
 function afterReview(s: GameState, rand: Rand) {
   const last = s.results[s.results.length - 1];
+  // Most votes wins; ties go to the first option shown, and no votes picks one anyway.
+  if (s.decorOptions.length) {
+    const votes = s.decorOptions.map((d) => Object.values(s.players).filter((p) => p.vote === d).length);
+    const pickD = s.decorOptions[votes.indexOf(Math.max(...votes))];
+    s.decor.push(pickD);
+    event(s, 'decor', { text: `New look: ${DECOR[pickD].name}!` });
+    s.decorOptions = [];
+  }
   Object.values(s.players).forEach((p) => (p.ready = false));
   if (last && last.stars >= 10) {
     s.phase = 'won';
@@ -646,6 +711,20 @@ function startHeist(s: GameState, rand: Rand) {
   s.heistText = pick(rand, HEIST_LINES);
   s.windowBroken = false;
   s.windowHP = 1;
+  // A different way in every night: night 1 is the side window, then the others in turn.
+  const order: Entry[] = ['side', 'lock', 'guard', 'front'];
+  s.entry =
+    s.day <= order.length
+      ? order[s.day - 1]
+      : pick(
+          rand,
+          order.filter((e) => e !== s.entry),
+        );
+  if (s.entry === 'guard') {
+    // Leave a few toys lying around at home for the bribe.
+    const toys = s.things.filter((t) => t.kind === 'toy').length;
+    for (let i = toys; i < 3; i++) addToy(s, rand, between(rand, 380, 560), between(rand, 300, 370));
+  }
   s.taunt = null;
   const n = Math.min(PEDESTALS.length, Math.max(4, playerCount(s) + 2));
   const pool = ITEM_IDS.filter((id) => level(s.items, id) < MAX_LEVEL);
@@ -727,12 +806,18 @@ export function step(s: GameState, dt: number, rand: Rand) {
   }
   if (s.phase === 'heist') {
     s.timer -= dt;
+    s.t += dt;
     for (const p of Object.values(s.players)) {
       movePlayer(s, p, dt);
       p.act = null;
-      if (p.use && useTarget(s, p)?.kind === 'window') {
+      if (p.mini && s.t - p.mini.started > MINI_TIMEOUT) p.mini = null;
+      const ut = p.use ? useTarget(s, p) : null;
+      if (ut?.kind === 'lock') {
+        p.mini = { id: s.nextId++, kind: 'lock', difficulty: clamp(0.3 + s.day * 0.08, 0, 1), started: s.t };
+      } else if (ut?.kind === 'window') {
+        const spot = entrySpot(s);
         s.windowHP -= dt / T_WINDOW;
-        p.act = { label: 'Break the window', p: 1 - s.windowHP, x: RIVAL_WINDOW.x, y: RIVAL_WINDOW.y };
+        p.act = { kind: 'window', label: 'Break the window', p: 1 - s.windowHP, x: spot.x, y: spot.y };
         if (s.windowHP <= 0 && !s.windowBroken) {
           s.windowBroken = true;
           event(s, 'glass', { text: 'CRASH! The window is open. Grab something and GO.' });
@@ -798,8 +883,23 @@ export function walkable(s: GameState, x: number, y: number): boolean {
   if (inside(x, y, DOOR.x - 22, WALK.y1, DOOR.x + 22, 412)) return true;
   if (inside(x, y, 12, 408, 998, 460)) return true;
   if (inside(x, y, 634, 28, 678, 460)) return true;
+  if (s.entry === 'guard' && !s.windowBroken && dist(x, y, GUARD.x, GUARD.y) < 16) return false;
   if (!s.windowBroken) return false;
-  if (inside(x, y, 670, RIVAL_WINDOW.y - RIVAL_WINDOW.half + 8, 712, RIVAL_WINDOW.y + RIVAL_WINDOW.half - 8)) return true;
+  if (
+    s.entry === 'side' &&
+    inside(x, y, 670, RIVAL_WINDOW.y - RIVAL_WINDOW.half + 8, 712, RIVAL_WINDOW.y + RIVAL_WINDOW.half - 8)
+  )
+    return true;
+  if (
+    s.entry === 'front' &&
+    inside(x, y, RIVAL_FRONT_WINDOW.x - RIVAL_FRONT_WINDOW.half + 8, 376, RIVAL_FRONT_WINDOW.x + RIVAL_FRONT_WINDOW.half - 8, 412)
+  )
+    return true;
+  if (
+    (s.entry === 'lock' || s.entry === 'guard') &&
+    inside(x, y, RIVAL_DOOR.x - RIVAL_DOOR.half + 6, 376, RIVAL_DOOR.x + RIVAL_DOOR.half - 6, 412)
+  )
+    return true;
   return inside(x, y, 704, 30, 980, 384);
 }
 
@@ -819,7 +919,7 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
     switch (t.kind) {
       case 'phone': {
         s.phone.p += (dt / T_PHONE) * espresso * (1 + 0.3 * level(s.items, 'machine'));
-        p.act = { label, p: s.phone.p, x: PHONE.x, y: PHONE.y };
+        p.act = { kind: 'phone', label, p: s.phone.p, x: PHONE.x, y: PHONE.y };
         if (s.phone.p >= 1) {
           s.phone.ringing = false;
           s.phone.p = 0;
@@ -840,7 +940,7 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
         if (!b) break;
         b.feedP += (dt / T_FEED) * espresso;
         const pos = babyPos(s, b);
-        p.act = { label, p: b.feedP, x: pos.x, y: pos.y };
+        p.act = { kind: 'feed', label, p: b.feedP, x: pos.x, y: pos.y };
         if (b.feedP >= 1) {
           b.feedP = 0;
           b.hunger = 0;
@@ -882,14 +982,14 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
           shown = 1;
         }
         const pos = babyPos(s, b);
-        p.act = { label, p: shown, x: pos.x, y: pos.y };
+        p.act = { kind: t.kind, label, p: shown, x: pos.x, y: pos.y };
         break;
       }
       case 'mop': {
         const m = s.messes.find((x) => x.id === t.messId);
         if (!m) break;
         m.p += (dt / T_MOP) * espresso;
-        p.act = { label, p: m.p, x: m.x, y: m.y };
+        p.act = { kind: 'mop', label, p: m.p, x: m.x, y: m.y };
         if (m.p >= 1) {
           s.messes = s.messes.filter((x) => x !== m);
           s.stats.cleaned += 1;
@@ -909,16 +1009,20 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
     if (!b) return;
     const label = b.blowout ? 'BLOWOUT! Change together' : 'Change diaper';
     if (s.diapers <= 0) {
-      helpers.forEach((p) => (p.act = { label: 'Out of diapers!', p: 0, x: pos.x, y: pos.y, waiting: 'Unpack the delivery' }));
+      helpers.forEach(
+        (p) => (p.act = { kind: 'change', label: 'Out of diapers!', p: 0, x: pos.x, y: pos.y, waiting: 'Unpack the delivery' }),
+      );
       return;
     }
     const need = b.blowout ? crew(s) : 1;
     if (helpers.length < need) {
-      helpers.forEach((p) => (p.act = { label, p: b.changeP, x: pos.x, y: pos.y, waiting: 'Needs a 2nd person!' }));
+      helpers.forEach(
+        (p) => (p.act = { kind: 'change', label, p: b.changeP, x: pos.x, y: pos.y, waiting: 'Needs a 2nd person!' }),
+      );
       return;
     }
     b.changeP += (dt / T_CHANGE) * espresso * (1 + 0.6 * level(s.items, 'genie'));
-    helpers.forEach((p) => (p.act = { label, p: b.changeP, x: pos.x, y: pos.y }));
+    helpers.forEach((p) => (p.act = { kind: 'change', label, p: b.changeP, x: pos.x, y: pos.y }));
     if (b.changeP >= 1) {
       b.changeP = 0;
       b.dirty = 0;
@@ -934,11 +1038,19 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
     const need = level(s.items, 'truck') > 0 ? 1 : crew(s);
     if (crateHelpers.length < need) {
       crateHelpers.forEach(
-        (p) => (p.act = { label: 'Unpack delivery', p: s.crate.p, x: CRATE.x, y: CRATE.y, waiting: 'Too heavy! Needs 2 people' }),
+        (p) =>
+          (p.act = {
+            kind: 'crate',
+            label: 'Unpack delivery',
+            p: s.crate.p,
+            x: CRATE.x,
+            y: CRATE.y,
+            waiting: 'Too heavy! Needs 2 people',
+          }),
       );
     } else {
       s.crate.p += (dt / T_CRATE) * espresso;
-      crateHelpers.forEach((p) => (p.act = { label: 'Unpack delivery', p: s.crate.p, x: CRATE.x, y: CRATE.y }));
+      crateHelpers.forEach((p) => (p.act = { kind: 'crate', label: 'Unpack delivery', p: s.crate.p, x: CRATE.x, y: CRATE.y }));
       if (s.crate.p >= 1) {
         const extra = 2 * level(s.items, 'truck');
         s.diapers += 6 + extra;
@@ -961,13 +1073,19 @@ function doChores(s: GameState, players: Player[], dt: number, rand: Rand) {
 }
 
 function tickBabies(s: GameState, dt: number, rand: Rand) {
+  const here = s.babies.filter(isPresent);
+  const napping = here.filter((b) => b.asleep && b.at === 'crib').length;
+  if (!s.napTime && here.length >= 2 && napping >= Math.ceil(here.length * 0.6)) {
+    s.napTime = true;
+    event(s, 'naptime', { text: 'Nap time. Shhh. Clean this place up before they wake.' });
+  }
   const pacis = level(s.items, 'pacis');
   const onesies = level(s.items, 'onesies');
   for (const b of s.babies) {
     if (!isPresent(b)) continue;
     s.stats.babySec += dt;
     const sleeping = b.asleep;
-    const slow = sleeping ? 0.4 : 1;
+    const slow = sleeping ? 0.25 : 1;
     b.hunger += (dt / b.hr) * slow;
     b.dirty += (dt / b.dr) * slow;
     if (!sleeping) b.tired += dt / b.tr;
@@ -998,6 +1116,7 @@ function tickBabies(s: GameState, dt: number, rand: Rand) {
         b.tired = 0;
         b.tiredSince = -1;
         b.sleepP = 0;
+        b.tr *= 2.5; // one good nap a day
       }
     }
 
@@ -1194,6 +1313,10 @@ function endDay(s: GameState, rand: Rand) {
   s.results.push(result);
   s.phase = 'review';
   s.taunt = null;
+  // Tonight's décor choices (none after the last day or a win).
+  const left = DECOR_IDS.filter((d) => !s.decor.includes(d));
+  s.decorOptions = result.stars >= 10 || s.day >= DAYS ? [] : shuffle(rand, left).slice(0, 3);
+  for (const p of Object.values(s.players)) p.vote = null;
   s.phone.ringing = false;
   event(s, 'review', { text: `${result.stars} stars` });
 }

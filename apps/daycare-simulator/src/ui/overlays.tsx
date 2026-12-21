@@ -1,5 +1,6 @@
 // Full-screen panels between the action: lobby, day intro, the nightly reviews, the heist
 // and the two endings.
+import { DECOR, type DecorId } from '../game/decor';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { COLORS, DAY_NAMES, DAYS } from '../game/constants';
@@ -85,7 +86,10 @@ export function HowTo() {
         <li>🍼 Hungry: make a bottle at the stove, carry it over, hold Use. Too hot and it burns.</li>
         <li>💩 Dirty: put the baby on a changing table and hold Use. 💥 Blowouts need two people (one if you play alone).</li>
         <li>🥱 Tired: carry the baby and hold Use to rock, then Grab at a crib and pat their back to the beat.</li>
-        <li>☎️ Phone, 🧽 messes, 🧸 toys (into the bin), 📦 deliveries (two people, or one if you play alone).</li>
+        <li>
+          ☎️ Phone, 🧽 messes, 🧸 toys (carry two at a time to the bin), 📦 deliveries (two people, or one if you play alone).
+        </li>
+        <li>😴 Around late morning the babies get sleepy. Get them all down for a long nap, then clean up before pickup.</li>
         <li>👪 Parents at the front desk: Grab to take their baby at drop-off, and bring them the right baby at pickup.</li>
       </ul>
       <p>Reach 10 stars on Yowl by day 7, or Tiny Tots closes forever.</p>
@@ -123,7 +127,17 @@ export function Intro({ s }: { s: GameState }) {
   );
 }
 
-export function ReviewPanel({ s, me, onReady }: { s: GameState; me: string; onReady: () => void }) {
+export function ReviewPanel({
+  s,
+  me,
+  onReady,
+  onVote,
+}: {
+  s: GameState;
+  me: string;
+  onReady: () => void;
+  onVote: (d: DecorId) => void;
+}) {
   const r = s.results[s.results.length - 1];
   if (!r) return null;
   const meP = s.players[me];
@@ -177,6 +191,32 @@ export function ReviewPanel({ s, me, onReady }: { s: GameState; me: string; onRe
             ? 'That was day 7…'
             : 'Tonight, you all break into the rival daycare. Each of you steals one thing.'}
       </p>
+      {s.decorOptions.length > 0 && (
+        <div className="decor-pick">
+          <div className="small">
+            <b>Redecorate tonight.</b> Pick one upgrade for Tiny Tots
+            {Object.keys(s.players).length > 1 ? ' (most votes wins)' : ''}:
+          </div>
+          <div className="decor-row">
+            {s.decorOptions.map((d) => {
+              const votes = Object.values(s.players).filter((p) => p.vote === d).length;
+              return (
+                <button
+                  key={d}
+                  className={`decor-card ${meP?.vote === d ? 'on' : ''}`}
+                  onClick={() => onVote(d)}
+                  disabled={meP?.ready}
+                >
+                  <span className="decor-emoji">{DECOR[d].emoji}</span>
+                  <b>{DECOR[d].name}</b>
+                  <span className="dim small">{DECOR[d].desc}</span>
+                  {votes > 0 && <span className="decor-votes">{'✋'.repeat(votes)}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <button className="big-btn" onClick={onReady} disabled={meP?.ready}>
         {meP?.ready ? 'Waiting for the others…' : r.stars >= 10 || last ? 'See what happens' : 'Sneak next door 🥷'}
       </button>
@@ -186,6 +226,13 @@ export function ReviewPanel({ s, me, onReady }: { s: GameState; me: string; onRe
     </div>
   );
 }
+
+const HOW_IN: Record<GameState['entry'], string> = {
+  side: "Sneak out the front door, cross the grass to the rival's side window and hold Use to smash it.",
+  front: 'They fixed the side window. Go along the sidewalk to their big front window and hold Use to smash it.',
+  lock: 'Their front door is locked. Go along the sidewalk to the door and hold Use to pick the lock.',
+  guard: "There's a night guard at their door. Grab a toy from our floor and bring it to him (Grab) for his kid.",
+};
 
 export function HeistBanner({ s, me }: { s: GameState; me: string }) {
   const p = s.players[me];
@@ -197,8 +244,8 @@ export function HeistBanner({ s, me }: { s: GameState; me: string }) {
         {p?.stole
           ? `You got the ${ITEMS[p.stole].emoji} ${ITEMS[p.stole].name}. Waiting on the others (${taken.length}/${Object.keys(s.players).length}).`
           : s.windowBroken
-            ? 'The window is open! Climb in and Grab ONE item off a golden pedestal.'
-            : "Sneak out the front door, cross the grass to the rival's side window and hold Use to smash it."}
+            ? "You're in! Walk up to a golden pedestal to see what it does, then Grab ONE."
+            : HOW_IN[s.entry]}
       </span>
       <span className="dim small">{s.heistText}</span>
     </div>

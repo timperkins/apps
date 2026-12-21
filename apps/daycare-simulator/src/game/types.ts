@@ -1,6 +1,12 @@
+import type { DecorId } from './decor';
 import type { ItemId } from './items';
 
 export type Phase = 'lobby' | 'intro' | 'day' | 'review' | 'heist' | 'won' | 'closed';
+
+export type ActKind = 'window' | 'phone' | 'feed' | 'rock' | 'pat' | 'mop' | 'change' | 'crate';
+
+// How the team gets into the rival daycare tonight.
+export type Entry = 'side' | 'lock' | 'guard' | 'front';
 
 export interface Pedestal {
   item: ItemId;
@@ -9,11 +15,12 @@ export interface Pedestal {
   takenBy: string | null;
 }
 
-export type Holding = { kind: 'baby'; id: number } | { kind: 'bottle' } | { kind: 'toy'; emoji: string };
+export type Holding = { kind: 'baby'; id: number } | { kind: 'bottle' } | { kind: 'toy'; emoji: string; second?: string };
 
 export type Mini =
   | { id: number; kind: 'bottle'; difficulty: number; started: number }
-  | { id: number; kind: 'crib'; difficulty: number; babyId: number; crib: number; started: number };
+  | { id: number; kind: 'crib'; difficulty: number; babyId: number; crib: number; started: number }
+  | { id: number; kind: 'lock'; difficulty: number; started: number };
 
 export interface Player {
   id: string;
@@ -28,8 +35,10 @@ export interface Player {
   holding: Holding | null;
   mini: Mini | null;
   // What the held Use button is doing this tick, for progress rings.
-  act: { label: string; p: number; x: number; y: number; waiting?: string } | null;
+  // What the player is doing right now; kind drives their animation.
+  act: { kind?: ActKind; label: string; p: number; x: number; y: number; waiting?: string } | null;
   ready: boolean;
+  vote: DecorId | null; // tonight's décor pick
   interview: string;
   stole: ItemId | null;
   look: number;
@@ -188,6 +197,9 @@ export interface GameState {
   parents: Parent[];
   phone: Phone;
   crate: Crate;
+  napTime: boolean;
+  decor: DecorId[]; // cosmetic upgrades picked so far
+  decorOptions: DecorId[]; // tonight's choices, shown on the review screen // announced today that most babies are asleep
   diapers: number;
   formula: number;
   items: Partial<Record<ItemId, number>>;
@@ -201,7 +213,8 @@ export interface GameState {
   heistText: string;
   // The heist: break the rival's window, then each player grabs one item off a pedestal.
   windowHP: number;
-  windowBroken: boolean;
+  windowBroken: boolean; // the way in is open (window smashed, lock picked or guard bribed)
+  entry: Entry;
   pedestals: Pedestal[];
   roomba: { x: number; y: number } | null;
   tables: (number | null)[];

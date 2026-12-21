@@ -13,11 +13,13 @@ import {
   PX_PER_M,
   RIVAL,
   RIVAL_WINDOW,
+  RIVAL_DOOR,
+  RIVAL_FRONT_WINDOW,
   ROOM,
   TABLES,
 } from '../game/constants';
 import { mat } from './people';
-import { carpet, concrete, grass, marble, playRug, poster, sign, wallpaper, woodFloor } from './textures';
+import { carpet, concrete, grass, marble, playRug, poster, retroRug, sign, wallpaper, woodFloor, woodPanel } from './textures';
 
 export const m = (px: number) => px / PX_PER_M;
 
@@ -63,11 +65,23 @@ export interface World {
   phoneHandset: THREE.Object3D;
   mobiles: THREE.Object3D[];
   rivalWindowGlass: THREE.Mesh;
+  frontGlass: THREE.Mesh;
+  frontShards: THREE.Group;
+  rivalDoor: THREE.Group;
   shards: THREE.Group;
   waterfall: THREE.Mesh;
   dayLights: THREE.Object3D[];
   nightLights: THREE.Object3D[];
   ourLamps: THREE.PointLight[];
+  // Swappable looks for the nightly décor picks.
+  looks: {
+    floor: THREE.MeshStandardMaterial;
+    floorTex: { plain: THREE.Texture; walnut: THREE.Texture };
+    rug: THREE.MeshStandardMaterial;
+    rugTex: { plain: THREE.Texture; retro: THREE.Texture };
+    walls: THREE.MeshStandardMaterial[];
+    wallTex: { paper: THREE.Texture[]; wood: THREE.Texture[] };
+  };
   sparkles: THREE.Points;
   stoveGlow: THREE.Mesh;
 }
@@ -107,6 +121,7 @@ export function buildWorld(): World {
     new THREE.PlaneGeometry(W, D),
     new THREE.MeshStandardMaterial({ map: woodFloor(W / 3, D / 3), roughness: 0.7 }),
   );
+  const floorTex = { plain: (floor.material as THREE.MeshStandardMaterial).map!, walnut: woodFloor(W / 3, D / 3, [120, 70, 40]) };
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(ox + W / 2, 0, oz + D / 2);
   floor.receiveShadow = true;
@@ -121,6 +136,7 @@ export function buildWorld(): World {
   rug.position.set(m(FLOOR.x0 - 20) + rugW / 2, 0.005, m(FLOOR.y0 - 20) + rugD / 2);
   rug.receiveShadow = true;
   root.add(rug);
+  const rugTex = { plain: (rug.material as THREE.MeshStandardMaterial).map!, retro: retroRug() };
   const napW = m(ROOM.x1 - 510);
   const napD = m(ROOM.y1 - 96);
   const nap = new THREE.Mesh(
@@ -137,6 +153,7 @@ export function buildWorld(): World {
   const paperSide = new THREE.MeshStandardMaterial({ map: wallpaper('#fff1c9', '#ffe39e', D / 1.2), roughness: 0.9 });
   const trim = mat('#f7f3ea', 0.6);
   const wallT = 0.16;
+  const wallTex = { paper: [paper.map!, paperSide.map!], wood: [woodPanel(W / 2), woodPanel(D / 2)] };
   cube(paper, W, WALL_H, wallT, ox + W / 2, WALL_H / 2, oz, root);
   cube(paperSide, wallT, WALL_H, D, ox, WALL_H / 2, oz + D / 2, root);
   cube(paperSide, wallT, WALL_H, D, ox + W, WALL_H / 2, oz + D / 2, root);
@@ -365,9 +382,61 @@ export function buildWorld(): World {
   }
   shards.visible = false;
   root.add(shards);
-  // Front: low glass wall with gold trim, like a showroom.
-  cube(gold, rW, 0.08, 0.1, rox + rW / 2, 0.6, roz + rD, root);
-  cube(pink, rW, 0.55, wallT, rox + rW / 2, 0.275, roz + rD, root);
+  // Front: a glass showroom wall on a low pink base, with a glass door and one big front window.
+  const fz = roz + rD;
+  const doorX = m(RIVAL_DOOR.x);
+  const dh = m(RIVAL_DOOR.half);
+  const fwX = m(RIVAL_FRONT_WINDOW.x);
+  const fwh = m(RIVAL_FRONT_WINDOW.half);
+  const glassM = new THREE.MeshStandardMaterial({
+    color: '#d8f3ff',
+    transparent: true,
+    opacity: 0.22,
+    roughness: 0.05,
+    metalness: 0.3,
+  });
+  const glassH = WALL_H - 0.55;
+  // Base and glass in three runs: left of the door, between door and window, right of the window.
+  const runs: [number, number][] = [
+    [rox, doorX - dh],
+    [doorX + dh, fwX - fwh],
+    [fwX + fwh, rox + rW],
+  ];
+  for (const [x0, x1] of runs) {
+    cube(pink, x1 - x0, 0.55, wallT, (x0 + x1) / 2, 0.275, fz, root);
+    cube(gold, x1 - x0, 0.06, 0.1, (x0 + x1) / 2, 0.58, fz, root);
+    cube(glassM, x1 - x0, glassH, 0.04, (x0 + x1) / 2, 0.55 + glassH / 2, fz, root).castShadow = false;
+  }
+  cube(gold, rW, 0.08, 0.12, rox + rW / 2, WALL_H, fz, root); // header
+  for (const x of [doorX - dh, doorX + dh, fwX - fwh, fwX + fwh]) cube(gold, 0.08, WALL_H, 0.1, x, WALL_H / 2, fz, root);
+  // The front window: base below, breakable glass above.
+  cube(pink, fwh * 2, 0.4, wallT, fwX, 0.2, fz, root);
+  const frontGlass = cube(glassM.clone(), fwh * 2, WALL_H - 0.4, 0.05, fwX, 0.4 + (WALL_H - 0.4) / 2, fz, root);
+  (frontGlass.material as THREE.MeshStandardMaterial).opacity = 0.35;
+  const frontShards = new THREE.Group();
+  for (let i = 0; i < 14; i++) {
+    const sh = cube(
+      mat('#dff6ff', 0.05, { transparent: true, opacity: 0.6 }),
+      0.08 + Math.random() * 0.1,
+      0.01,
+      0.05 + Math.random() * 0.08,
+      fwX - fwh + Math.random() * fwh * 2,
+      0.01,
+      fz + 0.1 + Math.random() * 0.7,
+      frontShards,
+    );
+    sh.rotation.y = Math.random() * 3;
+  }
+  frontShards.visible = false;
+  root.add(frontShards);
+  // The door swings on its left hinge.
+  const door = new THREE.Group();
+  door.position.set(doorX - dh, 0, fz);
+  const panel = cube(glassM.clone(), dh * 2, WALL_H - 0.1, 0.05, dh, (WALL_H - 0.1) / 2, 0, door);
+  (panel.material as THREE.MeshStandardMaterial).opacity = 0.4;
+  cube(gold, 0.04, 0.35, 0.08, dh * 2 - 0.12, 1.05, 0.05, door); // handle
+  cube(gold, 0.12, 0.12, 0.06, dh * 2 - 0.12, 0.85, 0.05, door); // the lock
+  root.add(door);
   const rivalSign = new THREE.Mesh(
     new THREE.PlaneGeometry(5, 1.2),
     new THREE.MeshStandardMaterial({
@@ -493,11 +562,22 @@ export function buildWorld(): World {
     phoneHandset: handset,
     mobiles,
     rivalWindowGlass,
+    frontGlass,
+    frontShards,
+    rivalDoor: door,
     shards,
     waterfall,
     dayLights: [hemi, sun],
     nightLights: [moonHemi, moon, rivalGlow],
     ourLamps,
+    looks: {
+      floor: floor.material as THREE.MeshStandardMaterial,
+      floorTex,
+      rug: rug.material as THREE.MeshStandardMaterial,
+      rugTex,
+      walls: [paper, paperSide],
+      wallTex,
+    },
     sparkles,
     stoveGlow,
   };

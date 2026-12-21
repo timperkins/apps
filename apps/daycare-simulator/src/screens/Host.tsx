@@ -14,6 +14,7 @@ import {
   startGame,
   steal,
   step,
+  voteDecor,
 } from '../game/sim';
 import type { GameState } from '../game/types';
 import { gameFinished, gameStarted } from '../lab';
@@ -63,6 +64,9 @@ export default function Host() {
         break;
       case 'ready':
         setReady(s, from, rand);
+        break;
+      case 'vote':
+        voteDecor(s, from, msg.decor);
         break;
       case 'steal':
         steal(s, from, msg.item);

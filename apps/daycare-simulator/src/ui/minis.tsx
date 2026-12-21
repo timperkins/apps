@@ -329,3 +329,97 @@ function playPat(lane: number) {
     /* no audio */
   }
 }
+
+// ---------------------------------------------------------------- lock
+
+// Picking the rival's front door: a pick sweeps across each pin, tap while it's in the gold zone.
+// Three pins set opens the door. A miss drops a pin you already set; three misses and you start over.
+export function LockGame({ difficulty, onDone }: { difficulty: number; onDone: (ok: boolean) => void }) {
+  const PINS = 3;
+  const [, render] = useState(0);
+  const zoneFor = () => 0.15 + Math.random() * 0.6;
+  const st = useRef({
+    pos: 0,
+    dir: 1,
+    set: 0,
+    misses: 0,
+    zone: zoneFor(),
+    done: false,
+    msg: 'Tap when the pick is in the gold.',
+  });
+  const width = 0.2 - difficulty * 0.07;
+  const speed = 0.7 + difficulty * 0.6;
+
+  const finish = (ok: boolean, msg: string) => {
+    const s = st.current;
+    if (s.done) return;
+    s.done = true;
+    s.msg = msg;
+    setTimeout(() => onDone(ok), 800);
+  };
+
+  const tap = () => {
+    const s = st.current;
+    if (s.done) return;
+    if (Math.abs(s.pos - (s.zone + width / 2)) <= width / 2 + 0.02) {
+      s.set += 1;
+      s.zone = zoneFor();
+      s.msg = s.set < PINS ? 'Click. Next pin…' : '';
+      playPat(1);
+      if (s.set >= PINS) finish(true, 'CLICK. The door swings open.');
+    } else {
+      s.misses += 1;
+      s.set = Math.max(0, s.set - 1);
+      s.msg = 'Clunk. A pin dropped.';
+      if (s.misses >= 3) finish(false, 'The pick slipped. Start over.');
+    }
+  };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || !['Space', 'KeyK', 'KeyE', 'Enter'].includes(e.code)) return;
+      e.preventDefault();
+      tap();
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  });
+
+  useFrame((dt) => {
+    const s = st.current;
+    if (s.done) return;
+    s.pos += s.dir * speed * dt;
+    if (s.pos > 1) ((s.pos = 1), (s.dir = -1));
+    if (s.pos < 0) ((s.pos = 0), (s.dir = 1));
+    render((x) => x + 1);
+  }, true);
+
+  const s = st.current;
+  return (
+    <div className="mini">
+      <h2>Pick the lock 🔐</h2>
+      <div className="pins">
+        {Array.from({ length: PINS }, (_, i) => (
+          <span key={i} className={i < s.set ? 'pin set' : 'pin'} />
+        ))}
+      </div>
+      <div className="lockbar">
+        <div className="lockzone" style={{ left: `${s.zone * 100}%`, width: `${width * 100}%` }} />
+        <div className="lockpick" style={{ left: `${s.pos * 100}%` }} />
+      </div>
+      <p className={s.done ? (s.set >= PINS ? 'good' : 'bad') : s.misses ? 'bad' : ''}>{s.msg}</p>
+      <div className="dim small">Misses {s.misses}/3</div>
+      <button
+        className="hold-btn pad-btn"
+        disabled={s.done}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          tap();
+        }}
+      >
+        TAP
+      </button>
+      <p className="dim small">Keys: Space or E</p>
+    </div>
+  );
+}
