@@ -47,6 +47,8 @@ export interface StoredPhoto extends PhotoSize {
   scene?: string;
   /** Names the photo so it keeps the same id when it's put away and brought back. */
   id?: string;
+  /** Cloud colours picked to suit this photo (model.ts paletteFromPixels). */
+  palette?: string[];
 }
 
 /** An earlier background photo, put away when another one was chosen. */

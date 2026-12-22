@@ -185,12 +185,101 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 /** Pick the palette colour least used by the current bubbles, so neighbours differ. */
-export function nextColor(bubbles: Bubble[]): string {
-  const counts = PALETTE.map((c) => bubbles.filter((b) => b.color === c).length);
+export function nextColor(bubbles: Bubble[], palette: readonly string[] = PALETTE): string {
+  const counts = palette.map((c) => bubbles.filter((b) => b.color === c).length);
   const min = Math.min(...counts);
   const last = bubbles[bubbles.length - 1]?.color;
-  const choices = PALETTE.filter((c, i) => counts[i] === min && c !== last);
-  return choices[0] ?? PALETTE[counts.indexOf(min)];
+  const choices = palette.filter((c, i) => counts[i] === min && c !== last);
+  return choices[0] ?? palette[counts.indexOf(min)];
+}
+
+/** Give each bubble a colour from a new palette, in the order they were made, so neighbours differ. */
+export function recolor(bubbles: Bubble[], palette: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  [...bubbles]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .forEach((b, i) => out.set(b.id, palette[i % palette.length]));
+  return out;
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255)) as [number, number, number];
+}
+
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+
+/**
+ * Soft, translucent cloud colours that suit a photo: its main colours (by a small k-means over
+ * the pixels, RGBA bytes), turned into gentle pastels that differ enough from each other.
+ */
+export function paletteFromPixels(px: Uint8ClampedArray | number[], count = 8): string[] {
+  const points: [number, number, number][] = [];
+  for (let i = 0; i + 3 < px.length; i += 4) if (px[i + 3] > 128) points.push([px[i], px[i + 1], px[i + 2]]);
+  if (points.length === 0) return [...PALETTE];
+  // k-means, seeded evenly through the pixels so the result doesn't depend on chance.
+  const k = Math.min(10, points.length);
+  let centres = Array.from({ length: k }, (_, i) => [...points[Math.floor(((i + 0.5) * points.length) / k)]]);
+  let sizes = new Array(k).fill(0);
+  for (let round = 0; round < 8; round++) {
+    const sums = centres.map(() => [0, 0, 0]);
+    sizes = new Array(k).fill(0);
+    for (const p of points) {
+      let best = 0;
+      let bestD = Infinity;
+      centres.forEach((c, j) => {
+        const d = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      });
+      sizes[best]++;
+      for (let n = 0; n < 3; n++) sums[best][n] += p[n];
+    }
+    centres = centres.map((c, j) => (sizes[j] ? sums[j].map((v) => v / sizes[j]) : c));
+  }
+  // Biggest areas first; colourful ones get a boost so a small bright accent still counts.
+  const ranked = centres
+    .map((c, j) => {
+      const [h, s] = rgbToHsl(c[0], c[1], c[2]);
+      return { h, s, weight: sizes[j] * (0.5 + s) };
+    })
+    .filter((c) => c.weight > 0)
+    .sort((a, b) => b.weight - a.weight);
+  const hues: { h: number; s: number }[] = [];
+  for (const c of ranked) {
+    if (c.s < 0.06 && hues.some((x) => x.s < 0.12)) continue; // one grey is plenty
+    if (hues.every((x) => hueGap(x.h, c.h) > 14 || Math.abs(x.s - c.s) > 0.2)) hues.push(c);
+  }
+  // Fill up with neighbouring hues of the main colours, so there are always enough to go round.
+  for (let step = 1; hues.length < count && step < 8; step++) {
+    for (const base of [...hues]) {
+      if (hues.length >= count) break;
+      const h = (base.h + (step % 2 ? 1 : -1) * 24 * Math.ceil(step / 2) + 360) % 360;
+      if (hues.every((x) => hueGap(x.h, h) > 12)) hues.push({ h, s: Math.max(base.s, 0.2) });
+    }
+  }
+  return hues.slice(0, count).map(({ h, s }, i) => {
+    const [r, g, b] = hslToRgb(h, clamp(s, 0.16, 0.42), [0.74, 0.68, 0.78, 0.71][i % 4]);
+    return `rgba(${r}, ${g}, ${b}, 0.82)`;
+  });
 }
 
 export interface Rect {
