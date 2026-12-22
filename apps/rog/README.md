@@ -32,6 +32,7 @@ Served from this site, in `games/<name>/`:
 - Skate Park: `games/skate-park/`
 - Bake-Off: `games/bake-off/`
 - Alien Invasion Defense: `games/alien-defense/`
+- Moon Base: `games/moon-base/`
 
 New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
 

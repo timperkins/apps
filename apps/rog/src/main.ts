@@ -222,6 +222,14 @@ const GAMES: Game[] = [
     color: '#2ee6c5',
     path: true,
   },
+  {
+    id: 'moon-base',
+    name: 'Moon Base',
+    emoji: '🌙',
+    blurb: 'Build a base on the moon, grow space food in greenhouses, and catch meteor crystals. Up to 8 players.',
+    color: '#5b63d8',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
