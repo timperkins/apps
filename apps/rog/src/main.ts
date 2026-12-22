@@ -262,6 +262,14 @@ const GAMES: Game[] = [
     color: '#c7772a',
     path: true,
   },
+  {
+    id: 'mini-golf',
+    name: 'Mini Golf Madness',
+    emoji: '⛳',
+    blurb: 'Crazy mini golf with loops, lava, windmills and moving walls. Up to 8 players.',
+    color: '#2fb84f',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
