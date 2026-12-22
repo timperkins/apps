@@ -166,6 +166,14 @@ const GAMES: Game[] = [
     color: '#1b8fc4',
     path: true,
   },
+  {
+    id: 'space-restaurant',
+    name: 'Space Restaurant',
+    emoji: '🛸',
+    blurb: 'Cook weird alien food for hungry space customers. Cook together with up to 8 friends.',
+    color: '#6a3fd0',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
