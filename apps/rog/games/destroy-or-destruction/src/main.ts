@@ -1,0 +1,310 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import './style.css';
+import { Sfx } from './audio';
+import { Ground, type Ctx, type Mode } from './ground';
+import { Input } from './input';
+import { gameFinished, gameStarted } from './lab';
+import { fresh, load, store, type UpgradeId } from './save';
+import { Space, type Trip } from './space';
+import { BOSS_NAME, GIANT, MASTER, PLANETS, planetLevel, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
+import { Training } from './training';
+import { ICON, Ui } from './ui';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const sfx = new Sfx();
+const ui = new Ui(sfx);
+const input = new Input(canvas);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const pm = new THREE.PMREMGenerator(renderer);
+const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const ctx: Ctx = { input, sfx, ui, save: load(), env };
+let mode: Mode;
+let paused = true;
+let ratio = Math.min(devicePixelRatio, 2);
+
+function size() {
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  mode?.resize(innerWidth, innerHeight);
+}
+addEventListener('resize', size);
+
+function use(m: Mode) {
+  mode?.dispose();
+  mode = m;
+  m.resize(innerWidth, innerHeight);
+}
+function play() {
+  input.reset();
+  input.enabled = true;
+  paused = false;
+  ui.hud(true);
+}
+function freeze() {
+  input.enabled = false;
+  input.reset();
+  paused = true;
+  sfx.hum(0);
+}
+
+/** Black out, swap what's on screen, and carry on. */
+async function change(make: () => Mode, begin?: () => void) {
+  input.enabled = false;
+  await ui.fade(true);
+  ui.hud(false);
+  freeze();
+  use(make());
+  play();
+  begin?.();
+  await ui.fade(false);
+}
+
+// ---------- the story, one chapter after another ----------
+
+function next(): Promise<void> {
+  const s = ctx.save;
+  if (s.chapter === 'train') return change(training, () => (mode as Training).start());
+  if (s.chapter === 'valley') return fight(VALLEY, afterValley, () => ui.say(MASTER, 'Robots are coming! Fight your way to your spaceship!', 6));
+  if (s.chapter === 'space') return fly({ kind: 'raid', n: s.raids }, () => fight(RAIDS[s.raids], () => void afterRaid()));
+  if (s.chapter === 'giant') return fly({ kind: 'giant' }, () => fight(GIANT, () => void afterChambu()));
+  return fly({ kind: 'planets' }, (i) => fight(planetLevel(i), () => void afterPlanet(i)));
+}
+
+function training(): Mode {
+  const t = new Training(ctx);
+  t.onSaber = async () => {
+    freeze();
+    const color = await ui.ask({
+      title: 'Pick your lightsaber',
+      choices: [['#46e0ff', 'Blue'], ['#5aff5a', 'Green'], ['#b05aff', 'Purple'], ['#ffc22e', 'Yellow'], ['#ff5ab8', 'Pink']].map(([id, label]) => ({ id, label, color: id })),
+    });
+    sfx.ignite();
+    ctx.save.color = color;
+    ctx.save.chapter = 'valley';
+    store(ctx.save);
+    await ui.fade(true);
+    ui.hud(false);
+    await ui.ask({ title: 'Years later...', text: 'You trained every day. You grew up. And one evening, the robots came.', choices: [{ id: 'go', label: 'Go!' }] });
+    void next();
+  };
+  return t;
+}
+
+function fight(def: GroundDef, done: () => void, intro?: () => void, room = 0, tries = 0): Promise<void> {
+  return change(
+    () => {
+      const g = new Ground(ctx, def, { room, extra: Math.min(4, tries) }); // one more heart after each knock-out
+      g.onDone = done;
+      g.onDead = async () => {
+        freeze();
+        const pick = await ui.ask({
+          title: 'Knocked out!',
+          text: def.boss && g.room === def.rooms.length - 1
+            ? `${def.boss.name} won this time. Block at the white flash, then hit while they are dizzy.`
+            : 'Hold BLOCK when they attack, and dodge out of the red circles.',
+          choices: [{ id: 'again', label: 'Try again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
+        });
+        if (pick === 'again') void fight(def, done, undefined, g.room, tries + 1);
+        else void title();
+      };
+      return g;
+    },
+    () => {
+      (mode as Ground).start();
+      sfx.ignite();
+      intro?.();
+    },
+  );
+}
+
+function fly(trip: Trip, arrive: (i: number) => void): Promise<void> {
+  return change(() => {
+    const m = new Space(ctx, trip);
+    m.onArrive = arrive;
+    m.onDead = async () => {
+      freeze();
+      const pick = await ui.ask({
+        title: 'Your ship blew up!',
+        text: 'Keep turning so they miss, and hold SHOOT.',
+        choices: [{ id: 'again', label: 'Try again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
+      });
+      if (pick === 'again') void fly(trip, arrive);
+      else void title();
+    };
+    return m;
+  });
+}
+
+function afterValley() {
+  ctx.save.chapter = 'space';
+  store(ctx.save);
+  void next();
+}
+
+async function afterRaid() {
+  const s = ctx.save;
+  freeze();
+  const have = (u: UpgradeId) => s.upgrades.includes(u);
+  const ids = (['heart', 'saber', 'guard', 'ship'] as UpgradeId[]).sort((a, b) => Number(have(a)) - Number(have(b))).slice(0, 3);
+  const pick = await ui.ask({
+    title: `You raided the ${RAIDERS[s.raids].name}!`,
+    text: 'Take one thing from the treasure chest.',
+    choices: ids.map((id) => ({ id, label: UPGRADES[id].name, text: UPGRADES[id].text, icon: ICON[UPGRADES[id].icon] })),
+  });
+  s.upgrades.push(pick as UpgradeId);
+  s.raids++;
+  if (s.raids >= RAIDERS.length) s.chapter = 'giant';
+  store(s);
+  void next();
+}
+
+async function afterChambu() {
+  const s = ctx.save;
+  freeze();
+  sfx.fanfare();
+  s.chapter = 'planets';
+  s.planets = 0;
+  store(s);
+  gameFinished('win');
+  await ui.ask({
+    title: `You beat ${BOSS_NAME}!`,
+    text: 'You win two prizes.',
+    choices: [
+      { id: 'a', label: `${BOSS_NAME}'s gun`, text: 'Press GUN to shoot robots from far away.', icon: ICON.gun },
+      { id: 'b', label: 'Metal Cutter', text: 'Your lightsaber now cuts through metal and walls.', icon: ICON.hit },
+    ],
+  });
+  const how = await ui.ask({
+    title: 'What happens to the giant ship?',
+    choices: [{ id: 'one', label: 'Destroy', cls: 'red' }, { id: 'all', label: 'Destruction', cls: 'red' }],
+  });
+  await change(() => {
+    const m = new Space(ctx, { kind: 'boom', big: how === 'all' });
+    m.onArrive = async () => {
+      freeze();
+      await ui.ask({ title: '10 planets, 10 bosses', text: 'Every boss is harder than the last one. And every boss makes your lightsaber better.', choices: [{ id: 'go', label: 'Fly!' }] });
+      void next();
+    };
+    return m;
+  });
+  ui.hud(false);
+}
+
+async function afterPlanet(i: number) {
+  const s = ctx.save;
+  freeze();
+  const p = PLANETS[i];
+  if (i < s.planets) {
+    await ui.ask({ title: `You beat ${p.boss.name} again!`, choices: [{ id: 'go', label: 'Fly on' }] });
+    return void next();
+  }
+  s.planets = i + 1;
+  store(s);
+  sfx.fanfare();
+  gameFinished('win', s.planets);
+  await ui.ask({
+    title: `You beat ${p.boss.name}!`,
+    text: `${s.planets} of 10 bosses. Your prize for your lightsaber:`,
+    choices: [{ id: 'go', label: p.prize.name, text: p.prize.text, icon: ICON.hit }],
+  });
+  if (s.planets === 10) {
+    await ui.ask({ title: 'You saved the galaxy!', text: `You started as a young boy with a stick. Now ${BOSS_NAME} and all 10 bosses are beaten, and you have the strongest lightsaber there is.`, choices: [{ id: 'go', label: 'Keep flying' }] });
+  }
+  void next();
+}
+
+// ---------- menus ----------
+
+async function title() {
+  freeze();
+  ui.hud(false);
+  use(new Space(ctx, { kind: 'raid', n: 2 }));
+  ui.hud(false);
+  const s = ctx.save;
+  const started = s.chapter !== 'train';
+  const pick = await ui.ask({
+    title: 'Destroy <em>or</em> Destruction',
+    html: true,
+    cls: 'title',
+    keys: true,
+    choices: started
+      ? [{ id: 'go', label: 'Keep playing' }, { id: 'new', label: 'New game', cls: 'alt' }]
+      : [{ id: 'go', label: 'Play' }],
+  });
+  if (pick === 'new') {
+    const sure = await ui.ask({ title: 'Start over?', text: 'Your lightsaber and prizes will be gone.', choices: [{ id: 'no', label: 'No, keep them' }, { id: 'yes', label: 'Yes, start over', cls: 'red' }] });
+    if (sure === 'no') return void title();
+    ctx.save = fresh();
+    store(ctx.save);
+  }
+  gameStarted();
+  void next();
+}
+
+const pauseBtn = document.querySelector<HTMLButtonElement>('#pause')!;
+async function pause() {
+  if (paused || !input.enabled) return;
+  freeze();
+  pauseBtn.blur();
+  const pick = await ui.ask({ title: 'Paused', keys: true, choices: [{ id: 'go', label: 'Keep playing' }, { id: 'menu', label: 'Menu', cls: 'alt' }] });
+  if (pick === 'menu') void title();
+  else {
+    input.enabled = true;
+    paused = false;
+  }
+}
+pauseBtn.addEventListener('click', () => void pause());
+addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' || e.code === 'KeyP') void pause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) void pause();
+});
+
+const muteBtn = document.querySelector<HTMLButtonElement>('#mute')!;
+const showMute = () => (muteBtn.innerHTML = sfx.muted ? ICON.mute : ICON.sound);
+showMute();
+muteBtn.addEventListener('click', () => {
+  sfx.setMuted(!sfx.muted);
+  showMute();
+  muteBtn.blur();
+});
+addEventListener('pointerdown', () => sfx.unlock());
+addEventListener('keydown', () => sfx.unlock());
+
+// ---------- loop ----------
+
+let last = 0;
+let slow = 0;
+function step(dt: number) {
+  if (!paused) mode.update(dt);
+  input.endFrame();
+}
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const raw = (now - last) / 1000;
+  last = now;
+  const dt = Math.min(0.05, raw);
+  step(dt);
+  renderer.render(mode.scene, mode.camera);
+  // on a slow phone, draw fewer pixels
+  slow = raw > 0.028 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 2);
+  if (slow > 70 && ratio > 1) {
+    ratio = Math.max(1, ratio - 0.35);
+    slow = 0;
+    size();
+  }
+}
+
+size();
+void title();
+if (import.meta.env.DEV && location.search.includes('step')) {
+  // play-testing: the test script moves time itself
+  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get paused() { return paused; }, draw: () => renderer.render(mode.scene, mode.camera) } });
+} else requestAnimationFrame(frame);

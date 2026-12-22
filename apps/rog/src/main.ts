@@ -78,6 +78,14 @@ const GAMES: Game[] = [
     blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
     color: '#d9a21b',
   },
+  {
+    id: 'destroy-or-destruction',
+    name: 'Destroy or Destruction',
+    emoji: '⚔️',
+    blurb: 'Learn to defend yourself, earn your lightsaber, raid ships in space and beat 11 bosses.',
+    color: '#c2362c',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {

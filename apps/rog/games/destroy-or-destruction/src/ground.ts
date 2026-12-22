@@ -1,0 +1,1465 @@
+// Everything on foot: walking, hitting, blocking, dodging, robots and bosses.
+import * as THREE from 'three';
+import type { Sfx } from './audio';
+import { disposeScene, Fx, glow } from './fx';
+import type { Input } from './input';
+import { LOOKS, makeBaton, makeDrone, makeGun, makePlayerShip, makeSaber, makeStick, add, box, mat, neon, Rig, type Action, type Look } from './models';
+import { buildPlace, lights, sky, Specks, type Gate, type Solid } from './places';
+import { count, type Save } from './save';
+import type { BossDef, Foe, GroundDef, Move } from './story';
+import type { Ui } from './ui';
+
+export interface Ctx {
+  input: Input;
+  sfx: Sfx;
+  ui: Ui;
+  save: Save;
+  env: THREE.Texture;
+}
+
+export interface Mode {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  update(dt: number): void;
+  resize(w: number, h: number): void;
+  dispose(): void;
+}
+
+const V = () => new THREE.Vector3();
+const t1 = V();
+const t2 = V();
+const clamp = THREE.MathUtils.clamp;
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const dist = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+const FOES: Record<Foe, { hp: number; speed: number; range: number; windup: number; rest: number; r: number }> = {
+  trainer: { hp: 4, speed: 2.4, range: 1.9, windup: 0.95, rest: 1.3, r: 0.45 },
+  guard: { hp: 6, speed: 3.1, range: 1.95, windup: 0.75, rest: 1.1, r: 0.45 },
+  shooter: { hp: 5, speed: 2.6, range: 8, windup: 0.7, rest: 1.5, r: 0.45 },
+  drone: { hp: 3, speed: 3.4, range: 6.5, windup: 0.6, rest: 1.4, r: 0.4 },
+  brute: { hp: 18, speed: 2.1, range: 2.6, windup: 1.05, rest: 1.5, r: 0.75 },
+};
+
+export class Enemy {
+  pos = V();
+  face = Math.PI / 2;
+  hp: number;
+  max: number;
+  r: number;
+  state: 'drop' | 'chase' | 'windup' | 'swing' | 'rest' | 'stun' | 'dead' | 'move' = 'drop';
+  t = 0;
+  cool = rnd(0.4, 1.4);
+  rig?: Rig;
+  drone?: THREE.Group;
+  root: THREE.Object3D;
+  /** Seconds left of burning and slowness. */
+  burn = 0;
+  slow = 0;
+  spark = 0;
+  struck = false;
+  cued = false;
+  /** Training robots wait for the lesson to tell them to attack. */
+  idle = false;
+  // bosses only
+  boss?: BossDef;
+  move: Move = 'combo';
+  last?: Move;
+  step = 0;
+  target = V();
+  from = V();
+  drops = 0;
+
+  constructor(public kind: Foe | 'boss', tough: number, boss?: BossDef) {
+    this.boss = boss;
+    if (kind === 'boss' && boss) {
+      this.rig = new Rig(boss.look);
+      this.rig.hold(makeSaber(boss.blade, 1.35, boss.double));
+      if (boss.gun) this.rig.handL.add(makeGun('#ff5a3c', true));
+      this.hp = boss.hp;
+      this.r = 0.6;
+    } else {
+      const f = FOES[kind as Foe];
+      this.hp = Math.round(f.hp * tough);
+      this.r = f.r;
+      if (kind === 'drone') this.drone = makeDrone();
+      else {
+        this.rig = new Rig(LOOKS[kind as Exclude<Foe, 'drone'>] as Look);
+        if (kind === 'shooter') this.rig.handL.add(makeGun('#4dffc8', true));
+        else if (kind === 'trainer') this.rig.hold(makeStick());
+        else this.rig.hold(makeBaton(kind === 'brute' ? '#ffb02e' : '#ff5a3c'));
+      }
+    }
+    this.max = this.hp;
+    this.root = this.rig?.root ?? this.drone!;
+  }
+  get height() {
+    return this.drone ? 1.4 : 1.1 * (this.rig?.look.scale ?? 1);
+  }
+}
+
+interface Bolt { m: THREE.Group; v: THREE.Vector3; mine: boolean; dmg: number; life: number; from?: Enemy; wave?: boolean; hit?: Set<Enemy> }
+interface Hazard { kind: 'circle' | 'wave'; pos: THREE.Vector3; r: number; t: number; dur: number; dmg: number; done: boolean; m: THREE.Mesh; fill?: THREE.Mesh; meteor?: THREE.Mesh; by?: Enemy }
+
+/** The streak of light behind a swing. */
+class Trail {
+  private n = 16;
+  private pts: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  private geo = new THREE.BufferGeometry();
+  private mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+  constructor(scene: THREE.Scene, private rig: Rig) {
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.n * 6), 3));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.n * 6), 3));
+    const idx: number[] = [];
+    for (let i = 0; i < this.n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    this.geo.setIndex(idx);
+    const m = new THREE.Mesh(this.geo, this.mat);
+    m.frustumCulled = false;
+    scene.add(m);
+  }
+  update(on: boolean, power: number) {
+    if (on && this.rig.weapon) {
+      this.rig.root.updateWorldMatrix(true, true);
+      this.pts.unshift({ a: this.rig.base.getWorldPosition(V()), b: this.rig.tip.getWorldPosition(V()) });
+      if (this.pts.length > this.n) this.pts.pop();
+    } else this.pts.splice(-2, 2);
+    const p = this.geo.attributes.position as THREE.BufferAttribute;
+    const c = this.geo.attributes.color as THREE.BufferAttribute;
+    const col = this.rig.weapon?.color ?? new THREE.Color();
+    for (let i = 0; i < this.n; i++) {
+      const s = this.pts[Math.min(i, this.pts.length - 1)];
+      if (!s) {
+        p.setXYZ(i * 2, 0, -9, 0);
+        p.setXYZ(i * 2 + 1, 0, -9, 0);
+        continue;
+      }
+      p.setXYZ(i * 2, s.a.x, s.a.y, s.a.z);
+      p.setXYZ(i * 2 + 1, s.b.x, s.b.y, s.b.z);
+      const f = Math.max(0, 1 - i / Math.max(1, this.pts.length)) * power;
+      c.setXYZ(i * 2, col.r * f * 0.25, col.g * f * 0.25, col.b * f * 0.25);
+      c.setXYZ(i * 2 + 1, col.r * f, col.g * f, col.b * f);
+    }
+    p.needsUpdate = c.needsUpdate = true;
+  }
+}
+
+export class Ground implements Mode {
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
+  fx: Fx;
+  private sun: THREE.DirectionalLight;
+  private specks?: Specks;
+  private solids: Solid[];
+  private gates: Gate[];
+  private starts: number[] = [];
+  private total: number;
+  private glowLight = new THREE.PointLight('#fff', 0, 6);
+  private goalObj?: THREE.Group;
+  private sky: THREE.Mesh;
+
+  // player
+  rig: Rig;
+  pos = V();
+  private vel = V();
+  private face = Math.PI;
+  hp: number;
+  maxHp: number;
+  private guard = 1;
+  private broken = false;
+  private guardCost: number;
+  private window: number;
+  private blockAge = 9;
+  private blocking = false;
+  private swingT = -1;
+  private swingQueued = false;
+  private swingHit = new Set<Enemy>();
+  private combo = 0;
+  private comboT = 0;
+  private dodgeT = -1;
+  private dodgeCool = 0;
+  private dodgeDir = V();
+  private hurtT = 0;
+  private gunCool = 0;
+  private trail: Trail;
+  private stickMode: boolean;
+  private n: number;
+  hasGun: boolean;
+  private cutter: boolean;
+  dmg: number;
+
+  enemies: Enemy[] = [];
+  private bolts: Bolt[] = [];
+  private hazards: Hazard[] = [];
+  private hearts: { m: THREE.Group; t: number }[] = [];
+  private trails = new Map<Enemy, Trail>();
+
+  room = 0;
+  private wave = -1;
+  private waveT = 0.6;
+  private cleared = false;
+  private ending = 0;
+  private time = 0;
+  private stop = 0;
+  private slowmo = 0;
+  private shake = 0;
+  private dead = 0;
+  private camPos = V();
+  private camAim = V();
+  private wide = 1;
+
+  /** Training: hits don't cost hearts. */
+  safe = false;
+  onDone: () => void = () => {};
+  onDead: () => void = () => {};
+  onBlock: (perfect: boolean, bolt: boolean) => void = () => {};
+  onHurt: () => void = () => {};
+  onKill: () => void = () => {};
+  onDodged: () => void = () => {};
+
+  constructor(private ctx: Ctx, public def: GroundDef, opts: { young?: boolean; room?: number; extra?: number } = {}) {
+    const { save, env } = ctx;
+    const t = def.theme;
+    this.scene.environment = env;
+    this.scene.environmentIntensity = t.indoor ? 0.5 : 0.3;
+    this.sun = lights(this.scene, t);
+    this.sky = sky(this.scene, t.skyTop, t.skyLow);
+    this.fx = new Fx(this.scene);
+    const place = buildPlace(this.scene, t, def.width, def.rooms.map((r) => r.len), def.metal ?? [], !!def.metal);
+    this.solids = place.solids;
+    this.gates = place.gates;
+    this.total = place.total;
+    let z = 0;
+    for (const r of def.rooms) {
+      this.starts.push(z);
+      z -= r.len;
+    }
+    if (t.specks) this.specks = new Specks(this.scene, t.specks, t.speckRise ?? 0.2);
+
+    this.stickMode = !!opts.young;
+    this.n = save.planets;
+    this.cutter = this.hasGun = save.chapter === 'planets';
+    this.maxHp = 5 + count(save, 'heart') * 2 + Math.floor(this.n / 3) + (opts.extra ?? 0);
+    this.hp = this.maxHp;
+    const g = count(save, 'guard');
+    this.guardCost = 0.22 / (1 + g * 0.7);
+    this.window = 0.3 + g * 0.07;
+    this.dmg = opts.young ? 1 : (2 + count(save, 'saber') + (this.cutter ? 1 : 0) + (this.n > 1 ? 1 : 0) + (this.n > 6 ? 1 : 0)) * (this.n > 9 ? 2 : 1);
+
+    this.rig = new Rig((opts.young ? LOOKS.boy : LOOKS.hero) as Look);
+    this.rig.hold(opts.young ? makeStick() : makeSaber(save.color, this.n > 0 ? 1.6 : 1.2, this.n > 6));
+    if (this.hasGun) this.rig.handL.add(makeGun('#ff5a3c'));
+    this.scene.add(this.rig.root, this.glowLight);
+    this.trail = new Trail(this.scene, this.rig);
+
+    this.room = Math.min(opts.room ?? 0, def.rooms.length - 1);
+    for (let i = 0; i < this.room; i++) this.openGate(this.gates[i], true);
+    this.pos.set(0, 0, this.starts[this.room] - 2.5);
+    this.camPos.copy(this.pos);
+    this.camAim.copy(this.pos);
+    if (def.end !== 'none') this.makeGoal();
+    ctx.ui.buttons('ground', this.hasGun);
+    ctx.ui.health(this.hp, this.maxHp);
+    ctx.ui.meter(null);
+  }
+
+  get facing() {
+    return this.face;
+  }
+  get saber() {
+    return !this.stickMode;
+  }
+
+  private makeGoal() {
+    const g = (this.goalObj = new THREE.Group());
+    g.position.set(0, 0, -this.total + 4.5);
+    if (this.def.end === 'ship') {
+      const s = makePlayerShip();
+      s.scale.setScalar(0.75);
+      s.position.set(0, 0.75, -1.5);
+      s.rotation.y = Math.PI;
+      s.traverse((o) => {
+        if (o.name === 'flame') o.visible = false;
+      });
+      g.add(s);
+      for (const x of [-1, 1]) add(g, box(0.12, 0.8, 0.12), mat('#3c4250', 0.6, 0.45), x, 0.3, -1);
+    } else {
+      add(g, box(1.5, 0.75, 0.9), mat('#7a4c2a', 0.1, 0.6), 0, 0.38, 0);
+      const lid = add(g, box(1.55, 0.3, 0.95), mat('#8c5a32', 0.1, 0.6), 0, 0.9, 0);
+      lid.name = 'lid';
+      for (const x of [-0.5, 0.5]) add(g, box(0.12, 1.1, 1), mat('#c79a3c', 0.85, 0.3), x, 0.54, 0);
+      add(g, box(0.24, 0.26, 0.08), neon('#ffd45a'), 0, 0.75, 0.48, false);
+      const gl = glow('#ffc247', 3.4, 0.4);
+      gl.position.y = 0.8;
+      g.add(gl);
+    }
+    this.scene.add(g);
+  }
+
+  resize(w: number, h: number) {
+    const a = w / h;
+    this.camera.aspect = a;
+    // tall phones see less to the sides, so step back
+    this.wide = a < 0.8 ? 1.3 : a < 1.2 ? 1.12 : 1;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private screen(p: THREE.Vector3) {
+    const v = t2.copy(p).project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+  }
+  text(p: THREE.Vector3, s: string, color = '#fff', up = 1.9) {
+    const q = this.screen(t1.copy(p).setY(p.y + up));
+    this.ctx.ui.float(q.x, q.y, s, color);
+  }
+
+  // ---------- main step ----------
+
+  update(real: number) {
+    if (this.stop > 0) {
+      this.stop -= real;
+      return;
+    }
+    let dt = real;
+    if (this.slowmo > 0) {
+      this.slowmo -= real;
+      dt *= 0.3;
+    }
+    this.time += dt;
+    if (this.dead) {
+      this.dead += dt;
+      this.rig.pose(dt, 0, 'dead', Math.min(1, this.dead));
+      if (this.dead > 1.6 && this.dead < 90) {
+        this.dead = 99;
+        this.onDead();
+      }
+    } else this.player(dt);
+    for (const e of this.enemies) this.enemy(e, dt);
+    this.enemies = this.enemies.filter((e) => {
+      if (e.state !== 'dead' || e.t < (e.boss ? 2.4 : 0.5)) return true;
+      this.scene.remove(e.root);
+      return false;
+    });
+    this.moveBolts(dt);
+    this.moveHazards(dt);
+    this.pickups(dt);
+    this.director(dt);
+    this.fx.update(dt);
+    this.specks?.update(dt, this.time, this.pos.z);
+    this.view(dt);
+    const boss = this.enemies.find((e) => e.boss);
+    if (boss) this.ctx.ui.meter(boss.boss!.name, boss.hp / boss.max, true);
+  }
+
+  private view(dt: number) {
+    const f = 1 - Math.exp(-7 * dt);
+    this.camAim.lerp(this.pos, f);
+    const boss = this.enemies.find((e) => e.boss && e.state !== 'dead');
+    const k = this.wide * (boss ? 1.12 : 1);
+    t1.set(this.camAim.x * 0.75, 5.9 * k, this.camAim.z + 7.4 * k);
+    this.camPos.lerp(t1, 1 - Math.exp(-6 * dt));
+    this.camera.position.copy(this.camPos);
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+      const s = this.shake * this.shake * 0.7;
+      this.camera.position.x += rnd(-s, s);
+      this.camera.position.y += rnd(-s, s);
+    }
+    this.camera.lookAt(this.camAim.x * 0.85, 0.9, this.camAim.z - (this.wide > 1.2 ? 0.2 : 1.9));
+    this.sky.position.copy(this.camera.position);
+    this.sun.position.set(this.pos.x + 7, 17, this.pos.z + 5);
+    this.sun.target.position.set(this.pos.x, 0, this.pos.z - 2);
+    for (const g of this.gates) {
+      // walls between the camera and the player would hide everything
+      g.group.visible = this.pos.z > g.z - 0.6;
+      if (g.open && g.t < 1) {
+        g.t = Math.min(1, g.t + dt * (g.metal ? 1.4 : 1.8));
+        g.leaves.forEach((l, i) => {
+          const s = i ? 1 : -1;
+          if (g.metal) {
+            l.rotation.x = -g.t * g.t * 1.5;
+            l.rotation.z = s * -0.12 * g.t;
+            l.position.y = 0.1 * g.t;
+          } else l.position.x = s * (0.9 + g.t * 1.7);
+        });
+      }
+    }
+    if (this.saber) {
+      const w = this.rig.weapon!;
+      if (this.n > 9) w.setColor(t3.setHSL((this.time * 0.35) % 1, 1, 0.6));
+      this.rig.tip.getWorldPosition(this.glowLight.position);
+      this.glowLight.color.copy(w.color);
+      this.glowLight.intensity = 5;
+      this.ctx.sfx.hum(this.dead ? 0 : 0.5, this.swingT >= 0 ? 150 : 88 + Math.sin(this.time * 7) * 3);
+    }
+  }
+
+  // ---------- player ----------
+
+  private nearest(max = 99): Enemy | undefined {
+    let best: Enemy | undefined;
+    let bd = max;
+    for (const e of this.enemies) {
+      if (e.state === 'dead' || e.state === 'drop') continue;
+      const d = dist(e.pos, this.pos);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+  /** What a block should turn toward: the soonest thing about to hit. */
+  private threat(): THREE.Vector3 | undefined {
+    let best: THREE.Vector3 | undefined;
+    let bt = 1.6;
+    for (const b of this.bolts) {
+      if (b.mine) continue;
+      const d = dist(b.m.position, this.pos) / Math.max(1, b.v.length());
+      if (d < bt && t1.copy(this.pos).sub(b.m.position).dot(b.v) > 0) {
+        bt = d;
+        best = b.m.position;
+      }
+    }
+    for (const e of this.enemies) {
+      if ((e.state === 'windup' || e.state === 'swing' || e.state === 'move') && dist(e.pos, this.pos) < 5 && bt > 0.35) {
+        bt = 0.35;
+        best = e.pos;
+      }
+    }
+    return best ?? this.nearest(12)?.pos;
+  }
+  private angleTo(p: THREE.Vector3) {
+    return Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
+  }
+
+  private player(dt: number) {
+    const { input, sfx, ui } = this.ctx;
+    const ax = input.axis();
+    this.hurtT -= dt;
+    this.dodgeCool -= dt;
+    this.gunCool -= dt;
+    this.comboT -= dt;
+    this.blockAge += dt;
+    let action: Action = 'none';
+    let at = 0;
+    let speed = 0;
+    const moving = Math.hypot(ax.x, ax.y);
+
+    // block
+    const want = input.held('b') || input.pressed('b');
+    if (this.broken && this.guard > 0.4) this.broken = false;
+    const canBlock = want && !this.broken && this.dodgeT < 0 && this.swingT < 0;
+    if (canBlock && !this.blocking) this.blockAge = 0;
+    this.blocking = canBlock;
+    this.guard = Math.min(1, this.guard + dt * (this.blocking ? 0.06 : 0.42));
+    ui.guard(this.guard, this.broken);
+
+    // dodge
+    if (input.pressed('c') && this.dodgeT < 0 && this.dodgeCool <= 0) {
+      this.dodgeT = 0;
+      this.dodgeCool = 0.62;
+      this.swingT = -1;
+      if (moving > 0.1) this.dodgeDir.set(ax.x, 0, -ax.y).normalize();
+      else this.dodgeDir.set(-Math.sin(this.face), 0, -Math.cos(this.face));
+      this.face = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
+      sfx.dodge();
+      this.fx.burst(t1.copy(this.pos).setY(0.1), '#cbb89a', 6, 2, 0.09, 0.4);
+    }
+
+    // hit
+    if (input.pressed('a')) {
+      if (this.swingT < 0) {
+        if (this.dodgeT < 0) this.startSwing();
+      } else this.swingQueued = true;
+    } else if (input.held('a') && this.swingT < 0 && this.dodgeT < 0 && this.comboT < 0.36 && !want) this.startSwing();
+
+    // gun
+    if (this.hasGun && (input.held('d') || input.pressed('d')) && this.gunCool <= 0 && this.dodgeT < 0) this.shoot();
+
+    if (this.dodgeT >= 0) {
+      this.dodgeT += dt;
+      at = this.dodgeT / 0.42;
+      action = 'roll';
+      this.vel.copy(this.dodgeDir).multiplyScalar(10.5 * (1 - at * 0.45));
+      if (at >= 1) this.dodgeT = -1;
+    } else if (this.swingT >= 0) {
+      const dur = this.rig.combo === 3 ? 0.42 : 0.3;
+      this.swingT += dt;
+      at = this.swingT / dur;
+      action = 'swing';
+      this.vel.multiplyScalar(Math.exp(-9 * dt));
+      if (at > 0.18 && at < 0.75) this.swingHits();
+      if (at >= 1) {
+        this.swingT = -1;
+        this.comboT = 0.45;
+        if (this.swingQueued) this.startSwing();
+      }
+    } else {
+      const sp = (this.blocking ? 2.3 : 5.6) * moving;
+      const f = 1 - Math.exp(-14 * dt);
+      this.vel.x += (ax.x / (moving || 1) * sp - this.vel.x) * f;
+      this.vel.z += (-ax.y / (moving || 1) * sp - this.vel.z) * f;
+      if (this.blocking) {
+        action = 'block';
+        const th = this.threat();
+        if (th) this.turn(this.angleTo(th), 26 * dt);
+      } else if (moving > 0.1) this.turn(Math.atan2(ax.x, -ax.y), 13 * dt);
+      speed = Math.min(1, this.vel.length() / 5.6);
+    }
+    this.pos.addScaledVector(this.vel, dt);
+    this.collide(this.pos, 0.4, true);
+    this.rig.root.position.copy(this.pos);
+    this.rig.root.rotation.y = this.face;
+    this.rig.root.visible = this.hurtT <= 0 || Math.floor(this.time * 18) % 2 === 0;
+    this.rig.pose(dt, speed, action, at);
+    this.trail.update(action === 'swing' && at < 0.75, this.stickMode ? 0.2 : 0.6);
+  }
+  private turn(a: number, max: number) {
+    this.face += clamp(wrap(a - this.face), -max, max);
+  }
+
+  private startSwing() {
+    this.combo = this.comboT > 0 || this.swingQueued ? (this.combo + 1) % 3 : 0;
+    this.swingQueued = false;
+    this.swingT = 0;
+    this.blocking = false;
+    this.swingHit.clear();
+    this.rig.combo = this.combo === 2 && this.n > 3 ? 3 : this.combo;
+    const e = this.nearest(4.6);
+    if (e) {
+      this.face = this.angleTo(e.pos);
+      const gap = dist(e.pos, this.pos) - e.r - 1.1;
+      t1.set(Math.sin(this.face), 0, Math.cos(this.face));
+      this.vel.copy(t1).multiplyScalar(clamp(gap * 7, 0, 11));
+    } else {
+      const g = this.gates[this.room];
+      if (g && !g.open && g.metal && Math.abs(this.pos.z - g.z) < 3) this.face = Math.PI;
+      this.vel.multiplyScalar(0.4);
+    }
+    this.ctx.sfx.swing(this.saber);
+    if (this.n > 4 && this.saber) {
+      const m = new THREE.Group();
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.9, 0.05, 6, 20, 2.2),
+        new THREE.MeshBasicMaterial({ color: this.rig.weapon!.color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      arc.rotation.set(-Math.PI / 2, 0, -Math.PI / 2 - 1.1);
+      m.add(arc);
+      const d = V().set(Math.sin(this.face), 0, Math.cos(this.face));
+      m.position.copy(this.pos).addScaledVector(d, 0.8).setY(0.95);
+      m.rotation.y = this.face;
+      this.scene.add(m);
+      this.bolts.push({ m, v: d.multiplyScalar(15), mine: true, dmg: this.dmg * 0.4, life: 0.55, wave: true, hit: new Set() });
+    }
+  }
+
+  private swingHits() {
+    const spin = this.rig.combo === 3 || this.n > 6;
+    const reach = (this.stickMode ? 1.75 : this.n > 0 ? 2.5 : 2.05) + 0.1;
+    for (const e of this.enemies) {
+      if (e.state === 'dead' || e.state === 'drop' || this.swingHit.has(e)) continue;
+      const d = dist(e.pos, this.pos) - e.r;
+      if (d > reach || (!spin && d > 0.3 && Math.abs(wrap(this.angleTo(e.pos) - this.face)) > 1.25)) continue;
+      this.swingHit.add(e);
+      const k = this.rig.combo === 3 ? 2 : this.combo === 2 ? 1.5 : 1;
+      this.damage(e, this.dmg * k, this.pos, true);
+    }
+    if (!this.cutter) return;
+    for (const s of this.solids) {
+      if (!s.cut || Math.hypot(s.x - this.pos.x, s.z - this.pos.z) - s.r > reach - 0.4) continue;
+      s.cut = false;
+      this.scene.remove(s.group);
+      this.solids = this.solids.filter((x) => x !== s);
+      const p = V().set(s.x, 0.8, s.z);
+      this.fx.burst(p, '#ffb14a', 20, 6, 0.09, 0.7);
+      this.fx.burst(p, '#7a7f8c', 16, 4, 0.3, 1);
+      this.fx.fireball(p, 2.4);
+      this.ctx.sfx.boom();
+      this.shake = 0.5;
+      this.dropHeart(p);
+      return;
+    }
+    const g = this.gates[this.room];
+    if (g && g.metal && !g.open && this.cleared && !this.swingHit.size && this.pos.z - g.z < reach + 0.4 && Math.abs(this.pos.x) < 2.6 && this.swingT < 0.12) {
+      this.swingT = 0.121;
+      g.cuts++;
+      // a red-hot cut across the metal
+      const cut = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.09, 0.06), neon(g.cuts === 2 ? '#ffd27a' : '#ff9a3c'));
+      cut.position.set(0, 1.3, 0.3);
+      cut.rotation.z = [0.6, -0.6, 0][g.cuts - 1] ?? 0;
+      const gl = glow('#ff7a2e', 2.6, 0.7);
+      gl.position.set(0, 1.3, 0.5);
+      g.group.add(cut, gl);
+      this.fx.burst(t1.set(this.pos.x, 1.3, g.z + 0.5), '#ffd27a', 24, 6, 0.07, 0.6);
+      this.ctx.sfx.perfect();
+      this.shake = 0.35;
+      if (g.cuts >= 3) {
+        g.group.remove(...g.group.children.filter((c) => c instanceof THREE.Sprite || (c as THREE.Mesh).position.z === 0.3));
+        this.ctx.sfx.boom(true);
+        this.fx.explode(t1.set(0, 1.3, g.z), 1.6);
+        this.openGate(g);
+      }
+    }
+  }
+
+  private shoot() {
+    const e = this.nearest(14);
+    this.gunCool = 0.38;
+    this.rig.gunUp = 0.3;
+    if (e && this.swingT < 0) this.face = this.angleTo(e.pos);
+    const d = V().set(Math.sin(this.face), 0, Math.cos(this.face));
+    const from = V().copy(this.pos).addScaledVector(d, 0.8).setY(1.15);
+    if (e) d.copy(e.pos).setY(e.height).sub(from).normalize();
+    this.bolt(from, d.multiplyScalar(24), true, this.dmg * 0.45, '#ff7a4a');
+    this.ctx.sfx.laser();
+  }
+
+  private bolt(p: THREE.Vector3, v: THREE.Vector3, mine: boolean, dmg: number, color: string, from?: Enemy) {
+    const m = new THREE.Group();
+    const c = add(m, new THREE.CapsuleGeometry(0.05, 0.42, 3, 8), neon('#fff6e8'), 0, 0, 0, false);
+    c.rotation.x = Math.PI / 2;
+    const g = glow(color, 0.95, 0.95);
+    m.add(g);
+    m.position.copy(p);
+    m.lookAt(t1.copy(p).add(v));
+    this.scene.add(m);
+    this.bolts.push({ m, v, mine, dmg, life: 2.6, from });
+  }
+
+  /** Something reaches the player. Returns what happened. */
+  private strike(src: THREE.Vector3, dmg: number, kind: 'melee' | 'bolt' | 'ground', by?: Enemy): 'miss' | 'block' | 'perfect' | 'hit' {
+    if (this.dead || this.dodgeT >= 0) {
+      if (!this.dead) this.onDodged();
+      return 'miss';
+    }
+    if (kind !== 'ground' && this.blocking) {
+      const p = t1.set(Math.sin(this.face), 0, Math.cos(this.face)).multiplyScalar(0.6).add(this.pos).setY(1.1).clone();
+      const color = this.rig.weapon!.color;
+      if (this.blockAge < this.window) {
+        this.ctx.sfx.perfect();
+        this.fx.burst(p, '#ffffff', 14, 6, 0.06, 0.35);
+        this.fx.burst(p, color, 14, 5, 0.08, 0.4);
+        this.fx.fireball(p, 2.6, color, 0.22);
+        this.text(this.pos, 'PERFECT!', '#ffc247');
+        this.guard = Math.min(1, this.guard + 0.25);
+        this.slowmo = 0.22;
+        if (this.n > 8 && this.hp < this.maxHp) this.heal();
+        if (by && kind === 'melee') this.stun(by, by.boss ? 1.9 : 1.6);
+        this.onBlock(true, kind === 'bolt');
+        // keep the window open for the next hit of a combo
+        this.blockAge = Math.min(this.blockAge, 0.1);
+        return 'perfect';
+      }
+      this.guard -= this.guardCost * (dmg > 1 ? 1.4 : 1);
+      this.ctx.sfx.block();
+      this.fx.burst(p, color, 9, 4, 0.06, 0.3);
+      this.fx.fireball(p, 1.2, color, 0.15);
+      this.vel.addScaledVector(t1.copy(this.pos).sub(src).setY(0).normalize(), 3);
+      if (this.guard <= 0) {
+        this.guard = 0;
+        this.broken = true;
+        this.blocking = false;
+        this.text(this.pos, 'GUARD BROKEN', '#ff6a5a');
+      } else this.text(this.pos, 'BLOCK', '#9fe0ff');
+      this.onBlock(false, kind === 'bolt');
+      return 'block';
+    }
+    if (this.hurtT > 0) return 'miss';
+    this.hurtT = 1;
+    this.swingT = -1;
+    this.shake = 0.7;
+    this.stop = 0.06;
+    this.ctx.sfx.hurt();
+    this.rig.hitFlash();
+    this.vel.addScaledVector(t1.copy(this.pos).sub(src).setY(0).normalize(), 7);
+    this.onHurt();
+    if (!this.safe) {
+      this.hp = Math.max(0, this.hp - dmg);
+      this.ctx.ui.health(this.hp, this.maxHp);
+      this.text(this.pos, 'OUCH', '#ff6a5a');
+      if (this.hp <= 0) {
+        this.dead = 0.001;
+        this.rig.root.visible = true;
+        this.ctx.sfx.lose();
+        this.ctx.sfx.hum(0);
+        this.slowmo = 0.8;
+      }
+    }
+    return 'hit';
+  }
+  private heal() {
+    this.hp = Math.min(this.maxHp, this.hp + 1);
+    this.ctx.ui.health(this.hp, this.maxHp);
+    this.ctx.sfx.pickup();
+    this.text(this.pos, '+1', '#ff7a8a', 2.3);
+  }
+
+  // ---------- enemies ----------
+
+  spawn(kind: Foe | 'boss', x: number, z: number, boss?: BossDef): Enemy {
+    const e = new Enemy(kind, this.def.tough, boss);
+    e.pos.set(x, 0, z);
+    this.scene.add(e.root);
+    this.enemies.push(e);
+    if (e.rig?.weapon && kind !== 'shooter') this.trails.set(e, new Trail(this.scene, e.rig));
+    this.fx.ring(t1.set(x, 0.06, z), 1.3, boss?.blade ?? '#ff8a5a', 0.6);
+    return e;
+  }
+  private stun(e: Enemy, secs: number) {
+    if (e.state === 'dead') return;
+    e.state = 'stun';
+    e.t = -secs;
+    e.cool = 0.8;
+  }
+
+  private damage(e: Enemy, d: number, src: THREE.Vector3, melee: boolean) {
+    if (e.state === 'dead' || e.state === 'drop') return;
+    const open = e.state === 'stun' || e.state === 'rest';
+    const p = t1.copy(e.pos).setY(e.height).clone();
+    if (e.boss) {
+      if (e.state === 'move' && (e.move === 'slam' || e.move === 'blink')) return;
+      if (!open) {
+        // the boss blocks from the front until you make an opening
+        d *= 0.3;
+        if (melee) {
+          this.ctx.sfx.block();
+          this.fx.burst(p, e.boss.blade, 8, 5, 0.06, 0.3);
+          if (e.state === 'chase') e.cool = Math.min(e.cool, 0.35);
+        }
+      } else if (e.state === 'stun') d *= 1.4;
+    } else if (melee && open === false && e.kind !== 'brute' && e.state !== 'stun') {
+      e.pos.addScaledVector(t2.copy(e.pos).sub(src).setY(0).normalize(), 0.35);
+      // a hit during the windup knocks the attack out of small robots
+      if (e.state === 'windup' && e.t < 0.45) {
+        e.state = 'chase';
+        e.cool = 0.5;
+      }
+    }
+    e.hp -= d;
+    e.rig?.hitFlash();
+    if (melee && (!e.boss || open)) {
+      this.ctx.sfx.hit();
+      this.stop = 0.045;
+      this.shake = Math.max(this.shake, 0.3);
+      this.fx.burst(p, this.stickMode ? '#ffe0a8' : '#ffd27a', 10, 5, 0.07, 0.4);
+      this.fx.fireball(p, 1.3, this.rig.weapon!.color, 0.14);
+      if (this.saber) {
+        if (this.n > 2) e.burn = 3;
+        if (this.n > 5) e.slow = 2;
+        if (this.n > 7) this.zap(e);
+      }
+    }
+    if (e.boss) {
+      const third = Math.floor((1 - e.hp / e.max) * 4);
+      if (third > e.drops && e.hp > 0) {
+        e.drops = third;
+        this.dropHeart(e.pos);
+      }
+    }
+    if (e.hp <= 0) this.kill(e);
+  }
+  private zap(from: Enemy) {
+    let n = 0;
+    for (const o of this.enemies) {
+      if (o === from || o.state === 'dead' || o.state === 'drop' || dist(o.pos, from.pos) > 6 || n++ > 2) continue;
+      const a = V().copy(from.pos).setY(from.height);
+      const b = V().copy(o.pos).setY(o.height);
+      for (let i = 0; i <= 8; i++) this.fx.fireball(t1.copy(a).lerp(b, i / 8).add(t2.randomDirection().multiplyScalar(0.18)), 0.7, '#a8c8ff', 0.22);
+      this.damage(o, this.dmg * 0.5, from.pos, false);
+    }
+  }
+  private kill(e: Enemy) {
+    e.state = 'dead';
+    e.t = 0;
+    const p = V().copy(e.pos).setY(e.height);
+    if (e.boss) {
+      this.slowmo = 1.3;
+      this.shake = 1.1;
+      this.ctx.sfx.boom(true);
+      this.fx.explode(p, 1.6);
+      for (const o of this.enemies) if (o !== e && o.state !== 'dead') this.kill(o);
+      this.clearHazards();
+    } else {
+      const c = new THREE.Color((e.rig?.look.main as string) ?? '#8a8f9b');
+      this.fx.burst(p, c, 12, 5, 0.17, 1);
+      this.fx.burst(p, '#ffb14a', 12, 6, 0.07, 0.5);
+      this.fx.fireball(p, e.kind === 'brute' ? 4 : 2.4);
+      this.ctx.sfx.boom();
+      if (this.hp < this.maxHp && !this.safe && Math.random() < 0.28) this.dropHeart(e.pos);
+    }
+    this.onKill();
+  }
+
+  private enemy(e: Enemy, dt0: number) {
+    e.slow -= dt0;
+    const dt = e.slow > 0 ? dt0 * (e.boss ? 0.78 : 0.5) : dt0;
+    e.t += dt;
+    if (e.state !== 'dead' && e.burn > 0) {
+      e.burn -= dt0;
+      e.spark -= dt0;
+      if (e.spark <= 0) {
+        e.spark = 0.5;
+        this.fx.fireball(t1.copy(e.pos).setY(e.height), 1.4, '#ff8a2e', 0.4);
+        this.damage(e, this.dmg * 0.25, this.pos, false);
+      }
+    }
+    const d = dist(e.pos, this.pos);
+    const to = Math.atan2(this.pos.x - e.pos.x, this.pos.z - e.pos.z);
+    let action: Action = 'none';
+    let at = 0;
+    let speed = 0;
+    let lift = 0;
+    const face = (rate: number) => (e.face += clamp(wrap(to - e.face), -rate * dt, rate * dt));
+
+    if (e.state === 'dead') {
+      if (e.boss) {
+        action = 'dead';
+        at = Math.min(1, e.t / 1.2);
+      } else {
+        e.root.scale.multiplyScalar(Math.exp(-14 * dt));
+        action = 'dead';
+        at = e.t;
+      }
+    } else if (e.state === 'drop') {
+      const k = Math.min(1, e.t / 0.55);
+      lift = (1 - k * k) * 9;
+      e.face = to;
+      if (k >= 1) {
+        e.state = 'chase';
+        e.t = 0;
+        this.ctx.sfx.slam();
+        this.fx.burst(t1.copy(e.pos).setY(0.1), '#b8a88f', 8, 3, 0.1, 0.5);
+        if (e.boss) this.shake = 0.9;
+      }
+    } else if (e.state === 'stun') {
+      action = 'stun';
+      if (Math.random() < dt * 9) this.fx.burst(t1.copy(e.pos).setY(e.height * 1.6), '#ffe27a', 1, 1.5, 0.08, 0.5, 0);
+      if (e.t >= 0) {
+        e.state = 'chase';
+        e.t = 0;
+      }
+    } else if (e.boss) {
+      const r = this.bossTurn(e, dt, d, to, face);
+      action = r.action;
+      at = r.at;
+      speed = r.speed;
+      lift = r.lift ?? 0;
+    } else {
+      const f = FOES[e.kind as Foe];
+      const ranged = e.kind === 'shooter' || e.kind === 'drone';
+      if (e.state === 'chase') {
+        e.cool -= dt;
+        face(7);
+        const goal = ranged ? f.range * 0.75 : f.range * 0.8 + e.r;
+        let move = 0;
+        if (!e.idle) {
+          if (d > goal + 0.4) move = 1;
+          else if (ranged && d < goal - 2.2) move = -0.7;
+          // circle a little while waiting
+          const side = Math.sin(this.time * 0.7 + e.max * 3 + e.r * 40) * 0.45;
+          const vx = Math.sin(to) * move + Math.cos(to) * side;
+          const vz = Math.cos(to) * move - Math.sin(to) * side;
+          e.pos.x += vx * f.speed * dt;
+          e.pos.z += vz * f.speed * dt;
+          speed = Math.min(1, Math.hypot(vx, vz)) * 0.75;
+          const busy = this.enemies.filter((o) => o !== e && (o.state === 'windup' || o.state === 'swing')).length;
+          if (e.cool <= 0 && d < f.range + e.r + (ranged ? 3 : 0.3) && busy < (this.def.tough > 2 ? 3 : 2) && !this.dead) this.begin(e);
+        }
+      } else if (e.state === 'windup') {
+        action = ranged ? 'shoot' : e.kind === 'brute' ? 'slam' : 'windup';
+        const w = f.windup;
+        if (e.t < w * 0.7) face(6);
+        if (!e.cued && e.t > w - 0.3) {
+          e.cued = true;
+          this.cue(e);
+        }
+        if (e.t >= w) {
+          e.t = 0;
+          if (ranged) {
+            this.fire(e, 0, e.kind === 'drone' ? 8.5 : 10.5);
+            e.state = 'rest';
+          } else e.state = 'swing';
+        }
+      } else if (e.state === 'swing') {
+        action = 'swing';
+        at = e.t / 0.3;
+        if (e.kind === 'brute' && e.rig) e.rig.combo = 2;
+        if (!e.struck && at > 0.35) {
+          e.struck = true;
+          if (e.kind !== 'brute' && d < f.range + 0.75 && Math.abs(wrap(to - e.face)) < 1.1) {
+            const r = this.strike(e.pos, 1, 'melee', e);
+            if (r === 'perfect') return this.show(e, dt, action, at, 0, 0);
+          }
+        }
+        if (at >= 1) {
+          e.state = 'rest';
+          e.t = 0;
+        }
+      } else if (e.state === 'rest') {
+        action = ranged ? (e.t < 0.25 ? 'shoot' : 'none') : 'recover';
+        if (e.t > (ranged ? 0.4 : 0.7)) {
+          e.state = 'chase';
+          e.cool = f.rest * rnd(0.6, 1.3);
+        }
+      }
+    }
+
+    // don't stand inside each other
+    if (e.state !== 'dead' && lift === 0) {
+      for (const o of this.enemies) {
+        if (o === e || o.state === 'dead') continue;
+        const gap = dist(e.pos, o.pos);
+        const min = e.r + o.r + 0.35;
+        if (gap < min && gap > 0.01) {
+          e.pos.x += ((e.pos.x - o.pos.x) / gap) * (min - gap) * 0.5;
+          e.pos.z += ((e.pos.z - o.pos.z) / gap) * (min - gap) * 0.5;
+        }
+      }
+      const gap = dist(e.pos, this.pos);
+      const min = e.r + 0.55;
+      if (gap < min && gap > 0.01 && this.dodgeT < 0) {
+        e.pos.x += ((e.pos.x - this.pos.x) / gap) * (min - gap);
+        e.pos.z += ((e.pos.z - this.pos.z) / gap) * (min - gap);
+      }
+      this.collide(e.pos, e.r, false);
+    }
+    this.show(e, dt, action, at, speed, lift);
+  }
+
+  private show(e: Enemy, dt: number, action: Action, at: number, speed: number, lift: number) {
+    e.root.position.copy(e.pos).setY(lift);
+    e.root.rotation.y = e.face;
+    if (e.drone) {
+      e.root.position.y += 1.4 + Math.sin(this.time * 3 + e.max) * 0.15;
+      if (action === 'stun') e.root.rotation.z = Math.sin(this.time * 14) * 0.4;
+      else e.root.rotation.z = 0;
+    }
+    e.rig?.pose(dt, speed, action, at);
+    this.trails.get(e)?.update(action === 'swing' && at < 0.8, e.boss ? 0.9 : 0.4);
+  }
+
+  /** Start a normal robot's attack. */
+  begin(e: Enemy) {
+    e.state = 'windup';
+    e.t = 0;
+    e.struck = e.cued = false;
+    if (e.rig) e.rig.combo = Math.random() < 0.5 ? 0 : 1;
+    if (e.kind === 'brute') {
+      e.target.copy(this.pos).sub(e.pos).setY(0);
+      e.target.clampLength(0, 2).add(e.pos);
+      this.circle(e.target, 2.5, FOES.brute.windup + 0.12, 1, false, e);
+    }
+  }
+  /** A flash just before a hit lands: block now for a perfect. */
+  private cue(e: Enemy) {
+    const p = V();
+    if (e.rig && e.kind !== 'shooter') e.rig.tip.getWorldPosition(p);
+    else p.copy(e.pos).setY(e.height);
+    this.fx.fireball(p, 1.9, '#ffffff', 0.2);
+    this.fx.fireball(p, 2.6, '#ff5a3c', 0.26);
+    this.ctx.sfx.warn();
+  }
+  private fire(e: Enemy, spread: number, speed: number, color = '#ff5a3c') {
+    const from = V().copy(e.pos).setY(e.drone ? 1.35 : 1.2 * (e.rig?.look.scale ?? 1));
+    const a = Math.atan2(this.pos.x - e.pos.x, this.pos.z - e.pos.z) + spread;
+    from.x += Math.sin(a) * 0.7;
+    from.z += Math.cos(a) * 0.7;
+    const v = V().set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(speed);
+    v.y = (1 - from.y) / Math.max(0.3, dist(from, this.pos) / speed);
+    this.bolt(from, v, false, 1, color, e);
+    this.ctx.sfx.laser(true);
+  }
+
+  // ---------- bosses ----------
+
+  private bossTurn(e: Enemy, dt: number, d: number, to: number, face: (r: number) => void): { action: Action; at: number; speed: number; lift?: number } {
+    const b = e.boss!;
+    const quick = 1 / (1 + b.level * 0.055);
+    const rage = e.hp < e.max * 0.5;
+    if (e.state === 'chase') {
+      e.cool -= dt;
+      face(6);
+      const goal = 2.6;
+      const m = d > goal + 0.3 ? 1 : d < goal - 0.7 ? -0.5 : 0;
+      const side = Math.sin(this.time * 0.8) * 0.4;
+      const sp = 3.6 + b.level * 0.12;
+      e.pos.x += (Math.sin(to) * m + Math.cos(to) * side) * sp * dt;
+      e.pos.z += (Math.cos(to) * m - Math.sin(to) * side) * sp * dt;
+      if (e.cool <= 0 && !this.dead) {
+        let options = b.moves.filter((x) => x !== e.last || b.moves.length < 3);
+        if (this.enemies.length > 2) options = options.filter((x) => x !== 'adds');
+        if (d > 5) options = options.filter((x) => x !== 'combo').concat(options.includes('charge') ? 'charge' : []);
+        e.move = options[Math.floor(Math.random() * options.length)] ?? 'combo';
+        e.last = e.move;
+        e.state = 'move';
+        e.t = 0;
+        e.step = 0;
+        e.struck = e.cued = false;
+      }
+      return { action: m === 0 ? 'block' : 'none', at: 0, speed: Math.abs(m) * 0.8 };
+    }
+    if (e.state === 'rest') {
+      if (e.t > 1.25 * quick + 0.15) {
+        e.state = 'chase';
+        e.cool = (rage ? 0.35 : 0.85) * quick + Math.random() * 0.3;
+      }
+      return { action: 'recover', at: 0, speed: 0 };
+    }
+    const rest = () => {
+      e.state = 'rest';
+      e.t = 0;
+    };
+    const next = () => {
+      e.step++;
+      e.t = 0;
+      e.struck = e.cued = false;
+    };
+    const dmg = b.level >= 8 ? 2 : 1;
+
+    switch (e.move) {
+      case 'combo': {
+        const hits = rage || b.level > 3 ? 3 : 2;
+        const w = (e.step === 0 ? 0.72 : 0.46) * quick;
+        if (e.t < w) {
+          if (e.rig) e.rig.combo = e.step % 3;
+          face(8);
+          if (d > 2.4) {
+            e.pos.x += Math.sin(e.face) * 6 * dt;
+            e.pos.z += Math.cos(e.face) * 6 * dt;
+          }
+          if (!e.cued && e.t > w - 0.27) {
+            e.cued = true;
+            this.cue(e);
+          }
+          return { action: 'windup', at: e.t / w, speed: 0 };
+        }
+        const at = (e.t - w) / 0.28;
+        if (!e.struck && at > 0.3) {
+          e.struck = true;
+          this.ctx.sfx.swing(true);
+          if (d < 3.1 && Math.abs(wrap(to - e.face)) < 1.2) this.strike(e.pos, 1, 'melee', e);
+          if (e.state === 'stun') return { action: 'stun', at: 0, speed: 0 };
+        }
+        if (at >= 1) {
+          next();
+          if (e.step >= hits) rest();
+        }
+        return { action: 'swing', at, speed: 0 };
+      }
+      case 'slam': {
+        const w = 0.95 * quick;
+        if (e.step === 0) {
+          e.from.copy(e.pos);
+          e.target.copy(this.pos);
+          this.collide(e.target, 1, false);
+          this.circle(e.target, 2.9 + b.level * 0.06, w, dmg, false, e);
+          next();
+          this.ctx.sfx.dodge();
+        }
+        const k = Math.min(1, e.t / w);
+        e.pos.lerpVectors(e.from, e.target, k);
+        e.pos.y = 0;
+        if (k >= 1) {
+          this.shake = 0.8;
+          if (rage && e.step < 3 && b.level > 1) {
+            e.step++;
+            e.t = 0;
+            e.from.copy(e.pos);
+            e.target.copy(this.pos);
+            this.collide(e.target, 1, false);
+            this.circle(e.target, 2.9 + b.level * 0.06, w, dmg, false, e);
+          } else rest();
+        }
+        return { action: 'leap', at: k, speed: 0, lift: 0.001 };
+      }
+      case 'fan': {
+        const w = 0.65 * quick;
+        face(6);
+        if (!e.cued && e.t > w - 0.27) {
+          e.cued = true;
+          this.cue(e);
+        }
+        if (e.t > w) {
+          const n = b.level > 4 ? 2 : 1;
+          for (let i = -n; i <= n; i++) this.fire(e, i * 0.24, 11 + b.level * 0.3, b.blade);
+          next();
+          if (e.step >= (rage ? 3 : 2)) rest();
+        }
+        return { action: 'shoot', at: 0, speed: 0 };
+      }
+      case 'charge': {
+        const w = 0.8 * quick;
+        if (e.t < w) {
+          face(9);
+          if (e.rig) e.rig.combo = 0;
+          if (!e.cued && e.t > w - 0.27) {
+            e.cued = true;
+            this.cue(e);
+          }
+          return { action: 'windup', at: 0, speed: 0 };
+        }
+        const k = (e.t - w) / 0.5;
+        e.pos.x += Math.sin(e.face) * 19 * dt;
+        e.pos.z += Math.cos(e.face) * 19 * dt;
+        this.fx.burst(t1.copy(e.pos).setY(0.2), b.blade, 1, 2, 0.1, 0.4, 0);
+        if (!e.struck && d < 1.9) {
+          e.struck = true;
+          this.strike(e.pos, dmg, 'melee', e);
+          if ((e.state as string) === 'stun') return { action: 'stun', at: 0, speed: 0 };
+        }
+        if (k >= 1) {
+          next();
+          if (e.step >= (rage ? 2 : 1)) rest();
+        }
+        return { action: 'swing', at: 0.2, speed: 1 };
+      }
+      case 'adds': {
+        if (e.step === 0 && e.t > 0.6) {
+          next();
+          const n = b.level > 5 ? 3 : 2;
+          for (let i = 0; i < n; i++) this.spawnNear(i % 2 ? 'shooter' : 'guard');
+          rest();
+        }
+        return { action: 'slam', at: 0, speed: 0 };
+      }
+      case 'rings': {
+        const w = 0.75 * quick;
+        if (e.t > w) {
+          this.wavering(e.pos, b.blade, 6.5 + b.level * 0.2, dmg);
+          this.ctx.sfx.slam();
+          this.shake = 0.6;
+          next();
+          if (e.step >= (rage ? 3 : 2)) rest();
+        }
+        return { action: 'slam', at: 0, speed: 0 };
+      }
+      case 'meteors': {
+        const n = 4 + Math.floor(b.level / 2);
+        if (e.t > 0.32 * quick) {
+          const p = V().copy(this.pos);
+          if (e.step % 2) p.add(t1.set(rnd(-4, 4), 0, rnd(-4, 4)));
+          this.collide(p, 0.5, false);
+          this.circle(p, 1.7, 1.0, dmg, true, e);
+          next();
+          if (e.step >= n) rest();
+        }
+        return { action: 'slam', at: 0, speed: 0 };
+      }
+      default: {
+        // blink: vanish, come back behind you, strike
+        if (e.step === 0) {
+          this.fx.fireball(t1.copy(e.pos).setY(1), 3, b.blade, 0.3);
+          this.ctx.sfx.dodge();
+          next();
+          e.root.visible = false;
+        }
+        if (e.t < 0.55) return { action: 'none', at: 0, speed: 0, lift: 0.001 };
+        const a = this.face + Math.PI + rnd(-0.5, 0.5);
+        e.pos.set(this.pos.x + Math.sin(a) * 2.3, 0, this.pos.z + Math.cos(a) * 2.3);
+        this.collide(e.pos, e.r, false);
+        e.root.visible = true;
+        this.fx.fireball(t1.copy(e.pos).setY(1), 3, b.blade, 0.3);
+        e.move = 'combo';
+        e.step = 0;
+        e.t = 0;
+        e.struck = e.cued = false;
+        return { action: 'windup', at: 0, speed: 0 };
+      }
+    }
+  }
+
+  // ---------- things on the ground ----------
+
+  private circle(p: THREE.Vector3, r: number, dur: number, dmg: number, meteor: boolean, by?: Enemy) {
+    const mk = (g: THREE.BufferGeometry, o: number) => {
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: o, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.copy(p).setY(0.05);
+      this.scene.add(m);
+      return m;
+    };
+    const m = mk(new THREE.RingGeometry(r * 0.94, r, 48), 0.9);
+    const fill = mk(new THREE.CircleGeometry(r, 48), 0.32);
+    let rock: THREE.Mesh | undefined;
+    if (meteor) {
+      rock = add(this.scene, new THREE.IcosahedronGeometry(0.45, 0), neon('#ffb060'), p.x, 14, p.z, false);
+      const g = glow('#ff7a2e', 3, 0.9);
+      rock.add(g);
+    }
+    this.hazards.push({ kind: 'circle', pos: V().copy(p), r, t: 0, dur, dmg, done: false, m, fill, meteor: rock, by });
+  }
+  private wavering(p: THREE.Vector3, color: string, speed: number, dmg: number) {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.copy(p).setY(0.25);
+    this.scene.add(m);
+    this.hazards.push({ kind: 'wave', pos: V().copy(p), r: 0.5, t: 0, dur: 16 / speed, dmg, done: false, m });
+  }
+  private moveHazards(dt: number) {
+    for (const h of this.hazards) {
+      h.t += dt;
+      const d = dist(h.pos, this.pos);
+      if (h.kind === 'circle') {
+        const k = Math.min(1, h.t / h.dur);
+        h.fill!.scale.setScalar(Math.max(0.01, k));
+        if (h.meteor) h.meteor.position.y = 14 * (1 - k * k);
+        if (h.by?.state === 'stun' || h.by?.state === 'dead') h.done = true;
+        else if (k >= 1) {
+          h.done = true;
+          this.ctx.sfx.slam();
+          this.shake = Math.max(this.shake, 0.55);
+          this.fx.ring(t1.copy(h.pos).setY(0.08), h.r * 1.25, '#ffcf8a', 0.4);
+          this.fx.burst(t1.setY(0.2), h.meteor ? '#ff9a4a' : '#b8a88f', 14, 5, 0.14, 0.6);
+          if (h.meteor) this.fx.fireball(t1.setY(0.6), h.r * 2.2);
+          if (d < h.r + 0.2) this.strike(h.pos, h.dmg, 'ground');
+          else this.onDodged();
+        }
+      } else {
+        const was = h.r;
+        h.r = 0.5 + 16 * (h.t / h.dur);
+        h.m.scale.set(h.r, h.r, 1);
+        (h.m.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - (h.t / h.dur) ** 3);
+        if (d > was - 0.35 && d < h.r + 0.35 && h.t < h.dur * 0.95) {
+          // jumping through it counts, and it can only hit once
+          if (this.strike(h.pos, h.dmg, 'ground') === 'hit') h.dmg = 0;
+        }
+        if (h.t >= h.dur) h.done = true;
+      }
+      if (h.done) this.dropHazard(h);
+    }
+    this.hazards = this.hazards.filter((h) => !h.done);
+  }
+  private dropHazard(h: Hazard) {
+    for (const m of [h.m, h.fill, h.meteor]) {
+      if (!m) continue;
+      this.scene.remove(m);
+      m.geometry.dispose();
+    }
+  }
+  private clearHazards() {
+    for (const h of this.hazards) this.dropHazard(h);
+    this.hazards = [];
+    for (const b of this.bolts) this.scene.remove(b.m);
+    this.bolts = [];
+  }
+
+  private moveBolts(dt: number) {
+    for (const b of this.bolts) {
+      b.life -= dt;
+      const p = b.m.position;
+      p.addScaledVector(b.v, dt);
+      if (Math.abs(p.x) > this.def.width / 2 + (this.def.theme.indoor ? 0 : 3) || p.y < 0.05) {
+        b.life = 0;
+        this.fx.burst(p, '#ffb14a', 4, 3, 0.05, 0.25);
+      }
+      if (b.life <= 0) continue;
+      if (b.mine) {
+        for (const e of this.enemies) {
+          if (e.state === 'dead' || e.state === 'drop' || b.hit?.has(e)) continue;
+          if (dist(p, e.pos) < e.r + (b.wave ? 1 : 0.3)) {
+            this.damage(e, b.dmg, p, false);
+            this.fx.burst(p, '#ffb14a', 6, 4, 0.06, 0.3);
+            if (b.wave) b.hit!.add(e);
+            else {
+              b.life = 0;
+              this.ctx.sfx.hit();
+              break;
+            }
+          }
+        }
+      } else if (dist(p, this.pos) < 0.62) {
+        const r = this.strike(t1.copy(p).sub(b.v).clone(), b.dmg, 'bolt', b.from);
+        if (r === 'perfect') {
+          // straight back at whoever shot it
+          b.mine = true;
+          b.life = 2;
+          b.dmg = Math.max(3, this.dmg * 1.6);
+          if (b.from && b.from.state !== 'dead') b.v.copy(b.from.pos).setY(b.from.height).sub(p).normalize().multiplyScalar(22);
+          else b.v.multiplyScalar(-1.8);
+          b.m.lookAt(t1.copy(p).add(b.v));
+        } else if (r === 'block' && this.saber) {
+          b.mine = true;
+          b.dmg = 0;
+          b.life = 0.5;
+          b.v.set(rnd(-1, 1), rnd(0.4, 1), rnd(-1, 0.3)).normalize().multiplyScalar(16);
+          b.m.lookAt(t1.copy(p).add(b.v));
+        } else if (r !== 'miss') b.life = 0;
+      }
+    }
+    this.bolts = this.bolts.filter((b) => {
+      if (b.life > 0) return true;
+      this.scene.remove(b.m);
+      return false;
+    });
+  }
+
+  private dropHeart(p: THREE.Vector3) {
+    const m = new THREE.Group();
+    const s = new THREE.Shape();
+    s.moveTo(0, -0.5);
+    s.bezierCurveTo(-0.9, 0.1, -0.5, 0.75, 0, 0.32);
+    s.bezierCurveTo(0.5, 0.75, 0.9, 0.1, 0, -0.5);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.18, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 });
+    g.translate(0, 0, -0.09);
+    const h = new THREE.Mesh(g, neon('#ff5a6a'));
+    h.scale.setScalar(0.55);
+    m.add(h, glow('#ff5a6a', 1.6, 0.5));
+    m.position.set(clamp(p.x + rnd(-1, 1), -this.def.width / 2 + 1, this.def.width / 2 - 1), 0.6, p.z + rnd(0, 1.2));
+    this.scene.add(m);
+    this.hearts.push({ m, t: 0 });
+  }
+  private pickups(dt: number) {
+    this.hearts = this.hearts.filter((h) => {
+      h.t += dt;
+      h.m.rotation.y = h.t * 2.5;
+      h.m.position.y = 0.65 + Math.sin(h.t * 3) * 0.1;
+      const d = dist(h.m.position, this.pos);
+      if (this.hp >= this.maxHp || this.dead) return true;
+      if (d < 3 && h.t > 0.4) h.m.position.lerp(t1.copy(this.pos).setY(0.65), 1 - Math.exp(-5 * dt));
+      if (d > 0.8 || h.t < 0.4) return true;
+      this.heal();
+      this.scene.remove(h.m);
+      return false;
+    });
+  }
+
+  private collide(p: THREE.Vector3, r: number, me: boolean) {
+    const w = this.def.width / 2 - r - 0.15;
+    p.x = clamp(p.x, -w, w);
+    const back = this.starts[this.room] - (this.room ? 0.7 : 0.4);
+    const g = this.gates[this.room];
+    const front = g ? g.z : -this.total;
+    if (me && g?.open) {
+      if (p.z < front + 1 && p.z > front - 1.2) {
+        if (Math.abs(p.x) > 1.5) {
+          if (this.pos.z > front + 0.7) p.z = Math.max(p.z, front + 1);
+          else p.x = clamp(p.x, -1.35, 1.35);
+        }
+      }
+      p.z = Math.min(p.z, back - r);
+    } else p.z = clamp(p.z, front + 0.5 + r, back - r);
+    for (const s of this.solids) {
+      const d = Math.hypot(p.x - s.x, p.z - s.z);
+      if (d < s.r + r && d > 0.001) {
+        p.x = s.x + ((p.x - s.x) / d) * (s.r + r);
+        p.z = s.z + ((p.z - s.z) / d) * (s.r + r);
+      }
+    }
+  }
+
+  // ---------- rooms ----------
+
+  private openGate(g: Gate, now = false) {
+    g.open = true;
+    (g.light.material as THREE.MeshBasicMaterial).color.set('#5affa0');
+    if (now) {
+      g.t = 1;
+      g.leaves.forEach((l) => (l.visible = false));
+    } else this.ctx.sfx.door();
+  }
+  private spawnNear(kind: Foe) {
+    const front = this.starts[this.room] - this.def.rooms[this.room].len;
+    const x = rnd(-0.75, 0.75) * (this.def.width / 2 - 1);
+    const z = clamp(this.pos.z - rnd(3.5, 8), front + 1.8, this.starts[this.room] - 2);
+    const e = this.spawn(kind, x, z);
+    this.collide(e.pos, e.r, false);
+    return e;
+  }
+
+  /** Runs the waves, the gates and the end of the level. */
+  director(dt: number) {
+    const { ui } = this.ctx;
+    const room = this.def.rooms[this.room];
+    const alive = this.enemies.some((e) => e.state !== 'dead');
+    const last = this.room === this.def.rooms.length - 1;
+    if (this.ending > 0) {
+      this.ending += dt;
+      if (this.ending > 2.2 && this.ending < 90) {
+        this.ending = 99;
+        this.ctx.sfx.hum(0);
+        this.onDone();
+      }
+      return;
+    }
+    if (!this.cleared) {
+      if (alive) {
+        this.waveT = 0.7;
+        return;
+      }
+      this.waveT -= dt;
+      if (this.waveT > 0) return;
+      this.wave++;
+      const boss = last ? this.def.boss : undefined;
+      if (this.wave < room.waves.length) {
+        for (const k of room.waves[this.wave]) this.spawnNear(k);
+        ui.objective(room.waves.length > 1 ? `Beat the robots! ${this.wave + 1} of ${room.waves.length}` : 'Beat the robots!');
+        this.waveT = 0.7;
+      } else if (boss && this.wave === room.waves.length) {
+        const b = this.spawn('boss', 0, this.starts[this.room] - room.len + 7, boss);
+        b.cool = 2.6;
+        ui.banner(boss.name, 'Block at the flash to make an opening, then hit');
+        ui.say(boss.name, boss.line);
+        ui.objective(`Defeat ${boss.name}!`);
+      } else {
+        this.cleared = true;
+        if (boss) {
+          this.ending = 0.01;
+          return;
+        }
+        const g = this.gates[this.room];
+        if (g?.metal) {
+          ui.objective('Cut through the metal wall!');
+          ui.glow('a');
+        } else if (g) {
+          this.openGate(g);
+          ui.objective('The way is open. Go!');
+        } else ui.objective(this.def.goal);
+      }
+      return;
+    }
+    const g = this.gates[this.room];
+    if (g) {
+      if (g.open && this.pos.z < g.z - 1.6) {
+        this.room++;
+        this.wave = -1;
+        this.waveT = 0.3;
+        this.cleared = false;
+        ui.glow(null);
+        ui.objective('');
+        ui.arrow(null);
+      } else this.point(t1.set(0, 1, g.z));
+      if (g.open) ui.glow(null);
+    } else if (this.goalObj) {
+      const p = this.goalObj.position;
+      this.point(t1.copy(p).setY(1.4));
+      if (dist(p, this.pos) < 2.3) {
+        this.ending = 1;
+        ui.arrow(null);
+        const lid = this.goalObj.getObjectByName('lid');
+        if (lid) {
+          lid.rotation.x = -1.1;
+          lid.position.set(0, 1.15, -0.45);
+          this.fx.burst(t1.copy(p).setY(1), '#ffd45a', 30, 5, 0.1, 1);
+        }
+        this.ctx.sfx.fanfare();
+      }
+    }
+  }
+  /** Arrow over a place in the level, or at the edge of the screen toward it. */
+  point(p: THREE.Vector3) {
+    const v = t2.copy(p).project(this.camera);
+    const x = clamp((v.x * 0.5 + 0.5) * innerWidth, 40, innerWidth - 40);
+    const y = clamp((-v.y * 0.5 + 0.5) * innerHeight - 40, 150, innerHeight - 220);
+    this.ctx.ui.arrow({ x, y: y + Math.sin(this.time * 5) * 6, angle: p.z < this.pos.z - 9 ? 0 : Math.PI });
+  }
+
+  start() {
+    this.ctx.ui.banner(this.def.title, this.def.sub);
+  }
+  dispose() {
+    this.ctx.sfx.hum(0);
+    this.ctx.ui.arrow(null);
+    disposeScene(this.scene);
+  }
+}
+const t3 = new THREE.Color();
