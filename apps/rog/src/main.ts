@@ -214,6 +214,14 @@ const GAMES: Game[] = [
     color: '#e0407e',
     path: true,
   },
+  {
+    id: 'alien-defense',
+    name: 'Alien Invasion Defense',
+    emoji: '🛸',
+    blurb: 'UFOs are coming! Build laser towers and protect Earth. Team up with up to 8 friends.',
+    color: '#2ee6c5',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
