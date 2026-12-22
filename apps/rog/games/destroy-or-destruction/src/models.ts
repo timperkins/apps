@@ -1,21 +1,29 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glow, glowTexture } from './fx';
+import { bootShape, eyeTexture, hairShape, handShape, headShape, loft, type Ring } from './shapes';
+import { noise3, surface, type Kind } from './surfaces';
 
 type C = THREE.ColorRepresentation;
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
-/** Shared materials: rough cloth and skin by default, metal when asked. */
-export function mat(color: C, metal = 0, rough = 0.82, flat = false): THREE.MeshStandardMaterial {
-  const key = `${new THREE.Color(color).getHexString()}|${metal}|${rough}|${flat}`;
+/** Shared materials with real grain: cloth by default, scuffed metal when metal is set. */
+export function mat(color: C, metal = 0, rough = 0.82, flat = false, kind: Kind = metal > 0.25 ? 'metal' : 'cloth'): THREE.MeshStandardMaterial {
+  const key = `${new THREE.Color(color).getHexString()}|${metal}|${rough}|${flat}|${kind}`;
   let m = mats.get(key);
-  if (!m) mats.set(key, (m = new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough, flatShading: flat })));
+  if (!m) {
+    const s = surface(kind);
+    m = new THREE.MeshStandardMaterial({ color, metalness: Math.min(1, metal * 1.25), roughness: Math.min(1, rough * 1.1), flatShading: flat, map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap });
+    m.normalScale.setScalar(kind === 'skin' ? 0.25 : 0.7);
+    mats.set(key, m);
+  }
   return m;
 }
 const lit = new Map<string, THREE.MeshBasicMaterial>();
 export function neon(color: C): THREE.MeshBasicMaterial {
   const key = new THREE.Color(color).getHexString();
   let m = lit.get(key);
-  if (!m) lit.set(key, (m = new THREE.MeshBasicMaterial({ color })));
+  if (!m) lit.set(key, (m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.9) })));
   return m;
 }
 
@@ -26,7 +34,16 @@ export function add(parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Ma
   parent.add(mesh);
   return mesh;
 }
-export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+/** A box whose texture keeps the same size however big the box is. */
+export function box(w: number, h: number, d: number): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const k = Math.max(w, h, d) < 0.5 ? 2 : 0.5;
+  [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]].forEach(([a, b], f) => {
+    for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, uv.getX(i) * a * k, uv.getY(i) * b * k);
+  });
+  return g;
+}
 const caps = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 4, 10);
 const cyl = (a: number, b: number, h: number, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
 const ball = (r: number) => new THREE.SphereGeometry(r, 18, 14);
@@ -60,7 +77,7 @@ export function makeSaber(color: C, length = 1.2, double = false): Weapon {
   hilt.rotation.x = Math.PI / 2;
   const grip = add(group, cyl(0.039, 0.039, 0.12), mat('#22222a', 0.2, 0.7), 0, 0, -0.03);
   grip.rotation.x = Math.PI / 2;
-  const coreMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.2) });
   const haloMat = bladeGlow(1.1, 0.9);
   const softMat = bladeGlow(0.55, 2.4);
   const blades: THREE.Group[] = [];
@@ -83,6 +100,7 @@ export function makeSaber(color: C, length = 1.2, double = false): Weapon {
     color: new THREE.Color(),
     setColor(c) {
       w.color.set(c);
+      coreMat.color.set('#ffffff').lerp(w.color, 0.3).multiplyScalar(2.1);
       haloMat.uniforms.c.value.set(c);
       softMat.uniforms.c.value.set(c);
     },
@@ -154,6 +172,46 @@ export interface Look {
   horns?: number;
   crown?: C;
   spikes?: C;
+  beard?: boolean;
+  age?: number;
+}
+
+const bodies = new Map<Look, THREE.Object3D[][]>();
+
+/** Joins the meshes of one joint that share a material. */
+function joinMeshes(joint: THREE.Group) {
+  const groups = new Map<string, THREE.Mesh[]>();
+  for (const c of joint.children) {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || m.children.length) continue;
+    const key = `${(m.material as THREE.Material).uuid}|${m.castShadow}|${Object.keys(m.geometry.attributes).sort()}`;
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const g = mergeGeometries(list.map((m) => {
+      m.updateMatrix();
+      const x = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      x.applyMatrix4(m.matrix);
+      // a mirrored part would be inside out
+      if (m.matrix.determinant() < 0) {
+        for (const a of Object.values(x.attributes) as THREE.BufferAttribute[]) {
+          const s = a.itemSize;
+          for (let i = 0; i < a.count; i += 3) for (let k = 0; k < s; k++) {
+            const t = a.array[(i + 1) * s + k];
+            a.array[(i + 1) * s + k] = a.array[(i + 2) * s + k];
+            a.array[(i + 2) * s + k] = t;
+          }
+        }
+      }
+      return x;
+    }));
+    if (!g) continue;
+    const first = list[0];
+    const mesh = add(joint, g, first.material as THREE.Material, 0, 0, 0, first.castShadow);
+    mesh.receiveShadow = first.receiveShadow;
+    joint.remove(...list);
+  }
 }
 
 export class Rig {
@@ -185,149 +243,38 @@ export class Rig {
     const L = look;
     const robot = L.kind === 'robot';
     const k = L.bulk ?? 1;
-    const main = robot ? mat(L.main, 0.55, 0.45) : mat(L.main);
-    const dark = robot ? mat(L.dark, 0.6, 0.5) : mat(L.dark);
-    const trim = robot || L.armor ? mat(L.trim, 0.6, 0.38) : mat(L.trim);
-    const skin = robot ? mat(L.main, 0.55, 0.45) : mat(L.skin ?? '#c98f68', 0, 0.65);
-    const limb = robot ? 0.82 : 1;
-
     this.root.add(this.body);
     this.body.add(this.hips);
     this.hips.position.y = 0.93;
     this.hips.add(this.upper);
-
-    // pelvis and legs
-    const pelvis = add(this.hips, caps(0.13 * k, 0.1), dark, 0, 0, 0);
-    pelvis.rotation.z = Math.PI / 2;
+    this.head.position.y = 0.605;
+    this.head.scale.setScalar(L.headScale ?? 1);
+    this.upper.add(this.head);
     for (const s of [-1, 1]) {
       const hip = new THREE.Group();
-      hip.position.set(0.105 * k * s, -0.03, 0);
-      add(hip, caps(0.085 * k * limb, 0.27), dark, 0, -0.21, 0);
+      hip.position.set(0.1 * k * s, -0.03, 0);
       const knee = new THREE.Group();
       knee.position.y = -0.43;
-      add(knee, caps(0.068 * k * limb, 0.26), robot || L.armor ? trim : mat('#4a3526'), 0, -0.2, 0);
-      add(knee, box(0.12 * k, 0.08, 0.25), robot ? dark : mat('#35261c'), 0, -0.42, 0.05);
       hip.add(knee);
       this.hips.add(hip);
       this.legs.push({ hip, knee });
-    }
-
-    // torso
-    if (robot) {
-      add(this.upper, cyl(0.1 * k, 0.13 * k, 0.2), dark, 0, 0.14, 0);
-      add(this.upper, new THREE.CylinderGeometry(0.27 * k, 0.17 * k, 0.36, 8), main, 0, 0.38, 0).scale.z = 0.72;
-      add(this.upper, box(0.16 * k, 0.05, 0.02), neon(L.eye), 0, 0.42, 0.2 * k, false);
-    } else {
-      const torso = add(this.upper, new THREE.CylinderGeometry(0.215 * k, 0.16 * k, 0.5, 16), main, 0, 0.28, 0);
-      torso.scale.z = 0.68;
-      add(this.upper, ball(0.2 * k), main, 0, 0.5, 0).scale.set(1.08, 0.5, 0.7);
-      // tunic skirt and belt
-      const skirt = add(this.upper, new THREE.CylinderGeometry(0.165 * k, 0.235 * k, 0.32, 16, 1, true), main, 0, -0.08, 0);
-      skirt.scale.z = 0.85;
-      (skirt.material as THREE.Material).side = THREE.DoubleSide;
-      const belt = add(this.upper, cyl(0.172 * k, 0.172 * k, 0.075, 16), mat('#3a281b'), 0, 0.07, 0);
-      belt.scale.z = 0.76;
-      add(this.upper, box(0.07, 0.07, 0.03), mat('#b08a45', 0.8, 0.35), 0, 0.07, 0.13 * k);
-      if (!L.armor) {
-        // crossed front of the tunic
-        for (const s of [-1, 1]) {
-          const f = add(this.upper, box(0.06, 0.42, 0.02), trim, 0.055 * s, 0.33, 0.128 * k);
-          f.rotation.z = 0.32 * s;
-          f.rotation.x = -0.12;
-        }
-      }
-    }
-    if (L.armor) {
-      const plate = add(this.upper, new THREE.CylinderGeometry(0.245 * k, 0.19 * k, 0.3, 10), trim, 0, 0.42, 0);
-      plate.scale.z = 0.76;
-      add(this.upper, box(0.035, 0.18, 0.02), neon(L.eye), 0, 0.43, 0.185 * k, false);
-    }
-
-    // head
-    this.head.position.y = 0.66;
-    this.head.scale.setScalar(L.headScale ?? 1);
-    this.upper.add(this.head);
-    add(this.upper, cyl(0.055, 0.065, 0.14), robot ? dark : skin, 0, 0.61, 0);
-    if (robot) {
-      add(this.head, new THREE.CylinderGeometry(0.1, 0.13, 0.24, 8), main, 0, 0.12, 0);
-      add(this.head, ball(0.1), main, 0, 0.24, 0).scale.y = 0.55;
-      add(this.head, box(0.17, 0.04, 0.05), neon(L.eye), 0, 0.14, 0.095, false);
-    } else if (L.hood) {
-      add(this.head, ball(0.125), mat('#0c0a10'), 0, 0.13, 0.02).scale.set(0.9, 1.12, 0.9);
-      const h = add(this.head, new THREE.SphereGeometry(0.175, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.72), mat(L.hood), 0, 0.14, -0.035);
-      h.rotation.x = -0.5;
-      h.scale.set(0.95, 1.12, 1.05);
-      (h.material as THREE.Material).side = THREE.DoubleSide;
-      for (const s of [-1, 1]) add(this.head, ball(0.018), neon(L.eye), 0.045 * s, 0.15, 0.135, false).scale.x = 1.7;
-    } else {
-      add(this.head, ball(0.125), skin, 0, 0.13, 0).scale.set(0.88, 1.12, 0.96);
-      add(this.head, ball(0.028), skin, 0, 0.115, 0.122).scale.set(0.7, 1, 0.8);
-      for (const s of [-1, 1]) {
-        add(this.head, ball(0.017), mat('#f4efe8', 0, 0.3), 0.044 * s, 0.145, 0.106, false).scale.x = 1.35;
-        add(this.head, ball(0.0105), mat(L.eye, 0, 0.2), 0.044 * s, 0.145, 0.119, false);
-        const brow = add(this.head, box(0.045, 0.011, 0.015), mat(L.hair ?? '#2b1b12'), 0.045 * s, 0.178, 0.112, false);
-        brow.rotation.z = -0.14 * s;
-        add(this.head, ball(0.026), skin, 0.112 * s, 0.13, 0).scale.x = 0.5;
-      }
-      add(this.head, box(0.045, 0.008, 0.01), mat('#7d4638'), 0, 0.062, 0.114, false);
-      if (L.hair) {
-        const hm = mat(L.hair, 0, 0.7);
-        const h = add(this.head, new THREE.SphereGeometry(0.137, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hm, 0, 0.158, -0.018);
-        h.rotation.x = -0.32;
-        h.scale.set(0.94, 1.02, 1);
-        for (let i = 0; i < 7; i++) {
-          const a = -1 + i * 0.33;
-          const tuft = add(this.head, new THREE.ConeGeometry(0.035, 0.1, 6), hm, Math.sin(a) * 0.09, 0.235 - Math.abs(a) * 0.028, 0.075);
-          tuft.rotation.set(1.5, 0, -a * 0.7);
-        }
-      }
-    }
-    if (L.horns) {
-      for (let i = 0; i < L.horns; i++) {
-        const s = i % 2 ? 1 : -1;
-        const h = add(this.head, new THREE.ConeGeometry(0.03, 0.24, 8), mat('#cfc4ae', 0.1, 0.5), (0.08 + 0.02 * (i >> 1)) * s, 0.29 - 0.07 * (i >> 1), 0);
-        h.rotation.z = -0.5 * s - 0.35 * (i >> 1) * s;
-      }
-    }
-    if (L.crown) {
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        const p = add(this.head, new THREE.ConeGeometry(0.025, 0.15, 5), mat(L.crown, 0.8, 0.25), Math.sin(a) * 0.125, 0.29, Math.cos(a) * 0.125);
-        p.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3);
-      }
-    }
-    if (L.spikes) {
-      for (const [x, y, z, r] of [[-0.3, 0.62, 0, 0.5], [0.3, 0.62, 0, -0.5], [0, 0.55, -0.2, 0], [0, 0.32, -0.2, 0], [-0.15, 0.48, -0.18, 0.3], [0.15, 0.48, -0.18, -0.3]] as const) {
-        const p = add(this.upper, new THREE.ConeGeometry(0.06, 0.32, 5), mat(L.spikes, 0.2, 0.35, true), x * k, y, z * k);
-        p.rotation.z = r;
-        if (z) p.rotation.x = -1.1;
-      }
-    }
-
-    // arms
-    for (const s of [-1, 1]) {
       // the model faces +z, so its right hand is at -x
-      const right = s === -1;
-      const arm = right ? this.armR : this.armL;
-      const fore = right ? this.foreR : this.foreL;
-      const hand = right ? this.handR : this.handL;
-      arm.position.set(0.255 * k * s, 0.5, 0);
-      add(arm, caps(0.062 * k * limb, 0.2), robot ? dark : main, 0, -0.14, 0);
-      if (robot || L.armor) add(arm, ball(0.105 * k), trim, 0.01 * s, 0.01, 0).scale.set(1, 0.85, 1);
+      const [arm, fore, hand] = s === -1 ? [this.armR, this.foreR, this.handR] : [this.armL, this.foreL, this.handL];
+      arm.position.set((robot ? 0.25 : 0.205) * k * s, 0.49, 0);
       fore.position.y = -0.3;
-      add(fore, caps(0.05 * k * limb, 0.18), robot ? main : L.armor ? trim : mat('#5b4330'), 0, -0.13, 0);
       hand.position.y = -0.29;
-      add(hand, ball(0.052 * k), robot ? dark : L.armor ? dark : skin, 0, 0, 0);
       fore.add(hand);
       arm.add(fore);
       this.upper.add(arm);
     }
+    this.build(robot, k);
 
     if (L.cape) {
-      const g = new THREE.PlaneGeometry(0.62 * k, 1.15, 6, 8);
-      g.translate(0, -0.57, 0);
-      const m = new THREE.MeshStandardMaterial({ color: L.cape, roughness: 0.95, side: THREE.DoubleSide });
-      this.cape = add(this.upper, g, m, 0, 0.56, -0.15 * k);
+      const g = new THREE.PlaneGeometry(1, 1.32, 28, 12);
+      g.translate(0, -0.66, 0);
+      const m = mat(L.cape, 0, 0.95, false, 'cloth').clone();
+      m.side = THREE.DoubleSide;
+      this.cape = add(this.upper, g, m, 0, 0.53, -0.1 * k);
     }
 
     this.root.scale.setScalar(L.scale);
@@ -335,6 +282,259 @@ export class Rig {
       const m = o as THREE.Mesh;
       if (m.isMesh && (m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) this.flash.push(m);
     });
+  }
+
+  /** Builds the body once for each look, then copies it for every later character. */
+  private build(robot: boolean, k: number) {
+    const joints = [this.hips, this.upper, this.head, this.armR, this.armL, this.foreR, this.foreL, this.handR, this.handL, ...this.legs.flatMap((l) => [l.hip, l.knee])];
+    const parts = bodies.get(this.look);
+    if (parts) {
+      joints.forEach((j, i) => parts[i].forEach((o) => j.add(o.clone())));
+      return;
+    }
+    if (robot) this.robotBody(k);
+    else this.humanBody(k);
+    this.extras(k);
+    bodies.set(this.look, joints.map((j) => {
+      joinMeshes(j);
+      return j.children.filter((c) => !(c instanceof THREE.Group)).map((c) => c.clone());
+    }));
+  }
+
+  private humanBody(k: number) {
+    const L = this.look;
+    const cloth = mat(L.main, 0, 0.9);
+    const dark = mat(L.dark, 0, 0.92);
+    const plate = mat(L.trim, 0.75, 0.42);
+    const leather = mat('#3b2a1e', 0, 0.75, false, 'leather');
+    const glove = mat(L.armor ? '#201b1c' : '#4a3424', 0, 0.7, false, 'leather');
+    const s3 = (r: Ring[]): Ring[] => r.map(([y, x, z, o]) => [y, x * k, z * k, (o ?? 0) * k]);
+
+    // hips and legs
+    add(this.hips, loft(s3([[-0.13, 0.09, 0.08], [-0.07, 0.15, 0.105], [0.02, 0.155, 0.105], [0.12, 0.135, 0.09]])), dark);
+    for (const { hip, knee } of this.legs) {
+      add(hip, loft(s3([[-0.47, 0.052, 0.056], [-0.42, 0.06, 0.066, 0.004], [-0.3, 0.068, 0.075, 0.006], [-0.14, 0.083, 0.092], [0, 0.088, 0.095], [0.05, 0.06, 0.07]]), 18, { folds: 0.05, count: 5 }), dark);
+      add(knee, loft(s3([[-0.42, 0.04, 0.046, -0.008], [-0.34, 0.045, 0.05, -0.012], [-0.2, 0.058, 0.066, -0.016], [-0.1, 0.062, 0.068, -0.01], [0.0, 0.064, 0.068], [0.03, 0.055, 0.058]])), leather);
+      add(knee, bootShape(1 + (k - 1) * 0.6), leather, 0, -0.427, 0.045);
+      for (const y of [-0.12, -0.27]) add(knee, loft(s3([[y - 0.014, 0.064, 0.071, -0.013], [y + 0.014, 0.066, 0.073, -0.013]])), mat('#241811', 0, 0.7, false, 'leather'));
+      if (L.armor) {
+        add(knee, loft(s3([[-0.31, 0.04, 0.03, 0.028], [-0.2, 0.056, 0.036, 0.034], [-0.08, 0.06, 0.036, 0.04], [-0.05, 0.045, 0.03, 0.038]]), 16), plate);
+        add(knee, ball(0.052 * k), plate, 0, 0.005, 0.04).scale.set(1, 1.05, 0.62);
+      }
+    }
+
+    // chest, belly and shoulders in cloth
+    add(this.upper, loft(s3([[0, 0.135, 0.092], [0.08, 0.128, 0.088, 0.002], [0.2, 0.148, 0.1, 0.006], [0.34, 0.175, 0.113, 0.01], [0.45, 0.178, 0.1, 0.0], [0.53, 0.135, 0.075, -0.012], [0.575, 0.07, 0.06, -0.012]]), 28, { folds: 0.018, count: 7 }), cloth);
+    // the tunic's skirt hangs in folds
+    const skirt = cloth.clone();
+    skirt.side = THREE.DoubleSide;
+    add(this.upper, loft(s3([[-0.36, 0.262, 0.215], [-0.2, 0.232, 0.185], [-0.06, 0.196, 0.148], [0.03, 0.156, 0.112], [0.09, 0.138, 0.096]]), 60, { folds: 0.09, count: 11, open: true }), skirt);
+    add(this.upper, loft(s3([[0.045, 0.143, 0.1], [0.06, 0.147, 0.104], [0.105, 0.143, 0.101], [0.12, 0.138, 0.096]]), 28), leather);
+    add(this.upper, box(0.055, 0.048, 0.016), mat('#a98a4e', 0.9, 0.4), 0, 0.083, 0.106 * k);
+    for (const [x, w] of [[-0.09, 0.045], [0.1, 0.035]] as const) add(this.upper, box(w, 0.07, 0.035), leather, x * k, 0.055, 0.088 * k);
+    // collar, one side crossing over the other
+    for (const s of [-1, 1]) {
+      const c = add(this.upper, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.075 * s, 0.575, -0.045), new THREE.Vector3(0.088 * s, 0.56, 0.02), new THREE.Vector3(0.055 * s, 0.49, 0.086),
+        new THREE.Vector3(-0.012 * s, 0.36, 0.122), new THREE.Vector3(-0.07 * s, 0.2, 0.104),
+      ].map((v) => v.multiply(new THREE.Vector3(k, 1, k)))), 28, 0.019 * k, 8), mat(L.armor ? L.dark : L.trim, 0, 0.9));
+      c.scale.z = 1;
+    }
+    if (L.armor) {
+      add(this.upper, loft(s3([[0.19, 0.125, 0.09, 0.022], [0.23, 0.152, 0.106, 0.022], [0.35, 0.184, 0.124, 0.018], [0.44, 0.186, 0.112, 0.008], [0.5, 0.15, 0.09, 0]]), 32, { power: 0.88 }), plate);
+      add(this.upper, loft(s3([[0.13, 0.136, 0.096, 0.01], [0.16, 0.143, 0.102, 0.012], [0.21, 0.138, 0.1, 0.014]]), 28), plate);
+      const seam = mat('#17161a', 0.6, 0.6);
+      add(this.upper, box(0.006, 0.23, 0.01), seam, 0, 0.34, 0.139 * k).rotation.x = -0.02;
+      if (L.hood) for (const [x, c] of [[0.045, L.eye], [0.063, '#d8a24a']] as const) add(this.upper, box(0.01, 0.03, 0.006), neon(c), x * k, 0.38, 0.138 * k, false);
+    }
+
+    // arms
+    for (const [arm, fore, hand, s] of [[this.armR, this.foreR, this.handR, -1], [this.armL, this.foreL, this.handL, 1]] as const) {
+      add(arm, loft(s3([[-0.33, 0.044, 0.046], [-0.27, 0.05, 0.053], [-0.15, 0.058, 0.061], [-0.04, 0.066, 0.07], [0.03, 0.058, 0.064], [0.062, 0.028, 0.034]]), 18, { folds: 0.07, count: 4 }), cloth);
+      add(fore, loft(s3([[-0.26, 0.03, 0.032], [-0.2, 0.036, 0.039], [-0.09, 0.047, 0.049], [0, 0.046, 0.048], [0.03, 0.036, 0.038]]), 18), L.armor ? cloth : leather);
+      if (L.armor) {
+        add(fore, loft(s3([[-0.25, 0.037, 0.04], [-0.23, 0.041, 0.044], [-0.1, 0.053, 0.056], [-0.05, 0.053, 0.056], [-0.035, 0.047, 0.05]]), 20), plate);
+        // layered shoulder guards
+        for (let i = 0; i < 3; i++) {
+          const g = new THREE.SphereGeometry((0.093 - i * 0.004) * k, 22, 12, 0, Math.PI * 2, 0, 1.25);
+          g.scale(0.92, 0.8, 1.05);
+          const m = add(arm, g, plate, (0.012 + i * 0.013) * s, 0.012 - i * 0.038, 0);
+          m.rotation.z = -s * (0.35 + i * 0.13);
+        }
+      } else for (const y of [-0.06, -0.13, -0.2]) add(fore, loft(s3([[y - 0.01, 0.043 + y * 0.03, 0.046 + y * 0.03], [y + 0.01, 0.052 + y * 0.05, 0.055 + y * 0.05]])), mat('#8a7a5e', 0, 0.95));
+      const h = add(hand, handShape(k * 1.08), L.armor || L.hood ? glove : mat(L.skin ?? '#c98f68', 0, 0.55, false, 'skin'), 0, 0.012, 0);
+      h.scale.x = -s;
+    }
+
+    // neck and head
+    const age = L.age ?? 1;
+    const skinC = new THREE.Color(L.skin ?? '#c98f68');
+    if (L.hood) {
+      add(this.upper, loft(s3([[0.5, 0.09, 0.08, -0.01], [0.6, 0.066, 0.066, -0.004], [0.7, 0.062, 0.062, 0]])), dark);
+      // a scarred iron mask deep inside the hood
+      const mask = add(this.head, headShape({ skin: '#4a474e', brow: '#1c1a1e', age: 1 }), mat('#ffffff', 0.85, 0.42, false, 'metal').clone(), 0, 0.13, 0.004);
+      (mask.material as THREE.MeshStandardMaterial).vertexColors = true;
+      const hoodMat = mat(L.hood, 0, 0.95).clone();
+      hoodMat.side = THREE.DoubleSide;
+      const g = new THREE.SphereGeometry(1, 48, 40);
+      const p = g.attributes.position as THREE.BufferAttribute;
+      const idx: number[] = [];
+      const open: boolean[] = [];
+      for (let i = 0; i < p.count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+        open.push(z > 0.35 && (x / 0.72) ** 2 + ((y + 0.16) / 0.92) ** 2 < 1);
+        const peak = Math.max(0, z) * Math.max(0, y) * 0.07;
+        const fold = 1 + Math.sin(Math.atan2(x, y + 1.4) * 22) * 0.022 * (1 - Math.max(0, z));
+        const wide = 1 + Math.max(0, -y) * 0.35;
+        p.setXYZ(i, x * 0.107 * fold * wide, y * 0.16 + 0.005 + peak * 0.2, z * (z > 0 ? 0.142 : 0.137) * fold + peak);
+      }
+      const src = g.index!;
+      for (let i = 0; i < src.count; i += 3) {
+        const t = [src.getX(i), src.getX(i + 1), src.getX(i + 2)];
+        if (!t.every((v) => open[v])) idx.push(...t);
+      }
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      add(this.head, g, hoodMat, 0, 0.13, -0.006);
+      // cloth gathered around the neck
+      add(this.upper, loft(s3([[0.47, 0.2, 0.135, -0.01], [0.53, 0.165, 0.125, -0.008], [0.585, 0.118, 0.11, 0], [0.63, 0.09, 0.095, 0]]), 44, { folds: 0.05, count: 8, open: true }), hoodMat);
+      for (const s of [-1, 1]) {
+        add(this.head, ball(0.0085), neon(L.eye), 0.031 * s, 0.146, 0.087, false).scale.set(1.5, 0.7, 0.6);
+        const gl = glow(L.eye, 0.09, 0.8);
+        gl.position.set(0.031 * s, 0.146, 0.098);
+        this.head.add(gl);
+      }
+      return;
+    }
+    const skin = mat(skinC, 0, 0.55, false, 'skin');
+    add(this.upper, loft(s3([[0.52, 0.075, 0.066, -0.014], [0.58, 0.052, 0.054, -0.01], [0.66, 0.049, 0.052, -0.004], [0.72, 0.05, 0.054, 0.0]])), skin);
+    const faceMat = mat('#ffffff', 0, 0.55, false, 'skin').clone();
+    faceMat.vertexColors = true;
+    add(this.head, headShape({ skin: skinC, brow: L.hair ?? '#2b1b12', age }), faceMat, 0, 0.13, 0);
+    const eyeR = age < 0.5 ? 0.0148 : 0.0132;
+    for (const s of [-1, 1]) {
+      const e = add(this.head, new THREE.SphereGeometry(eyeR, 20, 16), new THREE.MeshStandardMaterial({ map: eyeTexture(String(L.eye)), roughness: 0.12 }), 0.031 * s, 0.146, 0.0665, false);
+      e.rotation.y = 0.04 * s;
+      const lid = add(this.head, new THREE.SphereGeometry(eyeR * 1.1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.37), skin, 0.031 * s, 0.146, 0.0662, false);
+      lid.rotation.x = 0.12;
+      const low = add(this.head, new THREE.SphereGeometry(eyeR * 1.08, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.27), skin, 0.031 * s, 0.146, 0.066, false);
+      low.rotation.x = Math.PI - 0.08;
+      const ear = add(this.head, new THREE.TorusGeometry(0.018, 0.0065, 8, 16), skin, 0.076 * s, 0.135, -0.008);
+      ear.rotation.set(0.15, 1.25 * s, 0);
+      ear.scale.y = 1.45;
+      add(this.head, ball(0.015), skin, 0.074 * s, 0.135, -0.006).scale.set(0.4, 1.3, 1);
+    }
+    if (L.hair) {
+      const hm = mat(L.hair, 0, 0.62, false, 'wood');
+      add(this.head, hairShape(false, age < 0.5 ? 1.05 : 1), hm, 0, 0.134, 0);
+      const cap = add(this.head, new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.43), hm, 0, 0.134, -0.003);
+      cap.scale.set(0.0785, 0.1235, 0.0985);
+      cap.rotation.x = -0.32;
+      if (L.beard) add(this.head, hairShape(true, 1.1), hm, 0, 0.13, 0);
+    }
+  }
+
+  private robotBody(k: number) {
+    const L = this.look;
+    const main = mat(L.main, 0.72, 0.46, false, 'plates');
+    const dark = mat(L.dark, 0.7, 0.55);
+    const trim = mat(L.trim, 0.6, 0.45);
+    const steel = mat('#a9adb5', 0.95, 0.28);
+    const s3 = (r: Ring[]): Ring[] => r.map(([y, x, z, o]) => [y, x * k, z * k, (o ?? 0) * k]);
+    const rod = (p: THREE.Object3D, r: number, h: number, x: number, y: number, z: number, m = steel) => add(p, cyl(r * k, r * k, h, 10), m, x * k, y, z * k);
+
+    add(this.hips, loft(s3([[-0.1, 0.06, 0.06], [-0.06, 0.13, 0.085], [0.03, 0.14, 0.09], [0.07, 0.09, 0.07]]), 20, { power: 0.7 }), main);
+    for (const { hip, knee } of this.legs) {
+      const j = add(hip, cyl(0.055 * k, 0.055 * k, 0.09 * k, 18), dark, 0, 0, 0);
+      j.rotation.z = Math.PI / 2;
+      add(hip, loft(s3([[-0.38, 0.034, 0.038], [-0.33, 0.052, 0.06, 0.006], [-0.15, 0.062, 0.073, 0.006], [-0.05, 0.05, 0.06]]), 18, { power: 0.72 }), main);
+      rod(hip, 0.014, 0.36, 0, -0.22, -0.066);
+      const kn = add(knee, cyl(0.046 * k, 0.046 * k, 0.1 * k, 18), dark);
+      kn.rotation.z = Math.PI / 2;
+      add(knee, loft(s3([[-0.37, 0.034, 0.036], [-0.32, 0.044, 0.048, 0.006], [-0.14, 0.056, 0.062, 0.01], [-0.05, 0.046, 0.05, 0.012]]), 18, { power: 0.72 }), trim);
+      rod(knee, 0.012, 0.3, 0.02, -0.22, -0.052);
+      rod(knee, 0.012, 0.3, -0.02, -0.22, -0.052);
+      add(knee, bootShape(1.15 * k), dark, 0, -0.427, 0.045);
+    }
+    // spine, chest armor and cables
+    for (let i = 0; i < 5; i++) add(this.upper, cyl((0.066 - i * 0.002) * k, 0.07 * k, 0.026, 18), i % 2 ? steel : dark, 0, 0.075 + i * 0.03, 0);
+    for (const s of [-1, 1]) rod(this.upper, 0.013, 0.2, 0.085 * s, 0.13, 0.02);
+    add(this.upper, loft(s3([[0.19, 0.1, 0.075], [0.23, 0.15, 0.108, 0.008], [0.36, 0.2, 0.135, 0.014], [0.47, 0.205, 0.12, 0.004], [0.53, 0.15, 0.09, -0.004], [0.56, 0.07, 0.06, -0.004]]), 32, { power: 0.74 }), main);
+    add(this.upper, loft(s3([[0.29, 0.05, 0.03], [0.32, 0.085, 0.036], [0.43, 0.105, 0.036], [0.46, 0.075, 0.03]]), 24, { power: 0.6 }), trim, 0, 0, 0.12 * k);
+    add(this.upper, box(0.09 * k, 0.014, 0.012), neon(L.eye), 0, 0.4, 0.156 * k, false);
+    for (let i = 0; i < 3; i++) add(this.upper, box(0.07 * k, 0.008, 0.012), dark, 0, 0.345 + i * 0.016, 0.155 * k);
+    add(this.upper, box(0.2 * k, 0.24, 0.07 * k), dark, 0, 0.38, -0.13 * k);
+    for (const s of [-1, 1]) rod(this.upper, 0.03, 0.2, 0.055 * s, 0.39, -0.17, steel);
+
+    for (const [arm, fore, hand, s] of [[this.armR, this.foreR, this.handR, -1], [this.armL, this.foreL, this.handL, 1]] as const) {
+      const g = new THREE.SphereGeometry(0.098 * k, 24, 14, 0, Math.PI * 2, 0, 1.45);
+      g.scale(0.9, 0.95, 1.05);
+      add(arm, g, trim, 0.012 * s, -0.012, 0).rotation.z = -s * 0.42;
+      add(arm, ball(0.058 * k), dark);
+      add(arm, loft(s3([[-0.26, 0.032, 0.034], [-0.2, 0.042, 0.046], [-0.07, 0.044, 0.048], [-0.03, 0.036, 0.04]]), 16, { power: 0.75 }), main);
+      const el = add(fore, cyl(0.036 * k, 0.036 * k, 0.085 * k, 16), dark);
+      el.rotation.z = Math.PI / 2;
+      add(fore, loft(s3([[-0.25, 0.034, 0.036], [-0.21, 0.044, 0.048], [-0.08, 0.05, 0.054], [-0.04, 0.036, 0.04]]), 16, { power: 0.72 }), main);
+      rod(fore, 0.01, 0.2, 0.03 * s, -0.14, -0.045);
+      add(hand, handShape(k * 1.12), dark, 0, 0.012, 0).scale.x = -s;
+    }
+
+    // head: a helmet with a sunk visor
+    add(this.upper, cyl(0.036 * k, 0.045 * k, 0.12, 14), dark, 0, 0.6, 0);
+    for (const s of [-1, 1]) rod(this.upper, 0.008, 0.13, 0.045 * s, 0.6, 0.01);
+    add(this.head, loft([[0.0, 0.05, 0.062, 0.014], [0.03, 0.072, 0.086, 0.012], [0.12, 0.086, 0.1], [0.2, 0.082, 0.098, -0.006], [0.25, 0.055, 0.068, -0.012], [0.268, 0.018, 0.022, -0.014]], 32, { power: 0.82 }), main, 0, 0, 0);
+    add(this.head, loft([[0.112, 0.08, 0.04], [0.12, 0.086, 0.046], [0.162, 0.086, 0.046], [0.17, 0.08, 0.04]], 28, { power: 0.8 }), mat('#0b0b0e', 0.4, 0.2), 0, 0, 0.06);
+    add(this.head, box(0.118, 0.013, 0.008), neon(L.eye), 0, 0.142, 0.106, false);
+    const gl = glow(L.eye, 0.22, 0.55);
+    gl.position.set(0, 0.142, 0.13);
+    this.head.add(gl);
+    for (let i = 0; i < 4; i++) add(this.head, box(0.034, 0.006, 0.01), dark, 0, 0.045 + i * 0.013, 0.1);
+    for (const s of [-1, 1]) add(this.head, cyl(0.026, 0.03, 0.02, 16), trim, 0.088 * s, 0.12, -0.01).rotation.z = Math.PI / 2;
+    add(this.head, cyl(0.003, 0.005, 0.13, 6), steel, 0.088, 0.21, -0.02);
+  }
+
+  private extras(k: number) {
+    const L = this.look;
+    if (L.horns) {
+      for (let i = 0; i < L.horns; i++) {
+        const s = i % 2 ? 1 : -1;
+        const j = i >> 1;
+        const c = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.07 * s, 0.21 - j * 0.05, 0.03 - j * 0.05), new THREE.Vector3(0.13 * s, 0.26 - j * 0.05, 0.01 - j * 0.06),
+          new THREE.Vector3(0.155 * s, 0.335 - j * 0.05, -0.01 - j * 0.06), new THREE.Vector3(0.12 * s, 0.42 - j * 0.07, 0.03 - j * 0.07),
+        ]);
+        const g = new THREE.TubeGeometry(c, 24, 0.024, 10);
+        const p = g.attributes.position as THREE.BufferAttribute;
+        const v = new THREE.Vector3();
+        for (let a = 0; a <= 24; a++) {
+          const m = c.getPointAt(a / 24);
+          const w = (1 - a / 24) ** 0.8 * (1 + Math.sin(a * 2.4) * 0.06);
+          for (let b = 0; b <= 10; b++) {
+            const n = a * 11 + b;
+            v.fromBufferAttribute(p, n).sub(m).multiplyScalar(Math.max(0.03, w)).add(m);
+            p.setXYZ(n, v.x, v.y, v.z);
+          }
+        }
+        g.computeVertexNormals();
+        add(this.head, g, mat('#6b5f4e', 0.05, 0.5, false, 'wood'));
+      }
+    }
+    if (L.crown) {
+      const gold = mat(L.crown, 0.95, 0.25);
+      add(this.head, new THREE.TorusGeometry(0.115, 0.011, 10, 40), gold, 0, 0.235, -0.006).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const p = add(this.head, new THREE.ConeGeometry(0.014, i % 3 ? 0.08 : 0.14, 6), gold, Math.sin(a) * 0.116, i % 3 ? 0.27 : 0.3, Math.cos(a) * 0.116 - 0.006);
+        p.rotation.set(Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.2);
+      }
+    }
+    if (L.spikes) {
+      for (const [x, y, z, r] of [[-0.27, 0.6, 0, 0.6], [0.27, 0.6, 0, -0.6], [-0.33, 0.52, 0, 1.1], [0.33, 0.52, 0, -1.1], [0, 0.5, -0.17, 0], [0, 0.32, -0.16, 0], [-0.13, 0.44, -0.15, 0.3], [0.13, 0.44, -0.15, -0.3]] as const) {
+        const p = add(this.upper, new THREE.ConeGeometry(0.035, 0.24, 8), mat(L.spikes, 0.4, 0.35), x * k, y, z * k);
+        p.rotation.z = r;
+        if (z) p.rotation.x = -1.1;
+      }
+    }
   }
 
   hold(w: Weapon) {
@@ -506,17 +706,23 @@ export class Rig {
       const p = this.cape.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
         const down = -p.getY(i);
-        p.setZ(i, -down * (0.1 + speed * 0.5) + Math.sin(this.t * 4 + down * 5 + p.getX(i) * 3) * 0.05 * down);
+        const across = ((i % 29) / 28) * 2 - 1;
+        const wide = (this.look.bulk ?? 1) * (0.2 + down * 0.17);
+        // deep folds that open toward the hem, wrapped around the shoulders
+        p.setX(i, across * wide);
+        p.setZ(i, 0.09 * across * across * (1 - down * 0.5) - 0.05 - down * (0.08 + speed * 0.5)
+          + Math.sin(across * 15) * 0.032 * (0.35 + down) + Math.sin(this.t * 3 + down * 4 + across * 3) * 0.04 * down);
       }
       p.needsUpdate = true;
+      this.cape.geometry.computeVertexNormals();
     }
   }
 }
 
 export const LOOKS = {
-  boy: { kind: 'human', scale: 0.72, main: '#c9b48e', dark: '#6b5238', trim: '#a98f66', skin: '#d8a27c', hair: '#4a2c1a', eye: '#2d5f8a', headScale: 1.24 },
-  hero: { kind: 'human', scale: 0.96, main: '#33507a', dark: '#2a2d3a', trim: '#8f98a8', skin: '#d8a27c', hair: '#4a2c1a', eye: '#2d5f8a', headScale: 1.1, armor: true },
-  master: { kind: 'human', scale: 0.95, main: '#7a3b2c', dark: '#4a2a22', trim: '#c98d43', skin: '#a8714e', hair: '#d9d4cc', eye: '#3a2a1c', headScale: 1.08 },
+  boy: { kind: 'human', scale: 0.72, main: '#b3a384', dark: '#54442f', trim: '#a98f66', skin: '#c99272', hair: '#5a3c26', eye: '#3f6f96', headScale: 1.16, age: 0 },
+  hero: { kind: 'human', scale: 0.96, main: '#2f4260', dark: '#23252d', trim: '#7d8490', skin: '#c99272', hair: '#5a3c26', eye: '#3f6f96', armor: true },
+  master: { kind: 'human', scale: 0.95, main: '#7a3b2c', dark: '#4a2a22', trim: '#c98d43', skin: '#a8714e', hair: '#d9d4cc', eye: '#4a3322', beard: true },
   trainer: { kind: 'robot', scale: 0.86, main: '#b08a55', dark: '#5a4630', trim: '#8c6b3f', eye: '#ffcf5a' },
   guard: { kind: 'robot', scale: 0.95, main: '#7b808c', dark: '#33353f', trim: '#a8452f', eye: '#ff5a3c' },
   shooter: { kind: 'robot', scale: 0.9, main: '#5f7480', dark: '#2b323a', trim: '#3f8f8a', eye: '#4dffc8' },
@@ -610,7 +816,7 @@ function windows(g: THREE.Object3D, n: number, w: number, h: number, l: number, 
 
 export function makeRaider(kind: number): THREE.Group {
   const g = new THREE.Group();
-  const main = mat(['#8d6a4a', '#5f6b75', '#4a3c55'][kind], 0.5, 0.5);
+  const main = mat(['#8d6a4a', '#5f6b75', '#4a3c55'][kind], 0.5, 0.5, false, 'plates');
   const dark = mat('#2e2d36', 0.6, 0.5);
   const trim = mat(['#c2782d', '#3f8f8a', '#a8323c'][kind], 0.4, 0.5);
   const s = 1 + kind * 0.25;
@@ -639,7 +845,7 @@ export function makeRaider(kind: number): THREE.Group {
 /** Chambu's ship. Returns the shield towers and the hangar opening too. */
 export function makeGiant(): { group: THREE.Group; towers: THREE.Group[]; hangar: THREE.Object3D; door: THREE.Mesh } {
   const group = new THREE.Group();
-  const main = mat('#565262', 0.5, 0.55);
+  const main = mat('#6a6676', 0.5, 0.55, false, 'plates');
   const dark = mat('#26242e', 0.6, 0.5);
   const trim = mat('#7c2430', 0.4, 0.5);
   const shape = new THREE.Shape();
@@ -652,6 +858,8 @@ export function makeGiant(): { group: THREE.Group; towers: THREE.Group[]; hangar
   const hull = new THREE.ExtrudeGeometry(shape, { depth: 13, bevelEnabled: true, bevelSize: 5, bevelThickness: 5, bevelSegments: 1 });
   hull.rotateX(Math.PI / 2);
   hull.translate(0, 6.5, 0);
+  const hu = hull.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < hu.count; i++) hu.setXY(i, hu.getX(i) * 0.09, hu.getY(i) * 0.09);
   add(group, hull, main, 0, 0, 0, false);
   // plating and lights on the deck
   const n = 150;
@@ -703,32 +911,44 @@ export function makeGiant(): { group: THREE.Group; towers: THREE.Group[]; hangar
   return { group, towers, hangar, door };
 }
 
+const maps = new Map<string, THREE.Texture>();
+/** Land, cracks and craters on rocky planets, swirling bands on the ones with rings. */
+function planetMap(a: C, b: C, bands: boolean): THREE.Texture {
+  const key = `${a}|${b}|${bands}`;
+  const old = maps.get(key);
+  if (old) return old;
+  const [W, H] = [384, 192];
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const x = c.getContext('2d')!;
+  const d = x.createImageData(W, H);
+  const A = new THREE.Color(a);
+  const B = new THREE.Color(b);
+  const m = new THREE.Color();
+  const seed = key.length + key.charCodeAt(2);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const p = (i / W) * Math.PI * 2;
+    const q = (j / H) * Math.PI;
+    const [vx, vy, vz] = [Math.cos(p) * Math.sin(q), Math.cos(q), Math.sin(p) * Math.sin(q)];
+    const w = noise3(vx * 2.4 + seed, vy * 2.4, vz * 2.4);
+    const n = bands ? noise3(vx * 0.6 + w * 0.8, vy * 9 + w * 1.6 + seed, vz * 0.6) : noise3(vx * 3 + w * 2.4, vy * 3 + seed, vz * 3 + w * 2);
+    const k = THREE.MathUtils.smoothstep(n, 0.33, 0.62);
+    m.copy(A).lerp(B, k).multiplyScalar(0.62 + w * 0.75).convertLinearToSRGB();
+    d.data.set([m.r * 255, m.g * 255, m.b * 255, 255], (j * W + i) * 4);
+  }
+  x.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  maps.set(key, t);
+  return t;
+}
+
 /** Rocky or cloudy planet with a rim of air. */
 export function makePlanet(r: number, a: C, b: C, air: C, ring?: C): THREE.Group {
   const g = new THREE.Group();
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const x = c.getContext('2d')!;
-  x.fillStyle = `#${new THREE.Color(a).getHexString()}`;
-  x.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 240; i++) {
-    const y = Math.random() * 256;
-    const mix = new THREE.Color(a).lerp(new THREE.Color(b), Math.random());
-    x.fillStyle = `#${mix.getHexString()}`;
-    x.globalAlpha = 0.45;
-    const w = 20 + Math.random() * 110;
-    const px = Math.random() * 512;
-    const h = 2 + Math.random() * 13;
-    for (const o of [0, -512]) {
-      x.beginPath();
-      x.ellipse(px + o, y, w, h, Math.random() * 0.2 - 0.1, 0, 7);
-      x.fill();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+  const t = planetMap(a, b, !!ring);
+  const s = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: ring ? 0 : r * 0.12, roughness: 0.95 }));
   s.name = 'ball';
   g.add(s);
   const rim = new THREE.Mesh(

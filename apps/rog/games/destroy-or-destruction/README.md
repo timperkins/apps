@@ -12,7 +12,7 @@ Fighting: bosses block most hits from the front. A block right at the white flas
 
 - `src/story.ts`: names, levels, bosses, planets and prizes. Change `BOSS_NAME` to respell Chambu.
 - `src/ground.ts`: everything on foot. `src/training.ts`: the lessons. `src/space.ts`: flying.
-- `src/models.ts`, `src/places.ts`: characters, ships and places, all made in code. `src/audio.ts`: sounds, and spoken lines through the browser's speech.
+- `src/models.ts`, `src/shapes.ts`, `src/places.ts`, `src/surfaces.ts`: characters, faces, ships, places and their textures, all made in code. `src/post.ts`: glow and color, switched off by itself on slow phones. `src/audio.ts`: sounds, and spoken lines through the browser's speech.
 - Progress is saved in localStorage. No database.
 
 `npm run dev`, then `?step` exposes `window.game` so a script can move time itself (dev only).

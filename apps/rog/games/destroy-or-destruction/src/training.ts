@@ -37,7 +37,7 @@ export class Training extends Ground {
     this.scene.add(this.master.root);
     // training ring
     for (const [r, c2] of [[5.6, '#5e4a36'], [5.35, '#b89a6e']] as const) {
-      const d = add(this.scene, new THREE.CylinderGeometry(r, r, 0.04, 48), mat(c2), 0, 0.005 + (r < 5.5 ? 0.008 : 0), -10);
+      const d = add(this.scene, new THREE.CylinderGeometry(r, r, 0.04, 64), mat(c2, 0, 0.95, false, 'ground'), 0, 0.005 + (r < 5.5 ? 0.008 : 0), -10);
       d.castShadow = false;
     }
     this.onBlock = (perfect, bolt) => this.blocked(perfect, bolt);

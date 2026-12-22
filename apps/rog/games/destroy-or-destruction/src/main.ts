@@ -6,6 +6,7 @@ import { Ground, type Ctx, type Mode } from './ground';
 import { Input } from './input';
 import { gameFinished, gameStarted } from './lab';
 import { fresh, load, store, type UpgradeId } from './save';
+import { Post } from './post';
 import { Space, type Trip } from './space';
 import { BOSS_NAME, GIANT, MASTER, PLANETS, planetLevel, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
 import { Training } from './training';
@@ -19,18 +20,20 @@ const input = new Input(canvas);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const post = new Post(renderer);
 const pm = new THREE.PMREMGenerator(renderer);
 const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
 const ctx: Ctx = { input, sfx, ui, save: load(), env };
 let mode: Mode;
 let paused = true;
-let ratio = Math.min(devicePixelRatio, 2);
+let ratio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.6 : 2);
 
 function size() {
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight, false);
+  post.size(innerWidth, innerHeight, ratio);
   mode?.resize(innerWidth, innerHeight);
 }
 addEventListener('resize', size);
@@ -292,11 +295,12 @@ function frame(now: number) {
   last = now;
   const dt = Math.min(0.05, raw);
   step(dt);
-  renderer.render(mode.scene, mode.camera);
-  // on a slow phone, draw fewer pixels
+  post.render(mode.scene, mode.camera);
+  // on a slow phone, draw fewer pixels, then skip the glow
   slow = raw > 0.028 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 2);
-  if (slow > 70 && ratio > 1) {
-    ratio = Math.max(1, ratio - 0.35);
+  if (slow > 70 && (ratio > 1 || post.on)) {
+    if (ratio > 1) ratio = Math.max(1, ratio - 0.35);
+    else post.on = false;
     slow = 0;
     size();
   }
@@ -306,5 +310,5 @@ size();
 void title();
 if (import.meta.env.DEV && location.search.includes('step')) {
   // play-testing: the test script moves time itself
-  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get paused() { return paused; }, draw: () => renderer.render(mode.scene, mode.camera) } });
+  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get paused() { return paused; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
 } else requestAnimationFrame(frame);

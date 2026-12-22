@@ -220,7 +220,7 @@ export class Ground implements Mode {
     const { save, env } = ctx;
     const t = def.theme;
     this.scene.environment = env;
-    this.scene.environmentIntensity = t.indoor ? 0.5 : 0.3;
+    this.scene.environmentIntensity = t.indoor ? 0.8 : 0.35;
     this.sun = lights(this.scene, t);
     this.sky = sky(this.scene, t.skyTop, t.skyLow);
     this.fx = new Fx(this.scene);
@@ -248,6 +248,10 @@ export class Ground implements Mode {
     this.rig = new Rig((opts.young ? LOOKS.boy : LOOKS.hero) as Look);
     this.rig.hold(opts.young ? makeStick() : makeSaber(save.color, this.n > 0 ? 1.6 : 1.2, this.n > 6));
     if (this.hasGun) this.rig.handL.add(makeGun('#ff5a3c'));
+    // make every body in this level now, so nothing stutters mid-fight
+    for (const k of new Set(def.rooms.flatMap((r) => r.waves.flat()))) if (k !== 'drone') new Rig(LOOKS[k] as Look);
+    if (def.boss) new Rig(def.boss.look);
+    if (def.boss?.moves.includes('adds')) for (const k of ['guard', 'shooter'] as const) new Rig(LOOKS[k] as Look);
     this.scene.add(this.rig.root, this.glowLight);
     this.trail = new Trail(this.scene, this.rig);
 
@@ -388,7 +392,7 @@ export class Ground implements Mode {
       if (this.n > 9) w.setColor(t3.setHSL((this.time * 0.35) % 1, 1, 0.6));
       this.rig.tip.getWorldPosition(this.glowLight.position);
       this.glowLight.color.copy(w.color);
-      this.glowLight.intensity = 5;
+      this.glowLight.intensity = 4;
       this.ctx.sfx.hum(this.dead ? 0 : 0.5, this.swingT >= 0 ? 150 : 88 + Math.sin(this.time * 7) * 3);
     }
   }
@@ -1313,6 +1317,8 @@ export class Ground implements Mode {
       h.t += dt;
       h.m.rotation.y = h.t * 2.5;
       h.m.position.y = 0.65 + Math.sin(h.t * 3) * 0.1;
+      // you can't walk back to the last room, so hearts left there come along
+      h.m.position.z = Math.min(h.m.position.z, this.starts[this.room] - 1.5);
       const d = dist(h.m.position, this.pos);
       if (this.hp >= this.maxHp || this.dead) return true;
       if (d < 3 && h.t > 0.4) h.m.position.lerp(t1.copy(this.pos).setY(0.65), 1 - Math.exp(-5 * dt));

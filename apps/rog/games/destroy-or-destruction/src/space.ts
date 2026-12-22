@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { disposeScene, Fx, glow } from './fx';
 import type { Ctx, Mode } from './ground';
-import { makeFighter, makeGiant, makePlanet, makePlayerShip, makeRaider, mat, neon } from './models';
+import { makeFighter, makeGiant, makePlanet, makePlayerShip, makeRaider, neon } from './models';
+import { boulder, rockMat } from './places';
 import { count } from './save';
 import { BOSS_NAME, PLANETS, RAIDERS } from './story';
 
@@ -191,7 +192,7 @@ export class Space implements Mode {
   }
 
   private field(n: number, size: number) {
-    const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat('#6a6070', 0.1, 0.95, true), n);
+    const m = new THREE.InstancedMesh(boulder(3), rockMat('#8a7f86'), n);
     const mx = new THREE.Matrix4();
     for (let i = 0; i < n; i++) {
       const p = V().set(rnd(-size, size), rnd(-60, 60), rnd(-size, size));
