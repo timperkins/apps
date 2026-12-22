@@ -397,7 +397,7 @@ function update(dt) {
   const R = P.R, me = G.me, os = G.os;
   P.t += dt;
   if (P.phase === 'set') {
-    if (P.t > .95) { P.phase = 'live'; P.t = 0; sfx.whistle(); showMsg('HIKE!', '', '', .5); }
+    if (P.t > 1.6) { P.phase = 'live'; P.t = 0; sfx.whistle(); showMsg('HIKE!', '', '', .5); }
   } else if (P.phase === 'live') {
     // runner
     const wantCharge = inp.charge || keyCharge;
@@ -906,6 +906,34 @@ function draw() {
   drawField();
   if (P) {
     const oc = G.opp;
+    // the play: each receiver's route, drawn like a playbook
+    if (P.mode === 'pass' && P.phase !== 'over') {
+      const pre = P.phase === 'set';
+      cx.save(); cx.lineCap = 'round'; cx.lineJoin = 'round';
+      cx.globalAlpha = pre ? .95 : .55;
+      cx.strokeStyle = '#ffe65a'; cx.fillStyle = '#ffe65a';
+      cx.lineWidth = Math.max(2.5, S * (pre ? .26 : .18)); cx.setLineDash([S * .7, S * .45]);
+      for (const r of P.recs) {
+        const pts = [[r.x, r.y]];
+        for (let i = r.wi; i < r.wp.length; i++) {
+          let [x, y] = r.wp[i];
+          const [px, py] = pts[pts.length - 1];
+          const lim = G.los + 26;
+          if (y > lim && y > py) { const k = (lim - py) / (y - py); x = px + (x - px) * k; y = lim; pts.push([x, y]); break; }
+          pts.push([x, y]);
+        }
+        if (pts.length < 2) continue;
+        cx.beginPath(); pts.forEach(([x, y], i) => i ? cx.lineTo(sx(x), sy(y)) : cx.moveTo(sx(x), sy(y))); cx.stroke();
+        const [x1, y1] = pts[pts.length - 1], [x0, y0] = pts[pts.length - 2];
+        const ang = Math.atan2(sy(y1) - sy(y0), sx(x1) - sx(x0)), hs = S * .8;
+        cx.setLineDash([]); cx.beginPath();
+        cx.moveTo(sx(x1), sy(y1));
+        cx.lineTo(sx(x1) - Math.cos(ang - .5) * hs, sy(y1) - Math.sin(ang - .5) * hs);
+        cx.lineTo(sx(x1) - Math.cos(ang + .5) * hs, sy(y1) - Math.sin(ang + .5) * hs);
+        cx.closePath(); cx.fill(); cx.setLineDash([S * .7, S * .45]);
+      }
+      cx.restore();
+    }
     const list = [];
     for (const d of P.defs) list.push({ p: d, o: { c: oc.c, c2: oc.c2, face: -1, lying: d.stun > 0, rot: d.rot, stars: d.stun > 0 } });
     for (const b of P.blks) list.push({ p: b, o: { c: ME.c, c2: ME.c2, h: ME.h, face: 1 } });

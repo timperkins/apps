@@ -1,4 +1,4 @@
-// Stack & Siege check: builds every rival castle, then plays bot-vs-bot battles headless and checks
+// Castle Wars (first called Stack & Siege) check: builds every rival castle, then plays bot-vs-bot battles headless and checks
 // each one settles without falling down by itself and ends with a winner. npm run siege-check
 import { KINGDOMS, LAND, STARTER, buildBotCastle, canPlace, cleanDesign, designCost } from '../src/games/stack-siege/data';
 import { Battle } from '../src/games/stack-siege/sim';

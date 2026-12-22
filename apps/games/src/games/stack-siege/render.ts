@@ -1,4 +1,4 @@
-// Stack & Siege drawing: sky, hills, the field, every castle piece, shots, aiming dots and particles.
+// Castle Wars (first called Stack & Siege) drawing: sky, hills, the field, every castle piece, shots, aiming dots and particles.
 // The canvas is set up so 1 unit = 1 metre with y going up, so pieces draw in their own body frame.
 import { isWeapon, type PieceKind, type WeaponKind } from './data';
 

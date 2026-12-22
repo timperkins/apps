@@ -29,6 +29,12 @@ export interface House {
   plate: Pt; // the cookie plate's middle (on the table)
   spots: Pt[]; // places kids wander to
   doors: Pt[];
+  /** Mirrored left to right (the fireplace is on the right wall). */
+  flip: boolean;
+  /** Which colors this house is painted in (see render.ts). */
+  theme: number;
+  /** Extra cookies lying around the house to pick up on the way. */
+  extras: Pt[];
 }
 
 export const HIDE_NAMES: Record<HideKind, string> = { closet: 'the closet', pantry: 'the pantry', couch: 'behind the couch', curtain: 'behind the curtains' };
@@ -36,9 +42,9 @@ export const HIDE_NAMES: Record<HideKind, string> = { closet: 'the closet', pant
 export function buildHouse(seed: number): House {
   for (let tries = 0; tries < 40; tries++) {
     const h = tryBuild(seed + tries * 7919);
-    if (h) { h.seed = seed; return h; }
+    if (h) { h.seed = seed; return dressUp(h, seed); }
   }
-  return tryBuild(1)!;
+  return dressUp(tryBuild(1)!, seed);
 }
 
 function tryBuild(seed: number): House | null {
@@ -137,7 +143,7 @@ function tryBuild(seed: number): House | null {
 
   if (hides.length < 3) return null;
   const house: House = {
-    seed, w, h, t, room, mx, my, furn, hides, beds, fire, fireWall, tree, plate, doors,
+    seed, w, h, t, room, mx, my, furn, hides, beds, fire, fireWall, tree, plate, doors, flip: false, theme: 0, extras: [],
     spots: [
       { x: mx / 2, y: my / 2 + 1 }, { x: (mx + w) / 2, y: my / 2 + 1 }, { x: mx / 2, y: (my + h) / 2 }, { x: (mx + w) / 2, y: (my + h) / 2 },
       fire, ...doors,
@@ -156,6 +162,41 @@ function tryBuild(seed: number): House | null {
   }
   house.spots = house.spots.map((p) => nearestFloor(house, p));
   return house;
+}
+
+/** Makes each house a little different: its colors, which way round it is, and stray cookies along the way. */
+function dressUp(hs: House, seed: number): House {
+  const r = rng(seed ^ 0x5a17);
+  hs.theme = Math.floor(r() * THEMES);
+  if (r() < 0.5) mirror(hs);
+  // 2 to 4 cookies on open floor away from the fireplace, the tree and the beds
+  const d = flood(hs, hs.fire.x, hs.fire.y);
+  const busy = [hs.fire, hs.tree, hs.plate, ...hs.beds.map((b) => b.up), ...hs.hides.map((q) => ({ x: q.x + 0.5, y: q.y + 0.5 }))];
+  const want = 2 + Math.floor(r() * 3);
+  for (let tries = 0; tries < 200 && hs.extras.length < want; tries++) {
+    const x = 1 + Math.floor(r() * (hs.w - 2)), y = 1 + Math.floor(r() * (hs.h - 2));
+    if (hs.t[y * hs.w + x] !== FLOOR || d[y * hs.w + x] < 0) continue;
+    const p = { x: x + 0.5, y: y + 0.5 };
+    if (busy.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2) || hs.extras.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 4)) continue;
+    hs.extras.push(p);
+  }
+  return hs;
+}
+export const THEMES = 4;
+
+function mirror(hs: House) {
+  const { w, h } = hs;
+  const t = new Uint8Array(w * h), room: Room[] = new Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { t[y * w + x] = hs.t[y * w + (w - 1 - x)]; room[y * w + x] = hs.room[y * w + (w - 1 - x)]; }
+  hs.t = t; hs.room = room;
+  const fp = (p: Pt) => ({ x: w - p.x, y: p.y });
+  hs.mx = w - 1 - hs.mx;
+  hs.furn = hs.furn.map((f) => ({ ...f, x: w - f.x - f.w }));
+  hs.hides = hs.hides.map((q) => ({ ...q, x: w - 1 - q.x }));
+  hs.beds = hs.beds.map((b) => ({ head: fp(b.head), up: fp(b.up) }));
+  hs.fire = fp(hs.fire); hs.fireWall = fp(hs.fireWall); hs.tree = fp(hs.tree); hs.plate = fp(hs.plate);
+  hs.spots = hs.spots.map(fp); hs.doors = hs.doors.map(fp);
+  hs.flip = true;
 }
 
 export const tileAt = (hs: House, x: number, y: number) => {
