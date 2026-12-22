@@ -1,5 +1,6 @@
 import { FINISH, buildTrack, gapAt, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
+import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
@@ -518,17 +519,22 @@ export class Race {
 
     // sky
     const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-    sky.addColorStop(0, '#5ec2ec');
-    sky.addColorStop(1, '#d4f4c4');
+    sky.addColorStop(0, '#4f7f9c');
+    sky.addColorStop(0.55, '#a9bfb4');
+    sky.addColorStop(1, '#e6d9ae');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, groundY + 2);
-    ctx.fillStyle = 'rgba(255,250,200,0.9)';
-    ctx.beginPath();
-    ctx.arc(cw * 0.82, groundY * 0.22, 34 * scale, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, cw * 0.2, groundY * 0.2, 260 * scale, '#ffd890', 0.7);
+    glow(ctx, cw * 0.2, groundY * 0.2, 60 * scale, '#fff6dc', 1);
+    // drifting cloud banks
+    for (let i = 0; i < 26; i++) {
+      const span = cw + 500 * scale;
+      const px = ((((i * 211 * scale - camX * 0.04 * scale + now * 4) % span) + span) % span) - 250 * scale;
+      puff(ctx, px, groundY * (0.12 + ((i * 37) % 40) / 130), (60 + ((i * 53) % 70)) * scale, i % 3 ? '#f4eee0' : '#c9cfcc', 0.3);
+    }
 
     // far hills and a volcano
-    ctx.fillStyle = '#7fb889';
+    ctx.fillStyle = '#8ea79a';
     ctx.beginPath();
     ctx.moveTo(0, groundY);
     for (let px = 0; px <= cw + 10; px += 10) {
@@ -538,19 +544,16 @@ export class Race {
     ctx.lineTo(cw, groundY);
     ctx.fill();
     const vx = ((((2600 - camX * 0.1) % 3000) + 3000) % 3000) * scale - 200 * scale;
-    ctx.fillStyle = '#6a7d6a';
+    ctx.fillStyle = '#7b8a86';
     ctx.beginPath();
     ctx.moveTo(vx - 160 * scale, groundY - 60 * scale);
     ctx.lineTo(vx - 30 * scale, groundY - 220 * scale);
     ctx.lineTo(vx + 30 * scale, groundY - 220 * scale);
     ctx.lineTo(vx + 160 * scale, groundY - 60 * scale);
     ctx.fill();
-    ctx.fillStyle = 'rgba(240,240,240,0.7)';
-    for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 3; i++) {
       const pt = (now * 0.3 + i / 3) % 1;
-      ctx.beginPath();
-      ctx.arc(vx + pt * 40 * scale, groundY - (230 + pt * 70) * scale, (10 + pt * 18) * scale, 0, Math.PI * 2);
-      ctx.fill();
+      puff(ctx, vx + pt * 60 * scale, groundY - (226 + pt * 90) * scale, (18 + pt * 46) * scale, '#5c5a58', 0.7 * (1 - pt));
     }
 
     // jungle trees, far to near
@@ -594,12 +597,33 @@ export class Race {
       if (b < left || a > right) return;
       const x0 = sx(Math.max(a, left)),
         x1 = sx(Math.min(b, right));
-      ctx.fillStyle = '#7a5230';
-      ctx.fillRect(x0, sy(0), x1 - x0, ch - sy(0) + 20);
-      ctx.fillStyle = '#5aa83a';
-      ctx.fillRect(x0, sy(0) - 3 * scale, x1 - x0, 10 * scale);
-      ctx.fillStyle = '#6a4424';
-      for (let s = Math.ceil(Math.max(a, left) / 70) * 70; s < Math.min(b, right); s += 70) ctx.fillRect(sx(s + ((s * 13) % 40)), sy(-26 - ((s * 7) % 30)), 6 * scale, 4 * scale);
+      const top = sy(0);
+      ctx.fillStyle = fillOf(ctx, 'dirt', sx(0), top, 150 * scale);
+      ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
+      const deep = ctx.createLinearGradient(0, top, 0, ch);
+      deep.addColorStop(0, 'rgba(20,12,6,0.05)');
+      deep.addColorStop(1, 'rgba(20,12,6,0.75)');
+      ctx.fillStyle = deep;
+      ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
+      // turf with a ragged edge, and blades standing up along the top
+      ctx.fillStyle = fillOf(ctx, 'grass', sx(0), top, 90 * scale);
+      ctx.beginPath();
+      ctx.moveTo(x0, top - 2 * scale);
+      ctx.lineTo(x1, top - 2 * scale);
+      const g0 = Math.floor(Math.max(a, left) / 6) * 6;
+      const g1 = Math.min(b, right);
+      for (let w = g1; w >= g0; w -= 6) ctx.lineTo(Math.min(x1, Math.max(x0, sx(w))), top + (9 + Math.sin(w * 1.7) * 3 + Math.sin(w * 0.31) * 4) * scale);
+      ctx.fill();
+      ctx.beginPath();
+      for (let w = g0; w < g1; w += 6) {
+        const bx = sx(w);
+        const tall = (4 + ((w * 31) % 7)) * scale;
+        const lean = Math.sin(now * 1.6 + w * 0.05) * 2 * scale + ((w % 5) - 2) * scale;
+        ctx.moveTo(bx - 1.6 * scale, top);
+        ctx.lineTo(bx + lean, top - tall);
+        ctx.lineTo(bx + 1.6 * scale, top);
+      }
+      ctx.fill();
     };
     let from = -10000;
     for (const g of this.track.gaps) {
@@ -609,18 +633,26 @@ export class Race {
         // river
         const x0 = sx(g.x),
           x1 = sx(g.x + g.w);
-        ctx.fillStyle = '#5a3a20';
+        ctx.fillStyle = fillOf(ctx, 'mud', sx(0), sy(0), 150 * scale);
         ctx.fillRect(x0, sy(0), x1 - x0, ch);
         const wy = sy(-34);
         const wg = ctx.createLinearGradient(0, wy, 0, ch);
-        wg.addColorStop(0, '#4fc3f7');
-        wg.addColorStop(1, '#1a5f9a');
+        wg.addColorStop(0, '#9db8a8');
+        wg.addColorStop(0.08, '#4f7a72');
+        wg.addColorStop(1, '#12302f');
         ctx.fillStyle = wg;
         ctx.beginPath();
         ctx.moveTo(x0, ch);
         for (let px = x0; px <= x1; px += 4) ctx.lineTo(px, wy + Math.sin(px / (8 * scale) + now * 4) * 2.5 * scale);
         ctx.lineTo(x1, ch);
         ctx.fill();
+        // sun glinting on the ripples
+        for (let i = 0; i < 9; i++) {
+          const gx = x0 + (((i * 0.37 + now * 0.03) % 1) * 0.86 + 0.07) * (x1 - x0);
+          const a = 0.15 + 0.25 * Math.max(0, Math.sin(now * 3 + i * 2.1));
+          ctx.fillStyle = `rgba(255,244,214,${a})`;
+          ctx.fillRect(gx - 9 * scale, wy + (6 + (i % 4) * 7) * scale, 18 * scale, 1.2 * scale);
+        }
       }
     }
     drawGround(from, 1e9);
@@ -693,6 +725,8 @@ export class Race {
         ctx.stroke();
       }
     }
+
+    finish(ctx, cw, ch);
 
     // friends off screen: an arrow at the left or right edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -800,9 +834,16 @@ export class Race {
     const ctx = this.ctx;
     const w = th.w * s,
       h = th.h * s;
+    if (th.kind === 'log' || th.kind === 'rock') shadow(ctx, x + w * 0.55, gy + 2 * s, w * 0.7, 7 * s, 0.65);
     if (th.kind === 'log') {
-      ctx.fillStyle = '#7a4a22';
+      ctx.fillStyle = fillOf(ctx, 'bark', x, gy, 60 * s);
       roundRect(ctx, x, gy - h, w, h, h / 2);
+      ctx.fill();
+      const round = ctx.createLinearGradient(0, gy - h, 0, gy);
+      round.addColorStop(0, 'rgba(255,226,170,0.35)');
+      round.addColorStop(0.4, 'rgba(0,0,0,0)');
+      round.addColorStop(1, 'rgba(0,0,0,0.7)');
+      ctx.fillStyle = round;
       ctx.fill();
       ctx.strokeStyle = '#5a3412';
       ctx.lineWidth = 2 * s;
@@ -825,7 +866,7 @@ export class Race {
       ctx.ellipse(x + w * 0.35, gy - h, 6 * s, 3 * s, -0.4, 0, Math.PI * 2);
       ctx.fill();
     } else if (th.kind === 'rock') {
-      ctx.fillStyle = '#7d7d88';
+      ctx.fillStyle = fillOf(ctx, 'rock', x, gy, 80 * s);
       ctx.beginPath();
       ctx.moveTo(x, gy + 2);
       ctx.lineTo(x + w * 0.08, gy - h * 0.6);
@@ -846,7 +887,7 @@ export class Race {
       ctx.ellipse(x + w * 0.7, gy - h * 0.88, 7 * s, 3 * s, 0.2, 0, Math.PI * 2);
       ctx.fill();
     } else if (th.kind === 'mud') {
-      ctx.fillStyle = '#5a3a1c';
+      ctx.fillStyle = fillOf(ctx, 'mud', x, gy, 70 * s);
       ctx.beginPath();
       ctx.ellipse(x + w / 2, gy + 1 * s, w / 2, 7 * s, 0, 0, Math.PI * 2);
       ctx.fill();
