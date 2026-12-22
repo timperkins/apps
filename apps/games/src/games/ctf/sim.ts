@@ -9,7 +9,8 @@ export type Phase = 'lobby' | 'play' | 'end';
 export const BASE_SPEED = 4.4;
 export const BAT_RANGE = 1.5;
 export const BAT_COOLDOWN = 0.6;
-export const JAIL_TIME = 25;
+/** Tim: if nobody breaks you out in 15 seconds, you're freed anyway (back at your base). */
+export const JAIL_TIME = 15;
 export const FLAG_RETURN = 15;
 export const SPECIAL_CD = 30; // Tim's page: "special (every 30s)"
 export const END_TIME = 8;
@@ -394,12 +395,19 @@ export class Host {
     for (const [id, b] of this.bots) { const p = this.players.get(id); if (p) this.botTick(p, b, dt, t); }
   }
 
+  /** Out of jail (broken out or time's up): Tim says you go back to your base. */
+  private release(p: P, t: number) {
+    const sp = this.spawnSpot(p.team);
+    p.jail = 0; p.hp = CHARACTERS[p.ch].hearts; p.hurt = t + 2;
+    p.x = sp.x; p.y = sp.y; p.f = p.team === RED ? 0 : Math.PI; p.tp++;
+  }
+
   private rules(t: number, dt: number) {
     const m = this.field;
     for (const p of this.players.values()) {
       if (p.jail && t >= p.jail) {
-        p.jail = 0; p.hp = CHARACTERS[p.ch].hearts; p.hurt = t + 2;
-        this.toast('Your jail time is up. Go!', p.id);
+        this.release(p, t);
+        this.toast('Your jail time is up. Back to your base!', p.id);
       }
       if (p.jail) continue;
       // hearts come back slowly on your own side
@@ -412,7 +420,7 @@ export class Host {
       if (inRect(j, p.x, p.y, 0.2)) {
         const freed = [...this.players.values()].filter((o) => o.team === p.team && o.jail);
         if (freed.length) {
-          for (const o of freed) { o.jail = 0; o.hp = CHARACTERS[o.ch].hearts; o.hurt = t + 2.5; }
+          for (const o of freed) { this.release(o, t); this.toast(`${p.name} broke you out! Back to your base.`, o.id); }
           this.fx.push({ k: 'free', x: p.x, y: p.y, team: p.team });
           this.toast(`${p.name} broke ${freed.length === 1 ? freed[0].name : freed.length + ' teammates'} out of jail!`);
           this.stat(p.id, 'Jailbreaks');
@@ -509,17 +517,20 @@ export class Host {
     const carrying = theirs.carrier === p.id;
     const jailed = [...this.players.values()].filter((o) => o.team === p.team && o.jail);
     const item = carrying ? null : this.items.find((it) => t >= it.land && dist(it, p) < 4);
+    // Tim: bots try really hard to break teammates out. Everyone goes except whoever has the flag
+    // (and defenders chasing someone who has our flag).
+    const rescue = jailed.length > 0 && !carrying && (b.job === 'attack' || mine.carrier === -1);
     if (carrying) { goal = m.base[p.team]; key = 'home'; }
-    else if (item) { goal = item; key = 'item' + item.id; }
+    else if (rescue) {
+      const j = m.jail[1 - p.team];
+      goal = { x: j.x + j.w / 2, y: j.y + j.h / 2 }; key = 'free';
+    } else if (item) { goal = item; key = 'item' + item.id; }
     else if (mine.carrier !== -1) {
       // someone has our flag: chase them (only hittable on our side, so wait for them there)
       const c = this.players.get(mine.carrier);
       if (c) { goal = c; key = 'chase' + c.id; }
     } else if (!mine.home && (b.job === 'defend' || dist(p, mine) < 10)) { goal = mine; key = 'return'; }
-    else if (jailed.length && b.job === 'attack' && t - (jailed[0].jail - JAIL_TIME) > 3) {
-      const j = m.jail[1 - p.team];
-      goal = { x: j.x + j.w / 2, y: j.y + j.h / 2 }; key = 'free';
-    } else if (b.job === 'attack') {
+    else if (b.job === 'attack') {
       if (theirs.carrier === -1) { goal = theirs; key = 'flag'; }
       else { const c = this.players.get(theirs.carrier); if (c) { goal = { x: c.x, y: c.y + 1 }; key = 'escort'; } }
     } else {
@@ -533,7 +544,9 @@ export class Host {
     }
     // use the special to get away (or Blocker to stay safe) when an enemy is close and we're on their side
     const threat = enemies.find((o) => sideOf(p.x) === o.team && dist(o, p) < 2.6);
-    if (threat && t >= p.cd && Math.random() < dt * 4) {
+    // on a rescue, use the special to get there faster or safer as soon as we're on their side
+    const rushing = key === 'free' && sideOf(p.x) !== p.team;
+    if ((threat || rushing) && t >= p.cd && Math.random() < dt * 4) {
       const f = goal ? Math.atan2(goal.y - p.y, goal.x - p.x) : p.f;
       this.power(p, f, t);
     }

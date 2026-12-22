@@ -25,7 +25,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'pet-simulator',
     title: 'Pet Simulator',
-    tagline: 'You\'re a young wizard. Travel from your house through the Leaf, Ice, Fire, Water and Electric lands to each keystone, battle wild pets, rescue them to join your team and upgrade them with coins. Bring all five crystals together to fight Malvor the Dark Wizard.',
+    tagline: 'You\'re a young wizard. Battle beside your pets through the Leaf, Ice, Fire, Water and Electric lands, rescue the pets you beat, and do power tasks to refill your magic. Win each keystone\'s crystal and bring all five together to fight Malvor the Dark Wizard.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ps-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a5a"/><stop offset="1" stop-color="#7a4bc4"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ps-sky)"/>
@@ -245,7 +245,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'popcorn',
     title: 'P.C.',
-    tagline: 'You\'re a popcorn kernel! Pick Shield, Throw or Heal and dodge butter, salt, fire and microwave sparks. Survive the timer, then the meltdown, or you POP. 4 stages from Easy to Nightmare.',
+    tagline: 'You\'re a popcorn kernel on a hot pan! The butter in the middle shoots everywhere. Pick Shield, Throw or Heal, play with real people who join and bots who fill in, and survive Butter, Salt, Fire and Microwave without popping.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#3b3632"/>
       <circle cx="60" cy="44" r="40" fill="#4a4540"/><circle cx="60" cy="44" r="28" fill="none" stroke="#5a554f" stroke-width="2"/>

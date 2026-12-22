@@ -17,6 +17,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Your wizard battles too, beside 2 pets all at once; rescue your first pet, guardians appear at the keystone, and power tasks refill magic"
+   },
+   {
     "d": "2026-12-19",
     "t": "New wizard pet-battle adventure across five element lands",
     "pr": 545
@@ -183,6 +187,10 @@
  "popcorn": {
   "out": "2026-12-17",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "P.C. goes online: the butter sits in the middle of a round pan and shoots everywhere, real people join the same pan and bots fill the empty spots"
+   },
    {
     "d": "2026-12-17",
     "t": "Add P.C., a popcorn kernel dodging game with Shield, Throw or Heal and 4 stages",
@@ -607,6 +615,10 @@
  "ctf": {
   "out": "2026-12-07",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Jail until rescued or 15 s, back to base, bots rush to rescue"
+   },
    {
     "d": "2026-12-07",
     "t": "Capture the flag with Ghostly, Zip and Blocker",
@@ -1516,7 +1528,7 @@
   "updates": [
    {
     "d": "2026-12-02",
-    "t": "Add Purrista, a chill cat caf\u00e9 game",
+    "t": "Add Purrista, a chill cat café game",
     "pr": 323
    }
   ]

@@ -165,4 +165,16 @@ for (let i = 0; i < h.light.v.length; i++) if (h.light.v[i] !== h2.light.v[i]) f
 if (h2.w.quest !== 6 || h2.w.shrines !== 7 || h2.litLamps() !== h.litLamps() || h2.w.hearts.join() !== h.w.hearts.join()) fail('the saved world loads back different');
 ok(`saving and loading keep everything (${(JSON.stringify(saved).length / 1024).toFixed(1)} KB)`);
 
+
+// 9. day and night go round by themselves (day 520 s, night 95 s), and night brings more shadows
+const h3 = new Host();
+h3.join('Cat', {}, { role: 0, lv: 1, xp: 0 });
+h3.forcePos(0, 0, 0);
+for (let i = 0; i < 519 * 10; i++) h3.tick(0.1);
+if (h3.w.night) fail('night came too early');
+for (let i = 0; i < 20; i++) h3.tick(0.1);
+if (!h3.w.night) fail('night never came');
+for (let i = 0; i < 96 * 10; i++) h3.tick(0.1);
+if (h3.w.night || h3.w.nights !== 1) fail(`morning never came (night ${h3.w.night}, nights ${h3.w.nights})`);
+ok('a 520 second day, a 95 second night, then morning');
 console.log(`all good: ${(h.light.fraction(land) * 100).toFixed(1)}% color, lamps ${h.litLamps()}/${LAMPS.length}, levels ${h.debug().ps.map((p) => p.lv).join('/')}`);
