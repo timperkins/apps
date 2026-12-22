@@ -608,6 +608,10 @@
   "out": "2026-12-07",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Jail until rescued or 15 s, back to base, bots rush to rescue"
+   },
+   {
     "d": "2026-12-07",
     "t": "Capture the flag with Ghostly, Zip and Blocker",
     "pr": 403
