@@ -238,6 +238,14 @@ const GAMES: Game[] = [
     color: '#ff7a59',
     path: true,
   },
+  {
+    id: 'maze-monster',
+    name: 'Maze Monster',
+    emoji: '👹',
+    blurb: 'Find 3 keys and escape the dark maze before the monster catches you. Up to 8 players.',
+    color: '#7a2fe0',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
