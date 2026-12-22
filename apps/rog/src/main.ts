@@ -134,6 +134,14 @@ const GAMES: Game[] = [
     color: '#2a9d8f',
     path: true,
   },
+  {
+    id: 'snowball-fort',
+    name: 'Snowball Fort',
+    emoji: '⛄',
+    blurb: 'Build a snow fort with your team, then win the snowball fight. Up to 8 players.',
+    color: '#3b8ee8',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
