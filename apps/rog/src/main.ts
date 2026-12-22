@@ -76,6 +76,13 @@ const GAMES: Game[] = [
     blurb: 'Dig for gold with your treasure map, and watch out for pirates! Up to 8 players.',
     color: '#d9a21b',
   },
+  {
+    id: 'star-wars',
+    name: 'Star Wars',
+    emoji: '⚔️',
+    blurb: 'Be Roger, Derek, Kasen or Hendrix. Save the city from the sky, or flatten it with a butt slam!',
+    color: '#5b6cf0',
+  },
 ];
 
 function gameUrl(id: string): string {

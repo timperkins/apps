@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "site": "trom-star-wars",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
