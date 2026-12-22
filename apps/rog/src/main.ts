@@ -79,6 +79,14 @@ const GAMES: Game[] = [
     color: '#d9a21b',
   },
   {
+    id: 'destroy-or-destruction',
+    name: 'Destroy or Destruction',
+    emoji: '⚔️',
+    blurb: 'Learn to defend yourself, earn your lightsaber, raid ships in space and beat 11 bosses.',
+    color: '#c2362c',
+    path: true,
+  },
+  {
     id: 'shark-tank-escape',
     name: 'Shark Tank Escape',
     emoji: '🦈',
