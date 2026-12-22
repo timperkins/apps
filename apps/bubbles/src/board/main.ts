@@ -848,6 +848,19 @@ function setCloudColor(container: HTMLElement, rgba: string, opacity?: number) {
   container.style.setProperty('--cloud-opacity', String(opacity ?? (m ? Number(m[2]) : 1)));
 }
 
+/**
+ * A bubble's unscaled size. Remembered while a bubble is being dragged, so moving it doesn't
+ * force the browser to lay the page out again on every frame.
+ */
+const sizes = new WeakMap<HTMLElement, { w: number; h: number }>();
+function sizeOf(el: HTMLElement): { w: number; h: number } {
+  const known = draggingId ? sizes.get(el) : undefined;
+  if (known) return known;
+  const size = { w: el.offsetWidth, h: el.offsetHeight };
+  sizes.set(el, size);
+  return size;
+}
+
 /** The little trail of circles from the head to each bubble. */
 function drawTails() {
   const size = clamp(layout.scale * 1.4, 1, 1.5);
@@ -863,22 +876,22 @@ function drawTails() {
     const dist = Math.hypot(dx, dy);
     if (dist < 1) continue;
     // Distance from the bubble's centre to its edge along the line to the head.
-    const rx = (el.offsetWidth / 2) * bubbleScale;
-    const ry = (el.offsetHeight / 2) * bubbleScale;
+    const { w, h } = sizeOf(el);
+    const rx = (w / 2) * bubbleScale;
+    const ry = (h / 2) * bubbleScale;
     const ux = dx / dist;
     const uy = dy / dist;
     const edge = 1 / Math.sqrt((ux * ux) / (rx * rx) + (uy * uy) / (ry * ry));
     const span = dist - edge;
     if (span < 30) continue;
-    // A steady trail of circles, growing from the head toward the bubble, closer together on
-    // longer trails so the connection never breaks up. Solid colour with a white rim so they stand
-    // out against the photo.
-    const count = clamp(Math.round(span / 30), 4, 10);
+    // A close-set trail of circles, growing from the head toward the bubble, about one every
+    // 15px so it reads as a clear line. Solid colour with a white rim so they stand out on the photo.
+    const count = clamp(Math.round(span / 15), 6, 48);
     const solid = b.color.replace(/[\d.]+\)$/, '1)');
     for (let i = 0; i < count; i++) {
       const f = i / (count - 1);
       const t = 0.03 + f * 0.85;
-      const d = (6 + f * 12) * size;
+      const d = (5 + f * 9) * size;
       const x = head.x + ux * span * t;
       const y = head.y + uy * span * t;
       parts.push(
@@ -894,12 +907,30 @@ function attachDrag(el: HTMLDivElement) {
   let dragging = false;
   const bubble = () => bubbles.find((b) => b.id === el.dataset.id);
 
+  let frame = 0;
+  let last = { x: 0, y: 0 };
   el.addEventListener('pointerdown', (e) => {
     const b = bubble();
     if (!b || (e.target as HTMLElement).closest('.pop')) return;
     start = { px: e.clientX, py: e.clientY, x: b.x, y: b.y, id: e.pointerId };
     dragging = false;
+    // Hold on to the pointer from the start, so a quick flick can't slip off the bubble.
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer may already be gone.
+    }
   });
+  /** Move the bubble and its trail at most once per frame, however fast the pointer reports. */
+  const moveTo = () => {
+    frame = 0;
+    const b = bubble();
+    if (!b || !dragging) return;
+    b.x = last.x;
+    b.y = last.y;
+    positionBubble(b);
+    drawTails();
+  };
   el.addEventListener('pointermove', (e) => {
     const b = bubble();
     if (!start || !b || e.pointerId !== start.id) return;
@@ -907,21 +938,23 @@ function attachDrag(el: HTMLDivElement) {
     const dy = e.clientY - start.py;
     if (!dragging && Math.hypot(dx, dy) > 6) {
       dragging = true;
+      for (const other of elements.values()) sizeOf(other);
       draggingId = b.id;
-      el.setPointerCapture(e.pointerId);
       el.classList.add('dragging');
       layer.append(el); // bring to front
     }
     if (dragging) {
-      b.x = clamp(start.x + dx / innerWidth, 0.03, 0.97);
-      b.y = clamp(start.y + dy / innerHeight, 0.03, 0.97);
-      positionBubble(b);
-      drawTails();
+      last = { x: clamp(start.x + dx / innerWidth, 0.03, 0.97), y: clamp(start.y + dy / innerHeight, 0.03, 0.97) };
+      frame ||= requestAnimationFrame(moveTo);
     }
   });
   const end = (e: PointerEvent) => {
     if (!start || e.pointerId !== start.id) return;
     const wasDrag = dragging;
+    if (frame) {
+      cancelAnimationFrame(frame);
+      moveTo();
+    }
     const { x: startX, y: startY } = start;
     start = null;
     dragging = false;

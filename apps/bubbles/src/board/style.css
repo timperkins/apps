@@ -270,6 +270,7 @@ button {
 
 .bubble.dragging {
   cursor: grabbing;
+  will-change: left, top;
   filter: drop-shadow(0 8px 18px rgba(60, 60, 50, 0.24));
 }
 

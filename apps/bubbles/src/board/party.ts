@@ -294,109 +294,203 @@ export function throwParty(color: string) {
 // An original cartoon star (no real person's likeness) strolls on, winks and gives a thumbs up,
 // with a line of encouragement that nods to a famous film.
 
-const STAR_LINES: { line: string; film: string }[] = [
-  { line: "You're gonna need a bigger to-do list!", film: 'Jaws' },
-  { line: 'May the focus be with you.', film: 'Star Wars' },
-  { line: 'To infinity and the next task!', film: 'Toy Story' },
-  { line: 'You went the distance, champ!', film: 'Rocky' },
-  { line: 'Just keep swimming. You’re crushing it!', film: 'Finding Nemo' },
-  { line: 'Show me the progress! Oh wait, you just did.', film: 'Jerry Maguire' },
-  { line: 'Houston, we have a success!', film: 'Apollo 13' },
-  { line: 'There’s no place like done.', film: 'The Wizard of Oz' },
-  { line: 'Hakuna matata. That one’s handled!', film: 'The Lion King' },
-  { line: 'Here’s looking at you, kid. Nicely done.', film: 'Casablanca' },
-  { line: 'Carpe diem! You seized it.', film: 'Dead Poets Society' },
-  { line: 'I’ll be back… to cheer the next one.', film: 'The Terminator' },
-  { line: 'Life is like a box of chocolates. You just finished one!', film: 'Forrest Gump' },
-  { line: 'You’re the chosen one. Of getting things done.', film: 'The Matrix' },
-  { line: 'Roads? Where you’re going, there are only more wins.', film: 'Back to the Future' },
-  { line: 'Ogres have layers. So do to-do lists. Layer done!', film: 'Shrek' },
-  { line: 'Just when you thought it was safe… another task, gone.', film: 'Jaws 2' },
-  { line: 'Nobody puts a finished task in the corner!', film: 'Dirty Dancing' },
-  { line: 'You is kind, you is smart, you is productive.', film: 'The Help' },
-  { line: 'Adventure is out there. And you just found some.', film: 'Up' },
+/**
+ * Characters from Tim's favourite films pop in to cheer: original cartoon figures dressed as a
+ * nod to each film (not the actors), with a line adapted from the film.
+ */
+interface Character {
+  film: string;
+  lines: string[];
+  skin: string;
+  /** Sleeve colour of the raised arm. */
+  sleeve: string;
+  /** Drawn behind the head (long hair, capes, hoods). */
+  back?: string;
+  /** The body, below the neck. */
+  body: string;
+  /** Hair or hats, drawn over the head. */
+  top: string;
+  /** Glasses, masks or beards, drawn over the face. */
+  face?: string;
+  /** What the raised hand holds; a thumbs up when missing. */
+  prop?: string;
+}
+
+const THUMB = (skin: string) =>
+  `<rect x="96" y="70" width="17" height="17" rx="6" fill="${skin}"/><rect x="100" y="56" width="7" height="17" rx="3.5" fill="${skin}"/>`;
+const FIST = (skin: string) => `<rect x="96" y="72" width="17" height="15" rx="6" fill="${skin}"/>`;
+
+export const CHARACTERS: Character[] = [
+  {
+    film: 'Cool Runnings',
+    lines: ['Feel the rhythm, feel the rhyme. That to-do got done on time!', 'Bobsled time? No, done time!'],
+    skin: '#8a5a3c',
+    sleeve: '#f2c230',
+    body: `<path d="M28 150 Q32 104 60 100 Q88 104 92 150 Z" fill="#f2c230"/>
+      <path d="M40 104 L58 150 M80 104 L62 150" stroke="#1f8a4c" stroke-width="7"/>
+      <path d="M40 104 L58 150 M80 104 L62 150" stroke="${INK}" stroke-width="1" fill="none" opacity="0.4"/>`,
+    top: `<path d="M31 60 Q30 30 60 29 Q90 30 89 60 L82 56 Q60 46 38 56 Z" fill="#f2c230"/>
+      <path d="M46 31 Q60 26 74 31 L72 52 Q60 48 48 52 Z" fill="#1f8a4c" stroke="none"/>
+      <path d="M31 60 Q30 30 60 29 Q90 30 89 60 L82 56 Q60 46 38 56 Z" fill="none"/>`,
+  },
+  {
+    film: 'Monty Python and the Holy Grail',
+    lines: [
+      'We are the knights who say… NICE!',
+      'Your to-do was but a flesh wound. Now it’s done!',
+      'Bring out your… finished tasks!',
+    ],
+    skin: '#f3c7a1',
+    sleeve: '#9aa3a8',
+    body: `<path d="M28 150 Q32 104 60 100 Q88 104 92 150 Z" fill="#9aa3a8"/>
+      <path d="M40 106 L80 106 L78 150 L42 150 Z" fill="#fffaf0"/>
+      <path d="M60 110 L60 146 M48 124 L72 124" stroke="#c0392b" stroke-width="6"/>`,
+    top: `<path d="M30 66 Q28 30 60 28 Q92 30 90 66 L84 66 Q84 40 60 40 Q36 40 36 66 Z" fill="#b8c0c4"/>
+      <path d="M60 28 L60 40" stroke-width="2"/>`,
+    face: `<path d="M48 76 Q60 82 72 76" fill="none" stroke="#8a5a3c" stroke-width="3"/>`,
+    // Coconut halves, clip-clop.
+    prop: `<g class="clop"><path d="M92 82 a10 10 0 0 1 20 0 Z" fill="#7a4e2d"/><path d="M92 82 a10 10 0 0 1 20 0" fill="none"/>
+      <path d="M94 92 a10 10 0 0 0 20 0 Z" fill="#7a4e2d"/><path d="M98 92 L110 92" stroke="#f5efe3" stroke-width="2"/></g>`,
+  },
+  {
+    film: 'Harry Potter',
+    lines: ['Ten points to you!', 'Mischief managed, and so is that to-do!', 'That was properly magical. Brilliant!'],
+    skin: '#f6d3b3',
+    sleeve: '#26262e',
+    body: `<path d="M26 150 Q30 104 60 100 Q90 104 94 150 Z" fill="#26262e"/>
+      <path d="M48 101 L60 120 L72 101 Z" fill="#fffaf0"/>
+      <path d="M44 100 Q60 112 76 100 L78 108 Q60 120 42 108 Z" fill="#8e1c1c"/>
+      <path d="M50 104 L50 112 M58 106 L58 115 M66 106 L66 114 M73 103 L73 110" stroke="#e8b923" stroke-width="3"/>
+      <path d="M44 108 L40 140 L50 140 L50 110 Z" fill="#8e1c1c"/>
+      <path d="M41 120 L50 120 M41 130 L50 130" stroke="#e8b923" stroke-width="3"/>`,
+    top: [30, 38, 46, 54, 62, 70, 78, 86, 90].map((x, i) => `<path d="M${x - 6} ${50 - (i % 3) * 3} L${x} ${30 + (i % 2) * 5} L${x + 6} ${50 - (i % 2) * 4} Z" fill="#2a1f1a"/>`).join('') + `<path d="M34 52 Q34 32 60 31 Q86 32 86 52 Q72 42 60 44 Q46 42 34 52 Z" fill="#2a1f1a"/>`,
+    face: `<circle cx="50" cy="60" r="8" fill="none" stroke-width="2.5"/><circle cx="70" cy="60" r="8" fill="none" stroke-width="2.5"/><path d="M58 60 L62 60"/>
+      <path d="M62 42 l3 4 l-3 2 l3 4" fill="none" stroke="#c0392b" stroke-width="2"/>`,
+    prop: `${FIST('#f6d3b3')}<path d="M104 74 L120 40" stroke="#5a3a22" stroke-width="4"/>
+      <g class="sparkle" fill="#fff8d0" stroke="#f2c14e" stroke-width="1.5"><path d="M120 36 l3 -7 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 Z"/></g>`,
+  },
+  {
+    film: 'The Lord of the Rings',
+    lines: [
+      'A to-do is never late. You finished precisely when you meant to.',
+      'One does not simply finish a to-do… but you did!',
+      'Even the smallest task can change the course of the day.',
+    ],
+    skin: '#f0cfb4',
+    sleeve: '#8d9498',
+    body: `<path d="M24 150 Q30 104 60 100 Q90 104 96 150 Z" fill="#8d9498"/>
+      <path d="M58 101 L58 150" stroke="#6d7478" stroke-width="2"/>`,
+    top: `<path d="M18 52 Q60 40 102 52 Q60 58 18 52 Z" fill="#7d8488"/>
+      <path d="M36 50 Q50 10 84 -8 Q74 20 84 50 Z" fill="#8d9498"/>`,
+    face: `<path d="M36 68 Q38 116 60 126 Q82 116 84 68 Q72 80 60 78 Q48 80 36 68 Z" fill="#e4e2dc"/>
+      <path d="M46 74 Q60 70 74 74" fill="none" stroke="#e4e2dc" stroke-width="5"/>`,
+    prop: `${FIST('#f0cfb4')}<path d="M104 150 L106 30 Q110 22 116 28" stroke="#6b4a2b" stroke-width="5" fill="none"/>`,
+  },
+  {
+    film: 'Star Trek',
+    lines: ['Make it so. And you did!', 'Engage! To-do complete, Captain.', 'That was highly… logical. Well done.'],
+    skin: '#e8b48f',
+    sleeve: '#d9a521',
+    body: `<path d="M28 150 Q32 104 60 100 Q88 104 92 150 Z" fill="#d9a521"/>
+      <path d="M44 103 Q60 112 76 103" fill="none" stroke="#1d1d24" stroke-width="5"/>
+      <path d="M70 116 L74 108 L78 116 L74 114 Z" fill="#e8c66a"/>`,
+    top: `<path d="M32 56 Q30 30 60 30 Q90 30 88 56 Q84 40 60 40 Q40 40 32 56 Z" fill="#3a2a22"/>`,
+  },
+  {
+    film: 'Star Wars',
+    lines: ['Do, or do not. You did!', 'The Force is strong with this to-do list.', 'May the focus be with you. Always.'],
+    skin: '#e8b48f',
+    sleeve: '#6b4a2b',
+    back: `<path d="M22 150 Q22 96 34 80 L86 80 Q98 96 98 150 Z" fill="#6b4a2b"/>`,
+    body: `<path d="M30 150 Q34 104 60 100 Q86 104 90 150 Z" fill="#e6d7b8"/>
+      <path d="M48 101 L60 130 L72 101" fill="none" stroke="#cdbb95" stroke-width="3"/>
+      <path d="M34 132 L86 132" stroke="#6b4a2b" stroke-width="6"/>`,
+    top: `<path d="M32 58 Q28 28 62 28 Q92 30 88 58 Q78 40 62 42 Q46 40 32 58 Z" fill="#7a5233"/>`,
+    prop: `${FIST('#e8b48f')}<path d="M104 76 L104 86" stroke="#9aa3a8" stroke-width="6"/>
+      <path class="blade" d="M104 72 L104 18" stroke="#7fd4ff" stroke-width="7"/>
+      <path d="M104 72 L104 18" stroke="#ffffff" stroke-width="2.5"/>`,
+  },
+  {
+    film: 'Pride and Prejudice',
+    lines: [
+      'It is a truth universally acknowledged that you just crushed it.',
+      'You have bewitched this to-do list, body and soul.',
+      'I declare, after all, there is no enjoyment like finishing!',
+    ],
+    skin: '#f6d3b3',
+    sleeve: '#f1e4d0',
+    back: `<path d="M34 60 Q30 92 40 100 L80 100 Q90 92 86 60 Z" fill="#6a4128"/>`,
+    body: `<path d="M30 150 Q36 108 60 100 Q84 108 90 150 Z" fill="#f1e4d0"/>
+      <path d="M42 112 Q60 118 78 112" fill="none" stroke="#7d9fb8" stroke-width="5"/>`,
+    top: `<path d="M24 62 Q22 22 60 20 Q98 22 96 62 Q86 40 60 38 Q34 40 24 62 Z" fill="#e9d6a6"/>
+      <path d="M30 56 Q60 46 90 56" fill="none" stroke="#7d9fb8" stroke-width="4"/>
+      <path d="M36 48 Q46 36 60 38 Q48 42 44 52 Z" fill="#6a4128" stroke="none"/>
+      <path d="M26 62 Q20 86 34 96 M94 62 Q100 86 86 96" fill="none" stroke="#7d9fb8" stroke-width="3"/>`,
+    prop: `${FIST('#f6d3b3')}<path d="M104 78 L88 52 A30 30 0 0 1 122 50 Z" fill="#f4c4c4"/>
+      <path d="M104 78 L94 52 M104 78 L104 48 M104 78 L114 50" fill="none" stroke-width="1.5"/>`,
+  },
+  {
+    film: 'The Mask of Zorro',
+    lines: ['Z is for “zat one’s done!”', 'A swish, a flourish… and the to-do falls!', 'Olé! Another task, conquered.'],
+    skin: '#d9a07a',
+    sleeve: '#1d1d24',
+    back: `<path d="M26 150 Q24 100 40 92 L80 92 Q96 100 94 150 Z" fill="#1d1d24"/>`,
+    body: `<path d="M30 150 Q34 104 60 100 Q86 104 90 150 Z" fill="#26262e"/>
+      <path d="M32 130 Q60 138 88 130 L88 138 Q60 146 32 138 Z" fill="#b23a48"/>`,
+    top: `<path d="M14 44 Q60 32 106 44 Q60 52 14 44 Z" fill="#1d1d24"/>
+      <path d="M38 42 Q40 18 60 16 Q80 18 82 42 Z" fill="#1d1d24"/>`,
+    face: `<path d="M34 56 Q46 50 60 56 Q74 50 86 56 L86 66 Q74 62 60 66 Q46 62 34 66 Z" fill="#1d1d24"/>
+      <path d="M34 60 L22 66 M86 60 L98 54" stroke="#1d1d24" stroke-width="4"/>
+      <path d="M50 76 Q60 74 70 76" fill="none" stroke="#2a1f1a" stroke-width="3"/>`,
+    prop: `${FIST('#d9a07a')}<path d="M104 80 L130 14" stroke="#c9ced3" stroke-width="3"/>
+      <path d="M96 80 Q104 70 112 80" fill="none" stroke="#e8b923" stroke-width="3"/>`,
+  },
 ];
 
-const SKIN = ['#f6d3b3', '#e8b48f', '#c98d63', '#9a6644', '#6f4a33', '#f3c7a1'];
-const HAIR = ['#2f2420', '#5a3a22', '#c48a3a', '#e8c66a', '#8a2d1d', '#d9d4cc', '#1c1c24'];
-const OUTFIT = ['#2b2d42', '#7b2d42', '#1f4e5f', '#5b3a7a', '#b23a48', '#d4a017'];
-
-function starSvg(): string {
-  const skin = pick(SKIN);
-  const hair = pick(HAIR);
-  const suit = pick(OUTFIT);
-  const gown = Math.random() < 0.5;
-  const hairStyle = Math.floor(Math.random() * 3);
-  const hairBack =
-    hairStyle === 2 ? `<path d="M30 60 Q28 30 60 28 Q92 30 90 60 L96 112 Q60 122 24 112 Z" fill="${hair}"/>` : '';
-  const hairTop = [
-    // A big swoop.
-    `<path d="M32 58 Q28 26 62 26 Q92 28 88 56 Q80 38 62 40 Q52 34 40 46 Q36 50 32 58 Z" fill="${hair}"/>`,
-    // Curls.
-    [30, 40, 50, 60, 70, 80, 90].map((x, i) => `<circle cx="${x}" cy="${40 - Math.abs(3 - i) * -1.5 - (i % 2) * 4}" r="10" fill="${hair}"/>`).join(''),
-    // Long hair with a side part.
-    `<path d="M32 60 Q30 28 62 28 Q90 30 88 60 Q84 40 70 38 Q50 36 40 48 Z" fill="${hair}"/>`,
-  ][hairStyle];
-  const outfit = gown
-    ? `<path d="M30 150 Q34 106 60 100 Q86 106 90 150 Z" fill="${suit}"/>
-       <g fill="#fff" opacity="0.7">${[38, 50, 62, 74, 84].map((x, i) => `<circle cx="${x}" cy="${118 + (i % 2) * 14}" r="1.6"/>`).join('')}</g>
-       <path d="M44 104 Q60 112 76 104" stroke="#f2c14e" stroke-width="3" fill="none"/>`
-    : `<path d="M28 150 Q32 104 60 100 Q88 104 92 150 Z" fill="${suit}"/>
-       <path d="M52 101 L60 128 L68 101 Z" fill="#fffaf0"/>
-       <path d="M52 106 L60 110 L52 114 Z M68 106 L60 110 L68 114 Z" fill="#c0392b"/>`;
+export function characterSvg(c: Character): string {
+  // Masks and big glasses hide the wink, so those characters just grin.
+  const eyes = c.face?.includes('r="8"') || c.film === 'The Mask of Zorro'
+    ? c.film === 'The Mask of Zorro'
+      ? `<circle cx="50" cy="60" r="2.6" fill="#fff" stroke="none"/><circle cx="70" cy="60" r="2.6" fill="#fff" stroke="none"/>`
+      : `<circle cx="50" cy="60" r="3" fill="${INK}" stroke="none"/><circle cx="70" cy="60" r="3" fill="${INK}" stroke="none"/>`
+    : `<circle cx="50" cy="60" r="3.2" fill="${INK}" stroke="none"/>
+      <circle cx="70" cy="60" r="3.2" fill="${INK}" stroke="none">
+        <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
+      </circle>
+      <path d="M65 61 Q70 56 75 61" fill="none" opacity="0">
+        <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
+      </path>`;
   return `<svg viewBox="0 0 130 150" width="130" height="150" aria-hidden="true" overflow="visible">
     <g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-      ${hairBack}
-      ${outfit}
-      <rect x="53" y="84" width="14" height="18" rx="5" fill="${skin}"/>
-      <circle cx="60" cy="62" r="27" fill="${skin}"/>
-      ${hairTop}
-      <!-- Sunglasses pushed up on the head. -->
-      <g transform="translate(0 -22)">
-        <rect x="38" y="50" width="19" height="12" rx="5" fill="#1d1d24"/>
-        <rect x="63" y="50" width="19" height="12" rx="5" fill="#1d1d24"/>
-        <path d="M57 55 L63 55" />
-      </g>
-      <!-- Eyes: the right one winks. -->
-      <circle cx="50" cy="60" r="3.2" fill="${INK}" stroke="none"/>
-      <g>
-        <circle cx="70" cy="60" r="3.2" fill="${INK}" stroke="none">
-          <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
-        </circle>
-        <path d="M65 61 Q70 56 75 61" fill="none" opacity="0">
-          <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.3;0.32;0.55;0.57" dur="2.8s" fill="freeze"/>
-        </path>
-      </g>
-      <path d="M46 52 Q50 49 54 51 M66 51 Q70 48 74 51" fill="none" stroke-width="2"/>
-      <circle cx="43" cy="68" r="4" fill="#f4a6a6" stroke="none" opacity="0.7"/>
-      <circle cx="77" cy="68" r="4" fill="#f4a6a6" stroke="none" opacity="0.7"/>
-      <!-- A big grin. -->
-      <path d="M47 70 Q60 84 73 70 Z" fill="#fff"/>
-      <path d="M47 70 Q60 84 73 70" fill="none"/>
-      <!-- Thumbs up. -->
+      ${c.back ?? ''}
+      ${c.body}
+      <rect x="53" y="84" width="14" height="18" rx="5" fill="${c.skin}"/>
+      <circle cx="60" cy="62" r="27" fill="${c.skin}"/>
+      <circle cx="43" cy="69" r="4" fill="#f4a6a6" stroke="none" opacity="0.6"/>
+      <circle cx="77" cy="69" r="4" fill="#f4a6a6" stroke="none" opacity="0.6"/>
+      ${eyes}
+      <path d="M47 71 Q60 85 73 71 Z" fill="#fff"/>
+      <path d="M47 71 Q60 85 73 71" fill="none"/>
+      ${c.face ?? ''}
+      ${c.top}
       <g class="star-arm">
-        <path d="M86 112 Q100 104 104 86" stroke="${suit}" stroke-width="11" fill="none"/>
-        <path d="M86 112 Q100 104 104 86" stroke="${INK}" stroke-width="2.5" fill="none" opacity="0"/>
-        <rect x="96" y="70" width="17" height="17" rx="6" fill="${skin}"/>
-        <rect x="100" y="56" width="7" height="17" rx="3.5" fill="${skin}"/>
-      </g>
-      <!-- Ting! -->
-      <g fill="#fff8d0" stroke="#f2c14e" stroke-width="1.5" opacity="0">
-        <path d="M80 74 l3 -7 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 Z"/>
-        <animate attributeName="opacity" values="0;0;1;0" keyTimes="0;0.58;0.65;0.8" dur="2.8s" fill="freeze"/>
+        <path d="M86 112 Q100 104 104 86" stroke="${c.sleeve}" stroke-width="11" fill="none"/>
+        ${c.prop ?? THUMB(c.skin)}
       </g>
     </g>
   </svg>`;
 }
 
-/** The star steps in with a line, winks and gives a thumbs up, then bows out. */
+/** A character from one of Tim's favourite films steps in with a line and a cheer, then bows out. */
 export function starCameo() {
   document.querySelector('.star-cameo')?.remove();
-  const { line, film } = pick(STAR_LINES);
+  const character = pick(CHARACTERS);
+  const line = pick(character.lines);
+  const film = character.film;
   const el = document.createElement('div');
   el.className = 'star-cameo';
   el.setAttribute('role', 'status');
-  el.innerHTML = `<div class="star-spot" aria-hidden="true"></div><div class="star-figure">${starSvg()}</div>
+  el.innerHTML = `<div class="star-spot" aria-hidden="true"></div><div class="star-figure">${characterSvg(character)}</div>
     <div class="star-says"><p></p><small></small></div>`;
   el.querySelector('p')!.textContent = `“${line}”`;
   el.querySelector('small')!.textContent = `a little nod to ${film}`;
@@ -434,7 +528,7 @@ export function starCameo() {
     ],
     { duration: 3000, easing: 'ease-out', fill: 'forwards' },
   );
-  // Camera flashes from the paparazzi.
+  // A few bright flashes, like a premiere.
   for (let i = 0; i < 5; i++) {
     const f = document.createElement('span');
     f.className = 'star-flash';
