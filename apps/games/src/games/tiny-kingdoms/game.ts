@@ -57,6 +57,15 @@ const DIFF: Record<Difficulty, { grace: number; gap: number; mult: number; hp: n
   normal: { grace: 180, gap: 70, mult: 1, hp: 1 },
   hard: { grace: 120, gap: 55, mult: 1.4, hp: 1.15 },
 };
+/** Computer kingdoms: seconds between decisions, free income a second (of each), and how big an army they gather before the first attack. */
+const BOT: Record<Difficulty, { think: number; bonus: number; army: number }> = {
+  easy: { think: 3, bonus: 0, army: 9 },
+  normal: { think: 2, bonus: 0.2, army: 8 },
+  hard: { think: 1.2, bonus: 0.5, army: 7 },
+};
+/** What a computer kingdom builds, in order (counting what it already has). */
+const BOT_PLAN: BuildKind[] = ['barracks', 'house', 'archery', 'house', 'tower', 'house', 'mansion', 'barracks', 'tower', 'house', 'monastery', 'mansion'];
+export interface GameOpts { black: boolean; bots: number }
 
 const CARRY: Record<Res, number> = { wood: 6, gold: 6, meat: 8 };
 export const START_STOCK = { gold: 60, wood: 60, meat: 30 };
@@ -85,6 +94,7 @@ export interface Arrow { x: number; y: number; tx: number; ty: number; target: n
 export interface Kingdom {
   slot: number; stock: Record<Res, number>; order: Order; heroId: number; respawn: number;
   castleId: number; cx: number; cy: number; out: boolean;
+  bot?: boolean; thinkT?: number; attackAt?: number; // computer kingdoms
 }
 export interface Input { mx: number; my: number; atk: boolean; guard: boolean }
 export type Fx = [kind: number, x: number, y: number]; // kinds: 0 explosion, 1 dust, 2 heal, 3 splash, 4 big explosion, 5 tree hit and 6 gold hit (x, y are the tile)
@@ -153,7 +163,6 @@ export function plotSpots(cx: number, cy: number): [number, number][] {
 }
 
 const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
-const enemies = (a: number, b: number) => a !== WILD && b !== WILD && (a === BLACK) !== (b === BLACK);
 /** Units that cost 1 of whatever you have most of. */
 export const ANY_COST: UnitKind[] = ['fighter', 'tiny'];
 /** Each tiny warrior you see on the map is a crowd of this many. */
@@ -182,6 +191,9 @@ export interface Snap {
   fx: Fx[];
   snd: SoundEv[];
   wave: number; next: number; bhp: number; state: 'play' | 'won' | 'lost'; msg: string[];
+  ffa?: boolean; // no Black castle: every kingdom for itself
+  win?: number; // with no Black castle, the last kingdom standing
+  bots?: number[]; // computer kingdoms' slots
 }
 
 export class Game {
@@ -205,6 +217,10 @@ export class Game {
   nextWave: number;
   state: 'play' | 'won' | 'lost' = 'play';
   blackCastle = 0;
+  /** Is there a Black castle? Without one, every kingdom is for itself. */
+  black: boolean;
+  /** The last kingdom standing, when there's no Black castle. */
+  winner = -1;
   private nid = 1;
   private r: () => number;
   private byId = new Map<number, Unit | Building>();
@@ -212,14 +228,15 @@ export class Game {
   private garrisonT = 0;
   private herdSpots: [number, number][] = [];
 
-  constructor(seed: number, diff: Difficulty) {
+  constructor(seed: number, diff: Difficulty, opts: GameOpts = { black: true, bots: 0 }) {
     this.seed = seed;
     this.diff = diff;
+    this.black = opts.black;
     this.r = rng(seed);
     this.land = makeLand(seed);
     this.blocked = new Uint8Array(MW * MH);
     this.nextWave = DIFF[diff].grace;
-    this.setupBlack();
+    if (this.black) this.setupBlack();
     this.placeNature();
     this.rebuildBlocked();
   }
@@ -302,18 +319,57 @@ export class Game {
   }
 
 
+  /** Whether teams a and b fight. With a Black castle the players are on one side against it;
+   * without one, and for computer kingdoms always, everyone is against everyone. */
+  foes(a: number, b: number) {
+    if (a === WILD || b === WILD || a === b) return false;
+    if (a === BLACK || b === BLACK) return true;
+    return !this.black || !!this.kingdom(a)?.bot || !!this.kingdom(b)?.bot;
+  }
+
+  /** Corners nobody has yet, for another computer kingdom. */
+  freeSlots() { return [3, 2, 1].filter(s => !this.kingdom(s)); }
+
+  /** A computer kingdom in a free corner. */
+  addBot(): Kingdom | null {
+    const slot = this.freeSlots()[0];
+    if (slot === undefined) return null;
+    const k = this.addKingdom(slot, true);
+    this.say(`${COLOR_NAMES[slot]} is a computer kingdom.`);
+    return k;
+  }
+
+  /** Take a computer kingdom off the island: its castle, buildings and army all go. */
+  removeBot(): boolean {
+    const k = [...this.kingdoms].reverse().find(x => x.bot);
+    if (!k) return false;
+    for (const u of this.units) if (u.team === k.slot) u.dead = true;
+    for (const b of this.buildings) if (b.team === k.slot) { b.dead = true; this.fx.push([1, b.x, b.y - 30]); }
+    this.kingdoms = this.kingdoms.filter(x => x !== k);
+    this.say(`${COLOR_NAMES[k.slot]} (computer) left the island.`);
+    return true;
+  }
+
   /** A player's kingdom, made the first time they play (the host at the start, friends when they join). */
-  addKingdom(slot: number): Kingdom {
+  addKingdom(slot: number, bot = false): Kingdom {
     const old = this.kingdoms.find(k => k.slot === slot);
-    if (old) return old;
+    if (old) {
+      // a friend joining takes over the computer kingdom in their corner
+      if (old.bot && !bot) {
+        old.bot = false; old.order = 'follow';
+        if (!old.out) this.spawnHero(old);
+      }
+      return old;
+    }
     const [cx, cy] = CASTLE_AT[slot];
     const castle = this.addBuilding('castle', slot, cx * TILE, cy * TILE);
     const k: Kingdom = {
       slot, stock: { ...START_STOCK }, order: 'follow', heroId: 0, respawn: 0, castleId: castle.id, cx: cx * TILE, cy: cy * TILE,
       out: false,
     };
+    if (bot) { k.bot = true; k.order = 'defend'; k.thinkT = 2; k.attackAt = BOT[this.diff].army; }
     this.kingdoms.push(k);
-    this.spawnHero(k);
+    if (!bot) this.spawnHero(k);
     for (let i = 0; i < 4; i++) this.addUnit('pawn', slot, k.cx - 90 + i * 60, k.cy + 60);
     // clear trees that ended up on the new castle's spot
     this.trees = this.trees.filter(t => !(Math.abs(t.tx - cx) < 4 && t.ty > cy - 4 && t.ty <= cy + 1));
@@ -483,7 +539,7 @@ export class Game {
     if (u.kind === 'pawn' || u.kind === 'sheep' || u.kind === 'monk' || u.kind === 'hero') return;
     let best = 0, bd = 150;
     for (const b of this.buildings) {
-      if (b.dead || b.kind !== 'wall' || !enemies(u.team, b.team)) continue;
+      if (b.dead || b.kind !== 'wall' || !this.foes(u.team, b.team)) continue;
       const d = this.distToRect(u.x, u.y, b);
       if (d < bd) { bd = d; best = b.id; }
     }
@@ -524,11 +580,11 @@ export class Game {
   }
 
   /** Build anywhere there's room, close to your hero. Returns a message when it can't. */
-  build(slot: number, kind: BuildKind, tx: number, ty: number): string | null {
+  build(slot: number, kind: BuildKind, tx: number, ty: number, ai = false): string | null {
     const k = this.kingdom(slot), h = this.hero(slot);
     if (!k || k.out || !BUILDABLE.includes(kind)) return 'Can’t build now.';
     const { x, y } = spotPx(kind, tx, ty);
-    if (!h || dist(h.x, h.y, x, y) > 260) return 'Walk over there first.';
+    if (!ai && (!h || dist(h.x, h.y, x, y) > 260)) return 'Walk over there first.';
     if (!canPlace(kind, tx, ty, (a, b) => this.tileCode(a, b))) return 'No room there. Find open grass.';
     if (!this.afford(k, BUILD[kind].cost)) return `You need ${costText(BUILD[kind].cost)}.`;
     const b = this.addBuilding(kind, slot, x, y);
@@ -543,10 +599,10 @@ export class Game {
   }
 
   /** Train a unit at one of your buildings. */
-  train(slot: number, bid: number, kind: UnitKind): string | null {
+  train(slot: number, bid: number, kind: UnitKind, ai = false): string | null {
     const k = this.kingdom(slot), b = this.get(bid) as Building | undefined, h = this.hero(slot);
     if (!k || !b || !('maxHp' in b) || b.team !== slot || b.dead || !BUILD[b.kind]?.trains.includes(kind)) return 'Can’t train that here.';
-    if (!h || dist(h.x, h.y, b.x, b.y) > 260) return 'Walk over to the building first.';
+    if (!ai && (!h || dist(h.x, h.y, b.x, b.y) > 260)) return 'Walk over to the building first.';
     const cost = unitCost(kind, k.stock);
     if (!this.afford(k, cost)) return ANY_COST.includes(kind) ? 'You need 1 wood, meat or gold.' : `You need ${costText(cost)}.`;
     if (kind === 'tiny') {
@@ -664,10 +720,76 @@ export class Game {
     if (!castle || castle.dead) {
       if (!k.out) { k.out = true; this.say(`${COLOR_NAMES[k.slot]}’s castle has fallen!`); }
     }
+    if (k.bot) { if (!k.out) this.botTick(k, dt); return; }
     if (!this.get(k.heroId)) {
       k.respawn -= dt;
       if (k.respawn <= 0 && !k.out) { this.spawnHero(k); }
     }
+  }
+
+  /** A computer kingdom: gathers, builds, trains, and attacks when its army is big enough. */
+  private botTick(k: Kingdom, dt: number) {
+    k.thinkT = (k.thinkT ?? 0) - dt;
+    if (k.thinkT > 0) return;
+    const cfg = BOT[this.diff];
+    k.thinkT = cfg.think;
+    for (const r of ['gold', 'wood', 'meat'] as Res[]) k.stock[r] += cfg.bonus * cfg.think;
+    const mine = this.buildings.filter(b => b.team === k.slot && !b.dead);
+    const castle = mine.find(b => b.id === k.castleId);
+    if (!castle) return;
+    const units = this.units.filter(u => u.team === k.slot && !u.dead);
+    const pawns = units.filter(u => u.kind === 'pawn').length;
+    const army = units.filter(u => u.kind !== 'pawn' && u.kind !== 'hero').length;
+    const room = this.cap(k.slot) - this.pop(k.slot);
+    // workers first
+    if (pawns < 7 && room > 0) this.train(k.slot, castle.id, 'pawn', true);
+    // the next building in the plan, on one of the castle's building spots
+    const have = new Map<BuildKind, number>();
+    for (const b of mine) have.set(b.kind, (have.get(b.kind) ?? 0) + 1);
+    const seen = new Map<BuildKind, number>();
+    const next = BOT_PLAN.find(b => { const n = (seen.get(b) ?? 0) + 1; seen.set(b, n); return (have.get(b) ?? 0) < n; });
+    const needRoom = room <= 1 && (have.get('house') ?? 0) + (have.get('mansion') ?? 0) < 8;
+    const want = needRoom ? 'house' : next;
+    if (want && this.afford(k, BUILD[want].cost)) {
+      const s = BUILD[want];
+      const [cx, cy] = CASTLE_AT[k.slot];
+      const spots = [...plotSpots(cx, cy)];
+      // and a few more around the castle once those are full
+      for (let i = 0; i < 10; i++) spots.push([cx + Math.round((this.r() - 0.5) * 24), cy + Math.round((this.r() - 0.5) * 18)]);
+      for (const [bx, by] of spots) {
+        const tx = Math.round(bx - s.w / 2), ty = by - s.h;
+        if (canPlace(want, tx, ty, (a, b) => this.tileCode(a, b)) && !this.build(k.slot, want, tx, ty, true)) break;
+      }
+    }
+    // an army: warriors and archers, lancers when rich, a monk now and then
+    for (const b of army >= (k.attackAt ?? cfg.army) + 4 ? [] : mine) {
+      if (this.cap(k.slot) - this.pop(k.slot) <= 0) break;
+      if (b.kind !== 'barracks' && b.kind !== 'archery' && b.kind !== 'monastery') continue;
+      const pick: UnitKind = b.kind === 'archery' ? 'archer' : b.kind === 'monastery' ? 'monk' : k.stock.gold > 80 && this.r() < 0.35 ? 'lancer' : 'warrior';
+      this.train(k.slot, b.id, pick, true);
+    }
+    // attack once the army is big enough; come home when it's worn down
+    // no attacks before the same head start the Black castle gives
+    if (k.order === 'defend' && army >= (k.attackAt ?? cfg.army) && this.time >= DIFF[this.diff].grace) {
+      k.order = 'attack';
+      k.attackAt = (k.attackAt ?? cfg.army) + 3;
+      for (const u of this.units) if (u.team === k.slot) { u.target = 0; u.path = []; }
+      this.say(`${COLOR_NAMES[k.slot]} (computer) is attacking!`);
+      this.sound('horn', castle.x, castle.y);
+    } else if (k.order === 'attack' && army <= 2) k.order = 'defend';
+  }
+
+  /** Where an army on the attack heads: the nearest castle (or else building) of a kingdom it fights. */
+  private attackGoal(team: number, x: number, y: number): Building | undefined {
+    let best: Building | undefined, bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.dead || b.kind === 'wall' || !this.foes(team, b.team)) continue;
+      // the Black castle is the players' to knock down, so computer kingdoms go after the players
+      if (b.team === BLACK && this.kingdom(team)?.bot) continue;
+      const d = dist(x, y, b.x, b.y) - (b.kind === 'castle' ? 1500 : 0);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
   }
 
   private heroTick(u: Unit, dt: number) {
@@ -697,13 +819,13 @@ export class Game {
     for (const v of this.units) {
       // other players' heroes can be hit too (only heroes: armies stay friends)
       const rival = v.kind === 'hero' && v.team !== u.team && v.team !== BLACK;
-      if (v.dead || v === u || !(enemies(u.team, v.team) || v.kind === 'sheep' || rival)) continue;
+      if (v.dead || v === u || !(this.foes(u.team, v.team) || v.kind === 'sheep' || rival)) continue;
       if (dist(fx, u.y, v.x, v.y) < reach) { this.damage(v, rival ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg, u); hit = true; }
     }
     for (const b of this.buildings) {
       // other players' buildings can be hit too, at a bit less damage
       const rivalB = b.team !== u.team && b.team < BLACK;
-      if (b.dead || !(enemies(u.team, b.team) || rivalB)) continue;
+      if (b.dead || !(this.foes(u.team, b.team) || rivalB)) continue;
       if (this.distToRect(fx, u.y, b) < reach - 20) { this.damageB(b, rivalB ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg, u); hit = true; }
     }
     // chop and mine too
@@ -856,7 +978,7 @@ export class Game {
     // most hurt by share of health, so a giant's huge health doesn't keep every monk busy
     let best: Unit | null = null, bestLack = 0;
     for (const v of this.units) {
-      if (v.dead || v.kind === 'sheep' || enemies(u.team, v.team) || v.team === WILD) continue;
+      if (v.dead || v.kind === 'sheep' || this.foes(u.team, v.team) || v.team === WILD) continue;
       if ((u.team === BLACK) !== (v.team === BLACK)) continue;
       if (v.maxHp - v.hp <= 15) continue;
       const lack = (v.maxHp - v.hp) / v.maxHp;
@@ -933,7 +1055,7 @@ export class Game {
       this.moveTo(u, k.cx + sx * Math.cos(ang) * rr * 0.9 + sx * 80, k.cy + sy * (Math.sin(ang) * rr * 0.6 + 120), dt, 30);
     } else {
       const bc = this.get(this.blackCastle) as Building | undefined;
-      const goal = bc && !bc.dead ? bc : this.buildings.find(b => b.team === BLACK && !b.dead);
+      const goal = this.black && !k.bot ? (bc && !bc.dead ? bc : this.buildings.find(b => b.team === BLACK && !b.dead)) : this.attackGoal(u.team, u.x, u.y);
       if (goal) {
         const r = this.rect(goal);
         const gx = (r.x0 + r.x1) / 2 + ((idx % 5) - 2) * 50, gy = (u.y < goal.y ? r.y0 - 30 : r.y1 + 40);
@@ -953,7 +1075,7 @@ export class Game {
     }
     let best = 0, bd = Infinity;
     for (const v of this.units) {
-      if (v.dead || !enemies(u.team, v.team)) continue;
+      if (v.dead || !this.foes(u.team, v.team)) continue;
       const da = dist(ax, ay, v.x, v.y);
       if (da > aggro && dist(u.x, u.y, v.x, v.y) > s.aggro) continue;
       const d = dist(u.x, u.y, v.x, v.y);
@@ -964,7 +1086,7 @@ export class Game {
     const k = u.team !== BLACK ? this.kingdom(u.team) : undefined;
     if (u.garrison || k?.order === 'defend' || k?.order === 'follow') return 0;
     for (const b of this.buildings) {
-      if (b.dead || !enemies(u.team, b.team)) continue;
+      if (b.dead || !this.foes(u.team, b.team)) continue;
       const d = this.distToRect(u.x, u.y, b);
       if (b.kind === 'wall' && d > 40) continue; // walls only when they're in the way
       if (d < Math.max(s.aggro, 260) && d < bd) { bd = d; best = b.id; }
@@ -1097,7 +1219,7 @@ export class Game {
     // the two nearest enemies (a double tower shoots both)
     let best: Unit | null = null, second: Unit | null = null, bd = range, sd = range;
     for (const v of this.units) {
-      if (v.dead || !enemies(b.team, v.team)) continue;
+      if (v.dead || !this.foes(b.team, v.team)) continue;
       const d = dist(b.x, b.y - 40, v.x, v.y);
       if (d < bd) { second = best; sd = bd; bd = d; best = v; } else if (d < sd) { sd = d; second = v; }
     }
@@ -1161,6 +1283,7 @@ export class Game {
 
   /** The Black kingdom: keeps its guards up and sends bigger and bigger attacks. */
   private blackTick(dt: number) {
+    if (!this.black) { this.ffaTick(); return; }
     const bc = this.get(this.blackCastle) as Building | undefined;
     if (!bc || bc.dead) return;
     const players = Math.max(1, this.kingdoms.filter(k => !k.out).length);
@@ -1186,7 +1309,23 @@ export class Game {
       this.say(`Wave ${w}: ${n} Black soldiers are coming!`);
       this.sound('horn', bc.x, bc.y);
     }
-    if (this.kingdoms.length && this.kingdoms.every(k => k.out)) { this.state = 'lost'; this.sound('lose', bc.x, bc.y); this.say('All the castles have fallen…'); }
+    if (this.kingdoms.some(k => !k.bot) && this.kingdoms.every(k => k.out || k.bot)) { this.state = 'lost'; this.sound('lose', bc.x, bc.y); this.say('All the castles have fallen…'); }
+  }
+
+  /** No Black castle: the game ends when one kingdom is left, or when every player's castle has fallen. */
+  private ffaTick() {
+    if (this.state !== 'play' || this.kingdoms.length < 2) return;
+    const left = this.kingdoms.filter(k => !k.out);
+    if (left.length === 1) {
+      this.winner = left[0].slot;
+      this.state = left[0].bot ? 'lost' : 'won';
+      this.say(`${COLOR_NAMES[this.winner]} is the last kingdom standing!`);
+      this.sound(left[0].bot ? 'lose' : 'win', left[0].cx, left[0].cy);
+    } else if (this.kingdoms.some(k => !k.bot) && this.kingdoms.every(k => k.out || k.bot)) {
+      this.state = 'lost';
+      this.say('Every player’s castle has fallen…');
+      this.sound('lose', left[0]?.cx ?? 0, left[0]?.cy ?? 0);
+    }
   }
 
   // ---------- snapshots for friends (and for drawing) ----------
@@ -1214,6 +1353,7 @@ export class Game {
       snd: this.sounds.splice(0),
       wave: this.wave, next: Math.ceil(this.nextWave), bhp: bc && !bc.dead ? Math.ceil(bc.hp / bc.maxHp * 100) : 0,
       state: this.state, msg: this.msgs.splice(0),
+      ffa: !this.black, win: this.winner, bots: this.kingdoms.filter(k => k.bot).map(k => k.slot),
     };
     return s;
   }
