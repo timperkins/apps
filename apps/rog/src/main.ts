@@ -158,6 +158,14 @@ const GAMES: Game[] = [
     color: '#4f9a2f',
     path: true,
   },
+  {
+    id: 'underwater-city',
+    name: 'Underwater City',
+    emoji: '🐠',
+    blurb: 'Build a city under the sea for the fish people. Pumps for air, kelp for food, and watch out for sharks!',
+    color: '#1b8fc4',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
