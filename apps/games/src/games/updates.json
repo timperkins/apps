@@ -13,6 +13,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Your wizard battles too, beside 2 pets all at once; rescue your first pet, guardians appear at the keystone, and power tasks refill magic"
+   },
+   {
     "d": "2026-12-19",
     "t": "New wizard pet-battle adventure across five element lands",
     "pr": 545
@@ -1512,7 +1516,7 @@
   "updates": [
    {
     "d": "2026-12-02",
-    "t": "Add Purrista, a chill cat caf\u00e9 game",
+    "t": "Add Purrista, a chill cat café game",
     "pr": 323
    }
   ]

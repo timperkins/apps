@@ -68,6 +68,7 @@ button.ghost{background:rgba(255,255,255,.12);box-shadow:none}
   <button class="ghost" id="bExit">← Games</button>
   <span class="chip" id="hCoins">🪙 0</span>
   <span class="chip" id="hCrys"></span>
+  <span class="chip" id="hMp">🔮 10</span>
   <span class="chip" id="hWiz">🧙 Lv 1 <span class="bar"><i></i></span></span>
   <span class="grow"></span>
   <button id="bPets">🐾 Pets</button>
@@ -201,28 +202,29 @@ const SP = {
   nightfang:   { n: 'Nightfang',   el: 'dark', r: 2, b: [66, 18, 13, 12], mv: ['shadowbite', 'curse', 'feast', 'doom'], look: { s: 'tall', e: 'spikes', c: '#33204f', c2: '#ff4f8b' } },
   malvor:      { n: 'Malvor the Dark Wizard', el: 'dark', r: 3, boss: 1, b: [150, 19, 15, 12], mv: ['curse', 'nightterror', 'feast', 'doom'], look: { s: 'wizard', e: 'none', c: '#2a1846', c2: '#ff3d6e' } },
 };
-const STARTERS = ['frostpup', 'sparkfox', 'bubbletoad'];
 
+// Every wand gives your wizard two spells. Spells cost magic (🔮), which only power tasks refill.
 const WANDS = {
-  twig:   { n: 'Twig Wand',   price: 0,   sp: 'Magic Spark',    el: null,       p: 26, d: 'A spark of plain magic.' },
-  frost:  { n: 'Frost Wand',  price: 70,  sp: 'Frost Bolt',     el: 'ice',      p: 34, fx: 'freeze', ch: 0.35, d: 'Ice damage, may freeze.' },
-  ember:  { n: 'Ember Wand',  price: 120, sp: 'Fireball',       el: 'fire',     p: 36, fx: 'burn', ch: 1, d: 'Fire damage and burn.' },
-  tide:   { n: 'Tide Wand',   price: 160, sp: 'Healing Rain',   el: 'water',    p: 0, heal: 0.45, d: 'Heals your pet 45% and clears its bad effects.' },
-  storm:  { n: 'Storm Wand',  price: 230, sp: 'Chain Lightning',el: 'electric', p: 42, fx: 'shock', ch: 1, d: 'Electric damage and shock.' },
-  vine:   { n: 'Vine Wand',   price: 230, sp: 'Strangle Vines', el: 'leaf',     p: 38, fx: 'drain', ch: 1, d: 'Leaf damage that heals your pet.' },
-  star:   { n: 'Star Wand',   price: 380, sp: 'Supernova',      el: 'astral',   p: 140, fx: 'burst', ch: 1, d: 'Big Burst: huge astral damage after 2 turns.' },
+  twig:  { n: 'Twig Wand',  price: 0,   el: null,       d: 'A beginner wand.', sp: [{ n: 'Magic Spark', el: null, p: 42, mp: 2 }, { n: 'Protect', mp: 2, ally: 'shield' }] },
+  frost: { n: 'Frost Wand', price: 70,  el: 'ice',      d: 'Freezing ice magic.', sp: [{ n: 'Frost Bolt', el: 'ice', p: 44, fx: 'freeze', ch: 0.35, mp: 3 }, { n: 'Ice Wall', mp: 4, ally: 'shieldall' }] },
+  ember: { n: 'Ember Wand', price: 120, el: 'fire',     d: 'Burning fire magic.', sp: [{ n: 'Fireball', el: 'fire', p: 46, fx: 'burn', ch: 1, mp: 3 }, { n: 'Flame Wave', el: 'fire', p: 28, fx: 'burn', ch: 0.3, aoe: 1, mp: 5 }] },
+  tide:  { n: 'Tide Wand',  price: 160, el: 'water',    d: 'Healing water magic.', sp: [{ n: 'Water Jet', el: 'water', p: 44, fx: 'soak', ch: 1, mp: 3 }, { n: 'Healing Rain', mp: 5, ally: 'healall' }] },
+  storm: { n: 'Storm Wand', price: 230, el: 'electric', d: 'Crackling electric magic.', sp: [{ n: 'Lightning Bolt', el: 'electric', p: 50, fx: 'shock', ch: 1, mp: 3 }, { n: 'Chain Lightning', el: 'electric', p: 32, fx: 'shock', ch: 0.4, aoe: 1, mp: 5 }] },
+  vine:  { n: 'Vine Wand',  price: 230, el: 'leaf',     d: 'Growing leaf magic.', sp: [{ n: 'Strangle Vines', el: 'leaf', p: 46, fx: 'drain', ch: 1, mp: 3 }, { n: 'Spore Storm', el: 'leaf', p: 20, fx: 'poison', ch: 1, aoe: 1, mp: 5 }] },
+  star:  { n: 'Star Wand',  price: 380, el: 'astral',   d: 'Cosmic astral magic.', sp: [{ n: 'Starlight', el: 'astral', p: 48, fx: 'stun', ch: 0.25, mp: 3 }, { n: 'Supernova', el: 'astral', p: 150, fx: 'burst', ch: 1, mp: 6 }] },
 };
+const spellText = (m) => [m.mp ? `🔮 ${m.mp}` : '', m.p ? `Power ${m.p}` : '', m.aoe ? 'hits every enemy' : '', m.fx ? `${FX[m.fx].i} ${m.ch < 1 ? Math.round(m.ch * 100) + '% ' : ''}${FX[m.fx].d}` : '', m.ally ? { heal: '💚 heals your weakest teammate 35%', shield: '🛡️ shields your weakest teammate', shieldall: '🛡️ shields your whole team', healall: '💚 heals your whole team 30% and clears bad effects' }[m.ally] : ''].filter(Boolean).join(' · ');
 const ARMOR = {
   cloth:   { n: 'Apprentice Robe', price: 0,   def: 0,    hp: 0,    c: '#4b5bd6', d: 'Just a robe.' },
-  leather: { n: 'Leather Cloak',   price: 60,  def: 0.08, hp: 0.04, c: '#8a5a33', d: 'Pets get +8% defense, +4% health.' },
-  frost:   { n: 'Frostguard Mail', price: 150, def: 0.15, hp: 0.06, c: '#6fb8d6', d: 'Pets get +15% defense, +6% health.' },
-  dragon:  { n: 'Dragonscale',     price: 280, def: 0.22, hp: 0.10, c: '#c8432e', d: 'Pets get +22% defense, +10% health.' },
-  star:    { n: 'Starweave Robe',  price: 450, def: 0.30, hp: 0.15, c: '#b57bff', d: 'Pets get +30% defense, +15% health.' },
+  leather: { n: 'Leather Cloak',   price: 60,  def: 0.08, hp: 0.04, c: '#8a5a33', d: 'Your team gets +8% defense, +4% health.' },
+  frost:   { n: 'Frostguard Mail', price: 150, def: 0.15, hp: 0.06, c: '#6fb8d6', d: 'Your team gets +15% defense, +6% health.' },
+  dragon:  { n: 'Dragonscale',     price: 280, def: 0.22, hp: 0.10, c: '#c8432e', d: 'Your team gets +22% defense, +10% health.' },
+  star:    { n: 'Starweave Robe',  price: 450, def: 0.30, hp: 0.15, c: '#b57bff', d: 'Your team gets +30% defense, +15% health.' },
 };
 const ITEMS = {
-  potion:   { n: 'Potion',        i: '🧪', price: 15, d: 'Heals a pet 50%.' },
+  potion:   { n: 'Potion',        i: '🧪', price: 15, d: 'Heals 50% (your weakest teammate in battle).' },
   firework: { n: 'Firework',      i: '🎆', price: 20, d: 'Blasts the enemy pet for big damage.' },
-  feather:  { n: 'Revive Feather',i: '🪶', price: 35, d: 'Brings a knocked out pet back at 50%.' },
+  feather:  { n: 'Revive Feather',i: '🪶', price: 35, d: 'Brings a knocked out teammate back at 50%.' },
 };
 
 // The five maps in order, then the Dark Tower.
@@ -241,13 +243,15 @@ let uid = 1;
 function newSave() {
   return { coins: 20, wiz: { lv: 1, xp: 0 }, pets: [], team: [], wand: 'twig', wands: ['twig'], armor: 'cloth', armors: ['cloth'],
     items: { potion: 2, firework: 1, feather: 0 }, crystals: [0, 0, 0, 0, 0], placed: 0, bosses: [0, 0, 0, 0, 0, 0], chests: {}, won: 0,
-    map: 'house', x: 6.5, y: 5.5, seen: {}, rescued: 0, battles: 0 };
+    map: 'house', x: 6.5, y: 5.5, seen: {}, rescued: 0, battles: 0, mp: 10, whp: null };
 }
 let S = null;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || !S.pets) S = newSave();
   for (const p of S.pets) uid = Math.max(uid, p.id + 1);
+  // older saves: the team is now 2 pets beside the wizard, and the wizard has magic
+  S.team = S.team.slice(0, 2); if (S.mp == null) S.mp = mpMax(); if (S.pets.length) S.started = 1;
 }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function wizName() { try { return (localStorage.getItem('hub.name') || '').trim(); } catch (e) { return ''; } }
@@ -268,12 +272,19 @@ function stats(p, mine) {
   return { hp: Math.round(s.b[0] * g * u * w * (1 + ar.hp)), atk: s.b[1] * g * u * w, def: s.b[2] * g * u * w * (1 + ar.def), spd: s.b[3] * (1 + 0.03 * (p.lv - 1)) * (1 + 0.04 * (p.up || 0)) };
 }
 function petHp(p) { const m = stats(p, true).hp; if (p.hp == null || p.hp > m) p.hp = m; return p.hp; }
-function healAll() { for (const p of S.pets) p.hp = stats(p, true).hp; }
+function healAll() { for (const p of S.pets) p.hp = stats(p, true).hp; S.whp = wizStats().hp; }
+// The wizard fights too. Wizard level and armor make the wizard tougher.
+function wizStats() {
+  const lv = S.wiz.lv, g = 1 + 0.1 * (lv - 1), ar = ARMOR[S.armor];
+  return { hp: Math.round(64 * g * (1 + ar.hp)), atk: 13 * g, def: 12 * g * (1 + ar.def), spd: 11 * (1 + 0.02 * (lv - 1)) };
+}
+function wizHp() { const m = wizStats().hp; if (S.whp == null || S.whp > m) S.whp = m; return S.whp; }
+const mpMax = () => 10 + (S.wiz.lv - 1);
 function upCost(p) { return Math.round(25 * Math.pow(p.up + 1, 1.6) + p.lv * 2); }
 function teamPets() { return S.team.map((id) => S.pets.find((p) => p.id === id)).filter(Boolean); }
 function addPet(sp, lv) {
   const p = makePet(sp, lv); p.hp = stats(p, true).hp; S.pets.push(p);
-  if (S.team.length < 3) S.team.push(p.id);
+  if (S.team.length < 2) S.team.push(p.id);
   S.seen[sp] = 1; return p;
 }
 
@@ -469,6 +480,7 @@ function houseMap() {
   return { id: 'house', n: 'Your House', theme: 'house', w: 12, h: 9, g: rows.map((r) => r.split('')), start: [6.5, 5.5],
     objs: [
       { k: 'bed', x: 2, y: 1.6, r: 0.9 },
+      { k: 'task', t: 'numbers', x: 10.4, y: 6.5, r: 0.55 },
       { k: 'door', x: 5.5, y: 8.4, r: 0.55, to: 'town', at: [5.5, 19.4] },
       { k: 'deco', d: 'table', x: 8.5, y: 3.5 }, { k: 'deco', d: 'rug', x: 6, y: 5 }, { k: 'deco', d: 'shelf', x: 9.5, y: 1.2 }, { k: 'deco', d: 'petbed', x: 2.5, y: 6.5 },
     ] };
@@ -496,6 +508,7 @@ function townMap() {
   REALMS.slice(0, 5).forEach((r, i) => objs.push({ k: 'portal', i, x: PORTAL_X[i], y: 3, r: 0.75 }));
   objs.push({ k: 'altar', x: 15, y: 10, r: 1.0 });
   if (S.placed) objs.push({ k: 'darkportal', x: 15, y: 7.6, r: 0.8 });
+  objs.push({ k: 'task', t: 'wires', x: 8.5, y: 11.5, r: 0.55 }, { k: 'task', t: 'charge', x: 21.5, y: 11.5, r: 0.55 });
   const trees = [[2, 2], [7, 2], [12, 2], [17, 2], [22, 2], [27, 2], [2, 8], [3, 10], [6, 9], [9, 8], [11, 10], [19, 9], [21, 8], [24, 10], [27, 8], [26, 11]];
   for (const [x, y] of trees) g[y][x] = 'T';
   for (const [x, y] of [[12, 9], [18, 9], [12, 11], [18, 11]]) objs.push({ k: 'deco', d: 'flowers', x: x + 0.5, y: y + 0.5 });
@@ -542,8 +555,12 @@ function realmMap(ri) {
   const key = pts[pts.length - 1];
   objs.push({ k: 'keystone', x: key[0] + 0.5, y: key[1] + 0.5, r: 0.9 });
   const n = center.length;
-  const bossAt = center[Math.max(0, n - 7)];
-  objs.push({ k: 'wild', boss: 1, x: bossAt[0] + 0.5, y: bossAt[1] + 0.5, r: 1.1, lead: R.boss[R.boss.length - 1] });
+  // power boxes for refilling magic, beside the path
+  ['wires', 'numbers', 'charge'].forEach((t, i) => {
+    const c = center[Math.floor(n * (0.25 + 0.27 * i))];
+    const y = [c[1] - 1, c[1] + 1].find((yy) => g[yy] && g[yy][c[0]] === '.') ?? c[1];
+    objs.push({ k: 'task', t, x: c[0] + 0.5, y: y + 0.5, r: 0.55 });
+  });
   const count = ri === 5 ? 4 : 6;
   for (let i = 0; i < count; i++) {
     const c = center[Math.floor(n * (0.14 + 0.66 * i / (count - 1)))];
@@ -567,7 +584,6 @@ function enterMap(id, at) {
   if (id === 'house') M = houseMap(); else if (id === 'town') M = townMap(); else M = realmMap(REALMS.findIndex((r) => r.id === id));
   if (id === 'dark' && !S.placed) { M = townMap(); id = 'town'; }
   // Beaten guardians stay beaten; other wild pets come back each visit.
-  if (M.ri != null && S.bosses[M.ri]) M.objs = M.objs.filter((o) => !(o.k === 'wild' && o.boss));
   M.objs = M.objs.filter((o) => !(o.k === 'chest' && S.chests[o.id]));
   const p = at || M.start; player.x = p[0]; player.y = p[1];
   S.map = id; S.x = player.x; S.y = player.y;
@@ -674,6 +690,7 @@ const keys = {};
 addEventListener('keydown', (e) => {
   keys[e.key.toLowerCase()] = 1;
   if (e.key === 'Escape' && mode === 'menu' && modalClose && !$('card').dataset.lock) modalClose();
+  if (mode === 'battle' && B && !B.busy && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const a = alive('foe'); B.target = a[(a.indexOf(B.target) + (e.key === 'ArrowRight' ? 1 : a.length - 1)) % a.length]; panel(); }
   if (mode === 'battle' && B && !B.busy && /^[1-4]$/.test(e.key)) { const b = document.querySelectorAll('#moves button')[+e.key - 1]; if (b && !b.disabled) b.click(); }
 });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = 0; });
@@ -714,11 +731,11 @@ function trigger(o) {
     if (o.to) return enterMap(o.to, o.at);
     if (o.shop) { player.x = o.back[0]; player.y = o.back[1]; inside = new Set(); return openShop(o.shop); }
   }
-  if (o.k === 'bed') { healAll(); persist(); return toast('💤 Your pets had a good rest. Everyone is fully healed!'); }
+  if (o.k === 'bed') { healAll(); persist(); return toast('💤 You had a good rest. Everyone is fully healed!'); }
+  if (o.k === 'task') return openTask(o);
   if (o.k === 'portal') {
     const R = REALMS[o.i];
     if (o.i > 0 && !S.crystals[o.i - 1]) return toast(`🔒 ${R.n} opens when you have the ${EL[REALMS[o.i - 1].el].n} Crystal.`);
-    if (!teamPets().length) return toast('You need a pet first!');
     return enterMap(R.id);
   }
   if (o.k === 'altar') return openAltar();
@@ -734,7 +751,7 @@ function trigger(o) {
   if (o.k === 'wild') return startBattle(o);
   if (o.k === 'keystone') {
     const ri = M.ri;
-    if (!S.bosses[ri]) { const boss = M.objs.find((x) => x.k === 'wild' && x.boss); if (boss) return startBattle(boss); }
+    if (!S.bosses[ri]) return startBattle({ boss: 1 });
     healAll(); persist();
     return openKeystone(ri);
   }
@@ -800,11 +817,18 @@ function drawObj(o) {
   }
   if (o.k === 'keystone') {
     const done = S.crystals[M.ri] || (M.ri === 5 && S.won), c = EL[REALMS[M.ri].el].c;
+    if (!S.bosses[M.ri]) { ctx.fillStyle = `rgba(255,60,90,${0.18 + Math.sin(t * 3) * 0.08})`; ctx.beginPath(); ctx.arc(x, y - T * 0.3, T * 1.1, 0, 7); ctx.fill(); }
     ctx.fillStyle = '#6a6a7a'; ctx.beginPath(); ctx.moveTo(x - T * 0.5, y + T * 0.4); ctx.lineTo(x - T * 0.35, y - T * 0.9); ctx.lineTo(x, y - T * 1.2); ctx.lineTo(x + T * 0.35, y - T * 0.9); ctx.lineTo(x + T * 0.5, y + T * 0.4); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#3a3a48'; ctx.lineWidth = 3; ctx.stroke();
     ctx.shadowColor = c; ctx.shadowBlur = 20; ctx.fillStyle = done ? '#666' : c;
     ctx.save(); ctx.translate(x, y - T * 0.45 + Math.sin(t * 2) * 3); ctx.rotate(Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore();
     ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Keystone', x, y + T * 0.8);
+    return;
+  }
+  if (o.k === 'task') {
+    ctx.fillStyle = '#3a3f55'; ctx.fillRect(x - 13, y - 30, 26, 32); ctx.strokeStyle = '#1d2030'; ctx.lineWidth = 2; ctx.strokeRect(x - 13, y - 30, 26, 32);
+    ctx.fillStyle = o.done ? '#555' : `rgba(255,214,53,${0.7 + Math.sin(t * 5) * 0.3})`; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚡', x, y - 9);
+    if (!o.done) { ctx.strokeStyle = 'rgba(255,214,53,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 2, 18 + Math.sin(t * 4) * 2, 6, 0, 0, 7); ctx.stroke(); }
     return;
   }
   if (o.k === 'exit') { ctx.fillStyle = 'rgba(160,220,255,.35)'; ctx.beginPath(); ctx.ellipse(x, y, T * 0.7, T * 0.35, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#bfe9ff'; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('↩ Town', x, y - T * 0.5); return; }
@@ -827,6 +851,7 @@ function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.st
 function hud() {
   $('hCoins').textContent = `🪙 ${S.coins}`;
   $('hCrys').innerHTML = '💎 ' + REALMS.slice(0, 5).map((r, i) => `<span class="cr" style="background:${S.crystals[i] ? EL[r.el].c : 'transparent'}"></span>`).join('');
+  $('hMp').textContent = `🔮 ${S.mp}/${mpMax()}`;
   $('hWiz').innerHTML = `🧙 Lv ${S.wiz.lv} <span class="bar"><i style="width:${Math.round(100 * S.wiz.xp / wizNeed(S.wiz.lv))}%"></i></span>`;
   const inBattle = mode === 'battle';
   $('bPets').style.display = $('bBag').style.display = inBattle ? 'none' : '';
@@ -847,7 +872,7 @@ function rarityName(r) { return ['Common', 'Uncommon', 'Rare', 'Legendary'][r]; 
 function openPets(sel) {
   const pets = S.pets.slice().sort((a, b) => (S.team.includes(b.id) - S.team.includes(a.id)) || b.lv - a.lv);
   openModal(`<div class="spread"><h2>🐾 Your Pets (${S.pets.length})</h2><button class="ghost" data-close>✕</button></div>
-    <p style="opacity:.8">Gold border = in your battle team (up to 3).</p><div class="grid" id="pg"></div>`, (c) => {
+    <p style="opacity:.8">Gold border = fighting beside your wizard (up to 2).</p><div class="grid" id="pg"></div>`, (c) => {
     const g = c.querySelector('#pg');
     for (const p of pets) {
       const d = document.createElement('div'); d.className = 'pet' + (S.team.includes(p.id) ? ' team' : '');
@@ -869,15 +894,15 @@ function openPet(id) {
     <h3>Moves</h3>${s.mv.map((m, i) => `<div class="mv ${p.lv >= LEARN[i] ? '' : 'lock'}">${p.lv >= LEARN[i] ? '' : `🔒 Lv ${LEARN[i]} · `}${moveLine(m)}</div>`).join('')}
     <div class="row" style="margin-top:12px">
       <button class="gold" id="up" ${p.up >= 8 || S.coins < cost ? 'disabled' : ''}>⬆ Upgrade (🪙 ${cost})</button>
-      <button id="tm" ${!inTeam && S.team.length >= 3 ? 'disabled' : ''}>${inTeam ? 'Take out of team' : 'Put in team'}</button>
+      <button id="tm" ${!inTeam && S.team.length >= 2 ? 'disabled' : ''}>${inTeam ? 'Take out of team' : 'Put in team'}</button>
       ${S.pets.length > 1 && !inTeam ? '<button class="red" id="free">Set free</button>' : ''}
     </div>`, (c) => {
     c.querySelector('#pc').appendChild(petCanvas(p.sp, 130));
     c.querySelector('#back').onclick = () => openPets();
     c.querySelector('#up').onclick = () => { if (S.coins < cost) return; const before = stats(p, true).hp; S.coins -= cost; p.up++; p.hp = (p.hp ?? before) + stats(p, true).hp - before; persist(); toast(`⬆ ${s.n} got stronger!`); openPet(id); };
     c.querySelector('#tm').onclick = () => {
-      if (inTeam) { if (S.team.length <= 1) return toast('Your team needs at least 1 pet.'); S.team = S.team.filter((x) => x !== p.id); }
-      else if (S.team.length < 3) S.team.push(p.id);
+      if (inTeam) { S.team = S.team.filter((x) => x !== p.id); }
+      else if (S.team.length < 2) S.team.push(p.id);
       persist(); openPet(id);
     };
     const fr = c.querySelector('#free'); if (fr) fr.onclick = () => { S.pets = S.pets.filter((x) => x !== p); persist(); toast(`${s.n} went back to the wild. Bye bye!`); openPets(); };
@@ -890,7 +915,7 @@ function strongWeak(el) {
 function openBag() {
   openModal(`<div class="spread"><h2>🎒 Bag</h2><button class="ghost" data-close>✕</button></div>
     <h3>Items</h3><div class="list">${Object.keys(ITEMS).map((k) => `<div class="item"><span style="font-size:26px">${ITEMS[k].i}</span><div class="txt"><b>${ITEMS[k].n} ×${S.items[k]}</b><small>${ITEMS[k].d}</small></div>${k !== 'firework' && S.items[k] ? `<button data-use="${k}">Use</button>` : ''}</div>`).join('')}</div>
-    <h3>Wands</h3><div class="list">${S.wands.map((k) => `<div class="item"><span style="font-size:26px">🪄</span><div class="txt"><b>${WANDS[k].n}</b><small>${WANDS[k].sp}: ${WANDS[k].d}</small></div>${S.wand === k ? '<b>Equipped</b>' : `<button data-wand="${k}">Equip</button>`}</div>`).join('')}</div>
+    <h3>Wands</h3><div class="list">${S.wands.map((k) => `<div class="item"><span style="font-size:26px">🪄</span><div class="txt"><b>${WANDS[k].n}</b><small>${WANDS[k].sp.map((m) => `<b>${m.n}</b> ${spellText(m)}`).join('<br>')}</small></div>${S.wand === k ? '<b>Equipped</b>' : `<button data-wand="${k}">Equip</button>`}</div>`).join('')}</div>
     <h3>Armor</h3><div class="list">${S.armors.map((k) => `<div class="item"><span class="cr" style="width:22px;height:22px;background:${ARMOR[k].c}"></span><div class="txt"><b>${ARMOR[k].n}</b><small>${ARMOR[k].d}</small></div>${S.armor === k ? '<b>Wearing</b>' : `<button data-armor="${k}">Wear</button>`}</div>`).join('')}</div>`, (c) => {
     c.querySelectorAll('[data-wand]').forEach((b) => (b.onclick = () => { S.wand = b.dataset.wand; persist(); openBag(); }));
     c.querySelectorAll('[data-armor]').forEach((b) => (b.onclick = () => { S.armor = b.dataset.armor; persist(); openBag(); }));
@@ -910,10 +935,10 @@ function openShop(kind) {
   if (kind === 'wands' || kind === 'armor') {
     const DB = kind === 'wands' ? WANDS : ARMOR, owned = kind === 'wands' ? S.wands : S.armors;
     openModal(`<div class="spread"><h2>${kind === 'wands' ? '🪄 Wand Shop' : '🛡️ Armor Shop'}</h2><button class="ghost" data-close>✕</button></div>
-      <p style="opacity:.85">${kind === 'wands' ? 'A wand gives you a spell to cast in battle every 3 turns, instead of a pet move. Your wizard level makes it stronger.' : 'Armor makes all of your pets tougher in battle.'}</p>
+      <p style="opacity:.85">${kind === 'wands' ? 'Every wand gives your wizard two spells. Spells use magic 🔮, and power tasks fill it back up.' : 'Armor makes you and your pets tougher in battle.'}</p>
       <p>🪙 ${S.coins}</p><div class="list">${Object.keys(DB).map((k) => {
         const d = DB[k], has = owned.includes(k), on = (kind === 'wands' ? S.wand : S.armor) === k;
-        return `<div class="item"><span style="font-size:26px">${kind === 'wands' ? '🪄' : `<span class="cr" style="width:22px;height:22px;background:${d.c}"></span>`}</span><div class="txt"><b>${d.n}</b> ${d.el ? tag(d.el) : ''}<small>${kind === 'wands' ? `<b>${d.sp}</b>${d.p ? ` · Power ${d.p}` : ''} · ` : ''}${d.d}</small></div>
+        return `<div class="item"><span style="font-size:26px">${kind === 'wands' ? '🪄' : `<span class="cr" style="width:22px;height:22px;background:${d.c}"></span>`}</span><div class="txt"><b>${d.n}</b> ${d.el ? tag(d.el) : ''}<small>${kind === 'wands' ? d.sp.map((m) => `<b>${m.n}</b> ${spellText(m)}`).join('<br>') : d.d}</small></div>
         ${on ? '<b>Equipped</b>' : has ? `<button data-eq="${k}">Equip</button>` : `<button class="gold" data-buy="${k}" ${S.coins < d.price ? 'disabled' : ''}>🪙 ${d.price}</button>`}</div>`;
       }).join('')}</div>`, (c) => {
       c.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => { const k = b.dataset.buy; if (S.coins < DB[k].price) return; S.coins -= DB[k].price; owned.push(k); if (kind === 'wands') S.wand = k; else S.armor = k; persist(); toast(`You got the ${DB[k].n}!`); openShop(kind); }));
@@ -924,7 +949,7 @@ function openShop(kind) {
   if (kind === 'center') {
     healAll(); persist();
     openModal(`<div class="spread"><h2>💗 Pet Center</h2><button class="ghost" data-close>✕</button></div>
-      <p>All your pets are fully healed! Upgrade pets with coins from the 🐾 Pets button.</p><p>🪙 ${S.coins}</p>
+      <p>You and your pets are fully healed! Upgrade pets with coins from 🐾 Pets.</p><p>🪙 ${S.coins}</p>
       <div class="list">${Object.keys(ITEMS).map((k) => `<div class="item"><span style="font-size:26px">${ITEMS[k].i}</span><div class="txt"><b>${ITEMS[k].n}</b> (you have ${S.items[k]})<small>${ITEMS[k].d}</small></div><button class="gold" data-buy="${k}" ${S.coins < ITEMS[k].price ? 'disabled' : ''}>🪙 ${ITEMS[k].price}</button></div>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button id="pets">🐾 Pets and upgrades</button></div>`, (c) => {
       c.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => { const k = b.dataset.buy; if (S.coins < ITEMS[k].price) return; S.coins -= ITEMS[k].price; S.items[k]++; persist(); openShop('center'); }));
@@ -960,234 +985,268 @@ function openKeystone(ri) {
 }
 
 // ================================================================== BATTLE
-let B = null, B0 = null;
+// Everyone fights at once: your wizard and up to 2 pets against up to 3 wild pets.
+// Each round every fighter takes a turn, fastest first, going round in that order.
+let B = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, window.__fast ? 0 : ms));
-function fighter(p, mine) {
-  const st = stats(p, mine);
-  // Leafy Woods is the first land, so its wild pets are a bit weaker.
-  const k = mine || !B0 || B0.ri !== 0 ? 1 : 0.75;
-  return { p, sp: p.sp, el: SP[p.sp].el, lv: p.lv, max: Math.round(st.hp * k), hp: mine ? petHp(p) : Math.round(st.hp * k), atk: st.atk * k, def: st.def * k, spd: st.spd, st: {}, mine };
+const BONK = { n: 'Wand Bonk', el: null, p: 30, mp: 0 };
+const HEAL_CHARM = { n: 'Heal Charm', mp: 3, ally: 'heal' };
+function wizMoves() { return [BONK, ...WANDS[S.wand].sp, HEAL_CHARM]; }
+function fighter(p, side, k) {
+  if (p === 'wizard') {
+    const st = wizStats();
+    return { wiz: 1, sp: 'wizard', el: null, lv: S.wiz.lv, max: st.hp, hp: wizHp(), atk: st.atk, def: st.def, spd: st.spd, st: {}, pend: [], side, out: 0, shake: 0, flash: 0 };
+  }
+  const st = stats(p, side === 'me');
+  return { p, sp: p.sp, el: SP[p.sp].el, lv: p.lv, max: Math.round(st.hp * k), hp: side === 'me' ? petHp(p) : Math.round(st.hp * k), atk: st.atk * k, def: st.def * k, spd: st.spd, st: {}, pend: [], side, out: 0, shake: 0, flash: 0 };
 }
+const fname = (f) => f.wiz ? (wizName() || 'Your wizard') : (f.side === 'foe' && !B.boss ? 'Wild ' : '') + SP[f.sp].n;
+const short = (f) => f.wiz ? (wizName() || 'You') : SP[f.sp].n.replace(' the Dark Wizard', '');
+const side = (s) => B.F.filter((f) => f.side === s);
+const alive = (s) => side(s).filter((f) => f.hp > 0);
+
 function startBattle(o) {
   const team = teamPets();
-  if (!team.some((p) => petHp(p) > 0)) { toast('All your team is knocked out! Rest at home or the Pet Center.'); return enterMap('town', [25.5, 19]); }
+  if (wizHp() <= 0 && !team.some((p) => petHp(p) > 0)) { toast('Your team is knocked out! Rest at home or the Pet Center.'); return enterMap('town', [25.5, 19]); }
   const ri = M.ri, R = REALMS[ri];
   let foes;
   if (o.boss) foes = R.boss.map((sp, i) => makePet(sp, R.lv + 2 + (i === R.boss.length - 1 ? 1 : 0)));
   else {
-    const n = ri === 0 ? (Math.random() < 0.6 ? 1 : 2) : Math.random() < 0.3 ? 1 : Math.random() < 0.65 ? 2 : 3;
+    // Leafy Woods starts gentle: one pet at a time until you have a pet of your own.
+    const n = ri === 0 ? (S.pets.length && Math.random() < 0.45 ? 2 : 1) : Math.random() < 0.3 ? 1 : Math.random() < 0.6 ? 2 : 3;
     foes = [makePet(o.lead, R.lv + Math.floor(Math.random() * 2))];
     for (let i = 1; i < n; i++) foes.push(makePet(Math.random() < 0.08 ? R.rare : Math.random() < 0.05 ? pick(['moonmoth', 'cosmeow']) : pick(R.pets), R.lv + Math.floor(Math.random() * 2)));
   }
   for (const f of foes) S.seen[f.sp] = 1;
-  B0 = { ri };
-  B = { o, boss: !!o.boss, ri, mine: team.map((p) => fighter(p, true)), foes: foes.map((p) => fighter(p, false)), mi: 0, fi: 0,
-    wandCd: 0, busy: false, log: '', fx: [], pend: { me: [], foe: [] }, shake: { me: 0, foe: 0 }, flash: { me: 0, foe: 0 }, beaten: [], round: 0, out: { me: 0, foe: 0 }, used: new Set() };
-  B.mi = B.mine.findIndex((f) => f.hp > 0); B.used.add(B.mi);
-  mode = 'battle'; joy.on = false; $('mapname').style.opacity = 0; joyEl.style.display = 'none';
+  const k = ri === 0 ? 0.75 : 1; // the first land's wild pets are a bit weaker
+  B = { o, boss: !!o.boss, ri, F: [], queue: [], round: 0, turn: null, target: null, busy: true, fx: [], beaten: [], resolve: null, boom: 0 };
+  B.F.push(fighter('wizard', 'me'));
+  for (const p of team) B.F.push(fighter(p, 'me', 1));
+  for (const p of foes) B.F.push(fighter(p, 'foe', k));
+  for (const f of B.F) if (f.hp <= 0) f.out = 1;
+  B.target = alive('foe')[0];
+  mode = 'battle'; joy.on = false; joyEl.style.display = 'none'; $('mapname').style.opacity = 0;
   $('battle').classList.add('on'); hud();
-  say(o.boss ? (R.id === 'dark' ? 'Malvor the Dark Wizard blocks the way!' : `The ${R.n} guardians attack!`) : `Wild ${SP[foes[0].sp].n}${foes.length > 1 ? ` and ${foes.length - 1} more` : ''} appeared!`);
+  say(o.boss ? (R.id === 'dark' ? 'Malvor the Dark Wizard rises from the keystone!' : `The keystone's guardians appear!`) : `Wild ${SP[foes[0].sp].n}${foes.length > 1 ? ` and ${foes.length - 1} more` : ''} appeared!`);
   panel();
+  setTimeout(runBattle, window.__fast ? 0 : 900);
 }
-const me = () => B.mine[B.mi], foe = () => B.foes[B.fi];
-function say(t) { B.log = t; $('blog').textContent = t; }
+function say(t) { if (B) B.log = t; $('blog').textContent = t; }
+
+async function runBattle() {
+  const b = B;
+  while (B === b) {
+    if (!b.queue.length) {
+      if (b.round) { await endRound(); if (await settle()) return; }
+      b.round++;
+      b.queue = b.F.filter((f) => f.hp > 0).sort((x, y) => y.spd * (y.st.shock ? 0.8 : 1) - x.spd * (x.st.shock ? 0.8 : 1));
+    }
+    const f = b.queue.shift();
+    if (!f || f.hp <= 0) continue;
+    b.turn = f;
+    // burn and poison hurt at the start of a fighter's own turn
+    if (f.st.burn) { const d = Math.max(1, Math.round(f.max * 0.08)); hurt(f, d); say(`${fname(f)} is hurt by its burn! 🔥`); sparks(f, ['#ff6a2b', '#ffd34d'], 10); await sleep(650); }
+    if (f.hp > 0 && f.st.poison) { const d = Math.max(1, Math.round(f.max * 0.07)); hurt(f, d); say(`${fname(f)} is hurt by poison! ☠️`); await sleep(650); }
+    if (await settle()) return;
+    if (f.hp <= 0) continue;
+    const no = canAct(f);
+    if (no) { say(no); f.shake = 0.3; await sleep(850); }
+    else {
+      const a = f.side === 'me' ? await playerChoice(f) : foeChoice(f);
+      if (B !== b) return;
+      if (a.kind === 'run') { say('You got away safely!'); await sleep(700); return endBattle('run'); }
+      await doAct(f, a);
+    }
+    for (const k of ['burn', 'poison', 'shock', 'soak', 'curse', 'shield', 'rage']) if (f.st[k]) f.st[k]--;
+    if (await settle()) return;
+  }
+}
+function playerChoice(f) {
+  if (!B.target || B.target.hp <= 0) B.target = alive('foe')[0];
+  say(f.wiz ? `🧙 Your turn! Pick a spell.` : `${SP[f.sp].n}'s turn!`);
+  return new Promise((res) => { B.resolve = res; B.busy = false; B.menu = null; panel(); if (window.__bot) window.__bot(); });
+}
+function choose(a) { if (!B || B.busy || !B.resolve) return; const r = B.resolve; B.resolve = null; B.busy = true; B.menu = null; panel(); r(a); }
+function canAct(f) {
+  if (f.st.freeze) { f.st.freeze = 0; return `${fname(f)} is frozen solid and can't move!`; }
+  if (f.st.stun) { f.st.stun = 0; return `${fname(f)} is stunned!`; }
+  if (f.st.shock && Math.random() < 0.35) return `${fname(f)} is shocked and can't move!`;
+  return null;
+}
+function moveList(f) {
+  if (f.wiz) return wizMoves().map((m) => ({ m, ok: S.mp >= m.mp }));
+  return SP[f.sp].mv.map((id, i) => ({ m: MOVES[id], id, ok: f.p.lv >= LEARN[i], lock: f.p.lv >= LEARN[i] ? 0 : LEARN[i] }));
+}
 function panel() {
-  const mv = $('moves'), ac = $('acts'), f = me();
+  const mv = $('moves'), ac = $('acts');
   mv.innerHTML = ''; ac.innerHTML = '';
+  const f = B.turn;
+  if (!f || f.side !== 'me' || B.busy) { mv.style.visibility = ac.style.visibility = 'hidden'; return; }
+  mv.style.visibility = ac.style.visibility = '';
   if (B.menu === 'items') {
     for (const k of Object.keys(ITEMS)) {
       const b = document.createElement('button'); b.style.setProperty('--c', '#e8a317');
       b.innerHTML = `${ITEMS[k].i} ${ITEMS[k].n} ×${S.items[k]}<small>${ITEMS[k].d}</small>`;
-      b.disabled = B.busy || !S.items[k] || (k === 'feather' && !B.mine.some((x) => x.hp <= 0)) || (k === 'potion' && f.hp >= f.max);
-      b.onclick = () => act({ kind: 'item', item: k }); mv.appendChild(b);
+      b.disabled = !S.items[k] || (k === 'feather' && !side('me').some((x) => x.hp <= 0)) || (k === 'potion' && !alive('me').some((x) => x.hp < x.max));
+      b.onclick = () => choose({ kind: 'item', item: k }); mv.appendChild(b);
     }
     const back = document.createElement('button'); back.textContent = '← Back'; back.onclick = () => { B.menu = null; panel(); }; ac.appendChild(back);
     return;
   }
-  if (B.menu === 'switch') {
-    B.mine.forEach((x, i) => {
-      const b = document.createElement('button'); b.style.setProperty('--c', EL[x.el].c);
-      b.innerHTML = `${EL[x.el].i} ${SP[x.sp].n} Lv ${x.lv}<small>❤️ ${Math.max(0, Math.ceil(x.hp))}/${x.max}${i === B.mi ? ' · fighting now' : ''}</small>`;
-      b.disabled = B.busy || x.hp <= 0 || i === B.mi;
-      b.onclick = () => act({ kind: 'switch', to: i }); mv.appendChild(b);
-    });
-    const back = document.createElement('button'); back.textContent = '← Back'; back.onclick = () => { B.menu = null; panel(); }; ac.appendChild(back);
-    return;
-  }
-  SP[f.sp].mv.forEach((id, i) => {
-    const m = MOVES[id], b = document.createElement('button');
-    b.style.setProperty('--c', EL[m.el].c);
-    if (f.p.lv >= LEARN[i]) {
-      const eff = typeMult(m.el, foe().el);
-      b.innerHTML = `${EL[m.el].i} ${m.n}${!m.self && eff > 1 ? ' 🔺' : !m.self && eff < 1 ? ' 🔻' : ''}<small>${m.p ? `Power ${m.p}` : ''}${m.fx ? `${m.p ? ' · ' : ''}${FX[m.fx].i} ${FX[m.fx].n}${m.ch < 1 ? ' ' + Math.round(m.ch * 100) + '%' : ''}` : ''}</small>`;
-      b.disabled = B.busy; b.onclick = () => act({ kind: 'move', m: id });
-    } else { b.innerHTML = `🔒 Learns at Lv ${LEARN[i]}<small>&nbsp;</small>`; b.disabled = true; }
+  for (const it of moveList(f)) {
+    const m = it.m, b = document.createElement('button');
+    b.style.setProperty('--c', m.el ? EL[m.el].c : m.ally ? '#4cd964' : '#bfe9ff');
+    if (it.lock) { b.innerHTML = `🔒 Learns at Lv ${it.lock}<small>&nbsp;</small>`; b.disabled = true; mv.appendChild(b); continue; }
+    const eff = m.p && !m.self && B.target ? typeMult(m.el, B.target.el) : 1;
+    const bits = [];
+    if (m.mp) bits.push(`🔮 ${m.mp}`);
+    if (m.p) bits.push(`Power ${m.p}`);
+    if (m.aoe) bits.push('hits all');
+    if (m.fx) bits.push(`${FX[m.fx].i} ${FX[m.fx].n}${m.ch < 1 ? ' ' + Math.round(m.ch * 100) + '%' : ''}`);
+    if (m.ally) bits.push({ heal: '💚 heal a teammate', shield: '🛡️ shield a teammate', shieldall: '🛡️ shield everyone', healall: '💚 heal everyone' }[m.ally]);
+    b.innerHTML = `${m.el ? EL[m.el].i : m.ally ? '✨' : '🪄'} ${m.n}${eff > 1 ? ' 🔺' : eff < 1 ? ' 🔻' : ''}<small>${bits.join(' · ')}</small>`;
+    b.disabled = !it.ok;
+    b.onclick = () => choose({ kind: 'move', m, id: it.id });
     mv.appendChild(b);
-  });
-  const w = WANDS[S.wand];
-  const mk = (html, fn, dis, cls) => { const b = document.createElement('button'); b.innerHTML = html; b.disabled = B.busy || dis; if (cls) b.className = cls; b.onclick = fn; ac.appendChild(b); };
-  mk(`🪄 ${w.sp}${B.wandCd ? ` (${B.wandCd})` : ''}`, () => act({ kind: 'wand' }), B.wandCd > 0, 'gold');
+  }
+  const mk = (html, fn, dis) => { const b = document.createElement('button'); b.innerHTML = html; b.disabled = dis; b.onclick = fn; ac.appendChild(b); };
   mk('🎒 Items', () => { B.menu = 'items'; panel(); });
-  mk('🔄 Switch', () => { B.menu = 'switch'; panel(); }, B.mine.filter((x) => x.hp > 0).length < 2);
-  if (!B.boss) mk('🏃 Run', () => act({ kind: 'run' }));
+  if (!B.boss) mk('🏃 Run', () => choose({ kind: 'run' }));
 }
+// Tap an enemy to aim at it.
+cv.addEventListener('pointerdown', (e) => {
+  if (mode !== 'battle' || !B) return;
+  let best = null, bd = 1e9;
+  for (const f of alive('foe')) { const p = pos(f), d = Math.hypot(e.clientX - p.x, e.clientY - (p.y - p.s)); if (d < bd) { bd = d; best = f; } }
+  if (best && bd < 120) { B.target = best; if (!B.busy) panel(); }
+});
 function foeChoice(f) {
   const ids = SP[f.sp].mv.filter((m, i) => f.p.lv >= LEARN[i]);
-  const tgt = me();
-  let best = ids[0], bs = -Infinity;
+  const targets = alive('me');
+  let best = { kind: 'move', m: MOVES[ids[0]], target: targets[0] }, bs = -Infinity;
   for (const id of ids) {
     const m = MOVES[id];
-    let sc = Math.random() * 30;
-    if (m.self) { if (m.fx === 'heal' && f.hp < f.max * 0.45) sc += 45; else if (m.fx === 'shield' && !f.st.shield) sc += 18; else if (m.fx === 'rage' && !f.st.rage) sc += 20; else sc -= 20; }
-    else { sc += m.p * 0.4 * typeMult(m.el, tgt.el); if (m.fx === 'burst' && B.pend.me.length) sc -= 50; if (m.fx && tgt.st[m.fx]) sc -= 15; }
-    if (sc > bs) { bs = sc; best = id; }
+    if (m.self) {
+      let sc = Math.random() * 30;
+      if (m.fx === 'heal' && f.hp < f.max * 0.45) sc += 45; else if (m.fx === 'shield' && !f.st.shield) sc += 18; else if (m.fx === 'rage' && !f.st.rage) sc += 20; else sc -= 20;
+      if (sc > bs) { bs = sc; best = { kind: 'move', m, target: f }; }
+      continue;
+    }
+    for (const t of targets) {
+      let sc = Math.random() * 30 + m.p * 0.4 * typeMult(m.el, t.el) + (1 - t.hp / t.max) * 12;
+      if (m.fx === 'burst' && t.pend.length) sc -= 50;
+      if (m.fx && t.st[m.fx]) sc -= 15;
+      if (sc > bs) { bs = sc; best = { kind: 'move', m, target: t }; }
+    }
   }
-  return { kind: 'move', m: best };
+  return best;
 }
-async function act(a) {
-  if (B.busy) return;
-  B.busy = true; B.menu = null; panel();
-  if (a.kind === 'run') { say('You got away safely!'); await sleep(700); return endBattle('run'); }
-  const mine = me(), them = foe();
-  const fa = foeChoice(them);
-  const first = a.kind !== 'move' || mine.spd * (mine.st.shock ? 0.8 : 1) >= them.spd * (them.st.shock ? 0.8 : 1);
-  B.round++;
-  if (first) { await doAct('me', a); if (await settle()) return; if (foe() === them && them.hp > 0) { await doAct('foe', fa); if (await settle()) return; } }
-  else { await doAct('foe', fa); if (await settle()) return; if (me() === mine && mine.hp > 0) { await doAct('me', a); if (await settle()) return; } }
-  await endRound();
-  if (await settle()) return;
-  if (B.wandCd > 0) B.wandCd--;
-  B.busy = false; say(`What will ${SP[me().sp].n} do?`); panel();
-}
-function canAct(side, f) {
-  if (f.st.freeze) { f.st.freeze = 0; return `${nm(f)} is frozen solid and can't move!`; }
-  if (f.st.stun) { f.st.stun = 0; return `${nm(f)} is stunned!`; }
-  if (f.st.shock && Math.random() < 0.35) return `${nm(f)} is shocked and can't move!`;
-  return null;
-}
-const nm = (f) => (f.mine ? '' : (B.boss ? '' : 'Wild ')) + SP[f.sp].n;
-async function doAct(side, a) {
-  const self = side === 'me' ? me() : foe(), other = side === 'me' ? foe() : me(), oside = side === 'me' ? 'foe' : 'me';
-  if (a.kind === 'switch') {
-    say(`${SP[me().sp].n}, come back! Go, ${SP[B.mine[a.to].sp].n}!`);
-    B.out.me = 1; await sleep(350); B.mi = a.to; B.used.add(a.to); B.out.me = 0; await sleep(500); return;
-  }
+async function doAct(f, a) {
+  const foes = f.side === 'me' ? 'foe' : 'me';
   if (a.kind === 'item') {
     S.items[a.item]--;
-    if (a.item === 'potion') { const h = Math.round(self.max * 0.5); self.hp = Math.min(self.max, self.hp + h); pop(side, '+' + h, '#4cd964'); say(`You used a Potion on ${SP[self.sp].n}!`); }
-    if (a.item === 'feather') { const f = B.mine.find((x) => x.hp <= 0); f.hp = Math.round(f.max * 0.5); say(`${SP[f.sp].n} is back on its feet!`); }
+    if (a.item === 'potion') { const t = alive('me').sort((x, y) => x.hp / x.max - y.hp / y.max)[0]; const h = Math.round(t.max * 0.5); t.hp = Math.min(t.max, t.hp + h); pop(t, '+' + h, '#4cd964'); say(`You used a Potion on ${short(t)}!`); }
+    if (a.item === 'feather') { const t = side('me').find((x) => x.hp <= 0); t.hp = Math.round(t.max * 0.5); t.out = 0; say(`${short(t)} is back on its feet!`); }
     if (a.item === 'firework') {
+      const t = B.target && B.target.hp > 0 ? B.target : alive('foe')[0];
       say('🎆 You launch a Firework!'); await sleep(350);
-      sparks(oside, ['#ff3d6e', '#ffd34d', '#5fd4ff', '#b06bff'], 40);
-      const d = Math.round(30 + 6 * S.wiz.lv + other.max * 0.12); hurt(oside, d);
+      sparks(t, ['#ff3d6e', '#ffd34d', '#5fd4ff', '#b06bff'], 40);
+      hurt(t, Math.round(30 + 6 * S.wiz.lv + t.max * 0.12));
     }
     await sleep(800); return;
   }
-  if (a.kind === 'wand') {
-    const w = WANDS[S.wand]; B.wandCd = 3;
-    say(`🧙 You cast ${w.sp}!`); await sleep(400);
-    if (w.heal) { const h = Math.round(self.max * w.heal); self.hp = Math.min(self.max, self.hp + h); for (const k of ['burn', 'poison', 'shock', 'soak', 'curse']) self.st[k] = 0; pop(side, '+' + h, '#4cd964'); sparks(side, ['#a8d4ff', '#fff'], 24); await sleep(800); return; }
-    const spell = { n: w.sp, el: w.el, p: w.p, fx: w.fx, ch: w.ch };
-    const caster = { atk: 12 * (1 + 0.12 * (S.wiz.lv - 1)), st: {}, el: null, wizard: 1 };
-    await strike(side, caster, other, oside, spell); return;
-  }
-  const m = MOVES[a.m];
-  const no = canAct(side, self);
-  if (no) { say(no); B.shake[side] = 0.3; await sleep(850); return; }
-  say(`${nm(self)} used ${m.n}!`);
-  B.lunge = { side, t: 0.35 }; await sleep(380);
-  if (m.self) {
-    if (m.fx === 'heal') { const h = Math.round(self.max * 0.35); self.hp = Math.min(self.max, self.hp + h); pop(side, '+' + h, '#4cd964'); sparks(side, ['#7dff9a', '#fff'], 18); }
-    if (m.fx === 'shield') { self.st.shield = 2; say(`${nm(self)} is protected by a shield!`); sparks(side, ['#bfe9ff', '#fff'], 18); }
-    if (m.fx === 'rage') { self.st.rage = 3; say(`${nm(self)} is powered up! Attack is up.`); sparks(side, ['#ff6a2b', '#ffd34d'], 18); }
+  const m = a.m;
+  if (m.mp) { S.mp = Math.max(0, S.mp - m.mp); hud(); }
+  say(`${fname(f)} ${f.wiz && m !== BONK ? 'casts' : 'used'} ${m.n}!`);
+  f.lunge = 0.35; await sleep(380);
+  if (m.ally) {
+    const team = alive(f.side);
+    if (m.ally === 'heal') { const t = team.sort((x, y) => x.hp / x.max - y.hp / y.max)[0]; const h = Math.round(t.max * 0.35); t.hp = Math.min(t.max, t.hp + h); pop(t, '+' + h, '#4cd964'); sparks(t, ['#7dff9a', '#fff'], 18); }
+    if (m.ally === 'healall') for (const t of team) { const h = Math.round(t.max * 0.3); t.hp = Math.min(t.max, t.hp + h); for (const k of ['burn', 'poison', 'shock', 'soak', 'curse']) t.st[k] = 0; pop(t, '+' + h, '#4cd964'); sparks(t, ['#a8d4ff', '#fff'], 14); }
+    if (m.ally === 'shield') { const t = team.sort((x, y) => x.hp / x.max - y.hp / y.max)[0]; t.st.shield = 2; say(`${short(t)} is protected by a shield! 🛡️`); sparks(t, ['#bfe9ff', '#fff'], 18); }
+    if (m.ally === 'shieldall') { for (const t of team) { t.st.shield = 2; sparks(t, ['#bfe9ff', '#fff'], 12); } say('Everyone is protected by an ice wall! 🛡️'); }
     await sleep(800); return;
   }
-  await strike(side, self, other, oside, m);
+  if (m.self) {
+    if (m.fx === 'heal') { const h = Math.round(f.max * 0.35); f.hp = Math.min(f.max, f.hp + h); pop(f, '+' + h, '#4cd964'); sparks(f, ['#7dff9a', '#fff'], 18); }
+    if (m.fx === 'shield') { f.st.shield = 2; say(`${fname(f)} is protected by a shield!`); sparks(f, ['#bfe9ff', '#fff'], 18); }
+    if (m.fx === 'rage') { f.st.rage = 3; say(`${fname(f)} is powered up! Attack is up.`); sparks(f, ['#ff6a2b', '#ffd34d'], 18); }
+    await sleep(800); return;
+  }
+  const list = m.aoe ? alive(foes) : [a.target && a.target.hp > 0 && a.target.side === foes ? a.target : f.side === 'me' && B.target && B.target.hp > 0 ? B.target : alive(foes)[0]];
+  for (const t of list) { if (t && t.hp > 0) await strike(f, t, m, list.length > 1); }
 }
-async function strike(side, self, other, oside, m) {
+async function strike(f, t, m, quick) {
   if (m.fx === 'burst') {
-    B.pend[oside].push({ turns: 2, p: m.p, el: m.el, atk: self.atk * (self.st.rage ? 1.4 : 1) * (self.st.curse ? 0.65 : 1), n: m.n });
-    say(`💥 ${m.n} is charging up… it hits in 2 turns!`); sparks(side, [EL[m.el || 'astral'].c, '#fff'], 20); await sleep(900); return;
+    t.pend.push({ turns: 2, p: m.p, el: m.el, atk: f.atk * (f.st.rage ? 1.4 : 1) * (f.st.curse ? 0.65 : 1), n: m.n });
+    say(`💥 ${m.n} is charging up over ${short(t)}… it hits in 2 rounds!`); sparks(f, [EL[m.el || 'astral'].c, '#fff'], 20); await sleep(900); return;
   }
-  const dmg = calcDmg(self, other, m);
-  sparks(oside, [m.el ? EL[m.el].c : '#bfe9ff', m.el ? EL[m.el].c2 : '#fff'], 22);
-  hurt(oside, dmg.d);
+  const dmg = calcDmg(f, t, m);
+  sparks(t, [m.el ? EL[m.el].c : '#bfe9ff', m.el ? EL[m.el].c2 : '#fff'], 22);
+  hurt(t, dmg.d);
   if (dmg.mult > 1) say('It\'s super effective! 🔺'); else if (dmg.mult < 1) say('It\'s not very effective… 🔻');
-  await sleep(dmg.mult !== 1 ? 750 : 450);
-  if (m.fx === 'drain' && !self.wizard) { const h = Math.round(dmg.d * 0.5); self.hp = Math.min(self.max, self.hp + h); pop(side, '+' + h, '#4cd964'); }
-  if (m.fx === 'drain' && self.wizard) { const f = side === 'me' ? me() : foe(); const h = Math.round(dmg.d * 0.5); f.hp = Math.min(f.max, f.hp + h); pop(side, '+' + h, '#4cd964'); }
-  if (m.fx === 'recoil') { const r = Math.round(dmg.d * 0.18); hurt(side, r); say(`${nm(self)} is hurt by recoil!`); await sleep(500); }
-  if (m.fx && other.hp > 0 && Math.random() < (m.ch ?? 1)) {
-    const k = m.fx;
-    if (k === 'burn') { other.st.burn = 3; say(`${nm(other)} is burning! 🔥`); }
-    if (k === 'poison') { other.st.poison = 3; say(`${nm(other)} is poisoned! ☠️`); }
-    if (k === 'freeze') { other.st.freeze = 1; say(`${nm(other)} is frozen! 🧊`); }
-    if (k === 'stun') { other.st.stun = 1; say(`${nm(other)} is stunned! 💫`); }
-    if (k === 'shock') { other.st.shock = 3; say(`${nm(other)} is shocked! ⚡`); }
-    if (k === 'soak') { other.st.soak = 3; say(`${nm(other)} is soaked! Defense down. 💦`); }
-    if (k === 'curse') { other.st.curse = 3; say(`${nm(other)} is cursed! Attack down. 👁️`); }
-    if (['burn', 'poison', 'freeze', 'stun', 'shock', 'soak', 'curse'].includes(k)) await sleep(750);
+  await sleep(dmg.mult !== 1 ? 700 : quick ? 300 : 450);
+  if (m.fx === 'drain') { const h = Math.round(dmg.d * 0.5); f.hp = Math.min(f.max, f.hp + h); pop(f, '+' + h, '#4cd964'); }
+  if (m.fx === 'recoil') { const r = Math.round(dmg.d * 0.18); hurt(f, r); say(`${fname(f)} is hurt by recoil!`); await sleep(500); }
+  if (m.fx && t.hp > 0 && Math.random() < (m.ch ?? 1)) {
+    const k = m.fx, nm = fname(t);
+    const msg = { burn: `${nm} is burning! 🔥`, poison: `${nm} is poisoned! ☠️`, freeze: `${nm} is frozen! 🧊`, stun: `${nm} is stunned! 💫`, shock: `${nm} is shocked! ⚡`, soak: `${nm} is soaked! Defense down. 💦`, curse: `${nm} is cursed! Attack down. 👁️` }[k];
+    if (msg) { t.st[k] = ['freeze', 'stun'].includes(k) ? 1 : 3; say(msg); await sleep(quick ? 450 : 750); }
   }
-  await sleep(250);
+  await sleep(200);
 }
 function calcDmg(a, d, m) {
   const mult = typeMult(m.el, d.el);
-  let atk = a.atk * (a.st.rage ? 1.4 : 1) * (a.st.curse ? 0.65 : 1);
-  let def = d.def * (d.st.soak ? 0.7 : 1);
+  const atk = a.atk * (a.st.rage ? 1.4 : 1) * (a.st.curse ? 0.65 : 1);
+  const def = d.def * (d.st.soak ? 0.7 : 1);
   let dmg = m.p * (atk / def) * 0.42 * mult * rnd(0.88, 1.12);
   if (d.st.shield) dmg *= 0.5;
   return { d: Math.max(1, Math.round(dmg)), mult };
 }
-function hurt(side, d) {
-  const f = side === 'me' ? me() : foe();
-  f.hp = Math.max(0, f.hp - d); B.shake[side] = 0.4; B.flash[side] = 0.25; pop(side, '-' + d, '#ff4d5e');
-}
-function pos(side) {
-  const ph = $('battle').offsetHeight;
-  const avail = H - ph;
-  const s = clamp(Math.min(W * 0.11, avail * 0.17), 26, 90);
-  return side === 'foe' ? { x: W * 0.7, y: Math.max(s * 2.6 + 50, avail * 0.48), s } : { x: W * 0.3, y: avail - 14, s: s * 1.1 };
-}
-function pop(side, text, c) { const p = pos(side); B.fx.push({ k: 'txt', x: p.x + rnd(-20, 20), y: p.y - p.s * 2.4, text, c, t: 1.1 }); }
-function sparks(side, colors, n) { const p = pos(side); for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = rnd(60, 220); B.fx.push({ k: 'sp', x: p.x, y: p.y - p.s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, c: pick(colors), t: rnd(0.4, 0.9), r: rnd(2, 5) }); } }
-async function endRound() {
-  for (const side of ['me', 'foe']) {
-    const f = side === 'me' ? me() : foe();
-    if (f.hp <= 0) continue;
-    if (f.st.burn) { const d = Math.max(1, Math.round(f.max * 0.08)); hurt(side, d); say(`${nm(f)} is hurt by its burn! 🔥`); sparks(side, ['#ff6a2b', '#ffd34d'], 10); await sleep(650); }
-    if (f.hp > 0 && f.st.poison) { const d = Math.max(1, Math.round(f.max * 0.07)); hurt(side, d); say(`${nm(f)} is hurt by poison! ☠️`); await sleep(650); }
-    for (const k of ['burn', 'poison', 'shock', 'soak', 'curse', 'shield', 'rage']) if (f.st[k]) f.st[k]--;
+function hurt(f, d) { f.hp = Math.max(0, f.hp - d); f.shake = 0.4; f.flash = 0.25; pop(f, '-' + d, '#ff4d5e'); }
+// Where each fighter stands: yours along the bottom left, the wild ones up on the right.
+function pos(f) {
+  const ph = $('battle').offsetHeight, avail = H - ph;
+  const list = side(f.side), i = list.indexOf(f), n = list.length;
+  const s = clamp(Math.min(W * 0.075, avail * 0.12), 22, 62);
+  if (f.side === 'foe') {
+    const xs = [[0.7], [0.6, 0.82], [0.5, 0.68, 0.86]][n - 1];
+    return { x: W * xs[i], y: Math.max(s * 4.6 + 60, avail * 0.46) - (i % 2 ? s * 1.35 : 0), s };
   }
-  for (const side of ['me', 'foe']) {
-    const list = B.pend[side];
-    for (const p of list) p.turns--;
-    const ready = list.filter((p) => p.turns <= 0); B.pend[side] = list.filter((p) => p.turns > 0);
-    for (const p of ready) {
-      const f = side === 'me' ? me() : foe(); if (f.hp <= 0) continue;
-      say(`💥 ${p.n} explodes!`); await sleep(300);
-      const dmg = calcDmg({ atk: p.atk, st: {} }, f, p);
-      sparks(side, [EL[p.el || 'astral'].c, '#fff', '#ffd34d'], 50); B.boom = 0.5;
-      hurt(side, dmg.d); await sleep(850);
+  const xs = [[0.3], [0.2, 0.42], [0.13, 0.33, 0.53]][n - 1];
+  return { x: W * xs[i], y: avail - 16 - (i % 2 ? s * 1.35 : 0), s: s * 1.08 };
+}
+function pop(f, text, c) { const p = pos(f); B.fx.push({ k: 'txt', x: p.x + rnd(-14, 14), y: p.y - p.s * 2.6, text, c, t: 1.1 }); }
+function sparks(f, colors, n) { const p = pos(f); for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = rnd(60, 200); B.fx.push({ k: 'sp', x: p.x, y: p.y - p.s, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, c: pick(colors), t: rnd(0.4, 0.9), r: rnd(2, 4.5) }); } }
+// Big Bursts go off at the end of the round they're due.
+async function endRound() {
+  for (const f of B.F) {
+    for (const q of f.pend) q.turns--;
+    const ready = f.pend.filter((q) => q.turns <= 0); f.pend = f.pend.filter((q) => q.turns > 0);
+    for (const q of ready) {
+      if (f.hp <= 0) continue;
+      say(`💥 ${q.n} explodes on ${short(f)}!`); await sleep(300);
+      const dmg = calcDmg({ atk: q.atk, st: {} }, f, q);
+      sparks(f, [EL[q.el || 'astral'].c, '#fff', '#ffd34d'], 50); B.boom = 0.5;
+      hurt(f, dmg.d); await sleep(850);
     }
   }
 }
-// After anything happens: knocked out pets leave, the next one comes in, or the battle ends.
+// Knocked out fighters leave; the battle ends when one side is all out.
 async function settle() {
-  if (foe().hp <= 0) {
-    const f = foe(); say(`${nm(f)} is defeated!`); B.out.foe = 1; await sleep(800);
-    B.beaten.push(f.p); B.pend.foe = [];
-    if (B.fi + 1 >= B.foes.length) { await endBattle('win'); return true; }
-    B.fi++; B.out.foe = 0; say(`${B.boss ? '' : 'Wild '}${SP[foe().sp].n} jumps in!`); await sleep(800);
+  for (const f of B.F) {
+    if (f.hp > 0 || f.out) continue;
+    f.out = 1; f.pend = [];
+    if (f.side === 'foe') { B.beaten.push(f.p); say(`${fname(f)} is defeated!`); }
+    else say(`${short(f)} is knocked out!`);
+    await sleep(750);
   }
-  if (me().hp <= 0) {
-    say(`${SP[me().sp].n} is knocked out!`); B.out.me = 1; await sleep(800); B.pend.me = [];
-    const next = B.mine.findIndex((x) => x.hp > 0);
-    if (next < 0) { await endBattle('lose'); return true; }
-    B.mi = next; B.used.add(next); B.out.me = 0; say(`Go, ${SP[me().sp].n}!`); await sleep(700);
-  }
+  if (!alive('foe').length) { await endBattle('win'); return true; }
+  if (!alive('me').length) { await endBattle('lose'); return true; }
+  if (!B.target || B.target.hp <= 0) B.target = alive('foe')[0];
   return false;
 }
-function syncHp() { for (const f of B.mine) f.p.hp = Math.max(0, Math.round(f.hp)); }
+function syncHp() { for (const f of side('me')) { if (f.wiz) S.whp = Math.max(0, Math.round(f.hp)); else f.p.hp = Math.max(0, Math.round(f.hp)); } }
 async function endBattle(how) {
   syncHp();
   const b = B;
@@ -1196,38 +1255,41 @@ async function endBattle(how) {
   if (how === 'run') { persist(); return; }
   if (how === 'lose') {
     healAll(); persist();
-    openModal(`<h2>😵 Your team was knocked out</h2><p>Your pets were carried back to the Pet Center and are all healed. Upgrade them, rescue more pets, or buy a better wand and try again!</p><div class="row" style="justify-content:center"><button class="gold" data-close>OK</button></div>`, null, () => enterMap('town', [25.5, 19]));
+    openModal(`<h2>😵 Your team was knocked out</h2><p>You were carried back to the Pet Center and everyone is healed. Rescue more pets, upgrade them, fill up your magic with power tasks, or buy a better wand and try again!</p><div class="row" style="justify-content:center"><button class="gold" data-close>OK</button></div>`, null, () => enterMap('town', [25.5, 19]));
     return;
   }
   // win: coins, battle stars, loot, then rescue
   S.battles++;
-  M.objs = M.objs.filter((o) => o !== b.o);
+  if (!b.boss) M.objs = M.objs.filter((o) => o !== b.o);
   let coins = 0, stars = 0;
   for (const p of b.beaten) { coins += 4 + p.lv * 2; stars += 2 + p.lv; }
   if (b.boss) { coins *= 2; stars = Math.round(stars * 1.5); S.bosses[b.ri] = 1; }
   S.coins += coins;
   const lines = [];
-  b.mine.forEach((f, i) => {
-    if (!b.used.has(i) || f.hp <= 0) return;
+  for (const f of b.F.filter((x) => x.side === 'me')) {
+    if (f.hp <= 0) continue;
+    if (f.wiz) {
+      S.wiz.xp += stars;
+      while (S.wiz.xp >= wizNeed(S.wiz.lv)) { const oh = wizStats().hp; S.wiz.xp -= wizNeed(S.wiz.lv); S.wiz.lv++; S.whp += wizStats().hp - oh; lines.push(`🧙 You reached wizard <b>Lv ${S.wiz.lv}</b>! You, your pets and your magic got stronger.`); }
+      S.whp = Math.min(wizStats().hp, S.whp + Math.round(wizStats().hp * 0.4));
+      continue;
+    }
     const p = f.p, beforeMv = knownMoves(p).length;
     p.xp += stars;
     while (p.xp >= needXp(p.lv) && p.lv < 50) { p.xp -= needXp(p.lv); const oh = stats(p, true).hp; p.lv++; p.hp += stats(p, true).hp - oh; lines.push(`⬆ ${SP[p.sp].n} reached <b>Lv ${p.lv}</b>!`); }
     const km = knownMoves(p); if (km.length > beforeMv) lines.push(`✨ ${SP[p.sp].n} learned <b>${MOVES[km[km.length - 1]].n}</b>!`);
     p.hp = Math.min(stats(p, true).hp, p.hp + Math.round(stats(p, true).hp * 0.4));
-  });
-  S.wiz.xp += Math.round(stars * 0.6);
-  while (S.wiz.xp >= wizNeed(S.wiz.lv)) { S.wiz.xp -= wizNeed(S.wiz.lv); S.wiz.lv++; lines.push(`🧙 You reached wizard <b>Lv ${S.wiz.lv}</b>! All your pets and spells got stronger.`); }
+  }
   // loot: a chance at armor, a firework and more
   let loot = '';
-  const roll = Math.random();
-  if (b.boss || roll < 0.4) {
+  if (b.boss || Math.random() < 0.4) {
     const r2 = Math.random(), notOwned = Object.keys(ARMOR).filter((k) => !S.armors.includes(k));
     if ((b.boss || r2 < 0.18) && notOwned.length && b.ri < 5) { const k = notOwned[0]; S.armors.push(k); loot = `🛡️ You found armor: <b>${ARMOR[k].n}</b>! Wear it from the Bag.`; }
     else { const k = r2 < 0.55 ? 'firework' : r2 < 0.85 ? 'potion' : 'feather'; S.items[k]++; loot = `${ITEMS[k].i} You found a <b>${ITEMS[k].n}</b>!`; }
   }
-  persist(); hud();
   const final = b.boss && b.ri === 5;
-  if (final) { S.won = 1; persist(); }
+  if (final) S.won = 1;
+  persist(); hud();
   openRescue(b, coins, stars, lines, loot, final);
 }
 function rescueCost(p) { const r = SP[p.sp].r; if (r === 0 && p.lv <= 3) return 0; return [0, 10 + p.lv * 2, 25 + p.lv * 4, 0][r] + (r === 0 ? (p.lv % 3 === 0 ? 0 : 3 + p.lv) : 0); }
@@ -1244,14 +1306,15 @@ function openRescue(b, coins, stars, lines, loot, final) {
     c.querySelectorAll('[data-pc]').forEach((s) => s.appendChild(petCanvas(can[+s.dataset.pc].sp, 54)));
     c.querySelectorAll('[data-r]').forEach((btn) => (btn.onclick = () => {
       const i = +btn.dataset.r, p = can[i], cost = rescueCost(p); if (S.coins < cost) return;
+      const first = !S.pets.length;
       S.coins -= cost; addPet(p.sp, p.lv); S.rescued++; done.add(i); persist(); hud(); draw();
+      if (first) toast(`💖 ${SP[p.sp].n} is your first pet! It fights beside you now.`, 3500);
     }));
-    c.querySelector('#done').onclick = () => { modalClose(); if (final) openEnding(); else if (b.boss) { const ks = M.objs.find((o) => o.k === 'keystone'); if (ks) toast('👑 The way to the keystone is clear!'); } };
+    c.querySelector('#done').onclick = () => { modalClose(); if (final) openEnding(); else if (b.boss) { healAll(); persist(); openKeystone(b.ri); } };
   });
   draw(); $('card').dataset.lock = '1';
 }
 function openEnding() {
-  $('card').dataset.lock = '';
   openModal(`<h2>🌟 The Great Crystal shines again!</h2><p>Malvor's dark magic breaks. Every pet he put under his spell is free, and Wizard Town throws a party for you and your ${S.pets.length} pets.</p>
     <p>You rescued ${S.rescued} pets and won ${S.battles} battles. Keep exploring to rescue every pet and make your team even stronger!</p>
     <div class="row" style="justify-content:center"><button class="gold big" id="ok">Back to town</button></div>`, (c) => {
@@ -1266,50 +1329,112 @@ function drawBattle(dt) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, shade(th.bg, 0.25)); g.addColorStop(0.55, th.floor2); g.addColorStop(1, shade(th.floor, -0.3));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  if (B.boom > 0) { B.boom -= dt; ctx.fillStyle = `rgba(255,255,255,${B.boom})`; ctx.fillRect(0, 0, W, H); }
-  // background shapes per realm
+  if (B.boom > 0) { B.boom -= dt; ctx.fillStyle = `rgba(255,255,255,${Math.max(0, B.boom)})`; ctx.fillRect(0, 0, W, H); }
   ctx.globalAlpha = 0.35; ctx.fillStyle = th.wall;
   for (let i = 0; i < 7; i++) { const x = (i / 6) * W, h = H * (0.12 + ((i * 37) % 10) / 60); ctx.beginPath(); ctx.moveTo(x - W * 0.12, H * 0.42); ctx.lineTo(x, H * 0.42 - h); ctx.lineTo(x + W * 0.12, H * 0.42); ctx.fill(); }
   ctx.globalAlpha = 1;
-  for (const side of ['foe', 'me']) {
-    const p = pos(side), f = side === 'me' ? me() : foe();
-    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * 1.9, p.s * 0.45, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = shade(th.floor, 0.15); ctx.beginPath(); ctx.ellipse(p.x, p.y - 3, p.s * 1.75, p.s * 0.38, 0, 0, 7); ctx.fill();
-    if (B.shake[side] > 0) B.shake[side] -= dt; if (B.flash[side] > 0) B.flash[side] -= dt;
-    const sx = B.shake[side] > 0 ? Math.sin(tNow * 60) * 6 : 0;
-    let lx = 0; if (B.lunge && B.lunge.side === side) { B.lunge.t -= dt; lx = Math.sin(Math.max(0, B.lunge.t) / 0.35 * Math.PI) * p.s * 0.6 * (side === 'me' ? 1 : -1); if (B.lunge.t <= 0) B.lunge = null; }
-    if (!B.out[side]) drawPet(ctx, f.sp, p.x + sx + lx, p.y, p.s, tNow, side === 'me' ? 1 : -1, { flash: B.flash[side] > 0 && Math.floor(tNow * 20) % 2 });
-    // pending big bursts shown as a glowing ball over the target
-    B.pend[side].forEach((q, i) => { ctx.fillStyle = EL[q.el || 'astral'].c; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(p.x - 20 + i * 24, p.y - p.s * 3.2, 7 + Math.sin(tNow * 8) * 2, 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(q.turns, p.x - 20 + i * 24, p.y - p.s * 3.2 + 4); });
-    infoBox(side, f, p);
+  const order = B.F.slice().sort((a, b) => pos(a).y - pos(b).y);
+  for (const f of order) {
+    const p = pos(f);
+    ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * 1.7, p.s * 0.42, 0, 0, 7); ctx.fill();
+    if (B.turn === f && f.hp > 0) { ctx.strokeStyle = f.side === 'me' ? '#ffd34d' : '#ff6b7a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * (1.5 + Math.sin(tNow * 6) * 0.08), p.s * 0.38, 0, 0, 7); ctx.stroke(); }
+    if (f.shake > 0) f.shake -= dt; if (f.flash > 0) f.flash -= dt;
+    const sx = f.shake > 0 ? Math.sin(tNow * 60) * 5 : 0;
+    let lx = 0; if (f.lunge > 0) { f.lunge -= dt; lx = Math.sin(Math.max(0, f.lunge) / 0.35 * Math.PI) * p.s * 0.6 * (f.side === 'me' ? 1 : -1); }
+    if (!f.out) {
+      if (f.wiz) drawWizard(ctx, p.x + sx + lx, p.y, p.s * 1.55, tNow, 1, false);
+      else drawPet(ctx, f.sp, p.x + sx + lx, p.y, p.s, tNow, f.side === 'me' ? 1 : -1, { flash: f.flash > 0 && Math.floor(tNow * 20) % 2 });
+    }
+    f.pend.forEach((q, i) => { ctx.fillStyle = EL[q.el || 'astral'].c; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(p.x - 12 + i * 22, p.y - p.s * 4.1, 7 + Math.sin(tNow * 8) * 2, 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(q.turns, p.x - 12 + i * 22, p.y - p.s * 4.1 + 4); });
+    if (!f.out) tagBox(f, p);
+    if (B.target === f && f.hp > 0 && B.turn && B.turn.side === 'me' && !B.busy) { const ay = p.y - p.s * (f.wiz ? 3.5 : 3.3) - 46 + Math.sin(tNow * 6) * 4; ctx.fillStyle = '#ff3d6e'; ctx.beginPath(); ctx.moveTo(p.x, ay + 10); ctx.lineTo(p.x - 9, ay - 4); ctx.lineTo(p.x + 9, ay - 4); ctx.closePath(); ctx.fill(); }
   }
-  // effects
   for (const e of B.fx) {
     e.t -= dt;
     if (e.k === 'sp') { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 300 * dt; ctx.globalAlpha = clamp(e.t * 2, 0, 1); ctx.fillStyle = e.c; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 7); ctx.fill(); }
-    if (e.k === 'txt') { e.y -= 40 * dt; ctx.globalAlpha = clamp(e.t * 2, 0, 1); ctx.font = 'bold 26px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#1a0d2c'; ctx.strokeText(e.text, e.x, e.y); ctx.fillStyle = e.c; ctx.fillText(e.text, e.x, e.y); }
+    if (e.k === 'txt') { e.y -= 40 * dt; ctx.globalAlpha = clamp(e.t * 2, 0, 1); ctx.font = 'bold 22px Trebuchet MS, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#1a0d2c'; ctx.strokeText(e.text, e.x, e.y); ctx.fillStyle = e.c; ctx.fillText(e.text, e.x, e.y); }
   }
   ctx.globalAlpha = 1; B.fx = B.fx.filter((e) => e.t > 0);
-  // team dots
-  ctx.font = '14px sans-serif'; ctx.textAlign = 'left';
-  B.foes.forEach((f, i) => { ctx.fillStyle = f.hp > 0 ? '#ff6b7a' : 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(W - 20 - i * 18, 62, 6, 0, 7); ctx.fill(); });
 }
-function infoBox(side, f, p) {
-  const w = Math.min(230, W * 0.44), h = 54;
-  let x = side === 'foe' ? Math.max(8, p.x - p.s * 2 - w - 10) : Math.min(W - w - 8, p.x + p.s * 2 + 10), y = side === 'foe' ? Math.max(56, p.y - p.s * 2.6 - 10) : p.y - p.s * 2.2 - 6;
-  if (side === 'foe' && x < 8) x = 8;
-  if (W < 520) { x = side === 'foe' ? 8 : W - w - 8; y = side === 'foe' ? Math.max(56, p.y - p.s * 3 - 10) : p.y - p.s * 2.6 - h; }
-  ctx.fillStyle = 'rgba(20,12,40,.85)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(`${EL[f.el].i} ${SP[f.sp].n.replace(' the Dark Wizard', '')}`, x + 10, y + 19);
-  ctx.textAlign = 'right'; ctx.fillText(`Lv ${f.lv}`, x + w - 10, y + 19);
+function tagBox(f, p) {
+  const w = clamp(Math.min(p.s * 2.6, W * 0.18), 64, 130), x = p.x - w / 2, y = p.y - p.s * (f.wiz ? 3.5 : 3.3) - 30;
+  ctx.fillStyle = 'rgba(20,12,40,.82)'; ctx.beginPath(); ctx.roundRect(x, y, w, 30, 8); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px Trebuchet MS, sans-serif'; ctx.textAlign = 'left';
+  const lv = `${f.lv}`, room = w - 12 - ctx.measureText(lv).width;
+  let name = `${f.wiz ? '🧙' : EL[f.el].i} ${short(f)}`;
+  while (ctx.measureText(name).width > room && name.length > 4) name = name.slice(0, -1);
+  ctx.fillText(name, x + 5, y + 12);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd34d'; ctx.fillText(lv, x + w - 5, y + 12);
   const pct = clamp(f.hp / f.max, 0, 1);
-  ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.beginPath(); ctx.roundRect(x + 10, y + 27, w - 20, 9, 5); ctx.fill();
-  ctx.fillStyle = pct > 0.5 ? '#4cd964' : pct > 0.2 ? '#ffcc00' : '#ff3b30'; ctx.beginPath(); ctx.roundRect(x + 10, y + 27, (w - 20) * pct, 9, 5); ctx.fill();
-  ctx.font = '12px Trebuchet MS, sans-serif'; ctx.fillStyle = '#ddd'; ctx.textAlign = 'left';
-  ctx.fillText(`${Math.ceil(f.hp)}/${f.max}`, x + 10, y + 49);
+  ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(x + 5, y + 17, w - 10, 6);
+  ctx.fillStyle = pct > 0.5 ? '#4cd964' : pct > 0.2 ? '#ffcc00' : '#ff3b30'; ctx.fillRect(x + 5, y + 17, (w - 10) * pct, 6);
   const icons = Object.keys(f.st).filter((k) => f.st[k]).map((k) => FX[k].i).join('');
-  ctx.textAlign = 'right'; ctx.fillText(icons, x + w - 10, y + 49);
+  if (icons) { ctx.font = '11px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(icons, x, y + 42); }
+}
+
+// ================================================================== POWER TASKS
+// Magic only comes back by doing power tasks at the glowing power boxes.
+const TASKS = { wires: 'Connect the wires', numbers: 'Power up the runes', charge: 'Charge the crystal' };
+function openTask(o) {
+  if (o.done) return toast('This power box is out of power. Find another one!');
+  if (S.mp >= mpMax()) return toast('🔮 Your magic is already full.');
+  const win = () => { o.done = 1; S.mp = mpMax(); persist(); hud(); sparkleOk(); setTimeout(() => { if (modalClose) modalClose(); toast('🔮 Magic refilled!'); }, window.__fast ? 0 : 700); };
+  openModal(`<div class="spread"><h2>⚡ ${TASKS[o.t]}</h2><button class="ghost" data-close>✕</button></div><div id="task" style="display:flex;justify-content:center"></div><p id="tmsg" style="text-align:center;min-height:22px;font-weight:700"></p>`, (c) => {
+    const box = c.querySelector('#task');
+    if (o.t === 'wires') wiresTask(box, win);
+    if (o.t === 'numbers') numbersTask(box, win);
+    if (o.t === 'charge') chargeTask(box, win);
+  });
+  window.__task = win;
+}
+function sparkleOk() { const m = $('tmsg'); if (m) m.textContent = '✅ Power on!'; }
+function wiresTask(box, win) {
+  const cols = ['#ff4d5e', '#3a8dff', '#ffd635', '#ff7ad9'], n = 4, w = 300, h = 230;
+  const L = cols.map((c, i) => i).sort(() => Math.random() - 0.5), R = cols.map((c, i) => i).sort(() => Math.random() - 0.5);
+  const c = document.createElement('canvas'), d = Math.min(2, devicePixelRatio || 1); c.width = w * d; c.height = h * d; c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.touchAction = 'none'; c.style.background = '#2a2140'; c.style.borderRadius = '14px';
+  box.appendChild(c);
+  const x = c.getContext('2d'); x.scale(d, d);
+  const yAt = (i) => 35 + i * 53, done = {}; let drag = null;
+  const draw = () => {
+    x.clearRect(0, 0, w, h);
+    for (let i = 0; i < n; i++) {
+      x.fillStyle = cols[L[i]]; x.fillRect(0, yAt(i) - 9, 34, 18); x.beginPath(); x.arc(34, yAt(i), 9, 0, 7); x.fill();
+      x.fillStyle = cols[R[i]]; x.fillRect(w - 34, yAt(i) - 9, 34, 18); x.beginPath(); x.arc(w - 34, yAt(i), 9, 0, 7); x.fill();
+    }
+    x.lineCap = 'round'; x.lineWidth = 12;
+    for (const k in done) { x.strokeStyle = cols[k]; x.beginPath(); x.moveTo(34, yAt(L.indexOf(+k))); x.lineTo(w - 34, yAt(R.indexOf(+k))); x.stroke(); }
+    if (drag) { x.strokeStyle = cols[drag.c]; x.beginPath(); x.moveTo(34, yAt(drag.i)); x.lineTo(drag.x, drag.y); x.stroke(); }
+    x.fillStyle = Object.keys(done).length === n ? '#4cd964' : '#555'; x.beginPath(); x.arc(w / 2, 12, 6, 0, 7); x.fill();
+  };
+  const at = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  c.onpointerdown = (e) => { const p = at(e); for (let i = 0; i < n; i++) if (Math.hypot(p.x - 34, p.y - yAt(i)) < 28 && !done[L[i]]) { drag = { i, c: L[i], ...p }; c.setPointerCapture(e.pointerId); } draw(); };
+  c.onpointermove = (e) => { if (!drag) return; Object.assign(drag, at(e)); draw(); };
+  c.onpointerup = (e) => { if (!drag) return; const p = at(e); for (let j = 0; j < n; j++) if (Math.hypot(p.x - (w - 34), p.y - yAt(j)) < 30 && R[j] === drag.c) done[drag.c] = 1; drag = null; draw(); if (Object.keys(done).length === n) win(); };
+  draw();
+}
+function numbersTask(box, win) {
+  const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].sort(() => Math.random() - 0.5); let next = 1;
+  const g = document.createElement('div'); g.style.cssText = 'display:grid;grid-template-columns:repeat(5,52px);gap:8px';
+  const btns = [];
+  for (const n of nums) {
+    const b = document.createElement('button'); b.textContent = n; b.style.cssText = 'height:52px;font-size:20px;background:#3a2f6b';
+    b.onclick = () => {
+      if (n === next) { b.style.background = '#2f9e55'; b.disabled = true; next++; if (next > 10) win(); }
+      else { next = 1; for (const x of btns) { x.disabled = false; x.style.background = '#b83a4b'; } setTimeout(() => btns.forEach((x) => (x.style.background = '#3a2f6b')), 300); }
+    };
+    btns.push(b); g.appendChild(b);
+  }
+  box.appendChild(g);
+}
+function chargeTask(box, win) {
+  const wrap = document.createElement('div'); wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px';
+  wrap.innerHTML = `<div style="position:relative;width:60px;height:200px;border-radius:14px;background:#2a2140;overflow:hidden"><div style="position:absolute;left:0;right:0;bottom:${70}%;height:15%;background:rgba(76,217,100,.35);border-top:2px solid #4cd964;border-bottom:2px solid #4cd964"></div><i style="position:absolute;left:6px;right:6px;bottom:0;height:0;border-radius:8px;background:linear-gradient(#bfe9ff,#7b4bc4)"></i></div><button class="gold big">⚡ Hold</button>`;
+  box.appendChild(wrap);
+  const bar = wrap.querySelector('i'), btn = wrap.querySelector('button');
+  let v = 0, holding = false, raf = 0, t0 = 0;
+  const step = (t) => { if (!holding) return; v = Math.min(100, v + (0.5 + Math.abs(Math.sin((t - t0) / 260)) * 1.4)); bar.style.height = v + '%'; raf = requestAnimationFrame(step); };
+  btn.onpointerdown = (e) => { holding = true; t0 = performance.now(); btn.setPointerCapture(e.pointerId); raf = requestAnimationFrame(step); };
+  btn.onpointerup = () => { holding = false; cancelAnimationFrame(raf); if (v >= 70 && v <= 85) win(); else { $('tmsg').textContent = v > 85 ? 'Too much! 💥' : 'Not enough power'; v = 0; bar.style.height = '0%'; } };
 }
 
 // ================================================================== START
@@ -1317,16 +1442,8 @@ function openStart() {
   const name = wizName();
   openModal(`<h2>🧙 Pet Simulator</h2>
     <p>${name ? `Wizard ${name}, the` : 'The'} Dark Wizard <b>Malvor</b> has smashed the Great Crystal into five pieces and hidden them across the lands, guarded by pets he put under a dark spell.</p>
-    <p>Go through each land to its <b>keystone</b>, beat the guardians and bring back its crystal. Rescue pets along the way and use them to battle. Bring all five crystals together to face Malvor!</p>
-    <h3>Pick your first pet</h3><div class="starter" id="st"></div>`, (c) => {
-    for (const sp of STARTERS) {
-      const d = document.createElement('div'); d.className = 'pet';
-      d.appendChild(petCanvas(sp, 96));
-      d.insertAdjacentHTML('beforeend', `<b>${SP[sp].n}</b>${tag(SP[sp].el)}<small style="display:block;margin-top:4px">${MOVES[SP[sp].mv[0]].n}</small>`);
-      d.onclick = () => { addPet(sp, 3); persist(); modalClose(); toast(`${SP[sp].n} joined you!`, 3000); };
-      c.querySelector('#st').appendChild(d);
-    }
-  });
+    <p>You don't have a pet yet. Head out to <b>Leafy Woods</b>, beat a wild pet with your wand and rescue it. Go through each land to its <b>keystone</b> to win its crystal, then bring all five together to face Malvor!</p>
+    <div class="row" style="justify-content:center"><button class="gold big" data-close>Let's go!</button></div>`);
   $('card').dataset.lock = '1';
 }
 
@@ -1339,10 +1456,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) persi
 load();
 enterMap(S.map === 'dark' && !S.placed ? 'town' : S.map, [S.x, S.y]);
 inside = new Set(M.objs.filter((o) => o.r && dist(o) < o.r + 0.3));
-if (!S.pets.length) openStart();
+if (!S.started) { S.started = 1; persist(); openStart(); }
 hud();
 // test hooks
-window.__ps = { get S() { return S; }, get B() { return B; }, get M() { return M; }, enterMap, startBattle, act, player, give(n) { S.coins += n; hud(); } };
+window.__ps = { get S() { return S; }, get B() { return B; }, get M() { return M; }, enterMap, startBattle, choose, openTask, player, give(n) { S.coins += n; hud(); } };
 
 let last = performance.now();
 function frame(now) {
