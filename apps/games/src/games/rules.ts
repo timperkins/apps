@@ -398,7 +398,7 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Two teams, **Red** and **Blue**. Pick your team and a character in the lobby. Join with the host\'s **QR code**, the **code**, or the **online list**.',
       'Your **bat** only works on enemies who are **on your side** of the middle line. Bonk them until their hearts run out and they go to **jail**.',
-      'Run into **your jail** (on the other side) to break your teammates out, or wait 25 seconds.',
+      'In jail you wait until a teammate runs into **your jail** (on the other side) to break you out. Bots rush to do it. Nobody comes in **15 seconds**? You\'re freed anyway. Either way you go back to **your base**.',
       'Get bonked into jail while carrying a flag and you **drop** it. Touch your own dropped flag to send it home.',
       'Hide in **bushes**: the other team can\'t see you unless they\'re right next to you.',
       'Specials (every 30 seconds): **Ghostly** goes 75% invisible, **Zip** zips forward, **Blocker** is invincible for 2 seconds (but 10% slower).',
