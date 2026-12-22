@@ -95,6 +95,14 @@ const GAMES: Game[] = [
     path: true,
   },
   {
+    id: 'superhero-academy',
+    name: 'Superhero Academy',
+    emoji: '🦸',
+    blurb: "Train your hero, unlock super powers, and smash Doctor Gloom's robots with up to 8 friends.",
+    color: '#6a3fd0',
+    path: true,
+  },
+  {
     id: 'mini-golf',
     name: 'Mini Golf Madness',
     emoji: '⛳',

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Superhero Academy</title>
+    <meta name="description" content="Train your hero, unlock super powers, and smash robots with up to 8 friends." />
+    <meta name="theme-color" content="#1b1640" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hero Academy" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦸</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" hidden>
+      <button id="quit" class="round" aria-label="Leave the mission">✕</button>
+      <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
+    </div>
+    <div id="powers" hidden></div>
+
+    <section id="title" class="screen">
+      <div class="panel">
+        <h1>SUPERHERO<span>ACADEMY</span></h1>
+        <div class="card">
+          <canvas id="preview" width="200" height="200"></canvas>
+          <div class="who">
+            <input id="name" maxlength="14" autocomplete="off" aria-label="Hero name" />
+            <div id="rank" class="rank"></div>
+            <div class="xp"><div id="xp-bar"></div></div>
+            <div id="xp-text" class="small-text"></div>
+          </div>
+        </div>
+        <div class="pickrow"><span>Suit</span><div class="colors" id="colors"></div></div>
+        <div class="pickrow"><span>Badge</span><div class="colors" id="emblems"></div></div>
+        <button id="solo" class="big">▶ Training mission</button>
+        <button id="host" class="big alt">👥 Team mission</button>
+        <div class="join">
+          <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" />
+          <button id="join">Join a friend</button>
+        </div>
+        <p id="title-msg" class="msg"></p>
+        <h3>Your powers</h3>
+        <ul id="power-list" class="powers-list"></ul>
+        <p class="help">Drag anywhere to fly around (or arrow keys / WASD). Tap 👊 POW to punch (space). Beat 5 waves of robots and Doctor Gloom's Mega Mech. Grab ⭐ stars to earn XP and unlock new powers!</p>
+        <p id="stats" class="help"></p>
+      </div>
+    </section>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="panel">
+        <h2>Team room</h2>
+        <div class="room-code" id="room-code">····</div>
+        <canvas id="qr" width="180" height="180"></canvas>
+        <p class="help" id="share-help">Friends scan this, or type the code on their own phone.</p>
+        <button id="share" class="small">Copy link</button>
+        <ul id="roster" class="roster"></ul>
+        <p id="lobby-msg" class="msg"></p>
+        <button id="start" class="big">🦸 Start the mission</button>
+        <button id="leave" class="small ghost">Leave</button>
+      </div>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="panel">
+        <h2 id="res-title">Results</h2>
+        <ol id="res-list" class="res"></ol>
+        <div id="levelup" class="levelup" hidden></div>
+        <p id="res-xp" class="xp-earned"></p>
+        <p id="res-msg" class="msg"></p>
+        <button id="again" class="big">🦸 Go again</button>
+        <button id="to-lobby" class="small" hidden>Back to the room</button>
+        <button id="menu" class="small ghost">Academy</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
