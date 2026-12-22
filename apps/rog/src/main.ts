@@ -94,6 +94,14 @@ const GAMES: Game[] = [
     color: '#5b6cf0',
     path: true,
   },
+  {
+    id: 'ice-cream-tower',
+    name: 'Ice Cream Tower',
+    emoji: '🍦',
+    blurb: 'Stack scoops as high as you can without dropping them. Up to 8 players.',
+    color: '#ff7aa8',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
