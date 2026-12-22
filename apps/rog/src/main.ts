@@ -246,6 +246,14 @@ const GAMES: Game[] = [
     color: '#7a2fe0',
     path: true,
   },
+  {
+    id: 'penguin-slide',
+    name: 'Penguin Slide',
+    emoji: '🐧',
+    blurb: 'Belly-slide down icy hills, grab fish, and race up to 8 friends to the igloo.',
+    color: '#2a8fd6',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
