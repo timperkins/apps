@@ -1,10 +1,29 @@
 {
+ "darkness-rising": {
+  "out": "2026-12-21",
+  "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Chop trees for branches and apples, keep apples in a bag, and get the weapon, armor or shield of every monster you beat"
+   },
+   {
+    "d": "2026-12-21",
+    "t": "Add Darkness Rising, a 3D open-world adventure where you free four guardians and beat the six-armed Darkness",
+    "pr": 552
+   }
+  ]
+ },
  "pet-simulator": {
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Your wizard battles too, beside 2 pets all at once; rescue your first pet, guardians appear at the keystone, and power tasks refill magic"
+   },
+   {
     "d": "2026-12-19",
-    "t": "Add Pet Simulator, a wizard adventure where you rescue pets, battle with them and beat the Dark Wizard"
+    "t": "New wizard pet-battle adventure across five element lands",
+    "pr": 545
    }
   ]
  },
@@ -12,8 +31,13 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Show the play: each receiver's route is drawn on the field before and during the pass"
+   },
+   {
     "d": "2026-12-19",
-    "t": "Add Football, run the ball, dive and charge through tacklers, and upgrade your team"
+    "t": "Add Football",
+    "pr": 514
    }
   ]
  },
@@ -22,7 +46,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Lifetime, a life sim where you watch over one guy from age 20 to old age"
+    "t": "Add Lifetime, a life sim where you watch over one guy from age 20 to old age",
+    "pr": 507
    }
   ]
  },
@@ -31,13 +56,18 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Greatest Hits, the best bits of the most-played games in one"
+    "t": "Add Greatest Hits, the best bits of the most-played games in one",
+    "pr": 505
    }
   ]
  },
  "stack-siege": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Stack & Siege is now called Castle Wars"
+   },
    {
     "d": "2026-12-19",
     "t": "Add Stack & Siege, build a castle and knock down rival kingdoms"
@@ -49,7 +79,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Tidebound becomes a treasure-hunting sandbox with fewer time limits"
+    "t": "Tidebound becomes a treasure-hunting sandbox with fewer time limits",
+    "pr": 498
    },
    {
     "d": "2026-12-19",
@@ -68,7 +99,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "New way to play: write the story as you play it. Fill in each book's blanks with your friends (your steed, powers, weather and the boss's weakness), then vote on surprise blanks mid-adventure. Siege removed, Story Night has no clocks, respawn in 3 seconds"
+    "t": "The Endless Library becomes a write-the-story game",
+    "pr": 496
    },
    {
     "d": "2026-12-19",
@@ -105,6 +137,11 @@
   "updates": [
    {
     "d": "2026-12-19",
+    "t": "Arcadia Drift cabinets are all different games, no clocks",
+    "pr": 499
+   },
+   {
+    "d": "2026-12-19",
     "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
     "pr": 493
    },
@@ -112,10 +149,6 @@
     "d": "2026-12-19",
     "t": "Add Arcadia Drift, an 8-player arcade adventure",
     "pr": 487
-   },
-   {
-    "d": "2026-12-19",
-    "t": "Every cabinet is now a different kind of game: the race became the Glitch Tower (jump and climb), the wave defence became Pixel Serpents (snakes), and the finale is Heart Breaker, a brick breaker. No more countdowns"
    }
   ]
  },
@@ -124,7 +157,7 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Lesson games in all 8 towers (Golem Smash, Ring Rush, Critter Catch, Egg Guard, Spell Ball, Gear Hunt, Beat Keeper, Target Pop), a House Cup for 4 houses, and fewer time limits"
+    "t": "Mythmash Academy lesson games and the House Cup"
    },
    {
     "d": "2026-12-19",
@@ -154,6 +187,10 @@
  "popcorn": {
   "out": "2026-12-17",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "P.C. goes online: the butter sits in the middle of a round pan and shoots everywhere, real people join the same pan and bots fill the empty spots"
+   },
    {
     "d": "2026-12-17",
     "t": "Add P.C., a popcorn kernel dodging game with Shield, Throw or Heal and 4 stages",
@@ -380,6 +417,10 @@
   "out": "2026-12-13",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Houses are all a bit different with stray cookies to find, kids play their own way, and light bombs show where Santa is"
+   },
+   {
     "d": "2026-12-13",
     "t": "Add Being Santa, deliver presents down chimneys without getting caught, or play a kid with a flashlight",
     "pr": 431
@@ -575,6 +616,10 @@
   "out": "2026-12-07",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Jail until rescued or 15 s, back to base, bots rush to rescue"
+   },
+   {
     "d": "2026-12-07",
     "t": "Capture the flag with Ghostly, Zip and Blocker",
     "pr": 403
@@ -646,6 +691,10 @@
  "tower-defence": {
   "out": "2026-12-01",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Make every Tower Defence building cost 10% less"
+   },
    {
     "d": "2026-12-01",
     "t": "Add Tower Defence (6 orb thieves, 9 towers, 3 maps)",
@@ -1408,6 +1457,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-19",
+    "t": "Add looping theme music",
+    "pr": 513
+   },
+   {
     "d": "2026-12-16",
     "t": "Name box for all games and secret code 32123 device counter",
     "pr": 466
@@ -1523,6 +1577,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Z is now the zap dash key",
+    "pr": 568
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Zap Dash, a platformer with 8 levels and a boss",
     "pr": 334
@@ -1542,6 +1601,10 @@
  "coin-flip": {
   "out": "2026-12-04",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Coin Flip: the coin is now a shiny gold 1964 penny"
+   },
    {
     "d": "2026-12-04",
     "t": "Number passwords that must be unique, play counts, 5-star ratings, game count, search suggestions and Coin Flip"

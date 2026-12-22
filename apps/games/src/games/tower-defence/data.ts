@@ -52,7 +52,7 @@ export const TOWERS: TowerDef[] = [
     id: 'turret',
     name: 'Turret',
     blurb: 'Cheap and quick. Pew pew pew.',
-    cost: 50,
+    cost: 45,
     up: [45, 90],
     levels: [
       { dmg: 11, rate: 0.42, range: 120, extra: 0 },
@@ -66,7 +66,7 @@ export const TOWERS: TowerDef[] = [
     id: 'inferno',
     name: 'Inferno',
     blurb: 'A flame beam that gets hotter the longer it stays on one enemy. Melts armor.',
-    cost: 125,
+    cost: 112,
     up: [110, 200],
     levels: [
       { dmg: 14, rate: 0, range: 95, extra: 110 },
@@ -81,7 +81,7 @@ export const TOWERS: TowerDef[] = [
     id: 'laser',
     name: 'Laser',
     blurb: 'Zaps a long beam that goes through every enemy in a line.',
-    cost: 150,
+    cost: 135,
     up: [130, 230],
     levels: [
       { dmg: 42, rate: 1.4, range: 175, extra: 0 },
@@ -95,7 +95,7 @@ export const TOWERS: TowerDef[] = [
     id: 'comet',
     name: 'Comet Launcher',
     blurb: 'Lobs fiery comets that splash and set enemies on fire.',
-    cost: 140,
+    cost: 126,
     up: [120, 210],
     levels: [
       { dmg: 30, rate: 1.6, range: 150, extra: 52 },
@@ -109,7 +109,7 @@ export const TOWERS: TowerDef[] = [
     id: 'meteor',
     name: 'Meteorite',
     blurb: 'Calls a huge meteorite down on the biggest crowd. Slow, but BOOM.',
-    cost: 260,
+    cost: 234,
     up: [210, 360],
     levels: [
       { dmg: 120, rate: 4.6, range: 270, extra: 72 },
@@ -123,7 +123,7 @@ export const TOWERS: TowerDef[] = [
     id: 'tesla',
     name: 'Tesla',
     blurb: 'Lightning jumps from enemy to enemy. Zaps ghosts too.',
-    cost: 175,
+    cost: 157,
     up: [150, 260],
     levels: [
       { dmg: 26, rate: 1.05, range: 115, extra: 4 },
@@ -138,7 +138,7 @@ export const TOWERS: TowerDef[] = [
     id: 'frost',
     name: 'Frost',
     blurb: 'Icy puffs slow down everything nearby.',
-    cost: 90,
+    cost: 81,
     up: [80, 140],
     levels: [
       { dmg: 3, rate: 1, range: 100, extra: 0.4 },
@@ -152,7 +152,7 @@ export const TOWERS: TowerDef[] = [
     id: 'sniper',
     name: 'Sniper',
     blurb: 'Super long range, huge hits, goes through armor and spots ghosts.',
-    cost: 135,
+    cost: 121,
     up: [120, 220],
     levels: [
       { dmg: 85, rate: 2.2, range: 300, extra: 0 },
@@ -168,7 +168,7 @@ export const TOWERS: TowerDef[] = [
     id: 'magnet',
     name: 'Orb Magnet',
     blurb: 'Yanks stolen orbs out of thieves’ hands and sends them home.',
-    cost: 200,
+    cost: 180,
     up: [160, 260],
     levels: [
       { dmg: 0, rate: 3, range: 110, extra: 1 },
