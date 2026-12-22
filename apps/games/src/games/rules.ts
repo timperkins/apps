@@ -1043,6 +1043,7 @@ export const RULES: Record<string, GameRules> = {
   football: {
     goal: 'Score more touchdowns than the other team, then spend your upgrade points to make your team better.',
     rules: [
+      'Before the snap, yellow lines show the play: the route each receiver will run.',
       'Every play starts with a pass. **Drag back and let go** like a slingshot to throw. Pull farther to throw farther. A green ring means a receiver is open, red means he\'s covered.',
       'Throw into coverage and the pass can be dropped or intercepted. Wait too long and you get sacked.',
       'After the catch you run up the field on your own while your blockers hold off the tacklers.',
