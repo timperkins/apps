@@ -44,7 +44,7 @@ export const coalRate = (lv: number) => 0.08 + lv * 0.07;
 export const HAND_CLICKS = 5;
 
 export type KidUpgrade = 'feet' | 'light' | 'sleep';
-export type TrapKind = 'bell' | 'sticky';
+export type TrapKind = 'bell' | 'sticky' | 'light';
 export const KID_UPGRADES: { k: KidUpgrade; icon: string; name: string; what: string; base: number; max: number }[] = [
   { k: 'feet', icon: '👟', name: 'Fast slippers', what: 'Run 5% faster', base: 3, max: 5 },
   { k: 'light', icon: '🔦', name: 'Big flashlight', what: 'See farther and wider', base: 3, max: 5 },
@@ -53,7 +53,22 @@ export const KID_UPGRADES: { k: KidUpgrade; icon: string; name: string; what: st
 export const TRAPS: { k: TrapKind; icon: string; name: string; what: string; cost: number }[] = [
   { k: 'bell', icon: '🔔', name: 'Jingle trap', what: 'Rings when Santa steps on it and wakes every kid', cost: 2 },
   { k: 'sticky', icon: '🍯', name: 'Sticky trap', what: 'Santa gets stuck and slow for 3 seconds', cost: 2 },
+  { k: 'light', icon: '💡', name: 'Light bomb', what: 'Bursts into light when Santa steps on it: everyone sees where he is for 10 seconds', cost: 2 },
 ];
+export const TRAP_ICON: Record<TrapKind, string> = { bell: '🔔', sticky: '🍯', light: '💡' };
+/** A light bomb shows where Santa is for this long. */
+export const LIGHT_SECONDS = 10;
+
+/** Bot kids each play their own way (Tim's page: "children have different strategies"). */
+export type Strategy = 'wander' | 'tree' | 'cookies' | 'bomber';
+export const STRATEGIES: { k: Strategy; icon: string; name: string }[] = [
+  { k: 'wander', icon: '🚶', name: 'wanders around' },
+  { k: 'tree', icon: '🎄', name: 'guards the tree' },
+  { k: 'cookies', icon: '🍪', name: 'guards the cookies' },
+  { k: 'bomber', icon: '💡', name: 'sets light bombs' },
+];
+/** Stray cookies lying around a house: each is worth this many (before multipliers). */
+export const extraCookieValue = (hn: number) => 2 + Math.floor(hn / 2);
 export const kidCost = (base: number, lv: number) => base * (lv + 1);
 /** Kid toys (🧸) for catching Santa: the kid who caught him, and every other kid. */
 export const CATCH_REWARD = 6;

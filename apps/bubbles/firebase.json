@@ -1,21 +1,7 @@
 {
-  "hosting": {
-    "site": "trom-bubbles",
-    "public": "dist",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ]
-  },
   "firestore": [
     {
       "database": "bubbles",
-      "rules": "firestore.rules",
-      "indexes": "firestore.indexes.json"
-    },
-    {
-      "database": "bubbles-preview",
       "rules": "firestore.rules",
       "indexes": "firestore.indexes.json"
     }
