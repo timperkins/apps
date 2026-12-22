@@ -1,7 +1,7 @@
 {
   "name": "family-night",
   "type": "hosting",
-  "domain": "family-night.trom.dev",
+  "domain": "fhe.trom.dev",
   "hostingSite": "trom-family-night",
   "firestore": {
     "prod": "family-night",

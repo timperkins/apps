@@ -1,6 +1,6 @@
 # Family Night
 
-A big job wheel at [family-night.trom.dev](https://family-night.trom.dev). Five jobs (Conducting, Lesson, Game,
+A big job wheel at [fhe.trom.dev](https://fhe.trom.dev). Five jobs (Conducting, Lesson, Game,
 Treat, ?Mystery?) for five people (Tim, Penny, Owen, Roger, Calvin). Once a week, push the button: Archie the stick
 figure hauls the wheel round by one job, so everyone gets a new one, then the mystery job is revealed.
 
