@@ -294,6 +294,14 @@ const GAMES: Game[] = [
     color: '#e0402f',
     path: true,
   },
+  {
+    id: 'castle-siege',
+    name: 'Castle Siege',
+    emoji: '🏰',
+    blurb: "Build a castle, hide your crown, then fling rocks and bombs at your friends' castles. Up to 8 players.",
+    color: '#5b6ee1',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
