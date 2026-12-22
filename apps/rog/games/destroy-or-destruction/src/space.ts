@@ -7,7 +7,7 @@ import { boulder, rockMat } from './places';
 import { count } from './save';
 import { BOSS_NAME, PLANETS, RAIDERS, RAIDS } from './story';
 
-export type Trip = { kind: 'title' } | { kind: 'raid'; n: number } | { kind: 'giant' } | { kind: 'planets' } | { kind: 'boom'; big: boolean };
+export type Trip = { kind: 'title' } | { kind: 'raid'; n: number } | { kind: 'giant'; again?: boolean } | { kind: 'planets' } | { kind: 'boom'; big: boolean };
 
 const V = () => new THREE.Vector3();
 const a1 = V();
@@ -49,6 +49,8 @@ export class Space implements Mode {
   private planets: { g: THREE.Group; p: THREE.Vector3; r: number; i: number }[] = [];
   private giant?: ReturnType<typeof makeGiant>;
   private raider?: Target;
+  /** Fighters guarding the planet: shoot them all to land. */
+  private guards = 0;
   private ready = false;
   private tunnel?: THREE.LineSegments;
   private warp = 0;
@@ -130,8 +132,8 @@ export class Space implements Mode {
         p.y += 7;
         this.targets.push({ o, pos: p, r: 5.5, hp: 26, max: 26, kind: 'tower', cool: 1 + i * 0.4, vel: V(), phase: i });
       });
-      for (let i = 0; i < 3; i++) this.fighter(a1.set(rnd(-60, 60), rnd(20, 40), 170));
-      ui.banner('The giant ship!', `${BOSS_NAME} is on board. Shoot the 4 red towers`);
+      for (let i = 0; i < (trip.again ? 7 : 3); i++) this.fighter(a1.set(rnd(-60, 60), rnd(20, 40), 170));
+      ui.banner(trip.again ? 'The dark ship!' : 'The giant ship!', `${BOSS_NAME} is on board. Shoot the 4 red towers`);
       ui.objective('Shoot the towers: 0 of 4');
     } else if (trip.kind === 'planets') {
       PLANETS.forEach((d, i) => {
@@ -156,7 +158,12 @@ export class Space implements Mode {
         ui.banner(p.name, `Planet ${n + 1} of 10. ${p.boss.name} lives there`);
         ui.objective(`Fly to ${p.name} and land`);
         const g = this.planets[n];
-        for (let i = 0; i < 2 + (n >> 1); i++) this.fighter(a1.copy(g.p).lerp(this.pos, 0.4).add(a2.set(rnd(-30, 30), rnd(-12, 12), rnd(-30, 30))));
+        if (n % 2) {
+          this.guards = 4 + (n >> 1);
+          ui.banner(`Battle over ${p.name}!`, 'Shoot down the fighters, then land');
+          ui.objective(`Shoot the fighters: 0 of ${this.guards}`);
+        }
+        for (let i = 0; i < (this.guards || 2 + (n >> 1)); i++) this.fighter(a1.copy(g.p).lerp(this.pos, 0.4).add(a2.set(rnd(-30, 30), rnd(-12, 12), rnd(-30, 30))));
       } else {
         ui.banner('You beat all 10 bosses!', 'Land on any planet to fight again');
         ui.objective('Land on any planet');
@@ -435,7 +442,7 @@ export class Space implements Mode {
       goal.x += Math.sin(t.phase * 0.7) * 34;
       goal.y += Math.sin(t.phase * 0.9 + 1) * 13;
       goal.z += Math.cos(t.phase * 0.6) * 34;
-      const wake = this.trip.kind !== 'planets' || d < 190;
+      const wake = this.trip.kind !== 'planets' || this.guards > 0 || d < 190;
       if (wake) t.vel.lerp(goal.sub(t.pos).setLength(d > 120 ? 56 : 36), 1 - Math.exp(-1.6 * dt));
       t.pos.addScaledVector(t.vel, dt);
       t.o.lookAt(a2.copy(t.pos).add(t.vel));
@@ -513,6 +520,16 @@ export class Space implements Mode {
     this.fx.burst(t.pos, '#8a8494', 16, 22, 0.9, 1.1, 0);
     sfx.boom(t.kind === 'tower');
     t.o.visible = false;
+    if (this.guards && t.kind === 'fighter') {
+      const left = this.targets.filter((x) => x.kind === 'fighter' && x.hp > 0).length;
+      ui.objective(`Shoot the fighters: ${this.guards - left} of ${this.guards}`);
+      if (!left) {
+        this.guards = 0;
+        const p = PLANETS[this.ctx.save.planets];
+        ui.banner('You won the battle!', `Now land on ${p.name}`);
+        ui.objective(`Fly to ${p.name} and land`);
+      }
+    }
     if (t.kind === 'tower') {
       const left = this.targets.filter((x) => x.kind === 'tower' && x.hp > 0).length;
       this.shake = 0.9;
@@ -583,16 +600,19 @@ export class Space implements Mode {
         const d = p.p.distanceTo(this.pos) - p.r;
         if (all && d < goal.p.distanceTo(this.pos) - goal.r) goal = p;
         if (d > 11) continue;
-        if (all || p.i === save.planets) return this.arrive(p.i);
+        if (all || (p.i === save.planets && !this.guards)) return this.arrive(p.i);
         this.bump(p.p, p.r + 11);
         if (this.time - this.note > 3) {
           this.note = this.time;
           const name = PLANETS[p.i].name;
           if (p.i < save.planets) ui.banner(name, 'You already beat this boss');
+          else if (p.i === save.planets) ui.banner('Fighters are guarding it', 'Shoot them all down first');
           else ui.banner(`${name} is too dangerous`, `Beat ${PLANETS[save.planets].boss.name} first`);
         }
       }
-      this.point(goal.p, PLANETS[goal.i].name);
+      const foe = this.guards ? this.targets.filter((x) => x.kind === 'fighter' && x.hp > 0).sort((a, b) => a.pos.distanceTo(this.pos) - b.pos.distanceTo(this.pos))[0] : undefined;
+      if (foe) this.point(foe.pos, 'Fighter');
+      else this.point(goal.p, PLANETS[goal.i].name);
     }
   }
 

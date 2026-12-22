@@ -11,11 +11,17 @@ export interface Save {
   planets: number;
   upgrades: UpgradeId[];
   color: string;
+  /** Chambu's second ship is beaten too. */
+  finale: boolean;
+  /** Most arena waves beaten. */
+  arena: number;
+  /** The room reached in the level being played, so leaving doesn't mean starting over. */
+  at?: { level: string; room: number };
 }
 
 const KEY = 'destroy-or-destruction-save';
 
-export const fresh = (): Save => ({ chapter: 'train', raids: 0, planets: 0, upgrades: [], color: '#46e0ff' });
+export const fresh = (): Save => ({ chapter: 'train', raids: 0, planets: 0, upgrades: [], color: '#46e0ff', finale: false, arena: 0 });
 
 export function load(): Save {
   try {

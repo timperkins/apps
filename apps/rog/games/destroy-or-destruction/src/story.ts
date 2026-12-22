@@ -6,7 +6,15 @@ import type { UpgradeId } from './save';
 export const MASTER = 'Master Oro';
 export const BOSS_NAME = 'Chambu';
 
-export type Foe = 'trainer' | 'guard' | 'shooter' | 'brute' | 'drone';
+export type Foe = 'trainer' | 'guard' | 'shooter' | 'brute' | 'drone' | 'shield' | 'bomber' | 'knight';
+/** Things to break: a machine that keeps making robots, or a cage with a prisoner in it. */
+export type Thing = 'maker' | 'cage';
+export interface Room {
+  len: number;
+  waves: Foe[][];
+  things?: { kind: Thing; n: number };
+  boss?: BossDef;
+}
 export type Move = 'combo' | 'slam' | 'fan' | 'charge' | 'adds' | 'rings' | 'blink' | 'meteors' | 'whirl' | 'roar';
 
 export interface BossDef {
@@ -33,7 +41,9 @@ export interface GroundDef {
   sub: string;
   theme: Theme;
   width: number;
-  rooms: { len: number; waves: Foe[][] }[];
+  rooms: Room[];
+  /** Waves without end, for the arena. */
+  endless?: boolean;
   /** Which gates are metal walls that need cutting. */
   metal?: boolean[];
   /** How much tougher the normal robots are. */
@@ -105,6 +115,8 @@ export const RAIDS: GroundDef[] = [
     rooms: [
       { len: 17, waves: [['guard', 'guard'], ['shooter', 'guard']] },
       { len: 19, waves: [['shooter', 'shooter', 'guard']] },
+      { len: 21, waves: [['guard', 'guard']], things: { kind: 'cage', n: 2 } },
+      { len: 20, waves: [['shield', 'guard'], ['shield', 'shooter', 'guard']] },
       { len: 26, waves: [] },
     ],
     boss: CAPTAINS[0], end: 'chest', goal: 'Open the treasure chest!',
@@ -114,6 +126,8 @@ export const RAIDS: GroundDef[] = [
     rooms: [
       { len: 17, waves: [['drone', 'drone', 'guard'], ['guard', 'guard', 'shooter']] },
       { len: 20, waves: [['brute', 'shooter']] },
+      { len: 22, waves: [['guard', 'shooter']], things: { kind: 'maker', n: 2 } },
+      { len: 20, waves: [['bomber', 'guard', 'guard'], ['bomber', 'shield', 'guard']] },
       { len: 26, waves: [] },
     ],
     boss: CAPTAINS[1], end: 'chest', goal: 'Open the treasure chest!',
@@ -123,6 +137,8 @@ export const RAIDS: GroundDef[] = [
     rooms: [
       { len: 17, waves: [['guard', 'guard', 'shooter']] },
       { len: 20, waves: [['drone', 'drone', 'drone'], ['brute', 'guard']] },
+      { len: 22, waves: [['shooter', 'shield']], things: { kind: 'cage', n: 3 } },
+      { len: 20, waves: [['knight'], ['bomber', 'shield', 'shooter'], ['knight', 'guard']] },
       { len: 26, waves: [] },
     ],
     boss: CAPTAINS[2], end: 'chest', goal: 'Open the treasure chest!',
@@ -142,6 +158,8 @@ export const GIANT: GroundDef = {
     { len: 18, waves: [['guard', 'guard', 'shooter'], ['guard', 'guard', 'guard']] },
     { len: 18, waves: [['drone', 'drone', 'shooter'], ['shooter', 'shooter', 'guard']] },
     { len: 20, waves: [['brute', 'guard', 'guard'], ['brute', 'brute']] },
+    { len: 23, waves: [['shield', 'bomber']], things: { kind: 'maker', n: 3 } },
+    { len: 20, waves: [['knight', 'shooter'], ['shield', 'shield', 'bomber'], ['knight', 'knight']] },
     { len: 26, waves: [] },
   ],
   boss: {
@@ -235,11 +253,14 @@ export const PLANETS: Planet[] = [
 
 export function planetLevel(n: number): GroundDef {
   const p = PLANETS[n];
+  // tougher groups join in as you get further out
   const packs: Foe[][] = [
-    ['guard', 'guard', 'shooter'], ['shooter', 'shooter', 'guard'], ['drone', 'drone', 'guard'], ['brute', 'guard'],
-    ['drone', 'shooter', 'guard', 'guard'], ['brute', 'shooter', 'drone'], ['guard', 'guard', 'guard', 'shooter'], ['brute', 'brute'],
+    ['guard', 'guard', 'shooter'], ['shield', 'shooter', 'guard'], ['drone', 'drone', 'guard'], ['brute', 'bomber'],
+    ['drone', 'shooter', 'shield', 'guard'], ['knight', 'shooter'], ['bomber', 'shield', 'guard', 'guard'], ['brute', 'knight'],
+    ['knight', 'bomber', 'shield'], ['brute', 'brute', 'shooter'], ['knight', 'knight', 'bomber'],
   ];
-  const pick = (i: number) => packs[Math.min(packs.length - 1, i + (n >> 1))];
+  const pick = (i: number) => packs[Math.min(packs.length - 1, i + Math.floor(n * 0.6))];
+  const thing: Thing = n % 2 ? 'maker' : 'cage';
   return {
     title: p.name,
     sub: `${p.boss.name} is waiting`,
@@ -248,14 +269,58 @@ export function planetLevel(n: number): GroundDef {
     tough: 1.6 * (1 + n * 0.24),
     rooms: [
       { len: 18, waves: [pick(0), pick(1)] },
-      { len: 18, waves: n % 2 ? [pick(2), pick(0)] : [pick(3)] },
+      { len: 23, waves: [pick(2)], things: { kind: thing, n: n > 5 ? 4 : 3 } },
+      { len: 19, waves: [pick(3), pick(1), pick(4)] },
+      { len: 19, waves: n % 2 ? [pick(5)] : [['drone', 'drone', 'drone', 'drone'], pick(4)] },
       { len: 27, waves: [] },
     ],
-    metal: [true, true],
+    metal: [true, false, true, true],
     boss: p.boss,
     end: 'none',
     goal: '',
   };
+}
+
+/** After the tenth planet: Chambu, rebuilt as a machine, with all his captains. */
+export const FINALE: GroundDef = {
+  title: `${BOSS_NAME} is back!`, sub: 'Beat all his captains, then beat him', theme: { ...THEMES.night, specks: '#ff6a4a', speckRise: 0.5 }, width: 16, tough: 6,
+  rooms: [
+    { len: 19, waves: [['knight', 'shield', 'shooter'], ['brute', 'bomber', 'guard']] },
+    { len: 26, waves: [], boss: raidAgain(0, 8).boss },
+    { len: 23, waves: [['knight', 'shield']], things: { kind: 'maker', n: 4 } },
+    { len: 26, waves: [], boss: raidAgain(1, 8).boss },
+    { len: 21, waves: [['drone', 'drone', 'drone', 'drone', 'drone'], ['knight', 'knight', 'bomber']] },
+    { len: 26, waves: [], boss: raidAgain(2, 8).boss },
+    { len: 20, waves: [['brute', 'brute', 'knight'], ['knight', 'knight', 'knight']] },
+    { len: 28, waves: [] },
+  ],
+  metal: [true, false, true, false, true, false, true],
+  boss: {
+    name: `Dark ${BOSS_NAME}`, blade: '#ff1e1e', blades: ['#ff1e1e', '#ff1e1e', '#ff1e1e'], hp: 760, level: 10,
+    moves: ['combo', 'whirl', 'slam', 'fan', 'rings', 'charge', 'meteors'],
+    look: { kind: 'cyborg', scale: 1.5, main: '#2c2a30', dark: '#121114', trim: '#5a5560', eye: '#ff2a1e', bulk: 1.18, cape: '#5e0f18', horns: 2 },
+    line: 'You broke my ship. So I built a new me!',
+    rage: 'Four blades. No mercy!',
+  },
+  end: 'none',
+  goal: '',
+};
+
+export const arena = (): GroundDef => ({
+  title: 'The arena', sub: 'How many waves can you beat?', theme: THEMES.giant, width: 19, tough: 1.1,
+  rooms: [{ len: 27, waves: [] }], endless: true, end: 'none', goal: '',
+});
+/** Who comes in each arena wave. Every fifth wave is a boss. */
+export function arenaWave(w: number): Foe[] | BossDef {
+  if (w % 5 === 4) {
+    const all = [...CAPTAINS, GIANT.boss!, ...PLANETS.map((p) => p.boss)];
+    const n = (w - 4) / 5;
+    const b = all[n % all.length];
+    return { ...b, hp: Math.round(b.hp * (1 + n * 0.3)) };
+  }
+  const kinds: Foe[] = ['guard', 'shooter', 'drone', 'shield', 'bomber', 'brute', 'knight'];
+  const open = Math.min(kinds.length, 2 + Math.floor(w / 1.6));
+  return Array.from({ length: Math.min(8, 2 + Math.floor(w / 3)) }, () => kinds[Math.floor(Math.random() * open)]);
 }
 
 export const UPGRADES: Record<UpgradeId, { name: string; text: string; icon: 'heart' | 'hit' | 'block' | 'ship' }> = {
