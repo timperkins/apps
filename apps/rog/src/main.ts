@@ -174,6 +174,14 @@ const GAMES: Game[] = [
     color: '#6a3fd0',
     path: true,
   },
+  {
+    id: 'dino-race',
+    name: 'Dino Race',
+    emoji: '🦕',
+    blurb: 'Ride a dinosaur through the jungle. Jump logs and rivers, grab fruit and ROAR past up to 8 friends.',
+    color: '#5aa83a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
