@@ -1552,6 +1552,10 @@
   "out": "2026-12-04",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Coin Flip: the coin is now a shiny gold 1964 penny"
+   },
+   {
     "d": "2026-12-04",
     "t": "Number passwords that must be unique, play counts, 5-star ratings, game count, search suggestions and Coin Flip"
    }
