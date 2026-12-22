@@ -23,6 +23,7 @@ Served from this site, in `games/<name>/`:
 - Dragon Rider: `games/dragon-rider/`
 - Snowball Fort: `games/snowball-fort/`
 - Volcano Island: `games/volcano-island/`
+- Zombie Farm: `games/zombie-farm/`
 
 New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
 
