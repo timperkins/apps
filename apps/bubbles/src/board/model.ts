@@ -22,6 +22,10 @@ export interface Bubble {
   artFor?: string;
   /** The style the picture was drawn in (ART_STYLE in prompt.ts). */
   artStyle?: string;
+  /** How the picture sits in its circle: zoom (1 = fit) and offset as fractions of the circle. */
+  artZoom?: number;
+  artX?: number;
+  artY?: number;
   /** What the person asked the picture to look like, if they described it. */
   artDesc?: string;
 }
