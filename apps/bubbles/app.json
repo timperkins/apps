@@ -1,10 +1,9 @@
 {
   "name": "bubbles",
-  "type": "hosting",
+  "type": "apphosting",
   "domain": "bubbles.trom.dev",
-  "hostingSite": "trom-bubbles",
+  "backend": "bubbles",
   "firestore": {
-    "prod": "bubbles",
-    "preview": "bubbles-preview"
+    "prod": "bubbles"
   }
 }

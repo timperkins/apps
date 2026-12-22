@@ -9,59 +9,51 @@ export const isSolid = (t: number) => t !== FLOOR;
 /** Things you can't see past. Tables, bunks and the fish tank's glass are low or clear, so you see over them. */
 export const isOpaque = (t: number) => t === WALL || t === MACH || t === OUT;
 
-export interface Room { name: string; x: number; y: number; w: number; h: number; floor: string; }
+export interface Room {
+  name: string;
+  floor: string;
+  /** Middle of the room, as distance from the hub's centre and angle (radians, 0 = east, clockwise). */
+  r: number;
+  a: number;
+  /** Where the name is painted on the floor. */
+  lx: number;
+  ly: number;
+}
 
+// Tim: "make the map like a donut where you can't see the whole map. Really big, but not too big."
+// The sub is a ring: an inner ring of 4 rooms and an outer ring of 6, with one long hallway looping between
+// them, all around a hole of open ocean in the middle. Walking all the way round the hallway takes about 30 s.
+export const SIZE = 64;
+export const C = SIZE / 2;
+const IN0 = 10, IN1 = 15.6, HALL0 = 17.2, HALL1 = 20.4, OUT0 = 22, OUT1 = 29.6;
+const deg = (d: number) => (d * Math.PI) / 180;
+
+function room(name: string, floor: string, r: number, aDeg: number): Room {
+  const a = deg(aDeg);
+  return { name, floor, r, a, lx: C + Math.cos(a) * r, ly: C + Math.sin(a) * r };
+}
+
+/** Outer rooms are 60° wedges, inner rooms 90° wedges. */
 export const ROOMS: Room[] = [
-  { name: 'Engine Room', x: 2, y: 8, w: 9, h: 14, floor: '#4d5868' },
-  { name: 'Torpedo Bay', x: 14, y: 3, w: 9, h: 9, floor: '#55606a' },
-  { name: 'Galley', x: 25, y: 3, w: 10, h: 9, floor: '#6b5d4f' },
-  { name: 'Med Bay', x: 37, y: 3, w: 8, h: 9, floor: '#5d7378' },
-  { name: 'Sonar', x: 47, y: 3, w: 8, h: 9, floor: '#3f5a66' },
-  { name: 'Boiler', x: 14, y: 18, w: 9, h: 9, floor: '#66524a' },
-  { name: 'Ballast', x: 25, y: 18, w: 10, h: 9, floor: '#4c5d6e' },
-  { name: 'Aquarium', x: 37, y: 18, w: 8, h: 9, floor: '#3d6470' },
-  { name: 'Quarters', x: 47, y: 18, w: 8, h: 9, floor: '#5e566e' },
-  { name: 'Bridge', x: 57, y: 8, w: 9, h: 14, floor: '#4a5a73' },
-  { name: 'Hallway', x: 12, y: 13, w: 44, h: 4, floor: '#596270' },
+  room('Bridge', '#4a5a73', 25.5, 0),
+  room('Quarters', '#5e566e', 25.5, 60),
+  room('Ballast', '#4c5d6e', 25.5, 120),
+  room('Boiler', '#66524a', 25.5, 180),
+  room('Engine Room', '#4d5868', 25.5, 240),
+  room('Torpedo Bay', '#55606a', 25.5, 300),
+  room('Aquarium', '#3d6470', 13, 45),
+  room('Galley', '#6b5d4f', 13, 135),
+  room('Med Bay', '#5d7378', 13, 225),
+  room('Sonar', '#3f5a66', 13, 315),
+  { name: 'Hallway', floor: '#596270', r: 18.8, a: 0, lx: C, ly: C },
 ];
 export const HALLWAY = 10;
+const OUTER = [0, 1, 2, 3, 4, 5], INNER = [6, 7, 8, 9];
+const BRIDGE = 0, QUARTERS = 1, BALLAST = 2, BOILER = 3, ENGINE = 4, TORPEDO = 5, AQUARIUM = 6, GALLEY = 7, MEDBAY = 8, SONAR = 9;
 
 export type TaskKind = 'wires' | 'hold' | 'tap' | 'order' | 'code' | 'timing';
 export interface TaskDef { id: number; name: string; kind: TaskKind; x: number; y: number; icon: string; }
-
-export const TASKS: TaskDef[] = [
-  { id: 0, name: 'Fix the propeller fuses', kind: 'wires', x: 3.5, y: 9.5, icon: '🔌' },
-  { id: 1, name: 'Oil the engine gears', kind: 'hold', x: 8.5, y: 19.5, icon: '⚙️' },
-  { id: 2, name: 'Sort the torpedo shells', kind: 'order', x: 18.5, y: 8.5, icon: '🐚' },
-  { id: 3, name: 'Chop the kelp', kind: 'tap', x: 26.5, y: 4.5, icon: '🥬' },
-  { id: 4, name: 'Unlock the medicine cabinet', kind: 'code', x: 40.5, y: 3.5, icon: '💊' },
-  { id: 5, name: 'Calibrate the sonar', kind: 'timing', x: 50.5, y: 5.5, icon: '📡' },
-  { id: 6, name: 'Turn the steam valves', kind: 'timing', x: 15.5, y: 25.5, icon: '♨️' },
-  { id: 7, name: 'Pump the ballast', kind: 'hold', x: 29.5, y: 24.5, icon: '🫧' },
-  { id: 8, name: 'Feed the fish', kind: 'tap', x: 40.5, y: 25.5, icon: '🐟' },
-  { id: 9, name: 'Make the bunks', kind: 'tap', x: 50.5, y: 22.5, icon: '🛏️' },
-  { id: 10, name: 'Chart the course', kind: 'order', x: 64.5, y: 10.5, icon: '🧭' },
-  { id: 11, name: 'Scrub the porthole', kind: 'tap', x: 33.5, y: 13.5, icon: '🧽' },
-  { id: 12, name: 'Fix the fridge wires', kind: 'wires', x: 33.5, y: 10.5, icon: '🧊' },
-  { id: 13, name: 'Enter the depth code', kind: 'code', x: 58.5, y: 20.5, icon: '🔢' },
-];
-
-/** Where the lights get switched back on. */
-export const LIGHTS = { x: 13.5, y: 16.5 };
-/** The two flood valves: both must be shut. */
-export const VALVES = [{ x: 22.5, y: 4.5 }, { x: 54.5, y: 25.5 }];
-/** The big bell on the bridge table. */
-export const BELL = { x: 61.5, y: 15 };
-
 export interface Hatch { x: number; y: number; group: number; }
-/** Sneaks' secret hatches. Each hatch leads to the others in its group. */
-export const HATCHES: Hatch[] = [
-  { x: 3.5, y: 20.5, group: 0 }, { x: 21.5, y: 19.5, group: 0 }, { x: 14.5, y: 3.5, group: 0 },
-  { x: 34.5, y: 3.5, group: 1 }, { x: 44.5, y: 10.5, group: 1 }, { x: 42.5, y: 15.5, group: 1 },
-  { x: 54.5, y: 3.5, group: 2 }, { x: 65.5, y: 8.5, group: 2 }, { x: 47.5, y: 26.5, group: 2 },
-  { x: 25.5, y: 18.5, group: 3 }, { x: 44.5, y: 18.5, group: 3 },
-];
-export const hatchLinks = (i: number) => HATCHES.map((_, j) => j).filter((j) => j !== i && HATCHES[j].group === HATCHES[i].group);
 
 export interface GameMap {
   w: number;
@@ -73,55 +65,134 @@ export interface GameMap {
   open: number[];
 }
 
-export function makeSub(): GameMap {
-  const w = 68, h = 30;
+/** Angle difference, -π to π. */
+const angDiff = (a: number, b: number) => ((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+
+function build(): GameMap {
+  const w = SIZE, h = SIZE;
   const tiles = new Uint8Array(w * h);
-  const room = new Int8Array(w * h).fill(-1);
-  const set = (x: number, y: number, t: number) => { if (x >= 0 && y >= 0 && x < w && y < h) tiles[y * w + x] = t; };
-  const rect = (x: number, y: number, rw: number, rh: number, t: number) => { for (let yy = y; yy < y + rh; yy++) for (let xx = x; xx < x + rw; xx++) set(xx, yy, t); };
-  ROOMS.forEach((r, i) => {
-    rect(r.x, r.y, r.w, r.h, FLOOR);
-    for (let yy = r.y; yy < r.y + r.h; yy++) for (let xx = r.x; xx < r.x + r.w; xx++) room[yy * w + xx] = i;
-  });
-  // doors and shortcuts
-  const doors: [number, number, number, number][] = [
-    [11, 14, 1, 2], [56, 14, 1, 2], // engine and bridge into the hallway
-    [17, 12, 2, 1], [29, 12, 2, 1], [40, 12, 2, 1], [50, 12, 2, 1], // top rooms
-    [17, 17, 2, 1], [29, 17, 2, 1], [40, 17, 2, 1], [50, 17, 2, 1], // bottom rooms
-    [35, 7, 2, 1], [35, 22, 2, 1], // galley to med bay, ballast to aquarium
-    [11, 9, 3, 2], [11, 19, 3, 2], // engine to torpedo bay and boiler
-    [55, 9, 2, 2], [55, 19, 2, 2], // bridge to sonar and quarters
-  ];
-  for (const [x, y, dw, dh] of doors) {
-    rect(x, y, dw, dh, FLOOR);
-    for (let yy = y; yy < y + dh; yy++) for (let xx = x; xx < x + dw; xx++) if (room[yy * w + xx] < 0) room[yy * w + xx] = HALLWAY;
+  const roomOf = new Int8Array(w * h).fill(-1);
+  const polar = (x: number, y: number) => ({ r: Math.hypot(x + 0.5 - C, y + 0.5 - C), a: Math.atan2(y + 0.5 - C, x + 0.5 - C) });
+  // rooms and the hallway; a wall is left wherever two wedges meet
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const { r, a } = polar(x, y);
+    let id = -1;
+    if (r >= HALL0 && r < HALL1) id = HALLWAY;
+    else if (r >= IN0 && r < IN1) {
+      for (const i of INNER) if (Math.abs(angDiff(a, ROOMS[i].a)) * r < (Math.PI / 4) * r - 0.9) id = i;
+    } else if (r >= OUT0 && r < OUT1) {
+      for (const i of OUTER) if (Math.abs(angDiff(a, ROOMS[i].a)) * r < (Math.PI / 6) * r - 0.9) id = i;
+    }
+    if (id >= 0) { tiles[y * w + x] = FLOOR; roomOf[y * w + x] = id; }
   }
-  // furniture
-  rect(28, 6, 4, 2, FURN); // galley table
-  rect(38, 5, 1, 2, FURN); rect(43, 5, 1, 2, FURN); // med bay beds
-  rect(60, 13, 3, 4, FURN); // bridge table with the bell
-  rect(5, 12, 3, 6, MACH); // engine block
-  rect(15, 5, 3, 1, FURN); rect(19, 5, 3, 1, FURN); // torpedo racks
-  rect(17, 21, 3, 3, MACH); // boiler
-  rect(26, 22, 2, 3, MACH); rect(32, 22, 2, 3, MACH); // ballast tanks
-  rect(39, 21, 4, 3, TANK); // aquarium
-  rect(48, 19, 2, 2, FURN); rect(52, 19, 2, 2, FURN); rect(48, 24, 2, 2, FURN); rect(52, 24, 2, 2, FURN); // bunks
-  rect(49, 4, 4, 1, FURN); // sonar console
-  rect(63, 9, 2, 1, FURN); // chart table
-  for (const x of [24, 36, 46]) { set(x, 13, MACH); set(x, 16, MACH); } // hallway pillars
-  // walls: anything touching a floor tile that isn't floor already
+  // doors: a gap through the wall between each room and the hallway, and some shortcuts between rooms
+  const carve = (aDeg: number, r0: number, r1: number, half: number, id: number) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const { r, a } = polar(x, y);
+      if (r < r0 || r >= r1 || Math.abs(angDiff(a, deg(aDeg))) * r > half) continue;
+      if (tiles[y * w + x] !== FLOOR) { tiles[y * w + x] = FLOOR; roomOf[y * w + x] = id; }
+    }
+  };
+  for (const i of OUTER) carve((ROOMS[i].a * 180) / Math.PI, HALL1 - 0.5, OUT0 + 0.5, 1.1, HALLWAY);
+  for (const i of INNER) carve((ROOMS[i].a * 180) / Math.PI, IN1 - 0.5, HALL0 + 0.5, 1.1, HALLWAY);
+  // shortcuts through the side walls: Bridge-Quarters, Ballast-Boiler, Engine-Torpedo, Galley-Med Bay
+  for (const [aDeg, rr, id] of [[30, 25.5, QUARTERS], [150, 25.5, BOILER], [270, 25.5, TORPEDO], [180, 13, GALLEY]] as const) carve(aDeg, rr - 1.1, rr + 1.1, 1.2, id);
+  // walls: anything touching a floor tile
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (tiles[y * w + x] !== OUT) continue;
     let near = false;
     for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
       const xx = x + dx, yy = y + dy;
-      if (xx >= 0 && yy >= 0 && xx < w && yy < h && tiles[yy * w + xx] !== OUT && tiles[yy * w + xx] !== WALL) { near = true; break; }
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h && tiles[yy * w + xx] === FLOOR) { near = true; break; }
     }
     if (near) tiles[y * w + x] = WALL;
   }
-  const open: number[] = [];
-  for (let i = 0; i < w * h; i++) if (tiles[i] === FLOOR) open.push(i);
-  return { w, h, tiles, room, open };
+  return { w, h, tiles, room: roomOf, open: [] };
+}
+
+const SUB = build();
+
+/** A point in a room: `dr` tiles further out from the middle, `da` tiles clockwise along the ring. */
+function at(i: number, dr = 0, da = 0) {
+  const R = ROOMS[i], r = R.r + dr, a = R.a + da / r;
+  return { x: C + Math.cos(a) * r, y: C + Math.sin(a) * r };
+}
+function hall(aDeg: number) {
+  return { x: C + Math.cos(deg(aDeg)) * ROOMS[HALLWAY].r, y: C + Math.sin(deg(aDeg)) * ROOMS[HALLWAY].r };
+}
+
+// furniture, by the room's middle: [room, dr, da, w, h, kind]
+const FURNITURE: [number, number, number, number, number, number][] = [
+  [BRIDGE, 0, 0, 3, 3, FURN], [BRIDGE, 3.5, -4.5, 2, 1, FURN],
+  [QUARTERS, -2, -4, 2, 2, FURN], [QUARTERS, -2, 4, 2, 2, FURN], [QUARTERS, 2.5, -4, 2, 2, FURN], [QUARTERS, 2.5, 4, 2, 2, FURN],
+  [BALLAST, 0, -4.5, 2, 3, MACH], [BALLAST, 0, 4.5, 2, 3, MACH],
+  [BOILER, 0, 0, 3, 3, MACH],
+  [ENGINE, 0, 0, 5, 3, MACH], [ENGINE, 2.5, 5, 2, 2, MACH],
+  [TORPEDO, -1.5, -3.5, 3, 1, FURN], [TORPEDO, -1.5, 3.5, 3, 1, FURN],
+  [AQUARIUM, 0, 0, 4, 3, TANK],
+  [GALLEY, 0, 0, 4, 2, FURN],
+  [MEDBAY, 0, -3, 1, 2, FURN], [MEDBAY, 0, 3, 1, 2, FURN],
+  [SONAR, 1.8, 0, 3, 1, FURN],
+];
+for (const [i, dr, da, fw, fh, kind] of FURNITURE) {
+  const p = at(i, dr, da), x0 = Math.round(p.x - fw / 2), y0 = Math.round(p.y - fh / 2);
+  for (let y = y0; y < y0 + fh; y++) for (let x = x0; x < x0 + fw; x++) if (SUB.tiles[y * SUB.w + x] === FLOOR && SUB.room[y * SUB.w + x] === i) SUB.tiles[y * SUB.w + x] = kind;
+}
+for (let i = 0; i < SUB.w * SUB.h; i++) if (SUB.tiles[i] === FLOOR) SUB.open.push(i);
+
+/** The nearest open floor tile's centre to a point, away from anything already placed there. */
+const taken = new Set<number>();
+function snap(p: { x: number; y: number }) {
+  let best = -1, bd = 1e9;
+  for (const i of SUB.open) {
+    if (taken.has(i)) continue;
+    const x = i % SUB.w, y = (i / SUB.w) | 0;
+    const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  taken.add(best);
+  return { x: (best % SUB.w) + 0.5, y: ((best / SUB.w) | 0) + 0.5 };
+}
+
+const task = (id: number, name: string, kind: TaskKind, icon: string, p: { x: number; y: number }): TaskDef => ({ id, name, kind, icon, ...snap(p) });
+
+export const TASKS: TaskDef[] = [
+  task(0, 'Fix the propeller fuses', 'wires', '🔌', at(ENGINE, 3.5, -4)),
+  task(1, 'Oil the engine gears', 'hold', '⚙️', at(ENGINE, -2.5, 3)),
+  task(2, 'Sort the torpedo shells', 'order', '🐚', at(TORPEDO, 2.5, 0)),
+  task(3, 'Chop the kelp', 'tap', '🥬', at(GALLEY, 2, -3)),
+  task(4, 'Unlock the medicine cabinet', 'code', '💊', at(MEDBAY, 2.2, 0)),
+  task(5, 'Calibrate the sonar', 'timing', '📡', at(SONAR, 0.5, 0)),
+  task(6, 'Turn the steam valves', 'timing', '♨️', at(BOILER, 3, 3)),
+  task(7, 'Pump the ballast', 'hold', '🫧', at(BALLAST, 0, 0)),
+  task(8, 'Feed the fish', 'tap', '🐟', at(AQUARIUM, 2.3, 0)),
+  task(9, 'Make the bunks', 'tap', '🛏️', at(QUARTERS, 0, 0)),
+  task(10, 'Chart the course', 'order', '🧭', at(BRIDGE, 2.4, -4.5)),
+  task(11, 'Scrub the porthole', 'tap', '🧽', hall(200)),
+  task(12, 'Fix the fridge wires', 'wires', '🧊', at(GALLEY, -2, 3.5)),
+  task(13, 'Enter the depth code', 'code', '🔢', at(BRIDGE, -3, 4)),
+];
+
+/** Where the lights get switched back on. */
+export const LIGHTS = snap(hall(252));
+/** The two flood valves, on opposite sides of the ring: both must be shut. */
+export const VALVES = [snap(at(TORPEDO, 2.5, 4.5)), snap(at(BALLAST, 3, 0))];
+/** The big bell on the bridge table. */
+export const BELL = at(BRIDGE, 0, 0);
+taken.add(Math.floor(BELL.y) * SUB.w + Math.floor(BELL.x));
+
+/** Sneaks' secret hatches. Each hatch leads to the others in its group, some right across the middle. */
+export const HATCHES: Hatch[] = ([
+  [at(ENGINE, -2.5, -4), 0], [at(BRIDGE, -2.5, -5), 0],
+  [at(TORPEDO, 3, -4.5), 1], [at(BALLAST, -2.5, 3.5), 1], [at(AQUARIUM, -1.8, -3), 1],
+  [at(BOILER, -2.5, -4), 2], [at(QUARTERS, 3, 0), 2], [at(SONAR, -1.5, -3), 2],
+  [at(GALLEY, -1.5, -3.5), 3], [at(MEDBAY, -1.5, 3.5), 3],
+  [hall(30), 4], [hall(210), 4],
+] as [{ x: number; y: number }, number][]).map(([p, group]) => ({ ...snap(p), group }));
+export const hatchLinks = (i: number) => HATCHES.map((_, j) => j).filter((j) => j !== i && HATCHES[j].group === HATCHES[i].group);
+
+export function makeSub(): GameMap {
+  return SUB;
 }
 
 export const tileAt = (m: GameMap, x: number, y: number) => {
@@ -131,16 +202,14 @@ export const tileAt = (m: GameMap, x: number, y: number) => {
 };
 
 export function roomAt(m: GameMap, x: number, y: number): string {
-  const tx = Math.floor(x), ty = Math.floor(y);
-  if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) return 'Hallway';
-  const r = m.room[ty * m.w + tx];
-  if (r >= 0) return ROOMS[r].name;
-  // standing in a doorway or by furniture: the nearest room
+  // standing in a doorway or by furniture: the nearest tile that belongs to a room
   let best = HALLWAY, bd = 99;
-  ROOMS.forEach((rm, i) => {
-    const d = Math.hypot(Math.max(rm.x - x, 0, x - rm.x - rm.w), Math.max(rm.y - y, 0, y - rm.y - rm.h));
-    if (d < bd) { bd = d; best = i; }
-  });
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy;
+    if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) continue;
+    const r = m.room[ty * m.w + tx], d = Math.hypot(dx, dy);
+    if (r >= 0 && d < bd) { bd = d; best = r; }
+  }
   return ROOMS[best].name;
 }
 

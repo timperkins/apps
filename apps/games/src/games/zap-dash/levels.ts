@@ -389,7 +389,7 @@ export const LEVELS: LevelDef[] = [
     chunks: ['start', 'steps', 'bumps', 'pit', 'plats', 'check', 'dashgap', 'dashstar', 'gloopfield', 'stardrop', 'goal'],
     tips: [
       'Arrows or A/D to run. Space or W to jump. Hold jump to go higher!',
-      'Press X or Shift to ZAP DASH across big gaps. It zaps enemies too!',
+      'Press Z to ZAP DASH across big gaps. It zaps enemies too!',
     ],
   },
   {

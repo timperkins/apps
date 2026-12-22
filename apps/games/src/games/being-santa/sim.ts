@@ -4,7 +4,7 @@
 import {
   CATCH_REWARD, CAUGHT_BONUS, CAUGHT_LOSS, CAUGHT_SECONDS, FLY_SECONDS, GRACE, HAND_CLICKS, KID_COLORS, KID_NAMES, KID_SPEED,
   KID_UPGRADES, MILK_CHANCE, SANTA_SPEED, SANTA_UPGRADES, SEEN_SECONDS, TEAM_REWARD, TRAPS, WAKE_HOLD, WAKE_TAPS, WINDUPS_PER_HOUSE, XMAS_MULT,
-  coalRate, isChristmas, kidCost, toyRate, upgradeCost, type KidUpgrade, type SantaUpgrade, type TrapKind,
+  LIGHT_SECONDS, STRATEGIES, TRAP_ICON, coalRate, extraCookieValue, isChristmas, kidCost, toyRate, upgradeCost, type KidUpgrade, type SantaUpgrade, type Strategy, type TrapKind,
 } from './data';
 import { HIDE_NAMES, buildHouse, lineClear, moveBody, nextStep, type House, type Pt } from './house';
 
@@ -17,8 +17,9 @@ export interface Kid {
   x: number; y: number; a: number; st: KidState; wake: number; gift: Gift; fast: boolean; sp: number;
   // AI only
   goal: Pt | null; wp: Pt | null; wpT: number; last: Pt | null; lost: number; timer: number; awakeT: number; check: Pt | null; target: number;
+  strat: Strategy; bombs: number; bombT: number;
 }
-export interface Santa { x: number; y: number; a: number; hid: number; sp: number; seen: number; unseen: number; stuck: number; moving: boolean; }
+export interface Santa { x: number; y: number; a: number; hid: number; sp: number; seen: number; unseen: number; stuck: number; lit: number; moving: boolean; }
 export interface Decoy { id: number; x: number; y: number; a: number; goal: Pt; t: number; life: number; wp: Pt | null; wpT: number; }
 export interface Trap { x: number; y: number; k: TrapKind; by: number; }
 export interface Eco {
@@ -39,13 +40,15 @@ export interface Fx { k: string; to?: number; x?: number; y?: number; text?: str
 /** What everyone gets about 15 times a second. Short keys keep it small. */
 export interface Snap {
   t: 's'; time: number; ph: Phase; seed: number; hn: number; santaId: number; ft: number; grace: number;
-  s: [x: number, y: number, a: number, hid: number, sp: number, seen: number, stuck: number] | null;
-  k: [id: number, pid: number, x: number, y: number, a: number, st: KidState, wake: number, nice: number, gift: Gift, sp: number, color: number, name: string, fast: number, bed: number][];
+  s: [x: number, y: number, a: number, hid: number, sp: number, seen: number, stuck: number, lit: number] | null;
+  k: [id: number, pid: number, x: number, y: number, a: number, st: KidState, wake: number, nice: number, gift: Gift, sp: number, color: number, name: string, fast: number, bed: number, strat: Strategy][];
   d: [x: number, y: number, a: number][];
   tr: [x: number, y: number, k: TrapKind, by: number][];
   plate: [taken: number, milk: number];
+  /** Which stray cookies are still lying around (1) or eaten (0). */
+  cx: number[];
   e: { c: number; t: number; o: number; u: Record<SantaUpgrade, number>; h: { toy: number; coal: number }; w: number; hs: number; tot: number; b: number; sh: number; x: number; mult: number };
-  pe: [pid: number, kt: number, feet: number, light: number, sleep: number, bell: number, sticky: number][];
+  pe: [pid: number, kt: number, feet: number, light: number, sleep: number, bell: number, sticky: number, light: number][];
 }
 
 export type ToHost =
@@ -63,7 +66,7 @@ export const SAVE_KEY = 'being-santa-v1';
 export function newEco(): Eco {
   return { cookies: 0, toys: 6, coal: 3, u: { speed: 0, quiet: 0, workshop: 0, mines: 0 }, toyAcc: 0, coalAcc: 0, hand: { toy: 0, coal: 0 }, houses: 0, total: 0, caught: 0, bonus: false, best: 0 };
 }
-const newKidEco = (): KidEco => ({ kt: 0, u: { feet: 0, light: 0, sleep: 0 }, traps: { bell: 0, sticky: 0 }, caught: 0 });
+const newKidEco = (): KidEco => ({ kt: 0, u: { feet: 0, light: 0, sleep: 0 }, traps: { bell: 0, sticky: 0, light: 0 }, caught: 0 });
 
 export const santaSpeed = (lv: number) => SANTA_SPEED * (1 + 0.08 * lv);
 export const kidSpeed = (feet: number) => KID_SPEED * (1 + 0.05 * feet);
@@ -86,7 +89,8 @@ export class Sim {
   hn = 0; // houses visited this game (makes later houses harder)
   ft = 0; // seconds left flying / showing "caught"
   grace = 0;
-  santa: Santa = { x: 0, y: 0, a: 0, hid: -1, sp: 0, seen: -1, unseen: 0, stuck: 0, moving: false };
+  santa: Santa = { x: 0, y: 0, a: 0, hid: -1, sp: 0, seen: -1, unseen: 0, stuck: 0, lit: 0, moving: false };
+  extras: boolean[] = [];
   kids: Kid[] = [];
   decoys: Decoy[] = [];
   traps: Trap[] = [];
@@ -135,6 +139,7 @@ export class Sim {
     this.house = buildHouse(this.seed);
     this.traps = [];
     this.decoys = [];
+    this.extras = this.house.extras.map(() => true);
     this.kids = [];
     for (const p of this.players.values()) if (p.id !== this.santaId) this.addKidFor(p);
   }
@@ -156,6 +161,7 @@ export class Sim {
     return {
       id: this.nextId++, pid, name, color: bed % KID_COLORS.length, nice: this.r() > 0.3, bed, x: b.head.x, y: b.head.y, a: Math.PI / 2,
       st: 'sleep', wake: 0, gift: 0, fast: false, sp: 1, goal: null, wp: null, wpT: 0, last: null, lost: 0, timer: 0, awakeT: 0, check: null, target: 0,
+      strat: 'wander', bombs: 0, bombT: 0,
     };
   }
 
@@ -194,7 +200,19 @@ export class Sim {
       if (used.has(bed)) continue;
       this.kids.push(this.newKid(-1, names.pop() ?? 'Kid', bed));
     }
-    for (const k of this.kids) { k.nice = this.r() > 0.3; k.gift = 0; k.fast = false; this.toBed(k); }
+    for (const k of this.kids) {
+      k.nice = this.r() > 0.3; k.gift = 0; k.fast = false; this.toBed(k);
+      if (k.pid < 0) {
+        // each bot kid plays its own way; light bombs come from house 2 on
+        const pool = STRATEGIES.filter((q) => q.k !== 'bomber' || this.hn > 1);
+        k.strat = pool[Math.floor(this.r() * pool.length)].k;
+        k.bombs = k.strat === 'bomber' ? 1 + (this.hn > 4 ? 1 : 0) : 0;
+        k.bombT = 6 + this.r() * 6;
+        // a bomber set one before bed, on the way to the tree or the cookies
+        if (k.strat === 'bomber') this.dropBomb(this.nearSpot(this.r() < 0.5 ? hs.tree : hs.plate, 2.6), -1);
+      }
+    }
+    this.extras = hs.extras.map(() => true);
     const nice = this.kids.filter((k) => k.nice).length, naughty = this.kids.length - nice;
     this.shortage = this.eco.toys < nice || this.eco.coal < naughty;
     this.plate = { taken: false, milk: this.r() < MILK_CHANCE };
@@ -203,7 +221,7 @@ export class Sim {
     this.windups = WINDUPS_PER_HOUSE;
     this.decoys = [];
     const s = this.santa;
-    s.x = hs.fire.x; s.y = hs.fire.y; s.a = 0; s.hid = -1; s.sp++; s.seen = -1; s.unseen = 0; s.stuck = 0;
+    s.x = hs.fire.x; s.y = hs.fire.y; s.a = hs.flip ? Math.PI : 0; s.hid = -1; s.sp++; s.seen = -1; s.unseen = 0; s.stuck = 0; s.lit = 0;
     this.grace = GRACE;
     this.say({ k: 'land', n: this.hn });
     if (this.shortage) this.toSanta('Not enough toys or coal for everyone! Kids will wake easier and leave fewer cookies.', 'warn');
@@ -345,7 +363,7 @@ export class Sim {
         if (Math.hypot(me.x - hs.fire.x, me.y - hs.fire.y) < 1.6) { this.say({ k: 'toast', to: pid, text: 'Not right in front of the fireplace!' }); break; }
         p.ke.traps[a.trap]--;
         this.traps.push({ x: me.x, y: me.y, k: a.trap, by: pid });
-        this.say({ k: 'toast', to: pid, text: `${a.trap === 'bell' ? '🔔' : '🍯'} Trap set!` });
+        this.say({ k: 'toast', to: pid, text: `${TRAP_ICON[a.trap]} ${a.trap === 'light' ? 'Light bomb' : 'Trap'} set!` });
         break;
       }
       case 'kbuy': case 'tbuy': {
@@ -401,6 +419,18 @@ export class Sim {
     this.grace = Math.max(0, this.grace - dt);
     const s = this.santa, hs = this.house;
     s.stuck = Math.max(0, s.stuck - dt);
+    if (s.lit > 0 && (s.lit -= dt) <= 0) { s.lit = 0; this.toSanta('💡 The light is gone. Sneak away!'); }
+
+    // stray cookies along the way
+    if (s.hid < 0) hs.extras.forEach((c, i) => {
+      if (!this.extras[i] || Math.hypot(c.x - s.x, c.y - s.y) > 0.65) return;
+      this.extras[i] = false;
+      const n = Math.max(1, Math.round(extraCookieValue(this.hn) * this.houseMult));
+      this.eco.cookies += n; this.eco.total += n;
+      this.say({ k: 'crumb', to: this.santaId, x: c.x, y: c.y, n });
+      this.stat(this.santaId, 'Cookies eaten', n);
+      this.onEco();
+    });
 
     for (const k of this.kids) if (k.pid < 0) this.stepBot(k, dt);
     this.stepDecoys(dt);
@@ -411,7 +441,12 @@ export class Sim {
       if (Math.hypot(t.x - s.x, t.y - s.y) > 0.5) continue;
       this.traps.splice(i, 1);
       if (t.k === 'sticky') { s.stuck = 3; this.say({ k: 'sticky', x: t.x, y: t.y }); this.toSanta('🍯 Stuck in a sticky trap!'); }
-      else {
+      else if (t.k === 'light') {
+        s.lit = LIGHT_SECONDS;
+        this.say({ k: 'light', x: t.x, y: t.y });
+        this.toSanta('💡 A light bomb! Everyone can see where you are for 10 seconds!', 'warn');
+        this.toKids('💡 A light bomb went off! Santa is lit up!');
+      } else {
         this.say({ k: 'bell', x: t.x, y: t.y });
         for (const k of this.kids) {
           if (k.st === 'sleep') { k.wake += 0.5; if (k.wake >= 1) this.wakeUp(k); }
@@ -497,17 +532,30 @@ export class Sim {
       const dd = Math.hypot(d.x - k.x, d.y - k.y);
       if (dd < bd && this.sees(k, d.x, d.y)) { seen = { x: d.x, y: d.y, id: d.id }; bd = dd; }
     }
+    // lit up by a light bomb: every awake kid knows where Santa is
+    if (!seen && s.lit > 0 && k.st !== 'back') {
+      if (s.hid >= 0) {
+        const h = hs.hides[s.hid];
+        if (k.st !== 'search' || !k.check) { k.st = 'search'; k.check = { x: h.x + 0.5, y: h.y + 0.5 }; k.last = k.check; k.timer = 3; k.wp = null; }
+      } else seen = { x: s.x, y: s.y, id: 0 };
+    }
     if (seen && k.st !== 'chase') { k.st = 'chase'; k.wp = null; }
     if (seen) { k.last = { x: seen.x, y: seen.y }; k.lost = 0; k.target = seen.id; }
 
     switch (k.st) {
       case 'awake': {
         k.awakeT += dt;
-        if (!k.goal) k.goal = hs.spots[Math.floor(this.r() * hs.spots.length)];
-        const arrived = this.walkTo(k, k.goal, speed * 0.55, dt);
-        k.a += Math.sin(this.time * 2.2 + k.id) * dt * 1.4;
-        if (arrived) k.goal = this.r() < 0.3 ? hs.tree : this.r() < 0.4 ? hs.plate : null;
-        if (k.awakeT > 32) { k.st = 'back'; k.goal = hs.beds[k.bed].up; }
+        // guards walk around their spot; the others wander the house
+        const post = k.strat === 'tree' ? hs.tree : k.strat === 'cookies' ? hs.plate : null;
+        if (!k.goal) k.goal = post ? this.nearSpot(post, 2.6) : hs.spots[Math.floor(this.r() * hs.spots.length)];
+        const arrived = this.walkTo(k, k.goal, speed * (post ? 0.45 : 0.55), dt);
+        k.a += Math.sin(this.time * 2.2 + k.id) * dt * (post ? 2.2 : 1.4);
+        if (arrived) k.goal = post ? null : this.r() < 0.3 ? hs.tree : this.r() < 0.4 ? hs.plate : null;
+        if (k.strat === 'bomber' && k.bombs > 0 && (k.bombT -= dt) <= 0) {
+          k.bombT = 7 + this.r() * 6;
+          if (Math.hypot(k.x - hs.fire.x, k.y - hs.fire.y) > 2 && Math.hypot(k.x - s.x, k.y - s.y) > 1.5) { k.bombs--; this.dropBomb({ x: k.x, y: k.y }, -1); }
+        }
+        if (k.awakeT > (post ? 45 : 32)) { k.st = 'back'; k.goal = hs.beds[k.bed].up; }
         break;
       }
       case 'chase': {
@@ -543,6 +591,22 @@ export class Sim {
     }
   }
 
+  private dropBomb(p: Pt, by: number) {
+    if (Math.hypot(p.x - this.house.fire.x, p.y - this.house.fire.y) < 1.6) return;
+    this.traps.push({ x: p.x, y: p.y, k: 'light', by });
+  }
+
+  /** A random open spot within r of p. */
+  private nearSpot(p: Pt, r: number): Pt {
+    const hs = this.house;
+    for (let i = 0; i < 20; i++) {
+      const a = this.r() * Math.PI * 2, d = 1.3 + this.r() * (r - 1.3);
+      const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+      if (hs.t[Math.floor(y) * hs.w + Math.floor(x)] === 0 && lineClear(hs, p.x, p.y, x, y)) return { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 };
+    }
+    return p;
+  }
+
   private stepDecoys(dt: number) {
     const hs = this.house;
     for (let i = this.decoys.length - 1; i >= 0; i--) {
@@ -565,16 +629,17 @@ export class Sim {
     const r2 = (n: number) => Math.round(n * 100) / 100;
     return {
       t: 's', time: r2(this.time), ph: this.ph, seed: this.seed, hn: this.hn, santaId: this.santaId, ft: r2(this.ft), grace: r2(this.grace),
-      s: this.ph === 'house' || this.ph === 'caught' ? [r2(s.x), r2(s.y), r2(s.a), s.hid, s.sp, s.seen < 0 ? -1 : r2(s.seen), r2(s.stuck)] : null,
-      k: this.kids.map((k) => [k.id, k.pid, r2(k.x), r2(k.y), r2(k.a), k.st, Math.round(k.wake * 100), k.nice ? 1 : 0, k.gift, k.sp, k.color, k.name, k.fast ? 1 : 0, k.bed]),
+      s: this.ph === 'house' || this.ph === 'caught' ? [r2(s.x), r2(s.y), r2(s.a), s.hid, s.sp, s.seen < 0 ? -1 : r2(s.seen), r2(s.stuck), r2(s.lit)] : null,
+      k: this.kids.map((k) => [k.id, k.pid, r2(k.x), r2(k.y), r2(k.a), k.st, Math.round(k.wake * 100), k.nice ? 1 : 0, k.gift, k.sp, k.color, k.name, k.fast ? 1 : 0, k.bed, k.strat]),
       d: this.decoys.map((d) => [r2(d.x), r2(d.y), r2(d.a)]),
       tr: this.traps.map((t) => [r2(t.x), r2(t.y), t.k, t.by]),
       plate: [this.plate.taken ? 1 : 0, this.plate.milk ? 1 : 0],
+      cx: this.extras.map((b) => (b ? 1 : 0)),
       e: {
         c: e.cookies, t: e.toys, o: e.coal, u: e.u, h: e.hand, w: this.windups, hs: e.houses, tot: e.total, b: e.bonus ? 1 : 0,
         sh: this.shortage ? 1 : 0, x: isChristmas() ? 1 : 0, mult: this.houseMult,
       },
-      pe: [...this.players.values()].filter((p) => p.id !== this.santaId).map((p) => [p.id, p.ke.kt, p.ke.u.feet, p.ke.u.light, p.ke.u.sleep, p.ke.traps.bell, p.ke.traps.sticky]),
+      pe: [...this.players.values()].filter((p) => p.id !== this.santaId).map((p) => [p.id, p.ke.kt, p.ke.u.feet, p.ke.u.light, p.ke.u.sleep, p.ke.traps.bell, p.ke.traps.sticky, p.ke.traps.light]),
     };
   }
 }
