@@ -198,6 +198,14 @@ const GAMES: Game[] = [
     color: '#5a9a2f',
     path: true,
   },
+  {
+    id: 'skate-park',
+    name: 'Skate Park',
+    emoji: '🛹',
+    blurb: 'Ollie, flip, grab and grind for big combos. Earn coins to unlock new boards. Up to 8 players.',
+    color: '#3a7bd5',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
