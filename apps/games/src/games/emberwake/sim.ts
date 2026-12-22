@@ -3,7 +3,7 @@
 // the Ember Lamps, the Gloom Hearts, the Umbral Legion, the quests, the shrines and the Umbral King, and sends
 // everyone snapshots. There's no clock: the world waits for you.
 import {
-  EK, ENEMIES, HEART_R, LAMP_R, MAX_PLAYERS, RESPAWN_SECS, ROLES, TRAIL_R, enemyHpScale, levelDmg, levelHp, xpFor,
+  DAY_SECS, EK, ENEMIES, HEART_R, NIGHT_SECS, LAMP_R, MAX_PLAYERS, RESPAWN_SECS, ROLES, TRAIL_R, enemyHpScale, levelDmg, levelHp, xpFor,
 } from './data';
 import { BRIGHT, LightMap, TRAIL } from './light';
 import {
@@ -31,6 +31,8 @@ export interface WorldState {
   /** 1 for each Gloom Heart still standing. */
   hearts: number[];
   boss: BossState; time: number;
+  /** Day and night just go round: night brings more shadows into the grey. */
+  night: boolean; endAt: number; nights: number;
 }
 
 export type ToFriend =
@@ -101,7 +103,7 @@ export class Host {
     this.w = {
       quest: quest === 5 ? 4 : quest, shrines: (s.shrines ?? 0) & 7,
       lamps: LAMPS.map((_, i) => (s.lamps?.[i] ? 1 : 0)), hearts: HEARTS.map((_, i) => (s.hearts && s.hearts[i] === 0 ? 0 : 1)),
-      boss: { on: false, chains: [], max: 0 }, time: 0,
+      boss: { on: false, chains: [], max: 0 }, time: 0, night: false, endAt: DAY_SECS, nights: 0,
     };
     if (s.light) this.light.load(s.light);
     // Emberhollow never lost its color, and whatever you lit stays lit
@@ -559,11 +561,28 @@ export class Host {
   }
 
   /** Shadows drift through the grey. They only show up where there's no color yet. */
+  private clockTick() {
+    const w = this.w;
+    if (this.t < w.endAt) return;
+    w.night = !w.night;
+    w.endAt = this.t + (w.night ? NIGHT_SECS : DAY_SECS);
+    if (w.night) { this.msg('More shadows creep out of the grey. Stay in the color!', '🌙 Night falls'); this.wanderT = this.t + 2; }
+    else {
+      w.nights++;
+      // morning sun burns away the shadows standing in the color
+      for (const e of this.es) if (e.camp === -2 && this.light.at(e.x, e.z) >= 140) { e.hp = 0; this.fx('ko', e.x, e.y + 1, e.z, 1, e.k); }
+      this.msg('The shadows in the color burn away.', `🌅 Morning ${w.nights + 1}`);
+    }
+    this.fx(w.night ? 'dusk' : 'dawn', 0, 0, 0);
+    this.dirty = true;
+  }
+
   private wanderTick() {
     if (this.t < this.wanderT) return;
-    this.wanderT = this.t + 6;
+    const night = this.w.night;
+    this.wanderT = this.t + (night ? 3.5 : 6);
     const wanderers = this.es.filter((e) => e.camp === -2).length;
-    const want = Math.min(12, 4 + this.scale() * 2);
+    const want = night ? Math.min(22, 8 + this.scale() * 3) : Math.min(12, 4 + this.scale() * 2);
     if (wanderers >= want) return;
     const ps = [...this.ps.values()].filter((p) => !p.down && p.z < 70);
     if (!ps.length) return;
@@ -571,7 +590,7 @@ export class Host {
     for (let k = 0; k < 8; k++) {
       const [x, z] = wanderSpot(Math.floor(Math.random() * 1e6));
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < 35 || d > 100 || this.light.at(x, z) > 60) continue;
+      if (d < (night ? 28 : 35) || d > 100 || this.light.at(x, z) > 60) continue;
       const n = 1 + Math.floor(Math.random() * 3);
       for (let j = 0; j < n; j++) this.spawn(Math.random() < 0.3 ? EK.wisp : Math.random() < 0.06 ? EK.brute : EK.shade, x + j * 2, z + j, -2);
       return;
@@ -595,7 +614,7 @@ export class Host {
       let target: P | null = null, td = Infinity;
       if (e.tauntUntil > this.t) { const tp = this.ps.get(e.tauntBy); if (tp && !tp.down) { target = tp; td = Math.hypot(tp.x - e.x, tp.z - e.z); } }
       if (!target) {
-        const sight = e.camp >= HEART_CAMP ? 26 : 18;
+        const sight = e.camp >= HEART_CAMP ? 26 : this.w.night ? 24 : 18;
         for (const p of alive) {
           const d = Math.hypot(p.x - e.x, p.z - e.z);
           if (d < sight && d < td) { td = d; target = p; }
@@ -754,6 +773,7 @@ export class Host {
     this.t += dt;
     this.w.time = this.t;
     this.heartTick();
+    this.clockTick();
     this.wanderTick();
     this.playerTick();
     this.enemyTick(dt);

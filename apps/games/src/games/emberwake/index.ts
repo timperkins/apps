@@ -15,7 +15,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  ENDING, INTRO, MAX_PLAYERS, QUESTS, RESPAWN_SECS, ROLES, SHRINE_NAMES, TALK, xpFor, type Line, type Slide,
+  DAY_SECS, ENDING, INTRO, MAX_PLAYERS, NIGHT_SECS, QUESTS, RESPAWN_SECS, ROLES, SHRINE_NAMES, TALK, xpFor, type Line, type Slide,
 } from './data';
 import { LightMap, landMask } from './light';
 import { Host, PS, type Save, type ToFriend, type ToHost, type WorldSave, type WorldState } from './sim';
@@ -126,7 +126,7 @@ const game: GameModule = {
     let body: Body = newBody(HEARTH.x, HEARTH.z - 6);
     let yaw = Math.PI, pitch = -0.12, face = Math.PI, camDist = 5.2;
     let cdAtk = 0, cdSp = 0, faceCamUntil = 0, dashT = 0, swing = 0;
-    let lastQuest = -1, musicOn = false;
+    let lastQuest = -1, musicOn = false, musicNight = false, lastNights = -1;
     const light = new LightMap();
     const land = landMask(groundAt, WATER);
     let litFrac = 0, litVersion = -1;
@@ -222,6 +222,8 @@ const game: GameModule = {
         case 'level': view.pillar(m.x, m.y - 1, m.z, '#ffe066'); break;
         case 'revive': view.pillar(m.x, m.y - 1, m.z, '#9aff9a'); sound('song'); break;
         case 'roar': sound('roar'); break;
+        case 'dusk': sound('horn'); break;
+        case 'dawn': sound('dawn'); break;
         case 'mark': view.mark(m.x, m.y, m.z, m.r ?? 3, (m.c ?? 16) / 10); break;
         case 'shard': view.ring(m.x, m.y, m.z, m.r ?? 3, '#d0e0ff', 0.4); for (let i = 0; i < 8; i++) view.puff(m.x, m.y + 0.3, m.z, '#d0e0ff', 3); if (near) sound('shard'); break;
         case 'wave': view.ring(m.x, m.y, m.z, m.r ?? 15, '#b080ff', 0.9); if (near) sound('slam'); break;
@@ -234,7 +236,9 @@ const game: GameModule = {
         if (lastQuest >= 0 && w.quest > lastQuest) sound('win');
         lastQuest = w.quest;
       }
-      if (!musicOn) { musicOn = true; music(save.music ? 'day' : 'off'); }
+      if (!musicOn || w.night !== musicNight) { musicOn = true; musicNight = w.night; music(save.music ? (w.night ? 'night' : 'day') : 'off'); }
+      if (w.nights > lastNights && lastNights >= 0) recordStat(GAME_ID, 'Nights survived');
+      lastNights = w.nights;
       drawQuest();
       drawRes();
     }
@@ -538,7 +542,10 @@ const game: GameModule = {
       if (!w) return;
       if (light.version !== litVersion) { litVersion = light.version; litFrac = light.fraction(land); }
       const pct = Math.floor(litFrac * 100);
-      const html = `🎨 ${pct}% of the world<small>has its color back</small><div class="ew-hearth"><i style="width:${Math.max(1, litFrac * 100)}%"></i></div>`;
+      const left = Math.max(0, w.endAt - hostTime()), mins = Math.floor(left / 60), secs = String(Math.floor(left % 60)).padStart(2, '0');
+      const when = w.night ? `🌙 Night · morning in ${mins}:${secs}` : `☀️ Day · night in ${mins}:${secs}`;
+      clockEl.classList.toggle('night', w.night);
+      const html = `🎨 ${pct}% of the world<small>has its color back · ${when}</small><div class="ew-hearth"><i style="width:${Math.max(1, litFrac * 100)}%"></i></div>`;
       if (clockEl.innerHTML !== html) clockEl.innerHTML = html;
       if (pct >= 25) recordBest(GAME_ID, 'Most color', pct);
     }
@@ -696,7 +703,7 @@ const game: GameModule = {
       else if (a === 'roles') { menuEl.hidden = true; showRoles(); }
       else if (a === 'close-roles') rolesEl.hidden = true;
       else if (a === 'story') { menuEl.hidden = true; showSlides(save.ending ? [...INTRO, ...ENDING] : INTRO, 'Back to the game', () => {}); }
-      else if (a === 'music') { save.music = !save.music; writeSave(); music(save.music ? 'day' : 'off'); showMenu(); }
+      else if (a === 'music') { save.music = !save.music; writeSave(); music(save.music ? (w?.night ? 'night' : 'day') : 'off'); showMenu(); }
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
       else if (a === 'lobby') { menuEl.hidden = true; showLobby(); }
@@ -868,7 +875,13 @@ const game: GameModule = {
       if (!w) return { day: 1, sun: 0.4, sunset: 0, done: false };
       const done = w.quest >= 6;
       const k = done ? 1 : Math.min(1, 0.3 + litFrac * 1.4 + [0, 1, 2].filter((i) => w!.shrines & (1 << i)).length * 0.08);
-      return { day: 0.35 + k * 0.6, sun: 0.25 + k * 0.25, sunset: Math.max(0, 0.75 - k * 0.8), done };
+      const bright = { day: 0.35 + k * 0.6, sun: 0.25 + k * 0.25, sunset: Math.max(0, 0.75 - k * 0.8), done };
+      // dusk over the last 30 seconds of the day, night, and dawn over the first 15 seconds of the next day
+      const left = Math.max(0, w.endAt - hostTime());
+      let dark = 0;
+      if (w.night) dark = Math.min(1, (NIGHT_SECS - left) / 8, left / 6 + 0.4);
+      else { const into = DAY_SECS - left; dark = Math.max(0, Math.min(1, (30 - left) / 30), into < 15 ? 1 - into / 15 : 0); }
+      return { day: bright.day * (1 - dark * 0.85), sun: dark > 0.5 ? 1.2 : bright.sun, sunset: Math.max(bright.sunset * (1 - dark), dark < 1 ? Math.sin(dark * Math.PI) * 0.8 : 0), done };
     }
     function frame() {
       raf = requestAnimationFrame(frame);

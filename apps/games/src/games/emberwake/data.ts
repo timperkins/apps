@@ -66,6 +66,12 @@ export const HEART_R = 36;
 /** Down? You get back up at the nearest lamp after this many seconds (or right away if a friend helps). */
 export const RESPAWN_SECS = 4;
 
+// ---------- day and night ----------
+/** Tim: "day should be 2 times longer ... night should be normal": twice the first version's day (260 seconds), and
+ *  its night (95 seconds). Night isn't a countdown: more shadows come out in the grey and the sky goes dark. */
+export const DAY_SECS = 520;
+export const NIGHT_SECS = 95;
+
 // ---------- the story ----------
 export interface Slide { img: 'e1' | 'e2' | 'e3' | 'e4'; title: string; text: string }
 
