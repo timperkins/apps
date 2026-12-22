@@ -142,6 +142,14 @@ const GAMES: Game[] = [
     color: '#3b8ee8',
     path: true,
   },
+  {
+    id: 'volcano-island',
+    name: 'Volcano Island',
+    emoji: '🏝️',
+    blurb: 'Chop wood, build a shelter, and sail away on a raft before the volcano blows. Up to 8 players.',
+    color: '#1f8fb4',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
