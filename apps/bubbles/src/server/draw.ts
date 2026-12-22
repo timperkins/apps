@@ -5,7 +5,7 @@ import { adminDb } from './admin';
 import { artPrompt } from '@/board/prompt';
 
 /** Pictures one person can have drawn per day (UTC). Each costs a few cents of Gemini usage. */
-export const DAILY_LIMIT = 30;
+export const DAILY_LIMIT = 40;
 
 let client: GoogleGenAI | undefined;
 
