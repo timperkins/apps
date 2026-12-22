@@ -7,6 +7,12 @@ import { artPrompt } from '@/board/prompt';
 /** Pictures one person can have drawn per day (UTC). Each costs a few cents of Gemini usage. */
 export const DAILY_LIMIT = 40;
 
+/**
+ * No limit until this time, while Tim sets up his board: midnight Pacific at the end of
+ * Dec 21, 2026. After it the daily limit applies again by itself.
+ */
+export const UNLIMITED_UNTIL = Date.parse('2026-12-22T08:00:00Z');
+
 let client: GoogleGenAI | undefined;
 
 function ai(): GoogleGenAI {
@@ -22,7 +28,13 @@ export class LimitError extends Error {}
  * Counts one drawing against today's allowance (stored at drawQuota/{uid}, which the client
  * rules don't expose), throwing LimitError once it's used up.
  */
-export async function takeQuota(uid: string, day = new Date().toISOString().slice(0, 10)): Promise<void> {
+export async function takeQuota(
+  uid: string,
+  day = new Date().toISOString().slice(0, 10),
+  now = Date.now(),
+): Promise<void> {
+  // Not counted at all during the unlimited time, so tomorrow's 40 starts fresh.
+  if (now < UNLIMITED_UNTIL) return;
   const ref = adminDb().collection('drawQuota').doc(uid);
   await adminDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
