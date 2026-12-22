@@ -26,6 +26,7 @@ import {
   type Layout,
 } from './world';
 import { sfx } from './audio';
+import { boulder, crown, fillOf, finish, glow as light, puff, shadow, sphere } from '../../../shared/real';
 
 // One game on the island: your islander (moved here), everyone else's (as their devices report
 // them), and drawing it all.
@@ -667,15 +668,18 @@ export class Game {
     const now = performance.now() / 1000;
 
     // sea
-    c.fillStyle = '#1f78b4';
+    c.fillStyle = '#123f52';
     const vw = this.w / this.scale / 2 + 40,
       vh = this.h / this.scale / 2 + 40;
     c.fillRect(cam.x - vw, cam.y - vh, vw * 2, vh * 2);
     // shallow water and waves
-    c.fillStyle = '#3fa3d8';
-    c.beginPath();
-    c.arc(0, 0, ISLAND_R + 60, 0, Math.PI * 2);
-    c.fill();
+    const shoal = c.createRadialGradient(0, 0, ISLAND_R - 20, 0, 0, ISLAND_R + 420);
+    shoal.addColorStop(0, '#9ac9b8');
+    shoal.addColorStop(0.12, '#4e9c9c');
+    shoal.addColorStop(0.4, '#23657a');
+    shoal.addColorStop(1, 'rgba(18,63,82,0)');
+    c.fillStyle = shoal;
+    c.fillRect(cam.x - vw, cam.y - vh, vw * 2, vh * 2);
     c.strokeStyle = 'rgba(255,255,255,0.55)';
     c.lineWidth = 5;
     c.beginPath();
@@ -697,25 +701,44 @@ export class Game {
       c.stroke();
     }
     // sand
-    c.fillStyle = '#ecd28f';
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 200);
     c.beginPath();
     c.arc(0, 0, ISLAND_R, 0, Math.PI * 2);
     c.fill();
+    c.strokeStyle = 'rgba(92,66,36,0.35)';
+    c.lineWidth = 26 + Math.sin(now * 1.7) * 6;
+    c.beginPath();
+    c.arc(0, 0, ISLAND_R - 12, 0, Math.PI * 2);
+    c.stroke();
     // grass
-    c.fillStyle = '#5cae4a';
+    c.fillStyle = fillOf(c, 'grass', 0, 0, 150);
     c.beginPath();
     this.grass.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.closePath();
     c.fill();
-    c.fillStyle = '#4f9f40';
+    c.strokeStyle = 'rgba(150,140,80,0.35)';
+    c.lineWidth = 22;
+    c.stroke();
+    const jungle = c.createRadialGradient(0, 0, 260, 0, 0, 620);
+    jungle.addColorStop(0, 'rgba(14,28,8,0.6)');
+    jungle.addColorStop(1, 'rgba(14,28,8,0)');
+    c.fillStyle = jungle;
     c.beginPath();
-    c.arc(0, 0, 520, 0, Math.PI * 2);
+    c.arc(0, 0, 620, 0, Math.PI * 2);
     c.fill();
     // volcano slopes
     const slope = c.createRadialGradient(0, 0, 40, 0, 0, 300);
-    slope.addColorStop(0, '#5a3d33');
-    slope.addColorStop(0.55, '#7a5a45');
-    slope.addColorStop(1, 'rgba(110,90,60,0)');
+    slope.addColorStop(0, 'rgba(255,120,40,0.35)');
+    slope.addColorStop(0.4, 'rgba(20,12,8,0.35)');
+    slope.addColorStop(1, 'rgba(20,12,8,0)');
+    c.fillStyle = fillOf(c, 'rock', 0, 0, 190, '#8a6a58');
+    c.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI * 2;
+      const d = 252 + Math.sin(a * 7) * 14 + Math.sin(a * 17 + 2) * 10 + Math.sin(a * 31) * 5;
+      c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    c.fill();
     c.fillStyle = slope;
     c.beginPath();
     c.arc(0, 0, 300, 0, Math.PI * 2);
@@ -723,21 +746,14 @@ export class Game {
 
     // rocks
     for (const r of this.L.rocks) {
-      c.fillStyle = '#8a8f96';
-      c.beginPath();
-      c.ellipse(r.x, r.y, 20 * r.s, 15 * r.s, r.s * 3, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#a9aeb5';
-      c.beginPath();
-      c.ellipse(r.x - 4, r.y - 4, 10 * r.s, 7 * r.s, r.s * 3, 0, Math.PI * 2);
-      c.fill();
+      boulder(c, r.x, r.y, 21 * r.s, 17 * r.s, r.x + r.y);
     }
 
     // lava flowing out
     this.drawLava(now);
 
     // the crater
-    c.fillStyle = '#3b2722';
+    c.fillStyle = fillOf(c, 'lava', 0, 0, 120);
     c.beginPath();
     c.arc(0, 0, VOLC_R - 30, 0, Math.PI * 2);
     c.fill();
@@ -749,6 +765,12 @@ export class Game {
     c.beginPath();
     c.arc(0, 0, 58 + Math.sin(now * 3) * 4, 0, Math.PI * 2);
     c.fill();
+
+    light(c, 0, 0, 190 + Math.sin(now * 3) * 12, '#ff6a1a', 0.7);
+    for (let i = 0; i < 7; i++) {
+      const k = (now * 0.12 + i / 7) % 1;
+      puff(c, k * 160 + Math.sin(i * 5) * 20, -k * 260, 40 + k * 110, '#2c2826', 0.55 * (1 - k));
+    }
 
     // dock and raft
     this.drawDock();
@@ -825,10 +847,8 @@ export class Game {
       c.beginPath();
       c.arc(b[0] + left * 120, b[1] - h, 17, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = '#ff7a1a';
-      c.beginPath();
-      c.arc(b[0] + left * 120 - 4, b[1] - h - 4, 8, 0, Math.PI * 2);
-      c.fill();
+      boulder(c, b[0] + left * 120, b[1] - h, 18, 18, b[0], 'lava');
+      light(c, b[0] + left * 120, b[1] - h, 60, '#ff7a1a', 0.9);
       c.strokeStyle = 'rgba(255,140,40,0.5)';
       c.lineWidth = 8;
       c.beginPath();
@@ -841,10 +861,7 @@ export class Game {
     for (const p of this.parts) {
       const a = 1 - p.life / p.max;
       if (p.color === 'smoke') {
-        c.fillStyle = `rgba(60,55,55,${0.45 * a})`;
-        c.beginPath();
-        c.arc(p.x, p.y - p.z, p.size * (1 + p.life * 0.6), 0, Math.PI * 2);
-        c.fill();
+        puff(c, p.x, p.y - p.z, p.size * 2.2 * (1 + p.life * 0.6), '#2f2b2a', 0.7 * a);
       } else if (p.color.startsWith('text:')) {
         c.globalAlpha = a;
         c.font = `bold ${p.size}px system-ui`;
@@ -873,6 +890,7 @@ export class Game {
     }
     c.restore();
 
+    finish(c, this.w, this.h, 'rgba(255,196,130,0.18)');
     // screen-space: arrows, hints, countdown
     this.drawArrows(cam);
     if (this.status === 1) {
@@ -923,7 +941,7 @@ export class Game {
     });
     c.closePath();
     c.fill();
-    c.fillStyle = 'rgba(80,20,10,0.35)';
+    c.fillStyle = 'rgba(34,14,10,0.82)';
     const cr = rng(this.L.seed ^ 99);
     for (let i = 0; i < 40; i++) {
       const a = cr() * 6.28,
@@ -938,7 +956,8 @@ export class Game {
   private drawDock() {
     const c = this.ctx;
     // planks from the sand out over the water
-    c.fillStyle = '#8a5a32';
+    shadow(c, DOCK.x + 10, DOCK.y + 30, 48, 74, 0.6);
+    c.fillStyle = fillOf(c, 'wood', DOCK.x, DOCK.y, 70, '#b09a80');
     c.fillRect(DOCK.x - 30, DOCK.y - 40, 60, 115);
     c.strokeStyle = '#5e3b1f';
     c.lineWidth = 2;
@@ -962,9 +981,14 @@ export class Game {
     c.setLineDash([]);
     for (let i = 0; i < logs; i++) {
       const x = -60 + i * 12.4;
-      c.fillStyle = i % 2 ? '#a0682f' : '#b5773a';
+      c.fillStyle = fillOf(c, 'bark', x, i * 30, 60);
       c.beginPath();
       c.roundRect(x, -30, 11, 60, 5);
+      c.fill();
+      const rg = c.createLinearGradient(x, 0, x + 11, 0);
+      rg.addColorStop(0, 'rgba(255,220,170,0.35)');
+      rg.addColorStop(1, 'rgba(0,0,0,0.6)');
+      c.fillStyle = rg;
       c.fill();
     }
     // vine lashings
@@ -1011,7 +1035,8 @@ export class Game {
     c.beginPath();
     c.arc(x, y, SHELTER_R, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = burnt ? '#2b2220' : '#9b6a3a';
+    shadow(c, x + 12, y + 20, 48, 16, 0.8);
+    c.fillStyle = burnt ? '#2b2220' : fillOf(c, 'grass', x, y, 60, '#b08a50');
     c.beginPath();
     c.moveTo(x - 36, y + 20);
     c.lineTo(x, y - 34);
@@ -1045,15 +1070,9 @@ export class Game {
       c.fill();
       return;
     }
-    c.fillStyle = '#2f7d2a';
-    for (const [dx, dy, r] of [
-      [-10, 2, 14],
-      [10, 2, 14],
-      [0, -8, 15],
-    ])
-      c.beginPath(), c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2), c.fill();
+    crown(c, x, y, 25 * s, x, 82);
     // hanging vines (what you can pick)
-    c.strokeStyle = '#a6e05a';
+    c.strokeStyle = '#9fb45a';
     c.lineWidth = 3;
     for (let i = 0; i < left; i++) {
       c.beginPath();
@@ -1066,10 +1085,7 @@ export class Game {
   private drawTree(x: number, y: number, s: number, left: number, burnt: boolean, seed: number) {
     const c = this.ctx;
     // shadow
-    c.fillStyle = 'rgba(0,0,0,0.18)';
-    c.beginPath();
-    c.ellipse(x + 6, y + 8, 26 * s, 14 * s, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, x + 8, y + 8, 26 * s, 14 * s, 0.6);
     if (burnt || left <= 0) {
       c.fillStyle = burnt ? '#1f1a18' : '#8a5a32';
       c.beginPath();
@@ -1089,27 +1105,17 @@ export class Game {
       }
       return;
     }
-    c.fillStyle = '#6b4423';
+    c.fillStyle = fillOf(c, 'bark', x, y, 50);
     c.fillRect(x - 5 * s, y - 14 * s, 10 * s, 16 * s);
     const big = (0.6 + 0.4 * (left / 4)) * s;
     const sway = Math.sin(seed * 1.3) * 2;
-    c.fillStyle = '#2f7d2a';
-    c.beginPath();
-    c.arc(x + sway, y - 30 * s, 30 * big, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#3f9a36';
-    c.beginPath();
-    c.arc(x - 8 + sway, y - 38 * s, 18 * big, 0, Math.PI * 2);
-    c.fill();
+    crown(c, x + sway, y - 30 * s, 34 * big, x);
   }
 
   private drawGuy(x: number, y: number, color: string, name: string, face: number, status: Status, walk: number, carry: [number, number] | undefined, me: boolean) {
     const c = this.ctx;
     const bob = status === 0 ? Math.abs(Math.sin(walk)) * 3 : 0;
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    c.beginPath();
-    c.ellipse(x, y + R - 2, R, R * 0.45, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, x + 5, y + R - 2, R * 1.3, R * 0.6, 0.7);
     if (me && status === 0) {
       c.strokeStyle = 'rgba(255,255,255,0.8)';
       c.lineWidth = 3;

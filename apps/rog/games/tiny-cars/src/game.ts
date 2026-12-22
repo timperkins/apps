@@ -1,5 +1,6 @@
 import { LAPS, ROAD, Track, rng, type Prop, type Theme } from './track';
 import { engine, sfx } from './audio';
+import { bevel, fillOf, finish, glow, puff, shadow, sphere, tile } from '../../../shared/real';
 
 // One race: your car, the computer cars (solo), everyone else's cars (as their devices report them),
 // and the kitchen track.
@@ -679,24 +680,41 @@ export class Race {
     const [dark, light] = ROAD_COLORS[tr.info.theme];
     ctx.lineJoin = ctx.lineCap = 'round';
     ctx.save();
-    ctx.translate(6, 10);
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = ROAD + 28;
-    ctx.stroke(this.road);
+    for (const [d, al] of [
+      [20, 0.1],
+      [13, 0.14],
+      [7, 0.2],
+    ]) {
+      ctx.save();
+      ctx.translate(d * 0.7, d);
+      ctx.strokeStyle = `rgba(0,0,0,${al})`;
+      ctx.lineWidth = ROAD + 20 + d;
+      ctx.stroke(this.road);
+      ctx.restore();
+    }
     ctx.restore();
-    ctx.strokeStyle = '#e23b3b';
+    ctx.strokeStyle = '#9c2a22';
     ctx.lineWidth = ROAD + 24;
     ctx.stroke(this.road);
     ctx.setLineDash([36, 36]);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = '#d9d5cc';
     ctx.stroke(this.road);
     ctx.setLineDash([]);
-    ctx.strokeStyle = dark;
+    ctx.strokeStyle = '#17171a';
     ctx.lineWidth = ROAD;
     ctx.stroke(this.road);
+    ctx.strokeStyle = fillOf(ctx, 'asphalt', 0, 0, 200);
+    ctx.lineWidth = ROAD - 8;
+    ctx.stroke(this.road);
+    // worn darker where the tires run, with a painted edge in the room's color
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.lineWidth = ROAD * 0.5;
+    ctx.stroke(this.road);
     ctx.strokeStyle = light;
+    ctx.globalAlpha = 0.1;
     ctx.lineWidth = ROAD - 18;
     ctx.stroke(this.road);
+    ctx.globalAlpha = 1;
     ctx.setLineDash([30, 34]);
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineWidth = 5;
@@ -730,11 +748,7 @@ export class Race {
 
     // skid smoke under the cars
     for (const p of this.parts) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max) * 0.8;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * (1.6 - p.life / p.max), 0, Math.PI * 2);
-      ctx.fill();
+      puff(ctx, p.x, p.y, p.size * 2.4 * (1.6 - p.life / p.max), p.color, Math.max(0, p.life / p.max) * 0.8);
     }
     ctx.globalAlpha = 1;
 
@@ -762,6 +776,7 @@ export class Race {
       ctx.fillText(name, x, y - 41);
     }
     ctx.restore();
+    finish(ctx, w, h, 'rgba(255,226,170,0.2)');
 
     this.drawMap(ctx, w, h);
 
@@ -909,6 +924,19 @@ function makePattern(ctx: CanvasRenderingContext2D, theme: Theme): CanvasPattern
     }
     g.globalAlpha = 1;
   }
+  // the material's own grain and a soft sheen on top
+  g.globalCompositeOperation = 'soft-light';
+  g.globalAlpha = 0.9;
+  if (theme === 'table') {
+    g.translate(256, 0);
+    g.rotate(Math.PI / 2);
+    g.drawImage(tile('wood'), 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  } else g.drawImage(tile('concrete'), 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  if (theme === 'floor')
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) bevel(g, x * 128 + 2, y * 128 + 2, 124, 124, 0.35, 0.16);
   return ctx.createPattern(c, 'repeat');
 }
 
@@ -923,9 +951,7 @@ function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, a: number,
   }
   ctx.rotate(a);
   // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  roundRect(ctx, -CAR_L / 2 + 4, -CAR_W / 2 + 6, CAR_L, CAR_W, 8);
-  ctx.fill();
+  shadow(ctx, 3, 5, CAR_L * 0.68, CAR_W * 0.78, 0.95);
   // wheels
   ctx.fillStyle = '#1b1b1b';
   for (const [wx, wy] of [
@@ -941,24 +967,42 @@ function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, a: number,
   ctx.fillStyle = color;
   roundRect(ctx, -CAR_L / 2, -CAR_W / 2, CAR_L, CAR_W, 9);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = 2;
+  // glossy paint: dark along both sides, a bright strip of lamp light down the bonnet
+  const paint = ctx.createLinearGradient(0, -CAR_W / 2, 0, CAR_W / 2);
+  paint.addColorStop(0, 'rgba(0,0,0,0.6)');
+  paint.addColorStop(0.2, 'rgba(255,255,255,0.1)');
+  paint.addColorStop(0.3, 'rgba(255,255,255,0.55)');
+  paint.addColorStop(0.4, 'rgba(255,255,255,0.05)');
+  paint.addColorStop(0.75, 'rgba(0,0,0,0.2)');
+  paint.addColorStop(1, 'rgba(0,0,0,0.7)');
+  ctx.fillStyle = paint;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 1;
   ctx.stroke();
   // racing stripe
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillStyle = 'rgba(240,238,230,0.7)';
   ctx.fillRect(-CAR_L / 2 + 3, -2.5, CAR_L - 6, 5);
   // windows
-  ctx.fillStyle = '#bfe3ff';
+  ctx.fillStyle = '#1c262e';
   roundRect(ctx, 2, -CAR_W / 2 + 4, 10, CAR_W - 8, 3);
   ctx.fill();
-  ctx.fillStyle = '#8fb9d8';
+  ctx.fillStyle = '#141b21';
   roundRect(ctx, -14, -CAR_W / 2 + 5, 7, CAR_W - 10, 3);
   ctx.fill();
   // headlights
   ctx.fillStyle = '#fff6b0';
   ctx.fillRect(CAR_L / 2 - 4, -CAR_W / 2 + 3, 3, 5);
   ctx.fillRect(CAR_L / 2 - 4, CAR_W / 2 - 8, 3, 5);
+  // sky caught in the windscreen
+  ctx.fillStyle = 'rgba(190,215,235,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(4, -CAR_W / 2 + 6);
+  ctx.lineTo(9, -CAR_W / 2 + 6);
+  ctx.lineTo(6, 2);
+  ctx.fill();
   if (boost > 0) {
+    glow(ctx, -CAR_L / 2 - 8, 0, 34, '#ff8a2a', 0.9);
     ctx.fillStyle = '#ff9a2c';
     ctx.beginPath();
     ctx.moveTo(-CAR_L / 2, -6);
@@ -982,11 +1026,16 @@ function drawPuddle(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
   }
   ctx.closePath();
   ctx.fill();
-  ctx.globalAlpha = 0.6;
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.3, -r * 0.3, r * 0.22, r * 0.1, -0.6, 0, Math.PI * 2);
+  ctx.globalAlpha = 1;
+  const wet = ctx.createLinearGradient(-r, -r, r, r);
+  wet.addColorStop(0, 'rgba(255,255,255,0.75)');
+  wet.addColorStop(0.3, 'rgba(255,255,255,0.05)');
+  wet.addColorStop(1, 'rgba(0,0,0,0.4)');
+  ctx.fillStyle = wet;
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1026,10 +1075,7 @@ function drawProp(ctx: CanvasRenderingContext2D, p: Prop) {
   ctx.save();
   ctx.translate(p.x, p.y);
   // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath();
-  ctx.ellipse(6, 9, r, r * 0.95, 0, 0, Math.PI * 2);
-  ctx.fill();
+  shadow(ctx, r * 0.22, r * 0.32, r * 1.25, r * 1.15, 0.9);
   ctx.rotate(p.spin);
   switch (p.kind) {
     case 'block': {

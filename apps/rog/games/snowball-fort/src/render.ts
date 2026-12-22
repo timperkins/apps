@@ -1,6 +1,7 @@
 // Drawing the field. Everyone sees their own fort at the bottom: Red players see the field turned around.
 
 import { BLOCK_HP, Ev, H, HP, MID, R, BALL_R, TEAM_COLORS, W, buildRows, type Event, type Member, type Snap, type Team } from './world';
+import { fillOf, finish, puff, shadow, sphere } from '../../../shared/real';
 
 interface Puff {
   x: number;
@@ -127,6 +128,11 @@ export class Renderer {
     sky.addColorStop(1, '#22406e');
     c.fillStyle = sky;
     c.fillRect(0, 0, this.w, this.h);
+    // snowy ground beyond the field, blue in the evening light
+    c.globalAlpha = 0.5;
+    c.fillStyle = fillOf(c, 'snow', this.ox, this.oy, 200, '#7f9cc8');
+    c.fillRect(0, 0, this.w, this.h);
+    c.globalAlpha = 1;
 
     c.save();
     if (this.shake > 0) {
@@ -168,12 +174,10 @@ export class Renderer {
       this.drawShadow(x + 0.12, y + 0.12, BALL_R * 0.9);
       const [px, py] = this.sx(x, y);
       c.fillStyle = '#ffffff';
-      c.strokeStyle = '#9fb7d6';
-      c.lineWidth = Math.max(1, cs * 0.04);
       c.beginPath();
       c.arc(px, py, BALL_R * cs * 1.15, 0, Math.PI * 2);
       c.fill();
-      c.stroke();
+      sphere(c, px, py, BALL_R * cs * 1.15, 0.4);
     }
 
     // puffs
@@ -185,14 +189,12 @@ export class Renderer {
       p.vy *= 0.9;
       const [px, py] = this.sx(p.x, p.y);
       c.globalAlpha = Math.max(0, p.life / p.max);
-      c.fillStyle = p.color;
-      c.beginPath();
-      c.arc(px, py, p.size * cs, 0, Math.PI * 2);
-      c.fill();
+      puff(c, px, py, p.size * cs * 2.2, p.color, 0.9);
     }
     c.globalAlpha = 1;
     c.restore();
 
+    finish(c, this.w, this.h, 'rgba(255,220,170,0.12)');
     this.drawSnowfall(dt);
     if (ex.stick) this.drawStick(ex.stick);
   }
@@ -202,7 +204,8 @@ export class Renderer {
       cs = this.cs;
     const fw = W * cs,
       fh = H * cs;
-    c.fillStyle = '#eef5ff';
+    shadow(c, this.ox + fw / 2, this.oy + fh / 2, fw * 0.62, fh * 0.56, 0.6);
+    c.fillStyle = fillOf(c, 'snow', this.ox, this.oy, cs * 6);
     this.roundRect(this.ox - 4, this.oy - 4, fw + 8, fh + 8, 10);
     c.fill();
     // each half tinted with its team's colour; yours is at the bottom
@@ -229,13 +232,13 @@ export class Renderer {
       c.setLineDash([]);
     }
     // little bumps of snow for texture (fixed pattern)
-    c.fillStyle = 'rgba(150,180,220,0.18)';
-    for (let i = 0; i < 70; i++) {
+    c.fillStyle = 'rgba(96,124,168,0.3)';
+    for (let i = 0; i < 110; i++) {
       const x = ((i * 7.31) % W) + 0.2,
         y = ((i * 3.77) % H) + 0.3;
       const [px, py] = this.sx(x, y);
       c.beginPath();
-      c.ellipse(px, py, cs * 0.18, cs * 0.07, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, cs * 0.09, cs * 0.14, (i % 7) * 0.2 - 0.6, 0, Math.PI * 2);
       c.fill();
     }
     // the middle line nobody can cross
@@ -266,18 +269,24 @@ export class Renderer {
       const shrink = ((BLOCK_HP - hp) * cs) / 14;
       const s = cs - 2 - shrink * 2;
       // shadow, then the block with a lit top
-      c.fillStyle = 'rgba(40,70,120,0.25)';
-      this.roundRect(x + 1 + shrink + cs * 0.08, y + 1 + shrink + cs * 0.12, s, s, cs * 0.2);
-      c.fill();
+      shadow(c, x + cs * 0.62, y + cs * 0.72, s * 0.68, s * 0.6, 0.6);
       const g = c.createLinearGradient(0, y, 0, y + cs);
       g.addColorStop(0, '#ffffff');
       g.addColorStop(1, hp === BLOCK_HP ? '#cfe2fb' : hp === 2 ? '#c4d8f2' : '#b6c9e4');
-      c.fillStyle = g;
-      c.strokeStyle = '#8fb0dc';
-      c.lineWidth = Math.max(1, cs * 0.05);
-      this.roundRect(x + 1 + shrink, y + 1 + shrink, s, s, cs * 0.2);
+      // packed snow with a sunny side and a blue shaded side
+      c.fillStyle = fillOf(c, 'snow', x + i * 31, y + i * 17, cs * 3);
+      this.roundRect(x + 1 + shrink, y + 1 + shrink, s, s, cs * 0.16);
       c.fill();
-      c.stroke();
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = g;
+      c.fill();
+      c.globalCompositeOperation = 'source-over';
+      const edge = c.createLinearGradient(x, y, x + cs * 0.5, y + cs);
+      edge.addColorStop(0, 'rgba(255,250,240,0.7)');
+      edge.addColorStop(0.35, 'rgba(255,255,255,0)');
+      edge.addColorStop(1, 'rgba(40,66,118,0.6)');
+      c.fillStyle = edge;
+      c.fill();
       // cracks
       if (hp < BLOCK_HP) {
         c.strokeStyle = '#7a98c4';
@@ -334,10 +343,7 @@ export class Renderer {
   private drawShadow(x: number, y: number, r: number) {
     const c = this.ctx;
     const [px, py] = this.sx(x, y);
-    c.fillStyle = 'rgba(40,70,120,0.22)';
-    c.beginPath();
-    c.ellipse(px + this.cs * 0.06, py + r * this.cs * 0.75, r * this.cs, r * this.cs * 0.45, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, px + this.cs * 0.1, py + r * this.cs * 0.75, r * this.cs * 1.2, r * this.cs * 0.55, 0.6);
   }
 
   private drawKid(x: number, y: number, hp: number, m: Member, me: boolean) {
@@ -377,7 +383,7 @@ export class Renderer {
     c.beginPath();
     c.arc(px, py, r, 0, Math.PI * 2);
     c.fill();
-    c.stroke();
+    sphere(c, px, py, r, 0.25);
     // face
     c.fillStyle = '#ffd9b3';
     c.beginPath();

@@ -17,6 +17,7 @@ import {
   type Pt,
   type World,
 } from './world';
+import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
 
 export interface Cam {
   /** World x at the left edge of the screen. */
@@ -48,11 +49,13 @@ const CLOUDS = Array.from({ length: 14 }, (_, i) => ({ x: i * 23 + ((i * 37) % 1
 
 export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Cam | null, t: number) {
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#5fb4f5');
-  g.addColorStop(0.7, '#bfe6ff');
-  g.addColorStop(1, '#e8f6ff');
+  g.addColorStop(0, '#4a6f96');
+  g.addColorStop(0.5, '#9fb4c0');
+  g.addColorStop(1, '#e8d3a6');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  glow(ctx, w * 0.16, h * 0.2, Math.max(w, h) * 0.35, '#ffd79a', 0.6);
+  glow(ctx, w * 0.16, h * 0.2, 60, '#fff4d8', 1);
   if (!cam) return;
   // clouds drift slowly
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -62,42 +65,83 @@ export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, cam
     const sy = cam.ground - c.y * cam.s;
     if (sx < -200 || sx > w + 200) continue;
     const r = c.w * cam.s * 0.35;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, 7);
-    ctx.arc(sx + r, sy - r * 0.4, r * 1.1, 0, 7);
-    ctx.arc(sx + r * 2, sy, r * 0.9, 0, 7);
-    ctx.fill();
+    for (let k = 0; k < 9; k++) {
+      const px = sx + (((k * 41) % 90) / 30) * r;
+      puff(ctx, px, sy + r * 0.25 + ((k * 17) % 9) * 0.05 * r, r * 1.5, '#9aa3ac', 0.28);
+      puff(ctx, px - r * 0.2, sy - ((k * 29) % 11) * 0.07 * r, r * 1.35, '#fff3df', 0.42);
+    }
   }
   // far hills
-  ctx.fillStyle = '#9fd18b';
-  ctx.beginPath();
-  ctx.moveTo(0, cam.ground);
-  for (let sx = 0; sx <= w + 20; sx += 20) {
-    const wx = cam.x * 0.6 + sx / cam.s;
-    ctx.lineTo(sx, cam.ground - (3 + Math.sin(wx * 0.15) * 2 + Math.sin(wx * 0.05) * 3) * cam.s);
-  }
-  ctx.lineTo(w, cam.ground);
-  ctx.fill();
+  // four ranges, each nearer one darker, with haze between them
+  const RANGES = [
+    { p: 0.12, base: 13, amp: 6, col: '#a3b0b4', jag: 1 },
+    { p: 0.25, base: 8, amp: 4.5, col: '#8a9a92', jag: 0.8 },
+    { p: 0.4, base: 5, amp: 2.6, col: '#667a5c', jag: 0.35 },
+    { p: 0.6, base: 2.6, amp: 1.6, col: '#48603a', jag: 0.25 },
+  ];
+  RANGES.forEach((R, k) => {
+    ctx.fillStyle = R.col;
+    ctx.beginPath();
+    ctx.moveTo(0, cam.ground);
+    for (let sx = 0; sx <= w + 6; sx += 6) {
+      const wx = cam.x * R.p + sx / cam.s + k * 71;
+      const n = Math.sin(wx * 0.09) + Math.sin(wx * 0.23 + 1) * 0.5 + (Math.abs(Math.sin(wx * 0.61)) + Math.sin(wx * 1.7) * 0.3 + Math.sin(wx * 4.3) * 0.12) * R.jag * 0.6;
+      ctx.lineTo(sx, cam.ground - (R.base + n * R.amp * 0.6) * cam.s);
+    }
+    ctx.lineTo(w, cam.ground);
+    ctx.fill();
+    const haze = ctx.createLinearGradient(0, cam.ground - R.base * cam.s, 0, cam.ground);
+    haze.addColorStop(0, 'rgba(232,214,176,0)');
+    haze.addColorStop(1, `rgba(232,214,176,${0.5 - k * 0.11})`);
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, cam.ground - R.base * cam.s, w, R.base * cam.s);
+  });
 }
 
 export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Cam) {
-  ctx.fillStyle = '#5aa845';
+  const ox = -cam.x * cam.s;
+  const turf = Math.max(8, cam.s * 0.8);
+  ctx.fillStyle = fillOf(ctx, 'dirt', ox, cam.ground, 180);
   ctx.fillRect(0, cam.ground, w, h - cam.ground);
-  ctx.fillStyle = '#7a5434';
-  ctx.fillRect(0, cam.ground + Math.max(5, cam.s * 0.6), w, h);
-  ctx.fillStyle = '#6dbf55';
-  ctx.fillRect(0, cam.ground, w, Math.max(3, cam.s * 0.25));
+  const deep = ctx.createLinearGradient(0, cam.ground, 0, h);
+  deep.addColorStop(0, 'rgba(20,12,6,0.1)');
+  deep.addColorStop(1, 'rgba(20,12,6,0.7)');
+  ctx.fillStyle = deep;
+  ctx.fillRect(0, cam.ground, w, h - cam.ground);
+  ctx.fillStyle = fillOf(ctx, 'grass', ox, cam.ground, 110);
+  ctx.beginPath();
+  ctx.moveTo(0, cam.ground);
+  const step = 5;
+  const first = -(((cam.x * cam.s) % (step * 40)) + step * 40);
+  for (let x = first, k = 0; x < w + step; x += step, k = (k + 1) % 40) {
+    ctx.lineTo(x, cam.ground);
+    ctx.lineTo(x + step * 0.5 + ((k * 7) % 5) - 2, cam.ground - 3 - ((k * 13) % 6));
+  }
+  ctx.lineTo(w + step, cam.ground);
+  for (let x = w + step; x > -step; x -= step) ctx.lineTo(x, cam.ground + turf * (0.8 + Math.sin(x * 0.4 - ox * 0.4) * 0.12 + Math.sin(x * 0.11 - ox * 0.11) * 0.2));
+  ctx.fill();
 }
 
 const WOOD_COL = ['#b9824a', '#a46f3b', '#8a5a2e'];
 const STONE_COL = ['#a9afb8', '#8f96a0', '#6f7680'];
 
+/** Sun on the top and left edges of a block, shade on the others. */
+function lit(ctx: CanvasRenderingContext2D, sx: number, sy: number, s: number, seed: number) {
+  const g = ctx.createLinearGradient(sx, sy, sx + s * 0.6, sy + s);
+  g.addColorStop(0, `rgba(255,232,190,${0.3 - (seed % 3) * 0.06})`);
+  g.addColorStop(0.4, 'rgba(0,0,0,0)');
+  g.addColorStop(1, `rgba(10,6,2,${0.42 + (seed % 2) * 0.08})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(sx, sy, s, s);
+}
+
 /** One block at screen (sx, sy) top-left, size s. */
 export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number, sy: number, s: number, dmg = 0, seed = 0) {
   if (kind === WOOD) {
-    ctx.fillStyle = WOOD_COL[seed % 2];
+    ctx.fillStyle = fillOf(ctx, 'wood', sx + seed * 37, sy, 90);
     ctx.fillRect(sx, sy, s, s);
-    ctx.strokeStyle = WOOD_COL[2];
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(38,22,10,0.8)';
     ctx.lineWidth = Math.max(1, s * 0.06);
     ctx.beginPath();
     ctx.moveTo(sx, sy + s * 0.5);
@@ -110,9 +154,10 @@ export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number,
     ctx.fillRect(sx + s * 0.15, sy + s * 0.2, n, n);
     ctx.fillRect(sx + s * 0.8, sy + s * 0.7, n, n);
   } else if (kind === STONE) {
-    ctx.fillStyle = STONE_COL[seed % 2];
+    ctx.fillStyle = fillOf(ctx, 'rock', sx + seed * 53, sy + seed * 29, 100);
     ctx.fillRect(sx, sy, s, s);
-    ctx.strokeStyle = STONE_COL[2];
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(34,32,30,0.75)';
     ctx.lineWidth = Math.max(1, s * 0.07);
     ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, s - ctx.lineWidth, s - ctx.lineWidth);
     ctx.beginPath();
@@ -172,6 +217,8 @@ export function drawCrown(ctx: CanvasRenderingContext2D, sx: number, sy: number,
 
 export function drawCastle(ctx: CanvasRenderingContext2D, c: Castle, left: number, cam: Cam) {
   const s = cam.s;
+  const mid = toScreen(cam, left + PLOT_W / 2, 0);
+  shadow(ctx, mid.x + s, mid.y + s * 0.15, PLOT_W * s * 0.62, s * 0.7, 0.75);
   for (let x = 0; x < PLOT_W; x++)
     for (let y = 0; y < PLOT_H; y++) {
       const v = c.cells[idx(x, y)];
@@ -289,14 +336,17 @@ export function drawBanner(
 export function drawBall(ctx: CanvasRenderingContext2D, p: Pt, cam: Cam, kind: 'rock' | 'bomb' | 'triple', t: number) {
   const q = toScreen(cam, p.x, p.y);
   const r = Math.max(4, cam.s * (kind === 'bomb' ? 0.55 : kind === 'triple' ? 0.35 : 0.45));
-  ctx.fillStyle = kind === 'bomb' ? '#222' : '#6d6a66';
+  ctx.fillStyle = fillOf(ctx, kind === 'bomb' ? 'asphalt' : 'rock', q.x, q.y, 60);
   ctx.beginPath();
   ctx.arc(q.x, q.y, r, 0, 7);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.beginPath();
-  ctx.arc(q.x - r * 0.3, q.y - r * 0.3, r * 0.35, 0, 7);
+  const ball = ctx.createRadialGradient(q.x - r * 0.4, q.y - r * 0.5, r * 0.1, q.x, q.y, r * 1.05);
+  ball.addColorStop(0, 'rgba(255,240,210,0.5)');
+  ball.addColorStop(0.45, 'rgba(0,0,0,0)');
+  ball.addColorStop(1, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = ball;
   ctx.fill();
+  if (kind === 'bomb') glow(ctx, q.x + r * 0.7, q.y - r * 0.9, r * 2.2, '#ff8a2a', 0.8);
   if (kind === 'bomb') {
     ctx.fillStyle = Math.floor(t * 20) % 2 ? '#ffde3a' : '#ff7a1a';
     ctx.beginPath();
@@ -347,13 +397,14 @@ export function drawParticles(ctx: CanvasRenderingContext2D, list: Particle[], c
     ctx.fillStyle = p.color;
     const r = p.size * cam.s;
     if (p.smoke) {
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, r, 0, 7);
-      ctx.fill();
+      puff(ctx, q.x, q.y, r * 1.8, p.color, 1);
     } else ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r);
   }
   ctx.globalAlpha = 1;
 }
+
+/** The camera's finish over the whole scene. */
+export const drawFinish = finish;
 
 export function blockColor(kind: Cell) {
   return kind === STONE ? STONE_COL[1] : kind === CROWN ? '#ffcc1f' : WOOD_COL[0];

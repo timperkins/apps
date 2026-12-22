@@ -1,6 +1,7 @@
 import { body, drawRobot, gadget, maxHp, type Build } from './parts';
 import { ARENA, F, PIT_OPEN, PIT_START, type Snap } from './sim';
 import { sfx } from './audio';
+import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
 
 // Drawing the arena from snapshots, and reading the stick and buttons.
 
@@ -183,15 +184,28 @@ export class View {
     if (this.snap) this.drawThings();
     this.drawParticles(dt);
     ctx.restore();
+    finish(ctx, w, h, 'rgba(255,220,170,0.1)', 0.6);
     this.drawOverlay(w, h);
   }
 
   private drawArena() {
     const ctx = this.ctx;
     // floor plates
-    ctx.fillStyle = '#3a414f';
+    ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 250, '#66707c');
     ctx.fillRect(0, 0, ARENA, ARENA);
-    ctx.strokeStyle = '#2c323d';
+    // oil, scorch marks and scrapes from old fights
+    for (let i = 0; i < 26; i++) puff(ctx, (i * 397) % ARENA, (i * 233 + i * i * 7) % ARENA, 60 + ((i * 41) % 90), i % 4 ? '#07080a' : '#5a3420', 0.42);
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 40; i++) {
+      const sx = (i * 271) % ARENA;
+      const sy = (i * 157) % ARENA;
+      ctx.strokeStyle = i % 2 ? 'rgba(210,216,222,0.16)' : 'rgba(0,0,0,0.3)';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + 30, sy + ((i * 13) % 50) - 25, sx + 40 + ((i * 29) % 70), sy + ((i * 37) % 80) - 40);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(8,10,14,0.8)';
     ctx.lineWidth = 3;
     for (let i = 0; i <= ARENA; i += 125) {
       ctx.beginPath();
@@ -201,7 +215,7 @@ export class View {
       ctx.lineTo(ARENA, i);
       ctx.stroke();
     }
-    ctx.fillStyle = '#4a5262';
+    ctx.fillStyle = '#9aa2aa';
     for (let x = 0; x < ARENA; x += 125)
       for (let y = 0; y < ARENA; y += 125)
         for (const [dx, dy] of [
@@ -211,8 +225,10 @@ export class View {
           [115, 115],
         ])
           ctx.fillRect(x + dx - 3, y + dy - 3, 6, 6);
+    // pools of light from the lamps overhead
+    for (const lx of [0.22, 0.78]) for (const ly of [0.22, 0.78]) glow(ctx, lx * ARENA, ly * ARENA, ARENA * 0.36, '#ffe2b0', 0.28);
     // spiky walls
-    ctx.fillStyle = '#ffcf33';
+    ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 160, '#c89a28');
     ctx.fillRect(-30, -30, ARENA + 60, 30);
     ctx.fillRect(-30, ARENA, ARENA + 60, 30);
     ctx.fillRect(-30, 0, 30, ARENA);
@@ -229,7 +245,9 @@ export class View {
         ctx.fillRect(ARENA, i + 20, 30, 20);
       }
     }
-    ctx.fillStyle = '#c8ccd6';
+    ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 60);
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 6;
     const spikes = (x: number, y: number, dx: number, dy: number, nx: number, ny: number) => {
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -243,6 +261,8 @@ export class View {
       spikes(0, i, 0, 25, 1, 0);
       spikes(ARENA, i, 0, 25, -1, 0);
     }
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
     // the pit: a closed hatch until it opens
     const pit = this.snap?.pit ?? 0;
     ctx.save();
@@ -250,7 +270,7 @@ export class View {
     if (!pit) {
       const t = this.snap?.t ?? -3;
       const warn = t > PIT_OPEN - 4 && Math.floor(t * 4) % 2 === 0;
-      ctx.fillStyle = warn ? '#7a2a10' : '#2a2f3a';
+      ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 180, warn ? '#8a3a1a' : '#4a525c');
       ctx.beginPath();
       ctx.arc(0, 0, PIT_START, 0, Math.PI * 2);
       ctx.fill();
@@ -322,6 +342,7 @@ export class View {
         ctx.rotate(since * 8);
         ctx.globalAlpha = k;
       }
+      if (alive) shadow(ctx, 7, 11, body(b).r * 1.5, body(b).r * 1.35, 0.9);
       ctx.rotate(r.a);
       if (!alive && !(r.flags & F.fell)) {
         ctx.globalAlpha = 0.55;
@@ -414,8 +435,13 @@ export class View {
         ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y);
       } else {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        const smoke = p.color === '#555' || p.color === '#444';
+        if (smoke) puff(ctx, p.x, p.y, p.size * 2.4, '#1c1c1e', 0.8);
+        else {
+          glow(ctx, p.x, p.y, p.size * 3, p.color, 0.8);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 4, p.y - p.size / 4, p.size / 2, p.size / 2);
+        }
       }
     }
     ctx.globalAlpha = 1;

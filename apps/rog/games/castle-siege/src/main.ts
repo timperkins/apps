@@ -40,6 +40,7 @@ import {
   drawBall,
   drawBanner,
   drawBlock,
+  drawFinish,
   drawCastle,
   drawCatapult,
   drawGround,
@@ -825,6 +826,7 @@ function frame(now: number) {
   if (G.phase === 'build') drawBuild(w, h, t);
   else if (G.phase === 'siege') drawSiege(w, h, t, dt);
   else drawSky(ctx, w, h, null, t);
+  drawFinish(ctx, w, h);
   // the clock
   const clock = $('clock');
   if (G.ends && G.phase !== 'none') {
