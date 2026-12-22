@@ -278,6 +278,14 @@ const GAMES: Game[] = [
     color: '#6a3fd0',
     path: true,
   },
+  {
+    id: 'tiny-cars',
+    name: 'Tiny Cars',
+    emoji: '🏎️',
+    blurb: 'Race toy cars around a giant kitchen. Dodge milk puddles and hit the zoom pads. Up to 8 players.',
+    color: '#2f80ed',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
