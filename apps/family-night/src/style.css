@@ -56,6 +56,12 @@ h1 { font: 400 clamp(2.2rem, 10vw, 3.6rem) / 1 'Lilita One', system-ui, sans-ser
 .sweat { fill: #d3edd4; shape-rendering: crispEdges; }
 .stage .says { font-size: 34px; fill: var(--gold); paint-order: stroke; stroke: var(--ink); stroke-width: 10; stroke-linejoin: round; }
 
+.locked { min-height: 100dvh; display: grid; align-content: center; justify-items: center; }
+.locked > :not(header, .gate) { display: none; }
+.gate { display: grid; gap: 20px; justify-items: center; font-size: 1.2rem; text-align: center; }
+.gate p { text-wrap: balance; overflow-wrap: anywhere; }
+.google { border: 0; border-radius: 18px; padding: 16px 28px; background: var(--coral); font: 400 1.6rem / 1.1 'Lilita One', system-ui, sans-serif; color: var(--ink); }
+
 .controls { min-height: 88px; display: grid; align-items: start; }
 .big {
   width: 100%;
@@ -124,7 +130,7 @@ footer button:disabled { opacity: 0.45; }
 
 /* Tablets on their side, laptops and the TV: the wheel fills the height and everything else sits beside it. */
 @media (min-width: 860px) and (orientation: landscape) {
-  main {
+  main:not(.locked) {
     max-width: none; height: 100dvh; min-height: 560px; padding: 24px 40px 18px 24px; gap: 18px 44px;
     grid-template: 'wheel head' auto 'wheel controls' auto 'wheel roster' 1fr 'wheel foot' auto / minmax(0, 1.75fr) minmax(320px, 1fr);
   }

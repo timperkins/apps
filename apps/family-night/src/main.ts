@@ -4,19 +4,20 @@ import { MYSTERY_JOBS, PEOPLE } from './jobs';
 import { closeReveal, reveal } from './reveal';
 import * as sound from './sound';
 import { canRespin, mysteryPerson, respin, turn, turnedRecently, undo, type WheelState } from './state';
-import { openStore, sameWeek, type Store } from './store';
+import { openStore, sameWeek, type Access, type Store } from './store';
 import { rosterHtml, setWheel, wheelSvg } from './wheel';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML = `<main>
+app.innerHTML = `<main class="locked">
   <header><h1>Family Night</h1><p class="when" aria-live="polite">Getting the wheel…</p></header>
+  <div class="gate" hidden><p></p><button class="google">Sign in with Google</button></div>
   <div class="wheel">${wheelSvg()}</div>
   <div class="controls">
     <button class="big" disabled><span>Turn the wheel!</span></button>
     <div class="ask" hidden><p></p><div><button class="yes">Turn it again</button><button class="no">Leave it</button></div></div>
   </div>
   <ul class="roster"></ul>
-  <footer><button class="again" hidden>Respin the mystery job</button><button class="undo" hidden>Undo last turn</button><button class="mute"></button></footer>
+  <footer><button class="again" hidden>Respin the mystery job</button><button class="undo" hidden>Undo last turn</button><button class="mute"></button><button class="leave">Sign out</button></footer>
 </main>`;
 
 const $ = <T extends Element = HTMLElement>(s: string) => app.querySelector<T>(s)!;
@@ -128,6 +129,17 @@ function trouble(e: unknown): void {
   when.textContent = 'Can’t reach the wheel. Check the internet connection, then reload.';
 }
 
+/** Shows the wheel to the family, and a sign-in button to everyone else. */
+function gate(a: Access): void {
+  const locked = a.status !== 'in';
+  $('main').classList.toggle('locked', locked);
+  $('.gate').hidden = !locked;
+  if (!locked) return;
+  closeReveal();
+  when.textContent = '';
+  $('.gate p').textContent = a.status === 'denied' ? `${a.email} isn’t on the Family Night list. Try another account.` : 'Sign in to see this week’s jobs.';
+}
+
 async function save(change: (s: WheelState) => WheelState): Promise<void> {
   if (!shown) return;
   big.disabled = true;
@@ -174,6 +186,14 @@ againBtn.onclick = () => {
   sound.unlock();
   void save(respin);
 };
+$<HTMLButtonElement>('.google').onclick = () => {
+  store.signIn().catch((e: unknown) => {
+    console.error(e);
+    $('.gate p').textContent = 'Google sign-in didn’t work. Please try again.';
+  });
+};
+// Reloading clears the wheel from the page as well.
+$<HTMLButtonElement>('.leave').onclick = () => void store.signOut().then(() => location.reload());
 const showMute = () => (muteBtn.textContent = sound.isMuted() ? 'Sound is off' : 'Sound is on');
 muteBtn.onclick = () => {
   sound.toggleMute();
@@ -195,6 +215,6 @@ openStore()
       // A respin or undo from any device replaces the badge that's up.
       if (busy && shown && !turning && !sameWeek(state, shown)) closeReveal();
       void catchUp();
-    }, trouble);
+    }, gate, trouble);
   })
   .catch(trouble);

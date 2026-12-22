@@ -1,8 +1,13 @@
 import { START, type WheelState } from './state';
 
+/** `out`: nobody is signed in. `denied`: this account isn't on the family's list. */
+export type Access = { status: 'in' | 'out' } | { status: 'denied'; email: string };
+
 export interface Store {
   /** Calls back with the current state, and again whenever any device changes it. */
-  watch(onState: (s: WheelState) => void, onError: (e: unknown) => void): void;
+  watch(onState: (s: WheelState) => void, onAccess: (a: Access) => void, onError: (e: unknown) => void): void;
+  signIn(): Promise<void>;
+  signOut(): Promise<void>;
   /** Applies `change` only if the wheel is still at `from`, so two pushes at once count once. */
   update(from: WheelState, change: (s: WheelState) => WheelState): Promise<void>;
 }
@@ -11,7 +16,7 @@ export const sameWeek = (a: WheelState, b: WheelState) => a.turns === b.turns &&
 
 const KEY = 'family-night-v1';
 
-/** This browser only: used for local development. */
+/** This browser only, with no sign-in: used for local development. */
 function localStore(): Store {
   const read = (): WheelState => {
     try {
@@ -22,8 +27,11 @@ function localStore(): Store {
   };
   let notify: (s: WheelState) => void = () => {};
   return {
-    watch(onState) {
+    async signIn() {},
+    async signOut() {},
+    watch(onState, onAccess) {
       notify = onState;
+      onAccess({ status: 'in' });
       onState(read());
       addEventListener('storage', (e) => e.key === KEY && onState(read()));
     },

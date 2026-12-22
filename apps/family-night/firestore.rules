@@ -1,9 +1,21 @@
 rules_version = '2';
 
-// One shared document holds the wheel. Every device signs in anonymously; anyone with the link can
-// turn it, but only one step at a time and only with a well-formed state.
+// One shared document holds the wheel. Only the family's Google accounts can read or change it, one step
+// at a time and only with a well-formed state.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // This repo is public, so the accounts are listed as SHA-256 hashes of their lowercase addresses.
+    // To add one: printf %s 'someone@gmail.com' | sha256sum
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() in [
+          '103310068be9fb601d5763bc2fb968437388ca67bb3b629fe785ef6ac5657a72',
+          'ece94db57bcdefe9aa3948e987a1c9e8bfb6a5d3563606513227021d27cc92e1'
+        ];
+    }
+
     function valid(d) {
       return d.keys().hasOnly(['turns', 'mystery', 'used', 'turnedAt', 'respun', 'prev'])
         && d.get('respun', false) is bool
@@ -15,9 +27,9 @@ service cloud.firestore {
     }
 
     match /wheel/current {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && valid(request.resource.data) && request.resource.data.turns == 1;
-      allow update: if request.auth != null && valid(request.resource.data)
+      allow read: if allowed();
+      allow create: if allowed() && valid(request.resource.data) && request.resource.data.turns == 1;
+      allow update: if allowed() && valid(request.resource.data)
         && (request.resource.data.turns == resource.data.turns + 1
           || request.resource.data.turns == resource.data.turns - 1
           // One respin of the mystery job per turn.
