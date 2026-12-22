@@ -102,6 +102,14 @@ const GAMES: Game[] = [
     color: '#ff7aa8',
     path: true,
   },
+  {
+    id: 'shark-tank-escape',
+    name: 'Shark Tank Escape',
+    emoji: '🦈',
+    blurb: 'Grab treasure off the reef and get it to the boat before the shark gets you. Up to 8 players.',
+    color: '#1f8fc4',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
