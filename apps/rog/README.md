@@ -19,6 +19,7 @@ Served from this site, in `games/<name>/`:
 - Ice Cream Tower: `games/ice-cream-tower/`
 - Shark Tank Escape: `games/shark-tank-escape/`
 - Candy Factory: `games/candy-factory/`
+- Ninja Rooftops: `games/ninja-rooftops/`
 
 New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
 

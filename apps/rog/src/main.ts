@@ -118,6 +118,14 @@ const GAMES: Game[] = [
     color: '#e64980',
     path: true,
   },
+  {
+    id: 'ninja-rooftops',
+    name: 'Ninja Rooftops',
+    emoji: '🥷',
+    blurb: 'Run and jump across the city rooftops, dodge spikes, saws and lasers, and race up to 8 friends to the gong.',
+    color: '#c8203c',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
