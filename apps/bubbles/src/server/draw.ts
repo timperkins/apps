@@ -46,13 +46,26 @@ export async function takeQuota(
 
 /** Draws a cartoon and returns it as { mimeType, data (base64) }. */
 export async function drawPicture(name: string, description?: string): Promise<{ mimeType: string; data: string }> {
-  const response = await ai().models.generateContent({
-    model: process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image',
-    contents: artPrompt(name, description),
-    config: { responseModalities: [Modality.IMAGE], imageConfig: { aspectRatio: '1:1' } },
-  });
+  const model = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
+  const ask = (square: boolean) =>
+    ai().models.generateContent({
+      model,
+      contents: artPrompt(name, description),
+      config: square
+        ? { responseModalities: [Modality.IMAGE], imageConfig: { aspectRatio: '1:1' } }
+        : { responseModalities: [Modality.IMAGE] },
+    });
+  let response;
+  try {
+    response = await ask(true);
+  } catch (err) {
+    // If the model won't take the square setting, ask plainly; the client centres it anyway.
+    console.error('draw with 1:1 failed, retrying without it', err);
+    response = await ask(false);
+  }
   for (const part of response.candidates?.[0]?.content?.parts ?? []) {
     if (part.inlineData?.data) return { mimeType: part.inlineData.mimeType ?? 'image/png', data: part.inlineData.data };
   }
-  throw new Error('No picture came back.');
+  const why = response.candidates?.[0]?.finishReason ?? response.promptFeedback?.blockReason;
+  throw new Error(`No picture came back${why ? ` (${why})` : ''}.`);
 }

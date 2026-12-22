@@ -29,6 +29,8 @@ export async function POST(request: Request) {
     return Response.json(await drawPicture(name, description || undefined));
   } catch (err) {
     console.error('draw failed', err);
-    return Response.json({ error: "Couldn't draw that one. Try again." }, { status: 502 });
+    // Say why, briefly, so a problem can be told apart from a one-off hiccup.
+    const why = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 160);
+    return Response.json({ error: `Couldn't draw that one (${why}). Try again.` }, { status: 502 });
   }
 }
