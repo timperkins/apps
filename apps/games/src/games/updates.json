@@ -23,6 +23,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Show the play: each receiver's route is drawn on the field before and during the pass"
+   },
+   {
     "d": "2026-12-19",
     "t": "Add Football",
     "pr": 514
