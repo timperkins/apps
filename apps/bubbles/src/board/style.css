@@ -1370,6 +1370,66 @@ button {
   font-size: 26px;
 }
 
+.photo-library h3 {
+  margin-top: 4px;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.photo-tile {
+  position: relative;
+}
+
+.photo-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.75) center / cover no-repeat;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.photo-choice[aria-pressed='true'] {
+  border-color: #7d8a72;
+  box-shadow: 0 0 0 2px #fff inset;
+}
+
+.photo-add span:first-child {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.photo-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 13px;
+  background: rgba(40, 40, 36, 0.6);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.photo-delete.confirm {
+  background: #c0533f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* ---- Check-off party (party.ts) ---- */
 
 .party-crowd {
