@@ -318,6 +318,14 @@ const GAMES: Game[] = [
     color: '#7b52e0',
     path: true,
   },
+  {
+    id: 'robot-arena',
+    name: 'Robot Builder Arena',
+    emoji: '🤖',
+    blurb: 'Build a robot from parts, then battle computer robots or up to 8 friends in the arena.',
+    color: '#3a7bd5',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
