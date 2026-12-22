@@ -1,5 +1,6 @@
 import { FINISH, SEG, buildLevel, heightAt, inHole, rng, slopeAt, type Level } from './level';
 import { sfx } from './audio';
+import { boulder, clouds, fillOf, finish, glow, mountains, puff, shadow, sphere, tree, water } from '../../../shared/real';
 
 // One race: your penguin, everyone else's penguins (as their devices report them), and the hill.
 
@@ -479,43 +480,26 @@ export class Race {
 
     // sky
     const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, '#6db6f2');
-    sky.addColorStop(0.7, '#cfe8fb');
-    sky.addColorStop(1, '#eef7ff');
+    sky.addColorStop(0, '#3f6590');
+    sky.addColorStop(0.45, '#9db8cc');
+    sky.addColorStop(0.75, '#ecd9c0');
+    sky.addColorStop(1, '#dfe6ee');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
-    ctx.fillStyle = 'rgba(255,250,220,0.9)';
-    ctx.beginPath();
-    ctx.arc(cw * 0.82, ch * 0.16, 26, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, cw * 0.2, ch * 0.24, ch * 0.7, '#ffcf96', 0.55);
+    glow(ctx, cw * 0.2, ch * 0.24, 44, '#fff8e6', 1);
+    clouds(ctx, cw, ch * 0.5, this.camX * 0.05 * scale, '#fff1df', '#93a3b4', 0.4);
 
     // far mountains, moving slowly
-    for (const m of this.peaks) {
-      const px = fx + (m.x - this.camX * m.p) * scale * 0.6;
-      const w = m.w * scale * 0.6;
-      if (px + w < 0 || px - w > cw) continue;
-      const base = ch * (m.p < 0.2 ? 0.62 : 0.72) - (this.camY - this.y) * 0;
-      const peak = base - m.h * scale * 0.6;
-      ctx.fillStyle = m.c;
-      ctx.beginPath();
-      ctx.moveTo(px - w, base + 400);
-      ctx.lineTo(px - w, base);
-      ctx.lineTo(px, peak);
-      ctx.lineTo(px + w, base);
-      ctx.lineTo(px + w, base + 400);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(px, peak);
-      ctx.lineTo(px - w * 0.22, peak + (base - peak) * 0.22);
-      ctx.lineTo(px + w * 0.22, peak + (base - peak) * 0.22);
-      ctx.fill();
-    }
+    mountains(ctx, cw, ch * 0.72, ch * 0.5, this.camX * 0.06 * scale, 11, 0.85, 0.5, '#ccd6e0');
+    mountains(ctx, cw, ch * 0.86, ch * 0.46, this.camX * 0.16 * scale, 5, 0.8, 0.22, '#c9d6e4');
+    ctx.fillStyle = '#d5dfea';
+    ctx.fillRect(0, ch * 0.86 - 1, cw, ch);
 
     // trees behind the slope
     for (const tr of lv.trees) {
       if (tr.x < x0 - 60 || tr.x > x1 + 60) continue;
-      drawTree(ctx, sx(tr.x), sy(heightAt(lv, tr.x)) + 4, scale * tr.s);
+      drawPine(ctx, sx(tr.x), sy(heightAt(lv, tr.x)) + 6, scale * tr.s, Math.floor(tr.x));
     }
 
     // the snow
@@ -527,12 +511,15 @@ export class Race {
     ctx.lineTo(sx(i1 * SEG), ch + 10);
     ctx.closePath();
     const snow = ctx.createLinearGradient(0, sy(this.camY), 0, ch);
-    snow.addColorStop(0, '#ffffff');
-    snow.addColorStop(1, '#cfe2f5');
+    snow.addColorStop(0, 'rgba(255,246,232,0.25)');
+    snow.addColorStop(0.3, 'rgba(120,150,196,0.12)');
+    snow.addColorStop(1, 'rgba(62,92,146,0.6)');
+    ctx.fillStyle = fillOf(ctx, 'snow', sx(0), sy(0), 260 * scale);
+    ctx.fill();
     ctx.fillStyle = snow;
     ctx.fill();
-    ctx.strokeStyle = '#a9cbe9';
-    ctx.lineWidth = 3 * scale;
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = 2.5 * scale;
     ctx.beginPath();
     for (let i = i0; i <= i1; i++) ctx[i === i0 ? 'moveTo' : 'lineTo'](sx(i * SEG), sy(lv.h[i]));
     ctx.stroke();
@@ -542,7 +529,7 @@ export class Race {
       if (h.b < x0 || h.a > x1) continue;
       const ya = heightAt(lv, h.a),
         yb = heightAt(lv, h.b);
-      ctx.fillStyle = '#1d5fa8';
+      ctx.fillStyle = '#143a52';
       ctx.beginPath();
       ctx.moveTo(sx(h.a), sy(ya) - 1);
       ctx.lineTo(sx(h.b), sy(yb) - 1);
@@ -561,7 +548,7 @@ export class Race {
       }
       ctx.stroke();
       // ice edges
-      ctx.fillStyle = '#e8f6ff';
+      ctx.fillStyle = fillOf(ctx, 'ice', sx(h.a), 0, 70 * scale);
       for (const [ex, d] of [
         [h.a, 1],
         [h.b, -1],
@@ -605,13 +592,7 @@ export class Race {
     if (this.splashT <= 0) this.drawPenguin(sx(this.x), sy(this.y), scale, this.ang, this.o.me.color, this.o.me.name, true, this.stun);
 
     // particles
-    for (const p of this.parts) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(sx(p.x), sy(p.y), (p.size * scale) / 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    for (const p of this.parts) puff(ctx, sx(p.x), sy(p.y), p.size * scale * 1.5, p.color, Math.max(0, p.life / p.max));
     ctx.globalAlpha = 1;
 
     // falling snow
@@ -622,6 +603,7 @@ export class Race {
       ctx.fillRect(x - cw * 0.1, y, 1.5 + f.s * 2, 1.5 + f.s * 2);
     }
 
+    finish(ctx, cw, ch, 'rgba(255,214,160,0.16)', 0.36);
     this.drawRaceBar(cw);
 
     // countdown
@@ -814,45 +796,17 @@ export class Race {
   }
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#6a4a2a';
-  ctx.fillRect(x - 3 * s, y - 12 * s, 6 * s, 12 * s);
-  for (let i = 0; i < 3; i++) {
-    const w = (26 - i * 6) * s,
-      by = y - 10 * s - i * 16 * s;
-    ctx.fillStyle = '#2f7a4f';
-    ctx.beginPath();
-    ctx.moveTo(x - w, by);
-    ctx.lineTo(x, by - 26 * s);
-    ctx.lineTo(x + w, by);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.45, by - 14 * s);
-    ctx.lineTo(x, by - 26 * s);
-    ctx.lineTo(x + w * 0.45, by - 14 * s);
-    ctx.fill();
-  }
+function drawPine(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, seed: number) {
+  shadow(ctx, x + 12 * s, y, 34 * s, 7 * s, 0.4);
+  tree(ctx, x, y, 96 * s, seed, 'snowpine');
 }
-
 function drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#6f7887';
-  ctx.beginPath();
-  ctx.moveTo(x - 18 * s, y + 3 * s);
-  ctx.lineTo(x - 14 * s, y - 14 * s);
-  ctx.lineTo(x - 2 * s, y - 23 * s);
-  ctx.lineTo(x + 12 * s, y - 17 * s);
-  ctx.lineTo(x + 18 * s, y + 3 * s);
-  ctx.closePath();
-  ctx.fill();
+  boulder(ctx, x, y - 8 * s, 19 * s, 15 * s, x);
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(x - 12 * s, y - 15 * s);
-  ctx.lineTo(x - 2 * s, y - 23 * s);
-  ctx.lineTo(x + 10 * s, y - 17 * s);
-  ctx.lineTo(x - 2 * s, y - 18 * s);
-  ctx.closePath();
+  ctx.ellipse(x - 1 * s, y - 20 * s, 13 * s, 4 * s, 0.05, 0, Math.PI * 2);
   ctx.fill();
+  puff(ctx, x + 6 * s, y - 18 * s, 10 * s, '#a9bdd8', 0.6);
 }
 
 function drawSnowman(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
@@ -912,14 +866,18 @@ function drawFish(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
 }
 
 function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#f4fbff';
-  ctx.strokeStyle = '#9fc3e6';
+  shadow(ctx, x + 18 * s, y, 104 * s, 14 * s, 0.6);
+  ctx.fillStyle = fillOf(ctx, 'brick', x, y, 170 * s, '#ffffff');
+  ctx.strokeStyle = 'rgba(90,120,170,0.35)';
   ctx.lineWidth = 2 * s;
   ctx.beginPath();
   ctx.arc(x, y, 80 * s, Math.PI, 0);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  sphere(ctx, x, y, 84 * s, 0.7);
+  ctx.restore();
   ctx.beginPath();
   for (const r of [26, 52]) {
     const yy = y - r * s;
@@ -928,7 +886,7 @@ function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
     ctx.lineTo(x + half, yy);
   }
   ctx.stroke();
-  ctx.fillStyle = '#2a3a52';
+  ctx.fillStyle = '#0d1420';
   ctx.beginPath();
   ctx.arc(x - 30 * s, y, 20 * s, Math.PI, 0);
   ctx.fill();

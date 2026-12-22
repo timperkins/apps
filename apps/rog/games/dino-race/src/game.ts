@@ -1,6 +1,6 @@
 import { FINISH, buildTrack, gapAt, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
-import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
+import { boulder, fillOf, finish, glow, mountains, puff, shadow, tree } from '../../../shared/real';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
@@ -534,15 +534,7 @@ export class Race {
     }
 
     // far hills and a volcano
-    ctx.fillStyle = '#8ea79a';
-    ctx.beginPath();
-    ctx.moveTo(0, groundY);
-    for (let px = 0; px <= cw + 10; px += 10) {
-      const wx = px / scale + camX * 0.1;
-      ctx.lineTo(px, groundY - (90 + Math.sin(wx * 0.006) * 34 + Math.sin(wx * 0.017) * 14) * scale);
-    }
-    ctx.lineTo(cw, groundY);
-    ctx.fill();
+    mountains(ctx, cw, groundY, 210 * scale, camX * 0.1 * scale, 4, 0, 0.45, '#cfd3bd', '#5f6a58');
     const vx = ((((2600 - camX * 0.1) % 3000) + 3000) % 3000) * scale - 200 * scale;
     ctx.fillStyle = '#7b8a86';
     ctx.beginPath();
@@ -558,9 +550,9 @@ export class Race {
 
     // jungle trees, far to near
     const layers = [
-      { p: 0.25, trunk: '#4d6b45', leaf: ['#3f8a4a', '#4c9a55'] },
-      { p: 0.5, trunk: '#4a3a24', leaf: ['#2f7a3a', '#3a8c44'] },
-      { p: 0.75, trunk: '#3a2a18', leaf: ['#1f6a2c', '#2a7a34'] },
+      { p: 0.25 },
+      { p: 0.5 },
+      { p: 0.75 },
     ];
     layers.forEach((L, li) => {
       for (const tr of this.trees[li]) {
@@ -569,17 +561,10 @@ export class Race {
         for (; x < viewW + 200; x += period) {
           const px = x * scale;
           const base = groundY + (li - 2) * 4 * scale;
-          ctx.fillStyle = L.trunk;
-          ctx.fillRect(px - 5 * scale, base - tr.h * scale, 10 * scale, tr.h * scale);
-          ctx.fillStyle = L.leaf[tr.tone < 0.5 ? 0 : 1];
-          for (const [dx, dy, rr] of [[0, 0, 1], [-0.8, 0.35, 0.75], [0.8, 0.35, 0.75]]) {
-            ctx.beginPath();
-            ctx.arc(px + dx * tr.r * scale, base - (tr.h - dy * tr.r) * scale, tr.r * rr * scale, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          tree(ctx, px, base + 6 * scale, (tr.h + tr.r) * 1.25 * scale, Math.floor(tr.tone * 40), tr.tone > 0.78 ? 'palm' : 'broad', 0.55 - li * 0.24);
           if (li === 2 && tr.tone > 0.6) {
             // hanging vine
-            ctx.strokeStyle = '#2f8a3a';
+            ctx.strokeStyle = '#4a5a2a';
             ctx.lineWidth = 2 * scale;
             ctx.beginPath();
             ctx.moveTo(px + tr.r * 0.5 * scale, base - tr.h * scale);
@@ -866,26 +851,7 @@ export class Race {
       ctx.ellipse(x + w * 0.35, gy - h, 6 * s, 3 * s, -0.4, 0, Math.PI * 2);
       ctx.fill();
     } else if (th.kind === 'rock') {
-      ctx.fillStyle = fillOf(ctx, 'rock', x, gy, 80 * s);
-      ctx.beginPath();
-      ctx.moveTo(x, gy + 2);
-      ctx.lineTo(x + w * 0.08, gy - h * 0.6);
-      ctx.lineTo(x + w * 0.35, gy - h);
-      ctx.lineTo(x + w * 0.75, gy - h * 0.92);
-      ctx.lineTo(x + w, gy - h * 0.45);
-      ctx.lineTo(x + w, gy + 2);
-      ctx.fill();
-      ctx.fillStyle = '#a3a3ae';
-      ctx.beginPath();
-      ctx.moveTo(x + w * 0.15, gy - h * 0.6);
-      ctx.lineTo(x + w * 0.36, gy - h * 0.92);
-      ctx.lineTo(x + w * 0.55, gy - h * 0.8);
-      ctx.lineTo(x + w * 0.3, gy - h * 0.5);
-      ctx.fill();
-      ctx.fillStyle = '#5c9a3a';
-      ctx.beginPath();
-      ctx.ellipse(x + w * 0.7, gy - h * 0.88, 7 * s, 3 * s, 0.2, 0, Math.PI * 2);
-      ctx.fill();
+      boulder(ctx, x + w / 2, gy - h * 0.42, w * 0.58, h * 0.62, th.x);
     } else if (th.kind === 'mud') {
       ctx.fillStyle = fillOf(ctx, 'mud', x, gy, 70 * s);
       ctx.beginPath();

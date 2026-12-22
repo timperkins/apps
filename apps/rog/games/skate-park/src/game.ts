@@ -1,6 +1,7 @@
 import { buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
 import { boardById, type Board } from './boards';
 import { sfx } from './audio';
+import { clouds, facade, fillOf, finish, glow, puff, shadow, sphere, tree } from '../../../shared/real';
 
 // One run: your skater, everyone else's skaters (as their devices report them), and the park.
 
@@ -609,22 +610,26 @@ export class Run {
     // sky
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#5bc0ff');
-    sky.addColorStop(0.65, '#bfe6ff');
-    sky.addColorStop(1, '#ffe2b0');
+    sky.addColorStop(0, '#3e6a96');
+    sky.addColorStop(0.5, '#a4bccb');
+    sky.addColorStop(0.8, '#f0d2a4');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#fff6b0';
-    ctx.beginPath();
-    ctx.arc(W * 0.82, H * 0.16, 34, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, W * 0.18, H * 0.22, H * 0.7, '#ffcf90', 0.6);
+    glow(ctx, W * 0.18, H * 0.22, 46, '#fff8e4', 1);
+    clouds(ctx, W, H * 0.45, this.camX * k * 0.05, '#fff1dc', '#97a4ae', 0.42, 1);
     // far city
     const groundScreen = baseY + this.camY * k;
     let bx = -((this.camX * k * 0.15) % 4000);
     for (let i = 0; bx < W; i = (i + 1) % this.skyline.length) {
       const s = this.skyline[i];
-      ctx.fillStyle = s.c;
-      ctx.fillRect(bx, groundScreen - s.h * 0.9 * Math.min(1, k + 0.2) - 30, s.w, s.h * 1.2 + 200);
+      const top = groundScreen - s.h * 0.9 * Math.min(1, k + 0.2) - 30;
+      facade(ctx, bx, top, s.w, groundScreen - top + 60, i * 5 + 1, false, 22);
+      const air = ctx.createLinearGradient(0, top, 0, groundScreen);
+      air.addColorStop(0, 'rgba(178,196,206,0.45)');
+      air.addColorStop(1, 'rgba(236,212,172,0.75)');
+      ctx.fillStyle = air;
+      ctx.fillRect(bx, top, s.w, groundScreen - top + 60);
       bx += s.w + 6;
     }
     // trees
@@ -634,12 +639,7 @@ export class Run {
     for (let tx = -off - spacing; tx < W + spacing; tx += spacing) {
       const idx = Math.floor((this.camX * k * tp + tx) / spacing);
       const h = 50 + ((idx * 73) % 40);
-      ctx.fillStyle = '#6b4a2b';
-      ctx.fillRect(tx + 30, groundScreen - h * k - 10, 8 * k + 2, h * k + 10);
-      ctx.fillStyle = idx % 3 ? '#3f9b4a' : '#58b356';
-      ctx.beginPath();
-      ctx.arc(tx + 34, groundScreen - h * k - 18, 30 * k + 8, 0, Math.PI * 2);
-      ctx.fill();
+      tree(ctx, tx + 34, groundScreen + 2, (h * 1.9 + 40) * Math.max(0.6, k), idx & 1023, 'broad', 0.12, '#d8c8a0');
     }
 
     // world: y up
@@ -648,9 +648,14 @@ export class Run {
       x1 = this.camX + viewW + 50;
     const bottom = this.camY - (H - baseY) / k - 20;
     // concrete under everything
-    ctx.fillStyle = '#b7b9bf';
+    ctx.fillStyle = fillOf(ctx, 'concrete', 0, 0, 260);
     ctx.fillRect(x0, bottom, x1 - x0, -bottom);
-    ctx.fillStyle = '#a4a7ae';
+    const deep = ctx.createLinearGradient(0, 0, 0, bottom);
+    deep.addColorStop(0, 'rgba(10,8,6,0.08)');
+    deep.addColorStop(1, 'rgba(10,8,6,0.65)');
+    ctx.fillStyle = deep;
+    ctx.fillRect(x0, bottom, x1 - x0, -bottom);
+    ctx.fillStyle = 'rgba(30,28,26,0.5)';
     for (let gx = Math.floor(x0 / 160) * 160; gx < x1; gx += 160) ctx.fillRect(gx, bottom, 3, -bottom);
     // pits
     for (const p of this.park.pits) {
@@ -665,13 +670,25 @@ export class Run {
       if (s.x2 < x0 || s.x1 > x1) continue;
       if (s.y1 > 0.5 || s.y2 > 0.5) {
         const fill =
-          s.kind === 'kicker' ? '#d99a55' : s.kind === 'mega' ? '#e85d4a' : s.kind === 'box' ? '#5a7fd6' : s.kind === 'stairs' ? '#9ea2aa' : '#aeb2b9';
+          s.kind === 'kicker'
+            ? fillOf(ctx, 'wood', s.x1, 0, 110)
+            : s.kind === 'mega'
+              ? fillOf(ctx, 'wood', s.x1, 0, 110, '#a8604c')
+              : s.kind === 'box'
+                ? fillOf(ctx, 'concrete', s.x1, 0, 120, '#6f86a8')
+                : fillOf(ctx, s.kind === 'stairs' ? 'stone' : 'concrete', s.x1, 0, 120);
         ctx.fillStyle = fill;
         ctx.beginPath();
         ctx.moveTo(s.x1, 0);
         ctx.lineTo(s.x1, s.y1);
         ctx.lineTo(s.x2, s.y2);
         ctx.lineTo(s.x2, 0);
+        ctx.fill();
+        const side = ctx.createLinearGradient(0, Math.max(s.y1, s.y2), 0, 0);
+        side.addColorStop(0, 'rgba(255,230,184,0.25)');
+        side.addColorStop(0.4, 'rgba(0,0,0,0.05)');
+        side.addColorStop(1, 'rgba(0,0,0,0.5)');
+        ctx.fillStyle = side;
         ctx.fill();
         if (s.kind === 'stairs') {
           const n = Math.max(3, Math.round(s.y1 / 18));
@@ -709,8 +726,8 @@ export class Run {
       }
     }
     // the riding surface
-    ctx.strokeStyle = '#6d7079';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#d3cbbd';
+    ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     let open = false,
@@ -779,6 +796,8 @@ export class Run {
     }
     ctx.globalAlpha = 1;
 
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(ctx, W, H);
     // screen text: the combo you're building, and banners
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';
@@ -962,7 +981,7 @@ function drawBody(ctx: CanvasRenderingContext2D, color: string, crouch: number, 
   ctx.fillRect(-16, 11, 10, 4);
   ctx.fillRect(7, 11, 10, 4);
   // shirt
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = fillOf(ctx, 'cloth', 0, 0, 30, color);
   ctx.lineWidth = 11;
   ctx.beginPath();
   ctx.moveTo(0, hipY + 2);

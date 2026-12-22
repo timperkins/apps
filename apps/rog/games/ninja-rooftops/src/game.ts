@@ -1,5 +1,6 @@
 import { FINISH, FALL_Y, LASER_H, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, type Building, type Level } from './level';
 import { sfx } from './audio';
+import { bevel, clouds, facade, fillOf, finish, glow, puff, shadow, sphere, tile } from '../../../shared/real';
 
 // One race: your ninja, everyone else's ninjas (as their devices report them), the rooftops and the traps.
 
@@ -623,9 +624,9 @@ export class Race {
 
     // night sky
     const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, '#0b0b26');
-    sky.addColorStop(0.65, '#2a1a4e');
-    sky.addColorStop(1, '#5a2a5a');
+    sky.addColorStop(0, '#060912');
+    sky.addColorStop(0.55, '#1b2438');
+    sky.addColorStop(1, '#5a4048');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
     ctx.fillStyle = '#fff';
@@ -639,21 +640,21 @@ export class Race {
     const mx = cw * 0.78,
       my = ch * 0.2,
       mr = Math.min(cw, ch) * 0.09;
-    ctx.fillStyle = 'rgba(255,240,200,0.12)';
-    ctx.beginPath();
-    ctx.arc(mx, my, mr * 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff3cf';
+    glow(ctx, mx, my, mr * 4.5, '#9fb0d8', 0.45);
+    ctx.save();
     ctx.beginPath();
     ctx.arc(mx, my, mr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(200,180,140,0.35)';
-    for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.3, 0.16], [0.1, -0.35, 0.1]])
-      ctx.beginPath(), ctx.arc(mx + dx * mr, my + dy * mr, rr * mr, 0, Math.PI * 2), ctx.fill();
+    ctx.clip();
+    ctx.drawImage(tile('moon'), mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(150,142,120,0.75)';
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.restore();
+    clouds(ctx, cw, ch * 0.6, this.camX * 0.04 * scale + performance.now() / 300, '#5c6684', '#10141f', 0.35, 2);
 
     // far skyline, then nearer buildings with lit windows
     const base = sy(FALL_Y - 40);
-    ctx.fillStyle = '#1c1638';
+    ctx.fillStyle = '#1d2436';
     for (const b of this.far) {
       const x = (b.x - this.camX * 0.5) * scale + cw / 2;
       if (x > cw || x + b.w * scale < 0) continue;
@@ -663,19 +664,14 @@ export class Race {
       const x = (b.x - this.camX * 0.75) * scale + cw / 2;
       if (x > cw || x + b.w * scale < 0) continue;
       const top = base - b.h * scale + (this.camY - 200) * scale * 0.2;
-      ctx.fillStyle = '#251c46';
-      ctx.fillRect(x, top, b.w * scale, ch * 2);
-      ctx.fillStyle = 'rgba(255,214,120,0.35)';
-      let k = b.win;
-      for (let wy = top + 10 * scale; wy < ch; wy += 22 * scale)
-        for (let wx = x + 8 * scale; wx < x + b.w * scale - 12 * scale; wx += 18 * scale) {
-          k = (k * 1103515245 + 12345) & 0x7fffffff;
-          if (k % 5 === 0) ctx.fillRect(wx, wy, 8 * scale, 10 * scale);
-        }
+      facade(ctx, x, top, b.w * scale, ch - top, b.win, true, 20 * scale);
+      ctx.fillStyle = 'rgba(38,44,66,0.5)';
+      ctx.fillRect(x, top, b.w * scale, ch);
     }
 
-    // the street far below
-    ctx.fillStyle = '#0a0814';
+    // city haze, and the street far below
+    for (let i = 0; i < 7; i++) puff(ctx, (i / 6) * cw, ch * 0.85, cw * 0.22, '#7a5a50', 0.3);
+    ctx.fillStyle = '#07080c';
     ctx.fillRect(0, sy(FALL_Y - 10), cw, ch);
 
     // rooftops
@@ -736,6 +732,8 @@ export class Race {
       ctx.fillRect(sx(p.x) - (p.size * scale) / 2, sy(p.y) - (p.size * scale) / 2, p.size * scale, p.size * scale);
     }
     ctx.globalAlpha = 1;
+
+    finish(ctx, cw, ch, 'rgba(120,140,210,0.1)', 0.6);
 
     // off-screen friends: an arrow at the left or right edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -798,30 +796,13 @@ export class Race {
 
   private drawBuilding(b: Building, x: number, y: number, w: number, s: number, ch: number) {
     const ctx = this.ctx;
-    const palettes: [string, string, string][] = [
-      ['#3b3352', '#4f4570', '#2a2440'],
-      ['#47314a', '#644868', '#30202f'],
-      ['#2f3d55', '#46597a', '#212b3d'],
-      ['#4a3a36', '#6a544c', '#332824'],
-    ];
-    const [wall, lip, dark] = palettes[b.look % palettes.length];
-    ctx.fillStyle = wall;
-    ctx.fillRect(x, y, w, ch - y + 10);
-    // windows, some lit
-    let k = b.look * 7919 + 17;
-    const ww = 12 * s,
-      wh = 16 * s;
-    for (let wy = y + 26 * s; wy < ch; wy += 34 * s)
-      for (let wx = x + 14 * s; wx < x + w - 24 * s; wx += 30 * s) {
-        k = (k * 1103515245 + 12345) & 0x7fffffff;
-        ctx.fillStyle = k % 4 === 0 ? '#ffd77a' : dark;
-        ctx.fillRect(wx, wy, ww, wh);
-      }
+    facade(ctx, x, y + 10 * s, w, Math.max(0, ch - y), b.look, true, 34 * s);
     // roof lip
-    ctx.fillStyle = lip;
-    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 8 * s);
-    ctx.fillStyle = 'rgba(255,255,255,0.15)';
-    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 2 * s);
+    ctx.fillStyle = fillOf(ctx, 'concrete', x, y, 90 * s, '#8a90a0');
+    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 14 * s);
+    bevel(ctx, x - 4 * s, y - 2 * s, w + 8 * s, 14 * s, 0.15, 0.7);
+    ctx.fillStyle = 'rgba(190,206,240,0.55)';
+    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 1.4 * s);
     // something on the roof: a water tower, an air vent or an antenna
     if (w > 160 * s) {
       const kind = b.look % 3;
@@ -830,16 +811,18 @@ export class Race {
         ctx.fillStyle = '#5a3f2c';
         ctx.fillRect(rx, y - 20 * s, 3 * s, 20 * s);
         ctx.fillRect(rx + 27 * s, y - 20 * s, 3 * s, 20 * s);
-        ctx.fillStyle = '#7a5638';
+        ctx.fillStyle = fillOf(ctx, 'wood', rx, y, 50 * s, '#7a6a60');
         ctx.fillRect(rx - 2 * s, y - 52 * s, 34 * s, 34 * s);
+        bevel(ctx, rx - 2 * s, y - 52 * s, 34 * s, 34 * s, 0.2, 0.7);
         ctx.beginPath();
         ctx.moveTo(rx - 5 * s, y - 52 * s);
         ctx.lineTo(rx + 15 * s, y - 66 * s);
         ctx.lineTo(rx + 35 * s, y - 52 * s);
         ctx.fill();
       } else if (kind === 1) {
-        ctx.fillStyle = '#6b6880';
+        ctx.fillStyle = fillOf(ctx, 'metal', rx, y, 50 * s, '#8088a0');
         ctx.fillRect(rx, y - 16 * s, 30 * s, 16 * s);
+        bevel(ctx, rx, y - 16 * s, 30 * s, 16 * s, 0.25, 0.6);
         ctx.strokeStyle = '#4a475c';
         ctx.lineWidth = 1.5 * s;
         for (let i = 1; i < 4; i++) {
@@ -876,6 +859,7 @@ export class Race {
     ctx.fillRect(x - 3 * s, y - 10 * s, 6 * s, 3 * s);
     ctx.fillRect(x - 3 * s, top + 7 * s, 6 * s, 3 * s);
     if (state === 2) {
+      glow(ctx, x, y - (LASER_H * s) / 2, LASER_H * s * 0.7, '#ff2040', 0.5);
       ctx.fillStyle = 'rgba(255,40,80,0.3)';
       ctx.fillRect(x - 7 * s, top + 8 * s, 14 * s, LASER_H * s - 16 * s);
       ctx.fillStyle = '#ff5070';
@@ -891,7 +875,7 @@ export class Race {
   private drawGong(x: number, y: number, s: number) {
     const ctx = this.ctx;
     // a frame with a big gold gong
-    ctx.fillStyle = '#b8262e';
+    ctx.fillStyle = fillOf(ctx, 'wood', x, y, 60 * s, '#a83a34');
     ctx.fillRect(x - 46 * s, y - 120 * s, 8 * s, 120 * s);
     ctx.fillRect(x + 38 * s, y - 120 * s, 8 * s, 120 * s);
     ctx.fillStyle = '#1a1020';
