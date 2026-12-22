@@ -254,6 +254,14 @@ const GAMES: Game[] = [
     color: '#2a8fd6',
     path: true,
   },
+  {
+    id: 'wild-west',
+    name: 'Wild West Showdown',
+    emoji: '🤠',
+    blurb: 'Quick-draw water pistols at the bandit, then grab gold in the gold rush. Up to 8 players.',
+    color: '#c7772a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
