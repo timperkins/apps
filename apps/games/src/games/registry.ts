@@ -1,5 +1,6 @@
 import type { GameEntry } from './types';
 import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART, ARCADIA_DRIFT_ART } from './covers';
+import coinFlipArt from './coin-flip/art/card.webp';
 
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
@@ -1800,10 +1801,7 @@ export const GAMES: GameEntry[] = [
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
       <ellipse cx="60" cy="66" rx="20" ry="4" fill="rgba(0,0,0,.25)"/>
       <g transform="translate(60 38)">
-        <ellipse rx="22" ry="22" fill="#b8860b"/><ellipse rx="20" ry="20" cy="-1" fill="#ffd34a"/>
-        <circle r="15" cy="-1" fill="none" stroke="#c99a1e" stroke-width="1.6"/>
-        <text y="6" font-size="17" font-weight="900" text-anchor="middle" fill="#a8740a" font-family="sans-serif">H</text>
-        <path d="M-12-14l5 3M10-15l-3 4" stroke="#fff6c8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+        <image href="${coinFlipArt}" x="-23" y="-23" width="46" height="46"/>
       </g>
       <path d="M30 30q-6-10 2-18M90 30q6-10-2-18" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".6"/>
       <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#1d3f2e" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">COIN FLIP</text>
