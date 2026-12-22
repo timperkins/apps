@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { glow } from './fx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { add, box, mat, neon } from './models';
+import { add, box, makePlanet, mat, neon } from './models';
 import { loft } from './shapes';
 import { noise3, surface } from './surfaces';
 
@@ -32,10 +32,10 @@ const base = { fogFar: 75, sunPower: 2.6 };
 export const THEMES = {
   dojo: { ...base, floor: '#9b8464', floor2: '#7d684b', wall: '#6e5a45', accent: '#ffb35c', skyTop: '#4a5f94', skyLow: '#f2a86a', fog: '#d79a72', sun: '#ffd9a0', ambient: '#8fa0d0', ambientLow: '#6b4a3a', props: ['lantern', 'pine', 'rock'], propColor: '#3f5a3c', specks: '#ffe0b0' },
   valley: { ...base, floor: '#6c7a4a', floor2: '#56653c', wall: '#6f6a62', accent: '#ff6a3c', skyTop: '#3a4f86', skyLow: '#f0986a', fog: '#c08a78', sun: '#ffcf96', ambient: '#8b9cd0', ambientLow: '#4a4432', props: ['pine', 'rock', 'pine'], propColor: '#35523a' },
-  rust: { ...base, indoor: true, floor: '#6b5a4c', floor2: '#50443a', wall: '#5d4a3c', accent: '#ffae4a', skyTop: '#17121c', skyLow: '#17121c', fog: '#1d1418', sun: '#ffe2ba', sunPower: 1.9, ambient: '#b08a78', ambientLow: '#3a2620', props: ['crate', 'pipe'], propColor: '#8d6a4a' },
-  shark: { ...base, indoor: true, floor: '#4c5a62', floor2: '#3b464d', wall: '#46545c', accent: '#4de0c8', skyTop: '#0e151c', skyLow: '#0e151c', fog: '#101a20', sun: '#dff4ff', sunPower: 1.9, ambient: '#80a8b8', ambientLow: '#22343a', props: ['crate', 'pipe'], propColor: '#5f7480' },
-  night: { ...base, indoor: true, floor: '#4a4056', floor2: '#383042', wall: '#43384f', accent: '#ff5ad0', skyTop: '#120c18', skyLow: '#120c18', fog: '#160f1e', sun: '#f0dcff', sunPower: 1.8, ambient: '#9a80b8', ambientLow: '#2c2038', props: ['crate', 'pipe'], propColor: '#5d4a70' },
-  giant: { ...base, indoor: true, floor: '#474450', floor2: '#34323c', wall: '#3c3a46', accent: '#ff3a3a', skyTop: '#100c12', skyLow: '#100c12', fog: '#170e13', sun: '#ffe4dc', sunPower: 1.9, ambient: '#9c8c9c', ambientLow: '#3a1c20', props: ['pipe', 'crate'], propColor: '#5a5566' },
+  rust: { ...base, indoor: true, floor: '#4a3f35', floor2: '#332b25', wall: '#6b5747', accent: '#ffb45c', skyTop: '#030305', skyLow: '#030305', fog: '#171210', fogFar: 85, sun: '#ffdcb0', sunPower: 1.5, ambient: '#a88c74', ambientLow: '#3a2c22', props: ['crate', 'pipe'], propColor: '#6d6154' },
+  shark: { ...base, indoor: true, floor: '#3a4047', floor2: '#2b3037', wall: '#5b636d', accent: '#cfe6ff', skyTop: '#030305', skyLow: '#030305', fog: '#11161c', fogFar: 85, sun: '#e8f2ff', sunPower: 1.5, ambient: '#8a9cb0', ambientLow: '#2a323c', props: ['crate', 'pipe'], propColor: '#59616b' },
+  night: { ...base, indoor: true, floor: '#2b2b31', floor2: '#1e1e23', wall: '#44444c', accent: '#ff3528', skyTop: '#030305', skyLow: '#030305', fog: '#140e10', fogFar: 85, sun: '#ffe6dc', sunPower: 1.4, ambient: '#8f8a94', ambientLow: '#3a1c1c', props: ['crate', 'pipe'], propColor: '#45454d' },
+  giant: { ...base, indoor: true, floor: '#2e3036', floor2: '#212328', wall: '#565a63', accent: '#f0f5ff', skyTop: '#030305', skyLow: '#030305', fog: '#121419', fogFar: 95, sun: '#f0f4ff', sunPower: 1.6, ambient: '#8f97a5', ambientLow: '#2c2e35', props: ['crate', 'pipe'], propColor: '#4a4d55' },
 } satisfies Record<string, Theme>;
 
 /** Height of the land: flat where you fight, rising into hills on both sides. */
@@ -244,7 +244,7 @@ export function sky(scene: THREE.Scene, top: string, low: string) {
 }
 
 export function lights(scene: THREE.Scene, t: Theme): THREE.DirectionalLight {
-  scene.add(new THREE.HemisphereLight(t.ambient, t.ambientLow, t.indoor ? 2.1 : 1.35));
+  scene.add(new THREE.HemisphereLight(t.ambient, t.ambientLow, t.indoor ? 2.3 : 1.35));
   const sun = new THREE.DirectionalLight(t.sun, t.sunPower * 1.25);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -257,9 +257,110 @@ export function lights(scene: THREE.Scene, t: Theme): THREE.DirectionalLight {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
-  scene.fog = new THREE.Fog(t.fog, 24, t.fogFar);
+  scene.fog = new THREE.Fog(t.fog, t.indoor ? 16 : 24, t.fogFar);
   scene.background = new THREE.Color(t.fog);
   return sun;
+}
+
+/** Rows of lamps in a dark corridor, for polished metal to reflect. */
+export function deckLight(): THREE.Scene {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color('#08090b');
+  const bar = (w: number, h: number, d: number, x: number, y: number, z: number, power: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power * 1.03, power * 1.08) }));
+    m.position.set(x, y, z);
+    s.add(m);
+  };
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 40), new THREE.MeshBasicMaterial({ color: '#23262c', side: THREE.BackSide }));
+  s.add(shell);
+  for (let z = -18; z <= 18; z += 4) for (const x of [-1, 1]) bar(0.2, 4, 0.7, 7.6 * x, 0.5, z, 5);
+  for (const x of [-2.4, 2.4]) bar(0.7, 0.1, 36, x, 4.8, 0, 7);
+  bar(9, 5, 0.1, 0, 0.5, -19.8, 1.1);
+  return s;
+}
+
+const DECK_H = 8;
+/** Inside a warship: ribs, lamps, blinking panels, and a great window at the far end. The floor mirrors the lamps. */
+function deck(scene: THREE.Scene, t: Theme, width: number, total: number) {
+  const g = new THREE.Group();
+  const W = width / 2;
+  const L = total + 16;
+  const cz = -total / 2 + 4;
+  const wall = mat(t.wall, 0.45, 0.6, false, 'panel');
+  const dark = mat('#1b1d22', 0.6, 0.5, false, 'panel');
+  const black = mat('#08090b', 0.4, 0.5);
+  const shine = new THREE.MeshBasicMaterial({ color: new THREE.Color(t.accent).multiplyScalar(1.3) });
+  const ghost = new THREE.MeshBasicMaterial({ color: new THREE.Color(t.accent).multiplyScalar(0.55) });
+  const lamp = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    add(g, box(w, h, d), shine, x, y, z, false);
+    add(g, box(w, h, d), ghost, x, -y, z, false);
+  };
+  const flat = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+    const o = add(g, geo, m, x, y, z);
+    o.castShadow = false;
+    return o;
+  };
+  for (const s of [-1, 1]) {
+    // a stretch at a time, so far-off parts can be skipped
+    for (let z = 8; z > -total - 4; z -= 8) {
+      flat(box(0.6, 5.2, 8), wall, s * (W + 0.3), 2.6, z - 4);
+      const slope = flat(box(0.3, 3.75, 8), dark, s * (W - 1), 6.5, z - 4);
+      slope.rotation.z = s * 0.66;
+      flat(box(0.5, 0.45, 8), dark, s * (W - 0.05), 0.22, z - 4);
+      flat(box(0.36, 0.3, 8), dark, s * (W - 0.05), 4.75, z - 4);
+      // ribs
+      flat(box(0.75, 5.3, 0.9), dark, s * (W - 0.1), 2.65, z);
+      const rib = flat(box(0.5, 3.9, 0.9), dark, s * (W - 1.15), 6.4, z);
+      rib.rotation.z = s * 0.66;
+      lamp(0.05, 3.2, 0.1, s * (W - 0.5), 2.4, z);
+      // tall lamps set into the wall
+      for (const k of [2, 3.35, 4.7, 6.05]) {
+        flat(box(0.12, 3.1, 0.62), black, s * (W + 0.0), 2.65, z - k);
+        lamp(0.1, 2.7, 0.2, s * (W - 0.05), 2.65, z - k);
+      }
+    }
+  }
+  for (let z = 8; z > -total - 4; z -= 8) {
+    flat(box(width - 3.2, 0.3, 8), dark, 0, DECK_H + 0.1, z - 4);
+    flat(box(width - 3.4, 0.5, 0.8), wall, 0, DECK_H - 0.15, z);
+    for (const x of [-2.2, 2.2]) lamp(0.3, 0.06, 5.2, x, DECK_H - 0.08, z - 4);
+  }
+  // little lights on the wall panels
+  const n = Math.floor(L * 5);
+  const dots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.05, 0.05), new THREE.MeshBasicMaterial(), n);
+  const m4 = new THREE.Matrix4();
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const s = i % 2 ? 1 : -1;
+    m4.makeTranslation(s * (W - 0.01), 1 + Math.floor(Math.random() * 14) * 0.24, cz + (Math.round((Math.random() - 0.5) * L * 6) / 6));
+    dots.setMatrixAt(i, m4);
+    dots.setColorAt(i, c.set(['#ff4a3a', '#ffffff', '#ffc45a', '#6ab8ff'][i % 4]).multiplyScalar(1.5));
+  }
+  dots.frustumCulled = false;
+  scene.add(dots);
+
+  // the far window, with space behind it
+  const z = -total - 0.4;
+  flat(box(width + 1, 1.1, 0.8), wall, 0, 0.55, z);
+  flat(box(width + 1, 1.5, 0.8), dark, 0, DECK_H - 0.6, z);
+  lamp(width - 2, 0.06, 0.06, 0, 1.13, z + 0.42);
+  for (let i = -3; i <= 3; i++) {
+    const b = flat(box(0.2, 6.4, 0.4), dark, i * (width / 6.4), 4, z);
+    b.rotation.z = -i * 0.05;
+  }
+  flat(box(width, 0.16, 0.4), dark, 0, 3.4, z);
+  const stars = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) stars.set([(Math.random() - 0.5) * 420, Math.random() * 190 - 60, -total - 190 - Math.random() * 20], i * 3);
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(stars, 3));
+  scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#dfe8ff', size: 1.7, sizeAttenuation: false, fog: false })));
+  const planet = makePlanet(62, '#4f7a4a', '#2f5a8a', '#8ac8ff');
+  planet.position.set(46, 34, -total - 170);
+  const ball = planet.getObjectByName('ball') as THREE.Mesh;
+  (ball.material as THREE.MeshStandardMaterial).fog = false;
+  ball.rotation.y = 2;
+  scene.add(g);
+  return planet;
 }
 
 export function makeProp(kind: Prop, t: Theme): THREE.Group {
@@ -348,14 +449,19 @@ export function makeProp(kind: Prop, t: Theme): THREE.Group {
     gl.position.y = 1.25;
     g.add(gl);
   } else if (kind === 'crate' || kind === 'metal') {
-    const cm = mat(t.propColor, 0.5, 0.6, false, 'plates');
-    for (const [x, y, z, s] of [[0, 0.5, 0, 1], [1.05, 0.4, 0.15, 0.8], [0.1, 1.35, 0.05, 0.7]] as const) {
+    const cm = mat(t.propColor, 0.55, 0.55, false, 'panel');
+    const edge = mat('#23252b', 0.7, 0.45);
+    for (const [x, y, z, w, h, d] of [[0, 0.5, 0, 1.7, 1, 1], [0.95, 0.35, 0.95, 0.9, 0.7, 0.8], [-0.15, 1.35, 0, 1.15, 0.66, 0.8]] as const) {
       const c = new THREE.Group();
-      add(c, box(s, s, s), cm);
-      for (const e of [-1, 1]) add(c, box(s * 1.05, s * 0.12, s * 1.05), mat('#2c2a33', 0.6, 0.5), 0, e * s * 0.44, 0);
-      add(c, box(s * 0.3, s * 0.08, s * 1.06), neon(t.accent), 0, 0, 0, false);
+      add(c, box(w, h, d), cm);
+      for (const e of [-1, 1]) {
+        for (const f of [-1, 1]) add(c, box(0.09, h + 0.05, 0.09), edge, e * (w / 2 - 0.02), 0, f * (d / 2 - 0.02));
+        add(c, box(w + 0.03, 0.08, d + 0.03), edge, 0, e * (h / 2 - 0.03), 0);
+        add(c, box(0.07, h, d + 0.05), edge, e * w * 0.2, 0, 0);
+      }
+      add(c, box(w * 0.2, 0.035, d + 0.06), neon(t.accent), 0, h * 0.2, 0, false);
       c.position.set(x, y, z);
-      c.rotation.y = R() * 0.5;
+      c.rotation.y = (R() - 0.5) * 0.35;
       g.add(c);
     }
   } else {
@@ -393,11 +499,11 @@ export interface Solid {
 export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths: number[], metal: boolean[], crates = false) {
   const total = lengths.reduce((a, b) => a + b, 0);
   const wide = t.indoor ? width : 230;
-  const long = t.indoor ? total + 8 : total + 190;
-  const sf = surface(t.indoor ? 'deck' : 'ground');
+  const long = t.indoor ? total + 16 : total + 190;
+  const sf = surface(t.indoor ? 'panel' : 'ground');
   const geo = new THREE.PlaneGeometry(wide, long, t.indoor ? 1 : 130, t.indoor ? 1 : 110);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0, t.indoor ? -total / 2 : -total / 2 - 55);
+  geo.translate(0, 0, t.indoor ? -total / 2 + 7 : -total / 2 - 55);
   const gp = geo.attributes.position as THREE.BufferAttribute;
   const gu = geo.attributes.uv as THREE.BufferAttribute;
   const gc = new Float32Array(gp.count * 3);
@@ -410,17 +516,17 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
     const z = gp.getZ(i);
     const h = t.indoor ? 0 : landHeight(x, z, width / 2, total);
     gp.setY(i, h);
-    gu.setXY(i, x / 4, z / 4);
+    gu.setXY(i, x / (t.indoor ? 2.4 : 4), z / (t.indoor ? 2.4 : 4));
     mix.copy(dirt).lerp(dark, Math.min(1, Math.max(0, noise3(x * 0.22, 1, z * 0.22) * 2.4 - 0.7)));
     if (!t.indoor) mix.lerp(cliff, Math.min(0.85, h / 16));
     // the map darkens it, so start a little brighter (but not snow)
-    const lift = Math.min(t.indoor ? 2.1 : 1.5, 0.78 / Math.max(mix.r, mix.g, mix.b));
+    const lift = t.indoor ? 1 : Math.min(1.5, 0.78 / Math.max(mix.r, mix.g, mix.b));
     gc.set([mix.r * lift, mix.g * lift, mix.b * lift], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(gc, 3));
   geo.computeVertexNormals();
-  const floorMat = new THREE.MeshStandardMaterial({ map: sf.map, normalMap: sf.normalMap, roughnessMap: sf.roughnessMap, vertexColors: true, roughness: t.indoor ? 0.72 : 1, metalness: t.indoor ? 0.55 : 0 });
-  floorMat.normalScale.setScalar(t.indoor ? 0.7 : 1);
+  const floorMat = new THREE.MeshStandardMaterial({ map: sf.map, normalMap: sf.normalMap, roughnessMap: sf.roughnessMap, vertexColors: true, roughness: t.indoor ? 0.5 : 1, metalness: t.indoor ? 0.6 : 0, transparent: !!t.indoor, opacity: t.indoor ? 0.8 : 1 });
+  floorMat.normalScale.setScalar(t.indoor ? 0.35 : 1);
   const floor = new THREE.Mesh(geo, floorMat);
   floor.receiveShadow = true;
   scene.add(floor);
@@ -448,20 +554,13 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
     }
     scene.add(grass);
   }
-  const wallMat = mat(t.wall, t.indoor ? 0.6 : 0, t.indoor ? 0.62 : 0.95, false, t.indoor ? 'plates' : 'rock');
+  const wallMat = mat(t.wall, t.indoor ? 0.6 : 0, t.indoor ? 0.62 : 0.95, false, t.indoor ? 'panel' : 'rock');
   const darkMat = mat('#24222b', 0.6, 0.5);
   const solids: Solid[] = [];
 
+  let planet: THREE.Object3D | undefined;
   if (t.indoor) {
-    for (const s of [-1, 1]) {
-      add(scene, box(0.5, 3.4, total + 6), wallMat, s * (width / 2 + 0.25), 1.7, -total / 2);
-      add(scene, box(0.12, 0.12, total), neon(t.accent), s * (width / 2 - 0.06), 0.35, -total / 2, false);
-      add(scene, box(0.7, 0.25, total + 6), darkMat, s * (width / 2 + 0.15), 3.5, -total / 2);
-      for (let z = -3; z > -total; z -= 6) {
-        add(scene, box(0.5, 3.4, 0.7), darkMat, s * (width / 2 - 0.15), 1.7, z);
-        add(scene, box(0.08, 1.3, 1.8), mat('#1b2438', 0.5, 0.25), s * (width / 2 - 0.02), 2, z - 3, false);
-      }
-    }
+    planet = deck(scene, t, width, total);
   } else {
     // hills on both sides
     for (let z = 10; z > -total - 40; z -= 3.6) for (const s of [-1, 1]) {
@@ -504,6 +603,7 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
   });
 
   bakeScenery(scene, solids);
+  if (planet) scene.add(planet);
 
   const gates: Gate[] = [];
   let z = 0;
@@ -513,7 +613,7 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
     g.position.z = z;
     const side = width / 2 - 1.8;
     for (const s of [-1, 1]) {
-      const h = t.indoor ? 3.4 : 2.4;
+      const h = t.indoor ? DECK_H : 2.4;
       add(g, box(side, h, 0.6), wallMat, s * (1.8 + side / 2), h / 2, 0);
       add(g, box(0.4, h + 0.4, 0.9), darkMat, s * 1.95, h / 2 + 0.2, 0);
     }
@@ -523,20 +623,30 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
     for (const s of [-1, 1]) {
       const l = new THREE.Group();
       l.position.x = s * 0.9;
+      if (t.indoor) l.scale.y = 1.22;
       if (isMetal) {
         add(l, box(1.8, 2.6, 0.4), mat('#a2a7b2', 0.85, 0.42, false, 'plates'), 0, 1.3, 0);
         for (const y of [0.35, 1.3, 2.25]) add(l, box(1.82, 0.12, 0.5), mat('#4b4f5a', 0.8, 0.45), 0, y, 0);
         for (const y of [0.8, 1.8]) for (const x of [-0.7, 0, 0.7]) add(l, new THREE.SphereGeometry(0.05, 8, 6), mat('#c9ccd4', 0.9, 0.3), x, y, 0.22);
       } else {
-        add(l, box(1.8, 2.6, 0.3), mat('#6c6a78', 0.7, 0.5, false, 'plates'), 0, 1.3, 0);
-        add(l, box(0.14, 2.2, 0.34), lightMat, -s * 0.7, 1.3, 0, false);
-        add(l, box(1.1, 0.7, 0.34), mat('#3a3944', 0.7, 0.5), s * 0.2, 1.3, 0);
+        add(l, box(1.8, 2.6, 0.3), mat('#7b808a', 0.65, 0.45, false, 'panel'), 0, 1.3, 0);
+        add(l, box(0.05, 2.3, 0.33), lightMat, -s * 0.78, 1.3, 0, false);
+        // heavy slats across a blast door
+        for (let i = 0; i < 4; i++) add(l, box(1.45, 0.42, 0.42), mat('#3b3e46', 0.7, 0.45, false, 'panel'), s * 0.12, 0.42 + i * 0.59, 0);
       }
       g.add(l);
       leaves.push(l);
     }
-    const light = add(g, box(1.4, 0.16, 0.16), lightMat, 0, 2.85, 0.4, false);
-    if (t.indoor) add(g, box(4.3, 0.8, 0.7), darkMat, 0, 3.05, 0);
+    const light = add(g, box(1.4, 0.1, 0.1), lightMat, 0, t.indoor ? 3.5 : 2.85, t.indoor ? 0.6 : 0.4, false);
+    if (t.indoor) {
+      add(g, box(3.7, DECK_H - 3.1, 0.6), wallMat, 0, 3.1 + (DECK_H - 3.1) / 2, 0);
+      add(g, box(4.6, 0.7, 1.1), darkMat, 0, 3.5, 0);
+      for (const s of [-1, 1]) {
+        add(g, box(0.08, 3, 0.08), lightMat, s * 2.2, 1.6, 0.42, false);
+        for (const x of [3.2, 4.4, 5.6]) if (x < side + 1.4) add(g, box(0.16, 2.7, 0.1), neon(t.accent), s * x, 2.6, 0.32, false);
+      }
+      g.traverse((o) => (o.castShadow = o.castShadow && o.position.y < 3));
+    }
     scene.add(g);
     gates.push({ z, open: false, metal: isMetal, cuts: 0, group: g, leaves, light, t: 0 });
   }

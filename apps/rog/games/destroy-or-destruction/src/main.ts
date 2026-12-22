@@ -8,7 +8,8 @@ import { gameFinished, gameStarted } from './lab';
 import { fresh, load, store, type UpgradeId } from './save';
 import { Post } from './post';
 import { Space, type Trip } from './space';
-import { BOSS_NAME, GIANT, MASTER, PLANETS, planetLevel, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
+import { deckLight } from './places';
+import { BOSS_NAME, CRAWL, GIANT, MASTER, PLANETS, planetLevel, raidAgain, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
 import { Training } from './training';
 import { ICON, Ui } from './ui';
 
@@ -25,7 +26,7 @@ const post = new Post(renderer);
 const pm = new THREE.PMREMGenerator(renderer);
 const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const ctx: Ctx = { input, sfx, ui, save: load(), env };
+const ctx: Ctx = { input, sfx, ui, save: load(), env, deckEnv: pm.fromScene(deckLight(), 0.03).texture };
 let mode: Mode;
 let paused = true;
 let ratio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.6 : 2);
@@ -156,8 +157,8 @@ async function afterRaid() {
   const have = (u: UpgradeId) => s.upgrades.includes(u);
   const ids = (['heart', 'saber', 'guard', 'ship'] as UpgradeId[]).sort((a, b) => Number(have(a)) - Number(have(b))).slice(0, 3);
   const pick = await ui.ask({
-    title: `You raided the ${RAIDERS[s.raids].name}!`,
-    text: 'Take one thing from the treasure chest.',
+    title: `You beat ${RAIDS[s.raids].boss!.name}!`,
+    text: `The ${RAIDERS[s.raids].name} is yours. Take one thing from the treasure chest.`,
     choices: ids.map((id) => ({ id, label: UPGRADES[id].name, text: UPGRADES[id].text, icon: ICON[UPGRADES[id].icon] })),
   });
   s.upgrades.push(pick as UpgradeId);
@@ -227,7 +228,7 @@ async function afterPlanet(i: number) {
 async function title() {
   freeze();
   ui.hud(false);
-  use(new Space(ctx, { kind: 'raid', n: 2 }));
+  use(new Space(ctx, { kind: 'title' }));
   ui.hud(false);
   const s = ctx.save;
   const started = s.chapter !== 'train';
@@ -237,7 +238,7 @@ async function title() {
     cls: 'title',
     keys: true,
     choices: started
-      ? [{ id: 'go', label: 'Keep playing' }, { id: 'new', label: 'New game', cls: 'alt' }]
+      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), { id: 'new', label: 'New game', cls: 'alt' }]
       : [{ id: 'go', label: 'Play' }],
   });
   if (pick === 'new') {
@@ -247,7 +248,31 @@ async function title() {
     store(ctx.save);
   }
   gameStarted();
+  if (pick === 'raid') return void raidMenu();
+  if (ctx.save.chapter === 'train') await ui.crawl(CRAWL);
   void next();
+}
+
+/** How many captains can be fought again. */
+const beaten = () => (ctx.save.chapter === 'giant' || ctx.save.chapter === 'planets' ? RAIDS.length : ctx.save.raids);
+
+async function raidMenu() {
+  const pick = await ui.ask({
+    title: 'Raid a ship',
+    text: 'Each one has its own boss. They get stronger as you do.',
+    choices: [
+      ...RAIDS.slice(0, beaten()).map((r, i) => ({ id: String(i), label: r.boss!.name, text: `On the ${RAIDERS[i].name}`, icon: ICON.ship })),
+      { id: 'back', label: 'Back', cls: 'alt' },
+    ],
+  });
+  if (pick === 'back') return void title();
+  const def = raidAgain(+pick, ctx.save.planets);
+  void fight(def, async () => {
+    freeze();
+    sfx.fanfare();
+    await ui.ask({ title: `You beat ${def.boss!.name}!`, choices: [{ id: 'go', label: 'Back to the menu' }] });
+    void title();
+  });
 }
 
 const pauseBtn = document.querySelector<HTMLButtonElement>('#pause')!;

@@ -134,6 +134,18 @@ export class Sfx {
   warn() { this.tone('square', 700, 700, 0.09, 0.07); }
   slam() { this.tone('sine', 110, 30, 0.7, 0.5); this.hiss(300, 0.8, 0.9, 0.4, 'lowpass'); }
   door() { this.hiss(700, 0.8, 0.5, 0.5); this.tone('sine', 120, 210, 0.2, 0.4); }
+  /** The long rising howl of a jump to light speed. */
+  jump() { this.tone('sawtooth', 45, 420, 0.22, 1.3); this.hiss(500, 0.6, 0.7, 1.4); this.hiss(2600, 0.6, 0.25, 1.2); }
+  /** Brass and drums for the opening. */
+  theme() {
+    const beat = 0.42;
+    const line: [number, number, number][] = [[196, 0, 1], [294, 1, 1.5], [349, 2.5, 0.5], [330, 3, 0.5], [262, 3.5, 0.5], [392, 4, 2], [349, 6, 0.6], [330, 6.7, 0.6], [294, 7.4, 0.6], [440, 8, 3], [392, 11, 0.5], [349, 11.5, 0.5], [294, 12, 3.4]];
+    for (const [f, at, len] of line) for (const [type, m, v] of [['sawtooth', 1, 0.11], ['sawtooth', 1.005, 0.08], ['triangle', 0.5, 0.2], ['triangle', 1.5, 0.05]] as const) this.tone(type, f * m, f * m, v, len * beat * 1.5, at * beat);
+    for (let i = 0; i < 8; i++) {
+      this.tone('sine', 82, 48, 0.4, 0.4, i * beat * 2);
+      this.hiss(220, 0.8, 0.3, 0.25, 'lowpass', i * beat * 2);
+    }
+  }
   pickup() { this.tone('triangle', 660, 660, 0.25, 0.12); this.tone('triangle', 990, 990, 0.25, 0.2, 0.08); }
   good() { [523, 659, 784].forEach((f, i) => this.tone('triangle', f, f, 0.24, 0.22, i * 0.07)); }
   fanfare() {
