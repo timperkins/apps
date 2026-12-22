@@ -297,7 +297,7 @@ button {
 
 .bubble .icon {
   text-align: center;
-  font-size: 26px;
+  font-size: 38px;
   line-height: 1;
   margin-bottom: 2px;
   filter: drop-shadow(0 1px 1px rgba(60, 60, 50, 0.2));
@@ -305,7 +305,7 @@ button {
 
 @media (max-width: 500px) {
   .bubble .icon {
-    font-size: 22px;
+    font-size: 32px;
   }
 }
 
@@ -460,7 +460,7 @@ button {
 .toast {
   position: absolute;
   left: 20px;
-  bottom: max(36px, env(safe-area-inset-bottom));
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 52px);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -742,8 +742,8 @@ button {
 
 .focus-icon {
   align-self: center;
-  width: 64px;
-  height: 64px;
+  width: 112px;
+  height: 112px;
   border: none;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.45);
@@ -835,8 +835,8 @@ button {
 /* AI drawings, and a gentle pulse while one is being drawn. */
 .paint-dab {
   display: block;
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
   margin: 0 auto;
   border-radius: 46% 54% 50% 50% / 52% 44% 56% 48%;
   background: radial-gradient(circle at 40% 38%, rgba(255, 255, 255, 0.7), transparent 55%), var(--dab, #c9b8a0);
@@ -845,22 +845,22 @@ button {
 }
 
 .bubble .icon img {
-  width: 36px;
-  height: 36px;
+  width: 64px;
+  height: 64px;
   display: block;
   margin: 0 auto;
 }
 
 @media (max-width: 500px) {
   .bubble .icon img {
-    width: 30px;
-    height: 30px;
+    width: 52px;
+    height: 52px;
   }
 }
 
 .focus-icon img {
-  width: 54px;
-  height: 54px;
+  width: 100px;
+  height: 100px;
   display: block;
   margin: auto;
 }
@@ -1028,8 +1028,8 @@ button {
 }
 
 .todo-group-head .icon img {
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   display: block;
 }
 

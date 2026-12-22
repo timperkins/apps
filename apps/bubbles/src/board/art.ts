@@ -4,8 +4,13 @@
 // bubble, so it's drawn once, not on every visit.
 import { auth } from './firebase';
 
-/** Stored size in pixels (shown at about 36px, so this stays sharp on high-density screens). */
-const SIZE = 112;
+/**
+ * Stored sizes in pixels, largest first: shown at about 64px in a bubble and 100px in an open one,
+ * so this stays sharp on high-density screens. A smaller one is used if the PNG would be too big
+ * for the bubble's document (firestore.rules allows 100,000 characters).
+ */
+const SIZES = [200, 168, 140, 112];
+const MAX_CHARS = 95_000;
 
 /** Draw a cartoon for a bubble's name; resolves with a small PNG data URL. */
 export async function drawArt(name: string, description?: string): Promise<string> {
@@ -21,21 +26,26 @@ export async function drawArt(name: string, description?: string): Promise<strin
   return shrink(`data:${body.mimeType ?? 'image/png'};base64,${body.data}`);
 }
 
-/** Scale to SIZE and turn the white background transparent. */
+/** Scale down and turn the white background transparent. */
 async function shrink(src: string): Promise<string> {
   const img = new Image();
   img.src = src;
   await img.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = SIZE;
-  canvas.height = SIZE;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, SIZE, SIZE);
-  const data = ctx.getImageData(0, 0, SIZE, SIZE);
-  clearBackground(data.data, SIZE, SIZE);
-  ctx.putImageData(data, 0, 0);
-  return canvas.toDataURL('image/png');
+  let url = '';
+  for (const size of SIZES) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size);
+    clearBackground(data.data, size, size);
+    ctx.putImageData(data, 0, 0);
+    url = canvas.toDataURL('image/png');
+    if (url.length <= MAX_CHARS) return url;
+  }
+  return url;
 }
 
 /**
