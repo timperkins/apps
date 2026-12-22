@@ -48,6 +48,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Stack & Siege is now called Castle Wars"
+   },
+   {
     "d": "2026-12-19",
     "t": "Add Stack & Siege, build a castle and knock down rival kingdoms"
    }

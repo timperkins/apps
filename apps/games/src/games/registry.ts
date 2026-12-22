@@ -104,7 +104,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: 'stack-siege',
-    title: 'Stack & Siege',
+    title: 'Castle Wars',
     tagline: 'Build your castle block by block out of wood, stone and iron, put your king inside, then fire cannons, catapults and fire mortars at 12 rival kingdoms. Walls crumble and towers topple for real. Every battle pays gold for bigger land and a bigger castle.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="sg-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#d8f0ff"/></linearGradient></defs>
@@ -120,7 +120,7 @@ export const GAMES: GameEntry[] = [
       <g fill="#c8894a" stroke="#6a3a14" stroke-width=".6"><rect x="90" y="30" width="5" height="5" transform="rotate(30 92 32)"/><rect x="100" y="22" width="4" height="4" transform="rotate(-20 102 24)"/></g>
       <path d="M48 36q20-26 44-4" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2.5" fill="none"/>
       <circle cx="92" cy="32" r="6" fill="#fff0a0" opacity=".8"/><circle cx="92" cy="32" r="2.6" fill="#1a1a22"/>
-      <text x="60" y="14" font-size="12" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">STACK &amp; SIEGE</text>
+      <text x="60" y="14" font-size="12" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">CASTLE WARS</text>
     </svg>`,
     load: () => import('./stack-siege/index'),
   },
