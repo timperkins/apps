@@ -30,8 +30,12 @@ import {
   toPhoto,
 } from './model';
 import {
+  type SavedPhoto,
   type StoredPhoto,
   deleteBubble,
+  deleteSavedPhoto,
+  keepPhoto,
+  listSavedPhotos,
   prepareJpeg,
   saveBubble,
   saveHead,
@@ -81,6 +85,10 @@ app.innerHTML = `
         <h2>Background</h2>
         <button class="scene-close" type="button" aria-label="Close">×</button>
       </header>
+      <section class="photo-library">
+        <h3>Your photos</h3>
+        <div class="photo-grid"></div>
+      </section>
       <div class="scene-groups"></div>
     </div>
     <button class="tidy" type="button" aria-label="Spread the bubbles out evenly" hidden><span aria-hidden="true">✦</span> Tidy up</button>
@@ -296,8 +304,11 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   try {
     showToast('Saving your photo…');
-    const prepared = await prepareJpeg(file);
+    const prepared: StoredPhoto = { ...(await prepareJpeg(file)), id: crypto.randomUUID() };
+    // Keep the old one so it can be chosen again from Background….
+    if (photo) await keepPhoto(email, photo);
     await savePhoto(email, photo?.scene ? { ...prepared, scene: photo.scene } : prepared);
+    scenePicker.hidden = true;
     toast.hidden = true;
     startMarking();
   } catch (e) {
@@ -425,9 +436,91 @@ function chooseScene(id: SceneId) {
   write(saveScene(email, id));
 }
 
+// ---- Earlier photos ----
+
+const photoGrid = $<HTMLDivElement>('.photo-grid');
+let savedPhotos: SavedPhoto[] = [];
+let photoSwitching = false;
+
+async function renderPhotoLibrary(reload = true) {
+  if (reload) {
+    try {
+      savedPhotos = await listSavedPhotos(email);
+    } catch {
+      savedPhotos = [];
+    }
+  }
+  photoGrid.replaceChildren();
+  const tile = (src: string | null, label: string, pressed: boolean) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'photo-choice';
+    btn.setAttribute('aria-pressed', String(pressed));
+    btn.setAttribute('aria-label', label);
+    if (src) btn.style.backgroundImage = `url("${src}")`;
+    return btn;
+  };
+  if (photo) photoGrid.append(tile(photo.data, 'Current photo', true));
+  for (const saved of savedPhotos) {
+    const wrap = document.createElement('div');
+    wrap.className = 'photo-tile';
+    const btn = tile(saved.data, 'Switch to this photo', false);
+    btn.addEventListener('click', () => switchToPhoto(saved));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'photo-delete';
+    del.setAttribute('aria-label', 'Delete this photo');
+    del.textContent = '×';
+    del.addEventListener('click', () => {
+      // Ask once more in place, since a deleted photo can't come back.
+      if (!del.classList.contains('confirm')) {
+        del.classList.add('confirm');
+        del.textContent = 'Delete?';
+        return;
+      }
+      savedPhotos = savedPhotos.filter((p) => p.id !== saved.id);
+      renderPhotoLibrary(false);
+      write(deleteSavedPhoto(email, saved.id));
+    });
+    wrap.append(btn, del);
+    photoGrid.append(wrap);
+  }
+  const add = tile(null, 'Add a photo', false);
+  add.classList.add('photo-add');
+  add.innerHTML = '<span aria-hidden="true">+</span><span>Add photo</span>';
+  add.addEventListener('click', () => fileInput.click());
+  photoGrid.append(add);
+}
+
+/** Swap an earlier photo in as the background; the current one is kept in its place. */
+async function switchToPhoto(saved: SavedPhoto) {
+  if (photoSwitching) return;
+  photoSwitching = true;
+  try {
+    const next: StoredPhoto = { data: saved.data, width: saved.width, height: saved.height, id: saved.id };
+    if (saved.head) next.head = saved.head;
+    if (photo?.scene) next.scene = photo.scene;
+    if (photo) await keepPhoto(email, photo);
+    await savePhoto(email, next);
+    await deleteSavedPhoto(email, saved.id);
+    photo = next;
+    applyPhoto();
+    await renderPhotoLibrary();
+    if (!next.head) {
+      scenePicker.hidden = true;
+      startMarking();
+    }
+  } catch (e) {
+    showToast(`Couldn't switch photos: ${(e as Error).message}`);
+  } finally {
+    photoSwitching = false;
+  }
+}
+
 $('.choose-scene').addEventListener('click', () => {
   menu.hidden = true;
   renderScenePicker();
+  void renderPhotoLibrary();
   scenePicker.hidden = false;
 });
 $('.scene-close').addEventListener('click', () => {

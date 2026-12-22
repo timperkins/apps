@@ -37,13 +37,27 @@ service cloud.firestore {
     match /users/{email}/photo/{id} {
       allow read: if owner(email);
       allow create, update: if owner(email) && id == 'background'
-        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head', 'scene'])
+        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head', 'scene', 'id'])
         && request.resource.data.data is string && request.resource.data.data.size() <= 1000000
         && request.resource.data.width is number && request.resource.data.height is number
         && (!('head' in request.resource.data) || (request.resource.data.head.x is number
           && request.resource.data.head.y is number))
         && (!('scene' in request.resource.data) || (request.resource.data.scene is string
-          && request.resource.data.scene.size() <= 20));
+          && request.resource.data.scene.size() <= 20))
+        && (!('id' in request.resource.data) || (request.resource.data.id is string
+          && request.resource.data.id.size() <= 40));
+    }
+
+    // Earlier background photos, kept so the person can switch back to one.
+    match /users/{email}/photos/{id} {
+      allow read, delete: if owner(email);
+      allow create, update: if owner(email)
+        && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'head', 'savedAt'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 1000000
+        && request.resource.data.width is number && request.resource.data.height is number
+        && request.resource.data.savedAt is number
+        && (!('head' in request.resource.data) || (request.resource.data.head.x is number
+          && request.resource.data.head.y is number));
     }
   }
 }
