@@ -132,6 +132,18 @@ async function writeDns(records) {
     else g.add.push(value);
   }
 
+  // A name can't have a CNAME and other records. When the domain moves from a Hosting site (a
+  // CNAME) to a backend (A and TXT records), the old CNAME has to go first.
+  const wantsCname = new Set([...groups.values()].filter((g) => g.type === 'CNAME' && g.add.length).map((g) => g.name));
+  for (const name of new Set([...groups.values()].filter((g) => g.type !== 'CNAME' && g.add.length).map((g) => g.name))) {
+    if (wantsCname.has(name)) continue;
+    const cname = await api('GET', `${dns}/${name}/CNAME`);
+    if (cname.ok) {
+      await must('DELETE', `${dns}/${name}/CNAME`);
+      report(`DNS CNAME ${name} deleted (was ${(cname.json.rrdatas ?? []).join(', ')}) to make way for other records`);
+    }
+  }
+
   for (const { name, type, add, remove } of groups.values()) {
     const existing = await api('GET', `${dns}/${name}/${type}`);
     const current = existing.ok ? existing.json.rrdatas ?? [] : [];

@@ -1,17 +1,11 @@
 // Coin Flip (Tim's handwritten page): click the coin to flip it. Heads or tails, 50/50.
 import './style.css';
+import headsImg from './art/heads.webp';
+import tailsImg from './art/tails.webp';
 import type { GameModule } from '../types';
 
-const FACE = (side: 'H' | 'T') => `<svg viewBox="0 0 200 200" aria-hidden="true">
-  <circle cx="100" cy="100" r="98" fill="#b8860b"/>
-  <circle cx="100" cy="100" r="90" fill="url(#cf-gold-${side})"/>
-  <circle cx="100" cy="100" r="72" fill="none" stroke="#c99a1e" stroke-width="5" stroke-dasharray="3 7"/>
-  <defs><radialGradient id="cf-gold-${side}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffd34a"/><stop offset="1" stop-color="#e0a820"/></radialGradient></defs>
-  ${side === 'H'
-    ? `<g fill="#a8740a"><circle cx="100" cy="86" r="26"/><path d="M58 150q42-50 84 0z"/></g><circle cx="92" cy="82" r="4" fill="#ffe27a"/>`
-    : `<g fill="#a8740a"><path d="M100 46l14 30 32 4-24 22 6 32-28-16-28 16 6-32-24-22 32-4z"/></g>`}
-  <text x="100" y="182" font-size="22" font-weight="900" text-anchor="middle" fill="#8a5c06" font-family="sans-serif" letter-spacing="3">${side === 'H' ? 'HEADS' : 'TAILS'}</text>
-</svg>`;
+// Heads is Tim's photo of a shiny gold 1964 penny; tails is drawn to match, with the Lincoln Memorial from that penny's back.
+const FACE = (src: string) => `<img src="${src}" alt="" draggable="false">`;
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -21,7 +15,7 @@ const game: GameModule = {
       <h1>Coin Flip</h1>
       <p class="cf-tip">Click the coin to flip it!</p>
       <button class="cf-coin" aria-label="Flip the coin"><div class="cf-spin">
-        <div class="cf-face cf-h">${FACE('H')}</div><div class="cf-face cf-t">${FACE('T')}</div>
+        <div class="cf-face cf-h">${FACE(headsImg)}</div><div class="cf-face cf-t">${FACE(tailsImg)}</div>
       </div></button>
       <p class="cf-result" aria-live="polite">&nbsp;</p>
       <p class="cf-tally"><span>Heads: <b data-n="H">0</b></span><span>Tails: <b data-n="T">0</b></span></p>

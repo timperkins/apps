@@ -240,3 +240,8 @@
   .ds-act { width: 62px; height: 62px; font-size: 24px; }
   .ds-tasks { font-size: 11px; }
 }
+
+/* the map */
+.ds-pop .ds-mapcard { width: auto; align-items: center; background: rgba(6, 18, 36, .95); color: #cfe3f2; padding: 12px; }
+.ds-mapc { display: block; }
+.ds.touch .ds-btns button[data-a="map"] { font-size: 14px; }
