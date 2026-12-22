@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Pet Hotel</title>
+    <meta name="description" content="Take care of puppies, kitties and dragons, and grow your pet hotel. Solo or with up to 8 friends." />
+    <meta name="theme-color" content="#ffe9c7" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pet Hotel" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐶</text></svg>" />
+  </head>
+  <body>
+    <main id="play" hidden>
+      <div id="hud">
+        <button id="quit" class="round" aria-label="Leave">✕</button>
+        <div class="stat"><span>⏱</span><b id="clock">0</b></div>
+        <div class="stat coins"><span>🪙</span><b id="coins">0</b></div>
+        <div class="stat"><span>😊</span><b id="happy">0</b></div>
+        <button id="shop-btn" class="round" aria-label="Shop">🛒</button>
+        <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
+      </div>
+      <ol id="board" class="board" hidden></ol>
+      <section class="desk-wrap">
+        <div class="desk-label">🛎️ Front desk <small>tap a pet to check it in</small></div>
+        <div id="desk" class="desk"></div>
+      </section>
+      <section id="rooms" class="rooms"></section>
+      <nav id="tools" class="tools"></nav>
+      <div id="toast" class="toast" hidden></div>
+    </main>
+
+    <section id="shop" class="sheet" hidden>
+      <div class="sheet-panel">
+        <h2>🛒 Hotel shop</h2>
+        <p class="help">You have 🪙 <b id="shop-coins">0</b>. The day keeps going while you shop!</p>
+        <ul id="shop-list" class="shop-list"></ul>
+        <button id="shop-close" class="big">Back to work</button>
+      </div>
+    </section>
+
+    <section id="title" class="screen">
+      <div class="panel">
+        <div class="logo">🏨<span>🐶</span></div>
+        <h1>PET<span>HOTEL</span></h1>
+        <p class="tag">Puppies, kitties and even dragons need a place to stay! Feed them, wash them, play with them and grow your hotel.</p>
+        <label class="name">Your name <input id="name" maxlength="12" autocomplete="off" /></label>
+        <div class="colors" id="colors"></div>
+        <button id="solo" class="big">▶ Play solo</button>
+        <button id="restart" class="small ghost" hidden>Start a new hotel</button>
+        <button id="host" class="big alt">👥 Play with friends</button>
+        <div class="join">
+          <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" />
+          <button id="join">Join</button>
+        </div>
+        <p id="title-msg" class="msg"></p>
+        <p class="help">Tap a pet at the front desk to give it a room. Pick a tool at the bottom (🍖 🛁 🎾 💤) and tap the pets that want it. When a pet leaves, 🧹 clean its room. Spend coins on more rooms and upgrades.</p>
+        <p id="best" class="help"></p>
+      </div>
+    </section>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="panel">
+        <h2>Hotel room</h2>
+        <div class="room-code" id="room-code">····</div>
+        <canvas id="qr" width="180" height="180"></canvas>
+        <p class="help" id="share-help">Friends scan this, or type the code on their own phone.</p>
+        <button id="share" class="small">Copy link</button>
+        <ul id="roster" class="roster"></ul>
+        <p id="lobby-msg" class="msg"></p>
+        <p class="help">Everyone runs their own hotel for 2½ minutes. Most coins earned wins!</p>
+        <button id="start" class="big">🛎️ Open the hotels</button>
+        <button id="leave" class="small ghost">Leave</button>
+      </div>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="panel">
+        <h2 id="res-title">Results</h2>
+        <ol id="res-list" class="res"></ol>
+        <p id="res-msg" class="msg"></p>
+        <button id="again" class="big">☀️ Next day</button>
+        <button id="to-lobby" class="small" hidden>Back to the room</button>
+        <button id="menu" class="small ghost">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
