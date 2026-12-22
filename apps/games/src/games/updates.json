@@ -401,6 +401,10 @@
   "out": "2026-12-13",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Houses are all a bit different with stray cookies to find, kids play their own way, and light bombs show where Santa is"
+   },
+   {
     "d": "2026-12-13",
     "t": "Add Being Santa, deliver presents down chimneys without getting caught, or play a kid with a flashlight",
     "pr": 431
@@ -1504,7 +1508,7 @@
   "updates": [
    {
     "d": "2026-12-02",
-    "t": "Add Purrista, a chill cat café game",
+    "t": "Add Purrista, a chill cat caf\u00e9 game",
     "pr": 323
    }
   ]

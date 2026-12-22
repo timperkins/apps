@@ -13,7 +13,7 @@ import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyName } from '../../party/link';
 import {
-  HAND_CLICKS, KID_UPGRADES, MAX_PLAYERS, SANTA_UPGRADES, TRAPS, WAKE_HOLD, WAKE_TAPS, coalRate, kidCost, toyRate, upgradeCost,
+  HAND_CLICKS, KID_UPGRADES, MAX_PLAYERS, SANTA_UPGRADES, STRATEGIES, TRAPS, TRAP_ICON, WAKE_HOLD, WAKE_TAPS, coalRate, kidCost, toyRate, upgradeCost,
   type KidUpgrade, type SantaUpgrade, type TrapKind,
 } from './data';
 import { HIDE_NAMES, buildHouse, moveBody, type House } from './house';
@@ -91,6 +91,7 @@ const game: GameModule = {
     const me = { x: 0, y: 0, a: 0, sp: -1, moving: false };
     const shown = new Map<string, { x: number; y: number; a: number }>();
     const floaters: { x: number; y: number; text: string; color: string; life: number }[] = [];
+    let flash = 0; // a light bomb going off
 
     const iAmSanta = () => !!snap && snap.santaId === myId;
     const myKid = () => snap?.k.find((k) => k[1] === myId) ?? null;
@@ -371,7 +372,7 @@ const game: GameModule = {
       const key = JSON.stringify(pe) + snap.ph;
       if (key === panelKey) return;
       panelKey = key;
-      const [, kt, feet, light, sleep, bell, sticky] = pe;
+      const [, kt, feet, light, sleep, bell, sticky, bombs] = pe;
       const lv: Record<KidUpgrade, number> = { feet, light, sleep };
       panel.querySelector<HTMLElement>('[data-f="title"]')!.textContent = snap.ph === 'fly' ? '🛷 Santa is coming! Back to bed…' : '🎅 Santa is at the North Pole. Get ready!';
       panel.querySelector<HTMLElement>('[data-f="kt"]')!.innerHTML = `🧸 <b>${kt}</b> toys to spend (catch Santa to get more)`;
@@ -381,7 +382,7 @@ const game: GameModule = {
         panel.querySelector<HTMLElement>(`[data-cost="${u.k}"]`)!.textContent = max ? '✓' : `🧸 ${cost}`;
         panel.querySelector<HTMLButtonElement>(`[data-u="${u.k}"]`)!.disabled = max || kt < cost || snap.ph === 'house';
       }
-      const have: Record<TrapKind, number> = { bell, sticky };
+      const have: Record<TrapKind, number> = { bell, sticky, light: bombs };
       for (const t of TRAPS) {
         panel.querySelector<HTMLElement>(`[data-have="${t.k}"]`)!.textContent = `(have ${have[t.k]})`;
         panel.querySelector<HTMLButtonElement>(`[data-t="${t.k}"]`)!.disabled = kt < t.cost || snap.ph === 'house';
@@ -483,6 +484,7 @@ const game: GameModule = {
       else if (a === 'use') doUse();
       else if (a === 'windup') act({ k: 'windup' });
       else if (a === 'trap') placeTrap();
+      else if (a === 'seltrap') { selTrap = btn!.dataset.t as TrapKind; hudKey = ''; }
       else if (a === 'shop') { if (snap && snap.ph !== 'house') renderKidShop(); }
     });
 
@@ -498,14 +500,17 @@ const game: GameModule = {
       catch { inviteEl.querySelector('.bs-qr')?.remove(); }
     }
 
+    let selTrap: TrapKind = 'light';
+    const trapsHave = (pe: Snap['pe'][number]): Record<TrapKind, number> => ({ bell: pe[5], sticky: pe[6], light: pe[7] });
     function placeTrap() {
       if (!snap) return;
       const pe = snap.pe.find((p) => p[0] === myId);
       if (!pe) return;
       const k = myKid();
       if (!k || !canMoveKid(k[5])) { toast('Wake up first!'); return; }
-      if (pe[5] > 0) act({ k: 'trap', trap: 'bell' });
-      else if (pe[6] > 0) act({ k: 'trap', trap: 'sticky' });
+      const have = trapsHave(pe);
+      const pick = have[selTrap] > 0 ? selTrap : TRAPS.find((t) => have[t.k] > 0)?.k;
+      if (pick) act({ k: 'trap', trap: pick });
       else toast('No traps! Buy some while Santa is away.');
     }
 
@@ -719,15 +724,16 @@ const game: GameModule = {
       });
       let santa: DrawState['santa'] = null;
       if (snap.s && (snap.ph === 'house' || snap.ph === 'caught')) {
-        const [x, y, a, hid, , seen, stuck] = snap.s;
+        const [x, y, a, hid, , seen, stuck, lit] = snap.s;
         const p = santaView && snap.ph === 'house' ? { x: me.x, y: me.y, a: me.a } : smooth('s', x, y, a, dt);
-        santa = { x: p.x, y: p.y, a: p.a, hid, seen, stuck };
+        santa = { x: p.x, y: p.y, a: p.a, hid, seen, stuck, lit };
       }
       const ds: DrawState = {
         hs, santa, kids, role: santaView ? 'santa' : 'kid', myKid: mk ? mk[0] : -1, myPid: myId, time: t,
         decoys: snap.d.map(([x, y, a], i) => smooth('d' + i, x, y, a, dt)),
         traps: snap.tr.map(([x, y, k, by]) => ({ x, y, k, by })),
         plate: { taken: !!snap.plate[0], milk: !!snap.plate[1] },
+        extras: hs.extras.filter((_, i) => snap!.cx[i]),
         gifts: snap.k.filter((k) => k[8] === 1).length,
       };
       drawHouse(ctx, cam, ds);
@@ -744,6 +750,7 @@ const game: GameModule = {
         ctx.strokeText(f.text, px, py); ctx.fillStyle = f.color; ctx.fillText(f.text, px, py);
       }
       ctx.globalAlpha = 1; ctx.textAlign = 'left';
+      if (flash > 0) { ctx.fillStyle = `rgba(255,250,210,${flash * 0.7})`; ctx.fillRect(0, 0, w, h); flash = Math.max(0, flash - dt * 2); }
       // red edges while seen
       if (santaView && snap.s && snap.s[5] >= 0) {
         const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.7);
@@ -752,6 +759,8 @@ const game: GameModule = {
       }
     }
 
+    let hudKey = '';
+    const setHud = (html: string) => { if (html !== hudKey) { hudKey = html; hud.innerHTML = html; } };
     function updateHud() {
       if (!snap) return;
       updatePad();
@@ -763,7 +772,7 @@ const game: GameModule = {
       if (!giftsEl.hidden) { const hs = house(); if (!hs || ph !== 'house' || Math.hypot(me.x - hs.tree.x, me.y - hs.tree.y) > 3.6) giftsEl.hidden = true; }
       if (ph !== 'house') chimneyEl.hidden = true;
       // top line
-      if (ph === 'lobby') hud.innerHTML = '<b>🎅 Being Santa</b>';
+      if (ph === 'lobby') setHud('<b>🎅 Being Santa</b>');
       else if (santaView) {
         const badges: string[] = [];
         if (ph === 'house') {
@@ -771,17 +780,21 @@ const game: GameModule = {
           if (snap.plate[1] && !snap.plate[0]) badges.push('🥛 Milk: 2x cookies');
           if (e.mult > 1) badges.push(`✨ ${e.mult}x cookies`);
           if (e.sh) badges.push('⚠️ Not enough gifts');
+          if (snap.s && snap.s[7] > 0) badges.push(`💡 Lit up! ${Math.ceil(snap.s[7])}`);
+          const left = snap.cx.filter((c) => c).length;
+          if (left) badges.push(`🍪 ${left} stray cookie${left > 1 ? 's' : ''} to find`);
         }
-        hud.innerHTML = `<span>🍪 ${e.c}</span><span>🎁 ${e.t}</span><span>🪨 ${e.o}</span>${ph === 'house' ? `<span title="Wind-up Santas (Q)">🔧 ${e.w}</span>` : ''}${badges.map((b) => `<span class="badge">${b}</span>`).join('')}`;
+        setHud(`<span>🍪 ${e.c}</span><span>🎁 ${e.t}</span><span>🪨 ${e.o}</span>${ph === 'house' ? `<span title="Wind-up Santas (Q)">🔧 ${e.w}</span>` : ''}${badges.map((b) => `<span class="badge">${b}</span>`).join('')}`);
       } else {
         const pe = snap.pe.find((p) => p[0] === myId);
         const k = myKid();
-        hud.innerHTML = `<span>🧒 Kid${k ? ` · ${k[7] ? '😇 Nice' : '😈 Naughty'}` : ''}</span><span>🧸 ${pe?.[1] ?? 0}</span><span>🔔 ${pe?.[5] ?? 0}</span><span>🍯 ${pe?.[6] ?? 0}</span>${ph === 'house' ? `<span class="badge">🏠 House ${snap.hn}</span>` : ''}`;
+        const have = pe ? trapsHave(pe) : { bell: 0, sticky: 0, light: 0 };
+        setHud(`<span>🧒 Kid${k ? ` · ${k[7] ? '😇 Nice' : '😈 Naughty'}` : ''}</span><span>🧸 ${pe?.[1] ?? 0}</span>${TRAPS.map((t) => `<button class="bs-chip${t.k === selTrap ? ' on' : ''}" data-a="seltrap" data-t="${t.k}" title="${t.name}: set with T">${TRAP_ICON[t.k]} ${have[t.k]}</button>`).join('')}${ph === 'house' ? `<span class="badge">🏠 House ${snap.hn}</span>` : ''}${snap.s && snap.s[7] > 0 ? `<span class="badge">💡 Santa lit up ${Math.ceil(snap.s[7])}</span>` : ''}`);
       }
       // the kids (for Santa)
       if (santaView && ph === 'house') {
         kidsBar.hidden = false;
-        kidsBar.innerHTML = snap.k.map((k) => `<span class="${k[5] === 'sleep' ? 'zz' : 'up'}">${k[5] === 'sleep' ? '😴' : '👀'} ${esc(k[11])} ${k[7] ? '😇' : '😈'}${k[8] ? (k[8] === 1 ? '🎁' : '🪨') : ''}</span>`).join('');
+        kidsBar.innerHTML = snap.k.map((k) => `<span class="${k[5] === 'sleep' ? 'zz' : 'up'}">${k[5] === 'sleep' ? '😴' : '👀'} ${esc(k[11])} ${k[7] ? '😇' : '😈'}${k[8] ? (k[8] === 1 ? '🎁' : '🪨') : ''}${k[1] < 0 && k[5] !== 'sleep' ? ` <small title="${STRATEGIES.find((q) => q.k === k[14])?.name}">${STRATEGIES.find((q) => q.k === k[14])?.icon}</small>` : ''}</span>`).join('');
       } else kidsBar.hidden = true;
       // seen
       const seen = santaView && snap.s && ph === 'house' ? snap.s[5] : -1;
@@ -795,7 +808,7 @@ const game: GameModule = {
         else if (!snap.plate[0]) hint = 'The 🍪 cookies are in the kitchen! Then back up the chimney.';
         else hint = 'Go back up the chimney 🔥';
       }
-      if (!hint && !santaView && ph === 'house') { const k = myKid(); if (k && k[5] === 'awake') hint = touch ? 'Find Santa and touch him! ✋ looks in hiding spots' : 'Find Santa and touch him! Mouse aims the flashlight · E looks in hiding spots · T sets a trap'; }
+      if (!hint && !santaView && ph === 'house') { const k = myKid(); if (k && k[5] === 'awake') hint = touch ? 'Find Santa and touch him! ✋ looks in hiding spots' : 'Find Santa and touch him! Mouse aims the flashlight · E looks in hiding spots · T sets the picked trap'; }
       if (!hint && !santaView && ph === 'pole') hint = 'Santa is away: buy upgrades and set traps (T)';
       hintEl.hidden = !hint; hintEl.textContent = hint;
       // asleep (kids)
@@ -874,6 +887,8 @@ const game: GameModule = {
         case 'hid': toast(`🤫 Hiding in ${f.text}`); break;
         case 'bell': float(f.x, f.y, '🔔', '#ffd23f'); jingle(); if (!santaView) toast('🔔 A jingle trap went off!'); else toast('🔔 You stepped on a jingle trap! Kids are waking!', 'bad'); break;
         case 'sticky': float(f.x, f.y, '🍯', '#d99a1a'); tone(150, 0.4, 'sawtooth'); break;
+        case 'light': float(f.x, f.y, '💡', '#fff6a0'); flash = 1; sweep(200, 2400, 0.5); break;
+        case 'crumb': float(f.x, f.y, `+${f.n} 🍪`, '#ffd23f'); noise(0.1); tone(1046, 0.08, 'triangle'); break;
         case 'up': sweep(300, 1200, 0.4); if (santaView && f.text === 'done') toast('🏠 House done!'); break;
         case 'fly': jingle(); break;
         case 'caught': {
