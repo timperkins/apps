@@ -110,6 +110,14 @@ const GAMES: Game[] = [
     color: '#1f8fc4',
     path: true,
   },
+  {
+    id: 'candy-factory',
+    name: 'Candy Factory',
+    emoji: '🍭',
+    blurb: 'Build candy machines and make them faster and faster. Race up to 8 friends.',
+    color: '#e64980',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
