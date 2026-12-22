@@ -8,7 +8,7 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
 import { SnapBuffer, lerp } from '../../net/smooth';
-import { BELL, HATCHES, LIGHTS, TASKS, VALVES, floatMove, hatchLinks, makeSub, move, roomAt } from './map';
+import { BELL, C, FLOOR, HATCHES, LIGHTS, OUT, ROOMS, TASKS, VALVES, WALL, floatMove, hatchLinks, makeSub, move, roomAt } from './map';
 import {
   BELL_RANGE, COLORS, CRITTERS, GHOST_SPEED, INK_CHOICES, INK_RANGE, MAX_PLAYERS, MEET_CHOICES, RADIUS, REPORT_RANGE, SPEED, USE_RANGE,
   Host, bodyColor, unpackP, type Body, type Chat, type Fx, type Mine, type P, type Phase, type Result, type SabKind, type Settings,
@@ -37,7 +37,7 @@ const game: GameModule = {
       <canvas class="ds-canvas"></canvas>
       <div class="ds-screen"></div>
       <div class="ds-play" hidden>
-        <div class="ds-top"><div class="ds-info"></div><div class="ds-btns"><button data-a="invite">📱 Invite</button><button data-a="menu">☰</button></div></div>
+        <div class="ds-top"><div class="ds-info"></div><div class="ds-btns"><button data-a="map">🗺️ Map</button><button data-a="invite">📱 Invite</button><button data-a="menu">☰</button></div></div>
         <div class="ds-tasks"></div>
         <div class="ds-alert" hidden></div>
         <div class="ds-toasts"></div>
@@ -63,6 +63,7 @@ const game: GameModule = {
         <div class="ds-full ds-eject" hidden></div>
         <div class="ds-full ds-end" hidden></div>
         <div class="ds-pop ds-invite" hidden></div>
+        <div class="ds-pop ds-mappop" data-a="closemap" hidden><div class="ds-card ds-mapcard"><canvas class="ds-mapc"></canvas><small>Tap anywhere to close</small></div></div>
         <div class="ds-pop ds-pause" hidden><div class="ds-card"><h2>Paused</h2><p>The game keeps going for everyone else.</p><button class="ds-go" data-a="resume">Keep playing</button><button class="ds-ghost" data-a="leave">Leave the sub</button></div></div>
       </div>
     </div>`;
@@ -77,7 +78,7 @@ const game: GameModule = {
     const gchatBtn = $('.ds-gchat-btn'), gchat = $('.ds-gchat'), stick = $('.ds-stick');
     const taskPop = $('.ds-taskpop'), taskBox = $('.ds-taskbox'), sabPop = $('.ds-sabpop');
     const revealEl = $('.ds-reveal'), meetEl = $('.ds-meet'), ejectEl = $('.ds-eject'), endEl = $('.ds-end');
-    const inviteEl = $('.ds-invite'), pauseEl = $('.ds-pause');
+    const inviteEl = $('.ds-invite'), pauseEl = $('.ds-pause'), mapPop = $('.ds-mappop'), mapC = $<HTMLCanvasElement>('.ds-mapc');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
     const map = makeSub();
@@ -452,7 +453,7 @@ const game: GameModule = {
       if (sab.kind && phase === 'play') {
         alertEl.hidden = false;
         alertEl.innerHTML = sab.kind === 'flood'
-          ? `🌊 FLOOD! ${fmt(sab.end - t)} <small>Valves: Torpedo Bay ${sab.valves[0] ? '✅' : '❌'} · Quarters ${sab.valves[1] ? '✅' : '❌'}</small>`
+          ? `🌊 FLOOD! ${fmt(sab.end - t)} <small>Valves: ${VALVES.map((v, i) => `${roomAt(map, v.x, v.y)} ${sab.valves[i] ? '✅' : '❌'}`).join(' · ')}</small>`
           : '💡 LIGHTS OUT! <small>Flip the switches in the hallway by the Engine Room</small>';
       } else alertEl.hidden = true;
       if (bannerUntil && now() > bannerUntil) { bannerEl.hidden = true; bannerUntil = 0; }
@@ -492,6 +493,7 @@ const game: GameModule = {
       const ghostTalk = iAmGhost() && (phase === 'play' || phase === 'eject');
       gchatBtn.hidden = !ghostTalk || !gchat.hidden;
       if (!ghostTalk) gchat.hidden = true;
+      if (!mapPop.hidden && now() - mapAt > 0.25) drawMap();
       lobbyPanel();
       if (phase === 'reveal') showReveal();
       if (phase === 'meet') meetPanel();
@@ -728,6 +730,40 @@ const game: GameModule = {
     function doInk() { const v = inkTarget(); if (v && hostTime() >= mine.inkAt) send({ t: 'ink', id: v.id }); }
     function doSabMenu() { if (mine.sneak && phase === 'play' && hostTime() >= mine.sabAt && !sab.kind && myP()?.alive) sabPop.hidden = !sabPop.hidden; }
 
+    // ---------- the map (Tim: the sub is a big donut, so you can't see all of it; this shows where things are) ----------
+    let mapAt = 0;
+    function drawMap() {
+      mapAt = now();
+      const box = Math.min(window.innerWidth - 60, window.innerHeight - 120, 560);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      mapC.style.width = mapC.style.height = `${box}px`;
+      mapC.width = mapC.height = Math.round(box * dpr);
+      const g = mapC.getContext('2d')!;
+      const T = (box * dpr) / map.w;
+      g.clearRect(0, 0, mapC.width, mapC.height);
+      g.fillStyle = '#0b2f4f'; g.beginPath(); g.arc(C * T, C * T, (map.w / 2) * T, 0, Math.PI * 2); g.fill();
+      for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+        const t = map.tiles[y * map.w + x];
+        if (t === OUT) continue;
+        const r = map.room[y * map.w + x];
+        g.fillStyle = t === WALL ? '#9aa7b6' : t === FLOOR ? (r >= 0 ? ROOMS[r].floor : ROOMS[10].floor) : '#2b3138';
+        g.fillRect(x * T, y * T, T + 0.5, T + 0.5);
+      }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `800 ${Math.round(T * 1.25)}px system-ui, sans-serif`;
+      ROOMS.forEach((r, i) => { if (i === 10) return; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(r.name, r.lx * T, r.ly * T); });
+      const dot = (x: number, y: number, c: string, rad = 0.8) => { g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = T * 0.2; g.beginPath(); g.arc(x * T, y * T, rad * T, 0, Math.PI * 2); g.fill(); g.stroke(); };
+      dot(BELL.x, BELL.y, '#e53935', 0.9);
+      if (phase === 'play') {
+        for (const [id, done] of mine.tasks) if (!done || mine.sneak) dot(TASKS[id].x, TASKS[id].y, mine.sneak ? '#ff8a8a' : '#ffe14d');
+        if (sab.kind === 'flood') VALVES.forEach((v, i) => { if (!sab.valves[i]) dot(v.x, v.y, '#ff3030', 1.1); });
+        if (sab.kind === 'lights') dot(LIGHTS.x, LIGHTS.y, '#ffe14d', 1.1);
+        if (mine.sneak) for (const h of HATCHES) dot(h.x, h.y, '#7b2fbf', 0.6);
+      }
+      dot(me.x, me.y, '#ffffff', 1.1);
+      g.fillStyle = '#13203a'; g.font = `900 ${Math.round(T * 1.1)}px system-ui, sans-serif`; g.fillText('YOU', me.x * T, (me.y - 2) * T);
+    }
+
     // ---------- invite ----------
     async function showInvite() {
       if (!code) { toast('This game is just you and bots, so there is no code.'); return; }
@@ -753,6 +789,8 @@ const game: GameModule = {
       const a = tg.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (!a) return;
       if (a === 'invite') void showInvite();
+      else if (a === 'map') { mapPop.hidden = false; drawMap(); }
+      else if (a === 'closemap') mapPop.hidden = true;
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') pauseEl.hidden = false;
       else if (a === 'resume') pauseEl.hidden = true;
@@ -791,6 +829,7 @@ const game: GameModule = {
           if (!taskPop.hidden) closeTask();
           else if (!sabPop.hidden) sabPop.hidden = true;
           else if (!inviteEl.hidden) inviteEl.hidden = true;
+          else if (!mapPop.hidden) mapPop.hidden = true;
           else if (!gchat.hidden) gchat.hidden = true;
           else pauseEl.hidden = !pauseEl.hidden;
           return;
@@ -804,6 +843,7 @@ const game: GameModule = {
           else if (k === 'q') doReport();
           else if (k === 'f') doInk();
           else if (k === 'x') doSabMenu();
+          else if (k === 'm') { mapPop.hidden = !mapPop.hidden; if (!mapPop.hidden) drawMap(); }
         }
         keys.add(k);
         if (k.startsWith('arrow')) e.preventDefault();
@@ -891,7 +931,8 @@ const game: GameModule = {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!playing) {
         // drift past the sub behind the menu
-        cam.x = 34 + Math.sin(t * 0.06) * 26; cam.y = 15 + Math.cos(t * 0.05) * 6;
+        // drift round the ring behind the menu
+        cam.x = C + Math.cos(t * 0.05) * 25; cam.y = C + Math.sin(t * 0.05) * 25;
         draw(ctx, W, H, { map, me: null, sneak: false, mates: new Set(), players: [], bodies: [], look, phase: 'lobby', time: t, sab: { kind: '', valves: [false, false] }, todo: new Set(), particles: [], cam });
         return;
       }

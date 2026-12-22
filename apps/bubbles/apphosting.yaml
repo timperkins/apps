@@ -1,0 +1,26 @@
+# Firebase App Hosting settings for Thought Bubbles.
+# Docs: https://firebase.google.com/docs/app-hosting/configure
+
+runConfig:
+  minInstances: 0
+  maxInstances: 2
+  # Drawing a picture can take a while.
+  timeoutSeconds: 90
+
+env:
+  # Draws the bubbles' cartoons (src/server/draw.ts). The secret already exists in the project
+  # (Tim News uses it); create-app grants this app's backends access.
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability: [RUNTIME]
+  - variable: GEMINI_IMAGE_MODEL
+    value: gemini-3.1-flash-image
+    availability: [RUNTIME]
+
+  # Web app config from Firebase console > Project settings > Your apps. These are public values.
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: apps-97595
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIRESTORE_DATABASE_ID
+    value: bubbles
+    availability: [BUILD, RUNTIME]

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Destroy or Destruction</title>
+    <meta name="description" content="Learn to defend yourself, earn your lightsaber, fly your spaceship and take on the giant ship." />
+    <meta name="theme-color" content="#2a1436" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Destroy or Destruction" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M22 78 78 22' stroke='%2346e0ff' stroke-width='14' stroke-linecap='round'/><path d='M12 88l18-18' stroke='%23555' stroke-width='16'/></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Nunito:wght@700;900&display=swap" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="floaters"></div>
+    <div id="arrow" hidden><svg viewBox="0 0 40 40"><path d="M20 3 36 34 20 26 4 34Z" /></svg><span></span></div>
+
+    <div id="hud" hidden>
+      <div class="left">
+        <div id="hearts" aria-label="Hearts"></div>
+        <div id="guard" class="bar" aria-label="Guard"><i></i></div>
+      </div>
+      <div class="right">
+        <button id="mute" aria-label="Sound"></button>
+        <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" /></svg></button>
+      </div>
+    </div>
+    <div id="top">
+      <div id="objective" hidden></div>
+      <div id="meter" hidden><b></b><div class="bar"><i></i></div></div>
+    </div>
+    <div id="banner"></div>
+    <div id="say" hidden><b></b><p></p></div>
+
+    <div id="pad" hidden>
+      <div id="stick"><i></i></div>
+      <button id="btn-d" class="act d" hidden></button>
+      <button id="btn-c" class="act c"></button>
+      <button id="btn-b" class="act b"></button>
+      <button id="btn-a" class="act a"></button>
+    </div>
+    <div id="fade"></div>
+    <div id="panel" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

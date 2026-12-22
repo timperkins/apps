@@ -8,11 +8,13 @@ import type { TrapKind } from './data';
 export interface DKid { id: number; pid: number; x: number; y: number; a: number; st: KidState; nice: boolean; gift: Gift; color: number; name: string; bed: number; range: number; half: number; }
 export interface DrawState {
   hs: House;
-  santa: { x: number; y: number; a: number; hid: number; seen: number; stuck: number } | null;
+  santa: { x: number; y: number; a: number; hid: number; seen: number; stuck: number; lit: number } | null;
   kids: DKid[];
   decoys: { x: number; y: number; a: number }[];
   traps: { x: number; y: number; k: TrapKind; by: number }[];
   plate: { taken: boolean; milk: boolean };
+  /** Stray cookies still on the floor. */
+  extras: { x: number; y: number }[];
   /** 'santa' sees the dim house; 'kid' sees only flashlights. */
   role: 'santa' | 'kid';
   myKid: number; // kid id (kid view)
@@ -27,6 +29,14 @@ const looking = (st: KidState) => st === 'awake' || st === 'chase' || st === 'se
 
 let shade: HTMLCanvasElement | null = null;
 
+/** Each house is painted in one of these (house.ts picks one from the seed). */
+const THEME = [
+  { bed: '#6a5a86', kit: ['#d9d2bf', '#b8ae96'], liv: ['#8a5c3a', '#80542f'], tree: ['#7a4e30', '#71472a'], wall: '#2b2236', wallTop: '#4a3a5e', rug: 'rgba(170,40,50,.55)', rug2: 'rgba(40,90,60,.45)' },
+  { bed: '#4f7a8a', kit: ['#e6e0d0', '#9fb4c2'], liv: ['#a07a52', '#946e48'], tree: ['#8c6a46', '#82603e'], wall: '#1f2c3a', wallTop: '#36506a', rug: 'rgba(40,80,160,.5)', rug2: 'rgba(200,160,60,.4)' },
+  { bed: '#8a5a6a', kit: ['#f0e6d8', '#d4a8a0'], liv: ['#6e4a36', '#65432f'], tree: ['#5e3f2c', '#563926'], wall: '#3a2220', wallTop: '#64403a', rug: 'rgba(40,120,70,.55)', rug2: 'rgba(160,60,120,.4)' },
+  { bed: '#5c7a52', kit: ['#ddd8c4', '#b9c29a'], liv: ['#7c6a5a', '#736252'], tree: ['#6e5a48', '#665341'], wall: '#26281e', wallTop: '#45503a', rug: 'rgba(180,50,40,.5)', rug2: 'rgba(60,70,150,.4)' },
+];
+
 export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState) {
   const { hs } = d, S = cam.S;
   const X = (x: number) => (x - cam.x) * S + cam.w / 2, Y = (y: number) => (y - cam.y) * S + cam.h / 2;
@@ -38,28 +48,32 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
     const t = hs.t[j * hs.w + i];
     if (t === 1) continue;
     const room = hs.room[j * hs.w + i];
-    let c = '#6a5a86';
-    if (room === 'kitchen') c = (i + j) % 2 ? '#d9d2bf' : '#b8ae96';
-    else if (room === 'living') c = j % 2 ? '#8a5c3a' : '#80542f';
-    else if (room === 'tree') c = j % 2 ? '#7a4e30' : '#71472a';
+    const th = THEME[hs.theme] ?? THEME[0];
+    let c = th.bed;
+    if (room === 'kitchen') c = (i + j) % 2 ? th.kit[0] : th.kit[1];
+    else if (room === 'living') c = j % 2 ? th.liv[0] : th.liv[1];
+    else if (room === 'tree') c = j % 2 ? th.tree[0] : th.tree[1];
     ctx.fillStyle = c;
     ctx.fillRect(X(i), Y(j), S + 0.5, S + 0.5);
   }
   // rugs
-  ctx.fillStyle = 'rgba(170,40,50,.55)';
+  const th = THEME[hs.theme] ?? THEME[0];
+  ctx.fillStyle = th.rug;
   ctx.fillRect(X(hs.tree.x - 2.2), Y(hs.tree.y - 2.2), S * 4.4, S * 4.4);
-  ctx.fillStyle = 'rgba(40,90,60,.45)';
-  ctx.fillRect(X(hs.fire.x + 0.6), Y(hs.fire.y - 1.5), S * 3, S * 3);
+  ctx.fillStyle = th.rug2;
+  ctx.fillRect(X(hs.flip ? hs.fire.x - 3.6 : hs.fire.x + 0.6), Y(hs.fire.y - 1.5), S * 3, S * 3);
 
   // walls
   for (let j = 0; j < hs.h; j++) for (let i = 0; i < hs.w; i++) {
     if (hs.t[j * hs.w + i] !== 1) continue;
-    ctx.fillStyle = '#2b2236';
+    ctx.fillStyle = th.wall;
     ctx.fillRect(X(i), Y(j), S + 0.5, S + 0.5);
-    if (j + 1 < hs.h && hs.t[(j + 1) * hs.w + i] !== 1) { ctx.fillStyle = '#4a3a5e'; ctx.fillRect(X(i), Y(j + 0.7), S + 0.5, S * 0.3); }
+    if (j + 1 < hs.h && hs.t[(j + 1) * hs.w + i] !== 1) { ctx.fillStyle = th.wallTop; ctx.fillRect(X(i), Y(j + 0.7), S + 0.5, S * 0.3); }
   }
   // fireplace
   {
+    ctx.save();
+    if (hs.flip) { const c = X(hs.fireWall.x); ctx.translate(2 * c, 0); ctx.scale(-1, 1); }
     const fx = X(hs.fireWall.x - 0.5), fy = Y(hs.fireWall.y - 1.2);
     ctx.fillStyle = '#8a3b2a'; ctx.fillRect(fx, fy, S * 1.2, S * 2.4);
     ctx.fillStyle = '#1a0d08'; ctx.fillRect(fx + S * 0.25, fy + S * 0.5, S * 0.7, S * 1.4);
@@ -71,6 +85,16 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
     // stockings
     ctx.fillStyle = '#e33'; ctx.fillRect(fx + S * 0.95, fy + S * 0.3, S * 0.18, S * 0.35);
     ctx.fillRect(fx + S * 0.95, fy + S * 1.6, S * 0.18, S * 0.35);
+    ctx.restore();
+  }
+
+  // stray cookies along the way
+  for (const c of d.extras) {
+    const cx = X(c.x), cy = Y(c.y), b = Math.sin(d.time * 4 + c.x) * S * 0.04;
+    ctx.fillStyle = 'rgba(255,220,120,.25)'; ctx.beginPath(); ctx.arc(cx, cy, S * 0.34, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c98a3a'; ctx.beginPath(); ctx.arc(cx, cy + b, S * 0.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#4a2a12';
+    for (const [p, q] of [[-0.07, -0.05], [0.06, 0.02], [-0.02, 0.09]]) ctx.fillRect(cx + p * S - 1, cy + b + q * S - 1, 2.5, 2.5);
   }
 
   // hiding spots
@@ -115,7 +139,10 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
   // traps: kids see them; Santa only just
   for (const t of d.traps) {
     if (d.role === 'santa') ctx.globalAlpha = 0.22;
-    if (t.k === 'bell') {
+    if (t.k === 'light') {
+      ctx.fillStyle = '#dfe9ff'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y), S * 0.15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7aa8ff'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y), S * 0.07, 0, Math.PI * 2); ctx.fill();
+    } else if (t.k === 'bell') {
       ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y), S * 0.16, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#a8740a'; ctx.beginPath(); ctx.arc(X(t.x), Y(t.y) + S * 0.08, S * 0.05, 0, Math.PI * 2); ctx.fill();
     } else {
@@ -149,7 +176,7 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
   const order: { y: number; f: () => void }[] = [];
   for (const k of d.kids) if (isUp(k.st)) order.push({ y: k.y, f: () => drawKid(ctx, X(k.x), Y(k.y), S, k.a, KID_COLORS[k.color], k.st === 'stun') });
   for (const dc of d.decoys) order.push({ y: dc.y, f: () => drawSanta(ctx, X(dc.x), Y(dc.y), S, dc.a, d.time, d.role === 'santa') });
-  if (d.santa && !(d.role === 'kid' && d.santa.hid >= 0)) {
+  if (d.santa && !(d.role === 'kid' && d.santa.hid >= 0 && d.santa.lit <= 0)) {
     const s = d.santa;
     order.push({ y: s.y, f: () => { ctx.globalAlpha = s.hid >= 0 ? 0.45 : 1; drawSanta(ctx, X(s.x), Y(s.y), S, s.a, d.time, false); ctx.globalAlpha = 1; } });
   }
@@ -190,11 +217,25 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
   }
   if (d.role === 'santa') {
     if (d.santa) glow(d.santa.x, d.santa.y, 3.2);
+    glow(hs.flip ? (hs.mx + hs.w) / 2 : hs.mx / 2, 3, 2, 0.5); // night light
     glow(hs.tree.x, hs.tree.y, 3.8 + Math.sin(d.time * 3) * 0.2);
     glow(hs.fire.x - 0.3, hs.fire.y, 3.4 + Math.sin(d.time * 11) * 0.15);
-    glow(hs.mx / 2, 3, 2, 0.5); // night light
   }
+  // a light bomb went off: Santa glows for everyone to see
+  const lit = d.santa && d.santa.lit > 0 ? d.santa : null;
+  if (lit) glow(lit.x, lit.y, 2.6 + Math.sin(d.time * 9) * 0.25);
   ctx.drawImage(shade, 0, 0);
+  if (lit) {
+    const r = S * (0.7 + 0.12 * Math.sin(d.time * 9));
+    ctx.strokeStyle = 'rgba(255,250,180,.9)'; ctx.lineWidth = Math.max(2, S * 0.08);
+    ctx.beginPath(); ctx.arc(X(lit.x), Y(lit.y), r, 0, 7); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = d.time * 2 + (i * Math.PI) / 4;
+      ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.arc(X(lit.x) + Math.cos(a) * r * 1.3, Y(lit.y) + Math.sin(a) * r * 1.3, S * 0.06, 0, 7); ctx.fill();
+    }
+    ctx.textAlign = 'center'; ctx.font = `900 ${Math.round(S * 0.45)}px ui-rounded, system-ui, sans-serif`;
+    ctx.fillStyle = '#fff6a0'; ctx.fillText(`💡 ${Math.ceil(lit.lit)}`, X(lit.x), Y(lit.y) - S * 0.95); ctx.textAlign = 'left';
+  }
   // warm flashlight beams on top
   for (const c of cones) {
     ctx.fillStyle = d.role === 'santa' ? 'rgba(255,236,140,.17)' : 'rgba(255,240,190,.08)';
