@@ -182,6 +182,14 @@ const GAMES: Game[] = [
     color: '#5aa83a',
     path: true,
   },
+  {
+    id: 'monster-truck-smash',
+    name: 'Monster Truck Smash',
+    emoji: '🛻',
+    blurb: 'Jump ramps, crush cars and do flips, then upgrade your truck. Up to 8 players.',
+    color: '#e8a31a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
