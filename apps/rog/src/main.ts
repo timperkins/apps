@@ -79,9 +79,17 @@ const GAMES: Game[] = [
     color: '#d9a21b',
   },
   {
+    id: 'destroy-or-destruction',
+    name: 'Destroy or Destruction',
+    emoji: '⚔️',
+    blurb: 'Learn to defend yourself, earn your lightsaber, raid ships in space and beat 11 bosses.',
+    color: '#c2362c',
+    path: true,
+  },
+  {
     id: 'star-wars',
     name: 'Star Wars',
-    emoji: '⚔️',
+    emoji: '🍑',
     blurb: 'Be Roger, Derek, Kasen or Hendrix. Save the city from the sky, or flatten it with a butt slam!',
     color: '#5b6cf0',
     path: true,

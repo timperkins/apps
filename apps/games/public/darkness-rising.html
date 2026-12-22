@@ -37,6 +37,10 @@ canvas#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 #toast{left:50%;top:26%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .5s;width:min(640px,90vw)}
 #toast .t{font:700 clamp(24px,4vw,40px)/1.1 "Cinzel Decorative",serif;color:#ffe9c2}
 #toast .s{font-size:18px;color:var(--dim);margin-top:6px}
+#kit{right:16px;bottom:118px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:14px;font-weight:700}
+#kit span{background:var(--panel);border-radius:8px;padding:2px 9px}
+#kit kbd{color:var(--gold);font:inherit;margin-left:6px}
+body.touch #kit{bottom:232px}
 #log{left:18px;bottom:16px;font-size:14px;color:var(--dim);display:flex;flex-direction:column-reverse;gap:2px;max-width:46vw}
 #log div{transition:opacity 1s}
 #cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
@@ -79,6 +83,7 @@ body.touch #log{display:none}
 <div class="hud" id="prompt"></div>
 <div class="hud" id="toast"><div class="t" id="toastT"></div><div class="s" id="toastS"></div></div>
 <div class="hud" id="log"></div>
+<div class="hud" id="kit"><span><b id="kitA">🍎 0</b><kbd>H</kbd></span><span id="kitS">No shield</span><span id="kitR">No armor</span></div>
 <div class="hud" id="gear">
   <div class="slot" id="abSlot"><div class="cd" id="abCd"></div><span id="abName">No power</span><span class="k">F</span></div>
   <div class="slot big" id="wpSlot"><span id="wpName">Bare hands</span><div class="dur"><i id="wpDur"></i></div><span class="k">Click</span></div>
@@ -91,6 +96,7 @@ body.touch #log{display:none}
   <div class="tb" id="tUse" style="right:104px;bottom:96px">Use</div>
   <div class="tb" id="tRun" style="left:178px;bottom:40px">Run</div>
   <div class="tb" id="tSw" style="right:176px;bottom:40px">Swap</div>
+  <div class="tb" id="tEat" style="right:250px;bottom:36px;width:56px;height:56px">Eat</div>
   <div class="tb" id="tMap" style="right:180px;top:20px;width:52px;height:52px">Map</div>
 </div>
 
@@ -103,6 +109,7 @@ body.touch #log{display:none}
     <div><b>Click</b> attack</div><div><b>Walk into cliffs</b> to climb</div>
     <div><b>E</b> pick up, rest, open</div><div><b>F</b> use power</div>
     <div><b>Q / wheel</b> switch weapon</div><div><b>R</b> switch power</div>
+    <div><b>H</b> eat an apple</div><div><b>Hit trees</b> to chop them</div>
     <div><b>M</b> map</div><div><b>Esc</b> pause</div>
   </div>
   <button class="btn" id="bStart">Begin the adventure</button>
@@ -557,10 +564,10 @@ function place(type,x,z,s,ry){const y=H(x,z);(scatterLists[type]=scatterLists[ty
   for(const type in scatterLists){
     const list=scatterLists[type],chunks={};
     for(const it of list){const k=Math.floor(it[0]/CH)+','+Math.floor(it[2]/CH);(chunks[k]=chunks[k]||[]).push(it);
-      if(type==='leafy'||type==='pine'||type==='snowpine'||type==='dead'||type==='cactus')TREES.push({x:it[0],z:it[2],r:.55*it[3],type})}
+      if(type==='leafy'||type==='pine'||type==='snowpine'||type==='dead'||type==='cactus'){it.t={x:it[0],y:it[1],z:it[2],r:.55*it[3],s:it[3],ry:it[4],type,hits:0};TREES.push(it.t)}}
     for(const k in chunks){const items=chunks[k];const g=GEOS[type].clone();
       const mesh=new T.InstancedMesh(g,MATS[type]||MATS.leafy,items.length);const col=new T.Color();
-      let cx=0,cz=0;items.forEach((it,i)=>{mesh.setMatrixAt(i,mtx(it[0],it[1]-.15,it[2],it[3],it[3]*rr(.9,1.15),it[3],it[4]));col.setHSL(rr(-.02,.03),rr(-.05,.05),rr(-.06,.06));mesh.setColorAt(i,col.setRGB(1+col.r,1+col.g,1+col.b));cx+=it[0];cz+=it[2]});
+      let cx=0,cz=0;items.forEach((it,i)=>{const mm=mtx(it[0],it[1]-.15,it[2],it[3],it[3]*rr(.9,1.15),it[3],it[4]);mesh.setMatrixAt(i,mm);if(it.t){it.t.mesh=mesh;it.t.idx=i;it.t.mm=mm}col.setHSL(rr(-.02,.03),rr(-.05,.05),rr(-.06,.06));mesh.setColorAt(i,col.setRGB(1+col.r,1+col.g,1+col.b));cx+=it[0];cz+=it[2]});
       cx/=items.length;cz/=items.length;g.boundingSphere=new T.Sphere(V3(cx,H(cx,cz),cz),CH*.9);
       mesh.castShadow=type!=='bush';mesh.receiveShadow=true;scene.add(mesh)}
   }
@@ -680,6 +687,10 @@ const WEAPONS={
   gale:{name:'Gale Spear',dmg:12,dur:32,reach:4,spd:1.25,kind:'spear',col:0xbff5d6},
   dawn:{name:'Dawnblade',dmg:18,dur:60,reach:2.8,spd:1.1,kind:'sword',col:0xfff2b0,elem:'light'},
 };
+const ARMORS={hide:{name:'Murk Hide Vest',def:1,col:0x7a4a32},plate:{name:'Brute Plate',def:2,col:0x8a929c},crimson:{name:'Crimson Mail',def:3,col:0x9a2a3a}};
+const SHIELDS={lid:{name:'Pot Lid',dur:8,col:0x9a9a90},wood:{name:'Wooden Shield',dur:15,col:0x8a5a32},iron:{name:'Iron Shield',dur:26,col:0x9aa4ae}};
+function shieldMesh(k){const s=SHIELDS[k],g=new T.Group();const d=new T.Mesh(new T.CylinderGeometry(.42,.42,.07,18),new T.MeshStandardMaterial({color:s.col,roughness:k==='iron'?.35:.7,metalness:k==='iron'?.7:.1}));d.rotation.x=Math.PI/2;g.add(d);
+  const b=new T.Mesh(new T.SphereGeometry(.1,8,6),M.gold);b.position.z=.05;g.add(b);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
 function weaponMesh(key){const w=WEAPONS[key],g=new T.Group();const mat=new T.MeshStandardMaterial({color:w.col,roughness:w.kind==='sword'?.25:.7,metalness:w.kind==='sword'?.85:.1,emissive:w.elem?w.col:0,emissiveIntensity:w.elem?.35:0});
   if(w.kind==='sword'){const bl=new T.Mesh(new T.BoxGeometry(.07,1.05,.02),mat);bl.position.y=.65;g.add(bl);const tip=new T.Mesh(new T.ConeGeometry(.05,.18,4),mat);tip.position.y=1.26;tip.rotation.y=Math.PI/4;g.add(tip);
     const gd=new T.Mesh(new T.BoxGeometry(.32,.06,.08),M.gold);gd.position.y=.1;g.add(gd);const hd=new T.Mesh(new T.CylinderGeometry(.035,.035,.24,6),M.wood);g.add(hd)}
@@ -688,7 +699,7 @@ function weaponMesh(key){const w=WEAPONS[key],g=new T.Group();const mat=new T.Me
   g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
 
 // ================== game state ==================
-const G_={hp:3,maxHp:3,stam:100,maxStam:100,weapons:[],wi:0,abil:[],ai:0,glider:false,freed:{},darkDone:false,collected:{},rest:0,time:8.5,gloomNear:0,everWeapon:false,deaths:0,playT:0};
+const G_={apples:0,armor:null,shield:null,hp:3,maxHp:3,stam:100,maxStam:100,weapons:[],wi:0,abil:[],ai:0,glider:false,freed:{},darkDone:false,collected:{},rest:0,time:8.5,gloomNear:0,everWeapon:false,deaths:0,playT:0};
 const ABIL={
   still:{name:'Stillstone',cd:9,desc:'Freeze a thing in time. Hit it to store force, and it flies when time starts again.'},
   pillar:{name:'Rime Pillar',cd:1.2,desc:'Raise a pillar of ice from water, or cool lava into stone.'},
@@ -699,6 +710,9 @@ const ABIL={
 const pl={pos:V3(START.x,0,START.z),vel:V3(),yaw:Math.PI,onGround:false,state:'ground',attackT:0,atkDur:.45,hitDone:false,inv:0,lastSafe:V3(),fallV:0,wall:null,anim:0,glideSnd:0,swimT:0,combo:0};
 pl.pos.y=H(pl.pos.x,pl.pos.z)+.1;pl.lastSafe.copy(pl.pos);
 let equippedMesh=null;
+function equipKit(){if(shieldObj){armL.remove(shieldObj);shieldObj=null}if(G_.shield){shieldObj=shieldMesh(G_.shield.k);shieldObj.position.set(-.12,-.45,.05);shieldObj.rotation.y=-Math.PI/2;armL.add(shieldObj)}
+  HM_.coat.color.setHex(G_.armor?ARMORS[G_.armor].col:0x1e5f7a);hudKit()}
+let shieldObj=null;
 function equip(){if(equippedMesh){handR.remove(equippedMesh);equippedMesh=null}const w=G_.weapons[G_.wi];if(w){equippedMesh=weaponMesh(w.k);equippedMesh.rotation.x=Math.PI/2;equippedMesh.position.set(0,-.02,.05);handR.add(equippedMesh)}hudGear()}
 
 // ================== HUD ==================
@@ -722,7 +736,7 @@ let lastQuest='';function hudQuest(){const [a,b]=questText();const k=a+b;if(k===
 
 // ================== save ==================
 const SAVE_KEY='darkness-rising-save-v1';
-function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({hp:G_.hp,maxHp:G_.maxHp,weapons:G_.weapons,wi:G_.wi,abil:G_.abil,ai:G_.ai,glider:G_.glider,freed:G_.freed,darkDone:G_.darkDone,collected:G_.collected,rest:G_.rest,time:G_.time,everWeapon:G_.everWeapon,deaths:G_.deaths,playT:G_.playT,maxStam:G_.maxStam}))}catch(e){}}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({hp:G_.hp,maxHp:G_.maxHp,weapons:G_.weapons,wi:G_.wi,abil:G_.abil,ai:G_.ai,glider:G_.glider,freed:G_.freed,darkDone:G_.darkDone,collected:G_.collected,rest:G_.rest,time:G_.time,everWeapon:G_.everWeapon,deaths:G_.deaths,playT:G_.playT,maxStam:G_.maxStam,apples:G_.apples,armor:G_.armor,shield:G_.shield}))}catch(e){}}
 function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(!s)return false;Object.assign(G_,s);return true}catch(e){return false}}
 
 // ================== input ==================
@@ -731,7 +745,7 @@ const touch={on:false,mx:0,mz:0,run:false};
 addEventListener('keydown',e=>{if(e.repeat&&!['KeyW','KeyA','KeyS','KeyD'].includes(e.code))return;keys[e.code]=true;if(paused&&e.code!=='Escape'&&e.code!=='KeyM')return;
   if(e.code==='Space'){e.preventDefault();doJump()}
   if(e.code==='KeyE')doInteract();if(e.code==='KeyF')usePower();if(e.code==='KeyQ')cycleWeapon(1);if(e.code==='KeyR')cyclePower();
-  if(e.code==='KeyM')toggleMap();if(e.code==='Escape'&&!document.pointerLockElement)togglePause();
+  if(e.code==='KeyM')toggleMap();if(e.code==='KeyH')eatApple();if(e.code==='Escape'&&!document.pointerLockElement)togglePause();
   if(/^Digit[1-6]$/.test(e.code)){const i=+e.code.slice(5)-1;if(G_.weapons[i]){G_.wi=i;equip()}}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.code]=false});
@@ -753,7 +767,7 @@ function setupTouch(){document.body.classList.add('touch');$('touch').classList.
   st.addEventListener('pointermove',e=>{if(e.pointerId!==sid)return;let dx=e.clientX-sc.x,dy=e.clientY-sc.y;const l=Math.hypot(dx,dy),m=55;if(l>m){dx*=m/l;dy*=m/l}touch.mx=dx/m;touch.mz=dy/m;knob.style.transform=`translate(${dx}px,${dy}px)`});
   const end=e=>{if(e.pointerId!==sid)return;sid=null;touch.mx=touch.mz=0;knob.style.transform=''};st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
   const btn=(id,f,up)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();audioInit();f()});if(up)b.addEventListener('pointerup',up)};
-  btn('tJump',doJump);btn('tAtk',doAttack);btn('tAb',usePower);btn('tUse',doInteract);btn('tSw',()=>cycleWeapon(1));btn('tMap',toggleMap);
+  btn('tJump',doJump);btn('tAtk',doAttack);btn('tAb',usePower);btn('tUse',doInteract);btn('tSw',()=>cycleWeapon(1));btn('tMap',toggleMap);btn('tEat',eatApple);
   btn('tRun',()=>{touch.run=!touch.run;$('tRun').style.background=touch.run?'rgba(243,201,105,.5)':''});
   let lid=null,lx=0,ly=0;
   canvas.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||lid!==null)return;lid=e.pointerId;lx=e.clientX;ly=e.clientY});
@@ -776,7 +790,8 @@ function doJump(){if(paused)return;audioInit();
   if(pl.state==='air'&&G_.glider&&G_.stam>0){pl.state='glide';SFX.glide();return}
   if(pl.state==='glide'){pl.state='air'}}
 const MAXW=6;
-function giveWeapon(k,quiet){G_.everWeapon=true;const it={k,d:WEAPONS[k].dur};
+function giveWeapon(k,quiet,keep){G_.everWeapon=true;const it={k,d:WEAPONS[k].dur};
+  if(keep&&G_.weapons.length>0&&G_.weapons.length<MAXW){G_.weapons.push(it);hudGear();SFX.pick();log('Got '+WEAPONS[k].name);return}
   if(G_.weapons.length>=MAXW){const old=G_.weapons[G_.wi];dropWeapon(old.k,pl.pos.x+Math.sin(pl.yaw)*1.5,pl.pos.z+Math.cos(pl.yaw)*1.5,old.d);G_.weapons[G_.wi]=it}
   else{G_.weapons.push(it);G_.wi=G_.weapons.length-1}
   equip();if(!quiet){SFX.pick();log('Got '+WEAPONS[k].name)}}
@@ -791,15 +806,55 @@ function resolveHit(){const w=G_.weapons[G_.wi];const def=w?WEAPONS[w.k]:{dmg:1,
     if(d-f.r>def.reach||Math.abs((f.hitY??f.pos.y)-pl.pos.y-1)>(f.hitH||2.2))continue;if(d>.5&&(dx*fx+dz*fz)/d<.25)continue;
     f.hit(def.dmg*(pl.state==='air'&&pl.vel.y<0?1.5:1),tmpV.set(fx,0,fz),def);hitAny=true;
     FX.emit(f.pos.x-fx*f.r*.6,pl.pos.y+1.2,f.pos.z-fz*f.r*.6,10,def.elem==='fire'?0xff8030:def.elem==='ice'?0x9fe0ff:def.elem==='shock'?0xfff060:0xfff0c0,5,.35,.25)}
+  if(!hitAny&&tryChop(def,w,fx,fz))return;
   for(const b of BODIES){const dx=b.pos.x-pl.pos.x,dz=b.pos.z-pl.pos.z,d=Math.hypot(dx,dz);if(d-b.r>def.reach+.3||Math.abs(b.pos.y-pl.pos.y-1)>b.r+1.5)continue;
     if(b.frozen>0){b.imp.addScaledVector(tmpV.set(dx/d,.35,dz/d),def.dmg*1.6+6*(def.knock||1));hitAny=true;FX.emit(b.pos.x,b.pos.y,b.pos.z,8,0xffd36a,4,.4,.3)}
     else if(b.kind==='orb'){b.vel.x+=dx/d*8;b.vel.z+=dz/d*8;b.vel.y+=3}
     else if(b.kind!=='crate'){b.vel.x+=dx/d*4*(def.knock||1);b.vel.z+=dz/d*4*(def.knock||1);hitAny=true}}
   if(hitAny){SFX.hit();shake=Math.max(shake,.15);if(w){w.d--;if(w.d<=0){log(WEAPONS[w.k].name+' broke!');SFX.brk();FX.emit(pl.pos.x+fx,pl.pos.y+1.2,pl.pos.z+fz,20,0xddccbb,5,.6,.25);G_.weapons.splice(G_.wi,1);G_.wi=Math.max(0,Math.min(G_.wi,G_.weapons.length-1));equip()}else hudGear()}}}
-function hurtPlayer(dmg,from){if(pl.inv>0||G_.dead)return;G_.hp=Math.max(0,G_.hp-dmg);pl.inv=1;SFX.hurt();shake=.35;
+function hurtPlayer(dmg,from){if(pl.inv>0||G_.dead)return;
+  // a shield blocks hits from the front while you aren't swinging
+  if(G_.shield&&from&&from.x!=null&&pl.attackT<=0&&(pl.state==='ground'||pl.state==='climb')){const dx=from.x-pl.pos.x,dz=from.z-pl.pos.z,d=Math.hypot(dx,dz)||1;
+    if((dx*Math.sin(pl.yaw)+dz*Math.cos(pl.yaw))/d>.35){G_.shield.d--;pl.inv=.5;noiseHit(.15,.3,3200);tone(900,.15,'triangle',.1,.6);FX.emit(pl.pos.x+dx/d*.6,pl.pos.y+1.1,pl.pos.z+dz/d*.6,12,0xfff0c0,4,.3,.25);pl.vel.x=-dx/d*5;pl.vel.z=-dz/d*5;pl.knockT=.15;
+      if(G_.shield.d<=0){log(SHIELDS[G_.shield.k].name+' broke!');SFX.brk();G_.shield=null;equipKit()}else hudKit();return}}
+  if(G_.armor)dmg=Math.max(.25,Math.round(dmg*(1-.15*ARMORS[G_.armor].def)*4)/4);
+  G_.hp=Math.max(0,G_.hp-dmg);pl.inv=1;SFX.hurt();shake=.35;
   if(from){const dx=pl.pos.x-from.x,dz=pl.pos.z-from.z,d=Math.hypot(dx,dz)||1;pl.vel.x=dx/d*9;pl.vel.z=dz/d*9;pl.vel.y=4.5;pl.onGround=false;if(pl.state!=='swim')pl.state='air';pl.knockT=.35}
   FX.emit(pl.pos.x,pl.pos.y+1.2,pl.pos.z,14,0xff4060,4,.5,.3);hudHearts();if(G_.hp<=0)die()}
 function healPlayer(n){G_.hp=Math.min(G_.maxHp,G_.hp+n);hudHearts()}
+// ---------- apples bag ----------
+const MAXAPPLES=30;
+function eatApple(){if(paused||G_.dead)return;if(G_.apples<=0){log('No apples in your bag. Chop leafy trees or pick them up.');return}
+  if(G_.hp>=G_.maxHp){log('Your hearts are already full');return}G_.apples--;healPlayer(.5);tone(500,.1,'triangle',.12);tone(700,.12,'triangle',.1,1,.08);hudKit()}
+function hudKit(){const a=$('kitA'),s=$('kitS'),r=$('kitR');if(!a)return;a.textContent='🍎 '+G_.apples;
+  r.textContent=G_.armor?ARMORS[G_.armor].name+' (+'+ARMORS[G_.armor].def+')':'No armor';
+  s.textContent=G_.shield?SHIELDS[G_.shield.k].name+' '+G_.shield.d+'/'+SHIELDS[G_.shield.k].dur:'No shield'}
+// ---------- loot from monsters: their weapon, armor or shield ----------
+function giveLoot(l,x,z){if(!l)return;
+  if(l.type==='weapon'){if(G_.weapons.length<MAXW)giveWeapon(l.k,false,true);else{dropWeapon(l.k,x,z);log('Your hands are full: '+WEAPONS[l.k].name+' dropped')}}
+  if(l.type==='armor'){const cur=G_.armor?ARMORS[G_.armor].def:0;if(ARMORS[l.k].def>cur){G_.armor=l.k;equipKit();SFX.pick();toast('',ARMORS[l.k].name+': you take less damage',2.5)}else log('You already wear armor as good as '+ARMORS[l.k].name)}
+  if(l.type==='shield'){const cur=G_.shield?G_.shield.d:0;if(SHIELDS[l.k].dur>cur){G_.shield={k:l.k,d:SHIELDS[l.k].dur};equipKit();SFX.pick();toast('',SHIELDS[l.k].name+': face an enemy to block its hits',2.5)}else log('Your shield is better than '+SHIELDS[l.k].name)}}
+// ---------- chopping trees ----------
+const CHOPPABLE={leafy:1,pine:1,snowpine:1,dead:1};const felling=[];
+function chopsNeeded(def,w){if(!w)return 10;const base=Math.ceil(14/def.dmg);return def.kind==='sword'?base:Math.ceil(base*1.5)}
+function tryChop(def,w,fx,fz){let best=null,bd=1e9;
+  for(const t of nearTrees(pl.pos.x,pl.pos.z)){if(t.felled||!CHOPPABLE[t.type]||!t.mesh)continue;const dx=t.x-pl.pos.x,dz=t.z-pl.pos.z,d=Math.hypot(dx,dz);
+    if(d-t.r>def.reach+.2||Math.abs(t.y-pl.pos.y)>2.5)continue;if(d>.3&&(dx*fx+dz*fz)/d<.2)continue;if(d<bd){bd=d;best=t}}
+  if(!best)return false;const t=best;t.hits++;const need=chopsNeeded(def,w);
+  noiseHit(.12,.3,700);tone(180,.08,'square',.06,.7);SMOKE.emit(t.x-fx*.4,t.y+1.2,t.z-fz*.4,6,0xc8a070,2.5,.5,.18,-6,.3);shake=Math.max(shake,.08);
+  t.wob=.3;if(w){w.d--;if(w.d<=0){log(WEAPONS[w.k].name+' broke!');SFX.brk();G_.weapons.splice(G_.wi,1);G_.wi=Math.max(0,Math.min(G_.wi,G_.weapons.length-1));equip()}else hudGear()}
+  if(t.hits>=need)fellTree(t,fx,fz);else if(t.hits===1&&need>1)log(need+' hits with '+(w?WEAPONS[w.k].name:'bare hands')+' to chop this tree');
+  return true}
+function fellTree(t,fx,fz){t.felled=true;t.hits=0;t.mesh.setMatrixAt(t.idx,tmpM.makeScale(0,0,0));t.mesh.instanceMatrix.needsUpdate=true;
+  const m=new T.Mesh(GEOS[t.type],MATS[t.type]||MATS.leafy);m.position.set(t.x,t.y-.15,t.z);m.scale.setScalar(t.s);m.rotation.y=t.ry;m.castShadow=true;scene.add(m);
+  felling.push({m,t:0,ax:V3(fz,0,-fx).normalize()});noiseHit(.6,.3,300);tone(90,.5,'sine',.2,.5,.3);
+  const n=t.type==='dead'?1:1+(rand()<.5?1:0);for(let i=0;i<n;i++)dropWeapon('branch',t.x+fx*rr(2,4)+rr(-1,1),t.z+fz*rr(2,4)+rr(-1,1));
+  if(t.type==='leafy'&&rand()<.45){const k=rand()<.3?2:1;for(let i=0;i<k;i++){addPick('ta'+Math.random(),'apple',t.x+fx*rr(2,5)+rr(-1.5,1.5),t.z+fz*rr(2,5)+rr(-1.5,1.5));PICKS[PICKS.length-1].temp=true}}
+  log('Timber!')}
+function updateFelling(dt){for(let i=felling.length-1;i>=0;i--){const f=felling[i];f.t+=dt;const a=Math.min(Math.PI/2,f.t*f.t*2.2);f.m.quaternion.setFromAxisAngle(f.ax,a);
+    if(a>=Math.PI/2&&!f.thud){f.thud=1;noiseHit(.4,.35,200);SMOKE.emit(f.m.position.x,f.m.position.y+.5,f.m.position.z,10,0xb8a888,3,.8,.6,0,2)}
+    if(f.t>4){f.m.scale.multiplyScalar(1-dt*3);if(f.t>5){scene.remove(f.m);felling.splice(i,1)}}}}
+function regrowTrees(){for(const t of TREES)if(t.felled&&t.mesh){t.felled=false;t.mesh.setMatrixAt(t.idx,t.mm);t.mesh.instanceMatrix.needsUpdate=true}}
 function die(){G_.dead=true;G_.deaths++;setTimeout(()=>{if(document.pointerLockElement)document.exitPointerLock();$('dead').classList.add('on');paused=true},900)}
 function respawn(){const r=REST[G_.rest]||REST[0];pl.pos.set(r.door[0],0,r.door[1]);pl.pos.y=groundAt(pl.pos.x,pl.pos.z,99)+.1;pl.vel.set(0,0,0);pl.state='ground';G_.hp=G_.maxHp;G_.stam=G_.maxStam;G_.dead=false;pl.inv=2;
   for(const f of FOES)if(f.reset)f.reset();hudHearts();$('dead').classList.remove('on');paused=false}
@@ -892,7 +947,7 @@ function addPick(id,type,x,z,data,y){if(G_.collected[id])return;let m;
   const yy=y!=null?y:groundAt(x,z,99);m.position.set(x,yy+(type==='weapon'?.15:type==='apple'?.22:type==='heart'?1.2:0),z);m.castShadow=true;scene.add(m);
   PICKS.push({id,type,x,z,y:yy,data,mesh:m})}
 function dropWeapon(k,x,z,d){const id='drop'+Math.random();addPick(id,'weapon',x,z,k);PICKS[PICKS.length-1].dur=d;PICKS[PICKS.length-1].temp=true}
-function pickLabel(p){if(p.type==='weapon')return'Pick up '+WEAPONS[p.data].name;if(p.type==='apple')return'Eat apple';if(p.type==='chest')return'Open chest';if(p.type==='heart')return'Take the guardian\'s heart';return'Take'}
+function pickLabel(p){if(p.type==='weapon')return'Pick up '+WEAPONS[p.data].name;if(p.type==='apple')return'Pick up apple';if(p.type==='chest')return'Open chest';if(p.type==='heart')return'Take the guardian\'s heart';return'Take'}
 function nearestInteract(){let best=null,bd=2.4;
   for(const p of PICKS){const d=Math.hypot(p.x-pl.pos.x,p.z-pl.pos.z);if(d<bd&&Math.abs(p.y-pl.pos.y)<2.5){bd=d;best={p,label:pickLabel(p)}}}
   for(let i=0;i<REST.length;i++){const r=REST[i];const d=Math.hypot(r.x-pl.pos.x,r.z-pl.pos.z);if(d<5.5&&Math.abs(r.y-pl.pos.y)<3&&(!best||d<bd+2))best={rest:i,label:'Rest at '+r.name+' (heal and save)'}}
@@ -902,13 +957,13 @@ function nearestInteract(){let best=null,bd=2.4;
 function doInteract(){if(paused)return;const n=nearestInteract();if(!n)return;audioInit();
   if(n.p){const p=n.p;
     if(p.type==='weapon'){giveWeapon(p.data);if(p.dur)G_.weapons[G_.wi].d=p.dur;hudGear()}
-    if(p.type==='apple'){healPlayer(.5);SFX.pick();log('Apple: +½ heart')}
+    if(p.type==='apple'){if(G_.apples>=MAXAPPLES){healPlayer(.5);log('Your bag is full, so you ate it: +½ heart')}else{G_.apples++;log('Apple in your bag ('+G_.apples+'). Press '+(touch.on?'Eat':'H')+' to eat one')}SFX.pick();hudKit()}
     if(p.type==='chest'){SFX.pick();if(p.data.w)giveWeapon(p.data.w);if(p.data.apples)healPlayer(p.data.apples);toast('Chest opened',p.data.w?WEAPONS[p.data.w].name:'',2.5)}
     if(p.type==='heart'){G_.maxHp++;G_.hp=G_.maxHp;hudHearts();SFX.win();toast('Heart container','Your heart grows stronger')}
     if(!p.temp)G_.collected[p.id]=1;
     if(p.type==='chest'){p.mesh.lid.rotation.x=-1.2;p.mesh.lid.position.z=-.4;p.mesh.lid.position.y=1.2}else scene.remove(p.mesh);PICKS.splice(PICKS.indexOf(p),1);hudQuest();return}
   if(n.rest!=null){G_.rest=n.rest;G_.hp=G_.maxHp;G_.stam=G_.maxStam;hudHearts();SFX.rest();
-    const wasNight=G_.time<6||G_.time>19;G_.time=wasNight?7:G_.time;for(const f of FOES)if(f.respawn)f.respawn();save();toast('Rested','Hearts restored. Your journey is saved.'+(wasNight?' Morning comes.':''),2.8);return}
+    const wasNight=G_.time<6||G_.time>19;G_.time=wasNight?7:G_.time;for(const f of FOES)if(f.respawn)f.respawn();regrowTrees();save();toast('Rested','Hearts restored. Your journey is saved.'+(wasNight?' Morning comes.':''),2.8);return}
   if(n.shrine){G_.abil.push('still');G_.ai=G_.abil.length-1;SFX.win();SHRINE.mesh.material=M.stone;toast('Stillstone','Press F while aiming at a rock or enemy to freeze it in time. Hit it to store force.',6);hudGear();hudQuest();save();return}
   if(n.glider){G_.glider=true;SFX.win();toast('Sailcloth glider','Jump, then press Space again in the air to glide.',6);hudQuest();save();return}}
 // placed weapons and chests
@@ -961,6 +1016,19 @@ function makeFoeMesh(big,tint){const g=new T.Group();const c=foeMats[tint];
   const arm=new T.Group();arm.position.set(.55*s,1.1*s,0);g.add(arm);const club=new T.Mesh(new T.CylinderGeometry(.1*s,.05*s,1.2*s,6),M.wood);club.position.set(0,.2,.45*s);club.rotation.x=1.3;arm.add(club);g.arm=arm;
   g.traverse(o=>{if(o.isMesh)o.castShadow=true});g.mats=[bm];return g}
 function tintAt(x,z){const b=biomes(x,z);if(b.lava>.5)return'lava';if(b.ice>.5)return'ice';if(b.sand>.5)return'sand';if(b.snow>.5)return'snow';return'red'}
+const pick_=a=>a[Math.floor(rand()*a.length)];
+function rollLoot(big,tint){const r=rand();
+  if(r<.45){let k=big?pick_(['spiked','spear','rusty','bat','spiked']):pick_(['branch','rusty','bat','spear','branch']);
+    if(big&&rand()<.15)k=tint==='lava'?'ember':tint==='ice'||tint==='snow'?'frostedge':tint==='sand'?'thunder':'knight';return{type:'weapon',k}}
+  if(r<.75)return{type:'armor',k:big?(rand()<.3?'crimson':'plate'):'hide'};
+  return{type:'shield',k:big?'iron':pick_(['lid','wood'])}}
+function dressFoe(mesh,big,loot){const s=big?1.7:1;
+  if(mesh.lootObj){mesh.lootObj.parent.remove(mesh.lootObj);mesh.lootObj=null}
+  mesh.arm.children[0].visible=loot.type!=='weapon';
+  let o;if(loot.type==='weapon'){o=weaponMesh(loot.k);o.scale.setScalar(.85*s);o.rotation.x=1.3;o.position.set(0,0,.1);mesh.arm.add(o)}
+  else if(loot.type==='armor'){o=new T.Mesh(new T.SphereGeometry(.64*s,14,10,0,Math.PI*2,0,Math.PI*.55),new T.MeshStandardMaterial({color:ARMORS[loot.k].col,roughness:.4,metalness:loot.k==='hide'?.1:.7}));o.position.y=.9*s;o.scale.set(1.05,1.1,.95);o.castShadow=true;mesh.add(o)}
+  else{o=shieldMesh(loot.k);o.scale.setScalar(s*1.1);o.position.set(-.62*s,1*s,.25*s);o.rotation.y=-.5;mesh.add(o)}
+  mesh.lootObj=o}
 function makeFoe(x,z,big){const tint=tintAt(x,z);const mesh=makeFoeMesh(big,tint);scene.add(mesh);
   const f={mesh,big,home:V3(x,0,z),pos:V3(x,H(x,z),z),vel:V3(),r:big?1.1:.65,hp:0,maxHp:big?22:7,dmg:big?1:.5,spd:big?3.4:4.4,alive:true,freezable:true,frozen:0,imp:V3(),state:'idle',t:0,yaw:rr(0,6),wander:V3(),hitH:big?3:2,knock:V3(),stun:0,
     hit(dmg,dir,src){if(!this.alive)return;this.hp-=dmg*(src&&src.elem==='light'?1.5:1);
@@ -969,9 +1037,9 @@ function makeFoe(x,z,big){const tint=tintAt(x,z);const mesh=makeFoeMesh(big,tint
       this.mesh.traverse(o=>{if(o.isMesh&&o.material.emissive&&o.material.emissiveIntensity<1.5){o.material.emissive.setHex(0xffffff);setTimeout(()=>o.material.emissive.setHex(0),80)}});
       if(this.hp<=0)this.die()},
     die(){this.alive=false;this.mesh.visible=false;SMOKE.emit(this.pos.x,this.pos.y+1,this.pos.z,26,0x2a1020,3,1.2,1,1.5,1.2);FX.emit(this.pos.x,this.pos.y+1,this.pos.z,18,0xb04cff,4,.8,.35,-2);
-      const r=rand();if(r<(this.big?.6:.3)){const opts=this.big?['spiked','spear','rusty','bat']:['branch','branch','rusty','bat'];dropWeapon(opts[Math.floor(rand()*opts.length)],this.pos.x,this.pos.z,undefined)}else if(r<.6)addPick('ap'+Math.random(),'apple',this.pos.x,this.pos.z);
+      giveLoot(this.loot,this.pos.x,this.pos.z);if(rand()<.3)addPick('ap'+Math.random(),'apple',this.pos.x,this.pos.z);
       const last=PICKS[PICKS.length-1];if(last&&last.id.startsWith('ap'))last.temp=true},
-    respawn(){if(this.alive)return;this.alive=true;this.mesh.visible=true;this.hp=this.maxHp;this.pos.set(this.home.x,H(this.home.x,this.home.z),this.home.z);this.state='idle'},
+    respawn(){if(this.alive)return;this.loot=rollLoot(this.big,this.tint);dressFoe(this.mesh,this.big,this.loot);this.alive=true;this.mesh.visible=true;this.hp=this.maxHp;this.pos.set(this.home.x,H(this.home.x,this.home.z),this.home.z);this.state='idle'},
     onFreeze(){this.imp.set(0,0,0)},
     update(dt){if(!this.alive)return;const m=this.mesh;if(!m.visible&&this.state==='idle')return;
       if(this.frozen>0){this.frozen-=dt;m.traverse(o=>{if(o.isMesh&&o.material.emissive&&o.material.emissiveIntensity<1.5)o.material.emissive.setHex(0x6a5010)});
@@ -991,12 +1059,12 @@ function makeFoe(x,z,big){const tint=tintAt(x,z);const mesh=makeFoeMesh(big,tint
       if(want)this.yaw+=angDiff(this.yaw,want)*Math.min(1,dt*8);
       const nx=this.pos.x+mvx*dt,nz=this.pos.z+mvz*dt;const nh=H(nx,nz);
       if(nh>SEA-.3&&Math.abs(nh-this.pos.y)<2.5){this.pos.x=nx;this.pos.z=nz}
-      for(const t of nearTrees(this.pos.x,this.pos.z)){const ex=this.pos.x-t.x,ez=this.pos.z-t.z,ed=Math.hypot(ex,ez);if(ed<t.r+this.r*.6&&ed>0){this.pos.x+=ex/ed*(t.r+this.r*.6-ed);this.pos.z+=ez/ed*(t.r+this.r*.6-ed)}}
+      for(const t of nearTrees(this.pos.x,this.pos.z)){if(t.felled)continue;const ex=this.pos.x-t.x,ez=this.pos.z-t.z,ed=Math.hypot(ex,ez);if(ed<t.r+this.r*.6&&ed>0){this.pos.x+=ex/ed*(t.r+this.r*.6-ed);this.pos.z+=ez/ed*(t.r+this.r*.6-ed)}}
       this.pos.y=groundAt(this.pos.x,this.pos.z,this.pos.y+1);
       const sp=Math.hypot(mvx,mvz);this.anim=(this.anim||0)+dt*sp*2.2;
       m.position.set(this.pos.x,this.pos.y+Math.abs(Math.sin(this.anim))*.12,this.pos.z);m.rotation.y=this.yaw;
       m['leg-1'].rotation.x=Math.sin(this.anim)*.7;m['leg1'].rotation.x=-Math.sin(this.anim)*.7}};
-  f.hp=f.maxHp;f.pos.y=H(x,z);FOES.push(f);return f}
+  f.hp=f.maxHp;f.pos.y=H(x,z);f.tint=tint;f.loot=rollLoot(big,tint);dressFoe(mesh,big,f.loot);FOES.push(f);return f}
 const CAMPS=[[-20,-215,2,0],[-110,-250,2,0],[40,-260,3,0],[-150,-40,2,1],[-90,40,3,0],[80,-70,2,1],[-10,150,3,1],[-120,280,2,1],[100,230,3,0],[200,110,2,1],
   [210,-120,3,0],[120,-420,3,1],[250,-260,2,1],[300,-330,3,1],[-220,-370,3,1],[-270,-300,2,1],[-300,-250,2,0],[-240,300,2,1],[-320,370,2,1],[-200,420,2,0],
   [270,250,3,1],[330,300,2,1],[230,400,2,1],[-230,160,3,0],[160,-10,2,1],[-40,-60,3,1],[-50,-80,2,1]];
@@ -1355,7 +1423,7 @@ function updatePlayer(dt){
       const pxl=pl.pos.x-(b.x0-R),pxr=b.x1+R-pl.pos.x,pzl=pl.pos.z-(b.z0-R),pzr=b.z1+R-pl.pos.z;const m=Math.min(pxl,pxr,pzl,pzr);
       let nX=0,nZ=0;if(m===pxl){pl.pos.x-=pxl;nX=-1}else if(m===pxr){pl.pos.x+=pxr;nX=1}else if(m===pzl){pl.pos.z-=pzl;nZ=-1}else{pl.pos.z+=pzr;nZ=1}
       wallHit={box:b,nx:nX,nz:nZ}}}
-  for(const t of nearTrees(pl.pos.x,pl.pos.z)){const ex=pl.pos.x-t.x,ez=pl.pos.z-t.z,ed=Math.hypot(ex,ez),rr_=t.r*.6+.4;if(ed<rr_&&ed>0&&pl.pos.y<H(t.x,t.z)+4){pl.pos.x+=ex/ed*(rr_-ed);pl.pos.z+=ez/ed*(rr_-ed)}}
+  for(const t of nearTrees(pl.pos.x,pl.pos.z)){if(t.felled)continue;const ex=pl.pos.x-t.x,ez=pl.pos.z-t.z,ed=Math.hypot(ex,ez),rr_=t.r*.6+.4;if(ed<rr_&&ed>0&&pl.pos.y<H(t.x,t.z)+4){pl.pos.x+=ex/ed*(rr_-ed);pl.pos.z+=ez/ed*(rr_-ed)}}
   for(const f of FOES){if(!f.alive||f.boss)continue;const ex=pl.pos.x-f.pos.x,ez=pl.pos.z-f.pos.z,ed=Math.hypot(ex,ez),r2=f.r+.4;if(ed<r2&&ed>0&&Math.abs(pl.pos.y-f.pos.y)<2){pl.pos.x+=ex/ed*(r2-ed)*.6;pl.pos.z+=ez/ed*(r2-ed)*.6}}
   if(wallHit&&inp&&(st==='ground'||st==='air'||st==='glide'||st==='climb')&&G_.stam>0&&!exhausted&&wallHit.box.y1-pl.pos.y>.6&&wallHit.box.y1-pl.pos.y<60){
     const into=-(inp.x*wallHit.nx+inp.z*wallHit.nz);if(into>.5){pl.state='wall';pl.wall=wallHit;pl.vel.set(0,0,0);pl.attackT=0;finishPlayer(dt,inp);return}}
@@ -1520,7 +1588,7 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/
   if(!paused&&started){
     updatePlayer(dt);
     for(const f of FOES)f.update(dt);
-    updateBodies(dt);updateProj(dt);updateMarks(dt);updatePuddles(dt);
+    updateBodies(dt);updateProj(dt);updateMarks(dt);updatePuddles(dt);updateFelling(dt);
     updateWorld(dt);ambientMusic(dt);
   }
   updateCamera(dt);updateSky(paused?0:dt);updateGrass(pl.pos.x,pl.pos.z);
@@ -1541,7 +1609,7 @@ const hadSave=loadSave();
 if(hadSave){applySave();$('bStart').textContent='Continue your journey';$('bNew').style.display='inline-block'}
 else{pl.pos.set(START.x,0,START.z+6);pl.pos.y=groundAt(pl.pos.x,pl.pos.z,99)+.05;pl.lastSafe.copy(pl.pos)}
 pl.yaw=0;camYaw=Math.PI;
-equip();hudHearts();hudGear();hudQuest();
+equip();equipKit();hudHearts();hudGear();hudQuest();
 function begin(){$('title').classList.remove('on');paused=false;started=true;audioInit();last=performance.now();
   if(!hadSave||!G_.introShown){G_.introShown=true;toast('Darkness Rising','You wake with nothing. Look around for something to fight with.',5)}
   try{canvas.focus()}catch(e){}}
@@ -1553,8 +1621,8 @@ $('bRetry').onclick=respawn;
 if(parent!==window){const q=()=>{save();try{parent.postMessage({type:'games:exit'},location.origin)}catch(e){}};for(const id of['bQuit','bQuit2']){$(id).style.display='inline-block';$(id).onclick=q}}$('bWin').onclick=()=>{$('win').classList.remove('on');paused=false};
 $('loadMsg').textContent=hadSave?'Your journey is saved each time you rest.':'Your journey saves whenever you rest at a hut.';
 // test hooks
-window.__game={G_,pl,BOSSES,FOES,REST,ARENAS,H,begin,setPaused:v=>paused=v,frame:dt=>{updatePlayer(dt);for(const f of FOES)f.update(dt);updateBodies(dt);updateProj(dt);updateMarks(dt);updateWorld(dt);updateCamera(dt);updateSky(dt);updateGrass(pl.pos.x,pl.pos.z);FX.update(dt);SMOKE.update(dt);updateHUD(dt);renderer.render(scene,camera)},
-  renderer,set:(x,z,yaw,pitch)=>{pl.pos.set(x,groundAt(x,z,999)+.05,z);camYaw=yaw??camYaw;camPitch=pitch??camPitch;camInit=false},keys,camera,sunDir,usePower,doAttack,giveWeapon};
+window.__game={G_,pl,BOSSES,FOES,REST,ARENAS,H,begin,setPaused:v=>paused=v,frame:dt=>{updatePlayer(dt);for(const f of FOES)f.update(dt);updateBodies(dt);updateProj(dt);updateMarks(dt);updateFelling(dt);updateWorld(dt);updateCamera(dt);updateSky(dt);updateGrass(pl.pos.x,pl.pos.z);FX.update(dt);SMOKE.update(dt);updateHUD(dt);renderer.render(scene,camera)},
+  renderer,set:(x,z,yaw,pitch)=>{pl.pos.set(x,groundAt(x,z,999)+.05,z);camYaw=yaw??camYaw;camPitch=pitch??camPitch;camInit=false},keys,camera,sunDir,usePower,doAttack,giveWeapon,TREES,eatApple,PICKS};
 if(!window.__noLoop)requestAnimationFrame(frame);
 }
 </script>
