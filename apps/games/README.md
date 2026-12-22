@@ -937,7 +937,7 @@ A physics tower-toppler (original code and art, all drawn in code). Fire little 
 
 An original platformer (code, art, sounds and music all made in code). Code in `src/games/zap-dash/`: levels in `levels.ts` (hand-made chunks glued together, see the legend at the top), the game in `index.ts`, sounds and the chiptune loops in `audio.ts`.
 
-- **Zip**, a little spark, runs, jumps (hold for higher), wall jumps and ZAP DASHES (X or Shift, 8 directions, one per jump; it refills on the ground, on springs and when you zap something). The antenna tips glow when the dash is ready. Coyote time and jump buffering keep the controls forgiving.
+- **Zip**, a little spark, runs, jumps (hold for higher), wall jumps and ZAP DASHES (Z, with X, Shift, J and L as spare keys, 8 directions, one per jump; it refills on the ground, on springs and when you zap something). The antenna tips glow when the dash is ready. Coyote time and jump buffering keep the controls forgiving.
 - **4 worlds, 8 levels**: Sunpop Hills, Glimmer Caves, Magma Works and Stormcloud Keep, ending with the King Glorp boss fight (stomp his head 3 times, jump his shockwaves). Each world has its own look, background layers and music.
 - **Enemies**: Gloop (walks), Buzz (flies), Hopper (jumps at you), Turret (shoots) and Spikeback (only a dash beats it). Stomp or zap them; chains of stomps count up.
 - **Stuff**: bolts and bonus blocks, 3 hidden stars per level (24 in all), hearts, springs, one-way and moving platforms, crumbling blocks, spikes, lava, checkpoints and tip signs. No game over: losing all hearts sends you back to the last checkpoint.

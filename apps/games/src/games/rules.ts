@@ -968,7 +968,7 @@ export const RULES: Record<string, GameRules> = {
       'Each level has **3 hidden stars**.',
       'No game over: lose all hearts and you go back to the last checkpoint.',
     ],
-    keys: ['Arrows / WASD move', 'Space / ↑ jump', 'X or Shift dash', 'Phones: ◀ ▶ ⚡ ▲ buttons'],
+    keys: ['Arrows / WASD move', 'Space / ↑ jump', 'Z zap dash', 'Phones: ◀ ▶ ⚡ ▲ buttons'],
   },
   doomvault: {
     goal: 'Fight down 12 dungeon floors and beat the 3 bosses.',

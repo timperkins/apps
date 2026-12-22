@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-21",
-    "t": "Add Darkness Rising, a 3D open-world adventure where you free four guardians and beat the six-armed Darkness"
+    "t": "Add Darkness Rising, a 3D open-world adventure where you free four guardians and beat the six-armed Darkness",
+    "pr": 552
    }
   ]
  },
@@ -13,7 +14,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Pet Simulator, a wizard adventure where you rescue pets, battle with them and beat the Dark Wizard"
+    "t": "New wizard pet-battle adventure across five element lands",
+    "pr": 545
    }
   ]
  },
@@ -22,7 +24,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Football, run the ball, dive and charge through tacklers, and upgrade your team"
+    "t": "Add Football",
+    "pr": 514
    }
   ]
  },
@@ -31,7 +34,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Lifetime, a life sim where you watch over one guy from age 20 to old age"
+    "t": "Add Lifetime, a life sim where you watch over one guy from age 20 to old age",
+    "pr": 507
    }
   ]
  },
@@ -40,7 +44,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Add Greatest Hits, the best bits of the most-played games in one"
+    "t": "Add Greatest Hits, the best bits of the most-played games in one",
+    "pr": 505
    }
   ]
  },
@@ -58,7 +63,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Tidebound becomes a treasure-hunting sandbox with fewer time limits"
+    "t": "Tidebound becomes a treasure-hunting sandbox with fewer time limits",
+    "pr": 498
    },
    {
     "d": "2026-12-19",
@@ -77,7 +83,8 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "New way to play: write the story as you play it. Fill in each book's blanks with your friends (your steed, powers, weather and the boss's weakness), then vote on surprise blanks mid-adventure. Siege removed, Story Night has no clocks, respawn in 3 seconds"
+    "t": "The Endless Library becomes a write-the-story game",
+    "pr": 496
    },
    {
     "d": "2026-12-19",
@@ -114,6 +121,11 @@
   "updates": [
    {
     "d": "2026-12-19",
+    "t": "Arcadia Drift cabinets are all different games, no clocks",
+    "pr": 499
+   },
+   {
+    "d": "2026-12-19",
     "t": "Short, round characters in Emberwake, Arcadia Drift, Eight Crowns, Mythmash and Endless Library",
     "pr": 493
    },
@@ -121,10 +133,6 @@
     "d": "2026-12-19",
     "t": "Add Arcadia Drift, an 8-player arcade adventure",
     "pr": 487
-   },
-   {
-    "d": "2026-12-19",
-    "t": "Every cabinet is now a different kind of game: the race became the Glitch Tower (jump and climb), the wave defence became Pixel Serpents (snakes), and the finale is Heart Breaker, a brick breaker. No more countdowns"
    }
   ]
  },
@@ -133,7 +141,7 @@
   "updates": [
    {
     "d": "2026-12-19",
-    "t": "Lesson games in all 8 towers (Golem Smash, Ring Rush, Critter Catch, Egg Guard, Spell Ball, Gear Hunt, Beat Keeper, Target Pop), a House Cup for 4 houses, and fewer time limits"
+    "t": "Mythmash Academy lesson games and the House Cup"
    },
    {
     "d": "2026-12-19",
@@ -1417,6 +1425,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-19",
+    "t": "Add looping theme music",
+    "pr": 513
+   },
+   {
     "d": "2026-12-16",
     "t": "Name box for all games and secret code 32123 device counter",
     "pr": 466
@@ -1531,6 +1544,10 @@
  "zap-dash": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Z is now the zap dash key"
+   },
    {
     "d": "2026-12-02",
     "t": "Add Zap Dash, a platformer with 8 levels and a boss",
