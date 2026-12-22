@@ -230,6 +230,14 @@ const GAMES: Game[] = [
     color: '#5b63d8',
     path: true,
   },
+  {
+    id: 'pet-hotel',
+    name: 'Pet Hotel',
+    emoji: '🐶',
+    blurb: 'Feed, wash and play with puppies, kitties and even dragons, and grow your pet hotel. Up to 8 players.',
+    color: '#ff7a59',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
