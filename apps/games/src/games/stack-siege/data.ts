@@ -1,4 +1,4 @@
-// Stack & Siege: the numbers. Pieces you can build with, the rival kingdoms, land upgrades and rewards.
+// Castle Wars (first called Stack & Siege): the numbers. Pieces you can build with, the rival kingdoms, land upgrades and rewards.
 // No DOM here, so the check script can use it headless.
 
 export type PieceKind = 'wood' | 'stone' | 'iron' | 'king' | 'cannon' | 'catapult' | 'mortar' | 'flag';
