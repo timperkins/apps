@@ -84,6 +84,7 @@ const GAMES: Game[] = [
     emoji: '⚔️',
     blurb: 'Be Roger, Derek, Kasen or Hendrix. Save the city from the sky, or flatten it with a butt slam!',
     color: '#5b6cf0',
+    path: true,
   },
 ];
 

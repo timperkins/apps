@@ -30,7 +30,7 @@ let shoutTimer = 0;
 
 // ---- Which planet each side is up to ----
 
-const saveKey = (id: HeroId): string => `sw-planet-${TEAM[id]}`;
+const saveKey = (id: HeroId): string => `star-wars-planet-${TEAM[id]}`;
 const reached = (id: HeroId): number => Math.min(LEVELS.length - 1, Number(localStorage.getItem(saveKey(id))) || 0);
 
 // ---- Screens ----

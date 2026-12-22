@@ -1,6 +1,6 @@
 # Star Wars
 
-A ROG game at [star-wars.trom.dev](https://star-wars.trom.dev), from a design a kid wrote by hand.
+A ROG game at [rog.trom.dev/star-wars/](https://rog.trom.dev/star-wars/), from a design a kid wrote by hand.
 
 First you pick who to be:
 

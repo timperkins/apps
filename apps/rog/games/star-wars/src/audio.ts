@@ -3,7 +3,7 @@
 let ctx: AudioContext | null = null;
 let out: GainNode;
 let noise: AudioBuffer;
-let muted = localStorage.getItem('sw-muted') === '1';
+let muted = localStorage.getItem('star-wars-muted') === '1';
 let musicTimer = 0;
 
 /** Browsers only allow sound after a tap or key press, so call this from one. */
@@ -27,7 +27,7 @@ export function isMuted(): boolean {
 
 export function toggleMute(): void {
   muted = !muted;
-  localStorage.setItem('sw-muted', muted ? '1' : '0');
+  localStorage.setItem('star-wars-muted', muted ? '1' : '0');
   if (ctx) out.gain.value = muted ? 0 : 0.6;
 }
 
