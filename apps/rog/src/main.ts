@@ -310,6 +310,14 @@ const GAMES: Game[] = [
     color: '#2f9a4a',
     path: true,
   },
+  {
+    id: 'haunted-house',
+    name: 'Haunted House',
+    emoji: '👻',
+    blurb: 'Hide and seek in a spooky house. Hide from the ghosts, or be the ghost and find everyone. Up to 8 players.',
+    color: '#7b52e0',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
