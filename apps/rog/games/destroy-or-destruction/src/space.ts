@@ -5,9 +5,9 @@ import type { Ctx, Mode } from './ground';
 import { makeFighter, makeGiant, makePlanet, makePlayerShip, makeRaider, neon } from './models';
 import { boulder, rockMat } from './places';
 import { count } from './save';
-import { BOSS_NAME, PLANETS, RAIDERS } from './story';
+import { BOSS_NAME, PLANETS, RAIDERS, RAIDS } from './story';
 
-export type Trip = { kind: 'raid'; n: number } | { kind: 'giant' } | { kind: 'planets' } | { kind: 'boom'; big: boolean };
+export type Trip = { kind: 'title' } | { kind: 'raid'; n: number } | { kind: 'giant' } | { kind: 'planets' } | { kind: 'boom'; big: boolean };
 
 const V = () => new THREE.Vector3();
 const a1 = V();
@@ -50,6 +50,8 @@ export class Space implements Mode {
   private giant?: ReturnType<typeof makeGiant>;
   private raider?: Target;
   private ready = false;
+  private tunnel?: THREE.LineSegments;
+  private warp = 0;
   private done = false;
   private time = 0;
   private stage = 0;
@@ -58,7 +60,7 @@ export class Space implements Mode {
   private note = 0;
   private fwd = V();
   private camUp = V();
-  private boltGeo = new THREE.CapsuleGeometry(0.14, 3.4, 3, 6);
+  private boltGeo = new THREE.CapsuleGeometry(0.09, 4.6, 3, 6);
   onArrive: (planet: number) => void = () => {};
   onDead: () => void = () => {};
 
@@ -66,10 +68,11 @@ export class Space implements Mode {
     const { save, ui, env } = ctx;
     const s = this.scene;
     s.environment = env;
-    s.environmentIntensity = 0.45;
-    s.background = new THREE.Color('#070611');
-    s.add(new THREE.HemisphereLight('#8f9cd8', '#3a2440', 1));
-    const sun = new THREE.DirectionalLight('#ffe6c4', 2.8);
+    s.environmentIntensity = 0.16;
+    s.background = new THREE.Color('#010102');
+    // one hard sun and very little else, as in real space
+    s.add(new THREE.HemisphereLight('#8a9cc8', '#3a342c', 0.9));
+    const sun = new THREE.DirectionalLight('#fff2e0', 4);
     sun.position.set(-60, 50, 40);
     s.add(sun);
     this.fx = new Fx(s);
@@ -92,7 +95,14 @@ export class Space implements Mode {
       this.back.add(far);
     }
 
-    if (trip.kind === 'raid') {
+    if (trip.kind === 'title') {
+      // Chambu's ship hangs over the menu
+      this.giant = makeGiant();
+      this.giant.group.position.set(16, 34, 150);
+      this.giant.group.rotation.set(0.06, 2.62, 0.1);
+      s.add(this.giant.group);
+      this.done = true;
+    } else if (trip.kind === 'raid') {
       this.field(60, 260);
       const r = RAIDERS[trip.n];
       const o = makeRaider(trip.n);
@@ -108,7 +118,7 @@ export class Space implements Mode {
       this.raider = { o, pos: o.position, r: 13 * o.scale.x, hp: r.hp, max: r.hp, kind: 'raider', cool: 2, vel: V(), phase: 0, shield };
       this.targets.push(this.raider);
       for (let i = 0; i < 2 + trip.n; i++) this.fighter(a1.set(rnd(-50, 50), rnd(-15, 15), -170));
-      ui.banner(`Raid the ${r.name}!`, 'Shoot down its shield');
+      ui.banner(`Raid the ${r.name}!`, `${RAIDS[trip.n].boss!.name} is on board. Shoot down its shield`);
       ui.objective(`Shoot the ${r.name}`);
     } else if (trip.kind === 'giant') {
       this.giant = makeGiant();
@@ -121,7 +131,7 @@ export class Space implements Mode {
         this.targets.push({ o, pos: p, r: 5.5, hp: 26, max: 26, kind: 'tower', cool: 1 + i * 0.4, vel: V(), phase: i });
       });
       for (let i = 0; i < 3; i++) this.fighter(a1.set(rnd(-60, 60), rnd(20, 40), 170));
-      ui.banner('The giant ship!', `${BOSS_NAME} is on board. Shoot the 4 pink towers`);
+      ui.banner('The giant ship!', `${BOSS_NAME} is on board. Shoot the 4 red towers`);
       ui.objective('Shoot the towers: 0 of 4');
     } else if (trip.kind === 'planets') {
       PLANETS.forEach((d, i) => {
@@ -158,37 +168,96 @@ export class Space implements Mode {
       this.pos.set(6, 4, 150);
       this.done = true;
     }
-    if (trip.kind !== 'planets') this.yaw = trip.kind === 'boom' ? 0.15 : Math.PI;
+    if (trip.kind !== 'planets') this.yaw = trip.kind === 'boom' ? 0.15 : trip.kind === 'title' ? 0 : Math.PI;
     this.aimShip();
     this.place(1);
     ui.buttons('space');
     ui.health(this.hp, this.maxHp);
     ui.meter(null);
+    if (trip.kind === 'giant' || trip.kind === 'planets' || trip.kind === 'raid') this.jump();
   }
 
   private sky() {
-    const n = 1600;
-    const p = new Float32Array(n * 3);
-    const c = new Float32Array(n * 3);
     const col = new THREE.Color();
+    // thousands of faint stars, fewer bright ones, thicker along one band
+    for (const [n, size, lo, hi] of [[4200, 1.1, 0.12, 0.6], [420, 1.9, 0.45, 1], [46, 3, 0.8, 1.2]] as const) {
+      const p = new Float32Array(n * 3);
+      const c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        a1.randomDirection();
+        if (i % 2) a1.y = a1.y * 0.25 + Math.sin(Math.atan2(a1.z, a1.x) * 2) * 0.2;
+        a1.setLength(1400);
+        p.set([a1.x, a1.y, a1.z], i * 3);
+        col.setHSL(Math.random() < 0.6 ? 0.6 : 0.08, 0.35 * Math.random(), 0.8).multiplyScalar(rnd(lo, hi));
+        c.set([col.r, col.g, col.b], i * 3);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      this.back.add(new THREE.Points(g, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
+    }
+    // the dim band of a galaxy
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const s = glow(['#3c4a66', '#5a4a44', '#33405c', '#4a4250'][i % 4], rnd(420, 900), rnd(0.07, 0.17));
+      s.position.set(Math.cos(a) * 1250, Math.sin(a * 2) * 260 + rnd(-70, 70), Math.sin(a) * 1250);
+      this.back.add(s);
+    }
+    // the sun itself
+    a1.set(-60, 50, 40).setLength(1300);
+    for (const [size, o, c] of [[150, 1, '#ffffff'], [520, 0.4, '#ffe0b0']] as const) {
+      const s = glow(c, size, o);
+      s.position.copy(a1);
+      this.back.add(s);
+    }
+    this.scene.add(this.back);
+  }
+
+  /** Stars stretch into lines, then the ship drops out next to where it was going. */
+  private jump() {
+    const n = 620;
+    const p = new Float32Array(n * 6);
+    const c = new Float32Array(n * 6);
     for (let i = 0; i < n; i++) {
-      a1.randomDirection().multiplyScalar(1400);
-      p.set([a1.x, a1.y, a1.z], i * 3);
-      col.setHSL(Math.random() < 0.5 ? 0.6 : 0.09, 0.5, rnd(0.45, 0.95));
-      c.set([col.r, col.g, col.b], i * 3);
+      const a = rnd(0, Math.PI * 2);
+      const r = 4 + 60 * Math.random() ** 1.4;
+      const z = rnd(-60, 420);
+      const l = rnd(30, 130);
+      p.set([Math.cos(a) * r, Math.sin(a) * r, z, Math.cos(a) * r, Math.sin(a) * r, z + l], i * 6);
+      const b = rnd(0.35, 1.3);
+      c.set([b * 0.35, b * 0.55, b, b * 0.8, b * 0.95, b * 1.2], i * 6);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    this.back.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2.3, sizeAttenuation: false, vertexColors: true, depthWrite: false })));
-    // clouds of far-off gas along one band
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2;
-      const s = glow(['#5a2a7a', '#1f4a7a', '#7a2f4a', '#24306a'][i % 4], rnd(500, 1000), rnd(0.13, 0.3));
-      s.position.set(Math.cos(a) * 1250, Math.sin(a * 2) * 260 + rnd(-120, 120), Math.sin(a) * 1250);
-      this.back.add(s);
-    }
-    this.scene.add(this.back);
+    this.tunnel = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.tunnel.frustumCulled = false;
+    this.scene.add(this.tunnel);
+    this.warp = 1.5;
+    this.hideFar(true);
+    this.ctx.sfx.jump();
+  }
+  private hideFar(on: boolean) {
+    // nothing but the ship is there until it arrives
+    for (const o of this.scene.children) if (o !== this.ship && o !== this.tunnel && !(o as THREE.Light).isLight) o.visible = !on;
+  }
+  private warping(dt: number) {
+    this.warp -= dt;
+    this.place(1);
+    const t = this.tunnel!;
+    t.position.copy(this.camera.position);
+    t.quaternion.setFromUnitVectors(a1.set(0, 0, 1), this.fwd);
+    t.scale.z = 0.3 + (1.5 - this.warp) * 0.9;
+    t.translateZ(-(1.5 - this.warp) * 190);
+    this.shake = 0.25;
+    this.camera.position.add(a1.randomDirection().multiplyScalar(0.07));
+    for (const f of this.flames) f.scale.setScalar(2 + Math.random() * 0.5);
+    if (this.warp > 0) return;
+    this.scene.remove(t);
+    t.geometry.dispose();
+    this.hideFar(false);
+    this.fx.fireball(a1.copy(this.pos).addScaledVector(this.fwd, 60), 170, '#a8bce0', 0.35);
+    this.ctx.sfx.boom();
   }
 
   private field(n: number, size: number) {
@@ -237,6 +306,7 @@ export class Space implements Mode {
     this.time += dt;
     this.fx.update(dt);
     if (this.trip.kind === 'boom') return this.boom(dt);
+    if (this.warp > 0) return this.warping(dt);
     if (this.dead) {
       this.dead += dt;
       if (this.dead > 1.5 && this.dead < 90) {
@@ -269,7 +339,7 @@ export class Space implements Mode {
     this.pos.addScaledVector(this.fwd, this.speed * dt);
     this.camera.fov += ((innerWidth < innerHeight ? 76 : 62) + (boost ? 9 : 0) - this.camera.fov) * (1 - Math.exp(-5 * dt));
     this.camera.updateProjectionMatrix();
-    for (const f of this.flames) f.scale.setScalar((boost ? 4 : 2.3) + Math.random() * 0.5);
+    for (const f of this.flames) f.scale.setScalar((boost ? 2.3 : 1.15) + Math.random() * 0.25);
     sfx.hum(boost ? 0.75 : 0.4, 48 + this.speed * 0.5);
 
     // stay near the action
@@ -343,7 +413,7 @@ export class Space implements Mode {
     this.ctx.sfx.laser();
   }
   private shot(p: THREE.Vector3, v: THREE.Vector3, mine: boolean) {
-    const m = new THREE.Mesh(this.boltGeo, neon(mine ? '#8affc8' : '#ff5a3c'));
+    const m = new THREE.Mesh(this.boltGeo, neon(mine ? '#5aff7a' : '#ff3a24'));
     m.position.copy(p);
     m.lookAt(a1.copy(p).add(v));
     if (!mine) m.scale.setScalar(1.7);
@@ -552,7 +622,7 @@ export class Space implements Mode {
     const T = this.time;
     this.pos.addScaledVector(this.fwd, 34 * dt);
     this.aimShip();
-    for (const f of this.flames) f.scale.setScalar(4 + Math.random());
+    for (const f of this.flames) f.scale.setScalar(2.2 + Math.random() * 0.4);
     a1.copy(this.pos).add(a2.set(16, 9, 38));
     this.camera.position.lerp(a1, T < 0.1 ? 1 : 1 - Math.exp(-4 * dt));
     this.camera.lookAt(a2.copy(this.pos).multiplyScalar(0.55));

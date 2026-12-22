@@ -7,7 +7,7 @@ export const MASTER = 'Master Oro';
 export const BOSS_NAME = 'Chambu';
 
 export type Foe = 'trainer' | 'guard' | 'shooter' | 'brute' | 'drone';
-export type Move = 'combo' | 'slam' | 'fan' | 'charge' | 'adds' | 'rings' | 'blink' | 'meteors';
+export type Move = 'combo' | 'slam' | 'fan' | 'charge' | 'adds' | 'rings' | 'blink' | 'meteors' | 'whirl' | 'roar';
 
 export interface BossDef {
   name: string;
@@ -19,6 +19,12 @@ export interface BossDef {
   level: number;
   gun?: boolean;
   double?: boolean;
+  /** A blade for every other hand. The third and fourth come out at half health. */
+  blades?: string[];
+  /** What the boss says at half health. */
+  rage?: string;
+  /** Carries a gun in the other hand. */
+  pistol?: string;
   line: string;
 }
 
@@ -53,41 +59,85 @@ export const VALLEY: GroundDef = {
 };
 
 export const RAIDERS = [
-  { name: 'Rust Bucket', hp: 45 },
-  { name: 'Iron Shark', hp: 65 },
+  { name: 'Iron Shark', hp: 45 },
+  { name: 'Rust Bucket', hp: 65 },
   { name: 'Night Hammer', hp: 85 },
+];
+
+/** The words that float away before a new game. */
+export const CRAWL = {
+  before: 'Somewhere among the stars, long before you were born...',
+  title: 'Destroy <em>or</em> Destruction',
+  chapter: 'The boy from the valley',
+  lines: [
+    `It is a dark time. ${BOSS_NAME} flies from star to star in his giant ship, and nobody can stop him.`,
+    'His three captains rob every ship they meet. The worst is General Greevax, a machine with four arms, who keeps the lightsabers of everyone he beats.',
+    `But in a quiet valley, old ${MASTER} has found a young boy with a wooden stick and a brave heart.`,
+    'If the boy can learn to defend himself, there may still be hope for the galaxy...',
+  ],
+};
+
+/** Chambu's three captains, one on each ship you raid. */
+export const CAPTAINS: BossDef[] = [
+  {
+    name: 'General Greevax', blade: '#4a9dff', blades: ['#5aff5a', '#4a9dff', '#5aff5a'], hp: 80, moves: ['combo', 'whirl', 'slam'], level: -3,
+    look: { kind: 'cyborg', scale: 1.3, main: '#b8af9a', dark: '#2b2d33', trim: '#8f949c', eye: '#ffc21e', bulk: 1.12, cape: '#2a2a2e' },
+    line: 'Another lightsaber for my collection!',
+    rage: 'You are good. But can you fight four?',
+  },
+  {
+    name: 'Rokk Vane', blade: '#ffc83c', pistol: '#ff7a3c', hp: 100, moves: ['fan', 'slam', 'charge', 'combo'], level: -2,
+    look: { kind: 'human', scale: 1.14, main: '#4a4a44', dark: '#2a2825', trim: '#8a4a2a', eye: '#ff7a3c', armor: true, bulk: 1.12, helmet: '#5f6b5c', cape: '#4a3a28' },
+    line: 'Chambu pays well for heroes like you.',
+    rage: 'Time to use the jetpack!',
+  },
+  {
+    name: 'Zarr', blade: '#ff1e1e', double: true, hp: 125, moves: ['combo', 'charge', 'slam', 'rings'], level: -1,
+    look: { kind: 'human', scale: 1.14, main: '#17161a', dark: '#0e0d10', trim: '#2a282e', skin: '#a5201a', marks: '#0b0809', thorns: true, eye: '#ffb01e', bulk: 1.04, cape: '#121114' },
+    line: 'At last. A real fight.',
+    rage: 'Enough. Now I stop playing.',
+  },
 ];
 
 export const RAIDS: GroundDef[] = [
   {
-    title: 'Raid the Rust Bucket', sub: 'Find the treasure', theme: THEMES.rust, width: 13, tough: 1.1,
+    title: 'Raid the Iron Shark', sub: 'Find the captain', theme: THEMES.shark, width: 14, tough: 1.1,
     rooms: [
       { len: 17, waves: [['guard', 'guard'], ['shooter', 'guard']] },
       { len: 19, waves: [['shooter', 'shooter', 'guard']] },
+      { len: 26, waves: [] },
     ],
-    end: 'chest', goal: 'Open the treasure chest!',
+    boss: CAPTAINS[0], end: 'chest', goal: 'Open the treasure chest!',
   },
   {
-    title: 'Raid the Iron Shark', sub: 'Find the treasure', theme: THEMES.shark, width: 13, tough: 1.25,
+    title: 'Raid the Rust Bucket', sub: 'Find the captain', theme: THEMES.rust, width: 14, tough: 1.25,
     rooms: [
       { len: 17, waves: [['drone', 'drone', 'guard'], ['guard', 'guard', 'shooter']] },
-      { len: 20, waves: [['brute', 'shooter'], ['guard', 'guard', 'drone']] },
+      { len: 20, waves: [['brute', 'shooter']] },
+      { len: 26, waves: [] },
     ],
-    end: 'chest', goal: 'Open the treasure chest!',
+    boss: CAPTAINS[1], end: 'chest', goal: 'Open the treasure chest!',
   },
   {
-    title: 'Raid the Night Hammer', sub: 'Find the treasure', theme: THEMES.night, width: 14, tough: 1.4,
+    title: 'Raid the Night Hammer', sub: 'Find the captain', theme: THEMES.night, width: 14, tough: 1.4,
     rooms: [
       { len: 17, waves: [['guard', 'guard', 'shooter']] },
-      { len: 18, waves: [['drone', 'drone', 'drone'], ['brute', 'guard']] },
-      { len: 20, waves: [['brute', 'shooter', 'shooter']] },
+      { len: 20, waves: [['drone', 'drone', 'drone'], ['brute', 'guard']] },
+      { len: 26, waves: [] },
     ],
-    end: 'chest', goal: 'Open the treasure chest!',
+    boss: CAPTAINS[2], end: 'chest', goal: 'Open the treasure chest!',
   },
 ];
 
+/** The same ship again later on, with a captain who has kept training too. */
+export function raidAgain(n: number, planets: number): GroundDef {
+  const d = RAIDS[n];
+  const c = d.boss!;
+  return { ...d, tough: d.tough * (1.4 + planets * 0.25), boss: { ...c, hp: Math.round(c.hp * (1.7 + planets * 0.38)), level: c.level + 3 + planets * 0.7 } };
+}
+
 export const GIANT: GroundDef = {
-  title: 'The giant ship', sub: `Fight your way to ${BOSS_NAME}`, theme: { ...THEMES.giant, specks: '#ff8a5a', speckRise: 0.4 }, width: 15, tough: 1.5,
+  title: 'The giant ship', sub: `Fight your way to ${BOSS_NAME}`, theme: { ...THEMES.giant, specks: '#ff8a5a', speckRise: 0.4 }, width: 16, tough: 1.5,
   rooms: [
     { len: 18, waves: [['guard', 'guard', 'shooter'], ['guard', 'guard', 'guard']] },
     { len: 18, waves: [['drone', 'drone', 'shooter'], ['shooter', 'shooter', 'guard']] },
