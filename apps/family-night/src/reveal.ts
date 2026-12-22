@@ -3,7 +3,7 @@ import * as sound from './sound';
 
 const SPIN = 5200;
 const ROWS = 34;
-const COLORS = ['#ff7a59', '#5cb8f2', '#7bcf5f', '#ffc93c', '#ff8fb3'];
+const COLORS = ['#ffab40', '#009688', '#a5d6a7', '#ff7043', '#ffc107'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function confetti(canvas: HTMLCanvasElement): void {
@@ -43,8 +43,15 @@ function confetti(canvas: HTMLCanvasElement): void {
   requestAnimationFrame(frame);
 }
 
-/** Spins the mystery jobs past like a slot machine, then hands over an official badge. */
-export async function reveal(person: string, mystery: number, calm: boolean): Promise<void> {
+let open: HTMLDialogElement | null = null;
+/** Closes the reveal if it's up, for when this week's mystery job changes on another device. */
+export const closeReveal = () => open?.close();
+
+/**
+ * Spins the mystery jobs past like a slot machine, then hands over an official badge.
+ * `respin` is set when the person may still turn the job down; it resolves once that's saved.
+ */
+export async function reveal(person: string, mystery: number, calm: boolean, again: boolean, respin: (() => Promise<void>) | null): Promise<void> {
   const [title, duty] = MYSTERY_JOBS[mystery];
   const back = document.activeElement as HTMLElement | null;
   const dialog = document.createElement('dialog');
@@ -52,7 +59,7 @@ export async function reveal(person: string, mystery: number, calm: boolean): Pr
   const others = Array.from({ length: ROWS - 1 }, (_, i) => MYSTERY_JOBS[(mystery + 1 + ((i * 17) % (MYSTERY_JOBS.length - 1))) % MYSTERY_JOBS.length][0]);
   const rows = [...others.slice(0, -1), title, others[others.length - 1]];
   dialog.innerHTML = `<canvas aria-hidden="true"></canvas>
-    <div class="machine"><h2>${person}, your mystery job is…</h2>
+    <div class="machine"><h2>${person}, your ${again ? 'new ' : ''}mystery job is…</h2>
       <div class="window" aria-hidden="true"><ol>${rows.map((r) => `<li>${r}</li>`).join('')}</ol></div></div>
     <div class="badge" hidden>
       <span class="strap" aria-hidden="true"></span>
@@ -60,9 +67,11 @@ export async function reveal(person: string, mystery: number, calm: boolean): Pr
       <p class="holder">${person}</p>
       <h2 tabindex="-1">${title}</h2>
       <p class="duty">${duty}</p>
-      <button>I accept!</button>
+      <div class="choices"><button class="accept">I accept!</button>${respin ? '<button class="respin">Spin again</button>' : ''}</div>
+      ${respin ? '<p class="org">You only get one respin.</p>' : again ? '<p class="org">No more respins. This one’s yours!</p>' : ''}
     </div>`;
   document.body.append(dialog);
+  open = dialog;
   dialog.showModal();
   const machine = dialog.querySelector<HTMLElement>('.machine')!;
   const badge = dialog.querySelector<HTMLElement>('.badge')!;
@@ -70,12 +79,21 @@ export async function reveal(person: string, mystery: number, calm: boolean): Pr
   const done = new Promise<void>((resolve) =>
     dialog.addEventListener('close', () => {
       closed = true;
+      open = null;
       dialog.remove();
       back?.focus();
       resolve();
     }),
   );
-  badge.querySelector('button')!.onclick = () => dialog.close();
+  badge.querySelector<HTMLButtonElement>('.accept')!.onclick = () => dialog.close();
+  const respinBtn = badge.querySelector<HTMLButtonElement>('.respin');
+  if (respinBtn && respin)
+    respinBtn.onclick = async () => {
+      respinBtn.disabled = true;
+      sound.push();
+      await respin();
+      respinBtn.disabled = false;
+    };
 
   if (!calm) {
     const list = dialog.querySelector<HTMLElement>('ol')!;

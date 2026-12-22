@@ -10,6 +10,8 @@ export interface WheelState {
   used: number[];
   /** When the wheel was last turned (ms), or 0. */
   turnedAt: number;
+  /** Whether this week's one respin of the mystery job has been used. Missing in older saves. */
+  respun?: boolean;
   /** The state before the last turn, so one accidental push can be undone. */
   prev: { mystery: number; used: number[]; turnedAt: number } | null;
 }
@@ -37,12 +39,25 @@ export function turn(s: WheelState, now: number, random = Math.random): WheelSta
     mystery,
     used: [...used, mystery],
     turnedAt: now,
+    respun: false,
     prev: { mystery: s.mystery, used: s.used, turnedAt: s.turnedAt },
   };
 }
 
+export const canRespin = (s: WheelState) => s.mystery >= 0 && !s.respun;
+
+/** Swaps this week's mystery job for another, once. The one turned down goes back in the pile. */
+export function respin(s: WheelState, random = Math.random): WheelState {
+  if (!canRespin(s)) return s;
+  const others = MYSTERY_JOBS.map((_, i) => i).filter((i) => i !== s.mystery);
+  const fresh = others.filter((i) => !s.used.includes(i));
+  const from = fresh.length ? fresh : others;
+  const mystery = from[Math.floor(random() * from.length)];
+  return { ...s, mystery, used: fresh.length ? [...s.used.filter((i) => i !== s.mystery), mystery] : [mystery], respun: true };
+}
+
 export function undo(s: WheelState): WheelState {
-  return s.prev ? { ...s.prev, turns: s.turns - 1, prev: null } : s;
+  return s.prev ? { ...s.prev, turns: s.turns - 1, respun: true, prev: null } : s;
 }
 
 /** A second turn this soon is probably an accident, so the app asks first. */

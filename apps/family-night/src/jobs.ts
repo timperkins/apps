@@ -6,11 +6,11 @@ export interface Job {
 }
 
 export const JOBS: readonly Job[] = [
-  { name: 'Conducting', color: '#ff7a59' },
-  { name: 'Lesson', color: '#5cb8f2' },
-  { name: 'Game', color: '#7bcf5f' },
-  { name: 'Treat', color: '#ffc93c' },
-  { name: '?Mystery?', color: '#5b3a9e' },
+  { name: 'Conducting', color: '#ff7043' },
+  { name: 'Lesson', color: '#a5d6a7' },
+  { name: 'Game', color: '#ffab40' },
+  { name: 'Treat', color: '#009688' },
+  { name: '?Mystery?', color: '#ffc107' },
 ];
 export const MYSTERY = 4;
 

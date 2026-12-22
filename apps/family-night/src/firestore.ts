@@ -1,8 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
-import { connectFirestoreEmulator, doc, getFirestore, onSnapshot, runTransaction } from 'firebase/firestore';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, onSnapshot, runTransaction } from 'firebase/firestore';
 import { START, type WheelState } from './state';
-import type { Store } from './store';
+import { sameWeek, type Store } from './store';
 
 // Firebase web config is public by design; firestore.rules limits what a visitor can write.
 const app = initializeApp({
@@ -26,11 +26,16 @@ export function firestoreStore(database: string): Store {
       }, onError);
     },
     async update(from, change) {
-      await runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        const s = (snap.data() as WheelState | undefined) ?? START;
-        if (s.turns === from.turns) tx.set(ref, change(s));
-      });
+      const read = (snap: { data(): unknown }) => (snap.data() as WheelState | undefined) ?? START;
+      try {
+        await runTransaction(db, async (tx) => {
+          const s = read(await tx.get(ref));
+          if (sameWeek(s, from)) tx.set(ref, change(s));
+        });
+      } catch (e) {
+        // When two devices push together, the rules refuse the slower one. That push already counted.
+        if (sameWeek(read(await getDoc(ref)), from)) throw e;
+      }
     },
   };
 }

@@ -5,7 +5,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function valid(d) {
-      return d.keys().hasOnly(['turns', 'mystery', 'used', 'turnedAt', 'prev'])
+      return d.keys().hasOnly(['turns', 'mystery', 'used', 'turnedAt', 'respun', 'prev'])
+        && d.get('respun', false) is bool
         && d.turns is int && d.turns >= 0
         && d.mystery is int && d.mystery >= -1 && d.mystery < 200
         && d.used is list && d.used.size() <= 200
@@ -18,7 +19,11 @@ service cloud.firestore {
       allow create: if request.auth != null && valid(request.resource.data) && request.resource.data.turns == 1;
       allow update: if request.auth != null && valid(request.resource.data)
         && (request.resource.data.turns == resource.data.turns + 1
-          || request.resource.data.turns == resource.data.turns - 1);
+          || request.resource.data.turns == resource.data.turns - 1
+          // One respin of the mystery job per turn.
+          || (request.resource.data.turns == resource.data.turns
+            && !resource.data.get('respun', false)
+            && request.resource.data.respun == true));
     }
   }
 }

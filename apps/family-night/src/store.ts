@@ -3,9 +3,11 @@ import { START, type WheelState } from './state';
 export interface Store {
   /** Calls back with the current state, and again whenever any device changes it. */
   watch(onState: (s: WheelState) => void, onError: (e: unknown) => void): void;
-  /** Applies `change` only if the wheel is still at `from`, so two pushes at once turn it once. */
+  /** Applies `change` only if the wheel is still at `from`, so two pushes at once count once. */
   update(from: WheelState, change: (s: WheelState) => WheelState): Promise<void>;
 }
+
+export const sameWeek = (a: WheelState, b: WheelState) => a.turns === b.turns && a.mystery === b.mystery;
 
 const KEY = 'family-night-v1';
 
@@ -27,7 +29,7 @@ function localStore(): Store {
     },
     async update(from, change) {
       const s = read();
-      if (s.turns !== from.turns) return;
+      if (!sameWeek(s, from)) return;
       const next = change(s);
       localStorage.setItem(KEY, JSON.stringify(next));
       notify(next);
