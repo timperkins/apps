@@ -1,8 +1,47 @@
 import type { GameEntry } from './types';
 import { MOONLIGHT_MAYHEM_ART, HAMSTER_HURL_ART, BUBBLE_BREW_ART, SATCHEL_OF_SPELLS_ART, TRADE_WINDS_ART, ARCADIA_DRIFT_ART } from './covers';
+import coinFlipArt from './coin-flip/art/card.webp';
 
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
+  {
+    id: 'darkness-rising',
+    title: 'Darkness Rising',
+    tagline: 'A 3D open-world adventure. You wake with nothing. Find swords, spears and bats, climb cliffs, glide from mountains and freeze things in time. Free the four guardians, Zaptrose, Frostbeak, Heat Blast and Windor, then face the six-armed Darkness in the castle.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="dr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a1030"/><stop offset="1" stop-color="#c46a5a"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#dr-sky)"/>
+      <path d="M0 58l18-22 14 14 16-26 20 30 18-18 34 26v18H0z" fill="#5a6a4a"/>
+      <path d="M40 30l8-6 8 6z" fill="#f3f6fa"/>
+      <g fill="#2a1520"><rect x="48" y="40" width="26" height="18"/><rect x="45" y="34" width="6" height="24"/><rect x="71" y="34" width="6" height="24"/><rect x="57" y="26" width="8" height="16"/><path d="M56 26l5-9 5 9z"/></g>
+      <circle cx="61" cy="34" r="2.2" fill="#ff2a48"/>
+      <path d="M38 32q8-10 18-4M66 28q10-6 18 4" stroke="#8e1b2a" stroke-width="2.4" fill="none"/>
+      <rect y="62" width="120" height="18" fill="#3f7a35"/>
+      <g transform="translate(30 66)"><rect x="-3" y="-11" width="6" height="9" rx="2" fill="#1e5f7a"/><circle cy="-14" r="3.2" fill="#e9b48a"/><path d="M-3.4-15.5a3.4 3.4 0 0 1 6.8 0z" fill="#5b2a1c"/><rect x="-3.4" y="-11" width="6.8" height="1.6" fill="#e8832f"/><path d="M3-8l8-9" stroke="#d6dde6" stroke-width="1.6"/><rect x="-2.6" y="-2" width="2" height="4" fill="#3b3430"/><rect x=".6" y="-2" width="2" height="4" fill="#3b3430"/></g>
+      <text x="60" y="77" font-size="9" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3a1030" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">DARKNESS RISING</text>
+    </svg>`,
+    load: () => import('./darkness-rising/index'),
+  },
+  {
+    id: 'pet-simulator',
+    title: 'Pet Simulator',
+    tagline: 'You\'re a young wizard. Battle beside your pets through the Leaf, Ice, Fire, Water and Electric lands, rescue the pets you beat, and do power tasks to refill your magic. Win each keystone\'s crystal and bring all five together to fight Malvor the Dark Wizard.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ps-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a5a"/><stop offset="1" stop-color="#7a4bc4"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ps-sky)"/>
+      <rect y="56" width="120" height="24" fill="#4cc25a"/>
+      <g transform="translate(14 14) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#4cc25a"/></g>
+      <g transform="translate(34 10) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#8fe3ff"/></g>
+      <g transform="translate(60 8) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#ff6a2b"/></g>
+      <g transform="translate(86 10) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#3a8dff"/></g>
+      <g transform="translate(106 14) rotate(45)"><rect x="-4" y="-4" width="8" height="8" fill="#ffd635"/></g>
+      <g transform="translate(36 60)"><path d="M-11 0q2-16 6-20h10q4 4 6 20z" fill="#4b5bd6" stroke="#232a6a" stroke-width="1.5"/><circle cy="-24" r="6" fill="#f4c9a0" stroke="#232a6a"/><path d="M-9-29q4-12 14-17q-4 8-2 17z" fill="#4b5bd6" stroke="#232a6a"/><path d="M7-14l9-10" stroke="#7a4a22" stroke-width="2"/><circle cx="17" cy="-25" r="3.5" fill="#fff6a8"/></g>
+      <g transform="translate(78 60)"><ellipse cy="-10" rx="13" ry="12" fill="#ff7a2e" stroke="#8a3a10" stroke-width="1.5"/><path d="M-9-19l-2-9 7 5zM9-19l2-9-7 5z" fill="#ff7a2e" stroke="#8a3a10"/><ellipse cx="1" cy="-6" rx="7" ry="5.5" fill="#ffe0b0"/><circle cx="-4" cy="-13" r="2.3" fill="#1c1530"/><circle cx="5" cy="-13" r="2.3" fill="#1c1530"/></g>
+      <g transform="translate(100 62)"><ellipse cy="-8" rx="9" ry="8.5" fill="#5fcf5a" stroke="#2c6a2a" stroke-width="1.5"/><circle cx="-3" cy="-10" r="1.8" fill="#1c1530"/><circle cx="3" cy="-10" r="1.8" fill="#1c1530"/><path d="M0-17v-4" stroke="#2c6a2a"/><ellipse cx="-3" cy="-21" rx="3" ry="1.5" fill="#6fdc5c"/><ellipse cx="3" cy="-21" rx="3" ry="1.5" fill="#6fdc5c"/></g>
+      <text x="60" y="77" font-size="10" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2a1a5a" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">PET SIMULATOR</text>
+    </svg>`,
+    load: () => import('./pet-simulator/index'),
+  },
   {
     id: 'football',
     title: 'Football',
@@ -65,7 +104,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: 'stack-siege',
-    title: 'Stack & Siege',
+    title: 'Castle Wars',
     tagline: 'Build your castle block by block out of wood, stone and iron, put your king inside, then fire cannons, catapults and fire mortars at 12 rival kingdoms. Walls crumble and towers topple for real. Every battle pays gold for bigger land and a bigger castle.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="sg-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#d8f0ff"/></linearGradient></defs>
@@ -81,7 +120,7 @@ export const GAMES: GameEntry[] = [
       <g fill="#c8894a" stroke="#6a3a14" stroke-width=".6"><rect x="90" y="30" width="5" height="5" transform="rotate(30 92 32)"/><rect x="100" y="22" width="4" height="4" transform="rotate(-20 102 24)"/></g>
       <path d="M48 36q20-26 44-4" stroke="#fff" stroke-width="1.2" stroke-dasharray="2 2.5" fill="none"/>
       <circle cx="92" cy="32" r="6" fill="#fff0a0" opacity=".8"/><circle cx="92" cy="32" r="2.6" fill="#1a1a22"/>
-      <text x="60" y="14" font-size="12" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">STACK &amp; SIEGE</text>
+      <text x="60" y="14" font-size="12" font-weight="900" text-anchor="middle" fill="#ffd23a" stroke="#3a1a00" stroke-width="2.4" paint-order="stroke" font-family="sans-serif">CASTLE WARS</text>
     </svg>`,
     load: () => import('./stack-siege/index'),
   },
@@ -206,7 +245,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'popcorn',
     title: 'P.C.',
-    tagline: 'You\'re a popcorn kernel! Pick Shield, Throw or Heal and dodge butter, salt, fire and microwave sparks. Survive the timer, then the meltdown, or you POP. 4 stages from Easy to Nightmare.',
+    tagline: 'You\'re a popcorn kernel on a hot pan! The butter in the middle shoots everywhere. Pick Shield, Throw or Heal, play with real people who join and bots who fill in, and survive Butter, Salt, Fire and Microwave without popping.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#3b3632"/>
       <circle cx="60" cy="44" r="40" fill="#4a4540"/><circle cx="60" cy="44" r="28" fill="none" stroke="#5a554f" stroke-width="2"/>
@@ -1762,10 +1801,7 @@ export const GAMES: GameEntry[] = [
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
       <ellipse cx="60" cy="66" rx="20" ry="4" fill="rgba(0,0,0,.25)"/>
       <g transform="translate(60 38)">
-        <ellipse rx="22" ry="22" fill="#b8860b"/><ellipse rx="20" ry="20" cy="-1" fill="#ffd34a"/>
-        <circle r="15" cy="-1" fill="none" stroke="#c99a1e" stroke-width="1.6"/>
-        <text y="6" font-size="17" font-weight="900" text-anchor="middle" fill="#a8740a" font-family="sans-serif">H</text>
-        <path d="M-12-14l5 3M10-15l-3 4" stroke="#fff6c8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+        <image href="${coinFlipArt}" x="-23" y="-23" width="46" height="46"/>
       </g>
       <path d="M30 30q-6-10 2-18M90 30q6-10-2-18" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".6"/>
       <text x="60" y="76" font-size="11" font-weight="900" text-anchor="middle" fill="#ffe066" stroke="#1d3f2e" stroke-width="1.2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">COIN FLIP</text>

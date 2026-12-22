@@ -594,7 +594,7 @@ function showMenu(c,title,items){const m=$('menu');menuAt=items;m.innerHTML='<di
  const st=$('stage').getBoundingClientRect();let x=c.cx+8,y=c.cy+8;m.style.left='0px';m.style.top='0px';const mw=m.offsetWidth,mh=m.offsetHeight;if(x+mw>st.width-6)x=Math.max(6,c.cx-mw-8);if(y+mh>st.height-6)y=Math.max(6,st.height-mh-6);m.style.left=x+'px';m.style.top=y+'px'}
 function closeMenu(){$('menu').hidden=true;menuAt=null}
 $('menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||!menuAt)return;const it=menuAt[+b.dataset.m];closeMenu();if(it&&it[1])it[1]()});
-addEventListener('keydown',e=>{if(!S||e.target.tagName==='INPUT')return;if(e.key==='Escape'){place=null;closeMenu();sel=false}if(e.key===' '){e.preventDefault();setSpeed(S.speed?0:2)}const n=+e.key;if(n>=1&&n<=5)setSpeed(n-1)});
+addEventListener('keydown',e=>{if(!S||e.target.tagName==='INPUT')return;if(e.shiftKey&&e.code==='KeyM'&&!S.dead){e.preventDefault();S.money+=5000;toast('+$5,000!',0);return}if(e.key==='Escape'){place=null;closeMenu();sel=false}if(e.key===' '){e.preventDefault();setSpeed(S.speed?0:2)}const n=+e.key;if(n>=1&&n<=5)setSpeed(n-1)});
 function setSpeed(i){S.speed=SPEEDS[i][0];S.ffPrev=null;renderSpeeds()}
 
 /* ---------- UI ---------- */

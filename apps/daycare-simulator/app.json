@@ -1,0 +1,15 @@
+{
+  "name": "daycare-simulator",
+  "type": "hosting",
+  "domain": "daycare-simulator.trom.dev",
+  "hostingSite": "trom-daycare-simulator",
+  "firestore": {
+    "prod": "daycare-simulator",
+    "preview": "daycare-simulator-preview"
+  },
+  "ttlCollections": [
+    "rooms",
+    "players",
+    "rtc"
+  ]
+}
