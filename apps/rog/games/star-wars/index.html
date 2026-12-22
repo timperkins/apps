@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Star Wars</title>
+    <meta name="description" content="Be Roger, Derek, Kasen or Hendrix. Smash the city with a butt slam, or save it from the sky." />
+    <meta name="theme-color" content="#0a0820" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Star Wars" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" hidden>
+      <div class="bars">
+        <div class="bar city"><span class="label">City</span><div class="track"><i id="city-fill"></i></div></div>
+        <div class="bar bads"><span class="label">Bad guys left</span><b id="lives"></b></div>
+      </div>
+      <div class="bars mine">
+        <div class="bar me"><span class="label" id="me-name"></span><div class="track"><i id="me-fill"></i></div></div>
+        <div class="bar up" id="up-bar"><span class="label" id="up-label"></span><div class="track"><i id="up-fill"></i></div></div>
+      </div>
+      <button id="pause" aria-label="Pause">❚❚</button>
+    </div>
+    <div id="shout" aria-live="polite"></div>
+
+    <div id="pads" hidden>
+      <div id="stick-zone"><div id="stick"><div id="knob"></div></div></div>
+      <button id="b-power" class="pad power"><i></i><span id="power-icon"></span><small id="power-name"></small></button>
+      <button id="b-jump" class="pad jump"><span>⬆</span><small>Jump</small></button>
+      <button id="b-attack" class="pad attack"><span id="attack-icon"></span><small id="attack-name"></small></button>
+    </div>
+    <div id="keys" hidden></div>
+
+    <div id="screen"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

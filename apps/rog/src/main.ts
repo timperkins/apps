@@ -87,6 +87,14 @@ const GAMES: Game[] = [
     path: true,
   },
   {
+    id: 'star-wars',
+    name: 'Star Wars',
+    emoji: '🍑',
+    blurb: 'Be Roger, Derek, Kasen or Hendrix. Save the city from the sky, or flatten it with a butt slam!',
+    color: '#5b6cf0',
+    path: true,
+  },
+  {
     id: 'castle-siege',
     name: 'Castle Siege',
     emoji: '🏰',
