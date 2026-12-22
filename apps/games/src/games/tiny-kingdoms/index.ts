@@ -6,7 +6,7 @@ import type { FriendSession, HostSession, Session } from '../coop/session';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import {
   ANY_COST, FARM_UPGRADE, TINY_CROWD, BUILD, BUILDABLE, BUILD_KINDS, CASTLE_AT, COLOR_NAMES, Game, TILE, UNIT, UNIT_KINDS, canPlace, costText, ghostSpot,
-  type BuildKind, type Cost, type Difficulty, type Input, type Order, type Res, type Snap, type UnitKind,
+  type BuildKind, type Cost, type Difficulty, type GameOpts, type Input, type Order, type Res, type Snap, type UnitKind,
 } from './game';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
 import { gameFinished, gameStarted } from '../../lab';
@@ -57,6 +57,7 @@ const HELP = `
     <li>${icon('shield')} Hold <kbd>Shift</kbd> to block with your shield: you take a quarter of the damage.</li>
     <li>${icon('meat')} Press <kbd>1</kbd> to eat: 5 meat heals your hero a lot.</li>
     <li>👥 Playing together, heroes can hit each other and each other’s buildings (armies stay friends).</li>
+    <li>🤖 <b>Computer kingdoms</b>: on the title screen pick how many (0 to 3) take the empty corners, and turn the Black castle off for everyone against everyone. With the Black castle off, armies and towers fight other players too, and the last kingdom standing wins. In the menu (<kbd>Esc</kbd>) you can add or take out a computer kingdom while you play, and a friend who joins takes over the one in their corner.</li>
   </ul>
   <h3>Keys</h3>
   <p><kbd>WASD</kbd>/arrows walk · <kbd>Space</kbd> or click swing · <kbd>Shift</kbd> block · <kbd>1</kbd> eat · <kbd>B</kbd> build · <kbd>E</kbd> train at a building · <kbd>Q</kbd> army order · <kbd>Esc</kbd> menu. Phones get a stick and buttons.</p>
@@ -346,15 +347,18 @@ const game: GameModule = {
       showPanel(`<h2>Menu</h2>
         <button class="tk-btn" data-act="resume">Keep playing</button>
         ${friend ? '' : `<button class="tk-btn blue" data-act="friends">👥 Play with friends</button>`}
+        ${friend || !g ? '' : `<div class="tk-bots">${g.freeSlots().length ? '<button class="tk-btn ghost" data-act="addbot">🤖 Add a computer kingdom</button>' : ''}${g.kingdoms.some(k => k.bot) ? '<button class="tk-btn ghost" data-act="rmbot">Take out a computer kingdom</button>' : ''}</div>`}
         <button class="tk-btn ghost" data-act="help">How to play</button>
         <button class="tk-btn red" data-act="quit">${friend ? 'Leave the game' : 'Quit to title'}</button>
         ${net ? '<p class="tk-sub">Playing together: the game keeps going while this menu is open.</p>' : ''}`, 'pause');
     };
     const pauseAction = (act: string) => {
       if (act === 'resume') closePanel();
+      if (act === 'addbot' && g) { if (!g.addBot()) toast('Every corner is taken.'); closePanel(); }
+      if (act === 'rmbot' && g) { g.removeBot(); closePanel(); }
       if (act === 'help') showPanel(`${HELP}<button class="tk-btn" data-act="resume">Got it</button>`, 'help');
       if (act === 'quit' || act === 'title') { closePanel(); toTitle(); }
-      if (act === 'again') { const d = g?.diff ?? 'normal'; closePanel(); toTitle(); start(d); }
+      if (act === 'again') { const d = g?.diff ?? 'normal'; closePanel(); toTitle(); void start(d); }
       if (act === 'friends') {
         closePanel();
         coopMenu(wrap, { title: 'Tiny Kingdoms', prefix: COOP_PREFIX, canJoin: false, onHosted: startHosting });
@@ -363,10 +367,10 @@ const game: GameModule = {
     const showEnd = (s: Snap) => {
       if (ended) return;
       ended = true;
-      const won = s.state === 'won';
+      const won = s.ffa ? s.win === me : s.state === 'won';
       gameFinished(won ? 'win' : 'loss');
       let best = '';
-      if (won && g) {
+      if (won && g && !s.ffa) {
         const key = `tiny-kingdoms-best-${g.diff}`;
         try {
           const old = Number(localStorage.getItem(key) || 0);
@@ -374,8 +378,12 @@ const game: GameModule = {
           else best = ` Best: ${fmtTime(old)}.`;
         } catch { /* ignore */ }
       }
-      showPanel(`<h2>${won ? '🏆 Victory!' : 'The castles have fallen'}</h2>
-        <p class="tk-sub">${won ? `You knocked down the Black castle in ${fmtTime(s.t)}.${best}` : `You held out for ${s.wave} waves (${fmtTime(s.t)}).`}</p>
+      const head = s.ffa ? (won ? '🏆 Last kingdom standing!' : s.win !== undefined && s.win >= 0 ? `${COLOR_NAMES[s.win]} wins` : 'The castles have fallen') : won ? '🏆 Victory!' : 'The castles have fallen';
+      const sub = s.ffa
+        ? (won ? `You beat every other kingdom in ${fmtTime(s.t)}.` : `The game lasted ${fmtTime(s.t)}.`)
+        : won ? `You knocked down the Black castle in ${fmtTime(s.t)}.${best}` : `You held out for ${s.wave} waves (${fmtTime(s.t)}).`;
+      showPanel(`<h2>${head}</h2>
+        <p class="tk-sub">${sub}</p>
         ${net?.role === 'friend' ? '' : '<button class="tk-btn" data-act="again">Play again</button>'}
         <button class="tk-btn ghost" data-act="title">Back to the title</button>`, 'end');
     };
@@ -471,11 +479,18 @@ const game: GameModule = {
 
     // ---------- title ----------
     const best = (d: Difficulty) => { try { const v = Number(localStorage.getItem(`tiny-kingdoms-best-${d}`) || 0); return v ? ` · best ${fmtTime(v)}` : ''; } catch { return ''; } };
+    const setup: GameOpts = (() => {
+      try { const v = JSON.parse(localStorage.getItem('tiny-kingdoms-setup') || '{}'); return { black: v.black !== false, bots: Math.max(0, Math.min(3, v.bots | 0)) }; } catch { return { black: true, bots: 0 }; }
+    })();
     const showTitle = () => {
       titleEl.hidden = false;
       titleEl.innerHTML = `<div class="tk-card">
         <div class="tk-logo"><span>Tiny Kingdoms</span></div>
         <p class="tk-sub">Grow your kingdom, train an army and knock down the Black castle. Up to 4 players.</p>
+        <div class="tk-setup">
+          <button class="tk-btn ghost" data-c="black">🏰 Black castle: <b>${setup.black ? 'On' : 'Off'}</b><small>${setup.black ? 'Team up against it' : 'Everyone for themselves'}</small></button>
+          <button class="tk-btn ghost" data-c="bots">🤖 Computer kingdoms: <b>${setup.bots}</b><small>${setup.bots ? 'They take the empty corners' : 'Tap for more'}</small></button>
+        </div>
         <div class="tk-diffs">
           <button class="tk-btn" data-d="easy">Easy<small>Slow attacks${best('easy')}</small></button>
           <button class="tk-btn blue" data-d="normal">Normal<small>The real thing${best('normal')}</small></button>
@@ -496,6 +511,11 @@ const game: GameModule = {
       if (c === 'exit') onExit();
       if (c === 'help') titleEl.innerHTML = `<div class="tk-card tk-help">${HELP}<button class="tk-btn" data-c="back">Back</button></div>`;
       if (c === 'back') showTitle();
+      if (c === 'black' || c === 'bots') {
+        if (c === 'black') setup.black = !setup.black; else setup.bots = (setup.bots + 1) % 4;
+        try { localStorage.setItem('tiny-kingdoms-setup', JSON.stringify(setup)); } catch { /* ignore */ }
+        showTitle();
+      }
       if (c === 'join') coopMenu(wrap, { title: 'Tiny Kingdoms', prefix: COOP_PREFIX, canHost: false, onJoined: s => { void artLoad.then(() => startFriend(s)); } });
     });
 
@@ -505,14 +525,15 @@ const game: GameModule = {
       if (stopped) return;
       const seed = (Math.random() * 1e9) | 0;
       me = 0;
-      g = new Game(seed, d);
+      g = new Game(seed, d, setup);
       g.addKingdom(0);
+      for (let i = 0; i < setup.bots; i++) g.addBot();
       if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __tk: Game }).__tk = g;
       ren = new Renderer(canvas, seed);
       ren.setNodes(g.nodes());
       ren.resize();
       beginPlay();
-      toast('Build, train an army, then knock down the Black castle in the middle!');
+      toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle!' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
       orderBtn.innerHTML = `${ORDER_ICON.follow} ${ORDER_TEXT.follow}`;
     };
     const beginPlay = () => {
@@ -587,11 +608,13 @@ const game: GameModule = {
       const s = lastSnap;
       if (s && k) {
         const hero = ren.ent(k.h);
-        const key = `${k.g}|${k.w}|${k.m}|${k.pop}|${k.cap}|${s.wave}|${s.next}|${s.bhp}|${hero?.hp}|${k.r}|${k.o}`;
+        const key = `${k.g}|${k.w}|${k.m}|${k.pop}|${k.cap}|${s.wave}|${s.next}|${s.bhp}|${hero?.hp}|${k.r}|${k.o}|${s.k.filter(x => !x.out).length}`;
         if (key !== hudKey) {
           hudKey = key;
           resEl.innerHTML = `<span>${icon('gold')}${k.g}</span><span>${icon('wood')}${k.w}</span><span>${icon('meat')}${k.m}</span><span class="tk-pop" title="Units / room">👥 ${k.pop}/${k.cap}</span>`;
-          waveEl.innerHTML = `<span>${s.wave ? `Wave ${s.wave} · ` : ''}next attack in <b>${fmtTime(s.next)}</b></span><span class="tk-bhp" title="Black castle"><i style="width:${s.bhp}%"></i></span>`;
+          waveEl.innerHTML = s.ffa
+            ? `<span>Everyone for themselves · <b>${s.k.filter(x => !x.out).length}</b> kingdoms left</span>`
+            : `<span>${s.wave ? `Wave ${s.wave} · ` : ''}next attack in <b>${fmtTime(s.next)}</b></span><span class="tk-bhp" title="Black castle"><i style="width:${s.bhp}%"></i></span>`;
           heroEl.innerHTML = hero ? `<span class="tk-hp"><i style="width:${hero.hp}%"></i></span>` : `<span class="tk-down">Back in ${Math.max(0, k.r)}…</span>`;
           orderBtn.innerHTML = `${ORDER_ICON[k.o]} ${ORDER_TEXT[k.o]}`;
         }
