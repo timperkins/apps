@@ -86,6 +86,8 @@ function makeSfx(save: Save) {
     boom: () => { tone(110, 0.35, 'sawtooth', 0.1, -60); tone(60, 0.4, 'square', 0.06, -20); },
     hit: () => tone(200, 0.2, 'square', 0.07, -120),
     splash: () => tone(500, 0.2, 'sine', 0.04, -350),
+    cast: () => { tone(900, 0.25, 'sine', 0.04, -500); tone(300, 0.15, 'sine', 0.04, -150, 0.25); },
+    bite: () => { tone(700, 0.08, 'triangle', 0.07); tone(900, 0.1, 'triangle', 0.07, 0, 0.1); },
     coin: () => { tone(1200, 0.07, 'square', 0.04); tone(1600, 0.09, 'square', 0.04, 0, 0.06); },
     bell: () => { tone(880, 0.6, 'sine', 0.07); tone(1320, 0.6, 'sine', 0.04, 0, 0.02); },
     sink: () => [300, 240, 180, 120].forEach((f, i) => tone(f, 0.3, 'triangle', 0.08, -40, i * 0.12)),
@@ -156,6 +158,7 @@ const game: GameModule = {
     const panel = wrap.querySelector<HTMLElement>('[data-panel]')!;
     const toastEl = wrap.querySelector<HTMLElement>('[data-toast]')!;
     const pads = wrap.querySelectorAll<HTMLElement>('[data-pad]');
+    const fireBtn = wrap.querySelector<HTMLElement>('[data-k="fire"]');
     let toastT = 0;
     const toast = (s: string) => { toastEl.innerHTML = s; toastEl.hidden = false; toastEl.style.opacity = '1'; toastT = 3; };
     if (matchMedia('(pointer: coarse)').matches) pads.forEach((p) => (p.hidden = false));
@@ -200,6 +203,11 @@ const game: GameModule = {
     let px = save.x, py = save.y, ang = save.ang, sp = 0, sails = 0, hp = Math.min(save.hp, maxHp()), fireCd = 0, invuln = 0;
     let pirates: Pirate[] = [], balls: Ball[] = [], crates: Crate[] = [], fxs: Fx[] = [];
     let dayT = 0, docked = false;
+    // fishing: Space casts a line when no pirate is close, and Space again when the bobber dips reels in a catch
+    let line: { x: number; y: number; t: number; wait: number } | null = null;
+    let fishPress = false;
+    const BITE = 1.1;
+    const pirateNear = () => pirates.some((p) => !p.sunk && Math.hypot(p.x - px, p.y - py) < 520);
     let keys = new Set<string>();
     const near = () => PORTS.find((p) => Math.hypot(p.x - px, p.y - py) < p.r + 90);
     const dangerAt = (x: number, y: number) => Math.min(5, Math.hypot(x - 900, y - 1500) / 800);
@@ -248,6 +256,44 @@ const game: GameModule = {
         showPanel(`<h2>🏴‍☠️ You sank Pirate Queen Morwenna!</h2><p>Her flagship, the <b>Salty Grin</b>, sinks into Skull Reef. The seas are safe... mostly!</p><p>Grab her treasure chest: <b>🪙 10,000</b>!</p><button class="tw-big" data-a="close">Yo ho ho!</button>`);
       }
     }
+    function fishAction() {
+      if (docked || ov.classList.contains('show')) return;
+      if (!line) {
+        if (cargoUsed() >= maxCargo()) { toast('📦 Your hold is full! Sell some cargo first.'); return; }
+        const side = ang + Math.PI / 2;
+        line = { x: px + Math.cos(side) * 80, y: py + Math.sin(side) * 80, t: 0, wait: 1.5 + Math.random() * 3 };
+        sails = 0; sfx.cast();
+        return;
+      }
+      const biting = line.t >= line.wait && line.t <= line.wait + BITE;
+      if (!biting) { line = null; toast('🎣 Too early! Wait for the bobber to dip, then press Space.'); return; }
+      catchFish(line.x, line.y);
+      line.t = 0; line.wait = 1.5 + Math.random() * 3;
+    }
+    function catchFish(x: number, y: number) {
+      const room = maxCargo() - cargoUsed();
+      const say = (s: string, c = '#fff') => fxs.push({ x, y: y - 30, life: 1.4, kind: 'txt', s, c });
+      const r = Math.random();
+      if (r < 0.03) {
+        const gold = Math.round(80 + Math.random() * 120 + 60 * save.ship);
+        save.gold += gold; save.earned += gold; sfx.win(); say(`Treasure chest! +🪙${gold}`, '#ffd84a');
+        recordStat(GAME_ID, 'Treasure fished up');
+      } else if (r < 0.08) {
+        save.gold += 5; save.earned += 5; sfx.coin(); say('🥾 An old boot! +🪙5', '#ffd84a');
+      } else if (r < 0.14) {
+        if (room < 1) { line = null; toast('📦 Your hold is full! Sell some cargo first.'); return; }
+        save.cargo.pearls = (save.cargo.pearls ?? 0) + 1; sfx.coin(); say('+1 🦪 A pearl!');
+      } else {
+        let n = 1 + Math.floor(Math.random() * 3) + Math.floor(save.ship / 2);
+        const big = Math.random() < 0.12;
+        if (big) n *= 3;
+        n = Math.min(n, room);
+        if (n < 1) { line = null; toast('📦 Your hold is full! Sell some cargo first.'); return; }
+        save.cargo.fish = (save.cargo.fish ?? 0) + n; sfx.coin(); say(`${big ? 'Whopper! ' : ''}+${n} 🐟`);
+        recordStat(GAME_ID, 'Fish caught', n);
+      }
+      persist();
+    }
     function hurtMe(d: number) {
       if (invuln > 0) return;
       hp -= d; invuln = 0.15; sfx.hit();
@@ -289,7 +335,18 @@ const game: GameModule = {
       const push = islandPush(px, py, 22);
       if (push) { px += push.nx * push.depth; py += push.ny * push.depth; if (sp > 90) { hurtMe(5); toast('💥 Bonk! Watch out for the rocks!'); } sp *= 0.3; }
       fireCd = Math.max(0, fireCd - dt); invuln = Math.max(0, invuln - dt);
-      if ((keys.has('Space') || held.has('fire')) && fireCd <= 0) { fire(px, py, ang, Math.min(4, ship().guns), 12 * (1 + 0.2 * upl('cannon')) * (1 + save.ship * 0.25), true); fireCd = 1.3; }
+      const fighting = pirateNear();
+      if (fireBtn && fireBtn.textContent !== (fighting ? '💥' : '🎣')) fireBtn.textContent = fighting ? '💥' : '🎣';
+      if (fighting && line) { line = null; toast('🏴‍☠️ Pirates! You reel in your line.'); }
+      if (fishPress && !fighting) fishAction();
+      fishPress = false;
+      if (line) {
+        line.t += dt;
+        if (up || touchTarget || Math.hypot(line.x - px, line.y - py) > 240) { line = null; toast('🎣 You reeled in your line.'); }
+        else if (line.t >= line.wait && line.t - dt < line.wait) { sfx.bite(); fxs.push({ x: line.x, y: line.y, life: 0.5, kind: 'splash' }); }
+        else if (line.t > line.wait + BITE) { line.t = 0; line.wait = 1.5 + Math.random() * 3; fxs.push({ x: line.x, y: line.y - 20, life: 1, kind: 'txt', s: 'It got away!', c: '#fff' }); }
+      }
+      if (fighting && (keys.has('Space') || held.has('fire')) && fireCd <= 0) { fire(px, py, ang, Math.min(4, ship().guns), 12 * (1 + 0.2 * upl('cannon')) * (1 + save.ship * 0.25), true); fireCd = 1.3; }
       // pirates
       const wanted = Math.min(9, 3 + Math.floor(save.day / 4) + rankIdx());
       if (pirates.filter((p) => !p.queen && !p.sunk).length < wanted && Math.random() < dt * 0.3) spawnPirate();
@@ -484,6 +541,21 @@ const game: GameModule = {
         }
       }
       if (!docked) drawShip(ctx, px, py, ang, 1.35, invuln > 0 ? '#ffaaaa' : '#8a5a3a', ship().sail, save.ship, '#d83a3a', sails, t);
+      if (line && !docked) {
+        const biting = line.t >= line.wait && line.t <= line.wait + BITE;
+        const bob = biting ? 4 + Math.sin(t * 30) * 2 : Math.sin(t * 3) * 2;
+        const rx = px + Math.cos(ang + Math.PI / 2) * 22, ry = py + Math.sin(ang + Math.PI / 2) * 22;
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(rx, ry);
+        ctx.quadraticCurveTo((rx + line.x) / 2, (ry + line.y) / 2 + 18, line.x, line.y + bob); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(line.x, line.y + 4, 12 + Math.sin(t * 2) * 2, 5, 0, 0, 7); ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = INK;
+        ctx.beginPath(); ctx.arc(line.x, line.y + bob, 7, Math.PI, 0); ctx.fillStyle = '#e8403a'; ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(line.x, line.y + bob, 7, 0, Math.PI); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+        if (biting) {
+          ctx.font = '900 22px ui-rounded, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = INK;
+          ctx.strokeText('❗ SPACE!', line.x, line.y - 18); ctx.fillStyle = '#ffd84a'; ctx.fillText('❗ SPACE!', line.x, line.y - 18);
+        }
+      }
       for (const b of balls) { ctx.beginPath(); ctx.arc(b.x, b.y, 4.5, 0, 7); ctx.fillStyle = '#1a1a1a'; ctx.fill(); }
       for (const f of fxs) {
         if (f.kind === 'splash') { ctx.strokeStyle = `rgba(255,255,255,${f.life * 2})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, (0.5 - f.life) * 30 + 4, 0, 7); ctx.stroke(); }
@@ -557,7 +629,7 @@ const game: GameModule = {
       showPanel(`<h1>⛵ Trade Winds</h1><p>Ahoy, ${save.trips ? 'welcome back' : 'new captain'}! You have a little dinghy and 🪙 ${save.gold.toLocaleString()}.</p>
         <p>Buy goods where they're <b>cheap</b> 🏷️ and sell them where they're <b>wanted</b> ⭐. Take jobs at taverns. Sink pirates 🏴‍☠️ for treasure. Buy bigger ships!</p>
         <p>🎯 Become a <b>Commodore</b> to face Pirate Queen Morwenna, then buy the <b>Golden Lighthouse</b> (🪙 50,000) in Pebble Harbor.</p>
-        <p><small>⬆️ raise sails · ⬇️ lower sails · ⬅️➡️ steer · Space fire cannons · E dock${matchMedia('(pointer: coarse)').matches ? ' · or tap the sea to sail there' : ''}</small></p>
+        <p><small>⬆️ raise sails · ⬇️ lower sails · ⬅️➡️ steer · Space: fish 🎣 (or fire cannons when pirates are close) · E dock${matchMedia('(pointer: coarse)').matches ? ' · or tap the sea to sail there' : ''}</small></p>
         <button class="tw-big" data-a="close">⛵ Set sail!</button>`);
     }
     function cargoScreen() {
@@ -588,6 +660,7 @@ const game: GameModule = {
     const onKey = (e: KeyboardEvent) => {
       if (e.type === 'keyup') { keys.delete(e.code); return; }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.code === 'Space' && !e.repeat && !keys.has('Space')) fishPress = true;
       keys.add(e.code);
       if (e.code === 'KeyE' && !docked && !ov.classList.contains('show')) dock();
       if (e.code === 'Escape' && ov.classList.contains('show') && !docked) hideOv();
@@ -597,7 +670,7 @@ const game: GameModule = {
     window.addEventListener('blur', onBlur);
     wrap.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => {
       const k = b.dataset.k!;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); held.add(k); touchTarget = null; });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); held.add(k); touchTarget = null; if (k === 'fire') fishPress = true; });
       const off = () => held.delete(k);
       b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
     });
@@ -664,7 +737,7 @@ const game: GameModule = {
     renderHud();
     intro();
     raf = requestAnimationFrame(frame);
-    if (import.meta.env.DEV) (window as unknown as { __tw?: unknown }).__tw = { save, dock, get state() { return { px, py, hp, pirates: pirates.length, sunk: save.sunk }; }, get pirates() { return pirates; }, tp: (x: number, y: number) => { px = x; py = y; } };
+    if (import.meta.env.DEV) (window as unknown as { __tw?: unknown }).__tw = { save, dock, get state() { return { px, py, hp, pirates: pirates.length, sunk: save.sunk }; }, get pirates() { return pirates; }, get line() { return line; }, clearPirates: () => { pirates = []; }, tp: (x: number, y: number) => { px = x; py = y; } };
     void onExit;
 
     return () => {

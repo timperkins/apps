@@ -291,10 +291,11 @@ export const RULES: Record<string, GameRules> = {
       'Sail to a port and **dock**. Buy goods where they\'re 🏷️ **cheap** and sell them where they\'re ⭐ **wanted**. Prices change every day.',
       'Take **jobs** at the tavern: bring goods to another port for big pay. A yellow arrow points the way.',
       '**Pirates** 🏴‍☠️ chase you and fire cannons from their sides. Fire back (your cannons shoot out of both sides too) and grab their treasure. They get tougher far from Pebble Harbor.',
+      '🎣 **Fish!** Away from pirates, press **Space** to cast your line. When the bobber dips, press **Space** again to catch fish, then sell them at ports that want 🐟. Sometimes you catch a pearl, an old boot or a treasure chest!',
       'If your ship sinks you lose your cargo and some gold. **Repair** at the shipyard and buy **upgrades** and **bigger ships**.',
       'Earn gold to go up in rank. At **Commodore** the Pirate Queen appears near Skull Reef. The **Golden Lighthouse** costs 🪙 50,000 in Pebble Harbor.',
     ],
-    keys: ['↑ raise sails, ↓ lower sails', '← → steer', 'Space fire cannons', 'E dock', 'Phones: tap the sea to sail there, or use the buttons'],
+    keys: ['↑ raise sails, ↓ lower sails', '← → steer', 'Space: fish (cast, then again when the bobber dips)', 'Space near pirates: fire cannons', 'E dock', 'Phones: tap the sea to sail there, or use the buttons'],
   },
   'school-life': {
     goal: 'Live through school from **kindergarten** to the **9,004,000,000th year of college**, and finish each grade\'s goal.',
