@@ -1,4 +1,4 @@
-// Stack & Siege sounds, made from Web Audio tones and noise (no files).
+// Castle Wars (first called Stack & Siege) sounds, made from Web Audio tones and noise (no files).
 export type Sound = 'place' | 'remove' | 'cannon' | 'catapult' | 'mortar' | 'thud' | 'crack' | 'boom' | 'king' | 'win' | 'lose' | 'click' | 'coin' | 'fanfare';
 
 const KEY = 'stack-siege-muted';
