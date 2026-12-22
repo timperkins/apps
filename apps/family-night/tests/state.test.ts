@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { JOBS, MYSTERY, MYSTERY_JOBS, PEOPLE } from '../src/jobs';
-import { jobOf, mysteryPerson, personWith, START, turn, undo } from '../src/state';
+import { canRespin, jobOf, mysteryPerson, personWith, respin, START, turn, undo } from '../src/state';
 import { archieAt, DURATION, TURN, wheelAt } from '../src/archie';
 
 test('every week each job has one person, and everyone moves to a new job', () => {
@@ -26,11 +26,25 @@ test('all 50 mystery jobs come up before any repeats', () => {
   expect(again.used).toEqual([again.mystery]);
 });
 
+test('one respin a week, and the job turned down goes back in the pile', () => {
+  const one = turn(START, 1);
+  const two = respin(one);
+  expect(two.mystery).not.toBe(one.mystery);
+  expect(two.used).toEqual([two.mystery]);
+  expect(two.turns).toBe(one.turns);
+  expect(respin(two)).toBe(two);
+  expect(canRespin(turn(two, 2))).toBe(true);
+  expect(canRespin(START)).toBe(false);
+  // Even when every job has been used.
+  const all = { ...one, used: MYSTERY_JOBS.map((_, i) => i) };
+  expect(respin(all).mystery).not.toBe(all.mystery);
+});
+
 test('undo puts back last week, once', () => {
   const one = turn(START, 1);
   const two = turn(one, 2);
   const back = undo(two);
-  expect(back).toEqual({ ...one, prev: null });
+  expect(back).toEqual({ ...one, respun: true, prev: null });
   expect(undo(back)).toBe(back);
 });
 

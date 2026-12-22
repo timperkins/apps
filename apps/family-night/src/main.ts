@@ -1,22 +1,23 @@
 import './style.css';
 import { archieAt, drawArchie, DURATION, finished, resting, TURN, wheelAt } from './archie';
 import { MYSTERY_JOBS, PEOPLE } from './jobs';
-import { reveal } from './reveal';
+import { closeReveal, reveal } from './reveal';
 import * as sound from './sound';
-import { mysteryPerson, turn, turnedRecently, undo, type WheelState } from './state';
-import { openStore, type Store } from './store';
+import { canRespin, mysteryPerson, respin, turn, turnedRecently, undo, type WheelState } from './state';
+import { openStore, sameWeek, type Access, type Store } from './store';
 import { rosterHtml, setWheel, wheelSvg } from './wheel';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML = `<main>
+app.innerHTML = `<main class="locked">
   <header><h1>Family Night</h1><p class="when" aria-live="polite">Getting the wheel…</p></header>
+  <div class="gate" hidden><p></p><button class="google">Sign in with Google</button></div>
   <div class="wheel">${wheelSvg()}</div>
   <div class="controls">
     <button class="big" disabled><span>Turn the wheel!</span></button>
     <div class="ask" hidden><p></p><div><button class="yes">Turn it again</button><button class="no">Leave it</button></div></div>
   </div>
   <ul class="roster"></ul>
-  <footer><button class="undo" hidden>Undo last turn</button><button class="mute"></button></footer>
+  <footer><button class="again" hidden>Respin the mystery job</button><button class="undo" hidden>Undo last turn</button><button class="mute"></button><button class="leave">Sign out</button></footer>
 </main>`;
 
 const $ = <T extends Element = HTMLElement>(s: string) => app.querySelector<T>(s)!;
@@ -26,6 +27,7 @@ const big = $<HTMLButtonElement>('.big');
 const ask = $('.ask');
 const when = $('.when');
 const undoBtn = $<HTMLButtonElement>('.undo');
+const againBtn = $<HTMLButtonElement>('.again');
 const muteBtn = $('.mute');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -47,6 +49,7 @@ function paint(s: WheelState, hideMystery = false): void {
     ? `Jobs for ${new Date(s.turnedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`
     : 'Push the button to get Archie started.';
   undoBtn.hidden = !s.prev || hideMystery;
+  againBtn.hidden = !canRespin(s) || hideMystery;
 }
 
 function setBusy(on: boolean): void {
@@ -54,7 +57,7 @@ function setBusy(on: boolean): void {
   document.body.classList.toggle('busy', on);
   $('.big span').textContent = on ? 'Skip' : 'Turn the wheel!';
   big.classList.toggle('skip', on);
-  undoBtn.disabled = on;
+  undoBtn.disabled = againBtn.disabled = on;
 }
 
 function animateTurn(from: number): Promise<void> {
@@ -86,21 +89,28 @@ function animateTurn(from: number): Promise<void> {
   });
 }
 
-/** Brings the screen up to `latest`: the full show for one turn forward, straight there for anything else. */
+/**
+ * Brings the screen up to `latest`: the full show for one turn forward, a new
+ * reveal for a respin, and straight there for anything else.
+ */
 async function catchUp(): Promise<void> {
   if (busy || !latest) return;
   const next = latest;
-  if (shown && next.turns === shown.turns + 1) {
+  const turned = shown?.turns === next.turns - 1;
+  const respun = shown?.turns === next.turns && !!next.respun && !shown.respun;
+  if (shown && (turned || respun)) {
     skip = false;
     setBusy(true);
     ask.hidden = true;
-    turning = true;
-    if (!calm.matches) await animateTurn(shown.turns);
-    turning = false;
-    doneAt = performance.now();
+    if (turned) {
+      turning = true;
+      if (!calm.matches) await animateTurn(shown.turns);
+      turning = false;
+      doneAt = performance.now();
+    }
     shown = next;
     paint(next, true);
-    await reveal(PEOPLE[mysteryPerson(next.turns)], next.mystery, calm.matches);
+    await reveal(PEOPLE[mysteryPerson(next.turns)], next.mystery, calm.matches, !!next.respun, canRespin(next) ? () => save(respin) : null);
     paint(next);
     setBusy(false);
     // Another device may have moved the wheel meanwhile.
@@ -117,6 +127,17 @@ async function catchUp(): Promise<void> {
 function trouble(e: unknown): void {
   console.error(e);
   when.textContent = 'Can’t reach the wheel. Check the internet connection, then reload.';
+}
+
+/** Shows the wheel to the family, and a sign-in button to everyone else. */
+function gate(a: Access): void {
+  const locked = a.status !== 'in';
+  $('main').classList.toggle('locked', locked);
+  $('.gate').hidden = !locked;
+  if (!locked) return;
+  closeReveal();
+  when.textContent = '';
+  $('.gate p').textContent = a.status === 'denied' ? `${a.email} isn’t on the Family Night list. Try another account.` : 'Sign in to see this week’s jobs.';
 }
 
 async function save(change: (s: WheelState) => WheelState): Promise<void> {
@@ -161,6 +182,18 @@ $<HTMLButtonElement>('.no').onclick = () => {
   big.focus();
 };
 undoBtn.onclick = () => void save(undo);
+againBtn.onclick = () => {
+  sound.unlock();
+  void save(respin);
+};
+$<HTMLButtonElement>('.google').onclick = () => {
+  store.signIn().catch((e: unknown) => {
+    console.error(e);
+    $('.gate p').textContent = 'Google sign-in didn’t work. Please try again.';
+  });
+};
+// Reloading clears the wheel from the page as well.
+$<HTMLButtonElement>('.leave').onclick = () => void store.signOut().then(() => location.reload());
 const showMute = () => (muteBtn.textContent = sound.isMuted() ? 'Sound is off' : 'Sound is on');
 muteBtn.onclick = () => {
   sound.toggleMute();
@@ -179,7 +212,9 @@ openStore()
     store = s;
     s.watch((state) => {
       latest = state;
+      // A respin or undo from any device replaces the badge that's up.
+      if (busy && shown && !turning && !sameWeek(state, shown)) closeReveal();
       void catchUp();
-    }, trouble);
+    }, gate, trouble);
   })
   .catch(trouble);

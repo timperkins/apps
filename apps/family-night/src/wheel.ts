@@ -10,11 +10,11 @@ export const ICONS: readonly string[] = [
   // Conducting: a baton and a note
   `<path d="M-30 24L20-26" stroke-width="7"/><circle cx="-31" cy="25" r="9" fill="currentColor"/><path d="M16 26V-2l20-5v26"/><ellipse cx="9" cy="27" rx="8" ry="6" fill="currentColor"/><ellipse cx="29" cy="20" rx="8" ry="6" fill="currentColor"/>`,
   // Lesson: an open book
-  `<path d="M0-16q-17-13-38-8v44q21-5 38 8q17-13 38-8v-44q-21-5-38 8zM0-16v44" fill="#fff"/><path d="M-27-10q9-1 17 4M-27 3q9-1 17 4M27-10q-9-1-17 4M27 3q-9-1-17 4" stroke-width="4"/>`,
+  `<path d="M0-16q-17-13-38-8v44q21-5 38 8q17-13 38-8v-44q-21-5-38 8zM0-16v44" fill="#fff3e0"/><path d="M-27-10q9-1 17 4M-27 3q9-1 17 4M27-10q-9-1-17 4M27 3q-9-1-17 4" stroke-width="4"/>`,
   // Game: a die
-  `<rect x="-28" y="-28" width="56" height="56" rx="12" fill="#fff" transform="rotate(-10)"/><g fill="currentColor" stroke="none" transform="rotate(-10)"><circle cx="-13" cy="-13" r="6"/><circle cx="13" cy="-13" r="6"/><circle r="6"/><circle cx="-13" cy="13" r="6"/><circle cx="13" cy="13" r="6"/></g>`,
+  `<rect x="-28" y="-28" width="56" height="56" rx="12" fill="#fff3e0" transform="rotate(-10)"/><g fill="currentColor" stroke="none" transform="rotate(-10)"><circle cx="-13" cy="-13" r="6"/><circle cx="13" cy="-13" r="6"/><circle r="6"/><circle cx="-13" cy="13" r="6"/><circle cx="13" cy="13" r="6"/></g>`,
   // Treat: a cupcake
-  `<path d="M-23 4l7 26h32l7-26z" fill="#fff"/><path d="M-30 4q-6-16 10-20q3-15 20-15t20 15q16 4 10 20z" fill="#ff8fb3"/><circle cy="-32" r="6" fill="#e8343f"/><path d="M-8 10l3 14M8 10l-3 14" stroke-width="4"/>`,
+  `<path d="M-23 4l7 26h32l7-26z" fill="#fff3e0"/><path d="M-30 4q-6-16 10-20q3-15 20-15t20 15q16 4 10 20z" fill="#ffab40"/><circle cy="-32" r="6" fill="#ff7043"/><path d="M-8 10l3 14M8 10l-3 14" stroke-width="4"/>`,
   // Mystery: a question mark
   `<path d="M-17-14q0-18 18-18t18 17q0 11-11 16q-7 4-7 13" stroke-width="11"/><circle cx="1" cy="30" r="7" fill="currentColor" stroke="none"/>`,
 ];
@@ -33,7 +33,7 @@ export function wheelSvg(): string {
   }).join('');
   const labels = JOBS.map((job, i) => {
     const p = pegPoint(slot(i), 208);
-    return `<g class="job${i === MYSTERY ? ' mystery' : ''}" data-x="${p.x}" data-y="${p.y}">
+    return `<g class="job" data-x="${p.x}" data-y="${p.y}">
       <g class="icon" transform="translate(0 -24)">${ICONS[i]}</g><text y="46" text-anchor="middle">${job.name}</text></g>`;
   }).join('');
   const names = PEOPLE.map((name, i) => {
@@ -48,7 +48,7 @@ export function wheelSvg(): string {
       <circle cx="${HUB.x}" cy="${HUB.y}" r="${RIM}" class="ring"/>${labels}</g>
     <circle cx="${HUB.x}" cy="${HUB.y}" r="46" class="hub"/><circle cx="${HUB.x}" cy="${HUB.y}" r="14" class="bolt"/>
     ${names}
-    <g class="crate"><rect x="8" y="${CRATE_TOP + 5}" width="126" height="122" rx="4"/><path d="M8 ${CRATE_TOP + 32}h126M8 ${CRATE_TOP + 100}h126"/><text x="71" y="${CRATE_TOP + 77}" text-anchor="middle">ARCHIE</text></g>
+    <g class="crate"><rect x="-8" y="${CRATE_TOP + 4}" width="150" height="181"/><path d="M-8 ${CRATE_TOP + 34}h150M-8 ${CRATE_TOP + 154}h150"/><text x="67" y="${CRATE_TOP + 115}" text-anchor="middle">ARCHIE</text></g>
     ${ARCHIE_SVG}
   </svg>`;
 }

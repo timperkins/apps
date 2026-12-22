@@ -1,6 +1,8 @@
-// Archie, the stick figure who turns the wheel by hand. This file is pure motion: `wheelAt(t)` is how
+// Archie, the toddler who turns the wheel by hand. sprite.ts draws the pixels; this file is the motion: `wheelAt(t)` is how
 // far the wheel has moved (degrees) and `archieAt(t)` is Archie's pose, both from seconds since the
 // button was pushed. Archie's hands follow the peg they're holding, so the two always agree.
+
+import { pixels, pixelSvg } from './sprite';
 
 export interface Pt {
   x: number;
@@ -28,7 +30,7 @@ export const PEGS = 15;
 export const GRAB = 172;
 export const TURN = 72;
 const PULL = TURN / 3;
-export const CRATE_TOP = 805;
+export const CRATE_TOP = 745;
 export const DURATION = 13;
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -71,41 +73,42 @@ export function pegPoint(deg: number, r = PEG): Pt {
 }
 
 const STAND: Pose = {
-  hip: { x: 68, y: CRATE_TOP - 97 },
-  neck: { x: 68, y: CRATE_TOP - 183 },
-  handL: { x: 38, y: CRATE_TOP - 70 },
-  handR: { x: 98, y: CRATE_TOP - 70 },
-  footL: { x: 46, y: CRATE_TOP },
-  footR: { x: 90, y: CRATE_TOP },
+  hip: { x: 50, y: CRATE_TOP - 56 },
+  neck: { x: 50, y: CRATE_TOP - 112 },
+  handL: { x: 4, y: CRATE_TOP - 50 },
+  handR: { x: 98, y: CRATE_TOP - 50 },
+  footL: { x: 26, y: CRATE_TOP },
+  footR: { x: 72, y: CRATE_TOP },
   effort: 0,
   mood: 'calm',
   says: '',
 };
 
 export function resting(t: number): Pose {
-  const breathe = Math.sin(t * 2) * 2;
-  return { ...STAND, neck: { x: 68, y: STAND.neck.y + breathe }, handL: { x: 38, y: STAND.handL.y + breathe }, handR: { x: 98, y: STAND.handR.y + breathe } };
+  const breathe = Math.sin(t * 2) * 3;
+  return { ...STAND, neck: { ...STAND.neck, y: STAND.neck.y + breathe }, handL: { ...STAND.handL, y: STAND.handL.y + breathe }, handR: { ...STAND.handR, y: STAND.handR.y + breathe } };
 }
 
-/** Flopped on the edge of the crate, one arm up in weak triumph. */
+/** Flopped on the edge of the crate, feet swinging, clapping for a job well done. */
 export function finished(t: number): Pose {
-  const puff = Math.sin(t * 5) * 4;
+  const puff = Math.sin(t * 5) * 3;
+  const clap = Math.abs(Math.sin(t * 7)) * 17;
   return {
-    hip: { x: 112, y: CRATE_TOP - 6 },
-    neck: { x: 98, y: CRATE_TOP - 88 + puff },
-    handL: { x: 26, y: CRATE_TOP - 136 + puff / 2 },
-    handR: { x: 126, y: CRATE_TOP - 6 },
-    footL: { x: 146, y: CRATE_TOP + 78 + Math.sin(t * 2.2) * 5 },
-    footR: { x: 160, y: CRATE_TOP + 74 - Math.sin(t * 2.2) * 5 },
-    effort: 0.55,
+    hip: { x: 82, y: CRATE_TOP - 12 },
+    neck: { x: 74, y: CRATE_TOP - 74 + puff },
+    handL: { x: 80 - clap, y: CRATE_TOP - 42 },
+    handR: { x: 92 + clap, y: CRATE_TOP - 42 },
+    footL: { x: 104, y: CRATE_TOP + 50 + Math.sin(t * 2.2) * 6 },
+    footR: { x: 132, y: CRATE_TOP + 48 - Math.sin(t * 2.2) * 6 },
+    effort: 0.3,
     mood: 'proud',
-    says: 'Ta-da…',
+    says: 'Ta-da!',
   };
 }
 
 function rubHands(t: number): Pose {
   const rub = Math.sin(t * 22) * 9;
-  return { ...STAND, handL: { x: 84, y: 690 + rub }, handR: { x: 94, y: 690 - rub }, says: t > 0.3 ? 'Okay…' : '' };
+  return { ...STAND, handL: { x: 48, y: CRATE_TOP - 74 + rub }, handR: { x: 62, y: CRATE_TOP - 74 - rub }, says: t > 0.3 ? 'Okay…' : '' };
 }
 
 /** Pulling on a peg: tiptoe when it's high, deep squat and leaning back when it's low. */
@@ -115,12 +118,12 @@ function pull(t: number, start: number, from: number, effort: number, shake: num
   const p = pegPoint(GRAB - moved);
   const s = Math.sin(t * 55) * shake * ease((t - start) / 0.3);
   return {
-    hip: { x: mix(78, 86, k) + s * 0.4, y: mix(CRATE_TOP - 93, CRATE_TOP - 50, k) },
-    neck: { x: mix(84, 58, k) + s, y: mix(CRATE_TOP - 180, CRATE_TOP - 128, k) },
-    handL: { x: p.x - 5, y: p.y + 6 },
-    handR: { x: p.x + 7, y: p.y - 4 },
-    footL: { x: 46, y: CRATE_TOP },
-    footR: { x: 104, y: CRATE_TOP },
+    hip: { x: mix(52, 58, k) + s * 0.4, y: mix(CRATE_TOP - 60, CRATE_TOP - 38, k) },
+    neck: { x: mix(46, 30, k) + s, y: mix(CRATE_TOP - 120, CRATE_TOP - 92, k) },
+    handL: { x: p.x - 8, y: p.y + 8 },
+    handR: { x: p.x + 6, y: p.y - 2 },
+    footL: { x: 28, y: CRATE_TOP },
+    footR: { x: 78, y: CRATE_TOP },
     effort,
     mood: 'strain',
     says,
@@ -135,24 +138,24 @@ function hang(t: number): Pose {
   const kick = Math.sin((t - H2[0]) * 15) * 16;
   return {
     ...base,
-    footL: { x: mix(base.footL.x, 52 + kick, up), y: mix(CRATE_TOP, CRATE_TOP - 22 - Math.abs(kick) * 0.6, up) },
-    footR: { x: mix(base.footR.x, 98 + kick, up), y: mix(CRATE_TOP, CRATE_TOP - 26 + Math.abs(kick) * 0.4, up) },
+    footL: { x: mix(base.footL.x, 34 + kick, up), y: mix(CRATE_TOP, CRATE_TOP - 14 - Math.abs(kick) * 0.6, up) },
+    footR: { x: mix(base.footR.x, 70 + kick, up), y: mix(CRATE_TOP, CRATE_TOP - 20 + Math.abs(kick) * 0.4, up) },
   };
 }
 
 function wipeBrow(t: number): Pose {
   const w = Math.sin(t * 9) * 13;
-  return { ...STAND, neck: { x: 64, y: 636 }, handL: { x: 34, y: 742 }, handR: { x: 72 + w, y: 566 }, effort: 0.45, mood: 'tired', says: 'Phew.' };
+  return { ...STAND, neck: { x: 46, y: CRATE_TOP - 108 }, handL: { x: 4, y: CRATE_TOP - 50 }, handR: { x: 62 + w, y: CRATE_TOP - 172 }, effort: 0.45, mood: 'tired', says: 'Phew.' };
 }
 
 function handsOnKnees(t: number): Pose {
-  const puff = Math.sin(t * 11) * 6;
+  const puff = Math.sin(t * 11) * 5;
   return {
     ...STAND,
-    hip: { x: 54, y: CRATE_TOP - 84 },
-    neck: { x: 96, y: CRATE_TOP - 146 + puff },
-    handL: { x: 62, y: CRATE_TOP - 48 },
-    handR: { x: 104, y: CRATE_TOP - 48 },
+    hip: { x: 36, y: CRATE_TOP - 46 },
+    neck: { x: 64, y: CRATE_TOP - 90 + puff },
+    handL: { x: 36, y: CRATE_TOP - 24 },
+    handR: { x: 80, y: CRATE_TOP - 26 },
     effort: 0.6,
     mood: 'tired',
     says: 'So… heavy…',
@@ -192,69 +195,39 @@ function joint(a: Pt, b: Pt, bone: number, side: number): Pt {
   return { x: a.x + dx / 2 - (dy / d) * h * side, y: a.y + dy / 2 + (dx / d) * h * side };
 }
 
-const MOUTH: Record<Mood, string> = {
-  calm: 'M-8 12q9 8 18 0',
-  strain: 'M-9 10h20v9h-20zM-2 10v9M5 10v9',
-  tired: 'M-4 13a6 7 0 1 0 12 0a6 7 0 1 0-12 0',
-  proud: 'M-10 9q11 15 22 0z',
-};
+export const ARCHIE_SVG = `<g class="archie"><g class="pixels" shape-rendering="crispEdges"/><g class="sweat"/><text class="says" text-anchor="middle"/></g>`;
 
-export const ARCHIE_SVG = `<g class="archie">
-  <path class="limbs"/>
-  <g class="head">
-    <circle r="33" class="skin"/>
-    <path class="band" d="M-31-13q31-13 62 0l1 9q-32-12-64 0z"/>
-    <path class="hair" d="M-10-32q-4-10-14-12M0-33q0-11-5-17M10-32q3-9 11-12"/>
-    <g class="eyes"></g><path class="mouth"/>
-  </g>
-  <g class="sweat"></g>
-  <text class="says" text-anchor="middle"/>
-</g>`;
+// Toddler arms and legs are short and round, so they only straighten out to full length for a big reach.
+const arm = (a: Pt, b: Pt) => Math.min(72, Math.max(30, Math.hypot(a.x - b.x, a.y - b.y) * 0.56));
+const leg = (a: Pt, b: Pt) => Math.max(10, Math.hypot(a.x - b.x, a.y - b.y) * 0.53);
 
 /** Draws a pose into the elements made from ARCHIE_SVG. */
 export function drawArchie(el: SVGGElement, p: Pose, t: number): void {
-  const at = (q: Pt) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
-  const limb = (a: Pt, b: Pt, bone: number, side: number) => `M${at(a)}L${at(joint(a, b, bone, side))}L${at(b)}`;
-  const shoulder = { x: mix(p.neck.x, p.hip.x, 0.14), y: mix(p.neck.y, p.hip.y, 0.14) };
-  const toe = (f: Pt) => `M${at(f)}l13 0`;
-  el.querySelector('.limbs')!.setAttribute(
-    'd',
-    `M${at(p.neck)}L${at(p.hip)}` +
-      limb(shoulder, p.handL, 70, p.mood === 'proud' ? -1 : 1) +
-      limb(shoulder, p.handR, 70, -1) +
-      limb(p.hip, p.footL, 50, -1) + toe(p.footL) +
-      limb(p.hip, p.footR, 50, -1) + toe(p.footR),
+  const shoulderL = { x: p.neck.x - 20, y: p.neck.y + 14 };
+  const shoulderR = { x: p.neck.x + 24, y: p.neck.y + 14 };
+  const grid = pixels(
+    p,
+    [joint(shoulderL, p.handL, arm(shoulderL, p.handL), 1), joint(shoulderR, p.handR, arm(shoulderR, p.handR), p.mood === 'tired' && p.handR.y < shoulderR.y ? 1 : -1)],
+    [joint(p.hip, p.footL, leg(p.hip, p.footL), -1), joint(p.hip, p.footR, leg(p.hip, p.footR), -1)],
+    [shoulderL, shoulderR],
+    t,
   );
-  const tilt = clamp((p.neck.x - p.hip.x) * 0.5, -22, 22);
-  const head = el.querySelector<SVGGElement>('.head')!;
-  head.setAttribute('transform', `translate(${(p.neck.x + tilt * 0.5).toFixed(1)} ${(p.neck.y - 31).toFixed(1)}) rotate(${tilt.toFixed(1)})`);
-  const e = p.effort;
-  head.querySelector('.skin')!.setAttribute('fill', `rgb(255 ${Math.round(255 - 135 * e)} ${Math.round(255 - 150 * e)})`);
-  if (el.dataset.mood !== p.mood) {
-    el.dataset.mood = p.mood;
-    head.querySelector('.mouth')!.setAttribute('d', MOUTH[p.mood]);
-    head.querySelector('.eyes')!.innerHTML =
-      p.mood === 'strain'
-        ? '<path d="M-16-3l10 5-10 5M20-3L10 2l10 5"/>'
-        : p.mood === 'tired'
-          ? '<path d="M-16 3h11M9 3h11"/>'
-          : '<circle cx="-9" cy="2" r="3.6"/><circle cx="13" cy="2" r="3.6"/>';
-  }
-  const sweat = el.querySelector('.sweat')!;
-  sweat.innerHTML =
-    e < 0.35
+  el.querySelector('.pixels')!.innerHTML = pixelSvg(grid, p.effort);
+  // Square sweat drops, flying off while the work is hard.
+  el.querySelector('.sweat')!.innerHTML =
+    p.effort < 0.35
       ? ''
       : [0, 1, 2, 3]
           .map((i) => {
             const k = (t * 1.3 + i * 0.27) % 1;
             const dir = i % 2 ? 1 : -1;
-            const x = p.neck.x + dir * (32 + k * 26);
-            const y = p.neck.y - 52 - Math.sin(k * Math.PI) * 24 + k * 44;
-            return `<path d="M${x} ${y - 9}q8 11 0 14q-8-3 0-14z" opacity="${((1 - k) * Math.min(1, e * 1.4)).toFixed(2)}"/>`;
+            const x = Math.round((p.neck.x + dir * (62 + k * 24)) / 6) * 6;
+            const y = Math.round((p.neck.y - 80 - Math.sin(k * Math.PI) * 24 + k * 54) / 6) * 6;
+            return `<path d="M${x} ${y}h6v6h6v12h-12z" opacity="${((1 - k ** 4) * Math.min(1, p.effort * 1.8)).toFixed(2)}"/>`;
           })
           .join('');
   const says = el.querySelector('.says')!;
   if (says.textContent !== p.says) says.textContent = p.says;
-  says.setAttribute('x', '34');
-  says.setAttribute('y', String(p.mood === 'proud' ? p.neck.y - 96 : 470));
+  says.setAttribute('x', '30');
+  says.setAttribute('y', String(p.mood === 'proud' ? 530 : 466));
 }
