@@ -8,6 +8,10 @@ const MAX_DESC = 200;
 
 /** POST { name, description? } with a Firebase ID token; answers { mimeType, data } (base64). */
 export async function POST(request: Request) {
+  // Pages open from older versions redrew pictures on their own; ask them to reload instead.
+  if (request.headers.get('x-bubbles-client') !== '2') {
+    return Response.json({ error: 'This page is out of date. Reload it to draw pictures.' }, { status: 409 });
+  }
   const user = await verifyRequest(request);
   if (!user) return Response.json({ error: 'Sign in to draw pictures.' }, { status: 401 });
 

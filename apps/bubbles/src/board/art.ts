@@ -12,13 +12,19 @@ import { auth } from './firebase';
 const SIZES = [200, 168, 140, 112];
 const MAX_CHARS = 95_000;
 
+/**
+ * Sent with each drawing request. The server refuses requests without it, so a page still open
+ * from an older version (which redrew pictures whose style it didn't know) can't redraw them.
+ */
+const DRAW_CLIENT = '2';
+
 /** Draw a cartoon for a bubble's name; resolves with a small PNG data URL. */
 export async function drawArt(name: string, description?: string): Promise<string> {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Sign in first.');
   const res = await fetch('/api/draw', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-bubbles-client': DRAW_CLIENT },
     body: JSON.stringify({ name, description }),
   });
   const body = (await res.json().catch(() => ({}))) as { mimeType?: string; data?: string; error?: string };

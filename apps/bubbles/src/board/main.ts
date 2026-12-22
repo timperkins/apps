@@ -788,7 +788,9 @@ function drawMissingArt() {
     if (drawing.size >= 2) return;
     const text = b.text.trim();
     if (b.icon || drawing.has(b.id) || !text || text === 'New thought') continue;
-    if (b.artFor === text && b.artStyle === ART_STYLE) continue;
+    // Only draw a bubble that has no picture for its current name. A picture in an older style is
+    // kept (Draw again redraws it), so pictures never change unless the name does or Tim asks.
+    if (b.art && b.artFor === text) continue;
     if (failed.has(text) || (focusId === b.id && document.activeElement === focusTitle)) continue;
     drawing.add(b.id);
     refreshIcons(b.id);
