@@ -37,7 +37,7 @@ export async function drawPicture(name: string, description?: string): Promise<{
   const response = await ai().models.generateContent({
     model: process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image',
     contents: artPrompt(name, description),
-    config: { responseModalities: [Modality.IMAGE] },
+    config: { responseModalities: [Modality.IMAGE], imageConfig: { aspectRatio: '1:1' } },
   });
   for (const part of response.candidates?.[0]?.content?.parts ?? []) {
     if (part.inlineData?.data) return { mimeType: part.inlineData.mimeType ?? 'image/png', data: part.inlineData.data };

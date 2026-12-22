@@ -23,29 +23,67 @@ export async function drawArt(name: string, description?: string): Promise<strin
   });
   const body = (await res.json().catch(() => ({}))) as { mimeType?: string; data?: string; error?: string };
   if (!res.ok || !body.data) throw new Error(body.error ?? `The drawing server answered ${res.status}.`);
-  return shrink(`data:${body.mimeType ?? 'image/png'};base64,${body.data}`);
+  return fitPicture(`data:${body.mimeType ?? 'image/png'};base64,${body.data}`);
 }
 
-/** Scale down and turn the white background transparent. */
-async function shrink(src: string): Promise<string> {
+/**
+ * Turn the white background transparent, crop to the drawing itself, and centre it in a square
+ * without stretching (the model doesn't always answer with a square picture).
+ */
+export async function fitPicture(src: string): Promise<string> {
   const img = new Image();
   img.src = src;
   await img.decode();
+  // Work at up to 512px on the long side, keeping the picture's own shape.
+  const k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * k));
+  const h = Math.max(1, Math.round(img.naturalHeight * k));
+  const work = document.createElement('canvas');
+  work.width = w;
+  work.height = h;
+  const wctx = work.getContext('2d', { willReadFrequently: true })!;
+  wctx.imageSmoothingQuality = 'high';
+  wctx.drawImage(img, 0, 0, w, h);
+  const data = wctx.getImageData(0, 0, w, h);
+  clearBackground(data.data, w, h);
+  wctx.putImageData(data, 0, 0);
+  const box = contentBox(data.data, w, h) ?? { x: 0, y: 0, w, h };
+
   let url = '';
   for (const size of SIZES) {
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, size, size);
-    const data = ctx.getImageData(0, 0, size, size);
-    clearBackground(data.data, size, size);
-    ctx.putImageData(data, 0, 0);
+    // Fit the drawing in the square with a little room round it.
+    const fit = (size * 0.9) / Math.max(box.w, box.h);
+    const dw = box.w * fit;
+    const dh = box.h * fit;
+    ctx.drawImage(work, box.x, box.y, box.w, box.h, (size - dw) / 2, (size - dh) / 2, dw, dh);
     url = canvas.toDataURL('image/png');
     if (url.length <= MAX_CHARS) return url;
   }
   return url;
+}
+
+/** The bounding box of pixels that aren't (nearly) transparent. */
+export function contentBox(px: Uint8ClampedArray, w: number, h: number): { x: number; y: number; w: number; h: number } | null {
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (px[(y * w + x) * 4 + 3] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
 /**

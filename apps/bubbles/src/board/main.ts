@@ -109,6 +109,14 @@ app.innerHTML = `
         <button class="focus-close" type="button" aria-label="Close">×</button>
         <button class="focus-icon" type="button" aria-label="Change picture" aria-expanded="false"></button>
         <div class="icon-picker" hidden>
+          <div class="art-frame" hidden>
+            <div class="art-frame-preview icon has-art" title="Drag to move the picture"></div>
+            <div class="art-frame-controls">
+              <label>Size <input class="art-zoom" type="range" min="0.5" max="2.5" step="0.05" aria-label="Picture size" /></label>
+              <p class="art-frame-hint">Drag the picture to move it.</p>
+              <button type="button" class="art-reset">Reset</button>
+            </div>
+          </div>
           <div class="icon-picker-top">
             <button type="button" class="icon-auto" data-icon="">🎨 Draw it</button>
             <button type="button" class="icon-redraw">Draw again</button>
@@ -592,6 +600,13 @@ function updateBubbleEl(b: Bubble, el: HTMLDivElement) {
   if (draggingId !== b.id) positionBubble(b);
 }
 
+/** Where the picture sits in its circle, as the person framed it. */
+function frameArt(target: HTMLElement, b: Bubble) {
+  target.style.setProperty('--art-zoom', String(b.artZoom ?? 1));
+  target.style.setProperty('--art-x', `${((b.artX ?? 0) * 100).toFixed(1)}%`);
+  target.style.setProperty('--art-y', `${((b.artY ?? 0) * 100).toFixed(1)}%`);
+}
+
 /** A bubble's picture: its chosen emoji, else its AI drawing, else an emoji guessed from its name. */
 function renderIcon(target: HTMLElement, b: Bubble, text: string) {
   const art = !b.icon && b.art && b.artFor === text ? b.art : '';
@@ -599,13 +614,17 @@ function renderIcon(target: HTMLElement, b: Bubble, text: string) {
   // While the first picture is being painted, a soft dab of paint stands in rather than an emoji.
   const key = art ? `art:${art.length}:${art.slice(-32)}` : busy ? 'paint' : `emoji:${iconFor(text, b.icon)}`;
   target.classList.toggle('drawing', busy);
+  target.classList.toggle('has-art', !!art);
+  if (art) frameArt(target, b);
   if (target.dataset.key === key) return;
   target.dataset.key = key;
   if (art) {
     const img = document.createElement('img');
     img.src = art;
     img.alt = '';
+    img.draggable = false;
     target.replaceChildren(img);
+    frameArt(target, b);
   } else if (busy) {
     const dab = document.createElement('span');
     dab.className = 'paint-dab';
@@ -1166,11 +1185,76 @@ $('.icon-auto').addEventListener('click', () => {
   if (b?.artDesc) redraw('');
 });
 
+// ---- Framing the picture in its circle ----
+
+const artFrame = $<HTMLDivElement>('.art-frame');
+const framePreview = $<HTMLDivElement>('.art-frame-preview');
+const zoomInput = $<HTMLInputElement>('.art-zoom');
+let frameSave = 0;
+
+function showFraming() {
+  const b = focused();
+  const hasArt = !!(b && !b.icon && b.art && b.artFor === b.text.trim());
+  artFrame.hidden = !hasArt;
+  if (!b || !hasArt) return;
+  renderIcon(framePreview, b, b.text.trim());
+  zoomInput.value = String(b.artZoom ?? 1);
+}
+
+/** Apply a framing change everywhere it shows, and save it once the fiddling stops. */
+function setFraming(change: Partial<Pick<Bubble, 'artZoom' | 'artX' | 'artY'>>) {
+  const b = focused();
+  if (!b) return;
+  remember('adjusting a picture', [b.id], {}, `frame:${b.id}`);
+  Object.assign(b, change);
+  b.artZoom = clamp(b.artZoom ?? 1, 0.5, 2.5);
+  b.artX = clamp(b.artX ?? 0, -0.6, 0.6);
+  b.artY = clamp(b.artY ?? 0, -0.6, 0.6);
+  for (const el of [framePreview, focusIcon, elements.get(b.id)?.querySelector<HTMLElement>('.icon')]) {
+    if (el) frameArt(el, b);
+  }
+  clearTimeout(frameSave);
+  const { id, artZoom, artX, artY } = b;
+  frameSave = window.setTimeout(() => write(updateBubble(email, id, { artZoom, artX, artY })), 400);
+}
+
+zoomInput.addEventListener('input', () => setFraming({ artZoom: Number(zoomInput.value) }));
+$('.art-reset').addEventListener('click', () => {
+  setFraming({ artZoom: 1, artX: 0, artY: 0 });
+  zoomInput.value = '1';
+});
+
+let frameDrag: { px: number; py: number; x: number; y: number; id: number } | null = null;
+framePreview.addEventListener('pointerdown', (e) => {
+  const b = focused();
+  if (!b) return;
+  frameDrag = { px: e.clientX, py: e.clientY, x: b.artX ?? 0, y: b.artY ?? 0, id: e.pointerId };
+  framePreview.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+framePreview.addEventListener('pointermove', (e) => {
+  if (!frameDrag || e.pointerId !== frameDrag.id) return;
+  const size = framePreview.offsetWidth || 1;
+  setFraming({ artX: frameDrag.x + (e.clientX - frameDrag.px) / size, artY: frameDrag.y + (e.clientY - frameDrag.py) / size });
+});
+const endFrameDrag = () => {
+  frameDrag = null;
+};
+framePreview.addEventListener('pointerup', endFrameDrag);
+framePreview.addEventListener('pointercancel', endFrameDrag);
+framePreview.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const b = focused();
+  setFraming({ artZoom: (b?.artZoom ?? 1) * (e.deltaY < 0 ? 1.06 : 1 / 1.06) });
+  zoomInput.value = String(focused()?.artZoom ?? 1);
+}, { passive: false });
+
 focusIcon.addEventListener('click', () => {
   if (iconPicker.hidden) {
     iconSearch.value = '';
     describeInput.value = focused()?.artDesc ?? '';
     fillIconGrid();
+    showFraming();
   }
   iconPicker.hidden = !iconPicker.hidden;
   focusIcon.setAttribute('aria-expanded', String(!iconPicker.hidden));

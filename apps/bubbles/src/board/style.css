@@ -753,6 +753,10 @@ button {
   flex: none;
 }
 
+.focus-icon.has-art {
+  background: rgba(255, 255, 255, 0.6);
+}
+
 .focus-icon:hover {
   background: rgba(255, 255, 255, 0.7);
 }
@@ -784,6 +788,62 @@ button {
 .icon-picker button:hover,
 .icon-picker button.selected {
   background: rgba(125, 138, 114, 0.25);
+}
+
+.art-frame {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.art-frame[hidden] {
+  display: none;
+}
+
+.art-frame-preview.icon.has-art {
+  flex: none;
+  width: 110px;
+  height: 110px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.art-frame-controls {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.art-frame-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.art-frame-controls input[type='range'] {
+  flex: 1;
+  accent-color: #7d8a72;
+}
+
+.art-frame-hint {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.icon-picker .art-reset {
+  align-self: flex-start;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: rgba(125, 138, 114, 0.18);
 }
 
 .icon-picker-top {
@@ -844,6 +904,32 @@ button {
   filter: blur(0.4px);
 }
 
+/* A picture sits in a soft circle and can be moved and sized inside it (artZoom, artX, artY). */
+.has-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+  filter: none;
+}
+
+.has-art img {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  transform: translate(var(--art-x, 0%), var(--art-y, 0%)) scale(var(--art-zoom, 1));
+  pointer-events: none;
+}
+
+.bubble .icon.has-art {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 4px;
+}
+
 .bubble .icon img {
   width: 64px;
   height: 64px;
@@ -852,6 +938,11 @@ button {
 }
 
 @media (max-width: 500px) {
+  .bubble .icon.has-art {
+    width: 52px;
+    height: 52px;
+  }
+
   .bubble .icon img {
     width: 52px;
     height: 52px;
@@ -1025,6 +1116,12 @@ button {
 .todo-group-head .icon {
   font-size: 22px;
   line-height: 1;
+}
+
+.todo-group-head .icon.has-art {
+  width: 38px;
+  height: 38px;
+  flex: none;
 }
 
 .todo-group-head .icon img {
