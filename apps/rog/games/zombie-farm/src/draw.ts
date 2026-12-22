@@ -1,0 +1,626 @@
+import {
+  COLS,
+  DAY_LEN,
+  DIRS,
+  HOUSE_CX,
+  HOUSE_CY,
+  HOUSE_HP,
+  ROWS,
+  TILE,
+  WORLD_H,
+  WORLD_W,
+  canBuildAt,
+  clamp,
+  farmActionAt,
+  frontTile,
+  ground,
+  tileBuild,
+  tileBuildHp,
+  tileCrop,
+  tileWet,
+  type Ev,
+} from './world';
+
+// Drawing the farm, top-down, with the camera on you. At night it gets dark except
+// around the farmers, the farmhouse and the pumpkin cannons.
+
+export interface ZView {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  kind: number;
+  hit: boolean;
+}
+
+export interface FView {
+  id: number;
+  x: number;
+  y: number;
+  dir: number;
+  swing: boolean;
+  down: number;
+  hearts: number;
+  name: string;
+  color: string;
+}
+
+export interface View {
+  ph: number;
+  tl: number;
+  n: number;
+  c: number;
+  hh: number;
+  g: number[];
+  zombies: ZView[];
+  farmers: FView[];
+}
+
+interface Pop {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  t: number;
+}
+interface Bit {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  t: number;
+  color: string;
+  size: number;
+}
+interface Shot {
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  t: number;
+}
+
+const VEG = ['🥕', '🎃', '🌽', '🍅', '🥬', '🍆'];
+const hash = (i: number) => {
+  let h = i * 374761393;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+};
+
+// a few trees around the edge of the farm, the same every time
+const TREES: [number, number, number][] = [];
+for (let i = 0; i < 70; i++) {
+  const side = i % 4,
+    r = hash(i + 7),
+    off = 20 + hash(i + 99) * 90;
+  const x = side === 0 ? -off : side === 1 ? WORLD_W + off : r * WORLD_W;
+  const y = side === 2 ? -off : side === 3 ? WORLD_H + off : r * WORLD_H;
+  TREES.push([x, y, 22 + hash(i + 3) * 16]);
+}
+
+export class Painter {
+  private ctx: CanvasRenderingContext2D;
+  private dark = document.createElement('canvas');
+  private dctx = this.dark.getContext('2d')!;
+  private pops: Pop[] = [];
+  private bits: Bit[] = [];
+  private shots: Shot[] = [];
+  private lastZ = new Map<number, [number, number, number]>();
+  scale = 1;
+  camX = 0;
+  camY = 0;
+  t = 0;
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+  }
+
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = innerWidth,
+      h = innerHeight;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.dark.width = Math.round(w / 2);
+    this.dark.height = Math.round(h / 2);
+    this.scale = clamp(Math.min(w, h) / (TILE * 8.5), 0.55, 1.7) * dpr;
+  }
+
+  pop(x: number, y: number, text: string, color = '#fff') {
+    this.pops.push({ x, y, text, color, t: 0 });
+  }
+
+  burst(x: number, y: number, color: string, n = 10, size = 4) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2,
+        s = 40 + Math.random() * 120;
+      this.bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, t: 0, color, size: size * (0.6 + Math.random()) });
+    }
+  }
+
+  /** Little bursts and numbers for what just happened. */
+  event(e: Ev) {
+    switch (e.k) {
+      case 'plant':
+        this.burst(e.x, e.y, '#7a4e2d', 6, 3);
+        this.pop(e.x, e.y - 10, `${e.n} 🪙`, '#ffd23f');
+        break;
+      case 'water':
+        this.burst(e.x, e.y, '#6cc6ff', 12, 3);
+        break;
+      case 'harvest':
+        this.burst(e.x, e.y, '#ffb43f', 10, 4);
+        this.pop(e.x, e.y - 10, `+${e.n} 🪙`, '#ffd23f');
+        break;
+      case 'build':
+        this.burst(e.x, e.y, '#a0703a', 8, 4);
+        this.pop(e.x, e.y - 10, `${e.n} 🪙`, '#ffd23f');
+        break;
+      case 'kill':
+        this.burst(e.x, e.y, e.n ? '#6fbf4a' : '#ff9d2e', 16, 5);
+        if (e.n) this.pop(e.x, e.y - 16, `+${e.n} 🪙`, '#ffd23f');
+        break;
+      case 'chomp':
+        this.burst(e.x, e.y, '#4caf50', 10, 4);
+        this.pop(e.x, e.y - 10, 'CHOMP!', '#ff6b6b');
+        break;
+      case 'smash':
+        this.burst(e.x, e.y, '#8b5a2b', 18, 5);
+        break;
+      case 'house':
+        this.burst(e.x, e.y, '#c8553d', 4, 3);
+        break;
+      case 'down':
+        this.pop(e.x, e.y - 24, 'BONK! 💫', '#ff6b6b');
+        break;
+      case 'ouch':
+        this.pop(e.x, e.y - 24, 'Ouch!', '#ff9d9d');
+        this.burst(e.x, e.y, '#ff4d4d', 6, 3);
+        break;
+      case 'shoot':
+        if (e.x2 != null && e.y2 != null) this.shots.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, t: 0 });
+        break;
+    }
+  }
+
+  /** How dark it is: 0 bright day, about 0.75 deep night. */
+  darkness(v: View) {
+    const NIGHT = 0.75;
+    if (v.ph === 1) return v.tl < 2 ? NIGHT * (v.tl / 2) : NIGHT;
+    if (v.tl < 6) return NIGHT * (1 - v.tl / 6);
+    if (v.tl > DAY_LEN - 2 && v.n > 1) return NIGHT * ((v.tl - (DAY_LEN - 2)) / 2) * 0.5;
+    return 0;
+  }
+
+  draw(v: View, me: FView | null, dt: number) {
+    this.t += dt;
+    const { ctx, canvas } = this;
+    const s = this.scale;
+    const vw = canvas.width / s,
+      vh = canvas.height / s;
+    // the camera follows you, and doesn't wander far past the farm
+    const fx = me ? me.x : HOUSE_CX,
+      fy = me ? me.y : HOUSE_CY;
+    const pad = TILE * 1.5;
+    this.camX = vw >= WORLD_W + pad * 2 ? WORLD_W / 2 - vw / 2 : clamp(fx - vw / 2, -pad, WORLD_W + pad - vw);
+    this.camY = vh >= WORLD_H + pad * 2 ? WORLD_H / 2 - vh / 2 : clamp(fy - vh / 2, -pad, WORLD_H + pad - vh);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#2f6b2a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
+
+    this.drawGround(v);
+    this.drawTargets(v, me);
+    this.drawHouse(v);
+    this.drawTiles(v);
+
+    // farmers and zombies, back to front
+    const things: { y: number; f: () => void }[] = [];
+    for (const z of v.zombies) things.push({ y: z.y, f: () => this.drawZombie(z, dt) });
+    for (const f of v.farmers) things.push({ y: f.y, f: () => this.drawFarmer(f, f === me) });
+    things.sort((a, b) => a.y - b.y);
+    for (const t of things) t.f();
+    for (const [x, y, r] of TREES) this.drawTree(x, y, r);
+    const seen = new Set(v.zombies.map(z => z.id));
+    for (const id of this.lastZ.keys()) if (!seen.has(id)) this.lastZ.delete(id);
+
+    this.drawFx(dt);
+    this.drawNight(v);
+    // names on top of the dark
+    ctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
+    // zombie eyes glow in the dark
+    if (this.darkness(v) > 0.2) {
+      ctx.fillStyle = '#ff3b3b';
+      ctx.shadowColor = '#ff0000';
+      ctx.shadowBlur = 8;
+      for (const z of v.zombies) {
+        const a = this.lastZ.get(z.id)?.[2] ?? 0,
+          r = z.kind ? 20 : 14;
+        const c = Math.cos(a),
+          sn = Math.sin(a);
+        for (const side of [-1, 1]) {
+          const ex = r * 0.5,
+            ey = r * 0.25 * side;
+          ctx.beginPath();
+          ctx.arc(z.x + ex * c - ey * sn, z.y + ex * sn + ey * c, r * 0.13, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.shadowBlur = 0;
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const f of v.farmers) {
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.strokeText(f.name, f.x, f.y - 34);
+      ctx.fillStyle = f === me ? '#fff' : f.color;
+      ctx.fillText(f.name, f.x, f.y - 34);
+      if (f.down > 0) {
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.fillStyle = '#ffd23f';
+        ctx.fillText(`💫 ${Math.ceil(f.down)}`, f.x, f.y - 50);
+      }
+    }
+    this.drawPops(dt);
+  }
+
+  private drawGround(v: View) {
+    const { ctx } = this;
+    for (let ty = 0; ty < ROWS; ty++)
+      for (let tx = 0; tx < COLS; tx++) {
+        const x = tx * TILE,
+          y = ty * TILE,
+          g = ground(tx, ty),
+          i = ty * COLS + tx;
+        if (g === 1) {
+          ctx.fillStyle = tileWet(v.g[i]) ? '#5a3820' : '#7a4e2d';
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = 'rgba(0,0,0,0.15)';
+          for (let r = 0; r < 3; r++) ctx.fillRect(x + 4, y + 9 + r * 14, TILE - 8, 4);
+        } else {
+          ctx.fillStyle = (tx + ty) % 2 ? '#62b14c' : '#5aa845';
+          ctx.fillRect(x, y, TILE, TILE);
+          if (hash(i) < 0.35) {
+            ctx.fillStyle = '#4d943b';
+            const gx = x + 8 + hash(i + 1) * 30,
+              gy = y + 8 + hash(i + 2) * 30;
+            ctx.fillRect(gx, gy, 2, 6);
+            ctx.fillRect(gx + 4, gy - 2, 2, 8);
+            ctx.fillRect(gx + 8, gy + 1, 2, 5);
+          }
+        }
+      }
+    // the farm's edge
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+  }
+
+  /** The tile your action button works on, and where a fence or cannon would go. */
+  private drawTargets(v: View, me: FView | null) {
+    if (!me || me.down > 0) return;
+    const { ctx } = this;
+    const pulse = 0.6 + Math.sin(this.t * 6) * 0.3;
+    if (farmActionAt(v.g, me.x, me.y)) {
+      ctx.strokeStyle = `rgba(255,230,90,${pulse})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(Math.floor(me.x / TILE) * TILE + 2, Math.floor(me.y / TILE) * TILE + 2, TILE - 4, TILE - 4);
+    }
+    const [bx, by] = frontTile(me.x, me.y, me.dir);
+    if (canBuildAt(v.g, bx, by)) {
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx * TILE + 3, by * TILE + 3, TILE - 6, TILE - 6);
+      ctx.setLineDash([]);
+    }
+  }
+
+  private drawHouse(v: View) {
+    const { ctx } = this;
+    const x = HOUSE_CX - TILE,
+      y = HOUSE_CY - TILE,
+      w = TILE * 2,
+      h = TILE * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(x + 5, y + 8, w, h);
+    // walls
+    ctx.fillStyle = '#b8432f';
+    ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
+    ctx.fillStyle = '#f3e6c8';
+    ctx.fillRect(x + w / 2 - 11, y + h - 26, 22, 26);
+    ctx.fillStyle = '#7a3a1f';
+    ctx.fillRect(x + w / 2 - 8, y + h - 22, 16, 22);
+    // roof
+    ctx.fillStyle = '#5b3a29';
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + h * 0.5);
+    ctx.lineTo(x + w / 2, y - 6);
+    ctx.lineTo(x + w + 6, y + h * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7a5038';
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + h * 0.46);
+    ctx.lineTo(x + w / 2, y + 4);
+    ctx.lineTo(x + w - 4, y + h * 0.46);
+    ctx.closePath();
+    ctx.fill();
+    // window glows at night
+    ctx.fillStyle = v.ph === 1 ? '#ffd86b' : '#9fd3ff';
+    ctx.fillRect(x + 10, y + h * 0.58, 14, 12);
+    ctx.fillRect(x + w - 24, y + h * 0.58, 14, 12);
+    // health
+    const f = v.hh / HOUSE_HP;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(x, y - 16, w, 7);
+    ctx.fillStyle = f > 0.5 ? '#5bd45b' : f > 0.25 ? '#ffc23f' : '#ff4d4d';
+    ctx.fillRect(x + 1, y - 15, (w - 2) * f, 5);
+  }
+
+  private drawTiles(v: View) {
+    const { ctx } = this;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < v.g.length; i++) {
+      const e = v.g[i];
+      if (!e) continue;
+      const cx = ((i % COLS) + 0.5) * TILE,
+        cy = (Math.floor(i / COLS) + 0.5) * TILE;
+      const c = tileCrop(e);
+      if (c === 1) {
+        ctx.fillStyle = '#e8d29a';
+        for (const [ox, oy] of [
+          [-8, -4],
+          [6, -6],
+          [-2, 6],
+          [9, 7],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(cx + ox, cy + oy, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (c === 2) {
+        ctx.font = '22px serif';
+        ctx.fillText('🌱', cx, cy);
+      } else if (c === 3) {
+        const bob = Math.sin(this.t * 3 + i) * 1.5;
+        ctx.font = '30px serif';
+        ctx.fillText(VEG[Math.floor(hash(i) * VEG.length)], cx, cy + bob);
+      }
+      if (c && tileWet(e)) {
+        ctx.fillStyle = '#6cc6ff';
+        ctx.beginPath();
+        ctx.arc(cx + 15, cy - 15, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const b = tileBuild(e);
+      if (b === 1) this.drawFence(cx, cy, tileBuildHp(e));
+      else if (b === 2) {
+        ctx.fillStyle = '#6d4a2a';
+        ctx.fillRect(cx - 18, cy + 4, 36, 14);
+        ctx.font = '34px serif';
+        ctx.fillText('🎃', cx, cy - 2);
+      }
+      if (b && tileBuildHp(e) < 3) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(cx - 16, cy - 26, 32, 5);
+        ctx.fillStyle = tileBuildHp(e) === 2 ? '#ffc23f' : '#ff4d4d';
+        ctx.fillRect(cx - 15, cy - 25, (30 * tileBuildHp(e)) / 3, 3);
+      }
+    }
+  }
+
+  private drawFence(cx: number, cy: number, hp: number) {
+    const { ctx } = this;
+    ctx.fillStyle = hp === 1 ? '#a88560' : '#8b5a2b';
+    ctx.fillRect(cx - 22, cy - 10, 44, 6);
+    ctx.fillRect(cx - 22, cy + 4, 44, 6);
+    ctx.fillStyle = hp === 1 ? '#b8946c' : '#a0703a';
+    for (const ox of [-18, -2, 14]) ctx.fillRect(cx + ox, cy - 18, 6, 34);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (const ox of [-18, -2, 14]) ctx.fillRect(cx + ox, cy + 12, 6, 4);
+  }
+
+  private drawTree(x: number, y: number, r: number) {
+    const { ctx } = this;
+    ctx.fillStyle = '#1f4d1c';
+    ctx.beginPath();
+    ctx.arc(x + 4, y + 6, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2e7a2a';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3a8f34';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawZombie(z: ZView, dt: number) {
+    const { ctx } = this;
+    const prev = this.lastZ.get(z.id);
+    let ang = prev ? prev[2] : Math.atan2(HOUSE_CY - z.y, HOUSE_CX - z.x);
+    if (prev && Math.hypot(z.x - prev[0], z.y - prev[1]) > 0.5) {
+      const want = Math.atan2(z.y - prev[1], z.x - prev[0]);
+      let d = want - ang;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      ang += d * Math.min(1, dt * 8);
+    }
+    this.lastZ.set(z.id, [z.x, z.y, ang]);
+    const r = z.kind ? 20 : 14;
+    const wob = Math.sin(this.t * 7 + z.id) * 0.15;
+    ctx.save();
+    ctx.translate(z.x, z.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(2, r * 0.7, r, r * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(ang + wob);
+    const skin = z.hit ? '#ffffff' : z.kind ? '#5e8f3a' : '#7fbf4a';
+    // arms reaching forward
+    ctx.fillStyle = skin;
+    ctx.fillRect(r * 0.2, -r * 0.85, r * 1.1, r * 0.35);
+    ctx.fillRect(r * 0.2, r * 0.5, r * 1.1, r * 0.35);
+    // body
+    ctx.fillStyle = z.hit ? '#fff' : z.kind ? '#4a3a6a' : '#6a5a3a';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    // head
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(r * 0.15, 0, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff3b3b';
+    ctx.beginPath();
+    ctx.arc(r * 0.5, -r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(r * 0.5, r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    if (z.hp < 10) {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(z.x - r, z.y - r - 10, r * 2, 4);
+      ctx.fillStyle = '#ff5050';
+      ctx.fillRect(z.x - r, z.y - r - 10, (r * 2 * z.hp) / 10, 4);
+    }
+  }
+
+  private drawFarmer(f: FView, isMe: boolean) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    if (f.down > 0) ctx.globalAlpha = 0.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(2, 12, 15, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (isMe) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 19, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const [dx, dy] = DIRS[f.dir] ?? DIRS[0];
+    // the shovel
+    const base = Math.atan2(dy, dx);
+    const swingA = f.swing ? Math.sin(this.t * 30) * 1.2 : -0.5;
+    ctx.save();
+    ctx.rotate(base + swingA);
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(6, -2, 22, 4);
+    ctx.fillStyle = '#c0c6cc';
+    ctx.fillRect(26, -6, 10, 12);
+    ctx.restore();
+    if (f.swing) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 36, base - 1.1, base + 1.1);
+      ctx.stroke();
+    }
+    // overalls body
+    ctx.fillStyle = f.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // face peeks out the way you're facing
+    ctx.fillStyle = '#f2c79a';
+    ctx.beginPath();
+    ctx.arc(dx * 4, dy * 4 - 3, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // straw hat
+    ctx.fillStyle = '#e8c35a';
+    ctx.beginPath();
+    ctx.ellipse(0, -9, 15, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d4a93a';
+    ctx.beginPath();
+    ctx.ellipse(0, -11, 8, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c0392b';
+    ctx.fillRect(-8, -10, 16, 3);
+    ctx.restore();
+  }
+
+  private drawFx(dt: number) {
+    const { ctx } = this;
+    for (const b of this.bits) {
+      b.t += dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.vy += 300 * dt;
+      ctx.globalAlpha = Math.max(0, 1 - b.t / 0.6);
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x - b.size / 2, b.y - b.size / 2, b.size, b.size);
+    }
+    ctx.globalAlpha = 1;
+    this.bits = this.bits.filter(b => b.t < 0.6);
+    for (const s of this.shots) {
+      s.t += dt;
+      const k = Math.min(1, s.t / 0.15);
+      ctx.fillStyle = '#ff9d2e';
+      ctx.beginPath();
+      ctx.arc(s.x + (s.x2 - s.x) * k, s.y - 10 + (s.y2 - s.y + 10) * k, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.shots = this.shots.filter(s => s.t < 0.15);
+  }
+
+  private drawPops(dt: number) {
+    const { ctx } = this;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    for (const p of this.pops) {
+      p.t += dt;
+      const y = p.y - p.t * 40;
+      ctx.globalAlpha = Math.max(0, 1 - p.t / 1.1);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.strokeText(p.text, p.x, y);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, y);
+    }
+    ctx.globalAlpha = 1;
+    this.pops = this.pops.filter(p => p.t < 1.1);
+  }
+
+  private drawNight(v: View) {
+    const a = this.darkness(v);
+    if (a <= 0.01) return;
+    const { dctx, dark, ctx, canvas } = this;
+    const k = dark.width / canvas.width;
+    const s = this.scale * k;
+    dctx.globalCompositeOperation = 'source-over';
+    dctx.setTransform(1, 0, 0, 1, 0, 0);
+    dctx.clearRect(0, 0, dark.width, dark.height);
+    dctx.fillStyle = `rgba(8,10,40,${a})`;
+    dctx.fillRect(0, 0, dark.width, dark.height);
+    dctx.globalCompositeOperation = 'destination-out';
+    dctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
+    const light = (x: number, y: number, r: number, power = 1) => {
+      const g = dctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(0,0,0,${power})`);
+      g.addColorStop(0.6, `rgba(0,0,0,${power * 0.6})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      dctx.fillStyle = g;
+      dctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    light(HOUSE_CX, HOUSE_CY + 20, 150, 0.9);
+    for (const f of v.farmers) light(f.x, f.y, 130, f.down > 0 ? 0.5 : 0.95);
+    for (let i = 0; i < v.g.length; i++)
+      if (tileBuild(v.g[i]) === 2) light(((i % COLS) + 0.5) * TILE, (Math.floor(i / COLS) + 0.5) * TILE, 90, 0.7);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(dark, 0, 0, canvas.width, canvas.height);
+  }
+}
