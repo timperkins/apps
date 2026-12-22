@@ -302,6 +302,14 @@ const GAMES: Game[] = [
     color: '#5b6ee1',
     path: true,
   },
+  {
+    id: 'jungle-explorer',
+    name: 'Jungle Explorer',
+    emoji: '🌴',
+    blurb: 'Swing on vines over the crocodile river and find the hidden temple. Race up to 8 friends.',
+    color: '#2f9a4a',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
