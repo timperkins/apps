@@ -245,7 +245,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'popcorn',
     title: 'P.C.',
-    tagline: 'You\'re a popcorn kernel! Pick Shield, Throw or Heal and dodge butter, salt, fire and microwave sparks. Survive the timer, then the meltdown, or you POP. 4 stages from Easy to Nightmare.',
+    tagline: 'You\'re a popcorn kernel on a hot pan! The butter in the middle shoots everywhere. Pick Shield, Throw or Heal, play with real people who join and bots who fill in, and survive Butter, Salt, Fire and Microwave without popping.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#3b3632"/>
       <circle cx="60" cy="44" r="40" fill="#4a4540"/><circle cx="60" cy="44" r="28" fill="none" stroke="#5a554f" stroke-width="2"/>

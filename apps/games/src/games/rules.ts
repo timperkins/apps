@@ -1006,15 +1006,15 @@ export const RULES: Record<string, GameRules> = {
     keys: ['Toothbrush: click the weak spots, hold and scrub on the tooth', 'Plaque: WASD / arrows move (or hold the mouse), Space or Shift dash', 'Phones: tap and drag; plaque taps 💨 to dash'],
   },
   popcorn: {
-    goal: 'You\'re a popcorn kernel. Survive all 4 stages without popping.',
+    goal: 'You\'re a popcorn kernel on a hot pan. Survive every stage without popping.',
     rules: [
-      'Pick **one power** before you play: **Shield** (blocks everything for 2 seconds), **Throw** (grab a projectile, then throw it) or **Heal** (eat the projectiles next to you for ½ heart). Each one is ready every **5 seconds**.',
-      'You have **2 hearts**. Every hit takes 1 heart. Lose both and you **POP**.',
-      'Stages: **Butter** (Easy, 1:00), **Salt** (Hard, 1:30), **Fire** (Super Hard, 2:00), **Microwave** (Nightmare, 2:30). Clear one to unlock the next.',
-      'When the timer runs out, the **meltdown** starts: 15 seconds of dense waves. Find the gap in each wave!',
-      'A thrown projectile knocks out others in its way, and hitting the butter, shaker or flame **stuns** it for 3 seconds.',
+      'The butter (then the salt shaker, the flame and the microwave) sits in the **middle of the pan** and shoots everywhere.',
+      'Everyone plays on the **same pan**: real people who join, and **bots** to fill in. If anyone is still unpopped at the end, the whole pan moves on to the next stage. If everyone pops, the stage starts over.',
+      'Pick **one power**: **Shield** (blocks everything for 2 seconds), **Throw** (grab a projectile, then throw it; hit the middle to stun it) or **Heal** (eat the projectiles next to you for ½ heart). Each one is ready every **5 seconds**.',
+      'You have **2 hearts**. Every hit takes 1 heart. Lose both and you **POP** and watch until the next round.',
+      'Stages: **Butter** (Easy, 1:00), **Salt** (Hard, 1:30), **Fire** (Super Hard, 2:00), **Microwave** (Nightmare, 2:30). After the timer, the **meltdown**: 15 seconds of rings with one gap. Follow the gap!',
     ],
-    keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', 'P pause', 'Phones: drag on the left to move, tap the right side for your power'],
+    keys: ['WASD / arrows move', 'Space use your power (Throw aims at the mouse)', '📱 invite friends, ☰ menu (power, bots, stage)', 'Phones: drag on the left to move, tap the right side for your power'],
   },
   'darkness-rising': {
     goal: 'Free the four guardians, Heat Blast, Windor, Frostbeak and Zaptrose, then beat the six-armed Darkness in the castle.',
