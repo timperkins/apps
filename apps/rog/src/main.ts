@@ -286,6 +286,14 @@ const GAMES: Game[] = [
     color: '#2f80ed',
     path: true,
   },
+  {
+    id: 'pizza-rush',
+    name: 'Pizza Rush',
+    emoji: '🍕',
+    blurb: 'Run a pizza shop: make, bake and deliver pizzas, then get a bigger oven and delivery scooters. Up to 8 players.',
+    color: '#e0402f',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
