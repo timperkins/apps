@@ -11,7 +11,7 @@ const RAINBOW = ['#e9573f', '#f29a2e', '#e8c22c', '#4caf7a', '#3d8fd1', '#9b59c9
 const SHOUTS = ['Yay!', 'Woo!', 'Go you!', 'Bravo!', 'Wow!', 'Hooray!'];
 
 /** How long the crowd stays up after the latest check-off, in ms. */
-const STAY = 2600;
+const STAY = 8000;
 
 type Arms = 'clap' | 'cheer' | 'flag';
 
@@ -176,7 +176,7 @@ function fanChatter(el: HTMLElement) {
           { transform: 'translate(-50%, -10px) scale(1)', opacity: 1, offset: 0.85 },
           { transform: 'translate(-50%, -16px) scale(0.9)', opacity: 0 },
         ],
-        { duration: 1800, delay: rand(150, 500), easing: 'ease-out', fill: 'backwards' },
+        { duration: 4200, delay: rand(150, 500), easing: 'ease-out', fill: 'backwards' },
       )
       .finished.then(() => shout.remove());
   }
@@ -501,12 +501,13 @@ export function starCameo() {
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }]
       : [
           { transform: 'translateX(120%) rotate(12deg)', opacity: 0 },
-          { transform: 'translateX(-6%) rotate(-3deg)', opacity: 1, offset: 0.1 },
-          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.16 },
-          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.88 },
+          { transform: 'translateX(-6%) rotate(-3deg)', opacity: 1, offset: 0.045 },
+          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.07 },
+          { transform: 'translateX(0) rotate(0)', opacity: 1, offset: 0.95 },
           { transform: 'translateX(120%) rotate(8deg)', opacity: 0 },
         ],
-    { duration: 3600, easing: 'ease-out', fill: 'forwards' },
+    // Stays about 8 seconds, long enough to read the line.
+    { duration: 9000, easing: 'ease-out', fill: 'forwards' },
   ).finished.then(() => el.remove());
   if (still) return;
   el.querySelector('.star-arm')?.animate(

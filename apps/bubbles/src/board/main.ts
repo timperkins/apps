@@ -886,16 +886,30 @@ function drawTails() {
     const edge = 1 / Math.sqrt((ux * ux) / (rx * rx) + (uy * uy) / (ry * ry));
     const span = dist - edge;
     if (span < 30) continue;
-    // A close-set trail of circles, growing from the head toward the bubble, about one every
-    // 15px so it reads as a clear line. Solid colour with a white rim so they stand out on the photo.
-    const count = clamp(Math.round(span / 15), 6, 48);
+    // A trail of circles, about one every 20px, growing from the head toward the bubble along a
+    // gentle arc that bows upward. Solid colour with a white rim so they stand out on the photo.
+    const count = clamp(Math.round(span / 20), 5, 36);
     const solid = b.color.replace(/[\d.]+\)$/, '1)');
+    const sx = head.x + ux * span * 0.03;
+    const sy = head.y + uy * span * 0.03;
+    const ex = head.x + ux * span * 0.88;
+    const ey = head.y + uy * span * 0.88;
+    // Bend sideways from the straight line, toward the top of the screen (or outward, for a
+    // bubble straight above the head).
+    let px = -uy;
+    let py = ux;
+    if (py > 0.01 || (Math.abs(py) <= 0.01 && px * dx < 0)) {
+      px = -px;
+      py = -py;
+    }
+    const bend = Math.min(span * 0.16, 70);
+    const cx = (sx + ex) / 2 + px * bend;
+    const cy = (sy + ey) / 2 + py * bend;
     for (let i = 0; i < count; i++) {
       const f = i / (count - 1);
-      const t = 0.03 + f * 0.85;
-      const d = (5 + f * 9) * size;
-      const x = head.x + ux * span * t;
-      const y = head.y + uy * span * t;
+      const d = (5 + f * 10) * size;
+      const x = (1 - f) ** 2 * sx + 2 * (1 - f) * f * cx + f * f * ex;
+      const y = (1 - f) ** 2 * sy + 2 * (1 - f) * f * cy + f * f * ey;
       parts.push(
         `<span style="left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;background:${solid}"></span>`,
       );
