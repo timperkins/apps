@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iconFor } from './icons';
-import { type Bubble, ARRANGEMENTS, MAX_ZOOM, fitScale, tidyLayout, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, placeBubble, sortedItems, tailStart, toPhoto } from './model';
+import { type Bubble, ARRANGEMENTS, MAX_ZOOM, fitScale, tidyLayout, PALETTE, cloudShape, coverLayout, headPoint, nextColor, openCount, paletteFromPixels, placeBubble, recolor, sortedItems, tailStart, toPhoto } from './model';
 
 const bubble = (over: Partial<Bubble> = {}): Bubble => ({
   id: 'b', text: 'Work', color: PALETTE[0], x: 0.5, y: 0.2, items: [], createdAt: 0, ...over,
@@ -156,5 +156,33 @@ describe('keeping bubbles apart', () => {
     expect(s * 200).toBeLessThanOrEqual(160);
     // Stacked on purpose: shrinking can't separate them, so they're ignored.
     expect(fitScale([a, { ...b, x: 101 }])).toBe(1);
+  });
+});
+
+describe('paletteFromPixels', () => {
+  const pixels = (colors: [number, number, number, number][]) =>
+    colors.flatMap(([r, g, b, n]) => Array.from({ length: n }, () => [r, g, b, 255]).flat());
+
+  it('makes eight soft, distinct colours that follow the photo', () => {
+    // Mostly blue sky, some green hills, a red jacket.
+    const p = paletteFromPixels(pixels([[70, 130, 200, 600], [60, 140, 70, 300], [200, 40, 40, 60]]));
+    expect(p).toHaveLength(8);
+    expect(new Set(p).size).toBe(8);
+    for (const c of p) expect(c).toMatch(/^rgba\(\d+, \d+, \d+, 0\.82\)$/);
+    const [r, g, b] = p[0].match(/\d+/g)!.map(Number);
+    expect(b).toBeGreaterThan(r); // the biggest colour, blue, comes first
+    expect(b).toBeGreaterThan(g - 10);
+  });
+
+  it('still gives enough colours for a nearly grey photo', () => {
+    expect(paletteFromPixels(pixels([[120, 120, 120, 500], [130, 128, 125, 500]]))).toHaveLength(8);
+  });
+
+  it('recolours bubbles in the order they were made', () => {
+    const a = { id: 'a', createdAt: 2 } as Bubble;
+    const b = { id: 'b', createdAt: 1 } as Bubble;
+    const m = recolor([a, b], ['x', 'y']);
+    expect(m.get('b')).toBe('x');
+    expect(m.get('a')).toBe('y');
   });
 });

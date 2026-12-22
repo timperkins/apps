@@ -164,6 +164,21 @@ button {
   cursor: pointer;
 }
 
+.menu-size {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.menu-size input {
+  width: 180px;
+  accent-color: #7d8a72;
+}
+
 .menu button:hover {
   background: rgba(125, 138, 114, 0.15);
 }

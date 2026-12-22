@@ -23,6 +23,9 @@ import {
   headCutout,
   headLayout,
   nextColor,
+  PALETTE,
+  paletteFromPixels,
+  recolor,
   openCount,
   placeBubble,
   sortedItems,
@@ -74,6 +77,10 @@ app.innerHTML = `
     </div>
     <button class="menu-button" type="button" aria-label="Menu" aria-expanded="false">⋯</button>
     <div class="menu" hidden>
+      <label class="menu-size">
+        <span>Cloud size</span>
+        <input class="cloud-size" type="range" min="0.45" max="1.8" step="0.05" aria-label="Size of all clouds" />
+      </label>
       <button type="button" class="choose-scene">Background…</button>
       <button type="button" class="choose-photo">Change photo</button>
       <button type="button" class="mark-head">Move head marker</button>
@@ -305,9 +312,11 @@ fileInput.addEventListener('change', async () => {
   try {
     showToast('Saving your photo…');
     const prepared: StoredPhoto = { ...(await prepareJpeg(file)), id: crypto.randomUUID() };
+    prepared.palette = await photoPalette(prepared.data);
     // Keep the old one so it can be chosen again from Background….
     if (photo) await keepPhoto(email, photo);
     await savePhoto(email, photo?.scene ? { ...prepared, scene: photo.scene } : prepared);
+    recolorBubbles(prepared.palette);
     scenePicker.hidden = true;
     toast.hidden = true;
     startMarking();
@@ -343,6 +352,7 @@ $('.mark-head').addEventListener('click', () => {
 });
 
 menuButton.addEventListener('click', () => {
+  cloudSize.value = String(fitBase.scale);
   menu.hidden = !menu.hidden;
   menuButton.setAttribute('aria-expanded', String(!menu.hidden));
 });
@@ -492,6 +502,33 @@ async function renderPhotoLibrary(reload = true) {
   photoGrid.append(add);
 }
 
+/** Cloud colours that suit a photo, from a small copy of it. */
+async function photoPalette(src: string): Promise<string[]> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, 64, 64);
+  return paletteFromPixels(ctx.getImageData(0, 0, 64, 64).data);
+}
+
+/** Give every cloud a colour from the new background's palette (undoable). */
+function recolorBubbles(palette: string[]) {
+  if (!bubbles.length) return;
+  remember('changing cloud colours', bubbles.map((b) => b.id));
+  const colors = recolor(bubbles, palette);
+  for (const b of bubbles) {
+    const color = colors.get(b.id);
+    if (!color || color === b.color) continue;
+    b.color = color;
+    write(updateBubble(email, b.id, { color }));
+  }
+  sync();
+}
+
 /** Swap an earlier photo in as the background; the current one is kept in its place. */
 async function switchToPhoto(saved: SavedPhoto) {
   if (photoSwitching) return;
@@ -500,8 +537,10 @@ async function switchToPhoto(saved: SavedPhoto) {
     const next: StoredPhoto = { data: saved.data, width: saved.width, height: saved.height, id: saved.id };
     if (saved.head) next.head = saved.head;
     if (photo?.scene) next.scene = photo.scene;
+    next.palette = await photoPalette(next.data);
     if (photo) await keepPhoto(email, photo);
     await savePhoto(email, next);
+    recolorBubbles(next.palette);
     await deleteSavedPhoto(email, saved.id);
     photo = next;
     applyPhoto();
@@ -582,6 +621,14 @@ function setFitBase(scale: number) {
 }
 
 const tidyButton = $<HTMLButtonElement>('.tidy');
+
+// The Cloud size slider in the menu sizes every cloud at once (remembered on this device, like Tidy up's size).
+const cloudSize = $<HTMLInputElement>('.cloud-size');
+cloudSize.addEventListener('input', () => {
+  setFitBase(clamp(Number(cloudSize.value), 0.45, 1.8));
+  fitBubbles();
+  drawTails();
+});
 
 /** Screen areas bubbles keep clear of when tidying: the buttons, and the head cut-out if shown. */
 function keepClear(): Rect[] {
@@ -903,7 +950,7 @@ $('.add').addEventListener('click', () => {
   const b: Bubble = {
     id: crypto.randomUUID(),
     text: 'New thought',
-    color: nextColor(bubbles),
+    color: nextColor(bubbles, photo?.palette?.length ? photo.palette : PALETTE),
     ...spot,
     items: [],
     createdAt: Date.now(),
