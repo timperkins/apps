@@ -51,15 +51,17 @@ export async function drawPicture(name: string, description?: string): Promise<{
     ai().models.generateContent({
       model,
       contents: artPrompt(name, description),
-      config: square
-        ? { responseModalities: [Modality.IMAGE], imageConfig: { aspectRatio: '1:1' } }
-        : { responseModalities: [Modality.IMAGE] },
+      // 512px pictures cost about two thirds of the default 1K size, and bubbles show them small.
+      config: {
+        responseModalities: [Modality.IMAGE],
+        imageConfig: square ? { aspectRatio: '1:1', imageSize: '512' } : { imageSize: '512' },
+      },
     });
   let response;
   try {
     response = await ask(true);
   } catch (err) {
-    // If the model won't take the square setting, ask plainly; the client centres it anyway.
+    // If the model won't take the square setting, ask without it (still small); the client centres it anyway.
     console.error('draw with 1:1 failed, retrying without it', err);
     response = await ask(false);
   }
