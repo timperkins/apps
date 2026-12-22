@@ -1,4 +1,4 @@
-// Stack & Siege battle physics: both castles are built out of planck.js boxes, weapons fire real
+// Castle Wars (first called Stack & Siege) battle physics: both castles are built out of planck.js boxes, weapons fire real
 // projectiles, hits do damage by how hard they land, and a side loses when its king falls.
 // No DOM here, so `npm run siege-check` can play whole battles headless.
 import { Box, Circle, Edge, Vec2, World, type Body, type Contact } from 'planck';

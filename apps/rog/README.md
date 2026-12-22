@@ -11,7 +11,13 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 - Cookie Tapper: `apps/cookie-tapper/`, `cookie-tapper.trom.dev`
 - Hatchlings: `apps/hatchlings/`, `hatchlings.trom.dev`
 - Treasure Island: `apps/treasure-island/`, `treasure-island.trom.dev`
-- Bug Battle: `games/bug-battle/`, `rog.trom.dev/bug-battle/`
+
+Served from this site, in `games/<name>/`:
+
+- Destroy or Destruction: `games/destroy-or-destruction/`
+- Star Wars: `games/star-wars/`
+- Superhero Academy: `games/superhero-academy/`
+- Bug Battle: `games/bug-battle/`
 
 New games go in `games/<name>/` and are served at `rog.trom.dev/<name>/`, because the Firebase project is out of Hosting sites. See `games/README.md`. Then add an entry to `GAMES` in `src/main.ts` with `path: true`.
 

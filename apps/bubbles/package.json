@@ -1,24 +1,31 @@
 {
   "name": "bubbles",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "version": "0.1.0",
   "scripts": {
-    "dev": "vite",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
     "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-bubbles \"vitest run --config rules-tests/vitest.config.ts\""
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "emojibase-data": "^18.0.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.5.1",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "typescript": "5.9.3",
-    "vite": "7.3.7"
-  },
-  "dependencies": {
-    "emojibase-data": "^18.0.0",
-    "firebase": "^13.5.1",
     "vitest": "^5.1.2"
   }
 }
