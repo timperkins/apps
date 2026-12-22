@@ -1,7 +1,7 @@
 // Deep Sneak drawing: the ocean, the submarine (drawn once into its own canvas), sea critters in diving
 // helmets, ink splats, stations, and the dark beyond what you can see.
 import {
-  BELL, FLOOR, FURN, HATCHES, LIGHTS, MACH, OUT, ROOMS, TANK, TASKS, VALVES, WALL, sightPolygon, tileAt, type GameMap,
+  BELL, C, FLOOR, FURN, HATCHES, LIGHTS, MACH, OUT, ROOMS, TANK, TASKS, VALVES, WALL, sightPolygon, tileAt, type GameMap,
 } from './map';
 import { CRITTERS, DARK_VIEW, SNEAK_VIEW, VIEW, bodyColor, type Body, type P, type Phase, type SabKind } from './sim';
 
@@ -124,9 +124,8 @@ function subCanvas(m: GameMap) {
   g.font = `900 ${S * 0.42}px ui-rounded, system-ui, sans-serif`;
   ROOMS.forEach((r, i) => {
     if (i === 10) return;
-    const cx = (r.x + r.w / 2) * S, cy = (r.y + (r.name === 'Bridge' || r.name === 'Engine Room' ? 1.2 : r.h - 0.9)) * S;
     g.fillStyle = 'rgba(255,255,255,.16)';
-    g.fillText(r.name.toUpperCase(), cx, cy);
+    g.fillText(r.name.toUpperCase(), r.lx * S, (r.ly + (r.r > 20 ? -2.6 : -1.9)) * S);
   });
   cache = { m, c };
   return c;
@@ -377,7 +376,7 @@ function ocean(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, o
   }
   // sand and seaweed under the sub
   ctx.fillStyle = '#2b2a2a';
-  const sandY = oy + 28.6 * S;
+  const sandY = oy + (C * 2 - 0.6) * S;
   if (sandY < H) {
     ctx.fillStyle = '#7d6a4a'; ctx.fillRect(0, sandY, W, H - sandY);
     ctx.strokeStyle = '#2f7a4a'; ctx.lineWidth = 4;
@@ -389,13 +388,6 @@ function ocean(ctx: CanvasRenderingContext2D, W: number, H: number, t: number, o
       ctx.stroke();
     }
   }
-  // the propeller behind the engine room
-  const pX = ox + 0.4 * S, pY = oy + 15 * S;
-  ctx.save(); ctx.translate(pX, pY); ctx.rotate(t * 3);
-  ctx.fillStyle = '#c9a24a';
-  for (let k = 0; k < 3; k++) { ctx.rotate(TAU / 3); ctx.beginPath(); ctx.ellipse(0, -S * 0.9, S * 0.3, S * 0.9, 0, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = '#7a5f24'; ctx.beginPath(); ctx.arc(0, 0, S * 0.3, 0, TAU); ctx.fill();
-  ctx.restore();
 }
 
 export interface CritterOpts { f: number; alpha: number; ghost: boolean; t: number; walk: boolean; }

@@ -220,9 +220,9 @@ const game: GameModule = {
         case 'KeyS':
           return 'down';
         case 'Space':
-        case 'KeyZ':
         case 'KeyK':
           return 'jump';
+        case 'KeyZ':
         case 'KeyX':
         case 'ShiftLeft':
         case 'ShiftRight':
@@ -1844,7 +1844,7 @@ const game: GameModule = {
         if (Math.abs(P.x + PW / 2 - tx) > T * 3.2 || Math.abs(P.y - ty) > T * 4) continue;
         ctx.font = '800 13px ui-rounded, system-ui, sans-serif';
         const text = showTouch
-          ? t.text.replace('Arrows or A/D to run. Space or W to jump.', 'Tap ◀ ▶ to run and ▲ to jump.').replace('Press X or Shift to', 'Tap ⚡ to')
+          ? t.text.replace('Arrows or A/D to run. Space or W to jump.', 'Tap ◀ ▶ to run and ▲ to jump.').replace('Press Z to', 'Tap ⚡ to')
           : t.text;
         const words = text.split(' ');
         const lines: string[] = [];
@@ -2364,7 +2364,7 @@ const game: GameModule = {
           <div class="zd-keys">
             <span><kbd>←</kbd><kbd>→</kbd> run</span>
             <span><kbd>Space</kbd> jump</span>
-            <span><kbd>X</kbd>/<kbd>Shift</kbd> zap dash</span>
+            <span><kbd>Z</kbd> zap dash</span>
             <span><kbd>Esc</kbd> pause</span>
           </div>
         </div>`);

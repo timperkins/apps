@@ -1,4 +1,4 @@
-// Stack & Siege: build your castle block by block, then fire cannons, catapults and fire mortars at
+// Castle Wars (first called Stack & Siege): build your castle block by block, then fire cannons, catapults and fire mortars at
 // rival kingdoms until their king falls. Wins pay gold for bigger land and stronger pieces.
 // Real physics (planck.js): walls crumble, towers topple and kings get bonked.
 import './style.css';
@@ -199,7 +199,7 @@ const game: GameModule = {
     function showTitle() {
       screenEl.innerHTML = `
         <div class="ss-title">
-          <div class="ss-logo"><span>STACK</span> <small>&amp;</small> <span>SIEGE</span></div>
+          <div class="ss-logo"><span>CASTLE</span> <span>WARS</span></div>
           <div class="ss-sub">Build a big castle. Knock theirs down.</div>
           <button class="ss-play">▶ Play</button>
           ${save.wins || save.beaten ? `<div class="ss-note">👑 ${save.beaten} of ${KINGDOMS.length} kingdoms beaten</div>` : ''}

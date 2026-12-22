@@ -61,7 +61,7 @@
 .ss-title { text-align: center; }
 .ss-logo { font-size: clamp(46px, 13vw, 104px); font-weight: 900; line-height: 1; letter-spacing: 2px; }
 .ss-logo span { color: #ffd23a; -webkit-text-stroke: 3px #3a1a00; text-shadow: 0 6px 0 #a8341c, 0 10px 18px rgba(0,0,0,.4); display: inline-block; animation: ss-wobble 2.4s infinite ease-in-out; }
-.ss-logo span + small + span { color: #ff6a4d; animation-delay: .3s; }
+.ss-logo span + span { color: #ff6a4d; animation-delay: .3s; }
 .ss-logo small { font-size: .5em; color: #fff; -webkit-text-stroke: 2px #3a1a00; vertical-align: middle; }
 @keyframes ss-wobble { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-8px); } }
 .ss-sub { font-weight: 900; font-size: clamp(16px, 4.4vw, 24px); margin: 12px 0 22px; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
