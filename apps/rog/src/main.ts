@@ -206,6 +206,14 @@ const GAMES: Game[] = [
     color: '#3a7bd5',
     path: true,
   },
+  {
+    id: 'bake-off',
+    name: 'Bake-Off',
+    emoji: '🎂',
+    blurb: 'Race up to 8 friends to bake the fanciest cake: mix, bake, stack layers and decorate.',
+    color: '#e0407e',
+    path: true,
+  },
 ];
 
 function gameUrl(g: Game): string {
