@@ -1,3 +1,4 @@
+import { write, realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import {
@@ -944,7 +945,7 @@ function drawSiege(w: number, h: number, t: number, dt: number) {
     ctx.font = '800 16px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
+    write(ctx, `${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
   }
 }
 
@@ -1229,3 +1230,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

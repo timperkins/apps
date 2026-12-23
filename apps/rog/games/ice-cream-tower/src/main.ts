@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { LIVES, Round, TIME_LIMIT, type Outcome, type Player, type Snap } from './game';
@@ -500,3 +501,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

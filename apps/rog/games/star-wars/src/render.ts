@@ -1,4 +1,5 @@
 // Draws a Battle: sky, city, characters and all the flying bits.
+import { write } from '../../../shared/icons';
 import { bomb, COLOR, drawBot, drawChute, drawHead, drawHeart, drawHero, laserSword, star, type Pose } from './art';
 import { type Battle, type Building, CELL, type GameEvent, type Hero, NAME, SLAM_RADIUS, TEAM } from './sim';
 import { blend, clouds, fillOf, finish, fire, glow, planet, puff, shadow, solid, wallBlock } from '../../../shared/real';
@@ -478,9 +479,9 @@ export class Renderer {
     c.textAlign = 'center';
     c.lineWidth = 4;
     c.strokeStyle = 'rgba(15,10,35,.85)';
-    c.strokeText(mine ? `▼ ${NAME[h.id]}` : NAME[h.id], h.x, top);
+    write(c, mine ? `▼ ${NAME[h.id]}` : NAME[h.id], h.x, top, undefined, 'stroke');
     c.fillStyle = color;
-    c.fillText(mine ? `▼ ${NAME[h.id]}` : NAME[h.id], h.x, top);
+    write(c, mine ? `▼ ${NAME[h.id]}` : NAME[h.id], h.x, top);
     if (mine) return;
     c.fillStyle = 'rgba(15,10,35,.75)';
     c.beginPath();
@@ -575,9 +576,9 @@ export class Renderer {
       c.lineJoin = 'round';
       c.lineWidth = p.r * 0.2;
       c.strokeStyle = '#17122b';
-      c.strokeText(p.text!, 0, 0);
+      write(c, p.text!, 0, 0, undefined, 'stroke');
       c.fillStyle = p.color;
-      c.fillText(p.text!, 0, 0);
+      write(c, p.text!, 0, 0);
     } else if (p.kind === 'alien') {
       p.vy = Math.min(55, p.vy + 260 * dt);
       if (p.y > -2) {

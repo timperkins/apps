@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Game, bindTouch, type Diver } from './game';
@@ -535,3 +536,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

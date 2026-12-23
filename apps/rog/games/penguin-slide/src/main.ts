@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Snap } from './game';
@@ -496,3 +497,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

@@ -1,6 +1,6 @@
 import './style.css';
 import { fillOf, finish, puff, shadow, tube, solid, blend } from '../../../shared/real';
-import { icon, realize, surfaces } from '../../../shared/icons';
+import { icon, realize, surfaces, write } from '../../../shared/icons';
 import { cleanCode } from './net';
 import { isMuted, setMuted, sfx } from './audio';
 import {
@@ -832,8 +832,8 @@ function render(cv: HTMLCanvasElement, dt: number): void {
     ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 3;
     const yy = (f.y - f.age) * T;
-    ctx.strokeText(f.text, f.x * T, yy);
-    ctx.fillText(f.text, f.x * T, yy);
+    write(ctx, f.text, f.x * T, yy, undefined, 'stroke');
+    write(ctx, f.text, f.x * T, yy);
     ctx.globalAlpha = 1;
   }
   draw.dirty = false;

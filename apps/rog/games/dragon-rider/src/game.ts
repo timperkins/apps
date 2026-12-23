@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { W, FINISH, BOLT_LEN, buildLevel, rng, stormX, zapPhase, type Level } from './level';
 import { sfx } from './audio';
 import { blend, cloud, clouds, eyeball, fillOf, finish, fire, gem, glow, lightning, mountains, outline, solid, sphere, tree, tube } from '../../../shared/real';
@@ -439,9 +440,10 @@ export class Race {
       ctx.globalAlpha = 1;
     }
 
-    // soft clouds drifting by
-    const lit = h < 0.5 ? blend('#ffffff', '#ffd9b0', h * 2) : blend('#ffd9b0', '#4d4a78', (h - 0.5) * 2);
-    const dim = h < 0.5 ? blend('#9fb6cc', '#b06a6a', h * 2) : blend('#b06a6a', '#1c1a3c', (h - 0.5) * 2);
+    // soft clouds drifting by; their colour changes in steps so the paintings can be reused
+    const hue = Math.round(h * 10) / 10;
+    const lit = hue < 0.5 ? blend('#ffffff', '#ffd9b0', hue * 2) : blend('#ffd9b0', '#4d4a78', (hue - 0.5) * 2);
+    const dim = hue < 0.5 ? blend('#9fb6cc', '#b06a6a', hue * 2) : blend('#b06a6a', '#1c1a3c', (hue - 0.5) * 2);
     clouds(ctx, cw, ch * 1.1, camY * 0.02, lit, dim, 0.75 - h * 0.2, 3);
     for (const b of this.puffs) {
       const y = ch - (b.y - camY * b.p) * scale * 0.5;
@@ -468,9 +470,18 @@ export class Race {
     }
 
     // lane edges, softly
-    ctx.fillStyle = 'rgba(10,20,50,0.18)';
-    ctx.fillRect(0, 0, ox, ch);
-    ctx.fillRect(ox + W * scale, 0, cw - ox - W * scale, ch);
+    if (ox > 4) {
+      const edge = ctx.createLinearGradient(0, 0, cw, 0);
+      const e = ox / cw;
+      edge.addColorStop(0, 'rgba(10,20,50,0.42)');
+      edge.addColorStop(e, 'rgba(10,20,50,0.12)');
+      edge.addColorStop(Math.min(0.5, e * 1.12), 'rgba(10,20,50,0)');
+      edge.addColorStop(Math.max(0.5, 1 - e * 1.12), 'rgba(10,20,50,0)');
+      edge.addColorStop(1 - e, 'rgba(10,20,50,0.12)');
+      edge.addColorStop(1, 'rgba(10,20,50,0.42)');
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, cw, ch);
+    }
 
     // height marks every 100 m
     ctx.font = `bold ${Math.round(12 * Math.max(1, scale))}px system-ui, sans-serif`;
@@ -481,7 +492,7 @@ export class Race {
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(sx(0), y, W * scale, 1);
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillText(`${m / 10} m`, sx(4), y - 4);
+      write(ctx, `${m / 10} m`, sx(4), y - 4);
     }
 
     this.drawCastle(sx(W / 2), sy(FINISH), scale);
@@ -585,7 +596,7 @@ export class Race {
         ctx.lineTo(ex + 8, ey - 4);
       }
       ctx.fill();
-      ctx.fillText(o.name, ex, above ? ey + 18 : ey - 10);
+      write(ctx, o.name, ex, above ? ey + 18 : ey - 10);
     }
 
     this.drawRaceBar(cw, ch);
@@ -601,8 +612,8 @@ export class Race {
       ctx.strokeStyle = 'rgba(20,20,70,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#7ff0ff';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.4);
-      ctx.fillText(text, cw / 2, ch * 0.4);
+      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
@@ -610,8 +621,8 @@ export class Race {
         ctx.strokeStyle = 'rgba(20,20,70,0.6)';
         ctx.lineWidth = 4;
         const line = 'Grab gems, dodge storms, reach the castle!';
-        ctx.strokeText(line, cw / 2, ch * 0.4 + 48);
-        ctx.fillText(line, cw / 2, ch * 0.4 + 48);
+        write(ctx, line, cw / 2, ch * 0.4 + 48, undefined, 'stroke');
+        write(ctx, line, cw / 2, ch * 0.4 + 48);
       }
     }
 
@@ -625,7 +636,7 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 66, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(banner, cw / 2, 89);
+      write(ctx, banner, cw / 2, 89);
     }
   }
 
@@ -787,7 +798,7 @@ export class Race {
     if (me && this.stun > 0) {
       ctx.font = `${Math.round(14 * s)}px system-ui`;
       ctx.textAlign = 'center';
-      ctx.fillText('💫', 0, -42 * s);
+      write(ctx, '💫', 0, -42 * s);
     }
     ctx.restore();
     // name
@@ -796,9 +807,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y + 60 * s);
+    write(ctx, label, x, y + 60 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y + 60 * s);
+    write(ctx, label, x, y + 60 * s);
   }
 
   /** A thin bar on the right: the flight from meadow to castle, a dot per dragon. */
@@ -813,7 +824,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🏰', x, top - 10);
+    write(ctx, '🏰', x, top - 10);
     const dot = (y: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();

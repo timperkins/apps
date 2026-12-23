@@ -3634,6 +3634,59 @@ function classOf(e: string): string {
   return name;
 }
 
+let found: RegExp | null = null;
+/** Matches every emoji that has a painting, longest first. */
+function finder(): RegExp {
+  if (found) return found;
+  const names = [...PAINT.keys()].sort((a, b) => b.length - a.length);
+  found = new RegExp(`(?:${names.map((n) => n.replace(/\u200d/g, '\uFE0F?\u200d')).join('|')})\uFE0F?(?!\u200d)`, 'gu');
+  return found;
+}
+
+/** Splits text into plain words and paintings, once for each different line. */
+const lines = new Map<string, { s: string; pic: boolean }[] | null>();
+function split(text: string) {
+  let parts = lines.get(text);
+  if (parts !== undefined) return parts;
+  const list: { s: string; pic: boolean }[] = [];
+  const find = finder();
+  find.lastIndex = 0;
+  let from = 0;
+  for (let m = find.exec(text); m; m = find.exec(text)) {
+    if (m.index > from) list.push({ s: text.slice(from, m.index), pic: false });
+    list.push({ s: m[0], pic: true });
+    from = m.index + m[0].length;
+  }
+  if (from < text.length) list.push({ s: text.slice(from), pic: false });
+  parts = list.some((l) => l.pic) ? list : null;
+  if (lines.size > 400) lines.clear();
+  lines.set(text, parts);
+  return parts;
+}
+
+/** fillText (or strokeText) for a line that may hold emoji: the words as usual, the emoji as paintings. */
+export function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max?: number, how: 'fill' | 'stroke' = 'fill') {
+  const plain = (s: string, at: number) => {
+    if (how === 'stroke') ctx.strokeText(s, at, y, max);
+    else ctx.fillText(s, at, y, max);
+  };
+  const parts = /[^\u0000-\u2190]/.test(text) ? split(text) : null;
+  if (!parts) return plain(text, x);
+  const size = parseFloat(/([\d.]+)px/.exec(ctx.font)?.[1] ?? '16');
+  const wide = parts.map((p) => (p.pic ? size * 1.2 : ctx.measureText(p.s).width));
+  const all = wide.reduce((a, b) => a + b, 0);
+  const align = ctx.textAlign, base = ctx.textBaseline;
+  let at = align === 'center' ? x - all / 2 : align === 'right' || align === 'end' ? x - all : x;
+  const mid = y + (base === 'middle' ? 0 : base === 'top' || base === 'hanging' ? size * 0.5 : base === 'bottom' ? -size * 0.5 : -size * 0.34);
+  ctx.textAlign = 'left';
+  parts.forEach((p, i) => {
+    if (!p.pic) plain(p.s, at);
+    else if (how === 'fill') icon(ctx, p.s, at + wide[i] / 2, mid, size);
+    at += wide[i];
+  });
+  ctx.textAlign = align;
+}
+
 /** Swaps every emoji on the page that has a painting, now and whenever the page changes. */
 export function realize(root: HTMLElement = document.body) {
   if (!sheet) {
@@ -3642,8 +3695,7 @@ export function realize(root: HTMLElement = document.body) {
     sheet.append('r-i{display:inline-block;width:1.28em;height:1.28em;vertical-align:-0.32em;margin:-0.06em 0;background:center/contain no-repeat;line-height:0;overflow:hidden}r-t{font-size:0;opacity:0}');
     document.head.append(sheet);
   }
-  const names = [...PAINT.keys()].sort((a, b) => b.length - a.length);
-  const find = new RegExp(`(?:${names.map((n) => n.replace(/\u200d/g, '\uFE0F?\u200d')).join('|')})\uFE0F?(?!\u200d)`, 'gu');
+  const find = finder();
   const swap = (t: Text) => {
     const s = t.data;
     const p = t.parentElement;

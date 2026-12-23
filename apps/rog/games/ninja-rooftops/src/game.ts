@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { FINISH, FALL_Y, LASER_H, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, type Building, type Level } from './level';
 import { sfx } from './audio';
 import { bevel, clouds, facade, fillOf, finish, glow, person, puff, tile } from '../../../shared/real';
@@ -752,7 +753,7 @@ export class Race {
       ctx.lineTo(ex + (ahead ? -4 : 4), ey + 8);
       ctx.fill();
       ctx.textAlign = ahead ? 'right' : 'left';
-      ctx.fillText(o.name, ahead ? ex - 6 : ex + 6, ey - 12);
+      write(ctx, o.name, ahead ? ex - 6 : ex + 6, ey - 12);
     }
 
     this.drawRaceBar(cw);
@@ -768,13 +769,13 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,0,30,0.85)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#ff4f6a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.42);
-      ctx.fillText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.42);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.fillStyle = '#fff';
-        ctx.fillText('Run across the rooftops to the gong! →', cw / 2, ch * 0.42 + 48);
+        write(ctx, 'Run across the rooftops to the gong! →', cw / 2, ch * 0.42 + 48);
       }
     }
 
@@ -790,7 +791,7 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(banner, cw / 2, 107);
+      write(ctx, banner, cw / 2, 107);
     }
   }
 
@@ -955,7 +956,7 @@ export class Race {
     if (dizzy) {
       ctx.fillStyle = '#ffe066';
       ctx.font = 'bold 10px system-ui';
-      ctx.fillText('★', Math.sin(performance.now() / 120) * 10 - 4, -52);
+      write(ctx, '★', Math.sin(performance.now() / 120) * 10 - 4, -52);
     }
     ctx.restore();
     ctx.save();
@@ -965,9 +966,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y - 58 * s);
+    write(ctx, label, x, y - 58 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y - 58 * s);
+    write(ctx, label, x, y - 58 * s);
     ctx.restore();
   }
 
@@ -983,7 +984,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🔔', r + 18, y + 5);
+    write(ctx, '🔔', r + 18, y + 5);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();

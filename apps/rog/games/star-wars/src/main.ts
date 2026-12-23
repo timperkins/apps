@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import { drawHero, STAND } from './art';
 import { isMuted, music, sfx, toggleMute, wake } from './audio';
@@ -332,3 +333,5 @@ $('#pause').addEventListener('click', () => {
 });
 pickScreen();
 requestAnimationFrame(frame);
+
+realize();

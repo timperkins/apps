@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import {
   T,
@@ -970,7 +971,7 @@ export class Game {
         ctx.save();
         ctx.translate(s.x + Math.sin(t * 40) * 2, s.y);
         ctx.font = '20px system-ui, sans-serif';
-        ctx.fillText('🔍', 0, -T * 0.55);
+        write(ctx, '🔍', 0, -T * 0.55);
         ctx.restore();
       }
 
@@ -1055,7 +1056,7 @@ export class Game {
       ctx.fillStyle = '#fff';
       ctx.font = '600 14px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`Hiding in the ${spotName(spots[me.hid])} · air`, vw / 2, vh * 0.68 - 12);
+      write(ctx, `Hiding in the ${spotName(spots[me.hid])} · air`, vw / 2, vh * 0.68 - 12);
     }
 
     // ghosts counting
@@ -1064,9 +1065,9 @@ export class Game {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 96px system-ui, sans-serif';
-      ctx.fillText(String(Math.max(1, Math.ceil(this.left))), vw / 2, vh * 0.42);
+      write(ctx, String(Math.max(1, Math.ceil(this.left))), vw / 2, vh * 0.42);
       ctx.font = '600 18px system-ui, sans-serif';
-      ctx.fillText('Eyes closed! Counting while the hiders hide…', vw / 2, vh * 0.42 + 70);
+      write(ctx, 'Eyes closed! Counting while the hiders hide…', vw / 2, vh * 0.42 + 70);
     }
 
     // a ghost close by: red edges
@@ -1164,7 +1165,7 @@ function nameTag(ctx: CanvasRenderingContext2D, name: string, y: number) {
   ctx.roundRect(-w / 2, y - 7, w, 14, 7);
   ctx.fill();
   ctx.fillStyle = '#fff';
-  ctx.fillText(name, 0, y + 0.5);
+  write(ctx, name, 0, y + 0.5);
 }
 
 // ---- the house, drawn once ----

@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import {
   E,
   KEYS,
@@ -653,7 +654,7 @@ export class Round {
       g.globalAlpha = 0.8;
       g.fillStyle = '#fff';
       g.font = `700 ${Math.round(C * 0.24)}px system-ui, sans-serif`;
-      g.fillText(o.name, sx(o.x), sy(o.y) - C * 0.45);
+      write(g, o.name, sx(o.x), sy(o.y) - C * 0.45);
       g.globalAlpha = 1;
     }
     for (const m of this.monsters) {
@@ -722,13 +723,13 @@ export class Round {
       g.fillStyle = '#ffd23f';
       g.strokeStyle = '#1a0f2a';
       g.lineWidth = 8 * this.dpr;
-      g.strokeText(txt, W / 2, H * 0.38);
-      g.fillText(txt, W / 2, H * 0.38);
+      write(g, txt, W / 2, H * 0.38, undefined, 'stroke');
+      write(g, txt, W / 2, H * 0.38);
     }
     if (this.t >= 0 && this.t < 3) {
       g.font = `800 ${Math.round(20 * this.dpr)}px system-ui, sans-serif`;
       g.fillStyle = '#fff';
-      g.fillText('Find 3 🔑 then get to the 🚪', W / 2, H * 0.26);
+      write(g, 'Find 3 🔑 then get to the 🚪', W / 2, H * 0.26);
     }
     if (this.runsMonsters && this.t >= SECOND_MONSTER && this.t < SECOND_MONSTER + 2.5) {
       g.font = `800 ${Math.round(22 * this.dpr)}px system-ui, sans-serif`;

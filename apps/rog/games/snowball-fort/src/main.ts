@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import {
@@ -824,3 +825,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

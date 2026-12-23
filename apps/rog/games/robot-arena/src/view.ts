@@ -1,7 +1,8 @@
+import { write } from '../../../shared/icons';
 import { body, drawRobot, gadget, maxHp, type Build } from './parts';
 import { ARENA, F, PIT_OPEN, PIT_START, type Snap } from './sim';
 import { sfx } from './audio';
-import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
+import { fillOf, finish, glow, puff, shadow, solid, tube } from '../../../shared/real';
 
 // Drawing the arena from snapshots, and reading the stick and buttons.
 
@@ -29,6 +30,7 @@ interface Particle {
 }
 
 const MID = ARENA / 2;
+const FLOOR_SCALE = 1.4;
 
 export class View {
   private ctx: CanvasRenderingContext2D;
@@ -188,8 +190,23 @@ export class View {
     this.drawOverlay(w, h);
   }
 
+  private floor: HTMLCanvasElement | null = null;
+
   private drawArena() {
-    const ctx = this.ctx;
+    if (!this.floor) {
+      this.floor = document.createElement('canvas');
+      this.floor.width = this.floor.height = Math.round((ARENA + 60) * FLOOR_SCALE);
+      const g = this.floor.getContext('2d')!;
+      g.scale(FLOOR_SCALE, FLOOR_SCALE);
+      g.translate(30, 30);
+      this.paintFloor(g);
+    }
+    this.ctx.drawImage(this.floor, -30, -30, ARENA + 60, ARENA + 60);
+    this.drawPit();
+  }
+
+  /** The floor and walls never change, so they are painted once. */
+  private paintFloor(ctx: CanvasRenderingContext2D) {
     // floor plates
     ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 250, '#66707c');
     ctx.fillRect(0, 0, ARENA, ARENA);
@@ -263,7 +280,11 @@ export class View {
     }
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
-    // the pit: a closed hatch until it opens
+  }
+
+  /** The pit: a closed hatch until it opens. */
+  private drawPit() {
+    const ctx = this.ctx;
     const pit = this.snap?.pit ?? 0;
     ctx.save();
     ctx.translate(MID, MID);
@@ -286,7 +307,7 @@ export class View {
         ctx.font = '900 22px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fff';
-        ctx.fillText(`PIT ${Math.ceil(PIT_OPEN - t)}`, 0, -12);
+        write(ctx, `PIT ${Math.ceil(PIT_OPEN - t)}`, 0, -12);
       }
       ctx.restore();
       return;
@@ -313,14 +334,18 @@ export class View {
     const ctx = this.ctx;
     const s = this.snap!;
     for (const [x, y, armed] of s.m) {
-      ctx.fillStyle = '#222';
+      shadow(ctx, x + 3, y + 4, 19, 17, 0.8);
+      const shell = new Path2D();
+      shell.arc(x, y, 13, 0, Math.PI * 2);
+      solid(ctx, shell, fillOf(ctx, 'metal', 0, 0, 60, '#4b4f45'), 6, 0.25);
+      ctx.fillStyle = '#1b1c1e';
+      for (let i = 0; i < 6; i++) ctx.fillRect(x + Math.cos(i * 1.047) * 10 - 1.5, y + Math.sin(i * 1.047) * 10 - 1.5, 3, 3);
+      const on = armed && Math.floor(this.clock * 4) % 2;
+      ctx.fillStyle = on ? '#ff5038' : '#5a1a14';
       ctx.beginPath();
-      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = armed && Math.floor(this.clock * 4) % 2 ? '#ff3030' : '#662020';
-      ctx.beginPath();
-      ctx.arc(x, y, 5, 0, Math.PI * 2);
-      ctx.fill();
+      if (on) glow(ctx, x, y, 26, '#ff4a30', 0.8);
     }
     // robots: knocked-out ones first, underneath
     const order = [...this.shown.entries()].sort(([, a], [, b]) => (a.flags & F.alive) - (b.flags & F.alive));
@@ -345,8 +370,7 @@ export class View {
       if (alive) shadow(ctx, 7, 11, body(b).r * 1.5, body(b).r * 1.35, 0.9);
       ctx.rotate(r.a);
       if (!alive && !(r.flags & F.fell)) {
-        ctx.globalAlpha = 0.55;
-        ctx.filter = 'grayscale(1) brightness(0.6)';
+        ctx.globalAlpha = 0.9;
       }
       drawRobot(ctx, b, {
         t: this.clock,
@@ -356,8 +380,15 @@ export class View {
         shield: !!(r.flags & F.shield),
         boost: !!(r.flags & F.boost),
         hurt: r.flags & F.hurt ? 1 : 0,
+        wreck: !alive,
       });
       ctx.restore();
+      if (!alive && !(r.flags & F.fell)) {
+        for (let i = 0; i < 4; i++) {
+          const u = (this.clock * 0.35 + i / 4) % 1;
+          puff(ctx, r.x + Math.sin(i * 2 + u * 3) * 10 + u * 18, r.y - u * 70, 14 + u * 34, '#17171a', 0.6 * (1 - u));
+        }
+      }
       if (alive) this.drawTag(id, b, r);
     }
     for (const [kind, x, y, a] of s.s) {
@@ -365,31 +396,27 @@ export class View {
       ctx.translate(x, y);
       ctx.rotate(a / 100);
       if (kind === 0) {
-        ctx.strokeStyle = '#ff6af0';
-        ctx.lineWidth = 6;
+        for (let i = 0; i < 5; i++) glow(ctx, -20 + i * 5.5, 0, 13, '#ff4ae0', 0.55);
+        ctx.strokeStyle = '#fff0fc';
+        ctx.lineWidth = 2.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-22, 0);
+        ctx.moveTo(-20, 0);
         ctx.lineTo(4, 0);
         ctx.stroke();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
       } else {
-        ctx.fillStyle = `rgba(255,${150 + Math.random() * 100},40,0.9)`;
-        ctx.beginPath();
-        ctx.moveTo(-10, -5);
-        ctx.lineTo(-24 - Math.random() * 12, 0);
-        ctx.lineTo(-10, 5);
-        ctx.fill();
-        ctx.fillStyle = '#e8e8ee';
-        ctx.fillRect(-10, -5, 18, 10);
-        ctx.fillStyle = '#e83a2a';
-        ctx.beginPath();
-        ctx.moveTo(8, -5);
-        ctx.lineTo(15, 0);
-        ctx.lineTo(8, 5);
-        ctx.fill();
+        for (let i = 4; i >= 0; i--) glow(ctx, -12 - i * 6 - Math.random() * 3, 0, 14 - i * 1.6, ['#fff3c8', '#ffc24a', '#ff8a20', '#c8480c', '#6a2a14'][i], 0.85);
+        for (const s of [-1, 1]) {
+          ctx.fillStyle = '#5c2018';
+          ctx.beginPath();
+          ctx.moveTo(-3, s * 4);
+          ctx.lineTo(-12, s * 10);
+          ctx.lineTo(-10, s * 3);
+          ctx.fill();
+        }
+        solid(ctx, tube([[-10, 0], [6, 0], [15, 0]], [10, 10, 1]), fillOf(ctx, 'metal', 0, 0, 40, '#b9bec4'), 4, 0.35);
+        ctx.fillStyle = '#a32a1c';
+        ctx.fillRect(3, -5, 3, 10);
       }
       ctx.restore();
     }
@@ -406,9 +433,9 @@ export class View {
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(0,0,0,0.7)';
     const label = isMe ? `▼ ${b.name}` : b.name;
-    ctx.strokeText(label, r.x, y);
+    write(ctx, label, r.x, y, undefined, 'stroke');
     ctx.fillStyle = isMe ? '#ffe066' : '#fff';
-    ctx.fillText(label, r.x, y);
+    write(ctx, label, r.x, y);
     const bw = 56,
       f = Math.max(0, r.hp / max);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -431,9 +458,9 @@ export class View {
         ctx.textAlign = 'center';
         ctx.lineWidth = 6;
         ctx.strokeStyle = '#000';
-        ctx.strokeText(p.text, p.x, p.y);
+        write(ctx, p.text, p.x, p.y, undefined, 'stroke');
         ctx.fillStyle = p.color;
-        ctx.fillText(p.text, p.x, p.y);
+        write(ctx, p.text, p.x, p.y);
       } else {
         const smoke = p.color === '#555' || p.color === '#444';
         if (smoke) puff(ctx, p.x, p.y, p.size * 2.4, '#1c1c1e', 0.8);
@@ -471,9 +498,9 @@ export class View {
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 10;
       ctx.strokeStyle = '#000';
-      ctx.strokeText(text, w / 2, h * 0.4);
+      write(ctx, text, w / 2, h * 0.4, undefined, 'stroke');
       ctx.fillStyle = '#ffcf33';
-      ctx.fillText(text, w / 2, h * 0.4);
+      write(ctx, text, w / 2, h * 0.4);
       ctx.textBaseline = 'alphabetic';
     }
   }

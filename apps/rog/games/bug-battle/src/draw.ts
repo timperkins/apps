@@ -1,5 +1,6 @@
 // Drawing: the bugs (top-down, made of shapes so they look the same on every phone), the
 // tree-stump arena and the hit effects.
+import { write } from '../../../shared/icons';
 import type { SpeciesId } from './bugs';
 import { blend, boulder, fillOf, finish, glow, outline, puff, shadow, solid, star, tube } from '../../../shared/real';
 import { ARENA_R, F_ALIVE, F_BITE, F_DASH, F_MOVING, F_POISON, F_SHIELD, F_SLOW, F_STUN, type Ev } from './sim';
@@ -637,9 +638,9 @@ export function drawScene(c: Ctx, w: number, h: number, v: View, cam: Camera, fx
       c.lineWidth = 3;
       c.strokeStyle = 'rgba(0,0,0,.7)';
       const label = b.id === meId ? 'You' : b.name;
-      c.strokeText(label, 0, by - 5);
+      write(c, label, 0, by - 5, undefined, 'stroke');
       c.fillStyle = b.color;
-      c.fillText(label, 0, by - 5);
+      write(c, label, 0, by - 5);
     }
     c.restore();
   }
@@ -663,9 +664,9 @@ export function drawScene(c: Ctx, w: number, h: number, v: View, cam: Camera, fx
       c.textAlign = 'center';
       c.lineWidth = 4;
       c.strokeStyle = 'rgba(0,0,0,.7)';
-      c.strokeText(p.text, p.x, p.y);
+      write(c, p.text, p.x, p.y, undefined, 'stroke');
       c.fillStyle = p.color;
-      c.fillText(p.text, p.x, p.y);
+      write(c, p.text, p.x, p.y);
     } else {
       ellipse(c, p.x, p.y, p.r * a + 1, p.r * a + 1, p.color);
     }

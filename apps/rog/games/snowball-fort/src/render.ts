@@ -1,5 +1,6 @@
 // Drawing the field. Everyone sees their own fort at the bottom: Red players see the field turned around.
 
+import { write } from '../../../shared/icons';
 import { BLOCK_HP, Ev, H, HP, MID, R, BALL_R, TEAM_COLORS, W, buildRows, type Event, type Member, type Snap, type Team } from './world';
 import { fillOf, finish, person, puff, shadow, sphere } from '../../../shared/real';
 
@@ -408,9 +409,9 @@ export class Renderer {
     const label = me ? 'You' : m.name;
     c.lineWidth = 3;
     c.strokeStyle = 'rgba(255,255,255,0.85)';
-    c.strokeText(label, px, py - r * 1.75);
+    write(c, label, px, py - r * 1.75, undefined, 'stroke');
     c.fillStyle = team;
-    c.fillText(label, px, py - r * 1.75);
+    write(c, label, px, py - r * 1.75);
     const hs = Math.max(3, cs * 0.1);
     for (let i = 0; i < HP; i++) {
       const hx = px + (i - (HP - 1) / 2) * hs * 2.6;

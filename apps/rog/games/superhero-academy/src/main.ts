@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Mission, type Player, type Result, type Snap } from './game';
@@ -515,3 +516,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

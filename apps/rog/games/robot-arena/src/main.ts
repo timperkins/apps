@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { BODIES, COLORS, DRIVES, GADGETS, WEAPONS, cleanBuild, drawRobot, randomBuild, stats, type Build } from './parts';
@@ -722,3 +723,5 @@ if (joinCode) {
   if (my.name) void join(joinCode);
   else msg('Build your robot and give it a name, then tap Join.');
 }
+
+realize();

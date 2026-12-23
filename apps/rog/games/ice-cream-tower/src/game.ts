@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { blend, cloud, facade, fillOf, finish, glow, mountains, outline, shadow, solid, sphere, tree, tube } from '../../../shared/real';
 
@@ -533,16 +534,16 @@ export class Round {
       ctx.font = '900 28px system-ui, sans-serif';
       ctx.lineWidth = 6;
       ctx.strokeStyle = 'rgba(60,20,50,0.8)';
-      ctx.strokeText(p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
+      write(ctx, p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y, undefined, 'stroke');
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
+      write(ctx, p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
     }
     ctx.globalAlpha = 1;
     // height marker beside the tower
     if (this.stack.length >= 5) {
       ctx.font = '800 16px system-ui, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText(`${this.stack.length} 🍨`, WW - 30, -this.topY);
+      write(ctx, `${this.stack.length} 🍨`, WW - 30, -this.topY);
     }
     ctx.restore();
 
@@ -709,9 +710,9 @@ export class Round {
       ctx.lineWidth = 10;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(90,30,70,0.8)';
-      ctx.strokeText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42, undefined, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42);
       if (this.t < 0) {
         ctx.font = '700 18px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(70,20,60,0.9)';
@@ -738,9 +739,9 @@ export class Round {
         ctx.fill();
         ctx.fillStyle = me ? '#fff27a' : '#fff';
         const name = p.name.length > 9 ? p.name.slice(0, 9) + '…' : p.name;
-        ctx.fillText(`${name}${p.status !== 0 ? ' ✓' : ''}`, 30, y + 1);
+        write(ctx, `${name}${p.status !== 0 ? ' ✓' : ''}`, 30, y + 1);
         ctx.textAlign = 'right';
-        ctx.fillText(`${p.score}⭐`, 152, y + 1);
+        write(ctx, `${p.score}⭐`, 152, y + 1);
         ctx.textAlign = 'left';
         y += 23;
       }

@@ -1,5 +1,5 @@
 import { blend, fillOf, outline, puff, shadow, solid } from '../../../shared/real';
-import { icon } from '../../../shared/icons';
+import { icon, write } from '../../../shared/icons';
 
 // What a cake is, how the judge scores it, and how to draw it.
 // Everything the judge cares about comes from the bake-off's seed, so every device in a room
@@ -356,6 +356,6 @@ export function drawCake(ctx: CanvasRenderingContext2D, cake: Cake, seed: number
     ctx.font = `600 ${unit * 0.07}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('No cake 😢', w / 2, plateY - unit * 0.12);
+    write(ctx, 'No cake 😢', w / 2, plateY - unit * 0.12);
   }
 }

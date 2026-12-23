@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { BOT, drawBot, drawBurst, drawHero, drawStar, drawWord, type BotKind } from './art';
 import { fillOf, finish, glow, lightning, puff } from '../../../shared/real';
 import { ACTIVE, hasPower, type PowerId } from './academy';
@@ -1253,14 +1254,14 @@ export class Mission {
     if (!mine || this.heroes.size > 1) {
       c.lineWidth = 3;
       c.strokeStyle = 'rgba(0,0,0,0.6)';
-      c.strokeText(h.p.name, h.rx, top);
+      write(c, h.p.name, h.rx, top, undefined, 'stroke');
       c.fillStyle = mine ? '#ffd23f' : '#fff';
-      c.fillText(h.p.name, h.rx, top);
+      write(c, h.p.name, h.rx, top);
     }
     if (out && h.down > 0) {
       c.fillStyle = '#fff';
       c.font = 'bold 16px system-ui, sans-serif';
-      c.fillText(`back in ${Math.ceil(h.down)}…`, h.rx, top - 16);
+      write(c, `back in ${Math.ceil(h.down)}…`, h.rx, top - 16);
     }
   }
 
@@ -1274,26 +1275,26 @@ export class Mission {
       c.textAlign = 'left';
       for (let i = 0; i < MAX_HP; i++) {
         c.globalAlpha = i < me.hp && me.down === 0 ? 1 : 0.25;
-        c.fillText('❤️', 56 + i * 24, safeTop + 22);
+        write(c, '❤️', 56 + i * 24, safeTop + 22);
       }
       c.globalAlpha = 1;
       c.font = 'bold 14px system-ui, sans-serif';
       c.fillStyle = '#fff';
-      c.fillText(`🦸 × ${Math.max(0, me.lives)}`, 58, safeTop + 48);
+      write(c, `🦸 × ${Math.max(0, me.lives)}`, 58, safeTop + 48);
       c.font = 'bold 18px system-ui, sans-serif';
       c.fillStyle = '#ffd23f';
-      c.fillText(`⭐ ${me.score}`, 130, safeTop + 48);
+      write(c, `⭐ ${me.score}`, 130, safeTop + 48);
     }
     // wave
     c.textAlign = 'right';
     c.font = 'bold 16px system-ui, sans-serif';
     c.fillStyle = '#fff';
     const left = this.bots.size + this.queue.length;
-    c.fillText(`Wave ${this.wave}/${WAVES}`, cw - 60, safeTop + 22);
+    write(c, `Wave ${this.wave}/${WAVES}`, cw - 60, safeTop + 22);
     if (this.phase === 1 && this.o.authority) {
       c.font = '13px system-ui, sans-serif';
       c.fillStyle = 'rgba(255,255,255,0.75)';
-      c.fillText(`🤖 ${left} left`, cw - 60, safeTop + 44);
+      write(c, `🤖 ${left} left`, cw - 60, safeTop + 44);
     }
     // scoreboard for friends
     if (this.heroes.size > 1) {
@@ -1307,7 +1308,7 @@ export class Mission {
         c.fill();
         c.fillStyle = h.lives > 0 ? '#fff' : 'rgba(255,255,255,0.4)';
         c.textAlign = 'right';
-        c.fillText(`${h.p.name.slice(0, 10)} ${h.score}`, cw - 24, y);
+        write(c, `${h.p.name.slice(0, 10)} ${h.score}`, cw - 24, y);
       });
     }
     // boss health
@@ -1327,7 +1328,7 @@ export class Mission {
       c.fillStyle = '#fff';
       c.font = 'bold 12px system-ui, sans-serif';
       c.textAlign = 'center';
-      c.fillText("Doctor Gloom's Mega Mech", cw / 2, by + 7);
+      write(c, "Doctor Gloom's Mega Mech", cw / 2, by + 7);
     }
     // joystick
     if (this.joy) {
@@ -1361,13 +1362,13 @@ export class Mission {
           : boss
             ? "Doctor Gloom's Mega Mech is here!"
             : ['', '', 'Zippy bots are fast!', 'Tank bots are tough!', 'Lots of robots!'][this.wave] ?? '';
-      c.strokeText(sub, cw / 2, ch * 0.32 + 52);
-      c.fillText(sub, cw / 2, ch * 0.32 + 52);
+      write(c, sub, cw / 2, ch * 0.32 + 52, undefined, 'stroke');
+      write(c, sub, cw / 2, ch * 0.32 + 52);
       const n = Math.ceil(this.tm);
       if (n > 0 && n <= 3) {
         c.font = '900 40px system-ui, sans-serif';
-        c.strokeText(String(n), cw / 2, ch * 0.32 + 100);
-        c.fillText(String(n), cw / 2, ch * 0.32 + 100);
+        write(c, String(n), cw / 2, ch * 0.32 + 100, undefined, 'stroke');
+        write(c, String(n), cw / 2, ch * 0.32 + 100);
       }
     } else if (this.phase === 2) {
       const win = this.result?.win ?? this.wave >= WAVES;

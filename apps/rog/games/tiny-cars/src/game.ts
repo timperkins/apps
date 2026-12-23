@@ -1,6 +1,7 @@
+import { icon, write } from '../../../shared/icons';
 import { LAPS, ROAD, Track, rng, type Prop, type Theme } from './track';
 import { engine, sfx } from './audio';
-import { bevel, fillOf, finish, glow, puff, shadow, sphere, tile } from '../../../shared/real';
+import { bevel, blend, fillOf, finish, glow, outline, puff, shadow, solid, sphere, tile } from '../../../shared/real';
 
 // One race: your car, the computer cars (solo), everyone else's cars (as their devices report them),
 // and the kitchen track.
@@ -773,7 +774,7 @@ export class Race {
       roundRect(ctx, x - tw / 2 - 8, y - 62, tw + 16, 28, 10);
       ctx.fill();
       ctx.fillStyle = color;
-      ctx.fillText(name, x, y - 41);
+      write(ctx, name, x, y - 41);
     }
     ctx.restore();
     finish(ctx, w, h, 'rgba(255,226,170,0.2)');
@@ -792,7 +793,7 @@ export class Race {
       ctx.fill();
       ctx.font = `900 ${Math.round(70 + f * 30)}px system-ui, sans-serif`;
       ctx.fillStyle = ['#7ae15a', '#ffd23f', '#ff5a5f'][Math.min(2, n - 1)];
-      ctx.fillText(String(n), w / 2, h * 0.38 + 4);
+      write(ctx, String(n), w / 2, h * 0.38 + 4);
     }
     if (this.bannerT > 0 && this.banner) {
       ctx.globalAlpha = Math.min(1, this.bannerT * 2);
@@ -802,7 +803,7 @@ export class Race {
       roundRect(ctx, w / 2 - tw / 2 - 18, h * 0.22 - 26, tw + 36, 52, 16);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(this.banner, w / 2, h * 0.22 + 2);
+      write(ctx, this.banner, w / 2, h * 0.22 + 2);
       ctx.globalAlpha = 1;
     }
     ctx.textBaseline = 'alphabetic';
@@ -1063,125 +1064,184 @@ function drawBoost(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
   ctx.restore();
 }
 
-function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
+const disc = (x: number, y: number, r: number, squash = 1, turn = 0) => {
+  const p = new Path2D();
+  p.ellipse(x, y, r, r * squash, turn, 0, Math.PI * 2);
+  return p;
+};
 
+const props = new Map<string, HTMLCanvasElement>();
+/** Things on the table and floor. Each is painted once, then reused. */
 function drawProp(ctx: CanvasRenderingContext2D, p: Prop) {
   const { r } = p;
+  shadow(ctx, p.x + r * 0.22, p.y + r * 0.32, r * 1.25, r * 1.15, 0.9);
+  const letter = Math.floor(p.spin) % 3;
+  const key = `${p.kind}${p.color}${Math.round(r)}${p.kind === 'block' ? letter : ''}`;
+  let c = props.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(r * 3 * 2);
+    const g = c.getContext('2d')!;
+    g.scale(2, 2);
+    g.translate(r * 1.5, r * 1.5);
+    paintProp(g, p.kind, r, p.color, 'ABC'[letter]);
+    props.set(key, c);
+  }
   ctx.save();
   ctx.translate(p.x, p.y);
-  // shadow
-  shadow(ctx, r * 0.22, r * 0.32, r * 1.25, r * 1.15, 0.9);
-  ctx.rotate(p.spin);
-  switch (p.kind) {
+  // blocks, mugs and cans stand at an angle; round food keeps the light on its upper left
+  if (['block', 'mug', 'can', 'egg'].includes(p.kind)) ctx.rotate(p.spin);
+  ctx.drawImage(c, -r * 1.5, -r * 1.5, r * 3, r * 3);
+  ctx.restore();
+}
+
+function paintProp(g: CanvasRenderingContext2D, kind: Prop['kind'], r: number, color: string, letter: string) {
+  const rnd = (i: number) => Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
+  const specks = (n: number, reach: number, size: number, tones: string[]) => {
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4,
+        d = Math.sqrt((i + 0.5) / n) * reach;
+      g.fillStyle = tones[i % tones.length];
+      g.fill(disc(Math.cos(a) * d, Math.sin(a) * d, size * (0.6 + rnd(i) * 0.8)));
+    }
+  };
+  const tone = blend(color, '#4a4038', 0.2);
+  switch (kind) {
     case 'block': {
-      ctx.fillStyle = p.color;
-      roundRect(ctx, -r, -r, r * 2, r * 2, 6);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = `900 ${Math.round(r * 1.2)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('ABC'[Math.floor(p.spin) % 3], 0, 2);
+      const face = new Path2D();
+      face.roundRect(-r, -r, r * 2, r * 2, r * 0.16);
+      solid(g, face, fillOf(g, 'wood', 0, 0, r * 3, '#d9b27c'), r * 0.16, 0.25);
+      const frame = new Path2D();
+      frame.roundRect(-r * 0.82, -r * 0.82, r * 1.64, r * 1.64, r * 0.12);
+      frame.roundRect(-r * 0.68, -r * 0.68, r * 1.36, r * 1.36, r * 0.1);
+      g.fillStyle = fillOf(g, 'wood', 0, 0, r * 2, tone);
+      g.fill(frame, 'evenodd');
+      g.font = `900 ${Math.round(r * 1.25)}px Georgia, serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = 'rgba(255,240,210,0.6)';
+      g.fillText(letter, r * 0.03, r * 0.1);
+      g.fillStyle = fillOf(g, 'wood', 0, 0, r * 2, tone);
+      g.fillText(letter, 0, r * 0.06);
       break;
     }
-    case 'ball':
-      circle(ctx, 0, 0, r, p.color);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = r * 0.25;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.62, 0.3, 2.6);
-      ctx.stroke();
-      circle(ctx, -r * 0.35, -r * 0.35, r * 0.2, 'rgba(255,255,255,0.5)');
+    case 'ball': {
+      const ball = disc(0, 0, r);
+      g.save();
+      g.clip(ball);
+      g.fillStyle = fillOf(g, 'leather', 0, 0, r * 2, '#ece6d8');
+      g.fillRect(-r, -r, r * 2, r * 2);
+      g.fillStyle = fillOf(g, 'leather', 0, 0, r * 2, tone);
+      for (let i = 0; i < 6; i += 2) {
+        g.beginPath();
+        g.moveTo(-r * 0.2, -r * 0.25);
+        g.quadraticCurveTo(Math.cos(i * 1.047 + 0.2) * r * 0.7, Math.sin(i * 1.047 - 0.2) * r * 0.7, Math.cos(i * 1.047) * r * 1.4, Math.sin(i * 1.047) * r * 1.4);
+        g.lineTo(Math.cos(i * 1.047 + 1.05) * r * 1.6, Math.sin(i * 1.047 + 1.05) * r * 1.6);
+        g.quadraticCurveTo(Math.cos(i * 1.047 + 1.2) * r * 0.7, Math.sin(i * 1.047 + 0.9) * r * 0.7, -r * 0.2, -r * 0.25);
+        g.fill();
+      }
+      g.restore();
+      sphere(g, 0, 0, r, 0.9);
       break;
+    }
     case 'bowl':
-      circle(ctx, 0, 0, r, '#3d7fd6');
-      circle(ctx, 0, 0, r * 0.78, '#2c5fa3');
-      for (let i = 0; i < 9; i++) circle(ctx, Math.cos(i * 2.4) * r * 0.45, Math.sin(i * 2.4) * r * 0.45, r * 0.13, '#8a5a2b');
+      solid(g, disc(0, 0, r), fillOf(g, 'snow', 0, 0, r * 3, '#5f86ad'), r * 0.16, 0.4);
+      solid(g, disc(0, 0, r * 0.82), '#e9e4d8', r * 0.2, 0);
+      specks(40, r * 0.66, r * 0.12, ['#a8743a', '#8a5a28', '#c08c4a', '#74481e']);
       break;
     case 'apple':
     case 'tomato':
-      circle(ctx, 0, 0, r, p.kind === 'apple' ? '#d63a2a' : '#e8402a');
-      circle(ctx, -r * 0.3, -r * 0.3, r * 0.25, 'rgba(255,255,255,0.35)');
-      ctx.fillStyle = '#3c8a2e';
-      ctx.beginPath();
-      ctx.ellipse(r * 0.15, -r * 0.1, r * 0.35, r * 0.15, 0.6, 0, Math.PI * 2);
-      ctx.fill();
+      icon(g, kind === 'apple' ? '🍎' : '🍅', 0, 0, r * 2.1);
       break;
     case 'orange':
     case 'lemon':
-      circle(ctx, 0, 0, r, p.kind === 'orange' ? '#f39221' : '#f5d93a');
-      circle(ctx, -r * 0.3, -r * 0.3, r * 0.22, 'rgba(255,255,255,0.35)');
-      circle(ctx, 0, 0, r * 0.1, '#6b8a2a');
+      icon(g, kind === 'orange' ? '🍊' : '🍋', 0, 0, r * 2.1);
       break;
-    case 'mug':
-      ctx.fillStyle = p.color;
-      roundRect(ctx, r * 0.7, -r * 0.18, r * 0.55, r * 0.36, 6);
-      ctx.fill();
-      circle(ctx, 0, 0, r, p.color);
-      circle(ctx, 0, 0, r * 0.78, '#5a3418');
-      circle(ctx, -r * 0.2, -r * 0.2, r * 0.18, 'rgba(255,255,255,0.25)');
+    case 'mug': {
+      g.lineWidth = r * 0.2;
+      g.strokeStyle = blend(tone, '#000000', 0.25);
+      g.beginPath();
+      g.ellipse(r * 1.02, 0, r * 0.32, r * 0.26, 0, -1.9, 1.9);
+      g.stroke();
+      g.lineWidth = r * 0.1;
+      g.strokeStyle = blend(tone, '#ffffff', 0.3);
+      g.stroke();
+      solid(g, disc(0, 0, r), tone, r * 0.12, 0.5);
+      g.fillStyle = blend(tone, '#1a120c', 0.45);
+      g.fill(disc(0, 0, r * 0.84));
+      const brew = g.createRadialGradient(-r * 0.2, -r * 0.2, 0, 0, 0, r * 0.8);
+      brew.addColorStop(0, '#6b3e1e');
+      brew.addColorStop(0.8, '#3a1e0c');
+      brew.addColorStop(1, '#8a5a30');
+      g.fillStyle = brew;
+      g.fill(disc(0, r * 0.03, r * 0.78));
+      for (let i = 0; i < 14; i++) puff(g, Math.cos(i * 0.45) * r * (0.1 + i * 0.03), Math.sin(i * 0.45) * r * (0.1 + i * 0.03), r * 0.13, '#d9b58a', 0.5);
       break;
-    case 'plate':
-      circle(ctx, 0, 0, r, '#f8f8f4');
-      ctx.strokeStyle = '#d7d7cf';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
-      ctx.stroke();
-      // pancakes!
-      circle(ctx, 0, 0, r * 0.55, '#d99a4a');
-      circle(ctx, 3, -3, r * 0.5, '#e8b062');
-      ctx.fillStyle = '#fff6c0';
-      roundRect(ctx, -r * 0.12, -r * 0.12, r * 0.24, r * 0.2, 3);
-      ctx.fill();
-      break;
-    case 'donut':
-      circle(ctx, 0, 0, r, '#d79a52');
-      circle(ctx, 0, 0, r * 0.82, '#ff8fc2');
-      for (let i = 0; i < 8; i++) {
-        ctx.fillStyle = ['#fff', '#5ad1ff', '#ffe14d'][i % 3];
-        ctx.fillRect(Math.cos(i * 0.8) * r * 0.6 - 2, Math.sin(i * 0.8) * r * 0.6 - 4, 4, 8);
+    }
+    case 'plate': {
+      const china = g.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r);
+      china.addColorStop(0, '#ffffff');
+      china.addColorStop(1, '#cfcbc0');
+      solid(g, disc(0, 0, r), china, r * 0.06, 0.4);
+      g.strokeStyle = 'rgba(60,90,140,0.6)';
+      g.lineWidth = r * 0.03;
+      g.stroke(disc(0, 0, r * 0.92));
+      g.strokeStyle = 'rgba(90,84,70,0.35)';
+      g.lineWidth = r * 0.05;
+      g.stroke(disc(0, 0, r * 0.7));
+      // a stack of pancakes, butter melting on top
+      for (let i = 0; i < 3; i++) {
+        shadow(g, i * 2 + 3, 4 - i * 2, r * 0.62, r * 0.6, 0.6);
+        solid(g, disc(i * 1.6, -i * 2.2, r * (0.58 - i * 0.02), 0.96, i), '#c98a42', r * 0.1, 0.2);
+        const top = g.createRadialGradient(i * 1.6, -i * 2.2, r * 0.05, i * 1.6, -i * 2.2, r * 0.52);
+        top.addColorStop(0, '#a8662a');
+        top.addColorStop(0.75, '#b87432');
+        top.addColorStop(1, 'rgba(226,176,104,0)');
+        g.fillStyle = top;
+        g.fill(disc(i * 1.6, -i * 2.2, r * 0.53));
       }
-      circle(ctx, 0, 0, r * 0.3, '#00000022');
+      g.fillStyle = 'rgba(150,72,14,0.55)';
+      g.fill(disc(r * 0.05, -r * 0.05, r * 0.3, 0.8, 0.4));
+      const pat = new Path2D();
+      pat.roundRect(-r * 0.13, -r * 0.24, r * 0.3, r * 0.26, r * 0.04);
+      solid(g, pat, '#f3dc8c', r * 0.06, 0.4);
+      break;
+    }
+    case 'donut':
+      icon(g, '🍩', 0, 0, r * 2.15);
       break;
     case 'cookie':
-      circle(ctx, 0, 0, r, '#c98a45');
-      for (let i = 0; i < 6; i++) circle(ctx, Math.cos(i * 1.9) * r * 0.55, Math.sin(i * 1.9) * r * 0.55, r * 0.14, '#4a2a12');
+      icon(g, '🍪', 0, 0, r * 2.15);
       break;
-    case 'salt':
-      circle(ctx, 0, 0, r, '#f2f2f2');
-      circle(ctx, 0, 0, r * 0.75, '#b8b8b8');
-      for (let i = 0; i < 5; i++) circle(ctx, Math.cos(i * 1.26) * r * 0.4, Math.sin(i * 1.26) * r * 0.4, 2.5, '#333');
+    case 'salt': {
+      solid(g, disc(0, 0, r), fillOf(g, 'ice', 0, 0, r * 3, '#dfe5e8'), r * 0.14, 0.5);
+      solid(g, disc(0, 0, r * 0.78), fillOf(g, 'metal', 0, 0, r * 2, '#b6bcc2'), r * 0.2, 0.45);
+      g.fillStyle = '#1c1e21';
+      for (let i = 0; i < 6; i++) g.fill(disc(i ? Math.cos(i * 1.257) * r * 0.36 : 0, i ? Math.sin(i * 1.257) * r * 0.36 : 0, r * 0.06));
       break;
-    case 'egg':
-      ctx.fillStyle = '#fbf3e4';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      circle(ctx, -r * 0.3, -r * 0.3, r * 0.2, 'rgba(255,255,255,0.8)');
+    }
+    case 'egg': {
+      const egg = outline([[-r * 1.2, 0], [-r * 0.9, -r * 0.8], [r * 0.2, -r * 0.98], [r * 1.15, -r * 0.55], [r * 1.25, 0], [r * 1.15, r * 0.55], [r * 0.2, r * 0.98], [-r * 0.9, r * 0.8]]);
+      solid(g, egg, '#d9b48c', r * 0.6, 0.16);
+      specks(50, r * 0.8, r * 0.022, ['rgba(110,66,34,0.5)', 'rgba(140,90,52,0.4)']);
       break;
-    case 'can':
-      circle(ctx, 0, 0, r, '#c8ccd2');
-      circle(ctx, 0, 0, r * 0.82, '#e3e6ea');
-      ctx.fillStyle = '#9aa0a8';
-      roundRect(ctx, -r * 0.2, -r * 0.45, r * 0.4, r * 0.5, 4);
-      ctx.fill();
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
-      ctx.stroke();
+    }
+    case 'can': {
+      solid(g, disc(0, 0, r), tone, r * 0.08, 0.4);
+      const tin = g.createConicGradient(0.5, 0, 0);
+      ['#8d949b', '#e8ecef', '#9aa1a8', '#c9cfd4', '#7f868d', '#eef1f3', '#8d949b'].forEach((s, i) => tin.addColorStop(i / 6, s));
+      solid(g, disc(0, 0, r * 0.92), tin, r * 0.07, 0.4);
+      g.strokeStyle = 'rgba(40,44,50,0.45)';
+      g.lineWidth = r * 0.04;
+      g.stroke(disc(0, 0, r * 0.76));
+      g.fillStyle = '#14161a';
+      g.fill(disc(r * 0.3, 0, r * 0.2, 0.8));
+      solid(g, disc(-r * 0.12, 0, r * 0.32, 0.62), '#aeb5bb', r * 0.07, 0.4);
+      g.fillStyle = 'rgba(30,34,40,0.6)';
+      g.fill(disc(-r * 0.26, 0, r * 0.1, 0.9));
       break;
+    }
   }
-  ctx.restore();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

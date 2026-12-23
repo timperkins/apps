@@ -1,5 +1,6 @@
 // Drawing on the canvas: the sky, castles, catapults, flying balls and explosions.
 
+import { write } from '../../../shared/icons';
 import {
   CROWN,
   EMPTY,
@@ -17,7 +18,7 @@ import {
   type Pt,
   type World,
 } from './world';
-import { fillOf, finish, glow, puff, shadow } from '../../../shared/real';
+import { blend, fillOf, finish, glow, outline, puff, shadow, solid, sphere, tube } from '../../../shared/real';
 
 export interface Cam {
   /** World x at the left edge of the screen. */
@@ -185,35 +186,32 @@ export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number,
 }
 
 export function drawCrown(ctx: CanvasRenderingContext2D, sx: number, sy: number, s: number) {
-  // a purple cushion with a gold crown on it
-  ctx.fillStyle = '#7b3fb8';
-  ctx.beginPath();
-  ctx.roundRect(sx + s * 0.05, sy + s * 0.7, s * 0.9, s * 0.3, s * 0.12);
-  ctx.fill();
-  ctx.fillStyle = '#ffcc1f';
-  ctx.strokeStyle = '#b8860b';
-  ctx.lineWidth = Math.max(1, s * 0.05);
-  ctx.beginPath();
-  ctx.moveTo(sx + s * 0.12, sy + s * 0.72);
-  ctx.lineTo(sx + s * 0.1, sy + s * 0.22);
-  ctx.lineTo(sx + s * 0.32, sy + s * 0.45);
-  ctx.lineTo(sx + s * 0.5, sy + s * 0.12);
-  ctx.lineTo(sx + s * 0.68, sy + s * 0.45);
-  ctx.lineTo(sx + s * 0.9, sy + s * 0.22);
-  ctx.lineTo(sx + s * 0.88, sy + s * 0.72);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#e8304a';
-  ctx.beginPath();
-  ctx.arc(sx + s * 0.5, sy + s * 0.55, s * 0.08, 0, 7);
-  ctx.fill();
-  ctx.fillStyle = '#3ec1ff';
-  ctx.beginPath();
-  ctx.arc(sx + s * 0.27, sy + s * 0.6, s * 0.055, 0, 7);
-  ctx.arc(sx + s * 0.73, sy + s * 0.6, s * 0.055, 0, 7);
-  ctx.fill();
+  // a velvet cushion with a jewelled gold crown on it, painted once for each size
+  const px = Math.max(8, Math.ceil((s * (window.devicePixelRatio || 1)) / 8) * 8);
+  let pic = crowns.get(px);
+  if (!pic) {
+    pic = document.createElement('canvas');
+    pic.width = pic.height = px;
+    const g = pic.getContext('2d')!;
+    g.scale(px, px);
+    solid(g, outline([[0.02, 0.84], [0.12, 0.7], [0.5, 0.74], [0.88, 0.7], [0.98, 0.84], [0.9, 1], [0.5, 0.97], [0.1, 1]]), fillOf(g, 'cloth', 0, 0, 0.5, '#6d2f86'), 0.12, 0.25);
+    const gold = g.createLinearGradient(0.1, 0, 0.9, 0);
+    ['#7a4d10', '#f7d98a', '#c98d28', '#fff0b8', '#a06a18', '#5c380a'].forEach((c, i) => gold.addColorStop(i / 5, c));
+    const crown = new Path2D('M.14 .76L.08 .28L.3 .5L.5 .14L.7 .5L.92 .28L.86 .76Q.5 .84 .14 .76Z');
+    solid(g, crown, gold, 0.07, 0.3);
+    solid(g, new Path2D('M.13 .64Q.5 .72 .87 .64L.86 .77Q.5 .85 .14 .77Z'), gold, 0.03, 0.4);
+    for (const [x, y, r, c] of [[0.5, 0.735, 0.06, '#b81f2e'], [0.28, 0.715, 0.042, '#2467b0'], [0.72, 0.715, 0.042, '#2467b0'], [0.08, 0.27, 0.05, '#e8c060'], [0.92, 0.27, 0.05, '#e8c060'], [0.5, 0.13, 0.055, '#e8c060']] as const) {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+      sphere(g, x, y, r, 0.9);
+    }
+    crowns.set(px, pic);
+  }
+  ctx.drawImage(pic, sx, sy, s, s);
 }
+const crowns = new Map<number, HTMLCanvasElement>();
 
 export function drawCastle(ctx: CanvasRenderingContext2D, c: Castle, left: number, cam: Cam) {
   const s = cam.s;
@@ -234,42 +232,73 @@ export function drawCatapult(ctx: CanvasRenderingContext2D, i: number, cam: Cam,
   const s = cam.s;
   const top = toScreen(cam, lp.x, LAUNCH_Y - 1);
   const base = toScreen(cam, lp.x, 0);
-  // the stand: two thin legs, drawn faint so the castle reads in front of it
-  ctx.strokeStyle = out ? 'rgba(90,70,50,0.35)' : 'rgba(110,75,40,0.55)';
-  ctx.lineWidth = Math.max(2, s * 0.25);
-  ctx.beginPath();
-  ctx.moveTo(base.x - s * 2.2, base.y);
-  ctx.lineTo(top.x - s * 0.6, top.y);
-  ctx.moveTo(base.x + s * 2.2, base.y);
-  ctx.lineTo(top.x + s * 0.6, top.y);
-  ctx.stroke();
-  // platform
-  ctx.fillStyle = out ? '#6b6b6b' : '#7a4e26';
-  ctx.fillRect(top.x - s * 1.4, top.y - s * 0.35, s * 2.8, s * 0.45);
-  // wheels
-  ctx.fillStyle = '#3b2a1a';
+  // the stand: a timber trestle, drawn faint so the castle reads in front of it
+  const beam = (x0: number, y0: number, x1: number, y1: number, w: number, color: string, depth = w * 0.4) =>
+    solid(ctx, tube([[x0, y0], [x1, y1]], [w, w * 0.9]), fillOf(ctx, 'wood', x0, y0, 70, color), depth);
+  ctx.save();
+  ctx.globalAlpha = out ? 0.4 : 0.6;
+  for (const d of [-1, 1]) beam(base.x + d * s * 2.2, base.y, top.x + d * s * 0.6, top.y, Math.max(2, s * 0.26), '#6e4a2a');
+  for (const u of [0.35, 0.7]) {
+    const y = base.y + (top.y - base.y) * u,
+      half = s * (2.2 - 1.6 * u);
+    beam(top.x - half, y, top.x + half, y, Math.max(1.5, s * 0.16), '#5c3d22');
+  }
+  ctx.restore();
+  // platform and spoked wheels
+  beam(top.x - s * 1.35, top.y - s * 0.12, top.x + s * 1.35, top.y - s * 0.12, s * 0.42, out ? '#4a4540' : '#7a5230');
   for (const dx of [-0.9, 0.9]) {
+    const x = top.x + dx * s,
+      y = top.y + s * 0.18,
+      r = s * 0.4;
+    ctx.strokeStyle = '#2c1c10';
+    ctx.lineWidth = s * 0.07;
     ctx.beginPath();
-    ctx.arc(top.x + dx * s, top.y + s * 0.15, s * 0.35, 0, 7);
-    ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      ctx.moveTo(x - Math.cos(k * 1.047) * r, y - Math.sin(k * 1.047) * r);
+      ctx.lineTo(x + Math.cos(k * 1.047) * r, y + Math.sin(k * 1.047) * r);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#4a3018';
+    ctx.lineWidth = s * 0.13;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,205,210,0.6)';
+    ctx.lineWidth = s * 0.04;
+    ctx.beginPath();
+    ctx.arc(x, y, r + s * 0.05, 0, 7);
+    ctx.stroke();
   }
   if (out) return;
-  // the arm
+  // the arm, its rope winding and a counterweight
   const pivot = { x: top.x, y: top.y - s * 0.4 };
   const len = s * 1.8;
-  ctx.strokeStyle = '#5a3a1c';
-  ctx.lineWidth = Math.max(2, s * 0.3);
-  ctx.lineCap = 'round';
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  const tip = { x: pivot.x + cos * len, y: pivot.y - sin * len };
+  for (const d of [-0.5, 0.5]) beam(pivot.x + d * s, top.y - s * 0.25, pivot.x, pivot.y, s * 0.17, '#5a3a1e');
+  beam(pivot.x - cos * len * 0.38, pivot.y + sin * len * 0.38, tip.x, tip.y, Math.max(2, s * 0.26), '#8a6238');
+  const weight = new Path2D();
+  weight.arc(pivot.x - cos * len * 0.4, pivot.y + sin * len * 0.4, s * 0.32, 0, 7);
+  solid(ctx, weight, fillOf(ctx, 'rock', 0, 0, 40, '#77736c'), s * 0.15);
+  ctx.strokeStyle = '#c9ab74';
+  ctx.lineWidth = Math.max(1, s * 0.05);
   ctx.beginPath();
-  ctx.moveTo(pivot.x - Math.cos(angle) * len * 0.3, pivot.y + Math.sin(angle) * len * 0.3);
-  ctx.lineTo(pivot.x + Math.cos(angle) * len, pivot.y - Math.sin(angle) * len);
+  for (let k = -2; k <= 2; k++) {
+    const u = k * s * 0.07;
+    ctx.moveTo(pivot.x + cos * u - sin * s * 0.17, pivot.y - sin * u - cos * s * 0.17);
+    ctx.lineTo(pivot.x + cos * u + sin * s * 0.17, pivot.y - sin * u + cos * s * 0.17);
+  }
   ctx.stroke();
-  ctx.lineCap = 'butt';
-  // the bucket, in the player's color
-  ctx.fillStyle = color;
+  // the bucket, with a band in the player's color
+  const cup = new Path2D();
+  cup.arc(tip.x, tip.y, s * 0.4, 0, 7);
+  solid(ctx, cup, fillOf(ctx, 'leather', 0, 0, 40, '#6a4426'), s * 0.18);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = s * 0.12;
   ctx.beginPath();
-  ctx.arc(pivot.x + Math.cos(angle) * len, pivot.y - Math.sin(angle) * len, s * 0.38, 0, 7);
-  ctx.fill();
+  ctx.arc(tip.x, tip.y, s * 0.36, 0, 7);
+  ctx.stroke();
 }
 
 /** A flag in the player's color on the tallest column, and their name above the castle. */
@@ -305,13 +334,25 @@ export function drawBanner(
     ctx.moveTo(foot.x, foot.y);
     ctx.lineTo(foot.x, foot.y - pole);
     ctx.stroke();
-    const wave = Math.sin(t * 5 + i) * s * 0.15;
-    ctx.fillStyle = out ? '#bbb' : color;
-    ctx.beginPath();
-    ctx.moveTo(foot.x, foot.y - pole);
-    ctx.quadraticCurveTo(foot.x + s * 0.8, foot.y - pole + wave, foot.x + s * 1.5, foot.y - pole + s * 0.45);
-    ctx.lineTo(foot.x, foot.y - pole + s * 0.9);
-    ctx.fill();
+    // cloth rippling in the wind, lighter where it faces the sun
+    const L = s * 1.7;
+    const tone = blend(out ? '#8a8a8a' : color, '#3a3230', 0.18);
+    const n = 9;
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n,
+        u1 = (k + 1) / n;
+      const wv = (u: number) => Math.sin(u * 7 - t * 6 + i) * s * 0.13 * u;
+      const half = (u: number) => s * 0.45 * (1 - u * 0.75);
+      const y = foot.y - pole + s * 0.45;
+      const tilt = Math.cos(u0 * 7 - t * 6 + i);
+      ctx.fillStyle = tilt > 0 ? blend(tone, '#ffffff', tilt * 0.28) : blend(tone, '#000000', -tilt * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(foot.x + u0 * L, y - half(u0) + wv(u0));
+      ctx.lineTo(foot.x + u1 * L + 0.6, y - half(u1) + wv(u1));
+      ctx.lineTo(foot.x + u1 * L + 0.6, y + half(u1) + wv(u1));
+      ctx.lineTo(foot.x + u0 * L, y + half(u0) + wv(u0));
+      ctx.fill();
+    }
   }
   const lp = toScreen(cam, left + PLOT_W / 2, LAUNCH_Y + 1.6);
   const fs = Math.max(11, Math.min(18, s * 1.1));
@@ -330,7 +371,7 @@ export function drawBanner(
     ctx.stroke();
   }
   ctx.fillStyle = '#fff';
-  ctx.fillText(label, lp.x, lp.y - 2);
+  write(ctx, label, lp.x, lp.y - 2);
 }
 
 export function drawBall(ctx: CanvasRenderingContext2D, p: Pt, cam: Cam, kind: 'rock' | 'bomb' | 'triple', t: number) {

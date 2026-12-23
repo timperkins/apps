@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { DINOS, Race, bindTouch, drawDinoPreview, type DinoKind, type Outcome, type Racer, type Snap } from './game';
@@ -539,3 +540,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

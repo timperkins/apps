@@ -1,3 +1,4 @@
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
@@ -848,3 +849,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

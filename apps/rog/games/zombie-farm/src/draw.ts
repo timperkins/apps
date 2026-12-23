@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import {
   COLS,
   DAY_LEN,
@@ -258,13 +259,13 @@ export class Painter {
       ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.strokeText(f.name, f.x, f.y - 34);
+      write(ctx, f.name, f.x, f.y - 34, undefined, 'stroke');
       ctx.fillStyle = f === me ? '#fff' : f.color;
-      ctx.fillText(f.name, f.x, f.y - 34);
+      write(ctx, f.name, f.x, f.y - 34);
       if (f.down > 0) {
         ctx.font = 'bold 13px system-ui, sans-serif';
         ctx.fillStyle = '#ffd23f';
-        ctx.fillText(`💫 ${Math.ceil(f.down)}`, f.x, f.y - 50);
+        write(ctx, `💫 ${Math.ceil(f.down)}`, f.x, f.y - 50);
       }
     }
     this.drawPops(dt);
@@ -401,11 +402,11 @@ export class Painter {
         }
       } else if (c === 2) {
         ctx.font = '22px serif';
-        ctx.fillText('🌱', cx, cy);
+        write(ctx, '🌱', cx, cy);
       } else if (c === 3) {
         const bob = Math.sin(this.t * 3 + i) * 1.5;
         ctx.font = '30px serif';
-        ctx.fillText(VEG[Math.floor(hash(i) * VEG.length)], cx, cy + bob);
+        write(ctx, VEG[Math.floor(hash(i) * VEG.length)], cx, cy + bob);
       }
       if (c && tileWet(e)) {
         ctx.fillStyle = '#6cc6ff';
@@ -419,7 +420,7 @@ export class Painter {
         ctx.fillStyle = '#6d4a2a';
         ctx.fillRect(cx - 18, cy + 4, 36, 14);
         ctx.font = '34px serif';
-        ctx.fillText('🎃', cx, cy - 2);
+        write(ctx, '🎃', cx, cy - 2);
       }
       if (b && tileBuildHp(e) < 3) {
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -576,9 +577,9 @@ export class Painter {
       ctx.globalAlpha = Math.max(0, 1 - p.t / 1.1);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      ctx.strokeText(p.text, p.x, y);
+      write(ctx, p.text, p.x, y, undefined, 'stroke');
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, y);
+      write(ctx, p.text, p.x, y);
     }
     ctx.globalAlpha = 1;
     this.pops = this.pops.filter(p => p.t < 1.1);

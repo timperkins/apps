@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { FINISH, SEG, buildLevel, heightAt, inHole, rng, slopeAt, type Level } from './level';
 import { sfx } from './audio';
 import { boulder, clouds, eyeball, fillOf, finish, fishy, glow, mountains, outline, puff, shadow, solid, sphere, tree, tube, water } from '../../../shared/real';
@@ -617,16 +618,16 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,40,80,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffffff' : '#ffd23f';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.38);
-      ctx.fillText(text, cw / 2, ch * 0.38);
+      write(ctx, text, cw / 2, ch * 0.38, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.38);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(10,40,80,0.7)';
         ctx.fillStyle = '#fff';
-        ctx.strokeText('Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
-        ctx.fillText('Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
+        write(ctx, 'Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48, undefined, 'stroke');
+        write(ctx, 'Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
       }
     }
 
@@ -637,7 +638,7 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 96, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(this.banner, cw / 2, 119);
+      write(ctx, this.banner, cw / 2, 119);
     }
   }
 
@@ -660,7 +661,7 @@ export class Race {
       ctx.lineTo(bx + 1.5 * s, by - 36 * s);
       ctx.fill();
       ctx.fillStyle = '#2a4a6a';
-      ctx.fillText(`${(FINISH - x) / 10} m`, bx + 10 * s, by - 56 * s);
+      write(ctx, `${(FINISH - x) / 10} m`, bx + 10 * s, by - 56 * s);
     }
     // the start gate
     if (x0 < 300) {
@@ -731,9 +732,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(10,30,60,0.75)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y - 40 * s);
+    write(ctx, label, x, y - 40 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y - 40 * s);
+    write(ctx, label, x, y - 40 * s);
   }
 
   /** A bar under the top buttons: the hill from start to igloo, a dot per penguin. */
@@ -748,7 +749,7 @@ export class Race {
     ctx.fill();
     ctx.font = '16px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🏁', right + 16, y + 6);
+    write(ctx, '🏁', right + 16, y + 6);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();

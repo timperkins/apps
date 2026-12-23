@@ -74,7 +74,7 @@ button {
 
 h1 {
   margin: 0;
-  font-size: clamp(44px, 14vw, 72px);
+  font-size: clamp(38px, 11.5vw, 58px);
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: 0.04em;

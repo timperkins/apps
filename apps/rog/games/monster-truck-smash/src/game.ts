@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { Track, CRUSHED, type Car } from './track';
 import { engine, sfx } from './audio';
 import { blend, boulder, coin, fillOf, finish, glass, glow, paint, puff, shadow, solid, tire, tube } from '../../../shared/real';
@@ -696,7 +697,7 @@ export class Round {
       if (m <= 0) continue;
       const gy = tr.ground(m);
       g.fillRect(SX(m) - 1.5 * s, SY(gy + 60), 3 * s, 60 * s);
-      g.fillText(`${Math.round(m / 10)} m`, SX(m), SY(gy + 66));
+      write(g, `${Math.round(m / 10)} m`, SX(m), SY(gy + 66));
     }
 
     // cars
@@ -726,7 +727,7 @@ export class Round {
       const tw = g.measureText(label).width + 10;
       g.fillRect(SX(p.x) - tw / 2, SY(p.y + 70) - 14, tw, 18);
       g.fillStyle = p.color;
-      g.fillText(label, SX(p.x), SY(p.y + 70));
+      write(g, label, SX(p.x), SY(p.y + 70));
     }
     if (this.crashT > 0) g.globalAlpha = Math.floor(this.crashT * 10) % 2 ? 0.35 : 0.8;
     this.drawTruck(SX(this.x), SY(this.y), this.a, s, this.o.me.color, this.spin, this.boosting, this.r);
@@ -752,9 +753,9 @@ export class Round {
       g.font = `900 ${Math.round((p.big ? 26 : 18) * Math.max(0.8, s))}px system-ui`;
       g.lineWidth = 5;
       g.strokeStyle = 'rgba(0,0,0,0.7)';
-      g.strokeText(p.text, SX(p.x), SY(p.y));
+      write(g, p.text, SX(p.x), SY(p.y), undefined, 'stroke');
       g.fillStyle = p.color;
-      g.fillText(p.text, SX(p.x), SY(p.y));
+      write(g, p.text, SX(p.x), SY(p.y));
     }
     g.globalAlpha = 1;
 
@@ -769,17 +770,17 @@ export class Round {
       g.font = `900 ${Math.round(Math.min(cw, ch) * 0.22)}px system-ui`;
       g.lineWidth = 10;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(txt, cw / 2, ch * 0.38);
+      write(g, txt, cw / 2, ch * 0.38, undefined, 'stroke');
       g.fillStyle = this.t < 0 ? '#fff' : '#ffd23f';
-      g.fillText(txt, cw / 2, ch * 0.38);
+      write(g, txt, cw / 2, ch * 0.38);
     } else if (this.bannerT > 0) {
       g.globalAlpha = Math.min(1, this.bannerT * 3);
       g.font = `900 ${Math.round(Math.min(cw, ch) * 0.12)}px system-ui`;
       g.lineWidth = 8;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(this.banner, cw / 2, ch * 0.32);
+      write(g, this.banner, cw / 2, ch * 0.32, undefined, 'stroke');
       g.fillStyle = '#ffd23f';
-      g.fillText(this.banner, cw / 2, ch * 0.32);
+      write(g, this.banner, cw / 2, ch * 0.32);
       g.globalAlpha = 1;
     }
     g.textBaseline = 'alphabetic';

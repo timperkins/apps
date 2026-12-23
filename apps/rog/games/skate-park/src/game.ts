@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
 import { boardById, type Board } from './boards';
 import { sfx } from './audio';
@@ -811,14 +812,14 @@ export class Run {
       ctx.font = `800 ${size}px system-ui`;
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.strokeText(line, W / 2, top + 20, W - 20);
+      write(ctx, line, W / 2, top + 20, W - 20, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(line, W / 2, top + 20, W - 20);
+      write(ctx, line, W / 2, top + 20, W - 20);
       ctx.font = `900 ${size + 8}px system-ui`;
       const sum = `${fmt(pts)} × ${mult}`;
-      ctx.strokeText(sum, W / 2, top + 20 + size + 14);
+      write(ctx, sum, W / 2, top + 20 + size + 14, undefined, 'stroke');
       ctx.fillStyle = mult >= 3 ? '#ff6fd8' : '#ffe066';
-      ctx.fillText(sum, W / 2, top + 20 + size + 14);
+      write(ctx, sum, W / 2, top + 20 + size + 14);
     }
     if (this.bannerT > 0 && this.banner) {
       const big = this.banner.length <= 4;
@@ -827,9 +828,9 @@ export class Run {
       ctx.lineWidth = 8;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
       const by = H * 0.42;
-      ctx.strokeText(this.banner, W / 2, by, W - 20);
+      write(ctx, this.banner, W / 2, by, W - 20, 'stroke');
       ctx.fillStyle = this.bannerColor;
-      ctx.fillText(this.banner, W / 2, by, W - 20);
+      write(ctx, this.banner, W / 2, by, W - 20);
       ctx.globalAlpha = 1;
     }
   }
@@ -846,10 +847,10 @@ export class Run {
       ctx.lineWidth = 5;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.strokeText(s, 0, 0);
+      write(ctx, s, 0, 0, undefined, 'stroke');
     }
     ctx.fillStyle = color;
-    ctx.fillText(s, 0, 0);
+    write(ctx, s, 0, 0);
     ctx.restore();
   }
 

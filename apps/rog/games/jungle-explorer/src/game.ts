@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { CANOPY, END, WATER, buildLevel, rng, sway, worth, type Level, type Plat, type Vine } from './level';
 import { sfx } from './audio';
 import { bevel, crown, fillOf, finish, glow as light, person, puff, tree, water } from '../../../shared/real';
@@ -727,7 +728,7 @@ export class Race {
       ctx.lineTo(ex + (right ? -4 : 4), ey + 8);
       ctx.fill();
       ctx.textAlign = right ? 'right' : 'left';
-      ctx.fillText(o.name, ex + (right ? -8 : 8), ey - 12);
+      write(ctx, o.name, ex + (right ? -8 : 8), ey - 12);
     }
 
     this.drawRaceBar(cw);
@@ -743,8 +744,8 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,40,10,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#8aff5a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.4);
-      ctx.fillText(text, cw / 2, ch * 0.4);
+      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
@@ -765,7 +766,7 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(banner, cw / 2, 119);
+      write(ctx, banner, cw / 2, 119);
     }
   }
 
@@ -871,7 +872,7 @@ export class Race {
     ctx.fillStyle = '#ffd23f';
     ctx.font = `${Math.round(34 * s)}px system-ui`;
     ctx.textAlign = 'center';
-    ctx.fillText('🗿', x + 40 * s, gy - 5 * 52 * s - 10 * s);
+    write(ctx, '🗿', x + 40 * s, gy - 5 * 52 * s - 10 * s);
   }
 
   private drawCroc(x: number, wy: number, s: number, ph: number) {
@@ -934,9 +935,9 @@ export class Race {
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
     const ly = y - tall - (hanging ? 10 : 5) * s;
-    ctx.strokeText(label, x, ly);
+    write(ctx, label, x, ly, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, ly);
+    write(ctx, label, x, ly);
   }
 
   /** A thin bar under the top buttons: start to temple, a dot per explorer. */
@@ -951,7 +952,7 @@ export class Race {
     ctx.fill();
     ctx.font = '16px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🛕', right + 18, y + 6);
+    write(ctx, '🛕', right + 18, y + 6);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();

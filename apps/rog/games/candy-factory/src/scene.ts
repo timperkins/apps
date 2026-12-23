@@ -1,6 +1,6 @@
 import { MACHINES, fmt, speedOf } from './game';
 import { blend, fillOf, finish, glow, outline, paint, puff, shadow, solid, sphere, tube } from '../../../shared/real';
-import { icon } from '../../../shared/icons';
+import { icon, write } from '../../../shared/icons';
 
 // The factory floor, drawn on a canvas: eight machine spots in two rows over a conveyor belt
 // that snakes from the top left, round the right side, and back to the truck at the bottom left.
@@ -246,9 +246,9 @@ export class Scene {
       ctx.globalAlpha = 1 - p.age;
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#fff';
-      ctx.strokeText(p.text, p.x, p.y - p.age * 40);
+      write(ctx, p.text, p.x, p.y - p.age * 40, undefined, 'stroke');
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y - p.age * 40);
+      write(ctx, p.text, p.x, p.y - p.age * 40);
     }
     ctx.globalAlpha = 1;
   }
@@ -396,7 +396,7 @@ export class Scene {
     // level
     ctx.font = `800 ${Math.max(11, p.w * 0.2)}px ui-rounded, system-ui, sans-serif`;
     ctx.fillStyle = '#3a2430';
-    ctx.fillText(`Lv ${level}`, p.cx, p.y + p.h * 0.88);
+    write(ctx, `Lv ${level}`, p.cx, p.y + p.h * 0.88);
     ctx.restore();
   }
 
@@ -449,7 +449,7 @@ export class Scene {
       ctx.globalAlpha = 1;
       ctx.font = `800 ${Math.max(10, p.w * 0.17)}px ui-rounded, system-ui, sans-serif`;
       ctx.fillStyle = canAfford ? '#e6ffb0' : '#f1e6e2';
-      ctx.fillText(canAfford ? 'BUILD!' : fmt(MACHINES[i].build), p.cx, y + h * 0.76);
+      write(ctx, canAfford ? 'BUILD!' : fmt(MACHINES[i].build), p.cx, y + h * 0.76);
     } else {
       ctx.globalAlpha = 0.6;
       icon(ctx, '🔒', p.cx, y + h * 0.5, p.w * 0.3);

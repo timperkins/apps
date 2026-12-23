@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { COUNTDOWN, type Frame, type PlayerView, type SharkView, type Treasure } from './sim';
 import { BOAT, H, ROUND, TREASURE, W, collide, inBoat, inKelp, type Reef } from './world';
@@ -364,9 +365,9 @@ export class Game {
       if (!label.trim()) continue;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,20,40,0.7)';
-      ctx.strokeText(label, s.x, s.y - 26);
+      write(ctx, label, s.x, s.y - 26, undefined, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(label, s.x, s.y - 26);
+      write(ctx, label, s.x, s.y - 26);
     }
 
     this.drawFx(dt);
@@ -421,14 +422,14 @@ export class Game {
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 8;
       ctx.strokeStyle = '#06325a';
-      ctx.strokeText(label, cw / 2, ch / 2);
+      write(ctx, label, cw / 2, ch / 2, undefined, 'stroke');
       ctx.fillStyle = this.frame.t < 0 ? '#fff' : '#ffd23f';
-      ctx.fillText(label, cw / 2, ch / 2);
+      write(ctx, label, cw / 2, ch / 2);
       ctx.textBaseline = 'alphabetic';
       if (this.frame.t < 0) {
         ctx.font = 'bold 18px system-ui, sans-serif';
         ctx.fillStyle = '#e6f7ff';
-        ctx.fillText('Grab treasure, bring it to the boat ⛵', cw / 2, ch / 2 + Math.min(cw, ch) * 0.2);
+        write(ctx, 'Grab treasure, bring it to the boat ⛵', cw / 2, ch / 2 + Math.min(cw, ch) * 0.2);
       }
     }
     if (this.flash > 0) {
@@ -454,7 +455,7 @@ export class Game {
     ctx.font = '20px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(icon, 0, 1);
+    write(ctx, icon, 0, 1);
     ctx.rotate(ang);
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -635,7 +636,7 @@ export class Game {
     ctx.font = 'bold 14px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(255,240,180,0.9)';
     ctx.textAlign = 'center';
-    ctx.fillText('SAFE · BANK HERE', BOAT.x, BOAT.y + BOAT.r - 12);
+    write(ctx, 'SAFE · BANK HERE', BOAT.x, BOAT.y + BOAT.r - 12);
   }
 
   private drawTreasure(tr: Treasure, now: number) {
@@ -928,9 +929,9 @@ export class Game {
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(0,20,40,0.8)';
         const y = f.y - k * 40;
-        ctx.strokeText(f.text!, f.x, y);
+        write(ctx, f.text!, f.x, y, undefined, 'stroke');
         ctx.fillStyle = f.color ?? '#fff';
-        ctx.fillText(f.text!, f.x, y);
+        write(ctx, f.text!, f.x, y);
         ctx.globalAlpha = 1;
       }
     }

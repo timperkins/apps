@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { BOSS, FIRE_EVERY, FxKind, GROUND, H, KINDS, Phase, W, towerTop, type Snap } from './game';
 import { blend, clouds, fillOf, finish, fire, glow, outline, paint, planet, puff, shadow, solid, sphere, tire, tube } from '../../../shared/real';
@@ -342,7 +343,7 @@ export class View {
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = g.id === this.myId ? '#fff' : 'rgba(255,255,255,0.75)';
-      ctx.fillText(g.id === this.myId ? 'YOU' : (who?.name ?? ''), x, y + 18);
+      write(ctx, g.id === this.myId ? 'YOU' : (who?.name ?? ''), x, y + 18);
     }
 
     for (const p of this.parts) {

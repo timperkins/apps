@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { DRAW_WINDOW, EARLY, GOLD_COUNTDOWN, GOLD_MS, ITEM_VALUE, MISSED, type DrawPlan, type Item } from './rules';
 import { beast, boulder, clouds, fillOf, finish, glow, outline, person, shadow, snake, solid, tube } from '../../../shared/real';
@@ -305,9 +306,9 @@ export class Stage {
       c.font = `900 ${f.text.length > 4 ? 26 : 30}px system-ui, sans-serif`;
       c.lineWidth = 5;
       c.strokeStyle = 'rgba(40,20,10,0.8)';
-      c.strokeText(f.text, f.x, f.y - age * 50);
+      write(c, f.text, f.x, f.y - age * 50, undefined, 'stroke');
       c.fillStyle = f.color;
-      c.fillText(f.text, f.x, f.y - age * 50);
+      write(c, f.text, f.x, f.y - age * 50);
     }
     c.globalAlpha = 1;
     this.floats = this.floats.filter(f => t - f.born < 1200);
@@ -488,12 +489,12 @@ export class Stage {
       c.textBaseline = 'top';
       c.font = `700 ${Math.max(11, Math.min(15, pos.s * 0.32))}px system-ui, sans-serif`;
       c.fillStyle = p.id === this.myId ? '#fff' : 'rgba(60,30,10,0.9)';
-      c.fillText(p.id === this.myId ? 'You' : p.name, pos.x, pos.y + pos.s * 0.95);
+      write(c, p.id === this.myId ? 'You' : p.name, pos.x, pos.y + pos.s * 0.95);
       if (shot) {
         const label = shot.ms >= 0 ? `${(shot.ms / 1000).toFixed(3)}s` : shot.ms === EARLY ? 'Too soon' : 'Missed';
         c.font = `800 ${Math.max(11, Math.min(16, pos.s * 0.34))}px system-ui, sans-serif`;
         c.fillStyle = shot.ms >= 0 ? '#1d5f8a' : '#a33';
-        c.fillText(label, pos.x, pos.y + pos.s * 1.3);
+        write(c, label, pos.x, pos.y + pos.s * 1.3);
       }
     });
 
@@ -523,9 +524,9 @@ export class Stage {
       c.font = `900 ${Math.min(w * 0.16, 72) * pulse}px system-ui, sans-serif`;
       c.lineWidth = 8;
       c.strokeStyle = 'rgba(70,30,10,0.85)';
-      c.strokeText(word, w / 2, h * 0.14);
+      write(c, word, w / 2, h * 0.14, undefined, 'stroke');
       c.fillStyle = col;
-      c.fillText(word, w / 2, h * 0.14);
+      write(c, word, w / 2, h * 0.14);
     }
     if (!mine && t < drawAt) {
       c.font = `700 15px system-ui, sans-serif`;
@@ -664,11 +665,11 @@ export class Stage {
     c.textAlign = 'left';
     c.fillStyle = '#ffe066';
     c.font = '900 30px system-ui, sans-serif';
-    c.fillText(`💰 ${s.gold}`, 14, 30);
+    write(c, `💰 ${s.gold}`, 14, 30);
     c.textAlign = 'right';
     c.fillStyle = '#fff';
     const left = Math.max(0, Math.ceil((GOLD_MS - Math.max(0, t)) / 1000));
-    c.fillText(`⏱ ${left}`, w - 14, 30);
+    write(c, `⏱ ${left}`, w - 14, 30);
     if (s.live.length > 1) {
       c.textAlign = 'left';
       c.font = '700 13px system-ui, sans-serif';
@@ -682,7 +683,7 @@ export class Stage {
         c.arc(x + 5, 66, 5, 0, Math.PI * 2);
         c.fill();
         c.fillStyle = '#fff';
-        c.fillText(label, x + 14, 66);
+        write(c, label, x + 14, 66);
         x += c.measureText(label).width + 28;
         if (x > w - 60) break;
       }
@@ -718,9 +719,9 @@ export class Stage {
     c.font = `900 ${Math.min(w * 0.16, 76)}px system-ui, sans-serif`;
     c.lineWidth = 8;
     c.strokeStyle = 'rgba(70,30,10,0.85)';
-    c.strokeText(word, w / 2, h * 0.45);
+    write(c, word, w / 2, h * 0.45, undefined, 'stroke');
     c.fillStyle = color;
-    c.fillText(word, w / 2, h * 0.45);
+    write(c, word, w / 2, h * 0.45);
   }
 
   private nugget(x: number, y: number, r: number, big: boolean) {

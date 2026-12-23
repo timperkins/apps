@@ -1,5 +1,6 @@
 // Drawings: heroes, training robots, Doctor Gloom's mech, stars and comic words. All canvas paths, no images.
 
+import { write } from '../../../shared/icons';
 import { blend, coin, fillOf, glow, outline, person, puff, shadow, skinOf, solid, tire, tube } from '../../../shared/real';
 
 type C = CanvasRenderingContext2D;
@@ -78,7 +79,7 @@ export function drawHero(c: C, x: number, y: number, size: number, t: number, h:
     c.font = 'bold 7px system-ui, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(h.emblem, 0, 0);
+    write(c, h.emblem, 0, 0);
     c.restore();
   }
   if (p > 0) glow(c, 26, -46, 16, '#fff2c0', Math.sin(p * Math.PI));
@@ -340,9 +341,9 @@ export function drawWord(c: C, x: number, y: number, word: string, age: number, 
   c.lineJoin = 'round';
   c.lineWidth = 6;
   c.strokeStyle = '#111';
-  c.strokeText(word, 0, 0);
+  write(c, word, 0, 0, undefined, 'stroke');
   c.fillStyle = color;
-  c.fillText(word, 0, 0);
+  write(c, word, 0, 0);
   c.restore();
 }
 

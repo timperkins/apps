@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { FINISH, buildTrack, gapAt, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
 import { boulder, eyeball, fillOf, finish, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../../shared/real';
@@ -655,7 +656,7 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#3a2410';
       ctx.font = `bold ${Math.round(11 * scale)}px system-ui, sans-serif`;
-      ctx.fillText(`${(FINISH - m) / 10} m`, x, sy(47));
+      write(ctx, `${(FINISH - m) / 10} m`, x, sy(47));
     }
     this.drawLine(sx(FINISH), sy(0), scale, true);
 
@@ -672,7 +673,7 @@ export class Race {
     this.track.fruit.forEach((f, i) => {
       if (f.taken || f.x < left || f.x > right) return;
       const bob = Math.sin(now * 3 + i) * 3;
-      ctx.fillText(FRUIT[i % 4], sx(f.x), sy(f.y + bob));
+      write(ctx, FRUIT[i % 4], sx(f.x), sy(f.y + bob));
     });
     ctx.textBaseline = 'alphabetic';
 
@@ -738,7 +739,7 @@ export class Race {
       }
       ctx.fill();
       ctx.textAlign = isAhead ? 'right' : 'left';
-      ctx.fillText(o.name, isAhead ? ex - 8 : ex + 8, ey + 4);
+      write(ctx, o.name, isAhead ? ex - 8 : ex + 8, ey + 4);
     }
 
     this.drawRaceBar(cw);
@@ -754,8 +755,8 @@ export class Race {
       ctx.strokeStyle = 'rgba(20,50,10,0.85)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#7ae15a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.4);
-      ctx.fillText(text, cw / 2, ch * 0.4);
+      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.042))}px system-ui, sans-serif`;
@@ -763,8 +764,8 @@ export class Race {
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = 4;
         const tip = 'JUMP over logs, rocks and rivers. Grab fruit to ROAR!';
-        ctx.strokeText(tip, cw / 2, ch * 0.4 + 44);
-        ctx.fillText(tip, cw / 2, ch * 0.4 + 44);
+        write(ctx, tip, cw / 2, ch * 0.4 + 44, undefined, 'stroke');
+        write(ctx, tip, cw / 2, ch * 0.4 + 44);
       }
     }
 
@@ -778,7 +779,7 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 86, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(banner, cw / 2, 109);
+      write(ctx, banner, cw / 2, 109);
     }
   }
 
@@ -1064,7 +1065,7 @@ export class Race {
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('💨', -80, -20);
+      write(ctx, '💨', -80, -20);
     }
     ctx.restore();
 
@@ -1074,9 +1075,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const ly = y - (four ? 78 : 90) * s;
-    ctx.strokeText(label, x, ly);
+    write(ctx, label, x, ly, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, ly);
+    write(ctx, label, x, ly);
     if (me && this.roaring > 0) {
       ctx.font = `900 ${Math.round(22 * s)}px system-ui, sans-serif`;
       ctx.fillStyle = '#ffe066';
@@ -1099,7 +1100,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText('🏁', r + 6, top + 5);
+    write(ctx, '🏁', r + 6, top + 5);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();

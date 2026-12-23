@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import {
   BOMB_R,
   BOMB_WARN,
@@ -869,8 +870,8 @@ export class Game {
         c.fillStyle = '#fff';
         c.strokeStyle = 'rgba(0,0,0,0.6)';
         c.lineWidth = 4;
-        c.strokeText(p.color.slice(5), p.x, p.y);
-        c.fillText(p.color.slice(5), p.x, p.y);
+        write(c, p.color.slice(5), p.x, p.y, undefined, 'stroke');
+        write(c, p.color.slice(5), p.x, p.y);
         c.globalAlpha = 1;
       } else {
         c.globalAlpha = Math.min(1, a * 1.5);
@@ -1023,8 +1024,8 @@ export class Game {
       c.strokeStyle = 'rgba(0,0,0,0.55)';
       c.lineWidth = 4;
       const s = `RAFT 🪵 ${this.state.raftWood}/${this.need.wood}  🌿 ${this.state.raftVine}/${this.need.vine}`;
-      c.strokeText(s, r.x, r.y + 56);
-      c.fillText(s, r.x, r.y + 56);
+      write(c, s, r.x, r.y + 56, undefined, 'stroke');
+      write(c, s, r.x, r.y + 56);
     }
   }
 
@@ -1154,7 +1155,7 @@ export class Game {
       c.font = '14px system-ui';
       c.textAlign = 'center';
       const a = performance.now() / 200;
-      for (let i = 0; i < 3; i++) c.fillText('⭐', x + Math.cos(a + i * 2.1) * 18, by - 20 + Math.sin(a + i * 2.1) * 6);
+      for (let i = 0; i < 3; i++) write(c, '⭐', x + Math.cos(a + i * 2.1) * 18, by - 20 + Math.sin(a + i * 2.1) * 6);
     }
     c.font = 'bold 13px system-ui';
     c.textAlign = 'center';
@@ -1163,8 +1164,8 @@ export class Game {
     c.fillStyle = '#fff';
     const label = me ? name + ' (you)' : name;
     const ly = by - R - 24 - (carry && carry[0] > 3 ? 30 : carry && carry[0] ? 22 : 8);
-    c.strokeText(label, x, ly);
-    c.fillText(label, x, ly);
+    write(c, label, x, ly, undefined, 'stroke');
+    write(c, label, x, ly);
   }
 
   /** An arrow at the screen edge pointing to the raft when you're carrying things. */
@@ -1192,7 +1193,7 @@ export class Game {
     c.font = '22px system-ui';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('🛶', 0, 1);
+    write(c, '🛶', 0, 1);
     c.rotate(a);
     c.fillStyle = '#ffe066';
     c.beginPath();
@@ -1211,8 +1212,8 @@ export class Game {
     c.lineWidth = 8;
     c.strokeStyle = 'rgba(0,0,0,0.5)';
     c.fillStyle = color;
-    c.strokeText(s, this.w / 2, this.h * 0.35);
-    c.fillText(s, this.w / 2, this.h * 0.35);
+    write(c, s, this.w / 2, this.h * 0.35, undefined, 'stroke');
+    write(c, s, this.w / 2, this.h * 0.35);
     c.textBaseline = 'alphabetic';
   }
 
@@ -1227,6 +1228,6 @@ export class Game {
     c.roundRect(this.w / 2 - w / 2, y - 22, w, 34, 17);
     c.fill();
     c.fillStyle = '#fff';
-    c.fillText(s, this.w / 2, y + 1, this.w - 40);
+    write(c, s, this.w / 2, y + 1, this.w - 40);
   }
 }

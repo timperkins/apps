@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import { bevel, fillOf, finish, glow, puff, shadow, sphere } from '../../../shared/real';
 import {
   BALL_R,
@@ -773,7 +774,7 @@ export class Round {
       sphere(ctx, o.x, o.y, BALL_R);
       ctx.globalAlpha = 0.9;
       ctx.fillStyle = '#fff';
-      ctx.fillText(o.name, o.x, o.y - BALL_R - 3);
+      write(ctx, o.name, o.x, o.y - BALL_R - 3);
     }
     ctx.globalAlpha = 1;
     const b = this.ball;
@@ -856,15 +857,15 @@ export class Round {
     ctx.lineWidth = 7;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const y = ch * 0.42;
-    ctx.strokeText(bn.text, cw / 2, y);
+    write(ctx, bn.text, cw / 2, y, undefined, 'stroke');
     ctx.fillStyle = bn.color;
-    ctx.fillText(bn.text, cw / 2, y);
+    write(ctx, bn.text, cw / 2, y);
     if (bn.sub) {
       ctx.font = `700 ${size * 0.5}px system-ui, sans-serif`;
       ctx.lineWidth = 5;
-      ctx.strokeText(bn.sub, cw / 2, y + size * 0.85);
+      write(ctx, bn.sub, cw / 2, y + size * 0.85, undefined, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(bn.sub, cw / 2, y + size * 0.85);
+      write(ctx, bn.sub, cw / 2, y + size * 0.85);
     }
     ctx.globalAlpha = 1;
   }
