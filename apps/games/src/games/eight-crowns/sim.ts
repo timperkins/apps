@@ -3,16 +3,17 @@
 // war seasons (keep the Crown Altar safe from the Hollow King's waves), feast nights (party games), council votes,
 // the march north and the Hollow King himself.
 import {
-  ALTAR, BK, BUILDINGS, CAMP_R, HEIRS, KEEP, KEEP_Y, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WAR_SPAWNS,
+  ALTAR, BK, BUILDINGS, CAMP_R, HEIRS, KEEP, KEEP_Y, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, PLOT_R, SHARDS, TOWN_R,
   blocked, heightAt, nextPoint, type Body, type Res,
 } from './world';
-import { armorBlock, armorMul, charmMul, MAX_POWER, rollGear, weaponMul, type Gear, type Rarity } from './loot';
+import { armorBlock, armorMul, charmMul, LEG, LEGENDS, MAX_POWER, rollGear, weaponMul, type Gear, type Rarity } from './loot';
+import { GROW, LANES, OMENS, ORD, ORDERS, POWERS, omenAt, orderCost, power, tier, upCost } from './kingdom';
 import { CHOICE, DECREES, ENDING_STEP, STEPS, loopWar, stepAt, type Line, type StepKind } from './story';
 
 export { MAX_PLAYERS };
 
 // ---------- enemies and allies ----------
-export const EK = { thornling: 0, archer: 1, golem: 2, knight: 3, king: 4, soldier: 10, wolf: 11, ballista: 12, guest: 20 } as const;
+export const EK = { thornling: 0, archer: 1, golem: 2, knight: 3, king: 4, ram: 5, drummer: 6, wraith: 7, witch: 8, colossus: 9, soldier: 10, wolf: 11, ballista: 12, guest: 20 } as const;
 export interface Def { name: string; hp: number; speed: number; dmg: number; cd: number; reach: number; r: number; xp: number; gold: number; ranged?: boolean; ally?: boolean }
 export const DEFS: Record<number, Def> = {
   [EK.thornling]: { name: 'Thornling', hp: 45, speed: 3.7, dmg: 9, cd: 0.9, reach: 1.5, r: 0.45, xp: 10, gold: 2 },
@@ -20,20 +21,29 @@ export const DEFS: Record<number, Def> = {
   [EK.golem]: { name: 'Iron Golem', hp: 650, speed: 2.0, dmg: 38, cd: 1.9, reach: 3.0, r: 1.3, xp: 60, gold: 15 },
   [EK.knight]: { name: 'The Thorn Knight', hp: 2600, speed: 2.9, dmg: 32, cd: 1.3, reach: 3.0, r: 0.8, xp: 250, gold: 60 },
   [EK.king]: { name: 'The Hollow King', hp: 9000, speed: 2.7, dmg: 42, cd: 1.6, reach: 3.6, r: 1.0, xp: 1200, gold: 300 },
+  [EK.ram]: { name: 'Battering Ram', hp: 620, speed: 1.9, dmg: 70, cd: 1.8, reach: 2.4, r: 1.2, xp: 50, gold: 14 },
+  [EK.drummer]: { name: 'War Drummer', hp: 150, speed: 2.8, dmg: 6, cd: 1.6, reach: 1.7, r: 0.5, xp: 35, gold: 9 },
+  [EK.wraith]: { name: 'Fog Wraith', hp: 80, speed: 4.6, dmg: 15, cd: 1.1, reach: 1.7, r: 0.45, xp: 24, gold: 5 },
+  [EK.witch]: { name: 'The Briar Witch', hp: 2300, speed: 2.6, dmg: 20, cd: 1.5, reach: 17, r: 0.7, xp: 280, gold: 70, ranged: true },
+  [EK.colossus]: { name: 'The Iron Colossus', hp: 4200, speed: 1.6, dmg: 55, cd: 2.4, reach: 3.8, r: 1.9, xp: 340, gold: 90 },
   [EK.soldier]: { name: 'Soldier', hp: 140, speed: 4.3, dmg: 13, cd: 0.9, reach: 2.2, r: 0.4, xp: 0, gold: 0, ally: true },
   [EK.wolf]: { name: 'Wolf', hp: 130, speed: 7.5, dmg: 17, cd: 0.7, reach: 1.9, r: 0.5, xp: 0, gold: 0, ally: true },
   [EK.ballista]: { name: 'Ballista', hp: 220, speed: 0, dmg: 34, cd: 0.9, reach: 32, r: 0.9, xp: 0, gold: 0, ranged: true, ally: true },
   [EK.guest]: { name: 'Villager', hp: 1, speed: 4.4, dmg: 0, cd: 1.6, reach: 1.6, r: 0.4, xp: 0, gold: 0, ally: true },
 };
+/** Big things: knockback barely moves them, and shots hit them higher up. */
+export const TALL = new Set<number>([EK.golem, EK.colossus]);
+export const WARLORDS: number[] = [EK.knight, EK.witch, EK.colossus];
+const HEAVY = new Set<number>([EK.golem, EK.king, EK.knight, EK.ram, EK.witch, EK.colossus]);
 const GUESTS = ['Baker Tom', 'Old Wynn', 'Little Bea'];
 
 // ---------- projectiles ----------
-export const PK = { frost: 0, arrow: 1, note: 2, light: 3, enemyArrow: 4, thorn: 5, bolt: 6, tower: 7 } as const;
+export const PK = { frost: 0, arrow: 1, note: 2, light: 3, enemyArrow: 4, thorn: 5, bolt: 6, tower: 7, ice: 8, ball: 9, gold: 10 } as const;
 const PROJ_KINDS: Record<string, number> = { bolt: PK.frost, arrow: PK.arrow, note: PK.note };
 
 // ---------- messages ----------
 export type Sub = '' | 'prep' | 'wave' | 'rest' | 'lost' | 'won' | 'ready' | 'play' | 'done' | 'vote' | 'result' | 'fight' | 'reveal' | 'choice';
-export interface Save { lvl: number; xp: number; gear?: number[] }
+export interface Save { lvl: number; xp: number; gear?: number[]; fx?: number[] }
 export type ToHost =
   | { t: 'hi'; name: string; heir: number; save?: Save }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; fly: number }
@@ -46,13 +56,20 @@ export type ToHost =
   | { t: 'skip' }
   | { t: 'bell' }
   | { t: 'roll' }
-  | { t: 'gear'; w: number; a: number; c: number };
+  | { t: 'gear'; w: number; a: number; c: number; fx?: number[] }
+  | { t: 'up'; plot: number; crest: number }
+  | { t: 'order'; i: number }
+  | { t: 'crown'; tx: number; tz: number };
 export interface KState {
   step: number; sub: Sub; endAt: number; prog: number; need: number;
   wood: number; stone: number; gold: number; plots: number[]; shards: number; camps: number;
   altar: number; altarMax: number; wave: number; waves: number; decrees: number[]; ending: '' | 'heal' | 'defeat';
   griffins: boolean; down: number[]; vote: { q: string; a: [string, string]; b: [string, string]; n: [number, number]; mine?: number } | null;
   scores: [string, number][]; boss: number; free: number[];
+  /** Each plot's building level (0 to 3, see kingdom.ts), and the plots whose building is broken right now. */
+  lv: number[]; broken: number[];
+  /** Wars: the orders on offer, the ones that are active, what the scouts see coming (kind, how many, ...) and from which gate. */
+  orders: number[]; act: number[]; next: number[]; lane: number; omen: number; off: number;
 }
 export type ToFriend =
   | { t: 'welcome'; id: number; heir: number }
@@ -72,11 +89,11 @@ export type ToFriend =
   | { t: 'cut'; id: 'intro' | 'reveal' | 'defeat' | 'heal' }
   | { t: 'feast'; winner: string; score: number }
   | { t: 'loot'; g: Gear };
-export const PS = 14, ES = 9, PR = 6, IT = 4;
+export const PS = 15, ES = 9, PR = 6, IT = 4;
 
 // ---------- what gets saved (the host's kingdom) ----------
-export interface Kingdom { step: number; wood: number; stone: number; gold: number; plots: number[]; shards: number; decrees: number[]; ending: '' | 'heal' | 'defeat' }
-export const newKingdom = (): Kingdom => ({ step: 0, wood: 0, stone: 0, gold: 20, plots: PLOTS.map(() => -1), shards: 0, decrees: [], ending: '' });
+export interface Kingdom { step: number; wood: number; stone: number; gold: number; plots: number[]; shards: number; decrees: number[]; ending: '' | 'heal' | 'defeat'; lv?: number[] }
+export const newKingdom = (): Kingdom => ({ step: 0, wood: 0, stone: 0, gold: 20, plots: PLOTS.map(() => -1), shards: 0, decrees: [], ending: '', lv: PLOTS.map(() => 0) });
 export function cleanKingdom(x: unknown): Kingdom {
   const k = newKingdom();
   if (!x || typeof x !== 'object') return k;
@@ -85,6 +102,7 @@ export function cleanKingdom(x: unknown): Kingdom {
   k.step = n(o.step, 9999); k.wood = n(o.wood, 1e7); k.stone = n(o.stone, 1e7); k.gold = n(o.gold, 1e7);
   k.shards = n(o.shards, 255);
   if (Array.isArray(o.plots)) k.plots = PLOTS.map((_, i) => { const v = Math.floor(Number(o.plots![i])); return v >= 0 && v < BUILDINGS.length ? v : -1; });
+  if (Array.isArray(o.lv)) k.lv = PLOTS.map((_, i) => (k.plots[i] >= 0 ? n(o.lv![i], 3) : 0));
   if (Array.isArray(o.decrees)) k.decrees = o.decrees.slice(0, DECREES.length).map((v) => (v ? 1 : 0));
   k.ending = o.ending === 'heal' || o.ending === 'defeat' ? o.ending : '';
   return k;
@@ -101,15 +119,17 @@ export interface P {
   hp: number; dead: number; swing: number; sp: number; cd: number; spCd: number; buff: number; lastHurt: number; useCd: number;
   lvl: number; xp: number; kills: number;
   roll: number; gw: number; ga: number; gc: number;
+  /** Legendary effects worn, how full the Crown Power is, and little timers for them. */
+  fx: number[]; crown: number; hits: number; phoenix: number; safe: number;
 }
 interface E {
   id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; body: Body;
   cd: number; atk: number; tgt: number; tgtAt: number; frozen: number; until: number; owner: number;
   group: 'war' | 'camp' | 'wild' | 'road' | 'boss' | 'ally' | 'guest'; camp: number; hx: number; hz: number; kbx: number; kbz: number;
-  special: number; summoned: number;
+  special: number; summoned: number; burn: number; burnBy: number; burnDmg: number; burnNext: number; speedMul: number;
 }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; team: number; owner: number; dmg: number; splash: number; freeze: number; hit: Set<number> }
-interface Zone { x: number; z: number; r: number; dmg: number; next: number; until: number; owner: number; every: number; warnAt?: number }
+interface Zone { x: number; z: number; r: number; dmg: number; next: number; until: number; owner: number; every: number; warnAt?: number; freeze?: number; follow?: number }
 interface Item { id: number; kind: number; x: number; z: number; until: number }
 
 const RESPAWN = 6;
@@ -160,6 +180,16 @@ export class Host {
   private kingPhase = 0;
   private lastWarnAt = 0;
   private bell = false;
+  private broken = new Set<number>();
+  private plotHp = new Map<number, number>();
+  private offers: number[] = [];
+  private act = new Set<number>();
+  private nextWave: number[] = [];
+  private lane = 0;
+  private gustAt = 0;
+  private diveAt = 0;
+  private auraAt = 0;
+  private chaining = false;
 
   constructor(saved?: Kingdom) {
     this.k = saved ? cleanKingdom(saved) : newKingdom();
@@ -174,13 +204,26 @@ export class Host {
   step() { return stepAt(this.k.step); }
   private scale() { return 0.55 + 0.45 * Math.max(1, this.players.size); }
   shardCount() { return popcount(this.k.shards); }
-  count(key: string) { return this.k.plots.filter((v) => v === BK[key]).length; }
-  griffins() { return this.count('roost') > 0; }
+  private lv(i: number) { return this.k.lv?.[i] ?? 0; }
+  /** Working buildings of a kind (broken ones don't count). */
+  private works(key: string) { return PLOTS.filter((p) => this.k.plots[p.id] === BK[key] && !this.broken.has(p.id)); }
+  count(key: string) { return this.works(key).length; }
+  /** Added up strength of a kind: a level 3 building counts for more than two new ones. */
+  private strength(key: string) { return this.works(key).reduce((a, p) => a + power(this.lv(p.id)), 0); }
+  /** How many buildings of a kind picked a crest (0 or 1). */
+  private crest(key: string, c: 0 | 1) { return this.works(key).filter((p) => this.lv(p.id) === 2 + c).length; }
+  griffins() { return this.k.plots.includes(BK.roost); }
+  /** Prices: trade guilds make everything cheaper. */
+  private off() { return this.crest('market', 1) ? 0.85 : 1; }
+  private omen() { return this.step().kind === 'war' ? omenAt(loopWar(this.k.step)) : -1; }
+  private hasLeg(p: P, f: number) { return p.fx.includes(f); }
+  private hasPower(p: P) { return !!(this.k.shards & (1 << p.heir)); }
   freeHeirs() { const used = new Set([...this.players.values()].map((p) => p.heir)); return HEIRS.map((_, i) => i).filter((i) => !used.has(i)); }
 
-  maxHp(p: P) { return Math.round(HEIRS[p.heir].hp * (1 + 0.08 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * armorMul(p.ga)); }
+  maxHp(p: P) { return Math.round(HEIRS[p.heir].hp * (1 + 0.08 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * armorMul(p.ga) * (1 + 0.1 * Math.min(2, this.crest('bakery', 0)))); }
   dmgMul(p: P) {
-    let m = weaponMul(p.gw) * (1 + 0.06 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * (1 + 0.12 * Math.min(2, this.count('forge')));
+    let m = weaponMul(p.gw) * (1 + 0.06 * (p.lvl - 1)) * (1 + 0.05 * this.shardCount()) * (1 + 0.12 * Math.min(3.4, this.strength('forge')) + 0.1 * Math.min(2, this.crest('forge', 0)));
+    if (this.act.has(ORD.banners)) m *= 1.25;
     if (this.k.decrees[0] === 1) m *= 1.15;
     if (p.buff > this.now()) m *= 2;
     return m;
@@ -198,6 +241,7 @@ export class Host {
       hp: 1, dead: 0, swing: 0, sp: 0, cd: 0, spCd: 0, buff: 0, lastHurt: -99, useCd: 0,
       lvl: n(save?.lvl, 1, MAX_LVL), xp: n(save?.xp, 0, 1e6), kills: 0,
       roll: 0, gw: n(save?.gear?.[0], 0, MAX_POWER), ga: n(save?.gear?.[1], 0, MAX_POWER), gc: n(save?.gear?.[2], 0, MAX_POWER),
+      fx: this.cleanFx(save?.fx), crown: 0, hits: 0, phoenix: 0, safe: 0,
     };
     this.players.set(id, p);
     p.hp = this.maxHp(p);
@@ -211,6 +255,8 @@ export class Host {
     if (id !== 0) this.toast(`${p.name} joined as ${HEIRS[h].name} of the ${HEIRS[h].house.replace('House of the ', '')}`);
     return id;
   }
+
+  private cleanFx(x: unknown) { return [0, 1, 2].map((i) => { const f = Array.isArray(x) ? Math.floor(Number(x[i]) || 0) : 0; return LEGENDS[f] && f && LEGENDS[f].slot === i ? f : 0; }); }
 
   leave(id: number) {
     const p = this.players.get(id);
@@ -241,6 +287,9 @@ export class Host {
       case 'sp': this.special(p, m, t); break;
       case 'use': this.use(p, t); break;
       case 'build': this.build(p, m.plot, m.kind); break;
+      case 'up': this.upgrade(p, m.plot, m.crest); break;
+      case 'order': this.buyOrder(p, m.i); break;
+      case 'crown': this.crownPower(p, m, t); break;
       case 'vote':
         if (this.sub !== 'vote' && this.sub !== 'choice') return;
         this.votes.set(id, m.opt ? 1 : 0); this.kDirty = true;
@@ -255,7 +304,7 @@ export class Host {
       case 'gear': {
         const c = (v: unknown) => Math.max(0, Math.min(MAX_POWER, Math.floor(Number(v) || 0)));
         const frac = p.hp / this.maxHp(p);
-        p.gw = c(m.w); p.ga = c(m.a); p.gc = c(m.c);
+        p.gw = c(m.w); p.ga = c(m.a); p.gc = c(m.c); p.fx = this.cleanFx(m.fx);
         p.hp = Math.max(1, Math.round(this.maxHp(p) * frac));
         break;
       }
@@ -280,9 +329,11 @@ export class Host {
   private hurtEnt(e: E, dmg: number, by: number, kx = 0, kz = 0) {
     if (e.hp <= 0) return;
     if (e.kind === EK.king && this.sub !== 'fight') return;
+    const who = this.players.get(by);
+    if (who && !DEFS[e.kind].ally) this.onHit(who, e, dmg);
     e.hp -= dmg;
     e.kbx += kx; e.kbz += kz;
-    this.fx('hit', e.x, e.y + (e.kind === EK.golem ? 2.2 : 1.2), e.z, { n: Math.round(dmg), c: DEFS[e.kind].ally ? 1 : 0 });
+    this.fx('hit', e.x, e.y + (TALL.has(e.kind) ? 2.2 : 1.2), e.z, { n: Math.round(dmg), c: DEFS[e.kind].ally ? 1 : 0 });
     if (e.kind === EK.king) {
       this.kDirty = true;
       if (e.hp <= e.max * 0.12) { e.hp = e.max * 0.12; this.beginReveal(); return; }
@@ -296,22 +347,45 @@ export class Host {
       if (killer) { killer.kills++; this.gainXp(killer, d.xp); }
       // everyone close by shares some of it
       for (const q of this.players.values()) if (q.id !== by && Math.hypot(q.x - e.x, q.z - e.z) < 30) this.gainXp(q, Math.round(d.xp * 0.4));
-      if (d.gold) { this.k.gold += d.gold; this.kDirty = true; }
+      if (d.gold) { this.k.gold += Math.round(d.gold * (this.act.has(ORD.bounty) ? 3 : 1) * (killer && this.hasLeg(killer, LEG.gold) ? 2 : 1)); this.kDirty = true; }
       this.maybeDrop(e);
       if (e.kind === EK.knight) this.toast('⚔️ The Thorn Knight falls! Something small and wooden clatters to the ground...');
     }
   }
 
-  private hurtPlayer(p: P, dmg: number) {
+  /** Legendary weapons, and filling the Crown Power. */
+  private onHit(p: P, e: E, dmg: number) {
+    const base = Math.min(dmg, Math.max(0, e.hp)) / this.dmgMul(p);
+    if (this.hasPower(p)) p.crown = Math.min(100, p.crown + (base / 16) * (this.hasLeg(p, LEG.crown) ? 1.6 : 1));
+    if (this.chaining) return;
+    const t = this.now();
+    if (this.hasLeg(p, LEG.burn)) { if (e.burn < t) e.burnNext = t + 0.5; e.burn = t + 3; e.burnBy = p.id; e.burnDmg = 7 * this.dmgMul(p); }
+    if (this.hasLeg(p, LEG.heal) && !p.dead) p.hp = Math.min(this.maxHp(p), p.hp + Math.min(this.maxHp(p) * 0.03, dmg * 0.06));
+    if (this.hasLeg(p, LEG.storm) && ++p.hits % 6 === 0) {
+      this.chaining = true;
+      const near = this.foes(1).filter((f) => f !== e && Math.hypot(f.x - e.x, f.z - e.z) < 9).slice(0, 3);
+      for (const f of near) { this.fx('zap', f.x, f.y, f.z); this.hurtEnt(f, 30 * this.dmgMul(p), p.id); }
+      this.chaining = false;
+    }
+  }
+
+  private hurtPlayer(p: P, dmg: number, from?: E) {
     if (p.dead) return;
+    if (p.safe > this.now()) return;
     const s = this.step().kind;
     if (s === 'feast' || s === 'council' || s === 'ending' || (s === 'boss' && this.sub !== 'fight')) return;
     if (p.roll > this.now()) return;
     p.hp -= Math.round(dmg * (1 - armorBlock(p.ga)));
     p.lastHurt = this.now();
     this.send(p.id, { t: 'fx', k: 'hurt', x: p.x, y: p.y, z: p.z, c: p.id });
+    if (from && this.hasLeg(p, LEG.thorns)) this.hurtEnt(from, 25 * this.dmgMul(p), p.id);
+    if (p.hp <= 0 && this.hasLeg(p, LEG.phoenix) && this.now() > p.phoenix) {
+      p.phoenix = this.now() + 60; p.hp = this.maxHp(p) * 0.6; p.safe = this.now() + 2;
+      this.fx('phoenix', p.x, p.y, p.z, { r: 6 });
+      return;
+    }
     if (p.hp <= 0) {
-      p.hp = 0; p.dead = this.now() + RESPAWN;
+      p.hp = 0; p.dead = this.now() + RESPAWN * (this.crest('bakery', 1) ? 0.5 : 1);
       this.fx('down', p.x, p.y, p.z, { c: p.id });
       this.toast(`${p.name} was knocked out!`);
     }
@@ -367,7 +441,7 @@ export class Host {
     const h = HEIRS[p.heir];
     if (p.dead || t < p.spCd - 0.1) return;
     if (this.step().kind === 'feast' || this.step().kind === 'council') return;
-    p.spCd = t + h.special.cd * charmMul(p.gc);
+    p.spCd = t + h.special.cd * charmMul(p.gc) * (this.crest('roost', 1) ? 0.85 : 1);
     p.sp++;
     this.dirtyMe.add(p.id);
     const mul = this.dmgMul(p);
@@ -424,6 +498,48 @@ export class Host {
     }
   }
 
+  // ---------- Crown Powers ----------
+  /** Each heir's big power. It needs their own house's shard, and fills up as they fight. */
+  private crownPower(p: P, m: { tx: number; tz: number }, t: number) {
+    const kind = this.step().kind;
+    if (p.dead || p.crown < 100 || !this.hasPower(p) || kind === 'feast' || kind === 'council') return;
+    p.crown = 0; p.sp++;
+    const mul = this.dmgMul(p), role = HEIRS[p.heir].role;
+    const near = (r: number) => this.foes(1).filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < r + DEFS[e.kind].r).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    void m;
+    this.chaining = true; // powers don't set off legendary weapons
+    switch (role) {
+      case 'knight':
+        p.safe = t + 4;
+        for (const e of near(14)) { e.frozen = Math.max(e.frozen, t + (HEAVY.has(e.kind) ? 1.5 : 3.5)); this.hurtEnt(e, 120 * mul, p.id); }
+        break;
+      case 'mage': this.zones.push({ x: p.x, z: p.z, r: 11, dmg: 24 * mul, next: t + 0.2, until: t + 7, owner: p.id, every: 0.5, freeze: 0.8, follow: p.id }); break;
+      case 'ranger':
+        for (const e of near(45).slice(0, 12)) { this.fx('hunt', e.x, e.y, e.z); this.hurtEnt(e, 170 * mul, p.id); }
+        break;
+      case 'healer':
+        for (const q of this.players.values()) { q.dead = 0; q.hp = this.maxHp(q); q.safe = t + 2; this.fx('heal', q.x, q.y, q.z, { r: 5 }); }
+        if (kind === 'war') { this.altar = Math.min(this.altarMax, this.altar + this.altarMax * 0.25); this.kDirty = true; }
+        break;
+      case 'rogue': {
+        const all = near(24).slice(0, 10);
+        for (const e of all) { this.fx('shadow', e.x, e.y, e.z, { c: p.heir }); this.hurtEnt(e, 110 * mul, p.id); }
+        const big = all.filter((e) => e.hp > 0).sort((a, b) => b.hp - a.hp)[0];
+        if (big) this.hurtEnt(big, 300 * mul, p.id);
+        break;
+      }
+      case 'bard': for (const q of this.players.values()) q.buff = Math.max(q.buff, t + 14); break;
+      case 'builder':
+        for (const s of [-1, 0, 1]) this.spawn(EK.ballista, p.x + s * 2.6, p.z + (s ? 0.8 : 2.4), 'ally', { owner: p.id, until: t + 24 });
+        this.fixAll();
+        break;
+      case 'tamer': for (let i = 0; i < 6; i++) this.spawn(EK.wolf, p.x + Math.cos(i) * 2.2, p.z + Math.sin(i) * 2.2, 'ally', { owner: p.id, until: t + 22 }); break;
+    }
+    this.chaining = false;
+    this.fx('crown', p.x, p.y, p.z, { r: 12, c: p.heir });
+    this.toast(`${POWERS[role].icon} ${p.name}: ${POWERS[role].name}!`);
+  }
+
   // ---------- gathering and building ----------
   private gather(p: P, t: number, reach: number) {
     if (t < p.useCd) return false;
@@ -452,21 +568,83 @@ export class Host {
   private use(p: P, t: number) {
     if (p.dead) return;
     if (this.tryShard(p)) return;
+    for (const i of this.broken) if (t >= p.useCd && Math.hypot(PLOTS[i].x - p.x, PLOTS[i].z - p.z) < PLOT_R + 2.6) {
+      // a few hammer blows fix it (builders are twice as fast)
+      p.useCd = t + 0.32;
+      const hp = Math.max(0, this.plotHp.get(i) ?? 0) + this.plotMax(i) * (HEIRS[p.heir].role === 'builder' ? 0.25 : 0.125);
+      this.plotHp.set(i, hp);
+      this.fx('gather', PLOTS[i].x, 2, PLOTS[i].z, { c: 1, n: Math.min(100, Math.round((hp / this.plotMax(i)) * 100)) });
+      if (hp >= this.plotMax(i) * 0.99) { this.fixPlot(i); this.toast(`🔨 ${p.name} fixed a building!`); }
+      return;
+    }
     this.gather(p, t, 3.2);
   }
 
   private build(p: P, plot: number, kind: number) {
     const pl = PLOTS[plot], b = BUILDINGS[kind];
     if (!pl || !b || this.k.plots[plot] >= 0) return;
-    const c: Res = b.cost;
+    const o = this.off(), c: Res = { wood: Math.ceil(b.cost.wood * o), stone: Math.ceil(b.cost.stone * o), gold: Math.ceil(b.cost.gold * o) };
     if (this.k.wood < c.wood || this.k.stone < c.stone || this.k.gold < c.gold) { this.send(p.id, { t: 'msg', text: 'Not enough wood, stone or gold yet!' }); return; }
     this.k.wood -= c.wood; this.k.stone -= c.stone; this.k.gold -= c.gold;
     this.k.plots[plot] = kind;
+    (this.k.lv ??= PLOTS.map(() => 0))[plot] = 0;
+    this.broken.delete(plot); this.plotHp.delete(plot);
     this.builtThisSeason++;
     this.kDirty = true;
     this.fx('built', pl.x, 0, pl.z, { c: kind });
     this.toast(`${p.name} built a ${b.name} ${b.icon}`);
     if (b.key === 'roost' && this.count('roost') === 1) this.toast('🦅 The griffins are back! Press G (or 🦅) to fly.');
+  }
+
+  /** Improves a building: level 2, then level 3 with one of its two crests. */
+  private upgrade(p: P, plot: number, crest: number) {
+    const kind = this.k.plots[plot], lv = this.lv(plot), st = this.step().kind;
+    if (!(kind >= 0) || tier(lv) >= 2 || st === 'war' || st === 'feast' || st === 'boss') return;
+    const c = upCost(kind, lv, this.off());
+    if (this.k.wood < c.wood || this.k.stone < c.stone || this.k.gold < c.gold) { this.send(p.id, { t: 'msg', text: 'Not enough wood, stone or gold yet!' }); return; }
+    this.k.wood -= c.wood; this.k.stone -= c.stone; this.k.gold -= c.gold;
+    (this.k.lv ??= PLOTS.map(() => 0))[plot] = lv === 0 ? 1 : crest === 1 ? 3 : 2;
+    this.builtThisSeason++;
+    this.kDirty = true;
+    this.fx('built', PLOTS[plot].x, 0, PLOTS[plot].z, { c: kind });
+    const b = BUILDINGS[kind], to = this.k.lv![plot];
+    this.toast(to === 1 ? `${p.name} improved a ${b.name} ${b.icon}` : `${p.name} raised a ${GROW[kind].crests[to - 2].name} ${GROW[kind].crests[to - 2].icon}`);
+  }
+
+  /** Is there still something to build or improve? (When the whole town is finished the bell can always ring.) */
+  private canGrow() { return PLOTS.some((p) => this.k.plots[p.id] < 0 || tier(this.lv(p.id)) < 2); }
+
+  // ---------- broken buildings ----------
+  private plotMax(i: number) { return 420 * power(this.lv(i)) * (this.act.has(ORD.repair) ? 2 : 1); }
+  private hitPlot(i: number, dmg: number) {
+    if (this.k.plots[i] < 0 || this.broken.has(i)) return;
+    const hp = (this.plotHp.get(i) ?? this.plotMax(i)) - dmg, p = PLOTS[i];
+    this.plotHp.set(i, hp);
+    this.fx('slam', p.x, 0, p.z, { r: 3 });
+    if (hp > 0) return;
+    this.broken.add(i); this.kDirty = true;
+    this.fx('fell', p.x, 0, p.z, { c: 1 });
+    this.toast(`💥 The ${BUILDINGS[this.k.plots[i]].name} in ${HEIRS[p.heir].name}'s district broke! Stand by it and use it (E or ✋) to fix it.`);
+  }
+  private fixPlot(i: number) { if (!this.broken.delete(i)) return; this.plotHp.delete(i); this.fx('built', PLOTS[i].x, 0, PLOTS[i].z, { c: this.k.plots[i] }); this.kDirty = true; }
+  private fixAll() { for (const i of [...this.broken]) this.fixPlot(i); this.plotHp.clear(); }
+
+  // ---------- orders ----------
+  private newOffers() { this.offers = ORDERS.map((_, i) => i).filter((i) => !this.act.has(i)).sort(() => Math.random() - 0.5).slice(0, 3); }
+  private buyOrder(p: P, i: number) {
+    const s = this.step();
+    if (s.kind !== 'war' || (this.sub !== 'prep' && this.sub !== 'rest') || !this.offers.includes(i)) return;
+    const cost = orderCost(i, (s.war ?? 1) + loopWar(this.k.step), this.off());
+    if (this.k.gold < cost) { this.send(p.id, { t: 'msg', text: `That costs 🪙 ${cost}. Beat enemies and gather gold for more!` }); return; }
+    this.k.gold -= cost;
+    this.offers = this.offers.filter((o) => o !== i);
+    if (i === ORD.mercs) for (let n = 0; n < 4; n++) { const e = this.spawn(EK.soldier, -3 + n * 2, -8, 'ally', { camp: -5 }); const l = LANES[this.lane]; e.hx = l.x * 0.4 + n * 1.6 * l.dx; e.hz = l.z * 0.4 + n * 1.6 * l.dz; }
+    else if (i === ORD.bless) { this.altar = Math.min(this.altarMax, this.altar + this.altarMax / 3); this.fx('heal', 0, 0, 0, { r: 8 }); }
+    else this.act.add(i);
+    if (i === ORD.repair) this.fixAll();
+    this.toast(`${ORDERS[i].icon} ${p.name} ordered: ${ORDERS[i].name}!`);
+    this.fx('order', p.x, p.y, p.z);
+    this.kDirty = true;
   }
 
   private tryShard(p: P) {
@@ -488,11 +666,12 @@ export class Host {
   // ---------- spawning ----------
   private spawn(kind: number, x: number, z: number, group: E['group'], o: { camp?: number; owner?: number; until?: number; yaw?: number } = {}) {
     const d = DEFS[kind];
-    const hp = d.ally ? d.hp : Math.round(d.hp * this.scale() * (1 + 0.15 * loopWar(this.k.step)));
+    const guard = kind === EK.soldier ? (this.count('barracks') ? 1 + 0.35 * (this.strength('barracks') / this.count('barracks') - 1) : 1) * (this.crest('barracks', 0) ? 3 : 1) : 1;
+    const hp = d.ally ? Math.round(d.hp * guard) : Math.round(d.hp * this.scale() * (1 + 0.15 * loopWar(this.k.step)));
     const e: E = {
       id: this.nextE++, kind, x, y: heightAt(x, z), z, yaw: o.yaw ?? 0, hp, max: hp, body: { x, y: heightAt(x, z), z, vy: 0, ground: true },
       cd: 0, atk: 0, tgt: -1, tgtAt: 0, frozen: 0, until: o.until ?? 0, owner: o.owner ?? -1, group, camp: o.camp ?? -1, hx: x, hz: z, kbx: 0, kbz: 0,
-      special: this.now() + 4, summoned: 0,
+      special: this.now() + 4, summoned: 0, burn: 0, burnBy: -1, burnDmg: 0, burnNext: 0, speedMul: 1,
     };
     this.ents.set(e.id, e);
     return e;
@@ -507,6 +686,7 @@ export class Host {
     const t = this.now();
     this.stepAt = t;
     this.prog = 0; this.wave = 0; this.queue = []; this.builtThisSeason = 0; this.bell = false;
+    this.act.clear(); this.offers = []; this.nextWave = []; this.fixAll();
     this.scores.clear(); this.votes.clear(); this.voteKind = ''; this.items = s.kind === 'feast' ? [] : this.items.filter((it) => it.kind >= 2); this.guestNames.clear();
     this.clearGroup('war', 'guest', 'road', 'boss');
     for (const e of [...this.ents.values()]) if (e.kind === EK.soldier) this.ents.delete(e.id);
@@ -519,6 +699,8 @@ export class Host {
         this.altarMax = Math.round(3000 * this.scale() * (this.k.decrees[1] === 1 ? 1.5 : 1) * (1 + 0.2 * loopWar(i)));
         this.altar = this.altarMax;
         this.clearGroup('wild');
+        this.scout();
+        if (this.omen() >= 0) { const o = OMENS[this.omen()]; this.toast(`${o.icon} Omen: ${o.name}. ${o.about}`); }
         break;
       case 'feast':
         this.sub = 'ready'; this.endAt = t + 5;
@@ -568,7 +750,7 @@ export class Host {
     if (s.kind === 'peace') {
       if (this.endAt) return;
       const need = s.need ?? 3;
-      if (p && this.builtThisSeason < need) { this.send(p.id, { t: 'msg', text: `Build ${need - this.builtThisSeason} more first, then ring the bell.` }); return; }
+      if (p && this.builtThisSeason < need && this.canGrow()) { this.send(p.id, { t: 'msg', text: `Build or improve ${need - this.builtThisSeason} more first, then ring the bell.` }); return; }
       this.endAt = t + 3; this.toast(`🔔 ${p ? p.name : 'Someone'} rang the war bell!`);
     } else if (s.kind === 'war' && (this.sub === 'prep' || this.sub === 'rest')) { if (this.endAt) return; this.endAt = t + 1; if (p) this.toast(`🔔 ${p.name} rang the war bell!`); }
     else if (s.kind === 'feast' && this.sub === 'ready') this.endAt = t + 0.05;
@@ -578,11 +760,14 @@ export class Host {
 
   // ---------- loot ----------
   private maybeDrop(e: E) {
-    const chance = [0.14, 0.2, 0.7, 1, 1][e.kind] ?? 0;
+    const chance = ([0.14, 0.2, 0.7, 1, 1, 0.6, 0.45, 0.3, 1, 1][e.kind] ?? 0) * (this.omen() === 0 ? 2 : 1) * (1 + 0.25 * Math.min(2, this.crest('market', 0)));
     if (Math.random() >= chance) return;
     const r = Math.random();
     let rarity: Rarity = e.kind === EK.golem ? (r < 0.15 ? 2 : r < 0.65 ? 1 : 0) : r < 0.03 ? 2 : r < 0.25 ? 1 : 0;
-    if (e.kind === EK.knight) rarity = 2;
+    if (WARLORDS.includes(e.kind)) {
+      rarity = r < 0.4 + 0.1 * loopWar(this.k.step) ? 3 : 2;
+      this.dropLoot(e.x + 1.5, e.z + 1, 1);
+    }
     this.dropLoot(e.x, e.z, rarity);
   }
   private dropLoot(x: number, z: number, rarity: Rarity) {
@@ -647,7 +832,7 @@ export class Host {
       if (!p.dead && t - p.lastHurt > 4) {
         const inTown = Math.hypot(p.x, p.z) < TOWN_R;
         const bakeries = this.count('bakery');
-        const rate = 0.02 + (inTown && bakeries ? 0.05 * Math.min(2, bakeries) * (this.k.decrees[0] === 0 ? 2 : 1) : 0);
+        const rate = 0.02 + (inTown && bakeries ? 0.05 * Math.min(4, this.strength('bakery')) * (this.k.decrees[0] === 0 ? 2 : 1) : 0);
         p.hp = Math.min(this.maxHp(p), p.hp + this.maxHp(p) * rate * dt);
       }
     }
@@ -656,8 +841,8 @@ export class Host {
     // villagers pay their taxes
     if (t >= this.incomeAt) {
       this.incomeAt = t + 5;
-      const vill = this.count('house') * (this.k.decrees[0] === 0 ? 5 : 3);
-      const inc = vill + this.count('windmill') * 4 + this.count('market') * 6;
+      const vill = (this.strength('house') + 2 * this.crest('house', 0)) * (this.k.decrees[0] === 0 ? 5 : 3);
+      const inc = Math.round(vill + (this.strength('windmill') + 2.5 * this.crest('windmill', 0)) * 4 + this.strength('market') * 6);
       if (inc) { this.k.gold += inc; this.kDirty = true; }
     }
     this.storyTick(t, s.kind);
@@ -667,6 +852,7 @@ export class Host {
     this.projTick(dt);
     this.zoneTick(t);
     this.towersTick(t);
+    if (this.sub === 'wave' && s.kind === 'war') this.defenseTick(t);
     // messages
     if (this.rosterDirty) {
       this.rosterDirty = false;
@@ -732,6 +918,44 @@ export class Host {
     }
   }
 
+  /** The scouts look ahead: what the next wave is made of, and which gate most of it heads for. */
+  private scout() {
+    const s = this.step(), W = (s.war ?? 1) + loopWar(this.k.step), waves = s.need ?? 3;
+    this.nextWave = this.waveList(W, this.wave + 1, waves);
+    this.lane = W < 2 || this.wave === 0 ? 0 : Math.floor(Math.random() * LANES.length);
+    this.newOffers();
+    this.kDirty = true;
+  }
+
+  /** Cauldrons, storm mills and griffins help out during a wave. */
+  private defenseTick(t: number) {
+    const foes = this.foes(1).filter((e) => e.group === 'war');
+    if (t >= this.auraAt) {
+      this.auraAt = t + 0.5;
+      const drums = foes.filter((e) => e.kind === EK.drummer), blood = this.omen() === 0 ? 1.25 : 1;
+      for (const e of foes) {
+        const beat = e.kind !== EK.drummer && drums.some((d) => Math.hypot(d.x - e.x, d.z - e.z) < 11);
+        e.speedMul = (beat ? 1.35 : 1) * blood * (this.act.has(ORD.caltrops) && Math.hypot(e.x, e.z) < TOWN_R ? 0.7 : 1);
+        if (beat) e.hp = Math.min(e.max, e.hp + Math.min(e.max * 0.02, 12));
+        if (this.act.has(ORD.cauldron) && Math.min(Math.abs(e.x), Math.abs(e.z)) < 8 && Math.abs(Math.hypot(e.x, e.z) - TOWN_R) < 7) { this.fx('boil', e.x, e.y, e.z); this.hurtEnt(e, 14 + e.max * 0.012, -1); }
+      }
+      for (const d of drums) if (Math.random() < 0.4) this.fx('drum', d.x, d.y, d.z, { r: 11 });
+    }
+    const mills = this.crest('windmill', 1);
+    if (mills && t >= this.gustAt) {
+      this.gustAt = t + 6;
+      const close = foes.filter((e) => Math.hypot(e.x, e.z) < 13);
+      if (close.length) { this.fx('gust', 0, 0, 0, { r: 13 }); for (const e of close) { const d = Math.hypot(e.x, e.z) || 1; this.hurtEnt(e, 12 * mills, -1, (e.x / d) * 14, (e.z / d) * 14); } }
+    }
+    const riders = this.works('roost').filter((p) => tier(this.lv(p.id)) >= 1);
+    if (riders.length && foes.length && t >= this.diveAt) {
+      this.diveAt = t + 7 / Math.min(3, riders.length);
+      const e = foes.reduce((a, b) => (b.hp > a.hp ? b : a)), storm = this.crest('roost', 0) > 0;
+      this.fx('dive', e.x, e.y, e.z, { c: storm ? 1 : 0 });
+      for (const f of storm ? foes.filter((q) => Math.hypot(q.x - e.x, q.z - e.z) < 5) : [e]) this.hurtEnt(f, storm ? 85 : 95, -1);
+    }
+  }
+
   private warTick(t: number) {
     const s = this.step();
     const waves = s.need ?? 3;
@@ -740,24 +964,27 @@ export class Host {
       if (this.endAt && t >= this.endAt) {
         this.wave++;
         this.sub = 'wave';
-        this.queue = this.waveList(W, this.wave, waves);
+        this.queue = this.nextWave.length ? this.nextWave : this.waveList(W, this.wave, waves);
+        this.nextWave = []; this.offers = [];
         this.spawnNext = t;
         this.toast(this.wave === waves ? `⚔️ The last wave! (${this.wave} of ${waves})` : `⚔️ Wave ${this.wave} of ${waves}!`);
         this.fx('horn', 0, 0, -60);
+        this.militia();
         this.kDirty = true;
       }
     } else if (this.sub === 'wave') {
       const alive = [...this.ents.values()].filter((e) => e.group === 'war').length;
       if (this.queue.length && t >= this.spawnNext && alive < 45) {
         const kind = this.queue.shift()!;
-        const [sx, sz] = WAR_SPAWNS[Math.floor(Math.random() * WAR_SPAWNS.length)];
-        this.spawn(kind, sx + (Math.random() - 0.5) * 10, sz + (Math.random() - 0.5) * 8, 'war');
-        this.spawnNext = t + (kind === EK.golem ? 1.2 : 0.55);
-        if (kind === EK.knight) this.toast('⚠️ The Thorn Knight rides out!');
+        // most of a wave heads for the gate the scouts saw, the rest come from the north
+        const l = LANES[Math.random() < 0.75 ? this.lane : 0], off = (Math.random() - 0.5) * (l === LANES[0] ? 46 : 22);
+        this.spawn(kind, l.x + l.dx * off + (Math.random() - 0.5) * 6, l.z + l.dz * off + (Math.random() - 0.5) * 6, 'war');
+        this.spawnNext = t + (kind === EK.golem || kind === EK.ram ? 1.2 : 0.55);
+        if (WARLORDS.includes(kind)) { this.toast(`⚠️ ${DEFS[kind].name} rides out!`); this.fx('horn', 0, 0, -60); }
       }
       if (!this.queue.length && !alive) {
         if (this.wave >= waves) { this.sub = 'won'; this.endAt = t + 6; this.toast('🏆 Victory! The Crown Altar is safe!'); this.fx('win', 0, 0, 0); }
-        else { this.sub = 'rest'; this.endAt = 0; this.toast(`Wave ${this.wave} beaten! Heal up, then ring the war bell for the next one.`); }
+        else { this.sub = 'rest'; this.endAt = 0; this.toast(`Wave ${this.wave} beaten! Spend some gold on orders, then ring the war bell.`); this.scout(); }
         this.kDirty = true;
       }
     } else if (this.sub === 'won' && t >= this.endAt) this.nextStep();
@@ -769,7 +996,8 @@ export class Host {
     if (this.sub === 'wave' || this.sub === 'rest' || this.sub === 'prep') {
       for (const pl of PLOTS) {
         if (this.k.plots[pl.id] !== BK.barracks) continue;
-        for (let n = 0; n < 3; n++) {
+        if (this.broken.has(pl.id)) continue;
+        for (let n = 0; n < (tier(this.lv(pl.id)) ? 4 : 3); n++) {
           const key = `${pl.id}/${n}`;
           const live = [...this.ents.values()].some((e) => e.kind === EK.soldier && e.camp === pl.id * 10 + n);
           if (live) continue;
@@ -782,14 +1010,34 @@ export class Host {
     }
   }
 
+  /** Militia houses send one villager with a pitchfork to every wave. */
+  private militia() {
+    for (const p of this.works('house').filter((q) => this.lv(q.id) === 3).slice(0, 6)) {
+      if ([...this.ents.values()].some((e) => e.kind === EK.soldier && e.camp === -100 - p.id)) continue;
+      const e = this.spawn(EK.soldier, p.x * 0.8, p.z * 0.8, 'ally', { camp: -100 - p.id }), l = LANES[this.lane];
+      e.hx = l.x * 0.4 + ((p.id % 5) - 2) * 2 * l.dx; e.hz = l.z * 0.4 + ((p.id % 5) - 2) * 2 * l.dz;
+    }
+  }
+
   private waveList(W: number, w: number, waves: number) {
+    const omen = this.omen();
     const n = (v: number) => Math.max(0, Math.round(v * (0.7 + 0.3 * Math.max(1, this.players.size)) * (this.k.decrees[1] === 0 && W >= 3 ? 0.75 : 1)));
     const out: number[] = [];
     for (let i = 0; i < n(4 + 2 * w + 2 * W); i++) out.push(EK.thornling);
     for (let i = 0; i < n(w + W - 1); i++) out.splice(Math.floor(Math.random() * out.length), 0, EK.archer);
     const golems = w >= 2 ? w - 1 + (W - 1) : W >= 2 ? 1 : 0;
     for (let i = 0; i < n(golems); i++) out.splice(Math.floor(out.length * (0.3 + 0.6 * Math.random())), 0, EK.golem);
-    if (W >= 2 && w === waves) out.push(EK.knight);
+    const mix = (kind: number, c: number) => { for (let i = 0; i < c; i++) out.splice(Math.floor(out.length * (0.2 + 0.7 * Math.random())), 0, kind); };
+    // new faces join as the story goes on
+    if (W >= 2) mix(EK.wraith, n(w - 1 + (W - 2)) + (omen === 1 ? n(3 + w) : 0));
+    if (W >= 2 && w >= 2) mix(EK.drummer, 1 + (omen === 3 ? 2 : 0) + (W >= 4 ? 1 : 0));
+    if (W >= 3 || (W === 2 && w === waves)) mix(EK.ram, Math.min(4, 1 + Math.floor((W - 2) / 2) + (omen === 2 ? 2 : 0)));
+    if (omen === 2) mix(EK.golem, n(2));
+    if (W >= 2 && w === waves) {
+      const first = (W - 2) % WARLORDS.length;
+      out.push(WARLORDS[first]);
+      if (omen === 4) out.push(WARLORDS[(first + 1) % WARLORDS.length]);
+    }
     return out;
   }
 
@@ -881,7 +1129,7 @@ export class Host {
   }
 
   // ---------- enemies, soldiers, wolves, ballistas and the feast guests ----------
-  private target(e: E, t: number): { x: number; z: number; r: number; id: number; kind: 'p' | 'e' | 'altar' | 'spot' } | null {
+  private target(e: E, t: number): { x: number; z: number; r: number; id: number; kind: 'p' | 'e' | 'altar' | 'spot' | 'plot' } | null {
     const d = DEFS[e.kind];
     if (e.group === 'guest') return null;
     if (d.ally) {
@@ -899,8 +1147,15 @@ export class Host {
       if (e.kind === EK.soldier) return { x: e.hx, z: e.hz, r: 0.5, id: -1, kind: 'spot' };
       return null;
     }
+    // battering rams only care about buildings
+    if (e.kind === EK.ram) {
+      let id = -1, rd = Infinity;
+      for (const p of PLOTS) { if (this.k.plots[p.id] < 0 || this.broken.has(p.id)) continue; const dd = Math.hypot(p.x - e.x, p.z - e.z); if (dd < rd) { rd = dd; id = p.id; } }
+      if (id >= 0) return { x: PLOTS[id].x, z: PLOTS[id].z, r: PLOT_R, id, kind: 'plot' };
+      return { x: ALTAR.x, z: ALTAR.z, r: 2.6, id: -1, kind: 'altar' };
+    }
     // enemies: heroes and allies close by, otherwise the altar (wars), home (camps) or wandering
-    const aggro = e.group === 'war' ? (e.kind === EK.golem ? 7 : 13) : e.group === 'boss' ? 60 : 17;
+    const aggro = e.group === 'war' ? (e.kind === EK.golem || e.kind === EK.colossus ? 7 : e.kind === EK.wraith ? 26 : 13) : e.group === 'boss' ? 60 : 17;
     let best: { x: number; z: number; r: number; id: number; kind: 'p' | 'e' } | null = null, bd = aggro;
     for (const p of this.players.values()) {
       if (p.dead || (p.fly && p.y - heightAt(p.x, p.z) > 5)) continue;
@@ -944,14 +1199,18 @@ export class Host {
       if (e.until && t >= e.until) { this.ents.delete(e.id); this.fx('poof', e.x, e.y, e.z); continue; }
       // knockback
       if (e.kbx || e.kbz) {
-        const k = e.kind === EK.golem || e.kind === EK.king || e.kind === EK.knight ? 0.25 : 1;
+        const k = HEAVY.has(e.kind) ? 0.25 : 1;
         const nx = e.x + e.kbx * dt * 6 * k, nz = e.z + e.kbz * dt * 6 * k;
         if (!blocked(nx, nz, d.r * 0.8, this.k.plots)) { e.x = nx; e.z = nz; }
         e.kbx *= 0.82; e.kbz *= 0.82;
         if (Math.abs(e.kbx) + Math.abs(e.kbz) < 0.05) e.kbx = e.kbz = 0;
       }
       e.y = heightAt(e.x, e.z);
+      if (e.burn > t && t >= e.burnNext) { e.burnNext = t + 0.5; this.chaining = true; this.hurtEnt(e, e.burnDmg, e.burnBy); this.chaining = false; if (!this.ents.has(e.id)) continue; }
       if (e.frozen > t) continue;
+      if (e.kind === EK.wraith && t > e.special) this.wraithBlink(e, t);
+      if (e.kind === EK.witch && t > e.special) this.witchHex(e, t);
+      if (e.kind === EK.colossus && t > e.special) this.quake(e, t);
       if (e.kind === EK.guest) { this.guestTick(e, t, dt); continue; }
       if (e.kind === EK.king) { this.kingTick(e, t, dt); continue; }
       if (feast) continue;
@@ -960,7 +1219,7 @@ export class Host {
       const dist = Math.hypot(tg.x - e.x, tg.z - e.z);
       const reach = d.reach + tg.r;
       if (dist > reach || (tg.kind === 'spot')) {
-        if (d.speed && (tg.kind !== 'spot' || dist > tg.r)) this.moveEnt(e, tg.x, tg.z, d.speed * (e.kind === EK.soldier && tg.kind === 'spot' ? 0.8 : 1), dt);
+        if (d.speed && (tg.kind !== 'spot' || dist > tg.r)) this.moveEnt(e, tg.x, tg.z, d.speed * e.speedMul * (e.kind === EK.soldier ? (tg.kind === 'spot' ? 0.8 : 1) * (this.crest('barracks', 1) ? 1.4 : 1) : 1), dt);
         continue;
       }
       e.yaw = Math.atan2(tg.x - e.x, tg.z - e.z);
@@ -975,19 +1234,59 @@ export class Host {
         this.projs.push({ kind: e.kind === EK.ballista ? PK.bolt : PK.enemyArrow, x: e.x, y: oy, z: e.z, vx: (dx / l) * sp, vy: (dy / l) * sp + 1.2, vz: (dz / l) * sp, life: 2, team: d.ally ? 1 : 0, owner: d.ally ? e.owner : -1, dmg: d.dmg, splash: 0, freeze: 0, hit: new Set() });
         continue;
       }
-      if (e.kind === EK.golem) {
+      if (tg.kind === 'plot') { this.hitPlot(tg.id, d.dmg); continue; }
+      if (e.kind === EK.golem || e.kind === EK.colossus) {
         // a ground slam: hurts everyone close to where it lands
         this.fx('slam', tg.x, heightAt(tg.x, tg.z), tg.z, { r: 3 });
         this.areaHit(tg.x, tg.z, 3, d.dmg, 0, e);
         if (tg.kind === 'altar') this.hitAltar(d.dmg * 1.5);
         continue;
       }
-      if (tg.kind === 'p') { const p = this.players.get(tg.id); if (p) this.hurtPlayer(p, d.dmg); }
-      else if (tg.kind === 'e') { const f = this.ents.get(tg.id); if (f) this.hurtEnt(f, d.dmg * (d.ally && e.owner >= 0 ? this.dmgMulOf(e.owner) : 1), d.ally ? e.owner : -1); }
+      if (tg.kind === 'p') { const p = this.players.get(tg.id); if (p) this.hurtPlayer(p, d.dmg, e); }
+      else if (tg.kind === 'e') { const f = this.ents.get(tg.id); if (f) this.hurtEnt(f, d.dmg * (d.ally && e.owner >= 0 ? this.dmgMulOf(e.owner) : 1) * (e.kind === EK.soldier ? (this.crest('barracks', 1) ? 2 : 1) * this.armory() : 1), d.ally ? e.owner : -1); }
       else if (tg.kind === 'altar') this.hitAltar(d.dmg);
       // the Thorn Knight's thorn burst
       if (e.kind === EK.knight && t > e.special) { e.special = t + 6; this.burst(e, 10, 22, 18); }
     }
+  }
+
+  private armory() { return this.crest('forge', 1) ? 1.4 : 1; }
+
+  /** Fog Wraiths vanish and come back behind a hero. */
+  private wraithBlink(e: E, t: number) {
+    e.special = t + 4 + Math.random() * 2;
+    let best: P | null = null, bd = 24;
+    for (const p of this.players.values()) { if (p.dead || p.fly) continue; const d = Math.hypot(p.x - e.x, p.z - e.z); if (d < bd) { bd = d; best = p; } }
+    if (!best || bd < 3) return;
+    const x = best.x - Math.sin(best.yaw) * 2, z = best.z - Math.cos(best.yaw) * 2;
+    if (blocked(x, z, 0.5, this.k.plots)) return;
+    this.fx('poof', e.x, e.y, e.z);
+    e.x = x; e.z = z; e.cd = t + 0.7;
+    this.fx('poof', x, heightAt(x, z), z);
+  }
+
+  /** The Briar Witch plants thorn circles under everyone and calls Thornlings. */
+  private witchHex(e: E, t: number) {
+    e.special = t + 6; e.atk++;
+    const near = [...this.players.values()].filter((p) => !p.dead && Math.hypot(p.x - e.x, p.z - e.z) < 32);
+    for (const p of near.slice(0, 5)) this.warnZone(p.x, p.z, 3.4, 30, 1.15, t);
+    if (++e.summoned % 2 === 0 && this.foes(1).length < 40) for (let i = 0; i < 3; i++) this.spawn(EK.thornling, e.x + Math.cos(i * 2) * 3, e.z + Math.sin(i * 2) * 3, e.group);
+  }
+
+  /** The Iron Colossus stamps: a big quake around it, then a ring of rocks further out. */
+  private quake(e: E, t: number) {
+    const near = [...this.players.values()].some((p) => !p.dead && Math.hypot(p.x - e.x, p.z - e.z) < 16);
+    e.special = t + (near ? 6.5 : 2);
+    if (!near) return;
+    e.atk++;
+    this.warnZone(e.x, e.z, 7, 45, 1.3, t);
+    const off = Math.random() * 6;
+    for (let i = 0; i < 6; i++) this.warnZone(e.x + Math.cos(off + i * 1.047) * 11, e.z + Math.sin(off + i * 1.047) * 11, 3, 32, 2.1, t);
+  }
+
+  private warnZone(x: number, z: number, r: number, dmg: number, secs: number, t: number) {
+    this.zones.push({ x, z, r, dmg, next: t + secs, until: t + secs + 0.1, owner: -2, every: 5, warnAt: t });
+    this.fx('warn', x, heightAt(x, z), z, { r });
   }
 
   private dmgMulOf(id: number) { const p = this.players.get(id); return p ? this.dmgMul(p) : 1; }
@@ -1033,6 +1332,8 @@ export class Host {
       for (let i = 0; i < 3 + this.players.size; i++) { const a = (i / 6) * Math.PI * 2; this.spawn(i % 3 === 2 ? EK.archer : EK.thornling, e.x + Math.cos(a) * 8, e.z + Math.sin(a) * 8 + 6, 'boss'); }
       if (this.kingPhase === 2) this.spawn(EK.golem, e.x, e.z + 14, 'boss');
     }
+    // at the end he can't hold the crown back: thorn circles under everyone
+    if (frac < 0.4 && t > e.summoned) { e.summoned = t + 5.5; for (const p of this.players.values()) if (!p.dead) { this.warnZone(p.x, p.z, 3, 30, 1.2, t); this.warnZone(p.x + (Math.random() - 0.5) * 9, p.z + (Math.random() - 0.5) * 9, 3, 30, 1.6, t); } }
     // thorn waves
     if (t > e.special) { e.special = t + (frac < 0.4 ? 3.6 : 5); this.burst(e, frac < 0.4 ? 20 : 14, 15, 22); }
     const tg = this.target(e, t);
@@ -1040,7 +1341,7 @@ export class Host {
     const dist = Math.hypot(tg.x - e.x, tg.z - e.z);
     e.yaw = Math.atan2(tg.x - e.x, tg.z - e.z);
     // the big sword slam: a warning circle, then a blast a second later
-    const pending = this.zones.find((z) => z.owner === -2);
+    const pending = this.zones.find((z) => z.owner === -2 && z.r === 4.5);
     if (dist < 9 && !pending && t > e.cd) {
       e.cd = t + d.cd + 1.2;
       e.atk++;
@@ -1091,11 +1392,13 @@ export class Host {
         } else for (const e of this.ents.values()) {
           if (DEFS[e.kind].ally || p.hit.has(e.id)) continue;
           const r = DEFS[e.kind].r + 0.45;
-          const cy = e.y + (e.kind === EK.golem ? 2 : e.kind === EK.king ? 1.6 : 1);
-          if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 < r * r && Math.abs(cy - p.y) < (e.kind === EK.golem || e.kind === EK.king ? 2.6 : 1.4)) {
+          const tall = TALL.has(e.kind) || e.kind === EK.king;
+          const cy = e.y + (TALL.has(e.kind) ? 2 : e.kind === EK.king ? 1.6 : 1);
+          if ((e.x - p.x) ** 2 + (e.z - p.z) ** 2 < r * r && Math.abs(cy - p.y) < (tall ? 2.6 : 1.4)) {
             p.hit.add(e.id);
             if (p.freeze) e.frozen = Math.max(e.frozen, this.now() + p.freeze);
             this.hurtEnt(e, p.dmg, p.owner);
+            if (p.splash) { this.fx('slam', p.x, heightAt(p.x, p.z), p.z, { r: p.splash }); for (const f of this.foes(1)) if (f !== e && Math.hypot(f.x - p.x, f.z - p.z) < p.splash) this.hurtEnt(f, p.dmg * 0.7, p.owner); }
             gone = true; break;
           }
         }
@@ -1116,15 +1419,18 @@ export class Host {
 
   private zoneTick(t: number) {
     this.zones = this.zones.filter((z) => {
+      const lead = z.follow === undefined ? undefined : this.players.get(z.follow);
+      if (lead) { z.x = lead.x; z.z = lead.z; }
       if (t >= z.next) {
         z.next = t + z.every;
+        if (z.follow !== undefined) this.fx('nova', z.x, heightAt(z.x, z.z), z.z, { r: z.r });
         if (z.owner === -2) {
           // the Hollow King's slam lands
           this.fx('slam', z.x, heightAt(z.x, z.z), z.z, { r: z.r });
           for (const p of this.players.values()) if (Math.hypot(p.x - z.x, p.z - z.z) < z.r) this.hurtPlayer(p, z.dmg);
           for (const f of [...this.ents.values()]) if (DEFS[f.kind].ally && f.kind !== EK.guest && Math.hypot(f.x - z.x, f.z - z.z) < z.r) this.hurtEnt(f, z.dmg, -1);
         } else {
-          for (const e of [...this.ents.values()]) if (!DEFS[e.kind].ally && Math.hypot(e.x - z.x, e.z - z.z) < z.r + DEFS[e.kind].r) this.hurtEnt(e, z.dmg, z.owner);
+          for (const e of [...this.ents.values()]) if (!DEFS[e.kind].ally && Math.hypot(e.x - z.x, e.z - z.z) < z.r + DEFS[e.kind].r) { if (z.freeze) e.frozen = Math.max(e.frozen, t + (HEAVY.has(e.kind) ? z.freeze * 0.4 : z.freeze)); this.hurtEnt(e, z.dmg, z.owner); }
         }
       }
       return t < z.until;
@@ -1133,19 +1439,20 @@ export class Host {
 
   private towersTick(t: number) {
     for (const pl of PLOTS) {
-      if (this.k.plots[pl.id] !== BK.tower) continue;
+      if (this.k.plots[pl.id] !== BK.tower || this.broken.has(pl.id)) continue;
+      const lv = this.lv(pl.id), pw = power(lv);
       if (t < (this.towerCd.get(pl.id) ?? 0)) continue;
-      let best: E | null = null, bd = 30;
+      let best: E | null = null, bd = 26 + 4 * pw;
       for (const e of this.ents.values()) {
         if (DEFS[e.kind].ally) continue;
         const d = Math.hypot(e.x - pl.x, e.z - pl.z);
         if (d < bd) { bd = d; best = e; }
       }
       if (!best) continue;
-      this.towerCd.set(pl.id, t + 1.1);
+      this.towerCd.set(pl.id, t + (lv === 3 ? 1.9 : 1.1) * (this.act.has(ORD.fire) ? 0.5 : 1));
       const oy = 8.5, ty = best.y + 1;
       const dx = best.x - pl.x, dy = ty - oy, dz = best.z - pl.z, l = Math.hypot(dx, dy, dz) || 1;
-      this.projs.push({ kind: PK.tower, x: pl.x, y: oy, z: pl.z, vx: (dx / l) * 44, vy: (dy / l) * 44 + 1.5, vz: (dz / l) * 44, life: 1.5, team: 1, owner: -1, dmg: 30 * (1 + 0.12 * Math.min(2, this.count('forge'))), splash: 0, freeze: 0, hit: new Set() });
+      this.projs.push({ kind: lv === 2 ? PK.ice : lv === 3 ? PK.ball : PK.tower, x: pl.x, y: oy, z: pl.z, vx: (dx / l) * 44, vy: (dy / l) * 44 + 1.5, vz: (dz / l) * 44, life: 1.5, team: 1, owner: -1, dmg: 30 * pw * (1 + 0.12 * Math.min(3.4, this.strength('forge'))) * this.armory(), splash: lv === 3 ? 4.5 : 0, freeze: lv === 2 ? 0.9 : 0, hit: new Set() });
     }
   }
 
@@ -1169,8 +1476,11 @@ export class Host {
       altar: Math.round(this.altar), altarMax: this.altarMax, wave: this.wave, waves: s.kind === 'war' ? s.need ?? 3 : 0, decrees: this.k.decrees, ending: this.k.ending,
       griffins: this.griffins(), down: [...this.down.keys()], vote, scores: [...this.scores].sort((a, b) => b[1] - a[1]).map(([id, v]) => [names(id), v]),
       boss: king ? Math.round((king.hp / king.max) * 100) : -1, free: this.freeHeirs(),
+      lv: this.k.lv ?? [], broken: [...this.broken], orders: this.offers, act: [...this.act], next: this.countKinds(this.nextWave), lane: this.lane, omen: this.omen(), off: this.off(),
     };
   }
+
+  private countKinds(q: number[]) { const m = new Map<number, number>(); for (const v of q) m.set(v, (m.get(v) ?? 0) + 1); return [...m].flat(); }
 
   /** The vote this player made (so their screen can show it). */
   myVote(id: number) { return this.votes.get(id); }
@@ -1179,7 +1489,7 @@ export class Host {
     const r = (v: number) => Math.round(v * 100);
     const t = this.now();
     const ps: number[] = [];
-    for (const p of this.players.values()) ps.push(p.id, p.heir, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.round(p.hp), this.maxHp(p), p.swing, p.dead ? 1 : 0, p.fly, p.sp, p.buff > t ? 1 : 0);
+    for (const p of this.players.values()) ps.push(p.id, p.heir, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.round(p.hp), this.maxHp(p), p.swing, p.dead ? 1 : 0, p.fly, p.sp, (p.buff > t ? 1 : 0) | (p.safe > t ? 2 : 0), this.hasPower(p) ? Math.floor(p.crown) : -1);
     const es: number[] = [];
     for (const e of this.ents.values()) es.push(e.id, e.kind, r(e.x), r(e.y), r(e.z), r(e.yaw), Math.max(0, Math.round((e.hp / e.max) * 100)), e.atk, e.frozen > t ? 1 : 0);
     const pr: number[] = [];
@@ -1189,7 +1499,7 @@ export class Host {
     return { t: 's', time: t, ps, es, pr, it };
   }
 
-  save(): Kingdom { return { ...this.k, plots: [...this.k.plots], decrees: [...this.k.decrees] }; }
+  save(): Kingdom { return { ...this.k, plots: [...this.k.plots], decrees: [...this.k.decrees], lv: [...(this.k.lv ?? [])] }; }
 }
 
 export { STEPS, KEEP_Y, CAMP_R };

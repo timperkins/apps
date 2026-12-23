@@ -16,6 +16,8 @@ import {
   TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, TURBO_MUL, TURBO_TIME, boostChoices, permCost, statsFor, superIndex, superOf,
   type BoostKey, type Mode, type PerkKey, type SprintMode, type StatKey, type SuperKey, type Zone,
 } from './data';
+import { SHAKY, extraAt, layerAt, layerName } from './layers';
+import { crumble, type Crumble } from './crumble';
 import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
 import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
 import { draw, minimap, previewTank, scaleFor, tank as drawTank, type Beam, type Particle, type RBullet, type RTank } from './render';
@@ -107,7 +109,9 @@ const game: GameModule = {
     // ---------- what this screen knows ----------
     const names = new Map<number, string>();
     const looks = new Map<number, number>();
-    let zone: Zone = LOBBY, seed = 1;
+    let zone: Zone = LOBBY, seed = 1, depth = 0, crack = 0;
+    /** The old map breaking into pieces over the new one. */
+    let falling: Crumble | null = null, rumbleAt = 0, snapTime = 0;
     let tanks: RTank[] = [];
     let bullets: RBullet[] = [];
     let bulletsAt = 0;
@@ -121,14 +125,14 @@ const game: GameModule = {
     const maps = new Map<Zone, GameMap>();
 
     const now = () => performance.now() / 1000;
-    function mapFor(z: Zone, s: number): GameMap {
+    function mapFor(z: Zone, s: number, d = 0): GameMap {
       if (host) return host.map(z);
       if (z === LOBBY) return lobbyMap;
       let m = maps.get(z);
-      if (!m || m.seed !== s) { m = makeMap(z, s); maps.set(z, m); }
+      if (!m || m.seed !== s) { m = makeMap(z, s, d); maps.set(z, m); }
       return m;
     }
-    const curMap = () => mapFor(zone, seed);
+    const curMap = () => mapFor(zone, seed, depth);
 
     function send(m: ToHost) {
       if (host) host.handle(myId, m);
@@ -353,19 +357,25 @@ const game: GameModule = {
     function onFromHost(m: ToFriend) {
       if (m.t === 'roster') { names.clear(); looks.clear(); for (const [id, n, , lk] of m.list) { names.set(id, n); looks.set(id, lk ?? 0); } }
       else if (m.t === 's') applySnap(m);
-      else if (m.t === 'blk') applyBlocks(m.z, m.seed, m.l);
+      else if (m.t === 'blk') applyBlocks(m.z, m.seed, m.d, m.l);
       else if (m.t === 'fx') for (const f of m.list) onFx(f);
     }
 
-    function applyBlocks(z: Zone, s: number, l: number[]) {
+    function applyBlocks(z: Zone, s: number, d: number, l: number[]) {
       if (host || !isArena(z)) return;
-      const m = mapFor(z, s);
+      const old = maps.get(z);
+      if (old && old.seed !== s && old.depth > d) return; // news from the map that just broke
+      const m = mapFor(z, s, d);
       for (let i = 0; i + 1 < l.length; i += 2) if (l[i] >= 0 && l[i] < m.bn) m.bhp[l[i]] = l[i + 1];
     }
 
     function applySnap(s: Extract<ToFriend, { t: 's' }>) {
       const prevZone = zone;
-      zone = s.z; seed = s.seed; counts = s.cnt;
+      const prevDepth = depth;
+      if (!host && s.time < snapTime) return; // a late one, maybe from the map above
+      snapTime = s.time;
+      if (s.z === zone && isArena(zone) && s.d > prevDepth) { falling = crumble(canvas); particles.length = 0; beams.length = 0; }
+      zone = s.z; seed = s.seed; depth = s.d; crack = s.cr; counts = s.cnt;
       if (zone !== prevZone) onZone(prevZone);
       const prevInfo = meInfo;
       meInfo = s.me;
@@ -452,6 +462,20 @@ const game: GameModule = {
           tone(660, 0.15); setTimeout(() => tone(880, 0.2), 120);
           recordBest(GAME_ID, 'Highest level', f.n ?? 0);
           break;
+        case 'quake':
+          banner('THE GROUND IS BREAKING!', 1.6);
+          rumble(1.6, 0.4);
+          if (navigator.vibrate) navigator.vibrate([100, 60, 200, 60, 400]);
+          break;
+        case 'fall': {
+          const n = f.n ?? 1, L = layerAt(n), more = extraAt(n);
+          banner(`${L?.icon ?? ''} ${layerName(n)}`, 3);
+          toast(`⬇️ ${n} deep! ${f.text ?? ''}`);
+          if (more) toast(`${more.icon} And: ${more.text}`);
+          fallSound();
+          recordBest(GAME_ID, 'Deepest fall', n);
+          break;
+        }
         case 'super': banner('Super upgrade! Pick one 👇', 2); tone(990, 0.3); break;
         case 'dia': {
           const n = f.n ?? 0;
@@ -512,6 +536,31 @@ const game: GameModule = {
       setTimeout(() => t.classList.add('out'), 3500);
       setTimeout(() => t.remove(), 4100);
     }
+    /** The ground growling: low noise. */
+    function rumble(len: number, loud: number) {
+      try {
+        audio ??= new AudioContext();
+        const t = audio.currentTime, n = Math.floor(audio.sampleRate * len), buf = audio.createBuffer(1, n, audio.sampleRate), d = buf.getChannelData(0);
+        let v = 0;
+        for (let i = 0; i < n; i++) { v = v * 0.98 + (Math.random() * 2 - 1) * 0.12; d[i] = v; }
+        const s = audio.createBufferSource(), g = audio.createGain();
+        s.buffer = buf; g.gain.setValueAtTime(loud * 0.4, t); g.gain.linearRampToValueAtTime(loud, t + len * 0.8); g.gain.linearRampToValueAtTime(0.001, t + len);
+        s.connect(g).connect(audio.destination); s.start();
+      } catch { /* no sound */ }
+    }
+    /** Wheee… thump! */
+    function fallSound() {
+      rumble(0.7, 0.5);
+      try {
+        audio ??= new AudioContext();
+        const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(1100, t); o.frequency.exponentialRampToValueAtTime(140, t + 1.1);
+        g.gain.setValueAtTime(0.12, t); g.gain.linearRampToValueAtTime(0.001, t + 1.15);
+        o.connect(g).connect(audio.destination); o.start(); o.stop(t + 1.2);
+      } catch { /* no sound */ }
+      setTimeout(() => tone(70, 0.4, 'sawtooth'), 1100);
+    }
+
     let bannerUntil = 0;
     function banner(text: string, secs: number) {
       bannerEl.textContent = text;
@@ -527,7 +576,7 @@ const game: GameModule = {
       const arena = isArena(zone), i = meInfo;
       infoEl.innerHTML = !arena
         ? `<b>🚀 Space</b>${code ? ` · Code <b class="t2-codetag">${code}</b>` : ''}<small>Drive into a portal</small>`
-        : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="t2-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed</small>`;
+        : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="t2-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed</small><small>${layerAt(depth)?.icon ?? '🌍'} ${layerName(depth)}${depth ? ` · ${depth} deep` : ''}</small><span class="t2-crack${crack >= SHAKY ? ' hot' : ''}" title="How cracked the ground is"><i style="width:${Math.round(crack * 100)}%"></i><em>${crack >= 1 ? 'BREAKING!' : 'Ground'}</em></span>`;
       xpEl.hidden = !arena || !i;
       if (arena && i) {
         xpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, (i.xp / i.need) * 100)}%`;
@@ -904,7 +953,7 @@ const game: GameModule = {
       if (friend && byMe) friend.close();
       friend = null; host = null;
       names.clear(); looks.clear(); shown.clear(); keyToId.clear(); sendTo.clear(); maps.clear();
-      tanks = []; bullets = []; meInfo = null; counts = [];
+      tanks = []; bullets = []; meInfo = null; counts = []; depth = 0; crack = 0; falling = null; snapTime = 0;
       code = ''; myId = -1; zone = LOBBY;
     }
 
@@ -951,8 +1000,8 @@ const game: GameModule = {
             const id = keyToId.get(key);
             if (id == null) continue;
             const z = zoneOf(id);
-            if (host.needBlocks.has(id) && z != null && isArena(z)) s({ t: 'blk', z, seed: host.seedOf(z), l: host.blockState(z) });
-            else for (const b of blocks) if (b.z === z) s({ t: 'blk', z: b.z, seed: host.seedOf(b.z), l: b.l });
+            if (host.needBlocks.has(id) && z != null && isArena(z)) s({ t: 'blk', z, seed: host.seedOf(z), d: host.depthOf(z), l: host.blockState(z) });
+            else for (const b of blocks) if (b.z === z) s({ t: 'blk', z: b.z, seed: host.seedOf(b.z), d: host.depthOf(b.z), l: b.l });
             const mine = fx.filter((f) => (f.to == null || f.to === id) && (f.z == null || f.z === z));
             if (mine.length) s({ t: 'fx', list: mine });
           }
@@ -1043,10 +1092,24 @@ const game: GameModule = {
       });
       if (i && !i.alive && isArena(zone)) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
       const view = {
-        map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, tracker: activePerks().includes('tracker'),
+        map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, tracker: activePerks().includes('tracker'), crack,
         bullets: age ? bullets.map((b) => ({ ...b, x: b.x + b.vx * age, y: b.y + b.vy * age })) : bullets,
       };
+      ctx.save();
+      // the ground shakes when it's about to give way, and you see the new map from high up while you fall onto it
+      if (isArena(zone) && crack >= SHAKY && !falling) {
+        const k = crack >= 1 ? 7 : ((crack - SHAKY) / (1 - SHAKY)) * 2.5;
+        ctx.translate((Math.random() - 0.5) * k * 2, (Math.random() - 0.5) * k * 2);
+        if (t > rumbleAt) { rumbleAt = t + 1.1; rumble(1, 0.08 + k * 0.02); }
+      }
+      if (falling) {
+        const z = falling.zoom(t);
+        ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, W, H);
+        ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+      }
       draw(ctx, W, H, view);
+      ctx.restore();
+      if (falling && !falling.draw(ctx, W, H, t)) falling = null;
       if (isArena(zone)) {
         const size = touchMode ? 96 : 140;
         minimap(ctx, W - size - 12, touchMode ? 56 : H - size - 12, size, view, me, i?.team ?? -1);

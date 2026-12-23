@@ -70,7 +70,7 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('ammo', '♾️', 'Endless ammo', 'You never run out.'),
       p('arsenal', '🧰', 'Full bag', 'Start every round with five weapons.'),
     ],
-    advanced: ['Pick a power card after every round', 'Bots get better every round and a 👑 Champion shows up', 'Supply drops with strong weapons'],
+    advanced: ['🤖 MEGA BATTLE: skydive in, swing on a grapple and call a GIANT ROBOT to drive', 'Pick a power card after every round', 'Bots get better every round and a 👑 Champion shows up', 'Supply drops with strong weapons'],
   },
   'nova-blitz': {
     mods: [
@@ -180,7 +180,10 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card after every level', 'Shielded baddies that need two hits', 'King Glorp has five hearts'],
   },
-  starpoculeps: CLICKER,
+  starpoculeps: {
+    mods: [...CLICKER.mods!, p('god', '😇', 'Unbreakable ship', 'Nothing hurts your ship in a Blast Run.'), p('parts', '🧰', 'Triple parts', 'Dragons drop three ship parts.')],
+    advanced: [...CLICKER.advanced!, '🚀 Blast Run: fly with your fleet, beat the Space Dragon and build your own ship'],
+  },
   slimepoculeps: CLICKER,
   lavalanche: CLICKER,
   'cookies-cookies': CLICKER,

@@ -177,6 +177,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Eight Crowns: building crests, war orders, Crown Powers and new warlords"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -390,6 +394,14 @@
  "battle": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "MEGA BATTLE on screen, with phone layout fixes"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "MEGA BATTLE rules (skydive, grapple, giant robots)"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
@@ -885,6 +897,11 @@
  "ctf": {
   "out": "2026-12-07",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "CTF flags are alive and scream when you run",
+    "pr": 635
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for CTF, H&S and Satchel of Spells",
@@ -1900,12 +1917,13 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Clicker music, half-second song change, and fix games that stayed silent",
-    "pr": 631
+    "t": "Titan Mode (grab and throw buildings, giant Titans, Ultra Form)",
+    "pr": 633
    },
    {
     "d": "2026-12-23",
-    "t": "Titan Mode, with grab and throw, giant Titans and Ultra Form"
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
    },
    {
     "d": "2026-12-19",
@@ -1942,6 +1960,10 @@
  "starpoculeps": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Blast Run, fly your own ship against the Space Dragon"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -2032,6 +2054,11 @@
  "slimepoculeps": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Slimepoculeps mixing, drag two slimes together and squish them into a new one",
+    "pr": 638
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",

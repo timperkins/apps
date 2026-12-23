@@ -4,6 +4,7 @@
 import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { ENEMIES, ENEMY_ORDER, LAST_WAVE, MAPS, ORBS, TILE, TOWER, TOWERS, WORLD_H, WORLD_W, waveGroups, type MapDef, type TowerId } from './data';
@@ -58,6 +59,13 @@ const game: GameModule = {
     // Pictures for the shop and guide, made once.
     const icons = Object.fromEntries(TOWERS.map((t) => [t.id, towerIcon(t.id)])) as Record<TowerId, string>;
 
+    /** Remembers the game you're in, or forgets it when it's over. */
+    function remember() {
+      if (!g) return;
+      if (g.phase === 'lost' || g.phase === 'won') dropRun(GAME_ID);
+      else if (g.wave || g.towers.length) keepRun(GAME_ID, `${g.map.name}, wave ${g.wave}`, g.keep());
+    }
+
     // ---------- Title screen ----------
     // Friends each guard their own orbs. You see where friends on your map are pointing, a cleared wave sends everybody
     // coins.
@@ -88,18 +96,21 @@ const game: GameModule = {
 
     function title() {
       friends.playing(false);
+      remember();
       stop();
       g = null;
       ui.placing = null;
       ui.selected = null;
       wrap.innerHTML = '';
       const t = h('div', 'td-title');
+      const kept = keptNote(GAME_ID);
       const enemyGuide = new Game(MAPS[0]);
       t.innerHTML = `
         <button class="td-x" data-b="exit" title="Back to games">✕</button>
         <h1>Tower <span>Defence</span></h1>
         <p class="td-sub">Thieves are coming for your orbs! Each one grabs <b>1/20</b> of them and runs back to its cave.
         Build towers to pop them, and the orbs they drop roll back home. Survive ${LAST_WAVE} waves to win.</p>
+        ${kept ? `<button class="td-wave td-keep" data-b="keep">▶ Keep playing<small>${kept}</small></button>` : ''}
         <h2>Pick a map</h2>
         <div class="td-maps"></div>
         <h2>The thieves</h2>
@@ -134,6 +145,12 @@ const game: GameModule = {
         tg.appendChild(c);
       }
       t.querySelector<HTMLButtonElement>('[data-b=exit]')!.onclick = () => onExit();
+      const keepBtn = t.querySelector<HTMLButtonElement>('[data-b=keep]');
+      if (keepBtn) keepBtn.onclick = () => {
+        const k = keptRun<ReturnType<Game['keep']>>(GAME_ID);
+        const m = k && MAPS.find((x) => x.id === k.map);
+        if (k && m) start(m, k); else title();
+      };
       wrap.appendChild(t);
     }
 
@@ -147,18 +164,19 @@ const game: GameModule = {
     let waveBtn: HTMLButtonElement;
     let view = { s: 1, ox: 0, oy: 0 };
 
-    function start(map: MapDef) {
+    function start(map: MapDef, kept?: ReturnType<Game['keep']>) {
       unlockAudio();
-      resetPerks();
+      if (!kept) resetPerks();
       g = new Game(map);
+      if (kept) g.restore(kept);
       g.onSfx = play;
       g.onEvent = onEvent;
       bg = drawBackground(g);
       speed = 1;
-      paused = false;
+      paused = !!kept && g.phase === 'wave'; // a moment to look around first
       ui.placing = null;
       ui.selected = null;
-      recordStat(GAME_ID, 'Games played');
+      if (!kept) recordStat(GAME_ID, 'Games played');
       friends.playing(true);
       buildScreen();
       last = performance.now();
@@ -460,6 +478,7 @@ const game: GameModule = {
           ['Pick another map', () => title()],
         ]);
       }
+      remember();
       refreshButtons();
     }
 
@@ -538,8 +557,10 @@ const game: GameModule = {
     // Lets the local dev server poke at the game while testing.
     if (import.meta.env.DEV) (window as unknown as { __td: () => Game | null }).__td = () => g;
     title();
+    const stopKeep = autoKeep(remember);
 
     return () => {
+      stopKeep();
       stop();
       friends.close();
       window.removeEventListener('keydown', onKey);
