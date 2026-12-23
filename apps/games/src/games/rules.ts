@@ -11,6 +11,21 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'zero-to-king': {
+    goal: 'Go from the least popular villager (number 100 of 100) to a **Superstar**, buy your own kingdom, upgrade it and beat the **Moldy King**.',
+    rules: [
+      'People who don\'t like you throw **moldy food**. A red ring shows where it will land. Swing just before it lands to **catch** it, or step out of the way.',
+      'Feed the food you catch to the **pigs** for coins. If you get splatted, **wash** in the fountain. At 5 splats you\'re too stinky.',
+      'Help people with a ❗: catch a chicken, carry a pie, bonk rats, water a garden, fix a fence or find a ring. Each person has their own feelings about you, shown by the face over their head.',
+      'Do shows on the **stage**, put out fires and stop bandits, and the whole village likes you more. You can also give people bread.',
+      'At 70% popular you\'re a **Superstar** and can buy a kingdom at the **Royal Land Office**: Soggybottom, Sunnyhill or Frostcrown.',
+      'In your kingdom, build and upgrade houses, farms, a market, towers, a fun fair and a statue of you. Buildings can only be as high as your **castle**, which goes from Leaky Hut to Royal Palace.',
+      'Keep people happy. If they get too grumpy, they throw moldy food at you again!',
+      'The **Moldy Army** comes to splat your buildings. Bonk them, and clean up any building they splat. When you catch their food you throw it back.',
+      'With a Royal Palace, ring the bell to fight the Moldy King.',
+    ],
+    keys: ['WASD / arrows walk', 'Space catches food and bonks', 'E helps, talks, buys and builds', 'M opens the map', 'Phones: drag anywhere to walk, and use the two buttons'],
+  },
   'greatest-hits': {
     goal: 'Keep your glowing **Power Core** alive for **20 nights** and beat **The Monster King**. The best bits of Tanks, Zombie Invasion, Battle, Smashtropolis, War and the clicker games in one.',
     rules: [

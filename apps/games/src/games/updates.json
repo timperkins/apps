@@ -1,4 +1,13 @@
 {
+ "zero-to-king": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Zero to King: go from the villager everyone throws moldy food at to a king with your own kingdom"
+   }
+  ]
+ },
  "nest-raiders": {
   "out": "2026-12-23",
   "updates": [
