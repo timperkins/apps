@@ -1,4 +1,5 @@
 // Nova Blitz sounds: all made with Web Audio (beeps, noise and a little synth loop), no files.
+import { ownMusic } from '../../hub/ownmusic';
 export type Sound =
   | 'shoot'
   | 'laser'
@@ -50,7 +51,7 @@ export function unlockAudio() {
     master.gain.value = muted ? 0 : 0.55;
     master.connect(ctx.destination);
     musicGain = ctx.createGain();
-    musicGain.gain.value = 0.22;
+    musicGain.gain.value = 0.45;
     musicGain.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -194,10 +195,12 @@ export function startMusic() {
   nextNote = ctx.currentTime + 0.05;
   step = 0;
   musicTimer = window.setInterval(schedule, 50);
+  ownMusic(true);
 }
 
 export function stopMusic() {
   if (musicTimer) clearInterval(musicTimer);
+  ownMusic(false);
   musicTimer = 0;
 }
 

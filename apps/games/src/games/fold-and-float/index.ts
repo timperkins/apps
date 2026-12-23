@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import * as sfx from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { ownMusic } from '../../hub/ownmusic';
 
 const ID = 'fold-and-float';
 const SAVE_KEY = 'fold-and-float-v1';
@@ -603,7 +604,8 @@ const game: GameModule = {
           bannerT = 3;
           sfx.regionChime();
         }
-        if (moving) {
+        ownMusic(playing);
+        if (playing) {
           musicT -= dt;
           if (musicT <= 0) {
             sfx.musicNote(reg.cur.music);

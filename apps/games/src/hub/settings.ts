@@ -13,7 +13,7 @@ export function showSettings() {
     ${opt('auto', 'Auto-join', 'Opening a multiplayer game joins an online game by itself. If there isn’t one, you host one (bots fill in where the game has them).')}
     ${opt('lobby', 'Lobby', 'Opening a multiplayer game shows its lobby, so you pick: host, join by code or join from the online list.')}
     <h3>Music</h3>
-    <label class="hub-opt"><input type="checkbox" name="music"${musicOn() ? ' checked' : ''}><span><b>Play music</b><small>Music for picking a game and for the War, Auto clicker, Peace and Party games.</small></span></label>
+    <label class="hub-opt"><input type="checkbox" name="music"${musicOn() ? ' checked' : ''}><span><b>Play music</b><small>Music for picking a game and for the Clicker, War, Auto clicker, Peace and Party games.</small></span></label>
     <button class="hub-btn" data-a="close">Done</button>
   </div>`;
   el.addEventListener('change', (e) => {
