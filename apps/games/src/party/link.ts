@@ -15,7 +15,8 @@ export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-m
   // these play together through net/together.ts
   'boing-up', 'waddle-road', 'lava-leap', 'tic-tac-toe', 'coin-flip',
   'cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'sweetotron', 'starpoculeps', 'haunted-house', 'bauk-bauk', 'miners-go',
-  'box-bunny', 'brick-blitz', 'gem-grotto', 'beat-bop', 'bubble-brew', 'hamster-hurl', 'fold-and-float', 'kage-rush', 'thunder-drift', 'puttpocalypse', 'zap-dash', 'bombots', 'nova-blitz', 'moonlight-mayhem']);
+  'box-bunny', 'brick-blitz', 'gem-grotto', 'beat-bop', 'bubble-brew', 'hamster-hurl', 'fold-and-float', 'kage-rush', 'thunder-drift', 'puttpocalypse', 'zap-dash', 'bombots', 'nova-blitz', 'moonlight-mayhem',
+  'breezy-isle', 'pixel-art', 'dictanary', 'skystitch', 'leviathan-lure', 'musitions', 'trade-winds', 'purrista', 'satchel-of-spells', 'greatest-hits', 'stack-siege', 'tower-defence', 'shadowpaw', 'sprout-hollow', 'zero-to-king', 'shifter', 'diamond-mine']);
 
 interface Hooks {
   hosted(gameId: string, code: string): void;

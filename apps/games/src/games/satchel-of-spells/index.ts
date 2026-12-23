@@ -5,6 +5,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { ACTS, CARD, CARDS, CHARM, CHARMS, EVENTS, HEROES, MONS, UNLOCK_TEXT, xpForLevel } from './data';
 import type { CardDef, EventDef, Fx, HeroId, Intent, Look, MonDef } from './data';
@@ -684,10 +685,39 @@ const game: GameModule = {
       if (f.mons.every((m) => m.dead)) { winFight(); return; }
       startTurn();
     }
+    // Friends on their own adventures stand beside you. Winning a fight heals everyone else a little,
+    // and beating a boss gives them gold.
+    const friends = together<{ h: number; p: number; a: number; f: number }>(root, { game: GAME_ID, unit: ' ⚔️', mix: (_a, b) => b, onChange: () => friends.playing(true) });
+    friends.playing(true);
+    let wins = 0;
+    const cheers = new Map<number, number>();
+    friends.listen<{ boss: boolean }>('won', (from, d) => {
+      cheers.set(from.id, performance.now());
+      if (!run) return;
+      const heal = Math.min(run.maxHp - run.hp, d?.boss ? 8 : 3);
+      if (heal > 0) { run.hp += heal; if (fight) float(heroX() - 40, heroY() - 40, `+${heal} 💚 ${from.name}`, from.color); }
+      if (d?.boss) { run.gold += 25; friends.say(`👑 ${from.name} beat a boss! You get 🪙 25`); }
+      renderTop();
+    });
+    function drawFriends(x: number, y: number, s: number, t: number, step: number) {
+      friends.score(wins);
+      friends.share({ h: Math.max(0, HEROES.findIndex((h) => h.id === run?.hero)), p: run ? Math.round((run.hp / run.maxHp) * 100) : 100, a: run?.act ?? 0, f: run ? run.floor : -1 });
+      friends.others().forEach((o, i) => {
+        const v = o.view, hero = v && HEROES[v.h];
+        if (!v || !hero) return;
+        const fx = x + step * (i === 0 ? -0.9 : 0.35 + i * 0.75), fy = y - (i % 2 ? 58 : 30) * s, up = performance.now() - (cheers.get(o.id) ?? -1e9) < 900;
+        ctx.save(); ctx.globalAlpha = 0.85;
+        drawHero(ctx, hero.id, fx, fy - (up ? Math.abs(Math.sin(t * 10)) * 16 * s : 0), s * 0.62, t + i);
+        ctx.restore();
+        nameTag(ctx, o, fx, fy - 66 * s, 11);
+      });
+    }
+
     function winFight() {
       const f = fight!, r = run!;
       fight = null; renderHand();
-      r.fights++;
+      r.fights++; wins++;
+      friends.send('won', { boss: f.kind === 'boss' });
       if (has('honey')) r.hp = Math.min(r.maxHp, r.hp + 6);
       let gold = f.kind === 'boss' ? 90 : f.kind === 'elite' ? 32 + ((Math.random() * 12) | 0) : 12 + ((Math.random() * 9) | 0);
       if (has('bell')) gold = Math.round(gold * 1.3);
@@ -776,11 +806,12 @@ const game: GameModule = {
       else { for (let i = 0; i < 5; i++) { const x = (i * 241) % W; ctx.fillStyle = 'rgba(255,255,255,.8)'; ell(ctx, x + Math.sin(t * 0.3 + i) * 20, 60 + (i % 3) * 40, 50, 18, 'rgba(255,255,255,.75)', 0); } ctx.fillStyle = '#8a80a0'; ctx.fillRect(W * 0.05, gy - 140, 40, 140); ctx.fillRect(W * 0.9, gy - 160, 40, 160); }
       if (!fight) {
         if (screen === 'title' || !run) HEROES.forEach((h, i) => { if (lvl() >= h.needLvl) drawHero(ctx, h.id, W * (0.25 + i * 0.25), gy - 20, Math.min(1, H / 500), t + i); });
-        else drawHero(ctx, run.hero, W * 0.5, gy - 20, Math.min(1, H / 500), t);
+        else { drawFriends(W * 0.5, gy - 20, Math.min(1, H / 500), t, 90); drawHero(ctx, run.hero, W * 0.5, gy - 20, Math.min(1, H / 500), t); }
         return;
       }
       const f = fight, r = run!;
       const s = Math.min(1, H / 520, W / 800);
+      drawFriends(heroX(), heroY(), s, t, 62 * s);
       // hero
       ctx.save(); if (f.heroFlash > 0) { ctx.globalAlpha = 0.6; }
       drawHero(ctx, r.hero, heroX() + (f.heroLunge > 0 ? Math.sin(f.heroLunge / 0.25 * Math.PI) * 40 : 0), heroY(), s, t);
@@ -928,6 +959,7 @@ const game: GameModule = {
 
     return () => {
       alive = false;
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

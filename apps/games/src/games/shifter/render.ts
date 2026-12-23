@@ -1,6 +1,7 @@
 // Draws Shifter's world on one canvas: sky, hills, blocks, plants, water, animals, sparkles and the dark.
+import { nameTag, type Other } from '../../net/together';
 import { drawJumper, myJumper } from '../boing-up/jumper';
-import { HUMAN, type Animal } from './animals';
+import { ANIMALS, HUMAN, type Animal } from './animals';
 import { drawAnimal, type Pose } from './draw';
 import type { Fx, Sim } from './sim';
 import { ARENA, BRICK, CLOUD, CRACK, DIRT, GATE, H, ICE, isSolid, LEAF, SAND, SEA, SNOW, STONE, STORM, T, W, WOOD, AIR, biomeAt, type Biome, type Decor } from './world';
@@ -23,7 +24,11 @@ const HILL: Record<Biome, [string, string]> = { ice: ['#b4d2ee', '#d4e8f8'], sea
 const TOP: Record<Biome, [string, string]> = { ice: ['#f4faff', '#d4e6f6'], sea: ['#f0dca4', '#dcc484'], beach: ['#f8e6b0', '#e8cc88'], meadow: ['#6ed452', '#48a83a'], jungle: ['#3fae58', '#26803f'], savanna: ['#e0c050', '#b89234'], mountain: ['#8cb878', '#648e58'], castle: ['#8a6aa4', '#66487e'] };
 const mix = (a: string, b: string, k: number) => { const p = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16); return `rgb(${[1, 3, 5].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k)).join(',')})`; };
 
+/** What friends see of you: animal, place, facing, step, moving, on the ground, in water. */
+export interface Seen { id: string; x: number; y: number; f: number; s: number; m: number; g: number; w: number }
+
 export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () => boolean) {
+  let friends: Other<Seen>[] = [];
   const ctx = canvas.getContext('2d')!;
   const { world, player: p } = sim;
   const cam = { x: p.x, y: p.y - 80, z: 1, shake: 0 };
@@ -188,6 +193,15 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () 
     drawAnimal(c, a, pose);
     c.restore();
   }
+  /** Friends in the same world, as whatever animal they are right now. */
+  function drawFriends(c: C, t: number) {
+    for (const o of friends) {
+      const v = o.view!, a = ANIMALS.find((x) => x.id === v.id), moving = v.m > 0.5;
+      if (a) put(c, a, { x: v.x, y: v.y, face: v.f }, { step: v.s, t, moving, ground: v.g > 0.5, flying: v.g < 0.5 && v.w < 0.5, wet: v.w > 0.5, act: 0, puffed: false, tucked: false }, 0, 1, 0.85);
+      else { c.save(); c.globalAlpha *= 0.85; c.translate(v.x, v.y); drawJumper(c, o.char, 52, { facing: v.f < 0 ? -1 : 1, arms: v.g > 0.5 ? 0 : 0.6, squash: moving && v.g > 0.5 ? Math.abs(Math.sin(v.s / 9)) * 0.22 : 0, t }); c.restore(); }
+      nameTag(c, o, v.x, v.y - (a?.h ?? 52) - 14, 12);
+    }
+  }
   function drawPlayer(c: C, t: number) {
     const a = p.form, moving = Math.abs(p.vx) > 14 || ((p.wet || p.flying) && Math.abs(p.vy) > 40);
     const blink = p.safe > 0 && p.hurtT <= 0 && p.dashT <= 0 && Math.sin(t * 34) > 0.35 ? 0.45 : 1;
@@ -328,6 +342,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () 
       c.filter = 'none';
       if (h.out === 'no') { if (h.stun > 0) dizzy(c, h.x, h.y - h.h - 12, t); for (let i = 0; i < h.max; i++) { c.fillStyle = i < h.hp ? '#ff5a6a' : 'rgba(0,0,0,.35)'; c.beginPath(); c.roundRect(h.x - h.max * 6 + i * 12 + 1, h.y - h.h - 16, 10, 5, 2.5); c.fill(); } }
     }
+    drawFriends(c, t);
     drawPlayer(c, t);
     for (const s of sim.shots) shot(c, s.x, s.y, s.r, s.color, s.kind, Math.atan2(s.vy, s.vx), t);
     for (let i = bits.length - 1; i >= 0; i--) { const q = bits[i]; q.life -= dt; if (q.life <= 0) { bits.splice(i, 1); continue; } q.vy += q.g * dt; q.vx *= 1 - dt * 1.6; q.x += q.vx * dt; q.y += q.vy * dt; c.globalAlpha = clamp((q.life / q.max) * 1.4, 0, 1); c.fillStyle = q.color; c.beginPath(); c.arc(q.x, q.y, q.r * (0.4 + (q.life / q.max) * 0.6), 0, TAU); c.fill(); }
@@ -402,5 +417,5 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () 
 
   resize();
   addEventListener('resize', resize);
-  return { frame, effect, hints: (on: boolean) => { hints = on; }, cam, onScreen: (x: number, y: number) => ({ x: ((x - vx0) * scale) / dpr, y: ((y - vy0) * scale) / dpr }), newLook: () => { me = myJumper(); }, stop: () => removeEventListener('resize', resize), view: () => ({ w: canvas.clientWidth, h: canvas.clientHeight }) };
+  return { frame, effect, friends: (list: Other<Seen>[]) => { friends = list; }, hints: (on: boolean) => { hints = on; }, cam, onScreen: (x: number, y: number) => ({ x: ((x - vx0) * scale) / dpr, y: ((y - vy0) * scale) / dpr }), newLook: () => { me = myJumper(); }, stop: () => removeEventListener('resize', resize), view: () => ({ w: canvas.clientWidth, h: canvas.clientHeight }) };
 }

@@ -10,6 +10,7 @@ import {
 import { boatBob, drawBoat, drawCreature, rodTip } from './draw';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
+import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const SAVE_KEY = 'leviathan-lure-v1';
@@ -287,6 +288,42 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   };
 
   // ---------- trips ----------
+  // Friends drop their hooks in the same water. Anyone who lands a sea monster shares the prize money.
+  const friends = together<{ x: number; y: number; n: number }>(root, { game: 'leviathan-lure', unit: ' m' });
+  friends.listen<{ id: string }>('giant', (from, d) => {
+    const sp = SPECIES_BY_ID[String(d?.id)];
+    if (!sp?.giant) return;
+    const gift = Math.max(5, Math.round(sp.value * 0.1));
+    save.coins += gift;
+    save.earned += gift;
+    play('coin');
+    friends.say(`🎣 ${from.name} landed the ${sp.name}! You get 🪙 ${fmt(gift)}`);
+    if (mode !== 'harbor') hud();
+  });
+  function drawFriends() {
+    friends.score(Math.round(Math.max(save.bestM, tripBest)));
+    if (mode === 'harbor') return;
+    const vh = viewH();
+    friends.share({ x: Math.round(hook.x), y: Math.round(hook.y), n: hooked.length });
+    for (const o of friends.others()) {
+      const v = o.view;
+      if (!v) continue;
+      const off = v.y < camY + 20 ? -1 : v.y > camY + vh - 20 ? 1 : 0;
+      ctx.save();
+      if (off) { // above or below the screen: an arrow with how far
+        const y = off < 0 ? camY + 74 : camY + vh - 16;
+        nameTag(ctx, { name: `${off < 0 ? '▲' : '▼'} ${o.name} ${Math.round(v.y / M)} m`, color: o.color }, clamp(v.x, viewL + 60, viewR - 60), y);
+      } else {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = o.color; ctx.lineCap = 'round';
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(WW / 2, Math.min(0, v.y)); ctx.lineTo(v.x, v.y - 10); ctx.stroke();
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(v.x, v.y - 10); ctx.lineTo(v.x, v.y + 4); ctx.arc(v.x - 5, v.y + 4, 5, 0, Math.PI * 0.95); ctx.stroke();
+        nameTag(ctx, { name: v.n > 0.5 ? `${o.name} 🐟${Math.round(v.n)}` : o.name, color: o.color }, v.x, v.y - 18);
+      }
+      ctx.restore();
+    }
+  }
+
   function startTrip() {
     unlockAudio();
     closePanel();
@@ -305,6 +342,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     hook.y = 0;
     hook.stun = 0;
     save.trips++;
+    friends.playing(true);
     gloves = perk('zap'); current = 0; currentT = 4;
     // fill the sea
     fishes = [];
@@ -468,6 +506,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       if (save.log[f.sp.id] === 1) newSpecies.push(f.sp.id);
       tripEarn += worth(f);
       if (f.sp.id === 'leviathan') caughtLeviathan = true;
+      if (f.sp.giant) friends.send('giant', { id: f.sp.id });
     }
     save.bestM = Math.max(save.bestM, tripBest);
     surfaceTimer = 0;
@@ -482,6 +521,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
   function harbor() {
     mode = 'harbor';
+    friends.playing(false);
     fishes = [];
     hooked = [];
     flyers = [];
@@ -1119,6 +1159,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       ctx.fill();
     }
 
+    drawFriends();
+
     // flying catch at the surface
     for (const fl of flyers) {
       if (fl.delay > 0 || fl.popped) continue;
@@ -1188,6 +1230,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   return () => {
     cancelAnimationFrame(raf);
     persist();
+    friends.close();
     for (const c of cleanups) c();
     wrap.remove();
   };

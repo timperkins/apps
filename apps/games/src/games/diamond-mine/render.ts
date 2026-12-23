@@ -1,6 +1,7 @@
 // Diamond Mine: drawing. One 2D canvas; the mine is dark with lantern light, the kingdom is sunny.
 import type { Character } from '../../hub/character';
 import { drawBlocky, type BlockyLook } from '../../hub/blocky';
+import { nameTag, type Other } from '../../net/together';
 import { drawJumper } from '../boing-up/jumper';
 import { KEEP, STORES, STUFF, type Kind, type Stuff, type TroopKind } from './data';
 import { GATE, KEEP_AT, KH, KT, KW, KX, ROOM, type Built, type Person } from './kingdom';
@@ -48,6 +49,9 @@ function makeTiles() {
 }
 
 interface Part { x: number; y: number; vx: number; vy: number; g: number; t: number; life: number; r: number; col: string; s?: string }
+
+/** What friends see of you: which place, where, facing, step, swinging. */
+export interface Seen { p: string; x: number; y: number; f: number; s: number; w: number }
 
 export class View {
   private c: C;
@@ -141,7 +145,23 @@ export class View {
     c.restore();
   }
 
+  /** Friends in the same place, each with their own mine and kingdom. */
+  friends: Other<Seen>[] = [];
+  private others(sim: Sim) {
+    const c = this.c;
+    for (const o of this.friends) {
+      const v = o.view;
+      if (!v || v.p !== sim.place) continue;
+      shadow(c, v.x, v.y, 14);
+      c.save(); c.translate(v.x, v.y - Math.abs(Math.sin(v.s)) * 3); c.globalAlpha = 0.85;
+      drawJumper(c, o.char, 50, { facing: v.f < 0 ? -1 : 1, t: this.t, arms: v.w > 0 ? v.w * 0.5 : 0 });
+      c.restore();
+      nameTag(c, o, v.x, v.y - 62, 12);
+    }
+  }
+
   private player(sim: Sim) {
+    this.others(sim);
     const c = this.c, p = sim.p, face = p.fx < -0.05 ? -1 : 1;
     shadow(c, p.x, p.y, 14);
     c.save(); c.translate(p.x, p.y - Math.abs(Math.sin(p.step)) * 3);

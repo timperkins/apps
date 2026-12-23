@@ -5,6 +5,7 @@
 // fails or is slow, the offline generator answers instead, so every word gets something.
 import './style.css';
 import type { GameModule } from '../types';
+import { together, type Together } from '../../net/together';
 import { clean, define, flipText, RANDOM_WORDS, type Entry } from './words';
 
 const RECENT_KEY = 'dictanary.recent';
@@ -102,6 +103,7 @@ const game: GameModule = {
         </form>
         <article class="dn-page" aria-live="polite"></article>
         <div class="dn-recent"></div>
+        <div class="dn-recent dn-friends"></div>
         <p class="dn-count"></p>
         <p class="dn-joke">Just for laughs: every meaning in here is wrong on purpose.</p>
       </div>`;
@@ -110,11 +112,23 @@ const game: GameModule = {
     const input = form.querySelector<HTMLInputElement>('input')!;
     const page = el.querySelector<HTMLElement>('.dn-page')!;
     const recentEl = el.querySelector<HTMLElement>('.dn-recent')!;
+    const friendsEl = el.querySelector<HTMLElement>('.dn-friends')!;
     const countEl = el.querySelector<HTMLElement>('.dn-count')!;
 
     const saved = load();
     let current: Entry | null = null;
     let variant = 0;
+    // Friends share one silly dictionary: see what they look up, and tap a word to be confused by it too.
+    let looked = 0;
+    let theirs: { w: string; name: string; color: string }[] = [];
+    const friends: Together<object> = together(root, { game: 'dictanary', unit: ' 📖', onChange: (): void => friends.playing(true) });
+    friends.playing(true);
+    friends.listen<string>('word', (from, d) => {
+      const w = clean(String(d ?? '')).slice(0, 30);
+      if (!w) return;
+      theirs = [{ w, name: from.name, color: from.color }, ...theirs.filter((x) => x.w !== w)].slice(0, 10);
+      friendsEl.innerHTML = `<span>Friends looked up:</span>${theirs.map((x) => `<button class="dn-chip" data-w="${esc(x.w)}" style="border-color:${x.color}" title="${esc(x.name)}"><small>${esc(x.name)}</small> ${esc(x.w)}</button>`).join('')}`;
+    });
     let token = 0; // ignores lookups that finish after a newer search
 
     function save() {
@@ -173,6 +187,8 @@ const game: GameModule = {
       const my = ++token;
       saved.recent = [word, ...saved.recent.filter((w) => w !== word)].slice(0, 12);
       saved.count++;
+      friends.score(++looked);
+      friends.send('word', word);
       save();
       drawRecent();
 
@@ -229,6 +245,7 @@ const game: GameModule = {
 
     return () => {
       token++;
+      friends.close();
       window.removeEventListener('keydown', onKey);
       if ('speechSynthesis' in window) speechSynthesis.cancel();
       root.innerHTML = '';

@@ -4,13 +4,14 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { together } from '../../net/together';
 import { aimAt } from '../../hub/mods/aim';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, settings, type Card } from '../../hub/mods/state';
 import { animal, ANIMALS, HUMAN, type Animal, type Group } from './animals';
 import { makeAudio } from './audio';
 import { drawJumper, myJumper } from '../boing-up/jumper';
 import { thumb } from './draw';
-import { createRenderer } from './render';
+import { createRenderer, type Seen } from './render';
 import { createSim, GEMS_FOR_GATE, newSave, tuning, type Fx, type Hunter, type Save } from './sim';
 import { ARENA, T } from './world';
 
@@ -75,6 +76,23 @@ const game: GameModule = {
     const wrap = $('.sf'), canvas = $<HTMLCanvasElement>('.sf-canvas'), overlay = $('.sf-overlay'), hud = $('.sf-hud');
     const save = loadSave();
     const tune = tuning();
+    // Friends explore the same world as any animal they like. A gem or a star one of you finds heals the others.
+    const friends = together<Seen>(root, {
+      game: GAME_ID, unit: ' 💎', onChange: () => friends.playing(true),
+      mix: (a, b, f) => (Math.hypot(b.x - a.x, b.y - a.y) > 400 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, s: a.s + (b.s - a.s) * f }),
+    });
+    friends.playing(true);
+    friends.listen<string>('found', (from, what) => {
+      if (screen !== 'play') return;
+      sim.player.hp = Math.min(Math.max(sim.player.hp, sim.maxHp()), sim.player.hp + 2);
+      friends.say(`${what === 'star' ? '⭐' : '💎'} ${from.name} found a ${what === 'star' ? 'star' : 'gem'}! You feel better.`);
+    });
+    const meetFriends = () => {
+      const p = sim.player;
+      friends.score(save.gems.length);
+      if (screen !== 'title') friends.share({ id: p.form.id, x: Math.round(p.x), y: Math.round(p.y), f: p.face, s: Math.round(p.step), m: Math.abs(p.vx) > 14 || ((p.wet || p.flying) && Math.abs(p.vy) > 40) ? 1 : 0, g: p.ground || p.climbing ? 1 : 0, w: p.wet ? 1 : 0 });
+      view.friends(screen === 'title' ? [] : friends.others().filter((o) => o.view));
+    };
     const retune = () => {
       tune.god = modOn('god'); tune.dmg = (modOn('mega') ? 4 : 1) * (1 + perk('strong') * 0.5); tune.quick = (modOn('quick') ? 2.5 : 1) * (1 + perk('quick') * 0.25);
       tune.moon = modOn('moon'); tune.magnet = modOn('magnet') || perk('magnet') > 0; tune.sleepy = modOn('sleepy'); tune.pairs = advanced(); tune.hearts = perk('heart') * 2; tune.speed = 1 + perk('speed') * 0.12;
@@ -341,11 +359,11 @@ const game: GameModule = {
         case 'gem': {
           const g = sim.world.gems.find((x) => x.id === f.id)!;
           toast(`<b>${g.name}!</b> ${save.gems.length === sim.world.gems.length ? 'You found every single gem!' : `That’s ${save.gems.length} of ${sim.world.gems.length}.`}`, '💎', true);
-          recordBest(GAME_ID, 'Gems found', save.gems.length); gameEvent('coin', 5);
+          friends.send('found', 'gem'); recordBest(GAME_ID, 'Gems found', save.gems.length); gameEvent('coin', 5);
           if (advanced()) offerCards('Pick a power card', CARDS, () => retune());
           break;
         }
-        case 'star': { const a = animal(f.id); toast(`<b>${a.name} star!</b> New ability: ${a.a[1].icon} <b>${a.a[1].name}</b>${showTouch ? '' : ' <kbd>E</kbd>'}. ${a.a[1].note}`, '⭐', true); recordBest(GAME_ID, 'Animal stars', save.stars.length); gameEvent('score', 10); break; }
+        case 'star': { friends.send('found', 'star'); const a = animal(f.id); toast(`<b>${a.name} star!</b> New ability: ${a.a[1].icon} <b>${a.a[1].name}</b>${showTouch ? '' : ' <kbd>E</kbd>'}. ${a.a[1].note}`, '⭐', true); recordBest(GAME_ID, 'Animal stars', save.stars.length); gameEvent('score', 10); break; }
         case 'ko': gameEvent('ko'); break;
         case 'bossdown': gameEvent('win'); recordStat(GAME_ID, 'Mixo beaten'); setTimeout(() => { if (!stopped && screen === 'play') showWin(); }, 1700); break;
         case 'hunter': case 'shifted': case 'poofed': break;
@@ -365,6 +383,7 @@ const game: GameModule = {
         while (acc >= STEP) { acc -= STEP; sim.step(STEP); }
         flush();
       } else if (screen === 'title') clock += dt;
+      meetFriends();
       view.hints(screen === 'play');
       view.frame(screen === 'play' || screen === 'win' || screen === 'title' ? dt : 0.0001, clock);
       refresh();
@@ -373,7 +392,7 @@ const game: GameModule = {
     let inner: (() => void) | null = null;
     function stop() {
       if (stopped) return;
-      stopped = true; cancelAnimationFrame(raf); store(); stopAim(); audio.stop(); view.stop();
+      stopped = true; friends.close(); cancelAnimationFrame(raf); store(); stopAim(); audio.stop(); view.stop();
       removeEventListener('keydown', onDown); removeEventListener('keyup', onUp); removeEventListener('blur', onBlur);
       root.innerHTML = '';
     }

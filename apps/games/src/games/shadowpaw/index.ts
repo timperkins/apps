@@ -6,6 +6,7 @@ import { LEVELS, type LevelDef } from './levels';
 import { isMuted, play, setMuted, startSiren, stopSiren, unlockAudio } from './audio';
 import * as D from './draw';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 
 const TS = D.TS;
 const PR = 10; // player radius
@@ -340,6 +341,37 @@ const game: GameModule = {
     }
     function float(x: number, y: number, text: string, color = '#fff') {
       floaters.push({ x, y, text, color, life: 0 });
+    }
+
+    // Friends sneak through the same museum, each in their own copy, so nobody can get you caught.
+    // When a friend grabs the treasure you find an extra gadget in your bag.
+    const friends = together<{ l: number; x: number; y: number; a: number; w: number; t: number }>(root, {
+      game: 'shadowpaw', unit: ' ⭐', onChange: () => friends.playing(true),
+      mix: (a, b, f) => {
+        if (a.l !== b.l || Math.hypot(b.x - a.x, b.y - a.y) > 200) return b;
+        let da = b.a - a.a; da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2;
+        return { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, a: a.a + da * f, w: a.w + (b.w - a.w) * f };
+      },
+    });
+    friends.playing(true);
+    friends.listen<number>('done', (from, i) => {
+      if (!LEVELS[i]) return;
+      const id = (Object.keys(gad) as GadgetId[])[from.id % 3];
+      if (phase === 'play') { gad[id]++; renderGadgets(); }
+      friends.say(`💎 ${from.name} cracked ${LEVELS[i].name}!${phase === 'play' ? ' You got a gadget.' : ''}`);
+    });
+    const inside = () => phase !== 'title' && phase !== 'levels';
+    function drawFriends(c: CanvasRenderingContext2D) {
+      friends.score(save.stars.reduce((a, b) => a + (b || 0), 0));
+      friends.share({ l: inside() ? li : -1, x: Math.round(player.x), y: Math.round(player.y), a: Math.round(player.ang * 100) / 100, w: Math.round(player.walk * 100) / 100, t: player.hasT ? 1 : 0 });
+      if (!inside()) return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== li) continue;
+        c.globalAlpha = 0.6;
+        D.drawRaccoon(c, v.x, v.y, v.a, v.w, v.t > 0.5, 1);
+        c.globalAlpha = 1;
+      }
     }
 
     // ---------- load a level ----------
@@ -903,6 +935,7 @@ const game: GameModule = {
     function win() {
       phase = 'won';
       wonT = 0;
+      friends.send('done', li);
       stopSiren();
       play('win');
       burst(player.x, player.y, 60, ['#ffd23a', '#ff4fd8', '#4fe3ff', '#7aff6a', '#fff'], 260);
@@ -1214,6 +1247,7 @@ const game: GameModule = {
         D.drawRaccoon(c, player.x, player.y, player.ang, player.moving ? player.walk : 0, player.hasT, player.running ? 0 : 1);
         c.globalAlpha = 1;
       }
+      drawFriends(c);
       // cameras
       for (const cm of cams) D.drawCamera(c, cm.wx, cm.wy, cm.ang, cm.sus > 0.1 || alarmT > 0, cm.off > 0);
 
@@ -1406,6 +1440,8 @@ const game: GameModule = {
           c.restore();
         }
       }
+      // friends' names stay readable in the dark
+      if (inside()) for (const o of friends.others()) if (o.view && o.view.l === li) nameTag(c, o, o.view.x, o.view.y - 24, 11);
       // particles
       for (const b of bits) {
         c.globalAlpha = Math.max(0, 1 - b.life / b.max);
@@ -1727,6 +1763,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       stopSiren();
       ro.disconnect();

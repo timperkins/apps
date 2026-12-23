@@ -90,7 +90,7 @@ export interface Together<S> {
 interface Meta { name: string; char: Character; score: number; playing: boolean; course: number }
 type Who = Meta & { id: number };
 type Msg =
-  | { t: 'hi'; meta: Meta }
+  | { t: 'hi'; meta: Meta; u?: string }
   | { t: 'meta'; meta: Partial<Meta> }
   | { t: 'you'; id: number }
   | { t: 'full' }
@@ -144,6 +144,9 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
   let me = 0, code = '', base = 0, round = 0, dead = false, world: unknown = null;
   let room: Host | null = null, up: Link | null = null, stopList: (() => void) | null = null;
   const links = new Map<number, Link>();
+  /** Tells the host it's you again after a dropped connection, so your old self doesn't linger in the room. */
+  const uid = Math.random().toString(36).slice(2);
+  const uids = new Map<number, string>();
   const who = new Map<number, Who>();
   const bufs = new Map<number, { b: SnapBuffer<S>; at: number }>();
   const cbs = new Map<string, ((from: Other<S>, d: never) => void)[]>();
@@ -157,7 +160,7 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
     for (const l of links.values()) l.close();
     links.clear(); room?.close(); room = null;
     const u = up; up = null; u?.close();
-    who.clear(); bufs.clear(); role = null; code = ''; me = 0;
+    who.clear(); bufs.clear(); uids.clear(); role = null; code = ''; me = 0;
   };
   const changed = () => { draw(); o.onChange?.(); };
   const roster = (): Msg => ({ t: 'who', list: [{ id: 0, ...mine }, ...who.values()], base, round });
@@ -204,6 +207,10 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
         if (m.t === 'hi' || m.t === 'meta') {
           const isNew = !who.has(id);
           if (isNew && m.t === 'meta') return; // their hello, with the name, is still on its way
+          if (m.t === 'hi' && typeof m.u === 'string') {
+            for (const [old, u] of uids) if (u === m.u && old !== id) { const was = links.get(old); links.delete(old); who.delete(old); bufs.delete(old); uids.delete(old); was?.close(); }
+            uids.set(id, m.u);
+          }
           who.set(id, { id, ...cleanMeta(m.meta ?? {}, who.get(id)) });
           checkRound();
           tellAll(roster());
@@ -221,7 +228,7 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
         if (links.get(id) !== l) return;
         links.delete(id);
         const w = who.get(id);
-        who.delete(id); bufs.delete(id);
+        who.delete(id); bufs.delete(id); uids.delete(id);
         if (w) say(`${w.name} left.`);
         checkRound(); tellAll(roster()); changed();
       });
@@ -250,7 +257,7 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
           if (dead || my !== turn) { l.close(); return resolve(); }
           reset();
           up = l; role = 'friend'; code = want; me = m.id;
-          l.send({ t: 'hi', meta: mine } satisfies Msg);
+          l.send({ t: 'hi', meta: mine, u: uid } satisfies Msg);
           resolve();
           return;
         }

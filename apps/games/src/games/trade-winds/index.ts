@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 /** Advanced mode's power cards. They last until you leave the game. */
@@ -183,7 +184,7 @@ const game: GameModule = {
     const upl = (id: UpId) => save.ups[id] ?? 0;
     const maxHp = () => Math.round(ship().hp * (1 + 0.15 * upl('armor')));
     const maxCargo = () => Math.round(ship().cargo * (1 + 0.15 * upl('hold')) * (modOn('hold') ? 5 : 1));
-    const speedMax = () => ship().speed * (1 + 0.07 * upl('sails')) * (1 + 0.08 * perk('sail')) * (modOn('wind') ? 2 : 1) * (inStorm(px, py) ? 1.4 : 1);
+    const speedMax = () => ship().speed * (1 + 0.07 * upl('sails')) * (1 + 0.08 * perk('sail')) * (modOn('wind') ? 2 : 1) * (inStorm(px, py) ? 1.4 : 1) * (convoy ? 1.25 : 1);
     const money = (n: number) => Math.round(n * (modOn('rich') ? 5 : 1));
     const cargoUsed = () => Object.values(save.cargo).reduce((a, b) => a + (b ?? 0), 0);
     const rank = () => { let r = RANKS[0][1]; for (const [n, s] of RANKS) if (save.earned >= n) r = s; return r; };
@@ -303,10 +304,45 @@ const game: GameModule = {
       sfx.boom();
       fxs.push({ x: fromX, y: fromY, life: 0.4, kind: 'boom' });
     }
+    // Friends sail the same sea. Side by side you catch more wind, and pirate gold is shared with ships close by.
+    let convoy = false;
+    const friends = together<{ x: number; y: number; a: number; s: number; t: number; d: number }>(root, {
+      game: GAME_ID, unit: ' 🪙', onChange: () => friends.playing(true),
+      mix: (a, b, f) => {
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 400) return b;
+        let da = b.a - a.a; da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2;
+        return { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, a: a.a + da * f };
+      },
+    });
+    friends.playing(true);
+    friends.listen<{ x: number; y: number; g: number }>('sunk', (from, d) => {
+      const gold = Math.min(6000, Math.max(0, Math.round(Number(d?.g) || 0)));
+      if (!gold || Math.hypot(d.x - px, d.y - py) > 900) return;
+      save.gold += gold; save.earned += gold; sfx.coin(); persist(); renderHud();
+      friends.say(`🏴‍☠️ ${from.name} sank a pirate next to you! +🪙${gold}`);
+    });
+    function meetFriends() {
+      friends.score(save.earned);
+      friends.share({ x: Math.round(px), y: Math.round(py), a: Math.round(ang * 100) / 100, s: Math.round(sails * 10) / 10, t: save.ship, d: docked ? 1 : 0 });
+      const near = !docked && friends.others().some((o) => o.view && !o.view.d && Math.hypot(o.view.x - px, o.view.y - py) < 280);
+      if (near && !convoy) fxs.push({ x: px, y: py - 46, life: 1.6, kind: 'txt', s: '💨 Sailing together: faster!', c: '#d8ffff' });
+      convoy = near;
+    }
+    function drawFriends(t: number) {
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const tier = Math.max(0, Math.min(SHIPS.length - 1, Math.round(v.t)));
+        if (!v.d) drawShip(ctx, v.x, v.y, v.a, 1.35, '#8a5a3a', SHIPS[tier].sail, tier, o.color, v.s, t);
+        nameTag(ctx, { name: v.d ? `⚓ ${o.name}` : o.name, color: o.color }, v.x, v.y - 44, 14);
+      }
+    }
+
     function sinkPirate(p: Pirate) {
       p.sunk = 1.5; save.sunk++; sfx.sink(); gameEvent('ko');
       const gold = money(p.queen ? 10000 : (30 + p.lvl * 40 + ((Math.random() * 40) | 0)) * (p.gold ? 8 : 1));
       crates.push({ x: p.x, y: p.y, gold, life: 40 });
+      friends.send('sunk', { x: Math.round(p.x), y: Math.round(p.y), g: Math.round(gold / 2) });
       if (Math.random() < 0.6 || p.queen) { const g = GOODS[Math.min(7, ((Math.random() * (2 + p.lvl)) | 0))].id; crates.push({ x: p.x + 30, y: p.y + 20, gold: 0, good: g, qty: 2 + p.lvl * 2, life: 40 }); }
       recordStat(GAME_ID, 'Pirates sunk');
       if (p.queen) {
@@ -565,6 +601,7 @@ const game: GameModule = {
 
     // ---------- drawing
     function draw(t: number) {
+      meetFriends();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.lineJoin = 'round';
       ctx.fillStyle = '#2a8ad8'; ctx.fillRect(0, 0, W, H);
@@ -603,6 +640,7 @@ const game: GameModule = {
           ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(p.queen ? 'Pirate Queen Morwenna' : `Lv ${p.lvl}`, p.x, p.y + 50 * (p.queen ? 1.6 : 1));
         }
       }
+      drawFriends(t);
       if (!docked) drawShip(ctx, px, py, ang, 1.35, invuln > 0 ? '#ffaaaa' : '#8a5a3a', ship().sail, save.ship, '#d83a3a', sails, t);
       if (line && !docked) {
         const biting = line.t >= line.wait && line.t <= line.wait + BITE;
@@ -656,6 +694,7 @@ const game: GameModule = {
       for (const p of PORTS) { ctx.fillStyle = save.visited.includes(p.id) ? p.color : '#888'; ctx.beginPath(); ctx.arc(mx + p.x / WORLD_W * mw, my + p.y / WORLD_H * mh, 5, 0, 7); ctx.fill(); }
       if (save.jobs.length) for (const j of save.jobs) { const q = portById(j.to); ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx + q.x / WORLD_W * mw, my + q.y / WORLD_H * mh, 8, 0, 7); ctx.stroke(); }
       for (const p of pirates) if (!p.sunk) { ctx.fillStyle = p.queen ? '#ff4aff' : '#ff4a4a'; ctx.fillRect(mx + p.x / WORLD_W * mw - 2, my + p.y / WORLD_H * mh - 2, 4, 4); }
+      for (const o of friends.others()) if (o.view) { ctx.fillStyle = o.color; ctx.beginPath(); ctx.arc(mx + o.view.x / WORLD_W * mw, my + o.view.y / WORLD_H * mh, 4, 0, 7); ctx.fill(); }
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx + px / WORLD_W * mw, my + py / WORLD_H * mh, 4, 0, 7); ctx.fill();
       // hull bar
       const hx = 12, hy = H - (pads[0].hidden ? 34 : 100);
@@ -835,6 +874,7 @@ const game: GameModule = {
       window.removeEventListener('pagehide', onSave);
       window.removeEventListener('games:save', onSave);
       onSave();
+      friends.close();
       sfx.close();
     };
   },
