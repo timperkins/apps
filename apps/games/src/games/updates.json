@@ -54,7 +54,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Add Big Little Life: watch over somebody's whole life, walk them anywhere, and pick what happens"
+    "t": "Add Big Little Life, a game where you watch over somebody's whole life",
+    "pr": 626
    }
   ]
  },
@@ -194,6 +195,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
+   {
+    "d": "2026-12-23",
     "t": "Arcadia Drift: power cartridges, endless floors, new bosses and cabinets that level up",
     "pr": 620
    },
@@ -301,7 +307,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play every clicker game together, up to 8 players"
+    "t": "Play every clicker game together, up to 8 players",
+    "pr": 632
    },
    {
     "d": "2026-12-23",
@@ -360,7 +367,7 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Build Royale: start by surfing a huge wave, parachute down, and run from a tsunami",
+    "t": "Build Royale: surf a huge wave, parachute down, run from a tsunami",
     "pr": 629
    },
    {
@@ -489,6 +496,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Flame Tree, great beasts, Dragonfire and New Dawn"
+   },
+   {
     "d": "2026-12-22",
     "t": "Emberwake gets a gentle day and night (long days, normal nights)",
     "pr": 575
@@ -550,7 +561,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play every clicker game together, up to 8 players"
+    "t": "Play every clicker game together, up to 8 players",
+    "pr": 632
    },
    {
     "d": "2026-12-23",
@@ -884,6 +896,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Power towers to capture, gadgets, and smarter bots",
+    "pr": 630
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -1011,7 +1028,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play every clicker game together, up to 8 players"
+    "t": "Play every clicker game together, up to 8 players",
+    "pr": 632
    },
    {
     "d": "2026-12-23",
@@ -1151,6 +1169,11 @@
   "out": "2026-11-14",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
+   {
     "d": "2026-11-17",
     "t": "Space Defender plays together with up to 8 players",
     "pr": 89
@@ -1181,7 +1204,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play every clicker game together, up to 8 players"
+    "t": "Play every clicker game together, up to 8 players",
+    "pr": 632
    },
    {
     "d": "2026-12-23",
@@ -1287,6 +1311,11 @@
  "emberwild": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
    {
     "d": "2026-11-24",
     "t": "Emberwild co-op for up to 4 explorers",
@@ -1709,6 +1738,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Sprout Hollow, a calm garden game",
     "pr": 319
@@ -1835,6 +1869,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -1848,6 +1887,11 @@
  "smashtropolis": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
    {
     "d": "2026-12-19",
     "t": "Add looping theme music",
@@ -1944,6 +1988,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Purrista, a chill cat café game",
     "pr": 323
@@ -1953,6 +2002,11 @@
  "fold-and-float": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
    {
     "d": "2026-12-02",
     "t": "Add Fold & Float, a chill paper boat river game",
@@ -1985,7 +2039,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play every clicker game together, up to 8 players"
+    "t": "Play every clicker game together, up to 8 players",
+    "pr": 632
    },
    {
     "d": "2026-12-23",
@@ -2007,6 +2062,11 @@
  "bombots": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for five more games (batch 6)",
@@ -2164,6 +2224,11 @@
  "beat-bop": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Clicker music, half-second song change, and fix games that stayed silent",
+    "pr": 631
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
