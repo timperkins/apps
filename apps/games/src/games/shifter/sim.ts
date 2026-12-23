@@ -280,12 +280,13 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
         p.dashVx = (ix / l) * ab.v!; p.dashVy = (iy / l) * ab.v!; p.dashT = ab.t!; p.dashHit = ab.hit ?? 0; p.dashSmash = !!ab.smash; p.dashed.clear();
         if (ix) p.face = Math.sign(ix);
         if (a.fly && !p.wet) p.flying = true;
+        p.safe = Math.max(p.safe, ab.t! + 0.25); // too fast to bite
         sound('dash'); emit({ k: 'puff', x: cx, y: cy, n: 12, color: p.wet ? '#c8f0ff' : '#ffffff', v: 130 });
         break;
       }
       case 'speed': p.speedT = ab.t!; p.speedN = ab.n!; sound('speed'); emit({ k: 'ring', x: cx, y: cy, r: 70, color: '#aef4ff' }); break;
       case 'leap':
-        p.vy = -ab.v! * (p.wet ? 0.7 : 1); p.vx = (ix || p.face) * ab.vx! ; p.leapHit = ab.hit ?? 0; p.ground = false; p.climbing = false; p.coyote = 0; p.dashed.clear();
+        p.vy = -ab.v! * (p.wet ? 0.7 : 1); p.vx = (ix || p.face) * Math.max(ab.vx!, Math.abs(p.vx)); p.safe = Math.max(p.safe, 0.6); p.leapHit = ab.hit ?? 0; p.ground = false; p.climbing = false; p.coyote = 0; p.dashed.clear();
         sound('leap'); emit({ k: 'puff', x: cx, y: p.y, n: 12, color: '#e8ffd0', v: 140 });
         break;
       case 'burst': {
@@ -396,6 +397,7 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
     if (ix && p.dashT <= 0) p.face = ix;
     const canDig = a.dig || p.digT > 0;
     const swimmer = a.breath === 0;
+    const was = p.climbing;
     p.climbing = false;
 
     if (p.dashT > 0) {
@@ -434,7 +436,7 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
         // the storm pushes everyone but the strongest back down
         const row = (p.y - p.h / 2) / T;
         if (!a.storm && row < STORM.y1 && row > STORM.y0 - 6) { p.vy = 380; p.vx += Math.sin(state.t * 9) * 60; if (state.hint !== 'storm') { state.hint = 'storm'; emit({ k: 'toast', icon: '🌩️', text: 'The storm blows you back! You need a stronger flyer.' }); } }
-      } else if (a.climb && side && wall(side) && (upHeld || (ix && !p.ground) || a.dig)) {
+      } else if (a.climb && side && wall(side) && (upHeld || (ix && !p.ground && (was || !blocked(p.x, p.y - 28, p.w, p.h))) || a.dig)) { // no grabbing on right under a ceiling, so small ones can run down steps
         p.climbing = true;
         p.vy = upHeld ? -a.run * 0.85 : input.down ? a.run * 0.8 : ix ? -a.run * 0.4 : 0;
         if (p.vy < 0) quest('climb', (-p.vy * dt) / T);
@@ -559,7 +561,7 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
     const big = p.w * p.h > h.w * h.h * 2.4 && p.form !== HUMAN;
     if (big && d < 420) { h.scared = true; return lost(h, 'You scared it away!'); }
     if (p.hideT > 0) { h.far += dt; if (h.far > 1.4) return lost(h, 'It can’t find you!'); }
-    else if (d > 640 && (h.close || h.t > 9)) { h.far += dt; if (h.far > 1.6) return lost(h, 'You got away!'); }
+    else if (d > 460 && (h.close || h.t > 9)) { h.far += dt; if (h.far > 1.6) return lost(h, 'You got away!'); }
     else h.far = Math.max(0, h.far - dt * 0.5);
     if (h.t > 17) return lost(h, 'It got tired!');
     if (h.stun > 0) {

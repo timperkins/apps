@@ -85,6 +85,10 @@ export function makeWorld(): World {
   const homeY = flat(153, 168);
   const hutY = flat(311, 321);
   const treeY = flat(210, 222);
+  // everyone can walk up one block, so the ground between them never steps more than that
+  const ease = (from: number, to: number) => { const d = Math.sign(to - from); for (let x = from + d; x !== to + d; x += d) top[x] = Math.max(top[x - d] - 1, Math.min(top[x - d] + 1, top[x])); };
+  for (let x = 169; x <= 182; x++) top[x] = top[168]; // level ground for the mouse hole
+  ease(182, 209); ease(153, 126); ease(222, 268); ease(311, 269); ease(321, 332);
   for (let x = 0; x < W; x++) {
     const b = biomeAt(x);
     for (let y = top[x]; y < H; y++) {
@@ -140,10 +144,12 @@ export function makeWorld(): World {
   decor.push({ k: 'mast', x: 89.5, y: sy - 6, s: 1, v: 0 });
 
   // ---------- mouse hole ----------
+  // a little mound with a hole at its foot: only one block high, so big animals and people hop over it
   const my = top[172];
-  fill(170, my + 1, 182, my + 12, STONE);
-  for (let x = 170; x <= 179; x++) set(x, my + 1, DIRT);
-  fill(172, 0, 172, my - 1, AIR); fill(172, my, 172, my + 6, AIR); fill(172, my + 6, 178, my + 6, AIR); fill(178, my + 6, 178, my + 9, AIR); fill(176, my + 8, 180, my + 9, AIR);
+  for (let x = 168; x <= 182; x++) { fill(x, 0, x, my - 1, AIR); fill(x, my, x, my + 12, STONE); set(x, my, DIRT); set(x, my + 1, DIRT); }
+  fill(171, my - 2, 175, my - 1, STONE); fill(171, my - 1, 172, my - 1, AIR);
+  for (let k = 0; k < 5; k++) fill(173 + k, my - 1 + k, 173 + k, my + k, AIR); // steps down
+  fill(178, my + 3, 181, my + 4, AIR);
 
   // ---------- buried treasure ----------
   const by = top[197] + 15;
@@ -162,7 +168,7 @@ export function makeWorld(): World {
   // ---------- stone hut in the savanna ----------
   fill(312, hutY - 6, 320, hutY - 1, STONE); fill(314, hutY - 4, 318, hutY - 1, AIR); fill(312, hutY - 4, 313, hutY - 1, CRACK);
   // a few cracked boulders to smash
-  for (const x of [276, 284, 306, 326, 260, 176]) { fill(x, top[x] - 2, x + 1, top[x] - 1, CRACK); if (top[x + 1] > top[x]) set(x + 1, top[x], CRACK); }
+  for (const x of [276, 284, 306, 326, 260, 181]) { fill(x, top[x] - 2, x + 1, top[x] - 1, CRACK); if (top[x + 1] > top[x]) set(x + 1, top[x], CRACK); }
 
   // ---------- bat cave, down from the savanna ----------
   let cx = 325, cy = top[325];
@@ -198,7 +204,7 @@ export function makeWorld(): World {
   // ---------- gems ----------
   const G = (id: string, name: string, hint: string, x: number, y: number, ghost?: boolean): GemSpot => ({ id, name, hint, x: (x + 0.5) * T, y: (y + 0.5) * T, ghost });
   const gems: GemSpot[] = [
-    G('mouse', 'Mouse Hole Gem', 'A tiny tunnel by your house. Who is small enough?', 179, my + 8),
+    G('mouse', 'Mouse Hole Gem', 'A tiny tunnel by your house. Who is small enough?', 180, my + 4),
     G('dirt', 'Buried Gem', 'Deep under the X in the meadow. Who can dig?', 197, by + 1),
     G('ship', 'Shipwreck Gem', 'Inside the sunken ship. The hole is very small.', 92, sy - 3),
     G('trench', 'Trench Gem', 'At the very bottom of the dark sea trench.', 67, Math.max(top[66], top[67], top[68]) - 2),
@@ -229,14 +235,14 @@ export function makeWorld(): World {
       else if (roll < 0.7) put('rock', x, 0.6 + r() * 0.7);
       continue;
     }
-    if (x > 152 && x < 175) { if (roll < 0.35 && x !== 172) put('flower', x); continue; }
+    if (x > 152 && x < 171) { if (roll < 0.35) put('flower', x); continue; }
     if (b === 'meadow') { if (roll < 0.1) put('tree', x, 0.8 + r() * 0.5); else if (roll < 0.4) put('flower', x); else if (roll < 0.48) put('bush', x, 0.8 + r() * 0.5); }
     else if (b === 'jungle') { if (x > 208 && x < 224) continue; if (roll < 0.2) put('jungletree', x, 0.9 + r() * 0.7); else if (roll < 0.5) put('fern', x, 0.8 + r() * 0.6); else if (roll < 0.58) put('mushroom', x, 0.7 + r() * 0.6); }
     else if (b === 'savanna') { if (x > 309 && x < 330) continue; if (roll < 0.07) put('acacia', x, 0.9 + r() * 0.5); else if (roll < 0.45) put('drygrass', x, 0.8 + r() * 0.5); else if (roll < 0.5) put('rock', x, 0.6 + r() * 0.5); }
     else if (b === 'mountain') { if (roll < 0.22 && g > 28) put('pine', x, 0.6 + r() * 0.5); else if (roll < 0.3) put('rock', x, 0.6 + r() * 0.6); }
   }
   for (const x of [243, 246, 248, 254, 257, 259]) decor.push({ k: x % 2 ? 'tree' : 'flower', x: x + 0.5, y: 22, s: 0.8, v: r() });
-  put('sign', 175, 1, 1); put('sign', 208, 1, 2); put('sign', 309, 1, 3); put('sign', 323, 1, 4);
+  put('sign', 168, 1, 1); put('sign', 208, 1, 2); put('sign', 309, 1, 3); put('sign', 323, 1, 4);
 
   // ---------- campfires ----------
   const camps = [[165, 'Home Meadow'], [131, 'Sunny Beach'], [226, 'Tangle Jungle'], [273, 'Golden Savanna'], [360, 'Mountain Peak']].map(([x, name]) => ({ x: ((x as number) + 0.5) * T, y: ground(x as number) * T, name: name as string }));
@@ -246,7 +252,7 @@ export function makeWorld(): World {
   const wild: Wild[] = [];
   const W1 = (id: string, ...xs: number[]) => { for (const x of xs) wild.push({ id, x: (x + 0.5) * T, y: ground(x) * T }); };
   const W2 = (id: string, ...p: [number, number][]) => { for (const [x, y] of p) wild.push({ id, x: (x + 0.5) * T, y: (y + 0.5) * T }); };
-  W1('cat', 169); W1('dog', 150); W1('rabbit', 145, 178); W1('fox', 201); W1('horse', 142, 193); W1('mouse', 174); W1('skunk', 205); W1('porcupine', 228);
+  W1('cat', 166); W1('dog', 150); W1('rabbit', 145, 178); W1('fox', 201); W1('horse', 142, 193); W1('mouse', 174); W1('skunk', 205); W1('porcupine', 228);
   W1('wolf', 335); W1('cheetah', 281); W1('lion', 287); W1('elephant', 268, 279); W1('rhino', 305); W1('giraffe', 274, 283); W1('kangaroo', 324); W1('bear', 259);
   W1('goat', 350, 368); W1('monkey', 225, 252); W1('chameleon', 249); W1('frog', 228, 183); W1('snake', 256); W1('spider', 262); W1('mole', 188 + 8); W1('penguin', 5, 23, 25); W1('duck', 194);
   W2('bee', [147, 50], [148, 48]); W2('eagle', [245, 17], [356, 14]); W2('owl', [204, 40]); W2('bat', [290, 84], [280, 84], [300, 100]); W2('hummingbird', [171, 50], [250, 46]);

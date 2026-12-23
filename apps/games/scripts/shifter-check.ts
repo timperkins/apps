@@ -73,6 +73,7 @@ const chase = (id: string, x: number, y: number, use: boolean) => {
     for (let t = 0; t < 18 && h.out === 'no' && p.form.id === id; t += 1 / 60) {
       const dir = Math.sign(p.x - h.x) || 1;
       sim.input.right = dir > 0; sim.input.left = dir < 0;
+      if (animal(id).fly) sim.input.up = Math.abs(p.vx) < 5; // over the treetops
       if (use && Math.abs(p.x - h.x) < 260) sim.ability(0);
       sim.step(1 / 60); sim.fx.length = 0;
     }
@@ -80,7 +81,7 @@ const chase = (id: string, x: number, y: number, use: boolean) => {
   }
   return { got, bites: bites / Math.max(1, got) };
 };
-for (const [id, x, y] of [['fish', 92, 74], ['octopus', 92, 74], ['cheetah', 280, 50], ['rabbit', 145, 50], ['eagle', 160, 30], ['bat', 160, 40], ['turtle', 92, 74], ['mouse', 145, 50], ['shark', 92, 74], ['skunk', 145, 50]] as const) {
+for (const [id, x, y] of [['fish', 92, 74], ['octopus', 92, 74], ['cheetah', 295, 50], ['rabbit', 145, 50], ['eagle', 240, 20], ['bat', 160, 40], ['turtle', 92, 74], ['mouse', 145, 50], ['shark', 92, 74], ['skunk', 145, 50]] as const) {
   const no = chase(id, x, y, false), yes = chase(id, x, y, true);
   console.log(`${animal(id).name}: hunter came ${yes.got}/20, bites ${no.bites.toFixed(1)} without the ability, ${yes.bites.toFixed(1)} with it`);
   ok(yes.got >= 15, `${id}: hunters hardly come`);
