@@ -1,6 +1,6 @@
 // Lavalanche rules. No DOM here, so it can be run headless to check the balance.
 import {
-  COST_GROWTH, ERUPT_MIN, FRENZY_MULT, FRENZY_SECONDS, OBSIDIAN_BONUS, PERKS, STAGES, UPGRADES, UPGRADE_INFO,
+  BASE_IDLE, COST_GROWTH, ERUPT_MIN, FRENZY_MULT, FRENZY_SECONDS, OBSIDIAN_BONUS, PERKS, STAGES, UPGRADES, UPGRADE_INFO,
   WORKERS, WORKER_IDS, WORKER_INFO, type WorkerId,
 } from './data';
 
@@ -87,11 +87,14 @@ export class Game {
   workerLps(id: WorkerId, withFrenzy = true) {
     return WORKER_INFO[id].lps * this.s.owned[id] * this.workerMult(id) * this.globalMult(withFrenzy);
   }
-  lps(withFrenzy = true) {
+  /** Lava per second from your workers. */
+  workersLps(withFrenzy = true) {
     let t = 0;
     for (const id of WORKER_IDS) t += this.workerLps(id, withFrenzy);
     return t;
   }
+  /** All lava per second: the volcano always drips a little by itself. */
+  lps(withFrenzy = true) { return BASE_IDLE * this.globalMult(withFrenzy) + this.workersLps(withFrenzy); }
   clickValue() {
     let m = 1, pct = 0;
     for (const u of this.s.ups) {
@@ -200,7 +203,7 @@ export class Game {
   /** A caught lava bomb: either a pile of lava or a frenzy. Returns what happened for the UI. */
   catchBomb(rand = Math.random()): { kind: 'lava'; amount: number } | { kind: 'frenzy' } {
     this.s.bombsCaught++;
-    if (rand < 0.45 && this.lps(false) > 0) {
+    if (rand < 0.45 && this.workersLps(false) > 0) {
       this.s.frenzy = FRENZY_SECONDS;
       this.onEvent('frenzy');
       return { kind: 'frenzy' };
@@ -216,7 +219,7 @@ export class Game {
   offline(seconds: number) {
     const full = this.perk('nap');
     const capped = Math.min(seconds, (full ? 24 : 8) * 3600);
-    const amount = this.lps(false) * capped * (full ? 1 : 0.5);
+    const amount = this.workersLps(false) * capped * (full ? 1 : 0.5);
     if (amount > 0) this.earn(amount);
     return amount;
   }

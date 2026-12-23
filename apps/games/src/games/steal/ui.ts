@@ -106,7 +106,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   if (survive) root.querySelector('[data-t="use"] span')!.textContent = 'Mine';
   // friends: everyone else is drawn a little in the past, between the two snapshots around that moment
   const buf = new SnapBuffer<Snap>();
-  for (const [s, n] of names) ren.setName(s, n);
+  for (const p of match.players) ren.setName(p.slot, p.name, p.look);
 
   const act = (a: Action) => { if (sim) sim.act(me, a); else match.send(a); };
 
@@ -152,13 +152,13 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         return;
       }
       case 'err': toast(m.m); play('no'); return;
-      case 'names': for (const [sl, nm] of m.l) { names.set(sl, nm); ren.setName(sl, nm); } hudKey = ''; return;
+      case 'names': for (const [sl, nm, look] of m.l) { names.set(sl, nm); ren.setName(sl, nm, look); } hudKey = ''; return;
       case 'bub': ren.bubble(m.slot, m.m); return;
     }
   }
   if (sim) {
     match.onMsg((from, m: Action) => { if (m && typeof m === 'object' && typeof m.t === 'string') sim.act(from, m); });
-    match.onJoin((p) => { names.set(p.slot, p.name); ren.setName(p.slot, p.name); sim.addPlayer(p); });
+    match.onJoin((p) => { names.set(p.slot, p.name); ren.setName(p.slot, p.name, p.look); sim.addPlayer(p); });
     match.onLeave((slot) => sim.removePlayer(slot));
   } else {
     match.onMsg((_f, m: ToFriend) => handle(m));

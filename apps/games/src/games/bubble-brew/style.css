@@ -55,3 +55,4 @@
 .bb-card h2 { margin: 4px 0; color: #b85a9a; font-size: 28px; }
 .bb-card canvas { width: 90px; height: 120px; }
 .bb [hidden] { display: none !important; }
+.bb-ing.sniff { outline: 3px solid #7affb0; outline-offset: 1px; box-shadow: 0 0 14px #7affb0; }

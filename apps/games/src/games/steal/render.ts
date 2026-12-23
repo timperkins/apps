@@ -2,6 +2,8 @@
 // blocky people, animals and monsters. The world is too big to draw at once, so it's cut into 16-block
 // cubes that are only built near the camera (and thrown away again when you walk off).
 import * as THREE from 'three';
+import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
+import { buildBlockAvatar } from '../zombie-invasion/models';
 import { B, CH, EYE, H, NCX, NCZ, W, D, World, liquid, seeThrough } from './world';
 import { COLORS, FLAG, MFLAG, MOB, MOB_KINDS, daylight, type MobKind, type MobView, type PlayerView, type Snap } from './sim';
 import { ITEM_IDS, itemDef, type ItemId } from './items';
@@ -290,6 +292,7 @@ export class Renderer {
   private viewArm: THREE.Mesh;
   private viewShieldMesh: THREE.Mesh;
   private names = new Map<number, string>();
+  private looks = new Map<number, Character>();
   private fog: THREE.Fog;
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -456,7 +459,18 @@ export class Renderer {
     }
   }
 
-  setName(slot: number, name: string) { this.names.set(slot, name); }
+  setName(slot: number, name: string, look?: Character) {
+    this.names.set(slot, name);
+    if (!look || this.looks.has(slot)) return;
+    this.looks.set(slot, cleanCharacter(look));
+    const a = this.avatars.get(slot); // they were here before their look came in: build them again
+    if (a) { this.scene.remove(a.g); this.avatars.delete(slot); }
+  }
+  /** Someone's My Character in the colors they play in. Bots get one made up from their slot, the same on every screen. */
+  private lookFor(slot: number, main: string, dark: string): Character {
+    const look = this.looks.get(slot) ?? randomCharacter(rng(9000 + slot * 131));
+    return { ...look, shirtColor: main, pantsColor: dark, capeColor: dark };
+  }
 
   /** Everyone but you, from the host's latest snapshot. */
   syncPlayers(ps: PlayerView[], me: number) {
@@ -478,7 +492,7 @@ export class Renderer {
       seen.add(slot);
       let a = this.avatars.get(slot);
       if (a && a.color !== color) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
-      if (!a) { a = this.makeAvatar(color); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
+      if (!a) { a = this.makeAvatar(slot, color); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); }
       a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.pitch = pitch;
       if (a.heldId !== held) { a.heldId = held; heldLook(a.held, held ? ITEM_IDS[held - 1] : null); if (a.held.visible) a.held.scale.multiplyScalar(0.7); }
       const armor = flags & FLAG.diamond ? 2 : flags & FLAG.iron ? 1 : 0;
@@ -497,40 +511,22 @@ export class Renderer {
     if (!a) return;
     if (a.bubble) a.g.remove(a.bubble);
     a.bubble = textSprite(`💬 ${text}`, '#222', 'rgba(255,255,255,0.92)', 0.38);
-    a.bubble.position.y = 2.75;
+    a.bubble.position.y = 2.55;
     a.g.add(a.bubble);
     a.bubbleT = 3;
   }
 
-  private makeAvatar(color: number): Avatar {
+  private makeAvatar(slot: number, color: number): Avatar {
     const c = COLORS[color].color, dark = COLORS[color].dark;
-    const skin = '#e8b98f', hair = '#5a3b20';
     const g = new THREE.Group();
-    const inner = new THREE.Group(); g.add(inner);
-    const head = new THREE.Group(); head.position.y = 1.5; inner.add(head);
-    part(skin, 0.5, 0.5, 0.5, 0, 0.25, 0, head);
-    part(hair, 0.54, 0.12, 0.54, 0, 0.5, 0, head);
-    part(hair, 0.54, 0.3, 0.06, 0, 0.36, 0.25, head);
-    part(hair, 0.54, 0.07, 0.04, 0, 0.42, -0.26, head);
-    for (const sx of [-1, 1]) {
-      part(hair, 0.04, 0.2, 0.5, sx * 0.26, 0.38, 0.02, head);
-      part('#ffffff', 0.12, 0.08, 0.02, sx * 0.11, 0.29, -0.255, head);
-      part('#2a3a7a', 0.06, 0.08, 0.025, sx * 0.08, 0.29, -0.26, head);
-      part('#7a3b2a', 0.03, 0.03, 0.02, sx * 0.09, 0.15, -0.255, head);
-    }
-    part('#7a3b2a', 0.15, 0.03, 0.02, 0, 0.13, -0.255, head);
-    part(c, 0.5, 0.75, 0.25, 0, 1.125, 0, inner);
-    part(skin, 0.18, 0.06, 0.02, 0, 1.47, -0.13, inner);
-    const armL = limb(c, 0.25, 0.75, -0.375, 1.5, inner), armR = limb(c, 0.25, 0.75, 0.375, 1.5, inner);
-    for (const arm of [armL, armR]) part(skin, 0.26, 0.15, 0.26, 0, -0.68, 0, arm);
-    const legL = limb(dark, 0.25, 0.75, -0.125, 0.75, inner), legR = limb(dark, 0.25, 0.75, 0.125, 0.75, inner);
-    for (const leg of [legL, legR]) part('#2a2a2a', 0.27, 0.14, 0.29, 0, -0.69, -0.01, leg);
-    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.72, -0.18); held.visible = false; armR.add(held);
-    const shield = new THREE.Mesh(boxGeo, mat('#8a6535')); shield.scale.set(0.5, 0.65, 0.06); shield.position.set(0.05, -0.5, -0.2); shield.visible = false; armL.add(shield);
+    const { inner, head, armL, armR, legL, legR, handL, handR, crown } = buildBlockAvatar(this.lookFor(slot, c, dark));
+    g.add(inner);
+    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, 0, -0.1); held.visible = false; handR.add(held);
+    const shield = new THREE.Mesh(boxGeo, mat('#8a6535')); shield.scale.set(0.5, 0.65, 0.06); shield.position.set(0.05, 0.1, -0.14); shield.visible = false; handL.add(shield);
     part('#c0c0c0', 0.16, 0.16, 0.02, 0, 0, -0.6, shield);
-    const armorMeshes = [part('#d8d8d8', 0.56, 0.8, 0.31, 0, 1.12, 0, inner)];
+    const armorMeshes = [part('#d8d8d8', 0.58, 0.46, 0.42, 0, 0.85, 0, inner), part('#d8d8d8', 0.6, 0.2, 0.6, 0, 0.5, 0, crown)];
     armorMeshes.forEach((m) => m.visible = false);
-    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.35; g.add(label);
+    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.15; g.add(label);
     return { inner, shield, bubble: null, bubbleT: 0, shieldUp: false, crouch: false, g, head, armL, armR, legL, legR, held, label, color, armor: 0, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, key: '' };
   }
 
@@ -623,7 +619,7 @@ export class Renderer {
       g.position.z += (a.z - g.position.z) * k;
       let dy = a.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       g.rotation.y += dy * k;
-      a.head.rotation.x = a.pitch;
+      a.head.rotation.x = -a.pitch;
       const sp = Math.hypot(g.position.x - a.lx, g.position.z - a.lz) / Math.max(dt, 1e-3);
       a.lx = g.position.x; a.lz = g.position.z;
       a.walk += dt * Math.min(sp, 6) * 2.2;
@@ -633,7 +629,7 @@ export class Renderer {
       a.armL.rotation.y = a.shieldUp ? 0.5 : 0;
       a.swing = Math.max(0, a.swing - dt * 4);
       a.armR.rotation.x = s * 0.5 - Math.sin(a.swing * Math.PI) * 1.6 - (a.heldId > 0 ? 0.35 : 0);
-      a.inner.rotation.x = a.crouch ? 0.35 : 0;
+      a.inner.rotation.x = a.crouch ? -0.35 : 0;
       a.inner.position.y = a.crouch ? -0.15 : 0;
       if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) { a.g.remove(a.bubble); a.bubble = null; } }
     }
