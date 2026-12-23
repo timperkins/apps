@@ -1,4 +1,6 @@
 import './style.css';
+import { fillOf, finish, puff, shadow, tube, solid, blend } from '../../../shared/real';
+import { icon, realize, surfaces } from '../../../shared/icons';
 import { cleanCode } from './net';
 import { isMuted, setMuted, sfx } from './audio';
 import {
@@ -24,6 +26,8 @@ import {
   type Kind,
 } from './game';
 import { COLORS, hostCity, joinCity, MAX_PLAYERS, type Guest, type HostRoom, type PlayerInfo } from './online';
+
+surfaces({ rock: ['stone', '#4a7c94'], steel: ['metal', '#3f7f9c'], sand: ['sand', '#d8c79a'] });
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const SAVE_KEY = 'underwater-city-save';
@@ -613,6 +617,65 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
+let seabed: HTMLCanvasElement | null = null;
+/** Rippled sand under deep water, with sunlight dancing over it. */
+function drawSeabed(ctx: CanvasRenderingContext2D, w: number, h: number, T: number): void {
+  if (!seabed || seabed.width !== Math.round(w * 2)) {
+    seabed = document.createElement('canvas');
+    seabed.width = Math.round(w * 2);
+    seabed.height = Math.round(h * 2);
+    const g = seabed.getContext('2d')!;
+    g.scale(2, 2);
+    g.fillStyle = fillOf(g, 'sand', 0, 0, T * 6, '#f0e0ac');
+    g.fillRect(0, 0, w, h);
+    // ripples left by the current
+    for (let y = -T; y < h + T; y += T * 0.42) {
+      g.beginPath();
+      for (let x = 0; x <= w; x += 6) g.lineTo(x, y + Math.sin(x * 0.03 + y * 0.05) * T * 0.16 + Math.sin(x * 0.09 + y) * T * 0.05);
+      g.strokeStyle = 'rgba(60,54,40,0.22)';
+      g.lineWidth = T * 0.09;
+      g.stroke();
+      g.translate(0, -T * 0.07);
+      g.strokeStyle = 'rgba(255,250,220,0.25)';
+      g.lineWidth = T * 0.05;
+      g.stroke();
+      g.translate(0, T * 0.07);
+    }
+    const deep = g.createLinearGradient(0, 0, 0, h);
+    deep.addColorStop(0, 'rgba(40,140,165,0.28)');
+    deep.addColorStop(1, 'rgba(8,56,92,0.6)');
+    g.fillStyle = deep;
+    g.fillRect(0, 0, w, h);
+  }
+  ctx.drawImage(seabed, 0, 0, w, h);
+  // the net of light that waves cast on the bottom
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = 'rgba(150,226,240,0.07)';
+  ctx.lineWidth = T * 0.14;
+  for (let k = 0; k < 2; k++)
+    for (let j = 0; j < h / T + 2; j++) {
+      ctx.beginPath();
+      for (let x = -T; x <= w + T; x += T * 0.4) {
+        const y = j * T + Math.sin(x * 0.045 + clock * 0.9 + j * 2 + k * 3) * T * 0.4 + Math.sin(x * 0.021 - clock * 0.6 + j) * T * 0.3;
+        if (k) ctx.lineTo(x, y);
+        else ctx.lineTo((y / h) * w, (x / w) * h);
+      }
+      ctx.stroke();
+    }
+  ctx.restore();
+}
+
+/** Ribbons of kelp that sway with the water. */
+function drawKelp(ctx: CanvasRenderingContext2D, x: number, y: number, T: number, seed: number): void {
+  for (let i = 0; i < 5; i++) {
+    const s = Math.sin(clock * 1.6 + i + seed) * T * 0.07;
+    const b = x + (i - 2) * T * 0.13;
+    const l = T * (0.55 + ((i * 7 + seed) % 4) * 0.07);
+    solid(ctx, tube([[b, y], [b - s, y - l * 0.35], [b + s, y - l * 0.7], [b + s * 2, y - l]], [T * 0.07, T * 0.11, T * 0.1, T * 0.03]), ['#4d7a2c', '#6a8c34', '#3a6428'][i % 3], T * 0.03, 0.3);
+  }
+}
+
 function render(cv: HTMLCanvasElement, dt: number): void {
   const p = play;
   if (!p) return;
@@ -623,25 +686,7 @@ function render(cv: HTMLCanvasElement, dt: number): void {
   const w = T * W;
   const h = T * H;
 
-  // Water and light rays
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#1a7fb5');
-  g.addColorStop(1, '#0a3558');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  ctx.save();
-  ctx.globalAlpha = 0.07;
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 4; i++) {
-    const x = ((i * 0.3 + Math.sin(clock * 0.2 + i) * 0.05) % 1) * w;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + T * 1.2, 0);
-    ctx.lineTo(x - T * 1.5, h);
-    ctx.lineTo(x - T * 3, h);
-    ctx.fill();
-  }
-  ctx.restore();
+  drawSeabed(ctx, w, h, T);
 
   // Where the air and gardens reach, while that tool is picked
   const showRange: Kind | null = tool === 'pump' ? 'pump' : tool === 'garden' ? 'garden' : tool === 'school' ? 'school' : null;
@@ -651,10 +696,13 @@ function render(cv: HTMLCanvasElement, dt: number): void {
       const t = c.tiles[y * W + x];
       const px = x * T;
       const py = y * T;
-      // sand
-      ctx.fillStyle = (x + y) % 2 ? 'rgba(236, 205, 140, 0.42)' : 'rgba(236, 205, 140, 0.34)';
-      roundRect(ctx, px + 1, py + 1, T - 2, T - 2, T * 0.18);
+      // a faint raked square, so you can see where things go
+      roundRect(ctx, px + 1.5, py + 1.5, T - 3, T - 3, T * 0.16);
+      ctx.fillStyle = (x + y) % 2 ? 'rgba(255, 240, 200, 0.10)' : 'rgba(10, 30, 40, 0.07)';
       ctx.fill();
+      ctx.strokeStyle = 'rgba(8, 34, 46, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       if (showRange) {
         let near = false;
         for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2 && !near; dx++) if (at(c, x + dx, y + dy)?.b === showRange) near = true;
@@ -666,38 +714,31 @@ function render(cv: HTMLCanvasElement, dt: number): void {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       if (t.g === 'rock') {
-        ctx.fillStyle = 'rgba(40, 52, 66, 0.75)';
-        roundRect(ctx, px + 3, py + 3, T - 6, T - 6, T * 0.3);
-        ctx.fill();
-        ctx.font = `${T * 0.7}px sans-serif`;
-        ctx.fillText('🪨', px + T / 2, py + T * 0.55);
+        shadow(ctx, px + T * 0.55, py + T * 0.78, T * 0.48, T * 0.2, 0.6);
+        ctx.save();
+        ctx.translate(px + T / 2, py + T * 0.5);
+        ctx.scale((x + y) % 2 ? 1 : -1, 1);
+        icon(ctx, '🪨', 0, 0, T * 0.86);
+        ctx.restore();
       } else if (t.g === 'chest') {
-        const bob = Math.sin(clock * 3 + x + y) * T * 0.05;
-        ctx.font = `${T * 0.62}px sans-serif`;
-        ctx.fillText('🧰', px + T / 2, py + T * 0.55 + bob);
-        if (Math.sin(clock * 4 + x * 7) > 0.6) {
-          ctx.font = `${T * 0.3}px sans-serif`;
-          ctx.fillText('✨', px + T * 0.8, py + T * 0.2);
-        }
+        const bob = Math.sin(clock * 3 + x + y) * T * 0.02;
+        shadow(ctx, px + T * 0.55, py + T * 0.82, T * 0.44, T * 0.16, 0.6);
+        icon(ctx, '🧰', px + T / 2, py + T * 0.5 + bob, T * 0.76);
+        if (Math.sin(clock * 4 + x * 7) > 0.6) puff(ctx, px + T * 0.72, py + T * 0.28, T * 0.16, '#fff0b0', 0.9);
       } else if (t.b) {
         const info = INFO[t.b];
-        ctx.fillStyle = info.color;
-        ctx.globalAlpha = 0.85;
-        roundRect(ctx, px + 3, py + 3, T - 6, T - 6, T * 0.22);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        // a round stone base in the building's own color
+        shadow(ctx, px + T * 0.54, py + T * 0.72, T * 0.5, T * 0.32, 0.6);
+        const base = new Path2D();
+        base.ellipse(px + T / 2, py + T * 0.66, T * 0.44, T * 0.27, 0, 0, Math.PI * 2);
+        solid(ctx, base, fillOf(ctx, 'stone', 0, 0, T * 0.9, blend(info.color, '#c8bca4', 0.45)), T * 0.07, 0.25);
         if (p.mode !== 'solo' && t.by) {
           ctx.strokeStyle = COLORS[(t.by - 1) % COLORS.length];
           ctx.lineWidth = 2.5;
-          ctx.stroke();
+          ctx.stroke(base);
         }
-        const wob = t.b === 'kelp' ? Math.sin(clock * 2 + x) * 0.08 : 0;
-        ctx.save();
-        ctx.translate(px + T / 2, py + T * 0.55);
-        ctx.rotate(wob);
-        ctx.font = `${T * 0.6}px sans-serif`;
-        ctx.fillText(info.emoji, 0, 0);
-        ctx.restore();
+        if (t.b === 'kelp') drawKelp(ctx, px + T / 2, py + T * 0.74, T, x + y);
+        else icon(ctx, info.emoji, px + T / 2, py + T * 0.42, T * (t.b === 'palace' ? 0.92 : 0.78));
         if (t.b === 'house' && !hasAir(c, x, y)) {
           ctx.fillStyle = '#ff4d4d';
           ctx.beginPath();
@@ -732,8 +773,8 @@ function render(cv: HTMLCanvasElement, dt: number): void {
     ctx.save();
     ctx.translate(f.x, f.y);
     if (f.vx > 0) ctx.scale(-1, 1); // fish emoji face left
-    ctx.font = `${T * f.s}px sans-serif`;
-    ctx.fillText(f.e, 0, 0);
+    ctx.rotate(Math.sin(clock * 6 + f.s * 90) * 0.06);
+    icon(ctx, f.e, 0, 0, T * f.s * 1.25);
     ctx.restore();
   }
 
@@ -763,20 +804,21 @@ function render(cv: HTMLCanvasElement, dt: number): void {
     const sx = (pos.x + 0.5) * T;
     const sy = (pos.y + 0.5) * T + Math.sin(clock * 5) * T * 0.08;
     ctx.save();
-    ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 8);
-    ctx.fillStyle = '#ff3b3b';
-    ctx.beginPath();
-    ctx.arc(sx, sy, T * 1.1, 0, Math.PI * 2);
-    ctx.fill();
+    puff(ctx, sx, sy, T * 1.5, '#d8201c', 0.3 + 0.2 * Math.sin(clock * 8));
+    shadow(ctx, sx + T * 0.3, sy + T * 0.7, T * 1.1, T * 0.35, 0.6);
     ctx.globalAlpha = 1;
     ctx.translate(sx, sy);
     if (sh.x1 > sh.x0) ctx.scale(-1, 1);
-    ctx.font = `${T * 1.5}px sans-serif`;
-    ctx.fillText('🦈', 0, 0);
+    ctx.rotate(Math.sin(clock * 4) * 0.05);
+    icon(ctx, '🦈', 0, 0, T * 2.1);
     ctx.restore();
   }
 
+  finish(ctx, w, h, 'rgba(160,240,255,0.2)', 0.5);
+
   // Floating "+30" texts
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.font = `bold ${T * 0.38}px sans-serif`;
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i];
@@ -803,3 +845,6 @@ if (new URLSearchParams(location.search).get('net') === 'tabs') (window as unkno
 // ---------------------------------------------------------------------------
 if (pendingJoin) friends();
 else home();
+
+// every emoji on the page becomes a painting
+realize();

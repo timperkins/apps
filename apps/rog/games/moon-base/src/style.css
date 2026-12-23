@@ -627,3 +627,32 @@ input {
     opacity: 0;
   }
 }
+
+/* ---- real materials: the pictures come from surfaces() in main.ts ---- */
+
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+.sky { background: radial-gradient(1px 1px at 20% 30%, #fff, #0000 2px) 0 0 / 97px 131px, radial-gradient(1.5px 1.5px at 70% 60%, #cfe2ff, #0000 2px) 0 0 / 173px 149px, radial-gradient(1px 1px at 40% 85%, #ffe6c4, #0000 2px) 0 0 / 119px 83px, linear-gradient(115deg, #0000 30%, #6a6f9a2e 46%, #a8a0c02e 52%, #0000 68%), #020307; }
+.earth { font-size: 84px; filter: drop-shadow(0 0 20px #4fa3ff99); }
+.grid { background: linear-gradient(135deg, #fff2, #0000 40%, #0007), var(--m-moon) 0 0 / 420px; border-radius: 10px; box-shadow: 0 14px 40px #000, inset 0 0 0 1px #fff3; gap: 0; }
+.tile { border-radius: 0; background: none; box-shadow: inset 0 0 0 0.5px #0000004d, inset 1px 1px 0 #ffffff1f; }
+.tile .e { font-size: clamp(26px, 9.6vw, 54px); filter: drop-shadow(3px 5px 3px #000b); }
+.tile.locked { background: #04050bb8; box-shadow: inset 0 0 0 0.5px #ffffff12; }
+.tile.bld { background: radial-gradient(ellipse at 56% 78%, #000a 0 26%, #0000 56%), radial-gradient(circle at 50% 56%, #ffffff33, #0000 66%); }
+.tile.b-hq { background: radial-gradient(circle, #ffd98a80 0, #0000 72%); }
+.tile.b-solar { background: linear-gradient(145deg, #fff6, #0000 42%, #0008), repeating-linear-gradient(0deg, #dfe8f080 0 1px, #0000 1px 25%), repeating-linear-gradient(90deg, #dfe8f080 0 1px, #0000 1px 25%), var(--m-solar) 0 0 / 90px; background-clip: content-box; padding: 5%; }
+.tile.b-rocket { background: radial-gradient(circle at 50% 70%, #1c1a1a 0 34%, #ffb36b4d 50%, #0000 70%); }
+.tile.gh { background: radial-gradient(ellipse at 50% 84%, #0000 0 0), radial-gradient(ellipse at 50% 74%, #0009 0 44%, #0000 66%); }
+.dome { left: 3%; right: 3%; top: 4%; bottom: 8%; border: 2px solid #c4ccd4; border-radius: 50% 50% 9% 9%; background: radial-gradient(ellipse at 30% 22%, #ffffffd9 0 6%, #0000 24%), repeating-linear-gradient(90deg, #0000 0 31%, #d8e0e88c 31% 34%), linear-gradient(#bfe8f040, #dffaff26 60%, #0000 74%), linear-gradient(#0000 74%, #0000 74%), var(--m-soil) 0 100% / 100% 26% no-repeat; box-shadow: inset 0 0 12px #dffaffa6, inset -8px 0 12px #0a2a3a66, 0 4px 6px #000a; }
+.tile.gh .e { filter: drop-shadow(0 2px 2px #0009); font-size: clamp(22px, 7.4vw, 42px); }
+.ring { background: linear-gradient(90deg, #7ae08a calc(var(--p) * 100%), #000a 0); }
+.actions button, .seed, .chip, .mission { background: var(--lit), var(--m-dark) 0 0 / 160px; box-shadow: var(--rim); }
+.seed.on { background: linear-gradient(#ffe9a0b3, #b87a1cb3), var(--m-dark) 0 0 / 160px; }
+.sheet { background: linear-gradient(#10131fd9, #10131ff2), var(--m-dark) 0 0 / 240px; box-shadow: 0 -10px 40px #000, inset 0 1px 0 #fff4; }
+.build-opt { background: var(--lit), var(--m-dark) 0 0 / 160px; box-shadow: var(--rim); }
+.big { background-image: var(--lit); background-color: #d89a1c; box-shadow: var(--rim); }
+.big.alt { background-color: #4a54b8; }
+body { background: none; }

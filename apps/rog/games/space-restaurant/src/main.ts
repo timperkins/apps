@@ -1,5 +1,5 @@
 import './style.css';
-import { alienName, alienSvg, type Mood } from './art';
+import { alienName, alienPicture, type Mood } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import {
   burnAfter, cookResult, cookTime, DISH, ING, load, MAX_PLAYERS, menuFor, newOn, newShift, save, shelfFor, ShiftHost,
@@ -7,6 +7,15 @@ import {
 } from './game';
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
+import { painting, realize, surfaces, urlOf } from '../../../shared/icons';
+import { planet } from '../../../shared/real';
+
+surfaces({ hull: ['metal', '#5a5f78'], dark: ['metal', '#2e3040'], steel: ['metal', '#aeb6c4'], moon: ['moon', '#8a8698'] });
+for (const [name, color, kind, ring] of [
+  ['planet', '#c98a5a', 'sand', '#e0c49a'],
+  ['moonlet', '#6aa8a4', 'moon', undefined],
+] as const)
+  document.documentElement.style.setProperty(`--m-${name}`, `url(${urlOf(name, () => painting(256, (c) => planet(c, 0, 0, ring ? 26 : 44, color, kind, ring)))})`);
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 const htmlCache = new WeakMap<HTMLElement, string>();
@@ -344,7 +353,7 @@ function drawCounter() {
     const mood = moodOf(c);
     if (el.dataset.mood !== mood) {
       el.dataset.mood = mood;
-      $('.body', el).innerHTML = alienSvg(c.look, mood);
+      $('.body', el).innerHTML = alienPicture(c.look, mood);
     }
     const f = Math.max(0, c.left / c.max);
     const bar = $<HTMLElement>('.patience i', el);
@@ -828,7 +837,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo">${alienSvg(4242, 'happy')}<span class="plate-logo">🍕</span></div>
+  <div class="logo">${alienPicture(4242, 'happy')}<span class="plate-logo">🍕</span></div>
   <h1>Space<br/>Restaurant</h1>
   <p class="tag">Cook weird alien food for hungry space customers!</p>
   <label class="name">Chef name <input maxlength="16" autocomplete="off" /></label>
@@ -933,3 +942,6 @@ drawAll();
 
 // For checking the game from a script.
 (window as unknown as Record<string, unknown>).__sr = { shift, pots, progress, hand: () => hand };
+
+// every emoji on the page becomes a painting
+realize();

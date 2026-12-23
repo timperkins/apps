@@ -1,3 +1,6 @@
+import { blend, fillOf, outline, puff, shadow, solid } from '../../../shared/real';
+import { icon } from '../../../shared/icons';
+
 // What a cake is, how the judge scores it, and how to draw it.
 // Everything the judge cares about comes from the bake-off's seed, so every device in a room
 // gets the same judge, the same recipes and the same oven, and works out the same scores.
@@ -202,19 +205,23 @@ export function drawCake(ctx: CanvasRenderingContext2D, cake: Cake, seed: number
   const { boxes, plateY, unit } = layerBoxes(w, h, Math.max(n, opts.ghost ? n + 1 : 0));
   // plate
   if (opts.plate !== false) {
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    // a glazed cake stand
+    const plate = new Path2D();
+    plate.ellipse(w / 2, plateY, unit * 0.46, unit * 0.07, 0, 0, Math.PI * 2);
+    shadow(ctx, w / 2, plateY + unit * 0.075, unit * 0.46, unit * 0.07, 0.6);
+    const foot = outline([[w / 2 - unit * 0.05, plateY + unit * 0.02], [w / 2 + unit * 0.05, plateY + unit * 0.02], [w / 2 + unit * 0.06, plateY + unit * 0.08], [w / 2 + unit * 0.16, plateY + unit * 0.125], [w / 2 - unit * 0.16, plateY + unit * 0.125], [w / 2 - unit * 0.06, plateY + unit * 0.08]]);
+    solid(ctx, foot, '#dfe3e4', unit * 0.03, 0.35);
+    ctx.save();
+    ctx.translate(0, unit * 0.014);
+    solid(ctx, plate, '#b9c0c4', unit * 0.02, 0.2);
+    ctx.restore();
+    solid(ctx, plate, '#f4f3ef', unit * 0.022, 0.35);
+    ctx.strokeStyle = 'rgba(176,140,60,0.8)';
+    ctx.lineWidth = Math.max(1, unit * 0.005);
     ctx.beginPath();
-    ctx.ellipse(w / 2, plateY + unit * 0.035, unit * 0.47, unit * 0.075, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(w / 2, plateY, unit * 0.46, unit * 0.07, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#d9cfe8';
-    ctx.lineWidth = Math.max(1, unit * 0.006);
-    ctx.beginPath();
-    ctx.ellipse(w / 2, plateY, unit * 0.36, unit * 0.045, 0, 0, Math.PI * 2);
+    ctx.ellipse(w / 2, plateY, unit * 0.43, unit * 0.06, 0, 0, Math.PI * 2);
     ctx.stroke();
+    if (n) shadow(ctx, w / 2, plateY, unit * 0.4, unit * 0.055, 0.55);
   }
   // the layer you're making now, as a dotted outline
   if (opts.ghost && boxes[n]) {
@@ -236,66 +243,119 @@ export function drawCake(ctx: CanvasRenderingContext2D, cake: Cake, seed: number
     const b = boxes[i];
     const col = layerColor(seed, i, l);
     const cx = b.x + b.w / 2;
-    // side
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.ellipse(cx, b.y + b.h, b.w / 2, b.ry, 0, 0, Math.PI);
-    ctx.lineTo(b.x, b.y);
-    ctx.lineTo(b.x + b.w, b.y);
-    ctx.closePath();
-    ctx.fill();
-    // shading on the right
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.beginPath();
-    ctx.ellipse(cx, b.y + b.h, b.w / 2, b.ry, 0, 0, Math.PI / 2);
-    ctx.lineTo(cx + b.w * 0.3, b.y + b.h + b.ry);
-    ctx.lineTo(cx + b.w * 0.3, b.y);
-    ctx.lineTo(b.x + b.w, b.y);
-    ctx.closePath();
-    ctx.fill();
-    // filling stripe
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(b.x, b.y + b.h * 0.48, b.w, b.h * 0.08);
-    if (frost) {
-      // drips down the side
-      ctx.fillStyle = frost;
+    const side = new Path2D();
+    side.ellipse(cx, b.y + b.h, b.w / 2, b.ry, 0, 0, Math.PI);
+    side.lineTo(b.x, b.y);
+    side.lineTo(b.x + b.w, b.y);
+    side.closePath();
+    const top = new Path2D();
+    top.ellipse(cx, b.y, b.w / 2, b.ry, 0, 0, Math.PI * 2);
+    // sponge, with its crumb and tiny holes
+    solid(ctx, side, fillOf(ctx, 'sand', 0, 0, unit * 0.16, col), b.h * 0.2, 0.12);
+    ctx.save();
+    ctx.clip(side);
+    for (let k = 0; k < 70; k++) {
+      const x = b.x + ((k * 61.8) % 100) * 0.01 * b.w;
+      const y = b.y + ((k * 38.2 + i * 17) % 100) * 0.0125 * b.h;
+      ctx.fillStyle = k % 3 ? 'rgba(60,26,8,0.28)' : 'rgba(255,244,214,0.4)';
       ctx.beginPath();
-      ctx.moveTo(b.x, b.y);
-      const drips = 7;
-      for (let k = 0; k <= drips; k++) {
-        const x = b.x + (b.w * k) / drips;
-        const len = b.h * (0.25 + 0.35 * Math.abs(Math.sin(k * 2.3 + i)));
-        ctx.lineTo(x, b.y + len * 0.4);
-        if (k < drips) {
-          const xm = x + b.w / drips / 2;
-          ctx.quadraticCurveTo(xm, b.y + len + b.ry * 0.6, x + b.w / drips, b.y + len * 0.4);
-        }
-      }
-      ctx.lineTo(b.x + b.w, b.y);
-      ctx.closePath();
+      ctx.ellipse(x, y, unit * (0.002 + (k % 4) * 0.0012), unit * 0.0022, 0, 0, 7);
       ctx.fill();
     }
-    // top
-    ctx.fillStyle = frost ?? mix(col, '#ffffff', 0.15);
-    ctx.beginPath();
-    ctx.ellipse(cx, b.y, b.w / 2, b.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (frost) {
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    // browned edges where it touched the tin
+    const crust = ctx.createLinearGradient(0, b.y, 0, b.y + b.h + b.ry);
+    crust.addColorStop(0, 'rgba(110,52,14,0.4)');
+    crust.addColorStop(0.16, 'rgba(110,52,14,0)');
+    crust.addColorStop(0.84, 'rgba(110,52,14,0)');
+    crust.addColorStop(1, 'rgba(110,52,14,0.5)');
+    ctx.fillStyle = crust;
+    ctx.fillRect(b.x, b.y, b.w, b.h + b.ry);
+    // cream filling, following the curve
+    for (const [dy, fat, c2] of [[0.03, 0.12, 'rgba(60,26,8,0.35)'], [0, 0.11, blend(FLAVORS[l.f].color, '#fffaf0', 0.82)]] as const) {
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = b.h * fat;
       ctx.beginPath();
-      ctx.ellipse(cx - b.w * 0.15, b.y - b.ry * 0.25, b.w * 0.18, b.ry * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(cx, b.y + b.h * (0.5 + dy), b.w / 2, b.ry, 0, 0, Math.PI);
+      ctx.stroke();
+    }
+    // the round side turns away from the light
+    const round = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+    round.addColorStop(0, 'rgba(40,14,6,0.32)');
+    round.addColorStop(0.28, 'rgba(255,244,220,0.16)');
+    round.addColorStop(0.6, 'rgba(40,14,6,0.05)');
+    round.addColorStop(1, 'rgba(40,14,6,0.6)');
+    ctx.fillStyle = round;
+    ctx.fillRect(b.x, b.y, b.w, b.h + b.ry);
+    ctx.restore();
+    if (frost) {
+      // thick icing running down the side
+      const drip = new Path2D();
+      drip.moveTo(b.x - unit * 0.004, b.y);
+      const drips = 9;
+      const edge = (x: number) => Math.sqrt(Math.max(0, 1 - ((x - cx) / (b.w / 2)) ** 2)) * b.ry;
+      for (let k = 0; k < drips; k++) {
+        const x0 = b.x + (b.w * k) / drips;
+        const x1 = b.x + (b.w * (k + 1)) / drips;
+        const xm = (x0 + x1) / 2;
+        const len = b.h * (0.16 + 0.42 * Math.abs(Math.sin(k * 2.3 + i)));
+        const y1 = b.y + edge(x1) + b.h * 0.08;
+        drip.bezierCurveTo(x0 + (x1 - x0) * 0.12, b.y + edge(xm) + len * 1.25, x1 - (x1 - x0) * 0.12, b.y + edge(xm) + len * 1.25, x1, y1);
+      }
+      drip.lineTo(b.x + b.w + unit * 0.004, b.y);
+      drip.closePath();
+      ctx.save();
+      ctx.translate(unit * 0.004, unit * 0.01);
+      ctx.fillStyle = 'rgba(50,20,10,0.35)';
+      ctx.fill(drip);
+      ctx.restore();
+      solid(ctx, drip, frost, unit * 0.018, 0.35);
+      ctx.save();
+      ctx.clip(drip);
+      ctx.fillStyle = round;
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(b.x, b.y, b.w, b.h * 1.4);
+      ctx.restore();
+    }
+    solid(ctx, top, frost ? fillOf(ctx, 'snow', 0, 0, unit * 0.4, frost) : fillOf(ctx, 'sand', 0, 0, unit * 0.2, blend(col, '#7a3a10', 0.18)), unit * 0.012, 0.3);
+    if (frost) {
+      ctx.save();
+      ctx.clip(top);
+      // swirls left by the knife
+      ctx.lineWidth = unit * 0.006;
+      for (let k = 1; k < 6; k++)
+        for (const [o, c2] of [[0, 'rgba(40,14,20,0.16)'], [unit * 0.004, 'rgba(255,255,255,0.42)']] as const) {
+          ctx.strokeStyle = c2;
+          ctx.beginPath();
+          ctx.ellipse(cx, b.y + o, (b.w / 2) * k * 0.18, b.ry * k * 0.18, 0, k, k + 4.4);
+          ctx.stroke();
+        }
+      puff(ctx, cx - b.w * 0.2, b.y - b.ry * 0.3, b.w * 0.22, '#ffffff', 0.45);
+      ctx.restore();
+      // piped rosettes round the rim, back ones first
+      const many = Math.round(b.w / (unit * 0.055));
+      const pip = [...Array(many)].map((_, k) => ((k + 0.5) / many) * Math.PI * 2).sort((p, q) => Math.sin(p) - Math.sin(q));
+      for (const a of pip) {
+        const x = cx + Math.cos(a) * b.w * 0.465;
+        const y = b.y + Math.sin(a) * b.ry * 0.86;
+        const r = unit * 0.021;
+        shadow(ctx, x + r * 0.2, y + r * 0.4, r * 1.2, r * 0.7, 0.4);
+        solid(ctx, outline([[x - r, y + r * 0.3], [x - r * 0.75, y - r * 0.5], [x, y - r * 1.5], [x + r * 0.75, y - r * 0.5], [x + r, y + r * 0.3], [x, y + r * 0.8]]), blend(frost, '#ffffff', 0.18), r * 0.45, 0.35);
+      }
     }
   });
   // toppings
   const size = unit * 0.075;
-  ctx.font = `${size}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const [t, x, y] of cake.tops) ctx.fillText(TOPPINGS[t] ?? '⭐', w / 2 + x * unit, plateY + y * unit);
+  for (const [t, x, y] of cake.tops) {
+    const px = w / 2 + x * unit;
+    const py = plateY + y * unit;
+    shadow(ctx, px + size * 0.08, py + size * 0.34, size * 0.5, size * 0.22, 0.6);
+    icon(ctx, TOPPINGS[t] ?? '⭐', px, py, size);
+  }
   if (!n && !opts.ghost) {
     ctx.fillStyle = 'rgba(80,40,40,0.5)';
     ctx.font = `600 ${unit * 0.07}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText('No cake 😢', w / 2, plateY - unit * 0.12);
   }
 }

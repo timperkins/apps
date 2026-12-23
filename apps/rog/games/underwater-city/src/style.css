@@ -279,3 +279,22 @@ input {
     opacity: 0;
   }
 }
+
+/* ---- real materials: the pictures come from surfaces() in main.ts ---- */
+
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+html, body { background: radial-gradient(ellipse at 30% -10%, #a8f0ff73, #0000 50%), radial-gradient(ellipse at 74% -12%, #a8f0ff59, #0000 40%), linear-gradient(#1a7aa8, #06314fe6 55%, #021322) fixed; }
+button { background: var(--lit), var(--m-steel) 0 0 / 170px; border: 0; box-shadow: var(--rim); text-shadow: 0 1px 2px #0008; }
+button.primary { text-shadow: none; background: var(--lit), #e8b02c; }
+button.ghost { background: var(--lit), linear-gradient(#0a3a56b3, #0a3a56b3), var(--m-steel) 0 0 / 170px; }
+.stat, .how { background: linear-gradient(#04263c99, #04263ccc), var(--m-steel) 0 0 / 170px; box-shadow: var(--sunk); }
+#cv { box-shadow: 0 14px 34px #000a, 0 0 0 4px #2c5a70, 0 0 0 5px #8fc4d4; }
+.tool .te { font-size: 34px; filter: drop-shadow(0 3px 3px #0008); }
+.tool.on { background: linear-gradient(#ffe9a099, #b87a1c99), var(--m-steel) 0 0 / 170px; }
+.logo { color: #fff4d0; text-shadow: 0 2px 0 #c79a3a, 0 4px 0 #6d4a10, 0 0 26px #6ad8ff99, 0 12px 18px #000a; }
+.home-art { font-size: 52px; }
+body { min-height: 100dvh; background: none; }

@@ -173,3 +173,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
   animation: toast 3.2s forwards;
 }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* ---- real materials: the pictures come from surfaces() in main.ts ---- */
+
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+body { background: var(--m-wall) 0 0 / 300px; }
+.top { background: var(--lit), var(--m-steel) 0 0 / 220px; border-bottom: 2px solid #8a7a84; box-shadow: 0 5px 12px #3a10286b; }
+#factory { border: 5px solid #a9aeb2; border-radius: 12px; box-shadow: var(--rim); }
+.shop { background: linear-gradient(#fff5, #0000), var(--m-steel) 0 0 / 300px; border-color: #a9aeb2; border-radius: 12px 12px 0 0; }
+.item { background: linear-gradient(#fff6, #0001), var(--m-paper) 0 0 / 160px; border: 0; border-radius: 10px; box-shadow: 0 2px 6px #3a102866, inset 0 1px 0 #fff; }
+.item:not(:disabled) { background: linear-gradient(#e6ffe999, #9fdcc64d), var(--m-paper) 0 0 / 160px; }
+.item.new:not(:disabled) { background: linear-gradient(#fff6c899, #ffc07859), var(--m-paper) 0 0 / 160px; }
+.item .icon { background: radial-gradient(circle at 40% 30%, #fff, color-mix(in srgb, var(--m) 40%, #fff) 60%, color-mix(in srgb, var(--m) 70%, #5a2038)); border-radius: 50%; box-shadow: var(--sunk); }
+.primary, .secondary { background-image: var(--lit); box-shadow: var(--rim); text-shadow: 0 1px 2px #0006; }
+.title { background: radial-gradient(circle at 50% 24%, #fff9, #0000 50%), linear-gradient(#0000, #5a203859), var(--m-wall) 0 0 / 300px; }
+.title .logo { filter: drop-shadow(0 10px 8px #3a102880); }
+.title h1 { color: #c22a5c; text-shadow: 0 1px 0 #ff9fc0, 0 3px 0 #8a1a3c, 0 5px 0 #5c1028, 0 14px 18px #3a102899; }
+.card { background: linear-gradient(#fff5, #0000), var(--m-paper) 0 0 / 200px; border-radius: 12px; }

@@ -6,6 +6,9 @@ import {
 } from './game';
 import { gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ moon: ['moon'], steel: ['metal', '#8f97a4'], dark: ['metal', '#343a4c'], soil: ['dirt'], solar: ['metal', '#2c4a8c'] });
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -841,3 +844,6 @@ $('#join').addEventListener('click', async () => {
 codeIn.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') $('#join').click();
 });
+
+// every emoji on the page becomes a painting
+realize();

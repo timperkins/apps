@@ -5,6 +5,9 @@ import { bugPortrait, drawScene, Fx, type Camera, type View, type ViewBug } from
 import { cleanCode } from './net';
 import { hostSession, joinSession, MAX_PLAYERS, soloSession, type LobbyPlayer, type Result, type Session, type ToPlayer } from './online';
 import { ARENA_R, F_ALIVE, type FighterInfo, type Snap } from './sim';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#7a5434'], grass: ['grass'], cloth: ['cloth', '#c8424a'] });
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const params = new URLSearchParams(location.search);
@@ -793,3 +796,6 @@ function showResults(over: HTMLElement, results: Result[], solo: boolean, prizeH
 if (params.has('test')) (window as unknown as { bugBattle: unknown }).bugBattle = { save: () => save, setSave: (s: Save) => ((save = s), persist(), home()) };
 if (params.get('join')) friends();
 else home();
+
+// every emoji on the page becomes a painting
+realize();

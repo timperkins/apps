@@ -13,6 +13,9 @@ import {
 } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#a8703c'], dark: ['wood', '#6d4022'], paper: ['snow', '#f7eeda'], wall: ['snow', '#d9c49a'], brass: ['metal', '#d8b04c'], floor: ['wood', '#c08a54'] });
 
 // Screens, the room, and drawing the hotel. Solo keeps your hotel from day to day; with friends
 // everyone starts a fresh hotel at the same moment and the most coins earned in the day wins.
@@ -894,3 +897,6 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+// every emoji on the page becomes a painting
+realize();

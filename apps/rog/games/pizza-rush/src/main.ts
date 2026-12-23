@@ -1,5 +1,5 @@
 import './style.css';
-import { pizzaSvg } from './art';
+import { pizzaPicture } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import {
   Kitchen, RECIPES, RUSH_SECONDS, TOPPINGS, UPGRADES, VEHICLES, load, money, newSave, recipe, store,
@@ -7,6 +7,9 @@ import {
 } from './game';
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#a87646'], dark: ['wood', '#5a3420'], marble: ['snow', '#e9e4da'], brick: ['brick', '#a65a42'], steel: ['metal', '#c9ced1'], paper: ['snow', '#f6efdf'], road: ['asphalt'] });
 
 const kitchen = new Kitchen(load());
 
@@ -124,7 +127,7 @@ function renderOrders() {
           const r = recipe(o.recipe);
           return `<button type="button" class="ticket ${o.state} ${o.id === selected ? 'sel' : ''}" data-id="${o.id}">
             <span class="who"><span class="face">${o.face}</span><span class="nm">${esc(o.name)}</span><span class="kind">${o.delivery ? '📞' : '🚶'}</span></span>
-            <span class="mini">${pizzaSvg(r.toppings)}</span>
+            <span class="mini">${pizzaPicture(r.toppings)}</span>
             <span class="rname">${esc(r.name)}</span>
             <span class="pay">${money(kitchen.priceOf(o))}</span>
             ${o.state === 'waiting' ? `<span class="patience"><i></i></span>` : `<span class="status">${STATE_LABEL[o.state]}</span>`}
@@ -187,7 +190,7 @@ function renderTable() {
   const key = kitchen.table.join();
   if (key !== tableKey) {
     tableKey = key;
-    $('#table-pizza').innerHTML = pizzaSvg(kitchen.table, { bake: 0 });
+    $('#table-pizza').innerHTML = pizzaPicture(kitchen.table, { bake: 0 });
   }
   renderToppings();
   const sel = selectedOrder();
@@ -252,7 +255,7 @@ function renderOvens() {
     const key = !s ? 'empty' : s.burnt ? 'burnt' : `${s.order}${ready ? 'r' : 'b'}`;
     if (b.dataset.key !== key) {
       b.dataset.key = key;
-      $('.pz', b).innerHTML = s ? pizzaSvg(recipe(s.recipe).toppings, { bake: ready ? 1 : 0, burnt: s.burnt }) : '';
+      $('.pz', b).innerHTML = s ? pizzaPicture(recipe(s.recipe).toppings, { bake: ready ? 1 : 0, burnt: s.burnt }) : '';
     }
     const smoking = ready && !kitchen.level.timer && s!.t > kitchen.bakeTime + 4;
     b.className = `slot ${!s ? 'empty' : s.burnt ? 'burnt' : ready ? 'ready' : 'baking'} ${smoking ? 'smoking' : ''}`;
@@ -345,7 +348,7 @@ function upgradesCard() {
     for (const r of RECIPES) {
       if (kitchen.save.menu.includes(r.id)) continue;
       rows.push(`<button type="button" class="item" data-r="${r.id}" ${r.unlock > kitchen.save.money ? 'disabled' : ''}>
-        <span class="icon">${pizzaSvg(r.toppings)}</span>
+        <span class="icon">${pizzaPicture(r.toppings)}</span>
         <span class="text"><b>${esc(r.name)}</b><small>Sells for ${money(r.price * kitchen.priceBoost)}</small></span>
         <span class="price">${money(r.unlock)}</span>
       </button>`);
@@ -821,7 +824,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo">${pizzaSvg(['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper'])}<span class="scoot">🛵</span></div>
+  <div class="logo">${pizzaPicture(['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper'])}<span class="scoot">🛵</span></div>
   <h1>Pizza<br/>Rush</h1>
   <p class="tag">Make pizzas, bake them, deliver them. Get a bigger oven and a fleet of scooters!</p>
   <label class="name">Name your pizza shop <input maxlength="20" autocomplete="off" /></label>
@@ -950,3 +953,6 @@ document.addEventListener('visibilitychange', persist);
 
 // For checking the game from a script.
 (window as unknown as { __kitchen: Kitchen }).__kitchen = kitchen;
+
+// every emoji on the page becomes a painting
+realize();
