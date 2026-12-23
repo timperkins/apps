@@ -1,5 +1,5 @@
 // Thunder Drift: an arcade 3D racer. Drift to charge mini-turbos, hit boost pads, fly off jumps
-// and beat five rivals over 3 laps on 4 tracks. This file is the menus, HUD, controls and loop;
+// and beat five rivals over 3 laps on 7 tracks. This file is the menus, HUD, controls and loop;
 // sim.ts runs the race and render.ts draws it.
 import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
 import './style.css';
@@ -19,10 +19,12 @@ interface Save {
   paint: number;
   track: number;
   diff: number;
+  /** Rivals wait for you and catch up (the way it always was), or drive a plain race. */
+  close: boolean;
   best: Record<string, { time?: number; lap?: number; place?: number }>;
 }
 function load(): Save {
-  const d: Save = { car: 0, paint: 0, track: 0, diff: 0, best: {} };
+  const d: Save = { car: 0, paint: 0, track: 0, diff: 0, close: true, best: {} };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s && typeof s === 'object') return { ...d, ...s, best: s.best || {} };
@@ -251,6 +253,7 @@ const game: GameModule = {
       }
       race = new Race(tr);
       race.diff = DIFFICULTY[save.diff];
+      race.close = save.close;
       const skills = [1.04, 1.01, 0.98, 0.95, 0.92].sort(() => Math.random() - 0.5);
       const slots = [0, 1, 2, 3, 5];
       // friends take the places of computer cars, and everyone agrees who starts where
@@ -323,6 +326,7 @@ const game: GameModule = {
           }).join('')}</div>
           <h3>Rivals</h3>
           <div class="td-diffs">${DIFFICULTY.map((d, i) => `<button class="td-diff${i === save.diff ? ' sel' : ''}" data-diff="${i}">${d.name}</button>`).join('')}</div>
+          <button class="td-diff td-close" data-m="close" aria-pressed="${save.close}">${save.close ? '✅ Rivals stay close to you' : '⬜ Rivals stay close to you'}</button>
         </div>
         <div class="td-col td-col-r">
           <h3>Car</h3>
@@ -346,6 +350,7 @@ const game: GameModule = {
       const m = b.dataset.m;
       if (m === 'play') showSetup();
       else if (m === 'how') showHow();
+      else if (m === 'close') { save.close = !save.close; store(save); showSetup(); }
       else if (m === 'title') showTitle();
       else if (m === 'exit') onExit();
       else if (m === 'start') startRace();

@@ -135,7 +135,10 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     if (id === 'boat') return Math.round(v * (1 + 0.15 * perk('sell')) * 100) / 100;
     return v;
   };
-  const worth = (f: { sp: Species; gold?: boolean }) => Math.round(f.sp.value * val('boat') * (f.gold ? 5 : 1) * (modOn('rich') ? 5 : 1));
+  /** Somebody at the market wants this fish: it pays WANTED_PAYS times as much this trip. */
+  const WANTED_PAYS = 4;
+  let wanted = '';
+  const worth = (f: { sp: Species; gold?: boolean }) => Math.round(f.sp.value * val('boat') * (f.gold ? 5 : 1) * (f.sp.id === wanted ? WANTED_PAYS : 1) * (modOn('rich') ? 5 : 1));
   const persist = () => {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -336,6 +339,10 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     caughtLeviathan = false;
     tripEarn = 0;
     tripBest = 0;
+    // every trip somebody at the market wants a different fish
+    const deep = val('line'), near = SPECIES.filter((q) => !q.hazard && !q.giant && q.id !== wanted && q.minM < deep * 0.9);
+    wanted = near.length ? near[Math.floor(Math.random() * near.length)].id : '';
+    if (wanted) banner(`Wanted: ${SPECIES_BY_ID[wanted].name}!`, `Pays ×${WANTED_PAYS} this trip · ${SPECIES_BY_ID[wanted].minM} to ${Math.min(deep, SPECIES_BY_ID[wanted].maxM)} m down`);
     lastZone = 0;
     maxY = val('line') * M;
     hook.x = hook.targetX = WW / 2;

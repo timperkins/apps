@@ -89,6 +89,11 @@ export const statuePay = (ore: number) => VISITOR_PAY * (ore < 0 ? ORES.reduce((
 
 /** Tim's goal: a 1 with a LOT of zeros. A googol is a 1 with 100 zeros. */
 export const GOAL = 1e100;
+/** Small goals on the way there: a prize every 3 zeros, worth this share of the money you just reached. */
+export const STEP_ZEROS = 3;
+export const STEP_PRIZE = 0.5;
+/** Small goal number n (from 1): 1,000, then a million, a billion… */
+export const stepAt = (n: number) => Math.pow(10, STEP_ZEROS * n);
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc', 'OcDc', 'NoDc',
   'Vg', 'UVg', 'DVg', 'TVg', 'QaVg', 'QiVg', 'SxVg', 'SpVg', 'OcVg', 'NoVg', 'Tg', 'UTg', 'DTg'];

@@ -17,6 +17,7 @@ const LAY = 4; // seconds between eggs
 // Tim: every clicker game always gives you idle income, even before you buy anything.
 // A farmhand slowly sells eggs straight from the chest. Taking them yourself is much faster.
 const HAND_EVERY = 5; // seconds between sales
+const RUN_Y = 580; // where the golden runaway dashes past
 const HAND_SHARE = 0.02; // of what's in the chest, at least 1 egg
 const MAX_CHICKENS = 1e53; // 100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000
 const MAX_TEXT = '100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000';
@@ -799,6 +800,36 @@ const game: GameModule = {
       }
       toast(`${fmtN(cnt)} ${L.name}${cnt === 1 ? '' : 's'}: each lays ${fmt(L.value)} eggs.${i + 1 === MAX ? ' Sun Hens are as good as it gets!' : ' Get 2 to merge them!'}`);
     }
+    // The golden runaway: every minute or so a shiny chicken dashes through the yard. Catch it for a pile of eggs.
+    let runaway: { x: number; dir: number; hop: number } | null = null, runIn = 35;
+    function stepRunaway(dt: number) {
+      if (!runaway) {
+        runIn -= dt;
+        if (runIn > 0 || overlay !== 'none') return;
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        runaway = { x: dir > 0 ? -40 : W + 40, dir, hop: 0 };
+        sfx.bauk();
+        toast('✨ A golden runaway! Tap it or chase it before it gets away!');
+        return;
+      }
+      runaway.x += runaway.dir * 125 * dt;
+      runaway.hop += dt;
+      if (me.moving && Math.hypot(runaway.x - me.x, RUN_Y - me.y) < 46) catchRunaway();
+      else if (runaway.x < -60 || runaway.x > W + 60) { runaway = null; runIn = 45 + Math.random() * 30; }
+    }
+    function catchRunaway() {
+      if (!S || !runaway) return;
+      // a minute and a half of eggs, straight into the chest
+      const n = Math.max(10, Math.floor((S.counts.reduce((a, c) => a + c, 0) / LAY) * 90));
+      const v = Math.max(40, (S.counts.reduce((a, c, i) => a + c * LEVELS[i].value, 0) / LAY) * 90);
+      S.chest.n += n; S.chest.v += v;
+      burst(runaway.x, RUN_Y - 14, '#ffd23a', 26);
+      float(runaway.x, RUN_Y - 46, `+${fmtN(n)} eggs!`, '#ffe066');
+      toast(`🥚 Caught it! ${fmtN(n)} eggs went into the chest.`);
+      sfx.merge();
+      runaway = null; runIn = 55 + Math.random() * 30;
+      hud(); save();
+    }
     function stationAt(x: number, y: number): Station | null {
       if (Math.abs(x - CHEST.x) < 50 && Math.abs(y - CHEST.y) < 45) return 'chest';
       if (Math.abs(x - SELL.x) < 80 && y > SELL.y - 95 && y < SELL.y + 40) return 'sell';
@@ -810,6 +841,7 @@ const game: GameModule = {
       el.focus();
       ac();
       const p = toWorld(e);
+      if (runaway && Math.hypot(p.x - runaway.x, p.y - (RUN_Y - 14)) < 48) { catchRunaway(); return; }
       const n = slotAt(p.x, p.y);
       if (n >= 0 && S.counts[n]) {
         tapSlot(n);
@@ -1027,6 +1059,8 @@ const game: GameModule = {
       }
       if (kept.length !== eggs.length) hud();
       eggs = kept;
+
+      stepRunaway(dt);
 
       // the farmhand sells a few eggs from the chest
       handT += dt;
@@ -1340,6 +1374,12 @@ const game: GameModule = {
       // stalls
       drawStall(SELL.x, SELL.y, '#2f9e5a', 'EGG MARKET', '🥚 → $');
       drawStall(SHOP.x, SHOP.y, '#e67e22', 'CHICKEN SHOP', `🐔 ${fmt(COST)}`);
+      if (runaway) {
+        const hop = Math.abs(Math.sin(runaway.hop * 9)) * 12;
+        c.fillStyle = 'rgba(255,220,90,.35)';
+        c.beginPath(); c.arc(runaway.x, RUN_Y - 14 - hop, 32 + Math.sin(time * 8) * 4, 0, Math.PI * 2); c.fill();
+        drawChicken(c, runaway.x, RUN_Y - hop, 8, time, 0, 1.15, runaway.dir);
+      }
       // farmer
       drawFriends(false);
       if (S) drawFarmer(c, me.x, me.y, S.look, me.moving ? me.walk : 0, me.face, S.basket.n, time);

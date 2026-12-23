@@ -116,6 +116,7 @@ const game: GameModule = {
           <div class="sp-goo"><b class="sp-goo-n">0</b><span>goo</span></div>
           <div class="sp-rate"></div>
           <div class="sp-room"></div>
+          <button class="sp-room sp-pair" data-a="pair" hidden>💥 Squish 2 together</button>
           <div class="sp-btns">
             <button class="sp-ib" data-a="mute" title="Sound"></button>
             <button class="sp-ib" data-a="menu" title="Menu">☰</button>
@@ -143,7 +144,7 @@ const game: GameModule = {
     const cv = el.querySelector('canvas')!;
     const farm = new Farm(cv);
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
-    const gooEl = $('.sp-goo-n'), rateEl = $('.sp-rate'), roomEl = $('.sp-room'), listEl = $('.sp-list');
+    const gooEl = $('.sp-goo-n'), rateEl = $('.sp-rate'), roomEl = $('.sp-room'), pairEl = $('.sp-pair'), listEl = $('.sp-list');
     const toastEl = $('.sp-toast'), hintEl = $('.sp-hint'), overEl = $('.sp-over'), newEl = $('.sp-new'), badgeEl = $('.sp-badge');
     const muteBtn = $<HTMLButtonElement>('[data-a="mute"]');
     let tab: Tab = 'slimes';
@@ -197,7 +198,7 @@ const game: GameModule = {
       let n = 0;
       if (kind === 'slime') {
         const sid = id as SlimeId, info = SLIME_BY_ID[sid];
-        if (!space()) { sfx.no(); return toast('Your pens are full! Buy another pen first. 🪵'); }
+        if (!space()) { sfx.no(); return toast(pair() ? 'Your pens are full! Press 💥 Squish 2 together to make room. 🪵' : 'Your pens are full! Buy another pen first. 🪵'); }
         n = howMany(info.cost, GROWTH, had(sid), space(), max);
         if (!n) return sfx.no();
         S.goo -= priceMany(info.cost, GROWTH, had(sid), n);
@@ -243,6 +244,17 @@ const game: GameModule = {
       const show = !S.book.length && count() > 1;
       hintEl.classList.toggle('gone', !show);
       if (show) hintEl.textContent = 'Drag one slime onto another. Squish!';
+    }
+    /** The two slimes to squish when the pens are full: a mix you haven't found if there is one, else the two cheapest kinds you have. */
+    function pair(): [SlimeId, SlimeId] | null {
+      const mine = SLIMES.filter((s) => S.owned[s.id] > 0);
+      let any: [SlimeId, SlimeId] | null = null;
+      for (const a of mine) for (const b of mine) {
+        if (a === b && S.owned[a.id] < 2) continue;
+        if (!S.book.includes(mixKey(a.id, b.id))) return [a.id, b.id];
+        any ??= [a.id, b.id];
+      }
+      return any;
     }
     let newTimer = 0;
     /** Two slimes were dragged together. Squish! */
@@ -408,6 +420,7 @@ const game: GameModule = {
       rateEl.textContent = `${fmt(gps(), true)} goo/s`;
       roomEl.textContent = `🟢 ${count()} / ${room()}`;
       roomEl.classList.toggle('full', space() === 0);
+      pairEl.hidden = space() > 0 || !pair();
       const next = SLIMES[S.seen + 1];
       if (S.seen < SLIMES.length - 1 && (had(SLIMES[S.seen].id) > 0 || (next && S.goo >= next.cost * 0.6))) S.seen++;
       const nUps = availableUps().filter((u) => u.cost <= S.goo).length;
@@ -494,6 +507,7 @@ const game: GameModule = {
       const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'play') start();
       else if (a === 'close') closePanel();
+      else if (a === 'pair') { const q = pair(); if (q) combine(q[0], q[1], listEl.clientWidth / 2, 160); }
       else if (a === 'menu') menu();
       else if (a === 'save') { save(); toast('Saved! 💾'); closePanel(); }
       else if (a === 'mute') { localStorage.setItem(MUTE_KEY, localStorage.getItem(MUTE_KEY) === '1' ? '0' : '1'); setMute(); }

@@ -121,6 +121,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Mine ore, buy gear and be the **last one standing**!',
     rules: [
       'You start in the **lobby**. Step into one of the **3 portals**: after 10 seconds a round starts with **everyone standing in it** (bots fill the empty spots).',
+      '🧭 The **compass** at the top points to the closest other miner.',
       'The map is **300 × 300 blocks** and **100 high**. Dig down for ore: ⚫ coal, 🟠 copper, ⚪ iron, 🟡 gold, 🔴 ruby and 💎 diamond. The best ore is deepest.',
       'Open the 🛒 **shop** (B) any time to **sell your ore** for 🪙 coins and buy **pickaxes** (faster digging, and harder ore), **swords**, a **bow** and arrows, **armor**, **TNT**, **blocks** and **food**. Some ore needs a better pickaxe.',
       'Fight the others with your sword, bow and TNT. Knock someone out and **their ore is yours**.',
@@ -294,6 +295,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Get **10,000,000,000 g.coins** by running the scariest haunted house in town.',
     rules: [
       'Buy **spooky things** with g.coins: spider webs, jack-o\'-lanterns, creaky doors, bats, skeletons, ghosts and more. Each one makes your house **scarier**.',
+      '🌕 Every couple of minutes there\'s a **full moon**, and everyone pays triple for 30 seconds.',
       'The **scarier** your house, the **more people** come through it, and the more they will pay.',
       '**You pick the ticket price.** Each person pays it at the booth. Too high and people **slow down** in coming. **Fair price** keeps it fair as your house gets scarier.',
       'Buy a **bigger house** to fit more people, make every item scarier and unlock new spooky things. When the house is **full**, try raising the price!',
@@ -346,6 +348,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Mine, process and sell ores until you have **a 1 with 100 zeros** (a googol)!',
     rules: [
       'Grab 🧨 **TNT** from the **TNT Maker** (it makes 1 every 4 seconds). Tap a **crack in the mine wall** to place it, then walk its **string** to the 🔴 **STARTER**. The fire runs along the string and the TNT goes **BOOM**. Put more TNT on the same string before you light it to blow up lots at once.',
+      '🏅 Every **3 zeros** you add to your money wins a prize, all the way to the googol.',
       'Pick up the rocks and put each one in its **matching ore line**: stone, iron, copper, gold, diamond, ruby, topaz and uranium. You can\'t see an ore in the mine until you **buy its line**.',
       'Each line starts with a crusher. Buy better machines (washer, smelter, refiner) and the last one, **polishing**. Grab the ores from the crates and **$ SELL** them. Raw rocks sell too, but processed ore is worth more, and better ores are worth more (copper > iron > stone).',
       '🏛️ **Museum**: give **10 polished ores** of one kind, or **1 polished of each**, to build a statue. A visitor comes every **2 seconds**, buys a ticket (even with no statues) and pays for every statue. **Better ores make better statues**: stone pays $10, uranium $30,000.',
@@ -383,6 +386,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Trade your way from a dinghy to a fleet captain, sink **Pirate Queen Morwenna**, and buy the **Golden Lighthouse**.',
     rules: [
       'Sail to a port and **dock**. Buy goods where they\'re 🏷️ **cheap** and sell them where they\'re ⭐ **wanted**. Prices change every day.',
+      '🎉 Every third day a port throws a **festival** and pays a fortune for one thing. Listen for the news.',
       'Take **jobs** at the tavern: bring goods to another port for big pay. A yellow arrow points the way.',
       '**Pirates** 🏴‍☠️ chase you and fire cannons from their sides. Fire back (your cannons shoot out of both sides too) and grab their treasure. They get tougher far from Pebble Harbor.',
       '🎣 **Fish!** Away from pirates, press **Space** to cast your line. When the bobber dips, press **Space** again to catch fish, then sell them at ports that want 🐟. Sometimes you catch a pearl, an old boot or a treasure chest!',
@@ -482,7 +486,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Be the last stick man standing: knock everyone else out of lives.',
     rules: [
       'Play **bots**, or host a game and friends join with the **QR code**, the **code**, or the **online list**. Up to **6 players**.',
-      'You get knocked out when your health runs out or you **fall off** the map. Everyone has the same number of lives (the host picks).',
+      'You get knocked out when your health runs out or someone **knocks you off** the map. Slipping off by yourself costs 40 health, and a bubble carries you back up. Everyone has the same number of lives (the host picks).',
       'The more hurt you are, the **further hits send you flying**.',
       'Crates fall from the sky: weapons, ❤️ health, 🎒 jetpacks and 🛡️ shields. Walk over a weapon with empty hands, or press pick up.',
       'Earn 💵 **Stick Bucks** (25 per knockout, 20 per match, 100 more for a win) and buy a better starting weapon in the **shop**.',
@@ -591,6 +595,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Grow the biggest chicken farm you can.',
     rules: [
       'Chickens lay eggs onto the **belt**, which carries them to the chest.',
+      '✨ Catch the **golden runaway** when it dashes past for a big pile of eggs.',
       'Take the eggs, **sell** them at the market stand, and **buy** more chickens.',
       'A **farmhand** slowly sells eggs from the chest for you. Selling them yourself is much faster.',
       '**Merge** two chickens of the same kind into a better one.',
@@ -679,6 +684,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Build robots that mine for you and buy the $50,000 Golden Robot King.',
     rules: [
       'Mine rocks, then sell stone and ore at the **shop** in the wall. The shopkeeper also gives you **$1 every 4 seconds**.',
+      'You start with one **Stone robot**.',
       'Buy **robots** that fly to rocks, mine them and drop the ore in crates.',
       'Build belts, grabbers, payers and crates to sell things by themselves.',
       'Blow up the boulders with **dynamite** to open the next cave and its robots.',
@@ -734,6 +740,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Win the race: finish 3 laps ahead of 5 rivals.',
     rules: [
       'Hold **drift** while turning. Sparks go blue → orange → purple; let go for a mini-turbo.',
+      'Pick from **7 tracks**. Turn off **Rivals stay close to you** for a plain race where nobody slows down or speeds up for you.',
       'Drifting and coins fill your **nitro** bar.',
       'Hit **boost pads** and fly off jumps.',
       'Press gas just before **GO** for a rocket start.',
@@ -1017,6 +1024,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Upgrade your boat until you can catch the Leviathan at 975 m.',
     rules: [
       'Cast off and your hook sinks. **Steer** it to touch fish on the way down and up.',
+      'Each trip somebody **wants** one kind of fish. It pays 4 times as much.',
       'Dodge **jellies**! A zap makes you drop a fish.',
       'Touch a **sea monster** to fight it: hold to reel, and keep the needle in the green. Too much and the line snaps!',
       'Sell your catch and **upgrade** your boat, line and lamp.',
@@ -1041,6 +1049,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Run a cozy cat café. Nobody leaves grumpy, and you can\'t fail.',
     rules: [
       'Customers sit down and think of a drink. Tap that drink to serve it.',
+      '⭐ A **food critic** pays 4 times as much if you\'re quick. A **?** is happy with any drink. In **rush hour** everyone pays double.',
       'Faster service and a cat nearby mean **bigger tips**.',
       'Tap a cat to **pet** it.',
       'Spend coins on new cats, drinks, decorations and tables.',
@@ -1063,6 +1072,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Grow a giant slime farm and launch the Slime Rocket.',
     rules: [
       'Tap slimes to squish out goo. A little goo drips **by itself**, right from the start.',
+      'Pens full? Press 💥 **Squish 2 together** to mix two slimes and make room.',
       'Buy more **slimes**. Each pen holds 10, so buy pens too.',
       '**Drag one slime onto another** and they squish into a brand-new slime! It makes 3× their goo in one spot. There are **55** to find, and each new kind makes all goo +2% forever.',
       'Machines and upgrades make more goo.',
@@ -1257,6 +1267,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Flip the coin. Heads or tails?',
     rules: [
       'Click the coin to flip it. Every flip pays a **penny**.',
+      '🎯 There\'s always a **goal** to go for, like 3 of the same side in a row. Each one pays more pennies than the last.',
       'Pennies also roll in **by themselves**, even when you are not flipping.',
       'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
       'The same side **3 times in a row** turns the coin to **ice** ❄️ (flips pay 3×). **5 in a row** sets it on **fire** 🔥 (10×). **10 in a row** is a surprise!',

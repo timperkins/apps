@@ -2,6 +2,7 @@
 // Tim: every clicker game always gives you idle income. So flips pay pennies into a bank, pennies also roll in
 // by themselves, and they buy penny jars (more every second) and polish (more every flip).
 // Tim's pick from the hooks list: the same side 3 times in a row turns the coin to ice, 5 sets it on fire, and 10 is a surprise (streak.ts).
+import { countFlip, goalNeed, goalPrize, goalText, type GoalSave } from './goals';
 import './style.css';
 import headsImg from './art/heads.webp';
 import tailsImg from './art/tails.webp';
@@ -15,6 +16,7 @@ import { together } from '../../net/together';
 const FACE = (src: string) => `<img src="${src}" alt="" draggable="false">`;
 
 const COUNT_KEY = 'coin-flip-count-v1';
+const GOAL_KEY = 'coin-flip-goal';
 const SAVE_KEY = 'coin-flip-save-v1';
 /** Pennies per second before you buy anything, and what each jar adds. */
 const BASE_IDLE = 0.2;
@@ -60,6 +62,7 @@ const game: GameModule = {
       </div></button>
       <p class="cf-result" aria-live="polite">&nbsp;<small>&nbsp;</small></p>
       <p class="cf-tally"><span>Heads: <b data-n="H">0</b></span><span>Tails: <b data-n="T">0</b></span></p>
+      <p class="cf-goal" aria-live="polite"></p>
       <p class="cf-points">Right guesses: <b>0</b></p>
       <p class="cf-friends"></p>
       <button class="cf-reset" data-a="reset">Reset count</button>
@@ -87,6 +90,17 @@ const game: GameModule = {
     const keepCount = () => { try { localStorage.setItem(COUNT_KEY, JSON.stringify(count)); } catch { /* storage full */ } };
     showCount();
     const bank = loadBank();
+    const goals: GoalSave = { goal: 0, got: 0 };
+    try {
+      const old = JSON.parse(localStorage.getItem(GOAL_KEY) || '{}') as Partial<GoalSave>;
+      goals.goal = Math.max(0, Math.floor(Number(old.goal) || 0)); goals.got = Math.max(0, Math.floor(Number(old.got) || 0));
+    } catch { /* a broken save: start with the first goal */ }
+    const goalEl = el.querySelector<HTMLElement>('.cf-goal')!;
+    const showGoal = () => {
+      const need = goalNeed(goals);
+      goalEl.innerHTML = `🎯 <b>${goalText(goals)}</b> ${need > 1 ? `${goals.got} of ${need} · ` : ''}<span>${whole(goalPrize(goals, idle(bank)))} pennies</span>`;
+    };
+    showGoal();
     const out = (k: string) => el.querySelector<HTMLElement>(`[data-b="${k}"]`)!;
     const jarBtn = el.querySelector<HTMLButtonElement>('[data-a="jar"]')!;
     const polishBtn = el.querySelector<HTMLButtonElement>('[data-a="polish"]')!;
@@ -258,7 +272,7 @@ const game: GameModule = {
         flipping = false;
         el.classList.remove('flipping');
         count[side]++;
-        const right = guess === side;
+        const right = guess === side, guessed = guess !== null;
         if (right) { points++; friends.score(points); el.querySelector('.cf-points b')!.textContent = String(points); }
         const say = landed(side);
         result.innerHTML = `${side === 'H' ? 'Heads!' : 'Tails!'}${guess ? (right ? ' 🎉' : ' 😅') : ''}<small>${say || '&nbsp;'}</small>`;
@@ -267,6 +281,15 @@ const game: GameModule = {
         el.querySelectorAll('[data-g]').forEach((b) => b.classList.remove('on'));
         drawFriends();
         bank.pennies += perFlip(bank) * PAYS[moodOf(streak)];
+        const prize = goalPrize(goals, idle(bank));
+        if (countFlip(goals, { side, right, guessed, streak })) {
+          bank.pennies += prize;
+          result.querySelector('small')!.textContent = `🎯 Goal done! +${whole(prize)} pennies`;
+          [784, 988, 1319].forEach((q, i) => window.setTimeout(() => ding(q, 0.25), 150 + i * 90));
+          sparkles.burst('spark', 40);
+        }
+        try { localStorage.setItem(GOAL_KEY, JSON.stringify(goals)); } catch { /* storage full */ }
+        showGoal();
         showBank();
         save();
         result.className = `cf-result ${side === 'H' ? 'heads' : 'tails'}`;
