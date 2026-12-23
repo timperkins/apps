@@ -799,6 +799,8 @@ let lastQuest='';function hudQuest(){const [a,b]=questText();const k=a+b;if(k===
 // ================== save ==================
 const SAVE_KEY='darkness-rising-save-v1';
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({hp:G_.hp,maxHp:G_.maxHp,weapons:G_.weapons,wi:G_.wi,abil:G_.abil,ai:G_.ai,glider:G_.glider,freed:G_.freed,darkDone:G_.darkDone,collected:G_.collected,rest:G_.rest,time:G_.time,everWeapon:G_.everWeapon,deaths:G_.deaths,playT:G_.playT,maxStam:G_.maxStam,apples:G_.apples,armor:G_.armor,shield:G_.shield}))}catch(e){}}
+// your things are kept every 20 seconds too, not only when you rest
+setInterval(()=>{if(started&&!paused&&G_.hp>0)save()},20000);
 function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(!s)return false;Object.assign(G_,s);return true}catch(e){return false}}
 
 // ================== input ==================
@@ -873,7 +875,7 @@ function resolveHit(){const w=G_.weapons[G_.wi];const def=w?WEAPONS[w.k]:{dmg:1,
     if(b.frozen>0){b.imp.addScaledVector(tmpV.set(dx/d,.35,dz/d),def.dmg*1.6+6*(def.knock||1));hitAny=true;FX.emit(b.pos.x,b.pos.y,b.pos.z,8,0xffd36a,4,.4,.3)}
     else if(b.kind==='orb'){b.vel.x+=dx/d*8;b.vel.z+=dz/d*8;b.vel.y+=3}
     else if(b.kind!=='crate'){b.vel.x+=dx/d*4*(def.knock||1);b.vel.z+=dz/d*4*(def.knock||1);hitAny=true}}
-  if(hitAny){SFX.hit();shake=Math.max(shake,.15);if(w){w.d--;if(w.d<=0){log(WEAPONS[w.k].name+' broke!');SFX.brk();FX.emit(pl.pos.x+fx,pl.pos.y+1.2,pl.pos.z+fz,20,0xddccbb,5,.6,.25);G_.weapons.splice(G_.wi,1);G_.wi=Math.max(0,Math.min(G_.wi,G_.weapons.length-1));equip()}else hudGear()}}}
+  if(hitAny){SFX.hit();shake=Math.max(shake,.15);if(w){w.d--;if(w.d===5)log(WEAPONS[w.k].name+' will break after 5 more hits!');if(w.d<=0){log(WEAPONS[w.k].name+' broke!');SFX.brk();FX.emit(pl.pos.x+fx,pl.pos.y+1.2,pl.pos.z+fz,20,0xddccbb,5,.6,.25);G_.weapons.splice(G_.wi,1);G_.wi=Math.max(0,Math.min(G_.wi,G_.weapons.length-1));equip()}else hudGear()}}}
 function hurtPlayer(dmg,from){if(pl.inv>0||G_.dead)return;
   // a shield blocks hits from the front while you aren't swinging
   if(G_.shield&&from&&from.x!=null&&pl.attackT<=0&&(pl.state==='ground'||pl.state==='climb')){const dx=from.x-pl.pos.x,dz=from.z-pl.pos.z,d=Math.hypot(dx,dz)||1;

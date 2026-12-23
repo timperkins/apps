@@ -224,10 +224,14 @@ const game: GameModule = {
         if (!canSpawn(area, x, y) || Math.hypot(x - player.x, y - player.y) < 6 || occupied(x, y)) continue;
         const legend = SPECIES[sp].rarity === 'legend';
         const [lo, hi] = legend ? [45, 50] : area.def.lv;
-        const lv = lo + Math.floor(Math.random() * (hi - lo + 1));
+        const lv = caveLv(lo + Math.floor(Math.random() * (hi - lo + 1)));
         wilds.push({ sp, lv, x, y, fx: x, fy: y, tx: x, ty: y, prog: 1, timer: 0.5 + Math.random() * 2, face: Math.random() < 0.5 ? 1 : -1 });
         return;
       }
+    }
+    /** A cave is the only way to the next city, so nothing in it is far stronger than your best pet. */
+    function caveLv(lv: number) {
+      return area.def.kind === 'cave' ? Math.min(lv, Math.max(3, ...teamPets().map((p) => p.l)) + 1) : lv;
     }
     const npcAt = (x: number, y: number) => area.npcs.find((n) => n.x === x && n.y === y);
     const occupied = (x: number, y: number) => !!npcAt(x, y) || wilds.some((w) => (w.x === x && w.y === y) || (w.tx === x && w.ty === y));
@@ -309,7 +313,7 @@ const game: GameModule = {
         }
         const [lo, hi] = n.lv;
         const lv = n.role === 'captain' ? Math.round(lo + ((hi - lo) * i) / Math.max(1, size - 1)) : lo + Math.floor(r() * (hi - lo + 1));
-        const p: Pet = { u: 0, s: sp.id, l: Math.max(2, lv), x: 0, h: 0 };
+        const p: Pet = { u: 0, s: sp.id, l: Math.max(2, n.role === 'battler' ? caveLv(lv) : lv), x: 0, h: 0 };
         p.h = maxHp(p);
         out.push(p);
       }
