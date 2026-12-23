@@ -204,3 +204,5 @@
 @media (max-width: 640px) {
   .md-btns button { width: 38px; }
 }
+
+.md-kinds { display: flex; flex-direction: column; gap: 4px; }

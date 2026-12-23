@@ -415,14 +415,15 @@ export class Host {
   canStart() { return this.phase === 'lobby' && this.players.size >= 3; }
   maxSneaks() { return this.players.size >= 5 ? 2 : 1; }
 
-  setSneaks(n: number) { this.set.sneaks = Math.max(1, Math.min(2, n)); }
+  /** 0 means nobody knows: one or two, picked in secret when the game starts. */
+  setSneaks(n: number) { this.set.sneaks = Math.max(0, Math.min(2, n)); }
   setTasks(n: number) { this.set.tasks = Math.max(2, Math.min(7, n)); }
 
   start() {
     if (!this.canStart()) return;
     const t = this.now();
     const all = [...this.players.values()];
-    const n = Math.min(this.set.sneaks, this.maxSneaks());
+    const n = Math.min(this.set.sneaks || 1 + Math.floor(Math.random() * 2), this.maxSneaks());
     const order = all.map((p) => ({ p, r: Math.random() })).sort((a, b) => a.r - b.r).map((o) => o.p);
     order.forEach((p, i) => {
       p.sneak = i < n;

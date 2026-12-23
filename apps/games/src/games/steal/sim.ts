@@ -102,6 +102,8 @@ export interface Snap {
   winner: number;
   /** Blocks: true while the game is the survive version. */
   survive?: 1;
+  /** The game was won and everyone plays on. */
+  endless?: 1;
   secret: number; // who secretly did double damage (only shown when the game is over)
 }
 export type Phase = 'play' | 'over';
@@ -120,6 +122,7 @@ export type Action =
   | { t: 'p'; x: number; y: number; z: number; yw: number; pt: number; h: number; l: number; sh?: number; c?: number }
   | { t: 'name'; name: string }
   | { t: 'taunt' }
+  | { t: 'more' } // the host: keep playing in this world after the end
   | { t: 'place'; x: number; y: number; z: number; s: number }
   | { t: 'break'; x: number; y: number; z: number }
   | { t: 'hit'; target: number }
@@ -155,6 +158,8 @@ export class Sim {
   players = new Map<number, SimPlayer>();
   mobs = new Map<number, Mob>();
   phase: Phase = 'play';
+  /** The game was won and the host chose to stay: nobody can win or be out anymore. */
+  endless = false;
   time = 0;
   winner = -1;
   secret = -1;
@@ -242,6 +247,7 @@ export class Sim {
     const p = this.players.get(slot);
     if (!p) return;
     switch (a.t) {
+      case 'more': if (slot === 0) this.more(); return;
       case 'p':
         if (a.l !== p.life || !(p.alive || p.out)) return;
         if (![a.x, a.y, a.z, a.yw, a.pt].every(Number.isFinite)) return;
@@ -476,7 +482,7 @@ export class Sim {
     o.fuel = 0;
     if (killer && killer !== o && this.playing(killer)) {
       killer.kills++; killer.hearts++; killer.dirty = true;
-      o.hearts--;
+      o.hearts = Math.max(this.endless ? 1 : 0, o.hearts - 1);
       this.say(`💖 ${killer.name} beat ${o.name} and stole a heart! (${killer.name} ${killer.hearts}, ${o.name} ${o.hearts})`, killer.color);
       this.out(killer.slot, { t: 'snd', s: 'heart', x: 0, y: 0, z: 0 });
     } else this.say(`💀 ${o.name} died.`, o.color);
@@ -527,13 +533,25 @@ export class Sim {
   }
 
   private checkWin() {
-    if (this.phase !== 'play' || this.survive) return;
+    if (this.phase !== 'play' || this.survive || this.endless) return;
     const left = [...this.players.values()].filter((p) => !p.out && p.hearts > 0);
     if (this.started >= 2 ? left.length <= 1 : left.length === 0) {
       this.phase = 'over';
       this.winner = left.length ? left[0].slot : -1;
       this.say(this.winner >= 0 ? `🏆 ${left[0].name} has all the hearts and wins!` : 'Game over!', left[0]?.color);
     }
+  }
+
+  /** After the end, the host can keep the world: everyone comes back and builds on, as long as they like. */
+  private more() {
+    if (this.phase !== 'over') return;
+    this.endless = true; this.phase = 'play'; this.winner = -1;
+    for (const p of this.players.values()) {
+      if (p.spawn < 0) continue;
+      p.hearts = Math.max(1, p.hearts); p.dirty = true;
+      if (p.out) { p.out = false; p.alive = false; p.respawnAt = this.time; }
+    }
+    this.say('🌍 The game goes on! Same world, same things. Nobody can be out now.');
   }
 
   /** Blocks: the sun comes up after the last night. The best survivor got destroyed the fewest times. */
@@ -641,7 +659,7 @@ export class Sim {
   // ---------- the clock ----------
   update(dt: number) {
     this.time += dt;
-    if (this.survive && this.phase === 'play' && this.time >= NIGHTS * DAY_LEN) this.survived();
+    if (this.survive && this.phase === 'play' && !this.endless && this.time >= NIGHTS * DAY_LEN) this.survived();
     this.stepArrows(dt);
     this.stepDrops(dt);
     this.spawnT -= dt;
@@ -1021,7 +1039,7 @@ export class Sim {
         (m.hurtT > 0 ? MFLAG.hurt : 0) | (m.owner >= 0 ? MFLAG.tamed : 0) | (m.target ? MFLAG.angry : 0), m.owner, Math.ceil(m.hp)]);
     }
     return {
-      t: 'S', phase: this.phase, time: +this.time.toFixed(2), ps, mobs, ...(this.survive ? { survive: 1 as const } : {}),
+      t: 'S', phase: this.phase, time: +this.time.toFixed(2), ps, mobs, ...(this.survive ? { survive: 1 as const } : {}), ...(this.endless ? { endless: 1 as const } : {}),
       drops: this.drops.map((d) => [d.id, itemIndex(d.item), +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2), d.n]),
       arrows: this.arrows.map((a) => [a.id, +a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2), +a.vx.toFixed(1), +a.vz.toFixed(1)]),
       score: [...this.players.values()].map((p) => [p.slot, p.kills, p.hearts, p.totalDeaths]),

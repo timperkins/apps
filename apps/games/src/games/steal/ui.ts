@@ -129,6 +129,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         if (sim) { ren.syncPlayers(m.ps, me); ren.syncMobs(m.mobs, me); }
         ren.setDrops(m.drops); ren.setArrows(m.arrows);
         if (m.phase === 'over' && !ended) endScreen(m.winner, m.secret);
+        else if (m.phase === 'play' && m.endless && ended && panelKind === 'end') { ended = false; panelKind = ''; dim.hidden = true; panel.innerHTML = ''; hudKey = ''; }
         return;
       }
       case 'me': {
@@ -554,8 +555,9 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     c.restore();
   }
 
-  function showEnd(title: string, text: string) {
-    openPanel('end', `<h2>${title}</h2>${text}<button class="bw-btn" data-a="go">Back to 2p Games</button>`, () => {
+  function showEnd(title: string, text: string, more = false) {
+    openPanel('end', `<h2>${title}</h2>${text}${more ? (sim ? '<button class="bw-btn" data-a="more">🌍 Keep playing in this world</button>' : '<p>The host can keep this world going.</p>') : ''}<button class="bw-btn" data-a="go">Back to 2p Games</button>`, () => {
+      panel.querySelector<HTMLElement>('[data-a="more"]')?.addEventListener('click', () => act({ t: 'more' }));
       panel.querySelector<HTMLElement>('[data-a="go"]')!.onclick = () => match.quit();
     });
   }
@@ -567,7 +569,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       const rows = (snap?.score ?? []).sort((a, b) => a[3] - b[3] || b[1] - a[1]).map(([slot, k, , d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === winner ? ' 🏅' : ''}</td><td>${d}</td><td>${k}</td></tr>`).join('');
       showEnd(`☀️ You survived ${NIGHTS} nights!`,
         `<p>${winner >= 0 ? `🏅 Best survivor: <b>${esc(names.get(winner) ?? 'Someone')}</b>${winner === me ? ' (that’s you!)' : ''}` : ''}</p>
-        <table class="bw-score"><tr><th></th><th>💥 Destroyed</th><th>🧟 Monsters</th></tr>${rows}</table>`);
+        <table class="bw-score"><tr><th></th><th>💥 Destroyed</th><th>🧟 Monsters</th></tr>${rows}</table>`, true);
       return;
     }
     const won = winner === me;
@@ -575,7 +577,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     const rows = (snap?.score ?? []).sort((a, b) => b[2] - a[2]).map(([slot, k, h, d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === secret ? ' 🤫' : ''}</td><td>${h}</td><td>${k}</td><td>${d}</td></tr>`).join('');
     showEnd(winner >= 0 ? `🏆 ${esc(names.get(winner) ?? 'Someone')} wins!${won ? ' That’s you!' : ''}` : 'Game over',
       `<table class="bw-score"><tr><th></th><th>💖 Hearts</th><th>Beat</th><th>Died</th></tr>${rows}</table>
-      ${secret >= 0 ? `<p>🤫 The secret: <b>${esc(names.get(secret) ?? 'Someone')}</b> did double damage the whole game!</p>` : ''}`);
+      ${secret >= 0 ? `<p>🤫 The secret: <b>${esc(names.get(secret) ?? 'Someone')}</b> did double damage the whole game!</p>` : ''}`, true);
   }
 
   // ---------- the screen ----------
@@ -595,8 +597,8 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     if (survive) {
       // night N is the end of day N; the game ends the morning after night NIGHTS
       const left = s ? Math.max(0, Math.ceil((NIGHTS * DAY_LEN - s.time) / 60)) : NIGHTS * DAY_LEN / 60;
-      meEl.innerHTML = `<span class="st-hearts" style="--c:${COLORS[mine.color].color}">${night ? `🌙 Night ${Math.min(NIGHTS, day)} of ${NIGHTS}` : `☀️ Day ${Math.min(NIGHTS + 1, day)}`}</span>
-        <span>⏳ ${left} min till the sun comes up for good</span>`;
+      meEl.innerHTML = `<span class="st-hearts" style="--c:${COLORS[mine.color].color}">${s?.endless ? `${night ? '🌙 Night' : '☀️ Day'} ${day}` : night ? `🌙 Night ${Math.min(NIGHTS, day)} of ${NIGHTS}` : `☀️ Day ${Math.min(NIGHTS + 1, day)}`}</span>
+        <span>${s?.endless ? '🌍 Playing on for fun' : `⏳ ${left} min till the sun comes up for good`}</span>`;
       if (s) {
         const sc = new Map(s.score.map((x) => [x[0], x]));
         teamsEl.innerHTML = s.ps.filter((p) => !(p[8] & FLAG.out)).map((p) => {

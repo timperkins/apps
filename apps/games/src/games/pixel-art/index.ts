@@ -19,6 +19,11 @@ const COLORS = [
 ];
 const SIZES = [1, 2, 4, 8, 16, 32];
 const ZOOMS = [1, 2, 4, 8, 16];
+const STAR_KEY = 'pixel-art-stars';
+const IDEAS = [
+  'a sleepy cat', 'a rocket', 'your favorite food', 'a tiny house', 'a dragon', 'a sunset', 'a robot', 'an underwater city', 'a snowman', 'a treehouse', 'a silly monster', 'a birthday cake',
+  'a pirate ship', 'yourself', 'a castle at night', 'a jungle', 'a flying whale', 'a race car', 'a flower garden', 'a new flag', 'the moon', 'a haunted tree', 'a penguin on vacation', 'a superhero',
+];
 const TOOLS: { id: Tool; icon: string; name: string; key: string }[] = [
   { id: 'pen', icon: '✏️', name: 'Pencil', key: 'B' },
   { id: 'eraser', icon: '🧽', name: 'Eraser', key: 'E' },
@@ -57,11 +62,14 @@ const game: GameModule = {
           <button class="pa-btn" data-a="new" title="New picture">📄 New</button>
           <button class="pa-btn pa-save" data-a="save" title="Save (Ctrl+S)">💾 Save</button>
           <button class="pa-btn" data-a="gallery" title="Your saved pictures">🖼️ My art</button>
+          <button class="pa-btn" data-a="idea" title="Give me something to draw">🎯 Idea</button>
           <button class="pa-btn" data-a="copy" title="Copy the picture so you can paste it somewhere else (Ctrl+C)">📋 Copy</button>
         </span>
       </div>
       <div class="pa-stage"><div class="pa-paper"><canvas class="pa-canvas" width="${ART_W}" height="${ART_H}"></canvas><div class="pa-grid"></div></div></div>
       <div class="pa-status"><span class="pa-name"></span><span class="pa-pos"></span></div>
+      <div class="pa-idea" hidden></div>
+      <canvas class="pa-loupe" width="132" height="132" hidden></canvas>
       <div class="pa-toast" aria-live="polite"></div>
     </div>`;
 
@@ -219,6 +227,42 @@ const game: GameModule = {
       ];
     }
 
+    // ---------- a magnifier for fingers: they cover the squares they draw on ----------
+    const loupe = el.querySelector<HTMLCanvasElement>('.pa-loupe')!;
+    const lctx = loupe.getContext('2d')!;
+    function showLoupe(e: PointerEvent) {
+      const r = canvas.getBoundingClientRect();
+      if (e.pointerType !== 'touch' || r.width / ART_W > 14) return;
+      const [x, y] = squareAt(e), n = 11, px = 132 / n;
+      lctx.imageSmoothingEnabled = false;
+      lctx.fillStyle = '#fff'; lctx.fillRect(0, 0, 132, 132);
+      lctx.drawImage(canvas, x - 5, y - 5, n, n, 0, 0, 132, 132);
+      const s = Math.min(n, size), o = Math.floor(s / 2);
+      lctx.lineWidth = 2; lctx.strokeStyle = '#ff3b6b'; lctx.strokeRect((5 - o) * px, (5 - o) * px, s * px, s * px);
+      const box = el.getBoundingClientRect(), above = e.clientY - box.top > 190;
+      loupe.style.left = `${Math.max(6, Math.min(box.width - 138, e.clientX - box.left - 66))}px`;
+      loupe.style.top = `${above ? e.clientY - box.top - 186 : e.clientY - box.top + 60}px`;
+      loupe.hidden = false;
+    }
+
+    // ---------- ideas: something to draw, and a star for each one you save ----------
+    const ideaEl = el.querySelector<HTMLDivElement>('.pa-idea')!;
+    let idea = '';
+    const stars = () => Number(localStorage.getItem(STAR_KEY)) || 0;
+    function newIdea() {
+      let next = idea;
+      while (next === idea) next = IDEAS[Math.floor(Math.random() * IDEAS.length)];
+      idea = next;
+      ideaEl.hidden = false;
+      ideaEl.textContent = `🎯 Draw ${idea}, then save it for a ⭐ (you have ${stars()})`;
+    }
+    function ideaDone() {
+      if (!idea) return;
+      localStorage.setItem(STAR_KEY, String(stars() + 1));
+      toast(`⭐ You drew ${idea}! That's ${stars()} star${stars() === 1 ? '' : 's'}.`);
+      idea = ''; ideaEl.hidden = true;
+    }
+
     let drawing = false;
     let panning: { x: number; y: number; sl: number; st: number } | null = null;
     let last: [number, number] = [0, 0];
@@ -253,6 +297,7 @@ const game: GameModule = {
       stroke = { s: size, c: tool === 'eraser' ? null : color, p: [x, y] };
       if (!kept) dirty = true;
       stage.setPointerCapture(e.pointerId);
+      showLoupe(e);
       refreshBar();
     });
     stage.addEventListener('pointermove', (e) => {
@@ -273,8 +318,9 @@ const game: GameModule = {
         if (p[0] !== last[0] || p[1] !== last[1]) stroke?.p.push(p[0], p[1]);
         last = p;
       }
+      showLoupe(e);
     });
-    const stop = () => { sendStroke(); stroke = null; drawing = false; panning = null; };
+    const stop = () => { loupe.hidden = true; sendStroke(); stroke = null; drawing = false; panning = null; };
     stage.addEventListener('pointerup', stop);
     stage.addEventListener('pointercancel', stop);
     stage.addEventListener('pointerleave', () => { posEl.textContent = ''; });
@@ -346,6 +392,7 @@ const game: GameModule = {
         artId = saveArt(artId, artName, canvas);
         dirty = false;
         toast(`Saved "${artName}"`);
+        ideaDone();
       } catch {
         toast('Out of room on this device. Delete some pictures in My art.');
       }
@@ -474,6 +521,7 @@ const game: GameModule = {
       if (a === 'new' && !notMine()) unsavedThen(startNew);
       if (a === 'save') save();
       if (a === 'gallery') gallery();
+      if (a === 'idea') newIdea();
       if (a === 'copy') void copyPicture();
     }
 

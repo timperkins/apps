@@ -4,7 +4,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import {
   BEAT, LANES, LANE_H, NOTE_NAMES, Ride, TEMPOS, TOP, WORLD_H, WORLD_W,
-  demoLines, finalBonuses, laneOf, laneY, noteName, rating, scoreNote, segAt, springSpots, yOn,
+  demoLines, finalBonuses, magicLines, laneOf, laneY, noteName, rating, scoreNote, segAt, springSpots, yOn,
   type Award, type Line, type Played, type Pt, type RideEvent, type Tempo,
 } from './game';
 import { nameTag, together } from '../../net/together';
@@ -69,6 +69,7 @@ const game: GameModule = {
         <button data-b="snap" title="Snap taps to notes and beats">🧲</button>
         <button data-b="inst" title="Instrument"></button>
         <button data-b="tempo" title="Speed"></button>
+        <button data-b="magic" title="Make me a tune that sounds good">🪄</button>
         <button data-b="demo" title="Load the starter song">🎼</button>
         <button data-b="mute" title="Sound"></button>
         <button data-b="help" title="How to play">❓</button>
@@ -182,6 +183,7 @@ const game: GameModule = {
           break;
         }
         case 'tempo': settings.tempo = TEMPO_ORDER[(TEMPO_ORDER.indexOf(settings.tempo) + 1) % 3]; saveSettings(); if (ride) ride.speed = TEMPOS[settings.tempo]; break;
+        case 'magic': pushUndo(); lines = magicLines(); tapLine = null; save(); camX = -GUTTER / scale - 20; break;
         case 'demo': pushUndo(); lines = demoLines(); tapLine = null; save(); camX = -GUTTER / scale - 20; break;
         case 'mute': setMuted(!isMuted()); break;
         case 'help': helpEl.classList.remove('hidden'); break;

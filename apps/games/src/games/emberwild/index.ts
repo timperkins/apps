@@ -33,12 +33,23 @@ type Act =
   | { a: 'dir'; x: number; y: number; dir: number };
 type ToHost =
   | { t: 'me'; x: number; y: number; face: number; moving: boolean; swimming: boolean; gliding: boolean; mine: { x: number; y: number } | null }
-  | { t: 'act'; act: Act };
+  | { t: 'act'; act: Act }
+  | { t: 'hi'; id: string };
 type ToFriend =
   | { t: 'init'; seed: number; diff: number[]; machines: Snap['machines'] }
   | { t: 's'; s: Snap; snd: string[] }
   | { t: 'msg'; text: string }
   | { t: 'loot'; got: string[] };
+
+/** A made-up id for this device, so a friend's world knows it's you again. */
+function deviceId() {
+  let id = localStorage.getItem('emberwild-device');
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => n.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('emberwild-device', id); } catch { /* full or private: a new one next time */ }
+  }
+  return id;
+}
 
 function readSave(): SaveData | null {
   try {
@@ -202,6 +213,7 @@ const game: GameModule = {
       else badge.set(net.code, [...new Set([0, net.slot, ...g.others.map((o) => o.slot)])].sort(), net.slot);
     }
     function endNet() {
+      if (net?.role === 'host') for (const h of g.others) g.keepGuest(h);
       net?.close();
       net = null;
       g.others = [];
@@ -283,6 +295,8 @@ const game: GameModule = {
         worldFrom.set(slot, g.worldLog.length);
       });
       s.onLeave((slot) => {
+        const gone = g.other(slot);
+        if (gone) g.keepGuest(gone);
         g.others = g.others.filter((h) => h.slot !== slot);
         worldFrom.delete(slot);
         toast(`${PLAYER_NAMES[slot]} left.`);
@@ -292,7 +306,9 @@ const game: GameModule = {
         const m = raw as ToHost;
         const h = g.other(slot);
         if (net !== s || !m || !h) return;
-        if (m.t === 'me') g.setOther(slot, m);
+        if (m.t === 'hi' && typeof m.id === 'string' && /^[0-9a-f]{16}$/.test(m.id)) {
+          if (g.welcomeBack(h, m.id)) s.send(slot, { t: 'msg', text: 'Welcome back! You have everything you had here last time.' } satisfies ToFriend);
+        } else if (m.t === 'me') g.setOther(slot, m);
         else if (m.t === 'act' && m.act && !h.dead) {
           const got = g.as(h, () => runAct(m.act));
           if (got) s.send(slot, { t: 'loot', got } satisfies ToFriend);
@@ -339,6 +355,7 @@ const game: GameModule = {
           g.name = h.name;
           ready = true;
           beginPlay();
+          toHost({ t: 'hi', id: deviceId() });
           toast(`You're ${PLAYER_NAMES[s.slot]}! Your bag is your own; the world and its machines are shared.`);
         } else if (!ready) return;
         else if (m.t === 's') {

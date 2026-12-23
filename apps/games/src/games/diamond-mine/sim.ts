@@ -55,6 +55,7 @@ export class Sim {
   miners: Miner[] = [];
   guards: Guard[] = [];
   rush = false; rushLeft = 0; rushT = 0;
+  private quietT = 0;
   snoopIn = 6; seenCool = 0; inCave = false;
   time = 0; fullT = 0; outside = { x: 0, y: 0 };
   ev: Ev[] = [];
@@ -269,6 +270,10 @@ export class Sim {
     });
     const busyMiners = this.miners.filter((m) => m.state === 'snoop' || m.state === 'blocked' || m.state === 'attack' || m.state === 'grab' || m.state === 'thief');
     if (s.susp > this.suspFloor()) s.susp = Math.max(this.suspFloor(), s.susp - dt * 0.28);
+
+    // people forget: one rumor fades after three quiet minutes
+    this.quietT = this.rush || !s.leaks || busyMiners.length ? 0 : this.quietT + dt;
+    if (this.quietT > 180) { this.quietT = 0; s.leaks--; this.note(`😌 People are forgetting a rumor. (${s.leaks} of ${LEAKS_MAX} before a diamond rush)`); }
 
     // someone sees you slip in or out
     this.seenCool -= dt;
