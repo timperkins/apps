@@ -9,6 +9,7 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordStat } from '../../hub/account';
+import { cleanCharacter, getCharacter } from '../../hub/character';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { SnapBuffer, lerp } from '../../net/smooth';
 import { B, PLOTS, RIVAL_SPOTS, World, atTownShop, dirOf, inTownShop, rivalAt, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
@@ -200,7 +201,7 @@ const game: GameModule = {
         code = hostLink?.code ?? '';
         if (code) partyHosted('cook', code);
         enterPlay();
-        h.addPlayer(0, name);
+        h.addPlayer(0, name, false, 1, getCharacter());
         if (hostLink) {
           const hl = hostLink;
           let nextId = 1;
@@ -219,7 +220,7 @@ const game: GameModule = {
               if (host.freePlot() < 0) { const bot = [...host.players.values()].reverse().find((p) => p.bot); if (bot) host.removePlayer(bot.id); }
               id = nextId++;
               keyToId.set(key, id);
-              const p = host.addPlayer(id, String(m.name ?? 'Baker'));
+              const p = host.addPlayer(id, String(m.name ?? 'Baker'), false, 1, cleanCharacter(m.look));
               if (!p) { sendTo.get(key)?.({ t: 'full' }); keyToId.delete(key); return; }
               toastAllLocal(`${p.name} joined!`);
               return;
@@ -261,7 +262,7 @@ const game: GameModule = {
         showMenu(got ? 'The host closed the game.' : 'Could not join that game.', true);
       });
       enterPlay();
-      link.send({ t: 'hi', name } satisfies ToHost);
+      link.send({ t: 'hi', name, look: getCharacter() } satisfies ToHost);
     }
 
     function enterPlay() {
@@ -839,7 +840,7 @@ const game: GameModule = {
           const o = pa.get(p[0]) ?? p;
           const r = names.get(p[0]);
           let dyaw = p[4] - o[4]; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-          return { id: p[0], x: lerp(o[1], p[1], f), y: lerp(o[2], p[2], f), z: lerp(o[3], p[3], f), yaw: o[4] + dyaw * f, pitch: lerp(o[5], p[5], f), held: p[6], loot: p[7], name: r?.name ?? '…', color: r?.color ?? 0 };
+          return { id: p[0], x: lerp(o[1], p[1], f), y: lerp(o[2], p[2], f), z: lerp(o[3], p[3], f), yaw: o[4] + dyaw * f, pitch: lerp(o[5], p[5], f), held: p[6], loot: p[7], name: r?.name ?? '…', look: r?.look, color: r?.color ?? 0 };
         });
         ren.syncPlayers(ps, myId);
         const na = new Map(a.n.map((n) => [n[0], n]));

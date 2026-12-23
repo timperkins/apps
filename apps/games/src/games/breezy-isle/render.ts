@@ -1,4 +1,5 @@
 // Breezy Isle drawing: isometric tiles and everything on them, all drawn in code.
+import { drawBlocky, folk } from '../../hub/blocky';
 import type { Ground, Obj } from './world';
 
 export const groundHeight = (g: Ground) => (g === 'water' ? 0 : g === 'sand' ? 0.14 : 0.22);
@@ -331,29 +332,8 @@ const HAIRS = ['#3b2a1a', '#e8c26a', '#16141a', '#a5502a', '#6b4a2b'];
 
 export function drawIslander(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, look: number, walking: number, flip: boolean) {
   const hop = Math.abs(Math.sin(walking * Math.PI * 2)) * u * 0.03;
-  ctx.save();
-  ctx.translate(x, y);
-  if (flip) ctx.scale(-1, 1);
-  ctx.fillStyle = 'rgba(0,0,0,.18)';
-  ctx.beginPath(); ctx.ellipse(0, 0, u * 0.07, u * 0.035, 0, 0, 7); ctx.fill();
-  ctx.translate(0, -hop);
-  ctx.strokeStyle = 'rgba(40,30,50,.6)'; ctx.lineWidth = Math.max(1, u / 30);
-  // legs
-  ctx.fillStyle = '#3d4a7a';
-  const leg = Math.sin(walking * Math.PI * 2) * u * 0.015;
-  ctx.fillRect(-u * 0.035 + leg, -u * 0.07, u * 0.028, u * 0.07);
-  ctx.fillRect(u * 0.008 - leg, -u * 0.07, u * 0.028, u * 0.07);
-  // body
-  ctx.fillStyle = SHIRTS[look % SHIRTS.length];
-  ctx.beginPath(); ctx.roundRect(-u * 0.05, -u * 0.16, u * 0.1, u * 0.1, u * 0.03); ctx.fill(); ctx.stroke();
-  // head
-  ctx.fillStyle = SKINS[(look >> 2) % SKINS.length];
-  ctx.beginPath(); ctx.arc(0, -u * 0.21, u * 0.055, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = HAIRS[(look >> 4) % HAIRS.length];
-  ctx.beginPath(); ctx.arc(0, -u * 0.225, u * 0.056, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
-  ctx.fillStyle = '#222';
-  ctx.beginPath(); ctx.arc(u * 0.022, -u * 0.21, u * 0.009, 0, 7); ctx.fill();
-  ctx.restore();
+  const who = { ...folk(look), shirt: SHIRTS[look % SHIRTS.length], skin: SKINS[(look >> 2) % SKINS.length], hair: HAIRS[(look >> 4) % HAIRS.length] };
+  drawBlocky(ctx, x, y - hop, u * 0.3, who, { step: Math.sin(walking * Math.PI * 2), look: flip ? -0.6 : 0.6 });
 }
 
 /** A small preview of a tool, drawn into a toolbar button canvas. */

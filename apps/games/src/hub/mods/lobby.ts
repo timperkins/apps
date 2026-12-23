@@ -11,7 +11,7 @@ const seenOn = (b: HTMLElement, w: Window) => {
 };
 
 /** A page where you pick a level or how hard it is. */
-const PICK = /🔒|(easy|medium|normal|hard)$/i;
+const PICK = /🔒(?!.*⭐)|(easy|medium|normal|hard)$/i;
 
 export function inLobby(root: ParentNode, w: Window): boolean {
   let picks = 0;

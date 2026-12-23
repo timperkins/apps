@@ -77,6 +77,8 @@ function showTab() {
   if (here) { hadLobby = true; away = 0; } else away++;
   // two looks in a row, so it doesn't blink while a menu changes pages
   tab.classList.toggle('away', hadLobby && away > 1);
+  // no lobby in this game: after a few seconds it gets slim, so it covers less of the game
+  tab.classList.toggle('slim', !hadLobby && away > 15);
 }
 export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => void) {
   if (entry.id === 'my-character' || entry.id === 'party') return; // pages, not games

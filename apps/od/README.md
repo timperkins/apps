@@ -7,6 +7,7 @@ An isometric cartoon heist game at [od.trom.dev](https://od.trom.dev). Built fro
 - **Computer:** WASD or arrows to move, **Shift** to punch, **Space** to jump, **F** for the flamethrower, **E** to use, **P** for the phone.
 - **Rules:** press **R** and **U** together to open (or close) the phone's Rules tab.
 - **Secret hack:** **Shift+H** catches the closest stealer instantly; Shift+H then a number (1, 2, 3, 4...) catches that many.
+- **Jumping** is a real jump: you push off, tuck your legs with your arms up, then land with bent knees, a thud and dust. Only the springy pads in the Jail go BOING.
 - **Backup:** on duty, tap **S** (or the CALL button) to call cops, or troops if you're in the army. **Q** (or SWAP) changes your army weapon.
 - **Phone/tablet:** joystick on the left half of the screen, red **Punch**, green **Jump** and blue **Use** buttons on the right, phone button top right.
 

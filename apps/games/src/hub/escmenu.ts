@@ -6,6 +6,7 @@ import { saveNow } from './account';
 import { musicFor, musicOn, setMusicOn } from './music';
 import { setPaused } from './mods/clock';
 import { openModsPanel } from './mods/panel';
+import { openComments } from './comments';
 
 let box: HTMLElement | null = null;
 let forwarding = false;
@@ -74,6 +75,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
       <button class="hub-btn" data-a="close">▶ Keep playing</button>
       <button class="hub-btn" data-a="mods">🧩 Mods, settings and Advanced</button>
       <button class="hub-btn ghost" data-a="rules">📜 Rules</button>
+      <button class="hub-btn ghost" data-a="comments">💬 Comments</button>
       <button class="hub-btn ghost" data-a="save">💾 Save</button>
       ${musicFor(entry.id) ? `<button class="hub-btn ghost" data-a="music">${musicLabel()}</button>` : ''}
       <button class="hub-btn ghost" data-a="game">⚙️ Game's own menu</button>
@@ -90,6 +92,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     if (a === 'close') closeEscMenu();
     else if (a === 'mods') { closeEscMenu(); openModsPanel(entry); }
     else if (a === 'rules') { closeEscMenu(); openRulesFn?.(); }
+    else if (a === 'comments') { closeEscMenu(); openComments(entry.id, entry.title); }
     else if (a === 'music') { setMusicOn(!musicOn()); t.closest('button')!.textContent = musicLabel(); }
     else if (a === 'game') { closeEscMenu(); forwardEsc(); }
     else if (a === 'quit') {

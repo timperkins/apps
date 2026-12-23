@@ -1,6 +1,7 @@
 // Steal! rules. The host's computer runs this. Friends walk their own player around and send the host
 // where they are and what they did; the host checks it, keeps health, hearts and inventories, runs the
 // animals, the monsters and the bots, and sends everyone what changed.
+import type { Character } from '../../hub/character';
 import type { BotLevel } from '../2p-games/match';
 import {
   B, EYE, H, W, D, World, body, dirOf, liquid, overlaps, rayBody, rngOf, step, type Body,
@@ -70,7 +71,7 @@ interface Drop { id: number; item: ItemId; n: number; x: number; y: number; z: n
 interface Arrow { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: number; mob: number; dmg: number; life: number }
 
 export interface SimPlayer {
-  slot: number; name: string; bot: boolean; color: number; spawn: number;
+  slot: number; name: string; look?: Character; bot: boolean; color: number; spawn: number;
   b: Body; yaw: number; pitch: number; held: number; life: number;
   hp: number; alive: boolean; out: boolean; respawnAt: number;
   inv: Slot[]; hearts: number; fuel: number;
@@ -113,7 +114,7 @@ export type ToFriend =
   | { t: 'say'; m: string; c?: number }
   | { t: 'snd'; s: string; x: number; y: number; z: number }
   | { t: 'err'; m: string }
-  | { t: 'names'; l: [number, string][] }
+  | { t: 'names'; l: [slot: number, name: string, look?: Character][] }
   | { t: 'bub'; slot: number; m: string };
 export type Action =
   | { t: 'p'; x: number; y: number; z: number; yw: number; pt: number; h: number; l: number; sh?: number; c?: number }
@@ -175,7 +176,7 @@ export class Sim {
    * destroyed but you DROP 1 item from your inventory"): nobody can hurt another player, dying drops one stack
    * and nothing else, and everyone tries to last until the morning after night ${NIGHTS}.
    */
-  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1, readonly survive = false) {
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean; look?: Character }[], private out: Out, botLevel: BotLevel = 1, readonly survive = false) {
     this.sk = BOT_SKILL[botLevel];
     this.rnd = rngOf(seed ^ 0x5eed);
     this.w = new World(seed);
@@ -191,13 +192,13 @@ export class Sim {
     this.out(-1, { t: 'snd', s: 'horn', x: 0, y: 0, z: 0 });
   }
 
-  addPlayer(p: { slot: number; name: string; bot: boolean }) {
+  addPlayer(p: { slot: number; name: string; bot: boolean; look?: Character }) {
     const used = new Set([...this.players.values()].map((q) => q.spawn));
     let spawn = 0; while (used.has(spawn)) spawn++;
     const full = spawn >= MAX_PLAYERS;
     const at = full ? { x: W / 2, y: 140, z: D / 2 } : this.w.spawnPoint(spawn);
     const sp: SimPlayer = {
-      slot: p.slot, name: p.name, bot: p.bot, color: full ? 0 : spawn, spawn: full ? -1 : spawn,
+      slot: p.slot, name: p.name, look: p.look, bot: p.bot, color: full ? 0 : spawn, spawn: full ? -1 : spawn,
       b: body(at.x, at.y, at.z), yaw: 0, pitch: 0, held: 0, life: 1,
       hp: MAX_HP, alive: !full, out: full, respawnAt: 0,
       inv: Array(SLOTS).fill(null), hearts: full ? 0 : START_HEARTS, fuel: 0,
@@ -225,7 +226,7 @@ export class Sim {
   }
 
   private say(m: string, c?: number) { this.out(-1, { t: 'say', m, c }); }
-  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name]) }); }
+  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name, p.look]) }); }
   private snd(s: string, x: number, y: number, z: number) { this.out(-1, { t: 'snd', s, x, y, z }); }
   private err(slot: number, m: string) { this.out(slot, { t: 'err', m }); }
 

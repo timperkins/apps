@@ -6,10 +6,21 @@ import type { GameModule } from '../types';
 import { SHAPES, edgeKey, shapeSvg, type Shape } from './shapes';
 import { chime, finish, isMuted, nope, setMuted, tap, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const SAVE_KEY = 'skystitch-found-v1';
 
-interface Star { x: number; y: number; r: number; phase: number; shape: boolean }
+/** Advanced mode's power cards. */
+const CARDS: Card[] = [
+  { id: 'time', icon: '🌙', name: 'Longer night', note: 'Every sky starts with 8 more seconds.' },
+  { id: 'dew', icon: '⏳', name: 'Star time', note: 'Every right line gives you half a second more.' },
+  { id: 'thread', icon: '🧵', name: 'Magic thread', note: 'More of your lines stitch another line for free.', max: 3 },
+  { id: 'gold', icon: '🌟', name: 'Golden sky', note: 'One more golden star in every sky.', max: 3 },
+  { id: 'calm', icon: '🧹', name: 'Clear sky', note: 'Three fewer extra stars in every sky.', max: 4 },
+  { id: 'soft', icon: '🩹', name: 'Oops', note: 'A wrong line costs you a second less.', max: 3 },
+];
+
+interface Star { x: number; y: number; r: number; phase: number; shape: boolean; gold?: boolean }
 interface Fade { a: number; b: number; t: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; life: number }
 
@@ -70,6 +81,8 @@ const game: GameModule = {
     let completeAt = 0;
     let shooting: { x: number; y: number; vx: number; vy: number; t: number } | null = null;
     let nextShoot = 3000;
+    // Advanced mode: stitch the picture before the sun comes up
+    let night = 0, nightMax = 0, prev = 0;
     let raf = 0;
     let box = { x: 0, y: 0, s: 1 };
 
@@ -165,7 +178,7 @@ const game: GameModule = {
       const r = rng(1000 + i * 77);
       stars = level.stars.map(([x, y]) => ({ x, y, r: 0.9 + r() * 0.35, phase: r() * 6.28, shape: true }));
       // Extra stars that are not part of the picture, kept away from its lines.
-      const extra = 4 + Math.floor(i / 2);
+      const extra = modOn('clear') ? 0 : Math.max(0, 4 + Math.floor(i / 2) + (advanced() ? 4 : 0) - 3 * perk('calm'));
       let tries = 0;
       while (stars.length < level.stars.length + extra && tries++ < 2000) {
         const x = -0.5 + r() * 11, y = -0.5 + r() * 11;
@@ -173,6 +186,13 @@ const game: GameModule = {
         if (level.lines.some(([a, b]) => segDist(x, y, ...level!.stars[a], ...level!.stars[b]) < 0.9)) continue;
         stars.push({ x, y, r: 0.8 + r() * 0.35, phase: r() * 6.28, shape: false });
       }
+      if (advanced()) {
+        for (let n = 1 + perk('gold'); n > 0; n--) {
+          const plain = stars.slice(0, level.stars.length).filter((s) => !s.gold);
+          if (plain.length) plain[Math.floor(Math.random() * plain.length)].gold = true;
+        }
+      }
+      nightMax = night = 16 + level.lines.length * 2.6 + 8 * perk('time');
       done = new Map(); fades = []; sparks = []; hint = null;
       selected = -1; dragging = false; completeAt = 0;
       renderHud();
@@ -202,13 +222,43 @@ const game: GameModule = {
           chime(done.size - 1);
           if (hint && edgeKey(hint.a, hint.b) === k) hint = null;
           for (const i of [a, b]) burst(sx(stars[i].x), sy(stars[i].y), 6);
+          gameEvent('score');
+          if (advanced()) night = Math.min(nightMax, night + 1 + 0.5 * perk('dew'));
+          let free = modOn('chain') ? 1 : 0;
+          if (perk('thread') && done.size % (6 - perk('thread')) === 0) free++;
+          for (const i of [a, b]) if (stars[i].gold) { stars[i].gold = false; free += 2; burst(sx(stars[i].x), sy(stars[i].y), 26); }
+          while (free-- > 0) stitchFree(b);
           renderHud();
           if (done.size === level.lines.length) complete();
         }
         return true;
       }
-      if (loud) { fades.push({ a, b, t: performance.now() }); nope(); }
+      if (loud) {
+        fades.push({ a, b, t: performance.now() }); nope();
+        if (advanced()) night -= Math.max(0, 3 - perk('soft'));
+      }
       return false;
+    }
+
+    /** Stitches one missing line by itself, near star `at` if there is one. */
+    function stitchFree(at: number) {
+      const left = level!.lines.filter(([a, b]) => !done.has(edgeKey(a, b)));
+      const l = left.find(([a, b]) => a === at || b === at) ?? left[0];
+      if (!l) return;
+      done.set(edgeKey(l[0], l[1]), performance.now() + 120);
+      if (hint && edgeKey(hint.a, hint.b) === edgeKey(l[0], l[1])) hint = null;
+      for (const i of l) burst(sx(stars[i].x), sy(stars[i].y), 8);
+    }
+
+    /** Advanced mode: the night runs out and this sky starts again. */
+    function nightTick(dt: number) {
+      if (!level || completeAt || !advanced()) return;
+      night -= dt;
+      if (night > 0) return;
+      nope();
+      startLevel(levelIdx);
+      const tip = ui.querySelector('.sk-tip');
+      if (tip) tip.textContent = '🌅 The sun came up! Try this sky again.';
     }
 
     function complete() {
@@ -220,7 +270,8 @@ const game: GameModule = {
       recordResult({ game: 'skystitch', outcome: 'win' });
       setTimeout(finish, 250);
       level!.stars.forEach(([x, y]) => burst(sx(x), sy(y), 14));
-      setTimeout(() => showDone(first), 1400);
+      const at = level;
+      setTimeout(() => { if (level !== at || !completeAt) return; showDone(first); offerCards(`${at!.name} is stitched!`, CARDS); }, 1400);
     }
 
     function burst(x: number, y: number, n: number) {
@@ -369,6 +420,7 @@ const game: GameModule = {
       g.globalAlpha = 1;
       drawShootingStar(now);
 
+      nightTick(Math.min(0.1, (now - prev) / 1000)); prev = now;
       if (level) drawLevel(now, tsec);
       drawSparks(now);
     }
@@ -408,6 +460,29 @@ const game: GameModule = {
         }
       }
 
+      // The sky guide mod always shows the next line
+      if (modOn('guide') && !completeAt) {
+        const next = lv.lines.find(([a, b]) => (a === selected || b === selected) && !done.has(edgeKey(a, b))) ?? lv.lines.find(([a, b]) => !done.has(edgeKey(a, b)));
+        if (next) {
+          g.save(); g.globalAlpha = 0.5; g.strokeStyle = '#ffe9a8'; g.lineWidth = 2; g.setLineDash([3, 9]);
+          g.beginPath(); g.moveTo(sx(stars[next[0]].x), sy(stars[next[0]].y)); g.lineTo(sx(stars[next[1]].x), sy(stars[next[1]].y)); g.stroke();
+          g.restore();
+        }
+      }
+      // Advanced mode: how much night is left, and the sky turning pink as the sun comes up
+      if (advanced() && !completeAt) {
+        const k = Math.max(0, night / nightMax);
+        if (k < 0.35) {
+          const dawn = g.createLinearGradient(0, H * 0.4, 0, H);
+          dawn.addColorStop(0, 'rgba(255,140,120,0)'); dawn.addColorStop(1, `rgba(255,150,110,${0.55 * (1 - k / 0.35)})`);
+          g.fillStyle = dawn; g.fillRect(0, 0, W, H);
+        }
+        const bw = Math.min(200, W * 0.3), bx = (W - bw) / 2, by = 62;
+        g.fillStyle = 'rgba(10,12,40,.6)'; g.fillRect(bx, by, bw, 10);
+        g.fillStyle = k < 0.25 ? '#ff9a7a' : '#ffe2a0'; g.fillRect(bx, by, bw * k, 10);
+        g.font = '14px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('🌙', bx - 14, by + 10); g.fillText('🌅', bx + bw + 14, by + 10);
+      }
+
       // Wrong lines fade away
       fades = fades.filter((f) => now - f.t < 700);
       for (const f of fades) {
@@ -424,7 +499,7 @@ const game: GameModule = {
       for (const [a, b] of lv.lines) {
         const at = done.get(edgeKey(a, b));
         if (at === undefined) continue;
-        const p = Math.min(1, (now - at) / 260);
+        const p = Math.max(0, Math.min(1, (now - at) / 260));
         const x1 = sx(stars[a].x), y1 = sy(stars[a].y);
         const x2 = x1 + (sx(stars[b].x) - x1) * p, y2 = y1 + (sy(stars[b].y) - y1) * p;
         g.strokeStyle = `rgba(255,214,120,${0.18 + glow * 0.2})`; g.lineWidth = 9 + glow * 6;
@@ -452,7 +527,7 @@ const game: GameModule = {
           else fade = 1 - glow * 0.75;
         }
         const halo = g.createRadialGradient(x, y, 0, x, y, r * 4.5);
-        const warm = s.shape && completeAt;
+        const warm = s.gold || (s.shape && completeAt);
         halo.addColorStop(0, warm ? 'rgba(255,226,150,.55)' : 'rgba(190,210,255,.45)');
         halo.addColorStop(1, 'rgba(190,210,255,0)');
         g.globalAlpha = fade;
@@ -470,6 +545,8 @@ const game: GameModule = {
           g.strokeStyle = col; g.lineWidth = 2;
           g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
         };
+        if (s.gold && !completeAt) ring(`rgba(255,214,90,${0.5 + 0.4 * Math.sin(tsec * 3 + s.phase)})`, r * 3.6);
+        if (modOn('glow') && !completeAt && lv.lines.some(([a, b]) => (a === i || b === i) && !done.has(edgeKey(a, b)))) ring('rgba(140,255,190,.75)', r * 2.6);
         if (i === selected) ring(`rgba(150,230,255,${0.7 + 0.3 * Math.sin(tsec * 6)})`, r * 3 + 2 * Math.sin(tsec * 4));
         if (hint && (i === hint.a || i === hint.b)) {
           const age = (now - hint.t) / 1000;
@@ -501,6 +578,7 @@ const game: GameModule = {
     }
 
     // ---------- go ----------
+    resetPerks();
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
     resize();

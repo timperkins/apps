@@ -271,6 +271,10 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
     "d": "2026-12-18",
     "t": "Miners Go: helpers blast mini TNT from a tiny TNT maker, helper TNT upgrades, better ores make better statues",
     "pr": 479
@@ -285,10 +289,6 @@
  "boing-up": {
   "out": "2026-12-16",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
-   },
    {
     "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
@@ -605,6 +605,11 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
+   {
     "d": "2026-12-11",
     "t": "Add five new games with progression and cover art",
     "pr": 427
@@ -624,6 +629,11 @@
  "trade-winds": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-22",
     "t": "Fish with Space",
@@ -917,6 +927,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
     "d": "2026-11-30",
     "t": "Bauk, bauk! allows up to 1e53 chickens",
     "pr": 280
@@ -936,6 +950,10 @@
  "lavalanche": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1074,6 +1092,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -1117,6 +1139,10 @@
  "robopoculeps": {
   "out": "2026-11-17",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
@@ -1548,10 +1574,6 @@
   "out": "2026-11-29",
   "updates": [
    {
-    "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
-   },
-   {
     "d": "2026-11-29",
     "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
     "pr": 264
@@ -1561,10 +1583,6 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
-   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1622,6 +1640,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1660,6 +1682,11 @@
  "skystitch": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-02",
     "t": "Add Skystitch, a calm stargazing constellation puzzle",
@@ -1747,6 +1774,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1765,6 +1796,11 @@
  "leviathan-lure": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-02",
     "t": "Add Leviathan Lure, a deep-sea fishing adventure",
@@ -1812,6 +1848,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1827,6 +1867,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1840,6 +1884,11 @@
  "bombots": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-02",
     "t": "Add Bombots, a physics tower-toppler with 32 levels",
@@ -1887,7 +1936,7 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Idle income from the very first second in every clicker game"
    },
    {
     "d": "2026-12-22",
@@ -1903,6 +1952,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "O&D: real jumps, with a push off, tucked legs, a landing and new sounds",
+    "pr": 615
+   },
    {
     "d": "2026-12-06",
     "t": "O&D: secret hack, army raids, stealer bases, breakable buildings",
@@ -2023,10 +2077,6 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
-   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",

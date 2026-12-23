@@ -1,4 +1,6 @@
 // Low-poly 3D models made from boxes, cones and balls: terrain decorations, machines, animals, people and cars.
+import { buildStanding } from '../zombie-invasion/models';
+import { randomCharacter, type Character } from '../../hub/character';
 import * as THREE from 'three';
 import { BUILDS, CARS, MOBS, type BuildId, type CarId, type ItemId } from './data';
 import type { Building } from './game';
@@ -481,22 +483,19 @@ export function mobModel(type: string): Rig {
       box(0.22, 0.16, 0.25, 0, 0.1, 0.72, c1, body);
       break;
     }
-    case 'person': return personModel(c1, c2, c3 ?? '#333', type === 'cop');
+    case 'person': {
+      const c = { ...randomCharacter(), skin: c2, hairColor: c3 ?? '#333333', shirtColor: c1, cape: 'none', hat: 'none' };
+      return type === 'cop' ? personModel({ ...c, hat: 'cap', hatColor: '#111111', shirt: 'tee', pants: 'pants', pantsColor: '#1a1f3a', shoes: '#1a1a1a' }, true) : personModel(c);
+    }
   }
   return { root, legs, arms, extra };
 }
 
-export function personModel(shirt: string, skin: string, hair: string, cop = false): Rig {
-  const root = new THREE.Group();
-  const legs = [leg(root, -0.12, 0.8, 0, 0.18, 0.8, cop ? '#1a1f3a' : '#3a4a6a'), leg(root, 0.12, 0.8, 0, 0.18, 0.8, cop ? '#1a1f3a' : '#3a4a6a')];
-  box(0.5, 0.6, 0.28, 0, 1.1, 0, shirt, root);
-  const arms = [leg(root, -0.33, 1.38, 0, 0.14, 0.6, shirt), leg(root, 0.33, 1.38, 0, 0.14, 0.6, shirt)];
-  box(0.36, 0.36, 0.36, 0, 1.6, 0, skin, root);
-  box(0.38, 0.12, 0.38, 0, 1.8, 0, hair, root);
-  box(0.06, 0.06, 0.02, -0.08, 1.63, 0.18, '#111', root); box(0.06, 0.06, 0.02, 0.08, 1.63, 0.18, '#111', root);
-  if (cop) { box(0.42, 0.1, 0.46, 0, 1.86, 0.03, '#111', root); box(0.12, 0.1, 0.02, -0.12, 1.25, 0.15, '#e0c040', root); }
-  const extra: THREE.Object3D[] = [];
-  return { root, legs, arms, extra };
+/** Someone's character, standing (facing +z). */
+export function personModel(c: Character, cop = false): Rig {
+  const r = buildStanding(c);
+  if (cop) box(0.12, 0.1, 0.03, -0.14, 0.95, 0.19, '#e0c040', r.root); // a badge
+  return { root: r.root, legs: [...r.leg], arms: [...r.arm], extra: [] };
 }
 
 export function carModel(car: CarId): THREE.Group {
