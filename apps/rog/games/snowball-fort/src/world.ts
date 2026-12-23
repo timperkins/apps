@@ -2,6 +2,8 @@
 // One device runs a World (solo, or the host of a room). Everyone moves their own kid and
 // sends where they are; the World decides what every snowball hits and sends snapshots back.
 
+import type { Stage } from '../../../shared/levels';
+
 /** The field is W x H cells. Blue (team 0) has the bottom half, Red (team 1) the top half. */
 export const W = 12;
 export const H = 20;
@@ -32,6 +34,35 @@ export const TEAM_MAX = 4;
 /** Each side has at least this many kids; bots fill the gaps. */
 export const TEAM_MIN = 3;
 
+/** The most hits an ice block takes. Blocks people build are snow (BLOCK_HP). */
+export const ICE_HP = 6;
+
+/** A match in the snow league. */
+export interface Match extends Stage {
+  /** How many are on the red team, and how well they play (0 to 1; 0.5 is normal). */
+  red: number;
+  skill: number;
+  /** Sideways wind on every snowball, in cells per second squared. */
+  wind?: number;
+  /** Red's ready-made fort: rows from the middle back, s for snow and i for ice. */
+  fort?: string[];
+  /** Hearts for everyone on the blue team (3 if left out). */
+  hearts?: number;
+  /** A giant on the red team. */
+  boss?: { name: string; hp: number };
+}
+
+export const MATCHES: Match[] = [
+  { name: 'First snow', note: 'An easy team to warm up with.', red: 3, skill: 0.1 },
+  { name: 'Snow day', note: 'This team knows how to dodge.', mood: 'snow', red: 3, skill: 0.5 },
+  { name: 'The ice fort', note: 'Ice blocks take six hits.', mood: 'dawn', red: 3, skill: 0.45, fort: ['............', '..ii....ii..', '.i..i..i..i.'] },
+  { name: 'Windy hill', note: 'The wind bends every snowball.', mood: 'dusk', red: 3, skill: 0.42, wind: 7 },
+  { name: 'The Snow Yeti', note: 'He is huge. Hit him 10 times!', mood: 'night', red: 2, skill: 0.35, hearts: 4, boss: { name: 'Yeti', hp: 10 } },
+  { name: 'Outnumbered', note: 'Five against three, but you get an extra heart.', mood: 'fog', red: 5, skill: 0.22, hearts: 4 },
+  { name: 'Whiteout', note: 'A blizzard, a big fort and a sharp team.', mood: 'blizzard', red: 4, skill: 0.5, wind: -9, hearts: 4, fort: ['............', 'ss.sii.iis.s', '............', '.i.i.ss.i.i.'] },
+  { name: 'The Ice King', note: 'The king of the mountain and his guards.', mood: 'storm', red: 3, skill: 0.42, hearts: 5, fort: ['............', '.iii.ii.iii.', '............', 'i..i....i..i'], boss: { name: 'Ice King', hp: 14 } },
+];
+
 export type Team = 0 | 1;
 export type Phase = 'build' | 'fight' | 'round' | 'over';
 
@@ -41,6 +72,9 @@ export interface Member {
   color: string;
   team: Team;
   bot: boolean;
+  /** Hits it takes and how big it is, for a giant. */
+  hp?: number;
+  size?: number;
 }
 
 export const TEAM_NAMES = ['Blue', 'Red'] as const;
@@ -175,6 +209,16 @@ export function withBots(humans: Member[]): Member[] {
   return out;
 }
 
+/** You and your team of bots against a red team from the league. */
+export function leagueTeams(you: Member, match: Match): Member[] {
+  const out = withBots([{ ...you, team: 0 }]).filter(m => m.team === 0);
+  if (match.hearts) for (const m of out) m.hp = match.hearts;
+  for (let i = 0; i < match.red; i++)
+    out.push({ id: 2000 + i, name: BOT_NAMES[(i + 2) % BOT_NAMES.length], color: BOT_COLORS[(i + 2) % BOT_COLORS.length], team: 1, bot: true });
+  if (match.boss) Object.assign(out[out.length - 1], { name: match.boss.name, color: '#dfeaf5', hp: match.boss.hp, size: 1.9 });
+  return out;
+}
+
 export class World {
   members: Member[];
   kids = new Map<number, Kid>();
@@ -190,11 +234,15 @@ export class World {
   private brains = new Map<number, Brain>();
   private rand: () => number;
 
-  constructor(members: Member[], rand: () => number = Math.random) {
+  constructor(
+    members: Member[],
+    rand: () => number = Math.random,
+    readonly match: Match | null = null,
+  ) {
     this.members = members;
     this.rand = rand;
     for (const m of members)
-      this.kids.set(m.id, { id: m.id, x: 0, y: 0, vx: 0, vy: 0, hp: HP, stock: 0, refill: 0, cd: 0, hits: 0, outs: 0 });
+      this.kids.set(m.id, { id: m.id, x: 0, y: 0, vx: 0, vy: 0, hp: m.hp ?? HP, stock: 0, refill: 0, cd: 0, hits: 0, outs: 0 });
     this.resetRound();
   }
 
@@ -217,6 +265,9 @@ export class World {
 
   private resetRound() {
     this.blocks.fill(0);
+    this.match?.fort?.forEach((row, i) => {
+      for (let x = 0; x < W; x++) if (row[x] === 's' || row[x] === 'i') this.blocks[(MID - 2 - i) * W + x] = row[x] === 'i' ? ICE_HP : BLOCK_HP;
+    });
     this.balls = [];
     for (const t of [0, 1] as Team[]) {
       const team = this.members.filter(m => m.team === t);
@@ -224,7 +275,7 @@ export class World {
         const k = this.kids.get(m.id)!;
         [k.x, k.y] = spawnPoint(t, i, team.length);
         k.vx = k.vy = 0;
-        k.hp = HP;
+        k.hp = m.hp ?? HP;
         k.stock = BUILD_STOCK;
         k.refill = 0;
         k.cd = 0;
@@ -374,6 +425,7 @@ export class World {
       const steps = Math.max(1, Math.ceil((BALL_SPEED * dt) / 0.15));
       const sdt = dt / steps;
       for (let s = 0; s < steps; s++) {
+        b.vx += (this.match?.wind ?? 0) * sdt;
         b.x += b.vx * sdt;
         b.y += b.vy * sdt;
         b.dist += BALL_SPEED * sdt;
@@ -389,7 +441,7 @@ export class World {
           if (m.team === b.team) continue;
           const k = this.kids.get(m.id)!;
           if (k.hp <= 0) continue;
-          if ((k.x - b.x) ** 2 + (k.y - b.y) ** 2 < (R + BALL_R) ** 2) {
+          if ((k.x - b.x) ** 2 + (k.y - b.y) ** 2 < (R * (m.size ?? 1) + BALL_R) ** 2) {
             k.hp--;
             const thrower = this.kids.get(b.owner);
             if (thrower) thrower.hits++;
@@ -470,6 +522,8 @@ export class World {
   }
 
   private botFight(m: Member, k: Kid, br: Brain, dt: number) {
+    // the league's red teams play worse or better than an ordinary bot
+    const skill = m.team === 1 ? (this.match?.skill ?? 0.5) : 0.5;
     const enemies = this.members.filter(o => o.team !== m.team && this.kids.get(o.id)!.hp > 0);
     br.retarget -= dt;
     br.dodgeT -= dt;
@@ -482,7 +536,7 @@ export class World {
         const along = (rx * b.vx + ry * b.vy) / BALL_SPEED;
         if (along < 0 || along > 3) continue;
         const side = (rx * b.vy - ry * b.vx) / BALL_SPEED;
-        if (Math.abs(side) < R + 0.35 && this.rand() < 0.55) {
+        if (Math.abs(side) < R + 0.35 && this.rand() < 0.15 + skill * 0.8) {
           const s = side >= 0 ? 1 : -1;
           br.tx = clamp(k.x + (b.vy / BALL_SPEED) * s * 1.3, R, W - R);
           br.ty = k.y - (b.vx / BALL_SPEED) * s * 1.3;
@@ -515,11 +569,15 @@ export class World {
     const tt = Math.sqrt(bd) / BALL_SPEED;
     const ax = o.x + o.vx * tt * 0.8,
       ay = o.y + o.vy * tt * 0.8;
+    // good players allow for the wind
+    const drift = (this.match?.wind ?? 0) * tt * tt * 0.5 * Math.min(1, skill * 1.3);
     const clear = this.lineClear(k.x, k.y, ax, ay);
-    br.throwT = 0.55 + this.rand() * 0.9;
+    br.throwT = (0.55 + this.rand() * 0.9) * (1.6 - skill * 1.2) * (m.size ? 1.2 : 1);
     // behind a wall: mostly wait, sometimes chip at it
     if (!clear && this.rand() < 0.6) return;
-    const ang = Math.atan2(ay - k.y, ax - k.x) + (this.rand() - 0.5) * 0.22;
+    const ang = Math.atan2(ay - k.y, ax - drift - k.x) + (this.rand() - 0.5) * (0.4 - skill * 0.36);
+    // a giant throws three at once
+    if (m.size) for (const s of [-0.22, 0.22]) if (this.throw(m.id, Math.cos(ang + s), Math.sin(ang + s))) k.cd = 0;
     this.throw(m.id, Math.cos(ang), Math.sin(ang));
   }
 

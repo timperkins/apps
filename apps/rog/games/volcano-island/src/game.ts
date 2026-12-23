@@ -9,6 +9,9 @@ import {
   DOCK,
   DOCK_REACH,
   GAME_LEN,
+  GEYSER_R,
+  ISLE,
+  geyserAt,
   GRASS_R,
   ISLAND_R,
   SHELTER_COST,
@@ -27,6 +30,7 @@ import {
   type Layout,
 } from './world';
 import { sfx } from './audio';
+import { weather } from '../../../shared/levels';
 import { boulder, crown, fillOf, finish, glow as light, person, puff, shadow } from '../../../shared/real';
 
 // One game on the island: your islander (moved here), everyone else's (as their devices report
@@ -487,6 +491,15 @@ export class Game {
         this.say('Too hot! 🔥 You ran back to the beach.', 2.5);
       }
     }
+    // geysers
+    if (this.status === 0 && !busy)
+      for (const [i, g] of this.L.geysers.entries()) {
+        const k = geyserAt(i, t);
+        if (k === null || k < 0 || Math.hypot(g.x - this.x, g.y - this.y) > GEYSER_R || inLava(this.L, g.x, g.y, t)) continue;
+        this.knock(false);
+        this.say('Hot steam! 💨 Watch for the bubbles.', 2.5);
+        break;
+      }
     // rocks landing
     for (const b of this.state.bombs) {
       const k = 'hit' + b.join(',');
@@ -781,6 +794,32 @@ export class Game {
     // bushes
     this.L.bushes.forEach((b, i) => this.drawBush(b.x, b.y, b.s, this.state.bushes[i], inLava(this.L, b.x, b.y, t)));
 
+    // geysers: a cracked, wet hole that bubbles before it blows
+    for (const [i, g] of this.L.geysers.entries()) {
+      if (inLava(this.L, g.x, g.y, t)) continue;
+      const k = geyserAt(i, t);
+      puff(c, g.x, g.y, GEYSER_R * 1.3, '#c9bda2', 0.75);
+      puff(c, g.x, g.y, GEYSER_R * 0.8, '#4b7f86', 0.8);
+      c.fillStyle = '#0d1a1d';
+      c.beginPath();
+      c.ellipse(g.x, g.y, 15, 11, 0, 0, Math.PI * 2);
+      c.fill();
+      if (k === null) continue;
+      if (k < 0) {
+        for (let b = 0; b < 5; b++) {
+          c.fillStyle = 'rgba(225,245,248,0.8)';
+          c.beginPath();
+          c.arc(g.x + Math.sin(now * 9 + b * 2) * 11, g.y + Math.cos(now * 7 + b * 3) * 8, 2.5 + (b % 3), 0, Math.PI * 2);
+          c.fill();
+        }
+        c.strokeStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(now * 14)})`;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(g.x, g.y, GEYSER_R, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }
+
     // rock shadows
     for (const b of this.state.bombs) {
       const left = b[2] - t;
@@ -839,6 +878,13 @@ export class Game {
     ds.sort((a, b) => a.y - b.y);
     for (const d of ds) d.draw();
 
+    for (const [i, g] of this.L.geysers.entries()) {
+      const k = geyserAt(i, t);
+      if (k === null || k < 0 || inLava(this.L, g.x, g.y, t)) continue;
+      const tall = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 170;
+      for (let q = 0; q < 9; q++) puff(c, g.x + Math.sin(now * 12 + q * 1.7) * (4 + q * 2.4), g.y - (tall * q) / 8, 20 + q * 5, '#f3fbfd', 0.75 - q * 0.05);
+    }
+
     // falling rocks
     for (const b of this.state.bombs) {
       const left = b[2] - t;
@@ -892,6 +938,7 @@ export class Game {
     c.restore();
 
     finish(c, this.w, this.h, 'rgba(255,196,130,0.18)');
+    weather(c, this.w, this.h, now, ISLE.mood, cam.x * this.scale, 0.7);
     // screen-space: arrows, hints, countdown
     this.drawArrows(cam);
     if (this.status === 1) {

@@ -1,4 +1,4 @@
-import { BOAT, H, ROUND, TREASURE, W, collide, inBoat, inKelp, inRock, rng, type Reef } from './world';
+import { BOAT, DIVE, H, JELLY_R, ROUND, jelliesAt, TREASURE, W, collide, inBoat, inKelp, inRock, rng, type Reef } from './world';
 
 // The reef's rules, run by the host's device (or yours, solo): sharks, treasure, bites, scores.
 // Each device moves its own diver and reports where it is; this decides everything else.
@@ -21,6 +21,8 @@ export interface SharkView {
   a: number;
   /** 0 cruising, 1 chasing, 2 lunging, 3 chewing */
   mode: number;
+  /** Old Bruce. */
+  big?: boolean;
 }
 export interface Treasure {
   id: number;
@@ -49,7 +51,7 @@ const SENSE = 460;
 const BITE = 28;
 const SAFE_AFTER_BITE = 3;
 
-export const sharkSpeed = (t: number) => 122 + Math.min(1, Math.max(0, t) / ROUND) * 58;
+export const sharkSpeed = (t: number) => (122 + Math.min(1, Math.max(0, t) / ROUND) * 58) * DIVE.pace;
 
 export class Sim {
   t = -COUNTDOWN;
@@ -68,7 +70,7 @@ export class Sim {
     this.r = rng(seed ^ 0x5a17);
     for (const id of ids) this.players.set(id, { id, x: BOAT.x, y: BOAT.y, a: Math.PI / 2, bag: 0, banked: 0, inv: 0, bites: 0 });
     for (let i = 0; i < 10 + ids.length * 3; i++) this.spawnTreasure();
-    this.addShark();
+    for (let i = 0; i < DIVE.sharks; i++) this.addShark(i === 0 && DIVE.bruce);
   }
 
   get over() {
@@ -90,10 +92,10 @@ export class Sim {
 
   private wantSharks() {
     const n = this.players.size;
-    return 1 + Math.floor((n - 1) / 3) + (this.t > 40 ? 1 : 0) + (this.t > 80 ? 1 : 0);
+    return DIVE.sharks + Math.floor((n - 1) / 3) + Math.min(2, Math.floor(Math.max(0, this.t) / DIVE.every));
   }
 
-  private addShark() {
+  private addShark(big = false) {
     // a new shark swims in from the deep end, away from everyone
     let best = { x: W / 2, y: H - 60 },
       bestD = -1;
@@ -106,7 +108,7 @@ export class Sim {
         best = c;
       }
     }
-    this.sharks.push({ ...best, a: -Math.PI / 2, mode: 0, lunge: 0, cd: 1, eat: 0, wx: best.x, wy: best.y - 200, wt: 0 });
+    this.sharks.push({ ...best, big, a: -Math.PI / 2, mode: 0, lunge: 0, cd: 1, eat: 0, wx: best.x, wy: best.y - 200, wt: 0 });
   }
 
   private spawnTreasure(x?: number, y?: number, k?: number) {
@@ -157,8 +159,13 @@ export class Sim {
 
     if (this.sharks.length < this.wantSharks()) this.addShark();
 
-    const speed = sharkSpeed(this.t);
+    const jellies = jelliesAt(this.reef, this.t);
+    for (const p of players)
+      if (p.inv <= 0 && !inBoat(p.x, p.y) && jellies.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < JELLY_R + 12)) this.bite(p);
+
     for (const s of this.sharks) {
+      const speed = sharkSpeed(this.t) * (s.big ? 0.86 : 1),
+        jaw = s.big ? 1.9 : 1;
       s.cd = Math.max(0, s.cd - dt);
       s.eat = Math.max(0, s.eat - dt);
       s.lunge = Math.max(0, s.lunge - dt);
@@ -182,7 +189,7 @@ export class Sim {
         gx = target.x;
         gy = target.y;
         const d = Math.hypot(gx - s.x, gy - s.y);
-        if (d < 135 && s.cd <= 0 && s.lunge <= 0) {
+        if (d < 135 * jaw && s.cd <= 0 && s.lunge <= 0) {
           s.lunge = 0.45;
           s.cd = 2.3;
         }
@@ -218,11 +225,11 @@ export class Sim {
 
       // bite
       if (s.eat > 0) continue;
-      const hx = s.x + Math.cos(s.a) * 46,
-        hy = s.y + Math.sin(s.a) * 46;
+      const hx = s.x + Math.cos(s.a) * 46 * jaw,
+        hy = s.y + Math.sin(s.a) * 46 * jaw;
       for (const p of players) {
         if (p.inv > 0 || inBoat(p.x, p.y)) continue;
-        if (Math.hypot(p.x - hx, p.y - hy) < BITE || Math.hypot(p.x - s.x, p.y - s.y) < BITE) {
+        if (Math.hypot(p.x - hx, p.y - hy) < BITE * jaw || Math.hypot(p.x - s.x, p.y - s.y) < BITE * jaw) {
           this.bite(p);
           s.eat = 1.3;
           s.lunge = 0;

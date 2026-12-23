@@ -1,6 +1,7 @@
 // Drawing the field. Everyone sees their own fort at the bottom: Red players see the field turned around.
 
 import { write } from '../../../shared/icons';
+import { weather, type Mood } from '../../../shared/levels';
 import { BLOCK_HP, Ev, H, HP, MID, R, BALL_R, TEAM_COLORS, W, buildRows, type Event, type Member, type Snap, type Team } from './world';
 import { fillOf, finish, person, puff, shadow, sphere } from '../../../shared/real';
 
@@ -38,6 +39,7 @@ export interface Extra {
 }
 
 export class Renderer {
+  mood: Mood = 'day';
   ctx: CanvasRenderingContext2D;
   w = 0;
   h = 0;
@@ -164,7 +166,7 @@ export class Renderer {
     });
     // the lower ones on screen are drawn last so they sit in front
     kids.sort((a, b) => this.sx(a.x, a.y)[1] - this.sx(b.x, b.y)[1]);
-    for (const k of kids) if (k.hp > 0) this.drawShadow(k.x, k.y, R);
+    for (const k of kids) if (k.hp > 0) this.drawShadow(k.x, k.y, R * (k.m?.size ?? 1));
     this.drawAim(ex);
     for (const k of kids) if (k.m) this.drawKid(k.x, k.y, k.hp, k.m, k.id === ex.myId);
 
@@ -196,6 +198,7 @@ export class Renderer {
     c.restore();
 
     finish(c, this.w, this.h, 'rgba(255,220,170,0.12)');
+    weather(c, this.w, this.h, performance.now() / 1000, this.mood, 0, 0.6);
     this.drawSnowfall(dt);
     if (ex.stick) this.drawStick(ex.stick);
   }
@@ -267,13 +270,13 @@ export class Renderer {
         [bx, by] = this.sx(cx + 1, cy + 1);
       const x = Math.min(ax, bx),
         y = Math.min(ay, by);
-      const shrink = ((BLOCK_HP - hp) * cs) / 14;
+      const shrink = (Math.max(0, BLOCK_HP - hp) * cs) / 14;
       const s = cs - 2 - shrink * 2;
       // shadow, then the block with a lit top
       shadow(c, x + cs * 0.62, y + cs * 0.72, s * 0.68, s * 0.6, 0.6);
       const g = c.createLinearGradient(0, y, 0, y + cs);
       g.addColorStop(0, '#ffffff');
-      g.addColorStop(1, hp === BLOCK_HP ? '#cfe2fb' : hp === 2 ? '#c4d8f2' : '#b6c9e4');
+      g.addColorStop(1, hp > BLOCK_HP ? '#7fc4ea' : hp === BLOCK_HP ? '#cfe2fb' : hp === 2 ? '#c4d8f2' : '#b6c9e4');
       // packed snow with a sunny side and a blue shaded side
       c.fillStyle = fillOf(c, 'snow', x + i * 31, y + i * 17, cs * 3);
       this.roundRect(x + 1 + shrink, y + 1 + shrink, s, s, cs * 0.16);
@@ -352,7 +355,7 @@ export class Renderer {
     const c = this.ctx,
       cs = this.cs;
     const [px, py] = this.sx(x, y);
-    const r = R * cs;
+    const r = R * cs * (m.size ?? 1);
     const team = TEAM_COLORS[m.team];
     if (hp <= 0) {
       // knocked out: a little snow pile with a hat on top
@@ -389,10 +392,12 @@ export class Renderer {
       px,
       py + r * 1.05,
       r * 2.75,
-      { shirt: m.color, pants: '#39445a', shoes: '#3b2a20', hat: 'beanie', hatColor: team, head: 1.6 },
+      m.size
+        ? { shirt: '#e4eef6', pants: '#d3e0ec', shoes: '#b9cadb', skin: '#8fa9c4', hair: '#f4f9fd', head: 1.5 }
+        : { shirt: m.color, pants: '#39445a', shoes: '#3b2a20', hat: 'beanie', hatColor: team, head: 1.6 },
       { face: side, walk: performance.now() / 90, stride: gone > 0.003 ? 0.8 : 0 },
     );
-    if (away && !side) {
+    if (away && !side && !m.size) {
       // from behind you see the back of the hat
       const hy = py - r * 1.02;
       c.fillStyle = fillOf(c, 'cloth', 0, 0, r, team);
@@ -413,8 +418,18 @@ export class Renderer {
     c.fillStyle = team;
     write(c, label, px, py - r * 1.75);
     const hs = Math.max(3, cs * 0.1);
-    for (let i = 0; i < HP; i++) {
-      const hx = px + (i - (HP - 1) / 2) * hs * 2.6;
+    if (m.size) {
+      // a giant has a health bar instead
+      const w = r * 2.4;
+      c.fillStyle = 'rgba(0,0,0,0.4)';
+      c.fillRect(px - w / 2, py + r * 1.35, w, 6);
+      c.fillStyle = '#ff3b5c';
+      c.fillRect(px - w / 2, py + r * 1.35, (w * hp) / (m.hp ?? HP), 6);
+      return;
+    }
+    const full = m.hp ?? HP;
+    for (let i = 0; i < full; i++) {
+      const hx = px + (i - (full - 1) / 2) * hs * 2.6;
       c.fillStyle = i < hp ? '#ff3b5c' : 'rgba(0,0,0,0.18)';
       c.beginPath();
       c.arc(hx, py + r * 1.45, hs, 0, Math.PI * 2);

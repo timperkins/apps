@@ -1,8 +1,9 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Round, bindTouch, type MonsterSnap, type Outcome, type Runner, type Snap } from './game';
-import { KEYS } from './maze';
+import { KEYS, LABYRINTHS, setLab } from './maze';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -76,11 +77,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Runner[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; racers: number[]; level: number }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][]; m: MonsterSnap[] }
   | { t: 'done'; o: Outcome }
   | { t: 'over'; res: [number, Outcome][] };
+
+const campaign = new Campaign('maze-monster', LABYRINTHS, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -94,7 +99,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRace(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -211,8 +216,8 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRace(seed, ids);
+  sendAll({ t: 'start', seed, racers: ids, level: campaign.pick });
+  beginRace(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -241,7 +246,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRace(m.seed, m.racers, m.level);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -255,7 +260,8 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(seed: number, ids: number[]) {
+function beginRace(seed: number, ids: number[], lv: number) {
+  level = setLab(lv);
   race?.stop();
   racing = true;
   racers = ids.slice();
@@ -278,8 +284,8 @@ function beginRace(seed: number, ids: number[]) {
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
     if (o.escaped) {
-      const prev = Number(localStorage.getItem('maze-monster-best-time') || 0);
-      if (!prev || o.time < prev) localStorage.setItem('maze-monster-best-time', String(o.time));
+      const prev = Number(localStorage.getItem(campaign.key('maze-monster-best-time', level)) || 0);
+      if (!prev || o.time < prev) localStorage.setItem(campaign.key('maze-monster-best-time', level), String(o.time));
     }
     setTimeout(() => finish([[0, o]]), o.escaped ? 2200 : 1400);
   } else if (mode === 'host') {
@@ -343,7 +349,9 @@ function finish(res: [number, Outcome][]) {
   const won = sorted[0]?.[0] === myId && sorted[0][1].escaped;
   $('res-title').textContent =
     mode === 'solo' ? (mine?.escaped ? 'You escaped! 🚪' : 'The monster got you! 👹') : won ? 'You won! 🏆' : mine?.escaped ? 'You escaped! 🚪' : 'Round over';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : '', 'res-msg');
+  const more = (mine?.escaped ?? false) && campaign.win(level);
+  $('again').textContent = more ? '👹 Next maze' : (mine?.escaped ?? false) ? '👹 Play again' : '👹 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : more ? `Next: ${LABYRINTHS[level + 1].name}. ${LABYRINTHS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

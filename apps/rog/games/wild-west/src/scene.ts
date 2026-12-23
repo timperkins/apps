@@ -1,6 +1,7 @@
 import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { DRAW_WINDOW, EARLY, GOLD_COUNTDOWN, GOLD_MS, ITEM_VALUE, MISSED, type DrawPlan, type Item } from './rules';
+import { weather, type Mood } from '../../../shared/levels';
 import { beast, boulder, clouds, fillOf, finish, glow, outline, person, shadow, snake, solid, tube } from '../../../shared/real';
 
 // Everything on the canvas: the desert, the cowboys, the bandit cut-out, the gold field.
@@ -38,6 +39,8 @@ type DrawState = {
 
 type GoldState = {
   kind: 'gold';
+  /** Bottles thrown in the air instead of nuggets on the ground, and cats instead of snakes. */
+  bottles: boolean;
   items: Item[];
   taken: Set<number>;
   gold: number;
@@ -60,6 +63,7 @@ export class Stage {
   private floats: Float[] = [];
   private shake = 0;
   myId = 0;
+  mood: Mood = 'day';
   /** What the bandit cut-out looks like when it's soaked: 0 dry, 1 dripping. */
   private wet = 0;
   private cues = new Set<string>();
@@ -131,9 +135,9 @@ export class Stage {
     }
   }
 
-  startGold(players: Player[], items: Item[], onGold: (gold: number, done: boolean) => void) {
+  startGold(players: Player[], items: Item[], onGold: (gold: number, done: boolean) => void, bottles = false) {
     this.t0 = performance.now();
-    this.state = { kind: 'gold', items, taken: new Set(), gold: 0, live: [], players, onGold, ended: false };
+    this.state = { kind: 'gold', bottles, items, taken: new Set(), gold: 0, live: [], players, onGold, ended: false };
     this.drops = [];
     this.floats = [];
     this.cues.clear();
@@ -180,7 +184,7 @@ export class Stage {
       s.items.forEach((it, i) => {
         if (s.taken.has(i) || t < it.t || t > it.t + it.life) return;
         const ix = area.x + it.x * area.w,
-          iy = area.y + it.y * area.h;
+          iy = this.itemY(it, t);
         const d = Math.hypot(ix - x, iy - y);
         const r = Math.max(36, this.itemSize(it) * 1.15);
         if (d < r && d < bestD) {
@@ -194,14 +198,16 @@ export class Stage {
       const v = ITEM_VALUE[it.kind];
       s.gold = Math.max(0, s.gold + v);
       const ix = area.x + it.x * area.w,
-        iy = area.y + it.y * area.h;
+        iy = this.itemY(it, t);
       if (v > 0) {
+        if (s.bottles) this.splash(ix, iy, 26);
         sfx.coin(it.kind === 'big');
         this.floats.push({ x: ix, y: iy, text: `+${v}`, color: '#ffe066', born: this.now });
       } else {
-        sfx.hiss();
+        if (!s.bottles) sfx.hiss();
+        else sfx.moo();
         this.shake = 8;
-        this.floats.push({ x: ix, y: iy, text: `Hiss! ${v}`, color: '#ff8a8a', born: this.now });
+        this.floats.push({ x: ix, y: iy, text: `${s.bottles ? 'Meow!' : 'Hiss!'} ${v}`, color: '#ff8a8a', born: this.now });
       }
       s.onGold(s.gold, false);
     }
@@ -223,6 +229,15 @@ export class Stage {
     const top = 96,
       bottom = 76;
     return { x: 20, y: top, w: this.w - 40, h: this.h - top - bottom };
+  }
+
+  /** Bottles fly up and come down again; gold stays put. */
+  private itemY(it: Item, t: number) {
+    const area = this.goldArea();
+    const y = area.y + it.y * area.h;
+    if (this.state?.kind !== 'gold' || !this.state.bottles) return y;
+    const k = (t - it.t) / it.life;
+    return area.y + area.h * (1.02 - (1 - it.y * 0.6) * 4 * k * (1 - k));
   }
 
   private itemSize(it: Item) {
@@ -278,7 +293,10 @@ export class Stage {
       this.drawDesert();
       if (s?.kind === 'draw') this.drawDraw(s);
     }
-    if (s?.kind !== 'gold') finish(c, this.w, this.h, 'rgba(255,214,160,0.25)', 0.36);
+    if (s?.kind !== 'gold') {
+      finish(c, this.w, this.h, 'rgba(255,214,160,0.25)', 0.36);
+      weather(c, this.w, this.h, performance.now() / 1000, this.mood, 0, 0.6);
+    }
     // water drops
     for (const d of this.drops) {
       d.life -= dt;
@@ -598,48 +616,14 @@ export class Stage {
   }
 
   private drawGold(s: GoldState) {
+    if (s.bottles) {
+      this.drawDesert();
+      finish(this.ctx, this.w, this.h, 'rgba(255,214,160,0.25)', 0.36);
+      this.fence();
+    } else this.drawCreek();
     const { ctx: c, w, h } = this;
-    // the creek bed
-    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, '#a5794e');
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 60; i++) {
-      const rx = ((i * 137) % 101) / 101,
-        ry = ((i * 61) % 97) / 97;
-      const r = 5 + ((i * 29) % 17);
-      boulder(c, rx * w, ry * h, r * 1.3, r, i, i % 3 ? 'stone' : 'rock');
-    }
-    // clear water running over the pebbles
-    const now = performance.now();
-    const creek = new Path2D();
-    creek.moveTo(0, h * 0.42);
-    for (let x = 0; x <= w + 20; x += 20) creek.lineTo(x, h * 0.42 + Math.sin(x / 60 + now / 700) * 6 + Math.sin(x / 140) * 14);
-    for (let x = w + 20; x >= -20; x -= 20) creek.lineTo(x, h * 0.6 + Math.sin(x / 50 + now / 800) * 6 + Math.sin(x / 110) * 12);
-    c.lineWidth = 16;
-    c.strokeStyle = 'rgba(50,28,12,0.4)';
-    c.stroke(creek);
-    const deep = c.createLinearGradient(0, h * 0.4, 0, h * 0.62);
-    deep.addColorStop(0, 'rgba(70,110,110,0.55)');
-    deep.addColorStop(0.5, 'rgba(24,66,78,0.82)');
-    deep.addColorStop(1, 'rgba(70,110,110,0.55)');
-    c.fillStyle = deep;
-    c.fill(creek);
-    c.save();
-    c.clip(creek);
-    c.lineWidth = 1.4;
-    for (let i = 0; i < 46; i++) {
-      const px = ((i * 97 + now * (0.05 + (i % 5) * 0.012)) % (w + 120)) - 60,
-        py = h * (0.41 + ((i * 41) % 100) / 510);
-      c.strokeStyle = `rgba(230,246,250,${0.15 + (i % 4) * 0.1})`;
-      c.beginPath();
-      c.moveTo(px, py);
-      c.quadraticCurveTo(px + 18, py - 4 + (i % 3) * 3, px + 40, py);
-      c.stroke();
-    }
-    c.restore();
-    c.lineWidth = 2;
-    c.strokeStyle = 'rgba(244,250,250,0.45)';
-    c.stroke(creek);
-    finish(c, w, h, 'rgba(255,222,170,0.22)', 0.4);
+    weather(c, w, h, performance.now() / 1000, this.mood, 0, 0.6);
+
 
     const t = this.now - GOLD_COUNTDOWN;
     const area = this.goldArea();
@@ -651,9 +635,15 @@ export class Stage {
         left = it.t + it.life - t;
       const k = Math.min(1, age / 120, left / 150);
       const x = area.x + it.x * area.w,
-        y = area.y + it.y * area.h,
+        y = this.itemY(it, t),
         r = this.itemSize(it) * k;
-      if (it.kind === 'snake') {
+      if (s.bottles) {
+        const spin = (age / it.life) * (i % 2 ? 7 : -7) + i;
+        if (it.kind === 'snake') {
+          c.font = `${Math.round(r * 2.3)}px system-ui, sans-serif`;
+          write(c, '🐱', x, y);
+        } else this.bottle(x, y, r * 1.15, it.kind === 'big', spin);
+      } else if (it.kind === 'snake') {
         snake(c, x, y, r);
       } else this.nugget(x, y, r, it.kind === 'big');
     });
@@ -702,7 +692,7 @@ export class Stage {
       if (t < 0) {
         c.font = '700 20px system-ui, sans-serif';
         c.fillStyle = '#fff';
-        c.fillText('Tap the gold. Leave the snakes alone!', w / 2, h * 0.32);
+        c.fillText(s.bottles ? "Tap the bottles. Don't splash the cats!" : 'Tap the gold. Leave the snakes alone!', w / 2, h * 0.32);
       }
       this.bigWord(word, '#ffe066');
     } else if (t >= GOLD_MS) {
@@ -712,6 +702,84 @@ export class Stage {
       }
       this.bigWord("Time's up!", '#fff');
     }
+  }
+
+  private drawCreek() {
+    const { ctx: c, w, h } = this;
+    // the creek bed
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, '#a5794e');
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) {
+      const rx = ((i * 137) % 101) / 101,
+        ry = ((i * 61) % 97) / 97;
+      const r = 5 + ((i * 29) % 17);
+      boulder(c, rx * w, ry * h, r * 1.3, r, i, i % 3 ? 'stone' : 'rock');
+    }
+    // clear water running over the pebbles
+    const now = performance.now();
+    const creek = new Path2D();
+    creek.moveTo(0, h * 0.42);
+    for (let x = 0; x <= w + 20; x += 20) creek.lineTo(x, h * 0.42 + Math.sin(x / 60 + now / 700) * 6 + Math.sin(x / 140) * 14);
+    for (let x = w + 20; x >= -20; x -= 20) creek.lineTo(x, h * 0.6 + Math.sin(x / 50 + now / 800) * 6 + Math.sin(x / 110) * 12);
+    c.lineWidth = 16;
+    c.strokeStyle = 'rgba(50,28,12,0.4)';
+    c.stroke(creek);
+    const deep = c.createLinearGradient(0, h * 0.4, 0, h * 0.62);
+    deep.addColorStop(0, 'rgba(70,110,110,0.55)');
+    deep.addColorStop(0.5, 'rgba(24,66,78,0.82)');
+    deep.addColorStop(1, 'rgba(70,110,110,0.55)');
+    c.fillStyle = deep;
+    c.fill(creek);
+    c.save();
+    c.clip(creek);
+    c.lineWidth = 1.4;
+    for (let i = 0; i < 46; i++) {
+      const px = ((i * 97 + now * (0.05 + (i % 5) * 0.012)) % (w + 120)) - 60,
+        py = h * (0.41 + ((i * 41) % 100) / 510);
+      c.strokeStyle = `rgba(230,246,250,${0.15 + (i % 4) * 0.1})`;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.quadraticCurveTo(px + 18, py - 4 + (i % 3) * 3, px + 40, py);
+      c.stroke();
+    }
+    c.restore();
+    c.lineWidth = 2;
+    c.strokeStyle = 'rgba(244,250,250,0.45)';
+    c.stroke(creek);
+    finish(c, w, h, 'rgba(255,222,170,0.22)', 0.4);
+  }
+
+  /** The rail the bottles are thrown from behind. */
+  private fence() {
+    const { ctx: c, w, h } = this;
+    const y = h - 70;
+    for (let x = 30; x < w; x += Math.max(110, w / 8)) {
+      const post = new Path2D();
+      post.roundRect(x, y - 34, 16, 110, 3);
+      solid(c, post, fillOf(c, 'wood', x, 0, 60), 5, 0.1);
+    }
+    for (const dy of [-18, 14]) {
+      const rail = new Path2D();
+      rail.rect(-10, y + dy, w + 20, 14);
+      solid(c, rail, fillOf(c, 'wood', 0, dy * 3, 120), 5, 0.1);
+    }
+  }
+
+  private bottle(x: number, y: number, r: number, big: boolean, spin: number) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    if (big) glow(c, 0, 0, r * 2, '#ffd060', 0.5);
+    c.rotate(spin);
+    const b = outline([[-r * 0.14, -r * 1.15], [r * 0.14, -r * 1.15], [r * 0.16, -r * 0.55], [r * 0.46, -r * 0.2], [r * 0.46, r * 0.95], [-r * 0.46, r * 0.95], [-r * 0.46, -r * 0.2], [-r * 0.16, -r * 0.55]]);
+    c.globalAlpha = 0.92;
+    solid(c, b, big ? fillOf(c, 'metal', 0, 0, 60, '#e3a92c') : ['#3f7a4a', '#7a4a22', '#4f7f94'][Math.floor(Math.abs(x)) % 3], r * 0.34, 0.7);
+    c.globalAlpha = 1;
+    c.fillStyle = '#e9dcc0';
+    c.fillRect(-r * 0.46, r * 0.08, r * 0.92, r * 0.46);
+    c.fillStyle = 'rgba(255,255,255,0.6)';
+    c.fillRect(-r * 0.32, -r * 0.1, r * 0.08, r * 0.95);
+    c.restore();
   }
 
   private bigWord(word: string, color: string) {

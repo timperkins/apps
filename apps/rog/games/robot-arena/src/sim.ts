@@ -18,6 +18,8 @@ export interface Rules {
   /** Armor and hitting power of the computer robots (1 is normal). */
   hp: number;
   dmg: number;
+  /** Extra armor for you, to face the champions with (1 is normal). */
+  armor?: number;
   /** Computer robots work together against you. */
   team?: boolean;
   /** Big saws that roll round the arena floor. */
@@ -33,15 +35,15 @@ export interface Bout extends Stage, Rules {
 /** The tournament. */
 export const BOUTS: Bout[] = [
   { name: 'Scrapyard', note: 'Two rusty robots. A good warm-up.', rivals: [['Rusty', 'scout', 'wheels', 'hammer', 'boost'], ['Clanky', 'brawler', 'treads', 'saw', 'repair']], hp: 0.6, dmg: 0.6 },
-  { name: 'Laser league', note: 'They shoot from far away. Get close!', rivals: [['Zapper', 'scout', 'hover', 'blaster', 'boost'], ['Prism', 'wedge', 'wheels', 'blaster', 'shield'], ['Bolt', 'brawler', 'legs', 'blaster', 'mine']], hp: 0.75, dmg: 0.75 },
-  { name: 'Saw floor', note: 'Giant saws roll round the arena.', rivals: [['Chomper', 'brawler', 'legs', 'saw', 'boost'], ['Gizmo', 'wedge', 'wheels', 'flipper', 'boost'], ['Torque', 'tank', 'treads', 'hammer', 'repair']], hp: 0.85, dmg: 0.85, saws: 2 },
-  { name: 'Champion: Goliath', note: 'A robot as big as a truck. Dodge the hammer!', mood: 'dusk', rivals: [['GOLIATH', 'titan', 'treads', 'hammer', 'repair']], hp: 1, dmg: 1.1, team: true },
-  { name: 'The gang', note: 'Three robots, all after you.', rivals: [['Nip', 'scout', 'wheels', 'saw', 'boost'], ['Tuck', 'scout', 'hover', 'flipper', 'boost'], ['Zip', 'scout', 'legs', 'blaster', 'mine']], hp: 0.6, dmg: 0.7, team: true },
-  { name: 'Fire pit', note: 'Flamethrowers and rolling saws.', mood: 'embers', rivals: [['Scorch', 'tank', 'treads', 'flame', 'shield'], ['Ember', 'wedge', 'hover', 'flame', 'boost'], ['Cinder', 'brawler', 'legs', 'flame', 'repair'], ['Ash', 'scout', 'wheels', 'rocket', 'mine']], hp: 0.95, dmg: 1, saws: 3 },
-  { name: 'Champion: Inferno', note: 'A giant flamethrower with two helpers.', mood: 'embers', rivals: [['INFERNO', 'titan', 'wheels', 'flame', 'shield'], ['Spark', 'scout', 'hover', 'blaster', 'boost'], ['Flint', 'scout', 'legs', 'blaster', 'boost']], hp: 0.85, dmg: 0.85, team: true },
-  { name: 'Rocket rain', note: 'Four rocket launchers. Never stand still.', mood: 'fog', rivals: [['Boomer', 'tank', 'treads', 'rocket', 'mine'], ['Fuse', 'brawler', 'hover', 'rocket', 'boost'], ['Blast', 'wedge', 'legs', 'rocket', 'mine'], ['Kaboom', 'scout', 'wheels', 'rocket', 'shield']], hp: 1.05, dmg: 1.1, saws: 2 },
-  { name: 'Twin titans', note: 'Two giants at once. Use the pit!', mood: 'storm', rivals: [['CASTOR', 'titan', 'legs', 'saw', 'boost'], ['POLLUX', 'titan', 'treads', 'rocket', 'mine']], hp: 0.7, dmg: 0.9, team: true },
-  { name: 'Grand final: Omega', note: 'The champion of champions, and saws everywhere.', mood: 'night', rivals: [['OMEGA', 'titan', 'legs', 'hammer', 'repair'], ['Alpha', 'tank', 'treads', 'blaster', 'shield']], hp: 1.15, dmg: 1.15, team: true, saws: 3 },
+  { name: 'Laser league', note: 'They shoot from far away. Get close!', rivals: [['Zapper', 'scout', 'hover', 'blaster', 'boost'], ['Prism', 'wedge', 'wheels', 'blaster', 'shield'], ['Bolt', 'brawler', 'legs', 'blaster', 'mine']], hp: 0.7, dmg: 0.7 },
+  { name: 'Saw floor', note: 'Giant saws roll round the arena.', rivals: [['Chomper', 'brawler', 'legs', 'saw', 'boost'], ['Gizmo', 'wedge', 'wheels', 'flipper', 'boost'], ['Torque', 'tank', 'treads', 'hammer', 'repair']], hp: 0.75, dmg: 0.7, saws: 2 },
+  { name: 'Champion: Goliath', note: 'A robot as big as a truck. Dodge the hammer!', mood: 'dusk', rivals: [['GOLIATH', 'titan', 'treads', 'hammer', 'repair']], hp: 0.75, dmg: 0.65, armor: 1.5, team: true },
+  { name: 'The gang', note: 'Three robots, all after you.', rivals: [['Nip', 'scout', 'wheels', 'saw', 'boost'], ['Tuck', 'scout', 'hover', 'flipper', 'boost'], ['Zip', 'scout', 'legs', 'blaster', 'mine']], hp: 0.65, dmg: 0.6, armor: 1.3, team: true },
+  { name: 'Fire pit', note: 'Flamethrowers and rolling saws.', mood: 'embers', rivals: [['Scorch', 'tank', 'treads', 'flame', 'shield'], ['Ember', 'wedge', 'hover', 'flame', 'boost'], ['Cinder', 'brawler', 'legs', 'flame', 'repair'], ['Ash', 'scout', 'wheels', 'rocket', 'mine']], hp: 0.8, dmg: 0.75, armor: 1.1, saws: 3 },
+  { name: 'Champion: Inferno', note: 'A giant flamethrower with two helpers.', mood: 'embers', rivals: [['INFERNO', 'titan', 'wheels', 'flame', 'shield'], ['Spark', 'scout', 'hover', 'blaster', 'boost'], ['Flint', 'scout', 'legs', 'blaster', 'boost']], hp: 0.7, dmg: 0.45, armor: 1.5, team: true },
+  { name: 'Rocket rain', note: 'Four rocket launchers. Never stand still.', mood: 'fog', rivals: [['Boomer', 'tank', 'treads', 'rocket', 'mine'], ['Fuse', 'brawler', 'hover', 'rocket', 'boost'], ['Blast', 'wedge', 'legs', 'rocket', 'mine'], ['Kaboom', 'scout', 'wheels', 'rocket', 'shield']], hp: 0.9, dmg: 0.9, armor: 1.1, saws: 2 },
+  { name: 'Twin titans', note: 'Two giants at once. Use the pit!', mood: 'storm', rivals: [['CASTOR', 'titan', 'legs', 'saw', 'boost'], ['POLLUX', 'titan', 'treads', 'rocket', 'mine']], hp: 0.62, dmg: 0.55, armor: 1.5, team: true },
+  { name: 'Grand final: Omega', note: 'The champion of champions, and saws everywhere.', mood: 'night', rivals: [['OMEGA', 'titan', 'legs', 'hammer', 'repair'], ['Alpha', 'tank', 'treads', 'blaster', 'shield']], hp: 0.8, dmg: 0.55, armor: 1.6, team: true, saws: 3 },
 ];
 
 export const SAW_R = 34;
@@ -168,7 +170,7 @@ export class Arena {
       const ang = (i / n) * Math.PI * 2 + Math.PI / 2;
       const x = MID + Math.cos(ang) * 340,
         y = MID + Math.sin(ang) * 340;
-      const max = Math.round(maxHp(e.build) * (e.human ? 1 : rules.hp));
+      const max = Math.round(maxHp(e.build) * (e.human ? (rules.armor ?? 1) : rules.hp));
       this.bots.push({
         id: e.id,
         build: e.build,

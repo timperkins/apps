@@ -1,8 +1,9 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Game, bindTouch, type Player, type Status } from './game';
-import { GAME_LEN, Island, buildIsland, raftNeeds, type Action, type IslandState } from './world';
+import { GAME_LEN, ISLES, Island, setIsle, buildIsland, raftNeeds, type Action, type IslandState } from './world';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -65,7 +66,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; playing: boolean }
-  | { t: 'start'; seed: number; ids: number[] }
+  | { t: 'start'; seed: number; ids: number[]; level: number }
   | { t: 'me'; s: [number, number, number, Status] }
   | { t: 'act'; act: Action }
   | { t: 'snap'; time: number; p: Snap[]; w: IslandState }
@@ -90,6 +91,10 @@ let nextId = 1;
 // guest side
 let hostLink: Link | null = null;
 
+const campaign = new Campaign('volcano-island', ISLES, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
+
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
 }
@@ -102,7 +107,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginGame(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginGame(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -228,8 +233,8 @@ function startHostGame() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, ids });
-  beginGame(seed, ids);
+  sendAll({ t: 'start', seed, ids, level: campaign.pick });
+  beginGame(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -262,7 +267,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.playing);
       break;
     case 'start':
-      if (m.ids.includes(myId)) beginGame(m.seed, m.ids);
+      if (m.ids.includes(myId)) beginGame(m.seed, m.ids, m.level);
       break;
     case 'snap':
       if (!game) break;
@@ -278,8 +283,9 @@ function fromHost(m: Msg) {
 
 // ---- the game ----
 
-function beginGame(seed: number, ids: number[]) {
+function beginGame(seed: number, ids: number[], lv: number) {
   game?.stop();
+  level = setIsle(lv);
   clearTimeout(resultTimer);
   playing = true;
   ended = false;
@@ -348,8 +354,8 @@ function gameOver(res: Result) {
   ended = true;
   game.endWith(res.kind === 'sail' || res.players.every(p => p[2]) ? 'sail' : 'boom');
   if (mode === 'solo' && res.players[0]?.[2]) {
-    const prev = Number(localStorage.getItem('volcano-island-best') || 0);
-    if (!prev || res.time < prev) localStorage.setItem('volcano-island-best', String(res.time));
+    const prev = Number(localStorage.getItem(campaign.key('volcano-island-best', level)) || 0);
+    if (!prev || res.time < prev) localStorage.setItem(campaign.key('volcano-island-best', level), String(res.time));
   }
   clearTimeout(resultTimer);
   resultTimer = window.setTimeout(() => showResults(res), 3500);
@@ -389,6 +395,7 @@ function showResults(res: Result) {
     list.append(li);
   }
   const mine = res.players.find(p => p[0] === myId);
+  const won = !!mine?.[2];
   const saved = res.players.filter(p => p[2]).length;
   const all = saved === res.players.length;
   $('res-title').textContent = mine?.[2] ? 'You escaped! ⛵' : 'The volcano blew! 🌋';
@@ -402,7 +409,9 @@ function showResults(res: Result) {
         : saved
           ? `${saved} of ${res.players.length} made it onto the raft.`
           : 'Nobody made it off the island. Try again!';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : '', 'res-msg');
+  const more = won && campaign.win(level);
+  $('again').textContent = more ? '🌋 Next island' : won ? '🌋 Play again' : '🌋 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : more ? `Next: ${ISLES[level + 1].name}. ${ISLES[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

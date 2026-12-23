@@ -10,6 +10,7 @@ import {
   TILE,
   WORLD_H,
   WORLD_W,
+  ZOMBIE_R,
   canBuildAt,
   clamp,
   farmActionAt,
@@ -21,7 +22,8 @@ import {
   tileWet,
   type Ev,
 } from './world';
-import { bevel, crown, fillOf, finish, glow, person, puff, shadow } from '../../../shared/real';
+import { weather, type Mood } from '../../../shared/levels';
+import { bevel, crown, fillOf, finish, glow, outline, person, puff, shadow, solid } from '../../../shared/real';
 
 // Drawing the farm, top-down, with the camera on you. At night it gets dark except
 // around the farmers, the farmhouse and the pumpkin cannons.
@@ -101,6 +103,7 @@ for (let i = 0; i < 70; i++) {
 }
 
 export class Painter {
+  mood: Mood = 'day';
   private ctx: CanvasRenderingContext2D;
   private dark = document.createElement('canvas');
   private dctx = this.dark.getContext('2d')!;
@@ -230,6 +233,7 @@ export class Painter {
     this.drawFx(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     finish(ctx, canvas.width, canvas.height);
+    weather(ctx, canvas.width, canvas.height, this.t, this.mood, this.camX * s, v.ph ? 0.35 : 0.8);
     this.drawNight(v);
     // names on top of the dark
     ctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
@@ -240,14 +244,11 @@ export class Painter {
       ctx.shadowBlur = 8;
       for (const z of v.zombies) {
         const a = this.lastZ.get(z.id)?.[2] ?? 0,
-          r = z.kind ? 20 : 14;
-        const c = Math.cos(a),
-          sn = Math.sin(a);
+          r = ZOMBIE_R[z.kind] ?? 14;
+        // two eyes side by side in the face, turned the way it walks
         for (const side of [-1, 1]) {
-          const ex = r * 0.5,
-            ey = r * 0.25 * side;
           ctx.beginPath();
-          ctx.arc(z.x + ex * c - ey * sn, z.y + ex * sn + ey * c, r * 0.13, 0, Math.PI * 2);
+          ctx.arc(z.x + r * (0.35 * Math.cos(a) + 0.16 * side), z.y - r * 2.05, r * 0.1, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -460,13 +461,13 @@ export class Painter {
       ang += d * Math.min(1, dt * 8);
     }
     this.lastZ.set(z.id, [z.x, z.y, ang]);
-    const r = z.kind ? 20 : 14;
+    const r = ZOMBIE_R[z.kind] ?? 14;
     const wob = Math.sin(this.t * 7 + z.id) * 0.15;
     ctx.save();
     ctx.translate(z.x, z.y);
     shadow(ctx, 5, r * 0.7, r * 1.3, r * 0.75, 0.75);
     const zx = Math.cos(ang);
-    const rags = z.kind ? '#4b4358' : ['#6a5a44', '#4d5a66', '#5f4a4a'][z.id % 3];
+    const rags = z.kind === 3 ? '#5a1f4a' : z.kind === 2 ? '#7a3a2a' : z.kind ? '#4b4358' : ['#6a5a44', '#4d5a66', '#5f4a4a'][z.id % 3];
     person(
       ctx,
       0,
@@ -480,13 +481,22 @@ export class Painter {
         shoes: '#241f1a',
         head: 1.4,
       },
-      { face: Math.abs(zx) > 0.3 ? Math.sign(zx) : 0, walk: this.t * 5 + z.id, stride: 0.55, pose: 'walk', lean: wob + 0.08 },
+      { face: Math.abs(zx) > 0.3 ? Math.sign(zx) : 0, walk: this.t * (z.kind === 2 ? 11 : z.kind === 3 ? 3 : 5) + z.id, stride: z.kind === 2 ? 0.9 : 0.55, pose: 'walk', lean: wob + 0.08 },
     );
     // torn, stained clothes and burning eyes
     ctx.fillStyle = 'rgba(90,14,12,0.75)';
     ctx.beginPath();
     ctx.ellipse(r * 0.1, -r * 0.7, r * 0.28, r * 0.16, 0.6, 0, Math.PI * 2);
     ctx.fill();
+    if (z.kind === 3) {
+      // a bent gold crown
+      ctx.save();
+      ctx.translate(zx * r * 0.12, -r * 2.42);
+      ctx.rotate(0.12);
+      const crown = outline([[-r * 0.5, r * 0.16], [-r * 0.56, -r * 0.34], [-r * 0.26, -r * 0.06], [0, -r * 0.46], [r * 0.26, -r * 0.06], [r * 0.56, -r * 0.34], [r * 0.5, r * 0.16]]);
+      solid(ctx, crown, fillOf(ctx, 'metal', 0, 0, 40, '#d9a520'), r * 0.12, 0.6);
+      ctx.restore();
+    }
     glow(ctx, zx * r * 0.35, -r * 2.05, r * 0.5, '#ff3b2a', 0.8);
     ctx.restore();
     if (z.hp < 10) {

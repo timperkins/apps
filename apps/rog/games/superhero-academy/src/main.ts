@@ -1,7 +1,8 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { Mission, type Player, type Result, type Snap } from './game';
+import { Mission, MISSIONS, type Player, type Result, type Snap } from './game';
 import { COLORS, EMBLEMS, POWERS, levelOf, loadHero, powersAt, rankOf, saveHero, xpFor, type PowerId } from './academy';
 import { drawHero } from './art';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
@@ -115,11 +116,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; on: boolean }
-  | { t: 'start'; players: Player[] }
+  | { t: 'start'; level: number; players: Player[] }
   | { t: 'me'; x: number; y: number; f: number }
   | { t: 'pw'; p: PowerId }
   | { t: 'snap'; s: Snap }
   | { t: 'over'; res: Result };
+
+const campaign = new Campaign('superhero-academy', MISSIONS, $('solo'));
+/** The mission being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -131,7 +136,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [meAsPlayer(0)];
-  begin(roster);
+  begin(roster, campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -245,8 +250,8 @@ function fromGuest(id: number, m: Msg) {
 function startHost() {
   if (mode !== 'host') return;
   roster[0] = { ...meAsPlayer(0) };
-  sendAll({ t: 'start', players: roster });
-  begin(roster);
+  sendAll({ t: 'start', level: campaign.pick, players: roster });
+  begin(roster, campaign.pick);
   sendLobby();
 }
 
@@ -268,7 +273,7 @@ function fromHost(m: Msg) {
     case 'start':
       if (m.players.some(p => p.id === myId)) {
         roster = m.players;
-        begin(m.players);
+        begin(m.players, m.level);
       }
       break;
     case 'snap':
@@ -282,8 +287,9 @@ function fromHost(m: Msg) {
 
 // ---- the mission ----
 
-function begin(players: Player[]) {
+function begin(players: Player[], lv: number) {
   endView();
+  level = Math.max(0, Math.min(MISSIONS.length - 1, Math.floor(Number(lv) || 0)));
   playing = true;
   missionIds = players.map(p => p.id);
   const me = players.find(p => p.id === myId) ?? meAsPlayer(myId);
@@ -292,6 +298,7 @@ function begin(players: Player[]) {
     buttons: $('powers'),
     me,
     players,
+    plan: MISSIONS[level],
     authority: mode !== 'guest',
     sendPower: p => hostLink?.send({ t: 'pw', p } satisfies Msg),
     onEnd: res => {
@@ -377,7 +384,9 @@ function finish(res: Result) {
     setTimeout(() => sfx.level(), 300);
   } else lu.hidden = true;
 
-  msg(mode === 'guest' ? 'Waiting for the host to start the next mission…' : '', 'res-msg');
+  const more = res.win && campaign.win(level);
+  $('again').textContent = more ? '🦸 Next mission' : res.win ? '🦸 Play again' : '🦸 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next mission…' : more ? `Next: ${MISSIONS[level + 1].name}. ${MISSIONS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

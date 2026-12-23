@@ -1,6 +1,7 @@
 import { write } from '../../../shared/icons';
 import { BOT, drawBot, drawBurst, drawHero, drawStar, drawWord, type BotKind } from './art';
 import { fillOf, finish, glow, lightning, puff } from '../../../shared/real';
+import { weather, type Stage } from '../../../shared/levels';
 import { ACTIVE, hasPower, type PowerId } from './academy';
 import { sfx } from './audio';
 
@@ -10,7 +11,61 @@ import { sfx } from './audio';
 
 export const W = 1600;
 export const H = 1200;
-export const WAVES = 5;
+
+/** Robots in a wave, as [kind, how many]: 0 training bot, 1 zippy, 2 tank bot, 3 Gloom's mech, 4 zapper drone. */
+type Wave = [kind: BotKind, count: number][];
+
+export interface MissionPlan extends Stage {
+  waves: Wave[];
+  /** Said under each wave's number. */
+  says: string[];
+  /** Gloom's mechs: armor and speed (1 is normal), and whether they fire a ring of lasers when they stomp. */
+  mech: { hp: number; speed: number; guns?: boolean };
+}
+
+const MECH = "Doctor Gloom's Mega Mech is here!";
+export const MISSIONS: MissionPlan[] = [
+  {
+    name: 'Training day', note: 'Five waves, and a surprise at the end.', mech: { hp: 1, speed: 1 },
+    waves: [[[0, 7]], [[0, 8], [1, 4]], [[0, 9], [1, 5], [2, 2]], [[0, 10], [1, 7], [2, 4]], [[3, 1], [0, 5]]],
+    says: ['Training starts! Smash the robots.', 'Zippy bots are fast!', 'Tank bots are tough!', 'Lots of robots!', MECH],
+  },
+  {
+    name: 'Zapper alert', note: 'New drones that shoot. Keep moving!', mood: 'dawn', mech: { hp: 0.7, speed: 1.1 },
+    waves: [[[0, 5], [4, 2]], [[0, 6], [4, 4]], [[1, 8], [4, 4]], [[2, 3], [4, 6]], [[3, 1], [4, 4]]],
+    says: ['Zapper drones shoot. Dodge the blue bolts!', 'More drones!', 'Fast ones and flying ones.', 'Tanks in front, drones behind.', 'A mech with a drone escort!'],
+  },
+  {
+    name: 'Night shift', note: 'The zippy bots come out after dark.', mood: 'night', mech: { hp: 1, speed: 1.35 },
+    waves: [[[1, 10]], [[1, 12], [0, 6]], [[1, 14], [4, 3]], [[1, 16], [2, 2]], [[1, 20]], [[3, 1], [1, 8]]],
+    says: ['They are quick!', 'And they brought friends.', 'Watch the sky too.', 'Zoom zoom!', 'Twenty zippy bots!', 'This mech can run!'],
+  },
+  {
+    name: 'The tank yard', note: 'Heavy robots and a lot of armor.', mood: 'dusk', mech: { hp: 1.4, speed: 0.9 },
+    waves: [[[2, 4]], [[2, 5], [0, 6]], [[2, 6], [4, 4]], [[2, 9]], [[3, 1], [2, 4]]],
+    says: ['Hit them again and again!', 'Little ones too.', 'Drones are guarding the tanks.', 'Nine tanks!', 'The armored mech!'],
+  },
+  {
+    name: 'Double trouble', note: 'Doctor Gloom built two mechs.', mood: 'rain', mech: { hp: 0.75, speed: 1.1 },
+    waves: [[[0, 12]], [[1, 10], [4, 4]], [[3, 1]], [[2, 6], [1, 8]], [[0, 12], [4, 6]], [[3, 2], [0, 6]]],
+    says: ['Warm up!', 'Speed and lasers.', 'A mech already?', 'Heavy and fast.', 'Almost there...', 'TWO mechs!'],
+  },
+  {
+    name: 'Frozen lab', note: 'These mechs shoot in every direction.', mood: 'snow', mech: { hp: 1.1, speed: 1, guns: true },
+    waves: [[[4, 6]], [[0, 10], [2, 4]], [[4, 8], [1, 6]], [[2, 8], [4, 4]], [[3, 1], [4, 5]]],
+    says: ['Drones in the snow!', 'Robots from the lab.', 'So many bolts!', 'The lab guards.', 'When it stomps, lasers fly everywhere!'],
+  },
+  {
+    name: 'Robot storm', note: 'Seven waves with hardly a rest.', mood: 'storm', mech: { hp: 1.2, speed: 1.2, guns: true },
+    waves: [[[0, 14]], [[1, 14]], [[4, 10]], [[2, 9]], [[0, 10], [1, 10]], [[2, 6], [4, 8]], [[3, 2], [1, 6]]],
+    says: ['Here they come!', 'Faster!', 'Look up!', 'Heavier!', 'All at once!', 'Hold on, heroes!', 'Two mechs in the storm!'],
+  },
+  {
+    name: "Gloom's tower", note: 'The last fight against Doctor Gloom.', mood: 'embers', mech: { hp: 1.3, speed: 1.2, guns: true },
+    waves: [[[0, 10], [4, 5]], [[2, 7], [1, 8]], [[3, 1], [1, 6]], [[4, 12]], [[2, 10], [4, 5]], [[3, 2]], [[1, 16], [4, 8]], [[3, 3], [0, 6]]],
+    says: ['The tower guards!', 'Up the stairs...', 'A mech blocks the way!', 'The drone room.', 'The tank room.', 'Two at the door!', 'One more floor!', 'Doctor Gloom has THREE mechs!'],
+  },
+];
 const HERO_R = 20;
 const SPEED = 250;
 const DASH_SPEED = 840;
@@ -29,6 +84,8 @@ export interface Player {
 
 /** id, x, y, face, hp, lives, down (0 fine, >0 back in that many s, -1 out), shield, mega, score, dashing */
 export type HeroSnap = [number, number, number, number, number, number, number, number, number, number, number];
+/** x, y, vx, vy of a laser bolt */
+type BoltSnap = [number, number, number, number];
 /** id, kind, x, y, hp %, frozen, face */
 type BotSnap = [number, BotKind, number, number, number, number, number];
 type StarSnap = [number, number, number];
@@ -52,6 +109,7 @@ export interface Snap {
   h: HeroSnap[];
   b: BotSnap[];
   s: StarSnap[];
+  z: BoltSnap[];
   fx: Fx[];
 }
 
@@ -100,6 +158,7 @@ interface BotS {
   shieldHit: number;
   dashHit: string;
   stompT: number;
+  shootT: number;
   warned: boolean;
   minionT: number;
   seen: boolean;
@@ -179,6 +238,8 @@ export interface MissionOpts {
   buttons: HTMLElement;
   me: Player;
   players: Player[];
+  /** Which mission this is. */
+  plan: MissionPlan;
   /** True on the device that runs the mission (host or solo). */
   authority: boolean;
   /** Guests: send a power use to the host. */
@@ -191,6 +252,8 @@ export class Mission {
   readonly heroes = new Map<number, HeroS>();
   readonly bots = new Map<number, BotS>();
   readonly stars = new Map<number, StarS>();
+  /** Laser bolts from the robots. */
+  private bolts: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
   phase = 0;
   wave = 1;
   tm = 3;
@@ -418,6 +481,7 @@ export class Mission {
       h: [...this.heroes.values()].map(h => [h.p.id, r(h.x), r(h.y), h.face, h.hp, h.lives, Math.round(h.down * 10) / 10, h.shield > 0 ? 1 : 0, h.mega > 0 ? 1 : 0, h.score, h.dashT > 0 ? 1 : 0]),
       b: [...this.bots.values()].map(b => [b.id, b.kind, r(b.x), r(b.y), Math.ceil((b.hp / b.max) * 100), b.frozen > 0 ? 1 : 0, b.face]),
       s: [...this.stars.values()].map(s => [s.id, r(s.x), r(s.y)]),
+      z: this.bolts.map(b => [r(b.x), r(b.y), r(b.vx), r(b.vy)]),
       fx: this.outFx,
     };
     this.outFx = [];
@@ -430,6 +494,7 @@ export class Mission {
     this.phase = s.ph;
     this.wave = s.w;
     this.tm = s.tm;
+    this.bolts = s.z.map(([x, y, vx, vy]) => ({ x, y, vx, vy, age: 0 }));
     for (const [id, x, y, face, hp, lives, down, shield, mega, score, dash] of s.h) {
       const h = this.heroes.get(id);
       if (!h) continue;
@@ -483,8 +548,8 @@ export class Mission {
 
   private newBot(id: number, kind: BotKind, x: number, y: number): BotS {
     const n = this.heroes.size;
-    const max = kind === 3 ? Math.round(BOT[3].hp * (1 + 0.55 * (n - 1))) : BOT[kind].hp;
-    return { id, kind, x, y, rx: x, ry: y, hp: max, max, frozen: 0, flash: 0, face: 1, kx: 0, ky: 0, shieldHit: 0, dashHit: '', stompT: 5, warned: false, minionT: 7, seen: true };
+    const max = kind === 3 ? Math.round(BOT[3].hp * this.o.plan.mech.hp * (1 + 0.55 * (n - 1))) : BOT[kind].hp;
+    return { id, kind, x, y, rx: x, ry: y, hp: max, max, frozen: 0, flash: 0, face: 1, kx: 0, ky: 0, shieldHit: 0, dashHit: '', stompT: 4 + Math.random() * 2, shootT: 1.5 + Math.random() * 2, warned: false, minionT: 7, seen: true };
   }
 
   private startWave() {
@@ -494,26 +559,14 @@ export class Mission {
     const add = (k: BotKind, count: number) => {
       for (let i = 0; i < Math.round(count * m); i++) q.push(k);
     };
-    if (this.wave === 1) add(0, 7);
-    else if (this.wave === 2) {
-      add(0, 8);
-      add(1, 4);
-    } else if (this.wave === 3) {
-      add(0, 9);
-      add(1, 5);
-      add(2, 2);
-    } else if (this.wave === 4) {
-      add(0, 10);
-      add(1, 7);
-      add(2, 4);
-    } else {
-      q.push(3);
-      add(0, 5);
-    }
-    // shuffle, but the boss comes first
-    for (let i = q.length - 1; i > 0; i--) {
-      const j = 1 + Math.floor(Math.random() * i);
-      if (q[i] !== 3 && q[j] !== 3) [q[i], q[j]] = [q[j], q[i]];
+    const wave = this.o.plan.waves[this.wave - 1];
+    // bosses first, and never more of them for a bigger team (they get more armor instead)
+    for (const [k, count] of wave) if (k === 3) for (let i = 0; i < count; i++) q.push(k);
+    const bosses = q.length;
+    for (const [k, count] of wave) if (k !== 3) add(k, count);
+    for (let i = q.length - 1; i > bosses; i--) {
+      const j = bosses + Math.floor(Math.random() * (i - bosses + 1));
+      [q[i], q[j]] = [q[j], q[i]];
     }
     this.queue = q;
     this.spawnT = 0.3;
@@ -639,7 +692,7 @@ export class Mission {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
         this.spawn(this.queue.shift()!);
-        this.spawnT = this.wave === 5 && this.bots.size === 1 ? 1.2 : Math.max(0.2, 0.5 - heroes.length * 0.03);
+        this.spawnT = this.queue[0] !== undefined && [...this.bots.values()].some(b => b.kind === 3) ? 1.2 : Math.max(0.2, 0.5 - heroes.length * 0.03);
       }
     }
 
@@ -688,9 +741,18 @@ export class Mission {
         }
       }
       if (tgt && td > 1) {
-        const sp = def.speed * (this.wave >= 4 && b.kind === 0 ? 1.15 : 1);
+        let sp = def.speed * (this.wave >= 4 && b.kind === 0 ? 1.15 : b.kind === 3 ? this.o.plan.mech.speed : 1);
+        // drones keep their distance
+        if (b.kind === 4) sp *= td > 300 ? 1.4 : td < 210 ? -1 : 0;
         b.x += ((tgt.x - b.x) / td) * sp * dt;
         b.y += ((tgt.y - b.y) / td) * sp * dt;
+        if (b.kind === 4) {
+          b.shootT -= dt;
+          if (b.shootT <= 0 && td < 460) {
+            b.shootT = 2.4 + Math.random();
+            this.shoot(b.x, b.y - 10, Math.atan2(tgt.y - b.y, tgt.x - b.x));
+          }
+        }
         b.face = tgt.x < b.x ? -1 : 1;
       }
       if (b.kind === 3) {
@@ -703,6 +765,7 @@ export class Mission {
           b.stompT = 4.5;
           b.warned = false;
           this.addFx({ k: 'stomp', x: Math.round(b.x), y: Math.round(b.y) });
+          if (this.o.plan.mech.guns) for (let i = 0; i < 10; i++) this.shoot(b.x, b.y - 20, (i / 10) * Math.PI * 2 + this.t);
           for (const h of live) if (Math.hypot(h.x - b.x, (h.y - b.y) * 1.3) < 240) this.hurt(h, 1);
         }
         b.minionT -= dt;
@@ -755,6 +818,14 @@ export class Mission {
       }
     }
 
+    this.moveBolts(dt);
+    for (const z of this.bolts)
+      for (const h of live) {
+        if (Math.hypot(h.x - z.x, (h.y - z.y) * 1.2) > HERO_R * (h.mega > 0 ? 1.6 : 1) + 6 || h.dashT > 0) continue;
+        z.age = 99;
+        this.hurt(h, 1);
+      }
+
     // stars fly out, then get pulled to the closest hero
     for (const st of [...this.stars.values()]) {
       st.age += dt;
@@ -786,14 +857,28 @@ export class Mission {
 
     if (heroes.length && heroes.every(h => h.lives <= 0)) this.end(false);
     else if (!this.queue.length && !this.bots.size) {
-      if (this.wave >= WAVES) this.end(true);
+      if (this.wave >= this.o.plan.waves.length) this.end(true);
       else {
         this.wave++;
         this.phase = 0;
+        this.bolts = [];
         this.tm = 3;
         sfx.wave();
       }
     }
+  }
+
+  private shoot(x: number, y: number, a: number) {
+    this.bolts.push({ x, y, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, age: 0 });
+  }
+
+  private moveBolts(dt: number) {
+    for (const z of this.bolts) {
+      z.x += z.vx * dt;
+      z.y += z.vy * dt;
+      z.age += dt;
+    }
+    this.bolts = this.bolts.filter(z => z.age < 4 && z.x > 0 && z.x < W && z.y > 0 && z.y < H);
   }
 
   private end(win: boolean) {
@@ -858,6 +943,7 @@ export class Mission {
       me.x = W / 2;
       me.y = H / 2;
     }
+    this.moveBolts(dt);
     this.prevDown = me.down;
     this.prevHp = me.hp;
     for (const h of this.heroes.values()) {
@@ -1079,6 +1165,17 @@ export class Mission {
     for (const h of this.heroes.values()) list.push({ y: h.ry, fn: () => this.drawHeroS(c, h) });
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.fn();
+    for (const z of this.bolts) {
+      const v = Math.hypot(z.vx, z.vy) || 1;
+      glow(c, z.x, z.y - 18, 22, '#4fb8ff', 0.9);
+      c.strokeStyle = '#eaf7ff';
+      c.lineCap = 'round';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(z.x - (z.vx / v) * 9, z.y - 18 - (z.vy / v) * 9);
+      c.lineTo(z.x + (z.vx / v) * 9, z.y - 18 + (z.vy / v) * 9);
+      c.stroke();
+    }
 
     // effects
     for (const r of this.rings) {
@@ -1128,6 +1225,7 @@ export class Mission {
     for (const w of this.words) drawWord(c, w.x, w.y, w.text, w.age / w.life, w.color, w.size);
     c.restore();
     finish(c, cw, ch, 'rgba(255,244,220,0.16)', 0.42);
+    weather(c, cw, ch, this.t, this.o.plan.mood, this.cam.x * z, 0.6);
 
     this.drawHud(c, cw, ch);
   }
@@ -1290,7 +1388,7 @@ export class Mission {
     c.font = 'bold 16px system-ui, sans-serif';
     c.fillStyle = '#fff';
     const left = this.bots.size + this.queue.length;
-    write(c, `Wave ${this.wave}/${WAVES}`, cw - 60, safeTop + 22);
+    write(c, `Wave ${this.wave}/${this.o.plan.waves.length}`, cw - 60, safeTop + 22);
     if (this.phase === 1 && this.o.authority) {
       c.font = '13px system-ui, sans-serif';
       c.fillStyle = 'rgba(255,255,255,0.75)';
@@ -1312,8 +1410,9 @@ export class Mission {
       });
     }
     // boss health
-    const boss = [...this.bots.values()].find(b => b.kind === 3);
-    if (boss) {
+    const mechs = [...this.bots.values()].filter(b => b.kind === 3);
+    if (mechs.length) {
+      const boss = { hp: mechs.reduce((s, b) => s + b.hp, 0), max: mechs.reduce((s, b) => s + b.max, 0) };
       const bw = Math.min(320, cw - 140),
         bx = (cw - bw) / 2,
         by = safeTop + 72;
@@ -1328,7 +1427,7 @@ export class Mission {
       c.fillStyle = '#fff';
       c.font = 'bold 12px system-ui, sans-serif';
       c.textAlign = 'center';
-      write(c, "Doctor Gloom's Mega Mech", cw / 2, by + 7);
+      write(c, mechs.length > 1 ? `Doctor Gloom's ${mechs.length} mechs` : "Doctor Gloom's Mega Mech", cw / 2, by + 7);
     }
     // joystick
     if (this.joy) {
@@ -1350,18 +1449,13 @@ export class Mission {
     // banners
     c.textAlign = 'center';
     if (this.phase === 0) {
-      const boss = this.wave === WAVES;
+      const boss = this.o.plan.waves[this.wave - 1]?.some(([k]) => k === 3);
       drawWord(c, cw / 2, ch * 0.32, boss ? 'BOSS WAVE!' : `WAVE ${this.wave}`, 0.35, boss ? '#ff6a6a' : '#ffd23f', Math.min(64, cw / 7));
       c.font = 'bold 18px system-ui, sans-serif';
       c.fillStyle = '#fff';
       c.lineWidth = 4;
       c.strokeStyle = 'rgba(0,0,0,0.6)';
-      const sub =
-        this.wave === 1
-          ? 'Training starts! Smash the robots.'
-          : boss
-            ? "Doctor Gloom's Mega Mech is here!"
-            : ['', '', 'Zippy bots are fast!', 'Tank bots are tough!', 'Lots of robots!'][this.wave] ?? '';
+      const sub = this.o.plan.says[this.wave - 1] ?? '';
       write(c, sub, cw / 2, ch * 0.32 + 52, undefined, 'stroke');
       write(c, sub, cw / 2, ch * 0.32 + 52);
       const n = Math.ceil(this.tm);
@@ -1371,7 +1465,7 @@ export class Mission {
         write(c, String(n), cw / 2, ch * 0.32 + 100);
       }
     } else if (this.phase === 2) {
-      const win = this.result?.win ?? this.wave >= WAVES;
+      const win = this.result?.win ?? this.wave >= this.o.plan.waves.length;
       drawWord(c, cw / 2, ch * 0.35, win ? 'MISSION COMPLETE!' : 'MISSION OVER', 0.35, win ? '#7aff8a' : '#ff8080', Math.min(52, cw / 10));
     } else if (me && me.lives <= 0) {
       c.font = 'bold 18px system-ui, sans-serif';

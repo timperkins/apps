@@ -1,7 +1,8 @@
 import { write } from '../../../shared/icons';
 import { sfx } from './audio';
 import { COUNTDOWN, type Frame, type PlayerView, type SharkView, type Treasure } from './sim';
-import { BOAT, H, ROUND, TREASURE, W, collide, inBoat, inKelp, type Reef } from './world';
+import { weather } from '../../../shared/levels';
+import { BOAT, DIVE, H, JELLY_R, ROUND, jelliesAt, TREASURE, W, collide, inBoat, inKelp, type Reef } from './world';
 import { blend, boulder, coin, eyeball, fillOf, finish, fishy, glow, outline, puff, shadow, solid, sphere, tube } from '../../../shared/real';
 
 // One device's view of the game: moves your own diver, and draws the reef, the sharks,
@@ -345,6 +346,8 @@ export class Game {
     const sharks = this.frame.sharks.map((s, i) => ({ ...s, ...this.eased('s' + i, s.x, s.y, s.a, dt) }));
     for (const [i, s] of sharks.entries()) this.drawShark(s, now + i * 1.7);
 
+    for (const [i, [x, y]] of jelliesAt(this.o.reef, this.frame.t).entries()) this.drawJelly(x, y, now + i);
+
     for (const k of this.o.reef.kelp) this.drawKelp(k, now);
     // you can always see yourself, even in kelp
     if (this.hidden) {
@@ -374,6 +377,18 @@ export class Game {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(ctx, cw, ch, 'rgba(160,230,240,0.16)', 0.55);
+    weather(ctx, cw, ch, now, DIVE.mood === 'storm' ? 'dusk' : DIVE.mood, 0, 0.7);
+    if (DIVE.light) {
+      // only your lamp lights up the deep
+      const lx = ((this.x - cx) * scale) / dpr + cw / 2,
+        ly = ((this.y - cy) * scale) / dpr + ch / 2,
+        lr = (DIVE.light * scale) / dpr;
+      const dark = ctx.createRadialGradient(lx, ly, lr * 0.35, lx, ly, lr);
+      dark.addColorStop(0, 'rgba(1,8,18,0)');
+      dark.addColorStop(1, 'rgba(1,8,18,0.86)');
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, cw, ch);
+    }
 
     // screen space: danger glow, arrows to sharks and the boat, countdown
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -804,11 +819,48 @@ export class Game {
     ctx.restore();
   }
 
+  private drawJelly(x: number, y: number, now: number) {
+    const ctx = this.ctx;
+    const beat = 1 + Math.sin(now * 2.6) * 0.1;
+    ctx.save();
+    ctx.translate(x, y);
+    shadow(ctx, 10, 18, 30, 16, 0.5);
+    glow(ctx, 0, 0, 58, '#ff7ad0', 0.4);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      ctx.strokeStyle = `rgba(255,190,232,${0.35 + (i % 3) * 0.15})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+      ctx.quadraticCurveTo(Math.cos(a + 0.4) * 26, Math.sin(a + 0.4) * 26, Math.cos(a + Math.sin(now * 2 + i) * 0.4) * 38, Math.sin(a + Math.sin(now * 2 + i) * 0.4) * 38);
+      ctx.stroke();
+    }
+    const bell = ctx.createRadialGradient(-6, -7, 1, 0, 0, JELLY_R * beat);
+    bell.addColorStop(0, 'rgba(255,240,250,0.95)');
+    bell.addColorStop(0.45, 'rgba(240,130,200,0.7)');
+    bell.addColorStop(0.85, 'rgba(180,70,160,0.6)');
+    bell.addColorStop(1, 'rgba(255,190,235,0.25)');
+    ctx.fillStyle = bell;
+    ctx.beginPath();
+    ctx.arc(0, 0, JELLY_R * beat, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,30,100,0.5)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(Math.cos((i * Math.PI) / 2 + 0.4) * 8, Math.sin((i * Math.PI) / 2 + 0.4) * 8, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawShark(s: SharkView & Smooth, now: number) {
     const ctx = this.ctx;
     const swim = Math.sin(now * (s.mode === 2 ? 14 : s.mode ? 9 : 5));
     ctx.save();
     ctx.translate(s.x, s.y);
+    if (s.big) ctx.scale(1.9, 1.9);
     shadow(ctx, 16, 24, 82, 34, 0.75);
     ctx.rotate(s.a);
     ctx.scale(1.3, 1.3);

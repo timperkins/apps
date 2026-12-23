@@ -110,7 +110,7 @@ function planetScreen(id: HeroId, level = reached(id)): void {
     `<div class="panel">
       <p class="over">Planet ${level + 1}</p>
       <h2>${LEVELS[level].name}</h2>
-      <div class="planets">${LEVELS.map((l, i) => `<button class="planet p${i} ${i === level ? 'sel' : ''}" data-i="${i}" ${i > max ? 'disabled' : ''} aria-label="${l.name}">${i > max ? '🔒' : i + 1}</button>`).join('')}</div>
+      <div class="planets">${LEVELS.map((l, i) => `<button class="planet p${l.look} ${i === level ? 'sel' : ''}" data-i="${i}" ${i > max ? 'disabled' : ''} aria-label="${l.name}">${i > max ? '🔒' : i + 1}</button>`).join('')}</div>
       <p class="job">${bad ? 'Destroy the city! Smash blocks to get the <em>butt slam</em> upgrade.' : 'Save the city! Knock out Roger and Kasen, and watch out for their <em>butt slam</em>.'}</p>
       <ul class="how">${how}</ul>
       <button class="big" id="go">Play as ${NAME[id]}</button>

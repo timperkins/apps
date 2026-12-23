@@ -1,9 +1,10 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Game, bindTouch, type Diver } from './game';
 import { Sim, type Frame, type PlayerView, type SharkView, type Treasure } from './sim';
-import { ROUND, makeReef } from './world';
+import { ROUND, makeReef, DIVE, DIVES, setDive } from './world';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 
@@ -72,7 +73,7 @@ let news: Frame | null = null;
 let newsAt = 0;
 
 type P = [number, number, number, number, number, number, number, number];
-type S = [number, number, number, number];
+type S = [number, number, number, number, number];
 type T = [number, number, number, number];
 
 type Msg =
@@ -80,10 +81,14 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Diver[]; playing: boolean }
-  | { t: 'start'; seed: number; ids: number[] }
+  | { t: 'start'; seed: number; ids: number[]; level: number }
   | { t: 'me'; s: [number, number, number] }
   | { t: 'snap'; time: number; p: P[]; s: S[]; tr?: T[] }
   | { t: 'over'; res: [number, number][] };
+
+const campaign = new Campaign('shark-tank-escape', DIVES, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -100,7 +105,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  begin(Math.floor(Math.random() * 2 ** 31), [0]);
+  begin(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -205,8 +210,8 @@ function startHostGame() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, ids });
-  begin(seed, ids);
+  sendAll({ t: 'start', seed, ids, level: campaign.pick });
+  begin(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -227,14 +232,14 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.playing);
       break;
     case 'start':
-      if (m.ids.includes(myId)) begin(m.seed, m.ids);
+      if (m.ids.includes(myId)) begin(m.seed, m.ids, m.level);
       break;
     case 'snap':
       if (!playing) break;
       news = {
         t: m.time,
         players: m.p.map(([id, x, y, a, bag, banked, inv, bites]) => ({ id, x, y, a, bag, banked, inv, bites })),
-        sharks: m.s.map(([x, y, a, mode]) => ({ x, y, a, mode })),
+        sharks: m.s.map(([x, y, a, mode, big]) => ({ x, y, a, mode, big: !!big })),
         treasures: m.tr ? m.tr.map(([id, x, y, k]) => ({ id, x, y, k })) : (news?.treasures ?? []),
       };
       newsAt = performance.now();
@@ -247,8 +252,10 @@ function fromHost(m: Msg) {
 
 // ---- the game ----
 
-function begin(seed: number, ids: number[]) {
+function begin(seed: number, ids: number[], lv: number) {
   endView();
+  level = setDive(lv);
+  $('hint').textContent = `${campaign.title(level)}. ${DIVE.note}`;
   playing = true;
   const reef = makeReef(seed);
   const me = roster.find(r => r.id === myId) ?? { id: myId, name: myName(), color: myColor };
@@ -315,7 +322,7 @@ function tick() {
   else if (mode === 'host' && sim) {
     const f = sim.frame();
     const p: P[] = f.players.map((q: PlayerView) => [q.id, r1(q.x), r1(q.y), r2(q.a), q.bag, q.banked, r1(q.inv), q.bites]);
-    const s: S[] = f.sharks.map((q: SharkView) => [r1(q.x), r1(q.y), r2(q.a), q.mode]);
+    const s: S[] = f.sharks.map((q: SharkView) => [r1(q.x), r1(q.y), r2(q.a), q.mode, q.big ? 1 : 0]);
     const m: Msg = { t: 'snap', time: r2(f.t), p, s };
     // treasure only when it changes (and now and then, in case)
     trVer++;
@@ -330,10 +337,12 @@ function tick() {
   $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
   $('clock').parentElement!.classList.toggle('hot', left <= 10 && f.t > 0);
   const me = game.me;
-  $('banked').textContent = String(me?.banked ?? 0);
+  const team = f.players.reduce((n, p) => n + p.banked, 0);
+  $('banked').textContent = `${mode === 'solo' ? team : (me?.banked ?? 0)}/${DIVE.goal}`;
+  $('banked').parentElement!.classList.toggle('full', team >= DIVE.goal);
   $('bag').textContent = String(me?.bag ?? 0);
   $('bag-box').classList.toggle('full', (me?.bag ?? 0) >= 10);
-  if (f.t > 4) $('hint').hidden = true;
+  if (f.t > 5) $('hint').hidden = true;
   $('dash').classList.toggle('cooling', game.dashCd > 0);
   if (mode !== 'solo') $('place').textContent = ordinal(game.place());
 }
@@ -375,17 +384,23 @@ function finish(res: [number, number][]) {
     list.append(li);
   });
   const mine = res.find(([id]) => id === myId)?.[1] ?? 0;
+  const won = res.reduce((n, [, b]) => n + b, 0) >= DIVE.goal;
+  const best = campaign.key('shark-tank-escape-best', level);
   let title = 'Time’s up!';
   if (mode === 'solo') {
-    const prev = Number(localStorage.getItem('shark-tank-escape-best') || 0);
+    const prev = Number(localStorage.getItem(best) || 0);
     if (mine > prev) {
-      localStorage.setItem('shark-tank-escape-best', String(mine));
+      localStorage.setItem(best, String(mine));
       title = prev ? 'New best haul! 🏆' : `You banked 💰 ${mine}!`;
     } else title = `You banked 💰 ${mine}`;
   } else if (sorted[0]?.[0] === myId && mine > 0 && (sorted[1]?.[1] ?? -1) < mine) title = 'You won! 🏆';
+  if (won) title = `${title.replace(/!$/, '')}. ${level === DIVES.length - 1 ? 'You cleaned out the whole sea!' : 'Reef cleared!'} 🏆`;
+  else if (mode === 'solo') title = `${title}, but you needed ${DIVE.goal}`;
   if (title.includes('🏆')) sfx.win();
   $('res-title').textContent = title;
-  msg(mode === 'guest' ? 'Waiting for the host to start the next dive…' : '', 'res-msg');
+  const more = won && campaign.win(level);
+  $('again').textContent = more ? '🦈 Next dive' : won ? '🦈 Play again' : '🦈 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next dive…' : more ? `Next: ${DIVES[level + 1].name}. ${DIVES[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

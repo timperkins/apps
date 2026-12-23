@@ -1,4 +1,5 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
@@ -11,7 +12,7 @@ import {
   HEARTS,
   HOUSE_CX,
   HOUSE_CY,
-  NIGHTS_TO_WIN,
+  FARMS,
   SEED_COST,
   Sim,
   TILE,
@@ -78,7 +79,7 @@ const myName = () => nameInput.value.trim().slice(0, 12) || 'Farmer';
 
 function showBest() {
   const n = Number(localStorage.getItem('zombie-farm-best') || 0);
-  $('best').textContent = n >= NIGHTS_TO_WIN ? '🏆 You have saved the farm before!' : n ? `Your best: ${n} night${n > 1 ? 's' : ''} survived` : '';
+  $('best').textContent = n ? `Your longest game: ${n} night${n > 1 ? 's' : ''} survived` : '';
 }
 showBest();
 
@@ -108,10 +109,14 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; playing: boolean }
-  | { t: 'start'; ids: number[] }
+  | { t: 'start'; ids: number[]; level: number }
   | { t: 'me'; x: number; y: number; d: number }
   | { t: 'act'; k: ActKind; x: number; y: number; d: number }
   | Snap;
+
+const campaign = new Campaign('zombie-farm', FARMS, $('solo'));
+/** The farm being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -125,7 +130,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginGame([0]);
+  beginGame([0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -233,8 +238,8 @@ function fromGuest(id: number, m: Msg) {
 function startHostGame() {
   if (mode !== 'host') return;
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', ids });
-  beginGame(ids);
+  sendAll({ t: 'start', ids, level: campaign.pick });
+  beginGame(ids, campaign.pick);
   sendLobby();
 }
 
@@ -260,7 +265,7 @@ function fromHost(m: Msg) {
       }
       break;
     case 'start':
-      if (m.ids.includes(myId)) beginGame(m.ids);
+      if (m.ids.includes(myId)) beginGame(m.ids, m.level);
       break;
     case 's':
       if (!playing) break;
@@ -288,11 +293,13 @@ let groanT = 3;
 let frame = 0;
 let view: View | null = null;
 
-function beginGame(ids: number[]) {
+function beginGame(ids: number[], lv: number) {
+  level = Math.max(0, Math.min(FARMS.length - 1, Math.floor(Number(lv) || 0)));
+  painter.mood = FARMS[level].mood ?? 'day';
   playing = true;
   inGame = ids.slice();
   if (mode !== 'guest') {
-    sim = new Sim(ids);
+    sim = new Sim(ids, Math.random, FARMS[level]);
     pendingEv = [];
     const f = sim.farmers.get(myId)!;
     Object.assign(me, { x: f.x, y: f.y, dir: 0, wasDown: false });
@@ -469,7 +476,7 @@ function phaseChange(v: View) {
   lastPhase = v.ph;
   lastNight = v.n;
   if (v.ph === 1) {
-    banner(`🌙 Night ${v.n}: here come the zombies!`);
+    banner(FARMS[level].king && v.n === FARMS[level].nights ? '👑 The Zombie King is here!' : `🌙 Night ${v.n}: here come the zombies!`);
     sfx.night();
   } else if (first) banner('☀️ Plant crops before dark!', 3200);
   else {
@@ -647,7 +654,7 @@ function hud(v: View, mine: FView | null) {
   if (key === hudCache) return;
   hudCache = key;
   $('phase-icon').textContent = v.ph ? '🌙' : '☀️';
-  $('phase-text').textContent = v.ph ? `Night ${v.n}` : `Day ${v.n}`;
+  $('phase-text').textContent = `${v.ph ? 'Night' : 'Day'} ${v.n}${FARMS[level].nights < 99 ? `/${FARMS[level].nights}` : ''}`;
   $('clock').textContent = String(Math.max(0, Math.ceil(v.tl)));
   $('phase').classList.toggle('night', v.ph === 1);
   $('coins').textContent = String(v.c);
@@ -682,8 +689,8 @@ function finish(r: Result) {
   $('res-logo').textContent = r.won ? '🏆' : '🧟';
   $('res-title').textContent = r.won ? 'You saved the farm!' : 'The zombies got the farmhouse!';
   $('res-sub').textContent = r.won
-    ? `All ${NIGHTS_TO_WIN} nights survived. The zombies are gone for good!`
-    : `You survived ${r.nights} night${r.nights === 1 ? '' : 's'} out of ${NIGHTS_TO_WIN}.`;
+    ? `All ${r.goal} nights survived at ${FARMS[level].name}!`
+    : `You survived ${r.nights} night${r.nights === 1 ? '' : 's'}${r.goal < 99 ? ` out of ${r.goal}` : ''}.`;
   const list = $('res-list');
   list.innerHTML = '';
   const sorted = r.stats.slice().sort((a, b) => b.whacks + b.harvests - (a.whacks + a.harvests));
@@ -703,7 +710,9 @@ function finish(r: Result) {
     li.append(dot, who, what);
     list.append(li);
   }
-  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : '', 'res-msg');
+  const more = r.won && campaign.win(level);
+  $('again').textContent = more ? '🌱 Next farm' : r.won ? '🌱 Play again' : '🌱 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : more ? `Next: ${FARMS[level + 1].name}. ${FARMS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

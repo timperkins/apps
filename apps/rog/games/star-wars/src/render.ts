@@ -2,6 +2,7 @@
 import { write } from '../../../shared/icons';
 import { bomb, COLOR, drawBot, drawChute, drawHead, drawHeart, drawHero, laserSword, star, type Pose } from './art';
 import { type Battle, type Building, CELL, type GameEvent, type Hero, NAME, SLAM_RADIUS, TEAM } from './sim';
+import { weather } from '../../../shared/levels';
 import { blend, clouds, fillOf, finish, fire, glow, planet, puff, shadow, solid, wallBlock } from '../../../shared/real';
 
 type Ctx = CanvasRenderingContext2D;
@@ -45,6 +46,27 @@ const THEMES: Theme[] = [
     glass: '#ffb02e', window: 'port', rising: '#ff9a3d',
     orbs: [{ x: 0.3, y: 0.24, r: 74, color: '#9c2a1c', ring: '#ff7a3a' }],
   },
+  {
+    // jungle moon
+    sky: ['#1c3f3a', '#5f9a78', '#d6e6b0'], far: '#4f7d5a', near: '#2f5c3c', ground: ['#6f8a4a', '#3f5a2c'], road: '#4d4a34',
+    walls: [['#b3a988', '#857b5c', '#d8cfb0'], ['#8fa07e', '#667658', '#b8c8a6'], ['#a08a6a', '#735f45', '#c8b08e'], ['#9aa39a', '#6d766d', '#c3ccc3']],
+    glass: '#ffd98a', window: 'tall',
+    orbs: [{ x: 0.7, y: 0.22, r: 66, color: '#d8b98a', ring: '#e8d6b0' }],
+  },
+  {
+    // swamp world
+    sky: ['#141c1a', '#3f5240', '#a3a878'], far: '#4a5a44', near: '#2c3a2c', ground: ['#5a6040', '#33382a'], road: '#2e3126',
+    walls: [['#7f7a66', '#585444', '#a49f8a'], ['#6a7a6a', '#48564a', '#8fa08f'], ['#84705c', '#5c4c3c', '#a8937e'], ['#74787f', '#50545a', '#9a9ea6']],
+    glass: '#b8ff8a', window: 'round',
+    orbs: [{ x: 0.22, y: 0.26, r: 40, color: '#b8c08a' }],
+  },
+  {
+    // the dark star: a steel moon in black space
+    sky: ['#020308', '#0a0f1e', '#1d2a44'], far: '#2a313d', near: '#1b212b', ground: ['#4a515c', '#22272f'], road: '#14171c',
+    walls: [['#5a616c', '#3c424b', '#838b97'], ['#6b6f78', '#484c54', '#949aa5'], ['#4c5564', '#323a47', '#717c8e'], ['#625a5a', '#443d3d', '#8a8080']],
+    glass: '#ff4a3a', window: 'port',
+    orbs: [{ x: 0.72, y: 0.24, r: 90, color: '#3f73b0' }, { x: 0.18, y: 0.18, r: 22, color: '#c9b08a', ring: '#e6d6b8' }],
+  },
 ];
 
 interface Bit {
@@ -87,7 +109,7 @@ export class Renderer {
     private touch: () => boolean,
   ) {
     this.c = canvas.getContext('2d')!;
-    this.theme = THEMES[battle.levelIndex];
+    this.theme = THEMES[battle.level.look];
     this.makeCells();
     this.resize();
     this.camX = battle.me.x;
@@ -246,6 +268,7 @@ export class Renderer {
     for (const bot of b.bots) {
       c.save();
       c.translate(bot.x, bot.y);
+      if (bot.big) c.scale(2.4, 2.4);
       if (bot.y < 0) drawChute(c, '#8e95ad');
       c.scale(bot.face, 1);
       if (bot.hurt > 0) c.globalAlpha = 0.6;
@@ -260,6 +283,7 @@ export class Renderer {
     c.restore();
     this.drawWeather(dt);
     finish(c, this.w, this.h, 'rgba(255,236,205,0.16)', 0.42);
+    weather(c, this.w, this.h, b.time, b.level.mood, this.camX * this.s, 0.7);
     this.drawArrows(viewW, viewH, below);
     if (this.flash > 0) {
       c.fillStyle = `rgba(255,255,255,${this.flash})`;

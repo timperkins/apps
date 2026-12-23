@@ -89,13 +89,14 @@ export function drawHero(c: C, x: number, y: number, size: number, t: number, h:
 /** Like `shade`, as #rrggbb. */
 const shade2 = (hex: string, k: number) => blend(hex, k < 0 ? '#000000' : '#ffffff', Math.abs(k));
 
-export type BotKind = 0 | 1 | 2 | 3; // training bot, zippy, tank, Doctor Gloom's mech
+export type BotKind = 0 | 1 | 2 | 3 | 4; // training bot, zippy, tank, Doctor Gloom's mech
 
 export const BOT = [
   { r: 18, hp: 3, speed: 78, pts: 10, stars: 1, name: 'Training Bot' },
   { r: 14, hp: 2, speed: 145, pts: 15, stars: 1, name: 'Zippy' },
   { r: 28, hp: 10, speed: 48, pts: 40, stars: 3, name: 'Tank Bot' },
   { r: 64, hp: 90, speed: 40, pts: 300, stars: 24, name: 'Gloom Mech' },
+  { r: 16, hp: 3, speed: 70, pts: 25, stars: 2, name: 'Zapper Drone' },
 ];
 
 export function drawBot(c: C, kind: BotKind, x: number, y: number, t: number, face: number, flash: boolean, frozen: boolean, hp: number) {
@@ -106,7 +107,7 @@ export function drawBot(c: C, kind: BotKind, x: number, y: number, t: number, fa
   const bob = Math.sin(t * 8 + x * 0.1) * 1.5;
   if (kind === 3) drawBoss(c, t, face, flash, hp);
   else {
-    const tint = flash ? '#ffffff' : kind === 0 ? '#8791a6' : kind === 1 ? '#d6a22e' : '#5f6470';
+    const tint = flash ? '#ffffff' : kind === 0 ? '#8791a6' : kind === 1 ? '#d6a22e' : kind === 4 ? '#3f6fae' : '#5f6470';
     const steel = fillOf(c, 'metal', 0, 0, 70, tint);
     const dark = fillOf(c, 'metal', 0, 0, 70, blend(tint, '#0c0e14', 0.55));
     const look = face * r * 0.15;
@@ -129,7 +130,23 @@ export function drawBot(c: C, kind: BotKind, x: number, y: number, t: number, fa
       c.arc(ex - q * 0.4, ey - q * 0.45, q * 0.18, 0, Math.PI * 2);
       c.fill();
     };
-    if (kind === 1) {
+    if (kind === 4) {
+      // a hovering gun drone: two fans, one eye and a laser barrel
+      const cy = -r - 26 + bob * 2;
+      glow(c, 0, cy + r * 0.9, r * 1.1, '#6fc6ff', 0.6);
+      for (const d of [-1, 1]) {
+        solid(c, tube([[0, cy], [d * r * 1.35, cy - r * 0.35]], [4, 3]), dark, 1.2);
+        c.fillStyle = 'rgba(190,205,225,0.45)';
+        c.beginPath();
+        c.ellipse(d * r * 1.35, cy - r * 0.55, r * (0.75 + 0.1 * Math.sin(t * 60)), r * 0.16, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      solid(c, tube([[face * r * 0.3, cy + r * 0.35], [face * r * 1.6, cy + r * 0.45]], [4.5, 3.4]), dark, 1.4, 0.3);
+      const shell = new Path2D();
+      shell.ellipse(0, cy, r, r * 0.78, 0, 0, Math.PI * 2);
+      solid(c, shell, steel, r * 0.4, 0.4);
+      lens(look * 1.4, cy - 1, r * 0.34);
+    } else if (kind === 1) {
       // zippy: a gyro ball on one wheel
       tire(c, 0, -7, 7, t * 14 * face, 7);
       solid(c, tube([[0, -8], [0, -r]], [5, 4]), dark, 1.6);

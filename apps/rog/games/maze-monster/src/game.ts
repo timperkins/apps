@@ -6,8 +6,7 @@ import {
   PLAYER_SPEED,
   RELEASE,
   S,
-  SECOND_MONSTER,
-  SMELL,
+  LAB,
   Wd,
   buildMaze,
   monsterSpeed,
@@ -16,7 +15,8 @@ import {
 } from './maze';
 import { advance, monsterChoice, moverCell, moverPos, newMover, reverse, runnerChoice, type Mover } from './move';
 import { sfx } from './audio';
-import { eyeball, fillOf, fire, glow, key, outline, person, puff, shadow, skinOf, solid, spirit, tube } from '../../../shared/real';
+import { weather } from '../../../shared/levels';
+import { blend, eyeball, fillOf, fire, glow, key, outline, person, puff, shadow, skinOf, solid, spirit, tube } from '../../../shared/real';
 
 // One round: your runner, everyone else's runners (as their devices report them), the maze and the monsters.
 // Solo and on the host's device the monsters are run here; everyone else sees them as the host sends them.
@@ -25,7 +25,6 @@ const COUNTDOWN = 3;
 const CATCH = 0.55; // cells
 const BOOST = 1.5;
 const BOOST_TIME = 4;
-const LIGHT = 3.6; // cells you can see around you
 
 export interface Runner {
   id: number;
@@ -180,6 +179,8 @@ export class Round {
   private lastBeep = 4;
   private onOutcome: (o: Outcome) => void;
   private endT = 0;
+  private wokeAt = -99;
+  private holeAt = -99;
   private camX = 0;
   private camY = 0;
   private danger = 0;
@@ -379,8 +380,11 @@ export class Round {
   }
 
   private runMonsters(dt: number) {
-    if (this.t >= SECOND_MONSTER && this.monsters.length < 2) {
-      this.addMonster(this.maze.lair2);
+    // the next ones come from the corner opposite, then from the first lair, then the exit
+    const n = this.monsters.length;
+    if (n <= LAB.wakes.length && this.t >= LAB.wakes[n - 1]) {
+      this.addMonster([this.maze.lair2, this.maze.lair, this.maze.exit][(n - 1) % 3]);
+      this.wokeAt = this.t;
       sfx.roar();
     }
     if (this.t < RELEASE) return;
@@ -392,7 +396,7 @@ export class Round {
     for (const m of this.monsters) {
       let hunting = m.hunting;
       advance(this.maze, m.v, speed * dt, (cell, dir) => {
-        const c = monsterChoice(this.maze, cell, dir, targets, SMELL, this.monsterRand);
+        const c = monsterChoice(this.maze, cell, dir, targets, LAB.smell, this.monsterRand);
         hunting = c.hunting;
         return c.dir;
       });
@@ -415,6 +419,16 @@ export class Round {
       this.boostUntil = this.t + BOOST_TIME;
       sfx.boots();
       this.burst(x, y, '#3ec1ff', 14);
+    } else if (this.maze.holes.includes(cell) && this.t - this.holeAt > 1.2) {
+      // down one hole and up out of the other
+      const i = this.maze.holes.indexOf(cell),
+        to = this.maze.holes[i ^ 1];
+      this.holeAt = this.t;
+      this.v.from = this.v.to = to;
+      this.v.t = 0;
+      sfx.boots();
+      this.burst(x, y, '#b98cff', 18);
+      this.burst((to % this.maze.w) + 0.5, Math.floor(to / this.maze.w) + 0.5, '#b98cff', 18);
     } else if (cell === this.maze.exit && this.keys >= KEYS) this.end(2);
   }
 
@@ -459,7 +473,7 @@ export class Round {
     const pad = S_ / 2;
     g.translate(pad, pad);
     // worn flagstones, stained and mossy
-    g.fillStyle = fillOf(g, 'stone', 0, 0, S_ * 2.6, '#7d7884');
+    g.fillStyle = fillOf(g, 'stone', 0, 0, S_ * 2.6, LAB.stone ? blend('#7d7884', LAB.stone, 0.7) : '#7d7884');
     g.fillRect(0, 0, w * S_, h * S_);
     for (let i = 0; i < w * h * 0.8; i++) {
       const a = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1,
@@ -507,7 +521,7 @@ export class Round {
     g.lineWidth = wallW * 1.12;
     g.stroke(wallPath);
     g.translate(-wallW * 0.06, -wallW * 0.13);
-    g.strokeStyle = fillOf(g, 'concrete', 0, 0, S_ * 1.8, '#a39aa8');
+    g.strokeStyle = fillOf(g, 'concrete', 0, 0, S_ * 1.8, LAB.stone ? blend('#a39aa8', LAB.stone, 0.6) : '#a39aa8');
     g.lineWidth = wallW * 0.78;
     g.stroke(wallPath);
     g.translate(-wallW * 0.1, -wallW * 0.24);
@@ -571,6 +585,24 @@ export class Round {
       solid(g, lk, '#b0883a', C * 0.03, 0.35);
     }
 
+    // magic holes: a slow violet whirl
+    for (const q of this.maze.holes) {
+      const hx = sx((q % this.maze.w) + 0.5),
+        hy = sy(Math.floor(q / this.maze.w) + 0.5);
+      glow(g, hx, hy, C * 0.62, '#a06bff', 0.6);
+      g.fillStyle = '#12061f';
+      g.beginPath();
+      g.ellipse(hx, hy, C * 0.32, C * 0.27, 0, 0, Math.PI * 2);
+      g.fill();
+      for (let i = 0; i < 4; i++) {
+        g.strokeStyle = ['#d8c0ff', '#8a5cff', '#b98cff', '#5b2fc4'][i];
+        g.lineWidth = C * 0.03;
+        g.beginPath();
+        g.ellipse(hx, hy, C * (0.31 - i * 0.07), C * (0.26 - i * 0.06), 0, time * (2 + i) + i, time * (2 + i) + i + 3.6);
+        g.stroke();
+      }
+    }
+
     // keys and boots
     const bob = Math.sin(time * 4) * C * 0.06;
     g.font = font(C * 0.5);
@@ -632,7 +664,7 @@ export class Round {
     f.fillStyle = 'rgba(5, 2, 10, 0.94)';
     f.fillRect(0, 0, W, H);
     f.globalCompositeOperation = 'destination-out';
-    const R = LIGHT * C * (1 + Math.sin(time * 3) * 0.015);
+    const R = LAB.light * C * (1 + Math.sin(time * 3) * 0.015);
     const grad = f.createRadialGradient(lx, ly, R * 0.35, lx, ly, R);
     grad.addColorStop(0, 'rgba(0,0,0,1)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -686,7 +718,7 @@ export class Round {
         }
       }
       const d = Math.hypot(tx - px, ty - py);
-      if (d > LIGHT * 0.8) {
+      if (d > LAB.light * 0.8) {
         const a = Math.atan2(ty - py, tx - px);
         const r = R * 0.82;
         g.save();
@@ -729,12 +761,12 @@ export class Round {
     if (this.t >= 0 && this.t < 3) {
       g.font = `800 ${Math.round(20 * this.dpr)}px system-ui, sans-serif`;
       g.fillStyle = '#fff';
-      write(g, 'Find 3 🔑 then get to the 🚪', W / 2, H * 0.26);
+      write(g, `Find ${KEYS} 🔑 then get to the 🚪`, W / 2, H * 0.26);
     }
-    if (this.runsMonsters && this.t >= SECOND_MONSTER && this.t < SECOND_MONSTER + 2.5) {
+    if (this.runsMonsters && this.t < this.wokeAt + 2.5) {
       g.font = `800 ${Math.round(22 * this.dpr)}px system-ui, sans-serif`;
       g.fillStyle = '#ff6b6b';
-      g.fillText('A second monster woke up!', W / 2, H * 0.26);
+      g.fillText('Another monster woke up!', W / 2, H * 0.26);
     }
   }
 }

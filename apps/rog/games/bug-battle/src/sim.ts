@@ -1,6 +1,6 @@
 // The arena: a free-for-all where every bug fights every other bug until one is left.
 // Pure simulation, run by solo play and by the device that hosts a friends' arena.
-import { SPECIES, statsFor, type Card, type SpeciesId } from './bugs';
+import { MAX_LEVEL, SPECIES, statsFor, type Card, type SpeciesId } from './bugs';
 
 export const ARENA_R = 320;
 export const COUNTDOWN = 3; // seconds before GO
@@ -55,6 +55,8 @@ export interface Fighter {
   place: number; // 0 while still in
   lastHitBy: number;
   input: Input;
+  gang?: boolean;
+  giant?: boolean;
   brain?: Brain;
 }
 
@@ -104,6 +106,9 @@ export interface Entry {
   card: Card;
   bot: boolean;
   skill?: number; // bots: 0 (dozy) .. 1 (sharp)
+  giant?: { size: number; hp: number }; // times its normal size and health
+  gang?: boolean; // a bot that only goes after players
+  might?: number; // how hard it hits (1 is normal)
 }
 
 export const COLORS = ['#ff5a5a', '#4aa8ff', '#ffd23f', '#54d96b', '#c77dff', '#ff9a3c', '#3fe0d0', '#ff7ac8'];
@@ -114,6 +119,10 @@ export function newWorld(entries: Entry[], rand: () => number = Math.random): Wo
   const fighters = entries.map((e, i): Fighter => {
     const a = off + (i / n) * Math.PI * 2;
     const st = statsFor(e.card.species, e.card.level);
+    if (e.giant) {
+      st.size *= e.giant.size;
+      st.maxHp = Math.round(st.maxHp * e.giant.hp);
+    }
     return {
       id: e.id,
       name: e.name,
@@ -129,7 +138,7 @@ export function newWorld(entries: Entry[], rand: () => number = Math.random): Wo
       moving: false,
       hp: st.maxHp,
       maxHp: st.maxHp,
-      atk: st.atk,
+      atk: st.atk * (e.might ?? 1),
       spd: st.spd,
       size: st.size,
       biteCd: 0,
@@ -149,6 +158,8 @@ export function newWorld(entries: Entry[], rand: () => number = Math.random): Wo
       place: 0,
       lastHitBy: -1,
       input: noInput(),
+      gang: e.gang,
+      giant: !!e.giant,
       brain: e.bot ? newBrain(e.skill ?? 0.5, rand) : undefined,
     };
   });
@@ -169,11 +180,11 @@ export function safeRadius(t: number): number {
   return ARENA_R + (SAFE_MIN - ARENA_R) * k;
 }
 
-function nearestFoe(w: World, f: { x: number; y: number }, me: number): Fighter | null {
+function nearestFoe(w: World, f: { x: number; y: number }, me: number, players = false): Fighter | null {
   let best: Fighter | null = null;
   let bd = Infinity;
   for (const o of w.fighters) {
-    if (!o.alive || o.id === me) continue;
+    if (!o.alive || o.id === me || (players && o.bot)) continue;
     const d = dist(f.x, f.y, o.x, o.y);
     if (d < bd) {
       bd = d;
@@ -185,6 +196,8 @@ function nearestFoe(w: World, f: { x: number; y: number }, me: number): Fighter 
 
 function damage(w: World, target: Fighter, amount: number, by: number, big = false): void {
   if (!target.alive || amount <= 0) return;
+  // a gang never hurts its own
+  if (target.gang && w.fighters.find((o) => o.id === by)?.gang) return;
   if (target.shieldT > 0) {
     w.events.push({ k: 'block', x: target.x, y: target.y });
     return;
@@ -218,6 +231,7 @@ export function forfeit(w: World, id: number): void {
 }
 
 function push(f: Fighter, from: { x: number; y: number }, power: number): void {
+  if (f.giant) power *= 0.25;
   const a = Math.atan2(f.y - from.y, f.x - from.x);
   f.vx += Math.cos(a) * power;
   f.vy += Math.sin(a) * power;
@@ -225,7 +239,7 @@ function push(f: Fighter, from: { x: number; y: number }, power: number): void {
 
 /** Bites whoever is in front, turning to the nearest bug in reach to help small thumbs. */
 function bite(w: World, f: Fighter): void {
-  const foe = nearestFoe(w, f, f.id);
+  const foe = nearestFoe(w, f, f.id, f.gang);
   if (foe && dist(f.x, f.y, foe.x, foe.y) < f.size + foe.size + BITE_REACH + 30) {
     f.face = Math.atan2(foe.y - f.y, foe.x - f.x);
   }
@@ -244,7 +258,7 @@ function bite(w: World, f: Fighter): void {
 function special(w: World, f: Fighter): void {
   f.spCd = f.spMax;
   w.events.push({ k: 'sp', id: f.id });
-  const foe = nearestFoe(w, f, f.id);
+  const foe = nearestFoe(w, f, f.id, f.gang);
   const aimAt = (range: number) => {
     if (foe && dist(f.x, f.y, foe.x, foe.y) < range) f.face = Math.atan2(foe.y - f.y, foe.x - f.x);
   };
@@ -400,7 +414,7 @@ export function step(w: World, dt: number): void {
     m.t -= dt;
     m.biteCd = Math.max(0, m.biteCd - dt);
     const owner = w.fighters.find((f) => f.id === m.owner);
-    const foe = nearestFoe(w, m, m.owner);
+    const foe = nearestFoe(w, m, m.owner, w.fighters.find((o) => o.id === m.owner)?.gang);
     if (!foe || !owner) {
       m.t = 0;
       continue;
@@ -483,7 +497,7 @@ function think(w: World, f: Fighter, dt: number): void {
   if (b.rethink > 0) return;
   // Dozy bots think less often, so they react slower.
   b.rethink = 0.12 + (1 - b.skill) * 0.35 + w.rand() * 0.1;
-  const foe = nearestFoe(w, f, f.id);
+  const foe = nearestFoe(w, f, f.id, f.gang);
   inp.bite = false;
   if (!foe) {
     inp.mx = inp.my = 0;
@@ -540,7 +554,7 @@ export function wildEntries(level: number, count: number, startId: number, rand:
   const out: Entry[] = [];
   for (let i = 0; i < count; i++) {
     const species = kinds[Math.floor(rand() * kinds.length)];
-    const lv = Math.max(1, Math.min(10, level + Math.floor(rand() * 3) - 1));
+    const lv = Math.max(1, Math.min(MAX_LEVEL, level + Math.floor(rand() * 3) - 1));
     out.push({
       id: startId + i,
       name: `${names[Math.floor(rand() * names.length)]} ${SPECIES[species].name.split(' ').pop()}`,

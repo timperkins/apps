@@ -45,6 +45,8 @@ export class View {
   smooth = false;
   /** Big saws rolling round the floor, and the weather, in tournament fights. */
   saws = 0;
+  /** Full armor of a robot, when it isn't what its parts add up to. */
+  maxOf?: (id: number) => number | undefined;
   mood: Mood = 'day';
 
   constructor(
@@ -449,7 +451,7 @@ export class View {
   private drawTag(id: number, b: Build, r: Shown) {
     const ctx = this.ctx;
     const rad = body(b).r;
-    const max = maxHp(b);
+    const max = this.maxOf?.(id) ?? maxHp(b);
     const y = r.y - rad - 30;
     const isMe = id === this.myId;
     ctx.font = `bold ${isMe ? 17 : 15}px system-ui, sans-serif`;

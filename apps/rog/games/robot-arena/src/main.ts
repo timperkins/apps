@@ -476,6 +476,8 @@ function startFight(list: Entry[]) {
     arena = new Arena(list, BOUTS[bout] ?? PLAIN);
     // ?test puts the fight on window for automated playtests
     if (new URLSearchParams(location.search).has('test')) (window as unknown as { arena: Arena }).arena = arena;
+    const full = arena;
+    view.maxOf = id => full.get(id)?.max;
     view.push(arena.snapshot());
   }
   overAt = 0;
@@ -484,6 +486,7 @@ function startFight(list: Entry[]) {
   $('hud').hidden = false;
   $('controls').hidden = false;
   $('spectate').hidden = true;
+  $('bout').hidden = true;
   let last = performance.now(),
     acc = 0;
   const loop = (now: number) => {
@@ -529,6 +532,7 @@ function startFight(list: Entry[]) {
 }
 
 function updateHud(s: Snap) {
+  if (s.t > 0.8) $('bout').hidden = true;
   const alive = s.r.filter(r => r[5] & F.alive).length;
   $('left').textContent = String(alive);
   $('clock').textContent = String(Math.max(0, Math.ceil(TIME_LIMIT - Math.max(0, s.t))));
@@ -545,7 +549,6 @@ function banner(title: string, note: string) {
   el.querySelector('b')!.textContent = title;
   el.querySelector('span')!.textContent = note;
   el.hidden = false;
-  setTimeout(() => (el.hidden = true), 3600);
 }
 
 function endFightView() {
@@ -557,6 +560,7 @@ function endFightView() {
   $('hud').hidden = true;
   $('controls').hidden = true;
   $('spectate').hidden = true;
+  $('bout').hidden = true;
 }
 
 function finish(res: Result[]) {
