@@ -15,6 +15,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 Served from this site, in `games/<name>/`:
 
 - Destroy or Destruction: `games/destroy-or-destruction/`
+- Bounty Hunter: `games/bounty-hunter/`
 - Star Wars: `games/star-wars/`
 - Ice Cream Tower: `games/ice-cream-tower/`
 - Shark Tank Escape: `games/shark-tank-escape/`

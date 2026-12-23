@@ -87,6 +87,14 @@ const GAMES: Game[] = [
     path: true,
   },
   {
+    id: 'bounty-hunter',
+    name: 'Bounty Hunter',
+    emoji: '💎',
+    blurb: 'Shiny armor, a jetpack and a boss on every planet. Sell your treasure and save your friend Pip!',
+    color: '#d89a1e',
+    path: true,
+  },
+  {
     id: 'star-wars',
     name: 'Star Wars',
     emoji: '🍑',
