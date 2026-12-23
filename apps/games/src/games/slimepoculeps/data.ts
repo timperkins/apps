@@ -17,6 +17,9 @@ export interface SlimeInfo {
 
 export const GROWTH = 1.15;
 
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Goo per second. */
+export const BASE_IDLE = 0.2;
+
 export const SLIMES: SlimeInfo[] = [
   { id: 'green', name: 'Green Blob', cost: 15, gps: 0.2, body: '#6fdc5a', dark: '#2f8f2a', about: 'A happy little blob. Drips a bit of goo.' },
   { id: 'blue', name: 'Blue Drip', cost: 110, gps: 1, body: '#5ab4ff', dark: '#215f9e', about: 'Always wet. Leaves puddles of goo.' },

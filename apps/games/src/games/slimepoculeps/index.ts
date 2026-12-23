@@ -6,7 +6,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import { clicker } from '../../hub/mods/clicker';
 import { Farm, slimeIcon } from './render';
 import {
-  GROWTH, JELLY_BONUS, MACHINES, PEN_COST, PEN_GROWTH, PEN_ROOM, ROCKET_MIN, SLIMES, SLIME_BY_ID, UPGRADES,
+  BASE_IDLE, GROWTH, JELLY_BONUS, MACHINES, PEN_COST, PEN_GROWTH, PEN_ROOM, ROCKET_MIN, SLIMES, SLIME_BY_ID, UPGRADES,
   fmt, jellyFor, type MachineId, type SlimeId,
 } from './data';
 
@@ -158,7 +158,8 @@ const game: GameModule = {
     const globalMult = () => (1 + S.jelly * JELLY_BONUS) * Math.pow(1.05, S.mach.feeder) * boost.income();
     const slimeMult = (id: SlimeId) => Math.pow(2, [0, 1, 2, 3].filter((i) => has(`${id}-${i}`)).length);
     const oneGps = (id: SlimeId) => SLIME_BY_ID[id].gps * slimeMult(id) * globalMult();
-    const gps = () => SLIMES.reduce((a, s) => a + S.owned[s.id] * oneGps(s.id), 0);
+    const slimeGps = () => SLIMES.reduce((a, s) => a + S.owned[s.id] * oneGps(s.id), 0);
+    const gps = () => BASE_IDLE * globalMult() + slimeGps();
     const squishPower = () => {
       const gloves = UPGRADES.filter((u) => u.id.startsWith('glove-') && has(u.id)).length;
       return (Math.pow(2, gloves) * globalMult() + S.mach.press * 0.02 * gps()) * boost.tapPower();
@@ -417,8 +418,8 @@ const game: GameModule = {
       el.querySelector<HTMLElement>('.sp-top')!.hidden = false;
       // Goo made while you were away.
       const away = Math.min(AWAY_MAX, (Date.now() - S.t) / 1000);
-      if (S.t && away > 30 && gps() > 0) {
-        const got = gps() * away * AWAY_RATE;
+      if (S.t && away > 30 && slimeGps() > 0) {
+        const got = slimeGps() * away * AWAY_RATE;
         earn(got);
         showPanel(`<h2>Welcome back!</h2><p>While you were gone, your slimes made <b>${fmt(got)} goo</b>.</p><button class="sp-big" data-a="close">Yay!</button>`);
       }

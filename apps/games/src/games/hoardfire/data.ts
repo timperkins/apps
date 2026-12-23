@@ -28,6 +28,9 @@ export const DRAGONS: Dragon[] = [
 
 export const GROWTH = 1.15;
 
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Gold per second. */
+export const BASE_IDLE = 0.2;
+
 export const priceOf = (d: Dragon, owned: number) => Math.ceil(d.cost * Math.pow(GROWTH, owned));
 
 /** Price of `n` more, each 15% more than the last. */

@@ -118,6 +118,23 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q or right-click special', 'E talk and use things, C switch class', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ✋ use, 🎓 class'],
   },
+  'diamond-mine': {
+    goal: 'Get rich from your **secret diamond spot**, then build a **tiny kingdom** and make it a happy little society.',
+    rules: [
+      'Follow the 💎 arrow to your secret spot, far up in the north-east. Its diamonds **never run out**.',
+      'Sell to **Gus** in the hall. Lots of diamonds at once fills the 👀 **suspicion** bar. **Mix in plain ore** to look normal, or wear a 🥸 fake mustache.',
+      'Curious miners come to look. **Stand in the narrow tunnel**, put a 🧱 **wall** down, or tell them an **excuse** (E). Angry ones attack: **defend yourself!**',
+      'If someone gets in, stop them before they reach the hall. When **4** get away, there’s a **diamond rush**.',
+      'The lift out costs **$5,000**, once. After that you can go up and down whenever you want.',
+      'In your kingdom, **walls and gates** make room: the more ground they close in, the more people fit. **Houses** (beds), **farms** (food), parks and fountains make people like you more.',
+      'People **flee to you** from other castles. Say yes, but watch out for the soldiers chasing them!',
+      'Townspeople come and **ask** you things: to open a **store**, dig **their own mine**, or become **warriors** (they need swords). Go into a store when they like you and they throw you **food** that heals.',
+      'Buy a **Mine Frame** and send people down. The more they dig, the better the loot. It comes up in **pipes**; **split pipes** take turns. Lead it to **chests** or a **refinery**. Send down money to make the miners bonus happy.',
+      'Hire up to **10** people in a refinery to make **swords and armor**. They get at least **10% off**, and more the more of them there are.',
+      'Other castles send troops. Hire soldiers, archers and knights at your castle. Losing a fight only costs some money and walls. Beat a castle enough times and it gives up.',
+    ],
+    keys: ['WASD or arrow keys move', 'Space or click: dig and hit', 'E use, talk and go in', 'Q put a wall down in the mine (Q again picks it up)', 'B build in your kingdom, drag for lots of walls or pipes', 'Y and N answer townspeople', 'Phones: stick to move, ⛏️ dig and hit, 🧱 wall, and the yellow button does what it says'],
+  },
   'build-royale': {
     goal: 'Be the **last one standing** on the island! There is **no building**: win with what you find.',
     rules: [
@@ -274,7 +291,7 @@ export const RULES: Record<string, GameRules> = {
       'Grab 🧨 **TNT** from the **TNT Maker** (it makes 1 every 4 seconds). Tap a **crack in the mine wall** to place it, then walk its **string** to the 🔴 **STARTER**. The fire runs along the string and the TNT goes **BOOM**. Put more TNT on the same string before you light it to blow up lots at once.',
       'Pick up the rocks and put each one in its **matching ore line**: stone, iron, copper, gold, diamond, ruby, topaz and uranium. You can\'t see an ore in the mine until you **buy its line**.',
       'Each line starts with a crusher. Buy better machines (washer, smelter, refiner) and the last one, **polishing**. Grab the ores from the crates and **$ SELL** them. Raw rocks sell too, but processed ore is worth more, and better ores are worth more (copper > iron > stone).',
-      '🏛️ **Museum**: give **10 polished ores** of one kind, or **1 polished of each**, to build a statue. A visitor comes every **2 seconds** and pays for every statue. **Better ores make better statues**: stone pays $10, uranium $30,000.',
+      '🏛️ **Museum**: give **10 polished ores** of one kind, or **1 polished of each**, to build a statue. A visitor comes every **2 seconds**, buys a ticket (even with no statues) and pays for every statue. **Better ores make better statues**: stone pays $10, uranium $30,000.',
       '👷 **Helpers** come with a **tiny TNT maker**. They grab mini TNT, place it on the wall, blow it up and carry the rocks to the lines. Upgrade **Helper TNT** in the shop to give them bigger blasts.',
       'Buy **better TNT**, a bigger backpack, helper miners and **deeper mines** in the 🛒 shop. Every new mine makes all ores worth 100,000× more.',
     ],
@@ -504,6 +521,7 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Chickens lay eggs onto the **belt**, which carries them to the chest.',
       'Take the eggs, **sell** them at the market stand, and **buy** more chickens.',
+      'A **farmhand** slowly sells eggs from the chest for you. Selling them yourself is much faster.',
       '**Merge** two chickens of the same kind into a better one.',
       'When the belt is too full, it switches to **rainbow eggs**, each worth lots of eggs.',
     ],
@@ -512,7 +530,7 @@ export const RULES: Record<string, GameRules> = {
   lavalanche: {
     goal: 'Make as much lava as you can and grow the volcano to Lavalanche!',
     rules: [
-      'Click the volcano to **scoop lava**.',
+      'Click the volcano to **scoop lava**. It also drips a little lava **by itself**, right from the start.',
       'Spend lava on **workers** that make lava for you. Each one costs 15% more than the last.',
       'Buy **upgrades** to double workers and your scoop.',
       'Catch flying **lava bombs** for a pile of lava or a ×7 Lava Frenzy.',
@@ -553,7 +571,7 @@ export const RULES: Record<string, GameRules> = {
   hoardfire: {
     goal: 'Gather 1 trillion gold and become Dragon Emperor.',
     rules: [
-      'Tap the hoard to grab gold.',
+      'Tap the hoard to grab gold. A little gold rolls in **by itself**, right from the start.',
       'Hatch **9 kinds of dragons** that gather gold every second. Each costs 15% more than the last.',
       'Buy **upgrades** to double dragons and your taps.',
       'Tap flying **treasure chests** for gold or a 7× Dragon Fury.',
@@ -586,7 +604,7 @@ export const RULES: Record<string, GameRules> = {
   robopoculeps: {
     goal: 'Build robots that mine for you and buy the $50,000 Golden Robot King.',
     rules: [
-      'Mine rocks, then sell stone and ore at the **shop** in the wall.',
+      'Mine rocks, then sell stone and ore at the **shop** in the wall. The shopkeeper also gives you **$1 every 4 seconds**.',
       'Buy **robots** that fly to rocks, mine them and drop the ore in crates.',
       'Build belts, grabbers, payers and crates to sell things by themselves.',
       'Blow up the boulders with **dynamite** to open the next cave and its robots.',
@@ -816,7 +834,7 @@ export const RULES: Record<string, GameRules> = {
   'cookies-cookies': {
     goal: 'Bake as many cookies as you can.',
     rules: [
-      'Click the **big cookie** for cookies.',
+      'Click the **big cookie** for cookies. A few bake **by themselves**, right from the start.',
       'Buy **producers** (fingers, grandmas, cows…) that bake cookies every second.',
       'Each one you buy makes the next cost 5% more.',
       'Buy **upgrades** to make producers and clicks better.',
@@ -897,7 +915,7 @@ export const RULES: Record<string, GameRules> = {
   starpoculeps: {
     goal: 'Mine your way through 7 sectors and build the Golden Asteroid.',
     rules: [
-      'Tap the asteroid for $.',
+      'Tap the asteroid for $. It also makes a little **by itself**, right from the start.',
       'Buy **machines** that mine for you. Each costs 15% more than the last.',
       'Upgrades double machines and taps.',
       'Tap golden **comets** for bonuses.',
@@ -949,7 +967,7 @@ export const RULES: Record<string, GameRules> = {
   slimepoculeps: {
     goal: 'Grow a giant slime farm and launch the Slime Rocket.',
     rules: [
-      'Tap slimes to squish out goo.',
+      'Tap slimes to squish out goo. A little goo drips **by itself**, right from the start.',
       'Buy more **slimes**. Each pen holds 10, so buy pens too.',
       'Machines and upgrades make more goo.',
       'Tap the **golden goo** drop for a minute of goo.',
@@ -960,7 +978,7 @@ export const RULES: Record<string, GameRules> = {
   sweetotron: {
     goal: 'Make enough money to launch the $750M Candy Moon.',
     rules: [
-      'Click a machine to **crank** out a candy.',
+      'Click a machine to **crank** out a candy. The factory also makes a little money **by itself**, right from the start.',
       'Buy **machines** that make candy by themselves. Each costs 15% more.',
       'Hire **workers**: Crank Gnomes, Taste Testers and Candy Bots.',
       'Click **golden candy** for a Sugar Rush.',
@@ -1120,7 +1138,9 @@ export const RULES: Record<string, GameRules> = {
   'coin-flip': {
     goal: 'Flip the coin. Heads or tails?',
     rules: [
-      'Click the coin to flip it.',
+      'Click the coin to flip it. Every flip pays a **penny**.',
+      'Pennies also roll in **by themselves**, even when you are not flipping.',
+      'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
       'It counts how many heads and tails you get.',
     ],
     keys: ['Click or Space flip'],

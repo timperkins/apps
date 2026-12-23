@@ -81,6 +81,8 @@ export const STATUE_SAME = 10;
 /** A visitor comes every 2 seconds and pays $10 for every statue (statues from deeper mines are worth more). */
 export const VISITOR_EVERY = 2;
 export const VISITOR_PAY = 10;
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Each visitor's ticket, on top of the statues (times the mine's multiplier). */
+export const TICKET = 1;
 /** Tim's page: better ores make better museum statues. A statue pays $10 times its ore's raw price (stone ×1 ... uranium ×3,000),
  *  and a rainbow statue pays for all 8 ores at once. */
 export const statuePay = (ore: number) => VISITOR_PAY * (ore < 0 ? ORES.reduce((a, o) => a + o.raw, 0) : ORES[ore].raw);
