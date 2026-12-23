@@ -14,8 +14,8 @@ html, body {
 [hidden] { display: none !important; }
 #cv { position: fixed; inset: 0; display: block; }
 
-svg.coin { width: 1.15em; height: 1.15em; vertical-align: -0.22em; }
-svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
+.coin { width: 1.15em; height: 1.15em; vertical-align: -0.22em; }
+.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
 
 #hud {
   position: fixed;
@@ -285,3 +285,30 @@ p.code.big:empty { display: none; }
   touch-action: manipulation;
 }
 .wavepick input { width: 4.2em; text-align: center; }
+
+/* Carved stone, worn leather and parchment, lit from above. */
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+.pill, .how, .wallet, .item, .wavepick, input.code, p.code.big { background: var(--lit), var(--m-paper) 0 0 / 150px; box-shadow: var(--rim); }
+.pill.btn { background: var(--lit), var(--m-stone) 0 0 / 130px; }
+.how, .item { border-radius: 10px; }
+.bar { background: #3a2f22; box-shadow: var(--sunk); }
+.bar i, .pill.base .bar i { background-image: linear-gradient(rgba(255, 255, 255, 0.55), transparent 45%, rgba(0, 0, 0, 0.35)); }
+.shop, .sell { background: var(--lit), var(--m-hide) 0 0 / 120px; color: #fff3d8; text-shadow: 0 1px 2px #000; box-shadow: var(--rim); }
+.atk { background: radial-gradient(circle at 35% 26%, #ffb488, #cf4a16 46%, #6d1f05); box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.5), inset 0 -8px 14px rgba(0, 0, 0, 0.4), 0 5px 10px rgba(0, 0, 0, 0.5); }
+.primary { background: linear-gradient(#ffa366, #dc5a18 52%, #a8390a); box-shadow: var(--rim); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.ghost { background: var(--lit), var(--m-hide) 0 0 / 120px; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; }
+.buy { background: linear-gradient(#ffe48a, #dba521 52%, #a87408); box-shadow: var(--rim); }
+.buy:disabled { background: #cfc3aa; box-shadow: var(--sunk); }
+.bigbtn:active, .primary:active { box-shadow: var(--sunk); }
+.logo { filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); }
+#banner { background: var(--lit), var(--m-stone) 0 0 / 200px; box-shadow: var(--rim); }
+#banner b { color: #ffe08a; -webkit-text-stroke: 0; text-shadow: 0 2px 0 #6a3a08, 0 4px 8px #000; }
+#banner span { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.screen { background: radial-gradient(rgba(20, 30, 12, 0.35), rgba(8, 14, 6, 0.8)); }
+.pill.btn { color: #fffaf0; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.logo { width: auto; max-width: 86vw; max-height: 30vh; }

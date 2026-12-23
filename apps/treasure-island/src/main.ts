@@ -1,3 +1,4 @@
+import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Game, bindControls, type Player } from './game';
@@ -521,3 +522,6 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+surfaces({ sand: ['sand', '#d8bc86'], wood: ['wood', '#8a5c34'], paper: ['sand', '#efdcae'] });
+realize();

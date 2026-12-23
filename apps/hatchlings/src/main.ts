@@ -1,5 +1,7 @@
 import './style.css';
-import { drawEgg, drawMonster, fitCanvas, type Pose } from './art';
+import { icon, realize, surfaces } from './icons';
+import { glow, puff, solid } from './real';
+import { drawEgg, drawMeadow, drawMonster, fitCanvas, type Pose } from './art';
 import { isMuted, setMuted, sfx } from './audio';
 import { ALL_MOVES, aiMove, canUse, fighterFromCard, moveInfo, playTurn, winner, type Fighter, type MoveId, type Side, type TurnEvent } from './battle';
 import {
@@ -397,51 +399,36 @@ function nameScreen(m: Monster): Screen {
 // Scenery
 // ---------------------------------------------------------------------------
 function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, night = false): void {
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, night ? '#2b2a5c' : '#8fd3ff');
-  sky.addColorStop(1, night ? '#59509a' : '#dff4ff');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  for (let i = 0; i < 3; i++) {
-    const cx = ((t * 8 + i * 170) % (w + 160)) - 80;
-    const cy = h * (0.12 + i * 0.08);
-    if (night) {
-      ctx.fillStyle = 'rgba(255,255,230,0.8)';
-      ctx.beginPath();
-      ctx.arc((i * 97 + 40) % w, h * (0.1 + i * 0.07), 1.6, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 34, 13, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + 22, cy - 8, 22, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = night ? '#3d6b4a' : '#7cd36b';
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.72);
-  ctx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.6, h * 0.7);
-  ctx.quadraticCurveTo(w * 0.85, h * 0.76, w, h * 0.68);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.fill();
-  ctx.fillStyle = night ? '#335c40' : '#5fbf55';
-  ctx.fillRect(0, h * 0.86, w, h * 0.14);
+  drawMeadow(ctx, w, h, t, night);
 }
 
 function sparkles(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, size: number): void {
   if (age > 1.5) return;
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - age / 1.5);
-  ctx.font = `${Math.round(size * 0.12)}px system-ui`;
-  ctx.textAlign = 'center';
+  glow(ctx, x, y, size * (0.3 + age * 0.5), '#ffe8a0', 0.8);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const d = age * size * 0.7;
-    ctx.fillText(i % 2 ? '✨' : '⭐', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7);
+    icon(ctx, i % 2 ? '✨' : '⭐', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, size * 0.12);
   }
   ctx.restore();
+}
+
+/** A thin film of soap: clear in the middle, with colours sliding around the rim. */
+function soapBubble(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, gold: boolean): void {
+  if (gold) glow(ctx, x, y, r * 1.7, '#ffd860', 0.6);
+  const film = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
+  film.addColorStop(0, 'rgba(255,255,255,0.04)');
+  film.addColorStop(0.75, `hsla(${gold ? 44 : 190 + Math.sin(t + x * 0.02) * 40},80%,75%,0.2)`);
+  film.addColorStop(0.92, `hsla(${gold ? 40 : 310 + Math.sin(t * 1.3) * 40},80%,78%,0.45)`);
+  film.addColorStop(1, 'rgba(255,255,255,0.7)');
+  ctx.fillStyle = film;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  puff(ctx, x - r * 0.42, y - r * 0.46, r * 0.3, '#ffffff', 0.95);
+  puff(ctx, x + r * 0.46, y + r * 0.5, r * 0.16, '#ffffff', 0.7);
 }
 
 function poseFor(m: Monster, t: number, extra: Partial<Pose> = {}): Pose {
@@ -634,9 +621,7 @@ function homeScreen(): Screen {
       if (food) {
         const k = (t - food.at) / 0.5;
         if (k < 1) {
-          ctx.font = `${Math.round(size * 0.18)}px system-ui`;
-          ctx.textAlign = 'center';
-          ctx.fillText(food.emoji, w / 2 + size * 0.07, h * 0.1 + k * h * 0.45);
+          icon(ctx, food.emoji, w / 2 + size * 0.07, h * 0.1 + k * h * 0.45, size * 0.2);
         } else if (k > 3) food = null;
       }
       hearts = hearts.filter((p) => t - p.at < 1);
@@ -644,25 +629,26 @@ function homeScreen(): Screen {
       ctx.textAlign = 'center';
       for (const p of hearts) {
         ctx.globalAlpha = 1 - (t - p.at);
-        ctx.fillText('💗', p.x, p.y - (t - p.at) * 60);
+        icon(ctx, '💗', p.x, p.y - (t - p.at) * 60, 26);
       }
       ctx.globalAlpha = 1;
       // a thought bubble says what it needs
-      const need = md === 'sleep' ? `💤 ${Math.round(napProgress(m) * 100)}%` : md === 'hungry' ? '🍎?' : md === 'tired' ? '😴' : md === 'sad' ? '🎈?' : '';
+      const need = md === 'sleep' ? '💤' : md === 'hungry' ? '🍎' : md === 'tired' ? '💤' : md === 'sad' ? '🎈' : '';
+      const says = md === 'sleep' ? `${Math.round(napProgress(m) * 100)}%` : '?';
       if (need) {
         const bx = w / 2 + size * 0.32;
         const by = h * 0.22;
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(bx, by, 38, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(bx - 26, by + 26, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#333';
-        ctx.font = '18px system-ui';
+        const cloud = new Path2D();
+        cloud.ellipse(bx, by, 40, 23, 0, 0, Math.PI * 2);
+        solid(ctx, cloud, '#f6f4ee', 7, 0.1);
+        const dot = new Path2D();
+        dot.arc(bx - 26, by + 28, 6, 0, Math.PI * 2);
+        solid(ctx, dot, '#f6f4ee', 3, 0.1);
+        icon(ctx, need, bx - 13, by, 28);
+        ctx.fillStyle = '#33302c';
+        ctx.font = 'bold 16px system-ui';
         ctx.textBaseline = 'middle';
-        ctx.fillText(need, bx, by + 1);
+        ctx.fillText(says, bx + 18, by + 1);
         ctx.textBaseline = 'alphabetic';
       }
     },
@@ -806,25 +792,13 @@ function playScreen(): Screen {
       // monster watches and bounces
       drawMonster(ctx, m.look, m.element, w / 2, h * 0.97, Math.min(w, h) * 0.45, { t, stage: stage(m.level), mood: 'happy' });
       for (const b of bubbles) {
-        ctx.fillStyle = b.gold ? 'rgba(255,230,120,0.55)' : 'rgba(255,255,255,0.45)';
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.font = `${Math.round(b.r)}px system-ui`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.emoji, b.x, b.y + 1);
+        icon(ctx, b.emoji, b.x, b.y + 1, b.r * 1.15);
+        soapBubble(ctx, b.x, b.y, b.r, t, b.gold);
       }
       pops = pops.filter((p) => t - p.at < 0.5);
       for (const p of pops) {
         const k = (t - p.at) / 0.5;
-        ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 20 + k * 30, 0, Math.PI * 2);
-        ctx.stroke();
+        for (let i = 0; i < 10; i++) puff(ctx, p.x + Math.cos(i * 0.63) * (18 + k * 34), p.y + Math.sin(i * 0.63) * (18 + k * 34) + k * k * 26, 3.4, '#e4f4ff', 1 - k);
       }
       ctx.textBaseline = 'alphabetic';
     },
@@ -886,7 +860,7 @@ function trainScreen(kind: (typeof TRAIN)[number]): Screen {
     const zw = zoneW();
     $('#zone').style.left = `${50 - zw / 2}%`;
     $('#zone').style.width = `${zw}%`;
-    $('#tries').textContent = `${'🟢'.repeat(hits)}${'⚪'.repeat(round - hits)}${'▫️'.repeat(ROUNDS - round)}`;
+    $('#tries').textContent = `${'✅'.repeat(hits)}${'⚪'.repeat(round - hits)}${'▫️'.repeat(ROUNDS - round)}`;
   };
   setZone();
   const tap = () => {
@@ -938,9 +912,7 @@ function trainScreen(kind: (typeof TRAIN)[number]): Screen {
         squash: fresh && flash!.good ? 0.15 : 0,
       });
       if (fresh) {
-        ctx.font = '42px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText(flash!.good ? '💥' : '💨', w * 0.78, h * 0.4 - (t - flash!.at) * 40);
+        icon(ctx, flash!.good ? '💥' : '💨', w * 0.78, h * 0.4 - (t - flash!.at) * 40, 56);
       }
     },
   };
@@ -1218,14 +1190,13 @@ function battleScreen(ctl: BattleCtl): Screen {
         const target = anim.e.dmg ? (by === 'a' ? 'b' : 'a') : by;
         const p = pos[target];
         const f = view.fighters[by];
-        const icon = anim.e.move === 'special' ? ELEMENT_INFO[f.element].emoji : anim.e.move === 'big' ? '💥' : anim.e.move === 'guard' ? '🛡️' : anim.e.move === 'snack' ? '🍪' : '💢';
+        const pic = anim.e.move === 'special' ? ELEMENT_INFO[f.element].emoji : anim.e.move === 'big' ? '💥' : anim.e.move === 'guard' ? '🛡️' : anim.e.move === 'snack' ? '🍪' : '💥';
         if (k > 0.2 && k < 0.9) {
-          ctx.font = `${Math.round(size * (anim.e.move === 'special' || anim.e.move === 'big' ? 0.32 : 0.22))}px system-ui`;
-          ctx.textAlign = 'center';
+          const big = size * (anim.e.move === 'special' || anim.e.move === 'big' ? 0.36 : 0.25);
           ctx.globalAlpha = 1 - (k - 0.2) / 0.7;
-          ctx.fillText(icon, p.x, p.y - size * 0.45);
+          icon(ctx, pic, p.x, p.y - size * 0.45, big);
           if (anim.e.move === 'special') {
-            for (let i = 0; i < 5; i++) ctx.fillText(icon, p.x + Math.cos(i * 1.3 + k * 6) * size * 0.3 * k, p.y - size * 0.4 + Math.sin(i * 1.3 + k * 6) * size * 0.25 * k);
+            for (let i = 0; i < 5; i++) icon(ctx, pic, p.x + Math.cos(i * 1.3 + k * 6) * size * 0.3 * k, p.y - size * 0.4 + Math.sin(i * 1.3 + k * 6) * size * 0.25 * k, big);
           }
           ctx.globalAlpha = 1;
         }
@@ -1413,3 +1384,6 @@ else go(eggsScreen);
 if (pendingJoin && !save.monster) toast('Hatch your monster first, then you can join your friend.');
 // Drop ?join= from the address so a reload doesn't join again.
 if (location.search) history.replaceState(null, '', location.pathname);
+
+surfaces({ wood: ['wood', '#8a5f38'], paper: ['snow', '#e9dcc2'], cloth: ['cloth', '#4a5a48'], stone: ['stone', '#b8ae9c'] });
+realize();

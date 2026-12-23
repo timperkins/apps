@@ -1,3 +1,5 @@
+import { icon } from './icons';
+import { blend, boulder, coin, fillOf, finish, fire, glow, outline, person, puff, shadow, solid, star, tree, tube } from './real';
 import { CX, CY, Island, PIRATE_R, PLAYER_R, SAFE_R, rng } from './world';
 import { HINT_R, ROUND, type Ev, type Snap } from './sim';
 import { sfx } from './audio';
@@ -399,53 +401,102 @@ export class Game {
     const inView = (x: number, y: number, m = 0) => Math.abs(x - camX) < vw + m && Math.abs(y - camY) < vh + m;
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = '#1f7fbf';
-    c.fillRect(0, 0, w, h);
     c.setTransform(dpr * s, 0, 0, dpr * s, dpr * (w / 2 - camX * s), dpr * (h / 2 - camY * s));
-
-    // waves
-    c.strokeStyle = 'rgba(255,255,255,0.18)';
-    c.lineWidth = 2;
+    // open sea: slow swells, glints and streaks of foam
+    const t = this.clock;
+    c.fillStyle = '#12506f';
+    c.fillRect(camX - vw, camY - vh, vw * 2, vh * 2);
     const gx0 = Math.floor((camX - vw) / 120) * 120,
-      gy0 = Math.floor((camY - vh) / 90) * 90;
-    for (let y = gy0; y < camY + vh; y += 90)
+      gy0 = Math.floor((camY - vh) / 60) * 60;
+    for (let y = gy0; y < camY + vh; y += 60)
       for (let x = gx0; x < camX + vw; x += 120) {
-        const o = Math.sin(this.clock * 1.5 + x * 0.01 + y * 0.02) * 10;
+        if (Math.hypot(x - CX, y - CY) < 560) continue;
+        const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5) % 1;
+        const o = Math.sin(t * 0.9 + x * 0.01 + y * 0.02) * 12;
+        const px = x + o + r * 80,
+          py = y + r * 40;
+        c.globalAlpha = 0.5;
+        c.drawImage(this.swell('#0a3550'), px - 80, py - 9, 160, 30);
+        c.globalAlpha = 0.55;
+        c.drawImage(this.swell('#4b98ae'), px - 70, py - 15, 140, 20);
+        c.globalAlpha = Math.max(0, Math.sin(t * 1.7 + r * 40)) * 0.5;
+        c.strokeStyle = '#e8f6f4';
+        c.lineWidth = 1.1;
         c.beginPath();
-        c.moveTo(x + o, y);
-        c.quadraticCurveTo(x + o + 12, y - 8, x + o + 24, y);
+        c.moveTo(px - 16 - r * 10, py - 4);
+        c.quadraticCurveTo(px, py - 8, px + 16, py - 5);
         c.stroke();
       }
+    c.globalAlpha = 1;
 
     // the island
-    c.fillStyle = '#4cb3d9';
+    // the water pales over the shallows and breaks on the beach
+    c.lineJoin = 'round';
+    for (const [wide, col] of [[150, 'rgba(38,130,150,0.35)'], [90, 'rgba(70,170,178,0.4)'], [44, 'rgba(130,208,200,0.45)']] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = wide;
+      c.stroke(this.shore);
+    }
+    c.fillStyle = 'rgba(150,216,204,0.75)';
     c.fill(this.shore);
-    c.fillStyle = '#f2d48a';
+    const surge = Math.sin(t * 1.1);
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 10 + surge * 5;
+    c.setLineDash([46, 9, 80, 15, 22, 7]);
+    c.stroke(this.sand);
+    c.setLineDash([]);
+    c.strokeStyle = 'rgba(255,255,255,0.28)';
+    c.lineWidth = 34 + surge * 12;
+    c.stroke(this.sand);
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, '#e6cb92');
     c.fill(this.sand);
-    c.fillStyle = '#5fb84a';
+    c.save();
+    c.clip(this.sand);
+    c.strokeStyle = 'rgba(96,66,32,0.3)';
+    c.lineWidth = 26 - surge * 9;
+    c.stroke(this.sand);
+    c.strokeStyle = 'rgba(96,66,32,0.16)';
+    c.lineWidth = 60;
+    c.stroke(this.sand);
+    c.restore();
+    c.strokeStyle = 'rgba(70,64,30,0.25)';
+    c.lineWidth = 26;
+    c.stroke(this.grass);
+    c.strokeStyle = 'rgba(70,72,30,0.35)';
+    c.lineWidth = 10;
+    c.stroke(this.grass);
+    c.fillStyle = fillOf(c, 'grass', 0, 0, 190, '#d2e288');
     c.fill(this.grass);
-    c.fillStyle = '#4fa63e';
     for (const [x, y, r] of this.tufts) {
-      if (!inView(x, y)) continue;
-      c.beginPath();
-      c.ellipse(x, y, 10 + r * 10, 5 + r * 4, 0, 0, Math.PI * 2);
-      c.fill();
+      if (!inView(x, y, 60)) continue;
+      if (r < 0.4) puff(c, x, y, 70 + r * 120, r < 0.2 ? '#1c2408' : '#f4e8a8', 0.16);
+      this.tuft(x, y, r);
     }
 
     // the dock and your ship
     const isl = this.island,
       d = isl.dock,
       sh = isl.ship;
-    c.fillStyle = '#9b6a3c';
-    c.fillRect(d.x - 18, d.y, 36, sh.y - d.y - 20);
-    c.strokeStyle = '#6e4622';
-    c.lineWidth = 2;
-    for (let y = d.y + 8; y < sh.y - 20; y += 12) {
-      c.beginPath();
-      c.moveTo(d.x - 18, y);
-      c.lineTo(d.x + 18, y);
-      c.stroke();
+    const end = sh.y - 20;
+    c.fillStyle = 'rgba(4,30,44,0.4)';
+    c.fillRect(d.x - 12, d.y + 8, 40, end - d.y);
+    for (let y = d.y; y < end; y += 11) {
+      const r = Math.abs(Math.sin(y * 3.7)) * 4;
+      const plank = new Path2D();
+      plank.rect(d.x - 19 - r * 0.5, y, 38 + r, 10);
+      solid(c, plank, fillOf(c, 'wood', r * 30, y * 7, 60, r > 2 ? '#a5784a' : '#8d6238'), 2);
+      c.fillStyle = 'rgba(30,20,12,0.8)';
+      c.fillRect(d.x - 14, y + 4, 1.6, 1.6);
+      c.fillRect(d.x + 12.5, y + 4, 1.6, 1.6);
     }
+    for (let y = d.y + 30; y < end; y += 44)
+      for (const q of [-1, 1]) {
+        solid(c, tube([[d.x + q * 20, y + 8], [d.x + q * 20, y - 8]], [7, 6]), fillOf(c, 'bark', y, 0, 30, '#8a6844'), 2.4);
+        c.fillStyle = '#c9a878';
+        c.beginPath();
+        c.ellipse(d.x + q * 20, y - 8, 3, 1.7, 0, 0, Math.PI * 2);
+        c.fill();
+      }
     c.setLineDash([10, 8]);
     c.strokeStyle = '#ffd23f';
     c.lineWidth = 3;
@@ -455,24 +506,29 @@ export class Game {
     c.setLineDash([]);
     c.fillStyle = 'rgba(255,210,63,0.12)';
     c.fill();
-    this.emoji('⛵', sh.x, sh.y + 10, 120);
-    this.label('⚓ BANK YOUR GOLD', d.x, d.y - SAFE_R - 10, 15, '#fff');
+    this.drawShip(sh.x, sh.y + 40);
+    this.label('BANK YOUR GOLD', d.x, d.y - SAFE_R - 10, 15, '#fff');
 
     // pirate camp
-    this.emoji('⛺', CX - 30, CY - 20, 54);
-    this.emoji('🏴‍☠️', CX + 35, CY - 35, 34);
-    this.emoji('🔥', CX + 10, CY + 25, 26 + Math.sin(this.clock * 9) * 2);
+    glow(c, CX + 10, CY + 20, 120, '#ff9a40', 0.35 + Math.sin(t * 9) * 0.05);
+    shadow(c, CX - 26, CY + 4, 40, 12, 0.5);
+    icon(c, '⛺', CX - 30, CY - 20, 66);
+    this.drawFlag(CX + 35, CY - 6);
+    shadow(c, CX + 10, CY + 34, 20, 6, 0.5);
+    for (let i = 0; i < 9; i++) boulder(c, CX + 10 + Math.cos(i * 0.7) * 17, CY + 32 + Math.sin(i * 0.7) * 6, 5, 4, i);
+    for (const q of [-1, 1]) solid(c, tube([[CX + 10 - q * 11, CY + 34], [CX + 10 + q * 10, CY + 27]], [4, 4]), fillOf(c, 'bark', 0, 0, 20, '#6a4a30'), 1.6);
+    fire(c, CX + 10, CY + 22, 10 + Math.sin(t * 9), t);
 
     // holes you've dug
     for (const hl of this.holes) {
       if (!inView(hl.x, hl.y)) continue;
-      c.fillStyle = '#7a4f26';
+      solid(c, outline([[hl.x - 17, hl.y + 5], [hl.x - 9, hl.y - 4], [hl.x + 6, hl.y - 5], [hl.x + 17, hl.y + 3], [hl.x + 10, hl.y + 12], [hl.x - 9, hl.y + 13]]), fillOf(c, 'dirt', hl.x, hl.y, 60, '#a87848'), 3);
+      const pit = c.createLinearGradient(0, hl.y - 1, 0, hl.y + 10);
+      pit.addColorStop(0, '#120904');
+      pit.addColorStop(1, '#5a3a1c');
+      c.fillStyle = pit;
       c.beginPath();
-      c.ellipse(hl.x, hl.y + 4, 13, 8, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#4a2c12';
-      c.beginPath();
-      c.ellipse(hl.x, hl.y + 4, 9, 5, 0, 0, Math.PI * 2);
+      c.ellipse(hl.x, hl.y + 4, 10, 5.4, 0, 0, Math.PI * 2);
       c.fill();
     }
 
@@ -489,30 +545,23 @@ export class Game {
       c.lineWidth = 4;
       c.stroke();
       c.setLineDash([]);
-      this.emoji('🗺️', hn.x, hn.y - HINT_R * grow - 4, 22);
+      icon(c, '🗺️', hn.x, hn.y - HINT_R * grow - 4, 30);
     }
 
     // coins
     for (const [, cn] of this.coins) {
       if (!inView(cn.x, cn.y)) continue;
       const b = Math.sin(this.clock * 5 + cn.x) * 2;
-      c.fillStyle = 'rgba(0,0,0,0.2)';
-      c.beginPath();
-      c.ellipse(cn.x, cn.y + 7, 7, 3, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#ffd23f';
-      c.strokeStyle = '#c28f00';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(cn.x, cn.y - b, 7, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
+      shadow(c, cn.x + 1, cn.y + 7, 8, 3, 0.5);
+      coin(c, cn.x, cn.y - b, 7.4, t * 2.4 + cn.x);
     }
 
     // rocks and bushes under everyone
     for (const t of isl.things) {
       if (t.kind === 'palm' || !inView(t.x, t.y)) continue;
-      this.emoji(t.kind === 'rock' ? '🪨' : '🌿', t.x, t.y, t.r * 2.6);
+      shadow(c, t.x + 4, t.y + t.r * 0.7, t.r * 1.25, t.r * 0.45, 0.5);
+      if (t.kind === 'rock') boulder(c, t.x, t.y, t.r * 1.12, t.r * 0.95, Math.round(t.x) % 9);
+      else this.drawBush(t.x, t.y, t.r);
     }
 
     // people, back to front
@@ -526,9 +575,7 @@ export class Game {
     for (const dr of list) dr.draw();
 
     for (const b of this.bits) {
-      c.globalAlpha = Math.min(1, b.life * 2);
-      c.fillStyle = b.color;
-      c.fillRect(b.x - 2.5, b.y - b.z - 2.5, 5, 5);
+      puff(c, b.x, b.y - b.z, 4.6, b.color, Math.min(1, b.life * 2));
     }
     c.globalAlpha = 1;
     for (const f of this.floats) {
@@ -539,6 +586,7 @@ export class Game {
 
     // screen space: arrows to map circles off screen, and the thumbstick
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(c, w, h, 'rgba(255,232,170,0.18)', 0.36);
     for (const hn of this.hints) {
       const sx = (hn.x - camX) * s + w / 2,
         sy = (hn.y - camY) * s + h / 2;
@@ -582,12 +630,192 @@ export class Game {
     }
   }
 
-  private emoji(e: string, x: number, y: number, size: number) {
+  private swells = new Map<string, HTMLCanvasElement>();
+  /** A soft wide smear of one colour, for the backs and faces of waves. */
+  private swell(color: string) {
+    let cv = this.swells.get(color);
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.width = cv.height = 64;
+      const g = cv.getContext('2d')!;
+      const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, color);
+      r.addColorStop(1, color + '00');
+      g.fillStyle = r;
+      g.fillRect(0, 0, 64, 64);
+      this.swells.set(color, cv);
+    }
+    return cv;
+  }
+
+  private stamps = new Map<string, HTMLCanvasElement>();
+  /** Paints a plant once and stamps it after that. */
+  private stamp(key: string, size: number, draw: (g: CanvasRenderingContext2D) => void) {
+    let cv = this.stamps.get(key);
+    if (!cv) {
+      cv = document.createElement('canvas');
+      cv.width = cv.height = size * 4;
+      const g = cv.getContext('2d')!;
+      g.setTransform(4, 0, 0, 4, size * 2, size * 3);
+      draw(g);
+      this.stamps.set(key, cv);
+    }
+    return cv;
+  }
+
+  private tuft(x: number, y: number, r: number) {
+    const k = Math.floor(r * 4);
+    const cv = this.stamp(`tuft${k}`, 40, g => {
+      const rand = rng(k + 3);
+      for (let i = 0; i < 40; i++) {
+        const a = rand() * 2 - 1,
+          h = 8 + rand() * 11;
+        g.strokeStyle = `hsl(${68 + rand() * 26},${34 + rand() * 18}%,${24 + rand() * 26}%)`;
+        g.lineWidth = 0.7 + rand() * 0.7;
+        g.beginPath();
+        g.moveTo(a * 6, 0);
+        g.quadraticCurveTo(a * 7, -h * 0.6, a * 13, -h);
+        g.stroke();
+      }
+      if (k === 2)
+        for (let i = 0; i < 5; i++) {
+          const fx = rand() * 18 - 9,
+            fy = -8 - rand() * 9;
+          for (let q = 0; q < 6; q++) puff(g, fx + Math.cos(q) * 1.8, fy + Math.sin(q) * 1.4, 1.5, '#f4eee0', 1);
+          puff(g, fx, fy, 1.3, '#d9a020', 1);
+        }
+    });
+    this.ctx.drawImage(cv, x - 20, y - 30, 40, 40);
+  }
+
+  private drawBush(x: number, y: number, r: number) {
+    const k = Math.round(x) % 3;
+    const cv = this.stamp(`bush${k}`, 60, g => {
+      const rand = rng(k + 11);
+      for (let i = 0; i < 90; i++) {
+        const a = rand() * Math.PI * 2;
+        const len = 13 + rand() * 13;
+        const lit = 14 + (i / 90) * 28 - Math.sin(a) * 5;
+        g.save();
+        g.rotate(a);
+        g.scale(1, 0.75);
+        g.fillStyle = `hsl(${88 + rand() * 24},${40 + rand() * 14}%,${lit}%)`;
+        g.beginPath();
+        g.moveTo(3, 0);
+        g.quadraticCurveTo(len * 0.55, -4.4, len * (1 - i / 160), 0);
+        g.quadraticCurveTo(len * 0.55, 4.4, 3, 0);
+        g.fill();
+        g.strokeStyle = 'rgba(230,240,170,0.35)';
+        g.lineWidth = 0.4;
+        g.beginPath();
+        g.moveTo(3, 0);
+        g.lineTo(len * 0.8, 0);
+        g.stroke();
+        g.restore();
+      }
+    });
+    const s = (r / 22) * 60;
+    this.ctx.drawImage(cv, x - s / 2, y - s * 0.75, s, s);
+  }
+
+  /** A two-masted ship at anchor, bow to the left. */
+  private drawShip(x: number, y: number) {
     const c = this.ctx;
-    c.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(e, x, y);
+    const t = this.clock;
+    c.save();
+    c.translate(x, y + Math.sin(t * 1.2) * 1.6);
+    c.rotate(Math.sin(t * 0.9) * 0.015);
+    c.scale(1.35, 1.35);
+    c.fillStyle = 'rgba(3,26,40,0.45)';
+    c.beginPath();
+    c.ellipse(4, 6, 62, 11, 0, 0, Math.PI * 2);
+    c.fill();
+    const wood = (col: string, size = 34) => fillOf(c, 'wood', 0, 0, size, col);
+    const mast = (mx: number, top: number) => solid(c, tube([[mx, -16], [mx, top]], [4.4, 2.6]), wood('#7a5230', 20), 1.6);
+    const sail = (mx: number, top: number, bot: number, half: number) => {
+      const belly = 6 + Math.sin(t * 1.3 + mx) * 1.2;
+      const p = new Path2D();
+      p.moveTo(mx - half * 0.86, top);
+      p.quadraticCurveTo(mx, top - 2, mx + half * 0.86, top);
+      p.quadraticCurveTo(mx + half * 1.12 + belly * 0.3, (top + bot) / 2, mx + half, bot);
+      p.quadraticCurveTo(mx + belly * 0.4, bot - belly, mx - half, bot);
+      p.quadraticCurveTo(mx - half * 0.76 + belly * 0.3, (top + bot) / 2, mx - half * 0.86, top);
+      solid(c, p, fillOf(c, 'cloth', mx, top, 26, '#ecdfc2'), 6, 0.1);
+      c.strokeStyle = 'rgba(90,66,40,0.35)';
+      c.lineWidth = 0.6;
+      c.beginPath();
+      for (const k of [-0.4, 0, 0.4]) {
+        c.moveTo(mx + half * k * 0.86, top);
+        c.quadraticCurveTo(mx + half * k + belly * 0.4, (top + bot) / 2, mx + half * k, bot - belly * 0.7);
+      }
+      c.stroke();
+      solid(c, tube([[mx - half, top], [mx + half, top]], [2, 2]), wood('#6a4426', 20), 1);
+    };
+    mast(-20, -92);
+    mast(18, -100);
+    c.strokeStyle = 'rgba(40,26,14,0.7)';
+    c.lineWidth = 0.6;
+    c.beginPath();
+    for (const [a, b, q, e] of [[-20, -90, -58, -18], [-20, -90, 4, -14], [18, -98, -6, -14], [18, -98, 46, -20], [-20, -90, 18, -98]]) {
+      c.moveTo(a, b);
+      c.lineTo(q, e);
+    }
+    c.stroke();
+    sail(-20, -86, -60, 15);
+    sail(-20, -56, -26, 20);
+    sail(18, -94, -66, 16);
+    sail(18, -62, -28, 22);
+    solid(c, tube([[-44, -18], [-68, -30]], [3.4, 1.6]), wood('#7a5230', 20), 1.2);
+    const hull = outline([[-56, -20], [-40, -15], [0, -13], [34, -16], [52, -28], [52, -8], [42, 6], [-30, 7], [-46, -4]]);
+    solid(c, hull, wood('#8a5a32'), 8);
+    c.save();
+    c.clip(hull);
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = 'rgba(24,12,4,0.45)';
+      c.fillRect(-60, -16 + i * 4, 120, 0.7);
+    }
+    c.fillStyle = '#b8903a';
+    c.fillRect(-60, -9.4, 120, 1.3);
+    c.fillStyle = 'rgba(10,40,50,0.5)';
+    c.fillRect(-60, 2, 120, 8);
+    c.restore();
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = '#1a0f08';
+      c.fillRect(-30 + i * 15, -6, 5, 4.4);
+      c.fillStyle = 'rgba(255,220,160,0.35)';
+      c.fillRect(-30 + i * 15, -6.6, 5, 0.7);
+    }
+    const wave = (k: number) => Math.sin(t * 4 - k * 4) * 1.6 * k;
+    solid(c, outline([[18, -112], [26, -111 + wave(0.5)], [36, -108 + wave(1)], [26, -105 + wave(0.5)], [18, -103]]), fillOf(c, 'cloth', 0, 0, 14, '#b8382c'), 1.6);
+    c.strokeStyle = 'rgba(255,255,255,0.6)';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (let q = -46; q <= 46; q += 2) c.lineTo(q, 6 + Math.sin(q * 0.4 + t * 3) * 1.1);
+    c.stroke();
+    c.restore();
+  }
+
+  /** A black flag with a skull on it. */
+  private drawFlag(x: number, y: number) {
+    const c = this.ctx;
+    const wave = (k: number) => Math.sin(this.clock * 4 - k * 5) * 3 * k;
+    shadow(c, x + 2, y, 9, 3, 0.5);
+    solid(c, tube([[x, y], [x, y - 66]], [4, 3]), fillOf(c, 'wood', 0, 0, 20, '#7a5230'), 1.5);
+    const p = new Path2D();
+    for (let k = 0; k <= 1; k += 0.1) p.lineTo(x + 1 + k * 40, y - 64 + wave(k));
+    for (let k = 1; k >= 0; k -= 0.1) p.lineTo(x + 1 + k * 38, y - 38 + wave(k));
+    p.closePath();
+    solid(c, p, fillOf(c, 'cloth', 0, 0, 20, '#26242a'), 3);
+    const sx = x + 20,
+      sy = y - 53 + wave(0.5);
+    for (const q of [-1, 1]) solid(c, tube([[sx - q * 9, sy + 1], [sx + q * 9, sy + 9]], [2.2, 2.2]), '#e8e0cc', 0.8);
+    solid(c, outline([[sx - 6, sy - 1], [sx - 4, sy - 6.4], [sx + 4, sy - 6.4], [sx + 6, sy - 1], [sx + 3, sy + 5], [sx - 3, sy + 5]]), '#efe8d6', 1.6);
+    c.fillStyle = '#1a1614';
+    for (const q of [-2.4, 2.4]) {
+      c.beginPath();
+      c.arc(sx + q, sy - 1, 1.6, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 
   private label(t: string, x: number, y: number, size: number, color: string) {
@@ -602,139 +830,86 @@ export class Game {
     c.fillText(t, x, y);
   }
 
-  private shadow(x: number, y: number, rx: number) {
-    const c = this.ctx;
-    c.fillStyle = 'rgba(0,0,0,0.22)';
-    c.beginPath();
-    c.ellipse(x, y, rx, rx * 0.4, 0, 0, Math.PI * 2);
-    c.fill();
-  }
-
   private drawPalm(x: number, y: number, r: number) {
-    this.shadow(x + 6, y + 6, r * 1.6);
-    this.emoji('🌴', x, y - r * 1.2, r * 4.2);
+    const c = this.ctx;
+    shadow(c, x + r * 1.8, y + r * 0.5, r * 3.4, r * 1.2, 0.24);
+    shadow(c, x + 2, y + r * 0.5, r * 0.9, r * 0.35, 0.5);
+    tree(c, x, y + r * 0.7, r * 7.6, Math.round(x) % 4, 'palm');
   }
 
   private drawExplorer(b: Body, id: number, stun: boolean, dig: boolean, carry: number) {
     const c = this.ctx;
     const info = this.names.get(id);
-    const color = info?.color ?? '#ccc';
-    const moving = id === this.o.myId ? Math.sin(this.walk) : Math.sin(this.clock * 10 + id) * (Math.abs(b.tx - b.x) + Math.abs(b.ty - b.y) > 1 ? 1 : 0);
-    const bob = Math.abs(moving) * 3;
-    const x = b.x,
-      y = b.y - bob;
-    this.shadow(b.x, b.y + PLAYER_R, PLAYER_R);
-    // body
-    c.fillStyle = color;
-    c.strokeStyle = 'rgba(0,0,0,0.5)';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(x, y, PLAYER_R, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    // face
-    c.fillStyle = '#ffe0bd';
-    c.beginPath();
-    c.arc(x + b.face * 4, y - 2, 8, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#222';
-    if (stun) {
-      this.label('x x', x + b.face * 4, y - 3, 8, '#222');
-    } else {
-      c.fillRect(x + b.face * 4 - 4, y - 5, 2.4, 3);
-      c.fillRect(x + b.face * 4 + 2, y - 5, 2.4, 3);
+    const color = info?.color ?? '#cccccc';
+    const mine = id === this.o.myId;
+    const go = mine ? this.walk !== this.lastWalk : Math.abs(b.tx - b.x) + Math.abs(b.ty - b.y) > 1;
+    if (mine) this.lastWalk = this.walk;
+    const foot = b.y + PLAYER_R;
+    shadow(c, b.x + 2, foot, PLAYER_R * 1.1, 5, 0.55);
+    if (mine) {
+      c.strokeStyle = 'rgba(255,255,255,0.6)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.ellipse(b.x, foot, 17, 6.5, 0, 0, Math.PI * 2);
+      c.stroke();
     }
-    // explorer hat
-    c.fillStyle = '#c9a46a';
-    c.beginPath();
-    c.ellipse(x, y - 10, 15, 4, 0, 0, Math.PI * 2);
-    c.fill();
-    c.beginPath();
-    c.ellipse(x, y - 13, 9, 6, 0, Math.PI, 0);
-    c.fill();
-    c.fillStyle = color;
-    c.fillRect(x - 9, y - 13, 18, 2.5);
-    // shovel
+    const face = b.face < 0 ? -1 : 1;
+    const chop = Math.sin(this.clock * 22);
+    const hand = person(
+      c,
+      b.x,
+      foot,
+      52,
+      { shirt: blend(color, '#6a5a40', 0.2), pants: '#8a7450', shoes: '#4a2f1a', hat: 'safari', hatColor: '#cdb27c', skin: SKIN[Math.abs(id) % SKIN.length], head: 1.4 },
+      { face, walk: mine ? this.walk : this.clock * 10 + id, stride: go && !dig && !stun ? 0.9 : 0, pose: 'walk', crouch: dig ? 0.35 + chop * 0.15 : stun ? 0.3 : 0, lean: stun ? Math.sin(this.clock * 6) * 0.12 : 0 },
+    );
     if (dig) {
-      const a = Math.sin(this.clock * 22) * 0.6;
       c.save();
-      c.translate(x + b.face * 14, y + 2);
-      c.rotate(b.face * (0.6 + a));
-      c.fillStyle = '#7a4f26';
-      c.fillRect(-1.5, -14, 3, 18);
-      c.fillStyle = '#bfc5cc';
-      c.fillRect(-5, 4, 10, 8);
+      c.translate(b.x + face * hand[0] * 0.52, foot + hand[1] * 0.52);
+      c.rotate(face * (-0.5 + chop * 0.35));
+      solid(c, tube([[0, -16], [0, 14]], [2.6, 2.6]), fillOf(c, 'wood', 0, 0, 16, '#8a5c34'), 1.1);
+      solid(c, outline([[-5, 12], [5, 12], [5, 20], [0, 26], [-5, 20]]), fillOf(c, 'metal', 0, 0, 20, '#b4bcc2'), 1.8, 0.5);
       c.restore();
+      for (let i = 0; i < 4; i++) puff(c, b.x + face * (16 + i * 4), foot - Math.abs(Math.sin(this.clock * 11 + i)) * 14, 3, '#8a5c34', 0.8);
     }
-    if (stun) {
+    if (stun)
       for (let i = 0; i < 3; i++) {
         const a = this.clock * 5 + (i * Math.PI * 2) / 3;
-        this.emoji('⭐', x + Math.cos(a) * 14, y - 24 + Math.sin(a) * 4, 9);
+        star(c, b.x + Math.cos(a) * 14, foot - 56 + Math.sin(a) * 4, 5, a);
       }
-    }
     const nm = info?.name ?? '';
-    if (id !== this.o.myId || this.others.size > 0) this.label(nm, b.x, y - 32, 12, '#fff');
-    if (carry > 0) this.label(`💰${carry}`, b.x, b.y + 30, 12, '#ffd23f');
+    if (!mine || this.others.size > 0) this.label(nm, b.x, foot - 64, 12, '#fff');
+    if (carry > 0) {
+      icon(c, '💰', b.x - 12, foot + 14, 17);
+      this.label(String(carry), b.x + 8, foot + 15, 13, '#ffd23f');
+    }
   }
+  private lastWalk = 0;
 
   private drawPirate(r: Pirate) {
     const c = this.ctx;
-    const bob = Math.abs(Math.sin(this.clock * (r.chase ? 14 : 7) + r.tx)) * 3;
-    const x = r.x,
-      y = r.y - bob,
-      f = r.face;
-    this.shadow(r.x, r.y + PIRATE_R, PIRATE_R);
-    // striped shirt
-    c.fillStyle = '#f3f3f3';
-    c.strokeStyle = 'rgba(0,0,0,0.6)';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(x, y + 2, PIRATE_R, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
+    const foot = r.y + PIRATE_R;
+    const face = r.face < 0 ? -1 : 1;
+    const k = Math.abs(Math.round(r.tx)) % 3;
+    shadow(c, r.x + 2, foot, PIRATE_R * 1.1, 5, 0.55);
+    if (r.chase) glow(c, r.x, foot - 26, 46, '#ff3a20', 0.35);
+    const hand = person(
+      c,
+      r.x,
+      foot,
+      56,
+      { shirt: ['#8c2f2a', '#3a4658', '#6b5a34'][k], pants: '#2b2830', shoes: '#1a1410', hat: 'beanie', hatColor: '#26222a', skin: '#c08a60', mask: '#33211a', head: 1.4 },
+      { face, walk: this.clock * (r.chase ? 14 : 7) + k * 2, stride: r.chase ? 1 : 0.55, pose: r.chase ? 'aim' : 'walk' },
+    );
     c.save();
-    c.clip();
-    c.fillStyle = '#c62828';
-    for (let k = -2; k <= 2; k++) c.fillRect(x - PIRATE_R, y + 2 + k * 7, PIRATE_R * 2, 3.5);
+    c.translate(r.x + face * hand[0] * 0.56, foot + hand[1] * 0.56);
+    c.scale(face, 1);
+    c.rotate(r.chase ? 0.9 + Math.sin(this.clock * 16) * 0.6 : 0.5);
+    solid(c, outline([[-1.4, 0], [-1.8, -14], [1, -25], [6, -31], [4, -18], [1.8, 0]]), fillOf(c, 'metal', 0, 0, 24, '#cdd5da'), 1.6, 0.8);
+    solid(c, tube([[-4.4, 0], [4.4, 0]], [2.6, 2.6]), '#c69a34', 1, 0.7);
+    solid(c, tube([[0, 1], [0, 6]], [2.8, 2.8]), '#4a2f1a', 1);
     c.restore();
-    // head
-    c.fillStyle = '#e0a878';
-    c.beginPath();
-    c.arc(x + f * 3, y - 8, 9, 0, Math.PI * 2);
-    c.fill();
-    // beard
-    c.fillStyle = '#3b2412';
-    c.beginPath();
-    c.arc(x + f * 3, y - 4, 7, 0, Math.PI);
-    c.fill();
-    // bandana
-    c.fillStyle = '#1b1b1b';
-    c.beginPath();
-    c.arc(x + f * 3, y - 10, 9.5, Math.PI, 0);
-    c.fill();
-    c.fillRect(x - f * 8 - 3, y - 13, 6, 3);
-    // eye and patch
-    c.fillStyle = '#111';
-    c.fillRect(x + f * 6 - 1, y - 10, 3, 3);
-    c.beginPath();
-    c.arc(x + f * 0, y - 9, 3, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#111';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(x - f * 6, y - 15);
-    c.lineTo(x + f * 6, y - 5);
-    c.stroke();
-    // sword
-    c.save();
-    c.translate(x + f * 15, y);
-    c.rotate(f * (r.chase ? -0.6 + Math.sin(this.clock * 16) * 0.5 : -0.2));
-    c.fillStyle = '#d7dde3';
-    c.fillRect(-1.5, -20, 3, 18);
-    c.fillStyle = '#c28f00';
-    c.fillRect(-5, -3, 10, 3);
-    c.restore();
-    if (r.chase) this.label('!', x, y - 30, 20, '#ff5a5f');
+    if (r.chase) this.label('!', r.x, foot - 72, 20, '#ff5a5f');
   }
 
   private drawMap() {
@@ -748,15 +923,16 @@ export class Game {
     }
     const k = size / 1900;
     c.setTransform(dpr * k, 0, 0, dpr * k, dpr * (size / 2 - CX * k), dpr * (size / 2 - CY * k));
-    c.fillStyle = '#ecd9a8';
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 700, '#ecd9a8');
     c.fillRect(CX - 1000, CY - 1000, 2000, 2000);
-    c.fillStyle = '#c8b27a';
+    c.fillStyle = 'rgba(150,110,56,0.4)';
     c.fill(this.sand);
-    c.strokeStyle = '#7a5a2a';
+    c.strokeStyle = '#6a4a20';
     c.lineWidth = 14;
     c.stroke(this.sand);
-    c.fillStyle = 'rgba(80,140,60,0.35)';
+    c.fillStyle = 'rgba(80,110,50,0.4)';
     c.fill(this.grass);
+    for (const [q, e] of [[-1000, -1000], [1000, -1000], [-1000, 1000], [1000, 1000]]) puff(c, CX + q, CY + e, 700, '#5a3a14', 0.3);
     // the dock
     c.fillStyle = '#ffd23f';
     c.beginPath();
@@ -794,3 +970,5 @@ export class Game {
     c.stroke();
   }
 }
+
+const SKIN = ['#e0ac84', '#c98d62', '#8d5a3a', '#f0c4a0', '#6b432b'];

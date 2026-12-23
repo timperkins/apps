@@ -1,3 +1,4 @@
+import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Status } from './game';
@@ -496,3 +497,6 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+surfaces({ rock: ['rock', '#7a5e54'], paper: ['stone', '#8f7a6c'], steel: ['metal', '#9aa4ac'] });
+realize();

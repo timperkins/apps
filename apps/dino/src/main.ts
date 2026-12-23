@@ -1,9 +1,11 @@
 import './style.css';
+import { icon, realize, surfaces } from './icons';
+import { boulder, fillOf, finish, glow, outline, puff, shadow as softShadow, solid, sphere, tree, tube, type Material } from './real';
 import {
-  COIN_SVG,
+  COIN_PIC,
   HELPER_LOOK,
-  LOGO_SVG,
-  MEAT_SVG,
+  LOGO_PIC,
+  MEAT_PIC,
   MORPH_LOOKS,
   drawCoin,
   drawDino,
@@ -298,8 +300,8 @@ app.innerHTML = `
   <canvas id="cv"></canvas>
   <div id="hud" hidden>
     <div class="pill hp"><span class="heart">❤</span><div class="bar"><i></i></div><b id="hpText"></b></div>
-    <div class="pill">${MEAT_SVG}<b id="meatText"></b></div>
-    <div class="pill">${COIN_SVG}<b id="coinText"></b></div>
+    <div class="pill">${MEAT_PIC}<b id="meatText"></b></div>
+    <div class="pill">${COIN_PIC}<b id="coinText"></b></div>
     <button id="invite" class="pill btn" aria-label="Play with friends">👥 <span id="inviteText">Friends</span></button>
     <button id="mute" class="pill btn" aria-label="Sound"></button>
     <div class="status">
@@ -314,11 +316,11 @@ app.innerHTML = `
   <button id="atkBtn" class="bigbtn atk" hidden aria-label="Bite">CHOMP</button>
   <p id="help" hidden></p>
   <section id="title" class="screen">
-    ${LOGO_SVG}
+    ${LOGO_PIC}
     <p class="lead">You are a T-rex. The humans are coming!</p>
     <ul class="how">
-      <li>Chomp humans to get ${MEAT_SVG}</li>
-      <li>Sell meat at your base for ${COIN_SVG}</li>
+      <li>Chomp humans to get ${MEAT_PIC}</li>
+      <li>Sell meat at your base for ${COIN_PIC}</li>
       <li>Buy helper T-rexes, dino turrets, a bigger area and morphs</li>
       <li>Every <span id="waveHow"></span> a huge wave attacks your base!</li>
       <li>Beat wave 5 to move on to a new map.</li>
@@ -351,7 +353,7 @@ app.innerHTML = `
   </section>
   <section id="shop" class="screen" hidden>
     <h2>Base Shop</h2>
-    <p class="wallet">${MEAT_SVG}<b id="shopMeat"></b> ${COIN_SVG}<b id="shopCoins"></b></p>
+    <p class="wallet">${MEAT_PIC}<b id="shopMeat"></b> ${COIN_PIC}<b id="shopCoins"></b></p>
     <div id="items"></div>
     <p class="fine" id="shopTip">Tip: Shift+click to buy as many as you can afford.</p>
     <button id="closeShop" class="primary">Back to the hunt</button>
@@ -1155,11 +1157,11 @@ function renderShop(): void {
   // Selling first, since that's how you get coins.
   const sell = document.createElement('div');
   sell.className = 'item';
-  sell.innerHTML = `<div><h3>Sell meat</h3><p>1 ${MEAT_SVG} = ${RULES.coinsPerMeat} ${COIN_SVG}</p></div>`;
+  sell.innerHTML = `<div><h3>Sell meat</h3><p>1 ${MEAT_PIC} = ${RULES.coinsPerMeat} ${COIN_PIC}</p></div>`;
   const sb = document.createElement('button');
   sb.className = 'buy';
   sb.disabled = meat === 0;
-  sb.innerHTML = meat ? `Sell all ${fmt(meat)} for ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}` : 'No meat';
+  sb.innerHTML = meat ? `Sell all ${fmt(meat)} for ${fmt(meat * RULES.coinsPerMeat)} ${COIN_PIC}` : 'No meat';
   sb.addEventListener('click', () => {
     sellMeat();
     renderShop();
@@ -1180,7 +1182,7 @@ function renderShop(): void {
       b.disabled = true;
       b.textContent = '✓';
     } else {
-      b.innerHTML = `${it.cost} ${COIN_SVG}`;
+      b.innerHTML = `${it.cost} ${COIN_PIC}`;
       b.disabled = coins < it.cost;
       b.addEventListener('click', (e) => {
         if (coins < it.cost) return sfx.nope();
@@ -1279,227 +1281,336 @@ function blob(x: number, y: number, rx: number, ry: number, fill: string, line?:
   }
 }
 
-function poly(pts: number[], fill: string, line?: string, lw = 2): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath();
-  ctx.fill();
-  if (line) {
-    ctx.strokeStyle = line;
-    ctx.lineWidth = lw;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+const pic = new Map<string, HTMLCanvasElement>();
+/** Paints a prop once at high detail, then stamps it: (0, 0) is where it stands. */
+function prop(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): (x: number, y: number, s: number) => void {
+  let cv = pic.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.width = w * 3;
+    cv.height = h * 3;
+    const g = cv.getContext('2d')!;
+    g.setTransform(3, 0, 0, 3, (w / 2) * 3, (h - 12) * 3);
+    draw(g);
+    pic.set(key, cv);
   }
+  const img = cv;
+  return (x, y, s) => ctx.drawImage(img, x - (w / 2) * s, y - (h - 12) * s, w * s, h * s);
 }
 
 // --- Grassy Hills: plants and trees ---
+function blades(g: CanvasRenderingContext2D, n: number, wide: number, tall: number, dark: string, light: string): void {
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = hash(i, 5) * 2 - 1;
+    const b = hash(i, 9);
+    const x = a * wide;
+    const hgt = tall * (0.5 + b * 0.5) * (1 - Math.abs(a) * 0.35);
+    g.strokeStyle = hash(i, 2) < 0.5 ? dark : light;
+    g.lineWidth = 0.8 + b * 0.7;
+    g.beginPath();
+    g.moveTo(x * 0.6, 0);
+    g.quadraticCurveTo(x * 0.7, -hgt * 0.6, x + a * tall * 0.4, -hgt);
+    g.stroke();
+  }
+}
 function drawTuft(x: number, y: number): void {
-  ctx.strokeStyle = '#5aa83f';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - 6, y);
-  ctx.lineTo(x - 8, y - 9);
-  ctx.moveTo(x, y);
-  ctx.lineTo(x, y - 12);
-  ctx.moveTo(x + 6, y);
-  ctx.lineTo(x + 8, y - 9);
-  ctx.stroke();
+  prop('tuft', 40, 36, (g) => blades(g, 46, 11, 18, '#3f5f26', '#8ba256'))(x, y, 1);
 }
 function drawFlower(x: number, y: number, petal: string): void {
-  ctx.strokeStyle = '#4d9a36';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y + 8);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.fillStyle = petal;
-  for (let i = 0; i < 5; i++) {
-    ctx.beginPath();
-    ctx.arc(x + Math.cos(i * 1.256) * 4, y + Math.sin(i * 1.256) * 4, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#ffcf3a';
-  ctx.beginPath();
-  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  prop(`flower${petal}`, 44, 44, (g) => {
+    blades(g, 26, 9, 13, '#3f5f26', '#84a04f');
+    for (let k = 0; k < 4; k++) {
+      const fx = -10 + k * 6.6;
+      const fy = -13 - hash(k, 3) * 9;
+      g.strokeStyle = '#5a7a34';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(fx * 0.5, 0);
+      g.quadraticCurveTo(fx * 0.8, fy * 0.5, fx, fy);
+      g.stroke();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        g.save();
+        g.translate(fx, fy);
+        g.scale(1, 0.7);
+        g.rotate(a);
+        g.fillStyle = petal;
+        g.beginPath();
+        g.ellipse(2.8, 0, 2.2, 0.95, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(60,30,60,0.18)';
+        g.fillRect(1, -0.2, 2.6, 0.4);
+        g.restore();
+      }
+      sphere(g, fx, fy, 1.5);
+      puff(g, fx, fy, 1.8, '#d99a1c', 1);
+    }
+  })(x, y, 1);
 }
 function drawBush(x: number, y: number, s: number, berries: boolean): void {
-  blob(x, y + 2, 26 * s, 8 * s, 'rgba(0,0,0,0.15)');
-  ctx.fillStyle = '#3f8f35';
-  ctx.strokeStyle = '#24561f';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(x - 12 * s, y - 10 * s, 13 * s, 0, Math.PI * 2);
-  ctx.arc(x + 12 * s, y - 10 * s, 13 * s, 0, Math.PI * 2);
-  ctx.arc(x, y - 18 * s, 15 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fill(); // hide the inner outlines
-  blob(x - 4 * s, y - 24 * s, 6 * s, 4 * s, 'rgba(255,255,255,0.18)');
-  if (berries) {
-    for (const [bx, by] of [[-10, -14], [6, -20], [12, -8], [-2, -6]]) blob(x + bx * s, y + by * s, 3 * s, 3 * s, '#e5484d', '#7a1d1f', 1.5);
-  }
+  prop(`bush${berries}`, 80, 64, (g) => {
+    softShadow(g, 2, 2, 28, 8, 0.4);
+    for (let i = 0; i < 620; i++) {
+      const a = hash(i, 1) * Math.PI * 2;
+      const r = Math.sqrt(hash(i, 2));
+      const px = Math.cos(a) * r * 25;
+      const py = -16 + Math.sin(a) * r * 15;
+      const lit = (-py - 4) / 30 + (hash(i, 3) - 0.5) * 0.5 - px * 0.006;
+      g.fillStyle = `hsl(${88 + hash(i, 4) * 22},${38 + hash(i, 6) * 14}%,${11 + lit * 30}%)`;
+      g.beginPath();
+      g.ellipse(px, py, 3.1, 1.5, hash(i, 7) * 6.3, 0, Math.PI * 2);
+      g.fill();
+    }
+    if (berries)
+      for (let i = 0; i < 16; i++) {
+        const a = hash(i, 21) * 6.3;
+        const r = Math.sqrt(hash(i, 22)) * 0.85;
+        const px = Math.cos(a) * r * 24;
+        const py = -15 + Math.sin(a) * r * 13;
+        g.fillStyle = '#a3182a';
+        g.beginPath();
+        g.arc(px, py, 1.9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(255,220,210,0.8)';
+        g.fillRect(px - 0.9, py - 1, 0.8, 0.8);
+      }
+  })(x, y, s);
 }
 function drawFern(x: number, y: number, s: number): void {
-  ctx.strokeStyle = '#2f7d2b';
-  ctx.lineCap = 'round';
-  for (let i = -2; i <= 2; i++) {
-    const a = -Math.PI / 2 + i * 0.38;
-    const len = (30 - Math.abs(i) * 5) * s;
-    const ex = x + Math.cos(a) * len;
-    const ey = y + Math.sin(a) * len;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + i * 3, y + Math.sin(a) * len * 0.6, ex, ey);
-    ctx.stroke();
-    ctx.fillStyle = '#4caf3f';
-    for (let k = 1; k <= 3; k++) {
-      const px = x + (ex - x) * (k / 4);
-      const py = y + (ey - y) * (k / 4);
-      ctx.beginPath();
-      ctx.ellipse(px, py, 6 * s, 2.6 * s, a + 1.2, 0, Math.PI * 2);
-      ctx.ellipse(px, py, 6 * s, 2.6 * s, a - 1.2, 0, Math.PI * 2);
-      ctx.fill();
+  prop('fern', 96, 72, (g) => {
+    softShadow(g, 2, 2, 26, 7, 0.35);
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i - 5) * 0.27;
+      const len = 40 - Math.abs(i - 5) * 2;
+      const lit = 20 + hash(i, 4) * 16;
+      for (let k = 2; k < 26; k++) {
+        const u = k / 26;
+        const px = Math.cos(a) * len * u;
+        const py = Math.sin(a) * len * u + u * u * (6 + Math.abs(i - 5) * 3.4);
+        const leaf = 7.5 * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.15)) + 0.8;
+        for (const side of [-1, 1]) {
+          g.strokeStyle = `hsl(${92 + hash(k, i) * 16},44%,${lit + side * 3 + u * 10}%)`;
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(px, py);
+          g.lineTo(px + Math.cos(a + side * 1.05) * leaf, py + Math.sin(a + side * 1.05) * leaf + 1.4);
+          g.stroke();
+        }
+      }
     }
-  }
+  })(x, y, s);
 }
 function drawTree(x: number, y: number, s: number): void {
-  blob(x, y + 2, 34 * s, 10 * s, 'rgba(0,0,0,0.18)');
-  ctx.fillStyle = '#6b4423';
-  ctx.strokeStyle = '#3d2612';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(x - 7 * s, y);
-  ctx.lineTo(x - 5 * s, y - 26 * s);
-  ctx.lineTo(x + 5 * s, y - 26 * s);
-  ctx.lineTo(x + 7 * s, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#2f6b2a';
-  ctx.strokeStyle = '#1c4519';
-  ctx.beginPath();
-  ctx.arc(x, y - 44 * s, 26 * s, 0, Math.PI * 2);
-  ctx.arc(x - 20 * s, y - 30 * s, 18 * s, 0, Math.PI * 2);
-  ctx.arc(x + 20 * s, y - 30 * s, 18 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fill();
-  ctx.fillStyle = '#4a9440';
-  ctx.beginPath();
-  ctx.arc(x - 7 * s, y - 52 * s, 11 * s, 0, Math.PI * 2);
-  ctx.arc(x + 14 * s, y - 36 * s, 8 * s, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, x + 6 * s, y + 1, 42 * s, 13 * s, 0.45);
+  tree(ctx, x, y + 3, 104 * s, Math.floor(hash(x, y) * 4), hash(y, x) < 0.35 ? 'pine' : 'broad');
 }
 
 // --- Cold Ice: glaciers and snow ---
 function drawDrift(x: number, y: number, s: number): void {
-  blob(x, y + 3, 30 * s, 9 * s, '#b9d6ea');
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.ellipse(x - 10 * s, y - 2 * s, 18 * s, 10 * s, 0, Math.PI, 0);
-  ctx.ellipse(x + 10 * s, y, 16 * s, 8 * s, 0, Math.PI, 0);
-  ctx.fill();
+  prop('drift', 90, 48, (g) => {
+    softShadow(g, 5, 2, 34, 8, 0.22);
+    solid(g, outline([[-34, 2], [-22, -9], [-8, -15], [6, -10], [18, -12], [34, 2], [0, 6]]), fillOf(g, 'snow', 0, 0, 60, '#ffffff'), 3, 0.1);
+  })(x, y, s);
 }
 function drawGlacier(x: number, y: number, s: number): void {
-  blob(x, y + 4, 44 * s, 12 * s, 'rgba(40,80,120,0.2)');
-  poly([x - 40 * s, y, x - 30 * s, y - 50 * s, x - 6 * s, y - 70 * s, x + 18 * s, y - 56 * s, x + 40 * s, y - 20 * s, x + 36 * s, y], '#a9dcf5', '#4f7fa6', 3);
-  poly([x - 6 * s, y - 70 * s, x + 18 * s, y - 56 * s, x + 6 * s, y - 30 * s, x - 14 * s, y - 40 * s], '#d8f1ff');
-  poly([x - 40 * s, y, x - 30 * s, y - 50 * s, x - 14 * s, y - 40 * s, x - 18 * s, y], '#8cc6e6');
-  // A snowy cap.
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(x - 30 * s, y - 50 * s);
-  ctx.lineTo(x - 6 * s, y - 70 * s);
-  ctx.lineTo(x + 18 * s, y - 56 * s);
-  ctx.quadraticCurveTo(x + 6 * s, y - 50 * s, x - 6 * s, y - 56 * s);
-  ctx.quadraticCurveTo(x - 18 * s, y - 46 * s, x - 30 * s, y - 50 * s);
-  ctx.fill();
+  const v = Math.floor(hash(x, y) * 3);
+  prop(`glacier${v}`, 130, 110, (g) => {
+    softShadow(g, 8, 3, 50, 12, 0.35);
+    const tall = [72, 60, 82][v];
+    const mass = outline([[-46, 2], [-38, -tall * 0.55], [-22, -tall * 0.8], [-6, -tall], [14, -tall * 0.82], [30, -tall * 0.5], [46, -tall * 0.2], [44, 4], [0, 8]]);
+    solid(g, mass, fillOf(g, 'ice', v * 40, 0, 90, '#9cc8df'), 12, 0.5);
+    g.save();
+    g.clip(mass);
+    // Flat faces catch the light at different angles, with deep blue in the cracks.
+    for (let i = 0; i < 6; i++) {
+      const cx = -44 + i * 15 + hash(i, v) * 14;
+      g.fillStyle = i % 2 ? 'rgba(235,250,255,0.24)' : 'rgba(20,80,130,0.16)';
+      g.beginPath();
+      g.moveTo(cx, -tall);
+      g.lineTo(cx + 12, -tall * 0.6);
+      g.lineTo(cx + 14 - hash(v, i) * 30, 8);
+      g.lineTo(cx - 14 + hash(i, v + 5) * 16, 8);
+      g.lineTo(cx - 6 + hash(i, v + 9) * 12, -tall * 0.5);
+      g.fill();
+      g.strokeStyle = 'rgba(10,70,120,0.35)';
+      g.lineWidth = 0.7;
+      g.stroke();
+    }
+    g.restore();
+    solid(g, outline([[-37, -tall * 0.56], [-22, -tall * 0.82], [-6, -tall - 3], [15, -tall * 0.84], [27, -tall * 0.56], [10, -tall * 0.68], [-4, -tall * 0.78], [-18, -tall * 0.62]]), fillOf(g, 'snow', 0, 0, 50), 4, 0.1);
+  })(x, y, s);
+}
+function drawIcePatch(x: number, y: number): void {
+  prop('icepatch', 80, 60, (g) => {
+    g.translate(0, -14);
+    solid(g, outline([[-32, 0], [-18, -11], [8, -13], [30, -4], [26, 8], [0, 13], [-24, 9]]), fillOf(g, 'ice', 0, 0, 70, '#9fc6db'), 2, 0.5);
+  })(x, y, 1);
 }
 function drawIceCrystal(x: number, y: number): void {
-  ctx.strokeStyle = '#8cc6e6';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI) / 3;
-    ctx.moveTo(x - Math.cos(a) * 6, y - Math.sin(a) * 6);
-    ctx.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
-  }
-  ctx.stroke();
+  prop('shards', 40, 40, (g) => {
+    softShadow(g, 1, 1, 11, 4, 0.3);
+    for (const [a, h] of [[-0.6, 13], [0.55, 14], [-0.05, 21]]) {
+      g.save();
+      g.rotate(a);
+      solid(g, outline([[-3, 1], [-3.2, -h * 0.7], [0, -h], [3.2, -h * 0.7], [3, 1]]), 'rgba(170,215,238,0.9)', 2.4, 0.8);
+      g.restore();
+    }
+  })(x, y, 1);
 }
 
 // --- Lava Lounge: obsidian and lava ---
 function drawObsidian(x: number, y: number, s: number): void {
-  blob(x, y + 2, 20 * s, 6 * s, 'rgba(0,0,0,0.3)');
-  poly([x - 16 * s, y, x - 10 * s, y - 22 * s, x - 2 * s, y - 34 * s, x + 8 * s, y - 18 * s, x + 16 * s, y], '#1c1622', '#0a070d', 2.5);
-  poly([x - 2 * s, y - 34 * s, x + 8 * s, y - 18 * s, x + 2 * s, y - 10 * s], '#4a3b5c');
-  ctx.strokeStyle = 'rgba(200,170,255,0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x - 8 * s, y - 20 * s);
-  ctx.lineTo(x - 3 * s, y - 28 * s);
-  ctx.stroke();
+  const v = Math.floor(hash(y, x) * 3);
+  prop(`obsidian${v}`, 60, 60, (g) => {
+    softShadow(g, 3, 2, 22, 7, 0.6);
+    const top = 30 + v * 5;
+    const rock = outline([[-18, 2], [-13, -top * 0.6], [-3, -top], [7, -top * 0.62], [17, -top * 0.2], [18, 2], [0, 5]]);
+    solid(g, rock, fillOf(g, 'rock', v * 30, 0, 44, '#4a4254'), 5, 0.25);
+    g.save();
+    g.clip(rock);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? 'rgba(190,170,230,0.22)' : 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.moveTo(-14 + i * 6, -top);
+      g.lineTo(-8 + i * 6, -top * 0.4);
+      g.lineTo(-16 + i * 6 + hash(i, v) * 6, 5);
+      g.fill();
+    }
+    puff(g, 0, 6, 16, '#ff5a18', 0.35);
+    g.restore();
+  })(x, y, s);
 }
 function drawLavaPool(x: number, y: number, s: number, phase: number): void {
-  const glow = 0.25 + Math.sin(time * 2 + phase) * 0.08;
-  blob(x, y, 34 * s, 18 * s, `rgba(255,140,40,${glow})`);
-  blob(x, y, 24 * s, 12 * s, '#ff5a1f', '#2a1a14', 3);
-  blob(x - 4 * s, y - 2 * s, 14 * s, 6 * s, '#ffb02e');
+  glow(ctx, x, y, 60 * s, '#ff6a18', 0.55 + Math.sin(time * 2 + phase) * 0.12);
+  prop('lavapool', 90, 56, (g) => {
+    g.translate(0, -16);
+    solid(g, outline([[-36, 0], [-26, -13], [-4, -17], [22, -14], [36, -2], [28, 12], [2, 17], [-24, 13]]), fillOf(g, 'rock', 0, 0, 50, '#3a2e2c'), 6);
+    const pool = outline([[-28, 0], [-20, -9], [-2, -12], [18, -9], [28, -1], [21, 8], [2, 12], [-19, 9]]);
+    g.fillStyle = fillOf(g, 'lava', 0, 0, 44);
+    g.fill(pool);
+    g.save();
+    g.clip(pool);
+    puff(g, -4, 1, 20, '#ffd860', 0.75);
+    g.restore();
+  })(x, y + 16 * s, s);
   const b = (time * 0.8 + phase) % 1;
-  blob(x + 8 * s, y - b * 4, 3 * s * (1 - b), 3 * s * (1 - b), '#ffe08a');
+  puff(ctx, x + 8 * s, y - b * 5, 5 * s * (1 - b), '#fff0b0', 0.9);
 }
 function drawLavaCrack(x: number, y: number, phase: number): void {
-  ctx.strokeStyle = `rgba(255,${120 + Math.sin(time * 3 + phase) * 40},40,0.9)`;
-  ctx.lineWidth = 3;
+  const heat = 0.7 + Math.sin(time * 3 + phase) * 0.25;
+  glow(ctx, x, y, 30, '#ff5a14', 0.35 * heat);
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - 16, y - 4);
-  ctx.lineTo(x - 4, y + 2);
-  ctx.lineTo(x + 4, y - 3);
-  ctx.lineTo(x + 18, y + 4);
-  ctx.moveTo(x - 4, y + 2);
-  ctx.lineTo(x - 2, y + 10);
-  ctx.stroke();
-}
-
-// --- Neon Night: glowing rocks ---
-function drawGlowRock(x: number, y: number, s: number, color: string, phase: number): void {
-  const pulse = 0.22 + Math.sin(time * 2.2 + phase) * 0.1;
-  ctx.globalAlpha = pulse;
-  blob(x, y - 8 * s, 30 * s, 22 * s, color);
-  ctx.globalAlpha = pulse * 0.6;
-  blob(x, y - 8 * s, 44 * s, 32 * s, color);
-  ctx.globalAlpha = 1;
-  poly([x - 18 * s, y, x - 14 * s, y - 16 * s, x - 2 * s, y - 24 * s, x + 14 * s, y - 18 * s, x + 18 * s, y], '#141030', color, 3);
-  poly([x - 2 * s, y - 24 * s, x + 14 * s, y - 18 * s, x + 4 * s, y - 10 * s, x - 6 * s, y - 14 * s], color);
-  blob(x - 8 * s, y - 10 * s, 3 * s, 2 * s, '#ffffff');
-}
-function drawCrystal(x: number, y: number, s: number, color: string, phase: number): void {
-  ctx.globalAlpha = 0.25 + Math.sin(time * 1.6 + phase) * 0.1;
-  blob(x, y - 30 * s, 40 * s, 44 * s, color);
-  ctx.globalAlpha = 1;
-  for (const [ox, h, w] of [[-14, 46, 9], [0, 70, 12], [14, 40, 8]]) {
-    poly([x + (ox - w) * s, y, x + (ox - w) * s, y - (h - 12) * s, x + ox * s, y - h * s, x + (ox + w) * s, y - (h - 12) * s, x + (ox + w) * s, y], '#18123a', color, 3);
-    poly([x + ox * s, y - h * s, x + (ox + w) * s, y - (h - 12) * s, x + (ox + w) * s, y, x + ox * s, y], color);
+  for (const [w, col] of [[5, 'rgba(20,8,6,0.8)'], [2.6, '#e8480e'], [1.1, '#ffd070']] as const) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x - 18, y - 4);
+    ctx.lineTo(x - 10, y - 2);
+    ctx.lineTo(x - 4, y + 2);
+    ctx.lineTo(x + 4, y - 3);
+    ctx.lineTo(x + 11, y + 1);
+    ctx.lineTo(x + 19, y + 4);
+    ctx.moveTo(x - 4, y + 2);
+    ctx.lineTo(x - 1, y + 6);
+    ctx.lineTo(x - 3, y + 11);
+    ctx.stroke();
   }
 }
+
+// --- Neon Night: glowing minerals ---
+function drawGlowRock(x: number, y: number, s: number, color: string, phase: number): void {
+  glow(ctx, x, y - 8 * s, 44 * s, color, 0.45 + Math.sin(time * 2.2 + phase) * 0.15);
+  prop(`glowrock${color}`, 60, 46, (g) => {
+    softShadow(g, 2, 2, 22, 6, 0.6);
+    const rock = outline([[-19, 2], [-15, -15], [-3, -23], [13, -18], [19, 0], [0, 5]]);
+    solid(g, rock, fillOf(g, 'rock', 0, 0, 40, '#3a3652'), 7);
+    g.save();
+    g.clip(rock);
+    g.lineCap = 'round';
+    for (const [w, a] of [[5, 0.35], [2, 1]] as const) {
+      g.strokeStyle = color;
+      g.globalAlpha = a;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(-14, -6);
+      g.lineTo(-6, -12);
+      g.lineTo(0, -8);
+      g.lineTo(5, -17);
+      g.moveTo(0, -8);
+      g.lineTo(9, -3);
+      g.lineTo(15, -7);
+      g.stroke();
+    }
+    g.restore();
+  })(x, y, s);
+}
+function drawCrystal(x: number, y: number, s: number, color: string, phase: number): void {
+  glow(ctx, x, y - 30 * s, 66 * s, color, 0.45 + Math.sin(time * 1.6 + phase) * 0.12);
+  prop(`crystal${color}`, 80, 96, (g) => {
+    softShadow(g, 2, 2, 28, 8, 0.6);
+    for (const [ox, h, w, a] of [[-12, 46, 8, -0.28], [13, 42, 8, 0.3], [0, 70, 11, 0.03]]) {
+      g.save();
+      g.translate(ox, 0);
+      g.rotate(a);
+      solid(g, outline([[-w, 2], [-w, -(h - 13)], [0, -h], [w, -(h - 13)], [w, 2]]), color, 7, 0.8);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath();
+      g.moveTo(-w, -(h - 13));
+      g.lineTo(0, -h);
+      g.lineTo(-w * 0.2, -(h - 18));
+      g.lineTo(-w * 0.2, 2);
+      g.lineTo(-w, 2);
+      g.fill();
+      g.fillStyle = 'rgba(10,5,40,0.35)';
+      g.beginPath();
+      g.moveTo(w * 0.45, -(h - 17));
+      g.lineTo(w, -(h - 13));
+      g.lineTo(w, 2);
+      g.lineTo(w * 0.45, 2);
+      g.fill();
+      g.restore();
+    }
+    for (let i = 0; i < 6; i++) boulder(g, -22 + i * 9, 1 + hash(i, 2) * 3, 5, 3.4, i);
+  })(x, y, s);
+}
+
+/** What each map is made of. */
+const GROUND: Record<MapKind, { land: [Material, string?]; beyond: [Material, string?]; nest: [Material, string?]; rock: [Material, string?] }> = {
+  grass: { land: ['grass', '#b9d07a'], beyond: ['grass', '#6f8f4a'], nest: ['sand', '#cdb07c'], rock: ['stone', '#d8d0c0'] },
+  ice: { land: ['snow'], beyond: ['ice', '#8fb4cb'], nest: ['ice', '#cfe2ee'], rock: ['ice', '#a9d2e6'] },
+  lava: { land: ['rock', '#574743'], beyond: ['lava'], nest: ['dirt', '#7a625a'], rock: ['rock', '#7a6a70'] },
+  neon: { land: ['moon', '#38335e'], beyond: ['moon', '#15122e'], nest: ['moon', '#544d86'], rock: ['rock', '#6a62a0'] },
+};
 
 function drawGround(cam: Vec): void {
   const half = worldHalf();
   const th = THEMES[mapKind()];
   const kind = mapKind();
-  ctx.fillStyle = th.outside;
-  ctx.fillRect(0, 0, W, H);
+  const made = GROUND[kind];
   ctx.save();
   ctx.translate(W / 2, H / 2);
   ctx.scale(scale, scale);
   ctx.translate(-cam.x, -cam.y);
-  ctx.fillStyle = th.ground;
+  const seenW = W / scale + 4;
+  const seenH = H / scale + 4;
+  ctx.fillStyle = fillOf(ctx, made.beyond[0], 0, 0, 320, made.beyond[1]);
+  ctx.fillRect(cam.x - seenW / 2, cam.y - seenH / 2, seenW, seenH);
+  // The land stands a little proud of what lies beyond it.
+  for (let i = 5; i > 0; i--) {
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    ctx.fillRect(-half - i * 7, -half - i * 4, half * 2 + i * 14, half * 2 + i * 12);
+  }
+  ctx.fillStyle = fillOf(ctx, made.land[0], 0, 0, kind === 'grass' ? 170 : 300, made.land[1]);
   ctx.fillRect(-half, -half, half * 2, half * 2);
+  // Broad patches of lighter and darker land keep the ground from looking tiled.
+  const pg = 460;
+  for (let gy = Math.floor((cam.y - seenH / 2) / pg) - 1; gy <= (cam.y + seenH / 2) / pg + 1; gy++) {
+    for (let gx = Math.floor((cam.x - seenW / 2) / pg) - 1; gx <= (cam.x + seenW / 2) / pg + 1; gx++) {
+      const r = hash(gx + 31, gy + 17);
+      puff(ctx, (gx + r) * pg, (gy + hash(gy, gx + 5)) * pg, 190 + r * 170, r < 0.5 ? '#14100a' : '#fff2cc', r < 0.5 ? 0.2 : 0.13);
+    }
+  }
 
   // Scenery on a fixed grid, only the cells on screen.
   const g = 90;
@@ -1521,7 +1632,7 @@ function drawGround(cam: Vec): void {
         else if (kind === 'ice' && r < 0.45) drawGlacier(x, y, 0.8 + r);
         else if (kind === 'lava') {
           if (r < 0.22) drawObsidian(x, y, 1.2 + r * 2);
-          else if (r > 0.8) blob(x, y, 8, 5, `rgba(255,224,138,${0.5 + Math.sin(time * 3 + ph) * 0.3})`);
+          else if (r > 0.8) glow(ctx, x, y, 34, '#ffd870', 0.5 + Math.sin(time * 3 + ph) * 0.3);
         } else if (kind === 'neon') {
           if (r < 0.4) blob(x, y, 1.6, 1.6, `rgba(255,255,255,${0.4 + Math.sin(time * 2 + ph) * 0.3})`);
           else if (r > 0.9) drawCrystal(x, y, 0.8, NEON[Math.floor(r * 50) % NEON.length], ph);
@@ -1532,7 +1643,7 @@ function drawGround(cam: Vec): void {
       if (kind === 'grass') {
         if (r < 0.28) drawTuft(x, y);
         else if (r < 0.36) drawFlower(x, y, r < 0.32 ? '#fff' : '#ffd1e8');
-        else if (r < 0.39) blob(x, y, 14, 9, '#a7a39a', '#6d6a63');
+        else if (r < 0.39) boulder(ctx, x, y, 15, 10, r * 100);
         else if (r < 0.46) drawBush(x, y, 0.8 + (r - 0.39) * 5, r < 0.42);
         else if (r < 0.52) drawFern(x, y, 0.9 + (r - 0.46) * 4);
         else if (r < 0.55) drawFlower(x, y, '#9fd0ff');
@@ -1540,76 +1651,76 @@ function drawGround(cam: Vec): void {
       } else if (kind === 'ice') {
         if (r < 0.14) drawDrift(x, y, 0.8 + r * 3);
         else if (r < 0.22) drawIceCrystal(x, y);
-        else if (r < 0.26) blob(x, y, 22, 10, '#cfe9f8', '#a5cfe8');
+        else if (r < 0.26) drawIcePatch(x, y);
         else if (r > 0.9) drawGlacier(x, y, 0.6 + (r - 0.9) * 4);
       } else if (kind === 'lava') {
         if (r < 0.12) drawObsidian(x, y, 0.7 + r * 3);
         else if (r < 0.2) drawLavaCrack(x, y, ph);
-        else if (r < 0.24) blob(x, y, 5, 3, '#5c4a48');
+        else if (r < 0.24) boulder(ctx, x, y, 9, 6, r * 100);
         else if (r > 0.9) drawLavaPool(x, y, 0.8 + (r - 0.9) * 4, ph);
       } else {
         if (r < 0.16) drawGlowRock(x, y, 0.7 + r * 2, NEON[Math.floor(r * 97) % NEON.length], ph);
-        else if (r < 0.2) blob(x, y, 2.5, 2.5, NEON[Math.floor(r * 131) % NEON.length]);
+        else if (r < 0.2) glow(ctx, x, y, 12, NEON[Math.floor(r * 131) % NEON.length], 0.9);
         else if (r > 0.96) drawCrystal(x, y, 0.7, NEON[Math.floor(r * 71) % NEON.length], ph);
       }
     }
   }
 
-  // Edge of the area.
-  ctx.strokeStyle = th.fence;
-  ctx.lineWidth = 8;
-  ctx.setLineDash([24, 12]);
-  ctx.strokeRect(-half, -half, half * 2, half * 2);
-  ctx.setLineDash([]);
+  drawFence(half, cam, kind);
 
-  // The base: a nest with a ring of rocks.
+  // The base: a nest with a ring of boulders.
   const br = baseR();
-  ctx.fillStyle = th.nest;
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath();
+  ctx.arc(BASE.x, BASE.y + 4, br + 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = fillOf(ctx, made.nest[0], 0, 0, 220, made.nest[1]);
   ctx.beginPath();
   ctx.arc(BASE.x, BASE.y, br, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.beginPath();
-  ctx.arc(BASE.x, BASE.y, br * 0.6, 0, Math.PI * 2);
-  ctx.fill();
+  puff(ctx, BASE.x, BASE.y, br * 0.9, '#fff0cc', 0.3);
   const n = Math.round(br / 9);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    ctx.fillStyle = i % 2 ? th.rockA : th.rockB;
-    ctx.strokeStyle = th.rockLine;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(BASE.x + Math.cos(a) * br, BASE.y + Math.sin(a) * br, 13, 10, a, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const k = i % 2 ? i : n - i; // back to front is close enough around a ring
+    const bx = BASE.x + Math.cos(a) * br;
+    const by = BASE.y + Math.sin(a) * br;
+    prop(`ring${kind}${k % 4}`, 44, 40, (g) => {
+      softShadow(g, 2, 0, 16, 7, 0.45);
+      solid(g, outline([[-14, 0], [-13, -9], [-5, -14 - (k % 3) * 2], [6, -13], [14, -6], [13, 2], [0, 5]]), fillOf(g, made.rock[0], (k % 4) * 23, 0, 40, made.rock[1]), 5);
+    })(bx, by + 5, 1);
   }
-  // A big egg nest and a flag in the middle.
-  ctx.fillStyle = '#b07a3e';
-  ctx.beginPath();
-  ctx.ellipse(BASE.x - 40, BASE.y - 40, 34, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = ['#fff7e0', '#e0f5ff', '#ffe8f0'][i];
-    ctx.strokeStyle = '#7a6040';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(BASE.x - 58 + i * 18, BASE.y - 50, 8, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.strokeStyle = '#5b3a1a';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(BASE.x + 50, BASE.y - 30);
-  ctx.lineTo(BASE.x + 50, BASE.y - 100);
-  ctx.stroke();
-  ctx.fillStyle = '#ff7a2f';
-  ctx.beginPath();
-  ctx.moveTo(BASE.x + 52, BASE.y - 100);
-  ctx.lineTo(BASE.x + 90, BASE.y - 88 + Math.sin(time * 4) * 3);
-  ctx.lineTo(BASE.x + 52, BASE.y - 76);
-  ctx.closePath();
-  ctx.fill();
+  // Eggs in a woven nest, and a flag.
+  prop('eggs', 110, 80, (g) => {
+    softShadow(g, 3, 0, 44, 12, 0.45);
+    g.lineCap = 'round';
+    const twigs = (from: number, to: number) => {
+      for (let i = from; i < to; i++) {
+        const a = hash(i, 1) * Math.PI * 2;
+        const x = Math.cos(a) * 32;
+        const y = -13 + Math.sin(a) * 10 + hash(i, 3) * 6;
+        if ((Math.sin(a) > 0) === (from === 0)) continue;
+        g.strokeStyle = `hsl(${26 + hash(i, 5) * 14},${35 + hash(i, 6) * 15}%,${18 + hash(i, 7) * 28}%)`;
+        g.lineWidth = 1 + hash(i, 8) * 1.4;
+        g.beginPath();
+        g.moveTo(x - Math.sin(a) * 13, y + Math.cos(a) * 5 - 2);
+        g.quadraticCurveTo(x, y + 3, x + Math.sin(a) * 13, y - Math.cos(a) * 5 + (hash(i, 9) - 0.5) * 6);
+        g.stroke();
+      }
+    };
+    solid(g, outline([[-36, -12], [-20, -22], [18, -22], [36, -12], [24, 0], [-24, 0]]), '#4a3320', 5);
+    twigs(0, 150);
+    for (let i = 0; i < 3; i++) {
+      const ex = -18 + i * 18;
+      solid(g, outline([[ex - 9, -20], [ex - 7, -31], [ex, -39], [ex + 7, -31], [ex + 9, -20], [ex, -12]]), ['#e8dcc0', '#cfd9d2', '#e2cdbc'][i], 6, 0.35);
+      for (let k = 0; k < 16; k++) puff(g, ex + (hash(k, i) - 0.5) * 13, -22 - hash(i, k) * 12, 0.8 + hash(k, 4), '#5e4a34', 0.7);
+    }
+    twigs(150, 420);
+  })(BASE.x - 40, BASE.y - 32, 1);
+  softShadow(ctx, BASE.x + 52, BASE.y - 29, 9, 4, 0.45);
+  solid(ctx, tube([[BASE.x + 50, BASE.y - 29], [BASE.x + 50, BASE.y - 104]], [5, 3.6]), fillOf(ctx, 'wood', 0, 0, 30, '#8a6238'), 2);
+  const fl = (u: number) => Math.sin(time * 4 - u * 4) * 3 * u;
+  solid(ctx, outline([[BASE.x + 51, BASE.y - 101], [BASE.x + 66, BASE.y - 98 + fl(0.5)], [BASE.x + 92, BASE.y - 89 + fl(1)], [BASE.x + 66, BASE.y - 82 + fl(0.5)], [BASE.x + 51, BASE.y - 76]]), fillOf(ctx, 'cloth', 0, 0, 24, '#c9541c'), 4);
   ctx.fillStyle = th.label;
   ctx.font = '900 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -1651,24 +1762,48 @@ function drawGround(cam: Vec): void {
   ctx.restore();
 }
 
+/** The boundary: split rails on grass, and stones or lights elsewhere. Only the part on screen is drawn. */
+function drawFence(half: number, cam: Vec, kind: MapKind): void {
+  const vw = W / scale / 2 + 60;
+  const vh = H / scale / 2 + 60;
+  const gap = 58;
+  const post = (x: number, y: number, flat: boolean) => {
+    if (kind === 'grass') {
+      if (flat) for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x + gap, y + dy + 1]], [5, 4.4]), fillOf(ctx, 'wood', 0, 0, 40, '#8f6a42'), 2);
+      else for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x, y + gap + dy]], [4, 4]), fillOf(ctx, 'wood', 0, 0, 40, '#7c5a36'), 2);
+      softShadow(ctx, x + 2, y + 1, 8, 4, 0.4);
+      solid(ctx, tube([[x, y + 1], [x, y - 33]], [8.4, 7.4]), fillOf(ctx, 'bark', x * 0.3, 0, 30, '#8a6844'), 3);
+    } else if (kind === 'neon') {
+      drawGlowRock(x, y, 0.7, NEON[1], x + y);
+    } else if (kind === 'ice') drawIceWall(x, y);
+    else boulder(ctx, x, y, 26, 18, Math.abs(Math.round(x + y)) % 7);
+  };
+  for (const side of [-half, half]) {
+    if (Math.abs(side - cam.y) < vh) for (let x = Math.max(-half, Math.floor((cam.x - vw) / gap) * gap); x < Math.min(half, cam.x + vw); x += gap) post(x, side, true);
+    if (Math.abs(side - cam.x) < vw) for (let y = Math.max(-half, Math.floor((cam.y - vh) / gap) * gap); y < Math.min(half, cam.y + vh); y += gap) post(side, y, false);
+  }
+}
+function drawIceWall(x: number, y: number): void {
+  prop('icewall', 70, 46, (g) => {
+    softShadow(g, 3, 1, 32, 9, 0.35);
+    solid(g, outline([[-32, 1], [-30, -14], [-12, -24], [8, -19], [28, -22], [33, -4], [30, 4], [0, 7]]), fillOf(g, 'ice', 0, 0, 60, '#a6cde2'), 7, 0.5);
+    solid(g, outline([[-30, -15], [-12, -26], [8, -21], [29, -23], [20, -17], [2, -14], [-14, -17]]), fillOf(g, 'snow', 0, 0, 40), 3);
+  })(x, y, 1);
+}
+
 /** Falling snow on Cold Ice, drawn over everything in screen space. */
 function drawWeather(): void {
   if (mapKind() !== 'ice') return;
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 90; i++) {
+    const near = hash(i, 5);
     const sx = (hash(i, 3) * W + Math.sin(time + i) * 20 + time * 15) % W;
-    const sy = (hash(i, 9) * H + time * (40 + hash(i, 1) * 40)) % H;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.5 + hash(i, 5) * 2, 0, Math.PI * 2);
-    ctx.fill();
+    const sy = (hash(i, 9) * H + time * (40 + near * 70)) % H;
+    puff(ctx, sx, sy, 2 + near * 3.4, '#ffffff', 0.5 + near * 0.4);
   }
 }
 
 function shadow(x: number, y: number, r: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, x + r * 0.12, y, r * 1.15, r * 0.42, 0.5);
 }
 
 function drawBar(x: number, y: number, w: number, frac: number, color: string): void {
@@ -1750,10 +1885,7 @@ function drawWorld(cam: Vec): void {
         const s = 1 + morph * 0.12;
         shadow(p.x, p.y, 30 * s);
         if (morph >= 3) {
-          ctx.fillStyle = `rgba(200,150,255,${0.18 + Math.sin(time * 4) * 0.08})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y - 35 * s, 55 * s, 0, Math.PI * 2);
-          ctx.fill();
+          glow(ctx, p.x, p.y - 38 * s, 74 * s, '#b98aff', 0.45 + Math.sin(time * 4) * 0.15);
         }
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -1783,19 +1915,11 @@ function drawWorld(cam: Vec): void {
   for (const f of fx) {
     const k = f.t / f.life;
     if (f.kind === 'poof') {
-      ctx.fillStyle = `rgba(255,255,255,${1 - k})`;
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const r = 10 + k * 34;
-        ctx.beginPath();
-        ctx.arc(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.7, 14 * (1 - k * 0.5), 0, Math.PI * 2);
-        ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + f.x;
+        const r = 8 + k * 36;
+        puff(ctx, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.6 - k * 12, 15 + k * 16, i % 2 ? '#d9ccb2' : '#b8a88c', (1 - k) * 0.7);
       }
-      ctx.fillStyle = `rgba(255,220,80,${1 - k})`;
-      ctx.font = '700 18px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('★', f.x - 18, f.y - 20 - k * 20);
-      ctx.fillText('★', f.x + 18, f.y - 14 - k * 24);
     } else if (f.kind === 'ring') {
       ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
       ctx.lineWidth = 10 * (1 - k) + 2;
@@ -1865,11 +1989,7 @@ function drawBaseArrow(cam: Vec): void {
   ctx.beginPath();
   ctx.arc(0, 0, 24, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ff7a2f';
-  ctx.font = '22px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('🏠', 0, 1);
+  icon(ctx, '🏠', 0, 0, 34);
   ctx.rotate(a);
   ctx.beginPath();
   ctx.moveTo(34, 0);
@@ -1928,7 +2048,7 @@ function updateHud(): void {
   $('inviteText').textContent = players.length > 1 ? String(players.length) : net.role === 'guest' ? '' : 'Friends';
   shopBtn.hidden = !atBase;
   sellBtn.hidden = !atBase || meat === 0;
-  sellBtn.innerHTML = `Sell ${fmt(meat)} ${MEAT_SVG} → ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}`;
+  sellBtn.innerHTML = `Sell ${fmt(meat)} ${MEAT_PIC} → ${fmt(meat * RULES.coinsPerMeat)} ${COIN_PIC}`;
   helpEl.hidden = !atBase;
   helpEl.textContent = atBase ? (barrierBroken > 0 ? 'Barrier is down! Your base is not safe!' : 'Safe in your base. Healing!') : '';
   if (!atBase && !shopEl.hidden) closeShop();
@@ -2333,6 +2453,7 @@ function frame(now: number): void {
   drawGround(cam);
   drawWorld(cam);
   drawWeather();
+  finish(ctx, W, H, mapKind() === 'neon' ? 'rgba(138,125,255,0.14)' : mapKind() === 'lava' ? 'rgba(255,140,70,0.18)' : 'rgba(255,226,170,0.2)', mapKind() === 'neon' ? 0.45 : 0.3);
   if (running) {
     drawBaseArrow(cam);
     drawJoystick();
@@ -2463,3 +2584,6 @@ if (new URLSearchParams(location.search).has('debug')) {
     meats: () => meats,
   };
 }
+
+surfaces({ paper: ['snow', '#efe3c8'], hide: ['leather', '#8a5a34'], stone: ['rock', '#a89c88'] });
+realize();

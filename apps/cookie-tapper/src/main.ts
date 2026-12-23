@@ -1,5 +1,6 @@
 import './style.css';
-import { cookieSvg, rollingPinSvg } from './art';
+import { realize, surfaces } from './icons';
+import { cookieHtml, rollingPinHtml } from './art';
 import {
   bake, buyHelper, buyTapUpgrade, fmt, fmtRate, helperCost, load, owned, perSecond, perTap, reset, save, tap,
   tapUpgradeCost, visibleHelpers, boostOf, isSecretName, BOOSTS, HELPERS, type Bakery, type Helper,
@@ -61,7 +62,7 @@ document.querySelector('#app')!.innerHTML = `
   <main class="play">
     <div class="stage">
       <div class="glow"></div>
-      <button class="cookie" id="cookie" type="button" aria-label="Tap the cookie">${cookieSvg()}</button>
+      <button class="cookie" id="cookie" type="button" aria-label="Tap the cookie">${cookieHtml()}</button>
       <p class="hint">Tap the cookie! (or press <kbd>space</kbd>)</p>
     </div>
     <aside class="shop">
@@ -150,7 +151,7 @@ document.addEventListener('keydown', (e) => {
 // Shop
 // ---------------------------------------------------------------------------
 const helperRows = new Map<string, HTMLButtonElement>();
-const iconHtml = (h: Helper) => (h.icon === 'pin' ? rollingPinSvg() : h.icon);
+const iconHtml = (h: Helper) => (h.icon === 'pin' ? rollingPinHtml() : h.icon);
 
 $('#tapup').addEventListener('click', () => {
   if (buyTapUpgrade(bakery)) {
@@ -533,7 +534,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo-cookie">${cookieSvg()}</div>
+  <div class="logo-cookie">${cookieHtml()}</div>
   <h1>Cookie<br/>Tapper</h1>
   <label class="name">Name your bakery <input maxlength="20" autocomplete="off" /></label>
   <div class="secret" hidden></div>
@@ -638,3 +639,6 @@ document.addEventListener('visibilitychange', persist);
 
 // For checking the game from a script.
 (window as unknown as { __bakery: () => Bakery; HELPERS: typeof HELPERS }).__bakery = () => bakery;
+
+surfaces({ wood: ['wood', '#a8733f'], dark: ['wood', '#6d4426'], cloth: ['cloth', '#e6d2ae'], paper: ['snow', '#f6ead2'], marble: ['snow', '#ece6da'] });
+realize();

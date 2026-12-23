@@ -1,7 +1,7 @@
 // Lifelike little pictures of the things the games show as emoji: food, animals, people and
 // objects, all painted by code. A game either draws one on its canvas with `icon`, or calls
 // `realize()` once and every emoji on the page that has a painting is swapped for it.
-import { blend, blob, coin, eyeball, fillOf, fire, fishy, gem, glass, glow, heart, key, outline, paint, puff, shadow, solid, sphere, star, tile, tinted, tire, tube, type Material } from './real';
+import { blend, blob, coin, eyeball, fillOf, fire, fishy, gem, glass, glow, heart, key, outline, paint, puff, shadow, solid, sphere, star, tile, tinted, tire, tree, tube, type Material } from './real';
 
 type Pt = [number, number];
 
@@ -1794,6 +1794,588 @@ const P: Record<string, () => void> = {
 
   // objects
   '🪙': () => coin(c, 0, 0, 42, 0),
+  '🍎': () => {
+    shadow(c, 0, 38, 28, 6, 0.55);
+    solid(c, outline([[0, -20], [20, -28], [37, -10], [32, 20], [14, 38], [0, 34], [-14, 38], [-32, 20], [-37, -10], [-20, -28]]), '#b3141c', 15, 0.5);
+    inside(oval(0, 6, 33, 31), 60, 9, 60, (x, y, r) => dab(x, y, 0.8, 2 + r() * 4, r() < 0.5 ? '#ffb070' : '#5a0408', 0.3));
+    dab(0, -19, 14, 6, '#3a0608', 0.8);
+    line([[0, -18], [4, -38]], '#5a3a1c', 4);
+    solid(c, outline([[5, -32], [18, -44], [33, -38], [20, -29]]), '#4d8a2c', 4, 0.3);
+    shine(-17, -9, 8, 11, 0.4, 0.7);
+  },
+  '⚔️': () => {
+    for (const s of [-1, 1]) {
+      c.save();
+      c.rotate(s * 0.78);
+      solid(c, poly([[-5, 18], [-5, -38], [0, -48], [5, -38], [5, 18]]), mat('metal', '#cfd8de', 60), 3.4, 0.8);
+      line([[0, 14], [0, -36]], 'rgba(40,50,60,0.45)', 1.4);
+      solid(c, tube([[-14, 19], [14, 19]], [6, 6]), '#c79a34', 2.4, 0.7);
+      solid(c, tube([[0, 22], [0, 38]], [6, 6]), mat('leather', '#6a3a1e', 16), 2);
+      ball(0, 41, 4.6, '#c79a34');
+      c.restore();
+    }
+  },
+  '💪': () => {
+    solid(c, outline([[-8, -44], [6, -46], [12, -34], [6, -22], [2, -8], [14, -12], [34, -2], [42, 18], [30, 36], [0, 40], [-26, 34], [-34, 14], [-26, -14], [-16, -30]]), '#c98d62', 15, 0.16);
+    line([[2, -8], [-8, 6], [-6, 20]], 'rgba(90,40,20,0.45)', 2.4);
+    line([[14, 14], [24, 22], [36, 20]], 'rgba(90,40,20,0.3)', 2);
+    for (let i = 0; i < 3; i++) line([[-7 + i * 5, -43], [-5 + i * 5, -34]], 'rgba(90,40,20,0.5)', 1.4);
+    dab(16, -2, 14, 8, '#ffd9b8', 0.6);
+  },
+  '👊': () => {
+    solid(c, outline([[-34, -22], [-10, -30], [16, -30], [36, -18], [40, 6], [30, 28], [0, 36], [-30, 28], [-40, 4]]), '#c98d62', 14, 0.16);
+    for (let i = 0; i < 4; i++) solid(c, box(-36 + i * 18, -30, 18, 36, 8), blend('#c98d62', '#e8b890', 0.2 + i * 0.1), 6, 0.16);
+    solid(c, outline([[-30, 8], [10, 4], [22, 12], [12, 22], [-24, 24]]), '#d29a70', 7, 0.18);
+  },
+  '👆': () => {
+    solid(c, outline([[-24, 4], [22, 0], [32, 14], [24, 46], [-18, 46], [-32, 24]]), '#d9a47c', 12, 0.14);
+    for (let i = 0; i < 3; i++) solid(c, box(-4 + i * 12, -4 + i * 3, 13, 26, 6), '#d6a078', 5, 0.14);
+    solid(c, tube([[-13, 18], [-13, -10], [-13, -44]], [16, 14, 11]), '#dfac86', 6, 0.16);
+    solid(c, tube([[-22, 34], [-38, 14]], [14, 9]), '#d6a078', 5, 0.14);
+    c.fillStyle = '#f3d2ba';
+    c.fill(box(-17, -48, 8, 9, 4));
+  },
+  '👋': () => {
+    c.save();
+    c.rotate(-0.3);
+    solid(c, outline([[-22, 0], [20, -2], [26, 18], [14, 42], [-14, 42], [-26, 20]]), '#d9a47c', 11, 0.14);
+    for (const [x, y, a, l] of [[-17, 4, -0.2, 38], [-5, 0, -0.06, 44], [8, 0, 0.08, 42], [19, 6, 0.24, 34]] as const) solid(c, tube([[x, y + 8], [x + Math.sin(a) * l, y - Math.cos(a) * l]], [13, 9]), '#dba880', 5, 0.15);
+    solid(c, tube([[18, 30], [42, 10]], [14, 9]), '#d6a078', 5, 0.14);
+    line([[-14, 16], [2, 22], [16, 16]], 'rgba(120,60,30,0.35)', 1.6);
+    c.restore();
+  },
+  '💤': () => {
+    for (const [x, y, k] of [[-22, 24, 0.7], [2, 0, 1], [26, -28, 1.3]] as const) {
+      const p = poly([[-11, -11], [11, -11], [11, -5], [-2, 6], [11, 6], [11, 12], [-12, 12], [-12, 6], [1, -5], [-11, -5]].map(([a, b]) => [x + a * k, y + b * k] as Pt));
+      solid(c, p, '#7ba6dc', 4 * k, 0.5);
+    }
+  },
+  '🎲': () => {
+    shadow(c, 0, 38, 36, 7, 0.55);
+    solid(c, poly([[0, -40], [36, -22], [0, -4], [-36, -22]]), '#f4eee0', 4, 0.3);
+    solid(c, poly([[-36, -22], [0, -4], [0, 40], [-36, 20]]), '#d9d0bd', 4, 0.2);
+    solid(c, poly([[36, -22], [0, -4], [0, 40], [36, 20]]), '#b9af9b', 4, 0.2);
+    c.fillStyle = '#8c1a1a';
+    const pips: [number, number, number, number, number][] = [[0, -22, 6, 3.6, 0], [-27, -4, 3, 5, -0.4], [-10, 22, 3, 5, -0.4], [-18, 9, 3, 5, -0.4], [27, -4, 3, 5, 0.4], [10, 22, 3, 5, 0.4]];
+    for (const [x, y, a, b, r] of pips) c.fill(oval(x, y, a, b, r));
+  },
+  '⚙️': () => {
+    const p = new Path2D();
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const r = i % 5 < 2 ? 44 : 33;
+      p.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    p.closePath();
+    p.arc(0, 0, 13, 0, Math.PI * 2, true);
+    c.fillStyle = 'rgba(0,0,0,0.4)';
+    c.save();
+    c.translate(2, 4);
+    c.fill(p, 'evenodd');
+    c.restore();
+    solid(c, p, mat('metal', '#a3adb5', 70), 6, 0.6);
+    c.lineWidth = 3;
+    c.strokeStyle = 'rgba(20,26,32,0.5)';
+    c.beginPath();
+    c.arc(0, 0, 22, 0, 6.3);
+    c.stroke();
+    dab(0, 0, 15, 15, '#14181c', 0.95);
+  },
+  '💨': () => {
+    for (let i = 0; i < 26; i++) {
+      const k = i / 26;
+      dab(38 - k * 74, Math.sin(k * 9) * 13 + (i % 3) * 5 - 5, 18 - k * 9, 14 - k * 7, i % 2 ? '#f2f4f5' : '#b9c2c8', 0.75);
+    }
+  },
+  '🌰': () => {
+    shadow(c, 0, 34, 32, 6, 0.5);
+    solid(c, outline([[0, -40], [24, -18], [36, 10], [24, 32], [-24, 32], [-36, 10], [-24, -18]]), mat('wood', '#8a4420', 60), 14, 0.5);
+    solid(c, outline([[-31, 18], [0, 12], [31, 18], [22, 33], [-22, 33]]), mat('sand', '#d2ab7c', 30), 5, 0.1);
+    shine(-12, -12, 6, 13, 0.4, 0.6);
+  },
+  '🫛': () => {
+    c.save();
+    c.rotate(-0.5);
+    solid(c, outline([[-46, 0], [-26, -14], [0, -18], [26, -14], [46, 0], [26, 14], [0, 18], [-26, 14]]), mat('leaves', '#8fbf4a', 60), 8, 0.2);
+    solid(c, outline([[-38, 0], [-20, -8], [0, -10], [20, -8], [38, 0], [20, 8], [0, 10], [-20, 8]]), '#3f6a1c', 3, 0.1);
+    for (let i = -2; i <= 2; i++) ball(i * 13, 0, 9 - Math.abs(i), '#7fb634');
+    c.restore();
+  },
+  '✏️': () => {
+    c.save();
+    c.rotate(0.78);
+    solid(c, box(-7, -36, 14, 60, 1), mat('wood', '#e0a42a', 40), 3, 0.4);
+    solid(c, box(-7, -46, 14, 10, 3), '#d07a7a', 3, 0.2);
+    solid(c, box(-7.4, -37, 14.8, 6, 1), mat('metal', '#b9c2c8', 20), 2, 0.6);
+    solid(c, poly([[-7, 24], [7, 24], [0, 44]]), mat('wood', '#e6c79a', 20), 2);
+    c.fillStyle = '#26221e';
+    c.fill(poly([[-2.4, 37], [2.4, 37], [0, 44]]));
+    c.restore();
+  },
+  '🏕️': () => {
+    shadow(c, 0, 36, 46, 7, 0.5);
+    tree(c, 24, 36, 78, 1, 'pine');
+    solid(c, poly([[-12, -16], [22, 36], [-46, 36]]), mat('cloth', '#c07a34', 40), 7, 0.1);
+    c.fillStyle = 'rgba(16,10,4,0.92)';
+    c.fill(poly([[-12, -4], [-2, 36], [-22, 36]]));
+  },
+  '✨': () => {
+    for (const [x, y, r] of [[-8, 6, 34], [26, -26, 17], [24, 28, 13]] as const) {
+      glow(c, x, y, r * 1.2, '#ffd860', 0.7);
+      const p = new Path2D();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const q = i % 2 ? r * 0.2 : r;
+        p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+      }
+      p.closePath();
+      solid(c, p, '#ffe9a0', r * 0.14, 0.8);
+    }
+  },
+  '🪐': () => {
+    const ring = (from: number, to: number) => {
+      for (const [r, col] of [[1, '#c9ad80'], [0.86, '#8d744e'], [0.76, '#d9c39c']] as const) {
+        c.strokeStyle = col;
+        c.lineWidth = 4.4;
+        c.beginPath();
+        c.ellipse(0, 0, 48 * r, 13 * r, -0.35, from, to);
+        c.stroke();
+      }
+    };
+    ring(Math.PI, Math.PI * 2);
+    ball(0, 0, 27, '#d8a864', 'sand', 0.3);
+    c.save();
+    c.beginPath();
+    c.arc(0, 0, 27, 0, 6.3);
+    c.clip();
+    c.rotate(-0.35);
+    for (const [y, h, a] of [[-14, 5, 0.3], [-2, 7, 0.28], [11, 4, 0.34]]) {
+      c.fillStyle = `rgba(110,60,24,${a})`;
+      c.fillRect(-30, y, 60, h);
+    }
+    c.restore();
+    ring(0, Math.PI);
+  },
+  '💻': () => {
+    shadow(c, 0, 36, 46, 6, 0.5);
+    solid(c, box(-32, -34, 64, 46, 4), mat('metal', '#8a9299', 60), 3, 0.4);
+    const g = c.createLinearGradient(-28, -30, 28, 8);
+    g.addColorStop(0, '#2f7fae');
+    g.addColorStop(1, '#0a2438');
+    c.fillStyle = g;
+    c.fill(box(-28, -30, 56, 38, 2));
+    c.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 4; i++) c.fillRect(-23, -25 + i * 7, 20 + ((i * 13) % 18), 2.4);
+    c.fillStyle = 'rgba(255,255,255,0.12)';
+    c.fill(poly([[6, -30], [28, -30], [28, 8], [-10, 8]]));
+    solid(c, poly([[-34, 14], [34, 14], [46, 34], [-46, 34]]), mat('metal', '#aab2b8', 60), 3, 0.5);
+    c.fillStyle = '#2b3036';
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) c.fillRect(-30 + i * 6.8 - j, 17 + j * 4, 5.4, 2.8);
+  },
+  '⏳': () => {
+    solid(c, box(-26, -46, 52, 8, 3), mat('wood', '#8a5a30', 40), 3, 0.3);
+    solid(c, box(-26, 38, 52, 8, 3), mat('wood', '#8a5a30', 40), 3, 0.3);
+    const p = new Path2D('M-19 -38 L19 -38 C19 -14 5 -8 4 0 C5 8 19 14 19 38 L-19 38 C-19 14 -5 8 -4 0 C-5 -8 -19 -14 -19 -38Z');
+    c.fillStyle = 'rgba(205,228,236,0.4)';
+    c.fill(p);
+    c.save();
+    c.clip(p);
+    c.fillStyle = mat('sand', '#e2b860', 30);
+    c.fill(poly([[-20, -20], [20, -20], [3, 0], [-3, 0]]));
+    c.fill(poly([[0, 12], [24, 40], [-24, 40]]));
+    c.fillRect(-0.9, 0, 1.8, 20);
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 1.6;
+    c.stroke(p);
+    shine(-11, -26, 3, 8, 0.1, 0.8);
+  },
+  '🎁': () => {
+    shadow(c, 0, 40, 40, 7, 0.55);
+    solid(c, box(-34, -8, 68, 48, 2), mat('cloth', '#b0262c', 60), 7, 0.2);
+    solid(c, box(-38, -20, 76, 15, 2), mat('cloth', '#c9343a', 60), 4, 0.25);
+    solid(c, box(-7, -20, 14, 60, 1), '#e2b548', 3, 0.7);
+    for (const s of [-1, 1]) solid(c, outline([[0, -20], [s * 10, -40], [s * 28, -42], [s * 28, -26]]), '#e2b548', 5, 0.7);
+    ball(0, -22, 6, '#e8c060');
+  },
+  '🏁': () => {
+    solid(c, tube([[-34, 46], [-34, -46]], [6, 5]), mat('wood', '#8a6238', 20), 2);
+    const p = new Path2D('M-31 -42 C-12 -52 8 -34 44 -42 L44 6 C8 14 -12 -4 -31 6Z');
+    solid(c, p, '#ece8de', 2, 0.1);
+    c.save();
+    c.clip(p);
+    c.fillStyle = '#1d1c20';
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) c.fillRect(-31 + i * 13, -50 + j * 13 + Math.sin(i) * 3, 13, 13);
+    dab(-8, -20, 9, 40, '#000000', 0.3);
+    dab(12, -20, 9, 40, '#ffffff', 0.35);
+    c.restore();
+  },
+  '⏱️': () => {
+    solid(c, box(-6, -48, 12, 14, 2), mat('metal', '#9aa4ac', 20), 2.4, 0.6);
+    c.save();
+    c.rotate(0.75);
+    solid(c, box(-4, -45, 8, 8, 2), mat('metal', '#9aa4ac', 20), 2, 0.6);
+    c.restore();
+    ball(0, 6, 38, '#aab4bc', 'metal', 0.5);
+    ball(0, 6, 31, '#f3efe4', undefined, 0.1);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.283;
+      line([[Math.sin(a) * 24, 6 - Math.cos(a) * 24], [Math.sin(a) * 28, 6 - Math.cos(a) * 28]], '#33302c', i % 3 ? 1.4 : 2.8);
+    }
+    line([[0, 6], [13, -10]], '#c0261c', 3);
+    ball(0, 6, 3.6, '#33302c');
+  },
+  '👻': () => {
+    const p = new Path2D('M-28 42 C-32 0 -30 -46 0 -46 C30 -46 32 0 28 42 C22 34 16 34 11 43 C6 34 -4 34 -9 43 C-14 34 -22 34 -28 42Z');
+    glow(c, 0, 0, 50, '#bcd8ea', 0.6);
+    c.globalAlpha = 0.9;
+    solid(c, p, mat('cloth', '#dfe8ee', 60), 14, 0.1);
+    c.globalAlpha = 1;
+    for (const s of [-1, 1]) dab(s * 10, -14, 7, 10, '#0c1016', 1);
+    dab(0, 8, 6, 9, '#0c1016', 0.95);
+  },
+  '🎉': () => {
+    solid(c, poly([[-44, 44], [-20, -6], [14, 26]]), mat('cloth', '#c9343a', 30), 7, 0.4);
+    line([[-34, 24], [-20, 36]], '#e8c060', 4);
+    line([[-28, 10], [-4, 32]], '#e8c060', 4);
+    const r = rnd(4);
+    for (let i = 0; i < 34; i++) {
+      c.save();
+      c.translate(-10 + r() * 56, 24 - r() * 68);
+      c.rotate(r() * 6);
+      c.fillStyle = ['#d8382e', '#e8b838', '#3f8fc8', '#4aa05a', '#b45ac0'][i % 5];
+      c.fillRect(-3, -1.6, 6, 3.2);
+      c.fillStyle = 'rgba(255,255,255,0.35)';
+      c.fillRect(-3, -1.6, 3, 3.2);
+      c.restore();
+    }
+  },
+  '🪵': () => {
+    shadow(c, 0, 28, 44, 7, 0.55);
+    solid(c, outline([[-30, -20], [38, -18], [46, 0], [38, 22], [-30, 24]]), mat('bark', '#8a6844', 60), 11, 0.1);
+    solid(c, oval(-30, 2, 13, 22), mat('wood', '#d2a870', 30), 3, 0.1);
+    c.strokeStyle = 'rgba(110,66,28,0.6)';
+    c.lineWidth = 1.2;
+    for (let i = 1; i < 5; i++) c.stroke(oval(-30, 2, 13 - i * 2.6, 22 - i * 4.4));
+  },
+  '💦': () => {
+    for (const [x, y, k, a] of [[-20, 6, 1, -0.6], [16, -16, 1.25, 0.5], [20, 26, 0.8, 1]] as const) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      c.scale(k, k);
+      solid(c, new Path2D('M0 -24 C6 -10 15 -2 15 8 C15 18 7 23 0 23 C-7 23 -15 18 -15 8 C-15 -2 -6 -10 0 -24Z'), '#3f9ad0', 7, 0.8);
+      shine(-6, 7, 3, 6, 0.3);
+      c.restore();
+    }
+  },
+  '🔔': () => {
+    ball(0, 36, 8, '#8a5a18');
+    solid(c, new Path2D('M0 -42 C24 -42 22 -10 28 12 C30 20 38 22 38 30 L-38 30 C-38 22 -30 20 -28 12 C-22 -10 -24 -42 0 -42Z'), '#d8a02c', 14, 0.9);
+    ball(0, -43, 5, '#c08a20');
+    line([[-31, 20], [31, 20]], 'rgba(90,50,8,0.5)', 1.8);
+  },
+  '⛵': () => {
+    c.fillStyle = '#2a6f94';
+    c.fill(oval(0, 38, 46, 8));
+    solid(c, tube([[0, 26], [0, -46]], [4, 3]), mat('wood', '#8a5c34', 20), 1.6);
+    solid(c, new Path2D('M4 -44 C26 -22 34 0 34 18 L4 20Z'), mat('cloth', '#f0e8d6', 40), 6, 0.1);
+    solid(c, new Path2D('M-4 -34 C-12 -10 -22 8 -30 18 L-4 20Z'), mat('cloth', '#d8cdb6', 40), 5, 0.1);
+    solid(c, outline([[-42, 22], [44, 22], [32, 40], [-28, 40]]), mat('wood', '#9a5c30', 40), 6, 0.3);
+    line([[-28, 42], [-4, 40], [20, 43], [42, 39]], 'rgba(255,255,255,0.8)', 2);
+  },
+  '🪓': () => {
+    c.save();
+    c.rotate(0.5);
+    solid(c, tube([[2, 46], [-2, 10], [2, -40]], [8, 6, 7]), mat('wood', '#b07a44', 40), 2.6, 0.2);
+    solid(c, outline([[-4, -38], [8, -40], [16, -40], [38, -48], [42, -26], [36, -8], [16, -20], [-4, -20]]), mat('metal', '#8f999f', 50), 5, 0.6);
+    line([[39, -46], [42, -27], [37, -10]], '#f2f6f8', 2.4);
+    c.restore();
+  },
+  '⛳': () => {
+    c.fillStyle = mat('grass', '#a6c060', 40);
+    c.fill(oval(0, 36, 44, 11));
+    dab(8, 37, 11, 4, '#140c04', 1);
+    solid(c, tube([[8, 37], [8, -46]], [3.4, 3]), '#e4e4e0', 1.2, 0.6);
+    solid(c, new Path2D('M8 -46 C-6 -42 -18 -40 -34 -30 C-18 -24 -6 -22 8 -20Z'), mat('cloth', '#c8282c', 30), 4, 0.2);
+    ball(-22, 35, 5, '#f6f6f2');
+  },
+  '🔍': () => {
+    solid(c, tube([[12, 14], [40, 42]], [10, 12]), mat('wood', '#6a3f22', 30), 4, 0.4);
+    c.fillStyle = 'rgba(190,220,232,0.45)';
+    c.fill(oval(-10, -10, 27, 27));
+    c.strokeStyle = mat('metal', '#b8a060', 30);
+    c.lineWidth = 7;
+    c.stroke(oval(-10, -10, 28, 28));
+    c.strokeStyle = 'rgba(255,255,255,0.6)';
+    c.lineWidth = 1.6;
+    c.stroke(oval(-10.6, -10.8, 30, 30));
+    shine(-20, -20, 6, 12, 0.7, 0.9);
+  },
+  '✅': () => {
+    solid(c, box(-40, -40, 80, 80, 14), '#2f9a4a', 9, 0.6);
+    line([[-20, 2], [-6, 17], [22, -18]], 'rgba(0,40,10,0.5)', 12);
+    line([[-20, 0], [-6, 15], [22, -20]], '#f6fbf4', 10);
+  },
+  '💣': () => {
+    shadow(c, 0, 40, 30, 6, 0.6);
+    ball(-4, 8, 32, '#24262b', undefined, 0.9);
+    solid(c, box(8, -34, 16, 12, 2), mat('metal', '#5a6068', 20), 2.4, 0.6);
+    line([[17, -33], [24, -44], [36, -40]], '#b89a68', 3.4);
+    fire(c, 38, -40, 6, 1);
+  },
+  '🔨': () => {
+    c.save();
+    c.rotate(0.7);
+    solid(c, tube([[0, 46], [0, -22]], [9, 7]), mat('wood', '#b8864e', 30), 2.6, 0.2);
+    solid(c, outline([[-26, -40], [22, -40], [30, -30], [22, -20], [-26, -20]]), mat('metal', '#7d878e', 40), 5, 0.6);
+    c.restore();
+  },
+  '🌲': () => {
+    shadow(c, 0, 44, 26, 5, 0.5);
+    tree(c, 0, 48, 98, 0, 'pine');
+  },
+  '🌳': () => {
+    shadow(c, 0, 44, 28, 5, 0.5);
+    tree(c, 0, 48, 98, 1, 'broad');
+  },
+  '🕷️': () => {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) line([[s * 8, -2 + i * 4], [s * (26 + (i % 2) * 5), -26 + i * 13], [s * (38 + (i === 1 || i === 2 ? 6 : 0)), -10 + i * 16]], '#1c1614', 4);
+    ball(0, 15, 20, '#2c211c', 'fur', 0.3);
+    ball(0, -10, 12, '#3a2c24', 'fur', 0.3);
+    for (const x of [-6, -2, 2, 6]) ball(x, -16, 2, '#b8241c');
+    dab(0, 16, 6, 9, '#b8241c', 0.9);
+  },
+  '🐞': () => {
+    shadow(c, 0, 32, 32, 7, 0.5);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) line([[s * 20, 2 + i * 10], [s * 40, -4 + i * 16]], '#17120f', 3.6);
+    ball(0, -22, 15, '#1c1614');
+    solid(c, oval(0, 6, 33, 30), '#c4241c', 15, 0.8);
+    line([[0, -24], [0, 36]], '#1c1210', 2.4);
+    for (const [x, y] of [[-15, -6], [15, -6], [-20, 12], [20, 12], [-10, 22], [10, 22]]) c.fill(((c.fillStyle = '#17100e'), oval(x, y, 5, 5)));
+    for (const s of [-1, 1]) ball(s * 8, -28, 3, '#f0ece2');
+  },
+  '🐜': () => {
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) line([[0, i * 5 - 2], [s * 20, -10 + i * 12], [s * 32, 4 + i * 16]], '#2a1812', 3);
+    for (const s of [-1, 1]) line([[s * 4, -30], [s * 12, -42], [s * 22, -40]], '#2a1812', 2.4);
+    ball(0, 28, 17, '#4a2416');
+    ball(0, 3, 10, '#5a2c1a');
+    ball(0, -20, 13, '#5a2c1a');
+    for (const s of [-1, 1]) ball(s * 8, -22, 2.6, '#120a08');
+  },
+  '🐝': () => {
+    for (const s of [-1, 1]) {
+      c.save();
+      c.translate(s * 6, -14);
+      c.rotate(s * 0.7);
+      c.fillStyle = 'rgba(214,230,238,0.65)';
+      c.fill(oval(0, -18, 10, 22));
+      c.strokeStyle = 'rgba(90,90,80,0.5)';
+      c.lineWidth = 1;
+      c.stroke(oval(0, -18, 10, 22));
+      c.restore();
+    }
+    const p = oval(0, 14, 21, 28);
+    solid(c, p, mat('fur', '#e0a424', 40), 11, 0.3);
+    c.save();
+    c.clip(p);
+    c.fillStyle = '#231812';
+    for (const y of [2, 16, 30]) c.fillRect(-24, y, 48, 7);
+    c.restore();
+    ball(0, -18, 13, '#2c2018', 'fur', 0.3);
+    for (const s of [-1, 1]) ball(s * 7, -20, 4, '#0e0a08');
+  },
+  '🌋': () => {
+    solid(c, outline([[-12, -22], [12, -22], [30, 10], [48, 42], [-48, 42], [-30, 10]]), mat('rock', '#7a625a', 60), 9, 0.1);
+    c.save();
+    c.clip(poly([[-12, -22], [12, -22], [48, 42], [-48, 42]]));
+    line([[0, -22], [4, 0], [-4, 16], [4, 42]], '#e8480e', 8);
+    line([[0, -22], [4, 0], [-4, 16], [4, 42]], '#ffc860', 3);
+    c.restore();
+    glow(c, 0, -26, 30, '#ff7a20', 0.9);
+    for (let i = 0; i < 12; i++) dab(Math.sin(i * 2.4) * (4 + i * 1.6), -28 - i * 1.6, 8 + i * 0.6, 7 + i * 0.5, i < 5 ? '#ff8a30' : '#5a504c', 0.75);
+  },
+  '🦖': () => {
+    solid(c, tube([[-44, 20], [-20, 14], [0, 6], [10, -12], [14, -26]], [3, 13, 26, 18, 13]), mat('leather', '#5f7a3a', 24), 9, 0.15);
+    for (const x of [-8, 6]) solid(c, tube([[x, 12], [x + 6, 28], [x, 42], [x + 8, 45]], [16, 9, 6, 5]), mat('leather', '#56703a', 24), 4, 0.1);
+    solid(c, outline([[8, -20], [30, -14], [30, -8], [14, -8]]), mat('leather', '#46602c', 20), 2.4);
+    c.fillStyle = '#f0e8d4';
+    for (let i = 0; i < 6; i++) c.fill(poly([[17 + i * 4, -21], [19 + i * 4, -15], [21 + i * 4, -21]]));
+    solid(c, outline([[4, -28], [12, -42], [26, -41], [42, -33], [43, -22], [24, -19], [8, -20]]), mat('leather', '#66823e', 24), 6, 0.15);
+    eyeball(c, 21, -33, 3.6, '#e0a41e', true);
+    solid(c, tube([[10, -4], [18, 2], [23, 0]], [5, 4, 2.6]), mat('leather', '#5f7a3a', 24), 1.6);
+  },
+  '🐺': () => {
+    const fur = mat('fur', '#8d9096', 60);
+    for (const s of [-1, 1]) solid(c, poly([[s * 34, -46], [s * 8, -24], [s * 34, -8]]), fur, 5, 0.1);
+    solid(c, outline([[-34, -14], [-14, -32], [14, -32], [34, -14], [38, 12], [16, 28], [0, 44], [-16, 28], [-38, 12]]), fur, 12, 0.06);
+    solid(c, outline([[-14, 6], [0, -2], [14, 6], [10, 30], [0, 42], [-10, 30]]), mat('fur', '#d8d6d0', 40), 6, 0.05);
+    for (const s of [-1, 1]) {
+      eyeball(c, s * 15, -4, 5, '#e0a41e', false);
+      line([[s * 8, -10], [s * 24, -15]], '#3a3c42', 3);
+    }
+    ball(0, 24, 6, '#1a1618');
+    line([[0, 30], [0, 36], [-7, 38]], '#3a3034', 1.6);
+  },
+  '🥕': () => {
+    for (const a of [-0.5, -0.1, 0.35]) solid(c, tube([[14, -20], [14 + Math.sin(a + 0.5) * 30, -20 - Math.cos(a) * 26]], [4, 7]), mat('leaves', '#6fae3a', 20), 2);
+    solid(c, outline([[20, -26], [28, -14], [6, 14], [-36, 44], [-18, 4], [8, -24]]), '#e07a1c', 9, 0.4);
+    for (let i = 0; i < 5; i++) line([[8 - i * 8, -10 + i * 9], [15 - i * 8, -6 + i * 9]], 'rgba(120,50,4,0.5)', 1.4);
+  },
+  '🍌': () => {
+    solid(c, outline([[-34, -34], [-24, -36], [-18, -10], [6, 14], [40, 18], [38, 28], [6, 36], [-24, 16], [-36, -14]]), '#e8c038', 10, 0.3);
+    line([[-28, -28], [-24, -6], [0, 22], [36, 24]], 'rgba(130,90,10,0.4)', 1.6);
+    dab(-29, -36, 6, 5, '#4a3410', 1);
+    dab(40, 23, 4, 6, '#4a3410', 1);
+  },
+  '📱': () => {
+    solid(c, box(-24, -46, 48, 92, 9), '#26282d', 4, 0.6);
+    const g = c.createLinearGradient(0, -38, 0, 36);
+    g.addColorStop(0, '#5a86b8');
+    g.addColorStop(1, '#3a2c5a');
+    c.fillStyle = g;
+    c.fill(box(-20, -39, 40, 76, 3));
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 9; i++) c.fill(box(-15 + (i % 3) * 11, -28 + Math.floor(i / 3) * 12, 8, 8, 2));
+    c.fillStyle = 'rgba(255,255,255,0.14)';
+    c.fill(poly([[2, -39], [20, -39], [20, 37], [-14, 37]]));
+  },
+  '💵': () => {
+    for (let i = 3; i >= 0; i--) solid(c, box(-44 + i * 1.6, -20 + i * 5, 84, 38, 2), mat('cloth', '#a3bd92', 40), 2, 0.1);
+    c.strokeStyle = '#3f6a42';
+    c.lineWidth = 2;
+    c.stroke(box(-39, -15, 74, 28, 2));
+    c.fill(((c.fillStyle = '#5f8a5c'), oval(-2, -1, 12, 13)));
+    c.fillStyle = '#e4eed8';
+    c.font = 'bold 20px Georgia, serif';
+    c.textAlign = 'center';
+    c.fillText('$', -2, 6);
+  },
+  '☁️': () => {
+    for (const [x, y, r] of [[-22, 10, 20], [22, 10, 21], [0, -4, 26], [-10, 12, 22], [12, 14, 22]]) dab(x, y, r * 1.25, r * 1.1, '#aab6c0', 0.9);
+    for (const [x, y, r] of [[-22, 5, 18], [20, 5, 19], [0, -10, 24]]) dab(x, y, r * 1.1, r, '#ffffff', 1);
+  },
+  '🌵': () => {
+    shadow(c, 0, 44, 22, 5, 0.5);
+    const g = mat('leather', '#5c8a44', 30);
+    solid(c, tube([[-10, 14], [-30, 12], [-31, -8]], [11, 12, 9]), g, 4, 0.1);
+    solid(c, tube([[10, 4], [29, 2], [30, -20]], [11, 12, 9]), g, 4, 0.1);
+    solid(c, tube([[0, 46], [0, 0], [0, -40]], [22, 25, 17]), g, 9, 0.1);
+    for (let i = 0; i < 3; i++) line([[-7 + i * 7, -36], [-7 + i * 7, 44]], 'rgba(20,50,20,0.4)', 1.3);
+    inside(oval(0, 0, 32, 44), 40, 5, 40, (x, y) => line([[x, y], [x + 1.6, y - 2.4]], '#efe6c0', 0.8));
+  },
+  '🎒': () => {
+    shadow(c, 0, 42, 32, 6, 0.5);
+    c.strokeStyle = '#4a2f1a';
+    c.lineWidth = 5;
+    c.stroke(oval(0, -36, 10, 9));
+    solid(c, outline([[-26, -24], [0, -38], [26, -24], [32, 20], [28, 42], [-28, 42], [-32, 20]]), mat('cloth', '#a8483a', 40), 10, 0.12);
+    solid(c, box(-20, 6, 40, 28, 5), mat('leather', '#8a5a34', 30), 5, 0.2);
+    line([[-18, 14], [18, 14]], '#d8c08a', 1.8);
+    ball(0, 16, 3, '#d8b04c');
+  },
+  '🌀': () => {
+    c.lineCap = 'round';
+    for (let i = 0; i < 150; i++) {
+      const a = i * 0.13;
+      const r = 3 + i * 0.28;
+      dab(Math.cos(a) * r, Math.sin(a) * r, 5 + i * 0.03, 5 + i * 0.03, i % 3 ? '#3f86c4' : '#d6ecfa', 0.8);
+    }
+  },
+  '📸': () => {
+    shadow(c, 0, 34, 42, 6, 0.5);
+    solid(c, box(-18, -34, 30, 14, 3), mat('metal', '#8a9299', 30), 3, 0.5);
+    solid(c, box(-42, -24, 84, 56, 7), mat('leather', '#33343a', 30), 6, 0.3);
+    solid(c, box(-42, -24, 84, 12, 5), mat('metal', '#b4bcc2', 40), 3, 0.5);
+    ball(0, 8, 22, '#5a6068', 'metal', 0.5);
+    ball(0, 8, 15, '#16203a', undefined, 1);
+    glow(c, 28, -18, 16, '#ffffff', 0.9);
+  },
+  '🪲': () => {
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) line([[s * 16, -2 + i * 11], [s * 38, -8 + i * 18]], '#17201a', 3.6);
+    ball(0, -26, 13, '#1f4a3a');
+    solid(c, oval(0, 8, 28, 33), '#2a7a56', 14, 1);
+    line([[0, -22], [0, 40]], '#0e2a1e', 2);
+    solid(c, outline([[-22, -20], [0, -27], [22, -20], [18, -8], [-18, -8]]), '#348a64', 5, 0.9);
+  },
+  '💰': () => {
+    shadow(c, 0, 38, 36, 7, 0.55);
+    solid(c, outline([[-14, -22], [-36, 8], [-34, 34], [0, 41], [34, 34], [36, 8], [14, -22]]), mat('cloth', '#b88a52', 50), 14, 0.12);
+    solid(c, outline([[-12, -24], [-22, -42], [-6, -37], [2, -44], [10, -37], [23, -41], [12, -24]]), mat('cloth', '#a67a44', 40), 6, 0.1);
+    line([[-14, -23], [0, -19], [14, -23]], '#5a3a18', 5);
+    line([[-14, -24], [0, -20], [14, -24]], '#d9b070', 1.6);
+    for (const [x, y] of [[-26, 36], [22, 38], [34, 34]] as const) coin(c, x, y, 9);
+    line([[-14, -8], [-20, 12]], 'rgba(60,34,12,0.4)', 2);
+    line([[12, -8], [19, 14]], 'rgba(60,34,12,0.4)', 2);
+  },
+  '🗺️': () => {
+    shadow(c, 0, 38, 40, 6, 0.4);
+    const p = outline([[-42, -26], [-14, -34], [14, -27], [42, -34], [41, 28], [14, 35], [-14, 28], [-42, 35]]);
+    solid(c, p, mat('sand', '#e8cd94', 90), 4, 0.1);
+    c.save();
+    c.clip(p);
+    for (const x of [-14, 14]) dab(x, 0, 6, 60, '#5a3a14', 0.35);
+    solid(c, outline([[-26, 2], [-14, -16], [8, -16], [26, -4], [18, 16], [-10, 20]]), mat('grass', '#b8c07a', 40), 2, 0);
+    c.setLineDash([5, 4]);
+    line([[-32, 22], [-12, 8], [4, 12], [14, -2]], '#7a2a1a', 2.4);
+    c.setLineDash([]);
+    line([[11, -9], [21, 1]], '#b01c14', 4);
+    line([[21, -9], [11, 1]], '#b01c14', 4);
+    c.restore();
+  },
+  '⚓': () => {
+    const iron = mat('metal', '#77828c', 60);
+    c.lineWidth = 6;
+    c.strokeStyle = '#4a545c';
+    c.beginPath();
+    c.arc(0, -34, 8, 0, 6.3);
+    c.stroke();
+    solid(c, tube([[-20, -18], [20, -18]], [7, 7]), iron, 3, 0.5);
+    solid(c, tube([[0, -28], [0, 38]], [8, 9]), iron, 3, 0.5);
+    solid(c, tube([[-36, 6], [-26, 28], [0, 40], [26, 28], [36, 6]], [4, 9, 12, 9, 4]), iron, 4, 0.5);
+    for (const s of [-1, 1]) solid(c, poly([[s * 46, 12], [s * 34, -8], [s * 26, 10]]), iron, 3, 0.5);
+  },
+  '🎈': () => {
+    line([[0, 28], [4, 36], [-3, 42], [2, 50]], '#8a7a6a', 1.4);
+    solid(c, outline([[0, -46], [24, -34], [30, -10], [16, 16], [0, 26], [-16, 16], [-30, -10], [-24, -34]]), '#c8222c', 12, 0.4);
+    solid(c, poly([[-5, 31], [0, 24], [5, 31]]), '#9a1420', 1.6);
+    shine(-12, -26, 7, 12, 0.5);
+  },
+  '🌴': () => {
+    shadow(c, 0, 44, 28, 5, 0.5);
+    tree(c, 0, 48, 96, 1, 'palm');
+  },
+  '⛺': () => {
+    shadow(c, 0, 34, 46, 8, 0.5);
+    solid(c, poly([[0, -34], [46, 32], [-46, 32]]), mat('cloth', '#b99a62', 50), 8, 0.1);
+    c.fillStyle = 'rgba(16,10,4,0.92)';
+    c.fill(poly([[0, -20], [13, 32], [-13, 32]]));
+    solid(c, poly([[0, -22], [-6, 8], [-24, 32], [-13, 32]]), mat('cloth', '#d4b680', 40), 2, 0.1);
+    line([[0, -44], [0, -20]], '#5a3a1c', 3);
+  },
+  '🔊': () => {
+    solid(c, poly([[-40, -14], [-20, -14], [4, -36], [4, 36], [-20, 14], [-40, 14]]), mat('metal', '#aab4bc', 60), 7, 0.6);
+    c.lineCap = 'round';
+    c.strokeStyle = '#e9eef2';
+    c.lineWidth = 6;
+    for (const r of [16, 31]) {
+      c.beginPath();
+      c.arc(8, 0, r, -0.85, 0.85);
+      c.stroke();
+    }
+  },
+  '🔇': () => {
+    solid(c, poly([[-40, -14], [-20, -14], [4, -36], [4, 36], [-20, 14], [-40, 14]]), mat('metal', '#8a9299', 60), 7, 0.6);
+    line([[16, -13], [42, 13]], '#d8382e', 8);
+    line([[42, -13], [16, 13]], '#d8382e', 8);
+  },
+  '👥': () => {
+    for (const [x, y, k, col] of [[14, -4, 0.82, '#5a7a94'], [-10, 2, 1, '#8a5a3c']] as const) {
+      solid(c, outline([[x - 28 * k, y + 42 * k], [x - 24 * k, y + 18 * k], [x - 8 * k, y + 9 * k], [x + 8 * k, y + 9 * k], [x + 24 * k, y + 18 * k], [x + 28 * k, y + 42 * k]]), mat('cloth', col, 40), 8, 0.15);
+      ball(x, y - 9 * k, 16 * k, '#d9a47c', undefined, 0.3);
+      solid(c, outline([[x - 17 * k, y - 8 * k], [x - 14 * k, y - 25 * k], [x + 2 * k, y - 29 * k], [x + 16 * k, y - 20 * k], [x + 17 * k, y - 7 * k], [x + 9 * k, y - 16 * k], [x - 8 * k, y - 17 * k]]), '#3a261a', 4, 0.2);
+    }
+  },
   '⚪': () => {
     ball(0, 0, 36, '#efe9ea');
     dab(12, 14, 20, 16, '#f3c9d6', 0.5);
