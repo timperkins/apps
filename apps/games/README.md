@@ -70,6 +70,19 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Moonlight Mayhem**: one free pick-up after 5:00. **Zomby Defender**: the Mob Heart's last beat, once per island (`lastBeat()`), not when a friend plays on the other side. **Shadowpaw**: gems are checkpoints. **Bubble & Brew**: the owl sells clues. **Breezy Isle**: endless wishes after the first ten (`moreWish()`).
 - **Tiny Kingdoms**: the first 8 waves are about half as big while your armies are small. **Castle Wars** (`stack-siege`): each loss in a row pays 50% more, up to 3 times. **Jobville**: double pay until $250. **Plaque Invader**: shields are 12% stronger for each extra person on the plaque team (`crowd()`).
 - **Antpoculeps**: three grumpy ants come after a player every 80 to 120 seconds (`stepRaid()`). **Fold & Float**: small things to look for (`QUESTS`). **Sprout Hollow**: visitors ask for flowers (`stepGuest()`).
+- **Deep Sneak**: bots fill all 6 seats, and the host can pick "1 or 2?" Sneaks so nobody knows how many there are (`sneaks: 0`).
+- **Pixel Art**: a magnifier shows the squares under your finger while you draw with touch. 🎯 Idea gives you something to draw, and saving it earns a star.
+- **Explorer**: a goal line shows one thing to try next, from chopping wood to flying to space (`GOALS` in `index.ts`). Each pays a little, in your own world only.
+- **Steal! and Blocks**: when the game is over the host can press "Keep playing in this world" (`more()` in `steal/sim.ts`). After that nobody can be out.
+- **Diamond Mine**: one rumor fades after three quiet minutes, so a diamond rush can be avoided.
+- **Emberwild**: the host's save remembers each friend's hero by a made-up device id (`guests`), so friends get their things back.
+- **Space Defender**: small words are at least 13px on phones.
+- **Musitions**: 🪄 makes a new tune from notes that fit together (`magicLines`).
+- **Shifter**: hunters come every 45 to 75 seconds. Advanced mode keeps the old 20 to 36.
+- **M.D.**: you pick if a Mystery Crate holds a weapon, a bow or armor.
+- **Greatest Hits**: a new player's first game shows one thing to do at a time.
+- **Party**: "Surprise me" opens a good game for one person when nobody else is there.
+- **Factori-owen**: the how-to page starts short; the rest is folded up.
 
 ## Blocky people
 

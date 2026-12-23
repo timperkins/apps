@@ -137,7 +137,7 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
   const hunters: Hunter[] = [];
   const shots: Shot[] = [];
   const snacks: Snack[] = world.snacks.map((s) => ({ ...s, back: 0 }));
-  const state = { t: 0, calm: 16, biome: '' as Biome | '', view: { w: 1200, h: 700 }, shifts: 0, over: false, hint: '' };
+  const state = { t: 0, calm: 40, biome: '' as Biome | '', view: { w: 1200, h: 700 }, shifts: 0, over: false, hint: '' };
   const wild: WildOne[] = world.wild.map((w) => {
     const a = animal(w.id);
     let y = w.y;
@@ -782,7 +782,8 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
       if (!near && !p.hideT) state.calm -= dt * (human ? 0.5 : 1);
       if (state.calm <= 0) {
         const h = callHunter();
-        state.calm = h ? 20 + rand() * 16 : 3;
+        // time to look around between hunts (Advanced mode keeps them coming)
+        state.calm = h ? (tune.pairs ? 20 + rand() * 16 : 45 + rand() * 30) : 3;
         if (h && tune.pairs) callHunter(h.id, Math.sign(p.x - h.x) || 1);
       }
     }

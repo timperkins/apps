@@ -252,7 +252,7 @@ const game: GameModule = {
         if (pub) stopListing = listMe(code, `${name}'s sub`, () => host?.players.size ?? 1);
       }
       // bots fill the seats; they step aside when friends join
-      while (host.players.size < (offline ? 6 : 5)) host.addBot();
+      while (host.players.size < MAX_PLAYERS) host.addBot();
       enterPlay();
     }
 
@@ -516,14 +516,14 @@ const game: GameModule = {
         <div class="ds-colors">${COLORS.map((c) => `<button data-color="${c}" class="${myLook.color === c ? 'on' : ''}" style="--c:${c || CRITTERS[myLook.ch].color}" title="${c ? 'Color' : 'Normal color'}">${c ? '' : '★'}</button>`).join('')}</div>
         <div class="ds-players">${[...players.values()].map((o) => `<span><img src="${critterIcon(look(o.id).ch, bodyColor(look(o.id).ch, look(o.id).color))}" alt="">${esc(look(o.id).name)}${o.id === myId ? ' (you)' : ''}</span>`).join('')}</div>
         ${host ? `<div class="ds-set">
-          <div><span>Sneaks</span><button data-a="sn-">−</button><b>${Math.min(settings.sneaks, host.maxSneaks())}</b><button data-a="sn+">+</button></div>
+          <div><span>Sneaks</span><button data-a="sn-">−</button><b title="${settings.sneaks ? '' : 'One or two: nobody knows!'}">${settings.sneaks ? Math.min(settings.sneaks, host.maxSneaks()) : '1 or 2?'}</b><button data-a="sn+">+</button></div>
           <div><span>Tasks each</span><button data-a="tk-">−</button><b>${settings.tasks}</b><button data-a="tk+">+</button></div>
           <div><span>Ink wait</span><button data-a="ik-">−</button><b>${settings.ink}s</b><button data-a="ik+">+</button></div>
           <div><span>Meetings</span><button data-a="mt-">−</button><b>${settings.meet}s</b><button data-a="mt+">+</button></div>
           <div><span>Bots</span><button data-a="bot-">−</button><b>${bots}</b><button data-a="bot+" ${n >= MAX_PLAYERS ? 'disabled' : ''}>+</button></div>
         </div>
         <button class="ds-go" data-a="start" ${n >= needed ? '' : 'disabled'}>${n >= needed ? 'Dive! 🌊' : `Need ${needed} critters (invite or add bots)`}</button>`
-        : `<p class="ds-wait">Waiting for the host to dive… (${settings.sneaks} Sneak${settings.sneaks === 1 ? '' : 's'}, ${settings.tasks} tasks each)</p>`}
+        : `<p class="ds-wait">Waiting for the host to dive… (${settings.sneaks || '1 or 2'} Sneak${settings.sneaks === 1 ? '' : 's'}, ${settings.tasks} tasks each)</p>`}
       </div>`;
     }
 
@@ -542,7 +542,7 @@ const game: GameModule = {
         <small>You are</small>
         <h1>${mine.sneak ? '🦑 A SNEAK' : 'CREW'}</h1>
         <div class="ds-row">${team.map((id) => `<figure><img src="${critterIcon(look(id).ch, bodyColor(look(id).ch, look(id).color))}" alt=""><figcaption>${esc(look(id).name)}</figcaption></figure>`).join('')}</div>
-        <p>${mine.sneak ? (mine.mates.length ? 'Your fellow Sneak is shown in red. Ink the crew without getting caught!' : 'Ink the crew without getting caught!') : `${players.size >= 5 && sneakCount > 1 ? 'Two Sneaks are' : 'A Sneak is'} hiding on board. Do your tasks and stay sharp!`}</p>
+        <p>${mine.sneak ? (mine.mates.length ? 'Your fellow Sneak is shown in red. Ink the crew without getting caught!' : 'Ink the crew without getting caught!') : `${players.size >= 5 && sneakCount !== 1 ? (sneakCount ? 'Two Sneaks are' : 'One or two Sneaks are') : 'A Sneak is'} hiding on board. Do your tasks and stay sharp!`}</p>
       </div>`;
       if (firstShow || mine.sneak) tone(mine.sneak ? 180 : 520, 0.6, mine.sneak ? 'sawtooth' : 'triangle');
     }

@@ -387,7 +387,7 @@ export const SUPPLIES: Record<SupplyId, { name: string; desc: string; price: num
   'frost-arrows': { name: '10 Frost Arrows', desc: 'Slow enemies down. X switches arrows.', price: 30 },
   'boom-arrows': { name: '8 Boom Arrows', desc: 'Burst on hit. X switches arrows.', price: 45 },
   bomb: { name: 'Fizz Bomb', desc: 'Throw it (R) and it bursts after a moment.', price: 30 },
-  mystery: { name: 'Mystery Crate', desc: 'A random weapon, bow or armor you don’t own yet. Maybe even gold or diamond!', price: 200 },
+  mystery: { name: 'Mystery Crate', desc: 'Pick weapon, bow or armor, and get one you don’t own yet. Maybe even gold or diamond!', price: 200 },
 };
 
 // ---------- monsters ----------

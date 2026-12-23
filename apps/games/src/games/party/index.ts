@@ -12,6 +12,11 @@ import { playerName } from '../../hub/account';
 const esc = (t: string) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const SWATCHES = ['#e64545', '#ff8c1a', '#ffd23f', '#5fd35f', '#2fa66b', '#4fc3f7', '#3d7be0', '#8a4fd8', '#ff6b9d', '#f4f8ff', '#7f8fa0', '#26263a'];
 
+/** Good games for one person, for when nobody else is here yet. */
+const ALONE = ['skystitch', 'gem-grotto', 'box-bunny', 'waddle-road', 'shadowpaw', 'sprout-hollow', 'shifter', 'musitions', 'beat-bop', 'lava-leap', 'brick-blitz', 'nova-blitz']
+  .filter((id) => GAMES.some((g) => g.id === id));
+const aloneBtn = `<div class="pt-row" style="margin-top:14px"><button class="pt-btn ghost" data-a="alone">🎲 On your own? Surprise me<small>opens a good game for one</small></button></div>`;
+
 const game: GameModule = {
   mount(root, { onExit }) {
     const el = document.createElement('div');
@@ -60,7 +65,7 @@ const game: GameModule = {
         <button class="pt-back" data-a="exit">← Games</button>
         <h1>🎉 Party</h1>
         <p class="pt-sub">Get up to 6 people together <b>once</b>. Make your avatar, then pick games together: when someone picks one, everyone gets asked to join. No codes after this!</p>
-        <div class="pt-row"><button class="pt-btn big" data-a="create">Start a Party<small>Friends join with a QR code or a code</small></button></div>
+        <div class="pt-row"><button class="pt-btn big" data-a="create">Start a Party<small>Friends join with a QR code or a code</small></button></div>${aloneBtn}
         <form class="pt-join"><input class="pt-code-in" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button class="pt-btn" type="submit">Join</button></form>
         <p class="pt-msg${bad ? ' bad' : ''}" ${msg ? '' : 'hidden'}>${esc(msg)}</p>
       </div>`;
@@ -86,6 +91,7 @@ const game: GameModule = {
             ? `<button class="pt-btn big" data-a="list">Choose<small>back to the games</small></button>`
             : leader ? `<button class="pt-btn big" data-a="choose">Choose<small>everyone goes to pick games</small></button>` : `<span class="pt-tip">Waiting for ${esc(leaderName)} to press <b>Choose</b>…</span>`}
         </div>
+        ${list.length === 1 ? aloneBtn : ''}
         <div class="pt-row" style="margin-top:14px"><button class="pt-btn ghost" data-a="leave">${leader ? 'End the Party' : 'Leave the Party'}</button></div>
         <p class="pt-msg${bad ? ' bad' : ''}" ${msg ? '' : 'hidden'}>${esc(msg)}</p>
       </div>`;
@@ -192,6 +198,7 @@ const game: GameModule = {
           break;
         }
         case 'choose': party.choose(); break;
+        case 'alone': location.hash = ALONE[Math.floor(Math.random() * ALONE.length)]; break;
         case 'list': location.hash = ''; break;
         case 'leave': party.leave(); qr = ''; view = 'start'; msg = ''; draw(); break;
       }

@@ -37,10 +37,12 @@ const game: GameModule = {
       </div>
       <div class="gh-stick gh-stick-l" hidden><div></div></div>
       <div class="gh-stick gh-stick-r" hidden><div></div></div>
+      <div class="gh-first" hidden></div>
       <div class="gh-over" hidden></div>
     </div>`;
     const el = root.querySelector<HTMLDivElement>('.gh')!;
     const canvas = el.querySelector<HTMLCanvasElement>('canvas')!;
+    const firstEl = el.querySelector<HTMLDivElement>('.gh-first')!;
     const over = el.querySelector<HTMLDivElement>('.gh-over')!;
     const buttons = el.querySelector<HTMLDivElement>('.gh-buttons')!;
     const stickL = el.querySelector<HTMLDivElement>('.gh-stick-l')!;
@@ -179,6 +181,27 @@ const game: GameModule = {
         localStorage.removeItem(SAVE_KEY);
         ren.flashBanner('Day 1', 'Break blocks, find chests, then start the night!', '#ffe082', 4);
       } else ren.flashBanner(`Day ${sim.wave}`, 'Welcome back!', '#ffe082', 3);
+    }
+
+    // A new player's first game: one thing to do at a time, instead of everything at once.
+    const FIRST_KEY = 'greatest-hits-first';
+    const FIRST: { text: string; done: (s: Sim) => boolean }[] = [
+      { text: '📦 Drive into the city and break blocks', done: (s) => s.player.xp > 0 || s.player.level > 1 },
+      { text: '⛏️ Shoot the Gold Mine until you have 60 gold', done: (s) => s.gold >= 60 || bought(s) },
+      { text: '🛒 Buy one thing in the Shop', done: bought },
+      { text: '🌙 Ready? Press Start night', done: (s) => s.phase !== 'day' || s.wave > 1 },
+      { text: '🔆 Keep the zombies away from the Power Core', done: (s) => s.wave > 1 },
+    ];
+    function bought(s: Sim) { return Object.values(s.buys).some((n) => (n ?? 0) > 0); }
+    let firstStep = localStorage.getItem(FIRST_KEY) || loadSave() ? FIRST.length : 0;
+    function drawFirst(s: Sim) {
+      while (firstStep < FIRST.length && FIRST[firstStep].done(s)) {
+        firstStep++;
+        if (firstStep === FIRST.length) localStorage.setItem(FIRST_KEY, '1');
+      }
+      const text = screen === 'play' && firstStep < FIRST.length ? `${firstStep + 1}/${FIRST.length} ${FIRST[firstStep].text}` : '';
+      firstEl.hidden = !text;
+      if (firstEl.textContent !== text) firstEl.textContent = text;
     }
 
     function showShop() {
@@ -483,6 +506,7 @@ const game: GameModule = {
       }
       const s = sim;
       const p = s.player;
+      drawFirst(s);
       if (screen === 'play') {
         // input
         let mx = 0, my = 0;

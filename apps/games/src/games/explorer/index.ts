@@ -88,6 +88,7 @@ const game: GameModule = {
           <div class="ex-stats"><div class="ex-hp"><i></i><span></span></div><div class="ex-line ex-money"></div><div class="ex-line ex-where"></div><div class="ex-line ex-small ex-clock"></div></div>
           <div class="ex-btns"><button data-b="bag" title="Inventory and crafting (Shift)">🎒</button><button data-b="map" title="Map (M)">🗺️</button><button data-b="research" title="Research (T)">🔬</button><button data-b="friends" title="Host this world for friends">👥</button><button data-b="mute" title="Sound">🔊</button><button data-b="pause" title="Menu (Esc)">⏸</button></div>
         </div>
+        <div class="ex-goal" hidden></div>
         <div class="ex-toasts"></div>
         <div class="ex-hint"></div>
         <div class="ex-cross">+</div>
@@ -1190,6 +1191,45 @@ const game: GameModule = {
     }
 
     // ---------- HUD ----------
+    // Something to aim for next, one small step at a time. Each one pays a little (in your own world).
+    const GOAL_KEY = 'explorer-goals';
+    const seen = new Set<string>();
+    const have = (w: Game, id: ItemId, n = 1) => w.me.inv.reduce((t, s) => t + (s?.id === id ? s.n : 0), 0) >= n;
+    const built = (w: Game, ...types: string[]) => [...w.buildings.values()].some((b) => types.includes(b.type));
+    const GOALS: { text: string; pay: number; done: (w: Game) => boolean }[] = [
+      { text: '🪵 Chop trees until you have 30 wood', pay: 20, done: (w) => have(w, 'wood', 30) },
+      { text: '🔥 Put down a furnace (you have two)', pay: 50, done: (w) => built(w, 'furnace', 'steel_furnace') },
+      { text: '⬜ Melt 5 iron plates in it', pay: 50, done: (w) => have(w, 'iron', 5) },
+      { text: '🌍 Find 4 kinds of land', pay: 100, done: () => seen.size >= 4 },
+      { text: '💰 Sell things until you have $500', pay: 100, done: (w) => w.me.money >= 500 },
+      { text: '🚗 Get a car from a village and drive it', pay: 200, done: (w) => w.me.car !== null },
+      { text: '⛏️ Build a miner that digs for you', pay: 200, done: (w) => built(w, 'miner') },
+      { text: '🔬 Research something in a lab', pay: 300, done: (w) => w.research.done.size > 0 },
+      { text: '🏠 Buy a house', pay: 500, done: (w) => w.me.houses.length > 0 || built(w, 'house') },
+      { text: '🚀 Build a rocket silo', pay: 1000, done: (w) => built(w, 'rocket_silo') },
+      { text: '🌌 Fly to space', pay: 2000, done: (w) => w.me.dim === 'space' },
+    ];
+    let goalAt = 0, goalSeed: number | null = null;
+    function stepGoals(w: Game) {
+      const goalEl = $('.ex-goal');
+      if (w.remote) { goalEl.hidden = true; return; }
+      if (goalSeed !== w.w.seed) {
+        goalSeed = w.w.seed; goalAt = 0; seen.clear();
+        try { const s = JSON.parse(localStorage.getItem(GOAL_KEY) ?? 'null'); if (s?.seed === goalSeed) { goalAt = Number(s.at) || 0; for (const b of s.seen ?? []) seen.add(String(b)); } } catch { /* start at the first one */ }
+      }
+      const keepGoals = () => { try { localStorage.setItem(GOAL_KEY, JSON.stringify({ seed: goalSeed, at: goalAt, seen: [...seen] })); } catch { /* full */ } };
+      if (w.me.dim === 'earth') { const b = String(w.w.biome(w.me.x, w.me.z)); if (!seen.has(b)) { seen.add(b); keepGoals(); } }
+      const goal = GOALS[goalAt];
+      if (goal?.done(w)) {
+        w.me.money += goal.pay; goalAt++; keepGoals();
+        sfx('click'); toast(`🎯 Goal done! +${money(goal.pay)}`);
+      }
+      const next = GOALS[goalAt];
+      goalEl.hidden = !next;
+      const text = next ? `🎯 ${next.text}` : '';
+      if (goalEl.textContent !== text) goalEl.textContent = text;
+    }
+
     let hudT = 0;
     function updateHud(dt: number) {
       if (!g) return;
@@ -1211,6 +1251,7 @@ const game: GameModule = {
       const hp = Math.max(0, me.hp);
       $<HTMLElement>('.ex-hp i').style.width = `${(hp / MAX_HP) * 100}%`;
       $('.ex-hp span').textContent = `❤️ ${Math.ceil(hp)}`;
+      stepGoals(g);
       $('.ex-money').textContent = `💰 ${money(me.money)}`;
       const dim = me.dim;
       let where = '';
