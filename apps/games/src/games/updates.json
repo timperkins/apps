@@ -187,6 +187,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
+   {
     "d": "2026-12-19",
     "t": "Add Plaque Invader (toothbrush vs plaque)"
    }
@@ -241,6 +245,10 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
+   {
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
     "pr": 467
@@ -262,7 +270,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-23",
@@ -316,7 +325,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-23",
@@ -395,7 +405,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-19",
@@ -484,7 +495,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-11",
@@ -698,7 +710,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-11",
@@ -722,7 +735,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-15",
@@ -962,6 +976,10 @@
  "hoardfire": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
    {
     "d": "2026-12-02",
     "t": "Add Hoardfire, a dragon hoard idle game",
@@ -1418,6 +1436,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
+   {
     "d": "2026-11-29",
     "t": "Lava Leap (stick man vs. lava)",
     "pr": 265
@@ -1437,6 +1459,10 @@
  "monster-brawl": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
    {
     "d": "2026-12-01",
     "t": "Blocky Monster Brawl: you play the monster you picked again",
@@ -1529,7 +1555,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, special mods and aim assist for the shooting games"
+    "t": "Power cards, special mods and aim assist for the shooting games",
+    "pr": 599
    },
    {
     "d": "2026-12-02",
@@ -1662,6 +1689,10 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
+   {
     "d": "2026-12-22",
     "t": "Z is now the zap dash key",
     "pr": 568
@@ -1783,6 +1814,10 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
+   {
     "d": "2026-12-05",
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
    }
@@ -1800,6 +1835,10 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+   },
    {
     "d": "2026-12-05",
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
