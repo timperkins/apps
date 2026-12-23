@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import {
   CANDY_MOON, LINES, MAX_BUY, UPGRADES, WORKERS, affordable, crankValue, fmt, fresh, lineIncome, machinePrice, money, priceMany,
   totalIncome, upgradeVisible, workerPrice, type State, type Upgrade, type WorkerId,
@@ -135,6 +136,12 @@ const game: GameModule = {
 
     let S: State = readSave() ?? fresh();
     const hadSave = S.made > 0;
+    const boost = clicker({
+      stage, thing: 'dollars', raider: { name: 'Candy thief', skin: '#ffd0b0', shirt: '#ff7ab8', legs: '#5a2f8a' },
+      have: () => S.money, made: () => S.made, perSec: () => perSec * mult(), perTap: () => crankValue(S, perSec) * mult() * boost.tapPower(),
+      earn: (n) => earn(n), lose: (n) => { S.money = Math.max(0, S.money - n); },
+      tap: () => crank(0), fmt: (n) => money(n).replace('$', ''),
+    });
     let perLine = lineIncome(S);
     let perSec = totalIncome(S);
     let buyN: number | 'max' = 1;
@@ -156,7 +163,7 @@ const game: GameModule = {
       perLine = lineIncome(S);
       perSec = totalIncome(S);
     };
-    const mult = () => (rushT > 0 ? RUSH_MULT : 1);
+    const mult = () => (rushT > 0 ? RUSH_MULT : 1) * boost.income();
     const earn = (n: number) => {
       S.money += n;
       S.made += n;
@@ -228,7 +235,8 @@ const game: GameModule = {
     // ---------- the crank ----------
     const crank = (lane: number, x?: number, y?: number) => {
       if (!playing) return;
-      const v = crankValue(S, perSec) * mult();
+      const v = crankValue(S, perSec) * mult() * boost.tapPower();
+      boost.tapped();
       earn(v);
       S.cranks++;
       crankA[lane] += Math.PI * 0.7;
@@ -716,6 +724,7 @@ const game: GameModule = {
       if (playing) {
         S.time += dt;
         earn(perSec * mult() * dt);
+        if (over.hidden) boost.step(dt);
         // gnomes pull the crank once a second each
         gnomeT += dt;
         if (gnomeT >= 1) {

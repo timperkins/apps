@@ -5,6 +5,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const GAME_ID = 'hamster-hurl';
 const SAVE_KEY = 'hamster-hurl-v1';
@@ -13,6 +14,17 @@ const PX = 10; // 10 world units = 1 meter
 const G = 420;
 const MOON_H = 25000; // 2,500 m up
 const BALL_R = 18;
+
+// Advanced mode: pick one of these in the air every 400 m (they last for one throw)
+const CARDS: Card[] = [
+  { id: 'kick', icon: '👢', name: 'Big kick', note: 'A huge push up and forward, right now.' },
+  { id: 'tank', icon: '⛽', name: 'Spare tank', note: 'Four seconds of rocket fuel, right now.' },
+  { id: 'light', icon: '🎈', name: 'Light as air', note: 'Fall slower.', max: 3 },
+  { id: 'bounce', icon: '🏀', name: 'Rubber ball', note: 'Bounce back up higher.', max: 3 },
+  { id: 'seeds', icon: '🌻', name: 'Double seeds', note: 'Every seed counts for one more.' },
+  { id: 'magnet', icon: '🧲', name: 'Seed magnet', note: 'Pull in seeds from farther.', max: 3 },
+  { id: 'smash', icon: '🪨', name: 'Cactus smasher', note: 'Cactuses, mud and birds can’t slow you.', max: 1 },
+];
 
 type UId = 'sling' | 'bounce' | 'fuel' | 'thrust' | 'wings' | 'luck' | 'magnet' | 'aero';
 const UPGRADES: { id: UId; name: string; icon: string; desc: string; base: number }[] = [
@@ -111,7 +123,7 @@ function makeSfx(save: Save) {
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 const groundH = (x: number) => x < 300 ? 0 : (Math.sin(x / 520) * 46 + Math.sin(x / 190 + 1) * 18 + Math.sin(x / 1700) * 90) * Math.min(1, (x - 300) / 600);
 
-type OKind = 'shroom' | 'balloon' | 'seed' | 'cactus' | 'mud' | 'wind' | 'ramp' | 'bird' | 'star';
+type OKind = 'ring' | 'shroom' | 'balloon' | 'seed' | 'cactus' | 'mud' | 'wind' | 'ramp' | 'bird' | 'star';
 interface Obj { kind: OKind; x: number; h: number; taken: boolean; ph: number; w?: number }
 
 function drawHamster(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, roll: number, skin: Skin, t: number, wings: number, rocket: boolean, glide: boolean, flap = false) {
@@ -208,6 +220,9 @@ const game: GameModule = {
     let pops: { x: number; h: number; s: string; life: number }[] = [];
     let camX = 0, camH = 0, zoom = 1;
     let lastEarn = 0;
+    let nextCard = 400;
+    const tough = () => modOn('god') || perk('smash') > 0;
+    const seedWorth = () => (1 + perk('seeds')) * (modOn('rich') ? 5 : 1);
 
     const skin = () => SKINS.find((s) => s.id === save.skin) ?? SKINS[0];
 
@@ -218,6 +233,11 @@ const game: GameModule = {
         if (x0 < 600) continue;
         const z = zoneAt(x0), r = gen;
         const n = 2 + Math.floor(r() * 3);
+        if (advanced() && Math.random() < 0.7) {
+          // Advanced mode: boost rings to fly through
+          const x = x0 + Math.random() * 500;
+          objs.push({ kind: 'ring', x, h: groundH(x) + 90 + Math.random() * (500 + Math.min(3000, x / 12)), taken: false, ph: Math.random() * 7 });
+        }
         for (let i = 0; i < n; i++) {
           const x = x0 + r() * 500, roll2 = r();
           if (roll2 < 0.16) objs.push({ kind: 'shroom', x, h: groundH(x), taken: false, ph: r() * 7 });
@@ -239,6 +259,7 @@ const game: GameModule = {
 
     function newThrow() {
       bx = 60; bh = groundH(60) + 70; vx = 0; vh = 0; roll = 0; maxH = 0; stillT = 0; seeds = 0; shrooms = 0; balloons = 0; bounces = 0; throwT = 0;
+      resetPerks(); nextCard = 400;
       fuel = ul('fuel') > 0 ? 1 + 0.75 * ul('fuel') : 0; reachedMoon = false;
       objs = []; genTo = 0; gen = rng(save.day * 7919 + 13); parts = []; pops = [];
       genMore(3000);
@@ -246,7 +267,7 @@ const game: GameModule = {
     }
     function launch() {
       const sp = 520 + 135 * ul('sling');
-      const sp2 = sp * (0.45 + 0.55 * power);
+      const sp2 = sp * (0.45 + 0.55 * power) * (modOn('mega') ? 2.2 : 1);
       vx = Math.cos(angle) * sp2; vh = Math.sin(angle) * sp2;
       mode = 'fly'; sfx.twang(); sfx.squeak();
     }
@@ -335,6 +356,14 @@ const game: GameModule = {
     let flapHeld = false; // the Flap button (or ← / A): stop and slow down in the air
     function step(dt: number) {
       throwT += dt;
+      if (modOn('fuel')) fuel = Math.max(fuel, 1);
+      if ((bx - 60) / PX >= nextCard) {
+        nextCard += 400;
+        offerCards(`${Math.floor((bx - 60) / PX).toLocaleString()} m!`, CARDS, (id) => {
+          if (id === 'kick') { vx += 420; vh = Math.max(vh, 0) + 640; sfx.twang(); }
+          if (id === 'tank') fuel += 4;
+        });
+      }
       const wantBoost = (keys.has('Space') || held || keys.has('ArrowUp')) && fuel > 0;
       diving = keys.has('ArrowDown') || keys.has('KeyS');
       if (wantBoost !== boosting) { boosting = wantBoost; sfx.rocket(boosting); }
@@ -349,7 +378,7 @@ const game: GameModule = {
         vx += (ax / l) * thr * dt; vh += (ah / l) * thr * dt;
         for (let i = 0; i < 2; i++) parts.push({ x: bx - 20, h: bh, vx: -200 - Math.random() * 100, vh: (Math.random() - 0.5) * 80, life: 0.5, c: Math.random() < 0.5 ? '#ffb02a' : '#fff0a0', r: 4 + Math.random() * 4 });
       }
-      const g = G * (diving ? 2.2 : 1);
+      const g = G * (diving ? 2.2 : 1) * (modOn('moon') ? 0.5 : 1) * Math.pow(0.85, perk('light'));
       vh -= g * dt;
       flapping = ul('wings') > 0 && (flapHeld || keys.has('ArrowLeft') || keys.has('KeyA')) && !boosting && bh - groundH(bx) > 40;
       gliding = !flapping && ul('wings') > 0 && vh < 0 && !diving && !boosting && bh - groundH(bx) > 40;
@@ -383,7 +412,7 @@ const game: GameModule = {
         const nx = -slope, nh = 1, nl = Math.hypot(nx, nh), ux = nx / nl, uh = nh / nl;
         const vn = vx * ux + vh * uh;
         if (vn < 0) {
-          const e = 0.32 + 0.045 * ul('bounce');
+          const e = Math.min(0.97, 0.32 + 0.045 * ul('bounce') + perk('bounce') * 0.1 + (modOn('bouncy') ? 0.45 : 0));
           vx -= (1 + e) * vn * ux; vh -= (1 + e) * vn * uh;
           if (-vn > 120) { bounces++; sfx.bump(); for (let i = 0; i < 5; i++) parts.push({ x: bx, h: gh, vx: (Math.random() - 0.5) * 120, vh: Math.random() * 100, life: 0.5, c: zoneAt(bx).dirt, r: 3 + Math.random() * 3 }); }
         }
@@ -395,19 +424,23 @@ const game: GameModule = {
       }
       // objects
       genMore(bx + 3000);
-      const mag = 30 + 22 * ul('magnet');
+      const mag = (30 + 22 * ul('magnet')) * (1 + perk('magnet') * 0.4) * (modOn('magnet') ? 4 : 1);
       for (const o of objs) {
         if (o.taken || Math.abs(o.x - bx) > 400) continue;
+        if (tough() && (o.kind === 'cactus' || o.kind === 'mud' || o.kind === 'bird')) continue;
         const dx = o.x - bx, dh = o.h - bh;
         switch (o.kind) {
           case 'seed':
-            if (dx * dx + dh * dh < mag * mag) { o.taken = true; seeds++; sfx.seed(); }
+            if (dx * dx + dh * dh < mag * mag) { o.taken = true; seeds += seedWorth(); gameEvent('coin'); sfx.seed(); }
+            break;
+          case 'ring':
+            if (Math.abs(dx) < 24 + Math.abs(vx * dt) && Math.abs(dh) < 60) { o.taken = true; vx = vx * 1.18 + 130; vh = Math.max(vh * 0.6, 0) + 190; sfx.boing(); pops.push({ x: o.x, h: o.h + 50, s: 'ZOOM!', life: 0.9 }); }
             break;
           case 'balloon':
             if (Math.abs(dx) < 26 && dh + 30 > -BALL_R && dh + 30 < 50) { o.taken = true; balloons++; vh = Math.max(vh, 0) + 380; vx += 60; sfx.pop(); pops.push({ x: o.x, h: o.h + 30, s: 'POP!', life: 0.8 }); }
             break;
           case 'star':
-            if (dx * dx + dh * dh < 40 * 40) { o.taken = true; fuel += 1.2; seeds += 10; sfx.buy(); pops.push({ x: o.x, h: o.h, s: '+⛽ +10🌻', life: 1 }); }
+            if (dx * dx + dh * dh < 40 * 40) { o.taken = true; fuel += 1.2; seeds += 10 * seedWorth(); sfx.buy(); pops.push({ x: o.x, h: o.h, s: '+⛽ +10🌻', life: 1 }); }
             break;
           case 'shroom':
             if (Math.abs(dx) < 34 && bh - o.h < 50 && vh <= 0) { vh = Math.max(Math.abs(vh) * 1.05, 520 + Math.min(900, vx * 0.2)); vx = vx * 1.08 + 40; shrooms++; sfx.boing(); o.ph = 0; pops.push({ x: o.x, h: o.h + 60, s: 'BOING!', life: 0.8 }); }
@@ -499,9 +532,14 @@ const game: GameModule = {
       for (const o of objs) {
         if (o.x < x0 - 60 || o.x > x1 + 60) continue;
         const X = sx(o.x), Y = sy(o.h), s = zoom;
-        if (o.taken && (o.kind === 'seed' || o.kind === 'balloon' || o.kind === 'star')) continue;
+        if (o.taken && (o.kind === 'seed' || o.kind === 'ring' || o.kind === 'balloon' || o.kind === 'star')) continue;
         ctx.save(); ctx.translate(X, Y); ctx.scale(s, s);
         switch (o.kind) {
+          case 'ring':
+            ctx.shadowColor = '#4affd8'; ctx.shadowBlur = 18; ctx.lineWidth = 9; ctx.strokeStyle = `hsl(${(t * 120 + o.ph * 60) % 360},95%,62%)`;
+            ctx.beginPath(); ctx.ellipse(0, 0, 20 + Math.sin(t * 5 + o.ph) * 3, 52, 0, 0, 7); ctx.stroke();
+            ctx.shadowBlur = 0; ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+            break;
           case 'seed':
             ctx.rotate(Math.sin(t * 3 + o.ph) * 0.3);
             ctx.beginPath(); ctx.ellipse(0, 0, 5, 8, 0, 0, 7); ctx.fillStyle = '#4a3a2a'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();

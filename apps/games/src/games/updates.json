@@ -188,7 +188,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-19",
@@ -246,7 +247,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-16",
@@ -508,6 +510,10 @@
  "hamster-hurl": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
    {
     "d": "2026-12-16",
     "t": "Hold the Flap button to stop and slow down in the air",
@@ -846,6 +852,10 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Lavalanche, a volcano lava idle game",
     "pr": 332
@@ -978,7 +988,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-02",
@@ -1437,7 +1448,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-11-29",
@@ -1461,7 +1473,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-01",
@@ -1488,6 +1501,10 @@
  "cookies-cookies": {
   "out": "2026-12-01",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
    {
     "d": "2026-12-04",
     "t": "Booty Man follows you with his lost boot, realistic cookies",
@@ -1604,6 +1621,10 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
+   {
     "d": "2026-12-05",
     "t": "Category rows on the picker, smaller Factori-owen tiles, Starpoculeps comet upgrades, hack mode and keys",
     "pr": 370
@@ -1659,6 +1680,10 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Slimepoculeps, a slime farm idle game",
     "pr": 328
@@ -1668,6 +1693,10 @@
  "sweetotron": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
    {
     "d": "2026-12-02",
     "t": "Add Sweetotron, a candy factory idle game",
@@ -1690,7 +1719,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-22",
@@ -1796,6 +1826,10 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
+   {
     "d": "2026-12-05",
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
    }
@@ -1804,6 +1838,10 @@
  "beat-bop": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
    {
     "d": "2026-12-05",
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
@@ -1815,7 +1853,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-05",
@@ -1827,6 +1866,10 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for nine more games"
+   },
+   {
     "d": "2026-12-05",
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
    }
@@ -1837,7 +1880,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Power cards, own mods and a bigger Advanced mode in eight arcade games"
+    "t": "Power cards and a bigger Advanced mode for eight arcade games",
+    "pr": 600
    },
    {
     "d": "2026-12-05",

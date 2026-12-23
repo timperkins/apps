@@ -3,6 +3,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import { Farm, slimeIcon } from './render';
 import {
   GROWTH, JELLY_BONUS, MACHINES, PEN_COST, PEN_GROWTH, PEN_ROOM, ROCKET_MIN, SLIMES, SLIME_BY_ID, UPGRADES,
@@ -142,19 +143,25 @@ const game: GameModule = {
     let running = false;
 
     // ---- the numbers ----
+    const boost = clicker({
+      stage: el.querySelector<HTMLElement>('.sp-farm')!, thing: 'goo', raider: { name: 'Goo goblin', skin: '#8fce4a', shirt: '#7a4a2a', legs: '#4a2c18', eyes: '#ffe14a' },
+      have: () => S.goo, made: () => S.all, perSec: () => gps(), perTap: () => squishPower(),
+      earn: (n) => earn(n), lose: (n) => { S.goo = Math.max(0, S.goo - n); },
+      tap: () => { const c = farm.center(); squish(c.x + (Math.random() - 0.5) * 200, c.y + (Math.random() - 0.5) * 120, true); }, fmt: (n) => fmt(n),
+    });
     const has = (id: string) => S.ups.includes(id);
     const penUps = () => UPGRADES.filter((u) => u.id.startsWith('pen-') && has(u.id)).length;
     const roomPerPen = () => PEN_ROOM + 5 * penUps();
     const room = () => S.pens * roomPerPen();
     const count = () => SLIMES.reduce((a, s) => a + S.owned[s.id], 0);
     const space = () => Math.max(0, room() - count());
-    const globalMult = () => (1 + S.jelly * JELLY_BONUS) * Math.pow(1.05, S.mach.feeder);
+    const globalMult = () => (1 + S.jelly * JELLY_BONUS) * Math.pow(1.05, S.mach.feeder) * boost.income();
     const slimeMult = (id: SlimeId) => Math.pow(2, [0, 1, 2, 3].filter((i) => has(`${id}-${i}`)).length);
     const oneGps = (id: SlimeId) => SLIME_BY_ID[id].gps * slimeMult(id) * globalMult();
     const gps = () => SLIMES.reduce((a, s) => a + S.owned[s.id] * oneGps(s.id), 0);
     const squishPower = () => {
       const gloves = UPGRADES.filter((u) => u.id.startsWith('glove-') && has(u.id)).length;
-      return Math.pow(2, gloves) * globalMult() + S.mach.press * 0.02 * gps();
+      return (Math.pow(2, gloves) * globalMult() + S.mach.press * 0.02 * gps()) * boost.tapPower();
     };
     const slimeCost = (id: SlimeId) => SLIME_BY_ID[id].cost * Math.pow(GROWTH, S.owned[id]);
     const penCost = () => PEN_COST * Math.pow(PEN_GROWTH, S.pens - 1);
@@ -211,6 +218,7 @@ const game: GameModule = {
       const at = farm.squishAt(x, y);
       const n = squishPower();
       earn(n);
+      boost.tapped();
       S.squishes++;
       if (at && (!auto || Math.random() < 0.5)) farm.float(at.x, at.y, '+' + fmt(n, true));
       if (!auto) { sfx.squish(); hintEl.classList.add('gone'); }
@@ -358,7 +366,7 @@ const game: GameModule = {
       raf = requestAnimationFrame(tick);
       const real = Math.min(3600, (now - last) / 1000);
       last = now;
-      if (running) step(real);
+      if (running) { step(real); if (!overEl.classList.contains('on')) boost.step(real); }
       farm.frame(Math.min(0.1, real));
       uiT += real;
       if (uiT > 0.2) { uiT = 0; update(); }
@@ -483,6 +491,7 @@ const game: GameModule = {
 
     return () => {
       if (running) save();
+      boost.stop();
       cancelAnimationFrame(raf);
       clearTimeout(toastTimer);
       ro.disconnect();

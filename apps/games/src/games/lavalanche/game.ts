@@ -52,6 +52,9 @@ export class Game {
   s: SaveData;
   /** Set by the UI to hear about things happening. */
   onEvent: (name: string) => void = () => {};
+  /** Mods and power cards (index.ts sets these). */
+  income = () => 1;
+  tapPower = () => 1;
 
   constructor(save?: SaveData | null) {
     this.s = save ? { ...newSave(), ...save, owned: { ...newSave().owned, ...save.owned } } : newSave();
@@ -72,7 +75,7 @@ export class Game {
     return m;
   }
   globalMult(withFrenzy = true) {
-    let m = 1 + this.s.obsidian * OBSIDIAN_BONUS;
+    let m = (1 + this.s.obsidian * OBSIDIAN_BONUS) * this.income();
     for (const u of this.s.ups) {
       const e = UPGRADE_INFO[u]?.effect;
       if (e?.kind === 'all') m *= e.mult;
@@ -96,7 +99,7 @@ export class Game {
       if (e?.kind === 'click') m *= e.mult;
       if (e?.kind === 'clickPct') pct += e.pct;
     }
-    return m * (1 + this.s.obsidian * OBSIDIAN_BONUS) * (this.s.frenzy > 0 ? FRENZY_MULT : 1) + this.lps() * pct;
+    return (m * (1 + this.s.obsidian * OBSIDIAN_BONUS) * this.income() * (this.s.frenzy > 0 ? FRENZY_MULT : 1) + this.lps() * pct) * this.tapPower();
   }
   stage() {
     const l = this.lps(false);

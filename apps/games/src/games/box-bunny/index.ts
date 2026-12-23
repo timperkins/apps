@@ -4,9 +4,17 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { LEVELS } from './levels';
 
 const GAME_ID = 'box-bunny';
+// Advanced mode: pick one of these after every garden you solve
+const CARDS: Card[] = [
+  { id: 'strong', icon: '💪', name: 'Strong paws', note: 'Push two crates at once, two more times in every garden.', max: 4 },
+  { id: 'hop', icon: '🦘', name: 'Big hop', note: 'Hop right over a crate, two more times in every garden.', max: 4 },
+  { id: 'carrot', icon: '🥕', name: 'Sweet carrots', note: 'Golden carrots take one more move off.', max: 3 },
+  { id: 'more', icon: '✨', name: 'Carrot patch', note: 'One more golden carrot in every garden.', max: 4 },
+];
 const SAVE_KEY = 'box-bunny-save-v1';
 type Dir = [number, number];
 const DIRS: Record<string, Dir> = {
@@ -51,6 +59,7 @@ const game: GameModule = {
       <div class="bn-top">
         <button class="bn-btn" data-a="exit" title="Back to games">←</button>
         <div class="bn-hud" hidden><b data-h="name"></b><span>Moves <b data-h="moves">0</b> <small data-h="par"></small></span></div>
+        <button class="bn-btn" data-a="hop" title="Hop over the next crate (H)" hidden></button>
         <button class="bn-btn" data-a="undo" title="Undo (Z)" hidden>↶</button>
         <button class="bn-btn" data-a="restart" title="Restart (R)" hidden>⟲</button>
         <button class="bn-btn" data-a="mute" title="Sound"></button>
@@ -78,7 +87,10 @@ const game: GameModule = {
     let crates: { r: number; c: number; dr: number; dc: number; t: number }[] = [];
     let bunny = { r: 0, c: 0, fr: 0, fc: 0, t: 1, face: 1, squash: 0 };
     let moves = 0;
-    let history: { br: number; bc: number; crate: number; moves: number }[] = [];
+    let strong = 0, hops = 0, ghost = false;
+    /** Advanced mode: golden carrots that take moves off your count. */
+    let carrots: { r: number; c: number }[] = [];
+    let history: { /** A second crate, pushed along with the first. */ crate2?: number; strong: number; hops: number; br: number; bc: number; crate: number; moves: number }[] = [];
     let state: 'menu' | 'play' | 'won' = 'menu';
     let hearts: { x: number; y: number; life: number }[] = [];
     let confetti: { x: number; y: number; vx: number; vy: number; life: number; color: string; rot: number }[] = [];
@@ -116,6 +128,12 @@ const game: GameModule = {
       }
       // floor that the bunny can't ever reach (outside the hedge) is drawn as grass too, so mark it
       moves = 0; history = []; hearts = []; confetti = [];
+      strong = perk('strong') * 2; hops = perk('hop') * 2;
+      carrots = [];
+      if (advanced()) {
+        const free = reachable().filter((q) => !goals[q.r][q.c] && (q.r !== bunny.r || q.c !== bunny.c)).sort(() => Math.random() - 0.5);
+        carrots = free.slice(0, 2 + perk('more'));
+      }
       state = 'play';
       overlay.classList.remove('show');
       for (const k of ['undo', 'restart', 'map']) btn(k).hidden = false;
@@ -126,9 +144,25 @@ const game: GameModule = {
       hud();
     }
 
+    /** Every spot the bunny can hop to right now. */
+    function reachable() {
+      const seen = new Set([`${bunny.r},${bunny.c}`]), list = [{ r: bunny.r, c: bunny.c }];
+      for (let i = 0; i < list.length; i++) for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const r = list[i].r + dr, c = list[i].c + dc, k = `${r},${c}`;
+        if (seen.has(k) || walls[r]?.[c] !== false || crateAt(r, c) >= 0) continue;
+        seen.add(k); list.push({ r, c });
+      }
+      return list;
+    }
+
     function hud() {
       h('moves').textContent = String(moves);
-      h('par').textContent = `(par ${LEVELS[levelIdx].par})`;
+      h('par').textContent = `(par ${LEVELS[levelIdx].par})${strong ? ` 💪${strong}` : ''}`;
+      const canHop = modOn('ghost') || hops > 0;
+      if (!canHop) ghost = false;
+      btn('hop').hidden = state === 'menu' || !canHop;
+      btn('hop').textContent = `🦘${modOn('ghost') ? '' : hops}`;
+      btn('hop').style.outline = ghost ? '3px solid #ffd34d' : '';
     }
 
     const crateAt = (r: number, c: number) => crates.findIndex((k) => k.r === r && k.c === c);
@@ -137,25 +171,53 @@ const game: GameModule = {
       if (state !== 'play') return;
       const [dr, dc] = d;
       if (dc) bunny.face = dc;
-      const nr = bunny.r + dr, nc = bunny.c + dc;
+      const was = { strong, hops };
+      let nr = bunny.r + dr, nc = bunny.c + dc;
       if (walls[nr]?.[nc] !== false) { sfx.bump(); bunny.squash = 0.6; return; }
-      const ci = crateAt(nr, nc);
+      let ci = crateAt(nr, nc);
+      const wr = nr + dr, wc = nc + dc;
+      if (ci >= 0 && walls[wr]?.[wc] === false && crateAt(wr, wc) < 0 && ghost && (modOn('ghost') || hops > 0)) {
+        // big hop: over the crate instead of pushing it (tap the hop button or press H first)
+        if (!modOn('ghost')) hops--;
+        ghost = false;
+        nr = wr; nc = wc; ci = -1;
+      }
       if (ci >= 0) {
         const tr = nr + dr, tc = nc + dc;
-        if (walls[tr]?.[tc] !== false || crateAt(tr, tc) >= 0) { sfx.bump(); bunny.squash = 0.6; return; }
-        history.push({ br: bunny.r, bc: bunny.c, crate: ci, moves });
+        const open = (r: number, c: number) => walls[r]?.[c] === false && crateAt(r, c) < 0;
+        const next = crateAt(tr, tc);
+        let c2: number | undefined;
+        if (!open(tr, tc)) {
+          if (next >= 0 && open(tr + dr, tc + dc) && (modOn('strong') || strong > 0)) {
+            // strong paws: two crates in one go
+            if (!modOn('strong')) strong--;
+            c2 = next;
+            const k2 = crates[next];
+            k2.dr = k2.r; k2.dc = k2.c; k2.t = 0;
+            k2.r += dr; k2.c += dc;
+            if (goals[k2.r][k2.c]) { sfx.basket(); hearts.push({ x: k2.c, y: k2.r, life: 1 }); }
+          } else { sfx.bump(); bunny.squash = 0.6; return; }
+        }
+        history.push({ br: bunny.r, bc: bunny.c, crate: ci, crate2: c2, moves, ...was });
         const k = crates[ci];
         k.dr = k.r; k.dc = k.c; k.t = 0;
         k.r = tr; k.c = tc;
         sfx.push();
         if (goals[tr][tc]) { sfx.basket(); hearts.push({ x: tc, y: tr, life: 1 }); }
       } else {
-        history.push({ br: bunny.r, bc: bunny.c, crate: -1, moves });
+        history.push({ br: bunny.r, bc: bunny.c, crate: -1, moves, ...was });
         sfx.hop();
       }
       bunny.fr = bunny.r; bunny.fc = bunny.c; bunny.t = 0;
       bunny.r = nr; bunny.c = nc;
       moves++;
+      const got = carrots.findIndex((k) => k.r === nr && k.c === nc);
+      if (got >= 0) {
+        carrots.splice(got, 1);
+        moves = Math.max(0, moves - 3 - perk('carrot'));
+        gameEvent('coin');
+        sfx.basket(); hearts.push({ x: nc, y: nr, life: 1 });
+      }
       hud();
       if (crates.every((k) => goals[k.r][k.c])) win();
     }
@@ -169,10 +231,12 @@ const game: GameModule = {
         const dr = bunny.r - u.br, dc = bunny.c - u.bc;
         k.dr = k.r; k.dc = k.c; k.t = 0;
         k.r -= dr; k.c -= dc;
+        if (u.crate2 !== undefined) { const k2 = crates[u.crate2]; k2.dr = k2.r; k2.dc = k2.c; k2.t = 0; k2.r -= dr; k2.c -= dc; }
       }
       bunny.fr = bunny.r; bunny.fc = bunny.c; bunny.t = 0;
       bunny.r = u.br; bunny.c = u.bc;
       moves = u.moves;
+      strong = u.strong; hops = u.hops;
       sfx.undo();
       hud();
     }
@@ -181,6 +245,7 @@ const game: GameModule = {
 
     function win() {
       state = 'won';
+      gameEvent('win');
       const par = LEVELS[levelIdx].par;
       const stars = starsFor(moves, par);
       const prev = save.best[levelIdx];
@@ -199,6 +264,7 @@ const game: GameModule = {
           <p>${moves} moves${moves <= par ? ' (par! the fewest possible)' : ` · par is ${par}`}</p>
           <div class="bn-row"><button class="bn-big alt" data-a="restart">Try for fewer</button>
           ${levelIdx < LEVELS.length - 1 ? `<button class="bn-big" data-a="next">Next level →</button>` : `<button class="bn-big" data-a="map">You did them all! 🎉</button>`}</div>`);
+        offerCards('Garden solved!', CARDS);
       }, 700);
     }
 
@@ -210,7 +276,7 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
-      for (const k of ['undo', 'restart', 'map']) btn(k).hidden = true;
+      for (const k of ['undo', 'restart', 'map', 'hop']) btn(k).hidden = true;
       h('name').parentElement!.hidden = true;
       pad.hidden = true;
       // a level unlocks once the one before it is solved; the first 3 are always open
@@ -218,7 +284,7 @@ const game: GameModule = {
         <p>Push every carrot crate onto a basket. You can only push, never pull! <br><kbd>←↑↓→</kbd> or swipe to hop, <kbd>Z</kbd> undo, <kbd>R</kbd> restart.</p>
         <p class="bn-total">🥕 ${totalStars()} / ${LEVELS.length * 3}</p>
         <div class="bn-levels">${LEVELS.map((L, i) => {
-          const open = i < 3 || save.best[i - 1] != null || save.best[i] != null;
+          const open = modOn('allopen') || i < 3 || save.best[i - 1] != null || save.best[i] != null;
           const b = save.best[i];
           return `<button data-lv="${i}" ${open ? '' : 'disabled'} title="${L.name}"><b>${open ? i + 1 : '🔒'}</b><small>${b != null ? '🥕'.repeat(starsFor(b, L.par)) : open ? L.name : ''}</small></button>`;
         }).join('')}</div>`);
@@ -319,6 +385,16 @@ const game: GameModule = {
         }
         if ((r * 7 + c * 3) % 5 === 0) { ctx.fillStyle = '#ff7ad9'; ctx.beginPath(); ctx.arc(x + tile * 0.7, y + tile * 0.3, tile * 0.06, 0, Math.PI * 2); ctx.fill(); }
       }
+      for (const k of carrots) {
+        const x = ox + (k.c + 0.5) * tile, y = oy + (k.r + 0.5) * tile + Math.sin(time * 4 + k.c) * tile * 0.05;
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(0.5);
+        ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = tile * 0.35;
+        ctx.fillStyle = '#ffc61a'; ctx.beginPath(); ctx.moveTo(-tile * 0.12, -tile * 0.14); ctx.lineTo(tile * 0.12, -tile * 0.14); ctx.lineTo(0, tile * 0.28); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#3ca04a'; for (const a of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.ellipse(a * tile * 0.12, -tile * 0.22, tile * 0.04, tile * 0.1, a, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+      }
       // crates and bunny, drawn top to bottom so they overlap nicely
       const items: { y: number; draw: () => void }[] = [];
       for (const k of crates) {
@@ -365,7 +441,8 @@ const game: GameModule = {
     const onKey = (e: KeyboardEvent) => {
       const d = DIRS[e.code];
       if (d) { e.preventDefault(); tryMove(d); return; }
-      if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); undo(); }
+      if (e.code === 'KeyH' && state === 'play') { ghost = !ghost; hud(); }
+      else if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); undo(); }
       else if (e.code === 'KeyR' && state === 'play') load(levelIdx);
       else if (e.code === 'Escape') { if (state === 'menu') onExit(); else menu(); }
       else if ((e.code === 'Enter' || e.code === 'Space') && state === 'won' && levelIdx < LEVELS.length - 1) load(levelIdx + 1);
@@ -392,6 +469,7 @@ const game: GameModule = {
       if (a === 'exit') onExit();
       else if (a === 'mute') btn('mute').textContent = sfx.toggle() ? '🔇' : '🔊';
       else if (a === 'undo') undo();
+      else if (a === 'hop') { ghost = !ghost; hud(); }
       else if (a === 'restart') load(levelIdx);
       else if (a === 'map') menu();
       else if (a === 'next') load(levelIdx + 1);
