@@ -1,5 +1,6 @@
 // The page where you pick a power card in Advanced mode. The game all but stops while it's up. Click one or press 1, 2 or 3.
 import { perksTaken, setCardPage, type Card } from './state';
+import { isTouch, onTap } from './tap';
 import { burst, setBoost } from './effects';
 
 let box: HTMLElement | null = null;
@@ -29,7 +30,7 @@ export function startCards() {
     const have = perksTaken();
     box = document.createElement('div');
     box.className = 'rules-dim adv-dim';
-    box.innerHTML = `<div class="adv-cards" role="dialog" aria-label="Pick a power"><h2>${esc(title)}</h2><p>Pick a power (or press 1, 2 or 3)</p><div>${cards.map((c: Card, i) => `<button data-i="${i}"><i>${c.icon}</i><b>${esc(c.name)}</b><small>${esc(c.note)}</small><em>${'★'.repeat(have[c.id] ?? 0)}${'☆'.repeat(Math.min(5, c.max ?? 5) - Math.min(5, have[c.id] ?? 0))}</em></button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="adv-cards" role="dialog" aria-label="Pick a power"><h2>${esc(title)}</h2><p>${isTouch() ? 'Tap a power' : 'Pick a power (or press 1, 2 or 3)'}</p><div>${cards.map((c: Card, i) => `<button data-i="${i}"><i>${c.icon}</i><b>${esc(c.name)}</b><small>${esc(c.note)}</small><em>${'★'.repeat(have[c.id] ?? 0)}${'☆'.repeat(Math.min(5, c.max ?? 5) - Math.min(5, have[c.id] ?? 0))}</em></button>`).join('')}</div></div>`;
     document.body.appendChild(box);
     const opened = Date.now();
     choose = (i) => {
@@ -41,7 +42,7 @@ export function startCards() {
       pick(c);
       try { void (locked?.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* click the game to look around again */ }
     };
-    box.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (b) choose(Number(b.dataset.i)); };
+    onTap(box, (t) => { const b = t.closest<HTMLElement>('button'); if (b) choose(Number(b.dataset.i)); });
     window.addEventListener('keydown', onKey, true);
   });
 }

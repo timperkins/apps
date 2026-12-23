@@ -11,6 +11,7 @@ import { hookInput, inputLive, startInput } from './input';
 import { MODS } from './list';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
+import { isTouch, onTap } from './tap';
 import { loadFor, markPower, onMods, resetPerks, setOthers, settings } from './state';
 
 type W = Window & typeof globalThis;
@@ -76,11 +77,12 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   hookFrame();
   poll = window.setInterval(hookFrame, 400);
   tab = document.createElement('button');
-  tab.className = `mods-tab${settings().advanced ? ' adv' : ''}`;
-  tab.textContent = '🧩';
+  // on a phone there is no Esc key, so this is the only way in: bigger, and it says what it is
+  tab.className = `mods-tab${isTouch() ? ' touch' : ''}${settings().advanced ? ' adv' : ''}`;
+  tab.innerHTML = isTouch() ? '🧩<small>Mods</small>' : '🧩';
   tab.title = 'Mods, settings and Advanced mode';
   tab.setAttribute('aria-label', tab.title);
-  tab.onclick = () => { tab?.blur(); openModsPanel(entry); };
+  onTap(tab, () => { tab?.blur(); openModsPanel(entry); });
   document.body.appendChild(tab);
 }
 export function gameClosed() {
