@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { onCharacterChange, saveCharacter, type Character } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { nameTag, seeded, together } from '../../net/together';
 import { drawJumper, hasOwnCharacter, JUMPER_DEFAULT, myJumper } from './jumper';
 
 const ID = 'boing-up';
@@ -114,14 +115,24 @@ const game: GameModule = {
     const height = () => Math.max(0, Math.floor(-highest / 10));
     const difficulty = () => Math.min(1, -top / 9000);
 
+    // Everyone playing together climbs the same tower: each step up is made from the round's seed.
+    let seed = 0, rowNo = 0;
+    let rng: () => number = Math.random;
+    interface Seen { x: number; y: number; vy: number; f: number; r: number; b: number; d: number }
+    const friends = together<Seen>(root, {
+      game: ID, unit: ' m',
+      mix: (a, b, f) => ({ ...b, x: Math.abs(a.x - b.x) > W / 2 ? b.x : a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, vy: a.vy + (b.vy - a.vy) * f }),
+    });
+    friends.listen('boing', (from) => { if (mode === 'play') { player.squash = 1; say(`${from.name} bounced on you!`); boing(300, 0.15); } });
+
     function addPlat(y: number, kind: Kind): Plat {
       const d = difficulty();
       const w = 78 - d * 18 + perk('wide') * 12 + (modOn('wide') ? 60 : 0);
-      const x = 8 + Math.random() * (W - w - 16);
+      const x = 8 + rng() * (W - w - 16);
       const p: Plat = { x, y, w, kind, vx: 0, min: 0, max: W - w, springT: 0, fall: 0, vy: 0, wob: 0 };
       if (kind === 'move') {
-        p.vx = (Math.random() < 0.5 ? -1 : 1) * (50 + d * 90 + Math.random() * 40);
-        const span = 90 + Math.random() * 140;
+        p.vx = (rng() < 0.5 ? -1 : 1) * (50 + d * 90 + rng() * 40);
+        const span = 90 + rng() * 140;
         p.min = Math.max(0, x - span / 2);
         p.max = Math.min(W - w, x + span / 2);
       }
@@ -132,23 +143,24 @@ const game: GameModule = {
     function build() {
       // Main platforms always come close enough to reach; crumbly ones are extras in between.
       while (top > camY - viewH * 1.2) {
+        rng = seeded(seed, rowNo++);
         const d = difficulty();
-        const gap = 46 + Math.random() * (26 + d * 104);
+        const gap = 46 + rng() * (26 + d * 104);
         const y = top - gap;
-        const r = Math.random();
+        const r = rng();
         const kind: Kind = r < 0.12 + d * 0.28 ? 'move' : r < 0.2 + d * 0.3 ? 'jelly' : 'grass';
         const p = addPlat(y, kind);
         top = y;
-        const roll = Math.random();
-        if (kind !== 'jelly' && roll < 0.07 + perk('springs') * 0.06 + (modOn('springs') ? 0.9 : 0)) p.spring = 10 + Math.random() * (p.w - 30);
+        const roll = rng();
+        if (kind !== 'jelly' && roll < 0.07 + perk('springs') * 0.06 + (modOn('springs') ? 0.9 : 0)) p.spring = 10 + rng() * (p.w - 30);
         else if (roll < 0.09 && -y > 800) items.push({ x: p.x + p.w / 2, y: p.y - 18, kind: 'rocket', plat: p, dx: p.w / 2, got: false });
         else if (roll < 0.11 && -y > 1500) items.push({ x: p.x + p.w / 2, y: p.y - 18, kind: 'bubble', plat: p, dx: p.w / 2, got: false });
-        if (Math.random() < 0.28) items.push({ x: 20 + Math.random() * (W - 40), y: y - 40 - Math.random() * 50, kind: 'star', dx: 0, got: false, gold: advanced() && Math.random() < 0.15 });
-        if (gap > 80 && Math.random() < 0.25) addPlat(y + gap / 2, 'crumble');
-        if (!modOn('nobugs') && -y > (advanced() ? 500 : 1200) && Math.random() < (0.035 + d * 0.07) * (advanced() ? 1.7 : 1)) {
-          const range = 30 + Math.random() * 90;
-          const cx = range + 20 + Math.random() * (W - 2 * range - 40);
-          bugs.push({ x: cx, y: y - gap * 0.5, cx, range, t: Math.random() * 6, speed: (1 + Math.random() * 1.5) * (advanced() ? 1.3 : 1), squished: 0 });
+        if (rng() < 0.28) items.push({ x: 20 + rng() * (W - 40), y: y - 40 - rng() * 50, kind: 'star', dx: 0, got: false, gold: advanced() && rng() < 0.15 });
+        if (gap > 80 && rng() < 0.25) addPlat(y + gap / 2, 'crumble');
+        if (!modOn('nobugs') && -y > (advanced() ? 500 : 1200) && rng() < (0.035 + d * 0.07) * (advanced() ? 1.7 : 1)) {
+          const range = 30 + rng() * 90;
+          const cx = range + 20 + rng() * (W - 2 * range - 40);
+          bugs.push({ x: cx, y: y - gap * 0.5, cx, range, t: rng() * 6, speed: (1 + rng() * 1.5) * (advanced() ? 1.3 : 1), squished: 0 });
         }
       }
       const bottom = camY + viewH + 200;
@@ -167,9 +179,11 @@ const game: GameModule = {
       plats.push({ x: 0, y: 0, w: W, kind: 'grass', vx: 0, min: 0, max: 0, springT: 0, fall: 0, vy: 0, wob: 0 });
       top = 0; highest = 0;
       camY = -viewH * 0.62;
+      seed = friends.seed(); rowNo = 0;
       build();
       if (modOn('rocketstart')) player.rocket = ROCKET_TIME * 3;
       mode = 'play';
+      friends.playing(true);
       recordStat(ID, 'Games played');
       show();
       boing(330, 0.18);
@@ -177,6 +191,7 @@ const game: GameModule = {
 
     function gameOver() {
       mode = 'over';
+      friends.playing(false);
       const h = height();
       const isBest = h > saved.best;
       saved = { best: Math.max(saved.best, h), stars: saved.stars + stars, games: saved.games + 1 };
@@ -315,6 +330,21 @@ const game: GameModule = {
             else { p.vy = JUMP * power; boing(330, 0.16); }
             if (pl.kind === 'crumble') { pl.fall = 0.001; pl.vy = 0; puff(pl.x + pl.w / 2, pl.y + 6, 10, '#b98a55', 110, 5); boing(140, 0.2, 'sawtooth', 0.5); }
             else puff(p.x, p.y, 5, 'rgba(255,255,255,.9)', 60, 4);
+            break;
+          }
+        }
+      }
+
+      // a friend's head is as good as a spring
+      if (!p.dead && p.vy > 200 && p.rocket <= 0) {
+        for (const o of friends.others()) {
+          const v = o.view;
+          if (!v || v.d || Math.abs(v.x - p.x) > 26) continue;
+          const head = v.y - SIZE;
+          if (prevY <= head + 6 && p.y >= head) {
+            p.y = head; p.vy = JELLY; p.squash = 1;
+            boing(300, 0.3, 'square', 2.6); say(`Boing off ${o.name}!`); puff(p.x, p.y, 8, o.color, 110, 4);
+            friends.send('boing');
             break;
           }
         }
@@ -532,6 +562,26 @@ const game: GameModule = {
       for (const it of items) if (!it.got) drawItem(it);
       for (const b of bugs) drawBug(b);
 
+      // friends, and arrows for the ones off the screen
+      if (mode !== 'start') {
+        for (const o of friends.others()) {
+          const v = o.view;
+          if (!v) continue;
+          const m = Math.max(0, Math.round(-v.y / 10));
+          if (v.y < camY + 6) nameTag(ctx, { name: `▲ ${o.name} ${m} m`, color: o.color }, Math.max(50, Math.min(W - 50, v.x)), camY + 74, 13);
+          else if (v.y - SIZE > camY + viewH) nameTag(ctx, { name: `▼ ${o.name} ${m} m`, color: o.color }, Math.max(50, Math.min(W - 50, v.x)), camY + viewH - 10, 13);
+          else {
+            ctx.save(); ctx.translate(v.x, v.y); ctx.globalAlpha = 0.85;
+            if (v.d) { ctx.translate(0, -SIZE / 2); ctx.rotate(time * 9); ctx.translate(0, SIZE / 2); }
+            drawJumper(ctx, o.char, SIZE, { squash: 0, arms: v.r ? 1 : v.vy < -150 ? Math.min(1, -v.vy / 900) : 0.1, facing: v.f, t: time, ko: !!v.d });
+            if (v.r) { ctx.fillStyle = '#e0443c'; ctx.fillRect(-12, -7, 10, 7); ctx.fillRect(2, -7, 10, 7); }
+            if (v.b) { ctx.strokeStyle = 'rgba(160,220,255,.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -SIZE / 2, SIZE * 0.62, 0, Math.PI * 2); ctx.stroke(); }
+            ctx.restore();
+            nameTag(ctx, o, v.x, v.y - SIZE - 8, 12);
+          }
+        }
+      }
+
       // the jumper (drawn twice near an edge so wrapping looks smooth)
       const drawMe = (x: number) => {
         ctx.save();
@@ -610,6 +660,8 @@ const game: GameModule = {
       if (mode === 'play') {
         acc += dt;
         while (acc >= 1 / 120) { step(1 / 120); acc -= 1 / 120; if (mode !== 'play') break; }
+        friends.score(height());
+        friends.share({ x: Math.round(player.x), y: Math.round(player.y), vy: Math.round(player.vy), f: player.facing, r: player.rocket > 0 ? 1 : 0, b: player.bubble ? 1 : 0, d: player.dead ? 1 : 0 });
         hv('height').textContent = height().toLocaleString();
         hv('stars').textContent = String(stars);
       } else {
@@ -628,10 +680,11 @@ const game: GameModule = {
     show();
 
     // dev hook for testing
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__boing = { player, get mode() { return mode; }, start, plats: () => plats };
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__boing = { player, friends, get mode() { return mode; }, start, plats: () => plats };
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       offChar();
       window.removeEventListener('keydown', onKey);

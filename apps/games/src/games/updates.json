@@ -276,7 +276,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-18",
@@ -293,6 +294,10 @@
  "boing-up": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
@@ -953,7 +958,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-11-30",
@@ -977,7 +983,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1117,7 +1124,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1166,7 +1174,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1599,6 +1608,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
     "d": "2026-11-29",
     "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
     "pr": 264
@@ -1608,6 +1621,10 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1665,7 +1682,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1799,7 +1817,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1873,7 +1892,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1892,7 +1912,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-23",
@@ -1961,7 +1982,12 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Idle income from the very first second in every clicker game"
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
    },
    {
     "d": "2026-12-22",
@@ -2102,6 +2128,10 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",

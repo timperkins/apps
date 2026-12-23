@@ -4,6 +4,17 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 
 **Update history** (Tim's handwritten page): each card shows when the game first came out and its latest update, and **More** lists every update with its date. The list is `src/games/updates.json`, made from each game's git history by `npm run updates` (`scripts/updates.mjs`; needs the full history, since CI checkouts are shallow). Run it and commit the file whenever you change or add a game.
 
+## Playing together (every game fits at least 4)
+
+Tim: "Pretty much all games should be at least 4 player. Even clicker games." Games with their own multiplayer keep it. Games that were one-player plug into `src/net/together.ts`: up to 8 players in a room, each running their own copy on their own device, shown to each other live. Your own player never waits for the network, so friends who join get no lag.
+
+- In a game: `const friends = together(root, { game: ID })`, then `playing()`, `seed()` (same course for everyone this round, use it with `seeded()`), `share()` and `others()` every frame, `score()`, `send()` / `listen()` for things friends do to each other, `world` / `setWorld()` for one value the host keeps, and `close()` when it unmounts. The top of the file explains each one. Add the id to `PARTY_WIRED` in `src/party/link.ts`.
+- The 👥 button on the right edge shows who is playing with their scores, the QR code (`games.trom.dev/?with=CODE#<game>`), join by code, find players online, or play alone.
+- Follows ⚙️ Settings: **Auto-join** joins an open room or hosts one quietly; **Lobby** waits until 👥 is pressed. Players with mods or Advanced mode on are never auto-joined, since strong mods rest while others play. Shift+click hosts.
+- When everybody's run is over, the next round has a new course. If the host leaves, the player who has been there longest opens the same room and the others come back to it.
+- Online rooms are in Firestore's `hosts` as `t-<game>` (`src/net/online.ts`). To test without the internet: run a PeerJS server and add `?peer=localhost:9000/t`.
+- **Boing Up**: same tower for all; bounce off a friend's head. **Waddle Road**: same road; Q quacks. **Lava Leap**: every 5 rocks you send the others a heat wave (1 second off). **Coin Flip**: guess heads or tails, then everybody watches the same coin. **Tic Tac Toe**: a 6 × 6 board for 4 marks (`big.ts`), online with bots in the empty spots or on one device.
+
 ## Mods, settings and Advanced mode (every game)
 
 From Tim's message: "make all games with better graphics and funner and settings with (at least) 30 mods and 1 can be aim assistant", then "add a mode for each game to be advanced". Code in `src/hub/mods/`. The 🧩 tab on the left edge of any game (or Esc → Mods) opens it. `gameOpened()` / `gameClosed()` in `index.ts` are called by `main.ts`.

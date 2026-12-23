@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { nameTag, seeded, together } from '../../net/together';
 
 const GAME_ID = 'waddle-road';
 const SAVE_KEY = 'waddle-road-save-v1';
@@ -124,7 +125,16 @@ const game: GameModule = {
     const rowY = (r: number) => baseY() - (r - camR) * cell;
 
     // ---------- world generation ----------
+    // Everyone playing together crosses the same road: each row is made from the round's seed.
+    let seed = 0;
+    let rng: () => number = Math.random;
+    interface Seen { r: number; x: number; f: number; h: string; d: number }
+    const friends = together<Seen>(root, { game: GAME_ID, unit: ' 🐾', mix: (a, b, f) => ({ ...b, r: a.r + (b.r - a.r) * f, x: a.x + (b.x - a.x) * f }) });
+    friends.listen('quack', (from) => { if (state === 'play') { quacks.push({ who: from.id, t: 1.2 }); sfx.quack(); } });
+    let quacks: { who: number; t: number }[] = [];
+
     function makeRow(i: number): Row {
+      rng = seeded(seed, i);
       const row: Row = { kind: 'grass', trees: new Set(), crumbs: new Set(), dir: 1, speed: 0, movers: [], gap: 0, next: 0, pads: false };
       const d = Math.min(1, i / 160); // 0 → 1 difficulty
       if (i < 4) {
@@ -133,46 +143,46 @@ const game: GameModule = {
       }
       // keep the same kind in little chunks so roads come as 2-4 lane highways
       const prev = rows[i - 1];
-      const roll = Math.random();
+      const roll = rng();
       let kind: RowKind;
-      if (prev && prev.kind !== 'grass' && Math.random() < 0.55 && !(prev.kind === 'rail' && Math.random() < 0.6)) kind = prev.kind;
+      if (prev && prev.kind !== 'grass' && rng() < 0.55 && !(prev.kind === 'rail' && rng() < 0.6)) kind = prev.kind;
       else kind = roll < 0.34 - d * 0.1 ? 'grass' : roll < 0.68 ? 'road' : roll < 0.88 ? 'river' : 'rail';
       // a breather after at most 4 lanes of the same thing
       let run = 0;
       while (run < 5 && rows[i - 1 - run]?.kind === kind && kind !== 'grass') run++;
       if (run >= (kind === 'road' ? 4 : 3)) kind = 'grass';
       row.kind = kind;
-      row.dir = Math.random() < 0.5 ? 1 : -1;
+      row.dir = rng() < 0.5 ? 1 : -1;
       if (prev && prev.kind === kind && kind !== 'grass') row.dir = -prev.dir; // alternate lane directions
       if (kind === 'grass') {
-        const n = Math.floor(Math.random() * 4) + 1;
-        for (let k = 0; k < n; k++) row.trees.add(Math.floor(Math.random() * COLS));
+        const n = Math.floor(rng() * 4) + 1;
+        for (let k = 0; k < n; k++) row.trees.add(Math.floor(rng() * COLS));
         // never wall off a whole row
         if (row.trees.size >= COLS - 1) row.trees.clear();
-        if (Math.random() < 0.35) { const c = Math.floor(Math.random() * COLS); if (!row.trees.has(c)) row.crumbs.add(c); }
+        if (rng() < 0.35) { const c = Math.floor(rng() * COLS); if (!row.trees.has(c)) row.crumbs.add(c); }
       } else if (kind === 'road') {
-        row.speed = (1.4 + Math.random() * 1.6) * (1 + d * 0.9) * (advanced() ? 1.12 : 1);
-        const truck = Math.random() < 0.3;
-        row.gap = (truck ? 4.5 : 3.2) + Math.random() * 3 - d * 1.2;
+        row.speed = (1.4 + rng() * 1.6) * (1 + d * 0.9) * (advanced() ? 1.12 : 1);
+        const truck = rng() < 0.3;
+        row.gap = (truck ? 4.5 : 3.2) + rng() * 3 - d * 1.2;
         const len = truck ? 2.4 : 1.3;
-        const color = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
-        for (let x = -3 + Math.random() * row.gap; x < COLS + 3; x += row.gap + Math.random() * 2) row.movers.push({ x, len, color });
-        if (Math.random() < 0.25) { const c = Math.floor(Math.random() * COLS); row.crumbs.add(c); }
+        const color = CAR_COLORS[Math.floor(rng() * CAR_COLORS.length)];
+        for (let x = -3 + rng() * row.gap; x < COLS + 3; x += row.gap + rng() * 2) row.movers.push({ x, len, color });
+        if (rng() < 0.25) { const c = Math.floor(rng() * COLS); row.crumbs.add(c); }
       } else if (kind === 'river') {
-        row.pads = Math.random() < 0.3 && prev?.kind !== 'river';
+        row.pads = rng() < 0.3 && prev?.kind !== 'river';
         if (row.pads) {
           // still lily pads, at least 3, one always near the middle
-          const cols = new Set<number>([4 + Math.floor(Math.random() * 3)]);
-          while (cols.size < 4) cols.add(Math.floor(Math.random() * COLS));
+          const cols = new Set<number>([4 + Math.floor(rng() * 3)]);
+          while (cols.size < 4) cols.add(Math.floor(rng() * COLS));
           for (const c of cols) row.movers.push({ x: c, len: 1, color: '#3ca04a', pad: true });
         } else {
-          row.speed = (0.9 + Math.random() * 1.2) * (1 + d * 0.5);
-          const len = 2 + Math.floor(Math.random() * 3 - d * 1.2);
-          row.gap = 1.6 + Math.random() * 1.5 + d;
-          for (let x = -4 + Math.random() * 2; x < COLS + 4; x += Math.max(2, len) + row.gap) row.movers.push({ x, len: Math.max(2, len), color: '#8a5a32' });
+          row.speed = (0.9 + rng() * 1.2) * (1 + d * 0.5);
+          const len = 2 + Math.floor(rng() * 3 - d * 1.2);
+          row.gap = 1.6 + rng() * 1.5 + d;
+          for (let x = -4 + rng() * 2; x < COLS + 4; x += Math.max(2, len) + row.gap) row.movers.push({ x, len: Math.max(2, len), color: '#8a5a32' });
         }
       } else {
-        row.train = { x: -100, warn: 0, wait: 2 + Math.random() * 4 };
+        row.train = { x: -100, warn: 0, wait: 2 + rng() * 4 };
       }
       return row;
     }
@@ -180,6 +190,9 @@ const game: GameModule = {
 
     function reset() {
       rows = [];
+      seed = friends.seed();
+      friends.playing(true);
+      friends.score(0);
       ensureRows(30);
       Object.assign(duck, { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0, onLog: null, dead: '', deadT: 0 });
       maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null;
@@ -264,6 +277,7 @@ const game: GameModule = {
 
     function gameOver() {
       state = 'dead';
+      friends.playing(false);
       const isBest = maxRow > save.best;
       save.best = Math.max(save.best, maxRow);
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ }
@@ -282,6 +296,7 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
+      friends.playing(false);
       hud();
       overlay.innerHTML = `<div class="wr-panel wr-menu">
         <h1>Waddle Road</h1>
@@ -526,6 +541,26 @@ const game: GameModule = {
           }
         }
       }
+      // friends on the same road, and arrows for the ones off the screen
+      if (state !== 'menu') {
+        for (const o of friends.others()) {
+          const v = o.view;
+          if (!v) continue;
+          const sx = ox + (v.x + 0.5) * cell, sy = rowY(v.r) + cell * 0.5;
+          if (sy < 60) nameTag(ctx, { name: `▲ ${o.name} ${Math.round(v.r)}`, color: o.color }, Math.max(60, Math.min(W - 60, sx)), 84, 13);
+          else if (sy > H) nameTag(ctx, { name: `▼ ${o.name} ${Math.round(v.r)}`, color: o.color }, Math.max(60, Math.min(W - 60, sx)), H - 10, 13);
+          else {
+            // their logs float by at other times than yours, so a friend on a river brings a piece of log along
+            if (!v.d && rows[Math.round(v.r)]?.kind === 'river') { ctx.fillStyle = '#9a6a3a'; ctx.beginPath(); ctx.roundRect(sx - cell * 0.5, sy - cell * 0.3, cell, cell * 0.66, cell * 0.25); ctx.fill(); }
+            ctx.globalAlpha = 0.85;
+            if (v.d) { ctx.save(); ctx.translate(sx, sy); ctx.scale(1.3, 0.35); drawDuck(ctx, 0, 0, cell, 0, v.h, 0); ctx.restore(); }
+            else drawDuck(ctx, sx, sy, cell, v.f, v.h, Math.sin((v.r - Math.floor(v.r)) * Math.PI));
+            ctx.globalAlpha = 1;
+            const q = quacks.find((k) => k.who === o.id);
+            nameTag(ctx, { name: q ? `${o.name}: QUACK!` : o.name, color: o.color }, sx, sy - cell * 0.62 - (o.id % 4) * 12, q ? 15 : 12);
+          }
+        }
+      }
       // feathers
       ctx.fillStyle = '#fff6c0';
       for (const f of feathers) {
@@ -557,6 +592,12 @@ const game: GameModule = {
     function frame(now: number) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
       update(dt);
+      quacks = quacks.filter((q) => (q.t -= dt) > 0);
+      if (state === 'play') {
+        const e = duck.t;
+        friends.score(maxRow);
+        friends.share({ r: +(duck.fr + (duck.r - duck.fr) * e).toFixed(2), x: +(duck.fx + (duck.x - duck.fx) * e).toFixed(2), f: duck.face, h: save.hat, d: duck.dead ? 1 : 0 });
+      }
       draw(time);
       raf = requestAnimationFrame(frame);
     }
@@ -571,6 +612,7 @@ const game: GameModule = {
         else if (e.code === 'Space' && overlay.classList.contains('show')) reset();
         return;
       }
+      if (e.code === 'KeyQ' && state === 'play' && !e.repeat) { sfx.quack(); friends.send('quack'); }
       if (e.code === 'Escape') { if (state === 'menu') onExit(); else menu(); }
     };
     window.addEventListener('keydown', onKey);
@@ -611,7 +653,7 @@ const game: GameModule = {
     rows = []; ensureRows(30);
     menu();
     raf = requestAnimationFrame(frame);
-    if (import.meta.env.DEV) (window as unknown as { __wr?: unknown }).__wr = { hop, reset, get duck() { return duck; }, get rows() { return rows; }, get state() { return state; } };
+    if (import.meta.env.DEV) (window as unknown as { __wr?: unknown }).__wr = { hop, reset, friends, get duck() { return duck; }, get rows() { return rows; }, get state() { return state; } };
 
     return () => {
       cancelAnimationFrame(raf);
@@ -619,6 +661,7 @@ const game: GameModule = {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerup', onUp);
       sfx.close();
+      friends.close();
     };
   },
 };
