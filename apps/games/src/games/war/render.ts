@@ -1,4 +1,5 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
+import { drawBlocky } from '../../hub/blocky';
 import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, squadSize, towerPos, type Details, type Fx } from './sim';
 
@@ -511,6 +512,13 @@ function shape(g: CanvasRenderingContext2D, fill: string, f: () => void, line = 
   g.beginPath(); f(); g.fillStyle = fill; g.fill(); g.strokeStyle = INK; g.lineWidth = line; g.stroke();
 }
 const circ = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => g.arc(x, y, r, 0, Math.PI * 2);
+/** A square block head with an eye looking right. */
+function head(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  shape(g, SKIN, () => g.roundRect(x - r, y - r, r * 2, r * 2, r * 0.3));
+  g.fillStyle = '#241a26';
+  g.fillRect(x + r * 0.05, y - r * 0.25, r * 0.3, r * 0.6);
+  g.fillRect(x + r * 0.55, y - r * 0.25, r * 0.3, r * 0.6);
+}
 function legs(g: CanvasRenderingContext2D, t: number, top: number, len: number, w: number, color: string) {
   const sw = Math.sin(t * 9) * 3;
   g.strokeStyle = INK; g.lineWidth = w + 1.4;
@@ -529,7 +537,7 @@ const SOLDIERS: Record<string, Draw> = {
     g.save(); g.scale(1.15, 0.8);
     legs(g, t, -8, 8, 3, '#5a3e2a');
     shape(g, col, () => g.roundRect(-7, -20, 14, 13, 4));
-    shape(g, SKIN, () => circ(g, 0, -24, 5));
+    head(g, 0, -24, 5);
     shape(g, '#e07a2a', () => { g.moveTo(-4, -23); g.quadraticCurveTo(0, -10, 5, -23); g.closePath(); });
     shape(g, '#9aa3ad', () => { g.moveTo(-5, -26); g.quadraticCurveTo(0, -33, 5, -26); g.closePath(); });
     g.save(); g.translate(6, -16); g.rotate(atk ? 0.9 : -0.3);
@@ -541,7 +549,7 @@ const SOLDIERS: Record<string, Draw> = {
   warrior: (g, col, t, atk) => {
     legs(g, t, -9, 9, 3, '#4a4a55');
     shape(g, col, () => g.roundRect(-5, -19, 10, 11, 3));
-    shape(g, SKIN, () => circ(g, 0, -23, 4.5));
+    head(g, 0, -23, 4.5);
     shape(g, '#b8c0c8', () => { g.arc(0, -24, 5, Math.PI, 0); g.lineTo(5, -22); g.lineTo(-5, -22); g.closePath(); });
     g.save(); g.translate(5, -15); g.rotate(atk ? 1.4 : 0.2);
     line(g, '#e8eef4', 2, [0, 0, 0, -12]); line(g, '#8a6a2a', 2, [-2.5, 0, 2.5, 0]);
@@ -553,7 +561,7 @@ const SOLDIERS: Record<string, Draw> = {
     legs(g, t, -9, 9, 2.6, '#5a4a2a');
     shape(g, '#5f7a3a', () => g.roundRect(-4.5, -19, 9, 11, 3));
     shape(g, col, () => { g.moveTo(-4.5, -19); g.lineTo(4.5, -19); g.lineTo(3, -12); g.lineTo(-3, -12); g.closePath(); });
-    shape(g, SKIN, () => circ(g, 0, -23, 4));
+    head(g, 0, -23, 4);
     shape(g, col, () => { g.arc(0, -23, 5, Math.PI * 0.9, Math.PI * 2.1); g.lineTo(-6, -18); g.closePath(); });
     const pull = atk ? 3 : 0;
     g.strokeStyle = INK; g.lineWidth = 2.2; g.beginPath(); g.arc(4, -15, 8, -1.3, 1.3); g.stroke();
@@ -564,7 +572,7 @@ const SOLDIERS: Record<string, Draw> = {
   // a pointy hat, a robe and a glowing staff
   mage: (g, col, t, atk) => {
     shape(g, col, () => { g.moveTo(-4, -18); g.lineTo(4, -18); g.lineTo(7, 0); g.lineTo(-7, 0); g.closePath(); });
-    shape(g, SKIN, () => circ(g, 0, -21, 4));
+    head(g, 0, -21, 4);
     shape(g, '#e8e8f0', () => { g.moveTo(-3, -20); g.quadraticCurveTo(0, -12, 3, -20); g.closePath(); }, 0.8);
     shape(g, '#5a3aa0', () => { g.moveTo(-7, -23); g.lineTo(7, -23); g.lineTo(-1, -38 + Math.sin(t * 2) * 1.5); g.closePath(); });
     shape(g, '#f2c94c', () => circ(g, 2, -30, 1.2), 0.5);
@@ -638,14 +646,15 @@ function hero(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, co
     emoji(ctx, MOUNTS[mount].icon, x, y - 12 * s - lift, (fly ? 34 : 30) * s, !left);
     by -= 14 * s;
   }
-  ctx.fillStyle = col; ctx.strokeStyle = mine ? '#ffe680' : 'rgba(0,0,0,.5)'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(x, by, 12 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  emoji(ctx, '🤴', x, by - 2 * s, 22 * s);
+  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, step: mount ? 0 : Math.sin(x * 0.2), noShadow: true });
+  ctx.fillStyle = '#ffd23f'; // the crown
+  ctx.fillRect(x - 6 * s, by - 23 * s, 12 * s, 3.5 * s);
+  for (const k of [-6, -1.5, 3]) ctx.fillRect(x + k * s, by - 26 * s, 3 * s, 4 * s);
   // the sword swings when attacking
   ctx.save(); ctx.translate(x + (left ? -10 : 10) * s, by + 2 * s);
   ctx.rotate((left ? -1 : 1) * (h.atk ? 1.6 : 0.5));
   ctx.fillStyle = '#e8eef4'; ctx.fillRect(-1.5 * s, -20 * s, 3 * s, 18 * s); ctx.fillStyle = '#8a6a2a'; ctx.fillRect(-4 * s, -3 * s, 8 * s, 3 * s);
   ctx.restore();
-  bar(ctx, x, by - 22 * s, 36 * s, h.hp, mine ? '#5fe07a' : '#ff8a7a');
-  label(ctx, name, x, by - 32 * s, Math.max(10, 11 * z), mine ? '#fff' : '#ffd6d2');
+  bar(ctx, x, by - 33 * s, 36 * s, h.hp, mine ? '#5fe07a' : '#ff8a7a');
+  label(ctx, name, x, by - 42 * s, Math.max(10, 11 * z), mine ? '#fff' : '#ffd6d2');
 }

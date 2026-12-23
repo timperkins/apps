@@ -2,6 +2,7 @@
 // little details (books on shelves, snacks in the vending machines, mud on your clothes, clocks that show the game time).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stageOf, type Look } from './data';
 import type { Game, Person } from './game';
 import { CRACK, DOOR_SIGNS, FRONT_DOORS, H, ROOMS, SECRET, TILE, W, WALL_H, tileX, toTile, type Prop, type School } from './world';
@@ -34,7 +35,7 @@ const G = {
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
   cone: new THREE.ConeGeometry(0.5, 1, 10),
   cap: new THREE.CapsuleGeometry(0.5, 1, 4, 10),
-  hairCap: new THREE.SphereGeometry(0.5, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  block: new RoundedBoxGeometry(1, 1, 1, 2, 0.1),
 };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 class Geo {
@@ -58,6 +59,10 @@ class Geo {
   }
   cone(r: number, h: number, x: number, y: number, z: number, c: string | THREE.Color, rx = 0, ry = 0, rz = 0) { this.add(G.cone, c, x, y, z, r * 2, h, r * 2, rx, ry, rz); }
   cap(r: number, len: number, x: number, y: number, z: number, c: string | THREE.Color, rx = 0, ry = 0, rz = 0) { this.add(G.cap, c, x, y, z, r * 2, len / 2 + r, r * 2, rx, ry, rz); }
+  /** A block arm or leg, the size of the round one `cap` would make. */
+  limb(r: number, len: number, x: number, y: number, z: number, c: string | THREE.Color) { this.block(r * 1.9, len + r * 1.2, r * 1.9, x, y, z, c); }
+  /** A box with soft edges, so its outline has no gaps at the corners. */
+  block(w: number, h: number, d: number, x: number, y: number, z: number, c: string | THREE.Color) { this.add(G.block, c, x, y, z, w, h, d); }
   mesh(outline: THREE.Material | null = OUTLINE): THREE.Object3D {
     const grp = new THREE.Group();
     if (!this.list.length) return grp;
@@ -210,8 +215,8 @@ export function buildRig(o: RigOpts): Rig {
     const leg = pivot(s * 0.105 * wide, hip, 0);
     const g = new Geo();
     const shortPants = kidStage === 'kinder' || (kidStage === 'elem' && s === 1 && o.dirt > 0.5);
-    if (shortPants && !zombie) { g.cap(0.1, 0.3, 0, -0.18, 0, pants); g.cap(0.075, 0.36, 0, -0.55, 0, skin); }
-    else g.cap(0.1 * wide, 0.68, 0, -0.38, 0, pants);
+    if (shortPants && !zombie) { g.limb(0.1, 0.3, 0, -0.18, 0, pants); g.limb(0.075, 0.36, 0, -0.55, 0, skin); }
+    else g.limb(0.1 * wide, 0.68, 0, -0.38, 0, pants);
     g.box(0.16, 0.11, 0.28, 0, -0.81, 0.05, L.shoes);
     g.box(0.165, 0.03, 0.29, 0, -0.86, 0.05, '#f4f4f4');
     if (o.dirt > 0.2) { g.ball(0.06, 0.04 * s, -0.3, 0.09, mud, 1, 1, 0.4, true); g.box(0.17, 0.04, 0.2, 0, -0.78, 0.1, mud); }
@@ -224,10 +229,8 @@ export function buildRig(o: RigOpts): Rig {
     const g = new Geo();
     const tw = 0.42 * wide;
     g.box(tw * 0.92, 0.16, 0.24, 0, 0.03, 0, pants); // hips
-    g.add(G.cyl, shirt, 0, 0.32, 0, tw, 0.52, 0.26 * wide); // body
-    g.ball(0.13 * wide, -0.19 * wide, 0.53, 0, shirt); g.ball(0.13 * wide, 0.19 * wide, 0.53, 0, shirt); // shoulders
-    g.add(G.ball, shirt, 0, 0.56, 0, tw * 1.05, 0.16, 0.27 * wide);
-    g.cyl(0.07, 0.1, 0, 0.64, 0, skin); // neck
+    g.block(tw, 0.56, 0.27 * wide, 0, 0.34, 0, shirt); // a block body
+        g.cyl(0.07, 0.1, 0, 0.64, 0, skin); // neck
     g.box(tw * 0.95, 0.05, 0.27, 0, 0.1, 0, '#3a2a1a'); // belt
     if (!adult && !zombie) {
       if (kidStage === 'middle') { // hoodie: hood, pocket, strings
@@ -287,9 +290,9 @@ export function buildRig(o: RigOpts): Rig {
     const arm = pivot(s * 0.26 * wide, hip + 0.53, 0);
     const g = new Geo();
     const short = !adult && (kidStage === 'kinder' || kidStage === 'elem' || kidStage === 'high') && !zombie;
-    if (short) { g.cap(0.075, 0.12, 0, -0.08, 0, shirt); g.cap(0.06, 0.3, 0, -0.32, 0, skin); }
-    else { g.cap(0.075 * wide, 0.44, 0, -0.25, 0, kidStage === 'late' ? darken(L.shirt, 0.6) : shirt); g.cyl(0.07, 0.04, 0, -0.48, 0, '#fff'); }
-    g.ball(0.07, 0, -0.56, 0, skin);
+    if (short) { g.limb(0.075, 0.12, 0, -0.08, 0, shirt); g.limb(0.06, 0.3, 0, -0.32, 0, skin); }
+    else { g.limb(0.075 * wide, 0.44, 0, -0.25, 0, kidStage === 'late' ? darken(L.shirt, 0.6) : shirt); g.box(0.155 * wide, 0.04, 0.155 * wide, 0, -0.48, 0, '#fff'); }
+    g.box(0.13, 0.12, 0.13, 0, -0.56, 0, skin);
     if (zombie) g.box(0.03, 0.08, 0.03, 0.03, -0.64, 0.02, skin, 0.3);
     if (o.dirt > 0.3) g.ball(0.04, 0, -0.3, 0.06, mud, 1, 1, 0.4, true);
     const m = g.mesh(); arm.add(m); arms.push(arm);
@@ -311,8 +314,8 @@ export function buildRig(o: RigOpts): Rig {
   {
     const g = new Geo();
     const hr = 0.22;
-    g.ball(hr, 0, hr * 0.95, 0, skin);
-    g.ball(0.045, -hr * 0.98, hr * 0.92, 0, skin, 0.6, 1, 1); g.ball(0.045, hr * 0.98, hr * 0.92, 0, skin, 0.6, 1, 1); // ears
+    g.block(hr * 1.9, hr * 1.95, hr * 1.7, 0, hr * 0.95, 0, skin); // a square block head
+    for (const s of [-1, 1]) g.box(0.04, 0.09, 0.07, s * hr * 0.98, hr * 0.92, 0, skin); // ears
     // eyes
     for (const s of [-1, 1]) {
       g.ball(0.055, s * 0.08, hr * 1.02, hr * 0.84, '#ffffff', 1, 1.15, 0.6);
@@ -331,7 +334,11 @@ export function buildRig(o: RigOpts): Rig {
     // hair styles
     const hc = hairCol;
     const hs = zombie ? 2 : L.hairStyle;
-    const top = () => g.add(G.hairCap, hc, 0, hr * 0.97, -0.012, hr * 2.14, hr * 2.2, hr * 2.14, -0.42);
+    const top = () => { // a slab on top, one down the back and two sideburns
+      g.block(hr * 2.02, hr * 0.42, hr * 1.86, 0, hr * 1.92, -0.004, hc);
+      g.block(hr * 2.02, hr * 1.3, hr * 0.3, 0, hr * 1.35, -hr * 0.8, hc);
+      for (const s of [-1, 1]) g.block(hr * 0.16, hr * 0.7, hr * 0.8, s * hr * 0.97, hr * 1.5, -hr * 0.3, hc);
+    };
     if (hs === 0) { top(); g.ball(hr * 0.5, 0, hr * 1.5, hr * 0.55, hc, 1.6, 0.35, 0.6); }
     else if (hs === 1) { top(); for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; g.cone(0.06, 0.16, Math.sin(a) * 0.12, hr * 1.7, Math.cos(a) * 0.1 - 0.02, hc, Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5); } }
     else if (hs === 2) { top(); for (let i = 0; i < 6; i++) g.ball(0.08, Math.sin(i * 1.3) * 0.15, hr * 1.6 + (i % 2) * 0.04, Math.cos(i * 1.3) * 0.12, hc, 1, 0.8, 1, true); }

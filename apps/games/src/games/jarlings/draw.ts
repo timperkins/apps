@@ -1,4 +1,5 @@
 // Drawing: the Jarlings themselves (made from simple shapes), the map tiles and the people.
+import { drawBlocky } from '../../hub/blocky';
 import type { Look } from './data';
 
 type Ctx = CanvasRenderingContext2D;
@@ -478,29 +479,9 @@ function drawHouse(ctx: Ctx, x: number, y: number, w: number, h: number, shop: b
 
 /** A little person seen from above-ish. `dir` 0 down, 1 left, 2 right, 3 up. */
 export function drawPerson(ctx: Ctx, x: number, y: number, s: number, dir: number, hat: string, shirt: string, step: number) {
-  const u = s / 16;
-  const leg = Math.sin(step * Math.PI) * 1.5 * u;
-  ctx.fillStyle = 'rgba(0,0,0,.25)';
-  ctx.beginPath(); ctx.ellipse(x + 8 * u, y + 15 * u, 5 * u, 1.6 * u, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2f3a6a';
-  ctx.fillRect(x + 5.5 * u, y + 11 * u + leg, 2 * u, 4 * u);
-  ctx.fillRect(x + 8.5 * u, y + 11 * u - leg, 2 * u, 4 * u);
-  ctx.fillStyle = shirt;
-  ctx.fillRect(x + 4.5 * u, y + 6.5 * u, 7 * u, 5 * u);
-  ctx.fillStyle = '#f1c9a0';
-  ctx.fillRect(x + 3.5 * u, y + 7 * u - leg * 0.5, 1.5 * u, 3.5 * u);
-  ctx.fillRect(x + 11 * u, y + 7 * u + leg * 0.5, 1.5 * u, 3.5 * u);
-  ctx.beginPath(); ctx.arc(x + 8 * u, y + 4.5 * u, 3.4 * u, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = hat;
-  ctx.beginPath(); ctx.arc(x + 8 * u, y + 3.6 * u, 3.6 * u, Math.PI, 0); ctx.fill();
-  const brim = dir === 1 ? -2 : dir === 2 ? 2 : 0;
-  if (dir !== 3) ctx.fillRect(x + (4.4 + brim) * u, y + 3.2 * u, 7.2 * u, 1.2 * u);
-  if (dir !== 3) {
-    ctx.fillStyle = '#1a1220';
-    const ex = dir === 1 ? -1.2 : dir === 2 ? 1.2 : 0;
-    if (dir !== 2) ctx.fillRect(x + (6.4 + ex) * u, y + 5 * u, u, u);
-    if (dir !== 1) ctx.fillRect(x + (8.8 + ex) * u, y + 5 * u, u, u);
-  }
+  drawBlocky(ctx, x + s / 2, y + s * 0.95, s * 0.92, { skin: '#f1c9a0', hair: '#4a2c17', shirt, pants: '#2f3a6a', hat }, {
+    look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, step: Math.sin(step * Math.PI),
+  });
 }
 
 /** A glowing jar. */

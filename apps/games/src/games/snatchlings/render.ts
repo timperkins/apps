@@ -1,4 +1,5 @@
 // Drawing: everything is drawn in code (no image files).
+import { drawBlocky } from '../../hub/blocky';
 import { BASES, CREATURES, H, LANE_H, LANE_Y, RARITIES, W, fmt } from './data';
 import { income, isLocked, type Player, type State } from './sim';
 
@@ -155,26 +156,14 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: State, p: Player, me: bool
   // body: a round sneaky snatcher in a bandit mask
   const wob = stunned ? Math.sin(t * 20) * 0.15 : 0;
   ctx.rotate(wob);
-  ctx.fillStyle = p.color;
-  ctx.strokeStyle = '#1b1b2a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 21, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  drawBlocky(ctx, 0, 22, 50, { skin: '#f1c9a0', hair: '#3a2416', shirt: p.color, trim: '#1b1b2a', pants: '#2b2d42', hat: p.color, hatKind: 'cap' }, { look: p.face, step: Math.sin((p.x + p.y) * 0.08), arms: p.carry ? 1 : 0, noShadow: true });
+  // the bandit mask
   ctx.fillStyle = '#1b1b2a';
-  ctx.fillRect(-21, -9, 42, 10);
-  ctx.beginPath();
-  ctx.moveTo(p.face * -21, -6);
-  ctx.lineTo(p.face * -30, -12 + Math.sin(t * 8) * 3);
-  ctx.lineTo(p.face * -30, 0 + Math.sin(t * 8) * 3);
-  ctx.fill();
+  ctx.fillRect(-9.5, -21, 19, 7);
   ctx.fillStyle = '#fff';
-  for (const sx of [-7, 7]) {
-    ctx.beginPath();
-    ctx.arc(sx + p.face * 3, -4, 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  for (const sx of [-4, 4]) ctx.fillRect(sx + p.face * 3 - 1.8, -19.6, 3.6, 4);
+  ctx.fillStyle = '#1b1b2a';
+  for (const sx of [-4, 4]) ctx.fillRect(sx + p.face * 3.8 - 0.8, -18.8, 1.8, 2.4);
   if (stunned) {
     ctx.fillStyle = '#ffe14d';
     ctx.font = '14px sans-serif';

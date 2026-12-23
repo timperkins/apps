@@ -1,4 +1,5 @@
 // Booty Man drawing: an isometric canvas view of the valley, the heroes, the Booty Man, enemies, bosses and the HUD.
+import { drawBlocky } from '../../hub/blocky';
 import {
   ARENA_OFF, BIOME_COLORS, BOSSES, DOZEN, DOZEN_HEARTS, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SECRETS, placeIndexAt,
   type DozenDef, type EnemyDef, type Hero, type Speaker,
@@ -136,89 +137,12 @@ export function drawHero(c: Ctx, hero: Hero, l: HeroLook) {
   // Owen is a bit shorter.
   const tall = owen ? 0.86 : 1.06;
   c.scale(flip, tall);
-  const swing = l.moving ? Math.sin(l.walk) * 3.2 : 0;
   const skin = '#f1c9a0';
-  const shirt = owen ? '#3fae5a' : '#e0603a';
-  // Legs
-  const leg = (x: number, off: number) => {
-    if (owen) {
-      c.fillStyle = skin;
-      c.fillRect(x, -10 + off * 0.1, 4, 9);
-      c.fillStyle = '#c9a56a'; // shorts
-      c.fillRect(x - 0.5, -15, 5, 6);
-    } else {
-      c.fillStyle = '#2f4f8f'; // jeans
-      c.fillRect(x, -15, 4, 14);
-    }
-    c.fillStyle = '#3a2a1a';
-    c.fillRect(x - 0.5 + off * 0.3, -2, 5, 2.5);
-  };
-  c.save();
-  c.translate(swing * 0.4, 0);
-  leg(-5, swing);
-  c.restore();
-  c.save();
-  c.translate(-swing * 0.4, 0);
-  leg(1, -swing);
-  c.restore();
-  // Body
-  rrect(c, -7, -29, 14, 16, 4);
-  c.fillStyle = shirt;
-  c.fill();
-  if (owen) {
-    c.fillStyle = '#ffe066';
-    star(c, 0, -22, 3.2, '#ffe066');
-  } else {
-    c.fillStyle = 'rgba(0,0,0,.18)';
-    c.fillRect(-7, -17, 14, 2);
-  }
-  // Back arm
-  c.fillStyle = skin;
-  c.fillRect(-9, -26 - swing * 0.3, 3.5, 10);
-  // Head
-  ellipse(c, 0, -37, 8.5, 8.5, skin);
-  if (owen) {
-    // Curly hair: lots of little curls.
-    c.fillStyle = '#7a4a22';
-    const curls = back
-      ? [[-7, -40], [-3, -44], [2, -44], [6, -40], [-8, -35], [7, -35], [-4, -38], [3, -38], [0, -41], [-6, -31], [5, -31], [0, -34]]
-      : [[-7, -40], [-3, -45], [2, -45], [6.5, -42], [-8, -36], [-7.5, -32], [-1, -43], [4, -44], [-5, -43]];
-    for (const [x, y] of curls) ellipse(c, x, y, 3.4, 3.2, '#7a4a22');
-    for (const [x, y] of curls.slice(0, 5)) ellipse(c, x - 0.8, y - 0.8, 1.2, 1.1, '#9a6434');
-  } else {
-    // Straight black hair.
-    c.fillStyle = '#16141a';
-    c.beginPath();
-    c.ellipse(0, -39, 9.2, 8, 0, Math.PI, 0);
-    c.fill();
-    if (back) c.fillRect(-9, -40, 18, 10);
-    else {
-      c.fillRect(-9.2, -41, 4.2, 10); // hair down the back of the head
-      c.fillRect(-7, -43, 15, 2.6); // straight bangs
-    }
-  }
-  if (!back) {
-    // Face
-    c.fillStyle = '#2a1a10';
-    c.fillRect(1.2, -37, 2, 2.4);
-    c.fillRect(5.2, -37, 2, 2.4);
-    c.fillStyle = '#c0605a';
-    c.fillRect(3, -32.5, 3, 1.2);
-    if (!owen) {
-      // Black glasses.
-      c.fillStyle = 'rgba(190,230,255,.35)';
-      c.fillRect(-0.4, -37.9, 4.6, 3.8);
-      c.fillRect(5, -37.9, 4.2, 3.8);
-      c.strokeStyle = '#0d0d10';
-      c.lineWidth = 1;
-      c.strokeRect(-0.4, -37.9, 4.6, 3.8);
-      c.strokeRect(5, -37.9, 4.2, 3.8);
-      c.beginPath();
-      c.moveTo(-0.2, -36.6);
-      c.lineTo(-5.5, -37.4);
-      c.stroke();
-    }
-  }
+  drawBlocky(c, 0, 0, 45, {
+    skin, hair: owen ? '#7a4a22' : '#16141a', style: owen ? 'curly' : 'short', shirt: owen ? '#3fae5a' : '#e0603a',
+    pants: owen ? '#c9a56a' : '#2f4f8f', shoes: '#3a2a1a', glasses: !owen,
+  }, { look: back ? 0 : 0.7, back, step: l.moving ? Math.sin(l.walk) : 0, noShadow: true });
+  if (owen && !back) star(c, 0, -20, 3.4, '#ffe066');
   c.restore();
   // Wand arm, pointing where you aim (drawn without the flip so angles are true).
   c.save();

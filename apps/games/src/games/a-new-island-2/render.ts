@@ -1,4 +1,5 @@
 // Drawing for A New Island 2: the island, everyone on it, cutscenes, the HUD and the map.
+import { drawBlocky } from '../../hub/blocky';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut, Line } from './game';
 import { CENTER_X, CENTER_Y, GATE_SPOT, BOSS_SCALE, SAMUEL_LINES, FORMING_LINES, FINALE_LINES, RISE_LINES } from './game';
@@ -1166,41 +1167,11 @@ function drawSamuelFace(ctx: CanvasRenderingContext2D, x: number, y: number, s: 
 export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, body: string, hair: string, face: number, walkT: number, moving: boolean, hero = false) {
   const bob = moving ? Math.sin(walkT * 12) : 0;
   const left = Math.cos(face) < 0;
-  const back = Math.sin(face) < -0.6;
-  ctx.fillStyle = 'rgba(0,0,0,.25)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, 10, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // legs
-  ctx.fillStyle = '#3a3048';
-  ctx.fillRect(x - 5, y - 8 + Math.max(0, bob) * 2, 4, 8 - Math.max(0, bob) * 2);
-  ctx.fillRect(x + 1, y - 8 + Math.max(0, -bob) * 2, 4, 8 - Math.max(0, -bob) * 2);
-  // body
-  ctx.fillStyle = body;
-  roundRect(ctx, x - 7, y - 21, 14, 14, 4);
-  ctx.fill();
-  ctx.fillStyle = '#5a3418';
-  ctx.fillRect(x - 7, y - 11, 14, 2);
-  if (hero) {
+  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, step: bob });
+  if (hero) { // the red scarf
     ctx.fillStyle = '#d9483a';
-    ctx.fillRect(x - 6, y - 22, 12, 3);
-    ctx.fillRect(x + (left ? 3 : -6), y - 21, 3, 6 + bob);
-  }
-  // head
-  ctx.fillStyle = '#f1c9a0';
-  ctx.beginPath();
-  ctx.arc(x, y - 29, 7.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = hair;
-  ctx.beginPath();
-  if (back) ctx.arc(x, y - 29, 7.8, 0, Math.PI * 2);
-  else ctx.arc(x, y - 31, 7.8, Math.PI * 1.02, Math.PI * 1.98);
-  ctx.fill();
-  if (!back) {
-    ctx.fillStyle = '#1a1020';
-    const ox = Math.cos(face) * 2.5;
-    ctx.fillRect(x - 3.5 + ox, y - 29, 2, 2.5);
-    ctx.fillRect(x + 1.5 + ox, y - 29, 2, 2.5);
+    ctx.fillRect(x - 7, y - 24, 14, 3);
+    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + bob);
   }
 }
 

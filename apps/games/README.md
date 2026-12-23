@@ -8,6 +8,8 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 
 From Tim's message: "make all games with better graphics and funner and settings with (at least) 30 mods and 1 can be aim assistant", then "add a mode for each game to be advanced". Code in `src/hub/mods/`. The 🧩 tab on the left edge of any game (or Esc → Mods) opens it. `gameOpened()` / `gameClosed()` in `index.ts` are called by `main.ts`.
 
+**Blocky people**: Tim asked for all characters to look like blocky toy people. 3D games use My Character (`src/hub/`), 2D games use `drawJumper()` (your own character) or `drawBlocky()` in `src/hub/blocky.ts` (anyone: skin, hair style, shirt, hat, which way they look). They are our own design with faces and hair, not a copy of another game's avatar.
+
 - **Settings** (per game, per device, `hub.mods.<id>`): graphics (Basic, Pretty, Ultra glow), brightness, colors, game sound.
 - **Mods** (`list.ts`): 40 that work in every game without the game knowing. `clock.ts` replaces `requestAnimationFrame`, `performance.now` and short `setInterval`s (speed mods, Esc pause), `input.ts` changes mouse and key events on their way in (aim assist, rapid fire, mirror...), `effects.ts` draws looks and the layer on top. Games in a same-site frame are hooked too; another site's page (O&D) only gets the looks.
 - **A game's own mods** go in `special.ts`; the game reads them with `modOn('id')` from `mods/state.ts` (safe in rules that run in Node).
