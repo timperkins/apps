@@ -68,6 +68,10 @@ Tim's ask: a game called Pet Simulator where you're a wizard who starts in a hou
 - **After a win**: coins and ⭐ battle stars that level up the wizard and the pets still standing, a chance at armor or an item, and a rescue list: commons are often free, the rest cost coins. Coins buy wands, armor (for the whole team), items and pet upgrades (🐾 Pets, up to 8 each).
 - With `window.__fast = 1`, battles skip their pauses; `window.__bot` is called whenever it's your turn; `window.__ps` has test hooks (`enterMap`, `startBattle`, `choose`, `openTask`, `give(coins)`).
 
+## Nest Raiders
+
+An egg stealing game first made on its own page (Dec 18) and moved into the hub when Tim asked for every game he makes to be here. You're the blue bird against three computer birds (Easy, Normal, Hard): carry eggs from the middle pile to your nest, raid rival nests, and dash into a carrier to knock its egg loose. Golden eggs are worth 2; first to 8 points wins, or the most after 3 minutes. One page of its own, `public/nest-raiders.html` (canvas 2D, no libraries), shown in a frame by `src/games/nest-raiders/index.ts` like Football. `window.__nr` has test hooks (`start()`, `step(dt)`, `G`).
+
 ## Greatest Hits
 
 Tim's ask: "make a high quality game using things from the best games". The best games are the hub's most-played ones (from `gamestats` on Dec 19: Smashtropolis, Tanks, Starpoculeps, Battle, Cookies! Cookies!, War, Zombie Invasion, Hoardfire), so this mixes their best bits into one single-player game. Code in `src/games/greatest-hits/`: upgrades, weapons, enemies, bosses and the shop in `data.ts`; the whole world and its rules in `sim.ts` (no DOM, so it runs headless); drawing on one 2D canvas in `render.ts`; synth sounds in `audio.ts`; screens, the shop, level-ups and keyboard, mouse and two-stick touch controls in `index.ts`.
