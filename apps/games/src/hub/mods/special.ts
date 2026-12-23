@@ -400,6 +400,14 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Special monsters: 🔥 fiery, 🪨 rocky, 👻 ghostly and ✨ golden', '☄️ Play 4 cards in one turn to call down a comet', 'Pick a power card after every 2 fights, and after elites and bosses'],
   },
+  smashtropolis: {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'The army and the Titans can’t hurt you.'), mega, quick, sleepy('army'),
+      p('angry', '🔥', 'Always angry', 'Your special is always ready.'), p('giant', '📏', 'Start giant', 'Begin at size 4.'),
+      p('boomthrow', '💣', 'Boom throws', 'Everything you throw makes a huge blast.'),
+    ],
+    advanced: ['🫳 Grab cars, tanks, helicopters and whole buildings, and throw them', 'Fight a giant Titan in every city: hit it while it’s dizzy', '⚡ Beat the Titan to turn into ULTRA FORM', 'Pick a power card every time you grow'],
+  },
   tanks: tankExtras,
   tanks2: tankExtras,
 };

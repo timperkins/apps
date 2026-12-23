@@ -6,11 +6,12 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { advanced, offerCards, resetPerks, setSetting } from '../../hub/mods/state';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { hubName } from '../../hub/name';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
-  CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
+  CARDS, CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
   type Input, type Slot, type Team, type Unit, type WorldEvent,
 } from './game';
 import { MONSTERS, portrait } from './monsters';
@@ -78,7 +79,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let paused = false;
   let endShown = false;
   const keys = new Set<string>();
-  const edge = { punch: false, stomp: false, special: false };
+  const edge = { punch: false, stomp: false, special: false, grab: false };
+  /** Advanced mode for this round: the host decides for everyone. */
+  let titans = false;
   const stick = { x: 0, y: 0, id: -1, ox: 0, oy: 0 };
   let dragTurn = 0;
 
@@ -96,9 +99,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
   const friendInputs = new Map<number, Input>();
   let snapT = 0, sendT = 0;
-  const friendEdge = { punch: false, stomp: false, special: false };
+  const friendEdge = { punch: false, stomp: false, special: false, grab: false };
   /** A tap goes in two packets in a row, so one lost packet doesn't lose it (the host's cooldowns stop a double hit). */
-  const lastEdge = { punch: false, stomp: false, special: false };
+  const lastEdge = { punch: false, stomp: false, special: false, grab: false };
   let inputSeq = 0, lastSnapTime = -1;
   const friendSeq = new Map<number, number>();
   let lobbyMsg = '';
@@ -210,6 +213,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       ${cityCards(cityId, true)}
       <div class="st-bots"><span>Bots</span><button class="st-icon" data-b="-">−</button><b class="st-bots-n">${save.bots}</b><button class="st-icon" data-b="+">+</button><small class="st-bots-hint"></small></div>
       <button class="st-go">SMASH!</button>
+      <button class="st-titan"><b>🦀 TITAN MODE</b><small>Grab and throw anything, even skyscrapers! Beat a giant Titan and turn into ULTRA FORM.</small></button>
       <div class="st-friends">
         <h2>Play with friends</h2>
         <label class="st-name">Your name <input maxlength="14" value="${esc(save.name)}" placeholder="Name" autocomplete="off"></label>
@@ -244,6 +248,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const mute = m.querySelector<HTMLElement>('.st-mute')!;
     tap(mute, () => { setMuted(!isMuted()); mute.textContent = isMuted() ? '🔇' : '🔊'; });
     tap(m.querySelector('.st-go')!, startSolo);
+    tap(m.querySelector('.st-titan')!, () => { setSetting('advanced', true); startSolo(); });
 
     // friends
     const nameIn = m.querySelector<HTMLInputElement>('.st-name input')!;
@@ -328,6 +333,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       const b = slots.find((s) => s.bot);
       if (b) b.role = MONSTERS[Math.floor(Math.random() * MONSTERS.length)].id;
     }
+    titans = advanced();
     startGame(Math.floor(Math.random() * 1e9));
   }
 
@@ -408,7 +414,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         if (phase === 'lobby') renderLobby();
         else if (phase === 'play' && m.open) showLobby();
       } else if (m.t === 'start') {
-        slots = m.slots; cityId = m.city;
+        slots = m.slots; cityId = m.city; titans = !!m.titans;
         if (m.slots.some((s) => s.id === myId)) startGame(m.seed);
       } else if (m.t === 's') {
         // the fast lane can deliver out of order: an old snapshot is no use
@@ -501,7 +507,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         if (!slots.some((s) => teamOf(s.role) === 'monster')) return;
         lobbyMsg = '';
         const seed = Math.floor(Math.random() * 1e9);
-        for (const send of sendTo.values()) send({ t: 'start', slots, city: cityId, seed });
+        for (const send of sendTo.values()) send({ t: 'start', slots, city: cityId, seed, titans: advanced() });
+        titans = advanced();
         startGame(seed);
       });
       const url = `${location.origin}${location.pathname}?st=${code}#${GAME_ID}`;
@@ -532,7 +539,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     wrap.appendChild(canvas);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', onCanvasDown);
-    world = new World(canvas, { city, seed, slots, meId: myId, mirror: mode === 'friend', share: mode === 'host', lowPower: touch });
+    resetPerks();
+    world = new World(canvas, { city, seed, slots, meId: myId, mirror: mode === 'friend', share: mode === 'host', titans, lowPower: touch });
     // handy for play-testing in a dev build
     if (import.meta.env.DEV) (window as unknown as { __st: World }).__st = world;
     const me = world.me;
@@ -565,7 +573,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       ${touch ? `<div class="st-stick"><div class="st-knob"></div></div>
         <div class="st-touch-btns">
           <button class="st-tb sp" data-b="special">⭐<small>SPECIAL</small></button>
-          <button class="st-tb st" data-b="stomp">${army ? '💨<small>BOOST</small>' : '🦶<small>STOMP</small>'}</button>
+          <button class="st-tb sm" data-b="stomp">${army ? '💨<small>BOOST</small>' : '🦶<small>STOMP</small>'}</button>
+          ${titans && !army ? '<button class="st-tb gr" data-b="grab"><i>🫳</i><small>GRAB</small></button>' : ''}
           <button class="st-tb pu" data-b="punch">${fireIcon}<small>${army ? 'FIRE' : 'PUNCH'}</small></button>
         </div>` : ''}`;
     wrap.appendChild(hud);
@@ -575,6 +584,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (touch) setupTouch(hud);
     paused = false;
     endShown = false;
+    if (titans && !army && !touch) hud.insertAdjacentHTML('beforeend', '<div class="st-keytip"><b>F</b> or <b>G</b>: grab and throw</div>');
     banner(army ? 'STOP THE MONSTERS!' : `SMASH ${city.name.toUpperCase()}!`, '#ffe066');
     onResize();
     last = performance.now();
@@ -636,8 +646,9 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       punch: edge.punch || keys.has('KeyJ'),
       stomp: edge.stomp || keys.has('KeyK') || keys.has('Space'),
       special: edge.special || keys.has('KeyL') || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      ...(edge.grab ? { grab: true } : {}),
     };
-    edge.punch = edge.stomp = edge.special = false;
+    edge.punch = edge.stomp = edge.special = edge.grab = false;
     return { inp, turn };
   }
 
@@ -651,14 +662,14 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const mine = paused ? { mx: 0, mz: 0, punch: false, stomp: false, special: false } : inp;
     if (mode === 'friend') {
       // send what we're pressing about 20 times a second; a quick tap is kept until it is sent
-      friendEdge.punch ||= mine.punch; friendEdge.stomp ||= mine.stomp; friendEdge.special ||= mine.special;
+      friendEdge.punch ||= mine.punch; friendEdge.stomp ||= mine.stomp; friendEdge.special ||= mine.special; friendEdge.grab ||= !!mine.grab;
       sendT -= dt;
       if (sendT <= 0) {
         sendT = 0.05;
-        const e = { punch: friendEdge.punch || lastEdge.punch, stomp: friendEdge.stomp || lastEdge.stomp, special: friendEdge.special || lastEdge.special };
+        const e = { punch: friendEdge.punch || lastEdge.punch, stomp: friendEdge.stomp || lastEdge.stomp, special: friendEdge.special || lastEdge.special, grab: friendEdge.grab };
         friend?.sendFast({ t: 'i', i: { ...mine, ...e }, n: ++inputSeq });
         Object.assign(lastEdge, friendEdge);
-        friendEdge.punch = friendEdge.stomp = friendEdge.special = false;
+        friendEdge.punch = friendEdge.stomp = friendEdge.special = friendEdge.grab = false;
       }
       world.update(dt, new Map(), turn);
     } else {
@@ -690,6 +701,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     if (e.who != null && e.who !== myId) return;
     if (e.k === 'pop') popup(e.x, e.y, e.z, e.text, e.color, e.big);
     else if (e.k === 'banner') banner(e.text, e.color);
+    else if (e.k === 'card') { const t = e.title; setTimeout(() => { if (world && !world.over) offerCards(t, CARDS); }, 900); }
     else if (e.k === 'grow') banner(e.level >= 5 ? 'MAXIMUM SIZE!!!' : `MEGA GROWTH! SIZE ${e.level}`, '#7aff8a');
     else if (e.k === 'alert') banner(e.level === 2 ? '🚁 HELICOPTERS INCOMING!' : e.level === 4 ? '✈️ JETS INCOMING!' : `🚨 ARMY ALERT ${'★'.repeat(e.level)}`, '#ff8a6a');
     else if (e.k === 'end') setTimeout(() => showEnd(), 1800);
@@ -707,7 +719,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       q('.st-rage').style.width = `${me.rage}%`;
       q('.st-rage').classList.toggle('full', me.rage >= 100);
       q('.st-ready').hidden = me.rage < 100 || w.over || !me.up;
-      if (me.monster) q('.st-size b').textContent = String(me.level + 1);
+      if (me.monster) q('.st-size b').textContent = me.ultra > 0 ? `ULTRA ${Math.ceil(me.ultra)}` : String(me.level + 1);
       q('.st-score').textContent = me.score.toLocaleString();
       const mult = Math.min(10, 1 + Math.floor(me.combo / 4));
       q('.st-combo').textContent = me.monster && me.combo >= 3 ? `COMBO ${me.combo}${mult > 1 ? ` · ×${mult}` : ''}` : me.kos ? `💫 ${me.kos} KO${me.kos > 1 ? 's' : ''}` : '';
@@ -721,11 +733,21 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     q('.st-dest').classList.toggle('done', f >= 1);
     const left = w.timeLeft;
     const clock = Number.isFinite(left) ? ` · ⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '';
-    q('.st-dest-text').textContent = `${Math.min(w.smashed, w.target)} / ${w.target} smashed${clock}${w.city.boss && f >= 1 && w.boss?.state !== 'dead' ? ' · beat the MECH!' : ''}`;
+    q('.st-dest-text').textContent = `${Math.min(w.smashed, w.target)} / ${w.target} smashed${clock}${w.city.boss && f >= 1 && w.boss?.state !== 'dead' ? ' · beat the MECH!' : f >= 1 && w.titanUp ? ' · beat the TITAN!' : ''}`;
     q('.st-alert').textContent = '★'.repeat(w.alert) + '☆'.repeat(5 - w.alert);
     const boss = q('.st-boss');
-    boss.hidden = !w.boss || w.boss.state === 'dead';
-    if (w.boss) q('.st-boss-hp').style.width = `${Math.max(0, w.boss.hp / w.boss.max) * 100}%`;
+    const foe = w.titanUp ? w.titan : w.boss && w.boss.state !== 'dead' ? w.boss : null;
+    boss.hidden = !foe;
+    if (foe) {
+      q('.st-boss-hp').style.width = `${Math.max(0, foe.hp / foe.max) * 100}%`;
+      const label = foe === w.titan ? `${w.titanKind.name}${w.titan!.state === 'dizzy' ? ' 💫 DIZZY!' : ''}` : 'MEGA MECH';
+      if (q('.st-boss span').textContent !== label) q('.st-boss span').textContent = label;
+    }
+    const gr = hud.querySelector<HTMLElement>('.st-tb.gr');
+    if (gr) {
+      const icon = w.grabIcon(), i = gr.querySelector('i')!;
+      if (i.textContent !== icon) { i.textContent = icon; gr.querySelector('small')!.textContent = icon === '🏈' ? 'THROW' : 'GRAB'; gr.classList.toggle('ready', icon === '🏈'); }
+    }
     boardT -= 1;
     const board = hud.querySelector<HTMLElement>('.st-board');
     if (board && boardT <= 0) {
@@ -828,6 +850,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       if (e.code === 'KeyJ') edge.punch = true;
       if (e.code === 'KeyK' || e.code === 'Space') edge.stomp = true;
       if (e.code === 'KeyL' || e.code.startsWith('Shift')) edge.special = true;
+      if (e.code === 'KeyF' || e.code === 'KeyG') edge.grab = true;
     } else keys.delete(e.code);
   }
   const kd = (e: KeyboardEvent) => onKey(e, true);
@@ -899,7 +922,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         unlockAudio();
-        const k = b.dataset.b as 'punch' | 'stomp' | 'special';
+        const k = b.dataset.b as 'punch' | 'stomp' | 'special' | 'grab';
         edge[k] = true;
         b.classList.add('down');
       });
