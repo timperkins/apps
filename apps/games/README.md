@@ -66,6 +66,8 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Tower Defence**: when the last orb goes, the vault fairy brings 25 back, once per game (`rescue()`); 3 more maps and a lava theme. **CTF**: a team that's behind runs 10% faster (`CATCH_UP`). **Blocky Monster Brawl**: Pokey the cactus and Gusty the storm cloud, so 8 monsters.
 - **Tic Tac Toe**: vanishing marks (only the 3 newest stay), so nobody can tie. **Snatchlings**: you get the full price back when somebody steals a creature. **Box Bunny**: says when a crate is stuck in a corner, and the undo button glows. **Waddle Road**: the hawk is slower at the start and its first swoop misses.
 - **Skystitch**: 20 pictures. **Beat Bop**: 8 songs.
+- **Cook**: the town is kept on the host's device (`keep()`/`restore()` in `sim.ts`, every 10 s), and "Back to my bakery" opens it as a solo game. Friends who joined are left out. **Puttpocalypse**: a backwards course (`BACKWARDS`, the 18 holes flipped and faster) with its own best round. **Lava Leap**: three more challenges (number order, counting, copy the lights).
+- **Moonlight Mayhem**: one free pick-up after 5:00. **Zomby Defender**: the Mob Heart's last beat, once per island (`lastBeat()`), not when a friend plays on the other side. **Shadowpaw**: gems are checkpoints. **Bubble & Brew**: the owl sells clues. **Breezy Isle**: endless wishes after the first ten (`moreWish()`).
 
 ## Blocky people
 

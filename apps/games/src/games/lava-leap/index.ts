@@ -32,8 +32,8 @@ const GAP = 150; // distance between rocks
 const BEST_KEY = 'lava-leap-best';
 
 type Phase = 'title' | 'play' | 'jump' | 'fall' | 'over';
-type Kind = 'arrows' | 'math' | 'mash' | 'stop' | 'gems' | 'odd';
-const KINDS: Kind[] = ['arrows', 'math', 'mash', 'stop', 'gems', 'odd'];
+type Kind = 'arrows' | 'math' | 'mash' | 'stop' | 'gems' | 'odd' | 'order' | 'count' | 'copy';
+const KINDS: Kind[] = ['arrows', 'math', 'mash', 'stop', 'gems', 'odd', 'order', 'count', 'copy'];
 
 interface Rock {
   x: number;
@@ -476,6 +476,95 @@ const game: GameModule = {
       };
     }
 
+    function makeOrder(): Challenge {
+      const n = Math.min(8, 4 + Math.floor(score / 5));
+      const nums = shuffle(Array.from({ length: score < 8 ? 9 : 30 }, (_, i) => i + 1)).slice(0, n);
+      const want = [...nums].sort((a, b) => a - b);
+      const body = el('div', 'll-odd');
+      body.style.setProperty('--cols', '4');
+      const btns = nums.map((v) => {
+        const btn = tapButton('ll-cell ll-num', String(v), () => tapNum(v));
+        body.appendChild(btn);
+        return btn;
+      });
+      const tapNum = (v: number) => {
+        if (v !== want[0]) { if (want.includes(v)) miss(0.7); return; }
+        want.shift();
+        btns[nums.indexOf(v)].classList.add('ok');
+        play('blip', n - want.length);
+        if (!want.length) done();
+      };
+      return {
+        title: 'Tap the numbers from smallest to biggest!',
+        time: (2.5 + n * 0.95) * Math.max(0.65, speed()),
+        body,
+        key: (k) => { const v = Number(k); if (!(v >= 1 && nums.includes(v)) || nums.some((x) => x > 9)) return false; tapNum(v); return true; },
+      };
+    }
+
+    function makeCount(): Challenge {
+      const [target, ...others] = shuffle(['🐸', '🐙', '🦖', '🍕', '🎈', '🐝']);
+      const n = randInt(3, Math.min(9, 5 + Math.floor(score / 5)));
+      const extra = score < 4 ? 3 : Math.min(9, 4 + Math.floor(score / 4));
+      const body = el('div', 'll-math');
+      const crowd = el('div', 'll-crowd', shuffle([...Array(n).fill(target), ...Array.from({ length: extra }, () => pick(others.slice(0, 2)))]).join(' '));
+      const picks = shuffle([n, n + 1, n - 1, n + 2]);
+      const row = el('div', 'll-odd');
+      row.style.setProperty('--cols', '4');
+      const answer = (v: number, btn: HTMLButtonElement) => {
+        if (v === n) return done();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        miss(1.2);
+      };
+      const btns = new Map<number, HTMLButtonElement>();
+      for (const v of picks) { const btn = tapButton('ll-cell ll-num', String(v), () => answer(v, btn)); btns.set(v, btn); row.appendChild(btn); }
+      body.append(crowd, row);
+      return {
+        title: `How many ${target} are there?`,
+        time: (4 + (n + extra) * 0.28) * Math.max(0.7, speed()),
+        body,
+        key: (k) => { const btn = btns.get(Number(k)); if (!btn || k.trim() === '') return false; answer(Number(k), btn); return true; },
+      };
+    }
+
+    function makeCopy(): Challenge {
+      const n = Math.min(6, 3 + Math.floor(score / 6));
+      const colors = ['#ff5a7a', '#5ad1ff', '#7dff6a', '#ffd84a'];
+      const seq = Array.from({ length: n }, () => randInt(0, 3));
+      const flash = Math.max(0.32, 0.5 - score * 0.01);
+      let shown = 0, at = 0;
+      const body = el('div', 'll-odd');
+      body.style.setProperty('--cols', '4');
+      const press = (i: number) => {
+        if (shown < n || at >= n) return;
+        if (seq[at] !== i) { miss(1); return; }
+        at++;
+        play('blip', at);
+        light(i);
+        if (at >= n) done();
+      };
+      const btns = colors.map((c, i) => {
+        const btn = tapButton('ll-cell ll-copy', String(i + 1), () => press(i));
+        btn.style.setProperty('--c', c);
+        body.appendChild(btn);
+        return btn;
+      });
+      const light = (i: number) => { btns[i].classList.remove('lit'); void btns[i].offsetWidth; btns[i].classList.add('lit'); };
+      let t = -0.5;
+      return {
+        title: `Watch the ${n} lights, then tap them in the same order!`,
+        time: 0.5 + n * flash + (1.8 + n * 0.75) * Math.max(0.7, speed()),
+        body,
+        tick: (dt) => {
+          if (shown >= n) return;
+          t += dt;
+          if (t >= 0) { light(seq[shown]); play('tap', seq[shown] / 3); shown++; t = -flash; }
+        },
+        key: (k) => { const i = Number(k) - 1; if (!(i >= 0 && i < 4)) return false; press(i); return true; },
+      };
+    }
+
     function newChallenge() {
       const kind = pick(KINDS.filter((k) => k !== lastKind));
       lastKind = kind;
@@ -485,6 +574,9 @@ const game: GameModule = {
         : kind === 'mash' ? makeMash()
         : kind === 'stop' ? makeStop()
         : kind === 'gems' ? makeGems()
+        : kind === 'order' ? makeOrder()
+        : kind === 'count' ? makeCount()
+        : kind === 'copy' ? makeCopy()
         : makeOdd();
       // the very first rock gives a little extra time to get going
       timeMax = (ch.time + (score === 0 ? 2 : 0)) * (advanced() ? 0.88 : 1) * (1 + perk('time') * 0.12) * (modOn('sleepy') ? 2 : 1) * (bossRock() ? 0.9 + perk('boss') * 0.35 : 1);

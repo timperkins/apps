@@ -6,7 +6,7 @@ import { recordResult } from '../../stats';
 import { nameTag, together } from '../../net/together';
 import { visits } from '../../net/visit';
 import {
-  N, TOOLS, WISHES, apply, count, idx, isGround, startIsland, surpriseIsland, walkable,
+  N, TOOLS, WISHES, apply, count, idx, isGround, startIsland, surpriseIsland, walkable, moreWish, type MoreWish,
   type Island, type ToolId, type Tile,
 } from './world';
 import { drawBlock, drawFoam, drawIslander, drawObj, drawToolIcon, drawWater, groundHeight, inDiamond, tileCenter, type Glow, type View } from './render';
@@ -14,7 +14,7 @@ import { chime, isMuted, plop, setMuted, swish } from './audio';
 
 const SAVE = 'breezy-isle-v1';
 
-interface Save { isle: Island; night: boolean; wishes: string[]; tool: ToolId; won?: boolean }
+interface Save { isle: Island; night: boolean; wishes: string[]; tool: ToolId; won?: boolean; more?: MoreWish; extra?: number }
 
 interface Islander {
   fx: number; fy: number; tx: number; ty: number; p: number; wait: number;
@@ -44,6 +44,9 @@ const game: GameModule = {
     let isle: Island = saved?.isle ?? startIsland();
     let night = saved?.night ?? false;
     let wishes = new Set<string>(saved?.wishes ?? []);
+    /** The islanders' next wish once the first ones are done, and how many of those came true. */
+    let more: MoreWish | undefined = saved?.more;
+    let extra = saved?.extra ?? 0;
     let tool: ToolId = saved?.tool ?? 'house';
     let won = saved?.won ?? false;
     const undo: string[] = [];
@@ -108,7 +111,7 @@ const game: GameModule = {
     const stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.6, p: Math.random() * 6 }));
 
     function save() {
-      try { localStorage.setItem(SAVE, JSON.stringify({ isle: kept ?? isle, night, wishes: [...wishes], tool, won } satisfies Save)); } catch { /* ignore */ }
+      try { localStorage.setItem(SAVE, JSON.stringify({ isle: kept ?? isle, night, wishes: [...wishes], tool, won, more, extra } satisfies Save)); } catch { /* ignore */ }
     }
 
     function selectTool(t: ToolId) {
@@ -120,7 +123,7 @@ const game: GameModule = {
     function refreshButtons() {
       nightBtn.textContent = night ? '☀️' : '🌙';
       muteBtn.textContent = isMuted() ? '🔇' : '🔊';
-      wishCount.textContent = `${wishes.size}/${WISHES.length}`;
+      wishCount.textContent = more ? String(WISHES.length + extra) : `${wishes.size}/${WISHES.length}`;
     }
 
     let toastTimer = 0;
@@ -154,11 +157,23 @@ const game: GameModule = {
           confetti(W * 0.25, H * 0.4, 60); confetti(W * 0.75, H * 0.4, 60);
         } else toast(`⭐ Wish granted: ${fresh}!`);
       }
+      if (wishes.size === WISHES.length) {
+        if (more && n(more.k) >= more.need) {
+          extra++;
+          chime();
+          confetti(W / 2, H * 0.4, 50);
+          const was = more;
+          more = moreWish(n, was.k);
+          toast(`⭐ ${was.text}: done! Next wish: ${more.text}`, 4000);
+        }
+        more ??= moreWish(n);
+      }
       refreshButtons();
     }
 
     function renderWishes() {
-      panel.querySelector('ul')!.innerHTML = WISHES.map((w) => `<li class="${wishes.has(w.id) ? 'done' : ''}">${wishes.has(w.id) ? '⭐' : '☆'} ${w.text}</li>`).join('');
+      panel.querySelector('ul')!.innerHTML = WISHES.map((w) => `<li class="${wishes.has(w.id) ? 'done' : ''}">${wishes.has(w.id) ? '⭐' : '☆'} ${w.text}</li>`).join('')
+        + (more ? `<li>☆ <b>New wish:</b> ${more.text}</li>` : '');
     }
 
     // ---- islanders: one per house ----

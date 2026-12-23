@@ -264,7 +264,7 @@ interface Run {
   weapons: { id: WId; lvl: number; cd: number }[]; passives: { id: PId; lvl: number }[];
   enemies: Enemy[]; projs: Proj[]; areas: Area[]; gems: Gem[]; bullets: Bullet[]; txts: Txt[]; bolts: Bolt[]; parts: Part[];
   kills: number; gold: number; spawnAcc: number; nextElite: number; nextSwarm: number; boss: Enemy | null; bossSpawned: boolean;
-  rerolls: number; revives: number; pendingLevels: number; dropT: number; won: boolean; shake: number; bubbleAng: number; frostTick: number;
+  rerolls: number; revives: number; /** The fireflies help once a night, past the middle of it. */ rescued?: boolean; pendingLevels: number; dropT: number; won: boolean; shake: number; bubbleAng: number; frostTick: number;
 }
 
 // ---------------------------------------------------------------- the game
@@ -909,8 +909,10 @@ const game: GameModule = {
       r.parts = r.parts.filter((p) => p.life > 0);
 
       if (r.hp <= 0) {
-        if (r.revives > 0) {
-          r.revives--; r.hp = r.maxHp / 2; r.invuln = 2; toast('✨ Second Chance!');
+        const fireflies = r.revives <= 0 && !r.rescued && r.t >= RUN_TIME / 2; // losing near the end of a long night hurts
+        if (r.revives > 0 || fireflies) {
+          if (fireflies) r.rescued = true; else r.revives--;
+          r.hp = r.maxHp / 2; r.invuln = 2; toast(fireflies ? '✨ The fireflies picked you up! Just this once!' : '✨ Second Chance!');
           for (const e of r.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - r.x, e.y - r.y) < 250) hurt(r, e, 9999);
         } else endRun(false);
       }
