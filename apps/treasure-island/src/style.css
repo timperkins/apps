@@ -479,3 +479,15 @@ input { box-shadow: var(--sunk); }
 #dig { background: radial-gradient(circle at 38% 28%, rgba(255, 236, 180, 0.9), rgba(210, 140, 30, 0.8) 45%, rgba(100, 54, 6, 0.85)) !important; }
 #controls button.down { box-shadow: var(--sunk); filter: brightness(1.2); }
 #map { border-color: #6a4422; box-shadow: var(--rim); border-radius: 6px; }
+
+#place-box {
+  white-space: nowrap;
+}
+
+#place-box b {
+  font-size: 17px;
+}
+
+#place-box.done {
+  color: #7ae15a;
+}

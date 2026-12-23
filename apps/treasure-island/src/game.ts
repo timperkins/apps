@@ -1,7 +1,8 @@
 import { icon } from './icons';
 import { blend, boulder, coin, fillOf, finish, fire, glow, outline, person, puff, shadow, solid, star, tree, tube } from './real';
-import { CX, CY, Island, PIRATE_R, PLAYER_R, SAFE_R, rng } from './world';
-import { HINT_R, ROUND, type Ev, type Snap } from './sim';
+import { weather } from './levels';
+import { CX, CY, ISLE, Island, PIRATE_R, PLAYER_R, ROUND, SAFE_R, rng } from './world';
+import { BOOTS_TIME, HINT_R, type Gift, type Ev, type Snap } from './sim';
 import { sfx } from './audio';
 
 // What you see and steer: your explorer, everyone else (as the host reports them), the pirates,
@@ -35,7 +36,10 @@ interface Other extends Body {
 
 interface Pirate extends Body {
   chase: boolean;
+  captain: boolean;
 }
+
+const GIFT_ICON: Record<Gift, string> = { boots: '👟', shield: '🛡️', glass: '🔍' };
 
 interface Float {
   x: number;
@@ -149,6 +153,9 @@ export class Game {
   pirates: Pirate[] = [];
   hints: { id: number; x: number; y: number; born: number }[] = [];
   coins = new Map<number, { x: number; y: number }>();
+  gifts: { id: number; x: number; y: number; k: Gift }[] = [];
+  private boots = 0;
+  private shield = false;
   holes: { x: number; y: number }[] = [];
   private floats: Float[] = [];
   private bits: Bit[] = [];
@@ -234,15 +241,16 @@ export class Game {
       if (!smooth) Object.assign(p, { x, y });
     }
     for (const id of this.others.keys()) if (!seen.has(id)) this.others.delete(id);
-    s.R.forEach(([x, y, c], i) => {
+    s.R.forEach(([x, y, c, cap], i) => {
       let r = this.pirates[i];
-      if (!r) r = this.pirates[i] = { x, y, tx: x, ty: y, face: 1, chase: false };
-      Object.assign(r, { tx: x, ty: y, chase: !!c });
+      if (!r) r = this.pirates[i] = { x, y, tx: x, ty: y, face: 1, chase: false, captain: !!cap };
+      Object.assign(r, { tx: x, ty: y, chase: !!c, captain: !!cap });
       if (!smooth) Object.assign(r, { x, y });
     });
     this.pirates.length = s.R.length;
     const now = this.clock;
     this.hints = s.T.map(([id, x, y]) => this.hints.find(h => h.id === id) ?? { id, x, y, born: now });
+    this.gifts = s.G.map(([id, x, y, k]) => ({ id, x, y, k }));
     this.coins.clear();
     for (const [id, x, y] of s.C) this.coins.set(id, { x, y });
   }
@@ -289,6 +297,19 @@ export class Game {
       case 'coin':
         if (mine) sfx.coin();
         break;
+      case 'item':
+        if (!mine) break;
+        sfx.found(false);
+        if (ev.k === 'boots') this.boots = BOOTS_TIME;
+        if (ev.k === 'shield') this.shield = true;
+        this.o.toast({ boots: '👟 Fast boots! Run!', shield: '🛡️ A shield! It stops one pirate.', glass: '🔍 A spyglass! The nearest chest is right under the middle of its circle.' }[ev.k], '#9fd8ff');
+        break;
+      case 'saved':
+        if (!mine) break;
+        this.shield = false;
+        sfx.hit();
+        this.o.toast('🛡️ Your shield stopped a pirate!', '#7ae15a');
+        break;
       case 'pirates':
         sfx.arr();
         this.o.toast('🏴‍☠️ More pirates landed on the island!', '#ff9f1c');
@@ -330,8 +351,10 @@ export class Game {
     this.digT = Math.max(0, this.digT - dt);
     if (wasDigging) this.dirt(this.me.x + this.me.face * 12, this.me.y + 8);
     const [dx, dy] = inputDir();
+    this.boots = Math.max(0, this.boots - dt);
     if (!this.stunT && !this.digT && (dx || dy)) {
-      const m = this.island.move(this.me.x, this.me.y, dx * SPEED * dt, dy * SPEED * dt, PLAYER_R);
+      const pace = SPEED * (this.boots ? 1.4 : 1) * this.island.pace(this.me.x, this.me.y) * dt;
+      const m = this.island.move(this.me.x, this.me.y, dx * pace, dy * pace, PLAYER_R);
       this.me.x = m.x;
       this.me.y = m.y;
       if (dx) this.me.face = dx > 0 ? 1 : -1;
@@ -448,7 +471,7 @@ export class Game {
     c.strokeStyle = 'rgba(255,255,255,0.28)';
     c.lineWidth = 34 + surge * 12;
     c.stroke(this.sand);
-    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, '#e6cb92');
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, ISLE.sand ?? '#e6cb92');
     c.fill(this.sand);
     c.save();
     c.clip(this.sand);
@@ -465,13 +488,15 @@ export class Game {
     c.strokeStyle = 'rgba(70,72,30,0.35)';
     c.lineWidth = 10;
     c.stroke(this.grass);
-    c.fillStyle = fillOf(c, 'grass', 0, 0, 190, '#d2e288');
+    c.fillStyle = fillOf(c, ISLE.ground ?? 'grass', 0, 0, 190, ISLE.grass ?? '#d2e288');
     c.fill(this.grass);
     for (const [x, y, r] of this.tufts) {
       if (!inView(x, y, 60)) continue;
       if (r < 0.4) puff(c, x, y, 70 + r * 120, r < 0.2 ? '#1c2408' : '#f4e8a8', 0.16);
-      this.tuft(x, y, r);
+      if (!ISLE.ground || r > 0.8) this.tuft(x, y, r);
     }
+
+    for (const q of this.island.things) if (q.kind === 'quick' && inView(q.x, q.y)) this.drawQuicksand(q.x, q.y, q.r);
 
     // the dock and your ship
     const isl = this.island,
@@ -556,9 +581,20 @@ export class Game {
       coin(c, cn.x, cn.y - b, 7.4, t * 2.4 + cn.x);
     }
 
+    // things that washed ashore
+    for (const g of this.gifts) {
+      if (!inView(g.x, g.y)) continue;
+      const b = Math.sin(this.clock * 3 + g.x) * 3;
+      glow(c, g.x, g.y - 8, 34, '#bfe8ff', 0.7);
+      shadow(c, g.x, g.y + 9, 13, 4, 0.5);
+      icon(c, GIFT_ICON[g.k], g.x, g.y - 8 + b, 30);
+    }
+    if (this.shield) icon(c, '🛡️', this.me.x + 24, this.me.y - 34, 20);
+    if (this.boots) icon(c, '👟', this.me.x - 24, this.me.y - 34, 18);
+
     // rocks and bushes under everyone
     for (const t of isl.things) {
-      if (t.kind === 'palm' || !inView(t.x, t.y)) continue;
+      if (t.kind === 'palm' || t.kind === 'quick' || !inView(t.x, t.y)) continue;
       shadow(c, t.x + 4, t.y + t.r * 0.7, t.r * 1.25, t.r * 0.45, 0.5);
       if (t.kind === 'rock') boulder(c, t.x, t.y, t.r * 1.12, t.r * 0.95, Math.round(t.x) % 9);
       else this.drawBush(t.x, t.y, t.r);
@@ -587,6 +623,17 @@ export class Game {
     // screen space: arrows to map circles off screen, and the thumbstick
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(c, w, h, 'rgba(255,232,170,0.18)', 0.36);
+    weather(c, w, h, this.clock, ISLE.mood ?? 'day', camX * s, ISLE.dark ? 0.9 : 0.8);
+    if (ISLE.mood === 'night') {
+      // your lantern
+      const reach = VIEW * s;
+      const lamp = c.createRadialGradient(w / 2, h / 2 + 8, reach * 0.1, w / 2, h / 2 + 8, reach * (ISLE.dark ? 0.5 : 0.85));
+      lamp.addColorStop(0, 'rgba(255,190,90,0.16)');
+      lamp.addColorStop(0.5, `rgba(6,8,24,${ISLE.dark ? 0.45 : 0.2})`);
+      lamp.addColorStop(1, `rgba(3,4,16,${ISLE.dark ? 0.8 : 0.55})`);
+      c.fillStyle = lamp;
+      c.fillRect(0, 0, w, h);
+    }
     for (const hn of this.hints) {
       const sx = (hn.x - camX) * s + w / 2,
         sy = (hn.y - camY) * s + h / 2;
@@ -830,6 +877,26 @@ export class Game {
     c.fillText(t, x, y);
   }
 
+  /** A wet, slowly turning pool of sand. */
+  private drawQuicksand(x: number, y: number, r: number) {
+    const c = this.ctx;
+    const pool = new Path2D();
+    pool.ellipse(x, y, r * 1.08, r * 0.86, 0, 0, Math.PI * 2);
+    solid(c, pool, fillOf(c, 'mud', x, y, 120, '#e8c48a'), 6, 0.1);
+    c.save();
+    c.clip(pool);
+    puff(c, x, y, r * 0.75, '#5e4222', 0.28);
+    c.lineWidth = 2.2;
+    for (let i = 1; i < 5; i++) {
+      c.strokeStyle = i % 2 ? 'rgba(50,30,12,0.4)' : 'rgba(255,232,180,0.3)';
+      c.beginPath();
+      const a = this.clock * 0.35 + i * 1.7;
+      c.ellipse(x, y, r * i * 0.22, r * i * 0.17, 0, a, a + 4.6);
+      c.stroke();
+    }
+    c.restore();
+  }
+
   private drawPalm(x: number, y: number, r: number) {
     const c = this.ctx;
     shadow(c, x + r * 1.8, y + r * 0.5, r * 3.4, r * 1.2, 0.24);
@@ -897,8 +964,8 @@ export class Game {
       c,
       r.x,
       foot,
-      56,
-      { shirt: ['#8c2f2a', '#3a4658', '#6b5a34'][k], pants: '#2b2830', shoes: '#1a1410', hat: 'beanie', hatColor: '#26222a', skin: '#c08a60', mask: '#33211a', head: 1.4 },
+      r.captain ? 68 : 56,
+      { shirt: r.captain ? '#6a1a20' : ['#8c2f2a', '#3a4658', '#6b5a34'][k], pants: '#2b2830', shoes: '#1a1410', hat: r.captain ? 'cowboy' : 'beanie', hatColor: r.captain ? '#5a1418' : '#26222a', skin: '#c08a60', mask: '#33211a', head: 1.4 },
       { face, walk: this.clock * (r.chase ? 14 : 7) + k * 2, stride: r.chase ? 1 : 0.55, pose: r.chase ? 'aim' : 'walk' },
     );
     c.save();
@@ -909,6 +976,7 @@ export class Game {
     solid(c, tube([[-4.4, 0], [4.4, 0]], [2.6, 2.6]), '#c69a34', 1, 0.7);
     solid(c, tube([[0, 1], [0, 6]], [2.8, 2.8]), '#4a2f1a', 1);
     c.restore();
+    if (r.captain) this.label('CAPTAIN', r.x, foot - 86, 12, '#ffd23f');
     if (r.chase) this.label('!', r.x, foot - 72, 20, '#ff5a5f');
   }
 

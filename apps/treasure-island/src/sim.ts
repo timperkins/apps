@@ -1,10 +1,9 @@
-import { CX, CY, Island, PIRATE_R, PLAYER_R, rng } from './world';
+import { CX, CY, ISLE, Island, PIRATE_R, PLAYER_R, ROUND, rng } from './world';
 
 // The game rules. Only the host's device (or yours, playing solo) runs this: the pirates,
 // where the treasure is buried, who picked up what, and the clock. Each player moves their
 // own explorer and tells the host where they are.
 
-export const ROUND = 150; // seconds
 /** The map's circle around each treasure. */
 export const HINT_R = 75;
 /** Dig this close to the real spot to find the chest. */
@@ -13,6 +12,10 @@ const DIG_TIME = 0.7;
 const STUN = 1.6;
 const SAFE_AFTER = 3;
 const CHASE_SPEED = 122;
+const CAPTAIN_SPEED = 146;
+/** Seconds that magic boots last, and between things washing ashore. */
+export const BOOTS_TIME = 14;
+const GIFT_EVERY = 24;
 const WANDER_SPEED = 55;
 const SEE = 210;
 const MAX_COINS = 80;
@@ -26,12 +29,18 @@ export type Ev =
   | { e: 'hit'; id: number; lost: number; x: number; y: number }
   | { e: 'bank'; id: number; v: number }
   | { e: 'coin'; id: number; v: number }
+  | { e: 'item'; id: number; k: Gift }
+  | { e: 'saved'; id: number }
   | { e: 'pirates'; n: number };
+
+/** Boots make you fast, a shield stops one pirate, a spyglass shows where the nearest chest really is. */
+export type Gift = 'boots' | 'shield' | 'glass';
+const GIFTS: Gift[] = ['boots', 'shield', 'glass'];
 
 /** id, x, y, carrying, banked, stunned (0/1), digging (0/1) */
 export type PSnap = [number, number, number, number, number, number, number];
-/** x, y, chasing (0/1) */
-export type RSnap = [number, number, number];
+/** x, y, chasing (0/1), captain (0/1) */
+export type RSnap = [number, number, number, number];
 
 export interface Snap {
   time: number;
@@ -41,6 +50,8 @@ export interface Snap {
   T: [number, number, number][];
   /** coin id, x, y */
   C: [number, number, number][];
+  /** gift id, x, y, kind */
+  G: [number, number, number, Gift][];
 }
 
 interface Player {
@@ -54,6 +65,7 @@ interface Player {
   dig: number;
   digX: number;
   digY: number;
+  shield: boolean;
 }
 
 interface Pirate {
@@ -63,6 +75,7 @@ interface Pirate {
   ty: number;
   pause: number;
   chase: number;
+  captain: boolean;
 }
 
 interface Treasure {
@@ -94,7 +107,9 @@ export class Sim {
   private r: () => number;
   private nextT = 1;
   private nextC = 1;
-  private extra = [60, 105];
+  gifts: { id: number; x: number; y: number; k: Gift }[] = [];
+  private nextGift = 12;
+  private extra = [ROUND * 0.4, ROUND * 0.7];
 
   constructor(seed: number, ids: number[]) {
     this.island = new Island(seed);
@@ -112,19 +127,21 @@ export class Sim {
         dig: 0,
         digX: 0,
         digY: 0,
+        shield: false,
       });
     });
-    const n = Math.min(7, 3 + Math.ceil(ids.length / 2));
+    const n = Math.min(9, ISLE.pirates + Math.ceil(ids.length / 2));
     for (let i = 0; i < n; i++) this.addPirate();
+    for (let i = 0; i < (ISLE.captains ?? 0); i++) this.addPirate(true);
     const nt = Math.min(6, 3 + Math.floor(ids.length / 2));
     for (let i = 0; i < nt; i++) this.bury();
   }
 
-  private addPirate() {
+  private addPirate(captain = false) {
     const a = this.r() * Math.PI * 2;
     const x = CX + Math.cos(a) * 50,
       y = CY + Math.sin(a) * 50;
-    this.pirates.push({ x, y, tx: x, ty: y, pause: 0.5 + this.r(), chase: -1 });
+    this.pirates.push({ x, y, tx: x, ty: y, pause: 0.5 + this.r() + (captain ? 6 : 0), chase: -1, captain });
   }
 
   private bury() {
@@ -139,7 +156,7 @@ export class Sim {
       y: s.y,
       hx: s.x + Math.cos(a) * off,
       hy: s.y + Math.sin(a) * off,
-      v: big ? 60 + Math.floor(this.r() * 41) : 15 + Math.floor(this.r() * 26),
+      v: Math.round((big ? 60 + Math.floor(this.r() * 41) : 15 + Math.floor(this.r() * 26)) * (ISLE.rich ?? 1)),
       big,
     });
   }
@@ -199,6 +216,11 @@ export class Sim {
       this.events.push({ e: 'pirates', n: this.pirates.length });
     }
     const isl = this.island;
+    if (this.time > this.nextGift && this.gifts.length < 3) {
+      this.nextGift = this.time + GIFT_EVERY;
+      const s = isl.spot(this.r);
+      this.gifts.push({ id: this.nextC++, x: s.x, y: s.y, k: GIFTS[Math.floor(this.r() * GIFTS.length)] });
+    }
 
     for (const p of this.players.values()) {
       p.stun = Math.max(0, p.stun - dt);
@@ -214,6 +236,18 @@ export class Sim {
         this.events.push({ e: 'bank', id: p.id, v: p.carry });
         p.bank += p.carry;
         p.carry = 0;
+      }
+      for (let i = this.gifts.length - 1; i >= 0; i--) {
+        const g = this.gifts[i];
+        if (p.stun > 0 || Math.hypot(g.x - p.x, g.y - p.y) > PLAYER_R + 18) continue;
+        this.gifts.splice(i, 1);
+        if (g.k === 'shield') p.shield = true;
+        if (g.k === 'glass') {
+          const t = [...this.treasures].sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+          // a new circle right on top of the chest
+          if (t) Object.assign(t, { id: this.nextT++, hx: t.x, hy: t.y });
+        }
+        this.events.push({ e: 'item', id: p.id, k: g.k });
       }
       for (let i = this.coins.length - 1; i >= 0; i--) {
         const c = this.coins[i];
@@ -265,7 +299,8 @@ export class Sim {
     for (const p of this.players.values()) {
       if (p.stun > 0 || p.safe > 0 || isl.inSafe(p.x, p.y, 10)) continue;
       const d = Math.hypot(p.x - r.x, p.y - r.y);
-      const sight = r.chase === p.id ? SEE * 1.5 : SEE + (p.carry > 0 ? 40 : 0);
+      const eyes = SEE * (ISLE.see ?? 1) * (r.captain ? 1.25 : 1);
+      const sight = r.chase === p.id ? eyes * 1.5 : eyes + (p.carry > 0 ? 40 : 0);
       if (d < sight && d < td) {
         td = d;
         target = p;
@@ -276,7 +311,7 @@ export class Sim {
     if (target) {
       gx = target.x;
       gy = target.y;
-      speed = CHASE_SPEED;
+      speed = (r.captain ? CAPTAIN_SPEED : CHASE_SPEED) * (ISLE.speed ?? 1);
     } else {
       if (Math.hypot(r.tx - r.x, r.ty - r.y) < 12) {
         const s = isl.spot(this.r, 40);
@@ -292,7 +327,7 @@ export class Sim {
     const dx = gx - r.x,
       dy = gy - r.y,
       d = Math.hypot(dx, dy) || 1;
-    const step = Math.min(d, speed * dt);
+    const step = Math.min(d, speed * isl.pace(r.x, r.y) * dt);
     const m = isl.move(r.x, r.y, (dx / d) * step, (dy / d) * step, PIRATE_R, true);
     r.x = m.x;
     r.y = m.y;
@@ -303,15 +338,21 @@ export class Sim {
       r.ty = s.y;
     }
     if (target && Math.hypot(target.x - r.x, target.y - r.y) < PLAYER_R + PIRATE_R) {
-      const lost = Math.ceil(target.carry / 2);
+      r.chase = -1;
+      r.pause = 1.4;
+      if (target.shield) {
+        target.shield = false;
+        target.safe = SAFE_AFTER;
+        this.events.push({ e: 'saved', id: target.id });
+        return;
+      }
+      const lost = r.captain ? target.carry : Math.ceil(target.carry / 2);
       target.carry -= lost;
       target.stun = STUN;
       target.safe = STUN + SAFE_AFTER;
       target.dig = 0;
       if (lost) this.drop(target.x, target.y, lost);
       this.events.push({ e: 'hit', id: target.id, lost, x: target.x, y: target.y });
-      r.chase = -1;
-      r.pause = 1.4;
     }
   }
 
@@ -327,9 +368,10 @@ export class Sim {
         p.stun > 0 ? 1 : 0,
         p.dig > 0 ? 1 : 0,
       ]),
-      R: this.pirates.map(r => [Math.round(r.x), Math.round(r.y), r.chase >= 0 ? 1 : 0]),
+      R: this.pirates.map(r => [Math.round(r.x), Math.round(r.y), r.chase >= 0 ? 1 : 0, r.captain ? 1 : 0]),
       T: this.treasures.map(t => [t.id, Math.round(t.hx), Math.round(t.hy)]),
       C: this.coins.map(c => [c.id, Math.round(c.x), Math.round(c.y)]),
+      G: this.gifts.map(g => [g.id, Math.round(g.x), Math.round(g.y), g.k]),
     };
   }
 

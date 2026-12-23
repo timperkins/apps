@@ -2,8 +2,9 @@ import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Game, bindControls, type Player } from './game';
-import { ROUND, Sim, startPos, type Ev, type Snap } from './sim';
-import { Island } from './world';
+import { Campaign } from './levels';
+import { Sim, startPos, type Ev, type Snap } from './sim';
+import { ISLES, Island, ROUND, setIsle } from './world';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 
@@ -44,8 +45,13 @@ function paintSwatches() {
 paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Explorer';
 
+const campaign = new Campaign('treasure-island', ISLES, $('solo'));
+campaign.onPick = showBest;
+/** The island being played (or last played). */
+let level = 0;
+
 function showBest() {
-  const b = Number(localStorage.getItem('treasure-best') || 0);
+  const b = Number(localStorage.getItem(campaign.key('treasure-best')) || 0);
   $('best').textContent = b ? `Your best solo haul: ${b} gold 💰` : '';
 }
 showBest();
@@ -77,7 +83,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; playing: boolean }
-  | { t: 'start'; seed: number; ids: number[] }
+  | { t: 'start'; seed: number; ids: number[]; level: number }
   | { t: 'me'; x: number; y: number }
   | { t: 'dig'; x: number; y: number }
   | { t: 'snap'; s: Snap }
@@ -96,6 +102,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
+  level = campaign.pick;
   beginGame(newSeed(), [0]);
 };
 
@@ -206,7 +213,8 @@ function startHostGame() {
   if (mode !== 'host') return;
   const seed = newSeed();
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, ids });
+  level = campaign.pick;
+  sendAll({ t: 'start', seed, ids, level });
   beginGame(seed, ids);
   sendLobby();
 }
@@ -227,7 +235,10 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.playing);
       break;
     case 'start':
-      if (m.ids.includes(myId)) beginGame(m.seed, m.ids);
+      if (m.ids.includes(myId)) {
+        level = m.level;
+        beginGame(m.seed, m.ids);
+      }
       break;
     case 'snap':
       game?.apply(m.s, true);
@@ -245,6 +256,7 @@ function fromHost(m: Msg) {
 
 function beginGame(seed: number, ids: number[]) {
   game?.stop();
+  level = setIsle(level);
   playing = true;
   const isHost = mode !== 'guest';
   const players = roster.filter(r => ids.includes(r.id));
@@ -272,8 +284,7 @@ function beginGame(seed: number, ids: number[]) {
   showScreen(null);
   $('hud').hidden = false;
   $('controls').hidden = false;
-  $('place-box').hidden = mode === 'solo';
-  toast('🗺️ Dig inside the red circles to find treasure!', '#fff');
+  toast(level ? `${ISLES[level].name}: ${ISLES[level].note}` : '🗺️ Dig inside the red circles to find 60 gold!', '#fff');
   clearInterval(tickTimer);
   tickTimer = window.setInterval(tick, 66);
 }
@@ -307,7 +318,11 @@ function tick() {
   const left = Math.max(0, ROUND - game.time);
   $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
   $('clock').parentElement!.classList.toggle('hot', left <= 15);
-  if (mode !== 'solo') {
+  if (mode === 'solo') {
+    const all = game.carry + game.bank;
+    $('place').textContent = `🎯 ${all}/${ISLES[level].goal}`;
+    $('place-box').classList.toggle('done', all >= ISLES[level].goal);
+  } else {
     const mine = game.carry + game.bank;
     let place = 1;
     for (const o of game.others.values()) if (o.carry + o.bank > mine) place++;
@@ -366,12 +381,21 @@ function finish(res: Result[]) {
   const total = mine ? mine[1] + mine[2] : 0;
   const won = sorted.length > 1 && sorted[0]?.[0] === myId && total > 0;
   if (mode === 'solo') {
-    const prev = Number(localStorage.getItem('treasure-best') || 0);
-    if (total > prev) localStorage.setItem('treasure-best', String(total));
+    const prev = Number(localStorage.getItem(campaign.key('treasure-best', level)) || 0);
+    if (total > prev) localStorage.setItem(campaign.key('treasure-best', level), String(total));
     $('res-title').textContent = total > prev && prev ? `New record! ${total} gold 🏆` : `You found ${total} gold! 💰`;
   } else $('res-title').textContent = won ? 'You found the most gold! 🏆' : `You got ${total} gold 💰`;
   if (won || mode === 'solo') sfx.win();
-  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : '', 'res-msg');
+  // enough gold opens the next island, with friends too
+  const enough = total >= ISLES[level].goal;
+  const more = enough && campaign.win(level);
+  const next = ISLES[level + 1];
+  if (enough && !more && mode === 'solo') $('res-title').textContent = `${total} gold! You are the king of the pirates! 🏆`;
+  msg(
+    more ? `Next: ${next.name}. ${next.note}` : enough ? '' : mode === 'guest' ? 'Waiting for the host to start the next game…' : `You need ${ISLES[level].goal} gold to sail on.`,
+    'res-msg',
+  );
+  $('again').textContent = more ? '⛵ Next island' : enough ? '🏝️ Play again' : '🏝️ Try again';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

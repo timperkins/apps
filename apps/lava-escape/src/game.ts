@@ -1,5 +1,6 @@
 import { fillOf, finish, fire, glow, outline, person, puff, shadow, solid, tube, blend } from './real';
-import { W, SUMMIT, buildLevel, lavaAt, rng, type Level, type Plat } from './level';
+import { weather } from './levels';
+import { W, SUMMIT, TOWER, buildLevel, lavaAt, rng, type Level, type Plat } from './level';
 import { sfx } from './audio';
 
 // One race: your climber, everyone else's climbers (as their devices report them), the tower and the lava.
@@ -54,6 +55,17 @@ interface Particle {
   grav: number;
 }
 
+/** A rock falling down the shaft, or a glob of lava thrown up from below. */
+interface Hazard {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  bomb: boolean;
+  hit: boolean;
+}
+
 // ---- input ----
 
 const keys = new Set<string>();
@@ -104,6 +116,7 @@ export interface RaceOpts {
   canvas: HTMLCanvasElement;
   seed: number;
   me: Racer;
+  solo?: boolean;
   others: Racer[];
   /** When you escape or fall. */
   onOutcome: (o: Outcome) => void;
@@ -137,6 +150,11 @@ export class Race {
   private parts: Particle[] = [];
   private camY = -120;
   private shake = 0;
+  private hazards: Hazard[] = [];
+  private nextRock = 5;
+  private nextBomb = 6;
+  private stun = 0;
+  private wind = 0;
   private lastBeep = 99;
   private banner = '';
   private bannerT = 0;
@@ -270,15 +288,19 @@ export class Race {
     if (this.status !== 0) return;
     if (this.t < 0) return; // frozen in the countdown
 
+    this.throwThings(dt);
+    this.stun = Math.max(0, this.stun - dt);
+    this.wind = TOWER.wind ? Math.sin(this.t * 0.55) * TOWER.wind : 0;
+
     // run
-    const dir = dirHeld();
+    const dir = this.stun ? 0 : dirHeld();
     if (dir) this.face = dir;
-    const target = dir * SPEED;
-    this.vx += (target - this.vx) * Math.min(1, dt * (this.ground ? 22 : 10));
+    const target = dir * SPEED + (this.ground ? this.wind * 0.12 : this.wind);
+    this.vx += (target - this.vx) * Math.min(1, dt * (!this.ground ? 10 : this.ground.kind === 'ice' ? 2.6 : 22));
 
     // jump (with a little grace before landing and after running off a ledge)
     if (jumpEdge) {
-      this.buffer = 0.13;
+      if (!this.stun) this.buffer = 0.13;
       jumpEdge = false;
     }
     this.buffer -= dt;
@@ -347,6 +369,40 @@ export class Race {
       navigator.vibrate?.(200);
       this.o.onOutcome({ escaped: false, time: this.t, best: this.best });
     }
+  }
+
+  /** Rocks from above and lava bombs from below. Every player has their own to dodge. */
+  private throwThings(dt: number) {
+    if (TOWER.rocks && this.t > this.nextRock && this.y < SUMMIT - 700) {
+      this.nextRock = this.t + TOWER.rocks * (0.6 + Math.random() * 0.8);
+      // most come down close to you
+      const x = Math.random() < 0.6 ? this.x + (Math.random() - 0.5) * 120 : Math.random() * W;
+      this.hazards.push({ x: Math.max(24, Math.min(W - 24, x)), y: this.y + 620, vx: (Math.random() - 0.5) * 30, vy: -240, r: 13 + Math.random() * 8, bomb: false, hit: false });
+    }
+    if (TOWER.bombs && this.t > this.nextBomb && this.y - this.lava < 900) {
+      this.nextBomb = this.t + TOWER.bombs * (0.6 + Math.random() * 0.8);
+      const up = Math.max(140, this.y - this.lava + 60 + Math.random() * 120);
+      this.hazards.push({ x: 30 + Math.random() * (W - 60), y: this.lava, vx: (Math.random() - 0.5) * 90, vy: Math.sqrt(2 * 620 * up), r: 11, bomb: true, hit: false });
+      sfx.sizzle();
+    }
+    for (const h of this.hazards) {
+      h.vy -= (h.bomb ? 620 : 260) * dt;
+      h.vy = Math.max(-430, h.vy);
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      if (h.x < h.r || h.x > W - h.r) h.vx *= -1;
+      if (h.hit || Math.hypot(h.x - this.x, h.y - this.y - 20) > h.r + R + 3) continue;
+      h.hit = true;
+      this.stun = 0.65;
+      this.vx = Math.sign(this.x - h.x || 1) * 120;
+      this.vy = Math.min(this.vy, 0);
+      this.shake = 0.35;
+      this.burst(h.x, h.y, h.bomb ? '#ff6a2a' : '#8a6a4a', 12);
+      sfx.crumble();
+      navigator.vibrate?.(60);
+      this.show(h.bomb ? 'Ouch, a lava bomb!' : 'Ouch, a rock!');
+    }
+    this.hazards = this.hazards.filter(h => h.y > this.lava - 40 && h.y > this.camY - 200);
   }
 
   private land(p: Plat) {
@@ -538,6 +594,27 @@ export class Race {
       drawFeather(ctx, sx(fe.x), sy(fe.y + bob), scale);
     }
 
+    for (const h of this.hazards) {
+      const hx = sx(h.x);
+      const hy = sy(h.y);
+      const hr = h.r * scale;
+      if (hy < -hr) {
+        // still above the screen: grit trickles down first
+        puff(ctx, hx, 62, 12 * scale, '#e0c8a0', 0.55);
+        puff(ctx, hx + Math.sin(now * 30) * 5, 80, 6 * scale, '#c0a880', 0.6);
+        continue;
+      }
+      if (h.bomb) glow(ctx, hx, hy, hr * 3.4, '#ff7a20', 0.8);
+      const turn = now * (h.bomb ? 5 : 3) + h.r;
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = turn + (i / 8) * Math.PI * 2;
+        const q = hr * (0.85 + Math.abs(Math.sin(i * 7.3 + h.r * 3)) * 0.3);
+        pts.push([hx + Math.cos(a) * q, hy + Math.sin(a) * q]);
+      }
+      solid(ctx, outline(pts), fillOf(ctx, h.bomb ? 'lava' : 'rock', hx, hy, 60 * scale, h.bomb ? '#ff9a50' : '#8f7a68'), 5 * scale);
+    }
+
     // others, then you on top
     ctx.textAlign = 'center';
     for (const o of this.others.values()) {
@@ -604,6 +681,18 @@ export class Race {
       }
     }
     finish(ctx, cw, ch, 'rgba(255,150,80,0.1)', 0.45);
+    weather(ctx, cw, ch, now, TOWER.mood ?? 'day', this.wind * now * 0.2, 0.55);
+    if (TOWER.dark) {
+      // a lamp on the helmet, and the glow from below
+      const lx = sx(this.x);
+      const lyou = sy(this.y + 22);
+      const lamp = ctx.createRadialGradient(lx, lyou, 60 * scale, lx, lyou, 260 * scale);
+      lamp.addColorStop(0, 'rgba(4,3,10,0)');
+      lamp.addColorStop(0.55, 'rgba(4,3,10,0.55)');
+      lamp.addColorStop(1, 'rgba(4,3,10,0.93)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, cw, Math.max(0, Math.min(ch, ly - 40 * scale)));
+    }
 
     // off-screen friends: an arrow at the top or bottom edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -648,7 +737,7 @@ export class Race {
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.fillStyle = '#fff';
-        ctx.fillText('The floor is melting. Climb to the balloon!', cw / 2, ch * 0.42 + 48);
+        ctx.fillText(this.o.solo || !TOWER.note ? `${TOWER.name}: ${TOWER.metres} m to the balloon!` : 'The floor is melting. Climb to the balloon!', cw / 2, ch * 0.42 + 48);
       }
     }
 
@@ -732,8 +821,9 @@ export class Race {
       ctx.restore();
       return;
     }
-    const mat = { stone: ['rock', '#a39690'], bounce: ['rock', '#a39690'], crumble: ['dirt', '#c09a6c'], move: ['metal', '#8fa6b4'], summit: ['rock', '#9a9488'] } as const;
-    const [kind, color] = mat[p.kind];
+    const mat = { stone: ['rock', '#a39690'], bounce: ['rock', '#a39690'], crumble: ['dirt', '#c09a6c'], move: ['metal', '#8fa6b4'], ice: ['ice', '#cfe6f2'], summit: ['rock', '#9a9488'] } as const;
+    const [kind, plain] = mat[p.kind];
+    const color = TOWER.rock && kind === 'rock' && p.kind !== 'summit' ? TOWER.rock : plain;
     if (p.kind === 'move') {
       // a riveted steel lift
       const beam = new Path2D();
@@ -767,6 +857,15 @@ export class Race {
       const turf = new Path2D();
       turf.roundRect(x, y - 1.5 * s, w, 8 * s, 3 * s);
       solid(ctx, turf, fillOf(ctx, 'grass', 0, 0, 80 * s, '#a8c070'), 2 * s);
+    }
+    if (p.kind === 'ice') {
+      ctx.fillStyle = 'rgba(240,250,255,0.85)';
+      ctx.fillRect(x + 2 * s, y, w - 4 * s, 2.4 * s);
+      for (let i = 0; i < w / (13 * s); i++) {
+        const ix = x + (6 + i * 13) * s;
+        const len = (6 + r(i + 4) * 11) * s;
+        solid(ctx, outline([[ix - 2.6 * s, y + h * 0.7], [ix + 2.6 * s, y + h * 0.7], [ix, y + h * 0.7 + len]]), '#d6ecf6', 1.6 * s, 0.6);
+      }
     }
     if (p.kind === 'crumble') {
       ctx.strokeStyle = 'rgba(30,14,6,0.85)';
