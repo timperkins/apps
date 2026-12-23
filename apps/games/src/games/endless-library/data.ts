@@ -4,14 +4,17 @@
 export const MAX_PLAYERS = 8;
 
 // ---------- places ----------
-export type AreaId = 'stacks' | 'hearth' | 'gulch' | 'frost' | 'jungle' | 'margin';
-export const BOOKS = ['gulch', 'frost', 'jungle'] as const;
+export type AreaId = 'stacks' | 'hearth' | 'gulch' | 'frost' | 'jungle' | 'margin' | 'candy' | 'moon';
+export const BOOKS = ['gulch', 'frost', 'jungle', 'candy', 'moon'] as const;
 export type BookId = (typeof BOOKS)[number];
-/** Chapters are a bitmask: 1 Gulch, 2 Frostspire, 4 Verdant Deep, 8 the Margin (the ending). */
-export const CH = { gulch: 1, frost: 2, jungle: 4, margin: 8 } as const;
+/** Chapters are a bitmask: 1 Gulch, 2 Frostspire, 4 Verdant Deep, 8 the Margin (the ending). Page's own stories come after: 16 the Sugar
+ *  Pages, 32 the Paper Moon. */
+export const CH = { gulch: 1, frost: 2, jungle: 4, margin: 8, candy: 16, moon: 32 } as const;
+export const ALL_CHAPTERS = 63;
+export const chaptersDone = (ch: number) => Object.values(CH).filter((b) => ch & b).length;
 export const ALL_BOOKS = CH.gulch | CH.frost | CH.jungle;
 
-export type PadKind = 'book' | 'door' | 'party';
+export type PadKind = 'book' | 'door' | 'party' | 'unwritten';
 export interface Pad { x: number; z: number; r: number; to: AreaId; kind: PadKind; label: string; need?: number }
 
 export interface Rescue { x: number; z: number; who: string }
@@ -49,6 +52,9 @@ export const AREAS: Record<AreaId, AreaDef> = {
       { x: -7, z: -21, r: 2.6, to: 'frost', kind: 'book', label: 'The Frostspire Tales', need: CH.gulch },
       { x: 7, z: -21, r: 2.6, to: 'jungle', kind: 'book', label: 'The Verdant Deep', need: CH.gulch | CH.frost },
       { x: 18, z: -12, r: 2.6, to: 'margin', kind: 'book', label: 'The Untitled Book', need: ALL_BOOKS },
+      { x: 21, z: 7, r: 2.6, to: 'candy', kind: 'book', label: 'The Sugar Pages', need: CH.margin },
+      { x: 14.5, z: 18.5, r: 2.6, to: 'moon', kind: 'book', label: 'The Paper Moon', need: CH.margin | CH.candy },
+      { x: -13, z: 20, r: 2.6, to: 'gulch', kind: 'unwritten', label: 'The Unwritten Book', need: CH.gulch },
       { x: 0, z: 24, r: 2.4, to: 'hearth', kind: 'door', label: 'Hearthpage Gardens' },
       { x: -21, z: 9, r: 2.4, to: 'hearth', kind: 'party', label: 'Story Night' },
     ],
@@ -87,6 +93,24 @@ export const AREAS: Record<AreaId, AreaDef> = {
     boss: 22, bossAt: [0, -8],
     sky: ['#3a8ab0', '#90d0c8', '#e8f8d0'], fog: '#a8d8b0', ground: ['#3a8a3a', '#5aa848'], sun: '#fff8d8', hills: 2.0,
   },
+  candy: {
+    id: 'candy', name: 'The Sugar Pages', sub: 'Page wrote this one. Everything is made of cake.',
+    radius: 55, spawn: [0, 40],
+    pads: [{ x: 0, z: 49, r: 2.4, to: 'stacks', kind: 'door', label: 'Close the book' }],
+    roam: [9, 1, 12, 0], guards: [9, 10, 12, 1],
+    rescues: [{ x: -27, z: 10, who: 'crumbs' }, { x: 28, z: 2, who: 'tilly' }, { x: -3, z: -35, who: 'queenie' }],
+    boss: 24, bossAt: [0, -9],
+    sky: ['#ff9ac8', '#ffd0e4', '#fff4d8'], fog: '#ffe0ec', ground: ['#f8cfa4', '#f59cc0'], sun: '#fff6e8', hills: 1.8,
+  },
+  moon: {
+    id: 'moon', name: 'The Paper Moon', sub: 'Page wrote this one too. Jump! You hardly weigh anything.',
+    radius: 55, spawn: [0, 40],
+    pads: [{ x: 0, z: 49, r: 2.4, to: 'stacks', kind: 'door', label: 'Close the book' }],
+    roam: [13, 11, 1], guards: [13, 11, 0, 13],
+    rescues: [{ x: 27, z: 13, who: 'luma' }, { x: -28, z: 0, who: 'comet' }, { x: 5, z: -35, who: 'nod' }],
+    boss: 25, bossAt: [0, -9],
+    sky: ['#0c0c2a', '#2a2a5a', '#6a5a9a'], fog: '#4a4478', ground: ['#c8c4dc', '#9a94bc'], sun: '#dcdcff', hills: 1.7,
+  },
   margin: {
     id: 'margin', name: 'The Margin', sub: 'The empty edge of every page. The first story waits here.',
     radius: 45, spawn: [0, 32],
@@ -122,7 +146,7 @@ export const BURST = { fill: 160, r: 7.5, dmg: 140, heal: 35 };
 export const PLAYER_SPEED = 5.6, STEED_SPEED = 9.5, RESPAWN = 3;
 
 // ---------- enemies ----------
-export type Brain = 'chase' | 'shoot' | 'root' | 'boss';
+export type Brain = 'chase' | 'shoot' | 'root' | 'leap' | 'boss';
 export interface EnemyDef { name: string; hp: number; speed: number; dmg: number; cd: number; reach: number; r: number; ink: number; brain: Brain; h: number }
 export const ENEMIES: Record<number, EnemyDef> = {
   0: { name: 'Blot', hp: 30, speed: 3.0, dmg: 8, cd: 1.0, reach: 1.2, r: 0.5, ink: 3, brain: 'chase', h: 0.9 },
@@ -134,6 +158,13 @@ export const ENEMIES: Record<number, EnemyDef> = {
   6: { name: 'Snapvine', hp: 80, speed: 0, dmg: 15, cd: 1.2, reach: 2.8, r: 0.7, ink: 7, brain: 'root', h: 2.2 },
   7: { name: 'Leaf Raptor', hp: 48, speed: 5.0, dmg: 10, cd: 0.8, reach: 1.4, r: 0.55, ink: 6, brain: 'chase', h: 1.5 },
   8: { name: 'Eraser Shade', hp: 70, speed: 3.2, dmg: 13, cd: 1.1, reach: 1.5, r: 0.55, ink: 8, brain: 'chase', h: 2.0 },
+  9: { name: 'Gummy Bear', hp: 90, speed: 2.8, dmg: 12, cd: 1.1, reach: 1.5, r: 0.65, ink: 5, brain: 'chase', h: 1.7 },
+  10: { name: 'Candy Cane Guard', hp: 150, speed: 2.6, dmg: 19, cd: 1.3, reach: 2.0, r: 0.6, ink: 11, brain: 'chase', h: 2.2 },
+  11: { name: 'Moon Jelly', hp: 70, speed: 2.4, dmg: 11, cd: 2.4, reach: 16, r: 0.6, ink: 8, brain: 'shoot', h: 2.2 },
+  12: { name: 'Little Gummy', hp: 34, speed: 4.4, dmg: 7, cd: 0.9, reach: 1.2, r: 0.4, ink: 3, brain: 'chase', h: 0.9 },
+  13: { name: 'Star Hopper', hp: 80, speed: 2.2, dmg: 17, cd: 2.6, reach: 12, r: 0.6, ink: 9, brain: 'leap', h: 1.5 },
+  24: { name: 'Queen Meringue', hp: 6200, speed: 2.2, dmg: 27, cd: 1.9, reach: 3.5, r: 2.4, ink: 0, brain: 'boss', h: 5.4 },
+  25: { name: 'The Sleepless Moth', hp: 7200, speed: 3.0, dmg: 29, cd: 1.8, reach: 4, r: 2.2, ink: 0, brain: 'boss', h: 5 },
   20: { name: 'Big Bristle, Outlaw King', hp: 2000, speed: 2.6, dmg: 20, cd: 2.2, reach: 3, r: 1.8, ink: 0, brain: 'boss', h: 5.2 },
   21: { name: 'Hoarfang the Frost Wyrm', hp: 2700, speed: 2.4, dmg: 22, cd: 2.2, reach: 4, r: 2.4, ink: 0, brain: 'boss', h: 5 },
   22: { name: 'Old Mossjaw', hp: 3400, speed: 1.8, dmg: 26, cd: 2.0, reach: 4.5, r: 2.8, ink: 0, brain: 'boss', h: 4 },
@@ -147,8 +178,10 @@ export const BOSS_MOVES: Record<number, BossMove[]> = {
   21: ['breath', 'rain', 'charge', 'summon', 'breath', 'slam'],
   22: ['ring', 'slam', 'summon', 'charge', 'ring', 'rain'],
   23: ['slam', 'erase', 'volley', 'summon', 'rain', 'slam', 'erase'],
+  24: ['ring', 'rain', 'summon', 'slam', 'charge', 'volley'],
+  25: ['charge', 'volley', 'rain', 'charge', 'summon', 'breath'],
 };
-export const BOSS_MINIONS: Record<number, number> = { 20: 2, 21: 4, 22: 6, 23: 8 };
+export const BOSS_MINIONS: Record<number, number> = { 20: 2, 21: 4, 22: 6, 23: 8, 24: 5, 25: 4 };
 /** More heroes, tougher monsters. */
 export const hpScale = (players: number) => 1 + 0.4 * Math.max(0, players - 1);
 
@@ -208,6 +241,24 @@ export const FOLK: Record<string, Folk> = {
   gus: { name: 'Gus', book: 'jungle', title: 'the gentle giant', color: '#6a8a4a',
     free: 'Oh! Tiny friends! Thank you. I will be very, very careful where I step.',
     home: ['I like birds. Birds like my hair.', 'I used to guard the ruins. Now I guard the flowers.', 'Hearthpage is the coziest place in any story.'] },
+  crumbs: { name: 'Crumbs', book: 'candy', title: 'the gingerbread baker', color: '#b8743a',
+    free: 'Phew! I nearly went stale in there. Take my best word: Golden, like a good crust.',
+    home: ['Please do not lick the houses. I am still building them.', 'Page wrote me with one button too few. I like it. It is mine.', 'Queen Meringue only wanted someone to come to her party.'] },
+  tilly: { name: 'Tilly', book: 'candy', title: 'the lollipop scout', color: '#ff6fb4',
+    free: 'I ran the whole way here, then I got stuck! Have my word: Speedy!',
+    home: ['Race you to the fountain! I already won!', 'I am ninety percent sugar.', 'Is it Story Night yet? Is it now? How about now?'] },
+  queenie: { name: 'Queenie', book: 'candy', title: 'the honey bee', color: '#ffd23a',
+    free: 'Bzz! My whole hive thanks you. Say our name and we will come: Bees!',
+    home: ['The flowers here are excellent. Ten out of ten.', 'Bzz means hello. Bzz also means goodbye. It is a simple language.', 'We made you honey. You are standing in it.'] },
+  luma: { name: 'Luma', book: 'moon', title: 'the moon rabbit', color: '#d8d0ff',
+    free: 'You came all the way up here for me? Oh, you are kind.',
+    home: ['The jumps are so small down here. Cute, though.', 'Brindle and I are cousins. Probably. We have the same ears.', 'I leave the night light on for Page.'] },
+  comet: { name: 'Captain Comet', book: 'moon', title: 'the mouse with a rocket', color: '#5a9ae0',
+    free: 'Mission control, this is Comet. I have been rescued by giants. Over.',
+    home: ['The moon is not cheese. I checked. I was very disappointed.', 'Bolt is fixing my rocket. There are parts left over. That is normal.', 'Over. That means I have finished talking. Over.'] },
+  nod: { name: 'Nod', book: 'moon', title: 'the sleepy star', color: '#ffe66a',
+    free: 'Oh... is it morning? Thank you... I was having the... zzz...',
+    home: ['Zzz... five more minutes...', 'I shine best when I am... zzz...', 'The Moth could not sleep, so nobody could. I taught it to count sheep.'] },
   page: { name: 'Page', book: 'margin', title: 'the first story', color: '#f4f0e4',
     free: '',
     home: ['I have so many friends now. Every story is my friend.', 'Professor Quill reads me my ending every night. I never get tired of it.', 'Thank you for reading me. Nobody ever had before.'] },
@@ -222,6 +273,7 @@ export const INTRO: Line[] = [
   { who: 'Professor Quill', text: 'The characters inside get wrapped in paper cocoons. If a story loses all of its characters, it is gone forever.' },
   { who: 'Professor Quill', text: 'Your Quill-swords write color back into the world, and your ink pushes the Blank\'s creatures away. Free the trapped characters and bring them home to Hearthpage.' },
   { who: 'Professor Quill', text: 'Oh, and a story is only half written until you choose its words. Before each book, you all fill in the blanks, and the book becomes whatever you wrote. And stories have surprises: new blanks will pop up while you play!' },
+  { who: 'Professor Quill', text: 'You can write spells, too. Put a describing word and a thing together, and it comes alive. Try a Flaming Piano! Everyone you free will teach you a new word.' },
   { who: 'Professor Quill', text: 'Start with Dustwater Gulch. Cowboys, robots, a crashed starship, even a dragon or two. Step on its glowing book.' },
   { who: 'Professor Quill', text: '...And Inkwardens? If you ever find the very first book, the one with no title... please, call me.' },
 ];
@@ -244,6 +296,16 @@ export const CHAPTER_END: Record<BookId | 'margin', Line[]> = {
     { who: 'Professor Quill', text: 'It started erasing other stories, so it would not be the only one with no ending. The Blank is my story. The paper child. It is my fault.' },
     { who: 'Professor Quill', text: 'The Untitled Book has opened. It leads to the Margin, the empty edge of every page. Will you come with me? All of you?' },
   ],
+  candy: [
+    { who: 'Page', text: 'You did it! I wrote the Queen too grumpy. I think she was grumpy because nobody came to her party.' },
+    { who: 'Professor Quill', text: 'So go back and write one more line, little one. A story can always be changed.' },
+    { who: 'Page', text: '"And then everybody came to the party." There! ...I have another one. It is about the moon.' },
+  ],
+  moon: [
+    { who: 'Page', text: 'The Moth could not sleep because it was worried the story would end.' },
+    { who: 'Professor Quill', text: 'I know that feeling very well.' },
+    { who: 'Page', text: 'I told it what you told me. An ending is only where the next story starts. It is asleep now. Thank you for reading my books!' },
+  ],
   margin: [
     { who: 'The Blank', text: '...why... did you... stop...' },
     { who: 'Professor Quill', text: 'Because I was afraid. I am so sorry, little one. I left you alone in the dark for a thousand years.' },
@@ -256,6 +318,7 @@ export const ENDING: Line[] = [
   { who: 'Everyone', text: '"...cowboys and robots, knights and bunnies, mermaids and giants, and eight brave Inkwardens."' },
   { who: 'Everyone', text: '"And the paper child was never, ever alone again."' },
   { who: 'Professor Quill', text: 'The End. ...No. Not the end. The Library is endless, after all. And Page has moved into Hearthpage.' },
+  { who: 'Page', text: 'I started writing my own stories! They might have some mistakes in them. Will you try them? They are by the door.' },
   { who: 'Professor Quill', text: 'Thank you, Inkwardens. Come back any time. There is always another story.' },
 ];
 /** What Quill says when you talk to him, by progress. */
@@ -300,5 +363,7 @@ export function quillHint(ch: number): string {
   if (!(ch & CH.frost)) return 'The Frostspire Tales have opened. Watch out for the Frost Wyrm. It breathes ice in a cone: step to the side!';
   if (!(ch & CH.jungle)) return 'The Verdant Deep is next. Old Mossjaw sweeps his tail in a ring. When you see the ring, get far away.';
   if (!(ch & CH.margin)) return 'The Untitled Book is open. Please... bring everyone. The Blank is stronger than anything you have faced.';
-  return 'Thank you for finishing my story. Every book can be written again with new words, and Story Night is always open!';
+  if (!(ch & CH.candy)) return 'Page has written a story! It is called the Sugar Pages, and it is on the right, by the door. It is mostly about cake.';
+  if (!(ch & CH.moon)) return 'Page has written another one, about the moon. You will hardly weigh anything up there, so jump over the trouble!';
+  return 'The Unwritten Book never ends. How many pages can you write? Every book can be written again with new words, and Story Night is always open!';
 }

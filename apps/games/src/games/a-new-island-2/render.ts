@@ -1,5 +1,6 @@
 // Drawing for A New Island 2: the island, everyone on it, cutscenes, the HUD and the map.
-import { drawBlocky, stride } from '../../hub/blocky';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
+import { nameTag, type Other } from '../../net/together';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut, Line } from './game';
 import { CENTER_X, CENTER_Y, GATE_SPOT, BOSS_SCALE, SAMUEL_LINES, FORMING_LINES, FINALE_LINES, RISE_LINES } from './game';
@@ -31,6 +32,10 @@ const RED_WATER: Record<number, string[]> = {
   [DEEP]: ['#c0102e', '#d0143a', '#b80c4a', '#e01860'],
   [SHALLOW]: ['#ff3d9a', '#ff69b4', '#ff2d6f', '#ff4fa8'],
 };
+
+/** What everyone on the island sends: where they are, which way they face, and if they're swinging. */
+export interface IslandSeen { x: number; y: number; face: number; mov: boolean; sw: boolean }
+export type IslandFriend = Other<IslandSeen> & { view: IslandSeen };
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
@@ -198,6 +203,9 @@ export class Renderer {
     this.cv.height = Math.round(h * dpr);
     this.z = Math.max(0.8, Math.min(1.5, Math.min(w, h) / 600));
   }
+
+  /** Friends walking the same island. */
+  friends: IslandFriend[] = [];
 
   render(dpr: number, touch: boolean, bare = false) {
     const g = this.g;
@@ -369,6 +377,13 @@ export class Renderer {
     if (g.boss && g.boss.alpha > 0) {
       const b = g.boss;
       objs.push({ y: b.y + 30, draw: () => drawDragon(ctx, b, g.time) });
+    }
+    for (const f of this.friends) {
+      const v = f.view;
+      objs.push({ y: v.y, draw: () => {
+        drawBlocky(ctx, v.x, v.y, 38, lookOf(f.char), { look: Math.cos(v.face), back: Math.sin(v.face) < -0.6, walk: stride(g.time * 12, !!v.mov, Math.cos(v.face)), arms: v.sw ? 1 : 0 });
+        nameTag(ctx, f, v.x, v.y - 46, 11);
+      } });
     }
     objs.sort((a, b) => a.y - b.y);
     for (const o of objs) o.draw();

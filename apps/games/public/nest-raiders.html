@@ -43,7 +43,7 @@ body.touch #dash{display:block}
 <div class="panel">
 <h1>Nest Raiders</h1>
 <ul>
-<li>You are the <b style="color:#2f6fe0">blue bird</b>. Your nest is the top left one.</li>
+<li>You are the <b style="color:#2f6fe0">blue bird</b>, and your nest is the top left one. With friends, each of you flies one of the four birds.</li>
 <li>Grab an egg from the middle pile, or stand in a rival's nest for a moment to steal one.</li>
 <li>Carry it home. You can only hold one egg, and it slows you down.</li>
 <li>Dash into a bird with an egg to knock it loose, then grab it.</li>
@@ -72,7 +72,7 @@ const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d');
 const DIFF=[{spd:.62,react:.55,dash:.25,name:'Easy'},{spd:.76,react:.35,dash:.5,name:'Normal'},{spd:.9,react:.16,dash:.85,name:'Hard'}];
 const BIRDS=[
- {name:'You',col:'#2f6fe0',belly:'#a9c8ff',hx:110,hy:110},
+ {name:'Skye',col:'#2f6fe0',belly:'#a9c8ff',hx:110,hy:110},
  {name:'Ruby',col:'#e0342f',belly:'#ffb3a8',hx:W-110,hy:110},
  {name:'Sunny',col:'#f29a12',belly:'#ffe2a3',hx:110,hy:H-110},
  {name:'Plum',col:'#8b3fd1',belly:'#dcbaff',hx:W-110,hy:H-110}];
@@ -83,6 +83,89 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
 
 let diff=1,G=null,running=false,paused=false,keys={},joy=null,toastT=0,toastMsg='',sfx=null;
+
+// ---------- friends (window.tg comes from the hub, see src/net/framed.ts) ----------
+// Up to four people in one meadow: every friend flies one of the four birds, and the computer flies the rest. The host's
+// screen runs the eggs and the score. Your own bird always moves on your own screen first, so there's no waiting.
+let me=0,want=false,guest=false,seats=[null,null,null,null],names=[null,null,null,null],friendAt=[null,null,null,null];
+const T=()=>window.tg&&window.tg.t, many=()=>{const t=T();return !!t&&t.count>1};
+const nm=i=>i===me?'You':names[i]||BIRDS[i].name;
+const r1=n=>Math.round(n*10)/10;
+function pack(){return{t:r1(G.t),pile:G.pile.join(''),loose:G.loose.map(e=>[Math.round(e.x),Math.round(e.y),e.k,r1(e.t)]),nests:G.nests.map(n=>n.join('')),
+ P:G.P.map(p=>[r1(p.x),r1(p.y),r1(p.fx),r1(p.fy),p.carry||'',r1(p.stun),p.dashT>0?1:0,Math.round(p.gp*100)/100,p.zone])}}
+function unpack(g,dt){
+ G.t=g.t;G.pile=[...g.pile];G.loose=g.loose.map(e=>({x:e[0],y:e[1],k:e[2],t:e[3],vx:0,vy:0}));
+ const had=G.nests[me]?G.nests[me].length:0;G.nests=g.nests.map(n=>[...n]);
+ if(G.nests[me]&&G.nests[me].length<had){toast('Someone stole your egg!');beep(200,.25,'sawtooth',.05)}
+ G.P.forEach((p,i)=>{const s=g.P[i];
+  if(s[4]&&!p.carry&&i===me)beep(520,.1);if(i===me&&p.carry&&!s[4]&&G.nests[me].length>had)beep(660,.18,'triangle',.06);
+  p.carry=s[4]||null;p.gp=s[7];p.zone=s[8];
+  if(i===me){if(s[5]>p.stun+.4)p.stun=s[5];return}
+  p.vx=(s[0]-p.x)/Math.max(.01,dt);p.vy=(s[1]-p.y)/Math.max(.01,dt);p.x=s[0];p.y=s[1];p.fx=s[2];p.fy=s[3];p.stun=s[5];p.dashT=s[6]?.05:0});
+}
+function enter(seat,g){ // your bird in the host's meadow
+ me=seat;guest=true;running=true;keys={};newGame();
+ g.P.forEach((s,i)=>{G.P[i].x=s[0];G.P[i].y=s[1]});G.nests=g.nests.map(n=>[...n]);
+ setPaused(false);$('menu').hidden=true;$('end').hidden=true;$('pause').hidden=true;$('play').textContent='Play';$('again').textContent='Play again';toast('You are the '+['blue','red','orange','purple'][seat]+' bird!');beep(440,.12,'triangle',.06);cv.focus();
+}
+function withFriends(dt){
+ const t=T();if(!t)return;
+ const others=t.others(),host=others.find(o=>o.view&&o.view.g);
+ if(running&&paused&&many())setPaused(false);
+ if(!t.isHost&&many()&&host&&(want||running)){ // someone else runs the meadow: fly along
+  const g=host.view.g,seat=g.S.indexOf(t.me);
+  names=g.S.map((id,i)=>id===host.id?host.name:(others.find(o=>o.id===id)||{}).name||null);
+  if(seat>=0){if(!running||!guest||seat!==me)enter(seat,g);unpack(g,dt)}
+  else if(!running&&g.S.every(s=>s!==null))$('play').textContent='All 4 birds are taken, waiting…';
+ }else if(guest&&running&&!host&&(t.isHost||!many())){guest=false;seats=[null,null,null,null];names=[null,null,null,null]} // the host left: you run it now
+ if(!guest||t.isHost){
+  const ids=others.map(o=>o.id);
+  seats=seats.map((id,i)=>i===me||!ids.includes(id)?null:id);
+  if(running&&t.isHost)for(const o of others){if(!o.view||!o.view.w||seats.includes(o.id))continue;
+   let s=o.view.b;if(!(s>=0)||s===me||seats[s]!=null)s=[0,1,2,3].find(i=>i!==me&&seats[i]==null);
+   if(s!=null){seats[s]=o.id;toast(o.name+' joined!')}}
+  names=seats.map(id=>(others.find(o=>o.id===id)||{}).name||null);
+  friendAt=seats.map(id=>{const o=id!=null&&others.find(q=>q.id===id);return o&&o.view||null});
+ }
+ t.score(G?score(me):0);
+ const p=G&&G.P[me],run=running&&!guest&&t.isHost;
+ t.share({x:p?r1(p.x):0,y:p?r1(p.y):0,fx:p?r1(p.fx):1,fy:p?r1(p.fy):0,d:!!p&&p.dashT>0,w:want,b:me,in:guest&&running,
+  g:run?Object.assign(pack(),{S:seats.map((id,i)=>i===me?t.me:id)}):null});
+}
+addEventListener('friends',()=>{const t=T();
+ t.listen('go',()=>{if(t.isHost&&!running)start()});
+ t.listen('hit',(from,d)=>{if(!t.isHost||!running||guest||!G||!d)return;const a=seats.indexOf(from.id),A=G.P[a],B=G.P[d.i];
+  if(A&&B&&A!==B&&B.stun<=0&&dist(A.x,A.y,B.x,B.y)<R*2+80)hit(A,B)});
+ t.listen('bonk',(from,d)=>{const p=G&&G.P[me];if(!p||!guest||!d||d.to!==t.me)return;p.stun=.9;p.vx=+d.vx||0;p.vy=+d.vy||0;p.dashT=0;toast('Bonk!');beep(150,.2,'square',.06)});
+ t.listen('end',(from,d)=>{if(!guest||!running||!d)return;guest=false;running=false;endJoy();showEnd(d.w,d.tie,d.sc)});
+});
+/** The part of a turn that's your own bird, on a friend's screen. */
+function guestStep(dt){
+ G.t-=dt;toastT-=dt;const p=G.P[me];if(!p)return;
+ p.dashT=Math.max(0,p.dashT-dt);p.dashCd=Math.max(0,p.dashCd-dt);p.stun=Math.max(0,p.stun-dt);
+ fly(p,...steer(),dt);
+ ROCKS.forEach(o=>{const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy),mn=o.r+R-4;if(d<mn&&d>0){p.x=o.x+dx/d*mn;p.y=o.y+dy/d*mn}});
+ p.x=Math.max(R+8,Math.min(W-R-8,p.x));p.y=Math.max(R+8,Math.min(H-R-8,p.y));
+ G.P.forEach(q=>{if(q===p)return;const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||.01;
+  if(d<R*2+6&&p.dashT>0&&q.stun<=0){p.dashT=0;q.stun=.2;T().send('hit',{i:q.i});beep(150,.2,'square',.06)}
+  if(d<R*2){p.x-=dx/d*(R*2-d);p.y-=dy/d*(R*2-d)}});
+}
+function steer(){
+ let ix=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),iy=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);
+ if(joy){ix=joy.dx;iy=joy.dy}
+ const dash=keys.dash;keys.dash=false;return[ix,iy,dash];
+}
+function fly(p,ix,iy,wantDash,dt){
+  const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m}
+  if(m>.1){const fm=Math.hypot(ix,iy);p.fx=ix/fm;p.fy=iy/fm}
+  if(wantDash&&p.dashCd<=0&&p.stun<=0){p.dashT=.2;p.dashCd=1.4;if(p.i===me)beep(300,.15,'sawtooth',.04)}
+  let spd=190*(p.i===me?1:DIFF[diff].spd)*(p.carry?.78:1);
+  let tvx=ix*spd,tvy=iy*spd;
+  if(p.stun>0){tvx=0;tvy=0}
+  if(p.dashT>0){tvx=p.fx*560;tvy=p.fy*560}
+  const k=Math.min(1,dt*(p.stun>0?3:12));p.vx+=(tvx-p.vx)*k;p.vy+=(tvy-p.vy)*k;
+  p.x+=p.vx*dt;p.y+=p.vy*dt;
+}
 
 function newGame(){
  G={t:TIME,pile:Array(12).fill('n'),loose:[],gold:12,over:false,
@@ -147,7 +230,7 @@ function nest(i,t){
  const bx=x,by=y+(y<H/2?NR+22:-NR-22);
  ctx.fillStyle=b.col;ctx.strokeStyle='#fff';ctx.lineWidth=3;rr(bx-46,by-15,92,30,15);ctx.fill();ctx.stroke();
  ctx.fillStyle='#fff';ctx.font='800 16px Nunito,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
- ctx.fillText(b.name+' '+score(i)+'/'+TARGET,bx,by+1);
+ ctx.fillText(nm(i).slice(0,8)+' '+score(i)+'/'+TARGET,bx,by+1);
  ctx.restore();
 }
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
@@ -192,7 +275,8 @@ function bird(p,t){
  else if(p.gp>0&&p.zone!==null){const need=p.zone==='pile'?.35:.6;ctx.strokeStyle='rgba(0,0,0,.3)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,R+7,0,7);ctx.stroke();ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(0,0,R+7,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p.gp/need));ctx.stroke()}
  if(p.stun>0){for(let k=0;k<3;k++){const a=t*6+k*2.1;star(Math.cos(a)*16,-R-6+Math.sin(a)*5)}}
  ctx.restore();
- if(p.i===0){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-7,y-R-(p.carry?42:24));ctx.lineTo(x+7,y-R-(p.carry?42:24));ctx.lineTo(x,y-R-(p.carry?33:15));ctx.fill()}
+ if(names[p.i]&&p.i!==me)window.tg.nameTag(ctx,{name:names[p.i],color:'#fff'},x,y-R-(p.carry?34:20),15);
+ if(p.i===me){ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(x-7,y-R-(p.carry?42:24));ctx.lineTo(x+7,y-R-(p.carry?42:24));ctx.lineTo(x,y-R-(p.carry?33:15));ctx.fill()}
 }
 function star(x,y){ctx.fillStyle='#ffe14d';ctx.beginPath();for(let k=0;k<10;k++){const r=k%2?2.2:5,a=k*Math.PI/5-Math.PI/2;ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}ctx.fill()}
 
@@ -247,12 +331,10 @@ function step(dt){
  G.P.forEach(p=>{
   p.dashT=Math.max(0,p.dashT-dt);p.dashCd=Math.max(0,p.dashCd-dt);p.stun=Math.max(0,p.stun-dt);
   let ix=0,iy=0,wantDash=false;
-  if(p.i===0){
-   ix=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);
-   iy=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);
-   if(joy){ix=joy.dx;iy=joy.dy}
-   wantDash=keys.dash;keys.dash=false;
-  }else{
+  const v=friendAt[p.i];p.rem=p.i!==me&&!!v;
+  if(p.rem){if(v.in){p.vx=(v.x-p.x)/Math.max(.01,dt);p.vy=(v.y-p.y)/Math.max(.01,dt);p.x=v.x;p.y=v.y;p.fx=v.fx;p.fy=v.fy;if(v.d&&p.stun<=0)p.dashT=.04}else{p.vx=p.vy=0}return}
+  if(p.i===me)[ix,iy,wantDash]=steer();
+  else{
    p.think-=dt;let C=p.tgt&&p.tgt.chase!=null?G.P[p.tgt.chase]:null;if(p.think<=0||!p.tgt||(C&&(C.stun>0||!C.carry&&dist(C.x,C.y,BIRDS[p.i].hx,BIRDS[p.i].hy)>150))){think(p);C=p.tgt.chase!=null?G.P[p.tgt.chase]:null}
    let tx=p.tgt.x,ty=p.tgt.y;
    if(C){tx=C.x+C.vx*.25;ty=C.y+C.vy*.25}
@@ -261,15 +343,7 @@ function step(dt){
    if(C&&d<90&&p.dashCd<=0&&Math.random()<D.dash*dt*8)wantDash=true;
    if(d<6&&!C){ix=0;iy=0}
   }
-  const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m}
-  if(m>.1){const fm=Math.hypot(ix,iy);p.fx=ix/fm;p.fy=iy/fm}
-  if(wantDash&&p.dashCd<=0&&p.stun<=0){p.dashT=.2;p.dashCd=1.4;if(p.i===0)beep(300,.15,'sawtooth',.04)}
-  let spd=190*(p.i===0?1:D.spd)*(p.carry?.78:1);
-  let tvx=ix*spd,tvy=iy*spd;
-  if(p.stun>0){tvx=0;tvy=0}
-  if(p.dashT>0){tvx=p.fx*560;tvy=p.fy*560}
-  const k=Math.min(1,dt*(p.stun>0?3:12));p.vx+=(tvx-p.vx)*k;p.vy+=(tvy-p.vy)*k;
-  p.x+=p.vx*dt;p.y+=p.vy*dt;
+  fly(p,ix,iy,wantDash,dt);
  });
  // collisions
  G.P.forEach(p=>{
@@ -290,11 +364,11 @@ function step(dt){
   if(p.stun>0){p.gp=0;return}
   const h=BIRDS[p.i];
   if(p.carry){
-   if(dist(p.x,p.y,h.hx,h.hy)<NR){G.nests[p.i].push(p.carry);p.carry=null;p.think=0;if(p.i===0)beep(660,.18,'triangle',.06);else beep(240,.08,'square',.02)}
+   if(dist(p.x,p.y,h.hx,h.hy)<NR){G.nests[p.i].push(p.carry);p.carry=null;p.think=0;if(p.i===me)beep(660,.18,'triangle',.06);else beep(240,.08,'square',.02)}
    return;
   }
   const li=G.loose.findIndex(e=>e.t>.45&&dist(p.x,p.y,e.x,e.y)<R+10);
-  if(li>=0){p.carry=G.loose[li].k;G.loose.splice(li,1);p.think=0;if(p.i===0)beep(520,.1);return}
+  if(li>=0){p.carry=G.loose[li].k;G.loose.splice(li,1);p.think=0;if(p.i===me)beep(520,.1);return}
   let zone=null,need=.35;
   if(G.pile.length&&dist(p.x,p.y,W/2,H/2)<PR+R-6)zone='pile';
   else for(let j=0;j<4;j++)if(j!==p.i&&G.nests[j].length&&dist(p.x,p.y,BIRDS[j].hx,BIRDS[j].hy)<NR-6){zone=j;need=.6;break}
@@ -302,10 +376,10 @@ function step(dt){
   if(zone===null)return;
   p.gp+=dt;if(p.gp<need)return;
   p.gp=0;p.think=0;
-  if(zone==='pile'){p.carry=G.pile.pop();if(p.i===0)beep(520,.1);return}
+  if(zone==='pile'){p.carry=G.pile.pop();if(p.i===me)beep(520,.1);return}
   p.carry=G.nests[zone].pop();
-  if(p.i===0){toast('You raided '+BIRDS[zone].name+"'s nest!");beep(720,.15)}
-  else if(zone===0){toast(BIRDS[p.i].name+' stole your egg!');beep(200,.25,'sawtooth',.05)}
+  if(p.i===me){toast('You raided '+nm(zone)+"'s nest!");beep(720,.15)}
+  else if(zone===me){toast(nm(p.i)+' stole your egg!');beep(200,.25,'sawtooth',.05)}
  });
  // win
  for(let i=0;i<4;i++)if(score(i)>=TARGET)return finish(i);
@@ -315,34 +389,43 @@ function hit(A,B){
  A.dashT=0;B.stun=.9;
  const dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1;B.vx=dx/d*320;B.vy=dy/d*320;
  if(B.carry){G.loose.push({x:B.x,y:B.y,vx:dx/d*260+rnd(-60,60),vy:dy/d*260+rnd(-60,60),t:0,k:B.carry});B.carry=null;
-  if(A.i===0)toast('Knocked it loose!');else if(B.i===0)toast(BIRDS[A.i].name+' bonked you!')}
+  if(A.i===me)toast('Knocked it loose!');else if(B.i===me)toast(nm(A.i)+' bonked you!')}
+ if(B.rem&&seats[B.i]!=null)T().send('bonk',{to:seats[B.i],vx:Math.round(B.vx),vy:Math.round(B.vy)});
  B.think=0;A.think=0;
- if(A.i===0||B.i===0)beep(150,.2,'square',.06);
+ if(A.i===me||B.i===me)beep(150,.2,'square',.06);
 }
 function finish(w,tie){
  G.over=true;running=false;endJoy();
  const sc=BIRDS.map((_,i)=>score(i));
- $('endT').textContent=tie?(w===0?'You tied for first!':"It's a tie!"):w===0?'You win!':BIRDS[w].name+' wins!';
- $('endS').textContent=BIRDS.map((b,i)=>b.name+' '+sc[i]).join('  ·  ')+'   ('+DIFF[diff].name+')';
+ if(many())T().send('end',{w,tie:!!tie,sc});
+ showEnd(w,tie,sc);
+}
+function showEnd(w,tie,sc){
+ $('endT').textContent=tie?(w===me?'You tied for first!':"It's a tie!"):w===me?'You win!':nm(w)+' wins!';
+ $('endS').textContent=BIRDS.map((b,i)=>nm(i)+' '+sc[i]).join('  ·  ')+'   ('+DIFF[diff].name+')';
  $('end').hidden=false;$('pause').hidden=true;
- if(w===0){beep(523,.15,'triangle',.07);setTimeout(()=>beep(659,.15,'triangle',.07),150);setTimeout(()=>beep(784,.3,'triangle',.07),300)}
+ if(w===me){beep(523,.15,'triangle',.07);setTimeout(()=>beep(659,.15,'triangle',.07),150);setTimeout(()=>beep(784,.3,'triangle',.07),300)}
 }
 
 // ---------- loop ----------
 let last=performance.now();
 function loop(now){
  const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
- if(running&&!paused)step(dt);
+ withFriends(dt);
+ if(running&&!paused)guest?guestStep(dt):step(dt);
  draw(now/1000);
  requestAnimationFrame(loop);
 }
 function resize(){const r=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*r);if(w&&cv.width!==w){cv.width=w;cv.height=Math.round(w*H/W)}}
 new ResizeObserver(resize).observe(cv);
 
-function setPaused(v){paused=v;$('pause').textContent=v?'Resume':'Pause'}
-function start(){keys={};newGame();running=true;setPaused(false);$('menu').hidden=true;$('end').hidden=true;$('pause').hidden=false;toast('Go! Steal those eggs!');beep(440,.12,'triangle',.06);cv.focus()}
+function setPaused(v){if(v&&many()){toast('No pausing with friends');return}paused=v;$('pause').textContent=v?'Resume':'Pause'}
+function start(){
+ want=true;const t=T();
+ if(many()&&!t.isHost){$('play').textContent=$('again').textContent='Getting in…';t.send('go');return} // the host's screen runs it
+ guest=false;me=0;seats=[null,null,null,null];keys={};newGame();running=true;setPaused(false);$('menu').hidden=true;$('end').hidden=true;$('pause').hidden=false;toast('Go! Steal those eggs!');beep(440,.12,'triangle',.06);cv.focus()}
 $('play').onclick=start;$('again').onclick=start;
-$('toMenu').onclick=()=>{$('end').hidden=true;$('menu').hidden=false};
+$('toMenu').onclick=()=>{want=false;$('play').textContent='Play';$('end').hidden=true;$('menu').hidden=false};
 $('diffs').onclick=e=>{const b=e.target.closest('button');if(!b)return;diff=+b.dataset.d;document.querySelectorAll('#diffs button').forEach(x=>x.classList.toggle('on',x===b))};
 $('pause').onclick=()=>{if(running)setPaused(!paused);cv.focus()};
 // the hub listens for this and goes back to the game picker

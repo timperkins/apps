@@ -2,6 +2,7 @@
 // win or get knocked out. It updates everything (heroes, monsters, bosses, loot, effects)
 // and draws the dungeon with torch light, shadows and lots of sparkly bits.
 import { drawBlocky, gait, type Walk } from '../../hub/blocky';
+import { nameTag, seeded, type Other } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import {
   BOSSES, FLOORS_PER_THEME, HEROES, LAST_FLOOR, MONSTERS, RARITY_WEIGHT, SHOP_FLOORS, THEMES, UPGRADES, XP_FOR_LEVEL, baseStats,
@@ -92,12 +93,22 @@ export interface RunEvents {
   chest: (choices: Upgrade[], big: boolean) => void;
   died: () => void;
   won: () => void;
+  /** The same number for everyone who delves together. */
+  seed: () => number;
   floor: (n: number, name: string, boss: boolean) => void;
   boss: (b: BossDef) => void;
   toast: (msg: string) => void;
 }
 
+/** What a hero tells the friends delving with them. `sd` is the floor's seed: only the same floor counts. */
+export interface Delver { x: number; y: number; face: number; walk: number; hero: HeroId; f: number; sd: string; atk: boolean; dmg: number }
+export type DelvingFriend = Other<Delver> & { view: Delver };
+
 export class Run {
+  /** Friends on this very floor. */
+  friends: DelvingFriend[] = [];
+  floorSeed = 0;
+  private helpT = 0;
   hero: HeroDef;
   stats: Stats;
   p: Player;
@@ -187,7 +198,9 @@ export class Run {
     this.floor = n;
     this.theme = THEMES[this.themeIndex()];
     const boss = this.isBossFloor();
-    this.d = makeDungeon(n, boss, SHOP_FLOORS.has(n) || (n > LAST_FLOOR && n % 4 === 2));
+    this.floorSeed = this.ev.seed();
+    this.friends = [];
+    this.d = makeDungeon(n, boss, SHOP_FLOORS.has(n) || (n > LAST_FLOOR && n % 4 === 2), seeded(this.floorSeed, n));
     this.monsters = []; this.bullets = []; this.pickups = []; this.teles = []; this.slashes = []; this.bolts = [];
     this.chests = []; this.pots = []; this.spikes = []; this.torches = []; this.decos = []; this.shop = []; this.fountains = [];
     this.lockedRoom = null; this.barTiles = []; this.boss = null; this.flow = null;
@@ -429,6 +442,25 @@ export class Run {
     if (Math.floor(this.clock * 4) !== Math.floor((this.clock - dt) * 4)) this.reveal();
   }
 
+  /** What friends see of you. */
+  delver(): Delver {
+    const p = this.p;
+    return { x: Math.round(p.x), y: Math.round(p.y), face: +p.face.toFixed(2), walk: +p.walkT.toFixed(2), hero: this.hero.id, f: this.floor, sd: String(this.floorSeed), atk: p.atkT > 0, dmg: Math.round(this.stats.damage) };
+  }
+  /** A friend fighting next to your monsters hurts them too. */
+  helped(dt: number, others: Other<Delver>[]) {
+    this.friends = others.filter((o): o is DelvingFriend => !!o.view && o.view.f === this.floor && o.view.sd === String(this.floorSeed));
+    if (this.over || this.paused || (this.helpT -= dt) > 0) return;
+    this.helpT = 0.4;
+    for (const o of this.friends) {
+      const v = o.view;
+      if (!v.atk) continue;
+      const reach = v.hero === 'knight' ? 90 : 240;
+      let best: Monster | null = null, bd = reach;
+      for (const m of this.monsters) { const q = Math.hypot(m.x - v.x, m.y - v.y) - m.r; if (!m.dead && m.spawnT <= 0 && q < bd && lineClear(this.d, v.x, v.y, m.x, m.y)) { bd = q; best = m; } }
+      if (best) this.hurt(best, Math.min(200, v.dmg) * 0.6, 0, 0, true);
+    }
+  }
   heal(n: number) {
     const p = this.p;
     const got = Math.min(n, this.stats.maxHp - p.hp);
@@ -1350,6 +1382,7 @@ export class Run {
     for (const k of this.pickups) add(k.y, () => this.drawPickup(ctx, k));
     for (const m of this.monsters) add(m.y + (m.boss ? 0 : 0), () => this.drawMonster(ctx, m));
     if (!this.over) add(this.p.y, () => this.drawHero(ctx, this.p.x, this.p.y, this.p.face, gait(this.p, this.p.x, this.p.y, this.clock, 35), this.p.iframes > 0 && this.p.dashT <= 0 ? this.clock : -1, this.p.whirlT > 0));
+    for (const o of this.friends) add(o.view.y, () => drawHeroSprite(ctx, o.view.hero, o.view.x, o.view.y, o.view.face, gait(`dv-friend-${o.id}`, o.view.x, o.view.y, this.clock, 35), false, 0));
     for (const pet of this.pets) add(pet.y + 40, () => this.drawPet(ctx, pet));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -1407,6 +1440,8 @@ export class Run {
     ctx.restore();
 
     this.drawLight(ctx, dark, W, H, zoom, camX, camY);
+    // friends' names, over the darkness so you can find each other
+    for (const o of this.friends) nameTag(ctx, o, (o.view.x - camX) * zoom, (o.view.y - 34 - camY) * zoom, Math.max(11, 13 * zoom));
     // floating text on top of the darkness
     ctx.save();
     ctx.scale(zoom, zoom);

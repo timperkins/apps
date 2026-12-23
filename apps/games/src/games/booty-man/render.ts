@@ -1,5 +1,6 @@
 // Booty Man drawing: an isometric canvas view of the valley, the heroes, the Booty Man, enemies, bosses and the HUD.
 import { drawBlocky, stride } from '../../hub/blocky';
+import { nameTag, type Other } from '../../net/together';
 import {
   ARENA_OFF, BIOME_COLORS, BOSSES, DOZEN, DOZEN_HEARTS, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SECRETS, placeIndexAt,
   type DozenDef, type EnemyDef, type Hero, type Speaker,
@@ -1340,7 +1341,12 @@ export interface View {
   camP: number;
 }
 
+/** What friends on the same road send: their hero (and the second one, for two on one keyboard). */
+export interface RoadSeen { x: number; p: number; fx: number; fp: number; mov: boolean; atk: boolean; down: boolean; hero: Hero; x2: number; p2: number; hero2: Hero | ''; pow: number }
+export type RoadFriend = Other<RoadSeen> & { view: RoadSeen };
+
 export class Renderer {
+  friends: RoadFriend[] = [];
   view: View = { w: 800, h: 600, z: 1, camX: 0, camP: 0 };
   private ranks = new Map<number, number[]>();
   constructor(private c: Ctx) {}
@@ -1610,6 +1616,20 @@ export class Renderer {
       items.push({ d: CLOUD_CHEST.x - CLOUD_CHEST.p, f: () => this.drawChest(ch.open, t) });
     }
     for (const pl of g.players) items.push({ d: pl.x - pl.p, f: () => this.drawPlayer(g, pl, t) });
+    for (const f of this.friends) {
+      const v = f.view;
+      const one = (x: number, p: number, hero: Hero, fx: number, fp: number, name: string) => items.push({ d: x - p, f: () => {
+        const { sx, sy } = this.toScreen(x, p), d = this.dirToScreen(fx, fp);
+        c.save();
+        c.translate(sx, sy);
+        c.scale(z * SPRITE, z * SPRITE);
+        drawHero(c, hero, { sdx: d.x, sdy: d.y, walk: v.mov ? t * 8 : 0, moving: v.mov, atk: v.atk ? 0.15 : 0, flash: false, down: v.down, wandTip: f.color });
+        c.restore();
+        nameTag(c, { name, color: f.color }, sx, sy - 44 * z, Math.max(11, 7 * z));
+      } });
+      one(v.x, v.p, v.hero, v.fx, v.fp, f.name);
+      if (v.hero2) one(v.x2, v.p2, v.hero2, v.fx, v.fp, HERO_NAME[v.hero2]);
+    }
     items.push({ d: g.buddy.x - g.buddy.p, f: () => this.drawBuddy(g.buddy, t, g.players[0]?.air ?? 0) });
     for (const w of g.wizards) items.push({ d: w.x - w.p, f: () => this.drawWizard(w, t) });
     for (const it of g.pickups) {

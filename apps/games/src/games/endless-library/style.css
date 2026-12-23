@@ -91,14 +91,15 @@
 .el-toast { background: rgba(14, 11, 32, .82); color: #fff; padding: 6px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; text-align: center; animation: el-in .25s ease-out; transition: opacity .5s; }
 .el-toast.out { opacity: 0; }
 @keyframes el-in { from { transform: translateY(-8px); opacity: 0; } }
-.el-banner { position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%); font-family: Marcellus, Georgia, serif; font-size: clamp(28px, 5.4vw, 56px); color: #fff4d8; text-align: center; width: 92vw; text-shadow: 0 3px 0 #3a2410, 0 0 26px rgba(0,0,0,.7); }
+.el-banner { position: absolute; top: 36%; left: 50%; transform: translate(-50%, -50%); font-family: Marcellus, Georgia, serif; font-size: clamp(28px, 5.4vw, 56px); color: #fff4d8; text-align: center; width: 92vw; text-shadow: 0 3px 0 #3a2410, 0 0 26px rgba(0,0,0,.7); }
 .el-banner small { display: block; font-family: 'Nunito Sans', system-ui, sans-serif; font-size: 18px; font-weight: 700; margin-top: 6px; color: #ffe6a0; }
 .el-banner.pop { animation: el-pop .55s cubic-bezier(.2,1.6,.4,1); }
 @keyframes el-pop { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } }
 .el-ko { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); background: rgba(246, 241, 226, .92); color: #2a2440; padding: 12px 20px; border-radius: 14px; font-size: 20px; font-weight: 900; text-align: center; }
 .el-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(30, 20, 60, .7); opacity: 0; transition: opacity .35s; }
 .el-hurt.on { opacity: 1; transition: none; }
-.el-hint { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.el-hint { position: absolute; left: 50%; bottom: 146px; transform: translateX(-50%); width: max-content; max-width: min(860px, 88vw); padding: 5px 14px; border-radius: 12px; background: rgba(14, 11, 32, .7); color: #fff; font-size: 13px; text-align: center; }
+.el-hint:empty { display: none; }
 
 /* story */
 .el-talk { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(760px, 94vw); background: linear-gradient(#f9f3e2, #efe4c6); color: #2a1f14; border: 3px solid #a8743a; border-radius: 16px; padding: 16px 20px 14px 96px; box-shadow: 0 12px 40px rgba(0,0,0,.6); pointer-events: auto; z-index: 4; min-height: 110px; }
@@ -148,3 +149,98 @@
 .el-sudden button em { margin-left: auto; font-style: normal; color: #c8402a; }
 .el-sudden kbd { font: 700 11px monospace; background: #3a2410; color: #fff; border-radius: 4px; padding: 1px 5px; }
 @keyframes el-pop { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* word spells */
+.el-slot.el-spell { width: 104px; overflow: hidden; }
+.el-slot.el-spell small { padding: 0 3px; }
+.el-slot.el-spell i, .el-tspell i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(5, 4, 15, .72); pointer-events: none; }
+.el-slot.el-spell.ready { border-color: #5ad88a; }
+.el-tspell { overflow: hidden; border: 3px solid #ff7a2a; }
+.el-tspell.ready { box-shadow: 0 0 0 3px rgba(90, 216, 138, .8); }
+.el-tspell.plus { box-shadow: 0 0 0 4px #ffd23a; }
+.el-wordcard { width: min(96vw, 760px); max-height: 92vh; overflow-y: auto; touch-action: pan-y; }
+.el-line { text-align: center; font-family: Marcellus, Georgia, serif; font-size: 30px; padding: 8px; border-radius: 8px; background: #f6f1e2; color: #3a2410; text-shadow: none; }
+.el-line b { font-weight: 700; -webkit-text-stroke: .6px rgba(58, 36, 16, .6); }
+.el-wg { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.el-wg button { display: grid; grid-template-columns: 34px 1fr; column-gap: 6px; align-items: center; text-align: left; border: 2px solid rgba(242,181,68,.25); border-radius: 10px; background: #0e0b20; color: #f3efe6; padding: 6px 8px; }
+.el-wg button span { font-size: 24px; grid-row: 1 / 3; text-align: center; font-weight: 900; color: #ffd23a; }
+.el-wg button b { font-size: 14px; }
+.el-wg button small { font-size: 11px; color: #c9c3dc; line-height: 1.25; }
+.el-wg button.on { border-color: #ffd23a; background: #4a3410; }
+.el-wg button:disabled { opacity: .55; cursor: default; }
+.el-letters { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 118px); transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.el-letters b { display: inline-grid; place-items: center; width: 40px; height: 44px; margin: 0 3px; border-radius: 8px; border: 3px dashed #f2a01a; background: rgba(14, 11, 32, .7); color: #c9c3dc; font: 900 26px Georgia, serif; }
+.el-letters b.on { background: #fff6d0; color: #c8402a; border-style: solid; }
+.el-letters small { display: block; font-weight: 800; font-size: 12px; color: #ffe6a0; text-shadow: 0 1px 3px #000; margin-top: 3px; }
+.el-vote .pages button { width: 220px; }
+.el-vote .pages u { color: #ffd23a; text-decoration: none; font-weight: 800; }
+
+.el-banner.long { font-size: clamp(22px, 3.6vw, 40px); }
+.el.picking .el-touch, .el.picking .el-cross, .el.picking .el-slots { display: none; }
+
+/* phones: health on the left and buttons on the right in the first row, then the goal under them */
+.el.touch .el-tspell { right: 28px; bottom: 270px; width: 62px; height: 62px; font-size: 28px; }
+.el.touch .el-ink { font-size: 14px; padding: 4px 10px; }
+.el.touch .el-hint { bottom: 350px; }
+.el.touch .el-prompt { bottom: 82px; }
+@media (max-width: 700px) {
+  .el-hp { left: 8px; width: 36vw; padding: 6px 10px; font-size: 13px; }
+  .el-right { right: 8px; }
+  .el-btns { gap: 4px; }
+  .el-btns button { height: 36px; min-width: 36px; padding: 0 6px; }
+  .el.touch .el-goal, .el-goal { top: calc(max(12px, env(safe-area-inset-top)) + 84px); max-width: none; width: calc(100vw - 16px); font-size: 14px; padding: 5px 10px; }
+  .el-goal small { font-size: 12px; }
+  .el-boss { top: calc(max(12px, env(safe-area-inset-top)) + 156px); font-size: 16px; }
+  .el-letters { top: calc(max(12px, env(safe-area-inset-top)) + 204px); }
+  .el-toasts { top: 212px; width: 90vw; }
+  .el-arrow { top: 36%; }
+  .el-banner { top: 44%; }
+  .el-letters small { display: none; }
+  .el-banner small { font-size: 15px; }
+  .el-sudden { top: auto; bottom: 350px; right: 8px; }
+  .el-scores { top: 180px; }
+  .el-vote { width: 96vw; gap: 8px; }
+  .el-vote h2 { font-size: 24px; }
+  .el-vote .opts { flex-direction: column; width: 100%; }
+  .el-vote .opts button, .el-vote .pages button { width: 100%; display: grid; grid-template-columns: 56px 1fr auto; column-gap: 8px; text-align: left; padding: 8px 12px; align-items: center; }
+  .el-vote .opts button span { font-size: 26px; grid-row: 1 / 3; }
+  .el-vote .opts button em { grid-column: 3; grid-row: 1 / 3; }
+  .el-vote .opts button small { grid-column: 2; }
+  .el-vote .el-story { font-size: 17px; padding: 10px 14px; }
+  .el-line { font-size: 24px; }
+}
+/* phones held sideways */
+@media (max-height: 480px) {
+  .el-hp { width: 26vw; padding: 4px 10px; }
+  .el.touch .el-goal { max-width: 44vw; font-size: 13px; padding: 4px 10px; }
+  .el-goal small { font-size: 11px; }
+  .el-boss { top: auto; bottom: 74px; width: 36vw; left: 40%; font-size: 13px; }
+  .el-boss .el-bar { height: 10px; margin-top: 2px; }
+  .el-letters { top: 86px; }
+  .el-letters b { width: 30px; height: 32px; font-size: 19px; }
+  .el-toasts { top: 74px; width: 46vw; }
+  .el-letters small { display: none; }
+  .el-toast { font-size: 12px; }
+  .el.touch .el-tspell { right: 180px; bottom: 90px; }
+  .el.touch .el-tuse { right: 172px; bottom: 164px; }
+  .el.touch .el-tatk { bottom: 84px; }
+  .el.touch .el-tswap { right: 108px; bottom: 90px; }
+  .el.touch .el-tjump { bottom: 174px; }
+  .el.touch .el-tburst { right: 100px; bottom: 164px; }
+  .el.touch .el-tride { right: 180px; bottom: 20px; }
+  .el.touch .el-hint { bottom: 76px; max-width: 46vw; font-size: 11px; }
+  .el.touch .el-slots { left: 40%; }
+  .el-vote h2 { font-size: 20px; }
+  .el-vote button { width: 150px; padding: 6px; }
+  .el-vote { width: 98vw; gap: 5px; top: 58%; }
+  .el-vote .opts { flex-wrap: nowrap; }
+  .el-vote .pages button { width: 32%; }
+  .el-vote button b { font-size: 13px; }
+  .el-vote button small { font-size: 11px; }
+  .el-banner { top: 50%; }
+  .el-banner small { font-size: 13px; }
+  .el-vote button span { font-size: 24px; }
+  .el-vote .el-story { font-size: 14px; padding: 6px 12px; line-height: 1.3; }
+  .el-sudden { top: 92px; padding: 6px; gap: 3px; width: 250px; }
+  .el-sudden button { font-size: 12px; padding: 4px 7px; }
+}

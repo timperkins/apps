@@ -1,4 +1,4 @@
-// O&D lives in its own app at od.trom.dev (with its own 2-player mode and saves).
+// O&D lives in its own app at od.trom.dev (with its own mode for up to 4 players and saves).
 // The hub shows it full screen in a frame, with a button back to the games.
 import type { GameModule } from '../types';
 

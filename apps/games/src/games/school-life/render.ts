@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stageOf, type Look } from './data';
+import type { Other } from '../../net/together';
 import type { Game, Person } from './game';
 import { browOf, faceOf } from '../../hub/character';
 import { CRACK, DOOR_SIGNS, FRONT_DOORS, H, ROOMS, SECRET, TILE, W, WALL_H, tileX, toTile, type Prop, type School } from './world';
@@ -178,6 +179,10 @@ function ceilingTex() {
 }
 
 // ---------- people ----------
+/** What a friend at your school sends. dx and dz are the way they face. */
+export interface AtSchool { x: number; z: number; dx: number; dz: number; walk: number; mov: boolean; run: boolean; sit: boolean; hid: boolean; g: 'b' | 'g' }
+export type Classmate = Other<AtSchool> & { view: AtSchool };
+
 export interface Rig {
   root: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; head: THREE.Group;
   smile: THREE.Object3D; frown: THREE.Object3D; key: string; bat?: THREE.Object3D; shadow: THREE.Mesh; hip: number;
@@ -386,6 +391,8 @@ export class Renderer {
   cam: THREE.PerspectiveCamera;
   private game: Game;
   private rigs = new Map<string, Rig>();
+  /** Friends playing on other devices, at the same school. */
+  classmates: Classmate[] = [];
   private me!: Rig;
   private meKey = '';
   private walls: THREE.Object3D[] = [];
@@ -794,11 +801,11 @@ export class Renderer {
   private secretFloor: THREE.Mesh | null = null;
 
   // ---------- people ----------
-  private rigKey(p: Person) {
+  private rigKey(p: Pick<Person, 'kind'>) {
     const g = this.game;
     return `${g.grade >= 13 ? stageOf(g.grade) : stageOf(g.grade)}|${g.scale.toFixed(2)}|${g.grade >= 19 ? 1 : 0}${g.grade >= 21 ? 1 : 0}|${p.kind}`;
   }
-  private rigFor(p: Person): Rig {
+  private rigFor(p: Pick<Person, 'id' | 'kind' | 'look' | 'g'>): Rig {
     const g = this.game;
     let r = this.rigs.get(p.id);
     const key = this.rigKey(p);
@@ -870,6 +877,15 @@ export class Renderer {
       const lunchSit = p.state === 'seated' && g.school.roomOf(p.x, p.z) === 'cafeteria';
       const happy = p.kind === 'zombie' ? true : p.kind === 'student' || p.kind === 'bully' ? p.friend > -20 : true;
       this.pose(r, p, { sit: sit || lunchSit, zombie: p.kind === 'zombie', happy, hit: p.hit > 0 ? p.hit : 0, y: floorY(p.x, p.z) });
+      r.root.visible = true;
+    }
+    for (const f of this.classmates) {
+      const v = f.view, c = f.char, id = `friend${f.id}`;
+      if (v.hid) continue;
+      const style = { none: 0, short: 0, spiky: 1, wavy: 2, curly: 2, afro: 2, ponytail: 3, long: 5 }[c.hair] ?? 0;
+      const r = this.rigFor({ id, kind: 'student', g: v.g, look: { skin: c.skin, hair: c.hairColor, hairStyle: style, shirt: c.shirtColor, pants: c.pantsColor, shoes: c.shoes, glasses: c.glasses !== 'none' } });
+      seen.add(id);
+      this.pose(r, { x: v.x, z: v.z, dir: Math.atan2(v.dx, v.dz), moving: v.mov, walk: v.walk, running: v.run, swing: 0 }, { sit: v.sit, y: floorY(v.x, v.z) });
       r.root.visible = true;
     }
     for (const [id, r] of this.rigs) if (!seen.has(id)) { this.scene.remove(r.root); this.rigs.delete(id); }
@@ -1018,7 +1034,7 @@ export class Renderer {
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h };
   }
   /** Head height of a person, for speech bubbles. */
-  headY(p: Person) {
+  headY(p: Pick<Person, 'kind'>) {
     const g = this.game;
     const kid = p.kind === 'student' || p.kind === 'bully';
     return (kid ? g.scale : 1) * 1.85;

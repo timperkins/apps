@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { DEFAULT_CHARACTER, type Character } from '../../hub/character';
 import { addToTorso, bakeRig, blockGeo, buildPerson, chibify, mat, stout, toon, type Rig } from '../zombie-invasion/models';
 import { FLOWERS, SPLASHES, SWORDS } from './data';
+import { pageFolk, pageMonster } from './page-models';
 
 export { mat, toon };
 
@@ -55,7 +56,7 @@ export function paper() {
 /** The picture on a book portal's pages: a little painting of the world inside. */
 export function bookArt(id: string) {
   return canvasTex(512, 320, (c) => {
-    const sky: Record<string, [string, string]> = { gulch: ['#4a8ae0', '#ffd8a0'], frost: ['#6a8ac0', '#eef4ff'], jungle: ['#3a9ab8', '#d8f0c0'], margin: ['#1a1a1a', '#3a3a3a'] };
+    const sky: Record<string, [string, string]> = { gulch: ['#4a8ae0', '#ffd8a0'], frost: ['#6a8ac0', '#eef4ff'], jungle: ['#3a9ab8', '#d8f0c0'], candy: ['#ff9ac8', '#fff4d8'], moon: ['#0c0c2a', '#6a5a9a'], unwritten: ['#fff8e0', '#ffe6a0'], margin: ['#1a1a1a', '#3a3a3a'] };
     const [a, b] = sky[id] ?? ['#333', '#999'];
     const gr = c.createLinearGradient(0, 0, 0, 320);
     gr.addColorStop(0, a); gr.addColorStop(1, b);
@@ -82,6 +83,21 @@ export function bookArt(id: string) {
       c.fillStyle = '#a8e0ff'; c.fillRect(240, 90, 30, 170);
       c.fillStyle = '#1e5a2a'; for (const [x, r] of [[60, 70], [150, 50], [400, 80], [480, 60]]) { c.beginPath(); c.arc(x, 150, r, 0, Math.PI * 2); c.fill(); }
       c.fillStyle = '#7a5a3a'; for (const x of [60, 400]) c.fillRect(x - 8, 150, 16, 120);
+    } else if (id === 'candy') {
+      c.fillStyle = '#ffe8d0'; c.fillRect(0, 230, 512, 90);
+      for (const [x, y, w, col] of [[150, 200, 220, '#e8b468'], [180, 140, 160, '#ff9ac8'], [210, 90, 100, '#fff8ec']] as const) { c.fillStyle = col; c.fillRect(x, y, w, 60); c.fillStyle = '#ffffff'; c.fillRect(x, y, w, 12); }
+      c.fillStyle = '#d8283a'; c.beginPath(); c.arc(260, 76, 16, 0, Math.PI * 2); c.fill();
+      for (const [x, col] of [[60, '#5ac8ff'], [430, '#9a6aff'], [100, '#ffd23a']] as const) { c.fillStyle = '#ffffff'; c.fillRect(x - 4, 170, 8, 100); c.fillStyle = col; c.beginPath(); c.arc(x, 160, 32, 0, Math.PI * 2); c.fill(); }
+    } else if (id === 'moon') {
+      c.fillStyle = '#fff8d8'; for (let i = 0; i < 40; i++) c.fillRect((i * 97) % 512, (i * 53) % 220, 3, 3);
+      c.fillStyle = '#d8d4ea'; c.beginPath(); c.arc(256, 420, 260, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#a8a4c4'; for (const [x, y, r] of [[180, 230, 26], [300, 260, 38], [380, 220, 18]]) { c.beginPath(); c.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#e8f4ff'; c.fillRect(236, 90, 40, 80); c.fillStyle = '#e0304a'; c.beginPath(); c.moveTo(232, 90); c.lineTo(256, 44); c.lineTo(280, 90); c.fill();
+    } else if (id === 'unwritten') {
+      c.strokeStyle = 'rgba(120,90,40,.35)'; c.lineWidth = 4;
+      for (let y = 60; y < 310; y += 36) { c.beginPath(); c.moveTo(24, y); c.lineTo(488, y); c.stroke(); }
+      c.fillStyle = '#c8402a'; c.font = 'italic 700 46px Georgia, serif'; c.textAlign = 'center';
+      c.fillText('Once upon', 128, 150); c.fillText('a ______', 384, 150);
     } else {
       c.fillStyle = '#f4f2ec'; c.font = '700 64px Georgia, serif'; c.textAlign = 'center';
       c.fillText('?', 256, 190);
@@ -524,7 +540,7 @@ function monster(k: number): Monster {
     case 22: return mossjaw();
     case 23: return blank();
     case 30: return cocoon();
-    default: return blot();
+    default: return pageMonster(k) ?? blot();
   }
 }
 
@@ -534,6 +550,7 @@ const PEOPLE: Record<string, Character> = {
   aldous: { ...DEFAULT_CHARACTER, skin: '#f6d7b8', hair: 'short', hairColor: '#d8d8d8', shirt: 'suit', shirtColor: '#b8c0d0', pants: 'pants', pantsColor: '#9aa3ad', shoes: '#3a3f4a', cape: 'long', capeColor: '#c62828' },
   wren: { ...DEFAULT_CHARACTER, skin: '#c68a5a', hair: 'curly', hairColor: '#2a1a10', shirt: 'suit', shirtColor: '#8ac0f0', pants: 'skirt', pantsColor: '#3c7be0', shoes: '#ffffff', hat: 'crown', hatColor: '#f0c43a', cape: 'long', capeColor: '#ffffff', necklace: 'pearls' },
   juniper: { ...DEFAULT_CHARACTER, skin: '#f2c9a0', hair: 'wavy', hairColor: '#2a1a10', shirt: 'hoodie', shirtColor: '#8a5ad8', pants: 'skirt', pantsColor: '#3a2a5a', shoes: '#3a2a5a', necklace: 'medal' },
+  tilly: { ...DEFAULT_CHARACTER, skin: '#f6d7b8', hair: 'curly', hairColor: '#ff6fb4', shirt: 'tee', shirtColor: '#ffffff', pants: 'overalls', pantsColor: '#ff6fb4', shoes: '#c8283a', necklace: 'scarf' },
   gus: { ...DEFAULT_CHARACTER, skin: '#e0a878', hair: 'afro', hairColor: '#5a3618', shirt: 'tank', shirtColor: '#6a8a4a', pants: 'overalls', pantsColor: '#8a5a2b', shoes: '#3a3f4a' },
   page: { ...DEFAULT_CHARACTER, skin: '#f4f0e4', hair: 'spiky', hairColor: '#e4e0d6', shirt: 'tee', shirtColor: '#ffffff', pants: 'shorts', pantsColor: '#e4e0d6', shoes: '#14141e', necklace: 'scarf' },
 };
@@ -619,6 +636,8 @@ export function buildFolk(who: string): THREE.Group {
   if (who === 'brindle') return bunny();
   if (who === 'marina') return mermaid();
   if (who === 'cinder') return dragonPup();
+  const page = pageFolk(who);
+  if (page) return page;
   const look = PEOPLE[who] ?? DEFAULT_CHARACTER;
   const rig = bakeRig(chibify(buildPerson(look)));
   const g = new THREE.Group();

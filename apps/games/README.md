@@ -22,6 +22,9 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - **Visit each other** (`src/net/visit.ts`): Breezy Isle, Pixel Art and Sprout Hollow. Everyone keeps their own board; the owner holds the real one and is the only one who saves it. A visitor gets a copy, and every change goes to everyone looking at that board. While away, your own board is kept aside (`kept`) and friends can still change it.
 - **Same place, own adventure**: Leviathan Lure (sea monsters pay everyone), Musitions (friends' songs glide by, `farNote`), Trade Winds (side by side is faster, pirate gold is shared), Greatest Hits (friends zap monsters near them), Shadowpaw (a stolen treasure gives friends a gadget), Zero to King (favors pay friends nearby), Shifter (gems and stars heal friends), Diamond Mine (a tenth of a haul as a tip), Satchel of Spells (won fights heal friends 3), Purrista (every fifth drink serves a friend's customer), Tower Defence (a cleared wave sends coins).
 - **Skystitch**: friends on the same picture stitch it together. **Dictanary**: friends' words as chips. **Castle Wars**: attack a copy of a friend's castle; it pays gold but doesn't unlock kingdoms.
+- **Walk the same world**: A New Island 1 and 2, Doomvault (same dungeon from the room's seed), citys, Catch It, Jarlings, Booty Man, School Life, Big Little Life. Friends show up where they are in their own copy, hits near a friend's enemies count, and finishing something (a quest, a boss, a grade) sends everyone a small gift.
+- **Games on their own page** (`public/*.html`) use `framedFriends()` in `src/net/framed.ts`: the hub makes the room and the page gets it as `window.tg.t`, with a `friends` event when it's ready. Football, Lifetime, Pet Simulator and Darkness Rising share a world that way.
+- **Nest Raiders**: one real match. Up to 4 friends each fly a bird on their own device, the host's page moves the eggs and the computer birds. If the host leaves, the next host starts from the match on their own screen.
 - **Thunder Drift**: a real race. Friends' cars (`Car.remote`) take the places of computer cars and are driven on their own device; if someone leaves, the computer drives on. Pausing doesn't stop a race with friends.
 
 ## Mods, settings and Advanced mode (every game)
@@ -1141,7 +1144,7 @@ An original action roguelike (code, monsters, bosses, art and sounds all made fo
 
 ## O&D
 
-O&D is its own app (`apps/od`, at od.trom.dev, with its own 2-player mode and saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
+O&D is its own app (`apps/od`, at od.trom.dev, with its own mode for up to 4 players and its own saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
 
 ## Snatchlings
 
@@ -1211,6 +1214,16 @@ From Tim's "tiny bit of every game" idea list: a floating school in the sky wher
 - Fewer timers: knocked out for 3 seconds (was 7), the Tourney has no clock (it ends when every person finishes), no wait between library quizzes, turrets last 40 seconds.
 - Progress (class, level, mastery, talents, beasts and their size, robe, story step, deepest floor, House Cup) is saved in `localStorage` `mythmash-v1`.
 - `npm run mythmash-check` plays Year One headless, from arriving to stopping Vesper, then every lesson twice (once with the tester playing, once bots only) and checks each ends and gives out House Cup points. Then `mythmash-under-check.ts` checks every mark, talent and skill, and an autopilot that walks, dodges and can be knocked out plays Year Two down to floor 11, with bots and alone.
+
+## The Endless Library
+
+Up to 8 Inkwardens jump into Professor Quill's books, write the story's blanks together and play what they wrote. Code: `src/games/endless-library/` (`sim.ts` is the host's game, `data.ts` the places, monsters and story, `world.ts` the ground, `render.ts` and the model files the drawing).
+
+- **Word spells** (`words.ts`, `magic.ts`): write your own spell from a describing word, a thing and a punctuation mark ("A Flaming Whale!"), 8 x 8 x 6 in all. T writes it, V or 3 casts it. Freed story folk teach their words, bosses give the marks. Monsters can't stand one describing word each (double damage). Some monsters carry a word of their own: beat one and the next spell is ready at once with that word on top. What you know is saved as one number (`vocab`); saves from before spells get the words of the folk they already freed.
+- **Bosses write their own endings** (`pages.ts`): at two thirds and one third of its health a boss hides behind its words. Collect the glowing letters and your word (NAP, OOPS, CAKE...) happens instead. No clock.
+- **Page's own stories**: after the Untitled Book, the Sugar Pages (cake, splitting gummy bears, Queen Meringue) and the Paper Moon (low gravity, Star Hoppers, the Sleepless Moth) open. Models in `page-models.ts`.
+- **The Unwritten Book** (opens after Dustwater Gulch): goes on forever. After each page the team votes on the next one: a place, something to do (cocoons, missing letters, grey circles to paint, a cart to bring home) and which word the monsters have. Every third page has a villain. If everyone is paper at once the page starts over, a bit easier. You can start again just past the last villain you beat.
+- `npm run library-check` plays all six books with 1, 4 and 8 bots, a Story Night, every word spell, and the Unwritten Book alone and with 4 (`books`, `spells` or `pages` after the command runs one part).
 
 ## Big Little Life
 
