@@ -1,5 +1,5 @@
 // Zero to King: all the drawing, on one 2D canvas. Buildings and moldy food are drawn once and kept as pictures.
-import { drawBlocky, type BlockyLook } from '../../hub/blocky';
+import { drawBlocky, gait, type BlockyLook } from '../../hub/blocky';
 import { shade, type Character } from '../../hub/character';
 import { drawJumper, myJumper } from '../boing-up/jumper';
 import { ASKS, FOUNTAIN, HOMES, OUTFIT_COLORS, PEOPLE, PIGS, POND, SPOTS, STAGE, BUILDS, kingdom, plotsOf, sizeOf, spot, type BKind, type KId, type Place } from './data';
@@ -208,15 +208,15 @@ const BANDIT: BlockyLook = { skin: '#e0a878', hair: '#2a1a10', shirt: '#3a3a48',
 
 function drawFoe(c: C, f: Foe, t: number) {
   c.save(); if (f.flash > 0) c.filter = 'brightness(1.9)';
-  const st = Math.sin(f.step * 3);
+  const st = Math.sin(f.step * 3), tall = f.kind === 'king' ? 190 : f.n === 9 ? 104 : f.kind === 'bandit' ? 60 : 54, g = gait(f, f.x, f.y, t, tall);
   if (f.kind === 'rat') {
     oval(c, f.x, f.y, 15, 5, 'rgba(0,0,0,.22)'); c.translate(f.x, f.y); c.scale(f.face, 1); c.strokeStyle = '#d89aa0'; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, -7); c.quadraticCurveTo(-28, -14 + st * 5, -32, -4); c.stroke();
     oval(c, 0, -9, 16, 10, '#7a7078'); oval(c, 14, -11, 8, 7, '#8a8088'); oval(c, 10, -19, 5, 5, '#d89aa0'); oval(c, 22, -10, 2.4, 2.4, '#e87a8a'); oval(c, 16, -13, 1.7, 1.7, '#201820'); box(c, -8 + st * 3, -3, 5, 4, '#5a5058', 2); box(c, 6 - st * 3, -3, 5, 4, '#5a5058', 2);
   } else if (f.kind === 'king') {
-    drawBlocky(c, f.x, f.y, 190, { skin: '#a8cc5a', hair: '#5a7a34', shirt: '#7a3a8a', pants: '#5a4030', style: 'bald', trim: '#ffcf3a' }, { look: f.face * 0.7, step: st, arms: f.cd < 0.5 ? 0.8 : 0.1 });
+    drawBlocky(c, f.x, f.y, 190, { skin: '#a8cc5a', hair: '#5a7a34', shirt: '#7a3a8a', pants: '#5a4030', style: 'bald', trim: '#ffcf3a' }, { look: f.face * 0.7, walk: g, arms: f.cd < 0.5 ? 0.8 : 0.1 });
     crown(c, f.x, f.y - 186, 74); for (const [x, y, r] of [[-26, -120, 9], [30, -90, 12], [-20, -76, 8], [22, -152, 6]]) oval(c, f.x + x, f.y + y, r, r * 0.8, 'rgba(80,130,50,.55)');
     for (let i = 0; i < 3; i++) { const a = t * 2.4 + i * 2.1; oval(c, f.x + Math.cos(a) * 74, f.y - 110 + Math.sin(a * 1.3) * 40, 3, 3, '#2a2a2a'); }
-  } else drawBlocky(c, f.x, f.y, f.n === 9 ? 104 : f.kind === 'bandit' ? 60 : 54, f.kind === 'bandit' ? BANDIT : f.kind === 'flinger' ? GREEN2 : GREEN, { look: f.face, step: st, arms: f.kind === 'flinger' && f.cd < 0.4 ? 1 : 0 });
+  } else drawBlocky(c, f.x, f.y, tall, f.kind === 'bandit' ? BANDIT : f.kind === 'flinger' ? GREEN2 : GREEN, { look: f.face, walk: g, arms: f.kind === 'flinger' && f.cd < 0.4 ? 1 : 0 });
   c.restore();
   if (f.hp < f.max && f.kind !== 'king') { const w = 40, y = f.y - (f.kind === 'rat' ? 36 : f.n === 9 ? 116 : 72); box(c, f.x - w / 2 - 2, y - 2, w + 4, 9, INK, 4); box(c, f.x - w / 2, y, (w * Math.max(0, f.hp)) / f.max, 5, '#ff5f5f', 3); }
 }
@@ -231,15 +231,15 @@ function hero(c: C, G: Game, x: number, y: number, t: number, me: Character) {
   const o: Character = { ...me };
   if (!king) { o.shirtColor = OUTFIT_COLORS[G.s.items.outfit]; if (G.s.items.outfit === 0) { o.pantsColor = '#6a5a42'; o.shoes = me.skin; } o.cape = G.s.items.outfit >= 3 ? 'cape' : 'none'; o.hat = 'none'; o.shirt = 'tee'; }
   else { o.shirtColor = '#8a2f8f'; o.shirt = 'suit'; o.cape = 'long'; o.capeColor = '#d23a4a'; o.hat = 'crown'; o.hatColor = '#ffcf3a'; }
-  const walk = Math.sin(p.step * 3), hop = Math.abs(walk) * (p.step ? 4 : 0);
+  const g = gait(p, p.x, p.y, t, PLAYER_H), across = Math.abs(g.side) * g.amount, carry = Math.sin(g.at) * across; // the broom goes where the hand goes
   oval(c, x, y, 24, 8, 'rgba(0,0,0,.25)');
-  c.save(); c.translate(x, y - hop); c.rotate(p.step ? walk * 0.045 : 0); if (p.stun > 0) c.rotate(Math.sin(t * 40) * 0.06);
-  drawJumper(c, o, PLAYER_H, { facing: p.face, arms: p.swing > 0 ? 0.55 : G.show ? 0.5 + Math.sin(t * 8) * 0.4 : p.step ? 0.1 : 0.04, t, ko: p.stun > 0.4 });
+  c.save(); c.translate(x, y); if (p.stun > 0) c.rotate(Math.sin(t * 40) * 0.06);
+  drawJumper(c, o, PLAYER_H, { facing: p.face, arms: p.swing > 0 ? 0.55 : G.show ? 0.5 + Math.sin(t * 8) * 0.4 : 0.04, t, ko: p.stun > 0.4, walk: g, back: g.back });
   if (G.s.items.outfit === 0 && !king) { box(c, -9, -29, 8, 7, '#a08a5a', 1); box(c, 3, -22, 7, 6, '#6a5a3a', 1); }
   if (p.stink > 0) for (let i = 0; i < p.stink; i++) oval(c, [-10, 9, -3, 13, -14][i], [-52, -34, -22, -58, -36][i], 6, 5, ['#a8c84a', '#d8683a', '#8aa84a', '#e0c04a', '#7a9a3a'][i]);
   // the broom (and what it turns into)
   if (!G.show) {
-    const lv = G.s.items.broom; c.save(); c.translate(p.face * 19, -26);
+    const lv = G.s.items.broom; c.save(); c.translate(p.face * (19 - across * 5) - carry * 9, -26 - Math.abs(carry) * 2);
     c.rotate(p.face * (p.swing > 0 ? 2.5 - (p.swing / 0.34) * 2.6 : 0.35));
     if (lv < 2) { box(c, -2.2, -42, 4.4, 58, '#9a6c3e', 2); if (lv === 0) poly(c, [-6, -40, -12, -64, 12, -64, 6, -40], '#e0b84a', 1.5); else for (let i = 0; i < 5; i++) oval(c, -10 + i * 5, -50 - (i % 2) * 5, 5, 12, i % 2 ? '#e8e8f0' : '#cfd4e2'); }
     else if (lv < 4) { poly(c, [-5, -8, -5, -52, 0, -62, 5, -52, 5, -8], lv === 2 ? '#c89458' : '#dfe6f0', 1.5); box(c, -11, -10, 22, 5, '#8a5a2a', 2); box(c, -2.4, -6, 4.8, 16, '#5a3a20', 2); }
@@ -250,15 +250,16 @@ function hero(c: C, G: Game, x: number, y: number, t: number, me: Character) {
   if (p.swing > 0) { const k = 1 - p.swing / 0.34; c.strokeStyle = `rgba(255,255,255,${0.7 * (1 - k)})`; c.lineWidth = 9; c.beginPath(); c.ellipse(x, y - 26, 62, 46, 0, k * 5 - 1.6, k * 5 + 0.6); c.stroke(); }
   const q = G.quest; let hold = '';
   if (q?.kind === 'pie' && !q.done) hold = '🥧'; else if (q?.kind === 'chicken' && q.done) hold = '🐔'; else if (q?.full || G.bucket) hold = '🪣';
-  if (hold) emoji(c, hold, x, y - hop - PLAYER_H - 22 + Math.sin(t * 5) * 2, 30);
-  if (G.s.items.umbrella && p.umb <= 0 && !hold && !G.show) emoji(c, '☂️', x - p.face * 24, y - hop - 48, 24);
+  if (hold) emoji(c, hold, x, y - PLAYER_H - 22 + Math.sin(t * 5) * 2, 30);
+  if (G.s.items.umbrella && p.umb <= 0 && !hold && !G.show) emoji(c, '☂️', x - p.face * 24, y - 48, 24);
   if (p.stink >= 2) stinkLines(c, x, y - PLAYER_H - 4, p.stink, t);
 }
 
 function person(c: C, G: Game, n: Npc, t: number) {
   const town = G.place === 'town', l = town ? G.like(n.i) : G.happy() * 1.6 - 60, look = PEOPLE[n.i].look, kid = n.i === 14 || n.i === 15;
   const cheer = G.show && G.show.lastT > 0 && G.show.last !== 'Oops!' && G.show.last !== 'Missed!';
-  drawBlocky(c, n.x, n.y, kid ? 46 : 60, look, { look: n.face * 0.8, step: n.step ? Math.sin(n.step * 3) : 0, arms: n.arm > 0 ? 0.95 : cheer ? 0.5 + Math.abs(Math.sin(t * 9 + n.i)) * 0.5 : 0 });
+  const g = gait(n, n.x, n.y, t, kid ? 46 : 60);
+  drawBlocky(c, n.x, n.y, kid ? 46 : 60, look, { look: n.face * 0.8, walk: g, back: g.back && n.arm <= 0, arms: n.arm > 0 ? 0.95 : cheer ? 0.5 + Math.abs(Math.sin(t * 9 + n.i)) * 0.5 : 0 });
   const top = n.y - (kid ? 52 : 68) - (look.hatKind === 'top' ? 12 : 0);
   if (n.sayT > 0) { return; }
   if (n.ask && !G.quest) { const b = Math.sin(t * 5 + n.i) * 3; c.fillStyle = '#ffd23a'; c.strokeStyle = INK; c.lineWidth = 2.5; c.beginPath(); c.arc(n.x, top - 14 + b, 14, 0, TAU); c.fill(); c.stroke(); c.fillStyle = INK; c.font = `900 21px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', n.x, top - 13 + b); return; }

@@ -143,6 +143,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q or right-click special', 'E talk and use things, C switch class', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ✋ use, 🎓 class'],
   },
+  'squeeze-street': {
+    goal: 'Turn one little **lemonade stand** into a whole street, then a **factory**, then something that flies.',
+    rules: [
+      'A stand only sells while **somebody stands on its circle**. At first that’s you!',
+      'Walk up to a **lemon tree** to pick lemons, and bring them to a stand. Every lemon makes **3 cups**.',
+      'Stand on a circle with a **price** to buy it. It’s fine to pay a part now and the rest later.',
+      '**Hire a seller** and they stand there for you. Their money piles up next to the stand, so go and get it. **Pickers** bring lemons.',
+      'In the **factory** you run the Squeezer, the Bottler and the Packer yourself until you hire workers. Trucks take the crates away for big money.',
+      'Follow the **yellow arrow** if you don’t know what to do.',
+      'Friends each have their own street. **Stand on a circle together** and it goes faster, and selling 40 cups by hand sends them customers.',
+      'Launch the **lemon rocket** to open a new town where everything pays more.',
+    ],
+    keys: ['Arrows / WASD move', 'U upgrades', 'Phones: drag anywhere to move'],
+  },
   'diamond-mine': {
     goal: 'Get rich from your **secret diamond spot**, then build a **tiny kingdom** and make it a happy little society.',
     rules: [
@@ -527,10 +541,12 @@ export const RULES: Record<string, GameRules> = {
       'The host picks how many **seekers** (picked at random) and how long a round is.',
       'Hiders get **20 seconds** to hide while the seekers\' screens are dark.',
       'Hiders have **2 hearts**; a seeker\'s bat does 1. Seekers are a bit faster. A caught hider becomes a seeker.',
+      '🔊 **Noises**: now and then every hider **has to make a noise**, and picks which. 🐭 A **tiny squeak** is safe (1 point), a 🦆 **quack** is risky (3), and a 💨 **GIANT BURP** shows everybody exactly where you are, but it\'s worth **10 points**! Don\'t pick and you get the hiccups for 0.',
+      'Noise points count **double** if nobody ever finds you. The best noise maker is named at the end of the round.',
       'You only see what\'s in your line of sight: walls, trees and tall blocks block it.',
       'Powers: **Spook** goes invisible, **Moss Monster** turns into a block, **Zoomer** gets super speed, **Echo** sends out a fake copy.',
     ],
-    keys: ['WASD / arrows move', 'Space or click swing', 'E or Shift use your power', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
+    keys: ['WASD / arrows move', 'Space or click swing', 'E or Shift use your power', '1, 2 and 3 pick a noise', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons, tap a noise to pick it'],
   },
   citys: {
     goal: 'Live a happy town life: farm, make friends, upgrade your house, marry and start a family.',

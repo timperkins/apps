@@ -32,6 +32,8 @@ export interface BlockyPose {
   back?: boolean;
   /** Walk swing, -1 to 1 (0 is standing still). */
   step?: number;
+  /** A proper walk, instead of `step`: legs swing from the hip, arms swing the other way. See gait() for an easy way to get one. */
+  walk?: Walk;
   /** Arms up, 0 to 1. */
   arms?: number;
   /** Knees bent, 0 to 1 (landing). */
@@ -44,6 +46,44 @@ export interface BlockyPose {
   wind?: number;
   /** Leave out the shadow on the floor. */
   noShadow?: boolean;
+}
+
+export interface Walk {
+  /** Where in the stride they are, in radians (a full turn is two steps). */
+  at: number;
+  /** How much they are walking: 0 standing still, 1 full strides. */
+  amount: number;
+  /** Which way across the screen: -1 left, 1 right, near 0 when walking up or down it. */
+  side: number;
+}
+
+export interface Gait extends Walk { x: number; y: number; t: number; vx: number; vy: number; back: boolean }
+const gaits = new WeakMap<object, Gait>();
+/**
+ * Works out a walk from how someone really moves across the screen, so the feet keep up with the ground and stop when they do.
+ * Call it once a frame with the same `who`, where they are, the time in seconds and how tall they are drawn.
+ */
+export function gait(who: object, x: number, y: number, t: number, h: number): Gait {
+  let g = gaits.get(who);
+  if (!g) { g = { at: 0, amount: 0, side: 0, x, y, t, vx: 0, vy: 0, back: false }; gaits.set(who, g); }
+  const dt = t - g.t;
+  if (dt <= 0) return g;
+  const dx = x - g.x, dy = y - g.y;
+  g.x = x; g.y = y; g.t = t;
+  // After a pause or a jump to somewhere else, just stand there.
+  if (dt > 0.25 || Math.hypot(dx, dy) > h * 1.5) { g.vx = g.vy = g.amount = 0; g.back = false; return g; }
+  const k = 1 - Math.exp(-dt * 16);
+  g.vx += (dx / dt - g.vx) * k; g.vy += (dy / dt - g.vy) * k;
+  const v = Math.hypot(g.vx, g.vy), going = v > h * 0.12;
+  g.amount += ((going ? Math.min(1, 0.45 + v / (h * 1.6)) : 0) - g.amount) * (1 - Math.exp(-dt * 12));
+  if (g.amount < 0.02) g.amount = 0;
+  // One full turn covers about 0.73 of their height. Fast runners take longer strides instead of blurring their feet.
+  if (going) {
+    g.at = (g.at + Math.min(v / (h * 0.116), 17) * dt) % (Math.PI * 2);
+    g.side += (g.vx / v - g.side) * k;
+    g.back = g.vy < 0 && -g.vy > Math.abs(g.vx) * (g.back ? 1.1 : 1.6);
+  } else if (g.amount < 0.3) g.back = false;
+  return g;
 }
 
 const cache = new Map<string, string>();
@@ -129,12 +169,16 @@ export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h:
     c.fill();
   }
   const squash = Math.max(0, Math.min(1, p.squash ?? 0)) * 6;
-  const bob = -Math.abs(step) * 0.8 + squash + (p.sit ? 11 : 0);
-  const shoes = l.shoes ?? '#2b2530', sole = tone('#f4f1ea', 0);
+  const w = !p.sit && p.walk && p.walk.amount > 0 ? p.walk : null;
+  const across = w ? Math.min(1, Math.abs(w.side) * w.amount * 1.15) : 0, dir = w && w.side < 0 ? -1 : 1, swing = w ? Math.sin(w.at) * w.amount : 0;
+  // Walking, the hips are lowest when the feet are furthest apart.
+  const dip = w ? (1 - Math.cos(swing * 0.62)) * 8 * across - Math.abs(Math.cos(w.at)) * 0.7 * w.amount : 0;
+  const bob = -Math.abs(step) * 0.8 + squash + dip + (p.sit ? 11 : 0);
+  const shoes = l.shoes ?? '#2b2530', sole = '#f4f1ea';
   if (l.cape && !back) {
-    const w = (p.wind ?? 0) * 6, y = bob - 1.4;
+    const blow = (p.wind ?? 0) * 6, y = bob - 1.4;
     c.fillStyle = tone(l.cape, -0.12);
-    c.beginPath(); c.moveTo(-7, y - 23); c.lineTo(7, y - 23); c.lineTo(9.5 + w, y - 6); c.lineTo(-9.5 + w, y - 6); c.fill();
+    c.beginPath(); c.moveTo(-7, y - 23); c.lineTo(7, y - 23); c.lineTo(9.5 + blow, y - 6); c.lineTo(-9.5 + blow, y - 6); c.fill();
   }
   // legs: loose trousers with a cuff, and big sneakers
   if (p.sit) for (const s of [-1, 1]) {
@@ -143,6 +187,24 @@ export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h:
     if (l.shorts) box(x - 2.2, 1.6, 4.4, 2.4, l.skin, 0.5);
     box(x - 3.4 + look, 3, 6.8, 3.6, shoes, 1.4);
     box(x - 3.6 + look, 5.6, 7.2, 1.4, sole, 0.6);
+  }
+  else if (w) for (const s of [dir, -dir]) {
+    // Each leg swings from the hip: back while it's on the ground, then lifted and brought forward. The far one is a little darker.
+    const shade = s === dir ? -0.16 * across : 0;
+    const lift = Math.max(0, Math.cos(w.at) * s) * w.amount * (3.6 - across * 1.4);
+    const turn = -swing * s * 0.62 * w.side, foot = across * dir * 0.9;
+    const hipY = -12.6 + dip + squash, len = Math.max(3, (-hipY - 3.2 - lift) / Math.cos(turn));
+    c.save();
+    c.translate(s * (3.5 - across * 2.9), hipY);
+    c.rotate(turn);
+    block(-3.2, -0.6, 6.4, len + 0.8, tone(l.shorts ? l.skin : l.pants, shade), 0.7);
+    if (l.shorts) block(-3.2, -0.6, 6.4, 4.8, tone(l.pants, shade), 0.7);
+    box(-3.5, l.shorts ? 3.6 : len - 1.8, 7, 1.6, tone(l.pants, -0.22 + shade), 0.6);
+    c.translate(0, len);
+    c.rotate(-turn * 0.65);
+    box(-3.8 + foot, -0.8, 7.4, 3.2, tone(shoes, shade), 1.4);
+    box(-4.1 + foot, 1.6, 8, 1.6, tone(sole, shade), 0.6);
+    c.restore();
   }
   else for (const s of [-1, 1]) {
     const up = Math.max(0, step * s) * 2.6, x = s < 0 ? -6.7 : 0.3;
@@ -155,10 +217,12 @@ export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h:
   }
   c.translate(0, bob - 1.4);
   // arms, on their shoulders
-  for (const s of [-1, 1]) {
+  const arm = (s: number) => {
     c.save();
-    c.translate(s * 9.2, -22.4);
-    c.rotate(-s * (0.1 + arms * 2.6) + (arms ? 0 : step * 0.35));
+    // Walking, each arm swings against the leg on its side: across the screen, or up and down when they come toward you.
+    const sway = w && arms < 0.3 ? swing * s : 0;
+    c.translate(s * (9.2 - reach * (s === dir ? 3.4 : 5)), -22.4 - Math.max(0, sway) * (1 - across) * 1.6);
+    c.rotate(-s * (0.1 + arms * 2.6) + (arms ? 0 : step * 0.35) + sway * 0.62 * (w?.side ?? 0));
     box(-2.1, 4, 4.2, 5, l.skin, 1);
     if (l.sleeves !== 'none') {
       const cuff = l.sleeves === 'long' ? 7.4 : 4.9;
@@ -167,13 +231,21 @@ export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h:
     } else block(-2.3, 0, 4.6, 7, l.skin, 1.5);
     block(-2.6, 7.6, 5.2, 4.6, l.skin, 1.4);
     c.restore();
-  }
+  };
+  // Walking across the screen they turn a little: the far arm goes behind the body and the near one in front of it.
+  const reach = arms < 0.3 ? across : 0, turned = reach > 0.4;
+  arm(dir);
+  if (!turned) arm(-dir);
   // body
   if (style === 'long' && !back) box(-8.7, -34, 17.4, 15, tone(l.hair, -0.18), 2.2);
+  c.save();
+  c.scale(1 - reach * 0.16, 1);
   block(-7.3, -23.6, 14.6, 12.6, l.shirt, 1.5);
   if (l.trim) box(-7.3, -17.4, 14.6, 2.2, l.trim, 0);
   box(-7.4, -12.4, 14.8, 1.7, tone(l.shirt, -0.22), 0.6);
   if (!back) box(-3.6, -24.2, 7.2, 1.7, tone(l.shirt, -0.22), 0.7);
+  c.restore();
+  if (turned) arm(-dir);
   // head, with ears
   c.translate(0, -24); c.scale(0.91, 0.91); c.translate(0, 24);
   const hc = l.hair;
