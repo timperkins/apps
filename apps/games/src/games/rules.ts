@@ -1192,8 +1192,11 @@ export const RULES: Record<string, GameRules> = {
     keys: ['WASD / arrows or click walk', 'Shift run, Space jump', 'E use or talk', '1-4 pick a choice', 'F ride (once they have wheels)', 'V just watch', 'Drag to look around, scroll to zoom'],
   },
   lifetime: {
-    goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
+    goal: 'You\'re a ghost. Watch over one guy\'s whole life, make it a good one, and get him to **wave back** at you.',
     rules: [
+      '👻 **He starts to notice you!** Flicker the lights, slide a cup, creak the door or turn on the TV. Different tricks work better than the same one again and again, and every day only counts so much. First he thinks it\'s the wind, then he gets suspicious...',
+      'Once he knows you\'re real he asks you questions: **blink once for yes, twice for no**. Later he gives you a name. And one day, when you 👋 wave, **he waves back**.',
+      '**Little kids can see you** right away.',
       'Tap him, then tap where he should go. Tap furniture or people to see what he can do.',
       'Keep his needs up: feed him, take him to the toilet and **send him to bed** when he\'s tired. All-nighters make him grumpy.',
       'Pick a job in the Jobs tab. Exhausting or stressful jobs make him grumpy, and grumpy guys make friends like them less.',
@@ -1203,7 +1206,7 @@ export const RULES: Record<string, GameRules> = {
       'Cooking while very tired can start a fire. Fire extinguishers let you spray it out yourself.',
       'Routines (wake, bed, work) are free. A butler ($5,000) lets routines handle meals and the toilet.',
     ],
-    keys: ['Click or tap to move and pick actions', '1-5 change speed, Space pause', 'Esc cancel placing furniture'],
+    keys: ['Click or tap to move and pick actions', '1-5 change speed, Space pause', 'Ghost tricks: L lights, C cup, D door, T TV, P piano, F float a snack, B tuck him in, W wave', 'Esc cancel placing furniture'],
   },
   'coin-flip': {
     goal: 'Flip the coin. Heads or tails?',
