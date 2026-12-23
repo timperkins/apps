@@ -6,7 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
 import { clicker } from '../../hub/mods/clicker';
-import { PRODUCERS, UPGRADES, fmt, priceOf, priceOfMany, roman, type Upgrade } from './data';
+import { BASE_IDLE, PRODUCERS, UPGRADES, fmt, priceOf, priceOfMany, roman, type Upgrade } from './data';
 import { OUTLINE, SPRITES, cookie, icon, pointer } from './sprites';
 import { realCrumb } from './real-cookie';
 
@@ -195,7 +195,7 @@ const game: GameModule = {
       }
       const g = (1 + globalPct / 100) * boost.income();
       eachCps = PRODUCERS.map((p, i) => p.cps * mult[i] * g);
-      cps = eachCps.reduce((a, c, i) => a + c * S.owned[i], 0);
+      cps = eachCps.reduce((a, c, i) => a + c * S.owned[i], BASE_IDLE * g);
       clickPower = (clickMult * g + (cps * cursorPct) / 100) * boost.tapPower();
     }
     recompute();

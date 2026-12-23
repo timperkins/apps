@@ -12,6 +12,10 @@ const SAVE_KEY = 'bauk-bauk-save-v1';
 const MUTE_KEY = 'bauk-bauk-muted';
 const COST = 20; // chickens always cost the same
 const LAY = 4; // seconds between eggs
+// Tim: every clicker game always gives you idle income, even before you buy anything.
+// A farmhand slowly sells eggs straight from the chest. Taking them yourself is much faster.
+const HAND_EVERY = 5; // seconds between sales
+const HAND_SHARE = 0.02; // of what's in the chest, at least 1 egg
 const MAX_CHICKENS = 1e53; // 100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000
 const MAX_TEXT = '100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000';
 const COLS = 5;
@@ -548,6 +552,7 @@ const game: GameModule = {
     let lastBauk = 0;
     let time = 0;
     let saveTimer = 0;
+    let handT = 0;
     const clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 80, y: 30 + Math.random() * 60, s: 0.6 + Math.random() * 0.6 }));
     const flowers = Array.from({ length: 40 }, () => ({
       x: Math.random() * W,
@@ -1066,6 +1071,21 @@ const game: GameModule = {
       }
       if (kept.length !== eggs.length) hud();
       eggs = kept;
+
+      // the farmhand sells a few eggs from the chest
+      handT += dt;
+      if (handT >= HAND_EVERY) {
+        handT = 0;
+        if (S.chest.n > 0) {
+          const n = Math.max(1, Math.floor(S.chest.n * HAND_SHARE));
+          const v = n >= S.chest.n ? S.chest.v : S.chest.v * (n / S.chest.n);
+          S.chest = n >= S.chest.n ? { n: 0, v: 0 } : { n: S.chest.n - n, v: S.chest.v - v };
+          S.money += v;
+          S.earned += v;
+          float(CHEST.x, CHEST.y - 60, `+${fmt(v)}`, '#7dff8a');
+          hud();
+        }
+      }
 
       // farmer
       let dx = 0, dy = 0;

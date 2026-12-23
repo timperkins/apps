@@ -6,7 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
-  MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY,
+  MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY, TICKET,
   GOAL, fmt, money, statuePay, miniPerMin, MINI_STORE, HELPER_TNT_COST, helperTntKind, miniRocks,
 } from './data';
 
@@ -241,7 +241,7 @@ const game: GameModule = {
     const value = (ore: number, lvl: number) => ORES[ore].raw * (lvl < 0 ? 1 : STAGE_MULT[lvl]) * mult();
     const packCap = () => BACKPACK[save.pack].n;
     const storeCap = () => MAKER_STORE[save.store].n;
-    const statueWorth = () => save.statues.reduce((a, s) => a + s.worth, 0);
+    const visitorPays = () => TICKET * mult() + save.statues.reduce((a, s) => a + s.worth, 0);
     const syncHelpers = () => { while (helpers.length < save.helpers) helpers.push({ x: 600, y: 300, carry: [], target: null, dest: null, step: 0, blast: null, mini: false }); };
     const helperTnt = () => TNT_TYPES[helperTntKind(save.tnt, save.helperTnt)];
     syncHelpers();
@@ -528,8 +528,8 @@ const game: GameModule = {
       const rows = ORES.map((o, i) => `<div class="mg-row"><span class="mg-ore" style="--c:${o.color}"></span><b>${o.name}</b><small>✨ ${polishedOf(i)} polished · pays ${money(statuePay(i) * mult())} a visitor</small>
         <button class="mg-btn sm" data-a="statue:${i}" ${polishedOf(i) >= STATUE_SAME ? '' : 'disabled'}>Build (${STATUE_SAME})</button></div>`).join('');
       showCard(`<h2>🏛️ Museum</h2>
-        <p>Give <b>${STATUE_SAME} polished ores</b> of one kind, or <b>1 polished ore of each kind</b>, to build a statue. A visitor comes every <b>2 seconds</b> and pays for every statue. <b>Better ores make better statues</b> (a uranium statue pays 3,000× a stone one), and statues built in deeper mines are worth more.</p>
-        <p><b>${save.statues.length}</b> statues · each visitor pays <b>${money(statueWorth())}</b></p>
+        <p>Give <b>${STATUE_SAME} polished ores</b> of one kind, or <b>1 polished ore of each kind</b>, to build a statue. A visitor comes every <b>2 seconds</b>, buys a ticket and pays for every statue. <b>Better ores make better statues</b> (a uranium statue pays 3,000× a stone one), and statues built in deeper mines are worth more.</p>
+        <p><b>${save.statues.length}</b> statues · each visitor pays <b>${money(visitorPays())}</b></p>
         <div class="mg-list">${rows}<div class="mg-row"><span class="mg-ore rainbow"></span><b>Rainbow statue</b><small>1 polished of each of the 8 ores · pays ${money(statuePay(-1) * mult())} a visitor</small><button class="mg-btn sm" data-a="statue:-1" ${each ? '' : 'disabled'}>Build</button></div></div>
         <label class="mg-check"><input type="checkbox" data-a="keep" ${save.keepPolished ? 'checked' : ''}> Keep polished ores for the museum (don't sell them)</label>
         <div class="mg-row-c"><button class="mg-btn alt" data-a="close">Close</button></div>`, 'museum');
@@ -725,14 +725,13 @@ const game: GameModule = {
       // helpers
       updateHelpers(dt);
       // museum visitors (Tim: 1 person per 2 sec, $10 per statue)
-      if (save.statues.length) {
-        visitorT += dt;
-        if (visitorT >= VISITOR_EVERY) {
-          visitorT = 0;
-          const shirts = ['#4a8aff', '#ff5a8a', '#5ad86a', '#ffb02a', '#a86aff', '#2ac8c8'];
-          visitors.push({ x: WW + 20, y: DOOR.y - 8 + rnd(-6, 6), t: 0, shirt: shirts[Math.floor(Math.random() * shirts.length)], skin: ['#f1c9a0', '#c88a5a', '#8a5a3a', '#ffe0c0'][Math.floor(Math.random() * 4)] });
-          earn(statueWorth(), DOOR.x + 40, MUSEUM.y - 40, '#ffe06a');
-        }
+      // They come even before the first statue, so there's always idle income.
+      visitorT += dt;
+      if (visitorT >= VISITOR_EVERY) {
+        visitorT = 0;
+        const shirts = ['#4a8aff', '#ff5a8a', '#5ad86a', '#ffb02a', '#a86aff', '#2ac8c8'];
+        visitors.push({ x: WW + 20, y: DOOR.y - 8 + rnd(-6, 6), t: 0, shirt: shirts[Math.floor(Math.random() * shirts.length)], skin: ['#f1c9a0', '#c88a5a', '#8a5a3a', '#ffe0c0'][Math.floor(Math.random() * 4)] });
+        earn(visitorPays(), DOOR.x + 40, MUSEUM.y - 40, '#ffe06a');
       }
       for (let i = visitors.length - 1; i >= 0; i--) { const v = visitors[i]; v.t += dt; v.x -= 140 * dt; if (v.x < DOOR.x) visitors.splice(i, 1); }
       // effects
@@ -1035,7 +1034,7 @@ const game: GameModule = {
         if (s.ore >= 0 && Math.sin(time * 3 + k) > 0.7) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + 6, cy - 30, 1.8, 0, 7); ctx.fill(); }
       });
       if (!st.length) { label('No statues yet', x + w / 2, y + 140, '#fff', 13); label('Bring polished ores!', x + w / 2, y + 160, '#fff', 12); }
-      else label(`${st.length} statue${st.length > 1 ? 's' : ''} · ${money(statueWorth())} a visitor`, x + w / 2, y + h - 18, '#ffe08a', 12);
+      else label(`${st.length} statue${st.length > 1 ? 's' : ''} · ${money(visitorPays())} a visitor`, x + w / 2, y + h - 18, '#ffe08a', 12);
     }
 
     // ---------- HUD
