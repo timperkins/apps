@@ -117,3 +117,7 @@
   .svl-stick { bottom: 18px; }
   .svl-say { top: 60px; max-width: 46%; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.svl-keys { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); max-width: min(560px, 100%); box-sizing: border-box; }
+.svl-title { justify-content: safe center; overflow-y: auto; }

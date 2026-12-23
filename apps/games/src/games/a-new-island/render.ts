@@ -803,7 +803,7 @@ export class Renderer {
     ctx.fillText('Map of the island', w / 2, my - 12);
     ctx.font = '13px system-ui, sans-serif';
     ctx.fillStyle = '#c8b8e0';
-    ctx.fillText('! = new quest · ✓ = quest ready to hand in · gold rings = where to go · press M to close', w / 2, Math.min(h - 8, my + size + 20));
+    ctx.fillText('! = new quest · ✓ = quest ready to hand in · gold rings = where to go' + (matchMedia('(pointer: coarse)').matches ? ' · tap 🗺️ to close' : ' · press M to close'), w / 2, Math.min(h - 8, my + size + 20));
   }
 
   private cutUI(cut: Cut, touch: boolean) {

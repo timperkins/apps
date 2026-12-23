@@ -38,7 +38,7 @@ function writeSlot(n: number, g: Game) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const CONTROLS = `
-  <div class="ni-keys">
+  <div class="ni-keys for-keys">
     <div><b>WASD / arrows</b> walk</div>
     <div><b>Left click / Space</b> swing your sword</div>
     <div><b>Hold right click</b> draw your bow, let go to shoot</div>
@@ -47,6 +47,16 @@ const CONTROLS = `
     <div><b>Hit a tree</b> for an apple (4 hits chops it down) · <b>H</b> eat an apple</div>
     <div><b>Q</b> switch sword · <b>1-9</b> pick a weapon</div>
     <div><b>I</b> bag · <b>M</b> map · <b>Esc</b> menu</div>
+  </div>
+  <div class="ni-keys for-touch">
+    <div><b>Stick</b> walk</div>
+    <div><b>⚔️</b> swing your sword</div>
+    <div><b>Hold 🏹</b> draw your bow, let go to shoot</div>
+    <div><b>E</b> talk · open · light · pull</div>
+    <div><b>V</b> pick up weapons, arrows, apples and more</div>
+    <div><b>Hit a tree</b> for an apple (4 hits chops it down) · <b>🍎</b> eat an apple</div>
+    <div><b>🔄</b> switch sword</div>
+    <div><b>🎒</b> bag · <b>🗺️</b> map · <b>⏸</b> menu</div>
   </div>`;
 
 const game: GameModule = {
@@ -118,7 +128,7 @@ const game: GameModule = {
             <button class="ni-btn ghost" data-a="exit">Back to games</button>
           </div>
           ${CONTROLS}
-          <p class="ni-note">Plays with a keyboard and mouse, or with the touch buttons on a phone.</p>
+          <p class="ni-note"><span class="for-keys">Plays with a keyboard and mouse, or with the touch buttons on a phone.</span><span class="for-touch">Use the stick and the buttons.</span></p>
         </div>`);
       } else if (screen === 'menu') {
         const can = g.canSave();

@@ -209,10 +209,15 @@ export const RULES: Record<string, GameRules> = {
       '**Quests** (top left): talk to **Elder Maren**, light 3 lamps, smash a Gloom Heart, light the three shrines (each has its own Gloom Heart), then go to **Solenne\'s Crater** and break the 4 **Moon Chains**. After the ending, paint the whole world.',
       '**Adventure:** walk into any wall, tower or cliff to **climb** it. Press **Space in the air** to **glide**, and glide over the shimmering **warm air** to rise. Climbing, gliding and sprinting use **stamina** (the green ring).',
       '**8 roles:** 🛡️ Knight, 🏹 Ranger, 🔮 Mage, 🪕 Bard, ⚙️ Tinker, 👊 Monk, 🌿 Druid and 🐺 Beastkin, each with its own attack and ✨ **special**. Lamps, hearts and shadows give **XP** and levels, which are saved.',
+      '🌳 **Flame Tree:** every level gives you a **spark** to spend on Blaze, Wind or Hearth talents. From level 4 your role picks one of **two paths** that change its special. Taking sparks back is free.',
+      '🐉 **Dragonfire** fills up as you paint, light lamps and beat shadows. When it\'s full, send a dragon of flame ahead of you: it burns shadows and paints a wide road of color.',
+      '**Great beasts:** the 🦌 **Umbral Stag**, 🐸 **Mire Toad** and 🦉 **Ash Owl** sleep out in the grey. Free one and everyone gets its gift forever: tireless sprinting, giant jumps, or flapping while you glide.',
+      '✨ **Things to find:** fallen stars, lost little lights and trails of wind rings turn up one at a time, and wait for you. Glowing shadows are special: **Swift**, **Giant**, **Splitting** or **Shielded**.',
+      '🌅 **New Dawn:** after the ending, the host can ask Maren to start again with a stronger Legion. Levels, sparks and gifts stay.',
       'If you go down, a friend can hold **E** next to you, or you\'re back up at the nearest lit lamp in a few seconds.',
       '**Up to 8 players.** Split up to paint faster! Friends join with the 📱 **QR code**, the **room code**, or auto-join. Hold **Shift** when you click the game to host right away. The host\'s world (and all its color) is saved.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD move, Shift sprint, Space jump (Space again in the air: glide)', 'Walk into a wall to climb, Space jumps up while climbing', 'Click (or F) attack, Q or right-click special', 'E talk, light lamps and shrines, help friends up', 'M map, C change role, mouse wheel zoom', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ⤒ jump / glide, ✋ use, 🏃 sprint'],
+    keys: ['Click the game to look around with the mouse', 'WASD move, Shift sprint, Space jump (Space again in the air: glide)', 'Walk into a wall to climb, Space jumps up while climbing', 'Click (or F) attack, Q or right-click special, R Dragonfire', 'E talk, light lamps and shrines, help friends up', 'M map, T Flame Tree, C change role, mouse wheel zoom', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, 🐉 Dragonfire, ⤒ jump / glide, ✋ use, 🏃 sprint'],
   },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
@@ -452,6 +457,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Grab the other team\'s **flag** and bring it back to your flag to score. First team to the target wins.',
     rules: [
       'Two teams, **Red** and **Blue**. Pick your team and a character in the lobby. Join with the host\'s **QR code**, the **code**, or the **online list**.',
+      'The flags are **alive**! Run with one and it wakes up and **screams**, and the other team sees where you are. **Tiptoe** to keep it asleep: then nobody is told it\'s gone.',
       'Your **bat** only works on enemies who are **on your side** of the middle line. Bonk them until their hearts run out and they go to **jail**.',
       'In jail you wait until a teammate runs into **your jail** (on the other side) to break you out. Bots rush to do it. Nobody comes in **15 seconds**? You\'re freed anyway. Either way you go back to **your base**.',
       'Get bonked into jail while carrying a flag and you **drop** it. Touch your own dropped flag to send it home.',
@@ -459,7 +465,7 @@ export const RULES: Record<string, GameRules> = {
       'Specials (every 30 seconds): **Ghostly** goes 75% invisible, **Zip** zips forward, **Blocker** is invincible for 2 seconds (but 10% slower).',
       'Items drop from the sky: ⚡ **speed**, 🐌 **slow the enemies**, 🛡️ **shield**, ❤️ **heal**.',
     ],
-    keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
+    keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Hold Shift or C to tiptoe with a flag', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons, 🤫 to tiptoe with a flag'],
   },
   tanks: {
     goal: 'Level up your tank by shooting **shapes**, then destroy other tanks for some of their XP and **💎 diamonds** (their level × 10).',
@@ -1028,6 +1034,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Space bot power', 'R restart', 'Esc levels'],
   },
+  shifter: {
+    goal: 'Turn into animals, find the 12 gems and beat Mixo, the rival shifter.',
+    rules: [
+      'Your **magic wand** can shift you into any animal, any time. Each one moves its own way.',
+      'Every animal has **two abilities**. Finish its little quest to unlock the second one and get its star.',
+      '**Hunters** come after you: sharks if you’re a fish, foxes if you’re a rabbit. Use your ability, get away, or shift into something bigger!',
+      'Water animals dry out on land, and land animals run out of air under water.',
+      'Think about who can reach a **gem**: tiny animals fit in holes, moles dig, rhinos break cracked rock.',
+      '**8 gems** open the gate of Mixo’s Castle. Beat all 4 of his shapes to learn a secret one.',
+    ],
+    keys: ['Arrows / WASD move, swim, fly and climb', 'Space jump (or take off)', 'F shift, 1 to 5 shift back to a recent animal', 'Q and E abilities (a click is Q too)', 'G gem book', 'Phones: drag on the left, buttons on the right'],
+  },
   'zap-dash': {
     goal: 'Run through 4 worlds, find hidden stars and stomp King Glorp.',
     rules: [
@@ -1174,6 +1192,8 @@ export const RULES: Record<string, GameRules> = {
       'Click the coin to flip it. Every flip pays a **penny**.',
       'Pennies also roll in **by themselves**, even when you are not flipping.',
       'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
+      'The same side **3 times in a row** turns the coin to **ice** ❄️ (flips pay 3×). **5 in a row** sets it on **fire** 🔥 (10×). **10 in a row** is a surprise!',
+      'A **lucky magnet** 🧲 makes the coin land on the same side a little more often. With friends the coin is always fair.',
       'It counts how many heads and tails you get.',
       '👥 Up to **8 players**: everyone guesses **heads or tails** (H or T), then watches the same coin. Right guesses are points.',
     ],

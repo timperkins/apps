@@ -141,7 +141,7 @@ const game: GameModule = {
           <button data-tab="mountain">⛰️ <i class="hf-badge gold" hidden>!</i></button>
         </div>
         <div class="hf-amt">Hatch <button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="100">×100</button><button data-n="0">Max</button></div>
-        <div class="hf-hint">Shift-click buys as many as you can</div>
+        <div class="hf-hint for-keys">Shift-click buys as many as you can</div>
         <div class="hf-list hf-dragons"></div>
         <div class="hf-list hf-ups" hidden></div>
         <div class="hf-list hf-mountain" hidden></div>

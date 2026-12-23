@@ -1,4 +1,14 @@
 {
+ "shifter": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Shifter, a magic wand that turns you into any animal",
+    "pr": 634
+   }
+  ]
+ },
  "zero-to-king": {
   "out": "2026-12-23",
   "updates": [
@@ -495,6 +505,10 @@
  "emberwake": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Flame Tree, great beasts, Dragonfire and New Dawn"
+   },
    {
     "d": "2026-12-22",
     "t": "Emberwake gets a gentle day and night (long days, normal nights)",

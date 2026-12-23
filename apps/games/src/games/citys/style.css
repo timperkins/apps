@@ -105,3 +105,10 @@
   .ct-slot { width: 50px; height: 56px; }
   .ct-hint { font-size: 11px; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 560px) {
+  .ct-slot { width: 60px; height: 66px; }
+  .ct-slot span { font-size: 11px; max-width: 56px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .ct-slot i { font-size: 20px; }
+}

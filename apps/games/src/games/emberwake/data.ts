@@ -39,7 +39,7 @@ export const ROLES: Role[] = [
 ];
 
 // ---------- the Umbral Legion ----------
-export const EK = { shade: 0, wisp: 1, brute: 2, king: 3, chain: 4, heart: 5 } as const;
+export const EK = { shade: 0, wisp: 1, brute: 2, king: 3, chain: 4, heart: 5, hound: 6, moth: 7, mender: 8, stag: 9, toad: 10, owl: 11 } as const;
 export interface EnemyKind { name: string; hp: number; dmg: number; speed: number; reach: number; cd: number; ranged: boolean; xp: number; size: number }
 export const ENEMIES: EnemyKind[] = [
   { name: 'Shade', hp: 60, dmg: 9, speed: 3.6, reach: 1.7, cd: 1.1, ranged: false, xp: 10, size: 1 },
@@ -48,7 +48,37 @@ export const ENEMIES: EnemyKind[] = [
   { name: 'The Umbral King', hp: 4000, dmg: 30, speed: 0, reach: 0, cd: 0, ranged: true, xp: 600, size: 5 },
   { name: 'Moon Chain', hp: 700, dmg: 0, speed: 0, reach: 0, cd: 0, ranged: false, xp: 60, size: 1 },
   { name: 'Gloom Heart', hp: 900, dmg: 0, speed: 0, reach: 0, cd: 0, ranged: false, xp: 150, size: 2.2 },
+  { name: 'Gloom Hound', hp: 48, dmg: 8, speed: 7.4, reach: 1.7, cd: 0.9, ranged: false, xp: 12, size: 0.8 },
+  { name: 'Dusk Moth', hp: 36, dmg: 10, speed: 6, reach: 1.8, cd: 1.8, ranged: false, xp: 14, size: 0.7 },
+  { name: 'Mender', hp: 80, dmg: 6, speed: 3, reach: 16, cd: 2.8, ranged: true, xp: 26, size: 1 },
+  { name: 'The Umbral Stag', hp: 3600, dmg: 26, speed: 4.6, reach: 0, cd: 0, ranged: false, xp: 420, size: 2.6 },
+  { name: 'The Mire Toad', hp: 4400, dmg: 28, speed: 2.5, reach: 0, cd: 0, ranged: false, xp: 420, size: 2.7 },
+  { name: 'The Ash Owl', hp: 3800, dmg: 22, speed: 9, reach: 0, cd: 0, ranged: true, xp: 420, size: 2.3 },
 ];
+/** Things that don't walk around like the rest of the Legion: the King, his chains, the Gloom Hearts. */
+export const isFixed = (k: number) => k === EK.king || k === EK.chain || k === EK.heart;
+export const isBeast = (k: number) => k >= EK.stag;
+
+/** Now and then a shadow is special. The number travels in the snapshots. */
+export const ELITES = [
+  { name: '', color: '', hp: 1, about: '' },
+  { name: 'Swift', color: '#6ae0ff', hp: 1.8, about: 'fast' },
+  { name: 'Giant', color: '#ff7a5a', hp: 3.4, about: 'huge and strong' },
+  { name: 'Splitting', color: '#9aff7a', hp: 1.8, about: 'bursts into hounds' },
+  { name: 'Shielded', color: '#ffe066', hp: 2, about: 'takes half damage until it\'s in the light' },
+] as const;
+
+/** The three great beasts the Legion caught. Beat one and its shadow falls off, and it gives everyone a gift. */
+export const BEASTS = [
+  { k: EK.stag, icon: '🦌', name: 'The Umbral Stag', tip: 'It charges in a straight line. Get it to crash into something!', gift: 'Stag\'s gift: sprint faster, and never get tired from it.' },
+  { k: EK.toad, icon: '🐸', name: 'The Mire Toad', tip: 'Get out of the circle before it lands.', gift: 'Toad\'s gift: everyone jumps much higher.' },
+  { k: EK.owl, icon: '🦉', name: 'The Ash Owl', tip: 'It\'s dizzy after a dive. That\'s your chance!', gift: 'Owl\'s gift: press jump while you glide to flap up into the air.' },
+] as const;
+
+/** After the ending, Maren can call a New Dawn: the grey comes back, stronger every time. */
+export const dawnHp = (d: number) => 1 + 0.55 * d;
+export const dawnDmg = (d: number) => 1 + 0.3 * d;
+export const dawnXp = (d: number) => 1 + 0.4 * d;
 
 // ---------- leveling ----------
 export const xpFor = (lv: number) => 80 + lv * 60;
@@ -96,7 +126,7 @@ export const QUESTS: Quest[] = [
   { id: 'shrines', title: 'The Three Shrines', text: 'Each Ember Shrine is guarded by a Gloom Heart. Smash it, then light the shrine.' },
   { id: 'crater', title: 'Solenne\'s Crater', text: 'Go to the dragon\'s crater in the far north.' },
   { id: 'king', title: 'The Umbral King', text: 'Break the 4 Moon Chains to free the Umbral King.' },
-  { id: 'done', title: 'Paint It All', text: 'Solenne is lit! Light every lamp and smash every Gloom Heart to paint the whole world.' },
+  { id: 'done', title: 'Paint It All', text: 'Solenne is lit! Paint the whole world, or ask Elder Maren for a New Dawn.' },
 ];
 
 export interface Line { who: string; text: string }
