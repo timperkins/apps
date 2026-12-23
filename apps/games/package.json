@@ -22,6 +22,7 @@
     "arcadia-check": "esbuild scripts/arcadia-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.arcadia.mjs && node node_modules/.arcadia.mjs",
     "mythmash-check": "esbuild scripts/mythmash-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mythmash.mjs && node node_modules/.mythmash.mjs",
     "tidebound-check": "esbuild scripts/tidebound-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tidebound.mjs && node node_modules/.tidebound.mjs",
+    "ctf-check": "esbuild scripts/ctf-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.ctf.mjs && node node_modules/.ctf.mjs",
     "siege-check": "esbuild scripts/siege-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.siege.mjs && node node_modules/.siege.mjs",
     "hits-check": "esbuild scripts/hits-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hits.mjs && node node_modules/.hits.mjs",
     "war-check": "esbuild scripts/war-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.war.mjs && node node_modules/.war.mjs",

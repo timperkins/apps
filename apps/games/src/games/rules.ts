@@ -450,6 +450,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Grab the other team\'s **flag** and bring it back to your flag to score. First team to the target wins.',
     rules: [
       'Two teams, **Red** and **Blue**. Pick your team and a character in the lobby. Join with the host\'s **QR code**, the **code**, or the **online list**.',
+      'The flags are **alive**! Run with one and it wakes up and **screams**, and the other team sees where you are. **Tiptoe** to keep it asleep: then nobody is told it\'s gone.',
       'Your **bat** only works on enemies who are **on your side** of the middle line. Bonk them until their hearts run out and they go to **jail**.',
       'In jail you wait until a teammate runs into **your jail** (on the other side) to break you out. Bots rush to do it. Nobody comes in **15 seconds**? You\'re freed anyway. Either way you go back to **your base**.',
       'Get bonked into jail while carrying a flag and you **drop** it. Touch your own dropped flag to send it home.',
@@ -457,7 +458,7 @@ export const RULES: Record<string, GameRules> = {
       'Specials (every 30 seconds): **Ghostly** goes 75% invisible, **Zip** zips forward, **Blocker** is invincible for 2 seconds (but 10% slower).',
       'Items drop from the sky: ⚡ **speed**, 🐌 **slow the enemies**, 🛡️ **shield**, ❤️ **heal**.',
     ],
-    keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
+    keys: ['Arrow keys / WASD move', 'Space or click swing the bat', 'E or Shift special', 'Hold Shift or C to tiptoe with a flag', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons, 🤫 to tiptoe with a flag'],
   },
   tanks: {
     goal: 'Level up your tank by shooting **shapes**, then destroy other tanks for some of their XP and **💎 diamonds** (their level × 10).',

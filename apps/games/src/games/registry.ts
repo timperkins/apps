@@ -730,7 +730,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'ctf',
     title: 'CTF',
-    tagline: 'Capture the flag! Grab the other team\'s flag, bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
+    tagline: 'Capture the flag, and the flags are alive! Tiptoe or they scream for help. Bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="60" height="80" fill="#7dbb52"/><rect x="60" width="60" height="80" fill="#5fb86a"/>
       <rect width="60" height="80" fill="#e53935" opacity=".1"/><rect x="60" width="60" height="80" fill="#1e88e5" opacity=".1"/>

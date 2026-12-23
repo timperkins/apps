@@ -122,5 +122,11 @@
   .ctf-set button { height: 26px; }
 }
 /* both buttons show at once in CTF: special to the left of the bat */
+.ctf-tip { position: absolute; right: 116px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 104px); width: 72px; height: 72px; border-radius: 50%; border: 4px solid rgba(255,255,255,.5); background: #37415a; font-size: 34px; pointer-events: auto; touch-action: none; }
+.ctf-tip.on { background: #43a047; border-color: #fff; }
+.ctf-tip[hidden] { display: none; }
+.ctf-wake { display: inline-block; vertical-align: middle; width: 90px; height: 10px; border-radius: 6px; background: rgba(0,0,0,.45); overflow: hidden; }
+.ctf-wake i { display: block; height: 100%; background: linear-gradient(90deg, #66bb6a, #ffca28, #ff5252); background-size: 90px 100%; }
+.ctf-wake.loud { outline: 2px solid #ff5252; }
 .ctf-power { right: 116px; }
 .ctf:not(.touch) .ctf-power { right: 92px; }
