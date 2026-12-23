@@ -71,13 +71,13 @@
 .tk-stick { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: max(26px, env(safe-area-inset-bottom)); width: 124px; height: 124px; border-radius: 50%; background: rgba(255, 246, 222, .35); border: 3px solid rgba(107, 74, 43, .6); touch-action: none; }
 .tk-stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255, 246, 222, .9); border: 3px solid #6b4a2b; }
 .tk-tbtns { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(170px, calc(env(safe-area-inset-bottom) + 160px)); display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
-.tk-tbtns button { width: 64px; height: 64px; border-radius: 50%; border: 3px solid #6b4a2b; background: rgba(255, 246, 222, .9); font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; padding: 0; }
-.tk-tbtns button span { font: 700 10px system-ui; }
+.tk-tbtns button, .tk-cryt { width: 64px; height: 64px; border-radius: 50%; border: 3px solid #6b4a2b; background: rgba(255, 246, 222, .9); font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; padding: 0; }
+.tk-tbtns button span, .tk-cryt span { font: 700 10px system-ui; }
 .tk-tbtns .big { background: rgba(255, 214, 140, .95); }
 .tk.touch .tk-order[data-b="build"] { display: none; }
 .tk.touch .tk-mini { width: 150px; height: 100px; }
 .tk.touch .tk-hero { bottom: max(8px, env(safe-area-inset-bottom)); }
-.tk.touch .tk-hp { width: 140px; }
+.tk.touch .tk-hp { width: 100px; }
 @media (max-width: 700px) {
   .tk-res { font-size: 15px; gap: 8px; padding: 4px 8px; }
   .tk-ico { width: 20px; height: 20px; }
@@ -117,3 +117,14 @@
 .tk-setup .tk-btn small { display: block; }
 .tk-bots { display: grid; gap: 8px; }
 @media (max-width: 520px) { .tk-setup { grid-template-columns: 1fr; } }
+/* hero level, battle cry and gold rush */
+.tk-hero { align-items: center; gap: 8px; }
+.tk-lv { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 900; font-size: 16px; color: #fff3b0; text-shadow: 0 2px 3px #000; }
+.tk-xp { display: block; width: 44px; height: 6px; border-radius: 3px; background: #3a2a2a; border: 2px solid #6b4a2b; overflow: hidden; }
+.tk-xp i { display: block; height: 100%; background: linear-gradient(#ffe680, #e0a820); }
+.tk-crybtn { pointer-events: auto; font: 800 15px system-ui, sans-serif; padding: 4px 10px; border-radius: 10px; border: 3px solid #6b4a2b; background: rgba(255, 214, 140, .95); color: #3a2414; cursor: pointer; min-width: 74px; }
+.tk-crybtn.wait { background: rgba(200, 190, 170, .9); color: #5a4a3a; }
+.tk-crybtn.on { background: #ff7a3a; color: #fff; animation: tk-pulse .5s infinite alternate; }
+@keyframes tk-pulse { to { transform: scale(1.08); } }
+.tk-rush { color: #9a6a00; font-weight: 900; }
+.tk-cryt { position: absolute; left: max(48px, env(safe-area-inset-left)); bottom: max(176px, calc(env(safe-area-inset-bottom) + 166px)); background: rgba(255, 214, 140, .95); }

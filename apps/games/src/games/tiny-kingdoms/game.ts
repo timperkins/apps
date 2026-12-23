@@ -67,6 +67,19 @@ const BOT: Record<Difficulty, { think: number; bonus: number; army: number }> = 
 const BOT_PLAN: BuildKind[] = ['barracks', 'house', 'archery', 'house', 'tower', 'house', 'mansion', 'barracks', 'tower', 'house', 'monastery', 'mansion'];
 export interface GameOpts { black: boolean; bots: number }
 
+/** Hero levels: knock enemies down (or let your army do it) to level up. Each level adds 12% health and damage. */
+export const LEVEL_MAX = 10;
+export const xpNeed = (lvl: number) => 10 + lvl * 15;
+const XP: Partial<Record<UnitKind, number>> = { hero: 12, pawn: 2, warrior: 3, archer: 3, lancer: 5, monk: 4, fighter: 1, tiny: 0.3, giant: 25 };
+const heroMul = (lvl: number) => 1 + 0.12 * (lvl - 1);
+/** Battle cry: the hero and the whole army hit twice as hard and run faster, for a little while. */
+export const CRY = { time: 10, every: 45, dmg: 2, speed: 1.4 };
+/** Surprises on the island now and then: treasure chests, gold rushes and wandering herds. */
+export type EventKind = 'chest' | 'rush' | 'herd';
+export const RUSH_TIME = 30;
+const CHEST_LIFE = 75;
+export interface Chest { id: number; x: number; y: number; life: number }
+
 const CARRY: Record<Res, number> = { wood: 6, gold: 6, meat: 8 };
 export const START_STOCK = { gold: 60, wood: 60, meat: 30 };
 
@@ -95,6 +108,8 @@ export interface Kingdom {
   slot: number; stock: Record<Res, number>; order: Order; heroId: number; respawn: number;
   castleId: number; cx: number; cy: number; out: boolean;
   bot?: boolean; thinkT?: number; attackAt?: number; // computer kingdoms
+  lvl: number; xp: number; // the hero's level, from knocking enemies down
+  cryT: number; cryCd: number; // battle cry: seconds left, and until it can be used again
 }
 export interface Input { mx: number; my: number; atk: boolean; guard: boolean }
 export type Fx = [kind: number, x: number, y: number]; // kinds: 0 explosion, 1 dust, 2 heal, 3 splash, 4 big explosion, 5 tree hit and 6 gold hit (x, y are the tile)
@@ -186,7 +201,7 @@ export interface Snap {
   t: number; // game time
   e: number[][]; // [id, kindIndex(units then buildings), team, x, y, anim, seq, flags, hp%]
   a: number[][]; // arrows [x, y, angle*100]
-  k: { s: number; g: number; w: number; m: number; o: Order; h: number; r: number; pop: number; cap: number; out: boolean }[];
+  k: { s: number; g: number; w: number; m: number; o: Order; h: number; r: number; pop: number; cap: number; out: boolean; lv?: number; xp?: number; cry?: number; cd?: number }[];
   n: number[][]; // node changes [id, amount]
   fx: Fx[];
   snd: SoundEv[];
@@ -194,6 +209,8 @@ export interface Snap {
   ffa?: boolean; // no Black castle: every kingdom for itself
   win?: number; // with no Black castle, the last kingdom standing
   bots?: number[]; // computer kingdoms' slots
+  ch?: number[][]; // treasure chests [id, x, y]
+  rush?: number; // seconds of gold rush left
 }
 
 export class Game {
@@ -227,6 +244,10 @@ export class Game {
   private sheepT = 0;
   private garrisonT = 0;
   private herdSpots: [number, number][] = [];
+  chests: Chest[] = [];
+  /** Seconds until the next surprise, and how long the gold rush has left. */
+  eventT = 75;
+  rushT = 0;
 
   constructor(seed: number, diff: Difficulty, opts: GameOpts = { black: true, bots: 0 }) {
     this.seed = seed;
@@ -365,7 +386,7 @@ export class Game {
     const castle = this.addBuilding('castle', slot, cx * TILE, cy * TILE);
     const k: Kingdom = {
       slot, stock: { ...START_STOCK }, order: 'follow', heroId: 0, respawn: 0, castleId: castle.id, cx: cx * TILE, cy: cy * TILE,
-      out: false,
+      out: false, lvl: 1, xp: 0, cryT: 0, cryCd: 0,
     };
     if (bot) { k.bot = true; k.order = 'defend'; k.thinkT = 2; k.attackAt = BOT[this.diff].army; }
     this.kingdoms.push(k);
@@ -381,7 +402,54 @@ export class Game {
     const h = this.addUnit('hero', k.slot, k.cx, k.cy + 70);
     h.slot = k.slot;
     k.heroId = h.id;
+    this.levelStats(h, k);
+    h.hp = h.maxHp;
     return h;
+  }
+
+  /** A hero's health and damage for its kingdom's level. */
+  private levelStats(h: Unit, k: Kingdom) {
+    const m = heroMul(k.lvl);
+    const pct = h.hp / h.maxHp;
+    h.maxHp = UNIT.hero.hp * m;
+    h.hp = h.maxHp * pct;
+    h.dmgMul = m;
+  }
+
+  /** Experience for a kingdom (its hero levels up). */
+  private giveXp(team: number | undefined, n: number) {
+    const k = team === undefined ? undefined : this.kingdom(team);
+    if (!k || k.bot || k.lvl >= LEVEL_MAX || n <= 0) return;
+    k.xp += n;
+    while (k.lvl < LEVEL_MAX && k.xp >= xpNeed(k.lvl)) {
+      k.xp -= xpNeed(k.lvl);
+      k.lvl++;
+      const h = this.hero(k.slot);
+      if (h) { this.levelStats(h, k); h.hp = h.maxHp; this.fx.push([2, h.x, h.y], [1, h.x, h.y - 20]); this.sound('win', h.x, h.y); }
+      this.say(k.lvl >= LEVEL_MAX ? `${COLOR_NAMES[k.slot]} hero reached the top level, ${LEVEL_MAX}! 👑` : `${COLOR_NAMES[k.slot]} hero is now level ${k.lvl}! Stronger and fully healed.`);
+    }
+    if (k.lvl >= LEVEL_MAX) k.xp = 0;
+  }
+
+  /** How hard a team hits right now (battle cry doubles it). */
+  private cryMul(team: number) { const k = team < BLACK ? this.kingdom(team) : undefined; return k && k.cryT > 0 ? CRY.dmg : 1; }
+
+  /** Battle cry: the hero and the whole army hit twice as hard and run faster. */
+  cry(slot: number): string | null {
+    const k = this.kingdom(slot);
+    if (!k || k.out) return null;
+    const h = this.hero(slot);
+    if (!k.bot && !h) return 'Your hero is knocked out.';
+    if (k.cryT > 0) return null;
+    if (k.cryCd > 0) return `Battle cry is ready in ${Math.ceil(k.cryCd)} seconds.`;
+    k.cryT = CRY.time;
+    k.cryCd = CRY.every;
+    const at = h ?? { x: k.cx, y: k.cy };
+    this.sound('horn', at.x, at.y);
+    let n = 0;
+    for (const u of this.units) if (u.team === slot && u.kind !== 'pawn' && !u.dead && n++ < 30) this.fx.push([2, u.x, u.y]);
+    this.say(`${COLOR_NAMES[slot]}${k.bot ? ' (computer)' : ''} let out a battle cry! ⚔️ Double damage for ${CRY.time} seconds.`);
+    return null;
   }
 
   private addUnit(kind: UnitKind, team: number, x: number, y: number): Unit {
@@ -513,7 +581,7 @@ export class Game {
       }
     } else u.path = [];
     const wd = dist(u.x, u.y, wx, wy) || 1;
-    const sp = UNIT[u.kind].speed * speedMul * dt;
+    const sp = UNIT[u.kind].speed * speedMul * (u.kind !== 'pawn' && u.kind !== 'sheep' && this.cryMul(u.team) > 1 ? CRY.speed : 1) * dt;
     this.step(u, (wx - u.x) / wd * Math.min(sp, wd), (wy - u.y) / wd * Math.min(sp, wd));
     if (Math.abs(wx - u.x) > 2) u.left = wx < u.x;
     this.setAnim(u, 'run');
@@ -703,6 +771,7 @@ export class Game {
     }
     this.separate();
     this.farmTick(dt);
+    this.eventTick(dt);
     for (const b of this.buildings) if (!b.dead) this.buildingTick(b, dt);
     this.arrowTick(dt);
     this.natureTick(dt);
@@ -716,6 +785,8 @@ export class Game {
   }
 
   private kingdomTick(k: Kingdom, dt: number) {
+    k.cryT = Math.max(0, k.cryT - dt);
+    k.cryCd = Math.max(0, k.cryCd - dt);
     const castle = this.get(k.castleId) as Building | undefined;
     if (!castle || castle.dead) {
       if (!k.out) { k.out = true; this.say(`${COLOR_NAMES[k.slot]}’s castle has fallen!`); }
@@ -777,6 +848,8 @@ export class Game {
       this.say(`${COLOR_NAMES[k.slot]} (computer) is attacking!`);
       this.sound('horn', castle.x, castle.y);
     } else if (k.order === 'attack' && army <= 2) k.order = 'defend';
+    // a battle cry once the attack reaches the enemy
+    if (k.order === 'attack' && k.cryCd <= 0 && this.units.some(u => u.team === k.slot && u.target && u.kind !== 'pawn')) this.cry(k.slot);
   }
 
   /** Where an army on the attack heads: the nearest castle (or else building) of a kingdom it fights. */
@@ -800,7 +873,7 @@ export class Game {
       this.setAnim(u, 'guard');
       if (m > 0.1) u.left = inp.mx < 0;
     } else if (m > 0.1 && !busy) {
-      const sp = UNIT.hero.speed * dt * Math.min(1, m);
+      const sp = UNIT.hero.speed * (this.cryMul(u.team) > 1 ? CRY.speed : 1) * dt * Math.min(1, m);
       this.step(u, inp.mx / m * sp, inp.my / m * sp);
       if (Math.abs(inp.mx) > 0.05) u.left = inp.mx < 0;
       this.setAnim(u, 'run');
@@ -820,13 +893,13 @@ export class Game {
       // other players' heroes can be hit too (only heroes: armies stay friends)
       const rival = v.kind === 'hero' && v.team !== u.team && v.team !== BLACK;
       if (v.dead || v === u || !(this.foes(u.team, v.team) || v.kind === 'sheep' || rival)) continue;
-      if (dist(fx, u.y, v.x, v.y) < reach) { this.damage(v, rival ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg, u); hit = true; }
+      if (dist(fx, u.y, v.x, v.y) < reach) { this.damage(v, (rival ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg) * u.dmgMul * this.cryMul(u.team), u); hit = true; }
     }
     for (const b of this.buildings) {
       // other players' buildings can be hit too, at a bit less damage
       const rivalB = b.team !== u.team && b.team < BLACK;
       if (b.dead || !(this.foes(u.team, b.team) || rivalB)) continue;
-      if (this.distToRect(fx, u.y, b) < reach - 20) { this.damageB(b, rivalB ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg, u); hit = true; }
+      if (this.distToRect(fx, u.y, b) < reach - 20) { this.damageB(b, (rivalB ? UNIT.hero.dmg * 0.6 : UNIT.hero.dmg) * u.dmgMul * this.cryMul(u.team), u); hit = true; }
     }
     // chop and mine too
     for (const t of this.trees) if (t.wood > 0 && dist(fx, u.y - 10, (t.tx + 0.5) * TILE, (t.ty + 0.6) * TILE) < reach) {
@@ -858,7 +931,7 @@ export class Game {
       const r = this.rect(castle);
       const tx = Math.max(r.x0, Math.min(r.x1, u.x)), ty = r.y1 + 18;
       if (this.moveTo(u, tx, ty, dt, 20)) {
-        k.stock[u.carry] += u.carryN;
+        k.stock[u.carry] += u.carryN * (this.rushT > 0 ? 2 : 1);
         this.sound('coin', u.x, u.y);
         u.carry = undefined; u.carryN = 0;
       }
@@ -1012,10 +1085,11 @@ export class Game {
           u.cd = s.cd;
           if (u.kind === 'archer') {
             this.setAnim(u, 'shoot', true);
-            this.shoot(u.x + (u.left ? -20 : 20), u.y - 40, t, s.dmg * u.dmgMul, u.team);
+            this.shoot(u.x + (u.left ? -20 : 20), u.y - 40, t, s.dmg * u.dmgMul * this.cryMul(u.team), u.team);
           } else {
             this.setAnim(u, 'attack', true);
-            if (isB) this.damageB(t as Building, s.dmg * u.dmgMul, u); else this.damage(t as Unit, s.dmg * u.dmgMul, u);
+            const dmg = s.dmg * u.dmgMul * this.cryMul(u.team);
+            if (isB) this.damageB(t as Building, dmg, u); else this.damage(t as Unit, dmg, u);
             this.sound('hit', u.x, u.y);
           }
           u.aimY = t.y - u.y;
@@ -1121,6 +1195,7 @@ export class Game {
       v.dead = true;
       this.fx.push([1, v.x, v.y - 10]);
       if (v.kind === 'sheep' && by?.kind === 'hero') { const k = this.kingdom(by.team); if (k) k.stock.meat += 6; }
+      if (by && this.foes(by.team, v.team)) this.giveXp(by.team, (XP[v.kind] ?? 0) * (by.kind === 'hero' ? 2 : 1));
       if (v.kind === 'hero') {
         const k = this.kingdom(v.team);
         if (k) { k.respawn = 8; this.say(`${COLOR_NAMES[v.team]} hero was knocked out! Back in 8 seconds.`); }
@@ -1128,11 +1203,12 @@ export class Game {
     } else if (by && v.kind !== 'hero' && v.kind !== 'pawn' && v.kind !== 'sheep' && !v.target) v.target = by.id;
   }
 
-  private damageB(b: Building, n: number, _by?: Unit) {
+  private damageB(b: Building, n: number, by?: Unit) {
     if (b.dead) return;
     b.hp -= n;
     if (b.hp <= 0) {
       b.dead = true;
+      if (by && b.kind !== 'wall' && this.foes(by.team, b.team)) this.giveXp(by.team, b.kind === 'castle' ? 60 : 15);
       if (b.kind === 'wall') { this.fx.push([1, b.x, b.y - 30]); this.sound('hit', b.x, b.y); }
       else { this.fx.push([4, b.x, b.y - 60], [0, b.x - 50, b.y - 30], [0, b.x + 50, b.y - 40]); this.sound('boom', b.x, b.y); }
       if (b.id === this.blackCastle) { this.state = 'won'; this.sound('win', b.x, b.y); this.say('The Black castle has fallen. You win!'); }
@@ -1155,7 +1231,10 @@ export class Game {
       a.ang = Math.atan2(a.ty - a.y, a.tx - a.x);
       if (d <= sp) {
         a.speed = 0;
-        if (t && !t.dead) { if ('variant' in t) this.damageB(t as Building, a.dmg); else this.damage(t as Unit, a.dmg); }
+        if (t && !t.dead) {
+          if ('variant' in t) this.damageB(t as Building, a.dmg);
+          else { const v = t as Unit; this.damage(v, a.dmg); if (v.dead && this.foes(a.team, v.team)) this.giveXp(a.team, XP[v.kind] ?? 0); }
+        }
       } else { a.x += (a.tx - a.x) / d * sp; a.y += (a.ty - a.y) / d * sp; }
     }
     this.arrows = this.arrows.filter(a => a.speed > 0);
@@ -1312,6 +1391,82 @@ export class Game {
     if (this.kingdoms.some(k => !k.bot) && this.kingdoms.every(k => k.out || k.bot)) { this.state = 'lost'; this.sound('lose', bc.x, bc.y); this.say('All the castles have fallen…'); }
   }
 
+  // ---------- surprises ----------
+  private eventTick(dt: number) {
+    this.rushT = Math.max(0, this.rushT - dt);
+    // chests: the first hero to walk up to one opens it
+    for (const c of this.chests) {
+      c.life -= dt;
+      for (const u of this.units) if (u.kind === 'hero' && !u.dead && dist(u.x, u.y, c.x, c.y) < 60) { this.openChest(c, u); break; }
+    }
+    this.chests = this.chests.filter(c => c.life > 0);
+    this.eventT -= dt;
+    if (this.eventT > 0) return;
+    this.eventT = 50 + this.r() * 35;
+    const roll = this.r();
+    this.startEvent(roll < 0.55 ? 'chest' : roll < 0.8 ? 'rush' : 'herd');
+  }
+
+  /** Start a surprise now (also used by the debug tools). */
+  startEvent(kind: EventKind) {
+    if (kind === 'chest') {
+      if (this.chests.length >= 2) this.chests.shift();
+      const spot = this.openSpot(9);
+      if (!spot) return;
+      this.chests.push({ id: this.nid++, x: spot.x, y: spot.y, life: CHEST_LIFE });
+      this.fx.push([1, spot.x, spot.y]);
+      this.sound('coin', spot.x, spot.y);
+      this.say('✨ A treasure chest appeared! Look for the gold star on the map. First hero there gets it.');
+    } else if (kind === 'rush') {
+      this.rushT = RUSH_TIME;
+      this.say(`⛏️ Gold rush! For ${RUSH_TIME} seconds, everything your pawns bring home counts double.`);
+      for (const k of this.kingdoms) this.sound('coin', k.cx, k.cy);
+    } else {
+      const spot = this.openSpot(8);
+      if (!spot) return;
+      for (let i = 0; i < 14; i++) this.spawnSheep(spot.x / TILE, spot.y / TILE);
+      this.sound('baa', spot.x, spot.y);
+      this.say('🐑 A big herd of wild sheep wandered onto the island! Lots of meat for whoever gets there.');
+    }
+  }
+
+  /** Open grass at least `away` tiles from every castle. */
+  private openSpot(away: number) {
+    for (let i = 0; i < 80; i++) {
+      const tx = 6 + Math.floor(this.r() * (MW - 12)), ty = 6 + Math.floor(this.r() * (MH - 12));
+      const x = (tx + 0.5) * TILE, y = (ty + 0.5) * TILE;
+      if (!this.walkable(x, y) || !this.landAround(tx, ty)) continue;
+      if (this.buildings.some(b => b.kind === 'castle' && dist(x, y, b.x, b.y) < away * TILE)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  private openChest(c: Chest, h: Unit) {
+    c.life = 0;
+    const k = this.kingdom(h.team);
+    if (!k) return;
+    const who = COLOR_NAMES[h.team];
+    this.fx.push([4, c.x, c.y - 20]);
+    this.sound('coin', c.x, c.y);
+    const roll = this.r();
+    if (roll < 0.35) {
+      k.stock.gold += 80; k.stock.wood += 60; k.stock.meat += 40;
+      this.say(`💰 ${who} opened a chest: 80 gold, 60 wood and 40 meat!`);
+    } else if (roll < 0.6) {
+      const kinds: UnitKind[] = ['lancer', 'warrior', 'warrior', 'archer', 'archer'];
+      for (const kind of kinds) this.addUnit(kind, h.team, c.x + (this.r() - 0.5) * 120, c.y + (this.r() - 0.5) * 80);
+      this.say(`🛡️ ${who} opened a chest: 5 soldiers jumped out to join the army!`);
+    } else if (roll < 0.8 && k.lvl < LEVEL_MAX) {
+      this.giveXp(h.team, xpNeed(k.lvl) - k.xp);
+      this.say(`⭐ ${who} opened a chest: a whole level up!`);
+    } else {
+      h.hp = h.maxHp; k.cryCd = 0; k.stock.meat += 30;
+      this.fx.push([2, h.x, h.y]);
+      this.say(`❤️ ${who} opened a chest: fully healed, 30 meat and the battle cry is ready again!`);
+    }
+  }
+
   /** No Black castle: the game ends when one kingdom is left, or when every player's castle has fallen. */
   private ffaTick() {
     if (this.state !== 'play' || this.kingdoms.length < 2) return;
@@ -1347,13 +1502,14 @@ export class Game {
       t: this.time,
       e,
       a: this.arrows.map(a => [Math.round(a.x), Math.round(a.y), Math.round(a.ang * 100)]),
-      k: this.kingdoms.map(k => ({ s: k.slot, g: Math.floor(k.stock.gold), w: Math.floor(k.stock.wood), m: Math.floor(k.stock.meat), o: k.order, h: k.heroId, r: Math.ceil(k.respawn), pop: this.pop(k.slot), cap: this.cap(k.slot), out: k.out })),
+      k: this.kingdoms.map(k => ({ s: k.slot, g: Math.floor(k.stock.gold), w: Math.floor(k.stock.wood), m: Math.floor(k.stock.meat), o: k.order, h: k.heroId, r: Math.ceil(k.respawn), pop: this.pop(k.slot), cap: this.cap(k.slot), out: k.out, lv: k.lvl, xp: k.lvl >= LEVEL_MAX ? 100 : Math.floor(k.xp / xpNeed(k.lvl) * 100), cry: Math.ceil(k.cryT), cd: Math.ceil(k.cryCd) })),
       n,
       fx: this.fx.splice(0),
       snd: this.sounds.splice(0),
       wave: this.wave, next: Math.ceil(this.nextWave), bhp: bc && !bc.dead ? Math.ceil(bc.hp / bc.maxHp * 100) : 0,
       state: this.state, msg: this.msgs.splice(0),
       ffa: !this.black, win: this.winner, bots: this.kingdoms.filter(k => k.bot).map(k => k.slot),
+      ch: this.chests.map(c => [c.id, Math.round(c.x), Math.round(c.y)]), rush: Math.ceil(this.rushT),
     };
     return s;
   }
