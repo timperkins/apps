@@ -499,9 +499,111 @@ export function buildGriffin(color = '#f4ecdc'): THREE.Group & { wings?: THREE.G
 }
 
 /** Poses a monster. */
+/** The later army: battering ram (5), war drummer (6), fog wraith (7), the Briar Witch (8) and the Iron Colossus (9). */
+export function buildLater(kind: number): MRig {
+  if (kind === 9) {
+    // a golem twice over, with a furnace heart, a crown of chimneys and a hammer hand
+    const r = buildGolem(), dark = toon({ map: ironTex(), color: '#3a3238' }), hot = glowMat('#ff5a1a', 2.6);
+    for (const s of [-1, 1]) {
+      r.body.add(mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8), dark, 0.55 * s, 1.45, -0.35), mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 8), hot, 0.55 * s, 1.92, -0.35));
+      r.body.add(mesh(new THREE.ConeGeometry(0.2, 0.7, 6).rotateZ(-s * 0.9), dark, 1.3 * s, 1.35, 0));
+    }
+    r.body.add(mesh(new THREE.BoxGeometry(1.1, 0.12, 0.06), hot, 0, -0.1, 0.57), mesh(new THREE.BoxGeometry(0.8, 0.1, 0.06), hot, 0, -0.32, 0.57));
+    r.arms[0].add(mesh(new THREE.BoxGeometry(1.1, 0.8, 0.8), dark, 0, -1.7, 0.1), mesh(new THREE.BoxGeometry(1.16, 0.14, 0.86), hot, 0, -1.7, 0.1));
+    r.root.scale.setScalar(1.5);
+    return r;
+  }
+  const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), arms: THREE.Group[] = [], legs: THREE.Group[] = [];
+  root.add(body);
+  const bark = toon({ map: barkTex(), color: '#6a5060' }), spike = mat('#2a1e24', 0.7);
+  if (kind === 5) {
+    const wood = toon({ map: woodTex(), color: '#7a5636' }), iron = toon({ map: ironTex(), color: '#6a6e78' });
+    body.position.y = 1;
+    for (const s of [-1, 1]) {
+      body.add(mesh(new THREE.BoxGeometry(0.16, 0.2, 3), wood, 0.85 * s, 0, 0), mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), wood, 0.85 * s, 0.7, 0.9), mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), wood, 0.85 * s, 0.7, -0.9));
+      const roof = mesh(new THREE.BoxGeometry(1.35, 0.1, 2.9), bark, 0.55 * s, 1.65, 0);
+      roof.rotation.z = -s * 0.6;
+      body.add(roof);
+      for (const z of [1, -1]) { const w = new THREE.Group(); w.position.set(1.05 * s, 0.42, z); w.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 14).rotateZ(Math.PI / 2), wood), mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 8).rotateZ(Math.PI / 2), iron)); root.add(w); legs.push(w); }
+    }
+    head.position.set(0, 0.55, 0);
+    head.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 3.4, 12).rotateX(Math.PI / 2), wood, 0, 0, 0.3), mesh(new THREE.ConeGeometry(0.42, 0.8, 8).rotateX(Math.PI / 2), iron, 0, 0, 2.3));
+    for (const s of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.08, 8, 6), glowMat('#c060ff', 2), 0.2 * s, 0.16, 2.1));
+    body.add(head);
+  } else if (kind === 7) {
+    // a hooded scrap of fog with long sleeves
+    const fog = new THREE.MeshToonMaterial({ color: '#8a9ab8', transparent: true, opacity: 0.62, emissive: '#5a6a9a', emissiveIntensity: 0.5 });
+    noOutline(fog);
+    body.position.y = 0.95;
+    body.add(mesh(new THREE.ConeGeometry(0.42, 1.5, 12, 1, true), fog, 0, -0.1, 0));
+    head.position.set(0, 0.7, 0.04);
+    head.add(mesh(new THREE.SphereGeometry(0.27, 14, 12), fog), mesh(new THREE.ConeGeometry(0.24, 0.5, 10).rotateX(-0.5), fog, 0, 0.24, -0.12));
+    for (const s of [-1, 1]) { head.add(mesh(new THREE.SphereGeometry(0.055, 8, 6), glowMat('#9affff', 2.4), 0.1 * s, 0, 0.23)); const a = new THREE.Group(); a.position.set(0.3 * s, 0.35, 0.05); a.add(mesh(new THREE.ConeGeometry(0.12, 0.8, 8), fog, 0, -0.3, 0)); body.add(a); arms.push(a); }
+    body.add(head);
+  } else {
+    const witch = kind === 8, k = witch ? 1 : 0.85, eye = glowMat(witch ? '#7aff6a' : '#ffb040', 2.2);
+    const robe = toon({ color: witch ? '#3a2a4a' : '#7a3a3a' });
+    body.position.y = 0.95 * k;
+    body.add(witch ? mesh(new THREE.ConeGeometry(0.55, 1.5, 14), robe, 0, -0.15, 0) : thornBody(0.4, bark, 14, spike));
+    head.position.set(0, witch ? 0.75 : 0.42, 0.06);
+    head.add(thornBody(0.27, bark, 10, spike));
+    for (const s of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.06, 10, 8), eye, 0.11 * s, 0.04, 0.21));
+    if (witch) {
+      head.add(mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.05, 18), robe, 0, 0.2, 0), mesh(new THREE.ConeGeometry(0.28, 0.8, 12).rotateX(-0.25), robe, 0, 0.58, -0.08), mesh(new THREE.TorusGeometry(0.27, 0.04, 6, 16).rotateX(Math.PI / 2), glowMat('#7aff6a', 1.2), 0, 0.25, 0));
+      for (let i = 0; i < 7; i++) body.add(mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(i % 2 ? '#c03a6a' : '#7aff6a', 0.6), Math.sin(i) * 0.4, -0.75 + (i % 3) * 0.12, Math.cos(i) * 0.4));
+    } else {
+      // a big drum on its belly
+      body.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.42, 18).rotateX(1.2), toon({ color: '#b3402a' }), 0, 0, 0.55), mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 18).rotateX(1.2), toon({ color: '#f0e0c0' }), 0, 0.08, 0.76));
+    }
+    for (const s of [-1, 1]) {
+      const a = new THREE.Group();
+      a.position.set(0.38 * s, 0.22, 0.05);
+      a.add(mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.55, 6), witch ? robe : bark, 0, -0.26, 0));
+      if (witch && s > 0) a.add(mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).rotateX(Math.PI / 2), bark, 0, -0.5, 0.2), mesh(new THREE.IcosahedronGeometry(0.17, 0), glowMat('#7aff6a', 2.4), 0, -0.5, 1.1));
+      if (!witch) a.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6).rotateX(Math.PI / 2), mat('#e0c090'), 0, -0.5, 0.2), mesh(new THREE.SphereGeometry(0.07, 8, 6), mat('#e0c090'), 0, -0.5, 0.46));
+      body.add(a); arms.push(a);
+      if (!witch) { const l = new THREE.Group(); l.position.set(0.16 * s, 0.4, 0); l.add(mesh(new THREE.CylinderGeometry(0.06, 0.045, 0.4, 6), bark, 0, -0.2, 0)); root.add(l); legs.push(l); }
+    }
+    body.add(head);
+    root.scale.setScalar(witch ? 1.45 : 1.1);
+  }
+  return { root, body, head, arms, legs, kind, phase: Math.random() * 10 };
+}
+
+/** What a better building gets on top: gold trim, banners and lanterns, and its crest on a flagpole. */
+export function dressBuilding(g: THREE.Group, lv: number, crest: string) {
+  const gold = toon({ color: '#ffd050', emissive: '#8a5a10', emissiveIntensity: 0.4 });
+  g.scale.multiplyScalar(lv === 0 ? 1 : lv === 1 ? 1.1 : 1.2);
+  if (!lv) return;
+  for (let i = 0; i < (lv > 1 ? 8 : 4); i++) {
+    const a = (i / (lv > 1 ? 8 : 4)) * Math.PI * 2 + 0.4;
+    g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6), gold, Math.cos(a) * 2.9, 0.55, Math.sin(a) * 2.9), mesh(new THREE.SphereGeometry(0.17, 10, 8), glowMat('#ffd880', 1.8), Math.cos(a) * 2.9, 1.2, Math.sin(a) * 2.9));
+  }
+  if (lv < 2) return;
+  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 7, 6), gold, 2.4, 3.5, 2.2));
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#3a1a5a'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#ffd050'; x.lineWidth = 10; x.strokeRect(5, 5, 118, 118);
+  x.font = '76px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(crest, 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  g.add(mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }), 3.3, 6.1, 2.2));
+}
+
 export function animateM(r: MRig, t: number, speed: number, attack: number) {
   const p = t * (r.kind === 2 ? 3.2 : r.kind === 11 ? 12 : 9) + r.phase;
   const walk = Math.min(1, speed / 2.5);
+  if (r.kind >= 5 && r.kind <= 8) {
+    const hit = attack > 0 ? Math.sin(attack * Math.PI) : 0;
+    if (r.kind === 5) { r.legs.forEach((w) => { w.rotation.x = t * speed * 1.6; }); r.head.position.z = hit * 1.3 - Math.sin(t * 2) * 0.1; return; }
+    r.body.position.y = (r.kind === 6 ? 0.8 : 0.95) + Math.sin(t * (r.kind === 7 ? 2.4 : 4) + r.phase) * (r.kind === 7 ? 0.14 : 0.04);
+    r.body.rotation.x = walk * 0.15;
+    if (r.legs.length) { const q = Math.sin(p) * 0.6 * walk; r.legs[0].rotation.x = q; r.legs[1].rotation.x = -q; }
+    if (r.kind === 6) { r.arms[0].rotation.x = -0.9 - Math.max(0, Math.sin(t * 8)) * 0.8; r.arms[1].rotation.x = -0.9 - Math.max(0, -Math.sin(t * 8)) * 0.8; }
+    else r.arms.forEach((a, i) => { a.rotation.x = -0.6 - hit * 1.4 + Math.sin(t * 2 + i) * 0.1; });
+    return;
+  }
   const sw = Math.sin(p) * 0.6 * walk;
   if (r.kind === 11) {
     r.legs[0].rotation.x = sw; r.legs[1].rotation.x = -sw; r.legs[2].rotation.x = -sw; r.legs[3].rotation.x = sw;
