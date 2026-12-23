@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { animate, bakeRig, cloneRig, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
-  animateM, banner, beamMat, buildAltar, buildBallista, buildBuilding, buildDarkKnight, buildGolem, buildGriffin, buildHeir, buildMaren, buildPlot,
+  animateM, banner, beamMat, buildAltar, buildBallista, buildLater, dressBuilding, buildBuilding, buildDarkKnight, buildGolem, buildGriffin, buildHeir, buildMaren, buildPlot,
   buildSoldier, buildThornling, buildVillager, buildWolf, glowMat, mat, mesh, noOutline, noiseCanvas, oakParts, pineParts, roofTex, stoneTex, tex, toon, type MRig,
 } from './models';
 import {
   ALTAR, BELL, GATE_ANGLES, GATE_HALF, HEIRS, KEEP, KEEP_WALL, MAREN, NODES, NODE, PLOTS, SCENERY, SHARDS, TOWN_R, WORLD_R, heightAt,
 } from './world';
 import { RARITY_COLORS } from './loot';
+import { GROW } from './kingdom';
 import { EK, ES, IT, PK, PR, RING, type KState } from './sim';
 
 export interface ShownP {
@@ -46,7 +47,7 @@ export class View {
   private hemi: THREE.HemisphereLight;
   private mood: Mood | '' = '';
   private skyMats: Record<string, THREE.Texture> = {};
-  private plotObjs = new Map<number, { kind: number; g: THREE.Group & { spin?: THREE.Object3D } }>();
+  private plotObjs = new Map<number, { kind: number; lv?: number; broken?: boolean; g: THREE.Group & { spin?: THREE.Object3D } }>();
   private altarShards: THREE.Mesh[];
   private crown: THREE.Group;
   private beacons: { g: THREE.Group; beam: THREE.Mesh; gem: THREE.Mesh; camp: THREE.Group; heir: number }[] = [];
@@ -431,15 +432,20 @@ export class View {
     void kind;
     for (const [id, o] of this.plotObjs) {
       const want = k.plots[id] ?? -1;
-      if (o.kind === want) continue;
+      const lv = want >= 0 ? k.lv?.[id] ?? 0 : 0, broken = !!k.broken?.includes(id);
+      // a broken building leans over and smokes until someone fixes it
+      o.g.rotation.z = broken ? 0.22 : 0;
+      o.broken = broken;
+      if (o.kind === want && o.lv === lv) continue;
       const p = PLOTS[id];
       this.scene.remove(o.g);
       const g = want >= 0 ? buildBuilding(want) : buildPlot(HEIRS[p.heir].color);
+      if (want >= 0) dressBuilding(g, lv, lv >= 2 ? GROW[want].crests[lv - 2].icon : '');
       g.position.set(p.x, 0, p.z);
       g.rotation.y = p.rot;
       if (want >= 0 && o.kind === -1 && this.time > 1) { g.scale.set(1, 0.01, 1); (g.userData as { grow?: number }).grow = 0; }
       this.scene.add(g);
-      this.plotObjs.set(id, { kind: want, g });
+      this.plotObjs.set(id, { kind: want, g, lv, broken });
     }
     this.villagers = Math.min(this.phone ? 8 : 20, 3 + k.plots.filter((v) => v === 0).length * 3);
     // the crown pieces light up as shards come home
@@ -556,6 +562,7 @@ export class View {
     };
     if (kind === EK.thornling || kind === EK.archer) m = buildThornling(kind === EK.archer);
     else if (kind === EK.golem) m = buildGolem();
+    else if (kind >= EK.ram && kind <= EK.colossus) m = buildLater(kind);
     else if (kind === EK.wolf) m = buildWolf();
     else if (kind === EK.ballista) m = buildBallista();
     else if (kind === EK.soldier) rig = cached('soldier', buildSoldier);
@@ -570,8 +577,8 @@ export class View {
     let bar: THREE.Sprite | null = null;
     if (kind !== EK.guest && kind !== EK.king) {
       bar = healthBar(1, DEFS_ALLY.has(kind) ? '#5ad05a' : '#e0443c');
-      bar.position.y = kind === EK.golem ? 4.6 : kind === EK.knight ? 2.0 : kind === EK.ballista ? 2.2 : kind === EK.soldier ? 1.5 : 1.9;
-      if (kind === EK.golem) bar.scale.set(1.4, 0.15, 1);
+      bar.position.y = kind === EK.golem || kind === EK.colossus ? 4.6 : kind === EK.ram ? 3.3 : kind === EK.witch ? 2.4 : kind === EK.knight ? 2.0 : kind === EK.ballista ? 2.2 : kind === EK.soldier ? 1.5 : 1.9;
+      if (kind === EK.golem || kind === EK.ram || kind === EK.colossus) bar.scale.set(1.4, 0.15, 1);
       root.add(bar);
     }
     if (kind === EK.guest) { const tag = nameTag(['Baker Tom', 'Old Wynn', 'Little Bea'][(id - 1) % 3] ?? 'Villager', '#ffe8b0'); tag.position.y = 1.65; root.add(tag); }
@@ -645,6 +652,8 @@ export class View {
       case PK.thorn: return mesh(new THREE.ConeGeometry(0.16, 0.9, 5).rotateX(Math.PI / 2), glowMat('#b040ff', 1.2));
       case PK.bolt: return mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 5).rotateX(Math.PI / 2), mat('#8a6038'));
       case PK.enemyArrow: return mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4).rotateX(Math.PI / 2), mat('#2a1a2a'));
+      case PK.ice: return mesh(new THREE.OctahedronGeometry(0.24, 0).scale(0.7, 0.7, 1.8), glowMat('#9ae8ff', 2));
+      case PK.ball: return mesh(new THREE.SphereGeometry(0.34, 12, 10), mat('#2a2a30', 0.4, 0.6));
       default: return mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.8, 4).rotateX(Math.PI / 2), mat('#e8d0a0'));
     }
   }
@@ -902,7 +911,8 @@ export class View {
     for (const f of this.flags) f.rotation.y = Math.sin(this.time * 1.7 + f.id) * 0.25;
     for (const b of this.beacons) { b.gem.rotation.y = this.time * 1.5; b.gem.position.y = 2.4 + Math.sin(this.time * 2 + b.heir) * 0.3; }
     for (const o of this.plotObjs.values()) {
-      if (o.g.spin) o.g.spin.rotation.z = this.time * 0.8;
+      if (o.g.spin && !o.broken) o.g.spin.rotation.z = this.time * 0.8;
+      if (o.broken && Math.random() < dt * 5) this.puff(o.g.position.x + (Math.random() - 0.5) * 3, 3, o.g.position.z + (Math.random() - 0.5) * 3, 0x4a4448, 1.5, 0.4);
       const ud = o.g.userData as { grow?: number };
       if (ud.grow !== undefined) { ud.grow = Math.min(1, ud.grow + dt * 0.8); o.g.scale.y = 0.01 + ud.grow * 0.99; if (ud.grow >= 1) delete ud.grow; }
       const ring = o.g.getObjectByName('ring') as THREE.Mesh | undefined;
@@ -942,7 +952,7 @@ export class View {
       if (d > reach + 1) continue;
       const front = (dx * fx + dz * fz) / (d || 1);
       const score = d * (front > 0.3 ? 1 : 2.2);
-      if (score < bd) { bd = score; best = new THREE.Vector3(v.x, v.y + (v.kind === EK.golem ? 2 : 1), v.z); }
+      if (score < bd) { bd = score; best = new THREE.Vector3(v.x, v.y + (v.kind === EK.golem || v.kind === EK.colossus ? 2 : 1), v.z); }
     }
     return best;
   }
@@ -954,7 +964,7 @@ export class View {
     let best = 70;
     for (const v of this.ents.values()) {
       if (DEFS_ALLY.has(v.kind)) continue;
-      const big = v.kind === EK.golem ? 2.2 : v.kind === EK.king ? 1.8 : v.kind === EK.knight ? 1.3 : 0.7;
+      const big = v.kind === EK.golem || v.kind === EK.colossus ? 2.2 : v.kind === EK.king ? 1.8 : v.kind === EK.knight ? 1.3 : 0.7;
       const c = new THREE.Vector3(v.x, v.y + big, v.z);
       const tc = c.clone().sub(o).dot(d);
       if (tc < 0 || tc > best) continue;
