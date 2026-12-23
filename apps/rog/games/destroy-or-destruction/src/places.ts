@@ -479,6 +479,8 @@ export interface Gate {
   open: boolean;
   /** Metal walls stay shut until the lightsaber cuts them. */
   metal: boolean;
+  /** A hatch above a solid wall: jump to cut it, then jump through. */
+  high: boolean;
   cuts: number;
   group: THREE.Group;
   leaves: THREE.Object3D[];
@@ -495,8 +497,11 @@ export interface Solid {
   cut: boolean;
 }
 
+/** How high up a hatch starts. */
+export const HATCH = 1.65;
+
 /** Rooms run away from the camera, toward -z. Room 0 starts at z = 0. */
-export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths: number[], metal: boolean[], crates = false) {
+export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths: number[], metal: (boolean | 'high')[], crates = false) {
   const total = lengths.reduce((a, b) => a + b, 0);
   const wide = t.indoor ? width : 230;
   const long = t.indoor ? total + 16 : total + 190;
@@ -591,7 +596,7 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
   lengths.forEach((len, i) => {
     if (len >= 14 && i < lengths.length - 1) {
       for (const s of [-1, 1]) {
-        const p = makeProp(crates ? 'metal' : t.indoor ? t.props[0] : t.props.includes('rock') ? 'rock' : t.props[0], t);
+        const p = makeProp(crates && !t.indoor ? 'metal' : t.indoor ? t.props[0] : t.props.includes('rock') ? 'rock' : t.props[0], t);
         const x = s * (width / 2 - 1.7);
         const z = z0 - len * (0.35 + Math.random() * 0.3);
         p.position.set(x, 0, z);
@@ -619,11 +624,22 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
     }
     const leaves: THREE.Object3D[] = [];
     const lightMat = new THREE.MeshBasicMaterial({ color: '#ff4b4b' });
-    const isMetal = metal[i] ?? false;
+    const isMetal = !!metal[i];
+    const high = metal[i] === 'high';
+    if (high) {
+      // solid at the bottom, with a glowing-edged hatch above
+      add(g, box(3.7, HATCH, 0.5), wallMat, 0, HATCH / 2, 0);
+      for (const y of [0.35, 1.0]) add(g, box(3.5, 0.1, 0.62), darkMat, 0, y, 0);
+      add(g, box(3.7, 0.16, 0.8), darkMat, 0, HATCH, 0);
+      for (let k = 0; k < 7; k++) add(g, box(0.26, 0.2, 0.02), neon(k % 2 ? '#1a1712' : '#c8901e'), -1.56 + k * 0.52, 1.42, 0.27, false).rotation.z = -0.5;
+    }
     for (const s of [-1, 1]) {
       const l = new THREE.Group();
       l.position.x = s * 0.9;
-      if (t.indoor) l.scale.y = 1.22;
+      if (high) {
+        l.position.y = HATCH + 0.08;
+        l.scale.y = 0.62;
+      } else if (t.indoor) l.scale.y = 1.22;
       if (isMetal) {
         add(l, box(1.8, 2.6, 0.4), mat('#a2a7b2', 0.85, 0.42, false, 'plates'), 0, 1.3, 0);
         for (const y of [0.35, 1.3, 2.25]) add(l, box(1.82, 0.12, 0.5), mat('#4b4f5a', 0.8, 0.45), 0, y, 0);
@@ -637,7 +653,7 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
       g.add(l);
       leaves.push(l);
     }
-    const light = add(g, box(1.4, 0.1, 0.1), lightMat, 0, t.indoor ? 3.5 : 2.85, t.indoor ? 0.6 : 0.4, false);
+    const light = add(g, box(1.4, 0.1, 0.1), lightMat, 0, high ? 3.62 : t.indoor ? 3.5 : 2.85, t.indoor ? 0.6 : 0.4, false);
     if (t.indoor) {
       add(g, box(3.7, DECK_H - 3.1, 0.6), wallMat, 0, 3.1 + (DECK_H - 3.1) / 2, 0);
       add(g, box(4.6, 0.7, 1.1), darkMat, 0, 3.5, 0);
@@ -648,7 +664,7 @@ export function buildPlace(scene: THREE.Scene, t: Theme, width: number, lengths:
       g.traverse((o) => (o.castShadow = o.castShadow && o.position.y < 3));
     }
     scene.add(g);
-    gates.push({ z, open: false, metal: isMetal, cuts: 0, group: g, leaves, light, t: 0 });
+    gates.push({ z, open: false, metal: isMetal, high, cuts: 0, group: g, leaves, light, t: 0 });
   }
   return { total, solids, gates };
 }

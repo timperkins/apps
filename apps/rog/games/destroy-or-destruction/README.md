@@ -11,7 +11,13 @@ A new game opens with a story crawl, and every boss has a short entrance.
 5. **Ten planets, ten bosses**, each harder than the last. Every boss gives your lightsaber something new. Before every second planet there's a space battle with the fighters guarding it.
 6. **Chambu comes back**: after the tenth planet he returns as a four-armed machine on a second ship, with all three captains. Beating him wins a golden cape and three hearts. After that you can land anywhere and fight again.
 
-Levels mix waves of robots with two missions: free prisoners from cages, or break machines that keep making robots. Some robots carry a shield (block their hit or get behind them), throw bombs, or fight with a lightsaber. Leaving in the middle of a level keeps the room you reached.
+The lightsaber beats any robot in one hit. Only bosses take more. The Force throws robots away and sends their shots back.
+
+On ships some doors are hatches high in the wall: jump and cut them, then jump through. Laser beams sweep some rooms, and those need a jump too. The Iron Shark ends in an elevator (`src/lift.ts`): it falls, press up to stop it, cut through the roof, climb out, cut through the shaft wall, and General Greevax is waiting. Between the ships there's a speeder bike chase (`src/chase.ts`), which can be played again from the menu.
+
+Some levels hide a lightsaber crystal, which adds a color. **Lightsaber** on the title screen shows the ones found.
+
+Levels mix waves of robots with two missions: free prisoners from cages, or break machines that keep making robots. Some robots carry a shield (only the gun and the Force need to get around it), throw bombs, or fight with a lightsaber. Leaving in the middle of a level keeps the room you reached.
 
 **Arena** on the title screen has waves without end, a boss every fifth wave, and saves your record.
 

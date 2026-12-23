@@ -152,7 +152,7 @@ export function makeGun(color: C = '#ff5a3c', big = false): THREE.Group {
 
 // ---------- people and robots ----------
 
-export type Action = 'none' | 'whirl' | 'windup' | 'swing' | 'recover' | 'block' | 'roll' | 'stun' | 'slam' | 'shoot' | 'leap' | 'dead';
+export type Action = 'none' | 'whirl' | 'windup' | 'swing' | 'recover' | 'block' | 'roll' | 'stun' | 'slam' | 'shoot' | 'leap' | 'jump' | 'push' | 'ride' | 'dead';
 
 export interface Look {
   /** A cyborg is a thin machine with four arms; the second pair stays hidden until unfold is set. */
@@ -847,6 +847,29 @@ export class Rig {
       this.body.position.y = Math.sin(at * Math.PI) * 2.6;
       aRx = aLx = -2.9;
       fast = 14;
+    } else if (action === 'jump') {
+      crouch = 0.2;
+      lean = 0.08;
+      aLx = -0.9;
+      aLz = 0.6;
+      aRx = -1.6;
+      fast = 14;
+    } else if (action === 'push') {
+      aLx = -1.62;
+      aLz = -0.05;
+      fL = -0.04;
+      twist = -0.4;
+      lean = 0.22;
+      crouch = 0.12;
+      fast = 30;
+    } else if (action === 'ride') {
+      crouch = 0.42;
+      lean = 0.72;
+      twist = 0;
+      aRx = aLx = -1.62;
+      aRz = 0.05;
+      aLz = -0.05;
+      fR = fL = -0.35;
     } else if (action === 'dead') {
       this.body.rotation.x = -Math.min(1, at * 2.2) * 1.5;
       this.body.position.y = -at * 0.3;
@@ -949,6 +972,7 @@ export const LOOKS = {
   shield: { kind: 'robot', scale: 1.02, main: '#5d626c', dark: '#24262c', trim: '#3f5f94', eye: '#6ab8ff', bulk: 1.12 },
   bomber: { kind: 'robot', scale: 0.98, main: '#6e6a4e', dark: '#2a2920', trim: '#c79a2e', eye: '#ffd24a', bulk: 1.2 },
   knight: { kind: 'robot', scale: 1.12, main: '#26262c', dark: '#121215', trim: '#7a1a1c', eye: '#ff2a1e', cape: '#4a0e14' },
+  rider: { kind: 'human', scale: 0.95, main: '#d9d6cc', dark: '#1a1a1c', trim: '#8a8c90', eye: '#111111', armor: true, helmet: '#e2dfd6' },
   prisoner: { kind: 'human', scale: 0.88, main: '#8a6f4e', dark: '#4a3b2c', trim: '#b39a6a', skin: '#a8714e', hair: '#2b1b12', eye: '#4a3322' },
   champion: { kind: 'human', scale: 0.96, main: '#8d7f68', dark: '#2a2724', trim: '#c79a3c', skin: '#c99272', hair: '#5a3c26', eye: '#3f6f96', armor: true, cape: '#b08a34' },
   chambu: { kind: 'human', scale: 1.22, main: '#26202c', dark: '#17141c', trim: '#4a4653', eye: '#ff3a2e', armor: true, bulk: 1.12, cape: '#5e1420', hood: '#1f1a26', horns: 2 },
@@ -1109,6 +1133,36 @@ export function makePlayerShip(): THREE.Group {
     for (const z of [-0.9, -1.5, -2]) add(g, new THREE.TorusGeometry(0.335, 0.025, 6, 24), steel, 0.86 * s, 0.36 * u, z);
     engine(g, 0.86 * s, 0.36 * u, -2.35, 0.27, '#ff8a5a', 'flame');
   }
+  return g;
+}
+
+/** A speeder bike: a long thin nose with two steering fins, floating just above the ground. Faces +z. */
+export function makeSpeeder(color: C = '#6a4a34'): THREE.Group {
+  const g = new THREE.Group();
+  const hull = mat(color, 0.35, 0.55, false, 'panel');
+  const dark = mat('#26282d', 0.7, 0.5, false, 'panel');
+  const steel = mat('#8d9199', 0.9, 0.35);
+  add(g, hullShape([[0.75, 0.1, 0.09], [0.5, 0.2, 0.17], [-0.2, 0.26, 0.2], [-0.95, 0.24, 0.2], [-1.25, 0.14, 0.13]], 22, 0.75, 0.8), hull, 0, 0.62, 0);
+  add(g, box(0.3, 0.1, 0.8), mat('#2a1d15', 0, 0.8, false, 'leather'), 0, 0.84, -0.42);
+  for (const s of [-1, 1]) {
+    const rod = add(g, cyl(0.028, 0.035, 1.75, 10), steel, 0.11 * s, 0.64, 1.45);
+    rod.rotation.x = Math.PI / 2;
+    const fin = add(g, box(0.035, 0.42, 0.5), hull, 0.3 * s, 0.56, 2.3);
+    fin.rotation.set(-0.15, 0, 0.35 * s);
+    add(g, box(0.3, 0.035, 0.12), steel, 0.17 * s, 0.63, 2.2);
+    add(g, box(0.05, 0.05, 0.4), steel, 0.3 * s, 0.95, 0.42).rotation.x = 0.5;
+    add(g, box(0.16, 0.06, 0.3), dark, 0.3 * s, 0.42, -0.25);
+    const e = add(g, cyl(0.1, 0.13, 0.75, 14), dark, 0.27 * s, 0.6, -0.95);
+    e.rotation.x = Math.PI / 2;
+    const fl = add(g, new THREE.CircleGeometry(0.09, 16), neon('#ffb070'), 0.27 * s, 0.6, -1.34, false);
+    fl.rotation.y = Math.PI;
+    const gl = glow('#ff8a4a', 0.7, 0.8);
+    gl.position.set(0.27 * s, 0.6, -1.42);
+    gl.name = 'flame';
+    g.add(gl);
+  }
+  add(g, cyl(0.05, 0.05, 0.5, 10), dark, 0, 0.42, 0.75).rotation.x = Math.PI / 2;
+  greeble(g, steel, 16, () => [between(-0.2, 0.2), between(0.42, 0.5), between(-0.9, 0.4), between(0.04, 0.12), between(0.04, 0.1), between(0.08, 0.25)]);
   return g;
 }
 

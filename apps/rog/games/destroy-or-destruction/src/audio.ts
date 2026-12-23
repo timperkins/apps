@@ -133,6 +133,15 @@ export class Sfx {
   dodge() { this.hiss(1500, 0.7, 0.4, 0.2, 'highpass'); }
   warn() { this.tone('square', 700, 700, 0.09, 0.07); }
   slam() { this.tone('sine', 110, 30, 0.7, 0.5); this.hiss(300, 0.8, 0.9, 0.4, 'lowpass'); }
+  step() { this.hiss(420, 1.6, 0.13, 0.07); this.tone('sine', 95, 60, 0.07, 0.06); }
+  hop() { this.hiss(900, 0.8, 0.22, 0.14); this.tone('sine', 170, 330, 0.14, 0.14); }
+  /** The deep whoosh of the Force. */
+  force() { this.tone('sine', 52, 170, 0.6, 0.45); this.hiss(330, 0.7, 1, 0.6, 'lowpass'); this.hiss(1500, 0.5, 0.3, 0.35); }
+  /** Metal brakes biting on a rail. */
+  brake() { this.hiss(2600, 7, 0.55, 0.28); this.tone('sawtooth', 760, 420, 0.1, 0.24); }
+  /** Hot metal being cut. */
+  sizzle() { this.hiss(4200, 1.2, 0.5, 0.35); this.tone('sawtooth', 240, 120, 0.16, 0.25); }
+  crystal() { [1047, 1319, 1568, 2093].forEach((f, i) => this.tone('sine', f, f, 0.2, 0.8, i * 0.09)); }
   door() { this.hiss(700, 0.8, 0.5, 0.5); this.tone('sine', 120, 210, 0.2, 0.4); }
   /** The long rising howl of a jump to light speed. */
   jump() { this.tone('sawtooth', 45, 420, 0.22, 1.3); this.hiss(500, 0.6, 0.7, 1.4); this.hiss(2600, 0.6, 0.25, 1.2); }

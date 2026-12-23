@@ -95,6 +95,10 @@ html, body {
 .act.b { width: 80px; height: 80px; right: calc(env(safe-area-inset-right) + 120px); bottom: calc(env(safe-area-inset-bottom) + 26px); background: #174a77c4; }
 .act.c { width: 66px; height: 66px; right: calc(env(safe-area-inset-right) + 34px); bottom: calc(env(safe-area-inset-bottom) + 132px); background: #1c5a40c4; }
 .act.d { width: 66px; height: 66px; right: calc(env(safe-area-inset-right) + 112px); bottom: calc(env(safe-area-inset-bottom) + 118px); background: #4b3370c4; }
+.act.j { width: 68px; height: 68px; right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 208px); background: #7a5a12c4; }
+.act.f { width: 66px; height: 66px; right: calc(env(safe-area-inset-right) + 96px); bottom: calc(env(safe-area-inset-bottom) + 194px); background: #1b4f86c4; }
+.act.f::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#000b calc((1 - var(--full, 1)) * 360deg), transparent 0); pointer-events: none; }
+.act.u { width: 128px; height: 128px; left: 50%; margin-left: -64px; bottom: calc(env(safe-area-inset-bottom) + 40px); background: #8a6a10e0; font-size: 24px; }
 .act.glow { animation: glow 0.7s infinite alternate; }
 @keyframes glow { to { box-shadow: 0 0 0 9px #ffd21f80; border-color: var(--gold); } }
 @media (hover: hover) and (pointer: fine) {
@@ -113,6 +117,7 @@ html, body {
 
 @media (hover: none), (pointer: coarse) {
   #say { bottom: auto; top: calc(env(safe-area-inset-top) + 178px); }
+  .act.u { bottom: calc(env(safe-area-inset-bottom) + 170px); }
 }
 @media (max-width: 700px) and (orientation: portrait) {
   #banner { top: 56%; }
@@ -175,6 +180,10 @@ html, body {
   .card svg { grid-row: 1 / 3; }
 }
 .swatch { width: 58px; height: 96px; border: 0; border-radius: 14px; background: #0009; cursor: pointer; display: grid; place-items: center; }
+.swatch.rainbow i { background: linear-gradient(#ff5a5a, #ffd21f, #5aff5a, #46e0ff, #c85aff); }
+.swatch.on { outline: 3px solid var(--gold); outline-offset: 2px; }
+.swatch.off { opacity: 0.3; cursor: default; }
+.swatch.off i { background: #667; box-shadow: none; }
 .swatch i { width: 10px; height: 70px; border-radius: 5px; background: #fff; box-shadow: 0 0 8px 5px var(--c), 0 0 20px 8px var(--c); }
 .keys { font-size: 17px !important; }
 
