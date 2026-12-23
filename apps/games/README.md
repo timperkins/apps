@@ -68,6 +68,8 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Skystitch**: 20 pictures. **Beat Bop**: 8 songs.
 - **Cook**: the town is kept on the host's device (`keep()`/`restore()` in `sim.ts`, every 10 s), and "Back to my bakery" opens it as a solo game. Friends who joined are left out. **Puttpocalypse**: a backwards course (`BACKWARDS`, the 18 holes flipped and faster) with its own best round. **Lava Leap**: three more challenges (number order, counting, copy the lights).
 - **Moonlight Mayhem**: one free pick-up after 5:00. **Zomby Defender**: the Mob Heart's last beat, once per island (`lastBeat()`), not when a friend plays on the other side. **Shadowpaw**: gems are checkpoints. **Bubble & Brew**: the owl sells clues. **Breezy Isle**: endless wishes after the first ten (`moreWish()`).
+- **Tiny Kingdoms**: the first 8 waves are about half as big while your armies are small. **Castle Wars** (`stack-siege`): each loss in a row pays 50% more, up to 3 times. **Jobville**: double pay until $250. **Plaque Invader**: shields are 12% stronger for each extra person on the plaque team (`crowd()`).
+- **Antpoculeps**: three grumpy ants come after a player every 80 to 120 seconds (`stepRaid()`). **Fold & Float**: small things to look for (`QUESTS`). **Sprout Hollow**: visitors ask for flowers (`stepGuest()`).
 
 ## Blocky people
 

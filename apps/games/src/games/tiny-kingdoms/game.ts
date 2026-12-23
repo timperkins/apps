@@ -1406,7 +1406,10 @@ export class Game {
       const plan = this.letters.take(), how = plan ? PLANS[plan] : null;
       const d = DIFF[this.diff];
       this.nextWave = d.gap;
-      const full = Math.max(2, Math.round((1 + this.wave * 1.25) * d.mult * (1 + 0.55 * (players - 1))));
+      // a slow start shouldn't doom anyone: while your armies are small, the early waves are too
+      const strong = Math.max(2, Math.round((1 + this.wave * 1.25) * d.mult * (1 + 0.55 * (players - 1))));
+      const army = this.units.filter(u => u.team !== BLACK && u.kind !== 'pawn' && u.kind !== 'hero').length;
+      const full = this.wave <= 8 && army < strong * 0.7 ? Math.max(1, Math.round(strong * 0.55)) : strong;
       const n = plan === 'champion' ? 0 : how ? Math.max(1, Math.round(full * how.men)) : full;
       const w = this.wave;
       for (let i = 0; i < n; i++) {

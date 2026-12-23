@@ -14,6 +14,23 @@ const REGION_LEN = 3600; // world units per place
 const BLEND = 500; // units over which one place fades into the next
 const PX_PER_M = 20;
 
+type QuestKind = 'flower' | 'duck' | 'frog' | 'rapid' | 'glim';
+interface Quest { kind: QuestKind; need: number; got: number; prize: number }
+const QUESTS: Partial<Record<Kind, { icon: string; text: (n: number) => string; need: [number, number]; prize: number }>> = {
+  glim: { icon: '✨', text: () => 'Scoop glimmers', need: [20, 35], prize: 15 },
+  flower: { icon: '🌸', text: () => 'Scoop flowers', need: [2, 4], prize: 20 },
+  duck: { icon: '🦆', text: () => 'Visit duck families', need: [1, 3], prize: 25 },
+  frog: { icon: '🐸', text: () => 'Make frogs jump', need: [1, 3], prize: 25 },
+  rapid: { icon: '💨', text: () => 'Ride the fast water', need: [2, 3], prize: 20 },
+};
+/** A new thing to look for, never the same one twice in a row. */
+function newQuest(last: QuestKind | ''): Quest {
+  const kinds = (Object.keys(QUESTS) as QuestKind[]).filter((k) => k !== last);
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  const q = QUESTS[kind]!, [a, b] = q.need;
+  return { kind, need: a + Math.floor(Math.random() * (b - a + 1)), got: 0, prize: q.prize };
+}
+
 type Phase = 'title' | 'play' | 'paused' | 'summary';
 type Kind = 'glim' | 'flower' | 'crane' | 'rock' | 'log' | 'duck' | 'frog' | 'rapid' | 'pad';
 type TreeStyle = 'round' | 'maple' | 'blossom' | 'night' | 'pine';
@@ -134,6 +151,7 @@ const game: GameModule = {
       <canvas class="ff-canvas"></canvas>
       <div class="ff-hud" hidden>
         <div class="ff-pill"><b class="ff-glims">0</b> ✨ <span class="ff-dist">0 m</span></div>
+        <div class="ff-pill ff-quest"></div>
       </div>
       <div class="ff-top">
         <button data-b="pause" title="Pause" hidden>❚❚</button>
@@ -147,6 +165,7 @@ const game: GameModule = {
     const canvas = root.querySelector<HTMLCanvasElement>('.ff-canvas')!;
     const ctx = canvas.getContext('2d')!;
     const hud = root.querySelector<HTMLElement>('.ff-hud')!;
+    const questEl = root.querySelector<HTMLElement>('.ff-quest')!;
     const glimsEl = root.querySelector<HTMLElement>('.ff-glims')!;
     const distEl = root.querySelector<HTMLElement>('.ff-dist')!;
     const overlay = root.querySelector<HTMLElement>('.ff-overlay')!;
@@ -175,6 +194,8 @@ const game: GameModule = {
     let combo = 0;
     let comboT = 0;
     let cranes = 0;
+    /** A little thing to look for, so the river never gets sleepy. A new one comes after each. */
+    let quest = newQuest('');
     let lastRegion = 0;
     let banner = '';
     let bannerT = 0;
@@ -367,6 +388,7 @@ const game: GameModule = {
       glims = 0;
       cranes = 0;
       combo = 0;
+      quest = newQuest('');
       phase = 'play';
       overlay.innerHTML = '';
       hud.hidden = false;
@@ -380,7 +402,20 @@ const game: GameModule = {
 
     function updateHud() {
       glimsEl.textContent = String(glims);
+      questEl.textContent = `${QUESTS[quest.kind]!.icon} ${QUESTS[quest.kind]!.text(quest.need)}: ${quest.got}/${quest.need}`;
       distEl.textContent = `${Math.floor(boat.y / PX_PER_M)} m`;
+    }
+
+    function found(kind: Kind) {
+      if (phase !== 'play' || kind !== quest.kind) return;
+      if (++quest.got >= quest.need) {
+        glims += quest.prize;
+        say(`+${quest.prize} You did it! ${QUESTS[quest.kind]!.icon}`);
+        sfx.bigChime();
+        burst(boat.x, boat.y, '#fff3a0', 24);
+        quest = newQuest(quest.kind);
+      }
+      updateHud();
     }
 
     function collect(o: Obj) {
@@ -406,6 +441,7 @@ const game: GameModule = {
       }
       ripple(o.x, o.y, 0.8, 'rgba(255,250,200,.8)');
       updateHud();
+      found(o.kind);
     }
 
     function bonk(o: Obj) {
@@ -707,7 +743,7 @@ const game: GameModule = {
               if (d < 80) {
                 o.state = 1;
                 o.vx = (dx >= 0 ? 1 : -1) * rand(60, 90);
-                if (o.len === 1) sfx.quack();
+                if (o.len === 1) { sfx.quack(); found('duck'); }
               }
             } else {
               o.x += o.vx * dt;
@@ -722,6 +758,7 @@ const game: GameModule = {
               o.state = 1;
               o.t = 0;
               sfx.ribbit();
+              found('frog');
             } else if (o.state === 1 && o.t > 0.55) {
               o.gone = true;
               sfx.splash();
@@ -730,6 +767,7 @@ const game: GameModule = {
           } else if (o.kind === 'rapid') {
             if (playing && d < o.r + 12 && boat.boost <= 0.6) {
               boat.boost = 1.6;
+              found('rapid');
               sfx.whoosh();
               say('Wheee!');
             }

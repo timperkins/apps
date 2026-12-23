@@ -37,7 +37,11 @@ interface SaveData {
   clock: number;
   name: string;
   at: number;
+  /** A visitor who'd love some flowers. They wait as long as it takes. */
+  guest?: Guest;
 }
+interface Guest { who: string; plant: string; need: number; got: number; gift: number }
+const GUESTS = ['🐰 Bunny', '🦔 Hedgehog', '🐿️ Squirrel', '🐸 Frog', '🦊 Fox', '🐭 Mouse', '🐻 Bear'];
 interface Bit {
   x: number; // in tile units
   y: number;
@@ -138,6 +142,7 @@ const game: GameModule = {
           <button data-b="exit" title="Back to games">✕</button>
         </div>
       </div>
+      <div class="sh-guest" hidden></div>
       <div class="sh-toast" hidden></div>
       <div class="sh-bottom">
         <div class="sh-info" hidden></div>
@@ -207,6 +212,7 @@ const game: GameModule = {
     // ---------- the garden rules ----------
     function grow(dt: number, quiet: boolean) {
       S.clock = (S.clock + dt) % DAY_LENGTH;
+      if (!quiet) stepGuest(dt);
       for (let i = 0; i < S.tiles.length; i++) {
         const t = S.tiles[i];
         const p = t.plant;
@@ -419,6 +425,39 @@ const game: GameModule = {
       }
     }
 
+    // ---------- visitors: they ask for a few flowers and give extra petals ----------
+    const guestEl = root.querySelector<HTMLElement>('.sh-guest')!;
+    let guestT = 20;
+    function showGuest() {
+      const g = S.guest;
+      guestEl.hidden = !g;
+      if (g) guestEl.textContent = `${g.who} would love ${g.need} ${plantById(g.plant).icon} (${g.got}/${g.need})`;
+    }
+    function stepGuest(dt: number) {
+      if (S.guest || !Object.keys(S.picked).length) return; // nobody comes before your first flower
+      guestT -= dt;
+      if (guestT > 0) return;
+      const open = PLANTS.filter((p) => S.unlocked.includes(p.id)).slice(-4);
+      const plant = open[Math.floor(Math.random() * open.length)];
+      const need = 2 + Math.floor(Math.random() * 4);
+      S.guest = { who: GUESTS[Math.floor(Math.random() * GUESTS.length)], plant: plant.id, need, got: 0, gift: 5 + plant.reward * need };
+      showGuest();
+      toast(`${S.guest.who} came to visit! Pick ${need} ${plant.icon} ${plant.name} for a gift. No rush!`);
+    }
+    function giveGuest(id: string) {
+      const g = S.guest;
+      if (!g || g.plant !== id) return;
+      if (++g.got >= g.need) {
+        S.petals += g.gift;
+        S.guest = undefined;
+        guestT = 25 + Math.random() * 25;
+        play('lucky');
+        toast(`${g.who} says thank you! +${g.gift} 🌸`);
+      }
+      showGuest();
+    }
+    showGuest();
+
     function harvest(i: number) {
       const t = S.tiles[i];
       const p = t.plant!;
@@ -429,6 +468,7 @@ const game: GameModule = {
       const got = def.reward * (lucky ? 2 : 1);
       S.petals += got;
       S.picked[def.id] = (S.picked[def.id] ?? 0) + 1;
+      giveGuest(def.id);
       floats.push({ x: c + 0.5, y: r - 0.2, text: `${lucky ? '✨ ' : ''}+${got} 🌸`, life: 0 });
       burst(c + 0.5, r + 0.1, lucky ? 22 : 12, def.look === 'rainbow' ? `hsl(${Math.random() * 360} 90% 70%)` : def.color, 'petal');
       play(lucky ? 'lucky' : 'pick');
