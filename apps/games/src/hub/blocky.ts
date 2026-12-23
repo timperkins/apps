@@ -1,7 +1,7 @@
 // A small blocky person for the 2D games that draw their own people, the same short and chunky kind as My Character's:
 // a big square head with two-tone eyes and thick brows, a block body with cuffs, square fists and big sneakers. Everything is drawn from the feet up, so it can stand anywhere at any size.
 
-import { browOf, cloth, faceOf, type Character } from './character';
+import { browOf, cloth, faceOf, getCharacter, randomCharacter, type Character } from './character';
 
 export interface BlockyLook {
   skin: string;
@@ -77,6 +77,29 @@ export function lookOf(c: Character): BlockyLook {
 }
 
 /** Draws a person with its feet at (x, y), `h` tall from feet to the top of the head. */
+let mine: BlockyLook | undefined, readAt = -1e9;
+/** Your own My Character, ready to draw every frame (read again once a second, in case it changed). */
+export function myLook(): BlockyLook {
+  if (!mine || performance.now() - readAt > 1000) { mine = lookOf(getCharacter()); readAt = performance.now(); }
+  return mine;
+}
+
+const made = new Map<number, BlockyLook>();
+/** Someone the game made up: the same seed always gives the same hair and face. Spread it and set the colors the game wants. */
+export function folk(seed: number): BlockyLook {
+  let l = made.get(seed);
+  if (!l) {
+    let n = (Math.floor(Math.abs(seed)) * 7919 + 101) % 2147483647 || 1;
+    const c = randomCharacter(() => { n = (n * 16807) % 2147483647; return n / 2147483647; });
+    l = lookOf({ ...c, hat: 'none', cape: 'none' });
+    if (made.size > 500) made.clear();
+    made.set(seed, l);
+  }
+  return l;
+}
+/** A seed for folk() out of any text (their colors, their name), so they stay the same person from frame to frame. */
+export const seedOf = (text: string) => { let n = 7; for (const ch of text) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return n % 9973; };
+
 export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h: number, l: BlockyLook, p: BlockyPose = {}) {
   const u = h / 40; // drawn on a 40-high grid
   const step = p.step ?? 0;

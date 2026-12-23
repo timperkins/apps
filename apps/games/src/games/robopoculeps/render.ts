@@ -1,4 +1,5 @@
 // Robopoculeps drawing: a top-down mine lit by lanterns, the shop in the wall, robots and machines.
+import { drawBlocky, folk, myLook } from '../../hub/blocky';
 import { ORES, ZONES, short, type Kind, type OreId } from './data';
 import { DIVIDERS, DOOR_H, DOOR_Y0, DX, DY, Game, H, SHOP_X, Tile, W, zoneOf, type Building, type Player, type Robot } from './game';
 import { PLAYER_COLORS } from '../coop/session';
@@ -151,7 +152,7 @@ export class Renderer {
     for (const [x, y, o] of items) this.oreChunk(ctx, x, y, o, 0.16);
     if (ghost) this.ghost(ctx, ghost);
     // player and robots, back to front
-    const actors: { y: number; draw: () => void }[] = [g.player, ...g.others].map((p) => ({ y: p.y, draw: () => this.miner(ctx, p, t) }));
+    const actors: { y: number; draw: () => void }[] = [g.player, ...g.others].map((p) => ({ y: p.y, draw: () => this.miner(ctx, g, p, t) }));
     for (const r of g.robots) actors.push({ y: r.y + 0.6, draw: () => this.robot(ctx, r, t, g.robotCap(r)) });
     actors.sort((a, b) => a.y - b.y);
     for (const a of actors) a.draw();
@@ -247,20 +248,7 @@ export class Renderer {
     ['stone', 'coal', 'iron', 'gold', 'diamond'].forEach((o, n) => this.oreChunk(ctx, x + 0.35 + n * 0.58, y + 0.45, o as OreId, 0.11));
     // shopkeeper (a cheerful fellow in a starry night-sky hat)
     const sx = SHOP_X + 0.5, sy = 1.15 + Math.sin(t * 2) * 0.02;
-    ctx.fillStyle = '#7d3b8f';
-    ctx.fillRect(sx - 0.3, sy + 0.05, 0.6, 0.5);
-    ctx.fillStyle = '#f1c9a0';
-    ctx.beginPath();
-    ctx.arc(sx, sy - 0.08, 0.24, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = '#5a3418';
-    ctx.beginPath();
-    ctx.ellipse(sx - 0.09, sy + 0.02, 0.1, 0.04, -0.3, 0, 7);
-    ctx.ellipse(sx + 0.09, sy + 0.02, 0.1, 0.04, 0.3, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.fillRect(sx - 0.1, sy - 0.13, 0.05, 0.06);
-    ctx.fillRect(sx + 0.05, sy - 0.13, 0.05, 0.06);
+    drawBlocky(ctx, sx, sy + 0.75, 1.12, { ...folk(4), skin: '#f1c9a0', hair: '#5a3418', shirt: '#7d3b8f', sleeves: 'long', style: 'long', glasses: true, face: 'happy' }, { noShadow: true });
     ctx.fillStyle = '#1b2a6b';
     ctx.beginPath();
     ctx.moveTo(sx - 0.32, sy - 0.22);
@@ -597,22 +585,12 @@ export class Renderer {
     }
   }
 
-  private miner(ctx: CanvasRenderingContext2D, p: Player, t: number) {
+  private miner(ctx: CanvasRenderingContext2D, g: Game, p: Player, t: number) {
     const x = p.x, y = p.y;
-    const step = p.moving ? Math.sin(p.walk) * 0.06 : 0;
-    ctx.fillStyle = 'rgba(0,0,0,.3)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 0.3, 0.26, 0.09, 0, 0, 7);
-    ctx.fill();
-    // legs
-    ctx.fillStyle = '#2f3a5a';
-    ctx.fillRect(x - 0.15, y + 0.05 + step, 0.12, 0.25);
-    ctx.fillRect(x + 0.03, y + 0.05 - step, 0.12, 0.25);
-    // body (overalls)
-    ctx.fillStyle = '#c8562d';
-    ctx.fillRect(x - 0.2, y - 0.3, 0.4, 0.4);
-    ctx.fillStyle = '#3d5aa8';
-    ctx.fillRect(x - 0.17, y - 0.12, 0.34, 0.24);
+    const step = p.moving ? Math.sin(p.walk) : 0;
+    // your own character in a hard hat (friends' hats are in their color)
+    const who = p === g.player ? myLook() : folk(p.slot + 20);
+    drawBlocky(ctx, x, y + 0.32, 1, { ...who, hat: PLAYER_COLORS[p.slot] ?? '#f2c230', hatKind: 'cap' }, { step, look: p.face * 0.8, back: p.dir === 3 });
     // pickaxe
     const swing = p.miningRock >= 0 ? Math.sin(p.swing * Math.PI * 2) : 0.3;
     ctx.save();
@@ -628,25 +606,10 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    // head
-    ctx.fillStyle = '#f1c9a0';
-    ctx.beginPath();
-    ctx.arc(x, y - 0.45, 0.17, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = '#222';
-    if (p.dir !== 3) {
-      ctx.fillRect(x + p.face * 0.06 - 0.02, y - 0.47, 0.035, 0.05);
-      ctx.fillRect(x + p.face * 0.06 + 0.06 * (p.face > 0 ? -1 : 1) - 0.02, y - 0.47, 0.035, 0.05);
-    }
-    // helmet with lamp, in the player's color
-    ctx.fillStyle = PLAYER_COLORS[p.slot] ?? '#f2c230';
-    ctx.beginPath();
-    ctx.arc(x, y - 0.5, 0.19, Math.PI, 0);
-    ctx.fill();
-    ctx.fillRect(x - 0.22, y - 0.52, 0.44, 0.05);
+    // the lamp on the hat
     ctx.fillStyle = `rgba(255,250,200,${0.85 + Math.sin(t * 5) * 0.1})`;
     ctx.beginPath();
-    ctx.arc(x + p.face * 0.07, y - 0.6, 0.05, 0, 7);
+    ctx.arc(x + p.face * 0.07, y - 0.65, 0.05, 0, 7);
     ctx.fill();
   }
 }

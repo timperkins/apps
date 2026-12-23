@@ -1,6 +1,7 @@
 // Space Defender (a copy of Ground Defender's Space game, for the games hub). Ground Defender: a top-down survival game. A little guy with a crossbow defends a walled base
 // in a big map. Bears come out of bear spawners in the woods and gather at the gates; a bear that
 // has waited long enough at a gate comes in. A destroyed spawner comes back elsewhere 30 seconds later.
+import { drawBlocky, folk, seedOf } from '../../hub/blocky';
 import { Sound } from './audio';
 import { MAX_PLAYERS, type Host, type Link } from './net';
 import { gameStarted } from '../../lab';
@@ -4045,16 +4046,21 @@ export class Survival {
   }
 }
 
-/** The little guy, centred on the origin, facing angle a. */
+/** The little guy, centred on the origin, looking and aiming along angle a. */
 function paintGuy(g: CanvasRenderingContext2D, L: Loadout, a: number, bob: number, pull: number, boltColor = AMMO[L.ammo].color, tube = false, bare = false) {
+  const away = Math.sin(a) < -0.5; // aiming up the screen: we see their back, and the weapon is behind them
+  const hat = { cap: ['cap', shade(L.color, -.25)], helmet: ['helmet', '#6b7a52'], crown: ['crown', '#ffd34a'] }[L.hat as string] as ['cap' | 'helmet' | 'crown', string] | undefined;
+  const body = () => drawBlocky(g, 0, GUY_R, 38, { ...folk(seedOf(L.name)), skin: '#f0c8a0', shirt: L.color, hat: hat?.[1], hatKind: hat?.[0] }, { step: bob / 2, look: Math.cos(a), back: Math.sin(a) < -0.8, noShadow: true });
+  if (away) paintWeapon(g, a, pull, boltColor, tube, bare);
+  body();
+  if (!away) paintWeapon(g, a, pull, boltColor, tube, bare);
+}
+/** What they hold, in two square fists, pointing along angle a. */
+function paintWeapon(g: CanvasRenderingContext2D, a: number, pull: number, boltColor: string, tube: boolean, bare: boolean) {
+  if (bare) return;
+  g.save();
   g.rotate(a);
-  // feet
-  g.fillStyle = '#3a2c20'; g.beginPath(); g.arc(3 + bob, -6, 3.5, 0, 7); g.arc(3 - bob, 6, 3.5, 0, 7); g.fill();
-  // body (shirt colour) and arms holding the crossbow forward
-  g.fillStyle = L.color; g.beginPath(); g.ellipse(0, 0, GUY_R * .8, GUY_R, 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1.5; g.stroke();
-  g.fillStyle = '#f0c8a0'; g.beginPath(); g.arc(12, -5, 3, 0, 7); g.arc(12, 5, 3, 0, 7); g.fill();
-  if (bare) { /* nothing in hand */ } else if (tube) {
+  if (tube) {
     // the rocket gun: a green tube on the shoulder, with a rocket tip showing when loaded
     g.fillStyle = '#4a5a4a'; g.fillRect(-6, -4.5, 30, 9); g.fillStyle = '#3a463a'; g.fillRect(4, 4, 4, 6);
     g.fillStyle = '#2a2a2a'; g.fillRect(22, -5.5, 4, 11); g.fillRect(-8, -5.5, 3, 11);
@@ -4066,15 +4072,9 @@ function paintGuy(g: CanvasRenderingContext2D, L: Loadout, a: number, bob: numbe
   g.strokeStyle = '#e8e0d0'; g.lineWidth = 1; g.beginPath(); g.moveTo(22, -12); g.lineTo(22 - 8 * pull, 0); g.lineTo(22, 12); g.stroke();
   if (pull) { g.strokeStyle = boltColor; g.lineWidth = 2; g.beginPath(); g.moveTo(14, 0); g.lineTo(30, 0); g.stroke(); }
   }
-  // head and hat
-  g.fillStyle = '#f0c8a0'; g.beginPath(); g.arc(0, 0, 7.5, 0, 7); g.fill();
-  if (L.hat === 'cap') { g.fillStyle = shade(L.color, -.25); g.beginPath(); g.arc(0, 0, 7.8, 0, 7); g.fill(); g.beginPath(); g.ellipse(7, 0, 5, 6, 0, -Math.PI / 2, Math.PI / 2); g.fill(); }
-  else if (L.hat === 'helmet') { g.fillStyle = '#6b7a52'; g.beginPath(); g.arc(0, 0, 9.5, 0, 7); g.fill(); g.fillStyle = '#7f8f63'; g.beginPath(); g.arc(-1.5, -1.5, 5.5, 0, 7); g.fill(); }
-  else if (L.hat === 'crown') {
-    g.fillStyle = '#ffd34a'; g.beginPath();
-    for (let i = 0; i < 10; i++) { const r = i % 2 ? 4.5 : 8.5, an = i / 10 * Math.PI * 2; g.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
-    g.closePath(); g.fill(); g.fillStyle = '#ff5a6a'; g.beginPath(); g.arc(0, 0, 2, 0, 7); g.fill();
-  }
+  g.fillStyle = '#f0c8a0';
+  g.fillRect(8, -5, 5, 5); g.fillRect(14, 0, 5, 5);
+  g.restore();
 }
 
 /** Draws the little guy on the loadout screen. */
@@ -4083,7 +4083,7 @@ export function drawPreview(c: HTMLCanvasElement, L: Loadout) {
   c.width = c.height = Math.round(size * dpr);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size, size);
   g.fillStyle = '#8b7651'; g.beginPath(); g.arc(size / 2, size / 2, size / 2 - 2, 0, 7); g.fill();
-  g.translate(size / 2 - 6, size / 2); g.scale(size / 52, size / 52);
+  g.translate(size / 2 - 5, size * .66); g.scale(size / 62, size / 62);
   g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(2, 4, GUY_R + 2, GUY_R, 0, 0, 7); g.fill();
   paintGuy(g, L, -.5, 0, 1);
 }
@@ -4229,13 +4229,12 @@ function paintMiner(g: CanvasRenderingContext2D, [mine, ox, oy]: [Spot, number, 
   const sw = Math.sin(mt / ST.minerEvery * Math.PI * 10) * .6;
   g.save(); g.translate(mine.x + ox, mine.y + oy);
   g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 3, 11, 9, 0, 0, 7); g.fill();
+  drawBlocky(g, 0, 10, 30, { ...folk(seedOf(`${mine.x}${ox}`)), hat: '#e0b43a', hatKind: 'cap' }, { look: -Math.sign(ox) * .8, noShadow: true });
   g.rotate(Math.atan2(-oy, -ox));
-  g.fillStyle = '#7a5a3a'; g.beginPath(); g.ellipse(0, 0, 8, 10, 0, 0, 7); g.fill();
   g.save(); g.rotate(sw);
   g.strokeStyle = '#5a3d22'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(4, 2); g.lineTo(18, 2); g.stroke();
   g.strokeStyle = '#9aa0a6'; g.lineWidth = 3; g.beginPath(); g.moveTo(18, -6); g.quadraticCurveTo(22, 2, 18, 10); g.stroke();
   g.restore();
-  g.fillStyle = '#e0b43a'; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.fillStyle = '#fff6b0'; g.beginPath(); g.arc(4, 0, 1.8, 0, 7); g.fill();
   g.restore();
 }
 /** The nearest spot in a list within reach of (x, y), if any. */

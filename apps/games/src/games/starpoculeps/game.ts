@@ -1,6 +1,6 @@
 // Starpoculeps rules: no DOM here, so the numbers can be checked headless.
 import {
-  AWAY_MAX, AWAY_SHARE, BREAK_BONUS, CLICK_UPS, COMET_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
+  AWAY_MAX, AWAY_SHARE, BASE_IDLE, BREAK_BONUS, CLICK_UPS, COMET_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
   UP_AT, UP_COST, UP_NAMES, WARP_MIN, stardustFor,
 } from './data';
 
@@ -100,11 +100,15 @@ export function machineRate(s: Save, m: number, frenzy = 1) {
   return MACHINES[m].rate * 2 ** doubles * globalMult(s, frenzy);
 }
 
-export function rate(s: Save, frenzy = 1) {
+/** $ per second from your machines. */
+export function fleetRate(s: Save, frenzy = 1) {
   let r = 0;
   for (let m = 0; m < MACHINES.length; m++) if (s.owned[m]) r += s.owned[m] * machineRate(s, m, frenzy);
   return r;
 }
+
+/** All $ per second: the asteroid always sheds a little by itself. */
+export const rate = (s: Save, frenzy = 1) => BASE_IDLE * globalMult(s, frenzy) + fleetRate(s, frenzy);
 
 export function tapValue(s: Save, frenzy = 1, tapBoost = 1) {
   let base = 1, pct = 0;
@@ -238,5 +242,5 @@ export function warp(s: Save) {
 export function awayEarnings(s: Save, now = Date.now()) {
   const secs = Math.min(AWAY_MAX, Math.max(0, (now - s.at) / 1000));
   if (secs < 30) return { secs: 0, amt: 0 };
-  return { secs, amt: rate(s) * secs * AWAY_SHARE };
+  return { secs, amt: fleetRate(s) * secs * AWAY_SHARE };
 }

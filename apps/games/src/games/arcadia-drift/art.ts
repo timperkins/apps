@@ -169,12 +169,15 @@ function eyes(ctx: C, fx: number, iris: string, glow = false) {
       ctx.fill();
       continue;
     }
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.ellipse(ex, ey, 2.4, 3, 0, 0, Math.PI * 2); ctx.fill();
+    // tall dark eyes with a band of color, a glint and a thick brow, like My Character's
+    ctx.fillStyle = '#231a2b';
+    rr(ctx, ex - 2, ey - 2.8, 4, 5.8, 1.5); ctx.fill();
     ctx.fillStyle = iris;
-    ctx.beginPath(); ctx.ellipse(ex + ox * 0.15, ey + 0.4, 1.7, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+    rr(ctx, ex - 1.3, ey + 0.5, 2.6, 2, 0.9); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(ex + ox * 0.15 - 0.6, ey - 0.6, 0.7, 0, Math.PI * 2); ctx.fill();
+    rr(ctx, ex - 1.3, ey - 2.2, 1.4, 1.5, 0.6); ctx.fill();
+    ctx.fillStyle = '#2a1a18';
+    rr(ctx, ex - 2.5, ey - 4.7, 5, 1.3, 0.4); ctx.fill();
   }
   // a little smile
   ctx.strokeStyle = INK;

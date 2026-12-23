@@ -8,7 +8,7 @@ import { drawBlocky, lookOf } from '../../hub/blocky';
 import { getCharacter } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from '../../hub/mods/state';
 import {
-  DRAGONS, SCALE_BONUS, UPGRADES, WIN_GOLD, fmt, maxAffordable, priceOf, priceOfMany, scalesFor, type Upgrade,
+  BASE_IDLE, DRAGONS, SCALE_BONUS, UPGRADES, WIN_GOLD, fmt, maxAffordable, priceOf, priceOfMany, scalesFor, type Upgrade,
 } from './data';
 import { ICONS, dragonIcon, drawDragon } from './art';
 
@@ -181,6 +181,7 @@ const game: GameModule = {
     // ---------- the numbers ----------
     const eachGps = new Array<number>(N).fill(0);
     let gpsBase = 0; // without fury
+    let dragonGps = 0; // the part your dragons gather
     let clickBase = 1;
     let clickPct = 0;
     let chestMult = 1;
@@ -200,11 +201,12 @@ const game: GameModule = {
         else if (e.t === 'chest') chestMult = 2;
       }
       const scale = (1 + S.scales * SCALE_BONUS) * (1 + perk('gold') * 0.5) * (modOn('rich') ? 5 : 1);
-      gpsBase = 0;
+      dragonGps = 0;
       for (let i = 0; i < N; i++) {
         eachGps[i] = DRAGONS[i].gps * dragonMult[i] * global * scale;
-        gpsBase += eachGps[i] * S.owned[i];
+        dragonGps += eachGps[i] * S.owned[i];
       }
+      gpsBase = BASE_IDLE * global * scale + dragonGps;
       clickBase = click * scale;
       makeFlyers();
     }
@@ -585,7 +587,7 @@ const game: GameModule = {
       const x = chest.x, y = chest.y * H;
       chest = null;
       sfx.chest();
-      if (Math.random() < 0.4 && gpsBase > 0) {
+      if (Math.random() < 0.4 && dragonGps > 0) {
         fury = FURY_TIME + perk('fury') * 15;
         toast(`<b>🔥 DRAGON FURY!</b> Everything gives ${FURY_MULT}× gold for ${fury} seconds!`);
       } else {
@@ -865,7 +867,7 @@ const game: GameModule = {
         <h2>Your hoard</h2>
         <ul class="hf-stats">
           <li><span>Gold right now</span><b>${fmt(S.gold)}</b></li>
-          <li><span>Gold per second</span><b>${fmt(gps())}</b></li>
+          <li><span>Gold per second</span><b>${fmt(gps(), true)}</b></li>
           <li><span>Gold per tap</span><b>${fmt(clickValue())}</b></li>
           <li><span>Gathered on this mountain</span><b>${fmt(S.earned)}</b></li>
           <li><span>Gathered in all</span><b>${fmt(S.lifetime)}</b></li>
@@ -956,8 +958,8 @@ const game: GameModule = {
     // ---------- start: gold gathered while you were away ----------
     recompute();
     const away = Math.min(AWAY_MAX, Math.max(0, (Date.now() - S.t) / 1000));
-    if (gpsBase > 0 && away > 30) {
-      const got = gpsBase * away * AWAY_RATE;
+    if (dragonGps > 0 && away > 30) {
+      const got = dragonGps * away * AWAY_RATE;
       addGold(got);
       setTimeout(() => toast(`<b>Welcome back!</b> Your dragons gathered ${fmt(got)} gold while you were away (${fmtTime(away)}).`, 6), 300);
     }
@@ -1001,7 +1003,7 @@ const game: GameModule = {
       }
       if (!S.won && S.lifetime >= WIN_GOLD) win();
       setText(countEl, fmt(Math.floor(S.gold)));
-      setText(rateEl, `${fmt(g)} per second${S.scales ? ` · 🐉 ${S.scales}` : ''}`);
+      setText(rateEl, `${fmt(g, true)} per second${S.scales ? ` · 🐉 ${S.scales}` : ''}`);
       refreshUI();
       saveT += dt;
       if (saveT > 5) {
