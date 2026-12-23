@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Add Nest Raiders, an egg stealing game against three rival birds"
+    "t": "Add Nest Raiders, an egg stealing game against three rival birds",
+    "pr": 612
    }
   ]
  },
@@ -35,6 +36,15 @@
     "d": "2026-12-19",
     "t": "Add Football",
     "pr": 514
+   }
+  ]
+ },
+ "big-little-life": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Big Little Life: watch over somebody's whole life, walk them anywhere, and pick what happens"
    }
   ]
  },
@@ -601,7 +611,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for five more games (batch 6), slim Mods button"
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
    },
    {
     "d": "2026-12-11",
@@ -625,7 +636,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for five more games (batch 6), slim Mods button"
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
    },
    {
     "d": "2026-12-22",
@@ -1657,7 +1669,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for five more games (batch 6), slim Mods button"
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
    },
    {
     "d": "2026-12-02",
@@ -1766,7 +1779,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for five more games (batch 6), slim Mods button"
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
    },
    {
     "d": "2026-12-02",
@@ -1845,7 +1859,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for five more games (batch 6), slim Mods button"
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
    },
    {
     "d": "2026-12-02",
@@ -1906,6 +1921,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "O&D: real jumps, with a push off, tucked legs, a landing and new sounds",
+    "pr": 615
+   },
    {
     "d": "2026-12-06",
     "t": "O&D: secret hack, army raids, stealer bases, breakable buildings",
