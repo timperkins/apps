@@ -116,5 +116,27 @@ for (const job of [JOB.grandma, JOB.farmer, JOB.kid, JOB.strong]) {
   run(0.2);
   ok(!h.helpers.length, 'a new game starts with nobody');
 }
+{
+  // MONSTER MODE and the cure together
+  const { h, run } = make();
+  h.monster = true;
+  run(2);
+  const p = h.players.get(0)!;
+  p.x = 0; p.z = 0; p.yaw = 0;
+  h.zombies.clear();
+  const boss = put(h, ZK.colossus, 0, 2, 9999);
+  h.handle(0, { t: 'cure' });
+  ok(h.zombies.has(boss.id) && p.cures === 1 && !h.helpers.length, "the Colossus can't be cured, and the cure isn't used up");
+  put(h, ZK.walker, 0, 3);
+  h.handle(0, { t: 'cure' });
+  ok(h.zombies.has(boss.id) && h.helpers.length === 1, 'a zombie next to the Colossus still can');
+  h.handle(0, { t: 'truck' });
+  const s = h.snapshot();
+  ok(s.t === 's' && s.tr?.length === 2 && s.hs.length === HS, 'friends see the truck and the helpers at once');
+  boss.dance = 1e9; boss.slamAt = 0;
+  let slams = 0;
+  run(3, () => { p.hp = maxHp(0); if (boss.slam) slams++; });
+  ok(slams > 0, "the Pop Star can't make the Colossus dance");
+}
 if (bad) { console.log(`${bad} problem(s)`); process.exit(1); }
 console.log('The cure works');

@@ -44,11 +44,12 @@ export const MAX_HELPERS = 12;
 export const CURE_REACH = 5;
 export const helperName = (id: number, job: number) => JOBS[job].names[id % JOBS[job].names.length];
 
-/** Which zombie a cure would hit: the closest one in front of you (or right next to you). */
-export function cureTarget<T extends { x: number; y: number; z: number }>(list: Iterable<T>, x: number, y: number, z: number, yaw: number): T | null {
+/** Which zombie a cure would hit: the closest one in front of you (or right next to you). The Colossus is too big to cure. */
+export function cureTarget<T extends { kind: number; x: number; y: number; z: number }>(list: Iterable<T>, x: number, y: number, z: number, yaw: number): T | null {
   let best: T | null = null, bd = CURE_REACH;
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   for (const o of list) {
+    if (o.kind === ZK.colossus) continue;
     const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
     if (d >= bd || Math.abs(o.y - y) > 2.5 || (d > 1.6 && (dx * fx + dz * fz) / d < 0.4)) continue;
     bd = d; best = o;

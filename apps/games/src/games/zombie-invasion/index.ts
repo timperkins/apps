@@ -14,16 +14,17 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { aimAt } from '../../hub/mods/aim';
-import { modOn, perk } from '../../hub/mods/state';
+import { advanced, modOn, perk, setSetting } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, hpCost, maxHp, step,
-  ZOMBIES, ZS, type Body, type Phase, type Save, type ToFriend, type ToHost,
+  HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, SLAM, TRUCK, ZK, ZOMBIES, ZS, colossusWave, hpCost, maxHp, step,
+  type Body, type Phase, type Save, type ToFriend, type ToHost,
 } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { JOBS, cureTarget, helperName } from './helpers';
 import { FLOOR_Y } from './map';
+import { drive } from './truck';
 import { sound } from './audio';
 
 const GAME_ID = 'zombie-invasion';
@@ -60,6 +61,9 @@ const game: GameModule = {
         <div class="zi-cure" hidden></div>
         <div class="zi-slots"></div>
         <div class="zi-touch"><div class="zi-stick"><i></i></div><button class="zi-tjump">⤒</button><button class="zi-tswap">🔁</button><button class="zi-tatk">💥</button></div>
+        <div class="zi-boss" hidden><b>COLOSSUS</b><i><em></em></i></div>
+        <button class="zi-truck" hidden><b>🚙</b><small>T</small></button>
+        <button class="zi-try" data-a="monster" hidden>🚙 MONSTER MODE<small>Drive a monster truck! Tap to turn on</small></button>
         <div class="zi-hint"></div>
       </div>
       <div class="zi-pop zi-shop" hidden></div>
@@ -73,6 +77,7 @@ const game: GameModule = {
     const hud = $('.zi-hud'), screen = $('.zi-screen'), hpEl = $('.zi-hp'), waveEl = $('.zi-wave'), moneyEl = $('.zi-money'), teamEl = $('.zi-team');
     const toastsEl = $('.zi-toasts'), bannerEl = $('.zi-banner'), koEl = $('.zi-ko'), slotsEl = $('.zi-slots'), hintEl = $('.zi-hint'), hurtEl = $('.zi-hurt');
     const cureEl = $('.zi-cure'), shopEl = $('.zi-shop'), inviteEl = $('.zi-invite'), menuEl = $('.zi-menu');
+    const bossEl = $('.zi-boss'), truckBtn = $('.zi-truck'), tryBtn = $('.zi-try');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -105,6 +110,9 @@ const game: GameModule = {
 
     let body: Body = { x: 0, y: FLOOR_Y, z: 6, vy: 0, ground: true };
     let yaw = Math.PI, pitch = -0.1, held = 1, cdUntil = 0, swing = 0;
+    // MONSTER MODE: the truck you drive
+    let monster = false, fuel = 0, truckHp = 0, truckUntil = 0;
+    const car = { v: 0 };
 
     const writeSave = () => {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money, hpLv, melee, ranged, best: Math.max(best, save.best) })); } catch { /* full */ }
@@ -126,11 +134,12 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasWave = wave;
-          phase = m.phase; wave = m.wave; endAt = m.endAt; left = m.left; best = m.best;
+          phase = m.phase; wave = m.wave; endAt = m.endAt; left = m.left; best = m.best; monster = !!m.monster;
           if (phase === 'wave' && (was !== 'wave' || wasWave !== wave)) {
             const giant = wave % 5 === 0;
-            banner(`🧟 Wave ${wave}`, giant ? '⚠️ A GIANT is coming!' : wave > 1 && wave % 2 === 1 ? 'They’re getting tougher…' : 'Here they come!');
-            sound(giant ? 'giant' : 'bell');
+            const huge = monster && colossusWave(wave);
+            banner(`🧟 Wave ${wave}`, huge ? '🚨 THE COLOSSUS! Run from the red circles!' : giant ? '⚠️ A GIANT is coming!' : wave > 1 && wave % 2 === 1 ? 'They’re getting tougher…' : 'Here they come!');
+            sound(giant || huge ? 'giant' : 'bell');
           }
           if (phase === 'rest' && was === 'wave') { sound('win'); recordBest(GAME_ID, 'Best wave', wave); }
           if (phase !== 'over' && was === 'over') bannerEl.hidden = true;
@@ -146,6 +155,12 @@ const game: GameModule = {
           const off = m.time - now();
           clockOffset = clockOffset === null ? off : Math.max(clockOffset - 0.02, Math.min(off, clockOffset + 0.5) * 0.1 + clockOffset * 0.9);
           others = m.ps; zs = m.zs; os = m.os; pr = m.pr; hs = m.hs;
+          {
+            const tr = m.tr ?? [], at = tr.findIndex((v, i) => i % 2 === 0 && v === myId), had = truckHp;
+            view.setTrucks(tr);
+            truckHp = at < 0 ? 0 : tr[at + 1];
+            if (truckHp && !had) { car.v = 0; pitch = -0.2; truckUntil = now() + TRUCK.secs; banner('🚙 MONSTER TRUCK!', touchMode ? 'Push up to go, left and right to steer. Run them over!' : 'W to go, A and D to steer. Run them over!'); sound('rocket'); }
+          }
           for (let i = 0; i < m.ps.length; i += PS) {
             if (m.ps[i] !== myId) continue;
             const hp = m.ps[i + 6];
@@ -160,6 +175,8 @@ const game: GameModule = {
         case 'me': {
           if (m.money > money) sound('coin');
           money = m.money; hpLv = m.hpLv; melee = m.melee; ranged = m.ranged; kills = m.kills; cures = m.cures;
+          if (monster && (m.fuel ?? 0) >= 100 && fuel < 100) { toast(`Your monster truck is ready! ${touchMode ? 'Tap 🚙' : 'Press T'}`); sound('bell'); }
+          fuel = m.fuel ?? 0;
           if (kills > lastKills) { recordStat(GAME_ID, 'Zombies knocked out', kills - lastKills); lastKills = kills; }
           writeSave();
           drawSlots(); drawShop();
@@ -187,6 +204,8 @@ const game: GameModule = {
           else if (m.k === 'tap') { for (let i = 0; i < 4; i++) view.puff(m.x, m.y, m.z, 0xffe27a, 2); if (near) sound('tap'); }
           else if (m.k === 'sing') { view.ring(m.x, m.y - 1.5, m.z, m.r ?? 9, 0xff7eea); view.notes(m.x, m.y, m.z); if (near) sound('sing'); }
           else if (m.k === 'break') { for (let i = 0; i < 10; i++) view.puff(m.x, m.y + 0.6, m.z, 0x7a5534, 3); sound('break'); }
+          else if (m.k === 'fling' && m.a) { view.fling(m.c ?? -1, m.a[0], m.a[1]); if (near) sound('break'); }
+          else if (m.k === 'warn') { view.warn(m.x, m.y, m.z, m.r ?? SLAM.r, SLAM.warn); if (near) sound('giant'); }
           else if (m.k === 'hurt' && m.c === myId) sound('hurt');
           break;
         }
@@ -212,9 +231,10 @@ const game: GameModule = {
       }
     }
 
-    async function startHosting() {
+    async function startHosting(big = advanced()) {
       leaveSession();
       host = new Host();
+      host.monster = big;
       myId = host.join(savedName, getCharacter(), { money, hpLv, melee, ranged });
       flush();
       let last = now();
@@ -295,8 +315,17 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear();
       others = []; zs = []; os = []; pr = []; hs = []; cures = 0; code = ''; myId = -1; clockOffset = null;
-      phase = 'rest'; wave = 0; myDead = false;
+      phase = 'rest'; wave = 0; myDead = false; monster = false; fuel = truckHp = 0;
     }
+
+    /** The MONSTER MODE button: turns it on in the game you're hosting, or hosts one with the first wave coming fast. */
+    function goMonster() {
+      setSetting('advanced', true);
+      if (host) { host.monster = true; host.toast(`🚙 MONSTER MODE is on! ${touchMode ? 'Tap 🚙' : 'Press T'} for your truck.`); fuel = 100; flush(); return; }
+      void startHosting(true);
+      host!.endAt = 6;
+    }
+    const monsterBtn = (attr: string) => `<button class="zi-go zi-monstergo" ${attr}>🚙 MONSTER MODE<small>Smash zombies in a monster truck and beat the Colossus</small></button>`;
 
     function startOrLobby() {
       if (autoJoinOn()) void autoStart();
@@ -310,6 +339,7 @@ const game: GameModule = {
       screen.hidden = false;
       screen.innerHTML = `<div class="zi-card zi-lobby">${title}
         <label class="zi-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
+        ${monsterBtn('data-l="monster"')}
         <button class="zi-go" data-l="host">Host a game<small>Friends can join you</small></button>
         <button class="zi-ghost" data-l="auto">Join any game</button>
         <div class="zi-join"><input class="zi-codein" maxlength="12" placeholder="CODE"><button data-l="code">Join</button></div>
@@ -335,6 +365,7 @@ const game: GameModule = {
         if (a === 'exit') onExit();
         else if (busy) return;
         else if (a === 'host') { busy = true; void startHosting(); }
+        else if (a === 'monster') { busy = true; goMonster(); }
         else if (a === 'auto') { busy = true; void autoStart(); }
         else if (a === 'code') join(card.querySelector<HTMLInputElement>('.zi-codein')!.value);
       };
@@ -352,9 +383,11 @@ const game: GameModule = {
       hud.hidden = true;
       screen.hidden = false;
       screen.innerHTML = `<div class="zi-card">${title}<p class="zi-spin">Looking for a game to join…</p>
+        ${monsterBtn('data-a="monster-now"')}
         <button class="zi-ghost" data-a="host-now">Host my own game</button><button class="zi-ghost" data-a="exit">← Games</button></div>`;
       let cancelled = false;
       screen.querySelector<HTMLElement>('[data-a="host-now"]')!.onclick = () => { cancelled = true; void startHosting(); };
+      screen.querySelector<HTMLElement>('[data-a="monster-now"]')!.onclick = (e) => { e.stopPropagation(); cancelled = true; goMonster(); };
       screen.querySelector<HTMLElement>('[data-a="exit"]')!.onclick = () => onExit();
       if (!skipJoin) {
         try {
@@ -459,6 +492,7 @@ const game: GameModule = {
       menuEl.innerHTML = `<div class="zi-card"><h2>🧟 Zombie Invasion</h2>
         <label class="zi-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="zi-go" data-a="close-menu">Keep playing</button>
+        ${host && !host.monster ? monsterBtn('data-a="monster"') : ''}
         <button class="zi-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="zi-ghost" data-a="host-own">Host my own game</button>' : '<button class="zi-ghost" data-a="find">Look for another game</button>'}
         ${autoJoinOn() ? '' : '<button class="zi-ghost" data-a="lobby">Back to the lobby</button>'}
@@ -483,6 +517,7 @@ const game: GameModule = {
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'monster') { menuEl.hidden = true; goMonster(); }
       else if (a === 'cure') cure();
       else if (a === 'skip') send({ t: 'skip' });
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
@@ -517,6 +552,7 @@ const game: GameModule = {
       else if (k === 'q') setHeld(held ? 0 : 1);
       else if (k >= '1' && k <= '5') useSlot(Number(k));
       else if (k === 'f') attack();
+      else if (k === 't') truck();
       else if (k === 'g' && !e.repeat) cure();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     };
@@ -578,6 +614,8 @@ const game: GameModule = {
     };
     hold('.zi-tatk', () => { atkHeld = true; }, () => { atkHeld = false; });
     hold('.zi-tjump', () => { touchJump = true; }, () => { touchJump = false; });
+    hold('.zi-truck', () => truck(), () => {});
+    truckBtn.onclick = () => truck();
     hold('.zi-tswap', () => setHeld(held ? 0 : 1), () => {});
 
     // ---------- actions ----------
@@ -596,6 +634,13 @@ const game: GameModule = {
       const d = it.type === 1 ? 2.8 : 2.2;
       send({ t: 'place', item: i, x: body.x + fx * d, z: body.z + fz * d, rot: yaw });
       sound('place');
+    }
+
+    /** Calls the monster truck when it's fueled up, or hops out of it. */
+    function truck() {
+      if (!monster || myDead || phase === 'over') return;
+      if (!truckHp && fuel < 100) { toast(`Your truck has ${fuel}% fuel. Knock out zombies to fill it faster!`); return; }
+      send({ t: 'truck' });
     }
 
     /** 💉 Once a wave: the zombie in front of you turns back into a person who stays to help. */
@@ -659,7 +704,8 @@ const game: GameModule = {
         const ml = Math.hypot(mx, mz);
         if (ml > 1) { mx /= ml; mz /= ml; }
         const sprint = keys.has('shift') && fwd > 0;
-        if (!myDead) step(body, mx, mz, jump, PLAYER_SPEED * (sprint ? 1.45 : 1), dt, true);
+        if (truckHp && !myDead) yaw = drive(car, body, yaw, fwd, side + (keys.has('arrowright') ? 0.4 : 0) - (keys.has('arrowleft') ? 0.4 : 0), jump, dt);
+        else if (!myDead) step(body, mx, mz, jump, PLAYER_SPEED * (sprint ? 1.45 : 1), dt, true);
         if (!blocked && atkHeld) attack();
         if (t - lastSend > 0.05) {
           lastSend = t;
@@ -683,12 +729,25 @@ const game: GameModule = {
         view.setHelpers(hs, dt);
         view.setObjects(os);
         view.setProjectiles(pr);
-        view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: 3.4 });
+        view.frame(dt, { x: body.x, y: body.y + (truckHp ? 1.9 : 0), z: body.z, yaw, pitch, dist: truckHp ? 9 : 3.4 });
         if (zs.length && t > nextGroan) { nextGroan = t + 4 + Math.random() * 5; sound('groan'); }
         // the HUD
         if (t - lastHud > 0.2) { lastHud = t; drawWave(); drawTeam(); lookForCure(); }
         hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / myMax) * 100)}%`;
         hpEl.querySelector('span')!.textContent = `❤️ ${myHp} / ${myMax}`;
+        if (truckHp) {
+          hpEl.querySelector<HTMLElement>('i')!.style.width = `${(truckHp / TRUCK.hp) * 100}%`;
+          hpEl.querySelector('span')!.textContent = `🚙 ${truckHp} · ${Math.max(0, Math.ceil(truckUntil - t))}s left`;
+        }
+        el.classList.toggle('in-truck', !!truckHp);
+        truckBtn.hidden = !monster || myDead;
+        truckBtn.style.setProperty('--p', `${truckHp ? Math.max(0, (truckUntil - t) / TRUCK.secs) * 100 : fuel}%`);
+        truckBtn.classList.toggle('ready', !truckHp && fuel >= 100);
+        tryBtn.hidden = !host || host.monster || phase !== 'rest' || wave > 0;
+        let boss = -1;
+        for (let i = 0; i < zs.length; i += ZS) if (zs[i + 1] % 10 === ZK.colossus) boss = zs[i + 6];
+        bossEl.hidden = boss < 0;
+        if (boss >= 0) bossEl.querySelector<HTMLElement>('em')!.style.width = `${boss}%`;
         hpEl.classList.toggle('low', myHp < myMax * 0.3);
         koEl.hidden = !myDead;
         if (myDead) koEl.textContent = `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
