@@ -1,4 +1,4 @@
-.cf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+.cf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; gap: 10px;
   background: radial-gradient(circle at 50% 40%, #3f8a65, #1e4a35); color: #fff7dc; font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif;
   user-select: none; -webkit-user-select: none; padding: 16px; text-align: center; }
 .cf h1 { margin: 0; font-size: clamp(32px, 7vw, 54px); color: #ffe066; text-shadow: 0 3px 0 #173a29; }
