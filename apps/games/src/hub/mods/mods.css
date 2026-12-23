@@ -29,6 +29,7 @@
 .mods-tab.touch { width: 50px; height: 52px; margin-top: -26px; line-height: 1; opacity: .95; color: #fff; background: #5a2f9a; box-shadow: 0 0 0 2px #ffffff55; }
 .mods-tab.touch small { display: block; font: 800 11px system-ui, sans-serif; margin-top: 2px; }
 .mods-tab.touch:hover { width: 50px; }
+.mods-tab.away { visibility: hidden; }
 .mods-tab.adv { background: linear-gradient(#ffb52e, #ff6a3d); opacity: .95; }
 
 .mods-dim { touch-action: pan-y; }
@@ -36,6 +37,20 @@
 /* 100vh is taller than what you can see on an iPhone, which put the top of the page (and its ✕) off the screen */
 @supports (height: 100dvh) { .mods-card { max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); } }
 .mods-dim { padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+/* Tim: the ✕ was too high to tap on a phone. Everything starts lower there, and Keep playing stays by your thumb. */
+@media (pointer: coarse) {
+  .rules-dim:not(.adv-dim) { padding-top: max(64px, calc(env(safe-area-inset-top, 0px) + 28px)); }
+  .rules-dim:not(.adv-dim) .rules-card { max-height: calc(100vh - 64px - 28px); }
+  .rules-dim .rules-x { width: 44px; height: 44px; }
+  .mods-card { padding-bottom: 0; }
+  .mods-card .rules-foot { position: sticky; bottom: 0; margin: 12px -24px 0; padding: 10px; background: #573420; border-top: 3px solid #3a2416; }
+  .mods-card .rules-foot .hub-btn { width: 100%; min-height: 46px; font-size: 17px; }
+}
+@media (pointer: coarse) and (max-height: 480px) { .rules-dim:not(.adv-dim) { padding-top: calc(env(safe-area-inset-top, 0px) + 22px); padding-bottom: 6px; } }
+@supports (height: 100dvh) { @media (pointer: coarse) {
+  .rules-dim:not(.adv-dim) .rules-card { max-height: calc(100dvh - max(64px, env(safe-area-inset-top, 0px) + 28px) - 16px - env(safe-area-inset-bottom, 0px)); }
+} }
+@supports (height: 100dvh) { @media (pointer: coarse) and (max-height: 480px) { .rules-dim:not(.adv-dim) .rules-card { max-height: calc(100dvh - 30px - env(safe-area-inset-top, 0px)); } } }
 @media (pointer: coarse) { .mods-card .rules-x { position: sticky; float: right; top: 0; right: 0; width: 44px; height: 44px; z-index: 2; } }
 .mods-modes { clear: both; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 6px; }
 .mods-modes button { font: inherit; text-align: left; color: #fff3d6; background: #452a1a; border: 3px solid #3a2416; border-radius: 14px; padding: 10px 14px; cursor: pointer; }

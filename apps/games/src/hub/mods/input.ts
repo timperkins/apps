@@ -2,6 +2,7 @@
 // anything else sees them), so no game has to know. Events made here go through the same path as real ones.
 import { modOn } from './state';
 import { closest, hasAim } from './aim';
+import { hookFingers } from './fingers';
 import { onFrame, isPaused } from './clock';
 import { bigCanvas } from './effects';
 
@@ -202,6 +203,7 @@ function stopWalking() {
 export function hookInput(w: W) {
   if (hooked.has(w)) return;
   hooked.add(w);
+  hookFingers(w, () => live && !busy());
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu'] as const) w.addEventListener(t, onPointer as EventListener, true);
   for (const t of ['touchstart', 'touchmove', 'touchend'] as const) w.addEventListener(t, onTouch as EventListener, { capture: true, passive: true });
   w.addEventListener('click', onClick, true);
