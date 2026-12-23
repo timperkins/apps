@@ -1893,7 +1893,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coin-flip',
     title: 'Coin Flip',
-    tagline: 'Guess heads or tails, then flip the coin. Up to 8 players watch the same coin.',
+    tagline: 'Flip the coin! Same side 3 times and it turns to ice, 5 and it catches fire. What happens at 10? Up to 8 players watch the same coin.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2f6b4f"/>
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
