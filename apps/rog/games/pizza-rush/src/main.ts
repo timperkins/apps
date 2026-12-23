@@ -186,7 +186,7 @@ function renderToppings() {
 
 const selectedOrder = () => kitchen.orders.find((o) => o.id === selected && o.state === 'waiting') ?? null;
 
-let tableKey = '';
+let tableKey = 'none yet';
 function renderTable() {
   const key = kitchen.table.join();
   if (key !== tableKey) {
