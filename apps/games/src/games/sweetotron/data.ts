@@ -1,6 +1,6 @@
 // Sweetotron: every number in one place, plus the money maths (no DOM, so sim.mjs-style checks can run it headless).
 
-export type LineId = 'gumdrop' | 'lolly' | 'cane' | 'choc' | 'swirl' | 'gob';
+export type LineId = 'gumdrop' | 'lolly' | 'cane' | 'choc' | 'swirl' | 'gob' | 'cotton' | 'jelly' | 'comet';
 
 export interface Line {
   id: LineId;
@@ -23,6 +23,9 @@ export const LINES: Line[] = [
   { id: 'choc', candy: 'Choco Bar', machine: 'Choco Waterfall', cost: 18000, income: 220, wall: '#f0dcc8' },
   { id: 'swirl', candy: 'Rainbow Swirl', machine: 'Rainbow Blaster', cost: 200000, income: 1300, wall: '#e6dcff' },
   { id: 'gob', candy: 'Galaxy Gobstopper', machine: 'Star Furnace', cost: 2500000, income: 8000, wall: '#d4d0f0' },
+  { id: 'cotton', candy: 'Cotton Cloud', machine: 'Cloud Fluffer', cost: 3.2e7, income: 50000, wall: '#d8f4ff' },
+  { id: 'jelly', candy: 'Jelly Dragon', machine: 'Dragon Wobbler', cost: 4.2e8, income: 320000, wall: '#d6f5d2' },
+  { id: 'comet', candy: 'Sugar Comet', machine: 'Comet Catcher', cost: 5.5e9, income: 2e6, wall: '#cfd6ff' },
 ];
 
 export type WorkerId = 'gnome' | 'tester' | 'bot';

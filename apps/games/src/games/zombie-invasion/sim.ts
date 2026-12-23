@@ -225,6 +225,8 @@ export interface Z { id: number; kind: number; x: number; y: number; z: number; 
 export interface O { id: number; type: number; x: number; y: number; z: number; rot: number; hp: number; max: number; owner: number; cd: number; aim: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; hit: Set<number> }
 
+/** Which wave you've safely finished if you're knocked out on `wave`: every 5th one (the Giant's) counts. */
+export const checkpoint = (wave: number) => Math.floor(Math.max(0, wave - 1) / 5) * 5;
 export const REST_SECS = 20, FIRST_REST = 15, OVER_SECS = 10, RESPAWN = 6;
 const SPAWN_AT: [number, number] = [0, 6];
 
@@ -526,6 +528,9 @@ export class Host {
   }
 
   // ---------- waves ----------
+  /** The gate most of this wave uses, or -1 for all of them evenly. */
+  private rush = -1;
+
   private startWave() {
     this.wave++;
     this.phase = 'wave';
@@ -533,16 +538,20 @@ export class Host {
     const colossus = this.monster && colossusWave(this.wave);
     if (colossus) this.queue.splice(3, 0, ZK.colossus);
     this.spawnAt = this.now() + 1;
+    // from wave 3 some waves pour in through one gate, a different one each time
+    const from = Math.floor(Math.random() * GATES.length);
+    this.rush = this.wave < 3 || Math.random() < 0.35 ? -1 : from === this.rush ? (from + 1) % GATES.length : from;
     for (const p of this.players.values()) { p.cures = 1; this.dirtyMe.add(p.id); }
     this.stateDirty = true;
     const t = toughness(this.wave);
     if (this.wave > 1 && this.wave % 2 === 1) this.toast(`The zombies are getting tougher! (${Math.round(t * 100)}% health)`);
     if (this.wave === 2 && advanced()) this.toast('🔥 Advanced: glowing zombies! 🔵 tough, 🟡 fast, 🔴 go pop');
     if (this.wave % 5 === 0) this.toast('⚠️ A GIANT is coming!');
+    if (this.rush >= 0) this.toast(`🚪 Most of them are coming from the ${GATES[this.rush].name} gate!`);
   }
 
   private spawnZombie(kind: number) {
-    const g = GATES[Math.floor(Math.random() * GATES.length)];
+    const g = GATES[this.rush >= 0 && Math.random() < 0.7 ? this.rush : Math.floor(Math.random() * GATES.length)];
     const across = (Math.random() - 0.5) * (g.w - 1);
     const back = GATE_LEN + 2 + Math.random() * 6;
     const x = g.x + g.dx * back + (g.dz ? across : 0), z = g.z + g.dz * back + (g.dx ? across : 0);
@@ -557,14 +566,13 @@ export class Host {
     this.zombies.set(zb.id, zb);
   }
 
+  /** After everyone is knocked out: back to the last Giant you beat, with what you built. Before wave 6 it's a fresh start. */
   private reset() {
     this.zombies.clear();
-    this.objs.clear();
-    this.helpers = [];
     this.projs = [];
     this.queue = [];
-    this.wave = 0;
-    resetPerks();
+    this.wave = checkpoint(this.wave);
+    if (!this.wave) { this.objs.clear(); this.helpers = []; resetPerks(); }
     this.phase = 'rest';
     this.endAt = this.now() + FIRST_REST;
     for (const p of this.players.values()) { this.respawn(p); this.dirtyMe.add(p.id); }

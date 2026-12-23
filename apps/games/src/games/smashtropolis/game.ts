@@ -1673,6 +1673,10 @@ export class World {
         this.snd('roar');
       } else if (u.mdef!.specialKind === 'thunder') {
         this.thunder(u);
+      } else if (u.mdef!.specialKind === 'quake') {
+        this.quake(u, fwdX, fwdZ, power);
+      } else if (u.mdef!.specialKind === 'frost') {
+        this.blizzard(u, power);
       } else {
         u.slamT = 0;
         this.snd('roar');
@@ -1741,6 +1745,36 @@ export class World {
     }
     u.x = cx + (nx / nl) * R;
     u.z = cz + (nz / nl) * R;
+  }
+
+  /** Magmox: three eruptions in a row, each further down the street. */
+  private quake(u: Unit, fx: number, fz: number, power: number) {
+    const S = u.shownScale;
+    this.snd('roar');
+    this.snd('slam');
+    this.shakeAt(u.x, u.z, 2);
+    u.stompT = 0.18;
+    for (let i = 0; i < 3; i++) {
+      const d = (7 + i * 10) * S, r = 7 * S, x = u.x + fx * d, z = u.z + fz * d;
+      this.areaHit(u, x, z, r, 300 * power, 999, true);
+      this.ring(x, z, r * 1.2, '#ff7a1a', 0.5 + i * 0.2);
+      this.explode(x, 0, z, 2 + i * 0.4);
+    }
+  }
+
+  /** Frostina: a very wide ring of ice that also gives her back a third of her health. */
+  private blizzard(u: Unit, power: number) {
+    const S = u.shownScale, r = 22 * S;
+    this.snd('zap');
+    this.shakeAt(u.x, u.z, 1.2);
+    this.areaHit(u, u.x, u.z, r, 210 * power, 999, true);
+    u.hp = Math.min(u.maxHp, u.hp + u.maxHp / 3);
+    for (const [k, c, t] of [[1, '#9fe6ff', 0.9], [0.7, '#ffffff', 0.7], [0.4, '#c8f3ff', 0.5]] as const) this.ring(u.x, u.z, r * k, c, t, 2);
+    this.flash(u.x, u.height, u.z, 3);
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2, d = rand(0.15, 0.6) * r;
+      this.dust.spawn({ x: u.x + Math.cos(a) * d, y: rand(1, 6), z: u.z + Math.sin(a) * d, vx: Math.cos(a) * 14, vy: rand(1, 4), vz: Math.sin(a) * 14, size: 1.2 * S, life: 1.4 });
+    }
   }
 
   private thunder(u: Unit) {

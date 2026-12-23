@@ -203,7 +203,7 @@ const game: GameModule = {
       canvas.height = Math.round(H * dpr);
       L.top = 62;
       L.floor = Math.max(44, Math.min(70, H * 0.11));
-      L.lh = Math.max(30, (H - L.top - L.floor) / N);
+      L.lh = Math.max(30, (H - L.top - L.floor) / Math.max(6, shownLanes()));
       L.mw = Math.max(60, Math.min(140, L.lh * 1.5));
       L.cw = Math.max(36, Math.min(90, L.lh * 1.05));
       L.beltX0 = 8 + L.mw;
@@ -262,6 +262,7 @@ const game: GameModule = {
       sfx.buy();
       bounce[li] = 1;
       recompute();
+      if (S.machines[li] === n) layout();
       if (S.machines[li] === n) toast(`<b>${LINES[li].machine}!</b> It makes ${LINES[li].candy}s on its own.`);
       render(true);
     };
@@ -418,7 +419,7 @@ const game: GameModule = {
         <p>The candy factory that never stops. Click a machine to crank out candy, buy more machines, hire workers and launch the Candy Moon!</p>
         <button class="sw-big" data-o="play">${hadSave ? '▶ Continue' : '▶ Start the factory'}</button>
         <button class="sw-small" data-o="exit">Back to games</button>
-        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–6</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
+        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–9</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
     };
     const showMenu = () => {
       over.hidden = false;
@@ -547,7 +548,7 @@ const game: GameModule = {
         e.preventDefault();
         const owned = S.machines.map((m, i) => (m || i === 0 ? i : -1)).filter((i) => i >= 0);
         crank(owned[(Math.random() * owned.length) | 0]);
-      } else if (!e.repeat && e.key >= '1' && e.key <= '6') buyMachine(Number(e.key) - 1, e.shiftKey);
+      } else if (!e.repeat && e.key >= '1' && e.key <= '9') buyMachine(Number(e.key) - 1, e.shiftKey);
     };
     addEventListener('keydown', onKey);
     const onHide = () => {
@@ -566,7 +567,7 @@ const game: GameModule = {
       c.fillStyle = '#ffeaf3';
       c.fillRect(0, 0, W, H);
       const shown = shownLanes();
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < Math.max(6, shown); i++) {
         const y = laneY(i);
         const l = LINES[i];
         const owned = S.machines[i];

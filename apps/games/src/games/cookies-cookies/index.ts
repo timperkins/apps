@@ -2,6 +2,7 @@
 // You are not a person: your view is a set of tiny isometric boxes with the things you bought inside them,
 // each making cookies (the currency) every second. Click the big cookie for 1 cookie. Every purchase makes that
 // thing cost 5% more. Upgrades come in lines of 3+ levels, 64 in all.
+import { surprises } from './surprise';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
@@ -175,6 +176,11 @@ const game: GameModule = {
       earn: (n) => addCookies(n), lose: (n) => { S.cookies = Math.max(0, S.cookies - n); },
       tap: () => clickCookie(L.cx + (Math.random() - 0.5) * L.r, L.cy + (Math.random() - 0.5) * L.r), fmt: (n) => fmt(n), changed: () => recompute(),
     });
+    const surprise = surprises({
+      stage, made: () => S.baked, perSec: () => cps / surprise.mult(), perTap: () => clickPower / surprise.mult(), earn: (n) => addCookies(n), fmt: (n) => fmt(n),
+      changed: () => recompute(), sound: (won) => (won ? sfx.upgrade() : sfx.buy()),
+    });
+    if (import.meta.env.DEV) (window as unknown as { __cookies: unknown }).__cookies = surprise;
     let cps = 0;
     let clickPower = 1;
     let eachCps: number[] = PRODUCERS.map((p) => p.cps);
@@ -193,7 +199,7 @@ const game: GameModule = {
         } else if (e.type === 'cursor') cursorPct += e.pct;
         else globalPct += e.pct;
       }
-      const g = (1 + globalPct / 100) * boost.income();
+      const g = (1 + globalPct / 100) * boost.income() * surprise.mult();
       eachCps = PRODUCERS.map((p, i) => p.cps * mult[i] * g);
       cps = eachCps.reduce((a, c, i) => a + c * S.owned[i], BASE_IDLE * g);
       clickPower = (clickMult * g + (cps * cursorPct) / 100) * boost.tapPower();
@@ -572,6 +578,7 @@ const game: GameModule = {
       unlockAudio();
       const got = clickPower;
       boost.tapped();
+      surprise.tapped();
       addCookies(got);
       S.handmade += got;
       S.clicks++;
@@ -877,7 +884,7 @@ const game: GameModule = {
       last = now;
       time += dt;
       if (cps > 0) addCookies(cps * dt);
-      if (menu.hidden) boost.step(dt);
+      if (menu.hidden) { boost.step(dt); surprise.step(dt); }
       squash = Math.max(0, squash - dt * 5);
       pressT = Math.max(0, pressT - dt * 6);
       for (let n = 0; n < N; n++) boxPop[n] = Math.max(0, boxPop[n] - dt * 3);
@@ -917,7 +924,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
-      boost.stop();
+      boost.stop(); surprise.stop();
       cancelAnimationFrame(raf);
       save();
       recordBest(GAME_ID, 'Most cookies baked', Math.floor(S.baked));
