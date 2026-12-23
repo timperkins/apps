@@ -1,5 +1,6 @@
 // Kage Rush: an endless ninja runner across the rooftops. Jump, slide, dash, wall-run and slash,
 // fill your Ki for Shadow Mode, and spend coins in the Dojo on upgrades and outfits.
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
@@ -290,6 +291,9 @@ const game: GameModule = {
         onZone: (name) => showBanner(name, 'New zone!'),
         onOver: () => window.setTimeout(() => mode === 'play' && overScreen(), 1100),
       });
+      run.live = true;
+      resetPerks();
+      run.p.jumpsLeft = run.maxJumps();
       run.W = W;
       touch.hidden = !isTouch;
       pauseBtn.hidden = false;

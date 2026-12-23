@@ -1,11 +1,23 @@
 // Castle Wars (first called Stack & Siege) battle physics: both castles are built out of planck.js boxes, weapons fire real
 // projectiles, hits do damage by how hard they land, and a side loses when its king falls.
 // No DOM here, so `npm run siege-check` can play whole battles headless.
+import { advanced, modOn, perk, type Card } from '../../hub/mods/state';
 import { Box, Circle, Edge, Vec2, World, type Body, type Contact } from 'planck';
 import {
   GAP, KINGDOMS, PIECES, WEAPONS, isWeapon,
   type Design, type PieceKind, type WeaponKind,
 } from './data';
+
+/** The cards Advanced mode offers before every battle. They last until you leave the game. */
+export const CARDS: Card[] = [
+  { id: 'power', icon: '💥', name: 'Heavy shots', note: 'Your shots hit a third harder.', max: 5 },
+  { id: 'load', icon: '⏱️', name: 'Fast crew', note: 'Your weapons load a fifth faster.', max: 4 },
+  { id: 'armor', icon: '🧱', name: 'Tough walls', note: 'Your whole castle has 30% more health.', max: 5 },
+  { id: 'volley', icon: '🔱', name: 'Volley', note: 'One more shot every time you fire.', max: 2 },
+  { id: 'fix', icon: '🔨', name: 'Builders', note: 'Your castle slowly mends itself.', max: 3 },
+  { id: 'spoils', icon: '🪙', name: 'Treasure hunt', note: 'Half as much battle gold again.', max: 4 },
+  { id: 'tamer', icon: '🐉', name: 'Dragon friend', note: 'The dragon only drops bombs on your rival.', max: 1 },
+];
 
 export type Side = 0 | 1; // 0 = you (left), 1 = the rival (right)
 
@@ -42,6 +54,8 @@ export interface Shot {
   slow: number;
   dead: boolean;
   trail: { x: number; y: number }[];
+  /** Explodes even if its weapon doesn't (a mod). */
+  boom?: boolean;
 }
 
 export type SimEvent =
@@ -49,7 +63,8 @@ export type SimEvent =
   | { t: 'hit'; x: number; y: number; power: number; k: PieceKind | 'ground' }
   | { t: 'break'; x: number; y: number; k: PieceKind; side: Side; angle: number }
   | { t: 'boom'; x: number; y: number; r: number }
-  | { t: 'king'; side: Side; x: number; y: number };
+  | { t: 'king'; side: Side; x: number; y: number }
+  | { t: 'dragon'; side: Side };
 
 export interface BotBrain {
   err: number; // current aim error (gets smaller as it learns)
@@ -71,6 +86,13 @@ export class Battle {
   bot: BotBrain;
   /** Also let side 0 be played by a bot (check script and the title screen). */
   autoBoth = false;
+  /** A battle you are playing yourself, so mods and cards count. */
+  live = false;
+  /** The dragon that flies over in Advanced mode: how far along it is, or null when it's away. */
+  dragon: { x: number; side: Side; bombs: number; next: number } | null = null;
+  /** How high it flies: the screen keeps this inside the view. */
+  dragonY = 14;
+  private dragonT = 14;
   private nextId = 1;
   private pendingBooms: { x: number; y: number; side: Side; kind: WeaponKind }[] = [];
   private rand: () => number;
@@ -140,6 +162,33 @@ export class Battle {
     }
   }
 
+  /** Call once before the first step of a battle you play yourself. */
+  startLive() {
+    this.live = true;
+    for (const p of this.parts) if (p.side === 0) p.hp = p.maxHp *= 1 + perk('armor') * 0.3;
+  }
+
+  /** Every so often a dragon flies across and drops bombs on one of the castles. */
+  private stepDragon(dt: number) {
+    if (!this.dragon) {
+      this.dragonT -= dt;
+      if (this.dragonT > 0) return;
+      this.dragonT = 20;
+      const side: Side = perk('tamer') || this.rand() < 0.6 ? 1 : 0;
+      this.dragon = { x: side === 0 ? this.fieldW + 8 : -8, side, bombs: 3, next: side === 0 ? this.widths[0] - 1 : this.fieldW - this.widths[1] + 1 };
+      this.events.push({ t: 'dragon', side });
+      return;
+    }
+    const d = this.dragon, dir = d.side === 0 ? -1 : 1;
+    d.x += dir * 9 * dt;
+    if (d.bombs > 0 && (d.x - d.next) * dir >= 0) {
+      d.bombs--;
+      d.next += dir * Math.max(1.5, this.widths[d.side] / 3);
+      this.launch((1 - d.side) as Side, 'mortar', d.x, this.dragonY - 1, -Math.PI / 2, 3);
+    }
+    if (d.x < -12 || d.x > this.fieldW + 12) this.dragon = null;
+  }
+
   king(side: Side) {
     return this.parts.find((p) => p.side === side && p.k === 'king');
   }
@@ -167,35 +216,49 @@ export class Battle {
     const kind = p.k as WeaponKind;
     const W = WEAPONS[kind];
     const K = KINGDOMS[Math.min(this.level, KINGDOMS.length - 1)];
-    p.reload = W.reload * (p.side === 1 ? K.reload : 1);
+    const mine = this.live && p.side === 0;
+    p.reload = W.reload * (p.side === 1 ? K.reload * (this.live && modOn('sleepy') ? 2 : 1) : mine ? Math.pow(0.8, perk('load')) * (modOn('quick') ? 0.35 : 1) : 1);
     p.aim = angle;
     const m = this.muzzle(p);
     const speed = W.speed * Math.max(0.15, Math.min(1, power));
-    const body = this.world.createBody({ type: 'dynamic', position: new Vec2(m.x, m.y), bullet: true });
-    body.createFixture({
-      shape: new Circle(W.radius),
-      density: W.density,
-      friction: 0.5,
-      restitution: 0.15,
-      filterCategoryBits: CAT_SHOT[p.side],
-      filterMaskBits: CAT_GROUND | CAT_BLOCK[1 - p.side] | CAT_SHOT[1 - p.side],
-    });
-    body.setLinearVelocity(new Vec2(Math.cos(angle) * speed, Math.sin(angle) * speed));
-    body.setAngularVelocity(-this.facing(p.side) * 4);
-    const shot: Shot = { id: this.nextId++, side: p.side, kind, body, age: 0, slow: 0, dead: false, trail: [] };
-    body.setUserData(shot);
-    this.shots.push(shot);
+    this.launch(p.side, kind, m.x, m.y, angle, speed);
+    const extra = mine ? perk('volley') + (modOn('triple') ? 2 : 0) : 0;
+    for (let i = 1; i <= extra; i++) this.launch(p.side, kind, m.x, m.y, angle + Math.ceil(i / 2) * (i % 2 ? 0.07 : -0.07), speed);
     this.events.push({ t: 'fire', x: m.x, y: m.y, side: p.side, kind });
     // recoil
     p.body.applyLinearImpulse(new Vec2(-Math.cos(angle) * 0.6, 0), p.body.getPosition(), true);
     return true;
   }
 
+  private launch(side: Side, kind: WeaponKind, x: number, y: number, angle: number, speed: number) {
+    const W = WEAPONS[kind];
+    const body = this.world.createBody({ type: 'dynamic', position: new Vec2(x, y), bullet: true });
+    body.createFixture({
+      shape: new Circle(W.radius),
+      density: W.density,
+      friction: 0.5,
+      restitution: 0.15,
+      filterCategoryBits: CAT_SHOT[side],
+      filterMaskBits: CAT_GROUND | CAT_BLOCK[1 - side] | CAT_SHOT[1 - side],
+    });
+    body.setLinearVelocity(new Vec2(Math.cos(angle) * speed, Math.sin(angle) * speed));
+    body.setAngularVelocity(-this.facing(side) * 4);
+    const shot: Shot = { id: this.nextId++, side, kind, body, age: 0, slow: 0, dead: false, trail: [] };
+    body.setUserData(shot);
+    if (this.live && side === 0 && modOn('boom')) shot.boom = true;
+    this.shots.push(shot);
+  }
+
+  /** How much harder your shots hit with mods and cards. */
+  private might(side: Side) {
+    return this.live && side === 0 ? (1 + perk('power') / 3) * (modOn('mega') ? 4 : 1) : 1;
+  }
+
   private onTouch(c: Contact) {
     const a = c.getFixtureA().getBody().getUserData() as Part | Shot | { ground: true } | null;
     const b = c.getFixtureB().getBody().getUserData() as Part | Shot | { ground: true } | null;
     for (const [s, other] of [[a, b], [b, a]] as const) {
-      if (s && 'kind' in s && 'trail' in s && !s.dead && WEAPONS[s.kind].blast) {
+      if (s && 'kind' in s && 'trail' in s && !s.dead && (WEAPONS[s.kind].blast || s.boom)) {
         if (other && 'ground' in other && s.age < 0.05) continue;
         const pos = s.body.getPosition();
         s.dead = true;
@@ -228,7 +291,7 @@ export class Battle {
     for (const [u, other] of [[ua, ub], [ub, ua]] as const) {
       if (!u || !('hp' in u) || u.dead) continue;
       let dmg = 0;
-      if (shot && (other === shot)) dmg = imp * WEAPONS[shot.kind].hit;
+      if (shot && (other === shot)) dmg = imp * WEAPONS[shot.kind].hit * this.might(shot.side);
       else if (imp > 4 && approach > 1.6) dmg = (imp - 4) * 1.6; // blocks slamming into each other or the ground
       if (dmg < 1) continue;
       this.hurt(u, dmg);
@@ -243,13 +306,14 @@ export class Battle {
 
   hurt(p: Part, dmg: number) {
     if (p.dead || this.over) return;
+    if (this.live && p.side === 0 && p.k === 'king' && modOn('god')) return;
     p.hp -= dmg;
     p.hurtT = 0;
     if (p.hp <= 0) p.dead = true;
   }
 
   private boom(x: number, y: number, side: Side, kind: WeaponKind) {
-    const B = WEAPONS[kind].blast!;
+    const B = (WEAPONS[kind].blast ?? WEAPONS.mortar.blast)!;
     this.events.push({ t: 'boom', x, y, r: B.r });
     for (const p of this.parts) {
       if (p.dead || p.side === side) continue;
@@ -258,7 +322,7 @@ export class Battle {
       const d = Math.hypot(dx, dy);
       if (d > B.r) continue;
       const f = 1 - d / B.r;
-      this.hurt(p, B.dmg * (0.25 + 0.75 * f));
+      this.hurt(p, B.dmg * this.might(side) * (0.25 + 0.75 * f));
       const n = d > 0.01 ? 1 / d : 0;
       p.body.applyLinearImpulse(new Vec2(dx * n * B.push * f, (dy * n + 0.5) * B.push * f), pos, true);
     }
@@ -310,6 +374,10 @@ export class Battle {
         p.tipT = this.upright(p) ? 0 : (p.tipT ?? 0) + dt;
         if (p.tipT > 3) p.dead = true;
       }
+    }
+    if (this.live) {
+      if (advanced()) this.stepDragon(dt);
+      if (perk('fix')) for (const p of this.parts) if (p.side === 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.006 * perk('fix') * dt);
     }
     this.think(1, dt);
     if (this.autoBoth) this.think(0, dt);

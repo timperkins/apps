@@ -364,6 +364,30 @@ export class Renderer {
     g.restore();
   }
 
+  /** The dragon of Advanced mode, made of blocks. */
+  dragon(x: number, y: number, dir: number, t: number) {
+    const g = this.ctx;
+    g.save();
+    g.translate(x, y + Math.sin(t * 5) * 0.25);
+    g.scale(dir, 1);
+    const box = (bx: number, by: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(bx, by, w, h); };
+    const flap = Math.sin(t * 9);
+    // tail, body, neck and head
+    for (let i = 0; i < 4; i++) box(-2 - i * 0.55, -0.1 + Math.sin(t * 4 + i) * 0.12, 0.6, 0.6 - i * 0.11, i % 2 ? '#a8323c' : '#c8404a');
+    box(-1.5, -0.45, 2.7, 1.1, '#c8404a');
+    box(-1.4, -0.45, 2.5, 0.35, '#f0b45a');
+    box(1, 0.1, 0.6, 1, '#c8404a');
+    box(1.2, 0.7, 1.3, 0.8, '#d84e58');
+    box(2.1, 0.7, 0.6, 0.4, '#a8323c');
+    box(1.75, 1.15, 0.22, 0.22, '#ffe066');
+    box(1.2, 1.5, 0.2, 0.4, '#f4e8d0');
+    box(1.6, 1.5, 0.2, 0.3, '#f4e8d0');
+    // a flapping wing
+    g.fillStyle = '#7a2230';
+    g.beginPath(); g.moveTo(-0.9, 0.5); g.lineTo(0.5, 0.5); g.lineTo(-0.1, 0.6 + flap * 1.9); g.lineTo(-2.2, 0.6 + flap * 1.6); g.closePath(); g.fill();
+    g.restore();
+  }
+
   aimDots(pts: { x: number; y: number }[]) {
     const g = this.ctx;
     pts.forEach((p, i) => {

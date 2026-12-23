@@ -636,6 +636,12 @@ function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, t: number, z: Zone) {
     }
     case 'oni': {
       ctx.translate(f.x, f.y);
+      if (f.king) {
+        ctx.scale(1.5, 1.5);
+        ctx.fillStyle = '#ffd23f'; // the crown
+        ctx.fillRect(-11, -92, 22, 7);
+        for (const q of [-11, -3, 5]) ctx.fillRect(q, -99, 6, 8);
+      }
       const bob = Math.sin(t * 6) * 2;
       // legs
       ctx.fillStyle = '#4a1a2a';

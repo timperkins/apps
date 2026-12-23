@@ -2,6 +2,7 @@
 // win or get knocked out. It updates everything (heroes, monsters, bosses, loot, effects)
 // and draws the dungeon with torch light, shadows and lots of sparkly bits.
 import { drawBlocky } from '../../hub/blocky';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import {
   BOSSES, FLOORS_PER_THEME, HEROES, LAST_FLOOR, MONSTERS, RARITY_WEIGHT, SHOP_FLOORS, THEMES, UPGRADES, XP_FOR_LEVEL, baseStats,
   type BossDef, type HeroDef, type HeroId, type MonsterDef, type Rarity, type Stats, type Theme, type Upgrade,
@@ -10,6 +11,19 @@ import { FLOOR, TILE, WALL, bfs, isWall, lineClear, makeDungeon, roomAt, type Du
 import { play } from './audio';
 
 const BARS = 2; // magic bars that lock a room while you fight
+/** The cards Advanced mode offers on every new floor, on top of the game's own powers. */
+const CARDS: Card[] = [
+  { id: 'storm', icon: '🌩️', name: 'Storm cloud', note: 'Lightning hits the closest monster every 3 seconds.', max: 4 },
+  { id: 'thorns', icon: '🌵', name: 'Cactus armor', note: 'Monsters that hurt you get hurt six times as much.', max: 3 },
+  { id: 'revive', icon: '🪶', name: 'Spare feather', note: 'Get back up one more time.', max: 3 },
+  { id: 'bubble', icon: '🫧', name: 'Bubble', note: 'Blocks one hit every 12 seconds.', max: 1 },
+  { id: 'fireworks', icon: '🎆', name: 'Fireworks', note: 'A quarter of the monsters go boom.', max: 3 },
+  { id: 'greed', icon: '💰', name: 'Treasure nose', note: 'Half as much gold again.', max: 4 },
+  { id: 'rage', icon: '😤', name: 'Comeback', note: 'Hit twice as hard when you are below half health.', max: 1 },
+  { id: 'shots', icon: '🔱', name: 'One more', note: 'One more arrow, bolt or sword wave.', max: 3 },
+];
+type Twist = 'speedy' | 'tough' | 'spitter';
+const TWISTS: Record<Twist, string> = { speedy: '#5ad8ff', tough: '#c07aff', spitter: '#7aff6a' };
 const TAU = Math.PI * 2;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const ri = (a: number, b: number) => Math.floor(rnd(a, b + 1));
@@ -49,6 +63,9 @@ export interface Monster {
   slowT: number; burnT: number; burnTick: number; flash: number; elite: boolean; spawnT: number;
   boss?: BossDef; phase2?: boolean; hopZ?: number; contactCd: number; orbitCd: number; room?: Room;
   dead?: boolean;
+  /** Advanced mode: a glowing monster with a trick. */
+  twist?: Twist;
+  tw?: number;
 }
 
 interface Bullet {
@@ -129,6 +146,9 @@ export class Run {
   orbitA = 0;
   ev: RunEvents;
   floorBanner = 0;
+  private stormT = 3;
+  private bubbleT = 0;
+  private ambushed = false;
 
   constructor(heroId: HeroId, ev: RunEvents) {
     this.hero = HEROES.find((h) => h.id === heroId)!;
@@ -163,6 +183,12 @@ export class Run {
     this.dress();
     this.reveal(true);
     this.floorBanner = 2.6;
+    if (n > 1) offerCards(`Floor ${n}!`, CARDS, (id) => {
+      if (id === 'revive') this.stats.revive++;
+      if (id === 'fireworks') this.stats.boomOnKill += 0.25;
+      if (id === 'greed') this.stats.goldMult *= 1.5;
+      if (id === 'shots') this.stats.multishot++;
+    });
     this.ev.floor(n, boss ? `${this.theme.name} · Boss` : this.theme.name, boss);
   }
 
@@ -265,6 +291,7 @@ export class Run {
     }
     this.updatePlayer(dt, inp);
     this.updateRooms();
+    this.updateCards(dt);
     this.updateFlow(dt);
     this.updateMonsters(dt);
     this.updateBullets(dt);
@@ -285,6 +312,23 @@ export class Run {
       play('level');
       this.ev.levelUp(this.rollUpgrades(3));
     }
+  }
+
+  /** The storm cloud and the bubble. */
+  updateCards(dt: number) {
+    this.bubbleT -= dt;
+    const storms = perk('storm') + (modOn('storm') ? 4 : 0);
+    if (!storms) return;
+    this.stormT -= dt;
+    if (this.stormT > 0) return;
+    this.stormT = 3 / storms;
+    const m = this.nearestMonster(this.p.x, this.p.y, 420);
+    if (!m) return;
+    const pts = [0, 1, 2, 3, 4].map((i) => ({ x: m.x + (i < 4 ? rnd(-24, 24) : 0), y: m.y - 260 + i * 65 }));
+    this.bolts.push({ pts, t: 0 });
+    this.burst(m.x, m.y, 10, '#bfe8ff', 200);
+    play('zap');
+    this.hurt(m, this.stats.damage * 1.5, 0, 0, true);
   }
 
   move(e: { x: number; y: number; r: number }, dx: number, dy: number, ghost = false) {
@@ -328,7 +372,7 @@ export class Run {
       const dx = ml > 0.1 ? mx / Math.max(ml, 1) : Math.cos(p.face), dy = ml > 0.1 ? my / Math.max(ml, 1) : Math.sin(p.face);
       const l = Math.hypot(dx, dy) || 1;
       p.dashX = dx / l; p.dashY = dy / l;
-      p.dashT = 0.18; p.dashCd = s.dashCd; p.iframes = Math.max(p.iframes, 0.3);
+      p.dashT = 0.18; p.dashCd = modOn('dashes') ? 0.2 : s.dashCd; p.iframes = Math.max(p.iframes, 0.3);
       play('dash');
       for (const m of this.monsters) m.contactCd = 0;
     }
@@ -346,8 +390,8 @@ export class Run {
       if (ml > 0.1) p.walkT += dt * 10;
     }
     // attack
-    if (inp.attack && p.atkT <= 0 && p.whirlT <= 0) { this.attack(); p.atkT = this.hero.cooldown * s.cooldown; }
-    if (inp.special && p.specialCd <= 0) { this.special(inp); p.specialCd = this.hero.specialCd * s.specialCd; }
+    if (inp.attack && p.atkT <= 0 && p.whirlT <= 0) { this.attack(); p.atkT = this.hero.cooldown * s.cooldown * (modOn('quick') ? 0.45 : 1); }
+    if (inp.special && p.specialCd <= 0) { this.special(inp); p.specialCd = this.hero.specialCd * s.specialCd * (modOn('special') ? 0.15 : 1); }
     if (p.whirlT > 0) {
       p.whirlT -= dt; p.whirlTick -= dt;
       if (p.whirlTick <= 0) {
@@ -380,7 +424,8 @@ export class Run {
   }
 
   attack() {
-    const p = this.p, s = this.stats, h = this.hero;
+    const p = this.p, h = this.hero;
+    const s = modOn('multishot') ? { ...this.stats, multishot: this.stats.multishot + 4 } : this.stats;
     const a = p.face;
     if (h.id === 'knight') {
       play('slash');
@@ -465,6 +510,8 @@ export class Run {
     if (m.dead || m.spawnT > 0) return;
     const s = this.stats;
     const crit = Math.random() < s.crit;
+    if (modOn('mega')) dmg *= 4;
+    if (perk('rage') && this.p.hp < s.maxHp / 2) dmg *= 2;
     const amount = Math.round(dmg * (crit ? s.critMult : 1) * rnd(0.9, 1.1));
     m.hp -= amount;
     m.flash = 0.1;
@@ -505,6 +552,7 @@ export class Run {
     if (m.dead) return;
     m.dead = true;
     this.kills++;
+    gameEvent('ko', 1);
     play('kill');
     this.shake = Math.max(this.shake, m.boss ? 20 : 4);
     this.burst(m.x, m.y, m.boss ? 80 : 16, m.def.color, m.boss ? 400 : 200);
@@ -525,7 +573,7 @@ export class Run {
 
   drop(x: number, y: number, kind: Pickup['kind'], value: number) {
     const a = Math.random() * TAU, sp = rnd(60, 180);
-    if (kind === 'coin') value = Math.max(1, Math.round(value * this.stats.goldMult));
+    if (kind === 'coin') value = Math.max(1, Math.round(value * this.stats.goldMult * (modOn('rich') ? 5 : 1)));
     this.pickups.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, kind, value, t: 0, pulled: false });
   }
 
@@ -534,7 +582,12 @@ export class Run {
     const p = this.p, d = this.d;
     if (this.lockedRoom) {
       const alive = this.monsters.some((m) => m.room === this.lockedRoom && !m.dead);
-      if (!alive && this.lockedRoom.kind !== 'boss') this.unlock();
+      if (!alive && this.lockedRoom.kind !== 'boss') {
+        // Advanced: sometimes the room isn't done with you yet, and pays with a chest
+        if (this.ambushed) { this.ambushed = false; this.chests.push({ x: (this.lockedRoom.x + this.lockedRoom.w / 2) * TILE, y: (this.lockedRoom.y + this.lockedRoom.h / 2) * TILE, open: false, big: false, t: 0 }); }
+        else if (advanced() && Math.random() < 0.3) { this.ambush(this.lockedRoom); return; }
+        this.unlock();
+      }
       return;
     }
     const r = roomAt(d, p.x, p.y);
@@ -568,6 +621,7 @@ export class Run {
       const m = this.spawn(id, x, y, r);
       m.spawnT = 0.5 + i * 0.06;
       if (Math.random() < 0.07 + this.floor * 0.012) this.makeElite(m);
+      else this.maybeTwist(m);
     }
     // turn some chests into mimics!
     for (const c of this.chests)
@@ -577,6 +631,29 @@ export class Run {
         m.spawnT = 0.01;
         this.ev.toast('It was a MIMIC!');
       }
+  }
+
+  maybeTwist(m: Monster) {
+    if (!advanced() || Math.random() > 0.22) return;
+    m.twist = pick(['speedy', 'tough', 'spitter'] as const);
+    if (m.twist === 'speedy') m.speed *= 1.6;
+    if (m.twist === 'tough') { m.maxHp *= 2.2; m.hp = m.maxHp; m.r *= 1.15; }
+  }
+
+  /** A second wave, all around you. */
+  ambush(r: Room) {
+    this.ambushed = true;
+    this.ev.toast('⚠️ AMBUSH! Beat them for a chest!');
+    this.shake = 8;
+    play('boss');
+    const n = Math.min(10, 4 + Math.floor(this.floor / 2));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const x = clamp(this.p.x + Math.cos(a) * 190, (r.x + 1) * TILE, (r.x + r.w - 1) * TILE), y = clamp(this.p.y + Math.sin(a) * 190, (r.y + 1) * TILE, (r.y + r.h - 1) * TILE);
+      const m = this.spawn(pick(this.theme.monsters), x, y, r);
+      m.spawnT = 0.9;
+      this.maybeTwist(m);
+    }
   }
 
   makeElite(m: Monster) {
@@ -827,7 +904,7 @@ export class Run {
         if (Math.random() < 0.3) this.parts.push({ x: m.x + rnd(-m.r, m.r), y: m.y + rnd(-m.r, m.r), vx: 0, vy: -50, life: 0, max: 0.4, size: 4, color: pick(['#ff6a2a', '#ffb43a']), grav: 0, kind: 'square' });
         if (m.burnTick <= 0) { m.burnTick = 0.5; this.hurt(m, this.stats.damage * 0.35, 0, 0, true); if (m.dead) continue; }
       }
-      const slow = m.slowT > 0 ? 0.45 : 1;
+      const slow = (m.slowT > 0 ? 0.45 : 1) * (modOn('sleepy') ? 0.5 : 1);
       m.slowT -= dt;
       // knockback
       if (m.kx || m.ky) {
@@ -839,6 +916,10 @@ export class Run {
       if (m.boss) { this.updateBoss(m, dt * slow); continue; }
       m.t += dt;
       const dx = p.x - m.x, dy = p.y - m.y, dist = Math.hypot(dx, dy);
+      if (m.twist === 'spitter' && dist < 420 && (m.tw = (m.tw ?? 1.5) - dt * slow) <= 0) {
+        m.tw = 2.4;
+        this.shoot(m.x, m.y, Math.atan2(dy, dx), 190, m.dmg * 0.7, 'goo', TWISTS.spitter, 0, 3, 6, true);
+      }
       const sp = m.speed * slow;
       const ai = m.def.ai;
       const see = dist < 520 && lineClear(this.d, m.x, m.y, p.x, p.y);
@@ -927,7 +1008,18 @@ export class Run {
 
   hurtPlayer(dmg: number, fx: number, fy: number) {
     const p = this.p;
-    if (p.iframes > 0 || this.over) return;
+    if (p.iframes > 0 || this.over || modOn('god')) return;
+    if (perk('bubble') && this.bubbleT <= 0) {
+      this.bubbleT = 12;
+      p.iframes = 0.8;
+      this.ring(p.x, p.y, '#7ae8ff', 120);
+      this.text(p.x, p.y - 26, 'BUBBLE!', '#7ae8ff', true);
+      return;
+    }
+    if (perk('thorns')) {
+      const m = this.nearestMonster(fx, fy, 60, false);
+      if (m) this.hurt(m, dmg * 6 * perk('thorns'), 0, 0, true);
+    }
     const amount = Math.max(1, Math.round(dmg - this.stats.armor));
     p.hp -= amount;
     p.iframes = 0.8;
@@ -1068,7 +1160,7 @@ export class Run {
     for (const k of this.pickups) {
       k.t += dt;
       const dx = p.x - k.x, dy = p.y - k.y, dd = Math.hypot(dx, dy);
-      if (k.pulled || (dd < s.magnet && k.t > 0.35 && (k.kind !== 'heart' || p.hp < s.maxHp))) {
+      if (k.pulled || (dd < (modOn('magnet') ? 9999 : s.magnet) && k.t > 0.35 && (k.kind !== 'heart' || p.hp < s.maxHp))) {
         k.pulled = true;
         const sp = 300 + k.t * 300;
         k.vx = (dx / dd) * sp; k.vy = (dy / dd) * sp;
@@ -1089,7 +1181,7 @@ export class Run {
 
   gainXp(v: number) {
     const p = this.p;
-    p.xp += v;
+    p.xp += v * (modOn('smart') ? 3 : 1);
     while (p.xp >= XP_FOR_LEVEL(p.level)) {
       p.xp -= XP_FOR_LEVEL(p.level);
       p.level++;
@@ -1688,6 +1780,10 @@ export class Run {
     if (m.elite) {
       ctx.strokeStyle = `rgba(255,210,60,${0.6 + Math.sin(this.clock * 8) * 0.3})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(0, 0, m.r + 6, 0, TAU); ctx.stroke();
+    }
+    if (m.twist) {
+      ctx.strokeStyle = TWISTS[m.twist]; ctx.lineWidth = 3; ctx.globalAlpha = 0.6 + Math.sin(this.clock * 7) * 0.3;
+      ctx.beginPath(); ctx.arc(0, 0, m.r + 5, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
     }
     const flash = m.flash > 0;
     if (m.def.ai === 'phaser') ctx.globalAlpha = 0.55 + Math.sin(this.clock * 4 + m.t) * 0.2;

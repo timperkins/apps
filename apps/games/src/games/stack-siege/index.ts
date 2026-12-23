@@ -1,6 +1,7 @@
 // Castle Wars (first called Stack & Siege): build your castle block by block, then fire cannons, catapults and fire mortars at
 // rival kingdoms until their king falls. Wins pay gold for bigger land and stronger pieces.
 // Real physics (planck.js): walls crumble, towers topple and kings get bonked.
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
@@ -10,7 +11,7 @@ import {
   buildBotCastle, canPlace, cellAt, cleanDesign, designCost, isWeapon, loseReward, removeAt, winReward,
   type Design, type PieceKind, type WeaponKind,
 } from './data';
-import { Battle, arcPoints, type Part } from './sim';
+import { CARDS, Battle, arcPoints, type Part } from './sim';
 import { Renderer, toWorld, type Camera } from './render';
 
 const SAVE_KEY = 'stack-siege-save-v1';
@@ -337,7 +338,9 @@ const game: GameModule = {
     // ---------- battle ----------
     function startBattle() {
       const K = KINGDOMS[level];
-      battle = new Battle(save.design, land().w, rival, K.w, level, save.seed);
+      const b = battle = new Battle(save.design, land().w, rival, K.w, level, save.seed);
+      offerCards(`${K.name} awaits!`, CARDS, () => { for (const p of b.parts) p.hp = p.maxHp = PIECES[p.k].hp; b.startLive(); });
+      b.startLive();
       resultShown = false;
       selected = null;
       setScreen('battle');
@@ -406,7 +409,8 @@ const game: GameModule = {
       const won = battle.winner === 0;
       const K = KINGDOMS[level];
       const broke = battle.broken[1];
-      const reward = won ? winReward(level, broke) : loseReward(level, broke);
+      const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke)) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
+      gameEvent('ko', broke);
       save.gold += reward;
       const firstWin = won && level === save.beaten;
       if (firstWin) save.beaten = Math.min(KINGDOMS.length, save.beaten + 1);
@@ -535,6 +539,7 @@ const game: GameModule = {
         else if (ev.t === 'hit') { R.sparks(ev.x, ev.y, Math.min(10, 2 + ev.power / 4)); if (ev.power > 25) R.shake = Math.max(R.shake, 0.35); if (loud) play(ev.k === 'ground' ? 'thud' : 'thud', Math.min(1, ev.power / 40)); }
         else if (ev.t === 'break') { R.burst(ev.x, ev.y, ev.k); if (loud) play('crack', 0.8); }
         else if (ev.t === 'boom') { R.explosion(ev.x, ev.y, ev.r); if (loud) play('boom'); }
+        else if (ev.t === 'dragon') { if (loud) { play('boom', 0.5); tip(ev.side === 1 ? '🐉 A dragon! It is after your rival!' : '🐉 A dragon! It is after YOUR castle!', 3); } }
         else if (ev.t === 'king') { R.burst(ev.x, ev.y, 'king', 24); R.shake = 1; if (loud) play('king'); }
       }
     }
@@ -568,9 +573,11 @@ const game: GameModule = {
           const m = b.muzzle(aiming.part);
           const W = WEAPONS[aiming.part.k as WeaponKind];
           const speed = W.speed * Math.max(0.15, a.power);
-          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, W.lob ? 0.9 : 0.55));
+          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, modOn('aim') ? 9 : W.lob ? 0.9 : 0.55)); // aim assist shows the whole path
         }
       }
+      b.dragonY = Math.max(6, (cam.groundY - 60) / cam.s - 1.6);
+      if (b.dragon) R.dragon(b.dragon.x, b.dragonY, b.dragon.side === 0 ? -1 : 1, t);
       R.drawParticles();
       R.screen(cam);
       // the power bar while aiming
