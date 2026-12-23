@@ -5,9 +5,13 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { nameTag, together } from '../../net/together';
 import { ownMusic } from '../../hub/ownmusic';
 
 const GAME_ID = 'beat-bop';
+/** Playing with friends, every this many hits in a row fills their groove a little. */
+const HYPE_EVERY = 25;
 const touchOnly = matchMedia('(pointer: coarse)').matches; // no letters on the lanes where there is no keyboard
 const SAVE_KEY = 'beat-bop-best-v1';
 const LANE_COLORS = ['#ff5fa2', '#ffcf3a', '#3ce0a0', '#4fb4ff'];
@@ -228,6 +232,19 @@ const game: GameModule = {
       o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + d + 0.02);
     }
 
+    // a band of up to 8: everyone plays their own notes, and friends dance along at the bottom
+    const friends = together<{ c: number }>(root, { game: GAME_ID });
+    friends.listen('hype', (from) => {
+      if (state !== 'play') return;
+      groove = Math.min(1, groove + 0.1);
+      judgeText = { text: `HYPE from ${from.name}!`, color: from.color, life: 0.8 };
+      updateHud();
+    });
+    friends.listen<{ s: string; d: string }>('song', (from, d) => {
+      const s = SONGS.find((x) => x.id === d?.s);
+      if (s && state !== 'play') friends.say(`${from.name} is playing ${s.title}. Join in! 🎵`);
+    });
+
     // layout
     let W = 0, H = 0, dpr = 1;
     const resize = () => {
@@ -251,6 +268,8 @@ const game: GameModule = {
       bursts.length = 0; sparks.length = 0; judgeText = null;
       start = ac!.currentTime + 2.2;
       state = 'play';
+      friends.playing(true); friends.score(0);
+      friends.send('song', { s: s.id, d: diff });
       overlay.classList.remove('show'); overlay.innerHTML = '';
       hud.hidden = false; pauseBtn.hidden = false;
       clearInterval(schedTimer);
@@ -285,6 +304,7 @@ const game: GameModule = {
       const kind = bestD <= WINDOWS.perfect ? 'perfect' : bestD <= WINDOWS.great ? 'great' : 'good';
       counts[kind]++;
       combo++; maxCombo = Math.max(maxCombo, combo);
+      if (combo % HYPE_EVERY === 0) friends.send('hype');
       const mult = 1 + Math.min(1, Math.floor(combo / 10) * 0.1);
       const pts = Math.round({ perfect: 300, great: 200, good: 100 }[kind] * mult * (bestN.gold ? 5 : 1) * (fever > 0 ? 2 : 1) * (1 + perk('points') * 0.2) * (modOn('rich') ? 5 : 1));
       score += pts;
@@ -327,6 +347,7 @@ const game: GameModule = {
 
     function finish() {
       state = 'done';
+      friends.playing(false);
       clearInterval(schedTimer);
       const acc = accuracy();
       const grade = gradeOf(acc);
@@ -349,6 +370,7 @@ const game: GameModule = {
 
     function fail() {
       state = 'done';
+      friends.playing(false);
       clearInterval(schedTimer);
       master?.gain.setTargetAtTime(0, ac!.currentTime, 0.1);
       setTimeout(() => { if (master && ac) master.gain.setTargetAtTime(0.7, ac.currentTime, 0.05); }, 600);
@@ -373,6 +395,7 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
+      friends.playing(false);
       clearInterval(schedTimer);
       if (ac?.state === 'suspended') void ac.resume();
       hud.hidden = true; pauseBtn.hidden = true;
@@ -425,6 +448,7 @@ const game: GameModule = {
       for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].life <= 0) bursts.splice(i, 1);
       for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; s.life -= dt; }
       for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].life <= 0) sparks.splice(i, 1);
+      if (state === 'play') { friends.score(score); friends.share({ c: combo }); }
       if (judgeText) { judgeText.life -= dt; if (judgeText.life <= 0) judgeText = null; }
       draw();
       raf = requestAnimationFrame(frame);
@@ -558,9 +582,23 @@ const game: GameModule = {
         }
       }
       drawDancer(pulse, beat);
+      drawBand(pulse, beat);
     }
 
     // Bop: a round little speaker buddy that dances beside the highway
+    /** Friends dance under the hit line, bigger hops for bigger combos. */
+    function drawBand(pulse: number, beat: number) {
+      const band = friends.others().filter((o) => o.view);
+      const gap = Math.min(80, (W - 60) / Math.max(1, band.length)), tall = Math.min(46, (H - hitY()) * 0.42);
+      band.forEach((o, i) => {
+        const hype = Math.min(1, o.view!.c / 30);
+        const x = W / 2 + (i - (band.length - 1) / 2) * gap + Math.sin(beat * Math.PI + i) * 4;
+        const y = H - 6 - pulse * (3 + hype * 12);
+        drawBlocky(ctx, x, y, tall, lookOf(o.char));
+        nameTag(ctx, { name: o.view!.c >= 10 ? `${o.name} ×${Math.round(o.view!.c)}` : o.name, color: o.color }, x, y - tall - 5, 11);
+      });
+    }
+
     function drawDancer(pulse: number, beat: number) {
       const lw = laneW();
       const side = W / 2 + lw * 2 + 70 < W - 50 ? W / 2 + lw * 2 + Math.min(140, (W / 2 - lw * 2) / 2) : -1;
@@ -648,6 +686,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       clearInterval(schedTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

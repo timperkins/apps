@@ -6,8 +6,11 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'hamster-hurl';
+/** What friends see of you: where your ball is, how it rolls and which one it is. */
+interface Seen { x: number; h: number; r: number; s: string; m: string }
 const SAVE_KEY = 'hamster-hurl-v1';
 const INK = '#2a1a0a';
 const PX = 10; // 10 world units = 1 meter
@@ -226,6 +229,37 @@ const game: GameModule = {
 
     const skin = () => SKINS.find((s) => s.id === save.skin) ?? SKINS[0];
 
+    // Friends are hurled over the same hills. Bump into one in the air and you both speed up.
+    const friends = together<Seen>(root, { game: GAME_ID, unit: ' m' });
+    const bumped = new Set<number>();
+    const speedUp = (name: string) => { vx = vx * 1.15 + 60; vh += 160; sfx.bump(); pops.push({ x: bx, h: bh + 40, s: `Boost from ${name}!`, life: 1.2 }); };
+    friends.listen('bump', (from) => { if (mode === 'fly') speedUp(from.name); });
+    function meetFriends() {
+      for (const o of friends.others()) {
+        if (!o.view || o.view.m !== 'fly' || bumped.has(o.id) || throwT < 0.5) continue;
+        if (Math.hypot(o.view.x - bx, o.view.h - bh) < 60) { bumped.add(o.id); speedUp(o.name); friends.send('bump'); }
+      }
+    }
+    function drawFriends(t: number, sx: (x: number) => number, sy: (h: number) => number) {
+      if (mode === 'shop') return;
+      let row = 0;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const X = sx(v.x), Y = sy(v.h);
+        if (X > -30 && X < W + 30 && Y > -30 && Y < H + 30) {
+          ctx.save(); ctx.globalAlpha = 0.7;
+          drawHamster(ctx, X, Y, Math.max(0.55, zoom), v.r, SKINS.find((s) => s.id === v.s) ?? SKINS[0], t, 0, false, false, false);
+          ctx.restore();
+          nameTag(ctx, o, X, Y - 34 * Math.max(0.55, zoom), 12);
+        } else {
+          const m = Math.round((v.x - bx) / PX);
+          const right = m > 0, y = H * 0.4 + row++ * 20;
+          nameTag(ctx, { name: `${right ? '' : '◀ '}${o.name} ${Math.abs(m)} m${right ? ' ▶' : ''}`, color: o.color }, right ? W - 90 : 80, y, 12);
+        }
+      }
+    }
+
     function genMore(upto: number) {
       while (genTo < upto) {
         const x0 = genTo, x1 = genTo + 500;
@@ -258,12 +292,14 @@ const game: GameModule = {
     }
 
     function newThrow() {
+      friends.playing(true);
       bx = 60; bh = groundH(60) + 70; vx = 0; vh = 0; roll = 0; maxH = 0; stillT = 0; seeds = 0; shrooms = 0; balloons = 0; bounces = 0; throwT = 0;
       resetPerks(); nextCard = 400;
       fuel = ul('fuel') > 0 ? 1 + 0.75 * ul('fuel') : 0; reachedMoon = false;
-      objs = []; genTo = 0; gen = rng(save.day * 7919 + 13); parts = []; pops = [];
+      objs = []; genTo = 0; gen = rng(friends.on ? friends.seed() : save.day * 7919 + 13); parts = []; pops = [];
       genMore(3000);
       mode = 'aim'; aimT = 0; hideOv();
+      bumped.clear(); friends.score(0);
     }
     function launch() {
       const sp = 520 + 135 * ul('sling');
@@ -272,7 +308,7 @@ const game: GameModule = {
       mode = 'fly'; sfx.twang(); sfx.squeak();
     }
     function finish(moon = false) {
-      mode = 'done'; sfx.rocket(false); boosting = false;
+      mode = 'done'; friends.playing(false); sfx.rocket(false); boosting = false;
       const dist = Math.max(0, Math.round((bx - 60) / PX)), high = Math.round(maxH / PX);
       const mult = 1 + 0.15 * ul('luck');
       const fromDist = Math.round(dist / 3), fromH = Math.round(high / 5), fromSeeds = seeds, fromBal = balloons * 5, fromMoon = moon ? (save.moons === 0 ? 5000 : 1500) : 0;
@@ -599,6 +635,7 @@ const game: GameModule = {
       }
       for (const p of parts) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(sx(p.x), sy(p.h), p.r * Math.max(0.5, zoom), 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
+      drawFriends(t, sx, sy);
       drawHamster(ctx, sx(bx), sy(bh), Math.max(0.55, zoom), roll, skin(), t, ul('wings'), boosting, gliding, flapping);
       ctx.font = `900 ${Math.round(18 * Math.max(0.7, zoom))}px ui-rounded, sans-serif`; ctx.textAlign = 'center';
       for (const p of pops) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(p.s, sx(p.x), sy(p.h)); ctx.fillStyle = '#e0407a'; ctx.fillText(p.s, sx(p.x), sy(p.h)); }
@@ -691,6 +728,10 @@ const game: GameModule = {
       const t = now / 1000;
       if (toastT > 0) { toastT -= dt; if (toastT < 0.4) toastEl.style.opacity = '0'; if (toastT <= 0) toastEl.hidden = true; }
       if (mode === 'fly') { acc += dt; while (acc > 1 / 120 && mode === 'fly') { step(1 / 120); acc -= 1 / 120; } }
+      if (mode === 'fly' || mode === 'aim' || mode === 'power') {
+        if (mode === 'fly') { meetFriends(); friends.score(Math.max(0, Math.round((bx - 60) / PX))); }
+        friends.share({ x: Math.round(bx), h: Math.round(bh), r: +roll.toFixed(2), s: save.skin, m: mode });
+      }
       // camera
       const above = bh - groundH(bx);
       const tz = Math.max(0.28, Math.min(1.45, (H * 0.45) / Math.max(1, above + 120)));
@@ -772,7 +813,7 @@ const game: GameModule = {
     window.addEventListener('games:save', onSave);
 
     bx = 60; bh = groundH(60) + 70; camX = bx; camH = 0;
-    gen = rng(save.day * 7919 + 13); genMore(3000);
+    gen = rng(friends.on ? friends.seed() : save.day * 7919 + 13); genMore(3000);
     shop();
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) (window as unknown as { __hh?: unknown }).__hh = { save, newThrow, launch, get state() { return { mode, bx, bh, vx, vh, lastEarn }; } };

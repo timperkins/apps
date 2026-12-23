@@ -3,6 +3,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { BOT_INFO, LEVELS, WORLDS, type BotKind } from './levels';
 import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
@@ -17,6 +18,9 @@ interface Progress {
   stars: number[]; // per level, 0 = not cleared
   best: number[];
 }
+/** What friends see of you: your level and the bot that is flying (`n` counts your shots). */
+interface Seen { l: number; n: number; k: string; x: number; y: number; r: number; a: number }
+
 function loadProgress(): Progress {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Progress>;
@@ -100,6 +104,44 @@ const game: GameModule = {
     const showMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
     showMute();
 
+    // ---------- friends ----------
+    // Everybody topples their own tower. Friends' bots fly across your screen while they are on the same level, and
+    // clearing a level sends a spare bot to every friend who is still busy with one.
+    let banked = 0;
+    const friends = together<Seen>(root, {
+      game: 'bombots',
+      mix: (a, b, f) => (a.l !== b.l || a.n !== b.n ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen<{ l: number }>('won', (from, d) => {
+      if (screen === 'play' && sim && !demo && sim.goosLeft() > 0) {
+        const kinds = sim.level.bots;
+        sim.queue.push(kinds[Math.floor(Math.random() * kinds.length)]);
+        renderQueue();
+        friends.say(`${from.name} beat level ${(Number(d?.l) || 0) + 1} and sent you a spare bot! 🤖`);
+      } else friends.say(`${from.name} beat level ${(Number(d?.l) || 0) + 1}! 💥`);
+    });
+    function shareBot() {
+      if (!sim || demo || screen !== 'play') return;
+      const b = sim.bots[sim.bots.length - 1], p = b?.body.getPosition();
+      friends.score(banked + sim.score);
+      friends.share({ l: levelIdx, n: sim.shotsFired, k: b?.bot ?? '', x: p ? +p.x.toFixed(2) : 0, y: p ? +p.y.toFixed(2) : 0, r: b ? +b.r.toFixed(2) : 0, a: b ? +b.body.getAngle().toFixed(2) : 0 });
+    }
+    function drawFriends() {
+      if (screen !== 'play' || demo) return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== levelIdx || !(v.k in BOT_INFO)) continue;
+        const x = (v.x - cam.x) * cam.s, y = cam.groundY - v.y * cam.s;
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.translate(x, y);
+        ctx.rotate(-v.a);
+        R.drawBot(v.k as BotKind, v.r * cam.s, v.a, false, false);
+        ctx.restore();
+        nameTag(ctx, o, x, y - v.r * cam.s - 6, 12);
+      }
+    }
+
     // ---------- sizing ----------
     let dpr = 1;
     function resize() {
@@ -127,6 +169,7 @@ const game: GameModule = {
     // ---------- screens ----------
     function setScreen(s: Screen) {
       screen = s;
+      if (s === 'title' || s === 'select') friends.playing(false);
       const playing = s === 'play' || s === 'won' || s === 'lost';
       hud.hidden = !playing;
       queueEl.hidden = !playing;
@@ -199,6 +242,9 @@ const game: GameModule = {
       const left = sim.queue.length;
       const bonus = left * 10000;
       sim.score += bonus;
+      banked += sim.score;
+      friends.score(banked);
+      friends.send('won', { l: levelIdx });
       sim.scoring = false;
       const stars = starsFor(used, sim.level.par);
       const firstClear = !(progress.stars[levelIdx] > 0);
@@ -258,6 +304,7 @@ const game: GameModule = {
     function startLevel(i: number) {
       stopDemo();
       levelIdx = i;
+      friends.playing(true);
       const lv = LEVELS[i];
       sim = new Sim(lv, true);
       R.reset();
@@ -546,6 +593,8 @@ const game: GameModule = {
       const theme = WORLDS[sim ? sim.level.world : selWorld];
       const next = sim && screen === 'play' && sim.canFire() ? sim.queue[0] : demo && sim ? sim.queue[0] : null;
       R.draw(cam, sim, theme, aiming, next ?? null, sim?.level.width ?? 40);
+      shareBot();
+      drawFriends();
     }
 
     function gameLogic(dt: number) {
@@ -599,6 +648,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

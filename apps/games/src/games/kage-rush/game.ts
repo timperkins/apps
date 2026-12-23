@@ -1,4 +1,5 @@
 // Kage Rush rules: the run, the ninja's moves, the world builder and collisions. No DOM here.
+import { seeded } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { play, setMusicMood } from './audio';
 import { dashCooldown, feverTime, goldChance, kiGain, magnetTime, ZONE_LEN, ZONES, type UpgradeId } from './data';
@@ -148,8 +149,10 @@ const CARDS: Card[] = [
   { id: 'heal', icon: '❤️', name: 'Heart feast', note: 'All your hearts back, and one more.', max: 3 },
   { id: 'bubble', icon: '🛡️', name: 'Shield charm', note: 'A new shield every 12 seconds.', max: 1 },
 ];
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const chance = (p: number) => Math.random() < p;
+/** While a rooftop is being built this is the run's own dice, so friends with the same seed get the same city. */
+let dice: () => number = Math.random;
+const rand = (a: number, b: number) => a + dice() * (b - a);
+const chance = (p: number) => dice() < p;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export class Run {
@@ -194,7 +197,7 @@ export class Run {
   private ghostT = 0;
   private platCount = 0;
 
-  constructor(lv: Record<UpgradeId, number>, wantHints: boolean, ev: Events) {
+  constructor(lv: Record<UpgradeId, number>, wantHints: boolean, ev: Events, private seed = Math.floor(Math.random() * 2 ** 31)) {
     this.lv = lv;
     this.ev = ev;
     this.wantHints = wantHints;
@@ -344,7 +347,11 @@ export class Run {
 
   // ---------- world building ----------
   private gen() {
-    while (this.genX < this.camX + this.W * 2.5) this.genPlatform();
+    while (this.genX < this.camX + this.W * 2.5) {
+      dice = seeded(this.seed, this.platCount);
+      this.genPlatform();
+      dice = Math.random;
+    }
   }
 
   private genPlatform() {
@@ -355,7 +362,7 @@ export class Run {
     const x = this.genX + gap;
     const y = clamp(this.genY + rand(-90, 80), 230, 370);
     const w = rand(700, 1300) * (sp / 430) * (1 - d * 0.25);
-    const seed = Math.floor(Math.random() * 1e9);
+    const seed = Math.floor(dice() * 1e9);
     this.solids.push({ kind: 'plat', x, w, y, h: Infinity, seed });
     this.genX = x + w;
     this.genY = y;
@@ -374,12 +381,12 @@ export class Run {
     const spacing = Math.max(300, sp * 0.8);
     let wallDone = false;
     while (cx < x + w - 200) {
-      const r = Math.random();
+      const r = dice();
       if (!wallDone && chance(0.18 + d * 0.1) && cx < x + w - 500) {
         // a tall wall to wall-run up, with coins up its face and a reward on top
         const wh = rand(110, 220);
         const ww = rand(70, 140);
-        this.solids.push({ kind: 'wall', x: cx, w: ww, y: y - wh, h: wh, seed: Math.floor(Math.random() * 1e9) });
+        this.solids.push({ kind: 'wall', x: cx, w: ww, y: y - wh, h: wh, seed: Math.floor(dice() * 1e9) });
         for (let i = 1; i <= 4; i++) this.addCoin(cx - 18, y - (wh * i) / 4 - 10);
         for (let i = 0; i < 3; i++) this.addCoin(cx + 20 + i * 30, y - wh - 34);
         if (chance(0.4)) this.addPower(cx + ww / 2, y - wh - 120);
@@ -416,17 +423,17 @@ export class Run {
   }
 
   private addCoin(x: number, y: number) {
-    this.coins.push({ x, y, gold: chance(goldChance(this.lv.luck)), taken: false, t: Math.random() * 6 });
+    this.coins.push({ x, y, gold: chance(goldChance(this.lv.luck)), taken: false, t: dice() * 6 });
   }
   private addCoinLine(x: number, y: number) {
-    const n = 5 + Math.floor(Math.random() * 4);
+    const n = 5 + Math.floor(dice() * 4);
     const wave = chance(0.5);
     for (let i = 0; i < n; i++) this.addCoin(x + i * 38, y - 30 - (wave ? Math.sin((i / (n - 1)) * Math.PI) * 50 : 0));
     return n * 38;
   }
   private addPower(x: number, y: number) {
     const kinds: PowerKind[] = ['magnet', 'shield', 'double', 'magnet', 'shield', 'heart'];
-    this.powers.push({ kind: kinds[Math.floor(Math.random() * kinds.length)], x, y, taken: false });
+    this.powers.push({ kind: kinds[Math.floor(dice() * kinds.length)], x, y, taken: false });
   }
   private addCrate(x: number, y: number) {
     const stack = chance(0.3);
@@ -441,7 +448,7 @@ export class Run {
     return stack ? 92 : 46;
   }
   private foe(kind: FoeKind, x: number, y: number, w: number, h: number, hp = 1): Foe {
-    const f: Foe = { kind, x, y, baseY: y, vx: 0, vy: 0, t: Math.random() * 6, cd: rand(0.4, 1.2), hp, dead: false, w, h };
+    const f: Foe = { kind, x, y, baseY: y, vx: 0, vy: 0, t: dice() * 6, cd: rand(0.4, 1.2), hp, dead: false, w, h };
     this.foes.push(f);
     return f;
   }

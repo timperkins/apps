@@ -203,6 +203,7 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
         if (!m || links.get(id) !== l) return;
         if (m.t === 'hi' || m.t === 'meta') {
           const isNew = !who.has(id);
+          if (isNew && m.t === 'meta') return; // their hello, with the name, is still on its way
           who.set(id, { id, ...cleanMeta(m.meta ?? {}, who.get(id)) });
           checkRound();
           tellAll(roster());
