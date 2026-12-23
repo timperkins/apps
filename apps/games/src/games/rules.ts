@@ -118,6 +118,23 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q or right-click special', 'E talk and use things, C switch class', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ✋ use, 🎓 class'],
   },
+  'diamond-mine': {
+    goal: 'Get rich from your **secret diamond spot**, then build a **tiny kingdom** and make it a happy little society.',
+    rules: [
+      'Follow the 💎 arrow to your secret spot, far up in the north-east. Its diamonds **never run out**.',
+      'Sell to **Gus** in the hall. Lots of diamonds at once fills the 👀 **suspicion** bar. **Mix in plain ore** to look normal, or wear a 🥸 fake mustache.',
+      'Curious miners come to look. **Stand in the narrow tunnel**, put a 🧱 **wall** down, or tell them an **excuse** (E). Angry ones attack: **defend yourself!**',
+      'If someone gets in, stop them before they reach the hall. When **4** get away, there’s a **diamond rush**.',
+      'The lift out costs **$5,000**, once. After that you can go up and down whenever you want.',
+      'In your kingdom, **walls and gates** make room: the more ground they close in, the more people fit. **Houses** (beds), **farms** (food), parks and fountains make people like you more.',
+      'People **flee to you** from other castles. Say yes, but watch out for the soldiers chasing them!',
+      'Townspeople come and **ask** you things: to open a **store**, dig **their own mine**, or become **warriors** (they need swords). Go into a store when they like you and they throw you **food** that heals.',
+      'Buy a **Mine Frame** and send people down. The more they dig, the better the loot. It comes up in **pipes**; **split pipes** take turns. Lead it to **chests** or a **refinery**. Send down money to make the miners bonus happy.',
+      'Hire up to **10** people in a refinery to make **swords and armor**. They get at least **10% off**, and more the more of them there are.',
+      'Other castles send troops. Hire soldiers, archers and knights at your castle. Losing a fight only costs some money and walls. Beat a castle enough times and it gives up.',
+    ],
+    keys: ['WASD or arrow keys move', 'Space or click: dig and hit', 'E use, talk and go in', 'Q put a wall down in the mine (Q again picks it up)', 'B build in your kingdom, drag for lots of walls or pipes', 'Y and N answer townspeople', 'Phones: stick to move, ⛏️ dig and hit, 🧱 wall, and the yellow button does what it says'],
+  },
   'build-royale': {
     goal: 'Be the **last one standing** on the island! There is **no building**: win with what you find.',
     rules: [

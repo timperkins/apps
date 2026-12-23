@@ -306,6 +306,15 @@
    }
   ]
  },
+ "diamond-mine": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Diamond Mine: a secret diamond spot, suspicious miners and a tiny kingdom"
+   }
+  ]
+ },
  "build-royale": {
   "out": "2026-12-23",
   "updates": [
