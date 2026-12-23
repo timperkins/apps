@@ -1515,3 +1515,85 @@ export function heart(ctx: Ctx, x: number, y: number, r: number, color = '#b81f2
   ctx.ellipse(x - r * 0.45, y - r * 0.45, r * 0.2, r * 0.11, -0.7, 0, Math.PI * 2);
   ctx.fill();
 }
+
+/** A ghost: a hooded shape of cold mist with a skull-like face, about `h` tall, floating over (x, y). */
+export function spirit(ctx: Ctx, x: number, y: number, h: number, t: number, face = 0, tint = '#cfe0ff') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(h / 60, h / 60);
+  glow(ctx, 0, -28, 52, tint, 0.45);
+  // the tattered hem trails off into smoke
+  for (let i = 0; i < 9; i++) {
+    const k = (t * 0.6 + i / 9) % 1;
+    puff(ctx, Math.sin(i * 2.4 + t * 2) * (9 + k * 7) - face * k * 9, -8 + k * 14, 9 + k * 6, tint, 0.3 * (1 - k));
+  }
+  const p = new Path2D();
+  p.moveTo(-15, -2);
+  p.bezierCurveTo(-17, -24, -13, -34, -11, -44);
+  p.bezierCurveTo(-9, -57, 9, -57, 11, -44);
+  p.bezierCurveTo(13, -34, 17, -24, 15, -2);
+  for (let i = 0; i < 6; i++) {
+    const x0 = 15 - (i + 0.5) * 5;
+    p.quadraticCurveTo(x0 + 1, (i % 2 ? 3 : 8) + Math.sin(t * 5 + i) * 3, 15 - (i + 1) * 5, -2 + Math.sin(t * 4 + i) * 2);
+  }
+  p.closePath();
+  const g = ctx.createLinearGradient(0, -54, 0, 6);
+  g.addColorStop(0, 'rgba(246,249,255,0.95)');
+  g.addColorStop(0.5, 'rgba(196,210,236,0.78)');
+  g.addColorStop(1, 'rgba(150,170,215,0.12)');
+  solid(ctx, p, g, 8, 0.12);
+  // folds in the cloth
+  ctx.save();
+  ctx.clip(p);
+  ctx.strokeStyle = 'rgba(40,52,84,0.35)';
+  ctx.lineWidth = 1.5;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 3.4, -33);
+    ctx.quadraticCurveTo(i * 5 + Math.sin(t * 3 + i) * 2, -18, i * 6, 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // hollow face
+  const f = face * 2.4;
+  ctx.fillStyle = '#0a0b14';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(d * 4 + f, -42, 2.7, 3.8, d * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    glow(ctx, d * 4 + f, -41.6, 4, '#8fd0ff', 0.9);
+  }
+  ctx.fillStyle = 'rgba(10,11,20,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(f, -33, 2.4, 4.2 + Math.sin(t * 2) * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // thin reaching arms
+  for (const d of [-1, 1]) solid(ctx, tube([[d * 11, -31], [d * 18, -25 + Math.sin(t * 3 + d) * 2], [d * 21 + f, -31 + Math.sin(t * 3 + d) * 3]], [6, 4, 2]), 'rgba(205,218,242,0.8)', 1.6);
+  ctx.restore();
+}
+
+/** An old iron or brass key, `r` tall. */
+export function key(ctx: Ctx, x: number, y: number, r: number, color = '#c99a3a') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(0.6);
+  ctx.scale(r / 20, r / 20);
+  const p = new Path2D();
+  p.arc(0, -9, 7, 0, Math.PI * 2);
+  p.moveTo(3.4, -9);
+  p.arc(0, -9, 3.4, 0, Math.PI * 2, true);
+  p.rect(-1.7, -3, 3.4, 21);
+  p.rect(1.7, 9, 5, 2.8);
+  p.rect(1.7, 14, 6.4, 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.translate(1, 1.5);
+  ctx.fill(p, 'evenodd');
+  ctx.translate(-1, -1.5);
+  const g = ctx.createLinearGradient(-6, -14, 7, 18);
+  g.addColorStop(0, blend(color, '#ffffff', 0.7));
+  g.addColorStop(0.4, color);
+  g.addColorStop(1, blend(color, '#1a0c02', 0.6));
+  ctx.fillStyle = g;
+  ctx.fill(p, 'evenodd');
+  ctx.restore();
+}

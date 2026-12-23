@@ -1,4 +1,5 @@
 import { BOT, drawBot, drawBurst, drawHero, drawStar, drawWord, type BotKind } from './art';
+import { fillOf, finish, glow, lightning, puff } from '../../../shared/real';
 import { ACTIVE, hasPower, type PowerId } from './academy';
 import { sfx } from './audio';
 
@@ -1101,15 +1102,7 @@ export class Mission {
       c.strokeStyle = b.color;
       c.lineCap = 'round';
       if (b.bolt) {
-        c.lineWidth = 5;
-        c.beginPath();
-        c.moveTo(b.x, b.y);
-        const n = 6;
-        for (let i = 1; i <= n; i++) {
-          const k = i / n;
-          c.lineTo(b.x + (b.x2 - b.x) * k + (i < n ? rand(-18, 18) : 0), b.y + (b.y2 - b.y) * k + (i < n ? rand(-18, 18) : 0));
-        }
-        c.stroke();
+        lightning(c, b.x, b.y, b.x2, b.y2, 4, this.t * 30 + b.x);
       } else {
         c.lineWidth = 7;
         c.globalAlpha *= 0.5;
@@ -1128,30 +1121,39 @@ export class Mission {
     for (const p of this.parts) {
       c.globalAlpha = 1 - p.age / p.life;
       c.fillStyle = p.color;
-      c.beginPath();
-      c.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      c.fill();
+      glow(c, p.x, p.y, p.size * 2.2, p.color, 1);
     }
     c.globalAlpha = 1;
     for (const w of this.words) drawWord(c, w.x, w.y, w.text, w.age / w.life, w.color, w.size);
     c.restore();
+    finish(c, cw, ch, 'rgba(255,244,220,0.16)', 0.42);
 
     this.drawHud(c, cw, ch);
   }
 
   private drawArena(c: CanvasRenderingContext2D) {
     // outside wall
-    c.fillStyle = '#3a2f6e';
+    c.fillStyle = fillOf(c, 'concrete', 0, 0, 260, '#7f8088');
     c.beginPath();
     c.roundRect(-40, -10, W + 80, H + 50, 30);
     c.fill();
-    // floor tiles
+    // sprung gym floor: big rubber mats with worn seams
+    c.fillStyle = fillOf(c, 'asphalt', 0, 0, 170, '#7d93b4');
+    c.fillRect(0, 0, W, H);
     const T = 100;
     for (let y = 0; y < H; y += T)
       for (let x = 0; x < W; x += T) {
-        c.fillStyle = ((x + y) / T) % 2 ? '#5a6fb8' : '#5267ad';
+        c.fillStyle = ((x + y) / T) % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,20,0.09)';
         c.fillRect(x, y, T, T);
+        c.fillStyle = 'rgba(0,0,0,0.35)';
+        c.fillRect(x, y, T, 1.4);
+        c.fillRect(x, y, 1.4, T);
+        c.fillStyle = 'rgba(255,255,255,0.1)';
+        c.fillRect(x, y + 1.4, T, 1.2);
       }
+    // pools of light from the lamps above, scuffs in between
+    for (let y = 150; y < H; y += 300) for (let x = 180; x < W; x += 360) glow(c, x, y, 230, '#fff0cf', 0.2);
+    for (let i = 0; i < 40; i++) puff(c, (i * 379) % W, (i * 241) % H, 40 + ((i * 17) % 40), '#0a0c18', 0.18);
     // lanes and training marks
     c.strokeStyle = 'rgba(255,255,255,0.18)';
     c.lineWidth = 6;
@@ -1200,8 +1202,13 @@ export class Mission {
     ]) {
       c.fillRect(x, y, w, h);
     }
-    // the wall's top edge
-    c.strokeStyle = '#ffd23f';
+    // the wall's shade on the floor, then its painted edge
+    const sh = c.createLinearGradient(0, 0, 0, 40);
+    sh.addColorStop(0, 'rgba(0,0,0,0.55)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = sh;
+    c.fillRect(0, 0, W, 40);
+    c.strokeStyle = '#c99a2a';
     c.lineWidth = 4;
     c.setLineDash([24, 16]);
     c.strokeRect(0, 0, W, H);

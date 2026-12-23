@@ -15,6 +15,7 @@ import {
 } from './maze';
 import { advance, monsterChoice, moverCell, moverPos, newMover, reverse, runnerChoice, type Mover } from './move';
 import { sfx } from './audio';
+import { eyeball, fillOf, fire, glow, key, outline, person, puff, shadow, skinOf, solid, spirit, tube } from '../../../shared/real';
 
 // One round: your runner, everyone else's runners (as their devices report them), the maze and the monsters.
 // Solo and on the host's device the monsters are run here; everyone else sees them as the host sends them.
@@ -456,12 +457,14 @@ export class Round {
     const g = c.getContext('2d')!;
     const pad = S_ / 2;
     g.translate(pad, pad);
-    // floor
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        g.fillStyle = (x + y) % 2 ? '#2a2140' : '#2e2446';
-        g.fillRect(x * S_, y * S_, S_ + 1, S_ + 1);
-      }
+    // worn flagstones, stained and mossy
+    g.fillStyle = fillOf(g, 'stone', 0, 0, S_ * 2.6, '#7d7884');
+    g.fillRect(0, 0, w * S_, h * S_);
+    for (let i = 0; i < w * h * 0.8; i++) {
+      const a = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1,
+        b = Math.abs(Math.sin(i * 78.233) * 12543.7) % 1;
+      puff(g, a * w * S_, b * h * S_, S_ * (0.4 + (i % 4) * 0.2), i % 3 ? '#0c0812' : '#33421f', 0.45);
+    }
     // walls: thick hedges of stone
     const wallW = S_ * 0.22;
     g.lineCap = 'round';
@@ -486,23 +489,36 @@ export class Round {
           wallPath.lineTo((x + 1) * S_, (y + 1) * S_);
         }
       }
-    g.strokeStyle = '#120c1e';
-    g.lineWidth = wallW + 6 * this.dpr;
-    g.stroke(wallPath);
-    g.strokeStyle = '#6a4fa3';
-    g.lineWidth = wallW;
-    g.stroke(wallPath);
+    // stone walls: a long soft shadow, a dark foot, the block face, and a lit top edge
     g.save();
-    g.translate(-wallW * 0.12, -wallW * 0.18);
-    g.strokeStyle = '#9277cf';
-    g.lineWidth = wallW * 0.45;
+    for (let i = 5; i > 0; i--) {
+      g.save();
+      g.translate(wallW * 0.13 * i, wallW * 0.2 * i);
+      g.strokeStyle = 'rgba(0,0,0,0.2)';
+      g.lineWidth = wallW * (1 + i * 0.08);
+      g.stroke(wallPath);
+      g.restore();
+    }
+    g.strokeStyle = '#08060c';
+    g.lineWidth = wallW * 1.25;
+    g.stroke(wallPath);
+    g.strokeStyle = fillOf(g, 'brick', 0, 0, S_ * 1.1, '#8a7f8e');
+    g.lineWidth = wallW * 1.12;
+    g.stroke(wallPath);
+    g.translate(-wallW * 0.06, -wallW * 0.13);
+    g.strokeStyle = fillOf(g, 'concrete', 0, 0, S_ * 1.8, '#a39aa8');
+    g.lineWidth = wallW * 0.78;
+    g.stroke(wallPath);
+    g.translate(-wallW * 0.1, -wallW * 0.24);
+    g.strokeStyle = 'rgba(255,240,220,0.2)';
+    g.lineWidth = wallW * 0.14;
     g.stroke(wallPath);
     g.restore();
     // the start
     const sx = (this.maze.start % w) * S_,
       sy = Math.floor(this.maze.start / w) * S_;
     g.fillStyle = 'rgba(122, 225, 90, 0.18)';
-    g.fillRect(sx + 4, sy + 4, S_ - 8, S_ - 8);
+    g.fillRect(sx + S_ * 0.2, sy + S_ * 0.2, S_ * 0.6, S_ * 0.6);
     this.mazeImg = c;
   }
 
@@ -530,30 +546,62 @@ export class Round {
     // exit door
     const ex = (this.maze.exit % this.maze.w) + 0.5,
       ey = Math.floor(this.maze.exit / this.maze.w) + 0.5;
-    g.fillStyle = this.hasAllKeys ? `rgba(122, 225, 90, ${0.35 + 0.2 * Math.sin(time * 5)})` : 'rgba(255, 255, 255, 0.08)';
-    g.fillRect(sx(ex) - C * 0.42, sy(ey) - C * 0.42, C * 0.84, C * 0.84);
-    g.font = font(C * 0.62);
-    g.fillText('🚪', sx(ex), sy(ey));
+    const dw = C * 0.52,
+      dh = C * 0.68,
+      dx0 = sx(ex) - dw / 2,
+      dy0 = sy(ey) - dh * 0.55;
+    if (this.hasAllKeys) glow(g, sx(ex), sy(ey), C * (0.85 + 0.1 * Math.sin(time * 5)), '#ffd890', 0.9);
+    shadow(g, sx(ex) + C * 0.05, dy0 + dh, C * 0.42, C * 0.1, 0.8);
+    const arch = (o: number) => new Path2D(`M${dx0 - o} ${dy0 + dh} V${dy0 + dw * 0.4} Q${dx0 - o} ${dy0 - o} ${sx(ex)} ${dy0 - o} Q${dx0 + dw + o} ${dy0 - o} ${dx0 + dw + o} ${dy0 + dw * 0.4} V${dy0 + dh} Z`);
+    solid(g, arch(C * 0.07), fillOf(g, 'stone', sx(ex), sy(ey), C * 0.8), C * 0.06);
+    solid(g, arch(0), this.hasAllKeys ? '#ffe9b0' : fillOf(g, 'wood', sx(ex), sy(ey), C * 0.7, '#6e4526'), C * 0.07);
     if (!this.hasAllKeys) {
-      g.font = font(C * 0.3);
-      g.fillText('🔒', sx(ex) + C * 0.25, sy(ey) + C * 0.25);
+      g.fillStyle = 'rgba(0,0,0,0.5)';
+      for (const q of [0.25, 0.5, 0.75]) g.fillRect(dx0 + dw * q, dy0 + dh * 0.12, Math.max(1, C * 0.012), dh * 0.88);
+      g.fillStyle = '#2f2d30';
+      for (const q of [0.3, 0.78]) g.fillRect(dx0, dy0 + dh * q, dw, C * 0.045);
+      const lk = new Path2D();
+      lk.roundRect(sx(ex) - C * 0.08, sy(ey) + C * 0.02, C * 0.16, C * 0.14, C * 0.02);
+      g.strokeStyle = '#a9a9b0';
+      g.lineWidth = C * 0.03;
+      g.beginPath();
+      g.arc(sx(ex), sy(ey) + C * 0.03, C * 0.055, Math.PI, 0);
+      g.stroke();
+      solid(g, lk, '#b0883a', C * 0.03, 0.35);
     }
 
     // keys and boots
     const bob = Math.sin(time * 4) * C * 0.06;
     g.font = font(C * 0.5);
     for (const k of this.maze.keys)
-      if (!this.got.has(k)) g.fillText('🔑', sx((k % this.maze.w) + 0.5), sy(Math.floor(k / this.maze.w) + 0.5) + bob);
+      if (!this.got.has(k)) {
+        const kx = sx((k % this.maze.w) + 0.5),
+          ky = sy(Math.floor(k / this.maze.w) + 0.5);
+        shadow(g, kx, ky + C * 0.2, C * 0.18, C * 0.05, 0.7);
+        glow(g, kx, ky + bob, C * 0.42, '#ffc44a', 0.45);
+        key(g, kx, ky + bob, C * 0.26);
+      }
     for (const b of this.maze.boots)
-      if (!this.got.has(b)) g.fillText('⚡', sx((b % this.maze.w) + 0.5), sy(Math.floor(b / this.maze.w) + 0.5) + bob);
+      if (!this.got.has(b)) {
+        // a pair of light running boots
+        const bx = sx((b % this.maze.w) + 0.5),
+          by = sy(Math.floor(b / this.maze.w) + 0.5) + bob;
+        glow(g, bx, by, C * 0.42, '#5ab8ff', 0.5);
+        for (const o of [0.07, -0.07]) {
+          const q = bx + o * C,
+            v = by + o * C * 0.5;
+          solid(g, outline([[q - C * 0.1, v - C * 0.16], [q + C * 0.02, v - C * 0.16], [q + C * 0.04, v], [q + C * 0.17, v + C * 0.05], [q + C * 0.17, v + C * 0.12], [q - C * 0.1, v + C * 0.12]]), fillOf(g, 'leather', q, v, C * 0.3, '#3f78a8'), C * 0.04, 0.3);
+          g.fillStyle = '#e9e4d8';
+          g.fillRect(q - C * 0.1, v + C * 0.1, C * 0.26, C * 0.03);
+        }
+      }
 
     // other runners
     for (const o of this.others.values()) {
       if (!o.seen || o.status === 2 || o.status === 3) continue;
       if (o.status === 1) {
-        g.font = font(C * 0.45);
         g.globalAlpha = 0.6;
-        g.fillText('👻', sx(o.x), sy(o.y) - ((time * 0.4) % 1) * C * 0.3);
+        spirit(g, sx(o.x), sy(o.y) + C * 0.2 - ((time * 0.4) % 1) * C * 0.3, C * 0.55, time);
         g.globalAlpha = 1;
         continue;
       }
@@ -570,10 +618,7 @@ export class Round {
     // sparks
     for (const s of this.sparks) {
       g.globalAlpha = Math.max(0, s.life / s.max);
-      g.fillStyle = s.color;
-      g.beginPath();
-      g.arc(sx(s.x), sy(s.y), C * 0.07, 0, Math.PI * 2);
-      g.fill();
+      glow(g, sx(s.x), sy(s.y), C * 0.16, s.color, 1);
     }
     g.globalAlpha = 1;
 
@@ -594,6 +639,7 @@ export class Round {
     f.beginPath();
     f.arc(lx, ly, R, 0, Math.PI * 2);
     f.fill();
+    glow(g, lx, ly, R, '#ff9a40', 0.3);
     g.drawImage(this.fog, 0, 0);
 
     // things you can sense in the dark: friends, and monster eyes
@@ -618,7 +664,7 @@ export class Round {
       g.shadowBlur = 12 * this.dpr;
       for (const side of [-1, 1]) {
         g.beginPath();
-        g.ellipse(sx(m.x) + side * C * 0.14, sy(m.y) - C * 0.1, C * 0.07, C * 0.05, 0, 0, Math.PI * 2);
+        g.ellipse(sx(m.x) + side * C * 0.074, sy(m.y) - C * 0.459, C * 0.035, C * 0.026, 0, 0, Math.PI * 2);
         g.fill();
       }
       g.shadowBlur = 0;
@@ -692,111 +738,90 @@ export class Round {
   }
 }
 
+const lastRun = new Map<string, [number, number]>();
 function drawRunner(g: CanvasRenderingContext2D, x: number, y: number, C: number, color: string, face: number, boosted: boolean) {
-  const r = C * 0.27;
-  if (boosted) {
-    g.fillStyle = 'rgba(62, 193, 255, 0.35)';
-    g.beginPath();
-    g.arc(x, y, r * 1.5, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = 'rgba(0,0,0,0.35)';
-  g.beginPath();
-  g.ellipse(x, y + r * 0.85, r * 0.9, r * 0.3, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = color;
-  g.strokeStyle = '#1a0f2a';
-  g.lineWidth = Math.max(2, C * 0.04);
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.fill();
-  g.stroke();
-  const dx = face === Wd ? -1 : face === N || face === S ? 0 : 1,
-    dy = face === S ? 1 : face === N ? -1 : 0;
-  for (const side of [-1, 1]) {
-    // facing up or down the eyes sit side by side; facing sideways, one in front of the other
-    const eyeX = dx ? x + dx * r * (side < 0 ? 0.12 : 0.5) : x + side * r * 0.36,
-      eyeY = dx ? y - r * 0.15 : y + dy * r * 0.3;
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(eyeX, eyeY, r * 0.24, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#111';
-    g.beginPath();
-    g.arc(eyeX + dx * r * 0.1, eyeY + dy * r * 0.1, r * 0.11, 0, Math.PI * 2);
-    g.fill();
-  }
+  const was = lastRun.get(color) ?? [x, y];
+  const moved = Math.hypot(x - was[0], y - was[1]) > C * 0.002;
+  lastRun.set(color, [x, y]);
+  if (boosted) glow(g, x, y, C * 0.55, '#5ab8ff', 0.8);
+  shadow(g, x + C * 0.05, y + C * 0.27, C * 0.3, C * 0.09, 0.85);
+  // carrying a torch
+  const hand = person(
+    g,
+    x,
+    y + C * 0.27,
+    C * 0.82,
+    { shirt: color, pants: '#3a3f4e', shoes: '#33261c', skin: skinOf(color), head: 1.5 },
+    { face: face === Wd ? -1 : face === E ? 1 : 0, walk: performance.now() / (boosted ? 55 : 80), stride: moved ? 0.95 : 0 },
+  );
+  const u = (C * 0.82) / 100;
+  fire(g, x + hand[0] * u * (face === Wd ? -1 : 1), y + C * 0.27 + (hand[1] - 9) * u, C * 0.035, performance.now() / 1000);
 }
 
 function drawMonster(g: CanvasRenderingContext2D, x: number, y: number, C: number, hunting: boolean, time: number, asleep: boolean) {
-  const r = C * 0.4;
-  const wob = Math.sin(time * (hunting ? 14 : 6)) * r * 0.05;
-  g.fillStyle = 'rgba(0,0,0,0.4)';
-  g.beginPath();
-  g.ellipse(x, y + r * 0.8, r, r * 0.3, 0, 0, Math.PI * 2);
-  g.fill();
-  // horns
-  g.fillStyle = '#f2e6c9';
-  for (const side of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(x + side * r * 0.45, y - r * 0.6);
-    g.lineTo(x + side * r * 0.85, y - r * 1.15);
-    g.lineTo(x + side * r * 0.2, y - r * 0.75);
-    g.closePath();
-    g.fill();
+  const u = (C * 0.46) / 40;
+  const gait = time * (hunting ? 11 : 5);
+  const breathe = Math.sin(time * 2.2) * 0.7;
+  g.save();
+  g.translate(x, y + C * 0.3);
+  shadow(g, 3 * u, 0, 40 * u, 11 * u, 0.9);
+  g.scale(u, u);
+  const fur = fillOf(g, 'fur', 0, 0, 40, '#4a3a4e');
+  const dusk = fillOf(g, 'fur', 0, 0, 40, '#2a2030');
+  // hunched legs and long clawed arms
+  for (const d of [-1, 1]) {
+    const st = Math.sin(gait + (d > 0 ? 0 : Math.PI)) * (asleep ? 0 : 3);
+    solid(g, tube([[d * 10, -26], [d * 17, -14], [d * 13, -2 + Math.min(0, st)]], [16, 11, 8]), dusk, 4);
+    solid(g, tube([[d * 19, -52], [d * 31, -36 + st], [d * 27, -14 + st * 1.6]], [16, 11, 8]), fur, 4);
+    for (const q of [-4, 0, 4]) solid(g, outline([[d * 27 + q - 1.4, -14 + st * 1.6], [d * 27 + q + d, -4 + st * 1.6], [d * 27 + q + 1.6, -14 + st * 1.6]]), '#d9cfb4', 0.9);
   }
-  // body: a lumpy blob
-  g.fillStyle = hunting ? '#7a1fa2' : '#4f2a86';
-  g.strokeStyle = '#12061c';
-  g.lineWidth = Math.max(2, C * 0.04);
+  solid(g, outline([[-24, -56], [-13, -66 - breathe], [13, -66 - breathe], [24, -56], [21, -30], [12, -17], [-12, -17], [-21, -30]]), fur, 11);
+  // shaggy fringe
+  g.strokeStyle = 'rgba(12,8,16,0.6)';
+  g.lineWidth = 1.2;
   g.beginPath();
-  for (let i = 0; i <= 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const rr = r * (1 + 0.08 * Math.sin(a * 5 + time * 6)) + (a > Math.PI ? 0 : wob);
-    const px = x + Math.cos(a) * rr,
-      py = y + Math.sin(a) * rr * 0.92;
-    if (i) g.lineTo(px, py);
-    else g.moveTo(px, py);
+  for (let i = 0; i < 22; i++) {
+    const fx = -18 + ((i * 17) % 37),
+      fy = -58 + ((i * 11) % 38);
+    g.moveTo(fx, fy);
+    g.quadraticCurveTo(fx + 1, fy + 4, fx - 1, fy + 8);
   }
-  g.closePath();
-  g.fill();
   g.stroke();
-  // eyes
-  for (const side of [-1, 1]) {
-    g.fillStyle = asleep ? '#4f2a86' : hunting ? '#ff3030' : '#ffd23f';
-    g.beginPath();
+  // curled horns, heavy brow, glowing eyes, a mouth full of teeth
+  for (const d of [-1, 1]) solid(g, tube([[d * 9, -72], [d * 21, -80], [d * 25, -93], [d * 17, -99]], [8, 7, 5, 1.4]), fillOf(g, 'bark', 0, 0, 30, '#a5977a'), 2.4, 0.25);
+  solid(g, outline([[-14, -72], [-9, -82], [9, -82], [14, -72], [13, -58], [7, -48], [-7, -48], [-13, -58]]), fur, 7);
+  for (const d of [-1, 1]) {
+    solid(g, outline([[d * 2, -70], [d * 12, -75], [d * 13, -70], [d * 3, -66.6]]), dusk, 1.6);
     if (asleep) {
-      g.strokeStyle = '#12061c';
-      g.moveTo(x + side * r * 0.5, y - r * 0.25);
-      g.lineTo(x + side * r * 0.15, y - r * 0.25);
-      g.stroke();
-    } else {
-      g.ellipse(x + side * r * 0.35, y - r * 0.25, r * 0.2, r * 0.15, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#000';
+      g.strokeStyle = '#0a060c';
+      g.lineWidth = 1.4;
       g.beginPath();
-      g.arc(x + side * r * 0.35, y - r * 0.25, r * 0.07, 0, Math.PI * 2);
+      g.moveTo(d * 3.4, -65.4);
+      g.lineTo(d * 9.4, -66.4);
+      g.stroke();
+    } else eyeball(g, d * 6.4, -66, 2.3, hunting ? '#ff3a22' : '#ffb82a', true);
+  }
+  const gape = hunting ? 6 : 2.6;
+  g.fillStyle = '#17030a';
+  g.beginPath();
+  g.ellipse(0, -55, 7.4, gape, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#e9e0c6';
+  for (let i = -3; i <= 3; i++) {
+    const e = gape * Math.sqrt(1 - (i / 3.8) ** 2);
+    for (const d of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(i * 2 - 0.9, -55 + d * e);
+      g.lineTo(i * 2 + 0.9, -55 + d * e);
+      g.lineTo(i * 2, -55 + d * e * (Math.abs(i) === 2 ? 0 : 0.35));
       g.fill();
     }
   }
-  // mouth with teeth
-  g.fillStyle = '#1a0010';
-  g.beginPath();
-  g.ellipse(x, y + r * 0.3, r * 0.5, hunting ? r * 0.3 : r * 0.15, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#fff';
-  for (let i = -2; i <= 2; i++) {
-    g.beginPath();
-    g.moveTo(x + i * r * 0.18 - r * 0.07, y + r * 0.18);
-    g.lineTo(x + i * r * 0.18 + r * 0.07, y + r * 0.18);
-    g.lineTo(x + i * r * 0.18, y + r * 0.34);
-    g.closePath();
-    g.fill();
-  }
+  g.restore();
   if (asleep) {
     g.fillStyle = '#fff';
     g.font = `700 ${Math.round(C * 0.3)}px system-ui, sans-serif`;
-    g.fillText('z', x + r * 0.9, y - r - ((time * 20) % 12));
+    g.fillText('z', x + C * 0.36, y - C * 0.6 - ((time * 20) % 12));
   }
 }
 
