@@ -175,6 +175,21 @@
 }
 .cards.hub-cat-cards.tall { grid-template-rows: repeat(2, auto); }
 
+/* Tim: a row of games you like on top, then a row of games you've played. A heart on every card, and ✕ takes one out. */
+.launcher { overflow-anchor: none; } /* redrawTop() in main.ts keeps your place itself */
+.hub-toprows { margin-bottom: 16px; }
+.hub-toprows[hidden] { display: none; }
+.hub-like-tip { margin: 0 0 16px; color: #f3d6b3; font-size: 15px; font-weight: 600; }
+.card-btns { position: absolute; top: 8px; left: 8px; display: flex; gap: 5px; }
+.card-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff6e6; color: #3a2416;
+  font-size: 16px; font-weight: 800; line-height: 1; box-shadow: 0 2px 0 #3a2416; cursor: pointer; user-select: none; transition: transform .1s; }
+.card-btn:hover, .card-btn:focus-visible { transform: scale(1.12); outline: none; }
+.card-btn:focus-visible { box-shadow: 0 0 0 3px #e3602f; }
+@media (max-width: 560px) {
+  .card-btns { top: 4px; left: 4px; gap: 3px; }
+  .card-btn { width: 28px; height: 28px; font-size: 14px; }
+}
+
 /* Tim's page: R + U shows the open game's rules (src/hub/rules.ts). */
 .rules-dim { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10,8,20,.65); display: grid; place-items: center; padding: 16px;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
