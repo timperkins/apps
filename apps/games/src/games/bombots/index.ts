@@ -520,6 +520,7 @@ const game: GameModule = {
       }
     }
     window.addEventListener('keydown', onKey);
+    if (import.meta.env.DEV) (window as unknown as { __bombots?: unknown }).__bombots = { startLevel, showLost }; // for play-testing
 
     root.addEventListener('click', onClick);
     function onClick(e: MouseEvent) {

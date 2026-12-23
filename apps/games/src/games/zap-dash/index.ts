@@ -661,6 +661,7 @@ const game: GameModule = {
         // the same spot over and over: a lucky bounce back out
         bounced = true;
         P.hp = Math.max(1, P.hp); P.invuln = 1.5;
+        P.y = Math.min(P.y, ROWS * T + 30); // back above the line that counts as fallen
         P.vy = -1000; P.cut = true; P.canDash = true; P.dashT = 0;
         floatText(P.x + PW / 2, P.y - 20, 'LUCKY BOUNCE!', '#7dff8a');
         play('spring');
