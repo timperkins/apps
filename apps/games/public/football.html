@@ -966,6 +966,16 @@ function draw() {
     for (const f of friends) drawPlayer(f.view, { c: ME.c, c2: ME.c2, h: f.color, face: 1, ring: f.color, lying: f.view.dn });
     for (const it of list) drawPlayer(it.p, it.o);
     for (const f of friends) window.tg.nameTag(cx, f, sx(f.view.x), sy(f.view.y) - S * 1.5, Math.max(11, S * .9));
+    // receivers you can't see get an arrow at the edge: green when they're open. Tapping it throws there.
+    if (P.mode === 'pass' && P.phase !== 'over') for (const r of P.recs) {
+      const x = sx(r.x), y = sy(r.y), ex = Math.max(18, Math.min(W - 18, x)), ey = Math.max(96, Math.min(H - 60, y));
+      if (Math.hypot(ex - x, ey - y) < 6) continue;
+      const open = !P.defs.some(d => d.role !== 'rush' && d.stun <= 0 && Math.hypot(d.x - r.x, d.y - r.y) < 2.6);
+      cx.save(); cx.translate(ex, ey); cx.rotate(Math.atan2(y - ey, x - ex));
+      cx.fillStyle = open ? '#5dff7a' : '#ff6b5b'; cx.strokeStyle = 'rgba(0,0,0,.6)'; cx.lineWidth = 2;
+      cx.beginPath(); cx.moveTo(14, 0); cx.lineTo(-9, 11); cx.lineTo(-4, 0); cx.lineTo(-9, -11); cx.closePath(); cx.fill(); cx.stroke();
+      cx.restore();
+    }
     for (const p of parts) { cx.globalAlpha = Math.max(0, Math.min(1, p.life * 3)); ell(sx(p.x), sy(p.y), p.s * S, p.s * S, p.c); }
     cx.globalAlpha = 1;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';

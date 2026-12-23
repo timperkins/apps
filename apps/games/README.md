@@ -83,6 +83,16 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Greatest Hits**: a new player's first game shows one thing to do at a time.
 - **Party**: "Surprise me" opens a good game for one person when nobody else is there.
 - **Factori-owen**: the how-to page starts short; the rest is folded up.
+- **Zero to King**: people throw less than half as often until your first rank.
+- **Catch it!**: wild pets and battlers in a cave are at most one level above your best pet (`caveLv`).
+- **Jarlings**: 25% more XP, and 70% more against a stronger Jarling.
+- **Mob Delvers**: each time a boss beats you it comes back with 12% less health, 3 times at most (`bossFalls`).
+- **School Life**: classes don't repeat your last 40 questions if there are others, and science has 22 new ones.
+- **A New Island**: a yellow line and a yellow dot show where to go next (`nextStop`).
+- **Pet Simulator**: a used power box charges up again after 90 seconds.
+- **Darkness Rising**: your things are saved every 20 seconds, and you're warned 5 hits before a weapon breaks.
+- **Football**: arrows at the edge for receivers you can't see, green when they're open.
+- **Nest Raiders**: five meadows. The host's number goes to friends (`m` in `pack`).
 
 ## Blocky people
 
@@ -185,7 +195,7 @@ Tim's ask: a game called Pet Simulator where you're a wizard who starts in a hou
 - **World**: your house (bed heals), Wizard Town (Wand Shop, Armor Shop, Pet Center for healing and items, the Crystal Altar and five portals), the five lands (carved from a seed: a winding path from the portal pad to the keystone, wild pets on the way, two treasure chests and three ⚡ power boxes) and the Dark Tower, which opens above the altar once all five crystals are placed. A land's guardians (Malvor in the Dark Tower) only appear when you touch its keystone.
 - **No starter pet**: the wizard goes out alone, and Leafy Woods sends one weak wild pet at a time until you've rescued your first.
 - **Battles**: your wizard plus up to 2 pets against up to 3 wild pets, all on the field at once. Each round every fighter takes a turn, fastest first (`runBattle`). Tap an enemy (or ← →) to aim. The wizard's moves are Wand Bonk (free), the equipped wand's two spells and Heal Charm; spells cost magic 🔮 (`S.mp`, up to 10 plus 1 per wizard level). Lose when the whole team is down.
-- **Power tasks** (`openTask`): the only way to refill magic. Each ⚡ power box works once per visit: connect the four wires, tap the runes 1 to 10 in order, or hold to charge the crystal and let go in the green.
+- **Power tasks** (`openTask`): the only way to refill magic. Each ⚡ power box needs 90 seconds to charge up after you use it: connect the four wires, tap the runes 1 to 10 in order, or hold to charge the crystal and let go in the green.
 - **Pets** come in families (Tim: "characters should be in different elements ... one could look about the same but fire"): 11 families (`FAMILIES`), each the same creature in 4 to 7 elements with its own name, colors (`ELOOK`) and moves (`MSET`), 55 pets plus Malvor in all (`SP`). For example the tail fox is Frostail (ice), Blazetail (fire), Stormtail (electric), Tidetail, Leaftail, Startail and Shadetail. A pet's page shows its family, with ??? for ones you haven't met. Each pet has 4 moves learned at levels 1, 3, 6 and 10. Older saves get their pets' new names (`OLD_IDS`). Most moves (`MOVES`) have an effect (`FX`): burn and poison for 3 turns, freeze, stun, shock, soak, curse, shield, power up, heal, drain, recoil, and Big Burst moves that hit huge 2 rounds later.
 - **Elements** (`STRONG`, Tim's chart plus water beats fire and astral/dark beat each other): super effective ×1.6, not very effective ×0.7.
 - **After a win**: coins and ⭐ battle stars that level up the wizard and the pets still standing, a chance at armor or an item, and a rescue list: commons are often free, the rest cost coins. Coins buy wands, armor (for the whole team), items and pet upgrades (🐾 Pets, up to 8 each).

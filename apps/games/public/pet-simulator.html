@@ -1422,9 +1422,10 @@ function tagBox(f, p) {
 // Magic only comes back by doing power tasks at the glowing power boxes.
 const TASKS = { wires: 'Connect the wires', numbers: 'Power up the runes', charge: 'Charge the crystal' };
 function openTask(o) {
-  if (o.done) return toast('This power box is out of power. Find another one!');
+  if (o.done) return toast('This power box is charging up again. Come back in a minute, or find another one!');
   if (S.mp >= mpMax()) return toast('🔮 Your magic is already full.');
-  const win = () => { o.done = 1; S.mp = mpMax(); persist(); hud(); sparkleOk(); setTimeout(() => { if (modalClose) modalClose(); toast('🔮 Magic refilled!'); }, window.__fast ? 0 : 700); };
+  const win = () => { o.done = 1; setTimeout(() => { o.done = 0; }, 90000); // the box charges up again
+    S.mp = mpMax(); persist(); hud(); sparkleOk(); setTimeout(() => { if (modalClose) modalClose(); toast('🔮 Magic refilled!'); }, window.__fast ? 0 : 700); };
   openModal(`<div class="spread"><h2>⚡ ${TASKS[o.t]}</h2><button class="ghost" data-close>✕</button></div><div id="task" style="display:flex;justify-content:center"></div><p id="tmsg" style="text-align:center;min-height:22px;font-weight:700"></p>`, (c) => {
     const box = c.querySelector('#task');
     if (o.t === 'wires') wiresTask(box, win);

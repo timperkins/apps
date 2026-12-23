@@ -600,6 +600,14 @@ export class Renderer {
       ctx.fillText(txt, 12, y);
       y += 18;
     }
+    const next = g.nextStop();
+    if (next) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.fillText(`➤ ${next.text}`, 13, y + 1);
+      ctx.fillStyle = '#ffd84a';
+      ctx.fillText(`➤ ${next.text}`, 12, y);
+      y += 18;
+    }
     if (g.flags.mazeRisen && !g.flags.mazeDone) {
       ctx.fillStyle = '#e0b0ff';
       ctx.fillText('• Get through the maze south of the colosseum', 12, y);
@@ -623,6 +631,14 @@ export class Renderer {
     ctx.arc(px, py, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (next) { // the next place blinks on the map
+      const nx = mx + (next.x / (W * T)) * mm, ny = my + (next.y / (H * T)) * mm;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 5 + Math.sin(performance.now() / 200) * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd84a';
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffb0b0';

@@ -76,7 +76,15 @@ const BIRDS=[
  {name:'Ruby',col:'#e0342f',belly:'#ffb3a8',hx:W-110,hy:110},
  {name:'Sunny',col:'#f29a12',belly:'#ffe2a3',hx:110,hy:H-110},
  {name:'Plum',col:'#8b3fd1',belly:'#dcbaff',hx:W-110,hy:H-110}];
-const ROCKS=[{x:300,y:250,r:30,k:'b'},{x:660,y:390,r:30,k:'b'},{x:660,y:230,r:24,k:'r'},{x:300,y:410,r:24,k:'r'},{x:480,y:105,r:26,k:'b'},{x:480,y:535,r:26,k:'b'}];
+// every game picks one of these meadows; the host's number is sent to friends
+const MEADOWS=[
+ [{x:300,y:250,r:30,k:'b'},{x:660,y:390,r:30,k:'b'},{x:660,y:230,r:24,k:'r'},{x:300,y:410,r:24,k:'r'},{x:480,y:105,r:26,k:'b'},{x:480,y:535,r:26,k:'b'}],
+ [{x:480,y:150,r:34,k:'r'},{x:480,y:490,r:34,k:'r'},{x:250,y:320,r:34,k:'r'},{x:710,y:320,r:34,k:'r'}],
+ [{x:250,y:320,r:26,k:'b'},{x:710,y:320,r:26,k:'b'},{x:420,y:120,r:24,k:'b'},{x:540,y:120,r:24,k:'b'},{x:420,y:520,r:24,k:'b'},{x:540,y:520,r:24,k:'b'}],
+ [{x:360,y:120,r:28,k:'r'},{x:600,y:520,r:28,k:'r'},{x:220,y:330,r:26,k:'b'},{x:740,y:310,r:26,k:'b'},{x:600,y:170,r:22,k:'b'},{x:360,y:470,r:22,k:'b'}],
+ [{x:320,y:320,r:22,k:'b'},{x:640,y:320,r:22,k:'b'}]];
+let meadow=0,ROCKS=MEADOWS[0];
+const setMeadow=n=>{meadow=MEADOWS[n]?n:0;ROCKS=MEADOWS[meadow]};
 const val=k=>k==='g'?2:1;
 const score=i=>G.nests[i].reduce((s,k)=>s+val(k),0);
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -91,9 +99,10 @@ let me=0,want=false,guest=false,seats=[null,null,null,null],names=[null,null,nul
 const T=()=>window.tg&&window.tg.t, many=()=>{const t=T();return !!t&&t.count>1};
 const nm=i=>i===me?'You':names[i]||BIRDS[i].name;
 const r1=n=>Math.round(n*10)/10;
-function pack(){return{t:r1(G.t),pile:G.pile.join(''),loose:G.loose.map(e=>[Math.round(e.x),Math.round(e.y),e.k,r1(e.t)]),nests:G.nests.map(n=>n.join('')),
+function pack(){return{m:meadow,t:r1(G.t),pile:G.pile.join(''),loose:G.loose.map(e=>[Math.round(e.x),Math.round(e.y),e.k,r1(e.t)]),nests:G.nests.map(n=>n.join('')),
  P:G.P.map(p=>[r1(p.x),r1(p.y),r1(p.fx),r1(p.fy),p.carry||'',r1(p.stun),p.dashT>0?1:0,Math.round(p.gp*100)/100,p.zone])}}
 function unpack(g,dt){
+ if(g.m!==meadow)setMeadow(g.m|0);
  G.t=g.t;G.pile=[...g.pile];G.loose=g.loose.map(e=>({x:e[0],y:e[1],k:e[2],t:e[3],vx:0,vy:0}));
  const had=G.nests[me]?G.nests[me].length:0;G.nests=g.nests.map(n=>[...n]);
  if(G.nests[me]&&G.nests[me].length<had){toast('Someone stole your egg!');beep(200,.25,'sawtooth',.05)}
@@ -423,7 +432,7 @@ function setPaused(v){if(v&&many()){toast('No pausing with friends');return}paus
 function start(){
  want=true;const t=T();
  if(many()&&!t.isHost){$('play').textContent=$('again').textContent='Getting in…';t.send('go');return} // the host's screen runs it
- guest=false;me=0;seats=[null,null,null,null];keys={};newGame();running=true;setPaused(false);$('menu').hidden=true;$('end').hidden=true;$('pause').hidden=false;toast('Go! Steal those eggs!');beep(440,.12,'triangle',.06);cv.focus()}
+ guest=false;me=0;seats=[null,null,null,null];keys={};setMeadow((meadow+1+Math.floor(Math.random()*(MEADOWS.length-1)))%MEADOWS.length);newGame();running=true;setPaused(false);$('menu').hidden=true;$('end').hidden=true;$('pause').hidden=false;toast('Go! Steal those eggs!');beep(440,.12,'triangle',.06);cv.focus()}
 $('play').onclick=start;$('again').onclick=start;
 $('toMenu').onclick=()=>{want=false;$('play').textContent='Play';$('end').hidden=true;$('menu').hidden=false};
 $('diffs').onclick=e=>{const b=e.target.closest('button');if(!b)return;diff=+b.dataset.d;document.querySelectorAll('#diffs button').forEach(x=>x.classList.toggle('on',x===b))};

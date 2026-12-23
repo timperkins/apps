@@ -662,7 +662,7 @@ export class Game {
       if (n.cd > 0 || d > 330 || this.show || p.stun > 0 || (this.raid && !town)) continue;
       if (love < -12 && this.throwCd < 0 && !(n.ask && d < 110) && p.washT <= 0) {
         // angrier people throw more often
-        n.cd = rnd(7, 4) + (love + 100) * 0.05; this.throwCd = rnd(1.5, 0.8) + this.pop * 0.02; n.arm = 0.45; n.face = p.x > n.x ? 1 : -1;
+        n.cd = rnd(7, 4) + (love + 100) * 0.05; this.throwCd = (rnd(1.5, 0.8) + this.pop * 0.02) * (this.s.rank === 0 ? 2.2 : 1); n.arm = 0.45; // a calmer start, until your first rank n.face = p.x > n.x ? 1 : -1;
         this.toss('town', n.x, n.y - 40, p.x + p.vx * rnd(0.9, 0.2) + rnd(40, -40), p.y + p.vy * rnd(0.9, 0.2) + rnd(30, -30), { owner: n });
         if (Math.random() < 0.35) this.say(n, pick(INSULTS), 2);
         this.snd('throw');

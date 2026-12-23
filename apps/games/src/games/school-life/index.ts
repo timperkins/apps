@@ -432,12 +432,23 @@ const mod: GameModule = {
           else runClass(s);
         });
     }
+    /** Questions from the last few classes. */
+    const asked: string[] = [];
+    const qKey = (q: Question) => `${q.prompt}|${q.big ?? ''}|${q.right}`;
     function runClass(s: Subject | Extra, extraWho?: string) {
       const g = game!;
       const isExtra = s === 'art' || s === 'music' || s === 'science';
       if (s === 'music') { simon(extraWho!); return; }
       const tier = tierFor(g.grade, g.me.sp);
-      const gen = (): Question => s === 'math' ? mathQ(tier) : s === 'spelling' ? spellQ(tier) : s === 'reading' ? readQ(tier) : s === 'art' ? artQ() : scienceQ();
+      const make = (): Question => s === 'math' ? mathQ(tier) : s === 'spelling' ? spellQ(tier) : s === 'reading' ? readQ(tier) : s === 'art' ? artQ() : scienceQ();
+      // not one you had lately, if there's another
+      const gen = (): Question => {
+        let q = make();
+        for (let i = 0; i < 30 && asked.includes(qKey(q)); i++) q = make();
+        asked.push(qKey(q));
+        if (asked.length > 40) asked.shift();
+        return q;
+      };
       const total = isExtra ? 3 : 5;
       let n = 0, right = 0;
       // Tim's page: low mood = think faster and worse, and answers become "I hate class"
