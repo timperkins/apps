@@ -1,5 +1,6 @@
 import { sfx } from './audio';
 import { DRAW_WINDOW, EARLY, GOLD_COUNTDOWN, GOLD_MS, ITEM_VALUE, MISSED, type DrawPlan, type Item } from './rules';
+import { beast, boulder, clouds, fillOf, finish, glow, outline, person, shadow, snake, solid, tube } from '../../../shared/real';
 
 // Everything on the canvas: the desert, the cowboys, the bandit cut-out, the gold field.
 
@@ -44,8 +45,6 @@ type GoldState = {
   onGold: (gold: number, done: boolean) => void;
   ended: boolean;
 };
-
-const SKIN = '#f1c27d';
 
 export class Stage {
   private ctx: CanvasRenderingContext2D;
@@ -278,15 +277,21 @@ export class Stage {
       this.drawDesert();
       if (s?.kind === 'draw') this.drawDraw(s);
     }
+    if (s?.kind !== 'gold') finish(c, this.w, this.h, 'rgba(255,214,160,0.25)', 0.36);
     // water drops
-    c.fillStyle = '#6fd3ff';
     for (const d of this.drops) {
       d.life -= dt;
       d.vy += 900 * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
+      const a = Math.atan2(d.vy, d.vx);
+      c.fillStyle = 'rgba(196,228,242,0.75)';
       c.beginPath();
-      c.arc(d.x, d.y, 3.2, 0, Math.PI * 2);
+      c.ellipse(d.x, d.y, 6, 2.6, a, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.9)';
+      c.beginPath();
+      c.arc(d.x - 1, d.y - 1, 1, 0, Math.PI * 2);
       c.fill();
     }
     this.drops = this.drops.filter(d => d.life > 0);
@@ -311,62 +316,118 @@ export class Stage {
 
   private drawDesert() {
     const { ctx: c, w, h } = this;
-    const sky = c.createLinearGradient(0, 0, 0, h * 0.6);
-    sky.addColorStop(0, '#ff9a4d');
-    sky.addColorStop(1, '#ffd98a');
+    const sky = c.createLinearGradient(0, 0, 0, h * 0.55);
+    sky.addColorStop(0, '#5d7f9e');
+    sky.addColorStop(0.55, '#d9a878');
+    sky.addColorStop(1, '#f5cf98');
     c.fillStyle = sky;
     c.fillRect(0, 0, w, h);
-    // sun
-    c.fillStyle = '#fff2b0';
-    c.beginPath();
-    c.arc(w * 0.78, h * 0.16, Math.min(w, h) * 0.08, 0, Math.PI * 2);
-    c.fill();
-    // mesas
-    c.fillStyle = '#c96a3c';
-    c.beginPath();
-    c.moveTo(0, h * 0.52);
-    c.lineTo(w * 0.06, h * 0.4);
-    c.lineTo(w * 0.24, h * 0.4);
-    c.lineTo(w * 0.3, h * 0.52);
-    c.moveTo(w * 0.62, h * 0.52);
-    c.lineTo(w * 0.7, h * 0.43);
-    c.lineTo(w * 0.94, h * 0.43);
-    c.lineTo(w, h * 0.48);
-    c.lineTo(w, h * 0.52);
-    c.fill();
-    // ground
+    const sunX = w * 0.78,
+      sunY = h * 0.2;
+    glow(c, sunX, sunY, Math.min(w, h) * 0.55, '#ffd9a0', 0.75);
+    glow(c, sunX, sunY, Math.min(w, h) * 0.1, '#fffbe6', 1);
+    clouds(c, w, h * 0.55, performance.now() / 90000, '#ffe6c4', '#b98a72', 0.6, 4);
+    // layered sandstone buttes, hazier the farther they are
+    const base = h * 0.52;
+    const butte = (x0: number, wide: number, tall: number, haze: number, seed: number) => {
+      const p = new Path2D();
+      p.moveTo(x0 - wide * 0.3, base);
+      const n = 16;
+      for (let i = 0; i <= n; i++) {
+        const k = i / n;
+        const j = Math.sin(i * 7.3 + seed) * tall * 0.03;
+        p.lineTo(x0 + wide * k, base - tall * (k < 0.08 || k > 0.92 ? 0.55 : 1) + j);
+      }
+      p.lineTo(x0 + wide * 1.3, base);
+      p.closePath();
+      c.fillStyle = fillOf(c, 'rock', x0, base, 170, '#a5603c');
+      c.fill(p);
+      c.save();
+      c.clip(p);
+      // bands in the rock, scree at the foot, the side away from the sun
+      for (let i = 0; i < 9; i++) {
+        c.fillStyle = i % 2 ? 'rgba(70,26,12,0.22)' : 'rgba(255,214,170,0.14)';
+        c.fillRect(x0 - wide, base - tall * (1 - i * 0.11), wide * 3, tall * 0.05);
+      }
+      const side = c.createLinearGradient(x0, 0, x0 + wide, 0);
+      side.addColorStop(sunX > x0 + wide / 2 ? 0 : 1, 'rgba(30,10,20,0.55)');
+      side.addColorStop(sunX > x0 + wide / 2 ? 1 : 0, 'rgba(255,200,140,0.18)');
+      c.fillStyle = side;
+      c.fillRect(x0 - wide, base - tall * 1.2, wide * 3, tall * 1.3);
+      c.globalAlpha = haze;
+      c.fillStyle = '#ecc79c';
+      c.fillRect(x0 - wide, base - tall * 1.2, wide * 3, tall * 1.3);
+      c.restore();
+    };
+    butte(w * 0.34, w * 0.2, h * 0.07, 0.62, 3);
+    butte(w * 0.52, w * 0.07, h * 0.12, 0.55, 9);
+    butte(w * 0.02, w * 0.22, h * 0.15, 0.25, 1);
+    butte(w * 0.7, w * 0.26, h * 0.11, 0.32, 5);
+    // the ground runs away into the distance
+    c.fillStyle = fillOf(c, 'sand', 0, h * 0.5, 240, '#c99a66');
+    c.fillRect(0, h * 0.5, w, h * 0.5);
     const g = c.createLinearGradient(0, h * 0.5, 0, h);
-    g.addColorStop(0, '#e9b872');
-    g.addColorStop(1, '#c98f4f');
+    g.addColorStop(0, 'rgba(240,206,158,0.85)');
+    g.addColorStop(0.35, 'rgba(240,206,158,0.05)');
+    g.addColorStop(1, 'rgba(60,30,14,0.45)');
     c.fillStyle = g;
     c.fillRect(0, h * 0.5, w, h * 0.5);
-    this.cactus(w * 0.1, h * 0.64, Math.min(w, h) * 0.07);
-    this.cactus(w * 0.9, h * 0.6, Math.min(w, h) * 0.055);
+    for (let i = 0; i < 22; i++) {
+      const k = ((i * 61) % 100) / 100;
+      const q = Math.pow(((i * 37) % 100) / 100, 1.6);
+      boulder(c, k * w, h * (0.535 + q * 0.44), 3 + q * 13, 2 + q * 8, i, 'sand');
+    }
+    this.cactus(w * 0.1, h * 0.64, Math.min(w, h) * 0.09);
+    this.cactus(w * 0.9, h * 0.6, Math.min(w, h) * 0.07);
     // a little tumbleweed rolling by
     const tw = ((performance.now() / 22) % (w + 200)) - 100;
-    c.strokeStyle = '#a57a45';
-    c.lineWidth = 2;
-    for (let i = 0; i < 4; i++) {
+    const ty = h * 0.7 - Math.abs(Math.sin(performance.now() / 300)) * 14;
+    shadow(c, tw, h * 0.7 + 15, 18, 5, 0.6);
+    c.lineWidth = 0.9;
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4 + tw / 16;
+      c.strokeStyle = i % 3 ? '#7c5a34' : '#c09a62';
       c.beginPath();
-      c.arc(tw, h * 0.7 - Math.abs(Math.sin(performance.now() / 300)) * 14, 10 + i * 2, i, i + 4.5);
+      c.ellipse(tw + Math.cos(a) * 4, ty + Math.sin(a) * 4, 13 - (i % 4), 6 + (i % 5) * 1.6, a, 0, 5);
       c.stroke();
     }
   }
 
   private cactus(x: number, y: number, s: number) {
     const c = this.ctx;
-    c.fillStyle = '#3f8f4a';
-    const r = s * 0.22;
-    const rr = (x0: number, y0: number, ww: number, hh: number) => {
+    shadow(c, x + s * 0.4, y, s * 0.9, s * 0.13, 0.7);
+    const flesh = fillOf(c, 'fur', x, y, s * 1.1, '#5f7d45');
+    const arm = (pts: [number, number][], wide: number) => {
+      const p = tube(pts.map(([a, b]) => [x + a * s, y + b * s]), pts.map(() => wide * s));
+      solid(c, p, flesh, wide * s * 0.36, 0.16);
+      c.save();
+      c.clip(p);
+      // ribs and spines
+      for (let i = -2; i <= 2; i++) {
+        c.strokeStyle = 'rgba(16,30,12,0.45)';
+        c.lineWidth = Math.max(0.8, s * 0.018);
+        c.beginPath();
+        pts.forEach(([a, b], k) => (k ? c.lineTo(x + a * s + i * wide * s * 0.2, y + b * s) : c.moveTo(x + a * s + i * wide * s * 0.2, y + b * s)));
+        c.stroke();
+      }
+      c.restore();
+      c.strokeStyle = 'rgba(244,232,196,0.75)';
+      c.lineWidth = 0.7;
       c.beginPath();
-      c.roundRect(x0, y0, ww, hh, ww / 2);
-      c.fill();
+      const [a0, b0] = pts[pts.length - 2],
+        [a1, b1] = pts[pts.length - 1];
+      for (let i = 0; i < 26; i++) {
+        const k = i / 26;
+        const px = x + (a0 + (a1 - a0) * k) * s + (((i * 7) % 5) - 2) * wide * s * 0.22,
+          py = y + (b0 + (b1 - b0) * k) * s;
+        c.moveTo(px, py);
+        c.lineTo(px + ((i % 3) - 1) * s * 0.05, py - s * 0.035);
+      }
+      c.stroke();
     };
-    rr(x - r, y - s * 1.4, r * 2, s * 1.4);
-    rr(x - s * 0.65, y - s * 1.0, r * 1.5, s * 0.55);
-    rr(x - s * 0.65, y - s * 0.6, s * 0.6, r * 1.3);
-    rr(x + s * 0.32, y - s * 1.2, r * 1.5, s * 0.6);
-    rr(x + r * 0.5, y - s * 0.75, s * 0.45, r * 1.3);
+    arm([[-0.1, -0.6], [-0.42, -0.62], [-0.5, -0.8], [-0.5, -1.12]], 0.2);
+    arm([[0.1, -0.78], [0.38, -0.8], [0.46, -0.96], [0.46, -1.34]], 0.2);
+    arm([[0, 0.02], [0, -0.7], [0, -1.55]], 0.34);
   }
 
   private drawDraw(s: DrawState) {
@@ -389,10 +450,7 @@ export class Stage {
     if (popped) this.bandit(w / 2, by + size * 1.6 * (1 - rise(drawAt)), size);
     else if (cow) {
       const k = t < fakeAt + 800 ? rise(fakeAt) : 1 - (t - fakeAt - 800) / 200;
-      c.font = `${size * 1.4}px system-ui, sans-serif`;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText('🐄', w / 2, by + size * 1.6 * (1 - k));
+      beast(c, w / 2 - size * 0.15, by + size * 0.8 + size * 1.6 * (1 - k), size * 1.05, 'cow', '#e8e2d8', { patch: '#3a2a22' });
       if (!this.cues.has('moo')) {
         this.cues.add('moo');
         sfx.moo();
@@ -400,10 +458,26 @@ export class Stage {
     }
     c.restore();
     // the fence
-    c.fillStyle = '#8a5a2b';
-    c.fillRect(w / 2 - size * 1.4, by + size * 0.62, size * 2.8, size * 0.16);
-    c.fillRect(w / 2 - size * 1.4, by + size * 0.9, size * 2.8, size * 0.16);
-    for (let i = -2; i <= 2; i++) c.fillRect(w / 2 + i * size * 0.65 - 6, by + size * 0.5, 12, size * 0.75);
+    shadow(c, w / 2 + 6, by + size * 1.26, size * 1.6, size * 0.09, 0.7);
+    const plank = (px: number, py: number, pw: number, ph: number, tilt = 0) => {
+      c.save();
+      c.translate(px, py);
+      c.rotate(tilt);
+      const p = new Path2D();
+      p.rect(-pw / 2, -ph / 2, pw, ph);
+      shadow(c, 3, ph * 0.5, pw * 0.5, ph * 0.5, 0.4);
+      if (ph > pw) c.rotate(Math.PI / 2);
+      const q = new Path2D();
+      if (ph > pw) q.rect(-ph / 2, -pw / 2, ph, pw);
+      else q.rect(-pw / 2, -ph / 2, pw, ph);
+      solid(c, q, fillOf(c, 'wood', px, py, size * 0.9, '#9a7a58'), 3, 0.2);
+      c.fillStyle = '#2b2420';
+      if (pw > ph) for (const k of [-0.46, -0.23, 0, 0.23, 0.46]) c.fillRect(k * pw, -1.5, 3, 3);
+      c.restore();
+    };
+    for (let i = -2; i <= 2; i++) plank(w / 2 + i * size * 0.65, by + size * 0.88, 14, size * 0.8, i * 0.012);
+    plank(w / 2, by + size * 0.7, size * 2.8, size * 0.17, 0.008);
+    plank(w / 2, by + size * 0.98, size * 2.8, size * 0.17, -0.01);
 
     // the cowboys
     s.players.forEach((p, i) => {
@@ -462,46 +536,16 @@ export class Stage {
 
   private bandit(x: number, y: number, s: number) {
     const c = this.ctx;
-    // the wooden board and post
-    c.fillStyle = '#7a4a22';
-    c.fillRect(x - 6, y, 12, s * 1.3);
-    c.fillStyle = '#d9a066';
-    c.strokeStyle = '#7a4a22';
-    c.lineWidth = 5;
+    // a painted plywood cut-out on a post
+    solid(c, new Path2D(`M${x - 7} ${y} h14 v${s * 1.3} h-14 Z`), fillOf(c, 'wood', x, y, 60), 3);
+    c.save();
     c.beginPath();
-    c.ellipse(x, y, s * 0.55, s * 0.62, 0, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    // face
-    c.fillStyle = SKIN;
-    c.beginPath();
-    c.arc(x, y + s * 0.05, s * 0.38, 0, Math.PI * 2);
-    c.fill();
-    // mask
-    c.fillStyle = '#222';
-    c.beginPath();
-    c.roundRect(x - s * 0.36, y - s * 0.08, s * 0.72, s * 0.16, s * 0.08);
-    c.fill();
-    c.fillStyle = '#fff';
-    c.beginPath();
-    c.arc(x - s * 0.15, y, s * 0.045, 0, Math.PI * 2);
-    c.arc(x + s * 0.15, y, s * 0.045, 0, Math.PI * 2);
-    c.fill();
-    // bandana
-    c.fillStyle = '#d23b3b';
-    c.beginPath();
-    c.moveTo(x - s * 0.36, y + s * 0.14);
-    c.lineTo(x + s * 0.36, y + s * 0.14);
-    c.lineTo(x, y + s * 0.48);
-    c.fill();
-    // hat
-    c.fillStyle = '#3a2a1a';
-    c.beginPath();
-    c.ellipse(x, y - s * 0.28, s * 0.62, s * 0.1, 0, 0, Math.PI * 2);
-    c.fill();
-    c.beginPath();
-    c.roundRect(x - s * 0.3, y - s * 0.62, s * 0.6, s * 0.36, s * 0.1);
-    c.fill();
+    c.rect(x - s * 1.2, y - s * 1.3, s * 2.4, s * 1.95);
+    c.clip();
+    // white cut edge round the picture
+    glow(c, x, y - s * 0.1, s * 1.1, '#fff3dc', 0.35);
+    person(c, x, y + s * 2.5, s * 3.25, { shirt: '#4c3a30', pants: '#2c2622', skin: '#c08a62', hair: '#1c1410', hat: 'cowboy', hatColor: '#2b211b', mask: '#8f2626', head: 1.75 }, { face: 0, pose: 'aim' });
+    c.restore();
     // soaked
     if (this.wet > 0) {
       c.fillStyle = `rgba(111,211,255,${0.25 + this.wet * 0.4})`;
@@ -518,75 +562,29 @@ export class Stage {
   /** A cowboy seen from the front, holding a water pistol. */
   private cowboy(x: number, y: number, s: number, color: string, pose: 'ready' | 'reach' | 'aim' | 'wet') {
     const c = this.ctx;
-    // legs
-    c.fillStyle = '#3b4f80';
-    c.fillRect(x - s * 0.28, y + s * 0.2, s * 0.22, s * 0.7);
-    c.fillRect(x + s * 0.06, y + s * 0.2, s * 0.22, s * 0.7);
-    // boots
-    c.fillStyle = '#5a3418';
-    c.fillRect(x - s * 0.34, y + s * 0.8, s * 0.3, s * 0.14);
-    c.fillRect(x + s * 0.04, y + s * 0.8, s * 0.3, s * 0.14);
-    // body
-    c.fillStyle = color;
+    shadow(c, x + s * 0.3, y + s * 0.92, s * 0.8, s * 0.13, 0.75);
+    const hand = person(
+      c,
+      x,
+      y + s * 0.92,
+      s * 2.15,
+      { shirt: color, pants: '#41506e', shoes: '#4a2c18', hat: 'cowboy', hatColor: '#7a5835', head: 1.45 },
+      { face: 0, pose: pose === 'aim' ? 'aim' : 'walk', lean: pose === 'reach' ? 0.04 : 0 },
+    );
+    // the water pistol in the right hand, and a gun belt
+    const u = (s * 2.15) / 100;
+    c.save();
+    c.translate(x + hand[0] * u, y + s * 0.92 + hand[1] * u);
+    if (pose !== 'aim') c.rotate(Math.PI);
+    solid(c, new Path2D(`M${-s * 0.05} ${s * 0.06} L${-s * 0.05} ${-s * 0.34} L${s * 0.05} ${-s * 0.34} L${s * 0.06} ${-s * 0.06} L${s * 0.17} ${-s * 0.02} L${s * 0.16} ${s * 0.08} Z`), '#c9651c', s * 0.03, 0.4);
+    c.fillStyle = 'rgba(120,190,225,0.9)';
     c.beginPath();
-    c.roundRect(x - s * 0.34, y - s * 0.5, s * 0.68, s * 0.78, s * 0.14);
+    c.ellipse(s * 0.1, -s * 0.16, s * 0.06, s * 0.09, 0, 0, Math.PI * 2);
     c.fill();
-    // belt and holster
-    c.fillStyle = '#5a3418';
-    c.fillRect(x - s * 0.34, y + s * 0.12, s * 0.68, s * 0.1);
-    // arms and the water pistol
-    c.strokeStyle = color;
-    c.lineCap = 'round';
-    c.lineWidth = s * 0.16;
-    const gunColor = '#ff8a1f';
-    c.beginPath();
-    c.moveTo(x - s * 0.34, y - s * 0.4);
-    c.lineTo(x - s * 0.5, y + s * 0.05);
-    c.stroke();
-    if (pose === 'aim') {
-      c.beginPath();
-      c.moveTo(x + s * 0.3, y - s * 0.4);
-      c.lineTo(x + s * 0.2, y - s * 0.95);
-      c.stroke();
-      c.fillStyle = gunColor;
-      c.fillRect(x + s * 0.12, y - s * 1.2, s * 0.16, s * 0.3);
-      c.fillStyle = '#2f8bd6';
-      c.fillRect(x + s * 0.14, y - s * 1.0, s * 0.12, s * 0.14);
-    } else {
-      const up = pose === 'reach' ? 0.1 : 0;
-      c.beginPath();
-      c.moveTo(x + s * 0.34, y - s * 0.4);
-      c.lineTo(x + s * 0.5, y + s * (0.05 - up));
-      c.stroke();
-      c.fillStyle = gunColor;
-      c.fillRect(x + s * 0.42, y + s * (0.02 - up), s * 0.14, s * 0.26);
-    }
-    // head
-    c.fillStyle = SKIN;
-    c.beginPath();
-    c.arc(x, y - s * 0.72, s * 0.24, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#2a1a10';
-    c.beginPath();
-    c.arc(x - s * 0.08, y - s * 0.74, s * 0.03, 0, Math.PI * 2);
-    c.arc(x + s * 0.08, y - s * 0.74, s * 0.03, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#2a1a10';
-    c.lineWidth = 2;
-    c.beginPath();
-    if (pose === 'wet') c.arc(x, y - s * 0.6, s * 0.07, Math.PI * 1.1, Math.PI * 1.9);
-    else c.arc(x, y - s * 0.66, s * 0.08, Math.PI * 0.15, Math.PI * 0.85);
-    c.stroke();
-    // hat
-    c.fillStyle = '#8a5a2b';
-    c.beginPath();
-    c.ellipse(x, y - s * 0.92, s * 0.46, s * 0.09, 0, 0, Math.PI * 2);
-    c.fill();
-    c.beginPath();
-    c.roundRect(x - s * 0.24, y - s * 1.2, s * 0.48, s * 0.3, s * 0.1);
-    c.fill();
-    c.fillStyle = color;
-    c.fillRect(x - s * 0.24, y - s * 1.0, s * 0.48, s * 0.07);
+    c.restore();
+    solid(c, tube([[x - s * 0.27, y - s * 0.02], [x, y + s * 0.03], [x + s * 0.28, y + s * 0.02]], [s * 0.09, s * 0.09, s * 0.09]), fillOf(c, 'leather', x, y, s * 0.4, '#5a3418'), s * 0.03);
+    c.fillStyle = '#cfa648';
+    c.fillRect(x - s * 0.05, y - s * 0.02, s * 0.1, s * 0.09);
     if (pose === 'wet') {
       c.fillStyle = 'rgba(111,211,255,0.8)';
       for (let i = 0; i < 3; i++) {
@@ -601,25 +599,46 @@ export class Stage {
   private drawGold(s: GoldState) {
     const { ctx: c, w, h } = this;
     // the creek bed
-    c.fillStyle = '#a8743f';
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 260, '#a5794e');
     c.fillRect(0, 0, w, h);
-    c.fillStyle = '#956434';
-    for (let i = 0; i < 14; i++) {
-      const rx = ((i * 137) % 100) / 100,
-        ry = ((i * 61) % 100) / 100;
-      c.beginPath();
-      c.ellipse(rx * w, ry * h, 30 + (i % 4) * 12, 18 + (i % 3) * 8, i, 0, Math.PI * 2);
-      c.fill();
+    for (let i = 0; i < 60; i++) {
+      const rx = ((i * 137) % 101) / 101,
+        ry = ((i * 61) % 97) / 97;
+      const r = 5 + ((i * 29) % 17);
+      boulder(c, rx * w, ry * h, r * 1.3, r, i, i % 3 ? 'stone' : 'rock');
     }
-    const creek = c.createLinearGradient(0, 0, w, 0);
-    creek.addColorStop(0, 'rgba(90,180,230,0.55)');
-    creek.addColorStop(1, 'rgba(60,150,210,0.55)');
-    c.fillStyle = creek;
-    c.beginPath();
-    c.moveTo(0, h * 0.42);
-    for (let x = 0; x <= w; x += 20) c.lineTo(x, h * 0.42 + Math.sin(x / 60 + performance.now() / 700) * 10);
-    for (let x = w; x >= 0; x -= 20) c.lineTo(x, h * 0.6 + Math.sin(x / 50 + performance.now() / 800) * 10);
-    c.fill();
+    // clear water running over the pebbles
+    const now = performance.now();
+    const creek = new Path2D();
+    creek.moveTo(0, h * 0.42);
+    for (let x = 0; x <= w + 20; x += 20) creek.lineTo(x, h * 0.42 + Math.sin(x / 60 + now / 700) * 6 + Math.sin(x / 140) * 14);
+    for (let x = w + 20; x >= -20; x -= 20) creek.lineTo(x, h * 0.6 + Math.sin(x / 50 + now / 800) * 6 + Math.sin(x / 110) * 12);
+    c.lineWidth = 16;
+    c.strokeStyle = 'rgba(50,28,12,0.4)';
+    c.stroke(creek);
+    const deep = c.createLinearGradient(0, h * 0.4, 0, h * 0.62);
+    deep.addColorStop(0, 'rgba(70,110,110,0.55)');
+    deep.addColorStop(0.5, 'rgba(24,66,78,0.82)');
+    deep.addColorStop(1, 'rgba(70,110,110,0.55)');
+    c.fillStyle = deep;
+    c.fill(creek);
+    c.save();
+    c.clip(creek);
+    c.lineWidth = 1.4;
+    for (let i = 0; i < 46; i++) {
+      const px = ((i * 97 + now * (0.05 + (i % 5) * 0.012)) % (w + 120)) - 60,
+        py = h * (0.41 + ((i * 41) % 100) / 510);
+      c.strokeStyle = `rgba(230,246,250,${0.15 + (i % 4) * 0.1})`;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.quadraticCurveTo(px + 18, py - 4 + (i % 3) * 3, px + 40, py);
+      c.stroke();
+    }
+    c.restore();
+    c.lineWidth = 2;
+    c.strokeStyle = 'rgba(244,250,250,0.45)';
+    c.stroke(creek);
+    finish(c, w, h, 'rgba(255,222,170,0.22)', 0.4);
 
     const t = this.now - GOLD_COUNTDOWN;
     const area = this.goldArea();
@@ -634,8 +653,7 @@ export class Stage {
         y = area.y + it.y * area.h,
         r = this.itemSize(it) * k;
       if (it.kind === 'snake') {
-        c.font = `${r * 1.8}px system-ui, sans-serif`;
-        c.fillText('🐍', x, y);
+        snake(c, x, y, r);
       } else this.nugget(x, y, r, it.kind === 'big');
     });
 
@@ -707,29 +725,28 @@ export class Stage {
 
   private nugget(x: number, y: number, r: number, big: boolean) {
     const c = this.ctx;
-    const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-    g.addColorStop(0, '#fff7b0');
-    g.addColorStop(0.5, '#ffcc33');
-    g.addColorStop(1, '#c98a10');
-    c.fillStyle = g;
+    shadow(c, x + r * 0.2, y + r * 0.6, r * 1.1, r * 0.5, 0.75);
+    if (big) glow(c, x, y, r * 2, '#ffd060', 0.5);
+    const pts = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 11) * Math.PI * 2;
+      const q = r * (0.78 + ((i * 7) % 4) * 0.09);
+      return [x + Math.cos(a) * q, y + Math.sin(a) * q * 0.86] as [number, number];
+    });
+    const lump = outline(pts);
+    solid(c, lump, fillOf(c, 'rock', x, y, r * 2.4, '#ffbe2e'), r * 0.42, 0.45);
+    c.save();
+    c.clip(lump);
+    for (let i = 0; i < 7; i++) glow(c, x + Math.cos(i * 2.4) * r * 0.5, y + Math.sin(i * 2.4) * r * 0.4, r * 0.24, '#fff3bf', 0.9);
+    c.restore();
+    const tw = Math.max(0, Math.sin(performance.now() / 260 + x));
+    c.strokeStyle = `rgba(255,255,240,${tw})`;
+    c.lineWidth = 1.6;
     c.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2,
-        rr = r * (0.8 + ((i * 7) % 3) * 0.1);
-      if (i === 0) c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      else c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      c.moveTo(x - r * 0.35 - dx * r * 0.35, y - r * 0.4 - dy * r * 0.35);
+      c.lineTo(x - r * 0.35 + dx * r * 0.35, y - r * 0.4 + dy * r * 0.35);
     }
-    c.closePath();
-    c.fill();
-    c.strokeStyle = '#8a5a08';
-    c.lineWidth = 2;
     c.stroke();
-    if (big) {
-      const tw = (Math.sin(performance.now() / 120) + 1) / 2;
-      c.fillStyle = `rgba(255,255,255,${0.5 + tw * 0.5})`;
-      c.font = `${r * 0.8}px system-ui, sans-serif`;
-      c.fillText('✨', x + r * 0.7, y - r * 0.7);
-    }
   }
 
   destroy() {

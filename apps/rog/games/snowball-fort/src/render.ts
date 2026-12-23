@@ -1,7 +1,7 @@
 // Drawing the field. Everyone sees their own fort at the bottom: Red players see the field turned around.
 
 import { BLOCK_HP, Ev, H, HP, MID, R, BALL_R, TEAM_COLORS, W, buildRows, type Event, type Member, type Snap, type Team } from './world';
-import { fillOf, finish, puff, shadow, sphere } from '../../../shared/real';
+import { fillOf, finish, person, puff, shadow, sphere } from '../../../shared/real';
 
 interface Puff {
   x: number;
@@ -346,6 +346,7 @@ export class Renderer {
     shadow(c, px + this.cs * 0.1, py + r * this.cs * 0.75, r * this.cs * 1.2, r * this.cs * 0.55, 0.6);
   }
 
+  private lastAt = new Map<string, [number, number]>();
   private drawKid(x: number, y: number, hp: number, m: Member, me: boolean) {
     const c = this.ctx,
       cs = this.cs;
@@ -376,45 +377,29 @@ export class Renderer {
       c.ellipse(px, py + r * 0.75, r * 1.35, r * 0.62, 0, 0, Math.PI * 2);
       c.stroke();
     }
-    // coat
-    c.fillStyle = m.color;
-    c.strokeStyle = 'rgba(0,0,0,0.35)';
-    c.lineWidth = Math.max(1, cs * 0.05);
-    c.beginPath();
-    c.arc(px, py, r, 0, Math.PI * 2);
-    c.fill();
-    sphere(c, px, py, r, 0.25);
-    // face
-    c.fillStyle = '#ffd9b3';
-    c.beginPath();
-    c.arc(px, py - r * 0.05, r * 0.6, 0, Math.PI * 2);
-    c.fill();
-    // eyes look toward the other team
-    const look = (m.team === 0) !== this.flip ? -1 : 1;
-    c.fillStyle = '#222';
-    for (const s of [-1, 1]) {
+    // bundled up, looking toward the other team
+    const away = (m.team === 0) !== this.flip;
+    const old = this.lastAt.get(m.name) ?? [x, y];
+    const gone = Math.hypot(x - old[0], y - old[1]);
+    this.lastAt.set(m.name, [x, y]);
+    const side = Math.abs(x - old[0]) > 0.004 ? Math.sign(x - old[0]) : 0;
+    person(
+      c,
+      px,
+      py + r * 1.05,
+      r * 2.75,
+      { shirt: m.color, pants: '#39445a', shoes: '#3b2a20', hat: 'beanie', hatColor: team, head: 1.6 },
+      { face: side, walk: performance.now() / 90, stride: gone > 0.003 ? 0.8 : 0 },
+    );
+    if (away && !side) {
+      // from behind you see the back of the hat
+      const hy = py - r * 1.02;
+      c.fillStyle = fillOf(c, 'cloth', 0, 0, r, team);
       c.beginPath();
-      c.arc(px + s * r * 0.22, py - r * 0.05 + look * r * 0.12, Math.max(1.2, r * 0.09), 0, Math.PI * 2);
+      c.arc(px, hy, r * 0.42, 0, Math.PI * 2);
       c.fill();
+      sphere(c, px, hy, r * 0.42, 0.2);
     }
-    // red cheeks
-    c.fillStyle = 'rgba(255,90,90,0.45)';
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.arc(px + s * r * 0.36, py + r * 0.15, r * 0.1, 0, Math.PI * 2);
-      c.fill();
-    }
-    // team beanie with a pompom
-    c.fillStyle = team;
-    c.beginPath();
-    c.arc(px, py - r * 0.25, r * 0.66, Math.PI * 1.05, Math.PI * 1.95);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.fillRect(px - r * 0.64, py - r * 0.42, r * 1.28, r * 0.16);
-    c.beginPath();
-    c.arc(px, py - r * 0.95, r * 0.18, 0, Math.PI * 2);
-    c.fill();
     // name and hearts above
     const fs = Math.max(9, Math.min(13, cs * 0.42));
     c.font = `700 ${fs}px system-ui, sans-serif`;
@@ -423,9 +408,9 @@ export class Renderer {
     const label = me ? 'You' : m.name;
     c.lineWidth = 3;
     c.strokeStyle = 'rgba(255,255,255,0.85)';
-    c.strokeText(label, px, py - r * 1.2);
+    c.strokeText(label, px, py - r * 1.75);
     c.fillStyle = team;
-    c.fillText(label, px, py - r * 1.2);
+    c.fillText(label, px, py - r * 1.75);
     const hs = Math.max(3, cs * 0.1);
     for (let i = 0; i < HP; i++) {
       const hx = px + (i - (HP - 1) / 2) * hs * 2.6;

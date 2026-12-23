@@ -26,7 +26,7 @@ import {
   type Layout,
 } from './world';
 import { sfx } from './audio';
-import { boulder, crown, fillOf, finish, glow as light, puff, shadow, sphere } from '../../../shared/real';
+import { boulder, crown, fillOf, finish, glow as light, person, puff, shadow } from '../../../shared/real';
 
 // One game on the island: your islander (moved here), everyone else's (as their devices report
 // them), and drawing it all.
@@ -1112,6 +1112,7 @@ export class Game {
     crown(c, x + sway, y - 30 * s, 34 * big, x);
   }
 
+  private lastWalk = new Map<string, number>();
   private drawGuy(x: number, y: number, color: string, name: string, face: number, status: Status, walk: number, carry: [number, number] | undefined, me: boolean) {
     const c = this.ctx;
     const bob = status === 0 ? Math.abs(Math.sin(walk)) * 3 : 0;
@@ -1137,45 +1138,23 @@ export class Game {
         c.fill();
       }
     }
-    c.fillStyle = color;
-    c.beginPath();
-    c.arc(x, by, R, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = 'rgba(0,0,0,0.35)';
-    c.lineWidth = 2;
-    c.stroke();
+    const fx = Math.cos(face);
+    const gone = this.lastWalk.get(name) !== walk;
+    this.lastWalk.set(name, walk);
+    person(
+      c,
+      x,
+      y + R,
+      R * 3.5,
+      { shirt: color, pants: '#6d5c40', hat: 'safari', head: 1.45 },
+      { face: Math.abs(fx) > 0.35 ? Math.sign(fx) : 0, walk, stride: status === 0 && gone ? 0.85 : 0, lean: status === 1 ? Math.sin(performance.now() / 150) * 0.2 : 0 },
+    );
     if (status === 1) {
       // dizzy
       c.font = '14px system-ui';
       c.textAlign = 'center';
       const a = performance.now() / 200;
       for (let i = 0; i < 3; i++) c.fillText('⭐', x + Math.cos(a + i * 2.1) * 18, by - 20 + Math.sin(a + i * 2.1) * 6);
-      c.strokeStyle = '#222';
-      c.lineWidth = 2;
-      for (const ex of [-6, 6]) {
-        c.beginPath();
-        c.moveTo(x + ex - 3, by - 4);
-        c.lineTo(x + ex + 3, by + 2);
-        c.moveTo(x + ex + 3, by - 4);
-        c.lineTo(x + ex - 3, by + 2);
-        c.stroke();
-      }
-    } else {
-      const ex = Math.cos(face) * 5,
-        ey = Math.sin(face) * 4;
-      c.fillStyle = '#fff';
-      for (const side of [-1, 1]) {
-        const px = x + ex + Math.cos(face + Math.PI / 2) * 5 * side,
-          py = by - 3 + ey + Math.sin(face + Math.PI / 2) * 3 * side;
-        c.beginPath();
-        c.arc(px, py, 4.5, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#222';
-        c.beginPath();
-        c.arc(px + Math.cos(face) * 1.5, py + Math.sin(face) * 1.5, 2.2, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#fff';
-      }
     }
     c.font = 'bold 13px system-ui';
     c.textAlign = 'center';
@@ -1183,7 +1162,7 @@ export class Game {
     c.strokeStyle = 'rgba(0,0,0,0.6)';
     c.fillStyle = '#fff';
     const label = me ? name + ' (you)' : name;
-    const ly = by - R - (carry && carry[0] > 3 ? 30 : carry && carry[0] ? 22 : 8);
+    const ly = by - R - 24 - (carry && carry[0] > 3 ? 30 : carry && carry[0] ? 22 : 8);
     c.strokeText(label, x, ly);
     c.fillText(label, x, ly);
   }

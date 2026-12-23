@@ -1,6 +1,6 @@
 import { FINISH, buildTrack, gapAt, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
-import { boulder, fillOf, finish, glow, mountains, puff, shadow, tree } from '../../../shared/real';
+import { boulder, eyeball, fillOf, finish, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../../shared/real';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
@@ -894,201 +894,170 @@ export class Race {
     const swing = air ? 0.5 : Math.sin(phase) * 0.7;
     const four = kind === 'trike' || kind === 'stego';
 
-    const leg = (hx: number, hy: number, a: number, len: number, col: string) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 7;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      const kx = hx + Math.sin(a) * len * 0.55,
-        ky = hy + Math.cos(a) * len * 0.55;
-      ctx.lineTo(kx, ky);
-      ctx.lineTo(kx + Math.sin(a * 0.4) * len * 0.45 + 2, hy + len - bob);
-      ctx.stroke();
+    const hide = (c: string) => fillOf(ctx, 'leather', 0, 0, 34, c);
+    const skin = hide(mix(color, '#6b6250', 0.35));
+    const shade = hide(mix(dark, '#3a352c', 0.35));
+    const belly = mix(mix(color, '#6b6250', 0.35), '#e6d8b4', 0.55);
+    const horn = '#d8cba6';
+    const wag = Math.sin(phase * 0.5) * 3;
+    const roar = flags & 2 ? 1 : 0;
+    const thick = kind === 'rex' ? 1.25 : four ? 1.15 : 0.85;
+    const leg = (hx: number, hy: number, a: number, len: number, near: boolean) => {
+      const fy = hy + len - bob - Math.max(0, -Math.cos(phase + (near ? 0 : Math.PI))) * (air ? 0 : 5);
+      const kx = hx + Math.sin(a) * len * 0.5 + (four ? 1 : 6),
+        ky = hy + len * 0.45;
+      const ax = hx + Math.sin(a) * len * 0.85 - (four ? 0 : 4),
+        ay = hy + len * 0.78 - (air ? 3 : 0);
+      const tx = ax + (four ? 1 : 5);
+      solid(ctx, tube([[hx, hy], [kx, ky], [ax, ay], [tx, fy - 2]], [15 * thick, 10 * thick, 5.6 * thick, 5 * thick]), near ? skin : shade, 4);
+      solid(ctx, outline([[tx - 4 * thick, fy - 4], [tx + 4 * thick, fy - 4.4], [tx + 9 * thick, fy - 1], [tx + 8 * thick, fy + 1], [tx - 4 * thick, fy + 1]]), near ? skin : shade, 1.8);
+      ctx.fillStyle = '#2b2620';
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(tx + (3 + i * 2.4) * thick, fy - 1.4);
+        ctx.lineTo(tx + (7 + i * 2.2) * thick, fy + 1.2);
+        ctx.lineTo(tx + (3.4 + i * 2) * thick, fy + 1);
+        ctx.fill();
+      }
+    };
+    // stripes and mottling, kept inside a shape
+    const marks = (p: Path2D, x0: number, x1: number, yTop: number, yBot: number) => {
+      ctx.save();
+      ctx.clip(p);
+      ctx.fillStyle = 'rgba(20,14,8,0.3)';
+      for (let q = x0; q < x1; q += 7) {
+        ctx.beginPath();
+        ctx.moveTo(q - 2.6, yTop);
+        ctx.quadraticCurveTo(q + 1, (yTop + yBot) / 2, q - 4, yBot);
+        ctx.quadraticCurveTo(q + 4, (yTop + yBot) / 2, q + 2.6, yTop);
+        ctx.fill();
+      }
+      ctx.restore();
     };
 
-    // far legs
     if (four) {
-      leg(-16, -22, -swing, 22, dark);
-      leg(14, -22, swing, 22, dark);
-    } else leg(-4, -30, -swing, 30, dark);
-
-    // tail
-    ctx.fillStyle = color;
-    const wag = Math.sin(phase * 0.5) * 3;
-    ctx.beginPath();
-    if (kind === 'raptor') {
-      ctx.moveTo(-14, -42);
-      ctx.lineTo(-64, -46 + wag);
-      ctx.lineTo(-14, -32);
-    } else if (four) {
-      ctx.moveTo(-20, -36);
-      ctx.lineTo(-58, -18 + wag);
-      ctx.lineTo(-20, -22);
-    } else {
-      ctx.moveTo(-16, -46);
-      ctx.lineTo(-56, -36 + wag);
-      ctx.lineTo(-16, -30);
-    }
-    ctx.fill();
-    if (kind === 'stego') {
-      ctx.fillStyle = light;
-      for (const [tx, ty] of [[-50, -20], [-44, -22]]) {
-        ctx.beginPath();
-        ctx.moveTo(tx, ty + wag * 0.8);
-        ctx.lineTo(tx - 4, ty - 10 + wag * 0.8);
-        ctx.lineTo(tx + 4, ty + wag * 0.8);
-        ctx.fill();
+      leg(-16, -24, -swing, 24, false);
+      leg(13, -22, swing, 22, false);
+      const stego = kind === 'stego';
+      const body = stego
+        ? tube([[-62, -16 + wag], [-42, -23 + wag * 0.5], [-22, -34], [-2, -38], [16, -28], [28, -20], [39, -17]], [3, 9, 24, 31, 20, 11, 9])
+        : tube([[-58, -14 + wag], [-40, -20 + wag * 0.5], [-22, -31], [0, -34], [18, -33], [28, -31]], [3, 9, 26, 31, 26, 20]);
+      if (stego) {
+        for (let i = 0; i < 8; i++) {
+          const px = -38 + i * 7.6;
+          const ph = 19 - Math.abs(i - 4) * 3.4;
+          const py = -25 - Math.sin(((i + 0.6) / 8) * Math.PI) * 25;
+          solid(ctx, outline([[px - 4.4, py + 4], [px - 5.6, py - ph * 0.5], [px, py - ph], [px + 5.6, py - ph * 0.5], [px + 4.4, py + 4]]), hide(mix(light, '#b4643a', 0.4)), 2.6);
+        }
+        for (const tx of [-60, -54]) solid(ctx, outline([[tx - 1.6, -17 + wag], [tx - 7, -31 + wag], [tx + 2.4, -18 + wag]]), horn, 1.4);
       }
-    }
-
-    // back plates (stego), under the body
-    if (kind === 'stego') {
-      ctx.fillStyle = light;
-      for (let i = 0; i < 5; i++) {
-        const px = -22 + i * 11,
-          ph = 14 - Math.abs(i - 2) * 3;
+      solid(ctx, body, skin, 11);
+      marks(body, -44, 22, -56, stego ? -34 : -31);
+      if (!stego) {
+        // the frill, then the beaked face with three horns
+        const frill = outline([[17, -22], [9, -42], [12, -57], [22, -60], [30, -50], [32, -34]]);
+        solid(ctx, frill, hide(mix(light, '#a5603a', 0.3)), 6);
+        for (let i = 0; i < 6; i++) {
+          const a = 2.4 + i * 0.42;
+          solid(ctx, outline([[20 + Math.cos(a) * 11, -42 + Math.sin(a) * 17], [20 + Math.cos(a + 0.12) * 15, -42 + Math.sin(a + 0.12) * 21], [20 + Math.cos(a + 0.25) * 11, -42 + Math.sin(a + 0.25) * 17]]), horn, 1);
+        }
+        solid(ctx, outline([[36, -40], [47, -50], [56, -55], [50, -45], [40, -36]]), horn, 1.8, 0.3);
+        solid(ctx, outline([[22, -40], [34, -44], [44, -36], [52, -28], [52, -22], [46, -19], [34, -18], [24, -23]]), skin, 6);
+        solid(ctx, outline([[32, -42], [42, -53], [50, -59], [45, -48], [37, -38]]), horn, 1.8, 0.3);
+        solid(ctx, outline([[45, -33], [50, -42], [51, -31]]), horn, 1.4);
+        solid(ctx, outline([[47, -29], [55, -25], [54, -18], [48, -20]]), '#6a5b45', 2);
+        eyeball(ctx, 36, -34, 1.9, '#c98a2a', true);
+      } else {
+        solid(ctx, outline([[32, -23], [41, -24], [51, -19], [52, -14], [44, -11], [34, -13]]), skin, 4);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.moveTo(px - 6, -40 + Math.abs(i - 2) * 2);
-        ctx.lineTo(px, -40 - ph + Math.abs(i - 2) * 2);
-        ctx.lineTo(px + 6, -40 + Math.abs(i - 2) * 2);
-        ctx.fill();
-      }
-    }
-
-    // body
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    if (kind === 'raptor') ctx.ellipse(0, -40, 20, 11, -0.1, 0, Math.PI * 2);
-    else if (four) ctx.ellipse(-2, -32, 27, 15, 0, 0, Math.PI * 2);
-    else ctx.ellipse(0, -42, 22, 15, -0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    if (four) ctx.ellipse(0, -24, 18, 5, 0, 0, Math.PI * 2);
-    else ctx.ellipse(6, -34, 12, 6, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    if (kind === 'raptor') {
-      ctx.strokeStyle = dark;
-      ctx.lineWidth = 2;
-      for (const sx of [-10, -3, 4]) {
-        ctx.beginPath();
-        ctx.moveTo(sx, -50);
-        ctx.lineTo(sx - 3, -42);
+        ctx.moveTo(51, -15);
+        ctx.lineTo(43, -14);
         ctx.stroke();
+        eyeball(ctx, 42, -19.4, 1.6, '#c98a2a', true);
       }
-    }
-
-    // head
-    ctx.fillStyle = color;
-    if (kind === 'rex') {
-      ctx.beginPath();
-      ctx.roundRect(10, -76, 32, 20, 7);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(10, -60);
-      ctx.lineTo(18, -48);
-      ctx.lineTo(24, -60);
-      ctx.fill();
-      ctx.fillStyle = dark;
-      ctx.beginPath();
-      ctx.roundRect(16, -60, 24, 6, 3);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath();
-        ctx.moveTo(20 + i * 5, -60);
-        ctx.lineTo(22 + i * 5, -56);
-        ctx.lineTo(24 + i * 5, -60);
-        ctx.fill();
-      }
-      eye(ctx, 30, -70);
-      // little arm
-      ctx.strokeStyle = dark;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(14, -40);
-      ctx.lineTo(22, -36 + Math.sin(phase) * 2);
-      ctx.stroke();
-    } else if (kind === 'raptor') {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(12, -44);
-      ctx.lineTo(20, -58);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(28, -62, 14, 7, 0.1, 0, Math.PI * 2);
-      ctx.fill();
-      eye(ctx, 30, -64);
-      ctx.strokeStyle = dark;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(14, -38);
-      ctx.lineTo(22, -32);
-      ctx.stroke();
-    } else if (kind === 'trike') {
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.ellipse(20, -42, 11, 15, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.ellipse(32, -32, 14, 10, 0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f4ead0';
-      for (const [hx, hy, l] of [[30, -40, 14], [36, -40, 12], [44, -30, 7]]) {
-        ctx.beginPath();
-        ctx.moveTo(hx - 3, hy);
-        ctx.lineTo(hx + l * 0.8, hy - l * 0.6);
-        ctx.lineTo(hx + 3, hy + 2);
-        ctx.fill();
-      }
-      eye(ctx, 34, -36);
+      leg(-13, -24, swing, 24, true);
+      leg(17, -22, -swing, 22, true);
     } else {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
+      const rex = kind === 'rex';
+      leg(-4, -34, -swing, 34, false);
+      const body = rex
+        ? tube([[-68, -40 + wag], [-44, -45 + wag * 0.5], [-20, -45], [0, -45], [15, -54], [22, -66]], [2, 9, 21, 30, 23, 17])
+        : tube([[-74, -48 + wag], [-44, -47 + wag * 0.5], [-16, -42], [0, -42], [14, -48], [23, -60]], [2, 6, 15, 21, 13, 8]);
+      solid(ctx, body, skin, rex ? 11 : 7);
+      ctx.save();
+      ctx.clip(body);
+      puff(ctx, 10, rex ? -32 : -34, 17, belly, 0.7);
+      ctx.restore();
+      marks(body, -62, 14, -68, rex ? -42 : -40);
+      if (rex) {
+        const jaw = 0.12 + roar * 0.42 + Math.abs(Math.sin(phase * 0.5)) * 0.08;
+        ctx.save();
+        ctx.translate(20, -64);
+        ctx.rotate(jaw);
+        solid(ctx, outline([[-4, -3], [12, -1], [27, 0], [28, 4], [16, 7], [0, 6]]), shade, 3);
+        ctx.fillStyle = '#efe6cf';
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath();
+          ctx.moveTo(10 + i * 3, 0.4);
+          ctx.lineTo(11.4 + i * 3, -3.4);
+          ctx.lineTo(12.6 + i * 3, 0.4);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = '#efe6cf';
+        for (let i = 0; i < 8; i++) {
+          ctx.beginPath();
+          ctx.moveTo(26 + i * 2.8, -66);
+          ctx.lineTo(27.4 + i * 2.8, -60.6 - (i % 2));
+          ctx.lineTo(28.8 + i * 2.8, -66);
+          ctx.fill();
+        }
+        solid(ctx, outline([[13, -72], [20, -82], [31, -81], [36, -78], [48, -75], [51, -69], [48, -65], [34, -64], [22, -62], [14, -64]]), skin, 6);
+        solid(ctx, tube([[25, -80.4], [33, -78]], [3, 2]), shade, 1.2);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(46.6, -73, 1.8, 1.2);
+        eyeball(ctx, 30, -76, 1.9, '#e0a41e', true);
+      } else {
+        ctx.save();
+        ctx.translate(23, -63);
+        ctx.rotate(0.1 + roar * 0.35);
+        solid(ctx, outline([[-3, -2], [12, 0], [21, 0.6], [20, 3], [4, 4]]), shade, 1.8);
+        ctx.restore();
+        ctx.fillStyle = '#efe6cf';
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath();
+          ctx.moveTo(30 + i * 2.3, -63);
+          ctx.lineTo(31 + i * 2.3, -60);
+          ctx.lineTo(32 + i * 2.3, -63);
+          ctx.fill();
+        }
+        solid(ctx, outline([[17, -64], [21, -71], [30, -70], [40, -67], [46, -64.6], [45, -62], [32, -61.4], [20, -60]]), skin, 4);
+        // feathers along the neck and arm
+        for (let i = 0; i < 7; i++) solid(ctx, outline([[19 - i * 2.6, -67 + i * 4], [10 - i * 3, -73 + i * 4.4], [16 - i * 2.8, -62 + i * 4]]), hide(i % 2 ? dark : light), 1.4);
+        eyeball(ctx, 28.6, -67, 1.7, '#e0a41e', true);
+      }
+      const ay = rex ? -47 : -42;
+      const rch = Math.sin(phase) * 2;
+      solid(ctx, tube([[13, ay], [17, ay + 8], [24, ay + 8 + rch]], rex ? [6, 4.4, 2.6] : [6.4, 4.4, 3]), skin, 2);
+      if (!rex) solid(ctx, outline([[14, ay + 3], [4, ay + 13], [12, ay + 14], [20, ay + 10]]), hide(light), 2);
+      ctx.strokeStyle = '#2b2620';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(20, -30);
-      ctx.lineTo(30, -26);
+      ctx.moveTo(24, ay + 8 + rch);
+      ctx.lineTo(27, ay + 11 + rch);
+      ctx.moveTo(24, ay + 8 + rch);
+      ctx.lineTo(28, ay + 8.6 + rch);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(34, -24, 9, 6, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      eye(ctx, 36, -26);
+      leg(2, -34, swing, 34, true);
     }
 
-    // near legs
-    if (four) {
-      leg(-12, -22, swing, 22, color);
-      leg(18, -22, -swing, 22, color);
-    } else leg(2, -30, swing, 30, color);
-
-    // rider
-    const ry = kind === 'raptor' ? -50 : four ? -44 : -54;
-    const rx = kind === 'stego' ? -2 : -6;
-    ctx.fillStyle = '#2a6ee8';
-    ctx.beginPath();
-    ctx.roundRect(rx - 5, ry - 14, 10, 14, 3);
-    ctx.fill();
-    ctx.fillStyle = '#f2c79a';
-    ctx.beginPath();
-    ctx.arc(rx + 1, ry - 20, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(rx + 1, ry - 22, 6.5, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.fillRect(rx - 5.5, ry - 23, 13, 2);
-    ctx.strokeStyle = '#f2c79a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(rx + 2, ry - 10);
-    ctx.lineTo(rx + 10, ry - 4 + (flags & 2 ? -8 : 0));
-    ctx.stroke();
+    // saddle and rider
+    const ry = kind === 'rex' ? -58 : kind === 'raptor' ? -50 : kind === 'stego' ? -55 : -49;
+    const rx = -6;
+    if (kind !== 'stego') solid(ctx, outline([[rx - 9, ry + 1], [rx, ry + 3], [rx + 9, ry - 1], [rx + 7, ry + 9], [rx - 7, ry + 10]]), fillOf(ctx, 'leather', 0, 0, 20, '#7a4a28'), 2.4);
+    person(ctx, rx, ry + 20, 42, { shirt: '#2f5fae', pants: '#4a3b2c', hat: 'helmet', hatColor: color, head: 1.4 }, { face: 1, pose: roar ? 'throw' : 'ride' });
 
     // roar puff
     if (flags & 2 && Math.floor(performance.now() / 120) % 2 === 0) {
@@ -1145,16 +1114,6 @@ export class Race {
   }
 }
 
-function eye(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(x, y, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath();
-  ctx.arc(x + 1, y, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-}
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();

@@ -1,6 +1,6 @@
 import { FINISH, SEG, buildLevel, heightAt, inHole, rng, slopeAt, type Level } from './level';
 import { sfx } from './audio';
-import { boulder, clouds, fillOf, finish, glow, mountains, puff, shadow, sphere, tree, water } from '../../../shared/real';
+import { boulder, clouds, eyeball, fillOf, finish, fishy, glow, mountains, outline, puff, shadow, solid, sphere, tree, tube, water } from '../../../shared/real';
 
 // One race: your penguin, everyone else's penguins (as their devices report them), and the hill.
 
@@ -695,68 +695,35 @@ export class Race {
     ctx.translate(x, y);
     // lying on its belly along the snow (screen y is flipped)
     ctx.rotate(-ang + (stun > 0 ? Math.sin(stun * 30) * 0.5 : 0));
-    const k = s;
-    // feet at the back
-    ctx.fillStyle = '#ff9a1a';
-    ctx.beginPath();
-    ctx.ellipse(-20 * k, -4 * k, 5 * k, 3 * k, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    // body
-    ctx.fillStyle = '#1b2230';
-    ctx.beginPath();
-    ctx.ellipse(-2 * k, -11 * k, 19 * k, 10.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // belly on the snow
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(-1 * k, -6 * k, 15 * k, 5.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // flipper (flaps when you push)
+    ctx.scale(s, s);
     const f = Math.sin(this.flap) * 0.6;
-    ctx.fillStyle = '#121822';
+    solid(ctx, outline([[-18, -8], [-27, -6], [-29, -3], [-26, -1.6], [-18, -3]]), '#e08a2a', 2);
+    solid(ctx, outline([[-18, -13], [-25, -12.5], [-26, -9], [-18, -7]]), '#1a1f29', 2);
+    // wet black back, white belly and a yellow blush at the throat
+    solid(ctx, outline([[-22, -9], [-14, -20], [0, -23], [13, -20], [18, -13], [14, -4], [0, -1], [-15, -2]]), '#232935', 7, 0.3);
+    solid(ctx, outline([[-17, -5], [-6, -9], [9, -11], [17, -9], [13, -2.4], [0, -0.6], [-14, -1]]), fillOf(ctx, 'snow', 0, 0, 24), 4);
+    puff(ctx, 15, -9, 7, '#f0b23c', 0.75);
+    solid(ctx, outline([[8, -20], [12, -26.5], [20, -27], [25, -22], [24, -16], [18, -12], [10, -13]]), '#1d222d', 5, 0.32);
+    solid(ctx, outline([[11, -18], [14, -21], [15, -16], [12, -13]]), '#efc35a', 1.6);
+    solid(ctx, outline([[23, -22], [30, -19.4], [34, -17], [30, -16.6], [23, -16.8]]), '#2b2622', 1.8, 0.35);
+    ctx.strokeStyle = '#e88a2c';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(-4 * k, -14 * k, 9 * k, 3.2 * k, 0.25 + (me ? f : 0), 0, Math.PI * 2);
-    ctx.fill();
-    // head
-    ctx.fillStyle = '#1b2230';
-    ctx.beginPath();
-    ctx.arc(16 * k, -15 * k, 8.5 * k, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(19 * k, -13.5 * k, 5 * k, 5.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // eye
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.arc(20 * k, -16 * k, 1.8 * k, 0, Math.PI * 2);
-    ctx.fill();
-    // beak
-    ctx.fillStyle = '#ff9a1a';
-    ctx.beginPath();
-    ctx.moveTo(23.5 * k, -15 * k);
-    ctx.lineTo(31 * k, -13 * k);
-    ctx.lineTo(23.5 * k, -11 * k);
-    ctx.fill();
-    // a scarf in your color
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(9.5 * k, -12 * k, 3.2 * k, 8 * k, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(8 * k, -18 * k);
-    ctx.lineTo(-4 * k, -26 * k + Math.sin(this.flap * 0.7) * 2 * k);
-    ctx.lineTo(-2 * k, -21 * k);
-    ctx.closePath();
-    ctx.fill();
-    // a bobble hat in your color too
-    ctx.beginPath();
-    ctx.arc(15 * k, -21 * k, 6.5 * k, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(15 * k, -28.5 * k, 2.6 * k, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(25, -18);
+    ctx.lineTo(31.5, -17.4);
+    ctx.stroke();
+    eyeball(ctx, 20.6, -21.6, 1.3, '#5a3a1c');
+    // a knitted scarf and hat in your color
+    const knit = fillOf(ctx, 'cloth', 0, 0, 14, color);
+    solid(ctx, tube([[9, -20], [-2, -25 + Math.sin(this.flap * 0.7) * 2], [-13, -24 - Math.sin(this.flap * 0.7) * 3]], [5, 5, 4]), knit, 2);
+    solid(ctx, tube([[9, -22], [12, -15], [13, -8]], [5, 5.4, 4.6]), knit, 2.4);
+    solid(ctx, outline([[9, -23], [10, -31], [17, -34], [23, -30], [24.6, -24.4], [16, -26.4]]), knit, 3.6);
+    solid(ctx, tube([[9, -23.4], [16, -26], [24.6, -24.4]], [3, 3, 3]), fillOf(ctx, 'cloth', 0, 0, 14, '#f2efe8'), 1.2);
+    ctx.save();
+    ctx.translate(2, -16);
+    ctx.rotate(0.25 + (me ? f : 0));
+    solid(ctx, outline([[2, -3], [-8, -4], [-18, 0], [-9, 3], [1, 3]]), '#2a313f', 2.4, 0.3);
+    ctx.restore();
     ctx.restore();
 
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
@@ -846,23 +813,7 @@ function drawFish(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
     ctx.fill();
   }
   const k = gold ? s * 1.3 : s;
-  ctx.fillStyle = gold ? '#ffc61a' : '#4aa3e8';
-  ctx.beginPath();
-  ctx.ellipse(x, y, 10 * k, 5.5 * k, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(x + 7 * k, y);
-  ctx.lineTo(x + 15 * k, y - 6 * k);
-  ctx.lineTo(x + 15 * k, y + 6 * k);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(x - 5 * k, y - 1.5 * k, 1.8 * k, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath();
-  ctx.arc(x - 5.3 * k, y - 1.5 * k, 0.9 * k, 0, Math.PI * 2);
-  ctx.fill();
+  fishy(ctx, x, y, k, gold ? '#f0b428' : '#5f93b8', Math.sin(now * 8 + x) * 1.5);
 }
 
 function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {

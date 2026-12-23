@@ -1,7 +1,7 @@
 import { buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
 import { boardById, type Board } from './boards';
 import { sfx } from './audio';
-import { clouds, facade, fillOf, finish, glow, puff, shadow, sphere, tree } from '../../../shared/real';
+import { blend, clouds, facade, fillOf, finish, glow, person, sphere, tree } from '../../../shared/real';
 
 // One run: your skater, everyone else's skaters (as their devices report them), and the park.
 
@@ -940,7 +940,7 @@ function drawBoard(ctx: CanvasRenderingContext2D, b: Board, flipA: number) {
     const g = ctx.createLinearGradient(-28, 0, 28, 0);
     b.deck.forEach((col, i) => g.addColorStop(b.deck.length === 1 ? 0 : i / (b.deck.length - 1), col));
     ctx.fillStyle = g;
-  } else ctx.fillStyle = b.grip;
+  } else ctx.fillStyle = fillOf(ctx, 'asphalt', 0, 0, 20, b.grip);
   ctx.fill();
   ctx.fillStyle = b.deck[0];
   ctx.fillRect(-20, 1.6, 40, 1.4);
@@ -954,79 +954,22 @@ function drawBoard(ctx: CanvasRenderingContext2D, b: Board, flipA: number) {
       ctx.beginPath();
       ctx.arc(wx, -4, 3.6, 0, Math.PI * 2);
       ctx.fill();
+      sphere(ctx, wx, -4, 3.6, 0.5);
     }
   }
   ctx.restore();
 }
 
 function drawBody(ctx: CanvasRenderingContext2D, color: string, crouch: number, grab: boolean, lying: boolean) {
-  const c = crouch;
-  const hipY = 44 - 14 * c,
-    shY = hipY + 24 - 3 * c;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  // legs
-  ctx.strokeStyle = '#2f4a6b';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(-11, 12);
-  ctx.lineTo(-5 + 6 * c, 28 - 6 * c);
-  ctx.lineTo(-2, hipY);
-  ctx.moveTo(11, 12);
-  ctx.lineTo(13 + 3 * c, 28 - 6 * c);
-  ctx.lineTo(3, hipY);
-  ctx.stroke();
-  // shoes
-  ctx.fillStyle = '#222';
-  ctx.fillRect(-16, 11, 10, 4);
-  ctx.fillRect(7, 11, 10, 4);
-  // shirt
-  ctx.strokeStyle = fillOf(ctx, 'cloth', 0, 0, 30, color);
-  ctx.lineWidth = 11;
-  ctx.beginPath();
-  ctx.moveTo(0, hipY + 2);
-  ctx.lineTo(3 + 4 * c, shY);
-  ctx.stroke();
-  // arms
-  ctx.strokeStyle = '#f2c79b';
-  ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  if (grab) {
-    ctx.moveTo(4 + 4 * c, shY - 2);
-    ctx.lineTo(14, hipY - 6);
-    ctx.lineTo(16, 12);
-    ctx.moveTo(2 + 4 * c, shY - 2);
-    ctx.lineTo(-18, shY + 10);
-  } else if (lying) {
-    ctx.moveTo(3, shY - 2);
-    ctx.lineTo(-14, shY + 8);
-    ctx.moveTo(3, shY - 2);
-    ctx.lineTo(18, shY + 10);
-  } else {
-    ctx.moveTo(3 + 4 * c, shY - 2);
-    ctx.lineTo(-12, shY - 10 + 8 * c);
-    ctx.lineTo(-22, shY - 4 + 10 * c);
-    ctx.moveTo(4 + 4 * c, shY - 2);
-    ctx.lineTo(16, shY - 12 + 6 * c);
-    ctx.lineTo(25, shY - 6 + 10 * c);
-  }
-  ctx.stroke();
-  // head and helmet
-  const hx = 5 + 5 * c,
-    hy = shY + 11;
-  ctx.fillStyle = '#f2c79b';
-  ctx.beginPath();
-  ctx.arc(hx, hy, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(hx, hy + 1, 9.5, 0, Math.PI);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(hx - 2, hy + 7, 6, 2);
-  // eye
-  ctx.fillStyle = '#222';
-  ctx.beginPath();
-  ctx.arc(hx + 4, hy - 1, 1.4, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
+  ctx.scale(1, -1); // this drawing space has up as +y
+  person(
+    ctx,
+    0,
+    -10,
+    82,
+    { shirt: color, pants: '#33435c', shoes: '#e8e4da', hat: 'helmet', hatColor: blend(color, '#ffffff', 0.15), head: 1.2 },
+    lying ? { face: 1, pose: 'air' } : { face: 1, pose: 'skate', crouch: Math.min(1, grab ? crouch + 0.35 : crouch), lean: grab ? 0.2 : 0 },
+  );
+  ctx.restore();
 }

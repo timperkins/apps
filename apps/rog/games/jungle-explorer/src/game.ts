@@ -1,6 +1,6 @@
 import { CANOPY, END, WATER, buildLevel, rng, sway, worth, type Level, type Plat, type Vine } from './level';
 import { sfx } from './audio';
-import { bevel, boulder, crown, fillOf, finish, glow as light, puff, shadow, sphere, tree, water } from '../../../shared/real';
+import { bevel, crown, fillOf, finish, glow as light, person, puff, tree, water } from '../../../shared/real';
 
 // One run through the jungle: your explorer, everyone else's (as their devices report them), the vines,
 // the river and the temple at the end.
@@ -910,59 +910,30 @@ export class Race {
     }
   }
 
+  private lastPx = new Map<string, number>();
   private drawExplorer(x: number, y: number, s: number, color: string, face: number, name: string, me: boolean, hanging: boolean) {
     const ctx = this.ctx;
     const sq = me ? this.squash : 0;
-    const rx = R * s * (1 + sq * 1.5),
-      ry = R * s * (1 - sq * 1.5);
+    const ry = R * s * (1 - sq * 1.5);
     const cy = y - ry;
-    if (hanging) {
-      // arms up on the vine
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3.5 * s;
-      ctx.beginPath();
-      ctx.moveTo(x - 6 * s, cy - 6 * s);
-      ctx.lineTo(x - 1 * s, cy - ry - 4 * s);
-      ctx.moveTo(x + 6 * s, cy - 6 * s);
-      ctx.lineTo(x + 1 * s, cy - ry - 4 * s);
-      ctx.stroke();
-    }
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (me) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2.5 * s;
-      ctx.stroke();
-    }
-    // safari hat
-    ctx.fillStyle = '#d9b76a';
-    ctx.beginPath();
-    ctx.ellipse(x, cy - ry * 0.55, rx * 1.35, 3.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x, cy - ry * 0.6, rx * 0.8, ry * 0.65, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#8a5a2a';
-    ctx.fillRect(x - rx * 0.8, cy - ry * 0.72, rx * 1.6, 2.5 * s);
-    // eyes look where it's going
-    for (const d of [-4.5, 4.5]) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x + (d + face * 3) * s, cy + 1 * s, 3.4 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#111';
-      ctx.beginPath();
-      ctx.arc(x + (d + face * 4.2) * s, cy + 1 * s, 1.7 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const tall = R * s * 4 * (1 - sq);
+    const stride = Math.min(1, Math.abs(x - (this.lastPx.get(name) ?? x)) / (2.2 * s));
+    this.lastPx.set(name, x);
+    if (me) light(ctx, x, cy, R * s * 2.2, '#ffffff', 0.18);
+    person(
+      ctx,
+      x,
+      hanging ? y + R * s * 0.9 : y,
+      tall,
+      { shirt: color, pants: '#8a7648', shoes: '#4a3322', hat: 'safari' },
+      { face: face < 0 ? -1 : 1, walk: performance.now() / 95, stride: hanging ? 0.3 : stride, pose: hanging ? 'hang' : 'walk' },
+    );
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    const ly = cy - ry - (hanging ? 14 : 9) * s;
+    const ly = y - tall - (hanging ? 10 : 5) * s;
     ctx.strokeText(label, x, ly);
     ctx.fillStyle = me ? '#fff' : color;
     ctx.fillText(label, x, ly);

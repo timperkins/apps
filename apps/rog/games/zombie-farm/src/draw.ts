@@ -20,7 +20,7 @@ import {
   tileWet,
   type Ev,
 } from './world';
-import { bevel, crown, fillOf, finish, glow, puff, shadow, sphere } from '../../../shared/real';
+import { bevel, crown, fillOf, finish, glow, person, puff, shadow } from '../../../shared/real';
 
 // Drawing the farm, top-down, with the camera on you. At night it gets dark except
 // around the farmers, the farmhouse and the pumpkin cannons.
@@ -464,42 +464,35 @@ export class Painter {
     ctx.save();
     ctx.translate(z.x, z.y);
     shadow(ctx, 5, r * 0.7, r * 1.3, r * 0.75, 0.75);
-    ctx.rotate(ang + wob);
-    const skin = z.hit ? '#ffffff' : z.kind ? '#64745a' : '#8a9a78';
-    // arms reaching forward
-    ctx.fillStyle = skin;
-    ctx.fillRect(r * 0.2, -r * 0.85, r * 1.1, r * 0.35);
-    ctx.fillRect(r * 0.2, r * 0.5, r * 1.1, r * 0.35);
-    // body
-    ctx.fillStyle = z.hit ? '#fff' : z.kind ? fillOf(ctx, 'cloth', 0, 0, 30, '#463f52') : fillOf(ctx, 'cloth', 0, 0, 30, '#6a5a44');
+    const zx = Math.cos(ang);
+    const rags = z.kind ? '#4b4358' : ['#6a5a44', '#4d5a66', '#5f4a4a'][z.id % 3];
+    person(
+      ctx,
+      0,
+      r,
+      r * 3.5,
+      {
+        shirt: z.hit ? '#f4f4f4' : rags,
+        pants: z.hit ? '#f4f4f4' : '#3a3730',
+        skin: z.hit ? '#ffffff' : z.kind ? '#6d7f5c' : '#93a37c',
+        hair: '#2a241c',
+        shoes: '#241f1a',
+        head: 1.4,
+      },
+      { face: Math.abs(zx) > 0.3 ? Math.sign(zx) : 0, walk: this.t * 5 + z.id, stride: 0.55, pose: 'walk', lean: wob + 0.08 },
+    );
+    // torn, stained clothes and burning eyes
+    ctx.fillStyle = 'rgba(90,14,12,0.75)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.72, r, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.1, -r * 0.7, r * 0.28, r * 0.16, 0.6, 0, Math.PI * 2);
     ctx.fill();
-    sphere(ctx, 0, 0, r * 0.98, 0.15);
-    // head
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(r * 0.15, 0, r * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-    sphere(ctx, r * 0.15, 0, r * 0.62, 0.3);
-    // patchy hair and a wound
-    ctx.fillStyle = 'rgba(30,24,18,0.75)';
-    for (let i = 0; i < 9; i++) ctx.fillRect(-r * 0.4 + ((i * 5) % 7) * r * 0.05, -r * 0.45 + i * r * 0.1, r * 0.3, r * 0.05);
-    ctx.fillStyle = 'rgba(96,14,12,0.8)';
-    ctx.beginPath();
-    ctx.ellipse(r * 0.25, r * 0.3, r * 0.2, r * 0.1, 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff3b3b';
-    ctx.beginPath();
-    ctx.arc(r * 0.5, -r * 0.25, r * 0.13, 0, Math.PI * 2);
-    ctx.arc(r * 0.5, r * 0.25, r * 0.13, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, zx * r * 0.35, -r * 2.05, r * 0.5, '#ff3b2a', 0.8);
     ctx.restore();
     if (z.hp < 10) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(z.x - r, z.y - r - 10, r * 2, 4);
+      ctx.fillRect(z.x - r, z.y - r * 2.8, r * 2, 4);
       ctx.fillStyle = '#ff5050';
-      ctx.fillRect(z.x - r, z.y - r - 10, (r * 2 * z.hp) / 10, 4);
+      ctx.fillRect(z.x - r, z.y - r * 2.8, (r * 2 * z.hp) / 10, 4);
     }
   }
 
@@ -534,32 +527,20 @@ export class Painter {
       ctx.arc(0, 0, 36, base - 1.1, base + 1.1);
       ctx.stroke();
     }
-    // overalls body
-    ctx.fillStyle = fillOf(ctx, 'cloth', 0, 0, 28, f.color);
-    ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fill();
-    sphere(ctx, 0, 0, 13, 0.2);
-    // face peeks out the way you're facing
-    ctx.fillStyle = '#f2c79a';
-    ctx.beginPath();
-    ctx.arc(dx * 4, dy * 4 - 3, 8, 0, Math.PI * 2);
-    ctx.fill();
-    // straw hat
-    shadow(ctx, 2, -3, 14, 7, 0.5);
-    ctx.fillStyle = fillOf(ctx, 'cloth', 0, 0, 22, '#d9b569');
-    ctx.beginPath();
-    ctx.ellipse(0, -9, 15, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#b98f45';
-    ctx.beginPath();
-    ctx.ellipse(0, -11, 8, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    sphere(ctx, 0, -11, 7, 0.35);
-    ctx.fillStyle = '#c0392b';
-    ctx.fillRect(-8, -10, 16, 3);
+    const was = this.lastF.get(f.color) ?? [f.x, f.y];
+    const moving = Math.hypot(f.x - was[0], f.y - was[1]) > 0.2;
+    this.lastF.set(f.color, [f.x, f.y]);
+    person(
+      ctx,
+      0,
+      13,
+      46,
+      { shirt: f.color, pants: '#3b5478', shoes: '#4a3524', hat: 'straw', head: 1.4 },
+      { face: Math.sign(dx), walk: this.t * 11, stride: moving ? 0.85 : 0, pose: f.swing ? 'throw' : 'walk' },
+    );
     ctx.restore();
   }
+  private lastF = new Map<string, number[]>();
 
   private drawFx(dt: number) {
     const { ctx } = this;

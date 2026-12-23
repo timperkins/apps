@@ -1,6 +1,6 @@
 import { FINISH, FALL_Y, LASER_H, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, type Building, type Level } from './level';
 import { sfx } from './audio';
-import { bevel, clouds, facade, fillOf, finish, glow, puff, shadow, sphere, tile } from '../../../shared/real';
+import { bevel, clouds, facade, fillOf, finish, glow, person, puff, tile } from '../../../shared/real';
 
 // One race: your ninja, everyone else's ninjas (as their devices report them), the rooftops and the traps.
 
@@ -915,57 +915,39 @@ export class Race {
     ctx.translate(x, y);
     const sq = me ? this.squash : 0;
     ctx.scale(face * s * (1 + sq), s * (1 - sq));
-    const suit = '#1b1b2a';
-    // legs
-    const ph = run / 9;
-    const swing = air ? 0.6 : Math.sin(ph) * 0.9;
-    ctx.strokeStyle = suit;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 5;
-    for (const k of [1, -1]) {
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(Math.sin(swing * k) * 10, -14 + Math.cos(swing * k) * 13);
-      ctx.stroke();
-    }
-    // body
-    ctx.fillStyle = suit;
+    person(
+      ctx,
+      0,
+      0,
+      50,
+      { shirt: '#3b4156', pants: '#333849', shoes: '#22242e', skin: '#dba67c', hat: 'hood', hatColor: '#3b4156' },
+      { face: 1, walk: run / 9, stride: Math.abs(run) > 0 ? 0.95 : 0.4, pose: air ? 'air' : 'walk' },
+    );
+    // moonlight along the back
+    ctx.strokeStyle = 'rgba(190,212,255,0.55)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(-8, -28, 16, 16, 5);
-    ctx.fill();
-    // belt
-    ctx.fillStyle = color;
-    ctx.fillRect(-8, -16, 16, 3);
-    // arms
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(-Math.sin(swing) * 9 - 3, -16);
-    ctx.moveTo(0, -24);
-    ctx.lineTo(Math.sin(swing) * 9 + 4, -17);
+    ctx.moveTo(-3, -47);
+    ctx.quadraticCurveTo(-6.6, -43, -5, -38);
+    ctx.moveTo(-3.6, -36);
+    ctx.lineTo(-3.4, -26);
     ctx.stroke();
-    // head
-    ctx.fillStyle = suit;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(0, -36, 9, 0, Math.PI * 2);
-    ctx.fill();
-    // eye slit
-    ctx.fillStyle = '#f2c9a0';
-    ctx.beginPath();
-    ctx.roundRect(-1, -39, 10, 5, 2);
-    ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.fillRect(4, -38, 2, 3);
+    ctx.moveTo(-4, -24.6);
+    ctx.lineTo(5, -24.2);
+    ctx.stroke();
     // headband with tails flapping behind
     ctx.fillStyle = color;
-    ctx.fillRect(-9, -44, 18, 3.5);
+    ctx.fillRect(-3.4, -46.4, 11, 2.2);
     const flap = Math.sin(performance.now() / 90 + run / 20) * 3;
     ctx.beginPath();
-    ctx.moveTo(-8, -43);
+    ctx.moveTo(-3, -46.4);
     ctx.lineTo(-20, -46 + flap);
     ctx.lineTo(-19, -41 + flap);
     ctx.closePath();
-    ctx.moveTo(-8, -42);
+    ctx.moveTo(-3, -44.6);
     ctx.lineTo(-18, -38 - flap);
     ctx.lineTo(-16, -35 - flap);
     ctx.closePath();

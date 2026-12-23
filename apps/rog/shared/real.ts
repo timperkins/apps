@@ -36,7 +36,7 @@ function fbm(cells: number, octaves: number, seed: number, stretchX = 1): Float3
 
 export type Material =
   | 'grass' | 'dirt' | 'sand' | 'snow' | 'rock' | 'stone' | 'wood' | 'bark' | 'metal' | 'asphalt'
-  | 'concrete' | 'moon' | 'leaves' | 'brick' | 'cloth' | 'ice' | 'mud' | 'lava';
+  | 'concrete' | 'moon' | 'leaves' | 'brick' | 'cloth' | 'ice' | 'mud' | 'lava' | 'leather' | 'fur';
 
 type RGB = [number, number, number];
 /** Dark and light ends of each material, how bumpy it is, and how shiny. */
@@ -57,6 +57,8 @@ const LOOK: Record<Material, { lo: RGB; hi: RGB; bump: number; gloss: number }> 
   asphalt: { lo: [46, 47, 50], hi: [92, 93, 96], bump: 3, gloss: 0.05 },
   concrete: { lo: [124, 122, 118], hi: [172, 169, 163], bump: 2, gloss: 0 },
   moon: { lo: [84, 84, 88], hi: [164, 163, 162], bump: 6, gloss: 0 },
+  leather: { lo: [130, 130, 130], hi: [215, 215, 215], bump: 1.5, gloss: 0.12 },
+  fur: { lo: [105, 105, 105], hi: [225, 225, 225], bump: 1.4, gloss: 0 },
   cloth: { lo: [150, 150, 150], hi: [226, 226, 226], bump: 1.6, gloss: 0 },
   lava: { lo: [30, 14, 10], hi: [84, 44, 32], bump: 6, gloss: 0.1 },
 };
@@ -107,6 +109,18 @@ export function tile(kind: Material): HTMLCanvasElement {
     } else if (kind === 'asphalt') {
       hh = f * 1.5 + b * 0.3;
       t = f * 0.9 + b * 0.25 - 0.05;
+    } else if (kind === 'leather') {
+      // pebbly scales
+      const row = (y / 16) | 0;
+      const px = ((x + (row % 2) * 8 + (f - 0.4) * 9 + N) % 16) - 8;
+      const py = (y % 16) - 8 + (b - 0.5) * 8;
+      const d = Math.min(1, Math.hypot(px, py) / 9);
+      hh = (1 - d * d) * 2.4 + b;
+      t = 0.95 - d * 0.6 + (b - 0.5) * 0.7;
+    } else if (kind === 'fur') {
+      const w = Math.sin(((x + b * 60) / N) * Math.PI * 64 + Math.sin((y / N) * Math.PI * 12) * 2.4 + f * 7);
+      hh = w * 0.5 + b;
+      t = 0.45 + w * 0.22 + (b - 0.5) * 0.8;
     } else if (kind === 'cloth') {
       const w = Math.sin((x / N) * Math.PI * 128) * Math.sin((y / N) * Math.PI * 128);
       hh = w * 0.25 + b;
@@ -153,7 +167,18 @@ export function tile(kind: Material): HTMLCanvasElement {
   return c;
 }
 
-const rgb = (c: string): RGB => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as RGB;
+let probe: Ctx | null = null;
+/** Any CSS color as numbers. */
+const rgb = (c: string): RGB => {
+  if (c.length !== 7 || c[0] !== '#') {
+    probe ??= document.createElement('canvas').getContext('2d')!;
+    probe.fillStyle = '#888888';
+    probe.fillStyle = c;
+    c = probe.fillStyle as string;
+    if (c[0] !== '#') return (c.match(/[\d.]+/g) ?? ['136', '136', '136']).slice(0, 3).map(Number) as RGB;
+  }
+  return [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as RGB;
+};
 /** Blends two #rrggbb colors; t = 0 is all `a`. */
 export function blend(a: string, b: string, t: number): string {
   const p = rgb(a);
@@ -178,6 +203,8 @@ export function tinted(kind: Material, color: string): HTMLCanvasElement {
     d.data[i + 2] = b * l;
   }
   g.putImageData(d, 0, 0);
+  // colors that keep changing must not fill up the phone's memory
+  if (tiles.size > 150) for (const k of [...tiles.keys()].slice(0, 90)) if (k.includes('|')) tiles.delete(k);
   tiles.set(key, c);
   return c;
 }
@@ -192,6 +219,7 @@ export function fillOf(ctx: Ctx, kind: Material, ox: number, oy: number, size: n
   if (!m) patterns.set(ctx, (m = new Map()));
   const key = color ? `${kind}|${color}` : kind;
   let p = m.get(key);
+  if (!p && m.size > 150) m.clear();
   if (!p) m.set(key, (p = ctx.createPattern(color ? tinted(kind, color) : tile(kind), 'repeat')!));
   const k = size / N;
   p.setTransform(new DOMMatrix([k, 0, 0, k, ox % size, oy % size]));
@@ -576,6 +604,7 @@ export function facade(ctx: Ctx, x: number, y: number, w: number, h: number, see
   let m = patterns.get(ctx);
   if (!m) patterns.set(ctx, (m = new Map()));
   let p = m.get(key);
+  if (!p && m.size > 150) m.clear();
   if (!p) m.set(key, (p = ctx.createPattern(c, 'repeat')!));
   const k = unit / 64;
   p.setTransform(new DOMMatrix([k, 0, 0, k, x, y]));
@@ -930,4 +959,440 @@ export function person(ctx: Ctx, x: number, y: number, h: number, look: Look, st
   const hand = arm(1, 0);
   ctx.restore();
   return hand;
+}
+
+/** A fish swimming left, `s` = 1 is about 26 px long. */
+export function fishy(ctx: Ctx, x: number, y: number, s: number, color: string, wag = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  const dark = blend(color, '#0a1420', 0.45);
+  solid(ctx, outline([[6, -1], [15, -7 + wag], [13, wag], [15, 7 + wag], [6, 1]]), dark, 2);
+  solid(ctx, outline([[-3, -4], [2, -9], [5, -3]]), dark, 1.5);
+  const body = outline([[-13, 0.4], [-8, -4.6], [0, -6], [8, -2], [9, 0], [8, 2], [0, 5.6], [-8, 4]]);
+  const g = ctx.createLinearGradient(0, -6, 0, 6);
+  g.addColorStop(0, dark);
+  g.addColorStop(0.5, color);
+  g.addColorStop(1, blend(color, '#ffffff', 0.75));
+  solid(ctx, body, g, 3, 0.25);
+  ctx.save();
+  ctx.clip(body);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 0.5;
+  for (let i = -4; i < 8; i += 2) for (let j = -4; j < 5; j += 2) {
+    ctx.beginPath();
+    ctx.arc(i + (j % 4 ? 1 : 0), j, 1.3, -1.4, 1.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.arc(-8.5, 0, 3.6, -0.9, 0.9);
+  ctx.stroke();
+  solid(ctx, outline([[-3, 1], [3, 5], [2, 1]]), dark, 1);
+  ctx.fillStyle = '#e9e4cf';
+  ctx.beginPath();
+  ctx.arc(-8.6, -1.4, 1.5, 0, 7);
+  ctx.fill();
+  ctx.fillStyle = '#0c0c10';
+  ctx.beginPath();
+  ctx.arc(-8.7, -1.4, 0.95, 0, 7);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** An eye that catches the light. */
+export function eyeball(ctx: Ctx, x: number, y: number, r: number, iris = '#6b4a1e', slit = false) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 1.35, r * 1.15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = iris;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#08070a';
+  ctx.beginPath();
+  ctx.ellipse(x, y, slit ? r * 0.25 : r * 0.55, slit ? r * 0.9 : r * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ---- things to collect, and weather ----
+
+/** A cut gemstone that catches the light. */
+export function gem(ctx: Ctx, x: number, y: number, r: number, color: string) {
+  glow(ctx, x, y, r * 2.2, color, 0.4);
+  const top = y - r * 0.55;
+  const mid = y - r * 0.12;
+  const P: Pt[] = [[x - r * 0.5, top - r * 0.2], [x + r * 0.5, top - r * 0.2], [x + r * 0.95, mid], [x, y + r], [x - r * 0.95, mid]];
+  const face = (a: Pt, b: Pt, c: Pt, k: number) => {
+    ctx.fillStyle = blend(color, k > 0 ? '#ffffff' : '#05030c', Math.abs(k));
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.lineTo(...c);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const L: Pt = [x - r * 0.38, mid];
+  const R: Pt = [x + r * 0.38, mid];
+  const T: Pt = [x, top - r * 0.2];
+  face(P[4], P[0], L, 0.35);
+  face(P[0], T, L, 0.75);
+  face(T, L, R, 0.55);
+  face(T, P[1], R, 0.25);
+  face(P[1], P[2], R, -0.15);
+  face(P[4], L, P[3], 0.1);
+  face(L, R, P[3], -0.12);
+  face(R, P[2], P[3], -0.45);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.35, top + r * 0.05, r * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A stamped metal coin; `turn` (radians) spins it. */
+export function coin(ctx: Ctx, x: number, y: number, r: number, turn = 0, color = '#e2ab35') {
+  const w = Math.max(0.12, Math.abs(Math.cos(turn)));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = blend(color, '#2a1604', 0.6);
+  ctx.beginPath();
+  ctx.ellipse(r * 0.16 * Math.sin(turn), 0, r * w, r, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.scale(w, 1);
+  const g = ctx.createLinearGradient(-r, -r, r, r);
+  g.addColorStop(0, blend(color, '#ffffff', 0.7));
+  g.addColorStop(0.45, color);
+  g.addColorStop(1, blend(color, '#3a1e04', 0.5));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = blend(color, '#3a1e04', 0.45);
+  ctx.lineWidth = r * 0.1;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+  ctx.stroke();
+  star(ctx, 0, 0, r * 0.5);
+  ctx.fillStyle = blend(color, '#3a1e04', 0.35);
+  ctx.fill();
+  ctx.restore();
+}
+/** Traces a five-pointed star (fill or stroke it yourself). */
+export function star(ctx: Ctx, x: number, y: number, r: number, turn = 0) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = turn - Math.PI / 2 + (i * Math.PI) / 5;
+    const q = i % 2 ? r * 0.44 : r;
+    ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  ctx.closePath();
+}
+
+const cloudCache = new Map<string, HTMLCanvasElement>();
+/** One billowing cloud, `w` wide in all, lit from above. */
+export function cloud(ctx: Ctx, x: number, y: number, w: number, light: string, shade: string, seed = 0, alpha = 1) {
+  const v = Math.abs(Math.floor(seed)) % 4;
+  const key = `${light}|${shade}|${v}`;
+  let c = cloudCache.get(key);
+  if (!c) {
+    if (cloudCache.size > 40) cloudCache.clear();
+    c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 200;
+    const g = c.getContext('2d')!;
+    let q = v * 91 + 7;
+    const rnd = () => ((q = (q * 16807) % 2147483647) % 1000) / 1000;
+    const mid = blend(light, shade, 0.5);
+    for (let i = 0; i < 170; i++) {
+      const k = i / 170;
+      const a = rnd() * Math.PI * 2;
+      const d = Math.sqrt(rnd());
+      const px = 160 + Math.cos(a) * d * 112;
+      const dome = Math.sqrt(Math.max(0, 1 - ((px - 160) / 125) ** 2));
+      const lump = 0.75 + 0.25 * Math.sin(px / 19 + v * 2);
+      const py = 142 - rnd() * 92 * dome * lump * (0.35 + k * 0.65);
+      const r = (13 + rnd() * 26) * (0.6 + dome * 0.6);
+      puff(g, px, py + (1 - k) * 16, r, k < 0.35 ? shade : k < 0.68 ? mid : light, 0.42);
+    }
+    cloudCache.set(key, c);
+  }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.drawImage(c, x - w * 0.6, y - w * 0.44, w * 1.2, w * 0.75);
+  ctx.restore();
+}
+
+/** A ball of fire. */
+export function fire(ctx: Ctx, x: number, y: number, r: number, t: number) {
+  glow(ctx, x, y, r * 2.4, '#ff6a1a', 0.7);
+  for (let i = 0; i < 7; i++) {
+    const a = t * 7 + i * 2.4;
+    puff(ctx, x + Math.cos(a) * r * 0.35, y + Math.sin(a * 1.3) * r * 0.35, r * (0.5 + 0.2 * Math.sin(a * 2)), i % 2 ? '#ff8a1e' : '#e8420f', 0.7);
+  }
+  glow(ctx, x, y, r * 0.9, '#ffe9a0', 1);
+}
+
+/** A forked lightning bolt from one point to another. */
+export function lightning(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, seed: number) {
+  let q = (Math.floor(seed) * 7919 + 13) % 2147483647 || 1;
+  const rnd = () => ((q = (q * 16807) % 2147483647) % 1000) / 1000 - 0.5;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const main = new Path2D();
+  const forks = new Path2D();
+  main.moveTo(x0, y0);
+  const n = 14;
+  for (let i = 1; i <= n; i++) {
+    const k = i / n;
+    const off = i === n ? 0 : 1;
+    const px = x0 + (x1 - x0) * k + rnd() * len * 0.11 * off;
+    const py = y0 + (y1 - y0) * k + rnd() * len * 0.03 * off;
+    main.lineTo(px, py);
+    if (i % 4 === 2) {
+      forks.moveTo(px, py);
+      const s = Math.sign(rnd());
+      for (let j = 1; j <= 4; j++) forks.lineTo(px + s * j * len * 0.035 + rnd() * len * 0.03, py + j * len * 0.04);
+    }
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [k, a, c] of [[7, 0.1, '120,140,255'], [4, 0.2, '150,170,255'], [1.6, 0.6, '205,215,255'], [0.8, 1, '255,255,255']] as const) {
+    ctx.strokeStyle = `rgba(${c},${a})`;
+    ctx.lineWidth = w * k;
+    ctx.stroke(main);
+    ctx.lineWidth = w * k * 0.4;
+    ctx.stroke(forks);
+  }
+  ctx.restore();
+}
+
+/** A tire with a knobbly tread and a steel rim, standing at (x, y). */
+export function tire(ctx: Ctx, x: number, y: number, r: number, spin = 0, knobs = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.save();
+  ctx.rotate(spin);
+  ctx.fillStyle = '#17161a';
+  if (knobs) {
+    ctx.beginPath();
+    for (let i = 0; i < knobs * 4; i++) {
+      const a = (i / (knobs * 4)) * Math.PI * 2;
+      const q = i % 4 < 2 ? r * 1.03 : r * 0.92;
+      ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+    }
+    ctx.fill();
+  }
+  ctx.fillStyle = '#26252b';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.93, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.lineWidth = r * 0.03;
+  for (const q of [0.84, 0.66]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * q, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, r * 2);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#101014';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(Math.cos(a) * r * 0.33, Math.sin(a) * r * 0.33, r * 0.1, r * 0.075, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#c9ccd2';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // the light stays put while the wheel turns
+  sphere(ctx, 0, 0, r * 0.95, 0.22);
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = r * 0.06;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.53, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Shiny car paint for a shape between y = top and y = bottom. */
+export function paint(ctx: Ctx, color: string, top: number, bottom: number): CanvasGradient {
+  const g = ctx.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, blend(color, '#ffffff', 0.62));
+  g.addColorStop(0.16, blend(color, '#ffffff', 0.18));
+  g.addColorStop(0.45, color);
+  g.addColorStop(0.55, blend(color, '#0a0608', 0.38));
+  g.addColorStop(0.72, blend(color, '#0a0608', 0.18));
+  g.addColorStop(1, blend(color, '#0a0608', 0.68));
+  return g;
+}
+/** Window glass reflecting the sky. */
+export function glass(ctx: Ctx, top: number, bottom: number): CanvasGradient {
+  const g = ctx.createLinearGradient(0, top, 0, bottom);
+  g.addColorStop(0, '#b4cbd8');
+  g.addColorStop(0.42, '#5a7486');
+  g.addColorStop(0.5, '#1f2a33');
+  g.addColorStop(1, '#36444e');
+  return g;
+}
+
+// ---- animals ----
+
+export type BeastKind = 'cow' | 'horse' | 'dog' | 'cat' | 'rabbit';
+/** A four-legged animal `h` tall at the shoulder, standing on (x, y), facing right (face = 1) or left. */
+export function beast(ctx: Ctx, x: number, y: number, h: number, kind: BeastKind, color: string, st: { face?: number; walk?: number; stride?: number; patch?: string } = {}) {
+  const ph = st.walk ?? 0;
+  const A = st.stride ?? 0;
+  const t = performance.now() / 1000;
+  const coat = fillOf(ctx, 'fur', 0, 0, 46, color);
+  const far = fillOf(ctx, 'fur', 0, 0, 46, blend(color, '#0c0806', 0.42));
+  const small = kind === 'cat' || kind === 'rabbit';
+  const heavy = kind === 'cow' ? 1.25 : kind === 'horse' ? 1 : kind === 'dog' ? 0.85 : 0.8;
+  const long = kind === 'cow' ? 78 : kind === 'horse' ? 70 : kind === 'dog' ? 64 : kind === 'cat' ? 72 : 52;
+  const hoof = kind === 'cow' || kind === 'horse';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale((h / 80) * ((st.face ?? 1) < 0 ? -1 : 1), h / 80);
+  const L = -long / 2;
+  const R = long / 2;
+  const bob = Math.abs(Math.sin(ph)) * A * 2;
+  ctx.translate(0, -bob);
+  const leg = (lx: number, phase: number, fill: CanvasPattern, back: boolean) => {
+    const sw = Math.sin(ph + phase) * A * 0.6;
+    const lift = Math.max(0, Math.cos(ph + phase)) * A * 9;
+    const top = -40;
+    const kx = lx + Math.sin(sw) * 18 + (back ? -4 : 2);
+    const fx = lx + Math.sin(sw) * 36 + (back ? 1 : 0);
+    const fy = bob - lift;
+    solid(ctx, tube([[lx, top], [kx, -20 - lift * 0.4], [fx - 1, fy - 4]], [18 * heavy, 9 * heavy, 6.4 * heavy]), fill, 4);
+    if (hoof) solid(ctx, outline([[fx - 4 * heavy, fy - 6], [fx + 3 * heavy, fy - 6], [fx + 6 * heavy, fy], [fx - 5 * heavy, fy]]), '#2e2620', 1.6);
+    else solid(ctx, outline([[fx - 5, fy - 6], [fx + 4, fy - 7], [fx + 9, fy - 2], [fx + 8, fy + 0.5], [fx - 5, fy + 0.5]]), fill, 2);
+  };
+  // tail
+  const wag = Math.sin(t * (kind === 'dog' ? 11 : 2.2)) * (kind === 'dog' ? 7 : 4);
+  if (kind === 'cow') {
+    solid(ctx, tube([[L - 2, -60], [L - 10, -46], [L - 9 + wag, -22]], [5, 3, 2.4]), far, 1.4);
+    solid(ctx, outline([[L - 12 + wag, -24], [L - 6 + wag, -24], [L - 5 + wag, -10], [L - 12 + wag, -10]]), '#2c211a', 2);
+  } else if (kind === 'horse') solid(ctx, outline([[L, -62], [L - 12, -52], [L - 16 + wag, -20], [L - 8 + wag, -14], [L - 2, -40]]), fillOf(ctx, 'fur', 0, 0, 30, '#2a1c14'), 4);
+  else if (kind === 'dog') solid(ctx, tube([[L + 2, -52], [L - 12, -66], [L - 14 + wag, -84]], [10, 9, 4]), coat, 3);
+  else if (kind === 'cat') solid(ctx, tube([[L + 2, -48], [L - 18, -54], [L - 26, -80], [L - 16 + wag, -98]], [9, 8, 7.6, 5]), coat, 3);
+  else solid(ctx, outline([[L - 8, -40], [L + 2, -44], [L + 3, -30], [L - 7, -29]]), '#f3efe8', 3);
+  leg(L + 11, 2, far, true);
+  leg(R - 12, 5.2, far, false);
+  const belly = kind === 'cow' ? 40 : kind === 'horse' ? 34 : small ? 30 : 28;
+  const hull = tube([[L + 9, -50], [0, kind === 'cow' ? -47 : -48], [R - 9, -51]], [belly * 0.94, belly, belly * 0.95]);
+  solid(ctx, hull, coat, 13);
+  if (st.patch) {
+    ctx.save();
+    ctx.clip(hull);
+    for (const [a, b, r] of [[-20, -54, 15], [8, -60, 13], [24, -42, 10], [-30, -36, 7]]) {
+      const blot = outline([[a - r, b - 2], [a - r * 0.2, b - r * 0.9], [a + r, b - r * 0.3], [a + r * 0.6, b + r * 0.8], [a - r * 0.5, b + r * 0.6]]);
+      solid(ctx, blot, fillOf(ctx, 'fur', 0, 0, 46, st.patch), 2, 0.05);
+    }
+    ctx.restore();
+  }
+  // neck and head
+  const hx = R + (kind === 'horse' ? 20 : kind === 'cow' ? 17 : 11);
+  const hy = kind === 'horse' ? -96 : kind === 'cow' ? -72 : -76;
+  solid(ctx, tube([[R - 10, -52], [R + 3, (-52 + hy) / 2 - 3], [hx - 4, hy + 2]], [belly * 0.8, belly * 0.6, 17]), coat, 7);
+  if (kind === 'horse') solid(ctx, outline([[R - 12, -66], [R - 2, -92], [hx - 8, hy - 14], [hx + 2, hy - 12], [hx - 4, hy], [R + 4, -72]]), fillOf(ctx, 'fur', 0, 0, 30, '#2a1c14'), 3);
+  const ear = (dx: number, f: CanvasPattern) => {
+    if (kind === 'cow') solid(ctx, outline([[hx - 9 + dx, hy - 6], [hx - 23 + dx, hy - 9], [hx - 22 + dx, hy - 1], [hx - 10 + dx, hy]]), f, 2);
+    else if (kind === 'dog') solid(ctx, outline([[hx - 9 + dx, hy - 11], [hx - 1 + dx, hy - 11], [hx - 2 + dx, hy + 9], [hx - 10 + dx, hy + 11], [hx - 13 + dx, hy]]), far, 3);
+    else if (kind === 'rabbit') {
+      solid(ctx, outline([[hx - 8 + dx, hy - 8], [hx - 13 + dx, hy - 30], [hx - 8 + dx, hy - 44], [hx - 2 + dx, hy - 30], [hx - 1 + dx, hy - 8]]), f, 3);
+      solid(ctx, outline([[hx - 7 + dx, hy - 12], [hx - 9 + dx, hy - 30], [hx - 7 + dx, hy - 38], [hx - 4 + dx, hy - 30]]), '#d59a90', 1.4);
+    } else solid(ctx, outline([[hx - 8 + dx, hy - 8], [hx - 6 + dx, hy - 24], [hx - 1 + dx, hy - 22], [hx + 3 + dx, hy - 9]]), f, 2);
+  };
+  ear(6, far);
+  if (kind === 'cow') for (const d of [5, -3]) solid(ctx, tube([[hx - 5 + d, hy - 10], [hx - 7 + d, hy - 18], [hx - 1 + d, hy - 23]], [4, 3, 1]), '#d9ceb2', 1);
+  const head =
+    kind === 'cow' ? outline([[hx - 13, hy - 9], [hx, hy - 13], [hx + 11, hy - 4], [hx + 22, hy + 9], [hx + 21, hy + 18], [hx + 11, hy + 20], [hx - 8, hy + 12]])
+    : kind === 'horse' ? outline([[hx - 13, hy - 6], [hx - 2, hy - 12], [hx + 10, hy - 3], [hx + 27, hy + 15], [hx + 27, hy + 24], [hx + 18, hy + 25], [hx - 6, hy + 13]])
+    : kind === 'dog' ? outline([[hx - 13, hy - 4], [hx - 6, hy - 14], [hx + 6, hy - 11], [hx + 11, hy - 3], [hx + 25, hy], [hx + 26, hy + 8], [hx + 12, hy + 12], [hx - 8, hy + 11]])
+    : outline([[hx - 13, hy - 2], [hx - 8, hy - 13], [hx + 5, hy - 13], [hx + 13, hy - 4], [hx + 17, hy + 2], [hx + 12, hy + 9], [hx - 6, hy + 11]]);
+  solid(ctx, head, coat, 6);
+  const nx = kind === 'cow' ? hx + 17 : kind === 'horse' ? hx + 22 : kind === 'dog' ? hx + 24 : hx + 15.5;
+  const ny = kind === 'cow' ? hy + 13 : kind === 'horse' ? hy + 19 : kind === 'dog' ? hy + 2 : hy + 0.6;
+  if (kind === 'cow') solid(ctx, outline([[hx + 11, hy + 6], [hx + 20, hy + 6], [hx + 23, hy + 13], [hx + 18, hy + 19], [hx + 10, hy + 18]]), '#c99a8c', 3, 0.25);
+  ctx.fillStyle = kind === 'rabbit' ? '#b06a66' : '#17100e';
+  ctx.beginPath();
+  ctx.ellipse(nx, ny, hoof ? 1.8 : kind === 'dog' ? 3 : 1.8, hoof ? 1.3 : 2, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(30,14,10,0.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(nx, ny + 4);
+  ctx.quadraticCurveTo(nx - 7, ny + 8, nx - 12, ny + 4);
+  ctx.stroke();
+  if (small) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (const a of [-3, 0, 3]) {
+      ctx.moveTo(nx - 3, ny + 3);
+      ctx.lineTo(nx + 9, ny + 3 + a * 1.4);
+    }
+    ctx.stroke();
+  }
+  eyeball(ctx, hx + (kind === 'cow' || kind === 'horse' ? 2 : 5), hy - 3, small ? 2.8 : 2.2, kind === 'cat' ? '#8db04a' : '#4a2c16', kind === 'cat');
+  ear(0, coat);
+  if (kind === 'cow') solid(ctx, outline([[-16, -31], [2, -31], [0, -24], [-12, -24]]), '#d9a79a', 3);
+  leg(L + 7, 5.2, coat, true);
+  leg(R - 8, 2, coat, false);
+  ctx.restore();
+}
+
+/** A coiled snake with its head up, about `r` in radius. */
+export function snake(ctx: Ctx, x: number, y: number, r: number, color = '#7d6a3c') {
+  const t = performance.now() / 1000;
+  shadow(ctx, x, y + r * 0.55, r * 1.2, r * 0.5, 0.7);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(r / 30, r / 30);
+  const skin = fillOf(ctx, 'leather', 0, 0, 24, color);
+  const sway = Math.sin(t * 3 + x) * 3;
+  const coil = (cy: number, rx: number, ry: number, w: number) => {
+    const p = tube(Array.from({ length: 13 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2 + 0.4) * rx, cy + Math.sin((i / 12) * Math.PI * 2 + 0.4) * ry] as Pt), Array(13).fill(w));
+    solid(ctx, p, skin, 4);
+    ctx.save();
+    ctx.clip(p);
+    ctx.fillStyle = 'rgba(40,24,10,0.6)';
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(a) * rx, cy + Math.sin(a) * ry, 3.2, 5, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+  solid(ctx, tube([[20, 12], [30, 10], [34, 2 + sway * 0.5]], [7, 5, 2]), skin, 2);
+  coil(12, 21, 10, 12);
+  coil(4, 13, 6, 11);
+  solid(ctx, tube([[2, 2], [-9, -8], [-3 + sway * 0.5, -21], [2 + sway, -26]], [11, 10, 8, 8]), skin, 3);
+  solid(ctx, outline([[-6 + sway, -32], [2 + sway, -35], [12 + sway, -30], [16 + sway, -25], [11 + sway, -21], [-4 + sway, -23]]), skin, 3);
+  eyeball(ctx, 6 + sway, -29, 1.8, '#d8b020', true);
+  if (Math.sin(t * 5) > 0) {
+    ctx.strokeStyle = '#a01c28';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(15 + sway, -25);
+    ctx.lineTo(22 + sway, -24);
+    ctx.lineTo(25 + sway, -26);
+    ctx.moveTo(22 + sway, -24);
+    ctx.lineTo(25 + sway, -22);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
