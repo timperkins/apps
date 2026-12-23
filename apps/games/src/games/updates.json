@@ -117,7 +117,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Sea monsters, relics, bounties and a real ending"
+    "t": "Sea monsters, relics, bounties and a real ending",
+    "pr": 652
    },
    {
     "d": "2026-12-23",
@@ -466,16 +467,13 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Zombie Invasion: MONSTER MODE (drive a monster truck, fight the Colossus)",
+    "pr": 648
+   },
+   {
+    "d": "2026-12-23",
     "t": "Zombie Invasion: cure one zombie a wave and it turns back into a person who helps you",
     "pr": 649
-   },
-   {
-    "d": "2026-12-23",
-    "t": "Zombie Invasion: see over the truck, fewer messages at once"
-   },
-   {
-    "d": "2026-12-23",
-    "t": "Zombie Invasion: MONSTER MODE, a monster truck to drive and the Colossus"
    },
    {
     "d": "2026-12-23",
@@ -991,6 +989,11 @@
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "H&S: hiders have to make a noise now and then, and a GIANT BURP is worth 10 points",
+    "pr": 654
+   },
    {
     "d": "2026-12-23",
     "t": "H&S: Prop Hunt, turn into any object or animal",
