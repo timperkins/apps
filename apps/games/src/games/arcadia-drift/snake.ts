@@ -11,9 +11,9 @@ const START_LEN = 14;
 const MAX_LEN = 90;
 const HIT = 13;
 
-export interface Snake { id: number; x: number; y: number; ang: number; segs: number[]; len: number; ghost: number; boost: boolean }
-export interface Worm { id: number; x: number; y: number; ang: number; segs: number[]; len: number; boss: boolean; hp: number; t: number; hit: number; want: number; smart: number }
-export interface Food { id: number; x: number; y: number; c: number; gold: boolean }
+export interface Snake { id: number; x: number; y: number; ang: number; segs: number[]; len: number; ghost: number; boost: boolean; /** Seconds of star power: smash worms with your head. */ star: number }
+export interface Worm { id: number; x: number; y: number; ang: number; segs: number[]; len: number; boss: boolean; hp: number; t: number; hit: number; want: number; smart: number; /** Hunters (from level 2) chase the closest serpent and zoom. */ hunter: boolean }
+export interface Food { id: number; x: number; y: number; c: number; gold: boolean; pow?: 1 | 2 | 3 }
 
 export interface SnakeState {
   snakes: Map<number, Snake>;
@@ -23,6 +23,10 @@ export interface SnakeState {
   /** Seconds until the next wave rolls in (only between waves). */
   next: number;
   done: boolean;
+  lv: number;
+  /** Seconds the worms stay frozen, and until the next power pixel shows up. */
+  freeze: number;
+  powT: number;
 }
 
 const WAVES = [
@@ -34,7 +38,7 @@ const WAVES = [
 export const WAVE_COUNT = WAVES.length;
 
 export function newSnake(s: State): SnakeState {
-  const st: SnakeState = { snakes: new Map(), worms: [], food: [], wave: 0, next: 2.5, done: false };
+  const st: SnakeState = { snakes: new Map(), worms: [], food: [], wave: 0, next: 2.5, done: false, lv: s.prog.lv.snake + 1, freeze: 0, powT: 8 };
   s.players.forEach((p, i) => snakeJoin(st, p, i));
   for (let i = 0; i < 70; i++) addFood(s, st);
   return st;
@@ -46,7 +50,7 @@ export function snakeJoin(st: SnakeState, p: Player, i = st.snakes.size) {
   const ang = a + Math.PI / 2;
   const segs: number[] = [];
   for (let k = 0; k < START_LEN; k++) segs.push(x - Math.cos(ang) * k * SPACING, y - Math.sin(ang) * k * SPACING);
-  st.snakes.set(p.id, { id: p.id, x, y, ang, segs, len: START_LEN, ghost: 1.5, boost: false });
+  st.snakes.set(p.id, { id: p.id, x, y, ang, segs, len: START_LEN, ghost: 1.5, boost: false, star: 0 });
 }
 
 function addFood(s: State, st: SnakeState, x = 60 + Math.random() * (AW - 120), y = 60 + Math.random() * (AH - 120), gold = Math.random() < 0.05) {
@@ -94,10 +98,11 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
     if (!sn) { snakeJoin(st, p); sn = st.snakes.get(p.id)!; }
     const inp = p.input;
     if (sn.ghost > 0) sn.ghost -= dt;
+    if (sn.star > 0) sn.star -= dt;
     const l = Math.hypot(inp.mx, inp.my);
     if (l > 0.3) sn.ang = turnTo(sn.ang, Math.atan2(inp.my, inp.mx), 5.2 * dt);
     sn.boost = !!inp.atk;
-    slide(sn, (sn.boost ? 330 : 200) * (1 + 0.05 * s.prog.up.speed), dt);
+    slide(sn, (sn.boost || sn.star > 0 ? 330 : 200) * (1 + 0.05 * s.prog.up.speed), dt);
     p.x = sn.x; p.y = sn.y; p.face = sn.ang;
     if (inp.use !== p.seenUse) {
       p.seenUse = inp.use;
@@ -108,6 +113,14 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
       const f = st.food[i];
       if ((f.x - sn.x) ** 2 + (f.y - sn.y) ** 2 > 20 * 20) continue;
       st.food.splice(i, 1);
+      if (f.pow) {
+        const what = ['', '⭐ Star power! Smash the worms with your head!', '❄️ Every worm is frozen!', '🎀 Super long tail!'][f.pow];
+        if (f.pow === 1) sn.star = 6; else if (f.pow === 2) st.freeze = 6; else sn.len = Math.min(MAX_LEN, sn.len + 25);
+        s.events.push({ k: 'toast', text: `${p.name}: ${what}` });
+        s.events.push({ k: 'sfx', s: 'key' });
+        s.events.push({ k: 'boom', x: sn.x, y: sn.y, r: 60, c: 0 });
+        continue;
+      }
       sn.len = Math.min(MAX_LEN, sn.len + (f.gold ? 3 : 1));
       if (f.gold) { s.prog.tickets += 3; s.events.push({ k: 'pick', p: p.id, what: 'ticket' }); }
       else s.events.push({ k: 'pick', p: p.id, what: 'cube' });
@@ -119,6 +132,7 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
         let hit = false;
         for (let i = 2; i < g.length && !hit; i += 2) if ((g[i] - sn.x) ** 2 + (g[i + 1] - sn.y) ** 2 < HIT * HIT) hit = true;
         if (!hit) continue;
+        if (sn.star > 0) { if (w.hit <= 0) bump(s, st, w, p); break; }
         const drop = Math.floor(sn.len / 2);
         for (let i = sn.segs.length - 2, k = 0; i > 0 && k < drop; i -= 4, k += 2) addFood(s, st, sn.segs[i], sn.segs[i + 1], false);
         sn.len = Math.max(START_LEN - 4, sn.len - drop);
@@ -135,14 +149,22 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
     st.next -= dt;
     if (st.next <= 0 && st.wave < WAVES.length) {
       const wv = WAVES[st.wave++];
-      for (let i = 0; i < wv.n + Math.floor((n - 1) / 2); i++) spawnWorm(s, st, wv.len + Math.floor(Math.random() * 4), false);
+      for (let i = 0; i < wv.n + Math.floor((n - 1) / 2) + Math.min(6, st.lv - 1); i++) spawnWorm(s, st, wv.len + Math.floor(Math.random() * 4) + st.lv, false, st.lv > 1 && Math.random() < Math.min(0.6, 0.15 + st.lv * 0.1));
       if (wv.boss) spawnWorm(s, st, 46, true);
       s.events.push({ k: 'wave', n: st.wave });
       if (wv.boss) s.events.push({ k: 'say', who: 'Tokens', text: 'The Mega Worm! It\'s too big to trap once. Get its head to bump your tails again and again!' });
     }
   }
+  // a power pixel now and then
+  st.powT -= dt;
+  if (st.powT <= 0 && !st.done) {
+    st.powT = 11 + Math.random() * 6;
+    if (st.food.filter((f) => f.pow).length < 2) { addFood(s, st); const f = st.food[st.food.length - 1]; f.gold = false; f.pow = (1 + Math.floor(Math.random() * 3)) as 1 | 2 | 3; }
+  }
+  if (st.freeze > 0) st.freeze -= dt;
   // worms
   for (const w of [...st.worms]) {
+    if (st.freeze > 0) { if (w.hit > 0) w.hit -= dt; continue; }
     w.t += dt;
     if (w.hit > 0) w.hit -= dt;
     // aim: food nearby, or a wander point
@@ -152,6 +174,12 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
       w.want = best ? Math.atan2(best.y - w.y, best.x - w.x) : w.want + (Math.random() - 0.5) * 1.6;
     }
     let want = w.want;
+    if (w.hunter) {
+      let near: Snake | null = null, nd = 1e9;
+      for (const sn of st.snakes.values()) { const d = Math.hypot(sn.x - w.x, sn.y - w.y); if (d < nd) { nd = d; near = sn; } }
+      // it cuts in front of you, which is also how you catch it
+      if (near) want = Math.atan2(near.y + Math.sin(near.ang) * 90 - w.y, near.x + Math.cos(near.ang) * 90 - w.x);
+    }
     // steer away from walls and (mostly) from players' bodies; a worm that's wrapped up has nowhere to go
     const look = (a: number, d: number) => {
       const x = w.x + Math.cos(a) * d, y = w.y + Math.sin(a) * d;
@@ -163,7 +191,7 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
       want = ba;
     }
     w.ang = turnTo(w.ang, want, (w.boss ? 2.4 : 3.2) * dt);
-    slide(w, w.boss ? 175 : 150, dt);
+    slide(w, (w.boss ? 175 : w.hunter ? 215 : 150) * Math.min(1.35, 1 + 0.05 * (st.lv - 1)), dt);
     // eat too
     for (let i = st.food.length - 1; i >= 0; i--) {
       const f = st.food[i];
@@ -171,21 +199,7 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
     }
     // its head into a player's body: pop!
     const who = w.hit <= 0 ? onPlayerBody(st, w.x, w.y, HIT) : null;
-    if (who) {
-      const p = s.players.find((x) => x.id === who.id);
-      if (w.boss) {
-        w.hp--;
-        w.hit = 1.2;
-        w.ang += Math.PI;
-        const cut = Math.min(w.len - 8, 9);
-        w.len -= cut;
-        for (let i = w.segs.length - 2, k = 0; k < cut; i -= 2, k++) if (i > 0) addFood(s, st, w.segs[i], w.segs[i + 1], k % 3 === 0);
-        s.events.push({ k: 'hit', x: w.x, y: w.y - 20, d: 1 });
-        s.events.push({ k: 'boom', x: w.x, y: w.y, r: 60, c: 1 });
-        if (w.hp <= 0) burst(s, st, w, p);
-        else s.events.push({ k: 'say', who: 'Mega Worm', text: ['Why won\'t… anyone… play WITH me?', 'I just… wanted… to be long… like you…', 'Stop… wrapping… me… up…!'][(w.hp + 2) % 3] });
-      } else burst(s, st, w, p);
-    }
+    if (who) bump(s, st, w, s.players.find((x) => x.id === who.id));
   }
   // keep the arena full of pixels
   const want = 60 + 8 * n;
@@ -193,7 +207,22 @@ export function stepSnake(s: State, st: SnakeState, dt: number) {
   if (st.food.length > 400) st.food.splice(0, st.food.length - 400);
 }
 
-function spawnWorm(s: State, st: SnakeState, len: number, boss: boolean) {
+/** A worm ran into a tail (or got smashed by star power). */
+function bump(s: State, st: SnakeState, w: Worm, p: Player | undefined) {
+  if (!w.boss) { burst(s, st, w, p); return; }
+  w.hp--;
+  w.hit = 1.2;
+  w.ang += Math.PI;
+  const cut = Math.min(w.len - 8, 9);
+  w.len -= cut;
+  for (let i = w.segs.length - 2, k = 0; k < cut; i -= 2, k++) if (i > 0) addFood(s, st, w.segs[i], w.segs[i + 1], k % 3 === 0);
+  s.events.push({ k: 'hit', x: w.x, y: w.y - 20, d: 1 });
+  s.events.push({ k: 'boom', x: w.x, y: w.y, r: 60, c: 1 });
+  if (w.hp <= 0) burst(s, st, w, p);
+  else s.events.push({ k: 'say', who: 'Mega Worm', text: ['Why won\'t… anyone… play WITH me?', 'I just… wanted… to be long… like you…', 'Stop… wrapping… me… up…!'][(w.hp + 2) % 3] });
+}
+
+function spawnWorm(s: State, st: SnakeState, len: number, boss: boolean, hunter = false) {
   // from an edge, away from everyone
   let x = 0, y = 0;
   for (let k = 0; k < 12; k++) {
@@ -206,7 +235,7 @@ function spawnWorm(s: State, st: SnakeState, len: number, boss: boolean) {
   const segs: number[] = [];
   for (let k = 0; k < len; k++) segs.push(x, y);
   const players = Math.max(1, s.players.filter((p) => !p.bot).length);
-  st.worms.push({ id: s.nid++, x, y, ang, segs, len, boss, hp: boss ? 3 + Math.ceil(players / 2) : 1, t: Math.random(), hit: 0.5, want: ang, smart: boss ? 0.9 : 0.75 + Math.random() * 0.15 });
+  st.worms.push({ id: s.nid++, x, y, ang, segs, len, boss, hp: boss ? 3 + Math.ceil(players / 2) + Math.min(5, st.lv - 1) : 1, t: Math.random(), hit: 0.5, want: ang, smart: boss ? 0.9 : hunter ? 0.35 : 0.75 + Math.random() * 0.15, hunter });
 }
 
 function burst(s: State, st: SnakeState, w: Worm, p: Player | undefined) {
@@ -214,15 +243,16 @@ function burst(s: State, st: SnakeState, w: Worm, p: Player | undefined) {
   for (let i = 0; i < w.segs.length; i += 4) addFood(s, st, w.segs[i], w.segs[i + 1], i % 16 === 0);
   s.events.push({ k: 'die', x: w.x, y: w.y, e: w.boss ? 'golem' : 'glitchling' });
   if (w.boss) s.events.push({ k: 'boom', x: w.x, y: w.y, r: 160, c: 1 });
-  const tk = w.boss ? 50 : 3;
+  const tk = w.boss ? 50 + 15 * (st.lv - 1) : w.hunter ? 6 : 3;
   s.prog.tickets += tk;
   if (p) s.events.push({ k: 'toast', text: w.boss ? `${p.name} trapped the Mega Worm!` : `${p.name} trapped a worm! +${tk} 🎟` });
   if (!st.worms.length) {
     if (st.wave >= WAVES.length) {
       st.done = true;
+      s.prog.lv.snake = Math.max(s.prog.lv.snake, st.lv);
       s.events.push({ k: 'win' });
       if (s.prog.shards === 2) { s.prog.shards = 3; s.events.push({ k: 'scene', id: 'snake_win' }); }
-      else s.events.push({ k: 'say', who: 'Tokens', text: 'All the worms are pixels again! Press Use whenever you want to go home.' });
+      else s.events.push({ k: 'say', who: 'Tokens', text: `Level ${st.lv} clear! All the worms are pixels again. Level ${st.lv + 1} has more of them. Press Use whenever you want to go home.` });
     } else {
       st.next = 3;
       s.events.push({ k: 'toast', text: `Wave ${st.wave} cleared! Eat up, the next one is coming.` });
@@ -241,15 +271,19 @@ export interface SnakeView {
   wave: number;
   left: number;
   done: boolean;
+  lv: number;
+  fz: number;
 }
 
 export function snakeView(st: SnakeState): SnakeView {
   return {
-    sn: [...st.snakes.values()].map((sn) => [sn.id, sn.ghost > 0 ? 1 : 0, sn.boost ? 1 : 0, sn.len, half(sn.segs)]),
-    wm: st.worms.map((w) => [w.id, w.boss ? 1 : 0, w.hit > 0 ? 1 : 0, w.hp, half(w.segs)]),
-    fd: st.food.map((f) => [f.id, Math.round(f.x), Math.round(f.y), f.gold ? 9 : f.c]),
+    sn: [...st.snakes.values()].map((sn) => [sn.id, sn.ghost > 0 ? 1 : 0, sn.star > 0 ? 2 : sn.boost ? 1 : 0, sn.len, half(sn.segs)]),
+    wm: st.worms.map((w) => [w.id, w.boss ? 1 : w.hunter ? 2 : 0, w.hit > 0 ? 1 : 0, w.hp, half(w.segs)]),
+    fd: st.food.map((f) => [f.id, Math.round(f.x), Math.round(f.y), f.pow ? 9 + f.pow : f.gold ? 9 : f.c]),
     wave: st.wave,
     left: st.worms.length,
     done: st.done,
+    lv: st.lv,
+    fz: st.freeze > 0 ? 1 : 0,
   };
 }

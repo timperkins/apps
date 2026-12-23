@@ -4,6 +4,18 @@ import {
   BLUE, BUSH, RED, clampTo, inRect, makeField, move, path, sideOf, tileAt, type Field, type Team,
 } from './map';
 
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
+
+/** Advanced mode's power cards, for the host's own player: one every time your team captures a flag. */
+export const CARDS: Card[] = [
+  { id: 'run', icon: '👟', name: 'Fast shoes', note: 'Run 7% faster.' },
+  { id: 'heart', icon: '❤️', name: 'Extra heart', note: 'One more heart.', max: 3 },
+  { id: 'reach', icon: '🏏', name: 'Longer bat', note: 'Your bat reaches 20% farther.', max: 4 },
+  { id: 'cool', icon: '✨', name: 'Special training', note: 'Your special comes back 15% sooner.', max: 4 },
+  { id: 'jail', icon: '🔑', name: 'Hidden key', note: 'Get out of jail 4 seconds sooner.', max: 3 },
+  { id: 'item', icon: '🎁', name: 'Long lasting', note: 'Speed from the sky lasts 3 seconds longer.', max: 4 },
+];
+
 export type Phase = 'lobby' | 'play' | 'end';
 
 export const BASE_SPEED = 4.4;
@@ -44,13 +56,17 @@ export const STAT_NAMES = ['Speed (offence)', 'Defence', 'Special (every 30s)'];
 
 export const ZIP_DIST = 7;
 
-export type ItemKind = 0 | 1 | 2 | 3;
+export type ItemKind = 0 | 1 | 2 | 3 | 4;
+/** Advanced mode: lands, fizzes, and goes boom. */
+export const BOMB = 4, BOMB_FUSE = 2.2, BOMB_REACH = 2.7;
+const GOOD_ITEMS = 4;
 export const SPEED_ITEM = 0, SLOW_ITEM = 1, SHIELD_ITEM = 2, HEAL_ITEM = 3;
 export const ITEMS = [
   { name: 'Speed', icon: '⚡', color: '#ffd23f', text: 'Super speed for 6 seconds!' },
   { name: 'Slow enemies', icon: '🐌', color: '#7ddc6a', text: 'The other team is slow for 6 seconds!' },
   { name: 'Shield', icon: '🛡️', color: '#4fc3f7', text: 'Your shield blocks the next bat hit.' },
   { name: 'Heal', icon: '❤️', color: '#ff6b9d', text: 'All your hearts are back.' },
+  { name: 'Bomb', icon: '💣', color: '#ff5a3a', text: 'Run!' },
 ];
 export const ITEM_FALL = 1.6;
 export const ITEM_EVERY = 9;
@@ -149,6 +165,11 @@ export class Host {
   private fx: Fx[] = [];
   private t0 = performance.now();
   rosterDirty = true;
+  /** The host's own player: mods and power cards are for them. */
+  me = -1;
+  onCapture: (team: Team) => void = () => {};
+  private nextBomb = 0;
+  private captain = -1;
   onRoundEnd: (winner: number) => void = () => {};
 
   constructor() { this.resetFlags(); }
@@ -224,6 +245,8 @@ export class Host {
     return { ...s };
   }
 
+  private heartsOf(p: P) { return CHARACTERS[p.ch].hearts + (p.id === this.me ? perk('heart') : 0) + (p.id === this.captain ? 1 : 0); }
+
   carrying(id: number) { return this.flags.some((f) => f.carrier === id); }
 
   handle(id: number, msg: ToHost) {
@@ -268,12 +291,14 @@ export class Host {
 
   private swing(p: P, x: number, y: number, f: number, t: number) {
     if (this.phase !== 'play' || p.jail || t - p.swing < BAT_COOLDOWN - 0.05) return;
+    const mine = p.id === this.me, reach = BAT_RANGE * (mine ? (modOn('reach') ? 2 : 1) * (1 + 0.2 * perk('reach')) : 1);
     p.swing = t; p.f = f;
     this.fx.push({ k: 'swing', x, y, id: p.id });
     for (const e of this.players.values()) {
       if (e.team === p.team || e.jail || t < e.hurt) continue;
       const d = Math.hypot(e.x - x, e.y - y);
-      if (d > BAT_RANGE + 0.3) continue;
+      if (d > reach + 0.3) continue;
+      if (e.id === this.me && modOn('god')) { this.fx.push({ k: 'block', x: e.x, y: e.y, id: e.id }); continue; }
       if (d > 0.6 && angDiff(Math.atan2(e.y - y, e.x - x), f) > 1.1) continue;
       // Tim's page: "a bat to get people in jail if they're on your side"
       if (sideOf(e.x) !== p.team) continue;
@@ -288,7 +313,7 @@ export class Host {
         this.toast('Your shield blocked a hit!', e.id);
         continue;
       }
-      e.hp -= 1;
+      e.hp -= mine && modOn('mega') ? 9 : 1;
       e.hurt = t + 0.8;
       this.fx.push({ k: 'hit', x: e.x, y: e.y, id: e.id });
       if (e.hp <= 0) this.sendToJail(e, p, t);
@@ -302,7 +327,8 @@ export class Host {
   private sendToJail(e: P, by: P, t: number) {
     this.dropFlag(e.id);
     const j = this.field.jail[by.team];
-    e.jail = t + JAIL_TIME;
+    e.jail = t + (e.id === this.me ? (modOn('nojail') ? 1 : JAIL_TIME - 4 * perk('jail')) : JAIL_TIME);
+    if (by.id === this.me) gameEvent('ko');
     e.ab = 0;
     e.x = j.x + 1 + Math.random() * (j.w - 2); e.y = j.y + 1 + Math.random() * (j.h - 2); e.tp++;
     this.fx.push({ k: 'jail', id: e.id, x: e.x, y: e.y });
@@ -329,7 +355,7 @@ export class Host {
       p.x = n.x; p.y = n.y; p.f = f; p.tp++;
     }
     p.ab = t + c.dur;
-    p.cd = t + SPECIAL_CD;
+    p.cd = t + (p.id === this.me ? (modOn('power') ? 3 : SPECIAL_CD * Math.pow(0.85, perk('cool'))) : SPECIAL_CD);
     this.fx.push({ k: 'power', x: p.x, y: p.y, id: p.id });
   }
 
@@ -348,9 +374,12 @@ export class Host {
     this.score = [0, 0];
     this.slow = [0, 0];
     this.nextDrop = t + 5;
+    this.nextBomb = t + 20;
+    const mate = this.players.get(this.me)?.team ?? RED;
+    this.captain = advanced() ? [...this.players.values()].find((p) => p.bot && p.team !== mate)?.id ?? -1 : -1;
     for (const p of this.players.values()) {
       const sp = this.spawnSpot(p.team);
-      Object.assign(p, { x: sp.x, y: sp.y, f: p.team === RED ? 0 : Math.PI, hp: CHARACTERS[p.ch].hearts, ab: 0, cd: t + 5, swing: -9, hurt: 0, jail: 0, fast: 0, shield: false });
+      Object.assign(p, { x: sp.x, y: sp.y, f: p.team === RED ? 0 : Math.PI, hp: this.heartsOf(p), ab: 0, cd: t + 5, swing: -9, hurt: 0, jail: 0, fast: 0, shield: false });
       p.tp++;
     }
     // bots: half attack, half defend on each team
@@ -362,6 +391,8 @@ export class Host {
     this.end = t + this.set.minutes * 60;
     this.win = '';
     this.toast(`Capture the flag! First to ${this.set.caps} wins.`);
+    const cap = this.players.get(this.captain);
+    if (cap) this.toast(`👑 ${cap.name} is their captain: faster, with one more heart!`);
   }
 
   private finish(winner: number) {
@@ -398,7 +429,7 @@ export class Host {
   /** Out of jail (broken out or time's up): Tim says you go back to your base. */
   private release(p: P, t: number) {
     const sp = this.spawnSpot(p.team);
-    p.jail = 0; p.hp = CHARACTERS[p.ch].hearts; p.hurt = t + 2;
+    p.jail = 0; p.hp = this.heartsOf(p); p.hurt = t + 2;
     p.x = sp.x; p.y = sp.y; p.f = p.team === RED ? 0 : Math.PI; p.tp++;
   }
 
@@ -411,7 +442,7 @@ export class Host {
       }
       if (p.jail) continue;
       // hearts come back slowly on your own side
-      if (sideOf(p.x) === p.team && p.hp < CHARACTERS[p.ch].hearts) {
+      if (sideOf(p.x) === p.team && p.hp < this.heartsOf(p)) {
         const r = (this.regen.get(p.id) ?? 0) + dt;
         if (r >= 5) { p.hp++; this.regen.set(p.id, 0); } else this.regen.set(p.id, r);
       }
@@ -451,18 +482,19 @@ export class Host {
           this.fx.push({ k: 'score', x: p.x, y: p.y, id: p.id, team: p.team });
           this.toast(`${p.name} captured the flag! ${TEAM_NAMES[p.team]} scores!`);
           this.stat(p.id, 'Flags captured');
+          this.onCapture(p.team);
           if (this.score[p.team] >= this.set.caps) { this.finish(p.team); return; }
         }
       }
       // items from the sky
       for (const it of [...this.items]) {
-        if (t < it.land || dist(it, p) > 0.8) continue;
+        if (it.k === BOMB || t < it.land || dist(it, p) > 0.8) continue;
         this.items = this.items.filter((o) => o !== it);
         this.fx.push({ k: 'item', x: it.x, y: it.y, id: p.id, team: it.k });
-        if (it.k === SPEED_ITEM) p.fast = t + 6;
+        if (it.k === SPEED_ITEM) p.fast = t + 6 + (p.id === this.me ? 3 * perk('item') : 0);
         else if (it.k === SLOW_ITEM) { this.slow[1 - p.team] = t + 6; this.teamToast(`🐌 ${p.name} slowed you down!`, (1 - p.team) as Team); }
         else if (it.k === SHIELD_ITEM) p.shield = true;
-        else p.hp = CHARACTERS[p.ch].hearts;
+        else p.hp = this.heartsOf(p);
         this.toast(`${ITEMS[it.k].icon} ${ITEMS[it.k].text}`, p.id);
       }
     }
@@ -472,17 +504,42 @@ export class Host {
         this.toast(`The ${TEAM_NAMES[ti]} flag went back home.`);
       }
     }
+    if (advanced()) this.bombs(t);
     // Tim's page: "items should drop from the sky"
     if (t >= this.nextDrop) {
-      this.nextDrop = t + ITEM_EVERY;
-      if (this.items.length < MAX_ITEMS) {
+      const storm = modOn('storm');
+      this.nextDrop = t + (storm ? 1.5 : ITEM_EVERY);
+      if (this.items.length < (storm ? 16 : MAX_ITEMS)) {
         for (let k = 0; k < 30; k++) {
           const i = m.open[Math.floor(Math.random() * m.open.length)];
           const x = (i % m.w) + 0.5, y = ((i / m.w) | 0) + 0.5;
           if (m.base.some((b) => Math.hypot(b.x - x, b.y - y) < 4) || m.jail.some((j) => inRect(j, x, y, 1))) continue;
-          this.items.push({ id: this.nextItem++, k: Math.floor(Math.random() * ITEMS.length) as ItemKind, x, y, land: t + ITEM_FALL });
+          this.items.push({ id: this.nextItem++, k: Math.floor(Math.random() * GOOD_ITEMS) as ItemKind, x, y, land: t + ITEM_FALL });
           break;
         }
+      }
+    }
+  }
+
+  /** Advanced mode: bombs fall near somebody, fizz, and bonk everyone close by. Whoever holds a flag drops it. */
+  private bombs(t: number) {
+    if (t >= this.nextBomb) {
+      this.nextBomb = t + 9 + Math.random() * 6;
+      const free = [...this.players.values()].filter((p) => !p.jail);
+      const carriers = free.filter((p) => this.carrying(p.id));
+      const from = carriers.length && Math.random() < 0.6 ? carriers : free;
+      const at = from[Math.floor(Math.random() * from.length)];
+      if (at) this.items.push({ id: this.nextItem++, k: BOMB, x: at.x + Math.cos(at.f) * 2, y: at.y + Math.sin(at.f) * 2, land: t + ITEM_FALL });
+    }
+    for (const b of this.items.filter((i) => i.k === BOMB && t >= i.land + BOMB_FUSE)) {
+      this.items = this.items.filter((i) => i !== b);
+      this.fx.push({ k: 'score', x: b.x, y: b.y });
+      for (const p of this.players.values()) {
+        if (p.jail || dist(p, b) > BOMB_REACH || t < p.hurt || (p.id === this.me && modOn('god'))) continue;
+        this.dropFlag(p.id);
+        p.hp = Math.max(1, p.hp - 1); p.hurt = t + 1.5;
+        this.fx.push({ k: 'hit', x: p.x, y: p.y, id: p.id });
+        this.toast('💣 BOOM! Watch out for the bombs!', p.id);
       }
     }
   }
@@ -494,7 +551,7 @@ export class Host {
 
   private botTick(p: P, b: Bot, dt: number, t: number) {
     const m = this.field;
-    const sp = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: this.carrying(p.id) }, this.slow, t);
+    const sp = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: this.carrying(p.id) }, this.slow, t) * (modOn('sleepy') ? 0.5 : 1) * (p.id === this.captain ? 1.1 : 1);
     if (this.phase !== 'play') {
       if (t > b.wander) { b.wander = t + 2 + Math.random() * 3; this.botGoTo(p, b, this.randomOpen(p.team)); }
       this.botWalk(p, b, sp * 0.5, dt);
@@ -516,7 +573,7 @@ export class Host {
     let key = '';
     const carrying = theirs.carrier === p.id;
     const jailed = [...this.players.values()].filter((o) => o.team === p.team && o.jail);
-    const item = carrying ? null : this.items.find((it) => t >= it.land && dist(it, p) < 4);
+    const item = carrying ? null : this.items.find((it) => it.k !== BOMB && t >= it.land && dist(it, p) < 4);
     // Tim: bots try really hard to break teammates out. Everyone goes except whoever has the flag
     // (and defenders chasing someone who has our flag).
     const rescue = jailed.length > 0 && !carrying && (b.job === 'attack' || mine.carrier === -1);

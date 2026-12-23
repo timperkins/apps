@@ -1,7 +1,7 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
 import { drawBlocky } from '../../hub/blocky';
 import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
-import { CASTLE_R, arenaR, basePos, extPos, squadSize, towerPos, type Details, type Fx } from './sim';
+import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
 const REDS = ['#e0443c', '#c2185b', '#ff7043', '#a12a2a', '#e86a8a'];
@@ -199,8 +199,8 @@ export class Renderer {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
-      const n = Math.max(1, u.flags >> 3);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { unit(ctx, sx, sy, z, d.key, d.r * squadSize(n), col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > 1) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + d.r * squadSize(n) * z, sy - d.r * squadSize(n) * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
+      const n = Math.max(1, u.flags >> 4), r = unitR(u.k, n);
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > (d.pack ?? 1)) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + r * z, sy - r * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;
@@ -504,6 +504,40 @@ function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, ke
   if (hp < 0.99) bar(ctx, x, y - lift - r * 2.9 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
 
+/** Where each of the ten tiny dwarfs in a pack stands, back row first (in pack widths). */
+const PACK_SPOTS = [[0, 0.1], [-0.6, 0.05], [0.6, 0.12], [-0.3, -0.35], [0.3, -0.4], [-0.3, 0.5], [0.32, 0.52], [-0.95, 0.32], [0.95, 0.38], [0, 0.85]];
+/**
+ * A pack of tiny dwarfs, each one drawn. There can be thousands, so the little figures are drawn once per color, step
+ * and swing, then stamped.
+ */
+function pack(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number, n: number, col: string, hp: number, flags: number, t: number) {
+  const atk = flags & 1, left = flags & 4 ? 1 : 0;
+  if (flags & 2) { ctx.fillStyle = 'rgba(255,215,60,.45)'; ctx.beginPath(); ctx.arc(x, y - r * 0.6 * z, r * 1.5 * z, 0, Math.PI * 2); ctx.fill(); }
+  const h = 17 * z, spots = PACK_SPOTS.slice(0, n).sort((a, b) => a[1] - b[1]);
+  for (let i = 0; i < spots.length; i++) {
+    const s = n > 1 ? spots[i] : [0, 0], step = Math.floor(t * 9 + i * 1.7) % 4;
+    ctx.drawImage(tinySprite(col, step, atk && (i + step) % 2 ? 1 : 0, left, h), x + s[0] * r * z - h * 0.75, y + s[1] * r * 0.8 * z - h * 1.35, h * 1.5, h * 1.5);
+  }
+  if (hp < 0.99) bar(ctx, x, y - h - r * 0.5 * z - 3, Math.max(14, r * 2.2 * z), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
+}
+const tinies = new Map<string, HTMLCanvasElement>();
+function tinySprite(col: string, step: number, atk: number, left: number, h: number) {
+  const px = Math.max(16, Math.ceil((h * 3) / 16) * 16), key = `${col}|${step}|${atk}|${left}|${px}`;
+  let c = tinies.get(key);
+  if (!c) {
+    if (tinies.size > 400) tinies.clear();
+    c = document.createElement('canvas');
+    c.width = c.height = px;
+    const g = c.getContext('2d')!, k = px / 39;
+    g.translate(px / 2, px * 0.9); g.scale(left ? -k : k, k);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); g.fill();
+    SOLDIERS.tiny(g, col, (step * Math.PI) / 18, !!atk);
+    tinies.set(key, c);
+  }
+  return c;
+}
+
 // ---------- the soldiers: feet at 0, facing right, about 26 tall ----------
 type Draw = (g: CanvasRenderingContext2D, col: string, t: number, atk: boolean) => void;
 const INK = 'rgba(20,14,10,.75)';
@@ -544,6 +578,19 @@ const SOLDIERS: Record<string, Draw> = {
     line(g, '#7a5230', 2, [0, 4, 0, -11]);
     shape(g, '#cfd6de', () => { g.moveTo(0, -11); g.quadraticCurveTo(7, -11, 6, -4); g.lineTo(0, -6); g.closePath(); });
     g.restore(); g.restore();
+  },
+  // tiny: a team-colored miner's helmet that's too big, with a lamp on it, two long blond braids and a giant pickaxe
+  tiny: (g, col, t, atk) => {
+    legs(g, t, -5, 5, 3, '#4a3424');
+    shape(g, '#8a5a34', () => g.roundRect(-5.5, -13, 11, 9, 4));
+    head(g, 0, -16, 5);
+    line(g, '#f6dc7a', 2, [-3, -13, -4, -5]); line(g, '#f6dc7a', 2, [3, -13, 4, -5]);
+    shape(g, col, () => { g.arc(0, -18.5, 7, Math.PI, 0); g.lineTo(9, -17); g.lineTo(-8, -17); g.closePath(); });
+    shape(g, '#ffe95a', () => circ(g, 4.5, -21, 2.4), 0.8);
+    g.save(); g.translate(6, -9); g.rotate(atk ? 1.2 : 0.1);
+    line(g, '#7a5230', 1.8, [0, 3, 0, -15]);
+    shape(g, '#aeb8c4', () => { g.moveTo(-8, -11); g.quadraticCurveTo(0, -20, 8, -11); g.quadraticCurveTo(0, -15, -8, -11); g.closePath(); });
+    g.restore();
   },
   // the default soldier: helmet, sword and a round shield
   warrior: (g, col, t, atk) => {

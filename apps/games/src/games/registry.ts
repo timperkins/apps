@@ -5,6 +5,22 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'zero-to-king',
+    title: 'Zero to King',
+    tagline: 'You\'re the least popular villager in the kingdom, and everybody throws moldy food at you. Catch it, help people and put on shows until they love you. Then buy your own kingdom, upgrade it and beat the Moldy King.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="zk-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8f2"/><stop offset="1" stop-color="#fdeab8"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#zk-sky)"/><path d="M0 48q30-14 60-4t60-6v42H0z" fill="#8cc45c"/>
+      <g stroke="#3a2a2a" stroke-width="1"><path d="M82 48V24h28v24z" fill="#d8cfc4"/><path d="M78 48V20h9v28zM105 48V20h9v28z" fill="#c4bab0"/><path d="M76 20l6.500-10L89 20zM103 20l6.500-10L116 20z" fill="#d2553f"/><path d="M92 48v-9a4 4 0 0 1 8 0v9z" fill="#6b4526"/></g>
+      <path d="M96 24V11l9 3-9 3" fill="#ffcf3a" stroke="#3a2a2a" stroke-width=".8"/>
+      <path d="M0 62q40-10 120-4v22H0z" fill="#d9b988"/>
+      <g transform="translate(50 66)"><rect x="-6" y="-9" width="5" height="9" fill="#6a5a42"/><rect x="1" y="-9" width="5" height="9" fill="#6a5a42"/><rect x="-8" y="-22" width="16" height="14" rx="1.500" fill="#8a7350"/><rect x="-3" y="-15" width="5" height="4" fill="#b09a68"/><rect x="-9" y="-39" width="18" height="17" rx="3" fill="#f2c9a0"/><path d="M-9-33v-5q0-3 3-3H6q3 0 3 3v5l-4-3H-5z" fill="#5a3618"/><rect x="-5" y="-33" width="2.500" height="4" rx="1" fill="#241a26"/><rect x="3" y="-33" width="2.500" height="4" rx="1" fill="#241a26"/><path d="M-3-25q3-2.500 6 0" stroke="#7a4a30" stroke-width="1.200" fill="none"/><path d="M-8-44v-7l4 3.500 4-5.500 4 5.500 4-3.500v7z" fill="#ffcf3a" stroke="#3a2a2a" stroke-width="1"/><ellipse cx="6" cy="-18" rx="4" ry="3" fill="#8aa84a"/></g>
+      <g><circle cx="22" cy="28" r="7" fill="#e0483a" stroke="#3a2a2a"/><circle cx="20" cy="26" r="2.400" fill="#8aa84a"/><circle cx="25" cy="30" r="1.800" fill="#8aa84a"/><path d="M20 21l2-3 2 3" fill="#4f9a3a"/><path d="M12 22l-6-3M13 29H6M15 34l-5 4" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/><path d="M66 24l13 4-11 6z" fill="#ffd23a" stroke="#3a2a2a"/><circle cx="71" cy="28" r="1.600" fill="#8aa84a"/></g>
+      <text x="60" y="77.500" font-size="10" font-weight="900" text-anchor="middle" fill="#ffcf3a" stroke="#3a2a2a" stroke-width="2.200" paint-order="stroke" font-family="sans-serif">ZERO TO KING</text>
+    </svg>`,
+    load: () => import('./zero-to-king/index'),
+  },
+  {
     id: 'nest-raiders',
     title: 'Nest Raiders',
     tagline: 'Four birds, four nests, one pile of eggs! Grab eggs from the middle, sneak into rival nests to steal theirs, and dash into birds to knock their eggs loose. Golden eggs are worth 2. First nest to 8 points wins.',
@@ -393,7 +409,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'war',
     title: 'War',
-    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',
+    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, swarms of tiny dwarfs, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Send raids to any castle you pick. Your castle is blue, theirs are red. Play bots or friends online.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="warsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b26b"/><stop offset="1" stop-color="#ffe2a8"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#warsky)"/>
@@ -1376,7 +1392,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tic-tac-toe',
     title: 'Tic Tac Toe',
-    tagline: 'Get three in a row. Play the bot on easy, medium or hard, or take turns with a friend.',
+    tagline: 'Get three in a row. Play the bot, a friend, or 4 players on the big board, online or on one device.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a3378"/>
       <g stroke="#141a45" stroke-width="4" stroke-linecap="round"><path d="M48 10V70M72 10V70M30 30H90M30 50H90"/></g>
@@ -1845,7 +1861,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coin-flip',
     title: 'Coin Flip',
-    tagline: 'Click the coin to flip it. Heads or tails?',
+    tagline: 'Guess heads or tails, then flip the coin. Up to 8 players watch the same coin.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2f6b4f"/>
       <circle cx="60" cy="80" r="46" fill="#285c44"/>

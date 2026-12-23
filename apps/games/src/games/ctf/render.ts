@@ -1,7 +1,7 @@
 // CTF drawing: the top-down field, bushes, flags, jails, sky items, the three characters and their bats.
 import { BUSH, MID, ROCK, TREE, WALL, type Field, type Team } from './map';
 import {
-  BLOCKER, CHARACTERS, GHOSTLY, ITEMS, ITEM_FALL, TEAM_COLORS, ZIP, hiddenness, type Flag, type Item, type P, type Phase,
+  BOMB, BOMB_FUSE, BOMB_REACH, BLOCKER, CHARACTERS, GHOSTLY, ITEMS, ITEM_FALL, TEAM_COLORS, ZIP, hiddenness, type Flag, type Item, type P, type Phase,
 } from './sim';
 
 export interface Look { name: string; team: Team; ch: number; }
@@ -145,6 +145,13 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
       const bob = Math.sin(v.time * 4 + it.id) * S * 0.06;
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(X, Y + S * 0.25, S * 0.32, S * 0.1, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = info.color + '55'; ctx.beginPath(); ctx.arc(X, Y + bob, S * (0.5 + Math.sin(v.time * 6) * 0.04), 0, TAU); ctx.fill();
+      if (it.k === BOMB) {
+        // the ring shows how far the boom reaches, and fills up as it fizzes
+        const k = Math.min(1, -left / BOMB_FUSE), r = S * BOMB_REACH;
+        ctx.fillStyle = 'rgba(255,70,40,.16)'; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,70,40,.3)'; ctx.beginPath(); ctx.arc(X, Y, r * k, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke();
+      }
       itemBox(ctx, X, Y + bob, S, info.icon, info.color);
     }
   }
