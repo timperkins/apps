@@ -1,13 +1,14 @@
 // Thunder Drift: an arcade 3D racer. Drift to charge mini-turbos, hit boost pads, fly off jumps
 // and beat five rivals over 3 laps on 4 tracks. This file is the menus, HUD, controls and loop;
 // sim.ts runs the race and render.ts draws it.
+import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { recordStat } from '../../hub/account';
 import { CARS, DIFFICULTY, DRIFT_COLORS, LAPS, PAINTS, RIVALS, TRACKS } from './data';
 import { buildTrack, type Track } from './track';
-import { Race, type Car, type Input } from './sim';
+import { CARDS, Race, type Car, type Input } from './sim';
 import { View } from './render';
 import { engineOff, engineOn, engineSet, isMuted, musicOff, musicOn, setMuted, sfx, stopAll, unlockAudio } from './audio';
 
@@ -208,6 +209,7 @@ const game: GameModule = {
       RIVALS.forEach((r, k) => {
         const c = race!.addCar(CARS[(k + 1 + save.car) % CARS.length], r.name, r.color, false, slots[k]);
         c.skill = skills[k];
+        if (k === 0 && advanced()) { c.king = true; c.name = 'Thunder King'; c.color = '#ffd23f'; c.skill = 1.09; }
       });
       player = race.addCar(CARS[save.car], 'You', PAINTS[save.paint], true, 4);
       for (const c of race.cars) view!.addCar(c);
@@ -293,6 +295,7 @@ const game: GameModule = {
 
     function startRace() {
       unlockAudio();
+      resetPerks();
       newRace(false);
       phase = 'race';
       paused = false;
@@ -539,10 +542,30 @@ const game: GameModule = {
             if (me) sfx('charge', e.power);
             break;
           case 'coin':
-            if (me) { sfx('coin'); view.burst(e.x!, e.car.y + 1.2, e.z!, '#ffd23a', 10, 5); }
+            if (me) {
+              sfx('coin');
+              gameEvent('coin', 1);
+              view.burst(e.x!, e.car.y + 1.2, e.z!, '#ffd23a', 10, 5);
+              if (advanced() && race.charge > 0 && race.charge < race.boltCost) say(`⚡ ${race.charge}/${race.boltCost}`, 'td-m-boost', 0.6);
+            }
             break;
           case 'lap':
+            if (me) offerCards(e.car.lap === LAPS ? 'Final lap!' : `Lap ${e.car.lap}!`, CARDS);
             if (me) { sfx('lap'); say(e.car.lap === LAPS ? 'FINAL LAP!' : `LAP ${e.car.lap}`, 'td-m-lap', 1.6); }
+            break;
+          case 'zap':
+            for (let h = 0; h < 7; h++) view.burst(e.car.x + (Math.random() - 0.5) * 1.5, e.car.y + 1 + h * 1.6, e.car.z + (Math.random() - 0.5) * 1.5, h % 2 ? '#ffffff' : '#7ad8ff', 8, 4);
+            if (me || near) sfx('bump', 12);
+            if (me) view.shake = 0.6;
+            else gameEvent('ko', 1);
+            say(me ? '⚡ ZAPPED!' : `⚡ Zapped ${e.car.name.split(' ')[1]}!`, 'td-m-boost', 1.2);
+            break;
+          case 'warn':
+            sfx('charge', 3);
+            say('👑⚡ Lightning is coming! DRIFT!', 'td-m-t3', 1.4);
+            break;
+          case 'charge':
+            say('🛡️ Dodged it!', 'td-m-t1', 1);
             break;
           case 'finish':
             if (me) {

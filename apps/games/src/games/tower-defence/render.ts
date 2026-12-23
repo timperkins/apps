@@ -1,4 +1,5 @@
 // Tower Defence: drawing. Everything is drawn in code with thick outlines for a cartoon look.
+import { towerStats } from './sim';
 import { COLS, ENEMIES, ROWS, TILE, TOWER, WORLD_H, WORLD_W, type Theme, type TowerId } from './data';
 import type { Enemy, Game, Tower } from './sim';
 
@@ -290,7 +291,7 @@ function eyes(ctx: CanvasRenderingContext2D, x: number, y: number, gap: number, 
 
 function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game) {
   const def = ENEMIES[e.type];
-  const sz = def.size * (e.mini ? 0.6 : 1);
+  const sz = def.size * (e.mini ? 0.6 : 1) * (e.rank === 'king' ? 1.5 : 1);
   const bob = Math.abs(Math.sin(e.walk)) * 2.5;
   const look = Math.cos(e.angle) >= 0 ? 1 : -1;
   ctx.save();
@@ -301,6 +302,17 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game) {
   ctx.ellipse(0, sz * 0.7, sz, sz * 0.4, 0, 0, Math.PI * 2);
   ctx.fill();
   if (e.type === 'ghost' && e.faded) ctx.globalAlpha = 0.28;
+  if (e.rank) { // golden thieves glow, the king wears a crown
+    ctx.fillStyle = 'rgba(255,210,60,.4)';
+    ctx.beginPath();
+    ctx.arc(0, -bob, sz * 1.35, 0, Math.PI * 2);
+    ctx.fill();
+    if (e.rank === 'king') {
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(-sz * 0.5, -sz * 1.65 - bob, sz, sz * 0.25);
+      for (const q of [-0.5, -0.13, 0.24]) ctx.fillRect(sz * q, -sz * 1.95 - bob, sz * 0.26, sz * 0.4);
+    }
+  }
   ctx.translate(0, -bob);
   ctx.scale(look, 1);
   ctx.strokeStyle = INK;
@@ -912,14 +924,14 @@ export function render(ctx: CanvasRenderingContext2D, g: Game, bg: HTMLCanvasEle
   for (const th of things) th.draw();
 
   // Selected tower range.
-  if (ui.selected) range(ctx, ui.selected.x, ui.selected.y, TOWER[ui.selected.type].levels[ui.selected.level].range, true);
+  if (ui.selected) range(ctx, ui.selected.x, ui.selected.y, towerStats(ui.selected.type, ui.selected.level).range, true);
 
   // Ghost of the tower being placed.
   if (ui.placing && ui.hover) {
     const x = ui.hover.col * TILE + TILE / 2;
     const y = ui.hover.row * TILE + TILE / 2;
     const ok = g.canBuild(ui.hover.col, ui.hover.row) && g.coins >= TOWER[ui.placing].cost;
-    range(ctx, x, y, TOWER[ui.placing].levels[0].range, ok);
+    range(ctx, x, y, towerStats(ui.placing, 0).range, ok);
     ctx.globalAlpha = 0.7;
     drawTowerShape(ctx, ui.placing, 0, -Math.PI / 2, t, x, y);
     ctx.globalAlpha = 1;

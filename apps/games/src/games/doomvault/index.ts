@@ -1,5 +1,7 @@
 // Doomvault: an action roguelike. Pick a hero, fight down 12 random floors of the vault,
 // grab loot and upgrades, and beat King Gloop, Rattlebones and Infernox the Ember Wyrm.
+import { aimAt } from '../../hub/mods/aim';
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { HEROES, LAST_FLOOR, RARITY_COLOR, XP_FOR_LEVEL, type HeroId, type Upgrade, type BossDef } from './data';
@@ -275,6 +277,7 @@ const game: GameModule = {
       const h = HEROES.find((q) => q.id === hero)!;
       abSpecialIcon.textContent = h.id === 'knight' ? '🌪️' : h.id === 'ranger' ? '🏹' : '☄️';
       $('[data-ab="special"] small').textContent = touchMode ? '' : 'R-click/Q';
+      resetPerks();
       run = new Run(hero, {
         levelUp: (choices) => pickCards('LEVEL UP!', 'Pick one power:', choices, false),
         chest: (choices, big) => pickCards(big ? 'BOSS TREASURE!' : 'TREASURE CHEST!', 'Pick one:', choices, big),
@@ -468,7 +471,13 @@ const game: GameModule = {
     showTitle();
     raf = requestAnimationFrame(frame);
 
+    const offAim = aimAt(() => {
+      if (!run) return [];
+      const g = run, r = canvas.getBoundingClientRect(), z = g.zoomFor(W, H);
+      return g.monsters.filter((m) => !m.dead && m.spawnT <= 0).map((m) => ({ x: r.left + (W / 2 + (m.x - g.cam.x) * z) / dpr, y: r.top + (H / 2 + (m.y - g.cam.y) * z) / dpr }));
+    });
     return () => {
+      offAim();
       stopped = true;
       cancelAnimationFrame(raf);
       removeEventListener('keydown', onKey);

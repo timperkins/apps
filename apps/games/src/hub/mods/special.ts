@@ -206,6 +206,60 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Golden carrots that take moves off your count', 'Pick a power card after every garden, like hopping over a crate'],
   },
+  'kage-rush': {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Nothing takes your hearts.'), p('mega', '💪', 'Mega strong', 'Every oni falls in one hit.'),
+      rich, magnet, moon,
+      p('sleepy', '🐢', 'Slow run', 'Run at seven tenths of the speed.'),
+      p('airjumps', '🪽', 'Endless jumps', 'Jump in the air as often as you want.'),
+      p('dashes', '💨', 'Endless dashes', 'Dash again right away.'),
+      p('blade', '🗡️', 'Giant sword', 'Your slash reaches twice as far.'),
+      p('stars', '✴️', 'Star thrower', 'Every slash throws two stars.'),
+      p('ki', '🔮', 'Shadow power', 'Shadow Mode fills up six times as fast.'),
+    ],
+    advanced: ['Pick a power card every 500 m', 'The 👑 Oni King jumps in every 1,000 m', 'Golden ninjas full of coins'],
+  },
+  'tower-defence': {
+    mods: [
+      p('god', '🔮', 'Magic vault', 'Stolen orbs always fly home.'), p('mega', '💪', 'Mega towers', 'Towers hit four times as hard.'),
+      p('quick', '⚡', 'Super quick towers', 'Towers shoot more than twice as fast.'), rich, sleepy('thieves'),
+      p('far', '🔭', 'Eagle eyes', 'Towers reach half as far again.'),
+      p('storm', '🌩️', 'Thunder cloud', 'Lightning keeps hitting the thieves.'),
+    ],
+    advanced: ['Pick a power card after every other wave', 'The 👑 Thief King comes every 5 waves', 'Golden thieves that pay five times as much'],
+  },
+  doomvault: {
+    mods: [
+      god, mega, quick, rich, magnet, sleepy('monsters'),
+      p('multishot', '🔱', 'Four more', 'Four more arrows, bolts or sword waves.'),
+      p('dashes', '💨', 'Endless dashes', 'Dash again right away.'),
+      p('special', '🌟', 'Special, special, special', 'Your special move is ready almost right away.'),
+      p('smart', '📚', 'Fast learner', 'You level up three times as fast.'),
+      p('storm', '🌩️', 'Storm cloud', 'Lightning keeps hitting the closest monster.'),
+    ],
+    advanced: ['Pick an extra power card on every floor', 'Glowing monsters that are speedy, tough or spit', 'Ambushes that pay with a chest'],
+  },
+  'haunted-house': CLICKER,
+  'stack-siege': {
+    mods: [
+      p('god', '👑', 'Unbeatable king', 'Your king can’t be hurt.'), p('mega', '💪', 'Mega shots', 'Your shots hit four times as hard.'),
+      p('quick', '⚡', 'Super quick loading', 'Your weapons load three times as fast.'), rich,
+      p('sleepy', '😴', 'Sleepy rivals', 'Rivals load half as fast.'),
+      p('triple', '🔱', 'Triple shot', 'Every weapon fires three shots.'),
+      p('boom', '💥', 'Everything explodes', 'All your shots blow up.'),
+    ],
+    advanced: ['Pick a power card before every battle', 'A 🐉 dragon flies over and bombs one of the castles'],
+  },
+  'thunder-drift': {
+    mods: [
+      p('god', '🛡️', 'Lightning-proof', 'Lightning can’t slow you down.'), p('mega', '🚀', 'Mega engine', 'Drive a third faster.'),
+      p('nitro', '🔥', 'Endless nitro', 'Your nitro never runs out.'), magnet,
+      p('moon', '🌙', 'Moon ramps', 'Fly much farther off the ramps.'), sleepy('rivals'),
+      p('glue', '🛞', 'Glue tires', 'No more sliding.'),
+      p('ghost', '👻', 'Ghost car', 'Drive right through the others.'),
+    ],
+    advanced: ['Pick a power card after every lap', 'Grab coins to zap the car in front', 'The 👑 Thunder King is faster and zaps back: drift to dodge'],
+  },
   tanks: tankExtras,
   tanks2: tankExtras,
 };

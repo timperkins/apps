@@ -3,6 +3,7 @@
 // You choose how much they pay, but if it's too much they will slow down in coming. Your goal is to get
 // 10,000,000,000 g.coins. Also you can use g.coins to get a bigger house. Also you can buy posters and signs
 // etc. to get bonus customers." Original code and art, all drawn in code.
+import { clicker } from '../../hub/mods/clicker';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
@@ -198,6 +199,21 @@ const game: GameModule = {
       S.coins += n;
       S.made += n;
     };
+    const boost = clicker({
+      stage, thing: 'g.coins', raider: { name: 'Coin bandit', skin: '#9fd08a', shirt: '#4a3a7a', legs: '#2a2440', eyes: '#ffe23a' },
+      have: () => S.coins, made: () => S.made, perSec: () => income(S) * boost.income(), perTap: () => booTip(),
+      earn: (n) => { earn(n); }, lose: (n) => { S.coins = Math.max(0, S.coins - n); },
+      tap: () => boo(HOUSE_X + (Math.random() - 0.5) * 140, GROUND - 40 - Math.random() * 90), fmt: (n) => fmt(n),
+    });
+    const booTip = () => Math.max(1, Math.floor(S.price * 0.5 * boost.tapPower()));
+    const boo = (wx: number, wy: number) => {
+      const tip = booTip();
+      earn(tip);
+      sfx.boo();
+      float(wx, wy - 10, 'BOO!', '#e8d8ff', 26);
+      float(wx + 10, wy + 14, `+${fmt(tip)}`, '#ffe23a', 15, true);
+      for (const p of walkers) if (p.phase !== 'inside' && Math.hypot(p.x - wx, p.y - wy) < 80) p.jump = 1;
+    };
     const syncPrice = () => {
       if (!S.priceSet) S.price = fairPrice(S);
     };
@@ -348,7 +364,7 @@ const game: GameModule = {
       v('coins').textContent = fmt(S.coins);
       v('coins').title = full(S.coins);
       const rate = visitorRate(S);
-      const inc = income(S);
+      const inc = income(S) * boost.income();
       v('rate').textContent = `+${inc < 10 ? inc.toFixed(1) : fmt(inc)} a second`;
       v('price').textContent = fmt(S.price);
       v('mood').textContent = moodText[mood(S)];
@@ -470,7 +486,7 @@ const game: GameModule = {
       const wx = (e.clientX - r.left - ox) / k;
       const wy = (e.clientY - r.top - oy) / k;
       if (bus && Math.abs(wx - bus.x) < 60 && wy > ROAD_Y - 80 && wy < ROAD_Y + 20) {
-        const bonus = Math.max(30, Math.floor(income(S) * 45));
+        const bonus = Math.max(30, Math.floor(income(S) * boost.income() * 45));
         const people = Math.max(12, Math.floor(visitorRate(S) * 45));
         earn(bonus);
         S.visitors += people;
@@ -482,14 +498,10 @@ const game: GameModule = {
         busT = 70 + Math.random() * 60;
         return;
       }
-      const tip = Math.max(1, Math.floor(S.price * 0.5));
-      earn(tip);
+      boost.tapped();
+      boo(wx, wy);
       booTaps++;
       if (booTaps === 8) tipEl.hidden = true;
-      sfx.boo();
-      float(wx, wy - 10, 'BOO!', '#e8d8ff', 26);
-      float(wx + 10, wy + 14, `+${fmt(tip)}`, '#ffe23a', 15, true);
-      for (const p of walkers) if (p.phase !== 'inside' && Math.hypot(p.x - wx, p.y - wy) < 80) p.jump = 1;
     });
 
     const onKey = (e: KeyboardEvent) => {
@@ -571,7 +583,7 @@ const game: GameModule = {
             if (p.wp === 0 && !p.paid) {
               p.paid = true;
               p.wait = 0.35;
-              const got = p.n * S.price;
+              const got = Math.floor(p.n * S.price * boost.income());
               earn(got);
               S.visitors += p.n;
               scaredSinceStat += p.n;
@@ -661,6 +673,7 @@ const game: GameModule = {
         S.time += dt;
         syncPrice();
         stepPeople(dt);
+        boost.step(dt);
         screamT -= dt;
         busT -= dt;
         if (!bus && busT <= 0 && S.made > 50) {

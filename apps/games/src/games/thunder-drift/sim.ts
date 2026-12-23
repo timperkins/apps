@@ -1,7 +1,18 @@
 // The race itself: car handling, drifting, boosts, jumps, bumps, rivals' driving and lap counting.
 // Pure numbers (no drawing), so it can be run headless to check the rivals can finish.
+import { advanced, modOn, perk, type Card } from '../../hub/mods/state';
 import { DIFFICULTY, DRIFT_BOOST, DRIFT_LEVELS, GRAVITY, LAPS, type CarDef } from './data';
 import { locate, nearest, wrapAngle, type Track } from './track';
+
+/** The cards Advanced mode offers after every lap. */
+export const CARDS: Card[] = [
+  { id: 'engine', icon: '🏎️', name: 'Bigger engine', note: 'Drive 6% faster.', max: 4 },
+  { id: 'tank', icon: '🔥', name: 'Bigger tank', note: 'Nitro lasts half as long again.', max: 3 },
+  { id: 'grip', icon: '🛞', name: 'Sticky tires', note: 'Turn sharper and slide less.', max: 3 },
+  { id: 'magnet', icon: '🧲', name: 'Coin magnet', note: 'Grab coins from much farther away.', max: 2 },
+  { id: 'bolt', icon: '⚡', name: 'Bigger bolts', note: 'Your lightning needs one coin less and stops them longer.', max: 3 },
+  { id: 'rod', icon: '🗼', name: 'Lightning rod', note: 'The Thunder King can’t zap you.', max: 1 },
+];
 
 export interface Input {
   steer: number; // -1 left … 1 right
@@ -52,11 +63,15 @@ export interface Car {
   skill: number;
   aiNitroT: number;
   braking: boolean;
+  /** Seconds left of being zapped (Advanced mode). */
+  zapT: number;
+  /** The Thunder King, the boss rival in Advanced mode. */
+  king?: boolean;
 }
 
 /** Things that happened this step, for sounds and sparks. */
 export interface SimEvent {
-  kind: 'wall' | 'bump' | 'land' | 'pad' | 'miniturbo' | 'lap' | 'finish' | 'coin' | 'driftLvl' | 'nitro';
+  kind: 'wall' | 'bump' | 'land' | 'pad' | 'miniturbo' | 'lap' | 'finish' | 'coin' | 'driftLvl' | 'nitro' | 'zap' | 'warn' | 'charge';
   car: Car;
   power?: number;
   x?: number;
@@ -77,6 +92,10 @@ export class Race {
   time = -3.5; // counts up from the countdown; the race starts at 0
   events: SimEvent[] = [];
   done = false;
+  /** Coins saved up for the next lightning bolt. */
+  charge = 0;
+  private kingT = 14;
+  private warned = false;
   diff = DIFFICULTY[1];
 
   constructor(public tr: Track) {
@@ -101,7 +120,7 @@ export class Race {
       h: Math.atan2(tr.tx[i], tr.tz[i]), steer: 0, speed: 0, slip: 0, air: false, airT: 0,
       drift: 0, driftT: 0, driftLvl: 0, boostT: 0, boostLvl: 0, nitro: 0.35, nitroOn: false,
       idx: i, lap: 0, half: true, lapStart: 0, lastLap: 0, bestLap: 0, finished: false, finishTime: 0, place: slot + 1, wrongT: 0,
-      laneOff: side, laneT: 0, skill: 1, aiNitroT: 3 + Math.random() * 5, braking: false,
+      laneOff: side, laneT: 0, skill: 1, aiNitroT: 3 + Math.random() * 5, braking: false, zapT: 0,
     };
     this.cars.push(car);
     return car;
@@ -122,9 +141,41 @@ export class Race {
       else input = this.drive(c, player, dt);
       this.move(c, input, dt);
     }
-    this.bumps();
+    if (!(modOn('ghost') && player)) this.bumps();
     if (racing) this.rank();
+    if (racing && player && !player.finished && advanced()) this.storm(player, dt);
     for (const coin of this.coins) if (coin.takenT > 0) coin.takenT -= dt;
+  }
+
+  /** Coins your next bolt needs. */
+  get boltCost() { return Math.max(2, 5 - perk('bolt')); }
+
+  private zap(c: Car, secs: number) {
+    c.zapT = secs;
+    c.drift = 0;
+    c.boostT = 0;
+    this.events.push({ kind: 'zap', car: c });
+  }
+
+  /** Your coins turn into lightning, and the Thunder King throws some back when you're ahead of him. */
+  private storm(p: Car, dt: number) {
+    if (this.charge >= this.boltCost) {
+      const gap = (c: Car) => this.progress(c) - this.progress(p);
+      const others = this.cars.filter((c) => c !== p && !c.finished && c.zapT <= 0);
+      const ahead = others.filter((c) => gap(c) > 0).sort((a, b) => gap(a) - gap(b));
+      const target = ahead[0] ?? others.sort((a, b) => gap(b) - gap(a))[0];
+      if (target) { this.charge = 0; this.zap(target, 1.6 + perk('bolt') * 0.5); }
+    }
+    const king = this.cars.find((c) => c.king);
+    if (!king || king.finished || perk('rod')) return;
+    if (this.progress(p) <= this.progress(king)) { this.kingT = Math.max(this.kingT, 5); this.warned = false; return; }
+    this.kingT -= dt;
+    if (this.kingT < 1.6 && !this.warned) { this.warned = true; this.events.push({ kind: 'warn', car: p }); }
+    if (this.kingT > 0) return;
+    this.kingT = 13;
+    this.warned = false;
+    if (p.drift !== 0 || p.air || modOn('god')) this.events.push({ kind: 'charge', car: p, power: -1 });
+    else this.zap(p, 0.9);
   }
 
   /** Let the computer drive a car (used for testing). */
@@ -176,7 +227,9 @@ export class Race {
   private move(c: Car, inp: Input, dt: number) {
     const tr = this.tr, d = c.def;
     const ai = !c.player || c.finished;
-    const speedMul = ai ? this.diff.speed * c.skill * ((c as Car & { rubber?: number }).rubber ?? 1) : 1;
+    const mine = c.player && !c.finished;
+    if (c.zapT > 0) c.zapT -= dt;
+    const speedMul = mine ? (1 + perk('engine') * 0.06) * (modOn('mega') ? 1.35 : 1) : ai ? (modOn('sleepy') ? 0.75 : 1) * this.diff.speed * c.skill * ((c as Car & { rubber?: number }).rubber ?? 1) : 1;
     const grip = tr.def.grip;
     const v0 = c.speed;
 
@@ -185,9 +238,10 @@ export class Race {
     // Boosts
     if (c.boostT > 0) c.boostT -= dt;
     c.nitroOn = inp.nitro && c.nitro > 0.02 && !c.air;
-    if (c.nitroOn) c.nitro = Math.max(0, c.nitro - dt * 0.38);
+    if (c.nitroOn) c.nitro = Math.max(0, c.nitro - (mine && modOn('nitro') ? 0 : (dt * 0.38) / (mine ? 1 + perk('tank') * 0.5 : 1)));
+    if (mine && modOn('nitro')) c.nitro = 1;
     const boosting = c.boostT > 0 || c.nitroOn;
-    const top = d.top * speedMul * (boosting ? 1.32 : 1);
+    const top = d.top * speedMul * (boosting ? 1.32 : 1) * (c.zapT > 0 ? 0.35 : 1);
 
     // Drifting: hold drift while turning at speed.
     if (c.drift === 0 && inp.drift && Math.abs(inp.steer) > 0.25 && v0 > 14 && !c.air) {
@@ -224,6 +278,7 @@ export class Race {
     } else {
       yaw = c.steer * d.turn * speedTurn * (v0 < 0 ? -1 : 1);
     }
+    if (mine) yaw *= 1 + perk('grip') * 0.07;
     c.h -= yaw * dt * (c.air && c.airT > 0.3 ? 0.4 : 1);
 
     // Split the velocity along the new heading.
@@ -248,7 +303,7 @@ export class Race {
 
     // Sideways grip: low while drifting, so the car slides. Most of the sideways speed the tyres
     // take away turns into forward speed, so cornering doesn't feel like hitting the brakes.
-    const g = c.air ? 0.3 : c.drift !== 0 ? 2.6 : d.grip * grip;
+    const g = c.air ? 0.3 : c.drift !== 0 ? 2.6 : d.grip * grip * (mine ? 1 + perk('grip') * 0.25 + (modOn('glue') ? 1.5 : 0) : 1);
     const vl0 = vl;
     vl *= Math.exp(-g * dt);
     if (!c.air && vf > 0) vf = Math.sqrt(vf * vf + (vl0 * vl0 - vl * vl) * (c.drift !== 0 ? 0.9 : 0.75));
@@ -292,7 +347,7 @@ export class Race {
 
     // Height: follow the road, fly off ramps and crests.
     if (c.air) {
-      c.vy -= GRAVITY * dt;
+      c.vy -= GRAVITY * (mine && modOn('moon') ? 0.4 : 1) * dt;
       c.y += c.vy * dt;
       c.airT += dt;
       if (c.y <= loc.y) {
@@ -328,9 +383,10 @@ export class Race {
     // Coins (only the player collects)
     if (c.player) for (const coin of this.coins) {
       if (coin.takenT > 0) continue;
-      if ((coin.x - c.x) ** 2 + (coin.z - c.z) ** 2 < 7 && Math.abs(coin.y - 1.2 - c.y) < 3) {
+      if ((coin.x - c.x) ** 2 + (coin.z - c.z) ** 2 < 7 * (1 + perk('magnet') * 3) * (modOn('magnet') ? 20 : 1) && Math.abs(coin.y - 1.2 - c.y) < 3) {
         coin.takenT = 12;
         c.nitro = Math.min(1, c.nitro + 0.06);
+        this.charge++;
         this.events.push({ kind: 'coin', car: c, x: coin.x, z: coin.z });
       }
     }

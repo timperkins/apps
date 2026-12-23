@@ -1,11 +1,12 @@
 // Tower Defence, from Tim's handwritten note: 6 kinds of thieves walk the path to your orbs,
 // each grabs 1/20 of them and walks back. Build towers (turret, inferno, laser, comet launcher,
 // meteorite, tesla and more) to pop them and get the orbs back.
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { ENEMIES, ENEMY_ORDER, LAST_WAVE, MAPS, ORBS, TILE, TOWER, TOWERS, WORLD_H, WORLD_W, waveGroups, type MapDef, type TowerId } from './data';
-import { Game } from './sim';
+import { Game, towerStats } from './sim';
 import { drawBackground, enemyIcon, render, towerIcon, type UiState } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 
@@ -119,6 +120,7 @@ const game: GameModule = {
 
     function start(map: MapDef) {
       unlockAudio();
+      resetPerks();
       g = new Game(map);
       g.onSfx = play;
       g.onEvent = onEvent;
@@ -308,7 +310,7 @@ const game: GameModule = {
         return;
       }
       const d = TOWER[t.type];
-      const L = d.levels[t.level];
+      const L = towerStats(t.type, t.level);
       const N = t.level < 2 ? d.levels[t.level + 1] : null;
       const stat = (label: string, a: number | string, b?: number | string) =>
         `<div><span>${label}</span><b>${a}${b !== undefined && b !== a ? ` <em>→ ${b}</em>` : ''}</b></div>`;
