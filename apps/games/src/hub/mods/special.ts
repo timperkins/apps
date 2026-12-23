@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'snowball-town': {
+    mods: [p('god', '😇', 'Can’t be hurt', 'Nobody can roll over you, and your snowman never falls apart.'), p('mega', '🏠', 'Mega sticky', 'Pick up things almost twice as big as you should.'), p('magnet', '🧲', 'Magnet', 'Things jump onto your snowball from farther away.'), p('turbo', '🛷', 'Turbo snow', 'Roll much faster.'), p('quick', '⚡', 'Super quick', 'Your snowman throws more than twice as fast.')],
+    advanced: ['Pick a power card each time you get big', 'Faster, meaner computer snowballs that chase you', 'Their snowmen aim better and dodge'],
+  },
   'squeeze-street': {
     mods: [rich, p('mega', '👐', 'Mega hands', 'You work four times as fast.'), p('turbo', '👟', 'Turbo shoes', 'Walk much faster.'), p('magnet', '🧲', 'Magnet', 'Lemons and money come to you from farther away.')],
     advanced: ['Pick a power card after every other thing you build', 'Raccoons sneak off with the money: catch them and get double back'],

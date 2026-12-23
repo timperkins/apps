@@ -100,6 +100,18 @@ From Tim's voice call: a mine with a secret spot where the diamonds never run ou
 - **Losing** a fight costs some money and walls, never the kingdom; townspeople rebuild broken walls. You can't attack other castles; beat one 3 to 5 times and it gives up.
 - Saved on this device (`diamond-mine-save-v1`). `npm run diamond-mine-check` plays the mine and a whole kingdom with bots. In dev, or with `?dmtest`, `window.__dm` has `sim()`.
 
+## Snowball Town
+
+You roll a tiny snowball through a town and everything you touch sticks to it, a bigger snowball rolls over a smaller one and takes its stuff, and at the end every snowball stands up as a snowman made of what it picked up, and the snowmen fight. 3D, up to 8 players, and computer snowballs fill in up to 5. Code in `src/games/snowball-town/`: what's in the town, how big it is and the town maker in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); shapes in `models.ts`; drawing in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`.
+
+- **One round** is 150 seconds of rolling, about a minute of fighting and 13 seconds of prizes (`ROLL`, `FIGHT`, `OVER`). Then the next town: morning, sunset, moonlight, and a new map each time.
+- **Everything comes from one clock** (`Sim.T`) and one seed: which town it is, which part of the round, and where the cars and people are. So every device has the same town without sending it. The host sends its clock with its snowball.
+- **Playing together** (`src/net/together.ts`): you move your own snowball on your own device; the host moves the computer ones. Whoever does something sends it (`took`, `hit`, `thr`, `bonk`) and whoever it happens to decides what it costs (`spill`, `ow`, `ko`). If the host's screen goes off, the next player looks after the computer snowballs.
+- **Sizes**: `need` in `KINDS` is how big a snowball must be to pick a thing up, `vol` how much it's worth. Check the pace with `npm run snowball-check` after changing them.
+- **Being rolled over** is never the end: you keep at least a third of the biggest snowball's size, you're safe for 4 seconds, and small snowballs grow faster (`grow`).
+- **Quick to draw**: one InstancedMesh for each kind of thing and color. Something that's stuck to a snowball is the same instance as before, it just moves with the ball, and only what's on the screen goes to the graphics card (`fill`).
+- `npm run snowball-check` plays six towns, then two devices with a slow connection that must agree on the town and the winner. In dev, or with `?sbtest`, `window.__sb` has `sim`, `gfx` and `tick`.
+
 ## Squeeze Street
 
 From Tim's voice call: "make a lemonade stand game where you start with a lemonade stand and you have to stand on it to sell lemonade, but then you can get someone to sell it from you for you. Then you can do more, like build a whole factory". 3D. Code in `src/games/squeeze-street/`: prices, places, upgrades and towns in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); people and buildings in `models.ts`; drawing in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`. Saved on this device (`squeeze-street-save-v1`).
