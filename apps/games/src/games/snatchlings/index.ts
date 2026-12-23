@@ -4,8 +4,9 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
-import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { autoJoinOn, autoJoinOrHost, hostAsked } from '../../hub/joinmode';
 import * as account from '../../hub/account';
+import { autoKeep, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { COLORS, CREATURES, RARITIES, fmt } from './data';
 import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
 import { CARDS, action, addPlayer, fromSnap, income, movePlayer, newState, priceFor, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
@@ -16,6 +17,8 @@ import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type 
 import { isMuted, sfx, toggleMute } from './sound';
 
 const ID = 'snatchlings';
+/** A game you can come back to: the whole world, and what brings the next power card. */
+interface Kept { s: State; nextCard: number }
 const NAME_KEY = 'snatchlings-name';
 const BOTS_KEY = 'snatchlings-bots';
 const JOIN_PARAM = 'snatch';
@@ -63,6 +66,7 @@ const game: GameModule = {
       stop?.();
       stop = null;
       const bots = Number(localStorage.getItem(BOTS_KEY) ?? 3);
+      const kept = keptNote(ID);
       el.innerHTML = `<div class="sn-menu">
         <button class="sn-back" data-a="exit">← Games</button>
         <canvas class="sn-hero" width="560" height="150"></canvas>
@@ -75,7 +79,8 @@ const game: GameModule = {
           <label class="sn-row">Computer snatchers
             <select class="sn-bots">${[0, 1, 2, 3, 4, 5].map((n) => `<option ${n === bots ? 'selected' : ''}>${n}</option>`).join('')}</select>
           </label>
-          <button class="sn-btn big" data-a="host">Host game</button>
+          ${kept ? `<button class="sn-btn big" data-a="keep">Keep playing<br><small>${esc(kept)}</small></button>` : ''}
+          <button class="sn-btn big${kept ? ' ghost' : ''}" data-a="host">${kept ? 'Start a new game' : 'Host game'}</button>
           <p class="sn-small">Friends join by scanning your QR code, or from "Join online" on their own device.</p>
         </div>
         <div class="sn-card">
@@ -111,6 +116,14 @@ const game: GameModule = {
         cancelAnimationFrame(raf);
         clearInterval(listTimer);
         void startHost(Number(el.querySelector<HTMLSelectElement>('.sn-bots')!.value));
+      };
+      const keepBtn = el.querySelector<HTMLButtonElement>('[data-a="keep"]');
+      if (keepBtn) keepBtn.onclick = () => {
+        const k = keptRun<Kept>(ID);
+        if (!k) return menu();
+        cancelAnimationFrame(raf);
+        clearInterval(listTimer);
+        void startHost(0, k);
       };
       const listEl = el.querySelector<HTMLDivElement>('.sn-list')!;
       const refresh = async () => {
@@ -308,17 +321,22 @@ const game: GameModule = {
 
     // ---------- host ----------
 
-    async function startHost(botCount: number) {
+    async function startHost(botCount: number, kept?: Kept) {
       const name = myName();
-      const s = newState();
-      addPlayer(s, 0, name, COLORS[0], false);
+      const s = kept?.s ?? newState();
+      if (kept) {
+        // friends from last time come back by joining again
+        for (const p of s.players.filter((x) => !x.bot && x.id !== 0)) removePlayer(s, p.id);
+        for (const p of s.players) if (p.id === 0) { p.name = name; p.input = { mx: 0, my: 0, grab: 0, bonk: 0 }; p.seen = { grab: 0, bonk: 0 }; }
+        s.events = [];
+      } else addPlayer(s, 0, name, COLORS[0], false);
       for (let i = 0; i < botCount; i++) addPlayer(s, 100 + i, botName(i), COLORS[(i + 1) % COLORS.length], true);
-      resetPerks();
+      if (!kept) resetPerks();
       if (advanced() && botCount) {
         s.king = 100;
         s.players.find((p) => p.id === 100)!.name = '👑 Snatch King';
       }
-      let nextCard = 8; // cash per second that brings the next power card
+      let nextCard = kept?.nextCard ?? 8; // cash per second that brings the next power card
       const ui = playScreen(true);
       let session: HostSession | null = null;
       let alive = true;
@@ -403,6 +421,7 @@ const game: GameModule = {
         }
       };
       const timer = window.setInterval(tick, 1000 / 60);
+      const stopKeep = autoKeep(() => keepRun(ID, `${fmt(s.players.find((p) => p.id === 0)?.cash ?? 0)}, +${fmt(income(s, s.players.find((p) => p.id === 0)?.base ?? 0))} a second`, { s, nextCard } satisfies Kept));
       const frame = () => {
         cam = camera(s, 0, ui.canvas.width, ui.canvas.height, cam);
         draw(ui.ctx, s, 0, cam, performance.now() / 1000);
@@ -411,6 +430,7 @@ const game: GameModule = {
       };
       raf = requestAnimationFrame(frame);
       stop = () => {
+        stopKeep();
         alive = false;
         clearInterval(timer);
         cancelAnimationFrame(raf);
@@ -540,7 +560,7 @@ const game: GameModule = {
     if (joinId) void startGuest({ id: joinId, name: 'your friend', world: '', players: 1, updated: 0 });
     else {
       menu();
-      if (autoJoinOn()) void autoStart();
+      if (autoJoinOn() && (hostAsked(ID) || !keptNote(ID))) void autoStart(); // a kept game waits for you in the menu
     }
 
     /** Tim's setting on the game picker: join an online game by itself, or host one with computer snatchers. */

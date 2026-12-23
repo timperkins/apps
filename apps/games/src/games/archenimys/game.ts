@@ -319,6 +319,17 @@ export class Game {
     this.nextStage();
   }
 
+  /** Carries on with a kept climb, just you: `was` is your old player id (hosting online changes it), `now` the new one. */
+  restore(s: State, was: string, now: string) {
+    s.players = s.players.filter((p) => p.id === was);
+    for (const p of s.players) p.id = now;
+    s.wolves = s.wolves.filter((w) => w.owner === was);
+    for (const w of s.wolves) w.owner = now;
+    this.s = s;
+    curWorld = s.world;
+    gameStarted();
+  }
+
   act(id: string, a: Act) {
     const p = this.player(id);
     if (!p) return;

@@ -92,6 +92,8 @@ export function setCardPage(f: typeof showCards) { showCards = f; }
 /** How many of a card you have (0 when Advanced mode is off or someone else is playing with you). */
 export const perk = (id: string) => (cur.advanced && !others ? taken[id] ?? 0 : 0);
 export const perksTaken = () => ({ ...taken });
+/** Puts the cards of a kept game back (hub/keep.ts). */
+export function setPerks(p: Record<string, number>) { taken = { ...p }; }
 /** Call when a new run starts. */
 export function resetPerks() { taken = {}; }
 /** Offers three random cards out of these. Does nothing outside Advanced mode or while friends are playing. */

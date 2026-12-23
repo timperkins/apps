@@ -7,6 +7,7 @@ const GAMES = new Set([
   'build-royale', 'ctf', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'mine', 'stick-man-wars',
   'darkness-rising', 'football', 'boing-up', 'beat-bop', 'popcorn', 'being-santa', 'deep-sneak',
   'hide-and-seek', 'escape-the-room', 'coin-flip',
+  'lifetime', 'pet-simulator', 'plaque-invader', 'tic-tac-toe', // their sounds are in tapsounds.ts
 ]);
 
 /** Shows the button for a game that needs it. Call what it returns when the game closes. */

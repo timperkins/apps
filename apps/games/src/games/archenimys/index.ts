@@ -4,7 +4,8 @@
 // archer or a monster.
 import './style.css';
 import type { GameModule } from '../types';
-import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { autoJoinOn, autoJoinOrHost, hostAsked } from '../../hub/joinmode';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import {
   ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
   isBossStage, upValue, xpNeed, type MonsterKind, type Offer,
@@ -15,6 +16,9 @@ import { listHosts, type HostInfo } from './net';
 import { Renderer, archerPicture, monsterPicture } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 
+const KEEP_ID = 'archenimys';
+/** A climb to come back to, and which player in it was you. */
+interface Kept { s: State; me: string }
 const NAME_KEY = 'archenimys-name';
 const BEST_KEY = 'archenimys-best';
 const MUTE_KEY = 'archenimys-muted';
@@ -172,13 +176,15 @@ const game: GameModule = {
 
     function titleScreen() {
       const best = Number(read(BEST_KEY, '0'));
+      const kept = keptNote(KEEP_ID);
       ui.innerHTML = `<div class="ar-panel ar-title">
         <h1>Archenimys</h1>
         <p class="ar-sub">Climb the tower. 50 stages. Don't get pinched.</p>
         <div class="ar-pics">${['pot', 'cactus'].map((k) => `<img src="${monsterPicture(k as MonsterKind, 80)}" alt="">`).join('')}<img src="${archerPicture(PLAYER_COLORS[0], 96)}" alt="" class="ar-big">${['stew', 'crab'].map((k) => `<img src="${monsterPicture(k as MonsterKind, 80)}" alt="">`).join('')}</div>
         <label class="ar-name">Your name <input maxlength="16" value="${esc(myName)}"></label>
         <div class="ar-col">
-          <button class="ar-btn ar-go" data-b="solo">▶ Play</button>
+          ${kept ? `<button class="ar-btn ar-go" data-b="keep">▶ Keep climbing <small>${kept}</small></button>` : ''}
+          <button class="ar-btn${kept ? '' : ' ar-go'}" data-b="solo">${kept ? 'New climb' : '▶ Play'}</button>
           <button class="ar-btn" data-b="host">👥 Host a game <small class="for-keys">Shift+Esc</small></button>
           <button class="ar-btn" data-b="join">🔍 Join a game</button>
           <button class="ar-btn" data-b="help">❓ How to play</button>
@@ -200,6 +206,7 @@ const game: GameModule = {
           sfx('click');
           const w = b.dataset.b;
           if (w === 'solo') startSolo();
+          else if (w === 'keep') keepClimbing();
           else if (w === 'host') void startHost();
           else if (w === 'join') show('join');
           else if (w === 'help') show('help');
@@ -314,6 +321,21 @@ const game: GameModule = {
       show('play');
     }
 
+    /** Remembers the climb you're running (friends in it can join again later), or forgets it when it's over. */
+    function remember() {
+      if (!g || guest || g.s.phase === 'lobby') return;
+      if (g.s.phase !== 'play') dropRun(KEEP_ID);
+      else keepRun(KEEP_ID, `${g.s.world > 1 ? `world ${g.s.world}, ` : ''}stage ${g.s.stage}`, { s: g.s, me: myId } satisfies Kept);
+    }
+    function keepClimbing() {
+      const k = keptRun<Kept>(KEEP_ID);
+      if (!k?.s.players.some((p) => p.id === k.me && p.role)) { dropRun(KEEP_ID); return show('title'); }
+      const gm = freshGame();
+      gm.restore(k.s, k.me, myId);
+      show('play');
+      openMenu(); // paused, so nobody bites you while you look around
+    }
+
     async function startHost() {
       if (guest) return;
       if (!g || screen === 'title' || screen === 'join' || screen === 'help') {
@@ -403,6 +425,7 @@ const game: GameModule = {
     }
 
     async function leave() {
+      remember();
       closeMenu();
       paused = false;
       if (host) {
@@ -1030,11 +1053,14 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     show('title');
-    if (autoJoinOn()) void autoStart();
+    const stopKeep = autoKeep(remember);
+    // a kept climb waits for you on the title page, so don't jump into an online game over it
+    if (autoJoinOn() && (hostAsked(KEEP_ID) || !keptNote(KEEP_ID))) void autoStart();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (import.meta.env.DEV) (window as any).__ar = { game: () => g, act };
 
     return () => {
+      stopKeep();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);

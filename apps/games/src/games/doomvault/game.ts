@@ -168,6 +168,21 @@ export class Run {
   hpScale() { return 1 + (this.floor - 1) * 0.24 + Math.max(0, this.floor - LAST_FLOOR) * 0.2; }
   dmgScale() { return 1 + (this.floor - 1) * 0.09; }
 
+  /** What to keep between floors. A kept run starts again at the top of the floor you were on. */
+  keep() {
+    return { hero: this.hero.id, floor: this.floor, stats: { ...this.stats }, p: { ...this.p }, powers: this.takenList.map((u) => u.id), time: this.time,
+      kills: this.kills, bossesBeaten: this.bossesBeaten, goldTotal: this.goldTotal, endless: this.endless };
+  }
+  restore(k: ReturnType<Run['keep']>) {
+    this.stats = k.stats;
+    this.p = k.p;
+    this.takenList = k.powers.map((id) => UPGRADES.find((u) => u.id === id)).filter((u) => !!u);
+    this.taken = {};
+    for (const u of this.takenList) this.taken[u.id] = (this.taken[u.id] ?? 0) + 1;
+    this.time = k.time; this.kills = k.kills; this.bossesBeaten = k.bossesBeaten; this.goldTotal = k.goldTotal; this.endless = k.endless;
+    this.startFloor(k.floor);
+  }
+
   startFloor(n: number) {
     this.floor = n;
     this.theme = THEMES[this.themeIndex()];

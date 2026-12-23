@@ -11,8 +11,10 @@ import {
 import { LETTERS, PLANS, recallText, type Mail } from './letters';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
 import { gameFinished, gameStarted } from '../../lab';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 
 const COOP_PREFIX = 'trom-tiny-kingdoms-';
+const KEEP_ID = 'tiny-kingdoms';
 const ORDERS: Order[] = ['follow', 'defend', 'attack'];
 const ORDER_TEXT: Record<Order, string> = { follow: 'Follow me', defend: 'Guard castle', attack: 'Attack!' };
 const ORDER_ICON: Record<Order, string> = { follow: '🚩', defend: '🛡️', attack: '⚔️' };
@@ -529,9 +531,11 @@ const game: GameModule = {
     })();
     const showTitle = () => {
       titleEl.hidden = false;
+      const kept = keptNote(KEEP_ID);
       titleEl.innerHTML = `<div class="tk-card">
         <div class="tk-logo"><span>Tiny Kingdoms</span></div>
         <p class="tk-sub">Grow your kingdom, train an army and knock down the Black castle. Up to 4 players.</p>
+        ${kept ? `<button class="tk-btn" data-c="keep">▶ Keep playing<small>${kept}</small></button>` : ''}
         <div class="tk-setup">
           <button class="tk-btn ghost" data-c="black">🏰 Black castle: <b>${setup.black ? 'On' : 'Off'}</b><small>${setup.black ? 'Team up against it' : 'Everyone for themselves'}</small></button>
           <button class="tk-btn ghost" data-c="bots">🤖 Computer kingdoms: <b>${setup.bots}</b><small>${setup.bots ? 'They take the empty corners' : 'Tap for more'}</small></button>
@@ -556,6 +560,7 @@ const game: GameModule = {
       if (c === 'exit') onExit();
       if (c === 'help') titleEl.innerHTML = `<div class="tk-card tk-help">${HELP}<button class="tk-btn" data-c="back">Back</button></div>`;
       if (c === 'back') showTitle();
+      if (c === 'keep') keepPlaying();
       if (c === 'black' || c === 'bots') {
         if (c === 'black') setup.black = !setup.black; else setup.bots = (setup.bots + 1) % 4;
         try { localStorage.setItem('tiny-kingdoms-setup', JSON.stringify(setup)); } catch { /* ignore */ }
@@ -564,21 +569,35 @@ const game: GameModule = {
       if (c === 'join') coopMenu(wrap, { title: 'Tiny Kingdoms', prefix: COOP_PREFIX, canHost: false, onJoined: s => { void artLoad.then(() => startFriend(s)); } });
     });
 
-    const start = async (d: Difficulty) => {
+    /** Remembers a game you play without friends, or forgets it when it's over. */
+    const remember = () => {
+      if (!g || !playing || net) return;
+      if (g.state !== 'play' || ended) dropRun(KEEP_ID);
+      else keepRun(KEEP_ID, `${{ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[g.diff]}, wave ${g.wave}, ${fmtTime(g.time)}`, g.keep());
+    };
+    const keepPlaying = () => {
+      const k = keptRun<ReturnType<Game['keep']>>(KEEP_ID);
+      if (k) void start(k.diff, k); else showTitle();
+    };
+    const start = async (d: Difficulty, kept?: ReturnType<Game['keep']>) => {
       titleEl.innerHTML = `<div class="tk-card"><h2>Building the island…</h2></div>`;
       await artLoad;
       if (stopped) return;
-      const seed = (Math.random() * 1e9) | 0;
+      const seed = kept?.seed ?? (Math.random() * 1e9) | 0;
       me = 0;
-      g = new Game(seed, d, setup);
-      g.addKingdom(0);
-      for (let i = 0; i < setup.bots; i++) g.addBot();
+      g = new Game(seed, d, kept ? { black: kept.black, bots: 0 } : setup);
+      if (kept) g.restore(kept);
+      else {
+        g.addKingdom(0);
+        for (let i = 0; i < setup.bots; i++) g.addBot();
+      }
       if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __tk: Game }).__tk = g;
       ren = new Renderer(canvas, seed);
       ren.setNodes(g.nodes());
       ren.resize();
       beginPlay();
-      toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle! And watch for letters from the Black King.' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
+      if (kept) toast('Welcome back! Your kingdom is just how you left it.');
+      else toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle! And watch for letters from the Black King.' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
       orderBtn.innerHTML = `${ORDER_ICON.follow} ${ORDER_TEXT.follow}`;
     };
     const beginPlay = () => {
@@ -589,6 +608,7 @@ const game: GameModule = {
       last = performance.now();
     };
     const toTitle = () => {
+      remember();
       net?.close();
       net = null;
       refreshBadge();
@@ -678,8 +698,10 @@ const game: GameModule = {
     const onResize = () => ren?.resize();
     window.addEventListener('resize', onResize);
     showTitle();
+    const stopKeep = autoKeep(remember);
 
     return () => {
+      stopKeep();
       stopped = true;
       cancelAnimationFrame(raf);
       net?.close();
