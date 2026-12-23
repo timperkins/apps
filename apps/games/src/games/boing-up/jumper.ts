@@ -1,6 +1,6 @@
 // The jumper: you, from My Character, drawn on a canvas in parts (Tim's page: "it should all be made in parts: head,
 // hair, body and legs"). The legs squash when you land, the arms go up while you fly, and the cape flaps.
-import { lookOf, drawBlocky } from '../../hub/blocky';
+import { lookOf, drawBlocky, type Walk } from '../../hub/blocky';
 import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/character';
 
 const SAVE_KEY = 'character-v1';
@@ -23,6 +23,10 @@ export interface Pose {
   facing?: number;
   /** Seconds, for the cape. */
   t?: number;
+  /** Walking (from gait() in hub/blocky). */
+  walk?: Walk;
+  /** Seen from behind. */
+  back?: boolean;
   /** Knocked out: X eyes. */
   ko?: boolean;
 }
@@ -30,7 +34,7 @@ export interface Pose {
 /** Draws the jumper with its feet at (0, 0). `size` is how tall it is on screen, feet to the top of the head. */
 export function drawJumper(ctx: CanvasRenderingContext2D, c: Character, size: number, pose: Pose = {}) {
   drawBlocky(ctx, 0, 0, size, lookOf(c), {
-    look: (pose.facing ?? 1) < 0 ? -0.45 : 0.45, arms: pose.arms, squash: pose.squash, ko: pose.ko, noShadow: true,
+    look: (pose.facing ?? 1) < 0 ? -0.45 : 0.45, arms: pose.arms, squash: pose.squash, ko: pose.ko, walk: pose.walk, back: pose.back, noShadow: true,
     wind: Math.sin((pose.t ?? 0) * 9) * 0.4 - (pose.facing ?? 1) * 0.5,
   });
 }
