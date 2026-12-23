@@ -837,7 +837,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'hide-and-seek',
     title: 'H&S',
-    tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
+    tagline: 'Hide and seek where hiders have to make a noise now and then: a tiny squeak is safe, but a GIANT BURP is worth way more points! Join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#6fb24e"/>
       <path d="M0 50H120V60H0Z" fill="#c9b48a"/>

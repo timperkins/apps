@@ -525,10 +525,12 @@ export const RULES: Record<string, GameRules> = {
       'The host picks how many **seekers** (picked at random) and how long a round is.',
       'Hiders get **20 seconds** to hide while the seekers\' screens are dark.',
       'Hiders have **2 hearts**; a seeker\'s bat does 1. Seekers are a bit faster. A caught hider becomes a seeker.',
+      '🔊 **Noises**: now and then every hider **has to make a noise**, and picks which. 🐭 A **tiny squeak** is safe (1 point), a 🦆 **quack** is risky (3), and a 💨 **GIANT BURP** shows everybody exactly where you are, but it\'s worth **10 points**! Don\'t pick and you get the hiccups for 0.',
+      'Noise points count **double** if nobody ever finds you. The best noise maker is named at the end of the round.',
       'You only see what\'s in your line of sight: walls, trees and tall blocks block it.',
       'Powers: **Spook** goes invisible, **Moss Monster** turns into a block, **Zoomer** gets super speed, **Echo** sends out a fake copy.',
     ],
-    keys: ['WASD / arrows move', 'Space or click swing', 'E or Shift use your power', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons'],
+    keys: ['WASD / arrows move', 'Space or click swing', 'E or Shift use your power', '1, 2 and 3 pick a noise', 'Esc pause', 'Phones: drag on the left to walk, 🏏 and ✨ buttons, tap a noise to pick it'],
   },
   citys: {
     goal: 'Live a happy town life: farm, make friends, upgrade your house, marry and start a family.',

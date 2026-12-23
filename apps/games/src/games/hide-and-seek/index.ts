@@ -2,19 +2,20 @@
 // a letter/number code, or the online list), pick a character, then hide in a big village full of random
 // blocks while the seekers hunt you with bats.
 import { PROP_NAMES, WIGGLE } from './props';
+import { BURP, HICCUP, NOISES, PICK_TIME, playNoise } from './noises';
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { advanced, setSetting, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
-import { playerName, recordStat } from '../../hub/account';
+import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { PAD, makeLobby, makeVillage, move, tileAt, type GameMap } from './map';
 import {
   BAT_COOLDOWN, CHARACTERS, HIDE_TIME, HIDER, HIDER_HEARTS, Host, LOBBY, MAX_SEEKERS, MOSS, RADIUS, ROUND_CHOICES, SEEKER, WATCH,
   CARDS, disguised, speedOf, unpackP, type Decoy, type Fx, type P, type Phase, type Settings, type ToFriend, type ToHost,
 } from './sim';
-import { canSeePlayer, character, draw, tileSize, type Look, type Particle, type View } from './render';
+import { RING_TIME, canSeePlayer, character, draw, drawNoises, tileSize, type Look, type Particle, type View } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { SnapBuffer, lerp } from '../../net/smooth';
 
@@ -36,7 +37,7 @@ const game: GameModule = {
         <div class="hs-banner" hidden></div>
         <div class="hs-blind" hidden></div>
         <div class="hs-lobby"></div>
-        <div class="hs-touch"><div class="hs-stick" hidden><i></i></div><button class="hs-bat" data-a="bat" hidden>🏏</button><button class="hs-power" data-a="power" hidden>✨</button><button class="hs-morph" data-a="morph" hidden>🎭</button></div>
+        <div class="hs-touch"><div class="hs-stick" hidden><i></i></div><button class="hs-bat" data-a="bat" hidden>🏏</button><button class="hs-power" data-a="power" hidden>✨</button><button class="hs-morph" data-a="morph" hidden>🎭</button><div class="hs-noise" hidden></div></div>
         <div class="hs-pop hs-invite" hidden></div>
         <div class="hs-pop hs-pause" hidden><div class="hs-card"><h2>Paused</h2><p>The game keeps going for everyone else.</p><button class="hs-go" data-a="resume">Keep playing</button><button class="hs-ghost" data-a="leave">Leave game</button></div></div>
       </div>
@@ -48,7 +49,7 @@ const game: GameModule = {
     const screen = $('.hs-screen'), play = $('.hs-play');
     const phaseEl = $('.hs-phase'), meEl = $('.hs-me'), toastsEl = $('.hs-toasts'), bannerEl = $('.hs-banner'), blindEl = $('.hs-blind');
     const lobbyEl = $('.hs-lobby'), inviteEl = $('.hs-invite'), pauseEl = $('.hs-pause');
-    const batBtn = $('.hs-bat'), powerBtn = $('.hs-power'), morphBtn = $('.hs-morph'), stick = $('.hs-stick');
+    const batBtn = $('.hs-bat'), powerBtn = $('.hs-power'), morphBtn = $('.hs-morph'), noiseEl = $('.hs-noise'), stick = $('.hs-stick');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -73,6 +74,9 @@ const game: GameModule = {
     type Snap = Extract<ToFriend, { t: 's' }>;
     let snaps = new SnapBuffer<Snap>();
     let lastSnapTime = -1;
+    /** Pick a noise until this host time, and the rings to draw. */
+    let noiseEnd = 0;
+    let rings: { x: number; y: number; n: number; at: number; mine: boolean }[] = [];
     let gems: number[][] = [], radar = 0; // Advanced mode, from the host
     // Prop Hunt, from the host
     let prop = false;
@@ -133,8 +137,9 @@ const game: GameModule = {
         <details class="hs-how"><summary>How to play</summary>
           <p>Everyone waits in the lobby (walk around!). Step on a pad to pick your character. The host picks how many seekers (up to 10) and they're chosen at random.</p>
           <p>Hiders get ${HIDE_TIME} seconds to hide while the seekers count. Hiders have 2 hearts. A seeker's bat does 1 heart. Seekers run 1.25× as fast. Get caught and you become a seeker too. If anyone is still hiding when time runs out, the hiders win.</p>
+          <p><b>Noises:</b> now and then every hider has to make a noise and picks which. 🐭 A tiny squeak is safe (1 point). 🦆 A quack is risky (3). 💨 A GIANT BURP shows everybody exactly where you are, but it's 10 points! Don't pick and you get the hiccups. Points count double if you're never found.</p>
           <ul>${CHARACTERS.map((c) => `<li><b>${c.name}:</b> ${c.power}</li>`).join('')}</ul>
-          <p>${touchMode ? 'Drag on the left to walk. Tap 🏏 to swing, ✨ for your power.' : 'WASD or arrows to walk. Space or click to swing the bat. E or Shift for your power.'}</p>
+          <p>${touchMode ? 'Drag on the left to walk. Tap 🏏 to swing, ✨ for your power.' : 'WASD or arrows to walk. Space or click to swing the bat. E or Shift for your power. 1, 2 or 3 to pick a noise.'}</p>
         </details>
       </div>`;
       const nameIn = screen.querySelector<HTMLInputElement>('.hs-name input')!;
@@ -288,7 +293,7 @@ const game: GameModule = {
         clockOffset = clockOffset == null ? sample : clockOffset + (sample - clockOffset) * 0.1;
       }
       const prevPhase = phase;
-      gems = s.g ?? []; radar = s.ra ?? 0; prop = !!s.prop; phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
+      gems = s.g ?? []; radar = s.ra ?? 0; noiseEnd = s.nz ?? 0; prop = !!s.prop; phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
       const seen = new Set<number>();
       for (const a of s.p) {
         const id = a[0];
@@ -324,6 +329,7 @@ const game: GameModule = {
         const won = (win.startsWith('Hiders') && p.role === HIDER) || (win.startsWith('Seekers') && p.role === SEEKER && !p.caught);
         if (won) recordStat(GAME_ID, 'Rounds won');
         if (p.role === HIDER) recordStat(GAME_ID, 'Times never found');
+        if (p.pts) recordBest(GAME_ID, 'Most noise points', p.pts);
         tone(won ? 660 : 220, 0.4);
       }
       if (phase === 'lobby') { particles.length = 0; lastPad = -1; }
@@ -349,6 +355,16 @@ const game: GameModule = {
         case 'swing': if (p && view().map && Math.hypot((f.x ?? 0) - me.x, (f.y ?? 0) - me.y) < 12) tone(f.id === myId ? 420 : 340, 0.08, 'triangle'); break;
         case 'stomp': stomps = stomps.filter((q) => hostTime() - q.at < 1); stomps.push({ x: f.x!, y: f.y!, at: hostTime() }); if (Math.hypot(f.x! - me.x, f.y! - me.y) < 14) tone(70, 0.35, 'square'); break;
         case 'wiggle': wiggle.set(f.id!, hostTime() + WIGGLE); if (f.id === myId) tone(520, 0.2, 'triangle'); break;
+        case 'noise': {
+          const N = NOISES[f.n ?? 0], d = Math.hypot(f.x! - me.x, f.y! - me.y), mine = f.id === myId;
+          if (!N || (!mine && d > N.hear)) break; // too far away to hear
+          rings = rings.filter((q) => now() - q.at < RING_TIME);
+          rings.push({ x: f.x!, y: f.y!, n: f.n ?? 0, at: now(), mine });
+          try { audio ??= new AudioContext(); playNoise(audio, f.n ?? 0, mine ? 1 : Math.max(0.15, 1 - d / 45)); } catch { /* no sound */ }
+          if (mine && N.pts) particles.push({ x: me.x, y: me.y - 0.9, vx: 0, vy: -0.8, life: 1.6, max: 1.6, color: '#8dff9a', size: 0.55, text: `+${N.pts}` });
+          if (mine && f.n === BURP && navigator.vibrate) navigator.vibrate([60, 30, 60, 30, 200]);
+          break;
+        }
         case 'say': particles.push({ x: f.x!, y: f.y! - 0.7, vx: 0, vy: -0.8, life: 1.2, max: 1.2, color: '#ffffff', size: 0.5, text: f.text }); break;
         case 'power':
           burst(f.x!, f.y!, '#b388ff', 14);
@@ -397,6 +413,28 @@ const game: GameModule = {
       bannerUntil = now() + secs;
     }
 
+    /** The three noises to pick from, with the time left. */
+    let noiseKey = '', wasNoise = false;
+    function noisePanel(p: P | null, t: number) {
+      const open = noiseEnd > t && phase === 'seek', pick = open && !!p && p.role === HIDER && !p.noisy;
+      if (open && !wasNoise && p) {
+        if (p.role === HIDER) { banner('Make a noise! 🔊', 1.6); tone(620, 0.15, 'triangle'); }
+        else if (p.role === SEEKER) { toast('👂 Shhh, listen! The hiders have to make a noise.'); tone(440, 0.2, 'triangle'); }
+      }
+      wasNoise = open;
+      noiseEl.hidden = !pick;
+      if (!pick) { noiseKey = ''; return; }
+      if (noiseKey !== 'on') {
+        noiseKey = 'on';
+        noiseEl.innerHTML = `<div class="hs-ntime"><i></i></div><div class="hs-nrow">${NOISES.map((N, n) => (n === HICCUP ? '' : `<button data-n="${n}" class="n${n}"><kbd>${n}</kbd><span>${N.icon}</span><b>${N.name}</b><small>${N.note}</small><em>+${N.pts}</em></button>`)).join('')}</div>`;
+      }
+      noiseEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, ((noiseEnd - t) / PICK_TIME) * 100)}%`;
+    }
+    function makeNoise(n: number) {
+      const p = myP();
+      if (p && p.role === HIDER && !p.noisy && noiseEnd > hostTime()) send({ t: 'noise', n });
+    }
+
     const fmt = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     let hudKey = '';
     function hud() {
@@ -422,7 +460,7 @@ const game: GameModule = {
         const pw = p.role === HIDER && phase !== 'lobby' && phase !== 'end'
           ? (p.blk ? (prop ? `You're a ${PROP_NAMES[p.blk]}!` : 'Block! ' + fmt(p.ab - t)) : on ? 'Power on! ' + fmt(p.ab - t) : ready > 0 ? 'Power in ' + Math.ceil(ready) + 's' : `Power ready! (${touchMode ? '✨' : 'E'})`)
           : prop && p.role === SEEKER && phase === 'seek' ? (p.mc > t ? `Stomp in ${Math.ceil(p.mc - t)}s` : `Stomp ready! (${touchMode ? '👣' : 'R'})`) : '';
-        meEl.innerHTML = `<b>${esc(c.name)}</b><span>${roleText} ${hearts}</span>${pw ? `<span class="hs-pw${ready <= 0 && !on ? ' ready' : ''}">${pw}</span>` : ''}`;
+        meEl.innerHTML = `<b>${esc(c.name)}</b><span>${roleText} ${hearts}</span>${pw ? `<span class="hs-pw${ready <= 0 && !on ? ' ready' : ''}">${pw}</span>` : ''}${phase !== 'lobby' && (p.role === HIDER || p.pts) ? `<span class="hs-pts">🔊 ${p.pts} noise point${p.pts === 1 ? '' : 's'}</span>` : ''}`;
         const canMorph = prop && ((p.role === HIDER && (phase === 'hide' || phase === 'seek')) || (p.role === SEEKER && phase === 'seek'));
         const wait = Math.max(0, p.mc - t);
         morphBtn.hidden = !canMorph;
@@ -435,6 +473,7 @@ const game: GameModule = {
         powerBtn.textContent = p.blk && !prop ? '🌿' : ready > 0 && !on ? String(Math.ceil(ready)) : '✨';
         powerBtn.classList.toggle('cool', ready > 0 && (!p.blk || prop));
       }
+      noisePanel(p, t);
       lobbyPanel();
       if (p && p.role !== lastRole) {
         lastRole = p.role;
@@ -524,6 +563,7 @@ const game: GameModule = {
         if (k === 'escape') { if (!inviteEl.hidden) inviteEl.hidden = true; else pauseEl.hidden = !pauseEl.hidden; return; }
         if (k === ' ' || k === 'j') { swing(); e.preventDefault(); }
         if ((k === 'e' || k === 'shift' || k === 'k' || k === 'q') && !e.repeat) power();
+        if (k >= '1' && k <= '3' && !e.repeat) makeNoise(Number(k));
         if ((k === 'r' || k === 'f') && !e.repeat) morph();
         keys.add(k);
         if (k.startsWith('arrow')) e.preventDefault();
@@ -574,6 +614,10 @@ const game: GameModule = {
     const endJoy = (e: PointerEvent) => { if (e.pointerId !== joy.id) return; joy.id = -1; joy.x = joy.y = 0; stick.hidden = true; };
     canvas.addEventListener('pointerup', endJoy);
     canvas.addEventListener('pointercancel', endJoy);
+    noiseEl.addEventListener('pointerdown', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-n]');
+      if (b) { e.preventDefault(); e.stopPropagation(); makeNoise(Number(b.dataset.n)); }
+    });
     batBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swing(); });
     morphBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); morph(); });
     powerBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); power(); });
@@ -601,6 +645,7 @@ const game: GameModule = {
       friend = null;
       host = null;
       prop = false; animals = []; wiggle.clear(); moving.clear(); lastAt.clear(); stomps = [];
+      noiseEnd = 0; rings = []; noiseEl.hidden = true;
       players.clear(); looks.clear(); shown.clear(); decoys = []; keyToId.clear(); sendTo.clear();
       snaps = new SnapBuffer<Snap>(); lastSnapTime = -1;
       clockOffset = null; code = ''; myId = -1;
@@ -735,6 +780,8 @@ const game: GameModule = {
       if (Math.hypot(cam.x - me.x, cam.y - me.y) > 8) { cam.x = me.x; cam.y = me.y; }
       const v = view();
       draw(ctx, W, H, v);
+      rings = rings.filter((q) => t - q.at < RING_TIME);
+      drawNoises(ctx, W, H, cam, rings, t);
       hud();
     }
     raf = requestAnimationFrame(frame);
