@@ -1054,6 +1054,7 @@ export const RULES: Record<string, GameRules> = {
       'Your team is **your wizard plus up to 2 pets**. Everyone battles at once and takes turns in order, fastest first. Tap an enemy to aim at it.',
       'Your wizard\'s spells come from your wand and cost **magic 🔮**. Magic only comes back by doing **power tasks** at the ⚡ power boxes: connect the wires, tap the runes 1 to 10, or charge the crystal into the green.',
       'Walk into wild pets to battle them. When you touch a land\'s **keystone**, its guardians appear. Beat them to win the crystal.',
+      'Pets come in **families**: the same kind of pet in different elements, each with its own name, like Frostail (ice), Blazetail (fire) and Stormtail (electric).',
       'Pets start with 1 move and learn the others at levels 3, 6 and 10. Most moves have an effect: **burn** for 3 turns, poison, freeze, stun, shock, soak, curse, shields, healing, and **Big Burst** moves that hit huge 2 rounds later.',
       'Leaf beats Electric and Fire, Ice beats Leaf, Fire beats Ice, Water beats Fire, Electric beats Water, and Astral and Dark beat each other. 🔺 means super effective, 🔻 means not very effective.',
       'Winning gives coins and ⭐ battle stars that level up you and your pets. Rescue the pets you beat (some free, some cost coins), and sometimes find armor, fireworks, potions or feathers.',

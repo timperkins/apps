@@ -178,30 +178,42 @@ const LEARN = [1, 3, 6, 10]; // a pet learns its 2nd, 3rd and 4th moves at these
 
 // Pet names are placeholders until Tim sends his list. r: 0 common (free), 1 uncommon, 2 rare, 3 boss.
 // look: shape round | bird | fish | long | tall | bug | wizard, ears pointy | round | bunny | horns | spikes | mane | none
-const SP = {
-  sproutle:    { n: 'Sproutle',    el: 'leaf', r: 0, b: [50, 12, 12, 10], mv: ['leafslap', 'spores', 'vinewhip', 'solarbeam'], look: { s: 'round', e: 'round', c: '#5fcf5a', c2: '#d9f7a8' } },
-  petalbun:    { n: 'Petalbun',    el: 'leaf', r: 0, b: [46, 12, 10, 14], mv: ['vinewhip', 'leafslap', 'bloom', 'solarbeam'], look: { s: 'round', e: 'bunny', c: '#f6a9c8', c2: '#fff0f6' } },
-  thornhog:    { n: 'Thornhog',    el: 'leaf', r: 1, b: [58, 12, 16, 8], mv: ['spores', 'thornwall', 'vinewhip', 'solarbeam'], look: { s: 'round', e: 'spikes', c: '#3f8f45', c2: '#c9b38a' } },
-  mossmane:    { n: 'Mossmane',    el: 'leaf', r: 2, b: [64, 15, 14, 11], mv: ['vinewhip', 'spores', 'bloom', 'solarbeam'], look: { s: 'tall', e: 'mane', c: '#7a5a3a', c2: '#57c25c' } },
-  frostpup:    { n: 'Frostpup',    el: 'ice', r: 0, b: [52, 13, 12, 11], mv: ['frostbite', 'iceshard', 'chill', 'glacier'], look: { s: 'round', e: 'pointy', c: '#bfefff', c2: '#ffffff' } },
-  snowpuff:    { n: 'Snowpuff',    el: 'ice', r: 0, b: [56, 10, 14, 9], mv: ['iceshard', 'snowwall', 'chill', 'blizzard'], look: { s: 'round', e: 'none', c: '#f4fbff', c2: '#bfe6ff' } },
-  glacieron:   { n: 'Glacieron',   el: 'ice', r: 2, b: [70, 15, 16, 8], mv: ['chill', 'frostbite', 'blizzard', 'glacier'], look: { s: 'tall', e: 'horns', c: '#6fc4ea', c2: '#e6fbff' } },
-  sparkfox:    { n: 'Sparkfox',    el: 'fire', r: 0, b: [48, 14, 10, 13], mv: ['flameburst', 'ember', 'rage', 'meteor'], look: { s: 'round', e: 'pointy', c: '#ff7a2e', c2: '#ffe0b0' } },
-  cinderbug:   { n: 'Cinderbug',   el: 'fire', r: 0, b: [44, 13, 11, 14], mv: ['ember', 'flameburst', 'firespin', 'heatwave'], look: { s: 'bug', e: 'none', c: '#d8402a', c2: '#2b1a14' } },
-  blazewing:   { n: 'Blazewing',   el: 'fire', r: 2, b: [56, 17, 11, 15], mv: ['flameburst', 'firespin', 'rage', 'meteor'], look: { s: 'bird', e: 'none', c: '#ff5a1f', c2: '#ffd34d' } },
-  bubbletoad:  { n: 'Bubbletoad',  el: 'water', r: 0, b: [56, 12, 13, 9], mv: ['soakshot', 'splash', 'healtide', 'tsunami'], look: { s: 'round', e: 'none', c: '#3d9cff', c2: '#bfe2ff' } },
-  splashfin:   { n: 'Splashfin',   el: 'water', r: 0, b: [46, 13, 10, 14], mv: ['splash', 'whirlpool', 'soakshot', 'tsunami'], look: { s: 'fish', e: 'none', c: '#2ec4d6', c2: '#e0fbff' } },
-  tidecoil:    { n: 'Tidecoil',    el: 'water', r: 2, b: [66, 15, 14, 11], mv: ['whirlpool', 'soakshot', 'bubbleshield', 'tsunami'], look: { s: 'long', e: 'horns', c: '#2a6fd6', c2: '#9fd6ff' } },
-  voltmouse:   { n: 'Voltmouse',   el: 'electric', r: 0, b: [44, 13, 10, 16], mv: ['zap', 'static', 'shockbolt', 'thunder'], look: { s: 'round', e: 'round', c: '#ffd635', c2: '#fff6c8' } },
-  buzzbolt:    { n: 'Buzzbolt',    el: 'electric', r: 1, b: [48, 14, 11, 15], mv: ['static', 'zap', 'chargeup', 'volttackle'], look: { s: 'bug', e: 'none', c: '#ffc21a', c2: '#3a3020' } },
-  thunderhoof: { n: 'Thunderhoof', el: 'electric', r: 2, b: [64, 17, 13, 13], mv: ['shockbolt', 'chargeup', 'volttackle', 'thunder'], look: { s: 'tall', e: 'horns', c: '#f2c230', c2: '#5b4a9e' } },
-  moonmoth:    { n: 'Moonmoth',    el: 'astral', r: 1, b: [50, 14, 12, 13], mv: ['moonbeam', 'startap', 'wish', 'starfall'], look: { s: 'bug', e: 'none', c: '#c9a0ff', c2: '#fff2ff' } },
-  cosmeow:     { n: 'Cosmeow',     el: 'astral', r: 2, b: [58, 16, 13, 14], mv: ['startap', 'comet', 'cosmicward', 'starfall'], look: { s: 'round', e: 'pointy', c: '#5a4ad8', c2: '#f3d8ff' } },
-  shadebat:    { n: 'Shadebat',    el: 'dark', r: 0, b: [48, 14, 10, 15], mv: ['shadowbite', 'hex', 'feast', 'doom'], look: { s: 'bird', e: 'pointy', c: '#4a2f7a', c2: '#c9a8ff' } },
-  gloomcat:    { n: 'Gloomcat',    el: 'dark', r: 1, b: [54, 15, 12, 13], mv: ['curse', 'shadowbite', 'nightterror', 'doom'], look: { s: 'round', e: 'pointy', c: '#2c2140', c2: '#9b6bff' } },
-  nightfang:   { n: 'Nightfang',   el: 'dark', r: 2, b: [66, 18, 13, 12], mv: ['shadowbite', 'curse', 'feast', 'doom'], look: { s: 'tall', e: 'spikes', c: '#33204f', c2: '#ff4f8b' } },
-  malvor:      { n: 'Malvor the Dark Wizard', el: 'dark', r: 3, boss: 1, b: [150, 19, 15, 12], mv: ['curse', 'nightterror', 'feast', 'doom'], look: { s: 'wizard', e: 'none', c: '#2a1846', c2: '#ff3d6e' } },
+// Pets come in families: the same kind of creature in different elements, each with its own name.
+// look: shape round | bird | fish | long | tall | bug, ears pointy | round | bunny | horns | spikes | mane | none
+// r: 0 common (often free to rescue), 1 uncommon, 2 rare.
+const FAMILIES = {
+  pip:   { look: { s: 'round', e: 'round' },  r: 0, b: [48, 12, 11, 13], set: 0, names: { leaf: 'Sproutpip', ice: 'Frostpip', fire: 'Emberpip', water: 'Splashpip', electric: 'Zappip' } },
+  bun:   { look: { s: 'round', e: 'bunny' },  r: 0, b: [46, 12, 10, 14], set: 1, names: { leaf: 'Petalbun', ice: 'Frostbun', fire: 'Emberbun', water: 'Bubblebun', electric: 'Zapbun' } },
+  puff:  { look: { s: 'round', e: 'none' },   r: 0, b: [56, 10, 14, 9],  set: 2, names: { ice: 'Snowpuff', water: 'Bubblepuff', fire: 'Emberpuff', leaf: 'Mosspuff', electric: 'Zappuff' } },
+  bug:   { look: { s: 'bug', e: 'none' },     r: 0, b: [44, 13, 11, 14], set: 1, names: { fire: 'Cinderbug', electric: 'Buzzbug', astral: 'Moonbug', leaf: 'Leafbug', ice: 'Frostbug' } },
+  fin:   { look: { s: 'fish', e: 'none' },    r: 0, b: [46, 13, 10, 14], set: 0, names: { water: 'Splashfin', ice: 'Icefin', electric: 'Voltfin', fire: 'Lavafin' } },
+  tail:  { look: { s: 'round', e: 'pointy' }, r: 1, b: [50, 14, 11, 13], set: 0, names: { ice: 'Frostail', fire: 'Blazetail', electric: 'Stormtail', water: 'Tidetail', leaf: 'Leaftail', astral: 'Startail', dark: 'Shadetail' } },
+  hog:   { look: { s: 'round', e: 'spikes' }, r: 1, b: [58, 12, 16, 8],  set: 2, names: { leaf: 'Thornhog', ice: 'Icehog', fire: 'Cinderhog', electric: 'Sparkhog' } },
+  wing:  { look: { s: 'bird', e: 'none' },    r: 2, b: [56, 17, 11, 15], set: 2, names: { fire: 'Blazewing', ice: 'Frostwing', electric: 'Stormwing', dark: 'Shadewing', astral: 'Starwing' } },
+  horn:  { look: { s: 'tall', e: 'horns' },   r: 2, b: [68, 16, 15, 10], set: 2, names: { ice: 'Glacieron', electric: 'Thunderhoof', fire: 'Magmahorn', water: 'Tidehorn', dark: 'Nighthorn' } },
+  mane:  { look: { s: 'tall', e: 'mane' },    r: 2, b: [64, 15, 14, 11], set: 0, names: { leaf: 'Mossmane', fire: 'Blazemane', ice: 'Frostmane', astral: 'Starmane', dark: 'Nightmane' } },
+  coil:  { look: { s: 'long', e: 'horns' },   r: 2, b: [66, 15, 14, 11], set: 1, names: { water: 'Tidecoil', leaf: 'Vinecoil', fire: 'Flarecoil', ice: 'Frostcoil', dark: 'Voidcoil' } },
 };
+// Every element has its own colors and moves, so a family's pets match in shape but not in color or moves.
+const ELOOK = { fire: ['#ff7a2e', '#ffe0b0'], ice: ['#bfefff', '#ffffff'], water: ['#3d9cff', '#bfe2ff'], electric: ['#ffd635', '#fff6c8'], leaf: ['#5fcf5a', '#d9f7a8'], astral: ['#8a6bff', '#f3d8ff'], dark: ['#3a2656', '#b98bff'] };
+const ESTAT = { fire: [1, 1.08, 0.95, 1], ice: [1, 0.97, 1.1, 0.95], water: [1.08, 1, 1, 0.97], electric: [0.95, 1, 0.97, 1.12], leaf: [1.05, 0.98, 1.04, 0.97], astral: [1, 1.06, 1, 1.04], dark: [1, 1.1, 0.97, 1] };
+const MSET = {
+  leaf: [['leafslap', 'spores', 'vinewhip', 'solarbeam'], ['vinewhip', 'leafslap', 'bloom', 'solarbeam'], ['spores', 'thornwall', 'vinewhip', 'solarbeam']],
+  ice: [['frostbite', 'iceshard', 'chill', 'glacier'], ['iceshard', 'snowwall', 'chill', 'blizzard'], ['chill', 'frostbite', 'blizzard', 'glacier']],
+  fire: [['flameburst', 'ember', 'rage', 'meteor'], ['ember', 'flameburst', 'firespin', 'heatwave'], ['flameburst', 'firespin', 'rage', 'meteor']],
+  water: [['soakshot', 'splash', 'healtide', 'tsunami'], ['splash', 'whirlpool', 'soakshot', 'tsunami'], ['whirlpool', 'soakshot', 'bubbleshield', 'tsunami']],
+  electric: [['zap', 'static', 'shockbolt', 'thunder'], ['static', 'zap', 'chargeup', 'volttackle'], ['shockbolt', 'chargeup', 'volttackle', 'thunder']],
+  astral: [['moonbeam', 'startap', 'wish', 'starfall'], ['startap', 'comet', 'cosmicward', 'starfall'], ['comet', 'moonbeam', 'cosmicward', 'starfall']],
+  dark: [['shadowbite', 'hex', 'feast', 'doom'], ['curse', 'shadowbite', 'nightterror', 'doom'], ['shadowbite', 'curse', 'feast', 'doom']],
+};
+const SP = {};
+for (const [fam, F] of Object.entries(FAMILIES)) for (const [el, n] of Object.entries(F.names)) {
+  SP[n.toLowerCase()] = { n, el, fam, r: F.r, b: F.b.map((v, i) => Math.round(v * ESTAT[el][i])), mv: MSET[el][F.set % MSET[el].length], look: { ...F.look, c: ELOOK[el][0], c2: ELOOK[el][1] } };
+}
+SP.malvor = { n: 'Malvor the Dark Wizard', el: 'dark', r: 3, boss: 1, b: [150, 19, 15, 12], mv: ['curse', 'nightterror', 'feast', 'doom'], look: { s: 'wizard', e: 'none', c: '#2a1846', c2: '#ff3d6e' } };
+// pets from saves made before the families
+const OLD_IDS = { sproutle: 'sproutpip', frostpup: 'frostail', sparkfox: 'blazetail', bubbletoad: 'bubblepuff', voltmouse: 'zappip', buzzbolt: 'buzzbug', moonmoth: 'moonbug', cosmeow: 'startail', shadebat: 'shadewing', gloomcat: 'shadetail', nightfang: 'nightmane' };
+const ASTRAL = ['moonbug', 'startail', 'starwing', 'starmane'];
 
 // Every wand gives your wizard two spells. Spells cost magic (🔮), which only power tasks refill.
 const WANDS = {
@@ -229,12 +241,12 @@ const ITEMS = {
 
 // The five maps in order, then the Dark Tower.
 const REALMS = [
-  { id: 'leaf',     n: 'Leafy Woods',      el: 'leaf',     lv: 1,  pets: ['sproutle', 'sproutle', 'petalbun', 'thornhog'], rare: 'mossmane',    boss: ['thornhog', 'mossmane'] },
-  { id: 'ice',      n: 'Frozen Peaks',     el: 'ice',      lv: 4,  pets: ['snowpuff', 'frostpup', 'snowpuff', 'petalbun'],  rare: 'glacieron',   boss: ['frostpup', 'snowpuff', 'glacieron'] },
-  { id: 'fire',     n: 'Ember Caves',      el: 'fire',     lv: 7,  pets: ['cinderbug', 'sparkfox', 'cinderbug', 'snowpuff'], rare: 'blazewing',  boss: ['sparkfox', 'cinderbug', 'blazewing'] },
-  { id: 'water',    n: 'Tidal Lagoon',     el: 'water',    lv: 10, pets: ['splashfin', 'bubbletoad', 'splashfin', 'cinderbug'], rare: 'tidecoil', boss: ['bubbletoad', 'splashfin', 'tidecoil'] },
-  { id: 'electric', n: 'Storm Factory',    el: 'electric', lv: 13, pets: ['voltmouse', 'buzzbolt', 'voltmouse', 'splashfin'], rare: 'thunderhoof', boss: ['buzzbolt', 'voltmouse', 'thunderhoof'] },
-  { id: 'dark',     n: 'Dark Tower',       el: 'dark',     lv: 16, pets: ['shadebat', 'gloomcat', 'shadebat', 'moonmoth'], rare: 'nightfang',  boss: ['nightfang', 'gloomcat', 'malvor'] },
+  { id: 'leaf',     n: 'Leafy Woods',   el: 'leaf',     lv: 1,  pets: ['sproutpip', 'sproutpip', 'petalbun', 'mosspuff', 'leafbug', 'thornhog'], rare: ['leaftail', 'mossmane', 'vinecoil'], boss: ['leaftail', 'mossmane'] },
+  { id: 'ice',      n: 'Frozen Peaks',  el: 'ice',      lv: 4,  pets: ['snowpuff', 'frostpip', 'frostbun', 'frostbug', 'icefin', 'icehog'], rare: ['frostail', 'glacieron', 'frostwing', 'frostmane', 'frostcoil'], boss: ['icehog', 'frostail', 'glacieron'] },
+  { id: 'fire',     n: 'Ember Caves',   el: 'fire',     lv: 7,  pets: ['emberpip', 'emberbun', 'emberpuff', 'cinderbug', 'lavafin', 'cinderhog'], rare: ['blazetail', 'blazewing', 'magmahorn', 'blazemane', 'flarecoil'], boss: ['cinderhog', 'blazetail', 'blazewing'] },
+  { id: 'water',    n: 'Tidal Lagoon',  el: 'water',    lv: 10, pets: ['splashpip', 'bubblebun', 'bubblepuff', 'splashfin', 'splashfin', 'emberpuff'], rare: ['tidetail', 'tidecoil', 'tidehorn'], boss: ['bubblepuff', 'tidetail', 'tidecoil'] },
+  { id: 'electric', n: 'Storm Factory', el: 'electric', lv: 13, pets: ['zappip', 'zapbun', 'zappuff', 'buzzbug', 'voltfin', 'sparkhog'], rare: ['stormtail', 'thunderhoof', 'stormwing'], boss: ['sparkhog', 'stormtail', 'thunderhoof'] },
+  { id: 'dark',     n: 'Dark Tower',    el: 'dark',     lv: 16, pets: ['shadetail', 'shadewing', 'moonbug', 'startail'], rare: ['nightmane', 'nighthorn', 'voidcoil'], boss: ['nighthorn', 'nightmane', 'malvor'] },
 ];
 
 // ================================================================== SAVE
@@ -249,7 +261,8 @@ let S = null;
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
   if (!S || !S.pets) S = newSave();
-  for (const p of S.pets) uid = Math.max(uid, p.id + 1);
+  for (const p of S.pets) { if (OLD_IDS[p.sp]) p.sp = OLD_IDS[p.sp]; if (!SP[p.sp]) p.sp = 'sproutpip'; uid = Math.max(uid, p.id + 1); }
+  for (const k of Object.keys(S.seen || {})) if (OLD_IDS[k]) S.seen[OLD_IDS[k]] = 1;
   // older saves: the team is now 2 pets beside the wizard, and the wizard has magic
   S.team = S.team.slice(0, 2); if (S.mp == null) S.mp = mpMax(); if (S.pets.length) S.started = 1;
 }
@@ -564,7 +577,7 @@ function realmMap(ri) {
   const count = ri === 5 ? 4 : 6;
   for (let i = 0; i < count; i++) {
     const c = center[Math.floor(n * (0.14 + 0.66 * i / (count - 1)))];
-    objs.push({ k: 'wild', x: c[0] + 0.5, y: c[1] + 0.5, r: 0.8, lead: pick(R.pets), wob: rand() * 6 });
+    objs.push({ k: 'wild', x: c[0] + 0.5, y: c[1] + 0.5, r: 0.8, lead: ri > 0 && Math.random() < 0.1 ? pick(R.rare) : pick(R.pets), wob: rand() * 6 });
   }
   chests.forEach((c, i) => objs.push({ k: 'chest', id: R.id + i, x: c[0] + 0.5, y: c[1] + 0.5, r: 0.7 }));
   return { id: R.id, ri, n: R.n, theme: R.id, w, h, g, objs, start: [3.5, 11.5] };
@@ -891,6 +904,7 @@ function openPet(id) {
     <div class="row"><div id="pc"></div><div style="flex:1">${tag(s.el)} <span class="tag" style="background:#ddd">${rarityName(s.r)}</span>
     <p><b>Lv ${p.lv}</b> · ⭐ ${p.xp}/${needXp(p.lv)} battle stars<br>❤️ ${petHp(p)}/${st.hp} · ⚔️ ${Math.round(st.atk)} · 🛡️ ${Math.round(st.def)} · 💨 ${Math.round(st.spd)}<br>Upgrades: ${'⬆'.repeat(p.up) || 'none'} ${p.up >= 8 ? '(max)' : ''}</p>
     <p style="opacity:.8">${strongWeak(s.el)}</p></div></div>
+    <h3>${s.n}'s family</h3><div class="row">${Object.entries(FAMILIES[s.fam].names).map(([el, n]) => `<span class="tag" style="background:${EL[el].c}">${EL[el].i} ${S.seen[n.toLowerCase()] ? n : '???'}</span>`).join('')}</div>
     <h3>Moves</h3>${s.mv.map((m, i) => `<div class="mv ${p.lv >= LEARN[i] ? '' : 'lock'}">${p.lv >= LEARN[i] ? '' : `🔒 Lv ${LEARN[i]} · `}${moveLine(m)}</div>`).join('')}
     <div class="row" style="margin-top:12px">
       <button class="gold" id="up" ${p.up >= 8 || S.coins < cost ? 'disabled' : ''}>⬆ Upgrade (🪙 ${cost})</button>
@@ -1015,7 +1029,7 @@ function startBattle(o) {
     // Leafy Woods starts gentle: one pet at a time until you have a pet of your own.
     const n = ri === 0 ? (S.pets.length && Math.random() < 0.45 ? 2 : 1) : Math.random() < 0.3 ? 1 : Math.random() < 0.6 ? 2 : 3;
     foes = [makePet(o.lead, R.lv + Math.floor(Math.random() * 2))];
-    for (let i = 1; i < n; i++) foes.push(makePet(Math.random() < 0.08 ? R.rare : Math.random() < 0.05 ? pick(['moonmoth', 'cosmeow']) : pick(R.pets), R.lv + Math.floor(Math.random() * 2)));
+    for (let i = 1; i < n; i++) foes.push(makePet(Math.random() < 0.1 ? pick(R.rare) : Math.random() < 0.05 ? pick(ASTRAL) : pick(R.pets), R.lv + Math.floor(Math.random() * 2)));
   }
   for (const f of foes) S.seen[f.sp] = 1;
   const k = ri === 0 ? 0.75 : 1; // the first land's wild pets are a bit weaker
