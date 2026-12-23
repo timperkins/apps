@@ -1,5 +1,6 @@
 // Tanks drawing: yellow-floor arenas with walls and break blocks, the space lobby with its portals, and cartoon
 // tanks with googly eyes. All of it is drawn in code on a 2D canvas.
+import { LAYERS, layerAt } from './layers';
 import { LOBBY, SHAPES, SHOTS, SUPERS, TANK_R, TEAM_COLORS, TEAM_DARK, TS, type GunStyle } from './data';
 import { PAINTS, drawHat, drawPattern, treadColors, unpackLook } from './look';
 import { blocksNear, type GameMap } from './map';
@@ -17,6 +18,8 @@ export interface View {
   beams?: Beam[];
   /** Shape Tracker (shop): arrows to the best shapes close by. */
   tracker?: boolean;
+  /** How cracked the ground is, 0..1. */
+  crack?: number;
   /** Names over the portals: [lobby, ffa, ffaHumans, blue, red, teamHumans]. */
   counts: number[];
 }
@@ -66,9 +69,18 @@ const GROUND_COLORS = [
   ['#e4eef7', '#eef5fb', '#d6e4f0', '#f5f9fc'], // snow
   ['#3a3331', '#3e3634', '#373030', '#403836'], // volcano
   ['#2d2456', '#30275b', '#2a2252', '#33295f'], // crystal
+  // under the ground (layers.ts)
+  ['#ffa8d2', '#ffb3d9', '#fb9dca', '#ffbee0'], ['#a8ecd8', '#b4f2df', '#9de3cd', '#c0f6e6'], // Candy Cave: pink and mint icing
+  ['#4fc05a', '#58ca63', '#46b451', '#61d26c'], ['#8a5bd6', '#9365de', '#8052cc', '#9b6fe4'], // Jelly Floor: lime and grape
+  ['#8f95a6', '#989eae', '#868c9d', '#a0a6b5'], ['#5c6276', '#646a7e', '#555b6e', '#6b7185'], // Moon Cellar: dust and shadow
+  ['#e8514a', '#ec5c55', '#e24740', '#ef6760'], ['#3f86e0', '#4a90e8', '#367cd6', '#569aee'], // Toy Box: red and blue blocks
+  ['#2a1840', '#341f50', '#23123a', '#3c2560'], ['#40204a', '#4a2856', '#371a42', '#542e62'], // Disco Basement
+  ['#e2ab2c', '#eab63a', '#d8a020', '#f0c04a'], ['#a86f1a', '#b27822', '#9d6614', '#bc822a'], // Gold Vault: coins and bricks
+  ['#0c1430', '#0f1838', '#0a1029', '#121c40'], ['#14204a', '#182654', '#111b41', '#1c2c5e'], // The Glass Nothing
 ];
 /** Plain colors for the minimap. */
-const GROUND_MINI = [[86, 160, 70], [224, 190, 120], [228, 238, 247], [70, 58, 56], [56, 42, 104]];
+const GROUND_MINI = [[86, 160, 70], [224, 190, 120], [228, 238, 247], [70, 58, 56], [56, 42, 104],
+  [255, 168, 210], [168, 236, 216], [79, 192, 90], [138, 91, 214], [143, 149, 166], [92, 98, 118], [232, 81, 74], [63, 134, 224], [70, 34, 110], [100, 40, 110], [226, 171, 44], [168, 111, 26], [20, 32, 78], [34, 52, 110]];
 const hash = (x: number, y: number, s: number) => {
   let n = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(s, 83492791);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -84,6 +96,9 @@ function chunk(m: GameMap, cx: number, cy: number) {
   const px = CH * TS;
   c.width = c.height = px;
   const g = c.getContext('2d')!;
+  // every time around the layers, the colors shift
+  const lap = m.depth > 0 ? Math.floor((m.depth - 1) / LAYERS.length) : 0;
+  if (lap) g.filter = `hue-rotate(${(lap * 47) % 360}deg)`;
   const tx0 = cx * CH, ty0 = cy * CH;
   const gAt = (x: number, y: number) => m.ground[Math.max(0, Math.min(m.h - 1, y)) * m.w + Math.max(0, Math.min(m.w - 1, x))];
   // base colors, then soft blobs so the edges between grounds look natural
@@ -131,7 +146,8 @@ function chunk(m: GameMap, cx: number, cy: number) {
         }
         g.lineCap = 'butt';
       } else if (r < 0.1) { g.fillStyle = 'rgba(20,16,16,.6)'; g.beginPath(); g.arc(X, Y, 3 + r * 6, 0, Math.PI * 2); g.fill(); }
-    } else {
+    } else if (k > 4) deco(g, k, r, X, Y, x * TS, y * TS, tx, ty);
+    else {
       if (r < 0.5) { g.strokeStyle = 'rgba(150,120,255,.18)'; g.lineWidth = 1; g.strokeRect(x * TS + 0.5, y * TS + 0.5, TS - 1, TS - 1); }
       if (r < 0.025) {
         // a glowing crystal cluster
@@ -148,6 +164,79 @@ function chunk(m: GameMap, cx: number, cy: number) {
   chunks.set(key, c);
   while (chunks.size > 24) chunks.delete(chunks.keys().next().value!);
   return c;
+}
+
+/** What's lying around on the layers under the ground. */
+function deco(g: CanvasRenderingContext2D, k: number, r: number, X: number, Y: number, x0: number, y0: number, tx: number, ty: number) {
+  const dot = (x: number, y: number, s: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill(); };
+  if (k === 5 || k === 6) { // sprinkles, and a lollipop now and then
+    if (r < 0.5) { g.strokeStyle = ['#ff4d6d', '#ffd23f', '#4dabf7', '#fff', '#51cf66'][Math.floor(r * 10)]; g.lineWidth = 3; g.lineCap = 'round'; const a = r * 40; g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(a) * 6, Y + Math.sin(a) * 6); g.stroke(); g.lineCap = 'butt'; }
+    else if (r < 0.515) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(X, Y); g.lineTo(X + 6, Y + 18); g.stroke(); dot(X, Y, 10, '#ff4d6d'); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 20; i++) g.lineTo(X + Math.cos(i * 0.6) * i * 0.45, Y + Math.sin(i * 0.6) * i * 0.45); g.stroke(); }
+  } else if (k === 7 || k === 8) { // bubbles in the jelly
+    if (r < 0.3) { dot(X, Y, 3 + r * 14, 'rgba(255,255,255,.16)'); dot(X - 1.5, Y - 1.5, 1 + r * 4, 'rgba(255,255,255,.4)'); }
+  } else if (k === 9 || k === 10) { // craters
+    if (r < 0.09) { const s = 5 + r * 90; dot(X, Y, s, 'rgba(20,24,40,.35)'); dot(X + 1.5, Y + 1.5, s * 0.8, 'rgba(255,255,255,.08)'); }
+    else if (r < 0.2) dot(X, Y, 1.3, 'rgba(255,255,255,.5)');
+  } else if (k === 11 || k === 12) { // building bricks with round knobs
+    g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.arc(x0 + TS / 2 + 1, y0 + TS / 2 + 1.5, 5.5, 0, Math.PI * 2); g.fill();
+    dot(x0 + TS / 2, y0 + TS / 2, 5, 'rgba(255,255,255,.2)');
+    if (tx % 4 === 0) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x0, y0, 1.5, TS); }
+    if (ty % 2 === 0) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x0, y0, TS, 1.5); }
+  } else if (k === 13 || k === 14) { // a dance floor
+    if (tx % 3 === 0) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x0, y0, 2, TS); }
+    if (ty % 3 === 0) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x0, y0, TS, 2); }
+  } else if (k === 15) { // coins everywhere
+    if (r < 0.55) { dot(X + 1, Y + 2, 6, 'rgba(90,50,0,.35)'); dot(X, Y, 6, '#ffd84a'); g.strokeStyle = '#b8860b'; g.lineWidth = 1.4; g.beginPath(); g.arc(X, Y, 4, 0, Math.PI * 2); g.stroke(); }
+    else if (r < 0.57) { g.fillStyle = ['#ff4d6d', '#4dd2ff', '#51e07a'][tx % 3]; g.beginPath(); g.moveTo(X, Y + 7); g.lineTo(X - 7, Y - 2); g.lineTo(X - 4, Y - 6); g.lineTo(X + 4, Y - 6); g.lineTo(X + 7, Y - 2); g.closePath(); g.fill(); }
+  } else if (k === 16) { // gold bars
+    g.strokeStyle = 'rgba(60,35,0,.35)'; g.lineWidth = 1.5; g.strokeRect(x0 + (ty % 2 ? 0 : TS / 2), y0, TS, TS);
+  } else { // glass over the stars
+    if (r < 0.25) dot(X, Y, 0.6 + r * 6, `rgba(${r < 0.1 ? '255,240,200' : '190,220,255'},.8)`);
+    if (tx % 5 === 0) { g.fillStyle = 'rgba(120,240,255,.16)'; g.fillRect(x0, y0, 1.5, TS); }
+    if (ty % 5 === 0) { g.fillStyle = 'rgba(120,240,255,.16)'; g.fillRect(x0, y0, TS, 1.5); }
+  }
+}
+
+/** Dance floor lights: big squares that change color. */
+function disco(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, x1: number, y0: number, y1: number, time: number) {
+  const beat = Math.floor(time * 2);
+  for (let y = Math.floor(y0 / 3); y <= y1 / 3; y++) for (let x = Math.floor(x0 / 3); x <= x1 / 3; x++) {
+    const k = m.ground[Math.min(m.h - 1, y * 3 + 1) * m.w + Math.min(m.w - 1, x * 3 + 1)], h = hash(x, y, 40 + beat);
+    if ((k !== 13 && k !== 14) || h > 0.45) continue;
+    ctx.fillStyle = `hsla(${Math.floor(h * 800)}, 95%, 60%, ${0.45 * (1 - ((time * 2) % 1) * 0.6)})`;
+    ctx.fillRect(x * 3 * TS + 2, y * 3 * TS + 2, TS * 3 - 2, TS * 3 - 2);
+  }
+}
+
+/** Cracks in the ground: more and longer the more it's been shot at, with the light of the next layer shining through. */
+function cracks(ctx: CanvasRenderingContext2D, x0: number, x1: number, y0: number, y1: number, crack: number, depth: number, time: number) {
+  const G = 6, glow = layerAt(depth + 1)!.glow, path = new Path2D();
+  let any = false;
+  for (let y = Math.floor(y0 / G) - 1; y <= y1 / G + 1; y++) for (let x = Math.floor(x0 / G) - 1; x <= x1 / G + 1; x++) {
+    const born = hash(x, y, 60 + depth) * 0.9;
+    if (crack < born) continue;
+    any = true;
+    const grow = Math.min(1, (crack - born) * 3 + 0.15);
+    const X = (x + hash(x, y, 61)) * G * TS, Y = (y + hash(x, y, 62)) * G * TS;
+    for (let arm = 0; arm < 3; arm++) {
+      let a = hash(x, y, 63) * 6.3 + arm * 2.1, px = X, py = Y;
+      path.moveTo(px, py);
+      const n = Math.ceil(grow * 7);
+      for (let i = 0; i < n; i++) {
+        a += (hash(x * 7 + arm, y * 7 + i, 64) - 0.5) * 1.5;
+        const L = 11 + hash(x + i, y + arm, 65) * 9;
+        px += Math.cos(a) * L; py += Math.sin(a) * L;
+        path.lineTo(px, py);
+      }
+    }
+  }
+  if (!any) return;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const pulse = 0.55 + Math.sin(time * (3 + crack * 9)) * 0.2;
+  ctx.strokeStyle = `rgba(${glow}, ${crack * 0.5 * pulse})`; ctx.lineWidth = 5 + crack * 13; ctx.stroke(path);
+  ctx.strokeStyle = 'rgba(12,8,16,.85)'; ctx.lineWidth = 2 + crack * 4; ctx.stroke(path);
+  if (crack > 0.35) { ctx.strokeStyle = `rgba(${glow}, ${(crack - 0.35) * 1.4 * pulse + 0.1})`; ctx.lineWidth = 0.8 + crack * 1.8; ctx.stroke(path); }
+  ctx.lineCap = 'butt';
 }
 
 /** Lava cracks and crystals glow on and off. */
@@ -183,7 +272,7 @@ function walls(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, x1: number
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (wallAt(x, y) && (x + y) % 3 === 0) { ctx.fillRect(x * TS + 4, y * TS + 8, 2.5, 2.5); ctx.fillRect(x * TS + 13, y * TS + 8, 2.5, 2.5); }
   // a glowing strip along the outside edges
   const a = 0.55 + Math.sin(time * 2) * 0.2;
-  ctx.strokeStyle = `rgba(94, 242, 255, ${a})`; ctx.lineWidth = 2;
+  ctx.strokeStyle = `rgba(${layerAt(m.depth)?.glow ?? '94, 242, 255'}, ${a})`; ctx.lineWidth = 2;
   ctx.beginPath();
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     if (!wallAt(x, y)) continue;
@@ -231,6 +320,8 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) ctx.drawImage(chunk(m, cx, cy), cx * CH * TS, cy * CH * TS, CH * TS, CH * TS);
     // glowing lava and crystals pulse
     glowLayer(ctx, m, x0, x1, y0, y1, v.time);
+    if (m.depth) disco(ctx, m, x0, x1, y0, y1, v.time);
+    if (v.crack) cracks(ctx, x0, x1, y0, y1, v.crack, m.depth, v.time);
     // a faint grid, so you can feel yourself moving
     ctx.strokeStyle = 'rgba(255,255,255,.05)';
     ctx.lineWidth = 1.5;
