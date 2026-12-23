@@ -1011,6 +1011,7 @@ A chill paper boat game (original code, art and sounds). Code in `src/games/fold
 A slime farm idle game (original code and art, all drawn in code). Code in `src/games/slimepoculeps/`; the numbers are in `data.ts`, the farm drawing in `render.ts`.
 
 - Tap slimes (or press Space) to squish out goo. 10 slimes, from Green Blob to King Slime, each make goo by themselves; every one you buy costs 15% more.
+- **Mixing** (Tim's pick from the hooks list; `mix.ts`): drag a slime onto another and they squish into a new one with both colors, both slimes' extras (crown, crystals, stars...) and something silly like horns, antennae or a third eye. All 55 pairs of the 10 slimes have their own name, and two of the same make a Mega one. A mixed slime makes 3× what its two slimes made and takes one spot; it can't be mixed again. Each new kind pays 30 seconds of goo and +2% goo forever, and the Mixes tab is the book of them (it survives the rocket). Slimes inside a mix still count for the price of the next one and for upgrades.
 - Slimes need room: each pen holds 10 (Bigger Pens upgrades add 5 per pen), and pens cost more each time.
 - Machines: Goo Vacuum (squishes for you), Breeding Hut (free baby slimes), Jelly Press (squishes give a share of goo/s) and Snack Feeder (+5% goo each).
 - Upgrades: ×2 for each slime at 10, 25, 50 and 100 owned, gloves (×2 squish) and bigger pens.

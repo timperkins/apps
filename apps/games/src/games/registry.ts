@@ -1787,7 +1787,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'slimepoculeps',
     title: 'Slimepoculeps',
-    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    tagline: 'Drag two slimes together and they squish into a brand-new one! 55 to find. Squish for goo, buy slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#8fd86a"/>
       <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>
