@@ -227,6 +227,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
     rules: [
       'Zombies come up the **ramps** on the sides of the platform. Every **couple of waves** they get **tougher**, and every wave has **more** of them. **Runners** come from wave 3, **Brutes** from wave 4, and every **5th wave** brings a **Giant**.',
+      '💉 **The cure**: once a wave, get close to a zombie and cure it. It turns back into a **person who stays to help you**: 👵 Grandma with a bat, 👨‍🍳 a Chef who throws healing pizza, 👷 a Builder who fixes things, a Pop Star who makes zombies dance and more. **Runners** and **Giants** used to be somebody special, so try them too!',
       'Knock out zombies for 💰 **money**. Beating a wave gives bonus money and **full health**.',
       '🛒 **Shop** (B): level up ❤️ **health** (+25 a level, from **100** up to **1,000**), your **melee** weapon (🏏 Bat → Spiked Bat → Machete → Battle Axe → ☠️ **Death Scythe**) and your **ranged** weapon (🏹 Crossbow → Fast Bow → Multi-shot Bow → Repeater → 🚀 **Bazooka**).',
       'Put things down in front of you: 🔫 **Auto Turrets** shoot zombies by themselves (you get **half the money** for their knockouts), 🧱 **Barricades** have lots of health and block zombies, and 💣 **Bombs** blow up every zombie nearby when they break (or when you hit them).',
@@ -234,7 +235,7 @@ export const RULES: Record<string, GameRules> = {
       'If you\'re knocked out you come back in **6 seconds**. If **everyone** is knocked out at once, it starts over. Your **money and upgrades are saved**.',
       'You play as **your own character** (My Character). Friends join with 📱 Invite or by opening the game, and you see their **name tags**. Hold **Shift** when you click the game to **host** right away.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold to keep going', '1 melee, 2 ranged, Q / right-click / mouse wheel switch', '3 turret, 4 barricade, 5 bomb (put down in front of you)', 'B shop', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, 🔁 switch weapon'],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', 'Click (or F) attack: hold to keep going', '1 melee, 2 ranged, Q / right-click / mouse wheel switch', '3 turret, 4 barricade, 5 bomb (put down in front of you)', 'G cure the zombie in front of you (once a wave)', 'B shop', 'Phones: drag on the left to move, drag on the right to look, 💥 attack, 🔁 switch weapon, 💉 cure'],
   },
   'zomby-defender': {
     goal: 'You are the **mob**! Keep the 💜 **Mob Heart** safe from waves of **players** for as many waves as you can.',

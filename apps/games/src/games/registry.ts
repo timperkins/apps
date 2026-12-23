@@ -461,7 +461,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'zombie-invasion',
     title: 'Zombie Invasion',
-    tagline: 'Hold the platform against waves of zombies that get tougher every couple of rounds! Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',
+    tagline: 'Once a wave you can cure a zombie: it turns back into a grandma with a bat, a chef, a builder or somebody else who stays to help! Hold the platform against zombies that keep getting tougher. Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="zi-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1422"/><stop offset=".7" stop-color="#3a4656"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#zi-sky)"/>
