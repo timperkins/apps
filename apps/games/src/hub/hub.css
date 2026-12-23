@@ -322,3 +322,4 @@
 .cmt-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .cmt-kinds button { font: inherit; font-size: 14px; font-weight: 800; padding: 6px 12px; border-radius: 99px; border: 2px solid #3a2416; background: #452a1a; color: #fff3d6; cursor: pointer; }
 .cmt-kinds button[aria-pressed="true"] { background: #ffd89a; color: #3a2416; }
+.hub-online .cmt-who small { color: #6b4a30; }
