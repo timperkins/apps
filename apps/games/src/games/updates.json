@@ -629,6 +629,10 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
+   {
     "d": "2026-12-11",
     "t": "Add five new games with progression and cover art",
     "pr": 427
@@ -799,6 +803,10 @@
   "out": "2026-12-07",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
+   {
     "d": "2026-12-22",
     "t": "Jail until rescued or 15 s, back to base, bots rush to rescue",
     "pr": 577
@@ -852,6 +860,10 @@
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
    {
     "d": "2026-12-06",
     "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",

@@ -371,6 +371,35 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['👑 Golden customers pay five times as much', '🔔 Rush hour: lots of customers, and everybody pays double', 'Pick a power card for every 6 happy customers'],
   },
+  ctf: {
+    mods: [
+      p('god', '😇', 'Can’t be bonked', 'Bats and bombs do nothing to you.'), p('mega', '🏏', 'Mega bat', 'One bonk sends them to jail.'),
+      p('reach', '📏', 'Long bat', 'Your bat reaches twice as far.'), p('zoom', '👟', 'Super quick', 'Run much faster.'),
+      p('power', '✨', 'Power, power, power', 'Your special is ready every 3 seconds.'),
+      p('nojail', '🔑', 'Jail? No thanks', 'You’re out of jail after one second.'), sleepy('bots'),
+      { id: 'storm', icon: '🎁', name: 'Item storm', note: 'It rains items from the sky.' },
+    ],
+    advanced: ['💣 Bombs fall from the sky: run, or drop the flag', 'The other team’s 👑 captain is faster and tougher', 'Pick a power card every time your team captures a flag'],
+  },
+  'hide-and-seek': {
+    mods: [
+      p('god', '😇', 'Can’t be caught', 'Bats do nothing to you.'), p('zoom', '👟', 'Super quick', 'Run much faster.'),
+      p('power', '✨', 'Power, power, power', 'Your power is ready right after it ends.'),
+      p('reach', '📏', 'Long bat', 'Your bat reaches twice as far.'), p('xray', '🩻', 'X-ray eyes', 'Seekers see everybody nearby, even behind walls.'),
+      p('sneaky', '🧦', 'Sneaky socks', 'Bots only spot you from right next to you.'), sleepy('bots'),
+      p('hider', '🙈', 'Always hide', 'You’re a hider every round.'), p('seeker', '🏏', 'Always seek', 'You’re a seeker every round.'),
+    ],
+    advanced: ['💎 Gems move the clock for whoever grabs them', '📡 A radar shows everybody every 35 seconds', 'Pick a power card before every round and for every 3 gems'],
+  },
+  'satchel-of-spells': {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Monsters can’t take your health.'), p('mega', '💪', 'Mega cards', 'Your attacks hit three times as hard.'),
+      p('energy', '⚡', 'Full of energy', 'Three more energy every turn.'), p('draw', '🎴', 'Big hand', 'Three more cards every turn.'), rich,
+      p('heal', '💖', 'All better', 'Your health fills up after every fight.'),
+      p('picks', '🎁', 'So many picks', 'Choose from 6 cards after a fight.'),
+    ],
+    advanced: ['Special monsters: 🔥 fiery, 🪨 rocky, 👻 ghostly and ✨ golden', '☄️ Play 4 cards in one turn to call down a comet', 'Pick a power card after every 2 fights, and after elites and bosses'],
+  },
   tanks: tankExtras,
   tanks2: tankExtras,
 };

@@ -5,12 +5,13 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { PAD, makeLobby, makeVillage, move, tileAt, type GameMap } from './map';
 import {
   BAT_COOLDOWN, CHARACTERS, HIDE_TIME, HIDER, HIDER_HEARTS, Host, LOBBY, MAX_SEEKERS, MOSS, RADIUS, ROUND_CHOICES, SEEKER, WATCH,
-  disguised, speedOf, unpackP, type Decoy, type Fx, type P, type Phase, type Settings, type ToFriend, type ToHost,
+  CARDS, disguised, speedOf, unpackP, type Decoy, type Fx, type P, type Phase, type Settings, type ToFriend, type ToHost,
 } from './sim';
 import { canSeePlayer, character, draw, tileSize, type Look, type Particle, type View } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -71,6 +72,7 @@ const game: GameModule = {
     type Snap = Extract<ToFriend, { t: 's' }>;
     let snaps = new SnapBuffer<Snap>();
     let lastSnapTime = -1;
+    let gems: number[][] = [], radar = 0; // Advanced mode, from the host
     let phase: Phase = 'lobby', end = 0, seed = 0, win = '', settings: Settings = { seekers: 1, minutes: 4 };
     let clockOffset: number | null = null;
     const me = { x: 0, y: 0, f: Math.PI / 2, tp: -1 };
@@ -206,7 +208,10 @@ const game: GameModule = {
       myId = p.id;
       code = hostLink?.code ?? '';
       if (code) partyHosted('hide-and-seek', code);
+      host.me = p.id;
       host.onRoundEnd = () => partyRoundOver('hide-and-seek');
+      host.onGems = (n) => offerCards(`${n} gems!`, CARDS);
+      resetPerks();
       if (hostLink) {
         const hl = hostLink;
         hl.onJoin((key, s) => {
@@ -266,7 +271,7 @@ const game: GameModule = {
         clockOffset = clockOffset == null ? sample : clockOffset + (sample - clockOffset) * 0.1;
       }
       const prevPhase = phase;
-      phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
+      gems = s.g ?? []; radar = s.ra ?? 0; phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
       const seen = new Set<number>();
       for (const a of s.p) {
         const id = a[0];
@@ -390,7 +395,7 @@ const game: GameModule = {
         const c = CHARACTERS[look(p.id).ch];
         const ready = Math.max(0, p.cd - t), on = t < p.ab;
         const roleText = p.role === SEEKER ? (p.caught ? 'Seeker (caught)' : 'Seeker') : p.role === HIDER ? 'Hider' : p.role === WATCH ? 'Watching (next round you play)' : 'In the lobby';
-        const hearts = p.role === HIDER ? '❤️'.repeat(p.hp) + '🤍'.repeat(Math.max(0, HIDER_HEARTS - p.hp)) : '';
+        const hearts = p.role === HIDER ? '❤️'.repeat(p.hp) + '🤍'.repeat(Math.max(0, HIDER_HEARTS + perk('heart') - p.hp)) : '';
         const pw = p.role === HIDER && phase !== 'lobby' && phase !== 'end'
           ? (p.blk ? 'Block! ' + fmt(p.ab - t) : on ? 'Power on! ' + fmt(p.ab - t) : ready > 0 ? 'Power in ' + Math.ceil(ready) + 's' : `Power ready! (${touchMode ? '✨' : 'E'})`)
           : '';
@@ -474,7 +479,7 @@ const game: GameModule = {
           host.setMinutes(ROUND_CHOICES[Math.max(0, Math.min(ROUND_CHOICES.length - 1, i))]);
         } else if (a === 'bot+') { if (host.players.size < 24) host.addBot(); }
         else if (a === 'bot-') host.removeBot();
-        else if (a === 'start') host.start();
+        else if (a === 'start') { if (host.canStart()) offerCards('Get ready!', CARDS); host.start(); }
       }
     });
 
@@ -580,7 +585,7 @@ const game: GameModule = {
         else { const d = shown.get(p.id); list.push(d ? { ...p, x: d.x, y: d.y } : p); }
       }
       const shownDecoys = decoys.map((d) => { const s = decoyShown.get(d.id); return s ? { ...d, x: s.x, y: s.y } : d; });
-      return { map: currentMap(), me: list.find((p) => p.id === myId) ?? null, players: list, decoys: shownDecoys, look, phase, time: hostTime(), particles, cam };
+      return { map: currentMap(), me: list.find((p) => p.id === myId) ?? null, players: list, decoys: shownDecoys, look, phase, time: hostTime(), particles, cam, gems, radar };
     }
 
     function frame() {
@@ -597,7 +602,7 @@ const game: GameModule = {
         if (!villageMap) { villageMap = makeVillage(12345); villageSeed = -99; }
         const vm = villageMap;
         cam.x = 46 + Math.sin(t * 0.05) * 20; cam.y = 46 + Math.cos(t * 0.04) * 20;
-        draw(ctx, W, H, { map: vm, me: null, players: [], decoys: [], look, phase: 'lobby', time: t, particles: [], cam });
+        draw(ctx, W, H, { map: vm, me: null, players: [], decoys: [], look, phase: 'lobby', time: t, particles: [], cam, gems: [], radar: 0 });
         return;
       }
 
@@ -630,7 +635,7 @@ const game: GameModule = {
         let my = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0) + joy.y;
         const len = Math.hypot(mx, my);
         if (len > 1) { mx /= len; my /= len; }
-        const sp = pauseEl.hidden ? speedOf(p, phase, hostTime()) : 0;
+        const sp = pauseEl.hidden ? speedOf(p, phase, hostTime()) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.06 * perk('run')) : 0;
         if (len > 0.15 && sp > 0) {
           const n = move(map, me.x, me.y, mx * sp * dt, my * sp * dt, RADIUS, phase === 'lobby' ? [] : disguised(players.values(), myId));
           me.x = n.x; me.y = n.y; me.f = Math.atan2(my, mx);
