@@ -31,7 +31,7 @@ const CARDS: Card[] = [
   { id: 'bubble', icon: '🫧', name: 'Bubble maker', note: 'A bubble shield now, and a new one 12 seconds after it pops.', max: 1 },
   { id: 'springs', icon: '🌀', name: 'Spring cleaning', note: 'More springs on the platforms.', max: 3 },
   { id: 'magnet', icon: '🧲', name: 'Star magnet', note: 'Stars fly to you from farther away.', max: 3 },
-  { id: 'save', icon: '🎪', name: 'Trampoline', note: 'Catches you one time when you fall.', max: 3 },
+  { id: 'save', icon: '🎪', name: 'Trampoline', note: 'Catches you one more time when you fall.', max: 3 },
   { id: 'rocket', icon: '🚀', name: 'Rocket fuel', note: 'Rocket boots now, and they burn longer.', max: 3 },
   { id: 'stars', icon: '⭐', name: 'Shiny stars', note: 'Every star counts for one more.' },
 ];
@@ -396,8 +396,8 @@ const game: GameModule = {
       if (!p.dead) highest = Math.min(highest, p.y);
       camY = Math.min(camY, p.y - viewH * 0.45);
       if (perk('bubble') && !p.bubble && !p.dead) { bubbleIn -= dt; if (bubbleIn <= 0) p.bubble = true; }
-      // a trampoline at the bottom of the screen
-      if (!p.dead && p.vy > 0 && p.y > camY + viewH - 4 && (modOn('god') || saves < perk('save'))) {
+      // a trampoline at the bottom of the screen: one free catch each climb, plus any from cards
+      if (!p.dead && p.vy > 0 && p.y > camY + viewH - 4 && (modOn('god') || saves < 1 + perk('save'))) {
         if (!modOn('god')) saves++;
         p.y = camY + viewH - 4; p.vy = SPRING; p.squash = 1;
         say('🎪 Saved!'); boing(200, 0.5, 'square', 3); puff(p.x, p.y, 16, '#ff6fb5', 160, 5);

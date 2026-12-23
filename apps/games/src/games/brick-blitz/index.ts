@@ -55,6 +55,8 @@ const CARDS: Card[] = [
 ];
 const HP_COLORS = ['', '#5ad1ff', '#b26bff', '#ff5f7a'];
 
+/** With this many bricks left, lightning hits one of them every few seconds. */
+const LAST_FEW = 3, ZAP_EVERY = 9;
 interface Brick { /** Where it sits when the wall is not swaying. */ hx: number; gold?: boolean; x: number; y: number; hp: number; kind: 'n' | 'steel' | 'tnt'; hit: number }
 interface Ball { x: number; y: number; vx: number; vy: number; stuck: boolean; stuckOff: number; trail: { x: number; y: number }[] }
 interface Drop { x: number; y: number; kind: PowerKind }
@@ -130,6 +132,7 @@ const game: GameModule = {
     const timers: Record<'wide' | 'laser' | 'slow' | 'sticky' | 'fire', number> = { wide: 0, laser: 0, slow: 0, sticky: 0, fire: 0 };
     let nets = 0, sway = 0;
     let ufo: { x: number; dir: number; hp: number; hit: number } | null = null, ufoIn = 14;
+    let zapIn = ZAP_EVERY, bolt: { x: number; y: number; life: number } | null = null;
     let laserCool = 0, baseSpeed = 360, shake = 0, msg: { text: string; life: number } | null = null;
     const keys = { left: false, right: false };
 
@@ -167,6 +170,7 @@ const game: GameModule = {
         bricks.push({ hx: BX + c * BW, gold: advanced() && kind === 'n' && Math.random() < 0.08, x: BX + c * BW, y: BY + r * BH, hp: kind === 'n' ? (modOn('mega') ? 1 : Number(ch)) : 1, kind, hit: 0 });
       }));
       baseSpeed = (340 + i * 12) * (advanced() ? 1.08 : 1);
+      zapIn = ZAP_EVERY; bolt = null;
       nets = perk('net'); sway = 0; ufo = null; ufoIn = 14;
       resetBall();
       drops = []; lasers = [];
@@ -450,6 +454,19 @@ const game: GameModule = {
       drops = drops.filter((d) => d.y < VH + 20);
       bricks = bricks.filter((b) => b.hp > 0 || b.hit > 0);
       for (const b of bricks) b.hit = Math.max(0, b.hit - dt);
+      const left = bricks.filter((b) => b.hp > 0 && b.kind !== 'steel');
+      // the last few bricks are hard to hit, so lightning helps out if they take too long
+      if (left.length && left.length <= LAST_FEW && balls.some((b) => !b.stuck)) {
+        zapIn -= dt;
+        if (zapIn <= 0) {
+          zapIn = ZAP_EVERY;
+          const b = left[Math.floor(Math.random() * left.length)];
+          bolt = { x: b.x + BW / 2, y: b.y + BH / 2, life: 0.35 };
+          msg = { text: '⚡ Zap!', life: 0.8 };
+          damage(b);
+        }
+      } else zapIn = ZAP_EVERY;
+      if (bolt && (bolt.life -= dt) <= 0) bolt = null;
       if (!bricks.some((b) => b.hp > 0 && b.kind !== 'steel')) levelDone();
     }
 
@@ -501,6 +518,14 @@ const game: GameModule = {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.font = '900 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(p.label, d.x, d.y + 1);
+      }
+      if (bolt) {
+        ctx.globalAlpha = Math.min(1, bolt.life * 4);
+        ctx.strokeStyle = '#fff27a'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(bolt.x, 0);
+        for (let y = 24; y < bolt.y; y += 24) ctx.lineTo(bolt.x + (y % 48 ? 9 : -9), y);
+        ctx.lineTo(bolt.x, bolt.y); ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       // lasers
       ctx.fillStyle = '#ff6b6b';

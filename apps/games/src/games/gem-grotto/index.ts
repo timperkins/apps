@@ -203,6 +203,9 @@ const game: GameModule = {
     let board: (Gem | null)[][] = [];
     let ice: number[][] = [];
     let moves = 0, score = 0, chain = 0;
+    /** Lost the same level a few times in a row? Each loss adds 2 moves to the next try, up to 8. */
+    let losses = 0, lostOn = -1;
+    const helpMoves = () => (lostOn === levelIdx ? Math.min(8, losses * 2) : 0);
     let collected: number[] = [];
     let phase: 'menu' | 'idle' | 'swap' | 'swapback' | 'clear' | 'fall' | 'over' = 'menu';
     let swapA: [number, number] = [0, 0], swapB: [number, number] = [0, 0], swapT = 0;
@@ -556,7 +559,7 @@ const game: GameModule = {
     function startLevel(i: number) {
       levelIdx = i; lv = LEVELS[i];
       friends.playing(true); friends.score(0);
-      moves = lv.moves + perk('moves') * 2; quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
+      moves = lv.moves + perk('moves') * 2 + helpMoves(); quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
       ice = lv.ice ? lv.ice.map((r) => [...r]) : Array.from({ length: N }, () => Array<number>(N).fill(0));
       particles.length = 0; floaters.length = 0; beams.length = 0;
       if (modOn('noice')) ice = ice.map((row) => row.map(() => 0));
@@ -579,6 +582,7 @@ const game: GameModule = {
       selected = null;
       friends.playing(false);
       if (won) {
+        losses = 0;
         // leftover moves become little blasters for bonus points
         const bonus = moves * 250;
         score += bonus;
@@ -605,12 +609,14 @@ const game: GameModule = {
         offerCards(`Level ${levelIdx + 1} done!`, CARDS);
       } else {
         recordStat(GAME_ID, 'Levels lost');
+        if (lostOn !== levelIdx) { lostOn = levelIdx; losses = 0; }
+        losses++;
         sfx.lose();
         const why: string[] = [];
         if (score < lv.target) why.push(`${(lv.target - score).toLocaleString()} more points`);
         if (lv.ice && ice.flat().some((v) => v > 0)) why.push('some ice left');
         if (lv.collect) for (const [t, n] of lv.collect) if ((collected[t] ?? 0) < n) why.push(`${n - (collected[t] ?? 0)} more ${NAMES[t]}`);
-        showPanel(`<h2>Out of moves!</h2><p>So close: ${why.join(', ')}.</p>
+        showPanel(`<h2>Out of moves!</h2><p>So close: ${why.join(', ')}.</p><p>Next try: <b>+${helpMoves()} moves</b></p>
           <div class="gg-row"><button class="gg-big alt" data-a="map">Levels</button><button class="gg-big" data-a="retry">Try again</button></div>`);
       }
     }

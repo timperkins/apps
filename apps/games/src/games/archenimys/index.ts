@@ -559,9 +559,11 @@ const game: GameModule = {
           <div class="ar-endstats">${archers.map((a) => `<div style="--c:${PLAYER_COLORS[a.slot]}"><b>${esc(a.name)}</b><span>Level ${a.level} · ${a.kills} monsters</span></div>`).join('')}</div>
           <p class="ar-best">Best climb: ${bestText(best)}</p>
           <div class="ar-row">
+            ${!guest && !won && !s.retried && archers.length ? '<button class="ar-btn ar-go" data-b="chance">Try this stage again (once)</button>' : ''}
             ${guest ? '<p class="ar-dimtext">Waiting for the host…</p>' : `<button class="ar-btn ar-go" data-b="again">Climb again</button>`}
             <button class="ar-btn ar-dim" data-b="quit">${guest ? 'Leave' : 'Title'}</button>
           </div></div>`;
+        ui.querySelector('[data-b="chance"]')?.addEventListener('click', () => g?.secondChance());
         ui.querySelector('[data-b="again"]')?.addEventListener('click', () => backToLobby());
         ui.querySelector('[data-b="quit"]')!.addEventListener('click', () => void leave());
       }

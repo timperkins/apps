@@ -380,6 +380,9 @@ const game: GameModule = {
     let boltsTotal = 0;
     let lvlTime = 0;
     let deaths = 0;
+    /** Knocked out this many times since the last checkpoint. After STUCK_AFTER, every try gets one free bounce. */
+    let stuck = 0, bounced = false;
+    const STUCK_AFTER = 5;
     let checkpoint = { x: 0, y: 0 };
     let activeChecks = new Set<number>();
     let flagCol = -1;
@@ -420,6 +423,7 @@ const game: GameModule = {
       boltsTotal = 0;
       lvlTime = 0;
       deaths = 0;
+      stuck = 0;
       activeChecks = new Set();
       flagCol = -1;
       arenaC0 = -1;
@@ -496,6 +500,7 @@ const game: GameModule = {
       P.vx = 0;
       P.vy = 0;
       P.dead = 0;
+      bounced = false;
       P.dashT = 0;
       P.canDash = true;
       P.invuln = fresh ? 0 : 1;
@@ -652,6 +657,17 @@ const game: GameModule = {
         play('spring');
         return;
       }
+      if (stuck >= STUCK_AFTER && !bounced) {
+        // the same spot over and over: a lucky bounce back out
+        bounced = true;
+        P.hp = Math.max(1, P.hp); P.invuln = 1.5;
+        P.vy = -1000; P.cut = true; P.canDash = true; P.dashT = 0;
+        floatText(P.x + PW / 2, P.y - 20, 'LUCKY BOUNCE!', '#7dff8a');
+        play('spring');
+        updateHud();
+        return;
+      }
+      stuck++;
       P.dead = 1.1;
       P.hp = 0;
       deaths++;
@@ -962,6 +978,7 @@ const game: GameModule = {
             dust(P.x + PW / 2, P.y + PH, 8);
           } else if (k === 'C' && !activeChecks.has(c)) {
             activeChecks.add(c);
+            stuck = 0;
             checkpoint = { x: c * T + 6, y: r * T + T - PH };
             play('check');
             burst(c * T + T / 2, r * T, 20, '#7dff8a', 200, true);

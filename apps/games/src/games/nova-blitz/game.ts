@@ -1887,13 +1887,18 @@ export class Game {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    // tiny hitbox dot so you know where you can be hit
-    ctx.fillStyle = '#fff';
+    // the dot is the only spot where you can be hit. A slow pulse makes it easy to find among the shots
+    ctx.strokeStyle = `rgba(255,70,120,${0.55 + Math.sin(this.time * 5) * 0.3})`;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y, 3, 0, TAU);
+    ctx.arc(x, y, 9 + Math.sin(this.time * 5) * 1.5, 0, TAU);
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#ff2a6a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = info.color;
-    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
