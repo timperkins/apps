@@ -1396,3 +1396,122 @@ export function snake(ctx: Ctx, x: number, y: number, r: number, color = '#7d6a3
   }
   ctx.restore();
 }
+
+/** A world or moon hanging in the sky, lit from the upper left. */
+export function planet(ctx: Ctx, x: number, y: number, r: number, color: string, kind: Material = 'moon', ring?: string) {
+  const band = (from: number, to: number) => {
+    if (!ring) return;
+    for (let i = 0; i < 5; i++) {
+      ctx.strokeStyle = blend(ring, '#0a0610', 0.15 + (i % 2) * 0.35);
+      ctx.globalAlpha *= 0.8;
+      ctx.lineWidth = r * 0.07;
+      ctx.beginPath();
+      ctx.ellipse(x, y, r * (1.4 + i * 0.09), r * (0.3 + i * 0.022), -0.35, from, to);
+      ctx.stroke();
+      ctx.globalAlpha /= 0.8;
+    }
+  };
+  glow(ctx, x, y, r * 1.7, color, 0.25);
+  band(Math.PI, Math.PI * 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = fillOf(ctx, kind, x, y, r * 2.3, color);
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const g = ctx.createRadialGradient(x - r * 0.45, y - r * 0.45, r * 0.2, x - r * 0.3, y - r * 0.3, r * 1.45);
+  g.addColorStop(0, 'rgba(255,250,235,0.25)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0)');
+  g.addColorStop(0.8, 'rgba(0,0,8,0.72)');
+  g.addColorStop(1, 'rgba(0,0,8,0.94)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+  band(0, Math.PI);
+}
+
+/** A slab of building wall with one window, for games that knock buildings down block by block. */
+export function wallBlock(ctx: Ctx, size: number, wall: string, seed: number, window: { w: number; h: number; round?: number } | null, lit: string | null, cracked = false) {
+  ctx.fillStyle = fillOf(ctx, 'concrete', seed * 37, seed * 53, size * 2.6, wall);
+  ctx.fillRect(0, 0, size, size);
+  const u = size / 40;
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(0, 0, size, 1.4 * u);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(0, size - 2 * u, size, 2 * u);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(size - 1.4 * u, 0, 1.4 * u, size);
+  // rain streaks
+  for (let i = 0; i < 5; i++) {
+    const g = ctx.createLinearGradient(0, 0, 0, size);
+    g.addColorStop(0, 'rgba(20,14,10,0.2)');
+    g.addColorStop(1, 'rgba(20,14,10,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect((((i * 61 + seed * 17) % 100) / 100) * size, 0, (1 + (i % 3)) * u, size);
+  }
+  if (window) {
+    const w = window.w * u;
+    const h = window.h * u;
+    const x = (size - w) / 2;
+    const y = (size - h) / 2 - u;
+    const r = Math.min(w, h, (window.round ?? 1) * u * 2) / 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.roundRect(x - 2 * u, y - 2 * u, w + 4 * u, h + 4 * u, r + 2 * u);
+    ctx.fill();
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (lit) {
+      g.addColorStop(0, blend(lit, '#ffffff', 0.4));
+      g.addColorStop(1, blend(lit, '#2a1404', 0.45));
+    } else {
+      g.addColorStop(0, '#5c7080');
+      g.addColorStop(0.5, '#1b242c');
+      g.addColorStop(1, '#2b3842');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(10,8,6,0.75)';
+    ctx.fillRect(x + w / 2 - 0.7 * u, y, 1.4 * u, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * 0.7);
+    ctx.lineTo(x + w * 0.7, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x, y + h);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x - 2 * u, y + h + 1.6 * u, w + 4 * u, 1.6 * u);
+  }
+  if (cracked) {
+    for (const [dx, col] of [[0.7, 'rgba(255,255,255,0.25)'], [0, 'rgba(8,5,8,0.85)']] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.3 * u;
+      ctx.beginPath();
+      for (const line of [[3, 7, 14, 16, 11, 25, 23, 30, 27, 39], [14, 16, 27, 11, 37, 18], [23, 30, 36, 27], [11, 25, 2, 31], [27, 11, 29, 2]])
+        for (let i = 0; i < line.length; i += 2) i ? ctx.lineTo((line[i] + dx) * u, (line[i + 1] + dx) * u) : ctx.moveTo((line[i] + dx) * u, (line[i + 1] + dx) * u);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(6,4,6,0.45)';
+    ctx.beginPath();
+    ctx.arc(14 * u, 16 * u, 4 * u, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** A heart, wet and glossy. */
+export function heart(ctx: Ctx, x: number, y: number, r: number, color = '#b81f2e') {
+  const p = new Path2D();
+  p.moveTo(x, y + r);
+  p.bezierCurveTo(x - r * 1.6, y - r * 0.1, x - r * 0.9, y - r * 1.3, x, y - r * 0.45);
+  p.bezierCurveTo(x + r * 0.9, y - r * 1.3, x + r * 1.6, y - r * 0.1, x, y + r);
+  solid(ctx, p, color, r * 0.4, 0.35);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.45, y - r * 0.45, r * 0.2, r * 0.11, -0.7, 0, Math.PI * 2);
+  ctx.fill();
+}

@@ -1,5 +1,6 @@
 import { sfx } from './audio';
 import { BOSS, FIRE_EVERY, FxKind, GROUND, H, KINDS, Phase, W, towerTop, type Snap } from './game';
+import { blend, clouds, fillOf, finish, fire, glow, outline, paint, planet, puff, shadow, solid, sphere, tire, tube } from '../../../shared/real';
 
 // Draws the battle from snapshots. Positions glide toward the latest snapshot so a guest's screen
 // stays smooth with 15 updates a second. Your own cannon is drawn where your finger puts it.
@@ -253,26 +254,14 @@ export class View {
       ctx.fillRect(st.x * cw, st.y * ch * 0.8, st.r, st.r);
     }
     ctx.globalAlpha = 1;
+    clouds(ctx, cw, ch * 0.9, this.time * 0.004, '#5a4a7a', '#120c26', 0.6, 2);
 
     const sx = (Math.random() - 0.5) * this.shake,
       sy = (Math.random() - 0.5) * this.shake;
     ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * (this.ox + sx), dpr * (this.oy + sy));
 
     // the moon
-    ctx.fillStyle = '#e8e4d0';
-    ctx.beginPath();
-    ctx.arc(335, 95, 26, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#cfc9ae';
-    for (const [x, y, r] of [
-      [326, 88, 5],
-      [343, 103, 4],
-      [340, 84, 3],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    planet(ctx, 335, 95, 30, '#e6e0cf');
 
     this.drawCity(s?.city ?? 100);
 
@@ -284,29 +273,32 @@ export class View {
         const ty = towerTop(lvl);
         const t = target >= 0 ? this.ufos.get(target) : undefined;
         if (t && playing) this.beam(x, ty, t.x, t.y, color, 0.6 + 0.4 * Math.sin(this.time * 40));
-        ctx.fillStyle = '#3b4266';
+        shadow(ctx, x + 5, GROUND + 3, 24, 6, 0.8);
+        // a steel lattice mast
+        const steel = fillOf(ctx, 'metal', x, 0, 50, '#7d8496');
+        for (const [d, col] of [[1, 0.4], [-1, 0]] as const) solid(ctx, tube([[x + d * 12, GROUND + 2], [x + d * 5, ty + 6]], [4, 2.6]), col ? '#3a3f4c' : steel, 1.2, 0.3);
+        ctx.strokeStyle = '#8a90a0';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(x - 12, GROUND + 2);
-        ctx.lineTo(x + 12, GROUND + 2);
-        ctx.lineTo(x + 5, ty + 6);
-        ctx.lineTo(x - 5, ty + 6);
-        ctx.closePath();
-        ctx.fill();
+        const n = 4 + lvl;
+        for (let j = 0; j <= n; j++) {
+          const k = j / n,
+            yy = GROUND + (ty + 6 - GROUND) * k,
+            ww = 12 - 7 * k;
+          ctx.lineTo(x + (j % 2 ? ww : -ww), yy);
+        }
+        ctx.stroke();
+        solid(ctx, new Path2D(`M${x - 9} ${ty + 9} h18 v-4 h-18 Z`), steel, 1.4, 0.3);
         ctx.fillStyle = color;
-        ctx.fillRect(x - 2, ty + 6, 4, GROUND - ty - 6);
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.arc(x, ty, 6 + lvl, 0, Math.PI * 2);
+        ctx.arc(x, ty, 5 + lvl, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        ctx.arc(x - 2, ty - 2, 2, 0, Math.PI * 2);
-        ctx.fill();
+        sphere(ctx, x, ty, 5 + lvl, 0.8);
+        glow(ctx, x, ty, 26 + lvl * 4, color, 0.6 + 0.2 * Math.sin(this.time * 4));
         for (let j = 0; j < lvl; j++) {
-          ctx.fillStyle = '#ffe66d';
-          ctx.fillRect(x - 7 + j * 5, GROUND - 8, 3, 3);
+          ctx.fillStyle = '#ffe9a8';
+          ctx.fillRect(x - 6 + j * 5, GROUND - 6, 2.4, 2.4);
+          glow(ctx, x - 5 + j * 5, GROUND - 5, 7, '#ffd36a', 0.7);
         }
       }
 
@@ -322,17 +314,8 @@ export class View {
 
     // bombs
     for (const b of this.bombs.values()) {
-      ctx.fillStyle = 'rgba(255,90,95,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(b.x, b.y - 8, 3, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ff5a5f';
-      ctx.shadowColor = '#ff5a5f';
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
+      for (let i = 1; i < 5; i++) puff(ctx, b.x, b.y - i * 7, 5 + i * 1.6, '#4a4450', 0.4 - i * 0.07);
+      fire(ctx, b.x, b.y, 6, this.time + b.x);
     }
 
     for (const u of this.ufos.values()) this.drawUfo(u);
@@ -343,25 +326,19 @@ export class View {
       const color = who?.color ?? '#ccc';
       const x = g.x,
         y = GROUND;
-      ctx.fillStyle = '#20243f';
-      ctx.fillRect(x - 15, y - 6, 30, 8);
-      ctx.fillStyle = '#555c88';
-      for (const wx of [-9, 0, 9]) {
-        ctx.beginPath();
-        ctx.arc(x + wx, y + 2, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#dde2ff';
-      ctx.fillRect(x - 3.5, y - 27, 7, 16);
-      ctx.fillStyle = color;
+      shadow(ctx, x + 4, y + 7, 26, 6, 0.8);
+      // the barrel, its muzzle glowing hot
+      solid(ctx, tube([[x, y - 8], [x, y - 28]], [8, 6.4]), fillOf(ctx, 'metal', x, y, 40, '#9aa2b2'), 2.4, 0.4);
+      solid(ctx, tube([[x - 3, y - 27], [x + 3, y - 27]], [5, 5]), '#2c2f38', 1.4, 0.3);
+      glow(ctx, x, y - 29, 11, color, 0.8);
+      // armored turret and hull
+      solid(ctx, new Path2D(`M${x - 12} ${y - 6} Q${x - 11} ${y - 18} ${x} ${y - 18} Q${x + 11} ${y - 18} ${x + 12} ${y - 6} Z`), paint(ctx, color, y - 18, y - 5), 3, 0.3);
+      solid(ctx, new Path2D(`M${x - 18} ${y - 2} L${x - 15} ${y - 8} L${x + 15} ${y - 8} L${x + 18} ${y - 2} L${x + 16} ${y + 2} L${x - 16} ${y + 2} Z`), fillOf(ctx, 'metal', x, y, 60, blend(color, '#3a4038', 0.6)), 2.2, 0.2);
+      ctx.fillStyle = '#1b1a1e';
       ctx.beginPath();
-      ctx.arc(x, y - 7, 12, Math.PI, 0);
+      ctx.roundRect(x - 18, y - 1, 36, 9, 4.5);
       ctx.fill();
-      ctx.fillRect(x - 14, y - 8, 28, 4);
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.beginPath();
-      ctx.arc(x - 4, y - 12, 3, 0, Math.PI * 2);
-      ctx.fill();
+      for (const wx of [-13, -6.5, 0, 6.5, 13]) tire(ctx, x + wx, y + 3.5, 3.4, x / 4);
       ctx.font = 'bold 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = g.id === this.myId ? '#fff' : 'rgba(255,255,255,0.75)';
@@ -369,32 +346,36 @@ export class View {
     }
 
     for (const p of this.parts) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      const k = Math.max(0, p.life / p.max);
+      glow(ctx, p.x, p.y, p.size * 3.4 * k, p.color, k);
+      if (k < 0.7) puff(ctx, p.x, p.y, p.size * (4 - k * 2), '#2c2830', 0.35 * k);
     }
     ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(ctx, cw, ch, 'rgba(180,190,255,0.12)', 0.5);
   }
 
   private beam(x1: number, y1: number, x2: number, y2: number, color: string, alpha: number, width = 1.5) {
     const ctx = this.ctx;
+    ctx.save();
     ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.35 * alpha;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width * 4;
+    ctx.globalCompositeOperation = 'lighter';
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
-    ctx.stroke();
+    for (const [w, a] of [[9, 0.1], [5, 0.2], [2.6, 0.5]]) {
+      ctx.globalAlpha = a * alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * w;
+      ctx.stroke();
+    }
     ctx.globalAlpha = alpha;
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = blend(color, '#ffffff', 0.85);
     ctx.lineWidth = width;
     ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x2, y2, 3 + width, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.restore();
+    glow(ctx, x2, y2, 14 + width * 5, color, alpha);
+    glow(ctx, x2, y2, 5 + width * 2, '#ffffff', alpha);
   }
 
   private drawCity(hp: number) {
@@ -402,21 +383,35 @@ export class View {
     const left = -this.ox / this.scale - 10,
       right = (this.canvas.clientWidth - this.ox) / this.scale + 10;
     const bottom = (this.canvas.clientHeight - this.oy) / this.scale + 10;
-    ctx.fillStyle = '#121633';
+    ctx.fillStyle = fillOf(ctx, 'asphalt', 0, GROUND, 90);
     ctx.fillRect(left, GROUND, right - left, bottom - GROUND);
+    glow(ctx, W / 2, GROUND + 20, 420, '#ff9a4a', 0.22);
     const dark = 1 - hp / 100;
     this.city.forEach((b, bi) => {
       if (b.x + b.w < left || b.x > right) return;
-      ctx.fillStyle = b.tone;
+      ctx.fillStyle = fillOf(ctx, bi % 3 ? 'concrete' : 'brick', b.x, GROUND, bi % 3 ? 60 : 26, blend(b.tone, '#6a6470', 0.4));
       ctx.fillRect(b.x, GROUND - b.h * 0.55 + 30, b.w, b.h);
+      const round = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+      round.addColorStop(0, 'rgba(150,170,230,0.25)');
+      round.addColorStop(0.35, 'rgba(0,0,10,0.1)');
+      round.addColorStop(1, 'rgba(0,0,10,0.65)');
+      ctx.fillStyle = round;
+      ctx.fillRect(b.x, GROUND - b.h * 0.55 + 30, b.w, b.h);
+      ctx.fillStyle = 'rgba(170,185,230,0.4)';
+      ctx.fillRect(b.x, GROUND - b.h * 0.55 + 30, b.w, 1);
+      if (bi % 4 === 0) ctx.fillRect(b.x + b.w * 0.6, GROUND - b.h * 0.55 + 18, 1, 12);
+      if (bi % 5 === 0) {
+        ctx.fillStyle = '#2c2a35';
+        ctx.fillRect(b.x + 4, GROUND - b.h * 0.55 + 24, 9, 6);
+      }
       const top = GROUND - b.h * 0.55 + 30;
       let n = 0;
       for (let wy = top + 5; wy < GROUND + 60; wy += 9)
         for (let wx = b.x + 4; wx < b.x + b.w - 5; wx += 7) {
           const on = b.lit[n++ % b.lit.length] && (n * 7 + bi) % 100 >= dark * 100;
           if (!on) continue;
-          ctx.fillStyle = '#ffd86b';
-          ctx.globalAlpha = 0.7;
+          ctx.fillStyle = ['#ffd890', '#ffc070', '#cfe0f0'][(n * 5 + bi) % 3];
+          ctx.globalAlpha = 0.55 + ((n * 13) % 5) * 0.09;
           ctx.fillRect(wx, wy, 3, 4);
         }
       ctx.globalAlpha = 1;
@@ -424,15 +419,11 @@ export class View {
       if (hp < 75 && (bi * 37) % 100 < dark * 70) {
         const fx = b.x + b.w / 2,
           fy = top;
-        const f = Math.sin(this.time * 12 + bi) * 2;
-        ctx.fillStyle = '#ff9f1c';
-        ctx.beginPath();
-        ctx.ellipse(fx, fy - 4, 5 + f * 0.5, 8 + f, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffe66d';
-        ctx.beginPath();
-        ctx.ellipse(fx, fy - 2, 2.5, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        for (let i = 0; i < 6; i++) {
+          const k = (this.time * 0.5 + i / 6 + bi * 0.13) % 1;
+          puff(ctx, fx + Math.sin(k * 5 + bi) * 5, fy - k * 60, 6 + k * 16, '#1d1a20', 0.6 * (1 - k));
+        }
+        fire(ctx, fx, fy - 3, 6, this.time + bi);
       }
     });
     // a glowing shield line along the roofs
@@ -452,38 +443,63 @@ export class View {
     ctx.save();
     ctx.translate(x, y);
     if (u.k === 1) ctx.rotate(Math.sin(this.time * 6 + x) * 0.2);
-    // dome
-    ctx.fillStyle = 'rgba(180,240,255,0.85)';
+    if (u.k === BOSS) glow(ctx, 0, r * 0.3, r * 1.4, kind.color, 0.35);
+    // the engine's glow underneath
+    glow(ctx, 0, r * 0.35, r * 0.9, blend(kind.color, '#ffffff', 0.3), 0.6 + 0.2 * Math.sin(this.time * 9 + x));
+    // the pilot, behind thick glass
+    solid(ctx, tube([[0, r * 0.02], [0, -r * 0.16]], [r * 0.3, r * 0.14]), '#5d7a5a', r * 0.06);
+    solid(ctx, outline([[-r * 0.2, -r * 0.42], [0, -r * 0.62], [r * 0.2, -r * 0.42], [r * 0.12, -r * 0.2], [0, -r * 0.12], [-r * 0.12, -r * 0.2]]), fillOf(ctx, 'leather', 0, 0, r, '#8fae88'), r * 0.09, 0.3);
+    ctx.fillStyle = '#050608';
+    for (const d of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(d * r * 0.085, -r * 0.34, r * 0.075, r * 0.045, d * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    for (const d of [-1, 1]) ctx.fillRect(d * r * 0.085 - r * 0.03, -r * 0.37, r * 0.025, r * 0.025);
+    const dome = new Path2D();
+    dome.ellipse(0, -r * 0.16, r * 0.5, r * 0.56, 0, Math.PI, 0);
+    const gl = ctx.createLinearGradient(-r * 0.5, -r * 0.7, r * 0.4, 0);
+    gl.addColorStop(0, 'rgba(225,240,255,0.55)');
+    gl.addColorStop(0.35, 'rgba(140,175,200,0.14)');
+    gl.addColorStop(1, 'rgba(20,40,60,0.45)');
+    ctx.fillStyle = gl;
+    ctx.fill(dome);
+    ctx.strokeStyle = 'rgba(230,245,255,0.8)';
+    ctx.lineWidth = Math.max(0.7, r * 0.035);
     ctx.beginPath();
-    ctx.ellipse(0, -r * 0.25, r * 0.5, r * 0.5, 0, Math.PI, 0);
-    ctx.fill();
-    // little alien inside
-    ctx.fillStyle = '#5df07a';
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.35, r * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    ctx.arc(-r * 0.08, -r * 0.38, r * 0.05, 0, Math.PI * 2);
-    ctx.arc(r * 0.08, -r * 0.38, r * 0.05, 0, Math.PI * 2);
-    ctx.fill();
-    // saucer
-    ctx.fillStyle = kind.color;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.12, r * 0.9, r * 0.2, 0, 0, Math.PI);
-    ctx.fill();
+    ctx.ellipse(0, -r * 0.16, r * 0.4, r * 0.46, 0, Math.PI * 1.12, Math.PI * 1.42);
+    ctx.stroke();
+    // brushed steel saucer
+    const under = new Path2D();
+    under.ellipse(0, r * 0.1, r * 0.62, r * 0.3, 0, 0, Math.PI * 2);
+    solid(ctx, under, '#23262e', r * 0.12);
+    const disc = new Path2D();
+    disc.ellipse(0, 0, r, r * 0.34, 0, 0, Math.PI * 2);
+    solid(ctx, disc, fillOf(ctx, 'metal', 0, 0, r * 2, blend(kind.color, '#8b909c', 0.45)), r * 0.16, 0.4);
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = Math.max(0.5, r * 0.02);
+    for (const q of [0.78, 0.55]) {
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.05, r * q, r * 0.34 * q, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI + (i / 8) * Math.PI + this.time * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.55, -r * 0.05 + Math.sin(a) * r * 0.19);
+      ctx.lineTo(Math.cos(a) * r * 0.97, Math.sin(a) * r * 0.33);
+      ctx.stroke();
+    }
     // blinking lights
     const lights = u.k === BOSS ? 9 : 5;
     for (let i = 0; i < lights; i++) {
       const lx = -r * 0.75 + (i * r * 1.5) / (lights - 1);
       const on = Math.floor(this.time * 6 + i) % 2 === 0;
-      ctx.fillStyle = on ? '#fff7a8' : '#7a6a30';
+      if (on) glow(ctx, lx, r * 0.1, Math.max(5, r * 0.25), '#ffe28a', 0.9);
+      ctx.fillStyle = on ? '#fffbe0' : '#4a4226';
       ctx.beginPath();
-      ctx.arc(lx, r * 0.05, Math.max(1.5, r * 0.07), 0, Math.PI * 2);
+      ctx.arc(lx, r * 0.05 + r * 0.2 * Math.sqrt(1 - (lx / r) ** 2), Math.max(1.1, r * 0.045), 0, Math.PI * 2);
       ctx.fill();
     }
     if (u.k === 3 || u.k === BOSS) {
