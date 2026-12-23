@@ -1213,7 +1213,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tiny-kingdoms',
     title: 'Tiny Kingdoms',
-    tagline: 'Grow a little kingdom, train an army and knock down the Black castle. Up to 4 players.',
+    tagline: 'Grow a little kingdom and knock down the Black castle. The Black King sends you rude letters, and your answer changes his attack! Up to 4 players.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#47aba9"/>
       <path d="M8 18q4-10 16-10h72q16 0 16 12v42q0 12-14 12H22Q8 74 8 60z" fill="#b8b958" stroke="#e8f4d8" stroke-width="2"/>
@@ -1787,7 +1787,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'slimepoculeps',
     title: 'Slimepoculeps',
-    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    tagline: 'Drag two slimes together and they squish into a brand-new one! 55 to find. Squish for goo, buy slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#8fd86a"/>
       <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>

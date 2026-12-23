@@ -3,12 +3,17 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { closeAudio, isMuted, play, setIntense, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { Game, H, SHIPS, W, drawShipPreview, type Input, type ShipId } from './game';
 
 const BEST_KEY = 'nova-blitz-best';
 const SHIP_KEY = 'nova-blitz-ship';
 const GAME_ID = 'nova-blitz';
+/** Playing with friends, every this many enemies you blow up drops a power-up for each of them. */
+const GIFT_EVERY = 20;
+/** What friends see of you: your ship and where it flies. */
+interface Seen { x: number; y: number; s: string; d: number }
 
 function load(key: string): string | null {
   try {
@@ -55,6 +60,39 @@ const game: GameModule = {
     let mode: 'title' | 'play' | 'pause' | 'over' = 'title';
     let stopped = false;
     let touchUsed = false;
+
+    // ---------- friends ----------
+    // A squadron: friends fly beside you against their own waves. When nobody is flying yet, one start starts everyone.
+    let gifts = 0;
+    const friends = together<Seen>(root, { game: GAME_ID });
+    friends.listen('go', () => { if (mode === 'title' || mode === 'over') startGame(); });
+    friends.listen('gift', (from) => {
+      if (mode !== 'play' || g.over || g.dead) return;
+      const x = 60 + Math.random() * (W - 120);
+      g.drop(g.randomPickup(), x, 90);
+      g.text(x, 80, `🎁 ${from.name}`, from.color);
+    });
+    const shipPics = new Map<string, HTMLCanvasElement>();
+    const shipPic = (id: ShipId) => {
+      let c = shipPics.get(id);
+      if (!c) { c = document.createElement('canvas'); c.width = 120; c.height = 140; drawShipPreview(c, id, 0); shipPics.set(id, c); }
+      return c;
+    };
+    function drawFriends() {
+      if (mode === 'title') return;
+      const s = Math.min(canvas.width / W, canvas.height / H);
+      ctx.save();
+      ctx.setTransform(s, 0, 0, s, (canvas.width - W * s) / 2, (canvas.height - H * s) / 2);
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.d) continue;
+        ctx.globalAlpha = Math.hypot(v.x - g.px, v.y - g.py) < 50 ? 0.25 : 0.55;
+        ctx.drawImage(shipPic((SHIP_IDS as string[]).includes(v.s) ? (v.s as ShipId) : 'viper'), v.x - 60, v.y - 64);
+        ctx.globalAlpha = 1;
+        nameTag(ctx, o, v.x, v.y + 44, 13);
+      }
+      ctx.restore();
+    }
 
     // ---------- sizing ----------
     let dpr = 1;
@@ -157,6 +195,7 @@ const game: GameModule = {
     // ---------- screens ----------
     function showTitle() {
       mode = 'title';
+      friends.playing(false);
       pauseBtn.hidden = true;
       bombBtn.hidden = true;
       stopMusic();
@@ -205,6 +244,9 @@ const game: GameModule = {
       play('power');
       g = new Game(ship);
       mode = 'play';
+      if (!friends.others().some((o) => o.playing)) friends.send('go');
+      friends.playing(true);
+      gifts = 0;
       screen.hidden = true;
       screen.innerHTML = '';
       pauseBtn.hidden = false;
@@ -241,6 +283,7 @@ const game: GameModule = {
 
     function gameOver() {
       mode = 'over';
+      friends.playing(false);
       pauseBtn.hidden = true;
       bombBtn.hidden = true;
       stopMusic();
@@ -285,6 +328,12 @@ const game: GameModule = {
       if (import.meta.env.DEV) (window as unknown as { __nb: Game }).__nb = g; // for play-testing
       g.update(dt, input);
       g.draw(ctx, canvas.width, canvas.height);
+      if (mode === 'play') {
+        friends.score(g.score);
+        friends.share({ x: Math.round(g.px), y: Math.round(g.py), s: ship, d: g.dead ? 1 : 0 });
+        if (friends.count > 1 && g.kills >= gifts + GIFT_EVERY) { gifts = g.kills; friends.send('gift'); }
+      }
+      drawFriends();
       if (mode === 'play' && g.over) gameOver();
       if (mode === 'title') {
         screen.querySelectorAll<HTMLButtonElement>('[data-ship]').forEach((b) => {
@@ -298,6 +347,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       removeEventListener('keydown', onKey);
       removeEventListener('keyup', onKey);

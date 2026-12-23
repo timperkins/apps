@@ -5,6 +5,7 @@ import type { GameModule } from '../types';
 import { LEVELS, WORLDS, ROWS, TILE, buildLevel, type BuiltLevel, type ThemeId } from './levels';
 import { isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 
 // Advanced mode: pick one of these after every level
@@ -41,6 +42,8 @@ const PW = 20;
 const PH = 26;
 const SAVE_KEY = 'zap-dash-save-v1';
 const GAME_ID = 'zap-dash';
+/** What friends see of you: level, where, which way, running step, and 1 ground, 2 dash, 4 knocked out. */
+interface Seen { l: number; x: number; y: number; f: number; r: number; vy: number; m: number }
 
 type Screen = 'title' | 'map' | 'play' | 'pause' | 'clear' | 'end';
 
@@ -1331,6 +1334,7 @@ const game: GameModule = {
     }
 
     function win() {
+      friends.send('won', { l: lvlIdx });
       P.won = 0.0001;
       P.dashT = 0;
       play('win');
@@ -1373,6 +1377,46 @@ const game: GameModule = {
       starsEl.innerHTML = starsGot.map((g) => `<span class="${g ? 'on' : ''}">★</span>`).join('');
     }
 
+    // ---------- friends ----------
+    // Friends run the same levels. Land on a friend's head to bounce extra high.
+    let banked = 0, headCd = 0;
+    const friends = together<Seen>(root, {
+      game: GAME_ID, unit: ' ⚡',
+      mix: (a, b, f) => (a.l !== b.l || Math.hypot(b.x - a.x, b.y - a.y) > 160 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen('boing', (from) => {
+      if (screen !== 'play' || P.dead > 0) return;
+      P.sx = 1.4; P.sy = 0.6;
+      floatText(P.x + PW / 2, P.y - 10, `Boing! ${from.name}`, from.color);
+    });
+    friends.listen<{ l: number }>('won', (from, d) => { const def = LEVELS[Number(d?.l)]; if (def) friends.say(`${from.name} cleared ${def.id} ${def.name}! ⭐`); });
+    function meetFriends(dt: number) {
+      headCd -= dt;
+      friends.score(banked + bolts);
+      friends.share({ l: lvlIdx, x: Math.round(P.x), y: Math.round(P.y), f: P.face, r: +P.runT.toFixed(1), vy: Math.round(P.vy), m: (P.onGround ? 1 : 0) + (P.dashT > 0 ? 2 : 0) + (P.dead > 0 ? 4 : 0) });
+      if (P.dead > 0 || P.won || P.onGround || P.vy < 60 || headCd > 0) return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== lvlIdx || v.m & 4 || Math.abs(v.x - P.x) > PW || P.y + PH < v.y - 4 || P.y + PH > v.y + 16) continue;
+        headCd = 0.3;
+        stompBounce();
+        play('spring');
+        friends.send('boing');
+        return;
+      }
+    }
+    function drawFriends() {
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== lvlIdx || v.m & 4) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        drawZip(v.x + PW / 2, v.y + PH, 1, 1, v.f, { dash: !!(v.m & 2), charged: true, runT: v.r, ground: !!(v.m & 1), vy: v.vy, blink: false });
+        ctx.restore();
+        nameTag(ctx, o, v.x + PW / 2, v.y - 8, 11);
+      }
+    }
+
     // ---------- drawing ----------
     function draw() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1390,6 +1434,7 @@ const game: GameModule = {
       for (const p of plats) drawPlat(p, th);
       for (const e of enemies) drawEnemy(e);
       for (const s of shots) drawShot(s);
+      drawFriends();
       drawPlayer();
       drawParticles();
       for (const t of texts) {
@@ -2433,6 +2478,7 @@ const game: GameModule = {
 
     function showTitle() {
       screen = 'title';
+      friends.playing(false);
       stopMusic();
       setPlayUi(false);
       const stars = totalStars();
@@ -2459,6 +2505,7 @@ const game: GameModule = {
 
     function showMap() {
       screen = 'map';
+      friends.playing(false);
       stopMusic();
       setPlayUi(false);
       const next = Math.min(save.unlocked - 1, LEVELS.length - 1);
@@ -2501,6 +2548,8 @@ const game: GameModule = {
       screen = 'play';
       setOverlay('');
       setPlayUi(true);
+      friends.playing(true);
+      banked += bolts;
       loadLevel(i);
       const def = LEVELS[i];
       showBanner(`${def.id}  ${def.name}`, 2000);
@@ -2566,6 +2615,7 @@ const game: GameModule = {
 
     function showEnd() {
       screen = 'end';
+      friends.playing(false);
       setPlayUi(false);
       startMusic('hills');
       const stars = totalStars();
@@ -2617,6 +2667,7 @@ const game: GameModule = {
             updateEnemies(STEP);
           }
         }
+        meetFriends(dt);
         updateCamera(dt);
         timeEl.textContent = `⏱ ${fmtTime(lvlTime)}`;
       } else if (screen !== 'pause') {
@@ -2647,6 +2698,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       stopMusic();
       removeEventListener('keydown', onKeyDown);

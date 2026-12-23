@@ -6,6 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { recordStat } from '../../hub/account';
+import { nameTag, together, type Other } from '../../net/together';
 import { CARS, DIFFICULTY, DRIFT_COLORS, LAPS, PAINTS, RIVALS, TRACKS } from './data';
 import { buildTrack, type Track } from './track';
 import { CARDS, Race, type Car, type Input } from './sim';
@@ -47,6 +48,9 @@ const ord = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'r
 const TROPHY = ['', '🥇', '🥈', '🥉'];
 
 type Phase = 'menu' | 'race' | 'done';
+
+/** What friends see of your car. `g` is the race it is in. */
+interface Seen { g: number; x: number; y: number; z: number; h: number; vx: number; vz: number; sp: number; st: number; i: number; l: number; d: number; dl: number; b: number; n: number; a: number; f: number }
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -187,8 +191,51 @@ const game: GameModule = {
       };
     };
 
+    // ---------- friends ----------
+    // Friends race each other and the computer cars. Pressing race starts everyone who isn't racing yet.
+    // Everyone drives their own car on their own device and sends where it is.
+    let raceNo = 0;
+    const friendCars = new Map<number, Car>();
+    const friends = together<Seen>(root, {
+      game: 'thunder-drift', unit: ' 🏆',
+      mix: (a, b, f) => {
+        if (a.g !== b.g || Math.hypot(b.x - a.x, b.z - a.z) > 40) return b;
+        const n = (k: 'x' | 'y' | 'z') => a[k] + (b[k] - a[k]) * f;
+        const turn = Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h));
+        return { ...b, x: n('x'), y: n('y'), z: n('z'), h: a.h + turn * f };
+      },
+    });
+    let wins = 0;
+    friends.listen<{ g: number; t: number; ids: number[] }>('go', (from, d) => {
+      if (phase === 'race' || !d || !TRACKS[d.t] || !Array.isArray(d.ids)) return;
+      const other = d.t !== save.track;
+      save.track = d.t;
+      if (other) newRace(true);
+      startRace({ g: Number(d.g) || 0, ids: d.ids.map(Number) });
+      say(`${from.name} started a race!`, 'td-m-lap', 1.2);
+    });
+    const shareCar = () => {
+      if (!race || !player || phase !== 'race' || friends.count < 2) return;
+      const c = player, r = (v: number, k = 100) => Math.round(v * k) / k;
+      friends.share({ g: raceNo, x: r(c.x), y: r(c.y), z: r(c.z), h: r(c.h, 1000), vx: r(c.vx, 10), vz: r(c.vz, 10), sp: r(c.speed, 10), st: r(c.steer), i: c.idx, l: c.lap, d: c.drift, dl: c.driftLvl, b: c.boostT > 0 ? c.boostLvl : -1, n: c.nitroOn ? 1 : 0, a: c.air ? 1 : 0, f: c.finished ? c.finishTime : 0 });
+    };
+    const moveFriends = () => {
+      if (!race || !friendCars.size) return;
+      const here = new Map(friends.others().map((o) => [o.id, o] as [number, Other<Seen>]));
+      for (const [id, c] of friendCars) {
+        const o = here.get(id), v = o?.view;
+        if (v && v.g === raceNo) {
+          c.remote = true;
+          c.x = v.x; c.y = v.y; c.z = v.z; c.h = v.h; c.vx = v.vx; c.vz = v.vz; c.speed = v.sp; c.steer = v.st;
+          c.idx = v.i; c.lap = v.l; c.drift = v.d; c.driftLvl = v.dl; c.nitroOn = !!v.n; c.air = !!v.a;
+          c.boostT = v.b >= 0 ? 0.2 : 0; if (v.b >= 0) c.boostLvl = v.b;
+          if (v.f && !c.finished) { c.finished = true; c.finishTime = v.f; }
+        } else if (race.time > 2 && !c.finished) c.remote = false; // they left: the computer drives on
+      }
+    };
+
     // ---------- building a race ----------
-    function newRace(withTrack = true) {
+    function newRace(withTrack = true, ids: number[] = []) {
       if (withTrack || !view) {
         view?.dispose();
         tr = buildTrack(TRACKS[save.track]);
@@ -206,12 +253,27 @@ const game: GameModule = {
       race.diff = DIFFICULTY[save.diff];
       const skills = [1.04, 1.01, 0.98, 0.95, 0.92].sort(() => Math.random() - 0.5);
       const slots = [0, 1, 2, 3, 5];
-      RIVALS.forEach((r, k) => {
+      // friends take the places of computer cars, and everyone agrees who starts where
+      friendCars.clear();
+      const crew = friends.others().filter((o) => ids.includes(o.id));
+      const grid = (id: number) => { const at = [...ids].sort((a, b) => a - b).indexOf(id); return at < 0 ? 4 : at; };
+      if (crew.length) {
+        const used = [friends.me, ...crew.map((o) => o.id)].map(grid);
+        const free = [0, 1, 2, 3, 4, 5].filter((s) => !used.includes(s));
+        free.forEach((s, k) => { slots[k] = s; });
+        slots.length = Math.min(free.length, Math.max(0, RIVALS.length - crew.length));
+      }
+      RIVALS.slice(0, slots.length).forEach((r, k) => {
         const c = race!.addCar(CARS[(k + 1 + save.car) % CARS.length], r.name, r.color, false, slots[k]);
         c.skill = skills[k];
         if (k === 0 && advanced()) { c.king = true; c.name = 'Thunder King'; c.color = '#ffd23f'; c.skill = 1.09; }
       });
-      player = race.addCar(CARS[save.car], 'You', PAINTS[save.paint], true, 4);
+      player = race.addCar(CARS[save.car], 'You', PAINTS[save.paint], true, crew.length ? grid(friends.me) : 4);
+      for (const o of crew) {
+        const c = race.addCar(CARS[o.id % CARS.length], o.name, o.color, false, grid(o.id));
+        c.remote = true;
+        friendCars.set(o.id, c);
+      }
       for (const c of race.cars) view!.addCar(c);
       view!.addCoins(race.coins);
       drawMapBase();
@@ -293,10 +355,17 @@ const game: GameModule = {
       else if (b.dataset.paint) { save.paint = +b.dataset.paint; store(save); newRace(false); showSetup(); }
     });
 
-    function startRace() {
+    function startRace(join?: { g: number; ids: number[] }) {
       unlockAudio();
       resetPerks();
-      newRace(false);
+      let ids = join?.ids ?? [];
+      raceNo = join?.g ?? Math.floor(Math.random() * 1e9);
+      if (!join && friends.count > 1) {
+        ids = [friends.me, ...friends.others().filter((o) => !o.playing).map((o) => o.id)];
+        friends.send('go', { g: raceNo, t: save.track, ids });
+      }
+      friends.playing(true);
+      newRace(false, ids);
       phase = 'race';
       paused = false;
       finishShown = false;
@@ -313,6 +382,7 @@ const game: GameModule = {
     }
 
     function toMenu() {
+      friends.playing(false);
       phase = 'menu';
       paused = false;
       hud.hidden = true;
@@ -443,6 +513,7 @@ const game: GameModule = {
         mctx.lineWidth = c.player ? 3 : 1.5;
         mctx.strokeStyle = c.player ? '#fff' : '#000';
         mctx.stroke();
+        if (c.remote) nameTag(mctx, c, x, y - 9, 13);
       }
     }
 
@@ -481,6 +552,8 @@ const game: GameModule = {
       if (!race || !player) return;
       const res = race.results();
       const place = res.findIndex((r) => r.car.player) + 1;
+      friends.playing(false);
+      if (place === 1) friends.score(++wins);
       const t = TRACKS[save.track];
       const b = (save.best[t.id] ||= {});
       let rec = '';
@@ -609,8 +682,9 @@ const game: GameModule = {
         drawLines(dt);
         return;
       }
-      if (paused) { dt = 0; }
+      if (paused && !friendCars.size) { dt = 0; } // with friends, the race goes on
       acc += dt;
+      moveFriends();
       const inp = auto && race.time >= 0 ? race.autoDrive(player) : readInput();
       player.braking = inp.brake;
       while (acc >= STEP) {
@@ -628,6 +702,7 @@ const game: GameModule = {
           }
         }
       }
+      shareCar();
       handleEvents();
       // Countdown
       if (race.time < 0) {
@@ -676,6 +751,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);

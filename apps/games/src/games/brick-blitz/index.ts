@@ -5,8 +5,13 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'brick-blitz';
+/** Playing with friends, every this many bricks you smash drops a power-up for each of them. */
+const GIFT_EVERY = 12;
+/** What friends see of you: level, paddle and one ball. */
+interface Seen { l: number; x: number; w: number; bx: number; by: number }
 const SAVE_KEY = 'brick-blitz-save-v1';
 const VW = 480, VH = 680; // virtual playfield
 const COLS = 10, BW = 44, BH = 20, BX = (VW - COLS * BW) / 2, BY = 90;
@@ -128,6 +133,19 @@ const game: GameModule = {
     let laserCool = 0, baseSpeed = 360, shake = 0, msg: { text: string; life: number } | null = null;
     const keys = { left: false, right: false };
 
+    // friends' paddles and balls glow behind yours while they are on the same level
+    let smashed = 0;
+    const friends = together<Seen>(root, {
+      game: GAME_ID,
+      mix: (a, b, f) => (a.l !== b.l || Math.hypot(b.bx - a.bx, b.by - a.by) > 200 ? b : { l: b.l, w: b.w, x: a.x + (b.x - a.x) * f, bx: a.bx + (b.bx - a.bx) * f, by: a.by + (b.by - a.by) * f }),
+    });
+    friends.listen('gift', (from) => {
+      if (state !== 'play') return;
+      const x = 40 + Math.random() * (VW - 80);
+      dropPower(x, 60);
+      popups.push({ x, y: 60, text: `🎁 ${from.name}`, life: 1.4 });
+    });
+
     // scale virtual playfield into the canvas
     let scale = 1, offX = 0, offY = 0, dpr = 1;
     const resize = () => {
@@ -177,6 +195,7 @@ const game: GameModule = {
       paddle.x = paddle.target = VW / 2;
       loadLevel(level);
       state = 'play';
+      friends.playing(true);
       overlay.classList.remove('show');
     }
 
@@ -200,6 +219,7 @@ const game: GameModule = {
       b.hit = 0.15;
       if (b.hp > 0) { sfx.brick(streak); return; }
       streak++;
+      if (friends.count > 1 && ++smashed % GIFT_EVERY === 0) friends.send('gift');
       const pts = (b.kind === 'tnt' ? 50 : 20) * Math.min(5, 1 + Math.floor(streak / 5)) * (b.gold ? 3 : 1) * (1 + perk('points') * 0.5);
       score += pts;
       gameEvent('score', pts);
@@ -283,6 +303,7 @@ const game: GameModule = {
 
     function gameOver() {
       state = 'over';
+      friends.playing(false);
       const newBest = score > save.best;
       save.best = Math.max(save.best, score);
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -304,6 +325,7 @@ const game: GameModule = {
       recordBest(GAME_ID, 'Best score', score);
       if (levelIdx === LEVELS.length - 1) {
         state = 'over';
+        friends.playing(false);
         recordStat(GAME_ID, 'Wins');
         panel(`<h2>You beat Brick Blitz! 🏆</h2><p class="bk-big-score">${score.toLocaleString()}</p><p>All ${LEVELS.length} levels smashed.</p>
           <div class="bk-row"><button class="bk-big" data-a="menu">Menu</button></div>`);
@@ -318,6 +340,7 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
+      friends.playing(false);
       panel(`<h1>Brick<br>Blitz</h1>
         <p><span class="for-keys">Move with the mouse or ← →. Click or press Space to launch.</span><span class="for-touch">Slide a finger to move. Tap to launch.</span></p>
         <div class="bk-powers">${POWERS.map((p) => `<span><i style="background:${p.color}">${p.label}</i>${{ wide: 'Wide', multi: 'Multi-ball', laser: 'Laser', slow: 'Slow', sticky: 'Sticky', fire: 'Fireball', life: 'Life' }[p.kind]}</span>`).join('')}</div>
@@ -482,6 +505,16 @@ const game: GameModule = {
       // lasers
       ctx.fillStyle = '#ff6b6b';
       for (const l of lasers) ctx.fillRect(l.x - 1.5, l.y - 10, 3, 14);
+      if (state === 'play') for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== levelIdx) continue;
+        ctx.globalAlpha = 0.35; ctx.fillStyle = o.color;
+        ctx.beginPath(); ctx.roundRect(v.x - v.w / 2, PY + 10, v.w, 8, 4); ctx.fill();
+        if (v.by > 0) { ctx.beginPath(); ctx.arc(v.bx, v.by, 6, 0, Math.PI * 2); ctx.fill(); }
+        ctx.globalAlpha = 0.8;
+        nameTag(ctx, o, v.x, PY + 32, 11);
+        ctx.globalAlpha = 1;
+      }
       // paddle
       const px = paddle.x - paddle.w / 2;
       const pg = ctx.createLinearGradient(0, PY - 7, 0, PY + 7);
@@ -543,6 +576,11 @@ const game: GameModule = {
       popups = popups.filter((p) => p.life > 0);
       if (msg && state === 'play') { msg.life -= dt; if (msg.life <= 0) msg = null; }
       shake = Math.max(0, shake - dt);
+      if (state === 'play') {
+        const b = balls[0];
+        friends.score(score);
+        friends.share({ l: levelIdx, x: Math.round(paddle.x), w: Math.round(paddle.w), bx: Math.round(b?.x ?? 0), by: Math.round(b?.y ?? -1) });
+      }
       draw(time);
       raf = requestAnimationFrame(frame);
     }
@@ -584,6 +622,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
       window.removeEventListener('blur', onBlur);

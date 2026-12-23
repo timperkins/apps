@@ -9,6 +9,8 @@ export const WILD = 5;
 export const COLORS = ['blue', 'red', 'yellow', 'purple', 'black'] as const;
 export const COLOR_NAMES = ['Blue', 'Red', 'Yellow', 'Purple', 'Black'];
 
+import { Letters, PLANS, type Mail } from './letters';
+
 export type UnitKind = 'hero' | 'pawn' | 'warrior' | 'archer' | 'lancer' | 'monk' | 'sheep' | 'fighter' | 'tiny' | 'giant';
 export type BuildKind = 'castle' | 'house' | 'barracks' | 'archery' | 'monastery' | 'tower' | 'wall' | 'mansion' | 'tower2' | 'tinyhouse' | 'sheepfarm' | 'sheepfarm2';
 export type Res = 'gold' | 'wood' | 'meat';
@@ -211,6 +213,7 @@ export interface Snap {
   bots?: number[]; // computer kingdoms' slots
   ch?: number[][]; // treasure chests [id, x, y]
   rush?: number; // seconds of gold rush left
+  mail?: Mail | null; // a letter from the Black King nobody has answered yet
 }
 
 export class Game {
@@ -248,6 +251,8 @@ export class Game {
   /** Seconds until the next surprise, and how long the gold rush has left. */
   eventT = 75;
   rushT = 0;
+  letters = new Letters();
+  private champion = 0;
 
   constructor(seed: number, diff: Difficulty, opts: GameOpts = { black: true, bots: 0 }) {
     this.seed = seed;
@@ -1373,22 +1378,58 @@ export class Game {
       if (guards < 9 + Math.min(16, Math.floor(this.wave * 1.5))) this.spawnBlackGuard(this.r() < 0.35 ? 'archer' : this.wave > 4 && this.r() < 0.3 ? 'lancer' : 'warrior');
     }
     this.nextWave -= dt;
+    if (this.letters.due(this.wave + 1, this.nextWave, this.r)) {
+      this.eventT = Math.max(this.eventT, 12); // no surprise while you're reading
+      for (const k of this.kingdoms) this.sound('horn', k.cx, k.cy);
+    }
+    if (this.champion && !this.get(this.champion)) {
+      this.champion = 0;
+      for (const k of this.kingdoms) if (!k.out) { k.stock.gold += 80; this.sound('coin', k.cx, k.cy); }
+      this.say('🏆 Sir Stompsalot is down! 80 gold for every kingdom.');
+    }
     if (this.nextWave <= 0) {
       this.wave++;
+      const plan = this.letters.take(), how = plan ? PLANS[plan] : null;
       const d = DIFF[this.diff];
       this.nextWave = d.gap;
-      const n = Math.max(2, Math.round((1 + this.wave * 1.25) * d.mult * (1 + 0.55 * (players - 1))));
+      const full = Math.max(2, Math.round((1 + this.wave * 1.25) * d.mult * (1 + 0.55 * (players - 1))));
+      const n = plan === 'champion' ? 0 : how ? Math.max(1, Math.round(full * how.men)) : full;
       const w = this.wave;
       for (let i = 0; i < n; i++) {
         const roll = this.r();
         const kind: UnitKind = w >= 6 && roll < 0.1 ? 'monk' : w >= 4 && roll < 0.3 ? 'lancer' : w >= 2 && roll < 0.6 ? 'archer' : 'warrior';
         const u = this.addUnit(kind, BLACK, bc.x + (this.r() - 0.5) * 260, bc.y + 50 + this.r() * 60);
         if (!this.walkable(u.x, u.y)) { u.x = bc.x; u.y = bc.y + 60; }
+        if (how) u.hp = u.maxHp = u.maxHp * how.hp;
       }
-      this.say(`Wave ${w}: ${n} Black soldiers are coming!`);
+      if (plan === 'champion') {
+        // one soldier with the health of the whole attack he came instead of, who hits hard but slowly
+        const u = this.addUnit('lancer', BLACK, bc.x, bc.y + 60);
+        u.hp = u.maxHp = full * 130;
+        u.dmgMul *= 1 + full * 0.12;
+        this.champion = u.id;
+        this.say(`Wave ${w}: Sir Stompsalot is coming, all by himself!`);
+      } else this.say(`Wave ${w}: ${n} ${how ? how.word + ' ' : ''}Black soldier${n === 1 ? ' is' : 's are'} coming!`);
+      if (plan === 'sheep') {
+        const k = this.kingdoms.filter(q => !q.out)[Math.floor(this.r() * players)] ?? this.kingdoms[0];
+        const sx = k.cx < MW * TILE / 2 ? 1 : -1, sy = k.cy < MH * TILE / 2 ? 1 : -1;
+        for (let i = 0; i < 6 + full; i++) this.spawnSheep((k.cx + sx * 330) / TILE, (k.cy + sy * 260) / TILE);
+        this.say('🐑 …and a lot of Black sheep. Somebody can’t spell.');
+      }
       this.sound('horn', bc.x, bc.y);
     }
     if (this.kingdoms.some(k => !k.bot) && this.kingdoms.every(k => k.out || k.bot)) { this.state = 'lost'; this.sound('lose', bc.x, bc.y); this.say('All the castles have fallen…'); }
+  }
+
+  /** Write back to the Black King. The first answer counts for everybody. */
+  answerLetter(slot: number, serial: number, i: number): string | null {
+    const plan = this.letters.answer(serial, i);
+    if (!plan) return 'Too late, somebody already wrote back (or his army left).';
+    if (plan === 'giggles') this.nextWave += 25;
+    if (plan === 'sneaky') this.nextWave = Math.min(this.nextWave, 5);
+    if (plan === 'gift') for (const k of this.kingdoms) if (!k.out) { k.stock.gold += 40; k.stock.wood += 40; k.stock.meat += 30; this.sound('coin', k.cx, k.cy); }
+    if (this.kingdoms.filter(k => !k.bot).length > 1) this.say(`📜 ${COLOR_NAMES[slot]} wrote back to the Black King. ${PLANS[plan].means}`);
+    return null;
   }
 
   // ---------- surprises ----------
@@ -1509,7 +1550,7 @@ export class Game {
       wave: this.wave, next: Math.ceil(this.nextWave), bhp: bc && !bc.dead ? Math.ceil(bc.hp / bc.maxHp * 100) : 0,
       state: this.state, msg: this.msgs.splice(0),
       ffa: !this.black, win: this.winner, bots: this.kingdoms.filter(k => k.bot).map(k => k.slot),
-      ch: this.chests.map(c => [c.id, Math.round(c.x), Math.round(c.y)]), rush: Math.ceil(this.rushT),
+      ch: this.chests.map(c => [c.id, Math.round(c.x), Math.round(c.y)]), rush: Math.ceil(this.rushT), mail: this.letters.mail,
     };
     return s;
   }
