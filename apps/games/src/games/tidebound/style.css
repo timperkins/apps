@@ -52,7 +52,7 @@
 .tb-compass i { position: absolute; inset: 4px; display: block; transition: transform .15s; }
 .tb-compass i::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 16px solid #ffd36a; border-top: 0; }
 .tb-compass::after { content: attr(data-d); position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: #ffd36a; white-space: nowrap; text-shadow: 0 1px 2px #000; }
-.tb-left { position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tb-left { pointer-events: none; position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .tb-coins { font-size: 18px; color: #ffd36a; }
 .tb-pearls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 190px; }
 .tb-pearls small { width: 100%; font-size: 10px; color: #9fe8e0; letter-spacing: .1em; text-transform: uppercase; }
@@ -173,3 +173,63 @@
 .tb-keeps { display: flex; flex-wrap: wrap; gap: 6px; }
 .tb-keep { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: rgba(255,211,106,.18); }
 .tb-keep.locked { background: rgba(0,0,0,.25); opacity: .5; }
+
+/* the captain's log */
+.tb-renown { position: relative; height: 24px; border-radius: 12px; overflow: hidden; background: #0a1e28; border: 1px solid rgba(255,211,106,.4); flex: none; }
+.tb-renown i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffd36a, #d8882a); }
+.tb-renown span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12.5px; font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.tb-jobs { display: flex; flex-direction: column; gap: 6px; }
+.tb-jobs > div { display: flex; align-items: center; gap: 10px; background: #0a1e28; border: 1px solid rgba(159,232,224,.2); border-radius: 12px; padding: 7px 10px; }
+.tb-jobs > div > div { flex: 1; min-width: 0; }
+.tb-jobs small { display: block; color: #ffd36a; font-size: 12.5px; line-height: 1.3; }
+.tb-jobs button { flex: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(159,232,224,.3); background: transparent; }
+.tb-relics { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.tb-relics button { display: flex; align-items: center; gap: 9px; text-align: left; border: 2px solid rgba(159,232,224,.2); border-radius: 12px; background: #0a1e28; color: #f3efe6; padding: 7px 10px; }
+.tb-relics button.on { border-color: #ffd36a; background: #2c3a2a; box-shadow: 0 0 12px rgba(255,211,106,.4); }
+.tb-relics button:disabled { opacity: .45; cursor: default; }
+.tb-relics span { font-size: 26px; }
+.tb-relics b { font-size: 14px; }
+.tb-relics small { display: block; font-size: 12px; color: #b9cfd3; line-height: 1.25; }
+
+/* choosing what to load */
+.tb-shots { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; }
+.tb-shots button { display: flex; flex-direction: column; align-items: center; min-width: 66px; border: 2px solid rgba(159,232,224,.3); border-radius: 12px; background: rgba(8,24,32,.75); color: #f3efe6; padding: 4px 8px; font-size: 20px; }
+.tb-shots button.on { border-color: #ffd36a; background: rgba(90,60,20,.85); }
+.tb-shots button:disabled { opacity: .5; }
+.tb-shots small { font-size: 11px; font-weight: 700; }
+.tb-boss small { display: block; margin-top: 4px; font: 800 14px system-ui; letter-spacing: 0; color: #ffe2a0; text-shadow: 0 1px 3px #000; }
+
+/* phones held upright: buttons, then coins and pearls, then the goal, each on its own line */
+@media (max-width: 700px) {
+  .tb-right { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top)); align-items: stretch; }
+  .tb-btns { justify-content: flex-end; }
+  .tb-btns button { width: 40px; height: 40px; }
+  .tb-left { left: 8px; right: 8px; top: calc(max(8px, env(safe-area-inset-top)) + 46px); flex-direction: row; }
+  .tb-box { padding: 5px 10px; }
+  .tb-coins { font-size: 15px; white-space: nowrap; }
+  .tb-pearls { flex-wrap: nowrap; }
+  .tb-pearls small { display: none; }
+  .tb-quest { left: 8px; right: 8px; max-width: none; transform: none; top: calc(max(8px, env(safe-area-inset-top)) + 84px); border-radius: 16px; }
+  .tb-quest.pop { animation: none; }
+  .tb-compass::after { top: auto; bottom: -4px; }
+  .tb-boss { top: 158px; width: 90vw; }
+  .tb-race { top: 160px; }
+  .tb-toasts { top: 216px; width: 92vw; }
+  .tb-toast { font-size: 13px; }
+  .tb-banner { white-space: normal; width: 92vw; }
+  .tb-bars { width: 42vw; }
+  .tb-shots { left: auto; right: 10px; transform: none; bottom: 24px; }
+  .tb-shots button { min-width: 0; width: 52px; padding: 3px; }
+  .tb-relics { grid-template-columns: 1fr; }
+  .tb.touch .tb-prompt { white-space: normal; width: max-content; max-width: 86vw; bottom: 284px; }
+  .tb.touch .tb-say { bottom: 284px; }
+  .tb-hud:has(.tb-say:not([hidden])) .tb-prompt { bottom: 400px; }
+}
+
+.tb-hud:has(.tb-boss:not([hidden])) .tb-toasts { top: 146px; }
+.tb-hud:has(.tb-boss:not([hidden])) .tb-banner { top: 42%; }
+@media (max-width: 700px) {
+  .tb.touch .tb-hint { bottom: 70px; font-size: 11px; line-height: 1.25; }
+  .tb-hud:has(.tb-boss:not([hidden])) .tb-toasts { top: 232px; }
+}
+.tb-bar span { white-space: nowrap; }
