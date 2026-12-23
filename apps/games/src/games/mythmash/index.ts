@@ -14,7 +14,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BEASTS, BEAT_LEN, CLASSES, CUP_GOAL, ENEMIES, HOUSES, LESSONS, MAX_LEVEL, NPC_LINES, QUIZ, ROBES, ROBE_NAMES, SCENES, STEP, STEPS,
+  BEASTS, BEAT_LEN, CLASSES, CUP_GOAL, ENEMIES, HOUSES, LESSONS, MAX_LEVEL, NPC_LINES, QUIZ, ROBES, ROBE_LOCK, ROBE_NAMES, SCENES, STEP, STEPS,
   WIN_BONUS, Z, ZONE_ICONS, ZONE_NAMES, classOf, xpFor, type Line, type ZoneId,
 } from './data';
 import { Host, MAX_PLAYERS, PS, ES, type Progress, type ToFriend, type ToHost, type ZoneState } from './sim';
@@ -22,6 +22,10 @@ import { View, type Cine, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { isMuted, music, setMuted, sound } from './audio';
 import { step, type Body } from './world';
+import {
+  BEAST_FORMS, BEAST_POWER, BOND_AT, BOONS, FLOOR_GOAL, FLOOR_ICON, MARKS, MAX_MASTERY, SKILL2, TALENTS, TALENT_AT, bondStage, cleanKit, floorKind, floorName,
+  masteryLevel, type Kit,
+} from './underhall';
 
 const GAME_ID = 'mythmash';
 const TITLE = 'Mythmash Academy';
@@ -31,9 +35,9 @@ const BOTS_KEY = 'mythmash-bots';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
-interface Save { cls: number; lvl: number; xp: number; robe: number; beast: number; unlocked: number; story: Progress; quizAt: number }
+interface Save { cls: number; lvl: number; xp: number; robe: number; beast: number; unlocked: number; story: Progress; quizAt: number; mast: number[]; tal: number[]; bond: number[]; petAt: number; prev: number; tips: Record<string, boolean> }
 function loadSave(): Save {
-  const d: Save = { cls: -1, lvl: 1, xp: 0, robe: 0, beast: -1, unlocked: 0, story: { step: 0, unlocked: 0 }, quizAt: 0 };
+  const d: Save = { cls: -1, lvl: 1, xp: 0, robe: 0, beast: -1, unlocked: 0, story: { step: 0, unlocked: 0 }, quizAt: 0, mast: Array(8).fill(0), tal: Array(16).fill(0), bond: Array(4).fill(0), petAt: 0, prev: -1, tips: {} };
   try { const raw = localStorage.getItem(SAVE_KEY); if (raw) return { ...d, ...(JSON.parse(raw) as Partial<Save>) }; } catch { /* start fresh */ }
   return d;
 }
@@ -56,8 +60,9 @@ const game: GameModule = {
         <div class="mm-banner" hidden></div>
         <div class="mm-down" hidden></div>
         <div class="mm-prompt" hidden></div>
-        <div class="mm-touch"><div class="mm-stick"><i></i></div><button class="mm-tjump">⤒</button><button class="mm-tuse">✋</button><button class="mm-tcls">🎓</button><button class="mm-tsp">✨</button><button class="mm-tatk">⚔️</button></div>
+        <div class="mm-touch"><div class="mm-stick"><i></i></div><button class="mm-tjump">⤒</button><button class="mm-tuse">✋</button><button class="mm-tswap">🔄</button><button class="mm-tsp">✨</button><button class="mm-tsp2">🌟</button><button class="mm-tatk">⚔️</button></div>
         <div class="mm-hint"></div>
+        <div class="mm-boons" hidden></div>
         <div class="mm-beat" hidden><div class="mm-lanes"></div><div class="mm-beatline"></div><div class="mm-beatscore"></div></div>
       </div>
       <div class="mm-talk" hidden><div class="mm-talkbox"><b class="mm-talkwho"></b><p class="mm-talktext"></p><div class="mm-talkbtns"><button data-a="skip">Skip ⏭</button><span>Click, E or Space ▶</span></div></div></div>
@@ -70,7 +75,7 @@ const game: GameModule = {
     const hud = $('.mm-hud'), screen = $('.mm-screen'), questEl = $('.mm-quest'), partyEl = $('.mm-party'), meEl = $('.mm-me'), skillsEl = $('.mm-skills');
     const toastsEl = $('.mm-toasts'), bannerEl = $('.mm-banner'), downEl = $('.mm-down'), promptEl = $('.mm-prompt'), hintEl = $('.mm-hint'), hurtEl = $('.mm-hurt');
     const bossEl = $('.mm-bossbar'), raceEl = $('.mm-race'), popEl = $('.mm-pop'), talkEl = $('.mm-talk'), talkWho = $('.mm-talkwho'), talkText = $('.mm-talktext');
-    const cupEl = $('.mm-cup'), beatEl = $('.mm-beat');
+    const cupEl = $('.mm-cup'), beatEl = $('.mm-beat'), boonsEl = $('.mm-boons');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
     $<HTMLButtonElement>('[data-a="mute"]').textContent = isMuted() ? '🔇' : '🔊';
@@ -79,6 +84,7 @@ const game: GameModule = {
     view.setZone(Z.academy);
     let alive = true;
     const save = loadSave();
+    const kit = (): Kit => cleanKit({ m: save.mast.map((x) => masteryLevel(x).level), t: save.tal, b: save.bond.map(bondStage) });
     const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ } };
 
     // ---------- session ----------
@@ -107,7 +113,8 @@ const game: GameModule = {
     let body: Body = { x: 0, y: 0, z: 9, vy: 0, ground: true };
     let yaw = Math.PI, pitch = -0.18, camDist = 5.4;
     let kbx = 0, kbz = 0, dashT = 0, dashX = 0, dashZ = 0;
-    let atkCd = 0, spCd = 0, clsCd = 0, swing = 0;
+    let atkCd = 0, spCd = 0, sp2Cd = 0, clsCd = 0, swing = 0;
+    let myBoons: number[] = [], offer: number[] = [], offerLeft = 0;
     let myCls = save.cls >= 0 ? save.cls : 0;
 
     function send(m: ToHost, fast = false) {
@@ -214,6 +221,8 @@ const game: GameModule = {
         case 'ui': openUi(m.k); break;
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; kbx = kbz = 0; dashT = 0; yaw = m.yaw; break;
         case 'kb': body.vy = Math.max(body.vy, m.vy); body.ground = false; kbx += m.vx; kbz += m.vz; break;
+        case 'cd': spCd = now() + m.q; sp2Cd = now() + m.r; drawSkills(); break;
+        case 'boons': myBoons = m.have; offer = m.pick; offerLeft = m.left; drawBoons(); if (offer.length) showBoons(); break;
         case 'xp': gainXp(m.n); recordStat(GAME_ID, 'Enemies beaten'); break;
         case 'lessonEnd': showLessonEnd(m); break;
         case 'race': {
@@ -232,15 +241,22 @@ const game: GameModule = {
     function setState(s: ZoneState) {
       const was = zs;
       zs = s;
-      if (!was || was.zone !== s.zone || was.lesson !== s.lesson) {
-        view.setZone(s.zone, s.lesson);
-        music(s.zone);
+      if (!was || was.zone !== s.zone || was.lesson !== s.lesson || was.floor !== s.floor) {
+        view.setZone(s.zone, s.lesson, s.floor);
+        music(s.zone === Z.under ? 6 : s.zone);
+        if (s.zone !== Z.under) { myBoons = []; offer = []; offerLeft = 0; }
+        drawBoons();
         if (s.lesson >= 0) { const L = LESSONS[s.lesson]; banner(`${L.icon} ${L.name}`, L.about); toast(`📖 ${L.how}`); }
-        else banner(`${ZONE_ICONS[s.zone]} ${ZONE_NAMES[s.zone]}`, s.zone === Z.siege && !s.replay ? 'Protect the Heartstone!' : s.zone === Z.tourney ? 'Race to the golden trophy!' : '');
+        else if (s.zone === Z.under) {
+          const k = floorKind(s.floor);
+          banner(`${FLOOR_ICON[k]} Floor ${s.floor}`, floorName(s.floor));
+          recordBest(GAME_ID, 'Deepest Ember Hall floor', s.floor);
+          if (!save.tips.combo) { save.tips.combo = true; persist(); toast(`🤝 **Combos:** hit an enemy, press ${touchMode ? '🔄' : 'X'} to switch class, then use a skill!`); }
+        } else banner(`${ZONE_ICONS[s.zone]} ${ZONE_NAMES[s.zone]}`, s.zone === Z.siege && !s.replay ? 'Protect the Heartstone!' : s.zone === Z.tourney ? 'Race to the golden trophy!' : '');
         racePlaces = [];
         beat = null;
         beatEl.hidden = true;
-        if (!was || was.lesson !== s.lesson) closePop();
+        if (!was || was.lesson !== s.lesson || was.zone !== s.zone) closePop();
       }
       view.eggFrac = s.lesson === 3 && s.heartMax ? s.heart / s.heartMax : 1;
       view.runesLit = s.runes;
@@ -250,13 +266,28 @@ const game: GameModule = {
       view.heartFrac = s.heartMax ? s.heart / s.heartMax : 1;
       if (view.world) { if (s.door) view.world.flags.add('door'); else view.world.flags.delete('door'); }
       if (s.unlocked !== save.unlocked) { save.unlocked |= s.unlocked; persist(); }
-      if (host) { save.story = { step: s.step, unlocked: s.unlocked, cup: [...s.cup] }; persist(); }
+      if (host) { save.story = { step: s.step, unlocked: s.unlocked, cup: [...s.cup], deep: s.deep }; persist(); }
       if (was && was.step !== s.step && s.step === STEP.free) recordBest(GAME_ID, 'Chapters finished', 4);
+      if (was && was.step !== s.step && s.step === STEP.home) { recordBest(GAME_ID, 'Chapters finished', 6); recordStat(GAME_ID, 'Year Two finished'); }
       drawQuest();
     }
 
-    function gainXp(n: number) {
+    function gainXp(n: number, study = false) {
       save.xp += n;
+      if (!study) {
+        // the class you're playing gets better at being itself, and your beast likes you more
+        const i = myCls, was = masteryLevel(save.mast[i]).level, before = JSON.stringify(kit());
+        save.mast[i] += n;
+        const lv = masteryLevel(save.mast[i]).level;
+        if (lv > was) {
+          const c = CLASSES[i];
+          sound('level');
+          banner(`${'⭐'.repeat(lv)} ${c.name}`, TALENT_AT.includes(lv) ? `New talent! Press ${touchMode ? '🎓' : 'T'} to pick it.` : lv >= MAX_MASTERY ? 'Master! 10% more damage, and a golden robe is waiting in your wardrobe.' : 'Mastery star earned.');
+          if (lv >= MAX_MASTERY) recordStat(GAME_ID, 'Classes mastered');
+        }
+        if (save.beast >= 0) growBeast(n);
+        if (JSON.stringify(kit()) !== before) send({ t: 'kit', kit: kit() });
+      }
       let leveled = false;
       while (save.lvl < MAX_LEVEL && save.xp >= xpFor(save.lvl)) { save.xp -= xpFor(save.lvl); save.lvl++; leveled = true; }
       if (leveled) {
@@ -268,6 +299,18 @@ const game: GameModule = {
       }
       persist();
       drawMe();
+    }
+
+    function growBeast(n: number) {
+      const b = save.beast, was = bondStage(save.bond[b]);
+      save.bond[b] += n;
+      const s = bondStage(save.bond[b]);
+      if (s <= was) return;
+      const p = view.petPos(myId);
+      if (p) { view.beam(p.x, p.y, p.z, 0xffe27a, 10); view.sparkle(p.x, p.y, p.z, 0xffe27a, 30); }
+      banner(`${BEASTS[b].icon} ${BEAST_FORMS[b][s]}!`, `Your beast grew! ${BEAST_POWER[b]}.`);
+      sound('tamed');
+      recordStat(GAME_ID, 'Beasts grown');
     }
 
     const near = (x: number, z: number, r = 28) => Math.hypot(x - body.x, z - body.z) < r;
@@ -288,7 +331,7 @@ const game: GameModule = {
         case 'nova': view.ring(x, y, z, m.r ?? 6, 0xff7a2a, 0.6); view.boom(x, y + 0.5, z, 1.5, 0xff8a3a); for (let i = 0; i < 20; i++) view.puff(x, y + 0.4, z, 0xffa040, 6, 0.12); sound('nova'); break;
         case 'heal': view.ring(x, y, z, m.r ?? 9, 0xff7ad0, 0.9); view.sparkle(x, y, z, 0x7aff9a, 26); sound('heal'); if (near(x, z, 9)) view.text(body.x, body.y + 2.2, body.z, '+45 💖', '#7aff9a', 0.6); break;
         case 'slam': view.ring(x, y, z, m.r ?? 7, 0x8a6a4a, 0.7); for (let i = 0; i < 30; i++) view.puff(x + (Math.random() - 0.5) * 8, y + 0.2, z + (Math.random() - 0.5) * 8, 0x9a8a7a, 4, 0.3); sound('slam'); shake(0.6); break;
-        case 'warn': view.warn(x, y, z, m.r ?? 7, 1.5); sound('warn'); break;
+        case 'warn': view.warn(x, y, z, m.r ?? 7, m.n ?? 1.5); sound('warn'); break;
         case 'ko':
           for (let i = 0; i < (m.r ?? 1) * 14; i++) view.puff(x, y, z, (m.n ?? -1) >= 0 ? (ENEMIES[m.n!]?.id === 'shade' ? 0x8a3aff : 0x9ad8c0) : 0xffffff, 3 + (m.r ?? 1), 0.12 * (m.r ?? 1));
           if ((m.n ?? -1) >= 0 && near(x, z, 30)) sound('enemyko');
@@ -305,6 +348,29 @@ const game: GameModule = {
         case 'spawn': for (let i = 0; i < 10; i++) view.puff(x, y + 0.5, z, ENEMIES[m.n ?? 0]?.id === 'shade' || ENEMIES[m.n ?? 0]?.id === 'shadowknight' || ENEMIES[m.n ?? 0]?.id === 'vesper' ? 0x6a2aaa : 0x8ac0a0, 2.5, 0.18); break;
         case 'trophy': view.beam(x, y - 1, z, 0xffd040, 16); view.sparkle(x, y, z, 0xffd040, 40); sound('trophy'); break;
         case 'heart': for (let i = 0; i < 3; i++) setTimeout(() => view.text(x, y + i * 0.3, z, '💗', '#ff9ad8', 0.6), i * 150); sound('heart'); break;
+        case 'combo': {
+          const k = MARKS[m.n ?? 0], col = parseInt(k.color.slice(1), 16);
+          view.ring(x, y - 0.6, z, 3, col, 0.5);
+          view.flash(x, y, z, col, 50, 12, 0.35);
+          for (let i = 0; i < 16; i++) view.puff(x, y, z, i % 2 ? col : 0xffffff, 5, 0.13);
+          view.text(x, y + 1, z, `${k.icon} ${k.name.toUpperCase()}!`, k.color, 0.95);
+          if (near(x, z, 34)) sound('combo');
+          if (m.c === myId) {
+            shake(0.35);
+            recordStat(GAME_ID, 'Combos');
+            if (!save.tips[`m${m.n}`]) { save.tips[`m${m.n}`] = true; persist(); toast(`🤝 **Combo!** ${k.icon} ${k.name}: ${k.about}.`); }
+          }
+          break;
+        }
+        case 'zap': view.zap(x, y, z, m.r ?? x, m.c ?? y, m.n ?? z); if (near(x, z, 24)) sound('zap'); break;
+        case 'blast': view.boom(x, y + 0.4, z, m.r ?? 3, 0xff7a2a); if (near(x, z, 26)) sound('nova'); break;
+        case 'wave': view.wave(x, y, z, m.r ?? 20, m.n ?? 3); sound('nova'); if (!save.tips.wave) { save.tips.wave = true; persist(); toast('🔥 **Jump** over the rings of fire!'); } break;
+        case 'frost': view.ring(x, y, z, m.r ?? 5, 0x9ae0ff, 0.8); for (let i = 0; i < 26; i++) view.puff(x + (Math.random() - 0.5) * 8, y + Math.random() * 2, z + (Math.random() - 0.5) * 8, 0xd8f4ff, 1.5, 0.14); if (near(x, z)) sound('frost'); break;
+        case 'well': view.well(x, y, z, m.n ?? 2); if (near(x, z)) sound('well'); break;
+        case 'drum': for (const [d, r] of [[0, 5], [140, 8], [280, 12]]) setTimeout(() => { if (alive) view.ring(x, y, z, r, 0xff6fb0, 0.6); }, d); if (near(x, z)) sound('drum'); break;
+        case 'spin': view.ring(x, y, z, m.r ?? 3, 0xffe066, 0.25); if (near(x, z, 18)) sound('swing'); break;
+        case 'howl': view.ring(x, y, z, m.r ?? 5, 0x3fcf6a, 0.7); if (near(x, z)) sound('howl'); break;
+        case 'guard': view.ring(x, y, z, (m.r ?? 1) + 1, 0xe8f0ff, 0.35); if (near(x, z, 20)) sound('guard'); break;
         case 'door': sound('door'); shake(1); break;
         case 'poof': for (let i = 0; i < 18; i++) view.puff(x, y, z, i % 2 ? 0xc08aff : 0xffffff, 3, 0.14 * (m.r ?? 1)); sound('poof'); break;
       }
@@ -325,12 +391,12 @@ const game: GameModule = {
       }
     }
 
-    const hiMsg = () => ({ name: savedName, look: getCharacter(), cls: myCls, lvl: save.lvl, robe: save.robe, beast: save.beast });
+    const hiMsg = () => ({ name: savedName, look: getCharacter(), cls: myCls, lvl: save.lvl, robe: save.robe, beast: save.beast, kit: kit() });
 
     async function startHosting(fresh = false) {
       leaveSession();
-      if (fresh) { save.story = { step: 0, unlocked: save.unlocked }; persist(); }
-      host = new Host({ step: save.story.step, unlocked: save.story.unlocked | save.unlocked, cup: save.story.cup });
+      if (fresh) { save.story = { step: 0, unlocked: save.unlocked, deep: save.story.deep }; persist(); }
+      host = new Host({ step: save.story.step, unlocked: save.story.unlocked | save.unlocked, cup: save.story.cup, deep: save.story.deep });
       host.botFill = botFill;
       host.onProgress = (p) => { save.story = p; save.unlocked |= p.unlocked; persist(); };
       const h = hiMsg();
@@ -426,6 +492,7 @@ const game: GameModule = {
       others = []; es = []; pr = []; bs = []; ts = []; code = ''; myId = -1; clockOffset = null; zs = null;
       myDown = 0;
       talkEl.hidden = true; talkQueue = [];
+      myBoons = []; offer = []; offerLeft = 0; boonsEl.hidden = true;
       closePop();
     }
 
@@ -524,8 +591,8 @@ const game: GameModule = {
       hud.hidden = false;
       drawSkills(); drawMe(); drawParty(); drawQuest();
       hintEl.textContent = touchMode
-        ? 'Left: move · drag right: look · ⚔️ attack · ✨ special · ✋ talk / use · 🎓 switch class'
-        : 'Click to look around · Click attack · Q or right-click special · E talk / use · C switch class · Space jump · Shift run';
+        ? 'Left: move · drag right: look · ⚔️ attack · ✨ 🌟 skills · ✋ talk / use · 🔄 swap class · 🎓 all classes'
+        : 'Click to look around · Click attack · Q and R skills · X swap to your last class · C all classes · T talents · E talk / use · Space jump · Shift run';
       setTimeout(() => { hintEl.textContent = ''; }, 16000);
     }
 
@@ -572,6 +639,12 @@ const game: GameModule = {
         ][zs.lesson];
         return { chapter: `${L.icon} Lesson: ${L.name}`, goal, hint: L.how };
       }
+      if (zs.zone === Z.under) {
+        const k = floorKind(zs.floor), z = zs;
+        const goal = z.stage === 2 ? 'Take the glowing stairs down (or go back UP)' : k === 'lamps' ? `Light the lamps (${[0, 1, 2].filter((i) => z.runes & (1 << i)).length}/3)${z.left ? ` · ${z.left} monsters` : ''}`
+          : k === 'horde' && z.stage === 1 ? `${FLOOR_GOAL.horde} (wave ${Math.max(1, z.wave)} of ${z.floor > 5 ? 3 : 2}, ${z.left} left)` : z.stage === 0 && k !== 'memory' ? `Walk in when you're ready. ${FLOOR_GOAL[k]}` : FLOOR_GOAL[k];
+        return { chapter: `${FLOOR_ICON[k]} Floor ${z.floor}: ${floorName(z.floor)}`, goal, hint: k === 'boss' ? 'Boss: get out of red circles, jump over fire rings, and use combos on armor.' : 'Combo: hit with one class, then use a skill from another. Glowing cracks burn monsters too!' };
+      }
       if (zs.zone === Z.tourney) return { chapter: zs.replay ? '🏆 The Grand Tourney' : STEPS[STEP.race].chapter, goal: STEPS[STEP.race].goal, hint: 'Jump over the spinning hammers! Blinking floors vanish!' };
       if (zs.zone === Z.siege) {
         const s = zs.wave >= 4 ? STEPS[STEP.vesper] : STEPS[STEP.siege];
@@ -598,8 +671,8 @@ const game: GameModule = {
     }
 
     function drawMe() {
-      const c = classOf(myCls);
-      const who = `<span class="mm-clsicon" style="background:${c.color}">${c.icon}</span><b>${esc(savedName)}</b><small>${esc(c.name)} · Level ${save.lvl}</small>`;
+      const c = classOf(myCls), ms = masteryLevel(save.mast[myCls]);
+      const who = `<span class="mm-clsicon" style="background:${c.color}">${c.icon}</span><b>${esc(savedName)}</b><small>${esc(c.name)} · Level ${save.lvl} <i class="mm-stars">${'★'.repeat(ms.level)}${'☆'.repeat(MAX_MASTERY - ms.level)}</i></small>`;
       const w = meEl.querySelector<HTMLElement>('.mm-who')!;
       if (w.innerHTML !== who) w.innerHTML = who;
       meEl.querySelector<HTMLElement>('.mm-xpbar i')!.style.width = `${save.lvl >= MAX_LEVEL ? 100 : (save.xp / xpFor(save.lvl)) * 100}%`;
@@ -608,15 +681,19 @@ const game: GameModule = {
     function drawSkills() {
       const c = classOf(myCls);
       const t = now();
+      const s2 = SKILL2[myCls], sp2Left = Math.max(0, sp2Cd - t), off2 = !skill2On();
+      const prev = save.prev >= 0 && save.prev !== myCls ? CLASSES[save.prev] : null, fresh = freeTalents();
       const spLeft = Math.max(0, spCd - t), clsLeft = Math.max(0, clsCd - t);
-      const html = `<div class="mm-skill"><b>${touchMode ? '⚔️' : '🖱️'}</b><span>${c.atk.kind === 'melee' ? 'Attack' : 'Shoot'}</span></div>
+      const html = `${touchMode ? '' : `<div class="mm-skill"><b>🖱️</b><span>${c.atk.kind === 'melee' ? 'Attack' : 'Shoot'}</span></div>`}
         <div class="mm-skill big ${spLeft > 0 ? 'cool' : 'ready'}" style="--c:${c.color}"><b>${c.special.icon}</b><span>${esc(c.special.name)}</span><em>${spLeft > 0 ? Math.ceil(spLeft) : touchMode ? '✨' : 'Q'}</em></div>
-        <div class="mm-skill ${clsLeft > 0 ? 'cool' : ''}" data-a="classes"><b>🎓</b><span>Class</span><em>${touchMode ? '' : 'C'}</em></div>`;
+        ${off2 ? '' : `<div class="mm-skill big ${sp2Left > 0 ? 'cool' : 'ready'}" style="--c:${c.color}"><b>${s2.icon}</b><span>${esc(s2.name)}</span><em>${sp2Left > 0 ? Math.ceil(sp2Left) : touchMode ? '🌟' : 'R'}</em></div>`}
+        ${prev && !touchMode ? `<div class="mm-skill ${clsLeft > 0 ? 'cool' : ''}" data-a="swap"><b>${prev.icon}</b><span>Swap</span><em>X</em></div>` : ''}
+        <div class="mm-skill ${clsLeft > 0 ? 'cool' : ''}" data-a="classes"><b>🎓</b><span>${fresh ? 'Talent!' : 'Class'}</span><em>${fresh ? '!' : touchMode ? '' : 'C'}</em></div>`;
       if (skillsEl.innerHTML !== html) skillsEl.innerHTML = html;
     }
 
     function drawCup() {
-      if (!zs) { cupEl.hidden = true; return; }
+      if (!zs || zs.zone === Z.under) { cupEl.hidden = true; return; }
       cupEl.hidden = false;
       const inPlay = new Set([...roster.values()].map((r) => r.house));
       const me = roster.get(myId);
@@ -679,11 +756,53 @@ const game: GameModule = {
       popEl.innerHTML = `<div class="mm-card ${cls}">${html}</div>`;
     }
 
-    function openUi(k: 'beast' | 'wardrobe' | 'library' | 'board') {
+    function openUi(k: 'beast' | 'wardrobe' | 'library' | 'board' | 'under') {
       if (k === 'beast') showBeasts();
       else if (k === 'wardrobe') showWardrobe();
       else if (k === 'library') showLibrary();
+      else if (k === 'under') showUnder();
       else showBoard();
+    }
+
+    const skill2On = () => !!zs && zs.zone !== Z.tourney && (zs.lesson < 0 || zs.lesson === 0 || zs.lesson === 3);
+    const starsOf = (i: number) => masteryLevel(save.mast[i]).level;
+    /** Talents earned but not picked yet (for one class, or all of them). */
+    const freeTalents = (cls = -1) => CLASSES.reduce((n, _, i) => n + (cls >= 0 && cls !== i ? 0 : TALENT_AT.filter((at, k) => starsOf(i) >= at && !save.tal[i * 2 + k]).length), 0);
+
+    function showTalents(i: number) {
+      const c = CLASSES[i], ms = masteryLevel(save.mast[i]);
+      const row = (k: 0 | 1) => {
+        const open = ms.level >= TALENT_AT[k], on = save.tal[i * 2 + k];
+        return `<p class="mm-small">${k ? 'Second' : 'First'} talent ${open ? (on ? '(change it any time)' : '<b>pick one!</b>') : `🔒 opens at ${'★'.repeat(TALENT_AT[k])}`}</p><div class="mm-talrow">${TALENTS[c.id][k].map((t, j) =>
+          `<button data-tal="${i},${k},${j + 1}" class="${on === j + 1 ? 'on' : ''}" ${open ? '' : 'disabled'} style="--c:${c.color}"><span class="mm-ci">${t.icon}</span><b>${esc(t.name)}</b><small>${esc(t.about)}</small></button>`).join('')}</div>`;
+      };
+      pop(`<h2>${c.icon} ${esc(c.name)} <span class="mm-stars">${'★'.repeat(ms.level)}${'☆'.repeat(MAX_MASTERY - ms.level)}</span><button class="mm-x" data-a="close">✕</button></h2>
+        <div class="mm-tabs">${CLASSES.map((q, j) => `<button data-tabcls="${j}" class="${j === i ? 'on' : ''}" title="${esc(q.name)}">${q.icon}${freeTalents(j) ? '<i>!</i>' : ''}</button>`).join('')}</div>
+        <div class="mm-bar mm-xpbar"><i style="width:${ms.need ? (ms.into / ms.need) * 100 : 100}%"></i></div>
+        <p class="mm-small">${ms.need ? `Beat enemies as a ${esc(c.name)}: ${ms.into} / ${ms.need} to the next star.` : 'Mastered! 10% more damage as this class.'}</p>
+        ${row(0)}${row(1)}
+        <p class="mm-small">${MARKS[i].icon} <b>Combo mark, ${esc(MARKS[i].name)}:</b> when another class's skill sets it off, it ${i === 2 ? 'does ' : i === 7 ? 'means ' : i === 3 ? 'means ' : ''}${esc(MARKS[i].about)}.</p>
+        <button class="mm-ghost" data-a="classes">← All classes</button>`);
+    }
+
+    function showUnder() {
+      const best = Math.max(zs?.deep ?? 0, 0), starts = Array.from({ length: Math.floor(best / 5) + 1 }, (_, i) => i * 5 + 1).slice(-4);
+      pop(`<h2>🕯️ The Ember Hall <button class="mm-x" data-a="close">✕</button></h2>
+        <p>Burned halls, hanging in the dark under the school. Every floor gets hotter. After each one, everybody picks a <b>blessing</b> that lasts until you go back up.</p>
+        ${best ? `<p class="mm-small">Deepest floor beaten: <b>${best}</b></p>` : ''}
+        ${starts.reverse().map((f) => `<button class="mm-go" data-under="${f}">Start at floor ${f}<small>${esc(floorName(f))}${f > 1 ? ` · ${Math.floor((f - 1) * 0.6)} blessings to catch up` : ''}</small></button>`).join('')}
+        <p class="mm-small">Tip: nobody wins down there with one class. Hit with one, then use a skill from another.</p>`);
+    }
+
+    function showBoons() {
+      if (!offer.length) return;
+      pop(`<h2>🎁 Pick a blessing${offerLeft > 1 ? ` <small class="mm-small">(${offerLeft} to pick)</small>` : ''}</h2>
+        <div class="mm-boonpick">${offer.map((i) => `<button data-boon="${i}"><span class="mm-ci">${BOONS[i].icon}</span><b>${esc(BOONS[i].name)}</b><small>${esc(BOONS[i].about)}</small>${myBoons[i] ? `<em>You have ${myBoons[i]}</em>` : ''}</button>`).join('')}</div>`, 'mm-wide');
+    }
+    function drawBoons() {
+      const html = myBoons.map((n, i) => (n ? `<span title="${esc(BOONS[i].name)}: ${esc(BOONS[i].about)}">${BOONS[i].icon}${n > 1 ? `<i>${n}</i>` : ''}</span>` : '')).join('');
+      boonsEl.hidden = !html;
+      if (boonsEl.innerHTML !== html) boonsEl.innerHTML = html;
     }
 
     function showClasses() {
@@ -691,10 +810,11 @@ const game: GameModule = {
       if (zs.lesson >= 0) { toast(`Everyone is a ${CLASSES[zs.lesson].name} in this lesson!`); return; }
       const t = now();
       pop(`<h2>🎓 Switch class <button class="mm-x" data-a="close">✕</button></h2>
-        <p class="mm-small">Every tower teaches a different kind of hero. Switch any time${clsCd > t ? ` (ready in ${Math.ceil(clsCd - t)}s)` : ''}!</p>
+        <p class="mm-small">Skills keep cooling down while you play another class, so <b>swap often</b>${touchMode ? '' : ' (press 1 to 8)'}${clsCd > t ? ` (ready in ${Math.ceil(clsCd - t)}s)` : ''}!</p>
         <div class="mm-classes">${CLASSES.map((c, i) => `<button data-cls="${i}" class="${i === myCls ? 'on' : ''}" style="--c:${c.color}">
-          <span class="mm-ci">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.tower)} · ${esc(c.teacher)}</small>
-          <em>❤️ ${c.hp} · 👟 ${c.speed}</em><span class="mm-cs">${c.special.icon} <b>${esc(c.special.name)}</b>: ${esc(c.special.about)}</span><span class="mm-ca">${esc(c.about)}</span></button>`).join('')}</div>`, 'mm-wide');
+          <span class="mm-ci">${c.icon}</span><b>${esc(c.name)} <i class="mm-stars">${'★'.repeat(starsOf(i))}</i></b><small>${esc(c.tower)} · ${esc(c.teacher)}</small>
+          <em>❤️ ${c.hp} · 👟 ${c.speed}</em><span class="mm-cs">${c.special.icon} <b>${esc(c.special.name)}</b>: ${esc(c.special.about)}</span><span class="mm-cs">${SKILL2[i].icon} <b>${esc(SKILL2[i].name)}</b>: ${esc(SKILL2[i].about)}</span><span class="mm-cs">${MARKS[i].icon} Mark: <b>${esc(MARKS[i].name)}</b></span>
+          <span class="mm-talbtn" data-talents="${i}">🌳 Talents${freeTalents(i) ? ' <i>!</i>' : ''}</span></button>`).join('')}</div>`, 'mm-wide');
     }
 
     function showTower(i: number) {
@@ -801,18 +921,20 @@ const game: GameModule = {
 
     function showBeasts() {
       pop(`<h2>🐾 Ms. Wren's beasts <button class="mm-x" data-a="close">✕</button></h2>
-        <p class="mm-small">Your beast follows you everywhere and fights by your side. Beast Tamers' beasts hit twice as hard.</p>
+        <p class="mm-small">Your beast follows you everywhere and fights by your side. Fight together and pet it so it <b>grows</b>. Beast Tamers' beasts hit twice as hard.</p>
         <div class="mm-beasts">${BEASTS.map((b, i) => {
           const locked = !!b.locked && !((save.unlocked | (zs?.unlocked ?? 0)) & (1 << i));
-          return `<button data-beast="${i}" class="${i === save.beast ? 'on' : ''}" ${locked ? 'disabled' : ''}><span class="mm-ci">${locked ? '🔒' : b.icon}</span><b>${esc(b.name)}</b><small>${esc(b.about)}</small></button>`;
+          return `<button data-beast="${i}" class="${i === save.beast ? 'on' : ''}" ${locked ? 'disabled' : ''}><span class="mm-ci">${locked ? '🔒' : b.icon}</span><b>${esc(BEAST_FORMS[i][bondStage(save.bond[i])])}</b><small>${esc(b.about)}</small>
+            ${locked ? '' : `<div class="mm-bar mm-xpbar"><i style="width:${bondStage(save.bond[i]) >= 2 ? 100 : (save.bond[i] / BOND_AT[bondStage(save.bond[i]) + 1]) * 100}%"></i></div><small>${bondStage(save.bond[i]) >= 2 ? '💛 Fully grown.' : `💛 ${save.bond[i]} / ${BOND_AT[bondStage(save.bond[i]) + 1]} until it grows.`} ${bondStage(save.bond[i]) ? '' : 'Then: '}${esc(BEAST_POWER[i])}.</small>`}</button>`;
         }).join('')}</div>
         ${save.beast >= 0 ? '<button class="mm-ghost" data-a="pet">💗 Pet your beast</button>' : ''}`, 'mm-wide');
     }
 
+    const robeOpen = (i: number) => i < 8 || (i === 8 ? (save.story.deep ?? 0) >= 5 || (zs?.deep ?? 0) >= 5 : i === 9 ? (save.story.deep ?? 0) >= 10 || (zs?.deep ?? 0) >= 10 : CLASSES.some((_, k) => starsOf(k) >= MAX_MASTERY));
     function showWardrobe() {
       pop(`<h2>🛏️ Your dorm wardrobe <button class="mm-x" data-a="close">✕</button></h2>
         <p class="mm-small">Pick a school robe. Your class color shows on the shoulders.</p>
-        <div class="mm-robes">${ROBES.map((r, i) => `<button data-robe="${i}" class="${i === save.robe ? 'on' : ''}"><i style="background:${r}"></i>${esc(ROBE_NAMES[i])}</button>`).join('')}</div>`);
+        <div class="mm-robes">${ROBES.map((r, i) => `<button data-robe="${i}" class="${i === save.robe ? 'on' : ''}" ${robeOpen(i) ? '' : 'disabled'}><i style="background:${r}"></i>${robeOpen(i) ? esc(ROBE_NAMES[i]) : `🔒 ${esc(ROBE_LOCK[i])}`}</button>`).join('')}</div>`);
     }
 
     let quiz: { qs: number[]; at: number; right: number } | null = null;
@@ -826,7 +948,7 @@ const game: GameModule = {
       if (quiz.at >= quiz.qs.length) {
         const xp = quiz.right * 20;
         pop(`<h2>📚 Study time is over!</h2><p>You got <b>${quiz.right} of 3</b> right. ${xp ? `+${xp} XP for studying!` : 'Better luck next time!'}</p><button class="mm-go" data-a="close">Thanks, Quill!</button>`);
-        if (xp) gainXp(xp);
+        if (xp) gainXp(xp, true);
         recordStat(GAME_ID, 'Quiz answers right', quiz.right);
         save.quizAt = Date.now(); persist();
         quiz = null;
@@ -839,11 +961,12 @@ const game: GameModule = {
 
     function showBoard() {
       pop(`<h2>📜 Notice board <button class="mm-x" data-a="close">✕</button></h2>
-        <p class="mm-small">Year One is done, but there's always more to do!</p>
+        <p class="mm-small">There's always more to do!</p>
+        ${zs && zs.step >= STEP.under ? '<button class="mm-go" data-a="under">🕯️ The Ember Hall<small>Fight down through the burned halls, floor by floor</small></button>' : ''}
         <button class="mm-go" data-board="ruins">🌿 Field trip: the Jade Ruins<small>Guardians, runes, the griffin and the Colossus again</small></button>
         <button class="mm-go" data-board="tourney">🏆 The Grand Tourney<small>Race for the golden trophy</small></button>
         <button class="mm-go" data-board="siege">🔥 Battle practice: shadow siege<small>Defend the Heartstone from 3 waves and Vesper</small></button>
-        <p class="mm-small">Year Two is coming: find Vesper and bring her home.</p>`);
+        ${zs && zs.step === STEP.free ? '<p class="mm-small">📌 A note in shaky handwriting: "Please come and see me in the courtyard. Hale."</p>' : ''}`);
     }
 
     async function showInvite() {
@@ -876,12 +999,15 @@ const game: GameModule = {
         <ul class="mm-help">
           <li><b>Follow the 📜 goal</b> at the top left. It tells you where to go next in the story.</li>
           <li><b>8 classes</b>: stand on a tower's glowing circle and press E, or press C anywhere to switch.</li>
-          <li><b>Attack</b> with a click (or F). <b>Special</b> with Q or right-click: each class has its own.</li>
+          <li><b>Attack</b> with a click (or F). Two <b>skills</b>: Q (or right-click) and R. Each class has its own.</li>
+          <li><b>Combos</b>: your hits leave your class's badge on an enemy. A skill from a <b>different</b> class sets it off! Do it with friends, or swap class yourself (X).</li>
+          <li><b>Mastery</b>: every class earns stars as you play it. Stars open <b>talents</b> (T).</li>
+          <li><b>Year Two</b>: after Vesper's attack, talk to Professor Hale, then go down into the <b>Ember Hall</b>.</li>
           <li><b>E</b> talks to people and uses things. <b>Space</b> jumps, <b>Shift</b> runs, the mouse wheel zooms.</li>
-          <li><b>Beasts</b>: Ms. Wren at the stables gives you one. It fights with you.</li>
+          <li><b>Beasts</b>: Ms. Wren at the stables gives you one. It fights with you, and it grows.</li>
           <li><b>Levels</b>: beating enemies gives everyone XP. Each level adds health and damage.</li>
           <li><b>Peace</b>: change your robe in the dorms, pet your beast, and study at the library for XP.</li>
-          <li><b>Knocked out?</b> You're back in 7 seconds. Health comes back when you rest.</li>
+          <li><b>Knocked out?</b> You're back in 3 seconds. Health comes back when you rest.</li>
         </ul><button class="mm-go" data-a="close">Got it!</button>`);
     }
 
@@ -902,9 +1028,18 @@ const game: GameModule = {
         if (t.closest('[data-a="skip"]')) { talkQueue = []; endTalk(); } else advanceTalk();
         return;
       }
-      const b = t.closest<HTMLElement>('[data-a],[data-cls],[data-lesson],[data-beast],[data-robe],[data-ans],[data-board]');
+      const b = t.closest<HTMLElement>('[data-a],[data-cls],[data-lesson],[data-beast],[data-robe],[data-ans],[data-board],[data-tal],[data-talents],[data-tabcls],[data-boon],[data-under]');
       if (!b) return;
       sound('click');
+      if (b.dataset.talents !== undefined) { showTalents(Number(b.dataset.talents)); return; }
+      if (b.dataset.tabcls !== undefined) { showTalents(Number(b.dataset.tabcls)); return; }
+      if (b.dataset.tal !== undefined) {
+        const [i, k, j] = b.dataset.tal.split(',').map(Number);
+        save.tal[i * 2 + k] = j; persist(); sound('level'); send({ t: 'kit', kit: kit() }); showTalents(i); drawSkills();
+        return;
+      }
+      if (b.dataset.boon !== undefined) { const i = Number(b.dataset.boon); offer = []; closePop(); sound('right'); toast(`${BOONS[i].icon} ${BOONS[i].name}: ${BOONS[i].about}`); send({ t: 'boon', i }); return; }
+      if (b.dataset.under !== undefined) { closePop(); send({ t: 'board', act: 'under', floor: Number(b.dataset.under) }); return; }
       if (b.dataset.cls !== undefined) { switchClass(Number(b.dataset.cls)); return; }
       if (b.dataset.lesson !== undefined) { send({ t: 'use', id: `lesson:${b.dataset.lesson}` }); closePop(); return; }
       if (b.dataset.beast !== undefined) { const i = Number(b.dataset.beast); save.beast = i; persist(); send({ t: 'beast', b: i }); toast(`${BEASTS[i].icon} ${BEASTS[i].name} is your beast now!`); closePop(); return; }
@@ -926,7 +1061,9 @@ const game: GameModule = {
       else if (a === 'close') closePop();
       else if (a === 'classes') showClasses();
       else if (a === 'help') showHelp();
-      else if (a === 'pet') { send({ t: 'pet' }); closePop(); }
+      else if (a === 'under') showUnder();
+      else if (a === 'swap') swap();
+      else if (a === 'pet') { pet(); closePop(); }
       else if (a === 'mute') { setMuted(!isMuted()); b.textContent = isMuted() ? '🔇' : '🔊'; }
       else if (a === 'bots-' || a === 'bots+') {
         botFill = Math.max(0, Math.min(7, botFill + (a === 'bots+' ? 1 : -1)));
@@ -948,16 +1085,33 @@ const game: GameModule = {
       const t = now();
       if (t < clsCd) { toast(`You can switch again in ${Math.ceil(clsCd - t)}s`); return; }
       if (i === myCls) { closePop(); return; }
-      clsCd = t + 2;
+      if (zs && zs.lesson >= 0) { toast(`Everyone is a ${CLASSES[zs.lesson].name} in this lesson!`); return; }
+      clsCd = t + 1.2;
+      save.prev = myCls;
       myCls = i;
       save.cls = i; persist();
+      spCd = sp2Cd = t; // the host sends this class's own timers right after
       send({ t: 'cls', cls: i });
-      spCd = Math.max(spCd, t + 1.5);
       closePop();
       const c = CLASSES[i];
-      banner(`${c.icon} ${c.name}`, `${c.special.icon} ${c.special.name}: ${c.special.about}`);
+      // no big banner in the middle of a fight
+      if (es.length) view.text(body.x, body.y + 2.4, body.z, `${c.icon} ${c.name}!`, c.color, 0.8);
+      else banner(`${c.icon} ${c.name}`, `${c.special.icon} ${c.special.name} and ${SKILL2[i].icon} ${SKILL2[i].name}`);
       sound('poof');
       drawSkills(); drawMe();
+    }
+
+    /** Straight back to the class you had before (or the full list the first time). */
+    function swap() {
+      if (save.prev >= 0 && save.prev !== myCls) switchClass(save.prev); else showClasses();
+    }
+    function pet() {
+      send({ t: 'pet' });
+      if (save.beast < 0 || Date.now() - save.petAt < 20_000) return;
+      save.petAt = Date.now();
+      const before = JSON.stringify(kit());
+      growBeast(5); persist();
+      if (JSON.stringify(kit()) !== before) send({ t: 'kit', kit: kit() });
     }
 
     // ---------- keys, mouse and touch ----------
@@ -975,14 +1129,23 @@ const game: GameModule = {
         else if (k === 'escape') { talkQueue = []; endTalk(); }
         return;
       }
-      if (k === 'escape') { if (popOpen()) closePop(); else showMenu(); return; }
-      if (popOpen()) return;
+      if (k === 'escape') { if (popOpen() && !popEl.querySelector('.mm-boonpick')) closePop(); else if (popOpen()) return; else showMenu(); return; }
+      if (popOpen()) {
+        const n = Number(k);
+        const card = n >= 1 ? popEl.querySelectorAll<HTMLElement>('.mm-classes > button, .mm-boonpick > button')[n - 1] : null;
+        if (card) card.click();
+        return;
+      }
       if (beat && !beat.sent && ['d', 'f', 'j', 'k'].includes(k)) { if (!e.repeat) hitLane(['d', 'f', 'j', 'k'].indexOf(k)); return; }
       keys.add(k);
       if (k === 'e') use();
       else if (k === 'q') special();
       else if (k === 'f') attack();
+      else if (k === 'r') special2();
+      else if (k === 'x') swap();
+      else if (k === 't') showTalents(myCls);
       else if (k === 'c') showClasses();
+      else if (k >= '1' && k <= '8' && k.length === 1) switchClass(Number(k) - 1);
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     };
     addEventListener('keydown', onKey);
@@ -1047,7 +1210,8 @@ const game: GameModule = {
     hold('.mm-tjump', () => { touchJump = true; }, () => { touchJump = false; });
     hold('.mm-tuse', () => use(), () => {});
     hold('.mm-tsp', () => special(), () => {});
-    hold('.mm-tcls', () => showClasses(), () => {});
+    hold('.mm-tsp2', () => special2(), () => {});
+    hold('.mm-tswap', () => swap(), () => {});
 
     // ---------- actions ----------
     function nearUse() {
@@ -1059,6 +1223,8 @@ const game: GameModule = {
         if (d < u.r && d < bd && Math.abs(u.y - body.y) < 3.5) {
           if (u.id.startsWith('rune:') && zs && (zs.stage !== 1 || zs.runes & (1 << Number(u.id.slice(5))))) continue;
           if (u.id === 'griffin' && zs && zs.stage !== 2) continue;
+          if (u.id.startsWith('lamp:') && zs && zs.runes & (1 << Number(u.id.slice(5)))) continue;
+          if (u.id === 'memory' && zs && zs.stage === 2) continue;
           bd = d; best = u;
         }
       }
@@ -1066,6 +1232,8 @@ const game: GameModule = {
     }
     function useLabel(u: { id: string; label: string }) {
       if (u.id.startsWith('class:')) { const i = Number(u.id.slice(6)), c = CLASSES[i]; return `${c.icon} ${c.tower}: ${i === myCls ? '' : `become a ${c.name}, or `}play ${LESSONS[i].icon} ${LESSONS[i].name}`; }
+      if (u.id === 'stairs') return zs && zs.step >= STEP.under ? 'Go down to the Ember Hall' : '🔒 A locked door';
+      if (u.id === 'down') return zs?.stage === 2 ? `Go down to floor ${zs.floor + 1}` : 'Clear this floor first';
       if (u.id === 'airship' && zs?.zone === Z.academy) return zs.step >= STEP.free ? 'Fly to the Jade Ruins' : u.label;
       return u.label;
     }
@@ -1077,7 +1245,7 @@ const game: GameModule = {
       else {
         // pet your beast if it's close
         const p = view.petPos(myId);
-        if (p && Math.hypot(p.x - body.x, p.z - body.z) < 3) send({ t: 'pet' });
+        if (p && Math.hypot(p.x - body.x, p.z - body.z) < 3) pet();
       }
     }
 
@@ -1106,6 +1274,16 @@ const game: GameModule = {
         send({ t: 'sp', yaw, pitch: view.aimPitch(), fx, fz });
         sound('dash');
       } else send({ t: 'sp', yaw, pitch: view.aimPitch() });
+      drawSkills();
+    }
+
+    function special2() {
+      const t = now();
+      if (myDown || myId < 0 || talking() || popOpen() || t < sp2Cd) return;
+      if (!skill2On()) { toast('This place is all about one trick. Second skills are for fights!'); return; }
+      sp2Cd = t + SKILL2[myCls].cd; // the host sends the exact time back
+      swing++;
+      send({ t: 'sp2', yaw, pitch: view.aimPitch() });
       drawSkills();
     }
 
@@ -1247,7 +1425,7 @@ const game: GameModule = {
     } else startOrLobby();
 
     // in dev, a handle for testing in the console
-    if (import.meta.env.DEV) (window as unknown as { __mm: unknown }).__mm = { get host() { return host; }, view, get body() { return body; }, set body(b: Body) { body = b; }, save, switchClass, playScene };
+    if (import.meta.env.DEV) (window as unknown as { __mm: unknown }).__mm = { get host() { return host; }, view, get body() { return body; }, set body(b: Body) { body = b; }, save, switchClass, playScene, showTalents, showUnder, showClasses, showBeasts, showWardrobe, look: (y: number, p: number) => { yaw = y; pitch = p; } };
 
     return () => {
       alive = false;
