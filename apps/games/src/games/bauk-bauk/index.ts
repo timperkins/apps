@@ -2,7 +2,7 @@
 // eggs onto a conveyor belt that carries them to a chest. Take the eggs, sell them at the market stand and buy more
 // chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
-import { drawBlocky, type BlockyLook } from '../../hub/blocky';
+import { drawBlocky, stride, type BlockyLook } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { nameTag, together } from '../../net/together';
@@ -347,7 +347,7 @@ function drawFarmer(c: Ctx, x: number, y: number, look: Look, walk: number, face
     skin: look.skin, shirt: look.shirt, pants: look.pants, hair: '#5a3418', shoes: '#4a2c16', style: look.hat === 3 ? 'long' : 'curly', face: 'happy',
     hat: kind && ['#e8c46a', look.shirt, '#8a5a2b'][look.hat], hatKind: kind,
   };
-  drawBlocky(c, 0, 0, 70, who, { step: Math.sin(walk), look: face * 0.8 });
+  drawBlocky(c, 0, 0, 70, who, { walk: stride(walk, walk !== 0, face), look: face * 0.8 });
   // the bib and straps of their overalls
   c.fillStyle = look.pants;
   c.fillRect(-8, -42, 3, 12);

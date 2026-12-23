@@ -58,20 +58,23 @@ export interface Walk {
 }
 
 export interface Gait extends Walk { x: number; y: number; t: number; vx: number; vy: number; back: boolean }
-const gaits = new WeakMap<object, Gait>();
+const gaits = new WeakMap<object, Gait>(), named = new Map<string, Gait>();
 /**
  * Works out a walk from how someone really moves across the screen, so the feet keep up with the ground and stop when they do.
- * Call it once a frame with the same `who`, where they are, the time in seconds and how tall they are drawn.
+ * Call it once a frame with the same `who` (the person, or a name for them if they're a new object every time), where they are, the time in seconds and how tall they are drawn.
  */
-export function gait(who: object, x: number, y: number, t: number, h: number): Gait {
-  let g = gaits.get(who);
-  if (!g) { g = { at: 0, amount: 0, side: 0, x, y, t, vx: 0, vy: 0, back: false }; gaits.set(who, g); }
+export function gait(who: object | string, x: number, y: number, t: number, h: number): Gait {
+  let g = typeof who === 'string' ? named.get(who) : gaits.get(who);
+  if (!g) {
+    g = { at: 0, amount: 0, side: 0, x, y, t, vx: 0, vy: 0, back: false };
+    if (typeof who === 'string') named.set(who, g); else gaits.set(who, g);
+  }
   const dt = t - g.t;
-  if (dt <= 0) return g;
+  if (dt === 0) return g;
   const dx = x - g.x, dy = y - g.y;
   g.x = x; g.y = y; g.t = t;
   // After a pause or a jump to somewhere else, just stand there.
-  if (dt > 0.25 || Math.hypot(dx, dy) > h * 1.5) { g.vx = g.vy = g.amount = 0; g.back = false; return g; }
+  if (dt < 0 || dt > 0.25 || Math.hypot(dx, dy) > h * 1.5) { g.vx = g.vy = g.amount = 0; g.back = false; return g; }
   const k = 1 - Math.exp(-dt * 16);
   g.vx += (dx / dt - g.vx) * k; g.vy += (dy / dt - g.vy) * k;
   const v = Math.hypot(g.vx, g.vy), going = v > h * 0.12;
@@ -85,6 +88,9 @@ export function gait(who: object, x: number, y: number, t: number, h: number): G
   } else if (g.amount < 0.3) g.back = false;
   return g;
 }
+
+/** A walk for a game that already keeps its own walk timer: `at` in radians, if they're walking, and which way across the screen (-1 to 1). */
+export const stride = (at: number, walking: boolean, side: number): Walk | undefined => (walking ? { at, amount: 1, side: Math.max(-1, Math.min(1, side)) } : undefined);
 
 const cache = new Map<string, string>();
 /** Lighter (f > 0) or darker (f < 0). Only #rrggbb colours change; anything else comes back as it is. */

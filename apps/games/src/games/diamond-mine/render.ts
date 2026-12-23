@@ -1,6 +1,6 @@
 // Diamond Mine: drawing. One 2D canvas; the mine is dark with lantern light, the kingdom is sunny.
 import type { Character } from '../../hub/character';
-import { drawBlocky, type BlockyLook } from '../../hub/blocky';
+import { drawBlocky, gait, type BlockyLook } from '../../hub/blocky';
 import { nameTag, type Other } from '../../net/together';
 import { drawJumper } from '../boing-up/jumper';
 import { KEEP, STORES, STUFF, type Kind, type Stuff, type TroopKind } from './data';
@@ -153,8 +153,8 @@ export class View {
       const v = o.view;
       if (!v || v.p !== sim.place) continue;
       shadow(c, v.x, v.y, 14);
-      c.save(); c.translate(v.x, v.y - Math.abs(Math.sin(v.s)) * 3); c.globalAlpha = 0.85;
-      drawJumper(c, o.char, 50, { facing: v.f < 0 ? -1 : 1, t: this.t, arms: v.w > 0 ? v.w * 0.5 : 0 });
+      c.save(); c.translate(v.x, v.y); c.globalAlpha = 0.85;
+      drawJumper(c, o.char, 50, { facing: v.f < 0 ? -1 : 1, t: this.t, arms: v.w > 0 ? v.w * 0.5 : 0, walk: gait('mine' + o.id, v.x, v.y, this.t, 50) });
       c.restore();
       nameTag(c, o, v.x, v.y - 62, 12);
     }
@@ -164,9 +164,9 @@ export class View {
     this.others(sim);
     const c = this.c, p = sim.p, face = p.fx < -0.05 ? -1 : 1;
     shadow(c, p.x, p.y, 14);
-    c.save(); c.translate(p.x, p.y - Math.abs(Math.sin(p.step)) * 3);
+    c.save(); c.translate(p.x, p.y);
     if (p.safe > 0 && Math.sin(this.t * 25) > 0.2) c.globalAlpha = 0.4;
-    drawJumper(c, this.me, 50, { facing: face, t: this.t, arms: p.swing > 0 ? p.swing * 0.5 : 0, squash: p.moving ? Math.abs(Math.sin(p.step)) * 0.22 : 0 });
+    drawJumper(c, this.me, 50, { facing: face, t: this.t, arms: p.swing > 0 ? p.swing * 0.5 : 0, walk: gait(p, p.x, p.y, this.t, 50) });
     c.restore();
     const w = sim.s.weapon, fighting = w > 0 && (sim.place === 'kingdom' || sim.miners.some((m) => (m.state === 'attack' || m.state === 'thief') && Math.hypot(m.x - p.x, m.y - p.y) < 130));
     if (sim.place !== 'store') this.tool(p.x, p.y + 1, face, p.swing, fighting ? (['pick', 'club', 'sword', 'hammer'] as const)[w] : 'pick', ['#a8683a', '#c8ced8', '#8ab4d8', '#ff5a6a'][sim.s.pick]);
@@ -180,7 +180,7 @@ export class View {
     const mad = m.state === 'attack', thief = m.state === 'thief';
     const l = lookOf(mad ? 'mad' : 'miner', m.look, () => ({ hat: mad ? '#c03a2a' : '#e8b83a', hatKind: 'helmet' }));
     if (m.state === 'ko') { c.save(); c.translate(m.x, m.y); c.rotate(-1.45 * m.face); drawBlocky(c, 0, 8, 46, l, { noShadow: true }); c.restore(); for (let i = 0; i < 3; i++) { const a = this.t * 4 + (i * TAU) / 3; c.font = '13px sans-serif'; c.fillText('⭐', m.x - m.face * 38 + Math.cos(a) * 16, m.y - 12 + Math.sin(a) * 6); } return; }
-    drawBlocky(c, m.x, m.y - Math.abs(Math.sin(m.step)) * 2, 46, l, { look: m.face, step: Math.sin(m.step), arms: thief ? 1 : 0 });
+    drawBlocky(c, m.x, m.y, 46, l, { look: m.face, walk: gait(m, m.x, m.y, this.t, 46), arms: thief ? 1 : 0 });
     dot(c, m.x + m.face * 3, m.y - 46, 3, '#fff6c0');
     if (thief) { c.font = '18px sans-serif'; c.fillText('💎', m.x, m.y - 52); } else this.tool(m.x, m.y, m.face, m.swing, 'pick');
     if (m.hurt > 0) { c.globalAlpha = 0.5; dot(c, m.x, m.y - 22, 22, '#fff'); c.globalAlpha = 1; }
@@ -343,7 +343,7 @@ export class View {
     list.push({ y: (KEEP_AT.r + 2.95) * KT, f: () => this.keep(k.layers, k.level()) });
     for (const p of k.people) if (p.inside <= 0 && seen(p.x, p.y)) list.push({ y: p.y, f: () => this.folk(p) });
     for (const t of k.troops) list.push({ y: t.y, f: () => this.trooper(t.k, t, 0) });
-    for (const e of k.enemies) list.push({ y: e.y, f: () => { const l = lookOf('foe' + e.rival, e.look, () => ({ hat: '#4a4a56', hatKind: 'helmet', shirt: ['#8a2f2a', '#5a3a8a', '#a8641e'][e.rival], trim: '#22202a' })); drawBlocky(c, e.x, e.y - Math.abs(Math.sin(e.step)) * 2, 46, l, { look: e.face, step: Math.sin(e.step), arms: e.loot ? 1 : 0 }); if (e.loot) { c.font = '18px sans-serif'; c.fillText('💰', e.x, e.y - 52); } else this.tool(e.x, e.y, e.face, e.swing, 'sword', '#8a92a0'); if (e.hurt > 0) { c.globalAlpha = 0.5; dot(c, e.x, e.y - 22, 22, '#fff'); c.globalAlpha = 1; } if (e.hp < e.max) this.bar(e.x, e.y - 60, e.hp / e.max, '#ff6a5a'); } });
+    for (const e of k.enemies) list.push({ y: e.y, f: () => { const l = lookOf('foe' + e.rival, e.look, () => ({ hat: '#4a4a56', hatKind: 'helmet', shirt: ['#8a2f2a', '#5a3a8a', '#a8641e'][e.rival], trim: '#22202a' })); drawBlocky(c, e.x, e.y, 46, l, { look: e.face, walk: gait(e, e.x, e.y, this.t, 46), arms: e.loot ? 1 : 0 }); if (e.loot) { c.font = '18px sans-serif'; c.fillText('💰', e.x, e.y - 52); } else this.tool(e.x, e.y, e.face, e.swing, 'sword', '#8a92a0'); if (e.hurt > 0) { c.globalAlpha = 0.5; dot(c, e.x, e.y - 22, 22, '#fff'); c.globalAlpha = 1; } if (e.hp < e.max) this.bar(e.x, e.y - 60, e.hp / e.max, '#ff6a5a'); } });
     list.push({ y: sim.p.y, f: () => this.player(sim) });
     list.sort((a, b) => a.y - b.y); for (const o of list) o.f();
     this.food(sim);
@@ -366,7 +366,7 @@ export class View {
   private folk(p: Person) {
     const c = this.c;
     if (p.down > 0) { c.save(); c.translate(p.x, p.y); c.rotate(-1.4); drawBlocky(c, 0, 8, 44, this.folkLook(p), { noShadow: true }); c.restore(); return; }
-    drawBlocky(c, p.x, p.y - Math.abs(Math.sin(p.step)) * 2, 44, this.folkLook(p), { look: p.face, step: Math.sin(p.step), arms: p.act === 'ask' ? 0.5 + Math.sin(this.t * 8) * 0.4 : 0 });
+    drawBlocky(c, p.x, p.y, 44, this.folkLook(p), { look: p.face, walk: gait(p, p.x, p.y, this.t, 44), arms: p.act === 'ask' ? 0.5 + Math.sin(this.t * 8) * 0.4 : 0 });
     if (p.job === 'warrior') this.tool(p.x, p.y, p.face, p.swing, 'sword', '#d8e4f0'); else if (p.act === 'build' && !p.path.length) this.tool(p.x, p.y, p.face, p.swing, 'pick', '#cfc6b4');
     if (p.hp < p.max && p.job === 'warrior') this.bar(p.x, p.y - 58, p.hp / p.max, '#6adf7a');
   }
@@ -374,7 +374,7 @@ export class View {
   private trooper(k: TroopKind, t: { x: number; y: number; face: number; step: number; swing: number; hp: number; down: number; max?: number }, look: number) {
     const c = this.c, l = lookOf('troop' + k, look, () => ({ hat: k === 'knight' ? '#e8eef8' : k === 'archer' ? '#3a7a4a' : '#8a96a8', hatKind: k === 'archer' ? 'hood' : 'helmet', shirt: k === 'archer' ? '#4a9a5a' : '#3c7be0', trim: k === 'knight' ? '#ffd84a' : '#ffffff' }));
     if (t.down > 0) { c.save(); c.translate(t.x, t.y); c.rotate(-1.4); drawBlocky(c, 0, 8, 46, l, { noShadow: true }); c.restore(); c.font = '14px sans-serif'; c.fillText('💫', t.x - 30, t.y - 20); return; }
-    drawBlocky(c, t.x, t.y - Math.abs(Math.sin(t.step)) * 2, k === 'knight' ? 50 : 46, l, { look: t.face, step: Math.sin(t.step) });
+    drawBlocky(c, t.x, t.y, k === 'knight' ? 50 : 46, l, { look: t.face, walk: gait(t, t.x, t.y, this.t, 46) });
     this.tool(t.x, t.y, t.face, t.swing, k === 'archer' ? 'bow' : k === 'knight' ? 'sword' : 'spear');
     const max = t.max ?? 14; if (t.hp < max) this.bar(t.x, t.y - 60, t.hp / max, '#6adf7a');
   }

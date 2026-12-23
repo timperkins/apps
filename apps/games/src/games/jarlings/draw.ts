@@ -1,5 +1,5 @@
 // Drawing: the Jarlings themselves (made from simple shapes), the map tiles and the people.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import type { Look } from './data';
 
 type Ctx = CanvasRenderingContext2D;
@@ -480,7 +480,7 @@ function drawHouse(ctx: Ctx, x: number, y: number, w: number, h: number, shop: b
 /** A little person seen from above-ish. `dir` 0 down, 1 left, 2 right, 3 up. */
 export function drawPerson(ctx: Ctx, x: number, y: number, s: number, dir: number, hat: string, shirt: string, step: number) {
   drawBlocky(ctx, x + s / 2, y + s * 0.95, s * 0.92, { skin: '#f1c9a0', hair: '#4a2c17', shirt, pants: '#2f3a6a', hat }, {
-    look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, step: Math.sin(step * Math.PI),
+    look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, walk: stride(step * Math.PI, step !== 0, dir === 1 ? -1 : dir === 2 ? 1 : 0),
   });
 }
 

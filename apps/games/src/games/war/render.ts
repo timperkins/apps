@@ -1,5 +1,5 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait } from '../../hub/blocky';
 import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
@@ -195,12 +195,15 @@ export class Renderer {
         items.push({ y: sy, f: () => tower(ctx, sx, sy, z, t[2], col, t[3] / 99, t[4] / 20 + rot, time) });
       });
     }
+    // how many are in each squad: written on top, but not over each other when soldiers are crammed together
+    const counts: { t: string; x: number; y: number }[] = [];
     for (const u of v.units) {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
       const n = Math.max(1, u.flags >> 4), r = unitR(u.k, n);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > (d.pack ?? 1)) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + r * z, sy - r * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
+      if (n > (d.pack ?? 1)) counts.push({ t: `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;
@@ -231,6 +234,12 @@ export class Renderer {
     }
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.f();
+    const size = Math.max(10, 11 * z), shown: typeof counts = [];
+    for (const c of counts) {
+      if (shown.some((o) => Math.abs(o.y - c.y) < size * 1.2 && Math.abs(o.x - c.x) < (o.t.length + c.t.length) * size * 0.34)) continue;
+      shown.push(c);
+      label(ctx, c.t, c.x, c.y, size, '#fff');
+    }
 
     // shots, booms and the rest
     const keep: Anim[] = [];
@@ -693,7 +702,8 @@ function hero(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, co
     emoji(ctx, MOUNTS[mount].icon, x, y - 12 * s - lift, (fly ? 34 : 30) * s, !left);
     by -= 14 * s;
   }
-  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, step: mount ? 0 : Math.sin(x * 0.2), noShadow: true });
+  const g = gait('war' + h.owner, h.x, h.y, t, 37);
+  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, walk: mount ? undefined : { at: g.at, amount: g.amount, side: Math.abs(g.side) * (left ? -1 : 1) }, noShadow: true });
   ctx.fillStyle = '#ffd23f'; // the crown
   ctx.fillRect(x - 6 * s, by - 23 * s, 12 * s, 3.5 * s);
   for (const k of [-6, -1.5, 3]) ctx.fillRect(x + k * s, by - 26 * s, 3 * s, 4 * s);

@@ -1,5 +1,5 @@
 // Archenimys drawing: everything is drawn with canvas shapes (original art, no image files).
-import { drawBlocky, folk, seedOf } from '../../hub/blocky';
+import { drawBlocky, folk, seedOf, gait, type Walk } from '../../hub/blocky';
 import { BOSSES, DMG, ENCHANTS, H, MONSTERS, PLAYER_COLORS, Q_COLORS, W, isBossStage, type MonsterKind } from './data';
 import { STAIRS, WALL, choosing, orbPos, up, type Enemy, type Fx, type Player, type Shot, type State } from './game';
 
@@ -578,11 +578,9 @@ export function drawMonster(c: C, kind: MonsterKind, r: number, t: number, o: { 
 
 // ---------- archer ----------
 
-export function drawArcher(c: C, color: string, aim: number, t: number, moving: boolean, drawn: number, o: { sword?: boolean; swing?: number; block?: boolean } = {}) {
+export function drawArcher(c: C, color: string, aim: number, drawn: number, o: { sword?: boolean; swing?: number; block?: boolean; walk?: Walk } = {}) {
   const r = 14;
   c.save();
-  const bob = moving ? Math.sin(t * 14) * 1.5 : 0;
-  c.translate(0, bob);
   // quiver on the back
   const back = Math.cos(aim) >= 0 ? -1 : 1;
   c.fillStyle = '#7a4a26';
@@ -593,7 +591,7 @@ export function drawArcher(c: C, color: string, aim: number, t: number, moving: 
   c.fillRect(back * 8 + 0.5, -15, 1.5, 5);
   // a hooded archer in their player's color
   drawBlocky(c, 0, r, 35, { ...folk(seedOf(color)), shirt: color, sleeves: 'long', pants: '#4a3a30', shorts: false, shoes: '#4a3020', hat: color, hatKind: 'hood' },
-    { step: moving ? Math.sin(t * 14) : 0, look: Math.cos(aim), back: Math.sin(aim) <= -0.8, noShadow: true });
+    { walk: o.walk, look: Math.cos(aim), back: Math.sin(aim) <= -0.8, noShadow: true });
   if (o.sword) {
     drawSword(c, aim, o.swing ?? 0);
     if (o.block) drawShield(c, aim);
@@ -1341,7 +1339,7 @@ export class Renderer {
     }
     const body = () => {
     if (p.role === 'archer') {
-      drawArcher(c, color, p.aim, t, p.moving, p.fireCd > 0 ? 0 : 1, { sword: p.weapon === 'sword', swing: p.swingT, block: p.blocking });
+      drawArcher(c, color, p.aim, p.fireCd > 0 ? 0 : 1, { walk: gait('archer' + p.id, x, y, t, 35), sword: p.weapon === 'sword', swing: p.swingT, block: p.blocking });
     } else {
       const r = MONSTERS[p.kind].r + 3;
       if (p.kind === 'pot' && p.fuse > 0) {
@@ -1527,6 +1525,6 @@ export function archerPicture(color: string, size = 72): string {
   const c = cv.getContext('2d')!;
   c.translate(size / 2, size / 2 + 4);
   c.scale(size / 48, size / 48);
-  drawArcher(c, color, -0.3, 0, false, 1);
+  drawArcher(c, color, -0.3, 1);
   return cv.toDataURL();
 }

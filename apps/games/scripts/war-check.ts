@@ -43,16 +43,47 @@ function war(n: number) {
   };
   for (const k of ['giant', 'mage']) ok(`double damage to a ${k}`, Math.abs(hit(K[k], K.tiny) - 2) < 1e-9);
   for (const k of ['dwarf', 'warrior', 'dragon']) ok(`normal damage to a ${k}`, Math.abs(hit(K[k], K.tiny) - 1) < 1e-9);
-  ok('a mage blast barely gets through', Math.abs(hit(K.tiny, K.mage) - 0.1) < 1e-9);
+  ok('a mage blast barely gets through', Math.abs(hit(K.tiny, K.mage) - 0.025) < 1e-9);
   x.units = []; x.spawnUnit(foe, K.tiny, 1);
   x.hurt(x.units[0], UNITS[K.mage].dmg, me.id, K.mage);
   ok('even one alone survives a mage blast', !x.units[0].dead);
   x.hurt(x.units[0], UNITS[K.warrior].dmg, me.id, K.warrior);
   ok('but not a warrior', x.units[0].dead);
 }
+{ // clumps get hurt one by one, except by explosions
+  const { x, me, foes: [foe] } = war(2);
+  const area = (x as unknown as { area(x: number, y: number, r: number, d: number, o: number, air: boolean, b: boolean, src?: number, n?: number): void; buildGrid(): void });
+  const clump = (k: number, n: number) => { x.units = []; x.spawnUnit(foe, k, 1); const u = x.units[0], per = u.hp; u.n = n; u.hp = u.max = per * n; u.x = u.y = 0; return u; };
+  const left = (u: U) => (u.dead ? 0 : x.squadHits(u));
+  let u = clump(K.tiny, 10); x.hurt(u, 60, me.id);
+  ok('one big hit beats one tiny dwarf, not the pack', left(u) === 9, left(u));
+  u = clump(K.warrior, 1000); x.hurt(u, 5000, me.id);
+  ok('or one warrior in a big squad', left(u) === 999, left(u));
+  x.hurt(u, 60, me.id); x.hurt(u, 60, me.id);
+  ok('two half hits on the same one beat them', left(u) === 998, left(u));
+  (x.hurt as (e: U, d: number, by: number, s: number, n: number) => void)(u, 60, me.id, K.warrior, 21);
+  ok('21 hits, two each: ten beaten and one hurt', left(u) === 988, left(u));
+  u = clump(K.tiny, 10); area.buildGrid(); area.area(0, 0, 55, 60, me.id, true, true);
+  ok('a cannonball blows up the whole pack', u.dead);
+  u = clump(K.warrior, 1000); area.buildGrid(); area.area(0, 0, 55, 500, me.id, true, true);
+  ok('and ten out of a big squad', left(u) === 990, left(u));
+  u = clump(K.tiny, 10); area.buildGrid(); for (let i = 0; i < 3; i++) area.area(0, 0, 45, 18, me.id, true, true, K.mage);
+  ok('a pack of tiny dwarfs shrugs off three mage blasts', left(u) >= 5, left(u));
+  u = clump(K.archer, 5); area.buildGrid(); for (let i = 0; i < 5; i++) area.area(0, 0, 45, 18, me.id, true, true, K.mage);
+  ok('mages still beat a group of archers', left(u) <= 1, left(u));
+}
+{ // a big army takes less room, but isn't one dot
+  const { x, me, run } = war(2);
+  for (let i = 0; i < 120; i++) x.spawnUnit(me, K.warrior, 1);
+  run(25);
+  const cx = x.units.reduce((s, u) => s + u.x, 0) / x.units.length, cy = x.units.reduce((s, u) => s + u.y, 0) / x.units.length;
+  const spread = Math.sqrt(x.units.reduce((s, u) => s + (u.x - cx) ** 2 + (u.y - cy) ** 2, 0) / x.units.length);
+  const gap = x.units.reduce((s, u) => s + Math.min(...x.units.filter((o) => o !== u).map((o) => Math.hypot(o.x - u.x, o.y - u.y))), 0) / x.units.length;
+  ok('120 warriors stand close but apart', gap > 5 && gap < 14, `spread ${spread.toFixed(0)}, ${gap.toFixed(1)} between neighbours`);
+}
 { // the same gold's worth of time: they beat mages, but lose to warriors for their price
   const fight = (mine: [string, number], theirs: [string, number]) => {
-    let won = 0;
+    let won = 0, lost = 0;
     for (let g = 0; g < 9; g++) {
       const { x, me, foes: [foe], run, count } = war(2);
       for (const [p, [key, n], at] of [[me, mine, -60], [foe, theirs, 60]] as const) {
@@ -61,15 +92,15 @@ function war(n: number) {
         for (const u of x.units.slice(from)) { u.x = at; u.y = (u.id % 9) * 14 - 60; u.go = true; }
       }
       for (const p of [me, foe]) p.hero.x = 9999;
-      run(25);
-      if (count(me.id) > 0 && !count(foe.id)) won++;
+      for (let t = 0; t < 60 && count(me.id) && count(foe.id); t++) run(1);
+      if (!count(foe.id)) won++; else if (!count(me.id)) lost++;
     }
-    return won;
+    return `${won} won, ${lost} lost`;
   };
   // [what 24 seconds of a tiny dwarf line makes, against 24 seconds of the other line]
-  console.log('     tiny dwarfs vs mages, wins of 9:', fight(['tiny', 240], ['mage', 3]));
-  console.log('     tiny dwarfs vs warriors, wins of 9:', fight(['tiny', 240], ['warrior', 5]));
-  console.log('     10 tiny dwarfs vs 1 warrior, wins of 9:', fight(['tiny', 10], ['warrior', 1]));
+  console.log('     tiny dwarfs vs mages:', fight(['tiny', 240], ['mage', 3]));
+  console.log('     tiny dwarfs vs warriors:', fight(['tiny', 240], ['warrior', 5]));
+  console.log('     10 tiny dwarfs vs 1 warrior:', fight(['tiny', 10], ['warrior', 1]));
 }
 { // raids
   const { h, x, me, foes, run, count } = war(4);

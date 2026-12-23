@@ -1,5 +1,5 @@
 // Breezy Isle drawing: isometric tiles and everything on them, all drawn in code.
-import { drawBlocky, folk } from '../../hub/blocky';
+import { drawBlocky, folk, stride } from '../../hub/blocky';
 import type { Ground, Obj } from './world';
 
 export const groundHeight = (g: Ground) => (g === 'water' ? 0 : g === 'sand' ? 0.14 : 0.22);
@@ -331,9 +331,8 @@ const SKINS = ['#f1c9a0', '#d9a273', '#a86b43', '#f6d7b8', '#7c4a2b'];
 const HAIRS = ['#3b2a1a', '#e8c26a', '#16141a', '#a5502a', '#6b4a2b'];
 
 export function drawIslander(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, look: number, walking: number, flip: boolean) {
-  const hop = Math.abs(Math.sin(walking * Math.PI * 2)) * u * 0.03;
   const who = { ...folk(look), shirt: SHIRTS[look % SHIRTS.length], skin: SKINS[(look >> 2) % SKINS.length], hair: HAIRS[(look >> 4) % HAIRS.length] };
-  drawBlocky(ctx, x, y - hop, u * 0.3, who, { step: Math.sin(walking * Math.PI * 2), look: flip ? -0.6 : 0.6 });
+  drawBlocky(ctx, x, y, u * 0.3, who, { walk: stride(walking * Math.PI * 2, walking !== 0, flip ? -1 : 1), look: flip ? -0.6 : 0.6 });
 }
 
 /** A small preview of a tool, drawn into a toolbar button canvas. */
