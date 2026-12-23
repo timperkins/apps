@@ -1006,12 +1006,13 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Tap slimes to squish out goo. A little goo drips **by itself**, right from the start.',
       'Buy more **slimes**. Each pen holds 10, so buy pens too.',
+      '**Drag one slime onto another** and they squish into a brand-new slime! It makes 3× their goo in one spot. There are **55** to find, and each new kind makes all goo +2% forever.',
       'Machines and upgrades make more goo.',
       'Tap the **golden goo** drop for a minute of goo.',
       'After 1M goo, launch the **Slime Rocket** for Star Jelly (+10% forever).',
       '👥 Up to **8 players** tap together: every tap your friends make helps you too, and a full **team meter** pays everyone a minute of work. You each keep your own game.',
     ],
-    keys: ['Tap or Space squish', 'Shift-click buys as many as you can afford'],
+    keys: ['Tap or Space squish', 'Drag a slime onto another to mix them', 'Shift-click buys as many as you can afford'],
   },
   sweetotron: {
     goal: 'Make enough money to launch the $750M Candy Moon.',
