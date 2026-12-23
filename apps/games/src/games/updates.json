@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Add Nest Raiders, an egg stealing game against three rival birds"
+    "t": "Add Nest Raiders, an egg stealing game against three rival birds",
+    "pr": 612
    }
   ]
  },
@@ -81,6 +82,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -106,6 +112,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -129,6 +140,11 @@
  "eight-crowns": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
@@ -174,6 +190,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -216,7 +237,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-22",
@@ -263,6 +285,15 @@
  "boing-up": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -345,6 +376,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -425,6 +461,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -463,6 +504,11 @@
  "ship-wars": {
   "out": "2026-12-13",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
@@ -609,6 +655,11 @@
   "out": "2026-12-13",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
     "d": "2026-12-13",
     "t": "Ship Wars: drowning, spawn points, plane trade-in, Ship Bucks; add My Character",
     "pr": 436
@@ -705,7 +756,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-06",
@@ -1022,6 +1074,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
     "pr": 600
    },
@@ -1062,7 +1119,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-06",
@@ -1265,7 +1323,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-05",
@@ -1430,7 +1489,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-11-28",
@@ -1488,6 +1548,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
     "d": "2026-11-29",
     "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
     "pr": 264
@@ -1497,6 +1561,10 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1614,7 +1682,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-02",
@@ -1817,6 +1886,10 @@
   "out": "2026-12-04",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
     "d": "2026-12-22",
     "t": "Coin Flip: the coin is now a shiny gold 1964 penny",
     "pr": 567
@@ -1950,6 +2023,10 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
