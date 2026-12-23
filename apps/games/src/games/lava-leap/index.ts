@@ -3,6 +3,7 @@
 // Too slow and you fall in the lava.
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { gameFinished, gameStarted } from '../../lab';
@@ -18,6 +19,9 @@ const CARDS: Card[] = [
   { id: 'save', icon: '🧊', name: 'Ice block', note: 'Freezes the lava one time when time runs out.', max: 3 },
   { id: 'boss', icon: '🛡️', name: 'Boss buster', note: 'Boss rocks give you a lot more time.', max: 2 },
 ];
+
+/** Every this many rocks, playing with friends, you send them all a heat wave. */
+const HEAT_EVERY = 5;
 
 // The scene is drawn in world units: the canvas is always 400 units tall.
 const H = 400;
@@ -152,6 +156,17 @@ const game: GameModule = {
     let shake = 0;
     let stopped = false;
 
+    // friends leap across the same lava, each on their own sinking rock
+    interface Seen { x: number; y: number; t: number; m: string }
+    const friends = together<Seen>(root, { game: 'lava-leap', unit: ' 🪨' });
+    friends.listen('heat', (from) => {
+      if (phase !== 'play') return;
+      if (!modOn('god')) timeLeft = Math.max(0.6, timeLeft - 1);
+      setSay(`🔥 Heat wave from ${from.name}!`, 1.6);
+      shake = 0.7;
+      play('tick');
+    });
+
     const showMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
     showMute();
 
@@ -189,6 +204,7 @@ const game: GameModule = {
       bossPart = 0;
       gameEvent('score', score - before);
       if (Math.floor(score / 5) > Math.floor(before / 5)) offerCards(`${score} rocks!`, CARDS);
+      if (friends.count > 1 && Math.floor(score / HEAT_EVERY) > Math.floor(before / HEAT_EVERY)) friends.send('heat');
       if (score > best) {
         best = score;
         saveBest(best);
@@ -510,6 +526,8 @@ const game: GameModule = {
       updateHud();
       setSay('Help!', 1.2);
       newChallenge();
+      friends.score(0);
+      friends.playing(true);
       gameStarted();
     }
 
@@ -536,6 +554,7 @@ const game: GameModule = {
 
     function gameOver() {
       phase = 'over';
+      friends.playing(false);
       recordStat('lava-leap', 'Games played');
       recordBest('lava-leap', 'Most rocks', score);
       gameFinished(undefined, score);
@@ -788,6 +807,27 @@ const game: GameModule = {
       ctx.restore();
     }
 
+    function drawFriends(left: number, right: number) {
+      if (phase === 'title') return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.y > LAVA_Y + 8) continue;
+        // a bit to one side, so people on the same rock don't hide each other
+        const x = v.x - 26 + (o.id % 3) * 9;
+        if (x < left + 30) nameTag(ctx, { name: `◀ ${o.name}`, color: o.color }, left + 62, 150 + (o.id % 8) * 13, 11);
+        else if (x > right - 30) nameTag(ctx, { name: `${o.name} ▶`, color: o.color }, right - 78, 150 + (o.id % 8) * 13, 11);
+        else {
+          if (!rocks.some((r) => Math.abs(r.x - v.x) < 40)) drawRock({ x: Math.round(v.x / GAP) * GAP, top: v.t, seed: 0.5 });
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          ctx.translate(x, v.y);
+          drawJumper(ctx, o.char, 46, { arms: v.m === 'jump' ? 1 : v.m === 'fall' ? 0.8 : 0.15, ko: v.m === 'fall', facing: 1, t: clock + o.id });
+          ctx.restore();
+          nameTag(ctx, o, x, v.y - 54 - (o.id % 3) * 11, 11);
+        }
+      }
+    }
+
     function drawSay() {
       if (sayT <= 0 || !say || (!man.visible && phase !== 'fall')) return;
       const x = man.x + 18;
@@ -886,6 +926,7 @@ const game: GameModule = {
       }
       ctx.globalAlpha = 1;
 
+      drawFriends(left, right);
       for (const r of rocks) if (r.top < H) drawRock(r);
       drawMan();
       drawLava(left, right);
@@ -916,6 +957,10 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      if (phase !== 'title' && phase !== 'over') {
+        friends.score(score);
+        friends.share({ x: Math.round(man.x), y: Math.round(man.visible ? man.y : H), t: Math.round(rocks[cur]?.top ?? SAFE_TOP), m: phase });
+      }
       draw();
       raf = requestAnimationFrame(frame);
     };
@@ -927,6 +972,7 @@ const game: GameModule = {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      friends.close();
       removeEventListener('keydown', onKey);
       offChar();
       removeEventListener('resize', resize);

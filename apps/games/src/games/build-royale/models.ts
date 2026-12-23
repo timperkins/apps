@@ -1,11 +1,11 @@
-// Build Royale's 3D models, all built in code: the island, the weapons, chests, ammo, the Sky Whale, the balloons you
-// float down with and the balloon crate. Colors live in the shapes themselves (vertex colors), so a whole piece of
+// Build Royale's 3D models, all built in code: the island, the weapons, chests, ammo, surfboards, parachutes,
+// the balloon crate, the big wave everyone starts on and the tsunami. Colors live in the shapes themselves (vertex colors), so a whole piece of
 // the island, or a whole gun, is a single thing to draw.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../zombie-invasion/models';
 import { WEAPONS } from './sim';
-import { GHALF, GN, GRID, LAND, biomeAt, noise, rng, type Box, type TreeAt, type World } from './world';
+import { GHALF, GN, GRID, LAND, WAVE_HALF, biomeAt, noise, rng, waveY, type Box, type TreeAt, type World } from './world';
 
 export { toon };
 type Geo = THREE.BufferGeometry;
@@ -93,26 +93,125 @@ export function buildChest(): ChestV {
   return { g, lid, glow, open: false };
 }
 
-/** The Sky Whale: a big patchwork whale with a deck on its back that everyone rides in on. */
-export function buildWhale() {
-  const g = new THREE.Group();
-  const parts = [ball(5, 0, 0, 0, '#5b8fd6', 1, 0.85, 1.9), ball(4.7, 0, -0.9, 0.6, '#eaf3fb', 0.98, 0.78, 1.8)];
-  for (const s of [-1, 1]) {
-    parts.push(ball(0.55, s * 3.7, 0.6, 6, '#ffffff'), ball(0.32, s * 3.95, 0.65, 6.3, '#1d2230'));
-    parts.push(paint(new THREE.SphereGeometry(1, 12, 8).scale(3.4, 0.3, 1.4).rotateZ(-s * 0.35).translate(s * 6.2, -1.4, 1.5), '#4a7bc2'));
-    parts.push(paint(new THREE.SphereGeometry(1, 12, 8).scale(2.6, 0.3, 1.3).rotateY(s * 0.6).translate(s * 2, 1, -11.3), '#4a7bc2'));
-  }
-  parts.push(ball(1.6, 0, 0.4, -9.4, '#5b8fd6', 0.9, 0.8, 1.7));
-  parts.push(paint(new THREE.CylinderGeometry(2.6, 2.6, 0.3, 18).scale(1, 1, 1.8).translate(0, 4.2, 0), '#b98250'));
-  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; parts.push(bx(0.14, 0.9, 0.14, Math.cos(a) * 2.5, 4.75, Math.sin(a) * 4.5, '#8a5a34')); }
-  parts.push(paint(new THREE.TorusGeometry(2.5, 0.09, 6, 28).rotateX(Math.PI / 2).scale(1, 1, 1.8).translate(0, 5.2, 0), '#f2b93a'));
-  ['#ff7a6a', '#ffd34d', '#6ad08a', '#c58af0', '#ff9ac8'].forEach((c, i) => parts.push(ball(0.9, 0, 0, 0, c, 1, 1.15, 1).translate((i - 2) * 1.05, 8.5 + (i % 2) * 0.8, -1.8), paint(new THREE.CylinderGeometry(0.02, 0.02, 4, 4).translate((i - 2) * 0.8, 6.2, -1.8), '#ffffff')));
-  g.add(solid(parts, false));
-  return g;
+// ---------- surfing and parachutes ----------
+const BRIGHT = ['#ff6a5a', '#ffd34d', '#58c878', '#5aa8ff', '#c58af0', '#ff9ac8'];
+const kept = new Map<string, Geo>();
+/** A shape that's made once and shared. */
+function shared(key: string, make: () => Geo[]) {
+  let g = kept.get(key);
+  if (!g) { g = mergeGeometries(make())!; g.userData.keep = true; kept.set(key, g); }
+  return new THREE.Mesh(g, paintMat);
+}
+
+/** A surfboard, nose forward, with its top at y = 0. Everyone gets one of six colors. */
+export function buildBoard(i: number) {
+  const n = i % 6;
+  return shared(`board${n}`, () => [
+    paint(new THREE.SphereGeometry(1, 20, 10).scale(0.34, 0.06, 1.25).translate(0, -0.05, 0.1), BRIGHT[n]),
+    paint(new THREE.SphereGeometry(1, 12, 8).scale(0.07, 0.062, 1.18).translate(0, -0.045, 0.1), '#ffffff'),
+    paint(new THREE.CylinderGeometry(0.015, 0.09, 0.2, 5).scale(0.4, 1, 1.2).translate(0, -0.17, -0.85), '#2a3040'),
+  ]);
+}
+
+/** A striped parachute with strings down to your hands. */
+export function buildChute(i: number) {
+  const n = i % 6;
+  return shared(`chute${n}`, () => {
+    const parts: Geo[] = [], N = 10, w = (Math.PI * 2) / N;
+    for (let k = 0; k < N; k++) {
+      const c = k % 2 ? '#fff8ea' : BRIGHT[n];
+      // a dome and its inside
+      const dome = new THREE.SphereGeometry(1.45, 4, 6, k * w, w, 0, Math.PI * 0.44).scale(1, 0.72, 1).translate(0, 2.45, 0);
+      const inside = dome.clone().scale(0.985, 1, 0.985).translate(0, -0.03, 0).toNonIndexed(), p = inside.attributes.position, q = inside.attributes.normal;
+      for (let v = 0; v < p.count; v += 3) { const x = p.getX(v), y = p.getY(v), z = p.getZ(v); p.setXYZ(v, p.getX(v + 1), p.getY(v + 1), p.getZ(v + 1)); p.setXYZ(v + 1, x, y, z); }
+      for (let v = 0; v < q.count; v++) q.setXYZ(v, -q.getX(v), -q.getY(v), -q.getZ(v));
+      parts.push(paint(dome, c), paint(inside, c, 0.72));
+      if (k % 2) continue;
+      const a = k * w, from = new THREE.Vector3(-Math.cos(a) * 1.42, 2.63, Math.sin(a) * 1.42), to = new THREE.Vector3(from.x < 0 ? -0.22 : 0.22, 1.35, 0), d = to.clone().sub(from), len = d.length();
+      const line = new THREE.CylinderGeometry(0.012, 0.012, len, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      parts.push(paint(line.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2), '#f4f4f0'));
+    }
+    return parts;
+  });
+}
+
+// ---------- moving water ----------
+const DARK = new THREE.Color('#12639f'), MID = new THREE.Color('#2b9bd6'), LIGHT = new THREE.Color('#8fe0f2'), FOAM = new THREE.Color('#ffffff'), tint = new THREE.Color();
+/** Water's color: k is 0 deep to 1 at the top, foam is 0 to 1. */
+function water(k: number, foam: number, out: Float32Array, o: number) {
+  if (k < 0.5) tint.copy(DARK).lerp(MID, k * 2); else tint.copy(MID).lerp(LIGHT, k * 2 - 1);
+  tint.lerp(FOAM, Math.max(0, Math.min(1, foam))).toArray(out, o);
+}
+/** A sheet of water, `rows` by `cols` points, that gets a new shape every frame. */
+function sheet(rows: number, cols: number, opacity: number) {
+  const geo = new THREE.BufferGeometry(), idx: number[] = [];
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i; idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1); }
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rows * cols * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(rows * cols * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity, toneMapped: false });
+  mat.userData.outlineParameters = { visible: false };
+  const m = new THREE.Mesh(geo, mat);
+  m.frustumCulled = false; m.visible = false;
+  return { m, pos: geo.attributes.position.array as Float32Array, col: geo.attributes.color.array as Float32Array, done: () => { geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true; } };
+}
+
+/** The big wave everyone starts on. Its own z is the way it's going, and its top is at z = 0. */
+export function buildWave() {
+  const ON = [27, 23, 19, 15, 12, 9, 7, 5, 3.4, 2, 0.9, 0, -1.5, -4, -8, -14, -22, -32, -44, -60], COLS = 64, s = sheet(ON.length, COLS, 0.95);
+  return {
+    m: s.m,
+    shape(h: number, time: number) {
+      ON.forEach((on, j) => {
+        for (let i = 0; i < COLS; i++) {
+          const off = (i / (COLS - 1) - 0.5) * 2 * WAVE_HALF, o = (j * COLS + i) * 3, y = waveY(h, on, off), k = y / Math.max(1, h);
+          // the top leans over a little once it's big
+          s.pos[o] = off; s.pos[o + 1] = y + 0.05 + Math.sin(off * 0.3 + time * 2 + on) * 0.12; s.pos[o + 2] = on + (on < 3 && on > -3 ? Math.max(0, h - 14) * 0.05 * k : 0);
+          const streak = noise(off / 2.2, on / 9 + time * 0.9), crest = on < 6 && on > 2 ? 0.95 * k : on < -3 && on > -10 ? 0.35 * k : 0;
+          water(0.12 + k * 0.75, Math.max(crest, on > 0 && streak > 0.62 ? 0.3 : 0, on > 22 ? 0.35 : 0), s.col, o);
+        }
+      });
+      s.done();
+    },
+  };
+}
+
+/** The tsunami's shape: meters outward from the edge of the dry circle, and height (1 is the whole wave). */
+const CURL: [out: number, up: number, foam: number][] = [
+  [0, -0.1, 0.9], [1.2, 0.06, 0.6], [2.6, 0.25, 0], [3.2, 0.48, 0], [2.7, 0.7, 0], [1.3, 0.88, 0.15], [-0.6, 0.94, 0.8], [-1.5, 0.84, 1], [-0.7, 1.03, 1], [1.8, 1.12, 0.75], [5, 1.08, 0.2], [10, 0.98, 0],
+  [17, 0.92, 0], [26, 0.88, 0], [38, 0.85, 0], [54, 0.82, 0], [76, 0.78, 0], [105, 0.72, 0], [150, 0.6, 0], [220, 0.4, 0], [340, 0.15, 0], [860, 0.03, 0],
+];
+export const TSUNAMI_H = 12;
+/** How high the tsunami is when the dry circle is r across, on top of the land under it. */
+export const tsunamiH = (r: number) => Math.min(TSUNAMI_H, 4 + r * 0.25);
+/** The tsunami: a curling wall of water all the way round, and the flood behind it. */
+export function buildTsunami(w: World) {
+  const COLS = 121, s = sheet(CURL.length, COLS, 0.86);
+  return {
+    m: s.m,
+    /** grown: 0 to 1, how much of it has risen out of the sea. */
+    shape(cx: number, cz: number, r: number, grown: number, time: number) {
+      const H = tsunamiH(r) * grown;
+      for (let i = 0; i < COLS; i++) {
+        const a = (i / (COLS - 1)) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
+        const wob = 1 + Math.sin(a * 9 + time * 1.3) * 0.06 + Math.sin(a * 23 - time * 2) * 0.03;
+        const edge = Math.max(0, w.height(cx + c * r, cz + n * r));
+        CURL.forEach(([out, up, foam], j) => {
+          const d = Math.max(0.15, r + out * (out < 4 ? Math.min(1, H / 8) : 1)), x = cx + c * d, z = cz + n * d, o = (j * COLS + i) * 3;
+          // the curl stands on the ground at its foot; the flood behind it covers the land it's over
+          const base = j < 10 ? edge : Math.max(0, w.height(x, z));
+          s.pos[o] = x; s.pos[o + 1] = base + up * H * wob + 0.06; s.pos[o + 2] = z;
+          const streak = noise(a * Math.max(8, r * 0.5), up * 3 - time * 1.4);
+          water(j < 10 ? 0.1 + up * 0.7 : 0.42, Math.max(foam, streak > 0.62 ? 0.28 : 0), s.col, o);
+        });
+      }
+      s.done();
+    },
+  };
 }
 
 let balloonGeo: Geo | null = null;
-/** The bunch of balloons you float down with. */
+/** The bunch of balloons a crate floats down with. */
 export function buildBalloons() {
   if (!balloonGeo) {
     const parts: Geo[] = [];

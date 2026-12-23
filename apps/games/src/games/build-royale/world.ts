@@ -423,20 +423,61 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   return pad;
 }
 
-/** How you're getting about. */
-export const MODE = { ship: 0, dive: 1, glide: 2, foot: 3 } as const;
+/** How you're getting about: on a surfboard, dropping, under a parachute, on foot, or thrown up by the big wave. */
+export const MODE = { surf: 0, dive: 1, glide: 2, foot: 3, fling: 4 } as const;
+/** Parachutes open by themselves this close to the ground. */
 export const GLIDE_AT = 24;
+/** How hard the big wave throws you: up, and forward. */
+export const FLING_UP = 62, FLING_ON = 26;
 
-/** Falling from the airship: diving, then floating down under balloons. Returns the mode you're in afterwards. */
+/**
+ * In the air: thrown up by the wave, then floating down slowly under a parachute, or dropping without it. Returns the
+ * mode you're in afterwards. (mx, mz) is where you're steering, or for a fling the way you're flying.
+ */
 export function fall(w: World, b: Body, mode: number, mx: number, mz: number, fast: boolean, dt: number): number {
-  const sp = mode === MODE.dive ? 15 : 12;
+  const sp = mode === MODE.fling ? FLING_ON : 15;
   const nx = b.x + mx * sp * dt, nz = b.z + mz * sp * dt;
-  if (!w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
+  // the wave starts out past the edge, where you can only fly closer
+  const d = Math.hypot(nx, nz);
+  if (d > EDGE ? d < Math.hypot(b.x, b.z) : !w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
   const f = w.floorAt(b.x, b.z, b.y);
-  const want = mode === MODE.dive ? (fast ? -34 : -22) : -6;
-  b.vy += (want - b.vy) * Math.min(1, dt * 3.5);
+  if (mode === MODE.fling) b.vy -= GRAV * dt;
+  else b.vy += ((mode === MODE.dive ? (fast ? -34 : -22) : -5.5) - b.vy) * Math.min(1, dt * 3.5);
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; return MODE.foot; }
   b.ground = false;
+  if (mode === MODE.fling) return b.vy < 0 ? MODE.glide : mode;
   return mode === MODE.dive && b.y - f < GLIDE_AT ? MODE.glide : mode;
 }
+
+/** Space in the air: let go of the parachute, or open it again. Too low down it stays open. */
+export function chute(w: World, b: Body, mode: number): number {
+  if (mode === MODE.dive) return MODE.glide;
+  return mode === MODE.glide && b.y - w.floorAt(b.x, b.z, b.y) > GLIDE_AT + 3 ? MODE.dive : mode;
+}
+
+// ---------- the big wave everyone starts on ----------
+/** Where the wave throws you (x, z), which way it's going (a unit direction), and when. */
+export type Surf = [x: number, z: number, dx: number, dz: number, at: number];
+export const SURF_SPEED = 13, SURF_WIDE = 72, WAVE_HALF = 125;
+/** Where the surfers' line is at time t, and how high the wave under them is. */
+export function surfAt(s: Surf, t: number) {
+  const left = s[4] - t, k = Math.min(0, -left) * SURF_SPEED;
+  // it swells slowly, then jumps up in the last couple of seconds
+  const h = left > 0 ? 6 + 3 * smooth(9, 3, left) + 23 * smooth(2.6, 0, left) : 32 * (1 - smooth(0, 5, -left));
+  // the line slides up the wave's face to its flat top before it jumps up
+  const ahead = 15 - 13 * smooth(5.5, 2, left);
+  return { x: s[0] + s[2] * k, z: s[1] + s[3] * k, yaw: Math.atan2(s[2], s[3]), h, ahead, crest: left > 0 ? k - ahead : -left * SURF_SPEED - 2 };
+}
+/** How high the wave is `on` meters in front of its top (behind is minus) and `off` meters along it. */
+export function waveY(h: number, on: number, off: number) {
+  const front = on > 0 ? Math.max(0, 1 - Math.max(0, on - 3) / 24) ** 2 : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, -on / 60));
+  return h * front * (1 - smooth(WAVE_HALF * 0.6, WAVE_HALF, Math.abs(off)));
+}
+/** Where someone surfing `off` meters along the line is, at time t. */
+export function surfer(s: Surf, off: number, t: number) {
+  const c = surfAt(s, t);
+  return { x: c.x - s[3] * off, y: waveY(c.h, c.ahead, off) + 0.25, z: c.z + s[2] * off, yaw: c.yaw };
+}
+/** How far along the line (x, z) is. */
+export const surfOff = (s: Surf, x: number, z: number) => Math.max(-SURF_WIDE, Math.min(SURF_WIDE, (z - s[1]) * s[2] - (x - s[0]) * s[3]));

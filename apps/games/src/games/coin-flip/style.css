@@ -1,4 +1,4 @@
-.cf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+.cf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; gap: 10px;
   background: radial-gradient(circle at 50% 40%, #3f8a65, #1e4a35); color: #fff7dc; font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif;
   user-select: none; -webkit-user-select: none; padding: 16px; text-align: center; }
 .cf h1 { margin: 0; font-size: clamp(32px, 7vw, 54px); color: #ffe066; text-shadow: 0 3px 0 #173a29; }
@@ -20,6 +20,12 @@
 .cf-result.tails { color: #9fe8ff; }
 .cf-tally { display: flex; gap: 24px; margin: 0; font-size: 20px; }
 .cf-tally b { color: #ffe066; }
+.cf-guess { display: flex; gap: 10px; margin: 0; }
+.cf-guess button { font: inherit; font-weight: 800; font-size: 17px; border: 3px solid transparent; border-radius: 99px; padding: 8px 18px; cursor: pointer; background: rgba(255,255,255,.18); color: #fff7dc; }
+.cf-guess button.on { border-color: #ffe066; background: rgba(255,224,102,.3); }
+.cf-points, .cf-friends { margin: 0; font-size: 17px; }
+.cf-points b { color: #ffe066; }
+.cf-friends:empty { display: none; }
 .cf-bank { margin-top: 6px; padding: 10px 14px; border-radius: 18px; background: rgba(0,0,0,.22); }
 .cf-pennies { margin: 0 0 8px; font-size: 18px; }
 .cf-pennies b { color: #ffe066; font-size: 24px; font-variant-numeric: tabular-nums; }

@@ -48,6 +48,14 @@ export const EXTRAS: Record<string, GameExtras> = {
     mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
     advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
   },
+  'zero-to-king': {
+    mods: [
+      p('god', '😇', 'Splat-proof', 'Moldy food bounces right off you.'), p('mega', '💪', 'Mega broom', 'You bonk four times as hard.'),
+      p('quick', '⚡', 'Super quick', 'Swing your broom twice as fast.'), rich, magnet, sleepy('bad guys'),
+      p('turbo', '👟', 'Turbo shoes', 'Walk much faster.'),
+    ],
+    advanced: ['Pick a power card every time you get more popular, and after every other Moldy Army', 'A giant moldling joins every third Moldy Army'],
+  },
   'zombie-invasion': {
     mods: [
       god, mega, quick, rich, moon, sleepy('zombies'), bigheads,
@@ -244,6 +252,12 @@ export const EXTRAS: Record<string, GameExtras> = {
     advanced: ['Pick an extra power card on every floor', 'Glowing monsters that are speedy, tough or spit', 'Ambushes that pay with a chest'],
   },
   'haunted-house': CLICKER,
+  'big-little-life': {
+    mods: [
+      p('lucky', '🍀', 'Always lucky', 'Every 🎲 choice goes well.'), rich, moon, bigheads,
+      p('turbo', '💨', 'Super speed', 'They walk nearly twice as fast.'),
+    ],
+  },
   'stack-siege': {
     mods: [
       p('god', '👑', 'Unbeatable king', 'Your king can’t be hurt.'), p('mega', '💪', 'Mega shots', 'Your shots hit four times as hard.'),

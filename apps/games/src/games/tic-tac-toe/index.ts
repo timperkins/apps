@@ -4,6 +4,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { botMove, isFull, other, winner, type Board, type Level, type Mark } from './game';
 import { getStats, recordResult } from '../../stats';
+import { together } from '../../net/together';
+import { bigGame, type BigWorld } from './big';
 import { gameFinished, gameStarted } from '../../lab';
 
 type Mode = { kind: 'bot'; level: Level } | { kind: 'friend' };
@@ -28,6 +30,23 @@ const game: GameModule = {
     // Score for this sitting: X, O and draws.
     let score = { X: 0, O: 0, draw: 0 };
 
+    // the big board for 4 (./big.ts), on this device or with friends on theirs
+    let big: ReturnType<typeof bigGame> | null = null, bigOnline = false;
+    const friends = together<object>(root, {
+      game: 'tic-tac-toe', unit: ' 🏆', compact: true, busy: () => !!mode || !!big,
+      onChange: () => big?.people(),
+      onWorld: (w) => { if (!w) { if (bigOnline && !friends.isHost) menu(); return; } if (!big && !mode) openBig(true); big?.world(w as BigWorld); },
+    });
+    // a friend wants the big board: the host's device runs it, so open it there too (unless it's in another game)
+    friends.listen('tt-open', () => { if (friends.isHost && !mode && !big) openBig(true); });
+    function openBig(online: boolean) {
+      clearTimeout(botTimer);
+      mode = null;
+      big?.close();
+      bigOnline = online;
+      big = bigGame(el, friends, online, menu);
+    }
+
     const you: Mark = 'X'; // vs bot you are always X
     const botMark: Mark = 'O';
 
@@ -39,6 +58,9 @@ const game: GameModule = {
     function menu() {
       clearTimeout(botTimer);
       mode = null;
+      big?.close();
+      big = null;
+      bigOnline = false;
       const wins = (l: Level) => getStats('tic-tac-toe', `bot-${l}`).wins;
       el.innerHTML = `
         <button class="tt-exit" data-b="exit" title="Back to games">✕</button>
@@ -50,6 +72,11 @@ const game: GameModule = {
           <div class="tt-levels">
             ${(['easy', 'medium', 'hard'] as Level[]).map((l) => `
               <button class="tt-btn tt-${l}" data-level="${l}">${LEVEL_NAME[l]}<small>${wins(l)} win${wins(l) === 1 ? '' : 's'}</small></button>`).join('')}
+          </div>
+          <h2>👥 Big board for 4</h2>
+          <div class="tt-levels two">
+            <button class="tt-btn tt-friend" data-b="big">Play online<small>bots fill the empty spots</small></button>
+            <button class="tt-btn tt-friend" data-b="big-here">On this device<small>4 players take turns</small></button>
           </div>
           <h2>🧑‍🤝‍🧑 Play a friend</h2>
           <button class="tt-btn tt-friend" data-b="friend">Take turns on this device</button>
@@ -143,10 +170,13 @@ const game: GameModule = {
     el.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!t) return;
+      if (big && t.dataset.b !== 'exit') return big.click(t);
       if (t.dataset.i !== undefined) { if (humanCanMove()) play(Number(t.dataset.i)); return; }
       if (t.dataset.level) return start({ kind: 'bot', level: t.dataset.level as Level });
       switch (t.dataset.b) {
         case 'exit': return onExit();
+        case 'big': return openBig(true);
+        case 'big-here': return openBig(false);
         case 'friend': return start({ kind: 'friend' });
         case 'again': return newRound();
         case 'menu': return menu();
@@ -155,7 +185,7 @@ const game: GameModule = {
 
     // Number keys 1-9 pick a square (laid out like a phone keypad), Escape goes back.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return mode ? menu() : onExit();
+      if (e.key === 'Escape') return mode || big ? menu() : onExit();
       const n = Number(e.key);
       if (n >= 1 && n <= 9 && humanCanMove()) play(n - 1);
       if ((e.key === 'Enter' || e.key === ' ') && over) { e.preventDefault(); newRound(); }
@@ -166,6 +196,8 @@ const game: GameModule = {
     return () => {
       clearTimeout(botTimer);
       window.removeEventListener('keydown', onKey);
+      big?.close();
+      friends.close();
       root.innerHTML = '';
     };
   },

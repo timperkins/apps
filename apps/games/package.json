@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "tanks-check": "esbuild scripts/tanks-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tanks.mjs && node node_modules/.tanks.mjs",
     "escape-check": "esbuild scripts/escape-levels.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.escape.mjs && node node_modules/.escape.mjs",
     "netsim": "esbuild scripts/netsim.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.netsim.mjs && node node_modules/.netsim.mjs",
     "battle-check": "esbuild scripts/battle-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.battle.mjs && node node_modules/.battle.mjs",
@@ -15,6 +16,7 @@
     "mine-check": "esbuild scripts/mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mine.mjs && node node_modules/.mine.mjs",
     "diamond-mine-check": "esbuild scripts/diamond-mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.dmine.mjs && node node_modules/.dmine.mjs",
     "plaque-check": "esbuild scripts/plaque-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.plaque.mjs && node node_modules/.plaque.mjs",
+    "life-check": "esbuild scripts/life-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.life.mjs && node node_modules/.life.mjs",
     "updates": "node scripts/updates.mjs",
     "crowns-check": "esbuild scripts/crowns-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.crowns.mjs && node node_modules/.crowns.mjs",
     "emberwake-check": "esbuild scripts/emberwake-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.emberwake.mjs && node node_modules/.emberwake.mjs",
@@ -24,7 +26,9 @@
     "tidebound-check": "esbuild scripts/tidebound-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tidebound.mjs && node node_modules/.tidebound.mjs",
     "siege-check": "esbuild scripts/siege-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.siege.mjs && node node_modules/.siege.mjs",
     "hits-check": "esbuild scripts/hits-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hits.mjs && node node_modules/.hits.mjs",
+    "war-check": "esbuild scripts/war-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.war.mjs && node node_modules/.war.mjs",
     "comments-check": "esbuild scripts/comments-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.comments.mjs && node node_modules/.comments.mjs",
+    "zero-check": "esbuild scripts/zero-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.zero.mjs && node node_modules/.zero.mjs",
     "popcorn-check": "esbuild scripts/popcorn-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.popcorn.mjs && node node_modules/.popcorn.mjs"
   },
   "devDependencies": {

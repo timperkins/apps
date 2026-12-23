@@ -1,4 +1,5 @@
 // Small synthesized sounds and a soft music loop (no audio files).
+import { ownMusic } from '../../hub/ownmusic';
 let ctx: AudioContext | null = null;
 let muted = false;
 let musicOn = false;
@@ -145,6 +146,7 @@ const NOTES = [0, 2, 4, 7, 9, 12, 14];
 export function startMusic(getNight: () => boolean) {
   if (musicOn) return;
   musicOn = true;
+  ownMusic(true);
   let step = 0;
   const play = () => {
     if (!musicOn) return;
@@ -152,10 +154,10 @@ export function startMusic(getNight: () => boolean) {
     if (a) {
       const night = getNight();
       const root = night ? 196 : 262;
-      if (step % 8 === 0) tone(root / 2, 3.2, 'sine', 0.035);
+      if (step % 8 === 0) tone(root / 2, 3.2, 'sine', 0.13);
       if (Math.random() < 0.7) {
         const n = NOTES[Math.floor(Math.random() * NOTES.length)];
-        tone(root * Math.pow(2, n / 12), 1.1, 'triangle', night ? 0.02 : 0.03);
+        tone(root * Math.pow(2, n / 12), 1.1, 'triangle', night ? 0.09 : 0.13);
       }
       step++;
     }
@@ -165,5 +167,6 @@ export function startMusic(getNight: () => boolean) {
 }
 export function stopMusic() {
   musicOn = false;
+  if (!muted) ownMusic(false); // muted: stay quiet
   clearTimeout(musicTimer);
 }

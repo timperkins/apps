@@ -727,6 +727,7 @@ const game: GameModule = {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      boost.stop();
       if (playing) {
         save();
         recordBest(GAME_ID, 'Most g.coins made', Math.floor(S.made));

@@ -1,4 +1,14 @@
 {
+ "zero-to-king": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Zero to King, from the villager everyone throws moldy food at to a king with your own kingdom",
+    "pr": 627
+   }
+  ]
+ },
  "nest-raiders": {
   "out": "2026-12-23",
   "updates": [
@@ -36,6 +46,15 @@
     "d": "2026-12-19",
     "t": "Add Football",
     "pr": 514
+   }
+  ]
+ },
+ "big-little-life": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Big Little Life: watch over somebody's whole life, walk them anywhere, and pick what happens"
    }
   ]
  },
@@ -282,6 +301,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -300,6 +323,11 @@
  "boing-up": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
+   },
    {
     "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
@@ -330,6 +358,11 @@
  "build-royale": {
   "out": "2026-12-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Build Royale: start by surfing a huge wave, parachute down, and run from a tsunami",
+    "pr": 629
+   },
    {
     "d": "2026-12-23",
     "t": "Build Royale: a battle royale with no building",
@@ -370,6 +403,11 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Tiny dwarfs, and raids on the castle you pick",
+    "pr": 623
+   },
    {
     "d": "2026-12-19",
     "t": "Arrows point the way they fly",
@@ -510,6 +548,10 @@
  "haunted-house": {
   "out": "2026-12-14",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
@@ -969,6 +1011,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -1133,6 +1179,10 @@
  "hoardfire": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1624,6 +1674,11 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
+   },
+   {
     "d": "2026-11-29",
     "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
     "pr": 264
@@ -1633,6 +1688,11 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1789,10 +1849,6 @@
   "out": "2026-12-02",
   "updates": [
    {
-    "d": "2026-12-23",
-    "t": "Titan Mode, with grab and throw, giant Titans and Ultra Form"
-   },
-   {
     "d": "2026-12-19",
     "t": "Add looping theme music",
     "pr": 513
@@ -1929,6 +1985,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -1997,6 +2057,11 @@
  "coin-flip": {
   "out": "2026-12-04",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -2141,6 +2206,11 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",

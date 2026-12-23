@@ -5,6 +5,7 @@
 import { drawBlocky, type BlockyLook } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { gameFinished, gameStarted } from '../../lab';
 
 const W = 960;
@@ -680,6 +681,29 @@ const game: GameModule = {
       if (overlay === 'shop') renderShop();
       save();
     }
+    // Friends' farmers walk around your farm, and every time one sells a basket you get a tip.
+    interface Seen { x: number; y: number; w: number; f: number; b: number; skin: string; shirt: string; pants: string; hat: number }
+    const friends = together<Seen>(root, { game: 'bauk-bauk', format: (n) => fmt(n) });
+    friends.playing(true);
+    let bestSale = 0, startEarned = NaN;
+    friends.listen<number>('sold', (from, n) => {
+      if (!S || overlay === 'make') return;
+      const tip = Math.max(COST * 0.02, bestSale * 0.1);
+      S.money += tip;
+      S.earned += tip;
+      float(SELL.x, SELL.y - 95, `${from.name} sold ${fmtN(Math.max(1, Math.floor(Number(n) || 1)))} 🥚: +${fmt(tip)}`, from.color);
+      hud();
+    });
+    const hex = (c: unknown, d: string) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : d);
+    function drawFriends(front: boolean) {
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || (v.y > me.y) !== front) continue;
+        drawFarmer(c, v.x, v.y, { name: '', skin: hex(v.skin, SKINS[0]), shirt: hex(v.shirt, SHIRTS[0]), pants: hex(v.pants, SHIRTS[6]), hat: [0, 1, 2, 3].includes(v.hat) ? v.hat : 0 }, v.w, v.f < 0 ? -1 : 1, Number(v.b) || 0, time);
+        nameTag(c, o, v.x, v.y - 74, 14);
+      }
+    }
+
     function act(st: Station) {
       if (!S) return;
       if (st === 'chest') {
@@ -699,6 +723,8 @@ const game: GameModule = {
         }
         S.money += S.basket.v;
         S.earned += S.basket.v;
+        bestSale = Math.max(bestSale, S.basket.v);
+        friends.send('sold', S.basket.n);
         float(SELL.x, SELL.y - 70, `+${fmt(S.basket.v)}`, '#7dff8a');
         burst(SELL.x, SELL.y - 40, '#ffd23f', 10);
         S.basket = { n: 0, v: 0 };
@@ -1315,7 +1341,9 @@ const game: GameModule = {
       drawStall(SELL.x, SELL.y, '#2f9e5a', 'EGG MARKET', '🥚 → $');
       drawStall(SHOP.x, SHOP.y, '#e67e22', 'CHICKEN SHOP', `🐔 ${fmt(COST)}`);
       // farmer
+      drawFriends(false);
       if (S) drawFarmer(c, me.x, me.y, S.look, me.moving ? me.walk : 0, me.face, S.basket.n, time);
+      drawFriends(true);
       // target marker
       if (target) {
         c.strokeStyle = 'rgba(255,255,255,.7)';
@@ -1378,6 +1406,11 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      if (S && overlay !== 'make') {
+        if (Number.isNaN(startEarned) || S.earned < startEarned) startEarned = S.earned;
+        friends.score(S.earned - startEarned);
+        friends.share({ x: Math.round(me.x), y: Math.round(me.y), w: +(me.moving ? me.walk : 0).toFixed(2), f: me.face, b: S.basket.n, skin: S.look.skin, shirt: S.look.shirt, pants: S.look.pants, hat: S.look.hat });
+      }
       drawScene();
       if (overlay === 'make') drawPreview();
       shopEl.classList.toggle('bk-shift', shiftDown);
@@ -1394,6 +1427,7 @@ const game: GameModule = {
 
     return () => {
       save();
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
