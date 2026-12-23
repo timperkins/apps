@@ -1,6 +1,6 @@
 // Drawing for Catch it!: every pet is drawn in code from its body plan, type and seed,
 // so 114 pets need no image files. Also the village people.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { rng, SPECIES, type Species, type Type } from './data';
 
 const PAL: Record<Type, string[]> = {
@@ -637,7 +637,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, look: PersonLook, x: n
   drawBlocky(ctx, x, y, s * 1.08, {
     skin: look.skin, hair: look.hair, shirt: look.shirt, pants: look.pants,
     hat: look.captain ? '#ffcc33' : look.hat, hatKind: look.captain ? 'top' : 'cap',
-  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, step: Math.sin(step * Math.PI) });
+  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, walk: stride(step * Math.PI, step !== 0, dir === 1 ? -1 : dir === 2 ? 1 : 0) });
   if (look.captain && dir !== 3) star(ctx, x, y - s * 0.48, s * 0.1, 0);
 }
 

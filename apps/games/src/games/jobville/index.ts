@@ -1,5 +1,5 @@
 // Jobville: a huge village. Get a job at the job board, earn $, buy upgrades on the shop podiums.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { JOBS, JOB_BY_ID, UPGRADES, UPGRADE_BY_ID, type JobId, type UpgradeId } from './data';
@@ -3160,12 +3160,12 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     // people
     for (const n of npcs) {
       if (n.x < x0 - 1 || n.x > x1 + 1 || n.y < y0 - 1 || n.y > y1 + 1) continue;
-      drawPerson(n.x, n.y, n.shirt, n.skin, n.hair, (n.x + n.y) * 3, true);
+      drawPerson(n.x, n.y, n.shirt, n.skin, n.hair, n);
       if (n.sayT > 0) bubble(n.x * ts, n.y * ts - ts * 0.75, n.say);
     }
     for (const k of walkers) {
       if (k.x < x0 - 1 || k.x > x1 + 1 || k.y < y0 - 1 || k.y > y1 + 1) continue;
-      drawPerson(k.x, k.y, k.shirt, k.skin, k.hair, (k.x + k.y) * 4, k.path.length > 0);
+      drawPerson(k.x, k.y, k.shirt, k.skin, k.hair, k);
       if (k.kind === 'robber') {
         emoji('🦹', k.x * ts, k.y * ts - ts * 0.45, ts * 0.42);
         nameTag(k.x, k.y - 0.25, 'Robber!', '#222');
@@ -3195,7 +3195,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     }
     for (const r of rivals) {
       if (r.x < x0 - 1 || r.x > x1 + 1 || r.y < y0 - 1 || r.y > y1 + 1) continue;
-      drawPerson(r.x, r.y, r.shirt, '#e0ac69', '#111', now * 8, r.dizzy <= 0 && dist(r.x, r.y, r.tx, r.ty) > 0.6);
+      drawPerson(r.x, r.y, r.shirt, '#e0ac69', '#111', r);
       emoji(r.dizzy > 0 ? '🍌' : RIVAL_TOOL[r.job], r.x * ts + ts * 0.3, r.y * ts - ts * 0.05, ts * 0.32);
       nameTag(r.x, r.y, `${r.name} (rival)`, '#c0392b');
       if (r.dizzy > 0)
@@ -3206,7 +3206,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
       if (r.sayT > 0) bubble(r.x * ts, r.y * ts - ts * 1.25, r.say);
     }
     for (const m of parade) {
-      drawPerson(m.x, m.y, '#e74c3c', '#f1c27d', '#222', now * 8, true);
+      drawPerson(m.x, m.y, '#e74c3c', '#f1c27d', '#222', m);
       emoji(m.icon, m.x * ts + ts * 0.3, m.y * ts - ts * 0.1, ts * 0.4);
     }
     drawPet();
@@ -3711,12 +3711,13 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     const cx = f.x * ts;
     const cy = f.y * ts;
     circle(cx, cy, ts * 0.5, '#c9a227');
-    drawPerson(f.x, f.y - 0.1, '#ffd700', '#ffd700', '#e6b800', 0, false);
+    drawPerson(f.x, f.y - 0.1, '#ffd700', '#ffd700', '#e6b800');
     emoji('🏆', cx, cy - ts * 0.95, ts * 0.5);
   }
 
-  function drawPerson(x: number, y: number, shirt: string, skin: string, hair: string, walk: number, moving: boolean) {
-    drawBlocky(g, x * ts, y * ts + ts * 0.32, ts * 0.96, { skin, hair, shirt, pants: '#34495e' }, { step: moving ? Math.sin(walk) : 0 });
+  function drawPerson(x: number, y: number, shirt: string, skin: string, hair: string, who?: object) {
+    const w = who && gait(who, x, y, now, 0.96);
+    drawBlocky(g, x * ts, y * ts + ts * 0.32, ts * 0.96, { skin, hair, shirt, pants: '#34495e' }, w ? { walk: w, look: w.side * w.amount * 0.8, back: w.back } : {});
   }
 
   function drawPlayer() {
@@ -3745,7 +3746,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
       g.fill();
       g.globalAlpha = 1;
     }
-    drawPerson(p.x, p.y, save.shirt, '#f1c27d', '#4a2c17', p.walk, p.moving);
+    drawPerson(p.x, p.y, save.shirt, '#f1c27d', '#4a2c17', p);
     const bob = p.moving ? Math.abs(Math.sin(p.walk)) * ts * 0.06 : 0;
     const hat = tier('hat');
     if (hat) emoji(['', '🧢', '🎩', '👑'][hat], p.x * ts, p.y * ts - ts * 0.6 - bob, ts * 0.38);
@@ -3884,7 +3885,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     g.textBaseline = 'middle';
     g.fillText('★ UPGRADE SHOP ★', (SW / 2) * ts, ts * 0.45);
     // shopkeeper behind the counter
-    drawPerson(SW / 2, 2.9, '#d04a7a', '#e0ac69', '#222', 0, false);
+    drawPerson(SW / 2, 2.9, '#d04a7a', '#e0ac69', '#222');
     g.fillStyle = '#8b5a2b';
     g.fillRect((SW / 2 - 2) * ts, 3.05 * ts, ts * 4, ts * 0.4);
     if (Math.floor(now / 6) % 2 === 0) bubble((SW / 2) * ts, 2.1 * ts, save.money >= 40 ? 'Take a look!' : 'Come back with $!');
@@ -4217,7 +4218,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     meSay = Math.max(0, meSay - 1 / 60);
     for (const f of friends.values()) {
       if (f.scene !== scene) continue;
-      drawPerson(f.x, f.y, f.shirt, '#f1c27d', '#4a2c17', f.walk, f.moving);
+      drawPerson(f.x, f.y, f.shirt, '#f1c27d', '#4a2c17', f);
       const hat = ['', '🧢', '🎩', '👑'][f.hat] ?? '';
       if (hat) emoji(hat, f.x * ts, f.y * ts - ts * 0.6, ts * 0.38);
       const job = f.job ? JOB_BY_ID[f.job] : null;

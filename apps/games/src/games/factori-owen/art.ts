@@ -1,5 +1,5 @@
 // Procedural drawings for buildings, trees and the player. All coordinates are in tiles.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { ENTITIES, footprint, type EntityType } from './data';
 import { gear, owenO } from './icons';
 import { TREE_COLORS } from './planetlook';
@@ -1257,7 +1257,7 @@ export function drawPlayer(c: Ctx, x: number, y: number, dir: number, moving: bo
     shirt: look.armor, trim: look.trim, pants: '#3a3f4a', shoes: '#3b3027', hat: look.helmet, hatKind: 'helmet',
   }, {
     look: [0, 1, 0, -1][dir], back: dir === 0,
-    step: moving ? Math.sin(time * 14) : 0, arms: mining ? 0.3 + Math.sin(time * 18) * 0.15 : 0,
+    walk: stride(time * 14, moving, [0, 1, 0, -1][dir]), arms: mining ? 0.3 + Math.sin(time * 18) * 0.15 : 0,
   });
 }
 

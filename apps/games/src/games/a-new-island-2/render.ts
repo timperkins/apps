@@ -1,5 +1,5 @@
 // Drawing for A New Island 2: the island, everyone on it, cutscenes, the HUD and the map.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut, Line } from './game';
 import { CENTER_X, CENTER_Y, GATE_SPOT, BOSS_SCALE, SAMUEL_LINES, FORMING_LINES, FINALE_LINES, RISE_LINES } from './game';
@@ -1165,13 +1165,12 @@ function drawSamuelFace(ctx: CanvasRenderingContext2D, x: number, y: number, s: 
 }
 
 export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, body: string, hair: string, face: number, walkT: number, moving: boolean, hero = false) {
-  const bob = moving ? Math.sin(walkT * 12) : 0;
   const left = Math.cos(face) < 0;
-  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, step: bob });
+  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, walk: stride(walkT * 12, moving, Math.cos(face)) });
   if (hero) { // the red scarf
     ctx.fillStyle = '#d9483a';
     ctx.fillRect(x - 7, y - 24, 14, 3);
-    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + bob);
+    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + (moving ? Math.sin(walkT * 12) : 0));
   }
 }
 

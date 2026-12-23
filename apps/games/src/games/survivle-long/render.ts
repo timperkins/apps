@@ -1,6 +1,6 @@
 // Isometric drawing for Survivle: terrain with cliffs, trees, the hero, Murks, chests, traders,
 // campfires, the castle, the Dark Beast, the spreading darkness and the HUD.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { BOSS_HP, CROP_TIME, GOODS, ENEMY_KINDS, jobById, outfitById, swordColor, type Outfit } from './data';
 import { WALL_HP, type Game, type Particle, type Wall } from './game';
 import { MINI_KINDS, type Mini } from './minis';
@@ -286,7 +286,7 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
   drawBlocky(x, 0, 0, 42, {
     skin: '#f0c7a0', hair: '#5a3a1e', shirt: arm0?.body ?? o.shirt, pants: arm0?.legs ?? o.pants, shoes: arm0?.legs ?? '#4a2e1a',
     trim: arm0?.body ? 'rgba(255,255,255,.3)' : undefined, hat: arm0?.head ?? o.hood, hatKind: arm0?.head ? 'helmet' : 'hood',
-  }, { look: sdx, back: !front, step: Math.sin(walk * 12) * (opts.climbing ? 0.6 : 1), arms: opts.climbing ? 0.8 : 0, noShadow: true });
+  }, { look: sdx, back: !front, step: opts.climbing ? Math.sin(walk * 12) * 0.6 : 0, walk: stride(walk * 12, !opts.climbing && walk !== 0, sdx), arms: opts.climbing ? 0.8 : 0, noShadow: true });
   // shield held up in front
   if (opts.shield && opts.blocking && !opts.climbing) {
     x.save();

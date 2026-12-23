@@ -1,5 +1,5 @@
 // Robopoculeps drawing: a top-down mine lit by lanterns, the shop in the wall, robots and machines.
-import { drawBlocky, folk, myLook } from '../../hub/blocky';
+import { drawBlocky, folk, myLook, gait } from '../../hub/blocky';
 import { ORES, ZONES, short, type Kind, type OreId } from './data';
 import { DIVIDERS, DOOR_H, DOOR_Y0, DX, DY, Game, H, SHOP_X, Tile, W, zoneOf, type Building, type Player, type Robot } from './game';
 import { PLAYER_COLORS } from '../coop/session';
@@ -587,10 +587,9 @@ export class Renderer {
 
   private miner(ctx: CanvasRenderingContext2D, g: Game, p: Player, t: number) {
     const x = p.x, y = p.y;
-    const step = p.moving ? Math.sin(p.walk) : 0;
     // your own character in a hard hat (friends' hats are in their color)
     const who = p === g.player ? myLook() : folk(p.slot + 20);
-    drawBlocky(ctx, x, y + 0.32, 1, { ...who, hat: PLAYER_COLORS[p.slot] ?? '#f2c230', hatKind: 'cap' }, { step, look: p.face * 0.8, back: p.dir === 3 });
+    drawBlocky(ctx, x, y + 0.32, 1, { ...who, hat: PLAYER_COLORS[p.slot] ?? '#f2c230', hatKind: 'cap' }, { walk: gait('robo' + p.slot, x, y, t, 1), look: p.face * 0.8, back: p.dir === 3 });
     // pickaxe
     const swing = p.miningRock >= 0 ? Math.sin(p.swing * Math.PI * 2) : 0.3;
     ctx.save();
