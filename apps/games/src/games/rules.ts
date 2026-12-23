@@ -11,6 +11,21 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'zero-to-king': {
+    goal: 'Go from the least popular villager (number 100 of 100) to a **Superstar**, buy your own kingdom, upgrade it and beat the **Moldy King**.',
+    rules: [
+      'People who don\'t like you throw **moldy food**. A red ring shows where it will land. Swing just before it lands to **catch** it, or step out of the way.',
+      'Feed the food you catch to the **pigs** for coins. If you get splatted, **wash** in the fountain. At 5 splats you\'re too stinky.',
+      'Help people with a ❗: catch a chicken, carry a pie, bonk rats, water a garden, fix a fence or find a ring. Each person has their own feelings about you, shown by the face over their head.',
+      'Do shows on the **stage**, put out fires and stop bandits, and the whole village likes you more. You can also give people bread.',
+      'At 70% popular you\'re a **Superstar** and can buy a kingdom at the **Royal Land Office**: Soggybottom, Sunnyhill or Frostcrown.',
+      'In your kingdom, build and upgrade houses, farms, a market, towers, a fun fair and a statue of you. Buildings can only be as high as your **castle**, which goes from Leaky Hut to Royal Palace.',
+      'Keep people happy. If they get too grumpy, they throw moldy food at you again!',
+      'The **Moldy Army** comes to splat your buildings. Bonk them, and clean up any building they splat. When you catch their food you throw it back.',
+      'With a Royal Palace, ring the bell to fight the Moldy King.',
+    ],
+    keys: ['WASD / arrows walk', 'Space catches food and bonks', 'E helps, talks, buys and builds', 'M opens the map', 'Phones: drag anywhere to walk, and use the two buttons'],
+  },
   'greatest-hits': {
     goal: 'Keep your glowing **Power Core** alive for **20 nights** and beat **The Monster King**. The best bits of Tanks, Zombie Invasion, Battle, Smashtropolis, War and the clicker games in one.',
     rules: [
@@ -57,7 +72,9 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Every cabinet is a different game. Win a **Memory Shard** in three of them, then save the **Glitch Heart** in Milo\'s own game. No clocks!',
     rules: [
       'Stand by a cabinet in the arcade and press **Use**: the whole team jumps into that game.',
-      '**Blockdeep Caverns** (digging): dig through blocks, find 3 **Pixel Keys**, then beat the Cube Warden.',
+      '**Blockdeep Caverns** (digging): dig through blocks, find 3 **Pixel Keys**, then beat the boss. Chests give **power cartridges**: pick 1 of 3. Some pairs **link** into a super power.',
+      'After a boss, go home with your loot or take the stairs **deeper**: tougher glitches, new bosses, and 3 lives for the team.',
+      'Beat a cabinet and it **levels up**, with new twists every time.',
       '**Glitch Tower** (jump and climb, side view): jump twice, dash, stomp glitches and reach Milo\'s golden cabinet at the top. Use zips you to the highest flag.',
       '**Pixel Serpents** (snakes): eat pixels to grow. A glitch worm pops when its head bumps into anybody\'s tail. Bumping a worm only costs half your tail.',
       '**Heart Breaker** (brick breaker): everyone has a paddle and a ball. Bounce it off the Glitch Heart. Lost balls come right back.',
@@ -75,6 +92,7 @@ export const RULES: Record<string, GameRules> = {
       'Land on top of a purple **Grumbug** to bop it. Bump into one any other way and you fall.',
       'Collect ⭐ stars on the way. If you fall off the bottom of the screen, the run is over.',
       'Your jumper is **your My Character**. Press 🎨 My Character to change it (try the new Wavy and Curly hair).',
+      '👥 Up to **8 players** climb the same tower. Land on a friend\'s head to **bounce off it**! When everyone has fallen, there\'s a new tower.',
     ],
     keys: ['← → or A / D move', 'P pause', 'Phones: hold the left or right side of the screen'],
   },
@@ -83,14 +101,15 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'You and **1 to 4 opponents** (bots, or friends who join with the **QR code**, the **code** or the **online list**). Friends take a bot\'s place.',
       '⛏️ **Extractors** dig gold. Buy as many as you want; each costs a little more. Better drills make all of them dig faster.',
-      '⚔️ Buy **lines** of soldiers. They wait at your flag and **charge** together every 22 seconds (press ⚔️ to charge now, or 🛡️ Hold to keep them home). Each line sends out a soldier every few seconds for the rest of the war: dwarves every 2.5 seconds, warriors every 5, giants every 16. **Upgrade** a line (up to 5 stars) to make its soldiers come faster and hit harder. The ⚒️ **blacksmith** makes every soldier stronger, **barracks** make room for a bigger army, and 📣 **reinforcements** send 6 soldiers right away.',
+      '⚔️ Buy **lines** of soldiers. They wait at your flag and **charge** together every 22 seconds (press ⚔️ to charge now, or 🛡️ Hold to keep them home). Each line sends out a soldier every few seconds for the rest of the war: dwarves every 2.5 seconds, warriors every 5, giants every 16. **Tiny dwarfs** pop out every 0.1 seconds and ten of them take one army space: they are weak, but do double damage to giants and mages and shrug off mage blasts. **Upgrade** a line (up to 5 stars) to make its soldiers come faster and hit harder. The ⚒️ **blacksmith** makes every soldier stronger, **barracks** make room for a bigger army, and 📣 **reinforcements** send 6 soldiers right away.',
       '🏰 Grow your **castle** to unlock mages, knights, assassins, giants and dragons, more tower spots, and better towers: **crossbow → ballista → cannon → tesla coil → rail gun**.',
       '🤴 You are the **hero**: walk around and fight. Buy a better sword, armor, training, and a **mount** (pony, horse, warhorse, up to a griffin that flies). 📯 **War cry** makes your soldiers near you stronger.',
       'Tap a castle on the left list to send your army there, or let them attack the nearest one.',
+      '🚩 **Raids**: pick a castle, pick which soldiers go and how many, and send them. Everyone else stays home on Hold (press 🛡️ again to go back to charging). Raiders come home when that castle falls, or when you call them back.',
       'Events: 💰 gold rush, 🎁 treasure chests, ☄️ meteors and the 👹 **Ogre King**. After 12 minutes it\'s **Overtime**: no repairs, and soldiers hit harder every minute.',
       'Win wars to earn **XP** and **War Ranks**, which unlock **banners** (small boosts) and medals.',
     ],
-    keys: ['WASD or arrows walk, or click the ground', 'C charge, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
+    keys: ['WASD or arrows walk, or click the ground', 'C charge, R raid, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
   },
   mine: {
     goal: 'Mine ore, buy gear and be the **last one standing**!',
@@ -800,6 +819,7 @@ export const RULES: Record<string, GameRules> = {
       'Three in a row (across, down or corner to corner) wins.',
       'All squares full and no three in a row: it\'s a tie.',
       'Play the bot (easy, medium or hard) or a friend on the same device.',
+      '👥 **Big board for 4**: four marks on a 6 × 6 board, and three in a row still wins. Play online (bots fill the empty spots) or take turns on one device.',
     ],
   },
   'lava-leap': {
@@ -809,6 +829,7 @@ export const RULES: Record<string, GameRules> = {
       'The rock sinks as the timer runs down. Wrong answers cost a second.',
       'Finish and he jumps to the next rock.',
       'Every rock is harder: less time, longer lists, bigger numbers.',
+      '👥 Up to **8 players** leap at the same time. Every **5 rocks** you make, your friends get a 🔥 **heat wave** and lose a second.',
     ],
   },
   'sprout-hollow': {
@@ -1142,6 +1163,7 @@ export const RULES: Record<string, GameRules> = {
       'Pennies also roll in **by themselves**, even when you are not flipping.',
       'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
       'It counts how many heads and tails you get.',
+      '👥 Up to **8 players**: everyone guesses **heads or tails** (H or T), then watches the same coin. Right guesses are points.',
     ],
     keys: ['Click or Space flip'],
   },
@@ -1211,6 +1233,7 @@ export const RULES: Record<string, GameRules> = {
       'Ride logs and lily pads across rivers. Don\'t fall in the water!',
       'Keep moving: a **hawk** takes ducks that fall behind.',
       'Collect bread crumbs to buy hats.',
+      '👥 Up to **8 ducklings** waddle down the same road. Press **Q** to quack at your friends.',
     ],
     keys: ['Arrow keys hop', 'Phones: tap or swipe'],
   },

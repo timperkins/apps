@@ -11,7 +11,9 @@
 export type Ticket = { mode: 'host' } | { mode: 'join'; code: string };
 
 /** Games that host and join by themselves when you come from a Party. */
-export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak', 'ctf', 'tanks', 'tanks2', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'build-royale', 'mine', 'plaque-invader', 'emberwake', 'mythmash', 'eight-crowns', 'tidebound', 'popcorn']);
+export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak', 'ctf', 'tanks', 'tanks2', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'build-royale', 'mine', 'plaque-invader', 'emberwake', 'mythmash', 'eight-crowns', 'tidebound', 'popcorn',
+  // these play together through net/together.ts
+  'boing-up', 'waddle-road', 'lava-leap', 'tic-tac-toe', 'coin-flip']);
 
 interface Hooks {
   hosted(gameId: string, code: string): void;
