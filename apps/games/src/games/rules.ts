@@ -1028,6 +1028,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Space bot power', 'R restart', 'Esc levels'],
   },
+  shifter: {
+    goal: 'Turn into animals, find the 12 gems and beat Mixo, the rival shifter.',
+    rules: [
+      'Your **magic wand** can shift you into any animal, any time. Each one moves its own way.',
+      'Every animal has **two abilities**. Finish its little quest to unlock the second one and get its star.',
+      '**Hunters** come after you: sharks if you’re a fish, foxes if you’re a rabbit. Use your ability, get away, or shift into something bigger!',
+      'Water animals dry out on land, and land animals run out of air under water.',
+      'Think about who can reach a **gem**: tiny animals fit in holes, moles dig, rhinos break cracked rock.',
+      '**8 gems** open the gate of Mixo’s Castle. Beat all 4 of his shapes to learn a secret one.',
+    ],
+    keys: ['Arrows / WASD move, swim, fly and climb', 'Space jump (or take off)', 'F shift, 1 to 5 shift back to a recent animal', 'Q and E abilities (a click is Q too)', 'G gem book', 'Phones: drag on the left, buttons on the right'],
+  },
   'zap-dash': {
     goal: 'Run through 4 worlds, find hidden stars and stomp King Glorp.',
     rules: [
