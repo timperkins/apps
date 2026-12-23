@@ -201,11 +201,23 @@ const game: GameModule = {
     };
     const boost = clicker({
       stage, thing: 'g.coins', raider: { name: 'Coin bandit', skin: '#9fd08a', shirt: '#4a3a7a', legs: '#2a2440', eyes: '#ffe23a' },
-      have: () => S.coins, made: () => S.made, perSec: () => income(S) * boost.income(), perTap: () => booTip(),
+      have: () => S.coins, made: () => S.made, perSec: () => income(S) * pays(), perTap: () => booTip(),
       earn: (n) => { earn(n); }, lose: (n) => { S.coins = Math.max(0, S.coins - n); },
       tap: () => boo(HOUSE_X + (Math.random() - 0.5) * 140, GROUND - 40 - Math.random() * 90), fmt: (n) => fmt(n),
     });
-    const booTip = () => Math.max(1, Math.floor(S.price * 0.5 * boost.tapPower()));
+    // every couple of minutes a full moon comes up and everybody pays triple for a while
+    const MOON = { every: 100, lasts: 30, pays: 3 };
+    let moonT = -45;
+    const pays = () => boost.income() * (moonT > 0 ? MOON.pays : 1);
+    const stepMoon = (dt: number) => {
+      if (S.made < 100) return;
+      if (moonT > 0) {
+        moonT -= dt;
+        if (moonT <= 0) { moonT = -MOON.every; toast('The full moon went down. Another one is on its way.'); }
+        else toast(`🌕 <b>FULL MOON! Everyone pays ×${MOON.pays}</b> · ${Math.ceil(moonT)}s`, 0.5);
+      } else if ((moonT += dt) >= 0) { moonT = MOON.lasts; sfx.bus(); }
+    };
+    const booTip = () => Math.max(1, Math.floor(S.price * 0.5 * boost.tapPower() * (moonT > 0 ? MOON.pays : 1)));
     const boo = (wx: number, wy: number) => {
       const tip = booTip();
       earn(tip);
@@ -364,7 +376,7 @@ const game: GameModule = {
       v('coins').textContent = fmt(S.coins);
       v('coins').title = full(S.coins);
       const rate = visitorRate(S);
-      const inc = income(S) * boost.income();
+      const inc = income(S) * pays();
       v('rate').textContent = `+${inc < 10 ? inc.toFixed(1) : fmt(inc)} a second`;
       v('price').textContent = fmt(S.price);
       v('mood').textContent = moodText[mood(S)];
@@ -486,7 +498,7 @@ const game: GameModule = {
       const wx = (e.clientX - r.left - ox) / k;
       const wy = (e.clientY - r.top - oy) / k;
       if (bus && Math.abs(wx - bus.x) < 60 && wy > ROAD_Y - 80 && wy < ROAD_Y + 20) {
-        const bonus = Math.max(30, Math.floor(income(S) * boost.income() * 45));
+        const bonus = Math.max(30, Math.floor(income(S) * pays() * 45));
         const people = Math.max(12, Math.floor(visitorRate(S) * 45));
         earn(bonus);
         S.visitors += people;
@@ -583,7 +595,7 @@ const game: GameModule = {
             if (p.wp === 0 && !p.paid) {
               p.paid = true;
               p.wait = 0.35;
-              const got = Math.floor(p.n * S.price * boost.income());
+              const got = Math.floor(p.n * S.price * pays());
               earn(got);
               S.visitors += p.n;
               scaredSinceStat += p.n;
@@ -674,6 +686,7 @@ const game: GameModule = {
         syncPrice();
         stepPeople(dt);
         boost.step(dt);
+        stepMoon(dt);
         screamT -= dt;
         busT -= dt;
         if (!bus && busT <= 0 && S.made > 50) {

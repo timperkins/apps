@@ -16,6 +16,7 @@ import {
 const GAME_ID = 'purrista';
 const SAVE_KEY = 'purrista-save-v1';
 const MUTE_KEY = 'purrista-muted';
+const RUSH = { secs: 25, pays: 2 }, CRITIC_SECS = 7;
 const DAY_LEN = 240; // seconds for a whole day and night
 const DOOR = { x: 888, y: 350 };
 const COUNTER = { x: 120, y: 230 };
@@ -157,6 +158,10 @@ interface Customer {
   want: Drink;
   wait: number;
   t: number;
+  /** A food critic tips a lot if you're quick; 'any' is happy with any drink. */
+  kind?: 'critic' | 'any';
+  /** How long they waited for their drink. */
+  took?: number;
 }
 interface Flying { d: Drink; c: Customer; p: number; x0: number; y0: number }
 interface Floater { x: number; y: number; vy: number; life: number; kind: 'text' | 'heart' | 'coin' | 'z'; text?: string }
@@ -265,6 +270,17 @@ const game: GameModule = {
     const seatsTaken = () => new Set(customers.map((c) => c.seat));
     const cozy = () => S.decor.length + S.cats.length;
 
+    // Not every customer is the same: critics tip a lot if you're quick, some want a surprise, and now and then it's rush hour.
+    let rushT = 0, rushIn = 75;
+    function stepRush(dt: number) {
+      if (rushT > 0) { rushT -= dt; return; }
+      rushIn -= dt;
+      if (rushIn > 0) return;
+      rushIn = 100 + Math.random() * 40;
+      rushT = RUSH.secs;
+      spawnT = 0;
+      toast(`☕ Rush hour! ${RUSH.secs} seconds, and everyone pays double.`);
+    }
     function spawnCustomer() {
       const taken = seatsTaken();
       const free: number[] = [];
@@ -272,9 +288,11 @@ const game: GameModule = {
       if (!free.length) return;
       const cr = pick(CRITTERS);
       const menu = DRINKS.filter((d) => S.drinks.includes(d.id));
+      const roll = Math.random();
       customers.push({
         look: { kind: cr.kind, color: pick(cr.colors), shirt: pick(SHIRTS) },
         seat: pick(free), x: DOOR.x, y: DOOR.y, state: 'in', want: pick(menu), wait: 0, t: Math.random() * 10,
+        kind: S.served < 5 ? undefined : roll < 0.12 ? 'critic' : roll < 0.3 ? 'any' : undefined,
       });
       sfx.bell();
     }
@@ -310,6 +328,7 @@ const game: GameModule = {
     function serve(c: Customer) {
       if (c.state !== 'wait') return;
       c.state = 'coming';
+      c.took = c.wait;
       flying.push({ d: c.want, c, p: 0, x0: COUNTER.x, y0: COUNTER.y });
       sfx.serve();
       refreshBar();
@@ -317,8 +336,11 @@ const game: GameModule = {
 
     function serveDrink(id: string, btn?: HTMLElement) {
       unlockAudio();
-      const waiting = customers.filter((c) => c.state === 'wait' && c.want.id === id).sort((a, b) => b.wait - a.wait);
+      const waiting = customers.filter((c) => c.state === 'wait' && c.want.id === id && c.kind !== 'any').sort((a, b) => b.wait - a.wait);
+      // nobody asked for it? Then it's a surprise for someone who wants one
+      const any = customers.find((c) => c.state === 'wait' && c.kind === 'any');
       if (waiting.length) serve(waiting[0]);
+      else if (any) { any.want = DRINKS.find((d) => d.id === id)!; serve(any); }
       else {
         sfx.hmm();
         if (btn) {
@@ -336,6 +358,13 @@ const game: GameModule = {
       const catNear = cats.some((k) => Math.hypot(k.x - sp.x, k.y - sp.y) < 110);
       if (catNear) n += 2;
       if (has('tipjar')) n += 2;
+      if (c.kind === 'any') n += 4;
+      if (c.kind === 'critic') {
+        const quick = (c.took ?? 99) <= CRITIC_SECS;
+        if (quick) n *= 4;
+        toast(quick ? '⭐ The food critic LOVED it! Four times the coins.' : '⭐ The food critic liked it, but it took a while.');
+      }
+      if (rushT > 0) n *= RUSH.pays;
       addCoins(n);
       S.served++;
       friends.send(++helped % 5 ? 'served' : 'help');
@@ -499,10 +528,11 @@ const game: GameModule = {
     function update(dt: number) {
       time += dt;
       S.clock = (S.clock + dt) % DAY_LEN;
+      stepRush(dt);
       spawnT -= dt;
       if (spawnT <= 0) {
         spawnCustomer();
-        spawnT = Math.max(2.6, 5.5 - cozy() * 0.15) * rnd(0.8, 1.25);
+        spawnT = Math.max(2.6, 5.5 - cozy() * 0.15) * rnd(0.8, 1.25) * (rushT > 0 ? 0.35 : 1);
       }
       for (const c of customers) {
         c.t += dt;
@@ -686,7 +716,7 @@ const game: GameModule = {
       for (const c of customers) {
         if (c.state !== 'wait') continue;
         const sp = seatPos(c.seat);
-        drawBubble(ctx, sp.x + sp.dir * 18, sp.y - 128, c.want, time);
+        drawBubble(ctx, sp.x + sp.dir * 18, sp.y - 128, c.want, time, c.kind, c.kind === 'critic' ? 1 - c.wait / CRITIC_SECS : 0);
       }
       for (const f of flying) {
         const sp = seatPos(f.c.seat);
@@ -767,7 +797,7 @@ const game: GameModule = {
         }
       }
       for (const b of bar.querySelectorAll<HTMLElement>('.pc-drink[data-d]')) {
-        const n = customers.filter((c) => c.state === 'wait' && c.want.id === b.dataset.d).length;
+        const n = customers.filter((c) => c.state === 'wait' && c.want.id === b.dataset.d && c.kind !== 'any').length;
         const badge = b.querySelector('.pc-badge') as HTMLElement;
         badge.hidden = n === 0;
         badge.textContent = String(n);

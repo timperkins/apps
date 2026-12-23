@@ -252,6 +252,8 @@ export class Game {
   private fresh() {
     for (let z = 0; z < 5; z++) for (let n = 0; n < ROCKS_PER_ZONE; n++) this.spawnRock(z);
     this.blds.set(idx(SHOP_X + 4, 5), this.mk('crate', 0));
+    // one Stone robot to start with, so you're not digging alone
+    this.robots.push(this.newRobot('stone', SHOP_X + 0.5, 1.2));
   }
 
   private mk(k: Kind, dir: number): Building {

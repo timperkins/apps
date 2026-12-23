@@ -210,7 +210,12 @@ const game: GameModule = {
           pr[g.id] = Math.max(0.6, Math.min(1.5, cur + (1 - cur) * 0.35 + (Math.random() - 0.5) * 0.18));
         }
       }
-      if (save.day % 5 === 0) { const p = PORTS[(Math.random() * PORTS.length) | 0], g = p.wants[(Math.random() * p.wants.length) | 0]; (save.prices[p.id] ??= {})[g] = 1.45; toast(`📰 News: ${p.name} really needs ${GOOD[g].e} ${GOOD[g].name}!`); }
+      // every third day a port throws a festival and pays a fortune for something it doesn't make
+      if (save.day % 3 === 0) {
+        const p = PORTS[(Math.random() * PORTS.length) | 0], able = GOODS.filter((x) => !p.makes.includes(x.id)), g = able[(Math.random() * able.length) | 0].id;
+        (save.prices[p.id] ??= {})[g] = 2.6;
+        toast(`🎉 Festival at ${p.name}! They'll pay ${price(p, g)} each for ${GOOD[g].e} ${GOOD[g].name}. Hurry, it won't last!`);
+      } else if (save.day % 5 === 0) { const p = PORTS[(Math.random() * PORTS.length) | 0], g = p.wants[(Math.random() * p.wants.length) | 0]; (save.prices[p.id] ??= {})[g] = 1.45; toast(`📰 News: ${p.name} really needs ${GOOD[g].e} ${GOOD[g].name}!`); }
     }
 
     // ---------- the sea

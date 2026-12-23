@@ -99,6 +99,8 @@ export class Race {
   private kingT = 14;
   private warned = false;
   diff = DIFFICULTY[1];
+  /** Rivals ease off when far ahead and push when far behind. Off: they just drive. */
+  close = true;
 
   constructor(public tr: Track) {
     for (const [d, side] of tr.def.coins) {
@@ -211,7 +213,7 @@ export class Race {
     const safe = k > 0 ? Math.sqrt(grip / k) : 999;
     // Keep the race close: rivals far ahead ease off, rivals far behind push a bit harder.
     let rubber = 1;
-    if (player && !c.player) {
+    if (this.close && player && !c.player) {
       const gap = (this.progress(c) - this.progress(player)) * tr.step;
       rubber = 1 - Math.max(-0.1, Math.min(0.12, gap / 900));
     }

@@ -491,12 +491,13 @@ export function drawStool(ctx: C, x: number, y: number, col: string) {
   ell(ctx, x, y - 20, 16, 6, col);
 }
 
-export function drawBubble(ctx: C, x: number, y: number, d: Drink, t: number) {
+/** What a customer wants. A food critic's bubble is gold with a ring that runs out; "surprise me" is a question mark. */
+export function drawBubble(ctx: C, x: number, y: number, d: Drink, t: number, kind?: 'critic' | 'any', left = 0) {
   const bob = Math.sin(t * 3 + x * 0.05) * 2.5;
   ctx.save();
   ctx.translate(x, y + bob);
   ink(ctx, 2.6);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = kind === 'critic' ? '#ffe89a' : kind === 'any' ? '#e6dcff' : '#ffffff';
   ctx.beginPath();
   ctx.arc(0, 0, 25, 0, Math.PI * 2);
   ctx.fill();
@@ -509,7 +510,26 @@ export function drawBubble(ctx: C, x: number, y: number, d: Drink, t: number) {
   ctx.arc(-15, 39, 2.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  drawCup(ctx, 0, 3, 0.85, d, t, false);
+  if (kind === 'any') {
+    ctx.fillStyle = '#5a3a8a';
+    ctx.font = '900 32px ui-rounded, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 0, 2);
+  } else drawCup(ctx, 0, 3, 0.85, d, t, false);
+  if (kind === 'critic') {
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⭐', 20, -20);
+    if (left > 0) {
+      ctx.strokeStyle = '#ff8a2a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 29, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 

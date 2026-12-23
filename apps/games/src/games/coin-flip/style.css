@@ -72,3 +72,6 @@
   .cf-bank { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 270px; box-sizing: border-box; }
   .cf-shop { flex-direction: column; }
 }
+
+.cf-goal { margin: 6px auto; padding: 7px 14px; max-width: 92%; width: fit-content; border-radius: 14px; background: rgba(255, 210, 60, .16); font-size: 15px; text-align: center; }
+.cf-goal span { opacity: .8; white-space: nowrap; }

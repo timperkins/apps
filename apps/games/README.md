@@ -61,6 +61,8 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Hamster Hurl**: tap as the ring turns gold for a super bounce (`SUPER`; each one in a throw gives a little less, so throws still end). **Cookies! Cookies!**: a sparkle cookie with four surprises (`surprise.ts`). **Lavalanche**: the eruption tab, a badge and a tip say when starting over is worth it.
 - **Battle**: your first chest each round has a strong weapon and a med kit, and once only bots are left the storm's clock runs 8 times as fast. **War**: comeback gold (`COMEBACK`), 40% more for anyone digging under 60% of the leader's gold. **Zombie Invasion**: when everyone is knocked out you go back to after the last Giant you beat (`checkpoint`), and some waves mostly use one gate.
 - More to find: 2 more monsters in **Smashtropolis**, 3 more dragons in **Hoardfire**, 3 more machines in **Sweetotron**.
+- Something new now and then: **Coin Flip** goals (`goals.ts`), a full moon in **Haunted House**, festivals in **Trade Winds** (every third day), a wanted fish each trip in **Leviathan Lure**, critics, surprises and rush hour in **Purrista**, a golden runaway in **Bauk, bauk!**, and a prize every 3 zeros in **Miners Go** (`stepAt`; Tim's googol is still the goal).
+- **Stick Man Wars**: slipping off by yourself costs 40 health, not a life (`FALL_HURT`); being hit in the last 3 seconds still counts as knocked off. **Mine**: a compass to the closest miner. **Slimepoculeps**: full pens show a button that mixes two slimes. **Robopoculeps**: you start with one Stone robot. **Thunder Drift**: 3 more tracks, and a switch for rivals that wait for you.
 
 ## Blocky people
 
@@ -662,7 +664,7 @@ A 3D open-world game designed by Tim on two handwritten pages (original code, mo
 An original arcade 3D racer (three.js, lazy-loaded; all cars, tracks and sounds made in code). Code in `src/games/thunder-drift/`: the numbers are in `data.ts`, the track maths in `track.ts`, the race (handling, drifting, rivals, laps) in `sim.ts` (no DOM, so it can run headless) and the drawing in `render.ts`.
 
 - **Drift** (Space, or DRIFT on phones) while turning: the sparks go blue → orange → purple, and letting go gives a mini-turbo. **Nitro** (Shift / 🔥) burns a bar you fill by drifting and grabbing coins. Boost pads, jump ramps, and a rocket start for pressing gas just before GO.
-- **4 tracks**: Sunny Speedway, Canyon Blaze (sunset desert, two jumps), Neon Night City and Frostbite Peaks (icy grip, mountain climb). 3 laps against 5 rivals (Chill / Fast / THUNDER), who ease off or push to keep the race close.
+- **7 tracks**: Sunny Speedway, Canyon Blaze (sunset desert, two jumps), Neon Night City, Frostbite Peaks (icy grip, mountain climb), Lazy Lake Loop (short, very fast), Double Dune Dash (two jumps) and Midnight Ice Rink (icy neon). 3 laps against 5 rivals (Chill / Fast / THUNDER), who ease off or push to keep the race close.
 - **4 cars** (Bolt, Viper, Gecko, Rhino) with different speed, acceleration, turning and weight, and 8 paints.
 - Phones get on-screen buttons and the car speeds up by itself. `?tdauto` in the URL makes the computer drive your car (for testing).
 - Best times, best laps and trophies per track in localStorage (`thunder-drift-v1`); profiles get "Races" and "Wins".

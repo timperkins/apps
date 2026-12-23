@@ -95,3 +95,7 @@
   .sp-mode span { display: none; }
   .sp-tabs button { font-size: 12px; padding: 6px 4px; }
 }
+
+/* pens are full: squish two slimes to make room */
+.sp-pair { pointer-events: auto; border: 0; cursor: pointer; font: inherit; font-weight: 900; background: #ffd23a; color: #3a2a00; }
+.sp-pair[hidden] { display: none; }

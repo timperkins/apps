@@ -9,7 +9,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
   MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY, TICKET,
-  GOAL, fmt, money, statuePay, miniPerMin, MINI_STORE, HELPER_TNT_COST, helperTntKind, miniRocks,
+  GOAL, STEP_PRIZE, STEP_ZEROS, stepAt, fmt, money, statuePay, miniPerMin, MINI_STORE, HELPER_TNT_COST, helperTntKind, miniRocks,
 } from './data';
 
 const GAME_ID = 'miners-go';
@@ -41,13 +41,13 @@ interface Save {
   money: number; earned: number; mine: number; tnt: number; maker: number; store: number; pack: number; boots: number; helpers: number;
   helperTnt: number; miniStock: number;
   lines: Line[]; bag: Record<string, number>; carry: number[]; tntHeld: number; tntStock: number; statues: Statue[];
-  ground: { x: number; y: number; ore: number }[]; keepPolished: boolean; muted: boolean; won: boolean; seenHelp: boolean; blasts: number;
+  ground: { x: number; y: number; ore: number }[]; keepPolished: boolean; muted: boolean; won: boolean; seenHelp: boolean; blasts: number; /** Small goals passed. */ steps: number;
 }
 function freshSave(): Save {
   return {
     money: 0, earned: 0, mine: 0, tnt: 0, maker: 0, store: 0, pack: 0, boots: 0, helpers: 0, helperTnt: 0, miniStock: 0,
     lines: ORES.map((_, i) => ({ lvl: i === 0 ? 0 : -1, crate: [0, 0, 0, 0, 0] })), bag: {}, carry: [], tntHeld: 0, tntStock: 2,
-    statues: [], ground: [], keepPolished: true, muted: false, won: false, seenHelp: false, blasts: 0,
+    statues: [], ground: [], keepPolished: true, muted: false, won: false, seenHelp: false, blasts: 0, steps: 0,
   };
 }
 function loadSave(): Save {
@@ -237,6 +237,13 @@ const game: GameModule = {
     function earn(n: number, x: number, y: number, c = '#7dff6a') {
       save.money += n; save.earned += n;
       pops.push({ x, y, t: 1.3, text: '+' + money(n), c });
+      if (!save.won && save.money >= stepAt(save.steps + 1)) {
+        while (save.money >= stepAt(save.steps + 1)) save.steps++;
+        const prize = stepAt(save.steps) * STEP_PRIZE;
+        save.money += prize; save.earned += prize;
+        sfx.win(); burst(x, y, 40, ['#ffd23f', '#7dff6a', '#5ab8ff', '#ff6fa8'], 380, 6);
+        toast(`🏅 <b>${save.steps * STEP_ZEROS} zeros!</b> A prize of ${money(prize)}. Next stop: ${money(stepAt(save.steps + 1))}`);
+      }
       if (!save.won && save.money >= GOAL) {
         save.won = true; sfx.win(); persist();
         showCard(`<h2>🎉 You did it! 🎉</h2><p>You have <b>${money(save.money)}</b>.</p><p>That's a <b>1 with 100 zeros</b> (a googol)! You are the richest miner in the universe.</p><p class="mg-zeros">1${'0'.repeat(100)}</p><button class="mg-btn" data-a="close">Keep mining!</button>`);
@@ -1066,10 +1073,11 @@ const game: GameModule = {
       $('mine').textContent = `⛏️ ${MINE_NAMES[save.mine]}`;
       const bagN = Object.values(save.bag).reduce((a, b) => a + b, 0);
       $('carry').textContent = `🧨 ${save.tntHeld}  🪨 ${save.carry.length}/${packCap()}${bagN ? `  💰 ${bagN}` : ''}`;
-      const pct = save.money <= 1 ? 0 : Math.min(100, (Math.log10(save.money) / 100) * 100);
+      // the bar fills up for the next small goal
+      const pct = save.won ? 100 : Math.max(0, Math.min(100, ((Math.log10(Math.max(1, save.money)) - save.steps * STEP_ZEROS) / STEP_ZEROS) * 100));
       ($('goalbar') as HTMLElement).style.width = `${pct}%`;
       const zeros = save.money >= 1 ? Math.floor(Math.log10(save.money)) : 0;
-      $('goal').textContent = save.won ? '🏆 You reached a googol!' : `Goal: a 1 with 100 zeros · you have ${zeros} zero${zeros === 1 ? '' : 's'}`;
+      $('goal').textContent = save.won ? '🏆 You reached a googol!' : `Next prize at ${money(stepAt(save.steps + 1))} · ${zeros} of 100 zeros`;
       $('hint').textContent = hint();
     }
 

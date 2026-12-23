@@ -21,6 +21,8 @@ export const MAX_PLAYERS = 6;
 export const W = 1600, H = 900;
 /** Below this (or far off the sides) you're knocked out. */
 export const FALL_Y = 1080;
+/** Slipping off by yourself costs this much health, not a life. A hit in the last FALL_KNOCK seconds means you were knocked off. */
+const FALL_HURT = 40, FALL_KNOCK = 3;
 export const GRAVITY = 2300, RUN = 380, ACCEL = 3200, AIR_ACCEL = 1900, JUMP = 860, JUMP2 = 760, MAX_FALL = 1300;
 export const HALF_W = 13, BODY_H = 72;
 export const MAX_HP = 100;
@@ -401,7 +403,14 @@ export class Host {
     if (p.y > FALL_Y || p.x < -350 || p.x > W + 350 || p.y < -900) {
       // the Rescue balloon mod carries you back up
       if (mod(p, 'rescue')) { const q = this.map.plats[1]; p.x = q.x + q.w / 2; p.y = q.y - 260; p.vx = 0; p.vy = 0; }
-      else this.knockOut(p, true);
+      else if (p.y > FALL_Y && p.hp > FALL_HURT && t - p.lastHitAt > FALL_KNOCK) {
+        // slipped off by yourself: it hurts, but a bubble carries you back up. Only being knocked off costs a life.
+        const q = this.map.plats[1];
+        p.x = q.x + q.w / 2; p.y = q.y - 260; p.vx = 0; p.vy = 0; p.jumps = 1; p.falls++;
+        p.hp -= FALL_HURT; p.safe = t + 0.6;
+        this.fx.push({ k: 'hit', x: p.x, y: p.y - BODY_H / 2, id: p.id, text: String(FALL_HURT) });
+        this.fx.push({ k: 'toast', text: `${p.name} slipped off and floated back up` });
+      } else this.knockOut(p, true);
     }
   }
 
