@@ -75,6 +75,7 @@ export const RULES: Record<string, GameRules> = {
       'Land on top of a purple **Grumbug** to bop it. Bump into one any other way and you fall.',
       'Collect ⭐ stars on the way. If you fall off the bottom of the screen, the run is over.',
       'Your jumper is **your My Character**. Press 🎨 My Character to change it (try the new Wavy and Curly hair).',
+      '👥 Up to **8 players** climb the same tower. Land on a friend\'s head to **bounce off it**! When everyone has fallen, there\'s a new tower.',
     ],
     keys: ['← → or A / D move', 'P pause', 'Phones: hold the left or right side of the screen'],
   },
@@ -782,6 +783,7 @@ export const RULES: Record<string, GameRules> = {
       'Three in a row (across, down or corner to corner) wins.',
       'All squares full and no three in a row: it\'s a tie.',
       'Play the bot (easy, medium or hard) or a friend on the same device.',
+      '👥 **Big board for 4**: four marks on a 6 × 6 board, and three in a row still wins. Play online (bots fill the empty spots) or take turns on one device.',
     ],
   },
   'lava-leap': {
@@ -791,6 +793,7 @@ export const RULES: Record<string, GameRules> = {
       'The rock sinks as the timer runs down. Wrong answers cost a second.',
       'Finish and he jumps to the next rock.',
       'Every rock is harder: less time, longer lists, bigger numbers.',
+      '👥 Up to **8 players** leap at the same time. Every **5 rocks** you make, your friends get a 🔥 **heat wave** and lose a second.',
     ],
   },
   'sprout-hollow': {
@@ -1108,6 +1111,7 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Click the coin to flip it.',
       'It counts how many heads and tails you get.',
+      '👥 Up to **8 players**: everyone guesses **heads or tails** (H or T), then watches the same coin. Right guesses are points.',
     ],
     keys: ['Click or Space flip'],
   },
@@ -1177,6 +1181,7 @@ export const RULES: Record<string, GameRules> = {
       'Ride logs and lily pads across rivers. Don\'t fall in the water!',
       'Keep moving: a **hawk** takes ducks that fall behind.',
       'Collect bread crumbs to buy hats.',
+      '👥 Up to **8 ducklings** waddle down the same road. Press **Q** to quack at your friends.',
     ],
     keys: ['Arrow keys hop', 'Phones: tap or swipe'],
   },

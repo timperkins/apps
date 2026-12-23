@@ -1361,7 +1361,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tic-tac-toe',
     title: 'Tic Tac Toe',
-    tagline: 'Get three in a row. Play the bot on easy, medium or hard, or take turns with a friend.',
+    tagline: 'Get three in a row. Play the bot, a friend, or 4 players on the big board, online or on one device.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a3378"/>
       <g stroke="#141a45" stroke-width="4" stroke-linecap="round"><path d="M48 10V70M72 10V70M30 30H90M30 50H90"/></g>
@@ -1830,7 +1830,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coin-flip',
     title: 'Coin Flip',
-    tagline: 'Click the coin to flip it. Heads or tails?',
+    tagline: 'Guess heads or tails, then flip the coin. Up to 8 players watch the same coin.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2f6b4f"/>
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
