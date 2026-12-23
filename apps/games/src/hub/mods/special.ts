@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'diamond-mine': {
+    mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
+    advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
+  },
   'zombie-invasion': {
     mods: [
       god, mega, quick, rich, moon, sleepy('zombies'), bigheads,

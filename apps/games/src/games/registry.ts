@@ -324,6 +324,21 @@ export const GAMES: GameEntry[] = [
     load: () => import('./boing-up/index'),
   },
   {
+    id: 'diamond-mine',
+    title: 'Diamond Mine',
+    tagline: 'You know a secret spot in the mine where the diamonds never run out! Sell them without looking suspicious, block the curious miners and fight off the angry ones. Then buy your way out and build a tiny kingdom with walls, townspeople, mines, pipes, a refinery and troops.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><radialGradient id="dmi-g" cx=".68" cy=".5" r=".6"><stop offset="0" stop-color="#3aa8d8"/><stop offset=".5" stop-color="#2a3a5a"/><stop offset="1" stop-color="#1a1424"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#dmi-g)"/>
+      <path d="M0 0h120v10l-9 7-12-5-13 8-16-7-14 6-15-5-12 9-14-4L0 26z" fill="#4a3c3a"/><path d="M0 80h120V67l-16-4-20 3-22-3-24 4-20-4-18 5z" fill="#5d4a40"/>
+      <g><path d="M70 66V44l9-13 9 13v22z" fill="#8ff4ff"/><path d="M79 31l9 13v22h-9z" fill="#3cb8e8"/><path d="M92 66V52l6-10 6 10v14z" fill="#a8f8ff"/><path d="M98 42l6 10v14h-6z" fill="#4ac0ec"/><path d="M59 66V55l5-8 5 8v11z" fill="#a8f8ff"/><path d="M64 47l5 8v11h-5z" fill="#4ac0ec"/><path d="M73 46l3-5v20h-3z" fill="#fff" opacity=".7"/></g>
+      <path d="M94 24l1.500 4.500 4.500 1.500-4.500 1.500-1.500 4.500-1.500-4.500-4.500-1.500 4.500-1.500zM62 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/>
+      <g transform="translate(35 67)"><rect x="-7" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="1" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="-8" y="-28" width="16" height="16" rx="2" fill="#e0443c"/><rect x="-9" y="-45" width="18" height="17" rx="3" fill="#f2c9a0"/><rect x="-1" y="-39" width="3" height="4" fill="#241a26"/><rect x="5" y="-39" width="3" height="4" fill="#241a26"/><path d="M0-32q3 2 6 0" stroke="#a0724a" stroke-width="1.300" fill="none"/><path d="M-10-42q0-9 10-9t10 9z" fill="#e8b83a"/><rect x="-11" y="-43" width="22" height="2.500" rx="1" fill="#b88a1a"/><circle cx="6" cy="-46" r="2.600" fill="#fffbd0"/><g transform="translate(11 -20) rotate(38)"><rect x="-1.500" y="-20" width="3" height="25" rx="1" fill="#8a5a2b"/><path d="M-11-14Q0-25 11-14" stroke="#c8d0dc" stroke-width="4" fill="none" stroke-linecap="round"/></g></g>
+      <text x="60" y="76.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#17445e" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">DIAMOND MINE</text>
+    </svg>`,
+    load: () => import('./diamond-mine/index'),
+  },
+  {
     id: 'build-royale',
     title: 'Build Royale',
     tagline: 'A battle royale with no building! Ride the Sky Whale, jump off over a big island, and find guns, swords, bombs and rockets. Press 1 to 5 to switch what you\'re holding. Stay out of the storm and be the last one standing against friends and bots.',
