@@ -57,7 +57,9 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Every cabinet is a different game. Win a **Memory Shard** in three of them, then save the **Glitch Heart** in Milo\'s own game. No clocks!',
     rules: [
       'Stand by a cabinet in the arcade and press **Use**: the whole team jumps into that game.',
-      '**Blockdeep Caverns** (digging): dig through blocks, find 3 **Pixel Keys**, then beat the Cube Warden.',
+      '**Blockdeep Caverns** (digging): dig through blocks, find 3 **Pixel Keys**, then beat the boss. Chests give **power cartridges**: pick 1 of 3. Some pairs **link** into a super power.',
+      'After a boss, go home with your loot or take the stairs **deeper**: tougher glitches, new bosses, and 3 lives for the team.',
+      'Beat a cabinet and it **levels up**, with new twists every time.',
       '**Glitch Tower** (jump and climb, side view): jump twice, dash, stomp glitches and reach Milo\'s golden cabinet at the top. Use zips you to the highest flag.',
       '**Pixel Serpents** (snakes): eat pixels to grow. A glitch worm pops when its head bumps into anybody\'s tail. Bumping a worm only costs half your tail.',
       '**Heart Breaker** (brick breaker): everyone has a paddle and a ball. Bounce it off the Glitch Heart. Lost balls come right back.',
