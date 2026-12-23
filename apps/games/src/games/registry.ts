@@ -326,17 +326,17 @@ export const GAMES: GameEntry[] = [
   {
     id: 'build-royale',
     title: 'Build Royale',
-    tagline: 'A battle royale with no building! Ride the Sky Whale, jump off over a big island, and find guns, swords, bombs and rockets. Press 1 to 5 to switch what you\'re holding. Stay out of the storm and be the last one standing against friends and bots.',
+    tagline: 'A battle royale with no building! Surf until a huge wave throws you over a big island, parachute down, and find guns, swords, bombs and rockets. Press 1 to 5 to switch what you\'re holding. Stay ahead of the tsunami and be the last one standing against friends and bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ri-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8fe0"/><stop offset="1" stop-color="#d5f0fb"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ri-sky)"/>
-      <path d="M98 0h22v62H104Q92 30 98 0z" fill="#a040ff" opacity=".45"/>
       <rect y="58" width="120" height="22" fill="#35a5dc"/>
       <path d="M8 64q10-10 24-10l14-16 8-3 9 5 13 14q22 0 34 10-50 12-102 0z" fill="#74b84e"/><path d="M8 64q50 12 102 0l-4 5q-46 9-94 0z" fill="#f2dea4"/><path d="M46 38l8-3 9 5 5 6-9-2-6 4-5-5-7 3z" fill="#f4f9fc"/>
       <g transform="translate(26 58)"><rect x="-6" y="-7" width="12" height="8" fill="#d97b5b"/><rect x="-7" y="-9" width="14" height="2.4" fill="#4c5560"/><rect x="-2" y="-4" width="4" height="5" fill="#33251c"/></g>
       <g fill="#3f9444"><circle cx="84" cy="54" r="5"/><circle cx="91" cy="56" r="4"/></g>
-      <g transform="translate(26 19)"><path d="M-17 0q2-11 17-11t18 10q5-1 7-6 2 6-1 9-3 6-9 6-6 4-16 3-15-1-16-11z" fill="#5b8fd6"/><path d="M-16 3q14 7 28 5-5 4-13 3-12-1-15-8z" fill="#eaf3fb"/><circle cx="-9" cy="-2" r="1.6" fill="#1d2230"/></g>
-      <g transform="translate(74 27)"><g stroke="#fff" stroke-width=".7"><path d="M0 9L-6-3M0 9V-6M0 9L6-3"/></g><circle cx="-6" cy="-6" r="4.4" fill="#ff6a5a"/><circle cx="6" cy="-6" r="4.4" fill="#58c878"/><circle cy="-9" r="4.8" fill="#ffd34d"/><circle cy="12" r="4.4" fill="#f2c9a0"/><path d="M-4.6 11.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/><rect x="-3.500" y="16" width="7" height="6" rx="2.500" fill="#e0443c"/><path d="M2 18h11v2.600H7l-1 3H4z" fill="#23262b"/></g>
+      <path d="M120 6q-26-6-32 10-3 9 4 14-3-11 6-13 8 0 7 12-2 22-21 33h36z" fill="#1f7fc0"/><path d="M120 6q-26-6-32 10-3 9 4 14-3-11 6-13 6-8 22-6z" fill="#fff"/><path d="M112 20q0 24-14 42h5q14-18 13-42z" fill="#8fe0f2" opacity=".7"/>
+      <g transform="translate(24 24) rotate(-14)"><ellipse cx="0" cy="13" rx="15" ry="2.600" fill="#ffd34d" stroke="#8a5a10" stroke-width=".8"/><path d="M-3 12l1-7h4l2 7" stroke="#2c4a9a" stroke-width="3" fill="none"/><rect x="-3.500" y="-2" width="7" height="8" rx="2.500" fill="#3f9dff"/><path d="M-3 0l-7-3M3 0l7-4" stroke="#f2c9a0" stroke-width="2.600" stroke-linecap="round"/><circle cy="-6" r="4.400" fill="#f2c9a0"/><path d="M-4.600-6.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/></g>
+      <g transform="translate(66 24)"><path d="M-13-5L-2 15M13-5L2 15M-4-5L-1 9M4-5L1 9" stroke="#fff" stroke-width=".7"/><path d="M-14-5a14 13 0 0 1 28 0z" fill="#ff6a5a"/><path d="M-5-5q0-9 5-13 5 4 5 13z" fill="#fff"/><circle cy="12" r="4.4" fill="#f2c9a0"/><path d="M-4.6 11.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/><rect x="-3.500" y="16" width="7" height="6" rx="2.500" fill="#e0443c"/><path d="M2 18h11v2.600H7l-1 3H4z" fill="#23262b"/></g>
       <text x="60" y="76" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1c4f8c" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">BUILD ROYALE</text>
     </svg>`,
     load: () => import('./build-royale/index'),

@@ -121,18 +121,18 @@ export const RULES: Record<string, GameRules> = {
   'build-royale': {
     goal: 'Be the **last one standing** on the island! There is **no building**: win with what you find.',
     rules: [
-      '🐋 Everyone rides the **Sky Whale**. Press **Space** to jump, steer while you fall, and balloons float you down.',
+      '🏄 Everyone starts **surfing**. Then a **huge wave** throws you high into the air, and your 🪂 **parachute** floats you down slowly. Press **Space** to let go and **drop** fast, and Space again to open it.',
       'You land with **nothing**. Walk over things to pick them up and open the glowing **chests** (E) for better ones.',
       'You have **5 slots**. Press **1, 2, 3, 4 or 5** to switch to one, or press **Tab** and **click** it. Drag one slot onto another to swap them.',
       'Colors show how good something is: gray, 🟢 green, 🔵 blue, 🟣 purple, then 🟠 **orange** is the best.',
       'There are guns, shotguns, snipers, a **minigun**, **laser**, **freeze ray**, crossbow, flamethrower, **rockets**, bouncing bombs, a sword and a **Bonk Hammer**. They all use the same 📦 **ammo**, and guns need to **reload** (R).',
       '🧃 **Shield Juice** gives you a blue shield and 🩹 **Med Kits** heal you. Hold it and click, then wait a moment.',
       'Hitting someone\'s **head** does more damage.',
-      'The purple 🌪️ **storm** closes in on the white circle on your map. It hurts right through your shield!',
+      'A 🌊 **tsunami** slowly comes in from every side. Get to the white circle on your map to stay dry: the water hurts right through your shield!',
       '🎈 **Balloon crates** float down with the best loot. The red mushroom pads in **Boing Hollow** fling you into the air.',
       'If you\'re knocked out you can **watch** the others. Friends who join in the middle take over a bot.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click (or F) attack or use, right-click (or Z) zoom, R reload', 'E open a chest or swap for what\'s on the ground, G drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump (or drop, in the air), Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click (or F) attack or use, right-click (or Z) zoom, R reload', 'E open a chest or swap for what\'s on the ground, G drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
   },
   battle: {
     goal: 'Be the **last one standing**! Everyone starts with **nothing**.',
