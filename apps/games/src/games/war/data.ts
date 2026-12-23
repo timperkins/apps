@@ -125,6 +125,8 @@ export const CRY_CD = 28, CRY_TIME = 6, CRY_R = 280;
 // ---------- the match ----------
 export const MAX_PLAYERS = 5;
 export const OVERTIME = 11 * 60;
+/** Comeback gold: from this many seconds in, digging under `start` of the leader's gold pays `pay` times, until you reach `stop`. */
+export const COMEBACK = { from: 60, start: 0.6, stop: 0.75, pay: 1.4 };
 export const THEMES = [
   { name: 'Meadow', ground: '#6fae4f', dark: '#5c9842', road: '#c8a86b', deco: ['🌳', '🌲', '🌼', '🪨'] },
   { name: 'Desert', ground: '#e3c27a', dark: '#d3ae62', road: '#b88d4a', deco: ['🌵', '🪨', '🌴', '🦴'] },

@@ -1,7 +1,7 @@
-// The three giant monsters: their numbers, their 3D models (all made from simple shapes) and their menu pictures.
+// The five giant monsters: their numbers, their 3D models (all made from simple shapes) and their menu pictures.
 import * as THREE from 'three';
 
-export type SpecialKind = 'fire' | 'thunder' | 'slam';
+export type SpecialKind = 'fire' | 'thunder' | 'slam' | 'quake' | 'frost';
 
 export interface MonsterDef {
   id: string;
@@ -48,6 +48,28 @@ export const MONSTERS: MonsterDef[] = [
     hp: 135,
     speed: 0.85,
     power: 1.3,
+  },
+  {
+    id: 'magmox',
+    name: 'Magmox',
+    blurb: 'A walking volcano made of cracked rock. Very hard to knock over.',
+    special: 'Ground Splitter: punches the ground and three eruptions race down the street.',
+    specialKind: 'quake',
+    color: '#ff6a2a',
+    hp: 150,
+    speed: 0.8,
+    power: 1.1,
+  },
+  {
+    id: 'frostina',
+    name: 'Frostina',
+    blurb: 'A snowy owl as big as a tower. Quick and sneaky, but not so tough.',
+    special: 'Blizzard: a giant ring of ice that hits everything around her and heals her too.',
+    specialKind: 'frost',
+    color: '#9fe6ff',
+    hp: 90,
+    speed: 1.3,
+    power: 0.95,
   },
 ];
 
@@ -179,6 +201,104 @@ export function buildMonster(def: MonsterDef): MonsterModel {
     return { root, legL, legR, armL, armR, head, tail, mats };
   }
 
+  if (def.id === 'magmox') {
+    const rock = M('#5a4a48'), dark = M('#3a2e2e');
+    const lava = new THREE.MeshBasicMaterial({ color: '#ff7a1a' }), hot = new THREE.MeshBasicMaterial({ color: '#ffd23a' });
+    const body = mesh(new THREE.CylinderGeometry(1.7, 2.9, 4.6, 8), rock, 0, 4.5, 0);
+    root.add(body);
+    root.add(mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.3, 8), lava, 0, 6.85, -0.2));
+    // glowing cracks down the front
+    for (const [x, y, r, l] of [[-0.7, 5.2, 0.5, 1.8], [0.5, 4.6, -0.4, 2.2], [-0.2, 3.4, 0.9, 1.6]]) {
+      const c = mesh(new THREE.BoxGeometry(0.22, l, 0.2), lava, x, y, 2.45 - (y - 3) * 0.24);
+      c.rotation.z = r;
+      root.add(c);
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      root.add(mesh(new THREE.DodecahedronGeometry(0.75, 0), dark, Math.cos(a) * 2.5, 3 + (i % 3) * 0.9, Math.sin(a) * 2.2 - 0.3));
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 7.3, 0.9);
+    head.add(mesh(new THREE.DodecahedronGeometry(1.35, 0), rock));
+    head.add(mesh(new THREE.BoxGeometry(1.5, 0.4, 0.4), lava, 0, -0.5, 1.05));
+    for (const s of [-1, 1]) {
+      head.add(mesh(new THREE.SphereGeometry(0.3, 8, 6), hot, s * 0.5, 0.25, 1.1));
+      const brow = mesh(new THREE.BoxGeometry(0.9, 0.25, 0.5), dark, s * 0.5, 0.62, 1.1);
+      brow.rotation.z = s * 0.35;
+      head.add(brow);
+    }
+    // a little flame on top
+    head.add(mesh(new THREE.ConeGeometry(0.6, 1.5, 6), lava, 0, 1.7, -0.1));
+    head.add(mesh(new THREE.ConeGeometry(0.32, 0.9, 6), hot, 0, 1.6, 0.25));
+    root.add(head);
+    const legL = limb(root, -1.4, 2.4, 0, mesh(new THREE.CylinderGeometry(0.95, 1.15, 2.4, 6), dark, 0, -1.2, 0));
+    const legR = limb(root, 1.4, 2.4, 0, mesh(new THREE.CylinderGeometry(0.95, 1.15, 2.4, 6), dark, 0, -1.2, 0));
+    const arm = () => {
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.CylinderGeometry(0.6, 0.8, 2.6, 6), rock, 0, -1.2, 0.2));
+      g.add(mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.3, 6), lava, 0, -2.4, 0.2));
+      g.add(mesh(new THREE.DodecahedronGeometry(1.05, 0), dark, 0, -3.2, 0.3));
+      return g;
+    };
+    const armL = limb(root, -2.7, 6.0, 0.2, arm());
+    const armR = limb(root, 2.7, 6.0, 0.2, arm());
+    return { root, legL, legR, armL, armR, head, tail, mats };
+  }
+
+  if (def.id === 'frostina') {
+    const snow = M('#eef8ff'), blue = M('#8fcdf0'), beak = M('#ffb02a'), ice = M('#9fe6ff', { metalness: 0.3, roughness: 0.2 });
+    const body = mesh(new THREE.SphereGeometry(2.5, 12, 9), snow, 0, 4.2, 0);
+    body.scale.set(1, 1.3, 0.95);
+    root.add(body);
+    // rows of blue tummy feathers
+    for (let r = 0; r < 3; r++) for (let i = -1; i <= 1; i++) {
+      const f = mesh(new THREE.ConeGeometry(0.35, 0.8, 4), blue, i * 0.85, 5.2 - r * 0.95, 2.05 + (r === 1 ? 0.25 : 0.05) - Math.abs(i) * 0.25);
+      f.rotation.x = Math.PI;
+      root.add(f);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 7.5, 0.3);
+    const ball = mesh(new THREE.SphereGeometry(1.8, 12, 9), snow);
+    ball.scale.set(1.15, 0.95, 1);
+    head.add(ball);
+    for (const s of [-1, 1]) {
+      const ring = mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.3, 14), blue, s * 0.8, 0.1, 1.5);
+      ring.rotation.x = Math.PI / 2;
+      head.add(ring);
+      const eye = mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 14), new THREE.MeshBasicMaterial({ color: '#ffe36a' }), s * 0.8, 0.1, 1.62);
+      eye.rotation.x = Math.PI / 2;
+      head.add(eye);
+      head.add(mesh(new THREE.SphereGeometry(0.32, 8, 6), pupil, s * 0.76, 0.1, 1.72));
+      const ear = mesh(new THREE.ConeGeometry(0.4, 1.3, 5), blue, s * 1.2, 1.7, 0);
+      ear.rotation.z = -s * 0.4;
+      head.add(ear);
+    }
+    head.add(mesh(new THREE.ConeGeometry(0.35, 0.9, 5), beak, 0, -0.45, 1.85).rotateX(Math.PI * 0.8));
+    // an icicle crown
+    for (let i = -2; i <= 2; i++) head.add(mesh(new THREE.ConeGeometry(0.2, 1.3 - Math.abs(i) * 0.3, 5), ice, i * 0.38, 2.05 - Math.abs(i) * 0.12, 0.3));
+    root.add(head);
+    tail = limb(root, 0, 2.4, -1.9, new THREE.Group());
+    for (let i = -1; i <= 1; i++) {
+      const f = mesh(new THREE.BoxGeometry(0.8, 0.25, 2.2), i ? blue : snow, i * 0.7, -0.4, -0.8);
+      f.rotation.set(-0.45, -i * 0.3, 0);
+      tail.children[0].add(f);
+    }
+    const legL = limb(root, -1.0, 1.7, 0.2, mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.6, 6), beak, 0, -0.8, 0));
+    const legR = limb(root, 1.0, 1.7, 0.2, mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.6, 6), beak, 0, -0.8, 0));
+    for (const l of [legL, legR]) for (let i = -1; i <= 1; i++) l.add(mesh(new THREE.BoxGeometry(0.35, 0.3, 1.3), beak, i * 0.42, -1.5, 0.5));
+    const wing = (s: number) => {
+      const g = new THREE.Group();
+      const w = mesh(new THREE.SphereGeometry(1.5, 8, 6), snow, 0, -1.7, 0);
+      w.scale.set(0.35, 1.5, 0.95);
+      g.add(w);
+      for (let i = 0; i < 3; i++) g.add(mesh(new THREE.ConeGeometry(0.4, 1.5, 4), blue, s * 0.1, -3.4 + i * 0.25, 0.6 - i * 0.6).rotateX(Math.PI));
+      return g;
+    };
+    const armL = limb(root, -2.4, 6.0, 0, wing(-1));
+    const armR = limb(root, 2.4, 6.0, 0, wing(1));
+    return { root, legL, legR, armL, armR, head, tail, mats };
+  }
+
   // bonkus
   const fur = M('#9a5ae0'), furDark = M('#6a34a8'), horn = M('#f2e6c8'), mouth = M('#3a1030');
   const body = mesh(new THREE.DodecahedronGeometry(2.7, 1), fur, 0, 4.6, 0);
@@ -230,6 +350,28 @@ export function portrait(id: string): string {
       <rect x="24" y="48" width="52" height="44" rx="6" fill="#3fa8ff"/><rect x="38" y="58" width="24" height="24" rx="3" fill="#1d3c6e"/><circle cx="50" cy="70" r="7" fill="#7ff6ff"/>
       <rect x="28" y="20" width="44" height="28" rx="5" fill="#3fa8ff"/><rect x="33" y="28" width="34" height="8" rx="3" fill="#7ff6ff"/>
       <rect x="38" y="40" width="24" height="4" fill="#1d3c6e"/></g></svg>`;
+  }
+  if (id === 'magmox') {
+    return `<svg viewBox="0 0 100 100"><g stroke="#241614" stroke-width="2.5" stroke-linejoin="round">
+      <circle cx="15" cy="78" r="12" fill="#3a2e2e"/><circle cx="85" cy="78" r="12" fill="#3a2e2e"/>
+      <path d="M34 46h32l14 48H20z" fill="#5a4a48"/>
+      <path d="M50 2c4 8 10 10 8 20H42c-2-8 6-10 8-20z" fill="#ff7a1a"/>
+      <path d="M34 26l10-8h12l10 8 2 16-8 10H40l-8-10z" fill="#5a4a48"/>
+      <circle cx="42" cy="33" r="4.5" fill="#ffd23a"/><circle cx="58" cy="33" r="4.5" fill="#ffd23a"/>
+      <path d="M34 25l13 5M66 25l-13 5" stroke-width="4"/><rect x="39" y="42" width="22" height="5" rx="2" fill="#ff7a1a"/></g>
+      <path d="M42 56l6 9-5 8 8 14M62 60l-6 8 6 9" fill="none" stroke="#ff7a1a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  }
+  if (id === 'frostina') {
+    return `<svg viewBox="0 0 100 100"><g stroke="#23445c" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M22 56c-14 10-14 26-8 36l16-12zM78 56c14 10 14 26 8 36L70 80z" fill="#8fcdf0"/>
+      <ellipse cx="50" cy="70" rx="26" ry="26" fill="#eef8ff"/>
+      <path d="M36 66l5 8 5-8M54 66l5 8 5-8M45 77l5 8 5-8" fill="#8fcdf0"/>
+      <path d="M24 26L20 8l16 8M76 26L80 8l-16 8" fill="#8fcdf0"/>
+      <path d="M38 18l3-10 4 8 5-14 5 14 4-8 3 10z" fill="#9fe6ff"/>
+      <ellipse cx="50" cy="35" rx="28" ry="20" fill="#eef8ff"/>
+      <circle cx="38" cy="35" r="10" fill="#ffe36a"/><circle cx="62" cy="35" r="10" fill="#ffe36a"/>
+      <circle cx="39" cy="35" r="5" fill="#111"/><circle cx="61" cy="35" r="5" fill="#111"/>
+      <path d="M45 42h10l-5 10z" fill="#ffb02a"/></g></svg>`;
   }
   return `<svg viewBox="0 0 100 100"><g stroke="#24103a" stroke-width="2.5" stroke-linejoin="round">
     <path d="M30 26L18 10L34 20M70 26L82 10L66 20" fill="#f2e6c8"/>

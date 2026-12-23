@@ -124,7 +124,7 @@
 .st-team { font-size: 12px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; padding: 3px 0; border-radius: 8px; }
 .st-team.mon { background: rgba(255, 106, 74, .25); color: #ffb89a; }
 .st-team.army { background: rgba(90, 160, 255, .25); color: #9fd0ff; }
-.st-roles { grid-template-columns: repeat(6, 1fr); max-width: 760px; }
+.st-roles { grid-template-columns: repeat(8, 1fr); max-width: 760px; }
 .st-roles .st-card b { font-size: 13px; }
 @media (max-width: 600px) { .st-roles { grid-template-columns: repeat(3, 1fr); } .st-team-row { display: none; } }
 .st-tag { font-style: normal; font-size: 11px; font-weight: 900; letter-spacing: 1px; padding: 2px 6px; border-radius: 6px; vertical-align: middle; }

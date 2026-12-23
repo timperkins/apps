@@ -19,6 +19,7 @@ import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
   HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, SLAM, TRUCK, ZK, ZOMBIES, ZS, colossusWave, hpCost, maxHp, step,
   type Body, type Phase, type Save, type ToFriend, type ToHost,
+  checkpoint,
 } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -211,7 +212,7 @@ const game: GameModule = {
         }
         case 'msg': toast(m.text); break;
         case 'over':
-          banner('💀 The zombies got everyone!', `You made it to wave ${m.wave}. Starting over in 10 seconds…`);
+          banner('💀 The zombies got everyone!', `You made it to wave ${m.wave}. ${checkpoint(m.wave) ? `Back to wave ${checkpoint(m.wave) + 1} with everything you built` : 'Starting over'} in 10 seconds…`);
           sound('lose');
           recordStat(GAME_ID, 'Games played');
           partyRoundOver(GAME_ID);

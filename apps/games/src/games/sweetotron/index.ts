@@ -203,7 +203,7 @@ const game: GameModule = {
       canvas.height = Math.round(H * dpr);
       L.top = 62;
       L.floor = Math.max(44, Math.min(70, H * 0.11));
-      L.lh = Math.max(30, (H - L.top - L.floor) / N);
+      L.lh = Math.max(30, (H - L.top - L.floor) / Math.max(6, shownLanes()));
       L.mw = Math.max(60, Math.min(140, L.lh * 1.5));
       L.cw = Math.max(36, Math.min(90, L.lh * 1.05));
       L.beltX0 = 8 + L.mw;
@@ -262,6 +262,7 @@ const game: GameModule = {
       sfx.buy();
       bounce[li] = 1;
       recompute();
+      if (S.machines[li] === n) layout();
       if (S.machines[li] === n) toast(`<b>${LINES[li].machine}!</b> It makes ${LINES[li].candy}s on its own.`);
       render(true);
     };
@@ -566,7 +567,7 @@ const game: GameModule = {
       c.fillStyle = '#ffeaf3';
       c.fillRect(0, 0, W, H);
       const shown = shownLanes();
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < Math.max(6, shown); i++) {
         const y = laneY(i);
         const l = LINES[i];
         const owned = S.machines[i];

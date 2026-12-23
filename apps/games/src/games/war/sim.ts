@@ -3,7 +3,7 @@
 import {
   BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
-  OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
+  COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
   lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, spaceOf, squadLimit,
 } from './data';
 
@@ -115,6 +115,8 @@ export class Host {
   boss: (Ent & { cd: number; tgt: Ent | null }) | null = null;
   chest: { x: number; y: number; left: number } | null = null;
   event: { k: string; left: number } | null = null;
+  private behind = new Set<number>();
+  private toldBehind = new Set<number>();
   nextEvent = 0;
   winner = -1;
   private fx: Fx[] = [];
@@ -209,6 +211,7 @@ export class Host {
     const order = ps.sort(() => Math.random() - 0.5);
     order.forEach((p, i) => this.setUp(p, i));
     this.units = []; this.hits = []; this.meteors = []; this.boss = null; this.chest = null; this.event = null;
+    this.behind.clear(); this.toldBehind.clear();
     this.clock = 0; this.nextEvent = 95; this.winner = -1; this.otSaid = false;
     this.phase = 'count'; this.left = 3;
     return true;
@@ -252,7 +255,23 @@ export class Host {
     let inc = (BASE_INCOME + p.ext * EXT_INCOME * drillMult(p.drill));
     if (p.bot) inc *= DIFFS[p.diff].income;
     if (this.event?.k === 'rush') inc *= 2;
+    if (this.behind.has(p.id)) inc *= COMEBACK.pay;
     return inc;
+  }
+  /** What a player's mines make, before any bonus. */
+  private digs(p: Player) { return BASE_INCOME + p.ext * EXT_INCOME * drillMult(p.drill); }
+  /** Comeback gold: a minute in, anyone earning far less than the leader gets paid more until they catch up. */
+  private checkBehind(ps: Player[]) {
+    if (this.clock < COMEBACK.from) return;
+    const top = Math.max(...ps.map((p) => this.digs(p)));
+    for (const p of ps) {
+      const was = this.behind.has(p.id), now = this.digs(p) < top * (was ? COMEBACK.stop : COMEBACK.start);
+      if (now === was) continue;
+      if (now) {
+        this.behind.add(p.id);
+        if (!p.bot && !this.toldBehind.has(p.id)) { this.toldBehind.add(p.id); this.say('📈 Comeback gold! You earn 40% more until you catch up.', p.id); }
+      } else this.behind.delete(p.id);
+    }
   }
   extPrice(p: Player) { return Math.round(extCost(p.ext) * (p.banner === 2 ? 0.9 : 1)); }
   private pay(p: Player, cost: number) {
@@ -486,6 +505,7 @@ export class Host {
     if (this.clock > OVERTIME && !this.otSaid) { this.otSaid = true; this.say('⏰ Overtime! The ground shakes: castles crumble, no more repairs, and soldiers hit harder every minute.'); }
     // Overtime: the ground shakes and castles crumble a little more every minute, so every war ends
     const crumble = this.clock > OVERTIME ? 0.003 * (1 + (this.clock - OVERTIME) / 60) : 0;
+    this.checkBehind(ps);
     for (const p of ps) {
       if (crumble) { p.castle.hp -= p.castle.max * crumble * dt; if (p.castle.hp <= 0) { this.kill(p.castle, -1); if (this.phase !== 'war') return; continue; } }
       p.gold += this.income(p) * dt;

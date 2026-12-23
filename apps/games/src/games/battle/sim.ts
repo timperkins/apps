@@ -76,6 +76,8 @@ export const LOOT = { weapon: 0, ammo: 1, med: 2 } as const;
 export const START_SECS = 5, OVER_SECS = 7, RESPAWN_LATE = 15;
 /** The storm: waits, then closes in to a small circle. */
 export const STORM = { wait: 75, shrink: 100, endR: 5, dps: 5, lateDps: 12 };
+/** Once only bots are left, the storm's clock runs this many extra seconds each second. */
+const HURRY = 7;
 export type Phase = 'start' | 'fight' | 'over';
 
 // ---------- messages ----------
@@ -136,6 +138,12 @@ function pick<T extends { ground: number; chest: number }>(list: T[], key: 'grou
   return W.pistol;
 }
 
+/** A weapon worth finding: one of the strong ones chests are known for. */
+function pickGood(): number {
+  const good = WEAPONS.map((x, i) => ({ x, i })).filter(({ x }) => x.chest >= 7);
+  return good[Math.floor(Math.random() * good.length)].i;
+}
+
 export class Host {
   players = new Map<number, P>();
   world: World;
@@ -153,6 +161,9 @@ export class Host {
   out: { to: number; m: ToFriend }[] = [];
   private loot = new Map<number, Loot>();
   private opened = new Set<number>();
+  /** Who has had their lucky first chest this round. */
+  private lucky = new Set<number>();
+  private hurrySent = 0;
   private projs: Proj[] = [];
   private nextId = 0;
   private nextBot = 1000;
@@ -245,6 +256,7 @@ export class Host {
     this.winner = '';
     this.projs = [];
     this.opened.clear();
+    this.lucky.clear();
     this.loot.clear();
     for (const [x, y, z] of this.world.spots) {
       const r = Math.random();
@@ -346,7 +358,11 @@ export class Host {
     this.opened.add(i);
     this.chestsDirty = true;
     const [x, y, z] = this.world.chests[i];
-    const items: [number, number][] = [[LOOT.weapon, pick(WEAPONS, 'chest')], [LOOT.ammo, 0]];
+    // your first chest of the round is always a good one, so a bad start doesn't lose you the round
+    const first = !p.bot && !this.lucky.has(p.id);
+    if (first) this.lucky.add(p.id);
+    const items: [number, number][] = [[LOOT.weapon, first ? pickGood() : pick(WEAPONS, 'chest')], [LOOT.ammo, 0]];
+    if (first) items.push([LOOT.med, 0]);
     if (Math.random() < 0.45) items.push([LOOT.ammo, 0]);
     if (Math.random() < 0.35) items.push([LOOT.med, 0]);
     // things pop out toward whoever opened it
@@ -643,6 +659,11 @@ export class Host {
       this.newRound(m);
     }
     if (this.phase === 'fight') {
+      // only bots left? The storm hurries in, so knocked-out players aren't stuck waiting
+      if (this.humans() > 0 && ![...this.players.values()].some((p) => !p.bot && p.dead === DEAD.alive)) {
+        this.fightAt -= dt * HURRY;
+        if (t - this.hurrySent > 1) { this.hurrySent = t; this.stateDirty = true; }
+      }
       const [r0t, r1t, r0, r1] = this.ring();
       const ringR = t < r0t ? r0 : t > r1t ? r1 : r0 + (r1 - r0) * ((t - r0t) / (r1t - r0t));
       for (const p of this.players.values()) {

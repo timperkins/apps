@@ -24,6 +24,9 @@ export const DRAGONS: Dragon[] = [
   { id: 'shadow', name: 'Shadow Dragon', gps: 26000, cost: 2e7, blurb: 'Sneaks into castles and takes the treasure.', body: '#3d3550', belly: '#8e7fb0', wing: '#1e1a2b', size: 1.15 },
   { id: 'sun', name: 'Sun Dragon', gps: 160000, cost: 3.3e8, blurb: 'Turns sunlight into solid gold.', body: '#ffd23a', belly: '#fff6c2', wing: '#f29a1a', size: 1.25 },
   { id: 'elder', name: 'Elder Dragon', gps: 1e6, cost: 5.1e9, blurb: 'Older than the mountains. Knows where ALL the gold is.', body: '#c23b4e', belly: '#ffcf9e', wing: '#7a1f2e', size: 1.4 },
+  { id: 'ocean', name: 'Deep Sea Dragon', gps: 6.5e6, cost: 7.5e10, blurb: 'Brings up sunken pirate ships, one bite at a time.', body: '#12a59a', belly: '#c9fff0', wing: '#0b5f7d', size: 1.46 },
+  { id: 'rainbow', name: 'Rainbow Dragon', gps: 4.3e7, cost: 1e12, blurb: 'There really is gold at the end of the rainbow. It ate it.', body: '#ff4fa0', belly: '#fff27a', wing: '#36c8ff', size: 1.52 },
+  { id: 'galaxy', name: 'Galaxy Dragon', gps: 2.9e8, cost: 1.4e13, blurb: 'So big it wears a planet as a ring.', body: '#4a2fd0', belly: '#ff9df5', wing: '#140a4a', size: 1.6 },
 ];
 
 export const GROWTH = 1.15;
@@ -76,6 +79,9 @@ const DRAGON_UP_NAMES: Record<string, string[]> = {
   shadow: ['Quiet Wings', 'Sneaky Smile', 'Lock Picker', 'Castle Map', 'Midnight Raid'],
   sun: ['Golden Glow', 'Sunbeam Breath', 'Solar Wings', 'Dawn Flight', 'Second Sun'],
   elder: ['Ancient Wisdom', 'Old Map', 'Mountain Memory', 'Elder Council', 'Dragon Legend'],
+  ocean: ['Bubble Breath', 'Pirate Map', 'Whale Friends', 'Tidal Wings', 'Sunken City'],
+  rainbow: ['Pot of Gold', 'Color Roar', 'Double Rainbow', 'Prism Scales', 'Sky Bridge'],
+  galaxy: ['Star Snacks', 'Comet Tail', 'Moon Nest', 'Black Hole Purse', 'Whole Universe'],
 };
 
 function build(): Upgrade[] {

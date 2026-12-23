@@ -175,6 +175,8 @@ export class Game {
   /** Total obsidian a player has earned for all the lava they ever made. */
   obsidianFor(allLava: number) { return Math.floor(Math.sqrt(allLava / ERUPT_MIN)); }
   eruptGain() { return Math.max(0, this.obsidianFor(this.s.allLava) - this.s.obsidian); }
+  /** How many times faster everything gets if you erupt now. */
+  eruptBoost() { return (1 + (this.s.obsidian + this.eruptGain()) * OBSIDIAN_BONUS) / (1 + this.s.obsidian * OBSIDIAN_BONUS); }
   canErupt() { return this.s.runLava >= ERUPT_MIN && this.eruptGain() > 0; }
 
   /** Mega Eruption: lose workers, upgrades and lava; get obsidian that makes everything faster forever. */

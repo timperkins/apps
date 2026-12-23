@@ -29,6 +29,8 @@ const CARDS: Card[] = [
   { id: 'smash', icon: '🪨', name: 'Cactus smasher', note: 'Cactuses, mud and birds can’t slow you.', max: 1 },
 ];
 
+/** Super bounce: tap within `window` seconds of landing to go `speed` faster (0.18 = 18%) and `up` higher. */
+const SUPER = { window: 0.24, speed: 0.18, up: 300 };
 type UId = 'sling' | 'bounce' | 'fuel' | 'thrust' | 'wings' | 'luck' | 'magnet' | 'aero';
 const UPGRADES: { id: UId; name: string; icon: string; desc: string; base: number }[] = [
   { id: 'sling', name: 'Slingshot', icon: '🪃', desc: 'Launch harder', base: 30 },
@@ -215,6 +217,7 @@ const game: GameModule = {
     let tab: 'up' | 'missions' | 'skins' = 'up';
     // throw state
     let bx = 0, bh = 0, vx = 0, vh = 0, roll = 0, fuel = 0, maxH = 0, stillT = 0, angle = 0.7, power = 0.5, aimT = 0, throwT = 0;
+    let tapT = -9, lastTapT = -9, chain = 0, supers = 0; // super bounces
     let seeds = 0, shrooms = 0, balloons = 0, bounces = 0, boosting = false, diving = false, gliding = false, flapping = false, reachedMoon = false;
     let objs: Obj[] = [];
     let genTo = 0;
@@ -294,6 +297,7 @@ const game: GameModule = {
     function newThrow() {
       friends.playing(true);
       bx = 60; bh = groundH(60) + 70; vx = 0; vh = 0; roll = 0; maxH = 0; stillT = 0; seeds = 0; shrooms = 0; balloons = 0; bounces = 0; throwT = 0;
+      tapT = lastTapT = -9; chain = 0; supers = 0;
       resetPerks(); nextCard = 400;
       fuel = ul('fuel') > 0 ? 1 + 0.75 * ul('fuel') : 0; reachedMoon = false;
       objs = []; genTo = 0; gen = rng(friends.on ? friends.seed() : save.day * 7919 + 13); parts = []; pops = [];
@@ -306,6 +310,11 @@ const game: GameModule = {
       const sp2 = sp * (0.45 + 0.55 * power) * (modOn('mega') ? 2.2 : 1);
       vx = Math.cos(angle) * sp2; vh = Math.sin(angle) * sp2;
       mode = 'fly'; sfx.twang(); sfx.squeak();
+    }
+    /** A tap in the air. Only a fresh one counts, so mashing doesn't work. */
+    function airTap() {
+      tapT = throwT - lastTapT < 0.35 ? -9 : throwT;
+      lastTapT = throwT;
     }
     function finish(moon = false) {
       mode = 'done'; friends.playing(false); sfx.rocket(false); boosting = false;
@@ -450,7 +459,22 @@ const game: GameModule = {
         if (vn < 0) {
           const e = Math.min(0.97, 0.32 + 0.045 * ul('bounce') + perk('bounce') * 0.1 + (modOn('bouncy') ? 0.45 : 0));
           vx -= (1 + e) * vn * ux; vh -= (1 + e) * vn * uh;
-          if (-vn > 120) { bounces++; sfx.bump(); for (let i = 0; i < 5; i++) parts.push({ x: bx, h: gh, vx: (Math.random() - 0.5) * 120, vh: Math.random() * 100, life: 0.5, c: zoneAt(bx).dirt, r: 3 + Math.random() * 3 }); }
+          if (-vn > 120) {
+            // tapped just before landing: a super bounce that keeps going
+            const early = throwT - tapT;
+            if (early >= 0 && early < SUPER.window && !diving) {
+              supers++; chain++;
+              const pep = 0.85 ** (supers - 1); // each one in a throw gives a little less, so every throw still ends
+              vx = Math.max(vx, 0) * (1 + SUPER.speed * pep) + 60 * pep; vh = Math.max(vh, 0) + SUPER.up * pep;
+              seeds += 5 * chain * seedWorth(); sfx.boing(); stillT = 0;
+              pops.push({ x: bx, h: bh + 40, s: chain > 1 ? `⭐ SUPER BOUNCE ×${chain}!` : '⭐ SUPER BOUNCE!', life: 1.3 });
+              for (let i = 0; i < 14; i++) parts.push({ x: bx, h: gh, vx: (Math.random() - 0.5) * 420, vh: 60 + Math.random() * 260, life: 0.7, c: i % 2 ? '#ffe04a' : '#fff', r: 4 + Math.random() * 4 });
+            } else {
+              if (early >= SUPER.window && early < 0.7) pops.push({ x: bx, h: bh + 40, s: 'Too early!', life: 0.9 });
+              chain = 0;
+            }
+            tapT = -9;
+            bounces++; sfx.bump(); for (let i = 0; i < 5; i++) parts.push({ x: bx, h: gh, vx: (Math.random() - 0.5) * 120, vh: Math.random() * 100, life: 0.5, c: zoneAt(bx).dirt, r: 3 + Math.random() * 3 }); }
         }
         const fric = zoneAt(bx).deco === 'snow' ? 0.12 : 0.55 - 0.035 * ul('bounce');
         vx -= vx * fric * dt; // rolling friction
@@ -688,6 +712,14 @@ const game: GameModule = {
         ctx.fillStyle = INK; ctx.fillRect(10, 146, 124, 18); ctx.fillStyle = '#ffb02a'; ctx.fillRect(12, 148, 120 * Math.min(1, fuel / max), 14);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('⛽ ROCKET (hold)', 16, 149);
       }
+      // about to land: a ring closes in on the hamster, and turns gold when it's time to tap
+      const gap = bh - groundH(bx) - 14, landIn = vh < -120 && gap > 0 ? gap / -vh : 9;
+      if (landIn < 0.9 && !diving) {
+        const now = landIn < SUPER.window;
+        ctx.lineWidth = now ? 7 : 4; ctx.strokeStyle = now ? '#ffe04a' : 'rgba(255,255,255,.75)';
+        ctx.beginPath(); ctx.arc(sx(bx), sy(bh), 26 + landIn * 90, 0, Math.PI * 2); ctx.stroke();
+        if (supers < 3) { ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = INK; const s = now ? 'TAP!' : 'Tap as you land…'; ctx.strokeText(s, sx(bx), sy(bh) - 70); ctx.fillStyle = now ? '#ffe04a' : '#fff'; ctx.fillText(s, sx(bx), sy(bh) - 70); ctx.textAlign = 'left'; }
+      }
       // a little arrow pointing at the moon
       if (bh > 2000) {
         const pr = Math.min(1, bh / MOON_H);
@@ -763,6 +795,7 @@ const game: GameModule = {
         if (mode === 'aim' || mode === 'power') press();
         else if (mode === 'done' || mode === 'shop') { if (e.code === 'Enter' || mode === 'done') newThrow(); }
       }
+      if (mode === 'fly' && e.code === 'Space' && !e.repeat) airTap();
       keys.add(e.code);
       if (e.code === 'KeyW' && !e.repeat && mode === 'fly') { finish(); return; }
       if (e.code === 'Escape' && (mode === 'fly' || mode === 'aim' || mode === 'power')) { if (mode === 'fly') finish(); else shop(); }
@@ -771,7 +804,7 @@ const game: GameModule = {
     window.addEventListener('keyup', onKey);
     const onBlur = () => { keys.clear(); held = false; flapHeld = false; };
     window.addEventListener('blur', onBlur);
-    cv.addEventListener('pointerdown', (e) => { if (mode === 'aim' || mode === 'power') press(); else if (mode === 'fly') { held = true; cv.setPointerCapture(e.pointerId); } });
+    cv.addEventListener('pointerdown', (e) => { if (mode === 'aim' || mode === 'power') press(); else if (mode === 'fly') { airTap(); held = true; cv.setPointerCapture(e.pointerId); } });
     const up = () => { held = false; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     flapBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); flapHeld = true; flapBtn.setPointerCapture(e.pointerId); });
