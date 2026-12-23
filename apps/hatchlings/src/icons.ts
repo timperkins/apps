@@ -260,6 +260,7 @@ interface FaceLook {
   shirt?: string;
   old?: boolean;
   child?: boolean;
+  mood?: 'grin' | 'sad' | 'shock' | 'sleep' | 'sick' | 'cold' | 'yum' | 'dizzy';
   after?: () => void;
 }
 
@@ -296,38 +297,84 @@ function portrait(o: FaceLook) {
   }
   if (o.old) for (let i = 0; i < 3; i++) line([[-12, -24 + i * 3.6], [0, -25 + i * 3.6], [12, -24 + i * 3.6]], blend(skin, '#5a1f14', 0.35), 0.8);
   c.restore();
+  const shut = o.mood === 'sleep' || o.mood === 'yum' || o.mood === 'grin';
+  const wide = o.mood === 'shock' ? 1.7 : 1;
   // eyes
   for (const s of [-1, 1]) {
+    if (shut) {
+      c.strokeStyle = '#2a160e';
+      c.lineWidth = 2;
+      c.beginPath();
+      if (o.mood === 'sleep') c.arc(s * 10, -9, 5.4, 0.4, Math.PI - 0.4);
+      else c.arc(s * 10, -3, 5.4, Math.PI + 0.4, -0.4);
+      c.stroke();
+      line([[s * 4.5, -14], [s * 10, -17], [s * 16, -14]], blend(hair, '#0c0806', 0.25), 2.4);
+      continue;
+    }
     c.save();
     c.beginPath();
-    c.ellipse(s * 10, -6, 5.6, o.child ? 4 : 3.1, 0, 0, Math.PI * 2);
+    c.ellipse(s * 10, -6, 5.6, (o.child ? 4 : 3.1) * wide, 0, 0, Math.PI * 2);
     c.clip();
-    eyeball(c, s * 10, -6, 5.6, '#5a3a1e');
+    if (wide > 1) {
+      c.fillStyle = '#f4f0ea';
+      c.fillRect(s * 10 - 7, -14, 14, 16);
+      eyeball(c, s * 10, -6, 2.8, '#5a3a1e');
+    } else eyeball(c, s * 10 + (o.mood === 'dizzy' ? s * -3 : 0), -6, o.mood === 'dizzy' ? 3.4 : 5.6, '#5a3a1e');
     c.restore();
     c.strokeStyle = '#1c100a';
     c.lineWidth = 1.4;
     c.beginPath();
-    c.ellipse(s * 10, -6, 5.8, o.child ? 4.2 : 3.3, 0, Math.PI, 0);
+    c.ellipse(s * 10, -6, 5.8, (o.child ? 4.2 : 3.3) * wide, 0, Math.PI, 0);
     c.stroke();
-    line([[s * 4.5, -13.5], [s * 10, -15.5], [s * 16, -13]], blend(hair, o.old ? '#ffffff' : '#0c0806', 0.25), 2.4);
+    const sad = o.mood === 'sad' || o.mood === 'shock' || o.mood === 'cold' || o.mood === 'sick' ? 3.5 : 0;
+    line([[s * 4.5, -13.5 - sad], [s * 10, -15.5 - sad * 0.6], [s * 16, -13]], blend(hair, o.old ? '#ffffff' : '#0c0806', 0.25), 2.4);
   }
   // nose and mouth
   dab(3, 2, 4.5, 8, deep, 0.42);
   shine(-1, 0, 2, 7, 0, 0.45);
   for (const s of [-1, 1]) dab(s * 2.8, 6.3, 1.8, 1.2, '#3a120a', 0.85);
-  const m = new Path2D();
-  m.moveTo(-8, 12);
-  m.quadraticCurveTo(0, 13.6, 8, 12);
-  m.quadraticCurveTo(0, 21, -8, 12);
-  c.fillStyle = '#5a1614';
-  c.fill(m);
-  c.fillStyle = '#f2ebe0';
-  c.beginPath();
-  c.ellipse(0, 13.7, 5.6, 1.6, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = blend(skin, '#a83a34', 0.55);
-  c.lineWidth = 1.8;
-  c.stroke(m);
+  if (o.mood === 'sad' || o.mood === 'sick' || o.mood === 'dizzy') {
+    c.strokeStyle = blend(skin, '#7a1a18', 0.75);
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.arc(0, 21, 8, Math.PI + 0.6, -0.6);
+    c.stroke();
+  } else if (o.mood === 'shock') {
+    solid(c, oval(0, 16, 6, 8.5), '#3c0c0c', 3, 0);
+    dab(0, 21, 4, 3, '#b8483e', 0.8);
+  } else if (o.mood === 'sleep') {
+    solid(c, oval(0, 14, 3.4, 3), '#3c0c0c', 1, 0);
+  } else if (o.mood === 'cold') {
+    c.fillStyle = '#f2ebe0';
+    c.fill(box(-9, 11, 18, 7, 2));
+    for (let i = -8; i <= 8; i += 3) line([[i, 11], [i, 18]], 'rgba(60,30,30,0.6)', 0.8);
+    line([[-9, 14.5], [9, 14.5]], 'rgba(60,30,30,0.8)', 1);
+  } else {
+    const m = new Path2D();
+    m.moveTo(-8, 12);
+    m.quadraticCurveTo(0, 13.6, 8, 12);
+    m.quadraticCurveTo(0, 21, -8, 12);
+    c.fillStyle = '#5a1614';
+    c.fill(m);
+    c.fillStyle = '#f2ebe0';
+    c.beginPath();
+    c.ellipse(0, 13.7, 5.6, 1.6, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = blend(skin, '#a83a34', 0.55);
+    c.lineWidth = 1.8;
+    c.stroke(m);
+    if (o.mood === 'grin' || o.mood === 'yum') {
+      const wideMouth = new Path2D('M-11 10 Q0 13 11 10 Q8 24 0 24 Q-8 24 -11 10 Z');
+      c.fillStyle = '#4a1210';
+      c.fill(wideMouth);
+      c.save();
+      c.clip(wideMouth);
+      c.fillStyle = '#f6f0e6';
+      c.fillRect(-12, 9, 24, 6);
+      dab(0, 23, 8, 5, '#c0504a', 1);
+      c.restore();
+    }
+  }
   if (o.beard) {
     const b = outline([[-25, -4], [-20, 5], [-9, 9.5], [0, 10.5], [9, 9.5], [20, 5], [25, -4], [22, 20], [9, 33], [-9, 33], [-22, 20]]);
     c.save();
@@ -2633,7 +2680,818 @@ const P: Record<string, () => void> = {
     solid(c, tube([[0, -34], [0, 48]], [6, 7]), mat('wood', '#8a5a30', 30), 2);
     solid(c, tube([[-42, -20], [-20, -36], [20, -36], [42, -20]], [3, 10, 10, 3]), mat('metal', '#8c959a', 30), 3, 0.4);
   },
+  // ---- moods, jobs and more things ----
+  '😊': () => portrait({ skin: '#d9a47c', hair: '#4a2e1c', style: 'short', shirt: '#4a7a5c', mood: 'grin' }),
+  '😋': () =>
+    portrait({ skin: '#c98d62', hair: '#2c1c14', style: 'curly', shirt: '#b8662c', mood: 'yum', after: () => solid(c, oval(6, 22, 4, 5.4, -0.4), '#c8564e', 2, 0.3) }),
+  '😱': () => {
+    portrait({ skin: '#dcb090', hair: '#6a4a2c', style: 'short', shirt: '#3c5a8a', mood: 'shock' });
+    for (const s of [-1, 1]) solid(c, outline([[s * 34, 50], [s * 22, 30], [s * 19, 4], [s * 25, 0], [s * 29, 10], [s * 36, 26], [s * 46, 48]]), '#cf9a78', 5, 0.16);
+  },
+  '🥶': () => {
+    portrait({ skin: '#9db8cc', hair: '#c8d8e2', style: 'short', shirt: '#3c5a7a', mood: 'cold' });
+    for (let i = 0; i < 9; i++) solid(c, tube([[-24 + i * 6, -34 + Math.abs(i - 4) * 2], [-24 + i * 6, -24 + ((i * 7) % 9)]], [4, 0.6]), '#dff0fa', 1.2, 0.5);
+    for (let i = 0; i < 14; i++) dab(((i * 37) % 80) - 40, ((i * 53) % 84) - 42, 2.4, 2.4, '#ffffff', 0.9);
+  },
+  '😵': () => {
+    portrait({ skin: '#d9b48c', hair: '#4a2e1c', style: 'short', shirt: '#7a4a6a', mood: 'dizzy' });
+    for (let i = 0; i < 3; i++) gilt(Math.cos(i * 2.1) * 32, -40 + Math.sin(i * 2.1) * 6, 6, i);
+  },
+  '😴': () => {
+    portrait({ skin: '#d9a47c', hair: '#3a2418', style: 'short', shirt: '#5a6a9a', mood: 'sleep' });
+    P['💤']();
+  },
+  '😢': () => {
+    portrait({ skin: '#dfa982', hair: '#7a5230', style: 'short', shirt: '#4a6a8c', mood: 'sad' });
+    for (const [x, y] of [[-12, 6], [12, 2]] as Pt[]) solid(c, new Path2D(`M${x} ${y - 6} Q${x + 5} ${y + 3} ${x} ${y + 6} Q${x - 5} ${y + 3} ${x} ${y - 6}Z`), '#8cc4e8', 2, 0.6);
+  },
+  '🤢': () => portrait({ skin: '#a3b36a', hair: '#3a2c1c', style: 'short', shirt: '#6a6a5a', mood: 'sick' }),
+  '😬': () => portrait({ skin: '#d9a47c', hair: '#2c1c14', style: 'short', shirt: '#8a4a3a', mood: 'cold' }),
+  '🤫': () => {
+    portrait({ skin: '#c98d62', hair: '#1c1210', style: 'bun', shirt: '#5a3a6a' });
+    solid(c, tube([[4, 52], [2, 32], [0, 6]], [16, 11, 7]), '#c08458', 3.4, 0.18);
+    solid(c, oval(0, 8, 2.4, 3), '#ecc4a8', 1, 0.4);
+  },
+  '😀': () => portrait({ skin: '#dfa982', hair: '#7a5230', style: 'short', shirt: '#b8863a', mood: 'grin', child: true }),
+  '👤': () => {
+    solid(c, outline([[-14, 24], [14, 24], [40, 36], [46, 56], [-46, 56], [-40, 36]]), '#4a525c', 9);
+    solid(c, oval(0, -8, 24, 30), '#59626d', 9, 0.16);
+  },
+  '🙋': () => {
+    portrait({ skin: '#c98d62', hair: '#1c1210', style: 'long', shirt: '#2f7a8a', mood: 'grin' });
+    solid(c, tube([[34, 48], [42, 10], [38, -22]], [16, 11, 8]), '#c08458', 4, 0.16);
+    for (let i = 0; i < 4; i++) solid(c, tube([[34 + i * 3, -24], [31 + i * 5, -42 + Math.abs(i - 1.5) * 3]], [4.4, 3]), '#c98d62', 1.4, 0.2);
+  },
+  '🧑‍🌾': () =>
+    portrait({
+      skin: '#cf9870', hair: '#6a4424', style: 'short', shirt: '#a83a2e', beard: '#6a4424',
+      after: () => {
+        solid(c, outline([[-23, -24], [-21, -46], [0, -53], [21, -46], [23, -24]]), mat('cloth', '#c86a24', 24), 6, 0.2);
+        solid(c, tube([[-26, -25], [0, -28], [26, -25]], [11, 11, 11]), mat('fur', '#e8dcc4', 20), 4, 0.14);
+      },
+    }),
+  '💂': () =>
+    portrait({
+      skin: '#d9a47c', hair: '#3a2418', style: 'none', shirt: '#a8202a',
+      after: () => {
+        const p = outline([[-28, -14], [-30, -44], [0, -56], [30, -44], [28, -14], [0, -20]]);
+        solid(c, p, mat('fur', '#1c1a1e', 30), 8, 0.16);
+        hairs(p, '#2c2a30', 4, 300, 8, 50);
+        line([[-24, -12], [-18, 20], [0, 28], [18, 20], [24, -12]], '#c9a04a', 2.2);
+      },
+    }),
+  '🤠': () =>
+    portrait({
+      skin: '#cf9870', hair: '#5a3a20', style: 'short', shirt: '#8a4a2a', beard: '#5a3a20',
+      after: () => {
+        solid(c, outline([[-18, -26], [-19, -50], [-8, -56], [0, -50], [8, -56], [19, -50], [18, -26]]), mat('leather', '#8a5c30', 40), 6, 0.2);
+        solid(c, outline([[-50, -34], [-30, -26], [0, -24], [30, -26], [50, -34], [40, -18], [0, -12], [-40, -18]]), mat('leather', '#7a4e28', 40), 5, 0.2);
+      },
+    }),
+  '🕵️': () =>
+    portrait({
+      skin: '#d9a47c', hair: '#2c1c14', style: 'short', shirt: '#6a5a40',
+      after: () => {
+        solid(c, outline([[-20, -26], [-18, -52], [18, -52], [20, -26]]), mat('cloth', '#5a4a34', 20), 6);
+        c.fillStyle = '#1c1612';
+        c.fillRect(-20, -34, 40, 6);
+        solid(c, outline([[-40, -28], [0, -31], [40, -28], [34, -20], [0, -17], [-34, -20]]), mat('cloth', '#66553c', 20), 3);
+      },
+    }),
+  '🥷': () =>
+    portrait({
+      skin: '#d9a47c', hair: '#101014', style: 'none', shirt: '#1c1c24',
+      after: () => {
+        const p = new Path2D();
+        p.addPath(outline([[-28, -20], [-18, -44], [18, -44], [28, -20], [27, 14], [12, 32], [-12, 32], [-27, 14]]));
+        p.rect(-21, -13, 42, 14);
+        c.save();
+        c.clip(p, 'evenodd');
+        solid(c, outline([[-28, -20], [-18, -44], [18, -44], [28, -20], [27, 14], [12, 32], [-12, 32], [-27, 14]]), mat('cloth', '#26262f', 24), 9, 0.12);
+        c.restore();
+        solid(c, tube([[-26, -20], [0, -23], [26, -20]], [7, 7, 7]), mat('cloth', '#a8242a', 20), 2);
+      },
+    }),
+  '👹': () =>
+    portrait({
+      skin: '#b8302a', hair: '#1c1210', style: 'curly', shirt: '#3a2a20', mood: 'cold',
+      after: () => {
+        for (const s of [-1, 1]) {
+          solid(c, tube([[s * 14, -38], [s * 22, -48], [s * 20, -56]], [10, 7, 1]), '#e6d8b0', 3, 0.3);
+          solid(c, tube([[s * 7, 17], [s * 8.5, 7]], [4.6, 0.6]), '#f4ecd6', 1.2, 0.3);
+          line([[s * 3, -10], [s * 18, -20]], '#140a08', 4);
+        }
+      },
+    }),
+  '🧟': () =>
+    portrait({
+      skin: '#8a9a62', hair: '#2c2a1c', style: 'short', shirt: '#4a4438', mood: 'dizzy',
+      after: () => {
+        for (const [x, y, w] of [[-14, 6, 8], [15, -20, 7], [10, 12, 5]]) dab(x, y, w, w * 0.6, '#5a1a14', 0.7);
+        for (let i = 0; i < 4; i++) line([[-20 + i * 3.4, 2 + i], [-18 + i * 3.4, 9 + i]], '#1c120c', 1.2);
+        for (const s of [-1, 1]) dab(s * 10, 1, 9, 5, '#2a1a24', 0.6);
+      },
+    }),
+  '💀': () => {
+    const bone = '#e4dcc6';
+    solid(c, outline([[-14, 14], [14, 14], [15, 36], [8, 42], [-8, 42], [-15, 36]]), mat('stone', bone, 90), 6);
+    solid(c, outline([[-22, -40], [22, -40], [36, -16], [30, 8], [18, 20], [-18, 20], [-30, 8], [-36, -16]]), mat('stone', bone, 120), 13, 0.18);
+    for (const s of [-1, 1]) solid(c, oval(s * 14, -6, 9.4, 10.4, s * 0.2), '#120c0a', 3, 0);
+    solid(c, poly([[0, 2], [6, 14], [-6, 14]]), '#120c0a', 1.4, 0);
+    for (let i = -3; i <= 3; i++) line([[i * 4, 24], [i * 4, 36]], 'rgba(30,20,14,0.75)', 1.4);
+    line([[-13, 30], [13, 30]], 'rgba(30,20,14,0.75)', 1.4);
+    line([[8, -40], [12, -30], [8, -24]], 'rgba(60,44,30,0.6)', 1);
+  },
+  '🙈': () => {
+    head({ fur: '#7a5230', ear: 'round', inner: '#d8a888', muzzle: '#d8b090', w: 32 });
+    for (const s of [-1, 1]) {
+      solid(c, tube([[s * 46, 46], [s * 38, 14], [s * 18, -6]], [20, 16, 15]), mat('fur', '#6a4426', 30), 6);
+      for (let i = 0; i < 4; i++) solid(c, tube([[s * 22, -14 + i * 5], [s * 5, -14 + i * 5]], [6, 5]), '#c0957a', 2, 0.2);
+    }
+  },
+  '🦌': () => {
+    for (const s of [-1, 1]) {
+      solid(c, tube([[s * 9, -26], [s * 22, -38], [s * 26, -54]], [5, 4, 1.4]), '#b08a5c', 1.6, 0.2);
+      solid(c, tube([[s * 18, -36], [s * 34, -40], [s * 40, -50]], [4, 3, 1]), '#b08a5c', 1.4, 0.2);
+      solid(c, tube([[s * 24, -46], [s * 14, -54]], [3, 1]), '#b08a5c', 1);
+      leaf(s * 22, -14, 20, s > 0 ? -0.2 : Math.PI + 0.2, '#8a6038', 0.4);
+    }
+    head({ fur: '#9a6c40', ear: 'none', muzzle: '#c8a47c', w: 25, h: 34, nose: '#1c1412' });
+  },
+  '🫎': () => {
+    for (const s of [-1, 1]) solid(c, outline([[s * 8, -24], [s * 26, -26], [s * 34, -50], [s * 40, -36], [s * 48, -46], [s * 46, -24], [s * 34, -14], [s * 14, -18]]), mat('bark', '#a8865a', 60), 4);
+    head({ fur: '#5a3c26', ear: 'none', muzzle: '#8a6a4c', w: 26, h: 36, snout: 1.3 });
+  },
+  '🐐': () => {
+    for (const s of [-1, 1]) {
+      solid(c, tube([[s * 9, -28], [s * 20, -48], [s * 36, -44], [s * 40, -28]], [9, 8, 6, 1]), mat('bark', '#8a7a60', 40), 3);
+      leaf(s * 20, -12, 24, s > 0 ? 0.35 : Math.PI - 0.35, '#c8beb0', 0.36);
+    }
+    head({ fur: '#e2dacc', ear: 'none', muzzle: '#d0b8a4', w: 24, h: 32, eye: '#c8a03a', nose: '#8a5a50' });
+    solid(c, outline([[-7, 32], [7, 32], [2, 52], [-3, 52]]), mat('fur', '#d8cebc', 30), 3);
+  },
+  '🐆': () =>
+    head({
+      fur: '#d8a24a', ear: 'round', muzzle: '#f0e4cc', eye: '#8aa03a',
+      marks: () => {
+        const q = rnd(5);
+        for (let i = 0; i < 60; i++) dab((q() - 0.5) * 76, (q() - 0.7) * 66, 3.4, 3, '#1c120a', 0.95);
+      },
+    }),
+  '🐄': () => {
+    for (const s of [-1, 1]) {
+      solid(c, tube([[s * 18, -30], [s * 32, -36], [s * 34, -48]], [8, 6, 1]), '#e0d2b0', 2.4);
+      leaf(s * 28, -18, 22, s > 0 ? 0 : Math.PI, '#3a2c26', 0.42);
+    }
+    head({ fur: '#efeae2', ear: 'none', muzzle: '#dca898', w: 29, h: 36, snout: 1.35, nose: '#c08478', marks: () => { dab(-22, -16, 20, 24, '#1c1614', 1); dab(24, 8, 14, 20, '#1c1614', 1); } });
+  },
+  '🐧': () => {
+    shadow(c, 0, 44, 26, 6, 0.5);
+    for (const s of [-1, 1]) solid(c, oval(s * 10, 42, 10, 4), '#d88a24', 2);
+    solid(c, outline([[-14, -38], [14, -38], [26, -8], [28, 26], [16, 42], [-16, 42], [-28, 26], [-26, -8]]), mat('fur', '#1e242e', 40), 10);
+    solid(c, outline([[-8, -14], [8, -14], [18, 8], [16, 32], [0, 40], [-16, 32], [-18, 8]]), mat('fur', '#f0ece2', 40), 7);
+    dab(0, -10, 12, 6, '#e8b040', 0.8);
+    for (const s of [-1, 1]) { solid(c, tube([[s * 24, -10], [s * 34, 10], [s * 30, 26]], [9, 9, 3]), mat('fur', '#171c24', 40), 3); eye(s * 7, -29, 3); }
+    solid(c, poly([[-5, -25], [5, -25], [0, -15]]), '#d8902c', 2);
+  },
+  '🐊': () => {
+    shadow(c, 0, 30, 46, 6, 0.5);
+    const skin = mat('leather', '#566a34', 26);
+    solid(c, tube([[-48, 4], [-30, 14], [0, 14], [18, 8]], [3, 16, 24, 20]), skin, 7);
+    solid(c, tube([[14, 14], [34, 17], [48, 16]], [12, 8, 5]), mat('leather', '#6a7a42', 26), 3);
+    solid(c, tube([[12, 4], [32, 7], [49, 7]], [17, 9, 6]), skin, 4);
+    for (let i = 0; i < 7; i++) solid(c, poly([[21 + i * 4, 10], [24 + i * 4, 10], [22.5 + i * 4, 15]]), '#f2ead4', 0.8);
+    for (let i = 0; i < 10; i++) solid(c, poly([[-40 + i * 5.4, 6 - Math.sin(i / 3) * 4], [-34 + i * 5.4, 6 - Math.sin(i / 3) * 4], [-37 + i * 5.4, -3 - Math.sin(i / 3) * 5]]), '#43542a', 1);
+    for (const x of [-20, 6]) solid(c, tube([[x, 20], [x + 3, 30]], [10, 7]), skin, 3);
+    eye(16, -2, 3.6, '#c8a028', true);
+  },
+  '🦂': () => {
+    const sh = (k = 0) => mat('leather', blend('#8a4a1e', '#000000', k), 20);
+    solid(c, tube([[0, 20], [4, 38], [26, 38], [34, 14], [20, -4]], [12, 11, 9, 8, 6]), sh(), 4, 0.3);
+    solid(c, tube([[20, -4], [12, -8], [8, -2]], [9, 6, 0.8]), '#3a1a0c', 2, 0.4);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) solid(c, tube([[s * 6, 14 - i * 8], [s * 22, 10 - i * 10], [s * 28, 20 - i * 9]], [4, 3, 1]), sh(0.2), 1.2);
+      solid(c, tube([[s * 6, -20], [s * 22, -26], [s * 20, -38]], [6, 6, 8]), sh(), 2.4, 0.3);
+      solid(c, tube([[s * 20, -38], [s * 26, -50]], [8, 1]), sh(), 2);
+      solid(c, tube([[s * 18, -38], [s * 12, -48]], [7, 1]), sh(0.1), 2);
+    }
+    solid(c, outline([[-9, -26], [9, -26], [12, 0], [7, 24], [-7, 24], [-12, 0]]), sh(), 6, 0.3);
+    for (let i = 0; i < 6; i++) line([[-10, -14 + i * 6], [10, -14 + i * 6]], 'rgba(20,8,2,0.5)', 1.2);
+  },
+  '🦩': () => {
+    solid(c, tube([[2, 16], [4, 48]], [3, 2.4]), '#c87a72', 1);
+    solid(c, tube([[-6, 16], [-14, 28], [-2, 34]], [3, 2.6, 2.2]), '#c87a72', 1);
+    solid(c, tube([[14, 2], [30, -8], [12, -24], [18, -42], [30, -40]], [10, 7, 6, 6, 9]), mat('fur', '#e88a94', 30), 3);
+    solid(c, outline([[-36, 8], [-16, -8], [14, -6], [20, 8], [4, 22], [-20, 18]]), mat('fur', '#e07884', 40), 7);
+    solid(c, tube([[33, -39], [42, -34], [41, -28]], [6, 5, 1.4]), '#2a1c1c', 1.6);
+    eye(28, -41, 1.8, '#e0c040');
+  },
+  '🦞': () => {
+    const sh = mat('leather', '#b8301c', 24);
+    for (const s of [-1, 1]) {
+      line([[s * 4, -22], [s * 14, -46]], '#a02a18', 1.6);
+      for (let i = 0; i < 3; i++) solid(c, tube([[s * 8, i * 7], [s * 24, i * 8 - 2], [s * 28, i * 9 + 8]], [4, 3, 1]), sh, 1.2);
+      solid(c, tube([[s * 8, -10], [s * 26, -14], [s * 30, -28]], [6, 6, 8]), sh, 2.4);
+      solid(c, outline([[s * 22, -26], [s * 24, -48], [s * 34, -34], [s * 42, -46], [s * 42, -26], [s * 32, -20]]), sh, 4, 0.3);
+    }
+    solid(c, outline([[-9, -24], [9, -24], [13, 2], [8, 16], [-8, 16], [-13, 2]]), sh, 6, 0.3);
+    for (let i = 0; i < 4; i++) solid(c, box(-9 + i, 14 + i * 6, 18 - i * 2, 8, 4), sh, 2.6, 0.3);
+    for (const a of [-0.7, 0, 0.7]) solid(c, oval(Math.sin(a) * 11, 42, 5, 8, -a), sh, 2);
+    for (const s of [-1, 1]) ball(s * 5, -23, 2.6, '#120a0a');
+  },
+  // clothes and tools
+  '🧥': () => {
+    const f = mat('cloth', '#a84430', 30);
+    for (const s of [-1, 1]) solid(c, tube([[s * 20, -28], [s * 34, 0], [s * 36, 28]], [17, 14, 12]), f, 5);
+    solid(c, outline([[-16, -42], [16, -42], [27, -30], [25, 42], [-25, 42], [-27, -30]]), f, 9);
+    solid(c, outline([[-16, -44], [0, -14], [16, -44], [22, -34], [8, 0], [0, 8], [-8, 0], [-22, -34]]), mat('fur', '#e8dcc4', 26), 4);
+    line([[0, 6], [0, 41]], 'rgba(20,8,6,0.6)', 1.4);
+    for (let i = 0; i < 3; i++) ball(5, 12 + i * 11, 2.6, '#2a1c14');
+    for (const s of [-1, 1]) solid(c, box(s * 15 - 6, 20, 12, 10, 2), blend('#a84430', '#000000', 0.2), 2);
+  },
+  '🧢': () => {
+    solid(c, outline([[-34, 14], [-32, -18], [-6, -32], [22, -22], [30, 12]]), mat('cloth', '#2f62a8', 30), 10);
+    line([[-4, -30], [-10, 13]], 'rgba(10,20,50,0.45)', 1.2);
+    solid(c, outline([[-2, 12], [28, 6], [50, 20], [44, 28], [10, 24], [-34, 22]]), mat('cloth', '#254e8a', 30), 5);
+    ball(-4, -30, 3, '#2f62a8');
+  },
+  '🎩': () => {
+    solid(c, oval(0, 28, 46, 11), mat('cloth', '#1e1f26', 30), 5, 0.24);
+    solid(c, outline([[-26, 26], [-29, -40], [0, -46], [29, -40], [26, 26], [0, 34]]), mat('cloth', '#23252d', 30), 10, 0.22);
+    solid(c, oval(0, -39, 27, 6), '#2c2e38', 2, 0.2);
+    solid(c, outline([[-27, 6], [0, 13], [27, 6], [26, 22], [0, 30], [-26, 22]]), '#9c2028', 4, 0.24);
+  },
+  '⛑️': () => {
+    solid(c, outline([[-34, 16], [-32, -16], [0, -36], [32, -16], [34, 16]]), paint(c, '#b8bec6', -36, 20), 9, 0.4);
+    solid(c, tube([[-36, 16], [0, 22], [36, 16]], [10, 10, 10]), mat('metal', '#8a7040', 30), 3, 0.3);
+    for (const s of [-1, 1]) solid(c, tube([[s * 30, 4], [s * 44, -8], [s * 42, -34]], [11, 9, 1]), '#e8dab6', 3, 0.3);
+    solid(c, tube([[0, -34], [0, 18]], [7, 8]), mat('metal', '#8a7040', 30), 2, 0.3);
+  },
+  '🥾': () => {
+    solid(c, outline([[-24, -44], [8, -44], [10, -10], [34, 6], [44, 18], [42, 28], [-26, 28]]), mat('leather', '#8a5a30', 40), 9);
+    solid(c, box(-28, 26, 74, 12, 4), '#2a2220', 3);
+    for (let i = 0; i < 7; i++) c.clearRect(-22 + i * 10, 35, 4, 4);
+    solid(c, tube([[-24, -42], [9, -42]], [9, 9]), mat('fur', '#d8c8aa', 20), 3);
+    for (let i = 0; i < 4; i++) line([[2 + i * 3, -28 + i * 8], [14 + i * 5, -30 + i * 8]], '#e8d8b0', 2);
+  },
+  '⛸️': () => {
+    solid(c, outline([[-22, -44], [6, -44], [8, -14], [28, -2], [38, 10], [36, 20], [-24, 20]]), mat('leather', '#eeebe4', 40), 8);
+    for (let i = 0; i < 4; i++) line([[1 + i * 2, -34 + i * 8], [13 + i * 4, -36 + i * 8]], '#5a6a7a', 1.6);
+    for (const x of [-14, 24]) solid(c, box(x, 19, 5, 14, 1), mat('metal', '#a8b0b8', 20), 1.4);
+    solid(c, tube([[-30, 36], [30, 36], [44, 28]], [5, 5, 2]), mat('metal', '#c8d0d6', 20), 1.8, 0.5);
+  },
+  '🎣': () => {
+    solid(c, tube([[-40, 42], [10, -20], [34, -46]], [6, 3.4, 1.4]), mat('wood', '#9a6a38', 30), 1.4);
+    solid(c, tube([[-42, 45], [-28, 27]], [9, 8]), '#2a2220', 2);
+    solid(c, oval(-20, 24, 7, 7), mat('metal', '#a8b0b8', 20), 2.4, 0.5);
+    line([[34, -46], [34, 4]], 'rgba(230,238,244,0.9)', 1);
+    c.save();
+    c.translate(32, 22);
+    c.rotate(-1.2);
+    fishy(c, 0, 0, 1.15, '#c8763a');
+    c.restore();
+  },
+  '🪝': () => {
+    solid(c, tube([[4, -40], [4, 12], [-8, 32], [-26, 22], [-26, 6]], [7, 7, 8, 7, 1.4]), mat('metal', '#a8b0b8', 20), 2.4, 0.5);
+    c.strokeStyle = '#8c949c';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.arc(4, -42, 6, 0, 6.3);
+    c.stroke();
+  },
+  '🪧': () => {
+    solid(c, box(-4, -4, 8, 54, 1), mat('wood', '#7a5230', 30), 2);
+    solid(c, box(-42, -40, 84, 48, 3), mat('wood', '#b88850', 70), 4);
+    for (const y of [-24, -8]) line([[-41, y], [41, y]], 'rgba(50,26,10,0.45)', 1);
+    for (let i = 0; i < 3; i++) line([[-30, -30 + i * 14], [i === 2 ? 8 : 30, -30 + i * 14]], '#3a2414', 3.4);
+  },
+  '🛷': () => {
+    shadow(c, 0, 40, 44, 5, 0.5);
+    for (const y of [36, 28]) solid(c, tube([[-42, y], [26, y], [44, y - 12], [40, y - 24]], [4, 4, 4, 3]), mat('metal', '#a8322a', 20), 1.4, 0.4);
+    for (const x of [-28, 0, 24]) solid(c, tube([[x, 8], [x, 34]], [4, 4]), mat('wood', '#7a4e28', 20), 1.4);
+    for (let i = 0; i < 3; i++) solid(c, box(-40, -2 + i * 6, 76 + i * 2, 5, 2), mat('wood', '#b8834a', 60), 1.6);
+  },
+  '🪚': () => {
+    c.rotate(-0.35);
+    const p = new Path2D('M-14 -10 L48 -4 L48 10 ' + Array.from({ length: 15 }, (_, i) => `L${44 - i * 4} ${i % 2 ? 11 : 15}`).join(' ') + ' L-14 14 Z');
+    solid(c, p, mat('metal', '#c0c8ce', 40), 3, 0.4);
+    const h = new Path2D('M-46 -16 Q-46 -22 -38 -22 L-16 -20 Q-10 -18 -10 -8 L-10 14 Q-12 24 -22 24 L-38 22 Q-46 20 -46 12 Z M-36 -8 L-36 8 Q-36 12 -30 12 L-24 12 L-22 -10 L-32 -12 Q-36 -12 -36 -8 Z');
+    solid(c, h, mat('wood', '#a86a34', 40), 3);
+  },
+  '🪄': () => {
+    c.rotate(0.75);
+    solid(c, tube([[0, -30], [0, 46]], [6, 8]), '#1c1820', 2, 0.4);
+    solid(c, tube([[0, -40], [0, -26]], [6, 6]), '#f0ece2', 2, 0.3);
+    glow(c, 0, -40, 26, '#ffe08a', 1);
+    c.rotate(-0.75);
+    for (const [x, y, k] of [[14, -40, 6], [44, -14, 5], [10, -10, 4]]) gilt(x, y, k, x);
+  },
+  '🏮': () => {
+    glow(c, 0, 2, 50, '#ffb84a', 0.8);
+    c.strokeStyle = '#5a6068';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, -30, 16, Math.PI, 0);
+    c.stroke();
+    const g = c.createLinearGradient(0, -24, 0, 30);
+    g.addColorStop(0, '#ffcf6a');
+    g.addColorStop(0.5, '#fff6cc');
+    g.addColorStop(1, '#ff9a34');
+    solid(c, box(-18, -24, 36, 54, 9), g, 4, 0.3);
+    solid(c, outline([[-14, -24], [-8, -36], [8, -36], [14, -24]]), mat('metal', '#6a7278', 20), 2.4, 0.4);
+    solid(c, box(-22, 28, 44, 10, 3), mat('metal', '#6a7278', 20), 2.4, 0.4);
+    fire(c, 0, 8, 7, 1);
+    for (const x of [-18, 18]) line([[x, -20], [x, 28]], '#4a5258', 2.6);
+  },
+  '🛞': () => tire(c, 0, 0, 42, 0.2, 18),
+  '🔧': () => {
+    c.rotate(0.75);
+    solid(c, box(-6, -26, 12, 66, 5), mat('metal', '#9aa3aa', 30), 3, 0.4);
+    solid(c, new Path2D('M-17 -46 L-6 -40 L-6 -30 L6 -30 L6 -40 L17 -46 Q22 -26 8 -16 L-8 -16 Q-22 -26 -17 -46Z'), mat('metal', '#a8b1b8', 30), 4, 0.4);
+    c.fillStyle = '#1c2024';
+    c.fill(oval(0, 32, 3, 3));
+  },
+  '🛠️': () => {
+    c.save();
+    P['🔧']();
+    c.restore();
+    c.save();
+    P['🔨']();
+    c.restore();
+  },
+  '🧲': () => {
+    solid(c, new Path2D('M-32 -34 L-14 -34 L-14 6 A14 14 0 0 0 14 6 L14 -34 L32 -34 L32 8 A32 32 0 0 1 -32 8 Z'), paint(c, '#c0282c', -34, 40), 6, 0.4);
+    for (const x of [-32, 14]) solid(c, box(x, -44, 18, 16, 1), mat('metal', '#c8d0d6', 20), 3, 0.4);
+  },
+  '🧱': () => {
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) solid(c, box(-44 + x * 30 + (y % 2) * 12 - 6, -36 + y * 18, 28, 16, 1.6), mat('brick', blend('#a84e34', '#6a2c1c', ((x * 3 + y * 5) % 4) / 8), 90), 2.4);
+  },
+  '🎯': () => {
+    ['#e8e2d4', '#1c1c20', '#2c6aa8', '#b82a2c', '#e0b030'].forEach((k, i) => solid(c, oval(0, 0, 44 - i * 9, 44 - i * 9), mat('cloth', k, 26), i ? 1 : 4));
+    solid(c, tube([[2, -2], [34, -34]], [3, 3]), mat('wood', '#8a5a30', 20), 1);
+    for (const s of [-1, 1]) solid(c, outline([[30, -30], [30 + (s > 0 ? 14 : 2), -30 - (s > 0 ? 2 : 14)], [46, -46]]), '#b82a2c', 1.4);
+  },
+  '📖': () => {
+    shadow(c, 0, 34, 46, 6, 0.5);
+    solid(c, outline([[-48, -24], [0, -18], [48, -24], [48, 32], [0, 38], [-48, 32]]), mat('leather', '#6a3420', 40), 4);
+    for (const s of [-1, 1]) {
+      solid(c, new Path2D(`M0 -20 Q${s * 22} -34 ${s * 44} -26 L${s * 44} 28 Q${s * 22} 20 0 34 Z`), mat('snow', '#efe5cc', 80), 5, 0.08);
+      for (let i = 0; i < 6; i++) line([[s * 8, -14 + i * 7], [s * 36, -18 + i * 7]], 'rgba(50,36,24,0.6)', 1.3);
+    }
+  },
+  '📝': () => {
+    solid(c, box(-30, -42, 60, 84, 2), mat('snow', '#f0ead8', 90), 3, 0.08);
+    for (let i = 0; i < 7; i++) line([[-22, -30 + i * 10], [i === 6 ? 2 : 22, -30 + i * 10]], 'rgba(40,50,80,0.6)', 1.6);
+    solid(c, tube([[42, -18], [14, 28]], [8, 8]), '#d8a020', 2.4, 0.3);
+    solid(c, poly([[10, 26], [17, 31], [9, 38]]), '#e8cfa0', 1);
+  },
+  '📐': () => {
+    const p = new Path2D('M-42 40 L42 40 L-42 -42 Z M-26 26 L-26 -4 L6 26 Z');
+    solid(c, p, mat('wood', '#d0a050', 60), 2, 0.2);
+    for (let i = 0; i < 9; i++) line([[-34 + i * 8, 40], [-34 + i * 8, i % 2 ? 35 : 32]], '#3a2410', 1.2);
+  },
+  '🎟️': () => {
+    c.rotate(-0.25);
+    solid(c, new Path2D('M-46 -22 H46 V-7 A7 7 0 0 0 46 7 V22 H-46 V7 A7 7 0 0 0 -46 -7 Z'), mat('cloth', '#c88a30', 40), 3);
+    line([[22, -20], [22, 20]], 'rgba(60,30,6,0.6)', 1.6);
+    gilt(-10, 0, 13);
+  },
+  '🖨️': () => {
+    shadow(c, 0, 36, 44, 5, 0.5);
+    solid(c, box(-26, -42, 52, 34, 1), mat('snow', '#f2eee4', 60), 2, 0.05);
+    solid(c, box(-44, -14, 88, 42, 5), paint(c, '#5a626c', -14, 28), 6, 0.24);
+    solid(c, box(-30, 10, 60, 30, 1), mat('snow', '#f2eee4', 60), 2, 0.05);
+    ball(34, -4, 3, '#48d06a');
+    for (let i = 0; i < 3; i++) line([[-22, 20 + i * 6], [18, 20 + i * 6]], 'rgba(40,50,70,0.6)', 1.4);
+  },
+  '🕹️': () => {
+    solid(c, box(-38, 14, 76, 28, 6), mat('metal', '#2c323a', 40), 6, 0.2);
+    solid(c, tube([[0, 18], [6, -20]], [8, 7]), mat('metal', '#a8b0b8', 20), 2.4, 0.4);
+    ball(8, -30, 14, '#b8222a');
+    ball(-24, 18, 5.4, '#d8a020');
+  },
+  '🔫': () => {
+    solid(c, outline([[-8, -4], [12, -4], [6, 18], [2, 40], [-20, 38], [-12, 16]]), mat('leather', '#33383f', 24), 5, 0.24);
+    solid(c, box(-26, -26, 60, 24, 7), paint(c, '#4a78a8', -26, 0), 5, 0.35);
+    solid(c, tube([[-24, -15], [-46, -15]], [12, 9]), mat('metal', '#a8b0b8', 20), 3, 0.4);
+    glow(c, -48, -15, 13, '#6af0ff', 1);
+    for (let i = 0; i < 3; i++) line([[-14 + i * 10, -22], [-14 + i * 10, -8]], '#7ae8ff', 2.4);
+  },
+  // places
+  '🌌': () => {
+    solid(c, box(-46, -40, 92, 80, 6), '#070a18', 2, 0.1);
+    const q = rnd(9);
+    c.save();
+    c.clip(box(-46, -40, 92, 80, 6));
+    for (let i = 0; i < 60; i++) { const k = (q() - 0.5) * 2; dab(k * 50, -k * 26 + (q() - 0.5) * 26, 16, 10, ['#5a4aa8', '#a85a9a', '#3a6ac0'][i % 3], 0.22); }
+    for (let i = 0; i < 130; i++) dab((q() - 0.5) * 92, (q() - 0.5) * 80, 1.1 + q(), 1.1 + q(), '#ffffff', 0.4 + q() * 0.6);
+    c.restore();
+  },
+  '🏗️': () => {
+    const y = '#d89a1c';
+    for (const x of [-22, -10]) line([[x, 46], [x, -34]], y, 3);
+    for (let i = 0; i < 9; i++) line([[-22, 44 - i * 9], [-10, 36 - i * 9]], y, 1.8);
+    line([[-44, -34], [46, -34]], y, 3);
+    line([[-44, -26], [46, -26]], y, 2.4);
+    for (let i = 0; i < 11; i++) line([[-44 + i * 8, -26], [-40 + i * 8, -34]], y, 1.6);
+    line([[-16, -48], [-42, -34]], '#4a5058', 1.4);
+    line([[-16, -48], [40, -34]], '#4a5058', 1.4);
+    solid(c, box(-46, -26, 14, 13, 1), mat('concrete', undefined, 40), 2);
+    line([[30, -26], [30, 8]], '#2c3036', 1.4);
+    solid(c, box(14, 8, 32, 8, 1), mat('metal', '#a8482c', 20), 2);
+    solid(c, box(-34, 42, 38, 7, 1), mat('concrete', undefined, 40), 2);
+  },
+  '🗼': () => {
+    for (const s of [-1, 1]) {
+      line([[s * 26, 46], [s * 9, 4], [s * 2, -44]], '#a8542c', 4);
+      line([[s * 20, 46], [s * 5, 4]], '#8a4020', 2);
+    }
+    for (let i = 0; i < 9; i++) { const w = 23 - i * 2.6; line([[-w, 40 - i * 9], [w, 32 - i * 9]], '#94481f', 1.8); line([[w, 40 - i * 9], [-w, 32 - i * 9]], '#94481f', 1.8); }
+    for (const [y, w] of [[8, 14], [-16, 8]]) solid(c, box(-w, y, w * 2, 5, 1), mat('metal', '#b8602c', 20), 1.6);
+    ball(0, -46, 3, '#ff4a3a');
+  },
+  '🛕': () => {
+    const s = '#b89a68';
+    for (let i = 0; i < 5; i++) solid(c, box(-44 + i * 7, 30 - i * 12, 88 - i * 14, 13, 1), mat('stone', blend(s, '#4a5a34', i % 2 ? 0.2 : 0.05), 60), 3);
+    solid(c, box(-14, -38, 28, 22, 1), mat('stone', s, 40), 3);
+    solid(c, outline([[-20, -36], [0, -52], [20, -36]]), mat('stone', '#8a7a50', 40), 3);
+    c.fillStyle = '#140e08';
+    c.fillRect(-5, -34, 10, 17);
+    for (let i = 0; i < 9; i++) line([[-7, -14 + i * 7], [7, -14 + i * 7]], 'rgba(40,28,14,0.7)', 1.4);
+    leaf(-40, 28, 20, -0.9);
+    leaf(38, 18, 18, -2);
+  },
+  '⛩️': () => {
+    const k = mat('wood', '#b8321e', 40);
+    for (const x of [-24, 24]) solid(c, tube([[x, 46], [x * 0.94, -24]], [9, 8]), k, 2.6);
+    solid(c, box(-34, -16, 68, 7, 1), k, 2);
+    solid(c, outline([[-48, -40], [0, -34], [48, -40], [44, -26], [0, -24], [-44, -26]]), mat('wood', '#2c1c18', 40), 3);
+    solid(c, box(-6, -26, 12, 13, 1), '#c89a3a', 2);
+  },
+  '🏟️': () => {
+    shadow(c, 0, 30, 48, 8, 0.5);
+    solid(c, oval(0, 8, 47, 28), mat('concrete', '#c0b8aa', 60), 8);
+    solid(c, oval(0, 0, 44, 24), '#4a5058', 4);
+    const q = rnd(3);
+    inside(oval(0, 0, 42, 22), 500, 4, 44, (x, y) => dab(x, y, 1.6, 1.6, ['#c84a3a', '#e8d8b0', '#3a6aa8', '#e0b040'][Math.floor(q() * 4)], 0.9));
+    solid(c, oval(0, 3, 25, 11), mat('grass', '#8ab04e', 30), 3);
+    line([[0, -7], [0, 13]], 'rgba(255,255,255,0.8)', 1);
+    for (let i = 0; i < 9; i++) solid(c, box(-40 + i * 9.4, 24 - Math.abs(i - 4) * 2.6, 5, 9, 2.4), '#1c1a1c', 1);
+  },
+  '🏛️': () => {
+    const s = mat('stone', '#d8d0c0', 60);
+    solid(c, poly([[-46, -18], [0, -44], [46, -18]]), s, 4);
+    solid(c, box(-44, -18, 88, 8, 1), s, 2);
+    for (let i = 0; i < 5; i++) solid(c, tube([[-34 + i * 17, -10], [-34 + i * 17, 28]], [8, 9]), s, 3);
+    for (let i = 0; i < 3; i++) solid(c, box(-42 - i * 3, 28 + i * 6, 84 + i * 6, 6, 1), s, 1.6);
+  },
+  '🏙️': () => {
+    const g = c.createLinearGradient(0, -44, 0, 40);
+    g.addColorStop(0, '#5a86b8');
+    g.addColorStop(1, '#e8c8a0');
+    c.fillStyle = g;
+    c.fill(box(-46, -42, 92, 84, 5));
+    [[-44, -4, 18], [-24, -28, 17], [-5, -10, 20], [17, -34, 15], [33, -8, 12]].forEach(([x, y, w], i) => {
+      solid(c, box(x, y, w, 46 - y - 4, 1), mat('concrete', ['#6a7480', '#8a8078', '#56606e', '#7a868e', '#6a6460'][i], 40), 3);
+      for (let k = 0; k < 24; k++) { c.fillStyle = (k * 7 + i) % 3 ? '#26303a' : '#ffd88a'; c.fillRect(x + 2.5 + (k % 3) * (w / 3.4), y + 4 + Math.floor(k / 3) * 6, w / 6, 3.4); }
+    });
+  },
+  '🏘️': () => {
+    c.save();
+    c.translate(-16, 8);
+    c.scale(0.62, 0.62);
+    P['🏠']();
+    c.restore();
+    c.save();
+    c.translate(20, 14);
+    c.scale(0.56, 0.56);
+    P['🏠']();
+    c.restore();
+  },
+  '🗿': () => {
+    const s = mat('rock', '#8a8880', 70);
+    solid(c, outline([[-20, -44], [18, -44], [26, -20], [24, 20], [16, 44], [-18, 44], [-26, 16], [-26, -20]]), s, 11);
+    solid(c, outline([[-28, -24], [0, -30], [26, -24], [24, -14], [-26, -14]]), s, 5);
+    for (const k of [-1, 1]) dab(k * 11, -9, 9, 7, '#14120f', 0.95);
+    solid(c, outline([[-6, -20], [5, -20], [10, 12], [0, 17], [-10, 12]]), s, 5, 0.2);
+    line([[-13, 26], [0, 24], [13, 26]], 'rgba(20,18,14,0.8)', 3.4);
+  },
+  '🛶': () => {
+    c.save();
+    c.beginPath();
+    c.rect(-50, 16, 100, 30);
+    c.clip();
+    solid(c, oval(0, 30, 48, 14), '#2c6a88', 6, 0.3);
+    c.restore();
+    solid(c, new Path2D('M-48 -10 Q-34 4 0 4 Q34 4 48 -10 Q38 26 0 26 Q-38 26 -48 -10Z'), mat('wood', '#9a5c2c', 60), 6);
+    solid(c, new Path2D('M-44 -5 Q-30 6 0 6 Q30 6 44 -5 Q30 11 0 11 Q-30 11 -44 -5Z'), '#3a2212', 2);
+    solid(c, tube([[-14, -40], [16, 18]], [3.4, 3.4]), mat('wood', '#c89858', 30), 1.2);
+    solid(c, oval(20, 26, 6, 11, -0.47), mat('wood', '#c89858', 30), 2);
+  },
+  '🌧️': () => {
+    puff(c, 0, 0, 1, '#000000', 0);
+    for (let i = 0; i < 9; i++) line([[-28 + i * 7, 10 + (i % 3) * 8], [-32 + i * 7, 24 + (i % 3) * 8]], '#8ab8d8', 2);
+    for (const [x, y, k] of [[-20, -6, 18], [18, -8, 20], [0, -20, 22], [-2, -2, 20]]) { dab(x, y + 4, k * 1.1, k, '#6a7480', 1); dab(x - 3, y - 4, k * 0.9, k * 0.8, '#b0bac4', 0.9); }
+  },
+  '🌩️': () => {
+    P['🌧️']();
+    solid(c, poly([[4, 4], [-10, 26], [0, 25], [-6, 46], [16, 18], [5, 19], [14, 4]]), '#ffd24a', 2, 0.4);
+  },
+  '⛄': () => {
+    shadow(c, 0, 44, 30, 6, 0.5);
+    const s = mat('snow', '#f4f8fc', 60);
+    solid(c, oval(0, 24, 25, 21), s, 9);
+    solid(c, oval(0, -6, 17, 15), s, 7);
+    solid(c, oval(0, -28, 13, 12), s, 5);
+    solid(c, tube([[0, -27], [15, -24]], [5, 1]), '#d87a24', 1.4);
+    for (const x of [-5, 5]) ball(x, -31, 1.9, '#14120f');
+    for (let i = 0; i < 3; i++) ball(0, -10 + i * 9, 2, '#14120f');
+    for (const k of [-1, 1]) line([[k * 15, -8], [k * 40, -24]], '#4a3020', 2.6);
+    solid(c, tube([[-13, -17], [0, -14], [13, -17], [16, 2]], [6, 6, 6, 5]), mat('cloth', '#b82a2c', 20), 2);
+    solid(c, box(-15, -42, 30, 5, 2), '#22252c', 1.4);
+    solid(c, box(-9, -56, 18, 16, 2), '#22252c', 3);
+  },
+  // food
+  '🍑': () => {
+    const g = c.createRadialGradient(-14, -8, 4, 0, 6, 44);
+    g.addColorStop(0, '#ffd0a0');
+    g.addColorStop(0.5, '#f0966a');
+    g.addColorStop(1, '#b84a3a');
+    solid(c, outline([[-16, -30], [16, -30], [42, -8], [34, 28], [0, 44], [-34, 28], [-42, -8]]), g, 11, 0.16);
+    c.strokeStyle = 'rgba(130,40,30,0.55)';
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.moveTo(0, -30);
+    c.quadraticCurveTo(18, 4, 2, 40);
+    c.stroke();
+    leaf(0, -30, 30, -0.4);
+    solid(c, tube([[0, -28], [-3, -42]], [5, 3]), '#5a3a1c', 1.4);
+  },
+  '🥭': () => {
+    const g = c.createLinearGradient(-30, -30, 30, 36);
+    g.addColorStop(0, '#c84a2a');
+    g.addColorStop(0.5, '#e8a030');
+    g.addColorStop(1, '#8a9a34');
+    solid(c, outline([[-8, -36], [22, -26], [40, 6], [22, 36], [-14, 38], [-38, 16], [-32, -16]]), g, 11, 0.3);
+    solid(c, tube([[-6, -34], [-10, -44]], [6, 3]), '#5a3a1c', 1.4);
+  },
+  '🍇': () => {
+    leaf(4, -32, 28, 0.1);
+    for (const [y, n] of [[-20, 4], [-7, 5], [6, 4], [19, 3], [31, 2], [41, 1]]) for (let i = 0; i < n; i++) ball((i - (n - 1) / 2) * 13, y, 7.6, '#5a2a6a', undefined, 0.8);
+    solid(c, tube([[0, -26], [-2, -46]], [4, 3]), '#6a4a24', 1.2);
+  },
+  '🍆': () => {
+    solid(c, tube([[18, -26], [10, 0], [-14, 26]], [20, 34, 40]), paint(c, '#4a2560', -30, 46), 9, 0.45);
+    for (const a of [-0.2, 0.8, 1.8, 2.8]) leaf(20, -28, 19, a, '#5a7a34', 0.4);
+    solid(c, tube([[20, -28], [30, -46]], [8, 6]), '#5a7a34', 2);
+  },
+  '🥞': () => {
+    plate(30);
+    for (let i = 0; i < 4; i++) solid(c, box(-32 + (i % 2) * 3, 18 - i * 10, 62, 12, 6), mat('sand', i % 2 ? '#d89a4a' : '#e0a858', 40), 3.4);
+    solid(c, oval(0, -11, 30, 8), mat('sand', '#b8702c', 40), 3);
+    solid(c, outline([[-26, -13], [0, -18], [26, -12], [28, 14], [22, 4], [10, -4], [-12, -4], [-22, 12]]), '#8a4412', 3, 0.5);
+    solid(c, box(-8, -25, 16, 9, 2), '#f4dc80', 2.4, 0.3);
+  },
+  '🌭': () => {
+    solid(c, tube([[-38, 10], [0, 16], [38, 6]], [28, 32, 28]), mat('sand', '#d89a50', 50), 8);
+    solid(c, tube([[-44, -2], [0, 4], [44, -6]], [16, 17, 16]), paint(c, '#a8442a', -10, 14), 5, 0.4);
+    line(Array.from({ length: 24 }, (_, i) => [-36 + i * 3.2, 0 + Math.sin(i * 1.6) * 4 - i * 0.15] as Pt), '#e0b01c', 3);
+  },
+  '🥨': () => {
+    c.lineCap = 'round';
+    for (const [w, k] of [[14, '#6a3614'], [11, '#a8622c'], [4, '#d8a060']] as const) {
+      c.strokeStyle = k;
+      c.lineWidth = w;
+      c.stroke(new Path2D('M-26 34 Q18 8 20 -18 Q18 -38 0 -22 Q-18 -38 -20 -18 Q-18 8 26 34 M-24 -10 Q-44 20 -4 28 M24 -10 Q44 20 4 28'));
+    }
+    const q = rnd(6);
+    for (let i = 0; i < 26; i++) { c.fillStyle = '#fbf6ea'; c.fillRect((q() - 0.5) * 48, (q() - 0.5) * 50, 2.4, 2.4); }
+  },
+  '🥧': () => {
+    plate(30);
+    solid(c, new Path2D('M-38 4 L38 4 L28 28 L-28 28 Z'), mat('metal', '#a8b0b6', 30), 4, 0.3);
+    solid(c, oval(0, 0, 42, 18), mat('sand', '#d89a4c', 40), 5);
+    solid(c, oval(0, -2, 33, 13), '#8a2430', 3, 0.3);
+    for (let i = -2; i <= 2; i++) { solid(c, tube([[i * 12 - 12, -14 + Math.abs(i)], [i * 12 + 12, 10 - Math.abs(i)]], [5, 5]), mat('sand', '#e0a85c', 40), 1.6); solid(c, tube([[i * 12 + 12, -14 + Math.abs(i)], [i * 12 - 12, 10 - Math.abs(i)]], [5, 5]), mat('sand', '#e0a85c', 40), 1.6); }
+    for (let i = 0; i < 22; i++) ball(Math.cos(i * 0.286) * 40, Math.sin(i * 0.286) * 17, 3.6, '#c8863c', 'sand', 0.2);
+  },
+  '🧂': () => {
+    solid(c, outline([[-16, -20], [16, -20], [22, 42], [-22, 42]]), 'rgba(214,228,236,0.9)', 6, 0.4);
+    solid(c, poly([[-17, 6], [17, 2], [20, 38], [-20, 38]]), mat('snow', '#f6f4ee', 40), 3);
+    solid(c, outline([[-17, -18], [-15, -40], [0, -46], [15, -40], [17, -18]]), mat('metal', '#a8b0b6', 20), 5, 0.45);
+    for (const [x, y] of [[-6, -38], [0, -41], [6, -38], [0, -34]] as Pt[]) dab(x, y, 1.6, 1.4, '#14161a', 1);
+  },
+  '🍀': () => {
+    solid(c, tube([[0, 4], [6, 28], [2, 46]], [4, 4, 3]), '#4a7a2c', 1.4);
+    for (let i = 0; i < 4; i++) {
+      c.save();
+      c.rotate(i * 1.571 + 0.785);
+      solid(c, new Path2D('M0 0 C-26 -10 -26 -38 -11 -40 Q-3 -40 0 -33 Q3 -40 11 -40 C26 -38 26 -10 0 0Z'), mat('leaves', '#4c8a30', 60), 5, 0.16);
+      line([[0, -4], [0, -28]], 'rgba(200,230,150,0.6)', 1.4);
+      c.restore();
+    }
+  },
+  '🦷': () => {
+    solid(c, outline([[-26, -34], [0, -26], [26, -34], [34, -8], [24, 16], [18, 44], [10, 42], [6, 14], [-6, 14], [-10, 42], [-18, 44], [-24, 16], [-34, -8]]), '#f2ecde', 10, 0.35);
+    shine(-14, -16, 6, 12, 0.3, 0.8);
+  },
+  // sport, music, wheels
+  '🎸': () => {
+    c.rotate(0.6);
+    solid(c, box(-4, -48, 8, 60, 1), mat('wood', '#4a2c18', 30), 2);
+    solid(c, box(-7, -54, 14, 13, 2), mat('wood', '#3a2010', 30), 2);
+    solid(c, outline([[-10, 2], [10, 2], [20, 10], [15, 22], [26, 38], [14, 50], [-14, 50], [-26, 38], [-15, 22], [-20, 10]]), mat('wood', '#c87a30', 60), 6, 0.3);
+    solid(c, oval(0, 22, 7, 7), '#1c100a', 2, 0);
+    for (let i = -1.5; i <= 1.5; i++) line([[i * 1.8, -46], [i * 1.8, 40]], 'rgba(240,236,220,0.8)', 0.6);
+    solid(c, box(-9, 37, 18, 4, 1), '#2a1810', 1);
+  },
+  '🎷': () => {
+    solid(c, tube([[-24, -44], [-10, -38], [-6, 20], [10, 36], [26, 20], [30, -6]], [5, 7, 11, 16, 20, 30]), paint(c, '#d8a030', -44, 44), 5, 0.45);
+    solid(c, oval(30, -8, 15, 5), '#5a3808', 2);
+    for (let i = 0; i < 5; i++) solid(c, oval(-7 + i * 0.6, -22 + i * 10, 4, 3.4), mat('metal', '#e8c878', 14), 1.2, 0.4);
+  },
+  '🛹': () => {
+    solid(c, tube([[-46, -10], [-34, 2], [34, 2], [46, -10]], [6, 8, 8, 6]), mat('wood', '#c8863c', 50), 2.4);
+    for (const x of [-24, 24]) { solid(c, box(x - 6, 6, 12, 6, 1), mat('metal', '#a8b0b8', 20), 1.6); ball(x, 16, 7.4, '#e8dcc0'); dab(x, 16, 3, 3, '#3a3430', 1); }
+  },
+  '🛝': () => {
+    for (const x of [-34, -20]) line([[x, 44], [x, -34]], '#a8b0b8', 3.4);
+    for (let i = 0; i < 6; i++) line([[-34, 34 - i * 11], [-20, 34 - i * 11]], '#a8b0b8', 2.6);
+    solid(c, tube([[-24, -24], [-4, -14], [16, 26], [44, 36]], [12, 13, 13, 12]), paint(c, '#c8342a', -30, 40), 4, 0.4);
+  },
+  '🥅': () => {
+    for (let i = 0; i < 11; i++) line([[-38 + i * 7.6, -28], [-30 + i * 6, 34]], 'rgba(230,236,240,0.7)', 0.9);
+    for (let i = 0; i < 9; i++) line([[-38 + i, -28 + i * 7.6], [38 - i, -28 + i * 7.6]], 'rgba(230,236,240,0.7)', 0.9);
+    solid(c, tube([[-42, 40], [-42, -32]], [5, 5]), '#e8ecf0', 1.6, 0.4);
+    solid(c, tube([[42, 40], [42, -32]], [5, 5]), '#e8ecf0', 1.6, 0.4);
+    solid(c, tube([[-42, -32], [42, -32]], [5, 5]), '#e8ecf0', 1.6, 0.4);
+  },
+  '🏎️': () => {
+    shadow(c, 0, 26, 48, 6, 0.6);
+    solid(c, outline([[-46, 4], [-40, -14], [-28, -14], [-20, -4], [-6, -14], [8, -12], [16, 0], [48, 12], [46, 18], [-44, 18]]), paint(c, '#c0201c', -16, 20), 5, 0.45);
+    ball(-1, -13, 7, '#e8c030');
+    solid(c, box(-50, -20, 13, 5, 1), '#1c1e22', 1.4);
+    solid(c, box(38, 16, 12, 4, 1), '#1c1e22', 1.4);
+    for (const x of [-28, 28]) tire(c, x, 14, 12, 0.3);
+  },
+  '🚜': () => {
+    shadow(c, 0, 42, 46, 5, 0.5);
+    solid(c, box(-4, -6, 46, 24, 4), paint(c, '#3f7a2c', -8, 20), 5, 0.4);
+    solid(c, box(-32, -36, 32, 5, 2), '#3f7a2c', 1.6);
+    solid(c, box(-28, -31, 24, 32, 1), glass(c, -31, 4), 2);
+    for (const x of [-29, -4]) line([[x, -32], [x, 6]], '#2c5a1e', 2.6);
+    solid(c, tube([[28, -6], [28, -24]], [4.4, 5]), '#2a2c30', 1.4);
+    tire(c, -20, 20, 23, 0.2, 14);
+    tire(c, 32, 30, 13, 0.4, 10);
+  },
+  '🛬': () => {
+    c.rotate(0.35);
+    solid(c, tube([[-42, -6], [0, 0], [40, 2]], [7, 15, 9]), paint(c, '#e6eaee', -12, 12), 5, 0.4);
+    solid(c, poly([[-44, -8], [-50, -28], [-40, -28], [-28, -6]]), '#2c62a8', 2.4);
+    solid(c, poly([[-8, 2], [12, 2], [-10, 30], [-20, 30]]), mat('metal', '#b8c0c8', 30), 3);
+    for (let i = 0; i < 7; i++) dab(-20 + i * 7, -3 + i * 0.5, 2, 2, '#26323e', 1);
+    solid(c, outline([[34, -3], [42, -1], [43, 2], [34, 1]]), '#26323e', 1);
+  },
+  '🚩': () => {
+    solid(c, tube([[-24, 48], [-24, -46]], [5, 4]), mat('metal', '#a8b0b8', 20), 1.6, 0.4);
+    const p = new Path2D('M-22 -44 C-4 -52 12 -30 40 -38 C34 -24 34 -14 42 -4 C16 4 -2 -16 -22 -6 Z');
+    solid(c, p, mat('cloth', '#c0282c', 30), 6);
+    ball(-24, -48, 4, '#d8a830');
+  },
+  '🏴‍☠️': () => {
+    solid(c, tube([[-38, 48], [-38, -46]], [5, 4]), mat('wood', '#7a5230', 20), 1.6);
+    solid(c, new Path2D('M-36 -42 C-14 -50 10 -32 44 -40 L44 12 C14 20 -10 2 -36 12 Z'), mat('cloth', '#1c1c20', 30), 6);
+    c.save();
+    c.translate(6, -14);
+    c.scale(0.42, 0.42);
+    P['💀']();
+    c.restore();
+  },
+  '🎓': () => {
+    solid(c, outline([[-24, -4], [24, -4], [22, 22], [0, 30], [-22, 22]]), mat('cloth', '#1c1e26', 30), 6);
+    solid(c, poly([[0, -34], [48, -12], [0, 10], [-48, -12]]), mat('cloth', '#282b36', 40), 3, 0.2);
+    line([[0, -12], [34, -4], [36, 22]], '#d8a830', 2.4);
+    solid(c, tube([[36, 20], [36, 36]], [5, 7]), '#d8a830', 2);
+  },
+  // hands and feet
+  '👍': () => {
+    const s = '#d0986e';
+    solid(c, box(-44, -2, 18, 42, 3), mat('cloth', '#3a5a8a', 24), 4);
+    solid(c, outline([[-26, 0], [-10, -8], [-2, -42], [10, -44], [14, -30], [8, -8], [34, -8], [38, 36], [-10, 40], [-26, 34]]), s, 9, 0.16);
+    for (let i = 0; i < 4; i++) solid(c, box(8, -9 + i * 12, 34 - i * 2.4, 12, 6), blend(s, '#ffe0c0', 0.08), 3.4, 0.14);
+  },
+  '✋': () => {
+    const s = '#d0986e';
+    solid(c, box(-16, 34, 32, 16, 3), mat('cloth', '#3a5a8a', 24), 4);
+    [[-16, -34, 0.1], [-4, -44, 0.02], [9, -40, -0.04], [21, -28, -0.12]].forEach(([x, y, a]) => solid(c, tube([[x * 0.8 + a, 8], [x, y]], [12, 9]), s, 3.6, 0.16));
+    solid(c, tube([[-18, 24], [-34, 4], [-40, -8]], [14, 11, 8]), s, 3.6, 0.16);
+    solid(c, outline([[-20, 0], [22, 0], [22, 22], [14, 38], [-14, 38], [-22, 20]]), s, 7, 0.14);
+    for (const q of [[[-16, 14], [4, 8], [18, 12]], [[-14, 24], [2, 16], [10, 34]]] as Pt[][]) line(q, 'rgba(110,50,30,0.45)', 1.3);
+  },
+  '🤝': () => {
+    solid(c, box(-50, -16, 20, 30, 3), mat('cloth', '#2f5a8a', 24), 4);
+    solid(c, box(30, -16, 20, 30, 3), mat('cloth', '#8a3a2c', 24), 4);
+    solid(c, outline([[-32, -12], [-6, -16], [16, -6], [24, 8], [8, 18], [-14, 14], [-32, 10]]), '#d9a47c', 7, 0.16);
+    for (let i = 0; i < 4; i++) solid(c, tube([[20 - i * 7, 0 + i], [2 - i * 6, 14 + i * 3]], [10, 8]), '#8d5a3a', 3, 0.16);
+    solid(c, outline([[32, -12], [12, -16], [-2, -8], [2, 0], [18, 2], [32, 10]]), '#8d5a3a', 6, 0.16);
+  },
+  '🏃': () => {
+    c.scale(0.9, 0.9);
+    solid(c, tube([[0, 8], [-14, 22], [-34, 22]], [13, 10, 7]), mat('cloth', '#2c3a5a', 24), 3);
+    solid(c, tube([[4, -22], [-14, -14], [-20, 2]], [9, 7, 6]), '#c08a62', 3);
+    solid(c, tube([[4, -26], [0, 8]], [21, 17]), mat('cloth', '#c84a2a', 24), 5);
+    solid(c, tube([[2, 8], [22, 16], [16, 42]], [14, 11, 7]), mat('cloth', '#35456a', 24), 3);
+    solid(c, tube([[14, 43], [27, 43]], [8, 6]), '#e8e2d6', 2);
+    solid(c, tube([[-34, 18], [-38, 28]], [8, 6]), '#e8e2d6', 2);
+    solid(c, tube([[6, -22], [20, -10], [34, -20]], [9, 7, 6]), '#d0986e', 3);
+    solid(c, oval(9, -40, 9.6, 11), '#d0986e', 4, 0.2);
+    solid(c, outline([[-2, -40], [0, -52], [14, -54], [19, -46], [8, -46], [2, -36]]), mat('fur', '#3a2418', 20), 2.4);
+  },
+  '🚶': () => {
+    c.scale(0.9, 0.9);
+    solid(c, tube([[0, 6], [-8, 24], [-14, 46]], [13, 10, 7]), mat('cloth', '#2c3a5a', 24), 3);
+    solid(c, tube([[0, -28], [0, 8]], [21, 17]), mat('cloth', '#4a7a5a', 24), 5);
+    solid(c, tube([[0, 6], [9, 24], [11, 46]], [14, 11, 7]), mat('cloth', '#35456a', 24), 3);
+    solid(c, tube([[0, -24], [8, -6], [16, 6]], [9, 7, 5]), '#d0986e', 3);
+    solid(c, oval(3, -42, 9.6, 11), '#d0986e', 4, 0.2);
+    solid(c, outline([[-8, -42], [-6, -54], [8, -56], [13, -48], [2, -48], [-4, -38]]), mat('fur', '#3a2418', 20), 2.4);
+  },
+  '👣': () => {
+    for (const [x, y, s] of [[-16, 14, 1], [18, -14, -1]] as const) {
+      solid(c, outline([[x - 8, y - 14], [x + 8, y - 14], [x + 7, y + 4], [x + 6, y + 22], [x - 6, y + 22], [x - 6, y + 4]]), '#8a6a4a', 5);
+      for (let i = 0; i < 5; i++) solid(c, oval(x + s * (-9 + i * 4.4), y - 23 - (i < 2 ? 2 - i : 0), 4 - i * 0.35, 4.8 - i * 0.5), '#8a6a4a', 1.4);
+    }
+  },
+  '🦶': () => solid(c, outline([[-16, -46], [6, -46], [8, -6], [40, 14], [46, 26], [36, 34], [-20, 34], [-24, 16]]), '#d0986e', 11, 0.16),
+  '👀': () => {
+    for (const x of [-21, 21]) {
+      solid(c, oval(x, 0, 19, 24), '#f2eee6', 7, 0.3);
+      eyeball(c, x + 5, 3, 9, '#5a3a1e');
+    }
+  },
+  '💫': () => {
+    c.strokeStyle = 'rgba(255,220,130,0.7)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(0, 6, 40, 16, -0.3, 0.4, 5.6);
+    c.stroke();
+    gilt(14, -14, 22, 0.2);
+    gilt(-30, 16, 9, 1);
+  },
+  // hearts and signs
+  '💗': () => heart(c, 0, 2, 40, '#dc5a86'),
+  '💜': () => heart(c, 0, 2, 40, '#7a3aa8'),
+  '🖤': () => heart(c, 0, 2, 40, '#26242a'),
+  '♥️': () => heart(c, 0, 2, 40),
+  '❓': () => sign('?', '#b83a2c'),
+  '❔': () => sign('?', '#8a929a'),
+  '➕': () => {
+    for (const p of [box(-10, -38, 20, 76, 3), box(-38, -10, 76, 20, 3)]) solid(c, p, paint(c, '#3f9a4c', -38, 38), 4, 0.35);
+  },
+  '🔄': () => turnArrows('#2f7ac0'),
+  '🔁': () => turnArrows('#d88a24'),
+  '📤': () => {
+    solid(c, new Path2D('M-42 6 L-28 6 L-20 20 L20 20 L28 6 L42 6 L42 42 L-42 42 Z'), mat('metal', '#8a939c', 40), 4, 0.24);
+    solid(c, new Path2D('M0 -46 L24 -18 L10 -18 L10 12 L-10 12 L-10 -18 L-24 -18 Z'), paint(c, '#3f8ac8', -46, 12), 4, 0.35);
+  },
 };
+
+/** A small gold star. */
+function gilt(x: number, y: number, r: number, turn = 0) {
+  const p = new Path2D();
+  for (let i = 0; i < 10; i++) {
+    const a = turn - Math.PI / 2 + (i * Math.PI) / 5;
+    const q = i % 2 ? r * 0.44 : r;
+    p.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  p.closePath();
+  solid(c, p, '#e0a828', r * 0.2, 0.45);
+}
+function sign(text: string, color: string) {
+  c.font = '900 92px Georgia, serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (let i = 6; i >= 0; i--) {
+    c.fillStyle = i ? blend(color, '#000000', 0.45) : paint(c, color, -40, 40);
+    c.fillText(text, i * 0.5, 4 + i);
+  }
+}
+function turnArrows(color: string) {
+  for (const a of [0, Math.PI]) {
+    c.save();
+    c.rotate(a);
+    const p = new Path2D();
+    p.arc(0, 0, 38, Math.PI * 1.05, Math.PI * 1.78);
+    p.lineTo(42, -34);
+    p.lineTo(40, -2);
+    p.lineTo(10, -14);
+    p.lineTo(17, -20);
+    p.arc(0, 0, 26, Math.PI * 1.72, Math.PI * 1.05, true);
+    p.closePath();
+    solid(c, p, paint(c, color, -40, 10), 4, 0.35);
+    c.restore();
+  }
+}
 
 function blobPts(x: number, y: number, r: number): Pt[] {
   return Array.from({ length: 7 }, (_, i) => [x + Math.cos(i * 0.9) * r * (1 + (i % 2) * 0.2), y + Math.sin(i * 0.9) * r * (1 + (i % 3) * 0.12)] as Pt);
