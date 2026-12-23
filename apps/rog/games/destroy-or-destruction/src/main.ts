@@ -3,11 +3,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import './style.css';
 import { Sfx } from './audio';
 import { Ground, type Ctx, type Mode } from './ground';
+import { ROLES, teamOf, type Role } from './battle';
 import { Chase } from './chase';
 import { Input } from './input';
 import { gameFinished, gameStarted } from './lab';
 import { fresh, load, store, type UpgradeId } from './save';
 import { Lift } from './lift';
+import { Match } from './match';
 import { Post } from './post';
 import { Space, type Trip } from './space';
 import { deckLight } from './places';
@@ -320,6 +322,8 @@ async function afterFinale() {
 // ---------- menus ----------
 
 async function title() {
+  party?.leave();
+  party = undefined;
   replay = false;
   freeze();
   ui.hud(false);
@@ -333,8 +337,8 @@ async function title() {
     cls: 'title',
     keys: true,
     choices: started
-      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), ...(s.chapter === 'valley' ? [] : [{ id: 'arena', label: 'Arena', cls: 'alt' }]), ...(beaten() ? [{ id: 'chase', label: 'Speeder chase', cls: 'alt' }] : []), { id: 'blade', label: 'Lightsaber', cls: 'alt' }, { id: 'new', label: 'New game', cls: 'alt' }]
-      : [{ id: 'go', label: 'Play' }],
+      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), ...(s.chapter === 'valley' ? [] : [{ id: 'arena', label: 'Arena', cls: 'alt' }]), ...(beaten() ? [{ id: 'chase', label: 'Speeder chase', cls: 'alt' }] : []), { id: 'battle', label: 'Battle', cls: 'alt' }, { id: 'blade', label: 'Lightsaber', cls: 'alt' }, { id: 'new', label: 'New game', cls: 'alt' }]
+      : [{ id: 'go', label: 'Play' }, { id: 'battle', label: 'Battle', cls: 'alt' }],
   });
   if (pick === 'new') {
     const sure = await ui.ask({ title: 'Start over?', text: 'Your lightsaber and prizes will be gone.', choices: [{ id: 'no', label: 'No, keep them' }, { id: 'yes', label: 'Yes, start over', cls: 'red' }] });
@@ -343,6 +347,7 @@ async function title() {
     store(ctx.save);
   }
   if (pick === 'blade') return void bladeMenu();
+  if (pick === 'battle') return void battleMenu();
   gameStarted();
   if (pick === 'chase') {
     replay = true;
@@ -356,6 +361,86 @@ async function title() {
   if (pick === 'raid') return void raidMenu();
   if (ctx.save.chapter === 'train') await ui.crawl(CRAWL);
   void next();
+}
+
+// ---------- battles, with friends or bots ----------
+
+let party: Match | undefined;
+
+async function battleMenu() {
+  const pick = await ui.ask({
+    title: 'Battle',
+    text: 'Jedi against bad guys. Bots fill the empty places.',
+    choices: [
+      { id: 'bots', label: 'With bots', text: 'Start right away.', icon: ICON.hit },
+      { id: 'make', label: 'Make a room', text: 'Your friends join with a room number.', icon: ICON.force },
+      { id: 'join', label: 'Join a room', text: 'Type the number your friend sees.', icon: ICON.ship },
+      { id: 'back', label: 'Back', cls: 'alt' },
+    ],
+  });
+  if (pick === 'back') return void title();
+  if (pick === 'bots') return enter(new Match(ctx));
+  let code = '';
+  if (pick === 'join') {
+    const typed = await ui.askCode(4);
+    if (!typed) return void battleMenu();
+    code = typed;
+  }
+  ui.wait(pick === 'join' ? 'Joining...' : 'Making a room...');
+  try {
+    const net = await import('./net');
+    enter(new Match(ctx, await (code ? net.join(code) : net.host())));
+  } catch (err) {
+    console.warn(err);
+    const gone = (err as Error).name === 'NoRoom';
+    await ui.ask({
+      title: gone ? `There is no room ${code}` : 'That did not work',
+      text: gone ? 'Check the number with your friend and try again.' : code ? 'The two devices could not find each other. Try with both on the same Wi-Fi.' : 'Check your internet and try again.',
+      choices: [{ id: 'ok', label: 'Back' }],
+    });
+    void battleMenu();
+  }
+}
+
+function enter(m: Match) {
+  party = m;
+  let head = 'Who do you want to be?';
+  const icons: Partial<Record<Role, string>> = { jedi: ICON.hit, golden: ICON.gun, shield: ICON.block };
+  m.onLobby = () => {
+    if (m.busy || party !== m) return;
+    ui.lobby({
+      title: head,
+      code: m.net?.code,
+      note: m.host ? '' : m.going ? 'Your friends are in a battle.' : 'Waiting for your friend to press Start.',
+      players: m.players.map((p) => ({ name: p.name, what: ROLES[p.role].name, you: p.uid === m.uid, bad: teamOf(p.role) === 'bad' })),
+      roles: (['jedi', 'golden', 'shield'] as const).map((id) => ({ id, name: ROLES[id].name, text: ROLES[id].text, icon: icons[id]!, on: m.me?.role === id })),
+      start: m.host || m.going ? { label: m.host ? 'Start' : 'Jump in', act: () => m.start() } : undefined,
+      pick: (id) => m.pick(id as Role),
+      leave: () => void title(),
+    });
+  };
+  m.onStart = () => {
+    ui.closePanel();
+    gameStarted();
+    void change(() => {
+      const b = m.create();
+      b.onOver = (won, winner, score) => {
+        if (party !== m) return;
+        freeze();
+        ui.hud(false);
+        gameFinished(won ? 'win' : 'loss', score[winner]);
+        head = `${winner === 'jedi' ? 'The Jedi won' : 'The bad guys won'} ${score[winner]} to ${score[winner === 'jedi' ? 'bad' : 'jedi']}!`;
+        m.finish();
+      };
+      return b;
+    }, () => m.battle?.start());
+  };
+  m.onLost = () => {
+    freeze();
+    party = undefined;
+    void ui.ask({ title: 'The room is gone', text: 'Your friend left, or the connection stopped.', choices: [{ id: 'ok', label: 'Back to the menu' }] }).then(() => title());
+  };
+  m.onLobby();
 }
 
 /** Which chase the menu plays next. */
@@ -431,9 +516,13 @@ async function raidMenu() {
 const pauseBtn = document.querySelector<HTMLButtonElement>('#pause')!;
 async function pause() {
   if (paused || !input.enabled) return;
-  freeze();
+  // friends keep playing while this menu is open
+  if (party?.net) {
+    input.enabled = false;
+    input.reset();
+  } else freeze();
   pauseBtn.blur();
-  const pick = await ui.ask({ title: 'Paused', keys: true, choices: [{ id: 'go', label: 'Keep playing' }, { id: 'menu', label: 'Menu', cls: 'alt' }] });
+  const pick = await ui.ask({ title: party?.net ? 'Menu' : 'Paused', keys: true, choices: [{ id: 'go', label: 'Keep playing' }, { id: 'menu', label: party ? 'Leave' : 'Menu', cls: 'alt' }] });
   if (pick === 'menu') void title();
   else {
     input.enabled = true;
@@ -489,5 +578,5 @@ size();
 void title();
 if (import.meta.env.DEV && location.search.includes('step')) {
   // play-testing: the test script moves time itself
-  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get paused() { return paused; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
+  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get party() { return party; }, get paused() { return paused; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
 } else requestAnimationFrame(frame);

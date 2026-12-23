@@ -19,12 +19,15 @@ Some levels hide a lightsaber crystal, which adds a color. **Lightsaber** on the
 
 Levels mix waves of robots with two missions: free prisoners from cages, or break machines that keep making robots. Some robots carry a shield (only the gun and the Force need to get around it), throw bombs, or fight with a lightsaber. Leaving in the middle of a level keeps the room you reached.
 
+**Battle** is Jedi against bad guys, first to 30 points, with bots, friends or both. Bad guys are a Golden Guard (strong shots and a shock staff) or a Shield Droid (rapid fire, a shield, and it rolls). One lightsaber hit beats any droid. When the Jedi are ahead, General Greevax joins the bad guys, and he takes many hits. One player makes a room and the others type its 4-digit number, also in the middle of a battle.
+
 **Arena** on the title screen has waves without end, a boss every fifth wave, and saves your record.
 
 Fighting: bosses block most hits from the front. A block right at the white flash is a perfect block, which makes them dizzy and sends shots back. Red circles and rings can't be blocked, so dodge them. Each knock-out in the same level gives one extra heart (up to 4).
 
 - `src/story.ts`: names, levels, bosses, planets and prizes. Change `BOSS_NAME` to respell Chambu; the captains are in `CAPTAINS`.
 - `src/ground.ts`: everything on foot. `src/training.ts`: the lessons. `src/space.ts`: flying.
+- `src/battle.ts`: the battle itself; every device moves its own fighter, the host plays the bots and keeps score. `src/match.ts`: the lobby and who plays what. `src/net/`: rooms and the direct link between devices (WebRTC, loaded only when needed). Firestore (`rog-rooms`) only introduces the devices to each other; its rules are in `apps/rog/firestore.rules`.
 - `src/models.ts`, `src/shapes.ts`, `src/places.ts`, `src/surfaces.ts`: characters, faces, ships, places and their textures, all made in code. `src/post.ts`: glow and color, switched off by itself on slow phones. `src/audio.ts`: sounds, and spoken lines through the browser's speech.
 - Progress is saved in localStorage. No database.
 

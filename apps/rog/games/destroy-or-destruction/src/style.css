@@ -188,6 +188,26 @@ html, body {
 .keys { font-size: 17px !important; }
 
 /* the story, floating away into space */
+#panel .card.on { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
+#panel .code { display: grid; }
+#panel .code b { font: 800 clamp(60px, 17vw, 96px)/1 var(--display); letter-spacing: 0.14em; padding-left: 0.14em; color: var(--gold); }
+#panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; font-size: 19px; }
+#panel ul[hidden], #panel p[hidden] { display: none; }
+#panel li { padding: 5px 14px; border-radius: 99px; background: #14385acc; }
+#panel li.bad { background: #5a1c14cc; }
+@media (max-height: 560px) and (min-width: 601px) {
+  #panel.lobby { padding: 8px 20px; }
+  #panel.lobby .in { gap: 8px; }
+  #panel.lobby h2 { font-size: 26px; }
+  #panel.lobby .code { display: flex; gap: 12px; align-items: center; }
+  #panel.lobby .code b { font-size: 44px; }
+  #panel.lobby .card { padding: 6px 10px; gap: 2px; font-size: 16px; }
+  #panel.lobby .card svg { width: 30px; height: 30px; }
+  #panel.lobby .btn { min-height: 46px; padding-block: 4px; }
+}
+#panel input { width: 5.2em; padding: 8px 0 8px 0.2em; font: 800 60px/1 var(--display); letter-spacing: 0.2em; text-align: center; color: #fff; background: #000a; border: 3px solid #fff6; border-radius: 14px; }
+#panel input::placeholder { color: #fff3; }
+#panel input:focus { outline: 4px solid var(--blade); outline-offset: 2px; }
 #panel.crawl { display: block; padding: 0; overflow: hidden; background: #000b; color: var(--gold); text-align: center; }
 #panel.crawl .before { position: absolute; inset: 0; margin: auto; height: 3em; width: min(20em, 88vw); font-size: clamp(22px, 5vw, 34px); color: #54b6d8; opacity: 0; animation: before 4s ease both; }
 @keyframes before { 15%, 80% { opacity: 1; } 100% { opacity: 0; } }

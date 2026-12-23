@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Rules for the "rog-rooms" database, which the ROG games share to start games between friends.
+// Every device signs in anonymously. Only the few messages that link two devices go through here.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function roomPath(code) {
+      return /databases/$(database)/documents/rooms/$(code);
+    }
+
+    function isHost(code) {
+      return signedIn() && get(roomPath(code)).data.hostUid == request.auth.uid;
+    }
+
+    match /rooms/{code} {
+      // A room is found by its code. Nobody can list them.
+      allow get: if signedIn();
+
+      allow create: if signedIn()
+        && code.matches('^[0-9]{4}$')
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.game is string
+        && request.resource.data.game.size() < 40
+        && request.resource.data.keys().hasOnly(['hostUid', 'game', 'createdAt', 'expiresAt']);
+
+      allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+
+      // WebRTC offer from a guest, answer from the host.
+      match /rtc/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isHost(code));
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && exists(roomPath(code))
+          && request.resource.data.keys().hasOnly(['session', 'offer', 'expiresAt']);
+        allow update: if (signedIn()
+            && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['session', 'offer', 'expiresAt']))
+          || (isHost(code) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer']));
+        allow delete: if signedIn() && (request.auth.uid == uid || isHost(code));
+      }
+    }
+  }
+}

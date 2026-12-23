@@ -7,5 +7,17 @@
       "**/.*",
       "**/node_modules/**"
     ]
-  }
+  },
+  "firestore": [
+    {
+      "database": "rog-rooms",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    },
+    {
+      "database": "rog-rooms-preview",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ]
 }

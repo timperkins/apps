@@ -17,6 +17,7 @@ export const ICON = {
   force: '<svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M13 4a11 11 0 0 1 0 16M17 2a15 15 0 0 1 0 20"/></svg>',
   crystal: '<svg viewBox="0 0 24 24"><path d="M12 2l6 7-6 13L6 9zM6 9h12M12 2v20"/></svg>',
   bike: '<svg viewBox="0 0 24 24"><path d="M2 13h9l3-4h4l4 4-4 3H5zM14 9l-2-4H9M8 20h8"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></svg>',
   spin: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6M17 2v4h-4"/></svg>',
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>',
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/></svg>',
@@ -77,6 +78,21 @@ export class Ui {
     this.glow(null);
   }
 
+  /** The buttons for whoever you are in a battle. */
+  battle(role: 'jedi' | 'golden' | 'shield' | 'general') {
+    this.buttons('ground', false, true);
+    const put = (id: string, icon: string, label: string, key: string) => {
+      $(id).innerHTML = `${icon}<span>${mouse ? key : label}</span>`;
+      $(id).setAttribute('aria-label', label);
+    };
+    if (role === 'jedi') return;
+    put('#btn-a', ICON.fire, 'SHOOT', 'SPACE');
+    if (role === 'golden') put('#btn-b', ICON.bolt, 'SHOCK', 'SHIFT');
+    else put('#btn-b', ICON.spin, 'ROLL', 'SHIFT');
+    $('#btn-c').hidden = role === 'shield';
+    $('#btn-f').hidden = true;
+    $('#guard').hidden = role === 'golden';
+  }
   /** Only the big UP button, or everything but it. */
   upButton(on: boolean) {
     $('#btn-u').hidden = !on;
@@ -208,6 +224,106 @@ export class Ui {
 
   closePanel() {
     $('#panel').hidden = true;
+  }
+
+  /** Who's in the room and who they'll be. Call it again to show what changed. */
+  lobby(o: {
+    title: string;
+    code?: string;
+    note?: string;
+    players: { name: string; what: string; you: boolean; bad: boolean }[];
+    roles: { id: string; name: string; text: string; icon: string; on: boolean }[];
+    start?: { label: string; act: () => void };
+    pick: (id: string) => void;
+    leave: () => void;
+  }) {
+    const panel = $('#panel');
+    const focus = panel.classList.contains('lobby') && !panel.hidden ? (document.activeElement as HTMLElement | null)?.dataset.id : 'start';
+    panel.className = 'lobby';
+    panel.hidden = false;
+    panel.innerHTML = `<div class="in"><h2></h2>${o.code ? '<p class="code"><span>Room number</span><b></b></p>' : ''}<div class="row roles"></div><ul></ul><p class="note"></p><div class="row"></div></div>`;
+    panel.querySelector('h2')!.textContent = o.title;
+    if (o.code) panel.querySelector('.code b')!.textContent = o.code;
+    const button = (cls: string, id: string, act: () => void) => {
+      const b = document.createElement('button');
+      b.className = cls;
+      b.dataset.id = id;
+      b.addEventListener('click', () => {
+        this.sfx.unlock();
+        this.sfx.pickup();
+        act();
+      });
+      return b;
+    };
+    const roles = panel.querySelector('.roles')!;
+    for (const r of o.roles) {
+      const b = button(`card ${r.on ? 'on' : ''}`, r.id, () => o.pick(r.id));
+      b.setAttribute('aria-pressed', String(r.on));
+      b.innerHTML = `${r.icon}<b></b><span></span>`;
+      b.querySelector('b')!.textContent = r.name;
+      b.querySelector('span')!.textContent = r.text;
+      roles.append(b);
+    }
+    const list = panel.querySelector('ul')!;
+    list.hidden = !o.code;
+    for (const p of o.players) {
+      const li = document.createElement('li');
+      li.className = p.bad ? 'bad' : '';
+      li.textContent = `${p.you ? 'You' : p.name}: ${p.what}`;
+      list.append(li);
+    }
+    const note = panel.querySelector<HTMLElement>('.note')!;
+    note.hidden = !o.note;
+    note.textContent = o.note ?? '';
+    const row = panel.querySelector('.in')!.lastElementChild!;
+    if (o.start) {
+      const b = button('btn', 'start', o.start.act);
+      b.textContent = o.start.label;
+      row.append(b);
+    }
+    const out = button('btn alt', 'leave', o.leave);
+    out.textContent = 'Leave';
+    row.append(out);
+    panel.querySelector<HTMLElement>(`[data-id="${focus ?? 'start'}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** Asks for a room number. Null when they change their mind. */
+  askCode(digits: number, wrong = ''): Promise<string | null> {
+    const panel = $('#panel');
+    panel.className = '';
+    panel.hidden = false;
+    panel.innerHTML = '<form class="in"><h2>Join a room</h2><p></p><input aria-label="Room number" inputmode="numeric" autocomplete="off" /><div class="row"><button class="btn">Join</button><button type="button" class="btn alt">Back</button></div></form>';
+    panel.querySelector('p')!.textContent = wrong || 'Type the room number your friend sees.';
+    const field = panel.querySelector('input')!;
+    field.maxLength = digits;
+    field.placeholder = '0'.repeat(digits);
+    field.addEventListener('input', () => (field.value = field.value.replace(/\D/g, '')));
+    // typing isn't playing
+    for (const ev of ['keydown', 'keyup']) field.addEventListener(ev, (e) => e.stopPropagation());
+    field.focus();
+    return new Promise((done) => {
+      const end = (v: string | null) => {
+        this.sfx.unlock();
+        this.sfx.pickup();
+        panel.hidden = true;
+        done(v);
+      };
+      panel.querySelector('form')!.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (field.value.length === digits) end(field.value);
+        else field.focus();
+      });
+      panel.querySelector('.alt')!.addEventListener('click', () => end(null));
+    });
+  }
+
+  /** Something is loading, with nothing to press. */
+  wait(text: string) {
+    const panel = $('#panel');
+    panel.className = '';
+    panel.hidden = false;
+    panel.innerHTML = '<div class="in" role="status"><h2></h2></div>';
+    panel.querySelector('h2')!.textContent = text;
   }
 
   /** Shows a menu and waits for a pick. */

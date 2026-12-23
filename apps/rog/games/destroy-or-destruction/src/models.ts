@@ -972,11 +972,75 @@ export const LOOKS = {
   shield: { kind: 'robot', scale: 1.02, main: '#5d626c', dark: '#24262c', trim: '#3f5f94', eye: '#6ab8ff', bulk: 1.12 },
   bomber: { kind: 'robot', scale: 0.98, main: '#6e6a4e', dark: '#2a2920', trim: '#c79a2e', eye: '#ffd24a', bulk: 1.2 },
   knight: { kind: 'robot', scale: 1.12, main: '#26262c', dark: '#121215', trim: '#7a1a1c', eye: '#ff2a1e', cape: '#4a0e14' },
+  golden: { kind: 'robot', scale: 1.04, main: '#c79a34', dark: '#4a3a1c', trim: '#e2b94e', eye: '#ff3a24', cape: '#6b6353', bulk: 1.02 },
   rider: { kind: 'human', scale: 0.95, main: '#d9d6cc', dark: '#1a1a1c', trim: '#8a8c90', eye: '#111111', armor: true, helmet: '#e2dfd6' },
   prisoner: { kind: 'human', scale: 0.88, main: '#8a6f4e', dark: '#4a3b2c', trim: '#b39a6a', skin: '#a8714e', hair: '#2b1b12', eye: '#4a3322' },
   champion: { kind: 'human', scale: 0.96, main: '#8d7f68', dark: '#2a2724', trim: '#c79a3c', skin: '#c99272', hair: '#5a3c26', eye: '#3f6f96', armor: true, cape: '#b08a34' },
   chambu: { kind: 'human', scale: 1.22, main: '#26202c', dark: '#17141c', trim: '#4a4653', eye: '#ff3a2e', armor: true, bulk: 1.12, cape: '#5e1420', hood: '#1f1a26', horns: 2 },
 } satisfies Record<string, Look>;
+
+/** A shield droid: a hunched bronze body on three thin legs, with two guns for arms. Curls up to roll. */
+export function makeRoller(): { group: THREE.Group; pose(t: number, speed: number, roll: boolean, fire: boolean): void } {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  const bronze = mat('#8a5f3c', 0.75, 0.42, false, 'panel');
+  const dark = mat('#33261c', 0.7, 0.5, false, 'panel');
+  const steel = mat('#7a7268', 0.85, 0.4);
+  body.position.y = 0.78;
+  group.add(body);
+  // a curved, ribbed back
+  for (let i = 0; i < 6; i++) {
+    const a = -0.5 + i * 0.42;
+    const r = 0.5 - Math.abs(i - 2.2) * 0.035;
+    const p = add(body, box(0.5 - Math.abs(i - 2.5) * 0.05, 0.16, 0.25), i % 2 ? bronze : dark, 0, Math.sin(a + 0.6) * r + 0.12, -Math.cos(a + 0.6) * r * 0.72);
+    p.rotation.x = -(a + 0.6) + Math.PI / 2;
+  }
+  add(body, cyl(0.2, 0.26, 0.5, 14), dark, 0, 0.1, 0);
+  // head on a low neck
+  const head = add(body, ball(0.17), bronze, 0, 0.52, 0.24);
+  head.scale.set(1, 0.72, 1.35);
+  for (const s of [-1, 1]) add(body, ball(0.035), neon('#ff4a2e'), 0.075 * s, 0.55, 0.45, false);
+  const legs: THREE.Group[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = [0.75, -0.75, Math.PI][i];
+    const l = new THREE.Group();
+    l.rotation.y = a;
+    const up = add(l, cyl(0.045, 0.06, 0.62, 10), bronze, 0, 0.02, 0.32);
+    up.rotation.x = 1.15;
+    const low = add(l, cyl(0.03, 0.05, 0.92, 10), steel, 0, -0.36, 0.66);
+    low.rotation.x = -0.16;
+    add(l, ball(0.07), dark, 0, 0.13, 0.6);
+    add(l, box(0.13, 0.05, 0.24), dark, 0, -0.76, 0.76);
+    body.add(l);
+    legs.push(l);
+  }
+  const arms: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.set(0.36 * s, 0.24, 0.1);
+    add(g, ball(0.11), bronze);
+    add(g, box(0.13, 0.15, 0.42), dark, 0.03 * s, 0, 0.2);
+    for (const k of [-1, 1]) add(g, cyl(0.026, 0.026, 0.62, 10), steel, 0.03 * s + 0.035 * k, 0.02, 0.62).rotation.x = Math.PI / 2;
+    add(g, new THREE.TorusGeometry(0.06, 0.018, 6, 14), bronze, 0.03 * s, 0.02, 0.82);
+    body.add(g);
+    arms.push(g);
+  }
+  return {
+    group,
+    pose(t, speed, roll, fire) {
+      body.rotation.x = roll ? t * 15 : speed * 0.1;
+      body.position.y = roll ? 0.55 : 0.78 + Math.sin(t * 3) * 0.015 + Math.abs(Math.sin(t * 11)) * 0.05 * speed;
+      legs.forEach((l, i) => {
+        l.scale.setScalar(roll ? 0.45 : 1);
+        l.rotation.x = roll ? 0 : Math.sin(t * 11 + i * 2.1) * 0.22 * speed;
+      });
+      arms.forEach((a, i) => {
+        a.scale.setScalar(roll ? 0.5 : 1);
+        a.position.z = 0.1 - (fire && !roll ? Math.max(0, Math.sin(t * 50 + i * Math.PI)) * 0.07 : 0);
+      });
+    },
+  };
+}
 
 /** A tall shield, held in front. */
 export function makeShield(): THREE.Group {
