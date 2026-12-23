@@ -76,6 +76,8 @@ export interface Face {
   brow: THREE.ColorRepresentation;
   /** 0 for a boy's soft face, 1 for a grown-up's. */
   age: number;
+  /** Color of patterns painted over the whole head. */
+  marks?: THREE.ColorRepresentation;
 }
 
 /** A head about 24 cm tall, looking along +z, centered on its middle. */
@@ -90,6 +92,7 @@ export function headShape(f: Face): THREE.BufferGeometry {
   const hair = new THREE.Color(f.brow);
   const c = new THREE.Color();
   const A = f.age;
+  const paint = f.marks ? new THREE.Color(f.marks) : null;
   for (let i = 0; i < p.count; i++) {
     const dx = p.getX(i);
     const dy = p.getY(i);
@@ -129,6 +132,13 @@ export function headShape(f: Face): THREE.BufferGeometry {
       c.lerp(hair, front * (X > 0.011 && X < 0.053 ? 1 : 0) * Math.exp(-(((y - arch) / 0.0033) ** 2)) * 0.88);
       if (A > 0.5) c.lerp(shade, front * low * 0.18);
     } else c.copy(skin);
+    if (paint) {
+      const X = Math.abs(x);
+      const line = THREE.MathUtils.smoothstep(Math.sin(X * 118 + Math.abs(y + 0.01) * 74 - 0.4), -0.25, 0.15);
+      const eye = dz > 0 ? bump(X, y, 0.032, 0.018, 0.019, 0.017) * 1.5 : 0;
+      const mouth = dz > 0.4 ? Math.exp(-((X / 0.028) ** 4)) * bump(0, y, 0, -0.053, 1, 0.016) : 0;
+      c.lerp(paint, Math.min(0.94, Math.max(line, eye) * (1 - mouth)));
+    }
     p.setXYZ(i, x, y, z);
     col.set([c.r, c.g, c.b], i * 3);
   }

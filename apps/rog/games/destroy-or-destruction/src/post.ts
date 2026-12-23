@@ -13,7 +13,7 @@ const Grade = {
     void main(){
       vec3 c = texture2D(tDiffuse, v).rgb;
       float l = dot(c, vec3(.299,.587,.114));
-      c = mix(vec3(l), c, .9);                       // a little less candy-colored
+      c = mix(vec3(l), c, .84);                       // a little less candy-colored
       c = mix(c, c*c*(3.-2.*c), .28);                // deeper shadows
       c *= mix(vec3(.96,.99,1.05), vec3(1.04,1.,.95), smoothstep(.1,.8,l)); // cool shadows, warm light
       vec2 d = v-.5;
@@ -33,7 +33,7 @@ export class Post {
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, target);
     this.pass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.4, 1.45);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.38, 0.3, 1.3);
     this.composer.addPass(this.pass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());

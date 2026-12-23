@@ -74,9 +74,38 @@ export interface Surface {
   normalMap: THREE.Texture;
   roughnessMap: THREE.Texture;
 }
-export type Kind = 'cloth' | 'leather' | 'metal' | 'plates' | 'rock' | 'ground' | 'skin' | 'bark' | 'deck' | 'wood';
+export type Kind = 'cloth' | 'leather' | 'metal' | 'plates' | 'rock' | 'ground' | 'skin' | 'bark' | 'deck' | 'wood' | 'panel';
 
 const made = new Map<Kind, Surface>();
+
+/** Splits a square into panels of many sizes: for each pixel, how far to the nearest seam and which panel it is. */
+function split(): { edge: Float32Array; tone: Float32Array } {
+  const edge = new Float32Array(N * N);
+  const tone = new Float32Array(N * N);
+  let s = 4242;
+  const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const cut = (x: number, y: number, w: number, h: number, deep: number) => {
+    if (deep > 0 && Math.max(w, h) > 26 && (deep > 3 || R() < 0.6)) {
+      const k = Math.round(((w > h ? w : h) * (R() < 0.5 ? 0.5 : R() < 0.5 ? 0.3 : 0.7)) / 2) * 2;
+      if (w > h) {
+        cut(x, y, k, h, deep - 1);
+        cut(x + k, y, w - k, h, deep - 1);
+      } else {
+        cut(x, y, w, k, deep - 1);
+        cut(x, y + k, w, h - k, deep - 1);
+      }
+      return;
+    }
+    const v = R();
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const n = (y + j) * N + x + i;
+      edge[n] = Math.min(i, j, w - 1 - i, h - 1 - j);
+      tone[n] = v;
+    }
+  };
+  cut(0, 0, N, N, 6);
+  return { edge, tone };
+}
 
 export function surface(kind: Kind): Surface {
   const old = made.get(kind);
@@ -88,12 +117,22 @@ export function surface(kind: Kind): Surface {
   const col = new Float32Array(N * N);
   const rough = new Float32Array(N * N);
   let power = 4;
+  const parts = kind === 'panel' ? split() : null;
   for (let i = 0; i < N * N; i++) {
     const x = i % N;
     const y = Math.floor(i / N);
     const b = big[i];
     const f = fine[i];
-    if (kind === 'cloth') {
+    if (parts) {
+      const seam = Math.min(1, parts.edge[i] / 1.6);
+      const tone = parts.tone[i];
+      const streak = layerAt(x, 7) * 0.5 + layerAt(x * 3, 2) * 0.5;
+      const worn = Math.max(0, b - 0.52) * 2.2;
+      h[i] = seam * 0.55 + tone * 0.5 + b * 0.12;
+      col[i] = (0.74 + seam * 0.12) * (0.84 + tone * 0.24) - worn * 0.22 - streak * 0.09;
+      rough[i] = Math.min(1, 0.42 + tone * 0.22 + worn * 0.6 + f * 0.16 + (1 - seam) * 0.4);
+      power = 1.2;
+    } else if (kind === 'cloth') {
       const weave = (Math.sin((x / N) * Math.PI * 2 * 48) * Math.sin((y / N) * Math.PI * 2 * 48) + 1) / 2;
       h[i] = weave * 0.35 + b * 1.6;
       col[i] = 0.72 + b * 0.3 + weave * 0.1 - 0.04;
@@ -150,6 +189,8 @@ export function surface(kind: Kind): Surface {
     normalMap: normals(h, power),
     roughnessMap: canvas((i) => [0, Math.max(0, Math.min(1, rough[i])), 0], false),
   };
+  // panels are big: one square of them covers several meters
+  if (parts) for (const t of [s.map, s.normalMap, s.roughnessMap]) t.repeat.setScalar(0.42);
   made.set(kind, s);
   return s;
 }

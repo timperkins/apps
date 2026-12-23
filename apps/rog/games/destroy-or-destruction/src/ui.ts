@@ -132,9 +132,52 @@ export class Ui {
     if (s.textContent !== label) s.textContent = label;
   }
 
+  /** One scene wipes across to the next. */
   async fade(on: boolean) {
-    $('#fade').classList.toggle('on', on);
+    $('#fade').className = on ? 'on' : 'off';
     await new Promise((r) => setTimeout(r, 470));
+    if (!on) $('#fade').className = '';
+  }
+
+  /** Black bars and a name, for a boss's entrance. */
+  cinema(on: boolean, name = '') {
+    const el = $('#cinema');
+    el.classList.toggle('on', on);
+    if (on) el.querySelector('b')!.textContent = name;
+  }
+
+  /** The story, floating off into space. Resolves when it ends or is skipped. */
+  crawl(o: { before: string; title: string; chapter: string; lines: string[] }): Promise<void> {
+    const panel = $('#panel');
+    panel.className = 'crawl';
+    panel.hidden = false;
+    panel.innerHTML = '<p class="before"></p><h1></h1><div class="tilt"><div class="text"><h2></h2></div></div><button class="btn alt">Skip</button>';
+    panel.querySelector('.before')!.textContent = o.before;
+    panel.querySelector('h1')!.innerHTML = o.title;
+    panel.querySelector('h2')!.textContent = o.chapter;
+    const box = panel.querySelector('.text')!;
+    for (const l of o.lines) {
+      const p = document.createElement('p');
+      p.textContent = l;
+      box.append(p);
+    }
+    const tune = window.setTimeout(() => this.sfx.theme(), 4000);
+    const talk = window.setTimeout(() => this.sfx.speak(o.lines.join(' ')), 10500);
+    return new Promise((done) => {
+      const end = () => {
+        clearTimeout(tune);
+        clearTimeout(talk);
+        clearTimeout(auto);
+        window.speechSynthesis?.cancel();
+        panel.hidden = true;
+        panel.innerHTML = '';
+        done();
+      };
+      const auto = window.setTimeout(end, 40000);
+      const b = panel.querySelector('button')!;
+      b.addEventListener('click', end);
+      b.focus({ preventScroll: true });
+    });
   }
 
   closePanel() {

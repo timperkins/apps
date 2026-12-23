@@ -8,7 +8,8 @@ import { gameFinished, gameStarted } from './lab';
 import { fresh, load, store, type UpgradeId } from './save';
 import { Post } from './post';
 import { Space, type Trip } from './space';
-import { BOSS_NAME, GIANT, MASTER, PLANETS, planetLevel, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
+import { deckLight } from './places';
+import { arena, BOSS_NAME, CRAWL, FINALE, GIANT, MASTER, PLANETS, planetLevel, raidAgain, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
 import { Training } from './training';
 import { ICON, Ui } from './ui';
 
@@ -25,7 +26,7 @@ const post = new Post(renderer);
 const pm = new THREE.PMREMGenerator(renderer);
 const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const ctx: Ctx = { input, sfx, ui, save: load(), env };
+const ctx: Ctx = { input, sfx, ui, save: load(), env, deckEnv: pm.fromScene(deckLight(), 0.03).texture };
 let mode: Mode;
 let paused = true;
 let ratio = Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.6 : 2);
@@ -76,6 +77,7 @@ function next(): Promise<void> {
   if (s.chapter === 'valley') return fight(VALLEY, afterValley, () => ui.say(MASTER, 'Robots are coming! Fight your way to your spaceship!', 6));
   if (s.chapter === 'space') return fly({ kind: 'raid', n: s.raids }, () => fight(RAIDS[s.raids], () => void afterRaid()));
   if (s.chapter === 'giant') return fly({ kind: 'giant' }, () => fight(GIANT, () => void afterChambu()));
+  if (s.planets >= 10 && !s.finale) return fly({ kind: 'giant', again: true }, () => fight(FINALE, () => void afterFinale()));
   return fly({ kind: 'planets' }, (i) => fight(planetLevel(i), () => void afterPlanet(i)));
 }
 
@@ -99,17 +101,30 @@ function training(): Mode {
   return t;
 }
 
-function fight(def: GroundDef, done: () => void, intro?: () => void, room = 0, tries = 0): Promise<void> {
+/** Leaving in the middle of a level and coming back starts in the same room. */
+const savedRoom = (def: GroundDef) => (!replay && ctx.save.at?.level === def.title ? Math.min(ctx.save.at.room, def.rooms.length - 1) : 0);
+/** Fighting for fun from the menu: the story doesn't move. */
+let replay = false;
+
+function fight(def: GroundDef, done: () => void, intro?: () => void, room = savedRoom(def), tries = 0): Promise<void> {
   return change(
     () => {
       const g = new Ground(ctx, def, { room, extra: Math.min(4, tries) }); // one more heart after each knock-out
-      g.onDone = done;
+      g.onDone = () => {
+        if (!replay) ctx.save.at = undefined;
+        done();
+      };
+      g.onRoom = (r) => {
+        if (replay) return;
+        ctx.save.at = { level: def.title, room: r };
+        store(ctx.save);
+      };
       g.onDead = async () => {
         freeze();
         const pick = await ui.ask({
           title: 'Knocked out!',
-          text: def.boss && g.room === def.rooms.length - 1
-            ? `${def.boss.name} won this time. Block at the white flash, then hit while they are dizzy.`
+          text: g.enemies.some((e) => e.boss)
+            ? `${g.enemies.find((e) => e.boss)!.boss!.name} won this time. Block at the white flash, then hit while they are dizzy.`
             : 'Hold BLOCK when they attack, and dodge out of the red circles.',
           choices: [{ id: 'again', label: 'Try again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
         });
@@ -156,8 +171,8 @@ async function afterRaid() {
   const have = (u: UpgradeId) => s.upgrades.includes(u);
   const ids = (['heart', 'saber', 'guard', 'ship'] as UpgradeId[]).sort((a, b) => Number(have(a)) - Number(have(b))).slice(0, 3);
   const pick = await ui.ask({
-    title: `You raided the ${RAIDERS[s.raids].name}!`,
-    text: 'Take one thing from the treasure chest.',
+    title: `You beat ${RAIDS[s.raids].boss!.name}!`,
+    text: `The ${RAIDERS[s.raids].name} is yours. Take one thing from the treasure chest.`,
     choices: ids.map((id) => ({ id, label: UPGRADES[id].name, text: UPGRADES[id].text, icon: ICON[UPGRADES[id].icon] })),
   });
   s.upgrades.push(pick as UpgradeId);
@@ -217,17 +232,38 @@ async function afterPlanet(i: number) {
     choices: [{ id: 'go', label: p.prize.name, text: p.prize.text, icon: ICON.hit }],
   });
   if (s.planets === 10) {
-    await ui.ask({ title: 'You saved the galaxy!', text: `You started as a young boy with a stick. Now ${BOSS_NAME} and all 10 bosses are beaten, and you have the strongest lightsaber there is.`, choices: [{ id: 'go', label: 'Keep flying' }] });
+    await ui.ask({ title: 'All 10 bosses are beaten!', text: `But a dark ship is coming out of the stars. ${BOSS_NAME} is back, and he brought his three captains.`, choices: [{ id: 'go', label: 'Fight!', cls: 'red' }] });
   }
   void next();
+}
+
+async function afterFinale() {
+  const s = ctx.save;
+  freeze();
+  sfx.fanfare();
+  s.finale = true;
+  store(s);
+  gameFinished('win', 11);
+  await change(() => {
+    const m = new Space(ctx, { kind: 'boom', big: true });
+    m.onArrive = async () => {
+      freeze();
+      sfx.theme();
+      await ui.ask({ title: 'You saved the galaxy!', text: `You started as a young boy with a wooden stick. Now ${BOSS_NAME} is gone for good. You win a golden cape and three more hearts.`, choices: [{ id: 'go', label: 'Keep flying' }] });
+      void next();
+    };
+    return m;
+  });
+  ui.hud(false);
 }
 
 // ---------- menus ----------
 
 async function title() {
+  replay = false;
   freeze();
   ui.hud(false);
-  use(new Space(ctx, { kind: 'raid', n: 2 }));
+  use(new Space(ctx, { kind: 'title' }));
   ui.hud(false);
   const s = ctx.save;
   const started = s.chapter !== 'train';
@@ -237,7 +273,7 @@ async function title() {
     cls: 'title',
     keys: true,
     choices: started
-      ? [{ id: 'go', label: 'Keep playing' }, { id: 'new', label: 'New game', cls: 'alt' }]
+      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), ...(s.chapter === 'valley' ? [] : [{ id: 'arena', label: 'Arena', cls: 'alt' }]), { id: 'new', label: 'New game', cls: 'alt' }]
       : [{ id: 'go', label: 'Play' }],
   });
   if (pick === 'new') {
@@ -247,7 +283,62 @@ async function title() {
     store(ctx.save);
   }
   gameStarted();
+  if (pick === 'arena') return void playArena();
+  if (pick === 'raid') return void raidMenu();
+  if (ctx.save.chapter === 'train') await ui.crawl(CRAWL);
   void next();
+}
+
+/** How many captains can be fought again. */
+const beaten = () => (ctx.save.chapter === 'giant' || ctx.save.chapter === 'planets' ? RAIDS.length : ctx.save.raids);
+
+/** Waves without end. It's over at the first knock-out. */
+async function playArena() {
+  replay = true;
+  await change(() => {
+    const g = new Ground(ctx, arena());
+    g.onDead = async () => {
+      freeze();
+      const best = ctx.save.arena;
+      const record = g.waves > best;
+      if (record) {
+        ctx.save.arena = g.waves;
+        store(ctx.save);
+      }
+      gameFinished('loss', g.waves);
+      const pick = await ui.ask({
+        title: record ? 'New record!' : 'Knocked out!',
+        text: `You beat ${g.waves} ${g.waves === 1 ? 'wave' : 'waves'}. ${record ? '' : `Your record is ${best}.`}`,
+        choices: [{ id: 'again', label: 'Play again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
+      });
+      if (pick === 'again') void playArena();
+      else void title();
+    };
+    return g;
+  }, () => {
+    (mode as Ground).start();
+    sfx.ignite();
+  });
+}
+
+async function raidMenu() {
+  const pick = await ui.ask({
+    title: 'Raid a ship',
+    text: 'Each one has its own boss. They get stronger as you do.',
+    choices: [
+      ...RAIDS.slice(0, beaten()).map((r, i) => ({ id: String(i), label: r.boss!.name, text: `On the ${RAIDERS[i].name}`, icon: ICON.ship })),
+      { id: 'back', label: 'Back', cls: 'alt' },
+    ],
+  });
+  if (pick === 'back') return void title();
+  replay = true;
+  const def = raidAgain(+pick, ctx.save.planets);
+  void fight(def, async () => {
+    freeze();
+    sfx.fanfare();
+    await ui.ask({ title: `You beat ${def.boss!.name}!`, choices: [{ id: 'go', label: 'Back to the menu' }] });
+    void title();
+  });
 }
 
 const pauseBtn = document.querySelector<HTMLButtonElement>('#pause')!;
