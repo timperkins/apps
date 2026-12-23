@@ -3,18 +3,6 @@
   "out": "2026-12-21",
   "updates": [
    {
-    "d": "2026-12-22",
-    "t": "The hero looks more realistic: real body proportions, a detailed face, bending knees and elbows, and cloth and leather textures"
-   },
-   {
-    "d": "2026-12-22",
-    "t": "The hero has a new look: spiky hair, a red headband, a sand vest and a half-cape"
-   },
-   {
-    "d": "2026-12-22",
-    "t": "Chop trees for branches and apples, keep apples in a bag, and get the weapon, armor or shield of every monster you beat"
-   },
-   {
     "d": "2026-12-21",
     "t": "Add Darkness Rising, a 3D open-world adventure where you free four guardians and beat the six-armed Darkness",
     "pr": 552
@@ -25,10 +13,6 @@
   "out": "2026-12-19",
   "updates": [
    {
-    "d": "2026-12-22",
-    "t": "Your wizard battles too, beside 2 pets all at once; rescue your first pet, guardians appear at the keystone, and power tasks refill magic"
-   },
-   {
     "d": "2026-12-19",
     "t": "New wizard pet-battle adventure across five element lands",
     "pr": 545
@@ -38,10 +22,6 @@
  "football": {
   "out": "2026-12-19",
   "updates": [
-   {
-    "d": "2026-12-22",
-    "t": "Show the play: each receiver's route is drawn on the field before and during the pass"
-   },
    {
     "d": "2026-12-19",
     "t": "Add Football",
@@ -74,7 +54,7 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "Stack & Siege is now called Castle Wars"
+    "t": "Rename Stack & Siege to Castle Wars"
    },
    {
     "d": "2026-12-19",
@@ -197,7 +177,8 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "P.C. goes online: the butter sits in the middle of a round pan and shoots everywhere, real people join the same pan and bots fill the empty spots"
+    "t": "P.C. goes online with the butter in the middle of a round pan, real people on the same pan and bots to fill in",
+    "pr": 578
    },
    {
     "d": "2026-12-17",
@@ -238,6 +219,15 @@
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
     "pr": 467
+   }
+  ]
+ },
+ "build-royale": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "A battle royale with no building: one big island, 21 weapons and items, slots 1 to 5, bots and online play"
    }
   ]
  },
@@ -329,6 +319,11 @@
  "emberwake": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Emberwake gets a gentle day and night (long days, normal nights)",
+    "pr": 575
+   },
    {
     "d": "2026-12-19",
     "t": "Emberwake becomes a painting adventure with no clock",
@@ -426,7 +421,8 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "Houses are all a bit different with stray cookies to find, kids play their own way, and light bombs show where Santa is"
+    "t": "Different houses with stray cookies, kid strategies and light bombs",
+    "pr": 571
    },
    {
     "d": "2026-12-13",
@@ -489,6 +485,11 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-22",
+    "t": "Fish with Space",
+    "pr": 576
+   },
+   {
     "d": "2026-12-11",
     "t": "Add five new games with progression and cover art",
     "pr": 427
@@ -538,6 +539,11 @@
  "deep-sneak": {
   "out": "2026-12-06",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Make the sub a big donut, and add a map",
+    "pr": 572
+   },
    {
     "d": "2026-12-06",
     "t": "Add Deep Sneak, a hidden-traitor crew game on a submarine",
@@ -625,7 +631,8 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "Jail until rescued or 15 s, back to base, bots rush to rescue"
+    "t": "Jail until rescued or 15 s, back to base, bots rush to rescue",
+    "pr": 577
    },
    {
     "d": "2026-12-07",
@@ -701,7 +708,8 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "Make every Tower Defence building cost 10% less"
+    "t": "Make every Tower Defence building cost 10% less",
+    "pr": 569
    },
    {
     "d": "2026-12-01",
@@ -1058,6 +1066,11 @@
  "tiny-kingdoms": {
   "out": "2026-11-26",
   "updates": [
+   {
+    "d": "2026-12-22",
+    "t": "Tiny Kingdoms computer kingdoms and a no-Black-castle mode",
+    "pr": 579
+   },
    {
     "d": "2026-11-27",
     "t": "Tiny Kingdoms giant",
@@ -1611,7 +1624,8 @@
   "updates": [
    {
     "d": "2026-12-22",
-    "t": "Coin Flip: the coin is now a shiny gold 1964 penny"
+    "t": "Coin Flip: the coin is now a shiny gold 1964 penny",
+    "pr": 567
    },
    {
     "d": "2026-12-04",

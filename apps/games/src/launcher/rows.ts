@@ -9,7 +9,7 @@ export interface GameRow {
 
 export const ROWS: GameRow[] = [
   { label: '👆 Clicker', ids: ['cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'starpoculeps', 'sweetotron', 'coin-flip'] },
-  { label: '⚔️ War', ids: ['greatest-hits', 'tower-defence', 'tiny-kingdoms', 'mob-delvers', 'md', 'doomvault', 'archenimys', 'monster-brawl', 'smashtropolis', 'nova-blitz', 'space-defender', 'north-pole', 'steal', 'antpoculeps', 'bombots', 'ctf', 'moonlight-mayhem', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'stack-siege', 'war', 'battle', 'mine', 'stick-man-wars', 'tanks', 'tanks2'] },
+  { label: '⚔️ War', ids: ['build-royale', 'greatest-hits', 'tower-defence', 'tiny-kingdoms', 'mob-delvers', 'md', 'doomvault', 'archenimys', 'monster-brawl', 'smashtropolis', 'nova-blitz', 'space-defender', 'north-pole', 'steal', 'antpoculeps', 'bombots', 'ctf', 'moonlight-mayhem', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'stack-siege', 'war', 'battle', 'mine', 'stick-man-wars', 'tanks', 'tanks2'] },
   { label: '🤖 Auto clicker', ids: ['factori-owen', 'robopoculeps', 'emberwild', 'miners-go', 'bauk-bauk', 'haunted-house'] },
   { label: '🌷 Peace', ids: ['sprout-hollow', 'skystitch', 'breezy-isle', 'purrista', 'fold-and-float', 'musitions', 'bubble-brew', 'lifetime', 'cook', 'pixel-art', 'my-character'] },
   { label: '🗺️ Adventure', ids: ['darkness-rising', 'pet-simulator', 'tidebound', 'endless-library', 'emberwake', 'citys', 'booty-man', 'jobville', 'survivle', 'survivle-long', 'explorer', 'a-new-island', 'a-new-island-2', 'jarlings', 'shadowpaw', 'leviathan-lure', 'o-and-d', 'blocks', 'satchel-of-spells', 'trade-winds', 'eight-crowns', 'mythmash', 'catch-it', 'school-life'] },

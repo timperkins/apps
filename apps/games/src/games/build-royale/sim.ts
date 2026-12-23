@@ -1,0 +1,888 @@
+// Build Royale's rules: a battle royale with no building. Everyone rides the Sky Whale over one big island, jumps
+// off, floats down, finds weapons, and the last one standing wins while the storm closes in. Nobody can build
+// anything: cover is whatever is already there.
+//
+// Five slots hold weapons, throwables and healing. Guns have a magazine; reloading takes from one shared ammo pool
+// counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
+import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
+import { EDGE, MODE, PLACES, PLAYER_H, fall, island, step, type Body, type World } from './world';
+
+export const MAX_PLAYERS = 12;
+export const SLOTS = 5;
+export const AMMO_BOX = 600, AMMO_MAX = 6 * AMMO_BOX, HP_MAX = 100, SHIELD_MAX = 100;
+export const PLAYER_SPEED = 5.8;
+
+// ---------- weapons ----------
+export type WKind = 'melee' | 'hit' | 'proj' | 'flame' | 'throw' | 'heal';
+export interface Weapon {
+  id: string; name: string; icon: string; kind: WKind;
+  dmg: number; cd: number; range: number;
+  /** Shots before reloading, seconds to reload, and shots from one ammo box. */
+  mag: number; reload: number; perBox: number;
+  spread: number; pellets: number; speed: number; splash: number; auto: boolean; head: number;
+  /** Zoomed-in field of view. */
+  zoom: number;
+  /** How often it turns up. */
+  luck: number;
+  /** Most you can carry in one slot (throwables and healing). */
+  stack: number;
+  /** Healing: health and shield it gives. */
+  hp: number; shield: number;
+}
+const w = (x: Partial<Weapon> & Pick<Weapon, 'id' | 'name' | 'icon' | 'kind'>): Weapon =>
+  ({ dmg: 0, cd: 0.4, range: 0, mag: 0, reload: 0, perBox: 0, spread: 0, pellets: 1, speed: 0, splash: 0, auto: false, head: 1.5, zoom: 48, luck: 0, stack: 1, hp: 0, shield: 0, ...x });
+export const WEAPONS: Weapon[] = [
+  w({ id: 'fists', name: 'Fists', icon: '✊', kind: 'melee', dmg: 12, cd: 0.4, range: 1.9 }),
+  w({ id: 'sword', name: 'Sword', icon: '🗡️', kind: 'melee', dmg: 36, cd: 0.45, range: 2.7, luck: 5 }),
+  w({ id: 'hammer', name: 'Bonk Hammer', icon: '🔨', kind: 'melee', dmg: 62, cd: 0.9, range: 2.8, luck: 4 }),
+  w({ id: 'pistol', name: 'Pistol', icon: '🔫', kind: 'hit', dmg: 19, cd: 0.2, range: 75, mag: 14, reload: 1.2, perBox: 45, spread: 0.014, luck: 10 }),
+  w({ id: 'revolver', name: 'Thunder Revolver', icon: '🤠', kind: 'hit', dmg: 48, cd: 0.6, range: 95, mag: 6, reload: 1.7, perBox: 20, spread: 0.01, head: 1.8, luck: 5 }),
+  w({ id: 'smg', name: 'Buzz Blaster', icon: '🐝', kind: 'hit', dmg: 11, cd: 0.075, range: 45, mag: 32, reload: 1.6, perBox: 80, spread: 0.034, auto: true, luck: 9 }),
+  w({ id: 'rifle', name: 'Rumble Rifle', icon: '💨', kind: 'hit', dmg: 20, cd: 0.14, range: 120, mag: 28, reload: 2, perBox: 60, spread: 0.017, auto: true, zoom: 40, luck: 11 }),
+  w({ id: 'triple', name: 'Triple Tapper', icon: '🎶', kind: 'hit', dmg: 18, cd: 0.45, range: 120, mag: 10, reload: 1.9, perBox: 22, spread: 0.009, pellets: 3, zoom: 38, luck: 7 }),
+  w({ id: 'shotgun', name: 'Boom Shotgun', icon: '💥', kind: 'hit', dmg: 10, cd: 0.95, range: 24, mag: 5, reload: 2.2, perBox: 14, spread: 0.075, pellets: 9, head: 1.25, luck: 9 }),
+  w({ id: 'autoshot', name: 'Quick Shotgun', icon: '🌶️', kind: 'hit', dmg: 7, cd: 0.38, range: 22, mag: 8, reload: 2.2, perBox: 22, spread: 0.095, pellets: 8, auto: true, head: 1.25, luck: 6 }),
+  w({ id: 'scout', name: 'Scout Rifle', icon: '🔭', kind: 'hit', dmg: 42, cd: 0.42, range: 190, mag: 10, reload: 2.1, perBox: 24, spread: 0.004, zoom: 28, luck: 5 }),
+  w({ id: 'sniper', name: 'Eagle Sniper', icon: '🎯', kind: 'hit', dmg: 95, cd: 1.5, range: 260, mag: 3, reload: 2.6, perBox: 10, head: 2, zoom: 16, luck: 4 }),
+  w({ id: 'minigun', name: 'Mega Minigun', icon: '⚙️', kind: 'hit', dmg: 12, cd: 0.055, range: 80, mag: 120, reload: 4, perBox: 110, spread: 0.045, auto: true, luck: 3 }),
+  w({ id: 'crossbow', name: 'Crossbow', icon: '🏹', kind: 'proj', dmg: 65, cd: 0.8, range: 110, mag: 4, reload: 1.8, perBox: 20, speed: 75, zoom: 34, luck: 5 }),
+  w({ id: 'flame', name: 'Flamethrower', icon: '🔥', kind: 'flame', dmg: 6, cd: 0.08, range: 9, mag: 90, reload: 2.4, perBox: 130, auto: true, luck: 4 }),
+  w({ id: 'laser', name: 'Laser Zapper', icon: '🔴', kind: 'hit', dmg: 15, cd: 0.11, range: 130, mag: 40, reload: 2.2, perBox: 80, auto: true, zoom: 36, luck: 4 }),
+  w({ id: 'freeze', name: 'Freeze Ray', icon: '🧊', kind: 'hit', dmg: 9, cd: 0.1, range: 35, mag: 45, reload: 2, perBox: 90, spread: 0.01, auto: true, luck: 4 }),
+  w({ id: 'bouncer', name: 'Bounce Launcher', icon: '🎾', kind: 'proj', dmg: 72, cd: 0.7, range: 70, mag: 6, reload: 2.6, perBox: 8, speed: 27, splash: 4.4, luck: 3 }),
+  w({ id: 'rocket', name: 'Rocket Launcher', icon: '🚀', kind: 'proj', dmg: 105, cd: 1.1, range: 160, mag: 1, reload: 2.5, perBox: 5, speed: 36, splash: 5, luck: 3 }),
+  w({ id: 'bomb', name: 'Boom Bomb', icon: '💣', kind: 'throw', dmg: 85, cd: 0.8, range: 32, speed: 19, splash: 5, stack: 6, luck: 8 }),
+  w({ id: 'juice', name: 'Shield Juice', icon: '🧃', kind: 'heal', cd: 2.2, stack: 4, shield: 50, luck: 13 }),
+  w({ id: 'medkit', name: 'Med Kit', icon: '🩹', kind: 'heal', cd: 3, stack: 3, hp: 75, luck: 11 }),
+];
+export const wid = (id: string) => WEAPONS.findIndex((x) => x.id === id);
+const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), FIST = 0;
+
+export const RARITY = [
+  { name: 'Common', color: '#b8c0c8' }, { name: 'Uncommon', color: '#58cf54' }, { name: 'Rare', color: '#3f9dff' }, { name: 'Epic', color: '#b45cff' }, { name: 'Legendary', color: '#ffb02e' },
+];
+const ODDS = { ground: [46, 30, 16, 6, 2], chest: [12, 32, 32, 17, 7], drop: [0, 0, 0, 35, 65] };
+/** Better rarity: more damage and quicker reloads. */
+export const power = (r: number) => 1 + r * 0.07;
+export const reloadTime = (wp: Weapon, r: number) => wp.reload * (1 - r * 0.07);
+export const shotCost = (wp: Weapon) => (wp.perBox ? AMMO_BOX / wp.perBox : 0);
+/** A gun's spare shots in the ammo you carry. */
+export const spare = (wp: Weapon, ammo: number) => (wp.perBox ? Math.floor(ammo / shotCost(wp) + 1e-6) : 0);
+const countOf = (wp: Weapon) => wp.id === 'bomb' ? 3 : wp.stack > 1 ? 1 : wp.mag;
+
+export interface Item { w: number; r: number; n: number }
+export const LOOT = { weapon: 0, ammo: 1 } as const;
+
+// ---------- the storm ----------
+export const START_SECS = 6, OVER_SECS = 11, SHIP_Y = 92, SHIP_SECS = 24;
+const RINGS: [wait: number, shrink: number, r: number, dps: number][] = [[85, 45, 120, 1], [35, 35, 66, 2], [28, 28, 34, 4], [22, 22, 15, 7], [14, 30, 2, 10]];
+/** Per ring: when it starts and stops shrinking, and the circle before and after (x, z, r each). */
+export type Storm = number[];
+export const STS = 8;
+export function ringAt(s: Storm, t: number) {
+  const n = s.length / STS;
+  for (let i = 0; i < n; i++) {
+    const o = i * STS, a = s[o], b = s[o + 1];
+    if (t >= b && i < n - 1) continue;
+    const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+    const mix = (p: number) => s[o + 2 + p] + (s[o + 5 + p] - s[o + 2 + p]) * k;
+    return { i, x: mix(0), z: mix(1), r: mix(2), nx: s[o + 5], nz: s[o + 6], nr: s[o + 7], closing: t >= a, left: Math.max(0, t < a ? a - t : b - t), done: t >= b };
+  }
+  return { i: 0, x: 0, z: 0, r: 999, nx: 0, nz: 0, nr: 999, closing: false, left: 0, done: false };
+}
+/** The Sky Whale's trip: x0, z0, x1, z1, start time, end time. */
+export type Ship = [number, number, number, number, number, number];
+export function shipAt(s: Ship, t: number) {
+  const k = Math.max(0, Math.min(1, (t - s[4]) / (s[5] - s[4])));
+  return { x: s[0] + (s[2] - s[0]) * k, y: SHIP_Y, z: s[1] + (s[3] - s[1]) * k, yaw: Math.atan2(s[2] - s[0], s[3] - s[1]), k };
+}
+
+export type Phase = 'start' | 'fight' | 'over';
+export type Skill = 0 | 1 | 2;
+export const SKILLS = ['Easy', 'Normal', 'Tough'];
+
+// ---------- messages ----------
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing';
+export type ToHost =
+  | { t: 'hi'; name: string; look?: Character }
+  | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number }
+  | { t: 'atk'; slot: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
+  | { t: 'reload'; slot: number }
+  | { t: 'open' }
+  | { t: 'grab'; slot: number }
+  | { t: 'swap'; a: number; b: number }
+  | { t: 'drop'; slot: number };
+export type ToFriend =
+  | { t: 'welcome'; id: number }
+  | { t: 'full' }
+  | { t: 'state'; phase: Phase; endAt: number; round: number; storm: Storm; ship: Ship; alive: number; winner: string }
+  | { t: 'roster'; ps: [number, string, Character, number][] }
+  /** Snapshot. ps: see PS. pr: kind, x, y, z, yaw, pitch (x100). */
+  | { t: 's'; time: number; ps: number[]; pr: number[] }
+  /** Loot: id, type, weapon, rarity, count, x, y, z (x100). all: replace everything. */
+  | { t: 'loot'; all?: boolean; ls: number[]; gone: number[] }
+  | { t: 'chests'; open: number[] }
+  /** Your slots: weapon (-1 empty), rarity, count for each. */
+  | { t: 'me'; slots: number[]; ammo: number; kills: number; slot?: number }
+  | { t: 'tp'; x: number; y: number; z: number; m: number }
+  | { t: 'kb'; vx: number; vy: number; vz: number }
+  | { t: 'slow'; s: number }
+  | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; a?: number[]; c?: number; by?: number; w?: number }
+  | { t: 'msg'; text: string }
+  | { t: 'feed'; text: string }
+  | { t: 'out'; place: number; by: string; byId: number }
+  | { t: 'over'; winner: string; id: number };
+/** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode. */
+export const PS = 13, PR = 6, LS = 8;
+
+// ---------- the host ----------
+interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; jumpT: number; lx: number; lz: number }
+export interface P {
+  id: number; name: string; look: Character; bot: boolean;
+  x: number; y: number; z: number; yaw: number; pitch: number; slot: number; mode: number;
+  hp: number; shield: number; dead: number; swing: number; cd: number;
+  slots: (Item | null)[]; ammo: number; kills: number; slowT: number;
+  /** Reloading or healing: when it finishes, and which slot. */
+  busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal';
+  body: Body; ai: Bot | null; msgT: number;
+}
+interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number }
+interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number; done?: boolean }
+
+const BOT_NAMES = ['Biscuit', 'Noodle', 'Captain Sock', 'Waffles', 'Pickle', 'Sir Hops', 'Bonkers', 'Mango', 'Turbo Tim', 'Gravy', 'Zippy', 'Dr. Moo', 'Pebble', 'Flapjack', 'Ninja Nan', 'Beans', 'Comet', 'Wobble', 'Tofu', 'Rascal', 'Muffin', 'Yeti Betty', 'Sprocket', 'Kiwi', 'Bandit', 'Peanut', 'Doodle', 'Crumbs', 'Olive', 'Tank Tina', 'Jellybean', 'Socks'];
+const DEAD = { alive: 0, out: 1, watching: 2 } as const;
+const rollRarity = (odds: number[]) => { let r = Math.random() * odds.reduce((a, b) => a + b, 0); for (let i = 0; i < odds.length; i++) { r -= odds[i]; if (r <= 0) return i; } return 0; };
+const LUCK = WEAPONS.reduce((s, x) => s + x.luck, 0);
+const GUNLUCK = WEAPONS.reduce((s, x) => s + (x.stack > 1 ? 0 : x.luck), 0);
+function rollWeapon(gun = false) {
+  let r = Math.random() * (gun ? GUNLUCK : LUCK);
+  for (let i = 0; i < WEAPONS.length; i++) { if (gun && WEAPONS[i].stack > 1) continue; r -= WEAPONS[i].luck; if (r <= 0 && WEAPONS[i].luck) return i; }
+  return wid('pistol');
+}
+
+export class Host {
+  players = new Map<number, P>();
+  world: World = island();
+  fill = 24;
+  skill: Skill = 1;
+  phase: Phase = 'start';
+  round = 0;
+  endAt = START_SECS;
+  storm: Storm = [];
+  ship: Ship = [0, 0, 1, 1, 0, 1];
+  winner = '';
+  out: { to: number; m: ToFriend }[] = [];
+  private startedWith = 0;
+  private loot = new Map<number, Loot>();
+  private newLoot: Loot[] = [];
+  private goneLoot: number[] = [];
+  private lootAll = false;
+  private opened = new Set<number>();
+  private projs: Proj[] = [];
+  private drops: { x: number; y: number; z: number; at: number }[] = [];
+  private stage = -1;
+  private nextId = 0;
+  private nextBot = 1000;
+  private nextLoot = 1;
+  private start = performance.now();
+  private dirtyMe = new Set<number>();
+  private stateDirty = true;
+  private rosterDirty = false;
+  private chestsDirty = true;
+  private lastState = 0;
+
+  now() { return (performance.now() - this.start) / 1000; }
+  private send(to: number, m: ToFriend) { if (to >= 1000) return; this.out.push({ to, m }); }
+  toast(text: string) { this.send(-1, { t: 'msg', text }); }
+  private fx(m: Omit<Extract<ToFriend, { t: 'fx' }>, 't'>) { this.send(-1, { t: 'fx', ...m }); }
+  humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
+  humansIn() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.dead) n++; return n; }
+  alive() { let n = 0; for (const p of this.players.values()) if (!p.dead) n++; return n; }
+
+  join(name: string, look?: unknown) {
+    const id = this.nextId++;
+    const p = this.makePlayer(id, name.slice(0, 14) || 'Islander', cleanCharacter(look), false);
+    const bots = [...this.players.values()].filter((q) => q.bot && !q.dead);
+    if (this.phase !== 'over' && bots.length) {
+      // take a bot's place, so nobody has to sit and wait for the next round
+      const b = bots.find((q) => q.mode === MODE.ship) ?? bots[Math.floor(Math.random() * bots.length)];
+      this.players.delete(b.id);
+      Object.assign(p, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, mode: b.mode, hp: b.hp, shield: b.shield, slots: b.slots, ammo: b.ammo, slot: 0, body: { ...b.body } });
+      if (this.phase === 'fight' && b.mode === MODE.foot) { p.hp = HP_MAX; this.send(id, { t: 'msg', text: `You took over from ${b.name}!` }); }
+    } else if (this.phase !== 'start') p.dead = DEAD.watching;
+    this.players.set(id, p);
+    this.send(id, { t: 'welcome', id });
+    this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: p.mode });
+    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = true;
+    this.dirtyMe.add(id);
+    if (id !== 0) this.toast(`${p.name} joined`);
+    return id;
+  }
+
+  leave(id: number) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    if (!p.dead && this.phase === 'fight') this.spill(p);
+    this.rosterDirty = this.stateDirty = true;
+    this.toast(`${p.name} left`);
+  }
+
+  private makePlayer(id: number, name: string, look: Character, bot: boolean): P {
+    const err = [0.085, 0.055, 0.032][this.skill];
+    return {
+      id, name, look, bot, x: 0, y: SHIP_Y, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.ship, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: SHIP_Y, z: 0, vy: 0, ground: false }, msgT: 0,
+      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), jumpT: 0, lx: 0, lz: 0 } : null,
+    };
+  }
+
+  /** Everyone back on the whale with empty hands; new loot, a new route and a new storm. */
+  newRound() {
+    const t0 = this.now() + START_SECS;
+    this.round++;
+    this.phase = 'start';
+    this.endAt = t0;
+    this.winner = '';
+    this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
+    this.stage = -1;
+    // the whale crosses near the middle
+    const a = Math.random() * Math.PI * 2, off = (Math.random() - 0.5) * 110, L = 205;
+    const sx = Math.sin(a), sz = Math.cos(a);
+    this.ship = [-sx * L + sz * off, -sz * L - sx * off, sx * L + sz * off, sz * L - sx * off, t0, t0 + SHIP_SECS];
+    // each circle sits inside the one before it, on dry land
+    this.storm = [];
+    let t = t0, x = 0, z = 0, r = EDGE + 16;
+    for (const [wait, shrink, nr] of RINGS) {
+      let nx = x, nz = z;
+      for (let k = 0; k < 60; k++) {
+        const b = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * Math.max(0, Math.min(r - nr, 130));
+        nx = x + Math.cos(b) * d; nz = z + Math.sin(b) * d;
+        if (Math.hypot(nx, nz) < 150 && this.world.height(nx, nz) > 1) break;
+        nx = x; nz = z;
+      }
+      this.storm.push(t + wait, t + wait + shrink, x, z, r, nx, nz, nr);
+      t += wait + shrink; x = nx; z = nz; r = nr;
+    }
+    for (const [lx, ly, lz] of this.world.spots) {
+      const k = Math.random();
+      if (k < 0.08) continue;
+      if (k < 0.74) this.addWeapon(rollWeapon(), rollRarity(ODDS.ground), lx, ly, lz);
+      else this.addLoot(LOOT.ammo, 0, 0, 1, lx, ly, lz);
+    }
+    const humans = [...this.players.values()].filter((p) => !p.bot);
+    this.players.clear();
+    for (const p of humans) {
+      Object.assign(p, this.makePlayer(p.id, p.name, p.look, false));
+      this.players.set(p.id, p);
+      this.dirtyMe.add(p.id);
+    }
+    const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+    for (let i = 0; i < Math.max(this.fill - humans.length, humans.length < 2 ? 1 : 0); i++) {
+      const b = this.makePlayer(this.nextBot++, names[i % names.length], randomCharacter(), true);
+      this.planJump(b);
+      this.players.set(b.id, b);
+    }
+    this.startedWith = this.players.size;
+    const s = shipAt(this.ship, 0);
+    for (const p of this.players.values()) { p.x = p.body.x = s.x; p.y = p.body.y = s.y; p.z = p.body.z = s.z; p.yaw = s.yaw; this.send(p.id, { t: 'tp', x: s.x, y: s.y, z: s.z, m: MODE.ship }); }
+    this.rosterDirty = this.stateDirty = this.lootAll = this.chestsDirty = true;
+  }
+
+  /** A bot picks somewhere to land and when to jump for it. */
+  private planJump(p: P) {
+    const ai = p.ai!, [x0, z0, x1, z1, t0, t1] = this.ship;
+    for (let k = 0; k < 40; k++) {
+      const list = Math.random() < 0.5 ? this.world.chests : this.world.spots;
+      const [x, , z] = list[Math.floor(Math.random() * list.length)];
+      const dx = x1 - x0, dz = z1 - z0, f = Math.max(0.05, Math.min(0.97, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(x0 + dx * f - x, z0 + dz * f - z) > 85) continue;
+      ai.lx = x + (Math.random() - 0.5) * 6; ai.lz = z + (Math.random() - 0.5) * 6;
+      ai.jumpT = t0 + (t1 - t0) * f - 1.5 - Math.random() * 2;
+      break;
+    }
+    ai.jumpT = Math.max(t0 + 0.8, Math.min(t1 - 0.3, ai.jumpT || t0 + 3 + Math.random() * 18));
+  }
+
+  // ---------- loot ----------
+  private addLoot(type: number, wi: number, r: number, n: number, x: number, y: number, z: number, from = -1) {
+    const l: Loot = { id: this.nextLoot++, type, w: wi, r, n, x, y, z, from, at: this.now() };
+    this.loot.set(l.id, l);
+    this.newLoot.push(l);
+    return l;
+  }
+  private addWeapon(wi: number, r: number, x: number, y: number, z: number) {
+    const wp = WEAPONS[wi];
+    return this.addLoot(LOOT.weapon, wi, wp.stack > 1 ? (wp.id === 'juice' ? 2 : wp.id === 'medkit' ? 1 : 1) : r, countOf(wp), x, y, z);
+  }
+  private take(l: Loot) { this.loot.delete(l.id); this.goneLoot.push(l.id); }
+
+  /** Puts things in a ring round a spot, each on whatever is under it. */
+  private pop(items: (Item | 'ammo')[], x: number, y: number, z: number, a0: number, spread: number, from = -1) {
+    items.forEach((it, i) => {
+      const a = a0 + (i - (items.length - 1) / 2) * spread, d = items.length > 1 ? 1.35 : 1.1;
+      let lx = x + Math.sin(a) * d, lz = z + Math.cos(a) * d;
+      if (this.world.blocked(lx, lz, y, 0.2)) { lx = x + Math.sin(a0) * 0.8; lz = z + Math.cos(a0) * 0.8; if (this.world.blocked(lx, lz, y, 0.2)) { lx = x; lz = z; } }
+      const ly = Math.max(-0.2, this.world.floorAt(lx, lz, y + 0.5));
+      if (it === 'ammo') this.addLoot(LOOT.ammo, 0, 0, 1, lx, ly, lz, from);
+      else this.addLoot(LOOT.weapon, it.w, it.r, it.n, lx, ly, lz, from);
+    });
+  }
+  private roll(odds: number[], gun = false): Item { const wi = rollWeapon(gun), wp = WEAPONS[wi]; return { w: wi, r: wp.id === 'juice' ? 2 : wp.stack > 1 ? 1 : rollRarity(odds), n: countOf(wp) }; }
+  private one(id: string, r = 1, n?: number): Item { const wi = wid(id); return { w: wi, r, n: n ?? countOf(WEAPONS[wi]) }; }
+
+  openChest(p: P) {
+    if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot) return;
+    let best = -1, bd = 2.5;
+    this.world.chests.forEach(([x, y, z], i) => {
+      if (this.opened.has(i)) return;
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < bd && Math.abs(y - p.y) < 1.7) { bd = d; best = i; }
+    });
+    if (best < 0) return;
+    this.opened.add(best);
+    this.chestsDirty = true;
+    const [x, y, z] = this.world.chests[best];
+    const items: (Item | 'ammo')[] = [this.roll(ODDS.chest, true), 'ammo'];
+    items.push(Math.random() < 0.6 ? this.one('juice', 2) : this.one('medkit'));
+    if (Math.random() < 0.3) items.push(this.one('bomb'));
+    this.pop(items, x, y, z, Math.atan2(p.x - x, p.z - z), 0.75);
+    this.fx({ k: 'open', x, y, z, c: best });
+  }
+
+  /** Puts an item in your slots: on top of the same thing, else in the first empty slot. */
+  private stow(p: P, l: Loot): boolean {
+    const wp = WEAPONS[l.w];
+    if (wp.stack > 1) {
+      const have = p.slots.find((s) => s?.w === l.w);
+      if (have) { if (have.n >= wp.stack) return false; have.n = Math.min(wp.stack, have.n + l.n); return true; }
+    } else if (p.slots.some((s) => s?.w === l.w && s.r >= l.r)) return false;
+    const same = wp.stack > 1 ? -1 : p.slots.findIndex((s) => s?.w === l.w);
+    const i = same >= 0 ? same : p.slots.indexOf(null);
+    if (i < 0) return false;
+    const first = p.slots.every((s) => !s);
+    p.slots[i] = { w: l.w, r: l.r, n: l.n };
+    if (first && !p.bot) this.send(p.id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills, slot: i });
+    return true;
+  }
+
+  private autoPick(p: P, t: number) {
+    for (const l of this.loot.values()) {
+      if (Math.abs(l.x - p.x) > 1.3 || Math.abs(l.z - p.z) > 1.3 || Math.abs(l.y - p.y) > 1.5 || Math.hypot(l.x - p.x, l.z - p.z) > 1.3) continue;
+      if (l.from === p.id && t - l.at < 3) continue; // you just dropped it
+      if (l.type === LOOT.ammo) {
+        if (p.ammo >= AMMO_MAX) continue;
+        p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX);
+      } else if (!this.stow(p, l)) continue;
+      this.take(l);
+      this.dirtyMe.add(p.id);
+      this.fx({ k: 'pick', x: l.x, y: l.y, z: l.z, c: p.id });
+    }
+  }
+
+  /** E with full hands: swap what you're holding for the thing at your feet. */
+  grab(p: P, slot: number) {
+    if (p.dead || this.phase !== 'fight') return;
+    let best: Loot | null = null, bd = 2.2;
+    for (const l of this.loot.values()) {
+      if (l.type !== LOOT.weapon) continue;
+      const d = Math.hypot(l.x - p.x, l.z - p.z);
+      if (d < bd && Math.abs(l.y - p.y) < 1.6) { bd = d; best = l; }
+    }
+    if (!best) return;
+    if (!this.stow(p, best)) {
+      const old = p.slots[slot];
+      p.slots[slot] = { w: best.w, r: best.r, n: best.n };
+      if (old) this.addLoot(LOOT.weapon, old.w, old.r, old.n, best.x, best.y, best.z, p.id);
+    }
+    this.take(best);
+    p.busyKind = '';
+    this.dirtyMe.add(p.id);
+    this.fx({ k: 'pick', x: best.x, y: best.y, z: best.z, c: p.id });
+  }
+
+  /** Everything someone had falls on the ground. */
+  private spill(p: P) {
+    const items: (Item | 'ammo')[] = p.slots.filter((s): s is Item => !!s);
+    for (let a = p.ammo; a >= AMMO_BOX * 0.4 && items.length < 9; a -= AMMO_BOX) items.push('ammo');
+    this.pop(items, p.x, p.y, p.z, Math.random() * 6, (Math.PI * 2) / Math.max(1, items.length));
+    p.slots = Array(SLOTS).fill(null); p.ammo = 0;
+  }
+
+  handle(id: number, m: ToHost) {
+    const p = this.players.get(id);
+    if (!p || p.bot) return;
+    const sl = (n: number) => Math.max(0, Math.min(SLOTS - 1, Math.floor(n) || 0));
+    switch (m.t) {
+      case 'p':
+        if (p.dead) return;
+        p.yaw = m.yaw; p.pitch = m.pitch;
+        this.setSlot(p, sl(m.slot));
+        if (this.phase === 'start' || !Number.isFinite(m.x + m.y + m.z)) return;
+        p.x = m.x; p.y = m.y; p.z = m.z; p.mode = m.m;
+        break;
+      case 'atk': {
+        this.setSlot(p, sl(m.slot));
+        const l = Math.hypot(m.dx, m.dy, m.dz) || 1;
+        this.attack(p, m.ox, m.oy, m.oz, m.dx / l, m.dy / l, m.dz / l);
+        break;
+      }
+      case 'reload': this.setSlot(p, sl(m.slot)); this.reload(p); break;
+      case 'open': this.openChest(p); break;
+      case 'grab': this.grab(p, sl(m.slot)); break;
+      case 'swap': { const a = sl(m.a), b = sl(m.b); [p.slots[a], p.slots[b]] = [p.slots[b], p.slots[a]]; p.busyKind = ''; this.dirtyMe.add(id); break; }
+      case 'drop': {
+        const s = sl(m.slot), it = p.slots[s];
+        if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot || !it) return;
+        p.slots[s] = null;
+        p.busyKind = '';
+        this.pop([it], p.x, p.y, p.z, p.yaw, 0, p.id);
+        this.dirtyMe.add(id);
+      }
+    }
+  }
+
+  private setSlot(p: P, s: number) { if (p.slot !== s) { p.slot = s; p.busyKind = ''; } }
+
+  // ---------- fighting ----------
+  held(p: P) { return p.slots[p.slot]?.w ?? FIST; }
+
+  reload(p: P) {
+    const it = p.slots[p.slot];
+    if (p.dead || !it || p.busyKind) return;
+    const wp = WEAPONS[it.w];
+    if (!wp.mag || it.n >= wp.mag || spare(wp, p.ammo) < 1) return;
+    p.busyKind = 'reload'; p.busySlot = p.slot; p.busyAt = this.now() + reloadTime(wp, it.r);
+  }
+
+  private finishBusy(p: P) {
+    const it = p.slots[p.busySlot], kind = p.busyKind;
+    p.busyKind = '';
+    if (!it || p.slot !== p.busySlot) return;
+    const wp = WEAPONS[it.w];
+    if (kind === 'reload') {
+      const n = Math.min(wp.mag - it.n, spare(wp, p.ammo));
+      it.n += n; p.ammo = Math.max(0, p.ammo - n * shotCost(wp));
+    } else {
+      p.hp = Math.min(HP_MAX, p.hp + wp.hp); p.shield = Math.min(SHIELD_MAX, p.shield + wp.shield);
+      if (--it.n <= 0) p.slots[p.busySlot] = null;
+      this.fx({ k: 'heal', x: p.x, y: p.y, z: p.z, c: p.id, r: wp.shield ? 1 : 0 });
+    }
+    this.dirtyMe.add(p.id);
+  }
+
+  attack(p: P, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+    if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot) return;
+    const t = this.now(), it = p.slots[p.slot], wi = it?.w ?? FIST, wp = WEAPONS[wi];
+    if (t < p.cd - 0.05) return;
+    if (p.busyKind === 'heal') return;
+    if (p.busyKind === 'reload') { if (t < p.busyAt - 0.12) { if (!it || it.n < 1) return; p.busyKind = ''; } else this.finishBusy(p); }
+    if (wp.kind === 'heal') {
+      if ((wp.hp && p.hp >= HP_MAX) || (wp.shield && p.shield >= SHIELD_MAX)) {
+        if (t > p.msgT) { p.msgT = t + 1.5; this.send(p.id, { t: 'msg', text: wp.hp ? 'Your health is already full!' : 'Your shield is already full!' }); }
+        return;
+      }
+      p.busyKind = 'heal'; p.busySlot = p.slot; p.busyAt = t + wp.cd; p.cd = t + wp.cd;
+      return;
+    }
+    if (wp.mag || wp.kind === 'throw') {
+      if (!it || it.n < 1) {
+        if (spare(wp, p.ammo)) this.reload(p);
+        else if (t > p.msgT) { p.msgT = t + 2; this.send(p.id, { t: 'msg', text: 'Out of ammo! Find an 📦 ammo box or switch weapons.' }); }
+        return;
+      }
+      it.n--;
+      if (wp.kind === 'throw' && it.n <= 0) p.slots[p.slot] = null;
+      this.dirtyMe.add(p.id);
+    }
+    p.cd = t + wp.cd;
+    p.swing++;
+    const pw = power(wp.stack > 1 ? 0 : it?.r ?? 0);
+    if (Math.hypot(ox - p.x, oz - p.z) > 2.5 || Math.abs(oy - p.y - 1.4) > 1.8) { ox = p.x; oy = p.y + 1.4; oz = p.z; }
+    if (wp.kind === 'melee') this.melee(p, wp, pw, dx, dz);
+    else if (wp.kind === 'hit') this.hitscan(p, wi, pw, ox, oy, oz, dx, dy, dz);
+    else if (wp.kind === 'flame') this.flame(p, wp, pw, ox, oy, oz, dx, dy, dz);
+    else {
+      const kind = wi === BOLT ? 0 : wi === ROCKET ? 1 : wp.kind === 'throw' ? 2 : 3;
+      if (kind >= 2) dy += 0.22; // lob it
+      this.projs.push({ kind, x: ox + dx * 0.5, y: oy + dy * 0.5, z: oz + dz * 0.5, vx: dx * wp.speed, vy: dy * wp.speed, vz: dz * wp.speed, life: kind === 2 ? 2 : kind === 3 ? 2.2 : 5, owner: p.id, dmg: wp.dmg * pw, splash: wp.splash, grav: kind === 0 ? 7 : kind === 1 ? 0.4 : 20, w: wi });
+      this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: [], c: p.id, w: wi });
+    }
+  }
+
+  /** Where a ray first meets a person (not `skip`), as [distance, person]. */
+  private rayPeople(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, skip: number): [number, P | null] {
+    let best = max, who: P | null = null;
+    const R = 0.48, a = dx * dx + dz * dz;
+    for (const q of this.players.values()) {
+      if (q.id === skip || q.dead || q.mode === MODE.ship) continue;
+      const fx = ox - q.x, fz = oz - q.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
+      if (a < 1e-9) continue;
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) continue;
+      const s = Math.sqrt(disc);
+      for (const t of [(-b - s) / (2 * a), (-b + s) / (2 * a)]) {
+        if (t < 0) continue;
+        const y = oy + dy * t;
+        if (y > q.y && y < q.y + PLAYER_H + 0.1) { if (t < best) { best = t; who = q; } break; }
+      }
+    }
+    return [best, who];
+  }
+
+  private hitscan(p: P, wi: number, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+    const wp = WEAPONS[wi], ends: number[] = [], sum = new Map<P, [number, boolean]>();
+    for (let i = 0; i < wp.pellets; i++) {
+      const j = () => (Math.random() + Math.random() - 1) * wp.spread;
+      let ex = dx + j(), ey = dy + j(), ez = dz + j();
+      const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
+      const wall = this.world.ray(ox, oy, oz, ex, ey, ez, wp.range);
+      const [t, who] = this.rayPeople(ox, oy, oz, ex, ey, ez, wall, p.id);
+      if (who) {
+        const head = oy + ey * t > who.y + 1.0; // big heads!
+        const far = wp.range < 100 ? 1 - 0.5 * Math.max(0, (t / wp.range - 0.5) / 0.5) : 1;
+        const s = sum.get(who) ?? [0, false];
+        sum.set(who, [s[0] + wp.dmg * pw * far * (head ? wp.head : 1), s[1] || head]);
+      }
+      ends.push(ox + ex * t, oy + ey * t, oz + ez * t);
+    }
+    this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: ends.map((v) => Math.round(v * 100) / 100), c: p.id, w: wi });
+    for (const [q, [d, head]] of sum) {
+      this.hurt(q, d, p, wp, head);
+      if (wi === FREEZE && !q.dead) { q.slowT = this.now() + 1.2; this.send(q.id, { t: 'slow', s: 1.2 }); }
+    }
+  }
+
+  private melee(p: P, wp: Weapon, pw: number, dx: number, dz: number) {
+    const l = Math.hypot(dx, dz) || 1;
+    const hits: [number, P][] = [];
+    for (const q of this.players.values()) {
+      if (q.id === p.id || q.dead || q.mode === MODE.ship) continue;
+      const ox = q.x - p.x, oz = q.z - p.z, d = Math.hypot(ox, oz);
+      if (d > wp.range + 0.35 || Math.abs(q.y - p.y) > 1.8) continue;
+      if (d > 0.6 && (ox * dx + oz * dz) / d / l < 0.35) continue;
+      hits.push([d, q]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    this.fx({ k: 'swing', x: p.x, y: p.y, z: p.z, c: p.id });
+    for (const [d, q] of hits.slice(0, 2)) { this.push(q, ((q.x - p.x) / (d || 1)) * (wp.id === 'hammer' ? 9 : 3), wp.id === 'hammer' ? 5 : 0, ((q.z - p.z) / (d || 1)) * (wp.id === 'hammer' ? 9 : 3)); this.hurt(q, wp.dmg * pw, p, wp); }
+  }
+
+  private flame(p: P, wp: Weapon, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+    for (const q of this.players.values()) {
+      if (q.id === p.id || q.dead) continue;
+      const vx = q.x - ox, vy = q.y + 0.9 - oy, vz = q.z - oz, d = Math.hypot(vx, vy, vz);
+      if (d > wp.range || d < 0.01 || (vx * dx + vy * dy + vz * dz) / d < 0.94) continue;
+      if (this.world.ray(ox, oy, oz, vx / d, vy / d, vz / d, d) < d - 0.4) continue;
+      this.hurt(q, wp.dmg * pw, p, wp);
+    }
+    this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: [], c: p.id, w: wid('flame') });
+  }
+
+  private push(q: P, vx: number, vy: number, vz: number) {
+    if (!q.bot) { this.send(q.id, { t: 'kb', vx, vy, vz }); return; }
+    if (vy) { q.body.vy = Math.max(q.body.vy, vy); q.body.ground = false; }
+    if (!this.world.blocked(q.body.x + vx * 0.12, q.body.z + vz * 0.12, q.body.y)) { q.body.x += vx * 0.12; q.body.z += vz * 0.12; }
+  }
+
+  private hurt(q: P, dmg: number, by: P | null, wp: Weapon | null, head = false, cause = '') {
+    if (q.dead || this.phase !== 'fight') return;
+    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.4, 0.62, 0.9][this.skill];
+    dmg = Math.max(1, Math.round(dmg));
+    if (by || wp) {
+      const s = Math.min(q.shield, dmg);
+      q.shield -= s; q.hp -= dmg - s;
+      this.fx({ k: 'hit', x: q.x, y: q.y + 1.2, z: q.z, r: dmg, c: q.id, by: by?.id ?? -1, w: (head ? 1 : 0) + (s > 0 ? 2 : 0) });
+      if (by && q.bot && q.ai && by.id !== q.id) { if (q.ai.target < 0) q.ai.seenAt = this.now(); q.ai.target = by.id; } // bots fight back
+    } else q.hp -= dmg;
+    if (q.hp > 0) return;
+    q.hp = 0; q.shield = 0; q.dead = DEAD.out; q.busyKind = '';
+    const place = this.alive() + 1;
+    this.spill(q);
+    this.dirtyMe.add(q.id);
+    const other = by && by.id !== q.id ? by : null;
+    if (other) { other.kills++; this.dirtyMe.add(other.id); this.send(-1, { t: 'feed', text: `${other.name} ${wp?.icon ?? '💥'} ${q.name}` }); }
+    else this.send(-1, { t: 'feed', text: by ? `${q.name} 💥 (oops!)` : `${q.name} ${cause || '💫'}` });
+    this.send(q.id, { t: 'out', place, by: other?.name ?? '', byId: other?.id ?? -1 });
+    this.fx({ k: 'ko', x: q.x, y: q.y, z: q.z, c: q.id, by: other?.id ?? -1 });
+    this.stateDirty = true;
+  }
+
+  private explode(q: Proj) {
+    if (q.done) return;
+    q.done = true; q.life = 0;
+    const { x, y, z, splash: r } = q;
+    this.fx({ k: 'boom', x, y, z, r });
+    const by = this.players.get(q.owner) ?? null;
+    for (const p of [...this.players.values()]) {
+      if (p.dead || p.mode === MODE.ship) continue;
+      const vx = p.x - x, vy = p.y + 0.9 - y, vz = p.z - z, d = Math.hypot(vx, vy, vz);
+      if (d >= r) continue;
+      let k = 1 - (d / r) * 0.65;
+      // hiding behind something helps a lot
+      if (d > 1 && this.world.ray(x, y + 0.15, z, vx / d, vy / d, vz / d, d) < d - 0.7) k *= 0.25;
+      this.push(p, (vx / Math.max(0.6, d)) * 9 * k, 7 * k, (vz / Math.max(0.6, d)) * 9 * k);
+      this.hurt(p, q.dmg * k * (p.id === q.owner ? 0.35 : 1), by, WEAPONS[q.w]);
+    }
+  }
+
+  private projTick(dt: number) {
+    const wd = this.world;
+    for (const q of this.projs) {
+      q.life -= dt;
+      q.vy -= q.grav * dt;
+      const n = 5, h = dt / n;
+      for (let s = 0; s < n && q.life > 0 && !q.done; s++) {
+        const ox = q.x, oy = q.y, oz = q.z;
+        q.x += q.vx * h; q.y += q.vy * h; q.z += q.vz * h;
+        if (q.y < -0.2 && q.kind < 2) { if (q.splash) this.explode(q); q.life = 0; break; }
+        if (wd.solid(q.x, q.y, q.z)) {
+          if (q.kind >= 2) {
+            // bounce off whichever side it hit
+            const hy = wd.solid(ox, q.y, oz), hx = wd.solid(q.x, oy, oz), hz = wd.solid(ox, oy, q.z);
+            q.x = ox; q.y = oy; q.z = oz;
+            if (hy || (!hx && !hz)) q.vy *= -0.45;
+            if (hx) q.vx *= -0.5;
+            if (hz) q.vz *= -0.5;
+            q.vx *= 0.75; q.vz *= 0.75;
+          } else { if (q.splash) { q.x = ox; q.y = oy; q.z = oz; this.explode(q); } q.life = 0; break; }
+        }
+        for (const p of this.players.values()) {
+          if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.ship) continue;
+          if (Math.hypot(p.x - q.x, p.z - q.z) < 0.55 && q.y > p.y && q.y < p.y + PLAYER_H + 0.1) {
+            if (q.splash) this.explode(q);
+            else { const head = q.y > p.y + 1.0; this.hurt(p, q.dmg * (head ? 1.5 : 1), this.players.get(q.owner) ?? null, WEAPONS[q.w], head); q.life = 0; }
+            break;
+          }
+        }
+      }
+      if (q.life <= 0 && q.splash) this.explode(q);
+    }
+    this.projs = this.projs.filter((q) => q.life > 0);
+  }
+
+  // ---------- the round ----------
+  tick(dt: number) {
+    const t = this.now();
+    if (!this.round) this.newRound();
+    if (this.phase === 'start' && t >= this.endAt) { this.phase = 'fight'; this.startedWith = this.alive(); this.stateDirty = true; }
+    if (this.phase === 'over' && t >= this.endAt) this.newRound();
+    if (this.phase === 'fight') {
+      const ring = ringAt(this.storm, t);
+      if (ring.i !== this.stage) {
+        this.stage = ring.i;
+        if (ring.i > 0) this.toast(ring.i === RINGS.length - 1 ? '🌪️ Final circle!' : '🗺️ The next circle is on the map');
+        if (ring.i > 0 && ring.i < 4) this.sendDrop(ring.nx, ring.nz, ring.nr, t);
+      }
+      for (const d of this.drops) if (t >= d.at) {
+        const best = this.roll(ODDS.drop, true), second = this.roll(ODDS.drop, true);
+        this.pop([best, second, this.one('juice', 2, 2), this.one('medkit'), 'ammo', 'ammo'], d.x, d.y, d.z, 0, Math.PI / 3);
+      }
+      this.drops = this.drops.filter((d) => t < d.at);
+      const ship = shipAt(this.ship, t);
+      for (const p of this.players.values()) {
+        if (p.dead) continue;
+        if (p.mode === MODE.ship && (p.bot || t < this.ship[5])) { p.x = p.body.x = ship.x; p.y = p.body.y = ship.y - 15; p.z = p.body.z = ship.z; }
+        if (p.busyKind && t >= p.busyAt) this.finishBusy(p);
+        if (p.bot) this.botTick(p, t, dt, ring);
+        if (p.mode !== MODE.foot) continue;
+        this.autoPick(p, t);
+        if (Math.hypot(p.x - ring.x, p.z - ring.z) > ring.r) {
+          // the storm goes straight through shields
+          p.hp -= RINGS[ring.i][3] * dt;
+          if (p.hp <= 0) { p.hp = 0.01; this.hurt(p, 1, null, null, false, '🌪️ storm'); }
+        }
+      }
+      this.projTick(dt);
+      const alive = this.alive();
+      if (alive <= 1 && (this.startedWith >= 2 || !alive)) {
+        const won = [...this.players.values()].find((p) => !p.dead);
+        this.phase = 'over';
+        this.endAt = t + OVER_SECS;
+        this.winner = won?.name ?? '';
+        this.send(-1, { t: 'over', winner: this.winner, id: won?.id ?? -1 });
+        this.stateDirty = true;
+      }
+    }
+    this.flush(t);
+  }
+
+  /** A balloon crate with great loot floats down somewhere in the next circle. */
+  private sendDrop(cx: number, cz: number, cr: number, t: number) {
+    for (let k = 0; k < 40; k++) {
+      const a = Math.random() * Math.PI * 2, d = Math.random() * cr * 0.8, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, y = this.world.height(x, z);
+      if (y < 0.6 || this.world.blocked(x, z, y, 1.5)) continue;
+      this.drops.push({ x, y, z, at: t + 12 });
+      this.fx({ k: 'drop', x, y, z, r: 12 });
+      this.toast('🎈 A balloon crate is floating down! Look for the light');
+      return;
+    }
+  }
+
+  private flat(p: P) { return p.slots.flatMap((s) => (s ? [s.w, s.r, s.n] : [-1, 0, 0])); }
+
+  private flush(t: number) {
+    if (this.stateDirty || t - this.lastState > 1) {
+      this.stateDirty = false;
+      this.lastState = t;
+      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, storm: this.storm, ship: this.ship, alive: this.alive(), winner: this.winner });
+    }
+    if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0]) }); }
+    if (this.lootAll || this.newLoot.length || this.goneLoot.length) {
+      const c = (v: number) => Math.round(v * 100), ls: number[] = [];
+      for (const l of this.lootAll ? this.loot.values() : this.newLoot) if (this.loot.has(l.id)) ls.push(l.id, l.type, l.w, l.r, l.n, c(l.x), c(l.y), c(l.z));
+      this.send(-1, { t: 'loot', all: this.lootAll || undefined, ls, gone: this.lootAll ? [] : this.goneLoot });
+      this.lootAll = false; this.newLoot = []; this.goneLoot = [];
+    }
+    if (this.chestsDirty) { this.chestsDirty = false; this.send(-1, { t: 'chests', open: [...this.opened] }); }
+    for (const id of this.dirtyMe) { const p = this.players.get(id); if (p && !p.bot) this.send(id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills }); }
+    this.dirtyMe.clear();
+  }
+
+  // ---------- bots ----------
+  private sees(a: P, b: P) {
+    const ox = a.x, oy = a.y + 1.4, oz = a.z, dx = b.x - ox, dy = b.y + 1.1 - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
+    return d < 0.01 || this.world.ray(ox, oy, oz, dx / d, dy / d, dz / d, d) >= d - 0.3;
+  }
+
+  /** The best slot for a fight at this distance, or -1 if nothing works. */
+  private botWeapon(p: P, dist: number) {
+    let best = -1, score = 0;
+    p.slots.forEach((it, i) => {
+      if (!it) return;
+      const wp = WEAPONS[it.w];
+      if (wp.kind === 'heal' || wp.kind === 'throw') return;
+      if (wp.mag && it.n < 1 && spare(wp, p.ammo) < 1) return;
+      if (dist > wp.range * 0.95 + (wp.kind === 'melee' ? 3 : 0)) return;
+      let s = (Math.min(100, wp.dmg * wp.pellets) / Math.max(0.12, wp.cd)) * power(it.r) * (wp.kind === 'melee' ? 1.2 : 1);
+      if (wp.pellets > 3 && dist > 12) s *= 0.3;
+      if (wp.splash && dist < 6) s *= 0.1;
+      if (wp.id === 'sniper') s *= dist > 30 ? 4 : 0.6;
+      if (wp.mag && it.n < 1) s *= 0.35;
+      if (s > score) { score = s; best = i; }
+    });
+    return best;
+  }
+
+  private botThink(p: P, ai: Bot, t: number, ring: ReturnType<typeof ringAt>) {
+    ai.think = t + 0.25 + Math.random() * 0.12;
+    const armed = p.slots.some((it) => { if (!it) return false; const wp = WEAPONS[it.w]; return wp.kind === 'melee' || (wp.mag > 0 && (it.n > 0 || spare(wp, p.ammo) > 0)); });
+    // who to fight: whoever hit us, else the closest one we can see
+    let target = this.players.get(ai.target);
+    if (!target || target.dead || target.mode === MODE.ship || Math.hypot(target.x - p.x, target.z - p.z) > 80 || (t - ai.seenAt > 4 && !this.sees(p, target))) target = undefined;
+    if (!target) {
+      // everyone is busy looting at first, so the early fights are only up close
+      let bd = armed ? Math.min(48, 10 + Math.max(0, t - this.ship[5]) * 0.45) : 7;
+      for (const q of this.players.values()) {
+        if (q.id === p.id || q.dead || q.mode !== MODE.foot) continue;
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (d < bd && this.sees(p, q)) { bd = d; target = q; }
+      }
+      if (target) ai.seenAt = t;
+    }
+    ai.target = target?.id ?? -1;
+    ai.chest = -1;
+    let goal: [number, number] | null = null, key = 0;
+    const dc = Math.hypot(p.x - ring.x, p.z - ring.z), dn = Math.hypot(p.x - ring.nx, p.z - ring.nz);
+    const late = dn > ring.nr * 0.9 && (ring.closing || dn - ring.nr > ring.left * 4.5);
+    if (dc > ring.r - 2 || (late && !target)) { goal = [ring.nx + Math.sin(p.id) * ring.nr * 0.5, ring.nz + Math.cos(p.id) * ring.nr * 0.5]; key = -1; }
+    else if (target) {
+      const dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz) || 1;
+      const slot = this.botWeapon(p, d);
+      if (slot >= 0) this.setSlot(p, slot); else { const e = p.slots.indexOf(null); if (e >= 0) this.setSlot(p, e); }
+      const wp = WEAPONS[this.held(p)], close = wp.kind === 'melee' || wp.kind === 'flame';
+      const want = close ? 1 : wp.pellets > 3 ? 6 : wp.id === 'sniper' ? 40 : 16;
+      if (t > ai.strafeT) { ai.strafeT = t + 0.7 + Math.random() * 1.4; ai.strafe = Math.random() < 0.5 ? -1 : 1; }
+      const toward = d > want + 3 ? 1 : d < want - 3 && !close ? -0.7 : 0, side = close && d < 3 ? 0 : ai.strafe * 0.8;
+      goal = [p.x + ((dx / d) * toward - (dz / d) * side) * 5, p.z + ((dz / d) * toward + (dx / d) * side) * 5];
+    } else {
+      // a quiet moment: heal, then top up
+      const heal = p.busyKind ? -1 : p.slots.findIndex((it) => it && ((WEAPONS[it.w].shield && p.shield < 60) || (WEAPONS[it.w].hp && p.hp < 60)));
+      if (heal >= 0) { this.setSlot(p, heal); this.attack(p, p.x, p.y, p.z, 0, 0, 1); }
+      else if (!p.busyKind) { const low = p.slots.findIndex((it) => it && WEAPONS[it.w].mag && it.n < WEAPONS[it.w].mag * 0.6 && spare(WEAPONS[it.w], p.ammo) > 0); if (low >= 0) { this.setSlot(p, low); this.reload(p); } }
+      const room = p.slots.includes(null);
+      let gd = armed ? 30 : 60;
+      for (const l of this.loot.values()) {
+        if (Math.abs(l.x - p.x) > gd || Math.abs(l.z - p.z) > gd || ai.skip.has(l.id) || Math.abs(l.y - p.y) > 9) continue;
+        if (l.type === LOOT.ammo ? p.ammo > AMMO_BOX * 2 : !room || p.slots.some((it) => it?.w === l.w)) continue;
+        if (l.y > this.world.height(l.x, l.z) + 1 && l.y > p.y + 1) continue; // up on a roof
+        const d = Math.hypot(l.x - p.x, l.z - p.z);
+        if (d < gd) { gd = d; goal = [l.x, l.z]; key = l.id; }
+      }
+      this.world.chests.forEach(([x, y, z], i) => {
+        if (this.opened.has(i) || ai.skip.has(-10 - i) || (y > this.world.height(x, z) + 1.2 && y > p.y + 1)) return;
+        const d = Math.hypot(x - p.x, z - p.z) - 4;
+        if (d < gd) { gd = d; goal = [x, z]; key = -10 - i; ai.chest = i; }
+      });
+      if (!goal) {
+        if (Math.hypot(ai.gx - p.x, ai.gz - p.z) < 3 || ai.goal !== -2) {
+          const pl = Math.random() < 0.5 && ring.i < 2 ? PLACES[Math.floor(Math.random() * PLACES.length)] : null, a = Math.random() * 6.3, d = Math.random() * ring.nr * 0.8;
+          goal = pl && Math.hypot(pl.x - ring.x, pl.z - ring.z) < ring.r - 12 ? [pl.x + Math.cos(a) * pl.r * 0.6, pl.z + Math.sin(a) * pl.r * 0.6] : [ring.nx + Math.cos(a) * d, ring.nz + Math.sin(a) * d];
+        } else goal = [ai.gx, ai.gz];
+        key = -2;
+      }
+    }
+    if (key !== ai.goal) { ai.goal = key; ai.goalT = t; }
+    else if (key && t - ai.goalT > (key === -2 ? 40 : 14)) { if (key > 0 || key <= -10) ai.skip.add(key); ai.goal = 0; }
+    if (goal) { ai.gx = goal[0]; ai.gz = goal[1]; }
+    if (Math.hypot(p.x - ai.lastX, p.z - ai.lastZ) < 0.2 && Math.hypot(ai.gx - p.x, ai.gz - p.z) > 1) ai.stuckT += 0.3; else ai.stuckT = 0;
+    ai.lastX = p.x; ai.lastZ = p.z;
+    if (ai.stuckT > 0.8) { ai.detour = Math.random() * Math.PI * 2; ai.detourT = t + 0.8 + Math.random() * 1.2; ai.stuckT = 0; }
+    if (ai.chest >= 0) { const [cx, cy, cz] = this.world.chests[ai.chest]; if (Math.hypot(cx - p.x, cz - p.z) < 2.2 && Math.abs(cy - p.y) < 1.6) this.openChest(p); }
+  }
+
+  private botTick(p: P, t: number, dt: number, ring: ReturnType<typeof ringAt>) {
+    const ai = p.ai!, wd = this.world;
+    if (p.mode === MODE.ship) { if (t >= ai.jumpT) p.mode = MODE.dive; else return; }
+    if (p.mode !== MODE.foot) {
+      const dx = ai.lx - p.x, dz = ai.lz - p.z, d = Math.hypot(dx, dz);
+      p.mode = fall(wd, p.body, p.mode, d > 1 ? dx / d : 0, d > 1 ? dz / d : 0, false, dt);
+      p.x = p.body.x; p.y = p.body.y; p.z = p.body.z;
+      if (d > 1) p.yaw = Math.atan2(dx, dz);
+      return;
+    }
+    if (t >= ai.think) this.botThink(p, ai, t, ring);
+    let mx = ai.gx - p.x, mz = ai.gz - p.z;
+    const ml = Math.hypot(mx, mz);
+    if (ml > 0.5) { mx /= ml; mz /= ml; } else mx = mz = 0;
+    if (t < ai.detourT) { mx = Math.sin(ai.detour); mz = Math.cos(ai.detour); }
+    let jump = false;
+    if (mx || mz) {
+      const y = p.body.y, open = (vx: number, vz: number) => !wd.blocked(p.body.x + vx * 0.8, p.body.z + vz * 0.8, y);
+      if (!open(mx, mz)) {
+        if (!wd.blocked(p.body.x + mx * 0.8, p.body.z + mz * 0.8, y + 1.15)) jump = true;
+        else {
+          let ok = false;
+          for (const a of [0.6, -0.6, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4]) {
+            const c = Math.cos(a * ai.strafe), s = Math.sin(a * ai.strafe), vx = mx * c - mz * s, vz = mx * s + mz * c;
+            if (open(vx, vz)) { mx = vx; mz = vz; ok = true; break; }
+          }
+          if (!ok) mx = mz = 0;
+        }
+      }
+    }
+    if (step(wd, p.body, mx, mz, jump, PLAYER_SPEED * (t < p.slowT ? 0.45 : 0.95), dt)) this.fx({ k: 'boing', x: p.x, y: p.y, z: p.z });
+    p.x = p.body.x; p.y = p.body.y; p.z = p.body.z;
+    const target = this.players.get(ai.target);
+    if (!target || target.dead) { if (mx || mz) p.yaw = Math.atan2(mx, mz); p.pitch = 0; return; }
+    const dx = target.x - p.x, dy = target.y + 0.95 - (p.y + 1.4), dz = target.z - p.z, d = Math.hypot(dx, dz);
+    p.yaw = Math.atan2(dx, dz);
+    p.pitch = Math.atan2(dy, d);
+    const wp = WEAPONS[this.held(p)];
+    const wait = [1.1, 0.75, 0.45][this.skill];
+    if (t < p.cd || t - ai.seenAt < wait || p.busyKind || d > wp.range + (wp.kind === 'melee' ? 0.3 : 0) || !this.sees(p, target)) return;
+    ai.seenAt = Math.max(ai.seenAt, t - wait - 0.01);
+    const e = wp.kind === 'melee' ? 0 : ai.err, l = Math.hypot(dx, dy, dz) || 1, j = () => (Math.random() + Math.random() - 1) * e;
+    let lift = 0;
+    if (wp.kind === 'proj') { const lead = d / wp.speed; lift = wp.id === 'crossbow' ? 3.5 * lead * lead : wp.id === 'bouncer' ? 10 * lead * lead - 0.22 * d : 0; }
+    this.attack(p, p.x, p.y + 1.4, p.z, dx / l + j(), (dy + lift) / l + j() * 0.7, dz / l + j());
+    if (p.bot && !wp.auto) p.cd += Math.random() * 0.25; // nobody clicks perfectly
+  }
+
+  snapshot(): ToFriend {
+    const c = (v: number) => Math.round(v * 100), ps: number[] = [], pr: number[] = [];
+    for (const p of this.players.values()) ps.push(p.id, c(p.x), c(p.y), c(p.z), c(p.yaw), c(p.pitch), Math.ceil(p.hp), Math.ceil(p.shield), this.held(p), p.slots[p.slot]?.r ?? 0, p.swing, p.dead, p.mode);
+    for (const q of this.projs) pr.push(q.kind, c(q.x), c(q.y), c(q.z), c(Math.atan2(q.vx, q.vz)), c(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
+    return { t: 's', time: this.now(), ps, pr };
+  }
+}

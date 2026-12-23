@@ -324,6 +324,24 @@ export const GAMES: GameEntry[] = [
     load: () => import('./boing-up/index'),
   },
   {
+    id: 'build-royale',
+    title: 'Build Royale',
+    tagline: 'A battle royale with no building! Ride the Sky Whale, jump off over a big island, and find guns, swords, bombs and rockets. Press 1 to 5 to switch what you\'re holding. Stay out of the storm and be the last one standing against friends and bots.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ri-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8fe0"/><stop offset="1" stop-color="#d5f0fb"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ri-sky)"/>
+      <path d="M98 0h22v62H104Q92 30 98 0z" fill="#a040ff" opacity=".45"/>
+      <rect y="58" width="120" height="22" fill="#35a5dc"/>
+      <path d="M8 64q10-10 24-10l14-16 8-3 9 5 13 14q22 0 34 10-50 12-102 0z" fill="#74b84e"/><path d="M8 64q50 12 102 0l-4 5q-46 9-94 0z" fill="#f2dea4"/><path d="M46 38l8-3 9 5 5 6-9-2-6 4-5-5-7 3z" fill="#f4f9fc"/>
+      <g transform="translate(26 58)"><rect x="-6" y="-7" width="12" height="8" fill="#d97b5b"/><rect x="-7" y="-9" width="14" height="2.4" fill="#4c5560"/><rect x="-2" y="-4" width="4" height="5" fill="#33251c"/></g>
+      <g fill="#3f9444"><circle cx="84" cy="54" r="5"/><circle cx="91" cy="56" r="4"/></g>
+      <g transform="translate(26 19)"><path d="M-17 0q2-11 17-11t18 10q5-1 7-6 2 6-1 9-3 6-9 6-6 4-16 3-15-1-16-11z" fill="#5b8fd6"/><path d="M-16 3q14 7 28 5-5 4-13 3-12-1-15-8z" fill="#eaf3fb"/><circle cx="-9" cy="-2" r="1.6" fill="#1d2230"/></g>
+      <g transform="translate(74 27)"><g stroke="#fff" stroke-width=".7"><path d="M0 9L-6-3M0 9V-6M0 9L6-3"/></g><circle cx="-6" cy="-6" r="4.4" fill="#ff6a5a"/><circle cx="6" cy="-6" r="4.4" fill="#58c878"/><circle cy="-9" r="4.8" fill="#ffd34d"/><circle cy="12" r="4.4" fill="#f2c9a0"/><path d="M-4.6 11.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/><rect x="-3.500" y="16" width="7" height="6" rx="2.500" fill="#e0443c"/><path d="M2 18h11v2.600H7l-1 3H4z" fill="#23262b"/></g>
+      <text x="60" y="76" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1c4f8c" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">BUILD ROYALE</text>
+    </svg>`,
+    load: () => import('./build-royale/index'),
+  },
+  {
     id: 'battle',
     title: 'Battle',
     tagline: 'Join a fight on one of 20 maps! You start with nothing: grab swords, guns, crossbows, flamethrowers, bazookas and rocket launchers off the ground or out of chests. One kind of ammo for everything. Last one standing wins. Play as your own character against friends and bots.',
