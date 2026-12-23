@@ -282,6 +282,7 @@ export class Renderer {
       const n = Math.max(1, Math.min(6, Math.ceil(g.gold / 14)));
       list.push({ y: py, f: () => { const im = img(`terrain/gold${n}`); if (im) c.drawImage(im, px - 64 + this.shake(g.tx, g.ty, now) * 0.6, py - 84, 128, 128); } });
     }
+    if (s?.ch) for (const [, x, y] of s.ch) if (inView(x, y)) list.push({ y, f: () => this.drawChest(x, y, sec) });
     for (const e of this.cur.values()) {
       const p = this.pos(e.id, now)!;
       if (!inView(p.x, p.y, 320)) continue;
@@ -320,6 +321,37 @@ export class Renderer {
       this.drawSheet(sh, `fx/${sh.file}`, f.x, f.y, (now - f.t) / 1000, false, f.k === 4 ? 1.6 : 1);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
+    // arrows at the screen edge pointing to treasure chests out of view
+    if (s?.ch) for (const [, x, y] of s.ch) {
+      const p = this.toScreen(x, y);
+      if (p.x > 0 && p.y > 0 && p.x < this.w && p.y < this.h) continue;
+      const cx = this.w / 2, cy = this.h / 2, ang = Math.atan2(p.y - cy, p.x - cx);
+      const m = 34, k = Math.min((cx - m) / Math.abs(Math.cos(ang) || 1e-6), (cy - m) / Math.abs(Math.sin(ang) || 1e-6));
+      const ax = cx + Math.cos(ang) * k, ay = cy + Math.sin(ang) * k;
+      c.save(); c.scale(this.dpr, this.dpr); c.translate(ax, ay);
+      c.font = '24px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✨', 0, 0);
+      c.rotate(ang); c.fillStyle = '#ffd34a'; c.strokeStyle = '#6b4a2b'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(26, 0); c.lineTo(14, -8); c.lineTo(14, 8); c.closePath(); c.fill(); c.stroke();
+      c.restore();
+    }
+  }
+
+  /** A treasure chest that bobs and sparkles. */
+  private drawChest(x: number, y: number, sec: number) {
+    const c = this.ctx, bob = Math.sin(sec * 3) * 3;
+    c.save();
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y + 4, 30, 9, 0, 0, Math.PI * 2); c.fill();
+    const glow = c.createRadialGradient(x, y - 24, 4, x, y - 24, 70);
+    glow.addColorStop(0, `rgba(255,230,120,${0.45 + Math.sin(sec * 4) * 0.15})`); glow.addColorStop(1, 'rgba(255,230,120,0)');
+    c.fillStyle = glow; c.fillRect(x - 70, y - 94, 140, 140);
+    c.translate(x, y + bob);
+    c.fillStyle = '#7a4a24'; c.strokeStyle = '#3a2210'; c.lineWidth = 3;
+    c.beginPath(); c.roundRect(-26, -30, 52, 30, 4); c.fill(); c.stroke(); // box
+    c.fillStyle = '#9a5e2e'; c.beginPath(); c.roundRect(-28, -46, 56, 18, [10, 10, 3, 3]); c.fill(); c.stroke(); // lid
+    c.fillStyle = '#f2c23a'; c.fillRect(-28, -30, 56, 4); c.fillRect(-4, -36, 8, 14); // gold bands and lock
+    c.fillStyle = '#fff6c0';
+    for (let i = 0; i < 3; i++) { const a = sec * 2 + i * 2.1, r = 30 + (i * 7) % 12; const sx = Math.cos(a) * r, sy = -34 + Math.sin(a * 1.3) * 18; c.fillRect(sx - 2, sy - 2, 4, 4); }
+    c.restore();
   }
 
   private drawUnit(e: Ent, x: number, y: number, now: number, o: Overlay) {
@@ -333,6 +365,10 @@ export class Renderer {
     let use = sh;
     // a swing plays once, then back to standing
     if (sh.once && t > sh.n / sh.fps + 0.05) { use = this.sheetFor({ ...e, anim: 0 })!; t = now / 1000; }
+    if (kind !== 'sheep' && kind !== 'pawn' && this.snap?.k.some(k => k.s === e.team && k.cry)) {
+      c.save(); c.fillStyle = `rgba(255,120,40,${0.3 + Math.sin(now / 90) * 0.12})`;
+      c.beginPath(); c.ellipse(x, y + 2, kind === 'giant' ? 50 : kind === 'tiny' ? 12 : 26, kind === 'giant' ? 18 : 9, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    }
     const scale = kind === 'hero' ? 1.15 : kind === 'fighter' ? 0.72 : kind === 'tiny' ? 0.42 : kind === 'giant' ? 2.1 : 1;
     if (kind === 'hero') {
       c.save();
@@ -520,6 +556,11 @@ export class Renderer {
         const r = hero ? 3 : 1.5;
         c.fillRect(e.x * sx - r, e.y * sy - r, r * 2, r * 2);
       }
+    }
+    // treasure chests, blinking
+    if (this.snap?.ch && Math.floor(performance.now() / 400) % 2 === 0) {
+      c.fillStyle = '#ffe14a'; c.strokeStyle = '#000'; c.lineWidth = 1;
+      for (const [, x, y] of this.snap.ch) { c.beginPath(); c.arc(x * sx, y * sy, 4, 0, Math.PI * 2); c.fill(); c.stroke(); }
     }
     // the view box
     c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1;
