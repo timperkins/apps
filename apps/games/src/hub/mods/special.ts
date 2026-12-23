@@ -163,6 +163,13 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card for every knock-out', 'One bot is a 👑 King, bigger and stronger', 'Trapdoor blocks that drop away and grow back'],
   },
+  shifter: {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Hunters can bite, but nothing hurts.'), p('mega', '💪', 'Mega strong', 'Your abilities hit four times as hard.'),
+      p('quick', '⚡', 'Super quick magic', 'Abilities are ready more than twice as fast.'), moon, magnet, sleepy('hunters'),
+    ],
+    advanced: ['Pick a power card with every gem', 'Hunters come in pairs'],
+  },
   'zap-dash': {
     mods: [
       p('god', '😇', 'Can’t be hurt', 'Nothing hurts, and you bounce back out of pits.'),

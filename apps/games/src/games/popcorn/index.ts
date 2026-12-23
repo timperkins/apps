@@ -29,9 +29,9 @@ const NAME_KEY = 'popcorn-name';
 const BOTS_KEY = 'popcorn-bots';
 
 const ABILITIES: Record<Ability, { icon: string; name: string; text: string }> = {
-  shield: { icon: '🛡️', name: 'Shield', text: 'Space: a bubble that blocks everything for 2 seconds. Ready every 5 seconds.' },
-  throw: { icon: '🤾', name: 'Throw', text: 'Space grabs a projectile next to you. Space again throws it. Hit the middle to stun it!' },
-  heal: { icon: '😋', name: 'Heal', text: 'Space eats every projectile right next to you and heals ½ heart. Ready every 5 seconds.' },
+  shield: { icon: '🛡️', name: 'Shield', text: 'A bubble that blocks everything for 2 seconds. Ready every 5 seconds.' },
+  throw: { icon: '🤾', name: 'Throw', text: 'Grabs a projectile next to you. Use it again to throw it. Hit the middle to stun it!' },
+  heal: { icon: '😋', name: 'Heal', text: 'Eats every projectile right next to you and heals ½ heart. Ready every 5 seconds.' },
 };
 
 interface Save { ability: Ability; best: number }
@@ -74,7 +74,7 @@ const game: GameModule = {
         <button class="pc-go" data-a="play">Play ▶</button>
         <p class="pc-help">Everyone plays on the same pan: real people who join, and bots to fill in. The butter in the middle shoots everywhere.
           Survive the timer, then the meltdown, and the whole pan moves on to the next stage: Butter, Salt, Fire, then Microwave.
-          WASD or arrows to move, Space for your power (aim throws with the mouse). On a phone: drag on the left to move, tap the right side.</p>
+          <span class="for-keys">WASD or arrows to move, Space for your power (aim throws with the mouse).</span><span class="for-touch">Drag on the left to move. Tap the right side for your power.</span></p>
       </div>
       <div class="pc-panel pc-lobby" hidden></div>
       <div class="pc-panel pc-wait" hidden><h1>P.C.</h1><p class="pc-msg pc-spin">Looking for a pan to join…</p>

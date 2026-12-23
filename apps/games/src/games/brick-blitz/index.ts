@@ -319,7 +319,7 @@ const game: GameModule = {
     function menu() {
       state = 'menu';
       panel(`<h1>Brick<br>Blitz</h1>
-        <p>Move with the mouse, a finger or ← →. Click, tap or press Space to launch.</p>
+        <p><span class="for-keys">Move with the mouse or ← →. Click or press Space to launch.</span><span class="for-touch">Slide a finger to move. Tap to launch.</span></p>
         <div class="bk-powers">${POWERS.map((p) => `<span><i style="background:${p.color}">${p.label}</i>${{ wide: 'Wide', multi: 'Multi-ball', laser: 'Laser', slow: 'Slow', sticky: 'Sticky', fire: 'Fireball', life: 'Life' }[p.kind]}</span>`).join('')}</div>
         <p>Best score: <b>${save.best.toLocaleString()}</b></p>
         <div class="bk-levels">${LEVELS.map((L, i) => `<button data-lv="${i}" ${i + 1 > save.reached ? 'disabled' : ''} title="${L.name}">${i + 1 > save.reached ? '🔒' : i + 1}</button>`).join('')}</div>`);
@@ -528,7 +528,7 @@ const game: GameModule = {
       }
       if (state === 'play' && balls.some((b) => b.stuck) && !msg) {
         ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '700 16px ui-rounded, system-ui, sans-serif';
-        ctx.fillText('Click, tap or press Space to launch', VW / 2, VH * 0.66);
+        ctx.fillText(matchMedia('(pointer: coarse)').matches ? 'Tap to launch' : 'Click or press Space to launch', VW / 2, VH * 0.66);
       }
       ctx.restore();
     }

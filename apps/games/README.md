@@ -70,6 +70,16 @@ From Tim's voice call: a mine with a secret spot where the diamonds never run ou
 - **Losing** a fight costs some money and walls, never the kingdom; townspeople rebuild broken walls. You can't attack other castles; beat one 3 to 5 times and it gives up.
 - Saved on this device (`diamond-mine-save-v1`). `npm run diamond-mine-check` plays the mine and a whole kingdom with bots. In dev, or with `?dmtest`, `window.__dm` has `sim()`.
 
+## Shifter
+
+Tim's ask: "you are a character and you have a magic wand that can shift into any animal. And you go see what they can do and you get abilities and sometimes other things will attack. Like if you're a fish, sharks might attack, and you have to use your ability of like swim fast." Code in `src/games/shifter/`: the animals, their abilities, quests and looks in `animals.ts`; the map (420 by 130 blocks) in `world.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); drawing in `draw.ts` (animals) and `render.ts` (everything else); synth sounds and music in `audio.ts`; screens and controls in `index.ts`. Saved on this device (`shifter-save-v1`).
+
+- **Animals**: everything is open from the start except the secret Dragon. Each has a first ability, and a second one that its quest unlocks (that also earns its star). To add one, add a line to `ANIMALS`: abilities are built from kinds (`dash`, `speed`, `leap`, `burst`, `shield`, `hide`, `heal`, `shoot`, `sonar`, `dig`).
+- **Hunters**: `foe` says who hunts an animal on land, in water and in the air. One comes every 20 to 35 seconds away from campfires. It gives up when you get far enough, hide, get much bigger than it, or after 17 seconds. "Peaceful" on the title screen turns them off.
+- **World**: Frosty Sea, Coral Sea, beach, Home Meadow, Tangle Jungle, Golden Savanna, Cloudtop Mountains, Mixo's Castle, caves and a stormy sky. 12 gems each need a certain kind of animal; the gem book has hints and can point the way.
+- **Mixo** opens with 8 gems and fights as a lion, an eagle, a rhino and a dragon. If you're knocked out he keeps the shape you got him to.
+- `npm run shifter-check` checks that every gem can be reached, every animal can move and use its abilities, hunters come and can be escaped, and Mixo can be beaten (`-- --map` prints the map). In dev, or with `?shtest`, `window.__sf` has `sim` and `shiftTo(id)`.
+
 ## Darkness Rising
 
 Tim's kid's handwritten pages (notes and a map): a 3D open-world hero adventure with four bosses, Zaptrose (desert, south-east), Frostbeak (south-west), Heat Blast (lava, north-west) and Windor (north-east), and a final boss, the Darkness, in the castle in the middle: big, six arms (a sword, an ancient hand and more), dark and medium red with a little purple gloom. You start with nothing and find swords, spears and bats; places to rest; cliffs and mountains; abilities like freezing time; shadows and sun reflections. The map draws ice in the north-east where Windor lives, so Frostbeak got snowy peaks in the south-west and Windor's corner is frozen, windy fields. One page of its own, `public/darkness-rising.html` (three.js 0.150.1 from jsDelivr, everything else inline), shown in a frame by `src/games/darkness-rising/index.ts` like Pet Simulator. Saved on this device at each rest (`darkness-rising-save-v1`).

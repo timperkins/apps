@@ -48,7 +48,7 @@ function fmtTime(sec: number) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const CONTROLS = `
-  <div class="svl-keys">
+  <div class="svl-keys for-keys">
     <div><b>Arrows / WASD</b> walk · hold <b>X</b> to sprint</div>
     <div><b>Space</b> or click: use your weapon (swords chop trees)</div>
     <div><b>Shift</b> change weapon: sword, bow, spear, Sword of Light</div>
@@ -59,6 +59,17 @@ const CONTROLS = `
     <div><b>G</b> throw a bomb · <b>M</b> big map</div>
     <div><b>B</b> build a wall (5 wood) · <b>C</b> campfire (3 wood) · <b>H</b> eat</div>
     <div><b>I</b> gear, armor &amp; clothes · <b>Esc</b> pause</div>
+  </div>
+  <div class="svl-keys for-touch">
+    <div><b>Stick</b> walk · <b>🏃</b> sprint</div>
+    <div><b>⚔️</b> use your weapon (swords chop trees)</div>
+    <div><b>🔄</b> change weapon · <b>🛡</b> block with your shield</div>
+    <div><b>➶</b> normal / ice / fire arrows</div>
+    <div><b>⤒</b> jump · <b>⤒</b> again in the air to glide · walk into a cliff to climb</div>
+    <div><b>E</b> chests · spears · cook · shrines · horses · people</div>
+    <div><b>💣</b> throw a bomb · <b>🗺</b> big map</div>
+    <div><b>🧱</b> build a wall (5 wood) · <b>🔥</b> campfire (3 wood) · <b>🍎</b> eat</div>
+    <div><b>🎒</b> gear, armor &amp; clothes · <b>⏸</b> pause</div>
   </div>`;
 
 const VOICE_KEY = 'survivle-long-voice';
@@ -330,7 +341,7 @@ const game: GameModule = {
             </ul>
           </details>
           ${narratorOptions(voiceName, pitch)}
-          <p class="svl-note">Plays with a keyboard and mouse, or with the touch buttons on a phone. Saves are separate from the first Survivle.</p>
+          <p class="svl-note"><span class="for-keys">Plays with a keyboard and mouse, or with the touch buttons on a phone.</span><span class="for-touch">Use the stick and the buttons.</span> Saves are separate from the first Survivle.</p>
         </div>`);
       drawOrb();
     }
@@ -589,7 +600,7 @@ const game: GameModule = {
       cam.x = CX + 0.5;
       cam.y = CY + 0.5;
       cam.z = FLOOR_H;
-      show(`<div class="svl-cut"><div class="svl-cut-text"></div><div class="svl-skip">Space to skip</div></div>`);
+      show(`<div class="svl-cut"><div class="svl-cut-text"></div><div class="svl-skip"><span class="for-keys">Space to skip</span><span class="for-touch">Tap to skip</span></div></div>`);
       sfx.gloom();
       el.focus();
     }

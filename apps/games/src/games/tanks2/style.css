@@ -180,3 +180,5 @@ canvas[data-prev] { filter: grayscale(1) contrast(1.15) brightness(1.05); }
 .t2-supers-row.t2-boost-row { grid-template-columns: repeat(3, 1fr); flex: 1; }
 @media (max-width: 700px) { .t2-boost canvas { display: none; } .t2-supers-row.t2-boost-row { grid-template-columns: repeat(3, 1fr); } }
 .t2-supers { z-index: 3; }
+
+@media (max-width: 480px) { .t2-menu h1 { margin-top: 40px; font-size: 50px; } }

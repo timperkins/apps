@@ -149,3 +149,8 @@
 .ar-offer.ar-ready > i, .ar-offer.ar-ready > b, .ar-offer.ar-ready > span, .ar-offer.ar-ready > small { opacity: 1; }
 
 .ar-tr button.ar-pause { width: 52px; height: 48px; font-size: 22px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .ar-top { top: 96px; width: 80%; }
+}

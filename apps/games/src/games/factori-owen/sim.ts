@@ -1096,7 +1096,7 @@ export class Game {
     const tech = this.research ? TECH_BY_ID[this.research] : null;
     if (!tech) {
       e.working = false;
-      e.status = 'No research chosen (press T)';
+      e.status = 'No research chosen';
       return;
     }
     if (!e.crafting || e.crafting !== tech.id) {
