@@ -4,6 +4,7 @@ import {
   BLOCKS, BLOCK_NAMES, canSee, isBlock, makeLobby, makeVillage, move, path, rng, tileAt, type GameMap,
 } from './map';
 
+import { FIRST_NOISE, HICCUP, NEVER_FOUND, NOISES, NOISE_EVERY, PICK_TIME, botNoise, ringAt } from './noises';
 import { HIT_CD, MORPH_CD, PROP_NAMES, STOMP_CD, STOMP_R, isAnimal, makeHerd, nearestProp, openAt, propSpeed, saysOf, stepHerd, type Animal } from './props';
 import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 
@@ -61,6 +62,7 @@ export interface P {
   /** Bumped when the host moves you (round start), so your game jumps there. */ tp: number;
   caught: boolean;
   /** Prop Hunt: when you can change (hiders) or stomp (seekers) again. */ mc: number;
+  /** Noise points this round, and whether they made this time's noise already. */ pts: number; noisy: boolean;
 }
 export interface Decoy { id: number; owner: number; x: number; y: number; f: number; until: number; }
 export interface Settings { seekers: number; minutes: number; }
@@ -73,22 +75,26 @@ export type ToHost =
   | { t: 'power' }
   /** Prop Hunt: hiders change into something near them (or back), seekers stomp. */
   | { t: 'morph' }
+  /** The noise a hider picked (noises.ts). */
+  | { t: 'noise'; n: number }
   | { t: 'pick'; ch: number }
   | { t: 'hello'; name: string; ch: number };
-export interface Fx { k: 'hit' | 'pop' | 'swing' | 'power' | 'toast' | 'caught' | 'stomp' | 'wiggle' | 'say'; x?: number; y?: number; text?: string; to?: number; id?: number }
+export interface Fx { k: 'hit' | 'pop' | 'swing' | 'power' | 'toast' | 'caught' | 'stomp' | 'wiggle' | 'say' | 'noise'; x?: number; y?: number; /** Which noise. */ n?: number; text?: string; to?: number; id?: number }
 /** What the host sends everyone. */
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'roster'; list: { id: number; name: string; color: string; ch: number; bot: boolean }[] }
-  | { t: 's'; time: number; ph: Phase; end: number; seed: number; set: Settings; win: string; p: number[][]; d: number[][]; /** Advanced mode: gems, and the radar shows everyone until this host time. */ g?: number[][]; ra?: number; /** Prop Hunt is on, and its animals: kind, x, y, facing. */ prop?: boolean; an?: number[][] }
+  | { t: 's'; time: number; ph: Phase; end: number; seed: number; set: Settings; win: string; p: number[][]; d: number[][]; /** Advanced mode: gems, and the radar shows everyone until this host time. */ g?: number[][]; ra?: number; /** Prop Hunt is on, and its animals: kind, x, y, facing. */ prop?: boolean; an?: number[][]; /** Hiders have to pick a noise until this host time. */ nz?: number }
   | { t: 'fx'; list: Fx[] };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-export const packP = (p: P) => [p.id, r2(p.x), r2(p.y), r2(p.f), p.role, p.hp, r2(p.ab), r2(p.cd), p.blk, r2(p.swing), r2(p.hurt), p.tp, p.caught ? 1 : 0, r2(p.mc)];
+export const packP = (p: P) => [p.id, r2(p.x), r2(p.y), r2(p.f), p.role, p.hp, r2(p.ab), r2(p.cd), p.blk, r2(p.swing), r2(p.hurt), p.tp, p.caught ? 1 : 0, r2(p.mc), p.pts, p.noisy ? 1 : 0];
 export function unpackP(a: number[], into: Partial<P>) {
   [into.id, into.x, into.y, into.f, into.role, into.hp, into.ab, into.cd, into.blk, into.swing, into.hurt, into.tp] = a as [number, number, number, number, Role, number, number, number, number, number, number, number];
   into.caught = a[12] === 1;
   into.mc = a[13] ?? 0;
+  into.pts = a[14] ?? 0;
+  into.noisy = a[15] === 1;
   return into;
 }
 export const packD = (d: Decoy) => [d.id, d.owner, r2(d.x), r2(d.y), r2(d.f), r2(d.until)];
@@ -108,7 +114,7 @@ export function speedOf(p: P, ph: Phase, time: number, prop = false) {
 /** Everyone's round-shaped "blocks" that are really Moss Monsters, so you bump into them. */
 export const disguised = (players: Iterable<P>, not: number) => [...players].filter((p) => p.blk && !isAnimal(p.blk) && p.id !== not).map((p) => ({ x: p.x, y: p.y, r: 0.45 }));
 
-interface Bot { path: { x: number; y: number }[]; goal: { x: number; y: number } | null; think: number; target: number; notice: number; }
+interface Bot { path: { x: number; y: number }[]; goal: { x: number; y: number } | null; think: number; target: number; notice: number; /** When it makes its noise. */ noiseAt?: number; }
 
 const BOT_NAMES = ['Bonky', 'Pickle', 'Waffles', 'Noodle', 'Biscuit', 'Sprout', 'Turnip', 'Jellybean', 'Muffin', 'Pebble', 'Sock', 'Toast'];
 
@@ -136,6 +142,9 @@ export class Host {
   /** Prop Hunt, for the next round and the one going on now. */
   prop = false;
   herd: Animal[] = [];
+  /** Hiders are picking a noise until then (0: not now), and when the next one comes. */
+  noiseEnd = 0;
+  private nextNoise = 0;
   private nextRadar = 0;
   private got = 0;
   onGems: (n: number) => void = () => {};
@@ -153,7 +162,7 @@ export class Host {
     const sp = this.spawnSpot(this.map, inRound ? 2 : 3);
     const p: P = {
       id, name: name.slice(0, 14) || 'Player', color, ch: bot ? Math.floor(Math.random() * CHARACTERS.length) : SPOOK, bot,
-      x: sp.x, y: sp.y, f: Math.PI / 2, role: inRound ? WATCH : LOBBY, hp: HIDER_HEARTS, ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false, mc: 0,
+      x: sp.x, y: sp.y, f: Math.PI / 2, role: inRound ? WATCH : LOBBY, hp: HIDER_HEARTS, ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false, mc: 0, pts: 0, noisy: false,
     };
     this.players.set(id, p);
     if (bot) this.bots.set(id, { path: [], goal: null, think: 0, target: -1, notice: 0 });
@@ -190,6 +199,7 @@ export class Host {
       t: 's', time: r2(this.now()), ph: this.phase, end: r2(this.end), seed: this.seed, set: this.set, win: this.win,
       p: [...this.players.values()].map(packP), d: this.decoys.map(packD),
       ...(this.prop ? { prop: true, an: this.herd.map((a) => [a.k, r2(a.x), r2(a.y), r2(a.f)]) } : {}),
+      ...(this.noiseEnd ? { nz: r2(this.noiseEnd) } : {}),
       ...(this.gems.length || this.radar > this.now() ? { g: this.gems.map((g) => [g.x, g.y]), ra: r2(this.radar) } : {}),
     };
   }
@@ -240,6 +250,9 @@ export class Host {
       case 'morph':
         this.morph(p, t);
         break;
+      case 'noise':
+        if (this.noiseEnd && NOISES[msg.n] && msg.n !== HICCUP) this.noise(p, msg.n);
+        break;
     }
   }
 
@@ -284,6 +297,59 @@ export class Host {
         this.toast(`Ouch! ${p.name} hit you. Run!`, h.id);
       }
     }
+  }
+
+  // ---------- noises ----------
+  /** Every now and then the hiders have to make a noise. Whoever doesn't pick one gets the hiccups. */
+  private noiseTick(t: number) {
+    const hiders = [...this.players.values()].filter((p) => p.role === HIDER);
+    if (!this.noiseEnd) {
+      // not in the last few seconds: there'd be no time to pick
+      if (t < this.nextNoise || this.end - t < PICK_TIME + 2) return;
+      this.noiseEnd = t + PICK_TIME;
+      for (const p of hiders) p.noisy = false;
+      return;
+    }
+    const seekers = [...this.players.values()].filter((p) => p.role === SEEKER);
+    for (const [id, b] of this.bots) {
+      const p = this.players.get(id)!;
+      if (p.role !== HIDER || p.noisy) continue;
+      if (!b.noiseAt || b.noiseAt < this.noiseEnd - PICK_TIME) b.noiseAt = this.noiseEnd - PICK_TIME + 1 + Math.random() * (PICK_TIME - 2);
+      if (t >= b.noiseAt) { b.noiseAt = 0; this.noise(p, botNoise(Math.min(99, ...seekers.map((s) => dist(s, p))))); }
+    }
+    if (t < this.noiseEnd) return;
+    for (const p of hiders) if (!p.noisy) this.noise(p, HICCUP);
+    this.noiseEnd = 0;
+    this.nextNoise = t + NOISE_EVERY;
+  }
+
+  private noise(p: P, n: number) {
+    if (p.role !== HIDER || p.noisy || this.phase !== 'seek') return;
+    const N = NOISES[n], at = ringAt(p.x, p.y, n);
+    p.noisy = true;
+    p.pts += N.pts;
+    this.fx.push({ k: 'noise', x: r2(at.x), y: r2(at.y), n, id: p.id });
+    if (n === HICCUP) this.toast('😳 HIC! You didn’t pick, so you got the hiccups. No points!', p.id);
+    // bots that hear it come and look
+    if (p.id === this.me && modOn('sneaky')) return;
+    const t = this.now(), m = this.village;
+    for (const [id, b] of this.bots) {
+      const s = this.players.get(id)!;
+      if (s.role !== SEEKER || b.target >= 0 || dist(s, at) > N.hear || Math.random() < 0.6) continue;
+      let best = -1, bd = 9;
+      for (let k = 0; k < 300; k++) {
+        const i = m.open[Math.floor(Math.random() * m.open.length)], d = Math.hypot((i % m.w) + 0.5 - at.x, ((i / m.w) | 0) + 0.5 - at.y);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best >= 0) { this.botGo(s, b, best); b.think = t + 3; }
+    }
+  }
+
+  /** The round's best noise maker. Points count double if nobody found you. */
+  private noisiest() {
+    for (const p of this.players.values()) if (p.role === HIDER) p.pts *= NEVER_FOUND;
+    const top = [...this.players.values()].sort((a, b) => b.pts - a.pts)[0];
+    return top?.pts ? ` 🏆 Best noises: ${top.name}, ${top.pts} point${top.pts === 1 ? '' : 's'}!` : '';
   }
 
   /** Prop Hunt's extra button. */
@@ -371,11 +437,12 @@ export class Host {
     if (advanced()) for (let i = 0; i < GEMS; i++) this.gems.push(this.gemSpot());
     order.forEach((p, i) => {
       p.role = i < n ? SEEKER : HIDER;
-      p.hp = HIDER_HEARTS + (p.id === this.me ? perk('heart') : 0); p.ab = 0; p.cd = t; p.blk = 0; p.hurt = 0; p.caught = false; p.swing = -9; p.mc = t;
+      p.hp = HIDER_HEARTS + (p.id === this.me ? perk('heart') : 0); p.ab = 0; p.cd = t; p.blk = 0; p.hurt = 0; p.caught = false; p.swing = -9; p.mc = t; p.pts = 0; p.noisy = false;
       const sp = this.spawnSpot(this.village, 2.5);
       p.x = sp.x; p.y = sp.y; p.tp++;
     });
-    for (const b of this.bots.values()) Object.assign(b, { path: [], goal: null, think: 0, target: -1, notice: 0 });
+    for (const b of this.bots.values()) Object.assign(b, { path: [], goal: null, think: 0, target: -1, notice: 0, noiseAt: 0 });
+    this.noiseEnd = 0; this.nextNoise = t + HIDE_TIME + FIRST_NOISE;
     this.decoys = [];
     this.herd = this.prop ? makeHerd(this.village) : [];
     this.phase = 'hide';
@@ -432,7 +499,8 @@ export class Host {
   private finish(text: string) {
     this.phase = 'end';
     this.end = this.now() + END_TIME;
-    this.win = text;
+    this.win = text + this.noisiest();
+    this.noiseEnd = 0;
     for (const p of this.players.values()) { p.blk = 0; p.ab = 0; }
     this.gems = []; this.radar = 0; this.herd = [];
     this.decoys = [];
@@ -469,6 +537,7 @@ export class Host {
     }
     this.decoys = this.decoys.filter((d) => t < d.until);
     if (this.herd.length) stepHerd(this.village, this.herd, dt);
+    if (this.phase === 'seek') this.noiseTick(t);
     if (advanced() && (this.phase === 'hide' || this.phase === 'seek')) this.extras(t);
     for (const [id, b] of this.bots) this.botTick(this.players.get(id)!, b, dt, t);
   }

@@ -15,6 +15,7 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - Online rooms are in Firestore's `hosts` as `t-<game>` (`src/net/online.ts`). To test without the internet: run a PeerJS server and add `?peer=localhost:9000/t`.
 - **Boing Up**: same tower for all; bounce off a friend's head. **Waddle Road**: same road; Q quacks. **Lava Leap**: every 5 rocks you send the others a heat wave (1 second off). **Coin Flip**: guess heads or tails, then everybody watches the same coin. **Tic Tac Toe**: a 6 × 6 board for 4 marks (`big.ts`), online with bots in the empty spots or on one device.
 - **Clicker games** (`src/net/clickteam.ts`, used by the shared `clicker()`, so a new clicker built on that gets it for free): everyone keeps their own game and save. Friends' taps pop up in their colors and give you a quarter of one of your taps, everyone's taps fill a team meter that pays all of you a minute of work, and the scoreboard counts what you made since you came in. Cookies! Cookies!, Lavalanche, Hoardfire, Slimepoculeps, Sweetotron, Starpoculeps and Haunted House.
+- **Squeeze Street**: friends walk around your street. One who stands on a stand's or machine's circle works it for you too (half speed each), and every 40 cups somebody sells by hand sends the others 4 customers.
 - **Bauk, bauk!** and **Miners Go**: friends walk around your farm or mine. When one sells eggs you get a tip; when one blows up TNT, a small blast shakes rocks loose in your mine too.
 - **Same course, own player**: Box Bunny (same level, see-through bunnies), Hamster Hurl (same hills, bumping speeds both up), Fold & Float (same river, cranes give friends 5 glimmers), Kage Rush (same roofs, every 6 kills charge friends' ki), Zap Dash (bounce off heads), Puttpocalypse (balls knock friends' balls; a splash after that is free). Kage Rush, Nova Blitz and Moonlight Mayhem send `go` when nobody is playing yet, so one start starts everyone.
 - **Own board, helping each other**: Brick Blitz (12 bricks send a power-up), Gem Grotto (a 3-chain sends a Blaster), Beat Bop (25 combo fills friends' groove), Bubble & Brew (tips and recipe hints), Bombots (clearing a level sends a spare bot), Nova Blitz (20 kills send a power-up), Moonlight Mayhem (40 kills send a present, side by side hits 25% harder, a late start puts you next to a friend).
@@ -48,6 +49,15 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Words for keys or fingers**: put help text in `<span class="for-keys">` and `<span class="for-touch">`; `hub.css` shows the right one. A game in its own frame needs the same two rules in its own CSS.
 - **Keep a game in progress** (`src/hub/keep.ts`): `keepRun(id, 'wave 7', data)`, `keptNote(id)` for the Continue button, `keptRun(id)` to load it, `dropRun(id)` when it's over, and `autoKeep(save)` to save every few seconds and on the way out. Used by Tower Defence, Doomvault (per floor), Archenimys, Moonlight Mayhem, Snatchlings and Tiny Kingdoms. A game with a kept run doesn't auto-join online.
 - **🔊 button** (`src/hub/soundbutton.ts`): on the left edge, for the games in its list that have no sound button of their own. `src/hub/tapsounds.ts` gives the games without any sounds a soft pop per tap.
+
+## Second chances
+
+Tim asked for the things that might ruin a game, then "fix all of them in any way you can". These came from that list. Rules that came from a family page (Being Santa's 75%, North Pole's 30 trees, Citys' midnight, Survivle's 4 hours) were left alone.
+
+- **Doomvault** and **Archenimys**: once per run, try the floor or stage you were knocked out on again. **Kage Rush**: one second wind per run. **Boing Up!**: one free trampoline per climb.
+- **Zap Dash**: after 5 knockouts since the last checkpoint, each try gets one lucky bounce out of pits and lava. **Bombots**: skip a level after 3 misses in a row. **Gem Grotto**: +2 moves for each loss on the same level, up to 8.
+- **Brick Blitz**: with 3 bricks or fewer left, lightning hits one every 9 seconds. **Satchel of Spells**: swap your first hand once per fight.
+- **Beat Bop**: a timing setting for Bluetooth sound (`beat-bop-late`). **Nova Blitz**: the spot where you can be hit is bigger and pulses. **Dictanary** says its meanings are wrong on purpose.
 
 ## Blocky people
 
@@ -84,6 +94,18 @@ From Tim's voice call: a mine with a secret spot where the diamonds never run ou
 - **Refinery**: up to 10 hired workers; their deal on swords and armor is at least 10%, plus 2% for each worker after the first.
 - **Losing** a fight costs some money and walls, never the kingdom; townspeople rebuild broken walls. You can't attack other castles; beat one 3 to 5 times and it gives up.
 - Saved on this device (`diamond-mine-save-v1`). `npm run diamond-mine-check` plays the mine and a whole kingdom with bots. In dev, or with `?dmtest`, `window.__dm` has `sim()`.
+
+## Squeeze Street
+
+From Tim's voice call: "make a lemonade stand game where you start with a lemonade stand and you have to stand on it to sell lemonade, but then you can get someone to sell it from you for you. Then you can do more, like build a whole factory". 3D. Code in `src/games/squeeze-street/`: prices, places, upgrades and towns in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); people and buildings in `models.ts`; drawing in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`. Saved on this device (`squeeze-street-save-v1`).
+
+- **The one rule**: a stand or a factory machine only works while somebody stands on its circle: you, then a helper you hire (`works()` in the sim).
+- **Building**: stand on a priced circle to pay for it, a part at a time if you like. `BUILDS` says what each one costs and `needs`. A robot player that only follows the yellow arrow launches the rocket after about 20 minutes, so people take longer.
+- **Factory**: lemons, Squeezer, Bottler, Packer, crates, truck. The **lemon rocket** at the end opens the next town (4 looks, then around again), where prices are 1.7 times higher and pay is 2.4 times higher.
+- **Money by itself**: a tip jar pays a little from the first second, and hired helpers earn 30% of their usual pace while the game is closed (up to 3 hours).
+- **Advanced mode**: power cards, and raccoons that take the money next to a stand.
+- **Quick to draw**: `merged()` paints colors into the shapes and makes one mesh per moving part, so a full street is about 120 draw calls.
+- `npm run squeeze-check` plays two whole towns. In dev, or with `?sqtest`, `window.__sq` has `sim` and `gfx`.
 
 ## Shifter
 
@@ -296,6 +318,14 @@ One of the six mash-up ideas Tim approved ("Start building all of them. Make the
 
 - **What makes it different** (Tim: "make the new games all different ... and funner, less time limits"): Tidebound is a **treasure-hunting sandbox** with no locked path. `DIG_SPOTS` in `world.ts` are flat spots on Haven Rock and Coral Reach. A **treasure map** marks one with a ❌ and a golden beam; Bram gives the first, Wren and Coralie sell them (40 coins), chests, sunk ghost ships and the Drowned Lantern drop them, and every third treasure has another map (the crew carries up to 3). Hold E on the ❌ to dig (everyone digging adds up; the ⛏️ Golden shovel upgrade digs faster). Each chest has coins and one of `TREASURES` in `data.ts`: 7 sails and 7 flags that paint the Second Chance (🎒 → Paint the ship) and 8 keepsakes for the Treasure Log. The save keeps `maps`, `owned`, `paint` and `dug`.
 - **Legends** (any order): the Ring Door and Pearl of Courage in the Sunken Temple, the Barrel Race for the Pearl of Joy, three ghost ships in the Grey Shallows for the Pearl of Sorrow, and the **Drowned Lantern** in the southern storm. The storm no longer pushes you back: she can be fought any time (and again a minute after she sinks), with 1.6x health and 0.2x less per pearl. The ending story plays the first time.
+- **A deeper voyage** (Tim: "make those a little more advanced ... they should be fun"), data in `voyage.ts`:
+  - **Sea monsters** (`BEASTS`), each in its own corner of the open sea and each a different ship fight: **Thunderfin** (a shark that charges in a line and is dizzy when she misses), **Old Barnacle** (a turtle with an armored face: shoot the crystals behind him) and **The Maw** (a whirlpool that pulls you in, with an eye that opens and shuts). Each guards a pearl and a relic. The check script beats all three with one sailor on autopilot.
+  - **All seven pearls**: the monsters have Hope, Wisdom and Wonder, and Bram gives the Pearl of Home to a Captain. Bringing seven to Haven Rock raises the lighthouse and plays the real ending (`STORIES.home`).
+  - **Relics** (`RELICS`): the keepsakes from the Treasure Log now have a power each. How many hang on the mast depends on your **captain rank** (`RANKS`), which grows with renown.
+  - **Bounties** (`newJob`): three small jobs at a time, eight kinds, no clocks, paid the moment they are done. 📌 or L opens the captain's log.
+  - **Shot**: chain (slows) and fire (burns) join round shot as you rank up (1/2/3). At the wheel, the crew aims the broadside at the nearest enemy on that side.
+  - **On the way**: crates, map bottles and wind streams float ahead of a moving ship, and ghost galleons and fire ships join the roaming ghosts.
+  - Voyages saved before this load as before and start with renown for the legends they finished.
 - **Fewer time limits**: no air timer underwater (the bubble helmet never runs out), a 3 second knockout instead of 5, and 90 seconds instead of 45 for the rest of the racers after the first finishes.
 - **Story**: the Great Lighthouse sank in a storm and became the **Drowned Lantern**, a ghost leviathan pulling islands under. The sad part: the leviathan is **Marisol**, Bram's daughter, who kept the light burning through the storm.
 - **Peace**: fish (F, timing minigame, rare fish), sell fish and buy upgrades (hull, sails, cannons, cutlass, golden shovel), turtle Shellby gives hints.
@@ -304,12 +334,20 @@ One of the six mash-up ideas Tim approved ("Start building all of them. Make the
 - **Crew**: up to 8. Stations: the wheel (W/S sails, A/D steer), 4 cannons, the crow's nest. Saves on this device (`tidebound-v1`).
 - **Multiplayer**: auto-join or host (Tim's ⚙️ Settings rule), Shift+click to host, 📱 Invite QR (`games.trom.dev/?tide=CODE#tidebound`), party tickets (`PARTY_WIRED`).
 
+## Lifetime
+
+Tim's life sim, one page of its own: `public/lifetime.html`, framed by `src/games/lifetime/index.ts`. You're a ghost watching over one guy.
+
+- **He starts to notice** (Tim's pick from the hooks list): ghost tricks under the house (flicker the lights, slide a cup, creak the door, TV, piano, float a snack, tuck him in, wave) fill `S.gh.n` from 0 to 100. The same trick again counts less, and so does every trick later in the same day, so it takes about a week of his life. Steps (`STAGES`): the wind, suspicious, knows you're real (he asks questions, you blink once for yes or twice for no), friends (he names you and puts out a cup), and then one day he waves back. The more he notices, the less see-through you are. Little kids see you right away. When a kid takes over the house, they know you a bit already, and their parent floats next to you.
+
 ## Zombie Invasion
 
 From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floorAt`) in `map.ts`, the rules, waves, zombies, turrets, bombs, barricades and upgrades in `sim.ts` (no DOM, so `Host` runs headless), the 3D models (people from My Character with real proportions, zombies, weapons, the map) in `models.ts`, drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zombie-invasion'`, PeerJS prefix `trom-zombie-invasion-`), sounds in `audio.ts`, screens and controls in `index.ts`.
 
 - **The map**: a concrete platform at night. In the **top left corner** a ramp goes **down** into a lowered area, and a second ramp goes **up**, higher than the main floor, to a tall platform with railings. Zombies walk up **ramps** on the south, east and north edges (they find their way down and up the corner ramps too).
 - **Waves**: 6 zombies, then 4 more each wave. Every **2 waves** they get tougher (+22% health, +10% damage, a bit more money). **Walkers**, **Runners** (wave 3+, fast, red eyes), **Brutes** (wave 4+, big and tough) and a **Giant** every 5th wave. 15 seconds before the first wave, 20 between (the host can press Start now). Clearing a wave gives $25 × the wave and full health. If everyone is knocked out at once, it starts over (you come back 6 seconds after a knockout).
+- **MONSTER MODE** (on with Advanced, or its button; `Host.monster`, the same for everyone in the game): 🚙 (T) calls a **monster truck** when its fuel is full (it starts full, refills by itself and with every knockout). `truck.ts` has the driving and the model. It hits harder the faster it goes, takes the damage for you (500 health), lasts 25 seconds and ends with a bang. On waves 3, 7, 11… the **Colossus** comes, as tall as a house: a red circle shows where its fists will land, so run.
+- **The cure** (`helpers.ts`, Tim's pick from the hooks list): once a wave each player can cure the zombie in front of them (G, or 💉). It turns back into a person who stays until the game starts over: Grandma (bat), Chef (healing pizza), Builder (repairs, a free barricade each wave), Farmer (slowing tomatoes), Pop Star (zombies dance), Soccer Kid (the first Runner), Strong One (Giants) and Scientist (one more cure each wave). Up to 12 helpers, after that a cure levels one up. Zombies leave them alone. `npm run zombie-cure-check` plays it headless.
 - **Money**: $10 a Walker, $15 a Runner, $40 a Brute, $300 a Giant. **Turrets** earn their owner **half** (Tim's rule).
 - **Put down** (keys 3, 4, 5, or the shop): 🔫 **Auto Turret** $400 (shoots the closest zombie within 18 m; zombies go after turrets too), 🧱 **Barricade** $250 (700 health, blocks zombies so they have to break it), 💣 **Bomb** $300 (when it breaks, or you hit or shoot it, it blows up every zombie within 5.5 m).
 - **Leveling up** (🛒 / B): ❤️ **Health** starts at 100, +25 a level up to **1,000**. **Melee**: Bat → Spiked Bat → Machete → Battle Axe → **Death Scythe** (hits everything around you). **Ranged**: Crossbow → Fast Bow → Multi-shot Bow (3 arrows) → Repeater → **Bazooka** (explodes). Money and upgrades are saved on this device (`zombie-invasion-v1`, also on the Esc menu's Save) and brought into any game you join.
@@ -500,6 +538,7 @@ Capture the flag for up to 10 players, from Tim's handwritten page (original cod
 
 Hide and seek for up to 24 players, from Tim's handwritten page (original code and art). Code in `src/games/hide-and-seek/`: maps in `map.ts`, rules and bots in `sim.ts` (no DOM), drawing in `render.ts`, links in `net.ts`.
 
+- **Noises** (`noises.ts`, Tim's pick from the hooks list): every half minute or so of seeking, all hiders get 8 seconds to pick a noise (1, 2, 3 or the buttons). A tiny squeak (1 point) shows nearby seekers a big vague ring, a quack (3) a smaller one, and a GIANT BURP (10) shows everybody the exact spot. Not picking gives you the hiccups for 0. Points double if you're never found, and the round's best noise maker is named at the end. Bot hiders pick by how close a seeker is; bot seekers come and look. `npm run hs-check` plays a round headless.
 - **Lobby:** everyone walks around a courtyard while people join. Join three ways: scan the host's **QR code** (it opens `games.trom.dev/?hs=CODE#hide-and-seek` and joins), type the **letter/number code**, or pick the game from the **online list** (hosts in Firestore `hosts` with `game: 'hide-and-seek'` and the code as `world`; the host can turn that off).
 - **Characters:** step on a pad in the lobby. **Spook the Ghost** turns invisible for 5 seconds every 30 seconds. **Moss Monster** turns into a block near it (crate, hay, barrel, stone, bush, pumpkin or log) for 20 seconds every 30 seconds, and takes 2× damage as a block. Two more of our own: **Zoomer the Squirrel** (super speed for 4 s every 25 s) and **Echo the Parrot** (sends out a fake copy of itself for 10 s every 30 s).
 - **Rounds:** the host picks how many seekers (1 to 10, always leaving at least one hider) and the round length; the seekers are picked at random. Hiders get 20 seconds to hide while the seekers' screens are dark. Hiders have 2 hearts, the seeker's bat does 1, and seekers are 1.25× as fast. A caught hider becomes a seeker. Anyone still hiding when time runs out wins it for the hiders.

@@ -27,13 +27,16 @@
     "ctf-check": "esbuild scripts/ctf-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.ctf.mjs && node node_modules/.ctf.mjs",
     "tanks2-check": "esbuild scripts/tanks2-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tanks2.mjs && node node_modules/.tanks2.mjs",
     "letters-check": "esbuild scripts/letters-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.letters.mjs && node node_modules/.letters.mjs",
+    "zombie-cure-check": "esbuild scripts/zombie-cure-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.zicure.mjs && node node_modules/.zicure.mjs",
+    "hs-check": "esbuild scripts/hs-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hs.mjs && node node_modules/.hs.mjs",
     "siege-check": "esbuild scripts/siege-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.siege.mjs && node node_modules/.siege.mjs",
     "hits-check": "esbuild scripts/hits-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hits.mjs && node node_modules/.hits.mjs",
     "war-check": "esbuild scripts/war-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.war.mjs && node node_modules/.war.mjs",
     "comments-check": "esbuild scripts/comments-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.comments.mjs && node node_modules/.comments.mjs",
     "zero-check": "esbuild scripts/zero-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.zero.mjs && node node_modules/.zero.mjs",
     "popcorn-check": "esbuild scripts/popcorn-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.popcorn.mjs && node node_modules/.popcorn.mjs",
-    "shifter-check": "esbuild scripts/shifter-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.shifter.mjs && node node_modules/.shifter.mjs"
+    "shifter-check": "esbuild scripts/shifter-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.shifter.mjs && node node_modules/.shifter.mjs",
+    "squeeze-check": "esbuild scripts/squeeze-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.squeeze.mjs && node node_modules/.squeeze.mjs"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",

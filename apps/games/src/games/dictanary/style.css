@@ -47,6 +47,7 @@
 .dn-recent { width: min(100%, 520px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dn-recent > span { font-weight: 900; }
 .dn-chip { font-size: 15px; font-weight: 800; padding: 6px 12px; border-radius: 999px; border: 3px solid var(--ink); background: #fff; box-shadow: 0 3px 0 var(--ink); transition: transform .08s; }
+.dn-joke { margin: 6px 0 0; font-size: 14px; opacity: .75; }
 .dn-count { margin: 0; font-weight: 800; opacity: .75; }
 
 @keyframes dn-flip { 0% { transform: perspective(900px) rotateY(-70deg); opacity: .3; } 100% { transform: perspective(900px) rotateY(0); opacity: 1; } }

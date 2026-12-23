@@ -5,11 +5,12 @@ import type { Character } from '../../hub/character';
 import { randomCharacter } from '../../hub/character';
 import { animate, cloneRig, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
-  BRAM_LOOK, CORALIE_LOOK, PIP_LOOK, WREN_LOOK, barrelBoat, bubbleHelmet, buildBuoy, buildCrab, buildEel, buildLeviathan, buildLighthouse,
+  BRAM_LOOK, CORALIE_LOOK, PIP_LOOK, WREN_LOOK, barrelBoat, bubbleHelmet, buildBarnacle, buildBuoy, buildFloat, buildMaw, buildThunderfin, buildCrab, buildEel, buildLeviathan, buildLighthouse,
   buildPearl, buildSailor, SAILOR_CHEST, SAILOR_TOP, buildDigMark, flagTex, paintedSailTex, shovel, buildShip, buildTentacle, buildWorld, fishingRod, glow, softDot, symbolTex, type ShipModel, type WorldModel,
 } from './models';
 import { CHESTS, ES, EK, PR, lanternPos } from './sim';
 import { PEARLS, RING_ANSWER, RING_NAMES } from './data';
+import { FL } from './voyage';
 import {
   BRAM_SPOT, DECK_Y, LOGS, NEST_Y, PLACES, QUARTER_Y, STATIONS, TABLETS, TEMPLE, WORLD, deckY, groundAt, logAt, waveH,
 } from './world';
@@ -92,6 +93,7 @@ const SKIES = [
   [1.0, '#081030', '#1c2c54', '#8aa0d8', 0.7, 0.75, '#1a2844'],
 ] as const;
 
+const isShip = (k: number) => k === EK.ghost || k === EK.galleon || k === EK.fire;
 const tmpTag = new THREE.Vector3(), tmpV = new THREE.Vector3();
 
 export class View {
@@ -483,10 +485,18 @@ export class View {
 
   // ---------- enemies ----------
   private makeEnemy(kind: number): EnemyV['o'] & { userData: Record<string, unknown> } {
-    if (kind === EK.ghost) {
+    if (kind === EK.fin) return buildThunderfin();
+    if (kind === EK.shell) return buildBarnacle();
+    if (kind === EK.maw) return buildMaw();
+    if (isShip(kind)) {
       this.ghostTemplate ??= buildShip(true);
       const g = this.ghostTemplate.g.clone(true);
-      const l = new THREE.PointLight('#5affb0', 60, 40, 1.5);
+      const l = new THREE.PointLight(kind === EK.fire ? '#ff7a2a' : '#5affb0', kind === EK.fire ? 160 : 60, 40, 1.5);
+      if (kind === EK.galleon) g.scale.setScalar(1.45);
+      if (kind === EK.fire) {
+        g.scale.setScalar(0.7);
+        for (let k = 0; k < 6; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(k % 2 ? '#ffb03a' : '#ff5a1a'), transparent: true, depthWrite: false })); s.scale.setScalar(7 + (k % 3) * 2); s.position.set((k % 2 ? 1 : -1) * 1.5, 4 + (k % 3) * 3, -7 + k * 3); g.add(s); }
+      }
       l.position.set(0, 5, 0);
       g.add(l);
       return g;
@@ -510,10 +520,10 @@ export class View {
         o.position.set(x, y, z);
         this.scene.add(o);
         v = { kind, o, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, hp, st, barV: -1, seen: true, dying: 0, t: 0, parts };
-        if (kind === EK.ghost || kind === EK.crab || kind === EK.eel || kind === EK.tentacle) {
-          v.bar = healthBar(1, kind === EK.ghost ? '#5affb0' : '#e0443c');
-          v.bar.position.y = kind === EK.ghost ? 12 : kind === EK.tentacle ? 14 : 1.4;
-          if (kind === EK.ghost || kind === EK.tentacle) v.bar.scale.set(5, 0.55, 1);
+        if (isShip(kind) || kind === EK.crab || kind === EK.eel || kind === EK.tentacle) {
+          v.bar = healthBar(1, isShip(kind) ? '#5affb0' : '#e0443c');
+          v.bar.position.y = isShip(kind) ? 12 : kind === EK.tentacle ? 14 : 1.4;
+          if (isShip(kind) || kind === EK.tentacle) v.bar.scale.set(5, 0.55, 1);
           o.add(v.bar);
         }
         this.enemies.set(id, v);
@@ -522,7 +532,7 @@ export class View {
       v.tx = x; v.ty = y; v.tz = z; v.tyaw = yaw; v.hp = hp; v.st = st;
       if (v.bar && v.barV !== hp) {
         v.barV = hp;
-        const nb = healthBar(Math.max(0, hp / 100), v.kind === EK.ghost ? '#5affb0' : '#e0443c');
+        const nb = healthBar(Math.max(0, hp / 100), isShip(v.kind) ? '#5affb0' : '#e0443c');
         nb.position.copy(v.bar.position); nb.scale.copy(v.bar.scale);
         v.bar.material.map?.dispose(); v.bar.material.dispose();
         v.bar.removeFromParent(); v.o.add(nb); v.bar = nb;
@@ -531,12 +541,12 @@ export class View {
     }
     for (const [id, v] of this.enemies) {
       if (!v.seen && !v.dying) {
-        if (v.kind === EK.ghost) { v.dying = 3.5; } else if (v.kind === EK.tentacle) v.dying = 1; else { v.o.removeFromParent(); this.enemies.delete(id); continue; }
+        if (isShip(v.kind)) { v.dying = 3.5; } else if (v.kind === EK.tentacle) v.dying = 1; else { v.o.removeFromParent(); this.enemies.delete(id); continue; }
       }
       v.t += dt;
       if (v.dying) {
         v.dying -= dt;
-        if (v.kind === EK.ghost) { v.o.position.y -= dt * 2.4; v.o.rotation.z += dt * 0.15; }
+        if (isShip(v.kind)) { v.o.position.y -= dt * 2.4; v.o.rotation.z += dt * 0.15; }
         else v.o.position.y -= dt * 14;
         if (v.dying <= 0) { v.o.removeFromParent(); this.enemies.delete(id); }
         continue;
@@ -545,7 +555,7 @@ export class View {
       v.x += (v.tx - v.x) * k; v.y += (v.ty - v.y) * k; v.z += (v.tz - v.z) * k;
       v.yaw = lerpAngle(v.yaw, v.tyaw, k);
       const o = v.o;
-      if (v.kind === EK.ghost) {
+      if (isShip(v.kind)) {
         o.position.set(v.x, waveH(v.x, v.z, this.time) * 0.8, v.z);
         o.rotation.set(Math.sin(this.time * 0.9 + id) * 0.04, v.yaw, Math.sin(this.time * 0.7 + id) * 0.06, 'YXZ');
       } else if (v.kind === EK.eel) {
@@ -571,6 +581,27 @@ export class View {
           else seg.rotation.x = Math.sin(this.time * 2 + n * 0.5) * 0.1;
           seg.rotation.z = Math.sin(this.time * 1.5 + n * 0.6) * 0.08;
         }
+      } else if (v.kind === EK.fin) {
+        // low and sneaky while circling, high out of the water in a charge, belly up when dizzy
+        const deep = v.st === 0 ? -2.6 : v.st === 1 ? -1.2 : v.st === 2 ? 0.6 : 0.4;
+        o.position.set(v.x, o.position.y + (deep - o.position.y) * Math.min(1, dt * 3), v.z);
+        o.rotation.set(v.st === 2 ? -0.08 : 0, v.yaw, v.st === 3 ? Math.sin(this.time * 3) * 0.5 : Math.sin(this.time * 1.5) * 0.06, 'YXZ');
+        const tail = o.getObjectByName('tail'), dz = o.getObjectByName('dizzy');
+        if (tail) tail.rotation.y = Math.sin(this.time * (v.st === 2 ? 16 : 5)) * 0.4;
+        if (dz) { dz.visible = v.st === 3; dz.rotation.y = this.time * 3; }
+        if (v.st === 1 && Math.random() < dt * 20) this.burst(v.x, 0.5, v.z, '#ffe25a', 2, 7, 1, 0.5, 0, true);
+        if (v.st === 2 && Math.random() < dt * 40) this.burst(v.x + Math.sin(v.yaw) * 10, 0.4, v.z + Math.cos(v.yaw) * 10, '#ffffff', 3, 9, 1.8, 0.8, 12);
+      } else if (v.kind === EK.shell) {
+        o.position.set(v.x, Math.min(0, v.t * 5 - 14) + 2.6 + Math.sin(this.time * 0.8) * 0.4, v.z);
+        o.rotation.set(v.st === 1 ? Math.sin(this.time * 20) * 0.03 - 0.12 : 0, v.yaw, Math.sin(this.time * 0.6) * 0.03, 'YXZ');
+        const head = o.getObjectByName('head');
+        if (head) head.position.y = 2.4 + Math.sin(this.time) * 0.5;
+        o.children.forEach((c, n) => { if (c.name === 'flip') c.rotation.z = Math.sin(this.time * 1.4 + n) * 0.25; });
+      } else if (v.kind === EK.maw) {
+        o.position.set(v.x, 0, v.z);
+        for (let n = 0; n < 3; n++) { const w = o.getObjectByName(`swirl${n}`); if (w) w.rotation.y = this.time * (0.7 + n * 0.5); }
+        const eye = o.getObjectByName('eye'), lid = o.getObjectByName('lid'), lid2 = o.getObjectByName('lid2');
+        if (eye && lid && lid2) { eye.rotation.y = v.yaw; const k2 = v.st === 1 ? 1 : 0; lid.rotation.x += (-k2 * 1.1 - lid.rotation.x) * Math.min(1, dt * 6); lid2.rotation.x += (k2 * 0.7 - lid2.rotation.x) * Math.min(1, dt * 6); }
       } else if (v.kind === EK.leviathan && v.parts) {
         o.position.set(v.x, v.y, v.z);
         o.rotation.y = v.yaw;
@@ -589,6 +620,22 @@ export class View {
 
   enemyList() { return [...this.enemies.values()].filter((v) => !v.dying); }
 
+  // ---------- floating things ----------
+  private floats = new Map<number, THREE.Group>();
+  setFloats(fl: number[]) {
+    const seen = new Set<number>();
+    for (let i = 0; i < fl.length; i += FL) {
+      const id = fl[i], kind = fl[i + 1], x = fl[i + 2] / 100, z = fl[i + 3] / 100;
+      seen.add(id);
+      let g = this.floats.get(id);
+      if (!g) { g = buildFloat(kind); g.rotation.y = fl[i + 4] / 100; this.floats.set(id, g); this.scene.add(g); }
+      const w = waveH(x, z, this.time);
+      if (kind === 2) { g.position.set(x, 0.4, z); g.children.forEach((c, n) => { const u = (n / 5 + this.time * 0.5) % 1; c.position.z = (u - 0.5) * 36; ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.sin(u * Math.PI); }); }
+      else { g.position.set(x, w + 0.4, z); g.rotation.x = Math.sin(this.time * 1.2 + id) * 0.2; }
+    }
+    for (const [id, g] of this.floats) if (!seen.has(id)) { g.removeFromParent(); this.floats.delete(id); }
+  }
+
   setBalls(pr: number[]) {
     let nb = 0, nf = 0;
     for (let i = 0; i < pr.length; i += PR) {
@@ -605,7 +652,10 @@ export class View {
         f.visible = true; f.position.set(x, y, z); nf++;
       } else {
         let b = this.ballPool[nb];
-        if (!b) { b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), kind === 0 ? new THREE.MeshToonMaterial({ color: '#222' }) : glow('#3a8a6a', 1)); this.ballPool.push(b); this.scene.add(b); }
+        if (!b) { b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false })); this.ballPool.push(b); this.scene.add(b); }
+        (b.material as THREE.MeshBasicMaterial).color.set(kind === 0 ? '#222222' : kind === -1 ? '#b8c4d8' : kind === -2 ? '#ff7a2a' : kind === 3 ? '#a89a88' : '#3a8a6a');
+        b.scale.setScalar(kind === 3 ? 4 : kind < 0 ? 1.6 : 1);
+        if (kind === -2 && Math.random() < 0.4) this.burst(x, y, z, '#ff9a40', 1, 1, 1, 0.35, 0, true);
         b.visible = true; b.position.set(x, y, z); nb++;
       }
     }
@@ -635,14 +685,14 @@ export class View {
   }
 
   // ---------- the world's state ----------
-  setWorldState(s: { door: boolean; rings: number[]; chests: number[]; courage: boolean; boss: boolean; drops: number[]; nextGate: number; hostTime: number }) {
+  setWorldState(s: { door: boolean; rings: number[]; chests: number[]; courage: boolean; boss: boolean; finale: boolean; drops: number[]; nextGate: number; hostTime: number }) {
     const w = this.world;
     s.rings.forEach((r, i) => { const want = (r / 6) * Math.PI * 2; w.rings[i].rotation.z += (want - w.rings[i].rotation.z) * 0.15; });
     if (s.door && this.doorOpenT < 0) this.doorOpenT = 0;
     if (!s.door) { this.doorOpenT = -1; w.door.position.y = TEMPLE.floor + 4.6; }
     w.pedestalPearl.visible = !s.courage;
     w.chests.forEach((c, i) => { c.lid.rotation.x += ((s.chests.includes(i) ? -1.9 : 0) - c.lid.rotation.x) * 0.1; });
-    const rings = s.boss ? 1 : 0;
+    const rings = (s.boss ? 1 : 0) + (s.finale ? 2 : 0);
     if (rings !== this.lighthouseRings) {
       this.lighthouseRings = rings;
       w.lighthouse.clear();
@@ -710,6 +760,15 @@ export class View {
       case 'down': this.burst(x, y + 1, z, '#ffffff', 10, 3, 0.5, 0.8, -1); break;
       case 'catch': this.burst(x, y, z, '#bfefff', 16, 5, 0.5, 0.8, 10); break;
       case 'shipsink': this.burst(x, 1, z, '#ffffff', 60, 10, 2, 2, 8); break;
+      case 'burst': this.burst(x, y, z, '#ff7ad8', 22, 13, 1.6, 0.5, 0, true); break;
+      case 'burn': this.burst(x, y, z, '#ff8a3a', 8, 4, 1.8, 0.8, -2, true); break;
+      case 'guard': this.burst(x, y, z, '#8ad8ff', 34, 12, 1.4, 0.7, 0, true); this.text(x, y + 6, z, 'Blocked!', '#8ad8ff'); break;
+      case 'duck': this.burst(x, y, z, '#ffe04a', 26, 10, 1.3, 0.8, 8, true); this.text(x, y + 6, z, 'QUACK!', '#ffe04a'); break;
+      case 'clank': this.burst(x, y, z, '#ffffff', 8, 9, 0.5, 0.35, 6, true); this.text(x, y + 2, z, 'Clank!', '#c8d0d8'); break;
+      case 'gust': this.burst(x, 2, z, '#c8fff4', 30, 12, 1.2, 0.9, 0, true); break;
+      case 'growl': this.burst(x, 1, z, '#ffffff', 26, 9, 1.8, 1, 10); break;
+      case 'dizzy': this.burst(x, y + 2, z, '#ffe25a', 20, 8, 1, 1, 0, true); this.text(x, y + 9, z, 'Dizzy! Fire!', '#ffe25a'); break;
+      case 'eye': this.burst(x, y, z, '#ff7ad8', 24, 10, 1.4, 0.8, 0, true); this.text(x, y + 9, z, 'The eye is open!', '#ffb0e8'); break;
       case 'firework': {
         const c = ['#ff5a7a', '#ffd23f', '#7fe8ff', '#b28dff', '#8aff8a'][Math.floor(Math.random() * 5)];
         this.burst(x, y, z, c, 50, 14, 0.9, 1.6, 4, true);

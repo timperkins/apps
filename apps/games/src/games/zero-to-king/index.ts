@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
+import { gait } from '../../hub/blocky';
 import { drawJumper } from '../boing-up/jumper';
 import { makeSounds } from './audio';
 import { ASKS, BUY_AT, CASTLES, CASTLE_PEOPLE, KINGDOMS, RANKS, SHOP, kingdom, sizeOf, type ItemId, type KId } from './data';
@@ -69,7 +70,7 @@ const game: GameModule = {
       G.s.coins += 3;
       friends.say(`🪙 ${from.name} did a favor and shared 3 coins with you!`);
     });
-    const crowned = new Set<number>();
+    const crowned = new Set<number>(), walkers = new Map<number, object>();
     let favors = G.s.favors;
     const drawFriends = () => {
       friends.score(Math.round(G.pop));
@@ -85,7 +86,10 @@ const game: GameModule = {
         if (top && !crowned.has(o.id)) { crowned.add(o.id); friends.say(`👑 ${o.name} is a ${RANKS[RANKS.length - 1].name}!`); }
         if (v.p !== G.place) continue;
         c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(v.x, v.y, 15, 5, 0, 0, 7); c.fill();
-        c.save(); c.translate(v.x, v.y); drawJumper(c, o.char, 54, { facing: v.f < 0 ? -1 : 1, t: T }); c.restore();
+        let who = walkers.get(o.id);
+        if (!who) walkers.set(o.id, (who = {}));
+        const g = gait(who, v.x, v.y, T, 54);
+        c.save(); c.translate(v.x, v.y); drawJumper(c, o.char, 54, { facing: v.f < 0 ? -1 : 1, t: T, walk: g, back: g.back }); c.restore();
         nameTag(c, o, v.x, v.y - 66, 13);
       }
       c.restore();

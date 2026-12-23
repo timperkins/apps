@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'squeeze-street': {
+    mods: [rich, p('mega', '👐', 'Mega hands', 'You work four times as fast.'), p('turbo', '👟', 'Turbo shoes', 'Walk much faster.'), p('magnet', '🧲', 'Magnet', 'Lemons and money come to you from farther away.')],
+    advanced: ['Pick a power card after every other thing you build', 'Raccoons sneak off with the money: catch them and get double back'],
+  },
   'diamond-mine': {
     mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
     advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
@@ -62,7 +66,7 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('multishot', '🎯', 'Arrow storm', 'Shoot four more arrows every time.'),
       p('boomshot', '💥', 'Boom arrows', 'Every arrow explodes.'),
     ],
-    advanced: ['Pick a power card after every wave', 'Glowing zombies that are tough, fast or go pop'],
+    advanced: ['🚙 MONSTER MODE: call a monster truck and drive through the zombies', '🚨 The Colossus, a zombie as big as a house, on waves 3, 7, 11…', 'Pick a power card after every wave', 'Glowing zombies that are tough, fast or go pop'],
   },
   battle: {
     mods: [

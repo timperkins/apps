@@ -1,4 +1,5 @@
 // H&S drawing: top-down village, characters, the bat, and the dark where you can't see.
+import { BURP, NOISES } from './noises';
 import {
   BARREL, BUSH, CRATE, FENCE, FLOWERS, GRASS, HAY, LOG, PAD, PLAZA, PUMPKIN, ROAD, STONE, TREE, WALL, WATER,
   canSee, sightPolygon, type GameMap,
@@ -203,6 +204,44 @@ function drawProp(ctx: CanvasRenderingContext2D, k: number, X: number, Y: number
     ctx.fillStyle = '#6b4424'; ctx.fillRect(X - S * 0.08, Y - S * 0.05, S * 0.16, S * 0.35);
     treeTop(ctx, X - S / 2, Y - S / 2, S, 3, 7);
   } else block(ctx, k, X - S / 2, Y - S / 2, S);
+}
+
+/** How long a noise's ring stays, in seconds. */
+export const RING_TIME = 4.5;
+/** The noises you heard, right through the dark: a ring where it came from, or an arrow at the edge of the screen. */
+export function drawNoises(ctx: CanvasRenderingContext2D, W: number, H: number, cam: { x: number; y: number }, rings: { x: number; y: number; n: number; at: number; mine: boolean }[], t: number) {
+  const S = tileSize(W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const q of rings) {
+    const N = NOISES[q.n], age = t - q.at, a = Math.min(1, (RING_TIME - age) / 1.2) * (q.mine ? 0.55 : 1);
+    const X = W / 2 + (q.x - cam.x) * S, Y = H / 2 + (q.y - cam.y) * S, r = Math.max(0.55, N.r) * S;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const M = 46;
+    if (X > M && X < W - M && Y > M && Y < H - M) {
+      ctx.strokeStyle = N.color; ctx.fillStyle = N.color;
+      ctx.globalAlpha = a * 0.16; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.setLineDash(N.r ? [10, 8] : []); ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      // waves going out, more for the louder ones
+      for (let i = 0; i < (q.n === BURP ? 4 : 2); i++) { const k = age * 0.9 - i * 0.22; if (k <= 0 || k >= 1) continue; ctx.globalAlpha = a * (1 - k); ctx.lineWidth = q.n === BURP ? 7 : 3; ctx.beginPath(); ctx.arc(X, Y, r + k * S * (q.n === BURP ? 6 : 2), 0, TAU); ctx.stroke(); }
+      ctx.globalAlpha = a;
+      const pop = Math.min(1, age * 5), size = (q.n === BURP ? 34 : 20) * (0.5 + 0.5 * pop), shake = q.n === BURP && age < 1.3 ? Math.sin(age * 70) * 3 : 0;
+      ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,14,24,.85)';
+      const s = `${N.icon} ${N.say}`, ly = Math.max(70, Y - r - size * 0.7);
+      ctx.strokeText(s, X + shake, ly); ctx.fillText(s, X + shake, ly);
+    } else {
+      const ang = Math.atan2(Y - H / 2, X - W / 2), kx = (W / 2 - M) / Math.abs(Math.cos(ang) || 1e-6), ky = (H / 2 - M) / Math.abs(Math.sin(ang) || 1e-6), d = Math.min(kx, ky);
+      ctx.translate(W / 2 + Math.cos(ang) * d, H / 2 + Math.sin(ang) * d);
+      const beat = 1 + Math.sin(age * 9) * 0.08;
+      ctx.scale(beat, beat);
+      ctx.save(); ctx.rotate(ang); ctx.fillStyle = N.color; ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(18, -15); ctx.lineTo(18, 15); ctx.fill(); ctx.restore();
+      ctx.fillStyle = 'rgba(14,20,34,.92)'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill();
+      ctx.strokeStyle = N.color; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '22px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(N.icon, 0, -3);
+      ctx.font = '800 10px system-ui, sans-serif'; ctx.fillText(`${Math.round(Math.hypot(q.x - cam.x, q.y - cam.y))} steps`, 0, 15);
+    }
+    ctx.restore();
+  }
 }
 
 function hash(x: number, y: number) {

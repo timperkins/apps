@@ -105,6 +105,7 @@ const game: GameModule = {
         <div class="dn-recent"></div>
         <div class="dn-recent dn-friends"></div>
         <p class="dn-count"></p>
+        <p class="dn-joke">Just for laughs: every meaning in here is wrong on purpose.</p>
       </div>`;
     const el = root.querySelector<HTMLElement>('.dn')!;
     const form = el.querySelector<HTMLFormElement>('.dn-search')!;

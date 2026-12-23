@@ -180,6 +180,7 @@ function shade(hex: string) { const n = parseInt(hex.slice(1), 16); const f = (v
 // ---------------------------------------------------------------- combat types
 interface Mon { def: MonDef; hp: number; max: number; block: number; str: number; weak: number; dizzy: number; poison: number; move: number; intent: Intent; flash: number; lunge: number; ph: number; dead: boolean; trait?: Trait; rect: [number, number, number, number] }
 interface Fight {
+  swapped?: boolean;
   mons: Mon[]; block: number; str: number; weak: number; dizzy: number; poison: number; thorns: number; energy: number;
   draw: DeckCard[]; discard: DeckCard[]; exhaust: DeckCard[]; hand: DeckCard[]; turn: number; played: number; firstAtk: boolean;
   endBlock: number; startPoison: number; extraDraw: number; keepBlock: boolean; atkPoison: number; busy: boolean; kind: NodeKind; heroFlash: number; heroLunge: number;
@@ -220,6 +221,7 @@ const game: GameModule = {
       <div class="ss-main"><canvas class="ss-field"></canvas>
         <div class="ss-energy" data-energy hidden></div><div class="ss-piles" data-piles hidden></div>
         <button class="ss-endturn" data-a="end" hidden>End turn ▶</button>
+        <button class="ss-newhand" data-a="newhand" hidden>↻ New hand</button>
         <div class="ss-hand" data-hand></div>
       </div>
       <div class="ss-ov" data-ov><div class="ss-panel" data-panel></div></div>
@@ -233,6 +235,7 @@ const game: GameModule = {
     const handEl = wrap.querySelector<HTMLElement>('[data-hand]')!;
     const energyEl = wrap.querySelector<HTMLElement>('[data-energy]')!;
     const pilesEl = wrap.querySelector<HTMLElement>('[data-piles]')!;
+    const newHandBtn = wrap.querySelector<HTMLElement>('[data-a="newhand"]')!;
     const endBtn = wrap.querySelector<HTMLElement>('[data-a="end"]')!;
     const ov = wrap.querySelector<HTMLElement>('[data-ov]')!;
     const panel = wrap.querySelector<HTMLElement>('[data-panel]')!;
@@ -524,6 +527,18 @@ const game: GameModule = {
       f.busy = false; sel = -1;
       renderTop(); renderHand();
     }
+    /** A bad first hand can be swapped for new cards, once each fight. */
+    function newHand() {
+      const f = fight;
+      if (!f || f.busy || f.turn !== 1 || f.played > 0 || f.swapped) return;
+      f.swapped = true;
+      const n = f.hand.length;
+      f.draw.unshift(...f.hand); f.hand = [];
+      drawCards(n);
+      shuffle(f.draw);
+      sel = -1;
+      renderHand();
+    }
     const heroX = () => W * 0.2, heroY = () => Math.max(110, Math.min(H * 0.42, H - 270));
     function float(x: number, y: number, s: string, c: string) { floaters.push({ x, y, s, c, life: 1.2 }); }
     function addPoison(m: Mon, n: number) { m.poison += n + (has('toadstool') ? 1 : 0); }
@@ -767,6 +782,7 @@ const game: GameModule = {
     function renderHand() {
       const f = fight;
       energyEl.hidden = pilesEl.hidden = endBtn.hidden = !f;
+      newHandBtn.hidden = !f || f.turn !== 1 || f.played > 0 || f.swapped === true;
       if (!f) { handEl.innerHTML = ''; return; }
       energyEl.textContent = `${f.energy}`;
       pilesEl.textContent = `📚 ${f.draw.length}  🗑️ ${f.discard.length}${f.exhaust.length ? `  💨 ${f.exhaust.length}` : ''}`;
@@ -901,6 +917,7 @@ const game: GameModule = {
       else if (a === 'next') nextFloor();
       else if (a === 'nextact') nextAct();
       else if (a === 'end' && fight) void endTurn();
+      else if (a === 'newhand') newHand();
       else if (a === 'deck' && run) deckView();
       else if (a === 'deckclose') { deckClose?.(); deckClose = null; }
       else if (a === 'mute') { save.muted = !save.muted; persist(); renderTop(); }
