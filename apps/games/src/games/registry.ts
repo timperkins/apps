@@ -97,6 +97,22 @@ export const GAMES: GameEntry[] = [
     load: () => import('./football/index'),
   },
   {
+    id: 'big-little-life',
+    title: 'Big Little Life',
+    tagline: 'You\'re a little star watching over someone\'s whole life, from first word to 90th birthday. Walk them anywhere: around the house, out the door and all over a 3D town. At every big moment, you pick what happens, and your choices change the town.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#a9e0f5"/><circle cx="100" cy="16" r="9" fill="#fff3b8"/>
+      <path d="M0 52q30-12 62-6t58-4v38H0z" fill="#8ed06a"/><path d="M50 80q2-16 14-22l8 0q-8 8-4 22z" fill="#e6cf9c"/>
+      <rect x="56" y="34" width="36" height="24" fill="#ffe27a"/><path d="M51 36l23-17 23 17z" fill="#e0605a"/><rect x="70" y="44" width="9" height="14" rx="1" fill="#7a4a2b"/><rect x="60" y="42" width="7" height="7" fill="#dff4fb" stroke="#fff" stroke-width="1.4"/><rect x="82" y="42" width="7" height="7" fill="#dff4fb" stroke="#fff" stroke-width="1.4"/>
+      <rect x="104" y="42" width="4" height="16" fill="#8a5a3a"/><circle cx="106" cy="38" r="10" fill="#ffb3cf"/><circle cx="112" cy="43" r="6" fill="#ffd0e2"/>
+      <g transform="translate(18 66)"><rect x="-4.5" y="-6" width="9" height="7" rx="2" fill="#3c7be0"/><rect x="-6" y="-15" width="12" height="10" rx="3" fill="#e0a878"/><path d="M-6.5-11q0-6 6.5-6t6.5 6l-2-2h-9z" fill="#5a3618"/><circle cx="-2" cy="-9.5" r="1" fill="#2b1d12"/><circle cx="2.4" cy="-9.5" r="1" fill="#2b1d12"/></g>
+      <g transform="translate(36 67)"><rect x="-6" y="-11" width="12" height="13" rx="3" fill="#f08a3a"/><rect x="-7.5" y="-25" width="15" height="13" rx="4" fill="#e0a878"/><path d="M-8-20q0-8 8-8t8 8l-2.5-2.5h-11z" fill="#5a3618"/><circle cx="-2.6" cy="-18" r="1.3" fill="#2b1d12"/><circle cx="3" cy="-18" r="1.3" fill="#2b1d12"/></g>
+      <path d="M34 8l3.6 7.6 8.3 1-6.1 5.7 1.6 8.2-7.4-4-7.4 4 1.6-8.2-6.1-5.7 8.3-1z" fill="#ffd23f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <text x="60" y="77" font-size="9.4" font-weight="900" text-anchor="middle" fill="#fff" stroke="#4a2f3c" stroke-width="1.4" paint-order="stroke" font-family="sans-serif">BIG LITTLE LIFE</text>
+    </svg>`,
+    load: () => import('./big-little-life/index'),
+  },
+  {
     id: 'lifetime',
     title: 'Lifetime',
     tagline: 'Watch over one guy\'s whole life like a friendly ghost, from age 20 to old age. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',

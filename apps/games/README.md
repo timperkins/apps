@@ -1122,3 +1122,14 @@ From Tim's "tiny bit of every game" idea list: a floating school in the sky wher
 - Fewer timers: knocked out for 3 seconds (was 7), the Tourney has no clock (it ends when every person finishes), no wait between library quizzes, turrets last 40 seconds.
 - Progress (class, level, robe, beasts, story step, House Cup) is saved in `localStorage` `mythmash-v1`.
 - `npm run mythmash-check` plays Year One headless, from arriving to stopping Vesper, then every lesson twice (once with the tester playing, once bots only) and checks each ends and gives out House Cup points.
+
+## Big Little Life
+
+Tim: "Make a game where you go through a character's life, you're not that character, you're watching, but it should be where you're in a house, but you can walk outside, walk anywhere, and it should be like a multiple choice thing." You're a little star. You watch over somebody from their first word to their 90th birthday, walk them anywhere in a 3D town, and pick what happens. No timers, and no way to lose.
+
+- `src/games/big-little-life/data.ts` is all the words: the six stages, the big moments (`EVENTS`, two to four choices each), the people, the little things to try (`FUNS`), jobs and endings. A choice's `d` changes the numbers (`h` happy, `s` smart, `b` brave, `k` kind, `m` money), `fx` picks the pose and the emoji, `f` sets flags that later moments (`if`) and the town look at, and `do` handles pets, rides, jobs and so on.
+- `life.ts` is the rules with no drawing. Every stage picks its own mix, so two lives are never the same. The ending goes to one you haven't found yet when several fit. Things that changed the town stay for the next person.
+- `world.ts` has the buildings, walls, spots, hills and pond, plus `path()`, the walking route behind tap to walk and "Just watch". `extras.ts` has walls for things that choices build.
+- `props.ts` and `render.ts` draw it (people come from the shared `buildPerson`). Buildings open up when somebody is inside, and trees shrink out of the way of the camera.
+- `index.ts` ties it together: walking, talking, photos for the scrapbook, and "Just watch", where they walk around and choose by themselves.
+- `npm run life-check` lives 600 random lives and checks that every moment, spot and little thing can be reached. `window.__bll` (dev, or `?blltest`) has hooks for browser tests.
