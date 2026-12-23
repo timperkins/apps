@@ -20,6 +20,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
+import { askForChange, COMMENTS_CODE, openComments, showAllComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
 
@@ -81,7 +82,7 @@ const OUT_HTML = '<span class="card-btn" data-out role="button" tabindex="0" ari
 const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
-  <div class="card-dates">${datesHtml(g.id)}</div>
+  <div class="card-dates">${datesHtml(g.id)}<button class="card-more" data-comments type="button" aria-label="Comments about this game">💬 Comments</button></div>
   <div class="card-nums">${numsHtml(g.id)}</div>
   <div class="card-stars">${starsHtml(g.id)}</div>
   <div class="card-btns"><span class="card-heart">${heartHtml(g.id)}</span>${inTopRow ? OUT_HTML : ''}</div>
@@ -254,15 +255,19 @@ function launcher() {
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
   const rowsEl = board.querySelector<HTMLElement>('.hub-rows')!;
   const topRowsEl = board.querySelector<HTMLElement>('.hub-toprows')!;
+  let code = '';
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
     // Searching looks through the rows by kind, which have every game, so nothing shows up twice.
     topRowsEl.hidden = !!q;
-    // Tim's page: the secret code 32123 shows how many devices are on the games right now
-    const secret = q === SECRET_CODE;
-    if (secret !== !!stopOnline) {
+    // Tim's codes: 32123 shows how many devices are on the games right now, 424 shows every game's comments
+    const secret = q === SECRET_CODE || q === COMMENTS_CODE ? q : '';
+    if (secret !== code) {
+      code = secret;
       stopOnline?.();
-      stopOnline = secret ? showOnline(board.querySelector<HTMLElement>('.hub-online')!) : null;
+      const el = board.querySelector<HTMLElement>('.hub-online')!;
+      stopOnline = secret === SECRET_CODE ? showOnline(el)
+        : secret ? showAllComments(el, (id) => GAMES.find((g) => g.id === id)?.title ?? id) : null;
     }
     if (secret) {
       rowsEl.querySelectorAll<HTMLElement>('.card, .hub-cat').forEach((c) => { c.hidden = true; });
@@ -328,7 +333,7 @@ function launcher() {
     // Tim's Zombie Invasion message: Shift+click a game to host it right away instead of joining someone
     // (a plain Shift+click on a link would open a new window instead).
     const shiftCard = (e as MouseEvent).shiftKey ? (e.target as HTMLElement).closest<HTMLAnchorElement>('a.card') : null;
-    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],.card-stars')) {
+    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],[data-comments],.card-stars')) {
       e.preventDefault();
       markForceHost(shiftCard.dataset.id!);
       location.hash = shiftCard.dataset.id!;
@@ -341,6 +346,15 @@ function launcher() {
       e.stopPropagation();
       const g = GAMES.find((x) => x.id === more.dataset.more);
       if (g) showUpdates(g.id, g.title);
+      return;
+    }
+    // Tim: comments about each game. This button is inside the card's link as well.
+    const say = (e.target as HTMLElement).closest<HTMLElement>('[data-comments]');
+    if (say) {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = GAMES.find((x) => x.id === say.closest<HTMLElement>('.card')!.dataset.id);
+      if (g) openComments(g.id, g.title);
       return;
     }
     if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
@@ -462,10 +476,16 @@ const isStaleChunk = (err: unknown) =>
   /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch/i.test(String((err as Error)?.message ?? err));
 const RELOAD_KEY = 'hub.chunkReload';
 
+/** The game that's open, so leaving it can ask what you'd change. */
+let playing: GameEntry | null = null;
+
 async function route() {
   try { stopGame?.(); } catch (err) { console.error(err); }
   stopOnline?.();
+  stopOnline = null;
   stopGame = null;
+  const left = playing;
+  playing = null;
   gameClosed();
   setRulesGame(null);
   stopWeather?.();
@@ -487,7 +507,11 @@ async function route() {
   setMusic(entry ? musicFor(entry.id) : 'picker');
   setPresence({ game: entry?.id ?? (id === 'me' ? 'me' : ''), loggedIn: lastMode === 'in' });
   if (id === 'me') return profile();
-  if (!entry) return launcher();
+  if (!entry) {
+    launcher();
+    if (left) askForChange(left.id, left.title);
+    return;
+  }
   document.title = entry.title;
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
   let mod: Awaited<ReturnType<GameEntry['load']>>;
@@ -523,6 +547,7 @@ async function route() {
     });
     setRulesGame(entry);
     markPlayed(entry.id);
+    if (entry.id !== 'my-character' && entry.id !== 'party') playing = entry; // pages, not games
     void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);

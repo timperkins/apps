@@ -6,7 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { clicker } from '../../hub/mods/clicker';
 import {
-  CANDY_MOON, LINES, MAX_BUY, UPGRADES, WORKERS, affordable, crankValue, fmt, fresh, lineIncome, machinePrice, money, priceMany,
+  CANDY_MOON, LINES, MAX_BUY, UPGRADES, WORKERS, affordable, crankValue, fmt, fresh, lineIncome, machineIncome, machinePrice, money, priceMany,
   totalIncome, upgradeVisible, workerPrice, type State, type Upgrade, type WorkerId,
 } from './data';
 import { drawBot, drawCandy, drawGnome, drawMachine, drawTester } from './render';
@@ -472,7 +472,7 @@ const game: GameModule = {
     });
     const giveAwayMoney = () => {
       const away = Math.min(AWAY_MAX, (Date.now() - S.savedAt) / 1000);
-      const v = (perSec + S.workers.gnome * crankValue(S, perSec, false)) * AWAY_RATE * away;
+      const v = (machineIncome(S) + S.workers.gnome * crankValue(S, perSec, false)) * AWAY_RATE * away;
       if (hadSave && away > 30 && v >= 1) {
         earn(v);
         toast(`While you were away your factory made <b>${money(v)}</b>!`, 5);

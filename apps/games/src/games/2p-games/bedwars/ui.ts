@@ -96,7 +96,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     $('.bw-loading [data-a="back"]').onclick = () => match.quit();
     return () => { root.innerHTML = ''; };
   }
-  for (const [s, n] of names) ren.setName(s, n);
+  for (const p of match.players) ren.setName(p.slot, p.name, p.look);
   $('.bw-loading').remove();
   // the graphics card gave up (usually out of memory): say so instead of showing a blank blue screen
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -195,7 +195,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
         return;
       }
       case 'err': toast(m.m); play('no'); return;
-      case 'names': for (const [sl, nm] of m.l) { names.set(sl, nm); ren.setName(sl, nm); } hudKey = ''; return;
+      case 'names': for (const [sl, nm, look] of m.l) { names.set(sl, nm); ren.setName(sl, nm, look); } hudKey = ''; return;
       case 'bub': ren.bubble(m.slot, m.m); return;
       case 'boom': ren.explode(m.x, m.y, m.z); return;
       case 'love': ren.love(m.x, m.y, m.z); play('love', Math.max(0.2, 1 - Math.hypot(m.x - pb.x, m.z - pb.z) / 40)); return;
@@ -203,7 +203,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   }
   if (sim) {
     match.onMsg((from, m: Action) => { if (m && typeof m === 'object' && typeof m.t === 'string') sim.act(from, m); });
-    match.onJoin((p) => { names.set(p.slot, p.name); ren.setName(p.slot, p.name); sim.addPlayer(p); });
+    match.onJoin((p) => { names.set(p.slot, p.name); ren.setName(p.slot, p.name, p.look); sim.addPlayer(p); });
     match.onLeave((slot) => sim.removePlayer(slot));
   } else {
     match.onMsg((_f, m: ToFriend) => handle(m));

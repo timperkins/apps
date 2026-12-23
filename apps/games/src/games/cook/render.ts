@@ -2,6 +2,8 @@
 // people. The town is small enough to build all of it, 16-block cubes at a time; changed cubes are rebuilt.
 // Doors, crops and flowers are drawn on their own so they can be thin.
 import * as THREE from 'three';
+import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
+import { buildBlockAvatar } from '../zombie-invasion/models';
 import { B, D, EYE, H, W, World, isCrop, seeThrough } from './world';
 import { COLORS, ITEM, RECIPES, type ItemId } from './data';
 import { NPC_KIND, type NSnap, type OSnap } from './sim';
@@ -267,50 +269,47 @@ function setSpriteText(s: THREE.Sprite, text: string, color = '#fff', scale = 0.
   s.visible = !!text;
 }
 
-interface Body3 { g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; held?: THREE.Mesh; wings?: THREE.Object3D[] }
-interface Avatar extends Body3 { label: THREE.Sprite; icon: THREE.Sprite; key: string; iconKey: string; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; lx: number; lz: number; look: number; kind: number; heldId: number }
+interface Body3 { g: THREE.Group; head: THREE.Object3D; armL: THREE.Object3D; armR: THREE.Object3D; legL: THREE.Object3D; legR: THREE.Object3D; crown?: THREE.Object3D; handR?: THREE.Object3D; held?: THREE.Mesh; wings?: THREE.Object3D[] }
+interface Avatar extends Body3 { label: THREE.Sprite; icon: THREE.Sprite; key: string; iconKey: string; x: number; y: number; z: number; yaw: number; pitch: number; walk: number; lx: number; lz: number; look: number; kind: number; heldId: number; /** Built from their own My Character. */ known?: boolean }
 
 const SKINS = ['#f1c9a5', '#e0ac7e', '#c68a5c', '#8d5a3b', '#f5d6c0', '#b77b52'];
 const SHIRTS = ['#4f8ad8', '#d85a5a', '#6ab04c', '#e2a53b', '#9b6bd1', '#3bb5a8', '#e07ab0', '#7a8a9a'];
 const HAIR = ['#3a2412', '#6b3f1d', '#d9b45a', '#1e1e1e', '#a0522d', '#e8e0d0'];
 
-/** A blocky person. Faces -z. */
-function person(skin: string, shirt: string, pants: string, hair: string): Body3 {
+/** Someone's character as a townsperson. Faces -z. */
+function person(c: Character): Body3 {
+  const { inner, ...rest } = buildBlockAvatar(c);
   const g = new THREE.Group();
-  const head = new THREE.Group(); head.position.y = 1.5; g.add(head);
-  part(skin, 0.5, 0.5, 0.5, 0, 0.25, 0, head);
-  part(hair, 0.54, 0.12, 0.54, 0, 0.5, 0, head);
-  part(hair, 0.54, 0.3, 0.06, 0, 0.36, 0.25, head);
-  for (const sx of [-1, 1]) {
-    part('#ffffff', 0.12, 0.08, 0.02, sx * 0.11, 0.29, -0.255, head);
-    part('#2a2a3a', 0.06, 0.08, 0.025, sx * 0.09, 0.29, -0.26, head);
-  }
-  part('#b5603a', 0.16, 0.03, 0.02, 0, 0.13, -0.255, head);
-  part(shirt, 0.5, 0.75, 0.25, 0, 1.125, 0, g);
-  const armL = limb(shirt, 0.22, 0.72, -0.36, 1.5, g), armR = limb(shirt, 0.22, 0.72, 0.36, 1.5, g);
-  for (const arm of [armL, armR]) part(skin, 0.23, 0.14, 0.23, 0, -0.66, 0, arm);
-  const legL = limb(pants, 0.24, 0.75, -0.125, 0.75, g), legR = limb(pants, 0.24, 0.75, 0.125, 0.75, g);
-  for (const leg of [legL, legR]) part('#2a2a2a', 0.26, 0.13, 0.28, 0, -0.69, -0.01, leg);
-  return { g, head, armL, armR, legL, legR };
+  g.add(inner);
+  return { g, ...rest };
 }
 function hat(b: Body3, kind: string) {
-  const h = b.head;
+  const h = b.crown ?? b.head;
   if (kind === 'chef') { part('#ffffff', 0.5, 0.12, 0.5, 0, 0.56, 0, h); part('#ffffff', 0.56, 0.32, 0.56, 0, 0.78, 0, h); }
   else if (kind === 'farmer') { part('#e3c25a', 0.86, 0.05, 0.86, 0, 0.55, 0, h); part('#d4b04a', 0.5, 0.18, 0.5, 0, 0.66, 0, h); part('#c0392b', 0.52, 0.05, 0.52, 0, 0.6, 0, h); }
   else if (kind === 'cashier') { part('#2f6fd0', 0.56, 0.1, 0.56, 0, 0.56, 0, h); part('#2f6fd0', 0.5, 0.04, 0.24, 0, 0.53, -0.36, h); }
   else if (kind === 'boss') { part('#1e1e1e', 0.62, 0.04, 0.62, 0, 0.54, 0, h); part('#1e1e1e', 0.44, 0.42, 0.44, 0, 0.77, 0, h); part('#c0392b', 0.45, 0.06, 0.45, 0, 0.6, 0, h); }
-  else if (kind === 'seeker') { part('#f4ecd0', 0.3, 0.2, 0.04, 0.0, -0.45, -0.3, b.armR); }
+  else if (kind === 'seeker') part('#f4ecd0', 0.3, 0.2, 0.04, 0, 0.05, -0.1, b.handR ?? b.armR);
 }
-function apron(b: Body3, color: string) { part(color, 0.44, 0.6, 0.02, 0, 1.05, -0.135, b.g); }
+function apron(b: Body3, color: string) { part(color, 0.42, 0.42, 0.03, 0, 0.72, -0.185, b.g); }
+
+/** Someone from town, the same on every screen. Hats and aprons come from their job. */
+function townsperson(look: number): Character {
+  const r = rng(look + 7);
+  const one = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  return {
+    ...randomCharacter(r), skin: one(SKINS), hairColor: one(HAIR), shirtColor: one(SHIRTS), pantsColor: one(['#3a4a6a', '#5a4030', '#2a2a2a', '#4a6a3a']),
+    shoes: one(['#2a2a2a', '#5a3a24', '#f4f4f4']), hat: r() < 0.6 ? 'none' : one(['cap', 'beanie']), hatColor: one(['#c0392b', '#2f6fd0', '#e3c25a', '#6ab04c']), cape: 'none', necklace: 'none',
+  };
+}
 
 const GUARD_COLORS = ['#8d8f94', '#d8d8dc', '#f2c63a', '#5fe8e0', '#6a2fa0'];
 function guard(look: number): Body3 {
   const c = GUARD_COLORS[Math.floor(look / 100000) % 5] ?? '#8d8f94';
-  const b = person('#e0ac7e', c, '#3a3a44', '#3a2412');
-  part(c, 0.58, 0.2, 0.58, 0, 0.55, 0, b.head);
-  part('#222', 0.4, 0.06, 0.02, 0, 0.3, -0.27, b.head);
-  part(c, 0.56, 0.5, 0.31, 0, 1.25, 0, b.g);
-  const club = new THREE.Mesh(boxGeo, mat('#6b4a2a')); club.scale.set(0.1, 0.7, 0.1); club.position.set(0, -0.75, -0.2); b.armR.add(club);
+  const b = person({ ...townsperson(look), hat: 'none', shirt: 'hoodie', shirtColor: c, pants: 'pants', pantsColor: '#3a3a44', shoes: '#2a2a2a' });
+  part(c, 0.6, 0.2, 0.6, 0, 0.5, 0, b.crown!); // a helmet
+  part(c, 0.58, 0.34, 0.42, 0, 0.9, 0, b.g); // a chestplate
+  const club = new THREE.Mesh(boxGeo, mat('#6b4a2a')); club.scale.set(0.1, 0.7, 0.1); club.position.set(0, 0.2, -0.08); b.handR!.add(club);
   return b;
 }
 function dragon(): Body3 {
@@ -334,7 +333,7 @@ function dragon(): Body3 {
   return { g, head, armL: legs[0], armR: legs[1], legL: legs[2], legR: legs[3], wings };
 }
 
-export interface PlayerView { id: number; x: number; y: number; z: number; yaw: number; pitch: number; held: number; loot: number; name: string; color: number }
+export interface PlayerView { id: number; x: number; y: number; z: number; yaw: number; pitch: number; held: number; loot: number; name: string; look?: Character; color: number }
 
 export class Renderer {
   r: THREE.WebGLRenderer;
@@ -498,32 +497,32 @@ export class Renderer {
     }
   }
 
-  private makePerson(kind: number, look: number, color = 0): Avatar {
+  private makePerson(kind: number, look: number, color = 0, mine?: Character): Avatar {
     let b: Body3;
-    const r = rng(look + 7);
-    const skin = SKINS[Math.floor(r() * SKINS.length)], hair = HAIR[Math.floor(r() * HAIR.length)];
     if (kind === -1) {
-      b = person('#f1c9a5', COLORS[color].color, COLORS[color].dark, '#5a3b20');
-      part('#ffffff', 0.44, 0.6, 0.02, 0, 1.05, -0.135, b.g); // a baker's apron
-      const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.72, -0.18); held.visible = false; b.armR.add(held); b.held = held;
+      const c = COLORS[color];
+      const who = mine ? cleanCharacter(mine) : randomCharacter(rng(look * 131 + 9000));
+      b = person({ ...who, shirtColor: c.color, pantsColor: c.dark, capeColor: c.dark });
+      part('#ffffff', 0.42, 0.42, 0.03, 0, 0.72, -0.185, b.g); // a baker's apron
+      const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, 0, -0.1); held.visible = false; b.handR!.add(held); b.held = held;
     } else if (kind === NPC_KIND.guard) b = guard(look);
     else if (kind === NPC_KIND.dragon) b = dragon();
     else {
-      const shirt = SHIRTS[Math.floor(r() * SHIRTS.length)];
-      b = person(skin, shirt, ['#3a4a6a', '#5a4030', '#2a2a2a', '#4a6a3a'][Math.floor(r() * 4)], hair);
+      const working = kind === NPC_KIND.worker || kind === NPC_KIND.baker || kind === NPC_KIND.keeper;
+      const who = townsperson(look);
+      b = person(working ? { ...who, hat: 'none' } : who);
       if (kind === NPC_KIND.worker) {
         const job = ['farmer', 'chef', 'cashier', 'boss'][Math.floor(look / 1000) - 1] ?? 'chef';
         hat(b, job);
         if (job === 'chef') apron(b, '#ffffff');
         if (job === 'farmer') apron(b, '#4a6a9a');
         if (job === 'cashier') apron(b, '#2f6fd0');
-        if (job === 'boss') part('#c0392b', 0.08, 0.3, 0.02, 0, 1.3, -0.135, b.g);
+        if (job === 'boss') part('#c0392b', 0.08, 0.3, 0.03, 0, 0.9, -0.185, b.g);
       } else if (kind === NPC_KIND.baker) { hat(b, 'chef'); apron(b, '#ffffff'); }
       else if (kind === NPC_KIND.keeper) { hat(b, 'boss'); apron(b, '#3a8a4a'); }
-      else if (r() < 0.4) part(['#c0392b', '#2f6fd0', '#e3c25a', '#6ab04c'][Math.floor(r() * 4)], 0.56, 0.12, 0.56, 0, 0.56, 0, b.head);
     }
-    const label = textSprite(' ', '#fff', '', 0.3); label.position.y = kind === NPC_KIND.dragon ? 2.6 : 2.3; label.visible = false; b.g.add(label);
-    const icon = textSprite(' ', '#222', '', 0.55); icon.position.y = kind === NPC_KIND.dragon ? 3.1 : 2.75; icon.visible = false; b.g.add(icon);
+    const label = textSprite(' ', '#fff', '', 0.3); label.position.y = kind === NPC_KIND.dragon ? 2.6 : 2.15; label.visible = false; b.g.add(label);
+    const icon = textSprite(' ', '#222', '', 0.55); icon.position.y = kind === NPC_KIND.dragon ? 3.1 : 2.6; icon.visible = false; b.g.add(icon);
     return { ...b, label, icon, key: '', iconKey: '', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, lx: 0, lz: 0, look, kind, heldId: -2 };
   }
 
@@ -533,8 +532,8 @@ export class Renderer {
       if (p.id === me) continue;
       seen.add(p.id);
       let a = this.players.get(p.id);
-      if (a && a.look !== p.color) { this.scene.remove(a.g); this.players.delete(p.id); a = undefined; }
-      if (!a) { a = this.makePerson(-1, p.color, p.color); this.players.set(p.id, a); this.scene.add(a.g); a.g.position.set(p.x, p.y, p.z); }
+      if (a && (a.look !== p.color || (p.look && !a.known))) { this.scene.remove(a.g); this.players.delete(p.id); a = undefined; }
+      if (!a) { a = this.makePerson(-1, p.color, p.color, p.look); a.known = !!p.look; this.players.set(p.id, a); this.scene.add(a.g); a.g.position.set(p.x, p.y, p.z); }
       a.x = p.x; a.y = p.y; a.z = p.z; a.yaw = p.yaw; a.pitch = p.pitch;
       if (a.held && a.heldId !== p.held) {
         a.heldId = p.held;
@@ -596,7 +595,7 @@ export class Renderer {
       g.position.x += (a.x - g.position.x) * k; g.position.y += (a.y - g.position.y) * k; g.position.z += (a.z - g.position.z) * k;
       let dy = a.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       g.rotation.y += dy * k;
-      a.head.rotation.x = a.pitch;
+      a.head.rotation.x = -a.pitch;
       const sp = Math.hypot(g.position.x - a.lx, g.position.z - a.lz) / Math.max(dt, 1e-3);
       a.lx = g.position.x; a.lz = g.position.z;
       a.walk += dt * Math.min(sp, 6) * 2.4;

@@ -13,6 +13,7 @@
     "battle-check": "esbuild scripts/battle-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.battle.mjs && node node_modules/.battle.mjs",
     "royale-check": "esbuild scripts/royale-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.royale.mjs && node node_modules/.royale.mjs",
     "mine-check": "esbuild scripts/mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mine.mjs && node node_modules/.mine.mjs",
+    "diamond-mine-check": "esbuild scripts/diamond-mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.dmine.mjs && node node_modules/.dmine.mjs",
     "plaque-check": "esbuild scripts/plaque-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.plaque.mjs && node node_modules/.plaque.mjs",
     "updates": "node scripts/updates.mjs",
     "crowns-check": "esbuild scripts/crowns-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.crowns.mjs && node node_modules/.crowns.mjs",
@@ -23,6 +24,7 @@
     "tidebound-check": "esbuild scripts/tidebound-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tidebound.mjs && node node_modules/.tidebound.mjs",
     "siege-check": "esbuild scripts/siege-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.siege.mjs && node node_modules/.siege.mjs",
     "hits-check": "esbuild scripts/hits-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hits.mjs && node node_modules/.hits.mjs",
+    "comments-check": "esbuild scripts/comments-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.comments.mjs && node node_modules/.comments.mjs",
     "popcorn-check": "esbuild scripts/popcorn-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.popcorn.mjs && node node_modules/.popcorn.mjs"
   },
   "devDependencies": {

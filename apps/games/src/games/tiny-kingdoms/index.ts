@@ -5,7 +5,7 @@ import { coopBadge, coopMenu, every } from '../coop/ui';
 import type { FriendSession, HostSession, Session } from '../coop/session';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import {
-  ANY_COST, FARM_UPGRADE, TINY_CROWD, BUILD, BUILDABLE, BUILD_KINDS, CASTLE_AT, COLOR_NAMES, Game, TILE, UNIT, UNIT_KINDS, canPlace, costText, ghostSpot,
+  ANY_COST, CRY, LEVEL_MAX, FARM_UPGRADE, TINY_CROWD, BUILD, BUILDABLE, BUILD_KINDS, CASTLE_AT, COLOR_NAMES, Game, TILE, UNIT, UNIT_KINDS, canPlace, costText, ghostSpot,
   type BuildKind, type Cost, type Difficulty, type GameOpts, type Input, type Order, type Res, type Snap, type UnitKind,
 } from './game';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
@@ -24,7 +24,8 @@ type ToHost =
   | { t: 'upgrade'; bid: number }
   | { t: 'sellUnit'; bid: number; kind: UnitKind }
   | { t: 'order'; o: Order }
-  | { t: 'eat' };
+  | { t: 'eat' }
+  | { t: 'cry' };
 type ToFriend =
   | { t: 'init'; seed: number; diff: Difficulty; nodes: { trees: number[][]; golds: number[][] } }
   /** On the fast lane, without sounds and messages: those come in 'o' on the reliable channel. */
@@ -56,11 +57,14 @@ const HELP = `
     <li>🚩 Tell your army what to do with <kbd>Q</kbd>: <b>Follow me</b>, <b>Guard castle</b> or <b>Attack!</b> (march on the Black castle).</li>
     <li>${icon('shield')} Hold <kbd>Shift</kbd> to block with your shield: you take a quarter of the damage.</li>
     <li>${icon('meat')} Press <kbd>1</kbd> to eat: 5 meat heals your hero a lot.</li>
+    <li>⭐ Your hero <b>levels up</b> (up to ${LEVEL_MAX}) when you or your army knock down enemies and their buildings. Each level adds health and damage and heals you fully.</li>
+    <li>📣 Press <kbd>R</kbd> (or 📣) for a <b>battle cry</b>: for ${CRY.time} seconds your hero and whole army hit twice as hard and run faster. It's ready again after ${CRY.every} seconds.</li>
+    <li>✨ <b>Surprises</b> pop up every minute or so: a <b>treasure chest</b> somewhere on the island (the first hero to reach it gets gold, soldiers, a level or a full heal), a <b>gold rush</b> (everything your pawns bring home counts double) or a big herd of wild sheep.</li>
     <li>👥 Playing together, heroes can hit each other and each other’s buildings (armies stay friends).</li>
     <li>🤖 <b>Computer kingdoms</b>: on the title screen pick how many (0 to 3) take the empty corners, and turn the Black castle off for everyone against everyone. With the Black castle off, armies and towers fight other players too, and the last kingdom standing wins. In the menu (<kbd>Esc</kbd>) you can add or take out a computer kingdom while you play, and a friend who joins takes over the one in their corner.</li>
   </ul>
   <h3>Keys</h3>
-  <p><kbd>WASD</kbd>/arrows walk · <kbd>Space</kbd> or click swing · <kbd>Shift</kbd> block · <kbd>1</kbd> eat · <kbd>B</kbd> build · <kbd>E</kbd> train at a building · <kbd>Q</kbd> army order · <kbd>Esc</kbd> menu. Phones get a stick and buttons.</p>
+  <p><kbd>WASD</kbd>/arrows walk · <kbd>Space</kbd> or click swing · <kbd>Shift</kbd> block · <kbd>1</kbd> eat · <kbd>R</kbd> battle cry · <kbd>B</kbd> build · <kbd>E</kbd> train at a building · <kbd>Q</kbd> army order · <kbd>Esc</kbd> menu. Phones get a stick and buttons.</p>
   <p>👥 <b>Play together</b>: up to 4 players, each with their own kingdom in a corner of the island. Press <kbd>Esc</kbd> → Play with friends to get a code; friends pick Join a friend on the title screen.</p>
   <p class="tk-credit">Art: <a href="https://pixelfrog-assets.itch.io/tiny-swords" target="_blank" rel="noopener">Tiny Swords</a> by Pixel Frog.</p>`;
 
@@ -95,6 +99,7 @@ const game: GameModule = {
           <button data-t="build">🔨<span>Build</span></button>
           <button data-t="eat">🍖<span>Eat</span></button>
         </div>
+        <button data-t="cry" class="tk-cryt">📣<span>Cry</span></button>
       </div>
       <div class="tk-dim tk-panel-wrap" hidden><div class="tk-panel"></div></div>
       <div class="tk-title"></div>
@@ -152,6 +157,7 @@ const game: GameModule = {
       if (k === 'e' && !e.repeat) use();
       if (k === 'q' && !e.repeat) cycleOrder();
       if (k === '1' && !e.repeat) eat();
+      if (k === 'r' && !e.repeat) cry();
       keys.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -196,6 +202,7 @@ const game: GameModule = {
         if (t === 'order') cycleOrder();
         if (t === 'build') { if (placing) cancelPlace(); else openBuild(); }
         if (t === 'eat') eat();
+        if (t === 'cry') cry();
       });
       const up = () => { if (t === 'atk') touchAtk = false; if (t === 'guard') touchGuard = false; };
       b.addEventListener('pointerup', up);
@@ -206,6 +213,7 @@ const game: GameModule = {
     muteBtn.addEventListener('click', () => { setMuted(!isMuted()); muteBtn.textContent = isMuted() ? '🔇' : '🔊'; });
     muteBtn.textContent = isMuted() ? '🔇' : '🔊';
     $('[data-b="menu"]').addEventListener('click', () => openPause());
+    heroEl.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('.tk-crybtn')) { e.preventDefault(); unlockAudio(); cry(); } });
     $('[data-b="build"]').addEventListener('click', () => { if (placing) cancelPlace(); else openBuild(); });
 
     // ---------- toasts ----------
@@ -258,6 +266,7 @@ const game: GameModule = {
     const fail = (m: string | null) => { if (m) { toast(m); play('no'); } };
     const doBuild = (kind: BuildKind, tx: number, ty: number) => { if (net?.role === 'friend') sendHost({ t: 'build', kind, tx, ty }); else if (g) fail(g.build(me, kind, tx, ty)); };
     const eat = () => { if (!playing) return; if (net?.role === 'friend') sendHost({ t: 'eat' }); else if (g) fail(g.eat(me)); };
+    const cry = () => { if (!playing || panelOpen()) return; if (net?.role === 'friend') sendHost({ t: 'cry' }); else if (g) fail(g.cry(me)); };
     const doUpgrade = (bid: number) => { if (net?.role === 'friend') sendHost({ t: 'upgrade', bid }); else if (g) fail(g.upgrade(me, bid)); };
     const doSell = (bid: number) => { if (net?.role === 'friend') sendHost({ t: 'sell', bid }); else if (g) fail(g.sell(me, bid)); };
     const doSellUnit = (bid: number, kind: UnitKind) => { if (net?.role === 'friend') sendHost({ t: 'sellUnit', bid, kind }); else if (g) fail(g.sellUnit(me, bid, kind)); };
@@ -428,6 +437,7 @@ const game: GameModule = {
         else if (m.t === 'train' && m.kind in UNIT) { const err = g.train(slot, m.bid | 0, m.kind); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
         else if (m.t === 'order' && ORDERS.includes(m.o)) g.setOrder(slot, m.o);
         else if (m.t === 'eat') { const err = g.eat(slot); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
+        else if (m.t === 'cry') { const err = g.cry(slot); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
       });
       refreshBadge();
       toast(`Friends can join with the code ${s.code}`);
@@ -608,14 +618,19 @@ const game: GameModule = {
       const s = lastSnap;
       if (s && k) {
         const hero = ren.ent(k.h);
-        const key = `${k.g}|${k.w}|${k.m}|${k.pop}|${k.cap}|${s.wave}|${s.next}|${s.bhp}|${hero?.hp}|${k.r}|${k.o}|${s.k.filter(x => !x.out).length}`;
+        const key = `${k.g}|${k.w}|${k.m}|${k.pop}|${k.cap}|${s.wave}|${s.next}|${s.bhp}|${hero?.hp}|${k.r}|${k.o}|${s.k.filter(x => !x.out).length}|${k.lv}|${k.xp}|${k.cry}|${k.cd}|${s.rush}`;
         if (key !== hudKey) {
           hudKey = key;
           resEl.innerHTML = `<span>${icon('gold')}${k.g}</span><span>${icon('wood')}${k.w}</span><span>${icon('meat')}${k.m}</span><span class="tk-pop" title="Units / room">👥 ${k.pop}/${k.cap}</span>`;
           waveEl.innerHTML = s.ffa
             ? `<span>Everyone for themselves · <b>${s.k.filter(x => !x.out).length}</b> kingdoms left</span>`
             : `<span>${s.wave ? `Wave ${s.wave} · ` : ''}next attack in <b>${fmtTime(s.next)}</b></span><span class="tk-bhp" title="Black castle"><i style="width:${s.bhp}%"></i></span>`;
-          heroEl.innerHTML = hero ? `<span class="tk-hp"><i style="width:${hero.hp}%"></i></span>` : `<span class="tk-down">Back in ${Math.max(0, k.r)}…</span>`;
+          if (s.rush) waveEl.innerHTML += `<span class="tk-rush">⛏️ Gold rush ×2 · ${s.rush}s</span>`;
+          const lv = `<span class="tk-lv" title="Hero level">⭐ ${k.lv ?? 1}<span class="tk-xp"><i style="width:${k.xp ?? 0}%"></i></span></span>`;
+          const cryEl = `<button class="tk-crybtn${k.cry ? ' on' : k.cd ? ' wait' : ''}" title="Battle cry (R)">📣 ${k.cry ? `${k.cry}s!` : k.cd ? `${k.cd}s` : 'Cry'}</button>`;
+          heroEl.innerHTML = hero ? `${lv}<span class="tk-hp"><i style="width:${hero.hp}%"></i></span>${touchMode ? '' : cryEl}` : `<span class="tk-down">Back in ${Math.max(0, k.r)}…</span>`;
+          const tc = root.querySelector<HTMLElement>('[data-t="cry"] span');
+          if (tc) tc.textContent = k.cry ? `${k.cry}s!` : k.cd ? `${k.cd}s` : 'Cry';
           orderBtn.innerHTML = `${ORDER_ICON[k.o]} ${ORDER_TEXT[k.o]}`;
         }
       }

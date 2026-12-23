@@ -29,6 +29,8 @@
 .mods-tab.touch { width: 50px; height: 52px; margin-top: -26px; line-height: 1; opacity: .95; color: #fff; background: #5a2f9a; box-shadow: 0 0 0 2px #ffffff55; }
 .mods-tab.touch small { display: block; font: 800 11px system-ui, sans-serif; margin-top: 2px; }
 .mods-tab.touch:hover { width: 50px; }
+.mods-tab.touch.slim { width: 24px; font-size: 15px; opacity: .7; }
+.mods-tab.slim small { display: none; }
 .mods-tab.away { visibility: hidden; }
 .mods-tab.adv { background: linear-gradient(#ffb52e, #ff6a3d); opacity: .95; }
 

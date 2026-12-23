@@ -5,6 +5,23 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'nest-raiders',
+    title: 'Nest Raiders',
+    tagline: 'Four birds, four nests, one pile of eggs! Grab eggs from the middle, sneak into rival nests to steal theirs, and dash into birds to knock their eggs loose. Golden eggs are worth 2. First nest to 8 points wins.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#78c257"/>
+      <g fill="#8fd06a"><ellipse cx="20" cy="14" rx="16" ry="6"/><ellipse cx="98" cy="22" rx="18" ry="7"/><ellipse cx="62" cy="12" rx="14" ry="4"/></g>
+      <path d="M28 52Q60 40 94 46" stroke="#d9b27a" stroke-width="9" fill="none" stroke-linecap="round" opacity=".7"/>
+      <g><ellipse cx="26" cy="58" rx="22" ry="10" fill="#7a4c21"/><ellipse cx="26" cy="55" rx="17" ry="6" fill="#5a3512"/><path d="M6 56l10 6M14 65l12-3M30 66l12-6M46 56l-8 7" stroke="#a87235" stroke-width="2"/></g>
+      <g stroke="#b9a88a"><ellipse cx="18" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="34" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="26" cy="49" rx="5.5" ry="7" fill="#ffd23a" stroke="#b58300"/></g>
+      <g transform="translate(66 36)"><path d="M-30-5h10M-32 3h11M-28 11h9" stroke="#fff" stroke-width="2" stroke-linecap="round"/><ellipse cx="-13" cy="3" rx="8" ry="4.5" fill="#2458b8" transform="rotate(-24 -13 3)"/><circle r="14" fill="#2f6fe0" stroke="#1b4590" stroke-width="1.5"/><ellipse cx="2" cy="6" rx="8" ry="7" fill="#a9c8ff"/><path d="M-3-13q1-9 5-4 3-6 4 4z" fill="#2f6fe0"/><circle cx="2" cy="-4" r="4" fill="#fff"/><circle cx="10" cy="-4" r="4" fill="#fff"/><circle cx="3.5" cy="-4" r="2" fill="#1a1a1a"/><circle cx="11.5" cy="-4" r="2" fill="#1a1a1a"/><path d="M11 0l10 3-10 4z" fill="#ffa41b"/></g>
+      <g transform="translate(98 46)"><circle r="12" fill="#e0342f" stroke="#8e1b18" stroke-width="1.5"/><ellipse cy="5" rx="7" ry="6" fill="#ffb3a8"/><g stroke="#1a1a1a" stroke-width="1.6"><circle cx="-4" cy="-3" r="3.4" fill="#fff" stroke="none"/><circle cx="4" cy="-3" r="3.4" fill="#fff" stroke="none"/><path d="M-6-5l4 4M-2-5l-4 4M2-5l4 4M6-5l-4 4"/></g><path d="M-3 2h6l-3 4z" fill="#ffa41b"/></g>
+      <ellipse cx="92" cy="24" rx="5" ry="6.5" fill="#fbf6ea" stroke="#b9a88a" transform="rotate(25 92 24)"/>
+      <text x="60" y="77" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3c2408" stroke-width="2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">NEST RAIDERS</text>
+    </svg>`,
+    load: () => import('./nest-raiders/index'),
+  },
+  {
     id: 'darkness-rising',
     title: 'Darkness Rising',
     tagline: 'A 3D open-world adventure. You wake with nothing. Find swords, spears and bats, climb cliffs, glide from mountains and freeze things in time. Free the four guardians, Zaptrose, Frostbeak, Heat Blast and Windor, then face the six-armed Darkness in the castle.',
@@ -322,6 +339,21 @@ export const GAMES: GameEntry[] = [
       </g>
     </svg>`,
     load: () => import('./boing-up/index'),
+  },
+  {
+    id: 'diamond-mine',
+    title: 'Diamond Mine',
+    tagline: 'You know a secret spot in the mine where the diamonds never run out! Sell them without looking suspicious, block the curious miners and fight off the angry ones. Then buy your way out and build a tiny kingdom with walls, townspeople, mines, pipes, a refinery and troops.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><radialGradient id="dmi-g" cx=".68" cy=".5" r=".6"><stop offset="0" stop-color="#3aa8d8"/><stop offset=".5" stop-color="#2a3a5a"/><stop offset="1" stop-color="#1a1424"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#dmi-g)"/>
+      <path d="M0 0h120v10l-9 7-12-5-13 8-16-7-14 6-15-5-12 9-14-4L0 26z" fill="#4a3c3a"/><path d="M0 80h120V67l-16-4-20 3-22-3-24 4-20-4-18 5z" fill="#5d4a40"/>
+      <g><path d="M70 66V44l9-13 9 13v22z" fill="#8ff4ff"/><path d="M79 31l9 13v22h-9z" fill="#3cb8e8"/><path d="M92 66V52l6-10 6 10v14z" fill="#a8f8ff"/><path d="M98 42l6 10v14h-6z" fill="#4ac0ec"/><path d="M59 66V55l5-8 5 8v11z" fill="#a8f8ff"/><path d="M64 47l5 8v11h-5z" fill="#4ac0ec"/><path d="M73 46l3-5v20h-3z" fill="#fff" opacity=".7"/></g>
+      <path d="M94 24l1.500 4.500 4.500 1.500-4.500 1.500-1.500 4.500-1.500-4.500-4.500-1.500 4.500-1.500zM62 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/>
+      <g transform="translate(35 67)"><rect x="-7" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="1" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="-8" y="-28" width="16" height="16" rx="2" fill="#e0443c"/><rect x="-9" y="-45" width="18" height="17" rx="3" fill="#f2c9a0"/><rect x="-1" y="-39" width="3" height="4" fill="#241a26"/><rect x="5" y="-39" width="3" height="4" fill="#241a26"/><path d="M0-32q3 2 6 0" stroke="#a0724a" stroke-width="1.300" fill="none"/><path d="M-10-42q0-9 10-9t10 9z" fill="#e8b83a"/><rect x="-11" y="-43" width="22" height="2.500" rx="1" fill="#b88a1a"/><circle cx="6" cy="-46" r="2.600" fill="#fffbd0"/><g transform="translate(11 -20) rotate(38)"><rect x="-1.500" y="-20" width="3" height="25" rx="1" fill="#8a5a2b"/><path d="M-11-14Q0-25 11-14" stroke="#c8d0dc" stroke-width="4" fill="none" stroke-linecap="round"/></g></g>
+      <text x="60" y="76.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#17445e" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">DIAMOND MINE</text>
+    </svg>`,
+    load: () => import('./diamond-mine/index'),
   },
   {
     id: 'build-royale',

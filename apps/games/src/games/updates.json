@@ -1,4 +1,14 @@
 {
+ "nest-raiders": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Nest Raiders, an egg stealing game against three rival birds",
+    "pr": 612
+   }
+  ]
+ },
  "darkness-rising": {
   "out": "2026-12-21",
   "updates": [
@@ -72,6 +82,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -97,6 +112,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -120,6 +140,11 @@
  "eight-crowns": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
@@ -165,6 +190,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
     "pr": 598
    },
@@ -207,7 +237,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-22",
@@ -240,6 +271,10 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
     "d": "2026-12-18",
     "t": "Miners Go: helpers blast mini TNT from a tiny TNT maker, helper TNT upgrades, better ores make better statues",
     "pr": 479
@@ -256,6 +291,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
     "pr": 600
    },
@@ -263,6 +303,15 @@
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
     "pr": 467
+   }
+  ]
+ },
+ "diamond-mine": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Diamond Mine: a secret diamond spot, suspicious miners and a tiny kingdom"
    }
   ]
  },
@@ -339,6 +388,11 @@
  "zombie-invasion": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
@@ -421,6 +475,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -459,6 +518,11 @@
  "ship-wars": {
   "out": "2026-12-13",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
@@ -555,6 +619,11 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
+   {
     "d": "2026-12-11",
     "t": "Add five new games with progression and cover art",
     "pr": 427
@@ -574,6 +643,11 @@
  "trade-winds": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-22",
     "t": "Fish with Space",
@@ -604,6 +678,11 @@
  "my-character": {
   "out": "2026-12-13",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
    {
     "d": "2026-12-13",
     "t": "Ship Wars: drowning, spawn points, plane trade-in, Ship Bucks; add My Character",
@@ -701,7 +780,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-06",
@@ -861,6 +941,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
     "d": "2026-11-30",
     "t": "Bauk, bauk! allows up to 1e53 chickens",
     "pr": 280
@@ -880,6 +964,10 @@
  "lavalanche": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1018,6 +1106,15 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
+    "pr": 611
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
     "pr": 600
    },
@@ -1058,7 +1155,12 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-06",
@@ -1261,7 +1363,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-05",
@@ -1426,7 +1529,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-11-28",
@@ -1550,6 +1654,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1589,6 +1697,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Skystitch, a calm stargazing constellation puzzle",
     "pr": 317
@@ -1610,7 +1723,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games (batch 5)"
+    "t": "Advanced mode for six more games (batch 5)",
+    "pr": 607
    },
    {
     "d": "2026-12-02",
@@ -1674,6 +1788,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1692,6 +1810,11 @@
  "leviathan-lure": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-02",
     "t": "Add Leviathan Lure, a deep-sea fishing adventure",
@@ -1739,6 +1862,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1754,6 +1881,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1767,6 +1898,11 @@
  "bombots": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode for five more games (batch 6)",
+    "pr": 613
+   },
    {
     "d": "2026-12-02",
     "t": "Add Bombots, a physics tower-toppler with 32 levels",
@@ -1813,6 +1949,10 @@
   "out": "2026-12-04",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game"
+   },
+   {
     "d": "2026-12-22",
     "t": "Coin Flip: the coin is now a shiny gold 1964 penny",
     "pr": 567
@@ -1826,6 +1966,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "O&D: real jumps, with a push off, tucked legs, a landing and new sounds",
+    "pr": 615
+   },
    {
     "d": "2026-12-06",
     "t": "O&D: secret hack, army raids, stealer bases, breakable buildings",

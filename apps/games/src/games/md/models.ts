@@ -1,5 +1,6 @@
 // Blocky models: every character is a handful of boxes in local space.
 // f = forward, r = to the right, z = up; sizes are in tiles. All designs are original to M.D.
+import { browOf } from '../../hub/character';
 import type { MonsterKind, Trader } from './data';
 
 export type Part = [f: number, r: number, z: number, sf: number, sr: number, sz: number, color: string, glow?: boolean];
@@ -9,6 +10,9 @@ export interface HeroLook {
   trim: string;
   walk: number;
   moving: boolean;
+  /** Skin and hair colors; left out, a brown-haired adventurer. */
+  skin?: string;
+  hair?: string;
   helm?: 'horns' | 'hood' | 'crest' | 'spikes';
   /** gold or diamond armor: a shiny helmet and shoulder plates in the trim color */
   shiny?: boolean;
@@ -18,25 +22,31 @@ const leg = (side: number, swing: number, color: string, z = 0, h = 0.34, w = 0.
 
 export function heroParts(l: HeroLook): Part[] {
   const s = l.moving ? Math.sin(l.walk) * 0.09 : 0;
+  const skin = l.skin ?? '#f0c49c', hair = l.hair ?? '#6b3a1e', brow = browOf({ skin, hairColor: hair });
   return [
     leg(1, s, '#3a3a52'),
     leg(-1, s, '#3a3a52'),
-    [s * 0.5, 0.085, 0, 0.15, 0.14, 0.06, '#4a2e1a'],
-    [-s * 0.5, -0.085, 0, 0.15, 0.14, 0.06, '#4a2e1a'],
+    [s * 0.5, 0.085, 0, 0.2, 0.16, 0.09, '#4a2e1a'],
+    [-s * 0.5, -0.085, 0, 0.2, 0.16, 0.09, '#4a2e1a'],
     [0, 0, 0.33, 0.22, 0.36, 0.38, l.armor],
     [0.005, 0, 0.36, 0.225, 0.365, 0.05, l.trim],
     [-0.12, 0, 0.42, 0.06, 0.28, 0.3, '#7a5a32'], // little backpack
     [-s, 0.24, 0.4, 0.12, 0.12, 0.32, l.armor],
     [s, -0.24, 0.4, 0.12, 0.12, 0.32, l.armor],
-    [-s, 0.24, 0.36, 0.11, 0.11, 0.07, '#e8b890'],
-    [s, -0.24, 0.36, 0.11, 0.11, 0.07, '#e8b890'],
-    [0, 0, 0.71, 0.32, 0.32, 0.3, '#e8b890'],
-    [-0.02, 0, 0.96, 0.35, 0.35, 0.1, '#6b3a1e'], // hair
-    [-0.1, 0, 0.74, 0.16, 0.35, 0.24, '#6b3a1e'],
-    [0.165, 0.075, 0.82, 0.02, 0.06, 0.06, '#20304a'],
-    [0.165, -0.075, 0.82, 0.02, 0.06, 0.06, '#20304a'],
-    [0.165, 0, 0.75, 0.02, 0.08, 0.025, '#b0684a'],
-    ...helmParts(l),
+    [-s, 0.24, 0.36, 0.125, 0.125, 0.09, skin],
+    [s, -0.24, 0.36, 0.125, 0.125, 0.09, skin],
+    // a big square head with thick hair, two-tone eyes, brows and a smile
+    [0, 0, 0.73, 0.38, 0.4, 0.36, skin],
+    [-0.14, 0, 0.74, 0.16, 0.44, 0.26, hair],
+    ...(l.helm || l.shiny ? [] : [[-0.02, 0, 0.98, 0.42, 0.44, 0.11, hair], [0.17, -0.1, 0.95, 0.07, 0.2, 0.06, hair]] as Part[]), // no hair through a helmet
+    ...[0.095, -0.095].flatMap((r): Part[] => [
+      [0.195, r, 0.795, 0.02, 0.085, 0.11, '#231a2b'],
+      [0.21, r, 0.8, 0.015, 0.06, 0.045, '#5aa9e6'],
+      [0.212, r + 0.018, 0.87, 0.015, 0.03, 0.03, '#ffffff'],
+      [0.2, r, 0.92, 0.02, 0.11, 0.025, brow],
+    ]),
+    [0.2, 0, 0.745, 0.02, 0.1, 0.028, '#7a2f38'],
+    ...helmParts(l).map((p): Part => (p[2] > 0.69 ? [p[0] * 1.2, p[1] * 1.2, p[2] + 0.02, p[3] * 1.2, p[4] * 1.2, p[5], p[6], p[7]] : p)), // sized for the bigger head
   ];
 }
 

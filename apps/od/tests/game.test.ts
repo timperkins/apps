@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeAll } from 'vitest';
+import { Game, IDLE } from '../src/game';
 import { copMultiplier, screenDirToWorld, toScreen } from '../src/iso';
 import { T, buildBank, buildCity, tileAt, walkable } from '../src/map';
 
@@ -94,5 +95,32 @@ describe('maps', () => {
     for (let k = 1; k < path.length; k++) {
       expect(Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1])).toBeLessThan(2.6);
     }
+  });
+});
+
+describe('jumping', () => {
+  it('pushes off, stays in the air, then lands with bent knees', () => {
+    const g = new Game();
+    g.city.people = [];
+    g.city.vehicles = [g.ship];
+    const pl = g.player;
+    g.update(1 / 60, IDLE);
+    expect(pl.air).toBe(0);
+    g.update(1 / 60, { ...IDLE, jump: true });
+    let top = 0;
+    let airTime = 0;
+    for (let i = 0; i < 90 && pl.air > 0; i++) {
+      top = Math.max(top, pl.z);
+      airTime = pl.air;
+      g.update(1 / 60, IDLE);
+    }
+    // same height and length as ever, so the parkour still works
+    expect(top).toBeGreaterThan(0.85);
+    expect(top).toBeLessThan(1);
+    expect(airTime).toBeGreaterThan(0.6);
+    expect(pl.air).toBe(0);
+    expect(pl.land).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) g.update(1 / 60, IDLE);
+    expect(pl.land).toBe(0);
   });
 });

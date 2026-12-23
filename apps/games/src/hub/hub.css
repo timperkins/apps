@@ -288,3 +288,38 @@
 .msg-foot { display: flex; align-items: center; gap: 14px; color: #fff; font: 800 18px system-ui, sans-serif; }
 @keyframes msg-in { from { opacity: 0; } }
 @keyframes msg-bounce { from { transform: scale(.3); opacity: 0; } }
+
+/* Tim: comments about each game (src/hub/comments/) */
+.cmt-form { display: grid; gap: 8px; }
+.cmt-form textarea { font: inherit; font-size: 16px; font-weight: 600; padding: 10px 12px; border-radius: 12px; border: 3px solid #3a2416;
+  background: #fff7ea; color: #3a2416; resize: vertical; width: 100%; box-sizing: border-box; }
+.cmt-form textarea:focus { outline: 3px solid #ffb347; }
+.cmt-send { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cmt-status { margin: 8px 0 0; color: #ffe3a0; font-weight: 700; }
+.rules-card .cmt-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.rules-card .cmt-list:empty { display: none; }
+.rules-card .cmt-list li { margin: 0; background: rgba(0,0,0,.22); border-radius: 12px; padding: 8px 12px; }
+.cmt-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.cmt-who { display: flex; justify-content: space-between; gap: 10px; }
+.cmt-who small { color: #e8c9a6; white-space: nowrap; }
+.cmt-more { margin-top: 12px; }
+.cmt-more[hidden] { display: none; }
+.cmt-gone li { animation: cmt-poof 1s ease-in forwards; }
+@keyframes cmt-poof { 0%, 45% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; transform: scale(1.15) rotate(-2deg); filter: blur(8px); } }
+/* leaving a game: "Was there anything you'd change?" */
+.cmt-ask { width: min(440px, 100%); }
+.cmt-ask-game { margin: -4px 0 12px; color: #f3d6b3; font-weight: 700; }
+.cmt-ask input { font: inherit; font-size: 17px; font-weight: 600; padding: 10px 14px; border-radius: 12px; border: 3px solid #3a2416;
+  background: #fff7ea; color: #3a2416; width: 100%; box-sizing: border-box; }
+.cmt-ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+/* code 424: every comment and its game */
+.hub-online .cmt-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.hub-online .cmt-list li { background: #fff7ea; border-radius: 12px; padding: 8px 12px; }
+.cmt-game { font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: #8a5a30; border: 0; border-radius: 99px; padding: 2px 10px; cursor: pointer; }
+.cmt-game:hover { background: #a86c38; }
+.cmt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
+.cmt-kind { font-size: 13px; font-weight: 800; color: #3a2416; background: #ffd89a; border-radius: 99px; padding: 2px 10px; }
+.cmt-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.cmt-kinds button { font: inherit; font-size: 14px; font-weight: 800; padding: 6px 12px; border-radius: 99px; border: 2px solid #3a2416; background: #452a1a; color: #fff3d6; cursor: pointer; }
+.cmt-kinds button[aria-pressed="true"] { background: #ffd89a; color: #3a2416; }
+.hub-online .cmt-who small { color: #6b4a30; }

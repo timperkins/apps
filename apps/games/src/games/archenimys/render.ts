@@ -1,4 +1,5 @@
 // Archenimys drawing: everything is drawn with canvas shapes (original art, no image files).
+import { drawBlocky, folk, seedOf } from '../../hub/blocky';
 import { BOSSES, DMG, ENCHANTS, H, MONSTERS, PLAYER_COLORS, Q_COLORS, W, isBossStage, type MonsterKind } from './data';
 import { STAIRS, WALL, choosing, orbPos, up, type Enemy, type Fx, type Player, type Shot, type State } from './game';
 
@@ -582,13 +583,6 @@ export function drawArcher(c: C, color: string, aim: number, t: number, moving: 
   c.save();
   const bob = moving ? Math.sin(t * 14) * 1.5 : 0;
   c.translate(0, bob);
-  // feet
-  c.fillStyle = '#4a3020';
-  const step = moving ? Math.sin(t * 14) * 4 : 0;
-  c.beginPath();
-  c.ellipse(-5, r * 0.85 + step * 0.3, 4, 3, 0, 0, TAU);
-  c.ellipse(5, r * 0.85 - step * 0.3, 4, 3, 0, 0, TAU);
-  c.fill();
   // quiver on the back
   const back = Math.cos(aim) >= 0 ? -1 : 1;
   c.fillStyle = '#7a4a26';
@@ -597,36 +591,9 @@ export function drawArcher(c: C, color: string, aim: number, t: number, moving: 
   c.fillStyle = '#eee';
   c.fillRect(back * 8 - 2, -14, 1.5, 4);
   c.fillRect(back * 8 + 0.5, -15, 1.5, 5);
-  // cloak / body
-  c.fillStyle = color;
-  c.strokeStyle = '#141018';
-  c.lineWidth = 2;
-  c.beginPath();
-  c.moveTo(-10, 10);
-  c.quadraticCurveTo(-11, -4, 0, -6);
-  c.quadraticCurveTo(11, -4, 10, 10);
-  c.closePath();
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#5a3a1e';
-  c.fillRect(-9, 3, 18, 3);
-  // head with hood
-  c.fillStyle = color;
-  c.beginPath();
-  c.arc(0, -11, 8.5, 0, TAU);
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#f2c7a0';
-  c.beginPath();
-  c.arc(Math.cos(aim) * 2, -10 + Math.max(0, Math.sin(aim)) * 1.5, 5.5, 0, TAU);
-  c.fill();
-  if (Math.sin(aim) > -0.6) {
-    c.fillStyle = '#222';
-    c.beginPath();
-    c.arc(Math.cos(aim) * 2 - 2 + Math.cos(aim) * 1.5, -10.5, 1, 0, TAU);
-    c.arc(Math.cos(aim) * 2 + 2 + Math.cos(aim) * 1.5, -10.5, 1, 0, TAU);
-    c.fill();
-  }
+  // a hooded archer in their player's color
+  drawBlocky(c, 0, r, 35, { ...folk(seedOf(color)), shirt: color, sleeves: 'long', pants: '#4a3a30', shorts: false, shoes: '#4a3020', hat: color, hatKind: 'hood' },
+    { step: moving ? Math.sin(t * 14) : 0, look: Math.cos(aim), back: Math.sin(aim) <= -0.8, noShadow: true });
   if (o.sword) {
     drawSword(c, aim, o.swing ?? 0);
     if (o.block) drawShield(c, aim);

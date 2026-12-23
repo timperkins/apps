@@ -128,16 +128,22 @@ export function affordable(price: (k: number) => number, owned: number, money: n
   return { n, cost: s };
 }
 
+/** Tim: every clicker game always gives you idle income, even before you buy anything. $ per second. */
+export const BASE_IDLE = 0.5;
+/** The multiplier testers and bots give everything. */
+const staffMult = (s: State) => (1 + 0.05 * s.workers.tester) * (1 + 0.1 * s.workers.bot);
+
 /** $ per second from each line, with every upgrade, tester and bot counted. */
 export function lineIncome(s: State): number[] {
-  const all = (1 + 0.05 * s.workers.tester) * (1 + 0.1 * s.workers.bot);
+  const all = staffMult(s);
   return LINES.map((l, li) => {
     let m = 1;
     for (let i = 0; i < LINE_NEED.length; i++) if (s.ups.includes(`${l.id}-${i}`)) m *= 2;
     return l.income * s.machines[li] * m * all;
   });
 }
-export const totalIncome = (s: State) => lineIncome(s).reduce((a, b) => a + b, 0);
+export const machineIncome = (s: State) => lineIncome(s).reduce((a, b) => a + b, 0);
+export const totalIncome = (s: State) => BASE_IDLE * staffMult(s) + machineIncome(s);
 
 export function crankLevel(s: State) {
   let n = 0;

@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'diamond-mine': {
+    mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
+    advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
+  },
   'zombie-invasion': {
     mods: [
       god, mega, quick, rich, moon, sleepy('zombies'), bigheads,
@@ -317,6 +321,55 @@ export const EXTRAS: Record<string, GameExtras> = {
       { id: 'crates', icon: '📦', name: 'Crate storm', note: 'Crates keep raining down.' },
     ],
     advanced: ['Pick a power card before every fight', 'Rockets fall out of the sky', 'The 👑 Scribble King is twice as tough', 'Shop weapons in the crates'],
+  },
+  skystitch: {
+    mods: [
+      { id: 'glow', icon: '💚', name: 'Star helper', note: 'Stars that still need a line glow green.' },
+      { id: 'guide', icon: '🧭', name: 'Sky guide', note: 'A dotted line always shows the next one.' },
+      { id: 'chain', icon: '🧵', name: 'Magic thread', note: 'Every right line stitches another one.' },
+      { id: 'clear', icon: '🧹', name: 'Clear sky', note: 'No extra stars. It counts from the next picture.' },
+    ],
+    advanced: ['Stitch the picture before the sun comes up', '🌟 Golden stars stitch two lines for free', 'Pick a power card after every picture'],
+  },
+  bombots: {
+    mods: [
+      p('mega', '💪', 'Mega bots', 'Your bots hit three times as hard.'),
+      p('boom', '💣', 'Boomy bots', 'Every bot explodes when it hits something.'),
+      p('more', '🤖', 'Three more bots', 'Three extra bots, from the next level you start.'),
+      p('scope', '🔭', 'Long sight', 'See your bot’s whole path before you fire.'),
+      p('soft', '🍮', 'Wobbly Grumblins', 'They pop from almost anything, from the next level you start.'),
+    ],
+    advanced: ['Tougher Grumblins, and one is the 👑 king, worth double', 'A 🎈 balloon drops TNT near the Grumblins after every second shot', 'Pick a power card after every level'],
+  },
+  'leviathan-lure': {
+    mods: [
+      p('god', '🧤', 'No zaps', 'Jellies can’t zap you.'), rich, p('magnet', '🧲', 'Fish magnet', 'Fish swim right to your hook.'),
+      p('mega', '🏋️', 'Monster rod', 'Strong enough for every sea monster, and the line never snaps.'),
+      p('net', '🪝', 'Hooks, hooks, hooks', 'Carry three times as many fish.'),
+      p('sun', '☀️', 'Sunny sea', 'It never gets dark, all the way down.'),
+      p('slow', '🐌', 'Slow hook', 'Your hook sinks about half as fast.'),
+    ],
+    advanced: ['✨ Golden fish are worth five times as much', 'Jelly swarms guard a golden fish', '🌊 Currents push your hook around', 'Pick a power card after every trip'],
+  },
+  'trade-winds': {
+    mods: [
+      p('god', '🛟', 'Can’t sink', 'Nothing can hurt your ship.'), mega, p('quick', '⏱️', 'Quick cannons', 'Fire almost three times as fast.'), rich, magnet, sleepy('pirates'),
+      p('wind', '💨', 'Storm sails', 'Sail twice as fast.'),
+      p('hold', '📦', 'Giant hold', 'Carry five times as much.'),
+      p('bite', '🎣', 'Hungry fish', 'Fish bite right away and never let go.'),
+    ],
+    advanced: ['⛈️ Thunderstorms: fast wind, and lightning that hits pirates too', '✨ Golden galleons full of treasure', 'Pick a power card as you earn more and more'],
+  },
+  'bubble-brew': {
+    mods: [
+      rich, p('quick', '🥄', 'Speedy spoon', 'Potions are ready right away.'),
+      p('nose', '👃', 'Magic nose', 'What your customer’s potion needs glows green.'),
+      p('endless', '🧺', 'Endless pantry', 'Ingredients never run out.'),
+      p('batch', '🧪', 'Big batches', 'Three more potions from every brew.'),
+      p('patient', '😌', 'Patient critters', 'Customers wait forever.'),
+      p('green', '🌱', 'Green thumb', 'New plants grow ten times as fast.'),
+    ],
+    advanced: ['👑 Golden customers pay five times as much', '🔔 Rush hour: lots of customers, and everybody pays double', 'Pick a power card for every 6 happy customers'],
   },
   tanks: tankExtras,
   tanks2: tankExtras,
