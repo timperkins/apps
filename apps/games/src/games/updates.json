@@ -177,7 +177,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Eight Crowns: building crests, war orders, Crown Powers and new warlords"
+    "t": "Eight Crowns: building crests, war orders, Crown Powers and new warlords",
+    "pr": 643
    },
    {
     "d": "2026-12-23",
@@ -968,6 +969,14 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "H&S: bots hunt better in Prop Hunt"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "H&S: Prop Hunt, turn into any object or animal"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for CTF, H&S and Satchel of Spells",
     "pr": 624
    },
@@ -1434,6 +1443,11 @@
  "tiny-kingdoms": {
   "out": "2026-11-26",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Tiny Kingdoms letters, the Black King writes rude ones and your answer changes his attack",
+    "pr": 642
+   },
    {
     "d": "2026-12-23",
     "t": "Tiny Kingdoms hero levels, battle cry and surprise events",

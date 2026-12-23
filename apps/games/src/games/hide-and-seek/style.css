@@ -98,3 +98,12 @@
   .hs-lobby { width: 300px; }
   .hs-you small:not(.dim) { display: none; }
 }
+
+/* Prop Hunt */
+.hs-go.hs-propgo { background: linear-gradient(135deg, #ff8a2a, #e0389a); color: #fff; box-shadow: 0 4px 0 #8a2060; }
+.hs-propbtn { border: 0; border-radius: 12px; background: #ece4cf; padding: 8px 12px; font-weight: 800; font-size: 15px; text-align: left; color: #3b3426; }
+.hs-propbtn small { display: block; font-size: 11px; font-weight: 600; opacity: .8; }
+.hs-propbtn.on { background: linear-gradient(135deg, #ff8a2a, #e0389a); color: #fff; }
+.hs-morph { position: absolute; right: 18px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 110px); width: 84px; height: 84px; border-radius: 50%; border: 0; font-size: 38px; font-weight: 900; color: #fff; pointer-events: auto; box-shadow: 0 5px 0 rgba(0,0,0,.35); touch-action: none; background: linear-gradient(135deg, #ff8a2a, #e0389a); }
+.hs-morph.cool { opacity: .55; }
+.hs:not(.touch) .hs-morph { width: 64px; height: 64px; font-size: 28px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 88px); }
