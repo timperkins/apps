@@ -2,11 +2,14 @@
 // Every screen is drawn so its own team attacks up the screen: the away
 // side's screens are turned around (flip).
 
+import { weather, type Mood } from './levels';
 import { W, goalOf, type Match, type Player, type Vec } from './sim';
 import type { Team } from './teams';
 import { blend, fillOf, finish, outline, person, puff, shadow, skinOf, solid, tube } from './real';
 
 export interface View {
+  /** The weather. */
+  mood?: Mood;
   /** Turn the field around (the away team's screens). */
   flip: boolean;
   /** The player this screen controls (-1 for none). */
@@ -245,6 +248,7 @@ export function draw(ctx: CanvasRenderingContext2D, w: number, h: number, m: Mat
     ctx.stroke();
   }
   finish(ctx, w, h, 'rgba(255,236,190,0.14)', 0.4);
+  weather(ctx, w, h, performance.now() / 1000, v.mood, 0, 0.7);
   // The ball carrier's name, if they're a star player.
   if (b.state === 'held' && (m.phase === 'live' || m.phase === 'dead')) {
     const c = m.players[b.carrier];

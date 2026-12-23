@@ -113,6 +113,8 @@ export function newMonster(element: Element, look: Look, name: string, r: Rng, n
 
 export const BATTLE_LEVEL = 3;
 export const BIG_MOVE_LEVEL = 5;
+export const DOUBLE_LEVEL = 10;
+export const SLURP_LEVEL = 15;
 export const MAX_LEVEL = 30;
 
 export function stage(level: number): 0 | 1 | 2 {
