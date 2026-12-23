@@ -1,7 +1,8 @@
 import { write } from '../../../shared/icons';
-import { CANOPY, END, WATER, buildLevel, rng, sway, worth, type Level, type Plat, type Vine } from './level';
+import { weather } from '../../../shared/levels';
+import { CANOPY, DART_Y, END, LEVEL, WATER, buildLevel, dartGone, rng, snakeX, sway, worth, type Level, type Plat, type Vine } from './level';
 import { sfx } from './audio';
-import { bevel, crown, fillOf, finish, glow as light, person, puff, tree, water } from '../../../shared/real';
+import { bevel, crown, fillOf, finish, glow as light, person, puff, shadow, snake, solid, outline, tree, water } from '../../../shared/real';
 
 // One run through the jungle: your explorer, everyone else's (as their devices report them), the vines,
 // the river and the temple at the end.
@@ -26,8 +27,11 @@ const STEP = 1 / 120;
 const SPLASH = 1.1;
 /** Seconds everyone else gets once someone reaches the temple. */
 export const HURRY = 30;
-/** A race ends after this long, whatever happens. */
-export const TIME_LIMIT = 300;
+/** Seconds you can't be hurt again after a bite or a dart, and how much treasure you drop. */
+const OUCH = 1.6;
+const OUCH_LOSS = 2;
+/** How far a dart flies. */
+const DART_REACH = 620;
 
 export interface Racer {
   id: number;
@@ -139,7 +143,7 @@ export class Race {
   /** Seconds since GO (negative during the countdown). */
   t = -COUNTDOWN;
   /** Race time when the race ends for anyone not at the temple yet. */
-  deadline = TIME_LIMIT;
+  deadline = LEVEL.time;
   // your explorer
   x = 120;
   y = 0;
@@ -159,6 +163,7 @@ export class Race {
   private coyote = 0;
   private buffer = 0;
   private squash = 0;
+  private ouch = 0;
   private splashT = 0;
   private finishTime = 0;
   private ended = false;
@@ -250,9 +255,9 @@ export class Race {
     }
   }
 
-  show(text: string) {
+  show(text: string, time = 2.4) {
     this.banner = text;
-    this.bannerT = 2.4;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race: at the temple first, then by how far they got. */
@@ -311,6 +316,9 @@ export class Race {
     if (this.vine >= 0) this.swing(dt, dir);
     else this.move(dt, dir);
 
+    this.ouch -= dt;
+    if (this.ouch <= 0 && this.vine < 0) this.dangers();
+
     // treasure
     for (const tr of this.level.treasures) {
       if (tr.taken || Math.abs(tr.x - this.x) > 40) continue;
@@ -348,6 +356,28 @@ export class Race {
       sfx.splash();
       navigator.vibrate?.(120);
     }
+  }
+
+  /** Snakes and darts knock you back and make you drop a little treasure. */
+  private dangers() {
+    let from = 0;
+    if (this.y < 14 && this.y > -2) for (const s of this.level.snakes) if (Math.abs(snakeX(s, this.t) - this.x) < R + 16) from = 1;
+    for (const h of this.level.heads) {
+      const gone = dartGone(h, this.t);
+      if (gone < DART_REACH && Math.abs(h.x - 20 - gone - this.x) < R + 8 && this.y < DART_Y + 5 && this.y + R * 2.6 > DART_Y) from = 2;
+    }
+    if (!from) return;
+    this.ouch = OUCH;
+    const lost = Math.min(OUCH_LOSS, this.gems);
+    this.gems -= lost;
+    this.vx = -260;
+    this.vy = 330;
+    this.ground = null;
+    this.shake = 0.3;
+    sfx.splash();
+    navigator.vibrate?.(120);
+    this.sparkle(this.x, this.y + R, '#ff6a4a', 14);
+    this.show((from === 1 ? 'A snake!' : 'A dart!') + (lost ? ` You dropped ${lost} 💎` : ' Jump over it.'));
   }
 
   private move(dt: number, dir: number) {
@@ -674,6 +704,18 @@ export class Race {
       this.drawPlat(p, x0, x1, sy(p.y), s, ch);
     }
 
+    // snakes, and stone heads with their darts
+    for (const sn of this.level.snakes) {
+      const x = snakeX(sn, t);
+      if (sx(x) > -60 && sx(x) < cw + 60) snake(ctx, sx(x), sy(7), 15 * s, '#8a7a30');
+    }
+    for (const h of this.level.heads) {
+      if (sx(h.x) < -DART_REACH * s || sx(h.x) > cw + DART_REACH * s) continue;
+      drawHead(ctx, sx(h.x), sy(0), s, dartGone(h, t) > DART_REACH);
+      const gone = dartGone(h, t);
+      if (this.t > 0 && gone < DART_REACH) drawDart(ctx, sx(h.x - 20 - gone), sy(DART_Y), s);
+    }
+
     // treasure
     for (const tr of this.level.treasures) {
       if (tr.taken) continue;
@@ -711,6 +753,7 @@ export class Race {
     ctx.globalAlpha = 1;
 
     finish(ctx, cw, ch, 'rgba(255,226,150,0.16)', 0.6);
+    weather(ctx, cw, ch, now, LEVEL.mood, this.camX * s, 0.75);
 
     // friends off screen: an arrow at the side
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
@@ -1024,4 +1067,37 @@ function drawIdol(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, h / 2, w / 2)));
+}
+
+/** An old carved head on the ground, facing left. Its eyes glow just before it spits. */
+function drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, ready: boolean) {
+  shadow(ctx, x, y, 34 * s, 6 * s, 0.6);
+  const stone = fillOf(ctx, 'stone', x, y, 60 * s, '#8f8a74');
+  solid(ctx, outline([[x - 20 * s, y], [x - 24 * s, y - 14 * s], [x - 20 * s, y - 30 * s], [x - 22 * s, y - 44 * s], [x - 12 * s, y - 60 * s], [x + 18 * s, y - 60 * s], [x + 26 * s, y - 40 * s], [x + 24 * s, y]]), stone, 8 * s, 0.05);
+  // brow, eye and mouth, cut into the stone
+  ctx.fillStyle = 'rgba(12,10,6,0.8)';
+  ctx.beginPath();
+  ctx.ellipse(x - 12 * s, y - 42 * s, 6 * s, 3.5 * s, 0.1, 0, 7);
+  ctx.ellipse(x - 19 * s, y - 24 * s, 5 * s, 5 * s, 0, 0, 7);
+  ctx.fill();
+  if (ready) {
+    light(ctx, x - 12 * s, y - 42 * s, 18 * s, '#ff7a20', 0.9);
+    light(ctx, x - 20 * s, y - 24 * s, 16 * s, '#ff7a20', 0.6);
+  }
+  ctx.fillStyle = fillOf(ctx, 'leaves', x, y, 40 * s);
+  ctx.beginPath();
+  ctx.ellipse(x + 6 * s, y - 60 * s, 18 * s, 5 * s, 0.05, 0, 7);
+  ctx.fill();
+}
+
+/** A feathered dart flying left. */
+function drawDart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  ctx.strokeStyle = '#6b4a26';
+  ctx.lineWidth = 2.4 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - 10 * s, y);
+  ctx.lineTo(x + 14 * s, y);
+  ctx.stroke();
+  solid(ctx, outline([[x - 19 * s, y], [x - 9 * s, y - 4 * s], [x - 9 * s, y + 4 * s]]), '#a7adb3', 1.5 * s, 0.4);
+  solid(ctx, outline([[x + 9 * s, y], [x + 21 * s, y - 6 * s], [x + 17 * s, y], [x + 21 * s, y + 6 * s]]), '#a5342a', 1.5 * s);
 }

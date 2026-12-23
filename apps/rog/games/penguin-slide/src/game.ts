@@ -1,5 +1,6 @@
 import { write } from '../../../shared/icons';
-import { FINISH, SEG, buildLevel, heightAt, inHole, rng, slopeAt, type Level } from './level';
+import { weather } from '../../../shared/levels';
+import { FINISH, LEVEL, SEG, TALL, buildLevel, heightAt, inHole, rng, rockX, slopeAt, type Level } from './level';
 import { sfx } from './audio';
 import { boulder, clouds, eyeball, fillOf, finish, fishy, glow, mountains, outline, puff, shadow, solid, sphere, tree, tube, water } from '../../../shared/real';
 
@@ -18,6 +19,9 @@ const BOOST_SPEED = 900;
 const COUNTDOWN = 3;
 const STEP = 1 / 120;
 const SPLASH_TIME = 1.1;
+/** The avalanche never falls further behind than this, and drops back this far after it catches you. */
+const SNOW_FAR = 1100;
+const SNOW_BACK = 700;
 
 export interface Racer {
   id: number;
@@ -138,6 +142,8 @@ export class Race {
   private hitRocks = new Set<number>();
   private finishTime = 0;
   private airTime = 0;
+  /** The front of the avalanche, on levels that have one. */
+  private snow = -SNOW_FAR;
   private flap = 0;
   // the rest
   readonly others = new Map<number, Other>();
@@ -221,9 +227,9 @@ export class Race {
     if (p) p.status = 3;
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by how far down the hill (finished first). */
@@ -266,6 +272,21 @@ export class Race {
     }
     if (this.status === 3) return;
     const lv = this.level;
+    if (LEVEL.avalanche && this.status === 0 && this.t > 2) {
+      this.snow = Math.max(this.x - SNOW_FAR, this.snow + LEVEL.avalanche * dt);
+      if (this.x - this.snow < 40 && this.splashT <= 0) {
+        this.snow = this.x - SNOW_BACK;
+        this.stun = 1.2;
+        this.vx = MIN_SPEED;
+        this.shake = 0.6;
+        const lost = Math.min(3, this.fish);
+        this.fish -= lost;
+        sfx.bonk();
+        navigator.vibrate?.(200);
+        this.show(lost ? `Caught in the snow! Lost ${lost} 🐟` : 'Caught in the snow!');
+        for (let i = 0; i < 40; i++) this.puff(this.x + (Math.random() - 0.5) * 80, this.y + Math.random() * 50, 1.6);
+      }
+    }
 
     // in the water: wait, then hop out back up the hill
     if (this.splashT > 0) {
@@ -363,8 +384,8 @@ export class Race {
     // rocks and snowmen
     if (!done)
       lv.rocks.forEach((r, i) => {
-        if (this.hitRocks.has(i) || Math.abs(r.x - this.x) > 18 + R) return;
-        const top = heightAt(lv, r.x) + (r.kind ? 34 : 22);
+        if (this.hitRocks.has(i) || Math.abs(rockX(r, this.x) - this.x) > (r.kind === 2 ? 26 : 18) + R) return;
+        const top = heightAt(lv, rockX(r, this.x)) + TALL[r.kind];
         if (this.y > top) return;
         this.hitRocks.add(i);
         this.vx = Math.min(this.vx, 90);
@@ -373,7 +394,7 @@ export class Race {
         sfx.bonk();
         navigator.vibrate?.(80);
         for (let k = 0; k < 14; k++) this.puff(r.x, this.y + 10, 1.5);
-        this.show(r.kind ? 'Bonk! ⛄ Jump over snowmen' : 'Bonk! 🪨 Jump over rocks');
+        this.show(['Bonk! 🪨 Jump over rocks', 'Bonk! ⛄ Jump over snowmen', 'Bonk! Jump over sleeping seals', 'Splat! Jump over snowballs'][r.kind]);
       });
 
     // fish
@@ -568,10 +589,13 @@ export class Race {
 
     // rocks and snowmen
     for (const r of lv.rocks) {
-      if (r.x < x0 || r.x > x1) continue;
-      const bx = sx(r.x),
-        by = sy(heightAt(lv, r.x));
-      if (r.kind) drawSnowman(ctx, bx, by, scale);
+      const rx = rockX(r, this.x);
+      if (rx < x0 - 40 || rx > x1 + 40) continue;
+      const bx = sx(rx),
+        by = sy(heightAt(lv, rx));
+      if (r.kind === 2) drawSeal(ctx, bx, by, scale, Math.atan(slopeAt(lv, rx)));
+      else if (r.kind === 3) drawBall(ctx, bx, by, scale, rx / 20);
+      else if (r.kind) drawSnowman(ctx, bx, by, scale);
       else drawRock(ctx, bx, by, scale);
     }
 
@@ -596,6 +620,8 @@ export class Race {
     for (const p of this.parts) puff(ctx, sx(p.x), sy(p.y), p.size * scale * 1.5, p.color, Math.max(0, p.life / p.max));
     ctx.globalAlpha = 1;
 
+    if (LEVEL.avalanche && this.status === 0) this.drawAvalanche(sx, sy, scale, x0, performance.now() / 1000);
+
     // falling snow
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     for (const f of this.flakes) {
@@ -605,6 +631,7 @@ export class Race {
     }
 
     finish(ctx, cw, ch, 'rgba(255,214,160,0.16)', 0.36);
+    weather(ctx, cw, ch, now, LEVEL.mood, this.camX * scale);
     this.drawRaceBar(cw);
 
     // countdown
@@ -626,8 +653,8 @@ export class Race {
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(10,40,80,0.7)';
         ctx.fillStyle = '#fff';
-        write(ctx, 'Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48, undefined, 'stroke');
-        write(ctx, 'Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
+        write(ctx, LEVEL.note, cw / 2, ch * 0.38 + 48, undefined, 'stroke');
+        write(ctx, LEVEL.note, cw / 2, ch * 0.38 + 48);
       }
     }
 
@@ -639,6 +666,29 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#fff';
       write(ctx, this.banner, cw / 2, 119);
+    }
+  }
+
+  /** The wall of tumbling snow behind you, or a white glow at the edge when it's off screen. */
+  private drawAvalanche(sx: (x: number) => number, sy: (y: number) => number, s: number, x0: number, now: number) {
+    const ctx = this.ctx,
+      lv = this.level;
+    if (this.snow < x0 - 60) {
+      const close = Math.max(0, 1 - (this.x - this.snow) / SNOW_FAR);
+      glow(ctx, 0, sy(heightAt(lv, x0 + 60) + 60), (90 + close * 220) * s, '#ffffff', 0.35 + close * 0.6);
+      return;
+    }
+    for (let i = 0; i < 70; i++) {
+      const back = (i * 47) % 420;
+      const x = this.snow - back + Math.sin(now * 5 + i) * 12;
+      const tall = Math.min(230, 40 + back * 0.75);
+      const up = ((i * 71 + now * 160) % 100) / 100;
+      puff(ctx, sx(x), sy(heightAt(lv, x) + up * tall), (46 + ((i * 31) % 50)) * s, i % 3 ? '#f4f8fd' : '#aebfd4', 0.62);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = this.snow - 10 - ((i * 53) % 130);
+      const y = heightAt(lv, x) + Math.abs(Math.sin(now * 4 + i * 1.7)) * 60 + 8;
+      drawBall(ctx, sx(x), sy(y), s * (0.3 + (i % 3) * 0.16), now * 6 + i);
     }
   }
 
@@ -847,4 +897,49 @@ function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
+}
+
+/** A seal asleep on the snow. */
+function drawSeal(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, lean: number) {
+  shadow(ctx, x, y, 34 * s, 6 * s, 0.5);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-lean);
+  ctx.scale(s, s);
+  const coat = fillOf(ctx, 'fur', 0, 0, 40, '#7c8088');
+  const breath = Math.sin(performance.now() / 700 + x) * 0.6;
+  solid(ctx, outline([[24, -6], [38, -15], [36, -7], [40, -1], [28, -2]]), '#4a4d55', 2);
+  solid(ctx, tube([[30, -5], [10, -9 - breath], [-12, -9], [-26, -9]], [3, 9 + breath, 9, 7]), coat, 6, 0.25);
+  solid(ctx, outline([[-6, -5], [4, -4], [8, 1], [-4, 0]]), '#4a4d55', 2);
+  ctx.strokeStyle = '#15161a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(-27, -11, 2, 0.2, 2.9);
+  ctx.moveTo(-32, -7);
+  ctx.lineTo(-40, -9);
+  ctx.moveTo(-32, -6);
+  ctx.lineTo(-40, -5);
+  ctx.stroke();
+  ctx.fillStyle = '#15161a';
+  ctx.beginPath();
+  ctx.ellipse(-33, -9, 2, 1.5, 0, 0, 7);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A big rolling snowball, standing on y. */
+function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, turn: number) {
+  const r = 21 * s;
+  shadow(ctx, x, y, r * 1.1, r * 0.25, 0.45);
+  ctx.save();
+  ctx.translate(x, y - r);
+  ctx.rotate(-turn);
+  ctx.fillStyle = fillOf(ctx, 'snow', 0, 0, r * 3);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, 7);
+  ctx.fill();
+  // clumps that show it turning
+  for (let i = 0; i < 6; i++) puff(ctx, Math.cos(i * 2.4) * r * 0.6, Math.sin(i * 2.4) * r * 0.6, r * 0.42, i % 2 ? '#8fa6c4' : '#ffffff', 0.6);
+  ctx.restore();
+  sphere(ctx, x, y - r, r, 0.15);
 }

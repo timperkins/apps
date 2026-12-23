@@ -11,6 +11,8 @@ export interface Body {
   mass: number;
   speed: number;
   r: number;
+  /** Too big for the garage: only champions in the tournament have one. */
+  boss?: boolean;
 }
 export interface Drive {
   id: string;
@@ -52,7 +54,10 @@ export const BODIES: Body[] = [
   { id: 'brawler', name: 'Brawler', emoji: '🤖', info: 'Good at everything.', hp: 275, mass: 1, speed: 1, r: 32 },
   { id: 'tank', name: 'Tank', emoji: '🛡️', info: 'Huge armor. Slow and hard to push.', hp: 330, mass: 1.45, speed: 0.82, r: 36 },
   { id: 'wedge', name: 'Wedge', emoji: '📐', info: 'Low and sloped: shoves only half work on it.', hp: 245, mass: 1.1, speed: 1, r: 32 },
+  { id: 'titan', name: 'Titan', emoji: '👑', info: 'A champion as big as a truck.', hp: 620, mass: 2.6, speed: 0.78, r: 54, boss: true },
 ];
+/** The bodies anyone can build with. */
+export const GARAGE_BODIES = BODIES.filter(b => !b.boss);
 
 export const DRIVES: Drive[] = [
   { id: 'wheels', name: 'Wheels', emoji: '🛞', info: 'Fast and simple.', speed: 250, accel: 900, turn: 8, grip: 1, hp: 0 },
@@ -94,13 +99,13 @@ export const weapon = (b: Build) => WEAPONS.find(p => p.id === b.weapon) ?? WEAP
 export const gadget = (b: Build) => GADGETS.find(p => p.id === b.gadget) ?? GADGETS[0];
 
 /** A build from anyone (the network, storage), made safe. */
-export function cleanBuild(raw: unknown, fallbackName = 'Robot'): Build {
+export function cleanBuild(raw: unknown, fallbackName = 'Robot', bodies = GARAGE_BODIES): Build {
   const b = (raw && typeof raw === 'object' ? raw : {}) as Partial<Build>;
   const pick = <T extends { id: string }>(list: T[], id: unknown, i = 0) => (list.some(p => p.id === id) ? (id as string) : list[i].id);
   return {
     name: String(b.name || fallbackName).slice(0, 12),
     color: COLORS.includes(b.color as string) ? (b.color as string) : COLORS[0],
-    body: pick(BODIES, b.body, 1),
+    body: pick(bodies, b.body, 1),
     drive: pick(DRIVES, b.drive),
     weapon: pick(WEAPONS, b.weapon),
     gadget: pick(GADGETS, b.gadget),
@@ -121,7 +126,7 @@ export function stats(b: Build) {
 
 export function randomBuild(name: string, color: string): Build {
   const r = <T extends { id: string }>(l: T[]) => l[Math.floor(Math.random() * l.length)].id;
-  return { name, color, body: r(BODIES), drive: r(DRIVES), weapon: r(WEAPONS), gadget: r(GADGETS) };
+  return { name, color, body: r(GARAGE_BODIES), drive: r(DRIVES), weapon: r(WEAPONS), gadget: r(GADGETS) };
 }
 
 // ---- drawing ----
@@ -279,7 +284,7 @@ export function drawRobot(ctx: Ctx, b: Build, pose: Pose) {
   let hull: Path2D;
   if (bd.id === 'scout') hull = outline([[r * 1.05, -r * 0.25], [r * 1.05, r * 0.25], [r * 0.5, r * 0.78], [-r * 0.5, r * 0.84], [-r * 1.02, r * 0.62], [-r * 1.02, -r * 0.62], [-r * 0.5, -r * 0.84], [r * 0.5, -r * 0.78]]);
   else if (bd.id === 'brawler') hull = poly([r * 0.72, -r * 0.85], [r * 0.92, -r * 0.62], [r * 0.92, r * 0.62], [r * 0.72, r * 0.85], [-r * 0.74, r * 0.85], [-r * 0.92, r * 0.66], [-r * 0.92, -r * 0.66], [-r * 0.74, -r * 0.85]);
-  else if (bd.id === 'tank') hull = poly(...Array.from({ length: 8 }, (_, i): [number, number] => [Math.cos((i / 8) * Math.PI * 2 + Math.PI / 8) * r * 1.02, Math.sin((i / 8) * Math.PI * 2 + Math.PI / 8) * r * 1.02]));
+  else if (bd.id === 'tank' || bd.id === 'titan') hull = poly(...Array.from({ length: 8 }, (_, i): [number, number] => [Math.cos((i / 8) * Math.PI * 2 + Math.PI / 8) * r * 1.02, Math.sin((i / 8) * Math.PI * 2 + Math.PI / 8) * r * 1.02]));
   else hull = poly([r * 1.08, -r * 0.42], [r * 1.08, r * 0.42], [-r * 0.85, r * 0.92], [-r * 0.85, -r * 0.92]);
   plate(ctx, hull, col, r * 0.26, 0.26);
   ctx.save();
@@ -320,7 +325,7 @@ export function drawRobot(ctx: Ctx, b: Build, pose: Pose) {
     for (let i = 0; i < 4; i++) plate(ctx, rect(-r * 0.77 + i * r * 0.085, y * r - r * 0.16, r * 0.045, r * 0.32), STEEL, r * 0.02, 0.2);
   }
   for (const [x, y] of [[-0.26, -0.68], [-0.26, 0.68], [0.52, -0.56], [0.52, 0.56]]) bolt(ctx, x * r * (bd.id === 'wedge' ? 0.8 : 1), y * r * (bd.id === 'wedge' ? 0.8 : 0.95), r * 0.055);
-  if (bd.id === 'tank') {
+  if (bd.id === 'tank' || bd.id === 'titan') {
     plate(ctx, disc(0, 0, r * 0.64), blend(col, '#1c1a18', 0.18), r * 0.16, 0.28);
     for (let i = 0; i < 8; i++) bolt(ctx, Math.cos(i * 0.785) * r * 0.55, Math.sin(i * 0.785) * r * 0.55, r * 0.04);
   }

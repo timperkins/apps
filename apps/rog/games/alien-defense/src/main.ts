@@ -1,13 +1,17 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import {
   Battle,
   CITY_MAX,
+  KINDS,
+  LEVELS,
   Phase,
   REPAIR_COST,
   W,
   clampX,
+  levelOf,
   powerCost,
   towerCostAt,
   type Buy,
@@ -56,9 +60,12 @@ const myName = () => nameInput.value.trim().slice(0, 12) || 'Defender';
 
 function showBest() {
   const w = Number(localStorage.getItem('alien-defense-best-wave') || 0);
-  $('best').textContent = w ? `Your best solo defense: wave ${w}` : '';
+  $('best').textContent = w ? `Your best endless defense: wave ${w}` : '';
 }
 showBest();
+const campaign = new Campaign('alien-defense', LEVELS, $('solo'));
+/** The city being defended (or last defended). */
+let city = 0;
 
 // ---- the room ----
 
@@ -87,11 +94,11 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Who[]; playing: boolean }
-  | { t: 'start' }
+  | { t: 'start'; level: number }
   | { t: 'x'; x: number }
   | { t: 'buy'; what: Buy }
   | { t: 'snap'; s: Snap }
-  | { t: 'over'; wave: number; res: Result[] };
+  | { t: 'over'; wave: number; won: boolean; res: Result[] };
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -105,7 +112,8 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  battle = new Battle([0]);
+  city = campaign.pick;
+  battle = new Battle([0], Math.random, LEVELS[city]);
   beginBattle();
 };
 
@@ -185,9 +193,9 @@ function onGuest(link: Link) {
       link.send({ t: 'welcome', id } satisfies Msg);
       sendLobby();
       // a friend who joins mid-battle jumps right in
-      if (playing && battle && battle.phase !== Phase.Over) {
+      if (playing && battle && battle.phase < Phase.Over) {
         battle.addGunner(id);
-        link.send({ t: 'start' } satisfies Msg);
+        link.send({ t: 'start', level: city } satisfies Msg);
       }
     } else if (id >= 0) fromGuest(id, m);
   });
@@ -217,8 +225,9 @@ function fromGuest(id: number, m: Msg) {
 
 function startHostBattle() {
   if (mode !== 'host') return;
-  battle = new Battle(roster.map(r => r.id));
-  sendAll({ t: 'start' });
+  city = campaign.pick;
+  battle = new Battle(roster.map(r => r.id), Math.random, LEVELS[city]);
+  sendAll({ t: 'start', level: city });
   beginBattle();
   sendLobby();
 }
@@ -239,13 +248,14 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.playing);
       break;
     case 'start':
+      city = levelOf(m.level);
       beginBattle();
       break;
     case 'snap':
       if (playing) view.setSnap(m.s);
       break;
     case 'over':
-      if (playing) finish(m.wave, m.res);
+      if (playing) finish(m.wave, m.won, m.res);
       break;
   }
 }
@@ -263,6 +273,7 @@ function beginBattle() {
   playing = true;
   overAt = 0;
   view.reset();
+  view.mood = LEVELS[city].mood ?? 'day';
   view.myId = myId;
   view.myX = W / 2;
   targetX = null;
@@ -314,14 +325,15 @@ function step(now: number): boolean {
     battle.setX(myId, view.myX);
     battle.step(dt);
     view.setSnap(battle.snapshot());
-    if (battle.phase === Phase.Over && !overAt) {
+    if (battle.phase >= Phase.Over && !overAt) {
       overAt = now;
-      sfx.lose();
+      if (battle.phase === Phase.Won) sfx.wave();
+      else sfx.lose();
     }
-    if (overAt && now - overAt > 1800) {
+    if (overAt && now - overAt > (battle.phase === Phase.Won ? 2600 : 1800)) {
       const res: Result[] = [...battle.gunners.values()].map(g => [g.id, g.kills, g.earned]);
-      if (mode === 'host') sendAll({ t: 'over', wave: battle.wave, res });
-      finish(battle.wave, res);
+      if (mode === 'host') sendAll({ t: 'over', wave: battle.wave, won: battle.phase === Phase.Won, res });
+      finish(battle.wave, battle.phase === Phase.Won, res);
       if (mode === 'host') sendLobby();
       return false;
     }
@@ -358,8 +370,9 @@ function paintHud(now: number) {
   const bar = $('city-bar');
   bar.style.width = `${(100 * s.city) / CITY_MAX}%`;
   bar.style.background = s.city > 50 ? '#5df07a' : s.city > 25 ? '#ffd23f' : '#ff5a5f';
-  $('earth').classList.toggle('hot', s.city <= 25 && s.phase !== Phase.Over);
-  $('wave').textContent = String(Math.max(1, s.wave));
+  $('earth').classList.toggle('hot', s.city <= 25 && s.phase < Phase.Over);
+  const { waves, boss } = LEVELS[city];
+  $('wave').textContent = waves ? `${Math.max(1, s.wave)}/${waves}` : String(Math.max(1, s.wave));
   $('coins').textContent = String(coins);
 
   // the shop
@@ -376,13 +389,14 @@ function paintHud(now: number) {
   }
   const banner = $('banner');
   let html = '';
-  if (s.phase === Phase.Over) html = 'Earth has fallen!';
+  if (s.phase === Phase.Over) html = 'The city has fallen!';
+  else if (s.phase === Phase.Won) html = `City saved! 🎉<small>${LEVELS[city].name} is safe</small>`;
   else if (s.phase === Phase.Break)
     html =
       s.wave === 0
-        ? `Get ready! <small>UFOs in ${s.brk}…</small>`
+        ? `${LEVELS[city].name}<small>UFOs in ${s.brk}…</small>`
         : `Wave ${s.wave} beaten! 🎉<small>+${5 + 2 * s.wave} coins each · next wave in ${s.brk}</small>`;
-  else if (now - waveShownAt < 1600) html = s.wave % 5 === 0 ? `Wave ${s.wave}<small>🛸 Mothership coming!</small>` : `Wave ${s.wave}`;
+  else if (now - waveShownAt < 1600) html = s.wave === waves ? `Last wave!<small>🛸 The ${KINDS[boss].name} is coming!</small>` : s.wave % 5 === 0 ? `Wave ${s.wave}<small>🛸 A boss is coming!</small>` : `Wave ${s.wave}`;
   banner.hidden = !html;
   if (banner.innerHTML !== html) banner.innerHTML = html;
   $('hint').hidden = s.wave > 1 || (s.wave === 1 && s.phase === Phase.Play && now - waveShownAt > 6000);
@@ -426,7 +440,7 @@ function endBattleView() {
   $('hint').hidden = true;
 }
 
-function finish(wave: number, res: Result[]) {
+function finish(wave: number, won: boolean, res: Result[]) {
   endBattleView();
   const name = (id: number) => roster.find(r => r.id === id)?.name ?? 'Someone';
   const color = (id: number) => roster.find(r => r.id === id)?.color ?? '#888';
@@ -451,15 +465,18 @@ function finish(wave: number, res: Result[]) {
   });
   const reached = Math.max(1, wave);
   let best = '';
-  if (mode === 'solo') {
+  if (mode === 'solo' && !LEVELS[city].waves) {
     const prev = Number(localStorage.getItem('alien-defense-best-wave') || 0);
     if (reached > prev) {
       localStorage.setItem('alien-defense-best-wave', String(reached));
       if (prev) best = ' New best!';
     }
   }
-  $('res-title').textContent = 'Earth has fallen! 🛸';
-  $('res-sub').textContent = `${mode === 'solo' ? 'You' : 'Your team'} held out until wave ${reached}.${best}`;
+  const more = won && campaign.win(city);
+  $('again').textContent = more ? '🛸 Next city' : '🛸 Play again';
+  $('res-title').textContent = won ? 'City saved! 🎉' : 'The city has fallen! 🛸';
+  if (won) $('res-sub').textContent = more ? `Next: ${LEVELS[city + 1].name}. ${LEVELS[city + 1].note}` : 'You saved every city on Earth!';
+  else $('res-sub').textContent = `${mode === 'solo' ? 'You' : 'Your team'} held out until wave ${reached}.${best}`;
   msg(mode === 'guest' ? 'Waiting for the host to start the next battle…' : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';

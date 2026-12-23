@@ -1,5 +1,6 @@
 import { write } from '../../../shared/icons';
-import { W, FINISH, BOLT_LEN, buildLevel, rng, stormX, zapPhase, type Level } from './level';
+import { weather } from '../../../shared/levels';
+import { W, FINISH, BOLT_LEN, BOSS_GAP, LEVEL, buildLevel, rng, stormX, windAt, zapPhase, type Level, type Storm } from './level';
 import { sfx } from './audio';
 import { blend, cloud, clouds, eyeball, fillOf, finish, fire, gem, glow, lightning, mountains, outline, solid, sphere, tree, tube } from '../../../shared/real';
 
@@ -217,9 +218,9 @@ export class Race {
     if (p) p.status = 3;
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by gems (then who's ahead). */
@@ -254,11 +255,17 @@ export class Race {
       for (const s of this.level.storms) {
         if (s.popped || f.life <= 0) continue;
         if (Math.hypot(s.x - f.x, s.y - f.y) < s.r + 10) {
-          s.popped = true;
           f.life = 0;
-          this.gems += 1;
           sfx.pop();
-          this.show('💥 Storm popped! +1 💎');
+          if (s.hp && --s.hp > 0) {
+            for (let i = 0; i < 12; i++) this.parts.push({ x: f.x, y: f.y, vx: (Math.random() - 0.5) * 260, vy: -40 - Math.random() * 160, life: 0.6, max: 0.6, color: '#ffb04a', size: 5, grav: 0 });
+            continue;
+          }
+          s.popped = true;
+          const king = s.hp !== undefined;
+          this.gems += king ? 20 : 1;
+          this.show(king ? '👑 You beat the Storm King! +20 💎' : '💥 Storm popped! +1 💎', king ? 3.5 : 2.2);
+          if (king) this.shake = 0.8;
           for (let i = 0; i < 24; i++) {
             const a = Math.random() * Math.PI * 2,
               v = 60 + Math.random() * 180;
@@ -279,18 +286,21 @@ export class Race {
     // steer
     const dir = this.stun > 0 ? 0 : dirHeld();
     this.vx += (dir * SIDE - this.vx) * Math.min(1, dt * 9);
-    this.x = Math.max(R, Math.min(W - R, this.x + this.vx * dt));
+    this.x = Math.max(R, Math.min(W - R, this.x + (this.vx + windAt(this.y)) * dt));
     this.tilt = this.vx / SIDE;
 
     // fly up
     const speed = (CLIMB + (this.boost > 0 ? BOOST : 0)) * (this.stun > 0 ? 0.35 : 1) * Math.min(1, 0.4 + this.t);
     this.y += speed * dt;
+    // the Storm King won't let you past
+    const king = this.king();
+    if (king) this.y = Math.min(this.y, king.y - BOSS_GAP);
 
     // breathe fire
     if (fireEdge) {
       fireEdge = false;
       if (this.fireWait <= 0 && this.stun <= 0) {
-        this.fireWait = FIRE_EVERY;
+        this.fireWait = king && king.y - this.y < BOSS_GAP + 60 ? FIRE_EVERY * 0.55 : FIRE_EVERY;
         this.fire.push({ x: this.x, y: this.y + 30, life: 0.7 });
         sfx.fire();
       }
@@ -344,6 +354,11 @@ export class Race {
       for (let i = 0; i < 6; i++) setTimeout(() => this.firework(), i * 250);
       this.o.onOutcome({ gems: this.gems, time: this.t });
     }
+  }
+
+  /** The Storm King, until he's beaten. */
+  private king(): Storm | undefined {
+    return this.level.storms.find(s => s.hp && !s.popped);
   }
 
   private zapped() {
@@ -455,13 +470,13 @@ export class Race {
     const gy = sy(-20);
     if (gy < ch + 10) {
       mountains(ctx, cw, gy + 8, 150 * scale, 0, 5, 0.4, 0.45, '#bcd3e4');
-      for (let i = 0; i < 9; i++) tree(ctx, ((i * 0.137 + 0.03) % 1) * cw, gy + 6, (70 + ((i * 37) % 50)) * scale, i, i % 3 ? 'broad' : 'pine', 0.12, '#bcd3e4');
-      ctx.fillStyle = fillOf(ctx, 'grass', 0, gy, 190 * scale);
+      for (let i = 0; i < 9; i++) tree(ctx, ((i * 0.137 + 0.03) % 1) * cw, gy + 6, (70 + ((i * 37) % 50)) * scale, i, LEVEL.ground === 'snow' ? 'snowpine' : LEVEL.ground === 'sand' ? 'palm' : i % 3 && LEVEL.ground === 'grass' ? 'broad' : 'pine', 0.12, '#bcd3e4');
+      ctx.fillStyle = fillOf(ctx, LEVEL.ground, 0, gy, 190 * scale);
       ctx.fillRect(0, gy, cw, ch - gy + 10);
       ctx.strokeStyle = '#4c7a2c';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      for (let i = 0; i < cw; i += 4) {
+      for (let i = 0; i < cw && LEVEL.ground === 'grass'; i += 4) {
         const n = Math.abs(Math.sin(i * 12.99) * 437.5) % 1;
         ctx.moveTo(i, gy + 2);
         ctx.lineTo(i + n * 6 - 3, gy - 4 - n * 7);
@@ -481,6 +496,22 @@ export class Race {
       edge.addColorStop(1, 'rgba(10,20,50,0.42)');
       ctx.fillStyle = edge;
       ctx.fillRect(0, 0, cw, ch);
+    }
+
+    // streaks showing which way the wind blows
+    const blow = windAt(this.y);
+    if (Math.abs(blow) > 30) {
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.5, Math.abs(blow) / 420)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 14; i++) {
+        const span = cw + 160;
+        const px = ((((i * 197 + now * blow * 3.4) % span) + span) % span) - 80;
+        const py = (((i * 83 + camY * 0.6 * scale) % ch) + ch) % ch;
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(px + 30, py - 5, px + 64, py + 2);
+      }
+      ctx.stroke();
     }
 
     // height marks every 100 m
@@ -535,6 +566,7 @@ export class Race {
       const ph = zapPhase(s, this.t);
       if (ph === 2) lightning(ctx, sx(s.x), y, sx(s.x), y + BOLT_LEN * scale, 5 * scale, now * 18);
       drawStorm(ctx, sx(s.x), y, s.r * scale, ph, now);
+      if (s.hp) drawKing(ctx, sx(s.x), y, s.r * scale, s.hp / LEVEL.boss!, (this.x - s.x) / W, now);
     }
 
     // fireballs
@@ -573,6 +605,7 @@ export class Race {
     }
 
     finish(ctx, cw, ch, 'rgba(255,236,196,0.2)', 0.38);
+    weather(ctx, cw, ch, now, LEVEL.mood, this.camY);
 
     // friends off the top or bottom of the screen: an arrow at the edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -620,7 +653,7 @@ export class Race {
         ctx.fillStyle = '#fff';
         ctx.strokeStyle = 'rgba(20,20,70,0.6)';
         ctx.lineWidth = 4;
-        const line = 'Grab gems, dodge storms, reach the castle!';
+        const line = LEVEL.note;
         write(ctx, line, cw / 2, ch * 0.4 + 48, undefined, 'stroke');
         write(ctx, line, cw / 2, ch * 0.4 + 48);
       }
@@ -870,6 +903,32 @@ function drawStorm(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
     ctx.lineTo(px - 2, py + r * 0.22);
   }
   ctx.stroke();
+}
+
+/** The Storm King's crown, glowing eyes and mouth, and how much fight he has left (0 to 1). */
+function drawKing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, left: number, look: number, now: number) {
+  for (const d of [-1, 1]) {
+    const ex = x + d * r * 0.36,
+      ey = y - r * 0.02;
+    glow(ctx, ex, ey, r * 0.5, left < 0.4 ? '#ff5a3a' : '#9fc4ff', 0.9);
+    solid(ctx, outline([[ex - d * r * 0.24, ey + r * 0.02], [ex, ey - r * 0.12], [ex + d * r * 0.24, ey - r * 0.16], [ex + d * r * 0.1, ey + r * 0.14], [ex - d * r * 0.1, ey + r * 0.14]]), '#e8f2ff', r * 0.05);
+    ctx.fillStyle = '#0c1230';
+    ctx.beginPath();
+    ctx.arc(ex + look * r * 0.12, ey + r * 0.02, r * 0.07, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#070912';
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.44, r * 0.32, r * (0.1 + 0.05 * Math.sin(now * 5)), 0, 0, 7);
+  ctx.fill();
+  const top = y - r * 0.5;
+  const band = outline([[x - r * 0.5, top + r * 0.12], [x - r * 0.62, top - r * 0.42], [x - r * 0.28, top - r * 0.14], [x, top - r * 0.58], [x + r * 0.28, top - r * 0.14], [x + r * 0.62, top - r * 0.42], [x + r * 0.5, top + r * 0.12]]);
+  solid(ctx, band, fillOf(ctx, 'metal', x, top, r, '#d9a02a'), r * 0.1, 0.4);
+  for (const d of [-0.3, 0, 0.3]) gem(ctx, x + d * r, top, r * 0.09, d ? '#3f7fe0' : '#c0283a');
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - r, y - r * 1.4, r * 2, r * 0.13);
+  ctx.fillStyle = '#d8402c';
+  ctx.fillRect(x - r, y - r * 1.4, r * 2 * left, r * 0.13);
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

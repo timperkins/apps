@@ -1,6 +1,7 @@
 import { write } from '../../../shared/icons';
 import { body, drawRobot, gadget, maxHp, type Build } from './parts';
-import { ARENA, F, PIT_OPEN, PIT_START, type Snap } from './sim';
+import { weather, type Mood } from '../../../shared/levels';
+import { ARENA, F, PIT_OPEN, PIT_START, SAW_R, sawsAt, type Snap } from './sim';
 import { sfx } from './audio';
 import { fillOf, finish, glow, puff, shadow, solid, tube } from '../../../shared/real';
 
@@ -42,6 +43,9 @@ export class View {
   private lastCount = 99;
   /** Smooth toward snapshots (for guests, whose snapshots come 20 times a second). */
   smooth = false;
+  /** Big saws rolling round the floor, and the weather, in tournament fights. */
+  saws = 0;
+  mood: Mood = 'day';
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -187,6 +191,7 @@ export class View {
     this.drawParticles(dt);
     ctx.restore();
     finish(ctx, w, h, 'rgba(255,220,170,0.1)', 0.6);
+    weather(ctx, w, h, performance.now() / 1000, this.mood, 0, 0.5);
     this.drawOverlay(w, h);
   }
 
@@ -333,6 +338,25 @@ export class View {
   private drawThings() {
     const ctx = this.ctx;
     const s = this.snap!;
+    for (const [x, y] of sawsAt(s.t, this.saws)) {
+      // the slot it stands in, then the blade
+      shadow(ctx, x + 4, y + 6, SAW_R * 2.4, SAW_R * 2.2, 0.8);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(this.clock * 14);
+      const blade = new Path2D();
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        blade.lineTo(Math.cos(a) * SAW_R * 0.84, Math.sin(a) * SAW_R * 0.84);
+        blade.lineTo(Math.cos(a + 0.24) * SAW_R * 1.06, Math.sin(a + 0.24) * SAW_R * 1.06);
+      }
+      blade.closePath();
+      solid(ctx, blade, fillOf(ctx, 'metal', 0, 0, 80, '#9aa3ad'), 6, 0.45);
+      const hub = new Path2D();
+      hub.arc(0, 0, SAW_R * 0.34, 0, Math.PI * 2);
+      solid(ctx, hub, fillOf(ctx, 'metal', 0, 0, 50, '#a33a26'), 5, 0.3);
+      ctx.restore();
+    }
     for (const [x, y, armed] of s.m) {
       shadow(ctx, x + 3, y + 4, 19, 17, 0.8);
       const shell = new Path2D();

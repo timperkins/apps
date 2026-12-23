@@ -1,6 +1,7 @@
 import { write } from '../../../shared/icons';
+import { weather, type Mood } from '../../../shared/levels';
 import { sfx } from './audio';
-import { BOSS, FIRE_EVERY, FxKind, GROUND, H, KINDS, Phase, W, towerTop, type Snap } from './game';
+import { FIRE_EVERY, OVERLORD, QUEEN, SHIELD, FxKind, GROUND, H, KINDS, Phase, W, isBoss, towerTop, type Snap } from './game';
 import { blend, clouds, fillOf, finish, fire, glow, outline, paint, planet, puff, shadow, solid, sphere, tire, tube } from '../../../shared/real';
 
 // Draws the battle from snapshots. Positions glide toward the latest snapshot so a guest's screen
@@ -72,6 +73,7 @@ export class View {
   private oy = 0;
   /** Screen pixels at the bottom covered by the buy buttons. */
   bottomPad = 0;
+  mood: Mood = 'day';
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -354,6 +356,7 @@ export class View {
     ctx.globalAlpha = 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(ctx, cw, ch, 'rgba(180,190,255,0.12)', 0.5);
+    weather(ctx, cw, ch, this.time, this.mood, 0, 0.4);
   }
 
   private beam(x1: number, y1: number, x2: number, y2: number, color: string, alpha: number, width = 1.5) {
@@ -444,7 +447,7 @@ export class View {
     ctx.save();
     ctx.translate(x, y);
     if (u.k === 1) ctx.rotate(Math.sin(this.time * 6 + x) * 0.2);
-    if (u.k === BOSS) glow(ctx, 0, r * 0.3, r * 1.4, kind.color, 0.35);
+    if (isBoss(u.k)) glow(ctx, 0, r * 0.3, r * 1.4, kind.color, 0.35);
     // the engine's glow underneath
     glow(ctx, 0, r * 0.35, r * 0.9, blend(kind.color, '#ffffff', 0.3), 0.6 + 0.2 * Math.sin(this.time * 9 + x));
     // the pilot, behind thick glass
@@ -493,7 +496,7 @@ export class View {
       ctx.stroke();
     }
     // blinking lights
-    const lights = u.k === BOSS ? 9 : 5;
+    const lights = isBoss(u.k) ? 9 : 5;
     for (let i = 0; i < lights; i++) {
       const lx = -r * 0.75 + (i * r * 1.5) / (lights - 1);
       const on = Math.floor(this.time * 6 + i) % 2 === 0;
@@ -503,12 +506,41 @@ export class View {
       ctx.arc(lx, r * 0.05 + r * 0.2 * Math.sqrt(1 - (lx / r) ** 2), Math.max(1.1, r * 0.045), 0, Math.PI * 2);
       ctx.fill();
     }
-    if (u.k === 3 || u.k === BOSS) {
+    if (u.k === 3 || isBoss(u.k)) {
       ctx.strokeStyle = 'rgba(255,255,255,0.5)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 1.08, r * 0.44, 0, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    if (u.k === SHIELD) {
+      // an energy bubble that fades as it takes hits
+      const a = 0.25 + 0.6 * (u.hp / 100);
+      ctx.strokeStyle = `rgba(150,220,255,${a})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.1, r * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(120,200,255,${a * 0.2})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.1, r, Math.PI * 1.1, Math.PI * 1.45);
+      ctx.stroke();
+    } else if (u.k === QUEEN) {
+      // egg pods hanging under the hive
+      for (let i = -2; i <= 2; i++) {
+        const sway = Math.sin(this.time * 2 + i) * 3;
+        solid(ctx, tube([[i * r * 0.28, r * 0.2], [i * r * 0.3 + sway, r * 0.42], [i * r * 0.3 + sway, r * 0.6]], [r * 0.03, r * 0.05, r * 0.1]), fillOf(ctx, 'leather', 0, 0, r, '#7c9a3c'), r * 0.05, 0.4);
+        glow(ctx, i * r * 0.3 + sway, r * 0.6, r * 0.2, '#d8ff7a', 0.5 + 0.3 * Math.sin(this.time * 4 + i * 2));
+      }
+    } else if (u.k === OVERLORD) {
+      // steel spikes round the rim and a burning red core
+      for (let i = 0; i < 9; i++) {
+        const px = -r * 0.92 + (i * r * 1.84) / 8;
+        const py = r * 0.3 * Math.sqrt(Math.max(0, 1 - (px / r) ** 2));
+        solid(ctx, outline([[px - r * 0.07, py], [px, py + r * 0.3], [px + r * 0.07, py]]), fillOf(ctx, 'metal', 0, 0, r, '#7a3a40'), r * 0.04, 0.4);
+      }
+      glow(ctx, 0, r * 0.2, r * 0.5, '#ff2a20', 0.7 + 0.3 * Math.sin(this.time * 7));
     }
     ctx.restore();
     if (u.hp < 100) {

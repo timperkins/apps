@@ -1,3 +1,4 @@
+import type { Stage } from '../../../shared/levels';
 import { body, drive, gadget, maxHp, topSpeed, weapon, type Build } from './parts';
 
 // The fight itself. Only one device runs it (yours in solo, the host's with friends); everyone
@@ -11,6 +12,47 @@ export const PIT_MAX = 270;
 export const PIT_OPEN = 15;
 export const GROW_AT = 40;
 export const TIME_LIMIT = 150;
+
+/** How a fight is set up. A quick battle or one with friends uses PLAIN. */
+export interface Rules {
+  /** Armor and hitting power of the computer robots (1 is normal). */
+  hp: number;
+  dmg: number;
+  /** Computer robots work together against you. */
+  team?: boolean;
+  /** Big saws that roll round the arena floor. */
+  saws?: number;
+}
+export const PLAIN: Rules = { hp: 1, dmg: 1 };
+
+type Rival = [name: string, body: string, drive: string, weapon: string, gadget: string];
+export interface Bout extends Stage, Rules {
+  rivals: Rival[];
+}
+
+/** The tournament. */
+export const BOUTS: Bout[] = [
+  { name: 'Scrapyard', note: 'Two rusty robots. A good warm-up.', rivals: [['Rusty', 'scout', 'wheels', 'hammer', 'boost'], ['Clanky', 'brawler', 'treads', 'saw', 'repair']], hp: 0.6, dmg: 0.6 },
+  { name: 'Laser league', note: 'They shoot from far away. Get close!', rivals: [['Zapper', 'scout', 'hover', 'blaster', 'boost'], ['Prism', 'wedge', 'wheels', 'blaster', 'shield'], ['Bolt', 'brawler', 'legs', 'blaster', 'mine']], hp: 0.75, dmg: 0.75 },
+  { name: 'Saw floor', note: 'Giant saws roll round the arena.', rivals: [['Chomper', 'brawler', 'legs', 'saw', 'boost'], ['Gizmo', 'wedge', 'wheels', 'flipper', 'boost'], ['Torque', 'tank', 'treads', 'hammer', 'repair']], hp: 0.85, dmg: 0.85, saws: 2 },
+  { name: 'Champion: Goliath', note: 'A robot as big as a truck. Dodge the hammer!', mood: 'dusk', rivals: [['GOLIATH', 'titan', 'treads', 'hammer', 'repair']], hp: 1, dmg: 1.1, team: true },
+  { name: 'The gang', note: 'Three robots, all after you.', rivals: [['Nip', 'scout', 'wheels', 'saw', 'boost'], ['Tuck', 'scout', 'hover', 'flipper', 'boost'], ['Zip', 'scout', 'legs', 'blaster', 'mine']], hp: 0.6, dmg: 0.7, team: true },
+  { name: 'Fire pit', note: 'Flamethrowers and rolling saws.', mood: 'embers', rivals: [['Scorch', 'tank', 'treads', 'flame', 'shield'], ['Ember', 'wedge', 'hover', 'flame', 'boost'], ['Cinder', 'brawler', 'legs', 'flame', 'repair'], ['Ash', 'scout', 'wheels', 'rocket', 'mine']], hp: 0.95, dmg: 1, saws: 3 },
+  { name: 'Champion: Inferno', note: 'A giant flamethrower with two helpers.', mood: 'embers', rivals: [['INFERNO', 'titan', 'wheels', 'flame', 'shield'], ['Spark', 'scout', 'hover', 'blaster', 'boost'], ['Flint', 'scout', 'legs', 'blaster', 'boost']], hp: 0.85, dmg: 0.85, team: true },
+  { name: 'Rocket rain', note: 'Four rocket launchers. Never stand still.', mood: 'fog', rivals: [['Boomer', 'tank', 'treads', 'rocket', 'mine'], ['Fuse', 'brawler', 'hover', 'rocket', 'boost'], ['Blast', 'wedge', 'legs', 'rocket', 'mine'], ['Kaboom', 'scout', 'wheels', 'rocket', 'shield']], hp: 1.05, dmg: 1.1, saws: 2 },
+  { name: 'Twin titans', note: 'Two giants at once. Use the pit!', mood: 'storm', rivals: [['CASTOR', 'titan', 'legs', 'saw', 'boost'], ['POLLUX', 'titan', 'treads', 'rocket', 'mine']], hp: 0.7, dmg: 0.9, team: true },
+  { name: 'Grand final: Omega', note: 'The champion of champions, and saws everywhere.', mood: 'night', rivals: [['OMEGA', 'titan', 'legs', 'hammer', 'repair'], ['Alpha', 'tank', 'treads', 'blaster', 'shield']], hp: 1.15, dmg: 1.15, team: true, saws: 3 },
+];
+
+export const SAW_R = 34;
+/** Where the rolling saws are at time t. The same on every device. */
+export function sawsAt(t: number, n = 0): [x: number, y: number][] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = Math.max(0, t) * 0.42 + (i / n) * Math.PI * 2;
+    const out = 345 + Math.sin(Math.max(0, t) * 0.7 + i * 2) * 75;
+    return [MID + Math.cos(a) * out, MID + Math.sin(a) * out];
+  });
+}
 
 export interface Input {
   /** Stick, -1..1 each. */
@@ -48,6 +90,8 @@ export interface Bot {
   lastHitBy: number;
   lastHitT: number;
   outAt: number;
+  /** A floor saw can't cut you again until then. */
+  sawT: number;
   dmg: number;
   kos: number;
   input: Input;
@@ -115,13 +159,16 @@ export class Arena {
   mines: Mine[] = [];
   events: Ev[] = [];
 
-  constructor(entries: { id: number; build: Build; human: boolean }[]) {
+  constructor(
+    entries: { id: number; build: Build; human: boolean }[],
+    readonly rules: Rules = PLAIN,
+  ) {
     const n = entries.length;
     entries.forEach((e, i) => {
       const ang = (i / n) * Math.PI * 2 + Math.PI / 2;
       const x = MID + Math.cos(ang) * 340,
         y = MID + Math.sin(ang) * 340;
-      const max = maxHp(e.build);
+      const max = Math.round(maxHp(e.build) * (e.human ? 1 : rules.hp));
       this.bots.push({
         id: e.id,
         build: e.build,
@@ -148,6 +195,7 @@ export class Arena {
         lastHitBy: -1,
         lastHitT: -99,
         outAt: 0,
+        sawT: 0,
         dmg: 0,
         kos: 0,
         input: { x: 0, y: 0, atk: false, gad: 0 },
@@ -210,6 +258,14 @@ export class Arena {
     this.moveShots(dt);
     this.moveMines(dt);
     for (const b of this.bots) if (b.alive) this.hazards(b);
+    for (const [x, y] of sawsAt(this.t, this.rules.saws))
+      for (const b of this.bots) {
+        const d = dist(x, y, b.x, b.y);
+        if (!b.alive || d > SAW_R + body(b.build).r || b.sawT > this.t) continue;
+        b.sawT = this.t + 0.6;
+        this.events.push([0, (x + b.x) / 2, (y + b.y) / 2]);
+        this.hurt(b, 16, this.t - b.lastHitT < 2 ? b.lastHitBy : -1, ((b.x - x) / (d || 1)) * 420, ((b.y - y) / (d || 1)) * 420);
+      }
   }
 
   private drive(b: Bot, dt: number) {
@@ -477,7 +533,9 @@ export class Arena {
     }
     // computer robots hit a little softer, so a solo fight is fair
     const by = from >= 0 ? this.get(from) : undefined;
-    if (by && !by.human) dmg *= 0.75;
+    if (by && !by.human) dmg *= 0.75 * this.rules.dmg;
+    // a gang doesn't hurt its own
+    if (by && by !== o && this.rules.team && !by.human && !o.human) dmg *= 0.1;
     const bd = body(o.build);
     const shove = drive(o.build).grip * (bd.id === 'wedge' ? 0.5 : 1) / bd.mass;
     o.vx += kx * shove;
@@ -510,7 +568,7 @@ export class Arena {
   private brain(b: Bot, dt: number) {
     b.think -= dt;
     b.retarget -= dt;
-    const others = this.bots.filter(o => o.alive && o.id !== b.id);
+    const others = this.bots.filter(o => o.alive && o.id !== b.id && (!this.rules.team || o.human));
     if (!others.length) {
       b.input = { ...b.input, x: 0, y: 0, atk: false };
       return;
@@ -563,6 +621,14 @@ export class Arena {
       // and go around it, not through it
       mx += (-pdy / pd) * b.strafe * 0.6;
       my += (pdx / pd) * b.strafe * 0.6;
+    }
+    for (const [x, y] of sawsAt(this.t + 0.3, this.rules.saws)) {
+      const sd = dist(x, y, b.x, b.y) || 1;
+      const near = SAW_R + r + 55 - sd;
+      if (near > 0) {
+        mx += ((b.x - x) / sd) * (near / 25);
+        my += ((b.y - y) / sd) * (near / 25);
+      }
     }
     const edge = 60 + r;
     if (b.x < edge) mx += (edge - b.x) / 40;

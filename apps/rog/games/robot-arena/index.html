@@ -24,6 +24,7 @@
       <div class="stat"><span>💥</span><b id="kos">0</b></div>
       <button id="mute" class="round" aria-label="Sound on or off">🔊</button>
     </div>
+    <div id="bout" hidden></div>
     <p id="spectate" hidden>You're out! Watching the rest of the fight…</p>
 
     <div id="controls" hidden>
@@ -39,11 +40,12 @@
         <canvas id="preview" class="preview" width="240" height="200"></canvas>
         <div id="build-line" class="build-line"></div>
         <button id="to-garage" class="big alt">🔧 Build your robot</button>
+        <button id="solo" class="big">🏆 Fight in the tournament</button>
+        <button id="quick" class="big alt">⚔️ Quick battle</button>
         <div class="stepper">
           <span>Computer robots</span>
           <button id="bots-minus" class="small">−</button><b id="bots-n">3</b><button id="bots-plus" class="small">+</button>
         </div>
-        <button id="solo" class="big">⚔️ Battle!</button>
         <button id="host" class="big green">👥 Battle friends</button>
         <div class="join">
           <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" />

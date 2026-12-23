@@ -4,6 +4,7 @@ import { write } from '../../../shared/icons';
 import {
   CROWN,
   EMPTY,
+  IRON,
   LAUNCH_Y,
   PLOT_H,
   PLOT_W,
@@ -182,6 +183,21 @@ export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number,
       ctx.lineTo(sx + s * 0.8, sy + s * 0.35);
       ctx.stroke();
     }
+  } else if (kind === IRON) {
+    // a riveted iron plate, more dented with every hit
+    ctx.fillStyle = fillOf(ctx, 'metal', sx + seed * 41, sy, 80, '#59616c');
+    ctx.fillRect(sx, sy, s, s);
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(16,18,22,0.85)';
+    ctx.lineWidth = Math.max(1, s * 0.07);
+    ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, s - ctx.lineWidth, s - ctx.lineWidth);
+    ctx.fillStyle = '#aab2bd';
+    for (const [rx, ry] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+      ctx.beginPath();
+      ctx.arc(sx + s * rx, sy + s * ry, Math.max(1, s * 0.07), 0, 7);
+      ctx.fill();
+    }
+    for (let k = 0; k < dmg; k++) puff(ctx, sx + s * (0.3 + ((k * 37 + seed * 13) % 50) / 100), sy + s * (0.3 + ((k * 53 + seed * 7) % 45) / 100), s * 0.3, '#0b0c10', 0.7);
   } else if (kind === CROWN) drawCrown(ctx, sx, sy, s);
 }
 
@@ -448,5 +464,5 @@ export function drawParticles(ctx: CanvasRenderingContext2D, list: Particle[], c
 export const drawFinish = finish;
 
 export function blockColor(kind: Cell) {
-  return kind === STONE ? STONE_COL[1] : kind === CROWN ? '#ffcc1f' : WOOD_COL[0];
+  return kind === IRON ? '#59616c' : kind === STONE ? STONE_COL[1] : kind === CROWN ? '#ffcc1f' : WOOD_COL[0];
 }

@@ -1,8 +1,10 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Snap } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
+import { LEVELS, setLevel } from './level';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
 // Screens and the room: solo, hosting (your device runs the room), or joining a friend's room.
@@ -41,12 +43,17 @@ function paintSwatches() {
 paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Penguin';
 
+const campaign = new Campaign('penguin-slide', LEVELS, $('solo'));
+/** The level now being played (or last played). */
+let playing = 0;
+
 function showBest() {
-  const t = Number(localStorage.getItem('penguin-slide-best-time') || 0);
-  const f = Number(localStorage.getItem('penguin-slide-best-fish') || 0);
+  const t = Number(localStorage.getItem(campaign.key('penguin-slide-best-time')) || 0);
+  const f = Number(localStorage.getItem(campaign.key('penguin-slide-best-fish')) || 0);
   $('best').textContent = t ? `Your best solo slide: ${t.toFixed(1)} s · most fish: ${f} 🐟` : '';
 }
 showBest();
+campaign.onPick = showBest;
 
 // ---- the room ----
 
@@ -76,7 +83,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Racer[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; level: number; racers: number[] }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'done'; o: Outcome }
@@ -94,7 +101,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRace(Math.floor(Math.random() * 2 ** 31), campaign.pick, [0]);
 };
 
 $('host').onclick = async () => {
@@ -211,8 +218,9 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRace(seed, ids);
+  const level = campaign.pick;
+  sendAll({ t: 'start', seed, level, racers: ids });
+  beginRace(seed, level, ids);
   sendLobby();
 }
 
@@ -241,7 +249,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRace(m.seed, m.level, m.racers);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -254,8 +262,9 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(seed: number, ids: number[]) {
+function beginRace(seed: number, level: number, ids: number[]) {
   race?.stop();
+  playing = setLevel(level);
   racing = true;
   racers = ids.slice();
   outcomes.clear();
@@ -264,6 +273,7 @@ function beginRace(seed: number, ids: number[]) {
   const others = roster.filter(r => ids.includes(r.id) && r.id !== myId);
   race = new Race({ canvas, seed, me, others, onOutcome: o => onMyOutcome(o) });
   race.start();
+  race.show(campaign.title(playing), 3);
   // for automated playtests: ?test puts the race on window
   if (new URLSearchParams(location.search).has('test')) (window as unknown as { race: Race }).race = race;
   showScreen(null);
@@ -276,10 +286,10 @@ function beginRace(seed: number, ids: number[]) {
 
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
-    const prev = Number(localStorage.getItem('penguin-slide-best-time') || 0);
-    if (!prev || o.time < prev) localStorage.setItem('penguin-slide-best-time', String(o.time));
-    const prevF = Number(localStorage.getItem('penguin-slide-best-fish') || 0);
-    if (o.fish > prevF) localStorage.setItem('penguin-slide-best-fish', String(o.fish));
+    const prev = Number(localStorage.getItem(campaign.key('penguin-slide-best-time', playing)) || 0);
+    if (!prev || o.time < prev) localStorage.setItem(campaign.key('penguin-slide-best-time', playing), String(o.time));
+    const prevF = Number(localStorage.getItem(campaign.key('penguin-slide-best-fish', playing)) || 0);
+    if (o.fish > prevF) localStorage.setItem(campaign.key('penguin-slide-best-fish', playing), String(o.fish));
     setTimeout(() => finish([[0, o]]), 2400);
   } else if (mode === 'host') {
     outcomes.set(0, o);
@@ -347,6 +357,9 @@ function finish(res: [number, Outcome][]) {
     lines.push(`🐟 Most fish: ${fishiest[0] === myId ? 'you' : name(fishiest[0])} (${fishiest[1].fish})`);
   if (mode === 'guest') lines.push('Waiting for the host to start the next race…');
   msg(lines.join(' · '), 'res-msg');
+  // finishing opens the next level, and the button goes straight there
+  const more = mine ? campaign.win(playing) : false;
+  $('again').textContent = more ? '🐧 Next level' : '🐧 Race again';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

@@ -1,4 +1,5 @@
 import { write } from '../../../shared/icons';
+import type { Stage } from '../../../shared/levels';
 import { sfx } from './audio';
 import {
   T,
@@ -67,7 +68,31 @@ export interface Snap {
 }
 
 export const HIDE_TIME = 15;
-export const SEEK_TIME = 120;
+
+/** One night in the house. Friends playing together use the clock, the dark, the speeds and the candy goal. */
+export interface Night extends Stage {
+  /** Seconds the hiders have to last. */
+  secs: number;
+  /** Robot ghosts when you hide on your own, and robot hiders when you're the ghost. */
+  ghosts: number;
+  hiders: number;
+  /** How far lights reach, and how fast robot ghosts walk (1 is normal). */
+  light: number;
+  pace: number;
+  /** Candy the hiders must collect between them to win. */
+  candy: number;
+}
+
+export const NIGHTS: Night[] = [
+  { name: 'First night', note: 'Stay safe until the clock runs out.', secs: 120, ghosts: 1, hiders: 5, light: 1, pace: 1, candy: 0 },
+  { name: 'Sweet tooth', note: 'The hiders must find 10 candies before time is up!', secs: 120, ghosts: 1, hiders: 5, light: 1, pace: 1, candy: 10 },
+  { name: 'Two ghosts', note: 'Old Boo brought a friend.', secs: 120, ghosts: 2, hiders: 6, light: 1, pace: 1, candy: 0 },
+  { name: 'Lights out', note: 'It is darker, and you can hardly see.', secs: 130, ghosts: 2, hiders: 6, light: 0.74, pace: 1, candy: 0 },
+  { name: 'Candy hunt', note: 'Find 18 candies while two ghosts hunt you.', secs: 150, ghosts: 2, hiders: 6, light: 0.9, pace: 1, candy: 18 },
+  { name: 'Angry ghosts', note: 'They are faster tonight. Keep hiding!', secs: 140, ghosts: 2, hiders: 7, light: 0.9, pace: 1.18, candy: 0 },
+  { name: 'Ghost party', note: 'Three ghosts and 20 candies to find.', secs: 170, ghosts: 3, hiders: 7, light: 0.85, pace: 1.05, candy: 20 },
+  { name: 'Midnight', note: 'Four fast ghosts in the dark. Can you last?', secs: 180, ghosts: 4, hiders: 8, light: 0.72, pace: 1.15, candy: 12 },
+];
 const HIDE_MAX = 15; // seconds a hider can stay in one spot before they need air
 const CANDY = 30;
 const R = 13; // body radius
@@ -108,6 +133,7 @@ export interface GameOpts {
   canvas: HTMLCanvasElement;
   seed: number;
   players: Player[];
+  night: Night;
   myId: number;
   /** true on the device that referees (host or solo) */
   referee: boolean;
@@ -478,6 +504,13 @@ export class Game {
     return [Math.round(me.x), Math.round(me.y), me.hid, me.searchT > 0 ? me.searchSpot : -1];
   }
 
+  /** Candy the hiders have found between them. */
+  candyFound() {
+    let n = 0;
+    for (const c of this.chars.values()) n += c.candy;
+    return n;
+  }
+
   kidsLeft() {
     let n = 0;
     for (const c of this.chars.values()) if (c.role === 0) n++;
@@ -505,10 +538,10 @@ export class Game {
       this.left -= dt;
       if (this.phase === 0 && this.left <= 0) {
         this.phase = 1;
-        this.left = SEEK_TIME;
+        this.left = this.o.night.secs;
         this.seekStarts();
       } else if (this.phase === 1 && this.left <= 0) {
-        this.end(true);
+        this.end(this.candyFound() >= this.o.night.candy);
         return;
       }
       if (this.phase === 0 && before !== Math.ceil(this.left) && Math.ceil(this.left) <= 3) sfx.beep();
@@ -522,7 +555,7 @@ export class Game {
     if (this.phase === 2) return;
 
     // lightning, on everyone's screen at about the same time
-    const elapsed = this.phase === 1 ? SEEK_TIME - this.left : 0;
+    const elapsed = this.phase === 1 ? this.o.night.secs - this.left : 0;
     if (this.phase === 1 && elapsed > this.nextBolt) {
       this.nextBolt = elapsed + 25 + this.boltRand() * 12;
       this.flash = 0.35;
@@ -689,10 +722,10 @@ export class Game {
     }
     const target = c.chase >= 0 ? this.chars.get(c.chase) : undefined;
     if (target && target.role === 0 && target.hid < 0) {
-      if (canSee(c.x, c.y, target.x, target.y)) this.walkTo(c, target.x, target.y, 140, dt);
+      if (canSee(c.x, c.y, target.x, target.y)) this.walkTo(c, target.x, target.y, 140 * this.o.night.pace, dt);
       else {
         if (!c.route.length || c.think <= 0) c.route = path(c.x, c.y, Math.floor(target.x / T), Math.floor(target.y / T));
-        this.follow(c, 140, dt);
+        this.follow(c, 140 * this.o.night.pace, dt);
       }
       return;
     }
@@ -706,7 +739,7 @@ export class Game {
       }
       if (!c.route.length) c.route = path(c.x, c.y, s.tx, s.ty);
       if (!c.route.length) c.goalSpot = -1;
-      this.follow(c, 130, dt);
+      this.follow(c, 130 * this.o.night.pace, dt);
       return;
     }
     // wander, and peek into furniture along the way
@@ -736,7 +769,7 @@ export class Game {
         c.route = path(c.x, c.y, tx, ty);
       }
     }
-    this.follow(c, 115, dt);
+    this.follow(c, 115 * this.o.night.pace, dt);
   }
 
   private kidBot(c: Char, dt: number) {
@@ -989,7 +1022,7 @@ export class Game {
     ctx.restore();
 
     // the dark, with a light around you
-    const light = amGhost ? LIGHT_GHOST : LIGHT_KID;
+    const light = (amGhost ? LIGHT_GHOST : LIGHT_KID) * this.o.night.light;
     const d = this.dark;
     if (d.width !== cv.width || d.height !== cv.height) {
       d.width = cv.width;

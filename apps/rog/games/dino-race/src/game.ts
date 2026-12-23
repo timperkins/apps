@@ -1,7 +1,8 @@
 import { write } from '../../../shared/icons';
-import { FINISH, buildTrack, gapAt, rng, type Thing, type Track } from './track';
+import { weather } from '../../../shared/levels';
+import { FINISH, FLYER_LOW, LEVEL, METEOR_LAND, buildTrack, gapAt, meteorHeight, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
-import { boulder, eyeball, fillOf, finish, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../../shared/real';
+import { blend, boulder, eyeball, fillOf, finish, fire, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../../shared/real';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
@@ -28,6 +29,10 @@ const BACK = 20,
   TALL = 44;
 const ROAR_TIME = 2;
 const PAD_TIME = 1.1;
+/** The hunter never falls further behind than this. */
+const HUNT_FAR = 620;
+/** How far back it drops after it knocks you down, or when you ROAR at it. */
+const HUNT_BACK = 460;
 
 export interface Racer {
   id: number;
@@ -166,6 +171,9 @@ export class Race {
   private phase = 0;
   private finishTime = 0;
   private smashed = new Set<Thing>();
+  /** The giant rex behind you, on levels that have one. */
+  private hunter = -HUNT_FAR;
+  private hunterScared = 0;
   // the rest
   readonly others = new Map<number, Other>();
   private parts: Particle[] = [];
@@ -318,7 +326,11 @@ export class Race {
         this.shake = 0.4;
         sfx.roar();
         navigator.vibrate?.(120);
-        this.show('ROAAAR! 🦖', 1.2);
+        if (LEVEL.chase && this.x - this.hunter < 420) {
+          this.hunter = this.x - HUNT_BACK - 120;
+          this.hunterScared = 1.2;
+          this.show('You scared it off! 🦖', 1.4);
+        } else this.show('ROAAAR! 🦖', 1.2);
       }
     }
 
@@ -329,6 +341,8 @@ export class Race {
     else if (racing && this.inMud && this.ground) target = MUD;
     const k = target > this.vx ? 2.6 : 9;
     this.vx += (target - this.vx) * Math.min(1, dt * k);
+
+    if (racing && LEVEL.chase) this.hunt(dt, LEVEL.chase);
 
     // jump (with a little grace before landing and after running off an edge)
     if (jumpEdge) {
@@ -370,7 +384,7 @@ export class Race {
       this.splash(this.x, this.o.me.color);
       sfx.splash();
       navigator.vibrate?.(150);
-      this.show('Splash! 💦', 1.1);
+      this.show(LEVEL.river === 'lava' ? 'Hot hot hot! 🌋' : 'Splash! 💦', 1.1);
       return;
     }
 
@@ -390,7 +404,7 @@ export class Race {
           this.fastT = Math.max(this.fastT, PAD_TIME);
           sfx.boost();
         }
-      } else if (racing && !this.smashed.has(th) && this.y < th.h - 3) {
+      } else if (racing && !this.smashed.has(th) && this.y < th.h - 3 && (th.kind !== 'flyer' || this.y + TALL > FLYER_LOW)) {
         if (this.fastT > 0) {
           // going fast smashes straight through
           this.smashed.add(th);
@@ -435,6 +449,28 @@ export class Race {
     }
   }
 
+  /** The giant rex: a little slower than a clean run, so only mistakes let it catch up. */
+  private hunt(dt: number, pace: number) {
+    this.hunterScared -= dt;
+    if (this.t < 2) return;
+    const near = this.x - this.hunter;
+    this.hunter += (near > HUNT_FAR ? Math.max(this.vx, SPEED * pace) : this.hunterScared > 0 ? 60 : SPEED * pace) * dt;
+    this.hunter = Math.max(this.hunter, this.x - HUNT_FAR - 40);
+    if (this.x - this.hunter < 105 && this.invuln <= 0) {
+      this.hunter = this.x - HUNT_BACK;
+      this.stumbleT = 0.8;
+      this.invuln = 1.6;
+      this.vx *= 0.3;
+      this.vy = 320;
+      this.ground = false;
+      this.roar *= 0.5;
+      this.shake = 0.6;
+      sfx.roar();
+      navigator.vibrate?.(200);
+      this.show('CHOMP! It got your tail!', 1.6);
+    }
+  }
+
   private dust(x: number, y: number, color: string) {
     this.parts.push({ x: x + (Math.random() - 0.5) * 30, y: y + 2, vx: (Math.random() - 0.5) * 80, vy: 20 + Math.random() * 60, life: 0.45, max: 0.45, color, size: 3 + Math.random() * 3, grav: 300 });
   }
@@ -443,14 +479,14 @@ export class Race {
     for (let i = 0; i < 26; i++) {
       const a = Math.PI * (0.15 + Math.random() * 0.7),
         v = 150 + Math.random() * 260;
-      this.parts.push({ x, y: -20, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.8, max: 0.8, color: i % 3 ? '#8fdcff' : color, size: 3 + Math.random() * 3, grav: 900 });
+      this.parts.push({ x, y: -20, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.8, max: 0.8, color: i % 3 ? (LEVEL.river === 'lava' ? '#ff8a2a' : '#8fdcff') : color, size: 3 + Math.random() * 3, grav: 900 });
     }
   }
 
   private smash(th: Thing) {
     sfx.smash();
     this.shake = 0.25;
-    const color = th.kind === 'log' ? '#8a5a2b' : '#8d8d96';
+    const color = th.kind === 'log' ? '#8a5a2b' : th.kind === 'flyer' ? '#7a6a52' : '#8d8d96';
     for (let i = 0; i < 18; i++)
       this.parts.push({ x: th.x + Math.random() * th.w, y: Math.random() * th.h, vx: 80 + Math.random() * 300, vy: 100 + Math.random() * 300, life: 0.9, max: 0.9, color, size: 4 + Math.random() * 5, grav: 1100 });
   }
@@ -562,8 +598,8 @@ export class Race {
         for (; x < viewW + 200; x += period) {
           const px = x * scale;
           const base = groundY + (li - 2) * 4 * scale;
-          tree(ctx, px, base + 6 * scale, (tr.h + tr.r) * 1.25 * scale, Math.floor(tr.tone * 40), tr.tone > 0.78 ? 'palm' : 'broad', 0.55 - li * 0.24);
-          if (li === 2 && tr.tone > 0.6) {
+          tree(ctx, px, base + 6 * scale, (tr.h + tr.r) * 1.25 * scale, Math.floor(tr.tone * 40), tr.tone > 0.78 && LEVEL.trees === 'broad' ? 'palm' : LEVEL.trees, 0.55 - li * 0.24);
+          if (li === 2 && tr.tone > 0.6 && LEVEL.trees === 'broad') {
             // hanging vine
             ctx.strokeStyle = '#4a5a2a';
             ctx.lineWidth = 2 * scale;
@@ -584,7 +620,7 @@ export class Race {
       const x0 = sx(Math.max(a, left)),
         x1 = sx(Math.min(b, right));
       const top = sy(0);
-      ctx.fillStyle = fillOf(ctx, 'dirt', sx(0), top, 150 * scale);
+      ctx.fillStyle = fillOf(ctx, LEVEL.ground === 'lava' ? 'rock' : 'dirt', sx(0), top, 150 * scale);
       ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
       const deep = ctx.createLinearGradient(0, top, 0, ch);
       deep.addColorStop(0, 'rgba(20,12,6,0.05)');
@@ -592,7 +628,7 @@ export class Race {
       ctx.fillStyle = deep;
       ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
       // turf with a ragged edge, and blades standing up along the top
-      ctx.fillStyle = fillOf(ctx, 'grass', sx(0), top, 90 * scale);
+      ctx.fillStyle = fillOf(ctx, LEVEL.ground, sx(0), top, 90 * scale);
       ctx.beginPath();
       ctx.moveTo(x0, top - 2 * scale);
       ctx.lineTo(x1, top - 2 * scale);
@@ -600,6 +636,7 @@ export class Race {
       const g1 = Math.min(b, right);
       for (let w = g1; w >= g0; w -= 6) ctx.lineTo(Math.min(x1, Math.max(x0, sx(w))), top + (9 + Math.sin(w * 1.7) * 3 + Math.sin(w * 0.31) * 4) * scale);
       ctx.fill();
+      if (LEVEL.ground !== 'grass') return;
       ctx.beginPath();
       for (let w = g0; w < g1; w += 6) {
         const bx = sx(w);
@@ -623,15 +660,17 @@ export class Race {
         ctx.fillRect(x0, sy(0), x1 - x0, ch);
         const wy = sy(-34);
         const wg = ctx.createLinearGradient(0, wy, 0, ch);
-        wg.addColorStop(0, '#9db8a8');
-        wg.addColorStop(0.08, '#4f7a72');
-        wg.addColorStop(1, '#12302f');
+        const [foam, mid, deep] = LEVEL.river === 'lava' ? ['#ffe08a', '#f0641a', '#5a1206'] : LEVEL.river === 'ice' ? ['#eef8ff', '#6fa6c4', '#173a55'] : ['#9db8a8', '#4f7a72', '#12302f'];
+        wg.addColorStop(0, foam);
+        wg.addColorStop(0.08, mid);
+        wg.addColorStop(1, deep);
         ctx.fillStyle = wg;
         ctx.beginPath();
         ctx.moveTo(x0, ch);
         for (let px = x0; px <= x1; px += 4) ctx.lineTo(px, wy + Math.sin(px / (8 * scale) + now * 4) * 2.5 * scale);
         ctx.lineTo(x1, ch);
         ctx.fill();
+        if (LEVEL.river === 'lava') glow(ctx, (x0 + x1) / 2, wy, (x1 - x0) * 0.8, '#ff7a20', 0.6);
         // sun glinting on the ripples
         for (let i = 0; i < 9; i++) {
           const gx = x0 + (((i * 0.37 + now * 0.03) % 1) * 0.86 + 0.07) * (x1 - x0);
@@ -677,6 +716,20 @@ export class Race {
     });
     ctx.textBaseline = 'alphabetic';
 
+    // the hunter, three times your size
+    if (LEVEL.chase && this.t > 0.5 && this.status === 0) {
+      const hx = this.hunter - 60;
+      const pace = this.hunter / 34;
+      if (sx(hx) > -260 * scale) {
+        shadow(ctx, sx(hx), sy(-2), 150 * scale, 14 * scale, 0.7);
+        this.drawDino(sx(hx), sy(Math.abs(Math.sin(pace)) * 5), scale * 3, 'rex', blend('#6a2f22', '#2a1a18', 0.4), pace, this.hunterScared > 0 ? 1 : 0, '', false, false);
+      } else {
+        // off screen: a red glow at the edge that grows as it closes in
+        const close = 1 - Math.min(1, (this.x - this.hunter) / HUNT_FAR);
+        glow(ctx, 0, sy(70), (60 + close * 130) * scale, '#c02414', 0.25 + close * 0.6);
+      }
+    }
+
     // others, then you on top
     for (const o of this.others.values()) {
       if (o.status === 3 || !o.seen || o.flags & 4) continue;
@@ -713,6 +766,7 @@ export class Race {
     }
 
     finish(ctx, cw, ch);
+    weather(ctx, cw, ch, now, LEVEL.mood, camX * scale);
 
     // friends off screen: an arrow at the left or right edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -763,7 +817,7 @@ export class Race {
         ctx.fillStyle = '#fff';
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = 4;
-        const tip = 'JUMP over logs, rocks and rivers. Grab fruit to ROAR!';
+        const tip = LEVEL.note;
         write(ctx, tip, cw / 2, ch * 0.4 + 44, undefined, 'stroke');
         write(ctx, tip, cw / 2, ch * 0.4 + 44);
       }
@@ -816,6 +870,26 @@ export class Race {
     ctx.fillText('FINISH', x, by + bh + 13 * s);
   }
 
+  /** A pterosaur gliding towards you. */
+  private drawFlyer(x: number, y: number, s: number, beat: number) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    const up = Math.sin(beat) * 26;
+    const skin = fillOf(ctx, 'leather', 0, 0, 40, '#8a6f52');
+    const far = fillOf(ctx, 'leather', 0, 0, 40, '#54432f');
+    const wing = (dx: number, lift: number) => outline([[-8 + dx, -3], [4 + dx, -20 - lift * 0.5], [30 + dx, -30 - lift], [58 + dx, -14 - lift * 1.4], [34 + dx, -8 - lift * 0.6], [16 + dx, 3]]);
+    solid(ctx, wing(6, up * 0.8), far, 5);
+    solid(ctx, tube([[34, -2], [14, 0], [-10, 0], [-26, -7]], [2, 6, 9, 6]), skin, 5);
+    // head: a long beak in front, a crest behind
+    solid(ctx, outline([[-22, -14], [-30, -15], [-62, -5], [-34, -2], [-24, -3]]), '#b08a5a', 4, 0.25);
+    solid(ctx, outline([[-26, -14], [-8, -30], [-18, -9]]), '#a5462c', 3);
+    eyeball(ctx, -29, -10, 2, '#d99a2a', true);
+    solid(ctx, wing(-4, up), skin, 6);
+    ctx.restore();
+  }
+
   private drawThing(th: Thing, x: number, gy: number, s: number, now: number) {
     const ctx = this.ctx;
     const w = th.w * s,
@@ -853,6 +927,23 @@ export class Race {
       ctx.fill();
     } else if (th.kind === 'rock') {
       boulder(ctx, x + w / 2, gy - h * 0.42, w * 0.58, h * 0.62, th.x);
+    } else if (th.kind === 'meteor') {
+      const up = meteorHeight(th.x - this.x) * s;
+      if (th.x - this.x > METEOR_LAND) {
+        // a warning on the ground while it falls
+        ctx.strokeStyle = `rgba(255,90,30,${0.5 + Math.sin(now * 14) * 0.3})`;
+        ctx.lineWidth = 3 * s;
+        ctx.beginPath();
+        ctx.ellipse(x + w / 2, gy + 2 * s, w * 0.8, 7 * s, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 1; i < 6; i++) fire(ctx, x + w / 2 + i * 15 * s, gy - up - h / 2 - i * 22 * s, (22 - i * 3) * s, now + i);
+      } else shadow(ctx, x + w * 0.5, gy + 2 * s, w * 0.8, 7 * s, 0.7);
+      glow(ctx, x + w / 2, gy - up - h / 2, w * 1.3, '#ff7a20', 0.7);
+      boulder(ctx, x + w / 2, gy - up - h * 0.42, w * 0.56, h * 0.62, th.x, 'lava');
+      fire(ctx, x + w / 2, gy - up - h * 0.9, 13 * s, now + th.x);
+    } else if (th.kind === 'flyer') {
+      this.drawFlyer(x + w / 2, gy - (FLYER_LOW + 22 + Math.sin(now * 3 + th.x) * 4) * s, s, now * 9 + th.x);
+      shadow(ctx, x + w / 2, gy + 2 * s, w * 0.7, 5 * s, 0.35);
     } else if (th.kind === 'mud') {
       ctx.fillStyle = fillOf(ctx, 'mud', x, gy, 70 * s);
       ctx.beginPath();
@@ -1054,6 +1145,11 @@ export class Race {
       leg(2, -34, swing, 34, true);
     }
 
+    // a wild one (no name) has no saddle
+    if (!label) {
+      ctx.restore();
+      return;
+    }
     // saddle and rider
     const ry = kind === 'rex' ? -58 : kind === 'raptor' ? -50 : kind === 'stego' ? -55 : -49;
     const rx = -6;
@@ -1137,5 +1233,5 @@ export function drawDinoPreview(canvas: HTMLCanvasElement, kind: DinoKind, color
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const s = canvas.height / 100;
-  (Race.prototype as unknown as { drawDino: (...a: unknown[]) => void }).drawDino.call(fake, canvas.width / 2 + 8 * s, canvas.height - 6 * s, s, kind, color, 0.6, 0, '', false, false);
+  (Race.prototype as unknown as { drawDino: (...a: unknown[]) => void }).drawDino.call(fake, canvas.width / 2 + 8 * s, canvas.height - 6 * s, s, kind, color, 0.6, 0, ' ', false, false);
 }

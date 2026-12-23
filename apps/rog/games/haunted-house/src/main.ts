@@ -1,7 +1,8 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { Game, input, type Player, type Result, type Snap } from './game';
+import { Game, input, type Player, type Result, type Snap, NIGHTS } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 
@@ -47,6 +48,10 @@ function showBest() {
   $('best').textContent = w ? `Games won: ${w} 🏆` : '';
 }
 showBest();
+const campaign = new Campaign('haunted-house', NIGHTS, $('solo-row'));
+/** The night being played (or last played). */
+let night = 0;
+const GHOST_NAMES = ['Old Boo', 'Lady Wail', 'Rattles', 'Mister Moan'];
 
 // ---- the room ----
 
@@ -81,7 +86,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Member[]; playing: boolean; ghost: number }
-  | { t: 'start'; seed: number; players: Player[] }
+  | { t: 'start'; seed: number; night: number; players: Player[] }
   | { t: 'me'; s: [number, number, number, number] }
   | { t: 'search'; spot: number }
   | { t: 'snap'; s: Snap }
@@ -102,13 +107,17 @@ function startSolo(as: 0 | 1) {
   roster = [{ id: 0, name: myName(), color: myColor }];
   const players: Player[] = [{ id: 0, name: myName(), color: myColor, role: as }];
   if (as === 0) {
-    players.push({ id: 100, name: 'Old Boo', color: '#9b7bff', role: 1, bot: true });
+    addBotGhosts(players);
     addBotKids(players, 3);
-  } else addBotKids(players, 5);
-  beginGame(Math.floor(Math.random() * 2 ** 31), players);
+  } else addBotKids(players, NIGHTS[campaign.pick].hiders);
+  beginGame(Math.floor(Math.random() * 2 ** 31), campaign.pick, players);
 }
 $('solo-hide').onclick = () => startSolo(0);
 $('solo-ghost').onclick = () => startSolo(1);
+
+function addBotGhosts(players: Player[]) {
+  for (let i = 0; i < NIGHTS[campaign.pick].ghosts; i++) players.push({ id: 90 + i, name: GHOST_NAMES[i], color: '#9b7bff', role: 1, bot: true });
+}
 
 function addBotKids(players: Player[], n: number) {
   const names = BOT_NAMES.filter(b => !players.some(p => p.name === b));
@@ -238,14 +247,14 @@ function startHostGame() {
   if (humans.length === 1) {
     // on your own in a room: same as solo hiding
     players[0].role = 0;
-    players.push({ id: 100, name: 'Old Boo', color: '#9b7bff', role: 1, bot: true });
+    addBotGhosts(players);
   }
   // robots join so there are always a few hiders
   const kids = players.filter(p => p.role === 0).length;
   if (kids < 3) addBotKids(players, 3 - kids);
   const seed = Math.floor(Math.random() * 2 ** 31);
-  sendAll({ t: 'start', seed, players });
-  beginGame(seed, players);
+  sendAll({ t: 'start', seed, night: campaign.pick, players });
+  beginGame(seed, campaign.pick, players);
   sendLobby();
 }
 
@@ -266,7 +275,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.playing);
       break;
     case 'start':
-      if (m.players.some(p => p.id === myId)) beginGame(m.seed, m.players);
+      if (m.players.some(p => p.id === myId)) beginGame(m.seed, m.night, m.players);
       break;
     case 'snap':
       game?.applySnap(m.s);
@@ -293,14 +302,16 @@ function banner(text: string, kind: 'boo' | 'good' | 'info' = 'info') {
   bannerTimer = window.setTimeout(() => (b.hidden = true), kind === 'boo' ? 3200 : 2400);
 }
 
-function beginGame(seed: number, players: Player[]) {
+function beginGame(seed: number, level: number, players: Player[]) {
   game?.stop();
+  night = Math.max(0, Math.min(NIGHTS.length - 1, Math.floor(Number(level) || 0)));
   playing = true;
   const referee = mode !== 'guest';
   game = new Game({
     canvas,
     seed,
     players,
+    night: NIGHTS[night],
     myId,
     referee,
     onOver: res => onOver(res),
@@ -342,7 +353,8 @@ function tick() {
   role.className = 'stat ' + (ghost ? 'ghost' : 'kid');
   $('kids').textContent = String(game.kidsLeft());
   $('score-icon').textContent = ghost ? '👻' : '🍬';
-  $('score').textContent = String(ghost ? (me?.catches ?? 0) : (me?.candy ?? 0));
+  const goal = NIGHTS[night].candy;
+  $('score').textContent = ghost ? String(me?.catches ?? 0) : goal ? `${game.candyFound()}/${goal}` : String(me?.candy ?? 0);
   $('room-name').textContent = game.roomName();
   const a = game.action();
   const act = $('act');
@@ -399,6 +411,9 @@ function finish(res: Result) {
     mode === 'guest' ? 'Waiting for the host to start the next game…' : won ? 'You won! Points: 🍬 1 each, 5 per catch, 10 for staying safe.' : 'Points: 🍬 1 each, 5 per catch, 10 for staying safe.',
     'res-msg',
   );
+  const more = won && campaign.win(night);
+  $('again').textContent = more ? '🏚️ Next night' : '🏚️ Play again';
+  if (!res.kidsWin && res.rows.some(r => !r.ghost && !r.caught)) $('res-title').textContent = 'Not enough candy! The ghosts win! 👻';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

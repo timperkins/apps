@@ -1,7 +1,8 @@
 import { write } from '../../../shared/icons';
-import { FINISH, FALL_Y, LASER_H, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, type Building, type Level } from './level';
+import { weather } from '../../../shared/levels';
+import { FALL_Y, FINISH, FLAME_H, FLAME_W, LASER_H, LEVEL, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, shadowAt, type Building, type Level } from './level';
 import { sfx } from './audio';
-import { bevel, clouds, facade, fillOf, finish, glow, person, puff, tile } from '../../../shared/real';
+import { bevel, clouds, facade, fillOf, finish, fire, glow, person, puff, tile } from '../../../shared/real';
 
 // One race: your ninja, everyone else's ninjas (as their devices report them), the rooftops and the traps.
 
@@ -22,6 +23,8 @@ const STAR_SPEED = 720;
 const STAR_LIFE = 0.75;
 const STAR_COOLDOWN = 1.1;
 const STUN = 0.8;
+/** The Shadow's place among the racers. */
+const SHADOW = -1;
 
 export interface Racer {
   id: number;
@@ -204,6 +207,10 @@ export class Race {
       const x = startX(all.findIndex(a => a.id === r.id));
       this.others.set(r.id, { ...r, x, y: this.y, tx: x, ty: this.y, face: 1, status: 0, best: 0, flags: 0, seen: false, run: 0, air: false });
     }
+    if (LEVEL.shadow) {
+      const s = shadowAt(this.level, 0);
+      this.others.set(SHADOW, { id: SHADOW, name: 'SHADOW', color: '#c04a6a', x: s.x, y: s.y, tx: s.x, ty: s.y, face: 1, status: 0, best: 0, flags: 0, seen: true, run: 0, air: false });
+    }
     const br = rng(o.seed ^ 0x5bd1e995);
     for (let x = -600; x < FINISH * 0.5 + 1200; x += 30 + br() * 60) this.far.push({ x, w: 40 + br() * 70, h: 120 + br() * 260 });
     for (let x = -600; x < FINISH * 0.75 + 1200; x += 50 + br() * 80) this.mid.push({ x, w: 60 + br() * 90, h: 80 + br() * 220, win: Math.floor(br() * 1000) });
@@ -266,9 +273,9 @@ export class Race {
     sfx.whoosh();
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by distance (finished first). */
@@ -297,6 +304,24 @@ export class Race {
     } else if (prevT < 0) sfx.beep(true);
 
     this.moveStars(dt);
+
+    // the Shadow runs the same race on every device
+    const shade = this.others.get(SHADOW);
+    if (shade && shade.status === 0 && this.t > 0) {
+      const s = shadowAt(this.level, this.t);
+      shade.tx = shade.best = s.x;
+      shade.ty = s.y;
+      shade.air = s.air;
+      if (s.x >= FINISH) {
+        shade.status = 2;
+        sfx.gong(false);
+        this.show('The Shadow hit the gong first!', 3);
+        if (this.status === 0) {
+          this.status = 1;
+          this.o.onOutcome({ finished: false, time: this.t, best: this.best, kos: this.kos });
+        }
+      }
+    }
 
     if (this.status !== 0 || this.t < 0) return;
 
@@ -487,11 +512,13 @@ export class Race {
       if (Math.abs(tr.x - this.x) > 200) continue;
       if (tr.kind === 'spikes') {
         if (r > tr.x - tr.w / 2 + 3 && l < tr.x + tr.w / 2 - 3 && bot < tr.y + 12) return true;
-      } else if (tr.kind === 'saw') {
+      } else if (tr.kind === 'saw' || tr.kind === 'drone') {
         const [cx, cy] = sawAt(tr, this.t);
         const px = Math.max(l, Math.min(r, cx)),
           py = Math.max(bot, Math.min(top, cy));
         if (Math.hypot(px - cx, py - cy) < SAW_R - 2) return true;
+      } else if (tr.kind === 'flame') {
+        if (laserAt(tr, this.t) === 2 && r > tr.x - FLAME_W && l < tr.x + FLAME_W && bot < tr.y + FLAME_H) return true;
       } else if (laserAt(tr, this.t) === 2) {
         if (r > tr.x - 3 && l < tr.x + 3 && bot < tr.y + LASER_H && top > tr.y) return true;
       }
@@ -696,6 +723,10 @@ export class Race {
     for (const tr of this.level.traps) {
       if (tr.x < lo - 100 || tr.x > hi + 100) continue;
       if (tr.kind === 'spikes') drawSpikes(ctx, sx(tr.x - tr.w / 2), sy(tr.y), tr.w * scale, scale);
+      else if (tr.kind === 'drone') {
+        const [cx, cy] = sawAt(tr, this.t);
+        drawDrone(ctx, sx(cx), sy(cy), scale, this.t);
+      } else if (tr.kind === 'flame') drawFlame(ctx, sx(tr.x), sy(tr.y), scale, laserAt(tr, this.t), this.t);
       else if (tr.kind === 'saw') {
         const [cx, cy] = sawAt(tr, this.t);
         if (tr.dir) {
@@ -735,6 +766,7 @@ export class Race {
     ctx.globalAlpha = 1;
 
     finish(ctx, cw, ch, 'rgba(120,140,210,0.1)', 0.6);
+    weather(ctx, cw, ch, performance.now() / 1000, LEVEL.mood, this.camX * scale, 0.45);
 
     // off-screen friends: an arrow at the left or right edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -1074,4 +1106,50 @@ function drawTorii(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
+}
+
+/** A steel vent that shoots fire. state: 0 off, 1 about to fire, 2 on. */
+function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, state: 0 | 1 | 2, now: number) {
+  if (state === 2) {
+    glow(ctx, x, y - FLAME_H * 0.5 * s, FLAME_H * s, '#ff7a20', 0.6);
+    for (let i = 0; i < 6; i++) fire(ctx, x + Math.sin(now * 13 + i * 2) * 2 * s, y - (10 + i * 15) * s, (19 - i * 1.6) * s, now * 1.4 + i);
+  } else if (state === 1) fire(ctx, x, y - 10 * s, (8 + Math.sin(now * 30) * 2) * s, now);
+  ctx.fillStyle = fillOf(ctx, 'metal', x, y, 40 * s, '#6d6460');
+  ctx.beginPath();
+  ctx.roundRect(x - 13 * s, y - 9 * s, 26 * s, 9 * s, 2 * s);
+  ctx.fill();
+  bevel(ctx, x - 13 * s, y - 9 * s, 26 * s, 9 * s);
+  ctx.fillStyle = '#120c0a';
+  ctx.fillRect(x - 8 * s, y - 8 * s, 16 * s, 3 * s);
+}
+
+/** A patrol drone: a round steel body, two spinning rotors and a red eye. */
+function drawDrone(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, now: number) {
+  glow(ctx, x, y, 34 * s, '#ff3020', 0.35 + 0.2 * Math.sin(now * 8));
+  ctx.strokeStyle = '#2a2c30';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - 20 * s, y - 11 * s);
+  ctx.lineTo(x + 20 * s, y - 11 * s);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(210,216,224,0.4)';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + d * 20 * s, y - 14 * s, (6 + 7 * Math.abs(Math.sin(now * 40 + d))) * s, 2 * s, 0, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = fillOf(ctx, 'metal', x, y, 46 * s, '#565c66');
+  ctx.beginPath();
+  ctx.arc(x, y, 14 * s, 0, 7);
+  ctx.fill();
+  const round = ctx.createRadialGradient(x - 5 * s, y - 6 * s, 1, x, y, 15 * s);
+  round.addColorStop(0, 'rgba(255,255,255,0.5)');
+  round.addColorStop(0.5, 'rgba(0,0,0,0)');
+  round.addColorStop(1, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = round;
+  ctx.fill();
+  ctx.fillStyle = '#ff4030';
+  ctx.beginPath();
+  ctx.arc(x - 3 * s, y + 1 * s, 4 * s, 0, 7);
+  ctx.fill();
 }
