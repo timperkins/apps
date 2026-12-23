@@ -1,11 +1,57 @@
+import type { Stage } from './levels';
+
 // The tower: the same seed builds the same tower on every device, so everyone races the same climb.
 
 /** Width of the tower in world units. Height goes up from the floor at 0. */
 export const W = 400;
-/** Height of the rescue balloon's ledge. 10 world units = 1 metre. */
-export const SUMMIT = 4200;
 
-export type PlatKind = 'floor' | 'stone' | 'crumble' | 'bounce' | 'move' | 'summit';
+/** One tower of the climb: how high it is, how the lava behaves and what is in the way. */
+export interface Tower extends Stage {
+  /** Metres from the floor to the balloon. */
+  metres: number;
+  /** The lava's speed at the start, how fast that grows, and its top speed. */
+  lava: [start: number, grow: number, top: number];
+  /** How common cracked and sliding ledges and toadstools are (1 = like the first tower). */
+  crumble?: number;
+  move?: number;
+  bounce?: number;
+  /** Share of ledges covered in ice. */
+  ice?: number;
+  /** Seconds between falling rocks, and between lava bombs. */
+  rocks?: number;
+  bombs?: number;
+  /** How hard the wind pushes you. */
+  wind?: number;
+  /** Only the light around you and the lava. */
+  dark?: boolean;
+  /** Ledge width compared to the first tower. */
+  wide?: number;
+  /** Color of the rock. */
+  rock?: string;
+}
+export const TOWERS: Tower[] = [
+  { name: 'The old volcano', note: 'Climb 420 m to the balloon.', metres: 420, lava: [30, 0.9, 88] },
+  { name: 'Mushroom shaft', note: 'Toadstools everywhere. Bounce!', metres: 480, lava: [32, 0.9, 92], bounce: 3 },
+  { name: 'Rockfall', note: 'Look up: rocks come down the shaft.', metres: 520, lava: [30, 0.8, 86], rocks: 2.6, rock: '#b09a80' },
+  { name: 'Frozen crater', note: 'Icy ledges are slippery.', metres: 560, mood: 'snow', lava: [30, 0.8, 86], ice: 0.45, rock: '#9fb0bc' },
+  { name: 'The mine', note: 'Steel lifts slide to and fro.', metres: 600, lava: [32, 0.75, 90], move: 3, crumble: 0.6, rock: '#a08a70' },
+  { name: 'Lava bombs', note: 'Glowing bombs fly up from below.', metres: 640, mood: 'embers', lava: [30, 0.7, 86], bombs: 2.4, rock: '#94746a' },
+  { name: 'Windy peak', note: 'The wind pushes you around in the air.', metres: 680, mood: 'blizzard', lava: [32, 0.7, 88], wind: 130, bounce: 1.6, rock: '#a4aab0' },
+  { name: 'Dark tunnel', note: 'You only see what is close to you.', metres: 720, lava: [32, 0.65, 88], dark: true, crumble: 1.3, rock: '#8a8090' },
+  { name: 'Crumbling tower', note: 'Hardly any ledge stays up. Keep moving!', metres: 780, mood: 'sand', lava: [34, 0.65, 90], crumble: 4, rocks: 4, rock: '#c0a070' },
+  { name: 'Heart of the volcano', note: 'Everything at once, 900 m high.', metres: 900, mood: 'embers', lava: [36, 0.6, 94], rocks: 3.6, bombs: 3.4, ice: 0.12, move: 1.6, crumble: 1.4, bounce: 1.4, wide: 0.94, rock: '#a07060' },
+];
+/** The tower being climbed, and the height of its rescue balloon. 10 world units = 1 metre. */
+export let TOWER = TOWERS[0];
+export let SUMMIT = TOWER.metres * 10;
+export function setTower(i: number): number {
+  const n = Math.max(0, Math.min(TOWERS.length - 1, Math.floor(i) || 0));
+  TOWER = TOWERS[n];
+  SUMMIT = TOWER.metres * 10;
+  return n;
+}
+
+export type PlatKind = 'floor' | 'stone' | 'crumble' | 'bounce' | 'move' | 'ice' | 'summit';
 
 export interface Plat {
   kind: PlatKind;
@@ -69,7 +115,7 @@ export function buildLevel(seed: number): Level {
     const placed: { x: number; w: number }[] = [];
     for (let i = 0; i < count; i++) {
       for (let tries = 0; tries < 8; tries++) {
-        const w = forceWide ? 160 : 112 - 46 * d + r() * 30;
+        const w = forceWide ? 160 : (112 - 46 * d + r() * 30) * (TOWER.wide ?? 1);
         let cx: number;
         if (i === 0) {
           // the first ledge in a row is always within a jump of the first ledge in the row below
@@ -84,15 +130,17 @@ export function buildLevel(seed: number): Level {
           ph = 0;
         const roll = r();
         if (!forceWide && ny > 300) {
-          if (roll < 0.07) kind = 'bounce';
-          else if (roll < 0.07 + 0.28 * d + 0.04) kind = 'crumble';
-          else if (roll < 0.11 + 0.28 * d + 0.06 + 0.22 * d) {
+          const bounce = 0.07 * (TOWER.bounce ?? 1);
+          const crumble = bounce + (0.04 + 0.28 * d) * (TOWER.crumble ?? 1);
+          if (roll < bounce) kind = 'bounce';
+          else if (roll < crumble) kind = 'crumble';
+          else if (roll < crumble + (0.02 + 0.22 * d) * (TOWER.move ?? 1)) {
             kind = 'move';
             amp = Math.min(40 + r() * 50, cx - w / 2 - 4, W - cx - w / 2 - 4);
             if (amp < 18) kind = 'stone';
             spd = 1 + r() * 1.2;
             ph = r() * Math.PI * 2;
-          }
+          } else if (TOWER.ice && r() < TOWER.ice) kind = 'ice';
         }
         plats.push(plat(kind, cx, ny, w, kind === 'move' ? amp : 0, spd, ph));
         centers.push(cx);
@@ -118,10 +166,8 @@ export function buildLevel(seed: number): Level {
 /** Where the lava's surface is, t seconds after GO. The same on every device. */
 export function lavaAt(t: number): number {
   const START = -120,
-    WAIT = 4,
-    V0 = 30,
-    ACC = 0.9,
-    VMAX = 88;
+    WAIT = 4;
+  const [V0, ACC, VMAX] = TOWER.lava;
   const tt = Math.max(0, t - WAIT);
   const t1 = (VMAX - V0) / ACC;
   if (tt < t1) return START + V0 * tt + 0.5 * ACC * tt * tt;

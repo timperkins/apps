@@ -1,6 +1,7 @@
 // Game rules: plain data, no DOM. One pizza shop per device.
 
-export type Topping = 'sauce' | 'cheese' | 'pepperoni' | 'mushroom' | 'pepper' | 'olive' | 'pineapple' | 'ham';
+export type Topping = 'sauce' | 'cheese' | 'pepperoni' | 'mushroom' | 'pepper' | 'olive' | 'pineapple' | 'ham'
+  | 'corn' | 'chili' | 'egg' | 'basil' | 'fish' | 'choco' | 'strawberry' | 'banana';
 
 export const TOPPINGS: { id: Topping; name: string; icon: string }[] = [
   { id: 'sauce', name: 'Sauce', icon: '🍅' },
@@ -11,6 +12,14 @@ export const TOPPINGS: { id: Topping; name: string; icon: string }[] = [
   { id: 'olive', name: 'Olive', icon: '🫒' },
   { id: 'ham', name: 'Ham', icon: '🥓' },
   { id: 'pineapple', name: 'Pineapple', icon: '🍍' },
+  { id: 'corn', name: 'Corn', icon: '🌽' },
+  { id: 'chili', name: 'Chili', icon: '🌶️' },
+  { id: 'basil', name: 'Basil', icon: '🌿' },
+  { id: 'egg', name: 'Egg', icon: '🥚' },
+  { id: 'fish', name: 'Fish', icon: '🐟' },
+  { id: 'choco', name: 'Chocolate', icon: '🍫' },
+  { id: 'strawberry', name: 'Strawberry', icon: '🍓' },
+  { id: 'banana', name: 'Banana', icon: '🍌' },
 ];
 
 export interface Recipe {
@@ -30,6 +39,12 @@ export const RECIPES: Recipe[] = [
   { id: 'supreme', name: 'Supreme', toppings: ['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper', 'olive'], price: 26, unlock: 800 },
   { id: 'meat', name: 'Mega Meat', toppings: ['sauce', 'cheese', 'pepperoni', 'ham'], price: 32, unlock: 2_000 },
   { id: 'everything', name: 'Everything!', toppings: ['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper', 'olive', 'ham', 'pineapple'], price: 50, unlock: 6_000 },
+  { id: 'fire', name: 'Dragon Fire', toppings: ['sauce', 'cheese', 'pepperoni', 'pepper', 'chili'], price: 65, unlock: 10_000 },
+  { id: 'garden', name: 'Garden Party', toppings: ['sauce', 'cheese', 'mushroom', 'pepper', 'corn', 'basil'], price: 84, unlock: 16_000 },
+  { id: 'sunny', name: 'Sunny Breakfast', toppings: ['cheese', 'ham', 'egg', 'basil'], price: 105, unlock: 25_000 },
+  { id: 'ocean', name: 'Deep Ocean', toppings: ['sauce', 'cheese', 'fish', 'olive', 'corn'], price: 130, unlock: 38_000 },
+  { id: 'dream', name: 'Chocolate Dream', toppings: ['choco', 'strawberry', 'banana'], price: 165, unlock: 55_000 },
+  { id: 'giant', name: 'Giant Feast', toppings: ['sauce', 'cheese', 'pepperoni', 'ham', 'egg', 'chili', 'corn', 'basil'], price: 220, unlock: 80_000 },
 ];
 export const recipe = (id: string) => RECIPES.find((r) => r.id === id) ?? RECIPES[0];
 
@@ -40,8 +55,21 @@ export const VEHICLES = [
   { name: 'Car', icon: '🚗', trip: 5.5 },
   { name: 'Helicopter', icon: '🚁', trip: 4 },
   { name: 'Rocket', icon: '🚀', trip: 2.5 },
+  { name: 'Flying Saucer', icon: '🛸', trip: 1.6 },
 ];
-export const SHOPS = ['Food Cart', 'Little Shop', 'Pizzeria', 'Pizza Palace', 'Pizza Tower'];
+export const SHOPS = ['Food Cart', 'Little Shop', 'Pizzeria', 'Pizza Palace', 'Pizza Tower', 'Pizza Castle', 'Pizza World'];
+
+/** When a town is done you can open a shop in the next one. Everything sells for 4 times as much there and costs 3 times as much. */
+export const CITIES = [
+  { name: 'Hometown', icon: '🏘️', move: 0, note: 'Where it all began.' },
+  { name: 'Beach Town', icon: '🌴', move: 70_000, note: 'Hungry swimmers all day long.' },
+  { name: 'Snow Village', icon: '⛄', move: 250_000, note: 'Nothing beats hot pizza in the cold.' },
+  { name: 'Desert City', icon: '🌵', move: 850_000, note: 'Long roads and very hot ovens.' },
+  { name: 'Volcano Island', icon: '🌋', move: 2_700_000, note: 'The ovens hardly need any wood.' },
+  { name: 'Castle Land', icon: '🏰', move: 8_500_000, note: 'Pizza for knights, queens and kings.' },
+  { name: 'Big City', icon: '🏙️', move: 27_000_000, note: 'Millions of people, all hungry.' },
+  { name: 'Moon Base', icon: '🌙', move: 85_000_000, note: 'The first pizza shop in space!' },
+];
 
 export type UpgradeId = 'oven' | 'heat' | 'fleet' | 'vehicle' | 'chef' | 'shop' | 'timer';
 
@@ -57,7 +85,7 @@ export interface Upgrade {
 
 export const UPGRADES: Upgrade[] = [
   {
-    id: 'oven', icon: '🔥', name: 'Bigger Oven', costs: [25, 100, 350, 1_000, 3_000],
+    id: 'oven', icon: '🔥', name: 'Bigger Oven', costs: [25, 100, 350, 1_000, 3_000, 9_000, 25_000],
     next: (l) => `Bake ${l + 2} pizzas at once`,
   },
   {
@@ -65,19 +93,19 @@ export const UPGRADES: Upgrade[] = [
     next: (l) => `${l + 2} drivers deliver at the same time`,
   },
   {
-    id: 'vehicle', icon: '⚡', name: 'Faster Deliveries', costs: [60, 250, 800, 2_500, 8_000],
+    id: 'vehicle', icon: '⚡', name: 'Faster Deliveries', costs: [60, 250, 800, 2_500, 8_000, 22_000],
     next: (l) => `Swap ${VEHICLES[l].icon} for ${VEHICLES[l + 1].icon} ${VEHICLES[l + 1].name}s`,
   },
   {
-    id: 'heat', icon: '🌡️', name: 'Hotter Oven', costs: [40, 150, 500, 1_500, 4_500],
+    id: 'heat', icon: '🌡️', name: 'Hotter Oven', costs: [40, 150, 500, 1_500, 4_500, 13_000, 36_000],
     next: (l) => `Pizzas bake in ${bakeTimeAt(l + 1).toFixed(1)}s`,
   },
   {
-    id: 'chef', icon: '👨‍🍳', name: 'Pizza Chef', costs: [80, 300, 1_000, 3_000, 9_000],
+    id: 'chef', icon: '👨‍🍳', name: 'Pizza Chef', costs: [80, 300, 1_000, 3_000, 9_000, 24_000, 60_000],
     next: (l) => (l === 0 ? 'Hire a chef who makes pizzas for you' : `Chef makes a pizza every ${CHEF[l + 1]}s`),
   },
   {
-    id: 'shop', icon: '🏪', name: 'Bigger Shop', costs: [150, 600, 2_000, 6_000],
+    id: 'shop', icon: '🏪', name: 'Bigger Shop', costs: [150, 600, 2_000, 6_000, 18_000, 50_000],
     next: (l) => `Grow into a ${SHOPS[l + 1]}: more customers, pizzas sell for more`,
   },
   {
@@ -87,7 +115,18 @@ export const UPGRADES: Upgrade[] = [
 ];
 
 /** Seconds between the chef's pizzas, by chef level (0 = no chef). */
-const CHEF = [0, 9, 6, 4, 2.8, 2];
+const CHEF = [0, 9, 6, 4, 2.8, 2, 1.6, 1.3];
+/** Orders between two visits of a food critic. */
+const CRITIC_EVERY = 18;
+
+/** A little job that pays a bonus. */
+export interface Quest {
+  kind: 'serve' | 'recipe' | 'deliver' | 'happy';
+  recipe?: string;
+  need: number;
+  have: number;
+  pay: number;
+}
 
 export interface Save {
   v: 1;
@@ -98,11 +137,15 @@ export interface Save {
   levels: Record<UpgradeId, number>;
   menu: string[];
   bestRush: number;
+  /** Which of CITIES the shop is in. */
+  city: number;
+  quest: Quest | null;
+  quests: number;
 }
 
 export function newSave(): Save {
   return {
-    v: 1, money: 0, earned: 0, served: 0, bestRush: 0,
+    v: 1, money: 0, earned: 0, served: 0, bestRush: 0, city: 0, quest: null, quests: 0,
     levels: { oven: 0, heat: 0, fleet: 0, vehicle: 0, chef: 0, shop: 0, timer: 0 },
     menu: RECIPES.filter((r) => r.unlock === 0).map((r) => r.id),
   };
@@ -118,6 +161,8 @@ export interface Order {
   face: string;
   recipe: string;
   delivery: boolean;
+  /** A food critic: pays five times as much, but does not wait long. */
+  critic?: boolean;
   /** waiting: nobody is making it yet. oven: baking. box: boxed, waiting for a driver. road: on its way. */
   state: 'waiting' | 'oven' | 'box' | 'road';
   patience: number;
@@ -141,7 +186,8 @@ export type Event =
   | { k: 'left'; order: Order }
   | { k: 'burnt'; slot: number }
   | { k: 'ready'; slot: number }
-  | { k: 'chef'; order: Order };
+  | { k: 'chef'; order: Order }
+  | { k: 'quest'; pay: number };
 
 const NAMES = ['Ava', 'Ben', 'Mia', 'Leo', 'Zoe', 'Max', 'Ivy', 'Sam', 'Ruby', 'Finn', 'Lily', 'Jack', 'Nora', 'Owen', 'Ella', 'Theo', 'Rosa', 'Kai', 'Lucy', 'Milo', 'Grandpa Joe', 'Coach Pat', 'Dr. Bean', 'Captain Sue'];
 const FACES = ['🧒', '👧', '👦', '🧑', '👩', '👨', '👵', '👴', '🧔', '👱', '🧑‍🚀', '🧙', '🦸', '🧑‍🎤', '🐶', '🐱', '🐻', '🦊', '🐸', '🐼', '👽', '🤖'];
@@ -159,6 +205,7 @@ export class Kitchen {
   private nextId = 1;
   private spawnIn = 1.5;
   private chefIn = 0;
+  private toCritic = CRITIC_EVERY;
 
   constructor(public save: Save) {
     this.sync();
@@ -180,7 +227,7 @@ export class Kitchen {
     return SHOPS[Math.min(this.level.shop, SHOPS.length - 1)];
   }
   get priceBoost() {
-    return 1 + 0.25 * this.level.shop;
+    return (1 + 0.25 * this.level.shop) * 4 ** this.save.city;
   }
   get maxOrders() {
     return 3 + this.level.shop + Math.floor(this.level.chef / 2);
@@ -192,7 +239,7 @@ export class Kitchen {
     return this.rushLeft > 0;
   }
   priceOf(o: Order) {
-    return Math.round(recipe(o.recipe).price * this.priceBoost * (o.delivery ? 1.5 : 1));
+    return Math.round(recipe(o.recipe).price * this.priceBoost * (o.delivery ? 1.5 : 1) * (o.critic ? 5 : 1));
   }
 
   /** Make the oven and driver lists match the upgrade levels. */
@@ -203,7 +250,41 @@ export class Kitchen {
 
   upgradeCost(id: UpgradeId): number | null {
     const u = UPGRADES.find((x) => x.id === id)!;
-    return u.costs[this.level[id]] ?? null;
+    const c = u.costs[this.level[id]];
+    return c === undefined ? null : c * 3 ** this.save.city;
+  }
+  recipeCost(r: Recipe) {
+    return r.unlock * 3 ** this.save.city;
+  }
+  get city() {
+    return CITIES[this.save.city] ?? CITIES[0];
+  }
+  get nextCity() {
+    return CITIES[this.save.city + 1] ?? null;
+  }
+  /** Open a shop in the next town: the kitchen starts again, but everything sells for much more. */
+  moveOn(): boolean {
+    const n = this.nextCity;
+    if (!n || this.save.money < n.move) return false;
+    const fresh = newSave();
+    Object.assign(this.save, { city: this.save.city + 1, money: 0, levels: fresh.levels, menu: fresh.menu, quest: null });
+    this.ovens = [];
+    this.drivers = [];
+    this.orders = [];
+    this.table = [];
+    this.sync();
+    return true;
+  }
+
+  newQuest(): Quest {
+    const menu = this.save.menu;
+    const r = recipe(pick(menu.slice(-5)));
+    const kinds: Quest['kind'][] = ['recipe', 'recipe', 'serve', 'deliver', 'happy'];
+    const kind = pick(kinds);
+    const need = (kind === 'serve' ? 10 : kind === 'happy' ? 8 : 5) + this.level.shop + this.level.chef;
+    const avg = menu.reduce((a, id) => a + recipe(id).price, 0) / menu.length;
+    const pay = Math.round((kind === 'recipe' ? r.price : avg) * need * 0.6 * this.priceBoost);
+    return (this.save.quest = { kind, recipe: kind === 'recipe' ? r.id : undefined, need, have: 0, pay });
   }
   buyUpgrade(id: UpgradeId): boolean {
     const cost = this.upgradeCost(id);
@@ -215,8 +296,8 @@ export class Kitchen {
   }
   buyRecipe(id: string): boolean {
     const r = recipe(id);
-    if (this.save.menu.includes(id) || this.save.money < r.unlock) return false;
-    this.save.money -= r.unlock;
+    if (this.save.menu.includes(id) || this.save.money < this.recipeCost(r)) return false;
+    this.save.money -= this.recipeCost(r);
     this.save.menu.push(id);
     return true;
   }
@@ -278,6 +359,15 @@ export class Kitchen {
     if (this.rushing) this.rushServed += 1;
     this.orders = this.orders.filter((x) => x !== o);
     events.push({ k: 'paid', order: o, coins, tip });
+    const q = this.save.quest ?? this.newQuest();
+    if (q.kind === 'serve' || (q.kind === 'deliver' && o.delivery) || (q.kind === 'happy' && tip) || (q.kind === 'recipe' && q.recipe === o.recipe)) q.have++;
+    if (q.have >= q.need) {
+      this.save.money += q.pay;
+      this.save.earned += q.pay;
+      this.save.quests += 1;
+      events.push({ k: 'quest', pay: q.pay });
+      this.newQuest();
+    }
   }
 
   startRush(seconds = RUSH_SECONDS) {
@@ -300,8 +390,10 @@ export class Kitchen {
         const menu = this.save.menu;
         // Newer pizzas are a bit more popular, so unlocking one pays off.
         const r = Math.random() < 0.4 ? menu[menu.length - 1] : pick(menu);
-        const patience = delivery ? 75 : 55;
-        const o: Order = { id: this.nextId++, name: pick(NAMES), face: pick(FACES), recipe: r, delivery, state: 'waiting', patience, maxPatience: patience };
+        const critic = !this.rushing && --this.toCritic <= 0;
+        if (critic) this.toCritic = CRITIC_EVERY;
+        const patience = critic ? 40 : delivery ? 75 : 55;
+        const o: Order = { id: this.nextId++, name: pick(NAMES), face: pick(FACES), recipe: r, delivery, critic, state: 'waiting', patience, maxPatience: patience };
         this.orders.push(o);
         events.push({ k: 'new', order: o });
       }

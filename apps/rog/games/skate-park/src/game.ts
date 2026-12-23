@@ -1,11 +1,12 @@
-import { buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
+import { write } from '../../../shared/icons';
+import { DURATION, SESSION, buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
 import { boardById, type Board } from './boards';
 import { sfx } from './audio';
+import { weather } from '../../../shared/levels';
+import { blend, clouds, facade, fillOf, finish, glow, person, shadow, sphere, tree } from '../../../shared/real';
 
 // One run: your skater, everyone else's skaters (as their devices report them), and the park.
 
-/** How long a run lasts, in seconds. */
-export const DURATION = 60;
 const COUNTDOWN = 3;
 const STEP = 1 / 120;
 const VX = 330;
@@ -356,7 +357,7 @@ export class Run {
         this.takeOff(this.slope * vx + 140);
       }
     } else if (this.mode === 'air') {
-      this.vy -= G * b.grav * dt;
+      this.vy -= G * b.grav * SESSION.gravity * dt;
       this.y += this.vy * dt;
       this.airT += dt;
       // tricks
@@ -398,6 +399,15 @@ export class Run {
         }
       }
     }
+
+    // crates: over them, or into them
+    if (this.mode === 'ground' || this.mode === 'air')
+      for (const c of this.park.crates)
+        if (this.x > c.x - 12 && this.x < c.x + c.w + 6 && this.y < c.h - 6) {
+          this.burst(this.x + 20, this.y + 20, '#b98a55', 14);
+          this.bail(c.x + c.w + 40);
+          break;
+        }
 
     // stars
     for (const s of this.park.stars) {
@@ -609,22 +619,26 @@ export class Run {
     // sky
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#5bc0ff');
-    sky.addColorStop(0.65, '#bfe6ff');
-    sky.addColorStop(1, '#ffe2b0');
+    sky.addColorStop(0, '#3e6a96');
+    sky.addColorStop(0.5, '#a4bccb');
+    sky.addColorStop(0.8, '#f0d2a4');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#fff6b0';
-    ctx.beginPath();
-    ctx.arc(W * 0.82, H * 0.16, 34, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, W * 0.18, H * 0.22, H * 0.7, '#ffcf90', 0.6);
+    glow(ctx, W * 0.18, H * 0.22, 46, '#fff8e4', 1);
+    clouds(ctx, W, H * 0.45, this.camX * k * 0.05, '#fff1dc', '#97a4ae', 0.42, 1);
     // far city
     const groundScreen = baseY + this.camY * k;
     let bx = -((this.camX * k * 0.15) % 4000);
     for (let i = 0; bx < W; i = (i + 1) % this.skyline.length) {
       const s = this.skyline[i];
-      ctx.fillStyle = s.c;
-      ctx.fillRect(bx, groundScreen - s.h * 0.9 * Math.min(1, k + 0.2) - 30, s.w, s.h * 1.2 + 200);
+      const top = groundScreen - s.h * 0.9 * Math.min(1, k + 0.2) - 30;
+      facade(ctx, bx, top, s.w, groundScreen - top + 60, i * 5 + 1, false, 22);
+      const air = ctx.createLinearGradient(0, top, 0, groundScreen);
+      air.addColorStop(0, 'rgba(178,196,206,0.45)');
+      air.addColorStop(1, 'rgba(236,212,172,0.75)');
+      ctx.fillStyle = air;
+      ctx.fillRect(bx, top, s.w, groundScreen - top + 60);
       bx += s.w + 6;
     }
     // trees
@@ -634,12 +648,7 @@ export class Run {
     for (let tx = -off - spacing; tx < W + spacing; tx += spacing) {
       const idx = Math.floor((this.camX * k * tp + tx) / spacing);
       const h = 50 + ((idx * 73) % 40);
-      ctx.fillStyle = '#6b4a2b';
-      ctx.fillRect(tx + 30, groundScreen - h * k - 10, 8 * k + 2, h * k + 10);
-      ctx.fillStyle = idx % 3 ? '#3f9b4a' : '#58b356';
-      ctx.beginPath();
-      ctx.arc(tx + 34, groundScreen - h * k - 18, 30 * k + 8, 0, Math.PI * 2);
-      ctx.fill();
+      tree(ctx, tx + 34, groundScreen + 2, (h * 1.9 + 40) * Math.max(0.6, k), idx & 1023, 'broad', 0.12, '#d8c8a0');
     }
 
     // world: y up
@@ -648,9 +657,14 @@ export class Run {
       x1 = this.camX + viewW + 50;
     const bottom = this.camY - (H - baseY) / k - 20;
     // concrete under everything
-    ctx.fillStyle = '#b7b9bf';
+    ctx.fillStyle = fillOf(ctx, 'concrete', 0, 0, 260);
     ctx.fillRect(x0, bottom, x1 - x0, -bottom);
-    ctx.fillStyle = '#a4a7ae';
+    const deep = ctx.createLinearGradient(0, 0, 0, bottom);
+    deep.addColorStop(0, 'rgba(10,8,6,0.08)');
+    deep.addColorStop(1, 'rgba(10,8,6,0.65)');
+    ctx.fillStyle = deep;
+    ctx.fillRect(x0, bottom, x1 - x0, -bottom);
+    ctx.fillStyle = 'rgba(30,28,26,0.5)';
     for (let gx = Math.floor(x0 / 160) * 160; gx < x1; gx += 160) ctx.fillRect(gx, bottom, 3, -bottom);
     // pits
     for (const p of this.park.pits) {
@@ -665,13 +679,25 @@ export class Run {
       if (s.x2 < x0 || s.x1 > x1) continue;
       if (s.y1 > 0.5 || s.y2 > 0.5) {
         const fill =
-          s.kind === 'kicker' ? '#d99a55' : s.kind === 'mega' ? '#e85d4a' : s.kind === 'box' ? '#5a7fd6' : s.kind === 'stairs' ? '#9ea2aa' : '#aeb2b9';
+          s.kind === 'kicker'
+            ? fillOf(ctx, 'wood', s.x1, 0, 110)
+            : s.kind === 'mega'
+              ? fillOf(ctx, 'wood', s.x1, 0, 110, '#a8604c')
+              : s.kind === 'box'
+                ? fillOf(ctx, 'concrete', s.x1, 0, 120, '#6f86a8')
+                : fillOf(ctx, s.kind === 'stairs' ? 'stone' : 'concrete', s.x1, 0, 120);
         ctx.fillStyle = fill;
         ctx.beginPath();
         ctx.moveTo(s.x1, 0);
         ctx.lineTo(s.x1, s.y1);
         ctx.lineTo(s.x2, s.y2);
         ctx.lineTo(s.x2, 0);
+        ctx.fill();
+        const side = ctx.createLinearGradient(0, Math.max(s.y1, s.y2), 0, 0);
+        side.addColorStop(0, 'rgba(255,230,184,0.25)');
+        side.addColorStop(0.4, 'rgba(0,0,0,0.05)');
+        side.addColorStop(1, 'rgba(0,0,0,0.5)');
+        ctx.fillStyle = side;
         ctx.fill();
         if (s.kind === 'stairs') {
           const n = Math.max(3, Math.round(s.y1 / 18));
@@ -694,6 +720,32 @@ export class Run {
         }
       }
     }
+    // crates
+    for (const c of this.park.crates) {
+      if (c.x + c.w < x0 || c.x > x1) continue;
+      for (let q = 0; q < Math.round(c.w / c.h); q++) {
+        const qx = c.x + q * c.h;
+        shadow(ctx, qx + c.h / 2, 0, c.h * 0.75, 7, 0.6);
+        const box = new Path2D();
+        box.rect(qx + 1, 0, c.h - 2, c.h);
+        ctx.fillStyle = fillOf(ctx, 'wood', qx, 0, 70, '#a8783e');
+        ctx.fill(box);
+        ctx.fillStyle = fillOf(ctx, 'wood', qx + 9, 7, 70, '#7e5628');
+        for (const e of [0, c.h - 7]) ctx.fillRect(qx + 1, e, c.h - 2, 7);
+        for (const e of [1, c.h - 8]) ctx.fillRect(qx + e, 0, 7, c.h);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = fillOf(ctx, 'wood', qx, 20, 70, '#7e5628');
+        ctx.beginPath();
+        ctx.moveTo(qx + 8, 7);
+        ctx.lineTo(qx + c.h - 8, c.h - 7);
+        ctx.stroke();
+        const lit = ctx.createLinearGradient(qx, c.h, qx + c.h, 0);
+        lit.addColorStop(0, 'rgba(255,236,190,0.3)');
+        lit.addColorStop(1, 'rgba(0,0,0,0.5)');
+        ctx.fillStyle = lit;
+        ctx.fill(box);
+      }
+    }
     // a back edge on each kicker, and coping on the lip
     for (let i = 0; i < this.park.segs.length; i++) {
       const s = this.park.segs[i],
@@ -709,8 +761,8 @@ export class Run {
       }
     }
     // the riding surface
-    ctx.strokeStyle = '#6d7079';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#d3cbbd';
+    ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     let open = false,
@@ -779,6 +831,9 @@ export class Run {
     }
     ctx.globalAlpha = 1;
 
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(ctx, W, H);
+    weather(ctx, W, H, now, SESSION.mood, this.camX * k, 0.85);
     // screen text: the combo you're building, and banners
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';
@@ -792,14 +847,14 @@ export class Run {
       ctx.font = `800 ${size}px system-ui`;
       ctx.lineWidth = 5;
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.strokeText(line, W / 2, top + 20, W - 20);
+      write(ctx, line, W / 2, top + 20, W - 20, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(line, W / 2, top + 20, W - 20);
+      write(ctx, line, W / 2, top + 20, W - 20);
       ctx.font = `900 ${size + 8}px system-ui`;
       const sum = `${fmt(pts)} × ${mult}`;
-      ctx.strokeText(sum, W / 2, top + 20 + size + 14);
+      write(ctx, sum, W / 2, top + 20 + size + 14, undefined, 'stroke');
       ctx.fillStyle = mult >= 3 ? '#ff6fd8' : '#ffe066';
-      ctx.fillText(sum, W / 2, top + 20 + size + 14);
+      write(ctx, sum, W / 2, top + 20 + size + 14);
     }
     if (this.bannerT > 0 && this.banner) {
       const big = this.banner.length <= 4;
@@ -808,9 +863,9 @@ export class Run {
       ctx.lineWidth = 8;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
       const by = H * 0.42;
-      ctx.strokeText(this.banner, W / 2, by, W - 20);
+      write(ctx, this.banner, W / 2, by, W - 20, 'stroke');
       ctx.fillStyle = this.bannerColor;
-      ctx.fillText(this.banner, W / 2, by, W - 20);
+      write(ctx, this.banner, W / 2, by, W - 20);
       ctx.globalAlpha = 1;
     }
   }
@@ -827,10 +882,10 @@ export class Run {
       ctx.lineWidth = 5;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.strokeText(s, 0, 0);
+      write(ctx, s, 0, 0, undefined, 'stroke');
     }
     ctx.fillStyle = color;
-    ctx.fillText(s, 0, 0);
+    write(ctx, s, 0, 0);
     ctx.restore();
   }
 
@@ -921,7 +976,7 @@ function drawBoard(ctx: CanvasRenderingContext2D, b: Board, flipA: number) {
     const g = ctx.createLinearGradient(-28, 0, 28, 0);
     b.deck.forEach((col, i) => g.addColorStop(b.deck.length === 1 ? 0 : i / (b.deck.length - 1), col));
     ctx.fillStyle = g;
-  } else ctx.fillStyle = b.grip;
+  } else ctx.fillStyle = fillOf(ctx, 'asphalt', 0, 0, 20, b.grip);
   ctx.fill();
   ctx.fillStyle = b.deck[0];
   ctx.fillRect(-20, 1.6, 40, 1.4);
@@ -935,79 +990,22 @@ function drawBoard(ctx: CanvasRenderingContext2D, b: Board, flipA: number) {
       ctx.beginPath();
       ctx.arc(wx, -4, 3.6, 0, Math.PI * 2);
       ctx.fill();
+      sphere(ctx, wx, -4, 3.6, 0.5);
     }
   }
   ctx.restore();
 }
 
 function drawBody(ctx: CanvasRenderingContext2D, color: string, crouch: number, grab: boolean, lying: boolean) {
-  const c = crouch;
-  const hipY = 44 - 14 * c,
-    shY = hipY + 24 - 3 * c;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  // legs
-  ctx.strokeStyle = '#2f4a6b';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(-11, 12);
-  ctx.lineTo(-5 + 6 * c, 28 - 6 * c);
-  ctx.lineTo(-2, hipY);
-  ctx.moveTo(11, 12);
-  ctx.lineTo(13 + 3 * c, 28 - 6 * c);
-  ctx.lineTo(3, hipY);
-  ctx.stroke();
-  // shoes
-  ctx.fillStyle = '#222';
-  ctx.fillRect(-16, 11, 10, 4);
-  ctx.fillRect(7, 11, 10, 4);
-  // shirt
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 11;
-  ctx.beginPath();
-  ctx.moveTo(0, hipY + 2);
-  ctx.lineTo(3 + 4 * c, shY);
-  ctx.stroke();
-  // arms
-  ctx.strokeStyle = '#f2c79b';
-  ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  if (grab) {
-    ctx.moveTo(4 + 4 * c, shY - 2);
-    ctx.lineTo(14, hipY - 6);
-    ctx.lineTo(16, 12);
-    ctx.moveTo(2 + 4 * c, shY - 2);
-    ctx.lineTo(-18, shY + 10);
-  } else if (lying) {
-    ctx.moveTo(3, shY - 2);
-    ctx.lineTo(-14, shY + 8);
-    ctx.moveTo(3, shY - 2);
-    ctx.lineTo(18, shY + 10);
-  } else {
-    ctx.moveTo(3 + 4 * c, shY - 2);
-    ctx.lineTo(-12, shY - 10 + 8 * c);
-    ctx.lineTo(-22, shY - 4 + 10 * c);
-    ctx.moveTo(4 + 4 * c, shY - 2);
-    ctx.lineTo(16, shY - 12 + 6 * c);
-    ctx.lineTo(25, shY - 6 + 10 * c);
-  }
-  ctx.stroke();
-  // head and helmet
-  const hx = 5 + 5 * c,
-    hy = shY + 11;
-  ctx.fillStyle = '#f2c79b';
-  ctx.beginPath();
-  ctx.arc(hx, hy, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(hx, hy + 1, 9.5, 0, Math.PI);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(hx - 2, hy + 7, 6, 2);
-  // eye
-  ctx.fillStyle = '#222';
-  ctx.beginPath();
-  ctx.arc(hx + 4, hy - 1, 1.4, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
+  ctx.scale(1, -1); // this drawing space has up as +y
+  person(
+    ctx,
+    0,
+    -10,
+    82,
+    { shirt: color, pants: '#33435c', shoes: '#e8e4da', hat: 'helmet', hatColor: blend(color, '#ffffff', 0.15), head: 1.2 },
+    lying ? { face: 1, pose: 'air' } : { face: 1, pose: 'skate', crouch: Math.min(1, grab ? crouch + 0.35 : crouch), lean: grab ? 0.2 : 0 },
+  );
+  ctx.restore();
 }

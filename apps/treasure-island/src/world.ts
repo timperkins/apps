@@ -1,5 +1,54 @@
 // The island: made from a seed, so every device in a game builds the same one.
 
+import type { Stage } from './levels';
+
+/** One island of the voyage: what grows there, who guards it and how much gold you need to sail on. */
+export interface Isle extends Stage {
+  /** Gold needed (bag and ship together) to open the next island. */
+  goal: number;
+  /** Seconds on the island. */
+  time: number;
+  pirates: number;
+  /** Pirate speed and eyesight compared to the first island. */
+  speed?: number;
+  see?: number;
+  /** How rich the chests are. */
+  rich?: number;
+  palms?: number;
+  rocks?: number;
+  bushes?: number;
+  /** Pools of quicksand. They slow everyone down, pirates too. */
+  quick?: number;
+  /** The captain: fast, sharp-eyed, and takes everything in your bag. */
+  captains?: number;
+  /** Only the light of your lantern. */
+  dark?: boolean;
+  sand?: string;
+  grass?: string;
+  ground?: 'grass' | 'snow' | 'moon' | 'dirt' | 'leaves';
+}
+export const ISLES: Isle[] = [
+  { name: 'Palm Island', note: 'Find 60 gold in 2½ minutes.', goal: 60, time: 150, pirates: 3 },
+  { name: 'Windy Cay', note: 'Rainy and rocky. Find 90 gold.', mood: 'rain', goal: 90, time: 160, pirates: 3, palms: 50, rocks: 46 },
+  { name: 'Quicksand Bay', note: 'Quicksand slows you down, but pirates too. 110 gold.', goal: 110, time: 170, pirates: 4, quick: 16, grass: '#d8d080' },
+  { name: 'Moonlight Isle', note: 'It is night. Listen for pirates! 130 gold.', mood: 'night', goal: 130, time: 180, pirates: 4, rich: 1.2 },
+  { name: 'Captain’s Rock', note: 'The captain takes ALL the gold in your bag. 150 gold.', goal: 150, time: 180, pirates: 3, captains: 1, rocks: 40, rich: 1.3, sand: '#d8c8b0' },
+  { name: 'Autumn Island', note: 'Thick woods, and sharp-eyed pirates. 180 gold.', mood: 'dusk', goal: 180, time: 190, pirates: 5, see: 1.2, palms: 95, bushes: 40, rich: 1.4, ground: 'leaves', grass: '#e0b080' },
+  { name: 'Snow Island', note: 'Treasure under the snow. 210 gold.', mood: 'snow', goal: 210, time: 190, pirates: 5, speed: 1.08, rich: 1.5, sand: '#dfe6ec', ground: 'snow', grass: '#eef4fa', palms: 40, rocks: 44 },
+  { name: 'Foggy Swamp', note: 'Fog and quicksand everywhere. 240 gold.', mood: 'fog', goal: 240, time: 200, pirates: 5, quick: 28, bushes: 50, captains: 1, rich: 1.7, ground: 'dirt', grass: '#98a070' },
+  { name: 'Volcano Island', note: 'Black sand and two captains. 280 gold.', mood: 'embers', goal: 280, time: 210, pirates: 4, captains: 2, speed: 1.08, rich: 1.9, rocks: 60, palms: 30, sand: '#6a5f5a', ground: 'dirt', grass: '#7a6a5c' },
+  { name: 'Skull Island', note: 'Pitch dark, full of pirates and gold. 350 gold!', mood: 'night', dark: true, goal: 350, time: 230, pirates: 6, captains: 2, quick: 12, speed: 1.1, rich: 2.4 },
+];
+/** The island being played, and how long a round on it lasts. */
+export let ISLE = ISLES[0];
+export let ROUND = ISLE.time;
+export function setIsle(i: number): number {
+  const n = Math.max(0, Math.min(ISLES.length - 1, Math.floor(i) || 0));
+  ISLE = ISLES[n];
+  ROUND = ISLE.time;
+  return n;
+}
+
 export const CX = 1000,
   CY = 1000;
 /** Your ship's dock: gold you bring here is safe from pirates. */
@@ -22,7 +71,7 @@ export interface Thing {
   x: number;
   y: number;
   r: number;
-  kind: 'palm' | 'rock' | 'bush';
+  kind: 'palm' | 'rock' | 'bush' | 'quick';
 }
 
 export class Island {
@@ -51,9 +100,10 @@ export class Island {
         i++;
       }
     };
-    place(70, 'palm', 13, 16);
-    place(22, 'rock', 18, 30);
-    place(18, 'bush', 14, 18);
+    place(ISLE.palms ?? 70, 'palm', 13, 16);
+    place(ISLE.rocks ?? 22, 'rock', 18, 30);
+    place(ISLE.bushes ?? 18, 'bush', 14, 18);
+    place(ISLE.quick ?? 0, 'quick', 34, 52);
   }
 
   /** How far the shore is from the middle, in this direction. */
@@ -74,7 +124,7 @@ export class Island {
     if (!this.isLand(x, y, rad * 0.5)) return false;
     for (const t of this.things) {
       // bushes are soft: you walk through them
-      if (t.kind === 'bush') continue;
+      if (t.kind === 'bush' || t.kind === 'quick') continue;
       const block = t.kind === 'palm' ? 8 : t.r;
       if (Math.hypot(t.x - x, t.y - y) < block + rad) return false;
     }
@@ -83,6 +133,11 @@ export class Island {
 
   inSafe(x: number, y: number, extra = 0) {
     return Math.hypot(x - this.dock.x, y - this.dock.y) < SAFE_R + extra;
+  }
+
+  /** How fast you can walk here: quicksand holds your feet. */
+  pace(x: number, y: number) {
+    return this.things.some(t => t.kind === 'quick' && Math.hypot(t.x - x, t.y - y) < t.r) ? 0.4 : 1;
   }
 
   /** A random open spot on land, away from the shore and the dock. */

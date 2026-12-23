@@ -1,11 +1,14 @@
 import './style.css';
 import {
-  MACHINES, build, builtCount, candiesPerSecond, candyValue, coinsPerSecondOf, earn, fmt, fmtRate, load, perSecond,
+  MACHINES, TOWNS, build, buildCost, builtCount, canMove, moveOn, newOrder, type Order, candiesPerSecond, candyValue, coinsPerSecondOf, earn, fmt, fmtRate, load, perSecond,
   reset, save, tapValue, upgrade, upgradeCost, valueMult, type Factory,
 } from './game';
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 import { Scene } from './scene';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ paper: ['snow', '#f8ecef'], steel: ['metal', '#d6d9db'], wall: ['snow', '#e9cdd6'], dark: ['metal', '#7c3a55'] });
 
 // ---------------------------------------------------------------------------
 // Factory state
@@ -54,10 +57,12 @@ document.querySelector('#app')!.innerHTML = `
   </header>
   <section class="board" id="board" hidden></section>
   <div class="rush" id="rush" hidden></div>
+  <div class="order" id="order" hidden></div>
   <main class="play">
     <div class="floor"><canvas id="factory" aria-label="Your candy factory. Tap a machine to make candy."></canvas></div>
     <aside class="shop">
       <p class="hint">Tap a machine to make candy. Catch the ⭐ for a Sugar Rush!</p>
+      <button class="town" id="town" type="button"></button>
       <div id="machines"></div>
       <button class="reset" id="reset" type="button">Start a new factory</button>
     </aside>
@@ -99,6 +104,7 @@ function run(dt: number, visible: boolean) {
     if (n > 0) {
       progress[i] -= n;
       pending[i] += n * candyValue(i, level);
+      fillOrder(i, n);
     }
     if (!pending[i]) return;
     if (!visible) {
@@ -119,6 +125,7 @@ function tapMachine(i: number) {
     const v = tapValue(i, level);
     earn(factory, v);
     scene.tapped(i, v);
+    fillOrder(i, 1);
     refresh();
     return;
   }
@@ -128,7 +135,7 @@ function tapMachine(i: number) {
     toast(`🎉 You built a ${MACHINES[i].name}! ${MACHINES[i].candy}`);
     refresh();
   } else {
-    toast(`You need 🪙 ${fmt(MACHINES[i].build)} to build the ${MACHINES[i].name}.`);
+    toast(`You need 🪙 ${fmt(buildCost(i))} to build the ${MACHINES[i].name}.`);
   }
 }
 
@@ -154,6 +161,36 @@ canvas.addEventListener('pointerdown', (e) => {
   } else tapMachine(hit.slot);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Orders: now and then a truck wants a lot of one candy. Fill it in time for a big reward.
+let order: (Order & { until: number }) | null = null;
+let nextOrder = performance.now() + 40_000;
+function fillOrder(i: number, n: number) {
+  if (!order || order.machine !== i) return;
+  order.got += n;
+  if (order.got < order.need) return;
+  factory.orders++;
+  earn(factory, order.reward);
+  toast(`🚚 Order filled! +🪙 ${fmt(order.reward)}`);
+  order = null;
+  nextOrder = performance.now() + 30_000 + Math.random() * 30_000;
+}
+function paintOrder(now: number) {
+  if (order && now > order.until) {
+    order = null;
+    nextOrder = now + 30_000 + Math.random() * 30_000;
+    toast('🚚 The truck had to go. Another order will come!');
+  } else if (!order && now > nextOrder && !document.hidden) {
+    const o = newOrder(factory);
+    order = { ...o, until: now + o.secs * 1000 };
+  }
+  const el = $('#order');
+  el.hidden = !order;
+  if (!order) return;
+  const m = MACHINES[order.machine];
+  el.textContent = `🚚 Order: ${m.candy} ${fmt(Math.min(order.got, order.need))} / ${fmt(order.need)} · ${Math.ceil((order.until - now) / 1000)}s · pays 🪙 ${fmt(order.reward)}. Tap the ${m.name}!`;
+  el.style.setProperty('--done', `${Math.min(100, (100 * order.got) / order.need)}%`);
+}
 
 // A golden star every 40 to 80 seconds, while you're looking.
 let nextGolden = performance.now() + 25_000;
@@ -215,7 +252,7 @@ function refreshShop() {
       $('small', row).textContent = 'Build more machines to find out!';
       $('.price', row).textContent = '';
     } else if (!level) {
-      cost = m.build;
+      cost = buildCost(i);
       $('small', row).textContent = `${m.blurb} +${fmtRate(coinsPerSecondOf(i, 1))}/sec`;
       $('.price', row).textContent = `Build 🪙 ${fmt(cost)}`;
     } else {
@@ -229,11 +266,44 @@ function refreshShop() {
   }
 }
 
+/** The card at the top of the shop: which town this is, and what it takes to move on. */
+function paintTown() {
+  const t = TOWNS[factory.town];
+  const next = TOWNS[factory.town + 1];
+  const el = $<HTMLButtonElement>('#town');
+  const ready = canMove(factory);
+  el.disabled = !ready;
+  el.classList.toggle('ready', ready);
+  const left = MACHINES.length - builtCount(factory);
+  const how = !next ? t.note : ready ? `Move to ${next.name}! Candy there sells for 4 times as much.` : left ? `Build ${left} more machine${left > 1 ? 's' : ''} and save 🪙 ${fmt(t.move)} to move to ${next.name}.` : `Save 🪙 ${fmt(t.move)} to move to ${next.name}.`;
+  const text = `Town ${factory.town + 1} of ${TOWNS.length}: ${t.name}`;
+  if (el.dataset.text === text + how) return;
+  el.dataset.text = text + how;
+  el.innerHTML = '<b></b><small></small>';
+  el.firstElementChild!.textContent = text;
+  el.lastElementChild!.textContent = how;
+}
+$('#town').addEventListener('click', () => {
+  const next = TOWNS[factory.town + 1];
+  if (!canMove(factory) || !confirm(`Move to ${next.name}? You start again with one machine, but candy sells for 4 times as much.`)) return;
+  if (!moveOn(factory)) return;
+  scene.candies = scene.candies.filter((c) => c.golden);
+  pending.fill(0);
+  progress.fill(0);
+  order = null;
+  lastShopKey = '';
+  gameFinished('win', factory.town);
+  toast(`🎉 Welcome to ${next.name}! ${next.note}`);
+  save(factory);
+  refresh();
+});
+
 function refresh() {
   $('#coins').textContent = fmt(factory.coins);
   const ps = perSecond(factory) * rushMult();
   $('#rates').textContent = `${fmtRate(ps)} coins per second`;
   refreshShop();
+  paintTown();
 }
 
 $('#reset').addEventListener('click', () => {
@@ -703,7 +773,7 @@ function frame(now: number) {
   const rush = rushMult();
   const sold = scene.step(dt, rush, factory.levels, rush);
   if (sold) earn(factory, sold);
-  scene.draw(factory.levels, factory.coins, rush > 1);
+  scene.draw(factory.levels, factory.coins, rush > 1, factory.town);
   if (racing() && now >= race!.endsAt) finishMyRace();
   if (now - lastUi > 100) {
     lastUi = now;
@@ -711,6 +781,7 @@ function frame(now: number) {
     rushEl.hidden = rush === 1;
     if (rush > 1) rushEl.textContent = `⭐ SUGAR RUSH 3× · ${Math.ceil((rushUntil - now) / 1000)}s`;
     if (inRoom()) renderBoard();
+    if (started) paintOrder(now);
   }
   if (now - lastNet > 1000) {
     lastNet = now;
@@ -752,3 +823,6 @@ document.addEventListener('visibilitychange', () => {
 
 // For checking the game from a script.
 Object.assign(window, { __factory: () => factory, __scene: scene });
+
+// every emoji on the page becomes a painting
+realize();

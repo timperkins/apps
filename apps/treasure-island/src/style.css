@@ -454,3 +454,40 @@ input {
     opacity: 0.55;
   }
 }
+
+/* Real materials, lit from above. */
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+.screen { background: radial-gradient(ellipse at 50% 20%, rgba(255, 214, 140, 0.55), transparent 55%), linear-gradient(rgba(10, 50, 70, 0.55), rgba(6, 40, 58, 0.9) 58%, rgba(120, 84, 40, 0.35) 72%, rgba(90, 60, 26, 0.35)), var(--m-sand) 0 0 / 260px; }
+h1 { filter: drop-shadow(0 2px 0 #6a3f0a) drop-shadow(0 5px 7px rgba(0, 0, 0, 0.6)); }
+.big { background: var(--lit), linear-gradient(#ffb84a99, #d9720a99), var(--m-wood) 0 0 / 190px 90px; box-shadow: var(--rim); text-shadow: 0 1px 3px #000; }
+.big.alt { background: linear-gradient(#7fc4d8, #22738e 50%, #0f4358); box-shadow: var(--rim); }
+.big:active { box-shadow: var(--sunk); }
+.small, .round, .stat, .roster li, .res li, #toast { background: var(--lit), linear-gradient(#2a160866, #2a160866), var(--m-wood) 0 0 / 180px 90px; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; }
+.round.wide { background: linear-gradient(#f0745a, #b8301c 50%, #701204); }
+.stat.hot { background: linear-gradient(#ff8a3c, #c8300a); }
+.ghost { background: none; box-shadow: none; }
+.how { background: var(--lit), var(--m-paper) 0 0 / 200px; color: #3a2610; box-shadow: var(--rim); border-radius: 6px; }
+input { box-shadow: var(--sunk); }
+.join button { background: var(--lit), var(--m-paper) 0 0 / 120px; color: #3a2610; box-shadow: var(--rim); }
+.swatch { box-shadow: inset 2px 3px 5px rgba(255, 255, 255, 0.6), inset -3px -4px 7px rgba(0, 0, 0, 0.5), 0 3px 5px rgba(0, 0, 0, 0.5); }
+.dot { box-shadow: inset 1px 2px 3px rgba(255, 255, 255, 0.6), inset -2px -2px 4px rgba(0, 0, 0, 0.5); }
+#controls button { border: 2px solid rgba(255, 244, 200, 0.5); box-shadow: inset 0 3px 4px rgba(255, 255, 255, 0.4), 0 5px 10px rgba(0, 0, 0, 0.55); }
+#dig { background: radial-gradient(circle at 38% 28%, rgba(255, 236, 180, 0.9), rgba(210, 140, 30, 0.8) 45%, rgba(100, 54, 6, 0.85)) !important; }
+#controls button.down { box-shadow: var(--sunk); filter: brightness(1.2); }
+#map { border-color: #6a4422; box-shadow: var(--rim); border-radius: 6px; }
+
+#place-box {
+  white-space: nowrap;
+}
+
+#place-box b {
+  font-size: 17px;
+}
+
+#place-box.done {
+  color: #7ae15a;
+}

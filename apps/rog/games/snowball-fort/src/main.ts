@@ -1,3 +1,5 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import {
@@ -12,6 +14,8 @@ import {
   buildRows,
   moveKid,
   withBots,
+  leagueTeams,
+  MATCHES,
   type Event,
   type Member,
   type Snap,
@@ -93,6 +97,10 @@ type Msg =
   | { t: 'th'; dx: number; dy: number; x: number; y: number }
   | { t: 'bd'; cx: number; cy: number };
 
+const campaign = new Campaign('snowball-fort', MATCHES, $('solo'));
+/** The league match being played, or null with friends. */
+let level: number | null = null;
+
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
 }
@@ -105,8 +113,10 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor, team: 0, bot: false }];
-  const members = withBots(roster);
-  beginMatch(members, new World(members));
+  level = campaign.pick;
+  const members = leagueTeams(roster[0], MATCHES[level]);
+  beginMatch(members, new World(members, Math.random, MATCHES[level]));
+  banner(campaign.title(level), MATCHES[level].note, 4000);
 };
 
 $('host').onclick = async () => {
@@ -299,6 +309,7 @@ function beginMatch(ms: Member[], w: World | null) {
   buildMode = true;
   lastCount = -1;
   view.reset();
+  view.mood = level === null ? 'day' : (MATCHES[level].mood ?? 'day');
   if (params.has('test')) (window as unknown as { sf: unknown }).sf = { world: w, get snap() { return snap; }, me, members };
   showScreen(null);
   $('hud').hidden = false;
@@ -505,7 +516,9 @@ function finish() {
   $('res-score').textContent = `Blue ${s.sc[0]} – ${s.sc[1]} Red`;
   if (won) sfx.win();
   if (mode === 'solo' && won) localStorage.setItem('snowball-fort-wins', String(Number(localStorage.getItem('snowball-fort-wins') || 0) + 1));
-  msg(mode === 'guest' ? 'Waiting for the host to start the next fight…' : '', 'res-msg');
+  const more = level !== null && won && campaign.win(level);
+  $('again').textContent = more ? '❄️ Next match' : level !== null && !won ? '❄️ Try again' : '❄️ Play again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next fight…' : more ? `Next: ${MATCHES[level! + 1].name}. ${MATCHES[level! + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -618,6 +631,7 @@ $('leave').onclick = () => {
 };
 
 function leaveRoom() {
+  level = null;
   endMatchView();
   if (room) {
     room.close();
@@ -824,3 +838,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

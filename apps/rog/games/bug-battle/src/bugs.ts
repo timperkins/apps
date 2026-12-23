@@ -1,5 +1,7 @@
 // The bugs you raise: species, levels, stats, and the save kept in the browser.
 
+import type { Stage } from '../../../shared/levels';
+
 export type SpeciesId = 'ant' | 'beetle' | 'ladybug' | 'spider' | 'scorpion' | 'bee';
 
 export interface Species {
@@ -26,7 +28,36 @@ export const SPECIES: Record<SpeciesId, Species> = {
 };
 export const SPECIES_ORDER: SpeciesId[] = ['ant', 'beetle', 'ladybug', 'spider', 'scorpion', 'bee'];
 
-export const MAX_LEVEL = 10;
+export const MAX_LEVEL = 20;
+/** A battle in the league: the bugs waiting for you, and maybe a giant. */
+export interface Bout extends Stage {
+  foes: [species: SpeciesId, level: number][];
+  skill: number;
+  /** The last foe is this many times its size, with armor to match. */
+  giant?: { name: string; size: number; hp: number };
+  /** How hard the foes hit (1 is normal). */
+  might: number;
+  /** Foes go after you instead of each other. */
+  gang?: boolean;
+  /** Sugar for the first win. */
+  sugar: number;
+}
+
+export const LEAGUE: Bout[] = [
+  { name: 'Garden path', note: 'Two sleepy ants.', foes: [['ant', 1], ['ant', 1]], skill: 0.15, might: 0.5, sugar: 25 },
+  { name: 'Flower bed', note: 'Ladybugs that hide in their shells.', mood: 'dawn', foes: [['ladybug', 1], ['ant', 1], ['ant', 2]], skill: 0.25, might: 0.55, sugar: 30 },
+  { name: 'Under the shed', note: 'Sticky webs in the dark.', mood: 'night', foes: [['spider', 2], ['spider', 2]], skill: 0.3, might: 0.45, gang: true, sugar: 35 },
+  { name: 'Queen Anthea', note: 'A giant ant queen. Keep moving!', mood: 'dusk', foes: [['ant', 3]], skill: 0.4, might: 0.6, giant: { name: 'Queen Anthea', size: 1.9, hp: 1.6 }, sugar: 60 },
+  { name: 'Beetle rink', note: 'Four rhino beetles bumping everyone.', foes: [['beetle', 4], ['beetle', 4], ['beetle', 4], ['beetle', 5]], skill: 0.45, might: 0.65, sugar: 45 },
+  { name: 'Hot sand', note: 'Scorpion stings keep on hurting.', mood: 'sand', foes: [['scorpion', 5], ['scorpion', 5], ['spider', 6]], skill: 0.5, might: 0.65, sugar: 50 },
+  { name: 'The hive', note: 'Five fast bees.', foes: [['bee', 7], ['bee', 7], ['bee', 7], ['bee', 8], ['bee', 8]], skill: 0.55, might: 0.8, sugar: 60 },
+  { name: 'Big Horn', note: 'A beetle as big as a boot.', mood: 'rain', foes: [['ant', 6], ['beetle', 8]], skill: 0.5, might: 0.45, giant: { name: 'Big Horn', size: 2, hp: 1.7 }, gang: true, sugar: 90 },
+  { name: 'Foggy pond', note: 'One of every kind.', mood: 'fog', foes: [['ant', 9], ['beetle', 9], ['ladybug', 8], ['spider', 9], ['scorpion', 9], ['bee', 9]], skill: 0.55, might: 0.7, sugar: 80 },
+  { name: 'Storm drain', note: 'Three scorpions, all after you.', mood: 'storm', foes: [['scorpion', 8], ['scorpion', 8], ['scorpion', 9]], skill: 0.5, might: 0.35, gang: true, sugar: 90 },
+  { name: 'Grandma Longlegs', note: 'A giant spider and her children.', mood: 'night', foes: [['spider', 8], ['spider', 8], ['spider', 12]], skill: 0.55, might: 0.35, giant: { name: 'Grandma Longlegs', size: 2.1, hp: 1.6 }, gang: true, sugar: 120 },
+  { name: 'King of the Bugs', note: 'The biggest scorpion there is.', mood: 'embers', foes: [['bee', 12], ['beetle', 12], ['scorpion', 15]], skill: 0.65, might: 0.6, giant: { name: 'King Stinger', size: 2.2, hp: 1.8 }, sugar: 200 },
+];
+
 export const FEED_COST = 8;
 export const FEED_XP = 25;
 

@@ -1,7 +1,10 @@
+import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { sfx, unlockAudio } from './audio';
 import { gameFinished, gameStarted } from './lab';
+import { CHALLENGES, LEAGUES, boosted, leagueAt, type Tally } from './leagues';
+import type { Mood } from './levels';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 import { draw, resetCamera, toField, type View } from './render';
 import {
@@ -54,16 +57,19 @@ import {
 
 // ---------- Saved progress ----------
 
-type UpKey = 'arm' | 'qbSpeed' | 'tackle' | 'slide' | 'speed';
+type UpKey = 'arm' | 'qbSpeed' | 'tackle' | 'slide' | 'speed' | 'power';
 const UPGRADES: { key: UpKey; name: string; emoji: string; blurb: string }[] = [
   { key: 'arm', name: 'Better quarterback', emoji: '🎯', blurb: 'Throws go farther and straighter.' },
   { key: 'qbSpeed', name: 'Faster quarterback', emoji: '👟', blurb: 'Your QB runs faster.' },
   { key: 'tackle', name: 'Better tackling', emoji: '💥', blurb: 'Tackles stick and defenders cover better.' },
   { key: 'slide', name: 'Slide farther', emoji: '🛝', blurb: 'Dashes and tackle dives go farther.' },
   { key: 'speed', name: 'Faster team', emoji: '⚡', blurb: 'Everyone on your team runs faster.' },
+  { key: 'power', name: 'Stronger blockers', emoji: '🛡️', blurb: 'Block longer and break more tackles.' },
 ];
-const MAX_UP = 4;
-const upCost = (level: number) => 40 + level * 40;
+const MAX_UP = 10;
+/** The first 4 levels count fully, the ones after that a bit less. */
+const upWorth = (level: number) => (level <= 4 ? level : 4 + (level - 4) * 0.6);
+const upCost = (level: number) => 40 + level * 40 + Math.max(0, level - 3) ** 2 * 20;
 const WIN_MONEY = 50;
 
 interface Save {
@@ -85,6 +91,10 @@ interface Save {
   season: Season;
   /** Championships won. */
   titles: number;
+  /** The league you're in, from 0. */
+  league: number;
+  /** Games finished, which picks the next challenge. */
+  games: number;
   /** The computer plays your defense, so you only play your drives. */
   quick: boolean;
 }
@@ -120,13 +130,15 @@ function loadSave(): Save {
     losses: 0,
     beaten: [],
     choices: [],
-    up: { arm: 0, qbSpeed: 0, tackle: 0, slide: 0, speed: 0 },
+    up: { arm: 0, qbSpeed: 0, tackle: 0, slide: 0, speed: 0, power: 0 },
     name: '',
     target: 21,
     roster: [],
     recruits: [],
     season: newSeason(1),
     titles: 0,
+    league: 0,
+    games: 0,
     quick: false,
   };
   try {
@@ -155,12 +167,12 @@ function myTeam(): Team {
 function myStats(): Stats {
   const s = myTeam().stats;
   return {
-    speed: s.speed + save.up.speed,
-    power: s.power,
-    passing: s.passing + save.up.arm,
-    defense: s.defense + save.up.tackle,
-    qbSpeed: save.up.qbSpeed,
-    slide: save.up.slide,
+    speed: s.speed + upWorth(save.up.speed),
+    power: s.power + upWorth(save.up.power),
+    passing: s.passing + upWorth(save.up.arm),
+    defense: s.defense + upWorth(save.up.tackle),
+    qbSpeed: upWorth(save.up.qbSpeed),
+    slide: upWorth(save.up.slide),
   };
 }
 
@@ -275,6 +287,7 @@ function homeScreen(): void {
         <div class="owner">Owner: ${esc(playerName())}</div>
         <h2>${esc(fullName(t))}</h2>
         <div class="money">💵 $${save.money} · 🙋 ${save.fans} fans</div>
+        <div class="trophies">${leagueAt(save.league).emoji} ${leagueAt(save.league).name} · level ${Math.min(save.league, LEAGUES.length - 1) + 1} of ${LEAGUES.length}</div>
         <div class="trophies">${esc(seasonLine())}${save.titles ? ` · 🏆×${save.titles}` : ''}</div>
       </div>
     </div>
@@ -380,7 +393,8 @@ function nextScreen(): void {
       <h2 class="title big">${se.stage === 'semi' ? '🔥 PLAYOFFS: Semifinal' : '🏆 CHAMPIONSHIP GAME'}</h2>
       <p class="sub">${se.stage === 'semi' ? 'Win and you play for the championship!' : 'Win this one and you are the champions!'}</p>
       <div class="vs-list"><button class="team wide" data-opp="${t.id}" style="--main:${t.main};--trim:${t.trim}">
-        ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(t.stats)}</span></button></div>
+        ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(boosted(t.stats, leagueAt(save.league)))}</span></button></div>
+      ${challengeRow()}
       ${targetRow()}
       <button id="back">◀ Back</button>`);
   } else {
@@ -391,9 +405,10 @@ function nextScreen(): void {
       <div class="vs-list">${opts
         .map(
           (t) => `<button class="team wide" data-opp="${t.id}" style="--main:${t.main};--trim:${t.trim}">
-          ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(t.stats)}</span></button>`,
+          ${teamBadge(t, true)}<span><b>${esc(fullName(t))}</b>${statBars(boosted(t.stats, leagueAt(save.league)))}</span></button>`,
         )
         .join('')}</div>
+      ${challengeRow()}
       ${targetRow()}
       <button id="back">◀ Back</button>`);
   }
@@ -413,9 +428,15 @@ function nextScreen(): void {
   document.querySelector('#back')!.addEventListener('click', homeScreen);
 }
 
+const challenge = () => CHALLENGES[save.games % CHALLENGES.length];
+const challengePay = () => Math.round(challenge().pay * leagueAt(save.league).pay);
+function challengeRow(): string {
+  return `<p class="sub">🎯 Challenge: <b>${esc(challenge().text)}</b> for 💵 $${challengePay()}</p>`;
+}
+
 function targetRow(): string {
   return `<div class="row">Points to win:
-    ${[14, 21, 28].map((n) => `<button class="pill${save.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}
+    ${[14, 21, 28, 35, 42].map((n) => `<button class="pill${save.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}
   </div>`;
 }
 
@@ -445,6 +466,7 @@ function countGame(won: boolean): void {
       se.wins++;
       se.champion = true;
       save.titles++;
+      save.league++;
     } else se.losses++;
     se.stage = 'over';
   }
@@ -457,12 +479,16 @@ function seasonEndScreen(): void {
     : se.madePlayoffs
       ? 'Knocked out in the playoffs. So close!'
       : `You needed ${PLAYOFF_WINS} wins to make the playoffs.`;
-  const bonus = se.champion ? 300 : se.madePlayoffs ? 100 : 0;
+  // The bonus is paid by the league the season was played in, before moving up.
+  const played = leagueAt(se.champion ? save.league - 1 : save.league);
+  const bonus = Math.round((se.champion ? 300 : se.madePlayoffs ? 100 : 0) * played.pay);
+  const up = se.champion && save.league < LEAGUES.length ? leagueAt(save.league) : null;
   show(`
     <h2 class="title big">Season ${se.num} is over</h2>
     <div class="reward">
       <div><b>${esc(why)}</b></div>
       <div>Record: <b>${se.wins}-${se.losses}</b></div>
+      ${up ? `<div>🎉 You move up to the ${up.emoji} <b>${up.name}</b>! Tougher teams, bigger prizes.</div>` : ''}
       ${bonus ? `<div>💵 Season bonus: <b>$${bonus}</b></div>` : ''}
     </div>
     <button class="big go" id="nextSeason">▶ Start season ${se.num + 1}</button>`);
@@ -500,7 +526,7 @@ function shopScreen(): void {
         <button data-up="${u.key}" ${maxed || save.money < cost ? 'disabled' : ''}>${maxed ? 'MAX' : `$${cost}`}</button>
       </div>`;
     }).join('')}</div>
-    <p class="tip">Win games for $${WIN_MONEY}. Your fans pay to watch every game, and more fans come when you win.</p>
+    <p class="tip">Win games for $${Math.round(WIN_MONEY * leagueAt(save.league).pay)}. Your fans pay to watch every game, and more fans come when you win.</p>
     <button id="back">◀ Back</button>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-up]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -738,7 +764,7 @@ async function lobbyScreen(): Promise<void> {
       ${
         isHost
           ? `<div class="row">Points to win:
-              ${[14, 21, 28].map((n) => `<button class="pill${L.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}</div>
+              ${[14, 21, 28, 35, 42].map((n) => `<button class="pill${L.target === n ? ' on' : ''}" data-target="${n}">${n}</button>`).join('')}</div>
              <button class="big go" id="start">▶ Start game</button>`
           : `<div class="row">First to ${L.target} points</div>`
       }
@@ -999,13 +1025,13 @@ function hostedGame(
       } else if (msg.t === 'call') {
         if (m.phase !== 'call') return;
         if (captain(m, m.poss) === id && !calls.off) {
-          const ok = ['deep', 'slants', 'screen', 'run', 'punt', 'kick'];
+          const ok = [...OFF_PLAYS.map((p) => p.id as string), 'punt', 'kick'];
           if (!ok.includes(msg.play)) return;
           if (msg.play === 'kick' && kickDistance(m) > FG_RANGE) return;
           if (msg.play === 'punt' && m.down !== 4) return;
           calls.off = msg.play;
         } else if (captain(m, (1 - m.poss) as Side) === id && !calls.def) {
-          if (['blitz', 'man', 'zone'].includes(msg.play)) calls.def = msg.play as DefPlay;
+          if (DEF_PLAYS.some((p) => p.id === msg.play)) calls.def = msg.play as DefPlay;
         }
       } else if (msg.t === 'kick') {
         if (calls.kicker === id && m.phase === 'call') {
@@ -1178,6 +1204,11 @@ function friendGame(L: LobbyState): Game {
 
 function onEvent(e: Event): void {
   if (!game) return;
+  if (e.side === mySide() || e.side === undefined) {
+    if (e.kind === 'fg-good') tally.kicks++;
+    if (e.kind === 'pick') tally.picks++;
+    if (e.kind === 'punt') tally.punts++;
+  }
   const mine = e.side === mySide();
   switch (e.kind) {
     case 'hike':
@@ -1226,15 +1257,22 @@ function onEvent(e: Event): void {
   }
 }
 
+/** Counted for the challenge. */
+let tally: Tally = { kicks: 0, picks: 0, punts: 0 };
+let mood: Mood | undefined;
+
 function startSolo(opp: Team): void {
   hideUi();
   const me: LobbyPlayer = { id: 'me', name: playerName(), side: 0 };
   myId = 'me';
   isHost = true;
   const se = save.season;
-  const bump = se.stage === 'final' ? 1 : se.stage === 'semi' ? 0.6 : 0;
+  const league = leagueAt(save.league);
+  const bump = (se.stage === 'final' ? 1 : se.stage === 'semi' ? 0.6 : 0) + league.stars;
+  tally = { kicks: 0, picks: 0, punts: 0 };
+  mood = league.weather[save.games % league.weather.length];
   const them = cpuRoster(opp, bump);
-  game = hostedGame([myTeam(), opp], [myStats(), opp.stats], save.target, [me], true, {
+  game = hostedGame([myTeam(), opp], [myStats(), boosted(opp.stats, league)], save.target, [me], true, {
     lineups: [lineupOf(save.roster), lineupOf(them)],
     kickers: [kickerStars(save.roster), kickerStars(them)],
     quick: save.quick,
@@ -1256,6 +1294,7 @@ function startFriend(L: LobbyState): void {
 }
 
 function beginMatch(): void {
+  if (!game?.solo) mood = undefined;
   resetCamera();
   document.body.classList.add('playing');
   gameStarted();
@@ -1322,6 +1361,7 @@ function makeView(): View {
     me: myHuman()?.ctl ?? -1,
     names,
     aim: local.aim,
+    mood,
     teams: game!.teams,
   };
 }
@@ -1513,9 +1553,13 @@ function endMatch(): void {
     const [a, b] = g.teams;
     let reward = '';
     if (g.solo) {
-      const tickets = save.fans;
-      const prize = won ? WIN_MONEY : 0;
-      save.money += tickets + prize;
+      const league = leagueAt(save.league);
+      const tickets = Math.round(save.fans * league.pay);
+      const prize = won ? Math.round(WIN_MONEY * league.pay) : 0;
+      const task = challenge();
+      const extra = task.done(m, side, tally) ? challengePay() : 0;
+      save.money += tickets + prize + extra;
+      save.games++;
       const newFans = won ? 15 + m.tds[0] * 3 : 3 + m.tds[0];
       save.fans += newFans;
       if (won) {
@@ -1530,6 +1574,7 @@ function endMatch(): void {
         <div class="reward">
           <div>🎟️ Fans paid to watch: <b>$${tickets}</b></div>
           ${won ? `<div>🏆 Win money: <b>$${prize}</b></div>` : ''}
+          <div>🎯 ${esc(task.text)}: ${extra ? `<b>$${extra}</b>` : 'not this time'}</div>
           <div>🙋 New fans: <b>+${newFans}</b></div>
           <div class="money">💵 You have $${save.money}</div>
           <div>📝 New recruits want to join!</div>
@@ -1687,3 +1732,6 @@ if (joinCode) {
   joinGame(joinCode);
 } else homeScreen();
 
+
+surfaces({ turf: ['grass', '#b9d477'], steel: ['metal', '#9aa4ac'], board: ['metal', '#3a4048'], hide: ['leather', '#8a4a22'], cloth: ['cloth', '#8a8a8a'], stand: ['concrete', '#7a7c80'] });
+realize();

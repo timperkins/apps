@@ -1,12 +1,21 @@
 import './style.css';
-import { alienName, alienSvg, type Mood } from './art';
+import { alienName, alienPicture, type Mood } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import {
+  isGala, PLANET_DAYS, planetOf, PLANETS, shiftSeconds,
   burnAfter, cookResult, cookTime, DISH, ING, load, MAX_PLAYERS, menuFor, newOn, newShift, save, shelfFor, ShiftHost,
   SPECIALS, STATION, STATIONS, UPGRADES, type Customer, type Dish, type HostEvent, type Player, type Shift, type StationId,
 } from './game';
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
+import { painting, realize, surfaces, urlOf } from '../../../shared/icons';
+import { planet } from '../../../shared/real';
+
+surfaces({ hull: ['metal', '#5a5f78'], dark: ['metal', '#2e3040'], steel: ['metal', '#aeb6c4'], moon: ['moon', '#8a8698'] });
+function showPlanet(name: string, [color, kind, ring]: (typeof PLANETS)[number]['look'], id = color) {
+  document.documentElement.style.setProperty(`--m-${name}`, `url(${urlOf(`${name}${id}`, () => painting(256, (c) => planet(c, 0, 0, ring ? 26 : 44, color, kind, ring)))})`);
+}
+showPlanet('moonlet', ['#6aa8a4', 'moon']);
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 const htmlCache = new WeakMap<HTMLElement, string>();
@@ -239,14 +248,14 @@ function cookKitchen(dt: number) {
     const pot = pots[st.id];
     if (pot.state === 'cooking') {
       pot.t += dt;
-      if (pot.t >= cookTime(st.id, lv)) {
+      if (pot.t >= cookTime(st.id, lv, shift().day)) {
         pot.state = 'ready';
         pot.t = 0;
         sfx.ding();
       }
     } else if (pot.state === 'ready') {
       pot.t += dt;
-      if (pot.t >= burnAfter(lv)) {
+      if (pot.t >= burnAfter(lv, shift().day)) {
         pot.state = 'burnt';
         pot.t = 0;
         sfx.burn();
@@ -270,11 +279,11 @@ function drawKitchen() {
     if (pot.state === 'empty') setHtml(potEl, `<small>${tray.length ? 'Tap to cook' : 'empty'}</small>`);
     else if (pot.state === 'cooking') {
       setHtml(potEl, pot.items.map((i) => ING.get(i)!.emoji).join(''));
-      pct = pot.t / cookTime(st.id, lv);
+      pct = pot.t / cookTime(st.id, lv, shift().day);
     } else if (pot.state === 'ready') {
       setHtml(potEl, `<span class="big">${dishFace(pot.dish)}</span>`);
-      pct = 1 - pot.t / burnAfter(lv);
-      warn = pot.t > burnAfter(lv) - 3;
+      pct = 1 - pot.t / burnAfter(lv, shift().day);
+      warn = pot.t > burnAfter(lv, shift().day) - 3;
     } else setHtml(potEl, `<span class="big">⚫</span><small>burnt!</small>`);
     bar.style.width = `${Math.round(pct * 100)}%`;
     b.classList.toggle('warn', warn);
@@ -333,9 +342,9 @@ function drawCounter() {
     if (!el) {
       el = document.createElement('button');
       el.type = 'button';
-      el.className = 'alien arriving';
+      el.className = `alien arriving${c.vip ? ' vip' : ''}`;
       el.dataset.mood = '';
-      el.innerHTML = `<span class="bubble"><span class="want">${dishFace(c.dish)}</span>${recipeHtml(c.dish)}</span><span class="body"></span><span class="aname">${esc(alienName(c.look))}</span><span class="patience"><i></i></span>`;
+      el.innerHTML = `<span class="bubble"><span class="want">${dishFace(c.dish)}</span>${recipeHtml(c.dish)}</span><span class="body"></span><span class="aname">${c.vip ? '⭐ ' : ''}${esc(alienName(c.look))}</span><span class="patience"><i></i></span>`;
       const cid = c.id;
       el.addEventListener('click', () => serveTo(cid, el!));
       custEls.set(c.id, el);
@@ -344,7 +353,7 @@ function drawCounter() {
     const mood = moodOf(c);
     if (el.dataset.mood !== mood) {
       el.dataset.mood = mood;
-      $('.body', el).innerHTML = alienSvg(c.look, mood);
+      $('.body', el).innerHTML = alienPicture(c.look, mood);
     }
     const f = Math.max(0, c.left / c.max);
     const bar = $<HTMLElement>('.patience i', el);
@@ -446,9 +455,15 @@ function onHostEvent(e: HostEvent) {
 // ---------------------------------------------------------------------------
 // Header
 // ---------------------------------------------------------------------------
+let shownPlanet = '';
 function drawHeader() {
   const s = shift();
-  $('#day').textContent = `Day ${s.day}`;
+  const pl = planetOf(s.day);
+  if (shownPlanet !== pl.name) {
+    shownPlanet = pl.name;
+    showPlanet('planet', pl.look);
+  }
+  $('#day').textContent = `Day ${s.day} · ${pl.name}`;
   const t = Math.ceil(s.time);
   const clock = $('#clock');
   clock.textContent = `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -759,6 +774,17 @@ function menuNews(day: number) {
   return `<div class="news"><b>New on the menu!</b><ul class="recipes">${recipeRows(fresh)}</ul></div>`;
 }
 
+/** Where the ship lands next, and when famous guests come. */
+function planetNews(day: number) {
+  const pl = planetOf(day);
+  const landing = day > 1 && (day - 1) % PLANET_DAYS === 0;
+  const bits = [];
+  if (landing) bits.push(`<b>🚀 Landing on ${pl.name}!</b><br/>${pl.note}`);
+  else if (day > PLANET_DAYS) bits.push(`<b>${pl.name}:</b> ${pl.note}`);
+  if (isGala(day)) bits.push('<b>⭐ Famous guests today!</b> They pay three times as much, but do not like to wait.');
+  return bits.length ? `<div class="news"><p>${bits.join('<br/>')}</p></div>` : '';
+}
+
 let panelKey = '';
 function drawPanel(soft = false) {
   const s = shift();
@@ -775,7 +801,7 @@ function drawPanel(soft = false) {
   const nextDay = s.phase === 'done' && s.won ? s.day + 1 : s.day;
   let head: string;
   if (s.phase === 'lobby') {
-    head = `<h2>🛸 Day ${s.day}</h2><p>Hungry aliens are landing! Earn <b>🪙 ${s.goal}</b> in 2 minutes${s.players.length > 1 ? ' as a team' : ''}.</p>${menuNews(s.day)}`;
+    head = `<h2>🛸 Day ${s.day}</h2><p>Hungry aliens are landing! Earn <b>🪙 ${s.goal}</b> in ${Math.floor(shiftSeconds(s.day) / 60)}${shiftSeconds(s.day) % 60 ? '½' : ''} minutes${s.players.length > 1 ? ' as a team' : ''}.</p>${planetNews(s.day)}${menuNews(s.day)}`;
   } else {
     head = s.won
       ? `<h2>⭐ Day ${s.day} done!</h2><p class="big">🪙 ${s.coins} / ${s.goal}</p><p>You fed ${s.served} alien${s.served === 1 ? '' : 's'}${s.lost ? ` · ${s.lost} left hungry` : ''}.</p>`
@@ -787,7 +813,7 @@ function drawPanel(soft = false) {
   const go = amHost
     ? `<button type="button" class="primary go">${s.phase === 'lobby' ? '▶ Start shift' : s.won ? `▶ Day ${nextDay}` : `↻ Try Day ${s.day} again`}</button>`
     : `<p class="wait">Waiting for the host to start…</p>`;
-  panel.innerHTML = `<div class="card">${head}${s.phase === 'done' && s.won ? menuNews(nextDay) : ''}${playersHtml(s)}${roomHtml}${go}${shopHtml()}</div>`;
+  panel.innerHTML = `<div class="card">${head}${s.phase === 'done' && s.won ? planetNews(nextDay) + menuNews(nextDay) : ''}${playersHtml(s)}${roomHtml}${go}${shopHtml()}</div>`;
   panel.querySelector('.go')?.addEventListener('click', startShift);
   panel.querySelector('.share')?.addEventListener('click', shareCode);
   panel.querySelector('.invite')?.addEventListener('click', friendsCard);
@@ -811,7 +837,7 @@ function startShift() {
   const s = host.s;
   const day = s.phase === 'done' && s.won ? s.day + 1 : s.day;
   host.s.players.forEach((p) => p.id === 'host' && (p.name = myName));
-  host.start(day);
+  host.start(day, progress.lv.stools);
   progress.day = day;
   persist();
   goneServed.clear();
@@ -828,7 +854,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo">${alienSvg(4242, 'happy')}<span class="plate-logo">🍕</span></div>
+  <div class="logo">${alienPicture(4242, 'happy')}<span class="plate-logo">🍕</span></div>
   <h1>Space<br/>Restaurant</h1>
   <p class="tag">Cook weird alien food for hungry space customers!</p>
   <label class="name">Chef name <input maxlength="16" autocomplete="off" /></label>
@@ -933,3 +959,6 @@ drawAll();
 
 // For checking the game from a script.
 (window as unknown as Record<string, unknown>).__sr = { shift, pots, progress, hand: () => hand };
+
+// every emoji on the page becomes a painting
+realize();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_R, H, HOLES, W, inShape, simulateShot, staticSegs, type Hole, type Pt } from '../src/course';
+import { BALL_R, COURSES, H, HOLES, W, inShape, simulateShot, staticSegs, type Hole, type Pt } from '../src/course';
 
 // Every hole has to be playable: a search for shots finds a way into the cup in a few strokes.
 
@@ -83,7 +83,7 @@ function solve(h: Hole, maxShots: number) {
 }
 
 describe('holes', () => {
-  for (const h of HOLES) {
+  for (const h of COURSES.flatMap(c => c.holes)) {
     it(`${h.name} can be finished`, () => {
       const shots = solve(h, h.par + 1);
       expect(shots).toBeLessThanOrEqual(h.par + 1);
@@ -91,7 +91,7 @@ describe('holes', () => {
   }
 
   it('tees and cups are on open ground', () => {
-    for (const h of HOLES) {
+    for (const h of COURSES.flatMap(c => c.holes)) {
       for (const p of [h.tee, h.cup]) {
         expect((h.blocks ?? []).some(b => inShape({ ...b, x: b.x - BALL_R, y: b.y - BALL_R, w: b.w + 2 * BALL_R, h: b.h + 2 * BALL_R }, p[0], p[1]))).toBe(false);
         expect((h.lava ?? []).some(s => inShape(s, p[0], p[1]))).toBe(false);

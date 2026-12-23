@@ -1,10 +1,12 @@
+import { Campaign } from '../../../shared/levels';
+import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Stage, type Player } from './scene';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import {
-  BOTS,
+  TOWNS,
   DRAW_WINDOW,
   EARLY,
   GOLD_COUNTDOWN,
@@ -82,7 +84,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; playing: boolean }
-  | { t: 'round'; n: number; kind: Kind; seed: number; players: number[] }
+  | { t: 'round'; n: number; kind: Kind; seed: number; players: number[]; town: number }
   | { t: 'shot'; id: number; ms: number }
   | { t: 'myshot'; n: number; ms: number }
   | { t: 'gold'; n: number; g: number; done: boolean }
@@ -93,6 +95,10 @@ type Mode = 'solo' | 'host' | 'guest';
 let mode: Mode = 'solo';
 let myId = 0;
 let roster: Player[] = [];
+
+const campaign = new Campaign('wild-west', TOWNS, $('solo'));
+/** The town this showdown is in. The host says which. */
+let town = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -168,6 +174,7 @@ function onGuest(link: Link) {
 }
 
 function startMatch() {
+  town = campaign.pick;
   clearTimeout(nextTimer);
   if (match) for (const t of match.timers) clearTimeout(t);
   const players = roster.map(r => r.id);
@@ -192,20 +199,20 @@ function nextRound() {
   if (!m || m.over) return;
   clearTimeout(nextTimer);
   m.n++;
-  m.kind = ROUNDS[m.n];
+  m.kind = TOWNS[town].rounds[m.n];
   m.seed = Math.floor(Math.random() * 2 ** 31);
   m.got.clear();
   m.live.clear();
   m.roundOver = false;
   for (const t of m.timers) clearTimeout(t);
   m.timers = [];
-  toAll({ t: 'round', n: m.n, kind: m.kind, seed: m.seed, players: m.players });
+  toAll({ t: 'round', n: m.n, kind: m.kind, seed: m.seed, players: m.players, town });
   const later = (ms: number, f: () => void) => m.timers.push(window.setTimeout(f, ms));
   const r = rng(m.seed ^ 0x5eed);
   if (m.kind === 'draw') {
-    const plan = planDraw(m.seed, m.n);
+    const plan = planDraw(m.seed, m.n, TOWNS[town].sneaky);
     for (const id of m.players.filter(id => botIds.has(id))) {
-      const bot = BOTS[id - 100];
+      const bot = TOWNS[town].outlaws[id - 100];
       const ms = botShot(bot, m.n, r);
       // a bot that jumps the gun does it at the cow, if there is one
       const at = ms === EARLY ? (plan.fakeAt ? plan.fakeAt + 250 : plan.drawAt * (0.6 + r() * 0.3)) : plan.drawAt + ms;
@@ -213,9 +220,9 @@ function nextRound() {
     }
     later(plan.drawAt + DRAW_WINDOW + 3000, () => endRound());
   } else {
-    const items = goldField(m.seed);
+    const items = goldField(m.seed, TOWNS[town].speed);
     for (const id of m.players.filter(id => botIds.has(id))) {
-      const final = botGold(BOTS[id - 100], items, r);
+      const final = botGold(TOWNS[town].outlaws[id - 100], items, r);
       for (let s = 1; s <= 20; s++) {
         const g = Math.round((final * s) / 20);
         later(GOLD_COUNTDOWN + s * 1000, () => hostGot(id, { t: 'gold', n: m.n, g, done: s === 20 }));
@@ -233,7 +240,7 @@ function hostGot(id: number, m: Msg) {
     ma.got.set(id, ms);
     toAll({ t: 'shot', id, ms });
     checkRound();
-  } else if (m.t === 'gold' && m.n === ma.n && ma.kind === 'gold') {
+  } else if (m.t === 'gold' && m.n === ma.n && ma.kind !== 'draw') {
     const g = Math.max(0, Math.min(999, Math.round(Number(m.g) || 0)));
     ma.live.set(id, g);
     if (m.done) ma.got.set(id, g);
@@ -258,7 +265,7 @@ function endRound() {
       ? scoreDraw(m.players.map(id => [id, m.got.get(id) ?? MISSED]))
       : scoreGold(m.players.map(id => [id, m.got.get(id) ?? m.live.get(id) ?? 0]));
   const totals = addTotals(m.totals, rows);
-  const last = m.n >= ROUNDS.length - 1;
+  const last = m.n >= TOWNS[town].rounds.length - 1;
   m.over = last;
   toAll({ t: 'result', n: m.n, kind: m.kind, rows, totals, last });
   if (!last) nextTimer = window.setTimeout(nextRound, NEXT_DELAY);
@@ -312,6 +319,8 @@ function fromHost(m: Msg) {
   }
 }
 
+const KINDS: Record<Kind, string> = { draw: 'Quick Draw', gold: 'Gold Rush', bottles: 'Bottle Toss' };
+
 function startRound(m: Extract<Msg, { t: 'round' }>) {
   clearTimeout(missTimer);
   clearTimeout(resultTimer);
@@ -321,12 +330,14 @@ function startRound(m: Extract<Msg, { t: 'round' }>) {
     showLobby(true);
     return;
   }
+  town = Math.max(0, Math.min(TOWNS.length - 1, Math.floor(Number(m.town) || 0)));
+  stage.mood = TOWNS[town].mood ?? 'day';
   playingRound = m.n;
   showScreen(null);
-  $('round-tag').textContent = `Round ${m.n + 1} of ${ROUNDS.length}: ${m.kind === 'draw' ? 'Quick Draw' : 'Gold Rush'}`;
+  $('round-tag').textContent = `Round ${m.n + 1} of ${TOWNS[town].rounds.length}: ${KINDS[m.kind]}`;
   const players = m.players.map(playerOf);
   if (m.kind === 'draw') {
-    const plan = planDraw(m.seed, m.n);
+    const plan = planDraw(m.seed, m.n, TOWNS[town].sneaky);
     let sent = false;
     stage.startDraw(players, plan, ms => {
       if (sent) return;
@@ -346,7 +357,7 @@ function startRound(m: Extract<Msg, { t: 'round' }>) {
       sendToHost({ t: 'myshot', n: m.n, ms: MISSED });
     }, plan.drawAt + DRAW_WINDOW + 50);
   } else {
-    stage.startGold(players, goldField(m.seed), (g, done) => sendToHost({ t: 'gold', n: m.n, g, done }));
+    stage.startGold(players, goldField(m.seed, TOWNS[town].speed), (g, done) => sendToHost({ t: 'gold', n: m.n, g, done }), m.kind === 'bottles');
   }
 }
 
@@ -394,7 +405,7 @@ function showResult(m: Extract<Msg, { t: 'result' }>) {
   totals.innerHTML = '';
   clearInterval(countdownTimer);
   if (!m.last) {
-    $('res-title').textContent = m.kind === 'draw' ? '💦 Quick Draw' : '💰 Gold Rush';
+    $('res-title').textContent = { draw: '💦 Quick Draw', gold: '💰 Gold Rush', bottles: '🫙 Bottle Toss' }[m.kind];
     const top = m.rows[0];
     $('res-sub').textContent =
       m.kind === 'draw'
@@ -402,7 +413,7 @@ function showResult(m: Extract<Msg, { t: 'result' }>) {
           ? `${top.id === myId ? 'You were' : playerOf(top.id).name + ' was'} the fastest splasher!`
           : 'Nobody hit the bandit!'
         : top
-          ? `${top.id === myId ? 'You' : playerOf(top.id).name} found the most gold!`
+          ? `${top.id === myId ? 'You' : playerOf(top.id).name} ${m.kind === 'gold' ? 'found the most gold' : 'splashed the most bottles'}!`
           : '';
     m.rows.forEach((r, i) => {
       const what =
@@ -412,13 +423,13 @@ function showResult(m: Extract<Msg, { t: 'result' }>) {
             : r.v === EARLY
               ? 'too soon'
               : 'missed'
-          : `${r.v} nugget${r.v === 1 ? '' : 's'}`;
+          : m.kind === 'gold' ? `${r.v} nugget${r.v === 1 ? '' : 's'}` : `${r.v} points`;
       const medal = r.pts > 0 ? (['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`) : '💧';
       list.append(resultRow(r.id, `${medal} ${nameCell(r.id)}`, `${what}  +${r.pts}`));
     });
     $('totals-head').hidden = false;
     m.totals.forEach(([id, t]) => totals.append(resultRow(id, nameCell(id), `${t} 💰`)));
-    const next = ROUNDS[m.n + 1] === 'draw' ? 'Quick Draw' : 'Gold Rush';
+    const next = KINDS[TOWNS[town].rounds[m.n + 1]];
     let left = Math.round(NEXT_DELAY / 1000) - 1;
     const paint = () => msg(`Next: ${next} in ${Math.max(0, left)}…`, 'res-msg');
     paint();
@@ -435,7 +446,7 @@ function showResult(m: Extract<Msg, { t: 'result' }>) {
     const iWon = winner && winner[0] === myId;
     $('res-title').textContent = iWon ? '🏆 You win!' : '🏁 Showdown over';
     $('res-sub').textContent = winner
-      ? `${iWon ? 'You are' : playerOf(winner[0]).name + ' is'} the new sheriff in town! ⭐`
+      ? `${iWon ? 'You are' : playerOf(winner[0]).name + ' is'} the new sheriff in ${TOWNS[town].name}! ⭐`
       : '';
     if (iWon) sfx.win();
     m.totals.forEach(([id, t], i) =>
@@ -448,7 +459,9 @@ function showResult(m: Extract<Msg, { t: 'result' }>) {
       if (mine > best) localStorage.setItem(STORE + 'best', String(mine));
       showBest();
     }
-    msg(mode === 'guest' ? 'Waiting for the host to start the next showdown…' : '', 'res-msg');
+    const more = iWon && campaign.win(town);
+    $('again').textContent = more ? '🤠 Ride to the next town' : iWon ? '🤠 Play again' : '🤠 Try again';
+    msg(mode === 'guest' ? 'Waiting for the host to start the next showdown…' : more ? `Next: ${TOWNS[town + 1].name}. ${TOWNS[town + 1].note}` : '', 'res-msg');
     $('next').hidden = true;
     $('again').hidden = mode === 'guest';
     $('to-lobby').hidden = mode !== 'host';
@@ -483,7 +496,7 @@ $('solo').onclick = () => {
   botIds.clear();
   roster = [{ id: 0, name: myName(), color: myColor }];
   const taken = new Set([myColor]);
-  BOTS.forEach((b, i) => {
+  TOWNS[campaign.pick].outlaws.forEach((b, i) => {
     const color = taken.has(b.color) ? COLORS.find(c => !taken.has(c))! : b.color;
     taken.add(color);
     roster.push({ id: 100 + i, name: b.name, color });
@@ -696,3 +709,5 @@ if (joinCode) {
   }
 }
 showScreen('title');
+
+realize();

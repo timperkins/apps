@@ -1,5 +1,8 @@
-import { W, FINISH, BOLT_LEN, buildLevel, rng, stormX, zapPhase, type Level } from './level';
+import { write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
+import { W, FINISH, BOLT_LEN, BOSS_GAP, LEVEL, buildLevel, rng, stormX, windAt, zapPhase, type Level, type Storm } from './level';
 import { sfx } from './audio';
+import { blend, cloud, clouds, eyeball, fillOf, finish, fire, gem, glow, lightning, mountains, outline, solid, sphere, tree, tube } from '../../../shared/real';
 
 // One flight: your dragon, everyone else's dragons (as their devices report them), the gems and the storms.
 
@@ -215,9 +218,9 @@ export class Race {
     if (p) p.status = 3;
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by gems (then who's ahead). */
@@ -252,11 +255,17 @@ export class Race {
       for (const s of this.level.storms) {
         if (s.popped || f.life <= 0) continue;
         if (Math.hypot(s.x - f.x, s.y - f.y) < s.r + 10) {
-          s.popped = true;
           f.life = 0;
-          this.gems += 1;
           sfx.pop();
-          this.show('💥 Storm popped! +1 💎');
+          if (s.hp && --s.hp > 0) {
+            for (let i = 0; i < 12; i++) this.parts.push({ x: f.x, y: f.y, vx: (Math.random() - 0.5) * 260, vy: -40 - Math.random() * 160, life: 0.6, max: 0.6, color: '#ffb04a', size: 5, grav: 0 });
+            continue;
+          }
+          s.popped = true;
+          const king = s.hp !== undefined;
+          this.gems += king ? 20 : 1;
+          this.show(king ? '👑 You beat the Storm King! +20 💎' : '💥 Storm popped! +1 💎', king ? 3.5 : 2.2);
+          if (king) this.shake = 0.8;
           for (let i = 0; i < 24; i++) {
             const a = Math.random() * Math.PI * 2,
               v = 60 + Math.random() * 180;
@@ -277,18 +286,21 @@ export class Race {
     // steer
     const dir = this.stun > 0 ? 0 : dirHeld();
     this.vx += (dir * SIDE - this.vx) * Math.min(1, dt * 9);
-    this.x = Math.max(R, Math.min(W - R, this.x + this.vx * dt));
+    this.x = Math.max(R, Math.min(W - R, this.x + (this.vx + windAt(this.y)) * dt));
     this.tilt = this.vx / SIDE;
 
     // fly up
     const speed = (CLIMB + (this.boost > 0 ? BOOST : 0)) * (this.stun > 0 ? 0.35 : 1) * Math.min(1, 0.4 + this.t);
     this.y += speed * dt;
+    // the Storm King won't let you past
+    const king = this.king();
+    if (king) this.y = Math.min(this.y, king.y - BOSS_GAP);
 
     // breathe fire
     if (fireEdge) {
       fireEdge = false;
       if (this.fireWait <= 0 && this.stun <= 0) {
-        this.fireWait = FIRE_EVERY;
+        this.fireWait = king && king.y - this.y < BOSS_GAP + 60 ? FIRE_EVERY * 0.55 : FIRE_EVERY;
         this.fire.push({ x: this.x, y: this.y + 30, life: 0.7 });
         sfx.fire();
       }
@@ -342,6 +354,11 @@ export class Race {
       for (let i = 0; i < 6; i++) setTimeout(() => this.firework(), i * 250);
       this.o.onOutcome({ gems: this.gems, time: this.t });
     }
+  }
+
+  /** The Storm King, until he's beaten. */
+  private king(): Storm | undefined {
+    return this.level.storms.find(s => s.hp && !s.popped);
   }
 
   private zapped() {
@@ -438,27 +455,64 @@ export class Race {
       ctx.globalAlpha = 1;
     }
 
-    // soft clouds drifting by
-    ctx.fillStyle = `rgba(255,255,255,${0.55 - h * 0.35})`;
+    // soft clouds drifting by; their colour changes in steps so the paintings can be reused
+    const hue = Math.round(h * 10) / 10;
+    const lit = hue < 0.5 ? blend('#ffffff', '#ffd9b0', hue * 2) : blend('#ffd9b0', '#4d4a78', (hue - 0.5) * 2);
+    const dim = hue < 0.5 ? blend('#9fb6cc', '#b06a6a', hue * 2) : blend('#b06a6a', '#1c1a3c', (hue - 0.5) * 2);
+    clouds(ctx, cw, ch * 1.1, camY * 0.02, lit, dim, 0.75 - h * 0.2, 3);
     for (const b of this.puffs) {
       const y = ch - (b.y - camY * b.p) * scale * 0.5;
       if (y < -60 || y > ch + 60) continue;
-      puff(ctx, ox + b.x * scale, y, b.w * scale * 0.5);
+      cloud(ctx, ox + b.x * scale, y, b.w * scale * 1.7, lit, dim, b.x, 0.85);
     }
 
     // the meadow at the start
     const gy = sy(-20);
     if (gy < ch + 10) {
-      ctx.fillStyle = '#5cbf5c';
+      mountains(ctx, cw, gy + 8, 150 * scale, 0, 5, 0.4, 0.45, '#bcd3e4');
+      for (let i = 0; i < 9; i++) tree(ctx, ((i * 0.137 + 0.03) % 1) * cw, gy + 6, (70 + ((i * 37) % 50)) * scale, i, LEVEL.ground === 'snow' ? 'snowpine' : LEVEL.ground === 'sand' ? 'palm' : i % 3 && LEVEL.ground === 'grass' ? 'broad' : 'pine', 0.12, '#bcd3e4');
+      ctx.fillStyle = fillOf(ctx, LEVEL.ground, 0, gy, 190 * scale);
       ctx.fillRect(0, gy, cw, ch - gy + 10);
-      ctx.fillStyle = '#4aa64a';
-      for (let i = 0; i < cw; i += 18) ctx.fillRect(i, gy, 9, 6);
+      ctx.strokeStyle = '#4c7a2c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < cw && LEVEL.ground === 'grass'; i += 4) {
+        const n = Math.abs(Math.sin(i * 12.99) * 437.5) % 1;
+        ctx.moveTo(i, gy + 2);
+        ctx.lineTo(i + n * 6 - 3, gy - 4 - n * 7);
+      }
+      ctx.stroke();
     }
 
     // lane edges, softly
-    ctx.fillStyle = 'rgba(10,20,50,0.18)';
-    ctx.fillRect(0, 0, ox, ch);
-    ctx.fillRect(ox + W * scale, 0, cw - ox - W * scale, ch);
+    if (ox > 4) {
+      const edge = ctx.createLinearGradient(0, 0, cw, 0);
+      const e = ox / cw;
+      edge.addColorStop(0, 'rgba(10,20,50,0.42)');
+      edge.addColorStop(e, 'rgba(10,20,50,0.12)');
+      edge.addColorStop(Math.min(0.5, e * 1.12), 'rgba(10,20,50,0)');
+      edge.addColorStop(Math.max(0.5, 1 - e * 1.12), 'rgba(10,20,50,0)');
+      edge.addColorStop(1 - e, 'rgba(10,20,50,0.12)');
+      edge.addColorStop(1, 'rgba(10,20,50,0.42)');
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+
+    // streaks showing which way the wind blows
+    const blow = windAt(this.y);
+    if (Math.abs(blow) > 30) {
+      ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.5, Math.abs(blow) / 420)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 14; i++) {
+        const span = cw + 160;
+        const px = ((((i * 197 + now * blow * 3.4) % span) + span) % span) - 80;
+        const py = (((i * 83 + camY * 0.6 * scale) % ch) + ch) % ch;
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(px + 30, py - 5, px + 64, py + 2);
+      }
+      ctx.stroke();
+    }
 
     // height marks every 100 m
     ctx.font = `bold ${Math.round(12 * Math.max(1, scale))}px system-ui, sans-serif`;
@@ -469,7 +523,7 @@ export class Race {
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(sx(0), y, W * scale, 1);
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillText(`${m / 10} m`, sx(4), y - 4);
+      write(ctx, `${m / 10} m`, sx(4), y - 4);
     }
 
     this.drawCastle(sx(W / 2), sy(FINISH), scale);
@@ -478,14 +532,20 @@ export class Race {
     for (const g of this.level.rings) {
       const y = sy(g.y);
       if (y < -40 || y > ch + 40) continue;
-      ctx.lineWidth = 6 * scale;
-      ctx.strokeStyle = g.taken ? 'rgba(255,210,63,0.25)' : '#ffd23f';
+      if (!g.taken) glow(ctx, sx(g.x), y, 60 * scale, '#ffc44a', 0.4);
+      const gold = ctx.createLinearGradient(0, y - 14 * scale, 0, y + 14 * scale);
+      gold.addColorStop(0, '#7a4d10');
+      gold.addColorStop(0.35, '#ffe9a8');
+      gold.addColorStop(0.6, '#d9982a');
+      gold.addColorStop(1, '#6a3f0c');
+      ctx.lineWidth = 7 * scale;
+      ctx.strokeStyle = g.taken ? 'rgba(255,210,63,0.2)' : gold;
       ctx.beginPath();
       ctx.ellipse(sx(g.x), y, 34 * scale, 12 * scale, 0, 0, Math.PI * 2);
       ctx.stroke();
       if (!g.taken) {
         ctx.lineWidth = 2 * scale;
-        ctx.strokeStyle = '#fff6c0';
+        ctx.strokeStyle = 'rgba(255,250,220,0.35)';
         ctx.stroke();
       }
     }
@@ -504,22 +564,16 @@ export class Race {
       const y = sy(s.y);
       if (y < -s.r * scale - 20 || y > ch + (BOLT_LEN + s.r) * scale) continue;
       const ph = zapPhase(s, this.t);
-      if (ph === 2) drawBolt(ctx, sx(s.x), y, (BOLT_LEN) * scale, scale, now);
+      if (ph === 2) lightning(ctx, sx(s.x), y, sx(s.x), y + BOLT_LEN * scale, 5 * scale, now * 18);
       drawStorm(ctx, sx(s.x), y, s.r * scale, ph, now);
+      if (s.hp) drawKing(ctx, sx(s.x), y, s.r * scale, s.hp / LEVEL.boss!, (this.x - s.x) / W, now);
     }
 
     // fireballs
     for (const f of this.fire) {
       const x = sx(f.x),
         y = sy(f.y);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 16 * scale);
-      g.addColorStop(0, '#fff6a0');
-      g.addColorStop(0.4, '#ffae2a');
-      g.addColorStop(1, 'rgba(255,60,20,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, 16 * scale, 0, Math.PI * 2);
-      ctx.fill();
+      fire(ctx, x, y, 13 * scale, now + f.x);
     }
 
     // others, then you on top
@@ -537,8 +591,9 @@ export class Race {
       ctx.globalAlpha = Math.max(0, p.life / p.max);
       if (p.gem) drawGem(ctx, sx(p.x), sy(p.y), scale * 0.8, false);
       else {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(sx(p.x) - (p.size * scale) / 2, sy(p.y) - (p.size * scale) / 2, p.size * scale, p.size * scale);
+        const k = Math.max(0, p.life / p.max);
+        ctx.globalAlpha = 1;
+        glow(ctx, sx(p.x), sy(p.y), p.size * scale * 2, p.color, k);
       }
     }
     ctx.globalAlpha = 1;
@@ -548,6 +603,9 @@ export class Race {
       ctx.fillStyle = `rgba(255,255,200,${this.flash * 2})`;
       ctx.fillRect(0, 0, cw, ch);
     }
+
+    finish(ctx, cw, ch, 'rgba(255,236,196,0.2)', 0.38);
+    weather(ctx, cw, ch, now, LEVEL.mood, this.camY);
 
     // friends off the top or bottom of the screen: an arrow at the edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
@@ -571,7 +629,7 @@ export class Race {
         ctx.lineTo(ex + 8, ey - 4);
       }
       ctx.fill();
-      ctx.fillText(o.name, ex, above ? ey + 18 : ey - 10);
+      write(ctx, o.name, ex, above ? ey + 18 : ey - 10);
     }
 
     this.drawRaceBar(cw, ch);
@@ -587,17 +645,17 @@ export class Race {
       ctx.strokeStyle = 'rgba(20,20,70,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#7ff0ff';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.4);
-      ctx.fillText(text, cw / 2, ch * 0.4);
+      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.fillStyle = '#fff';
         ctx.strokeStyle = 'rgba(20,20,70,0.6)';
         ctx.lineWidth = 4;
-        const line = 'Grab gems, dodge storms, reach the castle!';
-        ctx.strokeText(line, cw / 2, ch * 0.4 + 48);
-        ctx.fillText(line, cw / 2, ch * 0.4 + 48);
+        const line = LEVEL.note;
+        write(ctx, line, cw / 2, ch * 0.4 + 48, undefined, 'stroke');
+        write(ctx, line, cw / 2, ch * 0.4 + 48);
       }
     }
 
@@ -611,42 +669,57 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 66, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(banner, cw / 2, 89);
+      write(ctx, banner, cw / 2, 89);
     }
   }
 
   private drawCastle(x: number, y: number, s: number) {
     const ctx = this.ctx;
-    // a cloud for it to sit on
-    ctx.fillStyle = '#f4f0ff';
-    puff(ctx, x, y + 10 * s, 150 * s);
-    ctx.fillStyle = '#c9c2e8';
-    ctx.fillRect(x - 110 * s, y - 120 * s, 220 * s, 120 * s);
-    for (const tx of [-110, -50, 50, 110]) {
+    for (const [dx, dy, w] of [[-150, 26, 260], [140, 30, 270], [0, 40, 380]]) cloud(ctx, x + dx * s, y + dy * s, w * s, '#8d88b8', '#2a2850', dx);
+    const stone = fillOf(ctx, 'stone', x, y, 74 * s, '#b9b2c6');
+    const wall = new Path2D();
+    wall.rect(x - 110 * s, y - 120 * s, 220 * s, 124 * s);
+    for (let i = 0; i < 11; i++) wall.rect(x + (-110 + i * 20.6) * s, y - 132 * s, 13 * s, 13 * s);
+    solid(ctx, wall, stone, 10 * s, 0.05);
+    for (const tx of [-110, 110, -50, 50]) {
       const big = Math.abs(tx) === 50;
       const tw = big ? 40 : 34,
         th = big ? 190 : 150;
-      ctx.fillStyle = '#d8d2f2';
-      ctx.fillRect(x + (tx - tw / 2) * s, y - th * s, tw * s, th * s);
-      ctx.fillStyle = big ? '#8a4fd8' : '#ff5a8a';
+      const l = x + (tx - tw / 2) * s,
+        t = y - th * s;
+      ctx.fillStyle = fillOf(ctx, 'stone', l, t, 60 * s, '#b9b2c6');
+      ctx.fillRect(l, t, tw * s, th * s);
+      // round towers: dark at both sides, moonlit on the left
+      const rnd = ctx.createLinearGradient(l, 0, l + tw * s, 0);
+      rnd.addColorStop(0, 'rgba(5,4,20,0.55)');
+      rnd.addColorStop(0.28, 'rgba(220,225,255,0.25)');
+      rnd.addColorStop(0.55, 'rgba(5,4,20,0.2)');
+      rnd.addColorStop(1, 'rgba(5,4,20,0.8)');
+      ctx.fillStyle = rnd;
+      ctx.fillRect(l, t, tw * s, th * s);
+      const roof = new Path2D();
+      roof.moveTo(l - 6 * s, t + 2 * s);
+      roof.quadraticCurveTo(x + (tx - 4) * s, t - 20 * s, x + tx * s, t - 54 * s);
+      roof.quadraticCurveTo(x + (tx + 4) * s, t - 20 * s, l + (tw + 6) * s, t + 2 * s);
+      roof.closePath();
+      solid(ctx, roof, fillOf(ctx, 'brick', l, t, 40 * s, big ? '#54467c' : '#7a3b4c'), 9 * s, 0.12);
+      const wave = Math.sin(performance.now() / 300 + tx) * 3 * s;
+      ctx.fillStyle = '#b8862c';
       ctx.beginPath();
-      ctx.moveTo(x + (tx - tw / 2 - 6) * s, y - th * s);
-      ctx.lineTo(x + (tx + tw / 2 + 6) * s, y - th * s);
-      ctx.lineTo(x + tx * s, y - (th + 50) * s);
-      ctx.closePath();
+      ctx.moveTo(x + tx * s, t - 54 * s);
+      ctx.lineTo(x + tx * s, t - 72 * s);
+      ctx.quadraticCurveTo(x + (tx + 9) * s, t - 72 * s + wave, x + (tx + 18) * s, t - 66 * s);
+      ctx.quadraticCurveTo(x + (tx + 9) * s, t - 62 * s + wave, x + tx * s, t - 60 * s);
       ctx.fill();
-      ctx.fillStyle = '#ffd23f';
+      glow(ctx, x + tx * s, t + 38 * s, 24 * s, '#ffb040', 0.8);
+      ctx.fillStyle = '#ffd98a';
       ctx.beginPath();
-      ctx.moveTo(x + tx * s, y - (th + 50) * s);
-      ctx.lineTo(x + tx * s, y - (th + 68) * s);
-      ctx.lineTo(x + (tx + 14) * s, y - (th + 62) * s);
-      ctx.closePath();
+      ctx.roundRect(x + (tx - 4) * s, t + 30 * s, 8 * s, 16 * s, [4 * s, 4 * s, 0, 0]);
       ctx.fill();
-      ctx.fillStyle = '#4a3a78';
-      ctx.fillRect(x + (tx - 5) * s, y - (th - 30) * s, 10 * s, 16 * s);
     }
     // the gate: fly in here
-    ctx.fillStyle = '#3a2a5a';
+    glow(ctx, x, y - 26 * s, 74 * s, '#ffb040', 0.8);
+    ctx.fillStyle = '#1c1018';
     ctx.beginPath();
     ctx.roundRect(x - 26 * s, y - 64 * s, 52 * s, 64 * s, [26 * s, 26 * s, 0, 0]);
     ctx.fill();
@@ -665,99 +738,100 @@ export class Race {
     ctx.translate(x, y);
     ctx.rotate(tilt * 0.35);
     const flap = Math.sin(now * (me && this.boost > 0 ? 22 : 12) + (me ? 0 : x));
-    const dark = mix(color, '#000000', 0.3);
-    // tail
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 6 * s;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 12 * s);
-    const wag = Math.sin(now * 5 + (me ? 1 : x)) * 8 * s;
-    ctx.quadraticCurveTo(wag, 26 * s, -wag * 0.6, 38 * s);
-    ctx.stroke();
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    ctx.moveTo(-wag * 0.6 - 6 * s, 36 * s);
-    ctx.lineTo(-wag * 0.6 + 6 * s, 36 * s);
-    ctx.lineTo(-wag * 0.6, 46 * s);
-    ctx.closePath();
-    ctx.fill();
-    // wings
+    ctx.scale(s, s);
+    const hide = fillOf(ctx, 'leather', 0, 0, 17, color);
+    const dusk = blend(color, '#1a0c10', 0.5);
+    const wag = Math.sin(now * 5 + (me ? 1 : x)) * 8;
+    // wings: thin skin stretched over long finger bones
     for (const d of [-1, 1]) {
       ctx.save();
       ctx.scale(d, 1);
-      ctx.fillStyle = dark;
-      ctx.beginPath();
-      ctx.moveTo(6 * s, -6 * s);
-      const tipY = -14 * s - flap * 12 * s;
-      ctx.quadraticCurveTo(24 * s, -22 * s - flap * 8 * s, 40 * s, tipY);
-      ctx.lineTo(30 * s, 2 * s);
-      ctx.lineTo(20 * s, 4 * s);
-      ctx.lineTo(8 * s, 8 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      ctx.beginPath();
-      ctx.moveTo(8 * s, -4 * s);
-      ctx.lineTo(36 * s, tipY + 2 * s);
-      ctx.lineTo(22 * s, 2 * s);
-      ctx.closePath();
-      ctx.fill();
+      const up = -flap * 9;
+      const wrist: [number, number] = [25, -23 + up * 0.7];
+      const tips: [number, number][] = [[55, -13 + up * 1.5], [50, 5 + up * 1.1], [36, 15 + up * 0.6], [20, 17 + up * 0.2]];
+      const skin = new Path2D();
+      skin.moveTo(4, -9);
+      skin.quadraticCurveTo(14, -18 + up * 0.4, ...wrist);
+      skin.quadraticCurveTo(44, -24 + up * 1.2, ...tips[0]);
+      for (let i = 1; i < 4; i++) {
+        const a = tips[i - 1],
+          b = tips[i];
+        skin.quadraticCurveTo((a[0] + b[0]) / 2 - 5, (a[1] + b[1]) / 2 - 5, ...b);
+      }
+      skin.quadraticCurveTo(12, 8, 5, 9);
+      skin.closePath();
+      const web = ctx.createLinearGradient(0, -20, 50, 10);
+      web.addColorStop(0, dusk);
+      web.addColorStop(0.5, blend(color, '#c0603a', 0.45));
+      web.addColorStop(1, blend(color, '#1a0c10', 0.35));
+      solid(ctx, skin, web, 5, 0.1);
+      ctx.save();
+      ctx.clip(skin);
+      ctx.strokeStyle = 'rgba(40,8,6,0.28)';
+      ctx.lineWidth = 0.6;
+      for (let i = 0; i < 12; i++) {
+        ctx.beginPath();
+        ctx.moveTo(...wrist);
+        ctx.quadraticCurveTo(20 + i * 2, 0, 6 + i * 4.5, 20);
+        ctx.stroke();
+      }
+      ctx.restore();
+      for (const tip of tips) solid(ctx, tube([wrist, [(wrist[0] + tip[0]) / 2 + 1.5, (wrist[1] + tip[1]) / 2 - 2], tip], [2.6, 1.8, 0.8]), dusk, 1);
+      solid(ctx, tube([[3, -7], [13, -17 + up * 0.4], wrist], [6, 4.4, 3.4]), hide, 2);
+      solid(ctx, outline([[wrist[0] - 1, wrist[1] - 1], [wrist[0] + 2, wrist[1] - 7], [wrist[0] + 2.4, wrist[1]]]), '#d8cba6', 0.8);
+      // hind leg tucked back
+      solid(ctx, tube([[5, 9], [11, 15], [8, 23]], [7, 5, 3]), hide, 2);
       ctx.restore();
     }
-    // body
-    ctx.fillStyle = color;
+    // tail, body, neck and head in one long scaly line
+    solid(ctx, outline([[-wag * 0.7 - 7, 46], [-wag * 0.7, 60], [-wag * 0.7 + 7, 46], [-wag * 0.7, 43]]), dusk, 2);
+    solid(ctx, tube([[-wag * 0.7, 48], [wag * 0.6, 32], [0, 14], [0, 0], [0, -12], [tilt * 2, -22]], [2, 6, 15, 21, 16, 9]), hide, 7, 0.2);
+    // ridge spines down the back
+    for (let i = 0; i < 8; i++) {
+      const yy = 38 - i * 5;
+      const xx = i < 3 ? wag * 0.4 * (1 - i / 3) : 0;
+      if (i > 3 && i < 7) continue; // the saddle sits here
+      solid(ctx, outline([[xx - 2, yy + 2], [xx, yy - 5], [xx + 2, yy + 2]]), '#cbbb92', 0.9);
+    }
+    ctx.save();
+    ctx.translate(tilt * 2, -24);
+    ctx.rotate(tilt * 0.25);
+    for (const d of [-1, 1]) {
+      solid(ctx, tube([[d * 4, 1], [d * 9, 6], [d * 10, 14]], [3.6, 2.4, 0.8]), '#d8cba6', 1.2, 0.25);
+      solid(ctx, outline([[d * 5, -1], [d * 11, 2], [d * 6, 5]]), dusk, 1);
+    }
+    solid(ctx, outline([[-6.4, 3], [-7.4, -4], [-5, -10], [-3.6, -17], [0, -19.6], [3.6, -17], [5, -10], [7.4, -4], [6.4, 3], [0, 6]]), hide, 4, 0.22);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 11 * s, 17 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // belly
-    ctx.fillStyle = 'rgba(255,240,200,0.6)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2 * s, 5 * s, 11 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // head
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(0, -22 * s, 9 * s, 10 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // horns
-    ctx.fillStyle = '#fff3d0';
+    ctx.moveTo(0, 2);
+    ctx.lineTo(0, -12);
+    ctx.stroke();
+    ctx.fillStyle = '#140608';
     for (const d of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(d * 5 * s, -29 * s);
-      ctx.lineTo(d * 10 * s, -38 * s);
-      ctx.lineTo(d * 8 * s, -27 * s);
-      ctx.closePath();
+      ctx.ellipse(d * 1.8, -16.6, 0.7, 1.2, d * 0.4, 0, Math.PI * 2);
       ctx.fill();
+      eyeball(ctx, d * 5, -6, 1.7, '#ffc02a', true);
     }
-    // eyes
+    ctx.restore();
+    // the rider, seen from behind and above
+    solid(ctx, outline([[-7, -9], [7, -9], [8, 4], [0, 8], [-8, 4]]), fillOf(ctx, 'leather', 0, 0, 12, '#6a3f22'), 2);
     for (const d of [-1, 1]) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(d * 4 * s, -24 * s, 3 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#111';
-      ctx.beginPath();
-      ctx.arc(d * 4 * s + tilt * 1.2 * s, -25 * s, 1.5 * s, 0, Math.PI * 2);
-      ctx.fill();
+      solid(ctx, tube([[d * 2, 0], [d * 8, 1], [d * 9, 7]], [5, 4, 3]), '#3b3f4c', 1.6);
+      solid(ctx, tube([[d * 3.6, -6], [d * 6.4, -10], [d * 2.4, -15]], [3.6, 3, 2.2]), fillOf(ctx, 'cloth', 0, 0, 12, '#5a6b86'), 1.4);
     }
-    // the rider on its back
-    ctx.fillStyle = '#3a6ee8';
+    solid(ctx, outline([[-5, -8], [5, -8], [4.4, 2], [-4.4, 2]]), fillOf(ctx, 'cloth', 0, 0, 12, '#5a6b86'), 2.4);
+    ctx.fillStyle = '#9aa2ae';
     ctx.beginPath();
-    ctx.ellipse(0, -4 * s, 5 * s, 6 * s, 0, 0, Math.PI * 2);
+    ctx.arc(0, -8.6, 4.4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffd0a0';
-    ctx.beginPath();
-    ctx.arc(0, -10 * s, 4 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#c0c8d8';
-    ctx.beginPath();
-    ctx.arc(0, -11 * s, 4.2 * s, Math.PI, 0);
-    ctx.fill();
+    sphere(ctx, 0, -8.6, 4.4, 0.8);
+    ctx.scale(1 / s, 1 / s);
     if (me && this.stun > 0) {
       ctx.font = `${Math.round(14 * s)}px system-ui`;
       ctx.textAlign = 'center';
-      ctx.fillText('💫', 0, -42 * s);
+      write(ctx, '💫', 0, -42 * s);
     }
     ctx.restore();
     // name
@@ -766,9 +840,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y + 60 * s);
+    write(ctx, label, x, y + 60 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y + 60 * s);
+    write(ctx, label, x, y + 60 * s);
   }
 
   /** A thin bar on the right: the flight from meadow to castle, a dot per dragon. */
@@ -783,7 +857,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🏰', x, top - 10);
+    write(ctx, '🏰', x, top - 10);
     const dot = (y: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -798,33 +872,8 @@ export class Race {
   }
 }
 
-function puff(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, w, w * 0.35, 0, 0, Math.PI * 2);
-  ctx.ellipse(x - w * 0.35, y - w * 0.18, w * 0.4, w * 0.32, 0, 0, Math.PI * 2);
-  ctx.ellipse(x + w * 0.25, y - w * 0.25, w * 0.45, w * 0.38, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 function drawGem(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, big: boolean) {
-  const w = 9 * s,
-    h = 12 * s;
-  ctx.fillStyle = big ? '#b14cff' : '#2ad4ff';
-  ctx.beginPath();
-  ctx.moveTo(x, y - h);
-  ctx.lineTo(x + w, y - h * 0.3);
-  ctx.lineTo(x, y + h);
-  ctx.lineTo(x - w, y - h * 0.3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = big ? '#e7b8ff' : '#c4f6ff';
-  ctx.beginPath();
-  ctx.moveTo(x, y - h);
-  ctx.lineTo(x + w, y - h * 0.3);
-  ctx.lineTo(x, y - h * 0.1);
-  ctx.lineTo(x - w, y - h * 0.3);
-  ctx.closePath();
-  ctx.fill();
+  gem(ctx, x, y, 12 * s, big ? '#a03be0' : '#1fa9d8');
 }
 
 function drawStorm(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ph: 0 | 1 | 2, now: number) {
@@ -832,61 +881,54 @@ function drawStorm(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
     // glowing: lightning is coming
     const a = 0.35 + 0.3 * Math.sin(now * 30);
     const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.6);
-    g.addColorStop(0, `rgba(255,240,120,${a})`);
-    g.addColorStop(1, 'rgba(255,240,120,0)');
+    g.addColorStop(0, `rgba(150,170,255,${a})`);
+    g.addColorStop(1, 'rgba(150,170,255,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = ph === 2 ? '#6a6f8a' : '#3f4258';
+  // a thunderhead, lit from inside when it's about to strike
   const wob = Math.sin(now * 2 + x) * r * 0.04;
+  cloud(ctx, x, y + r * 0.35, r * 2.7, ph === 2 ? '#c6ccec' : '#6d7288', ph === 2 ? '#4c5172' : '#15161f', x);
+  cloud(ctx, x - r * 0.3, y + r * 0.45 + wob, r * 1.7, ph === 2 ? '#9aa0c8' : '#4a4e60', '#0e0f16', x + 1);
+  if (ph) glow(ctx, x + Math.sin(now * 9) * r * 0.4, y + r * 0.1, r * 0.9, '#aebcff', ph === 2 ? 1 : 0.35 + 0.35 * Math.sin(now * 31));
+  ctx.strokeStyle = 'rgba(170,190,220,0.25)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(x, y + r * 0.2, r, r * 0.55, 0, 0, Math.PI * 2);
-  ctx.ellipse(x - r * 0.45, y - r * 0.1 + wob, r * 0.5, r * 0.45, 0, 0, Math.PI * 2);
-  ctx.ellipse(x + r * 0.35, y - r * 0.25 - wob, r * 0.6, r * 0.55, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // grumpy eyes
-  ctx.fillStyle = '#fff';
-  for (const d of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(x + d * r * 0.25, y + r * 0.05, r * 0.11, 0, Math.PI * 2);
-    ctx.fill();
+  for (let i = 0; i < 16; i++) {
+    const px = x + ((i * 37) % 100) / 50 * r - r;
+    const py = y + r * 0.5 + ((now * 260 + i * 53) % (r * 1.2));
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - 2, py + r * 0.22);
   }
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = Math.max(1.5, r * 0.06);
-  ctx.beginPath();
-  ctx.moveTo(x - r * 0.4, y - r * 0.15);
-  ctx.lineTo(x - r * 0.12, y - r * 0.05);
-  ctx.moveTo(x + r * 0.4, y - r * 0.15);
-  ctx.lineTo(x + r * 0.12, y - r * 0.05);
   ctx.stroke();
-  ctx.fillStyle = '#111';
-  for (const d of [-1, 1]) {
-    ctx.beginPath();
-    ctx.arc(x + d * r * 0.25, y + r * 0.08, r * 0.05, 0, Math.PI * 2);
-    ctx.fill();
-  }
 }
 
-/** A bolt from the cloud at (x, y) going down the screen (world down = screen down). */
-function drawBolt(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, s: number, now: number) {
-  const seed = Math.floor(now * 20);
-  ctx.strokeStyle = 'rgba(255,250,170,0.45)';
-  ctx.lineWidth = 16 * s;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const pts: [number, number][] = [[x, y]];
-  for (let i = 1; i <= 8; i++) pts.push([x + (((seed * 31 + i * 17) % 11) - 5) * 2.2 * s, y + (len * i) / 8]);
+/** The Storm King's crown, glowing eyes and mouth, and how much fight he has left (0 to 1). */
+function drawKing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, left: number, look: number, now: number) {
+  for (const d of [-1, 1]) {
+    const ex = x + d * r * 0.36,
+      ey = y - r * 0.02;
+    glow(ctx, ex, ey, r * 0.5, left < 0.4 ? '#ff5a3a' : '#9fc4ff', 0.9);
+    solid(ctx, outline([[ex - d * r * 0.24, ey + r * 0.02], [ex, ey - r * 0.12], [ex + d * r * 0.24, ey - r * 0.16], [ex + d * r * 0.1, ey + r * 0.14], [ex - d * r * 0.1, ey + r * 0.14]]), '#e8f2ff', r * 0.05);
+    ctx.fillStyle = '#0c1230';
+    ctx.beginPath();
+    ctx.arc(ex + look * r * 0.12, ey + r * 0.02, r * 0.07, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#070912';
   ctx.beginPath();
-  pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.stroke();
-  ctx.strokeStyle = '#fff36a';
-  ctx.lineWidth = 5 * s;
-  ctx.stroke();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2 * s;
-  ctx.stroke();
+  ctx.ellipse(x, y + r * 0.44, r * 0.32, r * (0.1 + 0.05 * Math.sin(now * 5)), 0, 0, 7);
+  ctx.fill();
+  const top = y - r * 0.5;
+  const band = outline([[x - r * 0.5, top + r * 0.12], [x - r * 0.62, top - r * 0.42], [x - r * 0.28, top - r * 0.14], [x, top - r * 0.58], [x + r * 0.28, top - r * 0.14], [x + r * 0.62, top - r * 0.42], [x + r * 0.5, top + r * 0.12]]);
+  solid(ctx, band, fillOf(ctx, 'metal', x, top, r, '#d9a02a'), r * 0.1, 0.4);
+  for (const d of [-0.3, 0, 0.3]) gem(ctx, x + d * r, top, r * 0.09, d ? '#3f7fe0' : '#c0283a');
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - r, y - r * 1.4, r * 2, r * 0.13);
+  ctx.fillStyle = '#d8402c';
+  ctx.fillRect(x - r, y - r * 1.4, r * 2 * left, r * 0.13);
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

@@ -1,5 +1,8 @@
-import { FINISH, FALL_Y, LASER_H, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, type Building, type Level } from './level';
+import { write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
+import { FALL_Y, FINISH, FLAME_H, FLAME_W, LASER_H, LEVEL, SAW_R, TIME_LIMIT, buildLevel, laserAt, rng, sawAt, shadowAt, type Building, type Level } from './level';
 import { sfx } from './audio';
+import { bevel, clouds, facade, fillOf, finish, fire, glow, person, puff, tile } from '../../../shared/real';
 
 // One race: your ninja, everyone else's ninjas (as their devices report them), the rooftops and the traps.
 
@@ -20,6 +23,8 @@ const STAR_SPEED = 720;
 const STAR_LIFE = 0.75;
 const STAR_COOLDOWN = 1.1;
 const STUN = 0.8;
+/** The Shadow's place among the racers. */
+const SHADOW = -1;
 
 export interface Racer {
   id: number;
@@ -202,6 +207,10 @@ export class Race {
       const x = startX(all.findIndex(a => a.id === r.id));
       this.others.set(r.id, { ...r, x, y: this.y, tx: x, ty: this.y, face: 1, status: 0, best: 0, flags: 0, seen: false, run: 0, air: false });
     }
+    if (LEVEL.shadow) {
+      const s = shadowAt(this.level, 0);
+      this.others.set(SHADOW, { id: SHADOW, name: 'SHADOW', color: '#c04a6a', x: s.x, y: s.y, tx: s.x, ty: s.y, face: 1, status: 0, best: 0, flags: 0, seen: true, run: 0, air: false });
+    }
     const br = rng(o.seed ^ 0x5bd1e995);
     for (let x = -600; x < FINISH * 0.5 + 1200; x += 30 + br() * 60) this.far.push({ x, w: 40 + br() * 70, h: 120 + br() * 260 });
     for (let x = -600; x < FINISH * 0.75 + 1200; x += 50 + br() * 80) this.mid.push({ x, w: 60 + br() * 90, h: 80 + br() * 220, win: Math.floor(br() * 1000) });
@@ -264,9 +273,9 @@ export class Race {
     sfx.whoosh();
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by distance (finished first). */
@@ -295,6 +304,24 @@ export class Race {
     } else if (prevT < 0) sfx.beep(true);
 
     this.moveStars(dt);
+
+    // the Shadow runs the same race on every device
+    const shade = this.others.get(SHADOW);
+    if (shade && shade.status === 0 && this.t > 0) {
+      const s = shadowAt(this.level, this.t);
+      shade.tx = shade.best = s.x;
+      shade.ty = s.y;
+      shade.air = s.air;
+      if (s.x >= FINISH) {
+        shade.status = 2;
+        sfx.gong(false);
+        this.show('The Shadow hit the gong first!', 3);
+        if (this.status === 0) {
+          this.status = 1;
+          this.o.onOutcome({ finished: false, time: this.t, best: this.best, kos: this.kos });
+        }
+      }
+    }
 
     if (this.status !== 0 || this.t < 0) return;
 
@@ -485,11 +512,13 @@ export class Race {
       if (Math.abs(tr.x - this.x) > 200) continue;
       if (tr.kind === 'spikes') {
         if (r > tr.x - tr.w / 2 + 3 && l < tr.x + tr.w / 2 - 3 && bot < tr.y + 12) return true;
-      } else if (tr.kind === 'saw') {
+      } else if (tr.kind === 'saw' || tr.kind === 'drone') {
         const [cx, cy] = sawAt(tr, this.t);
         const px = Math.max(l, Math.min(r, cx)),
           py = Math.max(bot, Math.min(top, cy));
         if (Math.hypot(px - cx, py - cy) < SAW_R - 2) return true;
+      } else if (tr.kind === 'flame') {
+        if (laserAt(tr, this.t) === 2 && r > tr.x - FLAME_W && l < tr.x + FLAME_W && bot < tr.y + FLAME_H) return true;
       } else if (laserAt(tr, this.t) === 2) {
         if (r > tr.x - 3 && l < tr.x + 3 && bot < tr.y + LASER_H && top > tr.y) return true;
       }
@@ -623,9 +652,9 @@ export class Race {
 
     // night sky
     const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, '#0b0b26');
-    sky.addColorStop(0.65, '#2a1a4e');
-    sky.addColorStop(1, '#5a2a5a');
+    sky.addColorStop(0, '#060912');
+    sky.addColorStop(0.55, '#1b2438');
+    sky.addColorStop(1, '#5a4048');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
     ctx.fillStyle = '#fff';
@@ -639,21 +668,21 @@ export class Race {
     const mx = cw * 0.78,
       my = ch * 0.2,
       mr = Math.min(cw, ch) * 0.09;
-    ctx.fillStyle = 'rgba(255,240,200,0.12)';
-    ctx.beginPath();
-    ctx.arc(mx, my, mr * 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff3cf';
+    glow(ctx, mx, my, mr * 4.5, '#9fb0d8', 0.45);
+    ctx.save();
     ctx.beginPath();
     ctx.arc(mx, my, mr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(200,180,140,0.35)';
-    for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.3, 0.16], [0.1, -0.35, 0.1]])
-      ctx.beginPath(), ctx.arc(mx + dx * mr, my + dy * mr, rr * mr, 0, Math.PI * 2), ctx.fill();
+    ctx.clip();
+    ctx.drawImage(tile('moon'), mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(150,142,120,0.75)';
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.restore();
+    clouds(ctx, cw, ch * 0.6, this.camX * 0.04 * scale + performance.now() / 300, '#5c6684', '#10141f', 0.35, 2);
 
     // far skyline, then nearer buildings with lit windows
     const base = sy(FALL_Y - 40);
-    ctx.fillStyle = '#1c1638';
+    ctx.fillStyle = '#1d2436';
     for (const b of this.far) {
       const x = (b.x - this.camX * 0.5) * scale + cw / 2;
       if (x > cw || x + b.w * scale < 0) continue;
@@ -663,19 +692,14 @@ export class Race {
       const x = (b.x - this.camX * 0.75) * scale + cw / 2;
       if (x > cw || x + b.w * scale < 0) continue;
       const top = base - b.h * scale + (this.camY - 200) * scale * 0.2;
-      ctx.fillStyle = '#251c46';
-      ctx.fillRect(x, top, b.w * scale, ch * 2);
-      ctx.fillStyle = 'rgba(255,214,120,0.35)';
-      let k = b.win;
-      for (let wy = top + 10 * scale; wy < ch; wy += 22 * scale)
-        for (let wx = x + 8 * scale; wx < x + b.w * scale - 12 * scale; wx += 18 * scale) {
-          k = (k * 1103515245 + 12345) & 0x7fffffff;
-          if (k % 5 === 0) ctx.fillRect(wx, wy, 8 * scale, 10 * scale);
-        }
+      facade(ctx, x, top, b.w * scale, ch - top, b.win, true, 20 * scale);
+      ctx.fillStyle = 'rgba(38,44,66,0.5)';
+      ctx.fillRect(x, top, b.w * scale, ch);
     }
 
-    // the street far below
-    ctx.fillStyle = '#0a0814';
+    // city haze, and the street far below
+    for (let i = 0; i < 7; i++) puff(ctx, (i / 6) * cw, ch * 0.85, cw * 0.22, '#7a5a50', 0.3);
+    ctx.fillStyle = '#07080c';
     ctx.fillRect(0, sy(FALL_Y - 10), cw, ch);
 
     // rooftops
@@ -699,6 +723,10 @@ export class Race {
     for (const tr of this.level.traps) {
       if (tr.x < lo - 100 || tr.x > hi + 100) continue;
       if (tr.kind === 'spikes') drawSpikes(ctx, sx(tr.x - tr.w / 2), sy(tr.y), tr.w * scale, scale);
+      else if (tr.kind === 'drone') {
+        const [cx, cy] = sawAt(tr, this.t);
+        drawDrone(ctx, sx(cx), sy(cy), scale, this.t);
+      } else if (tr.kind === 'flame') drawFlame(ctx, sx(tr.x), sy(tr.y), scale, laserAt(tr, this.t), this.t);
       else if (tr.kind === 'saw') {
         const [cx, cy] = sawAt(tr, this.t);
         if (tr.dir) {
@@ -737,6 +765,9 @@ export class Race {
     }
     ctx.globalAlpha = 1;
 
+    finish(ctx, cw, ch, 'rgba(120,140,210,0.1)', 0.6);
+    weather(ctx, cw, ch, performance.now() / 1000, LEVEL.mood, this.camX * scale, 0.45);
+
     // off-screen friends: an arrow at the left or right edge
     ctx.font = `bold ${Math.round(11 * Math.max(1, scale * 0.9))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
@@ -754,7 +785,7 @@ export class Race {
       ctx.lineTo(ex + (ahead ? -4 : 4), ey + 8);
       ctx.fill();
       ctx.textAlign = ahead ? 'right' : 'left';
-      ctx.fillText(o.name, ahead ? ex - 6 : ex + 6, ey - 12);
+      write(ctx, o.name, ahead ? ex - 6 : ex + 6, ey - 12);
     }
 
     this.drawRaceBar(cw);
@@ -770,13 +801,13 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,0,30,0.85)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#ff4f6a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.42);
-      ctx.fillText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.42);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.fillStyle = '#fff';
-        ctx.fillText('Run across the rooftops to the gong! →', cw / 2, ch * 0.42 + 48);
+        write(ctx, 'Run across the rooftops to the gong! →', cw / 2, ch * 0.42 + 48);
       }
     }
 
@@ -792,36 +823,19 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(banner, cw / 2, 107);
+      write(ctx, banner, cw / 2, 107);
     }
   }
 
   private drawBuilding(b: Building, x: number, y: number, w: number, s: number, ch: number) {
     const ctx = this.ctx;
-    const palettes: [string, string, string][] = [
-      ['#3b3352', '#4f4570', '#2a2440'],
-      ['#47314a', '#644868', '#30202f'],
-      ['#2f3d55', '#46597a', '#212b3d'],
-      ['#4a3a36', '#6a544c', '#332824'],
-    ];
-    const [wall, lip, dark] = palettes[b.look % palettes.length];
-    ctx.fillStyle = wall;
-    ctx.fillRect(x, y, w, ch - y + 10);
-    // windows, some lit
-    let k = b.look * 7919 + 17;
-    const ww = 12 * s,
-      wh = 16 * s;
-    for (let wy = y + 26 * s; wy < ch; wy += 34 * s)
-      for (let wx = x + 14 * s; wx < x + w - 24 * s; wx += 30 * s) {
-        k = (k * 1103515245 + 12345) & 0x7fffffff;
-        ctx.fillStyle = k % 4 === 0 ? '#ffd77a' : dark;
-        ctx.fillRect(wx, wy, ww, wh);
-      }
+    facade(ctx, x, y + 10 * s, w, Math.max(0, ch - y), b.look, true, 34 * s);
     // roof lip
-    ctx.fillStyle = lip;
-    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 8 * s);
-    ctx.fillStyle = 'rgba(255,255,255,0.15)';
-    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 2 * s);
+    ctx.fillStyle = fillOf(ctx, 'concrete', x, y, 90 * s, '#8a90a0');
+    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 14 * s);
+    bevel(ctx, x - 4 * s, y - 2 * s, w + 8 * s, 14 * s, 0.15, 0.7);
+    ctx.fillStyle = 'rgba(190,206,240,0.55)';
+    ctx.fillRect(x - 4 * s, y - 2 * s, w + 8 * s, 1.4 * s);
     // something on the roof: a water tower, an air vent or an antenna
     if (w > 160 * s) {
       const kind = b.look % 3;
@@ -830,16 +844,18 @@ export class Race {
         ctx.fillStyle = '#5a3f2c';
         ctx.fillRect(rx, y - 20 * s, 3 * s, 20 * s);
         ctx.fillRect(rx + 27 * s, y - 20 * s, 3 * s, 20 * s);
-        ctx.fillStyle = '#7a5638';
+        ctx.fillStyle = fillOf(ctx, 'wood', rx, y, 50 * s, '#7a6a60');
         ctx.fillRect(rx - 2 * s, y - 52 * s, 34 * s, 34 * s);
+        bevel(ctx, rx - 2 * s, y - 52 * s, 34 * s, 34 * s, 0.2, 0.7);
         ctx.beginPath();
         ctx.moveTo(rx - 5 * s, y - 52 * s);
         ctx.lineTo(rx + 15 * s, y - 66 * s);
         ctx.lineTo(rx + 35 * s, y - 52 * s);
         ctx.fill();
       } else if (kind === 1) {
-        ctx.fillStyle = '#6b6880';
+        ctx.fillStyle = fillOf(ctx, 'metal', rx, y, 50 * s, '#8088a0');
         ctx.fillRect(rx, y - 16 * s, 30 * s, 16 * s);
+        bevel(ctx, rx, y - 16 * s, 30 * s, 16 * s, 0.25, 0.6);
         ctx.strokeStyle = '#4a475c';
         ctx.lineWidth = 1.5 * s;
         for (let i = 1; i < 4; i++) {
@@ -876,6 +892,7 @@ export class Race {
     ctx.fillRect(x - 3 * s, y - 10 * s, 6 * s, 3 * s);
     ctx.fillRect(x - 3 * s, top + 7 * s, 6 * s, 3 * s);
     if (state === 2) {
+      glow(ctx, x, y - (LASER_H * s) / 2, LASER_H * s * 0.7, '#ff2040', 0.5);
       ctx.fillStyle = 'rgba(255,40,80,0.3)';
       ctx.fillRect(x - 7 * s, top + 8 * s, 14 * s, LASER_H * s - 16 * s);
       ctx.fillStyle = '#ff5070';
@@ -891,7 +908,7 @@ export class Race {
   private drawGong(x: number, y: number, s: number) {
     const ctx = this.ctx;
     // a frame with a big gold gong
-    ctx.fillStyle = '#b8262e';
+    ctx.fillStyle = fillOf(ctx, 'wood', x, y, 60 * s, '#a83a34');
     ctx.fillRect(x - 46 * s, y - 120 * s, 8 * s, 120 * s);
     ctx.fillRect(x + 38 * s, y - 120 * s, 8 * s, 120 * s);
     ctx.fillStyle = '#1a1020';
@@ -931,57 +948,39 @@ export class Race {
     ctx.translate(x, y);
     const sq = me ? this.squash : 0;
     ctx.scale(face * s * (1 + sq), s * (1 - sq));
-    const suit = '#1b1b2a';
-    // legs
-    const ph = run / 9;
-    const swing = air ? 0.6 : Math.sin(ph) * 0.9;
-    ctx.strokeStyle = suit;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 5;
-    for (const k of [1, -1]) {
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(Math.sin(swing * k) * 10, -14 + Math.cos(swing * k) * 13);
-      ctx.stroke();
-    }
-    // body
-    ctx.fillStyle = suit;
+    person(
+      ctx,
+      0,
+      0,
+      50,
+      { shirt: '#3b4156', pants: '#333849', shoes: '#22242e', skin: '#dba67c', hat: 'hood', hatColor: '#3b4156' },
+      { face: 1, walk: run / 9, stride: Math.abs(run) > 0 ? 0.95 : 0.4, pose: air ? 'air' : 'walk' },
+    );
+    // moonlight along the back
+    ctx.strokeStyle = 'rgba(190,212,255,0.55)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(-8, -28, 16, 16, 5);
-    ctx.fill();
-    // belt
-    ctx.fillStyle = color;
-    ctx.fillRect(-8, -16, 16, 3);
-    // arms
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(-Math.sin(swing) * 9 - 3, -16);
-    ctx.moveTo(0, -24);
-    ctx.lineTo(Math.sin(swing) * 9 + 4, -17);
+    ctx.moveTo(-3, -47);
+    ctx.quadraticCurveTo(-6.6, -43, -5, -38);
+    ctx.moveTo(-3.6, -36);
+    ctx.lineTo(-3.4, -26);
     ctx.stroke();
-    // head
-    ctx.fillStyle = suit;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(0, -36, 9, 0, Math.PI * 2);
-    ctx.fill();
-    // eye slit
-    ctx.fillStyle = '#f2c9a0';
-    ctx.beginPath();
-    ctx.roundRect(-1, -39, 10, 5, 2);
-    ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.fillRect(4, -38, 2, 3);
+    ctx.moveTo(-4, -24.6);
+    ctx.lineTo(5, -24.2);
+    ctx.stroke();
     // headband with tails flapping behind
     ctx.fillStyle = color;
-    ctx.fillRect(-9, -44, 18, 3.5);
+    ctx.fillRect(-3.4, -46.4, 11, 2.2);
     const flap = Math.sin(performance.now() / 90 + run / 20) * 3;
     ctx.beginPath();
-    ctx.moveTo(-8, -43);
+    ctx.moveTo(-3, -46.4);
     ctx.lineTo(-20, -46 + flap);
     ctx.lineTo(-19, -41 + flap);
     ctx.closePath();
-    ctx.moveTo(-8, -42);
+    ctx.moveTo(-3, -44.6);
     ctx.lineTo(-18, -38 - flap);
     ctx.lineTo(-16, -35 - flap);
     ctx.closePath();
@@ -989,7 +988,7 @@ export class Race {
     if (dizzy) {
       ctx.fillStyle = '#ffe066';
       ctx.font = 'bold 10px system-ui';
-      ctx.fillText('★', Math.sin(performance.now() / 120) * 10 - 4, -52);
+      write(ctx, '★', Math.sin(performance.now() / 120) * 10 - 4, -52);
     }
     ctx.restore();
     ctx.save();
@@ -999,9 +998,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y - 58 * s);
+    write(ctx, label, x, y - 58 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y - 58 * s);
+    write(ctx, label, x, y - 58 * s);
     ctx.restore();
   }
 
@@ -1017,7 +1016,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🔔', r + 18, y + 5);
+    write(ctx, '🔔', r + 18, y + 5);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -1107,4 +1106,50 @@ function drawTorii(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
+}
+
+/** A steel vent that shoots fire. state: 0 off, 1 about to fire, 2 on. */
+function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, state: 0 | 1 | 2, now: number) {
+  if (state === 2) {
+    glow(ctx, x, y - FLAME_H * 0.5 * s, FLAME_H * s, '#ff7a20', 0.6);
+    for (let i = 0; i < 6; i++) fire(ctx, x + Math.sin(now * 13 + i * 2) * 2 * s, y - (10 + i * 15) * s, (19 - i * 1.6) * s, now * 1.4 + i);
+  } else if (state === 1) fire(ctx, x, y - 10 * s, (8 + Math.sin(now * 30) * 2) * s, now);
+  ctx.fillStyle = fillOf(ctx, 'metal', x, y, 40 * s, '#6d6460');
+  ctx.beginPath();
+  ctx.roundRect(x - 13 * s, y - 9 * s, 26 * s, 9 * s, 2 * s);
+  ctx.fill();
+  bevel(ctx, x - 13 * s, y - 9 * s, 26 * s, 9 * s);
+  ctx.fillStyle = '#120c0a';
+  ctx.fillRect(x - 8 * s, y - 8 * s, 16 * s, 3 * s);
+}
+
+/** A patrol drone: a round steel body, two spinning rotors and a red eye. */
+function drawDrone(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, now: number) {
+  glow(ctx, x, y, 34 * s, '#ff3020', 0.35 + 0.2 * Math.sin(now * 8));
+  ctx.strokeStyle = '#2a2c30';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(x - 20 * s, y - 11 * s);
+  ctx.lineTo(x + 20 * s, y - 11 * s);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(210,216,224,0.4)';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + d * 20 * s, y - 14 * s, (6 + 7 * Math.abs(Math.sin(now * 40 + d))) * s, 2 * s, 0, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = fillOf(ctx, 'metal', x, y, 46 * s, '#565c66');
+  ctx.beginPath();
+  ctx.arc(x, y, 14 * s, 0, 7);
+  ctx.fill();
+  const round = ctx.createRadialGradient(x - 5 * s, y - 6 * s, 1, x, y, 15 * s);
+  round.addColorStop(0, 'rgba(255,255,255,0.5)');
+  round.addColorStop(0.5, 'rgba(0,0,0,0)');
+  round.addColorStop(1, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = round;
+  ctx.fill();
+  ctx.fillStyle = '#ff4030';
+  ctx.beginPath();
+  ctx.arc(x - 3 * s, y + 1 * s, 4 * s, 0, 7);
+  ctx.fill();
 }

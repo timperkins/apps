@@ -11,7 +11,10 @@
 
 import { sfx } from './audio';
 import { crew, type Other } from './crew';
+import { icon } from './icons';
+import { boulder, cloud as softCloud, fillOf, fire, glow, mountains, solid, tree } from './real';
 import { rocketSvg, type Design } from './rocket';
+import { drawDeepSpace, drawPlanet, holeDisc } from './scene';
 
 interface Planet {
   name: string;
@@ -37,10 +40,31 @@ const PLANETS: Planet[] = [
   { name: 'Neptune', x: -3400, y: -2200, r: 88, color: '#3d64e0', dark: '#2a3d9a', say: 'Neptune is very cold and very windy.' },
 ];
 
-/** Coins in each planet's treasure chest. */
-export const CHEST_COINS = 3;
+/** More places, two for each dragon land you beat. */
+export const FAR: Planet[] = [
+  { name: 'Io', x: 2560, y: -1180, r: 34, color: '#e8d25a', dark: '#a88420', say: 'Io has more volcanoes than any other place we know! 🌋' },
+  { name: 'Europa', x: 1960, y: -1900, r: 32, color: '#dfe9f2', dark: '#8fa6ba', say: 'There’s a whole ocean under Europa’s ice.' },
+  { name: 'Titan', x: -2250, y: 1960, r: 44, color: '#e0a24a', dark: '#8c5c1c', say: 'Titan is Saturn’s biggest moon, with lakes and thick orange air.' },
+  { name: 'Ceres', x: 200, y: -1500, r: 28, color: '#9a948c', dark: '#5e5952', say: 'Ceres lives in the asteroid belt with millions of space rocks.' },
+  { name: 'Triton', x: -3720, y: -1750, r: 34, color: '#e8d2d8', dark: '#a08a94', say: 'Triton goes around Neptune backwards!' },
+  { name: 'Pluto', x: -900, y: -3600, r: 36, color: '#d8c0a2', dark: '#8a6c50', say: 'Pluto has a big heart made of ice. ❤️' },
+  { name: 'Eris', x: 4300, y: -300, r: 36, color: '#dfe4ea', dark: '#98a2ae', say: 'One year on Eris takes 558 Earth years!' },
+  { name: 'Planet Emerald', x: 2000, y: 3900, r: 80, color: '#4fc46a', dark: '#1e7a3a', say: 'A green planet around another star. Nobody has ever been here!' },
+  { name: 'Planet Ember', x: -1800, y: 3900, r: 74, color: '#ff7a3a', dark: '#8a2410', say: 'The ground glows here. Hot feet! 🔥' },
+  { name: 'Planet Frost', x: -4700, y: 300, r: 86, color: '#dff2ff', dark: '#7fb0d8', say: 'So much snow! You could make the biggest snowball ever. ⛄' },
+  { name: 'Planet Dune', x: 4700, y: -2700, r: 92, color: '#e8bf6e', dark: '#a87a2c', say: 'Sand, sand and more sand.' },
+  { name: 'Planet Iron', x: 700, y: -4600, r: 78, color: '#a9b4be', dark: '#5a646e', say: 'This whole planet is metal. Clang! 🔔' },
+  { name: 'Planet Violet', x: -3500, y: -4300, r: 100, color: '#a86af0', dark: '#5a2aa0', say: 'Everything is purple. Even the wind!' },
+  { name: 'Planet Gold', x: 4200, y: 4300, r: 110, color: '#ffcf4a', dark: '#a87810', say: 'A planet made of GOLD! 👑' },
+];
+export const farPlaces = (wins: number): Planet[] => FAR.slice(0, wins * 2);
 
-export const PLANET_NAMES = PLANETS.map((p) => p.name);
+/** Coins in each planet's treasure chest. The far places hold more. */
+export const chestCoins = (name: string): number => {
+  const i = FAR.findIndex((p) => p.name === name);
+  return i < 0 ? 3 : 8 + i * 2;
+};
+
 const SUN = PLANETS[0];
 const EARTH = PLANETS[3];
 /** The farthest planet from the Sun, where a dramatic crash ends up. */
@@ -61,8 +85,14 @@ export interface FlightOpts {
   blackHole: boolean;
   onAllPlanets(): void;
   onBlackHole(): void;
-  /** Speed upgrade level, 0 to 3: each makes the rocket 30% faster. */
+  /** Speed upgrade level. */
   speed: number;
+  /** Dragon kings beaten: each one shows two more places. */
+  wins: number;
+  /** The dragon land the black hole goes to. */
+  land: string;
+  onStar(): void;
+  onLand(name: string): void;
 }
 
 /** Where the black hole sits, away from every planet. */
@@ -75,7 +105,8 @@ function svgImage(svg: string): HTMLImageElement {
 }
 
 export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts): () => void {
-  const basePlanet = PLANETS.find((p) => p.name === opts.base) ?? EARTH;
+  const places = [...PLANETS, ...farPlaces(opts.wins)];
+  const basePlanet = places.find((p) => p.name === opts.base) ?? EARTH;
   root.innerHTML = `
     <canvas class="fly" id="fly"></canvas>
     <div class="fly-top"><div class="visited" id="visited"></div></div>
@@ -221,7 +252,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     takeoffBtn.hidden = true;
     chestBtn.hidden = true;
     buildBtn.hidden = true;
-    say.textContent = hole && visited.size === PLANETS.length
+    say.textContent = hole && PLANETS.every((p) => visited.has(p.name))
       ? 'Follow the arrow to the black hole… if you dare! 🌀'
       : hole
         ? 'Where next? Follow the arrow to a planet, or to the black hole! 🌀'
@@ -246,7 +277,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     sfx.ready();
     opts.onUnlock(landed.name);
     chestBtn.hidden = true;
-    say.textContent = `🎁 Treasure! +${CHEST_COINS} R, and a building area on ${landed.name}. Now you can build rockets here!`;
+    say.textContent = `🎁 Treasure! +${chestCoins(landed.name)} R, and a building area on ${landed.name}. Now you can build rockets here!`;
     showBuild();
   });
   buildBtn.addEventListener('click', () => {
@@ -305,12 +336,11 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     if (isNew) sfx.ready();
     else sfx.plug();
     say.textContent = `You landed on ${p.name}! ${p.say}`;
-    if (visited.size === PLANETS.length && isNew) {
+    opts.onLand(p.name);
+    if (!hole && isNew && PLANETS.every((q) => visited.has(q.name))) {
       say.textContent = `${nice(p.name)}! You landed on every planet! 🏆 Whoa… a BLACK HOLE appeared! Take off and follow the arrow. 🌀`;
-      if (!hole) {
-        hole = true;
-        opts.onAllPlanets();
-      }
+      hole = true;
+      opts.onAllPlanets();
       sfx.boom();
     }
     if (!opts.unlocked.has(p.name)) say.textContent += ' There’s a treasure chest here!';
@@ -324,8 +354,8 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     visitedEl.innerHTML =
       mode === 'sky'
         ? ''
-        : `<span>${visited.size}/${PLANETS.length}</span>` +
-          PLANETS.map(
+        : `<span>${visited.size}/${places.length}</span>` +
+          places.map(
             (p) =>
               `<i class="${visited.has(p.name) ? 'on' : ''}" style="--c:${p.color}" title="${p.name}"></i>`,
           ).join('');
@@ -342,6 +372,14 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     y: -200 - Math.random() * 6000,
     s: 0.6 + Math.random() * 0.9,
   }));
+
+  // Star coins floating in space: fly through them. They come back on the next flight.
+  const coins = Array.from({ length: 24 }, () => {
+    const p = places[Math.floor(Math.random() * places.length)];
+    const a = Math.random() * Math.PI * 2;
+    const d = p.r + 170 + Math.random() * 420;
+    return { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+  });
 
   let raf = 0;
   let last = performance.now();
@@ -362,7 +400,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     const thrust = inp.on && !landed;
     if (mode === 'sky' || mode === 'space') {
       if (!landed) {
-        const max = (mode === 'sky' ? 7 : 9) * (1 + 0.3 * opts.speed);
+        const max = (mode === 'sky' ? 7 : 9) * (1 + 0.3 * Math.min(3, opts.speed) + 0.14 * Math.max(0, opts.speed - 3));
         // Near the Sun the rocket slows down and waits for you to pick a button.
         const drift = nearSun ? 0.85 : 0.995;
         const tx = inp.on ? inp.x * max : vx * drift;
@@ -408,7 +446,7 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
         visited.clear();
         ignore = EARTH;
         say.textContent = hole
-          ? 'You’re in outer space! Land on every planet, or fly into the black hole! 🌀'
+          ? 'You’re in outer space! Land on every planet, or fly into the black hole to ' + opts.land + '! 🌀'
           : 'You’re in outer space! Fly to a planet and land on it.';
         drawVisited();
       }
@@ -479,7 +517,13 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
             vy += ((HOLE.y - y) / dh) * 0.12 * dt;
           }
         }
-        for (const p of PLANETS) {
+        for (let i = coins.length - 1; i >= 0; i--) {
+          if (Math.hypot(x - coins[i].x, y - coins[i].y) > 60) continue;
+          coins.splice(i, 1);
+          sfx.coin();
+          opts.onStar();
+        }
+        for (const p of places) {
           if (mode !== 'space') break;
           if (p === SUN) continue;
           const d = Math.hypot(x - p.x, y - p.y);
@@ -532,95 +576,79 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     g.fillRect(0, 0, W, H);
     const cx = W / 2 - x;
     const cy = H / 2 - y;
-    // Ground.
-    if (cy < H + 200) {
-      g.fillStyle = '#4cb84a';
-      g.fillRect(0, cy, W, H);
-      g.fillStyle = '#3a9a39';
-      g.fillRect(0, cy, W, 6);
-      // The launch pad, far below.
-      g.strokeStyle = '#3a3f47';
-      g.lineWidth = 5;
+    // Hills far away and the ground with the launch pad on it.
+    if (cy < H + 260) {
+      g.save();
       g.beginPath();
-      g.moveTo(cx - 30, cy);
-      g.lineTo(cx, cy - 50);
-      g.lineTo(cx + 30, cy);
-      g.stroke();
+      g.rect(0, 0, W, cy + 4);
+      g.clip();
+      mountains(g, W, cy + 8, 150, x * 0.08, 3, 0.25, 0.6, '#a9c6da');
+      g.restore();
+      for (let i = Math.floor(-cx / 90) - 1; i <= (W - cx) / 90 + 1; i++) {
+        const s = Math.abs(Math.sin(i * 12.9)) * 60;
+        if (Math.abs(i) > 1) tree(g, i * 90 + cx + s, cy + 6, 60 + s * 0.7, Math.abs(i) % 6, i % 3 ? 'broad' : 'pine', 0.15);
+      }
+      g.fillStyle = fillOf(g, 'grass', cx, cy, 240, '#6f9a48');
+      g.fillRect(0, cy, W, H);
+      const dusk = g.createLinearGradient(0, cy, 0, cy + 300);
+      dusk.addColorStop(0, 'rgba(255,244,190,0.22)');
+      dusk.addColorStop(1, 'rgba(10,24,6,0.6)');
+      g.fillStyle = dusk;
+      g.fillRect(0, cy, W, H);
+      const base = new Path2D();
+      base.roundRect(cx - 70, cy - 4, 140, 12, 3);
+      solid(g, base, fillOf(g, 'concrete', cx, cy, 90), 4);
+      for (const [a, b] of [[-30, 0], [30, 0], [0, 0]]) {
+        const l = new Path2D();
+        l.moveTo(cx - 3 + b, cy - 50);
+        l.lineTo(cx + 3 + b, cy - 50);
+        l.lineTo(cx + a + 4, cy);
+        l.lineTo(cx + a - 4, cy);
+        l.closePath();
+        solid(g, l, '#7d868f', 2.4, 0.2);
+      }
+      const top = new Path2D();
+      top.roundRect(cx - 26, cy - 56, 52, 8, 2);
+      solid(g, top, fillOf(g, 'metal', cx, cy, 60), 3);
+      boulder(g, cx - 130, cy + 10, 24, 14, 2);
+      boulder(g, cx + 160, cy + 12, 30, 16, 4);
     }
-    g.fillStyle = 'rgba(255,255,255,0.9)';
     for (const c of clouds) {
       const sx = (((c.x + cx) % (W + 300)) + W + 300) % (W + 300) - 150;
       const sy = c.y + cy;
-      if (sy < -60 || sy > H + 60) continue;
-      cloud(sx, sy, c.s);
+      if (sy < -110 || sy > H + 110) continue;
+      softCloud(g, sx, sy, 190 * c.s, k > 0.6 ? '#9fb0d0' : '#ffffff', k > 0.6 ? '#3a4668' : '#a3b6c9', Math.round(c.s * 10), 0.95);
     }
   }
 
-  function cloud(sx: number, sy: number, s: number): void {
-    g.beginPath();
-    g.ellipse(sx, sy, 60 * s, 20 * s, 0, 0, Math.PI * 2);
-    g.ellipse(sx - 15 * s, sy - 16 * s, 26 * s, 22 * s, 0, 0, Math.PI * 2);
-    g.ellipse(sx + 18 * s, sy - 10 * s, 22 * s, 18 * s, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-
   function drawSpace(W: number, H: number): void {
-    g.fillStyle = '#070b22';
-    g.fillRect(0, 0, W, H);
+    drawDeepSpace(g, W, H, -x * 0.12, -y * 0.12);
     for (const s of stars) {
       const sx = ((((s.x - x * s.z * 0.3) % 2000) + 2000) % 2000) * (W / 2000) * 1.2;
       const sy = ((((s.y - y * s.z * 0.3) % 2000) + 2000) % 2000) * (H / 2000) * 1.2;
-      g.fillStyle = `rgba(255,255,255,${0.4 + s.z * 0.6})`;
-      g.fillRect(sx, sy, 1.5 + s.z, 1.5 + s.z);
+      if (s.z > 0.9) glow(g, sx, sy, 9, s.x > 0 ? '#bcd4ff' : '#ffe2b8', 0.55);
+      g.fillStyle = `rgba(255,255,255,${0.35 + s.z * 0.6})`;
+      g.beginPath();
+      g.arc(sx, sy, 0.5 + s.z * 0.8, 0, Math.PI * 2);
+      g.fill();
     }
     const cx = W / 2 - x;
     const cy = H / 2 - y;
     if (hole) drawHole(HOLE.x + cx, HOLE.y + cy, W, H);
-    for (const p of PLANETS) {
+    for (const c of coins) {
+      const px = c.x + cx;
+      const py = c.y + cy;
+      if (px < -40 || px > W + 40 || py < -40 || py > H + 40) continue;
+      glow(g, px, py, 30, '#ffe08a', 0.6);
+      icon(g, '⭐', px, py + Math.sin(performance.now() / 400 + c.x) * 4, 30);
+    }
+    for (const p of places) {
       const px = p.x + cx;
       const py = p.y + cy;
       if (px < -p.r * 2 || px > W + p.r * 2 || py < -p.r * 2 || py > H + p.r * 2) continue;
-      if (p.name === 'the Sun') {
-        const glow = g.createRadialGradient(px, py, p.r * 0.8, px, py, p.r * 1.6);
-        glow.addColorStop(0, 'rgba(255,180,40,0.6)');
-        glow.addColorStop(1, 'rgba(255,120,20,0)');
-        g.fillStyle = glow;
-        g.beginPath();
-        g.arc(px, py, p.r * 1.6, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (p.ring) {
-        g.strokeStyle = '#d9c38a';
-        g.lineWidth = 14;
-        g.beginPath();
-        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, Math.PI, Math.PI * 2);
-        g.stroke();
-      }
-      const body = g.createRadialGradient(px - p.r * 0.35, py - p.r * 0.35, p.r * 0.1, px, py, p.r);
-      body.addColorStop(0, p.color);
-      body.addColorStop(1, p.dark);
-      g.fillStyle = body;
-      g.beginPath();
-      g.arc(px, py, p.r, 0, Math.PI * 2);
-      g.fill();
-      if (p.name === 'Earth') {
-        g.fillStyle = '#3fa34d';
-        g.beginPath();
-        g.ellipse(px - p.r * 0.3, py - p.r * 0.1, p.r * 0.35, p.r * 0.5, 0.4, 0, Math.PI * 2);
-        g.ellipse(px + p.r * 0.4, py + p.r * 0.3, p.r * 0.25, p.r * 0.3, -0.3, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (p.ring) {
-        g.strokeStyle = '#d9c38a';
-        g.lineWidth = 14;
-        g.beginPath();
-        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, 0, Math.PI);
-        g.stroke();
-      }
+      drawPlanet(g, p.name, px, py, p.r, p.color, p.dark, Math.min(2, devicePixelRatio || 1));
       if (visited.has(p.name)) {
-        g.font = `${Math.max(20, p.r * 0.5)}px sans-serif`;
-        g.textAlign = 'center';
-        g.fillText('🚩', px, py - p.r + 4);
+        icon(g, '🚩', px, py - p.r - Math.max(20, p.r * 0.5) * 0.36, Math.max(20, p.r * 0.5));
       }
       g.font = "20px 'Lilita One', system-ui, sans-serif";
       g.textAlign = 'center';
@@ -635,17 +663,18 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     // An arrow at the edge pointing to the nearest planet you haven't landed on.
     let best: { name: string; x: number; y: number } | null = null;
     let bd = Infinity;
-    for (const p of PLANETS) {
-      if (visited.has(p.name)) continue;
+    const fresh = places.some((p) => !opts.unlocked.has(p.name) && !visited.has(p.name));
+    for (const p of places) {
+      if (visited.has(p.name) || (hole && fresh && opts.unlocked.has(p.name))) continue;
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < bd) {
         bd = d;
         best = p;
       }
     }
-    // Once the black hole is there, the arrow points to it (after you've seen
-    // it appear, or right away on later flights).
-    if (hole && (opts.blackHole || visited.size === PLANETS.length)) best = { name: 'Black hole', ...HOLE };
+    // Once the black hole is there, the arrow points to it, unless there's a
+    // place whose treasure chest you haven't opened.
+    if (hole && !fresh) best = { name: 'Black hole', ...HOLE };
     if (best && !landed && mode === 'space') {
       const px = best.x + cx;
       const py = best.y + cy;
@@ -734,37 +763,42 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     const R = HOLE.r;
     if (hx < -R * 4 || hx > W + R * 4 || hy < -R * 4 || hy > H + R * 4) return;
     holeSpin += 0.03;
-    const glow = g.createRadialGradient(hx, hy, R * 0.6, hx, hy, R * 3);
-    glow.addColorStop(0, 'rgba(170,80,255,0.7)');
-    glow.addColorStop(0.5, 'rgba(90,30,200,0.25)');
-    glow.addColorStop(1, 'rgba(40,0,120,0)');
-    g.fillStyle = glow;
+    const halo = g.createRadialGradient(hx, hy, R * 0.6, hx, hy, R * 3);
+    halo.addColorStop(0, 'rgba(170,80,255,0.7)');
+    halo.addColorStop(0.5, 'rgba(90,30,200,0.25)');
+    halo.addColorStop(1, 'rgba(40,0,120,0)');
+    g.fillStyle = halo;
     g.beginPath();
     g.arc(hx, hy, R * 3, 0, Math.PI * 2);
     g.fill();
-    // Swirling arms.
-    g.lineCap = 'round';
-    for (let i = 0; i < 6; i++) {
-      g.strokeStyle = i % 2 ? 'rgba(255,140,240,0.75)' : 'rgba(140,170,255,0.75)';
-      g.lineWidth = 6;
+    // Hot gas swirling round, tilted toward us; the hole hides the far side.
+    const disc = holeDisc();
+    const layer = (from: number, to: number) => {
+      g.save();
       g.beginPath();
-      for (let t = 0; t <= 1.001; t += 0.05) {
-        const a = holeSpin + (i / 6) * Math.PI * 2 + t * 3;
-        const rr = R * (2.4 - t * 1.4);
-        const px = hx + Math.cos(a) * rr;
-        const py = hy + Math.sin(a) * rr * 0.8;
-        if (t === 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      }
-      g.stroke();
-    }
+      g.rect(hx - R * 3, hy + from * R, R * 6, (to - from) * R);
+      g.clip();
+      g.translate(hx, hy);
+      g.scale(1, 0.42);
+      g.rotate(holeSpin);
+      g.globalCompositeOperation = 'lighter';
+      g.drawImage(disc, -R * 2.5, -R * 2.5, R * 5, R * 5);
+      g.restore();
+    };
+    layer(-3, 0);
+    glow(g, hx, hy, R * 1.5, '#ffb45a', 0.9);
     g.fillStyle = '#000';
     g.beginPath();
     g.arc(hx, hy, R, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = '#ffb3f5';
-    g.lineWidth = 4;
-    g.stroke();
+    for (const [w, a] of [[9, 0.25], [4, 0.6], [1.6, 1]]) {
+      g.strokeStyle = `rgba(255,226,170,${a})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(hx, hy, R * 1.02, 0, Math.PI * 2);
+      g.stroke();
+    }
+    layer(0, 3);
     g.font = "20px 'Lilita One', system-ui, sans-serif";
     g.textAlign = 'center';
     g.lineWidth = 4;

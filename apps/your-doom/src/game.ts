@@ -1,3 +1,5 @@
+import { hasIcon, icon } from './icons';
+import { beast, blend, boulder, coin, fillOf, finish, fishy, glow, person, puff, shadow as softShadow, solid, tree as realTree, tube, type Look, type BeastKind, type Material } from './real';
 import * as audio from './audio';
 import type { Input } from './input';
 import { OUTFITS, type Mode, type OutfitId } from './modes';
@@ -8,9 +10,12 @@ import { gameFinished } from './lab';
 // ---------------------------------------------------------------------------
 
 // Every sound goes through here so the host can pass it on to the devices that joined.
+import { goalAt, guardianHp, landAt, landHits, landPay, type Stat } from './lands';
+import { weather } from './levels';
+
 type SoundName = Exclude<keyof typeof audio, 'unlockAudio'>;
 let soundTap: ((name: SoundName) => void) | null = null;
-const sfx = new Proxy(audio, {
+const sfx = new Proxy({ ...audio }, {
   get(target, key: string) {
     const fn = (target as Record<string, unknown>)[key] as () => void;
     if (key === 'unlockAudio') return fn;
@@ -29,7 +34,6 @@ const WORLD = 23; // player is kept inside ±WORLD
 const BASE_CAPACITY = 10;
 const PRICE = 10;
 const LOGS_PER_TREE = 3;
-const HITS_PER_TREE = 3;
 const SPEED = 4.4;
 const PLAYER_R = 0.3;
 const MAX_QUEUE = 5;
@@ -59,6 +63,7 @@ const BELT_W = 0.5;
 type BaseId =
   | 'belt' | 'bag' | 'axe' | 'worker' | 'boots' | 'price' | 'crowd' | 'grow' | 'bigtree'
   // Second tier: each appears once the upgrade it follows is maxed out.
+  | 'cart' | 'laser' | 'robots' | 'rocketboots' | 'diamond'
   | 'beltspeed' | 'sled' | 'chainsaw' | 'crew' | 'skates' | 'royal' | 'market' | 'seeds' | 'megatree'
   // Only offered in one play mode.
   | 'lantern' | 'firebox' | 'lake' | 'rod' | 'wall' | 'guard' | 'dog' | 'reindeer' | 'fisher';
@@ -116,6 +121,8 @@ interface Boss {
   eatT: number;
   hitCD: number;
   flash: number;
+  /** The land's guardian, not just a raid. */
+  guardian?: boolean;
 }
 
 interface Guard {
@@ -215,33 +222,6 @@ interface Tree {
   grow: number;
   shake: number;
   golden?: boolean;
-}
-
-type Stat = 'trees' | 'sold' | 'upgrades' | 'golden' | 'hired' | 'earned' | 'belt' | 'escapes';
-interface Goal {
-  text: string;
-  stat: Stat;
-  target: number;
-  reward: number;
-}
-const GOALS: Goal[] = [
-  { text: 'Chop 3 trees', stat: 'trees', target: 3, reward: 20 },
-  { text: 'Sell 10 logs', stat: 'sold', target: 10, reward: 30 },
-  { text: 'Buy an upgrade', stat: 'upgrades', target: 1, reward: 30 },
-  { text: 'Chop a golden tree', stat: 'golden', target: 1, reward: 50 },
-  { text: 'Hire a woodcutter', stat: 'hired', target: 1, reward: 60 },
-  { text: 'Sell 50 logs', stat: 'sold', target: 50, reward: 100 },
-  { text: 'Get away from the wolf', stat: 'escapes', target: 1, reward: 80 },
-  { text: 'Build the wood belt', stat: 'belt', target: 1, reward: 100 },
-  { text: 'Earn 1,000 eeeddd', stat: 'earned', target: 1000, reward: 200 },
-  { text: 'Chop 3 golden trees', stat: 'golden', target: 3, reward: 200 },
-  { text: 'Sell 200 logs', stat: 'sold', target: 200, reward: 400 },
-];
-/** After the list runs out, keep going with ever bigger selling goals. */
-function goalAt(i: number): Goal {
-  if (i < GOALS.length) return GOALS[i];
-  const n = i - GOALS.length + 1;
-  return { text: `Sell ${200 + n * 150} logs`, stat: 'sold', target: 200 + n * 150, reward: 400 + n * 100 };
 }
 
 interface Wolf {
@@ -379,6 +359,8 @@ export interface Snapshot {
   money: number;
   stars: number;
   goal: number;
+  land: number;
+  base: Partial<Record<Stat, number>>;
   stats: Record<Stat, number>;
   upgrades: [number, number][];
   players: (Omit<Player, 'chopping'> & { chopping: boolean; hat: string; coat: string; hatStyle: HatStyle })[];
@@ -416,6 +398,8 @@ export interface GameHooks {
   onToast: (text: string) => void;
   onMoney: (value: number, bump: boolean) => void;
   onFirstMove: () => void;
+  /** The camp is in another land now. */
+  onLand: (land: number) => void;
 }
 
 function rng(seed: number) {
@@ -496,9 +480,17 @@ export class Game {
         ['market', 'Town market', 'crowd', [400]],
         ['seeds', 'Magic seeds', 'grow', [500]],
         ['megatree', 'Mega trees', 'bigtree', [800]],
+        // Third tier, for the later lands.
+        ['cart', 'Log cart', 'sled', [4000, 9000]],
+        ['laser', 'Laser saw', 'chainsaw', [5000, 12000]],
+        ['robots', 'Robot helpers', 'crew', [3000, 7000]],
+        ['rocketboots', 'Rocket boots', 'skates', [3500, 8000]],
+        ['diamond', 'Diamond wood', 'royal', [8000, 16000, 32000]],
       ] as [UpgradeId, string, UpgradeId, number[]][]
     ).map(([id, name, after, prices]) => {
-      const parent = this.baseUpgrades.find((u) => u.id === after)!;
+      // Third-tier upgrades sit on the pad of the first one in their line.
+      const first = { cart: 'bag', laser: 'axe', robots: 'worker', rocketboots: 'boots', diamond: 'price' } as Partial<Record<UpgradeId, UpgradeId>>;
+      const parent = this.baseUpgrades.find((u) => u.id === (first[id] ?? after))!;
       return { ...parent, id, name, after, prices, level: 0, paid: 0, payT: 0 };
     }),
     ...(
@@ -525,8 +517,11 @@ export class Game {
       return { ...u, id: `gold-${u.id}` as UpgradeId, name: `Golden ${u.name.toLowerCase()}`, after: u.id, prices, level: 0, paid: 0, payT: 0 };
     });
   private workers: Worker[] = [];
-  private stats: Record<Stat, number> = { trees: 0, sold: 0, upgrades: 0, golden: 0, hired: 0, earned: 0, belt: 0, escapes: 0 };
+  private stats: Record<Stat, number> = { trees: 0, sold: 0, upgrades: 0, golden: 0, hired: 0, earned: 0, belt: 0, escapes: 0, guardian: 0 };
   private goal = 0;
+  /** Which land the camp is in, and the stats when it got there. */
+  land = 0;
+  private base: Partial<Record<Stat, number>> = {};
   mode: Mode | null = null;
   paused = false;
   // Night
@@ -619,6 +614,8 @@ export class Game {
       this.money = Math.max(0, Number(data.money) || 0);
       this.goal = Math.max(0, Number(data.goal) || 0);
       for (const k of Object.keys(this.stats) as Stat[]) this.stats[k] = Math.max(0, Number(data.stats?.[k]) || 0);
+      this.land = Math.max(0, Math.floor(Number(data.land) || 0));
+      for (const k of Object.keys(this.stats) as Stat[]) this.base[k] = Math.max(0, Number(data.base?.[k]) || 0);
       this.stars = Math.max(0, Number(data.stars) || 0);
       if (typeof data.mode === 'string') this.mode = data.mode as Mode;
       if (Array.isArray(data.houses)) this.houseSave = data.houses.map((n: unknown) => Math.max(0, Number(n) || 0));
@@ -628,7 +625,9 @@ export class Game {
       this.lastChest = Number(data.lastChest) || 0;
       this.streak = Number(data.streak) || 0;
       for (const u of this.upgrades) {
-        const s = data.upgrades?.[u.id];
+        // Golden versions moved up when the third tier was added.
+        const old = { 'gold-cart': 'gold-sled', 'gold-laser': 'gold-chainsaw', 'gold-robots': 'gold-crew', 'gold-rocketboots': 'gold-skates', 'gold-diamond': 'gold-royal' } as Partial<Record<UpgradeId, string>>;
+        const s = data.upgrades?.[u.id] ?? data.upgrades?.[old[u.id] ?? ''];
         if (!s) continue;
         u.level = Math.max(0, Math.min(u.prices.length, Number(s.level) || 0));
         u.paid = Math.max(0, Number(s.paid) || 0);
@@ -650,6 +649,8 @@ export class Game {
           upgrades,
           goal: this.goal,
           stats: this.stats,
+          land: this.land,
+          base: this.base,
           mode: this.mode,
           stars: this.stars,
           houses: this.houses.map((h) => h.have),
@@ -694,16 +695,17 @@ export class Game {
   }
 
   private get capacity() {
-    return BASE_CAPACITY + this.lvl('bag') * BAG_STEP + this.lvl('sled') * 10 + this.lvl('reindeer') * 10;
+    return BASE_CAPACITY + this.lvl('bag') * BAG_STEP + this.lvl('sled') * 10 + this.lvl('cart') * 20 + this.lvl('reindeer') * 10;
   }
 
   private get chopInterval() {
     const saw = this.lvl('chainsaw');
-    return (saw > 0 ? [0.11, 0.08][saw - 1] : AXE_SPEED[this.lvl('axe')]) / this.starSpeed;
+    const laser = this.lvl('laser');
+    return (laser > 0 ? [0.055, 0.035][laser - 1] : saw > 0 ? [0.11, 0.08][saw - 1] : AXE_SPEED[this.lvl('axe')]) / this.starSpeed;
   }
 
   private get price() {
-    return PRICE + 5 * this.lvl('price') + 10 * this.lvl('royal');
+    return Math.round((PRICE + 5 * this.lvl('price') + 10 * this.lvl('royal') + 20 * this.lvl('diamond')) * landPay(this.land));
   }
 
   private get logsPerTree() {
@@ -715,11 +717,11 @@ export class Game {
   }
 
   private get workerCapacity() {
-    return WORKER_CAPACITY + 3 * this.lvl('crew');
+    return WORKER_CAPACITY + 3 * this.lvl('crew') + 6 * this.lvl('robots');
   }
 
   private get workerSpeed() {
-    return WORKER_SPEED * (1 + 0.35 * this.lvl('crew'));
+    return WORKER_SPEED * (1 + 0.35 * this.lvl('crew') + 0.4 * this.lvl('robots'));
   }
 
   private regrowTime() {
@@ -765,9 +767,55 @@ export class Game {
     this.checkGoal();
   }
 
+  /** How far along a goal is. In the later lands it counts from when you got there. */
+  private progress(stat: Stat) {
+    return Math.max(0, this.stats[stat] - (this.base[stat] ?? 0));
+  }
+
+  /** Every goal of this land is done and its guardian is beaten. */
+  get canTravel() {
+    return goalAt(this.land, this.goal) === null;
+  }
+
+  private showTravel() {
+    const next = landAt(this.land + 1);
+    this.hooks.onGoal(`Travel to ${next.name}!`, 1, 1, 0);
+  }
+
+  /** Move the camp to the next land. Upgrades and eeeddd come along. */
+  travel(): boolean {
+    if (!this.canTravel || this.role === 'guest') return false;
+    this.land++;
+    this.goal = 0;
+    this.base = { ...this.stats };
+    this.arrive();
+    for (const t of this.trees) Object.assign(t, { hp: landHits(this.land), stump: false, regrow: 0, grow: 1, shake: 0, golden: false });
+    this.wolf = null;
+    this.wolfT = 30;
+    this.goldenT = 12;
+    this.boss = null;
+    this.bossT = 60;
+    this.bossWarned = false;
+    for (const [i, q] of this.players.entries()) Object.assign(q, { x: i * 0.6, y: 1 });
+    const l = landAt(this.land);
+    this.hooks.onToast(`${l.name}! ${l.hello}`);
+    sfx.upgrade();
+    this.checkGoal();
+    this.save();
+    return true;
+  }
+
+  /** Things painted for the old land are painted again. */
+  private arrive() {
+    this.stamps.clear();
+    this.footprints = [];
+    this.hooks.onLand(this.land);
+  }
+
   private checkGoal() {
-    const g = goalAt(this.goal);
-    const cur = Math.min(g.target, this.stats[g.stat]);
+    const g = goalAt(this.land, this.goal);
+    if (!g) return this.showTravel();
+    const cur = Math.min(g.target, this.progress(g.stat));
     if (cur >= g.target) {
       this.goal++;
       this.hooks.onToast(`Goal done! +${g.reward} eeeddd`);
@@ -785,6 +833,7 @@ export class Game {
           onArrive: () => this.earn(amount, false),
         });
       }
+      if (this.canTravel) this.hooks.onToast(`${landAt(this.land).name} is done! Tap the goal to travel on!`);
       this.save();
       this.checkGoal();
       return;
@@ -900,7 +949,7 @@ export class Game {
   snapshot(): Snapshot {
     const trees: number[][] = [];
     this.trees.forEach((t, i) => {
-      if (!t.stump && t.hp === HITS_PER_TREE && t.grow >= 1 && !t.shake && !t.golden) return;
+      if (!t.stump && t.hp === landHits(this.land) && t.grow >= 1 && !t.shake && !t.golden) return;
       trees.push([i, t.hp, t.stump ? 1 : 0, t.regrow, t.grow, t.shake, t.golden ? 1 : 0]);
     });
     const snap: Snapshot = {
@@ -908,6 +957,8 @@ export class Game {
       money: this.money,
       stars: this.stars,
       goal: this.goal,
+      land: this.land,
+      base: this.base,
       stats: this.stats,
       upgrades: this.upgrades.map((u) => [u.level, u.paid]),
       players: this.players.map(({ chopping, look: _, ...p }) => ({ ...p, ...this.lookOf(p as Player), chopping: !!chopping })),
@@ -954,7 +1005,13 @@ export class Game {
       this.hooks.onMoney(this.money, bump);
     }
     this.stars = s.stars;
-    const goalChanged = s.goal !== this.goal || s.stats[goalAt(s.goal).stat] !== this.stats[goalAt(s.goal).stat];
+    const now = goalAt(s.land ?? 0, s.goal);
+    const goalChanged = s.goal !== this.goal || s.land !== this.land || (!!now && s.stats[now.stat] !== this.stats[now.stat]);
+    this.base = s.base ?? {};
+    if ((s.land ?? 0) !== this.land) {
+      this.land = s.land ?? 0;
+      this.arrive();
+    }
     this.goal = s.goal;
     this.stats = s.stats;
     if (goalChanged || !this.goalShown) this.showGoal();
@@ -990,7 +1047,7 @@ export class Game {
     const byIndex = new Map(s.trees.map((t) => [t[0], t]));
     this.trees.forEach((t, i) => {
       const d = byIndex.get(i);
-      t.hp = d ? d[1] : HITS_PER_TREE;
+      t.hp = d ? d[1] : landHits(this.land);
       t.stump = d ? !!d[2] : false;
       t.regrow = d ? d[3] : 0;
       t.grow = d ? d[4] : 1;
@@ -1055,8 +1112,9 @@ export class Game {
 
   private showGoal() {
     this.goalShown = true;
-    const g = goalAt(this.goal);
-    this.hooks.onGoal(g.text, Math.min(g.target, this.stats[g.stat]), g.target, g.reward);
+    const g = goalAt(this.land, this.goal);
+    if (!g) return this.showTravel();
+    this.hooks.onGoal(g.text, Math.min(g.target, this.progress(g.stat)), g.target, g.reward);
   }
 
   // --- Public API for the upgrades menu ---------------------------------------
@@ -1072,7 +1130,7 @@ export class Game {
       axe: () => 'Chop trees faster.',
       worker: (l) => `A helper who chops trees and brings the wood back. You have ${l} of ${this.upgrade('worker').prices.length}.`,
       boots: () => 'Walk 15% faster.',
-      price: (l) => `People pay ${PRICE + 5 * l} → ${PRICE + 5 * (l + 1)} eeeddd per log.`,
+      price: () => 'People pay more for every log.',
       crowd: () => 'Twice as many townspeople come to buy wood.',
       grow: () => 'Chopped trees grow back faster.',
       bigtree: () => `Every tree gives ${LOGS_PER_TREE + 1} logs.`,
@@ -1081,7 +1139,12 @@ export class Game {
       chainsaw: () => 'Chop trees super fast.',
       crew: () => 'Woodcutters walk faster and carry 3 more logs.',
       skates: () => 'Walk another 15% faster.',
-      royal: () => `People pay ${this.price} → ${this.price + 10} eeeddd per log.`,
+      royal: () => `People pay a lot more for every log (now ${this.price}).`,
+      cart: () => `Carry 20 more logs (now ${this.capacity}).`,
+      laser: () => 'Zzzap! Trees fall right over.',
+      robots: () => 'Woodcutters get robot arms: even faster, and 6 more logs.',
+      rocketboots: () => 'Walk another 15% faster. Whoosh!',
+      diamond: () => `Wood that sparkles. People pay far more (now ${this.price}).`,
       market: () => 'Even more townspeople come to buy.',
       seeds: () => 'Trees grow back almost right away.',
       megatree: () => `Every tree gives ${this.logsPerTree + 1} logs.`,
@@ -1189,7 +1252,7 @@ export class Game {
         const y = gy + (r() - 0.5) * 0.9;
         if (Math.max(Math.abs(x), Math.abs(y)) < CAMP + 2) continue;
         if (r() < 0.25) continue;
-        this.trees.push({ x, y, size: 0.85 + r() * 0.35, hp: HITS_PER_TREE, stump: false, regrow: 0, grow: 1, shake: 0 });
+        this.trees.push({ x, y, size: 0.85 + r() * 0.35, hp: landHits(this.land), stump: false, regrow: 0, grow: 1, shake: 0 });
       }
     }
     // Fence posts around the camp, leaving two gates on the far sides.
@@ -1302,7 +1365,7 @@ export class Game {
     let wx = (d.x / ISO_X + d.y / ISO_Y) / 2;
     let wy = (d.y / ISO_Y - d.x / ISO_X) / 2;
     const wl = Math.hypot(wx, wy) || 1;
-    const speed = SPEED * (1 + 0.15 * this.lvl('boots') + 0.15 * this.lvl('skates')) * this.starSpeed;
+    const speed = SPEED * (1 + 0.15 * this.lvl('boots') + 0.15 * this.lvl('skates') + 0.15 * this.lvl('rocketboots')) * this.starSpeed;
     wx = (wx / wl) * mag * speed * dt;
     wy = (wy / wl) * mag * speed * dt;
     const ox = p.x;
@@ -1778,7 +1841,7 @@ export class Game {
       this.customers.push({
         x: SPAWN.x,
         y: SPAWN.y,
-        want: 1 + Math.floor(Math.random() * 4),
+        want: 1 + Math.floor(Math.random() * 4) + Math.min(5, this.land),
         got: 0,
         incoming: 0,
         leaving: false,
@@ -1877,7 +1940,7 @@ export class Game {
 
   private goldTreeReward(t: Tree) {
     this.bump('golden');
-    this.texts.push({ x: t.x, y: t.y, z: 2.6, t: 0, text: 'GOLD! +100' });
+    this.texts.push({ x: t.x, y: t.y, z: 2.6, t: 0, text: `GOLD! +${10 * Math.round(10 * landPay(this.land))}` });
     this.shakeAmt = 0.45;
     for (let i = 0; i < 30; i++) {
       this.particles.push({
@@ -1893,7 +1956,7 @@ export class Game {
         y: s.y + (Math.random() - 0.5) * 40,
         t: -i * 0.05,
         dur: 0.7,
-        onArrive: () => this.earn(10, false),
+        onArrive: () => this.earn(Math.round(10 * landPay(this.land)), false),
       });
     }
   }
@@ -2017,48 +2080,14 @@ export class Game {
     }
   }
 
-  private drawWolf(w: { x: number; y: number; face: number; walk: number; state?: string }, scale = 1.4, fur = '#8a93a3') {
+  private drawWolf(w: { x: number; y: number; face: number; walk: number; state?: string }, scale = 1.4, fur = '#8a93a3', kind: BeastKind = 'dog') {
     const g = this.g;
     const u = this.S;
     const b = this.project(w.x, w.y, 0);
-    this.ellipse(b.x, b.y, u * 0.32 * scale, u * 0.14 * scale, 'rgba(40,60,90,0.22)');
-    const bob = Math.abs(Math.sin(w.walk)) * u * 0.04;
-    g.save();
-    g.translate(b.x, b.y - bob);
-    g.scale(w.face * scale, scale);
-    // Legs.
-    const sw = Math.sin(w.walk) * u * 0.07;
-    for (const [lx, o] of [[-0.25, sw], [-0.12, -sw], [0.15, -sw], [0.28, sw]] as const) {
-      this.roundRect(lx * u + o - u * 0.04, -u * 0.28, u * 0.08, u * 0.28, u * 0.03, '#5e6676');
-    }
-    // Tail.
-    g.beginPath();
-    g.moveTo(-u * 0.32, -u * 0.42);
-    g.quadraticCurveTo(-u * 0.6, -u * 0.5 + Math.sin(w.walk) * u * 0.05, -u * 0.62, -u * 0.25);
-    g.lineWidth = u * 0.1;
-    g.lineCap = 'round';
-    g.strokeStyle = '#7d8696';
-    g.stroke();
-    // Body.
-    this.ellipse(0, -u * 0.4, u * 0.42, u * 0.2, fur);
-    this.ellipse(u * 0.05, -u * 0.34, u * 0.3, u * 0.1, '#c3c9d3');
-    // Head.
-    this.ellipse(u * 0.38, -u * 0.55, u * 0.17, u * 0.15, fur);
-    this.ellipse(u * 0.53, -u * 0.5, u * 0.1, u * 0.07, '#9aa2b0');
-    this.ellipse(u * 0.62, -u * 0.52, u * 0.03, u * 0.03, '#2b2f3a');
-    // Ears.
-    for (const ex of [0.3, 0.42]) {
-      g.beginPath();
-      g.moveTo(ex * u - u * 0.05, -u * 0.64);
-      g.lineTo(ex * u, -u * 0.8);
-      g.lineTo(ex * u + u * 0.05, -u * 0.64);
-      g.closePath();
-      g.fillStyle = '#6f7787';
-      g.fill();
-    }
-    // Eye.
-    this.ellipse(u * 0.44, -u * 0.58, u * 0.03, u * 0.03, w.state === 'chase' || w.state === 'boss' ? '#ff3b2f' : '#fff6c8');
-    g.restore();
+    softShadow(g, b.x, b.y, u * 0.5 * scale, u * 0.2 * scale, 0.55);
+    const h = u * 0.5 * scale;
+    beast(g, b.x, b.y, h, kind, fur, { face: w.face, walk: w.walk, stride: 0.9 });
+    if (w.state === 'chase' || w.state === 'boss') glow(g, b.x + w.face * h * 0.95, b.y - h * 1.38, h * 0.3, '#ff4a2a', 0.9);
     if (w.state === 'chase') {
       const s = this.project(w.x, w.y, 1.6);
       this.label(s.x, s.y, '!', '#e0452f');
@@ -2254,7 +2283,7 @@ export class Game {
         while (f.t >= 0.2 && f.fish > 0) {
           f.t -= 0.2;
           f.fish--;
-          const amount = Math.round(FISH_PRICE * this.starBoost);
+          const amount = Math.round(FISH_PRICE * landPay(this.land) * this.starBoost);
           this.texts.push({ x: f.x, y: f.y, z: 1.9, t: 0, text: `+${amount}` });
           const s = this.project(f.x, f.y, 1.4);
           this.coins.push({ x: s.x, y: s.y, t: 0, dur: 0.55, onArrive: () => this.earn(amount, false) });
@@ -2269,7 +2298,7 @@ export class Game {
     this.drawPerson(
       f.x,
       f.y,
-      { face: f.face, walk: f.walk, moving: f.moving, coat: '#2e6f9e', coatDark: '#24577c', skin: '#eebd94', hat: 'beanie', hatColor: f.hat },
+      { face: f.face, walk: f.walk, moving: f.moving, coat: '#2e6f9e', skin: '#eebd94', hat: 'beanie', hatColor: f.hat },
       (bx, by) => {
         for (let i = 0; i < f.fish; i++) this.drawFish(bx - f.face * u * 0.3, by - u * 0.5 - i * u * 0.14, u * 0.24);
       },
@@ -2277,17 +2306,11 @@ export class Game {
         if (f.state !== 'fish') return;
         // Fishing rod with a line down to the hole.
         const g = this.g;
-        const hx = bx + f.face * u * 0.25;
-        const hy = by - u * 0.5;
+        const hx = bx;
+        const hy = by;
         const tipX = hx + f.face * u * 0.55;
         const tipY = hy - u * 0.55;
-        g.strokeStyle = '#7b4a24';
-        g.lineWidth = u * 0.05;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(hx, hy);
-        g.lineTo(tipX, tipY);
-        g.stroke();
+        solid(g, tube([[hx, hy], [tipX, tipY]], [u * 0.07, u * 0.02]), fillOf(g, 'wood', hx, hy, 40, '#8a5a30'), u * 0.02);
         const h = this.project(HOLES[f.hole].x, HOLES[f.hole].y, 0);
         g.strokeStyle = 'rgba(255,255,255,0.8)';
         g.lineWidth = Math.max(1, u * 0.015);
@@ -2331,7 +2354,7 @@ export class Game {
     while (this.fishSellT >= 0.15 && this.fish > 0) {
       this.fishSellT -= 0.15;
       this.fish--;
-      const amount = Math.round(FISH_PRICE * this.starBoost);
+      const amount = Math.round(FISH_PRICE * landPay(this.land) * this.starBoost);
       this.texts.push({ x: p.x, y: p.y, z: 1.9, t: 0, text: `+${amount}` });
       const s = this.project(p.x, p.y, 1.4);
       this.coins.push({ x: s.x, y: s.y, t: 0, dur: 0.55, onArrive: () => this.earn(amount, false) });
@@ -2347,10 +2370,13 @@ export class Game {
 
   private updateBoss(dt: number) {
     for (const p of this.players) p.fighting = false;
-    if (this.mode !== 'boss') return;
+    // The guardian of the land comes when it's the last goal left, in every way to play.
+    const guardian = goalAt(this.land, this.goal)?.stat === 'guardian';
+    if (this.mode !== 'boss' && !guardian && !this.boss) return;
+    const who = landAt(this.land).guardian;
     const wall = this.lvl('wall');
     if (!this.boss) {
-      this.bossT -= dt;
+      this.bossT = guardian ? Math.min(12, this.bossT) - dt : this.bossT - dt;
       if (this.bossT < 8 && !this.bossWarned) {
         this.bossWarned = true;
         this.hooks.onToast('Something BIG is coming… 🐺');
@@ -2358,7 +2384,7 @@ export class Game {
       }
       if (this.bossT <= 0) {
         const gate = GATES[Math.floor(Math.random() * GATES.length)];
-        const max = Math.max(4, 12 - 3 * wall);
+        const max = guardian ? guardianHp(this.land) : Math.max(4, 12 - 3 * wall) * landPay(this.land);
         this.boss = {
           x: gate.outer.x * 1.9,
           y: gate.outer.y * 1.9,
@@ -2370,8 +2396,9 @@ export class Game {
           eatT: 0,
           hitCD: 0,
           flash: 0,
+          guardian,
         };
-        this.hooks.onToast('The BOSS WOLF is attacking! Fight it! 🐺');
+        this.hooks.onToast(guardian ? `The ${who.name} is here! Go and stand next to it to fight!` : 'The BOSS WOLF is attacking! Fight it! 🐺');
         sfx.howl();
         this.shakeAmt = 0.4;
       }
@@ -2423,7 +2450,7 @@ export class Game {
         if (p.hitT >= 0.35 / this.starSpeed) {
           p.hitT = 0;
           p.swing = 1;
-          this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw'));
+          this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw') + 2 * this.lvl('laser'));
           if (!this.boss) return;
         }
       } else {
@@ -2490,14 +2517,16 @@ export class Game {
     this.bossT = 70 + Math.random() * 25;
     this.bossWarned = false;
     this.shakeAmt = 0.5;
-    this.hooks.onToast('You beat the Boss Wolf! +150 eeeddd 🏆');
+    const prize = 10 * Math.round((b.guardian ? 40 : 15) * landPay(this.land));
+    this.hooks.onToast(`You beat the ${b.guardian ? landAt(this.land).guardian.name : 'Boss Wolf'}! +${prize} eeeddd 🏆`);
     gameFinished('win');
     sfx.upgrade();
     this.bump('escapes');
     const s = this.project(b.x, b.y, 1.5);
     for (let i = 0; i < 10; i++) {
-      this.coins.push({ x: s.x + (Math.random() - 0.5) * 80, y: s.y + (Math.random() - 0.5) * 40, t: -i * 0.05, dur: 0.7, onArrive: () => this.earn(15, false) });
+      this.coins.push({ x: s.x + (Math.random() - 0.5) * 80, y: s.y + (Math.random() - 0.5) * 40, t: -i * 0.05, dur: 0.7, onArrive: () => this.earn(prize / 10, false) });
     }
+    if (b.guardian) this.bump('guardian');
   }
 
   // --- Build the town ----------------------------------------------------------
@@ -2520,7 +2549,19 @@ export class Game {
     for (const p of this.players) this.collide(p);
   }
 
+  /** Every house is the same, so it is painted once and stamped. */
   private drawHouse(h: House) {
+    this.stampAt('house', (h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, 5.4, 3.6, () => this.paintHouse(h));
+    // Chimney smoke.
+    if (Math.random() < 0.05) {
+      this.particles.push({
+        x: h.x1 - 0.6, y: h.y0 + 0.65, z: 2, vx: 0.15, vy: -0.1, vz: 0.6,
+        life: 2, max: 2, color: '#d7dde6', size: 0.08, gravity: -0.1,
+      });
+    }
+  }
+
+  private paintHouse(h: House) {
     const P = (x: number, y: number, z: number) => this.project(x, y, z);
     const x0 = h.x0 + 0.2;
     const y0 = h.y0 + 0.2;
@@ -2530,25 +2571,47 @@ export class Game {
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     this.shadow(cx + 0.3, cy + 0.3, 1.3, 0.14);
-    this.box(x0, y0, 0, x1, y1, wall, '#f1dcb5', '#e6cc9c', '#cdb084');
-    // Door and window.
-    this.poly([P(cx - 0.22, y1, 0), P(cx + 0.22, y1, 0), P(cx + 0.22, y1, 0.65), P(cx - 0.22, y1, 0.65)], '#7a4a24');
-    this.poly([P(x1, cy - 0.25, 0.4), P(x1, cy + 0.25, 0.4), P(x1, cy + 0.25, 0.8), P(x1, cy - 0.25, 0.8)], '#bfe4f7');
-    // Roof.
-    const apex = P(cx, cy, wall + 1.0);
-    const r = 0.12;
-    this.poly([P(x0 - r, y0 - r, wall), P(x1 + r, y0 - r, wall), apex], '#e05a48');
-    this.poly([P(x0 - r, y1 + r, wall), P(x0 - r, y0 - r, wall), apex], '#e05a48');
-    this.poly([P(x1 + r, y0 - r, wall), P(x1 + r, y1 + r, wall), apex], '#a83a2e');
-    this.poly([P(x0 - r, y1 + r, wall), P(x1 + r, y1 + r, wall), apex], '#c8493a');
-    this.ellipse(apex.x, apex.y + this.S * 0.1, this.S * 0.25, this.S * 0.12, '#ffffff');
-    // Chimney smoke.
-    if (Math.random() < 0.05) {
-      this.particles.push({
-        x: x1 - 0.3, y: y0 + 0.3, z: wall + 0.9, vx: 0.15, vy: -0.1, vz: 0.6,
-        life: 2, max: 2, color: '#d7dde6', size: 0.08, gravity: -0.1,
-      });
+    this.box(x0, y0, 0, x1, y1, wall, '#9a6a3e', '#b07c4a', '#7a5230');
+    // Round logs, one on another, crossing at the corners.
+    const g = this.g;
+    for (let i = 0; i < 6; i++) {
+      const z = wall * ((i + 0.5) / 6);
+      const w = (wall / 6) * this.S * 1.02;
+      const a = P(x0 - 0.06, y1, z);
+      const b = P(x1, y1, z);
+      const c = P(x1, y0 - 0.06, z);
+      solid(g, tube([[b.x, b.y], [c.x, c.y]], [w, w]), fillOf(g, 'bark', b.x, b.y, 70, '#8a6240'), w * 0.4, 0.12);
+      solid(g, tube([[a.x, a.y], [b.x, b.y]], [w, w]), fillOf(g, 'bark', b.x, b.y, 70, '#b07e50'), w * 0.4, 0.16);
+      this.logEnd(b.x, b.y, w * 0.45);
     }
+    // Door and a window with a lamp behind it.
+    this.poly([P(cx - 0.26, y1, 0), P(cx + 0.26, y1, 0), P(cx + 0.26, y1, 0.72), P(cx - 0.26, y1, 0.72)], '#3a2414');
+    this.poly([P(cx - 0.21, y1, 0), P(cx + 0.21, y1, 0), P(cx + 0.21, y1, 0.67), P(cx - 0.21, y1, 0.67)], this.face('left', 'wood', '#7a3a28', 0.8));
+    this.poly([P(x1, cy - 0.3, 0.35), P(x1, cy + 0.3, 0.35), P(x1, cy + 0.3, 0.85), P(x1, cy - 0.3, 0.85)], '#4a3020');
+    this.poly([P(x1, cy - 0.24, 0.4), P(x1, cy + 0.24, 0.4), P(x1, cy + 0.24, 0.8), P(x1, cy - 0.24, 0.8)], '#ffce7a');
+    this.poly([P(x1, cy - 0.02, 0.4), P(x1, cy + 0.02, 0.4), P(x1, cy + 0.02, 0.8), P(x1, cy - 0.02, 0.8)], '#4a3020');
+    const lamp = P(x1, cy, 0.6);
+    glow(g, lamp.x, lamp.y, this.S * 0.7, '#ffb85a', 0.6);
+    // Roof, deep in snow.
+    const apex = P(cx, cy, wall + 1.0);
+    const r = 0.18;
+    this.poly([P(x0 - r, y0 - r, wall), P(x1 + r, y0 - r, wall), apex], '#e8eef4');
+    this.poly([P(x0 - r, y1 + r, wall), P(x0 - r, y0 - r, wall), apex], '#e8eef4');
+    const eave = (a: V3, b: V3, ma: Material, col: string) => {
+      const pa = P(a.x, a.y, wall);
+      const pb = P(b.x, b.y, wall);
+      this.poly([pa, pb, apex], fillOf(g, ma, apex.x, apex.y, this.S * 2, col));
+      solid(g, tube([[pa.x, pa.y], [(pa.x + pb.x) / 2, (pa.y + pb.y) / 2 + this.S * 0.04], [pb.x, pb.y]], [this.S * 0.12, this.S * 0.16, this.S * 0.12]), '#eef4fa', this.S * 0.05, 0.1);
+      for (let i = 1; i < 8; i++) {
+        const k = i / 8;
+        const px = pa.x + (pb.x - pa.x) * k;
+        const py = pa.y + (pb.y - pa.y) * k;
+        solid(g, tube([[px, py], [px, py + this.S * (0.12 + ((i * 7) % 5) * 0.04)]], [this.S * 0.04, 0.6]), 'rgba(214,236,250,0.9)', 1, 0.5);
+      }
+    };
+    eave({ x: x1 + r, y: y0 - r, z: 0 }, { x: x1 + r, y: y1 + r, z: 0 }, 'snow', '#a9bccf');
+    eave({ x: x0 - r, y: y1 + r, z: 0 }, { x: x1 + r, y: y1 + r, z: 0 }, 'snow', '#f2f7fc');
+    this.box(x1 - 0.55, y0 + 0.3, wall + 0.2, x1 - 0.25, y0 + 0.6, wall + 0.95, '#e8eef4', '#9a5a44', '#6a3a2c', 'brick');
   }
 
   // --- Pets ---------------------------------------------------------------------
@@ -2595,58 +2658,27 @@ export class Game {
     const big = pet.kind === 'reindeer';
     const sc = big ? 1.5 : 0.9;
     const fur = big ? '#9a6a3f' : '#c48a4f';
-    const dark = big ? '#6f4a2a' : '#8f5f30';
     const b = this.project(pet.x, pet.y, 0);
-    this.ellipse(b.x, b.y, u * 0.3 * sc, u * 0.13 * sc, 'rgba(40,60,90,0.22)');
-    const bob = pet.moving ? Math.abs(Math.sin(pet.walk)) * u * 0.04 : 0;
+    softShadow(g, b.x, b.y, u * 0.42 * sc, u * 0.17 * sc, 0.5);
+    const h = u * 0.5 * sc;
+    beast(g, b.x, b.y, h, big ? 'horse' : 'dog', fur, { face: pet.face, walk: pet.walk, stride: pet.moving ? 0.8 : 0, patch: big ? undefined : '#f1e6d2' });
     g.save();
-    g.translate(b.x, b.y - bob);
-    g.scale(pet.face * sc, sc);
-    const sw = pet.moving ? Math.sin(pet.walk) * u * 0.07 : 0;
-    for (const [lx, o] of [[-0.22, sw], [-0.1, -sw], [0.14, -sw], [0.26, sw]] as const) {
-      this.roundRect(lx * u + o - u * 0.04, -u * 0.28, u * 0.08, u * 0.28, u * 0.03, dark);
-    }
-    // Tail.
-    if (!big) {
-      g.beginPath();
-      g.moveTo(-u * 0.3, -u * 0.42);
-      g.quadraticCurveTo(-u * 0.45, -u * 0.6, -u * 0.38 + Math.sin(this.time * 14) * u * 0.06, -u * 0.72);
-      g.lineWidth = u * 0.07;
-      g.lineCap = 'round';
-      g.strokeStyle = fur;
-      g.stroke();
-    }
-    this.ellipse(0, -u * 0.4, u * 0.36, u * 0.18, fur);
-    this.ellipse(u * 0.04, -u * 0.33, u * 0.24, u * 0.08, big ? '#e8d6bd' : '#f1dcbc');
-    // Head.
-    this.ellipse(u * 0.34, -u * 0.58, u * 0.15, u * 0.14, fur);
-    this.ellipse(u * 0.47, -u * 0.53, u * 0.08, u * 0.06, big ? '#c9a27a' : '#e2b98a');
-    this.ellipse(u * 0.54, -u * 0.55, u * 0.035, u * 0.035, big ? '#e0302a' : '#2b2f3a');
-    this.ellipse(u * 0.38, -u * 0.62, u * 0.025, u * 0.025, '#2b2f3a');
+    g.translate(b.x, b.y);
+    g.scale(pet.face, 1);
     if (big) {
-      // Antlers.
-      g.strokeStyle = '#d9c39a';
-      g.lineWidth = u * 0.04;
-      g.lineCap = 'round';
-      for (const ox of [0.26, 0.36]) {
-        g.beginPath();
-        g.moveTo(ox * u, -u * 0.7);
-        g.lineTo(ox * u - u * 0.06, -u * 0.95);
-        g.moveTo(ox * u - u * 0.03, -u * 0.82);
-        g.lineTo(ox * u + u * 0.06, -u * 0.9);
-        g.stroke();
+      // Antlers, and saddle bags of logs when you are carrying a lot.
+      for (const o of [0, 0.1]) {
+        const x = h * (0.86 + o);
+        const horn = o ? '#d9c39a' : '#a8926a';
+        solid(g, tube([[x, -h * 1.62], [x - h * 0.16, -h * 1.9], [x - h * 0.05, -h * 2.2]], [h * 0.07, h * 0.05, 1]), horn, h * 0.02);
+        solid(g, tube([[x - h * 0.13, -h * 1.84], [x + h * 0.12, -h * 2]], [h * 0.05, 1]), horn, h * 0.02);
+        solid(g, tube([[x - h * 0.14, -h * 1.96], [x - h * 0.32, -h * 2.12]], [h * 0.05, 1]), horn, h * 0.02);
       }
-      // Saddle bags of logs when you are carrying a lot.
       if (this.player.stack > this.capacity - 10) {
-        this.logScreen(-u * 0.02, -u * 0.6, u * 0.45, u * 0.13, 0);
-        this.logScreen(-u * 0.02, -u * 0.72, u * 0.45, u * 0.13, 0);
+        this.logScreen(-h * 0.05, -h * 1.12, u * 0.62, u * 0.18, 0);
+        this.logScreen(-h * 0.05, -h * 1.32, u * 0.62, u * 0.18, 0);
       }
-    } else {
-      // Floppy ear.
-      this.ellipse(u * 0.28, -u * 0.6, u * 0.05, u * 0.1, dark);
-      // Red collar.
-      this.roundRect(u * 0.2, -u * 0.5, u * 0.08, u * 0.1, u * 0.02, '#d23f3f');
-    }
+    } else solid(g, tube([[h * 0.6, -h * 1.22], [h * 0.82, -h * 0.98]], [h * 0.09, h * 0.09]), '#b8282a', h * 0.03, 0.2);
     g.restore();
   }
 
@@ -2771,8 +2803,8 @@ export class Game {
     const y0 = c.y - 0.32;
     const y1 = c.y + 0.32;
     this.shadow(c.x + 0.1, c.y + 0.1, 0.6, 0.18);
-    this.box(x0, y0, 0, x1, y1, 0.45, '#b9773d', '#9a5f2c', '#7f4a1f');
-    this.box(x0, y1 - 0.02, 0.18, x1, y1, 0.27, '#ffd23a', '#e0b12a', '#c99a1a');
+    this.box(x0, y0, 0, x1, y1, 0.45, '#5a3a1e', '#9a6432', '#74481f');
+    this.box(x0, y1 - 0.02, 0.18, x1, y1, 0.27, '#f0c84a', '#d0a030', '#a87a1c', 'metal');
     if (c.open > 0) {
       // Lid swung up at the back, with light pouring out.
       const s = this.project(c.x, c.y, 0.5);
@@ -2821,21 +2853,43 @@ export class Game {
     if (this.mode === 'lake') {
       if (this.onScreen(LAKE.x, LAKE.y, 6)) {
         const c = this.project(LAKE.x, LAKE.y, 0);
-        this.ellipse(c.x, c.y, LAKE.r * 1.22 * this.S, LAKE.r * 0.71 * this.S, '#a9d6ee');
-        this.ellipse(c.x - this.S * 0.3, c.y - this.S * 0.15, LAKE.r * 0.95 * this.S, LAKE.r * 0.55 * this.S, '#c6e6f6');
-        g.strokeStyle = 'rgba(255,255,255,0.7)';
-        g.lineWidth = Math.max(1, this.S * 0.04);
-        g.beginPath();
-        g.moveTo(c.x - this.S * 1.6, c.y - this.S * 0.3);
-        g.lineTo(c.x - this.S * 0.4, c.y - this.S * 0.8);
-        g.moveTo(c.x + this.S * 0.4, c.y + this.S * 0.6);
-        g.lineTo(c.x + this.S * 1.5, c.y + this.S * 0.1);
-        g.stroke();
+        const rx = LAKE.r * 1.22 * this.S;
+        const ry = LAKE.r * 0.71 * this.S;
+        for (let i = 0; i < 26; i++) {
+          const a = (i / 26) * Math.PI * 2;
+          puff(g, c.x + Math.cos(a) * rx * 1.03, c.y + Math.sin(a) * ry * 1.03, this.S * 0.5, i % 2 ? '#ffffff' : '#dbe7f2', 0.75);
+        }
+        this.ellipse(c.x, c.y, rx, ry, this.ground('ice', '#a9cfe4', 3.4));
+        g.save();
+        g.clip();
+        const deep = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, rx);
+        deep.addColorStop(0, 'rgba(10,50,84,0.5)');
+        deep.addColorStop(0.7, 'rgba(30,90,130,0.16)');
+        deep.addColorStop(1, 'rgba(255,255,255,0.45)');
+        g.fillStyle = deep;
+        g.fillRect(c.x - rx, c.y - ry, rx * 2, ry * 2);
+        // cracks running through the ice
+        for (let i = 0; i < 7; i++) {
+          let px = c.x + Math.cos(i * 2.4) * rx * 0.2;
+          let py = c.y + Math.sin(i * 2.4) * ry * 0.2;
+          g.beginPath();
+          g.moveTo(px, py);
+          for (let k = 0; k < 6; k++) {
+            px += Math.cos(i * 0.9 + Math.sin(i * 7 + k * 3) * 0.6) * rx * 0.16;
+            py += Math.sin(i * 0.9 + Math.sin(i * 7 + k * 3) * 0.6) * ry * 0.16;
+            g.lineTo(px, py);
+          }
+          g.strokeStyle = 'rgba(240,250,255,0.6)';
+          g.lineWidth = Math.max(0.8, this.S * 0.025);
+          g.stroke();
+        }
+        g.restore();
         if (this.lvl('lake')) {
           for (const h of HOLES) {
             const s = this.project(h.x, h.y, 0);
-            this.ellipse(s.x, s.y, this.S * 0.42, this.S * 0.25, '#ffffff');
-            this.ellipse(s.x, s.y, this.S * 0.34, this.S * 0.19, '#2e6f9e');
+            this.ellipse(s.x, s.y, this.S * 0.44, this.S * 0.27, '#eef6fc');
+            this.ellipse(s.x, s.y, this.S * 0.35, this.S * 0.2, '#6f9db4');
+            this.ellipse(s.x, s.y + this.S * 0.03, this.S * 0.33, this.S * 0.165, '#0b2436');
             const bob = Math.sin(this.time * 3 + h.x) * this.S * 0.03;
             this.ellipse(s.x + this.S * 0.08, s.y + bob, this.S * 0.05, this.S * 0.05, '#e0452f');
           }
@@ -2872,7 +2926,10 @@ export class Game {
     }
     const b = this.boss;
     if (b && this.onScreen(b.x, b.y)) {
-      items.push({ key: b.x + b.y, draw: () => this.drawWolf({ ...b, state: 'boss' }, 3.2, b.flash > 0 ? '#ffffff' : '#5d6575') });
+      items.push({ key: b.x + b.y, draw: () => {
+        const who = b.guardian ? landAt(this.land).guardian : landAt(0).guardian;
+        this.drawWolf({ ...b, state: 'boss' }, 3.2, b.flash > 0 ? '#ffffff' : who.color, who.kind);
+      } });
     }
     for (const gd of this.guards) {
       if (!this.onScreen(gd.x, gd.y)) continue;
@@ -2882,24 +2939,17 @@ export class Game {
           this.drawPerson(
             gd.x,
             gd.y,
-            { face: gd.face, walk: gd.walk, moving: gd.moving, coat: '#56607a', coatDark: '#414a60', skin: '#eebd94', hat: 'beanie', hatColor: '#9aa3b2', hatStyle: 'viking' },
+            { face: gd.face, walk: gd.walk, moving: gd.moving, coat: '#56607a', skin: '#eebd94', hat: 'beanie', hatColor: '#9aa3b2', hatStyle: 'viking' },
             undefined,
             (bx, by) => {
               // Spear.
               const g = this.g;
               const u = this.S;
               g.save();
-              g.translate(bx + gd.face * u * 0.25, by - u * 0.5);
+              g.translate(bx, by);
               g.rotate(gd.face * (0.2 + gd.swing * 0.8));
-              g.fillStyle = '#7b4a24';
-              g.fillRect(-u * 0.025, -u * 0.8, u * 0.05, u * 1.0);
-              g.beginPath();
-              g.moveTo(0, -u * 1.0);
-              g.lineTo(u * 0.07, -u * 0.8);
-              g.lineTo(-u * 0.07, -u * 0.8);
-              g.closePath();
-              g.fillStyle = '#c7ced8';
-              g.fill();
+              solid(g, tube([[0, u * 0.25], [0, -u * 0.85]], [u * 0.06, u * 0.05]), '#7b4a24', u * 0.02);
+              solid(g, new Path2D(`M0 ${-u * 1.08} L${u * 0.08} ${-u * 0.84} L0 ${-u * 0.76} L${-u * 0.08} ${-u * 0.84} Z`), '#aab3bc', u * 0.03, 0.4);
               g.restore();
             },
           ),
@@ -2925,6 +2975,14 @@ export class Game {
       g.textBaseline = 'middle';
       g.lineWidth = fs * 0.25;
       g.strokeStyle = 'rgba(43,47,58,0.85)';
+      const cut = text.indexOf(' ');
+      if (cut > 0 && hasIcon(text.slice(0, cut))) {
+        const rest = text.slice(cut + 1);
+        const w = g.measureText(rest).width;
+        icon(g, text.slice(0, cut), x - w / 2 - fs * 0.35, y, fs * 1.25);
+        text = rest;
+        x += fs * 0.65;
+      }
       g.strokeText(text, x, y);
       g.fillStyle = '#ffffff';
       g.fillText(text, x, y);
@@ -2945,7 +3003,7 @@ export class Game {
       const s = this.project(LAKE.x, LAKE.y, 0.6);
       if (this.onScreen(LAKE.x, LAKE.y, 6)) small(s.x, s.y - u * 0.8, this.lvl('lake') ? '🎣 Stand on a hole to fish' : '🔒 Ice fishing: buy it in Upgrades');
       const fc = this.project((FISH_DROP.x0 + FISH_DROP.x1) / 2, (FISH_DROP.y0 + FISH_DROP.y1) / 2, 0.9);
-      small(fc.x, fc.y, `Sell fish: ${Math.round(FISH_PRICE * this.starBoost)} each`);
+      small(fc.x, fc.y, `Sell fish: ${Math.round(FISH_PRICE * landPay(this.land) * this.starBoost)} each`);
       if (this.fishT > 0) {
         const p = this.project(this.player.x, this.player.y, 2.2);
         g.beginPath();
@@ -2971,7 +3029,7 @@ export class Game {
       const h = u * 0.2;
       this.roundRect(s.x - w / 2 - 2, s.y - h / 2 - 2, w + 4, h + 4, h, 'rgba(43,47,58,0.85)');
       this.roundRect(s.x - w / 2, s.y - h / 2, (w * Math.max(0, b.hp)) / b.max, h, h / 2, '#e0452f');
-      small(s.x, s.y - u * 0.35, 'BOSS WOLF');
+      small(s.x, s.y - u * 0.35, b.guardian ? landAt(this.land).guardian.name : 'BOSS WOLF');
     }
     if (this.mode === 'chest' && !this.chest) {
       const left = Math.max(0, CHEST_EVERY - (Date.now() - this.lastChest));
@@ -2989,7 +3047,7 @@ export class Game {
         t.regrow -= dt;
         if (t.regrow <= 0 && this.players.every((p) => Math.hypot(p.x - t.x, p.y - t.y) > 1)) {
           t.stump = false;
-          t.hp = HITS_PER_TREE;
+          t.hp = landHits(this.land);
           t.grow = 0;
         }
       } else if (t.grow < 1) {
@@ -3072,7 +3130,31 @@ export class Game {
     return s.x > -m && s.x < this.w + m && s.y > -m && s.y < this.h + m * 1.5;
   }
 
-  private poly(pts: { x: number; y: number }[], fill: string) {
+  /**
+   * A material laid flat on the ground, or up against one of the two walls you can see, stuck to the
+   * world so it moves with it. One tile covers `size` world units.
+   */
+  private face(side: 'ground' | 'left' | 'right', kind: Material, color?: string, size = 1.6): CanvasPattern {
+    const p = fillOf(this.g, kind, 0, 0, 100, color);
+    const o = this.project(0, 0, 0);
+    const k = (size * this.S) / 256;
+    p.setTransform(
+      new DOMMatrix(
+        side === 'ground'
+          ? [ISO_X * k, ISO_Y * k, -ISO_X * k, ISO_Y * k, o.x, o.y]
+          : side === 'left'
+            ? [ISO_X * k, ISO_Y * k, 0, k, o.x, o.y]
+            : [ISO_X * k, -ISO_Y * k, 0, k, o.x, o.y],
+      ),
+    );
+    return p;
+  }
+
+  private ground(kind: Material, color?: string, size = 3) {
+    return this.face('ground', kind, color, size);
+  }
+
+  private poly(pts: { x: number; y: number }[], fill: string | CanvasPattern) {
     const g = this.g;
     g.beginPath();
     g.moveTo(pts[0].x, pts[0].y);
@@ -3082,14 +3164,21 @@ export class Game {
     g.fill();
   }
 
-  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, top: string, left: string, right: string) {
+  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, top: string, left: string, right: string, kind: Material = 'wood') {
     const P = (x: number, y: number, z: number) => this.project(x, y, z);
-    this.poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], left);
-    this.poly([P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], right);
-    this.poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top);
+    this.poly([P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], this.face('left', kind, left));
+    this.poly([P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], this.face('right', kind, right));
+    this.poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], this.face('ground', kind, top));
+    // Worn, sunlit edges.
+    const g = this.g;
+    g.strokeStyle = 'rgba(255,244,222,0.4)';
+    g.lineWidth = Math.max(0.7, this.S * 0.022);
+    g.beginPath();
+    for (const [i, q] of [P(x0, y1, z1), P(x1, y1, z1), P(x1, y0, z1)].entries()) i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y);
+    g.stroke();
   }
 
-  private ellipse(cx: number, cy: number, rx: number, ry: number, fill: string) {
+  private ellipse(cx: number, cy: number, rx: number, ry: number, fill: string | CanvasPattern) {
     const g = this.g;
     g.beginPath();
     g.ellipse(cx, cy, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
@@ -3099,7 +3188,7 @@ export class Game {
 
   private shadow(x: number, y: number, r: number, alpha = 0.18) {
     const s = this.project(x, y, 0);
-    this.ellipse(s.x, s.y, r * 1.22 * this.S, r * 0.71 * this.S, `rgba(40,60,90,${alpha})`);
+    softShadow(this.g, s.x, s.y, r * 1.7 * this.S, r * 1.0 * this.S, alpha * 2.6);
   }
 
   /** Vertical cylinder; rings on top for cut logs. */
@@ -3115,17 +3204,17 @@ export class Game {
     g.ellipse(b.x, b.y, rx, ry, 0, Math.PI, 0, true);
     g.lineTo(t.x + rx, t.y);
     g.closePath();
-    g.fillStyle = side;
+    g.fillStyle = fillOf(g, 'bark', b.x, b.y, this.S * 1.4, side);
     g.fill();
-    g.beginPath();
-    g.moveTo(t.x + rx * 0.25, t.y);
-    g.lineTo(b.x + rx * 0.25, b.y + ry * 0.97);
-    g.ellipse(b.x, b.y, rx, ry, 0, Math.PI * 0.42, 0, true);
-    g.lineTo(t.x + rx, t.y);
-    g.closePath();
-    g.fillStyle = sideDark;
+    const round = g.createLinearGradient(b.x - rx, 0, b.x + rx, 0);
+    round.addColorStop(0, 'rgba(0,0,0,0.3)');
+    round.addColorStop(0.28, 'rgba(255,240,214,0.22)');
+    round.addColorStop(0.6, 'rgba(0,0,0,0.12)');
+    round.addColorStop(1, 'rgba(0,0,0,0.62)');
+    g.fillStyle = round;
     g.fill();
-    this.ellipse(t.x, t.y, rx, ry, top);
+    this.ellipse(t.x, t.y, rx, ry, sideDark);
+    this.ellipse(t.x, t.y, rx * 0.88, ry * 0.88, fillOf(g, 'wood', t.x, t.y, this.S, top));
     if (ring) {
       g.beginPath();
       g.ellipse(t.x, t.y, rx * 0.55, ry * 0.55, 0, 0, Math.PI * 2);
@@ -3142,30 +3231,72 @@ export class Game {
     const a = axis === 'x' ? this.project(x - hl, y, z) : this.project(x, y - hl, z);
     const b = axis === 'x' ? this.project(x + hl, y, z) : this.project(x, y + hl, z);
     const th = 0.21 * this.S;
-    g.lineCap = 'round';
-    g.strokeStyle = BARK_DARK;
-    g.lineWidth = th;
-    g.beginPath();
-    g.moveTo(a.x, a.y + th * 0.12);
-    g.lineTo(b.x, b.y + th * 0.12);
-    g.stroke();
-    g.strokeStyle = BARK;
-    g.lineWidth = th * 0.8;
-    g.beginPath();
-    g.moveTo(a.x, a.y - th * 0.04);
-    g.lineTo(b.x, b.y - th * 0.04);
-    g.stroke();
-    this.logEnd(b.x, b.y, th * 0.5);
+    this.stamp(a.x, a.y, b.x, b.y, th);
+  }
+
+  private logPics = new Map<number, HTMLCanvasElement>();
+  /** Lays a painted log from a to b, sawn end toward b. */
+  private stamp(ax: number, ay: number, bx: number, by: number, th: number) {
+    const g = this.g;
+    const len = Math.hypot(bx - ax, by - ay);
+    const ratio = Math.max(1, Math.round((len / th) * 4) / 4);
+    let c = this.logPics.get(ratio);
+    if (!c) {
+      const T = 44;
+      const L = ratio * T;
+      c = document.createElement('canvas');
+      c.width = Math.ceil(L + T * 1.2);
+      c.height = Math.ceil(T * 1.2);
+      const q = c.getContext('2d')!;
+      q.translate(T * 0.6, T * 0.6);
+      solid(q, tube([[0, 0], [L, 0]], [T, T]), fillOf(q, 'bark', 0, 0, 90, '#9a6a44'), T * 0.42, 0.14);
+      // furrows, knots, and a little snow on top
+      for (let i = 0; i < L / 5; i++) {
+        q.strokeStyle = i % 2 ? 'rgba(26,12,4,0.5)' : 'rgba(232,200,160,0.22)';
+        q.lineWidth = 1.4;
+        const x = ((i * 37) % L) - 4;
+        const y = ((i * 17) % 34) - 17;
+        q.beginPath();
+        q.moveTo(x, y);
+        q.quadraticCurveTo(x + 9, y + 2, x + 16, y - 1);
+        q.stroke();
+      }
+      const end = new Path2D();
+      end.ellipse(L, 0, T * 0.4, T * 0.48, 0, 0, Math.PI * 2);
+      solid(q, end, '#4a2c16', 3);
+      const cut = new Path2D();
+      cut.ellipse(L, 0, T * 0.34, T * 0.42, 0, 0, Math.PI * 2);
+      solid(q, cut, '#dcb27a', 4, 0.1);
+      for (let i = 1; i < 6; i++) {
+        q.strokeStyle = `rgba(122,74,30,${0.6 - i * 0.06})`;
+        q.lineWidth = 1.2;
+        q.beginPath();
+        q.ellipse(L - 0.5, 0.5, T * 0.058 * i, T * 0.072 * i, 0, 0, Math.PI * 2);
+        q.stroke();
+      }
+      this.logPics.set(ratio, c);
+    }
+    g.save();
+    g.translate(ax, ay);
+    g.rotate(Math.atan2(by - ay, bx - ax));
+    if (bx < ax) g.scale(1, -1);
+    const k = th / 44;
+    g.scale(len / (ratio * 44), k);
+    g.drawImage(c, -44 * 0.6, -44 * 0.6);
+    g.restore();
   }
 
   private logEnd(x: number, y: number, r: number) {
-    this.ellipse(x, y, r * 0.85, r, WOOD);
     const g = this.g;
-    g.beginPath();
-    g.ellipse(x, y, r * 0.42, r * 0.5, 0, 0, Math.PI * 2);
+    this.ellipse(x, y, r * 0.95, r * 1.08, '#4a2c16');
+    this.ellipse(x, y, r * 0.8, r * 0.92, WOOD);
     g.strokeStyle = RING;
-    g.lineWidth = Math.max(1, r * 0.18);
-    g.stroke();
+    g.lineWidth = Math.max(0.7, r * 0.1);
+    for (const k of [0.25, 0.5]) {
+      g.beginPath();
+      g.ellipse(x, y, r * k, r * k * 1.15, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
   }
 
   /** A log drawn flat in screen space (on the player's back, in flight). */
@@ -3174,26 +3305,7 @@ export class Game {
     g.save();
     g.translate(x, y);
     g.rotate(rot);
-    g.lineCap = 'round';
-    g.strokeStyle = BARK_DARK;
-    g.lineWidth = th;
-    g.beginPath();
-    g.moveTo(-len / 2, th * 0.08);
-    g.lineTo(len / 2, th * 0.08);
-    g.stroke();
-    g.strokeStyle = BARK;
-    g.lineWidth = th * 0.78;
-    g.beginPath();
-    g.moveTo(-len / 2, -th * 0.06);
-    g.lineTo(len / 2, -th * 0.06);
-    g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,0.18)';
-    g.lineWidth = th * 0.16;
-    g.beginPath();
-    g.moveTo(-len / 2 + th * 0.2, -th * 0.25);
-    g.lineTo(len / 2 - th * 0.4, -th * 0.25);
-    g.stroke();
-    this.logEnd(len / 2, 0, th * 0.5);
+    this.stamp(-len / 2, 0, len / 2, 0, th);
     g.restore();
   }
 
@@ -3213,7 +3325,8 @@ export class Game {
     this.player = this.me;
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = '#e6eef6';
+    const land = landAt(this.land);
+    g.fillStyle = this.ground(land.ground, land.color, 5);
     g.fillRect(0, 0, this.w, this.h);
 
     if (this.shakeAmt > 0) {
@@ -3269,6 +3382,7 @@ export class Game {
     for (const it of items) it.draw();
 
     this.drawFlyers();
+    finish(g, this.w, this.h, 'rgba(255,228,176,0.14)', 0.34);
     this.drawDarkness();
     this.modeOverlays();
     this.drawOverlays();
@@ -3279,21 +3393,45 @@ export class Game {
 
   private drawGround() {
     const g = this.g;
-    // Snow patches give the white ground some texture.
+    const land = landAt(this.land);
+    // Hollows and crests give the ground some texture.
     for (const s of this.patches) {
       if (!this.onScreen(s.x, s.y, 4)) continue;
       const c = this.project(s.x, s.y, 0);
-      this.ellipse(c.x, c.y, s.r * 1.22 * this.S, s.r * 0.71 * this.S, s.tone < 0.6 ? 'rgba(200,216,232,0.45)' : 'rgba(255,255,255,0.8)');
+      g.save();
+      g.translate(c.x, c.y);
+      g.scale(1, 0.55);
+      // drifts: a blue hollow and the bright crest beside it
+      if (s.tone < 0.6) puff(g, 0, 0, s.r * 1.7 * this.S, land.dark, 0.26);
+      else puff(g, 0, 0, s.r * 1.5 * this.S, land.light, this.land % 8 ? 0.35 : 0.6);
+      g.restore();
     }
     // Camp dirt.
     const P = (x: number, y: number) => this.project(x, y, 0);
     const e = CAMP - 0.05;
-    this.poly([P(-e, -e), P(e, -e), P(e, e), P(-e, e)], '#b98b62');
-    const i = CAMP - 0.6;
-    this.poly([P(-i, -i), P(i, -i), P(i, i), P(-i, i)], '#c39570');
-    // Paths out of the gates.
-    this.poly([P(-GATE, -CAMP - 0.1), P(GATE, -CAMP - 0.1), P(GATE * 0.7, -CAMP - 2.5), P(-GATE * 0.7, -CAMP - 2.5)], 'rgba(185,139,98,0.55)');
-    this.poly([P(-CAMP - 0.1, -GATE), P(-CAMP - 0.1, GATE), P(-CAMP - 2.5, GATE * 0.7), P(-CAMP - 2.5, -GATE * 0.7)], 'rgba(185,139,98,0.55)');
+    this.poly([P(-e, -e), P(e, -e), P(e, e), P(-e, e)], this.ground('dirt', '#d2ab80', 3.4));
+    const trail = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let k = 0; k <= 9; k++) {
+        const c = P(lerp(x0, x1, k / 9), lerp(y0, y1, k / 9));
+        puff(g, c.x, c.y, this.S * (1.5 - k * 0.06), '#8a6a4c', 0.5 - k * 0.045);
+      }
+    };
+    trail(0, -CAMP + 0.4, 0, -CAMP - 3);
+    trail(-CAMP + 0.4, 0, -CAMP - 3, 0);
+    // Snow blown in along the fence, trampled ground in the middle.
+    for (let k = 0; k < 44; k++) {
+      const t = (k / 44) * 4;
+      const side = Math.floor(t);
+      const q = (t - side) * 2 - 1;
+      const [x, y] = [[q, -1], [1, q], [q, 1], [-1, q]][side];
+      if (Math.abs(q) < 0.2 && (side === 0 || side === 3)) continue;
+      const c = P(x * e, y * e);
+      puff(g, c.x, c.y, this.S * (0.62 + ((k * 7) % 5) * 0.09), this.land % 8 ? land.color : '#f2f7fc', 0.85);
+    }
+    for (let k = 0; k < 16; k++) {
+      const c = P(Math.sin(k * 5.1) * 5, Math.cos(k * 3.7) * 5);
+      puff(g, c.x, c.y, this.S * 1.3, k % 3 ? '#5a4029' : '#d8c4a8', 0.2);
+    }
 
     // Campfire glow.
     const cf = P(CAMPFIRE.x, CAMPFIRE.y);
@@ -3323,7 +3461,8 @@ export class Game {
       if (!this.onScreen(f.x, f.y)) continue;
       const c = P(f.x, f.y);
       const a = Math.min(1, (9 - f.age) / 3) * 0.35;
-      this.ellipse(c.x, c.y, this.S * 0.09, this.S * 0.055, `rgba(120,150,185,${a})`);
+      this.ellipse(c.x, c.y, this.S * 0.09, this.S * 0.055, `rgba(70,100,140,${a})`);
+      this.ellipse(c.x + this.S * 0.02, c.y + this.S * 0.025, this.S * 0.08, this.S * 0.035, `rgba(255,255,255,${a})`);
     }
   }
 
@@ -3370,7 +3509,7 @@ export class Game {
       const x1 = Math.max(a.x, b.x) + hw;
       const y0 = Math.min(a.y, b.y) - hw;
       const y1 = Math.max(a.y, b.y) + hw;
-      this.box(x0, y0, 0, x1, y1, 0.18, '#4a4f5e', '#6b7385', '#565d6e');
+      this.box(x0, y0, 0, x1, y1, 0.18, '#33373e', '#7a828c', '#545b65', 'metal');
     }
     // Moving stripes along the belt.
     g.strokeStyle = 'rgba(255,255,255,0.22)';
@@ -3413,38 +3552,10 @@ export class Game {
     let root = u;
     while (root.after) root = this.upgrade(root.after);
     const kind = root.id;
-    if (kind === 'axe') {
-      g.rotate(-0.5);
-      g.fillStyle = '#7b4a24';
-      g.fillRect(-s * 0.04, -s * 0.35, s * 0.08, s * 0.7);
-      g.beginPath();
-      g.moveTo(s * 0.04, -s * 0.35);
-      g.lineTo(s * 0.3, -s * 0.42);
-      g.lineTo(s * 0.3, -s * 0.08);
-      g.lineTo(s * 0.04, -s * 0.16);
-      g.closePath();
-      g.fillStyle = '#c7ced8';
-      g.fill();
-    } else if (kind === 'worker') {
-      this.ellipse(0, s * 0.02, s * 0.2, s * 0.2, '#eebd94');
-      g.beginPath();
-      g.ellipse(0, -s * 0.03, s * 0.21, s * 0.19, 0, Math.PI, 0);
-      g.fillStyle = '#e8862a';
-      g.fill();
-      this.ellipse(0, -s * 0.25, s * 0.07, s * 0.07, '#f4f1ea');
-      this.ellipse(-s * 0.07, s * 0.04, s * 0.025, s * 0.035, '#2b2f3a');
-      this.ellipse(s * 0.07, s * 0.04, s * 0.025, s * 0.035, '#2b2f3a');
-    } else if (kind === 'bag') {
-      this.roundRect(-s * 0.26, -s * 0.28, s * 0.52, s * 0.56, s * 0.14, '#8a5a2b');
-      this.roundRect(-s * 0.18, -s * 0.05, s * 0.36, s * 0.22, s * 0.06, '#6f4520');
-      g.beginPath();
-      g.arc(0, -s * 0.28, s * 0.13, Math.PI, 0);
-      g.strokeStyle = '#6f4520';
-      g.lineWidth = s * 0.06;
-      g.stroke();
-    } else {
-      this.logScreen(0, 0, s * 0.55, s * 0.2, 0);
-    }
+    if (kind === 'axe') icon(g, '🪓', 0, 0, s * 0.8);
+    else if (kind === 'worker') icon(g, '🧑‍🌾', 0, 0, s * 0.8);
+    else if (kind === 'bag') icon(g, '🎒', 0, 0, s * 0.8);
+    else this.logScreen(0, 0, s * 0.55, s * 0.2, 0);
     g.restore();
   }
 
@@ -3464,53 +3575,18 @@ export class Game {
     const p = this.player;
     const ahead = t.x + t.y - (p.x + p.y);
     if (ahead > 0 && ahead < 4.5 && Math.abs(t.x - t.y - (p.x - p.y)) < 2.2) g.globalAlpha = 0.45;
-    this.cylinder(t.x, t.y, 0, 0.13 * k, 0.55 * k, '#8a5530', '#6c3f20', '#a8703f');
-    const tiers = [
-      { z: 0.4, r: 0.85, h: 1.0 },
-      { z: 0.95, r: 0.66, h: 0.9 },
-      { z: 1.45, r: 0.46, h: 0.8 },
-    ];
-    for (const tier of tiers) {
-      const base = this.project(t.x, t.y, tier.z * k);
-      const apex = this.project(t.x, t.y, (tier.z + tier.h) * k);
-      const rx = tier.r * k * 1.22 * this.S;
-      const ry = tier.r * k * 0.71 * this.S;
-      // Dark body.
-      g.beginPath();
-      g.moveTo(apex.x, apex.y);
-      g.lineTo(base.x + rx, base.y);
-      g.ellipse(base.x, base.y, rx, ry, 0, 0, Math.PI, false);
-      g.closePath();
-      g.fillStyle = t.golden ? '#d79b12' : '#1f7a4c';
-      g.fill();
-      // Lit left half.
-      g.beginPath();
-      g.moveTo(apex.x, apex.y);
-      g.lineTo(base.x - rx, base.y);
-      g.ellipse(base.x, base.y, rx, ry, 0, Math.PI, Math.PI * 0.55, true);
-      g.closePath();
-      g.fillStyle = t.golden ? '#f6c63b' : '#2f9a5f';
-      g.fill();
-      // Snow cap.
-      const f = 0.42;
-      const lx = lerp(apex.x, base.x - rx, f);
-      const ly = lerp(apex.y, base.y, f);
-      const rxx = lerp(apex.x, base.x + rx, f);
-      const ryy = lerp(apex.y, base.y, f);
-      g.beginPath();
-      g.moveTo(apex.x, apex.y);
-      g.lineTo(lx, ly);
-      const n = 4;
-      for (let i = 1; i <= n; i++) {
-        const u = i / n;
-        const px = lerp(lx, rxx, u);
-        const py = lerp(ly, ryy, u) + (i % 2 ? ry * 0.35 : -ry * 0.05);
-        g.lineTo(px, py);
-      }
-      g.closePath();
-      g.fillStyle = '#f7fbff';
-      g.fill();
-    }
+    const foot = this.project(t.x, t.y, 0);
+    const h = this.S * 2.9 * k;
+    const seed = Math.abs(Math.round(t.x * 7 + t.y * 13)) % 4;
+    const { tree: kind, tint } = landAt(this.land);
+    if (t.golden) {
+      g.drawImage(goldTree(seed, kind), foot.x - h * 0.4, foot.y - h * 0.98, h * 0.8, h);
+      glow(g, foot.x, foot.y - h * 0.45, h * 0.7, '#ffd86a', 0.3);
+    } else if (t.grow >= 1) {
+      // A few sizes are enough for a whole forest.
+      const s = Math.max(0.1, Math.round(k * 10) / 10);
+      this.stampAt(`tree${seed}|${s}`, t.x, t.y, 2.6 * s, 3 * s, () => realTree(this.g, foot.x, foot.y + s * 0.05 * this.S, this.S * 2.9 * s, seed, kind, tint[0], tint[1]));
+    } else realTree(g, foot.x, foot.y + h * 0.02, h, seed, kind, tint[0], tint[1]);
     g.restore();
     if (t.golden) {
       for (let k2 = 0; k2 < 4; k2++) {
@@ -3533,11 +3609,42 @@ export class Game {
     }
   }
 
+  private stamps = new Map<string, HTMLCanvasElement>();
+  /**
+   * Paints something once and stamps it wherever it is needed: `w` by `h` world units, standing on (x, y).
+   * Fences and forests are far too many to paint afresh every frame.
+   */
+  private stampAt(name: string, x: number, y: number, w: number, h: number, paint: () => void) {
+    const at = this.project(x, y, 0);
+    const key = `${name}|${this.S}|${this.dpr}`;
+    const pw = w * this.S;
+    const ph = h * this.S;
+    let c = this.stamps.get(key);
+    if (!c) {
+      if (this.stamps.size > 90) this.stamps.clear();
+      c = document.createElement('canvas');
+      c.width = Math.ceil(pw * this.dpr);
+      c.height = Math.ceil((ph + this.S) * this.dpr);
+      const g = this.g;
+      this.g = c.getContext('2d')!;
+      this.g.scale(this.dpr, this.dpr);
+      this.g.translate(pw / 2 - at.x, ph - at.y);
+      paint();
+      this.g = g;
+      this.stamps.set(key, c);
+    }
+    this.g.drawImage(c, at.x - pw / 2, at.y - ph, c.width / this.dpr, c.height / this.dpr);
+  }
+
   private drawPost(p: Post) {
-    this.cylinder(p.x, p.y, 0, 0.2, p.h, '#b9773d', '#94592a', WOOD, RING);
-    // Snow on top.
-    const t = this.project(p.x, p.y, p.h);
-    this.ellipse(t.x - this.S * 0.04, t.y - this.S * 0.03, this.S * 0.13, this.S * 0.06, 'rgba(255,255,255,0.9)');
+    const h = Math.round(p.h * 12) / 12;
+    this.stampAt(`post${h}`, p.x, p.y, 0.8, h + 0.4, () => {
+      this.cylinder(p.x, p.y, 0, 0.2, h, '#a87448', '#5a3a1e', WOOD, RING);
+      if (landAt(this.land).tree !== 'snowpine') return;
+      // Snow on top.
+      const t = this.project(p.x, p.y, h);
+      solid(this.g, tube([[t.x - this.S * 0.13, t.y - this.S * 0.02], [t.x + this.S * 0.12, t.y - this.S * 0.02]], [this.S * 0.12, this.S * 0.12]), '#f4f8fc', this.S * 0.05, 0.1);
+    });
   }
 
   private drawCounterSegment(y0: number, y1: number) {
@@ -3583,21 +3690,50 @@ export class Game {
   }
 
   private drawTent(t: (typeof TENTS)[number]) {
+    const cx = (t.x0 + t.x1) / 2;
+    const cy = (t.y0 + t.y1) / 2;
+    this.stampAt(`tent${t.x0}`, cx, cy, 5, 3, () => this.paintTent(t));
+  }
+
+  private paintTent(t: (typeof TENTS)[number]) {
     const P = (x: number, y: number, z: number) => this.project(x, y, z);
     const cx = (t.x0 + t.x1) / 2;
     const cy = (t.y0 + t.y1) / 2;
     const apex = P(cx, cy, t.h);
     this.shadow(cx + 0.3, cy + 0.3, 1.4, 0.14);
-    this.poly([P(t.x0, t.y0, 0), P(t.x1, t.y0, 0), apex], t.back);
-    this.poly([P(t.x0, t.y1, 0), P(t.x0, t.y0, 0), apex], t.back);
-    this.poly([P(t.x1, t.y0, 0), P(t.x1, t.y1, 0), apex], t.dark);
-    this.poly([P(t.x0, t.y1, 0), P(t.x1, t.y1, 0), apex], t.cloth);
+    const g = this.g;
+    const side = (a: { x: number; y: number }, b: { x: number; y: number }, col: string, dim: number) => {
+      const path = new Path2D();
+      path.moveTo(a.x, a.y);
+      path.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - this.S * 0.05, b.x, b.y);
+      path.quadraticCurveTo((b.x + apex.x) / 2 + (apex.x - b.x) * 0.05, (b.y + apex.y) / 2 + this.S * 0.08, apex.x, apex.y);
+      path.quadraticCurveTo((a.x + apex.x) / 2 + (apex.x - a.x) * 0.05, (a.y + apex.y) / 2 + this.S * 0.08, a.x, a.y);
+      path.closePath();
+      solid(g, path, fillOf(g, 'cloth', apex.x, apex.y, this.S * 1.1, col), this.S * 0.16, 0.08);
+      g.save();
+      g.clip(path);
+      // folds falling from the pole
+      for (let i = 1; i < 6; i++) {
+        const k = i / 6;
+        g.strokeStyle = i % 2 ? `rgba(30,16,6,${0.22 + dim})` : 'rgba(255,246,226,0.2)';
+        g.lineWidth = this.S * 0.05;
+        g.beginPath();
+        g.moveTo(apex.x, apex.y);
+        g.lineTo(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+        g.stroke();
+      }
+      g.restore();
+    };
+    side(P(t.x0, t.y0, 0), P(t.x1, t.y0, 0), t.back, 0);
+    side(P(t.x0, t.y1, 0), P(t.x0, t.y0, 0), t.back, 0);
+    side(P(t.x1, t.y0, 0), P(t.x1, t.y1, 0), blend(t.dark, '#1a1008', 0.35), 0.1);
+    side(P(t.x0, t.y1, 0), P(t.x1, t.y1, 0), t.cloth, 0);
     // Door on the front face.
     const dz = t.h * 0.55;
     const f = dz / t.h;
-    this.poly([P(cx - 0.32, t.y1, 0), P(cx + 0.32, t.y1, 0), P(cx, lerp(t.y1, cy, f), dz)], 'rgba(40,30,30,0.75)');
+    this.poly([P(cx - 0.32, t.y1, 0), P(cx + 0.32, t.y1, 0), P(cx, lerp(t.y1, cy, f), dz)], '#150e0a');
     // Snow on the peak.
-    this.ellipse(apex.x, apex.y + this.S * 0.08, this.S * 0.2, this.S * 0.1, '#ffffff');
+    solid(g, tube([[apex.x - this.S * 0.2, apex.y + this.S * 0.2], [apex.x, apex.y], [apex.x + this.S * 0.18, apex.y + this.S * 0.18]], [this.S * 0.1, this.S * 0.2, this.S * 0.1]), '#f2f7fc', this.S * 0.05, 0.1);
   }
 
   private drawCampfire() {
@@ -3606,45 +3742,35 @@ export class Game {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2;
       const s = this.project(x + Math.cos(a) * 0.55, y + Math.sin(a) * 0.55, 0);
-      this.ellipse(s.x, s.y - this.S * 0.06, this.S * 0.16, this.S * 0.11, i % 2 ? '#8b93a3' : '#a3abba');
+      boulder(g, s.x, s.y + this.S * 0.04, this.S * 0.19, this.S * 0.15, i % 5);
     }
     this.logWorld(x, y, 0.1, 'x', 0.8);
     this.logWorld(x, y, 0.18, 'y', 0.8);
     const base = this.project(x, y, 0.25);
-    const flames = [
-      { dx: 0, s: 1, c: '#ff7a1a', ph: 0 },
-      { dx: -0.12, s: 0.7, c: '#ffb020', ph: 1.7 },
-      { dx: 0.12, s: 0.75, c: '#ffb020', ph: 3.1 },
-      { dx: 0, s: 0.5, c: '#fff1a0', ph: 4.2 },
-    ];
-    for (const f of flames) {
-      const hgt = this.S * 0.8 * f.s * (1 + Math.sin(this.time * 12 + f.ph) * 0.12) * this.fireScale;
-      if (hgt <= 0) continue;
-      const wid = this.S * 0.28 * f.s;
-      const fx = base.x + f.dx * this.S;
-      g.beginPath();
-      g.moveTo(fx, base.y - hgt);
-      g.quadraticCurveTo(fx + wid * 1.3, base.y - hgt * 0.35, fx, base.y);
-      g.quadraticCurveTo(fx - wid * 1.3, base.y - hgt * 0.35, fx, base.y - hgt);
-      g.fillStyle = f.c;
-      g.fill();
+    if (this.fireScale <= 0.02) return;
+    const k = this.fireScale * this.S;
+    glow(g, base.x, base.y - k * 0.25, k * 1.7, '#ff7a1e', 0.8);
+    // Tongues of flame: soft puffs that climb, thin out and go from yellow to dark red.
+    for (let i = 0; i < 22; i++) {
+      const p = (this.time * (1.1 + (i % 5) * 0.12) + i * 0.379) % 1;
+      const sway = Math.sin(this.time * 7 + i * 1.9) * 0.1 * p;
+      const px = base.x + (Math.sin(i * 2.4) * 0.2 * (1 - p) + sway) * k;
+      const col = p < 0.25 ? '#fff0b0' : p < 0.5 ? '#ffb52e' : p < 0.78 ? '#f4691a' : '#8a2408';
+      puff(g, px, base.y - p * k * 1.05, k * 0.27 * (1 - p * 0.72), col, 0.75 * (1 - p * 0.6));
     }
+    glow(g, base.x, base.y - k * 0.08, k * 0.42, '#fff4c8', 1);
   }
 
   private drawParticle(q: Particle) {
     const s = this.project(q.x, q.y, q.z);
     const a = Math.max(0, q.life / q.max);
-    this.g.globalAlpha = a;
-    const r = q.size * this.S;
-    this.g.fillStyle = q.color;
-    this.g.fillRect(s.x - r, s.y - r, r * 2, r * 2);
-    this.g.globalAlpha = 1;
+    puff(this.g, s.x, s.y, q.size * this.S * 2.3, q.color, a);
   }
 
   private drawPerson(
     x: number,
     y: number,
-    o: { face: number; walk: number; moving: boolean; coat: string; coatDark: string; skin: string; hat: 'beanie' | 'hood'; hatColor: string; hatStyle?: HatStyle; alpha?: number; happy?: boolean },
+    o: { face: number; walk: number; moving: boolean; coat: string; skin: string; hat: 'beanie' | 'hood'; hatColor: string; hatStyle?: HatStyle; alpha?: number},
     behind?: (bx: number, by: number) => void,
     front?: (bx: number, by: number) => void,
   ) {
@@ -3653,126 +3779,29 @@ export class Game {
     const b = this.project(x, y, 0);
     g.save();
     if (o.alpha !== undefined) g.globalAlpha = o.alpha;
-    this.ellipse(b.x, b.y, u * 0.34, u * 0.18, 'rgba(40,60,90,0.22)');
-    const bob = o.moving ? Math.abs(Math.sin(o.walk)) * u * 0.05 : 0;
-    const by = b.y - bob;
-    if (behind) behind(b.x, by);
-    // Legs.
-    const swing = o.moving ? Math.sin(o.walk) * u * 0.08 : 0;
-    this.roundRect(b.x - u * 0.17 + swing, b.y - u * 0.3, u * 0.14, u * 0.3, u * 0.05, '#3b3f52');
-    this.roundRect(b.x + u * 0.03 - swing, b.y - u * 0.3, u * 0.14, u * 0.3, u * 0.05, '#2f3344');
-    // Body.
-    this.roundRect(b.x - u * 0.27, by - u * 0.78, u * 0.54, u * 0.56, u * 0.16, o.coat);
-    g.save();
-    g.beginPath();
-    g.roundRect(b.x - u * 0.27, by - u * 0.78, u * 0.54, u * 0.56, u * 0.16);
-    g.clip();
-    g.fillStyle = o.coatDark;
-    g.fillRect(b.x + o.face * u * 0.08 - (o.face > 0 ? 0 : u * 0.3), by - u * 0.78, u * 0.3, u * 0.6);
+    softShadow(g, b.x, b.y, u * 0.42, u * 0.2, 0.55);
+    if (behind) behind(b.x, b.y);
+    const style = o.hat === 'hood' ? 'hood' : (o.hatStyle ?? 'beanie');
+    const [hx, hy] = drawFigure(
+      g,
+      b.x,
+      b.y,
+      u * 1.42,
+      Math.min(2, this.dpr),
+      { shirt: o.coat, pants: '#3b4152', shoes: '#3a2a20', skin: o.skin, hat: style === 'hood' || style === 'beanie' ? style : 'none', hatColor: o.hatColor, mask: style === 'hood' ? undefined : '#5a3a22', head: 1.4 },
+      o.face,
+      o.moving ? o.walk : 0,
+      o.moving,
+      style === 'hood' || style === 'beanie' ? null : (q, x, y, k) => paintHat(q, x, y, k, style, o.hatColor),
+    );
+    // Whatever they hold goes in the hand.
+    if (front) front(hx, hy);
     g.restore();
-    // Arm (swinging when walking).
-    const armSwing = o.moving ? -Math.sin(o.walk) * u * 0.06 : 0;
-    this.roundRect(b.x + o.face * u * 0.18 - u * 0.07 + armSwing, by - u * 0.68, u * 0.14, u * 0.36, u * 0.07, o.coatDark);
-    // Head.
-    const hx = b.x + o.face * u * 0.02;
-    const hy = by - u * 0.98;
-    if (o.hat === 'hood') {
-      this.ellipse(hx, hy, u * 0.27, u * 0.27, o.hatColor);
-      this.ellipse(hx + o.face * u * 0.07, hy + u * 0.02, u * 0.16, u * 0.17, o.skin);
-      this.ellipse(hx, hy - u * 0.02, u * 0.27, u * 0.27, 'rgba(0,0,0,0)');
-      // Fur trim.
-      g.beginPath();
-      g.ellipse(hx + o.face * u * 0.07, hy + u * 0.02, u * 0.18, u * 0.19, 0, 0, Math.PI * 2);
-      g.strokeStyle = '#f1ede4';
-      g.lineWidth = u * 0.05;
-      g.stroke();
-    } else {
-      this.ellipse(hx, hy, u * 0.22, u * 0.22, o.skin);
-      // Beard.
-      g.beginPath();
-      g.ellipse(hx + o.face * u * 0.06, hy + u * 0.09, u * 0.15, u * 0.12, 0, 0, Math.PI);
-      g.fillStyle = '#7a3e1d';
-      g.fill();
-      this.drawHat(hx, hy, o.hatStyle ?? 'beanie', o.hatColor);
-    }
-    // Eyes.
-    const ex = hx + o.face * u * 0.09;
-    if (o.happy) {
-      g.strokeStyle = '#2b2f3a';
-      g.lineWidth = u * 0.03;
-      for (const dx of [-0.05, 0.05]) {
-        g.beginPath();
-        g.arc(ex + dx * u, hy, u * 0.025, Math.PI, 0);
-        g.stroke();
-      }
-    } else {
-      this.ellipse(ex - u * 0.05, hy, u * 0.025, u * 0.035, '#2b2f3a');
-      this.ellipse(ex + u * 0.05, hy, u * 0.025, u * 0.035, '#2b2f3a');
-    }
-    if (front) front(b.x, by);
-    g.restore();
-  }
-
-  private drawHat(hx: number, hy: number, style: HatStyle, color: string) {
-    const g = this.g;
-    const u = this.S;
-    if (style === 'tophat') {
-      this.roundRect(hx - u * 0.27, hy - u * 0.14, u * 0.54, u * 0.08, u * 0.03, color);
-      this.roundRect(hx - u * 0.17, hy - u * 0.52, u * 0.34, u * 0.4, u * 0.04, color);
-      this.roundRect(hx - u * 0.17, hy - u * 0.22, u * 0.34, u * 0.07, 0, '#c8352b');
-    } else if (style === 'viking') {
-      g.beginPath();
-      g.ellipse(hx, hy - u * 0.04, u * 0.24, u * 0.22, 0, Math.PI, 0);
-      g.fillStyle = color;
-      g.fill();
-      this.roundRect(hx - u * 0.25, hy - u * 0.08, u * 0.5, u * 0.07, u * 0.03, '#7b838f');
-      for (const side of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(hx + side * u * 0.2, hy - u * 0.12);
-        g.quadraticCurveTo(hx + side * u * 0.42, hy - u * 0.2, hx + side * u * 0.36, hy - u * 0.46);
-        g.quadraticCurveTo(hx + side * u * 0.3, hy - u * 0.24, hx + side * u * 0.12, hy - u * 0.2);
-        g.closePath();
-        g.fillStyle = '#f4ecd8';
-        g.fill();
-      }
-    } else if (style === 'crown') {
-      g.beginPath();
-      g.moveTo(hx - u * 0.2, hy - u * 0.08);
-      g.lineTo(hx - u * 0.22, hy - u * 0.34);
-      g.lineTo(hx - u * 0.1, hy - u * 0.2);
-      g.lineTo(hx, hy - u * 0.38);
-      g.lineTo(hx + u * 0.1, hy - u * 0.2);
-      g.lineTo(hx + u * 0.22, hy - u * 0.34);
-      g.lineTo(hx + u * 0.2, hy - u * 0.08);
-      g.closePath();
-      g.fillStyle = color;
-      g.fill();
-      g.strokeStyle = '#a86f00';
-      g.lineWidth = u * 0.025;
-      g.stroke();
-      this.ellipse(hx, hy - u * 0.16, u * 0.035, u * 0.035, '#d23f5c');
-    } else {
-      // Beanie with pompom.
-      g.beginPath();
-      g.ellipse(hx, hy - u * 0.05, u * 0.23, u * 0.2, 0, Math.PI, 0);
-      g.fillStyle = color;
-      g.fill();
-      this.roundRect(hx - u * 0.24, hy - u * 0.08, u * 0.48, u * 0.08, u * 0.04, '#f4f1ea');
-      this.ellipse(hx, hy - u * 0.27, u * 0.08, u * 0.08, '#f4f1ea');
-    }
   }
 
   private drawFish(x: number, y: number, size: number) {
     const g = this.g;
-    this.ellipse(x, y, size * 0.5, size * 0.28, '#f08a3c');
-    g.beginPath();
-    g.moveTo(x - size * 0.4, y);
-    g.lineTo(x - size * 0.75, y - size * 0.25);
-    g.lineTo(x - size * 0.75, y + size * 0.25);
-    g.closePath();
-    g.fillStyle = '#d96d22';
-    g.fill();
-    this.ellipse(x + size * 0.25, y - size * 0.05, size * 0.05, size * 0.05, '#2b2f3a');
+    fishy(g, x, y, (size * 1.35) / 28, '#d8783a', Math.sin(this.time * 6 + y) * 0.8);
   }
 
   private drawPlayer() {
@@ -3783,7 +3812,7 @@ export class Game {
       p.y,
       (() => {
         const look = this.lookOf(p);
-        return { face: p.face, walk: p.walk, moving: p.moving, coat: look.coat, coatDark: shade(look.coat, -0.22), skin: '#f5cfa7', hat: 'beanie' as const, hatColor: look.hat, hatStyle: look.hatStyle };
+        return { face: p.face, walk: p.walk, moving: p.moving, coat: look.coat, skin: '#f5cfa7', hat: 'beanie' as const, hatColor: look.hat, hatStyle: look.hatStyle };
       })(),
       (bx, by) => {
         // Wood stack on the back.
@@ -3801,19 +3830,10 @@ export class Game {
         const ang = acting ? -1.2 + (1 - p.swing) * 2.0 : 0.5;
         if (!acting && p.moving) return;
         g.save();
-        g.translate(bx + p.face * u * 0.25, by - u * 0.5);
+        g.translate(bx, by);
         g.scale(p.face, 1);
         g.rotate(ang + swing * 0.1);
-        g.fillStyle = '#7b4a24';
-        g.fillRect(-u * 0.03, -u * 0.5, u * 0.06, u * 0.55);
-        g.beginPath();
-        g.moveTo(u * 0.03, -u * 0.5);
-        g.lineTo(u * 0.22, -u * 0.56);
-        g.lineTo(u * 0.22, -u * 0.32);
-        g.lineTo(u * 0.03, -u * 0.38);
-        g.closePath();
-        g.fillStyle = '#c7ced8';
-        g.fill();
+        paintAxe(g, u);
         g.restore();
       },
     );
@@ -3829,19 +3849,10 @@ export class Game {
     const u = this.S;
     const ang = chopping ? -1.2 + (1 - swing) * 2.0 : 0.5;
     g.save();
-    g.translate(bx + face * u * 0.25, by - u * 0.5);
+    g.translate(bx, by);
     g.scale(face, 1);
     g.rotate(ang);
-    g.fillStyle = '#7b4a24';
-    g.fillRect(-u * 0.03, -u * 0.5, u * 0.06, u * 0.55);
-    g.beginPath();
-    g.moveTo(u * 0.03, -u * 0.5);
-    g.lineTo(u * 0.22, -u * 0.56);
-    g.lineTo(u * 0.22, -u * 0.32);
-    g.lineTo(u * 0.03, -u * 0.38);
-    g.closePath();
-    g.fillStyle = '#c7ced8';
-    g.fill();
+    paintAxe(g, u);
     g.restore();
   }
 
@@ -3852,7 +3863,7 @@ export class Game {
     this.drawPerson(
       HIRE_SPOT.x,
       HIRE_SPOT.y,
-      { face: -1, walk: 0, moving: false, coat: look.coat, coatDark: shade(look.coat, -0.22), skin: '#eebd94', hat: 'beanie', hatColor: look.hat },
+      { face: -1, walk: 0, moving: false, coat: look.coat, skin: '#eebd94', hat: 'beanie', hatColor: look.hat },
     );
     const s = this.project(HIRE_SPOT.x, HIRE_SPOT.y, 1.6);
     this.label(s.x, s.y - Math.abs(wave) * u * 0.08, 'Hire me!', 'rgba(63,138,74,0.95)');
@@ -3863,7 +3874,7 @@ export class Game {
     this.drawPerson(
       w.x,
       w.y,
-      { face: w.face, walk: w.walk, moving: w.moving, coat: w.coat, coatDark: shade(w.coat, -0.22), skin: '#eebd94', hat: 'beanie', hatColor: w.hat },
+      { face: w.face, walk: w.walk, moving: w.moving, coat: w.coat, skin: '#eebd94', hat: 'beanie', hatColor: w.hat },
       (bx, by) => {
         const sx = bx - w.face * u * 0.22;
         for (let i = 0; i < w.stack; i++) this.logScreen(sx, by - u * 0.55 - i * u * 0.17, u * 0.72, u * 0.21, 0);
@@ -3880,37 +3891,21 @@ export class Game {
       walk: c.walk,
       moving: c.moving,
       coat: c.coat,
-      coatDark: shade(c.coat, -0.2),
+     
       skin: c.skin,
       hat: 'hood',
       hatColor: c.hood,
       alpha: 1 - c.fade,
-      happy: c.happy > 0,
     }, undefined, (bx, by) => {
       if (c.rich) {
         // Gold crown: this one pays double.
         const u = this.S;
-        const hx = bx + c.face * u * 0.02;
-        const hy = by - u * 1.22;
-        const g = this.g;
-        g.beginPath();
-        g.moveTo(hx - u * 0.16, hy + u * 0.06);
-        g.lineTo(hx - u * 0.16, hy - u * 0.08);
-        g.lineTo(hx - u * 0.08, hy);
-        g.lineTo(hx, hy - u * 0.12);
-        g.lineTo(hx + u * 0.08, hy);
-        g.lineTo(hx + u * 0.16, hy - u * 0.08);
-        g.lineTo(hx + u * 0.16, hy + u * 0.06);
-        g.closePath();
-        g.fillStyle = '#ffd23a';
-        g.fill();
-        g.strokeStyle = '#a86f00';
-        g.lineWidth = u * 0.025;
-        g.stroke();
+        const s = this.project(c.x, c.y, 0);
+        paintHat(this.g, s.x + c.face * u * 0.02, s.y - u * 1.32, u * 0.8, 'crown', '#e0aa2c');
       }
       // Logs they've bought, held in front.
       for (let i = 0; i < c.got; i++) {
-        this.logScreen(bx + c.face * this.S * 0.12, by - this.S * 0.42 - i * this.S * 0.12, this.S * 0.55, this.S * 0.16, 0);
+        this.logScreen(bx, by - i * this.S * 0.14, this.S * 0.6, this.S * 0.18, 0);
       }
     });
   }
@@ -3933,7 +3928,13 @@ export class Game {
     const fs = Math.max(13, this.S * 0.36);
     g.font = `${fs}px 'Lilita One', system-ui, sans-serif`;
     const w = g.measureText(text).width + fs * 0.8;
-    this.roundRect(x - w / 2, y - fs * 0.75, w, fs * 1.4, fs * 0.7, bg);
+    this.roundRect(x - w / 2, y - fs * 0.75, w, fs * 1.4, fs * 0.45, bg);
+    const lit = g.createLinearGradient(0, y - fs * 0.75, 0, y + fs * 0.65);
+    lit.addColorStop(0, 'rgba(255,255,255,0.32)');
+    lit.addColorStop(0.5, 'rgba(255,255,255,0)');
+    lit.addColorStop(1, 'rgba(0,0,0,0.3)');
+    g.fillStyle = lit;
+    g.fill();
     g.fillStyle = '#fff';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -3949,10 +3950,7 @@ export class Game {
         if (c.happy > 0) {
           const s = this.project(c.x, c.y, 1.9);
           g.globalAlpha = Math.min(1, c.happy);
-          g.font = `${u * 0.5}px system-ui, sans-serif`;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText('😊', s.x, s.y - (1.4 - c.happy) * u * 0.4);
+          icon(g, '😊', s.x, s.y - (1.4 - c.happy) * u * 0.4, u * 0.6);
           g.globalAlpha = 1;
         }
         continue;
@@ -3964,7 +3962,7 @@ export class Game {
       g.save();
       g.shadowColor = 'rgba(30,40,60,0.25)';
       g.shadowOffsetY = 2;
-      this.roundRect(s.x - bw / 2, s.y - bh / 2, bw, bh, bh / 2, '#ffffff');
+      this.roundRect(s.x - bw / 2, s.y - bh / 2, bw, bh, bh * 0.3, '#f4ecdc');
       g.restore();
       g.beginPath();
       g.moveTo(s.x - u * 0.09, s.y + bh / 2 - 1);
@@ -4103,6 +4101,10 @@ export class Game {
 
   private drawSnowfall() {
     const g = this.g;
+    if (this.land % 8) {
+      weather(g, this.w, this.h, this.time, landAt(this.land).mood, 0, 0.4);
+      return;
+    }
     g.fillStyle = 'rgba(255,255,255,0.85)';
     const storm = this.nightDark() > 0.3;
     for (const pass of storm ? [0, 0.37, 0.71] : [0]) {
@@ -4112,7 +4114,7 @@ export class Game {
         const wind = storm ? this.time * 0.35 + y * 0.3 : 0;
         const x = (f.x + pass + wind + Math.sin(this.time * 0.8 + f.ph) * 0.01 - (this.camX - this.camY) * 0.004 + 10) % 1;
         g.beginPath();
-        g.arc(x * this.w, y * this.h, f.r, 0, Math.PI * 2);
+        g.arc(x * this.w, y * this.h, f.r * 0.8, 0, Math.PI * 2);
         g.fill();
       }
     }
@@ -4145,21 +4147,108 @@ export class Game {
       const x = lerp(c.x, target.x, t);
       const y = lerp(c.y, target.y, t) - Math.sin(Math.PI * t) * (c.toWorld ? 30 : 60);
       const r = (c.toWorld ? 10 : 13) * (1 - t * 0.3);
-      const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
-      gr.addColorStop(0, '#ffe68a');
-      gr.addColorStop(0.6, '#f7c844');
-      gr.addColorStop(1, '#c98d17');
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fillStyle = gr;
-      g.fill();
-      g.font = `${r * 1.3}px 'Lilita One', system-ui, sans-serif`;
-      g.fillStyle = '#9a5c00';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText('e', x, y + 1);
+      coin(g, x, y, r, c.t * 9);
     }
   }
+}
+
+const goldTrees: Record<string, HTMLCanvasElement> = {};
+/** A tree turned to gold, needles and all. */
+function goldTree(seed: number, kind: 'broad' | 'pine' | 'snowpine' | 'palm') {
+  const key = `${kind}${seed}`;
+  if (!goldTrees[key]) {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 400;
+    const g = c.getContext('2d')!;
+    const draw = () => realTree(g, 160, 398, 400, seed, kind);
+    draw();
+    g.globalCompositeOperation = 'color';
+    g.fillStyle = '#f0b01c';
+    g.fillRect(0, 0, 320, 400);
+    g.globalCompositeOperation = 'color-dodge';
+    g.fillStyle = '#8a5a10';
+    g.fillRect(0, 0, 320, 400);
+    g.globalCompositeOperation = 'destination-in';
+    draw();
+    goldTrees[key] = c;
+  }
+  return goldTrees[key];
+}
+
+function paintAxe(g: CanvasRenderingContext2D, u: number) {
+  solid(g, tube([[0, u * 0.14], [u * 0.015, -u * 0.2], [0, -u * 0.62]], [u * 0.08, u * 0.065, u * 0.07]), '#8a5a30', u * 0.02, 0.2);
+  const head = new Path2D();
+  head.moveTo(-u * 0.05, -u * 0.6);
+  head.lineTo(u * 0.08, -u * 0.6);
+  head.quadraticCurveTo(u * 0.18, -u * 0.62, u * 0.27, -u * 0.7);
+  head.quadraticCurveTo(u * 0.34, -u * 0.52, u * 0.27, -u * 0.34);
+  head.quadraticCurveTo(u * 0.18, -u * 0.44, u * 0.08, -u * 0.46);
+  head.lineTo(-u * 0.05, -u * 0.46);
+  head.closePath();
+  solid(g, head, '#98a2ab', u * 0.04, 0.4);
+}
+
+/** The hats that need their own shape; (x, y) is the middle of the head and `u` sets the size. */
+function paintHat(g: CanvasRenderingContext2D, x: number, y: number, u: number, style: string, color: string) {
+  g.save();
+  g.translate(x, y);
+  g.scale(u, u);
+  if (style === 'tophat') {
+    solid(g, tube([[-0.28, -0.1], [0, -0.07], [0.28, -0.1]], [0.05, 0.08, 0.05]), color, 0.03, 0.24);
+    solid(g, new Path2D('M-0.16 -0.1 L-0.18 -0.5 Q0 -0.55 0.18 -0.5 L0.16 -0.1 Q0 -0.05 -0.16 -0.1 Z'), color, 0.08, 0.3);
+    solid(g, new Path2D('M-0.165 -0.2 Q0 -0.15 0.165 -0.2 L0.16 -0.11 Q0 -0.06 -0.16 -0.11 Z'), '#a8242a', 0.03);
+  } else if (style === 'viking') {
+    solid(g, new Path2D('M-0.23 -0.04 Q-0.23 -0.3 0 -0.33 Q0.23 -0.3 0.23 -0.04 Z'), color, 0.08, 0.4);
+    for (const s of [-1, 1]) solid(g, tube([[s * 0.19, -0.13], [s * 0.35, -0.2], [s * 0.36, -0.42]], [0.1, 0.08, 0.01]), '#e8dab8', 0.03, 0.3);
+    solid(g, tube([[-0.24, -0.05], [0.24, -0.05]], [0.07, 0.07]), '#8a7040', 0.02, 0.3);
+  } else {
+    solid(g, new Path2D('M-0.2 -0.06 L-0.23 -0.32 L-0.11 -0.2 L0 -0.36 L0.11 -0.2 L0.23 -0.32 L0.2 -0.06 Q0 -0.01 -0.2 -0.06 Z'), color, 0.04, 0.45);
+    g.fillStyle = '#b0202c';
+    g.beginPath();
+    g.arc(0, -0.13, 0.034, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+
+const FIG = 8;
+const figures = new Map<string, { c: HTMLCanvasElement; hand: [number, number] }>();
+/**
+ * Draws a person from a small stock of ready-painted steps, since a busy camp has dozens of them.
+ * Returns where the front hand is on screen.
+ */
+function drawFigure(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  h: number,
+  scale: number,
+  look: Look,
+  face: number,
+  walk: number,
+  moving: boolean,
+  hat: ((g: CanvasRenderingContext2D, x: number, y: number, u: number) => void) | null,
+): [number, number] {
+  const turn = Math.PI * 2;
+  const step = moving ? Math.floor((((walk % turn) + turn) / turn) * FIG) % FIG : FIG;
+  const k = `${look.shirt}${look.skin}${look.hat}${look.hatColor}${look.mask}${hat ? 1 : 0}|${face}|${step}|${Math.round(h * scale)}`;
+  let f = figures.get(k);
+  if (!f) {
+    if (figures.size > 500) figures.clear();
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(h * 1.1 * scale);
+    c.height = Math.ceil(h * 1.45 * scale);
+    const q = c.getContext('2d')!;
+    q.scale(scale, scale);
+    q.translate(h * 0.55, h * 1.38);
+    const hand = person(q, 0, 0, h, look, { face, walk: ((step + 0.5) / FIG) * turn, stride: moving ? 0.6 : 0 });
+    hat?.(q, face * h * 0.025, -h * 0.945, h * 0.62);
+    f = { c, hand: [(hand[0] * h) / 100, (hand[1] * h) / 100] };
+    figures.set(k, f);
+  }
+  g.drawImage(f.c, x - h * 0.55, y - h * 1.38, h * 1.1, h * 1.45);
+  return [x + f.hand[0], y + f.hand[1]];
 }
 
 /** Where the i-th log sits on the counter (3 x 3 per layer). */

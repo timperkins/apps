@@ -1,5 +1,5 @@
 // The heads-up display: coins, hotel level, hints, toasts and floating "+coins".
-import { LOCAL_P2, findPlayer, levelInfo, padUnderPlayer, players, playerAtDesk, rating, type Hotel, type HotelEvent } from '../sim/hotel';
+import { LOCAL_P2, findPlayer, goalOf, levelInfo, padUnderPlayer, players, playerAtDesk, rating, type Hotel, type HotelEvent } from '../sim/hotel';
 import { THEMES } from '../render/theme';
 
 export class Hud {
@@ -11,7 +11,7 @@ export class Hud {
   private hint: HTMLElement;
   private keys: HTMLElement;
   private toasts: HTMLElement;
-  private last = { coins: -1, xp: -1, hint: '' };
+  private last = { coins: -1, xp: -1, hint: '', goal: '' };
 
   constructor(h: Hotel, onMenu: () => void, opts: { onInvite?: () => void; guest?: boolean } = {}) {
     this.el = document.createElement('div');
@@ -19,6 +19,7 @@ export class Hud {
     this.el.innerHTML = `
       <div class="pill coins"><span class="coin"></span><b>0</b></div>
       <div class="pill level"><div class="star"><b>1</b></div><div class="bar"><span></span><em></em></div></div>
+      <div class="pill goal"><span>🎯</span><div><b></b><i><s></s></i></div><em></em></div>
       <div class="top-right">
         ${opts.onInvite ? '<button class="pill invite-btn" type="button">📱 Invite friends</button>' : ''}
         <button class="pill menu" type="button" title="${opts.guest ? 'Leave' : 'Change map'}">${opts.guest ? 'Leave' : `${THEMES[h.map].name} · Maps`}</button>
@@ -55,6 +56,15 @@ export class Hud {
       this.bar.style.width = `${(100 * l.into) / l.need}%`;
       this.barText.textContent = `Hotel level ${l.level}${r ? ` · ${r.toFixed(1)}★` : ''}`;
     }
+    const goal = goalOf(h);
+    const key = `${goal.text}${goal.got}`;
+    if (key !== this.last.goal) {
+      this.last.goal = key;
+      const el = this.el.querySelector<HTMLElement>('.goal')!;
+      el.querySelector('b')!.textContent = goal.text;
+      el.querySelector('s')!.style.width = `${(100 * goal.got) / goal.need}%`;
+      el.querySelector('em')!.textContent = `${goal.got}/${goal.need}`;
+    }
     this.keys.classList.toggle('gone', controlsUsed && h.time > 8);
     const hint = hintFor(h);
     if (hint !== this.last.hint) {
@@ -71,6 +81,8 @@ export class Hud {
       if (e.kind === 'unlocked') this.toast('🎉 Unlocked', e.what);
       if (e.kind === 'vip') this.toast(`👑 VIP ${e.name}`, `Left ${e.amount.toLocaleString('en-US')} coins at the desk!`);
       if (e.kind === 'restocked' && e.byPlayer) this.toast('🥤 Restocked', e.cash ? `Took ${e.cash} coins from the machine.` : 'The machine is full again.');
+      if (e.kind === 'bus') this.toast('🎒 Tour bus!', `${e.count} guests at once, and they pay double!`);
+      if (e.kind === 'goal') this.toast(`🎯 ${e.text}: done!`, `${e.reward.toLocaleString('en-US')} coins are waiting at the desk.`);
       if (e.kind === 'levelUp') this.toast(`⭐ Hotel level ${e.level}!`, 'Guests pay more and come more often.');
     }
   }

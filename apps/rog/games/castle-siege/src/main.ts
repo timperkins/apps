@@ -1,3 +1,5 @@
+import { write, realize } from '../../../shared/icons';
+import { Campaign, weather, type Stage } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import {
@@ -17,6 +19,7 @@ import {
   explode,
   fire,
   fly,
+  fortress,
   idx,
   launchPoint,
   newWorld,
@@ -40,6 +43,7 @@ import {
   drawBall,
   drawBanner,
   drawBlock,
+  drawFinish,
   drawCastle,
   drawCatapult,
   drawGround,
@@ -116,6 +120,29 @@ function showBest() {
   $('best').textContent = w ? `You've won ${w} siege${w === 1 ? '' : 's'} against the computer.` : '';
 }
 showBest();
+
+interface SiegeLevel extends Stage {
+  /** One entry for each castle against you: its name and what its lord spent on it. */
+  lords: [name: string, budget: number][];
+  /** How well they aim, 0 to 1. */
+  skill: number;
+  iron?: boolean;
+  wind?: number;
+}
+
+const LEVELS: SiegeLevel[] = [
+  { name: 'Wooden fort', note: 'Sir Splinter built his fort from sticks.', lords: [['Sir Splinter', 45]], skill: 0.1 },
+  { name: 'The stone keep', note: 'Thicker walls. Bombs will help.', mood: 'dawn', lords: [['Lady Rubble', 85]], skill: 0.3 },
+  { name: 'Windy moor', note: 'The wind pushes every rock. Watch the dots!', mood: 'dusk', lords: [['Duke Gust', 85]], skill: 0.35, wind: 7 },
+  { name: 'The twin towers', note: 'Two castles, and both want your crown.', mood: 'rain', lords: [['Baron Left', 80], ['Baron Right', 80]], skill: 0.35 },
+  { name: 'Snow fortress', note: 'A huge stone castle in the snow.', mood: 'snow', lords: [['The Ice Queen', 150]], skill: 0.45 },
+  { name: 'Iron hold', note: 'Iron takes four hits. Aim for the gaps.', mood: 'fog', lords: [['Count Rivet', 170]], skill: 0.5, iron: true },
+  { name: 'Stormy night', note: 'Three castles, wild wind, one crown left.', mood: 'storm', lords: [['King Klunk', 100], ['Duke Boom', 100], ['Queen Crash', 100]], skill: 0.5, wind: -9 },
+  { name: 'The Dark Citadel', note: 'The Dark King has never lost. Beat him!', mood: 'embers', lords: [['The Dark King', 300]], skill: 0.7, iron: true, wind: 4 },
+];
+const campaign = new Campaign('castle-siege', LEVELS, $('solo'));
+/** The campaign castle being fought, or -1 in a quick battle or with friends. */
+let level = -1;
 
 // ---- who's playing ----
 
@@ -195,7 +222,7 @@ function startMatch() {
   H.order = [];
   H.tries.clear();
   H.busy = false;
-  H.seats.forEach((s, i) => s.bot && H.builds.set(i, randomCastle()));
+  H.seats.forEach((s, i) => s.bot && H.builds.set(i, level < 0 ? randomCastle() : fortress(LEVELS[level].lords[i - 1][1], !!LEVELS[level].iron)));
   const secs = mode === 'solo' ? 0 : BUILD_SECS;
   broadcast({ t: 'build', seats: H.seats, secs });
   if (secs) H.buildTimer = window.setTimeout(() => finishBuilding(true), (secs + 4) * 1000);
@@ -214,8 +241,9 @@ function finishBuilding(timeUp: boolean) {
   if (!timeUp && H.builds.size < H.seats.length) return;
   clearTimeout(H.buildTimer);
   const castles = H.seats.map((_, i) => H.builds.get(i) ?? randomCastle());
-  H.world = newWorld(castles);
-  H.turn = Math.floor(Math.random() * H.seats.length);
+  H.world = newWorld(castles, LEVELS[level]?.wind);
+  // in the campaign you always fire first
+  H.turn = level < 0 ? Math.floor(Math.random() * H.seats.length) : 0;
   broadcast({ t: 'siege', seats: H.seats, world: H.world, turn: H.turn, secs: turnSecs(H.turn) });
   beginHostTurn(0);
 }
@@ -252,7 +280,7 @@ function hostFire(seatIdx: number, s: { a: number; p: number; ammo: Ammo } | nul
     const k = `${seatIdx}`;
     const tries = H.tries.get(k) ?? 0;
     H.tries.set(k, tries + 1);
-    shot = botShot(w, seatIdx, 0.35, tries);
+    shot = botShot(w, seatIdx, LEVELS[level]?.skill ?? 0.35, tries);
   }
   if (!['rock', 'bomb', 'triple'].includes(shot.ammo)) shot.ammo = 'rock';
   const res = fire(w, shot);
@@ -288,21 +316,25 @@ function hostSeatLeft(id: number) {
 // Rooms
 // =====================================================================
 
-$('solo').onclick = () => {
+$('solo').onclick = () => startSolo(campaign.pick);
+$('quick').onclick = () => startSolo(-1);
+function startSolo(lv: number) {
   unlockAudio();
   leaveRoom();
+  level = lv;
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor, bot: false }];
   const taken = new Set([myColor]);
-  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
-  for (let k = 0; k < soloBots; k++) {
+  const names = lv < 0 ? BOT_NAMES.slice().sort(() => Math.random() - 0.5) : LEVELS[lv].lords.map(l => l[0]);
+  for (let k = 0; k < (lv < 0 ? soloBots : names.length); k++) {
     const color = COLORS.find(c => !taken.has(c))!;
     taken.add(color);
     roster.push({ id: 100 + k, name: names[k], color, bot: true });
   }
   startMatch();
-};
+  if (lv >= 0) tip(`${campaign.title(lv)}. ${LEVELS[lv].note}`, 5000);
+}
 
 $('host').onclick = async () => {
   unlockAudio();
@@ -625,9 +657,14 @@ function paintSiege() {
     : !w.alive[G.me] && G.turn !== G.me
       ? `💥 Your crown fell. ${seat?.name ?? ''} is aiming…`
       : myTurn
-        ? '🎯 Your turn!'
+        ? `🎯 Your turn!${windText(w.wind)}`
         : `${seat?.name ?? 'Someone'} is aiming…`;
   $('banner').style.background = G.anim ? '' : seat?.color ?? '';
+}
+
+/** " Wind ▶▶" */
+function windText(wind = 0) {
+  return wind ? ` Wind ${(wind > 0 ? '▶' : '◀').repeat(Math.min(3, Math.ceil(Math.abs(wind) / 3.5)))}` : '';
 }
 
 // ---- building: taps on your plot ----
@@ -825,6 +862,8 @@ function frame(now: number) {
   if (G.phase === 'build') drawBuild(w, h, t);
   else if (G.phase === 'siege') drawSiege(w, h, t, dt);
   else drawSky(ctx, w, h, null, t);
+  drawFinish(ctx, w, h);
+  if (level >= 0 && G.phase !== 'none') weather(ctx, w, h, t, LEVELS[level].mood, G.phase === 'siege' ? G.camX * lastCam.s : 0, 0.7);
   // the clock
   const clock = $('clock');
   if (G.ends && G.phase !== 'none') {
@@ -942,7 +981,7 @@ function drawSiege(w: number, h: number, t: number, dt: number) {
     ctx.font = '800 16px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
+    write(ctx, `${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
   }
 }
 
@@ -1039,10 +1078,12 @@ function showResults(order: number[], win: number | null) {
     li.append(dot, who, what);
     list.append(li);
   });
+  const more = level >= 0 && win === G.me && campaign.win(level);
+  $('again').textContent = more ? '🏰 Next castle' : level >= 0 && win !== G.me ? '🏰 Try again' : '🏰 Play again';
   const winName = win === null ? null : seats[win]?.name;
   $('res-logo').textContent = win === G.me ? '🏆' : '🏰';
   $('res-title').textContent = win === G.me ? 'You win! Your crown stands! 👑' : winName ? `${winName} wins!` : 'Everyone fell!';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : '', 'res-msg');
+  msg(mode === 'guest' ? 'Waiting for the host to start the next game…' : more ? `Next: ${LEVELS[level + 1].name}. ${LEVELS[level + 1].note}` : level === LEVELS.length - 1 && win === G.me ? 'You beat every lord in the land! 👑' : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -1062,7 +1103,7 @@ function endGameView() {
 
 $('again').onclick = () => {
   unlockAudio();
-  if (mode === 'solo') $('solo').click();
+  if (mode === 'solo') startSolo(level < 0 ? -1 : campaign.pick);
   else if (mode === 'host') startMatch();
 };
 $('to-lobby').onclick = () => showLobby();
@@ -1184,6 +1225,7 @@ $('leave').onclick = () => {
 };
 
 function leaveRoom() {
+  level = -1;
   endGameView();
   H.playing = false;
   H.token++;
@@ -1227,3 +1269,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import {
   COLS,
   DAY_LEN,
@@ -9,6 +10,7 @@ import {
   TILE,
   WORLD_H,
   WORLD_W,
+  ZOMBIE_R,
   canBuildAt,
   clamp,
   farmActionAt,
@@ -20,6 +22,8 @@ import {
   tileWet,
   type Ev,
 } from './world';
+import { weather, type Mood } from '../../../shared/levels';
+import { bevel, crown, fillOf, finish, glow, outline, person, puff, shadow, solid } from '../../../shared/real';
 
 // Drawing the farm, top-down, with the camera on you. At night it gets dark except
 // around the farmers, the farmhouse and the pumpkin cannons.
@@ -99,6 +103,7 @@ for (let i = 0; i < 70; i++) {
 }
 
 export class Painter {
+  mood: Mood = 'day';
   private ctx: CanvasRenderingContext2D;
   private dark = document.createElement('canvas');
   private dctx = this.dark.getContext('2d')!;
@@ -206,9 +211,9 @@ export class Painter {
     this.camY = vh >= WORLD_H + pad * 2 ? WORLD_H / 2 - vh / 2 : clamp(fy - vh / 2, -pad, WORLD_H + pad - vh);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2f6b2a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
+    ctx.fillStyle = fillOf(ctx, 'leaves', 0, 0, 170);
+    ctx.fillRect(this.camX, this.camY, vw, vh);
 
     this.drawGround(v);
     this.drawTargets(v, me);
@@ -226,6 +231,9 @@ export class Painter {
     for (const id of this.lastZ.keys()) if (!seen.has(id)) this.lastZ.delete(id);
 
     this.drawFx(dt);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    finish(ctx, canvas.width, canvas.height);
+    weather(ctx, canvas.width, canvas.height, this.t, this.mood, this.camX * s, v.ph ? 0.35 : 0.8);
     this.drawNight(v);
     // names on top of the dark
     ctx.setTransform(s, 0, 0, s, -this.camX * s, -this.camY * s);
@@ -236,14 +244,11 @@ export class Painter {
       ctx.shadowBlur = 8;
       for (const z of v.zombies) {
         const a = this.lastZ.get(z.id)?.[2] ?? 0,
-          r = z.kind ? 20 : 14;
-        const c = Math.cos(a),
-          sn = Math.sin(a);
+          r = ZOMBIE_R[z.kind] ?? 14;
+        // two eyes side by side in the face, turned the way it walks
         for (const side of [-1, 1]) {
-          const ex = r * 0.5,
-            ey = r * 0.25 * side;
           ctx.beginPath();
-          ctx.arc(z.x + ex * c - ey * sn, z.y + ex * sn + ey * c, r * 0.13, 0, Math.PI * 2);
+          ctx.arc(z.x + r * (0.35 * Math.cos(a) + 0.16 * side), z.y - r * 2.05, r * 0.1, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -255,13 +260,13 @@ export class Painter {
       ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.strokeText(f.name, f.x, f.y - 34);
+      write(ctx, f.name, f.x, f.y - 34, undefined, 'stroke');
       ctx.fillStyle = f === me ? '#fff' : f.color;
-      ctx.fillText(f.name, f.x, f.y - 34);
+      write(ctx, f.name, f.x, f.y - 34);
       if (f.down > 0) {
         ctx.font = 'bold 13px system-ui, sans-serif';
         ctx.fillStyle = '#ffd23f';
-        ctx.fillText(`💫 ${Math.ceil(f.down)}`, f.x, f.y - 50);
+        write(ctx, `💫 ${Math.ceil(f.down)}`, f.x, f.y - 50);
       }
     }
     this.drawPops(dt);
@@ -269,6 +274,8 @@ export class Painter {
 
   private drawGround(v: View) {
     const { ctx } = this;
+    ctx.fillStyle = fillOf(ctx, 'grass', 0, 0, 130);
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
     for (let ty = 0; ty < ROWS; ty++)
       for (let tx = 0; tx < COLS; tx++) {
         const x = tx * TILE,
@@ -276,15 +283,23 @@ export class Painter {
           g = ground(tx, ty),
           i = ty * COLS + tx;
         if (g === 1) {
-          ctx.fillStyle = tileWet(v.g[i]) ? '#5a3820' : '#7a4e2d';
+          ctx.fillStyle = fillOf(ctx, tileWet(v.g[i]) ? 'mud' : 'dirt', 0, 0, 120);
           ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = 'rgba(0,0,0,0.15)';
-          for (let r = 0; r < 3; r++) ctx.fillRect(x + 4, y + 9 + r * 14, TILE - 8, 4);
+          // plowed furrows: a dark trough and a sunlit ridge
+          for (let r = 0; r < 3; r++) {
+            const fy = y + 7 + r * 15;
+            const fg = ctx.createLinearGradient(0, fy, 0, fy + 11);
+            fg.addColorStop(0, 'rgba(15,8,3,0)');
+            fg.addColorStop(0.45, 'rgba(15,8,3,0.6)');
+            fg.addColorStop(0.55, 'rgba(255,214,160,0.22)');
+            fg.addColorStop(1, 'rgba(255,214,160,0)');
+            ctx.fillStyle = fg;
+            ctx.fillRect(x, fy, TILE, 11);
+          }
         } else {
-          ctx.fillStyle = (tx + ty) % 2 ? '#62b14c' : '#5aa845';
-          ctx.fillRect(x, y, TILE, TILE);
+          if (hash(i + 40) < 0.3) puff(ctx, x + hash(i) * TILE, y + hash(i + 5) * TILE, 40, i % 2 ? '#1d2a0c' : '#a99a55', 0.22);
           if (hash(i) < 0.35) {
-            ctx.fillStyle = '#4d943b';
+            ctx.fillStyle = '#7f9440';
             const gx = x + 8 + hash(i + 1) * 30,
               gy = y + 8 + hash(i + 2) * 30;
             ctx.fillRect(gx, gy, 2, 6);
@@ -325,14 +340,14 @@ export class Painter {
       y = HOUSE_CY - TILE,
       w = TILE * 2,
       h = TILE * 2;
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.fillRect(x + 5, y + 8, w, h);
-    // walls
-    ctx.fillStyle = '#b8432f';
+    shadow(ctx, x + w * 0.6, y + h * 0.8, w * 0.85, h * 0.5, 0.85);
+    // weathered red boards
+    ctx.fillStyle = fillOf(ctx, 'wood', x, y, 50, '#b0483a');
     ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
+    bevel(ctx, x, y + h * 0.45, w, h * 0.55, 0.2, 0.5);
     ctx.fillStyle = '#f3e6c8';
     ctx.fillRect(x + w / 2 - 11, y + h - 26, 22, 26);
-    ctx.fillStyle = '#7a3a1f';
+    ctx.fillStyle = fillOf(ctx, 'wood', x, y, 40);
     ctx.fillRect(x + w / 2 - 8, y + h - 22, 16, 22);
     // roof
     ctx.fillStyle = '#5b3a29';
@@ -342,15 +357,18 @@ export class Painter {
     ctx.lineTo(x + w + 6, y + h * 0.5);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#7a5038';
-    ctx.beginPath();
-    ctx.moveTo(x + 4, y + h * 0.46);
-    ctx.lineTo(x + w / 2, y + 4);
-    ctx.lineTo(x + w - 4, y + h * 0.46);
-    ctx.closePath();
-    ctx.fill();
+    // shingles, sunny on the left slope
+    for (const side of [0, 1]) {
+      ctx.fillStyle = fillOf(ctx, 'brick', x, y, 48, side ? '#4a3a30' : '#8a6c56');
+      ctx.beginPath();
+      ctx.moveTo(side ? x + w - 4 : x + 4, y + h * 0.46);
+      ctx.lineTo(x + w / 2, y + 2);
+      ctx.lineTo(x + w / 2, y + h * 0.46);
+      ctx.fill();
+    }
     // window glows at night
-    ctx.fillStyle = v.ph === 1 ? '#ffd86b' : '#9fd3ff';
+    if (v.ph === 1) for (const gx of [x + 17, x + w - 17]) glow(ctx, gx, y + h * 0.64, 34, '#ffb84a', 0.7);
+    ctx.fillStyle = v.ph === 1 ? '#ffd86b' : '#5b7383';
     ctx.fillRect(x + 10, y + h * 0.58, 14, 12);
     ctx.fillRect(x + w - 24, y + h * 0.58, 14, 12);
     // health
@@ -385,11 +403,11 @@ export class Painter {
         }
       } else if (c === 2) {
         ctx.font = '22px serif';
-        ctx.fillText('🌱', cx, cy);
+        write(ctx, '🌱', cx, cy);
       } else if (c === 3) {
         const bob = Math.sin(this.t * 3 + i) * 1.5;
         ctx.font = '30px serif';
-        ctx.fillText(VEG[Math.floor(hash(i) * VEG.length)], cx, cy + bob);
+        write(ctx, VEG[Math.floor(hash(i) * VEG.length)], cx, cy + bob);
       }
       if (c && tileWet(e)) {
         ctx.fillStyle = '#6cc6ff';
@@ -403,7 +421,7 @@ export class Painter {
         ctx.fillStyle = '#6d4a2a';
         ctx.fillRect(cx - 18, cy + 4, 36, 14);
         ctx.font = '34px serif';
-        ctx.fillText('🎃', cx, cy - 2);
+        write(ctx, '🎃', cx, cy - 2);
       }
       if (b && tileBuildHp(e) < 3) {
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -416,10 +434,11 @@ export class Painter {
 
   private drawFence(cx: number, cy: number, hp: number) {
     const { ctx } = this;
-    ctx.fillStyle = hp === 1 ? '#a88560' : '#8b5a2b';
+    shadow(ctx, cx + 5, cy + 14, 27, 8, 0.7);
+    ctx.fillStyle = fillOf(ctx, 'wood', cx, cy, 40, hp === 1 ? '#9c8f80' : '#a8825c');
     ctx.fillRect(cx - 22, cy - 10, 44, 6);
     ctx.fillRect(cx - 22, cy + 4, 44, 6);
-    ctx.fillStyle = hp === 1 ? '#b8946c' : '#a0703a';
+    ctx.fillStyle = fillOf(ctx, 'wood', cx, cy, 34, hp === 1 ? '#b5a894' : '#d0a478');
     for (const ox of [-18, -2, 14]) ctx.fillRect(cx + ox, cy - 18, 6, 34);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     for (const ox of [-18, -2, 14]) ctx.fillRect(cx + ox, cy + 12, 6, 4);
@@ -427,18 +446,7 @@ export class Painter {
 
   private drawTree(x: number, y: number, r: number) {
     const { ctx } = this;
-    ctx.fillStyle = '#1f4d1c';
-    ctx.beginPath();
-    ctx.arc(x + 4, y + 6, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2e7a2a';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#3a8f34';
-    ctx.beginPath();
-    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    crown(ctx, x, y, r * 1.25, x + y);
   }
 
   private drawZombie(z: ZView, dt: number) {
@@ -453,41 +461,49 @@ export class Painter {
       ang += d * Math.min(1, dt * 8);
     }
     this.lastZ.set(z.id, [z.x, z.y, ang]);
-    const r = z.kind ? 20 : 14;
+    const r = ZOMBIE_R[z.kind] ?? 14;
     const wob = Math.sin(this.t * 7 + z.id) * 0.15;
     ctx.save();
     ctx.translate(z.x, z.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    shadow(ctx, 5, r * 0.7, r * 1.3, r * 0.75, 0.75);
+    const zx = Math.cos(ang);
+    const rags = z.kind === 3 ? '#5a1f4a' : z.kind === 2 ? '#7a3a2a' : z.kind ? '#4b4358' : ['#6a5a44', '#4d5a66', '#5f4a4a'][z.id % 3];
+    person(
+      ctx,
+      0,
+      r,
+      r * 3.5,
+      {
+        shirt: z.hit ? '#f4f4f4' : rags,
+        pants: z.hit ? '#f4f4f4' : '#3a3730',
+        skin: z.hit ? '#ffffff' : z.kind ? '#6d7f5c' : '#93a37c',
+        hair: '#2a241c',
+        shoes: '#241f1a',
+        head: 1.4,
+      },
+      { face: Math.abs(zx) > 0.3 ? Math.sign(zx) : 0, walk: this.t * (z.kind === 2 ? 11 : z.kind === 3 ? 3 : 5) + z.id, stride: z.kind === 2 ? 0.9 : 0.55, pose: 'walk', lean: wob + 0.08 },
+    );
+    // torn, stained clothes and burning eyes
+    ctx.fillStyle = 'rgba(90,14,12,0.75)';
     ctx.beginPath();
-    ctx.ellipse(2, r * 0.7, r, r * 0.45, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.1, -r * 0.7, r * 0.28, r * 0.16, 0.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.rotate(ang + wob);
-    const skin = z.hit ? '#ffffff' : z.kind ? '#5e8f3a' : '#7fbf4a';
-    // arms reaching forward
-    ctx.fillStyle = skin;
-    ctx.fillRect(r * 0.2, -r * 0.85, r * 1.1, r * 0.35);
-    ctx.fillRect(r * 0.2, r * 0.5, r * 1.1, r * 0.35);
-    // body
-    ctx.fillStyle = z.hit ? '#fff' : z.kind ? '#4a3a6a' : '#6a5a3a';
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    // head
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(r * 0.15, 0, r * 0.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff3b3b';
-    ctx.beginPath();
-    ctx.arc(r * 0.5, -r * 0.25, r * 0.13, 0, Math.PI * 2);
-    ctx.arc(r * 0.5, r * 0.25, r * 0.13, 0, Math.PI * 2);
-    ctx.fill();
+    if (z.kind === 3) {
+      // a bent gold crown
+      ctx.save();
+      ctx.translate(zx * r * 0.12, -r * 2.42);
+      ctx.rotate(0.12);
+      const crown = outline([[-r * 0.5, r * 0.16], [-r * 0.56, -r * 0.34], [-r * 0.26, -r * 0.06], [0, -r * 0.46], [r * 0.26, -r * 0.06], [r * 0.56, -r * 0.34], [r * 0.5, r * 0.16]]);
+      solid(ctx, crown, fillOf(ctx, 'metal', 0, 0, 40, '#d9a520'), r * 0.12, 0.6);
+      ctx.restore();
+    }
+    glow(ctx, zx * r * 0.35, -r * 2.05, r * 0.5, '#ff3b2a', 0.8);
     ctx.restore();
     if (z.hp < 10) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(z.x - r, z.y - r - 10, r * 2, 4);
+      ctx.fillRect(z.x - r, z.y - r * 2.8, r * 2, 4);
       ctx.fillStyle = '#ff5050';
-      ctx.fillRect(z.x - r, z.y - r - 10, (r * 2 * z.hp) / 10, 4);
+      ctx.fillRect(z.x - r, z.y - r * 2.8, (r * 2 * z.hp) / 10, 4);
     }
   }
 
@@ -496,10 +512,7 @@ export class Painter {
     ctx.save();
     ctx.translate(f.x, f.y);
     if (f.down > 0) ctx.globalAlpha = 0.5;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(2, 12, 15, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
+    shadow(ctx, 5, 12, 20, 10, 0.75);
     if (isMe) {
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 2;
@@ -513,9 +526,9 @@ export class Painter {
     const swingA = f.swing ? Math.sin(this.t * 30) * 1.2 : -0.5;
     ctx.save();
     ctx.rotate(base + swingA);
-    ctx.fillStyle = '#8b5a2b';
+    ctx.fillStyle = fillOf(ctx, 'wood', 0, 0, 24);
     ctx.fillRect(6, -2, 22, 4);
-    ctx.fillStyle = '#c0c6cc';
+    ctx.fillStyle = fillOf(ctx, 'metal', 0, 0, 30);
     ctx.fillRect(26, -6, 10, 12);
     ctx.restore();
     if (f.swing) {
@@ -525,32 +538,20 @@ export class Painter {
       ctx.arc(0, 0, 36, base - 1.1, base + 1.1);
       ctx.stroke();
     }
-    // overalls body
-    ctx.fillStyle = f.color;
-    ctx.beginPath();
-    ctx.arc(0, 0, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // face peeks out the way you're facing
-    ctx.fillStyle = '#f2c79a';
-    ctx.beginPath();
-    ctx.arc(dx * 4, dy * 4 - 3, 8, 0, Math.PI * 2);
-    ctx.fill();
-    // straw hat
-    ctx.fillStyle = '#e8c35a';
-    ctx.beginPath();
-    ctx.ellipse(0, -9, 15, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#d4a93a';
-    ctx.beginPath();
-    ctx.ellipse(0, -11, 8, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#c0392b';
-    ctx.fillRect(-8, -10, 16, 3);
+    const was = this.lastF.get(f.color) ?? [f.x, f.y];
+    const moving = Math.hypot(f.x - was[0], f.y - was[1]) > 0.2;
+    this.lastF.set(f.color, [f.x, f.y]);
+    person(
+      ctx,
+      0,
+      13,
+      46,
+      { shirt: f.color, pants: '#3b5478', shoes: '#4a3524', hat: 'straw', head: 1.4 },
+      { face: Math.sign(dx), walk: this.t * 11, stride: moving ? 0.85 : 0, pose: f.swing ? 'throw' : 'walk' },
+    );
     ctx.restore();
   }
+  private lastF = new Map<string, number[]>();
 
   private drawFx(dt: number) {
     const { ctx } = this;
@@ -586,9 +587,9 @@ export class Painter {
       ctx.globalAlpha = Math.max(0, 1 - p.t / 1.1);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      ctx.strokeText(p.text, p.x, y);
+      write(ctx, p.text, p.x, y, undefined, 'stroke');
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, y);
+      write(ctx, p.text, p.x, y);
     }
     ctx.globalAlpha = 1;
     this.pops = this.pops.filter(p => p.t < 1.1);

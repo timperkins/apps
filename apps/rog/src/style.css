@@ -89,8 +89,8 @@ h1 {
   place-items: center;
   font-size: 44px;
   border-radius: 18px;
-  background: var(--accent);
-  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.2);
+  background: radial-gradient(circle at 32% 22%, rgba(255, 255, 255, 0.45), rgba(0, 0, 0, 0.45) 95%), var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.45);
 }
 
 .text {

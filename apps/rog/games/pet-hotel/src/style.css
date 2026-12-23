@@ -742,3 +742,57 @@ input {
     transform: translateX(6px);
   }
 }
+
+/* ---- real materials: the pictures come from surfaces() in main.ts ---- */
+
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+#play { background: linear-gradient(#0000 0 calc(100% - 96px), #0000 calc(100% - 96px)), repeating-linear-gradient(90deg, #7a3a2824 0 26px, #0000 26px 52px), radial-gradient(ellipse at 50% 0, #fff0c466, #0000 60%), var(--m-wall) 0 0 / 200px; }
+html, body { background: #2c1a10; }
+.round, .stat, .tool { background: var(--lit), var(--m-paper) 0 0 / 130px; box-shadow: var(--rim); }
+.round.wide { background: var(--lit), #c0492c; }
+.board li { background: var(--m-paper) 0 0 / 130px; }
+.desk-wrap { background: linear-gradient(#fff3, #0000 12%, #0004), var(--m-dark) 0 0 / 208px 780px; border-radius: 10px; box-shadow: var(--rim); }
+.desk-label { text-shadow: 0 1px 3px #000; }
+.guest { background: #0005; box-shadow: var(--sunk); font-size: 46px; }
+.guest.full { background: radial-gradient(ellipse at 50% 90%, #0004, #0000 60%), var(--m-paper) 0 0 / 130px; }
+.room {
+  border: 5px solid #6d4022; border-radius: 6px; box-shadow: var(--rim), inset 0 0 26px #0006;
+  background:
+    linear-gradient(#0000 66%, #2a140899 66%, #0000 71%),
+    linear-gradient(#0000 0 66%, #0000 66%) , 
+    radial-gradient(ellipse at 50% 12%, #ffe6a899, #0000 62%),
+    repeating-linear-gradient(90deg, #3a1c0a8c 0 1.5px, #fff1 1.5px 3px, #0000 3px 24px, #3a1c0a26 24px 48px) 0 100% / 100% 34% no-repeat,
+    linear-gradient(#8a5630, #bd834e) 0 100% / 100% 34% no-repeat,
+    repeating-linear-gradient(90deg, #6a7a5a30 0 12px, #0000 12px 24px),
+    var(--m-paper) 0 0 / 160px;
+}
+.room .num { background: var(--lit), var(--m-brass) 0 0 / 60px; color: #3a2408; opacity: 1; border-radius: 3px; padding: 0 6px; box-shadow: 0 1px 3px #0008; }
+.room .bed { font-size: clamp(34px, 10vmin, 60px); opacity: 1; bottom: 12px; }
+.room .pet { font-size: clamp(44px, 14vmin, 84px); filter: drop-shadow(0 6px 5px #0008); }
+.room .label { opacity: 0.8; }
+.room .bubble { background: linear-gradient(#fff, #e6e0d4); box-shadow: 0 3px 8px #0007; }
+.room .bubble.match { background: linear-gradient(#fffbe0, #ffd96a); }
+.room .bar { background: #0007; }
+.room.dirty { background: radial-gradient(ellipse at 25% 74%, #3a1e0ce6 0 6%, #5a3418b3 10%, #0000 16%), radial-gradient(ellipse at 70% 84%, #3a1e0ce6 0 5%, #5a3418b3 9%, #0000 15%), radial-gradient(ellipse at 56% 40%, #5a341899 0 4%, #0000 12%), radial-gradient(ellipse at 50% 50%, #5a402033, #3a240c80), linear-gradient(#8a5630, #bd834e) 0 100% / 100% 34% no-repeat, var(--m-paper) 0 0 / 160px; }
+.room.dirty .label { background: #fff6e4e6; border-radius: 8px; padding: 4px 8px; opacity: 1; }
+.room.locked { border-style: solid; border-color: #6d402299; background: linear-gradient(#1c100899, #1c1008b3), var(--m-floor) 0 0 / 160px 600px; color: #fff0d4; }
+.room.locked.can { background: linear-gradient(#6d3a1880, #1c100899), var(--m-floor) 0 0 / 160px 600px; }
+.room.locked.can .label { color: #ffe0a0; }
+.tools { padding: 6px; margin: 0 -10px calc(-1 * max(8px, env(safe-area-inset-bottom))); height: 96px; background: linear-gradient(#fff3, #0000 8%, #0005), var(--m-wood) 0 0 / 224px 840px; box-shadow: 0 -4px 12px #0006; }
+.tool { border-radius: 10px; font-size: 36px; }
+.tool.on { background: linear-gradient(#fff6c4d9, #f0b02cd9), var(--m-paper) 0 0 / 130px; box-shadow: var(--rim), 0 0 0 3px #fff3c4; outline: 0; }
+.screen { background: radial-gradient(ellipse at 50% 0, #fff0c499, #0000 60%), linear-gradient(#0000 40%, #2c140880), var(--m-wall) 0 0 / 240px; }
+.big, .small { background-image: var(--lit); box-shadow: var(--rim); }
+.sheet-panel { background: linear-gradient(#fff5, #0000), var(--m-paper) 0 0 / 200px; }
+
+.desk-label .goal {
+  float: right;
+  white-space: nowrap;
+}
+.desk-label .goal[hidden] {
+  display: none;
+}

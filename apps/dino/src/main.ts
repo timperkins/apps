@@ -1,10 +1,13 @@
 import './style.css';
+import { icon, realize, surfaces } from './icons';
+import { boulder, fillOf, finish, glow, outline, puff, shadow as softShadow, solid, sphere, tree, tube, type Material } from './real';
 import {
-  COIN_SVG,
+  COIN_PIC,
   HELPER_LOOK,
-  LOGO_SVG,
-  MEAT_SVG,
+  LOGO_PIC,
+  MEAT_PIC,
   MORPH_LOOKS,
+  drawBoss,
   drawCoin,
   drawDino,
   drawDinoTurret,
@@ -18,6 +21,7 @@ import {
   HUMAN_LOOKS,
 } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { weather, type Mood } from './levels';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 
 // ---------------------------------------------------------------------------
@@ -62,14 +66,48 @@ export const RULES = {
   maxTurrets: 8,
   turretRange: 270,
   turretDps: 30, // times the map's health multiplier, so turrets keep up on harder maps
+
+  // --- To make the hunt last longer ---
+  teethCost: 150, // each level doubles your damage and your helpers' damage
+  teethGrow: 1.22,
+  toughCost: 120, // each level: more health for you and your helpers
+  toughGrow: 1.35,
+  toughHealth: 25,
+  maxTough: 12,
+  wallCost: 200, // each level: the barrier takes more hits
+  wallGrow: 1.5,
+  wallHits: 10,
+  maxWall: 8,
+  legsCost: 150,
+  legsGrow: 1.8,
+  maxLegs: 5,
+  /** Every map ends with a boss that walks on at the end of wave 5. */
+  boss: { health: 60, baseDamage: 5, youDamage: 3, meat: 40, coins: 400 },
 } as const;
 
-type MapKind = 'grass' | 'ice' | 'lava' | 'neon';
-const MAPS: { kind: MapKind; name: string }[] = [
-  { kind: 'grass', name: 'Grassy Hills' },
-  { kind: 'ice', name: 'Cold Ice' },
-  { kind: 'lava', name: 'Lava Lounge' },
-  { kind: 'neon', name: 'Neon Night' },
+type MapKind = 'grass' | 'ice' | 'lava' | 'neon' | 'desert' | 'swamp' | 'jungle' | 'moon';
+const MAPS: { kind: MapKind; name: string; boss: string; mood?: Mood }[] = [
+  { kind: 'grass', name: 'Grassy Hills', boss: 'Hunter Hank' },
+  { kind: 'ice', name: 'Cold Ice', boss: 'Frosty Fred' },
+  { kind: 'lava', name: 'Lava Lounge', boss: 'Captain Cinder' },
+  { kind: 'neon', name: 'Neon Night', boss: 'DJ Smash' },
+  { kind: 'desert', name: 'Dusty Desert', boss: 'Sheriff Stomp', mood: 'sand' },
+  { kind: 'swamp', name: 'Soggy Swamp', boss: 'Muddy Moe', mood: 'fog' },
+  { kind: 'jungle', name: 'Thunder Jungle', boss: 'Queen of Clubs', mood: 'storm' },
+  { kind: 'moon', name: 'Moon Crater', boss: 'Commander Boulder' },
+];
+
+/** Jobs that pay coins. They go round and round, and each round asks for more and pays more. */
+type JobKind = 'chomp' | 'sell' | 'strong' | 'wave' | 'helper' | 'gold' | 'boss';
+const JOBS: { kind: JobKind; text: string; need: number; pay: number; grow: number }[] = [
+  { kind: 'chomp', text: 'Beat humans', need: 10, pay: 60, grow: 40 },
+  { kind: 'sell', text: 'Get meat', need: 40, pay: 80, grow: 100 },
+  { kind: 'helper', text: 'Hatch helpers', need: 3, pay: 60, grow: 3 },
+  { kind: 'wave', text: 'Meet waves', need: 2, pay: 150, grow: 0 },
+  { kind: 'strong', text: 'Beat strong humans', need: 5, pay: 150, grow: 15 },
+  { kind: 'chomp', text: 'Beat humans', need: 150, pay: 200, grow: 150 },
+  { kind: 'gold', text: 'Beat gold humans', need: 2, pay: 250, grow: 2 },
+  { kind: 'boss', text: 'Beat a boss', need: 1, pay: 300, grow: 0 },
 ];
 const LIVE_WAVE_CAP = 240; // most wave humans on the field at once; the rest wait their turn
 
@@ -111,7 +149,7 @@ interface Helper extends Dino, Smooth {
   id: number;
   wander: Vec;
 }
-type HumanKind = 'normal' | 'strong' | 'gold';
+type HumanKind = 'normal' | 'strong' | 'gold' | 'boss';
 interface Human extends Vec, Smooth {
   id: number;
   hp: number;
@@ -155,6 +193,12 @@ interface Save {
   waveT: number;
   baseHp: number;
   turrets: number;
+  teeth: number;
+  tough: number;
+  wall: number;
+  legs: number;
+  jobNo: number;
+  jobGot: number;
 }
 
 const SAVE_KEY = 'dino.save.v1';
@@ -172,6 +216,12 @@ function loadSave(): Save {
     waveT: RULES.waveEvery,
     baseHp: RULES.baseMaxHp,
     turrets: 0,
+    teeth: 0,
+    tough: 0,
+    wall: 0,
+    legs: 0,
+    jobNo: 0,
+    jobGot: 0,
   };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -191,6 +241,12 @@ function loadSave(): Save {
       waveT: typeof s.waveT === 'number' && s.waveT > 0 ? Math.min(s.waveT, every) : every,
       baseHp: typeof s.baseHp === 'number' && s.baseHp > 0 ? Math.min(s.baseHp, RULES.baseMaxHp) : RULES.baseMaxHp,
       turrets: num(s.turrets, RULES.maxTurrets),
+      teeth: num(s.teeth, 500),
+      tough: num(s.tough, RULES.maxTough),
+      wall: num(s.wall, RULES.maxWall),
+      legs: num(s.legs, RULES.maxLegs),
+      jobNo: num(s.jobNo, 100_000),
+      jobGot: num(s.jobGot, 1e9),
     };
   } catch {
     return fresh;
@@ -202,15 +258,24 @@ let waveEvery = save.waveEvery; // seconds between waves, picked on the title sc
 let coins = save.coins;
 let morph = save.morph;
 let area = save.area;
-let mapNo = save.mapNo; // 0 = Grassy Hills, 1 = Cold Ice, ... 4 = Grassy Hills again (harder)
+let mapNo = save.mapNo; // 0 = Grassy Hills, 1 = Cold Ice, ... 8 = Grassy Hills again (harder)
 let waveNo = save.waveNo; // waves started on this map
 let waveT = save.waveT; // seconds until the next wave
 let waveQueue = 0; // wave humans still waiting to walk on
 let baseHp = save.baseHp;
 let turrets = save.turrets;
-let barrierHits: number = RULES.barrierHits;
+let teeth = save.teeth;
+let tough = save.tough;
+let wall = save.wall;
+let legs = save.legs;
+let jobNo = save.jobNo;
+let jobGot = save.jobGot;
+let bossDue = false; // this map's boss still has to walk on
+const wallMax = () => RULES.barrierHits + wall * RULES.wallHits;
+let barrierHits: number = wallMax();
 let barrierBroken = 0; // seconds left while the barrier is down
 const mapKind = (): MapKind => MAPS[mapNo % MAPS.length].kind;
+const bossName = () => MAPS[mapNo % MAPS.length].boss;
 const mapName = () => MAPS[mapNo % MAPS.length].name + (mapNo >= MAPS.length ? ` ${Math.floor(mapNo / MAPS.length) + 1}` : '');
 const healthMult = () => Math.pow(RULES.mapHealthMult, mapNo);
 interface Turret extends Vec {
@@ -220,7 +285,10 @@ interface Turret extends Vec {
 let turretList: Turret[] = [];
 
 const BASE: Vec = { x: 0, y: 0 };
-const maxHp = () => RULES.baseHealth + morph * RULES.morphHealth;
+const maxHp = () => RULES.baseHealth + morph * RULES.morphHealth + tough * RULES.toughHealth;
+const helperMax = () => RULES.helperHealth + tough * RULES.toughHealth;
+const bite = () => 2 ** teeth;
+const price = (first: number, grow: number, level: number) => Math.round((first * grow ** level) / 10) * 10;
 const worldHalf = () => AREA_SIZES[area];
 const baseR = () => BASE_RADII[area];
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -273,7 +341,7 @@ function newHelper(): Helper {
     id: nextId++,
     x: BASE.x + Math.cos(a) * 50,
     y: BASE.y + Math.sin(a) * 50,
-    hp: RULES.helperHealth,
+    hp: helperMax(),
     face: 1,
     walk: 0,
     biteT: 0,
@@ -286,7 +354,7 @@ for (let i = 0; i < save.helpers; i++) helpers.push(newHelper());
 
 function writeSave(): void {
   if (net.role === 'guest') return; // a guest is playing in someone else's world
-  const s: Save = { waveEvery, coins, meat: player.meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets };
+  const s: Save = { waveEvery, coins, meat: player.meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets, teeth, tough, wall, legs, jobNo, jobGot };
   localStorage.setItem(SAVE_KEY, JSON.stringify(s));
 }
 
@@ -298,13 +366,14 @@ app.innerHTML = `
   <canvas id="cv"></canvas>
   <div id="hud" hidden>
     <div class="pill hp"><span class="heart">❤</span><div class="bar"><i></i></div><b id="hpText"></b></div>
-    <div class="pill">${MEAT_SVG}<b id="meatText"></b></div>
-    <div class="pill">${COIN_SVG}<b id="coinText"></b></div>
+    <div class="pill">${MEAT_PIC}<b id="meatText"></b></div>
+    <div class="pill">${COIN_PIC}<b id="coinText"></b></div>
     <button id="invite" class="pill btn" aria-label="Play with friends">👥 <span id="inviteText">Friends</span></button>
     <button id="mute" class="pill btn" aria-label="Sound"></button>
     <div class="status">
       <div class="pill base"><span>🏰</span><div class="bar"><i></i></div><b id="baseText"></b></div>
       <div class="pill wave"><b id="mapText"></b><span id="waveText"></span></div>
+      <div class="pill job"><span>🎯</span><span id="jobText"></span></div>
     </div>
   </div>
   <div id="banner" hidden></div>
@@ -314,14 +383,15 @@ app.innerHTML = `
   <button id="atkBtn" class="bigbtn atk" hidden aria-label="Bite">CHOMP</button>
   <p id="help" hidden></p>
   <section id="title" class="screen">
-    ${LOGO_SVG}
+    ${LOGO_PIC}
     <p class="lead">You are a T-rex. The humans are coming!</p>
     <ul class="how">
-      <li>Chomp humans to get ${MEAT_SVG}</li>
-      <li>Sell meat at your base for ${COIN_SVG}</li>
+      <li>Chomp humans to get ${MEAT_PIC}</li>
+      <li>Sell meat at your base for ${COIN_PIC}</li>
       <li>Buy helper T-rexes, dino turrets, a bigger area and morphs</li>
       <li>Every <span id="waveHow"></span> a huge wave attacks your base!</li>
-      <li>Beat wave 5 to move on to a new map.</li>
+      <li>Beat wave 5 and its boss to reach the next of 8 maps.</li>
+      <li>Do the 🎯 jobs for extra ${COIN_PIC}</li>
     </ul>
     <label class="wavepick">Waves every
       <input id="waveNum" type="number" inputmode="numeric" min="1" max="3600" />
@@ -351,7 +421,7 @@ app.innerHTML = `
   </section>
   <section id="shop" class="screen" hidden>
     <h2>Base Shop</h2>
-    <p class="wallet">${MEAT_SVG}<b id="shopMeat"></b> ${COIN_SVG}<b id="shopCoins"></b></p>
+    <p class="wallet">${MEAT_PIC}<b id="shopMeat"></b> ${COIN_PIC}<b id="shopCoins"></b></p>
     <div id="items"></div>
     <p class="fine" id="shopTip">Tip: Shift+click to buy as many as you can afford.</p>
     <button id="closeShop" class="primary">Back to the hunt</button>
@@ -375,7 +445,7 @@ const touchFirst = matchMedia('(pointer: coarse)').matches;
 $('controls').textContent = touchFirst
   ? 'Drag anywhere to walk. Tap CHOMP to bite.'
   : 'Move with arrow keys or WASD. Space to chomp. B for the shop at your base.';
-if (coins || player.meat || morph || area || helpers.length || mapNo || waveNo || turrets) {
+if (coins || player.meat || morph || area || helpers.length || mapNo || waveNo || turrets || teeth || jobNo) {
   $('play').textContent = 'Keep playing';
   $('reset').hidden = false;
 }
@@ -552,9 +622,26 @@ function rollKind(): HumanKind {
   return 'normal';
 }
 
-function makeHuman(p: Vec, wave: boolean): Human {
-  const kind = rollKind();
-  const mult = kind === 'gold' ? RULES.gold.health : kind === 'strong' ? RULES.strong.health : 1;
+/** The job you're on now. Later rounds ask for more and pay more. */
+function job(n = jobNo): { kind: JobKind; text: string; need: number; pay: number } {
+  const j = JOBS[n % JOBS.length];
+  const round = Math.floor(n / JOBS.length);
+  return { kind: j.kind, text: j.text, need: j.need + j.grow * round, pay: Math.round(j.pay * (1 + round * 0.75)) };
+}
+function didJob(kind: JobKind, n = 1): void {
+  const j = job();
+  if (j.kind !== kind || n <= 0) return;
+  jobGot += n;
+  if (jobGot < j.need) return;
+  jobNo++;
+  jobGot = 0;
+  coins += j.pay;
+  toast(`Job done! +${fmt(j.pay)} coins. Next: ${job().text} (${fmt(job().need)})`);
+  sound('coin');
+}
+
+function makeHuman(p: Vec, wave: boolean, kind = rollKind()): Human {
+  const mult = kind === 'boss' ? RULES.boss.health : kind === 'gold' ? RULES.gold.health : kind === 'strong' ? RULES.strong.health : 1;
   const hp = RULES.humanHealth * mult * healthMult();
   return {
     ...p,
@@ -585,7 +672,7 @@ function spawnHuman(): void {
 }
 
 /** Wave humans march in from the edge of the world. */
-function spawnWaveHuman(): void {
+function spawnWaveHuman(kind?: HumanKind): void {
   const half = worldHalf() - 30;
   let p: Vec = { x: 0, y: 0 };
   for (let tries = 0; tries < 10; tries++) {
@@ -594,7 +681,15 @@ function spawnWaveHuman(): void {
     p = side === 0 ? { x: t * half, y: -half } : side === 1 ? { x: t * half, y: half } : side === 2 ? { x: -half, y: t * half } : { x: half, y: t * half };
     if (players.every((pl) => dist(p, pl) > 380)) break;
   }
-  humans.push(makeHuman(p, true));
+  humans.push(makeHuman(p, true, kind));
+}
+
+/** The boss of the map comes last, once the rest of wave 5 is on the field. */
+function spawnBoss(): void {
+  bossDue = false;
+  spawnWaveHuman('boss');
+  banner(`${bossName()}!`, `The boss of ${mapName()} is here!`);
+  sound('roar');
 }
 
 function hitHuman(h: Human, dmg: number, byPlayer: Player | null, quiet = false): void {
@@ -605,7 +700,15 @@ function hitHuman(h: Human, dmg: number, byPlayer: Player | null, quiet = false)
   if (h.hp <= 0) {
     fx.push({ kind: 'poof', x: h.x, y: h.y - 25, t: 0, life: 0.5 });
     if (byPlayer) sound('poof', byPlayer);
-    const drops = RULES.meatPerHuman * (h.kind === 'gold' ? 4 : h.kind === 'strong' ? 2 : 1);
+    didJob('chomp');
+    if (h.kind !== 'normal') didJob(h.kind);
+    if (h.kind === 'boss') {
+      const prize = RULES.boss.coins * (mapNo + 1);
+      coins += prize;
+      banner(`${bossName()} is beaten!`, `+${fmt(prize)} coins`);
+      sound('roar');
+    }
+    const drops = h.kind === 'boss' ? RULES.boss.meat : RULES.meatPerHuman * (h.kind === 'gold' ? 4 : h.kind === 'strong' ? 2 : 1);
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 80 + Math.random() * 80;
@@ -627,7 +730,7 @@ function playerAttack(p: Player = player): void {
     net.host?.send({ t: 'atk' });
     return;
   }
-  const dmg = RULES.damage[morph];
+  const dmg = RULES.damage[morph] * bite();
   if (morph >= 3) {
     // Third morph: a big roar that hits every human close by.
     p.atkCd = 0.65;
@@ -639,11 +742,11 @@ function playerAttack(p: Player = player): void {
   }
   p.atkCd = 0.4;
   p.biteT = 0.25;
-  const reach = 85 + morph * 8;
+  const reach = 85 + morph * 8; // a boss is wide, so you can bite it from further out
   let best: Human | null = null;
   let bestD = reach;
   for (const h of humans) {
-    const d = dist(h, p);
+    const d = dist(h, p) - (h.kind === 'boss' ? 35 : 0);
     if (d < bestD) {
       best = h;
       bestD = d;
@@ -699,7 +802,7 @@ function clampWorld(e: Vec): void {
 function moveMe(dt: number): void {
   if (player.dead) return;
   const mv = moveInput();
-  const speed = 210 + morph * 12;
+  const speed = 210 + morph * 12 + legs * 14;
   player.x += mv.x * speed * dt;
   player.y += mv.y * speed * dt;
   clampWorld(player);
@@ -731,6 +834,7 @@ function updatePlayer(p: Player, dt: number): void {
   for (const m of meats) {
     if (m.age < 0.3 || dist(m, p) > 50) continue;
     p.meat++;
+    didJob('sell');
     m.age = -1; // mark taken
     sound('pickup', p);
     addText(p.x, p.y - 95, '+1 🍖');
@@ -739,7 +843,7 @@ function updatePlayer(p: Player, dt: number): void {
 
 /** A human whacks the base: it loses health and the barrier cracks a bit. */
 function hitBase(h: Human): void {
-  const mult = h.kind === 'gold' ? RULES.gold.baseDamage : h.kind === 'strong' ? RULES.strong.baseDamage : 1;
+  const mult = h.kind === 'boss' ? RULES.boss.baseDamage : h.kind === 'gold' ? RULES.gold.baseDamage : h.kind === 'strong' ? RULES.strong.baseDamage : 1;
   const dmg = RULES.baseHitDamage * mult;
   baseHp -= dmg;
   addText(h.x, h.y - 70, `-${fmt(dmg)}`, '#ff9a3c');
@@ -747,7 +851,7 @@ function hitBase(h: Human): void {
     barrierHits -= mult;
     if (barrierHits <= 0) {
       barrierBroken = RULES.barrierBreakSecs;
-      barrierHits = RULES.barrierHits;
+      barrierHits = wallMax();
       fx.push({ kind: 'crack', x: BASE.x, y: BASE.y, t: 0, life: 0.8 });
       sound('hurt');
       toast(`The humans broke your barrier! It's down for ${RULES.barrierBreakSecs} seconds!`);
@@ -761,8 +865,9 @@ function baseDestroyed(): void {
   waveNo = 0;
   waveT = waveEvery;
   waveQueue = 0;
+  bossDue = false;
   barrierBroken = 0;
-  barrierHits = RULES.barrierHits;
+  barrierHits = wallMax();
   humans = humans.filter((h) => !h.wave);
   banner('Base smashed!', `The waves start over on ${mapName()}.`);
   sound('hurt');
@@ -788,7 +893,7 @@ function updateHumans(dt: number): void {
         td = d;
       }
     }
-    const speed = (95 + area * 4) * (h.kind === 'strong' ? 0.85 : 1);
+    const speed = (95 + area * 4) * (h.kind === 'boss' ? 0.7 : h.kind === 'strong' ? 0.85 : 1);
     const dBase = dist(h, BASE);
     let moved: boolean;
     if (target) {
@@ -797,7 +902,7 @@ function updateHumans(dt: number): void {
       if (td < 52 && h.atkCd <= 0) {
         h.atkCd = 1.1;
         h.swing = 1;
-        const mult = h.kind === 'gold' ? RULES.gold.youDamage : h.kind === 'strong' ? RULES.strong.youDamage : 1;
+        const mult = h.kind === 'boss' ? RULES.boss.youDamage : h.kind === 'gold' ? RULES.gold.youDamage : h.kind === 'strong' ? RULES.strong.youDamage : 1;
         if (players.includes(target as Player)) hurtPlayer(target as Player, RULES.humanDamage * mult);
         else hurtHelper(target as Helper, RULES.humanDamage * mult);
       }
@@ -905,6 +1010,7 @@ function updateHelpers(dt: number): void {
       h.face = goal.x >= h.x ? 1 : -1;
       if (gd < 30) {
         goal.age = -1;
+        didJob('sell');
         coins += RULES.coinsPerMeat;
         addText(h.x, h.y - 60, `+${RULES.coinsPerMeat}`, '#ffd23c');
         sound('pickup');
@@ -925,7 +1031,7 @@ function updateHelpers(dt: number): void {
         if (pd < 60 && h.atkCd <= 0) {
           h.atkCd = 0.8;
           h.biteT = 0.25;
-          hitHuman(prey, 5, null, humans.length > 60);
+          hitHuman(prey, 5 * bite(), null, humans.length > 60);
         }
       } else {
         if (dist(h, h.wander) < 20 || Math.random() < 0.005) {
@@ -1016,6 +1122,8 @@ function startWave(): void {
   const size = waveNo * RULES.waveStep;
   waveQueue += size;
   waveT = waveEvery;
+  if (waveNo === RULES.wavesPerMap) bossDue = true;
+  didJob('wave');
   banner(`WAVE ${waveNo}!`, `${size} humans are coming for your base!`);
   sound('roar');
 }
@@ -1025,13 +1133,14 @@ function nextMap(): void {
   waveNo = 0;
   waveT = waveEvery;
   waveQueue = 0;
+  bossDue = false;
   baseHp = RULES.baseMaxHp;
   barrierBroken = 0;
-  barrierHits = RULES.barrierHits;
+  barrierHits = wallMax();
   humans = [];
   meats = [];
   for (const p of players) respawn(p);
-  const harder = mapNo >= MAPS.length ? ' It is a LOT harder this time!' : '';
+  const harder = mapNo === MAPS.length ? ' You beat every map! Now it gets a LOT harder!' : mapNo > MAPS.length ? ' It is a LOT harder this time!' : '';
   banner(mapName(), `Humans have ${fmt(healthMult())}x health now.${harder}`);
   writeSave();
 }
@@ -1049,6 +1158,7 @@ function updateWaves(dt: number): void {
     for (let i = 0; i < n; i++) spawnWaveHuman();
     waveQueue -= n;
   }
+  if (bossDue && waveQueue === 0) spawnBoss();
   // "Once wave 5 [is beaten] you restart on waves and you move to a new map."
   if (waveNo >= RULES.wavesPerMap && waveQueue === 0 && !humans.some((h) => h.wave)) nextMap();
   if (barrierBroken > 0) {
@@ -1101,7 +1211,10 @@ function items(buyer: Player = player): Item[] {
     title: `Helper T-rex (you have ${fmt(net.role === 'guest' ? guestHelperCount : helpers.length)})`,
     desc: 'Fights humans and sells the meat it grabs right away, so the coins go straight to you. If it gets knocked out it is gone for good.',
     cost: RULES.helperCost,
-    buy: () => helpers.push(newHelper()),
+    buy: () => {
+      helpers.push(newHelper());
+      didJob('helper');
+    },
   });
   list.push({
     id: 'turret',
@@ -1125,6 +1238,44 @@ function items(buyer: Player = player): Item[] {
       layoutTurrets();
     },
   });
+  list.push({
+    id: 'teeth',
+    title: `Sharper teeth (level ${teeth + 1})`,
+    desc: `You and your helpers do twice as much damage. Your bite: ${fmt(RULES.damage[morph] * bite())}, next ${fmt(RULES.damage[morph] * bite() * 2)}.`,
+    cost: price(RULES.teethCost, RULES.teethGrow, teeth),
+    buy: () => void teeth++,
+  });
+  list.push({
+    id: 'tough',
+    title: `Tougher skin (${tough}/${RULES.maxTough})`,
+    desc: `+${RULES.toughHealth} health for you and every helper.`,
+    cost: price(RULES.toughCost, RULES.toughGrow, tough),
+    done: tough >= RULES.maxTough ? 'Your skin is as hard as rock!' : undefined,
+    buy: () => {
+      tough++;
+      for (const p of players) p.hp = maxHp();
+      for (const h of helpers) h.hp = helperMax();
+    },
+  });
+  list.push({
+    id: 'wall',
+    title: `Stronger barrier (${wall}/${RULES.maxWall})`,
+    desc: `Your barrier takes ${wallMax()} hits before it breaks. Next ${wallMax() + RULES.wallHits}.`,
+    cost: price(RULES.wallCost, RULES.wallGrow, wall),
+    done: wall >= RULES.maxWall ? 'The strongest barrier there is!' : undefined,
+    buy: () => {
+      wall++;
+      barrierHits = wallMax();
+    },
+  });
+  list.push({
+    id: 'legs',
+    title: `Faster legs (${legs}/${RULES.maxLegs})`,
+    desc: 'Run faster than the humans can.',
+    cost: price(RULES.legsCost, RULES.legsGrow, legs),
+    done: legs >= RULES.maxLegs ? 'Nobody can catch you now!' : undefined,
+    buy: () => void legs++,
+  });
   const next = morph + 1;
   list.push({
     id: 'morph',
@@ -1132,7 +1283,7 @@ function items(buyer: Player = player): Item[] {
     desc:
       next === 3
         ? `+${RULES.morphHealth} health, and your chomp becomes a big ROAR that hits every human close by.`
-        : `+${RULES.morphHealth} health and you do ${RULES.damage[next] ?? 15} damage (now ${RULES.damage[morph]}).`,
+        : `+${RULES.morphHealth} health and you do ${fmt((RULES.damage[next] ?? 15) * bite())} damage (now ${fmt(RULES.damage[morph] * bite())}).`,
     cost: RULES.morphCost,
     done: morph >= RULES.maxMorphs ? 'You are the ultimate T-rex!' : undefined,
     buy: () => {
@@ -1155,11 +1306,11 @@ function renderShop(): void {
   // Selling first, since that's how you get coins.
   const sell = document.createElement('div');
   sell.className = 'item';
-  sell.innerHTML = `<div><h3>Sell meat</h3><p>1 ${MEAT_SVG} = ${RULES.coinsPerMeat} ${COIN_SVG}</p></div>`;
+  sell.innerHTML = `<div><h3>Sell meat</h3><p>1 ${MEAT_PIC} = ${RULES.coinsPerMeat} ${COIN_PIC}</p></div>`;
   const sb = document.createElement('button');
   sb.className = 'buy';
   sb.disabled = meat === 0;
-  sb.innerHTML = meat ? `Sell all ${fmt(meat)} for ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}` : 'No meat';
+  sb.innerHTML = meat ? `Sell all ${fmt(meat)} for ${fmt(meat * RULES.coinsPerMeat)} ${COIN_PIC}` : 'No meat';
   sb.addEventListener('click', () => {
     sellMeat();
     renderShop();
@@ -1180,7 +1331,7 @@ function renderShop(): void {
       b.disabled = true;
       b.textContent = '✓';
     } else {
-      b.innerHTML = `${it.cost} ${COIN_SVG}`;
+      b.innerHTML = `${fmt(it.cost)} ${COIN_PIC}`;
       b.disabled = coins < it.cost;
       b.addEventListener('click', (e) => {
         if (coins < it.cost) return sfx.nope();
@@ -1264,6 +1415,10 @@ const THEMES: Record<MapKind, Theme> = {
   ice: { outside: '#8fb9d6', ground: '#eaf4fb', fence: '#5d8fb8', nest: '#d3e5f2', rockA: '#bfe3f7', rockB: '#9fd0ee', rockLine: '#4f7fa6', label: '#2d5b80' },
   lava: { outside: '#e0520f', ground: '#3d3030', fence: '#120d14', nest: '#5c4a48', rockA: '#221a26', rockB: '#33283a', rockLine: '#ff7a2f', label: '#ffcf8a' },
   neon: { outside: '#07061a', ground: '#1a1640', fence: '#ff3df2', nest: '#2b2563', rockA: '#3ef2ff', rockB: '#ff3df2', rockLine: '#ffffff', label: '#9ff6ff' },
+  desert: { outside: '#c79a5a', ground: '#e2bd7c', fence: '#8a6a40', nest: '#f0d8a4', rockA: '#b98a58', rockB: '#cfa06c', rockLine: '#7a5632', label: '#5b3a1a' },
+  swamp: { outside: '#2f3a26', ground: '#5c6b3e', fence: '#4a3c28', nest: '#8a7a4e', rockA: '#6a6a58', rockB: '#7c7c66', rockLine: '#3a3a2c', label: '#f0eec8' },
+  jungle: { outside: '#1f4a24', ground: '#3f7a35', fence: '#5a4426', nest: '#b89a62', rockA: '#6f7a68', rockB: '#87927e', rockLine: '#3c453a', label: '#3a2410' },
+  moon: { outside: '#0a0a12', ground: '#a8a8ac', fence: '#77777e', nest: '#c8c6c0', rockA: '#8e8e94', rockB: '#a6a6ac', rockLine: '#55555c', label: '#2a2a32' },
 };
 const NEON = ['#3ef2ff', '#ff3df2', '#b6ff3e', '#ffe03e', '#8a7dff'];
 
@@ -1279,227 +1434,403 @@ function blob(x: number, y: number, rx: number, ry: number, fill: string, line?:
   }
 }
 
-function poly(pts: number[], fill: string, line?: string, lw = 2): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath();
-  ctx.fill();
-  if (line) {
-    ctx.strokeStyle = line;
-    ctx.lineWidth = lw;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+const pic = new Map<string, HTMLCanvasElement>();
+/** Paints a prop once at high detail, then stamps it: (0, 0) is where it stands. */
+function prop(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): (x: number, y: number, s: number) => void {
+  let cv = pic.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.width = w * 3;
+    cv.height = h * 3;
+    const g = cv.getContext('2d')!;
+    g.setTransform(3, 0, 0, 3, (w / 2) * 3, (h - 12) * 3);
+    draw(g);
+    pic.set(key, cv);
   }
+  const img = cv;
+  return (x, y, s) => ctx.drawImage(img, x - (w / 2) * s, y - (h - 12) * s, w * s, h * s);
 }
 
 // --- Grassy Hills: plants and trees ---
+function blades(g: CanvasRenderingContext2D, n: number, wide: number, tall: number, dark: string, light: string): void {
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = hash(i, 5) * 2 - 1;
+    const b = hash(i, 9);
+    const x = a * wide;
+    const hgt = tall * (0.5 + b * 0.5) * (1 - Math.abs(a) * 0.35);
+    g.strokeStyle = hash(i, 2) < 0.5 ? dark : light;
+    g.lineWidth = 0.8 + b * 0.7;
+    g.beginPath();
+    g.moveTo(x * 0.6, 0);
+    g.quadraticCurveTo(x * 0.7, -hgt * 0.6, x + a * tall * 0.4, -hgt);
+    g.stroke();
+  }
+}
 function drawTuft(x: number, y: number): void {
-  ctx.strokeStyle = '#5aa83f';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - 6, y);
-  ctx.lineTo(x - 8, y - 9);
-  ctx.moveTo(x, y);
-  ctx.lineTo(x, y - 12);
-  ctx.moveTo(x + 6, y);
-  ctx.lineTo(x + 8, y - 9);
-  ctx.stroke();
+  prop('tuft', 40, 36, (g) => blades(g, 46, 11, 18, '#3f5f26', '#8ba256'))(x, y, 1);
 }
 function drawFlower(x: number, y: number, petal: string): void {
-  ctx.strokeStyle = '#4d9a36';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, y + 8);
-  ctx.lineTo(x, y);
-  ctx.stroke();
-  ctx.fillStyle = petal;
-  for (let i = 0; i < 5; i++) {
-    ctx.beginPath();
-    ctx.arc(x + Math.cos(i * 1.256) * 4, y + Math.sin(i * 1.256) * 4, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#ffcf3a';
-  ctx.beginPath();
-  ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  prop(`flower${petal}`, 44, 44, (g) => {
+    blades(g, 26, 9, 13, '#3f5f26', '#84a04f');
+    for (let k = 0; k < 4; k++) {
+      const fx = -10 + k * 6.6;
+      const fy = -13 - hash(k, 3) * 9;
+      g.strokeStyle = '#5a7a34';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(fx * 0.5, 0);
+      g.quadraticCurveTo(fx * 0.8, fy * 0.5, fx, fy);
+      g.stroke();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        g.save();
+        g.translate(fx, fy);
+        g.scale(1, 0.7);
+        g.rotate(a);
+        g.fillStyle = petal;
+        g.beginPath();
+        g.ellipse(2.8, 0, 2.2, 0.95, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(60,30,60,0.18)';
+        g.fillRect(1, -0.2, 2.6, 0.4);
+        g.restore();
+      }
+      sphere(g, fx, fy, 1.5);
+      puff(g, fx, fy, 1.8, '#d99a1c', 1);
+    }
+  })(x, y, 1);
 }
 function drawBush(x: number, y: number, s: number, berries: boolean): void {
-  blob(x, y + 2, 26 * s, 8 * s, 'rgba(0,0,0,0.15)');
-  ctx.fillStyle = '#3f8f35';
-  ctx.strokeStyle = '#24561f';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(x - 12 * s, y - 10 * s, 13 * s, 0, Math.PI * 2);
-  ctx.arc(x + 12 * s, y - 10 * s, 13 * s, 0, Math.PI * 2);
-  ctx.arc(x, y - 18 * s, 15 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fill(); // hide the inner outlines
-  blob(x - 4 * s, y - 24 * s, 6 * s, 4 * s, 'rgba(255,255,255,0.18)');
-  if (berries) {
-    for (const [bx, by] of [[-10, -14], [6, -20], [12, -8], [-2, -6]]) blob(x + bx * s, y + by * s, 3 * s, 3 * s, '#e5484d', '#7a1d1f', 1.5);
-  }
+  prop(`bush${berries}`, 80, 64, (g) => {
+    softShadow(g, 2, 2, 28, 8, 0.4);
+    for (let i = 0; i < 620; i++) {
+      const a = hash(i, 1) * Math.PI * 2;
+      const r = Math.sqrt(hash(i, 2));
+      const px = Math.cos(a) * r * 25;
+      const py = -16 + Math.sin(a) * r * 15;
+      const lit = (-py - 4) / 30 + (hash(i, 3) - 0.5) * 0.5 - px * 0.006;
+      g.fillStyle = `hsl(${88 + hash(i, 4) * 22},${38 + hash(i, 6) * 14}%,${11 + lit * 30}%)`;
+      g.beginPath();
+      g.ellipse(px, py, 3.1, 1.5, hash(i, 7) * 6.3, 0, Math.PI * 2);
+      g.fill();
+    }
+    if (berries)
+      for (let i = 0; i < 16; i++) {
+        const a = hash(i, 21) * 6.3;
+        const r = Math.sqrt(hash(i, 22)) * 0.85;
+        const px = Math.cos(a) * r * 24;
+        const py = -15 + Math.sin(a) * r * 13;
+        g.fillStyle = '#a3182a';
+        g.beginPath();
+        g.arc(px, py, 1.9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(255,220,210,0.8)';
+        g.fillRect(px - 0.9, py - 1, 0.8, 0.8);
+      }
+  })(x, y, s);
 }
 function drawFern(x: number, y: number, s: number): void {
-  ctx.strokeStyle = '#2f7d2b';
-  ctx.lineCap = 'round';
-  for (let i = -2; i <= 2; i++) {
-    const a = -Math.PI / 2 + i * 0.38;
-    const len = (30 - Math.abs(i) * 5) * s;
-    const ex = x + Math.cos(a) * len;
-    const ey = y + Math.sin(a) * len;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5 + i * 3, y + Math.sin(a) * len * 0.6, ex, ey);
-    ctx.stroke();
-    ctx.fillStyle = '#4caf3f';
-    for (let k = 1; k <= 3; k++) {
-      const px = x + (ex - x) * (k / 4);
-      const py = y + (ey - y) * (k / 4);
-      ctx.beginPath();
-      ctx.ellipse(px, py, 6 * s, 2.6 * s, a + 1.2, 0, Math.PI * 2);
-      ctx.ellipse(px, py, 6 * s, 2.6 * s, a - 1.2, 0, Math.PI * 2);
-      ctx.fill();
+  prop('fern', 96, 72, (g) => {
+    softShadow(g, 2, 2, 26, 7, 0.35);
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i - 5) * 0.27;
+      const len = 40 - Math.abs(i - 5) * 2;
+      const lit = 20 + hash(i, 4) * 16;
+      for (let k = 2; k < 26; k++) {
+        const u = k / 26;
+        const px = Math.cos(a) * len * u;
+        const py = Math.sin(a) * len * u + u * u * (6 + Math.abs(i - 5) * 3.4);
+        const leaf = 7.5 * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.15)) + 0.8;
+        for (const side of [-1, 1]) {
+          g.strokeStyle = `hsl(${92 + hash(k, i) * 16},44%,${lit + side * 3 + u * 10}%)`;
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(px, py);
+          g.lineTo(px + Math.cos(a + side * 1.05) * leaf, py + Math.sin(a + side * 1.05) * leaf + 1.4);
+          g.stroke();
+        }
+      }
     }
-  }
+  })(x, y, s);
 }
 function drawTree(x: number, y: number, s: number): void {
-  blob(x, y + 2, 34 * s, 10 * s, 'rgba(0,0,0,0.18)');
-  ctx.fillStyle = '#6b4423';
-  ctx.strokeStyle = '#3d2612';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(x - 7 * s, y);
-  ctx.lineTo(x - 5 * s, y - 26 * s);
-  ctx.lineTo(x + 5 * s, y - 26 * s);
-  ctx.lineTo(x + 7 * s, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#2f6b2a';
-  ctx.strokeStyle = '#1c4519';
-  ctx.beginPath();
-  ctx.arc(x, y - 44 * s, 26 * s, 0, Math.PI * 2);
-  ctx.arc(x - 20 * s, y - 30 * s, 18 * s, 0, Math.PI * 2);
-  ctx.arc(x + 20 * s, y - 30 * s, 18 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fill();
-  ctx.fillStyle = '#4a9440';
-  ctx.beginPath();
-  ctx.arc(x - 7 * s, y - 52 * s, 11 * s, 0, Math.PI * 2);
-  ctx.arc(x + 14 * s, y - 36 * s, 8 * s, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, x + 6 * s, y + 1, 42 * s, 13 * s, 0.45);
+  tree(ctx, x, y + 3, 104 * s, Math.floor(hash(x, y) * 4), hash(y, x) < 0.35 ? 'pine' : 'broad');
 }
 
 // --- Cold Ice: glaciers and snow ---
 function drawDrift(x: number, y: number, s: number): void {
-  blob(x, y + 3, 30 * s, 9 * s, '#b9d6ea');
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.ellipse(x - 10 * s, y - 2 * s, 18 * s, 10 * s, 0, Math.PI, 0);
-  ctx.ellipse(x + 10 * s, y, 16 * s, 8 * s, 0, Math.PI, 0);
-  ctx.fill();
+  prop('drift', 90, 48, (g) => {
+    softShadow(g, 5, 2, 34, 8, 0.22);
+    solid(g, outline([[-34, 2], [-22, -9], [-8, -15], [6, -10], [18, -12], [34, 2], [0, 6]]), fillOf(g, 'snow', 0, 0, 60, '#ffffff'), 3, 0.1);
+  })(x, y, s);
 }
 function drawGlacier(x: number, y: number, s: number): void {
-  blob(x, y + 4, 44 * s, 12 * s, 'rgba(40,80,120,0.2)');
-  poly([x - 40 * s, y, x - 30 * s, y - 50 * s, x - 6 * s, y - 70 * s, x + 18 * s, y - 56 * s, x + 40 * s, y - 20 * s, x + 36 * s, y], '#a9dcf5', '#4f7fa6', 3);
-  poly([x - 6 * s, y - 70 * s, x + 18 * s, y - 56 * s, x + 6 * s, y - 30 * s, x - 14 * s, y - 40 * s], '#d8f1ff');
-  poly([x - 40 * s, y, x - 30 * s, y - 50 * s, x - 14 * s, y - 40 * s, x - 18 * s, y], '#8cc6e6');
-  // A snowy cap.
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(x - 30 * s, y - 50 * s);
-  ctx.lineTo(x - 6 * s, y - 70 * s);
-  ctx.lineTo(x + 18 * s, y - 56 * s);
-  ctx.quadraticCurveTo(x + 6 * s, y - 50 * s, x - 6 * s, y - 56 * s);
-  ctx.quadraticCurveTo(x - 18 * s, y - 46 * s, x - 30 * s, y - 50 * s);
-  ctx.fill();
+  const v = Math.floor(hash(x, y) * 3);
+  prop(`glacier${v}`, 130, 110, (g) => {
+    softShadow(g, 8, 3, 50, 12, 0.35);
+    const tall = [72, 60, 82][v];
+    const mass = outline([[-46, 2], [-38, -tall * 0.55], [-22, -tall * 0.8], [-6, -tall], [14, -tall * 0.82], [30, -tall * 0.5], [46, -tall * 0.2], [44, 4], [0, 8]]);
+    solid(g, mass, fillOf(g, 'ice', v * 40, 0, 90, '#9cc8df'), 12, 0.5);
+    g.save();
+    g.clip(mass);
+    // Flat faces catch the light at different angles, with deep blue in the cracks.
+    for (let i = 0; i < 6; i++) {
+      const cx = -44 + i * 15 + hash(i, v) * 14;
+      g.fillStyle = i % 2 ? 'rgba(235,250,255,0.24)' : 'rgba(20,80,130,0.16)';
+      g.beginPath();
+      g.moveTo(cx, -tall);
+      g.lineTo(cx + 12, -tall * 0.6);
+      g.lineTo(cx + 14 - hash(v, i) * 30, 8);
+      g.lineTo(cx - 14 + hash(i, v + 5) * 16, 8);
+      g.lineTo(cx - 6 + hash(i, v + 9) * 12, -tall * 0.5);
+      g.fill();
+      g.strokeStyle = 'rgba(10,70,120,0.35)';
+      g.lineWidth = 0.7;
+      g.stroke();
+    }
+    g.restore();
+    solid(g, outline([[-37, -tall * 0.56], [-22, -tall * 0.82], [-6, -tall - 3], [15, -tall * 0.84], [27, -tall * 0.56], [10, -tall * 0.68], [-4, -tall * 0.78], [-18, -tall * 0.62]]), fillOf(g, 'snow', 0, 0, 50), 4, 0.1);
+  })(x, y, s);
+}
+function drawIcePatch(x: number, y: number): void {
+  prop('icepatch', 80, 60, (g) => {
+    g.translate(0, -14);
+    solid(g, outline([[-32, 0], [-18, -11], [8, -13], [30, -4], [26, 8], [0, 13], [-24, 9]]), fillOf(g, 'ice', 0, 0, 70, '#9fc6db'), 2, 0.5);
+  })(x, y, 1);
 }
 function drawIceCrystal(x: number, y: number): void {
-  ctx.strokeStyle = '#8cc6e6';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI) / 3;
-    ctx.moveTo(x - Math.cos(a) * 6, y - Math.sin(a) * 6);
-    ctx.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6);
-  }
-  ctx.stroke();
+  prop('shards', 40, 40, (g) => {
+    softShadow(g, 1, 1, 11, 4, 0.3);
+    for (const [a, h] of [[-0.6, 13], [0.55, 14], [-0.05, 21]]) {
+      g.save();
+      g.rotate(a);
+      solid(g, outline([[-3, 1], [-3.2, -h * 0.7], [0, -h], [3.2, -h * 0.7], [3, 1]]), 'rgba(170,215,238,0.9)', 2.4, 0.8);
+      g.restore();
+    }
+  })(x, y, 1);
 }
 
 // --- Lava Lounge: obsidian and lava ---
 function drawObsidian(x: number, y: number, s: number): void {
-  blob(x, y + 2, 20 * s, 6 * s, 'rgba(0,0,0,0.3)');
-  poly([x - 16 * s, y, x - 10 * s, y - 22 * s, x - 2 * s, y - 34 * s, x + 8 * s, y - 18 * s, x + 16 * s, y], '#1c1622', '#0a070d', 2.5);
-  poly([x - 2 * s, y - 34 * s, x + 8 * s, y - 18 * s, x + 2 * s, y - 10 * s], '#4a3b5c');
-  ctx.strokeStyle = 'rgba(200,170,255,0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x - 8 * s, y - 20 * s);
-  ctx.lineTo(x - 3 * s, y - 28 * s);
-  ctx.stroke();
+  const v = Math.floor(hash(y, x) * 3);
+  prop(`obsidian${v}`, 60, 60, (g) => {
+    softShadow(g, 3, 2, 22, 7, 0.6);
+    const top = 30 + v * 5;
+    const rock = outline([[-18, 2], [-13, -top * 0.6], [-3, -top], [7, -top * 0.62], [17, -top * 0.2], [18, 2], [0, 5]]);
+    solid(g, rock, fillOf(g, 'rock', v * 30, 0, 44, '#4a4254'), 5, 0.25);
+    g.save();
+    g.clip(rock);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = i % 2 ? 'rgba(190,170,230,0.22)' : 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.moveTo(-14 + i * 6, -top);
+      g.lineTo(-8 + i * 6, -top * 0.4);
+      g.lineTo(-16 + i * 6 + hash(i, v) * 6, 5);
+      g.fill();
+    }
+    puff(g, 0, 6, 16, '#ff5a18', 0.35);
+    g.restore();
+  })(x, y, s);
 }
 function drawLavaPool(x: number, y: number, s: number, phase: number): void {
-  const glow = 0.25 + Math.sin(time * 2 + phase) * 0.08;
-  blob(x, y, 34 * s, 18 * s, `rgba(255,140,40,${glow})`);
-  blob(x, y, 24 * s, 12 * s, '#ff5a1f', '#2a1a14', 3);
-  blob(x - 4 * s, y - 2 * s, 14 * s, 6 * s, '#ffb02e');
+  glow(ctx, x, y, 60 * s, '#ff6a18', 0.55 + Math.sin(time * 2 + phase) * 0.12);
+  prop('lavapool', 90, 56, (g) => {
+    g.translate(0, -16);
+    solid(g, outline([[-36, 0], [-26, -13], [-4, -17], [22, -14], [36, -2], [28, 12], [2, 17], [-24, 13]]), fillOf(g, 'rock', 0, 0, 50, '#3a2e2c'), 6);
+    const pool = outline([[-28, 0], [-20, -9], [-2, -12], [18, -9], [28, -1], [21, 8], [2, 12], [-19, 9]]);
+    g.fillStyle = fillOf(g, 'lava', 0, 0, 44);
+    g.fill(pool);
+    g.save();
+    g.clip(pool);
+    puff(g, -4, 1, 20, '#ffd860', 0.75);
+    g.restore();
+  })(x, y + 16 * s, s);
   const b = (time * 0.8 + phase) % 1;
-  blob(x + 8 * s, y - b * 4, 3 * s * (1 - b), 3 * s * (1 - b), '#ffe08a');
+  puff(ctx, x + 8 * s, y - b * 5, 5 * s * (1 - b), '#fff0b0', 0.9);
 }
 function drawLavaCrack(x: number, y: number, phase: number): void {
-  ctx.strokeStyle = `rgba(255,${120 + Math.sin(time * 3 + phase) * 40},40,0.9)`;
-  ctx.lineWidth = 3;
+  const heat = 0.7 + Math.sin(time * 3 + phase) * 0.25;
+  glow(ctx, x, y, 30, '#ff5a14', 0.35 * heat);
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - 16, y - 4);
-  ctx.lineTo(x - 4, y + 2);
-  ctx.lineTo(x + 4, y - 3);
-  ctx.lineTo(x + 18, y + 4);
-  ctx.moveTo(x - 4, y + 2);
-  ctx.lineTo(x - 2, y + 10);
-  ctx.stroke();
-}
-
-// --- Neon Night: glowing rocks ---
-function drawGlowRock(x: number, y: number, s: number, color: string, phase: number): void {
-  const pulse = 0.22 + Math.sin(time * 2.2 + phase) * 0.1;
-  ctx.globalAlpha = pulse;
-  blob(x, y - 8 * s, 30 * s, 22 * s, color);
-  ctx.globalAlpha = pulse * 0.6;
-  blob(x, y - 8 * s, 44 * s, 32 * s, color);
-  ctx.globalAlpha = 1;
-  poly([x - 18 * s, y, x - 14 * s, y - 16 * s, x - 2 * s, y - 24 * s, x + 14 * s, y - 18 * s, x + 18 * s, y], '#141030', color, 3);
-  poly([x - 2 * s, y - 24 * s, x + 14 * s, y - 18 * s, x + 4 * s, y - 10 * s, x - 6 * s, y - 14 * s], color);
-  blob(x - 8 * s, y - 10 * s, 3 * s, 2 * s, '#ffffff');
-}
-function drawCrystal(x: number, y: number, s: number, color: string, phase: number): void {
-  ctx.globalAlpha = 0.25 + Math.sin(time * 1.6 + phase) * 0.1;
-  blob(x, y - 30 * s, 40 * s, 44 * s, color);
-  ctx.globalAlpha = 1;
-  for (const [ox, h, w] of [[-14, 46, 9], [0, 70, 12], [14, 40, 8]]) {
-    poly([x + (ox - w) * s, y, x + (ox - w) * s, y - (h - 12) * s, x + ox * s, y - h * s, x + (ox + w) * s, y - (h - 12) * s, x + (ox + w) * s, y], '#18123a', color, 3);
-    poly([x + ox * s, y - h * s, x + (ox + w) * s, y - (h - 12) * s, x + (ox + w) * s, y, x + ox * s, y], color);
+  for (const [w, col] of [[5, 'rgba(20,8,6,0.8)'], [2.6, '#e8480e'], [1.1, '#ffd070']] as const) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(x - 18, y - 4);
+    ctx.lineTo(x - 10, y - 2);
+    ctx.lineTo(x - 4, y + 2);
+    ctx.lineTo(x + 4, y - 3);
+    ctx.lineTo(x + 11, y + 1);
+    ctx.lineTo(x + 19, y + 4);
+    ctx.moveTo(x - 4, y + 2);
+    ctx.lineTo(x - 1, y + 6);
+    ctx.lineTo(x - 3, y + 11);
+    ctx.stroke();
   }
 }
+
+// --- Neon Night: glowing minerals ---
+function drawGlowRock(x: number, y: number, s: number, color: string, phase: number): void {
+  glow(ctx, x, y - 8 * s, 44 * s, color, 0.45 + Math.sin(time * 2.2 + phase) * 0.15);
+  prop(`glowrock${color}`, 60, 46, (g) => {
+    softShadow(g, 2, 2, 22, 6, 0.6);
+    const rock = outline([[-19, 2], [-15, -15], [-3, -23], [13, -18], [19, 0], [0, 5]]);
+    solid(g, rock, fillOf(g, 'rock', 0, 0, 40, '#3a3652'), 7);
+    g.save();
+    g.clip(rock);
+    g.lineCap = 'round';
+    for (const [w, a] of [[5, 0.35], [2, 1]] as const) {
+      g.strokeStyle = color;
+      g.globalAlpha = a;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(-14, -6);
+      g.lineTo(-6, -12);
+      g.lineTo(0, -8);
+      g.lineTo(5, -17);
+      g.moveTo(0, -8);
+      g.lineTo(9, -3);
+      g.lineTo(15, -7);
+      g.stroke();
+    }
+    g.restore();
+  })(x, y, s);
+}
+function drawCrystal(x: number, y: number, s: number, color: string, phase: number): void {
+  glow(ctx, x, y - 30 * s, 66 * s, color, 0.45 + Math.sin(time * 1.6 + phase) * 0.12);
+  prop(`crystal${color}`, 80, 96, (g) => {
+    softShadow(g, 2, 2, 28, 8, 0.6);
+    for (const [ox, h, w, a] of [[-12, 46, 8, -0.28], [13, 42, 8, 0.3], [0, 70, 11, 0.03]]) {
+      g.save();
+      g.translate(ox, 0);
+      g.rotate(a);
+      solid(g, outline([[-w, 2], [-w, -(h - 13)], [0, -h], [w, -(h - 13)], [w, 2]]), color, 7, 0.8);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath();
+      g.moveTo(-w, -(h - 13));
+      g.lineTo(0, -h);
+      g.lineTo(-w * 0.2, -(h - 18));
+      g.lineTo(-w * 0.2, 2);
+      g.lineTo(-w, 2);
+      g.fill();
+      g.fillStyle = 'rgba(10,5,40,0.35)';
+      g.beginPath();
+      g.moveTo(w * 0.45, -(h - 17));
+      g.lineTo(w, -(h - 13));
+      g.lineTo(w, 2);
+      g.lineTo(w * 0.45, 2);
+      g.fill();
+      g.restore();
+    }
+    for (let i = 0; i < 6; i++) boulder(g, -22 + i * 9, 1 + hash(i, 2) * 3, 5, 3.4, i);
+  })(x, y, s);
+}
+
+// --- Dusty Desert, Soggy Swamp, Thunder Jungle and Moon Crater ---
+function drawCactus(x: number, y: number, s: number): void {
+  const v = Math.floor(hash(x, y) * 2);
+  softShadow(ctx, x + 6 * s, y + 1, 18 * s, 6 * s, 0.4);
+  prop(`cactus${v}`, 70, 90, (g) => {
+    const skin = fillOf(g, 'leather', 0, 0, 30, '#5f8a48');
+    solid(g, tube([[0, 2], [0, -30], [0, -62]], [14, 15, 11]), skin, 5);
+    solid(g, tube(v ? [[0, -24], [16, -26], [18, -46]] : [[0, -30], [-16, -32], [-18, -50]], [8, 8.5, 6.5]), skin, 3.4);
+    if (!v) solid(g, tube([[0, -18], [14, -20], [16, -34]], [7, 7.5, 6]), skin, 3);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = 'rgba(250,244,214,0.75)';
+      g.fillRect(-6 + hash(i, v) * 12, -2 - hash(v, i) * 58, 0.7, 2.4);
+    }
+    if (v) puff(g, 0, -64, 5, '#e0527a', 0.95);
+  })(x, y, s);
+}
+function drawBones(x: number, y: number): void {
+  prop('bones', 80, 50, (g) => {
+    softShadow(g, 2, 1, 28, 6, 0.3);
+    const bone = fillOf(g, 'stone', 0, 0, 40, '#f4ead0');
+    for (let i = 0; i < 5; i++) solid(g, tube([[-20 + i * 9, 1], [-23 + i * 9, -12], [-15 + i * 9, -22 + Math.abs(i - 2) * 2]], [2.8, 2.6, 1.6]), bone, 1.4);
+    solid(g, tube([[-26, 2], [0, -1], [24, 2]], [4, 4.6, 3]), bone, 1.8);
+  })(x, y, 1);
+}
+function drawPond(x: number, y: number, s: number, phase: number): void {
+  prop('pond', 120, 74, (g) => {
+    g.translate(0, -24);
+    solid(g, outline([[-50, 0], [-32, -17], [0, -22], [34, -16], [50, 0], [32, 16], [0, 22], [-34, 17]]), fillOf(g, 'mud', 0, 0, 60, '#4c5232'), 4, 0.1);
+    const water = outline([[-42, 0], [-26, -13], [0, -17], [28, -12], [42, 0], [26, 12], [0, 17], [-28, 13]]);
+    g.fillStyle = '#2a3a26';
+    g.fill(water);
+    g.save();
+    g.clip(water);
+    puff(g, -12, -7, 26, '#9ab48a', 0.4);
+    for (let i = 0; i < 7; i++) solid(g, outline([[-30 + i * 9, hash(i, 1) * 16 - 8], [-25 + i * 9, hash(i, 1) * 16 - 11], [-20 + i * 9, hash(i, 1) * 16 - 8], [-25 + i * 9, hash(i, 1) * 16 - 5]]), '#5f8a3c', 1);
+    g.restore();
+  })(x, y + 24 * s, s);
+  const b = (time * 0.5 + phase) % 1;
+  ctx.strokeStyle = `rgba(200,220,170,${0.5 * (1 - b)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(x + 9 * s, y + 2, b * 16 * s, b * 7 * s, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+function drawPalm(x: number, y: number, s: number): void {
+  softShadow(ctx, x + 6 * s, y + 1, 36 * s, 11 * s, 0.45);
+  tree(ctx, x, y + 3, 120 * s, Math.floor(hash(x, y) * 4), hash(y, x) < 0.7 ? 'palm' : 'broad');
+}
+function drawCrater(x: number, y: number, s: number): void {
+  prop('crater', 130, 90, (g) => {
+    g.translate(0, -30);
+    solid(g, outline([[-52, 0], [-36, -20], [0, -27], [36, -20], [52, 0], [36, 20], [0, 27], [-36, 20]]), fillOf(g, 'moon', 0, 0, 80, '#d4d4d8'), 7, 0.1);
+    const pit = outline([[-40, 1], [-28, -14], [0, -19], [28, -14], [40, 1], [28, 16], [0, 21], [-28, 16]]);
+    g.fillStyle = fillOf(g, 'moon', 30, 10, 80, '#6e6e76');
+    g.fill(pit);
+    g.save();
+    g.clip(pit);
+    puff(g, -20, -16, 34, '#0c0c12', 0.6);
+    puff(g, 22, 16, 26, '#f0f0f4', 0.3);
+    g.restore();
+  })(x, y + 30 * s, s);
+}
+
+/** What each map is made of. */
+const GROUND: Record<MapKind, { land: [Material, string?]; beyond: [Material, string?]; nest: [Material, string?]; rock: [Material, string?] }> = {
+  grass: { land: ['grass', '#b9d07a'], beyond: ['grass', '#6f8f4a'], nest: ['sand', '#cdb07c'], rock: ['stone', '#d8d0c0'] },
+  ice: { land: ['snow'], beyond: ['ice', '#8fb4cb'], nest: ['ice', '#cfe2ee'], rock: ['ice', '#a9d2e6'] },
+  lava: { land: ['rock', '#574743'], beyond: ['lava'], nest: ['dirt', '#7a625a'], rock: ['rock', '#7a6a70'] },
+  neon: { land: ['moon', '#38335e'], beyond: ['moon', '#15122e'], nest: ['moon', '#544d86'], rock: ['rock', '#6a62a0'] },
+  desert: { land: ['sand', '#e6c48a'], beyond: ['sand', '#b98d55'], nest: ['dirt', '#d9b27c'], rock: ['rock', '#c88f5c'] },
+  swamp: { land: ['mud', '#c4c886'], beyond: ['mud', '#5c6e48'], nest: ['dirt', '#9a8458'], rock: ['stone', '#8a8f70'] },
+  jungle: { land: ['grass', '#a4cc6c'], beyond: ['grass', '#4f7a3e'], nest: ['dirt', '#b08a58'], rock: ['stone', '#98a088'] },
+  moon: { land: ['moon', '#c4c4c8'], beyond: ['moon', '#1c1c26'], nest: ['moon', '#e8e6e0'], rock: ['rock', '#a8a8b0'] },
+};
 
 function drawGround(cam: Vec): void {
   const half = worldHalf();
   const th = THEMES[mapKind()];
   const kind = mapKind();
-  ctx.fillStyle = th.outside;
-  ctx.fillRect(0, 0, W, H);
+  const made = GROUND[kind];
   ctx.save();
   ctx.translate(W / 2, H / 2);
   ctx.scale(scale, scale);
   ctx.translate(-cam.x, -cam.y);
-  ctx.fillStyle = th.ground;
+  const seenW = W / scale + 4;
+  const seenH = H / scale + 4;
+  ctx.fillStyle = fillOf(ctx, made.beyond[0], 0, 0, 320, made.beyond[1]);
+  ctx.fillRect(cam.x - seenW / 2, cam.y - seenH / 2, seenW, seenH);
+  // The land stands a little proud of what lies beyond it.
+  for (let i = 5; i > 0; i--) {
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    ctx.fillRect(-half - i * 7, -half - i * 4, half * 2 + i * 14, half * 2 + i * 12);
+  }
+  ctx.fillStyle = fillOf(ctx, made.land[0], 0, 0, kind === 'grass' || kind === 'jungle' ? 170 : 300, made.land[1]);
   ctx.fillRect(-half, -half, half * 2, half * 2);
+  // Broad patches of lighter and darker land keep the ground from looking tiled.
+  const pg = 460;
+  for (let gy = Math.floor((cam.y - seenH / 2) / pg) - 1; gy <= (cam.y + seenH / 2) / pg + 1; gy++) {
+    for (let gx = Math.floor((cam.x - seenW / 2) / pg) - 1; gx <= (cam.x + seenW / 2) / pg + 1; gx++) {
+      const r = hash(gx + 31, gy + 17);
+      puff(ctx, (gx + r) * pg, (gy + hash(gy, gx + 5)) * pg, 190 + r * 170, r < 0.5 ? '#14100a' : '#fff2cc', r < 0.5 ? 0.2 : 0.13);
+    }
+  }
 
   // Scenery on a fixed grid, only the cells on screen.
   const g = 90;
@@ -1521,18 +1852,23 @@ function drawGround(cam: Vec): void {
         else if (kind === 'ice' && r < 0.45) drawGlacier(x, y, 0.8 + r);
         else if (kind === 'lava') {
           if (r < 0.22) drawObsidian(x, y, 1.2 + r * 2);
-          else if (r > 0.8) blob(x, y, 8, 5, `rgba(255,224,138,${0.5 + Math.sin(time * 3 + ph) * 0.3})`);
+          else if (r > 0.8) glow(ctx, x, y, 34, '#ffd870', 0.5 + Math.sin(time * 3 + ph) * 0.3);
         } else if (kind === 'neon') {
           if (r < 0.4) blob(x, y, 1.6, 1.6, `rgba(255,255,255,${0.4 + Math.sin(time * 2 + ph) * 0.3})`);
           else if (r > 0.9) drawCrystal(x, y, 0.8, NEON[Math.floor(r * 50) % NEON.length], ph);
-        }
+        } else if (kind === 'desert') {
+          if (r < 0.25) boulder(ctx, x, y, 40 + r * 90, 30 + r * 60, r * 100);
+          else if (r < 0.4) drawCactus(x, y, 0.8 + r);
+        } else if (kind === 'swamp' && r < 0.5) drawTree(x, y, 0.9 + r);
+        else if (kind === 'jungle' && r < 0.62) drawPalm(x, y, 0.9 + r);
+        else if (kind === 'moon' && r < 0.4) blob(x, y, 1.5, 1.5, `rgba(255,255,255,${0.5 + Math.sin(time * 2 + ph) * 0.3})`);
         continue;
       }
       if (Math.hypot(x, y) < baseR() + 40) continue;
       if (kind === 'grass') {
         if (r < 0.28) drawTuft(x, y);
         else if (r < 0.36) drawFlower(x, y, r < 0.32 ? '#fff' : '#ffd1e8');
-        else if (r < 0.39) blob(x, y, 14, 9, '#a7a39a', '#6d6a63');
+        else if (r < 0.39) boulder(ctx, x, y, 15, 10, r * 100);
         else if (r < 0.46) drawBush(x, y, 0.8 + (r - 0.39) * 5, r < 0.42);
         else if (r < 0.52) drawFern(x, y, 0.9 + (r - 0.46) * 4);
         else if (r < 0.55) drawFlower(x, y, '#9fd0ff');
@@ -1540,76 +1876,97 @@ function drawGround(cam: Vec): void {
       } else if (kind === 'ice') {
         if (r < 0.14) drawDrift(x, y, 0.8 + r * 3);
         else if (r < 0.22) drawIceCrystal(x, y);
-        else if (r < 0.26) blob(x, y, 22, 10, '#cfe9f8', '#a5cfe8');
+        else if (r < 0.26) drawIcePatch(x, y);
         else if (r > 0.9) drawGlacier(x, y, 0.6 + (r - 0.9) * 4);
       } else if (kind === 'lava') {
         if (r < 0.12) drawObsidian(x, y, 0.7 + r * 3);
         else if (r < 0.2) drawLavaCrack(x, y, ph);
-        else if (r < 0.24) blob(x, y, 5, 3, '#5c4a48');
+        else if (r < 0.24) boulder(ctx, x, y, 9, 6, r * 100);
         else if (r > 0.9) drawLavaPool(x, y, 0.8 + (r - 0.9) * 4, ph);
+      } else if (kind === 'desert') {
+        if (r < 0.06) drawBones(x, y);
+        else if (r < 0.16) boulder(ctx, x, y, 10 + r * 60, 7 + r * 40, r * 100);
+        else if (r < 0.2) drawTuft(x, y);
+        else if (r > 0.88) drawCactus(x, y, 0.7 + (r - 0.88) * 5);
+      } else if (kind === 'swamp') {
+        if (r < 0.14) drawTuft(x, y);
+        else if (r < 0.24) drawFern(x, y, 0.8 + (r - 0.14) * 4);
+        else if (r < 0.27) boulder(ctx, x, y, 13, 9, r * 100);
+        else if (r > 0.86 && r < 0.95) drawPond(x, y, 0.8 + (r - 0.86) * 6, ph);
+        else if (r >= 0.95) drawTree(x, y, 0.7 + (r - 0.95) * 8);
+      } else if (kind === 'jungle') {
+        if (r < 0.2) drawFern(x, y, 0.9 + r * 2);
+        else if (r < 0.32) drawTuft(x, y);
+        else if (r < 0.38) drawFlower(x, y, r < 0.35 ? '#ff7a5a' : '#c78aff');
+        else if (r < 0.46) drawBush(x, y, 0.9 + (r - 0.38) * 5, r < 0.41);
+        else if (r < 0.5) boulder(ctx, x, y, 17, 12, r * 100);
+        else if (r > 0.88) drawPalm(x, y, 0.75 + (r - 0.88) * 4);
+      } else if (kind === 'moon') {
+        if (r < 0.1) boulder(ctx, x, y, 8 + r * 120, 6 + r * 80, r * 100);
+        else if (r > 0.86) drawCrater(x, y, 0.4 + (r - 0.86) * 6);
       } else {
         if (r < 0.16) drawGlowRock(x, y, 0.7 + r * 2, NEON[Math.floor(r * 97) % NEON.length], ph);
-        else if (r < 0.2) blob(x, y, 2.5, 2.5, NEON[Math.floor(r * 131) % NEON.length]);
+        else if (r < 0.2) glow(ctx, x, y, 12, NEON[Math.floor(r * 131) % NEON.length], 0.9);
         else if (r > 0.96) drawCrystal(x, y, 0.7, NEON[Math.floor(r * 71) % NEON.length], ph);
       }
     }
   }
 
-  // Edge of the area.
-  ctx.strokeStyle = th.fence;
-  ctx.lineWidth = 8;
-  ctx.setLineDash([24, 12]);
-  ctx.strokeRect(-half, -half, half * 2, half * 2);
-  ctx.setLineDash([]);
+  drawFence(half, cam, kind);
 
-  // The base: a nest with a ring of rocks.
+  // The base: a nest with a ring of boulders.
   const br = baseR();
-  ctx.fillStyle = th.nest;
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath();
+  ctx.arc(BASE.x, BASE.y + 4, br + 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = fillOf(ctx, made.nest[0], 0, 0, 220, made.nest[1]);
   ctx.beginPath();
   ctx.arc(BASE.x, BASE.y, br, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.beginPath();
-  ctx.arc(BASE.x, BASE.y, br * 0.6, 0, Math.PI * 2);
-  ctx.fill();
+  puff(ctx, BASE.x, BASE.y, br * 0.9, '#fff0cc', 0.3);
   const n = Math.round(br / 9);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    ctx.fillStyle = i % 2 ? th.rockA : th.rockB;
-    ctx.strokeStyle = th.rockLine;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(BASE.x + Math.cos(a) * br, BASE.y + Math.sin(a) * br, 13, 10, a, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const k = i % 2 ? i : n - i; // back to front is close enough around a ring
+    const bx = BASE.x + Math.cos(a) * br;
+    const by = BASE.y + Math.sin(a) * br;
+    prop(`ring${kind}${k % 4}`, 44, 40, (g) => {
+      softShadow(g, 2, 0, 16, 7, 0.45);
+      solid(g, outline([[-14, 0], [-13, -9], [-5, -14 - (k % 3) * 2], [6, -13], [14, -6], [13, 2], [0, 5]]), fillOf(g, made.rock[0], (k % 4) * 23, 0, 40, made.rock[1]), 5);
+    })(bx, by + 5, 1);
   }
-  // A big egg nest and a flag in the middle.
-  ctx.fillStyle = '#b07a3e';
-  ctx.beginPath();
-  ctx.ellipse(BASE.x - 40, BASE.y - 40, 34, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = ['#fff7e0', '#e0f5ff', '#ffe8f0'][i];
-    ctx.strokeStyle = '#7a6040';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(BASE.x - 58 + i * 18, BASE.y - 50, 8, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.strokeStyle = '#5b3a1a';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(BASE.x + 50, BASE.y - 30);
-  ctx.lineTo(BASE.x + 50, BASE.y - 100);
-  ctx.stroke();
-  ctx.fillStyle = '#ff7a2f';
-  ctx.beginPath();
-  ctx.moveTo(BASE.x + 52, BASE.y - 100);
-  ctx.lineTo(BASE.x + 90, BASE.y - 88 + Math.sin(time * 4) * 3);
-  ctx.lineTo(BASE.x + 52, BASE.y - 76);
-  ctx.closePath();
-  ctx.fill();
+  // Eggs in a woven nest, and a flag.
+  prop('eggs', 110, 80, (g) => {
+    softShadow(g, 3, 0, 44, 12, 0.45);
+    g.lineCap = 'round';
+    const twigs = (from: number, to: number) => {
+      for (let i = from; i < to; i++) {
+        const a = hash(i, 1) * Math.PI * 2;
+        const x = Math.cos(a) * 32;
+        const y = -13 + Math.sin(a) * 10 + hash(i, 3) * 6;
+        if ((Math.sin(a) > 0) === (from === 0)) continue;
+        g.strokeStyle = `hsl(${26 + hash(i, 5) * 14},${35 + hash(i, 6) * 15}%,${18 + hash(i, 7) * 28}%)`;
+        g.lineWidth = 1 + hash(i, 8) * 1.4;
+        g.beginPath();
+        g.moveTo(x - Math.sin(a) * 13, y + Math.cos(a) * 5 - 2);
+        g.quadraticCurveTo(x, y + 3, x + Math.sin(a) * 13, y - Math.cos(a) * 5 + (hash(i, 9) - 0.5) * 6);
+        g.stroke();
+      }
+    };
+    solid(g, outline([[-36, -12], [-20, -22], [18, -22], [36, -12], [24, 0], [-24, 0]]), '#4a3320', 5);
+    twigs(0, 150);
+    for (let i = 0; i < 3; i++) {
+      const ex = -18 + i * 18;
+      solid(g, outline([[ex - 9, -20], [ex - 7, -31], [ex, -39], [ex + 7, -31], [ex + 9, -20], [ex, -12]]), ['#e8dcc0', '#cfd9d2', '#e2cdbc'][i], 6, 0.35);
+      for (let k = 0; k < 16; k++) puff(g, ex + (hash(k, i) - 0.5) * 13, -22 - hash(i, k) * 12, 0.8 + hash(k, 4), '#5e4a34', 0.7);
+    }
+    twigs(150, 420);
+  })(BASE.x - 40, BASE.y - 32, 1);
+  softShadow(ctx, BASE.x + 52, BASE.y - 29, 9, 4, 0.45);
+  solid(ctx, tube([[BASE.x + 50, BASE.y - 29], [BASE.x + 50, BASE.y - 104]], [5, 3.6]), fillOf(ctx, 'wood', 0, 0, 30, '#8a6238'), 2);
+  const fl = (u: number) => Math.sin(time * 4 - u * 4) * 3 * u;
+  solid(ctx, outline([[BASE.x + 51, BASE.y - 101], [BASE.x + 66, BASE.y - 98 + fl(0.5)], [BASE.x + 92, BASE.y - 89 + fl(1)], [BASE.x + 66, BASE.y - 82 + fl(0.5)], [BASE.x + 51, BASE.y - 76]]), fillOf(ctx, 'cloth', 0, 0, 24, '#c9541c'), 4);
   ctx.fillStyle = th.label;
   ctx.font = '900 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -1625,7 +1982,7 @@ function drawGround(cam: Vec): void {
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    const k = barrierHits / RULES.barrierHits;
+    const k = barrierHits / wallMax();
     ctx.strokeStyle = `rgba(140,220,255,${0.25 + 0.35 * k + Math.sin(time * 3) * 0.08})`;
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -1651,24 +2008,49 @@ function drawGround(cam: Vec): void {
   ctx.restore();
 }
 
+/** The boundary: split rails on grass, and stones or lights elsewhere. Only the part on screen is drawn. */
+function drawFence(half: number, cam: Vec, kind: MapKind): void {
+  const vw = W / scale / 2 + 60;
+  const vh = H / scale / 2 + 60;
+  const gap = 58;
+  const post = (x: number, y: number, flat: boolean) => {
+    if (kind === 'grass' || kind === 'jungle' || kind === 'swamp') {
+      if (flat) for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x + gap, y + dy + 1]], [5, 4.4]), fillOf(ctx, 'wood', 0, 0, 40, '#8f6a42'), 2);
+      else for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x, y + gap + dy]], [4, 4]), fillOf(ctx, 'wood', 0, 0, 40, '#7c5a36'), 2);
+      softShadow(ctx, x + 2, y + 1, 8, 4, 0.4);
+      solid(ctx, tube([[x, y + 1], [x, y - 33]], [8.4, 7.4]), fillOf(ctx, 'bark', x * 0.3, 0, 30, '#8a6844'), 3);
+    } else if (kind === 'neon') {
+      drawGlowRock(x, y, 0.7, NEON[1], x + y);
+    } else if (kind === 'ice') drawIceWall(x, y);
+    else boulder(ctx, x, y, 26, 18, Math.abs(Math.round(x + y)) % 7);
+  };
+  for (const side of [-half, half]) {
+    if (Math.abs(side - cam.y) < vh) for (let x = Math.max(-half, Math.floor((cam.x - vw) / gap) * gap); x < Math.min(half, cam.x + vw); x += gap) post(x, side, true);
+    if (Math.abs(side - cam.x) < vw) for (let y = Math.max(-half, Math.floor((cam.y - vh) / gap) * gap); y < Math.min(half, cam.y + vh); y += gap) post(side, y, false);
+  }
+}
+function drawIceWall(x: number, y: number): void {
+  prop('icewall', 70, 46, (g) => {
+    softShadow(g, 3, 1, 32, 9, 0.35);
+    solid(g, outline([[-32, 1], [-30, -14], [-12, -24], [8, -19], [28, -22], [33, -4], [30, 4], [0, 7]]), fillOf(g, 'ice', 0, 0, 60, '#a6cde2'), 7, 0.5);
+    solid(g, outline([[-30, -15], [-12, -26], [8, -21], [29, -23], [20, -17], [2, -14], [-14, -17]]), fillOf(g, 'snow', 0, 0, 40), 3);
+  })(x, y, 1);
+}
+
 /** Falling snow on Cold Ice, drawn over everything in screen space. */
 function drawWeather(): void {
+  weather(ctx, W, H, time, MAPS[mapNo % MAPS.length].mood, 0, 0.5);
   if (mapKind() !== 'ice') return;
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 90; i++) {
+    const near = hash(i, 5);
     const sx = (hash(i, 3) * W + Math.sin(time + i) * 20 + time * 15) % W;
-    const sy = (hash(i, 9) * H + time * (40 + hash(i, 1) * 40)) % H;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.5 + hash(i, 5) * 2, 0, Math.PI * 2);
-    ctx.fill();
+    const sy = (hash(i, 9) * H + time * (40 + near * 70)) % H;
+    puff(ctx, sx, sy, 2 + near * 3.4, '#ffffff', 0.5 + near * 0.4);
   }
 }
 
 function shadow(x: number, y: number, r: number): void {
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.35, 0, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, x + r * 0.12, y, r * 1.15, r * 0.42, 0.5);
 }
 
 function drawBar(x: number, y: number, w: number, frac: number, color: string): void {
@@ -1700,6 +2082,16 @@ function drawWorld(cam: Vec): void {
     list.push({
       y: h.y,
       draw: () => {
+        if (h.kind === 'boss') {
+          shadow(h.x, h.y, 46);
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.scale(h.face * 2.5, 2.5);
+          drawBoss(ctx, mapNo % MAPS.length, h.walk, h.swing, h.hurtT > 0);
+          ctx.restore();
+          drawBar(h.x, h.y - 200, 110, h.hp / h.maxHp, '#ff4b3b');
+          return;
+        }
         const big = h.kind === 'strong' ? 1.35 : h.kind === 'gold' ? 1.1 : 1;
         shadow(h.x, h.y, 16 * big);
         ctx.save();
@@ -1726,7 +2118,7 @@ function drawWorld(cam: Vec): void {
         ctx.scale(h.face * 0.7, 0.7);
         drawDino(ctx, HELPER_LOOK, { walk: h.walk, mouth: h.biteT > 0 ? 1 : 0, flash: h.hurtT > 0 });
         ctx.restore();
-        if (h.hp < RULES.helperHealth) drawBar(h.x, h.y - 62, 30, h.hp / RULES.helperHealth, '#4ade80');
+        if (h.hp < helperMax()) drawBar(h.x, h.y - 62, 30, h.hp / helperMax(), '#4ade80');
       },
     });
   }
@@ -1750,10 +2142,7 @@ function drawWorld(cam: Vec): void {
         const s = 1 + morph * 0.12;
         shadow(p.x, p.y, 30 * s);
         if (morph >= 3) {
-          ctx.fillStyle = `rgba(200,150,255,${0.18 + Math.sin(time * 4) * 0.08})`;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y - 35 * s, 55 * s, 0, Math.PI * 2);
-          ctx.fill();
+          glow(ctx, p.x, p.y - 38 * s, 74 * s, '#b98aff', 0.45 + Math.sin(time * 4) * 0.15);
         }
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -1783,19 +2172,11 @@ function drawWorld(cam: Vec): void {
   for (const f of fx) {
     const k = f.t / f.life;
     if (f.kind === 'poof') {
-      ctx.fillStyle = `rgba(255,255,255,${1 - k})`;
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const r = 10 + k * 34;
-        ctx.beginPath();
-        ctx.arc(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.7, 14 * (1 - k * 0.5), 0, Math.PI * 2);
-        ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + f.x;
+        const r = 8 + k * 36;
+        puff(ctx, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.6 - k * 12, 15 + k * 16, i % 2 ? '#d9ccb2' : '#b8a88c', (1 - k) * 0.7);
       }
-      ctx.fillStyle = `rgba(255,220,80,${1 - k})`;
-      ctx.font = '700 18px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('★', f.x - 18, f.y - 20 - k * 20);
-      ctx.fillText('★', f.x + 18, f.y - 14 - k * 24);
     } else if (f.kind === 'ring') {
       ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
       ctx.lineWidth = 10 * (1 - k) + 2;
@@ -1865,11 +2246,7 @@ function drawBaseArrow(cam: Vec): void {
   ctx.beginPath();
   ctx.arc(0, 0, 24, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ff7a2f';
-  ctx.font = '22px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('🏠', 0, 1);
+  icon(ctx, '🏠', 0, 0, 34);
   ctx.rotate(a);
   ctx.beginPath();
   ctx.moveTo(34, 0);
@@ -1903,6 +2280,8 @@ let guestWaveLeft = 0;
 const waveLeft = () => (net.role === 'guest' ? guestWaveLeft : waveQueue + humans.filter((h) => h.wave).length);
 function wavePillText(): string {
   const live = waveLeft();
+  const boss = humans.find((h) => h.kind === 'boss');
+  if (boss) return `${bossName()}: ${Math.ceil((boss.hp / boss.maxHp) * 100)}%`;
   if (live > 0) return `Wave ${waveNo}/${RULES.wavesPerMap}: ${live} left`;
   if (waveNo >= RULES.wavesPerMap) return 'Map cleared!';
   const t = Math.ceil(waveT);
@@ -1912,7 +2291,7 @@ function updateHud(): void {
   const atBase = !player.dead && inBase(player);
   const waveLabel = wavePillText();
   const meat = player.meat;
-  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${players.length}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}`;
+  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${players.length}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}|${jobNo}|${jobGot}`;
   if (key === hudKey) return;
   hudKey = key;
   $('baseText').textContent = fmt(baseHp);
@@ -1921,6 +2300,8 @@ function updateHud(): void {
   baseBar.style.background = barrierBroken > 0 ? '#e5484d' : '#3b9bff';
   $('mapText').textContent = mapName();
   $('waveText').textContent = waveLabel;
+  const j = job();
+  $('jobText').textContent = `${j.text} ${fmt(Math.min(jobGot, j.need))}/${fmt(j.need)} (+${fmt(j.pay)})`;
   $('hpText').textContent = `${Math.ceil(player.hp)}/${maxHp()}`;
   ($('hud').querySelector('.hp .bar i') as HTMLElement).style.width = `${(player.hp / maxHp()) * 100}%`;
   $('meatText').textContent = fmt(meat);
@@ -1928,7 +2309,7 @@ function updateHud(): void {
   $('inviteText').textContent = players.length > 1 ? String(players.length) : net.role === 'guest' ? '' : 'Friends';
   shopBtn.hidden = !atBase;
   sellBtn.hidden = !atBase || meat === 0;
-  sellBtn.innerHTML = `Sell ${fmt(meat)} ${MEAT_SVG} → ${fmt(meat * RULES.coinsPerMeat)} ${COIN_SVG}`;
+  sellBtn.innerHTML = `Sell ${fmt(meat)} ${MEAT_PIC} → ${fmt(meat * RULES.coinsPerMeat)} ${COIN_PIC}`;
   helpEl.hidden = !atBase;
   helpEl.textContent = atBase ? (barrierBroken > 0 ? 'Barrier is down! Your base is not safe!' : 'Safe in your base. Healing!') : '';
   if (!atBase && !shopEl.hidden) closeShop();
@@ -1947,7 +2328,7 @@ type GuestMsg =
   | { t: 'buy'; id: string; many: boolean };
 interface Snap {
   t: 's';
-  /** coins, morph, area, mapNo, waveNo, waveT, wave humans left, baseHp, barrierHits, barrierBroken, turrets, helpers, waveEvery */
+  /** coins, morph, area, mapNo, waveNo, waveT, wave humans left, baseHp, barrierHits, barrierBroken, turrets, helpers, waveEvery, teeth, tough, wall, legs, jobNo, jobGot */
   g: number[];
   /** hp, dead, meat, spawnN, x, y, hurt */
   you: number[];
@@ -1965,7 +2346,7 @@ const MAX_PLAYERS = 8;
 const SNAP_EVERY = 1 / 15;
 const VIEW = 1300; // how far from a friend's dino the host sends humans, helpers and meat
 const FX_KINDS: Fx['kind'][] = ['poof', 'ring', 'text', 'crack'];
-const KINDS: HumanKind[] = ['normal', 'strong', 'gold'];
+const KINDS: HumanKind[] = ['normal', 'strong', 'gold', 'boss'];
 let snapT = 0;
 const r1 = (n: number) => Math.round(n);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -2039,7 +2420,7 @@ function sendSnaps(): void {
   for (const f of newFx) f.sent = true;
   const events = outEvents;
   outEvents = [];
-  const g = [coins, morph, area, mapNo, waveNo, r2(waveT), waveLeft(), baseHp, barrierHits, r2(barrierBroken), turrets, helpers.length, waveEvery];
+  const g = [coins, morph, area, mapNo, waveNo, r2(waveT), waveLeft(), baseHp, barrierHits, r2(barrierBroken), turrets, helpers.length, waveEvery, teeth, tough, wall, legs, jobNo, jobGot];
   const T = turretList.map((t) => [r2(t.aim), t.firing > 0 ? 1 : 0]);
   for (const [link, me] of net.links) {
     const near = (v: Vec) => Math.abs(v.x - me.x) < VIEW && Math.abs(v.y - me.y) < VIEW;
@@ -2049,7 +2430,7 @@ function sendSnaps(): void {
       you: [r2(me.hp), me.dead > 0 ? 1 : 0, me.meat, me.spawnN, r1(me.x), r1(me.y), me.hurtT > 0 ? 1 : 0],
       P: players.filter((o) => o !== me).map((o) => [o.id, r1(o.x), r1(o.y), o.face, o.walk > 0 ? 1 : 0, o.biteT > 0 ? 1 : 0, o.hurtT > 0 ? 1 : 0, r2(o.hp), o.dead > 0 ? 1 : 0]),
       H: humans.filter(near).map((h) => [h.id, r1(h.x), r1(h.y), KINDS.indexOf(h.kind), h.look, h.face, h.walk > 0 ? 1 : 0, r2(h.swing), h.hurtT > 0 ? 1 : 0, r2(h.hp / h.maxHp), h.wave ? 1 : 0]),
-      D: helpers.filter(near).map((d) => [d.id, r1(d.x), r1(d.y), d.face, d.walk > 0 ? 1 : 0, d.biteT > 0 ? 1 : 0, d.hurtT > 0 ? 1 : 0, r2(d.hp / RULES.helperHealth)]),
+      D: helpers.filter(near).map((d) => [d.id, r1(d.x), r1(d.y), d.face, d.walk > 0 ? 1 : 0, d.biteT > 0 ? 1 : 0, d.hurtT > 0 ? 1 : 0, r2(d.hp / helperMax())]),
       M: meats.filter(near).flatMap((m) => [r1(m.x), r1(m.y)]),
       T,
       F: newFx.filter(near).map((f) => [FX_KINDS.indexOf(f.kind), r1(f.x), r1(f.y), r2(f.t), f.life, f.text, f.color]),
@@ -2137,6 +2518,7 @@ function applySnap(m: Snap): void {
   [coins, morph, area, mapNo, waveNo, waveT, guestWaveLeft, baseHp, barrierHits, barrierBroken, turrets] = m.g;
   waveEvery = m.g[12];
   const helperCount = m.g[11];
+  [teeth, tough, wall, legs, jobNo, jobGot] = m.g.slice(13);
   const [hp, dead, meat, spawnN, x, y, hurt] = m.you;
   player.hp = hp;
   player.dead = dead;
@@ -2186,7 +2568,7 @@ function applySnap(m: Snap): void {
       d.moving = !!row[4];
       if (row[5]) d.biteT = 0.15;
       if (row[6]) d.hurtT = 0.15;
-      d.hp = row[7] * RULES.helperHealth;
+      d.hp = row[7] * helperMax();
     },
   );
   // The shop counts every helper, but only the ones nearby are drawn.
@@ -2209,7 +2591,7 @@ function applySnap(m: Snap): void {
     else if (e.k === 'banner') banner(e.a, e.b ?? '');
     else if (e.k === 'sfx' && e.a in sfx) sfx[e.a as SoundName]();
   }
-  const key = `${coins}|${player.meat}|${morph}|${area}|${turrets}|${helperCount}`;
+  const key = `${coins}|${player.meat}|${morph}|${area}|${turrets}|${helperCount}|${teeth}|${tough}|${wall}|${legs}`;
   if (key !== shopKey) {
     shopKey = key;
     if (!shopEl.hidden) renderShop();
@@ -2333,6 +2715,7 @@ function frame(now: number): void {
   drawGround(cam);
   drawWorld(cam);
   drawWeather();
+  finish(ctx, W, H, mapKind() === 'neon' ? 'rgba(138,125,255,0.14)' : mapKind() === 'lava' ? 'rgba(255,140,70,0.18)' : 'rgba(255,226,170,0.2)', mapKind() === 'neon' ? 0.45 : 0.3);
   if (running) {
     drawBaseArrow(cam);
     drawJoystick();
@@ -2457,9 +2840,14 @@ if (new URLSearchParams(location.search).has('debug')) {
       waveT = 0.01;
     },
     nextMap,
+    boss: spawnBoss,
+    job: didJob,
     setBase(hp: number) {
       baseHp = hp;
     },
     meats: () => meats,
   };
 }
+
+surfaces({ paper: ['snow', '#efe3c8'], hide: ['leather', '#8a5a34'], stone: ['rock', '#a89c88'] });
+realize();

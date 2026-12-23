@@ -1,7 +1,9 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Snap } from './game';
-import { FINISH, TIME_LIMIT } from './level';
+import { FINISH, TIME_LIMIT, LEVELS, setLevel } from './level';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -41,12 +43,17 @@ function paintSwatches() {
 paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Ninja';
 
+const campaign = new Campaign('ninja-rooftops', LEVELS, $('solo'));
+/** The level now being played (or last played). */
+let playing = 0;
+
 function showBest() {
-  const t = Number(localStorage.getItem('ninja-rooftops-best-time') || 0);
-  const d = Number(localStorage.getItem('ninja-rooftops-best-dist') || 0);
+  const t = Number(localStorage.getItem(campaign.key('ninja-rooftops-best-time')) || 0);
+  const d = Number(localStorage.getItem(campaign.key('ninja-rooftops-best-dist')) || 0);
   $('best').textContent = t ? `Your best solo run: ${t.toFixed(1)} s` : d ? `Your furthest solo run: ${Math.round(d / 10)} m` : '';
 }
 showBest();
+campaign.onPick = showBest;
 
 // ---- the room ----
 
@@ -76,7 +83,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Racer[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; level: number; racers: number[] }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'star'; from?: number; x: number; y: number; dir: number }
@@ -95,7 +102,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRace(Math.floor(Math.random() * 2 ** 31), campaign.pick, [0]);
 };
 
 $('host').onclick = async () => {
@@ -216,8 +223,9 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRace(seed, ids);
+  const level = campaign.pick;
+  sendAll({ t: 'start', seed, level, racers: ids });
+  beginRace(seed, level, ids);
   sendLobby();
 }
 
@@ -246,7 +254,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRace(m.seed, m.level, m.racers);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -262,8 +270,9 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(seed: number, ids: number[]) {
+function beginRace(seed: number, level: number, ids: number[]) {
   race?.stop();
+  playing = setLevel(level);
   racing = true;
   racers = ids.slice();
   outcomes.clear();
@@ -272,6 +281,7 @@ function beginRace(seed: number, ids: number[]) {
   const others = roster.filter(r => ids.includes(r.id) && r.id !== myId);
   race = new Race({ canvas, seed, me, others, stars: mode !== 'solo', onOutcome: o => onMyOutcome(o), onThrow: throwStar });
   race.start();
+  race.show(campaign.title(playing), 3);
   // for automated playtests: ?test puts the race on window
   if (new URLSearchParams(location.search).has('test')) (window as unknown as { race: Race }).race = race;
   showScreen(null);
@@ -291,11 +301,11 @@ function throwStar(x: number, y: number, dir: number) {
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
     if (o.finished) {
-      const prev = Number(localStorage.getItem('ninja-rooftops-best-time') || 0);
-      if (!prev || o.time < prev) localStorage.setItem('ninja-rooftops-best-time', String(o.time));
+      const prev = Number(localStorage.getItem(campaign.key('ninja-rooftops-best-time', playing)) || 0);
+      if (!prev || o.time < prev) localStorage.setItem(campaign.key('ninja-rooftops-best-time', playing), String(o.time));
     } else {
-      const prev = Number(localStorage.getItem('ninja-rooftops-best-dist') || 0);
-      if (o.best > prev) localStorage.setItem('ninja-rooftops-best-dist', String(o.best));
+      const prev = Number(localStorage.getItem(campaign.key('ninja-rooftops-best-dist', playing)) || 0);
+      if (o.best > prev) localStorage.setItem(campaign.key('ninja-rooftops-best-dist', playing), String(o.best));
     }
     setTimeout(() => finish([[0, o]]), o.finished ? 2200 : 1400);
   } else if (mode === 'host') {
@@ -359,8 +369,11 @@ function finish(res: [number, Outcome][]) {
   const mine = res.find(([id]) => id === myId)?.[1];
   const won = sorted[0]?.[0] === myId && sorted[0][1].finished;
   $('res-title').textContent =
-    mode === 'solo' ? (mine?.finished ? 'You made it! 🔔' : 'Out of time! ⏰') : won ? 'You won! 🏆' : mine?.finished ? 'You made it! 🔔' : 'Race over';
+    mode === 'solo' ? (mine?.finished ? 'You made it! 🔔' : LEVELS[playing].shadow && mine && mine.time < TIME_LIMIT ? 'The Shadow won this time!' : 'Out of time! ⏰') : won ? 'You won! 🏆' : mine?.finished ? 'You made it! 🔔' : 'Race over';
   msg(mode === 'guest' ? 'Waiting for the host to start the next race…' : mine?.finished && mine.kos === 0 ? 'No knockouts. True ninja! 🥷' : '', 'res-msg');
+  // finishing opens the next level, and the button goes straight there
+  const more = mine?.finished ? campaign.win(playing) : false;
+  $('again').textContent = more ? '🥷 Next level' : '🥷 Race again';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -511,3 +524,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

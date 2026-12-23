@@ -1,6 +1,6 @@
 import './style.css';
 import QRCode from 'qrcode';
-import {
+import { dayKind, nextRank, rankOf,
   Hotel,
   MAX_ROOMS,
   MAX_WAITING,
@@ -13,11 +13,16 @@ import {
 } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#a8703c'], dark: ['wood', '#6d4022'], paper: ['snow', '#f7eeda'], wall: ['snow', '#d9c49a'], brass: ['metal', '#d8b04c'], floor: ['wood', '#c08a54'] });
 
 // Screens, the room, and drawing the hotel. Solo keeps your hotel from day to day; with friends
 // everyone starts a fresh hotel at the same moment and the most coins earned in the day wins.
 
 const DAY = 150;
+/** Friends play one longer day, so there is time to grow the hotel. */
+const FRIENDS_DAY = 240;
 const COLORS = ['#ff5a5f', '#3ea6ff', '#ffb000', '#3fbf5a', '#b06bff', '#ff8a1c', '#ff5fb0', '#17c3b2'];
 const SAVE_KEY = 'pet-hotel-save';
 const TEST = new URLSearchParams(location.search).has('test');
@@ -64,7 +69,7 @@ function loadSave(): SaveData | null {
 
 function paintTitle() {
   const s = loadSave();
-  $('solo').textContent = s ? `▶ Play solo (day ${s.day})` : '▶ Play solo';
+  $('solo').textContent = s ? `▶ Play solo (day ${s.day}, ⭐ ${s.stars ?? 0})` : '▶ Play solo';
   $('restart').hidden = !s;
   const best = Number(localStorage.getItem('pet-hotel-best') || 0);
   $('best').textContent = best ? `Your best solo day: 🪙 ${best}` : '';
@@ -313,14 +318,18 @@ function beginDay(seed: number, ids: number[], save?: SaveData) {
   players = ids.slice();
   finals.clear();
   latest.clear();
-  hotel = new Hotel(seed, DAY, mode === 'solo' ? save : undefined);
+  hotel = new Hotel(seed, mode === 'solo' ? DAY : FRIENDS_DAY, mode === 'solo' ? save : undefined);
   if (TEST) (window as unknown as { hotel: Hotel }).hotel = hotel;
   buildRooms();
   paintTools();
   showScreen(null);
   $('play').hidden = false;
   $('board').hidden = mode === 'solo';
-  toast(mode === 'solo' ? `Day ${hotel.day}! 🛎️` : 'Hotels are open! 🛎️', 1400);
+  const k = hotel.kind;
+  if (mode !== 'solo') toast('Hotels are open! 🛎️', 1400);
+  else if (k.note) toast(`Day ${hotel.day}: ${k.emoji} ${k.name}! ${k.note}`, 4200);
+  else toast(`Day ${hotel.day}! Earn 🪙 ${hotel.goal} today 🛎️`, 1900);
+  $('goal-stat').hidden = mode !== 'solo';
   lastFrame = performance.now();
   lastBeep = 0;
   cancelAnimationFrame(raf);
@@ -355,9 +364,17 @@ function frame(now: number) {
   }
 }
 
+let lastStars = 0;
+let lastGoal = 0;
+
 function onDayDone() {
   const h = hotel!;
   const s = h.score();
+  if (mode === 'solo') {
+    lastStars = h.dayStars();
+    h.stars += lastStars;
+    lastGoal = h.goal;
+  }
   closeShop();
   toast('Time’s up! 🌙', 1500);
   if (mode === 'solo') {
@@ -433,8 +450,13 @@ function finish(res: [number, Score][]) {
   const won = sorted[0]?.[0] === myId;
   if (wasSolo) {
     const s = res[0][1];
-    $('res-title').textContent = `Day ${day} done! ${s[2] === 0 && s[1] > 0 ? '🌟' : '🌙'}`;
-    msg(s[2] === 0 && s[1] > 0 ? 'Every pet left happy. Amazing!' : 'Your hotel is saved. Ready for tomorrow?', 'res-msg');
+    const all = loadSave()?.stars ?? 0;
+    const up = nextRank(all);
+    const next = dayKind(day + 1);
+    $('res-title').textContent = `Day ${day} done! ${'⭐'.repeat(lastStars) || '🌙'}`;
+    const how = lastStars === 3 ? 'Three stars. Amazing!' : lastStars ? 'More coins and no grumpy pets give more stars.' : `You needed 🪙 ${lastGoal} for a star. Try again tomorrow!`;
+    const rank = lastStars && rankOf(all) !== rankOf(all - lastStars) ? `🏆 You are now a ${rankOf(all).toLowerCase()}!` : `${rankOf(all)}, ⭐ ${all}${up ? ` (${up[1].toLowerCase()} at ${up[0]})` : ''}.`;
+    msg(`${how} ${rank}${next.note ? ` Tomorrow: ${next.emoji} ${next.name}. ${next.note}` : ''}`, 'res-msg');
   } else {
     $('res-title').textContent = won ? 'Best hotel! 🏆' : 'Day over 🌙';
     msg(mode === 'guest' ? 'Waiting for the host to start the next day…' : '', 'res-msg');
@@ -570,6 +592,8 @@ function draw() {
   $('clock').parentElement!.classList.toggle('low', h.timeLeft <= 10);
   $('coins').textContent = String(h.coins);
   $('happy').textContent = String(h.happy);
+  const stars = h.dayStars();
+  $('goal').textContent = stars ? '⭐'.repeat(stars) : `${h.earned}/${h.goal}`;
   $('shop-btn').classList.toggle('can', UPGRADES.some(u => h.coins >= h.upgradeCost(u.id)));
   if (!$('shop').hidden) paintShop();
 
@@ -580,7 +604,7 @@ function draw() {
     if (p) {
       if (d.dataset.uid !== String(p.uid)) {
         d.dataset.uid = String(p.uid);
-        d.innerHTML = `${p.sp.emoji}<span class="tag">${p.needs.length}✦</span>`;
+        d.innerHTML = `${p.sp.emoji}<span class="tag">${p.vip ? '👑' : ''}${p.needs.length}✦</span>`;
       }
       d.style.setProperty('--p', `${Math.round(p.patience * 100)}%`);
       d.style.setProperty('--pc', patienceColor(p.patience));
@@ -600,7 +624,7 @@ function draw() {
     el.root.classList.toggle('napping', !!p && p.busyWith === 'nap');
     el.pet.textContent = p ? p.sp.emoji : '';
     el.pet.style.filter = p && p.mood > 0 ? 'grayscale(0.6)' : '';
-    el.label.textContent = p ? '' : r.dirty ? '🧹 Messy!' : 'Free room';
+    el.label.textContent = p ? (p.vip ? '👑 Famous!' : '') : r.dirty ? '🧹 Messy!' : 'Free room';
     el.bar.hidden = !p;
     if (p) {
       el.bar.style.setProperty('--p', `${Math.round(p.patience * 100)}%`);
@@ -894,3 +918,6 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+// every emoji on the page becomes a painting
+realize();

@@ -1,8 +1,10 @@
 // Drawing on the canvas: the sky, castles, catapults, flying balls and explosions.
 
+import { write } from '../../../shared/icons';
 import {
   CROWN,
   EMPTY,
+  IRON,
   LAUNCH_Y,
   PLOT_H,
   PLOT_W,
@@ -17,6 +19,7 @@ import {
   type Pt,
   type World,
 } from './world';
+import { blend, fillOf, finish, glow, outline, puff, shadow, solid, sphere, tube } from '../../../shared/real';
 
 export interface Cam {
   /** World x at the left edge of the screen. */
@@ -48,11 +51,13 @@ const CLOUDS = Array.from({ length: 14 }, (_, i) => ({ x: i * 23 + ((i * 37) % 1
 
 export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Cam | null, t: number) {
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#5fb4f5');
-  g.addColorStop(0.7, '#bfe6ff');
-  g.addColorStop(1, '#e8f6ff');
+  g.addColorStop(0, '#4a6f96');
+  g.addColorStop(0.5, '#9fb4c0');
+  g.addColorStop(1, '#e8d3a6');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  glow(ctx, w * 0.16, h * 0.2, Math.max(w, h) * 0.35, '#ffd79a', 0.6);
+  glow(ctx, w * 0.16, h * 0.2, 60, '#fff4d8', 1);
   if (!cam) return;
   // clouds drift slowly
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -62,42 +67,83 @@ export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, cam
     const sy = cam.ground - c.y * cam.s;
     if (sx < -200 || sx > w + 200) continue;
     const r = c.w * cam.s * 0.35;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, 7);
-    ctx.arc(sx + r, sy - r * 0.4, r * 1.1, 0, 7);
-    ctx.arc(sx + r * 2, sy, r * 0.9, 0, 7);
-    ctx.fill();
+    for (let k = 0; k < 9; k++) {
+      const px = sx + (((k * 41) % 90) / 30) * r;
+      puff(ctx, px, sy + r * 0.25 + ((k * 17) % 9) * 0.05 * r, r * 1.5, '#9aa3ac', 0.28);
+      puff(ctx, px - r * 0.2, sy - ((k * 29) % 11) * 0.07 * r, r * 1.35, '#fff3df', 0.42);
+    }
   }
   // far hills
-  ctx.fillStyle = '#9fd18b';
-  ctx.beginPath();
-  ctx.moveTo(0, cam.ground);
-  for (let sx = 0; sx <= w + 20; sx += 20) {
-    const wx = cam.x * 0.6 + sx / cam.s;
-    ctx.lineTo(sx, cam.ground - (3 + Math.sin(wx * 0.15) * 2 + Math.sin(wx * 0.05) * 3) * cam.s);
-  }
-  ctx.lineTo(w, cam.ground);
-  ctx.fill();
+  // four ranges, each nearer one darker, with haze between them
+  const RANGES = [
+    { p: 0.12, base: 13, amp: 6, col: '#a3b0b4', jag: 1 },
+    { p: 0.25, base: 8, amp: 4.5, col: '#8a9a92', jag: 0.8 },
+    { p: 0.4, base: 5, amp: 2.6, col: '#667a5c', jag: 0.35 },
+    { p: 0.6, base: 2.6, amp: 1.6, col: '#48603a', jag: 0.25 },
+  ];
+  RANGES.forEach((R, k) => {
+    ctx.fillStyle = R.col;
+    ctx.beginPath();
+    ctx.moveTo(0, cam.ground);
+    for (let sx = 0; sx <= w + 6; sx += 6) {
+      const wx = cam.x * R.p + sx / cam.s + k * 71;
+      const n = Math.sin(wx * 0.09) + Math.sin(wx * 0.23 + 1) * 0.5 + (Math.abs(Math.sin(wx * 0.61)) + Math.sin(wx * 1.7) * 0.3 + Math.sin(wx * 4.3) * 0.12) * R.jag * 0.6;
+      ctx.lineTo(sx, cam.ground - (R.base + n * R.amp * 0.6) * cam.s);
+    }
+    ctx.lineTo(w, cam.ground);
+    ctx.fill();
+    const haze = ctx.createLinearGradient(0, cam.ground - R.base * cam.s, 0, cam.ground);
+    haze.addColorStop(0, 'rgba(232,214,176,0)');
+    haze.addColorStop(1, `rgba(232,214,176,${0.5 - k * 0.11})`);
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, cam.ground - R.base * cam.s, w, R.base * cam.s);
+  });
 }
 
 export function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, cam: Cam) {
-  ctx.fillStyle = '#5aa845';
+  const ox = -cam.x * cam.s;
+  const turf = Math.max(8, cam.s * 0.8);
+  ctx.fillStyle = fillOf(ctx, 'dirt', ox, cam.ground, 180);
   ctx.fillRect(0, cam.ground, w, h - cam.ground);
-  ctx.fillStyle = '#7a5434';
-  ctx.fillRect(0, cam.ground + Math.max(5, cam.s * 0.6), w, h);
-  ctx.fillStyle = '#6dbf55';
-  ctx.fillRect(0, cam.ground, w, Math.max(3, cam.s * 0.25));
+  const deep = ctx.createLinearGradient(0, cam.ground, 0, h);
+  deep.addColorStop(0, 'rgba(20,12,6,0.1)');
+  deep.addColorStop(1, 'rgba(20,12,6,0.7)');
+  ctx.fillStyle = deep;
+  ctx.fillRect(0, cam.ground, w, h - cam.ground);
+  ctx.fillStyle = fillOf(ctx, 'grass', ox, cam.ground, 110);
+  ctx.beginPath();
+  ctx.moveTo(0, cam.ground);
+  const step = 5;
+  const first = -(((cam.x * cam.s) % (step * 40)) + step * 40);
+  for (let x = first, k = 0; x < w + step; x += step, k = (k + 1) % 40) {
+    ctx.lineTo(x, cam.ground);
+    ctx.lineTo(x + step * 0.5 + ((k * 7) % 5) - 2, cam.ground - 3 - ((k * 13) % 6));
+  }
+  ctx.lineTo(w + step, cam.ground);
+  for (let x = w + step; x > -step; x -= step) ctx.lineTo(x, cam.ground + turf * (0.8 + Math.sin(x * 0.4 - ox * 0.4) * 0.12 + Math.sin(x * 0.11 - ox * 0.11) * 0.2));
+  ctx.fill();
 }
 
 const WOOD_COL = ['#b9824a', '#a46f3b', '#8a5a2e'];
 const STONE_COL = ['#a9afb8', '#8f96a0', '#6f7680'];
 
+/** Sun on the top and left edges of a block, shade on the others. */
+function lit(ctx: CanvasRenderingContext2D, sx: number, sy: number, s: number, seed: number) {
+  const g = ctx.createLinearGradient(sx, sy, sx + s * 0.6, sy + s);
+  g.addColorStop(0, `rgba(255,232,190,${0.3 - (seed % 3) * 0.06})`);
+  g.addColorStop(0.4, 'rgba(0,0,0,0)');
+  g.addColorStop(1, `rgba(10,6,2,${0.42 + (seed % 2) * 0.08})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(sx, sy, s, s);
+}
+
 /** One block at screen (sx, sy) top-left, size s. */
 export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number, sy: number, s: number, dmg = 0, seed = 0) {
   if (kind === WOOD) {
-    ctx.fillStyle = WOOD_COL[seed % 2];
+    ctx.fillStyle = fillOf(ctx, 'wood', sx + seed * 37, sy, 90);
     ctx.fillRect(sx, sy, s, s);
-    ctx.strokeStyle = WOOD_COL[2];
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(38,22,10,0.8)';
     ctx.lineWidth = Math.max(1, s * 0.06);
     ctx.beginPath();
     ctx.moveTo(sx, sy + s * 0.5);
@@ -110,9 +156,10 @@ export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number,
     ctx.fillRect(sx + s * 0.15, sy + s * 0.2, n, n);
     ctx.fillRect(sx + s * 0.8, sy + s * 0.7, n, n);
   } else if (kind === STONE) {
-    ctx.fillStyle = STONE_COL[seed % 2];
+    ctx.fillStyle = fillOf(ctx, 'rock', sx + seed * 53, sy + seed * 29, 100);
     ctx.fillRect(sx, sy, s, s);
-    ctx.strokeStyle = STONE_COL[2];
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(34,32,30,0.75)';
     ctx.lineWidth = Math.max(1, s * 0.07);
     ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, s - ctx.lineWidth, s - ctx.lineWidth);
     ctx.beginPath();
@@ -136,42 +183,56 @@ export function drawBlock(ctx: CanvasRenderingContext2D, kind: Cell, sx: number,
       ctx.lineTo(sx + s * 0.8, sy + s * 0.35);
       ctx.stroke();
     }
+  } else if (kind === IRON) {
+    // a riveted iron plate, more dented with every hit
+    ctx.fillStyle = fillOf(ctx, 'metal', sx + seed * 41, sy, 80, '#59616c');
+    ctx.fillRect(sx, sy, s, s);
+    lit(ctx, sx, sy, s, seed);
+    ctx.strokeStyle = 'rgba(16,18,22,0.85)';
+    ctx.lineWidth = Math.max(1, s * 0.07);
+    ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, s - ctx.lineWidth, s - ctx.lineWidth);
+    ctx.fillStyle = '#aab2bd';
+    for (const [rx, ry] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+      ctx.beginPath();
+      ctx.arc(sx + s * rx, sy + s * ry, Math.max(1, s * 0.07), 0, 7);
+      ctx.fill();
+    }
+    for (let k = 0; k < dmg; k++) puff(ctx, sx + s * (0.3 + ((k * 37 + seed * 13) % 50) / 100), sy + s * (0.3 + ((k * 53 + seed * 7) % 45) / 100), s * 0.3, '#0b0c10', 0.7);
   } else if (kind === CROWN) drawCrown(ctx, sx, sy, s);
 }
 
 export function drawCrown(ctx: CanvasRenderingContext2D, sx: number, sy: number, s: number) {
-  // a purple cushion with a gold crown on it
-  ctx.fillStyle = '#7b3fb8';
-  ctx.beginPath();
-  ctx.roundRect(sx + s * 0.05, sy + s * 0.7, s * 0.9, s * 0.3, s * 0.12);
-  ctx.fill();
-  ctx.fillStyle = '#ffcc1f';
-  ctx.strokeStyle = '#b8860b';
-  ctx.lineWidth = Math.max(1, s * 0.05);
-  ctx.beginPath();
-  ctx.moveTo(sx + s * 0.12, sy + s * 0.72);
-  ctx.lineTo(sx + s * 0.1, sy + s * 0.22);
-  ctx.lineTo(sx + s * 0.32, sy + s * 0.45);
-  ctx.lineTo(sx + s * 0.5, sy + s * 0.12);
-  ctx.lineTo(sx + s * 0.68, sy + s * 0.45);
-  ctx.lineTo(sx + s * 0.9, sy + s * 0.22);
-  ctx.lineTo(sx + s * 0.88, sy + s * 0.72);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#e8304a';
-  ctx.beginPath();
-  ctx.arc(sx + s * 0.5, sy + s * 0.55, s * 0.08, 0, 7);
-  ctx.fill();
-  ctx.fillStyle = '#3ec1ff';
-  ctx.beginPath();
-  ctx.arc(sx + s * 0.27, sy + s * 0.6, s * 0.055, 0, 7);
-  ctx.arc(sx + s * 0.73, sy + s * 0.6, s * 0.055, 0, 7);
-  ctx.fill();
+  // a velvet cushion with a jewelled gold crown on it, painted once for each size
+  const px = Math.max(8, Math.ceil((s * (window.devicePixelRatio || 1)) / 8) * 8);
+  let pic = crowns.get(px);
+  if (!pic) {
+    pic = document.createElement('canvas');
+    pic.width = pic.height = px;
+    const g = pic.getContext('2d')!;
+    g.scale(px, px);
+    solid(g, outline([[0.02, 0.84], [0.12, 0.7], [0.5, 0.74], [0.88, 0.7], [0.98, 0.84], [0.9, 1], [0.5, 0.97], [0.1, 1]]), fillOf(g, 'cloth', 0, 0, 0.5, '#6d2f86'), 0.12, 0.25);
+    const gold = g.createLinearGradient(0.1, 0, 0.9, 0);
+    ['#7a4d10', '#f7d98a', '#c98d28', '#fff0b8', '#a06a18', '#5c380a'].forEach((c, i) => gold.addColorStop(i / 5, c));
+    const crown = new Path2D('M.14 .76L.08 .28L.3 .5L.5 .14L.7 .5L.92 .28L.86 .76Q.5 .84 .14 .76Z');
+    solid(g, crown, gold, 0.07, 0.3);
+    solid(g, new Path2D('M.13 .64Q.5 .72 .87 .64L.86 .77Q.5 .85 .14 .77Z'), gold, 0.03, 0.4);
+    for (const [x, y, r, c] of [[0.5, 0.735, 0.06, '#b81f2e'], [0.28, 0.715, 0.042, '#2467b0'], [0.72, 0.715, 0.042, '#2467b0'], [0.08, 0.27, 0.05, '#e8c060'], [0.92, 0.27, 0.05, '#e8c060'], [0.5, 0.13, 0.055, '#e8c060']] as const) {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+      sphere(g, x, y, r, 0.9);
+    }
+    crowns.set(px, pic);
+  }
+  ctx.drawImage(pic, sx, sy, s, s);
 }
+const crowns = new Map<number, HTMLCanvasElement>();
 
 export function drawCastle(ctx: CanvasRenderingContext2D, c: Castle, left: number, cam: Cam) {
   const s = cam.s;
+  const mid = toScreen(cam, left + PLOT_W / 2, 0);
+  shadow(ctx, mid.x + s, mid.y + s * 0.15, PLOT_W * s * 0.62, s * 0.7, 0.75);
   for (let x = 0; x < PLOT_W; x++)
     for (let y = 0; y < PLOT_H; y++) {
       const v = c.cells[idx(x, y)];
@@ -187,42 +248,73 @@ export function drawCatapult(ctx: CanvasRenderingContext2D, i: number, cam: Cam,
   const s = cam.s;
   const top = toScreen(cam, lp.x, LAUNCH_Y - 1);
   const base = toScreen(cam, lp.x, 0);
-  // the stand: two thin legs, drawn faint so the castle reads in front of it
-  ctx.strokeStyle = out ? 'rgba(90,70,50,0.35)' : 'rgba(110,75,40,0.55)';
-  ctx.lineWidth = Math.max(2, s * 0.25);
-  ctx.beginPath();
-  ctx.moveTo(base.x - s * 2.2, base.y);
-  ctx.lineTo(top.x - s * 0.6, top.y);
-  ctx.moveTo(base.x + s * 2.2, base.y);
-  ctx.lineTo(top.x + s * 0.6, top.y);
-  ctx.stroke();
-  // platform
-  ctx.fillStyle = out ? '#6b6b6b' : '#7a4e26';
-  ctx.fillRect(top.x - s * 1.4, top.y - s * 0.35, s * 2.8, s * 0.45);
-  // wheels
-  ctx.fillStyle = '#3b2a1a';
+  // the stand: a timber trestle, drawn faint so the castle reads in front of it
+  const beam = (x0: number, y0: number, x1: number, y1: number, w: number, color: string, depth = w * 0.4) =>
+    solid(ctx, tube([[x0, y0], [x1, y1]], [w, w * 0.9]), fillOf(ctx, 'wood', x0, y0, 70, color), depth);
+  ctx.save();
+  ctx.globalAlpha = out ? 0.4 : 0.6;
+  for (const d of [-1, 1]) beam(base.x + d * s * 2.2, base.y, top.x + d * s * 0.6, top.y, Math.max(2, s * 0.26), '#6e4a2a');
+  for (const u of [0.35, 0.7]) {
+    const y = base.y + (top.y - base.y) * u,
+      half = s * (2.2 - 1.6 * u);
+    beam(top.x - half, y, top.x + half, y, Math.max(1.5, s * 0.16), '#5c3d22');
+  }
+  ctx.restore();
+  // platform and spoked wheels
+  beam(top.x - s * 1.35, top.y - s * 0.12, top.x + s * 1.35, top.y - s * 0.12, s * 0.42, out ? '#4a4540' : '#7a5230');
   for (const dx of [-0.9, 0.9]) {
+    const x = top.x + dx * s,
+      y = top.y + s * 0.18,
+      r = s * 0.4;
+    ctx.strokeStyle = '#2c1c10';
+    ctx.lineWidth = s * 0.07;
     ctx.beginPath();
-    ctx.arc(top.x + dx * s, top.y + s * 0.15, s * 0.35, 0, 7);
-    ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      ctx.moveTo(x - Math.cos(k * 1.047) * r, y - Math.sin(k * 1.047) * r);
+      ctx.lineTo(x + Math.cos(k * 1.047) * r, y + Math.sin(k * 1.047) * r);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#4a3018';
+    ctx.lineWidth = s * 0.13;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,205,210,0.6)';
+    ctx.lineWidth = s * 0.04;
+    ctx.beginPath();
+    ctx.arc(x, y, r + s * 0.05, 0, 7);
+    ctx.stroke();
   }
   if (out) return;
-  // the arm
+  // the arm, its rope winding and a counterweight
   const pivot = { x: top.x, y: top.y - s * 0.4 };
   const len = s * 1.8;
-  ctx.strokeStyle = '#5a3a1c';
-  ctx.lineWidth = Math.max(2, s * 0.3);
-  ctx.lineCap = 'round';
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  const tip = { x: pivot.x + cos * len, y: pivot.y - sin * len };
+  for (const d of [-0.5, 0.5]) beam(pivot.x + d * s, top.y - s * 0.25, pivot.x, pivot.y, s * 0.17, '#5a3a1e');
+  beam(pivot.x - cos * len * 0.38, pivot.y + sin * len * 0.38, tip.x, tip.y, Math.max(2, s * 0.26), '#8a6238');
+  const weight = new Path2D();
+  weight.arc(pivot.x - cos * len * 0.4, pivot.y + sin * len * 0.4, s * 0.32, 0, 7);
+  solid(ctx, weight, fillOf(ctx, 'rock', 0, 0, 40, '#77736c'), s * 0.15);
+  ctx.strokeStyle = '#c9ab74';
+  ctx.lineWidth = Math.max(1, s * 0.05);
   ctx.beginPath();
-  ctx.moveTo(pivot.x - Math.cos(angle) * len * 0.3, pivot.y + Math.sin(angle) * len * 0.3);
-  ctx.lineTo(pivot.x + Math.cos(angle) * len, pivot.y - Math.sin(angle) * len);
+  for (let k = -2; k <= 2; k++) {
+    const u = k * s * 0.07;
+    ctx.moveTo(pivot.x + cos * u - sin * s * 0.17, pivot.y - sin * u - cos * s * 0.17);
+    ctx.lineTo(pivot.x + cos * u + sin * s * 0.17, pivot.y - sin * u + cos * s * 0.17);
+  }
   ctx.stroke();
-  ctx.lineCap = 'butt';
-  // the bucket, in the player's color
-  ctx.fillStyle = color;
+  // the bucket, with a band in the player's color
+  const cup = new Path2D();
+  cup.arc(tip.x, tip.y, s * 0.4, 0, 7);
+  solid(ctx, cup, fillOf(ctx, 'leather', 0, 0, 40, '#6a4426'), s * 0.18);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = s * 0.12;
   ctx.beginPath();
-  ctx.arc(pivot.x + Math.cos(angle) * len, pivot.y - Math.sin(angle) * len, s * 0.38, 0, 7);
-  ctx.fill();
+  ctx.arc(tip.x, tip.y, s * 0.36, 0, 7);
+  ctx.stroke();
 }
 
 /** A flag in the player's color on the tallest column, and their name above the castle. */
@@ -258,13 +350,25 @@ export function drawBanner(
     ctx.moveTo(foot.x, foot.y);
     ctx.lineTo(foot.x, foot.y - pole);
     ctx.stroke();
-    const wave = Math.sin(t * 5 + i) * s * 0.15;
-    ctx.fillStyle = out ? '#bbb' : color;
-    ctx.beginPath();
-    ctx.moveTo(foot.x, foot.y - pole);
-    ctx.quadraticCurveTo(foot.x + s * 0.8, foot.y - pole + wave, foot.x + s * 1.5, foot.y - pole + s * 0.45);
-    ctx.lineTo(foot.x, foot.y - pole + s * 0.9);
-    ctx.fill();
+    // cloth rippling in the wind, lighter where it faces the sun
+    const L = s * 1.7;
+    const tone = blend(out ? '#8a8a8a' : color, '#3a3230', 0.18);
+    const n = 9;
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n,
+        u1 = (k + 1) / n;
+      const wv = (u: number) => Math.sin(u * 7 - t * 6 + i) * s * 0.13 * u;
+      const half = (u: number) => s * 0.45 * (1 - u * 0.75);
+      const y = foot.y - pole + s * 0.45;
+      const tilt = Math.cos(u0 * 7 - t * 6 + i);
+      ctx.fillStyle = tilt > 0 ? blend(tone, '#ffffff', tilt * 0.28) : blend(tone, '#000000', -tilt * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(foot.x + u0 * L, y - half(u0) + wv(u0));
+      ctx.lineTo(foot.x + u1 * L + 0.6, y - half(u1) + wv(u1));
+      ctx.lineTo(foot.x + u1 * L + 0.6, y + half(u1) + wv(u1));
+      ctx.lineTo(foot.x + u0 * L, y + half(u0) + wv(u0));
+      ctx.fill();
+    }
   }
   const lp = toScreen(cam, left + PLOT_W / 2, LAUNCH_Y + 1.6);
   const fs = Math.max(11, Math.min(18, s * 1.1));
@@ -283,20 +387,23 @@ export function drawBanner(
     ctx.stroke();
   }
   ctx.fillStyle = '#fff';
-  ctx.fillText(label, lp.x, lp.y - 2);
+  write(ctx, label, lp.x, lp.y - 2);
 }
 
 export function drawBall(ctx: CanvasRenderingContext2D, p: Pt, cam: Cam, kind: 'rock' | 'bomb' | 'triple', t: number) {
   const q = toScreen(cam, p.x, p.y);
   const r = Math.max(4, cam.s * (kind === 'bomb' ? 0.55 : kind === 'triple' ? 0.35 : 0.45));
-  ctx.fillStyle = kind === 'bomb' ? '#222' : '#6d6a66';
+  ctx.fillStyle = fillOf(ctx, kind === 'bomb' ? 'asphalt' : 'rock', q.x, q.y, 60);
   ctx.beginPath();
   ctx.arc(q.x, q.y, r, 0, 7);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  ctx.beginPath();
-  ctx.arc(q.x - r * 0.3, q.y - r * 0.3, r * 0.35, 0, 7);
+  const ball = ctx.createRadialGradient(q.x - r * 0.4, q.y - r * 0.5, r * 0.1, q.x, q.y, r * 1.05);
+  ball.addColorStop(0, 'rgba(255,240,210,0.5)');
+  ball.addColorStop(0.45, 'rgba(0,0,0,0)');
+  ball.addColorStop(1, 'rgba(0,0,0,0.75)');
+  ctx.fillStyle = ball;
   ctx.fill();
+  if (kind === 'bomb') glow(ctx, q.x + r * 0.7, q.y - r * 0.9, r * 2.2, '#ff8a2a', 0.8);
   if (kind === 'bomb') {
     ctx.fillStyle = Math.floor(t * 20) % 2 ? '#ffde3a' : '#ff7a1a';
     ctx.beginPath();
@@ -347,14 +454,15 @@ export function drawParticles(ctx: CanvasRenderingContext2D, list: Particle[], c
     ctx.fillStyle = p.color;
     const r = p.size * cam.s;
     if (p.smoke) {
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, r, 0, 7);
-      ctx.fill();
+      puff(ctx, q.x, q.y, r * 1.8, p.color, 1);
     } else ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r);
   }
   ctx.globalAlpha = 1;
 }
 
+/** The camera's finish over the whole scene. */
+export const drawFinish = finish;
+
 export function blockColor(kind: Cell) {
-  return kind === STONE ? STONE_COL[1] : kind === CROWN ? '#ffcc1f' : WOOD_COL[0];
+  return kind === IRON ? '#59616c' : kind === STONE ? STONE_COL[1] : kind === CROWN ? '#ffcc1f' : WOOD_COL[0];
 }

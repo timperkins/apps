@@ -1,5 +1,9 @@
 import './style.css';
-import { drawEgg, drawMonster, fitCanvas, type Pose } from './art';
+import { icon, realize, surfaces } from './icons';
+import { glow, puff, solid } from './real';
+import { drawEgg, drawMeadow, drawMonster, fitCanvas, type Pose } from './art';
+import { weather } from './levels';
+import { FIGHTS, isBoss, LANDS, landOf, questCoins, questLevel, questMonster, QUESTS, type Land } from './quest';
 import { isMuted, setMuted, sfx } from './audio';
 import { ALL_MOVES, aiMove, canUse, fighterFromCard, moveInfo, playTurn, winner, type Fighter, type MoveId, type Side, type TurnEvent } from './battle';
 import {
@@ -8,6 +12,7 @@ import {
   BIG_MOVE_LEVEL,
   bonusCap,
   cantBattle,
+  DOUBLE_LEVEL,
   ELEMENT_INFO,
   ELEMENTS,
   gainXp,
@@ -18,6 +23,7 @@ import {
   newMonster,
   randomLook,
   randomName,
+  SLURP_LEVEL,
   stage,
   STAGE_NAMES,
   stats,
@@ -31,7 +37,7 @@ import {
 } from './monster';
 import { cleanCode } from './net';
 import { hostPark, joinPark, MAX_PLAYERS, type BattleView, type PlayerInfo, type Session, type ToPlayer } from './online';
-import { load, store } from './save';
+import { eggPrice, load, MAX_MONSTERS, store } from './save';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const save = load();
@@ -69,6 +75,7 @@ requestAnimationFrame(loop);
 setInterval(() => {
   const m = save.monster;
   if (!m) return;
+  for (const o of save.nest) tickCare(o);
   const wasNapping = !!m.napUntil;
   tickCare(m);
   persist();
@@ -144,6 +151,8 @@ function reward(xp: number, coins: number, why: string): string {
     if (st !== beforeStage) lines.push(`It grew into a ${STAGE_NAMES[st]}! Look how big it is.`);
     if (m.level >= BATTLE_LEVEL && m.level - ups < BATTLE_LEVEL) lines.push('It can battle now! Try a wild battle, or battle your friends.');
     if (m.level >= BIG_MOVE_LEVEL && m.level - ups < BIG_MOVE_LEVEL) lines.push('New move: Mega Stomp 💥');
+    if (m.level >= DOUBLE_LEVEL && m.level - ups < DOUBLE_LEVEL) lines.push('New move: Double Whack 💫');
+    if (m.level >= SLURP_LEVEL && m.level - ups < SLURP_LEVEL) lines.push('New move: Big Slurp 🥤');
     news.push(() => celebrate('Level up! ⭐', lines, () => screen.refresh?.()));
   }
   return line;
@@ -273,6 +282,7 @@ function eggsScreen(): Screen {
           </button>`,
         ).join('')}
       </div>
+      ${save.nest.length ? '<button data-keep>Back to my monsters</button>' : ''}
       <p class="fine">Hatch it, feed it, play with it and train it. At level ${BATTLE_LEVEL} it can battle wild monsters and your friends' monsters.</p>
     </div>`;
   app.querySelectorAll<HTMLButtonElement>('.egg-pick').forEach((b) =>
@@ -284,6 +294,12 @@ function eggsScreen(): Screen {
       go(hatchScreen);
     }),
   );
+  app.querySelector('[data-keep]')?.addEventListener('click', () => {
+    save.coins += eggPrice(save.nest.length); // changed your mind: the egg goes back
+    save.monster = save.nest.pop()!;
+    persist();
+    go(homeScreen);
+  });
   const canvases = [...app.querySelectorAll<HTMLCanvasElement>('.egg-pick canvas')];
   return {
     name: 'eggs',
@@ -396,52 +412,44 @@ function nameScreen(m: Monster): Screen {
 // ---------------------------------------------------------------------------
 // Scenery
 // ---------------------------------------------------------------------------
-function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, night = false): void {
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, night ? '#2b2a5c' : '#8fd3ff');
-  sky.addColorStop(1, night ? '#59509a' : '#dff4ff');
-  ctx.fillStyle = sky;
+function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, night = false, land?: Land): void {
+  drawMeadow(ctx, w, h, t, night);
+  if (!land) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = land.tint;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  for (let i = 0; i < 3; i++) {
-    const cx = ((t * 8 + i * 170) % (w + 160)) - 80;
-    const cy = h * (0.12 + i * 0.08);
-    if (night) {
-      ctx.fillStyle = 'rgba(255,255,230,0.8)';
-      ctx.beginPath();
-      ctx.arc((i * 97 + 40) % w, h * (0.1 + i * 0.07), 1.6, 0, Math.PI * 2);
-      ctx.fill();
-      continue;
-    }
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 34, 13, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + 22, cy - 8, 22, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = night ? '#3d6b4a' : '#7cd36b';
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.72);
-  ctx.quadraticCurveTo(w * 0.3, h * 0.62, w * 0.6, h * 0.7);
-  ctx.quadraticCurveTo(w * 0.85, h * 0.76, w, h * 0.68);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.fill();
-  ctx.fillStyle = night ? '#335c40' : '#5fbf55';
-  ctx.fillRect(0, h * 0.86, w, h * 0.14);
+  ctx.restore();
+  weather(ctx, w, h, t, land.mood, 0, 0.6);
 }
 
 function sparkles(ctx: CanvasRenderingContext2D, x: number, y: number, age: number, size: number): void {
   if (age > 1.5) return;
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - age / 1.5);
-  ctx.font = `${Math.round(size * 0.12)}px system-ui`;
-  ctx.textAlign = 'center';
+  glow(ctx, x, y, size * (0.3 + age * 0.5), '#ffe8a0', 0.8);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const d = age * size * 0.7;
-    ctx.fillText(i % 2 ? '✨' : '⭐', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7);
+    icon(ctx, i % 2 ? '✨' : '⭐', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7, size * 0.12);
   }
   ctx.restore();
+}
+
+/** A thin film of soap: clear in the middle, with colours sliding around the rim. */
+function soapBubble(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, gold: boolean): void {
+  if (gold) glow(ctx, x, y, r * 1.7, '#ffd860', 0.6);
+  const film = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
+  film.addColorStop(0, 'rgba(255,255,255,0.04)');
+  film.addColorStop(0.75, `hsla(${gold ? 44 : 190 + Math.sin(t + x * 0.02) * 40},80%,75%,0.2)`);
+  film.addColorStop(0.92, `hsla(${gold ? 40 : 310 + Math.sin(t * 1.3) * 40},80%,78%,0.45)`);
+  film.addColorStop(1, 'rgba(255,255,255,0.7)');
+  ctx.fillStyle = film;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  puff(ctx, x - r * 0.42, y - r * 0.46, r * 0.3, '#ffffff', 0.95);
+  puff(ctx, x + r * 0.46, y + r * 0.5, r * 0.16, '#ffffff', 0.7);
 }
 
 function poseFor(m: Monster, t: number, extra: Partial<Pose> = {}): Pose {
@@ -614,7 +622,7 @@ function homeScreen(): Screen {
           sfx.bad();
           return toast(why);
         }
-        go(() => battleScreen(soloBattle()));
+        battlePick();
       } else if (act === 'friends') go(parkScreen);
     }),
   );
@@ -634,9 +642,7 @@ function homeScreen(): Screen {
       if (food) {
         const k = (t - food.at) / 0.5;
         if (k < 1) {
-          ctx.font = `${Math.round(size * 0.18)}px system-ui`;
-          ctx.textAlign = 'center';
-          ctx.fillText(food.emoji, w / 2 + size * 0.07, h * 0.1 + k * h * 0.45);
+          icon(ctx, food.emoji, w / 2 + size * 0.07, h * 0.1 + k * h * 0.45, size * 0.2);
         } else if (k > 3) food = null;
       }
       hearts = hearts.filter((p) => t - p.at < 1);
@@ -644,29 +650,149 @@ function homeScreen(): Screen {
       ctx.textAlign = 'center';
       for (const p of hearts) {
         ctx.globalAlpha = 1 - (t - p.at);
-        ctx.fillText('💗', p.x, p.y - (t - p.at) * 60);
+        icon(ctx, '💗', p.x, p.y - (t - p.at) * 60, 26);
       }
       ctx.globalAlpha = 1;
       // a thought bubble says what it needs
-      const need = md === 'sleep' ? `💤 ${Math.round(napProgress(m) * 100)}%` : md === 'hungry' ? '🍎?' : md === 'tired' ? '😴' : md === 'sad' ? '🎈?' : '';
+      const need = md === 'sleep' ? '💤' : md === 'hungry' ? '🍎' : md === 'tired' ? '💤' : md === 'sad' ? '🎈' : '';
+      const says = md === 'sleep' ? `${Math.round(napProgress(m) * 100)}%` : '?';
       if (need) {
         const bx = w / 2 + size * 0.32;
         const by = h * 0.22;
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(bx, by, 38, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(bx - 26, by + 26, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#333';
-        ctx.font = '18px system-ui';
+        const cloud = new Path2D();
+        cloud.ellipse(bx, by, 40, 23, 0, 0, Math.PI * 2);
+        solid(ctx, cloud, '#f6f4ee', 7, 0.1);
+        const dot = new Path2D();
+        dot.arc(bx - 26, by + 28, 6, 0, Math.PI * 2);
+        solid(ctx, dot, '#f6f4ee', 3, 0.1);
+        icon(ctx, need, bx - 13, by, 28);
+        ctx.fillStyle = '#33302c';
+        ctx.font = 'bold 16px system-ui';
         ctx.textBaseline = 'middle';
-        ctx.fillText(need, bx, by + 1);
+        ctx.fillText(says, bx + 18, by + 1);
         ctx.textBaseline = 'alphabetic';
       }
     },
   };
+}
+
+/** Wild battles are quick practice; the adventure is the long way to Dragon Castle. */
+function battlePick(): void {
+  const n = save.quest;
+  const all = n >= QUESTS;
+  const land = LANDS[Math.min(LANDS.length - 1, Math.floor(n / FIGHTS))];
+  const el = openSheet(`
+    <h2>⚔️ Battle</h2>
+    <button class="primary big" data-adv>🗺️ Adventure</button>
+    <p class="fine">${all ? 'You beat every land! Battle any of them again.' : `${land.emoji} ${land.name}, battle ${(n % FIGHTS) + 1} of ${FIGHTS}`}</p>
+    <button data-wild>🌿 Wild monster near level ${save.monster!.level}</button>
+    <button data-close>Back</button>`);
+  el.querySelector('[data-adv]')!.addEventListener('click', () => go(mapScreen));
+  el.querySelector('[data-wild]')!.addEventListener('click', () => go(() => battleScreen(soloBattle())));
+  el.querySelector('[data-close]')!.addEventListener('click', closeSheet);
+}
+
+// ---------------------------------------------------------------------------
+// The adventure map
+// ---------------------------------------------------------------------------
+function mapScreen(): Screen {
+  const m = save.monster!;
+  app.innerHTML = `
+    <div class="screen map">
+      <header class="top"><button class="ghost small" id="back">← Home</button><span>🗺️ Adventure</span><span>${Math.min(save.quest, QUESTS)}/${QUESTS}</span></header>
+      <div class="lands">
+        ${LANDS.map((land, i) => {
+          const open = save.quest >= i * FIGHTS;
+          const won = Math.max(0, Math.min(FIGHTS, save.quest - i * FIGHTS));
+          return `<section class="land ${open ? '' : 'shut'} ${won === FIGHTS ? 'won' : ''}">
+            <h3>${open ? `${land.emoji} ${land.name}` : '🔒 ???'} ${won === FIGHTS ? '🏆' : ''}</h3>
+            <div class="fights">${Array.from({ length: FIGHTS }, (_, k) => {
+              const n = i * FIGHTS + k;
+              const label = isBoss(n) ? '👑' : k + 1;
+              return `<button data-n="${n}" class="${n < save.quest ? 'done' : n === save.quest ? 'next' : ''}" ${n > save.quest ? 'disabled' : ''}>${label}<small>Lv ${questLevel(n)}</small></button>`;
+            }).join('')}</div>
+          </section>`;
+        }).join('')}
+      </div>
+    </div>`;
+  $('#back').addEventListener('click', () => go(homeScreen));
+  app.querySelectorAll<HTMLButtonElement>('[data-n]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const n = Number(b.dataset.n);
+      const foe = questMonster(n);
+      const st = stats(foe);
+      const land = landOf(n);
+      sfx.tap();
+      const el = openSheet(`
+        <h2>${isBoss(n) ? '👑 ' : ''}${esc(foe.name)}</h2>
+        <canvas class="foe"></canvas>
+        <p>Level ${foe.level} ${ELEMENT_INFO[foe.element].emoji} ${ELEMENT_INFO[foe.element].name}${isBoss(n) ? `, the boss of ${land.name}` : ''}</p>
+        <div class="statgrid">
+          <span>❤️ Health <b>${st.hp}</b></span><span>👊 Power <b>${st.atk}</b></span>
+          <span>🛡️ Shell <b>${st.def}</b></span><span>💨 Speed <b>${st.spd}</b></span>
+        </div>
+        <p class="fine">Win 🪙 ${questCoins(n, n >= save.quest)}</p>
+        <div class="row"><button class="primary" data-go>Battle!</button><button data-close>Back</button></div>`);
+      const { ctx, w, h } = fitCanvas(el.querySelector<HTMLCanvasElement>('.foe')!);
+      drawBackdrop(ctx, w, h, 1, false, land);
+      drawMonster(ctx, foe.look, foe.element, w / 2, h * 0.95, Math.min(w, h) * 0.95, { t: 1, stage: stage(foe.level), mood: 'attack' });
+      el.querySelector('[data-close]')!.addEventListener('click', closeSheet);
+      el.querySelector('[data-go]')!.addEventListener('click', () => {
+        const why = cantBattle(m);
+        if (why) {
+          sfx.bad();
+          return toast(why);
+        }
+        go(() => battleScreen(soloBattle(n)));
+      });
+    }),
+  );
+  app.querySelector('.fights .next')?.scrollIntoView({ block: 'center' });
+  return { name: 'map' };
+}
+
+// ---------------------------------------------------------------------------
+// The nest: every monster you look after
+// ---------------------------------------------------------------------------
+function nestSheet(): void {
+  const m = save.monster!;
+  const all = [m, ...save.nest];
+  const cost = eggPrice(all.length);
+  const el = openSheet(`
+    <h2>🥚 My monsters</h2>
+    <div class="foods nest">
+      ${all
+        .map((x, i) => `<button data-i="${i}" class="${i ? '' : 'on'}"><canvas></canvas><b>${esc(x.name)}</b><small>Lv ${x.level} ${ELEMENT_INFO[x.element].emoji}</small><em>${i ? 'Pick' : 'With you'}</em></button>`)
+        .join('')}
+    </div>
+    ${all.length < MAX_MONSTERS ? `<button class="primary" data-new ${save.coins < cost ? 'disabled' : ''}>🥚 Another egg 🪙 ${cost}</button>` : '<p class="fine">Your nest is full!</p>'}
+    <button data-close>Back</button>`);
+  all.forEach((x, i) => {
+    const { ctx, w, h } = fitCanvas(el.querySelectorAll('canvas')[i]);
+    drawMonster(ctx, x.look, x.element, w / 2, h * 0.96, Math.min(w, h) * 0.95, { t: 1, stage: stage(x.level), mood: mood(x) });
+  });
+  el.querySelector('[data-close]')!.addEventListener('click', closeSheet);
+  el.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.i);
+      if (!i) return closeSheet();
+      save.nest[i - 1] = m;
+      save.monster = all[i];
+      persist();
+      syncCard();
+      sfx.good();
+      go(homeScreen);
+    }),
+  );
+  el.querySelector('[data-new]')?.addEventListener('click', () => {
+    if (save.coins < cost) return;
+    leavePark();
+    save.coins -= cost;
+    save.nest.push(m);
+    save.monster = null;
+    persist();
+    go(eggsScreen);
+  });
 }
 
 function menu(): void {
@@ -685,7 +811,8 @@ function menu(): void {
       <button data-mute>${isMuted() ? '🔇 Sound off' : '🔊 Sound on'}</button>
       <button data-rename>✏️ Rename</button>
     </div>
-    <button data-egg class="danger">🥚 Start over with a new egg</button>
+    <button data-nest class="primary">🥚 My monsters (${save.nest.length + 1})</button>
+    ${save.nest.length ? `<button data-egg class="danger">👋 Say bye to ${esc(m.name)}</button>` : ''}
     <button data-close>Close</button>`);
   el.querySelector('[data-close]')!.addEventListener('click', closeSheet);
   el.querySelector('[data-mute]')!.addEventListener('click', (e) => {
@@ -707,8 +834,9 @@ function menu(): void {
       screen.refresh?.();
     });
   });
+  el.querySelector('[data-nest]')!.addEventListener('click', nestSheet);
   let armed = false;
-  el.querySelector('[data-egg]')!.addEventListener('click', (e) => {
+  el.querySelector('[data-egg]')?.addEventListener('click', (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     if (!armed) {
       armed = true;
@@ -716,10 +844,9 @@ function menu(): void {
       return;
     }
     leavePark();
-    save.monster = null;
-    save.egg = null;
+    save.monster = save.nest.pop()!;
     persist();
-    go(eggsScreen);
+    go(homeScreen);
   });
 }
 
@@ -806,25 +933,13 @@ function playScreen(): Screen {
       // monster watches and bounces
       drawMonster(ctx, m.look, m.element, w / 2, h * 0.97, Math.min(w, h) * 0.45, { t, stage: stage(m.level), mood: 'happy' });
       for (const b of bubbles) {
-        ctx.fillStyle = b.gold ? 'rgba(255,230,120,0.55)' : 'rgba(255,255,255,0.45)';
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.font = `${Math.round(b.r)}px system-ui`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.emoji, b.x, b.y + 1);
+        icon(ctx, b.emoji, b.x, b.y + 1, b.r * 1.15);
+        soapBubble(ctx, b.x, b.y, b.r, t, b.gold);
       }
       pops = pops.filter((p) => t - p.at < 0.5);
       for (const p of pops) {
         const k = (t - p.at) / 0.5;
-        ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 20 + k * 30, 0, Math.PI * 2);
-        ctx.stroke();
+        for (let i = 0; i < 10; i++) puff(ctx, p.x + Math.cos(i * 0.63) * (18 + k * 34), p.y + Math.sin(i * 0.63) * (18 + k * 34) + k * k * 26, 3.4, '#e4f4ff', 1 - k);
       }
       ctx.textBaseline = 'alphabetic';
     },
@@ -886,7 +1001,7 @@ function trainScreen(kind: (typeof TRAIN)[number]): Screen {
     const zw = zoneW();
     $('#zone').style.left = `${50 - zw / 2}%`;
     $('#zone').style.width = `${zw}%`;
-    $('#tries').textContent = `${'🟢'.repeat(hits)}${'⚪'.repeat(round - hits)}${'▫️'.repeat(ROUNDS - round)}`;
+    $('#tries').textContent = `${'✅'.repeat(hits)}${'⚪'.repeat(round - hits)}${'▫️'.repeat(ROUNDS - round)}`;
   };
   setZone();
   const tap = () => {
@@ -938,9 +1053,7 @@ function trainScreen(kind: (typeof TRAIN)[number]): Screen {
         squash: fresh && flash!.good ? 0.15 : 0,
       });
       if (fresh) {
-        ctx.font = '42px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText(flash!.good ? '💥' : '💨', w * 0.78, h * 0.4 - (t - flash!.at) * 40);
+        icon(ctx, flash!.good ? '💥' : '💨', w * 0.78, h * 0.4 - (t - flash!.at) * 40, 56);
       }
     },
   };
@@ -954,19 +1067,22 @@ interface BattleCtl {
   start: BattleView;
   pick(m: MoveId): void;
   run?(): void;
+  land?: Land;
+  again?(): void; // where to go after, if not home
   onView(cb: (v: BattleView) => void): void;
   done(v: BattleView): string; // gives rewards, returns what you got
 }
 
 const battleViews = new Set<(v: BattleView) => void>();
 
-function soloBattle(): BattleCtl {
+/** A battle on this device: a wild monster, or adventure battle `quest`. */
+function soloBattle(quest?: number): BattleCtl {
   const m = save.monster!;
   m.energy = clamp(m.energy - 12);
   m.hunger = clamp(m.hunger - 5);
   persist();
   const r = Math.random;
-  const wild = wildMonster(m.level, r);
+  const wild = quest === undefined ? wildMonster(m.level, r) : questMonster(quest);
   const fs: Record<Side, Fighter> = { a: fighterFromCard(toCard(m)), b: fighterFromCard(toCard(wild)) };
   let turn = 1;
   const view = (events: TurnEvent[]): BattleView => ({
@@ -982,6 +1098,8 @@ function soloBattle(): BattleCtl {
   let cb: ((v: BattleView) => void) | null = null;
   return {
     online: false,
+    land: quest === undefined ? undefined : landOf(quest),
+    again: quest === undefined ? undefined : () => go(mapScreen),
     start: view([]),
     onView: (f) => (cb = f),
     pick: (move) => {
@@ -997,6 +1115,17 @@ function soloBattle(): BattleCtl {
       const won = v.winner === 'a';
       won ? m.wins++ : m.losses++;
       const foe = v.fighters.b;
+      if (won && quest !== undefined) {
+        const first = quest >= save.quest;
+        if (first) save.quest = quest + 1;
+        if (first && isBoss(quest)) {
+          const next = LANDS[Math.floor(quest / FIGHTS) + 1];
+          news.push(() =>
+            celebrate(`🏆 ${landOf(quest).name} is yours!`, [`${m.name} beat ${foe.name}!`, next ? `The way to ${next.emoji} ${next.name} is open.` : 'You beat every land. What an adventure!'], () => screen.refresh?.()),
+          );
+        }
+        return reward((isBoss(quest) ? 40 : 22) + foe.level * 5, questCoins(quest, first), 'You won!');
+      }
       return won ? reward(18 + foe.level * 4, 8 + foe.level * 2, 'You won!') : reward(6, 2, 'Good try!');
     },
   };
@@ -1078,7 +1207,7 @@ function battleScreen(ctl: BattleCtl): Screen {
     box.innerHTML = ALL_MOVES.map((id) => {
       const info = moveInfo(f, id);
       const ok = canUse(f, id);
-      const why = id === 'big' && !ok ? `Lv ${BIG_MOVE_LEVEL}` : id === 'special' && !ok ? `Resting ${f.cooldown}` : id === 'snack' && !ok ? 'Eaten' : info.hint;
+      const why = id === 'double' && !ok ? `Lv ${DOUBLE_LEVEL}` : id === 'slurp' && f.level < SLURP_LEVEL ? `Lv ${SLURP_LEVEL}` : id === 'big' && !ok ? `Lv ${BIG_MOVE_LEVEL}` : (id === 'special' || (id === 'slurp' && f.level >= SLURP_LEVEL)) && !ok ? `Resting ${f.cooldown}` : id === 'snack' && !ok ? 'Eaten' : info.hint;
       return `<button data-move="${id}" ${!ok || busy ? 'disabled' : ''} class="${id === 'special' ? 'el-' + f.element : ''}">
         <span>${info.emoji} ${esc(info.name)}</span><small>${esc(why)}</small></button>`;
     }).join('');
@@ -1104,8 +1233,8 @@ function battleScreen(ctl: BattleCtl): Screen {
     const line = ctl.done(view);
     const title = won ? '🏆 You won!' : '😵 Out of puff';
     setTimeout(() => {
-      const el = openSheet(`<h2>${title}</h2><p>${esc(line)}</p><button class="primary" data-ok>${ctl.online ? 'Back to the park' : 'Home'}</button>`);
-      el.querySelector('[data-ok]')!.addEventListener('click', () => go(ctl.online && net ? parkScreen : homeScreen));
+      const el = openSheet(`<h2>${title}</h2><p>${esc(line)}</p><button class="primary" data-ok>${ctl.online ? 'Back to the park' : ctl.again ? 'Back to the map' : 'Home'}</button>`);
+      el.querySelector('[data-ok]')!.addEventListener('click', () => (ctl.again ? ctl.again() : go(ctl.online && net ? parkScreen : homeScreen)));
     }, 400);
   };
 
@@ -1143,7 +1272,7 @@ function battleScreen(ctl: BattleCtl): Screen {
         log(e.text);
         renderMoves();
         if (e.miss) sfx.miss();
-        else if (e.heal !== undefined) sfx.heal();
+        else if (e.heal !== undefined && !e.dmg) sfx.heal();
         else if (e.dmg) (e.crit || e.move === 'big' ? sfx.bigHit : sfx.hit)();
       }
       if (anim) {
@@ -1181,7 +1310,7 @@ function battleScreen(ctl: BattleCtl): Screen {
       } else $('#timer').textContent = '';
 
       const { ctx, w, h } = fitCanvas(c);
-      drawBackdrop(ctx, w, h, t);
+      drawBackdrop(ctx, w, h, t, false, ctl.land);
       const size = Math.min(w * 0.5, h * 0.95);
       const pos: Record<Side, { x: number; y: number; face: 1 | -1 }> = {
         [me]: { x: w * 0.27, y: h * 0.93, face: 1 },
@@ -1218,14 +1347,13 @@ function battleScreen(ctl: BattleCtl): Screen {
         const target = anim.e.dmg ? (by === 'a' ? 'b' : 'a') : by;
         const p = pos[target];
         const f = view.fighters[by];
-        const icon = anim.e.move === 'special' ? ELEMENT_INFO[f.element].emoji : anim.e.move === 'big' ? '💥' : anim.e.move === 'guard' ? '🛡️' : anim.e.move === 'snack' ? '🍪' : '💢';
+        const pic = anim.e.move === 'special' ? ELEMENT_INFO[f.element].emoji : anim.e.move === 'big' ? '💥' : anim.e.move === 'double' ? '💫' : anim.e.move === 'slurp' ? '🥤' : anim.e.move === 'guard' ? '🛡️' : anim.e.move === 'snack' ? '🍪' : '💥';
         if (k > 0.2 && k < 0.9) {
-          ctx.font = `${Math.round(size * (anim.e.move === 'special' || anim.e.move === 'big' ? 0.32 : 0.22))}px system-ui`;
-          ctx.textAlign = 'center';
+          const big = size * (anim.e.move === 'special' || anim.e.move === 'big' ? 0.36 : 0.25);
           ctx.globalAlpha = 1 - (k - 0.2) / 0.7;
-          ctx.fillText(icon, p.x, p.y - size * 0.45);
+          icon(ctx, pic, p.x, p.y - size * 0.45, big);
           if (anim.e.move === 'special') {
-            for (let i = 0; i < 5; i++) ctx.fillText(icon, p.x + Math.cos(i * 1.3 + k * 6) * size * 0.3 * k, p.y - size * 0.4 + Math.sin(i * 1.3 + k * 6) * size * 0.25 * k);
+            for (let i = 0; i < 5; i++) icon(ctx, pic, p.x + Math.cos(i * 1.3 + k * 6) * size * 0.3 * k, p.y - size * 0.4 + Math.sin(i * 1.3 + k * 6) * size * 0.25 * k, big);
           }
           ctx.globalAlpha = 1;
         }
@@ -1413,3 +1541,6 @@ else go(eggsScreen);
 if (pendingJoin && !save.monster) toast('Hatch your monster first, then you can join your friend.');
 // Drop ?join= from the address so a reload doesn't join again.
 if (location.search) history.replaceState(null, '', location.pathname);
+
+surfaces({ wood: ['wood', '#8a5f38'], paper: ['snow', '#e9dcc2'], cloth: ['cloth', '#4a5a48'], stone: ['stone', '#b8ae9c'] });
+realize();

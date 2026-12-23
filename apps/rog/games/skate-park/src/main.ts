@@ -1,6 +1,9 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { DURATION, Run, bindButtons, type Outcome, type Skater, type Snap } from './game';
+import { DURATION, SESSION, SESSIONS, setSession } from './park';
+import { Run, bindButtons, type Outcome, type Skater, type Snap } from './game';
 import { BOARDS, boardById, coinsFor, loadSave, storeSave } from './boards';
 import { sfx } from './audio';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
@@ -79,11 +82,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Skater[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; racers: number[]; level: number }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'done'; o: Outcome }
   | { t: 'over'; res: [number, Outcome][] };
+
+const campaign = new Campaign('skate-park', SESSIONS, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -97,7 +104,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor, board: save.board }];
-  beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRace(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -214,8 +221,8 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRace(seed, ids);
+  sendAll({ t: 'start', seed, racers: ids, level: campaign.pick });
+  beginRace(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -244,7 +251,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRace(m.seed, m.racers, m.level);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -257,7 +264,8 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(seed: number, ids: number[]) {
+function beginRace(seed: number, ids: number[], lv: number) {
+  level = setSession(lv);
   race?.stop();
   racing = true;
   racers = ids.slice();
@@ -301,7 +309,7 @@ function tick() {
     for (const [id, v] of latest) if (racers.includes(id)) p.push([id, ...v]);
     sendAll({ t: 'snap', p });
   }
-  $('score').textContent = Math.round(race.score).toLocaleString('en-US');
+  $('score').textContent = `${Math.round(race.score).toLocaleString('en-US')} / ${SESSION.goal.toLocaleString('en-US')}`;
   const left = Math.max(0, DURATION - Math.max(0, race.t));
   $('clock').textContent = String(Math.ceil(left));
   $('clock').parentElement!.classList.toggle('hot', race.t > 0 && left <= 10 && left > 0);
@@ -341,14 +349,18 @@ function finish(res: [number, Outcome][]) {
     list.append(li);
   });
   const mine = res.find(([id]) => id === myId)?.[1];
-  const won = sorted[0]?.[0] === myId && (sorted.length < 2 || sorted[0][1].score > sorted[1][1].score);
+  // friends skate for the goal together
+  const won = res.reduce((n, [, o]) => n + o.score, 0) >= SESSION.goal * (1 + (res.length - 1) * 0.7);
+  const first = sorted[0]?.[0] === myId && (sorted.length < 2 || sorted[0][1].score > sorted[1][1].score);
   const newBest = mode === 'solo' && mine && mine.score >= save.best && mine.score > 0;
-  $('res-title').textContent = mode === 'solo' ? (newBest ? 'New best! 🏆' : 'Nice run! 🛹') : won ? 'You won! 🏆' : 'Session over';
-  if (won || newBest) sfx.win();
+  $('res-title').textContent = mode === 'solo' ? (won ? 'Session cleared! 🏆' : newBest ? 'New best, keep going! 🛹' : `You need ${SESSION.goal.toLocaleString('en-US')} points 🛹`) : first ? 'You won! 🏆' : 'Session over';
+  if (won || first || newBest) sfx.win();
   $('res-stats').textContent = mine
     ? `Biggest combo ${mine.best.toLocaleString('en-US')} · ${mine.tricks} tricks · +${lastCoins.toLocaleString('en-US')} 🪙`
     : '';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next run…' : '', 'res-msg');
+  const more = won && campaign.win(level);
+  $('again').textContent = more ? '🛹 Next session' : won ? '🛹 Play again' : '🛹 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next run…' : more ? `Next: ${SESSIONS[level + 1].name}. ${SESSIONS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -561,3 +573,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

@@ -4,6 +4,8 @@
 //
 // Units are world pixels. The street is y = 0 and up is negative.
 
+import type { Mood } from '../../../shared/levels';
+
 export type HeroId = 'roger' | 'derek' | 'kasen' | 'hendrix';
 export type Team = 'bad' | 'good';
 
@@ -31,13 +33,24 @@ export interface Level {
   botsShoot: boolean;
   /** How sharp the other side plays, 0 to 1. */
   skill: number;
+  /** Which planet's colors it has, and its weather. */
+  look: number;
+  mood?: Mood;
+  /** Giant robots that march in to smash the city, most at once. */
+  giants?: number;
 }
 
 export const LEVELS: Level[] = [
-  { name: 'Sandy Town', buildings: 9, tallest: 6, lives: { good: 4, bad: 5 }, bots: 1, botsShoot: false, skill: 0.1 },
-  { name: 'Ice City', buildings: 10, tallest: 7, lives: { good: 5, bad: 5 }, bots: 2, botsShoot: true, skill: 0.25 },
-  { name: 'Neon City', buildings: 11, tallest: 8, lives: { good: 6, bad: 5 }, bots: 3, botsShoot: true, skill: 0.4 },
-  { name: 'Lava Base', buildings: 12, tallest: 9, lives: { good: 7, bad: 5 }, bots: 4, botsShoot: true, skill: 0.6 },
+  { name: 'Sandy Town', buildings: 9, tallest: 6, lives: { good: 4, bad: 5 }, bots: 1, botsShoot: false, skill: 0.1, look: 0 },
+  { name: 'Ice City', buildings: 10, tallest: 7, lives: { good: 5, bad: 5 }, bots: 2, botsShoot: true, skill: 0.25, look: 1 },
+  { name: 'Neon City', buildings: 11, tallest: 8, lives: { good: 6, bad: 5 }, bots: 3, botsShoot: true, skill: 0.4, look: 2 },
+  { name: 'Lava Base', buildings: 12, tallest: 9, lives: { good: 7, bad: 5 }, bots: 4, botsShoot: true, skill: 0.6, look: 3 },
+  { name: 'Jungle Moon', buildings: 12, tallest: 7, lives: { good: 7, bad: 6 }, bots: 4, botsShoot: true, skill: 0.5, look: 4, mood: 'rain' },
+  { name: 'Giant Desert', buildings: 12, tallest: 8, lives: { good: 7, bad: 6 }, bots: 3, botsShoot: true, skill: 0.55, look: 0, mood: 'sand', giants: 1 },
+  { name: 'Swamp World', buildings: 13, tallest: 8, lives: { good: 8, bad: 6 }, bots: 5, botsShoot: true, skill: 0.65, look: 5, mood: 'fog' },
+  { name: 'Blizzard Base', buildings: 13, tallest: 9, lives: { good: 7, bad: 7 }, bots: 4, botsShoot: true, skill: 0.7, look: 1, mood: 'blizzard', giants: 2 },
+  { name: 'Storm City', buildings: 14, tallest: 10, lives: { good: 8, bad: 7 }, bots: 5, botsShoot: true, skill: 0.75, look: 2, mood: 'storm', giants: 1 },
+  { name: 'The Dark Star', buildings: 15, tallest: 11, lives: { good: 8, bad: 7 }, bots: 6, botsShoot: true, skill: 0.85, look: 6, giants: 2 },
 ];
 
 /** The bad guys win once this share of the blocks is gone. */
@@ -107,6 +120,8 @@ export interface Bot {
   vy: number;
   face: 1 | -1;
   hp: number;
+  /** A giant: 2.4 times the size, with a lot more armor. */
+  big: boolean;
   hitCd: number;
   shootCd: number;
   hurt: number;
@@ -712,7 +727,7 @@ export class Battle {
       }
       if (s.team === 'good') {
         for (const b of this.bots) {
-          if (!hit && Math.abs(s.x - b.x) < 28 && Math.abs(s.y - (b.y - 25)) < 32) {
+          if (!hit && Math.abs(s.x - b.x) < (b.big ? 55 : 28) && Math.abs(s.y - (b.y - (b.big ? 62 : 25))) < (b.big ? 74 : 32)) {
             hit = true;
             if (s.kind === 'laser') this.hurtBot(b, 1);
           }
@@ -743,7 +758,7 @@ export class Battle {
       }
     }
     if (s.team === 'good') {
-      for (const b of this.bots) if (Math.hypot(b.x - s.x, b.y - 25 - s.y) < r + 15) this.hurtBot(b, dmg);
+      for (const b of this.bots) if (Math.hypot(b.x - s.x, b.y - (b.big ? 60 : 25) - s.y) < r + (b.big ? 45 : 15)) this.hurtBot(b, dmg);
     } else {
       const by = s.owner === 'bot' ? null : this.hero(s.owner);
       this.damageBlocks((x, y) => {
@@ -757,8 +772,9 @@ export class Battle {
     this.botTimer -= dt;
     if (this.botTimer <= 0 && !this.winner) {
       this.botTimer = 7;
-      if (this.bots.length < this.level.bots) {
-        this.bots.push({ x: 100 + Math.random() * (this.width - 200), y: SKY_TOP - 40, vy: 0, face: 1, hp: 2, hitCd: 1, shootCd: 3, hurt: 0, run: 0, stun: 0, dead: false });
+      const giant = this.bots.filter((b) => b.big).length < (this.level.giants ?? 0) && Math.random() < 0.6;
+      if (giant || this.bots.length < this.level.bots) {
+        this.bots.push({ x: 100 + Math.random() * (this.width - 200), y: SKY_TOP - 40, vy: 0, face: 1, hp: giant ? 14 : 2, big: giant, hitCd: 1, shootCd: 3, hurt: 0, run: 0, stun: 0, dead: false });
       }
     }
     const derek = this.hero('derek');
@@ -777,11 +793,13 @@ export class Battle {
         const d = goal - b.x;
         if (Math.abs(d) > 30) {
           b.face = d > 0 ? 1 : -1;
-          b.x += b.face * 90 * dt;
-          b.run += 90 * dt;
+          const pace = b.big ? 45 : 90;
+          b.x += b.face * pace * dt;
+          b.run += pace * dt * (b.big ? 0.5 : 1);
         } else if (b.hitCd <= 0) {
           b.hitCd = 1.5;
-          this.damageBlocks((x, y) => (Math.abs(x - goal) < 5 && y > -CELL ? 1 : 0), null);
+          this.damageBlocks((x, y) => (b.big ? Math.abs(x - goal) < CELL * 1.2 && y > -CELL * 3 : Math.abs(x - goal) < 5 && y > -CELL) ? 1 : 0, null);
+          if (b.big) this.events.push({ type: 'boom', x: goal, y: -50, r: 60 });
         }
       }
       if (this.level.botsShoot && b.shootCd <= 0 && !derek.ko && Math.abs(derek.x - b.x) < 500) {
@@ -789,7 +807,7 @@ export class Battle {
         const dx = derek.x - b.x;
         const dy = derek.y - (b.y - 45);
         const d = Math.hypot(dx, dy) || 1;
-        this.shots.push({ kind: 'blob', team: 'bad', owner: 'bot', x: b.x, y: b.y - 50, vx: (dx / d) * 300, vy: (dy / d) * 300, life: 2.6, dead: false });
+        this.shots.push({ kind: 'blob', team: 'bad', owner: 'bot', x: b.x, y: b.y - (b.big ? 110 : 50), vx: (dx / d) * 300, vy: (dy / d) * 300, life: 2.6, dead: false });
         this.events.push({ type: 'blob', x: b.x, y: b.y - 50 });
       }
     }

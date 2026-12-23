@@ -1,4 +1,5 @@
 import './style.css';
+import { realize } from '../shared/icons';
 import { runGate } from './gate';
 
 // The ROG game picker. Older games are their own apps in this repo (apps/<id>/), deployed to
@@ -357,3 +358,5 @@ for (const g of GAMES) {
 runGate(() => {
   document.querySelector<HTMLElement>('#hub')!.hidden = false;
 });
+
+realize(list);

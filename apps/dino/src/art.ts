@@ -1,4 +1,7 @@
-// All the art is drawn with canvas shapes: cartoony, original and no image files.
+import { urlOf } from './icons';
+import { eyeball, fillOf, glow, blend, outline, person, puff, solid, tube, coin } from './real';
+
+// All the art is painted with canvas code: lifelike hides, skin and stone, and no image files.
 // Each draw function puts the character's feet at (0, 0), facing right.
 
 export interface DinoLook {
@@ -28,163 +31,115 @@ export interface DinoPose {
   flash: boolean;
 }
 
-function rr(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
-}
+/** Mixes a play colour with earth tones so it reads as a real animal's hide. */
+const natural = (color: string) => blend(color, '#5e5644', 0.42);
 
 export function drawDino(c: CanvasRenderingContext2D, look: DinoLook, pose: DinoPose): void {
-  const swing = Math.sin(pose.walk * 12) * 7;
-  const bob = pose.walk ? Math.abs(Math.sin(pose.walk * 12)) * 2 : 0;
-  const body = pose.flash ? '#ffffff' : look.body;
-  const belly = pose.flash ? '#ffffff' : look.belly;
-  c.lineJoin = 'round';
-  c.lineWidth = 3;
-  c.strokeStyle = '#1d2a1a';
-
-  // Back leg.
-  c.fillStyle = shade(body, -0.18);
-  rr(c, -14 - swing * 0.6, -26, 13, 26, 5);
-  c.fill();
-  c.stroke();
+  const phase = pose.walk * 12;
+  const bob = pose.walk ? Math.abs(Math.sin(phase)) * 2 : 0;
+  const swing = pose.walk ? Math.sin(phase) * 0.6 : 0;
+  const base = pose.flash ? '#f4e6e0' : natural(look.body);
+  const hide = (col: string) => fillOf(c, 'leather', 0, 0, 34, col);
+  const skin = hide(base);
+  const far = hide(blend(base, '#1a1712', 0.38));
+  const pale = pose.flash ? '#ffffff' : blend(look.belly, '#d8c8a0', 0.45);
+  const wag = Math.sin(phase * 0.5) * 3;
   c.save();
+  c.lineJoin = 'round';
   c.translate(0, -bob);
 
-  // Tail.
-  c.fillStyle = body;
-  c.beginPath();
-  c.moveTo(-14, -48);
-  c.quadraticCurveTo(-46, -46, -62, -30 + swing * 0.3);
-  c.quadraticCurveTo(-40, -24, -10, -26);
-  c.closePath();
-  c.fill();
-  c.stroke();
-
-  // Spikes along the back.
-  if (look.spikes) {
-    c.fillStyle = pose.flash ? '#fff' : look.spikes;
-    for (let i = 0; i < 5; i++) {
-      const x = -44 + i * 12;
-      const y = i < 2 ? -40 - i * 6 : -56 - (i - 2) * 2;
-      c.beginPath();
-      c.moveTo(x - 6, y + 4);
-      c.lineTo(x, y - 9);
-      c.lineTo(x + 6, y + 4);
-      c.closePath();
-      c.fill();
-      c.stroke();
-    }
-  }
-
-  // Body.
-  c.fillStyle = body;
-  c.beginPath();
-  c.ellipse(0, -40, 24, 20, -0.3, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = belly;
-  c.beginPath();
-  c.ellipse(6, -34, 13, 12, -0.3, 0, Math.PI * 2);
-  c.fill();
-  if (look.stripes && !pose.flash) {
-    c.strokeStyle = look.stripes;
-    c.lineWidth = 4;
+  const leg = (hx: number, a: number, near: boolean) => {
+    const hy = -34;
+    const lift = pose.walk ? Math.max(0, -Math.cos(phase + (near ? 0 : Math.PI))) * 5 : 0;
+    const fy = bob - lift;
+    const kx = hx + Math.sin(a) * 17 + 6;
+    const ax = hx + Math.sin(a) * 29 - 4;
+    const tx = ax + 5;
+    const fill = near ? skin : far;
+    solid(c, tube([[hx, hy], [kx, hy + 15], [ax, hy + 26.5], [tx, fy - 2]], [19, 12.5, 7, 6.2]), fill, 4);
+    solid(c, outline([[tx - 5, fy - 4], [tx + 5, fy - 4.4], [tx + 11, fy - 1], [tx + 10, fy + 1], [tx - 5, fy + 1]]), fill, 1.8);
+    c.fillStyle = '#2b2620';
     for (let i = 0; i < 3; i++) {
       c.beginPath();
-      c.moveTo(-18 + i * 9, -56 + i * 2);
-      c.lineTo(-14 + i * 9, -46 + i * 2);
-      c.stroke();
-    }
-    c.strokeStyle = '#1d2a1a';
-    c.lineWidth = 3;
-  }
-
-  // Tiny arm.
-  c.fillStyle = body;
-  rr(c, 16, -40, 12, 6, 3);
-  c.fill();
-  c.stroke();
-
-  // Head: top skull and a lower jaw that opens.
-  const open = pose.mouth * 0.55;
-  c.save();
-  c.translate(18, -58);
-  c.save();
-  c.rotate(open * 0.6);
-  c.fillStyle = belly;
-  rr(c, 2, 4, 32, 11, 5);
-  c.fill();
-  c.stroke();
-  if (pose.mouth > 0.1) {
-    c.fillStyle = '#fff';
-    for (let i = 0; i < 4; i++) {
-      c.beginPath();
-      c.moveTo(10 + i * 6, 5);
-      c.lineTo(13 + i * 6, 0);
-      c.lineTo(16 + i * 6, 5);
+      c.moveTo(tx + 3.8 + i * 3, fy - 1.4);
+      c.lineTo(tx + 8.8 + i * 2.8, fy + 1.2);
+      c.lineTo(tx + 4.2 + i * 2.5, fy + 1);
       c.fill();
     }
+  };
+
+  leg(-4, -swing, false);
+  const body = tube([[-68, -40 + wag], [-44, -45 + wag * 0.5], [-20, -45], [0, -45], [15, -54], [22, -66]], [2, 9, 21, 30, 23, 17]);
+  if (look.spikes) {
+    const spike = hide(pose.flash ? '#ffffff' : blend(look.spikes, '#6a4a2a', 0.35));
+    const at: [number, number, number][] = [[-50, -47, 7], [-38, -52, 10], [-26, -56, 13], [-13, -60, 14], [0, -63, 13], [10, -72, 10]];
+    for (const [x, y, h] of at) solid(c, outline([[x - 4.6, y + 5], [x - 5, y - h * 0.4], [x - 2, y - h], [x + 4.4, y - h * 0.2], [x + 4.6, y + 5]]), spike, 2.4);
   }
-  c.restore();
+  solid(c, body, skin, 11);
   c.save();
-  c.rotate(-open * 0.5);
-  c.fillStyle = body;
-  rr(c, -6, -14, 42, 22, 9);
-  c.fill();
-  c.stroke();
-  if (pose.mouth > 0.1) {
-    c.fillStyle = '#fff';
-    for (let i = 0; i < 4; i++) {
-      c.beginPath();
-      c.moveTo(12 + i * 6, 8);
-      c.lineTo(15 + i * 6, 13);
-      c.lineTo(18 + i * 6, 8);
-      c.fill();
-    }
-  }
-  // Eye.
-  c.fillStyle = '#fff';
-  c.beginPath();
-  c.arc(12, -4, 6, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#1d2a1a';
-  c.beginPath();
-  c.arc(14, -4, 3, 0, Math.PI * 2);
-  c.fill();
-  // Nostril and a happy cheek.
-  c.beginPath();
-  c.arc(32, -6, 1.6, 0, Math.PI * 2);
-  c.fill();
-  if (!pose.flash) {
-    c.fillStyle = 'rgba(255,120,140,0.5)';
+  c.clip(body);
+  puff(c, 10, -32, 18, pale, 0.75);
+  puff(c, 17, -52, 12, pale, 0.4);
+  // Bands across the back, stronger on striped dinos.
+  c.fillStyle = look.stripes && !pose.flash ? blend(look.stripes, '#1a120a', 0.5) : 'rgba(20,14,8,0.26)';
+  c.globalAlpha = look.stripes ? 0.6 : 1;
+  for (let q = -62; q < 14; q += 7) {
     c.beginPath();
-    c.arc(20, 4, 3.5, 0, Math.PI * 2);
+    c.moveTo(q - 2.6, -68);
+    c.quadraticCurveTo(q + 1, -55, q - 4, -42);
+    c.quadraticCurveTo(q + 4, -55, q + 2.6, -68);
     c.fill();
   }
+  c.restore();
+
+  // The lower jaw swings open to bite.
+  c.save();
+  c.translate(20, -64);
+  c.rotate(0.1 + pose.mouth * 0.5);
+  solid(c, outline([[-4, -3], [12, -1], [27, 0], [28, 4], [16, 7], [0, 6]]), far, 3);
+  if (pose.mouth > 0.1) {
+    c.fillStyle = '#8c3a3a';
+    c.beginPath();
+    c.ellipse(13, -1.4, 11, 2.2, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  teeth(c, 10, 0.4, 6, 3, -3.6);
+  c.restore();
+  teeth(c, 26, -66, 8, 2.8, 5.4);
+  solid(c, outline([[13, -72], [20, -82], [31, -81], [36, -78], [48, -75], [51, -69], [48, -65], [34, -64], [22, -62], [14, -64]]), skin, 6);
+  solid(c, tube([[25, -80.4], [33, -78]], [3, 2]), far, 1.2);
+  c.fillStyle = 'rgba(0,0,0,0.6)';
+  c.fillRect(46.6, -73, 1.8, 1.2);
+  eyeball(c, 30, -76, 2.1, '#e0a41e', true);
   if (look.crown) {
-    c.fillStyle = '#ffd23c';
-    c.beginPath();
-    c.moveTo(0, -13);
-    c.lineTo(2, -26);
-    c.lineTo(8, -18);
-    c.lineTo(13, -28);
-    c.lineTo(18, -18);
-    c.lineTo(24, -26);
-    c.lineTo(25, -13);
-    c.closePath();
-    c.fill();
-    c.stroke();
+    solid(c, outline([[14, -80], [11, -94], [17, -88], [21, -98], [25, -88], [32, -94], [30, -80], [22, -78]]), '#d9a520', 3, 0.6);
+    for (const [x, col] of [[16, '#b3202a'], [22, '#2457b8'], [28, '#1f8a4c']] as const) solid(c, outline([[x - 1.5, -83], [x, -85], [x + 1.5, -83], [x, -81]]), col, 1, 0.7);
   }
-  c.restore();
-  c.restore();
-  c.restore();
-
-  // Front leg.
-  c.fillStyle = body;
-  rr(c, -4 + swing * 0.6, -26, 14, 26, 5);
-  c.fill();
+  // The small two-fingered arm.
+  const reach = Math.sin(phase) * 2 + pose.mouth * -3;
+  solid(c, tube([[13, -47], [17, -39], [24, -39 + reach]], [6.4, 4.6, 2.8]), skin, 2);
+  c.strokeStyle = '#2b2620';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.moveTo(24, -39 + reach);
+  c.lineTo(27, -36 + reach);
+  c.moveTo(24, -39 + reach);
+  c.lineTo(28, -38.4 + reach);
   c.stroke();
+  leg(2, swing, true);
+  c.restore();
+}
+
+/** A row of teeth; a negative length points them up. */
+function teeth(c: CanvasRenderingContext2D, x: number, y: number, n: number, gap: number, len: number): void {
+  c.fillStyle = '#efe6cf';
+  for (let i = 0; i < n; i++) {
+    c.beginPath();
+    c.moveTo(x + i * gap, y);
+    c.lineTo(x + i * gap + gap * 0.45, y + len * (i % 2 ? 0.8 : 1));
+    c.lineTo(x + i * gap + gap * 0.92, y);
+    c.fill();
+  }
 }
 
 export interface HumanLook {
@@ -201,12 +156,17 @@ const PANTS = ['#34495e', '#5d4037', '#2d3e66', '#4a4a4a'];
 
 /** Number of different human looks; a look is picked by a number below this. */
 export const HUMAN_LOOKS = SHIRTS.length * SKINS.length * HATS.length * PANTS.length;
+/** How many different outfits get painted. */
+const CREW = 20;
+/** Many look numbers share an outfit, so a big crowd still draws fast. */
+const outfit = (n: number) => (Math.abs(Math.floor(n)) % CREW) * 37;
 const lookCache = new Map<number, HumanLook>();
 /** The look for a number, so a host can tell other players which look a human has. */
 export function humanLook(n: number): HumanLook {
+  n = outfit(n);
   let look = lookCache.get(n);
   if (!look) {
-    let k = Math.abs(Math.floor(n)) % HUMAN_LOOKS;
+    let k = n % HUMAN_LOOKS;
     const take = <T>(a: T[]) => {
       const v = a[k % a.length];
       k = Math.floor(k / a.length);
@@ -218,120 +178,117 @@ export function humanLook(n: number): HumanLook {
   return look;
 }
 
-/** A little cartoon hunter with a big foam club. */
-export function drawHuman(c: CanvasRenderingContext2D, look: HumanLook, walk: number, swingClub: number, flash: boolean): void {
-  const s = Math.sin(walk * 14) * 6;
-  c.lineWidth = 2.5;
-  c.strokeStyle = '#222';
-  c.lineJoin = 'round';
-  const f = (col: string) => (flash ? '#fff' : col);
-  // Legs.
-  c.fillStyle = f(look.pants);
-  rr(c, -7 - s * 0.5, -18, 6, 18, 3);
-  c.fill();
-  c.stroke();
-  rr(c, 1 + s * 0.5, -18, 6, 18, 3);
-  c.fill();
-  c.stroke();
-  // Body.
-  c.fillStyle = f(look.shirt);
-  rr(c, -9, -38, 18, 22, 6);
-  c.fill();
-  c.stroke();
-  // Club arm.
+/** A hunter with a wooden club, painted straight onto the canvas. */
+function paintHuman(c: CanvasRenderingContext2D, look: HumanLook, phase: number, stride: number, swingClub: number, flash: boolean): void {
+  const f = (col: string) => (flash ? '#ffe9e2' : col);
+  const metal = look.hat === '#5b5f66';
+  const reach = swingClub > 0.25 && swingClub < 0.75;
+  const hand = person(
+    c,
+    0,
+    0,
+    62,
+    { shirt: f(blend(look.shirt, '#6a6258', 0.25)), pants: f(look.pants), skin: f(look.skin), hat: metal ? 'helmet' : 'safari', hatColor: f(blend(look.hat, '#8a7a5c', metal ? 0 : 0.35)), head: 1.5 },
+    { face: 1, walk: phase, stride, pose: reach ? 'aim' : swingClub > 0 && swingClub <= 0.25 ? 'throw' : 'walk' },
+  );
   c.save();
-  c.translate(6, -32);
-  c.rotate(-0.9 + swingClub * 1.8);
-  c.fillStyle = f('#c98b4f');
-  rr(c, -2, -26, 7, 26, 3);
-  c.fill();
-  c.stroke();
-  c.beginPath();
-  c.ellipse(1.5, -28, 7, 9, 0, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
+  c.translate(hand[0] * 0.62, hand[1] * 0.62);
+  c.rotate(-0.5 + swingClub * 1.9);
+  solid(c, tube([[0, 5], [0, -10], [0, -22], [0, -29]], [3.4, 4.4, 9, 7]), fillOf(c, 'bark', 0, 0, 16, f('#9a6c3e')), 2.6);
   c.restore();
-  // Head.
-  c.fillStyle = f(look.skin);
-  c.beginPath();
-  c.arc(0, -47, 10, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  // Grumpy face.
-  c.fillStyle = '#222';
-  c.beginPath();
-  c.arc(4, -47, 1.8, 0, Math.PI * 2);
-  c.fill();
-  c.beginPath();
-  c.moveTo(1, -52);
-  c.lineTo(7, -50);
-  c.stroke();
-  // Hat.
-  c.fillStyle = f(look.hat);
-  c.beginPath();
-  c.ellipse(0, -54, 13, 4, 0, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  rr(c, -8, -64, 16, 10, 4);
-  c.fill();
-  c.stroke();
 }
 
-/** A cartoon drumstick. */
+// Crowds can be over a hundred strong, so each look is painted once per step of the walk and reused.
+const HUMAN_W = 110;
+const HUMAN_H = 110;
+const STEPS = 6;
+const painted = new Map<string, HTMLCanvasElement>();
+export function drawHuman(c: CanvasRenderingContext2D, look: HumanLook, walk: number, swingClub: number, flash: boolean): void {
+  const step = walk ? Math.floor(((walk * 14) / (Math.PI * 2)) * STEPS) % STEPS : -1;
+  const club = Math.round(Math.max(0, Math.min(1, swingClub)) * 4);
+  const key = `${look.shirt}${look.skin}${look.hat}${look.pants}${step}|${club}|${flash}`;
+  let pic = painted.get(key);
+  if (!pic) {
+    if (painted.size > 420) for (const k of [...painted.keys()].slice(0, 140)) painted.delete(k);
+    pic = document.createElement('canvas');
+    pic.width = HUMAN_W * 1.6;
+    pic.height = HUMAN_H * 1.6;
+    const g = pic.getContext('2d')!;
+    g.setTransform(1.6, 0, 0, 1.6, 80, 160);
+    paintHuman(g, look, (Math.max(0, step) / STEPS) * Math.PI * 2, step < 0 ? 0 : 0.8, club / 4, flash);
+  } else painted.delete(key);
+  painted.set(key, pic);
+  c.drawImage(pic, -50, -100, HUMAN_W, HUMAN_H);
+}
+
+/** A roasted drumstick. */
 export function drawMeat(c: CanvasRenderingContext2D, size = 1): void {
   c.save();
   c.scale(size, size);
   c.rotate(-0.5);
-  c.lineWidth = 2;
-  c.strokeStyle = '#4a2a12';
-  c.fillStyle = '#f4efe3';
-  rr(c, 4, -2.5, 12, 5, 2);
-  c.fill();
-  c.stroke();
-  c.beginPath();
-  c.arc(17, -3, 3, 0, Math.PI * 2);
-  c.arc(17, 3, 3, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#b5562b';
-  c.beginPath();
-  c.ellipse(-3, 0, 10, 8, 0, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = 'rgba(255,255,255,0.35)';
-  c.beginPath();
-  c.ellipse(-6, -3, 4, 2.5, -0.4, 0, Math.PI * 2);
-  c.fill();
+  solid(c, tube([[2, 0], [15, 0]], [4.6, 3.6]), '#e9dcc0', 1.6);
+  solid(c, outline([[14, -1], [16, -5], [20, -4], [19, 0], [20, 4], [16, 5], [14, 1]]), '#efe4cb', 1.8);
+  solid(c, outline([[-14, 0], [-10, -8], [-1, -8.6], [6, -3.4], [7, 0], [6, 3.4], [-1, 8.6], [-10, 8]]), fillOf(c, 'leather', 0, 0, 14, '#9a4a1e'), 4.6, 0.4);
+  puff(c, -6, -4, 4, '#ffd9a0', 0.55);
   c.restore();
 }
 
-/** The coin from the design: a gold circle with an R in it. */
+/** The game's coin: struck gold with an R in it. */
 export function drawCoin(c: CanvasRenderingContext2D, r: number): void {
-  c.fillStyle = '#ffcf3a';
-  c.strokeStyle = '#a87400';
-  c.lineWidth = Math.max(1.5, r * 0.18);
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#a87400';
-  c.font = `900 ${Math.round(r * 1.25)}px system-ui, sans-serif`;
+  coin(c, 0, 0, r);
+  c.font = `900 ${Math.round(r * 1.15)}px Georgia, serif`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.fillText('R', 0, r * 0.08);
+  c.fillStyle = 'rgba(255,244,190,0.9)';
+  c.fillText('R', r * 0.05, r * 0.11);
+  c.fillStyle = '#7a4d06';
+  c.fillText('R', 0, r * 0.06);
 }
 
-export const COIN_SVG = `<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffcf3a" stroke="#a87400" stroke-width="2.4"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="900" font-family="system-ui, sans-serif" fill="#a87400">R</text></svg>`;
+const picture = (cls: string, px: number, py: number, draw: (g: CanvasRenderingContext2D) => void) => {
+  if (typeof document === 'undefined') return '';
+  const src = urlOf(`dino-${cls}`, () => {
+    const cv = document.createElement('canvas');
+    cv.width = px;
+    cv.height = py;
+    const g = cv.getContext('2d')!;
+    g.translate(px / 2, py / 2);
+    draw(g);
+    return cv;
+  });
+  return `<img class="${cls}" src="${src}" alt="">`;
+};
+export const COIN_PIC = picture('coin', 96, 96, (g) => drawCoin(g, 42));
+export const MEAT_PIC = picture('meat', 128, 96, (g) => {
+  g.translate(-7, 3);
+  drawMeat(g, 3.2);
+});
 
-export const MEAT_SVG = `<svg class="meat" viewBox="0 0 32 24" aria-hidden="true"><g transform="rotate(-25 16 12)" stroke="#4a2a12" stroke-width="2"><rect x="16" y="9.5" width="11" height="5" rx="2" fill="#f4efe3"/><circle cx="28" cy="9" r="3" fill="#f4efe3"/><circle cx="28" cy="15" r="3" fill="#f4efe3"/><ellipse cx="11" cy="12" rx="9" ry="7.5" fill="#b5562b"/></g></svg>`;
-
-/** The logo from the design: "Dino" inside a splat-shaped cloud, then "!!!". */
-export const LOGO_SVG = `<svg class="logo" viewBox="0 0 360 170" role="img" aria-label="Dino!!! Roar">
-  <path d="M60 40 C70 10 110 14 120 28 C135 6 175 8 185 30 C205 12 245 22 240 52 C268 58 268 98 242 106 C250 132 214 146 196 130 C184 152 140 150 132 130 C110 150 72 140 76 114 C44 112 40 70 62 62 C50 54 52 44 60 40 Z"
-    fill="#fff6d6" stroke="#2a5bd7" stroke-width="7" stroke-linejoin="round"/>
-  <text x="156" y="100" text-anchor="middle" font-size="64" font-weight="900" font-family="'Fredoka', 'Baloo 2', system-ui, sans-serif" fill="#2a5bd7">Dino</text>
-  <text x="300" y="104" text-anchor="middle" font-size="70" font-weight="900" font-family="system-ui, sans-serif" fill="#2a5bd7" transform="rotate(8 300 90)">!!!</text>
-  <text x="180" y="166" text-anchor="middle" font-size="40" font-weight="900" letter-spacing="6" font-family="'Fredoka', system-ui, sans-serif" fill="#ff7a2f" stroke="#7a2e00" stroke-width="2">ROAR</text>
-</svg>`;
+/** The name of the game cut from stone, with claw marks across it. */
+export const LOGO_PIC = picture('logo', 1080, 480, (g) => {
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  const carve = (text: string, y: number, size: number, mat: 'rock', color: string) => {
+    g.font = `900 ${size}px Fredoka, system-ui, sans-serif`;
+    for (let i = 16; i > 0; i--) {
+      g.fillStyle = i > 14 ? 'rgba(0,0,0,0.35)' : `rgb(${46 - i},${38 - i},${30 - i})`;
+      g.fillText(text, i * 0.5, y + i);
+    }
+    g.fillStyle = fillOf(g, mat, 0, 0, 260, color);
+    g.fillText(text, 0, y);
+    const shine = g.createLinearGradient(0, y - size * 0.75, 0, y);
+    shine.addColorStop(0, 'rgba(255,246,214,0.6)');
+    shine.addColorStop(0.45, 'rgba(255,246,214,0.05)');
+    shine.addColorStop(1, 'rgba(0,0,0,0.45)');
+    g.fillStyle = shine;
+    g.fillText(text, 0, y);
+    g.strokeStyle = 'rgba(255,248,224,0.55)';
+    g.lineWidth = 2.5;
+    g.strokeText(text, 0, y - 1);
+  };
+  carve('Dino!!!', 40, 290, 'rock', '#c9ab7a');
+  carve('ROAR', 200, 140, 'rock', '#ff8a3a');
+});
 
 /** Lightens (amt > 0) or darkens (amt < 0) a #rrggbb colour. */
 export function shade(hex: string, amt: number): string {
@@ -347,52 +304,40 @@ const GOLD_LOOK: HumanLook = { shirt: '#ffd23c', skin: '#ffe58a', hat: '#e0a800'
 const STRONG_LOOK_SHIRT = '#b3261e';
 
 /** Extra strong humans are big and wear a red tank top and a helmet; gold ones glow. */
-export function humanLookFor(kind: 'normal' | 'strong' | 'gold', look: HumanLook): HumanLook {
+export function humanLookFor(kind: 'normal' | 'strong' | 'gold' | 'boss', look: HumanLook): HumanLook {
   if (kind === 'gold') return GOLD_LOOK;
   if (kind === 'strong') return { ...look, shirt: STRONG_LOOK_SHIRT, hat: '#5b5f66' };
   return look;
 }
 
-/** The sparkly halo behind a glowing gold human. */
+/** What each map's boss wears. */
+const BOSS_LOOKS: HumanLook[] = [
+  { shirt: '#b3261e', skin: '#e0ac7e', hat: '#7a4a1e', pants: '#3a3022' },
+  { shirt: '#4f8fc4', skin: '#f5d0a9', hat: '#5b5f66', pants: '#2a4a66' },
+  { shirt: '#d9560f', skin: '#c68642', hat: '#5b5f66', pants: '#2a1a16' },
+  { shirt: '#c22ad0', skin: '#ffdbb5', hat: '#222233', pants: '#1a1640' },
+  { shirt: '#c79a4a', skin: '#c68642', hat: '#8a5a2b', pants: '#4a3420' },
+  { shirt: '#5a6a34', skin: '#e0ac7e', hat: '#4a4a2a', pants: '#3a2c1a' },
+  { shirt: '#8a2f8f', skin: '#8d5524', hat: '#d4ac0d', pants: '#3a1f4a' },
+  { shirt: '#d8dce2', skin: '#e0ac7e', hat: '#5b5f66', pants: '#8a929c' },
+];
+/** The boss is far bigger than the crowd, so it is painted fresh to stay sharp. */
+export function drawBoss(c: CanvasRenderingContext2D, map: number, walk: number, swingClub: number, flash: boolean): void {
+  paintHuman(c, BOSS_LOOKS[map] ?? BOSS_LOOKS[0], walk * 9, walk ? 0.8 : 0, swingClub, flash);
+}
+
+/** The warm light around a glowing gold human. */
 export function drawGoldGlow(c: CanvasRenderingContext2D, t: number): void {
-  const pulse = 0.35 + Math.sin(t * 5) * 0.12;
-  const g = c.createRadialGradient(0, -34, 4, 0, -34, 46);
-  g.addColorStop(0, `rgba(255,230,120,${pulse + 0.25})`);
-  g.addColorStop(1, 'rgba(255,200,40,0)');
-  c.fillStyle = g;
-  c.beginPath();
-  c.arc(0, -34, 46, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#fff6c2';
+  glow(c, 0, -34, 46, '#ffd860', 0.6 + Math.sin(t * 5) * 0.15);
   for (let i = 0; i < 3; i++) {
     const a = t * 2 + i * 2.1;
-    const x = Math.cos(a) * 22;
-    const y = -40 + Math.sin(a * 1.3) * 26;
-    const s = 2.5 + Math.sin(t * 8 + i) * 1.2;
-    c.beginPath();
-    c.moveTo(x, y - s * 2);
-    c.lineTo(x + s * 0.6, y);
-    c.lineTo(x, y + s * 2);
-    c.lineTo(x - s * 0.6, y);
-    c.closePath();
-    c.moveTo(x - s * 2, y);
-    c.lineTo(x, y + s * 0.6);
-    c.lineTo(x + s * 2, y);
-    c.lineTo(x, y - s * 0.6);
-    c.closePath();
-    c.fill();
+    glow(c, Math.cos(a) * 22, -40 + Math.sin(a * 1.3) * 26, 5 + Math.sin(t * 8 + i) * 2, '#fff6c2', 0.9);
   }
 }
 
-/** Big arms for strong humans, drawn over the body. */
+/** Big shoulders for strong humans, drawn over the body. */
 export function drawMuscles(c: CanvasRenderingContext2D, skin: string, flash: boolean): void {
-  c.fillStyle = flash ? '#fff' : skin;
-  c.strokeStyle = '#222';
-  c.lineWidth = 2.5;
-  c.beginPath();
-  c.ellipse(-10, -30, 5, 7, 0.3, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
+  solid(c, outline([[-6, -45], [2, -47], [6, -43], [4, -34], [-2, -32], [-7, -38]]), flash ? '#ffe9e2' : skin, 3.4, 0.25);
 }
 
 /**
@@ -400,133 +345,58 @@ export function drawMuscles(c: CanvasRenderingContext2D, skin: string, flash: bo
  * (0, 0) is the bottom of the post. `aim` is the angle the head points at.
  */
 export function drawDinoTurret(c: CanvasRenderingContext2D, aim: number, firing: boolean, t: number): void {
-  c.lineJoin = 'round';
-  c.lineWidth = 3;
-  c.strokeStyle = '#1d2a1a';
-  // Stone post.
-  c.fillStyle = '#8f8a80';
-  rr(c, -16, -34, 32, 34, 6);
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#a9a398';
-  rr(c, -20, -40, 40, 10, 4);
-  c.fill();
-  c.stroke();
-  c.strokeStyle = 'rgba(0,0,0,0.25)';
-  c.lineWidth = 2;
-  c.beginPath();
-  c.moveTo(-16, -20);
-  c.lineTo(16, -20);
-  c.moveTo(0, -20);
-  c.lineTo(0, -8);
-  c.stroke();
-
-  // Head, turned toward its target. Flip it so it never ends up upside down.
   c.save();
+  c.lineJoin = 'round';
+  // The post is built from three courses of weathered stone.
+  for (let i = 0; i < 3; i++) {
+    const y = -11 * i;
+    const w = 19 - i * 1.6;
+    solid(c, outline([[-w, y], [-w, y - 9], [-w + 3, y - 11], [w - 3, y - 11], [w, y - 9], [w, y]]), fillOf(c, 'rock', i * 9, i * 5, 30, '#a59d8e'), 4);
+  }
+  solid(c, outline([[-22, -31], [-22, -38], [-18, -41], [18, -41], [22, -38], [22, -31]]), fillOf(c, 'stone', 0, 0, 30, '#bab09c'), 4);
+
+  // The head turns toward its target. Flip it so it never ends up upside down.
   c.translate(0, -50);
   c.rotate(aim);
   if (Math.cos(aim) < 0) c.scale(1, -1);
-  const open = firing ? 0.35 + Math.sin(t * 30) * 0.05 : 0.08;
-  c.strokeStyle = '#1d2a1a';
-  c.lineWidth = 3;
-  // Lower jaw.
+  const green = natural('#4cb544');
+  const skin = fillOf(c, 'leather', 0, 0, 30, green);
+  const dark = fillOf(c, 'leather', 0, 0, 30, blend(green, '#1a1712', 0.35));
   c.save();
   c.translate(-6, 4);
-  c.rotate(open);
-  c.fillStyle = '#3f9a3a';
-  c.beginPath();
-  c.moveTo(0, -2);
-  c.lineTo(34, -2);
-  c.quadraticCurveTo(38, 6, 30, 9);
-  c.lineTo(2, 10);
-  c.closePath();
-  c.fill();
-  c.stroke();
-  c.fillStyle = '#fff';
-  for (let i = 0; i < 4; i++) {
-    c.beginPath();
-    c.moveTo(8 + i * 7, -2);
-    c.lineTo(11 + i * 7, -8);
-    c.lineTo(14 + i * 7, -2);
-    c.fill();
-  }
+  c.rotate(firing ? 0.35 + Math.sin(t * 30) * 0.05 : 0.08);
+  solid(c, outline([[0, -2], [20, -2], [36, -1], [37, 5], [24, 9], [2, 10]]), dark, 3.4);
+  teeth(c, 10, -1.6, 6, 4, -5);
   c.restore();
-  // Upper head and snout.
-  c.fillStyle = '#4cb544';
+  if (firing) glow(c, 26, 4, 24, '#ff9a30', 0.9);
+  teeth(c, 6, 1, 8, 4.2, 6);
+  for (let i = 0; i < 3; i++) solid(c, outline([[-18 + i * 9, -13 - i * 3], [-23 + i * 9, -29 - i * 3], [-8 + i * 9, -20 - i * 2]]), fillOf(c, 'leather', 0, 0, 20, '#b0713a'), 2.4);
+  solid(c, outline([[-19, 7], [-20, -12], [-8, -23], [6, -24], [15, -19], [34, -14], [42, -8], [41, 1], [26, 3], [-6, 5]]), skin, 7);
+  solid(c, tube([[3, -20], [17, -15]], [4.4, 3]), dark, 1.6);
+  eyeball(c, 11, -13, 3.2, firing ? '#ff4a10' : '#e0a41e', true);
+  c.fillStyle = 'rgba(0,0,0,0.6)';
   c.beginPath();
-  c.moveTo(-18, 8);
-  c.quadraticCurveTo(-22, -22, 4, -24);
-  c.quadraticCurveTo(26, -24, 40, -12);
-  c.quadraticCurveTo(46, -6, 40, 2);
-  c.lineTo(-6, 4);
-  c.closePath();
+  c.ellipse(37, -9, 2.2, 1.3, 0.4, 0, Math.PI * 2);
   c.fill();
-  c.stroke();
-  // Teeth on top.
-  c.fillStyle = '#fff';
-  for (let i = 0; i < 5; i++) {
-    c.beginPath();
-    c.moveTo(4 + i * 7, 2);
-    c.lineTo(7 + i * 7, 9);
-    c.lineTo(10 + i * 7, 2);
-    c.fill();
-  }
-  // Spikes on the back of the head.
-  c.fillStyle = '#ff9a3c';
-  for (let i = 0; i < 3; i++) {
-    c.beginPath();
-    c.moveTo(-16 + i * 9, -16 - i * 3);
-    c.lineTo(-22 + i * 9, -28 - i * 3);
-    c.lineTo(-8 + i * 9, -20 - i * 3);
-    c.closePath();
-    c.fill();
-    c.stroke();
-  }
-  // Brow, eye and nostril.
-  c.fillStyle = '#fff';
-  c.beginPath();
-  c.arc(10, -12, 6, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  c.fillStyle = firing ? '#ff3d00' : '#1d2a1a';
-  c.beginPath();
-  c.arc(12, -12, 3, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = '#1d2a1a';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.moveTo(2, -20);
-  c.lineTo(18, -17);
-  c.stroke();
-  c.fillStyle = '#1d2a1a';
-  c.beginPath();
-  c.ellipse(36, -10, 2.5, 1.5, 0.4, 0, Math.PI * 2);
-  c.fill();
-  // Smoke puffs from the nose while firing.
   if (firing) {
-    c.fillStyle = 'rgba(80,80,80,0.35)';
     const p = (t * 3) % 1;
-    c.beginPath();
-    c.arc(38 + p * 8, -16 - p * 14, 3 + p * 5, 0, Math.PI * 2);
-    c.fill();
+    puff(c, 38 + p * 8, -16 - p * 14, 5 + p * 7, '#4a4640', 0.5 * (1 - p));
   }
   c.restore();
 }
 
 /** The flame a dino turret breathes, drawn from the mouth along +x. */
 export function drawFlame(c: CanvasRenderingContext2D, len: number, t: number): void {
-  const cols = ['rgba(255,70,20,0.55)', 'rgba(255,140,30,0.7)', 'rgba(255,220,80,0.85)'];
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const cols = ['#e03a08', '#ff7a18', '#ffd070'];
   for (let layer = 0; layer < 3; layer++) {
-    c.fillStyle = cols[layer];
-    const w = 1 - layer * 0.3;
-    for (let i = 0; i < 9; i++) {
-      const k = ((i / 9 + t * 2.4) % 1);
-      const x = 30 + k * len * w;
-      const r = (6 + k * 28) * w * (0.85 + Math.sin(t * 40 + i * 3) * 0.15);
-      const y = Math.sin(t * 25 + i * 1.7) * k * 8;
-      c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
-      c.fill();
+    const w = 1 - layer * 0.28;
+    for (let i = 0; i < 14; i++) {
+      const k = (i / 14 + t * 2.4) % 1;
+      const r = (8 + k * 34) * w * (0.85 + Math.sin(t * 40 + i * 3) * 0.15);
+      puff(c, 30 + k * len * w, Math.sin(t * 25 + i * 1.7) * k * 9, r, cols[layer], (1 - k) * 0.75);
     }
   }
+  c.restore();
 }
