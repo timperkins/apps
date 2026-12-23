@@ -343,7 +343,7 @@ export class Host {
         if (p.truck > 0) this.truckDone(p, false);
         else if (p.fuel >= 100) {
           p.truck = TRUCK.hp; p.truckEnd = t + TRUCK.secs; p.fuel = 0; p.lx = p.x; p.lz = p.z; p.v = 0;
-          this.toast(`🚙 ${p.name} is driving a MONSTER TRUCK!`);
+          for (const q of this.players.values()) if (q !== p) this.send(q.id, { t: 'msg', text: `🚙 ${p.name} is driving a MONSTER TRUCK!` });
           this.dirtyMe.add(id);
         }
         break;
@@ -505,7 +505,7 @@ export class Host {
     this.phase = 'wave';
     this.queue = waveList(this.wave, Math.floor(Math.random() * 1e9) + 1);
     const colossus = this.monster && colossusWave(this.wave);
-    if (colossus) { this.queue.splice(3, 0, ZK.colossus); this.toast('🚨 THE COLOSSUS IS COMING! Run from the red circles!'); }
+    if (colossus) this.queue.splice(3, 0, ZK.colossus);
     this.spawnAt = this.now() + 1;
     this.stateDirty = true;
     const t = toughness(this.wave);

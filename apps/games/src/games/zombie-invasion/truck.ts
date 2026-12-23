@@ -12,7 +12,7 @@ export function drive(d: Drive, b: Body, yaw: number, gas: number, turn: number,
   d.v += gas * GAS * (gas * d.v < 0 ? 2 : 1) * dt;
   if (!gas) d.v *= Math.exp(-dt * 1.6);
   d.v = Math.max(BACK, Math.min(TOP, d.v));
-  yaw -= turn * 2.4 * Math.min(1, Math.abs(d.v) / 4) * Math.sign(d.v) * dt;
+  yaw -= turn * 2.8 * Math.min(1, Math.abs(d.v) / 4) * Math.sign(d.v) * dt;
   const s = Math.sign(d.v), x = b.x, z = b.z, want = Math.abs(d.v) * dt;
   step(b, Math.sin(yaw) * s, Math.cos(yaw) * s, hop, Math.abs(d.v), dt, true);
   // scraping along a wall slows you down

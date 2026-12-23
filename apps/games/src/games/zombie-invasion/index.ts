@@ -691,7 +691,7 @@ const game: GameModule = {
         view.setZombies(zs, dt);
         view.setObjects(os);
         view.setProjectiles(pr);
-        view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: truckHp ? 8 : 3.4 });
+        view.frame(dt, { x: body.x, y: body.y + (truckHp ? 1.9 : 0), z: body.z, yaw, pitch, dist: truckHp ? 9 : 3.4 });
         if (zs.length && t > nextGroan) { nextGroan = t + 4 + Math.random() * 5; sound('groan'); }
         // the HUD
         if (t - lastHud > 0.2) { lastHud = t; drawWave(); drawTeam(); }
