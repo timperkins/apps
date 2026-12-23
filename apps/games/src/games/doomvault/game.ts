@@ -1,6 +1,7 @@
 // Doomvault: the game itself. One `Run` is one trip down the vault, from floor 1 until you
 // win or get knocked out. It updates everything (heroes, monsters, bosses, loot, effects)
 // and draws the dungeon with torch light, shadows and lots of sparkly bits.
+import { drawBlocky } from '../../hub/blocky';
 import {
   BOSSES, FLOORS_PER_THEME, HEROES, LAST_FLOOR, MONSTERS, RARITY_WEIGHT, SHOP_FLOORS, THEMES, UPGRADES, XP_FOR_LEVEL, baseStats,
   type BossDef, type HeroDef, type HeroId, type MonsterDef, type Rarity, type Stats, type Theme, type Upgrade,
@@ -1757,39 +1758,22 @@ export function drawHeroSprite(ctx: CanvasRenderingContext2D, id: HeroId, x: num
   ctx.beginPath(); ctx.ellipse(0, 12, 12, 4.5, 0, 0, TAU); ctx.fill();
   if (hidden) ctx.globalAlpha = 0.35;
   const left = Math.cos(face) < 0;
-  const step = Math.sin(walk) * 3;
-  // legs
-  ctx.fillStyle = '#2a2230';
-  ctx.fillRect(-6, 4 + step * 0.5, 5, 8 - step * 0.5);
-  ctx.fillRect(1, 4 - step * 0.5, 5, 8 + step * 0.5);
   if (spin) ctx.rotate(spin);
-  // cape / body
-  if (id === 'knight') { ctx.fillStyle = c.accent; ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.lineTo(11, 8); ctx.lineTo(-11, 8); ctx.fill(); }
-  ctx.fillStyle = c.body;
-  ctx.beginPath(); ctx.roundRect(-8, -8, 16, 15, 4); ctx.fill();
-  ctx.fillStyle = c.trim; ctx.fillRect(-8, 1, 16, 2.5);
-  // head
-  ctx.save();
-  if (left && !spin) ctx.scale(-1, 1);
-  if (id === 'knight') {
-    ctx.fillStyle = c.body; ctx.beginPath(); ctx.arc(0, -14, 8.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#1a1620'; ctx.fillRect(1, -16, 8, 3);
-    ctx.fillStyle = c.accent; ctx.beginPath(); ctx.moveTo(-2, -22); ctx.quadraticCurveTo(-12, -28, -12, -16); ctx.lineTo(-4, -20); ctx.fill();
-    ctx.fillStyle = c.trim; ctx.fillRect(-8.5, -12, 17, 2);
-  } else if (id === 'ranger') {
-    ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(0, -14, 7.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = c.body; ctx.beginPath(); ctx.arc(0, -15, 8.5, Math.PI * 0.95, Math.PI * 2.1); ctx.lineTo(-7, -8); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-6, -20); ctx.lineTo(-14, -12); ctx.lineTo(-5, -12); ctx.fill();
-    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(1, -16, 6, 2.5);
-    ctx.fillStyle = c.accent; ctx.fillRect(3, -15.5, 2, 1.5);
-  } else {
-    ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(0, -13, 7.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.moveTo(-5, -10); ctx.lineTo(6, -10); ctx.lineTo(2, 0); ctx.fill();
-    ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(3, -14, 1.3, 0, TAU); ctx.fill();
-    ctx.fillStyle = c.body; ctx.beginPath(); ctx.moveTo(-11, -17); ctx.lineTo(11, -17); ctx.lineTo(-2, -36); ctx.fill();
-    ctx.fillStyle = c.trim; ctx.beginPath(); ctx.arc(-1, -25, 2, 0, TAU); ctx.fill(); ctx.fillRect(-11, -18.5, 22, 2.5);
+  if (id === 'knight') { ctx.fillStyle = c.accent; ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(9, -8); ctx.lineTo(12, 9); ctx.lineTo(-12, 9); ctx.fill(); }
+  const look = Math.cos(face);
+  drawBlocky(ctx, 0, 12, 35, {
+    skin: id === 'knight' ? '#f1c9a0' : c.skin, hair: id === 'wizard' ? '#eeeeee' : '#4a2c17', shirt: c.body, trim: c.trim, pants: '#2a2230',
+    hat: c.body, hatKind: id === 'knight' ? 'helmet' : 'hood',
+  }, { look, back: Math.sin(face) < -0.8 && !spin, step: walk ? Math.sin(walk) : 0, noShadow: true });
+  if (id === 'knight') { // the plume
+    ctx.fillStyle = c.accent;
+    ctx.fillRect(-1.5, -31, 3, 7);
+    ctx.fillRect(left ? 0 : -8, -31, 8, 3);
+  } else if (id !== 'ranger') { // the pointy hat, in blocks
+    ctx.fillStyle = c.body;
+    ctx.fillRect(-11, -23, 22, 3); ctx.fillRect(-7, -29, 14, 6); ctx.fillRect(-4, -34, 8, 5); ctx.fillRect(left ? 0 : -4, -38, 4, 4);
+    ctx.fillStyle = c.trim; ctx.fillRect(-7, -25, 14, 2.5);
   }
-  ctx.restore();
   // weapon, pointing where you aim
   ctx.save();
   ctx.rotate(spin ? 0 : face);

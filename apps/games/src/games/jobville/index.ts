@@ -1,4 +1,5 @@
 // Jobville: a huge village. Get a job at the job board, earn $, buy upgrades on the shop podiums.
+import { drawBlocky } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { JOBS, JOB_BY_ID, UPGRADES, UPGRADE_BY_ID, type JobId, type UpgradeId } from './data';
@@ -3715,29 +3716,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
   }
 
   function drawPerson(x: number, y: number, shirt: string, skin: string, hair: string, walk: number, moving: boolean) {
-    const sx = x * ts;
-    const sy = y * ts;
-    const bob = moving ? Math.abs(Math.sin(walk)) * ts * 0.06 : 0;
-    g.fillStyle = 'rgba(0,0,0,.22)';
-    g.beginPath();
-    g.ellipse(sx, sy + ts * 0.3, ts * 0.28, ts * 0.12, 0, 0, 7);
-    g.fill();
-    // legs
-    const leg = moving ? Math.sin(walk) * ts * 0.1 : 0;
-    g.fillStyle = '#34495e';
-    g.fillRect(sx - ts * 0.15, sy + ts * 0.05 + leg - bob, ts * 0.12, ts * 0.25);
-    g.fillRect(sx + ts * 0.03, sy + ts * 0.05 - leg - bob, ts * 0.12, ts * 0.25);
-    // body
-    g.fillStyle = shirt;
-    g.beginPath();
-    g.roundRect(sx - ts * 0.22, sy - ts * 0.22 - bob, ts * 0.44, ts * 0.36, ts * 0.1);
-    g.fill();
-    // head
-    circle(sx, sy - ts * 0.38 - bob, ts * 0.2, skin);
-    g.fillStyle = hair;
-    g.beginPath();
-    g.arc(sx, sy - ts * 0.42 - bob, ts * 0.2, Math.PI, 0);
-    g.fill();
+    drawBlocky(g, x * ts, y * ts + ts * 0.32, ts * 0.96, { skin, hair, shirt, pants: '#34495e' }, { step: moving ? Math.sin(walk) : 0 });
   }
 
   function drawPlayer() {

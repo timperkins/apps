@@ -78,7 +78,7 @@ export function drawHero(ctx: C, hero: number, x: number, y: number, face: numbe
   // legs
   const pants = hero === 5 ? '#c9d0dc' : hero === 2 ? '#e8ebf2' : shade(h.c1, -0.45);
   for (const side of [-1, 1]) {
-    rr(ctx, side * 4.5 - 3.5, -6 + (side > 0 ? step : -step) * 0.4, 7, 6, 2.5);
+    rr(ctx, side * 4.5 - 3.5, -6 + (side > 0 ? step : -step) * 0.4, 7, 6, 1);
     fillStroke(ctx, pants, 1.3);
     // boots
     rr(ctx, side * 4.5 - 4, -2.5 + (side > 0 ? step : -step) * 0.4, 8, 4, 2);
@@ -102,7 +102,7 @@ export function drawHero(ctx: C, hero: number, x: number, y: number, face: numbe
 
   // body
   torso(() => {
-    rr(ctx, -9.5, -23, 19, 16, 6);
+    rr(ctx, -9.5, -23, 19, 16, 2);
     fillStroke(ctx, vgrad(ctx, -23, -7, h.c1));
     // trim and belt
     ctx.fillStyle = h.c2;
@@ -187,8 +187,7 @@ function eyes(ctx: C, fx: number, iris: string, glow = false) {
 function drawHead(ctx: C, hero: number, back: boolean, flip: number, fx: number, t: number) {
   const h = HEROES[hero];
   const face = () => {
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 10.5, 10, 0, 0, Math.PI * 2);
+    rr(ctx, -10.5, -10, 21, 20, 2.5); // a square block head
     fillStroke(ctx, h.skin);
     // cheeks
     if (!back) {
@@ -198,7 +197,7 @@ function drawHead(ctx: C, hero: number, back: boolean, flip: number, fx: number,
   };
   switch (hero) {
     case 0: { // pixel knight helmet
-      ctx.beginPath(); ctx.ellipse(0, 0, 11.5, 11, 0, 0, Math.PI * 2);
+      rr(ctx, -11.5, -11, 23, 22, 3);
       fillStroke(ctx, vgrad(ctx, -11, 11, '#8ea4c8'));
       ctx.fillStyle = 'rgba(255,255,255,.22)';
       for (let i = 0; i < 4; i++) ctx.fillRect(-8 + i * 4.5, -9, 3, 3);
@@ -214,27 +213,27 @@ function drawHead(ctx: C, hero: number, back: boolean, flip: number, fx: number,
     }
     case 1: { // ninja
       face();
-      ctx.beginPath(); ctx.ellipse(0, -3, 11, 8.5, 0, Math.PI, Math.PI * 2);
+      rr(ctx, -11.5, -12, 23, 8, 2);
       fillStroke(ctx, h.hair, 1.4);
       // ponytail
       ctx.beginPath(); ctx.moveTo(-flip * 6, -7); ctx.quadraticCurveTo(-flip * 18, -6 + Math.sin(t * 6) * 2, -flip * 16, 6); ctx.quadraticCurveTo(-flip * 12, -2, -flip * 4, -4);
       fillStroke(ctx, h.hair, 1.2);
       if (!back) eyes(ctx, fx, '#4a2030');
-      else { ctx.beginPath(); ctx.ellipse(0, 0, 10.5, 10, 0, 0, Math.PI * 2); fillStroke(ctx, h.hair); }
+      else { rr(ctx, -10.5, -10, 21, 20, 2.5); fillStroke(ctx, h.hair); }
       // headband
       ctx.fillStyle = h.c2; ctx.fillRect(-10.5, -5, 21, 3);
       ctx.beginPath(); ctx.moveTo(-flip * 10, -4); ctx.lineTo(-flip * 17, -1 + Math.sin(t * 8) * 2); ctx.lineTo(-flip * 15, 2); ctx.closePath(); ctx.fill();
       break;
     }
     case 2: { // astronaut bubble helmet
-      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      rr(ctx, -13, -13, 26, 25, 4);
       fillStroke(ctx, '#eef1f8');
       if (!back) {
-        ctx.beginPath(); ctx.ellipse(0, 1, 9.5, 8.5, 0, 0, Math.PI * 2); fillStroke(ctx, h.skin, 1.2);
+        rr(ctx, -9.5, -8, 19, 17, 2.5); fillStroke(ctx, h.skin, 1.2);
         ctx.fillStyle = h.hair; ctx.beginPath(); ctx.ellipse(0, -5, 9, 4, 0, Math.PI, Math.PI * 2); ctx.fill();
         eyes(ctx, fx, '#2a1a10');
         ctx.fillStyle = 'rgba(160,220,255,.28)';
-        ctx.beginPath(); ctx.ellipse(0, 1, 10, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+        rr(ctx, -10, -8.5, 20, 18, 2.5); ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,.7)';
         ctx.beginPath(); ctx.ellipse(-5, -4, 2.5, 1.2, -0.6, 0, Math.PI * 2); ctx.fill();
       }
@@ -243,7 +242,7 @@ function drawHead(ctx: C, hero: number, back: boolean, flip: number, fx: number,
     }
     case 3: { // witch
       // long hair behind
-      ctx.beginPath(); ctx.ellipse(0, 3, 12.5, 12, 0, 0, Math.PI * 2); fillStroke(ctx, h.hair, 1.3);
+      rr(ctx, -12.5, -9, 25, 24, 3); fillStroke(ctx, h.hair, 1.3);
       if (!back) { face(); eyes(ctx, fx, '#6a3a9a'); ctx.fillStyle = h.hair; ctx.beginPath(); ctx.ellipse(0, -5, 10.5, 5, 0, Math.PI, Math.PI * 2); ctx.fill(); }
       // hat
       ctx.beginPath(); ctx.ellipse(0, -7, 17, 4.5, 0, 0, Math.PI * 2); fillStroke(ctx, h.c1);
@@ -282,7 +281,7 @@ function drawHead(ctx: C, hero: number, back: boolean, flip: number, fx: number,
       break;
     }
     case 6: { // pirate
-      ctx.beginPath(); ctx.ellipse(0, 3, 11.5, 11, 0, 0, Math.PI * 2); fillStroke(ctx, h.hair, 1.3);
+      rr(ctx, -11.5, -8, 23, 22, 3); fillStroke(ctx, h.hair, 1.3);
       if (!back) { face(); eyes(ctx, fx, '#3a2010'); }
       // tricorn hat
       ctx.beginPath(); ctx.moveTo(-15, -4); ctx.quadraticCurveTo(-8, -9, 0, -8); ctx.quadraticCurveTo(8, -9, 15, -4); ctx.quadraticCurveTo(10, -17, 0, -17); ctx.quadraticCurveTo(-10, -17, -15, -4);
