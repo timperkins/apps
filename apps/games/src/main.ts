@@ -19,6 +19,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
+import { musicFor, setMusic, startMusic } from './hub/music';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -411,11 +412,12 @@ async function route() {
   }
   lastMode = account.getMode();
   const id = location.hash.slice(1);
-  if (lastMode === 'out') return firstPage();
+  if (lastMode === 'out') { setMusic(null); return firstPage(); }
   const entry = GAMES.find((g) => g.id === id);
   // Party (Tim's page): tell it where we are before the game opens, so a game picked from a Party hosts by itself
   partyRoute(entry?.id ?? null);
   setOpenGame(entry?.id ?? '');
+  setMusic(entry ? musicFor(entry.id) : 'picker');
   setPresence({ game: entry?.id ?? (id === 'me' ? 'me' : ''), loggedIn: lastMode === 'in' });
   if (id === 'me') return profile();
   if (!entry) return launcher();
@@ -470,6 +472,7 @@ account.onChange(() => {
 });
 
 startRules();
+startMusic();
 account.start();
 startPresence();
 startMessages();
