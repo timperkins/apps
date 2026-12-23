@@ -112,7 +112,7 @@
 .ri-out { position: absolute; top: 16%; left: 50%; transform: translateX(-50%); background: rgba(20, 30, 60, .85); padding: 12px 22px; border-radius: 16px; font-size: 24px; font-weight: 900; text-align: center; pointer-events: auto; }
 .ri-out small { display: block; font-size: 14px; font-weight: 600; margin: 4px 0 8px; }
 .ri-out button { border: 0; border-radius: 10px; background: rgba(255,255,255,.2); color: #fff; font-weight: 800; padding: 8px 14px; margin: 0 3px; } .ri-out button.go { background: #ffc93a; color: #2a1606; }
-.ri.in-storm .ri-hurt { opacity: .75; box-shadow: inset 0 0 150px 50px rgba(150, 50, 255, .6); }
+.ri.in-water .ri-hurt { opacity: 1; background: rgba(20, 110, 200, .3); box-shadow: inset 0 0 150px 50px rgba(10, 80, 190, .75); }
 .ri.cold .ri-hurt { opacity: .7; box-shadow: inset 0 0 130px 40px rgba(120, 220, 255, .75); }
 .ri-map { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 14, 28, .6); z-index: 4; }
 .ri-map canvas { width: min(88vh, 94vw); height: min(88vh, 94vw); border-radius: 22px; border: 4px solid rgba(255,255,255,.8); }

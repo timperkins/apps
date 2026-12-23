@@ -80,6 +80,10 @@ export interface Together<S> {
   send(type: string, data?: unknown): void;
   listen<D = unknown>(type: string, cb: (from: Other<S>, data: D) => void): void;
   open(): void;
+  /** A line at the top of the screen for a moment. */
+  say(text: string): void;
+  /** The box on the right edge with the 👥 button and the scores, for one more small thing. */
+  readonly side: HTMLElement;
   close(): void;
 }
 
@@ -475,6 +479,8 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
     },
     listen(ty, cb) { cbs.set(ty, [...(cbs.get(ty) ?? []), cb as (from: Other<S>, d: never) => void]); },
     open: openPanel,
+    say,
+    side: box.querySelector<HTMLElement>('.tg-side')!,
     close() {
       dead = true; turn++;
       clearInterval(beat); clearInterval(mingle); clearTimeout(sayT);

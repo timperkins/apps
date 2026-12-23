@@ -3,6 +3,7 @@
 // When the run slows down, fly to a new mountain: start over, but with Ancient Scales that boost everything.
 import './style.css';
 import type { GameModule } from '../types';
+import { clickTeam } from '../../net/clickteam';
 import { recordBest } from '../../hub/account';
 import { drawBlocky, lookOf } from '../../hub/blocky';
 import { getCharacter } from '../../hub/character';
@@ -217,6 +218,8 @@ const game: GameModule = {
       S.earned += n;
       S.lifetime += n;
     }
+    // friends' taps add gold here too, and a team meter pays everyone
+    const team = clickTeam({ game: GAME_ID, stage: root.querySelector<HTMLElement>('.hf-stage')!, made: () => S.lifetime, perSec: () => gps(), perTap: () => clickValue(), earn: addGold, fmt: (n) => fmt(n) });
     const scalesGain = () => Math.max(0, scalesFor(S.lifetime) - S.scales);
 
     function save() {
@@ -577,6 +580,7 @@ const game: GameModule = {
       const v = clickValue();
       addGold(v);
       S.clicks++;
+      team.tapped();
       squash = 1;
       sfx.coin();
       floaters.push({ x, y: y - 10, text: '+' + fmt(v, true), life: 1, size: Math.max(16, W * 0.028), color: fury > 0 ? '#ff9a5a' : '#ffe27a' });
@@ -1026,6 +1030,7 @@ const game: GameModule = {
       stopped = true;
       cancelAnimationFrame(raf);
       offMods();
+      team.stop();
       save();
       recordBest(GAME_ID, 'Most gold gathered', Math.floor(S.lifetime));
       removeEventListener('keydown', onKey);

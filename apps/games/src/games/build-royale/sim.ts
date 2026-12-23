@@ -1,11 +1,11 @@
-// Build Royale's rules: a battle royale with no building. Everyone rides the Sky Whale over one big island, jumps
-// off, floats down, finds weapons, and the last one standing wins while the storm closes in. Nobody can build
+// Build Royale's rules: a battle royale with no building. Everyone starts on a surfboard, a huge wave throws
+// them over one big island, they float down, find weapons, and the last one standing wins while a tsunami closes in. Nobody can build
 // anything: cover is whatever is already there.
 //
 // Five slots hold weapons, throwables and healing. Guns have a magazine; reloading takes from one shared ammo pool
 // counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
-import { EDGE, MODE, PLACES, PLAYER_H, fall, island, step, type Body, type World } from './world';
+import { EDGE, GLIDE_AT, FLING_UP, MODE, PLACES, PLAYER_H, chute, fall, island, step, surfOff, surfer, type Body, type Surf, type World } from './world';
 
 export const MAX_PLAYERS = 12;
 export const SLOTS = 5;
@@ -73,13 +73,15 @@ const countOf = (wp: Weapon) => wp.id === 'bomb' ? 3 : wp.stack > 1 ? 1 : wp.mag
 export interface Item { w: number; r: number; n: number }
 export const LOOT = { weapon: 0, ammo: 1 } as const;
 
-// ---------- the storm ----------
-export const START_SECS = 6, OVER_SECS = 11, SHIP_Y = 92, SHIP_SECS = 24;
-const RINGS: [wait: number, shrink: number, r: number, dps: number][] = [[85, 45, 120, 1], [35, 35, 66, 2], [28, 28, 34, 4], [22, 22, 15, 7], [14, 30, 2, 10]];
+// ---------- the tsunami ----------
+/** LAND_SECS: about when everyone is on the ground, counted from the big wave. */
+export const START_SECS = 9, OVER_SECS = 11, LAND_SECS = 24;
+/** It hardly ever stops: a short rest, then a long slow push. */
+const RINGS: [wait: number, shrink: number, r: number, dps: number][] = [[62, 68, 120, 1], [14, 56, 66, 2], [10, 46, 34, 4], [8, 36, 15, 7], [6, 38, 2, 10]];
 /** Per ring: when it starts and stops shrinking, and the circle before and after (x, z, r each). */
-export type Storm = number[];
+export type Tsunami = number[];
 export const STS = 8;
-export function ringAt(s: Storm, t: number) {
+export function ringAt(s: Tsunami, t: number) {
   const n = s.length / STS;
   for (let i = 0; i < n; i++) {
     const o = i * STS, a = s[o], b = s[o + 1];
@@ -90,13 +92,6 @@ export function ringAt(s: Storm, t: number) {
   }
   return { i: 0, x: 0, z: 0, r: 999, nx: 0, nz: 0, nr: 999, closing: false, left: 0, done: false };
 }
-/** The Sky Whale's trip: x0, z0, x1, z1, start time, end time. */
-export type Ship = [number, number, number, number, number, number];
-export function shipAt(s: Ship, t: number) {
-  const k = Math.max(0, Math.min(1, (t - s[4]) / (s[5] - s[4])));
-  return { x: s[0] + (s[2] - s[0]) * k, y: SHIP_Y, z: s[1] + (s[3] - s[1]) * k, yaw: Math.atan2(s[2] - s[0], s[3] - s[1]), k };
-}
-
 export type Phase = 'start' | 'fight' | 'over';
 export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
@@ -115,7 +110,7 @@ export type ToHost =
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; endAt: number; round: number; storm: Storm; ship: Ship; alive: number; winner: string }
+  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string }
   | { t: 'roster'; ps: [number, string, Character, number][] }
   /** Snapshot. ps: see PS. pr: kind, x, y, z, yaw, pitch (x100). */
   | { t: 's'; time: number; ps: number[]; pr: number[] }
@@ -124,7 +119,8 @@ export type ToFriend =
   | { t: 'chests'; open: number[] }
   /** Your slots: weapon (-1 empty), rarity, count for each. */
   | { t: 'me'; slots: number[]; ammo: number; kills: number; slot?: number }
-  | { t: 'tp'; x: number; y: number; z: number; m: number }
+  /** off: how far along the wave you are, while surfing. */
+  | { t: 'tp'; x: number; y: number; z: number; m: number; off?: number }
   | { t: 'kb'; vx: number; vy: number; vz: number }
   | { t: 'slow'; s: number }
   | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; a?: number[]; c?: number; by?: number; w?: number }
@@ -136,12 +132,14 @@ export type ToFriend =
 export const PS = 13, PR = 6, LS = 8;
 
 // ---------- the host ----------
-interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; jumpT: number; lx: number; lz: number }
+interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
 export interface P {
   id: number; name: string; look: Character; bot: boolean;
   x: number; y: number; z: number; yaw: number; pitch: number; slot: number; mode: number;
   hp: number; shield: number; dead: number; swing: number; cd: number;
   slots: (Item | null)[]; ammo: number; kills: number; slowT: number;
+  /** Meters along the big wave, while surfing. */
+  off: number;
   /** Reloading or healing: when it finishes, and which slot. */
   busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal';
   body: Body; ai: Bot | null; msgT: number;
@@ -168,8 +166,8 @@ export class Host {
   phase: Phase = 'start';
   round = 0;
   endAt = START_SECS;
-  storm: Storm = [];
-  ship: Ship = [0, 0, 1, 1, 0, 1];
+  tsunami: Tsunami = [];
+  surf: Surf = [0, 0, 0, 1, 0];
   winner = '';
   out: { to: number; m: ToFriend }[] = [];
   private startedWith = 0;
@@ -205,14 +203,14 @@ export class Host {
     const bots = [...this.players.values()].filter((q) => q.bot && !q.dead);
     if (this.phase !== 'over' && bots.length) {
       // take a bot's place, so nobody has to sit and wait for the next round
-      const b = bots.find((q) => q.mode === MODE.ship) ?? bots[Math.floor(Math.random() * bots.length)];
+      const b = bots.find((q) => q.mode === MODE.surf) ?? bots[Math.floor(Math.random() * bots.length)];
       this.players.delete(b.id);
-      Object.assign(p, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, mode: b.mode, hp: b.hp, shield: b.shield, slots: b.slots, ammo: b.ammo, slot: 0, body: { ...b.body } });
+      Object.assign(p, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, mode: b.mode, off: b.off, hp: b.hp, shield: b.shield, slots: b.slots, ammo: b.ammo, slot: 0, body: { ...b.body } });
       if (this.phase === 'fight' && b.mode === MODE.foot) { p.hp = HP_MAX; this.send(id, { t: 'msg', text: `You took over from ${b.name}!` }); }
     } else if (this.phase !== 'start') p.dead = DEAD.watching;
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
-    this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: p.mode });
+    this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: p.mode, off: p.off });
     this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = true;
     this.dirtyMe.add(id);
     if (id !== 0) this.toast(`${p.name} joined`);
@@ -231,13 +229,13 @@ export class Host {
   private makePlayer(id: number, name: string, look: Character, bot: boolean): P {
     const err = [0.085, 0.055, 0.032][this.skill];
     return {
-      id, name, look, bot, x: 0, y: SHIP_Y, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.ship, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
-      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: SHIP_Y, z: 0, vy: 0, ground: false }, msgT: 0,
-      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), jumpT: 0, lx: 0, lz: 0 } : null,
+      id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0,
+      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
     };
   }
 
-  /** Everyone back on the whale with empty hands; new loot, a new route and a new storm. */
+  /** Everyone back on a surfboard with empty hands; new loot, a new side of the island and a new tsunami. */
   newRound() {
     const t0 = this.now() + START_SECS;
     this.round++;
@@ -246,12 +244,11 @@ export class Host {
     this.winner = '';
     this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
     this.stage = -1;
-    // the whale crosses near the middle
-    const a = Math.random() * Math.PI * 2, off = (Math.random() - 0.5) * 110, L = 205;
-    const sx = Math.sin(a), sz = Math.cos(a);
-    this.ship = [-sx * L + sz * off, -sz * L - sx * off, sx * L + sz * off, sz * L - sx * off, t0, t0 + SHIP_SECS];
+    // the wave comes in from any side, heading for somewhere near the middle
+    const a = Math.random() * Math.PI * 2, aim = a + (Math.random() - 0.5) * 0.3, L = EDGE + 14;
+    this.surf = [-Math.sin(a) * L, -Math.cos(a) * L, Math.sin(aim), Math.cos(aim), t0];
     // each circle sits inside the one before it, on dry land
-    this.storm = [];
+    this.tsunami = [];
     let t = t0, x = 0, z = 0, r = EDGE + 16;
     for (const [wait, shrink, nr] of RINGS) {
       let nx = x, nz = z;
@@ -261,7 +258,7 @@ export class Host {
         if (Math.hypot(nx, nz) < 150 && this.world.height(nx, nz) > 1) break;
         nx = x; nz = z;
       }
-      this.storm.push(t + wait, t + wait + shrink, x, z, r, nx, nz, nr);
+      this.tsunami.push(t + wait, t + wait + shrink, x, z, r, nx, nz, nr);
       t += wait + shrink; x = nx; z = nz; r = nr;
     }
     for (const [lx, ly, lz] of this.world.spots) {
@@ -280,28 +277,36 @@ export class Host {
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     for (let i = 0; i < Math.max(this.fill - humans.length, humans.length < 2 ? 1 : 0); i++) {
       const b = this.makePlayer(this.nextBot++, names[i % names.length], randomCharacter(), true);
-      this.planJump(b);
       this.players.set(b.id, b);
     }
     this.startedWith = this.players.size;
-    const s = shipAt(this.ship, 0);
-    for (const p of this.players.values()) { p.x = p.body.x = s.x; p.y = p.body.y = s.y; p.z = p.body.z = s.z; p.yaw = s.yaw; this.send(p.id, { t: 'tp', x: s.x, y: s.y, z: s.z, m: MODE.ship }); }
+    // spread out along the wave, in any order
+    const line = [...this.players.values()].sort(() => Math.random() - 0.5);
+    line.forEach((p, i) => {
+      p.off = (i - (line.length - 1) / 2) * Math.min(5, 132 / line.length);
+      this.ride(p, this.now());
+      p.yaw = surfer(this.surf, 0, 0).yaw;
+      if (p.ai) this.planLanding(p);
+      this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: MODE.surf, off: p.off });
+    });
     this.rosterDirty = this.stateDirty = this.lootAll = this.chestsDirty = true;
   }
 
-  /** A bot picks somewhere to land and when to jump for it. */
-  private planJump(p: P) {
-    const ai = p.ai!, [x0, z0, x1, z1, t0, t1] = this.ship;
+  /** Puts a surfer on the wave. */
+  private ride(p: P, t: number) {
+    const s = surfer(this.surf, p.off, t);
+    p.x = p.body.x = s.x; p.y = p.body.y = s.y; p.z = p.body.z = s.z;
+  }
+
+  /** A bot picks somewhere to land that it can float to. */
+  private planLanding(p: P) {
+    const ai = p.ai!, up = surfer(this.surf, p.off, this.surf[4]), x0 = up.x + this.surf[2] * 72, z0 = up.z + this.surf[3] * 72;
     for (let k = 0; k < 40; k++) {
       const list = Math.random() < 0.5 ? this.world.chests : this.world.spots;
       const [x, , z] = list[Math.floor(Math.random() * list.length)];
-      const dx = x1 - x0, dz = z1 - z0, f = Math.max(0.05, Math.min(0.97, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
-      if (Math.hypot(x0 + dx * f - x, z0 + dz * f - z) > 85) continue;
       ai.lx = x + (Math.random() - 0.5) * 6; ai.lz = z + (Math.random() - 0.5) * 6;
-      ai.jumpT = t0 + (t1 - t0) * f - 1.5 - Math.random() * 2;
-      break;
+      if (Math.hypot(x - x0, z - z0) < 250) break;
     }
-    ai.jumpT = Math.max(t0 + 0.8, Math.min(t1 - 0.3, ai.jumpT || t0 + 3 + Math.random() * 18));
   }
 
   // ---------- loot ----------
@@ -418,7 +423,9 @@ export class Host {
         if (p.dead) return;
         p.yaw = m.yaw; p.pitch = m.pitch;
         this.setSlot(p, sl(m.slot));
-        if (this.phase === 'start' || !Number.isFinite(m.x + m.y + m.z)) return;
+        if (!Number.isFinite(m.x + m.y + m.z)) return;
+        // on the wave you can only slide along it
+        if (this.phase === 'start') { p.off = surfOff(this.surf, m.x, m.z); return; }
         p.x = m.x; p.y = m.y; p.z = m.z; p.mode = m.m;
         break;
       case 'atk': {
@@ -515,7 +522,7 @@ export class Host {
     let best = max, who: P | null = null;
     const R = 0.48, a = dx * dx + dz * dz;
     for (const q of this.players.values()) {
-      if (q.id === skip || q.dead || q.mode === MODE.ship) continue;
+      if (q.id === skip || q.dead || q.mode === MODE.surf) continue;
       const fx = ox - q.x, fz = oz - q.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
       if (a < 1e-9) continue;
       const disc = b * b - 4 * a * c;
@@ -557,7 +564,7 @@ export class Host {
     const l = Math.hypot(dx, dz) || 1;
     const hits: [number, P][] = [];
     for (const q of this.players.values()) {
-      if (q.id === p.id || q.dead || q.mode === MODE.ship) continue;
+      if (q.id === p.id || q.dead || q.mode === MODE.surf) continue;
       const ox = q.x - p.x, oz = q.z - p.z, d = Math.hypot(ox, oz);
       if (d > wp.range + 0.35 || Math.abs(q.y - p.y) > 1.8) continue;
       if (d > 0.6 && (ox * dx + oz * dz) / d / l < 0.35) continue;
@@ -615,7 +622,7 @@ export class Host {
     this.fx({ k: 'boom', x, y, z, r });
     const by = this.players.get(q.owner) ?? null;
     for (const p of [...this.players.values()]) {
-      if (p.dead || p.mode === MODE.ship) continue;
+      if (p.dead || p.mode === MODE.surf) continue;
       const vx = p.x - x, vy = p.y + 0.9 - y, vz = p.z - z, d = Math.hypot(vx, vy, vz);
       if (d >= r) continue;
       let k = 1 - (d / r) * 0.65;
@@ -648,7 +655,7 @@ export class Host {
           } else { if (q.splash) { q.x = ox; q.y = oy; q.z = oz; this.explode(q); } q.life = 0; break; }
         }
         for (const p of this.players.values()) {
-          if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.ship) continue;
+          if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.surf) continue;
           if (Math.hypot(p.x - q.x, p.z - q.z) < 0.55 && q.y > p.y && q.y < p.y + PLAYER_H + 0.1) {
             if (q.splash) this.explode(q);
             else { const head = q.y > p.y + 1.0; this.hurt(p, q.dmg * (head ? 1.5 : 1), this.players.get(q.owner) ?? null, WEAPONS[q.w], head); q.life = 0; }
@@ -667,11 +674,16 @@ export class Host {
     if (!this.round) this.newRound();
     if (this.phase === 'start' && t >= this.endAt) { this.phase = 'fight'; this.startedWith = this.alive(); this.stateDirty = true; }
     if (this.phase === 'over' && t >= this.endAt) this.newRound();
+    if (this.phase === 'start') for (const p of this.players.values()) {
+      // bots weave a little
+      if (p.bot) { const v = Math.cos(t * 0.9 + p.id) * 2.2; p.off += v * dt; p.yaw = surfer(this.surf, 0, t).yaw - v * 0.16; }
+      this.ride(p, t);
+    }
     if (this.phase === 'fight') {
-      const ring = ringAt(this.storm, t);
+      const ring = ringAt(this.tsunami, t);
       if (ring.i !== this.stage) {
         this.stage = ring.i;
-        if (ring.i > 0) this.toast(ring.i === RINGS.length - 1 ? '🌪️ Final circle!' : '🗺️ The next circle is on the map');
+        if (ring.i > 0) this.toast(ring.i === RINGS.length - 1 ? '🌊 Last dry spot!' : '🗺️ The next dry circle is on the map');
         if (ring.i > 0 && ring.i < 4) this.sendDrop(ring.nx, ring.nz, ring.nr, t);
       }
       for (const d of this.drops) if (t >= d.at) {
@@ -679,18 +691,27 @@ export class Host {
         this.pop([best, second, this.one('juice', 2, 2), this.one('medkit'), 'ammo', 'ammo'], d.x, d.y, d.z, 0, Math.PI / 3);
       }
       this.drops = this.drops.filter((d) => t < d.at);
-      const ship = shipAt(this.ship, t);
       for (const p of this.players.values()) {
         if (p.dead) continue;
-        if (p.mode === MODE.ship && (p.bot || t < this.ship[5])) { p.x = p.body.x = ship.x; p.y = p.body.y = ship.y - 15; p.z = p.body.z = ship.z; }
+        if (p.mode === MODE.surf) {
+          // everyone's thrown at once; people's own screens do theirs
+          this.ride(p, this.surf[4]);
+          if (p.bot) { p.mode = MODE.fling; p.body.vy = FLING_UP; }
+        }
+        // someone whose screen is asleep still comes down
+        if (!p.bot && p.mode !== MODE.foot && t > this.surf[4] + 50) {
+          p.mode = MODE.foot;
+          p.y = p.body.y = this.world.floorAt(p.x, p.z, 60);
+          this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: MODE.foot });
+        }
         if (p.busyKind && t >= p.busyAt) this.finishBusy(p);
         if (p.bot) this.botTick(p, t, dt, ring);
         if (p.mode !== MODE.foot) continue;
         this.autoPick(p, t);
         if (Math.hypot(p.x - ring.x, p.z - ring.z) > ring.r) {
-          // the storm goes straight through shields
+          // water goes straight through shields
           p.hp -= RINGS[ring.i][3] * dt;
-          if (p.hp <= 0) { p.hp = 0.01; this.hurt(p, 1, null, null, false, '🌪️ storm'); }
+          if (p.hp <= 0) { p.hp = 0.01; this.hurt(p, 1, null, null, false, '🌊 tsunami'); }
         }
       }
       this.projTick(dt);
@@ -725,7 +746,7 @@ export class Host {
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, storm: this.storm, ship: this.ship, alive: this.alive(), winner: this.winner });
+      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner });
     }
     if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0]) }); }
     if (this.lootAll || this.newLoot.length || this.goneLoot.length) {
@@ -769,10 +790,10 @@ export class Host {
     const armed = p.slots.some((it) => { if (!it) return false; const wp = WEAPONS[it.w]; return wp.kind === 'melee' || (wp.mag > 0 && (it.n > 0 || spare(wp, p.ammo) > 0)); });
     // who to fight: whoever hit us, else the closest one we can see
     let target = this.players.get(ai.target);
-    if (!target || target.dead || target.mode === MODE.ship || Math.hypot(target.x - p.x, target.z - p.z) > 80 || (t - ai.seenAt > 4 && !this.sees(p, target))) target = undefined;
+    if (!target || target.dead || target.mode === MODE.surf || Math.hypot(target.x - p.x, target.z - p.z) > 80 || (t - ai.seenAt > 4 && !this.sees(p, target))) target = undefined;
     if (!target) {
       // everyone is busy looting at first, so the early fights are only up close
-      let bd = armed ? Math.min(48, 10 + Math.max(0, t - this.ship[5]) * 0.45) : 7;
+      let bd = armed ? Math.min(48, 10 + Math.max(0, t - this.surf[4] - LAND_SECS) * 0.45) : 7;
       for (const q of this.players.values()) {
         if (q.id === p.id || q.dead || q.mode !== MODE.foot) continue;
         const d = Math.hypot(q.x - p.x, q.z - p.z);
@@ -833,10 +854,12 @@ export class Host {
 
   private botTick(p: P, t: number, dt: number, ring: ReturnType<typeof ringAt>) {
     const ai = p.ai!, wd = this.world;
-    if (p.mode === MODE.ship) { if (t >= ai.jumpT) p.mode = MODE.dive; else return; }
     if (p.mode !== MODE.foot) {
       const dx = ai.lx - p.x, dz = ai.lz - p.z, d = Math.hypot(dx, dz);
-      p.mode = fall(wd, p.body, p.mode, d > 1 ? dx / d : 0, d > 1 ? dz / d : 0, false, dt);
+      const up = p.body.y - wd.floorAt(p.body.x, p.body.z, p.body.y);
+      if (p.mode === MODE.glide && up > GLIDE_AT + 6 && d < up * ai.drop) p.mode = chute(wd, p.body, p.mode);
+      if (p.mode === MODE.fling) p.mode = fall(wd, p.body, p.mode, this.surf[2] + (dx / (d || 1)) * 0.3, this.surf[3] + (dz / (d || 1)) * 0.3, false, dt);
+      else p.mode = fall(wd, p.body, p.mode, d > 1 ? dx / d : 0, d > 1 ? dz / d : 0, false, dt);
       p.x = p.body.x; p.y = p.body.y; p.z = p.body.z;
       if (d > 1) p.yaw = Math.atan2(dx, dz);
       return;

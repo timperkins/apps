@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Zero to King: go from the villager everyone throws moldy food at to a king with your own kingdom"
+    "t": "Zero to King, from the villager everyone throws moldy food at to a king with your own kingdom",
+    "pr": 627
    }
   ]
  },
@@ -48,6 +49,15 @@
    }
   ]
  },
+ "big-little-life": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Big Little Life: watch over somebody's whole life, walk them anywhere, and pick what happens"
+   }
+  ]
+ },
  "lifetime": {
   "out": "2026-12-19",
   "updates": [
@@ -71,6 +81,11 @@
  "stack-siege": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "The blocky characters in School Life, Castle Wars, Leviathan Lure and Party",
+    "pr": 625
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
@@ -179,7 +194,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Arcadia Drift: power cartridges, endless floors, new bosses and cabinets that level up"
+    "t": "Arcadia Drift: power cartridges, endless floors, new bosses and cabinets that level up",
+    "pr": 620
    },
    {
     "d": "2026-12-19",
@@ -285,6 +301,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -305,7 +325,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
    },
    {
     "d": "2026-12-23",
@@ -329,13 +350,19 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Add Diamond Mine: a secret diamond spot, suspicious miners and a tiny kingdom"
+    "t": "Add Diamond Mine",
+    "pr": 619
    }
   ]
  },
  "build-royale": {
   "out": "2026-12-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Build Royale: start by surfing a huge wave, parachute down, and run from a tsunami",
+    "pr": 629
+   },
    {
     "d": "2026-12-23",
     "t": "Build Royale: a battle royale with no building",
@@ -376,6 +403,11 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Tiny dwarfs, and raids on the castle you pick",
+    "pr": 623
+   },
    {
     "d": "2026-12-19",
     "t": "Arrows point the way they fly",
@@ -518,6 +550,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for six more games",
     "pr": 603
    },
@@ -648,7 +684,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+    "t": "Advanced mode for CTF, H&S and Satchel of Spells",
+    "pr": 624
    },
    {
     "d": "2026-12-11",
@@ -680,6 +717,11 @@
  "school-life": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "The blocky characters in School Life, Castle Wars, Leviathan Lure and Party",
+    "pr": 625
+   },
    {
     "d": "2026-12-11",
     "t": "School Life: Shift + arrows turn the camera, left click attacks, right click interacts",
@@ -822,7 +864,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+    "t": "Advanced mode for CTF, H&S and Satchel of Spells",
+    "pr": 624
    },
    {
     "d": "2026-12-22",
@@ -880,7 +923,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+    "t": "Advanced mode for CTF, H&S and Satchel of Spells",
+    "pr": 624
    },
    {
     "d": "2026-12-06",
@@ -965,6 +1009,10 @@
  "bauk-bauk": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1131,6 +1179,10 @@
  "hoardfire": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1325,6 +1377,11 @@
  "tiny-kingdoms": {
   "out": "2026-11-26",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Tiny Kingdoms hero levels, battle cry and surprise events",
+    "pr": 622
+   },
    {
     "d": "2026-12-22",
     "t": "Tiny Kingdoms computer kingdoms and a no-Black-castle mode",
@@ -1618,7 +1675,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
    },
    {
     "d": "2026-11-29",
@@ -1632,7 +1690,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
    },
    {
     "d": "2026-12-23",
@@ -1851,6 +1910,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "The blocky characters in School Life, Castle Wars, Leviathan Lure and Party",
+    "pr": 625
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for five more games (batch 6)",
     "pr": 613
    },
@@ -1919,6 +1983,10 @@
  "sweetotron": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1991,7 +2059,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
    },
    {
     "d": "2026-12-23",
@@ -2139,7 +2208,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+    "t": "Play together in 5 more games, up to 8 players",
+    "pr": 621
    },
    {
     "d": "2026-12-23",

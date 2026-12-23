@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { ownMusic } from '../../hub/ownmusic';
 
 const GAME_ID = 'beat-bop';
 const touchOnly = matchMedia('(pointer: coarse)').matches; // no letters on the lanes where there is no keyboard
@@ -407,6 +408,7 @@ const game: GameModule = {
     // ----- loop -----
     let raf = 0, last = performance.now(), time = 0;
     function frame(now: number) {
+      ownMusic(state === 'play' || state === 'paused');
       const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
       if (state === 'play' && chart) {
         const t = songTime();
