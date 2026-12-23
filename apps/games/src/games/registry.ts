@@ -5,6 +5,23 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'nest-raiders',
+    title: 'Nest Raiders',
+    tagline: 'Four birds, four nests, one pile of eggs! Grab eggs from the middle, sneak into rival nests to steal theirs, and dash into birds to knock their eggs loose. Golden eggs are worth 2. First nest to 8 points wins.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#78c257"/>
+      <g fill="#8fd06a"><ellipse cx="20" cy="14" rx="16" ry="6"/><ellipse cx="98" cy="22" rx="18" ry="7"/><ellipse cx="62" cy="12" rx="14" ry="4"/></g>
+      <path d="M28 52Q60 40 94 46" stroke="#d9b27a" stroke-width="9" fill="none" stroke-linecap="round" opacity=".7"/>
+      <g><ellipse cx="26" cy="58" rx="22" ry="10" fill="#7a4c21"/><ellipse cx="26" cy="55" rx="17" ry="6" fill="#5a3512"/><path d="M6 56l10 6M14 65l12-3M30 66l12-6M46 56l-8 7" stroke="#a87235" stroke-width="2"/></g>
+      <g stroke="#b9a88a"><ellipse cx="18" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="34" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="26" cy="49" rx="5.5" ry="7" fill="#ffd23a" stroke="#b58300"/></g>
+      <g transform="translate(66 36)"><path d="M-30-5h10M-32 3h11M-28 11h9" stroke="#fff" stroke-width="2" stroke-linecap="round"/><ellipse cx="-13" cy="3" rx="8" ry="4.5" fill="#2458b8" transform="rotate(-24 -13 3)"/><circle r="14" fill="#2f6fe0" stroke="#1b4590" stroke-width="1.5"/><ellipse cx="2" cy="6" rx="8" ry="7" fill="#a9c8ff"/><path d="M-3-13q1-9 5-4 3-6 4 4z" fill="#2f6fe0"/><circle cx="2" cy="-4" r="4" fill="#fff"/><circle cx="10" cy="-4" r="4" fill="#fff"/><circle cx="3.5" cy="-4" r="2" fill="#1a1a1a"/><circle cx="11.5" cy="-4" r="2" fill="#1a1a1a"/><path d="M11 0l10 3-10 4z" fill="#ffa41b"/></g>
+      <g transform="translate(98 46)"><circle r="12" fill="#e0342f" stroke="#8e1b18" stroke-width="1.5"/><ellipse cy="5" rx="7" ry="6" fill="#ffb3a8"/><g stroke="#1a1a1a" stroke-width="1.6"><circle cx="-4" cy="-3" r="3.4" fill="#fff" stroke="none"/><circle cx="4" cy="-3" r="3.4" fill="#fff" stroke="none"/><path d="M-6-5l4 4M-2-5l-4 4M2-5l4 4M6-5l-4 4"/></g><path d="M-3 2h6l-3 4z" fill="#ffa41b"/></g>
+      <ellipse cx="92" cy="24" rx="5" ry="6.5" fill="#fbf6ea" stroke="#b9a88a" transform="rotate(25 92 24)"/>
+      <text x="60" y="77" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3c2408" stroke-width="2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">NEST RAIDERS</text>
+    </svg>`,
+    load: () => import('./nest-raiders/index'),
+  },
+  {
     id: 'darkness-rising',
     title: 'Darkness Rising',
     tagline: 'A 3D open-world adventure. You wake with nothing. Find swords, spears and bats, climb cliffs, glide from mountains and freeze things in time. Free the four guardians, Zaptrose, Frostbeak, Heat Blast and Windor, then face the six-armed Darkness in the castle.',
@@ -943,7 +960,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'hoardfire',
     title: 'Hoardfire',
-    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, catch flying treasure chests and grow the biggest hoard.',
+    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, tap one to ride it, catch flying treasure chests and grow the biggest hoard.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a1830"/>
       <path d="M0 0H120V8L112 20L104 8L92 16L84 6L70 22L60 6L48 18L38 6L26 14L16 4L8 18L0 8Z" fill="#150c1c"/>

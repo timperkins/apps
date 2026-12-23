@@ -1,6 +1,22 @@
 // Stick Man Wars rules. The host's game runs everything here (moving, hits, crates, bots, lives) and sends
 // everyone a snapshot; friends only send which buttons they are holding. No DOM, so it can run headless.
 
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
+
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'dmg', icon: '👊', name: 'Harder hits', note: 'Hit a fifth harder.' },
+  { id: 'fast', icon: '⚡', name: 'Faster hits', note: 'Attack 15% faster.' },
+  { id: 'heart', icon: '💚', name: 'Tough ink', note: 'Hits hurt you 15% less.' },
+  { id: 'run', icon: '👟', name: 'Fast legs', note: 'Run 12% faster.', max: 4 },
+  { id: 'jump', icon: '🪽', name: 'One more jump', note: 'Jump once more in the air.', max: 3 },
+  { id: 'heavy', icon: '🪨', name: 'Heavy feet', note: 'Get knocked back a quarter less.', max: 3 },
+  { id: 'leech', icon: '🧛', name: 'Ink drinker', note: 'Every hit heals you a little.', max: 3 },
+];
+/** Mods and cards are for the real person here (they rest while friends are playing). */
+const mod = (p: { bot: boolean } | null, id: string) => !!p && !p.bot && modOn(id);
+const card = (p: { bot: boolean } | null, id: string) => (p && !p.bot ? perk(id) : 0);
+
 export const MAX_PLAYERS = 6;
 export const W = 1600, H = 900;
 /** Below this (or far off the sides) you're knocked out. */
@@ -218,6 +234,9 @@ export class Host {
   private t = 0;
   private acc = 0;
   private crateAt = 3;
+  /** Advanced mode: the bot who is the Scribble King, and when the next rocket falls out of the sky. */
+  private king = -1;
+  private rainAt = 0;
 
   get map() { return MAPS[this.set.map]; }
   now() { return this.t; }
@@ -264,7 +283,7 @@ export class Host {
     const p = this.players.get(id);
     if (p) { p.name = name.slice(0, 14) || 'Player'; this.rosterDirty = true; }
   }
-  roster() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot })); }
+  roster() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.id === this.king ? `👑 ${p.name}` : p.name, color: p.color, bot: p.bot })); }
   setGear(id: number, w: number) {
     const p = this.players.get(id);
     if (!p || !(w >= 0 && w < WEAPONS.length) || !Number.isInteger(w)) return;
@@ -290,6 +309,9 @@ export class Host {
     this.phase = 'count';
     this.end = this.t + COUNT_TIME;
     this.bullets = []; this.crates = []; this.crateAt = this.t + COUNT_TIME + 2;
+    this.rainAt = this.t + COUNT_TIME + 8;
+    const king = advanced() ? [...this.players.values()].find((p) => p.bot)?.id ?? -1 : -1;
+    if (king !== this.king) { this.king = king; this.rosterDirty = true; }
     const spots = this.spawnSpots();
     let i = 0;
     for (const p of this.players.values()) {
@@ -329,7 +351,14 @@ export class Host {
     }
     if ((this.phase === 'fight' || this.phase === 'lobby') && t >= this.crateAt) {
       this.crateAt = t + (this.phase === 'lobby' ? rand(4, 7) : rand(3.5, 6.5) * (6 / Math.max(3, this.players.size + 2)));
-      if (this.crates.length < 6) this.dropCrate();
+      if (this.crates.length < (modOn('crates') ? 12 : 6)) this.dropCrate();
+      if (modOn('crates')) this.crateAt = t + 1.2;
+    }
+    if (advanced() && this.phase === 'fight' && t >= this.rainAt) {
+      // rockets out of the sky
+      this.rainAt = t + rand(5, 8);
+      for (let k = 0; k < 3; k++) this.bullets.push({ id: this.nextThing++, owner: -1, x: rand(120, W - 120), y: -60 - k * 220, vx: 1, vy: 520, kind: BOOM, life: 4 });
+      this.fx.push({ k: 'toast', text: '🚀 Rockets from the sky!' });
     }
 
     for (const [id, bot] of this.bots) { const p = this.players.get(id); if (p) this.think(p, bot, dt); }
@@ -341,6 +370,8 @@ export class Host {
   private dropCrate() {
     let r = Math.random() * CRATE_WEIGHTS.reduce((a, b) => a + b, 0), kind = CRATE_KINDS[0];
     for (let i = 0; i < CRATE_KINDS.length; i++) { r -= CRATE_WEIGHTS[i]; if (r <= 0) { kind = CRATE_KINDS[i]; break; } }
+    // Advanced mode: weapons from the shop fall too
+    if (advanced() && Math.random() < 0.25) kind = [LASER, MEGA, THUNDER][Math.floor(Math.random() * 3)];
     const q = this.map.plats[Math.floor(Math.random() * this.map.plats.length)];
     this.crates.push({ id: this.nextThing++, x: q.x + 20 + Math.random() * (q.w - 40), y: -40, vy: 0, kind, ground: false, life: 20 });
   }
@@ -353,27 +384,50 @@ export class Host {
     }
     // a friend whose next input hasn't arrived waits a tick (see InputQueue in net/smooth.ts)
     if (p.btn < 0) return;
+    if (mod(p, 'airjumps')) p.jumps = 1;
+    const was = p.ground, jumpsWere = p.jumps;
     const jumped = walk(p, this.map, t, this.phase, dt, (pressed) => {
       if (p.btn & ATTACK) this.attack(p);
       if (pressed & PICK) this.pickUp(p, true);
     });
+    if (jumped && was) p.jumps += card(p, 'jump');
+    else if (!p.ground && !was && jumpsWere > 1 && jumped) p.jumps = jumpsWere - 1;
+    if (p.ground) p.jumps = Math.max(p.jumps, 1);
+    // faster legs, moon jumps and slow bots
+    if (t >= p.hurt) p.x += p.vx * dt * ((mod(p, 'quick') ? 0.6 : 0) + 0.12 * card(p, 'run') - (p.bot && modOn('sleepy') ? 0.5 : 0));
+    if (mod(p, 'moon') && !p.ground) p.vy -= GRAVITY * 0.45 * dt;
     if (jumped) this.fx.push({ k: 'jump', x: p.x, y: p.y, id: p.id });
     this.pickUp(p, false);
-    if (p.y > FALL_Y || p.x < -350 || p.x > W + 350 || p.y < -900) this.knockOut(p, true);
+    if (p.y > FALL_Y || p.x < -350 || p.x > W + 350 || p.y < -900) {
+      // the Rescue balloon mod carries you back up
+      if (mod(p, 'rescue')) { const q = this.map.plats[1]; p.x = q.x + q.w / 2; p.y = q.y - 260; p.vx = 0; p.vy = 0; }
+      else this.knockOut(p, true);
+    }
   }
 
   private attack(p: SP) {
     const t = this.t, w = WEAPONS[p.weapon];
-    if (t - p.atk < w.cd || this.phase === 'count') return;
+    if (t - p.atk < w.cd * (mod(p, 'mega') ? 0.45 : 1) * 0.85 ** card(p, 'fast') || this.phase === 'count') return;
     p.atk = t;
     const cx = p.x, cy = p.y - BODY_H * 0.55;
     if (w.ranged) {
       const kind = p.weapon;
       const speed = w.reach;
+      let vy = w.ranged === 'spear' ? -160 : 0;
+      if (mod(p, 'aim')) {
+        // aim assist: tilt the shot at the closest fighter in front
+        let bd = 900;
+        for (const o of this.players.values()) {
+          const dx = (o.x - p.x) * p.face, dy = o.y - BODY_H / 2 - cy;
+          if (o === p || !o.alive || dx < 30 || Math.hypot(dx, dy) > bd || Math.abs(dy) > dx * 1.2) continue;
+          bd = Math.hypot(dx, dy);
+          vy = (dy / dx) * speed - (w.ranged === 'spear' ? 350 * (dx / speed) : 0);
+        }
+      }
       this.bullets.push({ id: this.nextThing++, owner: p.id, x: cx + p.face * 24, y: cy - 4, vx: p.face * speed + p.vx * 0.3,
-        vy: w.ranged === 'spear' ? -160 : 0, kind, life: w.ranged === 'rocket' ? 1.6 : 1.3 });
+        vy, kind, life: w.ranged === 'rocket' ? 1.6 : 1.3 });
       this.fx.push({ k: 'shoot', x: cx, y: cy, id: p.id });
-      p.ammo--;
+      if (!mod(p, 'ammo')) p.ammo--;
       if (w.ranged === 'rocket') p.vx -= p.face * 140;
       if (p.ammo <= 0) { p.weapon = FISTS; p.ammo = 0; this.fx.push({ k: 'toast', text: `Out of ammo!`, to: p.id }); }
       return;
@@ -388,7 +442,10 @@ export class Host {
 
   private hurt(o: SP, by: SP | null, dmg: number, kb: number, dir: number, up = 0.45) {
     const t = this.t;
-    if (t < o.safe) return;
+    if (t < o.safe || mod(o, 'god')) return;
+    dmg *= (mod(by, 'mega') ? 3 : 1) * (1 + 0.2 * card(by, 'dmg')) * 0.85 ** card(o, 'heart') * (o.id === this.king ? 0.5 : 1) * (by?.id === this.king ? 1.25 : 1);
+    kb *= 0.75 ** card(o, 'heavy') * (o.id === this.king ? 0.6 : 1);
+    if (by && by !== o && card(by, 'leech')) by.hp = Math.min(MAX_HP, by.hp + 3 * card(by, 'leech'));
     if (t < o.shield) { dmg *= 0.25; kb *= 0.3; }
     // the more hurt you are, the further you fly
     const mult = 0.8 + (MAX_HP - o.hp) / 150;
@@ -410,6 +467,7 @@ export class Host {
     const by = t - p.lastHitAt < 6 ? this.players.get(p.lastHitBy) : undefined;
     if (by && by !== p) {
       by.ko++;
+      if (!by.bot) gameEvent('ko');
       this.fx.push({ k: 'toast', text: `${by.name} knocked out ${p.name}${fell ? ' (off the edge!)' : '!'}` });
     } else {
       p.falls++;

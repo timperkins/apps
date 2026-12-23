@@ -4,6 +4,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { getCharacter } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from '../../hub/mods/state';
 import {
   DRAGONS, SCALE_BONUS, UPGRADES, WIN_GOLD, fmt, maxAffordable, priceOf, priceOfMany, scalesFor, type Upgrade,
@@ -41,11 +43,12 @@ interface SaveData {
   moves: number; // mountains flown to
   time: number; // seconds played
   won: boolean;
+  ride: number; // the kind of dragon you're riding, or -1
   t: number; // when it was saved (Date.now)
 }
 
 function fresh(): SaveData {
-  return { v: 1, gold: 0, earned: 0, lifetime: 0, clicks: 0, owned: DRAGONS.map(() => 0), ups: [], scales: 0, moves: 0, time: 0, won: false, t: Date.now() };
+  return { v: 1, gold: 0, earned: 0, lifetime: 0, clicks: 0, owned: DRAGONS.map(() => 0), ups: [], scales: 0, moves: 0, time: 0, won: false, ride: -1, t: Date.now() };
 }
 
 function load(): SaveData {
@@ -65,6 +68,7 @@ function load(): SaveData {
     s.moves = Math.floor(num(d.moves));
     s.time = num(d.time);
     s.won = d.won === true;
+    if (typeof d.ride === 'number' && DRAGONS[d.ride]) s.ride = d.ride;
     s.t = num(d.t, Date.now());
     return s;
   } catch {
@@ -233,6 +237,9 @@ const game: GameModule = {
     // ---------- the cave ----------
     let W = 0, H = 0, dpr = 1;
     const flyers: Flyer[] = [];
+    // Tim: "you can click a dragon, to have it go on that dragon"
+    let mount: Flyer | null = null;
+    const meLook = lookOf(getCharacter());
     const coins: Coin[] = [];
     const floaters: Floater[] = [];
     let squash = 0;
@@ -267,6 +274,7 @@ const game: GameModule = {
         }
       }
       flyers.sort((a, b) => DRAGONS[a.d].size - DRAGONS[b.d].size);
+      if (!mount || !flyers.includes(mount)) mount = flyers.find((f) => f.d === S.ride) ?? null;
     }
 
     function layout() {
@@ -428,17 +436,32 @@ const game: GameModule = {
       }
     }
 
+    /** Where a dragon is, and how long it is on screen. The one you ride is bigger, so you can see yourself. */
+    function flyerAt(f: Flyer) {
+      const size = DRAGONS[f.d].size, unit = Math.min(W, H * 1.3) * 0.13;
+      return { x: W / 2 + Math.cos(f.a) * f.rx * W, y: f.cy * H + Math.sin(f.a) * f.ry * H, s: unit * (f === mount ? Math.max(1.1, size) * 1.25 : size) };
+    }
+
+    /** The dragon under a tap, the closest one if a few overlap. */
+    function flyerUnder(x: number, y: number) {
+      let best: Flyer | null = null, near = 1;
+      for (const f of flyers) {
+        const at = flyerAt(f), d = Math.hypot(x - at.x, y - at.y) / Math.max(26, at.s * 0.55);
+        if (d < near) { near = d; best = f; }
+      }
+      return best;
+    }
+
     function drawFlyers(dt: number) {
       const p = pile();
-      const unit = Math.min(W, H * 1.3);
-      for (const f of flyers) {
+      for (const f of mount ? [...flyers.filter((o) => o !== mount), mount] : flyers) {
         const d = DRAGONS[f.d];
         f.a += f.speed * dt;
         f.flap += f.flapSpeed * dt;
-        const x = W / 2 + Math.cos(f.a) * f.rx * W;
-        const y = f.cy * H + Math.sin(f.a) * f.ry * H;
+        const { x, y, s } = flyerAt(f);
         const face = -Math.sin(f.a) * f.speed > 0 ? 1 : -1;
-        drawDragon(ctx, x, y, unit * 0.13 * d.size, d, Math.sin(f.flap), face);
+        const flap = Math.sin(f.flap);
+        drawDragon(ctx, x, y, s, d, flap, face, f === mount ? () => drawBlocky(ctx, 0, 0, 34, meLook, { sit: true, look: 0.7, wind: -0.8 + flap * 0.2, arms: fury > 0 ? 1 : 0, noShadow: true }) : undefined);
         // now and then it drops a coin on the pile
         f.drop -= dt;
         if (f.drop <= 0) {
@@ -640,6 +663,15 @@ const game: GameModule = {
         const cy = chest.y * H + Math.sin(chest.t * 2.2) * H * 0.03;
         const s = Math.max(26, Math.min(W, H) * 0.06);
         if (Math.hypot(x - chest.x, y - cy) < s * 1.4) return openChest();
+      }
+      // dragons over the pile don't count, so fast tapping never hops you on or off by accident
+      const f = y < pile().top ? flyerUnder(x, y) : null;
+      if (f) {
+        const off = f === mount;
+        mount = off ? null : f;
+        S.ride = off ? -1 : f.d;
+        sfx.up();
+        toast(off ? 'You hopped off.' : `<b>🐲 You're riding ${DRAGONS[f.d].name}!</b> Tap it again to hop off.`);
       }
       tapHoard(x, y);
     });

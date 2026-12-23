@@ -1,6 +1,7 @@
 // The physics side of Bombots: builds a level in a planck.js world, fires bots, works out damage,
 // explosions and the win/lose state. No DOM here, so it can run headless to check levels.
 import { Box, Circle, Edge, Vec2, World, type Body, type Contact } from 'planck';
+import { advanced, modOn, perk, type Card } from '../../hub/mods/state';
 import { MATERIALS, type BotKind, type Level, type Material, type Piece } from './levels';
 
 export const CANNON = { x: 3.2, y: 1.15 }; // where bots leave the barrel
@@ -8,6 +9,15 @@ export const MAX_PULL = 3.2; // metres of drag for full power
 export const MAX_SPEED = 22; // m/s at full power (normal gravity)
 /** Full-power speed for a level: gentler on the moon so shots don't fly off forever. */
 export const maxSpeed = (gravity = -10) => (gravity > -6 ? MAX_SPEED * 0.66 : MAX_SPEED);
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'power', icon: '💪', name: 'Heavy bots', note: 'Your bots hit 25% harder.' },
+  { id: 'spare', icon: '🤖', name: 'Spare bot', note: 'One more bot in every level.', max: 3 },
+  { id: 'blast', icon: '💥', name: 'Bigger booms', note: 'Explosions reach 15% farther.', max: 4 },
+  { id: 'scope', icon: '🔭', name: 'Long sight', note: 'See more of where your bot will fly.', max: 3 },
+  { id: 'drop', icon: '🎈', name: 'More balloons', note: 'Every time, one more TNT balloon comes.', max: 2 },
+  { id: 'soft', icon: '🍮', name: 'Wobbly Grumblins', note: 'Grumblins are 15% weaker.', max: 4 },
+];
 const GRACE = 1.2; // seconds after loading when nothing takes damage (lets towers settle)
 
 export interface Thing {
@@ -21,7 +31,9 @@ export interface Thing {
   maxHp: number;
   dead: boolean;
   bot?: BotKind;
+  king?: boolean; // Advanced mode: the Grumblin King
   big?: boolean; // goo boss / chonked bot
+  boomed?: boolean; // its fuse is lit
   used?: boolean; // bot ability already used
   hurtT: number; // seconds since last hurt (for flashing)
   id: number;
@@ -33,6 +45,7 @@ export type SimEvent =
   | { t: 'boom'; x: number; y: number; r: number }
   | { t: 'hit'; x: number; y: number; power: number; mat: Thing['mat'] }
   | { t: 'ability'; x: number; y: number; bot: BotKind }
+  | { t: 'balloon'; x: number; y: number }
   | { t: 'launch'; x: number; y: number; power: number };
 
 export class Sim {
@@ -48,17 +61,32 @@ export class Sim {
   scoring = true; // turned off once the level is over so the score stops changing
   activeBot: Thing | null = null; // the bot that can still use its ability
   lastShotT = -99;
+  /** False for the show on the title page: mods and Advanced mode leave that alone. */
+  private rules: boolean;
+  private balloonT = -1;
   private nextId = 1;
   private pendingBooms: { x: number; y: number; r: number; power: number }[] = [];
   private botIdle = new Map<Thing, number>();
 
-  constructor(level: Level) {
+  constructor(level: Level, rules = false) {
     this.level = level;
+    this.rules = rules;
     this.queue = [...level.bots];
+    if (rules) {
+      const all = level.bots;
+      for (let i = (modOn('more') ? 3 : 0) + perk('spare'); i > 0; i--) this.queue.push(all[(this.queue.length + i) % all.length]);
+    }
     this.world = new World({ gravity: new Vec2(0, level.gravity ?? -10) });
     const ground = this.world.createBody({ type: 'static' });
     ground.createFixture({ shape: new Edge(new Vec2(-60, 0), new Vec2(level.width + 60, 0)), friction: 0.8 });
     for (const p of level.pieces) this.addPiece(p);
+    if (rules) {
+      const goos = this.things.filter((t) => t.kind === 'goo');
+      const weak = (modOn('soft') ? 0.2 : 1) * Math.pow(0.85, perk('soft'));
+      for (const g of goos) g.hp = g.maxHp = g.maxHp * weak * (advanced() ? 1.5 : 1);
+      const king = advanced() ? goos.find((g) => g.big) ?? goos[goos.length - 1] : undefined;
+      if (king) { king.king = true; king.hp = king.maxHp = king.maxHp * 2.5; }
+    }
     this.world.on('pre-solve', (c) => this.onPreSolve(c));
   }
 
@@ -131,7 +159,8 @@ export class Sim {
     const a = ba.getUserData() as Thing | null;
     const b = bb.getUserData() as Thing | null;
     const isBot = a?.kind === 'bot' || b?.kind === 'bot';
-    const hit = speed * mEff * (isBot ? 1.4 : 1);
+    const strong = isBot && this.rules ? (modOn('mega') ? 3 : 1) * (1 + 0.25 * perk('power')) : 1;
+    const hit = speed * mEff * (isBot ? 1.4 : 1) * strong;
     if (hit < 0.6) return;
     if (a) this.damage(a, hit);
     if (b) this.damage(b, hit);
@@ -157,7 +186,7 @@ export class Sim {
     const p = t.body.getPosition();
     const before = this.score;
     if (t.kind === 'goo') {
-      const points = t.big ? 15000 : 5000;
+      const points = (t.big ? 15000 : 5000) * (t.king ? 2 : 1);
       this.score += points;
       this.events.push({ t: 'pop', x: p.x, y: p.y, big: !!t.big, points });
     } else if (t.kind === 'tnt') {
@@ -173,6 +202,7 @@ export class Sim {
   }
 
   explode(x: number, y: number, r: number, power: number) {
+    if (this.rules) r *= 1 + 0.15 * perk('blast');
     this.events.push({ t: 'boom', x, y, r });
     for (const t of this.things) {
       if (t.dead || t.kind === 'rock') continue;
@@ -202,6 +232,7 @@ export class Sim {
     const kind = this.queue.shift();
     if (!kind) return;
     this.lastShotT = this.time;
+    if (this.rules && advanced() && this.shotsFired % 2 === 1) this.balloonT = 2.6;
     this.shotsFired++;
     // the bot that was flying loses its ability
     if (this.activeBot) this.activeBot.used = true;
@@ -223,6 +254,19 @@ export class Sim {
     const t = this.push({ kind: 'bot', body, mat: 'bot', w: r * 2, h: r * 2, r, hp: Infinity, maxHp: Infinity, bot: kind });
     this.bots.push(t);
     return t;
+  }
+
+  /** Advanced mode: balloons bring crates of TNT and let go above the Grumblins. */
+  private dropTnt() {
+    const goos = this.things.filter((t) => t.kind === 'goo' && !t.dead);
+    for (let i = 0; i <= perk('drop') && goos.length; i++) {
+      const at = goos[Math.floor(Math.random() * goos.length)].body.getPosition();
+      const x = at.x + (Math.random() - 0.5) * 9, y = Math.max(11, at.y + 6) + i * 1.5, s = 0.8;
+      const body = this.world.createBody({ type: 'dynamic', position: new Vec2(x, y) });
+      body.createFixture({ shape: new Box(s / 2, s / 2), density: 0.8, friction: 0.6 });
+      this.push({ kind: 'tnt', body, mat: 'tnt', w: s, h: s, r: 0, hp: 2.2, maxHp: 2.2 });
+      this.events.push({ t: 'balloon', x, y });
+    }
   }
 
   /** Tap during flight: use the active bot's power. Returns true if something happened. */
@@ -282,6 +326,7 @@ export class Sim {
 
   /** True while something big is still moving (so we wait before saying "you lose"). */
   busy() {
+    if (this.balloonT > 0) return true;
     if (this.time - this.lastShotT < 2) return true;
     if (this.pendingBooms.length) return true;
     for (const t of this.things) {
@@ -294,6 +339,7 @@ export class Sim {
   step(dt: number) {
     this.time += dt;
     this.world.step(dt, 8, 3);
+    if (this.balloonT > 0 && (this.balloonT -= dt) <= 0) this.dropTnt();
     for (const t of this.things) t.hurtT += dt;
     // explosions found during the step happen now (can't change the world inside a callback)
     while (this.pendingBooms.length) {
@@ -308,11 +354,13 @@ export class Sim {
       if (sp < 1) this.botIdle.set(b, (this.botIdle.get(b) ?? 0) + dt);
       else this.botIdle.set(b, 0);
       const idle = this.botIdle.get(b) ?? 0;
-      if (b.bot === 'kaboom' && !b.used && hasRealContact(b)) {
+      const boomy = this.rules && modOn('boom') && !b.boomed;
+      if (((b.bot === 'kaboom' && !b.used) || boomy) && hasRealContact(b)) {
+        b.boomed = true;
         // fuse: blow up a moment after first touching something
         b.used = true;
         if (this.activeBot === b) this.activeBot = null;
-        this.fuses.push({ bot: b, t: 1.1 });
+        this.fuses.push({ bot: b, t: boomy ? 0.05 : 1.1 });
       }
       if (p.y < -10 || p.x < -30 || p.x > this.level.width + 8 || idle > 1.6) this.removeBot(b);
     }

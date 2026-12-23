@@ -9,11 +9,12 @@ rules_version = '2';
 //   The id is a SHA-256 of the password, the document holds nothing else, and it can only be looked up
 //   by id (no listing), so it says "taken" without saying whose it is.
 // gamestats/{gameId}: plays (ever and today) and the 5-star rating, shown to everyone. Anyone may add
-//   one play or one 1-5 star vote at a time, guests included.
-// rated/{uid}: which games a profile rated on which day (rating is once a day).
+//   one play or one 1-5 star vote, or change one vote, at a time, guests included.
 // presence/{deviceId}: an open games tab checking in (Tim's page: code 32123 shows how many devices are on).
 //   Holds only the check-in time, whether a profile is logged in and which game is open. Guests aren't signed
 //   in on the hub, so anyone may write one, but only with the server's time and that exact shape.
+// comments/{gameId}/list/{id}: a comment about a game, shown to everyone. Anyone may add as many as they like,
+//   guests included, 300 characters at most; the site checks for a real word before sending. No edits or deletes.
 // messages/{id}: a message sent from the 32123 list to one device (Tim's page: it pops up in big bubble
 //   letters, pauses their game, and they have 2 minutes to send one back). Text only, 120 characters at most.
 service cloud.firestore {
@@ -105,6 +106,15 @@ service cloud.firestore {
           && request.resource.data.ratingCount == resource.data.ratingCount + 1
           && request.resource.data.ratingSum >= resource.data.ratingSum + 1
           && request.resource.data.ratingSum <= resource.data.ratingSum + 5)
+        // one vote changed to other stars (a device's second rating of the day replaces its first)
+        || (request.resource.data.total == resource.data.total
+          && request.resource.data.day == resource.data.day
+          && request.resource.data.today == resource.data.today
+          && request.resource.data.ratingCount == resource.data.ratingCount
+          && request.resource.data.ratingSum >= resource.data.ratingSum - 4
+          && request.resource.data.ratingSum <= resource.data.ratingSum + 4
+          && request.resource.data.ratingSum >= resource.data.ratingCount
+          && request.resource.data.ratingSum <= resource.data.ratingCount * 5)
       );
     }
 
@@ -134,9 +144,15 @@ service cloud.firestore {
         && request.resource.data.expiresAt < request.time + duration.value(2, 'd');
     }
 
-    match /rated/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid
-        && request.auth.token.firebase.sign_in_provider == 'password';
+    match /comments/{gameId}/list/{id} {
+      allow read: if true;
+      allow create: if gameId.matches('^[a-z0-9-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['name', 'text', 'at'])
+        && request.resource.data.keys().hasAll(['name', 'text', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 16
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300
+        && request.resource.data.text.matches('.*[A-Za-z]{2}.*')
+        && request.resource.data.at == request.time;
     }
   }
 }

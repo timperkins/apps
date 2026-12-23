@@ -10,6 +10,7 @@ type Key = keyof Character;
 const SECTIONS: { title: string; opt?: keyof typeof OPTIONS; color?: Key; colors?: string[] }[] = [
   { title: '🎨 Background', color: 'bg', colors: BG_COLORS },
   { title: '🙂 Skin', color: 'skin', colors: SKINS },
+  { title: '😎 Face', opt: 'face' },
   { title: '💇 Hair', opt: 'hair', color: 'hairColor', colors: HAIR_COLORS },
   { title: '👕 Shirt', opt: 'shirt', color: 'shirtColor', colors: COLORS },
   { title: '👖 Pants', opt: 'pants', color: 'pantsColor', colors: COLORS },

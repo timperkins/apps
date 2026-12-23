@@ -126,6 +126,8 @@ export interface Person {
   mult: number;
   burn: number;
   vz: number;
+  air: number; // seconds since your feet left the ground (0 = standing)
+  land: number; // landing animation timer
   stolen: number; // money a bully grabbed from you
   townLoot: number; // money a bully grabbed from a towns person
   mark: Person | null; // the towns person a stealer is sneaking up on
@@ -340,6 +342,8 @@ export function makePerson(kind: PersonKind, x: number, y: number, mult = 1): Pe
     mult,
     burn: 0,
     vz: 0,
+    air: 0,
+    land: 0,
     stolen: 0,
     townLoot: 0,
     mark: null,
@@ -529,6 +533,9 @@ export interface Hero {
   weapon: ArmyWeapon;
   callCd: number; // seconds until S can call cops or troops again
 }
+
+/** How long you stay bent down after a landing (only for show, you can move and jump right away). */
+export const LAND_TIME = 0.2;
 
 export const IDLE: Input = { mx: 0, my: 0, mag: 0, punch: false, fire: false, jump: false, use: false };
 
@@ -1529,6 +1536,7 @@ export class Game {
     h.inVent = false;
     h.player.z = 0;
     h.player.vz = 0;
+    h.player.air = h.player.land = 0;
     h.player.kx = h.player.ky = 0;
     h.ground = 0;
   }
@@ -1624,7 +1632,7 @@ export class Game {
     // springy pads throw you up high
     if (t === T.Bounce) {
       pl.vz = 9;
-      sfx('jump');
+      sfx('boing');
       this.fx('text', pl.x, pl.y, pl.z + 1.4, 'BOING!', '#ff8a80', 0.6);
     }
     const n = m.course?.[idx(m, Math.floor(pl.x), Math.floor(pl.y))] ?? 0;
@@ -3044,6 +3052,8 @@ export class Game {
     pl.attackCd = Math.max(0, pl.attackCd - dt);
     pl.punch = Math.max(0, pl.punch - dt);
     pl.hit = Math.max(0, pl.hit - dt);
+    pl.land = Math.max(0, pl.land - dt);
+    if (this.lift || this.vehicle || this.inVent) pl.air = pl.land = 0;
     if (this.lift) {
       const L = this.lift;
       L.t -= dt;
@@ -3131,7 +3141,11 @@ export class Game {
     const onGround = pl.z <= ground + 0.01;
     if (input.jump && onGround) {
       pl.vz = 5.4;
+      pl.land = 0;
       sfx('jump');
+      this.fx('text', pl.x, pl.y, pl.z + 1.9, 'HUP!', '#fff', 0.45, 0.7);
+      // dust where you pushed off
+      for (const side of [-0.18, 0.18]) this.fx('smoke', pl.x + side, pl.y - side, pl.z, '', '#d7ccc8', 0.3);
     }
     pl.vz -= 15 * dt;
     pl.z += pl.vz * dt;
@@ -3139,8 +3153,15 @@ export class Game {
       const landed = pl.vz < -1;
       pl.z = ground;
       pl.vz = 0;
+      if (pl.air > 0.2 && t !== T.Pit && t !== T.Bounce) {
+        // feet hit the ground: bend your knees, kick up some dust
+        pl.land = LAND_TIME;
+        sfx('land');
+        for (const side of [-0.3, 0.3]) this.fx('smoke', pl.x + side, pl.y - side, pl.z, '', '#d7ccc8', 0.35);
+      }
+      pl.air = 0;
       if (this.scene === this.jail) this.jailLand(t, landed);
-    }
+    } else pl.air += dt;
     // the laser floor in the vault room
     if (t === T.Laser && pl.z < 0.15 && this.invuln <= 0) {
       this.fx('text', pl.x, pl.y, 1.8, 'ZAP!', '#ff5252');

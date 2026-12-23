@@ -1062,6 +1062,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['WASD / arrows walk', '1-4 pick a move, ← → pick a target in battle', 'Esc closes menus', 'Phones: drag anywhere to walk, tap an enemy to aim'],
   },
+  'nest-raiders': {
+    goal: 'Be the first bird to get 8 points of eggs into your nest.',
+    rules: [
+      'You are the **blue bird**, and your nest is at the top left. Ruby, Sunny and Plum are your rivals.',
+      'Grab an egg from the pile in the middle and carry it home. You can hold one egg at a time, and it slows you down.',
+      'Stand in a rival\'s nest for a moment to **steal** an egg. They can steal yours too.',
+      '**Dash** into a bird that is carrying an egg to knock it loose, then grab it.',
+      '**Golden eggs** show up now and then and are worth 2.',
+      'After 3 minutes, the nest with the most points wins.',
+    ],
+    keys: ['WASD / arrows move', 'Space dash', 'P pause', 'Phones: drag anywhere to move, tap DASH'],
+  },
   football: {
     goal: 'Score more touchdowns than the other team, then spend your upgrade points to make your team better.',
     rules: [

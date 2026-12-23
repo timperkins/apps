@@ -5,7 +5,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { ABILITIES, ABILITY_KEYS, DASH_TIME, JUMP_TIME, MAX_LEVEL, PLAYER_COLORS, STAGES, foodNeeded, power, type AbilityKey, type FoodKind } from './data';
-import { Game, maxHp, moveAnt, type Ant, type GameEvent } from './game';
+import { gameEvent, modOn, offerCards, resetPerks } from '../../hub/mods/state';
+import { CARDS, Game, maxHp, moveAnt, type Ant, type GameEvent } from './game';
 import { Renderer, drawMinimap, stageIcon, type ViewAnt, type ViewFood } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 import { makeWorld, type World } from './world';
@@ -371,6 +372,7 @@ export default {
       mode = 'local';
       mySlot = 0;
       gameStarted();
+      resetPerks();
       const a = game!.addPlayer(0, myName, save.level, save.food, save.rebirths);
       renderer.camX = a.x; renderer.camY = a.y;
       lastHp = 1;
@@ -570,6 +572,7 @@ export default {
     function handleEvent(e: GameEvent) {
       const mine = 'slot' in e && e.slot === mySlot;
       switch (e.e) {
+        case 'news': toast(e.text, '#ffe27a'); sfx.evolve(); break;
         case 'eat':
           if (e.pull) {
             // magnet: the food flies over to the ant
@@ -601,7 +604,7 @@ export default {
             const down = Math.max(0, e.level - 3);
             gameFinished('loss', e.level);
             deadBox.hidden = false;
-            deadBox.innerHTML = `<b>You were eaten by ${esc(e.by)}!</b><br>Down 3 levels to ${STAGES[down].name}. Hatching again…`;
+            deadBox.innerHTML = `<b>You were eaten by ${esc(e.by)}!</b><br>${mode === 'local' && modOn('keep') ? 'You keep your level.' : `Down 3 levels to ${STAGES[down].name}.`} Hatching again…`;
             setTimeout(() => { deadBox.hidden = true; }, 2600);
           } else if (mode !== 'title') {
             const who = antBySlot(e.slot);
@@ -614,6 +617,7 @@ export default {
             toast(e.level === 1 ? 'You hatched into a Baby Ant! Space or click to bite.' : `You evolved into a ${STAGES[e.level].name}! ${STAGES[e.level].blurb}`, '#ffe27a');
             if (e.level === MAX_LEVEL) toast('THE COSMIC ANT! Fill your food bar once more to rebirth.', '#9fe8ff');
             if (e.level > save.best) save.best = e.level;
+            if (mode === 'local') { gameEvent('win'); offerCards(`${STAGES[e.level].name}!`, CARDS); }
             for (const k of ABILITY_KEYS) if (ABILITIES[k].level === e.level) toast(`New ability: ${ABILITIES[k].icon} ${ABILITIES[k].name}! Press ${k.toUpperCase()}. ${ABILITIES[k].blurb}`, '#9fe8ff');
           }
           { const a = antBySlot(e.slot); if (a) renderer.pop({ kind: 'ring', x: a.x, y: a.y, color: '#ffe27a', size: STAGES[e.level].size * 1.2 }); }

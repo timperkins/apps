@@ -3,7 +3,7 @@
 // People (you, Sheriff Dot, the knights...) come from My Character through Zombie Invasion's buildPerson.
 import * as THREE from 'three';
 import { DEFAULT_CHARACTER, type Character } from '../../hub/character';
-import { addToTorso, bakeRig, blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { addToTorso, bakeRig, blockGeo, buildPerson, chibify, mat, stout, toon, type Rig } from '../zombie-invasion/models';
 import { FLOWERS, SPLASHES, SWORDS } from './data';
 
 export { mat, toon };
@@ -293,7 +293,7 @@ function quadruped(furC: string, bellyC: string, eyeC: string, scale: number, ki
 
 const KNIGHT: Character = { ...DEFAULT_CHARACTER, skin: '#d8e4f0', hair: 'none', shirt: 'jacket', shirtColor: '#c8d4e4', pants: 'pants', pantsColor: '#8a9ab0', shoes: '#5a6a80', cape: 'long', capeColor: '#4a7ab8' };
 function snowKnight(): Monster {
-  const rig = bakeRig(buildPerson(KNIGHT));
+  const rig = bakeRig(stout(buildPerson(KNIGHT)));
   rig.root.scale.setScalar(1.15);
   const steel = mat('#dce6f2', 0.3, 0.8);
   rig.head.add(mesh(blockGeo(0.31, 0.29, 0.27, 0.05, 0.92), steel, 0, 0.14, 0));

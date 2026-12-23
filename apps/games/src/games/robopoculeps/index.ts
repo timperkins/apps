@@ -2,7 +2,8 @@
 // that mine for you. Belts, grabbers and payers turn what the robots bring into money on their own.
 import './style.css';
 import type { GameModule } from '../types';
-import { Game, type RobotKind, type SaveData, type Snap } from './game';
+import { offerCards, resetPerks } from '../../hub/mods/state';
+import { CARDS, Game, type RobotKind, type SaveData, type Snap } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { Renderer } from './render';
@@ -322,6 +323,8 @@ const game: GameModule = {
 
     function startGame(save: SaveData | null) {
       g = new Game(save ?? undefined);
+      resetPerks();
+      nextCard = Math.max(100, g.earned * 2.5);
       wire(g);
       gameStarted();
       mode = 'play';
@@ -332,6 +335,14 @@ const game: GameModule = {
       renderBar();
       el.focus();
       if (!save) toast('Hold E (or ⛏️) next to a rock to mine it. The shop is up in the wall.');
+    }
+
+    /** Advanced mode: how much money made in all brings the next power card. */
+    let nextCard = 100;
+    function checkCards() {
+      if (g.earned < nextCard || isFriend() || overlay !== 'none') return;
+      nextCard = Math.max(nextCard, g.earned) * 2.5;
+      offerCards(`${fmt(g.earned)} made!`, CARDS);
     }
 
     function doSave() {
@@ -790,6 +801,7 @@ const game: GameModule = {
       hudT -= dt;
       if (hudT > 0) return;
       hudT = 0.15;
+      checkCards();
       // the auto buyer shops on its own: keep an open shop up to date (not on every $, so taps don't get lost)
       const autoKey = `${g.robots.length}|${g.speed}|${g.bagLv}|${g.tools.dynamite}|${g.autoOwned}|${g.autoOn}`;
       if (autoKey !== shopAutoKey) {

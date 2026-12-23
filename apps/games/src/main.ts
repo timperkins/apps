@@ -20,6 +20,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
+import { openComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
 
@@ -81,7 +82,7 @@ const OUT_HTML = '<span class="card-btn" data-out role="button" tabindex="0" ari
 const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
-  <div class="card-dates">${datesHtml(g.id)}</div>
+  <div class="card-dates">${datesHtml(g.id)}<button class="card-more" data-comments type="button" aria-label="Comments about this game">💬 Comments</button></div>
   <div class="card-nums">${numsHtml(g.id)}</div>
   <div class="card-stars">${starsHtml(g.id)}</div>
   <div class="card-btns"><span class="card-heart">${heartHtml(g.id)}</span>${inTopRow ? OUT_HTML : ''}</div>
@@ -172,13 +173,14 @@ function numsHtml(id: string) {
 
 function starsHtml(id: string) {
   const n = gamestats.cached(id);
-  const mine = gamestats.ratedToday(id);
+  const { stars: mine, left } = gamestats.ratedToday(id);
   const avg = n && n.ratingCount ? n.ratingSum / n.ratingCount : 0;
   const lit = mine || Math.round(avg);
   const stars = [1, 2, 3, 4, 5].map((i) =>
-    `<span class="star${i <= lit ? ' on' : ''}" ${mine ? '' : `data-star="${i}" role="button" tabindex="0" aria-label="Rate ${i} star${i > 1 ? 's' : ''}"`}>★</span>`).join('');
-  const label = !statsLoaded ? '' : mine ? `You gave ${mine}★ today` : n?.ratingCount ? `${avg.toFixed(1)} (${fmt(n.ratingCount)})` : 'Rate it!';
-  return `<span class="stars${mine ? ' done' : ''}" title="${mine ? 'You can rate again tomorrow' : 'Tap a star to rate (once a day)'}">${stars}</span><small>${label}</small>`;
+    `<span class="star${i <= lit ? ' on' : ''}" ${left ? `data-star="${i}" role="button" tabindex="0" aria-label="Rate ${i} star${i > 1 ? 's' : ''}"` : ''}>★</span>`).join('');
+  const label = !statsLoaded ? '' : mine ? `You gave ${mine}★ today${left ? ' (tap to change)' : ''}` : n?.ratingCount ? `${avg.toFixed(1)} (${fmt(n.ratingCount)})` : 'Rate it!';
+  const tip = !left ? 'This device can rate again tomorrow' : mine ? 'Tap a star to change your rating (one more time today)' : 'Tap a star to rate (twice a day on each device)';
+  return `<span class="stars${left ? '' : ' done'}" title="${tip}">${stars}</span><small>${label}</small>`;
 }
 
 function redrawStats(board: HTMLElement) {
@@ -327,7 +329,7 @@ function launcher() {
     // Tim's Zombie Invasion message: Shift+click a game to host it right away instead of joining someone
     // (a plain Shift+click on a link would open a new window instead).
     const shiftCard = (e as MouseEvent).shiftKey ? (e.target as HTMLElement).closest<HTMLAnchorElement>('a.card') : null;
-    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],.card-stars')) {
+    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],[data-comments],.card-stars')) {
       e.preventDefault();
       markForceHost(shiftCard.dataset.id!);
       location.hash = shiftCard.dataset.id!;
@@ -342,6 +344,15 @@ function launcher() {
       if (g) showUpdates(g.id, g.title);
       return;
     }
+    // Tim: comments about each game. This button is inside the card's link as well.
+    const say = (e.target as HTMLElement).closest<HTMLElement>('[data-comments]');
+    if (say) {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = GAMES.find((x) => x.id === say.closest<HTMLElement>('.card')!.dataset.id);
+      if (g) openComments(g.id, g.title);
+      return;
+    }
     if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
     void onStar(e);
   });
@@ -349,7 +360,7 @@ function launcher() {
     if (onListButton(e)) return;
     if ((e.target as HTMLElement).closest('[data-star]')) void onStar(e);
   });
-  void Promise.all([gamestats.loadAll(), gamestats.loadMyRatings()])
+  void gamestats.loadAll()
     .then(() => { statsLoaded = true; })
     .catch((err) => console.warn('[hub] loading play counts failed', err))
     .finally(() => { if (board.isConnected) redrawStats(board); });
@@ -359,7 +370,6 @@ function launcher() {
     board.querySelector('.hub-top-me')!.innerHTML = topBar();
     const nameIn = board.querySelector<HTMLInputElement>('.hub-namebox input');
     if (nameIn) nameIn.placeholder = namePlaceholder();
-    void gamestats.loadMyRatings().then(() => { if (board.isConnected) redrawStats(board); });
   };
 }
 
