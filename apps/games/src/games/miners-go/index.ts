@@ -1,6 +1,7 @@
 // Miners Go (Tim's handwritten page): blast the mine wall with TNT, carry the rocks to the right ore processing line,
 // sell what comes out (processed ore sells for more than raw), polish ores for statues in the museum, buy deeper mines
 // and better TNT, and try to reach a 1 with 100 zeros. Original code and art, drawn on a canvas.
+import { drawBlocky, folk, myLook, seedOf } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
@@ -161,23 +162,8 @@ function oreItem(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   }
 }
 function person(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, moving: boolean, shirt: string, skin: string, hat: 'hard' | 'none' | 'helper', s = 1) {
-  const step = moving ? Math.sin(t * 12) : 0;
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(0, 2, 13, 5, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-  ctx.fillStyle = '#3a3a5a';
-  ctx.fillRect(-7, -14 + step * 2, 5, 14 - step * 2); ctx.strokeRect(-7, -14 + step * 2, 5, 14 - step * 2);
-  ctx.fillRect(2, -14 - step * 2, 5, 14 + step * 2); ctx.strokeRect(2, -14 - step * 2, 5, 14 + step * 2);
-  ctx.fillStyle = shirt; ctx.beginPath(); ctx.roundRect(-10, -34, 20, 22, 5); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, -43, 10, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-3.5, -43, 1.6, 0, 7); ctx.arc(3.5, -43, 1.6, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(0, -40, 3.5, 0.2, Math.PI - 0.2); ctx.stroke();
-  if (hat !== 'none') {
-    ctx.fillStyle = hat === 'hard' ? '#ffcc22' : '#ff8a22';
-    ctx.beginPath(); ctx.arc(0, -47, 11, Math.PI, 0); ctx.lineTo(13, -47); ctx.lineTo(-13, -47); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (hat === 'hard') { ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(0, -52, 3, 0, 7); ctx.fill(); ctx.stroke(); }
-  }
-  ctx.restore();
+  const who = hat === 'hard' ? myLook() : { ...folk(seedOf(shirt + skin)), shirt, skin };
+  drawBlocky(ctx, x, y + 1, 56 * s, hat === 'none' ? who : { ...who, hat: hat === 'hard' ? '#ffcc22' : '#ff8a22', hatKind: 'cap' }, { step: moving ? Math.sin(t * 12) : 0 });
 }
 
 const game: GameModule = {

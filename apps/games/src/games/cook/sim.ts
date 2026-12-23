@@ -1,5 +1,6 @@
 // Cook's rules. The host's game runs this (solo games too); friends send their position and what they do,
 // and get snapshots, block changes and their own bakery's numbers back. No DOM, so it can run headless.
+import type { Character } from '../../hub/character';
 import {
   B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, TOWN_SHOP, W, World, atTownShop, rivalAt, dirOf, findPath, inBox, inTownShop, isCrop, isDecor, isDoor,
   mulberry, overlaps, raycast, standable, type Plot,
@@ -25,7 +26,7 @@ export interface MeState {
   plot: number; inv: Inv; em: number; loot: number; open: boolean; menu: ItemId[]; workers: WorkerInfo[];
   flowers: number; sign: boolean; missing: string[]; unreachable: boolean; served: number; up: Ups; decor: number;
 }
-export interface BoardRow { id: number; name: string; color: number; bot: boolean; plot: number; em: number; served: number; workers: number }
+export interface BoardRow { id: number; name: string; look?: Character; color: number; bot: boolean; plot: number; em: number; served: number; workers: number }
 export type Act =
   | { k: 'place'; x: number; y: number; z: number; item: ItemId; dir: number }
   | { k: 'break'; x: number; y: number; z: number }
@@ -48,7 +49,7 @@ export type Act =
   | { k: 'bot'; add: boolean }
   | { k: 'keep' };
 export type ToHost =
-  | { t: 'hi'; name: string }
+  | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; held: number; n: number }
   | { t: 'a'; a: Act };
 export type ToFriend =
@@ -82,7 +83,7 @@ interface Mover {
 const mover = (x: number, y: number, z: number, speed: number): Mover => ({ x, y, z, yaw: 0, path: null, pi: 0, ghost: null, speed, goalKey: '', repathT: 0 });
 
 interface Player {
-  id: number; name: string; color: number; bot: boolean; plot: number;
+  id: number; name: string; look?: Character; color: number; bot: boolean; plot: number;
   x: number; y: number; z: number; yaw: number; pitch: number; held: number;
   inv: Inv; em: number; loot: number; lootFrom: number; served: number; stolen: number;
   open: boolean; menu: Set<ItemId>; tpN: number; dirty: boolean;
@@ -189,14 +190,14 @@ export class Host {
 
   // ---------- players ----------
   freePlot() { for (let i = 0; i < PLOTS.length; i++) if (![...this.players.values()].some((p) => p.plot === i)) return i; return -1; }
-  addPlayer(id: number, name: string, bot = false, level = 1): Player | null {
+  addPlayer(id: number, name: string, bot = false, level = 1, look?: Character): Player | null {
     const plot = this.freePlot();
     if (plot < 0) return null;
     const used = new Set([...this.players.values()].map((p) => p.color));
     let color = plot % COLORS.length; if (used.has(color)) color = [0, 1, 2, 3, 4, 5].find((c) => !used.has(c)) ?? 0;
     const s = PLOTS[plot].spawn;
     const p: Player = {
-      id, name: name.slice(0, 16) || 'Baker', color, bot, plot, x: s.x, y: GY, z: s.z, yaw: PLOTS[plot].face === 1 ? 0 : Math.PI, pitch: 0, held: -1,
+      id, name: name.slice(0, 16) || 'Baker', look, color, bot, plot, x: s.x, y: GY, z: s.z, yaw: PLOTS[plot].face === 1 ? 0 : Math.PI, pitch: 0, held: -1,
       inv: { planks: 48, brick: 32, glass: 16, cobble: 16, log: 4, register: 1, menu: 1, oven: 1, chest: 1, door: 1, ladder: 6, hoe: 1, wheat: 6, carrot: 4 },
       em: 20, loot: 0, lootFrom: -1, served: 0, stolen: 0, open: true, menu: new Set(FOODS), tpN: 0, dirty: true, up: noUps(), hitT: 0, safeT: 0,
       brain: bot ? { level, step: 0, t: 0, mat: [B.BRICK, B.PLANKS, B.STONE_BRICK, B.WOOL_WHITE, B.WOOL_PINK][id % 5], heistT: 60 + this.rnd() * 60, heist: -1, task: 'build' } : null,
@@ -668,7 +669,7 @@ export class Host {
     if ((this.boardT -= STEP) <= 0) {
       this.boardT = 1;
       const list: BoardRow[] = [...this.players.values()].map((q) => ({
-        id: q.id, name: q.name, color: q.color, bot: q.bot, plot: q.plot, em: q.em, served: q.served,
+        id: q.id, name: q.name, look: q.look, color: q.color, bot: q.bot, plot: q.plot, em: q.em, served: q.served,
         workers: [...this.npcs.values()].filter((x) => x.role === 'worker' && x.owner === q.id).length,
       }));
       const seekers: Seeker[] = [...this.npcs.values()].filter((x) => x.role === 'seeker').map((x) => ({ id: x.id, name: x.name!, stars: x.stars!, wage: x.wage!, past: x.past! }));

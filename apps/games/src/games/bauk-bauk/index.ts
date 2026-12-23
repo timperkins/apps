@@ -2,6 +2,7 @@
 // eggs onto a conveyor belt that carries them to a chest. Take the eggs, sell them at the market stand and buy more
 // chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
+import { drawBlocky, type BlockyLook } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { gameFinished, gameStarted } from '../../lab';
@@ -336,92 +337,21 @@ function drawChicken(c: Ctx, x: number, y: number, lvl: number, t: number, squas
 function drawFarmer(c: Ctx, x: number, y: number, look: Look, walk: number, face: number, basket: number, t: number) {
   c.save();
   c.translate(x, y);
-  ell(c, 0, 0, 16, 5, 'rgba(0,0,0,.22)');
-  const sw = Math.sin(walk) * 5;
-  // legs
+  const kind = (['brim', 'cap', 'brim'] as const)[look.hat];
+  const who: BlockyLook = {
+    skin: look.skin, shirt: look.shirt, pants: look.pants, hair: '#5a3418', shoes: '#4a2c16', style: look.hat === 3 ? 'long' : 'curly', face: 'happy',
+    hat: kind && ['#e8c46a', look.shirt, '#8a5a2b'][look.hat], hatKind: kind,
+  };
+  drawBlocky(c, 0, 0, 70, who, { step: Math.sin(walk), look: face * 0.8 });
+  // the bib and straps of their overalls
   c.fillStyle = look.pants;
-  c.fillRect(-7 + sw * 0.3, -18, 6, 18);
-  c.fillRect(1 - sw * 0.3, -18, 6, 18);
-  c.fillStyle = '#4a2c16';
-  rrect(c, -8 + sw * 0.3, -3, 8, 4, 2, '#4a2c16');
-  rrect(c, 0 - sw * 0.3, -3, 8, 4, 2, '#4a2c16');
-  // body
-  rrect(c, -11, -42, 22, 26, 7, look.shirt);
-  // overall straps
-  c.fillStyle = look.pants;
-  c.fillRect(-8, -42, 3, 14);
-  c.fillRect(5, -42, 3, 14);
-  rrect(c, -9, -30, 18, 12, 3, look.pants);
-  // arms
-  c.fillStyle = look.shirt;
-  c.save();
-  c.translate(-11, -38);
-  c.rotate(basket ? -0.6 : sw * 0.05);
-  rrect(c, -4, 0, 7, 16, 3, look.shirt);
-  ell(c, 0, 17, 3.5, 3.5, look.skin);
-  c.restore();
-  c.save();
-  c.translate(11, -38);
-  c.rotate(basket ? 0.6 : -sw * 0.05);
-  rrect(c, -3, 0, 7, 16, 3, look.shirt);
-  ell(c, 0, 17, 3.5, 3.5, look.skin);
-  c.restore();
-  // head
-  ell(c, 0, -54, 12, 12, look.skin);
-  ell(c, -4 + face * 2, -55, 1.8, 2.2, '#1a1a1a');
-  ell(c, 4 + face * 2, -55, 1.8, 2.2, '#1a1a1a');
-  c.strokeStyle = '#8a3a2a';
-  c.lineWidth = 1.5;
-  c.beginPath();
-  c.arc(face * 2, -50, 4, 0.2, Math.PI - 0.2);
-  c.stroke();
-  ell(c, -7 + face * 2, -50, 2.4, 1.6, 'rgba(255,120,120,.4)');
-  ell(c, 7 + face * 2, -50, 2.4, 1.6, 'rgba(255,120,120,.4)');
-  // hat
-  switch (look.hat) {
-    case 0: // straw
-      ell(c, 0, -62, 20, 5, '#e8c46a');
-      ell(c, 0, -66, 11, 7, '#f0d27c');
-      c.fillStyle = '#c0392b';
-      c.fillRect(-11, -65, 22, 3);
-      break;
-    case 1: // cap
-      c.beginPath();
-      c.arc(0, -60, 12, Math.PI, 0);
-      c.fillStyle = look.shirt;
-      c.fill();
-      ell(c, face * 12, -60, 9, 3, look.shirt);
-      ell(c, 0, -71, 2, 2, '#fff');
-      break;
-    case 2: // cowboy
-      ell(c, 0, -62, 22, 5, '#8a5a2b');
-      rrect(c, -10, -78, 20, 16, 5, '#a06a35');
-      c.fillStyle = '#5a3418';
-      c.fillRect(-10, -66, 20, 3);
-      break;
-    case 3: // bow
-      c.fillStyle = '#5a3418';
-      c.beginPath();
-      c.arc(0, -57, 12.5, Math.PI * 1.05, Math.PI * 1.95);
-      c.fill();
-      c.fillStyle = '#ff5fa2';
-      c.beginPath();
-      c.moveTo(6, -66);
-      c.lineTo(16, -72);
-      c.lineTo(16, -60);
-      c.closePath();
-      c.moveTo(6, -66);
-      c.lineTo(-4, -72);
-      c.lineTo(-4, -60);
-      c.closePath();
-      c.fill();
-      ell(c, 6, -66, 3, 3, '#ff8fc0');
-      break;
-    default:
-      c.fillStyle = '#5a3418';
-      c.beginPath();
-      c.arc(0, -57, 12.5, Math.PI * 1.05, Math.PI * 1.95);
-      c.fill();
+  c.fillRect(-8, -42, 3, 12);
+  c.fillRect(5, -42, 3, 12);
+  rrect(c, -9, -33, 18, 12, 3, look.pants);
+  if (look.hat === 3) { // a bow
+    c.fillStyle = '#ff5fa2';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(6, -66); c.lineTo(6 + s * 10, -72); c.lineTo(6 + s * 10, -60); c.closePath(); c.fill(); }
+    ell(c, 6, -66, 3, 3, '#ff8fc0');
   }
   // basket
   if (basket > 0) {

@@ -1,6 +1,7 @@
 // Bed Wars rules. The host's computer runs this. Friends walk their own player around and send the host
 // where they are and what they did; the host checks it, keeps health, items, beds and spawners, runs the
 // bots, and sends everyone what changed.
+import type { Character } from '../../../hub/character';
 import {
   B, BUILD_TOP, CX, CZ, EYE, GROUND, H, NT, PH, PW, TEAMS, TEAM_CAP, VOID_Y, World, base, bedTeam, body, breakTime, burns, dirOf, isBed, local, overlaps, rayBody, step, wool, type Body,
 } from './world';
@@ -90,7 +91,7 @@ const GROUND_CAP: Record<Res, number> = { iron: 48, gold: 12, diamond: 4, emeral
 export type Slot = { id: ItemId; n: number } | null;
 
 export interface SimPlayer {
-  slot: number; name: string; bot: boolean; team: number;
+  slot: number; name: string; look?: Character; bot: boolean; team: number;
   b: Body; yaw: number; pitch: number; held: number; life: number;
   hp: number; alive: boolean; out: boolean; respawnAt: number; joined: boolean;
   inv: Slot[]; res: Record<Res, number>; armor: boolean; leather: number;
@@ -152,7 +153,7 @@ export type ToFriend =
   | { t: 'say'; m: string; c?: number }
   | { t: 'snd'; s: string; x: number; y: number; z: number }
   | { t: 'err'; m: string }
-  | { t: 'names'; l: [number, string][] }
+  | { t: 'names'; l: [slot: number, name: string, look?: Character][] }
   | { t: 'bub'; slot: number; m: string }
   | { t: 'boom'; x: number; y: number; z: number }
   | { t: 'love'; x: number; y: number; z: number };
@@ -221,17 +222,17 @@ export class Sim {
 
   /** How good the bots are, from BOT_SKILL. */
   private sk: (typeof BOT_SKILL)[number];
-  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1) {
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean; look?: Character }[], private out: Out, botLevel: BotLevel = 1) {
     this.sk = BOT_SKILL[botLevel];
     this.w = new World(seed);
     this.owner = this.w.spawners.map(() => -1);
     players.forEach((p) => this.addPlayer(p));
   }
 
-  addPlayer(p: { slot: number; name: string; bot: boolean }) {
+  addPlayer(p: { slot: number; name: string; bot: boolean; look?: Character }) {
     const at = this.w.lobbySpawn(this.players.size);
     const sp: SimPlayer = {
-      slot: p.slot, name: p.name, bot: p.bot, team: -1,
+      slot: p.slot, name: p.name, look: p.look, bot: p.bot, team: -1,
       b: body(at.x, at.y, at.z), yaw: 0, pitch: 0, held: 0, life: 1,
       hp: MAX_HP, alive: true, out: false, respawnAt: 0, joined: true,
       inv: Array(SLOTS).fill(null), res: { iron: 0, gold: 0, diamond: 0, emerald: 0 }, armor: false, leather: -1, ride: -1,
@@ -259,7 +260,7 @@ export class Sim {
   }
 
   private say(m: string, c?: number) { this.out(-1, { t: 'say', m, c }); }
-  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name]) }); }
+  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name, p.look]) }); }
   private snd(s: string, x: number, y: number, z: number) { this.out(-1, { t: 'snd', s, x, y, z }); }
   private err(slot: number, m: string) { this.out(slot, { t: 'err', m }); }
 
