@@ -9,8 +9,7 @@ rules_version = '2';
 //   The id is a SHA-256 of the password, the document holds nothing else, and it can only be looked up
 //   by id (no listing), so it says "taken" without saying whose it is.
 // gamestats/{gameId}: plays (ever and today) and the 5-star rating, shown to everyone. Anyone may add
-//   one play or one 1-5 star vote at a time, guests included.
-// rated/{uid}: which games a profile rated on which day (rating is once a day).
+//   one play or one 1-5 star vote, or change one vote, at a time, guests included.
 // presence/{deviceId}: an open games tab checking in (Tim's page: code 32123 shows how many devices are on).
 //   Holds only the check-in time, whether a profile is logged in and which game is open. Guests aren't signed
 //   in on the hub, so anyone may write one, but only with the server's time and that exact shape.
@@ -105,6 +104,15 @@ service cloud.firestore {
           && request.resource.data.ratingCount == resource.data.ratingCount + 1
           && request.resource.data.ratingSum >= resource.data.ratingSum + 1
           && request.resource.data.ratingSum <= resource.data.ratingSum + 5)
+        // one vote changed to other stars (a device's second rating of the day replaces its first)
+        || (request.resource.data.total == resource.data.total
+          && request.resource.data.day == resource.data.day
+          && request.resource.data.today == resource.data.today
+          && request.resource.data.ratingCount == resource.data.ratingCount
+          && request.resource.data.ratingSum >= resource.data.ratingSum - 4
+          && request.resource.data.ratingSum <= resource.data.ratingSum + 4
+          && request.resource.data.ratingSum >= resource.data.ratingCount
+          && request.resource.data.ratingSum <= resource.data.ratingCount * 5)
       );
     }
 
@@ -132,11 +140,6 @@ service cloud.firestore {
         && request.resource.data.at == request.time
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt < request.time + duration.value(2, 'd');
-    }
-
-    match /rated/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid
-        && request.auth.token.firebase.sign_in_provider == 'password';
     }
   }
 }
