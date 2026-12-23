@@ -9,9 +9,7 @@ import type { GameModule } from '../types';
 // Heads is Tim's photo of a shiny gold 1964 penny; tails is drawn to match, with the Lincoln Memorial from that penny's back.
 const FACE = (src: string) => `<img src="${src}" alt="" draggable="false">`;
 
-<<<<<<< HEAD
-const SAVE_KEY = 'coin-flip-v1';
-=======
+const COUNT_KEY = 'coin-flip-count-v1';
 const SAVE_KEY = 'coin-flip-save-v1';
 /** Pennies per second before you buy anything, and what each jar adds. */
 const BASE_IDLE = 0.2;
@@ -34,7 +32,6 @@ function loadBank(): Bank {
   } catch { /* start fresh */ }
   return b;
 }
->>>>>>> origin/main
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -61,17 +58,15 @@ const game: GameModule = {
     const spin = el.querySelector<HTMLDivElement>('.cf-spin')!;
     const result = el.querySelector<HTMLParagraphElement>('.cf-result')!;
     const count = { H: 0, T: 0 };
-<<<<<<< HEAD
     try { // the count stays from last time
-      const old = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<typeof count>;
+      const old = JSON.parse(localStorage.getItem(COUNT_KEY) || '{}') as Partial<typeof count>;
       count.H = Math.max(0, Number(old.H) || 0); count.T = Math.max(0, Number(old.T) || 0);
     } catch { /* a broken save: start at 0 */ }
     const showCount = () => {
       for (const k of ['H', 'T'] as const) el.querySelector(`[data-n="${k}"]`)!.textContent = String(count[k]);
     };
-    const keepCount = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(count)); } catch { /* storage full */ } };
+    const keepCount = () => { try { localStorage.setItem(COUNT_KEY, JSON.stringify(count)); } catch { /* storage full */ } };
     showCount();
-=======
     const bank = loadBank();
     const out = (k: string) => el.querySelector<HTMLElement>(`[data-b="${k}"]`)!;
     const jarBtn = el.querySelector<HTMLButtonElement>('[data-a="jar"]')!;
@@ -106,7 +101,6 @@ const game: GameModule = {
       showBank();
       if ((saveIn -= dt) <= 0) { saveIn = 5; save(); }
     }, 200);
->>>>>>> origin/main
     let angle = 0; // degrees around the Y axis; a multiple of 360 shows heads
     let flipping = false;
     let timer = 0;
