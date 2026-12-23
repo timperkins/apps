@@ -47,7 +47,7 @@ function writeSave(s: Save) {
 }
 
 const HINTS: Record<Hint, string> = {
-  jump: 'Spikes! Jump over them (Space / ↑ / tap JUMP). Jump again in the air for a double jump.',
+  jump: 'Spikes! Jump over them (Space, ↑ or the JUMP button). Jump again in the air for a double jump.',
   slide: 'Laser gate! Slide under it (↓ / S / tap SLIDE).',
   wall: 'Wall run! Run into walls to run straight up them. Press jump to kick higher.',
   slash: 'Enemy ninja! Slash it (J / F / tap SLASH), dash through it, or stomp on its head. Slash shuriken to send them back!',

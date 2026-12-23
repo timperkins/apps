@@ -546,7 +546,7 @@ const game: GameModule = {
           <li>👷 <b>Helpers</b> come with a tiny TNT maker. They blow up the wall with mini TNT and carry the rocks for you.</li>
         </ol>
         <p>🏆 Goal: get <b>$1 with 100 zeros</b>!</p>
-        <p class="mg-small">Move: tap or click where to go, or WASD / arrows. E or Space uses what you're next to. B opens the shop.</p>
+        <p class="mg-small"><span class="for-keys">Move: click where to go, or WASD / arrows. E or Space uses what you're next to. B opens the shop.</span><span class="for-touch">Tap where you want to go, or the thing you want to use.</span></p>
         <div class="mg-row-c"><button class="mg-btn" data-a="close">Let's mine!</button></div>`, 'help');
     }
     function refreshCard() {

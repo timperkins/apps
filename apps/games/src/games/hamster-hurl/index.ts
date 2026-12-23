@@ -344,7 +344,7 @@ const game: GameModule = {
         }).join('')}</div>`;
       }
       showOv(`<h1>🐹 Hamster Hurl</h1><p>Day ${save.day} · Farthest <b>${save.best.toLocaleString()} m</b> · Highest <b>${save.bestH.toLocaleString()} m</b></p>
-        <span class="hh-coins">🌻 ${save.coins.toLocaleString()}</span>${tabs}${body}<button class="hh-big" data-a="go">🪃 Throw!</button>`);
+        <span class="hh-coins">🌻 ${save.coins.toLocaleString()}</span>${tabs}${body}<div class="hh-throw"><button class="hh-big" data-a="go">🪃 Throw!</button></div>`);
       skinCanvases.length = 0;
       panel.querySelectorAll<HTMLCanvasElement>('[data-sk]').forEach((c) => skinCanvases.push(c));
     }

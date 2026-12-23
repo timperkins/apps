@@ -106,3 +106,6 @@
   .ss-actions .lbl { display: none; }
   .ss-actions .go { font-size: 16px; padding: 7px 14px; }
 }
+
+/* the row slides sideways: a soft edge shows there is more */
+@media (max-width: 760px) { .ss-pal { mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); padding-right: 26px; } }

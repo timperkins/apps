@@ -112,7 +112,7 @@ const game: GameModule = {
           <span class="stp-amt"><button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="100">×100</button><button data-n="max">MAX</button></span>
         </div>
         <div class="stp-list"></div>
-        <p class="stp-hint">Shift-click buys as many as you can afford.</p>
+        <p class="stp-hint for-keys">Shift-click buys as many as you can afford.</p>
       </div>
       <div class="stp-menu" hidden></div>
     </div>`;
@@ -505,7 +505,7 @@ const game: GameModule = {
           <button class="stp-btn" data-b="close">Keep mining</button>
           <button class="stp-btn ghost" data-b="reset">Start over (lose everything)</button>
         </div>
-        <p class="stp-dim">Tap the asteroid · Space taps too (hold it to keep tapping) · F breaks the asteroid · Shift-click buys as many as you can · Catch golden comets! · Your fleet mines at 2/3 speed while you're away (up to 8 hours).</p>
+        <p class="stp-dim">Tap the asteroid<span class="for-keys"> · Space taps too (hold it to keep tapping) · F breaks the asteroid · Shift-click buys as many as you can</span> · Catch golden comets! · Your fleet mines at 2/3 speed while you're away (up to 8 hours).</p>
       </div>`;
       menuEl.hidden = false;
     }

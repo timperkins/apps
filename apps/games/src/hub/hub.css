@@ -289,6 +289,17 @@
 @keyframes msg-in { from { opacity: 0; } }
 @keyframes msg-bounce { from { transform: scale(.3); opacity: 0; } }
 
+/* Help words in games: .for-keys only shows on a computer, .for-touch only on a phone or tablet. */
+.for-touch { display: none !important; }
+@media (pointer: coarse) {
+  .for-keys { display: none !important; }
+  .for-touch { display: revert !important; }
+}
+
+/* The sound button for games without their own (soundbutton.ts): small, on the left edge under the 🧩 tab. */
+.hub-sound { position: fixed; left: env(safe-area-inset-left, 0px); top: calc(50% + 34px); z-index: 2147480999; width: 36px; height: 38px; padding: 0; border: 0; border-radius: 0 12px 12px 0; background: rgba(40,26,60,.5); font-size: 17px; line-height: 38px; cursor: pointer; opacity: .7; touch-action: manipulation; }
+.hub-sound:hover, .hub-sound:focus-visible { opacity: 1; }
+
 /* Tim: comments about each game (src/hub/comments/) */
 .cmt-form { display: grid; gap: 8px; }
 .cmt-form textarea { font: inherit; font-size: 16px; font-weight: 600; padding: 10px 12px; border-radius: 12px; border: 3px solid #3a2416;

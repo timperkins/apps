@@ -38,8 +38,9 @@ const write = (k: string, v: string) => {
 const HELP = `
   <h3>How to play</h3>
   <p>You're an archer climbing to the top of a tower: 50 stages. Beat every monster on a stage and the stairs at the top open. Walk onto them to go up.</p>
-  <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
-  <p>Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
+  <p class="for-touch"><b>Stick</b> on the left: move · <b>Buttons</b> on the right: shoot or swing, shield (blocks 95% of damage while its bar lasts), and bow or sword. You aim at the closest monster by yourself. <b>⏸</b> pauses and has the zoom.</p>
+  <p class="for-keys"><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
+  <p class="for-keys">Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
   <p>Every 10 stages a <b>Mythical chest</b> shows up: 3 Mythical upgrades that nothing else can roll. At stage 50 every boss comes at once, then the Archenemy. Beat it and a new map opens: <b>World 2</b>, 50 more stages with twice the monsters, tougher bosses and even crazier upgrades.</p>
   <p>Every 5 stages there's a boss. Before each boss you'll find a <b>loot chest</b> (a lucky upgrade) and a <b>health chest</b> (heal to full, or +½ health and +25 max health).</p>
   <p>Beating monsters levels you up. Pick 1 of 3 upgrades: Common, Uncommon, Rare, Epic, Legendary or Mythical. They last the whole climb and stack. You can't be hurt while you choose.</p>
@@ -178,7 +179,7 @@ const game: GameModule = {
         <label class="ar-name">Your name <input maxlength="16" value="${esc(myName)}"></label>
         <div class="ar-col">
           <button class="ar-btn ar-go" data-b="solo">▶ Play</button>
-          <button class="ar-btn" data-b="host">👥 Host a game <small>Shift+Esc</small></button>
+          <button class="ar-btn" data-b="host">👥 Host a game <small class="for-keys">Shift+Esc</small></button>
           <button class="ar-btn" data-b="join">🔍 Join a game</button>
           <button class="ar-btn" data-b="help">❓ How to play</button>
           <button class="ar-btn ar-dim" data-b="exit">← Back to games</button>
@@ -230,7 +231,7 @@ const game: GameModule = {
         status.innerHTML = `<span class="ar-spin"></span> Searching for hosts… ${hosts.length ? `found ${hosts.length}` : ''}`;
         list.innerHTML = hosts.length
           ? hosts.map((h) => `<button class="ar-host" data-id="${esc(h.id)}" ${h.players >= 4 ? 'disabled' : ''}><b>${esc(h.name)}</b><span>${esc(h.world)} · ${h.players}/4 players</span></button>`).join('')
-          : `<p class="ar-dimtext">No games yet. Ask a friend to press Host a game (or Shift+Esc).</p>`;
+          : `<p class="ar-dimtext">No games yet. Ask a friend to press Host a game<span class="for-keys"> (or Shift+Esc)</span>.</p>`;
         list.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => void joinGame(b.dataset.id!)));
       };
       void refresh();
@@ -440,7 +441,7 @@ const game: GameModule = {
           <button class="ar-btn ar-go" data-b="resume">Resume</button>
           <button class="ar-btn" data-b="zoom">${zoomed ? '🔍 Zoom out' : '🔍 Zoom in'}${touchMode ? '' : ' <small>X</small>'}</button>
           ${paused ? '' : '<p class="ar-dimtext">The game keeps going while friends are playing.</p>'}
-          ${!guest && !host ? `<button class="ar-btn" data-b="host">👥 Let friends join <small>Shift+Esc</small></button>` : ''}
+          ${!guest && !host ? `<button class="ar-btn" data-b="host">👥 Let friends join <small class="for-keys">Shift+Esc</small></button>` : ''}
           ${host ? `<p class="ar-dimtext">Your game is open: friends find it under Join a game (${host.count}/4 players).</p>` : ''}
           ${me()?.role === 'monster' || (s && s.players.length > 1) ? `<button class="ar-btn" data-b="role">Change archer / monster</button>` : ''}
           <button class="ar-btn" data-b="help">How to play</button>

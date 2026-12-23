@@ -28,9 +28,9 @@ const HELP = `
     <li>🌀 If your line goes <b>steeply up</b>, a spring pops up and jumps the sled onto the high part.</li>
     <li>🤫 While the sled is in the air, it's quiet: that's a rest. Leave gaps between lines for rests too.</li>
     <li>▶ <b>Ride</b> to hear your song. <b>The more it sounds like a normal song, the more points</b>: small steps up and down, tunes that come back, and ending on <b>C</b> all score big. Too many of the same note or huge jumps don't.</li>
-    <li>✋ <b>Move</b> slides along the song (or use two fingers, the mouse wheel or the arrow keys). 🧽 <b>Erase</b> rubs lines out. ↶ undoes.</li>
+    <li>✋ <b>Move</b> slides along the song <span class="for-keys">(or use the mouse wheel or the arrow keys)</span><span class="for-touch">(or use two fingers)</span>. 🧽 <b>Erase</b> rubs lines out. ↶ undoes.</li>
   </ul>
-  <p><kbd>Space</kbd> ride/stop · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>D</kbd> draw · <kbd>M</kbd> move · <kbd>E</kbd> erase · arrows scroll</p>`;
+  <p class="for-keys"><kbd>Space</kbd> ride/stop · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>D</kbd> draw · <kbd>M</kbd> move · <kbd>E</kbd> erase · arrows scroll</p>`;
 
 interface Floater { x: number; y: number; text: string; color: string; t: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; color: string }

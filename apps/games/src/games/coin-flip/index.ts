@@ -10,6 +10,7 @@ import { together } from '../../net/together';
 // Heads is Tim's photo of a shiny gold 1964 penny; tails is drawn to match, with the Lincoln Memorial from that penny's back.
 const FACE = (src: string) => `<img src="${src}" alt="" draggable="false">`;
 
+const COUNT_KEY = 'coin-flip-count-v1';
 const SAVE_KEY = 'coin-flip-save-v1';
 /** Pennies per second before you buy anything, and what each jar adds. */
 const BASE_IDLE = 0.2;
@@ -61,6 +62,15 @@ const game: GameModule = {
     const spin = el.querySelector<HTMLDivElement>('.cf-spin')!;
     const result = el.querySelector<HTMLParagraphElement>('.cf-result')!;
     const count = { H: 0, T: 0 };
+    try { // the count stays from last time
+      const old = JSON.parse(localStorage.getItem(COUNT_KEY) || '{}') as Partial<typeof count>;
+      count.H = Math.max(0, Number(old.H) || 0); count.T = Math.max(0, Number(old.T) || 0);
+    } catch { /* a broken save: start at 0 */ }
+    const showCount = () => {
+      for (const k of ['H', 'T'] as const) el.querySelector(`[data-n="${k}"]`)!.textContent = String(count[k]);
+    };
+    const keepCount = () => { try { localStorage.setItem(COUNT_KEY, JSON.stringify(count)); } catch { /* storage full */ } };
+    showCount();
     const bank = loadBank();
     const out = (k: string) => el.querySelector<HTMLElement>(`[data-b="${k}"]`)!;
     const jarBtn = el.querySelector<HTMLButtonElement>('[data-a="jar"]')!;
@@ -169,7 +179,7 @@ const game: GameModule = {
         showBank();
         save();
         result.className = `cf-result ${side === 'H' ? 'heads' : 'tails'}`;
-        el.querySelector(`[data-n="${side}"]`)!.textContent = String(count[side]);
+        showCount(); keepCount();
         ding(side === 'H' ? 880 : 660, 0.35);
       }, 1500);
     }
@@ -195,7 +205,7 @@ const game: GameModule = {
       if (a === 'polish') buy('polish');
       if (a === 'reset') {
         count.H = count.T = 0;
-        el.querySelectorAll('[data-n]').forEach((b) => (b.textContent = '0'));
+        showCount(); keepCount();
       }
     });
 

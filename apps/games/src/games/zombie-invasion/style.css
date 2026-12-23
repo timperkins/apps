@@ -101,3 +101,11 @@
 .zi.touch .zi-slot { width: 54px; height: 54px; font-size: 20px; }
 .zi.touch .zi-slot small { display: none; }
 .zi.touch .zi-team { display: none; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .zi.touch .zi-hint { white-space: normal; width: 46vw; left: 12px; transform: none; bottom: 250px; }
+  .zi.touch .zi-wave { top: calc(max(12px, env(safe-area-inset-top)) + 106px); font-size: 17px; padding: 6px 12px; min-width: 0; width: max-content; max-width: 90vw; }
+  .zi.touch .zi-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
+}
+
