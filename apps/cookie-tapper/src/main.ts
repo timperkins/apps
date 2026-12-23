@@ -3,7 +3,8 @@ import { realize, surfaces } from './icons';
 import { cookieHtml, rollingPinHtml } from './art';
 import {
   bake, buyHelper, buyTapUpgrade, fmt, fmtRate, helperCost, load, owned, perSecond, perTap, reset, save, tap,
-  tapUpgradeCost, visibleHelpers, boostOf, isSecretName, BOOSTS, HELPERS, type Bakery, type Helper,
+  tapUpgradeCost, visibleHelpers, boostOf, isSecretName, BOOSTS, HELPERS,
+  canMove, catchGolden, frenzy, goalBoost, helperRate, inFrenzy, moveTown, newGoals, nextDouble, town, GOALS, TOWNS, TOWN_BOOST, type Bakery, type Helper,
 } from './game';
 import { gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
@@ -63,6 +64,8 @@ document.querySelector('#app')!.innerHTML = `
     <div class="stage">
       <div class="glow"></div>
       <button class="cookie" id="cookie" type="button" aria-label="Tap the cookie">${cookieHtml()}</button>
+      <button class="town" id="town" type="button"><b id="town-name"></b><span class="town-bar"><i id="town-fill"></i></span><small id="town-what"></small></button>
+      <p class="frenzy" id="frenzy" hidden></p>
       <p class="hint">Tap the cookie! (or press <kbd>space</kbd>)</p>
     </div>
     <aside class="shop">
@@ -74,6 +77,8 @@ document.querySelector('#app')!.innerHTML = `
       </button>
       <h2>Helpers <small>bake cookies for you</small></h2>
       <div id="helpers"></div>
+      <h2>Goals <small id="goals-done"></small></h2>
+      <div id="goals"></div>
       <button class="reset" id="reset" type="button">Start a new bakery</button>
     </aside>
   </main>
@@ -193,8 +198,10 @@ function refreshShop() {
   for (const { helper, mystery } of list) {
     const row = helperRow(helper);
     const cost = helperCost(bakery, helper);
-    const each = helper.cps * boostOf(bakery);
-    $('small', row).textContent = mystery ? 'Keep baking to find out!' : `${helper.blurb} +${fmtRate(each)}/sec each`;
+    const each = helperRate(bakery, helper);
+    const at = nextDouble(bakery, helper);
+    const more = owned(bakery, helper) && at ? ` Doubles at ${at}!` : '';
+    $('small', row).textContent = mystery ? 'Keep baking to find out!' : `${helper.blurb} +${fmtRate(each)}/sec each.${more}`;
     $('.price', row).textContent = `🍪 ${fmt(cost)}`;
     const n = owned(bakery, helper);
     $('.owned', row).textContent = n ? String(n) : '';
@@ -211,6 +218,100 @@ function refresh() {
   $('#cookies').textContent = fmt(bakery.cookies);
   $('#rates').textContent = `${fmtRate(perSecond(bakery))} per second · ${fmt(perTap(bakery))} per tap`;
   refreshShop();
+  refreshTown();
+}
+
+// ---------------------------------------------------------------------------
+// Towns and goals
+// ---------------------------------------------------------------------------
+function refreshTown() {
+  const t = town(bakery);
+  const next = TOWNS[bakery.town + 1];
+  const ready = canMove(bakery);
+  $('#town-name').textContent = `${t.icon} ${t.name}`;
+  $('#town').classList.toggle('ready', ready);
+  $('#town-fill').style.width = next ? `${Math.min(100, (bakery.townBaked / t.goal) * 100)}%` : '100%';
+  $('#town-what').textContent = !next ? 'The last town. Bake forever!' : ready ? `Tap to move to ${next.name}!` : `${fmt(bakery.townBaked)} / ${fmt(t.goal)} for the next town`;
+  const f = $('#frenzy');
+  f.hidden = !inFrenzy();
+  if (!f.hidden) f.textContent = `✨ Cookie frenzy! ${frenzy.times}× for ${Math.ceil((frenzy.until - Date.now()) / 1000)}`;
+}
+
+function townCard() {
+  const next = TOWNS[bakery.town + 1];
+  const wrap = document.createElement('div');
+  wrap.className = 'modal';
+  const ready = canMove(bakery);
+  wrap.innerHTML = `<div class="card">
+    <button class="x" type="button" aria-label="Close">✕</button>
+    <h2>${ready && next ? `Move to ${next.name}?` : 'Your cookie trip'}</h2>
+    <ol class="towns">${TOWNS.map((t, i) => `<li class="${i < bakery.town ? 'done' : i === bakery.town ? 'here' : ''}">${i <= bakery.town + 1 ? `${t.icon} ${t.name}` : '🔒 ???'}</li>`).join('')}</ol>
+    <p>${next ? `In the next town you start a new shop, and all your baking counts <b>${TOWN_BOOST}× more</b>. Your goals stay.` : 'You have opened a shop in every town!'}</p>
+    ${ready && next ? '<button class="primary go" type="button">Move!</button>' : ''}
+  </div>`;
+  const close = () => wrap.remove();
+  $('.x', wrap).addEventListener('click', close);
+  wrap.addEventListener('click', (e) => e.target === wrap && close());
+  wrap.querySelector('.go')?.addEventListener('click', () => {
+    if (!moveTown(bakery)) return;
+    close();
+    lastShopKey = '';
+    toast(`${town(bakery).icon} Welcome to ${town(bakery).name}! Baking counts ${TOWN_BOOST}× more.`);
+    refresh();
+    save(bakery);
+  });
+  document.body.append(wrap);
+}
+$('#town').addEventListener('click', townCard);
+
+let goalKey = '';
+function refreshGoals() {
+  const got = newGoals(bakery);
+  // An old bakery can reach a lot of them at once.
+  if (got.length > 2) toast(`🏆 ${got.length} goals reached! Everything bakes ${got.length * 5}% faster.`);
+  else for (const g of got) toast(`🏆 ${g.name}! Everything bakes 5% faster.`);
+  // The next goal of each sort is enough to look at.
+  const seen = new Set<string>();
+  const open = GOALS.filter((g) => {
+    const sort = g.id.replace(/\d.*$/, '');
+    if (bakery.goals.includes(g.id) || seen.has(sort)) return false;
+    seen.add(sort);
+    return true;
+  });
+  const key = open.map((g) => `${g.id}:${Math.floor((g.got(bakery) / g.need) * 50)}`).join();
+  if (key === goalKey) return;
+  goalKey = key;
+  $('#goals-done').textContent = `${bakery.goals.length}/${GOALS.length} · ${goalBoost(bakery).toFixed(2)}× baking`;
+  $('#goals').innerHTML = open
+    .map((g) => `<div class="goal"><b>${g.name}</b><small>${fmt(g.got(bakery))} / ${fmt(g.need)}</small><span class="town-bar"><i style="width:${Math.min(100, (g.got(bakery) / g.need) * 100)}%"></i></span></div>`)
+    .join('') || '<p>🏆 You reached every goal!</p>';
+}
+
+// ---------------------------------------------------------------------------
+// Golden cookies: one floats by now and then. Tap it fast!
+// ---------------------------------------------------------------------------
+let goldenAt = 35;
+function goldenTick(dt: number) {
+  goldenAt -= dt;
+  if (goldenAt > 0 || document.querySelector('.golden')) return;
+  goldenAt = 60 + Math.random() * 70;
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'golden';
+  el.setAttribute('aria-label', 'Golden cookie');
+  el.innerHTML = cookieHtml();
+  el.style.left = `${12 + Math.random() * 70}%`;
+  el.style.top = `${20 + Math.random() * 50}%`;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.remove();
+    const pile = catchGolden(bakery);
+    popAt(e.clientX, e.clientY, pile ? `+${fmt(pile)}` : `${frenzy.times}×!`);
+    toast(pile ? `✨ Golden cookie! +${fmt(pile)} cookies` : `✨ Cookie frenzy! Everything counts ${frenzy.times}× for ${frenzy.seconds} seconds!`);
+    refresh();
+  });
+  stage.append(el);
+  setTimeout(() => el.remove(), 11_000);
 }
 
 $('#reset').addEventListener('click', () => {
@@ -609,10 +710,14 @@ let lastNet = 0;
 function frame(now: number) {
   const dt = Math.min(1, (now - last) / 1000);
   last = now;
-  if (started) bake(bakery, dt);
+  if (started) {
+    bake(bakery, dt);
+    goldenTick(dt);
+  }
   if (now - lastUi > 100) {
     lastUi = now;
     refresh();
+    refreshGoals();
     if (inRoom()) renderBoard();
   }
   if (now - lastNet > 1000) {
@@ -638,7 +743,8 @@ addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', persist);
 
 // For checking the game from a script.
-(window as unknown as { __bakery: () => Bakery; HELPERS: typeof HELPERS }).__bakery = () => bakery;
+(window as unknown as { __bakery: () => Bakery }).__bakery = () => bakery;
+(window as unknown as { __golden: () => void }).__golden = () => (goldenAt = 0);
 
 surfaces({ wood: ['wood', '#a8733f'], dark: ['wood', '#6d4426'], cloth: ['cloth', '#e6d2ae'], paper: ['snow', '#f6ead2'], marble: ['snow', '#ece6da'] });
 realize();

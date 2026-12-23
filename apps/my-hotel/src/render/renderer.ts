@@ -401,7 +401,7 @@ export class Renderer {
         v = { mesh, canvas, tex, key: '' };
         this.padViews.set(pad.id, v);
       }
-      const key = `${pad.price}:${pad.paid}`;
+      const key = `${pad.label}:${pad.price}:${pad.paid}`;
       if (v.key !== key) {
         v.key = key;
         drawPad(v.canvas, pad, this.T);
@@ -467,7 +467,7 @@ function drawPad(canvas: HTMLCanvasElement, pad: Pad, T: Theme) {
   const g = canvas.getContext('2d')!;
   const w = canvas.width, h = canvas.height;
   g.clearRect(0, 0, w, h);
-  const color = pad.kind === 'lot' ? T.accent2 : pad.kind === 'staff' ? '#7e57c2' : pad.kind === 'alarm' ? '#e53935' : T.accent;
+  const color = pad.kind === 'lot' ? T.accent2 : pad.kind === 'staff' ? '#7e57c2' : pad.kind === 'nice' ? '#b8860b' : pad.kind === 'alarm' ? '#e53935' : T.accent;
   g.save();
   roundRect(g, 6, 6, w - 12, h - 12, 22);
   g.clip();

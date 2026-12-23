@@ -191,7 +191,7 @@ function join(code: string) {
         acc -= STEP;
       }
       hud.events(
-        ev.filter((e) => e.kind !== 'review' && e.kind !== 'levelUp'),
+        ev.filter((e) => e.kind !== 'review' && e.kind !== 'levelUp' && e.kind !== 'goal' && e.kind !== 'bus'),
         (text, by) => screen.popAt(hotel!, text, by),
       );
       const me = mine(hotel);

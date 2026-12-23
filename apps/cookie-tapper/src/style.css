@@ -239,3 +239,32 @@ body, .title { background: radial-gradient(circle at 50% 30%, rgba(255, 236, 196
 .title .logo-cookie img { width: 100%; display: block; }
 kbd { background: var(--m-marble); color: #3a2410; border: 0; box-shadow: var(--rim); text-shadow: none; }
 .title .join button { color: #3a2410; text-shadow: none; }
+
+/* Towns, goals and golden cookies. */
+.town {
+  position: absolute; z-index: 2; top: 8px; left: 50%; transform: translateX(-50%); width: min(86%, 320px); padding: 5px 14px 7px; border: 0; border-radius: 12px;
+  background: var(--lit), var(--m-dark) 0 0 / 260px 130px; color: #fff3dc; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; line-height: 1.25;
+}
+.town b { font-size: 15px; }
+.town small { font-size: 13px; }
+.town.ready { background: linear-gradient(#ffdc7a, #d99a1c 50%, #8a5206); animation: ready 0.8s ease-in-out infinite alternate; }
+@keyframes ready { to { filter: brightness(1.25); } }
+.town-bar { display: block; height: 8px; margin: 3px 0; border-radius: 4px; overflow: hidden; background: rgba(0, 0, 0, 0.35); box-shadow: var(--sunk); }
+.town-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(#ffe59a, #e09a24 60%, #a8640c); }
+.stage { height: 48%; }
+.stage .cookie { width: min(56vw, 27vh, 320px); margin-top: 50px; }
+.frenzy { position: absolute; z-index: 2; bottom: 22px; margin: 0; padding: 4px 14px; border-radius: 12px; font-weight: 900; color: #4a2608; background: linear-gradient(#ffe9a0, #f0b02c); box-shadow: var(--rim); }
+.golden { position: absolute; z-index: 3; width: 74px; height: 74px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle, #fff2b0, rgba(255, 200, 60, 0) 72%); touch-action: manipulation; animation: golden 11s ease-in-out forwards; }
+.golden img { width: 100%; height: 100%; display: block; pointer-events: none; filter: sepia(1) saturate(3.2) hue-rotate(-8deg) brightness(1.35) drop-shadow(0 0 10px #ffd84a); }
+@keyframes golden { 0% { opacity: 0; transform: scale(0.3) rotate(-30deg); } 8% { opacity: 1; transform: scale(1.1); } 50% { transform: scale(0.95) rotate(12deg); } 88% { opacity: 1; } 100% { opacity: 0; transform: scale(0.6) rotate(-10deg); } }
+.goal { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-bottom: 8px; padding: 8px 12px; border-radius: 9px; background: var(--lit), var(--m-marble) 0 0 / 190px; box-shadow: var(--rim); }
+.goal .town-bar { grid-column: 1 / -1; }
+.goal small { font-size: 13px; opacity: 0.8; }
+.towns { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 14px; text-align: left; }
+.towns li { padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.08); opacity: 0.7; }
+.towns .done { background: #bfe0b0; opacity: 1; }
+.towns .here { background: #ffd98a; opacity: 1; font-weight: 800; }
+@media (min-width: 820px) {
+  .stage { height: auto; }
+  .stage .cookie { width: min(40vw, 56vh, 420px); }
+}

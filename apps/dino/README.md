@@ -41,12 +41,18 @@ All the numbers are in `RULES` at the top of `src/main.ts`.
 
 - The base has 1,000,000 health. Each hit from a wave human does 13,555 damage to it (the humans that roam around between waves leave the base alone). If the base is smashed, the waves start over on the same map.
 - Humans can break the base barrier. It stays down for 5 seconds: humans walk in and the base isn't safe.
-- A huge wave comes every so often (the paper said 5 minutes; you type the time in seconds or minutes on the title screen, 30 seconds to start): 100 humans, then 200, 300, 400, 500. Beat wave 5 and you move to the next map, where humans have 6x the health. The maps go Grassy Hills, Cold Ice (glaciers and snow), Lava Lounge (obsidian and lava), Neon Night (glowing rocks), then Grassy Hills again, much harder.
+- A huge wave comes every so often (the paper said 5 minutes; you type the time in seconds or minutes on the title screen, 30 seconds to start): 100 humans, then 200, 300, 400, 500. Beat wave 5 and you move to the next map, where humans have 6x the health. The maps go Grassy Hills, Cold Ice (glaciers and snow), Lava Lounge (obsidian and lava), Neon Night (glowing rocks), Dusty Desert, Soggy Swamp, Thunder Jungle, Moon Crater, then Grassy Hills again, much harder.
 - Extra strong humans: big, red tank top, 3x health, 2x damage.
 - 1% of humans glow gold: 4x health, 3x damage to the base, 2x damage to you.
 - Dino turret: a dinosaur head on a stone post on your base wall that breathes fire at humans in range.
 - Grassy Hills has bushes, berry bushes, ferns, flowers and trees.
 
+## Added to make the hunt last longer
+
+- Four more maps, and every map ends with its own boss after wave 5. A boss is worth a pile of coins.
+- Shop levels: sharper teeth (double damage for you and your helpers each time, without end, so you can keep up with the 6x health), tougher skin, stronger barrier and faster legs. Prices grow with each level.
+- 🎯 jobs that pay coins ("Beat 10 humans"). They go round and round, asking for more and paying more. The list is `JOBS` in `src/main.ts`.
+
 Guesses where the papers didn't say: the second and third morphs also cost 500, morph 2 does 15 damage, meat on the ground disappears after a minute, 12% of humans are extra strong, the barrier breaks after 25 hits, turrets cost 150 coins (up to 8) and their fire gets hotter on harder maps, and strong and gold humans drop extra meat.
 
-With `?debug`, `__dino.wave()` starts the next wave now and `__dino.nextMap()` skips to the next map.
+With `?debug`, `__dino.wave()` starts the next wave now and `__dino.nextMap()` skips to the next map and `__dino.boss()` calls the boss.

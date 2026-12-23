@@ -7,6 +7,7 @@ import {
   LOGO_PIC,
   MEAT_PIC,
   MORPH_LOOKS,
+  drawBoss,
   drawCoin,
   drawDino,
   drawDinoTurret,
@@ -20,6 +21,7 @@ import {
   HUMAN_LOOKS,
 } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { weather, type Mood } from './levels';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 
 // ---------------------------------------------------------------------------
@@ -64,14 +66,48 @@ export const RULES = {
   maxTurrets: 8,
   turretRange: 270,
   turretDps: 30, // times the map's health multiplier, so turrets keep up on harder maps
+
+  // --- To make the hunt last longer ---
+  teethCost: 150, // each level doubles your damage and your helpers' damage
+  teethGrow: 1.22,
+  toughCost: 120, // each level: more health for you and your helpers
+  toughGrow: 1.35,
+  toughHealth: 25,
+  maxTough: 12,
+  wallCost: 200, // each level: the barrier takes more hits
+  wallGrow: 1.5,
+  wallHits: 10,
+  maxWall: 8,
+  legsCost: 150,
+  legsGrow: 1.8,
+  maxLegs: 5,
+  /** Every map ends with a boss that walks on at the end of wave 5. */
+  boss: { health: 60, baseDamage: 5, youDamage: 3, meat: 40, coins: 400 },
 } as const;
 
-type MapKind = 'grass' | 'ice' | 'lava' | 'neon';
-const MAPS: { kind: MapKind; name: string }[] = [
-  { kind: 'grass', name: 'Grassy Hills' },
-  { kind: 'ice', name: 'Cold Ice' },
-  { kind: 'lava', name: 'Lava Lounge' },
-  { kind: 'neon', name: 'Neon Night' },
+type MapKind = 'grass' | 'ice' | 'lava' | 'neon' | 'desert' | 'swamp' | 'jungle' | 'moon';
+const MAPS: { kind: MapKind; name: string; boss: string; mood?: Mood }[] = [
+  { kind: 'grass', name: 'Grassy Hills', boss: 'Hunter Hank' },
+  { kind: 'ice', name: 'Cold Ice', boss: 'Frosty Fred' },
+  { kind: 'lava', name: 'Lava Lounge', boss: 'Captain Cinder' },
+  { kind: 'neon', name: 'Neon Night', boss: 'DJ Smash' },
+  { kind: 'desert', name: 'Dusty Desert', boss: 'Sheriff Stomp', mood: 'sand' },
+  { kind: 'swamp', name: 'Soggy Swamp', boss: 'Muddy Moe', mood: 'fog' },
+  { kind: 'jungle', name: 'Thunder Jungle', boss: 'Queen of Clubs', mood: 'storm' },
+  { kind: 'moon', name: 'Moon Crater', boss: 'Commander Boulder' },
+];
+
+/** Jobs that pay coins. They go round and round, and each round asks for more and pays more. */
+type JobKind = 'chomp' | 'sell' | 'strong' | 'wave' | 'helper' | 'gold' | 'boss';
+const JOBS: { kind: JobKind; text: string; need: number; pay: number; grow: number }[] = [
+  { kind: 'chomp', text: 'Beat humans', need: 10, pay: 60, grow: 40 },
+  { kind: 'sell', text: 'Get meat', need: 40, pay: 80, grow: 100 },
+  { kind: 'helper', text: 'Hatch helpers', need: 3, pay: 60, grow: 3 },
+  { kind: 'wave', text: 'Meet waves', need: 2, pay: 150, grow: 0 },
+  { kind: 'strong', text: 'Beat strong humans', need: 5, pay: 150, grow: 15 },
+  { kind: 'chomp', text: 'Beat humans', need: 150, pay: 200, grow: 150 },
+  { kind: 'gold', text: 'Beat gold humans', need: 2, pay: 250, grow: 2 },
+  { kind: 'boss', text: 'Beat a boss', need: 1, pay: 300, grow: 0 },
 ];
 const LIVE_WAVE_CAP = 240; // most wave humans on the field at once; the rest wait their turn
 
@@ -113,7 +149,7 @@ interface Helper extends Dino, Smooth {
   id: number;
   wander: Vec;
 }
-type HumanKind = 'normal' | 'strong' | 'gold';
+type HumanKind = 'normal' | 'strong' | 'gold' | 'boss';
 interface Human extends Vec, Smooth {
   id: number;
   hp: number;
@@ -157,6 +193,12 @@ interface Save {
   waveT: number;
   baseHp: number;
   turrets: number;
+  teeth: number;
+  tough: number;
+  wall: number;
+  legs: number;
+  jobNo: number;
+  jobGot: number;
 }
 
 const SAVE_KEY = 'dino.save.v1';
@@ -174,6 +216,12 @@ function loadSave(): Save {
     waveT: RULES.waveEvery,
     baseHp: RULES.baseMaxHp,
     turrets: 0,
+    teeth: 0,
+    tough: 0,
+    wall: 0,
+    legs: 0,
+    jobNo: 0,
+    jobGot: 0,
   };
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -193,6 +241,12 @@ function loadSave(): Save {
       waveT: typeof s.waveT === 'number' && s.waveT > 0 ? Math.min(s.waveT, every) : every,
       baseHp: typeof s.baseHp === 'number' && s.baseHp > 0 ? Math.min(s.baseHp, RULES.baseMaxHp) : RULES.baseMaxHp,
       turrets: num(s.turrets, RULES.maxTurrets),
+      teeth: num(s.teeth, 500),
+      tough: num(s.tough, RULES.maxTough),
+      wall: num(s.wall, RULES.maxWall),
+      legs: num(s.legs, RULES.maxLegs),
+      jobNo: num(s.jobNo, 100_000),
+      jobGot: num(s.jobGot, 1e9),
     };
   } catch {
     return fresh;
@@ -204,15 +258,24 @@ let waveEvery = save.waveEvery; // seconds between waves, picked on the title sc
 let coins = save.coins;
 let morph = save.morph;
 let area = save.area;
-let mapNo = save.mapNo; // 0 = Grassy Hills, 1 = Cold Ice, ... 4 = Grassy Hills again (harder)
+let mapNo = save.mapNo; // 0 = Grassy Hills, 1 = Cold Ice, ... 8 = Grassy Hills again (harder)
 let waveNo = save.waveNo; // waves started on this map
 let waveT = save.waveT; // seconds until the next wave
 let waveQueue = 0; // wave humans still waiting to walk on
 let baseHp = save.baseHp;
 let turrets = save.turrets;
-let barrierHits: number = RULES.barrierHits;
+let teeth = save.teeth;
+let tough = save.tough;
+let wall = save.wall;
+let legs = save.legs;
+let jobNo = save.jobNo;
+let jobGot = save.jobGot;
+let bossDue = false; // this map's boss still has to walk on
+const wallMax = () => RULES.barrierHits + wall * RULES.wallHits;
+let barrierHits: number = wallMax();
 let barrierBroken = 0; // seconds left while the barrier is down
 const mapKind = (): MapKind => MAPS[mapNo % MAPS.length].kind;
+const bossName = () => MAPS[mapNo % MAPS.length].boss;
 const mapName = () => MAPS[mapNo % MAPS.length].name + (mapNo >= MAPS.length ? ` ${Math.floor(mapNo / MAPS.length) + 1}` : '');
 const healthMult = () => Math.pow(RULES.mapHealthMult, mapNo);
 interface Turret extends Vec {
@@ -222,7 +285,10 @@ interface Turret extends Vec {
 let turretList: Turret[] = [];
 
 const BASE: Vec = { x: 0, y: 0 };
-const maxHp = () => RULES.baseHealth + morph * RULES.morphHealth;
+const maxHp = () => RULES.baseHealth + morph * RULES.morphHealth + tough * RULES.toughHealth;
+const helperMax = () => RULES.helperHealth + tough * RULES.toughHealth;
+const bite = () => 2 ** teeth;
+const price = (first: number, grow: number, level: number) => Math.round((first * grow ** level) / 10) * 10;
 const worldHalf = () => AREA_SIZES[area];
 const baseR = () => BASE_RADII[area];
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -275,7 +341,7 @@ function newHelper(): Helper {
     id: nextId++,
     x: BASE.x + Math.cos(a) * 50,
     y: BASE.y + Math.sin(a) * 50,
-    hp: RULES.helperHealth,
+    hp: helperMax(),
     face: 1,
     walk: 0,
     biteT: 0,
@@ -288,7 +354,7 @@ for (let i = 0; i < save.helpers; i++) helpers.push(newHelper());
 
 function writeSave(): void {
   if (net.role === 'guest') return; // a guest is playing in someone else's world
-  const s: Save = { waveEvery, coins, meat: player.meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets };
+  const s: Save = { waveEvery, coins, meat: player.meat, morph, area, helpers: helpers.length, mapNo, waveNo, waveT, baseHp, turrets, teeth, tough, wall, legs, jobNo, jobGot };
   localStorage.setItem(SAVE_KEY, JSON.stringify(s));
 }
 
@@ -307,6 +373,7 @@ app.innerHTML = `
     <div class="status">
       <div class="pill base"><span>🏰</span><div class="bar"><i></i></div><b id="baseText"></b></div>
       <div class="pill wave"><b id="mapText"></b><span id="waveText"></span></div>
+      <div class="pill job"><span>🎯</span><span id="jobText"></span></div>
     </div>
   </div>
   <div id="banner" hidden></div>
@@ -323,7 +390,8 @@ app.innerHTML = `
       <li>Sell meat at your base for ${COIN_PIC}</li>
       <li>Buy helper T-rexes, dino turrets, a bigger area and morphs</li>
       <li>Every <span id="waveHow"></span> a huge wave attacks your base!</li>
-      <li>Beat wave 5 to move on to a new map.</li>
+      <li>Beat wave 5 and its boss to reach the next of 8 maps.</li>
+      <li>Do the 🎯 jobs for extra ${COIN_PIC}</li>
     </ul>
     <label class="wavepick">Waves every
       <input id="waveNum" type="number" inputmode="numeric" min="1" max="3600" />
@@ -377,7 +445,7 @@ const touchFirst = matchMedia('(pointer: coarse)').matches;
 $('controls').textContent = touchFirst
   ? 'Drag anywhere to walk. Tap CHOMP to bite.'
   : 'Move with arrow keys or WASD. Space to chomp. B for the shop at your base.';
-if (coins || player.meat || morph || area || helpers.length || mapNo || waveNo || turrets) {
+if (coins || player.meat || morph || area || helpers.length || mapNo || waveNo || turrets || teeth || jobNo) {
   $('play').textContent = 'Keep playing';
   $('reset').hidden = false;
 }
@@ -554,9 +622,26 @@ function rollKind(): HumanKind {
   return 'normal';
 }
 
-function makeHuman(p: Vec, wave: boolean): Human {
-  const kind = rollKind();
-  const mult = kind === 'gold' ? RULES.gold.health : kind === 'strong' ? RULES.strong.health : 1;
+/** The job you're on now. Later rounds ask for more and pay more. */
+function job(n = jobNo): { kind: JobKind; text: string; need: number; pay: number } {
+  const j = JOBS[n % JOBS.length];
+  const round = Math.floor(n / JOBS.length);
+  return { kind: j.kind, text: j.text, need: j.need + j.grow * round, pay: Math.round(j.pay * (1 + round * 0.75)) };
+}
+function didJob(kind: JobKind, n = 1): void {
+  const j = job();
+  if (j.kind !== kind || n <= 0) return;
+  jobGot += n;
+  if (jobGot < j.need) return;
+  jobNo++;
+  jobGot = 0;
+  coins += j.pay;
+  toast(`Job done! +${fmt(j.pay)} coins. Next: ${job().text} (${fmt(job().need)})`);
+  sound('coin');
+}
+
+function makeHuman(p: Vec, wave: boolean, kind = rollKind()): Human {
+  const mult = kind === 'boss' ? RULES.boss.health : kind === 'gold' ? RULES.gold.health : kind === 'strong' ? RULES.strong.health : 1;
   const hp = RULES.humanHealth * mult * healthMult();
   return {
     ...p,
@@ -587,7 +672,7 @@ function spawnHuman(): void {
 }
 
 /** Wave humans march in from the edge of the world. */
-function spawnWaveHuman(): void {
+function spawnWaveHuman(kind?: HumanKind): void {
   const half = worldHalf() - 30;
   let p: Vec = { x: 0, y: 0 };
   for (let tries = 0; tries < 10; tries++) {
@@ -596,7 +681,15 @@ function spawnWaveHuman(): void {
     p = side === 0 ? { x: t * half, y: -half } : side === 1 ? { x: t * half, y: half } : side === 2 ? { x: -half, y: t * half } : { x: half, y: t * half };
     if (players.every((pl) => dist(p, pl) > 380)) break;
   }
-  humans.push(makeHuman(p, true));
+  humans.push(makeHuman(p, true, kind));
+}
+
+/** The boss of the map comes last, once the rest of wave 5 is on the field. */
+function spawnBoss(): void {
+  bossDue = false;
+  spawnWaveHuman('boss');
+  banner(`${bossName()}!`, `The boss of ${mapName()} is here!`);
+  sound('roar');
 }
 
 function hitHuman(h: Human, dmg: number, byPlayer: Player | null, quiet = false): void {
@@ -607,7 +700,15 @@ function hitHuman(h: Human, dmg: number, byPlayer: Player | null, quiet = false)
   if (h.hp <= 0) {
     fx.push({ kind: 'poof', x: h.x, y: h.y - 25, t: 0, life: 0.5 });
     if (byPlayer) sound('poof', byPlayer);
-    const drops = RULES.meatPerHuman * (h.kind === 'gold' ? 4 : h.kind === 'strong' ? 2 : 1);
+    didJob('chomp');
+    if (h.kind !== 'normal') didJob(h.kind);
+    if (h.kind === 'boss') {
+      const prize = RULES.boss.coins * (mapNo + 1);
+      coins += prize;
+      banner(`${bossName()} is beaten!`, `+${fmt(prize)} coins`);
+      sound('roar');
+    }
+    const drops = h.kind === 'boss' ? RULES.boss.meat : RULES.meatPerHuman * (h.kind === 'gold' ? 4 : h.kind === 'strong' ? 2 : 1);
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 80 + Math.random() * 80;
@@ -629,7 +730,7 @@ function playerAttack(p: Player = player): void {
     net.host?.send({ t: 'atk' });
     return;
   }
-  const dmg = RULES.damage[morph];
+  const dmg = RULES.damage[morph] * bite();
   if (morph >= 3) {
     // Third morph: a big roar that hits every human close by.
     p.atkCd = 0.65;
@@ -641,11 +742,11 @@ function playerAttack(p: Player = player): void {
   }
   p.atkCd = 0.4;
   p.biteT = 0.25;
-  const reach = 85 + morph * 8;
+  const reach = 85 + morph * 8; // a boss is wide, so you can bite it from further out
   let best: Human | null = null;
   let bestD = reach;
   for (const h of humans) {
-    const d = dist(h, p);
+    const d = dist(h, p) - (h.kind === 'boss' ? 35 : 0);
     if (d < bestD) {
       best = h;
       bestD = d;
@@ -701,7 +802,7 @@ function clampWorld(e: Vec): void {
 function moveMe(dt: number): void {
   if (player.dead) return;
   const mv = moveInput();
-  const speed = 210 + morph * 12;
+  const speed = 210 + morph * 12 + legs * 14;
   player.x += mv.x * speed * dt;
   player.y += mv.y * speed * dt;
   clampWorld(player);
@@ -733,6 +834,7 @@ function updatePlayer(p: Player, dt: number): void {
   for (const m of meats) {
     if (m.age < 0.3 || dist(m, p) > 50) continue;
     p.meat++;
+    didJob('sell');
     m.age = -1; // mark taken
     sound('pickup', p);
     addText(p.x, p.y - 95, '+1 🍖');
@@ -741,7 +843,7 @@ function updatePlayer(p: Player, dt: number): void {
 
 /** A human whacks the base: it loses health and the barrier cracks a bit. */
 function hitBase(h: Human): void {
-  const mult = h.kind === 'gold' ? RULES.gold.baseDamage : h.kind === 'strong' ? RULES.strong.baseDamage : 1;
+  const mult = h.kind === 'boss' ? RULES.boss.baseDamage : h.kind === 'gold' ? RULES.gold.baseDamage : h.kind === 'strong' ? RULES.strong.baseDamage : 1;
   const dmg = RULES.baseHitDamage * mult;
   baseHp -= dmg;
   addText(h.x, h.y - 70, `-${fmt(dmg)}`, '#ff9a3c');
@@ -749,7 +851,7 @@ function hitBase(h: Human): void {
     barrierHits -= mult;
     if (barrierHits <= 0) {
       barrierBroken = RULES.barrierBreakSecs;
-      barrierHits = RULES.barrierHits;
+      barrierHits = wallMax();
       fx.push({ kind: 'crack', x: BASE.x, y: BASE.y, t: 0, life: 0.8 });
       sound('hurt');
       toast(`The humans broke your barrier! It's down for ${RULES.barrierBreakSecs} seconds!`);
@@ -763,8 +865,9 @@ function baseDestroyed(): void {
   waveNo = 0;
   waveT = waveEvery;
   waveQueue = 0;
+  bossDue = false;
   barrierBroken = 0;
-  barrierHits = RULES.barrierHits;
+  barrierHits = wallMax();
   humans = humans.filter((h) => !h.wave);
   banner('Base smashed!', `The waves start over on ${mapName()}.`);
   sound('hurt');
@@ -790,7 +893,7 @@ function updateHumans(dt: number): void {
         td = d;
       }
     }
-    const speed = (95 + area * 4) * (h.kind === 'strong' ? 0.85 : 1);
+    const speed = (95 + area * 4) * (h.kind === 'boss' ? 0.7 : h.kind === 'strong' ? 0.85 : 1);
     const dBase = dist(h, BASE);
     let moved: boolean;
     if (target) {
@@ -799,7 +902,7 @@ function updateHumans(dt: number): void {
       if (td < 52 && h.atkCd <= 0) {
         h.atkCd = 1.1;
         h.swing = 1;
-        const mult = h.kind === 'gold' ? RULES.gold.youDamage : h.kind === 'strong' ? RULES.strong.youDamage : 1;
+        const mult = h.kind === 'boss' ? RULES.boss.youDamage : h.kind === 'gold' ? RULES.gold.youDamage : h.kind === 'strong' ? RULES.strong.youDamage : 1;
         if (players.includes(target as Player)) hurtPlayer(target as Player, RULES.humanDamage * mult);
         else hurtHelper(target as Helper, RULES.humanDamage * mult);
       }
@@ -907,6 +1010,7 @@ function updateHelpers(dt: number): void {
       h.face = goal.x >= h.x ? 1 : -1;
       if (gd < 30) {
         goal.age = -1;
+        didJob('sell');
         coins += RULES.coinsPerMeat;
         addText(h.x, h.y - 60, `+${RULES.coinsPerMeat}`, '#ffd23c');
         sound('pickup');
@@ -927,7 +1031,7 @@ function updateHelpers(dt: number): void {
         if (pd < 60 && h.atkCd <= 0) {
           h.atkCd = 0.8;
           h.biteT = 0.25;
-          hitHuman(prey, 5, null, humans.length > 60);
+          hitHuman(prey, 5 * bite(), null, humans.length > 60);
         }
       } else {
         if (dist(h, h.wander) < 20 || Math.random() < 0.005) {
@@ -1018,6 +1122,8 @@ function startWave(): void {
   const size = waveNo * RULES.waveStep;
   waveQueue += size;
   waveT = waveEvery;
+  if (waveNo === RULES.wavesPerMap) bossDue = true;
+  didJob('wave');
   banner(`WAVE ${waveNo}!`, `${size} humans are coming for your base!`);
   sound('roar');
 }
@@ -1027,13 +1133,14 @@ function nextMap(): void {
   waveNo = 0;
   waveT = waveEvery;
   waveQueue = 0;
+  bossDue = false;
   baseHp = RULES.baseMaxHp;
   barrierBroken = 0;
-  barrierHits = RULES.barrierHits;
+  barrierHits = wallMax();
   humans = [];
   meats = [];
   for (const p of players) respawn(p);
-  const harder = mapNo >= MAPS.length ? ' It is a LOT harder this time!' : '';
+  const harder = mapNo === MAPS.length ? ' You beat every map! Now it gets a LOT harder!' : mapNo > MAPS.length ? ' It is a LOT harder this time!' : '';
   banner(mapName(), `Humans have ${fmt(healthMult())}x health now.${harder}`);
   writeSave();
 }
@@ -1051,6 +1158,7 @@ function updateWaves(dt: number): void {
     for (let i = 0; i < n; i++) spawnWaveHuman();
     waveQueue -= n;
   }
+  if (bossDue && waveQueue === 0) spawnBoss();
   // "Once wave 5 [is beaten] you restart on waves and you move to a new map."
   if (waveNo >= RULES.wavesPerMap && waveQueue === 0 && !humans.some((h) => h.wave)) nextMap();
   if (barrierBroken > 0) {
@@ -1103,7 +1211,10 @@ function items(buyer: Player = player): Item[] {
     title: `Helper T-rex (you have ${fmt(net.role === 'guest' ? guestHelperCount : helpers.length)})`,
     desc: 'Fights humans and sells the meat it grabs right away, so the coins go straight to you. If it gets knocked out it is gone for good.',
     cost: RULES.helperCost,
-    buy: () => helpers.push(newHelper()),
+    buy: () => {
+      helpers.push(newHelper());
+      didJob('helper');
+    },
   });
   list.push({
     id: 'turret',
@@ -1127,6 +1238,44 @@ function items(buyer: Player = player): Item[] {
       layoutTurrets();
     },
   });
+  list.push({
+    id: 'teeth',
+    title: `Sharper teeth (level ${teeth + 1})`,
+    desc: `You and your helpers do twice as much damage. Your bite: ${fmt(RULES.damage[morph] * bite())}, next ${fmt(RULES.damage[morph] * bite() * 2)}.`,
+    cost: price(RULES.teethCost, RULES.teethGrow, teeth),
+    buy: () => void teeth++,
+  });
+  list.push({
+    id: 'tough',
+    title: `Tougher skin (${tough}/${RULES.maxTough})`,
+    desc: `+${RULES.toughHealth} health for you and every helper.`,
+    cost: price(RULES.toughCost, RULES.toughGrow, tough),
+    done: tough >= RULES.maxTough ? 'Your skin is as hard as rock!' : undefined,
+    buy: () => {
+      tough++;
+      for (const p of players) p.hp = maxHp();
+      for (const h of helpers) h.hp = helperMax();
+    },
+  });
+  list.push({
+    id: 'wall',
+    title: `Stronger barrier (${wall}/${RULES.maxWall})`,
+    desc: `Your barrier takes ${wallMax()} hits before it breaks. Next ${wallMax() + RULES.wallHits}.`,
+    cost: price(RULES.wallCost, RULES.wallGrow, wall),
+    done: wall >= RULES.maxWall ? 'The strongest barrier there is!' : undefined,
+    buy: () => {
+      wall++;
+      barrierHits = wallMax();
+    },
+  });
+  list.push({
+    id: 'legs',
+    title: `Faster legs (${legs}/${RULES.maxLegs})`,
+    desc: 'Run faster than the humans can.',
+    cost: price(RULES.legsCost, RULES.legsGrow, legs),
+    done: legs >= RULES.maxLegs ? 'Nobody can catch you now!' : undefined,
+    buy: () => void legs++,
+  });
   const next = morph + 1;
   list.push({
     id: 'morph',
@@ -1134,7 +1283,7 @@ function items(buyer: Player = player): Item[] {
     desc:
       next === 3
         ? `+${RULES.morphHealth} health, and your chomp becomes a big ROAR that hits every human close by.`
-        : `+${RULES.morphHealth} health and you do ${RULES.damage[next] ?? 15} damage (now ${RULES.damage[morph]}).`,
+        : `+${RULES.morphHealth} health and you do ${fmt((RULES.damage[next] ?? 15) * bite())} damage (now ${fmt(RULES.damage[morph] * bite())}).`,
     cost: RULES.morphCost,
     done: morph >= RULES.maxMorphs ? 'You are the ultimate T-rex!' : undefined,
     buy: () => {
@@ -1182,7 +1331,7 @@ function renderShop(): void {
       b.disabled = true;
       b.textContent = '✓';
     } else {
-      b.innerHTML = `${it.cost} ${COIN_PIC}`;
+      b.innerHTML = `${fmt(it.cost)} ${COIN_PIC}`;
       b.disabled = coins < it.cost;
       b.addEventListener('click', (e) => {
         if (coins < it.cost) return sfx.nope();
@@ -1266,6 +1415,10 @@ const THEMES: Record<MapKind, Theme> = {
   ice: { outside: '#8fb9d6', ground: '#eaf4fb', fence: '#5d8fb8', nest: '#d3e5f2', rockA: '#bfe3f7', rockB: '#9fd0ee', rockLine: '#4f7fa6', label: '#2d5b80' },
   lava: { outside: '#e0520f', ground: '#3d3030', fence: '#120d14', nest: '#5c4a48', rockA: '#221a26', rockB: '#33283a', rockLine: '#ff7a2f', label: '#ffcf8a' },
   neon: { outside: '#07061a', ground: '#1a1640', fence: '#ff3df2', nest: '#2b2563', rockA: '#3ef2ff', rockB: '#ff3df2', rockLine: '#ffffff', label: '#9ff6ff' },
+  desert: { outside: '#c79a5a', ground: '#e2bd7c', fence: '#8a6a40', nest: '#f0d8a4', rockA: '#b98a58', rockB: '#cfa06c', rockLine: '#7a5632', label: '#5b3a1a' },
+  swamp: { outside: '#2f3a26', ground: '#5c6b3e', fence: '#4a3c28', nest: '#8a7a4e', rockA: '#6a6a58', rockB: '#7c7c66', rockLine: '#3a3a2c', label: '#f0eec8' },
+  jungle: { outside: '#1f4a24', ground: '#3f7a35', fence: '#5a4426', nest: '#b89a62', rockA: '#6f7a68', rockB: '#87927e', rockLine: '#3c453a', label: '#3a2410' },
+  moon: { outside: '#0a0a12', ground: '#a8a8ac', fence: '#77777e', nest: '#c8c6c0', rockA: '#8e8e94', rockB: '#a6a6ac', rockLine: '#55555c', label: '#2a2a32' },
 };
 const NEON = ['#3ef2ff', '#ff3df2', '#b6ff3e', '#ffe03e', '#8a7dff'];
 
@@ -1575,12 +1728,79 @@ function drawCrystal(x: number, y: number, s: number, color: string, phase: numb
   })(x, y, s);
 }
 
+// --- Dusty Desert, Soggy Swamp, Thunder Jungle and Moon Crater ---
+function drawCactus(x: number, y: number, s: number): void {
+  const v = Math.floor(hash(x, y) * 2);
+  softShadow(ctx, x + 6 * s, y + 1, 18 * s, 6 * s, 0.4);
+  prop(`cactus${v}`, 70, 90, (g) => {
+    const skin = fillOf(g, 'leather', 0, 0, 30, '#5f8a48');
+    solid(g, tube([[0, 2], [0, -30], [0, -62]], [14, 15, 11]), skin, 5);
+    solid(g, tube(v ? [[0, -24], [16, -26], [18, -46]] : [[0, -30], [-16, -32], [-18, -50]], [8, 8.5, 6.5]), skin, 3.4);
+    if (!v) solid(g, tube([[0, -18], [14, -20], [16, -34]], [7, 7.5, 6]), skin, 3);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = 'rgba(250,244,214,0.75)';
+      g.fillRect(-6 + hash(i, v) * 12, -2 - hash(v, i) * 58, 0.7, 2.4);
+    }
+    if (v) puff(g, 0, -64, 5, '#e0527a', 0.95);
+  })(x, y, s);
+}
+function drawBones(x: number, y: number): void {
+  prop('bones', 80, 50, (g) => {
+    softShadow(g, 2, 1, 28, 6, 0.3);
+    const bone = fillOf(g, 'stone', 0, 0, 40, '#f4ead0');
+    for (let i = 0; i < 5; i++) solid(g, tube([[-20 + i * 9, 1], [-23 + i * 9, -12], [-15 + i * 9, -22 + Math.abs(i - 2) * 2]], [2.8, 2.6, 1.6]), bone, 1.4);
+    solid(g, tube([[-26, 2], [0, -1], [24, 2]], [4, 4.6, 3]), bone, 1.8);
+  })(x, y, 1);
+}
+function drawPond(x: number, y: number, s: number, phase: number): void {
+  prop('pond', 120, 74, (g) => {
+    g.translate(0, -24);
+    solid(g, outline([[-50, 0], [-32, -17], [0, -22], [34, -16], [50, 0], [32, 16], [0, 22], [-34, 17]]), fillOf(g, 'mud', 0, 0, 60, '#4c5232'), 4, 0.1);
+    const water = outline([[-42, 0], [-26, -13], [0, -17], [28, -12], [42, 0], [26, 12], [0, 17], [-28, 13]]);
+    g.fillStyle = '#2a3a26';
+    g.fill(water);
+    g.save();
+    g.clip(water);
+    puff(g, -12, -7, 26, '#9ab48a', 0.4);
+    for (let i = 0; i < 7; i++) solid(g, outline([[-30 + i * 9, hash(i, 1) * 16 - 8], [-25 + i * 9, hash(i, 1) * 16 - 11], [-20 + i * 9, hash(i, 1) * 16 - 8], [-25 + i * 9, hash(i, 1) * 16 - 5]]), '#5f8a3c', 1);
+    g.restore();
+  })(x, y + 24 * s, s);
+  const b = (time * 0.5 + phase) % 1;
+  ctx.strokeStyle = `rgba(200,220,170,${0.5 * (1 - b)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(x + 9 * s, y + 2, b * 16 * s, b * 7 * s, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+function drawPalm(x: number, y: number, s: number): void {
+  softShadow(ctx, x + 6 * s, y + 1, 36 * s, 11 * s, 0.45);
+  tree(ctx, x, y + 3, 120 * s, Math.floor(hash(x, y) * 4), hash(y, x) < 0.7 ? 'palm' : 'broad');
+}
+function drawCrater(x: number, y: number, s: number): void {
+  prop('crater', 130, 90, (g) => {
+    g.translate(0, -30);
+    solid(g, outline([[-52, 0], [-36, -20], [0, -27], [36, -20], [52, 0], [36, 20], [0, 27], [-36, 20]]), fillOf(g, 'moon', 0, 0, 80, '#d4d4d8'), 7, 0.1);
+    const pit = outline([[-40, 1], [-28, -14], [0, -19], [28, -14], [40, 1], [28, 16], [0, 21], [-28, 16]]);
+    g.fillStyle = fillOf(g, 'moon', 30, 10, 80, '#6e6e76');
+    g.fill(pit);
+    g.save();
+    g.clip(pit);
+    puff(g, -20, -16, 34, '#0c0c12', 0.6);
+    puff(g, 22, 16, 26, '#f0f0f4', 0.3);
+    g.restore();
+  })(x, y + 30 * s, s);
+}
+
 /** What each map is made of. */
 const GROUND: Record<MapKind, { land: [Material, string?]; beyond: [Material, string?]; nest: [Material, string?]; rock: [Material, string?] }> = {
   grass: { land: ['grass', '#b9d07a'], beyond: ['grass', '#6f8f4a'], nest: ['sand', '#cdb07c'], rock: ['stone', '#d8d0c0'] },
   ice: { land: ['snow'], beyond: ['ice', '#8fb4cb'], nest: ['ice', '#cfe2ee'], rock: ['ice', '#a9d2e6'] },
   lava: { land: ['rock', '#574743'], beyond: ['lava'], nest: ['dirt', '#7a625a'], rock: ['rock', '#7a6a70'] },
   neon: { land: ['moon', '#38335e'], beyond: ['moon', '#15122e'], nest: ['moon', '#544d86'], rock: ['rock', '#6a62a0'] },
+  desert: { land: ['sand', '#e6c48a'], beyond: ['sand', '#b98d55'], nest: ['dirt', '#d9b27c'], rock: ['rock', '#c88f5c'] },
+  swamp: { land: ['mud', '#c4c886'], beyond: ['mud', '#5c6e48'], nest: ['dirt', '#9a8458'], rock: ['stone', '#8a8f70'] },
+  jungle: { land: ['grass', '#a4cc6c'], beyond: ['grass', '#4f7a3e'], nest: ['dirt', '#b08a58'], rock: ['stone', '#98a088'] },
+  moon: { land: ['moon', '#c4c4c8'], beyond: ['moon', '#1c1c26'], nest: ['moon', '#e8e6e0'], rock: ['rock', '#a8a8b0'] },
 };
 
 function drawGround(cam: Vec): void {
@@ -1601,7 +1821,7 @@ function drawGround(cam: Vec): void {
     ctx.fillStyle = 'rgba(0,0,0,0.09)';
     ctx.fillRect(-half - i * 7, -half - i * 4, half * 2 + i * 14, half * 2 + i * 12);
   }
-  ctx.fillStyle = fillOf(ctx, made.land[0], 0, 0, kind === 'grass' ? 170 : 300, made.land[1]);
+  ctx.fillStyle = fillOf(ctx, made.land[0], 0, 0, kind === 'grass' || kind === 'jungle' ? 170 : 300, made.land[1]);
   ctx.fillRect(-half, -half, half * 2, half * 2);
   // Broad patches of lighter and darker land keep the ground from looking tiled.
   const pg = 460;
@@ -1636,7 +1856,12 @@ function drawGround(cam: Vec): void {
         } else if (kind === 'neon') {
           if (r < 0.4) blob(x, y, 1.6, 1.6, `rgba(255,255,255,${0.4 + Math.sin(time * 2 + ph) * 0.3})`);
           else if (r > 0.9) drawCrystal(x, y, 0.8, NEON[Math.floor(r * 50) % NEON.length], ph);
-        }
+        } else if (kind === 'desert') {
+          if (r < 0.25) boulder(ctx, x, y, 40 + r * 90, 30 + r * 60, r * 100);
+          else if (r < 0.4) drawCactus(x, y, 0.8 + r);
+        } else if (kind === 'swamp' && r < 0.5) drawTree(x, y, 0.9 + r);
+        else if (kind === 'jungle' && r < 0.62) drawPalm(x, y, 0.9 + r);
+        else if (kind === 'moon' && r < 0.4) blob(x, y, 1.5, 1.5, `rgba(255,255,255,${0.5 + Math.sin(time * 2 + ph) * 0.3})`);
         continue;
       }
       if (Math.hypot(x, y) < baseR() + 40) continue;
@@ -1658,6 +1883,27 @@ function drawGround(cam: Vec): void {
         else if (r < 0.2) drawLavaCrack(x, y, ph);
         else if (r < 0.24) boulder(ctx, x, y, 9, 6, r * 100);
         else if (r > 0.9) drawLavaPool(x, y, 0.8 + (r - 0.9) * 4, ph);
+      } else if (kind === 'desert') {
+        if (r < 0.06) drawBones(x, y);
+        else if (r < 0.16) boulder(ctx, x, y, 10 + r * 60, 7 + r * 40, r * 100);
+        else if (r < 0.2) drawTuft(x, y);
+        else if (r > 0.88) drawCactus(x, y, 0.7 + (r - 0.88) * 5);
+      } else if (kind === 'swamp') {
+        if (r < 0.14) drawTuft(x, y);
+        else if (r < 0.24) drawFern(x, y, 0.8 + (r - 0.14) * 4);
+        else if (r < 0.27) boulder(ctx, x, y, 13, 9, r * 100);
+        else if (r > 0.86 && r < 0.95) drawPond(x, y, 0.8 + (r - 0.86) * 6, ph);
+        else if (r >= 0.95) drawTree(x, y, 0.7 + (r - 0.95) * 8);
+      } else if (kind === 'jungle') {
+        if (r < 0.2) drawFern(x, y, 0.9 + r * 2);
+        else if (r < 0.32) drawTuft(x, y);
+        else if (r < 0.38) drawFlower(x, y, r < 0.35 ? '#ff7a5a' : '#c78aff');
+        else if (r < 0.46) drawBush(x, y, 0.9 + (r - 0.38) * 5, r < 0.41);
+        else if (r < 0.5) boulder(ctx, x, y, 17, 12, r * 100);
+        else if (r > 0.88) drawPalm(x, y, 0.75 + (r - 0.88) * 4);
+      } else if (kind === 'moon') {
+        if (r < 0.1) boulder(ctx, x, y, 8 + r * 120, 6 + r * 80, r * 100);
+        else if (r > 0.86) drawCrater(x, y, 0.4 + (r - 0.86) * 6);
       } else {
         if (r < 0.16) drawGlowRock(x, y, 0.7 + r * 2, NEON[Math.floor(r * 97) % NEON.length], ph);
         else if (r < 0.2) glow(ctx, x, y, 12, NEON[Math.floor(r * 131) % NEON.length], 0.9);
@@ -1736,7 +1982,7 @@ function drawGround(cam: Vec): void {
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    const k = barrierHits / RULES.barrierHits;
+    const k = barrierHits / wallMax();
     ctx.strokeStyle = `rgba(140,220,255,${0.25 + 0.35 * k + Math.sin(time * 3) * 0.08})`;
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -1768,7 +2014,7 @@ function drawFence(half: number, cam: Vec, kind: MapKind): void {
   const vh = H / scale / 2 + 60;
   const gap = 58;
   const post = (x: number, y: number, flat: boolean) => {
-    if (kind === 'grass') {
+    if (kind === 'grass' || kind === 'jungle' || kind === 'swamp') {
       if (flat) for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x + gap, y + dy + 1]], [5, 4.4]), fillOf(ctx, 'wood', 0, 0, 40, '#8f6a42'), 2);
       else for (const dy of [-13, -25]) solid(ctx, tube([[x, y + dy], [x, y + gap + dy]], [4, 4]), fillOf(ctx, 'wood', 0, 0, 40, '#7c5a36'), 2);
       softShadow(ctx, x + 2, y + 1, 8, 4, 0.4);
@@ -1793,6 +2039,7 @@ function drawIceWall(x: number, y: number): void {
 
 /** Falling snow on Cold Ice, drawn over everything in screen space. */
 function drawWeather(): void {
+  weather(ctx, W, H, time, MAPS[mapNo % MAPS.length].mood, 0, 0.5);
   if (mapKind() !== 'ice') return;
   for (let i = 0; i < 90; i++) {
     const near = hash(i, 5);
@@ -1835,6 +2082,16 @@ function drawWorld(cam: Vec): void {
     list.push({
       y: h.y,
       draw: () => {
+        if (h.kind === 'boss') {
+          shadow(h.x, h.y, 46);
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.scale(h.face * 2.5, 2.5);
+          drawBoss(ctx, mapNo % MAPS.length, h.walk, h.swing, h.hurtT > 0);
+          ctx.restore();
+          drawBar(h.x, h.y - 200, 110, h.hp / h.maxHp, '#ff4b3b');
+          return;
+        }
         const big = h.kind === 'strong' ? 1.35 : h.kind === 'gold' ? 1.1 : 1;
         shadow(h.x, h.y, 16 * big);
         ctx.save();
@@ -1861,7 +2118,7 @@ function drawWorld(cam: Vec): void {
         ctx.scale(h.face * 0.7, 0.7);
         drawDino(ctx, HELPER_LOOK, { walk: h.walk, mouth: h.biteT > 0 ? 1 : 0, flash: h.hurtT > 0 });
         ctx.restore();
-        if (h.hp < RULES.helperHealth) drawBar(h.x, h.y - 62, 30, h.hp / RULES.helperHealth, '#4ade80');
+        if (h.hp < helperMax()) drawBar(h.x, h.y - 62, 30, h.hp / helperMax(), '#4ade80');
       },
     });
   }
@@ -2023,6 +2280,8 @@ let guestWaveLeft = 0;
 const waveLeft = () => (net.role === 'guest' ? guestWaveLeft : waveQueue + humans.filter((h) => h.wave).length);
 function wavePillText(): string {
   const live = waveLeft();
+  const boss = humans.find((h) => h.kind === 'boss');
+  if (boss) return `${bossName()}: ${Math.ceil((boss.hp / boss.maxHp) * 100)}%`;
   if (live > 0) return `Wave ${waveNo}/${RULES.wavesPerMap}: ${live} left`;
   if (waveNo >= RULES.wavesPerMap) return 'Map cleared!';
   const t = Math.ceil(waveT);
@@ -2032,7 +2291,7 @@ function updateHud(): void {
   const atBase = !player.dead && inBase(player);
   const waveLabel = wavePillText();
   const meat = player.meat;
-  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${players.length}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}`;
+  const key = `${Math.ceil(player.hp)}|${maxHp()}|${meat}|${players.length}|${coins}|${atBase}|${baseHp}|${waveLabel}|${barrierBroken > 0}|${mapNo}|${jobNo}|${jobGot}`;
   if (key === hudKey) return;
   hudKey = key;
   $('baseText').textContent = fmt(baseHp);
@@ -2041,6 +2300,8 @@ function updateHud(): void {
   baseBar.style.background = barrierBroken > 0 ? '#e5484d' : '#3b9bff';
   $('mapText').textContent = mapName();
   $('waveText').textContent = waveLabel;
+  const j = job();
+  $('jobText').textContent = `${j.text} ${fmt(Math.min(jobGot, j.need))}/${fmt(j.need)} (+${fmt(j.pay)})`;
   $('hpText').textContent = `${Math.ceil(player.hp)}/${maxHp()}`;
   ($('hud').querySelector('.hp .bar i') as HTMLElement).style.width = `${(player.hp / maxHp()) * 100}%`;
   $('meatText').textContent = fmt(meat);
@@ -2067,7 +2328,7 @@ type GuestMsg =
   | { t: 'buy'; id: string; many: boolean };
 interface Snap {
   t: 's';
-  /** coins, morph, area, mapNo, waveNo, waveT, wave humans left, baseHp, barrierHits, barrierBroken, turrets, helpers, waveEvery */
+  /** coins, morph, area, mapNo, waveNo, waveT, wave humans left, baseHp, barrierHits, barrierBroken, turrets, helpers, waveEvery, teeth, tough, wall, legs, jobNo, jobGot */
   g: number[];
   /** hp, dead, meat, spawnN, x, y, hurt */
   you: number[];
@@ -2085,7 +2346,7 @@ const MAX_PLAYERS = 8;
 const SNAP_EVERY = 1 / 15;
 const VIEW = 1300; // how far from a friend's dino the host sends humans, helpers and meat
 const FX_KINDS: Fx['kind'][] = ['poof', 'ring', 'text', 'crack'];
-const KINDS: HumanKind[] = ['normal', 'strong', 'gold'];
+const KINDS: HumanKind[] = ['normal', 'strong', 'gold', 'boss'];
 let snapT = 0;
 const r1 = (n: number) => Math.round(n);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -2159,7 +2420,7 @@ function sendSnaps(): void {
   for (const f of newFx) f.sent = true;
   const events = outEvents;
   outEvents = [];
-  const g = [coins, morph, area, mapNo, waveNo, r2(waveT), waveLeft(), baseHp, barrierHits, r2(barrierBroken), turrets, helpers.length, waveEvery];
+  const g = [coins, morph, area, mapNo, waveNo, r2(waveT), waveLeft(), baseHp, barrierHits, r2(barrierBroken), turrets, helpers.length, waveEvery, teeth, tough, wall, legs, jobNo, jobGot];
   const T = turretList.map((t) => [r2(t.aim), t.firing > 0 ? 1 : 0]);
   for (const [link, me] of net.links) {
     const near = (v: Vec) => Math.abs(v.x - me.x) < VIEW && Math.abs(v.y - me.y) < VIEW;
@@ -2169,7 +2430,7 @@ function sendSnaps(): void {
       you: [r2(me.hp), me.dead > 0 ? 1 : 0, me.meat, me.spawnN, r1(me.x), r1(me.y), me.hurtT > 0 ? 1 : 0],
       P: players.filter((o) => o !== me).map((o) => [o.id, r1(o.x), r1(o.y), o.face, o.walk > 0 ? 1 : 0, o.biteT > 0 ? 1 : 0, o.hurtT > 0 ? 1 : 0, r2(o.hp), o.dead > 0 ? 1 : 0]),
       H: humans.filter(near).map((h) => [h.id, r1(h.x), r1(h.y), KINDS.indexOf(h.kind), h.look, h.face, h.walk > 0 ? 1 : 0, r2(h.swing), h.hurtT > 0 ? 1 : 0, r2(h.hp / h.maxHp), h.wave ? 1 : 0]),
-      D: helpers.filter(near).map((d) => [d.id, r1(d.x), r1(d.y), d.face, d.walk > 0 ? 1 : 0, d.biteT > 0 ? 1 : 0, d.hurtT > 0 ? 1 : 0, r2(d.hp / RULES.helperHealth)]),
+      D: helpers.filter(near).map((d) => [d.id, r1(d.x), r1(d.y), d.face, d.walk > 0 ? 1 : 0, d.biteT > 0 ? 1 : 0, d.hurtT > 0 ? 1 : 0, r2(d.hp / helperMax())]),
       M: meats.filter(near).flatMap((m) => [r1(m.x), r1(m.y)]),
       T,
       F: newFx.filter(near).map((f) => [FX_KINDS.indexOf(f.kind), r1(f.x), r1(f.y), r2(f.t), f.life, f.text, f.color]),
@@ -2257,6 +2518,7 @@ function applySnap(m: Snap): void {
   [coins, morph, area, mapNo, waveNo, waveT, guestWaveLeft, baseHp, barrierHits, barrierBroken, turrets] = m.g;
   waveEvery = m.g[12];
   const helperCount = m.g[11];
+  [teeth, tough, wall, legs, jobNo, jobGot] = m.g.slice(13);
   const [hp, dead, meat, spawnN, x, y, hurt] = m.you;
   player.hp = hp;
   player.dead = dead;
@@ -2306,7 +2568,7 @@ function applySnap(m: Snap): void {
       d.moving = !!row[4];
       if (row[5]) d.biteT = 0.15;
       if (row[6]) d.hurtT = 0.15;
-      d.hp = row[7] * RULES.helperHealth;
+      d.hp = row[7] * helperMax();
     },
   );
   // The shop counts every helper, but only the ones nearby are drawn.
@@ -2329,7 +2591,7 @@ function applySnap(m: Snap): void {
     else if (e.k === 'banner') banner(e.a, e.b ?? '');
     else if (e.k === 'sfx' && e.a in sfx) sfx[e.a as SoundName]();
   }
-  const key = `${coins}|${player.meat}|${morph}|${area}|${turrets}|${helperCount}`;
+  const key = `${coins}|${player.meat}|${morph}|${area}|${turrets}|${helperCount}|${teeth}|${tough}|${wall}|${legs}`;
   if (key !== shopKey) {
     shopKey = key;
     if (!shopEl.hidden) renderShop();
@@ -2578,6 +2840,8 @@ if (new URLSearchParams(location.search).has('debug')) {
       waveT = 0.01;
     },
     nextMap,
+    boss: spawnBoss,
+    job: didJob,
     setBase(hp: number) {
       baseHp = hp;
     },

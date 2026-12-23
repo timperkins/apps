@@ -304,10 +304,26 @@ const GOLD_LOOK: HumanLook = { shirt: '#ffd23c', skin: '#ffe58a', hat: '#e0a800'
 const STRONG_LOOK_SHIRT = '#b3261e';
 
 /** Extra strong humans are big and wear a red tank top and a helmet; gold ones glow. */
-export function humanLookFor(kind: 'normal' | 'strong' | 'gold', look: HumanLook): HumanLook {
+export function humanLookFor(kind: 'normal' | 'strong' | 'gold' | 'boss', look: HumanLook): HumanLook {
   if (kind === 'gold') return GOLD_LOOK;
   if (kind === 'strong') return { ...look, shirt: STRONG_LOOK_SHIRT, hat: '#5b5f66' };
   return look;
+}
+
+/** What each map's boss wears. */
+const BOSS_LOOKS: HumanLook[] = [
+  { shirt: '#b3261e', skin: '#e0ac7e', hat: '#7a4a1e', pants: '#3a3022' },
+  { shirt: '#4f8fc4', skin: '#f5d0a9', hat: '#5b5f66', pants: '#2a4a66' },
+  { shirt: '#d9560f', skin: '#c68642', hat: '#5b5f66', pants: '#2a1a16' },
+  { shirt: '#c22ad0', skin: '#ffdbb5', hat: '#222233', pants: '#1a1640' },
+  { shirt: '#c79a4a', skin: '#c68642', hat: '#8a5a2b', pants: '#4a3420' },
+  { shirt: '#5a6a34', skin: '#e0ac7e', hat: '#4a4a2a', pants: '#3a2c1a' },
+  { shirt: '#8a2f8f', skin: '#8d5524', hat: '#d4ac0d', pants: '#3a1f4a' },
+  { shirt: '#d8dce2', skin: '#e0ac7e', hat: '#5b5f66', pants: '#8a929c' },
+];
+/** The boss is far bigger than the crowd, so it is painted fresh to stay sharp. */
+export function drawBoss(c: CanvasRenderingContext2D, map: number, walk: number, swingClub: number, flash: boolean): void {
+  paintHuman(c, BOSS_LOOKS[map] ?? BOSS_LOOKS[0], walk * 9, walk ? 0.8 : 0, swingClub, flash);
 }
 
 /** The warm light around a glowing gold human. */

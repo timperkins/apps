@@ -5,7 +5,10 @@ A 3D hotel game for the browser at [my-hotel.trom.dev](https://my-hotel.trom.dev
 - Stand behind the desk to check guests in. Their coins pile up by the desk; walk over the pile to pick them up.
 - Guests sleep, then leave a messy room. Walk into it to clean it.
 - Stand on a pad to pay for it: new rooms, a desk clerk, a cleaner, or land outside the walls. Each plot of land you buy opens up the next one beyond it.
-- Pick a map (Seaside, City, Lodge or Garden, which never gets VIPs) on the start screen. Each map keeps its own save in the browser.
+- A room's pad sells an alarm clock next, then a plant, a picture, a TV, a gold bed and a royal suite. Guests pay 50% more for each.
+- From hotel level 3 a tour bus stops by every 2.5 minutes: up to 5 guests at once, and they pay double.
+- 🎯 Goals pay coins at the desk. There are 35, then one more bunch of guests forever (`GOAL_LIST` in `src/sim/hotel.ts`).
+- Pick a map (Seaside, City, Lodge, Garden, which never gets VIPs, Desert or Jungle) on the start screen. Each map keeps its own save in the browser.
 
 ## Code
 

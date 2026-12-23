@@ -18,7 +18,7 @@ export interface Theme {
   sun: string;
   hemiSky: string;
   hemiGround: string;
-  outside: 'beach' | 'city' | 'snow' | 'garden';
+  outside: 'beach' | 'city' | 'snow' | 'garden' | 'desert' | 'jungle';
 }
 
 export const THEMES: Record<MapId, Theme> = {
@@ -61,5 +61,25 @@ export const THEMES: Record<MapId, Theme> = {
     wall: '#f4eee2', trim: '#6f5236', accent: '#b34f70', accent2: '#d9b04c', rug: '#a8486a',
     blankets: ['#c26784', '#66803f', '#cfa748', '#6480b8'],
     sun: '#fff8e1', hemiSky: '#e6f7ff', hemiGround: '#7d9a5c', outside: 'garden',
+  },
+  desert: {
+    id: 'desert',
+    name: 'Desert',
+    blurb: 'Palms, warm rocks and an oasis pool.',
+    bg: '#f2cf9c', ground: '#d8a565',
+    floorA: '#efe0c4', floorB: '#dcc6a0', floorPattern: 'terrazzo',
+    wall: '#e6c396', trim: '#7a4a28', accent: '#b5532a', accent2: '#2f8f8a', rug: '#8e2f3c',
+    blankets: ['#b5532a', '#2f8f8a', '#d8a23a', '#7a3f6a'],
+    sun: '#ffe2b0', hemiSky: '#fff0d4', hemiGround: '#d8a565', outside: 'desert',
+  },
+  jungle: {
+    id: 'jungle',
+    name: 'Jungle',
+    blurb: 'Tall trees, thick bushes and a river.',
+    bg: '#a9cfa4', ground: '#4c6f34',
+    floorA: '#9a6a40', floorB: '#875a34', floorPattern: 'planks',
+    wall: '#d9c79c', trim: '#4a3420', accent: '#3f7a3a', accent2: '#e08a2c', rug: '#a8622a',
+    blankets: ['#3f7a3a', '#c8742a', '#b8a23c', '#2f6f7c'],
+    sun: '#fff0cc', hemiSky: '#dcf4d8', hemiGround: '#5d7a42', outside: 'jungle',
   },
 };

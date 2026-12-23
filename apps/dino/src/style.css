@@ -189,6 +189,7 @@ html, body {
 .pill.base .bar i { background: #3b9bff; }
 .pill.base b { font-variant-numeric: tabular-nums; }
 .pill.wave { gap: 8px; font-size: 16px; }
+.pill.job { font-size: 15px; }
 .pill.wave b { color: #7a2e00; }
 .pill.wave span { font-variant-numeric: tabular-nums; }
 

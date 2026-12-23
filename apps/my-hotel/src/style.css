@@ -202,3 +202,12 @@ kbd { background: linear-gradient(#54483f, #241b16); box-shadow: inset 0 1px 0 r
   .top-right { top: 12px; right: 10px; gap: 6px; }
   .top-right .pill { font-size: 13px; padding: 8px 10px; gap: 6px; }
 }
+
+/* The goal being worked on. */
+.goal { top: 76px; left: 16px; padding: 6px 14px 6px 10px; font-size: 15px; }
+.goal i { display: block; width: 150px; height: 7px; margin-top: 3px; border-radius: 4px; overflow: hidden; background: #3b2c22; box-shadow: var(--sunk); }
+.goal s { display: block; height: 100%; background: linear-gradient(#ffe08a, #d8941e 60%, #8a5206); transition: width 0.3s; }
+.goal em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .goal { top: 134px; left: 50%; transform: translateX(-50%); }
+}

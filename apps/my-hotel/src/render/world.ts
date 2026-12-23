@@ -12,7 +12,7 @@ import type { Theme } from './theme';
 const OUTER_H = 1.4;
 const ROOM_H = 1.1;
 const WALL_T = 0.7;
-const GROUND: Record<Theme['outside'], Kind> = { beach: 'sand', city: 'concrete', snow: 'snow', garden: 'grass' };
+const GROUND: Record<Theme['outside'], Kind> = { beach: 'sand', city: 'concrete', snow: 'snow', garden: 'grass', desert: 'sand', jungle: 'grass' };
 
 export function buildWorld(h: Hotel, T: Theme): THREE.Group {
   const root = new THREE.Group();
@@ -46,7 +46,7 @@ export function buildWorld(h: Hotel, T: Theme): THREE.Group {
       decal(root, g.rect.x1 - g.rect.x0 - 0.3, g.rect.z1 - g.rect.z0 - 0.3, painted(dashed('rgba(80,70,60,0.18)', '#ffffff')), cx, 0.02, cz);
       continue;
     }
-    roomFurniture(root, T, r.id, g, !!r.alarm);
+    roomFurniture(root, T, r.id, g, !!r.alarm, r.nice ?? 0);
   }
 
   for (const m of h.vending) vendingMachine(root, T, m);
@@ -296,13 +296,15 @@ function lobby(root: THREE.Group, T: Theme) {
   root.add(s);
 }
 
-function roomFurniture(root: THREE.Group, T: Theme, id: number, g: ReturnType<typeof roomGeom>, alarm: boolean) {
+function roomFurniture(root: THREE.Group, T: Theme, id: number, g: ReturnType<typeof roomGeom>, alarm: boolean, nice: number) {
   const x0 = g.rect.x0, z0 = g.rect.z0;
   const bx = x0 + 2.6, bz = z0 + 2.5;
+  const bedding = nice >= 4 ? ('gold' as const) : ('wood' as const);
+  const bed = nice >= 4 ? '#d9a441' : T.trim;
   // bed: frame, headboard, mattress, pillow (blanket is drawn by the live layer)
-  soft(root, 2.04, 0.34, 2.8, T.trim, 'wood', bx, 0.1, bz, 0.04);
+  soft(root, 2.04, 0.34, 2.8, bed, bedding, bx, 0.1, bz, 0.04);
   for (const s of [-1, 1]) for (const z of [-1.3, 1.3]) cyl(root, 0.06, 0.05, 0.16, '#3a281c', bx + s * 0.92, 0, bz + z, 12, 'wood');
-  soft(root, 2.14, 1.2, 0.14, T.trim, 'wood', bx, 0.05, bz - 1.42, 0.05);
+  soft(root, 2.14, 1.2, 0.14, bed, bedding, bx, 0.05, bz - 1.42, 0.05);
   for (const s of [-1, 1]) soft(root, 0.94, 0.5, 0.12, T.accent, 'leather', bx + s * 0.5, 0.68, bz - 1.33, 0.05);
   soft(root, 1.9, 0.32, 2.62, '#f7f4ee', 'cloth', bx, 0.42, bz + 0.05, 0.12);
   for (const s of [-1, 1]) {
@@ -322,6 +324,7 @@ function roomFurniture(root: THREE.Group, T: Theme, id: number, g: ReturnType<ty
   ball(root, 0.09, '#fff2cf', x0 + 1.3, 1.16, z0 + 1.4).material = lit('#fff0c8', 2);
   if (alarm) alarmClock(root, x0 + 3.95, z0 + 1.4);
   decal(root, 2.4, 1.5, rug(T.blankets[(id + 2) % T.blankets.length], T.blankets[(id + 1) % T.blankets.length]), x0 + 2.5, 0.025, z0 + 5);
+  extras(root, T, id, x0, z0, nice);
   // number plate on the back wall
   const plate = canvasTexture(256, 128, (c, w, h) => {
     const brass = c.createLinearGradient(0, 0, w, h);
@@ -346,6 +349,66 @@ function roomFurniture(root: THREE.Group, T: Theme, id: number, g: ReturnType<ty
   p.position.set(x0 + 1.0, ROOM_H + 0.45, z0 + 0.5);
   p.rotation.x = -0.6;
   root.add(p);
+}
+
+/** What a room gets each time it's made nicer: a plant, a picture, a TV, a gold bed, then a crown and posts for a king. */
+function extras(root: THREE.Group, T: Theme, id: number, x0: number, z0: number, nice: number) {
+  if (nice >= 1) {
+    const x = x0 + 4.7, z = z0 + 4.6;
+    cyl(root, 0.26, 0.19, 0.4, '#a9573a', x, 0, z, 24, 'stone');
+    grow(root, 'bush', [{ x, y: 0.32, z, s: 0.95, turn: id }]);
+  }
+  if (nice >= 2) {
+    const art = canvasTexture(256, 160, (c, w, h) => {
+      const sky = c.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, ['#7fb4d8', '#f0a860', '#6a5a9a'][id % 3]);
+      sky.addColorStop(1, '#f6e6c4');
+      c.fillStyle = sky;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#fff3cc';
+      c.beginPath();
+      c.arc(60 + ((id * 41) % 130), 46, 17, 0, 7);
+      c.fill();
+      for (let k = 0; k < 3; k++) {
+        c.fillStyle = ['#7d8f86', '#58705a', '#33492f'][k];
+        c.beginPath();
+        c.moveTo(0, h);
+        for (let x = 0; x <= w; x += 6) c.lineTo(x, 82 + k * 24 + Math.sin(x * 0.03 + id + k * 2) * 13 + Math.sin(x * 0.09 + k) * 4);
+        c.lineTo(w, h);
+        c.fill();
+      }
+    });
+    soft(root, 1.3, 0.86, 0.07, '#b98a3a', 'gold', x0 + 3.9, 1.35, z0 + 0.47, 0.03).rotation.x = -0.12;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.68), new THREE.MeshStandardMaterial({ map: art, roughness: 0.6 }));
+    p.position.set(x0 + 3.9, 1.79, z0 + 0.52);
+    p.rotation.x = -0.12;
+    root.add(p);
+  }
+  if (nice >= 3) {
+    const x = x0 + 1.05, z = z0 + 4.4;
+    soft(root, 0.5, 0.5, 1.2, T.trim, 'wood', x - 0.1, 0.03, z, 0.03);
+    const tv = soft(root, 0.07, 0.72, 1.16, '#17181a', 'gloss', x - 0.1, 0.62, z, 0.02);
+    tv.rotation.z = -0.06;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.6), lit('#6fb8e8', 0.7));
+    screen.rotation.y = Math.PI / 2;
+    screen.position.set(x - 0.05, 0.99, z);
+    root.add(screen);
+  }
+  if (nice >= 5) {
+    const bx = x0 + 2.6, bz = z0 + 2.5;
+    for (const s of [-1, 1]) {
+      for (const dz of [-1.4, 1.35]) {
+        cyl(root, 0.05, 0.06, 1.75, '#d9a441', bx + s * 1.05, 0, bz + dz, 14, 'gold');
+        ball(root, 0.1, '#e8bd5a', bx + s * 1.05, 1.82, bz + dz, 'gold');
+      }
+      soft(root, 0.1, 1.1, 0.5, T.rug, 'cloth', bx + s * 1.06, 0.62, bz - 1.2, 0.04);
+    }
+    cyl(root, 0.3, 0.26, 0.2, '#e8bd5a', bx, 1.28, bz - 1.42, 20, 'gold');
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      ball(root, 0.06, ['#c22a3a', '#2a5ac2', '#2a9a5a'][k % 3], bx + Math.cos(a) * 0.29, 1.54, bz - 1.42 + Math.sin(a) * 0.29, 'gloss');
+    }
+  }
 }
 
 /** A soda machine: red cabinet, glowing window with cans, and a slot at the bottom. */
@@ -589,6 +652,52 @@ function outside(root: THREE.Group, h: Hotel, T: Theme, reserved: Set<string>, b
     grow(root, 'grass', spots(420, front + 9));
     grow(root, 'bush', spots(26, front + 9));
     grow(root, 'flower', spots(260, front + 9).map((p) => ({ ...p, tint: petals[Math.floor(nextRandom(rng) * petals.length)] })));
+  } else if (T.outside === 'desert') {
+    path(root, '#a9875a', front);
+    // an oasis beside the path
+    const poolX = ENTRANCE_X + 12;
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(4.4, 40), waterMat());
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(poolX, 0.01, front + 6.5);
+    pool.receiveShadow = true;
+    root.add(pool);
+    const rim: Spot[] = [];
+    for (let k = 0; k < 26; k++) {
+      const a = (k / 26) * Math.PI * 2;
+      const at = { x: poolX + Math.cos(a) * 4.6, z: front + 6.5 + Math.sin(a) * 4.6 };
+      rim.push({ ...at, s: 1.1 + (k % 3) * 0.2, turn: k, tint: '#b8c878' });
+      if (k % 4 === 0) {
+        const stone = ball(root, 1, '#b98a5a', at.x, 0.05, at.z, 'rock');
+        stone.scale.set(0.5, 0.28, 0.42);
+        stone.rotation.y = k;
+      }
+    }
+    grow(root, 'grass', rim);
+    grow(root, 'palm', [{ x: poolX - 4.8, z: front + 3.8, s: 1.1, turn: 0.4 }, { x: poolX + 5, z: front + 5, s: 0.95, turn: 2.6 }, { x: poolX + 1, z: front + 1.6, s: 1, turn: 4 }, ...spots(16)]);
+    for (const p of spots(34, front + 9)) {
+      const s = p.s * 0.55;
+      const rock = ball(root, 1, ['#b47a48', '#c48d58', '#9c663c'][Math.floor(p.s * 30) % 3], p.x, 0.08, p.z, 'rock');
+      rock.scale.set(s * 1.5, s * 0.85, s * 1.1);
+      rock.rotation.y = p.turn;
+    }
+    for (const p of spots(42, front + 9)) cactus(root, p.x, p.z, p.s, p.turn);
+    grow(root, 'grass', spots(90, front + 9).map((p) => ({ ...p, tint: '#e0c890' })));
+  } else if (T.outside === 'jungle') {
+    path(root, '#7d6a4a', front);
+    const river = decal(root, 400, 60, waterMat(), 0, 0.01, front + 13);
+    river.geometry = seaGeo();
+    river.scale.y = 0.1;
+    for (let x = b.x0 - 20; x < b.x1 + 20; x += 1.7) {
+      const stone = ball(root, 1, ['#6f7468', '#5c6156', '#82877a'][Math.abs(Math.round(x)) % 3], x, 0.02, front + 10 + Math.sin(x) * 0.25, 'rock');
+      stone.scale.set(0.7, 0.32, 0.45);
+      stone.rotation.y = x * 2;
+    }
+    const flowers = ['#ff6a4a', '#ffb52a', '#c86ae0', '#ff5f8f'];
+    grow(root, 'tree', spots(80).map((p) => ({ ...p, s: p.s * 1.35 })));
+    grow(root, 'palm', spots(50));
+    grow(root, 'bush', spots(110, front + 9));
+    grow(root, 'grass', spots(420, front + 9));
+    grow(root, 'flower', spots(120, front + 9).map((p) => ({ ...p, tint: flowers[Math.floor(nextRandom(rng) * flowers.length)] })));
   } else {
     path(root, '#8f949b', front);
     grow(root, 'pine', spots(95, front + 12), true);
@@ -603,6 +712,24 @@ function outside(root: THREE.Group, h: Hotel, T: Theme, reserved: Set<string>, b
     snowman(root, ENTRANCE_X + 5, front + 4);
   }
   void h;
+}
+
+function cactus(root: THREE.Object3D, x: number, z: number, s: number, turn: number) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = turn;
+  g.scale.setScalar(s);
+  root.add(g);
+  const green = '#5c7f45';
+  cyl(g, 0.2, 0.23, 1.6, green, 0, 0, 0, 14, 'leather');
+  ball(g, 0.2, green, 0, 1.6, 0, 'leather');
+  for (const [side, y, h] of [[-1, 0.7, 0.6], [1, 0.95, 0.45]]) {
+    const arm = cyl(g, 0.11, 0.11, 0.42, green, side * 0.32, y, 0, 12, 'leather');
+    arm.rotation.z = Math.PI / 2;
+    ball(g, 0.115, green, side * 0.52, y + 0.21, 0, 'leather');
+    cyl(g, 0.1, 0.115, h, green, side * 0.52, y + 0.21, 0, 12, 'leather');
+    ball(g, 0.1, green, side * 0.52, y + 0.21 + h, 0, 'leather');
+  }
 }
 
 function seaGeo() {
