@@ -396,6 +396,14 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "MEGA BATTLE on screen, with phone layout fixes"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "MEGA BATTLE rules (skydive, grapple, giant robots)"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },

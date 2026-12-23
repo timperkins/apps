@@ -252,6 +252,7 @@ From Tim's handwritten page: "make a new game called Battle where you have 20 ma
 - **Bots** fill up to 6 fighters (the host can change it in ☰, 0 to 11). They go for weapons, ammo and chests, fight whoever they see or whoever hits them, strafe, and run from the storm.
 - **Multiplayer** (Tim's ⚙️ Settings rule): auto-join the first online battle with room, or host one; **Lobby** mode shows a lobby. 📱 Invite shows a QR code (`games.trom.dev/?battle=CODE#battle`). Party tickets work (`PARTY_WIRED`). Shift+click hosts. Up to 12 people.
 - Profiles get "Wins", "Knockouts", "Rounds played" and "Most knockouts in a round".
+- **MEGA BATTLE** (on with Advanced, or its button; `Host.mega`, the same for everyone in the game): you skydive in and steer while you fall, 🪝 (R) shoots a grapple at whatever you look at and pulls you there, and hitting people fills a meter that calls a 🤖 giant robot (X, `robot.ts` has its model): 450 health of its own, two machine guns, a volley of rockets, 25 seconds. The driver is safe until it breaks. Bots call them too, two at most at a time.
 - `npm run battle-check` plays a bots-only round on every map headless and checks each one ends with a winner.
 
 ## Eight Crowns
