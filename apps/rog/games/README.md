@@ -15,6 +15,17 @@ To add a game:
    with the game's name, and give PeerJS ids a game-specific prefix (like `trom-<name>-`).
 4. Add a card to `GAMES` in `../src/main.ts` with `path: true`.
 
+## The realistic look
+
+`../shared/` holds the drawing toolkit every game uses. Everything in it is drawn in code, with no image files.
+
+- `shared/real.ts`: materials (`tile`, `fillOf`), light (`glow`, `shadow`, `finish`), scenery (`tree`, `mountains`, `clouds`),
+  solid shapes (`solid`, `tube`) and figures (`person`, `beast`).
+- `shared/icons.ts`: a painting for most emoji. `realize()` swaps them across the page, `write()` does it for canvas text and
+  `icon()` paints one.
+
+Pictures are cached by size and color, so pass values that change in steps, not smoothly, or they're repainted every frame.
+
 `npm run build` in `apps/rog` builds the picker, then every game into `dist/<name>/`
 (`scripts/build-games.mjs`). To build one game: `node scripts/build-games.mjs <name>`.
 For local work, run `npm install` and `npm run dev` inside the game's own folder.
