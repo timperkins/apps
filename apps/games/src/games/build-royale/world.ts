@@ -1,0 +1,442 @@
+// Build Royale's one big island: its hills, ten named places, houses, trees, chests and loot spots. No DOM here:
+// the host's game and every screen build the same island from the same seed, so none of it goes over the network.
+//
+// The ground is a height map. Everything on it is a list of boxes you can't walk through but can stand on. Units are
+// meters, y is up, and the sea is at y = 0.
+
+export type Shape = 'box' | 'crate' | 'rock' | 'trunk' | 'car' | 'barrel' | 'cap' | 'glow' | 'hay';
+export type Tree = 'round' | 'pine' | 'palm' | 'cactus' | 'mush' | 'dead';
+export interface Box { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; k: Shape; c: string }
+export interface TreeAt { x: number; y: number; z: number; h: number; k: Tree }
+export type Biome = 'grass' | 'snow' | 'desert' | 'sand' | 'mush' | 'farm' | 'city' | 'junk' | 'rock';
+export interface Place { name: string; icon: string; x: number; z: number; r: number; biome: Biome; y: number }
+
+export const ISLAND_R = 185, EDGE = 214, SWIM_Y = -0.9;
+export const PLAYER_R = 0.35, PLAYER_H = 1.75, STEP_UP = 0.55;
+export const GRAV = 22, JUMP = 8;
+
+/** The named places. y is how high the flat ground of each one is. */
+export const PLACES: Place[] = [
+  { name: 'Mount Grumble', icon: '⛰️', x: 4, z: 2, r: 13, biome: 'rock', y: 27 },
+  { name: 'Zigzag City', icon: '🏙️', x: -72, z: -50, r: 34, biome: 'city', y: 4 },
+  { name: 'Fort Shiver', icon: '❄️', x: 0, z: -132, r: 27, biome: 'snow', y: 8 },
+  { name: 'Castle Clunk', icon: '🏰', x: 84, z: -92, r: 27, biome: 'grass', y: 9 },
+  { name: 'Junk Town', icon: '🔩', x: 134, z: -14, r: 24, biome: 'junk', y: 3.5 },
+  { name: 'Cactus Corner', icon: '🌵', x: 100, z: 78, r: 27, biome: 'desert', y: 5 },
+  { name: 'Turnip Farm', icon: '🚜', x: 18, z: 92, r: 27, biome: 'farm', y: 4 },
+  { name: 'Tiki Point', icon: '🗿', x: -34, z: 146, r: 19, biome: 'sand', y: 2 },
+  { name: 'Boing Hollow', icon: '🍄', x: -98, z: 88, r: 26, biome: 'mush', y: 5 },
+  { name: 'Honk Harbor', icon: '⚓', x: -146, z: 14, r: 23, biome: 'sand', y: 2 },
+];
+
+export function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const hash = (x: number, z: number) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+/** Smooth noise, 0 to 1. */
+export function noise(x: number, z: number) {
+  const xi = Math.floor(x), zi = Math.floor(z), fx = smooth(0, 1, x - xi), fz = smooth(0, 1, z - zi);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+}
+
+/** How far the beach is from the middle, going round. */
+const shore = (a: number) => ISLAND_R + Math.sin(a * 3 + 1) * 8 + Math.sin(a * 7) * 4;
+const LAKE = { x: -44, z: 46, r: 17 };
+
+/** The shape of the land before it's turned into a grid. */
+function shape(x: number, z: number) {
+  let h = 3.5 + noise(x / 46, z / 46) * 7 + noise(x / 17 + 40, z / 17) * 1.6;
+  const m = Math.hypot(x - PLACES[0].x, z - PLACES[0].z);
+  h += 24 * Math.exp(-((m / 36) ** 2));
+  h += (-3 - h) * (1 - smooth(LAKE.r * 0.55, LAKE.r + 9, Math.hypot(x - LAKE.x, z - LAKE.z)));
+  for (const p of PLACES) h += (p.y - h) * (1 - smooth(p.r, p.r + (p.biome === 'rock' ? 20 : 17), Math.hypot(x - p.x, z - p.z)));
+  const r = Math.hypot(x, z), sh = shore(Math.atan2(z, x));
+  const low = smooth(sh - 30, sh - 4, r);
+  h += (Math.min(h, 1.2) - h) * low;
+  h += (-4 - h) * smooth(sh - 6, sh + 14, r);
+  return h;
+}
+
+export const GRID = 2.5, GN = Math.ceil((EDGE * 2 + 60) / GRID), GHALF = (GN * GRID) / 2;
+
+/** Which kind of land this is, for its color and its trees. */
+export function biomeAt(x: number, z: number): Biome {
+  let best: Biome = 'grass', bd = 1;
+  const wob = (noise(x / 9, z / 9) - 0.5) * 0.35;
+  for (const p of PLACES) {
+    const d = Math.hypot(x - p.x, z - p.z) / (p.r * (p.biome === 'city' || p.biome === 'farm' || p.biome === 'grass' ? 1.12 : 1.75)) + wob;
+    if (d < bd) { bd = d; best = p.biome; }
+  }
+  // snow all round the north and desert in the south-east, with wavy edges
+  const wave = (noise(x / 21 + 7, z / 21) - 0.5) * 34 + wob * 30;
+  if (best === 'grass' && Math.hypot(x / 1.35, z + 165) < 72 + wave) return 'snow';
+  if (best === 'grass' && Math.hypot(x - 120, z - 95) < 66 + wave) return 'desert';
+  return best;
+}
+
+export const LAND: Record<Biome, string> = {
+  grass: '#74b84e', snow: '#eef4fa', desert: '#e8c67c', sand: '#f2dea4', mush: '#8f7cc0', farm: '#9cbb52', city: '#8b919a', junk: '#a88a66', rock: '#8d8a86',
+};
+
+class Builder {
+  boxes: Box[] = [];
+  /** Only for looks: window frames and such. Nothing bumps into these. */
+  deco: Box[] = [];
+  trees: TreeAt[] = [];
+  chests: [number, number, number][] = [];
+  spots: [number, number, number][] = [];
+  pads: [number, number, number][] = [];
+  y = 0;
+  constructor(public h: (x: number, z: number) => number, public r: () => number) {}
+
+  box(x: number, z: number, w: number, d: number, h: number, c: string, up = 0, k: Shape = 'box') {
+    const y0 = this.y + up;
+    this.boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1: y0 + h, k, c });
+  }
+  crate(x: number, z: number, s = 1.3, stack = 1) { for (let i = 0; i < stack; i++) this.box(x, z, s, s, s, '#c08a4c', i * s, 'crate'); }
+  chest(x: number, z: number, up = 0) { this.chests.push([x, this.y + up, z]); }
+  spot(x: number, z: number, up = 0) { this.spots.push([x, this.y + up, z]); }
+  car(x: number, z: number, along: boolean, c: string) { this.box(x, z, along ? 4.2 : 1.9, along ? 1.9 : 4.2, 1.45, c, 0, 'car'); }
+  tree(x: number, z: number, k: Tree, h: number) {
+    const y = this.h(x, z) - 0.3, w = k === 'cactus' ? 0.75 : k === 'mush' ? 0.9 : 0.6;
+    this.boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - w / 2, z1: z + w / 2, y0: y, y1: y + h, k: 'trunk', c: '' });
+    this.trees.push({ x, y, z, h, k });
+  }
+  rock(x: number, z: number, r: number, c = '#8f8c88') {
+    const y = this.h(x, z) - 0.4;
+    this.boxes.push({ x0: x - r, x1: x + r, z0: z - r * 0.85, z1: z + r * 0.85, y0: y, y1: y + r * 1.35 + 0.4, k: 'rock', c });
+  }
+
+  stairs(x: number, z: number, dx: number, dz: number, n: number, w: number, c: string) {
+    for (let i = 0; i < n; i++) this.box(x + dx * (i + 0.5) * 0.75, z + dz * (i + 0.5) * 0.75, dx ? 0.75 : w, dz ? 0.75 : w, (i + 1) * 0.5, c);
+  }
+
+  /** A house: doors on two sides, windows on the others, a flat roof with stairs up the outside, a chest inside. */
+  house(x: number, z: number, w: number, d: number, h: number, doors: 'ns' | 'ew', c: string, roof: string, stairs = true) {
+    const t = 0.35;
+    for (const s of ['n', 's', 'e', 'w']) {
+      const alongX = s === 'n' || s === 's', len = (alongX ? w : d) + t;
+      const cx = s === 'e' ? x + w / 2 : s === 'w' ? x - w / 2 : x, cz = s === 's' ? z + d / 2 : s === 'n' ? z - d / 2 : z;
+      const door = doors.includes(s), gap = door ? 1.9 : 1.7, lo = door ? 0 : 1, hi = door ? 2.4 : 2.2;
+      const part = (len - gap) / 2;
+      for (const g of [-1, 1]) { const o = g * (gap / 2 + part / 2); this.box(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? part : t, alongX ? t : part, h, c); }
+      if (door && part > 2.2) for (const g of [-1, 1]) for (const [w2, h2, up, th, cc] of [[1.5, 1.3, 1.1, 0.14, '#fbf7ec'], [1.2, 1, 1.25, 0.2, '#8fd8f5'], [0.1, 1, 1.25, 0.26, '#fbf7ec']] as const) {
+        const o = g * (gap / 2 + part / 2);
+        this.box(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? w2 : t + th, alongX ? t + th : w2, h2, cc, up);
+        this.deco.push(this.boxes.pop()!);
+      }
+      if (lo) this.box(cx, cz, alongX ? gap : t, alongX ? t : gap, lo, c);
+      this.box(cx, cz, alongX ? gap : t, alongX ? t : gap, h - hi, c, hi);
+    }
+    this.box(x, z, w + 0.9, d + 0.9, 0.3, roof, h);
+    this.chest(x + w * 0.27, z - d * 0.27);
+    this.spot(x - w * 0.25, z + d * 0.2);
+    if (stairs) {
+      const n = Math.round(h / 0.5), up = doors === 'ns' ? -1 : 1;
+      // beside a wall without a door, ending level with the roof
+      if (up < 0) this.stairs(x + w / 2 + 1.1, z - d / 2 + n * 0.75, 0, -1, n, 1.3, roof);
+      else this.stairs(x - w / 2 + n * 0.75, z + d / 2 + 1.1, -1, 0, n, 1.3, roof);
+      this.spot(x - w / 4, z - d / 4, h + 0.3);
+    }
+  }
+
+  /** A lookout on four posts with stairs and something good on top. */
+  tower(x: number, z: number, h: number, c: string, top: string) {
+    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(x + px * 1.7, z + pz * 1.7, 0.5, 0.5, h, c);
+    this.box(x, z, 4.4, 4.4, 0.3, top, h);
+    for (const s of [-1, 1]) this.box(x, z + s * 2.1, 4.4, 0.2, 0.8, c, h + 0.3);
+    this.box(x - 2.1, z, 0.2, 4.4, 0.8, c, h + 0.3);
+    const n = Math.round(h / 0.5);
+    this.stairs(x + 2.95, z - 1 + n * 0.75, 0, -1, n, 1.4, top);
+    this.chest(x - 0.9, z, h + 0.3);
+  }
+
+  clear(x: number, z: number, m = 1.2) {
+    for (const b of this.boxes) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return false;
+    return true;
+  }
+  /** n of something at clear places inside a circle. */
+  scatter(n: number, cx: number, cz: number, r0: number, r1: number, f: (x: number, z: number) => void, m = 2) {
+    for (let i = 0; i < n; i++) for (let k = 0; k < 30; k++) {
+      const a = this.r() * Math.PI * 2, d = Math.sqrt(r0 * r0 + this.r() * (r1 * r1 - r0 * r0));
+      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (this.clear(x, z, m) && this.h(x, z) > 0.6) { f(x, z); break; }
+    }
+  }
+}
+
+function build(b: Builder) {
+  const r = b.r, at = (i: number) => { const p = PLACES[i]; b.y = p.y; return p; };
+  const pickOf = <T,>(l: T[]) => l[Math.floor(r() * l.length)];
+  {
+    const p = at(0); // Mount Grumble: a lookout station on the top
+    b.house(p.x, p.z + 1, 8, 7, 3.5, 'ew', '#c4553c', '#5b4a42');
+    b.tower(p.x - 8, p.z - 7, 5, '#6b5a50', '#c4553c');
+    b.scatter(4, p.x, p.z, 5, 12, (x, z) => b.crate(x, z)); b.spot(p.x + 8, p.z - 6); b.spot(p.x - 6, p.z + 8);
+  }
+  {
+    const p = at(1); // Zigzag City: blocks of buildings with streets between
+    const cols = ['#d97b5b', '#6fa3c8', '#e6c878', '#83b08c', '#c78fb2', '#d8d2c4'];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      if (!i && !j) continue;
+      b.house(p.x + i * 19 + (j ? 3 : 0) * i * 0.3, p.z + j * 18, 9.5, 8.5, 4 + Math.floor(r() * 4) * 0.5, (i + j) % 2 ? 'ns' : 'ew', cols[(i + 1) * 3 + j + 1 - (i > 0 || (i === 0 && j > 0) ? 3 : 0)] ?? cols[1], '#4c5560');
+    }
+    // the clock tower in the square
+    b.box(p.x, p.z, 3.4, 3.4, 13, '#e9dfc9'); b.box(p.x, p.z, 4.4, 4.4, 0.6, '#b5442f', 13); b.box(p.x, p.z, 2.4, 2.4, 2, '#b5442f', 13.6);
+    b.chest(p.x, p.z + 3); b.chest(p.x, p.z - 3);
+    for (const [x, z, a, c] of [[-9, -5, 1, '#e0533a'], [10, 6, 0, '#3a78d8'], [-9, 12, 0, '#f0b429'], [9, -14, 1, '#41a85f'], [4, 27, 1, '#8a5ad0'], [-28, 9, 0, '#e8e8ec']] as const) b.car(p.x + x, p.z + z, !!a, c);
+    b.scatter(8, p.x, p.z, 5, 30, (x, z) => b.crate(x, z, 1.2, r() < 0.3 ? 2 : 1)); b.scatter(9, p.x, p.z, 5, 30, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(2); // Fort Shiver: an ice wall round a few cabins
+    for (let i = 0; i < 16; i++) { if (i % 4 === 0) continue; const a = (i / 16) * Math.PI * 2; b.box(p.x + Math.cos(a) * 22, p.z + Math.sin(a) * 22, 5.4, 5.4, 2.6 + (i % 3) * 0.7, '#bfe4f6'); }
+    b.house(p.x - 9, p.z - 6, 7, 6, 3, 'ns', '#8a5f3e', '#f4f8fc'); b.house(p.x + 9, p.z + 7, 7, 6, 3, 'ew', '#8a5f3e', '#f4f8fc'); b.house(p.x + 8, p.z - 10, 6, 5, 3, 'ns', '#7a5238', '#f4f8fc', false);
+    b.tower(p.x - 9, p.z + 9, 5, '#8a5f3e', '#cfeafa');
+    b.scatter(8, p.x, p.z, 3, 18, (x, z) => b.box(x, z, 1.7, 1.7, 1.3, '#d9f1fd')); b.scatter(7, p.x, p.z, 3, 18, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(3); // Castle Clunk: walls, four towers and a keep
+    const S = 20, c = '#a9a294', d = '#8e877a';
+    for (const s of [-1, 1]) for (const e of [-1, 1]) { b.box(p.x + e * 10.5, p.z + s * S, 15, 1.2, 4.5, c); b.box(p.x + s * S, p.z + e * 10.5, 1.2, 15, 4.5, c); }
+    for (const s of [-1, 1]) for (const e of [-1, 1]) { b.box(p.x + s * S, p.z + e * S, 5, 5, 7, d); b.box(p.x + s * S, p.z + e * S, 5.8, 5.8, 0.7, '#7a3b52', 7); }
+    b.house(p.x, p.z, 11, 10, 5, 'ns', c, d); b.chest(p.x - 3, p.z + 2);
+    b.house(p.x - 12, p.z + 11, 5.5, 5, 3, 'ew', '#b98f62', '#7a3b52', false); b.house(p.x + 12, p.z - 11, 5.5, 5, 3, 'ew', '#b98f62', '#7a3b52', false);
+    b.scatter(6, p.x, p.z, 8, 18, (x, z) => b.box(x, z, 1.6, 1.2, 1.1, '#e8c860', 0, 'hay')); b.scatter(5, p.x, p.z, 8, 18, (x, z) => b.crate(x, z)); b.scatter(8, p.x, p.z, 7, 18, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(4); // Junk Town: stacked cars and containers
+    const cols = ['#d5503a', '#3f7fd0', '#e6a92e', '#4aa36a', '#8d8f96', '#c06ab0'];
+    for (let i = 0; i < 13; i++) b.scatter(1, p.x, p.z, 4, 22, (x, z) => { const al = r() < 0.5, n = 1 + Math.floor(r() * 3); for (let k = 0; k < n; k++) b.box(x, z, al ? 4.2 : 1.9, al ? 1.9 : 4.2, 1.45, pickOf(cols), k * 1.45, 'car'); }, 3.2);
+    for (const [x, z] of [[-11, -9], [10, 10], [12, -8]]) { const c = pickOf(cols); b.box(p.x + x, p.z + z - 1.4, 8, 0.2, 2.8, c); b.box(p.x + x, p.z + z + 1.4, 8, 0.2, 2.8, c); b.box(p.x + x, p.z + z, 8, 3, 0.2, c, 2.8); b.chest(p.x + x, p.z + z); }
+    b.tower(p.x - 4, p.z + 12, 6, '#7b7f86', '#e6a92e');
+    b.scatter(9, p.x, p.z, 3, 21, (x, z) => b.box(x, z, 0.9, 0.9, 1.15, pickOf(cols), 0, 'barrel'), 1.5); b.scatter(9, p.x, p.z, 3, 21, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(5); // Cactus Corner: an old desert town
+    b.house(p.x - 11, p.z - 8, 8, 7, 3.5, 'ns', '#d79a62', '#b4693f'); b.house(p.x + 10, p.z - 9, 7, 7, 3.5, 'ew', '#e2b27a', '#b4693f'); b.house(p.x + 1, p.z + 12, 9, 6, 3.5, 'ns', '#cf8a5c', '#a4583a');
+    b.tower(p.x + 13, p.z + 8, 5, '#9b6a42', '#e2b27a');
+    for (let i = 0; i < 7; i++) b.scatter(1, p.x, p.z, 6, 25, (x, z) => { const al = r() < 0.5, l = 3 + r() * 4; b.box(x, z, al ? l : 0.6, al ? 0.6 : l, 1.2 + r() * 1.6, '#d7a872'); }, 2.8);
+    b.scatter(7, p.x, p.z, 3, 24, (x, z) => b.box(x, z, 0.9, 0.9, 1.15, '#8a5a34', 0, 'barrel'), 1.6); b.scatter(9, p.x, p.z, 3, 24, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(6); // Turnip Farm: a big barn, a farmhouse, hay and fences
+    b.house(p.x - 9, p.z - 8, 11, 9, 5, 'ns', '#c0392f', '#f2ece0'); b.house(p.x + 12, p.z + 8, 7, 6, 3, 'ew', '#f0e2c0', '#6a8f4a');
+    b.tower(p.x + 11, p.z - 12, 6.5, '#b9bec6', '#c0392f');
+    for (let i = -3; i <= 3; i++) { b.box(p.x + i * 3.6 - 6, p.z + 20, 3, 0.2, 1, '#f2ece0'); b.box(p.x - 22, p.z + i * 3.6 + 2, 0.2, 3, 1, '#f2ece0'); }
+    b.car(p.x + 2, p.z + 2, true, '#3c9a4b');
+    b.scatter(14, p.x, p.z, 4, 24, (x, z) => b.box(x, z, 1.7, 1.3, 1.15, '#e8c860', 0, 'hay')); b.scatter(9, p.x, p.z, 3, 24, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(7); // Tiki Point: huts on the beach and a giant stone face
+    b.house(p.x - 8, p.z - 4, 6, 5, 3, 'ns', '#c79a5e', '#8fae4a', false); b.house(p.x + 9, p.z - 3, 6, 5, 3, 'ew', '#c79a5e', '#8fae4a', false);
+    b.box(p.x, p.z + 5, 4, 3, 7, '#7d8a80'); b.box(p.x, p.z + 3.3, 1, 0.8, 2.4, '#6c7a70', 2.4); for (const s of [-1, 1]) b.box(p.x + s * 1, p.z + 3.4, 0.8, 0.3, 0.6, '#3df0c0', 4.7, 'glow');
+    b.chest(p.x, p.z + 8); b.scatter(6, p.x, p.z, 3, 16, (x, z) => b.crate(x, z, 1.1)); b.scatter(7, p.x, p.z, 3, 16, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(8); // Boing Hollow: giant mushrooms; the red pads fling you into the air
+    for (const [x, z, h] of [[-9, -7, 3], [8, -10, 4.5], [12, 8, 3.5], [-6, 11, 5], [-17, 4, 4]] as const) { b.box(p.x + x, p.z + z, 1.5, 1.5, h, '#f1e7d6', 0, 'barrel'); b.box(p.x + x, p.z + z, 6, 6, 1.1, h % 1 ? '#e2574c' : '#f0a63c', h, 'cap'); b.spot(p.x + x, p.z + z, h + 1.1); }
+    for (const [x, z] of [[0, 0], [15, -2], [-13, -13], [2, 18], [-15, 13], [2, -17]]) b.pads.push([p.x + x, p.y, p.z + z]);
+    b.house(p.x + 1, p.z + 7, 6, 6, 3, 'ew', '#f1e7d6', '#e2574c', false);
+    b.chest(p.x - 9, p.z - 3); b.chest(p.x + 8, p.z - 6); b.scatter(9, p.x, p.z, 3, 23, (x, z) => b.spot(x, z), 1);
+  }
+  {
+    const p = at(9); // Honk Harbor: warehouses, containers and a long pier with a boat
+    b.house(p.x + 8, p.z - 11, 9, 7, 4, 'ew', '#5f93b8', '#e8ecef'); b.house(p.x + 9, p.z + 11, 9, 7, 4, 'ns', '#d06a4e', '#e8ecef');
+    const cols = ['#d5503a', '#3f7fd0', '#e6a92e', '#4aa36a'];
+    for (const [x, z, n] of [[-5, -14, 2], [-6, -8, 1], [-5, 12, 2], [-7, 6, 1], [0, 0, 1]] as const) for (let k = 0; k < n; k++) b.box(p.x + x, p.z + z, 6, 2.4, 2.4, cols[(k + z + 20) % 4], k * 2.4);
+    b.y = 1; b.box(p.x - 29, p.z, 36, 3.4, 0.4, '#a5754a', 0); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) b.box(p.x - 14 - i * 6, p.z + s * 1.7, 0.4, 0.4, 4.6, '#7a5334', -3.4);
+    b.box(p.x - 42, p.z + 6, 12, 5, 2.4, '#e9ecef', -1.5); b.box(p.x - 44, p.z + 6, 4, 3.4, 2.4, '#d5503a', 0.9); b.chest(p.x - 39.5, p.z + 6, 0.9); b.spot(p.x - 30, p.z, 0.4); b.spot(p.x - 38, p.z, 0.4);
+    b.y = p.y; b.scatter(6, p.x, p.z, 3, 20, (x, z) => b.crate(x, z, 1.2)); b.scatter(7, p.x, p.z, 3, 20, (x, z) => b.spot(x, z), 1);
+  }
+  // little stops between the places
+  for (const [x, z, c, f] of [[-30, -92, '#8a5f3e', '#6a4630'], [46, -44, '#d8c8a0', '#a4583a'], [62, 34, '#b98f62', '#6a8f4a'], [-22, 34, '#6fa3c8', '#4c5560'], [-128, -46, '#c79a5e', '#a4583a'], [-52, 112, '#e6c878', '#c0392f'], [62, 132, '#e2b27a', '#8fae4a'], [142, 40, '#d79a62', '#b4693f']] as const) {
+    b.y = b.h(x, z);
+    let lo = b.y; for (const [u, v] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) lo = Math.min(lo, b.h(x + u, z + v));
+    b.y = lo; b.house(x, z, 7, 6, 3.5, 'ns', c, f, false);
+  }
+  // the wilds: trees, rocks, chests and loot
+  const inTown = (x: number, z: number) => PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 1);
+  b.scatter(520, 0, 0, 10, 178, (x, z) => {
+    const bio = biomeAt(x, z);
+    if (inTown(x, z) && bio !== 'mush') return;
+    if (r() < 0.14) { b.rock(x, z, 0.8 + r() * 1.7, bio === 'desert' ? '#c08a58' : bio === 'snow' ? '#a9b6c4' : '#8f8c88'); return; }
+    const y = b.h(x, z);
+    const k: Tree = bio === 'snow' ? 'pine' : bio === 'desert' ? 'cactus' : bio === 'mush' ? 'mush' : bio === 'sand' || y < 1.8 ? 'palm' : bio === 'junk' ? 'dead' : bio === 'rock' || y > 14 ? 'pine' : 'round';
+    b.tree(x, z, k, k === 'cactus' ? 2.2 + r() : k === 'mush' ? 1.8 + r() * 1.6 : k === 'palm' ? 4 + r() * 1.5 : 3 + r() * 1.6);
+  }, 2.6);
+  b.scatter(16, 0, 0, 25, 165, (x, z) => { if (!inTown(x, z)) { b.y = b.h(x, z); b.chest(x, z); } }, 1.6);
+  b.scatter(60, 0, 0, 20, 172, (x, z) => { if (!inTown(x, z)) { b.y = b.h(x, z); b.spot(x, z); } }, 1);
+}
+
+const CELL = 8;
+const cellKey = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
+
+export class World {
+  boxes: Box[]; deco: Box[]; trees: TreeAt[]; chests: [number, number, number][]; spots: [number, number, number][]; pads: [number, number, number][];
+  heights = new Float32Array((GN + 1) * (GN + 1));
+  private grid = new Map<number, number[]>();
+
+  constructor() {
+    for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) this.heights[j * (GN + 1) + i] = shape(i * GRID - GHALF, j * GRID - GHALF);
+    const b = new Builder((x, z) => this.height(x, z), rng(4242));
+    build(b);
+    this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads;
+    this.boxes.forEach((bx, i) => {
+      for (let cx = Math.floor((bx.x0 - 1) / CELL); cx <= Math.floor((bx.x1 + 1) / CELL); cx++) for (let cz = Math.floor((bx.z0 - 1) / CELL); cz <= Math.floor((bx.z1 + 1) / CELL); cz++) {
+        const k = cellKey(cx, cz), l = this.grid.get(k);
+        if (l) l.push(i); else this.grid.set(k, [i]);
+      }
+    });
+    // nothing may sit inside a wall: drop any chest or loot spot that ended up in one
+    const free = ([x, y, z]: [number, number, number]) => !this.solid(x, y + 0.4, z) && !this.blocked(x, z, y, 0.2);
+    this.chests = b.chests.filter(free); this.spots = b.spots.filter(free);
+  }
+
+  private near(x: number, z: number) { return this.grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE; }
+
+  /** The height of the ground, not counting boxes (below 0 is under the sea). Matches the drawn triangles. */
+  height(x: number, z: number) {
+    const gx = Math.max(0, Math.min(GN - 0.001, (x + GHALF) / GRID)), gz = Math.max(0, Math.min(GN - 0.001, (z + GHALF) / GRID));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, o = j * (GN + 1) + i, h = this.heights;
+    const a = h[o], b = h[o + 1], c = h[o + GN + 1], d = h[o + GN + 2];
+    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  }
+
+  /** What feet at height y would stand on at (x, z): the ground, the sea (you swim) or the top of a box. */
+  floorAt(x: number, z: number, y: number, r = 0.15) {
+    let f = Math.max(SWIM_Y, this.height(x, z));
+    for (const i of this.near(x, z)) {
+      const b = this.boxes[i];
+      if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 <= y + STEP_UP && b.y1 > f) f = b.y1;
+    }
+    return f;
+  }
+
+  inWater(x: number, z: number, y: number) { return y < -0.35 && this.height(x, z) < -0.35; }
+
+  /** Would a person with feet at y bump into something at (x, z)? */
+  blocked(x: number, z: number, y: number, r = PLAYER_R) {
+    if (x * x + z * z > EDGE * EDGE) return true;
+    for (const i of this.near(x, z)) {
+      const b = this.boxes[i];
+      if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 > y + STEP_UP && b.y0 < y + PLAYER_H) return true;
+    }
+    return false;
+  }
+
+  ceiling(x: number, z: number, y: number) {
+    for (const i of this.near(x, z)) {
+      const b = this.boxes[i];
+      if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && b.y0 >= y + 0.5 && b.y0 < y + PLAYER_H + 0.1) return true;
+    }
+    return false;
+  }
+
+  solid(x: number, y: number, z: number) {
+    if (y < this.height(x, z)) return true;
+    for (const i of this.near(x, z)) {
+      const b = this.boxes[i];
+      if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1) return true;
+    }
+    return false;
+  }
+
+  /** How far along a ray (unit direction) until it hits the ground or a box, up to max. */
+  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number) {
+    let best = max;
+    // the ground: small steps, then halve the last one. Nothing on the island is higher than 32.
+    if (oy < 34 || dy < 0) {
+      let t = oy > 32 ? (oy - 32) / -dy : 0, prev = t;
+      while (t < max) {
+        const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t;
+        const over = y - this.height(x, z);
+        if (over < 0) {
+          let a = prev, b = t;
+          for (let k = 0; k < 7; k++) { const m = (a + b) / 2; if (oy + dy * m < this.height(ox + dx * m, oz + dz * m)) b = m; else a = m; }
+          best = b; break;
+        }
+        if (y > 34 && dy >= 0) break;
+        prev = t; t += Math.max(0.6, over * 0.5);
+      }
+    }
+    // boxes: walk the grid cells the ray goes through
+    const ix = Math.abs(dx) < 1e-9 ? 0 : 1 / dx, iy = Math.abs(dy) < 1e-9 ? 0 : 1 / dy, iz = Math.abs(dz) < 1e-9 ? 0 : 1 / dz;
+    let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
+    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+    let tx = ix ? ((cx + (dx > 0 ? 1 : 0)) * CELL - ox) * ix : Infinity, tz = iz ? ((cz + (dz > 0 ? 1 : 0)) * CELL - oz) * iz : Infinity;
+    const ddx = ix ? CELL * Math.abs(ix) : Infinity, ddz = iz ? CELL * Math.abs(iz) : Infinity;
+    for (let from = 0; from <= best;) {
+      for (const i of this.grid.get(cellKey(cx, cz)) ?? NONE) {
+        const b = this.boxes[i];
+        let t0 = 0, t1 = best;
+        if (!ix) { if (ox < b.x0 || ox > b.x1) continue; } else { const p = (b.x0 - ox) * ix, q = (b.x1 - ox) * ix; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+        if (!iy) { if (oy < b.y0 || oy > b.y1) continue; } else { const p = (b.y0 - oy) * iy, q = (b.y1 - oy) * iy; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+        if (!iz) { if (oz < b.z0 || oz > b.z1) continue; } else { const p = (b.z0 - oz) * iz, q = (b.z1 - oz) * iz; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+        if (t0 < best) best = t0;
+      }
+      if (tx < tz) { from = tx; tx += ddx; cx += sx; } else { from = tz; tz += ddz; cz += sz; }
+      if (from === Infinity) break;
+    }
+    return best;
+  }
+
+  /** The name of the place at (x, z), or ''. */
+  placeAt(x: number, z: number) { return PLACES.find((p) => Math.hypot(x - p.x, z - p.z) < p.r + 6) ?? null; }
+}
+const NONE: number[] = [];
+
+let shared: World | null = null;
+/** The island never changes, so the host and the screen share one. */
+export const island = () => (shared ??= new World());
+
+export interface Body { x: number; y: number; z: number; vy: number; ground: boolean }
+
+/** Moves someone on foot: walk (mx, mz is a direction up to length 1), jump, swim, fall, and slide along walls. */
+export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, speed: number, dt: number) {
+  const wet = w.inWater(b.x, b.z, b.y);
+  if (wet) speed *= 0.6;
+  const dx = mx * speed * dt, dz = mz * speed * dt;
+  if (dx || dz) {
+    if (!w.blocked(b.x + dx, b.z + dz, b.y)) { b.x += dx; b.z += dz; }
+    else if (dx && !w.blocked(b.x + dx, b.z, b.y)) b.x += dx;
+    else if (dz && !w.blocked(b.x, b.z + dz, b.y)) b.z += dz;
+  }
+  const f = w.floorAt(b.x, b.z, b.y);
+  let pad = false;
+  if (b.ground) for (const [px, py, pz] of w.pads) if (Math.abs(b.y - py) < 0.8 && Math.hypot(b.x - px, b.z - pz) < 1.3) { b.vy = 19; b.ground = false; pad = true; }
+  if (!pad && jump && b.ground) { b.vy = JUMP; b.ground = false; }
+  if (b.ground && b.vy <= 0 && b.y - f < STEP_UP) { b.y = f; b.vy = 0; return pad; }
+  b.vy -= GRAV * dt;
+  if (b.vy > 0 && w.ceiling(b.x, b.z, b.y)) b.vy = 0;
+  b.y += b.vy * dt;
+  if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; } else b.ground = false;
+  return pad;
+}
+
+/** How you're getting about. */
+export const MODE = { ship: 0, dive: 1, glide: 2, foot: 3 } as const;
+export const GLIDE_AT = 24;
+
+/** Falling from the airship: diving, then floating down under balloons. Returns the mode you're in afterwards. */
+export function fall(w: World, b: Body, mode: number, mx: number, mz: number, fast: boolean, dt: number): number {
+  const sp = mode === MODE.dive ? 15 : 12;
+  const nx = b.x + mx * sp * dt, nz = b.z + mz * sp * dt;
+  if (!w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
+  const f = w.floorAt(b.x, b.z, b.y);
+  const want = mode === MODE.dive ? (fast ? -34 : -22) : -6;
+  b.vy += (want - b.vy) * Math.min(1, dt * 3.5);
+  b.y += b.vy * dt;
+  if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; return MODE.foot; }
+  b.ground = false;
+  return mode === MODE.dive && b.y - f < GLIDE_AT ? MODE.glide : mode;
+}

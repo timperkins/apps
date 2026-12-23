@@ -11,6 +11,7 @@
     "escape-check": "esbuild scripts/escape-levels.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.escape.mjs && node node_modules/.escape.mjs",
     "netsim": "esbuild scripts/netsim.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.netsim.mjs && node node_modules/.netsim.mjs",
     "battle-check": "esbuild scripts/battle-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.battle.mjs && node node_modules/.battle.mjs",
+    "royale-check": "esbuild scripts/royale-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.royale.mjs && node node_modules/.royale.mjs",
     "mine-check": "esbuild scripts/mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mine.mjs && node node_modules/.mine.mjs",
     "plaque-check": "esbuild scripts/plaque-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.plaque.mjs && node node_modules/.plaque.mjs",
     "updates": "node scripts/updates.mjs",

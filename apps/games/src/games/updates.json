@@ -1727,5 +1727,15 @@
     "t": "Add Gem Grotto, Beat Bop, Brick Blitz, Box Bunny and Waddle Road"
    }
   ]
+ },
+ "build-royale": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "A battle royale with no building: one big island, 21 weapons and items, slots 1 to 5, bots and online play",
+    "pr": 596
+   }
+  ]
  }
 }

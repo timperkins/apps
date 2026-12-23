@@ -144,6 +144,21 @@ From Tim's handwritten page. Code in `src/games/miners-go/`: every number (ores,
 - **Goal**: a 1 with 100 zeros (a googol) of money. The bar under the money counts the zeros.
 - Testing on a computer: `npm run dev`, then `window.__mg` in the console is the game state (only in dev).
 
+## Build Royale
+
+Tim's ask: "make a game on games.trom.dev like battle all the guns and weapons but you can't build like in Fortnite and make it so you can click on the keyboard slot you want to switch to, for example 1 2 3 4 and 5." A battle royale on one big island with no building at all; the island, names, characters and weapons are our own. Code in `src/games/build-royale/`: the island (height map, ten named places, houses, trees, chests, loot spots) and moving, falling and floating in `world.ts`; weapons, slots, loot, the storm, rounds and bots in `sim.ts` (no DOM in either, so `Host` runs headless); models in `models.ts` (people come from Zombie Invasion's `models.ts`, made short and round); drawing in `render.ts`; links and the online list in `net.ts` (Firestore `hosts` with `game: 'build-royale'`, PeerJS prefix `trom-royale-`); sounds in `audio.ts`; screens, the map and controls in `index.ts`.
+
+- **A round** (about 3 to 6 minutes): everyone rides the **Sky Whale** across the island, jumps (Space), dives, then floats down under balloons. Five storm circles (`RINGS`), each inside the last. Last one standing wins, then the next round starts by itself.
+- **Five slots**: 1 to 5 (number row or number pad), the mouse wheel, Q, or a click or tap on the slot. The mouse is locked while you play, so **Tab** lets go of it to click slots; dragging one onto another swaps them.
+- **Weapons** (`WEAPONS`): 18 to find (sword, Bonk Hammer, pistol, Thunder Revolver, Buzz Blaster, Rumble Rifle, Triple Tapper, two shotguns, Scout Rifle, Eagle Sniper, Mega Minigun, crossbow, flamethrower, laser, freeze ray, Bounce Launcher, Rocket Launcher), plus Boom Bombs, Shield Juice and Med Kits. Five rarities: each step up is 7% more damage and a 7% quicker reload. Guns have a magazine and reload from one shared 📦 ammo pool, like Battle's.
+- **Shields** soak up damage before health, except from the storm. Head hits do more.
+- **Balloon crates** with top loot float into the next circle as circles 2 to 4 begin.
+- **Bots** fill up to 24 (the host picks 2 to 32, and Easy, Normal or Tough, in ☰). They only pick close fights at first, so the start is for looting.
+- **Multiplayer** (Tim's ⚙️ Settings rule): auto-join, or a lobby in Lobby mode; up to 12 people. Someone who joins mid-round takes over a bot. 📱 Invite shows a QR code (`games.trom.dev/?royale=CODE#build-royale`). Party tickets work.
+- The island never changes, so nothing about it goes over the network. It's drawn in merged 54 m chunks, and loot and people are only drawn when they're near.
+- Profiles get "Wins", "Knockouts", "Rounds played" and "Most knockouts in a round".
+- `npm run royale-check` checks every place has loot, plays bots-only rounds to a winner, and tests the slots, reloading, healing and dropping. In dev, or with `?ritest`, `window.__ri` has test helpers.
+
 ## Battle
 
 From Tim's handwritten page: "make a new game called Battle where you have 20 maps and you join a player to fight. You have nothing but you can pick up items (on the ground or in scattered chests) like sword, bazooka, flamethrower, crossbow etc. For gun types you pick up ammo (all the same): 1 ammo could be 6 shots for bazooka/rocket launcher but 60 shots for gun." Code in `src/games/battle/`: the 20 maps (boxes you can't walk through but can stand on, chests, loot spots, spawns, lava and water) and moving around in them in `maps.ts`, the weapons, ammo, loot, chests, rounds, the storm and the bots in `sim.ts` (no DOM, so `Host` runs headless), weapon, chest and map models in `models.ts` (people come from Zombie Invasion's `models.ts`), drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'battle'`, PeerJS prefix `trom-battle-`), sounds in `audio.ts`, screens and controls in `index.ts`.
