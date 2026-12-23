@@ -946,8 +946,61 @@ export const LOOKS = {
   guard: { kind: 'robot', scale: 0.95, main: '#7b808c', dark: '#33353f', trim: '#a8452f', eye: '#ff5a3c' },
   shooter: { kind: 'robot', scale: 0.9, main: '#5f7480', dark: '#2b323a', trim: '#3f8f8a', eye: '#4dffc8' },
   brute: { kind: 'robot', scale: 1.35, main: '#6a5a62', dark: '#2d262c', trim: '#c2782d', eye: '#ffb02e', bulk: 1.35 },
+  shield: { kind: 'robot', scale: 1.02, main: '#5d626c', dark: '#24262c', trim: '#3f5f94', eye: '#6ab8ff', bulk: 1.12 },
+  bomber: { kind: 'robot', scale: 0.98, main: '#6e6a4e', dark: '#2a2920', trim: '#c79a2e', eye: '#ffd24a', bulk: 1.2 },
+  knight: { kind: 'robot', scale: 1.12, main: '#26262c', dark: '#121215', trim: '#7a1a1c', eye: '#ff2a1e', cape: '#4a0e14' },
+  prisoner: { kind: 'human', scale: 0.88, main: '#8a6f4e', dark: '#4a3b2c', trim: '#b39a6a', skin: '#a8714e', hair: '#2b1b12', eye: '#4a3322' },
+  champion: { kind: 'human', scale: 0.96, main: '#8d7f68', dark: '#2a2724', trim: '#c79a3c', skin: '#c99272', hair: '#5a3c26', eye: '#3f6f96', armor: true, cape: '#b08a34' },
   chambu: { kind: 'human', scale: 1.22, main: '#26202c', dark: '#17141c', trim: '#4a4653', eye: '#ff3a2e', armor: true, bulk: 1.12, cape: '#5e1420', hood: '#1f1a26', horns: 2 },
 } satisfies Record<string, Look>;
+
+/** A tall shield, held in front. */
+export function makeShield(): THREE.Group {
+  const g = new THREE.Group();
+  const s = add(g, new THREE.CylinderGeometry(0.62, 0.62, 1.25, 20, 1, true, -0.55, 1.1), mat('#7c828d', 0.75, 0.4, false, 'panel').clone(), 0, 0, -0.42);
+  (s.material as THREE.Material).side = THREE.DoubleSide;
+  for (const y of [-0.62, 0.62]) add(g, new THREE.TorusGeometry(0.62, 0.025, 6, 20, 1.1), mat('#33363d', 0.8, 0.4), 0, y, -0.42).rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.55);
+  add(g, box(0.3, 0.05, 0.03), neon('#6ab8ff'), 0, 0.3, 0.21, false);
+  return g;
+}
+
+/** A machine that builds robots until it's broken. */
+export function makeMaker(): THREE.Group {
+  const g = new THREE.Group();
+  const dark = mat('#2b2d34', 0.7, 0.5, false, 'panel');
+  const steel = mat('#7c818b', 0.8, 0.4, false, 'panel');
+  add(g, cyl(0.85, 1.05, 0.4, 8), dark, 0, 0.2, 0);
+  add(g, cyl(0.5, 0.62, 1.5, 8), steel, 0, 1.1, 0);
+  add(g, cyl(0.72, 0.5, 0.35, 8), dark, 0, 1.95, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    add(g, box(0.16, 1.7, 0.16), dark, Math.cos(a) * 0.72, 1, Math.sin(a) * 0.72);
+    add(g, box(0.1, 0.9, 0.1), neon('#ff5a2e'), Math.cos(a + 0.785) * 0.57, 1.1, Math.sin(a + 0.785) * 0.57, false);
+  }
+  const ring = add(g, new THREE.TorusGeometry(0.62, 0.05, 8, 28), neon('#ff8a3c'), 0, 2.3, 0, false);
+  ring.rotation.x = Math.PI / 2;
+  ring.name = 'spin';
+  const gl = glow('#ff6a2e', 2.6, 0.5);
+  gl.position.y = 2.2;
+  g.add(gl);
+  return g;
+}
+
+/** Bars of light around a prisoner. */
+export function makeCage(): THREE.Group {
+  const g = new THREE.Group();
+  const dark = mat('#2b2d34', 0.7, 0.5, false, 'panel');
+  add(g, cyl(0.85, 0.95, 0.2, 20), dark, 0, 0.1, 0);
+  add(g, cyl(0.9, 0.8, 0.22, 20), dark, 0, 2.15, 0);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    add(g, cyl(0.022, 0.022, 1.95, 6), neon('#5ac8ff'), Math.cos(a) * 0.76, 1.12, Math.sin(a) * 0.76, false);
+  }
+  const gl = glow('#4ab0ff', 2.4, 0.3);
+  gl.position.y = 1.1;
+  g.add(gl);
+  return g;
+}
 
 export function makeDrone(eye: C = '#ff5a3c'): THREE.Group {
   const g = new THREE.Group();

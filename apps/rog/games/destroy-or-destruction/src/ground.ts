@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import type { Sfx } from './audio';
 import { disposeScene, Fx, glow } from './fx';
 import type { Input } from './input';
-import { LOOKS, makeBaton, makeDrone, makeGun, makePlayerShip, makeSaber, makeStick, add, box, mat, neon, Rig, type Action, type Blade, type Look } from './models';
+import { LOOKS, makeBaton, makeCage, makeDrone, makeMaker, makeShield, makeGun, makePlayerShip, makeSaber, makeStick, add, box, mat, neon, Rig, type Action, type Blade, type Look } from './models';
 import { buildPlace, lights, sky, Specks, type Gate, type Solid } from './places';
 import { count, type Save } from './save';
-import type { BossDef, Foe, GroundDef, Move } from './story';
+import { arenaWave, type BossDef, type Foe, type GroundDef, type Move, type Thing } from './story';
 import type { Ui } from './ui';
 
 export interface Ctx {
@@ -41,6 +41,9 @@ const FOES: Record<Foe, { hp: number; speed: number; range: number; windup: numb
   shooter: { hp: 5, speed: 2.6, range: 8, windup: 0.7, rest: 1.5, r: 0.45 },
   drone: { hp: 3, speed: 3.4, range: 6.5, windup: 0.6, rest: 1.4, r: 0.4 },
   brute: { hp: 18, speed: 2.1, range: 2.6, windup: 1.05, rest: 1.5, r: 0.75 },
+  shield: { hp: 9, speed: 2.5, range: 1.95, windup: 0.85, rest: 1.2, r: 0.5 },
+  bomber: { hp: 7, speed: 2.3, range: 8, windup: 0.85, rest: 2.4, r: 0.5 },
+  knight: { hp: 15, speed: 3.7, range: 2.3, windup: 0.6, rest: 1, r: 0.5 },
 };
 
 export class Enemy {
@@ -54,6 +57,8 @@ export class Enemy {
   cool = rnd(0.4, 1.4);
   rig?: Rig;
   drone?: THREE.Group;
+  /** Set for things that stand still and get broken. */
+  thing?: Thing;
   root: THREE.Object3D;
   /** Seconds left of burning and slowness. */
   burn = 0;
@@ -74,8 +79,16 @@ export class Enemy {
   /** Past half health, and has said so. */
   angry = false;
 
-  constructor(public kind: Foe | 'boss', tough: number, boss?: BossDef) {
+  constructor(public kind: Foe | Thing | 'boss', tough: number, boss?: BossDef) {
     this.boss = boss;
+    if (kind === 'maker' || kind === 'cage') {
+      this.thing = kind;
+      this.hp = this.max = kind === 'maker' ? Math.round(16 * tough) : Math.round(7 * tough);
+      this.r = 0.95;
+      this.root = kind === 'maker' ? makeMaker() : makeCage();
+      this.state = 'chase';
+      return;
+    }
     if (kind === 'boss' && boss) {
       this.rig = new Rig(boss.look);
       this.rig.hold(makeSaber(boss.blade, 1.35, boss.double));
@@ -92,15 +105,22 @@ export class Enemy {
       else {
         this.rig = new Rig(LOOKS[kind as Exclude<Foe, 'drone'>] as Look);
         if (kind === 'shooter') this.rig.handL.add(makeGun('#4dffc8', true));
+        else if (kind === 'bomber') this.rig.handL.add(makeGun('#ffd24a', true));
+        else if (kind === 'knight') this.rig.hold(makeSaber('#ff2a1e', 1.15));
         else if (kind === 'trainer') this.rig.hold(makeStick());
-        else this.rig.hold(makeBaton(kind === 'brute' ? '#ffb02e' : '#ff5a3c'));
+        else this.rig.hold(makeBaton(kind === 'brute' ? '#ffb02e' : kind === 'shield' ? '#6ab8ff' : '#ff5a3c'));
+        if (kind === 'shield') {
+          const s = makeShield();
+          s.position.set(0.12, 0.28, 0.34);
+          this.rig.root.add(s);
+        }
       }
     }
     this.max = this.hp;
     this.root = this.rig?.root ?? this.drone!;
   }
   get height() {
-    return this.drone ? 1.4 : 1.1 * (this.rig?.look.scale ?? 1);
+    return this.drone ? 1.4 : this.thing ? 1.2 : 1.1 * (this.rig?.look.scale ?? 1);
   }
 }
 
@@ -197,12 +217,19 @@ export class Ground implements Mode {
   enemies: Enemy[] = [];
   private bolts: Bolt[] = [];
   private hazards: Hazard[] = [];
+  private freed: { rig: Rig; t: number }[] = [];
+  private captives = new Map<Enemy, Rig>();
+  private told = false;
+  /** Arena waves beaten. */
+  waves = 0;
+  onRoom: (room: number) => void = () => {};
   private hearts: { m: THREE.Group; t: number }[] = [];
   private trails = new Map<Enemy, Trail[]>();
   private bossLight = new THREE.PointLight('#fff', 0, 9);
   /** The boss's entrance: seconds since it began, or -1. */
   private intro = -1;
   private star?: Enemy;
+  private metered = false;
   private again: boolean;
 
   room = 0;
@@ -254,19 +281,21 @@ export class Ground implements Mode {
     this.stickMode = !!opts.young;
     this.n = save.planets;
     this.cutter = this.hasGun = save.chapter === 'planets';
-    this.maxHp = 5 + count(save, 'heart') * 2 + Math.floor(this.n / 3) + (opts.extra ?? 0);
+    this.maxHp = 5 + count(save, 'heart') * 2 + Math.floor(this.n / 3) + (opts.extra ?? 0) + (save.finale ? 3 : 0);
     this.hp = this.maxHp;
     const g = count(save, 'guard');
     this.guardCost = 0.22 / (1 + g * 0.7);
     this.window = 0.3 + g * 0.07;
     this.dmg = opts.young ? 1 : (2 + count(save, 'saber') + (this.cutter ? 1 : 0) + (this.n > 1 ? 1 : 0) + (this.n > 6 ? 1 : 0)) * (this.n > 9 ? 2 : 1);
 
-    this.rig = new Rig((opts.young ? LOOKS.boy : LOOKS.hero) as Look);
+    this.rig = new Rig((opts.young ? LOOKS.boy : save.finale ? LOOKS.champion : LOOKS.hero) as Look);
     this.rig.hold(opts.young ? makeStick() : makeSaber(save.color, this.n > 0 ? 1.6 : 1.2, this.n > 6));
     if (this.hasGun) this.rig.handL.add(makeGun('#ff5a3c'));
     // make every body in this level now, so nothing stutters mid-fight
     for (const k of new Set(def.rooms.flatMap((r) => r.waves.flat()))) if (k !== 'drone') new Rig(LOOKS[k] as Look);
-    if (def.boss) new Rig(def.boss.look);
+    for (const b of [def.boss, ...def.rooms.map((r) => r.boss)]) if (b) new Rig(b.look);
+    if (def.endless) for (const k of ['guard', 'shooter', 'shield', 'bomber', 'brute', 'knight'] as const) new Rig(LOOKS[k] as Look);
+    if (def.rooms.some((r) => r.things?.kind === 'cage')) new Rig(LOOKS.prisoner as Look);
     if (def.boss?.moves.includes('adds')) for (const k of ['guard', 'shooter'] as const) new Rig(LOOKS[k] as Look);
     this.scene.add(this.rig.root, this.glowLight, this.bossLight);
     this.trail = new Trail(this.scene, this.rig, this.rig.blades[0]);
@@ -371,6 +400,9 @@ export class Ground implements Mode {
     this.view(dt);
     const boss = this.enemies.find((e) => e.boss);
     if (boss) this.ctx.ui.meter(boss.boss!.name, boss.hp / boss.max, true);
+    else if (this.metered) this.ctx.ui.meter(null);
+    this.metered = !!boss;
+    this.free(dt);
   }
 
   /** The boss walks out and lights its blades while the camera moves in close. */
@@ -776,14 +808,83 @@ export class Ground implements Mode {
 
   // ---------- enemies ----------
 
-  spawn(kind: Foe | 'boss', x: number, z: number, boss?: BossDef): Enemy {
+  spawn(kind: Foe | Thing | 'boss', x: number, z: number, boss?: BossDef): Enemy {
     const e = new Enemy(kind, this.def.tough, boss);
     e.pos.set(x, 0, z);
     this.scene.add(e.root);
     this.enemies.push(e);
-    if (e.rig && kind !== 'shooter') this.trails.set(e, e.rig.blades.map((b) => new Trail(this.scene, e.rig!, b)));
+    if (e.rig?.weapon) this.trails.set(e, e.rig.blades.map((b) => new Trail(this.scene, e.rig!, b)));
     this.fx.ring(t1.set(x, 0.06, z), 1.3, boss?.blade ?? '#ff8a5a', 0.6);
     return e;
+  }
+  /** Machines and cages stand spread over the room. */
+  private place(kind: Thing, i: number, n: number) {
+    const room = this.def.rooms[this.room];
+    const w = this.def.width / 2 - 2.6;
+    const x = n === 1 ? 0 : (i % 2 ? 1 : -1) * w * (i > 1 ? 0.75 : 1);
+    const z = this.starts[this.room] - room.len * (0.4 + (Math.floor(i / 2) * 0.34 + (i % 2) * 0.12));
+    const e = this.spawn(kind, x, z);
+    e.cool = 3 + i * 2;
+    if (kind === 'cage') {
+      const r = new Rig(LOOKS.prisoner as Look);
+      r.root.position.set(x, 0.2, z);
+      this.scene.add(r.root);
+      this.captives.set(e, r);
+    }
+  }
+  private still(e: Enemy, dt: number) {
+    e.root.position.copy(e.pos);
+    if (e.state === 'dead') {
+      e.root.scale.multiplyScalar(Math.exp(-12 * dt));
+      return;
+    }
+    // solid: you can't stand inside it
+    const gap = dist(e.pos, this.pos);
+    if (gap < e.r + 0.4 && gap > 0.01) {
+      this.pos.x = e.pos.x + ((this.pos.x - e.pos.x) / gap) * (e.r + 0.4);
+      this.pos.z = e.pos.z + ((this.pos.z - e.pos.z) / gap) * (e.r + 0.4);
+    }
+    // shakes when it's hit
+    e.slow = Math.max(0, e.slow);
+    if (e.spark > 0) {
+      e.spark -= dt;
+      e.root.position.x += Math.sin(this.time * 70) * 0.05;
+    }
+    const spin = e.root.getObjectByName('spin');
+    if (spin) spin.position.y = 2.3 + Math.sin(this.time * 3) * 0.12;
+    this.captives.get(e)?.pose(dt, 0, 'none', 0);
+    if (e.thing !== 'maker') return;
+    e.cool -= dt;
+    if (e.cool > 0) return;
+    e.cool = 7.5;
+    if (this.enemies.filter((o) => !o.thing && o.state !== 'dead').length > 3) return;
+    const b = this.spawn(Math.random() < 0.7 ? 'guard' : 'shooter', e.pos.x * 0.7, e.pos.z + 1.7);
+    b.hp = b.max = Math.ceil(b.max * 0.7);
+    this.fx.fireball(t1.copy(e.pos).setY(2.2), 3, '#ff8a3c', 0.4);
+    this.ctx.sfx.door();
+  }
+  private things() {
+    const want = this.def.rooms[this.room].things;
+    if (!want) return;
+    const left = this.enemies.filter((e) => e.thing && e.state !== 'dead').length;
+    this.ctx.ui.objective(left ? `${want.kind === 'cage' ? 'Free the prisoners' : 'Break the robot makers'}: ${want.n - left} of ${want.n}` : 'Beat the robots!');
+  }
+  /** Prisoners run home. */
+  private free(dt: number) {
+    this.freed = this.freed.filter((f) => {
+      f.t += dt;
+      const r = f.rig.root;
+      if (f.t > 0.7) {
+        r.position.z += 5 * dt;
+        r.position.x += (0 - r.position.x) * dt * 0.6;
+        r.position.y = 0;
+        r.rotation.y = 0;
+      }
+      f.rig.pose(dt, f.t > 0.7 ? 1 : 0, 'none', 0);
+      if (f.t < 4) return true;
+      this.scene.remove(r);
+      return false;
+    });
   }
   private stun(e: Enemy, secs: number) {
     if (e.state === 'dead') return;
@@ -796,6 +897,18 @@ export class Ground implements Mode {
     if (e.state === 'dead' || e.state === 'drop') return;
     const open = e.state === 'stun' || e.state === 'rest';
     const p = t1.copy(e.pos).setY(e.height).clone();
+    if (e.thing) e.spark = 0.25;
+    if (e.kind === 'shield' && (e.state === 'chase' || e.state === 'windup') && Math.abs(wrap(Math.atan2(src.x - e.pos.x, src.z - e.pos.z) - e.face)) < 1.15) {
+      // hits from the front stop at the shield
+      this.ctx.sfx.block();
+      this.fx.burst(p, '#bfe4ff', 8, 5, 0.05, 0.3);
+      e.cool = Math.min(e.cool, 0.3);
+      if (!this.told) {
+        this.told = true;
+        this.ctx.ui.banner('Shield robot!', 'Block its hit, then strike. Or dodge behind it');
+      }
+      return;
+    }
     if (e.boss) {
       if (e.state === 'move' && (e.move === 'slam' || e.move === 'blink')) return;
       if (!open) {
@@ -807,7 +920,7 @@ export class Ground implements Mode {
           if (e.state === 'chase') e.cool = Math.min(e.cool, 0.35);
         }
       } else if (e.state === 'stun') d *= 1.4;
-    } else if (melee && open === false && e.kind !== 'brute' && e.state !== 'stun') {
+    } else if (melee && open === false && !e.thing && e.kind !== 'brute' && e.state !== 'stun') {
       e.pos.addScaledVector(t2.copy(e.pos).sub(src).setY(0).normalize(), 0.35);
       // a hit during the windup knocks the attack out of small robots
       if (e.state === 'windup' && e.t < 0.45) {
@@ -824,8 +937,8 @@ export class Ground implements Mode {
       this.fx.burst(p, this.stickMode ? '#ffe0a8' : '#ffd27a', 10, 5, 0.07, 0.4);
       this.fx.fireball(p, 1.3, this.rig.weapon!.color, 0.14);
       if (this.saber) {
-        if (this.n > 2) e.burn = 3;
-        if (this.n > 5) e.slow = 2;
+        if (this.n > 2 && !e.thing) e.burn = 3;
+        if (this.n > 5 && !e.thing) e.slow = 2;
         if (this.n > 7) this.zap(e);
       }
     }
@@ -867,10 +980,25 @@ export class Ground implements Mode {
       this.ctx.sfx.boom();
       if (this.hp < this.maxHp && !this.safe && Math.random() < 0.28) this.dropHeart(e.pos);
     }
+    if (e.thing) {
+      const r = this.captives.get(e);
+      if (r) {
+        this.captives.delete(e);
+        this.freed.push({ rig: r, t: 0 });
+        this.text(e.pos, 'THANK YOU!', '#8affb0', 2.6);
+        this.ctx.sfx.good();
+        this.dropHeart(e.pos);
+      } else this.fx.explode(p, 1.4);
+      this.things();
+    }
     this.onKill();
   }
 
   private enemy(e: Enemy, dt0: number) {
+    if (e.thing) {
+      e.t += dt0;
+      return this.still(e, dt0);
+    }
     e.slow -= dt0;
     const dt = e.slow > 0 ? dt0 * (e.boss ? 0.78 : 0.5) : dt0;
     e.t += dt;
@@ -926,7 +1054,8 @@ export class Ground implements Mode {
       lift = r.lift ?? 0;
     } else {
       const f = FOES[e.kind as Foe];
-      const ranged = e.kind === 'shooter' || e.kind === 'drone';
+      const w2 = f.windup * 0.35;
+      const ranged = e.kind === 'shooter' || e.kind === 'drone' || e.kind === 'bomber';
       if (e.state === 'chase') {
         e.cool -= dt;
         face(7);
@@ -955,7 +1084,14 @@ export class Ground implements Mode {
         }
         if (e.t >= w) {
           e.t = 0;
-          if (ranged) {
+          if (e.kind === 'bomber') {
+            // a bomb that lands where you're standing, and one where you might run
+            this.circle(V().copy(this.pos), 2, 1.15, 1, true, e);
+            const p = V().copy(this.pos).add(t2.set(rnd(-3, 3), 0, rnd(-3, 3)));
+            this.collide(p, 0.5, false);
+            this.circle(p, 1.7, 1.35, 1, true, e);
+            e.state = 'rest';
+          } else if (ranged) {
             this.fire(e, 0, e.kind === 'drone' ? 8.5 : 10.5);
             e.state = 'rest';
           } else e.state = 'swing';
@@ -974,6 +1110,13 @@ export class Ground implements Mode {
         if (at >= 1) {
           e.state = 'rest';
           e.t = 0;
+          if (e.kind === 'knight' && e.step++ % 2 === 0) {
+            // a quick second cut from the other side
+            e.state = 'windup';
+            e.t = w2;
+            e.struck = e.cued = false;
+            if (e.rig) e.rig.combo = e.rig.combo ? 0 : 1;
+          }
         }
       } else if (e.state === 'rest') {
         action = ranged ? (e.t < 0.25 ? 'shoot' : 'none') : 'recover';
@@ -1034,7 +1177,7 @@ export class Ground implements Mode {
   /** A flash just before a hit lands: block now for a perfect. */
   private cue(e: Enemy) {
     const p = V();
-    if (e.rig && e.kind !== 'shooter') e.rig.tip.getWorldPosition(p);
+    if (e.rig?.weapon) e.rig.tip.getWorldPosition(p);
     else p.copy(e.pos).setY(e.height);
     this.fx.fireball(p, 1.9, '#ffffff', 0.2);
     this.fx.fireball(p, 2.6, '#ff5a3c', 0.26);
@@ -1496,6 +1639,25 @@ export class Ground implements Mode {
     return e;
   }
 
+  /** The next arena wave. */
+  private arena() {
+    const { ui } = this.ctx;
+    this.waves = this.wave;
+    this.def.tough = 1.1 + this.n * 0.45 + this.wave * 0.2 + this.wave ** 2 * 0.012;
+    if (this.wave && this.wave % 3 === 0) this.dropHeart(this.pos);
+    const next = arenaWave(this.wave);
+    if (Array.isArray(next)) {
+      for (const k of next) this.spawnNear(k);
+      ui.banner(`Wave ${this.wave + 1}`);
+    } else {
+      const b = this.spawn('boss', 0, this.starts[0] - 8, { ...next, hp: Math.round(next.hp * (1 + this.n * 0.12)) });
+      b.cool = 1.5;
+      ui.banner(next.name, `Wave ${this.wave + 1}`);
+    }
+    ui.objective(`Wave ${this.wave + 1}`);
+    this.waveT = 0.7;
+  }
+
   /** Runs the waves, the gates and the end of the level. */
   director(dt: number) {
     const { ui } = this.ctx;
@@ -1519,10 +1681,14 @@ export class Ground implements Mode {
       this.waveT -= dt;
       if (this.waveT > 0) return;
       this.wave++;
-      const boss = last ? this.def.boss : undefined;
+      const boss = room.boss ?? (last ? this.def.boss : undefined);
+      if (this.def.endless) return this.arena();
       if (this.wave < room.waves.length) {
         for (const k of room.waves[this.wave]) this.spawnNear(k);
-        ui.objective(room.waves.length > 1 ? `Beat the robots! ${this.wave + 1} of ${room.waves.length}` : 'Beat the robots!');
+        if (!this.wave && room.things) {
+          for (let i = 0; i < room.things.n; i++) this.place(room.things.kind, i, room.things.n);
+          this.things();
+        } else ui.objective(room.waves.length > 1 ? `Beat the robots! ${this.wave + 1} of ${room.waves.length}` : 'Beat the robots!');
         this.waveT = 0.7;
       } else if (boss && this.wave === room.waves.length) {
         const b = this.spawn('boss', 0, this.starts[this.room] - room.len + 7, boss);
@@ -1538,7 +1704,7 @@ export class Ground implements Mode {
         ui.say(boss.name, boss.line, 4);
       } else {
         this.cleared = true;
-        if (boss && this.def.end === 'none') {
+        if (last && this.def.end === 'none') {
           this.ending = 0.01;
           return;
         }
@@ -1562,6 +1728,7 @@ export class Ground implements Mode {
     if (g) {
       if (g.open && this.pos.z < g.z - 1.6) {
         this.room++;
+        this.onRoom(this.room);
         this.wave = -1;
         this.waveT = 0.3;
         this.cleared = false;
