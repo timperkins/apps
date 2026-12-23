@@ -11,6 +11,8 @@ import { newTower, stepTower, towerJoin, towerView, type TowerState, type TowerV
 import { newSnake, snakeJoin, snakeView, stepSnake, type SnakeState, type SnakeView } from './snake';
 import { breakerJoin, breakerView, newBreaker, stepBreaker, type BreakerState, type BreakerView } from './breaker';
 
+import { CARTS, bossOf, cartOf, floorName, hasLink, offer, LINKS, type Bag, type CartId } from './carts';
+
 export const PR = 13; // player radius
 
 export interface Input {
@@ -61,6 +63,14 @@ export interface Player extends Mover {
   dashHit: Set<number>;
   bumpCd: number;
   kills: number;
+  /** Power cartridges, and the picks still waiting for an answer. */
+  bag: Bag;
+  offers: CartId[][];
+  pickT: number;
+  /** Firewall bubble: up or not, and seconds until it grows back. */
+  shield: boolean;
+  shieldT: number;
+  orbT: number;
 }
 
 export interface Enemy {
@@ -80,6 +90,17 @@ export interface Enemy {
   phase: number;
   kx: number;
   ky: number;
+  /** Golden: bigger, tougher, and drops a chest. */
+  elite: boolean;
+  burn: number;
+  burnBy: number;
+  burnT: number;
+  slow: number;
+  /** Rust Rex's charge, and how long he's dizzy after hitting a wall. */
+  vx: number;
+  vy: number;
+  run: number;
+  dizzy: number;
 }
 
 export interface Shot {
@@ -137,6 +158,9 @@ export type Ev =
   | { k: 'sfx'; s: string; p?: number }
   | { k: 'spc'; p: number; hero: number }
   | { k: 'wave'; n: number }
+  | { k: 'offer'; p: number; ids: CartId[]; left: number }
+  | { k: 'cart'; p: number; id: string; link?: string }
+  | { k: 'floor'; n: number }
   | { k: 'win' };
 
 
@@ -157,7 +181,7 @@ export interface State {
   prog: Progress;
   keys: number;
   portal: { x: number; y: number } | null;
-  warp: { to: ZoneId; t: number; by: number } | null;
+  warp: { to: ZoneId; t: number; by: number; floor?: number } | null;
   tower: TowerState | null;
   snake: SnakeState | null;
   brk: BreakerState | null;
@@ -170,6 +194,11 @@ export interface State {
   /** Zone changes, so the host can send the new map to friends. */
   zoneRev: number;
   homeT: number;
+  /** Blockdeep floor (1 is the top), and the way down once the boss is beaten. */
+  floor: number;
+  stairs: { x: number; y: number } | null;
+  /** Shared second chances on the deeper floors. */
+  lives: number;
 }
 
 const rnd = Math.random;
@@ -178,7 +207,7 @@ export function newState(prog: Progress = newProgress()): State {
   const s: State = {
     t: 0, zone: 'hub', seed: 1, map: hubMap(), cave: null, tileHp: new Map(), changes: new Map(),
     players: [], enemies: [], shots: [], pickups: [], allies: [], prog, keys: 0, portal: null, warp: null,
-    tower: null, snake: null, brk: null, bossId: -1, events: [], nid: 1, talkN: 0, flow: null, flowT: 0, zoneRev: 0, homeT: 0,
+    tower: null, snake: null, brk: null, bossId: -1, events: [], nid: 1, talkN: 0, flow: null, flowT: 0, zoneRev: 0, homeT: 0, floor: 1, stairs: null, lives: 3,
   };
   return s;
 }
@@ -187,7 +216,8 @@ export function newState(prog: Progress = newProgress()): State {
 
 export const playerSpeed = (s: State, hero: number) => HEROES[hero].speed * (1 + 0.06 * s.prog.up.speed);
 export const playerMaxHp = (s: State, hero: number) => HEROES[hero].hp + 20 * s.prog.up.heart;
-const dmgMult = (s: State) => 1 + 0.15 * s.prog.up.power;
+const dmgMult = (s: State, p?: Player) => (1 + 0.15 * s.prog.up.power) * (p?.bag.rage && p.hp < p.maxHp * (hasLink(p.bag, 'comeback') ? 0.7 : 0.4) ? 1 + 0.4 * p.bag.rage : 1);
+const asleep = (e: Enemy) => !!ENEMIES[e.kind].boss && !e.awake;
 
 const humans = (s: State) => s.players.filter((p) => !p.bot);
 
@@ -197,7 +227,7 @@ export function addPlayer(s: State, id: number, name: string, hero: number, bot 
   const p: Player = {
     id, name, hero: h, bot, x: HUB_START.x, y: HUB_START.y, face: Math.PI / 2, rollT: 0, rollCd: 0, rvx: 0, rvy: 0, seenRoll: 0,
     dashT: 0, dvx: 0, dvy: 0, boostT: 0, hp: 0, maxHp: 0, down: 0, inv: 0, atkCd: 0, spcCd: 0, atkAnim: 0, input: noInput(),
-    seenSpc: 0, seenUse: 0, dashHit: new Set(), bumpCd: 0, kills: 0,
+    seenSpc: 0, seenUse: 0, dashHit: new Set(), bumpCd: 0, kills: 0, bag: {}, offers: [], pickT: 0, shield: false, shieldT: 0, orbT: 0,
   };
   p.maxHp = playerMaxHp(s, h);
   p.hp = p.maxHp;
@@ -207,6 +237,8 @@ export function addPlayer(s: State, id: number, name: string, hero: number, bot 
   if (s.tower) towerJoin(s, s.tower, p);
   if (s.snake) snakeJoin(s.snake, p);
   if (s.brk) breakerJoin(s, s.brk, p);
+  // and in the deep caves, cartridges to catch up
+  if (s.zone === 'blockdeep') for (let i = 0; i < Math.min(6, s.floor); i++) giveOffer(s, p);
   return p;
 }
 
@@ -285,7 +317,47 @@ function sceneOnce(s: State, id: SceneId) {
   s.events.push({ k: 'scene', id });
 }
 
-export function enterZone(s: State, zone: ZoneId) {
+// ---------- power cartridges ----------
+
+const n0 = (v: number | undefined) => v ?? 0;
+function giveOffer(s: State, p: Player) {
+  // work out the three when it's their turn, so two waiting picks can't offer more than fits
+  p.offers.push([]);
+  if (p.offers.length === 1) openOffer(s, p);
+}
+function openOffer(s: State, p: Player) {
+  while (p.offers.length) {
+    const ids = offer(p.bag);
+    if (ids.length) {
+      p.offers[0] = ids;
+      p.pickT = 14;
+      s.events.push({ k: 'offer', p: p.id, ids, left: p.offers.length });
+      return;
+    }
+    p.offers.shift();
+  }
+}
+/** A player picked a cartridge from the three on offer. */
+export function pickCart(s: State, pid: number, id: string) {
+  const p = s.players.find((x) => x.id === pid);
+  const c = cartOf(id);
+  if (!p || !c || !p.offers.length || !p.offers[0].includes(c.id)) return;
+  const had = LINKS.filter((l) => hasLink(p.bag, l.id)).length;
+  p.bag[c.id] = n0(p.bag[c.id]) + 1;
+  p.offers.shift();
+  p.inv = Math.max(p.inv, 1);
+  const links = LINKS.filter((l) => hasLink(p.bag, l.id));
+  const made = links.length > had ? links.find((l) => l.a === c.id || l.b === c.id) : undefined;
+  s.events.push({ k: 'cart', p: p.id, id: c.id, link: made?.id });
+  if (made && humans(s).length > 1) s.events.push({ k: 'toast', text: `${p.name} linked ${made.icon} ${made.name}!` });
+  if (c.id === 'wall') p.shield = true;
+  openOffer(s, p);
+}
+
+export function enterZone(s: State, zone: ZoneId, floor = 1) {
+  s.floor = zone === 'blockdeep' ? Math.max(1, floor) : 1;
+  if (zone !== 'blockdeep' || s.floor === 1) { s.lives = 3; for (const p of s.players) { p.bag = {}; p.offers = []; p.shield = false; } }
+  s.stairs = null;
   s.zone = zone;
   s.zoneRev++;
   s.enemies = [];
@@ -305,6 +377,8 @@ export function enterZone(s: State, zone: ZoneId) {
   s.flow = null;
   s.homeT = 0;
   s.seed = (Math.random() * 1e9) | 0;
+  // from level 2 the tower has a twist, tucked into the seed's last two bits (the friends build their map from it)
+  if (zone === 'tower') s.seed = (s.seed & ~3) | (s.prog.lv.tower ? 1 + ((s.prog.lv.tower - 1) % 3) : 0);
   if (zone === 'hub') {
     s.map = hubMap();
     sceneOnce(s, 'intro');
@@ -312,11 +386,14 @@ export function enterZone(s: State, zone: ZoneId) {
     s.cave = caveMap(s.seed);
     s.map = s.cave.map;
     const n = humans(s).length;
-    for (const sp of s.cave.spawns) spawnEnemy(s, sp.kind, sp.x, sp.y, n);
+    for (const sp of s.cave.spawns) spawnEnemy(s, deeper(sp.kind, s.floor), sp.x, sp.y, n, rnd() < 0.05 + 0.02 * s.floor);
     for (const c of s.cave.chests) addPickup(s, 'chest', c.x, c.y, 0, 0);
     for (const k of s.cave.keys) addPickup(s, 'key', k.x, k.y, 0, 0);
-    const boss = spawnEnemy(s, 'warden', s.cave.boss.x, s.cave.boss.y, n);
+    const boss = spawnEnemy(s, bossOf(s.floor), s.cave.boss.x, s.cave.boss.y, n);
     s.bossId = boss.id;
+    s.events.push({ k: 'floor', n: s.floor });
+    for (const p of s.players) giveOffer(s, p);
+    if (s.floor > 1) s.events.push({ k: 'toast', text: `Floor ${s.floor}: ${floorName(s.floor)}. The team has ${s.lives} ${s.lives === 1 ? 'life' : 'lives'} left.` });
     sceneOnce(s, 'blockdeep_in');
   } else {
     s.map = null;
@@ -338,11 +415,21 @@ export function enterZone(s: State, zone: ZoneId) {
 
 // ---------- spawning ----------
 
-function spawnEnemy(s: State, kind: EnemyKind, x: number, y: number, players: number): Enemy {
+/** Deeper floors swap some of the usual glitches for nastier ones. */
+function deeper(kind: EnemyKind, floor: number): EnemyKind {
+  const roll = rnd();
+  if (roll > 0.12 + floor * 0.12) return kind;
+  const pool: EnemyKind[] = floor === 1 ? ['bomber'] : floor === 2 ? ['bomber', 'blob'] : ['bomber', 'blob', 'guard'];
+  return pool[Math.floor(rnd() * pool.length)];
+}
+const floorHp = (s: State) => 1 + 0.5 * (s.floor - 1) + 0.12 * (s.floor - 1) ** 2;
+const floorDmg = (s: State) => 1 + 0.15 * (s.floor - 1);
+
+function spawnEnemy(s: State, kind: EnemyKind, x: number, y: number, players: number, elite = false): Enemy {
   const d = ENEMIES[kind];
   const scale = d.boss ? 0.55 + 0.45 * Math.max(1, players) : 0.75 + 0.25 * Math.max(1, players);
-  const hp = Math.round(d.hp * scale);
-  const e: Enemy = { id: s.nid++, kind, x, y, hp, maxHp: hp, cd: 0.5 + rnd(), t: rnd() * 10, face: Math.PI, hit: 0, awake: 0, tele: 0, phase: 0, kx: 0, ky: 0 };
+  const hp = Math.round(d.hp * scale * floorHp(s) * (elite ? 3 : 1));
+  const e: Enemy = { id: s.nid++, kind, x, y, hp, maxHp: hp, cd: 0.5 + rnd(), t: rnd() * 10, face: Math.PI, hit: 0, awake: 0, tele: 0, phase: 0, kx: 0, ky: 0, elite, burn: 0, burnBy: -1, burnT: 0, slow: 0, vx: 0, vy: 0, run: 0, dizzy: 0 };
   s.enemies.push(e);
   return e;
 }
@@ -364,12 +451,19 @@ export function step(s: State, dt: number) {
   s.t += dt;
   if (s.warp) {
     s.warp.t -= dt;
-    if (s.warp.t <= 0) { enterZone(s, s.warp.to); return; }
+    if (s.warp.t <= 0) { enterZone(s, s.warp.to, s.warp.floor); return; }
   }
   if (s.tower) { stepTower(s, s.tower, dt); return; }
   if (s.snake) { stepSnake(s, s.snake, dt); return; }
   if (s.brk) { stepBreaker(s, s.brk, dt); return; }
-  for (const p of s.players) stepPlayer(s, p, dt);
+  // picking a cartridge on your own stops the caves. With friends, you're safe while you pick (and it picks for you
+  // if you take ages).
+  if (s.zone === 'blockdeep') {
+    const people = humans(s);
+    if (people.length === 1 && people[0].offers.length) return;
+    for (const p of people) if (p.offers.length) { p.inv = Math.max(p.inv, 0.5); p.pickT -= dt; if (p.pickT <= 0) pickCart(s, p.id, p.offers[0][0]); }
+  }
+  for (const p of s.players) { stepPlayer(s, p, dt); if (s.zone === 'blockdeep') stepBag(s, p, dt); }
   stepEnemies(s, dt);
   stepShots(s, dt);
   stepAllies(s, dt);
@@ -380,7 +474,7 @@ function stepPlayer(s: State, p: Player, dt: number) {
   const inp = p.input;
   if (p.inv > 0) p.inv -= dt;
   if (p.atkCd > 0) p.atkCd -= dt;
-  if (p.spcCd > 0) p.spcCd -= dt;
+  if (p.spcCd > 0) p.spcCd -= dt * (1 + 0.3 * n0(p.bag.quick));
   if (p.atkAnim > 0) p.atkAnim -= dt;
   if (p.bumpCd > 0) p.bumpCd -= dt;
   if (p.down > 0) {
@@ -396,18 +490,54 @@ function stepPlayer(s: State, p: Player, dt: number) {
     }
     return;
   }
+  const rolling = p.rollT > 0;
   stepMove(s.map, s.zone, p, inp, playerSpeed(s, p.hero), dt);
+  if (!rolling && p.rollT > 0 && p.bag.step && s.zone === 'blockdeep') {
+    explode(s, p.x, p.y, 62 + 10 * p.bag.step, 16 * p.bag.step * dmgMult(s, p), false, p);
+    if (hasLink(p.bag, 'phase') && p.bag.wall) p.shield = true;
+  }
   if (p.dashT > 0 || p.boostT > 0) contactHits(s, p);
   if (inp.use !== p.seenUse) { p.seenUse = inp.use; use(s, p); }
   if (inp.spc !== p.seenSpc) { p.seenSpc = inp.spc; if (p.spcCd <= 0 && s.zone !== 'hub') special(s, p); }
   if (inp.atk && p.atkCd <= 0 && s.zone !== 'hub') attack(s, p);
 }
 
+/** The cartridges that work by themselves: the bubble growing back, and the cubes going round. */
+function stepBag(s: State, p: Player, dt: number) {
+  if (p.bag.wall && !p.shield) { p.shieldT -= dt; if (p.shieldT <= 0) p.shield = true; }
+  const n = n0(p.bag.orbit);
+  if (!n || p.down > 0) return;
+  p.orbT -= dt;
+  if (p.orbT > 0) return;
+  p.orbT = 0.3;
+  const m = dmgMult(s, p);
+  const shoots = hasLink(p.bag, 'cannon') && Math.floor(s.t / 0.3) % 3 === 0;
+  for (let i = 0; i < n; i++) {
+    const [ox, oy] = orbitAt(p.x, p.y, i, n, s.t);
+    let near: Enemy | null = null, bd = 300 * 300;
+    for (const e of [...s.enemies]) {
+      if (asleep(e)) continue;
+      const d = (e.x - ox) ** 2 + (e.y - oy) ** 2;
+      if (d < (ENEMIES[e.kind].r + 14) ** 2) hurtEnemy(s, e, 9 * m, (e.x - p.x) * 2, (e.y - p.y) * 2, p, true);
+      else if (d < bd) { bd = d; near = e; }
+    }
+    if (shoots && near && s.map && lineClear(s.map, ox, oy, near.x, near.y)) {
+      const a = Math.atan2(near.y - oy, near.x - ox);
+      s.shots.push({ id: s.nid++, kind: 'laser', x: ox, y: oy, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, life: 0.6, dmg: 8 * m, enemy: false, owner: p.id, pierce: 0, r: 4 });
+    }
+  }
+}
+/** Where orbiting cube `i` of `n` is (the picture uses this too). */
+export const orbitAt = (x: number, y: number, i: number, n: number, t: number): [number, number] => {
+  const a = t * 2.6 + (i / n) * Math.PI * 2;
+  return [x + Math.cos(a) * 58, y + Math.sin(a) * 58];
+};
+
 function aimAt(s: State, p: Player, range: number): number {
   if (Math.abs(p.input.ax) + Math.abs(p.input.ay) > 0.05) return Math.atan2(p.input.ay, p.input.ax);
   let best: Enemy | null = null, bd = range * range;
   for (const e of s.enemies) {
-    if (e.kind === 'warden' && !e.awake) continue;
+    if (asleep(e)) continue;
     const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
     if (d < bd && (!s.map || lineClear(s.map, p.x, p.y, e.x, e.y))) { bd = d; best = e; }
   }
@@ -416,21 +546,25 @@ function aimAt(s: State, p: Player, range: number): number {
 
 function attack(s: State, p: Player) {
   const h = HEROES[p.hero];
-  p.atkCd = h.rate;
+  p.atkCd = h.rate / (1 + 0.18 * n0(p.bag.haste));
   p.atkAnim = 0.22;
   const a = aimAt(s, p, h.attack === 'melee' ? 130 : 380);
   p.face = a;
-  const dmg = h.dmg * dmgMult(s);
+  const dmg = h.dmg * dmgMult(s, p);
+  for (let i = 0; i < n0(p.bag.echo); i++) {
+    const b = a + [0.22, -0.22, 0.44][i];
+    s.shots.push({ id: s.nid++, kind: 'bolt', x: p.x + Math.cos(b) * 16, y: p.y + Math.sin(b) * 16, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 0.6, dmg: Math.max(3, dmg * 0.45), enemy: false, owner: p.id, pierce: 0, r: 5, hitIds: [] });
+  }
   s.events.push({ k: 'sw', p: p.id, hero: p.hero });
   if (h.attack === 'melee') {
     for (const e of s.enemies) {
-      if (e.kind === 'warden' && !e.awake) continue;
+      if (asleep(e)) continue;
       const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
       if (d > h.reach + ENEMIES[e.kind].r + 6) continue;
       let da = Math.atan2(dy, dx) - a;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
-      if (Math.abs(da) < 1.25 || d < ENEMIES[e.kind].r + PR + 4) hurtEnemy(s, e, dmg, Math.cos(a) * 160, Math.sin(a) * 160);
+      if (Math.abs(da) < 1.25 || d < ENEMIES[e.kind].r + PR + 4) hurtEnemy(s, e, dmg, Math.cos(a) * 160, Math.sin(a) * 160, p);
     }
     // mining: the block in front of you
     if (s.map) {
@@ -447,13 +581,13 @@ function attack(s: State, p: Player) {
 function special(s: State, p: Player) {
   const h = HEROES[p.hero];
   p.spcCd = h.specialCd;
-  const m = dmgMult(s);
+  const m = dmgMult(s, p);
   const a = aimAt(s, p, 420);
   s.events.push({ k: 'spc', p: p.id, hero: p.hero });
   switch (h.special) {
     case 'spin':
       p.atkAnim = 0.45;
-      for (const e of s.enemies) if ((e.kind !== 'warden' || e.awake) && Math.hypot(e.x - p.x, e.y - p.y) < 95 + ENEMIES[e.kind].r) hurtEnemy(s, e, 30 * m, (e.x - p.x) * 3, (e.y - p.y) * 3);
+      for (const e of [...s.enemies]) if (!asleep(e) && Math.hypot(e.x - p.x, e.y - p.y) < 95 + ENEMIES[e.kind].r) hurtEnemy(s, e, 30 * m, (e.x - p.x) * 3, (e.y - p.y) * 3, p);
       s.events.push({ k: 'boom', x: p.x, y: p.y, r: 95, c: 0 });
       if (s.map) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) hurtTile(s, Math.floor(p.x / TILE) + dx, Math.floor(p.y / TILE) + dy, 20 * m);
       break;
@@ -489,10 +623,10 @@ function special(s: State, p: Player) {
 function contactHits(s: State, p: Player) {
   const m = dmgMult(s);
   for (const e of s.enemies) {
-    if (p.dashHit.has(e.id) || (e.kind === 'warden' && !e.awake)) continue;
+    if (p.dashHit.has(e.id) || asleep(e)) continue;
     if (Math.hypot(e.x - p.x, e.y - p.y) < ENEMIES[e.kind].r + PR + 10) {
       p.dashHit.add(e.id);
-      hurtEnemy(s, e, (p.dashT > 0 ? 26 : 16) * m, (e.x - p.x) * 6, (e.y - p.y) * 6);
+      hurtEnemy(s, e, (p.dashT > 0 ? 26 : 16) * m, (e.x - p.x) * 6, (e.y - p.y) * 6, p);
     }
   }
   // turbo hits each enemy again after a moment
@@ -524,6 +658,9 @@ function use(s: State, p: Player) {
   } else if (s.zone === 'blockdeep') {
     if (s.portal && Math.hypot(s.portal.x - p.x, s.portal.y - p.y) < 70) {
       if (!s.warp) { s.warp = { to: 'hub', t: 1.5, by: p.id }; s.events.push({ k: 'toast', text: 'Heading home to the arcade…' }); }
+    } else if (s.stairs && Math.hypot(s.stairs.x - p.x, s.stairs.y - p.y) < 70 && !s.warp) {
+      s.warp = { to: 'blockdeep', t: 2, by: p.id, floor: s.floor + 1 };
+      s.events.push({ k: 'toast', text: `${p.name} is taking everyone down to floor ${s.floor + 1}!` });
     }
   }
 }
@@ -573,35 +710,84 @@ function hurtTile(s: State, tx: number, ty: number, dmg: number) {
 
 // ---------- enemies ----------
 
-function hurtEnemy(s: State, e: Enemy, dmg: number, kx: number, ky: number) {
+/** `by` is whose hit it was; `quiet` hits (fire, zaps, cubes, blasts) don't set off more cartridges. */
+function hurtEnemy(s: State, e: Enemy, dmg: number, kx: number, ky: number, by?: Player, quiet = false) {
   if (e.hp <= 0) return;
-  const d = Math.round(dmg);
+  // a Mirror Guard's shield stops nearly everything from the front: get behind it, or use your special
+  if (e.kind === 'guard' && !quiet && e.dizzy <= 0 && Math.hypot(kx, ky) > 1) {
+    const from = Math.atan2(-ky, -kx);
+    if (Math.cos(from - e.face) > 0.45 && dmg < 25) { dmg *= 0.15; e.hit = 0.05; s.events.push({ k: 'boom', x: e.x + Math.cos(e.face) * 14, y: e.y + Math.sin(e.face) * 14, r: 16, c: 0 }); }
+  }
+  if (e.dizzy > 0) dmg *= 2;
+  const b = by?.bag;
+  if (b && !quiet) {
+    if (b.crit && rnd() < 0.12 * b.crit) { dmg *= 2.5; if (hasLink(b, 'speedrun')) by!.spcCd = Math.max(0, by!.spcCd - 0.7); }
+    if (b.burn) { e.burn = 3; e.burnBy = by!.id; }
+    if (b.frost) e.slow = Math.max(e.slow, 1 + 0.6 * b.frost);
+    const storm = hasLink(b, 'storm');
+    if (b.zap && (storm || rnd() < 0.25 * b.zap)) {
+      let left = storm ? 3 : 1;
+      for (const o of [...s.enemies]) {
+        if (left <= 0) break;
+        if (o === e || o.hp <= 0 || asleep(o) || Math.hypot(o.x - e.x, o.y - e.y) > 150) continue;
+        left--;
+        s.events.push({ k: 'boom', x: o.x, y: o.y - 8, r: 20, c: 0 });
+        hurtEnemy(s, o, dmg * 0.6, 0, 0, by, true);
+      }
+    }
+  }
+  const d = Math.max(1, Math.round(dmg));
   e.hp -= d;
   e.hit = 0.12;
   const heavy = ENEMIES[e.kind].boss ? 0.05 : e.kind === 'golem' ? 0.35 : 1;
   e.kx += kx * heavy;
   e.ky += ky * heavy;
-  if (e.kind === 'warden' || e.kind === 'heart') e.awake = 1;
+  if (ENEMIES[e.kind].boss) e.awake = 1;
   s.events.push({ k: 'hit', x: e.x, y: e.y - ENEMIES[e.kind].r, d });
-  if (e.hp <= 0) killEnemy(s, e);
+  if (e.hp <= 0) killEnemy(s, e, by);
 }
 
-function killEnemy(s: State, e: Enemy) {
+function killEnemy(s: State, e: Enemy, by?: Player) {
   const def = ENEMIES[e.kind];
   s.events.push({ k: 'die', x: e.x, y: e.y, e: e.kind });
   s.enemies = s.enemies.filter((x) => x !== e);
-  const n = Math.max(0, Math.round(def.loot * (0.5 + rnd())));
+  const n = Math.max(0, Math.round(def.loot * (0.5 + rnd()) * (e.elite ? 3 : 1) * (1 + 0.3 * n0(by?.bag.magnet)) * (1 + 0.15 * (s.floor - 1))));
   scatter(s, 'ticket', e.x, e.y, Math.min(n, 30));
   if (s.zone === 'blockdeep' && rnd() < 0.3) scatter(s, 'cube', e.x, e.y, 1);
   if (rnd() < 0.08) scatter(s, 'heart', e.x, e.y, 1);
-  if (e.kind === 'warden') {
-    scatter(s, 'cube', e.x, e.y, 8);
-    s.portal = { x: e.x, y: e.y };
-    s.events.push({ k: 'say', who: 'Tokens', text: 'You did it! The Warden is down! Step into the portal and press Use to come home.' });
+  if (e.elite) addPickup(s, 'chest', e.x, e.y, 0, 0);
+  if (e.kind === 'blob') for (const d of [-1, 1]) spawnEnemy(s, 'glitchling', e.x + d * 12, e.y, humans(s).length);
+  if (e.kind === 'bomber') blast(s, e);
+  if (by) {
+    by.kills++;
+    if (by.bag.vamp) by.hp = Math.min(by.maxHp, by.hp + 3 * by.bag.vamp * (hasLink(by.bag, 'comeback') && by.hp < by.maxHp * 0.7 ? 2 : 1));
+    if (by.bag.pop) {
+      const fire = hasLink(by.bag, 'fireworks');
+      explode(s, e.x, e.y, (fire ? 100 : 66) + 8 * by.bag.pop, 14 * by.bag.pop * dmgMult(s, by), false, by, fire);
+    }
+  }
+  if (def.boss && e.id === s.bossId) {
+    scatter(s, 'cube', e.x, e.y, 8 + 2 * s.floor);
+    // whoever is left in the hall goes with the boss
+    s.shots = s.shots.filter((h) => !h.enemy);
+    const cx = s.cave ? s.cave.boss.x : e.x, cy = s.cave ? s.cave.boss.y : e.y;
+    s.portal = { x: cx - 80, y: cy };
+    s.stairs = { x: cx + 80, y: cy };
+    const best = s.floor > s.prog.deep;
+    if (best) s.prog.deep = s.floor;
+    s.events.push({ k: 'say', who: 'Tokens', text: `You did it! ${def.name.replace(/^The /, 'The ')} is down! Take the portal home and keep everything, or take the stairs down to floor ${s.floor + 1} with all your cartridges. It gets tougher down there!` });
     if (s.prog.shards < 1) { s.prog.shards = 1; s.events.push({ k: 'scene', id: 'blockdeep_win' }); }
-    else s.events.push({ k: 'toast', text: 'The Warden dropped a big pile of cubes and tickets!' });
+    else if (best) s.events.push({ k: 'toast', text: `🏆 New record: floor ${s.floor} beaten!` });
     s.events.push({ k: 'win' });
   }
+}
+
+/** A Fuse Bug goes off: it hurts everybody close, glitches too, and breaks blocks. */
+function blast(s: State, e: Enemy) {
+  s.events.push({ k: 'boom', x: e.x, y: e.y, r: 84, c: 3 });
+  for (const p of s.players) if (Math.hypot(p.x - e.x, p.y - e.y) < 84) hurtPlayer(s, p, ENEMIES.bomber.dmg);
+  for (const o of [...s.enemies]) if (o !== e && o.hp > 0 && !asleep(o) && Math.hypot(o.x - e.x, o.y - e.y) < 90) hurtEnemy(s, o, 45, 0, 0, undefined, true);
+  if (s.map) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) hurtTile(s, Math.floor(e.x / TILE) + dx, Math.floor(e.y / TILE) + dy, 60);
 }
 
 /** Walking distances (in tiles) to the nearest player, or to the beacon in the Glitch Tide. */
@@ -653,15 +839,32 @@ function flowDir(s: State, x: number, y: number): [number, number] | null {
 
 function hurtPlayer(s: State, p: Player, dmg: number) {
   if (p.down > 0 || p.inv > 0 || p.rollT > 0 || p.dashT > 0) return;
-  p.hp -= dmg;
+  if (p.shield) {
+    p.shield = false; p.shieldT = 14 - 3 * n0(p.bag.wall); p.inv = 0.6;
+    s.events.push({ k: 'boom', x: p.x, y: p.y, r: 34, c: 0 });
+    return;
+  }
+  p.hp -= Math.round(dmg * floorDmg(s));
   p.inv = 0.45;
   s.events.push({ k: 'hurt', p: p.id });
   if (p.hp <= 0) {
     p.hp = 0;
     p.down = 7;
     s.events.push({ k: 'down', p: p.id });
+    // the deeper floors are for keeps: a few second chances for the whole team, then home with everything you found
+    if (s.zone === 'blockdeep' && s.floor > 1 && !s.portal && s.players.every((o) => o.bot || o.down > 0)) {
+      s.lives--;
+      if (s.lives <= 0) { if (!s.warp) s.warp = { to: 'hub', t: 3, by: p.id }; s.events.push({ k: 'say', who: 'Tokens', text: `What a run! You made it to floor ${s.floor}. I pulled you out, and you keep every ticket and cube.` }); }
+      else s.events.push({ k: 'toast', text: `Everyone is down! ${s.lives} ${s.lives === 1 ? 'life' : 'lives'} left.` });
+    }
   }
 }
+
+const BOSS_TIP: Partial<Record<EnemyKind, string>> = {
+  warden: 'That\'s the Cube Warden! Watch for the glowing ring before it slams. Roll out of the way!',
+  prism: 'The Prism Queen! She blinks around the room and paints it with light. Find the gaps, and stay close when she lands!',
+  rex: 'It\'s Rust Rex! He charges in a straight line. Get him to run into a pillar or a wall, and hit him while he\'s dizzy!',
+};
 
 function stepEnemies(s: State, dt: number) {
   const m = s.map;
@@ -673,7 +876,19 @@ function stepEnemies(s: State, dt: number) {
     const def = ENEMIES[e.kind];
     e.t += dt;
     if (e.hit > 0) e.hit -= dt;
+    if (e.hp <= 0) continue;
     if (e.cd > 0) e.cd -= dt;
+    if (e.slow > 0) e.slow -= dt;
+    if (e.dizzy > 0) e.dizzy -= dt;
+    if (e.burn > 0) {
+      e.burn -= dt; e.burnT -= dt;
+      if (e.burnT <= 0) {
+        e.burnT = 0.5;
+        const by = s.players.find((p) => p.id === e.burnBy);
+        hurtEnemy(s, e, 4 * Math.max(1, n0(by?.bag.burn)), 0, 0, by, true);
+        if (e.hp <= 0) continue;
+      }
+    }
     // knockback slides
     if (Math.abs(e.kx) + Math.abs(e.ky) > 1) {
       [e.x, e.y] = moveCircle(m, e.x, e.y, e.kx * dt, e.ky * dt, Math.min(def.r, 14));
@@ -687,10 +902,10 @@ function stepEnemies(s: State, dt: number) {
     }
     const aggro = def.boss ? 2000 : 360;
     let chase = tgt !== null && td < aggro;
-    if (e.kind === 'warden') {
+    if (def.boss) {
       if (!e.awake && s.cave && alive.some((p) => p.x > s.cave!.bossRoom.x0 && p.x < s.cave!.bossRoom.x1 && p.y > s.cave!.bossRoom.y0 && p.y < s.cave!.bossRoom.y1)) {
         e.awake = 1;
-        s.events.push({ k: 'say', who: 'Tokens', text: 'That\'s the Cube Warden! Watch for the glowing ring before it slams. Roll out of the way!' });
+        s.events.push({ k: 'say', who: 'Tokens', text: BOSS_TIP[e.kind] ?? '' });
       }
       if (!e.awake) continue;
     }
@@ -701,7 +916,14 @@ function stepEnemies(s: State, dt: number) {
       continue;
     }
     const dx = tgt.x - e.x, dy = tgt.y - e.y;
-    e.face = Math.atan2(dy, dx);
+    const look = Math.atan2(dy, dx);
+    if (e.kind === 'guard') {
+      // slow to turn, so you can run around the shield
+      let d = look - e.face;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      e.face += Math.max(-1.5 * dt, Math.min(1.5 * dt, d));
+    } else e.face = look;
     let mvx = 0, mvy = 0;
     const reach = PR + def.r + 4;
     const see = lineClear(m, e.x, e.y, tgt.x, tgt.y);
@@ -725,13 +947,18 @@ function stepEnemies(s: State, dt: number) {
       if (see || e.kind === 'heart') { mvx = dx / td; mvy = dy / td; }
       else { const f = flowDir(s, e.x, e.y); if (f) [mvx, mvy] = f; else { mvx = dx / td; mvy = dy / td; } }
       if (e.kind === 'bat') { mvx += Math.cos(e.t * 6 + e.id) * 0.7; mvy += Math.sin(e.t * 5 + e.id) * 0.7; }
-    } else if (e.cd <= 0 && e.kind !== 'warden') {
+    } else if (e.kind === 'bomber') {
+      if (e.tele <= 0) e.tele = 0.55;
+    } else if (e.cd <= 0 && !def.boss) {
       e.cd = e.kind === 'golem' ? 1.4 : 0.9;
       if (tp) hurtPlayer(s, tp, def.dmg);
     }
+    if (e.kind === 'bomber' && e.tele > 0) { e.tele -= dt; mvx = mvy = 0; if (e.tele <= 0) { e.hp = 0; killEnemy(s, e); continue; } }
     if (e.kind === 'warden') wardenBrain(s, e, tgt, td, dt);
+    if (e.kind === 'prism') { prismBrain(s, e, tgt); }
+    if (e.kind === 'rex') { if (rexBrain(s, e, tgt, dt)) continue; }
     if (e.kind === 'heart') heartBrain(s, e, tp ?? alive[0] ?? null, dt);
-    const sp = def.speed * (e.tele > 0 ? 0.2 : 1);
+    const sp = def.speed * (e.tele > 0 ? 0.2 : 1) * (e.slow > 0 ? (def.boss ? 0.8 : 0.5) : 1) * (e.dizzy > 0 ? 0 : 1) * (e.elite ? 1.15 : 1);
     const ox = e.x, oy = e.y;
     [e.x, e.y] = moveCircle(m, e.x, e.y, mvx * sp * dt, mvy * sp * dt, Math.min(def.r, 14));
     // blocked by a barricade or a block? chew through it
@@ -790,6 +1017,73 @@ function wardenBrain(s: State, e: Enemy, tgt: { x: number; y: number }, td: numb
   }
 }
 
+/** Prism Queen: blinks to a new spot, then paints spirals, crosses or fans of light. Faster as she cracks. */
+function prismBrain(s: State, e: Enemy, tgt: { x: number; y: number }) {
+  const f = e.hp / e.maxHp;
+  if ((e.phase === 0 && f < 0.6) || (e.phase === 1 && f < 0.25)) {
+    e.phase++;
+    for (let i = 0; i < 2 + humans(s).length; i++) spawnEnemy(s, 'guard', e.x + Math.cos(i * 2) * 80, e.y + Math.sin(i * 2) * 80, 1);
+    s.events.push({ k: 'say', who: 'Prism Queen', text: e.phase === 1 ? 'So many colors… and nobody ever looked.' : 'Look at me! LOOK AT ME!' });
+  }
+  const shoot = (a: number, sp: number) => s.shots.push({ id: s.nid++, kind: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 2.6, dmg: 13, enemy: true, owner: e.id, pierce: 0, r: 8 });
+  // a spiral that keeps going between her other tricks
+  if (e.run > 0) {
+    e.run--;
+    if (e.run % 5 === 0) for (let i = 0; i < 2 + e.phase; i++) shoot(e.run * 0.075 + (i / (2 + e.phase)) * Math.PI * 2, 190);
+  }
+  if (e.cd > 0) return;
+  const trick = Math.floor(e.t * 3) % 3;
+  e.cd = 2.6 - e.phase * 0.5;
+  if (trick === 0 && s.cave) {
+    const b = s.cave.bossRoom;
+    s.events.push({ k: 'boom', x: e.x, y: e.y, r: 60, c: 2 });
+    for (let k = 0; k < 20; k++) {
+      const x = b.x0 + 70 + rnd() * (b.x1 - b.x0 - 140), y = b.y0 + 70 + rnd() * (b.y1 - b.y0 - 140);
+      if (s.map && isSolid(tileAt(s.map, Math.floor(x / TILE), Math.floor(y / TILE)))) continue;
+      e.x = x; e.y = y; break;
+    }
+    s.events.push({ k: 'boom', x: e.x, y: e.y, r: 60, c: 2 });
+    e.cd = 0.9;
+  } else if (trick === 1) e.run = 120;
+  else { const a = Math.atan2(tgt.y - e.y, tgt.x - e.x); for (let i = -3; i <= 3; i++) shoot(a + i * 0.16, 260); }
+}
+
+/** Rust Rex: lines up, charges, and gets dizzy when he hits a wall (double damage). True while he's charging. */
+function rexBrain(s: State, e: Enemy, tgt: { x: number; y: number }, dt: number): boolean {
+  if (e.dizzy > 0) return false;
+  const f = e.hp / e.maxHp;
+  if ((e.phase === 0 && f < 0.6) || (e.phase === 1 && f < 0.3)) {
+    e.phase++;
+    for (let i = 0; i < 2 + humans(s).length; i++) spawnEnemy(s, 'bomber', e.x + Math.cos(i * 2) * 90, e.y + Math.sin(i * 2) * 90, 1);
+    s.events.push({ k: 'say', who: 'Rust Rex', text: e.phase === 1 ? 'GRRRIND… GEARS… STILL… TURN!' : 'CREAK… NOT… SCRAP… YET!' });
+  }
+  if (e.run > 0) {
+    e.run -= dt;
+    const ox = e.x, oy = e.y;
+    [e.x, e.y] = moveCircle(s.map!, e.x, e.y, e.vx * dt, e.vy * dt, 14);
+    for (const p of s.players) if (Math.hypot(p.x - e.x, p.y - e.y) < ENEMIES.rex.r + PR) hurtPlayer(s, p, 26);
+    if (Math.hypot(e.x - ox, e.y - oy) < Math.hypot(e.vx, e.vy) * dt * 0.5) {
+      e.run = 0; e.dizzy = 3; e.cd = 3.4;
+      s.events.push({ k: 'boom', x: e.x, y: e.y, r: 160, c: 3 });
+      s.events.push({ k: 'toast', text: 'Rust Rex is dizzy! Double damage!' });
+    }
+    return true;
+  }
+  if (e.tele > 0) {
+    e.tele -= dt;
+    e.face = Math.atan2(e.vy, e.vx); // he can't turn once he's lined up
+    if (e.tele <= 0) { e.run = 1.6; e.cd = 2.4; }
+    return false;
+  }
+  if (e.cd > 0) return false;
+  if (Math.floor(e.t * 2) % 3 === 2) {
+    // a shower of bolts between charges
+    e.cd = 1.8;
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + e.t; s.shots.push({ id: s.nid++, kind: 'cube', x: e.x, y: e.y, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, life: 2.2, dmg: 14, enemy: true, owner: e.id, pierce: 0, r: 9 }); }
+  } else { e.tele = 0.75 - e.phase * 0.12; const a = Math.atan2(tgt.y - e.y, tgt.x - e.x); e.vx = Math.cos(a) * 560; e.vy = Math.sin(a) * 560; e.face = a; }
+  return false;
+}
+
 function heartBrain(s: State, e: Enemy, tp: Player | null, dt: number) {
   void dt;
   const n = humans(s).length;
@@ -815,14 +1109,15 @@ function heartBrain(s: State, e: Enemy, tp: Player | null, dt: number) {
 
 // ---------- shots, helpers, pickups ----------
 
-function explode(s: State, x: number, y: number, r: number, dmg: number, pull: boolean) {
+function explode(s: State, x: number, y: number, r: number, dmg: number, pull: boolean, by?: Player, fire = false) {
   s.events.push({ k: 'boom', x, y, r, c: pull ? 2 : 3 });
   for (const e of [...s.enemies]) {
-    if (e.kind === 'warden' && !e.awake) continue;
+    if (asleep(e)) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d > r + ENEMIES[e.kind].r) continue;
     if (pull && s.map && !ENEMIES[e.kind].boss) [e.x, e.y] = moveCircle(s.map, e.x, e.y, (x - e.x) * 0.6, (y - e.y) * 0.6, Math.min(ENEMIES[e.kind].r, 14));
-    hurtEnemy(s, e, dmg, 0, 0);
+    if (fire) { e.burn = 3; e.burnBy = by?.id ?? -1; }
+    hurtEnemy(s, e, dmg, 0, 0, by, true);
   }
   if (s.map) {
     const rr = Math.ceil(r / TILE);
@@ -853,16 +1148,16 @@ function stepShots(s: State, dt: number) {
       }
     } else if (!dead) {
       for (const e of s.enemies) {
-        if ((e.kind === 'warden' && !e.awake) || sh.hitIds?.includes(e.id)) continue;
+        if (asleep(e) || sh.hitIds?.includes(e.id)) continue;
         if (Math.hypot(e.x - sh.x, e.y - sh.y) < ENEMIES[e.kind].r + sh.r) {
           if (sh.kind === 'ball' || sh.kind === 'grav') { dead = true; break; }
-          hurtEnemy(s, e, sh.dmg, sh.vx * 0.25, sh.vy * 0.25);
+          hurtEnemy(s, e, sh.dmg, sh.vx * 0.25, sh.vy * 0.25, s.players.find((p) => p.id === sh.owner));
           sh.hitIds?.push(e.id);
           if (sh.pierce-- <= 0) { dead = true; break; }
         }
       }
     }
-    if (dead && !sh.enemy && (sh.kind === 'ball' || sh.kind === 'grav')) explode(s, sh.x, sh.y, sh.kind === 'ball' ? 80 : 110, sh.dmg, sh.kind === 'grav');
+    if (dead && !sh.enemy && (sh.kind === 'ball' || sh.kind === 'grav')) explode(s, sh.x, sh.y, sh.kind === 'ball' ? 80 : 110, sh.dmg, sh.kind === 'grav', s.players.find((p) => p.id === sh.owner));
     if (!dead) keep.push(sh);
   }
   s.shots = keep;
@@ -875,7 +1170,7 @@ function stepAllies(s: State, dt: number) {
     if (a.cd > 0) a.cd -= dt;
     let best: Enemy | null = null, bd = (a.kind === 'turret' ? 400 : 500) ** 2;
     for (const e of s.enemies) {
-      if (e.kind === 'warden' && !e.awake) continue;
+      if (asleep(e)) continue;
       const d = (e.x - a.x) ** 2 + (e.y - a.y) ** 2;
       if (d < bd && (!m || lineClear(m, a.x, a.y, e.x, e.y))) { bd = d; best = e; }
     }
@@ -895,7 +1190,7 @@ function stepAllies(s: State, dt: number) {
         a.face = Math.atan2(dy, dx);
         const stop = best ? ENEMIES[best.kind].r + 12 : 40;
         if (d > stop) [a.x, a.y] = moveCircle(m, a.x, a.y, (dx / d) * 230 * dt, (dy / d) * 230 * dt, 9);
-        else if (best && a.cd <= 0) { a.cd = 0.45; hurtEnemy(s, best, 12 * dmgMult(s), dx * 2, dy * 2); }
+        else if (best && a.cd <= 0) { a.cd = 0.45; hurtEnemy(s, best, 12 * dmgMult(s), dx * 2, dy * 2, owner, true); }
       }
     }
   }
@@ -916,7 +1211,7 @@ function stepPickups(s: State, dt: number) {
       for (const p of s.players) {
         if (p.down > 0) continue;
         const dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy);
-        if (k.kind !== 'chest' && k.kind !== 'key' && d < 110 && d > 1) { k.x += (dx / d) * 300 * dt; k.y += (dy / d) * 300 * dt; }
+        if (k.kind !== 'chest' && k.kind !== 'key' && d < 110 + 130 * n0(p.bag.magnet) && d > 1) { k.x += (dx / d) * 300 * dt; k.y += (dy / d) * 300 * dt; }
         if (d < PR + 14) { take(s, p, k); taken = true; break; }
       }
     }
@@ -931,7 +1226,7 @@ function take(s: State, p: Player, k: Pickup) {
   if (k.kind === 'ticket') s.prog.tickets += 1;
   else if (k.kind === 'cube') s.prog.cubes += 1;
   else if (k.kind === 'heart') p.hp = Math.min(p.maxHp, p.hp + 30);
-  else if (k.kind === 'chest') { scatter(s, 'ticket', k.x, k.y, 6); scatter(s, 'cube', k.x, k.y, 2); if (rnd() < 0.5) scatter(s, 'heart', k.x, k.y, 1); }
+  else if (k.kind === 'chest') { giveOffer(s, p); scatter(s, 'ticket', k.x, k.y, 6); scatter(s, 'cube', k.x, k.y, 2); if (rnd() < 0.5) scatter(s, 'heart', k.x, k.y, 1); }
   else if (k.kind === 'key') {
     s.keys++;
     if (s.keys >= 3) {
@@ -976,8 +1271,10 @@ export function buy(s: State, pid: number, what: 'prize' | 'up', id: string): st
 export interface VP {
   id: number; name: string; hero: number; bot: boolean; x: number; y: number; face: number; hp: number; max: number;
   down: number; roll: boolean; inv: boolean; atk: number; boost: boolean; spc: number;
+  /** The Firewall bubble is up; power cartridges, in the order of CARTS. */
+  shield: boolean; bag: number[];
 }
-export interface VE { id: number; kind: EnemyKind; x: number; y: number; hp: number; max: number; face: number; hit: boolean; tele: number; awake: boolean }
+export interface VE { id: number; kind: EnemyKind; x: number; y: number; hp: number; max: number; face: number; hit: boolean; tele: number; awake: boolean; elite: boolean; burn: boolean; slow: boolean; dizzy: boolean }
 export interface VS { id: number; kind: Shot['kind']; x: number; y: number; a: number }
 export interface VK { id: number; kind: Pickup['kind']; x: number; y: number }
 export interface VA { id: number; kind: Ally['kind']; x: number; y: number; face: number }
@@ -995,6 +1292,9 @@ export interface View {
   keys: number;
   portal: { x: number; y: number } | null;
   warp: { to: ZoneId; t: number } | null;
+  floor: number;
+  lives: number;
+  stairs: { x: number; y: number } | null;
   /** The arcade-game cabinets' own things (the tower, the serpents, the bricks). */
   tower: TowerView | null;
   snake: SnakeView | null;
@@ -1009,9 +1309,9 @@ export function toView(s: State): View {
     players: s.players.map((p) => ({
       id: p.id, name: p.name, hero: p.hero, bot: p.bot, x: p.x, y: p.y, face: p.face,
       hp: p.hp, max: p.maxHp, down: p.down, roll: p.rollT > 0 || p.dashT > 0, inv: p.inv > 0, atk: Math.max(0, p.atkAnim), boost: p.boostT > 0,
-      spc: Math.max(0, p.spcCd),
+      spc: Math.max(0, p.spcCd), shield: p.shield, bag: CARTS.map((c) => n0(p.bag[c.id])),
     })),
-    enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, max: e.maxHp, face: e.face, hit: e.hit > 0, tele: Math.max(0, e.tele), awake: !!e.awake })),
+    enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, max: e.maxHp, face: e.face, hit: e.hit > 0, tele: Math.max(0, e.tele), awake: !!e.awake, elite: e.elite, burn: e.burn > 0, slow: e.slow > 0, dizzy: e.dizzy > 0 })),
     shots: s.shots.map((h) => ({ id: h.id, kind: h.kind, x: h.x, y: h.y, a: Math.atan2(h.vy, h.vx) })),
     pickups: s.pickups.map((k) => ({ id: k.id, kind: k.kind, x: k.x, y: k.y })),
     allies: s.allies.map((a) => ({ id: a.id, kind: a.kind, x: a.x, y: a.y, face: a.face })),
@@ -1019,6 +1319,7 @@ export function toView(s: State): View {
     keys: s.keys,
     portal: s.portal,
     warp: s.warp ? { to: s.warp.to, t: s.warp.t } : null,
+    floor: s.floor, lives: s.lives, stairs: s.stairs,
     tower: s.tower ? towerView(s.tower) : null,
     snake: s.snake ? snakeView(s.snake) : null,
     brk: s.brk ? breakerView(s.brk) : null,
@@ -1029,7 +1330,7 @@ export function toView(s: State): View {
 const r1 = (v: number) => Math.round(v);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const KINDS_S: Shot['kind'][] = ['bolt', 'orb', 'laser', 'ball', 'grav', 'arrow', 'bullet', 'ebolt', 'cube', 'spark'];
-const KINDS_E: EnemyKind[] = ['glitchling', 'golem', 'wisp', 'bat', 'warden', 'heart', 'crawler'];
+const KINDS_E: EnemyKind[] = ['glitchling', 'golem', 'wisp', 'bat', 'warden', 'heart', 'crawler', 'bomber', 'guard', 'blob', 'prism', 'rex'];
 const KINDS_K: Pickup['kind'][] = ['ticket', 'cube', 'heart', 'key', 'chest'];
 const ZONES: ZoneId[] = ['hub', 'blockdeep', 'tower', 'snake', 'breaker'];
 
@@ -1040,13 +1341,16 @@ export function packView(v: View) {
     t: r2(v.t),
     z: ZONES.indexOf(v.zone),
     rv: v.rev,
-    pl: v.players.map((p) => [p.id, p.name, p.hero, p.bot ? 1 : 0, r1(p.x), r1(p.y), r2(p.face), r1(p.hp), r1(p.max), r2(p.down), (p.roll ? 1 : 0) | (p.inv ? 2 : 0) | (p.boost ? 4 : 0), r2(p.atk), r2(p.spc)] as const),
-    en: v.enemies.map((e) => [e.id, KINDS_E.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), r1(e.max), r2(e.face), (e.hit ? 1 : 0) | (e.awake ? 2 : 0), r2(e.tele)] as const),
+    pl: v.players.map((p) => [p.id, p.name, p.hero, p.bot ? 1 : 0, r1(p.x), r1(p.y), r2(p.face), r1(p.hp), r1(p.max), r2(p.down), (p.roll ? 1 : 0) | (p.inv ? 2 : 0) | (p.boost ? 4 : 0) | (p.shield ? 8 : 0), r2(p.atk), r2(p.spc), p.bag.join('')] as const),
+    en: v.enemies.map((e) => [e.id, KINDS_E.indexOf(e.kind), r1(e.x), r1(e.y), r1(e.hp), r1(e.max), r2(e.face), (e.hit ? 1 : 0) | (e.awake ? 2 : 0) | (e.elite ? 4 : 0) | (e.burn ? 8 : 0) | (e.slow ? 16 : 0) | (e.dizzy ? 32 : 0), r2(e.tele)] as const),
     sh: v.shots.map((h) => [h.id, KINDS_S.indexOf(h.kind), r1(h.x), r1(h.y), r2(h.a)] as const),
     pk: v.pickups.map((k) => [k.id, KINDS_K.indexOf(k.kind), r1(k.x), r1(k.y)] as const),
     al: v.allies.map((a) => [a.id, a.kind === 'pet' ? 1 : 0, r1(a.x), r1(a.y), r2(a.face)] as const),
     pg: v.prog,
     k: v.keys,
+    fl: v.floor,
+    lf: v.lives,
+    st: v.stairs ? [r1(v.stairs.x), r1(v.stairs.y)] : null,
     po: v.portal ? [r1(v.portal.x), r1(v.portal.y)] : null,
     w: v.warp ? [ZONES.indexOf(v.warp.to), r2(v.warp.t)] : null,
     tw: v.tower,
@@ -1066,14 +1370,17 @@ export function unpackView(d: any): View | null {
     players: d.pl.map((p: any[]) => ({
       id: n(p[0]), name: String(p[1] ?? '').slice(0, 16), hero: Math.max(0, Math.min(HEROES.length - 1, n(p[2]))), bot: !!p[3], x: n(p[4]), y: n(p[5]), face: n(p[6]),
       hp: n(p[7]), max: n(p[8]) || 1, down: n(p[9]), roll: !!(p[10] & 1), inv: !!(p[10] & 2), boost: !!(p[10] & 4),
-      atk: n(p[11]), spc: n(p[12]),
+      atk: n(p[11]), spc: n(p[12]), shield: !!(p[10] & 8), bag: [...String(p[13] ?? '')].map(n),
     })),
-    enemies: (d.en ?? []).map((e: any[]) => ({ id: n(e[0]), kind: KINDS_E[n(e[1])] ?? 'glitchling', x: n(e[2]), y: n(e[3]), hp: n(e[4]), max: n(e[5]) || 1, face: n(e[6]), hit: !!(e[7] & 1), awake: !!(e[7] & 2), tele: n(e[8]) })),
+    enemies: (d.en ?? []).map((e: any[]) => ({ id: n(e[0]), kind: KINDS_E[n(e[1])] ?? 'glitchling', x: n(e[2]), y: n(e[3]), hp: n(e[4]), max: n(e[5]) || 1, face: n(e[6]), hit: !!(e[7] & 1), awake: !!(e[7] & 2), tele: n(e[8]), elite: !!(e[7] & 4), burn: !!(e[7] & 8), slow: !!(e[7] & 16), dizzy: !!(e[7] & 32) })),
     shots: (d.sh ?? []).map((h: any[]) => ({ id: n(h[0]), kind: KINDS_S[n(h[1])] ?? 'bolt', x: n(h[2]), y: n(h[3]), a: n(h[4]) })),
     pickups: (d.pk ?? []).map((k: any[]) => ({ id: n(k[0]), kind: KINDS_K[n(k[1])] ?? 'ticket', x: n(k[2]), y: n(k[3]) })),
     allies: (d.al ?? []).map((a: any[]) => ({ id: n(a[0]), kind: a[1] ? 'pet' : 'turret', x: n(a[2]), y: n(a[3]), face: n(a[4]) })),
     prog: { ...newProgress(), ...(d.pg ?? {}) },
     keys: n(d.k),
+    floor: n(d.fl) || 1,
+    lives: n(d.lf),
+    stairs: Array.isArray(d.st) ? { x: n(d.st[0]), y: n(d.st[1]) } : null,
     portal: Array.isArray(d.po) ? { x: n(d.po[0]), y: n(d.po[1]) } : null,
     warp: Array.isArray(d.w) ? { to: ZONES[n(d.w[0])] ?? 'hub', t: n(d.w[1]) } : null,
     // the cabinets' own parts are checked where they're drawn
