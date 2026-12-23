@@ -15,6 +15,7 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - Online rooms are in Firestore's `hosts` as `t-<game>` (`src/net/online.ts`). To test without the internet: run a PeerJS server and add `?peer=localhost:9000/t`.
 - **Boing Up**: same tower for all; bounce off a friend's head. **Waddle Road**: same road; Q quacks. **Lava Leap**: every 5 rocks you send the others a heat wave (1 second off). **Coin Flip**: guess heads or tails, then everybody watches the same coin. **Tic Tac Toe**: a 6 × 6 board for 4 marks (`big.ts`), online with bots in the empty spots or on one device.
 - **Clicker games** (`src/net/clickteam.ts`, used by the shared `clicker()`, so a new clicker built on that gets it for free): everyone keeps their own game and save. Friends' taps pop up in their colors and give you a quarter of one of your taps, everyone's taps fill a team meter that pays all of you a minute of work, and the scoreboard counts what you made since you came in. Cookies! Cookies!, Lavalanche, Hoardfire, Slimepoculeps, Sweetotron, Starpoculeps and Haunted House.
+- **Squeeze Street**: friends walk around your street. One who stands on a stand's or machine's circle works it for you too (half speed each), and every 40 cups somebody sells by hand sends the others 4 customers.
 - **Bauk, bauk!** and **Miners Go**: friends walk around your farm or mine. When one sells eggs you get a tip; when one blows up TNT, a small blast shakes rocks loose in your mine too.
 - **Same course, own player**: Box Bunny (same level, see-through bunnies), Hamster Hurl (same hills, bumping speeds both up), Fold & Float (same river, cranes give friends 5 glimmers), Kage Rush (same roofs, every 6 kills charge friends' ki), Zap Dash (bounce off heads), Puttpocalypse (balls knock friends' balls; a splash after that is free). Kage Rush, Nova Blitz and Moonlight Mayhem send `go` when nobody is playing yet, so one start starts everyone.
 - **Own board, helping each other**: Brick Blitz (12 bricks send a power-up), Gem Grotto (a 3-chain sends a Blaster), Beat Bop (25 combo fills friends' groove), Bubble & Brew (tips and recipe hints), Bombots (clearing a level sends a spare bot), Nova Blitz (20 kills send a power-up), Moonlight Mayhem (40 kills send a present, side by side hits 25% harder, a late start puts you next to a friend).
@@ -90,6 +91,18 @@ From Tim's voice call: a mine with a secret spot where the diamonds never run ou
 - **Refinery**: up to 10 hired workers; their deal on swords and armor is at least 10%, plus 2% for each worker after the first.
 - **Losing** a fight costs some money and walls, never the kingdom; townspeople rebuild broken walls. You can't attack other castles; beat one 3 to 5 times and it gives up.
 - Saved on this device (`diamond-mine-save-v1`). `npm run diamond-mine-check` plays the mine and a whole kingdom with bots. In dev, or with `?dmtest`, `window.__dm` has `sim()`.
+
+## Squeeze Street
+
+From Tim's voice call: "make a lemonade stand game where you start with a lemonade stand and you have to stand on it to sell lemonade, but then you can get someone to sell it from you for you. Then you can do more, like build a whole factory". 3D. Code in `src/games/squeeze-street/`: prices, places, upgrades and towns in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); people and buildings in `models.ts`; drawing in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`. Saved on this device (`squeeze-street-save-v1`).
+
+- **The one rule**: a stand or a factory machine only works while somebody stands on its circle: you, then a helper you hire (`works()` in the sim).
+- **Building**: stand on a priced circle to pay for it, a part at a time if you like. `BUILDS` says what each one costs and `needs`. A robot player that only follows the yellow arrow launches the rocket after about 20 minutes, so people take longer.
+- **Factory**: lemons, Squeezer, Bottler, Packer, crates, truck. The **lemon rocket** at the end opens the next town (4 looks, then around again), where prices are 1.7 times higher and pay is 2.4 times higher.
+- **Money by itself**: a tip jar pays a little from the first second, and hired helpers earn 30% of their usual pace while the game is closed (up to 3 hours).
+- **Advanced mode**: power cards, and raccoons that take the money next to a stand.
+- **Quick to draw**: `merged()` paints colors into the shapes and makes one mesh per moving part, so a full street is about 120 draw calls.
+- `npm run squeeze-check` plays two whole towns. In dev, or with `?sqtest`, `window.__sq` has `sim` and `gfx`.
 
 ## Shifter
 

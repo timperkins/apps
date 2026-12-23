@@ -5,6 +5,24 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'squeeze-street',
+    title: 'Squeeze Street',
+    tagline: 'Your lemonade stand only sells while you stand on it, until you hire someone to do it for you! Pick lemons, open more stands, build a whole lemonade factory and send a rocket to the moon.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sq-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc4f2"/><stop offset="1" stop-color="#e2f8ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sq-sky)"/><path d="M0 50q30-10 60-4t60-4v38H0z" fill="#8ed35f"/>
+      <g><path d="M78 50V28h34v22z" fill="#e8705a"/><path d="M83 28V12h7v16zM97 28V8h7v20z" fill="#c95540"/><path d="M82 11h9v3h-9zM96 7h9v3h-9zM76 27h38v3H76z" fill="#fff3dc"/><g fill="#bfe8ff"><path d="M82 34h7v7h-7zM92 34h7v7h-7zM102 34h7v7h-7z"/></g><g fill="#fff"><circle cx="87" cy="6" r="3.500"/><circle cx="92" cy="3" r="4"/><circle cx="102" cy="2" r="3.500"/></g></g>
+      <g transform="translate(40 66)"><path d="M-23-38h3v36h-3zM20-38h3v36h-3z" fill="#fff6dc"/>
+        <g transform="translate(-2 -9)"><path d="M-7-13h14v13H-7z" fill="#1a1a1a"/><rect x="-9" y="-31" width="18" height="17" rx="3" fill="#f6d7b8"/><path d="M-10-26v-4q0-6 6-6h8q6 0 6 6v4l-3-3-4 2-4-2-4 2z" fill="#5a3618"/><g fill="#241a26"><rect x="-5" y="-25" width="3" height="4.500" rx="1.200"/><rect x="3" y="-25" width="3" height="4.500" rx="1.200"/></g><path d="M-3-18q3.500 3 7 0" stroke="#8a4a30" stroke-width="1.400" fill="none" stroke-linecap="round"/></g>
+        <path d="M-25-13h50v4h-50z" fill="#e8b173"/><path d="M-23-9h46V6h-46z" fill="#fff6dc"/><path d="M-23-9h7.700V6H-23zM-7.700-9H0V6h-7.700zM7.700-9h7.600V6H7.700z" fill="#ffd23f"/>
+        <path d="M-27-46h54l3 8h-60z" fill="#fff"/><path d="M-27-46h9l-2 8h-10zM-9-46H0v8h-10zM9-46h9l2 8H10z" fill="#ffb21e"/><g fill="#ffb21e"><circle cx="-25" cy="-38" r="5"/><circle cx="-5" cy="-38" r="5"/><circle cx="15" cy="-38" r="5"/></g><g fill="#fff"><circle cx="-15" cy="-38" r="5"/><circle cx="5" cy="-38" r="5"/><circle cx="25" cy="-38" r="5"/></g>
+        <path d="M-20-24h8l-1 11h-6z" fill="#ffe98a" stroke="#fff" stroke-width="1.200"/><path d="M13-21h6l-1 8h-4z" fill="#ffe98a" stroke="#fff"/><path d="M17-21l2-5" stroke="#ff5a5a" stroke-width="1.200"/></g>
+      <g transform="translate(40 14) rotate(-14)"><ellipse rx="11" ry="8" fill="#ffd93b" stroke="#d99a10" stroke-width="1.200"/><circle cx="11" r="2.600" fill="#ffd93b" stroke="#d99a10" stroke-width="1.200"/><path d="M-10-2q-6-7 1-8 4 3-1 8z" fill="#4caf50"/><path d="M-4-4q3-2 6-1" stroke="#fff" stroke-width="1.800" fill="none" stroke-linecap="round"/></g>
+      <text x="60" y="77.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#ffe14a" stroke="#8a4312" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">SQUEEZE STREET</text>
+    </svg>`,
+    load: () => import('./squeeze-street/index'),
+  },
+  {
     id: 'shifter',
     title: 'Shifter',
     tagline: 'Your magic wand can turn you into any animal! Swim as a fish, soar as an eagle, dig as a mole. Every animal has its own abilities, and you need them when sharks, lions and wolves come hunting. Find 12 gems and beat Mixo, the rival shifter.',

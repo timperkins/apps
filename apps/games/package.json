@@ -34,7 +34,8 @@
     "comments-check": "esbuild scripts/comments-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.comments.mjs && node node_modules/.comments.mjs",
     "zero-check": "esbuild scripts/zero-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.zero.mjs && node node_modules/.zero.mjs",
     "popcorn-check": "esbuild scripts/popcorn-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.popcorn.mjs && node node_modules/.popcorn.mjs",
-    "shifter-check": "esbuild scripts/shifter-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.shifter.mjs && node node_modules/.shifter.mjs"
+    "shifter-check": "esbuild scripts/shifter-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.shifter.mjs && node node_modules/.shifter.mjs",
+    "squeeze-check": "esbuild scripts/squeeze-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.squeeze.mjs && node node_modules/.squeeze.mjs"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",

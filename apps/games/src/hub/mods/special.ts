@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'squeeze-street': {
+    mods: [rich, p('mega', '👐', 'Mega hands', 'You work four times as fast.'), p('turbo', '👟', 'Turbo shoes', 'Walk much faster.'), p('magnet', '🧲', 'Magnet', 'Lemons and money come to you from farther away.')],
+    advanced: ['Pick a power card after every other thing you build', 'Raccoons sneak off with the money: catch them and get double back'],
+  },
   'diamond-mine': {
     mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
     advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
