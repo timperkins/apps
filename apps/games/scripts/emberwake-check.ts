@@ -4,8 +4,9 @@
 // host's, and that a saved world loads back the same.
 import { Host, type ToFriend } from '../src/games/emberwake/sim';
 import { LightMap, landMask } from '../src/games/emberwake/light';
-import { EK } from '../src/games/emberwake/data';
-import { CHAIN_SPOTS, CRATER, HEARTS, LAMPS, NPCS, SHRINES, SMOTHER_R, VILLAGE, WATER, groundAt } from '../src/games/emberwake/world';
+import { BEASTS, EK, ROLES } from '../src/games/emberwake/data';
+import { TALENTS, TL, cleanTree, spent } from '../src/games/emberwake/skills';
+import { CHAIN_SPOTS, CRATER, HEARTH, HEARTS, LAIRS, LAMPS, M, NPCS, SHRINES, SMOTHER_R, VILLAGE, WATER, groundAt, move, newBody } from '../src/games/emberwake/world';
 
 const fail = (why: string) => { console.error('✗', why); process.exit(1); };
 const ok = (what: string) => console.log('✓', what);
@@ -178,3 +179,112 @@ for (let i = 0; i < 96 * 10; i++) h3.tick(0.1);
 if (h3.w.night || h3.w.nights !== 1) fail(`morning never came (night ${h3.w.night}, nights ${h3.w.nights})`);
 ok('a 520 second day, a 95 second night, then morning');
 console.log(`all good: ${(h.light.fraction(land) * 100).toFixed(1)}% color, lamps ${h.litLamps()}/${LAMPS.length}, levels ${h.debug().ps.map((p) => p.lv).join('/')}`);
+
+// 10. the Flame Tree: old saves get all their sparks, and nobody can cheat extra ones in
+const oldSave = cleanTree(undefined, 9), greedy = cleanTree({ t: TALENTS.map(() => 99), p: ROLES.map(() => 7) }, 9);
+if (spent(oldSave.t) !== 0) fail('an old save should start with an empty tree');
+if (spent(greedy.t) !== 8 || greedy.p.some((p) => p)) fail(`a cheated tree got through: ${JSON.stringify(greedy)}`);
+if (TALENTS.reduce((n, t) => n + t.max, 0) > 49) fail('the tree can never be filled');
+if (Object.keys(TL).some((id, i) => TALENTS[i].id !== id || TL[id as keyof typeof TL] !== i)) fail('the tree list is out of order');
+ok('the Flame Tree is fair');
+
+// 11. every role on both paths, with a full tree, fights a crowd for a while without anything breaking
+for (let role = 0; role < 8; role++) for (const path of [1, 2]) {
+  const g = new Host({ quest: 3, shrines: 0 });
+  const id = g.join('R', {}, { role, lv: 30, xp: 0, tree: { t: TALENTS.map((t) => t.max), p: ROLES.map(() => path) } });
+  const x = 0, z = 20, inner = g as unknown as { es: { hp: number }[]; spawn: (k: number, x: number, z: number, c: number, e?: number) => unknown };
+  g.forcePos(id, x, z);
+  for (let i = 0; i < 12; i++) inner.spawn([0, 1, 2, 6, 7, 8][i % 6], x + Math.sin(i) * 5, z + Math.cos(i) * 5, -3, i % 5);
+  const before = inner.es.filter((e) => e.hp > 0).length;
+  let kos = 0;
+  for (let i = 0; i < 40 * 20; i++) {
+    g.handle(id, { t: 'p', x, y: groundAt(x, z), z, yaw: i * 0.13, mode: 0 });
+    const d = { ox: x, oy: groundAt(x, z) + 1.4, oz: z, dx: Math.sin(i * 0.13), dy: 0, dz: Math.cos(i * 0.13) };
+    g.handle(id, { t: 'atk', ...d }); g.handle(id, { t: 'sp', ...d });
+    if (i % 400 === 0) { g.debug().ps[0].fire = 100; g.handle(id, { t: 'use', what: 'fire', i: 0 }); }
+    g.tick(0.05);
+    for (const { m } of g.out.splice(0)) if (m.t === 'fx' && m.k === 'ko') kos++;
+    const p = g.debug().ps[0];
+    if (!Number.isFinite(p.hp) || p.hp > p.max) fail(`role ${role} path ${path}: hp ${p.hp}/${p.max}`);
+  }
+  if (kos < 6) fail(`role ${role} path ${path} only beat ${kos} of ${before}`);
+}
+ok('all 16 role paths work');
+
+// 12. the three great beasts: each wakes, fights back, can be beaten by two people, and gives its gift
+for (let i = 0; i < 3; i++) {
+  const g = new Host({ quest: 3 });
+  const ids = [g.join('A', {}, { role: 1, lv: 8, xp: 0 }), g.join('B', {}, { role: 0, lv: 8, xp: 0 })];
+  const L = LAIRS[i], inner = g as unknown as { es: { x: number; y: number; z: number; k: number; hp: number; awake: boolean; st: string }[] };
+  ids.forEach((id, j) => g.forcePos(id, L.x + 8 + j * 3, L.z));
+  let secs = 0, hurt = 0, dizzy = 0, downs = 0;
+  while (g.w.beasts[i] && secs < 400) {
+    for (const id of ids) {
+      const me = g.debug().ps.find((p) => p.id === id)!, b = inner.es.find((e) => e.k === EK.stag + i)!;
+      if (!b) break;
+      if (b.st === 'dizzy') dizzy++;
+      if (me.down) continue;
+      const d = Math.hypot(b.x - me.x, b.z - me.z) || 1, want = id === ids[0] ? 11 : 3, step = Math.sign(d - want) * Math.min(0.3, Math.abs(d - want));
+      const x = me.x + ((b.x - me.x) / d) * step + ((b.z - me.z) / d) * 0.12, z = me.z + ((b.z - me.z) / d) * step - ((b.x - me.x) / d) * 0.12, y = groundAt(x, z);
+      g.handle(id, { t: 'p', x, y, z, yaw: Math.atan2(b.x - x, b.z - z), mode: 0 });
+      const aim = { ox: x, oy: y + 1.4, oz: z, dx: b.x - x, dy: b.y + 2 - y - 1.4, dz: b.z - z };
+      g.handle(id, { t: 'atk', ...aim }); g.handle(id, { t: 'sp', ...aim });
+    }
+    g.tick(0.05); secs += 0.05;
+    for (const { m } of g.out.splice(0)) if (m.t === 'fx') { if (m.k === 'hurt') hurt++; } else if (m.t === 'msg' && m.text.includes('is down')) downs++;
+  }
+  if (g.w.beasts[i]) fail(`${BEASTS[i].name} was never beaten`);
+  if (!hurt) fail(`${BEASTS[i].name} never hurt anyone`);
+  if (!(g.w.gifts & (1 << i))) fail(`${BEASTS[i].name} gave no gift`);
+  ok(`${BEASTS[i].name}: ${secs.toFixed(0)} s, ${hurt} hits taken, ${downs} knockouts, dizzy ${(dizzy / 40).toFixed(0)} s`);
+}
+
+// 13. things to find: all three kinds turn up, and each can be finished
+const seen = new Set<string>();
+for (let n = 0; n < 40 && seen.size < 3; n++) {
+  const g = new Host({ quest: 6, shrines: 7, lamps: LAMPS.map((_, i) => (i % 3 ? 0 : 1)) });
+  const id = g.join('E', {}, { role: 1, lv: 5, xp: 0 });
+  g.forcePos(id, 40, -20);
+  for (let i = 0; i < 3000 && !g.w.ev; i++) g.tick(0.1);
+  const ev = g.w.ev;
+  if (!ev) fail('nothing to find ever turned up');
+  const kind = ev!.kind;
+  if (kind === 'star') {
+    (g as unknown as { es: { camp: number; hp: number }[] }).es.forEach((e) => { if (e.camp === -3) e.hp = 0; });
+    g.tick(0.1); g.forcePos(id, ev!.x, ev!.z); g.handle(id, { t: 'use', what: 'event', i: 0 });
+  } else if (kind === 'light') {
+    g.forcePos(id, ev!.x, ev!.z); g.handle(id, { t: 'use', what: 'event', i: 0 });
+    if (g.w.ev!.by !== id) fail('could not pick up the lost light');
+    g.forcePos(id, HEARTH.x + 4, HEARTH.z); g.tick(0.1);
+  } else {
+    // really glide it, starting from the perch: steer at the next ring
+    const path = ev!.path, b = newBody(path[0], path[2]);
+    if (path.length < 15) fail('a wind trail with too few rings');
+    const a0 = Math.atan2(path[3] - path[0], path[5] - path[2]);
+    b.x -= Math.sin(a0) * 13; b.z -= Math.cos(a0) * 13; b.y = path[1] + 1; b.ground = false; b.mode = M.glide;
+    for (let i = 0; i < 60 * 30 && g.w.ev; i++) {
+      const o = Math.min(g.w.ev.n * 3, path.length - 3), yaw = Math.atan2(path[o] - b.x, path[o + 2] - b.z);
+      move(b, { mx: Math.sin(yaw), mz: Math.cos(yaw), jump: false, glide: false, sprint: false, yaw }, 1 / 60);
+      g.handle(id, { t: 'p', x: b.x, y: b.y, z: b.z, yaw, mode: b.mode });
+      if (i % 3 === 0) g.tick(0.05);
+      if (b.mode !== M.glide) break;
+    }
+    if (g.w.ev) fail(`a wind trail can't be flown: ${g.w.ev.n} of ${path.length / 3} rings`);
+  }
+  if (g.w.ev) fail(`${kind} could not be finished`);
+  seen.add(kind);
+}
+if (seen.size < 3) fail(`only found ${[...seen]}`);
+ok('fallen stars, lost lights and wind trails all turn up and can be finished');
+
+// 14. a New Dawn: the grey is back and stronger, gifts stay, and an old save (without any of this) still loads
+const nd = new Host({ quest: 6, shrines: 7, lamps: LAMPS.map(() => 1), hearts: HEARTS.map(() => 0), beasts: [0, 0, 0], gifts: 7 });
+const nid = nd.join('N', {}, { role: 0, lv: 20, xp: 0 });
+nd.handle(nid, { t: 'use', what: 'dawn', i: 0 });
+nd.tick(0.1);
+if (nd.w.dawn !== 1 || nd.w.quest !== 1 || nd.w.gifts !== 7 || nd.litLamps() !== 0 || nd.w.beasts.join() !== '1,1,1') fail(`New Dawn went wrong: ${JSON.stringify(nd.w)}`);
+if (nd.light.fraction(land) > 0.1) fail('the grey did not come back');
+if (nd.debug().hearts.length !== 9 || nd.debug().hearts[0].hp <= 900) fail('the Gloom Hearts did not come back stronger');
+const old = new Host({ quest: 3, shrines: 1, lamps: [1], hearts: [0], light: '' });
+if (old.w.gifts !== 0 || old.w.dawn !== 0 || old.w.beasts.join() !== '1,1,1') fail('an old world save loaded wrong');
+ok('New Dawn works, and old saves still load');

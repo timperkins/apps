@@ -2,6 +2,8 @@
 // can stand on and climb, where everything is (Ember Lamps and Gloom Hearts too), and how a Lightbearer moves (walk, sprint, climb, glide, swim).
 // No DOM, so the host's sim and the headless check use the same shapes as the picture.
 
+import { PLAIN, type Moves } from './skills';
+
 export const SIZE = 250; // the world goes from -SIZE to SIZE on x and z
 export const WATER = -1.6;
 
@@ -45,6 +47,8 @@ export const NPCS = [
   { id: 'tula', name: 'Tula', x: 27, z: 143, look: 2 },
   { id: 'bram', name: 'Old Bram', x: 12, z: 87, look: 3 },
 ];
+/** Where the three caught beasts sleep (the same order as BEASTS). */
+export const LAIRS = [{ x: -48, z: -40 }, { x: -138, z: -182 }, { x: 180, z: -140 }];
 /** Warm air: glide over one and it lifts you up. */
 export const UPDRAFTS = [
   { x: 88, z: 0, r: 5, top: 64 },
@@ -218,7 +222,7 @@ export interface Input { mx: number; mz: number; /** jump pressed this frame */ 
 const updraftAt = (x: number, z: number) => UPDRAFTS.find((u) => Math.hypot(x - u.x, z - u.z) < u.r);
 
 /** Moves a body one frame. Returns what happened ('land', 'jump', 'climb', 'glide', 'splash') for sounds. */
-export function move(b: Body, inp: Input, dt: number, slow = 1): string {
+export function move(b: Body, inp: Input, dt: number, slow = 1, pk: Moves = PLAIN): string {
   let ev = '';
   const ml = Math.hypot(inp.mx, inp.mz);
   const g0 = groundAt(b.x, b.z);
@@ -229,7 +233,7 @@ export function move(b: Body, inp: Input, dt: number, slow = 1): string {
     // hang on the wall; push toward it to go up
     const pushing = ml > 0.3 && (inp.mx * b.cdx + inp.mz * b.cdz) > 0.2;
     if (inp.jump && b.stamina > 12) { b.y += 1.7; drain(14); ev = 'jump'; }
-    if (pushing) { b.y += CLIMB * dt; drain(8 * dt); } else drain(2.5 * dt);
+    if (pushing) { b.y += CLIMB * pk.climb * dt; drain(8 * pk.climbDrain * dt); } else drain(2.5 * pk.climbDrain * dt);
     const ahead = groundAt(b.x + b.cdx * 0.7, b.z + b.cdz * 0.7);
     if (ahead <= b.y + 0.25) {
       // over the top
@@ -242,30 +246,34 @@ export function move(b: Body, inp: Input, dt: number, slow = 1): string {
   }
 
   const swimming = g0 < WATER - 1.1 && b.y <= WATER - 0.85;
-  let speed = (swimming ? SWIM : inp.sprint && ml > 0.3 && !tired && b.ground ? SPRINT : WALK) * slow;
-  if (inp.sprint && ml > 0.3 && b.ground && !swimming && !tired) drain(11 * dt);
+  let speed = (swimming ? SWIM : inp.sprint && ml > 0.3 && !tired && b.ground ? SPRINT * pk.sprint : WALK) * (swimming ? 1 : pk.run) * slow;
+  if (inp.sprint && ml > 0.3 && b.ground && !swimming && !tired && pk.sprintDrain) drain(11 * pk.sprintDrain * dt);
   if (swimming) { if (b.mode !== M.swim) ev = 'splash'; b.mode = M.swim; drain(1.5 * dt); }
   else if (b.mode === M.swim) b.mode = M.walk;
 
   // gliding: slow fall, fast forward
   if (b.mode === M.glide) {
-    if (b.ground || inp.glide || tired) { b.mode = M.walk; }
+    // the owl's gift: flap (pull back and press jump to fold the glider instead)
+    const back = inp.mx * Math.sin(inp.yaw) + inp.mz * Math.cos(inp.yaw) < -0.4;
+    const flap = inp.glide && pk.flap && !back && b.stamina > 20;
+    if (b.ground || (inp.glide && !flap) || tired) { b.mode = M.walk; }
     else {
-      drain(3.2 * dt);
+      if (flap) { b.vy = 13; drain(20); ev = 'flap'; }
+      drain(3.2 * pk.glideDrain * dt);
       const up = updraftAt(b.x, b.z);
       if (up && b.y < up.top) b.vy = Math.min(9, b.vy + 26 * dt);
       else b.vy = Math.max(b.vy - GRAV * dt, -GLIDE_FALL);
       b.y += b.vy * dt;
       const fx = Math.sin(inp.yaw), fz = Math.cos(inp.yaw);
-      const gx = fx * GLIDE_SPEED * 0.7 + inp.mx * GLIDE_SPEED * 0.45, gz = fz * GLIDE_SPEED * 0.7 + inp.mz * GLIDE_SPEED * 0.45;
-      return horizontal(b, gx * dt * slow, gz * dt * slow, dt, inp, ml) || ev;
+      const gs = GLIDE_SPEED * pk.glide, gx = fx * gs * 0.7 + inp.mx * gs * 0.45, gz = fz * gs * 0.7 + inp.mz * gs * 0.45;
+      return horizontal(b, gx * dt * slow, gz * dt * slow, dt, inp, ml, pk) || ev;
     }
   } else if (!b.ground && inp.glide && !tired && b.mode !== M.swim && b.y - g0 > 0.9) {
     b.mode = M.glide; b.vy = Math.max(b.vy, -1); return 'glide';
   }
 
   if (inp.jump && (b.ground || b.mode === M.swim) && !tired) {
-    b.vy = b.mode === M.swim ? 6 : JUMP; b.ground = false; ev = 'jump';
+    b.vy = b.mode === M.swim ? 6 : JUMP * pk.jump; b.ground = false; ev = 'jump';
     if (b.mode === M.swim) b.mode = M.walk;
   }
   if (b.mode === M.swim) { b.y = WATER - 0.85; b.vy = 0; }
@@ -273,11 +281,11 @@ export function move(b: Body, inp: Input, dt: number, slow = 1): string {
     b.vy -= GRAV * dt;
     b.y += b.vy * dt;
   }
-  const r = horizontal(b, inp.mx * speed * dt, inp.mz * speed * dt, dt, inp, ml);
+  const r = horizontal(b, inp.mx * speed * dt, inp.mz * speed * dt, dt, inp, ml, pk);
   return r || ev;
 }
 
-function horizontal(b: Body, dx: number, dz: number, dt: number, inp: Input, ml: number): string {
+function horizontal(b: Body, dx: number, dz: number, dt: number, inp: Input, ml: number, pk: Moves): string {
   let ev = '';
   const dist = Math.hypot(dx, dz);
   if (dist > 0) {
@@ -309,7 +317,7 @@ function horizontal(b: Body, dx: number, dz: number, dt: number, inp: Input, ml:
   } else b.ground = false;
   if (b.ground && b.mode === M.walk) {
     b.rest -= dt;
-    if (b.rest <= 0) b.stamina = Math.min(STAMINA, b.stamina + 26 * dt);
+    if (b.rest <= 0) b.stamina = Math.min(pk.stamina, b.stamina + 26 * dt);
   }
   void inp;
   return ev;
@@ -372,3 +380,33 @@ export const LAMPS: { x: number; z: number; y: number }[] = (() => {
   for (const [x, z] of [[-90, -128], [-38, -158], [42, -74]] as [number, number][]) out.push({ x, z, y: groundAt(x, z) });
   return out;
 })();
+
+// ---------- wind rings ----------
+export const RING_R = 3.6;
+/** High places a trail of wind rings can start from. */
+const PERCHES = [
+  { x: SPIRE.x, z: SPIRE.z, y: SPIRE.top }, { x: DAWN_TOWER.x, z: DAWN_TOWER.z, y: DAWN_TOWER.top }, { x: MESA.x - 14, z: MESA.z + 8, y: MESA.top },
+  ...RUIN_TOWERS.map(([x, z]) => ({ x, z, y: groundAt(x, z) })),
+];
+/** A gentle downhill curve of rings you can glide through: [x, y, z, ...]. Empty when no good one is found. */
+export function ringTrail(rand: () => number, fromX: number, fromZ: number): number[] {
+  const near = [...PERCHES].filter((p) => !inCrater(p.x, p.z)).sort((a, b) => Math.hypot(a.x - fromX, a.z - fromZ) - Math.hypot(b.x - fromX, b.z - fromZ)).slice(0, 7);
+  for (let k = 0; k < 40; k++) {
+    const p = near[Math.floor(rand() * near.length)];
+    let a = rand() * Math.PI * 2, x = p.x, z = p.z, y = p.y + 1.6;
+    const bend = (rand() - 0.5) * 0.36, out: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      const step = i ? 12 : 13;
+      x += Math.sin(a) * step; z += Math.cos(a) * step; a += bend;
+      y -= i ? 2.5 : 0.8;
+      if (Math.abs(x) > SIZE - 20 || Math.abs(z) > SIZE - 20 || inCrater(x, z)) break;
+      // room under the ring, and nothing in the way on the way there
+      let clear = y - groundAt(x, z) > 2.2;
+      for (let s = 1; s < 4 && clear; s++) { const bx = x - Math.sin(a - bend) * step * (s / 4), bz = z - Math.cos(a - bend) * step * (s / 4); if ((i || s < 3) && groundAt(bx, bz) > y + 1) clear = false; }
+      if (!clear) break;
+      out.push(x, y, z);
+    }
+    if (out.length >= 15) return out;
+  }
+  return [];
+}
