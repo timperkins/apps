@@ -222,7 +222,9 @@ const game: GameModule = {
       if (ac.state === 'suspended') void ac.resume();
     }
     const latency = () => (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0);
-    const songTime = () => (ac ? ac.currentTime - start - latency() : 0);
+    /** Bluetooth headphones play late. This many seconds is taken off, set on the menu. */
+    let late = Math.max(-0.1, Math.min(0.4, Number(localStorage.getItem('beat-bop-late')) || 0));
+    const songTime = () => (ac ? ac.currentTime - start - latency() - late : 0);
 
     function blip(f: number, d = 0.06, v = 0.06) {
       if (!ac || !master) return;
@@ -403,6 +405,7 @@ const game: GameModule = {
         <h1>Beat Bop</h1>
         <p class="bb-sub"><span class="for-keys">Hit <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> (or the arrow keys)</span><span class="for-touch">Tap the lanes</span> as notes land on the line.</p>
         <div class="bb-diffs">${(['easy', 'normal', 'hard'] as Diff[]).map((d) => `<button data-diff="${d}" class="${d === diff ? 'on' : ''}">${d}</button>`).join('')}</div>
+        <p class="bb-late">Sound late? (Bluetooth) <button data-late="-1" aria-label="Less">−</button> <b>${Math.round(late * 1000)} ms</b> <button data-late="1" aria-label="More">+</button></p>
         <div class="bb-songs">${SONGS.map((s, i) => {
           const b = best[`${s.id}:${diff}`];
           return `<button class="bb-songbtn" data-song="${i}" style="--c:${s.color}">
@@ -668,6 +671,8 @@ const game: GameModule = {
       const songBtn = el.closest<HTMLElement>('[data-song]');
       if (songBtn) { startSong(SONGS[Number(songBtn.dataset.song)]); return; }
       const d = el.closest<HTMLElement>('[data-diff]')?.dataset.diff as Diff | undefined;
+      const lt = el.closest<HTMLElement>('[data-late]')?.dataset.late;
+      if (lt) { late = Math.max(-0.1, Math.min(0.4, Math.round((late + Number(lt) * 0.02) * 100) / 100)); localStorage.setItem('beat-bop-late', String(late)); menu(); return; }
       if (d) { diff = d; localStorage.setItem('beat-bop-diff', d); menu(); return; }
       const a = el.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'exit') onExit();

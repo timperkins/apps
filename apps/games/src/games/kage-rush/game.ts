@@ -191,6 +191,8 @@ export class Run {
   ev: Events;
   /** A real run, not the one behind the title. */
   live = false;
+  /** One second wind each run: the first knockout leaves you with 1 heart. */
+  private windUsed = false;
   private nextCard = 500;
   private nextKing = 1000;
   private bubbleT = 12;
@@ -579,7 +581,7 @@ export class Run {
     this.burst(p.x, p.y - 27, 14, '#ff4a5a', 'spark');
     this.text(p.x, p.y - 70, what, '#ff8a8a');
     play('hurt');
-    if (p.hearts <= 0) this.die();
+    if (p.hearts <= 0 && !this.secondWind()) this.die();
     return true;
   }
 
@@ -593,6 +595,17 @@ export class Run {
     this.ev.onOver?.();
   }
 
+  private secondWind() {
+    if (!this.live || this.windUsed) return false;
+    const p = this.p;
+    this.windUsed = true;
+    p.hearts = 1;
+    p.inv = 2.5;
+    this.ring(p.x, p.y - 27, '#7dff8a');
+    this.text(p.x, p.y - 100, 'SECOND WIND!', '#7dff8a', 22);
+    return true;
+  }
+
   private rescue() {
     const p = this.p;
     if (p.feverT > 0) {
@@ -600,7 +613,7 @@ export class Run {
     }
     if (!(this.live && modOn('god'))) p.hearts--;
     this.combo = 0;
-    if (p.hearts <= 0) {
+    if (p.hearts <= 0 && !this.secondWind()) {
       this.die();
       return;
     }
@@ -620,7 +633,7 @@ export class Run {
         this.parts.push({ x: fromX + (p.x - fromX) * f, y: fromY + (p.y - 30 - fromY) * f, vx: 0, vy: 0, life: 0.5, max: 0.5, r: 3, color: '#d8c8a8', g: 0, kind: 'dot' });
       }
     }
-    p.inv = 2;
+    p.inv = Math.max(p.inv, 2);
     this.flash = 0.3;
     this.flashColor = '#ffffff';
     this.shake = 10;

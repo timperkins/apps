@@ -800,6 +800,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Climb all 50 stages of the tower and beat the Archenemy.',
     rules: [
       'Beat every monster on a stage and the **stairs** open.',
+      'Knocked out? Once per climb you can **try that stage again**.',
       'A **boss** every 5 stages. Loot and health chests before each boss.',
       'Level up to pick 1 of **3 upgrade cards**.',
       'Your **shield** blocks most damage, but you move slower and can\'t attack.',
@@ -990,6 +991,7 @@ export const RULES: Record<string, GameRules> = {
       'Jump, slide, dash and slash past crates, spikes, lasers and enemy ninjas.',
       'Run into a wall to run up it. Land on an enemy\'s head to stomp it.',
       'You have **3 hearts**. Fall in a gap and a hook pulls you back for 1 heart.',
+      'Your first knockout each run gives you a **second wind** with 1 heart.',
       'Fill your **Ki** bar for Shadow Mode: fast, safe and a coin magnet.',
       'Spend coins in the **Dojo** on upgrades and outfits.',
       '👥 Up to **8 ninjas** run over the same roofs. Every 6 enemies you beat charges your friends’ Shadow Mode.',
@@ -1080,6 +1082,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Fight down 12 dungeon floors and beat the 3 bosses.',
     rules: [
       'Rooms lock until every monster is beaten.',
+      'Knocked out? Once per run you can **try that floor again**.',
       'Open chests (some are **mimics**!), smash pots and shop at Grizzle\'s.',
       'Level up and pick **powers** to stack.',
       'Bosses on floors 4, 8 and 12. Watch for the **warning shapes**.',

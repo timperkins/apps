@@ -272,7 +272,11 @@ const game: GameModule = {
       });
     }
 
+    /** Each run gets one more try at the floor you were knocked out on. `counted` is what that floor's start already added to your stats. */
+    let tryUsed = false, counted = { kills: 0, bosses: 0 };
     function start(kept?: ReturnType<Run['keep']>) {
+      if (!kept) { tryUsed = false; }
+      counted = { kills: 0, bosses: 0 };
       if (kept) hero = kept.hero;
       unlockAudio();
       play('stairs');
@@ -378,11 +382,12 @@ const game: GameModule = {
     function endScreen(won: boolean) {
       if (!run) return;
       const r = run;
+      const floorStart = won || tryUsed ? null : keptRun<ReturnType<Run['keep']>>(GAME_ID);
       dropRun(GAME_ID);
       touchUi.hidden = true;
       if (won) { recordStat(GAME_ID, 'Wins'); }
-      if (r.bossesBeaten) recordStat(GAME_ID, 'Bosses beaten', r.bossesBeaten);
-      recordStat(GAME_ID, 'Monsters beaten', r.kills);
+      if (r.bossesBeaten > counted.bosses) recordStat(GAME_ID, 'Bosses beaten', r.bossesBeaten - counted.bosses);
+      if (r.kills > counted.kills) recordStat(GAME_ID, 'Monsters beaten', r.kills - counted.kills);
       const mins = Math.floor(r.time / 60), secs = Math.floor(r.time % 60);
       overlay.innerHTML = `<div class="dv-end ${won ? 'won' : ''}">
         <h2>${won ? 'VICTORY!' : 'KNOCKED OUT!'}</h2>
@@ -397,11 +402,19 @@ const game: GameModule = {
         </div>
         <div class="dv-owned">${r.takenList.map((u) => `<span title="${esc(u.name)}" style="--rc:${RARITY_COLOR[u.rarity]}">${u.icon}</span>`).join('')}</div>
         ${won ? '<button class="dv-btn" data-e="endless">Keep delving (endless mode)</button>' : ''}
-        <button class="dv-btn ${won ? 'dv-btn2' : ''}" data-e="again">Play again</button>
+        ${floorStart ? `<button class="dv-btn" data-e="retry">Try floor ${floorStart.floor} again (once per run)</button>` : ''}
+        <button class="dv-btn ${won || floorStart ? 'dv-btn2' : ''}" data-e="again">Play again</button>
         <button class="dv-btn dv-btn2" data-e="title">Change hero</button>
       </div>`;
       overlay.querySelector('[data-e="again"]')!.addEventListener('click', () => start());
       overlay.querySelector('[data-e="title"]')!.addEventListener('click', () => showTitle());
+      overlay.querySelector('[data-e="retry"]')?.addEventListener('click', () => {
+        const k = floorStart!;
+        k.p.hp = k.stats.maxHp;
+        start(k);
+        tryUsed = true;
+        counted = { kills: k.kills, bosses: k.bossesBeaten };
+      });
       overlay.querySelector('[data-e="endless"]')?.addEventListener('click', () => {
         clearOverlay();
         r.over = false; r.won = false; r.endless = true; r.stairsOpen = true;

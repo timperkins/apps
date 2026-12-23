@@ -153,6 +153,8 @@ export interface State {
   time: number;
   nextId: number;
   bossId: number;
+  /** The one second chance of this climb is spent. */
+  retried?: boolean;
 }
 
 export interface Input {
@@ -328,6 +330,25 @@ export class Game {
     this.s = s;
     curWorld = s.world;
     gameStarted();
+  }
+
+  /** Everyone was knocked out: get up again on the same stage, once per climb. */
+  secondChance() {
+    const s = this.s;
+    if (s.phase !== 'over' || s.retried) return;
+    s.retried = true;
+    s.phase = 'play';
+    s.shots = [];
+    s.splotches = [];
+    const down = this.archers(false);
+    down.forEach((p, i) => {
+      p.dead = false;
+      p.hp = p.maxHp;
+      p.x = W / 2 + (i - (down.length - 1) / 2) * 44;
+      p.y = H - 70;
+      p.tp++;
+      this.emit({ k: 'heal', x: p.x, y: p.y });
+    });
   }
 
   act(id: string, a: Act) {

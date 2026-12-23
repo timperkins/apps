@@ -17,6 +17,8 @@ const PER_WORLD = 8;
 interface Progress {
   stars: number[]; // per level, 0 = not cleared
   best: number[];
+  /** Levels you were let past without beating them, after three misses in a row. */
+  skipped?: number[];
 }
 /** What friends see of you: your level and the bot that is flying (`n` counts your shots). */
 interface Seen { l: number; n: number; k: string; x: number; y: number; r: number; a: number }
@@ -24,7 +26,7 @@ interface Seen { l: number; n: number; k: string; x: number; y: number; r: numbe
 function loadProgress(): Progress {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Progress>;
-    return { stars: p.stars ?? [], best: p.best ?? [] };
+    return { stars: p.stars ?? [], best: p.best ?? [], skipped: p.skipped ?? [] };
   } catch {
     return { stars: [], best: [] };
   }
@@ -37,7 +39,8 @@ function saveProgress(p: Progress) {
   }
 }
 const totalStars = (p: Progress) => p.stars.reduce((a, b) => a + (b || 0), 0);
-const unlocked = (p: Progress, i: number) => i === 0 || (p.stars[i - 1] ?? 0) > 0;
+const unlocked = (p: Progress, i: number) => i === 0 || (p.stars[i - 1] ?? 0) > 0 || !!p.skipped?.includes(i - 1);
+const SKIP_AFTER = 3;
 
 type Screen = 'title' | 'select' | 'play' | 'won' | 'lost';
 
@@ -284,7 +287,11 @@ const game: GameModule = {
       }
     }
 
+    let misses = 0, missedOn = -1;
     function showLost() {
+      if (missedOn !== levelIdx) { missedOn = levelIdx; misses = 0; }
+      misses++;
+      const canSkip = misses >= SKIP_AFTER && levelIdx + 1 < LEVELS.length && !unlocked(progress, levelIdx + 1);
       setScreen('lost');
       if (sim) sim.scoring = false;
       play('lose');
@@ -297,6 +304,7 @@ const game: GameModule = {
             <button data-a="select" class="bb-btn alt">☰</button>
             <button data-a="retry" class="bb-btn">TRY AGAIN ↻</button>
           </div>
+          ${canSkip ? '<div class="bb-row"><button data-a="skip" class="bb-btn alt">SKIP THIS ONE ⏭</button></div>' : ''}
         </div>`;
     }
 
@@ -512,6 +520,7 @@ const game: GameModule = {
       }
     }
     window.addEventListener('keydown', onKey);
+    if (import.meta.env.DEV) (window as unknown as { __bombots?: unknown }).__bombots = { startLevel, showLost }; // for play-testing
 
     root.addEventListener('click', onClick);
     function onClick(e: MouseEvent) {
@@ -542,6 +551,11 @@ const game: GameModule = {
       if (a === 'select') return showSelect();
       if (a === 'retry') return startLevel(levelIdx);
       if (a === 'next') return startLevel(levelIdx + 1);
+      if (a === 'skip') {
+        progress.skipped = [...(progress.skipped ?? []), levelIdx];
+        saveProgress(progress);
+        return startLevel(levelIdx + 1);
+      }
       if (t.dataset.w) {
         selWorld = Number(t.dataset.w);
         return showSelect();

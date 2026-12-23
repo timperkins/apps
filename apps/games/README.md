@@ -43,6 +43,15 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Keep a game in progress** (`src/hub/keep.ts`): `keepRun(id, 'wave 7', data)`, `keptNote(id)` for the Continue button, `keptRun(id)` to load it, `dropRun(id)` when it's over, and `autoKeep(save)` to save every few seconds and on the way out. Used by Tower Defence, Doomvault (per floor), Archenimys, Moonlight Mayhem, Snatchlings and Tiny Kingdoms. A game with a kept run doesn't auto-join online.
 - **🔊 button** (`src/hub/soundbutton.ts`): on the left edge, for the games in its list that have no sound button of their own. `src/hub/tapsounds.ts` gives the games without any sounds a soft pop per tap.
 
+## Second chances
+
+Tim asked for the things that might ruin a game, then "fix all of them in any way you can". These came from that list. Rules that came from a family page (Being Santa's 75%, North Pole's 30 trees, Citys' midnight, Survivle's 4 hours) were left alone.
+
+- **Doomvault** and **Archenimys**: once per run, try the floor or stage you were knocked out on again. **Kage Rush**: one second wind per run. **Boing Up!**: one free trampoline per climb.
+- **Zap Dash**: after 5 knockouts since the last checkpoint, each try gets one lucky bounce out of pits and lava. **Bombots**: skip a level after 3 misses in a row. **Gem Grotto**: +2 moves for each loss on the same level, up to 8.
+- **Brick Blitz**: with 3 bricks or fewer left, lightning hits one every 9 seconds. **Satchel of Spells**: swap your first hand once per fight.
+- **Beat Bop**: a timing setting for Bluetooth sound (`beat-bop-late`). **Nova Blitz**: the spot where you can be hit is bigger and pulses. **Dictanary** says its meanings are wrong on purpose.
+
 ## Blocky people
 
 Tim: "all characters should look like this", with a picture of a blocky toy person. Ours is an original design: a wide block head with big shiny eyes and rosy cheeks, a body that widens to a gold buckle, mitten hands and boots. `characterSvg()` in `src/hub/character.ts` draws it flat and `buildPerson()` in `src/games/zombie-invasion/models.ts` builds it in 3D.
