@@ -27,7 +27,7 @@ Tim: "all characters should look like this", with a picture of a blocky toy pers
 ## Profiles, play counts, ratings and search (Tim's handwritten page)
 
 - **Passwords** for new profiles are a number from 1 to 100,000,000, and no two profiles share one: making a profile with a number someone already has says "already taken". Taken numbers are marked in `passwords/{sha256}` (nothing else stored, no listing), so "taken" never says whose it is. Profiles live in Firebase, so you can make one on any device and log in on any other. Older profiles keep their old passwords; a number password gets marked as taken the next time it logs in.
-- **Game count**: tiny white number under the search bar, counting the mini games inside 2p Games (`subGames` in the registry) that aren't also listed on their own.
+- **Game count**: tiny white number under the search bar, counting the mini games inside 2p Games (`subGames` in the registry) that aren't also listed on their own. Over 100 it's rounded down to steps of 25: "100+ games", then "125+ games" once there are more than 125, and so on.
 - **Plays**: each card shows how many times the game has been played by everyone, and how many times today (Pacific time). A play counts when the game opens. Stored in `gamestats/{gameId}`.
 - **5-star rating** on each card, once a day per game (per device, and per profile across devices via `rated/{uid}`).
 - **Search suggestions** drop down under the search bar (arrow keys and Enter work), including 2p Games' mini games.
