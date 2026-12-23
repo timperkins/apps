@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { onScreen, type AimPoint } from '../../hub/mods/aim';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { shade, type Character } from '../../hub/character';
+import type { Character } from '../../hub/character';
+import { buildStanding } from '../zombie-invasion/models';
 import { BL, BLOCK_TYPES, CHUNK, CHUNKS, HALF, HEART, KINDS, YMAX, idx, type World } from './sim';
 
 export interface Shown {
@@ -309,30 +310,11 @@ export class View {
 
   /** A player, drawn from their My Character look (like the other blocky games here). */
   private personModel(root: THREE.Group, c: Character, held: 'sword' | 'bow') {
-    const P = (w: number, h: number, d: number, col: number, x: number, y: number, z: number) => this.part(root, w, h, d, col, x, y, z);
-    const sk = hex(c.skin), shirt = hex(c.shirtColor), pants = hex(c.pantsColor), hair = hex(c.hairColor), hat = hex(c.hatColor);
-    const shortLegs = c.pants === 'shorts' || c.pants === 'skirt';
-    const legs: THREE.Object3D[] = [];
-    for (const x of [-0.13, 0.13]) {
-      const leg = this.limb(root, 0.22, 0.7, 0.25, shortLegs ? sk : pants, x, 0.7, 0);
-      if (shortLegs) this.part(leg, 0.23, 0.3, 0.26, pants, 0, -0.14, 0);
-      this.part(leg, 0.24, 0.12, 0.32, hex(c.shoes), 0, -0.64, 0.03);
-      legs.push(leg);
-    }
-    if (c.pants === 'skirt') P(0.6, 0.3, 0.38, pants, 0, 0.62, 0);
-    P(0.55, 0.6, 0.32, shirt, 0, 1.0, 0);
-    if (c.shirt === 'stripes') for (const y of [0.82, 1.0, 1.18]) P(0.56, 0.06, 0.33, hex(shade(c.shirtColor, 0.35)), 0, y, 0);
-    if (c.shirt === 'jacket' || c.shirt === 'suit') P(0.06, 0.6, 0.33, c.shirt === 'suit' ? 0xffffff : hex(shade(c.shirtColor, -0.3)), 0, 1.0, 0.005);
-    if (c.pants === 'overalls') { P(0.5, 0.3, 0.33, pants, 0, 0.85, 0); P(0.08, 0.3, 0.33, pants, -0.17, 1.12, 0); P(0.08, 0.3, 0.33, pants, 0.17, 1.12, 0); }
-    this.headModel(root, c, 1.55, 1);
-    if (c.cape !== 'none') { const h = c.cape === 'long' ? 1.15 : 0.8; P(0.6, h, 0.04, hex(c.capeColor), 0, 1.3 - h / 2, -0.2); }
-    const sleeve = c.shirt === 'tank' ? sk : shirt;
-    const left = this.limb(root, 0.16, 0.6, 0.18, sleeve, -0.36, 1.28, 0);
-    legs.push(left);
-    const arm = this.limb(root, 0.16, 0.6, 0.18, sleeve, 0.36, 1.28, 0);
-    this.part(arm, 0.15, 0.1, 0.17, sk, 0, -0.62, 0);
+    const rig = buildStanding(c);
+    root.add(rig.root);
+    const arm = rig.arm[1], legs: THREE.Object3D[] = [...rig.leg, rig.arm[0]];
     const h = new THREE.Group();
-    h.position.set(0, -0.62, 0.05);
+    h.position.set(0.03, 0, 0.05);
     if (held === 'sword') {
       this.part(h, 0.06, 0.12, 0.85, 0xdfe6ee, 0, 0, 0.5);
       this.part(h, 0.3, 0.06, 0.06, 0x8a6a2a, 0, 0, 0.08);
@@ -340,32 +322,16 @@ export class View {
       this.part(h, 0.05, 0.9, 0.06, 0x8a5a2b, 0, 0, 0.15);
       this.part(h, 0.02, 0.86, 0.02, 0xeeeeee, 0, 0, 0.05);
     }
-    arm.add(h);
+    rig.hand[1].add(h);
     return { arm, legs, held: h };
   }
 
-  /** A blocky head from a look; size 1 is a normal head. Used for players and the Giant Head boss. */
-  private headModel(root: THREE.Object3D, c: Character, y: number, s: number) {
-    const P = (w: number, h: number, d: number, col: number, x: number, yy: number, z: number, em = 0) => this.part(root, w * s, h * s, d * s, col, x * s, y + yy * s, z * s, em);
-    const hair = hex(c.hairColor), hat = hex(c.hatColor);
-    P(0.5, 0.45, 0.45, hex(c.skin), 0, 0, 0);
-    P(0.08, 0.08, 0.02, 0x222222, -0.11, 0.05, 0.23);
-    P(0.08, 0.08, 0.02, 0x222222, 0.11, 0.05, 0.23);
-    if (s > 1) { P(0.2, 0.04, 0.02, 0x7a2a2a, 0, -0.12, 0.23); P(0.1, 0.1, 0.02, 0xffffff, -0.11, 0.05, 0.226); P(0.1, 0.1, 0.02, 0xffffff, 0.11, 0.05, 0.226); P(0.05, 0.05, 0.03, 0xff2020, -0.11, 0.05, 0.235, 0xff0000); P(0.05, 0.05, 0.03, 0xff2020, 0.11, 0.05, 0.235, 0xff0000); }
-    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail') P(0.52, 0.12, 0.47, hair, 0, 0.25, 0);
-    if ((c.hair === 'short' || c.hair === 'wavy') || c.hair === 'ponytail' || c.hair === 'long') P(0.52, 0.3, 0.12, hair, 0, 0.09, -0.19);
-    if (c.hair === 'spiky') for (const x of [-0.16, 0, 0.16]) P(0.12, 0.2, 0.3, hair, x, 0.31, 0);
-    if (c.hair === 'long') { P(0.54, 0.12, 0.49, hair, 0, 0.25, 0); P(0.54, 0.6, 0.12, hair, 0, -0.1, -0.2); }
-    if ((c.hair === 'afro' || c.hair === 'curly')) P(0.66, 0.4, 0.6, hair, 0, 0.27, -0.04);
-    if (c.glasses === 'sun') P(0.42, 0.1, 0.03, 0x111111, 0, 0.05, 0.235);
-    const top = (c.hair === 'afro' || c.hair === 'curly') ? 0.47 : 0.31;
-    if (c.hat === 'cap') { P(0.54, 0.12, 0.49, hat, 0, top, 0); P(0.4, 0.04, 0.22, hat, 0, top - 0.05, 0.3); }
-    if (c.hat === 'beanie') P(0.54, 0.18, 0.49, hat, 0, top + 0.02, 0);
-    if (c.hat === 'top') { P(0.36, 0.4, 0.36, 0x1a1a1a, 0, top + 0.18, 0); P(0.6, 0.04, 0.6, 0x1a1a1a, 0, top - 0.04, 0); }
-    if (c.hat === 'pirate') P(0.7, 0.18, 0.4, 0x1a1a1a, 0, top + 0.04, 0);
-    if (c.hat === 'cowboy') { P(0.4, 0.22, 0.4, hat, 0, top + 0.08, 0); P(0.8, 0.04, 0.8, hat, 0, top - 0.04, 0); }
-    if (c.hat === 'crown') for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) P(0.1, 0.18, 0.1, 0xffd23f, x, top + 0.04, z);
-    if (c.hat === 'party') { P(0.26, 0.26, 0.26, hat, 0, top + 0.08, 0); P(0.14, 0.2, 0.14, hat, 0, top + 0.28, 0); }
+  /** Just a head from a look, centered: the Giant Head boss. */
+  private headModel(root: THREE.Object3D, c: Character) {
+    const { head } = buildStanding(c);
+    head.position.set(0, -0.24, 0);
+    head.scale.setScalar(1.95);
+    root.add(head);
   }
 
   /** Our own mobs. Each returns its swinging arm and its legs. */
@@ -515,7 +481,7 @@ export class View {
     const k = KINDS[s.kind];
     let arm: THREE.Object3D | null = null, legs: THREE.Object3D[] = [], held: THREE.Group | null = null, extra: THREE.Object3D[] = [];
     if (k.team === 0) ({ arm, legs, extra } = this.mobModel(inner, s.kind));
-    else if (k.id === 'head') { this.headModel(inner, s.look, 0, 1); inner.position.y = 0.6 * k.scale; }
+    else if (k.id === 'head') { this.headModel(inner, s.look); inner.position.y = 0.6 * k.scale; }
     else if (k.id === 'shoes') ({ arm, legs } = this.shoesModel(inner, s.look));
     else ({ arm, legs, held } = this.personModel(inner, s.look, k.id === 'archer' ? 'bow' : 'sword'));
     inner.scale.setScalar(k.scale);
@@ -617,10 +583,10 @@ export class View {
       const blaster = !!(s.flags & 8);
       if (a.arm && blaster !== a.heldBlaster) {
         a.heldBlaster = blaster;
-        const old = a.arm.getObjectByName('blaster');
-        if (old) a.arm.remove(old);
+        const hand = a.held?.parent ?? a.arm, old = hand.getObjectByName('blaster');
+        if (old) hand.remove(old);
         if (a.held) a.held.visible = !blaster;
-        if (blaster) { const b = this.blasterMesh(); b.name = 'blaster'; b.position.set(0, -0.62, 0.05); a.arm.add(b); }
+        if (blaster) { const b = this.blasterMesh(); b.name = 'blaster'; b.position.set(0, a.held ? 0 : -0.62, 0.05); hand.add(b); }
       }
       if (a.glow) {
         a.glow.visible = !!(s.flags & 7);

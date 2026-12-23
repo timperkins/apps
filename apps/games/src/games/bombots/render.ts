@@ -197,6 +197,10 @@ export class Renderer {
         }
         if (ev.bot === 'chonk') this.shake = Math.max(this.shake, 0.4);
         break;
+      case 'balloon':
+        this.popup(ev.x, ev.y + 0.6, '🎈', '#ff5a6a', true);
+        for (let i = 0; i < 4; i++) this.smoke(ev.x, ev.y + 0.5, 0.5, '#ff9aa4');
+        break;
       case 'launch':
         for (let i = 0; i < 8; i++) this.smoke(ev.x + rand(0, 0.6), ev.y + rand(0, 0.6), 0.5, '#e8e8e8');
         this.shake = Math.max(this.shake, 0.2 * ev.power);
@@ -748,7 +752,7 @@ export class Renderer {
       ctx.fillRect(r * 0.08, r * 0.3, r * 0.12, r * 0.1);
     }
     // the boss wears a crown
-    if (t.big) {
+    if (t.big || t.king) {
       ctx.fillStyle = '#ffd23a';
       ctx.strokeStyle = '#a07a10';
       ctx.lineWidth = 1.5;

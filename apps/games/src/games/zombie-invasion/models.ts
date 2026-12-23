@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { Character } from '../../hub/character';
+import { browOf, cloth, faceOf, shade, type Character } from '../../hub/character';
 import { DOWN_RAMP, FLOOR_Y, GATE_LEN, GATES, GROUND_Y, HALF, HIGH, PIT, UP_RAMP } from './map';
 
 // ---------- textures (made once, shared) ----------
@@ -259,96 +259,345 @@ function buildBody(look: Look, zombie?: ZombieKind): Rig {
   };
 }
 
-/** A wide block head, with big shiny eyes, rosy cheeks and a smile. */
-function face(head: THREE.Group, skin: THREE.Material, eye: THREE.Material, dark: THREE.Material, brow: string) {
-  head.add(mesh(blockGeo(0.262, 0.236, 0.22, 0.05), skin, 0, 0.122, 0));
-  for (const s of [-1, 1]) {
-    head.add(mesh(new THREE.SphereGeometry(0.025, 12, 10).scale(0.85, 1.25, 0.4), dark, 0.055 * s, 0.135, 0.107));
-    head.add(mesh(new THREE.SphereGeometry(0.0085, 8, 6), eye, 0.055 * s + 0.008, 0.149, 0.115));
-    head.add(mesh(blockGeo(0.05, 0.012, 0.012, 0.005), mat(brow), 0.056 * s, 0.182, 0.108));
-    head.add(mesh(new THREE.SphereGeometry(0.02, 10, 8).scale(1, 0.62, 0.2), mat('#f08a86', 0.8), 0.092 * s, 0.092, 0.106));
-  }
-  // half a circle, flat side up
-  head.add(mesh(new THREE.SphereGeometry(0.03, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.95, 0.35), mat('#7a2f35', 0.8), 0, 0.09, 0.106));
+// People are built at their finished size, in the space chibify() leaves them in: `on` divides each piece by the
+// squash its joint is about to get, so soft edges stay even and gear that other games fasten on still lines up.
+type Joint = 'hips' | 'torso' | 'leg' | 'arm';
+type Vec3 = [number, number, number];
+/** The squash these pieces were drawn for. CHIBI stretches them a little from there (Tim: "a little taller"). */
+const DRAWN = { hips: [1.3, 0.42, 1.3], torso: [1.35, 0.66, 1.6], leg: [1.4, 0.42, 1.4], arm: [1.35, 0.62, 1.35] } as const;
+
+function on(bone: THREE.Group, kind: Joint, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rot?: Vec3) {
+  const [kx, ky, kz] = DRAWN[kind];
+  const o = mesh(geo, m, x / kx, y / ky, z / kz);
+  o.scale.set(1 / kx, 1 / ky, 1 / kz);
+  if (rot) o.rotation.set(...rot);
+  bone.add(o);
+  return o;
 }
 
-function hairAndHat(head: THREE.Group, c: Character) {
-  const hm = mat(c.hairColor, 0.9);
-  const b = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = hm, r = 0.022, top = 1) => { const o = mesh(blockGeo(w, h, d, r, top), m, x, y, z); head.add(o); return o; };
-  const covered = c.hat === 'cap' || c.hat === 'beanie';
-  /** Hair on top and down the back; side is how far it comes down by the ears. */
-  const cap = (side: number, back = 0.15) => {
-    if (!covered) b(0.282, 0.06, 0.245, 0, 0.238, -0.004);
-    b(0.276, back, 0.05, 0, 0.25 - back / 2, -0.1);
-    for (const s of [-1, 1]) b(0.03, side, 0.15, 0.13 * s, 0.25 - side / 2, -0.035);
+const inkCache = new Map<string, THREE.Material>();
+/** Paint for eyes, brows and other small details: no outline, so faces stay clean from far away. */
+function ink(color: string) {
+  let m = inkCache.get(color);
+  if (!m) {
+    m = toon({ color });
+    m.userData.outlineParameters = { visible: false };
+    inkCache.set(color, m);
+  }
+  return m;
+}
+
+const paint = new Map<string, THREE.BufferGeometry>();
+/** A flat painted shape: each corner is [x, y], and `r` is how round they are. */
+function paintGeo(pts: [number, number][], r: number) {
+  const key = pts.join() + r;
+  let g = paint.get(key);
+  if (!g) {
+    const s = new THREE.Shape(), n = pts.length;
+    pts.forEach(([x, y], i) => {
+      const to = (q: [number, number]) => { const d = Math.hypot(q[0] - x, q[1] - y), k = Math.min(r, d / 2) / d; return [x + (q[0] - x) * k, y + (q[1] - y) * k] as const; };
+      const a = to(pts[(i + n - 1) % n]), b = to(pts[(i + 1) % n]);
+      if (i) s.lineTo(...a); else s.moveTo(...a);
+      s.quadraticCurveTo(x, y, ...b);
+    });
+    s.closePath();
+    g = new THREE.ShapeGeometry(s, 5);
+    paint.set(key, g);
+  }
+  return g;
+}
+
+/** Big two-tone eyes under thick brows, a small nose, ears, and the mouth that goes with the person's expression. */
+function face(head: THREE.Group, c: Character) {
+  const skin = mat(c.skin, 0.55), dark = ink('#231a2b');
+  const { mood, iris } = faceOf(c);
+  const b = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, r = 0.01, tilt = 0) => {
+    const o = mesh(blockGeo(w, h, d, r), m, x, y, z);
+    o.rotation.z = tilt;
+    head.add(o);
   };
-  if (c.hair === 'short' || c.hair === 'wavy') { cap(0.1); if (!covered) { b(0.16, 0.045, 0.03, 0.03, 0.222, 0.11); if (c.hair === 'wavy') for (let i = 0; i < 4; i++) b(0.075, 0.05, 0.2, -0.105 + i * 0.07, 0.27 + (i % 2) * 0.014, 0); } }
-  if (c.hair === 'spiky') {
-    cap(0.08);
-    if (!covered) for (let i = 0; i < 9; i++) {
-      const x = ((i % 3) - 1) * 0.085, z = (Math.floor(i / 3) - 1) * 0.07;
-      const sp = mesh(new THREE.ConeGeometry(0.045, 0.11, 4), hm, x, 0.3, z);
-      sp.rotation.set(z * 3, 0.78, -x * 3);
-      head.add(sp);
+  /** Paint on the front of the face. Corners go counterclockwise; `up` lifts it over the paint below. */
+  const p = (pts: [number, number][], r: number, m: THREE.Material, up = 0) => head.add(mesh(paintGeo(pts, r), m, 0, 0, 0.1185 + up * 0.002));
+  const rect = (x: number, y: number, w: number, h: number, r: number, m: THREE.Material, up = 0) => p([[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]], r, m, up);
+  b(0.272, 0.246, 0.232, 0, 0.125, 0, skin, 0.042);
+  for (const s of [-1, 1]) {
+    b(0.03, 0.062, 0.058, 0.142 * s, 0.108, -0.004, skin, 0.013); // ears
+    const x = 0.063 * s, y = 0.116;
+    // the cool look has its lids halfway down, lower on the inside
+    const cool = mood === 'cool', inner = cool ? 0.014 : 0.04, outer = cool ? 0.028 : 0.04, l = s > 0 ? inner : outer, r = s > 0 ? outer : inner;
+    p([[x - 0.029, y - 0.04], [x + 0.029, y - 0.04], [x + 0.029, y + r], [x - 0.029, y + l]], cool ? 0.014 : 0.024, dark);
+    rect(x, y - 0.017, 0.04, 0.034, 0.016, ink(iris), 1);
+    rect(x - 0.01, y + (cool ? 0.002 : 0.018), 0.02, 0.022, 0.009, ink('#ffffff'), 2);
+    rect(x + 0.012, y - 0.022, 0.011, 0.011, 0.005, ink('#ffffff'), 2);
+    const lift = mood === 'grin' && s > 0 ? 0.012 : 0;
+    b(0.068, 0.018, 0.014, x, (cool ? 0.158 : 0.178) + lift, 0.118, ink(browOf(c)), 0.006, s * (cool ? 0.24 : mood === 'happy' ? -0.04 : 0.05));
+  }
+  b(0.03, 0.02, 0.016, 0, 0.078, 0.119, ink(shade(c.skin, -0.13)), 0.007); // nose
+  const line = ink('#5b2430'), teeth = ink('#fffaf0');
+  if (mood === 'happy') { p([[-0.044, 0.062], [-0.03, 0.024], [0.03, 0.024], [0.044, 0.062]], 0.018, line); p([[-0.035, 0.058], [-0.03, 0.046], [0.03, 0.046], [0.035, 0.058]], 0.004, teeth, 1); p([[-0.02, 0.028], [0.02, 0.028], [0.017, 0.037], [-0.017, 0.037]], 0.006, ink('#f0707a'), 1); }
+  if (mood === 'grin') { p([[-0.054, 0.066], [-0.04, 0.03], [0.036, 0.028], [0.056, 0.07], [0, 0.056]], 0.012, line); p([[-0.043, 0.0595], [-0.034, 0.0375], [0.032, 0.0355], [0.045, 0.062], [0, 0.05]], 0.009, teeth, 1); }
+  if (mood === 'cool') p([[-0.026, 0.046], [-0.022, 0.036], [0.03, 0.041], [0.05, 0.064], [0.042, 0.066], [0.024, 0.05]], 0.005, line);
+  if (mood === 'calm') p([[-0.036, 0.058], [-0.02, 0.036], [0.02, 0.036], [0.036, 0.058], [0.028, 0.06], [0.015, 0.047], [-0.015, 0.047], [-0.028, 0.06]], 0.006, line);
+}
+
+function hairAndHat(head: THREE.Group, c: Character, helmet = false) {
+  const hm = mat(c.hairColor, 0.9), hi = mat(shade(c.hairColor, 0.09), 0.9), lo = mat(shade(c.hairColor, -0.07), 0.9);
+  const b = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = hm, r = 0.02, top = 1, rot?: Vec3) => {
+    const o = mesh(blockGeo(w, h, d, r, top), m, x, y, z);
+    if (rot) o.rotation.set(...rot);
+    head.add(o);
+    return o;
+  };
+  // hats sit on the hair, so only the sides and back show under one
+  const covered = helmet || c.hat === 'cap' || c.hat === 'beanie' || c.hat === 'pirate' || c.hat === 'cowboy' || c.hat === 'top';
+  /** Hair around the head: `back` and `side` are how far it comes down. */
+  const shell = (side: number, back: number) => {
+    if (!covered) b(0.292, 0.07, 0.25, 0, 0.243, -0.004, hm, 0.024);
+    b(0.286, back, 0.06, 0, 0.262 - back / 2, -0.104);
+    for (const s of [-1, 1]) b(0.03, side, 0.15, 0.134 * s, 0.258 - side / 2, -0.04, hm, 0.012);
+  };
+  if (c.hair === 'short') {
+    shell(0.1, 0.17);
+    if (!covered) {
+      // swept over to one side in three thick locks
+      b(0.13, 0.066, 0.05, -0.068, 0.238, 0.106, hm, 0.018, 1, [0, 0, 0.14]);
+      b(0.12, 0.076, 0.056, 0.03, 0.25, 0.106, hi, 0.02, 1, [0, 0, -0.1]);
+      b(0.075, 0.07, 0.05, 0.106, 0.24, 0.104, hm, 0.018, 1, [0, 0, -0.32]);
+      b(0.2, 0.05, 0.19, 0.012, 0.286, -0.006, hm, 0.022, 0.9);
     }
   }
-  if (c.hair === 'long') { cap(0.24, 0.36); if (!covered) b(0.2, 0.04, 0.03, 0, 0.226, 0.11); }
-  if (c.hair === 'ponytail') { cap(0.09); b(0.07, 0.05, 0.06, 0, 0.19, -0.14); b(0.085, 0.2, 0.075, 0, 0.07, -0.17, hm, 0.03, 1.2).rotation.x = 0.25; }
-  if (c.hair === 'afro') { b(0.38, 0.2, 0.32, 0, covered ? 0.15 : 0.27, -0.05, hm, 0.08); for (const s of [-1, 1]) b(0.07, 0.18, 0.2, 0.155 * s, 0.16, -0.05, hm, 0.03); }
+  if (c.hair === 'wavy') {
+    shell(0.13, 0.2);
+    if (!covered) for (let i = 0; i < 4; i++) {
+      b(0.084, 0.07, 0.22, -0.11 + i * 0.073, 0.275 + (i % 2) * 0.02, -0.01, i % 2 ? hi : hm, 0.028);
+      b(0.08, 0.062, 0.05, -0.108 + i * 0.072, 0.234 - (i % 2) * 0.012, 0.108, i % 2 ? hm : hi, 0.022, 1, [0, 0, i % 2 ? 0.25 : -0.2]);
+    }
+  }
+  if (c.hair === 'spiky') {
+    shell(0.09, 0.15);
+    if (!covered) {
+      // chunky wedges that lean back, tallest in the middle
+      for (const [x, z, h, lean] of [[-0.098, 0.05, 0.1, 0.4], [0, 0.066, 0.13, 0], [0.098, 0.05, 0.1, -0.4], [-0.06, -0.05, 0.12, 0.25], [0.06, -0.05, 0.12, -0.25]] as const) b(0.1, h, 0.09, x, 0.27 + h * 0.36, z, z > 0.06 ? hi : hm, 0.014, 0.3, [-0.35, 0, lean]);
+      for (const [x, t] of [[-0.085, 0.3], [0, -0.12], [0.085, -0.3]] as const) b(0.082, 0.06, 0.04, x, 0.222, 0.11, x ? hm : hi, 0.012, 1.7, [0, 0, t]);
+    }
+  }
+  if (c.hair === 'long') {
+    shell(0.2, 0.3);
+    b(0.29, 0.13, 0.075, 0, -0.02, -0.11, lo, 0.03);
+    for (const s of [-1, 1]) b(0.044, 0.2, 0.075, 0.135 * s, 0.05, 0.03, hm, 0.018, 0.85);
+    if (!covered) { b(0.15, 0.066, 0.045, -0.066, 0.236, 0.108, hi, 0.02, 1, [0, 0, 0.18]); b(0.15, 0.066, 0.045, 0.07, 0.236, 0.106, hm, 0.02, 1, [0, 0, -0.18]); }
+  }
+  if (c.hair === 'ponytail') {
+    shell(0.11, 0.17);
+    if (!covered) { b(0.19, 0.068, 0.046, -0.044, 0.238, 0.108, hi, 0.02, 1, [0, 0, 0.12]); b(0.09, 0.07, 0.046, 0.094, 0.232, 0.106, hm, 0.02, 1, [0, 0, -0.35]); }
+    b(0.08, 0.05, 0.06, 0, 0.215, -0.15, ink('#f4f0e6'), 0.014);
+    b(0.12, 0.13, 0.1, 0, 0.17, -0.2, hm, 0.03, 1.1, [0.35, 0, 0]);
+    b(0.095, 0.12, 0.08, 0, 0.075, -0.222, lo, 0.03, 1.35, [0.1, 0, 0]);
+  }
+  if (c.hair === 'afro') {
+    // a cloud of big soft blocks
+    b(0.37, covered ? 0.13 : 0.2, 0.31, 0, covered ? 0.17 : 0.275, -0.035, hm, 0.075);
+    if (!covered) { b(0.24, 0.1, 0.22, 0.01, 0.36, -0.03, hi, 0.045); b(0.27, 0.06, 0.06, 0, 0.236, 0.108, hm, 0.026); }
+    for (const s of [-1, 1]) b(0.075, 0.17, 0.21, 0.155 * s, 0.17, -0.045, hm, 0.034);
+    b(0.32, 0.2, 0.1, 0, 0.15, -0.13, lo, 0.045);
+  }
   if (c.hair === 'curly') {
-    cap(0.12);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; head.add(mesh(new THREE.SphereGeometry(0.048, 10, 8), hm, Math.cos(a) * 0.12, covered ? 0.17 : 0.25, Math.sin(a) * 0.1 - 0.015)); }
-    if (!covered) for (const [x, z] of [[-0.05, 0.03], [0.05, 0.03], [0, -0.05]]) head.add(mesh(new THREE.SphereGeometry(0.055, 10, 8), hm, x, 0.275, z));
+    shell(0.12, 0.17);
+    for (const s of [-1, 1]) for (const [y, z] of [[0.21, 0.05], [0.15, -0.01], [0.22, -0.07]]) b(0.07, 0.07, 0.07, 0.146 * s, y, z, y < 0.2 ? lo : hm, 0.026, 1, [0.3, 0.4 * s, 0.3]);
+    if (!covered) {
+      for (let i = 0; i < 4; i++) b(0.085, 0.08, 0.075, -0.108 + i * 0.072, 0.246 + (i % 2) * 0.022, 0.1, i % 2 ? hi : hm, 0.03, 1, [0.2, 0, i % 2 ? 0.35 : -0.25]);
+      for (let i = 0; i < 6; i++) b(0.105, 0.09, 0.105, ((i % 3) - 1) * 0.088, 0.298 + (i % 2) * 0.018, i < 3 ? 0.03 : -0.07, i % 2 ? hm : hi, 0.034, 1, [0, 0.4, i % 2 ? 0.3 : -0.2]);
+    }
   }
-  const h = mat(c.hatColor, 0.7), y = 0.26;
-  if (c.hat === 'cap') { b(0.288, 0.09, 0.25, 0, 0.255, 0, h, 0.035, 0.9); b(0.2, 0.016, 0.12, 0, 0.222, 0.16, h, 0.007); head.add(mesh(new THREE.SphereGeometry(0.015, 8, 6), h, 0, 0.303, 0)); }
-  if (c.hat === 'beanie') { b(0.285, 0.11, 0.25, 0, 0.27, 0, h, 0.045, 0.86); b(0.296, 0.045, 0.262, 0, 0.215, 0, mat('#f4f0e6', 0.9), 0.02); head.add(mesh(new THREE.SphereGeometry(0.036, 10, 8), mat('#f4f0e6', 0.9), 0, 0.345, 0)); }
-  if (c.hat === 'top') { const k = mat('#1d1b22', 0.6); b(0.37, 0.02, 0.33, 0, y, 0, k, 0.009); b(0.23, 0.22, 0.2, 0, y + 0.115, 0, k, 0.018, 1.06); b(0.238, 0.04, 0.208, 0, y + 0.035, 0, h, 0.01); }
-  if (c.hat === 'cowboy') { b(0.46, 0.022, 0.32, 0, y, 0, h, 0.01); b(0.23, 0.13, 0.2, 0, y + 0.07, 0, h, 0.04, 0.88); b(0.236, 0.03, 0.206, 0, y + 0.025, 0, mat('#3a2416', 0.8), 0.008); }
-  if (c.hat === 'pirate') { const k = mat('#1d1b22', 0.6); b(0.36, 0.1, 0.05, 0, y + 0.045, 0.1, k, 0.02, 0.6); b(0.36, 0.1, 0.05, 0, y + 0.045, -0.1, k, 0.02, 0.6); b(0.28, 0.06, 0.22, 0, y + 0.02, 0, k); b(0.3, 0.018, 0.056, 0, y + 0.002, 0.1, h, 0.006); head.add(mesh(new THREE.SphereGeometry(0.024, 10, 8).scale(1, 1, 0.5), mat('#f4f0e6'), 0, y + 0.045, 0.125)); }
+  const h = mat(c.hatColor, 0.7), hd = mat(shade(c.hatColor, -0.12), 0.7), y = 0.262, k = mat('#26222e', 0.6);
+  if (c.hat === 'cap') {
+    b(0.304, 0.12, 0.266, 0, 0.272, -0.004, h, 0.045, 0.88);
+    b(0.106, 0.07, 0.012, 0, 0.268, 0.126, ink('#fffaf0'), 0.014, 1, [-0.14, 0, 0]);
+    b(0.23, 0.02, 0.13, 0, 0.222, 0.172, hd, 0.009, 1, [0.1, 0, 0]);
+    b(0.04, 0.02, 0.04, 0, 0.336, -0.004, hd, 0.008);
+  }
+  if (c.hat === 'beanie') {
+    b(0.3, 0.14, 0.262, 0, 0.29, -0.004, h, 0.055, 0.84);
+    b(0.314, 0.062, 0.278, 0, 0.226, -0.002, hd, 0.024);
+    b(0.075, 0.07, 0.075, 0, 0.386, -0.004, mat('#f4f0e6', 0.9), 0.03, 1, [0.3, 0.5, 0.2]);
+  }
+  if (c.hat === 'top') { b(0.38, 0.024, 0.34, 0, y, 0, k, 0.01); b(0.25, 0.2, 0.22, 0, y + 0.105, 0, k, 0.02, 1.1); b(0.258, 0.045, 0.228, 0, y + 0.036, 0, h, 0.012); }
+  if (c.hat === 'cowboy') {
+    b(0.3, 0.024, 0.34, 0, y, 0, h, 0.011);
+    for (const s of [-1, 1]) b(0.12, 0.024, 0.3, 0.185 * s, y + 0.022, 0, h, 0.011, 1, [0, 0, 0.45 * s]);
+    b(0.25, 0.13, 0.22, 0, y + 0.07, 0, h, 0.04, 0.84); b(0.258, 0.034, 0.228, 0, y + 0.028, 0, mat('#3a2416', 0.8), 0.01);
+  }
+  if (c.hat === 'pirate') {
+    b(0.3, 0.09, 0.26, 0, y + 0.02, 0, k, 0.035, 0.85);
+    for (const s of [-1, 1]) { b(0.4, 0.12, 0.04, 0, y + 0.045, 0.13 * s, k, 0.018, 0.55); b(0.41, 0.022, 0.048, 0, y - 0.008, 0.131 * s, h, 0.008); }
+    b(0.056, 0.05, 0.014, 0, y + 0.052, 0.153, ink('#fffaf0'), 0.016);
+    for (const s of [-1, 1]) b(0.012, 0.014, 0.008, 0.013 * s, y + 0.054, 0.161, ink('#26222e'), 0.004);
+  }
   if (c.hat === 'crown') {
-    const g = mat('#f0c43a', 0.3, 0.9);
-    for (const s of [-1, 1]) { b(0.26, 0.05, 0.02, 0, y + 0.02, 0.1 * s, g, 0.007); b(0.02, 0.05, 0.22, 0.12 * s, y + 0.02, 0, g, 0.007); }
-    for (const x of [-0.115, 0, 0.115]) for (const z of [-0.1, 0.1]) head.add(mesh(new THREE.ConeGeometry(0.026, 0.07, 4), g, x, y + 0.075, z));
-    head.add(mesh(new THREE.OctahedronGeometry(0.018), mat('#e0443c', 0.2, 0.6), 0, y + 0.02, 0.114));
+    const g = mat('#f3c13a', 0.3, 0.9);
+    const t = y + 0.03;
+    for (const s of [-1, 1]) { b(0.28, 0.056, 0.024, 0, t, 0.114 * s, g, 0.008); b(0.024, 0.056, 0.24, 0.13 * s, t, 0, g, 0.008); }
+    for (const x of [-0.115, 0, 0.115]) for (const s of [-1, 1]) b(0.056, 0.07, 0.024, x, t + 0.05, 0.114 * s, g, 0.006, 0.35);
+    b(0.034, 0.034, 0.014, 0, t, 0.128, ink('#e0443c'), 0.006, 1, [0, 0, 0.78]);
+    for (const s of [-1, 1]) b(0.022, 0.022, 0.014, 0.085 * s, t, 0.128, ink('#3c9be0'), 0.005, 1, [0, 0, 0.78]);
   }
-  if (c.hat === 'party') { head.add(mesh(new THREE.ConeGeometry(0.09, 0.22, 16), h, 0, y + 0.11, 0)); head.add(mesh(new THREE.SphereGeometry(0.028, 10, 8), mat('#ffe14d'), 0, y + 0.225, 0)); }
-  if (c.glasses === 'round') { const g = mat('#222', 0.2, 0.5); for (const s of [-1, 1]) head.add(mesh(new THREE.TorusGeometry(0.038, 0.006, 6, 18), g, 0.055 * s, 0.135, 0.118)); b(0.035, 0.008, 0.008, 0, 0.14, 0.118, g, 0.003); }
-  if (c.glasses === 'sun') { const g = mat('#15151a', 0.2, 0.5); for (const s of [-1, 1]) b(0.098, 0.058, 0.016, 0.056 * s, 0.137, 0.12, g, 0.007); b(0.2, 0.012, 0.014, 0, 0.158, 0.119, g, 0.005); }
-  if (c.glasses === 'eyepatch') { const g = mat('#15151a'); b(0.075, 0.07, 0.014, 0.055, 0.135, 0.119, g, 0.006); b(0.268, 0.013, 0.228, 0, 0.17, 0, g, 0.005); }
+  if (c.hat === 'party') {
+    head.add(mesh(new THREE.ConeGeometry(0.1, 0.23, 4).rotateY(Math.PI / 4), h, 0, y + 0.125, 0));
+    b(0.06, 0.06, 0.06, 0, y + 0.24, 0, mat('#ffe14d'), 0.02, 1, [0.4, 0.5, 0.3]);
+  }
+  const g = mat('#1b1a22', 0.2, 0.5);
+  if (c.glasses === 'round') {
+    for (const s of [-1, 1]) { head.add(mesh(new THREE.TorusGeometry(0.047, 0.008, 6, 20), ink('#1b1a22'), 0.064 * s, 0.118, 0.13)); b(0.01, 0.014, 0.13, 0.14 * s, 0.128, 0.065, g, 0.004); }
+    b(0.034, 0.012, 0.012, 0, 0.124, 0.13, ink('#1b1a22'), 0.004);
+  }
+  if (c.glasses === 'sun') {
+    for (const s of [-1, 1]) { b(0.112, 0.07, 0.022, 0.064 * s, 0.12, 0.126, g, 0.016); b(0.036, 0.012, 0.008, 0.044 + 0.064 * (s - 1), 0.138, 0.136, ink('#8fb4d8'), 0.004, 1, [0, 0, 0.3]); b(0.012, 0.018, 0.14, 0.142 * s, 0.138, 0.06, g, 0.005); }
+    b(0.05, 0.018, 0.02, 0, 0.142, 0.126, g, 0.006);
+  }
+  if (c.glasses === 'eyepatch') { b(0.084, 0.082, 0.018, 0.064, 0.118, 0.123, g, 0.02); b(0.28, 0.016, 0.24, 0, 0.17, 0, g, 0.006); }
 }
 
-/** A person built from My Character, out of chunky toy blocks. */
-export function buildPerson(c: Character): Rig {
+/** The empty joints of a person, in the same places as a zombie's, so animate() moves both. */
+function personJoints(): Rig {
+  const group = (name: string, parent: THREE.Object3D, x: number, y: number, z = 0) => { const g = new THREE.Group(); g.name = name; g.position.set(x, y, z); parent.add(g); return g; };
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const hips = group('hips', body, 0, 0.95), torso = group('torso', hips, 0, 0), head = group('head', torso, 0, 0.635);
+  head.scale.setScalar(1.5);
+  const two = (name: string, parent: (i: 0 | 1) => THREE.Object3D, x: number, y: number) => ([0, 1] as const).map((i) => group(name + 'LR'[i], parent(i), x * (i ? 1 : -1), y)) as [THREE.Group, THREE.Group];
+  const leg = two('leg', () => hips, 0.09, -0.02), knee = two('knee', (i) => leg[i], 0, -0.43);
+  const arm = two('arm', () => torso, 0.215, 0.5), elbow = two('elbow', (i) => arm[i], 0, -0.29), hand = two('hand', (i) => elbow[i], 0, -0.3);
+  return { root, hips, torso, head, arm, elbow, leg, knee, hand, phase: Math.random() * 10 };
+}
+
+/**
+ * A person built from My Character: short and chunky, with a big expressive head, layered hair, loose clothes with real
+ * collars, cuffs and pockets, square fists and big sneakers. Call chibify() or stout() on it before bakeRig.
+ * `helmet` flattens the hair, for people who get a helmet put on.
+ */
+export function buildPerson(c: Character, opts: { helmet?: boolean } = {}): Rig {
+  const rig = personJoints(), { hips, torso } = rig;
   const skin = mat(c.skin, 0.55);
-  const shirt = mat(c.shirtColor, 0.85);
-  const pants = mat(c.pantsColor, 0.9);
+  const top = cloth(c.shirtColor), low = cloth(c.pantsColor);
+  const shirt = mat(top), shirtLo = mat(shade(top, -0.1)), shirtHi = mat(shade(top, 0.12));
+  const pants = mat(low), pantsLo = mat(shade(low, -0.09));
+  const shoe = mat(cloth(c.shoes)), sole = mat(c.shoes === '#ffffff' ? '#c9ced8' : '#f4f1ea');
+  const white = mat('#f7f4ec');
   const longSleeves = c.shirt === 'hoodie' || c.shirt === 'jacket' || c.shirt === 'suit';
-  const rig = buildBody({
-    skin, shirt,
-    upper: c.shirt === 'tank' ? skin : shirt,
-    sleeve: longSleeves ? shirt : skin,
-    thigh: c.pants === 'skirt' ? skin : pants,
-    shin: c.pants === 'shorts' || c.pants === 'skirt' ? skin : pants,
-    shoe: mat(c.shoes, 0.6),
-    skirt: c.pants === 'skirt' ? pants : undefined,
-    width: 1, thick: 1, height: 1,
-  });
-  face(rig.head, skin, mat('#f4f4f0', 0.3), mat('#2b1d12', 0.3), c.hairColor);
-  hairAndHat(rig.head, c);
-  if (c.shirt === 'stripes') for (let i = 0; i < 4; i++) rig.torso.add(mesh(blockGeo(0.384 - i * 0.008, 0.032, 0.222 - i * 0.003, 0.01), mat('#ffffff', 0.85), 0, 0.16 + i * 0.105, 0));
-  if (c.pants === 'overalls') { rig.torso.add(mesh(blockGeo(0.24, 0.28, 0.02, 0.008), pants, 0, 0.2, 0.108)); for (const s of [-1, 1]) rig.torso.add(mesh(blockGeo(0.045, 0.24, 0.02, 0.006), pants, 0.1 * s, 0.45, 0.1)); }
-  if (c.shirt === 'suit') rig.torso.add(mesh(blockGeo(0.13, 0.24, 0.012, 0.005, 1.3), mat('#ffffff'), 0, 0.46, 0.101));
-  if (c.shirt === 'suit') rig.torso.add(mesh(new THREE.BoxGeometry(0.02, 0.16, 0.01), mat('#c62828'), 0, 0.42, 0.11));
+  const bare = c.pants === 'shorts' || c.pants === 'skirt';
+
+  for (const i of [0, 1] as const) {
+    const s = i ? 1 : -1, l = rig.leg[i], k = rig.knee[i];
+    // legs: loose trousers that get wider toward a turned-up cuff
+    on(l, 'leg', blockGeo(0.206, 0.22, 0.232, 0.03, 0.97), c.pants === 'skirt' ? skin : pants, 0, -0.08, 0);
+    if (bare) {
+      if (c.pants === 'shorts') on(l, 'leg', blockGeo(0.224, 0.046, 0.252, 0.018), pantsLo, 0, -0.166, 0);
+      on(k, 'leg', blockGeo(0.158, 0.15, 0.172, 0.028), skin, 0, -0.02, 0);
+      on(k, 'leg', blockGeo(0.176, 0.045, 0.192, 0.016), white, 0, -0.072, 0); // socks
+    } else {
+      on(k, 'leg', blockGeo(0.21, 0.12, 0.236, 0.028, 0.97), pants, 0, -0.015, 0);
+      on(k, 'leg', blockGeo(0.226, 0.046, 0.254, 0.018), pantsLo, 0, -0.06, 0);
+    }
+    // big sneakers: a light sole, a toe cap and a strap
+    on(k, 'leg', blockGeo(0.23, 0.044, 0.36, 0.016), sole, 0, -0.186, 0.05);
+    on(k, 'leg', blockGeo(0.214, 0.115, 0.236, 0.04, 0.94), shoe, 0, -0.118, 0);
+    on(k, 'leg', blockGeo(0.214, 0.08, 0.175, 0.034, 0.9), shoe, 0, -0.13, 0.128);
+    on(k, 'leg', blockGeo(0.15, 0.022, 0.05, 0.008), sole, 0, -0.082, 0.114, [0.5, 0, 0]);
+
+    // arms: a sleeve with a cuff, a forearm and a square fist
+    const a = rig.arm[i], e = rig.elbow[i], x = 0.03 * s;
+    if (c.shirt === 'tank') on(a, 'arm', blockGeo(0.14, 0.24, 0.155, 0.036), skin, x, -0.075, 0);
+    else {
+      on(a, 'arm', blockGeo(0.168, 0.23, 0.19, 0.045, 0.94), shirt, x, -0.055, 0);
+      if (!longSleeves) on(a, 'arm', blockGeo(0.182, 0.045, 0.204, 0.016), c.shirt === 'stripes' ? white : shirtLo, x, -0.155, 0);
+    }
+    if (longSleeves) {
+      on(e, 'arm', blockGeo(0.172, 0.17, 0.192, 0.04), shirt, x, -0.05, 0);
+      on(e, 'arm', blockGeo(0.156, 0.045, 0.174, 0.014), c.shirt === 'suit' ? white : shirtLo, x, -0.132, 0);
+    } else on(e, 'arm', blockGeo(0.13, 0.2, 0.142, 0.034), skin, x, -0.06, 0);
+    // the fist, made at its finished size like the rest (chibify grows a palm by CHIBI.palm)
+    const palm = mesh(blockGeo(0.158, 0.146, 0.17, 0.042), skin, x, 0.005, 0.005);
+    palm.scale.setScalar(1 / CHIBI.palm);
+    palm.name = 'palm';
+    rig.hand[i].add(palm, mesh(blockGeo(0.05, 0.07, 0.066, 0.02), skin, x - 0.062 * s, 0.03, 0.07));
+  }
+
+  // hips and body: broad shoulders, a loose hem
+  on(torso, 'torso', blockGeo(0.446, 0.12, 0.3, 0.035), pants, 0, 0.012, 0);
+  if (c.pants === 'skirt') { on(hips, 'hips', blockGeo(0.56, 0.17, 0.42, 0.03, 0.78), pants, 0, -0.04, 0); on(hips, 'hips', blockGeo(0.575, 0.03, 0.435, 0.012), pantsLo, 0, -0.115, 0); }
+  on(torso, 'torso', blockGeo(0.456, 0.36, 0.304, 0.05, 1.07), shirt, 0, 0.228, 0);
+  if (c.pants !== 'overalls') on(torso, 'torso', blockGeo(0.468, 0.045, 0.316, 0.018), c.shirt === 'suit' ? shirt : shirtLo, 0, 0.066, 0);
+  on(torso, 'torso', blockGeo(0.2, 0.08, 0.19, 0.03), skin, 0, 0.41, 0); // neck
+
+  const front = 0.153;
+  if (c.shirt === 'tee' || c.shirt === 'stripes') {
+    on(torso, 'torso', blockGeo(0.25, 0.034, 0.236, 0.014), c.shirt === 'stripes' ? white : shirtLo, 0, 0.408, 0.006);
+    // a badge on the chest: two bars that make a bolt
+    if (c.shirt === 'tee' && c.pants !== 'overalls') { on(torso, 'torso', blockGeo(0.044, 0.1, 0.012, 0.005), ink(shade(c.shirtColor, c.shirtColor === '#ffffff' ? -0.3 : 0.28)), -0.012, 0.268, front, [0, 0, -0.42]); on(torso, 'torso', blockGeo(0.044, 0.1, 0.012, 0.005), ink(shade(c.shirtColor, c.shirtColor === '#ffffff' ? -0.3 : 0.28)), 0.012, 0.2, front, [0, 0, -0.42]); }
+  }
+  if (c.shirt === 'stripes') for (const y of [0.15, 0.24, 0.33]) on(torso, 'torso', blockGeo(0.466 + (y - 0.15) * 0.09, 0.042, 0.314, 0.014), white, 0, y, 0);
+  if (c.shirt === 'tank') {
+    on(torso, 'torso', blockGeo(0.24, 0.1, 0.012, 0.01), skin, 0, 0.372, front - 0.004);
+    on(torso, 'torso', blockGeo(0.07, 0.31, 0.012, 0.005), ink(shade(c.shirtColor, 0.24)), -0.12, 0.23, front - 0.001);
+  }
+  if (c.shirt === 'hoodie') {
+    on(torso, 'torso', blockGeo(0.36, 0.17, 0.13, 0.05), shirtLo, 0, 0.36, -0.165, [0.25, 0, 0]); // the hood, down
+    for (const s of [-1, 1]) {
+      on(torso, 'torso', blockGeo(0.15, 0.06, 0.06, 0.024), shirtLo, 0.088 * s, 0.385, 0.128, [0, 0, 0.35 * s]);
+      on(torso, 'torso', blockGeo(0.016, 0.09, 0.014, 0.005), white, 0.045 * s, 0.315, front + 0.004);
+    }
+    on(torso, 'torso', blockGeo(0.26, 0.1, 0.03, 0.013, 0.72), shirtLo, 0, 0.135, front);
+  }
+  if (c.shirt === 'jacket') {
+    // open at the front over a light shirt
+    on(torso, 'torso', blockGeo(0.13, 0.35, 0.012, 0.005), white, 0, 0.228, front - 0.002);
+    for (const s of [-1, 1]) {
+      on(torso, 'torso', blockGeo(0.034, 0.35, 0.03, 0.01), shirtLo, 0.078 * s, 0.224, front);
+      on(torso, 'torso', blockGeo(0.12, 0.066, 0.05, 0.018), shirtHi, 0.1 * s, 0.382, 0.134, [0, 0, 0.45 * s]);
+      on(torso, 'torso', blockGeo(0.09, 0.02, 0.02, 0.007), shirtLo, 0.158 * s, 0.158, front, [0, 0, 0.25 * s]);
+    }
+    on(torso, 'torso', blockGeo(0.26, 0.07, 0.06, 0.022), shirtHi, 0, 0.394, -0.13);
+  }
+  if (c.shirt === 'suit') {
+    on(torso, 'torso', blockGeo(0.12, 0.2, 0.012, 0.005, 1.5), white, 0, 0.305, front);
+    on(torso, 'torso', blockGeo(0.05, 0.036, 0.024, 0.01), ink('#d8343c'), 0, 0.372, front + 0.012);
+    on(torso, 'torso', blockGeo(0.042, 0.14, 0.014, 0.006, 0.7), ink('#c62830'), 0, 0.288, front + 0.007);
+    for (const s of [-1, 1]) on(torso, 'torso', blockGeo(0.066, 0.21, 0.024, 0.01), shirtHi, 0.09 * s, 0.306, front, [0, 0, -0.32 * s]);
+    on(torso, 'torso', blockGeo(0.02, 0.02, 0.014, 0.006), ink('#f3c13a'), 0, 0.15, front + 0.004);
+  }
+  if (c.pants === 'overalls') {
+    on(torso, 'torso', blockGeo(0.468, 0.13, 0.318, 0.03), pants, 0, 0.085, 0);
+    on(torso, 'torso', blockGeo(0.3, 0.19, 0.022, 0.009), pants, 0, 0.222, front + 0.003);
+    on(torso, 'torso', blockGeo(0.13, 0.08, 0.014, 0.006), pantsLo, 0, 0.2, front + 0.014);
+    for (const s of [-1, 1]) {
+      on(torso, 'torso', blockGeo(0.054, 0.13, 0.022, 0.008), pants, 0.13 * s, 0.35, front + 0.004);
+      on(torso, 'torso', blockGeo(0.054, 0.022, 0.31, 0.008), pants, 0.13 * s, 0.412, 0);
+      on(torso, 'torso', blockGeo(0.054, 0.34, 0.022, 0.008), pants, 0.13 * s, 0.25, -front);
+      on(torso, 'torso', blockGeo(0.036, 0.036, 0.012, 0.012), ink('#f3c13a'), 0.13 * s, 0.298, front + 0.018);
+    }
+  }
+
+  face(rig.head, c);
+  hairAndHat(rig.head, c, opts.helmet);
+
   if (c.cape !== 'none') {
-    const len = c.cape === 'long' ? 1.2 : 0.8;
-    const cp = mesh(new THREE.PlaneGeometry(0.42, len, 1, 4).translate(0, -len / 2, 0), mat(c.capeColor, 0.8, 0, { side: THREE.DoubleSide }), 0, 0.55, -0.12);
-    cp.rotation.x = 0.12;
-    rig.torso.add(cp);
+    const cape = mat(c.capeColor), capeLo = mat(shade(c.capeColor, -0.1)), long = c.cape === 'long';
+    const len = long ? 0.74 : 0.5;
+    on(torso, 'torso', blockGeo(0.56, len, 0.03, 0.012, 0.8), cape, 0, 0.39 - len / 2, -0.235, [0.14, 0, 0]);
+    for (const s of [-1, 1]) on(torso, 'torso', blockGeo(0.09, 0.05, 0.36, 0.02), capeLo, 0.18 * s, 0.412, -0.02);
+    on(torso, 'torso', blockGeo(0.44, 0.06, 0.05, 0.02), capeLo, 0, 0.405, -0.185);
   }
-  if (c.necklace === 'gold' || c.necklace === 'pearls' || c.necklace === 'medal') {
-    rig.torso.add(mesh(new THREE.TorusGeometry(0.075, 0.008, 6, 20).rotateX(Math.PI / 2 - 0.4), mat(c.necklace === 'pearls' ? '#f4efe4' : '#e0b84a', 0.3, 0.8), 0, 0.53, 0.03));
+  const gold = mat('#f3c13a', 0.3, 0.8);
+  if (c.necklace === 'gold' || c.necklace === 'pearls') for (let i = 0; i < 7; i++) {
+    const a = (i / 6 - 0.5) * 2, y = 0.386 - (1 - a * a) * 0.066;
+    on(torso, 'torso', blockGeo(0.04, 0.034, 0.03, c.necklace === 'pearls' ? 0.014 : 0.008), c.necklace === 'pearls' ? white : gold, a * 0.125, y, front + 0.01, [0, 0, a * 0.8]);
   }
+  if (c.necklace === 'medal') {
+    for (const s of [-1, 1]) on(torso, 'torso', blockGeo(0.034, 0.15, 0.014, 0.005), ink('#3c7be0'), 0.045 * s, 0.335, front + 0.008, [0, 0, -0.55 * s]);
+    on(torso, 'torso', blockGeo(0.092, 0.092, 0.03, 0.03), gold, 0, 0.245, front + 0.014);
+  }
+  if (c.necklace === 'bowtie') { for (const s of [-1, 1]) on(torso, 'torso', blockGeo(0.076, 0.07, 0.036, 0.014), mat('#e0443c'), 0.044 * s, 0.375, front + 0.014, [0, 0, 0.2 * s]); on(torso, 'torso', blockGeo(0.032, 0.04, 0.046, 0.01), mat('#a52a2a'), 0, 0.375, front + 0.016); }
+  if (c.necklace === 'scarf') { const m = mat('#e0443c'); on(torso, 'torso', blockGeo(0.37, 0.085, 0.35, 0.035), m, 0, 0.4, 0); on(torso, 'torso', blockGeo(0.1, 0.2, 0.04, 0.016), m, 0.1, 0.29, front + 0.02, [0, 0, 0.08]); on(torso, 'torso', blockGeo(0.106, 0.03, 0.044, 0.01), white, 0.108, 0.2, front + 0.02, [0, 0, 0.08]); }
   return rig;
 }
 
@@ -442,10 +691,10 @@ export function bakeRig(r: Rig): Rig {
 
 /** How chibify reshapes each joint's pieces: [x, y, z] scale. */
 const CHIBI = {
-  leg: [1.4, 0.5, 1.4], // short, chunky legs and feet
-  hips: [1.3, 0.5, 1.3], // a skirt shortens with the legs; legs sit a bit wider apart
-  torso: [1.35, 0.66, 1.6], // a short, round, deep body
-  arm: [1.35, 0.62, 1.35], // stubby arms
+  leg: [1.4, 0.51, 1.4], // short, chunky legs and feet
+  hips: [1.3, 0.51, 1.3], // a skirt shortens with the legs; legs sit a bit wider apart
+  torso: [1.35, 0.73, 1.6], // a short, round, deep body
+  arm: [1.35, 0.68, 1.35], // stubby arms
   head: 1.3, // on top of the big toy head
   palm: 1.35, // round mitten hands
   size: 0.9, // a bit smaller overall
@@ -464,7 +713,7 @@ function squash(bone: THREE.Object3D, [x, y, z]: readonly number[], bones = BONE
 /**
  * Makes a person short, even and round, like a little isometric figure: a big head, a round body and short legs and arms.
  * Call it after adding clothes and gear, and before bakeRig. animate() and any hips.position.y pose still work in the same
- * numbers, because the whole body is lowered instead. The person ends up about 1.3 tall instead of 1.9 (times any root scale).
+ * numbers, because the whole body is lowered instead. The person ends up about 1.35 tall instead of 1.9 (times any root scale).
  */
 export function chibify(r: Rig): Rig {
   const body = r.hips.parent!;
@@ -485,11 +734,27 @@ export function chibify(r: Rig): Rig {
   return r;
 }
 
-/** Makes a full-size person stockier, for the games where people keep their real height (their hit boxes don't change). */
+/**
+ * The same short, chunky person, scaled up for the games where people keep their real height (their hit boxes don't
+ * change). What they hold keeps its size.
+ */
 export function stout(r: Rig): Rig {
-  const body = r.hips.parent!;
-  body.scale.x *= 1.22; body.scale.z *= 1.22;
+  const body = chibify(r).hips.parent!;
+  body.scale.multiplyScalar(STOUT);
+  body.position.y *= STOUT;
+  for (const h of r.hand) { h.scale.multiplyScalar(1 / STOUT); for (const c of h.children) { c.scale.multiplyScalar(STOUT); c.position.multiplyScalar(STOUT); } }
   return r;
+}
+const STOUT = 1.24;
+
+/** A real-height person standing straight with their arms down, for games that swing the arms and legs themselves. */
+export function buildStanding(c: Character, band?: string): Rig {
+  const rig = buildPerson(c);
+  if (band) for (const i of [0, 1] as const) on(rig.arm[i], 'arm', blockGeo(0.186, 0.05, 0.208, 0.016), mat(band), 0.03 * (i ? 1 : -1), -0.02, 0);
+  bakeRig(stout(rig));
+  animate(rig, 0, 0);
+  for (const j of [...rig.arm, ...rig.elbow, ...rig.leg, ...rig.knee]) j.rotation.set(0, 0, 0);
+  return rig;
 }
 
 /** Adds a piece (a cape, shoulder pads) to a person's torso after chibify (or bakeRig) ran, giving it the same short, round shape. */
@@ -507,7 +772,7 @@ export function addToTorso(r: Rig, o: THREE.Object3D) {
 export const CHIBI_HEAD = 1.5 * CHIBI.head;
 
 /** How tall a chibify'd person is (feet to the top of the head), before any root scale. */
-export const CHIBI_HEIGHT = 1.3;
+export const CHIBI_HEIGHT = 1.35;
 
 /** A copy of a rig that shares its shapes and materials. */
 export function cloneRig(r: Rig): Rig {

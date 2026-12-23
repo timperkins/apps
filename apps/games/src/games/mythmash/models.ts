@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import { DEFAULT_CHARACTER } from '../../hub/character';
-import { bakeRig, blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { bakeRig, blockGeo, buildPerson, chibify, mat, stout, toon, type Rig } from '../zombie-invasion/models';
 import { CLASSES, ROBES, type BeastId } from './data';
 
 export { mat, toon };
@@ -233,7 +233,7 @@ function buildGear(cls: number, rig: Rig) {
     gun.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), glow('#4ae8e0', 1.6), 0, 0.14, 0.02));
     right.add(gun);
     // goggles
-    for (const s of [-1, 1]) rig.head.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12).rotateX(Math.PI / 2), mat('#b07a3a', 0.4, 0.7), 0.055 * s, 0.2, 0.118));
+    for (const s of [-1, 1]) rig.head.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12).rotateX(Math.PI / 2), mat('#b07a3a', 0.4, 0.7), 0.055 * s, 0.205, 0.142));
   } else if (id === 'bard') {
     const lute = new THREE.Group();
     lute.add(mesh(new THREE.SphereGeometry(0.16, 16, 12).scale(1, 1.2, 0.45), mat('#c8843a', 0.6), 0, 0, 0));
@@ -289,7 +289,7 @@ function addRobe(rig: Rig, robe: string, trim: string) {
 }
 
 export function buildStudent(look: Character, cls: number, robe: number): Student {
-  const rig = buildPerson(look);
+  const rig = buildPerson(look, { helmet: ['builder', 'mage', 'bard', 'ranger'].includes(CLASSES[cls]?.id) }); // these classes wear their own hats
   addRobe(rig, ROBES[robe % ROBES.length], CLASSES[cls]?.color ?? '#4a8cff');
   const gear = buildGear(cls, rig);
   bakeRig(chibify(rig));
@@ -328,7 +328,7 @@ export const NPC_LOOKS: Record<string, { c: Character; robe: string; trim: strin
   pim: {
     name: 'Dr. Pim', robe: '#2a4a4a', trim: '#2fd0c8',
     c: look({ skin: '#f6d7b8', hair: 'curly', hairColor: '#e0443c', shirt: 'tee', shirtColor: '#e8e8e8', pants: 'pants', pantsColor: '#3a3f4a' }),
-    extra: (r) => { for (const s of [-1, 1]) r.head.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.035, 12).rotateX(Math.PI / 2), glow('#4ae8e0', 0.8), 0.055 * s, 0.137, 0.115)); },
+    extra: (r) => { for (const s of [-1, 1]) r.head.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.035, 12).rotateX(Math.PI / 2), glow('#4ae8e0', 0.8), 0.063 * s, 0.116, 0.115)); },
     scale: 0.88,
   },
   bellamy: {
@@ -355,7 +355,7 @@ export function buildNpc(id: string) {
 export function buildVesper() {
   const rig = buildPerson(look({ skin: '#e8d0d8', hair: 'long', hairColor: '#f0f0ff', shirt: 'jacket', shirtColor: '#2a1a3a', pants: 'pants', pantsColor: '#1a1024', shoes: '#1a1024', cape: 'long', capeColor: '#4a1a5a' }));
   addRobe(rig, '#2a0f3a', '#ff4ad0');
-  for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.02, 8, 8), glow('#ff6ae0', 3), 0.055 * s, 0.137, 0.115));
+  for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.02, 8, 8), glow('#ff6ae0', 3), 0.063 * s, 0.116, 0.115));
   const st = new THREE.Group();
   st.add(mesh(new THREE.CylinderGeometry(0.022, 0.03, 1.6, 6), mat('#1a1024', 0.6), 0, 0.15, 0));
   const star = new THREE.Group();
@@ -375,7 +375,7 @@ export function buildVesper() {
     const sh = mesh(new THREE.ConeGeometry(0.02, 0.09 + (i % 2) * 0.05, 4), glow('#b04aff', 1.6), Math.sin(i * 1.25 - 2.5) * 0.1, 0.25, Math.cos(i * 1.25 - 2.5) * 0.1 - 0.02);
     rig.head.add(sh);
   }
-  bakeRig(rig);
+  bakeRig(stout(rig));
   const aura = new THREE.Mesh(new THREE.SphereGeometry(1.1, 18, 12), basic('#8a2aff', 0.14));
   aura.position.y = 1.0;
   aura.name = 'aura';
@@ -397,7 +397,7 @@ export function buildShadowKnight() {
   sw.add(mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), armor, 0, 0.08, 0));
   sw.rotation.x = Math.PI / 2;
   rig.hand[1].add(sw);
-  bakeRig(rig);
+  bakeRig(stout(rig));
   rig.root.scale.setScalar(1.18);
   return rig;
 }
