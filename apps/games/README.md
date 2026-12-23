@@ -81,6 +81,16 @@ Tim's kid's handwritten pages (notes and a map): a 3D open-world hero adventure 
 - **The Darkness** has 600 health, 20% less for each freed guardian. It kneels every third attack, which is when its core can be hit; Blast Orbs and thrown crates or boulders hurt it any time.
 - With the page open alone (not in the hub), `window.__game` has test hooks (`set(x, z)`, `frame(dt)`, `BOSSES`).
 
+## Zero to King
+
+Tim's ask: "you start as a villager in the kingdom, and people throw moldy food at you and other stuff, and you go from being least popular to popular, and when you're popular, you can buy your own kingdom, and upgrade it. And it should be called Zero to King." Code in `src/games/zero-to-king/`: people, shop, kingdoms, costs and the castle questions in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); drawing in `render.ts`; sounds in `audio.ts`; screens, keys and touch in `index.ts`. Saved on this device (`zero-to-king-v1`).
+
+- **Popularity**: each of the 20 villagers has their own opinion of you (-100 to 100, the face over their head). Popularity is the average as a percent, and your number out of 100 comes from it. People below -12 throw moldy food; fans above 45 toss flowers and coins.
+- **Village**: favors (chicken, pie, rats, garden, fence, ring), stage shows, bread, fires and bandits. Caught food feeds the pigs for coins. 5 splats and you must wash.
+- **Kingdoms**: at 70% (Superstar) the Royal Land Office sells Soggybottom, Sunnyhill and Frostcrown. Each has a castle and 8 plots with 5 levels; no building can be higher than the castle, and castles also need people. Happiness changes income, and below 30% your people throw food at you again.
+- **Raids**: the Moldy Army splats buildings, which stop working until cleaned. Caught food flies back at whoever threw it. A level 5 castle can call the Moldy King.
+- `npm run zero-check` plays whole games with a bot (`GAMES`, `SKILL`, `KID`), from the first splat to the Moldy King. In dev, or with `?zktest`, `window.__zk` has the running game.
+
 ## Pet Simulator
 
 Tim's ask: a game called Pet Simulator where you're a wizard who starts in a house, goes through the Leaf, Ice, Fire, Water and Electric maps to each keystone for its crystal, rescues pets and battles with them, and brings the crystals together to fight the final dark wizard. Later: "your wizard can battle too. You don't get your first pet until you rescue it, and there shouldn't be a boss until you actually touch the keystone ... your wizard, 1 pet, and 1 more pet. And they'll all battle at once, going in a circle in an order. But you have to refill magic by doing things like connecting power, like Among Us tasks." One page of its own, `public/pet-simulator.html` (canvas 2D, no libraries), shown in a frame by `src/games/pet-simulator/index.ts` like Football. Saved on this device (`pet-simulator-v1`).
