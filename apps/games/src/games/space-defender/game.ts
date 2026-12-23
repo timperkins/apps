@@ -1,7 +1,7 @@
 // Space Defender (a copy of Ground Defender's Space game, for the games hub). Ground Defender: a top-down survival game. A little guy with a crossbow defends a walled base
 // in a big map. Bears come out of bear spawners in the woods and gather at the gates; a bear that
 // has waited long enough at a gate comes in. A destroyed spawner comes back elsewhere 30 seconds later.
-import { drawBlocky, folk, seedOf } from '../../hub/blocky';
+import { drawBlocky, folk, seedOf, gait, type Walk } from '../../hub/blocky';
 import { Sound } from './audio';
 import { MAX_PLAYERS, type Host, type Link } from './net';
 import { gameStarted } from '../../lab';
@@ -979,7 +979,7 @@ export class Survival {
       if (o.down) continue;
       g.save(); g.translate(o.x, o.y);
       g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(2, 4, GUY_R + 2, GUY_R, 0, 0, 7); g.fill();
-      paintGuy(g, o.load, o.face, Math.sin(o.walk) * 2, 1, o.w === 'rxbow' ? '#ffe14a' : o.w === 'mgun' ? '#3a3f45' : o.w === 'rgun' ? '#d64545' : undefined, o.w === 'rgun', !o.w);
+      paintGuy(g, o.load, o.face, gait('guy' + o.id, o.x, o.y, performance.now() / 1000, 38), 1, o.w === 'rxbow' ? '#ffe14a' : o.w === 'mgun' ? '#3a3f45' : o.w === 'rgun' ? '#d64545' : undefined, o.w === 'rgun', !o.w);
       g.restore();
       g.font = '500 10px Jost, sans-serif'; g.textAlign = 'center';
       g.fillStyle = 'rgba(0,0,0,.5)'; g.fillText(o.load.name, o.x + 1, o.y - GUY_R - 13);
@@ -3898,12 +3898,12 @@ export class Survival {
   }
 
   private drawGuy(g: CanvasRenderingContext2D) {
-    const L = this.load, a = this.face, bob = Math.sin(this.walk) * 2;
+    const L = this.load, a = this.face;
     g.save(); g.translate(this.x, this.y);
     g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(2, 4, GUY_R + 2, GUY_R, 0, 0, 7); g.fill();
     if (this.hurtFlash > 0) { g.fillStyle = `rgba(255,60,50,${this.hurtFlash})`; g.beginPath(); g.arc(0, 0, GUY_R + 10, 0, 7); g.fill(); }
     if (this.acidT > 0) { g.fillStyle = `rgba(90,220,70,${.25 + .15 * Math.sin(this.t * 10)})`; g.beginPath(); g.arc(0, 0, GUY_R + 8, 0, 7); g.fill(); }
-    paintGuy(g, L, a + (this.mining ? Math.sin(this.swing * Math.PI) * .5 : 0), bob, this.reload > 0 && this.weapon() !== 'rxbow' ? 0 : 1, this.weapon() === 'rxbow' ? '#ffe14a' : this.weapon() === 'mgun' ? '#3a3f45' : this.weapon() === 'rgun' ? '#d64545' : this.ammoTint(), this.weapon() === 'rgun', !this.weapon());
+    paintGuy(g, L, a + (this.mining ? Math.sin(this.swing * Math.PI) * .5 : 0), gait(this, this.x, this.y, performance.now() / 1000, 38), this.reload > 0 && this.weapon() !== 'rxbow' ? 0 : 1, this.weapon() === 'rxbow' ? '#ffe14a' : this.weapon() === 'mgun' ? '#3a3f45' : this.weapon() === 'rgun' ? '#d64545' : this.ammoTint(), this.weapon() === 'rgun', !this.weapon());
     g.restore();
     // reload ring around the guy
     if (this.reload > 0) {
@@ -4047,10 +4047,10 @@ export class Survival {
 }
 
 /** The little guy, centred on the origin, looking and aiming along angle a. */
-function paintGuy(g: CanvasRenderingContext2D, L: Loadout, a: number, bob: number, pull: number, boltColor = AMMO[L.ammo].color, tube = false, bare = false) {
+function paintGuy(g: CanvasRenderingContext2D, L: Loadout, a: number, walk: Walk | undefined, pull: number, boltColor = AMMO[L.ammo].color, tube = false, bare = false) {
   const away = Math.sin(a) < -0.5; // aiming up the screen: we see their back, and the weapon is behind them
   const hat = { cap: ['cap', shade(L.color, -.25)], helmet: ['helmet', '#6b7a52'], crown: ['crown', '#ffd34a'] }[L.hat as string] as ['cap' | 'helmet' | 'crown', string] | undefined;
-  const body = () => drawBlocky(g, 0, GUY_R, 38, { ...folk(seedOf(L.name)), skin: '#f0c8a0', shirt: L.color, hat: hat?.[1], hatKind: hat?.[0] }, { step: bob / 2, look: Math.cos(a), back: Math.sin(a) < -0.8, noShadow: true });
+  const body = () => drawBlocky(g, 0, GUY_R, 38, { ...folk(seedOf(L.name)), skin: '#f0c8a0', shirt: L.color, hat: hat?.[1], hatKind: hat?.[0] }, { walk, look: Math.cos(a), back: Math.sin(a) < -0.8, noShadow: true });
   if (away) paintWeapon(g, a, pull, boltColor, tube, bare);
   body();
   if (!away) paintWeapon(g, a, pull, boltColor, tube, bare);
@@ -4085,7 +4085,7 @@ export function drawPreview(c: HTMLCanvasElement, L: Loadout) {
   g.fillStyle = '#8b7651'; g.beginPath(); g.arc(size / 2, size / 2, size / 2 - 2, 0, 7); g.fill();
   g.translate(size / 2 - 5, size * .66); g.scale(size / 62, size / 62);
   g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(2, 4, GUY_R + 2, GUY_R, 0, 0, 7); g.fill();
-  paintGuy(g, L, -.5, 0, 1);
+  paintGuy(g, L, -.5, undefined, 1);
 }
 
 type Rect = [number, number, number, number];

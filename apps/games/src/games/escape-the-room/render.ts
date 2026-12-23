@@ -1,5 +1,5 @@
 // Escape the Room drawing: everything is drawn in code on a 2D canvas, seen from above.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait } from '../../hub/blocky';
 import { ITEM_INFO, KEY_COLORS, T, TK_MAX, type Item } from './data';
 import { BARS, FLOOR, GLASS, SHELF, TABLE, VOID, WALL, ITEM_LIST, FOE_KINDS, type Parsed, type Seen } from './sim';
 
@@ -421,7 +421,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Seen, look: Look, me: bool
   const fx = Math.cos(p.face), fy = Math.sin(p.face);
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
   if (me) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 18, 8, 0, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
-  drawBlocky(ctx, p.x, p.y + 12, 38, { skin: '#f1c9a5', hair: look.color, shirt: p.hurt ? '#ffffff' : '#22252e', trim: look.color, pants: '#1a1c24', glasses: true }, { look: fx, back: fy < -0.6, step: Math.sin((p.x + p.y) * 0.12), noShadow: true });
+  drawBlocky(ctx, p.x, p.y + 12, 38, { skin: '#f1c9a5', hair: look.color, shirt: p.hurt ? '#ffffff' : '#22252e', trim: look.color, pants: '#1a1c24', glasses: true }, { look: fx, back: fy < -0.6, walk: gait('escape' + p.id, p.x, p.y, time, 38), noShadow: true });
   // telekinesis gloves
   const glow = p.held ? 1 : 0.4 + 0.1 * Math.sin(time * 4);
   for (const side of [-1, 1]) {

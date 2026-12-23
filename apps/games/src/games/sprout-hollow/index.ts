@@ -5,6 +5,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { visits } from '../../net/visit';
+import { gait } from '../../hub/blocky';
 import { drawJumper } from '../boing-up/jumper';
 import { isMusicOff, isSoundOff, play, setMusicOff, setNight, setSoundOff, stopAudio, unlockAudio } from './audio';
 import { COLS, DAY_LENGTH, DECOR, PLANTS, ROWS, decorById, plantById, type DecorDef, type PlantDef } from './data';
@@ -342,8 +343,8 @@ const game: GameModule = {
         if (d > 0.02) { p.x += (dx / d) * go; p.y += (dy / d) * go; }
         spots.set(o.id, p);
         const x = x0 + (p.x + 0.5) * T, y = y0 + (p.y + 0.95) * T;
-        ctx.save(); ctx.translate(x, y - (d > 0.05 ? Math.abs(Math.sin(time * 10)) * T * 0.08 : 0));
-        drawJumper(ctx, o.char, T * 1.15, { facing: dx < 0 ? -1 : 1, t: time });
+        ctx.save(); ctx.translate(x, y);
+        drawJumper(ctx, o.char, T * 1.15, { facing: dx < 0 ? -1 : 1, t: time, walk: gait('sprout' + o.id, p.x, p.y, time, 1.15) });
         ctx.restore();
         nameTag(ctx, o, x, y - T * 1.3, Math.max(11, T * 0.24));
       }

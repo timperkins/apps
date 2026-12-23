@@ -1,5 +1,5 @@
 // Drawing: everything is drawn in code (no image files).
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait } from '../../hub/blocky';
 import { BASES, CREATURES, H, LANE_H, LANE_Y, RARITIES, W, fmt } from './data';
 import { income, isLocked, type Player, type State } from './sim';
 
@@ -156,7 +156,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, s: State, p: Player, me: bool
   // body: a round sneaky snatcher in a bandit mask
   const wob = stunned ? Math.sin(t * 20) * 0.15 : 0;
   ctx.rotate(wob);
-  drawBlocky(ctx, 0, 22, 50, { skin: '#f1c9a0', hair: '#3a2416', shirt: p.color, trim: '#1b1b2a', pants: '#2b2d42', hat: p.color, hatKind: 'cap' }, { look: p.face, step: Math.sin((p.x + p.y) * 0.08), arms: p.carry ? 1 : 0, noShadow: true });
+  drawBlocky(ctx, 0, 22, 50, { skin: '#f1c9a0', hair: '#3a2416', shirt: p.color, trim: '#1b1b2a', pants: '#2b2d42', hat: p.color, hatKind: 'cap' }, { look: p.face, walk: gait('snatch' + p.id, p.x, p.y, t, 50), arms: p.carry ? 1 : 0, noShadow: true });
   // the bandit mask
   ctx.fillStyle = '#1b1b2a';
   ctx.fillRect(-9.5, -21, 19, 7);

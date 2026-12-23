@@ -1,6 +1,6 @@
 // Haunted House drawing: the night, the house (it grows with each upgrade), the spooky items you bought,
 // the ticket booth, people walking in and running out screaming, and the Ghost Tour Bus.
-import { drawBlocky, folk, seedOf } from '../../hub/blocky';
+import { drawBlocky, folk, seedOf, gait } from '../../hub/blocky';
 import { HOUSES, type State } from './data';
 
 /** The scene is laid out in a 800 × 500 world, scaled to fit the screen. */
@@ -513,9 +513,9 @@ export interface Walker {
 export function drawWalker(c: CanvasRenderingContext2D, p: Walker, t: number) {
   if (p.phase === 'inside') return;
   const run = p.phase === 'out', y = p.y - Math.max(0, p.jump) * 30;
-  const step = Math.sin(t * (run ? 22 : 10) + p.x * 0.1);
+  const h = p.kid ? 30 : 38, g = gait(p, p.x, p.y, t, h);
   // arms up when they run away screaming
-  drawBlocky(c, p.x, y, p.kid ? 30 : 38, { ...folk(seedOf(p.skin + p.shirt + p.hair)), skin: p.skin, shirt: p.shirt, hair: p.hair }, { step, arms: run ? 1 : 0, look: run ? 0.3 : -0.3 });
+  drawBlocky(c, p.x, y, h, { ...folk(seedOf(p.skin + p.shirt + p.hair)), skin: p.skin, shirt: p.shirt, hair: p.hair }, { walk: g, arms: run ? 1 : 0, look: g.amount > 0.3 ? g.side * 0.7 : run ? 0.3 : -0.3 });
   if (p.n > 1) {
     c.fillStyle = 'rgba(0,0,0,.55)';
     c.beginPath();

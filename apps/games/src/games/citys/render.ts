@@ -1,5 +1,5 @@
 // Citys: drawing helpers. Everything is drawn in code.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import type { Building, Furn } from './map';
 
 export type Hair = 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'cap';
@@ -19,7 +19,7 @@ export function drawPerson(
   drawBlocky(c, px, py, h, {
     shirt: colors[0], skin: colors[1], hair: colors[2], pants: '#4a3b30',
     style: hair === 'cap' ? 'short' : hair, hat: opts.hat ?? (hair === 'cap' ? '#f2c14e' : undefined),
-  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, step: Math.sin(walk * 8) });
+  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, walk: stride(walk * 8, walk !== 0, dir === 1 ? -1 : dir === 2 ? 1 : 0) });
 }
 
 export function round(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

@@ -1,7 +1,7 @@
 // Miners Go (Tim's handwritten page): blast the mine wall with TNT, carry the rocks to the right ore processing line,
 // sell what comes out (processed ore sells for more than raw), polish ores for statues in the museum, buy deeper mines
 // and better TNT, and try to reach a 1 with 100 zeros. Original code and art, drawn on a canvas.
-import { drawBlocky, folk, lookOf, myLook, seedOf } from '../../hub/blocky';
+import { drawBlocky, folk, lookOf, myLook, seedOf, gait } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
 import { nameTag, together } from '../../net/together';
@@ -162,9 +162,10 @@ function oreItem(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
     ctx.beginPath(); ctx.moveTo(x + r * 0.6, y - r - s); ctx.lineTo(x + r * 0.6 + 1.5, y - r); ctx.lineTo(x + r * 0.6, y - r + s); ctx.lineTo(x + r * 0.6 - 1.5, y - r); ctx.fill();
   }
 }
-function person(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, moving: boolean, shirt: string, skin: string, hat: 'hard' | 'none' | 'helper', s = 1) {
+function person(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, t: number, shirt: string, skin: string, hat: 'hard' | 'none' | 'helper', s = 1) {
+  const { x, y } = p, g = gait(p, x, y, t, 56 * s);
   const who = hat === 'hard' ? myLook() : { ...folk(seedOf(shirt + skin)), shirt, skin };
-  drawBlocky(ctx, x, y + 1, 56 * s, hat === 'none' ? who : { ...who, hat: hat === 'hard' ? '#ffcc22' : '#ff8a22', hatKind: 'cap' }, { step: moving ? Math.sin(t * 12) : 0 });
+  drawBlocky(ctx, x, y + 1, 56 * s, hat === 'none' ? who : { ...who, hat: hat === 'hard' ? '#ffcc22' : '#ff8a22', hatKind: 'cap' }, { walk: g, look: g.side * g.amount * 0.8, back: g.back });
 }
 
 const game: GameModule = {
@@ -882,18 +883,19 @@ const game: GameModule = {
       }
       // helpers + you + visitors
       for (const h of helpers) {
-        person(ctx, h.x, h.y, h.step, true, '#ff8a22', '#e8b890', 'helper', 0.85);
+        person(ctx, h, time, '#ff8a22', '#e8b890', 'helper', 0.85);
         h.carry.forEach((o, k) => rockShape(ctx, h.x - 6 + (k % 2) * 12, h.y - 58 - Math.floor(k / 2) * 10, 6, o, k));
         if (h.mini) tntStick(h.x + 12, h.y - 24, 0.32);
       }
-      for (const v of visitors) person(ctx, v.x, v.y, v.t, true, v.shirt, v.skin, 'none', 0.8);
+      for (const v of visitors) person(ctx, v, time, v.shirt, v.skin, 'none', 0.8);
       for (const o of friends.others()) {
         const v = o.view;
         if (!v) continue;
-        drawBlocky(ctx, v.x, v.y + 1, 56, { ...lookOf(o.char), hat: '#ffcc22', hatKind: 'cap' }, { step: v.m ? Math.sin(time * 12) : 0 });
+        const g = gait('miner' + o.id, v.x, v.y, time, 56);
+        drawBlocky(ctx, v.x, v.y + 1, 56, { ...lookOf(o.char), hat: '#ffcc22', hatKind: 'cap' }, { walk: g, look: g.side * g.amount * 0.8, back: g.back });
         nameTag(ctx, o, v.x, v.y - 64, 13);
       }
-      person(ctx, me.x, me.y, me.walkT, me.moving, '#3a7ad8', '#f1c9a0', 'hard');
+      person(ctx, me, time, '#3a7ad8', '#f1c9a0', 'hard');
       if (me.stun > 0) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', me.x + Math.sin(time * 10) * 8, me.y - 70); }
       // what you carry
       const c = save.carry;

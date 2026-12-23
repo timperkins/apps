@@ -1,5 +1,6 @@
 // Draws Shifter's world on one canvas: sky, hills, blocks, plants, water, animals, sparkles and the dark.
 import { nameTag, type Other } from '../../net/together';
+import { gait } from '../../hub/blocky';
 import { drawJumper, myJumper } from '../boing-up/jumper';
 import { ANIMALS, HUMAN, type Animal } from './animals';
 import { drawAnimal, type Pose } from './draw';
@@ -198,7 +199,7 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () 
     for (const o of friends) {
       const v = o.view!, a = ANIMALS.find((x) => x.id === v.id), moving = v.m > 0.5;
       if (a) put(c, a, { x: v.x, y: v.y, face: v.f }, { step: v.s, t, moving, ground: v.g > 0.5, flying: v.g < 0.5 && v.w < 0.5, wet: v.w > 0.5, act: 0, puffed: false, tucked: false }, 0, 1, 0.85);
-      else { c.save(); c.globalAlpha *= 0.85; c.translate(v.x, v.y); drawJumper(c, o.char, 52, { facing: v.f < 0 ? -1 : 1, arms: v.g > 0.5 ? 0 : 0.6, squash: moving && v.g > 0.5 ? Math.abs(Math.sin(v.s / 9)) * 0.22 : 0, t }); c.restore(); }
+      else { c.save(); c.globalAlpha *= 0.85; c.translate(v.x, v.y); drawJumper(c, o.char, 52, { facing: v.f < 0 ? -1 : 1, arms: v.g > 0.5 ? 0 : 0.6, walk: moving && v.g > 0.5 ? gait('shifter' + o.id, v.x, v.y, t, 52) : undefined, t }); c.restore(); }
       nameTag(c, o, v.x, v.y - (a?.h ?? 52) - 14, 12);
     }
   }
@@ -212,9 +213,8 @@ export function createRenderer(canvas: HTMLCanvasElement, sim: Sim, quality: () 
       if (a === HUMAN) {
         c.save(); c.globalAlpha *= al; c.translate(p.x, p.y + p.stepUp);
         const air = !p.ground && !p.wet;
-        if (moving && p.ground) c.rotate(Math.sin(p.step / 9) * 0.05);
         if (p.wet) c.rotate(p.face * clamp(Math.abs(p.vx) / 200, 0, 0.6));
-        drawJumper(c, me, 52 + (moving && p.ground ? Math.abs(Math.sin(p.step / 9)) * 1.5 : 0), { facing: p.face, arms: air ? 0.6 : 0, squash: moving && p.ground ? Math.abs(Math.sin(p.step / 9)) * 0.22 : 0, t });
+        drawJumper(c, me, 52, { facing: p.face, arms: air ? 0.6 : 0, walk: p.ground ? gait(p, p.x, p.y, t, 52) : undefined, t });
         // the magic wand
         c.scale(p.face, 1); c.translate(17, -19); c.rotate(0.5 - (p.act > 0 ? p.act * 4 : 0) + Math.sin(t * 2) * 0.05);
         c.strokeStyle = '#3a2050'; c.lineWidth = 4.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -19); c.stroke(); c.strokeStyle = '#a070f0'; c.lineWidth = 2.4; c.stroke();

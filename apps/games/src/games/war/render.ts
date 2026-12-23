@@ -1,5 +1,5 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait } from '../../hub/blocky';
 import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
@@ -702,7 +702,8 @@ function hero(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, co
     emoji(ctx, MOUNTS[mount].icon, x, y - 12 * s - lift, (fly ? 34 : 30) * s, !left);
     by -= 14 * s;
   }
-  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, step: mount ? 0 : Math.sin(x * 0.2), noShadow: true });
+  const g = gait('war' + h.owner, h.x, h.y, t, 37);
+  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, walk: mount ? undefined : { at: g.at, amount: g.amount, side: Math.abs(g.side) * (left ? -1 : 1) }, noShadow: true });
   ctx.fillStyle = '#ffd23f'; // the crown
   ctx.fillRect(x - 6 * s, by - 23 * s, 12 * s, 3.5 * s);
   for (const k of [-6, -1.5, 3]) ctx.fillRect(x + k * s, by - 26 * s, 3 * s, 4 * s);
