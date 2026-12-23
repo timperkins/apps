@@ -155,6 +155,12 @@ function gameCount() {
   return GAMES.length + inside.length;
 }
 
+/** "100+" once there are more than 100 games, then "125+", "150+" and so on. Up to 100 it's the exact number. */
+function gameCountLabel() {
+  const n = gameCount();
+  return n > 100 ? `${Math.floor((n - 1) / 25) * 25}+` : `${n}`;
+}
+
 const fmt = (n: number) => n.toLocaleString('en-US');
 let statsLoaded = false;
 
@@ -239,7 +245,7 @@ function launcher() {
       <button class="hub-btn ghost small" data-a="settings">⚙️ Settings</button>
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
-    <p class="hub-count">${gameCount()} games</p>
+    <p class="hub-count">${gameCountLabel()} games</p>
     <div class="hub-online" hidden></div>
     <div class="hub-toprows">${topRowsHtml()}</div>
     <div class="hub-rows">${rowsHtml()}</div>
