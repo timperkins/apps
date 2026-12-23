@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Add Squeeze Street, a lemonade stand that grows into a factory"
+    "t": "Add Squeeze Street, a lemonade stand that grows into a factory",
+    "pr": 655
    }
   ]
  },
@@ -21,6 +22,11 @@
  "zero-to-king": {
   "out": "2026-12-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Zero to King: people really walk now, with legs that step and arms that swing",
+    "pr": 656
+   },
    {
     "d": "2026-12-23",
     "t": "Zero to King, from the villager everyone throws moldy food at to a king with your own kingdom",
@@ -254,6 +260,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Mythmash Academy: Year Two, class combos, talents and growing beasts"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -359,6 +369,11 @@
  "boing-up": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Zero to King: people really walk now, with legs that step and arms that swing",
+    "pr": 656
+   },
    {
     "d": "2026-12-23",
     "t": "Play together in 5 more games, up to 8 players",

@@ -141,7 +141,7 @@
 .mm-down small { display: block; font-family: system-ui; font-size: 17px; font-weight: 800; color: #f2b544; }
 .mm-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(255, 40, 40, 0); transition: box-shadow .25s; }
 .mm-hurt.on { box-shadow: inset 0 0 120px rgba(255, 40, 40, .7); transition: none; }
-.mm-hint { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); font-size: 12.5px; color: #e8e2f5; text-shadow: 0 1px 3px #000; text-align: center; width: min(720px, 92vw); }
+.mm-hint { position: absolute; left: 50%; bottom: 172px; padding: 6px 14px; border-radius: 12px; background: rgba(14,10,32,.6); transform: translateX(-50%); font-size: 12.5px; color: #e8e2f5; text-shadow: 0 1px 3px #000; text-align: center; width: min(720px, 92vw); }
 .mm-touch { display: none; }
 .mm.touch .mm-touch { display: block; }
 .mm.touch .mm-cross { display: none; }
@@ -153,7 +153,6 @@
 .mm-tsp { right: 110px; bottom: 100px; }
 .mm-tjump { right: 30px; bottom: 210px; }
 .mm-tuse { right: 110px; bottom: 175px; }
-.mm-tcls { right: 180px; bottom: 120px; }
 .mm.touch .mm-skills { left: auto; right: 12px; transform: none; bottom: 14px; }
 .mm.touch .mm-skill { width: 48px; height: 48px; }
 .mm.touch .mm-skill.big { width: 58px; height: 58px; }
@@ -196,4 +195,61 @@
   .mm-quest { max-width: 60vw; }
   .mm-quest b { font-size: 13px; }
   .mm-quest i { display: none; }
+}
+
+/* second skills, talents, blessings and the Ember Hall */
+.mm-stars { font-style: normal; color: #ffe27a; letter-spacing: .06em; font-size: 12px; }
+h2 .mm-stars { font-size: 18px; margin-right: auto; }
+.mm-talbtn { align-self: stretch; margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 13px; font-weight: 800; text-align: center; }
+.mm-talbtn i, .mm-tabs i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #ff5a4a; color: #fff; font-style: normal; font-size: 11px; font-weight: 900; }
+.mm-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.mm-tabs button { position: relative; border: 2px solid rgba(255,255,255,.14); border-radius: 10px; background: rgba(10,8,25,.6); font-size: 20px; padding: 5px 0; }
+.mm-tabs button.on { border-color: #f2b544; background: rgba(242,181,68,.22); }
+.mm-tabs i { position: absolute; top: -6px; right: -4px; }
+.mm-talrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mm-talrow button, .mm-boonpick button { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; border: 2px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(10,8,25,.6); color: #f3efe6; padding: 10px 8px; }
+.mm-talrow button.on { border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
+.mm-talrow button:disabled { opacity: .45; }
+.mm-talrow small, .mm-boonpick small { font-size: 12.5px; line-height: 1.3; color: #d8d0ec; }
+.mm-boonpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mm-boonpick button { padding: 18px 8px; border-color: rgba(242,181,68,.5); }
+.mm-boonpick button:hover { background: rgba(90, 60, 30, .7); }
+.mm-boonpick .mm-ci { font-size: 40px; }
+.mm-boonpick em { font-style: normal; font-size: 12px; color: #ffe27a; }
+.mm-beasts .mm-bar { align-self: stretch; margin-top: 2px; }
+.mm-robes button:disabled { opacity: .5; }
+.mm-boons { position: absolute; left: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); display: flex; flex-wrap: wrap; gap: 4px; max-width: min(300px, 44vw); }
+.mm-boons span { position: relative; width: 28px; height: 28px; display: grid; place-items: center; font-size: 16px; border-radius: 8px; background: rgba(14,10,32,.7); border: 1px solid rgba(242,181,68,.35); }
+.mm-boons i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 10px; font-weight: 900; background: #f2b544; color: #2a1606; border-radius: 6px; padding: 0 3px; }
+.mm-tsp2 { right: 180px; bottom: 175px; }
+.mm-tswap { right: 180px; bottom: 100px; }
+/* the help text sits in its own box, above the buttons and the "press to use" line */
+.mm.touch .mm-hint { left: 12px; right: 12px; bottom: 338px; transform: none; width: auto; max-width: 420px; margin: 0 auto; padding: 7px 12px; border-radius: 12px; background: rgba(14,10,32,.72); }
+.mm-hint:empty { display: none; }
+@media (max-width: 700px) {
+  .mm-boonpick small { font-size: 11.5px; }
+  .mm.touch .mm-me { width: 34vw; }
+  .mm-boons { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 138px); max-width: 34vw; }
+  /* the boss bar goes under the goal box and the buttons, and messages go under that */
+  .mm-top { top: 104px; }
+  .mm-bossbar { width: 90vw; }
+  .mm-toasts { top: 156px; }
+}
+@media (max-height: 480px) {
+  /* a phone held sideways */
+  .mm.touch .mm-hint { left: 12px; right: auto; bottom: auto; top: 100px; width: 34vw; margin: 0; }
+  .mm.touch .mm-quest { max-width: 34vw; }
+  .mm.touch .mm-quest i, .mm.touch .mm-party { display: none; }
+  .mm.touch .mm-bossbar { width: 36vw; }
+  .mm-toasts { top: 56px; }
+  .mm.touch .mm-prompt { bottom: 78px; left: 40%; }
+  .mm-tatk { bottom: 82px; }
+  .mm-tsp { bottom: 78px; }
+  .mm-tswap { bottom: 78px; }
+  .mm-tuse { bottom: 144px; }
+  .mm-tsp2 { bottom: 144px; }
+  .mm-tjump { bottom: 166px; }
+  .mm.touch .mm-cup { display: none; }
+  .mm.touch .mm-boons { bottom: 122px; }
+  .mm-toasts { width: 38vw; }
 }

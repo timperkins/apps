@@ -16,7 +16,12 @@ import {
   mat, mesh, skyTexture, texBox, toon, type BeastModel, type Monster, type Student,
 } from './models';
 import { BS, ES, PR, PROJ, TS } from './sim';
-import { World, blinkLeft, blinkOn } from './world';
+import { World, blinkLeft, blinkOn, ventState } from './world';
+import { AFFIXES, MARKS } from './underhall';
+import {
+  buildAshMage, buildCinderling, buildFirstFlame, buildHusk, buildLampStand, buildMemory, buildMine, buildPortal, buildStairsDown, buildVent,
+  buildWarden, buildWisp, markSprite,
+} from './ember-models';
 void NPC_LINES;
 
 export interface ShownP {
@@ -25,14 +30,14 @@ export interface ShownP {
 }
 
 interface PersonV { st: Student; key: string; tag: THREE.Sprite | null; bar: THREE.Sprite | null; barV: number; lastSwing: number; swingT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; yaw: number; bubble: THREE.Mesh; trail: THREE.Mesh; ranged: boolean }
-interface EnemyV { kind: number; m: Monster | null; rig: Rig | null; bar: THREE.Sprite | null; barV: number; lastAtk: number; atkT: number; pos: THREE.Vector3; yaw: number; px: number; pz: number; speed: number; root: THREE.Group; spawnT: number }
-interface PetV { b: number; m: BeastModel; pos: THREE.Vector3; yaw: number; px: number; pz: number; speed: number; lastAct: number; actT: number }
-interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'puff' | 'text' | 'ring' | 'boom' | 'beam' | 'flash'; vx?: number; vy?: number; vz?: number; s?: number; grow?: number }
+interface EnemyV { kind: number; m: Monster | null; rig: Rig | null; bar: THREE.Sprite | null; barV: number; lastAtk: number; atkT: number; pos: THREE.Vector3; yaw: number; px: number; pz: number; speed: number; root: THREE.Group; spawnT: number; tag: THREE.Sprite | null; mark: number; badge: THREE.Sprite | null; ice: THREE.Mesh | null; plates: THREE.Object3D[]; aff: number }
+interface PetV { b: number; scale: number; m: BeastModel; pos: THREE.Vector3; yaw: number; px: number; pz: number; speed: number; lastAct: number; actT: number }
+interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'puff' | 'text' | 'ring' | 'boom' | 'beam' | 'flash' | 'wave'; vx?: number; vy?: number; vz?: number; s?: number; grow?: number }
 export interface Cam { x: number; y: number; z: number; yaw: number; pitch: number; dist: number }
 export interface Cine { px: number; py: number; pz: number; lx: number; ly: number; lz: number }
 
 const SHARPNESS = [2, 1.5, 1.25, 1, 0.8, 0.65];
-const PROJ_COLORS: Record<string, string> = { bolt: '#c08aff', spark: '#4ae8e0', note: '#ff7ad0', arrow: '#e8d8b0', orb: '#d050ff', rock: '#8a7a6a', bomb: '#3a3a44', turret: '#ff9a3a' };
+const PROJ_COLORS: Record<string, string> = { bolt: '#c08aff', spark: '#4ae8e0', note: '#ff7ad0', arrow: '#e8d8b0', orb: '#d050ff', rock: '#8a7a6a', bomb: '#3a3a44', turret: '#ff9a3a', hawk: '#ffe27a', ember: '#ff7a1a' };
 
 export class View {
   renderer: THREE.WebGLRenderer;
@@ -81,7 +86,11 @@ export class View {
   private door: THREE.Object3D | null = null;
   private runes: THREE.Group[] = [];
   private griffin: { m: BeastModel; vines: THREE.Group; y: number } | null = null;
-  private warnRings: { m: THREE.Mesh; until: number }[] = [];
+  private warnRings: { m: THREE.Mesh; until: number; secs: number }[] = [];
+  private vents: THREE.Group[] = [];
+  private lamps: THREE.Object3D[] = [];
+  private portal: THREE.Object3D | null = null;
+  private wells: { g: THREE.Group; until: number }[] = [];
   time = 0;
   /** The host's clock, for the moving bits in the Tourney. */
   clock = 0;
@@ -108,7 +117,8 @@ export class View {
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.0045 : 0.0032, defaultColor: [0.08, 0.06, 0.12], defaultAlpha: 1 });
     for (const k of PROJ) {
       this.projGeo[k] = k === 'arrow' || k === 'turret' ? new THREE.CylinderGeometry(0.025, 0.025, 0.8, 5).rotateX(Math.PI / 2)
-        : k === 'rock' ? new THREE.DodecahedronGeometry(0.8, 0) : k === 'bomb' ? new THREE.SphereGeometry(0.25, 10, 8) : k === 'note' ? new THREE.OctahedronGeometry(0.22) : new THREE.SphereGeometry(k === 'orb' ? 0.32 : 0.18, 10, 8);
+        : k === 'hawk' ? new THREE.ConeGeometry(0.45, 2.2, 4).rotateX(Math.PI / 2).scale(1.6, 0.35, 1)
+        : k === 'rock' ? new THREE.DodecahedronGeometry(0.8, 0) : k === 'bomb' ? new THREE.SphereGeometry(0.25, 10, 8) : k === 'note' ? new THREE.OctahedronGeometry(0.22) : new THREE.SphereGeometry(k === 'orb' ? 0.32 : k === 'ember' ? 0.24 : 0.18, 10, 8);
       this.projMat[k] = k === 'rock' ? kindMat('rock') : k === 'bomb' ? mat('#2a2a34', 0.5) : toon({ color: PROJ_COLORS[k], emissive: PROJ_COLORS[k], emissiveIntensity: 1.6 });
     }
     this.resize();
@@ -123,8 +133,10 @@ export class View {
 
   // ---------- building a zone ----------
   lesson = -1;
-  setZone(zone: ZoneId, lesson = -1) {
-    if (zone === this.zone && lesson === this.lesson) return;
+  floor = 0;
+  setZone(zone: ZoneId, lesson = -1, floor = 0) {
+    if (zone === this.zone && lesson === this.lesson && floor === this.floor) return;
+    this.floor = floor;
     this.zone = zone;
     this.lesson = lesson;
     if (this.zoneG) {
@@ -138,9 +150,12 @@ export class View {
     for (const t of this.turrets.values()) this.scene.remove(t);
     this.turrets.clear();
     this.sweepers = []; this.blinks = []; this.spinners = []; this.bobbers = []; this.flames = []; this.falls = []; this.crowds = []; this.cloths = []; this.props = [];
-    this.npcs = []; this.runes = []; this.griffin = null; this.airship = null; this.heart = null; this.trophy = null; this.egg = null; this.door = null; this.warnRings = [];
+    this.npcs = []; this.runes = []; this.griffin = null; this.airship = null; this.heart = null; this.trophy = null; this.egg = null; this.door = null;
+    for (const w of this.warnRings) this.scene.remove(w.m);
+    for (const w of this.wells) this.scene.remove(w.g);
+    this.warnRings = []; this.wells = []; this.vents = []; this.lamps = []; this.portal = null;
     this.runesLit = 0; this.doorOpen = false; this.calm = 0; this.tamed = false; this.heartFrac = 1;
-    const w = new World(zone, lesson);
+    const w = new World(zone, lesson, floor);
     this.world = w;
     const g = new THREE.Group();
     this.zoneG = g;
@@ -152,7 +167,7 @@ export class View {
       if (d.k === 'tower' || d.k === 'pillar') continue;
       if (heartSpot && Math.hypot(d.x - heartSpot.x, d.z - heartSpot.z) < 0.1 && d.r < 2.5) continue;
       if (d.r >= 8 && d.k !== 'plaza') {
-        const isl = buildIsland(d.r, d.k === 'jungle' ? 'jungle' : d.k === 'jade' ? 'jade' : 'grass', Math.min(30, d.r * 0.7), Math.round(d.r * 3 + d.x));
+        const isl = buildIsland(d.r, d.k === 'jungle' ? 'jungle' : d.k === 'jade' ? 'jade' : d.k === 'ember' ? 'ember' : 'grass', Math.min(30, d.r * 0.7), Math.round(d.r * 3 + d.x));
         isl.position.set(d.x, d.y1, d.z);
         g.add(isl);
       } else if (d.k === 'plaza') {
@@ -206,9 +221,10 @@ export class View {
       this.blinks.push({ m, group: b.group });
     }
     for (const p of w.pads) { const pd = buildPad(); pd.position.set(p.x, p.y, p.z); g.add(pd); this.collect(pd); }
+    for (const v of w.vents) { const o = buildVent(v.r); o.position.set(v.x, 0, v.z); g.add(o); this.vents.push(o); }
     for (const sp of w.spots) this.addSpot(g, sp);
     // a sea of clouds below and big ones around
-    const clouds = buildClouds(zone * 31 + 7, zone === Z.siege ? '#e8a8c8' : '#ffffff');
+    const clouds = buildClouds(zone * 31 + 7, zone === Z.siege ? '#e8a8c8' : zone === Z.under ? '#6a3a44' : '#ffffff');
     g.add(clouds);
   }
 
@@ -262,7 +278,7 @@ export class View {
       }
       case 'fire': {
         o = buildFire(sp.s ?? 1);
-        if (this.lights.length < 9) { const l = new THREE.PointLight('#ff7a3a', 12, 12, 1.8); l.position.set(sp.x, 1.5, sp.z); this.scene.add(l); this.lights.push(l); }
+        if (this.lights.length < 9 && this.zone !== Z.under) { const l = new THREE.PointLight('#ff7a3a', 12, 12, 1.8); l.position.set(sp.x, 1.5, sp.z); this.scene.add(l); this.lights.push(l); }
         break;
       }
       case 'ruinblock': o = buildRuinBlock(sp.s ?? 1); o.rotation.y = sp.a ?? 0; break;
@@ -283,6 +299,12 @@ export class View {
       case 'gate': o = buildGate(); break;
       case 'templeWall': { o = buildTempleWall(); this.door = o.getObjectByName('door') ?? null; break; }
       case 'column': o = buildColumn(); break;
+      case 'ecolumn': o = mesh(new THREE.CylinderGeometry(0.9, 1.05, 6, 10), kindMat('ember')); g.add(o); o.position.set(sp.x, 3, sp.z); return;
+      case 'stairs': o = buildStairsDown(); break;
+      case 'portal': o = buildPortal(); this.portal = o; break;
+      case 'lampstand': o = buildLampStand(); this.lamps[sp.n ?? 0] = o; break;
+      case 'memory': o = new THREE.Group(); o.add(buildMemory()); break;
+      case 'upstairs': o = buildArch('UP', '#7a5a4a'); o.scale.setScalar(0.34); break;
       case 'templeBack': o = buildTempleBack(); break;
       case 'bridge': {
         o = new THREE.Group();
@@ -309,6 +331,7 @@ export class View {
       [Z.ruins]: { sky: ['#5aa8e0', '#cdeee0', '#fff2c8'], fog: '#d8ecd8', fd: 0.0055, sun: '#fff0c0', si: 2.5, hs: '#e0ffe8', hg: '#5a6a3a', hi: 1.5 },
       [Z.tourney]: { sky: ['#2f7ae0', '#9ccaff', '#fff0d0'], fog: '#cfe4ff', fd: 0.003, sun: '#ffffff', si: 2.8, hs: '#e0f0ff', hg: '#6a7a8a', hi: 1.6 },
       [Z.siege]: { sky: ['#1a1040', '#6a2a5a', '#ff8a4a'], fog: '#5a2a4a', fd: 0.0075, sun: '#ff9a6a', si: 1.7, hs: '#9a7aff', hg: '#3a2030', hi: 1.15 },
+      [Z.under]: { sky: ['#140a1a', '#3a1420', '#c8502a'], fog: '#2a1218', fd: 0.012, sun: '#ffd8c0', si: 1.9, hs: '#c0b4e0', hg: '#4a3440', hi: 1.5 },
       [Z.grounds]: { sky: ['#5a7ae8', '#b8c8ff', '#ffd8e8'], fog: '#d8dcff', fd: 0.0048, sun: '#fff4e0', si: 2.7, hs: '#e8e0ff', hg: '#6a8a5a', hi: 1.55 },
     }[zone];
     this.scene.background = skyTexture(L.sky[0], L.sky[1], L.sky[2]);
@@ -333,8 +356,9 @@ export class View {
       this.scene.add(hl);
       this.lights.push(hl);
     }
+    if (zone === Z.under) for (const [x, z] of [[0, 0], [11, -11], [-11, -11]]) { const l = new THREE.PointLight('#ffa870', 15, 24, 1.4); l.position.set(x, 5, z); this.scene.add(l); this.lights.push(l); }
     // a big soft sun disc in the sky
-    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(zone === Z.siege ? '#ff6a8a' : '#fff4c8'), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(zone === Z.siege || zone === Z.under ? '#ff6a8a' : '#fff4c8'), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
     sunSprite.position.set(240, 170, 180);
     sunSprite.scale.set(140, 140, 1);
     this.scene.add(sunSprite);
@@ -412,9 +436,11 @@ export class View {
   setEnemies(es: number[], dt: number) {
     const seen = new Set<number>();
     for (let i = 0; i < es.length; i += ES) {
-      const id = es[i], k = es[i + 1], x = es[i + 2] / 100, y = es[i + 3] / 100, z = es[i + 4] / 100, yaw = es[i + 5] / 100, hp = es[i + 6], max = es[i + 7], atk = es[i + 8], state = es[i + 9];
+      const id = es[i], k = es[i + 1], x = es[i + 2] / 100, y = es[i + 3] / 100, z = es[i + 4] / 100, yaw = es[i + 5] / 100, hp = es[i + 6], max = es[i + 7], atk = es[i + 8], state = es[i + 9], status = es[i + 10] ?? 0;
+      const aff = (status >> 8) & 15;
       seen.add(id);
       let v = this.enemies.get(id);
+      if (v && v.aff !== aff) { this.scene.remove(v.root); this.enemies.delete(id); v = undefined; }
       if (!v) {
         const def = ENEMIES[k];
         let m: Monster | null = null, rig: Rig | null = null;
@@ -428,18 +454,27 @@ export class View {
         else if (def.id === 'target') m = buildTargetProp();
         else if (def.id === 'ring') m = buildRingProp();
         else if (def.id === 'gear') m = buildGearProp();
+        else if (def.id === 'cinderling') m = buildCinderling();
+        else if (def.id === 'ashmage') m = buildAshMage();
+        else if (def.id === 'husk') m = buildHusk();
+        else if (def.id === 'warden') m = buildWarden();
+        else if (def.id === 'flame') m = buildFirstFlame();
+        else if (def.id === 'wisp') m = buildWisp();
         else rig = buildVesper();
         const root = (m?.root ?? rig!.root) as THREE.Group;
+        let tag: THREE.Sprite | null = null;
         if (!def.boss && !def.prop) {
           // a name and a health bar over regular enemies (bosses get the big bar at the top)
-          const tag = nameTag(def.name, '#ff9a9a');
+          tag = nameTag(aff ? `👑 ${AFFIXES[aff]} ${def.name}` : def.name, aff ? '#ffd45a' : '#ff9a9a');
           tag.scale.multiplyScalar(0.8);
           tag.position.y = def.h / root.scale.y + 0.5;
           root.add(tag);
         }
         root.position.set(x, y, z);
         this.scene.add(root);
-        v = { kind: k, m, rig, bar: null, barV: -1, lastAtk: atk, atkT: 9, pos: new THREE.Vector3(x, y, z), yaw, px: x, pz: z, speed: 0, root, spawnT: 0 };
+        v = { kind: k, m, rig, bar: null, barV: -1, lastAtk: atk, atkT: 9, pos: new THREE.Vector3(x, y, z), yaw, px: x, pz: z, speed: 0, root, spawnT: 0, tag, mark: 0, badge: null, ice: null, plates: [], aff };
+        const plates = v.plates;
+        root.traverse((o) => { if (o.name === 'plate') plates.push(o); });
         this.enemies.set(id, v);
       }
       const def = ENEMIES[k];
@@ -466,11 +501,35 @@ export class View {
       v.yaw += d * kk;
       v.root.position.copy(v.pos);
       v.root.rotation.y = v.yaw;
-      const base = def.id === 'colossus' ? 2.9 : def.id === 'shadowknight' ? 1.18 : def.id === 'vesper' ? 1.12 : 1;
+      const base = def.id === 'colossus' ? 2.9 : def.id === 'shadowknight' ? 1.18 : def.id === 'vesper' || def.id === 'friend' ? 1.12 : def.id === 'warden' ? 2 : def.id === 'flame' ? 1.15 : aff === 3 ? 1.9 : aff ? 1.35 : 1;
       v.root.scale.setScalar(base * (0.3 + 0.7 * v.spawnT));
       this.animMonster(v, state);
+      this.showStatus(v, status, def.h, base);
     }
     for (const [id, v] of this.enemies) if (!seen.has(id)) { this.scene.remove(v.root); this.enemies.delete(id); }
+  }
+
+  /** Marks, ice, armor plates, fire and the First Flame's guard. */
+  private showStatus(v: EnemyV, status: number, h: number, base: number) {
+    const mark = status & 15, t = this.time;
+    if (mark !== v.mark) {
+      v.mark = mark;
+      if (v.badge) { v.root.remove(v.badge); v.badge.material.dispose(); v.badge = null; }
+      if (mark) { v.badge = markSprite(MARKS[mark - 1].icon, MARKS[mark - 1].color); v.badge.position.y = h / base + 0.95 / base; v.root.add(v.badge); }
+    }
+    if (v.badge) v.badge.scale.setScalar(((h > 3 ? 1.1 : 0.62) + Math.sin(t * 6) * 0.05) / base);
+    const frozen = !!(status & 16);
+    if (frozen && !v.ice) {
+      v.ice = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: '#a8e4ff', transparent: true, opacity: 0.38, depthWrite: false }));
+      v.ice.scale.set(0.75, (h / base) * 0.6, 0.75); v.ice.position.y = (h / base) * 0.5;
+      v.root.add(v.ice);
+    }
+    if (v.ice) v.ice.visible = frozen;
+    for (const p of v.plates) p.visible = !!(status & 128);
+    if (status & 32 && Math.random() < 0.35) this.puff(v.pos.x, v.pos.y + h * 0.5, v.pos.z, 0xff7a1a, 1.4, 0.13);
+    if (status & 64 && Math.random() < 0.15) this.puff(v.pos.x, v.pos.y + 0.3, v.pos.z, 0x9ad8ff, 0.8, 0.1);
+    if (status & 128 && !v.plates.length && Math.random() < 0.2) this.puff(v.pos.x, v.pos.y + h * 0.6, v.pos.z, 0xc8d4e4, 1, 0.12);
+    if (status & 4096 && Math.random() < 0.6) this.puff(v.pos.x + (Math.random() - 0.5) * 3, v.pos.y + Math.random() * 3, v.pos.z + (Math.random() - 0.5) * 3, 0xfff0a0, 0.6, 0.12);
   }
 
   private animMonster(v: EnemyV, state: number) {
@@ -478,7 +537,16 @@ export class View {
     const walk = Math.min(1, v.speed / 2);
     const atk = v.atkT < 0.5 ? Math.sin((v.atkT / 0.5) * Math.PI) : 0;
     if (v.m) {
-      const m = v.m;
+      const m = v.m, id = ENEMIES[v.kind].id;
+      m.root.traverse((o) => { if (o.name === 'flame') o.scale.set(1 + Math.sin(t * 13 + o.id) * 0.1, 1 + Math.sin(t * 9 + o.id) * 0.14, 1); });
+      if (id === 'flame') {
+        m.body.position.y = 0.3 + Math.sin(t * 2) * 0.2;
+        m.body.rotation.set(Math.sin(t * 1.3) * 0.06 + atk * 0.2, 0, Math.sin(t * 1.7) * 0.08);
+        m.extra.forEach((o, i) => { const a = t * 1.6 + i * 1.05; o.position.set(Math.sin(a) * 1.7, 1.6 + Math.sin(t * 2 + i) * 0.7, Math.cos(a) * 1.7); });
+        return;
+      }
+      // a Cinderling about to pop swells up and flashes
+      if (id === 'cinderling') m.body.scale.setScalar(state === 1 ? 1.25 + Math.sin(t * 40) * 0.18 : 1);
       if (m.kind === 'critter') {
         m.body.position.y = Math.abs(Math.sin(t * 12 + v.pos.x)) * 0.18 * walk;
         m.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 16 + i * Math.PI) * 0.8 * walk; });
@@ -510,7 +578,7 @@ export class View {
       }
     } else if (v.rig) {
       animate(v.rig, t, v.speed, 0, atk > 0 ? { swing: v.atkT / 0.5 } : {});
-      if (ENEMIES[v.kind].id === 'vesper') {
+      if (ENEMIES[v.kind].id === 'vesper' || ENEMIES[v.kind].id === 'friend') {
         v.rig.leg[0].rotation.x = 0.2; v.rig.leg[1].rotation.x = -0.1; v.rig.knee[0].rotation.x = 0.4; v.rig.knee[1].rotation.x = 0.2;
         v.rig.arm[0].rotation.set(-0.4, 0, 0.6 + Math.sin(t * 2) * 0.1);
         const aura = v.root.getObjectByName('aura');
@@ -526,7 +594,7 @@ export class View {
   setPets(bs: number[], dt: number) {
     const seen = new Set<number>();
     for (let i = 0; i < bs.length; i += BS) {
-      const owner = bs[i], b = bs[i + 1], x = bs[i + 2] / 100, y = bs[i + 3] / 100, z = bs[i + 4] / 100, yaw = bs[i + 5] / 100, act = bs[i + 6];
+      const owner = bs[i], code = bs[i + 1], b = code % 10, size = Math.floor(code / 10) % 10, giant = code >= 100, x = bs[i + 2] / 100, y = bs[i + 3] / 100, z = bs[i + 4] / 100, yaw = bs[i + 5] / 100, act = bs[i + 6];
       seen.add(owner);
       let v = this.pets.get(owner);
       if (v && v.b !== b) { this.scene.remove(v.m.root); this.pets.delete(owner); v = undefined; }
@@ -534,7 +602,7 @@ export class View {
         const m = buildBeast(BEASTS[b]?.id as BeastId ?? 'fox');
         if (BEASTS[b]?.id === 'griffin') m.root.scale.setScalar(0.9);
         this.scene.add(m.root);
-        v = { b, m, pos: new THREE.Vector3(x, y, z), yaw, px: x, pz: z, speed: 0, lastAct: act, actT: 9 };
+        v = { b, scale: 1, m, pos: new THREE.Vector3(x, y, z), yaw, px: x, pz: z, speed: 0, lastAct: act, actT: 9 };
         this.pets.set(owner, v);
       }
       if (act !== v.lastAct) { v.lastAct = act; v.actT = 0; }
@@ -550,6 +618,9 @@ export class View {
       const m = v.m;
       m.root.position.copy(v.pos);
       m.root.rotation.y = v.yaw;
+      v.scale += ((BEASTS[b]?.id === 'griffin' ? 0.9 : 1) * [1, 1.2, 1.42][Math.min(2, size)] * (giant ? 1.7 : 1) - v.scale) * Math.min(1, dt * 6);
+      m.root.scale.setScalar(v.scale);
+      if (size === 2 && Math.random() < 0.12) this.puff(v.pos.x, v.pos.y + 0.8, v.pos.z, [0xff8a2a, 0x7ae06a, 0xa8b8ff, 0xffe27a][b] ?? 0xffffff, 0.8, 0.08);
       const walk = Math.min(1, v.speed / 3), p = this.time * 11;
       m.legs.forEach((l, i) => { l.rotation.x = Math.sin(p + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.6 * walk; });
       const flap = BEASTS[b]?.id === 'owl' || BEASTS[b]?.id === 'griffin';
@@ -570,7 +641,7 @@ export class View {
       const id = ts[i];
       seen.add(id);
       let g = this.turrets.get(id);
-      if (!g) { g = buildTurret(); this.scene.add(g); this.turrets.set(id, g); this.sparkle(ts[i + 1] / 100, ts[i + 2] / 100, ts[i + 3] / 100, 0xff9a3a); }
+      if (!g) { g = ts[i + 4] === 9999 ? buildMine() : buildTurret(); this.scene.add(g); this.turrets.set(id, g); this.sparkle(ts[i + 1] / 100, ts[i + 2] / 100, ts[i + 3] / 100, 0xff9a3a); }
       g.position.set(ts[i + 1] / 100, ts[i + 2] / 100, ts[i + 3] / 100);
       const head = g.getObjectByName('head');
       if (head) head.rotation.y = ts[i + 4] / 100;
@@ -592,6 +663,8 @@ export class View {
       m.position.set(x, y, z);
       m.visible = true;
       if ((kind === 'orb' || kind === 'bolt') && Math.random() < 0.5) this.puff(x, y, z, kind === 'orb' ? 0x9a3aff : 0xc08aff, 0.4, 0.08);
+      if (kind === 'ember' && Math.random() < 0.4) this.puff(x, y, z, 0xffa040, 0.3, 0.08);
+      if (kind === 'hawk') this.puff(x, y, z, 0xffe27a, 0.6, 0.12);
       if (kind === 'bomb' && Math.random() < 0.4) this.puff(x, y + 0.3, z, 0xffd040, 0.5, 0.05);
     });
   }
@@ -635,13 +708,44 @@ export class View {
     this.scene.add(m);
     this.fx.push({ o: m, life: 1.4, max: 1.4, kind: 'beam' });
   }
+  /** A jagged line of lightning (or a bouncing shield's path). */
+  zap(x: number, y: number, z: number, x2: number, y2: number, z2: number, color = 0xfff0a0) {
+    const a = new THREE.Vector3(x, y, z), b = new THREE.Vector3(x2, y2, z2), n = 5;
+    let from = a;
+    for (let i = 1; i <= n; i++) {
+      const to = a.clone().lerp(b, i / n);
+      if (i < n) to.add(new THREE.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.7));
+      const l = from.distanceTo(to), m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, l), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+      m.position.copy(from).lerp(to, 0.5);
+      m.lookAt(to);
+      this.scene.add(m);
+      this.fx.push({ o: m, life: 0.3, max: 0.3, kind: 'beam' });
+      from = to;
+    }
+  }
+  /** A ring of fire rolling outward: jump over it. It grows just like the host's. */
+  wave(x: number, y: number, z: number, r: number, secs: number) {
+    const g = new THREE.TorusGeometry(1, 0.03, 6, 64).rotateX(Math.PI / 2), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.95 }));
+    m.position.set(x, y + 0.3, z);
+    this.scene.add(m);
+    this.fx.push({ o: m, life: secs, max: secs, kind: 'wave', s: r });
+  }
+  /** The Gravity Gadget: a dark ball with rings closing in on it. */
+  well(x: number, y: number, z: number, secs: number) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#0e2a30' })));
+    for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: '#4ae8e0' })); o.rotation.x = i; g.add(o); }
+    g.position.set(x, y + 1.2, z);
+    this.scene.add(g);
+    this.wells.push({ g, until: this.time + secs });
+  }
   /** A red ring on the ground that grows until the slam lands. */
   warn(x: number, y: number, z: number, r: number, secs = 1.5) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3030', transparent: true, opacity: 0.35, depthWrite: false }));
     m.position.set(x, y + 0.1, z);
     m.scale.setScalar(0.1);
     this.scene.add(m);
-    this.warnRings.push({ m, until: this.time + secs });
+    this.warnRings.push({ m, until: this.time + secs, secs });
   }
   text(x: number, y: number, z: number, s: string, color = '#ffdd55', size = 0.55) {
     const t = nameTag(s, color);
@@ -699,11 +803,27 @@ export class View {
       this.sun.target.position.set(focus.x, 0, focus.z);
       this.sun.position.set(focus.x + 40, 70, focus.z + 30);
     }
+    this.shrinkTags();
     this.animateZone(dt);
     this.tickFx(dt);
     if (this.useOutline) this.outline.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
     this.adapt(dt);
+  }
+
+  /** Names stay the same size on screen when someone comes close, instead of filling it, and step aside right up close. */
+  private shrinkTags() {
+    const cam = this.camera.position, at = new THREE.Vector3();
+    const fit = (s: THREE.Sprite | null) => {
+      if (!s) return;
+      const base = (s.userData.base ??= s.scale.clone()) as THREE.Vector3;
+      const d = s.getWorldPosition(at).distanceTo(cam);
+      s.scale.copy(base).multiplyScalar(Math.min(1, Math.max(0.12, d / 9)));
+      s.material.opacity = Math.min(1, Math.max(0, (d - 1.4) / 1.2));
+    };
+    for (const v of this.people.values()) { fit(v.tag); fit(v.bar); }
+    for (const v of this.enemies.values()) { fit(v.tag); fit(v.bar); if (v.badge) v.badge.scale.multiplyScalar(Math.min(1, Math.max(0.25, v.badge.getWorldPosition(at).distanceTo(cam) / 10))); }
+    for (const n of this.npcs) fit(n.tag);
   }
 
   private animateZone(dt: number) {
@@ -717,6 +837,24 @@ export class View {
       mtl.opacity = on ? (left < 0.8 ? (Math.sin(t * 30) > 0 ? 1 : 0.35) : 1) : 0.12;
       b.m.position.y = (on ? 4 : 3.7) - 0.25;
     }
+    const W = this.world;
+    if (W) this.vents.forEach((g, i) => {
+      const st = ventState(W.vents[i], this.clock), jet = g.getObjectByName('jet')!, crack = (g.getObjectByName('crack') as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      crack.color.set(st === 2 ? '#ffd060' : st === 1 ? (Math.sin(t * 24) > 0 ? '#ff7a2a' : '#8a2a10') : '#3a1610');
+      jet.visible = st === 2;
+      if (st === 2) jet.scale.set(1 + Math.sin(t * 30) * 0.12, 0.8 + Math.sin(t * 21) * 0.2, 1);
+    });
+    this.lamps.forEach((l, i) => { const f = l.getObjectByName('lit')!; f.visible = !!(this.runesLit & (1 << i)); f.scale.set(1, 1 + Math.sin(t * 9 + i) * 0.15, 1); });
+    if (this.portal) {
+      const face = (this.portal.getObjectByName('face') as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      face.color.set(this.doorOpen ? '#ffa040' : '#1a1014');
+      this.portal.getObjectByName('spin')!.visible = this.doorOpen;
+    }
+    this.wells = this.wells.filter((w) => {
+      if (this.time > w.until) { this.scene.remove(w.g); return false; }
+      w.g.children.forEach((c, i) => { if (i) { c.rotation.x += dt * 5; c.rotation.y += dt * (3 + i); c.scale.setScalar(2.6 - ((t * 2 + i * 0.6) % 1.8)); } });
+      return true;
+    });
     for (const o of this.spinners) o.rotation.z += dt * 0.6;
     for (const b of this.bobbers) b.o.position.y = b.y + Math.sin(t * 2 + b.ph) * 0.2;
     for (const f of this.flames) { f.scale.set(1 + Math.sin(t * 17 + f.id) * 0.12, 1 + Math.sin(t * 13 + f.id) * 0.2, 1); }
@@ -772,7 +910,7 @@ export class View {
     this.warnRings = this.warnRings.filter((w) => {
       const left = w.until - this.time;
       if (left <= 0) { this.scene.remove(w.m); w.m.geometry.dispose(); return false; }
-      w.m.scale.setScalar(Math.min(1, 1.1 - left / 1.5));
+      w.m.scale.setScalar(Math.min(1, 1.1 - left / w.secs));
       (w.m.material as THREE.MeshBasicMaterial).opacity = 0.25 + Math.abs(Math.sin(t * 14)) * 0.3;
       return true;
     });
@@ -792,6 +930,7 @@ export class View {
         if (f.grow) f.o.scale.setScalar((f.s ?? 3) * (1 - k * 0.85));
         ((f.o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = k * 0.9;
       } else if (f.kind === 'text') { f.o.position.y += dt * 1.3; ((f.o as THREE.Sprite).material as THREE.SpriteMaterial).opacity = Math.min(1, k * 2); }
+      else if (f.kind === 'wave') { const s = (f.s ?? 10) * (0.15 + 0.85 * (1 - k)); f.o.scale.set(s, 12, s); }
       else if (f.kind === 'beam') ((f.o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = k * 0.5;
       if (f.life <= 0) {
         const m = f.o as THREE.Mesh;
