@@ -18,10 +18,11 @@ import { modOn, perk } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
   HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, hpCost, maxHp, step,
-  type Body, type Phase, type Save, type ToFriend, type ToHost,
+  ZOMBIES, ZS, type Body, type Phase, type Save, type ToFriend, type ToHost,
 } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
+import { JOBS, cureTarget, helperName } from './helpers';
 import { FLOOR_Y } from './map';
 import { sound } from './audio';
 
@@ -56,6 +57,7 @@ const game: GameModule = {
         <div class="zi-toasts"></div>
         <div class="zi-banner" hidden></div>
         <div class="zi-ko" hidden></div>
+        <div class="zi-cure" hidden></div>
         <div class="zi-slots"></div>
         <div class="zi-touch"><div class="zi-stick"><i></i></div><button class="zi-tjump">⤒</button><button class="zi-tswap">🔁</button><button class="zi-tatk">💥</button></div>
         <div class="zi-hint"></div>
@@ -70,7 +72,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.zi-canvas');
     const hud = $('.zi-hud'), screen = $('.zi-screen'), hpEl = $('.zi-hp'), waveEl = $('.zi-wave'), moneyEl = $('.zi-money'), teamEl = $('.zi-team');
     const toastsEl = $('.zi-toasts'), bannerEl = $('.zi-banner'), koEl = $('.zi-ko'), slotsEl = $('.zi-slots'), hintEl = $('.zi-hint'), hurtEl = $('.zi-hurt');
-    const shopEl = $('.zi-shop'), inviteEl = $('.zi-invite'), menuEl = $('.zi-menu');
+    const cureEl = $('.zi-cure'), shopEl = $('.zi-shop'), inviteEl = $('.zi-invite'), menuEl = $('.zi-menu');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -91,7 +93,8 @@ const game: GameModule = {
 
     // ---------- what this screen knows ----------
     const roster = new Map<number, { name: string; look: Character }>();
-    let others: number[] = [], zs: number[] = [], os: number[] = [], pr: number[] = [];
+    let others: number[] = [], zs: number[] = [], os: number[] = [], pr: number[] = [], hs: number[] = [];
+    let cures = 0, cureAt: string | null = null;
     let phase: Phase = 'rest', wave = 0, endAt = 0, left = 0, best = 0;
     const save = loadSave();
     let money = save.money, hpLv = save.hpLv, melee = save.melee, ranged = save.ranged, kills = 0, lastKills = 0;
@@ -142,7 +145,7 @@ const game: GameModule = {
         case 's': {
           const off = m.time - now();
           clockOffset = clockOffset === null ? off : Math.max(clockOffset - 0.02, Math.min(off, clockOffset + 0.5) * 0.1 + clockOffset * 0.9);
-          others = m.ps; zs = m.zs; os = m.os; pr = m.pr;
+          others = m.ps; zs = m.zs; os = m.os; pr = m.pr; hs = m.hs;
           for (let i = 0; i < m.ps.length; i += PS) {
             if (m.ps[i] !== myId) continue;
             const hp = m.ps[i + 6];
@@ -156,11 +159,20 @@ const game: GameModule = {
         }
         case 'me': {
           if (m.money > money) sound('coin');
-          money = m.money; hpLv = m.hpLv; melee = m.melee; ranged = m.ranged; kills = m.kills;
+          money = m.money; hpLv = m.hpLv; melee = m.melee; ranged = m.ranged; kills = m.kills; cures = m.cures;
           if (kills > lastKills) { recordStat(GAME_ID, 'Zombies knocked out', kills - lastKills); lastKills = kills; }
           writeSave();
           drawSlots(); drawShop();
           moneyEl.textContent = `💰 ${money$(money)}`;
+          break;
+        }
+        case 'cured': {
+          const J = JOBS[m.job], name = helperName(m.id, m.job);
+          view.cured(m.x, m.y, m.z);
+          sound('cure');
+          if (m.by !== myId) { view.say(m.x, m.y + 2.4, m.z, J.thanks); break; }
+          banner(`${J.icon} ${name}`, m.lv > 1 ? `Even better now: level ${m.lv}!` : `“${J.thanks}”`);
+          recordStat(GAME_ID, 'People cured');
           break;
         }
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; break;
@@ -170,6 +182,10 @@ const game: GameModule = {
           else if (m.k === 'hit') { view.splat(m.x, m.y, m.z, 3); view.text(m.x, m.y + 0.6, m.z, `${m.r}`); if (near) sound('whack'); }
           else if (m.k === 'ko') { view.splat(m.x, m.y + 0.8, m.z, 10); }
           else if (m.k === 'shot' && m.a) { view.tracer([m.x, m.y, m.z], m.a); if (near) sound('turret'); }
+          else if (m.k === 'say') view.say(m.x, m.y, m.z, m.s ?? '');
+          else if (m.k === 'toss' && m.a) { view.toss([m.x, m.y, m.z], m.a, m.s ?? '⚽'); if (near) sound('toss'); }
+          else if (m.k === 'tap') { for (let i = 0; i < 4; i++) view.puff(m.x, m.y, m.z, 0xffe27a, 2); if (near) sound('tap'); }
+          else if (m.k === 'sing') { view.ring(m.x, m.y - 1.5, m.z, m.r ?? 9, 0xff7eea); view.notes(m.x, m.y, m.z); if (near) sound('sing'); }
           else if (m.k === 'break') { for (let i = 0; i < 10; i++) view.puff(m.x, m.y + 0.6, m.z, 0x7a5534, 3); sound('break'); }
           else if (m.k === 'hurt' && m.c === myId) sound('hurt');
           break;
@@ -278,7 +294,7 @@ const game: GameModule = {
       friend?.close(); friend = null;
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear();
-      others = []; zs = []; os = []; pr = []; code = ''; myId = -1; clockOffset = null;
+      others = []; zs = []; os = []; pr = []; hs = []; cures = 0; code = ''; myId = -1; clockOffset = null;
       phase = 'rest'; wave = 0; myDead = false;
     }
 
@@ -362,7 +378,7 @@ const game: GameModule = {
       hud.hidden = false;
       moneyEl.textContent = `💰 ${money$(money)}`;
       drawSlots(); drawWave(); drawTeam();
-      hintEl.textContent = touchMode ? 'Left: move · drag right: look · 💥 attack · 🔁 switch weapon' : 'Click to look around · click attack · 1/2 or Q switch weapon · 3 turret · 4 barricade · 5 bomb · B shop';
+      hintEl.textContent = touchMode ? 'Left: move · drag right: look · 💥 attack · 🔁 switch weapon · 💉 cure one zombie a wave' : 'Click to look around · click attack · 1/2 or Q switch weapon · 3 turret · 4 barricade · 5 bomb · G cure a zombie · B shop';
       setTimeout(() => { hintEl.textContent = ''; }, 15000);
     }
 
@@ -404,7 +420,8 @@ const game: GameModule = {
     function drawSlots() {
       const slot = (n: number, icon: string, label: string, on = false, poor = false) => `<button class="zi-slot${on ? ' on' : ''}${poor ? ' poor' : ''}" data-slot="${n}"><b>${n}</b>${icon}<small>${label}</small></button>`;
       slotsEl.innerHTML = slot(1, MELEE[melee].icon, MELEE[melee].name, !held) + slot(2, RANGED[ranged].icon, RANGED[ranged].name, !!held)
-        + ITEMS.map((it, i) => slot(3 + i, it.icon, `${it.name.split(' ').pop()} $${it.cost}`, false, money < it.cost)).join('');
+        + ITEMS.map((it, i) => slot(3 + i, it.icon, `${it.name.split(' ').pop()} $${it.cost}`, false, money < it.cost)).join('')
+        + `<button class="zi-slot cure${cures ? '' : ' poor'}${cureAt ? ' near' : ''}" data-a="cure" title="Cure a zombie"><b>G</b>💉<small>${cures ? `Cure${cures > 1 ? ` x${cures}` : ''}` : 'Next wave'}</small></button>`;
     }
 
     function drawShop() {
@@ -466,6 +483,7 @@ const game: GameModule = {
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'cure') cure();
       else if (a === 'skip') send({ t: 'skip' });
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
@@ -499,6 +517,7 @@ const game: GameModule = {
       else if (k === 'q') setHeld(held ? 0 : 1);
       else if (k >= '1' && k <= '5') useSlot(Number(k));
       else if (k === 'f') attack();
+      else if (k === 'g' && !e.repeat) cure();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     };
     addEventListener('keydown', onKey);
@@ -579,6 +598,24 @@ const game: GameModule = {
       sound('place');
     }
 
+    /** 💉 Once a wave: the zombie in front of you turns back into a person who stays to help. */
+    function cure() {
+      if (myDead || myId < 0) return;
+      if (phase !== 'wave') { toast('💉 Wait for the zombies, then cure one'); return; }
+      send({ t: 'cure' });
+    }
+    /** The name of the zombie a cure would hit right now. */
+    function lookForCure() {
+      const list: { x: number; y: number; z: number; kind: number }[] = [];
+      if (cures && !myDead && phase === 'wave') for (let i = 0; i < zs.length; i += ZS) list.push({ kind: zs[i + 1] % 10, x: zs[i + 2] / 100, y: zs[i + 3] / 100, z: zs[i + 4] / 100 });
+      const z = cureTarget(list, body.x, body.y, body.z, yaw), was = cureAt;
+      cureAt = z ? ZOMBIES[z.kind].name : null;
+      if (was === cureAt) return;
+      cureEl.hidden = !cureAt;
+      if (cureAt) cureEl.textContent = `💉 ${touchMode ? 'Tap the cure' : 'G'}: turn this ${cureAt} back into a person`;
+      drawSlots();
+    }
+
     function attack() {
       const t = now();
       if (t < cdUntil || myDead || phase === 'over' || myId < 0) return;
@@ -643,12 +680,13 @@ const game: GameModule = {
         list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, max: myMax, held, swing, dead: myDead, melee, ranged });
         view.setPeople(list, dt);
         view.setZombies(zs, dt);
+        view.setHelpers(hs, dt);
         view.setObjects(os);
         view.setProjectiles(pr);
         view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: 3.4 });
         if (zs.length && t > nextGroan) { nextGroan = t + 4 + Math.random() * 5; sound('groan'); }
         // the HUD
-        if (t - lastHud > 0.2) { lastHud = t; drawWave(); drawTeam(); }
+        if (t - lastHud > 0.2) { lastHud = t; drawWave(); drawTeam(); lookForCure(); }
         hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / myMax) * 100)}%`;
         hpEl.querySelector('span')!.textContent = `❤️ ${myHp} / ${myMax}`;
         hpEl.classList.toggle('low', myHp < myMax * 0.3);
@@ -656,6 +694,7 @@ const game: GameModule = {
         if (myDead) koEl.textContent = `Knocked out! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
       } else {
         view.setZombies([], dt);
+        view.setHelpers([], dt);
         view.frame(dt, { x: Math.sin(t * 0.08) * 14, y: 2, z: Math.cos(t * 0.08) * 14, yaw: t * 0.08 + Math.PI, pitch: -0.25, dist: 8 });
       }
     }
