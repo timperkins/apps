@@ -413,7 +413,7 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('sneaky', '🧦', 'Sneaky socks', 'Bots only spot you from right next to you.'), sleepy('bots'),
       p('hider', '🙈', 'Always hide', 'You’re a hider every round.'), p('seeker', '🏏', 'Always seek', 'You’re a seeker every round.'),
     ],
-    advanced: ['💎 Gems move the clock for whoever grabs them', '📡 A radar shows everybody every 35 seconds', 'Pick a power card before every round and for every 3 gems'],
+    advanced: ['🎭 PROP HUNT: turn into any object or animal and walk around as it, while seekers stomp to make fakes jump', '💎 Gems move the clock for whoever grabs them', '📡 A radar shows everybody every 35 seconds', 'Pick a power card before every round and for every 3 gems'],
   },
   'satchel-of-spells': {
     mods: [

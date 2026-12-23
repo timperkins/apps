@@ -1,11 +1,12 @@
 // H&S (hide and seek), from Tim's handwritten page: walk around a lobby while everyone joins (QR code,
 // a letter/number code, or the online list), pick a character, then hide in a big village full of random
 // blocks while the seekers hunt you with bats.
+import { PROP_NAMES, WIGGLE } from './props';
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
-import { modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
+import { advanced, setSetting, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { PAD, makeLobby, makeVillage, move, tileAt, type GameMap } from './map';
@@ -35,7 +36,7 @@ const game: GameModule = {
         <div class="hs-banner" hidden></div>
         <div class="hs-blind" hidden></div>
         <div class="hs-lobby"></div>
-        <div class="hs-touch"><div class="hs-stick" hidden><i></i></div><button class="hs-bat" data-a="bat" hidden>🏏</button><button class="hs-power" data-a="power" hidden>✨</button></div>
+        <div class="hs-touch"><div class="hs-stick" hidden><i></i></div><button class="hs-bat" data-a="bat" hidden>🏏</button><button class="hs-power" data-a="power" hidden>✨</button><button class="hs-morph" data-a="morph" hidden>🎭</button></div>
         <div class="hs-pop hs-invite" hidden></div>
         <div class="hs-pop hs-pause" hidden><div class="hs-card"><h2>Paused</h2><p>The game keeps going for everyone else.</p><button class="hs-go" data-a="resume">Keep playing</button><button class="hs-ghost" data-a="leave">Leave game</button></div></div>
       </div>
@@ -47,7 +48,7 @@ const game: GameModule = {
     const screen = $('.hs-screen'), play = $('.hs-play');
     const phaseEl = $('.hs-phase'), meEl = $('.hs-me'), toastsEl = $('.hs-toasts'), bannerEl = $('.hs-banner'), blindEl = $('.hs-blind');
     const lobbyEl = $('.hs-lobby'), inviteEl = $('.hs-invite'), pauseEl = $('.hs-pause');
-    const batBtn = $('.hs-bat'), powerBtn = $('.hs-power'), stick = $('.hs-stick');
+    const batBtn = $('.hs-bat'), powerBtn = $('.hs-power'), morphBtn = $('.hs-morph'), stick = $('.hs-stick');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -73,6 +74,11 @@ const game: GameModule = {
     let snaps = new SnapBuffer<Snap>();
     let lastSnapTime = -1;
     let gems: number[][] = [], radar = 0; // Advanced mode, from the host
+    // Prop Hunt, from the host
+    let prop = false;
+    let animals: { k: number; x: number; y: number; f: number; tx: number; ty: number; walking: boolean }[] = [];
+    const wiggle = new Map<number, number>(), moving = new Set<number>(), lastAt = new Map<number, { x: number; y: number; t: number }>();
+    let stomps: { x: number; y: number; at: number }[] = [];
     let phase: Phase = 'lobby', end = 0, seed = 0, win = '', settings: Settings = { seekers: 1, minutes: 4 };
     let clockOffset: number | null = null;
     const me = { x: 0, y: 0, f: Math.PI / 2, tp: -1 };
@@ -118,6 +124,7 @@ const game: GameModule = {
         <h1><span>H</span>&amp;<span>S</span></h1>
         <p class="hs-sub">Hide and seek! Hide in a big village full of blocks. The seekers have bats.</p>
         <label class="hs-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
+        <button class="hs-go hs-propgo" data-a="prop">🎭 PROP HUNT<small>Turn into a crate, a tree or a cow and fool everybody</small></button>
         <button class="hs-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
         <label class="hs-check"><input type="checkbox" data-a="public" checked> Show my game in the online list</label>
         <form class="hs-join"><input class="hs-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
@@ -148,7 +155,14 @@ const game: GameModule = {
         const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
         if (a === 'exit') onExit();
         else if (a === 'refresh') void refreshOnline();
-        else if (a === 'host' && !busy) {
+        else if (a === 'prop' && !busy) {
+          // straight in: with a code for friends if we can get one, and bots either way
+          busy = true; say('Getting your village ready…');
+          setSetting('advanced', true);
+          const pub = screen.querySelector<HTMLInputElement>('[data-a="public"]')!.checked;
+          try { await startHost(name(), pub, false, true); }
+          catch (err) { console.warn('H&S: no code, playing with bots', err); await startHost(name(), false, true, true); }
+        } else if (a === 'host' && !busy) {
           busy = true; say('Making a code…');
           const pub = screen.querySelector<HTMLInputElement>('[data-a="public"]')!.checked;
           try { await startHost(name(), pub); }
@@ -201,7 +215,7 @@ const game: GameModule = {
     }
 
     // ---------- hosting ----------
-    async function startHost(name: string, pub: boolean, offline = false) {
+    async function startHost(name: string, pub: boolean, offline = false, now = false) {
       if (!offline) hostLink = await hostRoom();
       host = new Host();
       const p = host.add(name);
@@ -209,6 +223,7 @@ const game: GameModule = {
       code = hostLink?.code ?? '';
       if (code) partyHosted('hide-and-seek', code);
       host.me = p.id;
+      host.prop = advanced();
       host.onRoundEnd = () => partyRoundOver('hide-and-seek');
       host.onGems = (n) => offerCards(`${n} gems!`, CARDS);
       resetPerks();
@@ -229,8 +244,10 @@ const game: GameModule = {
         hl.onMessage((key, m) => { const id = keyToId.get(key); if (id != null) host!.handle(id, m); });
         if (pub) stopListing = listMe(code, `${name}'s game`, () => host?.players.size ?? 1);
       }
-      if (!hostLink) { host.addBot(); host.addBot(); }
-      enterPlay();
+      if (now) { for (let i = 0; i < 5; i++) host.addBot(); host.setMinutes(3); }
+      else if (!hostLink) { host.addBot(); host.addBot(); }
+      enterPlay(!now);
+      if (now) { offerCards('Get ready!', CARDS); host.start(); }
     }
 
     // ---------- joining ----------
@@ -271,7 +288,7 @@ const game: GameModule = {
         clockOffset = clockOffset == null ? sample : clockOffset + (sample - clockOffset) * 0.1;
       }
       const prevPhase = phase;
-      gems = s.g ?? []; radar = s.ra ?? 0; phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
+      gems = s.g ?? []; radar = s.ra ?? 0; prop = !!s.prop; phase = s.ph; end = s.end; seed = s.seed; win = s.win; settings = s.set;
       const seen = new Set<number>();
       for (const a of s.p) {
         const id = a[0];
@@ -289,6 +306,9 @@ const game: GameModule = {
       }
       for (const id of [...players.keys()]) if (!seen.has(id)) { players.delete(id); shown.delete(id); }
       decoys = s.d.map((a) => ({ id: a[0], owner: a[1], x: a[2], y: a[3], f: a[4], until: a[5] }));
+      const an = s.an ?? [];
+      if (animals.length !== an.length) animals = an.map(([k, x, y, f]) => ({ k, x, y, f, tx: x, ty: y, walking: false }));
+      an.forEach(([k, x, y, f], i) => { const a = animals[i]; if (a.k !== k || Math.hypot(a.x - x, a.y - y) > 4) { a.x = x; a.y = y; } a.k = k; a.tx = x; a.ty = y; a.f = f; });
       if (prevPhase !== phase) onPhase(prevPhase);
     }
 
@@ -296,7 +316,7 @@ const game: GameModule = {
       const p = myP();
       if (phase === 'hide' && p) {
         if (p.role === SEEKER) banner('You are a SEEKER! 🏏', 3);
-        else if (p.role === HIDER) banner('HIDE! 🙈', 3);
+        else if (p.role === HIDER) banner(prop ? `Walk up to something, then ${touchMode ? 'tap 🎭' : 'press R'} to become it!` : 'HIDE! 🙈', prop ? 5 : 3);
       }
       if (phase === 'seek') banner('Ready or not, here they come!', 2.5);
       if (phase === 'end' && prev !== 'end' && p && p.role !== WATCH && p.role !== LOBBY) {
@@ -327,6 +347,9 @@ const game: GameModule = {
           if (f.id === myId) banner('Caught! Now you seek 🏏', 3);
           break;
         case 'swing': if (p && view().map && Math.hypot((f.x ?? 0) - me.x, (f.y ?? 0) - me.y) < 12) tone(f.id === myId ? 420 : 340, 0.08, 'triangle'); break;
+        case 'stomp': stomps = stomps.filter((q) => hostTime() - q.at < 1); stomps.push({ x: f.x!, y: f.y!, at: hostTime() }); if (Math.hypot(f.x! - me.x, f.y! - me.y) < 14) tone(70, 0.35, 'square'); break;
+        case 'wiggle': wiggle.set(f.id!, hostTime() + WIGGLE); if (f.id === myId) tone(520, 0.2, 'triangle'); break;
+        case 'say': particles.push({ x: f.x!, y: f.y! - 0.7, vx: 0, vy: -0.8, life: 1.2, max: 1.2, color: '#ffffff', size: 0.5, text: f.text }); break;
         case 'power':
           burst(f.x!, f.y!, '#b388ff', 14);
           if (f.id === myId) tone(880, 0.25);
@@ -397,15 +420,20 @@ const game: GameModule = {
         const roleText = p.role === SEEKER ? (p.caught ? 'Seeker (caught)' : 'Seeker') : p.role === HIDER ? 'Hider' : p.role === WATCH ? 'Watching (next round you play)' : 'In the lobby';
         const hearts = p.role === HIDER ? '❤️'.repeat(p.hp) + '🤍'.repeat(Math.max(0, HIDER_HEARTS + perk('heart') - p.hp)) : '';
         const pw = p.role === HIDER && phase !== 'lobby' && phase !== 'end'
-          ? (p.blk ? 'Block! ' + fmt(p.ab - t) : on ? 'Power on! ' + fmt(p.ab - t) : ready > 0 ? 'Power in ' + Math.ceil(ready) + 's' : `Power ready! (${touchMode ? '✨' : 'E'})`)
-          : '';
+          ? (p.blk ? (prop ? `You're a ${PROP_NAMES[p.blk]}!` : 'Block! ' + fmt(p.ab - t)) : on ? 'Power on! ' + fmt(p.ab - t) : ready > 0 ? 'Power in ' + Math.ceil(ready) + 's' : `Power ready! (${touchMode ? '✨' : 'E'})`)
+          : prop && p.role === SEEKER && phase === 'seek' ? (p.mc > t ? `Stomp in ${Math.ceil(p.mc - t)}s` : `Stomp ready! (${touchMode ? '👣' : 'R'})`) : '';
         meEl.innerHTML = `<b>${esc(c.name)}</b><span>${roleText} ${hearts}</span>${pw ? `<span class="hs-pw${ready <= 0 && !on ? ' ready' : ''}">${pw}</span>` : ''}`;
+        const canMorph = prop && ((p.role === HIDER && (phase === 'hide' || phase === 'seek')) || (p.role === SEEKER && phase === 'seek'));
+        const wait = Math.max(0, p.mc - t);
+        morphBtn.hidden = !canMorph;
+        morphBtn.textContent = wait > 1.6 ? String(Math.ceil(wait)) : p.role === SEEKER ? '👣' : p.blk ? '🙂' : '🎭';
+        morphBtn.classList.toggle('cool', wait > 0);
         batBtn.hidden = !(p.role === SEEKER && phase === 'seek');
         const batReady = t - p.swing >= BAT_COOLDOWN;
         batBtn.classList.toggle('cool', !batReady);
         powerBtn.hidden = !(p.role === HIDER && (phase === 'hide' || phase === 'seek'));
-        powerBtn.textContent = p.blk ? '🌿' : ready > 0 && !on ? String(Math.ceil(ready)) : '✨';
-        powerBtn.classList.toggle('cool', ready > 0 && !p.blk);
+        powerBtn.textContent = p.blk && !prop ? '🌿' : ready > 0 && !on ? String(Math.ceil(ready)) : '✨';
+        powerBtn.classList.toggle('cool', ready > 0 && (!p.blk || prop));
       }
       lobbyPanel();
       if (p && p.role !== lastRole) {
@@ -419,7 +447,7 @@ const game: GameModule = {
       const p = myP();
       const bots = host ? [...host.players.values()].filter((o) => o.bot).length : 0;
       const list = [...players.values()].map((o) => `${o.id}:${look(o.id).name}:${look(o.id).ch}:${look(o.id).color}`).join('|');
-      const key = `${list}#${settings.seekers}#${settings.minutes}#${bots}#${p ? look(p.id).ch : -1}`;
+      const key = `${host?.prop}#${list}#${settings.seekers}#${settings.minutes}#${bots}#${p ? look(p.id).ch : -1}`;
       if (key === hudKey) return;
       hudKey = key;
       const c = p ? CHARACTERS[look(p.id).ch] : CHARACTERS[0];
@@ -427,7 +455,8 @@ const game: GameModule = {
       lobbyEl.innerHTML = `<div class="hs-card hs-lobbycard">
         <div class="hs-you">${p ? charIcon(look(p.id).ch, look(p.id).color) : ''}<div><b>${esc(c.name)}</b><small>${esc(c.power)}</small><small class="dim">Step on a pad at the top to change.</small></div></div>
         <div class="hs-players">${[...players.values()].map((o) => `<span style="--c:${look(o.id).color}">${esc(look(o.id).name)}${o.id === myId ? ' (you)' : ''}</span>`).join('')}</div>
-        ${host ? `<div class="hs-set">
+        ${host ? `<button class="hs-propbtn${host.prop ? ' on' : ''}" data-a="prop-flip">🎭 Prop Hunt: <b>${host.prop ? 'ON' : 'OFF'}</b><small>Everyone can turn into objects and animals</small></button>
+        <div class="hs-set">
           <div><span>Seekers</span><button data-a="seek-">−</button><b>${settings.seekers}</b><button data-a="seek+">+</button></div>
           <div><span>Round</span><button data-a="min-">−</button><b>${settings.minutes} min</b><button data-a="min+">+</button></div>
           <div><span>Bots</span><button data-a="bot-">−</button><b>${bots}</b><button data-a="bot+">+</button></div>
@@ -479,6 +508,7 @@ const game: GameModule = {
           host.setMinutes(ROUND_CHOICES[Math.max(0, Math.min(ROUND_CHOICES.length - 1, i))]);
         } else if (a === 'bot+') { if (host.players.size < 24) host.addBot(); }
         else if (a === 'bot-') host.removeBot();
+        else if (a === 'prop-flip') host.prop = !host.prop;
         else if (a === 'start') { if (host.canStart()) offerCards('Get ready!', CARDS); host.start(); }
       }
     });
@@ -494,6 +524,7 @@ const game: GameModule = {
         if (k === 'escape') { if (!inviteEl.hidden) inviteEl.hidden = true; else pauseEl.hidden = !pauseEl.hidden; return; }
         if (k === ' ' || k === 'j') { swing(); e.preventDefault(); }
         if ((k === 'e' || k === 'shift' || k === 'k' || k === 'q') && !e.repeat) power();
+        if ((k === 'r' || k === 'f') && !e.repeat) morph();
         keys.add(k);
         if (k.startsWith('arrow')) e.preventDefault();
       } else keys.delete(k);
@@ -511,6 +542,7 @@ const game: GameModule = {
       if (at != null) me.f = at;
       send({ t: 'swing', x: me.x, y: me.y, f: me.f });
     }
+    function morph() { if (prop && myP()) send({ t: 'morph' }); }
     function power() {
       const p = myP();
       if (!p || p.role !== HIDER) return;
@@ -543,10 +575,11 @@ const game: GameModule = {
     canvas.addEventListener('pointerup', endJoy);
     canvas.addEventListener('pointercancel', endJoy);
     batBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swing(); });
+    morphBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); morph(); });
     powerBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); power(); });
 
     // ---------- play ----------
-    function enterPlay() {
+    function enterPlay(invite = true) {
       playing = true;
       screen.hidden = true;
       play.hidden = false;
@@ -557,7 +590,7 @@ const game: GameModule = {
       lastRole = -1;
       hudKey = '';
       toast(touchMode ? 'Drag on the left side to walk around the lobby.' : 'Walk around with WASD or the arrow keys.');
-      if (host && code) setTimeout(() => void showInvite(), 300);
+      if (host && code && invite) setTimeout(() => void showInvite(), 300);
     }
 
     function leave(byMe: boolean) {
@@ -567,6 +600,7 @@ const game: GameModule = {
       if (friend && byMe) friend.close();
       friend = null;
       host = null;
+      prop = false; animals = []; wiggle.clear(); moving.clear(); lastAt.clear(); stomps = [];
       players.clear(); looks.clear(); shown.clear(); decoys = []; keyToId.clear(); sendTo.clear();
       snaps = new SnapBuffer<Snap>(); lastSnapTime = -1;
       clockOffset = null; code = ''; myId = -1;
@@ -585,7 +619,7 @@ const game: GameModule = {
         else { const d = shown.get(p.id); list.push(d ? { ...p, x: d.x, y: d.y } : p); }
       }
       const shownDecoys = decoys.map((d) => { const s = decoyShown.get(d.id); return s ? { ...d, x: s.x, y: s.y } : d; });
-      return { map: currentMap(), me: list.find((p) => p.id === myId) ?? null, players: list, decoys: shownDecoys, look, phase, time: hostTime(), particles, cam, gems, radar };
+      return { map: currentMap(), me: list.find((p) => p.id === myId) ?? null, players: list, decoys: shownDecoys, look, phase, time: hostTime(), particles, cam, gems, radar, animals, wiggle, moving, stomps };
     }
 
     function frame() {
@@ -610,7 +644,7 @@ const game: GameModule = {
         host.tick(dt);
         // the host's own player
         const hp = host.players.get(myId);
-        if (hp && !hp.blk && hp.tp === me.tp) { hp.x = me.x; hp.y = me.y; hp.f = me.f; }
+        if (hp && (!hp.blk || host.prop) && hp.tp === me.tp) { hp.x = me.x; hp.y = me.y; hp.f = me.f; }
         if (host.rosterDirty) {
           host.rosterDirty = false;
           const r = { t: 'roster', list: host.roster() } as const;
@@ -635,12 +669,12 @@ const game: GameModule = {
         let my = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0) + joy.y;
         const len = Math.hypot(mx, my);
         if (len > 1) { mx /= len; my /= len; }
-        const sp = pauseEl.hidden ? speedOf(p, phase, hostTime()) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.06 * perk('run')) : 0;
+        const sp = pauseEl.hidden ? speedOf(p, phase, hostTime(), prop) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.06 * perk('run')) : 0;
         if (len > 0.15 && sp > 0) {
           const n = move(map, me.x, me.y, mx * sp * dt, my * sp * dt, RADIUS, phase === 'lobby' ? [] : disguised(players.values(), myId));
           me.x = n.x; me.y = n.y; me.f = Math.atan2(my, mx);
         }
-        if (p.blk) { me.x = p.x; me.y = p.y; }
+        if (p.blk && !prop) { me.x = p.x; me.y = p.y; }
         // step on a pad in the lobby to pick that character
         if (phase === 'lobby' && tileAt(map, me.x, me.y) === PAD) {
           const pd = map.pads.find((q) => q.x === Math.floor(me.x) && q.y === Math.floor(me.y));
@@ -675,6 +709,18 @@ const game: GameModule = {
         for (const d of decoys) {
           const s = decoyShown.get(d.id);
           if (!s) decoyShown.set(d.id, { x: d.x, y: d.y }); else { s.x += (d.x - s.x) * k; s.y += (d.y - s.y) * k; }
+        }
+      }
+      for (const a of animals) {
+        a.walking = Math.hypot(a.tx - a.x, a.ty - a.y) > 0.015;
+        a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k;
+      }
+      if (prop) for (const pl of players.values()) {
+        const x = pl.id === myId ? me.x : shown.get(pl.id)?.x ?? pl.x, y = pl.id === myId ? me.y : shown.get(pl.id)?.y ?? pl.y;
+        const l = lastAt.get(pl.id);
+        if (!l || t - l.t > 0.12) {
+          if (l && Math.hypot(x - l.x, y - l.y) > 0.03) moving.add(pl.id); else moving.delete(pl.id);
+          lastAt.set(pl.id, { x, y, t });
         }
       }
       for (const id of decoyShown.keys()) if (!decoys.some((d) => d.id === id)) decoyShown.delete(id);
