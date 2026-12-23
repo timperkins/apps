@@ -128,3 +128,17 @@
 @keyframes tk-pulse { to { transform: scale(1.08); } }
 .tk-rush { color: #9a6a00; font-weight: 900; }
 .tk-cryt { position: absolute; left: max(48px, env(safe-area-inset-left)); bottom: max(176px, calc(env(safe-area-inset-bottom) + 166px)); background: rgba(255, 214, 140, .95); }
+
+/* the Black King's letters */
+.tk-mail { font: 800 16px system-ui; padding: 9px 16px; border-radius: 12px; border: 3px solid #6b1f1f; background: #fff3cf; color: #6b1f1f; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.3); pointer-events: auto; animation: tk-mail 1.1s ease-in-out infinite; }
+.tk-mail[hidden] { display: none; }
+@keyframes tk-mail { 0%, 60%, 100% { transform: none; } 70%, 90% { transform: rotate(-3deg) scale(1.05); } 80% { transform: rotate(3deg) scale(1.05); } }
+.tk-letter { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; padding: 14px 16px; background: #fffaf0; border: 2px dashed #a5793f; border-radius: 6px; transform: rotate(-1deg); color: #3a2413; }
+.tk-letter p { font: 700 20px/1.35 'Comic Sans MS', 'Chalkboard SE', ui-rounded, system-ui, sans-serif; }
+.tk-letter p i { font-size: 16px; color: #8a3328; }
+.tk-letter > b { grid-column: 2; font-size: 14px; font-style: italic; }
+.tk-letter .tk-face { position: relative; width: 64px; height: 64px; overflow: visible; background-size: auto 112px; background-position: -36px -28px; }
+.tk-king i { position: absolute; left: 5px; top: -12px; transform: rotate(-8deg); font-size: 26px; font-style: normal; }
+.tk-reply { align-items: flex-start; text-align: left; }
+.tk-means { font-weight: 800; font-size: 17px !important; color: #3a2413; }
+@media (prefers-reduced-motion: reduce) { .tk-mail { animation: none; } }

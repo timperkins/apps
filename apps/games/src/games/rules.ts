@@ -720,10 +720,11 @@ export const RULES: Record<string, GameRules> = {
       'Pawns chop trees, mine gold and catch sheep for you.',
       'Build walls, houses, farms and barracks, then train an army.',
       'The Black kingdom sends bigger and bigger attacks.',
+      'The Black King writes you **rude letters** 📜. Pick what to write back: your answer **changes his next attack**. He might get furious, laugh too hard, or send sheep.',
       'Army orders: **Follow me**, **Guard castle** or **Attack!**',
       'You lose when every player\'s castle falls.',
     ],
-    keys: ['WASD move, Space or click swing', 'Shift block, 1 eat', 'B build, E use or sell, Q army orders', 'Esc menu'],
+    keys: ['WASD move, Space or click swing', 'Shift block, 1 eat', 'B build, E use or sell, Q army orders', 'T read a letter', 'Esc menu'],
   },
   snatchlings: {
     goal: 'Get the most cash per second by buying and stealing creatures.',
