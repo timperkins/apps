@@ -388,7 +388,7 @@ export class Render {
     this.bits.instanceMatrix.needsUpdate = true;
 
     // the camera
-    const lx = title ? STANDS[0].x : sim.me.x, lz = title ? 1.2 : sim.me.z - 0.9, e = this.snap ? 1 : 1 - Math.exp(-dt * 6), z = this.zoom * (launching ? 1.35 : title ? 0.72 : 1);
+    const lx = title ? STANDS[0].x : sim.me.x, lz = title ? -0.1 : sim.me.z - 0.9, e = this.snap ? 1 : 1 - Math.exp(-dt * 6), z = this.zoom * (launching ? 1.35 : title ? 0.72 : 1);
     this.look.x += (lx - this.look.x) * e; this.look.z += (lz - this.look.z) * e;
     const ly = launching ? 2 + Math.min(5, sim.launch * 0.8) : title ? 0.9 : 0.4; this.look.y += (ly - this.look.y) * (this.snap ? 1 : Math.min(1, dt * 3));
     const s = this.shake; this.shake = Math.max(0, s - dt * 0.8);
