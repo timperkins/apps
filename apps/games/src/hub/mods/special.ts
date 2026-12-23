@@ -180,7 +180,10 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card after every level', 'Shielded baddies that need two hits', 'King Glorp has five hearts'],
   },
-  starpoculeps: CLICKER,
+  starpoculeps: {
+    mods: [...CLICKER.mods!, p('god', '😇', 'Unbreakable ship', 'Nothing hurts your ship in a Blast Run.'), p('parts', '🧰', 'Triple parts', 'Dragons drop three ship parts.')],
+    advanced: [...CLICKER.advanced!, '🚀 Blast Run: fly with your fleet, beat the Space Dragon and build your own ship'],
+  },
   slimepoculeps: CLICKER,
   lavalanche: CLICKER,
   'cookies-cookies': CLICKER,
