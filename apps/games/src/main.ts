@@ -20,6 +20,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
+import { openComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
 
@@ -81,7 +82,7 @@ const OUT_HTML = '<span class="card-btn" data-out role="button" tabindex="0" ari
 const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
-  <div class="card-dates">${datesHtml(g.id)}</div>
+  <div class="card-dates">${datesHtml(g.id)}<button class="card-more" data-comments type="button" aria-label="Comments about this game">💬 Comments</button></div>
   <div class="card-nums">${numsHtml(g.id)}</div>
   <div class="card-stars">${starsHtml(g.id)}</div>
   <div class="card-btns"><span class="card-heart">${heartHtml(g.id)}</span>${inTopRow ? OUT_HTML : ''}</div>
@@ -328,7 +329,7 @@ function launcher() {
     // Tim's Zombie Invasion message: Shift+click a game to host it right away instead of joining someone
     // (a plain Shift+click on a link would open a new window instead).
     const shiftCard = (e as MouseEvent).shiftKey ? (e.target as HTMLElement).closest<HTMLAnchorElement>('a.card') : null;
-    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],.card-stars')) {
+    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],[data-comments],.card-stars')) {
       e.preventDefault();
       markForceHost(shiftCard.dataset.id!);
       location.hash = shiftCard.dataset.id!;
@@ -341,6 +342,15 @@ function launcher() {
       e.stopPropagation();
       const g = GAMES.find((x) => x.id === more.dataset.more);
       if (g) showUpdates(g.id, g.title);
+      return;
+    }
+    // Tim: comments about each game. This button is inside the card's link as well.
+    const say = (e.target as HTMLElement).closest<HTMLElement>('[data-comments]');
+    if (say) {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = GAMES.find((x) => x.id === say.closest<HTMLElement>('.card')!.dataset.id);
+      if (g) openComments(g.id, g.title);
       return;
     }
     if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
