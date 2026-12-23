@@ -28,10 +28,10 @@ An isometric cartoon heist game at [od.trom.dev](https://od.trom.dev). Built fro
 - **Bad guys:** when the cops are after you, villagers run into their houses.
 - **Level up with the cops:** every 10 minutes, if you helped enough (5 stealers caught, buildings raided or minutes on duty), you get more health and harder punches.
 - **Phone:** map with your location (zoomed in, or the whole city), outfits, your car and help.
-- **2 players:** tap **Play with a friend** and the other phone scans the QR code (or taps **Join a friend's game** and types the 4 number code). You share money, stars and shop stuff; Player 2 wears the red shirt. If a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other, and each player has their own cop job. Going into the bank takes you both in. Invite later from the phone's Car tab.
+- **2 to 4 players:** tap **Play with friends** and the other phones scan the QR code (or tap **Join a friend's game** and type the 4 number code). You share money, stars and shop stuff; Player 2 wears a red shirt, player 3 green and player 4 yellow. Friends can come and go any time. If a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other, and each player has their own cop job. Going into the bank takes everyone in. Invite later from the phone's Car tab.
 
-Progress (money, items, upgrades, car, play time) is saved in the browser. In 2 player mode the host's phone runs the game and keeps the save; the friend's phone keeps its own save untouched.
+Progress (money, items, upgrades, car, play time) is saved in the browser. With friends, the host's phone runs the game and keeps the save; the friends' phones keep their own saves untouched.
 
 ## Code
 
-Plain TypeScript + Canvas 2D, no game engine. `src/map.ts` builds the city and bank, `src/game.ts` is the simulation, `src/draw.ts` the isometric renderer, `src/main.ts` input, HUD and menus. `src/net.ts` is 2 player mode: PeerJS (WebRTC) between the phones, with the host sending what is near the friend about 20 times a second. `npm test` runs a few map and rule checks.
+Plain TypeScript + Canvas 2D, no game engine. `src/map.ts` builds the city and bank, `src/game.ts` is the simulation, `src/draw.ts` the isometric renderer, `src/main.ts` input, HUD and menus. `src/net.ts` is playing with friends (up to 4, `MAX_HEROES`): PeerJS (WebRTC) between the phones, with the host sending each friend what is near them about 20 times a second. `npm test` runs a few map and rule checks.

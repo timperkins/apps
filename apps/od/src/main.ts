@@ -1,5 +1,5 @@
 import './style.css';
-import { Game, Input, SaveData } from './game';
+import { Game, Input, SaveData, MAX_HEROES } from './game';
 import { drawMinimap, render } from './draw';
 import { screenDirToWorld, copLevel } from './iso';
 import { ARMY_WEAPONS, BUY_PRICE, CALL_COOLDOWN, HELP_FOR_BOOST, RANK_ARMY, RANK_LIKED, RANK_SHIRT, RANK_SPY, RANK_SUIT, RENT_PRICE, RENT_SECONDS, SHOP_ITEMS } from './data';
@@ -270,7 +270,7 @@ $('newBtn').addEventListener('click', () => {
   }
 });
 
-// ---------- 2 players ----------
+// ---------- playing with friends (up to 4) ----------
 const friendBody = $('friendBody');
 
 function joinUrl(code: string) {
@@ -283,19 +283,21 @@ function joinUrl(code: string) {
 
 function showHostPanel() {
   $('friend').hidden = false;
-  if (host?.hero) {
-    friendBody.innerHTML = `<p style="font-size:20px">✅ <b>Your friend is playing with you!</b></p><p>You share the money, the stars and the shop stuff. Player 2 wears the red shirt.</p><button class="pill green" data-close-friend>Back to the game</button>`;
+  const n = host?.friends ?? 0;
+  const together = `<p style="font-size:20px">✅ <b>${n + 1} of ${MAX_HEROES} players are in!</b></p><p>You share the money, the stars and the shop stuff. Player 2 wears a red shirt, player 3 green and player 4 yellow.</p>`;
+  if (host && n >= MAX_HEROES - 1) {
+    friendBody.innerHTML = `${together}<button class="pill green" data-close-friend>Back to the game</button>`;
   } else if (host) {
     const code = host.room.code;
     const qr = qrcode(0, 'M');
     qr.addData(joinUrl(code));
     qr.make();
-    friendBody.innerHTML = `<p>On the other phone, open the camera and scan this:</p>
+    friendBody.innerHTML = `${n ? together : ''}<p>${n ? 'Another friend can come too. On their phone' : 'Up to 3 friends can join. On their phone'}, open the camera and scan this:</p>
       <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
       <p>Or open <b>${location.host}</b>, tap <b>Join a friend's game</b> and type:</p>
       <div class="joinCode">${code}</div>
-      <p class="friendStatus">Waiting for your friend...</p>
-      <button class="pill" data-close-friend>Play while I wait</button>`;
+      <p class="friendStatus">${n ? '' : 'Waiting for your friends...'}</p>
+      <button class="pill ${n ? 'green' : ''}" data-close-friend>${n ? 'Back to the game' : 'Play while I wait'}</button>`;
   } else {
     friendBody.innerHTML = `<p class="friendStatus">Getting a code...</p>`;
   }
@@ -310,8 +312,11 @@ async function hostGame() {
     const room = await openRoom();
     host = new HostNet(game!, room);
     (window as unknown as { odNet: HostNet }).odNet = host;
+    let before = 0;
     host.onChange = () => {
-      if (host?.hero) {
+      const came = (host?.friends ?? 0) > before;
+      before = host?.friends ?? 0;
+      if (came) {
         sfx('cash');
         $('friend').hidden = true;
       }
@@ -319,7 +324,7 @@ async function hostGame() {
     };
     if (!$('friend').hidden) showHostPanel();
   } catch (e) {
-    friendBody.innerHTML = `<p class="friendStatus bad">Couldn't start 2 player mode. Check the internet and try again.</p><button class="pill" id="retryHost">Try again</button>`;
+    friendBody.innerHTML = `<p class="friendStatus bad">Couldn't open your game for friends. Check the internet and try again.</p><button class="pill" id="retryHost">Try again</button>`;
     $('retryHost').addEventListener('click', () => void hostGame());
     console.warn(e);
   }
@@ -363,12 +368,13 @@ async function joinGame(code: string) {
       if (!$('phone').hidden) renderPhone();
     };
     guest.onClose = () => {
+      const full = guest?.full;
       game = null;
       guest = null;
       closeModals();
       $('hud').hidden = true;
       $('start').hidden = false;
-      showJoinPanel('Your friend\'s game ended. Join again?', true);
+      showJoinPanel(full ? `That game already has ${MAX_HEROES} players.` : 'Your friend\'s game ended. Join again?', true);
     };
     (window as unknown as { od: Game }).od = g;
     $('friend').hidden = true;
@@ -509,7 +515,7 @@ function renderPhone() {
       ? `<div class="row"><div class="name"><b>Your sports car</b><small>${car && car.broken === 0 ? 'Parked somewhere (pink square on the map)' : 'Broken. Call a new one!'}</small></div><button class="pill green" id="callCar">Call it</button></div>`
       : `<p style="font-size:14px;margin:6px">You don't own a car yet. Buy one at the <b>Car lot</b> for $${BUY_PRICE}, rent one for $${RENT_PRICE}, or just borrow one from the street...</p>`;
     if (!guest)
-      pane.innerHTML += `<div class="row"><div class="name"><b>2 players</b><small>${host?.hero ? 'Your friend is playing!' : 'Play with a friend on another phone'}</small></div><button class="pill" id="inviteBtn">${host?.hero ? 'Info' : 'Invite'}</button></div>`;
+      pane.innerHTML += `<div class="row"><div class="name"><b>Play with friends</b><small>${host?.friends ? `${host.friends + 1} of ${MAX_HEROES} players are in` : 'Up to 4 players, each on their own phone'}</small></div><button class="pill" id="inviteBtn">Invite</button></div>`;
     pane.innerHTML += `<div class="row"><div class="name"><b>Stats</b><small>Money $${Math.floor(g.money)} · Played ${fmtTime(g.time)} · Cop level ${copLevel(g.time)}</small></div></div>`;
     $('inviteBtn')?.addEventListener('click', () => {
       $('phone').hidden = true;
@@ -538,7 +544,7 @@ function renderPhone() {
       <p><b>Backup:</b> on duty, tap <b>S</b> (or the CALL button) to call cops. In the army it calls troops in a truck. They raid the stealers: catch them, knock down their huts and archer towers, and go after any bad guy. If you're the bad guy, you have to beat them!</p>
       <p><b>Army:</b> after ${RANK_ARMY} stealers, join at the <b>Army base</b>. Pick your weapon on the phone (net blaster, laser, grenades or flamethrower) or press Q. The Army base also gives you a tank that shoots shells, to raid stealer bases.</p>
       <p><b>Stealer bases</b> are dirt yards with huts and archer towers. Stealers come out of them and the towers shoot arrows. Break every hut and tower for $300. You can break houses too, but that's a crime if a cop sees it. Broken buildings get rebuilt after a while.</p>
-      <p><b>2 players:</b> if a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other. A cop can bust a wanted player.</p>
+      <p><b>2 to 4 players:</b> if a cop sees one of you do something bad, only that one gets chased (their tag says WANTED). You can punch each other. A cop can bust a wanted player.</p>
       <p><b>Bad guys:</b> when the cops are after you, villagers get scared and run into their houses.</p>
       <p><b>Level up with the cops:</b> every 10 minutes the cops get tougher. If you helped enough since the last time (${HELP_FOR_BOOST} stealers caught, buildings raided or minutes on duty), you get stronger and tougher too.</p>
       <p><b>Cop job:</b> use the Police Station door. Punch stealers for money. Every stealer you take down counts: after ${RANK_LIKED} you get liked (stealers stop stealing from you and go after towns people instead), after ${RANK_SHIRT} you get a t-shirt, glasses and a hat, after ${RANK_SUIT} a cop suit, after ${RANK_ARMY} you can join the army or work in a tank (but stealers get 2x smarter and harder), and after ${RANK_SPY} you are a spy who robs banks (twice the parkour) without the guards noticing.</p>
@@ -671,8 +677,8 @@ function frame(now: number) {
     const inp = readInput();
     const paused = !$('phone').hidden || !$('friend').hidden;
     if (guest) guest.tick(dt, inp);
-    else if (host?.hero) {
-      // 2 players: the world keeps going while either of you looks at the phone
+    else if (host?.friends) {
+      // with friends the world keeps going while somebody looks at the phone
       g.update(dt, host.inputs(paused ? { ...inp, mag: 0, punch: false, jump: false, use: false, fire: false } : inp));
       host.afterUpdate(dt);
     } else if (!paused) g.update(dt, inp);

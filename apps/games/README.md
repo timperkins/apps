@@ -1139,7 +1139,7 @@ An original action roguelike (code, monsters, bosses, art and sounds all made fo
 
 ## O&D
 
-O&D is its own app (`apps/od`, at od.trom.dev, with its own 2-player mode and saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
+O&D is its own app (`apps/od`, at od.trom.dev, with its own mode for up to 4 players and its own saves). The hub's O&D card (`src/games/o-and-d/`) shows it full screen in a frame with a ✕ button back to the games.
 
 ## Snatchlings
 
