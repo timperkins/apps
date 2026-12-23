@@ -123,3 +123,4 @@
   .zd.touch .zd-heart { top: calc(max(8px, env(safe-area-inset-top)) + 94px); }
   .zd.touch .zd-hint { left: 12px; bottom: 270px; transform: none; white-space: normal; width: 46vw; }
 }
+@media (max-width: 640px) { .zd-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; line-height: 1.35; } .zd-status .zd-skip { margin: 0; } }

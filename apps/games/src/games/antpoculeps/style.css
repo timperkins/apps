@@ -98,3 +98,4 @@
   .ap-toasts { top: 170px; }
   .ap-abil { left: 112px; right: auto; bottom: 10px; }
 }
+@media (pointer: coarse) and (max-width: 560px) { .ap-abil { left: auto; right: 14px; bottom: 130px; flex-direction: column; } }

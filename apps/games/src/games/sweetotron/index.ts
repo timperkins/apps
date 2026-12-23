@@ -110,7 +110,7 @@ const game: GameModule = {
           <button data-tab="workers">Workers</button>
           <button data-tab="ups">Upgrades <i class="sw-badge" hidden></i></button>
         </div>
-        <div class="sw-amt">Buy <button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button><small>Shift-click = Max</small></div>
+        <div class="sw-amt">Buy <button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button><small class="for-keys">Shift-click = Max</small></div>
         <div class="sw-list" data-list="machines"></div>
         <div class="sw-list" data-list="workers" hidden></div>
         <div class="sw-list" data-list="ups" hidden></div>
@@ -418,7 +418,7 @@ const game: GameModule = {
         <p>The candy factory that never stops. Click a machine to crank out candy, buy more machines, hire workers and launch the Candy Moon!</p>
         <button class="sw-big" data-o="play">${hadSave ? '▶ Continue' : '▶ Start the factory'}</button>
         <button class="sw-small" data-o="exit">Back to games</button>
-        <div class="sw-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–6</b> buy a machine · <b>Shift-click</b> buy as many as you can</div></div>`;
+        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–6</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
     };
     const showMenu = () => {
       over.hidden = false;

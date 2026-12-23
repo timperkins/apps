@@ -716,7 +716,7 @@ const game: GameModule = {
       showPanel(`<h1>⛵ Trade Winds</h1><p>Ahoy, ${save.trips ? 'welcome back' : 'new captain'}! You have a little dinghy and 🪙 ${save.gold.toLocaleString()}.</p>
         <p>Buy goods where they're <b>cheap</b> 🏷️ and sell them where they're <b>wanted</b> ⭐. Take jobs at taverns. Sink pirates 🏴‍☠️ for treasure. Buy bigger ships!</p>
         <p>🎯 Become a <b>Commodore</b> to face Pirate Queen Morwenna, then buy the <b>Golden Lighthouse</b> (🪙 50,000) in Pebble Harbor.</p>
-        <p><small>⬆️ raise sails · ⬇️ lower sails · ⬅️➡️ steer · Space: fish 🎣 (or fire cannons when pirates are close) · E dock${matchMedia('(pointer: coarse)').matches ? ' · or tap the sea to sail there' : ''}</small></p>
+        <p><small>${matchMedia('(pointer: coarse)').matches ? 'Tap the sea to sail there, or use ◀ ▶ to steer · ⛵ go faster · ⚓ slow down · 🎣 fish (it turns into 💥 cannons when pirates are close)' : '⬆️ raise sails · ⬇️ lower sails · ⬅️➡️ steer · Space: fish 🎣 (or fire cannons when pirates are close) · E dock'}</small></p>
         <button class="tw-big" data-a="close">⛵ Set sail!</button>`);
     }
     function cargoScreen() {

@@ -154,5 +154,9 @@ img.ck-ic { border-radius: 4px; }
 .ck-tip { transition: opacity 1s; }
 .ck-tip.out { opacity: 0; }
 
-@media (max-width: 640px) { .ck.touch .ck-held { bottom: 46px; } }
+@media (max-width: 640px) { .ck.touch .ck-held { display: none; }
+  .ck-me .ck-em { font-size: 15px; white-space: nowrap; }
+  .ck-btns button { white-space: nowrap; font-size: 13px; max-height: 38px; }
+  .ck.touch .ck-board { top: calc(max(8px, env(safe-area-inset-top)) + 122px); }
+  }
 .ck-tbtns button span { font-size: 11px; }

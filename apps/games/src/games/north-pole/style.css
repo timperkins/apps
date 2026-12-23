@@ -101,3 +101,5 @@
   .np.touch .np-top { gap: 4px; }
   .np.touch .np-top button[data-b="shop"] { order: 9; }
 }
+.np-title { z-index: 5; }
+@media (max-width: 640px) { .np.touch .np-stats { top: calc(max(10px, env(safe-area-inset-top)) + 40px); } }
