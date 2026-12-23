@@ -14,7 +14,7 @@ export const ROWS: GameRow[] = [
   { label: '🌷 Peace', ids: ['sprout-hollow', 'skystitch', 'breezy-isle', 'purrista', 'fold-and-float', 'musitions', 'bubble-brew', 'lifetime', 'cook', 'pixel-art', 'my-character'] },
   { label: '🗺️ Adventure', ids: ['darkness-rising', 'pet-simulator', 'tidebound', 'endless-library', 'emberwake', 'citys', 'booty-man', 'jobville', 'survivle', 'survivle-long', 'explorer', 'a-new-island', 'a-new-island-2', 'jarlings', 'shadowpaw', 'leviathan-lure', 'o-and-d', 'blocks', 'satchel-of-spells', 'trade-winds', 'eight-crowns', 'mythmash', 'catch-it', 'school-life'] },
   { label: '🏃 Run & race', ids: ['football', 'thunder-drift', 'kage-rush', 'zap-dash', 'lava-leap', 'puttpocalypse', 'waddle-road', 'hamster-hurl', 'boing-up'] },
-  { label: '🎲 Party & quick', ids: ['party', '2p-games', 'tic-tac-toe', 'dictanary', 'beat-bop', 'brick-blitz', 'arcadia-drift', 'plaque-invader', 'popcorn', 'being-santa', 'deep-sneak', 'hide-and-seek', 'snatchlings'] },
+  { label: '🎲 Party & quick', ids: ['party', '2p-games', 'tic-tac-toe', 'dictanary', 'beat-bop', 'brick-blitz', 'arcadia-drift', 'plaque-invader', 'popcorn', 'being-santa', 'deep-sneak', 'hide-and-seek', 'snatchlings', 'nest-raiders'] },
   { label: '🧩 Puzzle', ids: ['gem-grotto', 'box-bunny', 'escape-the-room'] },
 ];
 

@@ -1,4 +1,13 @@
 {
+ "nest-raiders": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Nest Raiders, an egg stealing game against three rival birds"
+   }
+  ]
+ },
  "darkness-rising": {
   "out": "2026-12-21",
   "updates": [
