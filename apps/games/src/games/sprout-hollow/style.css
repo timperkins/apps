@@ -56,3 +56,7 @@
 .sh-card p { font-size: 15px; line-height: 1.5; margin: 12px 0 18px; color: #5a4632; }
 .sh-go { border: 0; border-radius: 18px; background: #6fc25a; color: #fff !important; font-size: 20px; font-weight: 900; padding: 12px 26px; box-shadow: 0 4px 0 #3f8f3a; }
 .sh-go:active { transform: translateY(3px); box-shadow: 0 1px 0 #3f8f3a; }
+
+.sh-guest { position: absolute; top: max(60px, calc(env(safe-area-inset-top) + 52px)); left: 10px; background: rgba(255,250,240,.92); border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 800; transition: opacity .5s; pointer-events: none; }
+.sh.calm .sh-guest { opacity: 0; }
+.sh-guest:not([hidden]) ~ .sh-toast { top: max(98px, calc(env(safe-area-inset-top) + 90px)); }

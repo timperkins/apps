@@ -38,3 +38,5 @@
 .ff-stats span { font-size: 12px; opacity: .7; }
 
 .ff-pick:disabled { opacity: .8; filter: grayscale(.5); }
+
+.ff-quest { margin-top: 6px; font-size: 14px; width: max-content; }

@@ -107,6 +107,7 @@ export class Game {
   food = new Map<number, Food>();
   inputs = new Map<number, Input>();
   events: GameEvent[] = [];
+  private raidT = 90;
   foodAdded: Food[] = [];
   foodRemoved: number[] = [];
   private nextId = 1;
@@ -308,8 +309,27 @@ export class Game {
     }
   }
 
+  /** Now and then a few grumpy ants come looking for a player, so it never gets too calm. Eggs and tiny ants are left alone. */
+  private stepRaid(dt: number) {
+    this.raidT -= dt;
+    if (this.raidT > 0) return;
+    const who = [...this.ants.values()].filter((a) => a.slot >= 0 && a.level >= 2 && a.dead <= 0);
+    if (!who.length) { this.raidT = 10; return; }
+    this.raidT = 80 + this.rand() * 40;
+    const p = who[Math.floor(this.rand() * who.length)];
+    for (let i = 0; i < 3; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      const [x, y] = collide(this.world, Math.max(120, Math.min(WORLD - 120, p.x + Math.cos(ang) * 480)), Math.max(120, Math.min(WORLD - 120, p.y + Math.sin(ang) * 480)), 20);
+      const q = this.newAnt(-1, 'Grumpy ant', Math.max(1, p.level - 1), x, y);
+      q.target = p.id;
+      this.ants.set(q.id, q);
+    }
+    this.events.push({ e: 'news', text: `💢 Three grumpy ants are after ${p.name}! Fight or run!` });
+  }
+
   step(dt: number) {
     this.t += dt;
+    this.stepRaid(dt);
     if (advanced()) this.stepAdvanced(dt);
     if (this.food.size < FOOD_TARGET && this.rand() < dt * 30) this.spawnFood();
     let npcs = 0;

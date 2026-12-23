@@ -371,8 +371,10 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
     floats.push({ x, y, text, color, t: 1.4 });
   }
 
+  const NEW_IN_TOWN = 250;
   function earn(base: number, x: number, y: number, extra = '') {
-    const amt = Math.max(1, Math.round(base * payMult()));
+    // new in town: everything pays double until the first few jobs are open, so it isn't sweeping for long
+    const amt = Math.max(1, Math.round(base * payMult() * (save.earned < NEW_IN_TOWN ? 2 : 1)));
     save.money += amt;
     save.earned += amt;
     if (save.job) save.count[save.job] = (save.count[save.job] ?? 0) + 1;
@@ -2379,7 +2381,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
         ${btn}</div>`;
     }).join('');
     openModal(
-      `<h2>📋 Job Board</h2><p class="sub">Pick a job. You can switch any time. You've earned ${fmt(save.earned)} so far.</p>
+      `<h2>📋 Job Board</h2><p class="sub">Pick a job. You can switch any time. You've earned ${fmt(save.earned)} so far.${save.earned < NEW_IN_TOWN ? ` <b>New in town: double pay until ${fmt(NEW_IN_TOWN)}!</b>` : ''}</p>
       <div class="jv-jobs">${rows}</div>
       <button class="jv-close">Close</button>`,
       (e) => {

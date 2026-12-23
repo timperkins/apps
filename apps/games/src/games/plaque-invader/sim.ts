@@ -208,13 +208,16 @@ export class Game {
     return false;
   }
 
+  /** The more people on the plaque team, the stronger the toothbrush: shields last longer and build up faster. Bots don't count. */
+  private crowd() { return 1 + 0.12 * Math.max(0, this.plaques.filter((p) => !p.bot).length - 1); }
+
   step(dt: number) {
     if (this.over) return;
     this.time -= dt;
     this.rush = Math.max(0, this.rush - dt);
     const now = ROUND - this.time;
     if (this.brush.bot) this.brushBot(dt);
-    // brushing builds up a shield on the spot under the brush
+    // brushing builds up a shield on the spot under the brush (it's one against everybody: see crowd())
     const b = this.brush;
     const moved = Math.hypot(b.x - b.lx, b.y - b.ly);
     b.lx = b.x; b.ly = b.y;
@@ -223,8 +226,8 @@ export class Game {
       const under = b.down && Math.hypot(b.x - z.x, b.y - z.y) < ZONE_R + 8;
       if (under && z.hp > 0 && z.shield <= 0) {
         const mine = this.boost.side === 'brush';
-        z.scrub += (Math.min(moved, 60) / SCRUB_NEED) * (mine ? this.boost.scrub : 1);
-        if (z.scrub >= 1) { z.scrub = 0; z.shield = SHIELD_TIME * (mine ? this.boost.shield : 1); this.shields++; this.fx.push({ k: 'shield', x: z.x, y: z.y }); }
+        z.scrub += (Math.min(moved, 60) / SCRUB_NEED) * this.crowd() * (mine ? this.boost.scrub : 1);
+        if (z.scrub >= 1) { z.scrub = 0; z.shield = SHIELD_TIME * this.crowd() * (mine ? this.boost.shield : 1); this.shields++; this.fx.push({ k: 'shield', x: z.x, y: z.y }); }
       } else if (!under) z.scrub = Math.max(0, z.scrub - dt * 0.08);
     }
     for (const p of this.plaques) {

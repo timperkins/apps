@@ -24,6 +24,8 @@ interface Save {
   design: Design;
   beaten: number; // how many kingdoms in a row you've beaten
   wins: number;
+  /** Battles lost in a row: each one makes the next loss pay more, so you can catch up. */
+  losses?: number;
   seed: number;
 }
 
@@ -445,9 +447,10 @@ const game: GameModule = {
       const won = battle.winner === 0;
       const K = KINGDOMS[level];
       const broke = battle.broken[1];
-      const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke)) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
+      const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke) * (1 + 0.5 * Math.min(4, save.losses ?? 0))) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
       gameEvent('ko', broke);
       save.gold += reward;
+      save.losses = won ? 0 : (save.losses ?? 0) + 1;
       if (foe) friends.send('fought', { to: foe.id, won });
       const firstWin = won && !foe && level === save.beaten;
       if (firstWin) save.beaten = Math.min(KINGDOMS.length, save.beaten + 1);
