@@ -1,5 +1,6 @@
 // Shifter's sounds and its calm background tune, all made with Web Audio.
 import { musicOn } from '../../hub/music';
+import { ownMusic } from '../../hub/ownmusic';
 
 export function makeAudio(muted: () => boolean) {
   let ac: AudioContext | null = null, out: GainNode | null = null, noiseBuf: AudioBuffer | null = null;
@@ -58,6 +59,7 @@ export function makeAudio(muted: () => boolean) {
     boss: { bpm: 158, bass: [0, 0, 3, 3, -4, -4, -2, -1], lead: [12, 0, 15, 12, 19, 0, 18, 0, 15, 0, 19, 15, 22, 0, 19, 0, 8, 0, 12, 15, 20, 0, 19, 0, 14, 0, 17, 0, 19, 18, 17, 14], type: 'square' as OscillatorType },
   };
   const timer = setInterval(() => {
+    ownMusic(!!ac && mood !== 'off' && ac.state === 'running'); // even when muted: that means quiet
     if (!ac || mood === 'off' || muted() || !musicOn() || document.hidden || ac.state !== 'running') { next = 0; return; }
     const tn = TUNES[mood], len = 30 / tn.bpm;
     if (next < ac.currentTime) next = ac.currentTime + 0.05;
@@ -74,6 +76,6 @@ export function makeAudio(muted: () => boolean) {
     unlock,
     play(id: string) { const now = performance.now(); if (now - (last[id] ?? -999) < 45) return; last[id] = now; SOUNDS[id]?.(); },
     setMood(m: typeof mood) { if (m !== mood) { mood = m; } },
-    stop() { clearInterval(timer); void ac?.close().catch(() => {}); ac = null; },
+    stop() { clearInterval(timer); ownMusic(false); void ac?.close().catch(() => {}); ac = null; },
   };
 }
