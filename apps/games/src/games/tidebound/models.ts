@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
-import { bakeRig, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
+import { bakeRig, blockGeo, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
 import { SYMBOLS, RING_NAMES, TREASURES } from './data';
 import {
   BOXES, BOW, COLUMNS, DECK_Y, GANGWAY, GATES, GATE_R, LEVERS, NEST_Y, PEDESTAL, QUARTER_Y, RAFTS, STATIONS, STERN, TABLETS, TEMPLE, VENTS,
@@ -365,15 +365,15 @@ function roundUp(rig: Rig) {
     squash(rig.hand[s], new THREE.Vector3(1.35, 1.35, 1.35));
   }
   squash(rig.torso, trunk);
-  rig.head.scale.multiplyScalar(1.6);
+  rig.head.scale.multiplyScalar(1.3);
 }
 
 export function buildSailor(c: Character, opts: { beard?: string; cutlass?: boolean } = {}): Rig & { cutlass?: THREE.Object3D } {
   const rig = buildPerson(c);
   if (opts.beard) {
     const bm = mat(opts.beard, 0.9);
-    rig.head.add(mesh(new THREE.SphereGeometry(0.1, 14, 10).scale(1, 1.2, 0.7), bm, 0, 0.03, 0.07));
-    rig.head.add(mesh(new THREE.SphereGeometry(0.05, 10, 8).scale(1.6, 0.6, 0.8), bm, 0, 0.085, 0.1));
+    rig.head.add(mesh(blockGeo(0.24, 0.13, 0.1, 0.03, 1.1), bm, 0, 0.005, 0.082));
+    rig.head.add(mesh(blockGeo(0.13, 0.025, 0.03, 0.01), bm, 0, 0.1, 0.112));
   }
   roundUp(rig);
   const baked = bakeRig(rig) as Rig & { cutlass?: THREE.Object3D };

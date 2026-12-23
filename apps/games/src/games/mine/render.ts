@@ -4,7 +4,7 @@
 // go to when you're out, and its TV, which shows the round still going.
 import * as THREE from 'three';
 import type { Character } from '../../hub/character';
-import { animate, bakeRig, buildPerson, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
+import { animate, bakeRig, buildPerson, healthBar, nameTag, stout, type Rig } from '../zombie-invasion/models';
 import { ARENA, B, BLOCKS, CHUNK, HP_MAX } from './data';
 import { LOBBY, PAD, PADS, ROOM, ROOM_PROPS, World, type RayHit } from './world';
 import { HELD } from './sim';
@@ -447,7 +447,7 @@ export class Stage {
       let v = this.people.get(s.id);
       if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
       if (!v) {
-        const rig = bakeRig(buildPerson(s.look));
+        const rig = bakeRig(stout(buildPerson(s.look)));
         const tag = s.me ? null : nameTag(s.name);
         // walls hide name tags in a round, so they don't give away where people are digging
         if (tag) { tag.position.y = 2.2; tag.material.depthTest = this.world.kind === 'arena'; rig.root.add(tag); }

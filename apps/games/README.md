@@ -4,6 +4,21 @@ A cosy cabin launcher at `games.trom.dev` for picking a game. Each game lives in
 
 **Update history** (Tim's handwritten page): each card shows when the game first came out and its latest update, and **More** lists every update with its date. The list is `src/games/updates.json`, made from each game's git history by `npm run updates` (`scripts/updates.mjs`; needs the full history, since CI checkouts are shallow). Run it and commit the file whenever you change or add a game.
 
+## Mods, settings and Advanced mode (every game)
+
+From Tim's message: "make all games with better graphics and funner and settings with (at least) 30 mods and 1 can be aim assistant", then "add a mode for each game to be advanced". Code in `src/hub/mods/`. The 🧩 tab on the left edge of any game (or Esc → Mods) opens it. `gameOpened()` / `gameClosed()` in `index.ts` are called by `main.ts`.
+
+- **Settings** (per game, per device, `hub.mods.<id>`): graphics (Basic, Pretty, Ultra glow), brightness, colors, game sound.
+- **Mods** (`list.ts`): 40 that work in every game without the game knowing. `clock.ts` replaces `requestAnimationFrame`, `performance.now` and short `setInterval`s (speed mods, Esc pause), `input.ts` changes mouse and key events on their way in (aim assist, rapid fire, mirror...), `effects.ts` draws looks and the layer on top. Games in a same-site frame are hooked too; another site's page (O&D) only gets the looks.
+- **A game's own mods** go in `special.ts`; the game reads them with `modOn('id')` from `mods/state.ts` (safe in rules that run in Node).
+- **Aim assist**: a game calls `aimAt(() => [{ x, y }])` with its targets in page pixels (`onScreen()` turns a three.js spot into one) and stops it on exit. Without targets it helps with near-miss taps.
+- **Fair play**: mods marked `power` rest while a WebRTC friend is connected.
+- **Advanced mode** (`advanced.ts`): levels, missions and surprise events. Missions listen to `gameEvent()` and to the profile stats games already report. A game can change its own rules with `advanced()`; list what it adds in `special.ts`.
+
+## Blocky people
+
+Tim: "all characters should look like this", with a picture of a blocky toy person. Ours is an original design: a wide block head with big shiny eyes and rosy cheeks, a body that widens to a gold buckle, mitten hands and boots. `characterSvg()` in `src/hub/character.ts` draws it flat and `buildPerson()` in `src/games/zombie-invasion/models.ts` builds it in 3D.
+
 ## Profiles, play counts, ratings and search (Tim's handwritten page)
 
 - **Passwords** for new profiles are a number from 1 to 100,000,000, and no two profiles share one: making a profile with a number someone already has says "already taken". Taken numbers are marked in `passwords/{sha256}` (nothing else stored, no listing), so "taken" never says whose it is. Profiles live in Firebase, so you can make one on any device and log in on any other. Older profiles keep their old passwords; a number password gets marked as taken the next time it logs in.

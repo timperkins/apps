@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
-import { animate, bakeRig, buildPerson, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
+import { animate, bakeRig, buildPerson, healthBar, nameTag, stout, type Rig } from '../zombie-invasion/models';
 import { RARITY, buildAmmo, buildMap, buildMed, buildWeapon, setupLighting, toon, type MapView } from './models';
 import { World } from './maps';
 import { LOOT, LS, PR, WEAPONS } from './sim';
@@ -117,7 +117,7 @@ export class View {
         if (v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; } else { v.lookRef = s.look; v.nameRef = s.name; }
       }
       if (!v) {
-        const rig = bakeRig(buildPerson(s.look));
+        const rig = bakeRig(stout(buildPerson(s.look)));
         const tag = s.me ? null : nameTag(s.name);
         // Battle: walls hide name tags, so they don't give away where people are hiding
         if (tag) { tag.position.y = 2.25; tag.material.depthTest = true; rig.root.add(tag); }

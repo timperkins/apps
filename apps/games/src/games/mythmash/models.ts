@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import { DEFAULT_CHARACTER } from '../../hub/character';
-import { bakeRig, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { bakeRig, blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import { CLASSES, ROBES, type BeastId } from './data';
 
 export { mat, toon };
@@ -194,7 +194,7 @@ function buildGear(cls: number, rig: Rig) {
       side.add(forward(d));
     }
     // lightning goggles
-    rig.head.add(mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 20).rotateX(Math.PI / 2), col, 0, 0.17, 0));
+    rig.head.add(mesh(blockGeo(0.294, 0.026, 0.258, 0.008), col, 0, 0.2, 0));
   } else if (id === 'tamer') {
     const whip = new THREE.Group();
     whip.add(mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), dark, 0, 0.05, 0));
@@ -211,7 +211,7 @@ function buildGear(cls: number, rig: Rig) {
     hm.add(mesh(new THREE.BoxGeometry(0.06, 0.15, 0.15), gold, 0.13, 0.62, 0));
     right.add(forward(hm));
     // a hard hat
-    rig.head.add(mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, 1.5), mat('#ffb020', 0.5), 0, 0.15, 0));
+    rig.head.add(mesh(blockGeo(0.31, 0.12, 0.275, 0.04, 0.88), mat('#ffb020', 0.5), 0, 0.25, 0));
   } else if (id === 'mage') {
     const st = new THREE.Group();
     st.add(mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.5, 8), mat('#5a3a22', 0.8), 0, 0.1, 0));
@@ -233,7 +233,7 @@ function buildGear(cls: number, rig: Rig) {
     gun.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), glow('#4ae8e0', 1.6), 0, 0.14, 0.02));
     right.add(gun);
     // goggles
-    for (const s of [-1, 1]) rig.head.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12).rotateX(Math.PI / 2), mat('#b07a3a', 0.4, 0.7), 0.042 * s, 0.17, 0.105));
+    for (const s of [-1, 1]) rig.head.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12).rotateX(Math.PI / 2), mat('#b07a3a', 0.4, 0.7), 0.055 * s, 0.2, 0.118));
   } else if (id === 'bard') {
     const lute = new THREE.Group();
     lute.add(mesh(new THREE.SphereGeometry(0.16, 16, 12).scale(1, 1.2, 0.45), mat('#c8843a', 0.6), 0, 0, 0));
@@ -244,7 +244,7 @@ function buildGear(cls: number, rig: Rig) {
     rig.torso.add(lute);
     right.add(mesh(new THREE.OctahedronGeometry(0.05), glow('#ff7ad0', 1.8), 0, 0.02, 0.06));
     // feathered cap
-    rig.head.add(mesh(new THREE.SphereGeometry(0.13, 16, 8, 0, Math.PI * 2, 0, 1.3).scale(1.1, 0.7, 1.1), col, 0, 0.19, 0));
+    rig.head.add(mesh(blockGeo(0.31, 0.08, 0.27, 0.03, 0.9), col, 0, 0.265, 0));
     rig.head.add(mesh(new THREE.ConeGeometry(0.018, 0.2, 6).rotateZ(-0.9), mat('#ffffff'), 0.12, 0.26, 0));
   } else if (id === 'ranger') {
     const bow = new THREE.Group();
@@ -259,7 +259,7 @@ function buildGear(cls: number, rig: Rig) {
     q.rotation.z = -0.4;
     for (let i = 0; i < 4; i++) q.add(mesh(new THREE.ConeGeometry(0.015, 0.06, 4), mat('#e8e0d0'), (i - 1.5) * 0.02, 0.26, 0));
     rig.torso.add(q);
-    rig.head.add(mesh(new THREE.SphereGeometry(0.14, 16, 10, 0, Math.PI * 2, 0, 1.75).scale(1, 1.05, 1.1), mat('#3e6a2a', 0.85), 0, 0.12, -0.02));
+    rig.head.add(mesh(blockGeo(0.31, 0.27, 0.22, 0.045, 0.92), mat('#3e6a2a', 0.85), 0, 0.155, -0.035));
   }
   rig.hand[1].add(right);
   rig.hand[0].add(left);
@@ -328,7 +328,7 @@ export const NPC_LOOKS: Record<string, { c: Character; robe: string; trim: strin
   pim: {
     name: 'Dr. Pim', robe: '#2a4a4a', trim: '#2fd0c8',
     c: look({ skin: '#f6d7b8', hair: 'curly', hairColor: '#e0443c', shirt: 'tee', shirtColor: '#e8e8e8', pants: 'pants', pantsColor: '#3a3f4a' }),
-    extra: (r) => { for (const s of [-1, 1]) r.head.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.035, 12).rotateX(Math.PI / 2), glow('#4ae8e0', 0.8), 0.045 * s, 0.15, 0.105)); },
+    extra: (r) => { for (const s of [-1, 1]) r.head.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.035, 12).rotateX(Math.PI / 2), glow('#4ae8e0', 0.8), 0.055 * s, 0.137, 0.115)); },
     scale: 0.88,
   },
   bellamy: {
@@ -355,7 +355,7 @@ export function buildNpc(id: string) {
 export function buildVesper() {
   const rig = buildPerson(look({ skin: '#e8d0d8', hair: 'long', hairColor: '#f0f0ff', shirt: 'jacket', shirtColor: '#2a1a3a', pants: 'pants', pantsColor: '#1a1024', shoes: '#1a1024', cape: 'long', capeColor: '#4a1a5a' }));
   addRobe(rig, '#2a0f3a', '#ff4ad0');
-  for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.02, 8, 8), glow('#ff6ae0', 3), 0.04 * s, 0.14, 0.1));
+  for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.02, 8, 8), glow('#ff6ae0', 3), 0.055 * s, 0.137, 0.115));
   const st = new THREE.Group();
   st.add(mesh(new THREE.CylinderGeometry(0.022, 0.03, 1.6, 6), mat('#1a1024', 0.6), 0, 0.15, 0));
   const star = new THREE.Group();
@@ -387,8 +387,8 @@ export function buildVesper() {
 export function buildShadowKnight() {
   const rig = buildPerson(look({ skin: '#2a2438', hair: 'none', shirt: 'suit', shirtColor: '#1e1a2a', pants: 'pants', pantsColor: '#16121e', shoes: '#0e0c14' }));
   const armor = mat('#2e2840', 0.4, 0.7);
-  rig.head.add(mesh(new THREE.SphereGeometry(0.14, 16, 12).scale(0.95, 1.1, 1), armor, 0, 0.13, 0));
-  rig.head.add(mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), glow('#c050ff', 3), 0, 0.14, 0.13));
+  rig.head.add(mesh(blockGeo(0.31, 0.3, 0.27, 0.05, 0.92), armor, 0, 0.14, 0));
+  rig.head.add(mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), glow('#c050ff', 3), 0, 0.14, 0.138));
   rig.head.add(mesh(new THREE.ConeGeometry(0.03, 0.18, 6), glow('#8a2aff', 1.2), 0, 0.32, -0.02));
   for (const s of [-1, 1]) rig.torso.add(mesh(new THREE.SphereGeometry(0.1, 12, 8, 0, Math.PI * 2, 0, 1.6), armor, 0.2 * s, 0.53, 0));
   rig.torso.add(mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.35, 16).scale(1.2, 1, 0.75), armor, 0, 0.35, 0));

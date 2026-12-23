@@ -1,0 +1,96 @@
+// Starts the mods for whichever game is open. main.ts calls gameOpened() and gameClosed(); see list.ts for the mods.
+import './mods.css';
+import type { GameEntry } from '../../games/types';
+import { escMenuOpen } from '../escmenu';
+import { advancedFor, endAdvanced, startAdvanced } from './advanced';
+import { clearAim } from './aim';
+import { dropClock, hookClock } from './clock';
+import { effectsFor, endEffects, hookSound, startEffects } from './effects';
+import { hookInput, inputLive, startInput } from './input';
+import { MODS } from './list';
+import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
+import { EXTRAS } from './special';
+import { loadFor, markPower, onMods, setOthers, settings } from './state';
+
+type W = Window & typeof globalThis;
+let tab: HTMLButtonElement | null = null, frame: HTMLIFrameElement | null = null, frameWin: W | null = null, root: HTMLElement | null = null;
+
+// ---------- is anyone playing with you? ----------
+const links = new Set<RTCPeerConnection>();
+function watchLinks(w: W) {
+  const Real = w.RTCPeerConnection;
+  if (!Real) return;
+  const count = () => {
+    for (const p of links) if (p.connectionState === 'closed' || p.connectionState === 'failed') links.delete(p);
+    setOthers([...links].some((p) => p.connectionState === 'connected'));
+  };
+  w.RTCPeerConnection = new Proxy(Real, {
+    construct(T, args: [RTCConfiguration?], N) {
+      const p = Reflect.construct(T, args, N) as RTCPeerConnection;
+      links.add(p);
+      p.addEventListener('connectionstatechange', count);
+      const close = p.close.bind(p); // closing it yourself tells nobody
+      p.close = () => { close(); count(); };
+      return p;
+    },
+  });
+}
+
+/** Games that run in their own page inside a frame (Football, Lifetime...) get the same treatment. */
+function hookFrame() {
+  const f = root?.querySelector('iframe') ?? null;
+  if (f !== frame) { if (frameWin) dropClock(frameWin); frame = f; frameWin = null; }
+  if (!f) return;
+  try {
+    const w = f.contentWindow as W | null;
+    if (!w || !w.document || w.location.href === 'about:blank' || w === frameWin) return;
+    if (frameWin) dropClock(frameWin);
+    frameWin = w;
+    hookClock(w); hookInput(w); hookSound(w); watchLinks(w);
+  } catch { /* another site's page: only the looks work there */ }
+}
+
+export function startMods() {
+  markPower(MODS.filter((m) => m.power).map((m) => m.id));
+  for (const x of Object.values(EXTRAS)) markPower((x.mods ?? []).filter((m) => m.power).map((m) => m.id));
+  watchLinks(window);
+  hookSound(window);
+  startEffects();
+  startAdvanced();
+  startInput();
+  inputLive(false, () => escMenuOpen() || modsPanelOpen());
+  onMods(() => tab?.classList.toggle('adv', settings().advanced));
+}
+
+let poll = 0;
+export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => void) {
+  if (entry.id === 'my-character' || entry.id === 'party') return; // pages, not games
+  root = el;
+  setRestart(restart);
+  effectsFor(el, () => { try { return frame?.contentDocument ?? null; } catch { return null; } });
+  loadFor(entry.id);
+  advancedFor(entry.id);
+  inputLive(true);
+  hookFrame();
+  poll = window.setInterval(hookFrame, 400);
+  tab = document.createElement('button');
+  tab.className = `mods-tab${settings().advanced ? ' adv' : ''}`;
+  tab.textContent = '🧩';
+  tab.title = 'Mods, settings and Advanced mode';
+  tab.setAttribute('aria-label', tab.title);
+  tab.onclick = () => { tab?.blur(); openModsPanel(entry); };
+  document.body.appendChild(tab);
+}
+export function gameClosed() {
+  if (!root) return;
+  clearInterval(poll);
+  tab?.remove(); tab = null;
+  closeModsPanel();
+  inputLive(false);
+  endAdvanced();
+  endEffects();
+  clearAim();
+  if (frameWin) dropClock(frameWin);
+  frame = null; frameWin = null; root = null;
+  loadFor('');
+}
