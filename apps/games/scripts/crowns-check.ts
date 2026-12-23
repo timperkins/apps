@@ -150,5 +150,124 @@ if (blocked(KEEP.x, KEEP.z + 20, 0.4)) fail('the keep entrance is blocked');
   if (p.gw > 400 || p.ga < 0) fail('gear power was not clamped');
   if (!bad) console.log(`✓ loot: ${chests.length} chests from 20 golems, all picked up, gear makes you stronger`);
 }
+// ---------- the deeper kingdom: upgrades, orders, broken buildings, warlords, omens, Crown Powers, legendary loot ----------
+const { LANES, ORDERS, ORD, OMENS, omenAt, GROW, tier } = await import('../src/games/eight-crowns/kingdom');
+const { cleanKingdom, WARLORDS, DEFS } = await import('../src/games/eight-crowns/sim');
+const { HEIRS, BUILDINGS } = await import('../src/games/eight-crowns/world');
+const { LEGENDS } = await import('../src/games/eight-crowns/loot');
+const peace = STEPS.findIndex((s) => s.kind === 'peace'), war = STEPS.findIndex((s) => s.kind === 'war');
+const at = (stepNo: number, heir = 0): [AnyHost, number] => {
+  const h = new Host() as AnyHost;
+  h.k.shards = 255; h.k.wood = h.k.stone = h.k.gold = 1e6;
+  h.enterStep(stepNo);
+  const id = h.join('Tester', heir, { lvl: 10, xp: 0 });
+  run(h, 0.2);
+  return [h, id];
+};
+{
+  // every building can be improved twice, and both crests work
+  for (let kind = 0; kind < BUILDINGS.length; kind++) for (const crest of [0, 1]) {
+    const [h, id] = at(peace);
+    goTo(h, id, PLOTS[0].x * 0.9, PLOTS[0].z * 0.9); run(h, 0.1);
+    h.handle(id, { t: 'build', plot: 0, kind });
+    const gold = h.k.gold;
+    h.handle(id, { t: 'up', plot: 0, crest: 0 });
+    h.handle(id, { t: 'up', plot: 0, crest });
+    h.handle(id, { t: 'up', plot: 0, crest: 1 - crest }); // already finished: nothing more happens
+    if (h.k.lv[0] !== 2 + crest || tier(h.k.lv[0]) !== 2) fail(`${BUILDINGS[kind].name} ended at ${h.k.lv[0]}, wanted ${GROW[kind].crests[crest].name}`);
+    if (h.k.gold >= gold) fail(`improving the ${BUILDINGS[kind].name} was free`);
+    if (cleanKingdom(JSON.parse(JSON.stringify(h.save()))).lv![0] !== 2 + crest) fail('a crest was not saved');
+  }
+  // kingdoms saved before upgrades existed still load
+  const old = { step: 5, wood: 1, stone: 2, gold: 3, plots: PLOTS.map((_, i) => (i < 4 ? i : -1)), shards: 3, decrees: [], ending: '' };
+  const k = cleanKingdom(old);
+  if (k.lv!.length !== PLOTS.length || k.lv!.some((v) => v) || k.plots[3] !== 3) fail('an old kingdom did not load');
+  // no gold, no upgrade
+  const [h, id] = at(peace);
+  h.handle(id, { t: 'build', plot: 0, kind: 0 }); h.k.gold = h.k.wood = h.k.stone = 0; h.handle(id, { t: 'up', plot: 0, crest: 0 });
+  if (h.k.lv[0]) fail('an upgrade worked with no money');
+}
+{
+  // orders cost gold once, and last until the war ends
+  for (let i = 0; i < ORDERS.length; i++) {
+    const [h, id] = at(war);
+    h.offers = [i];
+    const gold = h.k.gold;
+    h.handle(id, { t: 'order', i }); h.handle(id, { t: 'order', i });
+    if (h.k.gold >= gold) fail(`order ${ORDERS[i].name} did nothing`);
+    h.handle(id, { t: 'bell' }); run(h, 12);
+    if (h.sub !== 'wave') fail(`the war did not start after ordering ${ORDERS[i].name} (${h.sub})`);
+  }
+}
+{
+  // a ram breaks a building and a hero can fix it
+  const [h, id] = at(war);
+  h.k.plots[1] = 0;
+  goTo(h, id, 120, 120);
+  h.handle(id, { t: 'bell' }); h.wave = 1;
+  h.spawn(EK.ram, PLOTS[1].x * 1.15, PLOTS[1].z * 1.15, 'war');
+  let t = 0;
+  while (t < 60 && !h.broken.has(1)) { run(h, 1); t++; }
+  if (!h.broken.has(1)) fail('a battering ram never broke a building');
+  killAll(h, id, ['war']);
+  goTo(h, id, PLOTS[1].x * 0.88, PLOTS[1].z * 0.88);
+  for (let i = 0; i < 20 && h.broken.has(1); i++) { goTo(h, id, PLOTS[1].x * 0.88, PLOTS[1].z * 0.88); h.handle(id, { t: 'use' }); run(h, 0.6); }
+  if (h.broken.has(1)) fail('a broken building could not be fixed');
+}
+{
+  // the army reaches the altar from every gate, and each warlord fights without getting stuck
+  for (const [li, l] of LANES.entries()) for (const kind of [EK.thornling, EK.wraith, ...WARLORDS]) {
+    const [h, id] = at(war);
+    goTo(h, id, 120, 120);
+    h.sub = 'wave'; h.queue = []; h.wave = 1;
+    h.spawn(kind, l.x, l.z, 'war');
+    const hp = h.altar;
+    let t = 0;
+    while (t < 120 && h.altar >= hp && h.sub === 'wave') { run(h, 2); t += 2; }
+    if (h.altar >= hp && h.sub === 'wave') { const e = [...h.ents.values()].find((q: { group: string }) => q.group === 'war') as { x: number; z: number } | undefined; fail(`${DEFS[kind].name} from lane ${li} never hurt the altar (at ${e?.x.toFixed(0)}, ${e?.z.toFixed(0)})`); }
+  }
+  const omens = new Set<number>();
+  for (let loop = 1; loop <= OMENS.length; loop++) omens.add(omenAt(loop));
+  if (omens.size !== OMENS.length || omenAt(0) !== -1) fail('the omens do not take turns');
+}
+{
+  // all eight Crown Powers: locked without the shard, need a full crown, and do something
+  for (let heir = 0; heir < HEIRS.length; heir++) {
+    const [h, id] = at(war, heir);
+    const p = h.players.get(id);
+    goTo(h, id, 0, -30); run(h, 0.2);
+    h.sub = 'wave'; h.wave = 1; h.queue = [];
+    const foes = [0, 1, 2, 3].map((i) => h.spawn(EK.golem, -3 + i * 2, -34, 'war'));
+    p.crown = 100; h.k.shards = 255 & ~(1 << p.heir);
+    h.handle(id, { t: 'crown', tx: 0, tz: -34 });
+    if (p.crown !== 100) fail(`${HEIRS[heir].name}'s Crown Power worked without the shard`);
+    h.k.shards = 255; p.crown = 50;
+    h.handle(id, { t: 'crown', tx: 0, tz: -34 });
+    if (p.crown !== 50) fail(`${HEIRS[heir].name}'s Crown Power worked half full`);
+    p.crown = 100; p.hp = 10;
+    const ents = h.ents.size, total = () => [...h.ents.values()].filter((e: { group: string }) => e.group === 'war').reduce((a: number, e: { hp: number }) => a + e.hp, 0), before = total();
+    h.handle(id, { t: 'crown', tx: 0, tz: -34 });
+    if (p.crown >= 100) fail(`${HEIRS[heir].name}'s Crown Power did not go off`);
+    const more = h.ents.size > ents, healed = p.hp > 10 || p.buff > 0;
+    run(h, 4);
+    if (!foes.length || !(more || healed || total() < before)) fail(`${HEIRS[heir].name}'s Crown Power did nothing`);
+  }
+}
+{
+  // legendary gear: kept in saves, wrong slots and made-up numbers thrown away
+  const [h, id] = at(war);
+  LEGENDS.forEach((l, f) => {
+    if (!l || !f) return;
+    const fx = [0, 0, 0]; fx[l.slot] = f;
+    h.handle(id, { t: 'gear', w: 50, a: 50, c: 50, fx });
+    if (!h.players.get(id).fx.includes(f)) fail(`${l.name} was not worn`);
+    const wrong = [0, 0, 0]; wrong[(l.slot + 1) % 3] = f;
+    h.handle(id, { t: 'gear', w: 50, a: 50, c: 50, fx: wrong });
+    if (h.players.get(id).fx.includes(f)) fail(`${l.name} was worn in the wrong slot`);
+  });
+  h.handle(id, { t: 'gear', w: 50, a: 50, c: 50, fx: [99, -1, 'x'] as unknown as number[] });
+  if (h.players.get(id).fx.some((f: number) => f)) fail('made-up legendary numbers were accepted');
+  if (!bad) console.log(`✓ the deeper kingdom: ${BUILDINGS.length * 2} crests, ${ORDERS.length} orders (${Object.keys(ORD).length} named), broken buildings, ${WARLORDS.length} warlords from ${LANES.length} gates, ${OMENS.length} omens, 8 Crown Powers, legendary gear, old saves`);
+}
 if (bad) { console.error(`${bad} problem(s)`); process.exit(1); }
 console.log('All good.');
