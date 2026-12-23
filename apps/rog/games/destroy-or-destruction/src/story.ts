@@ -14,6 +14,8 @@ export interface Room {
   waves: Foe[][];
   things?: { kind: Thing; n: number };
   boss?: BossDef;
+  /** Seconds between the low laser beams that sweep through. Jump over them. */
+  beams?: number;
 }
 export type Move = 'combo' | 'slam' | 'fan' | 'charge' | 'adds' | 'rings' | 'blink' | 'meteors' | 'whirl' | 'roar';
 
@@ -44,14 +46,28 @@ export interface GroundDef {
   rooms: Room[];
   /** Waves without end, for the arena. */
   endless?: boolean;
-  /** Which gates are metal walls that need cutting. */
-  metal?: boolean[];
+  /** Which gates need cutting: a metal wall, or a hatch so high up you have to jump at it. */
+  metal?: (boolean | 'high')[];
+  /** The room you reach by elevator. */
+  lift?: number;
+  /** The lightsaber crystal hidden here. */
+  crystal?: string;
   /** How much tougher the normal robots are. */
   tough: number;
   boss?: BossDef;
   end: 'ship' | 'chest' | 'none';
   goal: string;
 }
+
+/** Every color a lightsaber can have. The first five are free, the others are crystals to find. */
+export const COLORS: { id: string; label: string; found?: string }[] = [
+  { id: '#46e0ff', label: 'Blue' }, { id: '#5aff5a', label: 'Green' }, { id: '#b05aff', label: 'Purple' }, { id: '#ffc22e', label: 'Yellow' }, { id: '#ff5ab8', label: 'Pink' },
+  { id: '#ff7a1e', label: 'Orange', found: 'on the Iron Shark' }, { id: '#2effc0', label: 'Aqua', found: 'on the Rust Bucket' }, { id: '#c8ff2e', label: 'Lime', found: 'on the Night Hammer' },
+  { id: '#ff2020', label: 'Red', found: 'in the arena, after wave 5' }, { id: '#f4f8ff', label: 'White', found: 'on Dustara' }, { id: '#2a50ff', label: 'Deep Blue', found: 'on Emberon' }, { id: '#ff2ee0', label: 'Magenta', found: 'on Tempestra' },
+  { id: 'rainbow', label: 'Star Blade', found: 'by beating Emperor Nox' },
+];
+/** The color to start a blade in: the Star Blade changes as it goes. */
+export const bladeColor = (c: string) => (c === 'rainbow' ? '#ff7af0' : c);
 
 export const VALLEY: GroundDef = {
   title: 'Get to your ship!',
@@ -92,7 +108,7 @@ export const CAPTAINS: BossDef[] = [
   {
     name: 'General Greevax', blade: '#4a9dff', blades: ['#5aff5a', '#4a9dff', '#5aff5a'], hp: 80, moves: ['combo', 'whirl', 'slam'], level: -3,
     look: { kind: 'cyborg', scale: 1.3, main: '#b8af9a', dark: '#2b2d33', trim: '#8f949c', eye: '#ffc21e', bulk: 1.12, cape: '#2a2a2e' },
-    line: 'Another lightsaber for my collection!',
+    line: 'There you are! Another lightsaber for my collection!',
     rage: 'You are good. But can you fight four?',
   },
   {
@@ -114,11 +130,12 @@ export const RAIDS: GroundDef[] = [
     title: 'Raid the Iron Shark', sub: 'Find the captain', theme: THEMES.shark, width: 14, tough: 1.1,
     rooms: [
       { len: 17, waves: [['guard', 'guard'], ['shooter', 'guard']] },
-      { len: 19, waves: [['shooter', 'shooter', 'guard']] },
+      { len: 19, waves: [['shooter', 'shooter', 'guard'], ['guard', 'guard', 'shooter']], beams: 4.5 },
       { len: 21, waves: [['guard', 'guard']], things: { kind: 'cage', n: 2 } },
       { len: 20, waves: [['shield', 'guard'], ['shield', 'shooter', 'guard']] },
       { len: 26, waves: [] },
     ],
+    metal: ['high', false, 'high', false], lift: 4, crystal: '#ff7a1e',
     boss: CAPTAINS[0], end: 'chest', goal: 'Open the treasure chest!',
   },
   {
@@ -127,20 +144,22 @@ export const RAIDS: GroundDef[] = [
       { len: 17, waves: [['drone', 'drone', 'guard'], ['guard', 'guard', 'shooter']] },
       { len: 20, waves: [['brute', 'shooter']] },
       { len: 22, waves: [['guard', 'shooter']], things: { kind: 'maker', n: 2 } },
-      { len: 20, waves: [['bomber', 'guard', 'guard'], ['bomber', 'shield', 'guard']] },
+      { len: 20, waves: [['bomber', 'guard', 'guard'], ['bomber', 'shield', 'guard']], beams: 4 },
       { len: 26, waves: [] },
     ],
+    metal: [false, 'high', false, 'high'], crystal: '#2effc0',
     boss: CAPTAINS[1], end: 'chest', goal: 'Open the treasure chest!',
   },
   {
     title: 'Raid the Night Hammer', sub: 'Find the captain', theme: THEMES.night, width: 14, tough: 1.4,
     rooms: [
       { len: 17, waves: [['guard', 'guard', 'shooter']] },
-      { len: 20, waves: [['drone', 'drone', 'drone'], ['brute', 'guard']] },
+      { len: 20, waves: [['drone', 'drone', 'drone'], ['brute', 'guard']], beams: 3.4 },
       { len: 22, waves: [['shooter', 'shield']], things: { kind: 'cage', n: 3 } },
       { len: 20, waves: [['knight'], ['bomber', 'shield', 'shooter'], ['knight', 'guard']] },
       { len: 26, waves: [] },
     ],
+    metal: ['high', 'high', false, 'high'], crystal: '#c8ff2e',
     boss: CAPTAINS[2], end: 'chest', goal: 'Open the treasure chest!',
   },
 ];
@@ -156,12 +175,13 @@ export const GIANT: GroundDef = {
   title: 'The giant ship', sub: `Fight your way to ${BOSS_NAME}`, theme: { ...THEMES.giant, specks: '#ff8a5a', speckRise: 0.4 }, width: 16, tough: 1.5,
   rooms: [
     { len: 18, waves: [['guard', 'guard', 'shooter'], ['guard', 'guard', 'guard']] },
-    { len: 18, waves: [['drone', 'drone', 'shooter'], ['shooter', 'shooter', 'guard']] },
+    { len: 18, waves: [['drone', 'drone', 'shooter'], ['shooter', 'shooter', 'guard']], beams: 3.4 },
     { len: 20, waves: [['brute', 'guard', 'guard'], ['brute', 'brute']] },
     { len: 23, waves: [['shield', 'bomber']], things: { kind: 'maker', n: 3 } },
     { len: 20, waves: [['knight', 'shooter'], ['shield', 'shield', 'bomber'], ['knight', 'knight']] },
     { len: 26, waves: [] },
   ],
+  metal: [false, 'high', false, 'high', false],
   boss: {
     name: BOSS_NAME, blade: '#ff2a2a', hp: 130, moves: ['combo', 'fan', 'slam'], level: 0, gun: true,
     look: { kind: 'human', scale: 1.22, main: '#26202c', dark: '#17141c', trim: '#4a4653', eye: '#ff3a2e', armor: true, bulk: 1.12, cape: '#5e1420', hood: '#1f1a26', horns: 2 },
@@ -199,7 +219,7 @@ export const PLANETS: Planet[] = [
     name: 'Glacius', colors: ['#d4ecf7', '#7fb2d6', '#b8e8ff'], ring: '#d8f2ff',
     theme: outdoor({ floor: '#dce8f0', floor2: '#b4cbdc', wall: '#8fa9bf', skyTop: '#3a5f94', skyLow: '#cfe6f5', fog: '#bcd5e6', sun: '#fff4e0', sunPower: 2.1, props: ['ice', 'pine', 'ice'], propColor: '#9fd4ee', accent: '#6cd8ff', ambient: '#a9c6e8', ambientLow: '#6a7f96', specks: '#ffffff', speckRise: -1.4 }),
     boss: boss(1, 'Frostbane', '#8fe6ff', ['combo', 'fan', 'charge'], { main: '#7f9bb5', dark: '#3b4c60', trim: '#cfe2ee', hood: '#5d7a94', cape: '#dbeaf4', spikes: '#bfeaff' }, 'It is cold here. Too cold for you!'),
-    prize: { name: 'Power Crystal', text: 'Every hit with your lightsaber is stronger.' },
+    prize: { name: 'Power Crystal', text: 'Every hit on a boss is stronger.' },
   },
   {
     name: 'Emberon', colors: ['#5a2a22', '#ff6a2a', '#ff8a4a'],
@@ -275,6 +295,7 @@ export function planetLevel(n: number): GroundDef {
       { len: 27, waves: [] },
     ],
     metal: [true, false, true, true],
+    crystal: ({ 0: '#f4f8ff', 2: '#2a50ff', 4: '#ff2ee0' } as Record<number, string>)[n],
     boss: p.boss,
     end: 'none',
     goal: '',
@@ -294,7 +315,7 @@ export const FINALE: GroundDef = {
     { len: 20, waves: [['brute', 'brute', 'knight'], ['knight', 'knight', 'knight']] },
     { len: 28, waves: [] },
   ],
-  metal: [true, false, true, false, true, false, true],
+  metal: ['high', false, true, false, 'high', false, true],
   boss: {
     name: `Dark ${BOSS_NAME}`, blade: '#ff1e1e', blades: ['#ff1e1e', '#ff1e1e', '#ff1e1e'], hp: 760, level: 10,
     moves: ['combo', 'whirl', 'slam', 'fan', 'rings', 'charge', 'meteors'],
@@ -308,7 +329,7 @@ export const FINALE: GroundDef = {
 
 export const arena = (): GroundDef => ({
   title: 'The arena', sub: 'How many waves can you beat?', theme: THEMES.giant, width: 19, tough: 1.1,
-  rooms: [{ len: 27, waves: [] }], endless: true, end: 'none', goal: '',
+  rooms: [{ len: 27, waves: [] }], endless: true, crystal: '#ff2020', end: 'none', goal: '',
 });
 /** Who comes in each arena wave. Every fifth wave is a boss. */
 export function arenaWave(w: number): Foe[] | BossDef {
@@ -320,12 +341,12 @@ export function arenaWave(w: number): Foe[] | BossDef {
   }
   const kinds: Foe[] = ['guard', 'shooter', 'drone', 'shield', 'bomber', 'brute', 'knight'];
   const open = Math.min(kinds.length, 2 + Math.floor(w / 1.6));
-  return Array.from({ length: Math.min(8, 2 + Math.floor(w / 3)) }, () => kinds[Math.floor(Math.random() * open)]);
+  return Array.from({ length: Math.min(9, 3 + Math.floor(w / 2)) }, () => kinds[Math.floor(Math.random() * open)]);
 }
 
 export const UPGRADES: Record<UpgradeId, { name: string; text: string; icon: 'heart' | 'hit' | 'block' | 'ship' }> = {
   heart: { name: 'Big Heart', text: 'Two more hearts.', icon: 'heart' },
-  saber: { name: 'Hot Blade', text: 'Your lightsaber hits harder.', icon: 'hit' },
+  saber: { name: 'Hot Blade', text: 'Your lightsaber hits bosses harder.', icon: 'hit' },
   guard: { name: 'Strong Guard', text: 'You can block a lot more, and perfect blocks are easier.', icon: 'block' },
   ship: { name: 'Super Lasers', text: 'Your spaceship shoots harder and is tougher.', icon: 'ship' },
 };

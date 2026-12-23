@@ -11,7 +11,15 @@ A new game opens with a story crawl, and every boss has a short entrance.
 5. **Ten planets, ten bosses**, each harder than the last. Every boss gives your lightsaber something new. Before every second planet there's a space battle with the fighters guarding it.
 6. **Chambu comes back**: after the tenth planet he returns as a four-armed machine on a second ship, with all three captains. Beating him wins a golden cape and three hearts. After that you can land anywhere and fight again.
 
-Levels mix waves of robots with two missions: free prisoners from cages, or break machines that keep making robots. Some robots carry a shield (block their hit or get behind them), throw bombs, or fight with a lightsaber. Leaving in the middle of a level keeps the room you reached.
+The lightsaber beats any robot in one hit. Only bosses take more. The Force throws robots away and sends their shots back.
+
+On ships some doors are hatches high in the wall: jump and cut them, then jump through. Laser beams sweep some rooms, and those need a jump too. The Iron Shark ends in an elevator (`src/lift.ts`): it falls, press up to stop it, cut through the roof, climb out, cut through the shaft wall, and General Greevax is waiting. Between the ships there's a speeder bike chase (`src/chase.ts`), which can be played again from the menu.
+
+Some levels hide a lightsaber crystal, which adds a color. **Lightsaber** on the title screen shows the ones found.
+
+Levels mix waves of robots with two missions: free prisoners from cages, or break machines that keep making robots. Some robots carry a shield (only the gun and the Force need to get around it), throw bombs, or fight with a lightsaber. Leaving in the middle of a level keeps the room you reached.
+
+**Battle** is Jedi against bad guys, first to 30 points, with bots, friends or both. Bad guys are a Golden Guard (strong shots and a shock staff) or a Shield Droid (rapid fire, a shield, and it rolls). One lightsaber hit beats any droid. When the Jedi are ahead, General Greevax joins the bad guys, and he takes many hits. One player makes a room and the others type its 4-digit number, also in the middle of a battle.
 
 **Arena** on the title screen has waves without end, a boss every fifth wave, and saves your record.
 
@@ -19,6 +27,7 @@ Fighting: bosses block most hits from the front. A block right at the white flas
 
 - `src/story.ts`: names, levels, bosses, planets and prizes. Change `BOSS_NAME` to respell Chambu; the captains are in `CAPTAINS`.
 - `src/ground.ts`: everything on foot. `src/training.ts`: the lessons. `src/space.ts`: flying.
+- `src/battle.ts`: the battle itself; every device moves its own fighter, the host plays the bots and keeps score. `src/match.ts`: the lobby and who plays what. `src/net/`: rooms and the direct link between devices (WebRTC, loaded only when needed). Firestore (`rog-rooms`) only introduces the devices to each other; its rules are in `apps/rog/firestore.rules`.
 - `src/models.ts`, `src/shapes.ts`, `src/places.ts`, `src/surfaces.ts`: characters, faces, ships, places and their textures, all made in code. `src/post.ts`: glow and color, switched off by itself on slow phones. `src/audio.ts`: sounds, and spoken lines through the browser's speech.
 - Progress is saved in localStorage. No database.
 

@@ -1,13 +1,17 @@
-// Joystick, four round buttons, keyboard and mouse, all read the same way.
-//   a: hit / shoot   b: block / boost   c: dodge   d: gun
+// Joystick, round buttons, keyboard and mouse, all read the same way.
+//   a: hit / shoot   b: block / boost   c: dodge   d: gun   j: jump   f: force   u: up, for the elevator
 
-export type Btn = 'a' | 'b' | 'c' | 'd';
+export const BTNS = ['a', 'b', 'c', 'd', 'j', 'f', 'u'] as const;
+export type Btn = (typeof BTNS)[number];
+const none = (): Record<Btn, boolean> => ({ a: false, b: false, c: false, d: false, j: false, f: false, u: false });
 
 const KEYS: Record<string, Btn> = {
   Space: 'a', KeyJ: 'a', Enter: 'a',
   ShiftLeft: 'b', ShiftRight: 'b', KeyK: 'b',
   KeyL: 'c', KeyE: 'c', KeyX: 'c',
-  KeyF: 'd', KeyQ: 'd', KeyI: 'd',
+  KeyF: 'd', KeyI: 'd',
+  KeyQ: 'j', KeyC: 'j', KeyU: 'j',
+  KeyR: 'f', KeyO: 'f',
 };
 const DIRS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
@@ -16,8 +20,8 @@ const DIRS: Record<string, [number, number]> = {
 
 export class Input {
   private keys = new Set<string>();
-  private touch: Record<Btn, boolean> = { a: false, b: false, c: false, d: false };
-  private mouse: Record<Btn, boolean> = { a: false, b: false, c: false, d: false };
+  private touch = none();
+  private mouse = none();
   private queue = new Set<Btn>();
   private stickId: number | null = null;
   private sx = 0;
@@ -72,7 +76,7 @@ export class Input {
     }
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    for (const b of ['a', 'b', 'c', 'd'] as const) {
+    for (const b of BTNS) {
       const el = document.querySelector<HTMLElement>(`#btn-${b}`)!;
       const up = () => {
         this.touch[b] = false;
@@ -97,6 +101,7 @@ export class Input {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (KEYS[e.code]) this.queue.add(KEYS[e.code]);
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.queue.add('u');
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -108,7 +113,7 @@ export class Input {
   reset() {
     this.keys.clear();
     this.queue.clear();
-    for (const b of ['a', 'b', 'c', 'd'] as const) this.touch[b] = this.mouse[b] = false;
+    for (const b of BTNS) this.touch[b] = this.mouse[b] = false;
   }
 
   /** Direction, at most 1 long. x: right, y: up the screen. */

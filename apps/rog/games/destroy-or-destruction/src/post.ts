@@ -1,6 +1,7 @@
 // The finishing touches on every frame: light that glows, and a camera-like picture.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -22,10 +23,28 @@ const Grade = {
     }`,
 };
 
+/** Only solid things get corner shadows, not glows, blades and beams. */
+class Corners extends GTAOPass {
+  private hidden: THREE.Object3D[] = [];
+  _overrideVisibility() {
+    this.scene.traverseVisible((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || !m.depthWrite)) this.hidden.push(o);
+    });
+    for (const o of this.hidden) o.visible = false;
+  }
+  _restoreVisibility() {
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
+  }
+}
+
 export class Post {
   private composer: EffectComposer;
   private pass: RenderPass;
   private bloom: UnrealBloomPass;
+  /** Soft shadows where things touch. Computers only: it draws everything twice. */
+  private corners: Corners;
   /** Off on phones that can't keep up. */
   on = true;
 
@@ -35,6 +54,11 @@ export class Post {
     this.pass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.38, 0.3, 1.3);
     this.composer.addPass(this.pass);
+    this.corners = new Corners(new THREE.Scene(), new THREE.PerspectiveCamera(), 4, 4);
+    this.corners.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1, scale: 1.25, samples: 12 });
+    this.corners.blendIntensity = 0.85;
+    this.corners.enabled = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    this.composer.addPass(this.corners);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(Grade));
@@ -45,10 +69,18 @@ export class Post {
     // glow is blurry anyway, so it is made at half size
     this.bloom.setSize((w * ratio) / 2, (h * ratio) / 2);
   }
+  get deep() {
+    return this.corners.enabled;
+  }
+  set deep(on: boolean) {
+    this.corners.enabled = on;
+  }
   render(scene: THREE.Scene, camera: THREE.Camera) {
     if (!this.on) return this.renderer.render(scene, camera);
     this.pass.scene = scene;
     this.pass.camera = camera;
+    this.corners.scene = scene;
+    this.corners.camera = camera as THREE.PerspectiveCamera;
     this.composer.render();
   }
 }
