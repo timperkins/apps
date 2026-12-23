@@ -40,7 +40,11 @@ export function hull(color: string): string {
 
 // ---------------------------------------------------------------- space
 
-const SURFACE: Record<string, Material> = { Mercury: 'moon', Mars: 'sand', 'the Moon': 'moon', Venus: 'mud' };
+const SURFACE: Record<string, Material> = {
+  Mercury: 'moon', Mars: 'sand', 'the Moon': 'moon', Venus: 'mud',
+  Io: 'sand', Europa: 'ice', Titan: 'mud', Triton: 'ice', Pluto: 'snow', Eris: 'ice', Ceres: 'rock', 'Planet Emerald': 'grass',
+  'Planet Ember': 'lava', 'Planet Frost': 'snow', 'Planet Dune': 'sand', 'Planet Iron': 'metal', 'Planet Violet': 'ice', 'Planet Gold': 'metal',
+};
 
 function gas(g: G, x: number, y: number, r: number, bands: string[], seed: number, storm?: string): void {
   g.save();

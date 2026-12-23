@@ -3,11 +3,11 @@ import { sfx, unlockAudio } from './audio';
 import { closeCamera, fallbackFaces, makeVariants, openCamera, snap } from './face';
 import qrcode from 'qrcode-generator';
 import { crew, type Member } from './crew';
-import { startDragons } from './dragons';
+import { LANDS, landAt, startDragons } from './dragons';
 import { cleanCode, MAX_PLAYERS } from './net';
-import { CHEST_COINS, startFlight } from './flight';
+import { FAR, chestCoins, startFlight } from './flight';
 import { realize, surfaces, urlOf } from './icons';
-import { tinted, type Material } from './real';
+import { blend, tinted, type Material } from './real';
 import { easel, printer, skyPicture, stall } from './scene';
 import { gameFinished, gameStarted } from './lab';
 import {
@@ -48,8 +48,18 @@ interface Save {
   /** Upgrade levels, 0 to MAX_LEVEL. */
   speed: number;
   strength: number;
-  /** Times you beat the Dragon King. */
+  life: number;
+  boots: number;
+  /** Dragon lands beaten. */
   wins: number;
+  /** Star coins caught in space. */
+  stars: number;
+  /** Launches with batteries. */
+  power: number;
+  /** Places landed on, counting every time. */
+  landings: number;
+  /** The mission you're on (MISSIONS). */
+  mission: number;
 }
 
 interface Theme {
@@ -86,6 +96,18 @@ const GROUND: Record<string, [Material, string]> = {
   Neptune: ['ice', '#4a68c8'],
 };
 
+/** The far places: the sky and the ground take the planet's own colors. */
+const FAR_GROUND: Material[] = ['sand', 'ice', 'mud', 'rock', 'ice', 'snow', 'ice', 'grass', 'lava', 'snow', 'sand', 'metal', 'ice', 'metal'];
+FAR.forEach((p, i) => {
+  THEMES[p.name] = {
+    sky: i < 7 ? ['#05070f', blend(p.dark, '#05070f', 0.45)] : [blend(p.dark, '#0a1030', 0.4), blend(p.color, '#ffffff', 0.45)],
+    ground: [p.color, blend(p.color, '#ffffff', 0.15)],
+    edge: p.dark,
+    stars: i < 7,
+  };
+  GROUND[p.name] = [FAR_GROUND[i], p.color];
+});
+
 function applyTheme(): void {
   const t = THEMES[save.base] ?? THEMES.Earth;
   const b = document.body.style;
@@ -103,10 +125,18 @@ const ENGINE_PRICE = 5;
 const BATTERY_PRICE = 2;
 const PRIZE = 10;
 /** Beating the Dragon King. */
-const BIG_PRIZE = 50;
-const MAX_LEVEL = 3;
+const bigPrize = (land: number) => 50 + land * 25;
+const MAX_LEVEL = 8;
 /** Cost of the next upgrade level. */
-const UPGRADE_PRICES = [8, 15, 25];
+const UPGRADE_PRICES = [8, 15, 25, 40, 60, 85, 115, 150];
+
+type Up = 'speed' | 'strength' | 'life' | 'boots';
+const UPGRADES: { key: Up; icon: string; name: string; got: string }[] = [
+  { key: 'speed', icon: '⚡', name: 'Faster rocket', got: 'Your rocket is faster! ⚡' },
+  { key: 'strength', icon: '💪', name: 'Stronger pilot', got: 'Your pilot is stronger! 💪' },
+  { key: 'life', icon: '❤️', name: 'More hearts', got: 'Two more hearts! ❤️' },
+  { key: 'boots', icon: '👟', name: 'Space boots', got: 'Your pilot runs faster! 👟' },
+];
 const PRINT_SECONDS = 10;
 const KEY = 'rocket-designer.v1';
 
@@ -132,7 +162,13 @@ function load(): Save {
     blackHole: false,
     speed: 0,
     strength: 0,
+    life: 0,
+    boots: 0,
     wins: 0,
+    stars: 0,
+    power: 0,
+    landings: 0,
+    mission: 0,
   };
   try {
     const raw = localStorage.getItem(KEY);
@@ -158,6 +194,59 @@ const coinsEl = document.querySelector<HTMLElement>('#coins')!;
 const partsEl = document.querySelector<HTMLElement>('#parts')!;
 const toastEl = document.querySelector<HTMLDivElement>('#toast')!;
 const flashEl = document.querySelector<HTMLDivElement>('#flash')!;
+
+interface Mission {
+  text: string;
+  pay: number;
+  goal: number;
+  have: () => number;
+}
+const far = () => save.unlocked.filter((n) => FAR.some((p) => p.name === n)).length;
+const ups = () => save.speed + save.strength + save.life + save.boots;
+/** One after the other, each pays coins. */
+const MISSIONS: Mission[] = [
+  { text: 'Launch your first rocket', pay: 5, goal: 1, have: () => save.launches },
+  { text: 'Open a treasure chest on 3 planets', pay: 10, goal: 4, have: () => save.unlocked.length },
+  { text: 'Catch 10 star coins in space', pay: 10, goal: 10, have: () => save.stars },
+  { text: 'Buy an upgrade', pay: 10, goal: 1, have: ups },
+  { text: 'Launch a power rocket', pay: 10, goal: 1, have: () => save.power },
+  { text: 'Open every chest near the Sun', pay: 25, goal: 10, have: () => save.unlocked.length - far() },
+  { text: 'Find the black hole', pay: 25, goal: 1, have: () => (save.blackHole ? 1 : 0) },
+  { text: `Beat ${LANDS[0].name}`, pay: 30, goal: 1, have: () => save.wins },
+  { text: 'Open the chests on Io and Europa', pay: 25, goal: 2, have: far },
+  { text: 'Launch 10 rockets', pay: 30, goal: 10, have: () => save.launches },
+  { text: 'Buy 6 upgrades', pay: 30, goal: 6, have: ups },
+  { text: `Beat ${LANDS[1].name}`, pay: 40, goal: 2, have: () => save.wins },
+  { text: 'Catch 50 star coins', pay: 40, goal: 50, have: () => save.stars },
+  { text: `Beat ${LANDS[2].name}`, pay: 50, goal: 3, have: () => save.wins },
+  { text: 'Open the chest on Pluto', pay: 50, goal: 1, have: () => (save.unlocked.includes('Pluto') ? 1 : 0) },
+  { text: 'Launch 6 power rockets', pay: 40, goal: 6, have: () => save.power },
+  { text: `Beat ${LANDS[3].name}`, pay: 60, goal: 4, have: () => save.wins },
+  { text: 'Land 60 times', pay: 50, goal: 60, have: () => save.landings },
+  { text: 'Buy 14 upgrades', pay: 60, goal: 14, have: ups },
+  { text: `Beat ${LANDS[4].name}`, pay: 70, goal: 5, have: () => save.wins },
+  { text: 'Launch 25 rockets', pay: 70, goal: 25, have: () => save.launches },
+  { text: `Beat ${LANDS[5].name}`, pay: 80, goal: 6, have: () => save.wins },
+  { text: 'Catch 150 star coins', pay: 80, goal: 150, have: () => save.stars },
+  { text: `Beat ${LANDS[6].name}`, pay: 90, goal: 7, have: () => save.wins },
+  { text: 'Find Planet Gold', pay: 100, goal: 1, have: () => (save.unlocked.includes('Planet Gold') ? 1 : 0) },
+  { text: `Beat ${LANDS[7].name}`, pay: 150, goal: 8, have: () => save.wins },
+];
+/** After the list: always one more dragon land. */
+const missionAt = (i: number): Mission =>
+  MISSIONS[i] ?? { text: `Beat ${landAt(save.wins).name} again`, pay: 100, goal: LANDS.length + 1 + i - MISSIONS.length, have: () => save.wins };
+
+/** Pays for a finished mission, one each time you come back to the field. */
+function checkMission(): void {
+  const m = missionAt(save.mission);
+  if (m.have() < m.goal) return;
+  save.mission++;
+  save.coins += m.pay;
+  persist();
+  hud();
+  sfx.ready();
+  toast(`🎯 Mission done: ${m.text}! +${m.pay} R`);
+}
 
 const COIN = '<span class="r">R</span>';
 const ENGINE_ICON = `<svg class="icon" viewBox="-22 -16 44 40">${engineShape()}</svg>`;
@@ -234,6 +323,7 @@ const NOT_YET: Record<Stage, string> = {
 };
 
 function showField(): void {
+  crew.land = save.wins;
   const html = STATIONS.map((s, i) => {
     const isNext = s.stage === save.stage;
     const done = ORDER.indexOf(s.stage) < ORDER.indexOf(save.stage);
@@ -262,9 +352,12 @@ function showField(): void {
      <div class="grass"></div>
      <div class="bubble">${carry}<p>${msg.replace(' R', ' ' + COIN)}</p></div>
      <div class="stations">${html}</div>
-     ${save.launches ? `<p class="launches">🚀 ${save.launches} launched</p>` : ''}`,
+     <div class="mission" id="mission"></div>`,
     'field',
   );
+  checkMission();
+  const mission = missionAt(save.mission);
+  $('#mission').innerHTML = `<span>🎯 ${mission.text}</span><b>${Math.min(mission.have(), mission.goal)}/${mission.goal}</b><em>+${mission.pay} ${COIN}</em>`;
   $$('.station').forEach((b) =>
     onTap(b, () => {
       const st = b.dataset.stage as Stage;
@@ -552,12 +645,12 @@ function showShop(): void {
        </div>
        <h3>Upgrades</h3>
        <div class="items upgrades">
-         <div class="item"><span class="big">⚡</span><b>Faster rocket</b><span class="lvl" data-lvl="speed"></span>
-           <button class="buy" data-up="speed"></button></div>
-         <div class="item"><span class="big">💪</span><b>Stronger pilot</b><span class="lvl" data-lvl="strength"></span>
-           <button class="buy" data-up="strength"></button></div>
+${UPGRADES.map(
+  (u) => `<div class="item"><span class="big">${u.icon}</span><b>${u.name}</b><span class="lvl" data-lvl="${u.key}"></span>
+           <button class="buy" data-up="${u.key}"></button></div>`,
+).join('')}
        </div>
-       <p class="hint">Stronger pilots get more hearts and hit dragons harder.</p>
+       <p class="hint">Hearts, boots and a strong pilot help in the dragon lands. A fast rocket gets you to the far planets.</p>
        <button class="grass-coins" id="grass" hidden>🍀 Look in the grass for coins</button>
        <button class="go" id="leave">Go to the launch pad ▶</button>
        <button class="back" id="back">✕ Back to the field</button></div>`,
@@ -570,9 +663,9 @@ function showShop(): void {
       b.disabled = save.coins < price;
     });
     $$<HTMLButtonElement>('[data-up]').forEach((b) => {
-      const key = b.dataset.up as 'speed' | 'strength';
+      const key = b.dataset.up as Up;
       const lvl = save[key];
-      $(`[data-lvl="${key}"]`).textContent = `${'★'.repeat(lvl)}${'☆'.repeat(MAX_LEVEL - lvl)}`;
+      $(`[data-lvl="${key}"]`).textContent = `Level ${lvl} of ${MAX_LEVEL}`;
       if (lvl >= MAX_LEVEL) {
         b.textContent = 'Max!';
         b.disabled = true;
@@ -591,13 +684,13 @@ function showShop(): void {
   refresh();
   $$<HTMLButtonElement>('[data-up]').forEach((b) =>
     onTap(b, () => {
-      const key = b.dataset.up as 'speed' | 'strength';
+      const key = b.dataset.up as Up;
       const lvl = save[key];
       if (lvl >= MAX_LEVEL || save.coins < UPGRADE_PRICES[lvl]) return;
       save.coins -= UPGRADE_PRICES[lvl];
       save[key]++;
       sfx.ready();
-      toast(key === 'speed' ? 'Your rocket is faster! ⚡' : 'Your pilot is stronger! 💪');
+      toast(UPGRADES.find((u) => u.key === key)!.got);
       persist();
       refresh();
     }),
@@ -734,17 +827,20 @@ function showLaunch(): void {
   }
 
   function reward(): void {
-    save.coins += PRIZE;
+    // A little more for every place you can build on.
+    const prize = PRIZE + Math.floor(save.unlocked.length / 2);
+    save.coins += prize;
     save.launches++;
+    if (d.kind === 'power') save.power++;
     save.stage = 'design';
     persist();
     hud();
     sfx.coin();
-    gameFinished('win', PRIZE);
+    gameFinished('win', prize);
     const panel = document.createElement('div');
     panel.className = 'win';
     panel.innerHTML = `<div class="win-card"><h2>Blast off!</h2>
-      <p class="prize">+${PRIZE} ${COIN}</p>
+      <p class="prize">+${prize} ${COIN}</p>
       <p>${d.name.trim() ? `${escapeHtml(d.name.trim())} is` : 'Your rocket is'} flying! Now you steer it.</p>
       <button class="go" id="steer">Steer it! 🕹️</button></div>`;
     app.append(panel);
@@ -764,7 +860,7 @@ function showFlight(): void {
     onUnlock: (name) => {
       unlocked.add(name);
       if (!save.unlocked.includes(name)) save.unlocked.push(name);
-      save.coins += CHEST_COINS;
+      save.coins += chestCoins(name);
       persist();
       hud();
     },
@@ -777,6 +873,18 @@ function showFlight(): void {
     onExit: showField,
     blackHole: save.blackHole,
     speed: save.speed,
+    wins: save.wins,
+    land: landAt(save.wins).name,
+    onStar: () => {
+      save.coins++;
+      save.stars++;
+      persist();
+      hud();
+    },
+    onLand: () => {
+      save.landings++;
+      persist();
+    },
     onAllPlanets: () => {
       save.blackHole = true;
       persist();
@@ -786,26 +894,41 @@ function showFlight(): void {
 }
 
 function showDragons(): void {
+  crew.land = save.wins;
   show('', 'flight dragons');
   cleanup = startDragons(app, save.design, {
     strength: save.strength,
+    life: save.life,
+    boots: save.boots,
     onExit: showField,
     onWin: () => {
-      save.coins += BIG_PRIZE;
+      const beaten = landAt(crew.land);
+      const prize = bigPrize(save.wins);
+      const places = FAR.slice(save.wins * 2, save.wins * 2 + 2).map((p) => p.name);
+      const last = save.wins === LANDS.length - 1;
+      save.coins += prize;
       save.wins++;
+      crew.land = save.wins;
       persist();
       show('', 'flight dragons');
       sfx.ready();
       sfx.coin();
       fireworks(8000);
-      gameFinished('win', BIG_PRIZE);
+      gameFinished('win', prize);
       const panel = document.createElement('div');
       panel.className = 'win';
-      panel.innerHTML = `<div class="win-card"><h2>YOU BEAT THE GAME! 🏆</h2>
-        <p>You beat every dragon and the Dragon King! 🐉👑</p>
-        <p class="prize">+${BIG_PRIZE} ${COIN}</p>
-        <button class="go" id="home">Fly home 🚀</button></div>`;
+      panel.innerHTML = `<div class="win-card"><h2>${last ? 'YOU BEAT THE GAME! 🏆' : `${beaten.name} is beaten! 🏆`}</h2>
+        <p>${last ? 'You beat every dragon king in all eight lands! 🐉👑' : `You beat the ${beaten.king}! 👑 Land ${Math.min(save.wins, LANDS.length)} of ${LANDS.length}.`}</p>
+        <p class="prize">+${prize} ${COIN}</p>
+        ${places.length ? `<p>🪐 New places to find in space: <b>${places.join(' and ')}</b>!</p>` : ''}
+        <p>Next the black hole goes to <b>${landAt(save.wins).name}</b>.</p>
+        <button class="go" id="next">Next dragon land ▶</button>
+        <button class="back" id="home">Fly home 🚀</button></div>`;
       app.append(panel);
+      onTap(panel.querySelector<HTMLElement>('#next')!, () => {
+        sfx.boom();
+        showDragons();
+      });
       onTap(panel.querySelector<HTMLElement>('#home')!, () => {
         sfx.tap();
         showField();
@@ -1061,3 +1184,5 @@ showField();
 document.documentElement.style.setProperty('--clouds', `url(${skyPicture()})`);
 surfaces({ steel: ['metal', '#b9c0c7'], paper: ['snow', '#ece7dc'], wood: ['wood', '#8a5f38'], dark: ['metal', '#3c434b'], cloth: ['cloth', '#c9b88e'] });
 realize();
+
+if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { __rd: { shop: showShop, dragons: showDragons, flight: showFlight } });

@@ -821,3 +821,7 @@ button, .mode, .outfit { border: 0; }
 .mode .mtext { opacity: 0.9; }
 .join input { border: 0; background: #fbf6ea; box-shadow: var(--sunk); }
 .goldicon { filter: sepia(0.8) saturate(2.4) hue-rotate(5deg); }
+
+.rebirth .rtitle small { font-size: 14px; opacity: 0.7; }
+#goal.ready { pointer-events: auto; cursor: pointer; animation: ready 1s infinite alternate; }
+@keyframes ready { to { filter: brightness(1.35); } }

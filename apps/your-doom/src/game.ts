@@ -1,5 +1,5 @@
 import { hasIcon, icon } from './icons';
-import { beast, blend, boulder, coin, fillOf, finish, fishy, glow, person, puff, shadow as softShadow, solid, tree as realTree, tube, type Look, type Material } from './real';
+import { beast, blend, boulder, coin, fillOf, finish, fishy, glow, person, puff, shadow as softShadow, solid, tree as realTree, tube, type Look, type BeastKind, type Material } from './real';
 import * as audio from './audio';
 import type { Input } from './input';
 import { OUTFITS, type Mode, type OutfitId } from './modes';
@@ -10,6 +10,9 @@ import { gameFinished } from './lab';
 // ---------------------------------------------------------------------------
 
 // Every sound goes through here so the host can pass it on to the devices that joined.
+import { goalAt, guardianHp, landAt, landHits, landPay, type Stat } from './lands';
+import { weather } from './levels';
+
 type SoundName = Exclude<keyof typeof audio, 'unlockAudio'>;
 let soundTap: ((name: SoundName) => void) | null = null;
 const sfx = new Proxy({ ...audio }, {
@@ -31,7 +34,6 @@ const WORLD = 23; // player is kept inside ±WORLD
 const BASE_CAPACITY = 10;
 const PRICE = 10;
 const LOGS_PER_TREE = 3;
-const HITS_PER_TREE = 3;
 const SPEED = 4.4;
 const PLAYER_R = 0.3;
 const MAX_QUEUE = 5;
@@ -61,6 +63,7 @@ const BELT_W = 0.5;
 type BaseId =
   | 'belt' | 'bag' | 'axe' | 'worker' | 'boots' | 'price' | 'crowd' | 'grow' | 'bigtree'
   // Second tier: each appears once the upgrade it follows is maxed out.
+  | 'cart' | 'laser' | 'robots' | 'rocketboots' | 'diamond'
   | 'beltspeed' | 'sled' | 'chainsaw' | 'crew' | 'skates' | 'royal' | 'market' | 'seeds' | 'megatree'
   // Only offered in one play mode.
   | 'lantern' | 'firebox' | 'lake' | 'rod' | 'wall' | 'guard' | 'dog' | 'reindeer' | 'fisher';
@@ -118,6 +121,8 @@ interface Boss {
   eatT: number;
   hitCD: number;
   flash: number;
+  /** The land's guardian, not just a raid. */
+  guardian?: boolean;
 }
 
 interface Guard {
@@ -217,33 +222,6 @@ interface Tree {
   grow: number;
   shake: number;
   golden?: boolean;
-}
-
-type Stat = 'trees' | 'sold' | 'upgrades' | 'golden' | 'hired' | 'earned' | 'belt' | 'escapes';
-interface Goal {
-  text: string;
-  stat: Stat;
-  target: number;
-  reward: number;
-}
-const GOALS: Goal[] = [
-  { text: 'Chop 3 trees', stat: 'trees', target: 3, reward: 20 },
-  { text: 'Sell 10 logs', stat: 'sold', target: 10, reward: 30 },
-  { text: 'Buy an upgrade', stat: 'upgrades', target: 1, reward: 30 },
-  { text: 'Chop a golden tree', stat: 'golden', target: 1, reward: 50 },
-  { text: 'Hire a woodcutter', stat: 'hired', target: 1, reward: 60 },
-  { text: 'Sell 50 logs', stat: 'sold', target: 50, reward: 100 },
-  { text: 'Get away from the wolf', stat: 'escapes', target: 1, reward: 80 },
-  { text: 'Build the wood belt', stat: 'belt', target: 1, reward: 100 },
-  { text: 'Earn 1,000 eeeddd', stat: 'earned', target: 1000, reward: 200 },
-  { text: 'Chop 3 golden trees', stat: 'golden', target: 3, reward: 200 },
-  { text: 'Sell 200 logs', stat: 'sold', target: 200, reward: 400 },
-];
-/** After the list runs out, keep going with ever bigger selling goals. */
-function goalAt(i: number): Goal {
-  if (i < GOALS.length) return GOALS[i];
-  const n = i - GOALS.length + 1;
-  return { text: `Sell ${200 + n * 150} logs`, stat: 'sold', target: 200 + n * 150, reward: 400 + n * 100 };
 }
 
 interface Wolf {
@@ -381,6 +359,8 @@ export interface Snapshot {
   money: number;
   stars: number;
   goal: number;
+  land: number;
+  base: Partial<Record<Stat, number>>;
   stats: Record<Stat, number>;
   upgrades: [number, number][];
   players: (Omit<Player, 'chopping'> & { chopping: boolean; hat: string; coat: string; hatStyle: HatStyle })[];
@@ -418,6 +398,8 @@ export interface GameHooks {
   onToast: (text: string) => void;
   onMoney: (value: number, bump: boolean) => void;
   onFirstMove: () => void;
+  /** The camp is in another land now. */
+  onLand: (land: number) => void;
 }
 
 function rng(seed: number) {
@@ -498,9 +480,17 @@ export class Game {
         ['market', 'Town market', 'crowd', [400]],
         ['seeds', 'Magic seeds', 'grow', [500]],
         ['megatree', 'Mega trees', 'bigtree', [800]],
+        // Third tier, for the later lands.
+        ['cart', 'Log cart', 'sled', [4000, 9000]],
+        ['laser', 'Laser saw', 'chainsaw', [5000, 12000]],
+        ['robots', 'Robot helpers', 'crew', [3000, 7000]],
+        ['rocketboots', 'Rocket boots', 'skates', [3500, 8000]],
+        ['diamond', 'Diamond wood', 'royal', [8000, 16000, 32000]],
       ] as [UpgradeId, string, UpgradeId, number[]][]
     ).map(([id, name, after, prices]) => {
-      const parent = this.baseUpgrades.find((u) => u.id === after)!;
+      // Third-tier upgrades sit on the pad of the first one in their line.
+      const first = { cart: 'bag', laser: 'axe', robots: 'worker', rocketboots: 'boots', diamond: 'price' } as Partial<Record<UpgradeId, UpgradeId>>;
+      const parent = this.baseUpgrades.find((u) => u.id === (first[id] ?? after))!;
       return { ...parent, id, name, after, prices, level: 0, paid: 0, payT: 0 };
     }),
     ...(
@@ -527,8 +517,11 @@ export class Game {
       return { ...u, id: `gold-${u.id}` as UpgradeId, name: `Golden ${u.name.toLowerCase()}`, after: u.id, prices, level: 0, paid: 0, payT: 0 };
     });
   private workers: Worker[] = [];
-  private stats: Record<Stat, number> = { trees: 0, sold: 0, upgrades: 0, golden: 0, hired: 0, earned: 0, belt: 0, escapes: 0 };
+  private stats: Record<Stat, number> = { trees: 0, sold: 0, upgrades: 0, golden: 0, hired: 0, earned: 0, belt: 0, escapes: 0, guardian: 0 };
   private goal = 0;
+  /** Which land the camp is in, and the stats when it got there. */
+  land = 0;
+  private base: Partial<Record<Stat, number>> = {};
   mode: Mode | null = null;
   paused = false;
   // Night
@@ -621,6 +614,8 @@ export class Game {
       this.money = Math.max(0, Number(data.money) || 0);
       this.goal = Math.max(0, Number(data.goal) || 0);
       for (const k of Object.keys(this.stats) as Stat[]) this.stats[k] = Math.max(0, Number(data.stats?.[k]) || 0);
+      this.land = Math.max(0, Math.floor(Number(data.land) || 0));
+      for (const k of Object.keys(this.stats) as Stat[]) this.base[k] = Math.max(0, Number(data.base?.[k]) || 0);
       this.stars = Math.max(0, Number(data.stars) || 0);
       if (typeof data.mode === 'string') this.mode = data.mode as Mode;
       if (Array.isArray(data.houses)) this.houseSave = data.houses.map((n: unknown) => Math.max(0, Number(n) || 0));
@@ -630,7 +625,9 @@ export class Game {
       this.lastChest = Number(data.lastChest) || 0;
       this.streak = Number(data.streak) || 0;
       for (const u of this.upgrades) {
-        const s = data.upgrades?.[u.id];
+        // Golden versions moved up when the third tier was added.
+        const old = { 'gold-cart': 'gold-sled', 'gold-laser': 'gold-chainsaw', 'gold-robots': 'gold-crew', 'gold-rocketboots': 'gold-skates', 'gold-diamond': 'gold-royal' } as Partial<Record<UpgradeId, string>>;
+        const s = data.upgrades?.[u.id] ?? data.upgrades?.[old[u.id] ?? ''];
         if (!s) continue;
         u.level = Math.max(0, Math.min(u.prices.length, Number(s.level) || 0));
         u.paid = Math.max(0, Number(s.paid) || 0);
@@ -652,6 +649,8 @@ export class Game {
           upgrades,
           goal: this.goal,
           stats: this.stats,
+          land: this.land,
+          base: this.base,
           mode: this.mode,
           stars: this.stars,
           houses: this.houses.map((h) => h.have),
@@ -696,16 +695,17 @@ export class Game {
   }
 
   private get capacity() {
-    return BASE_CAPACITY + this.lvl('bag') * BAG_STEP + this.lvl('sled') * 10 + this.lvl('reindeer') * 10;
+    return BASE_CAPACITY + this.lvl('bag') * BAG_STEP + this.lvl('sled') * 10 + this.lvl('cart') * 20 + this.lvl('reindeer') * 10;
   }
 
   private get chopInterval() {
     const saw = this.lvl('chainsaw');
-    return (saw > 0 ? [0.11, 0.08][saw - 1] : AXE_SPEED[this.lvl('axe')]) / this.starSpeed;
+    const laser = this.lvl('laser');
+    return (laser > 0 ? [0.055, 0.035][laser - 1] : saw > 0 ? [0.11, 0.08][saw - 1] : AXE_SPEED[this.lvl('axe')]) / this.starSpeed;
   }
 
   private get price() {
-    return PRICE + 5 * this.lvl('price') + 10 * this.lvl('royal');
+    return Math.round((PRICE + 5 * this.lvl('price') + 10 * this.lvl('royal') + 20 * this.lvl('diamond')) * landPay(this.land));
   }
 
   private get logsPerTree() {
@@ -717,11 +717,11 @@ export class Game {
   }
 
   private get workerCapacity() {
-    return WORKER_CAPACITY + 3 * this.lvl('crew');
+    return WORKER_CAPACITY + 3 * this.lvl('crew') + 6 * this.lvl('robots');
   }
 
   private get workerSpeed() {
-    return WORKER_SPEED * (1 + 0.35 * this.lvl('crew'));
+    return WORKER_SPEED * (1 + 0.35 * this.lvl('crew') + 0.4 * this.lvl('robots'));
   }
 
   private regrowTime() {
@@ -767,9 +767,55 @@ export class Game {
     this.checkGoal();
   }
 
+  /** How far along a goal is. In the later lands it counts from when you got there. */
+  private progress(stat: Stat) {
+    return Math.max(0, this.stats[stat] - (this.base[stat] ?? 0));
+  }
+
+  /** Every goal of this land is done and its guardian is beaten. */
+  get canTravel() {
+    return goalAt(this.land, this.goal) === null;
+  }
+
+  private showTravel() {
+    const next = landAt(this.land + 1);
+    this.hooks.onGoal(`Travel to ${next.name}!`, 1, 1, 0);
+  }
+
+  /** Move the camp to the next land. Upgrades and eeeddd come along. */
+  travel(): boolean {
+    if (!this.canTravel || this.role === 'guest') return false;
+    this.land++;
+    this.goal = 0;
+    this.base = { ...this.stats };
+    this.arrive();
+    for (const t of this.trees) Object.assign(t, { hp: landHits(this.land), stump: false, regrow: 0, grow: 1, shake: 0, golden: false });
+    this.wolf = null;
+    this.wolfT = 30;
+    this.goldenT = 12;
+    this.boss = null;
+    this.bossT = 60;
+    this.bossWarned = false;
+    for (const [i, q] of this.players.entries()) Object.assign(q, { x: i * 0.6, y: 1 });
+    const l = landAt(this.land);
+    this.hooks.onToast(`${l.name}! ${l.hello}`);
+    sfx.upgrade();
+    this.checkGoal();
+    this.save();
+    return true;
+  }
+
+  /** Things painted for the old land are painted again. */
+  private arrive() {
+    this.stamps.clear();
+    this.footprints = [];
+    this.hooks.onLand(this.land);
+  }
+
   private checkGoal() {
-    const g = goalAt(this.goal);
-    const cur = Math.min(g.target, this.stats[g.stat]);
+    const g = goalAt(this.land, this.goal);
+    if (!g) return this.showTravel();
+    const cur = Math.min(g.target, this.progress(g.stat));
     if (cur >= g.target) {
       this.goal++;
       this.hooks.onToast(`Goal done! +${g.reward} eeeddd`);
@@ -787,6 +833,7 @@ export class Game {
           onArrive: () => this.earn(amount, false),
         });
       }
+      if (this.canTravel) this.hooks.onToast(`${landAt(this.land).name} is done! Tap the goal to travel on!`);
       this.save();
       this.checkGoal();
       return;
@@ -902,7 +949,7 @@ export class Game {
   snapshot(): Snapshot {
     const trees: number[][] = [];
     this.trees.forEach((t, i) => {
-      if (!t.stump && t.hp === HITS_PER_TREE && t.grow >= 1 && !t.shake && !t.golden) return;
+      if (!t.stump && t.hp === landHits(this.land) && t.grow >= 1 && !t.shake && !t.golden) return;
       trees.push([i, t.hp, t.stump ? 1 : 0, t.regrow, t.grow, t.shake, t.golden ? 1 : 0]);
     });
     const snap: Snapshot = {
@@ -910,6 +957,8 @@ export class Game {
       money: this.money,
       stars: this.stars,
       goal: this.goal,
+      land: this.land,
+      base: this.base,
       stats: this.stats,
       upgrades: this.upgrades.map((u) => [u.level, u.paid]),
       players: this.players.map(({ chopping, look: _, ...p }) => ({ ...p, ...this.lookOf(p as Player), chopping: !!chopping })),
@@ -956,7 +1005,13 @@ export class Game {
       this.hooks.onMoney(this.money, bump);
     }
     this.stars = s.stars;
-    const goalChanged = s.goal !== this.goal || s.stats[goalAt(s.goal).stat] !== this.stats[goalAt(s.goal).stat];
+    const now = goalAt(s.land ?? 0, s.goal);
+    const goalChanged = s.goal !== this.goal || s.land !== this.land || (!!now && s.stats[now.stat] !== this.stats[now.stat]);
+    this.base = s.base ?? {};
+    if ((s.land ?? 0) !== this.land) {
+      this.land = s.land ?? 0;
+      this.arrive();
+    }
     this.goal = s.goal;
     this.stats = s.stats;
     if (goalChanged || !this.goalShown) this.showGoal();
@@ -992,7 +1047,7 @@ export class Game {
     const byIndex = new Map(s.trees.map((t) => [t[0], t]));
     this.trees.forEach((t, i) => {
       const d = byIndex.get(i);
-      t.hp = d ? d[1] : HITS_PER_TREE;
+      t.hp = d ? d[1] : landHits(this.land);
       t.stump = d ? !!d[2] : false;
       t.regrow = d ? d[3] : 0;
       t.grow = d ? d[4] : 1;
@@ -1057,8 +1112,9 @@ export class Game {
 
   private showGoal() {
     this.goalShown = true;
-    const g = goalAt(this.goal);
-    this.hooks.onGoal(g.text, Math.min(g.target, this.stats[g.stat]), g.target, g.reward);
+    const g = goalAt(this.land, this.goal);
+    if (!g) return this.showTravel();
+    this.hooks.onGoal(g.text, Math.min(g.target, this.progress(g.stat)), g.target, g.reward);
   }
 
   // --- Public API for the upgrades menu ---------------------------------------
@@ -1074,7 +1130,7 @@ export class Game {
       axe: () => 'Chop trees faster.',
       worker: (l) => `A helper who chops trees and brings the wood back. You have ${l} of ${this.upgrade('worker').prices.length}.`,
       boots: () => 'Walk 15% faster.',
-      price: (l) => `People pay ${PRICE + 5 * l} → ${PRICE + 5 * (l + 1)} eeeddd per log.`,
+      price: () => 'People pay more for every log.',
       crowd: () => 'Twice as many townspeople come to buy wood.',
       grow: () => 'Chopped trees grow back faster.',
       bigtree: () => `Every tree gives ${LOGS_PER_TREE + 1} logs.`,
@@ -1083,7 +1139,12 @@ export class Game {
       chainsaw: () => 'Chop trees super fast.',
       crew: () => 'Woodcutters walk faster and carry 3 more logs.',
       skates: () => 'Walk another 15% faster.',
-      royal: () => `People pay ${this.price} → ${this.price + 10} eeeddd per log.`,
+      royal: () => `People pay a lot more for every log (now ${this.price}).`,
+      cart: () => `Carry 20 more logs (now ${this.capacity}).`,
+      laser: () => 'Zzzap! Trees fall right over.',
+      robots: () => 'Woodcutters get robot arms: even faster, and 6 more logs.',
+      rocketboots: () => 'Walk another 15% faster. Whoosh!',
+      diamond: () => `Wood that sparkles. People pay far more (now ${this.price}).`,
       market: () => 'Even more townspeople come to buy.',
       seeds: () => 'Trees grow back almost right away.',
       megatree: () => `Every tree gives ${this.logsPerTree + 1} logs.`,
@@ -1191,7 +1252,7 @@ export class Game {
         const y = gy + (r() - 0.5) * 0.9;
         if (Math.max(Math.abs(x), Math.abs(y)) < CAMP + 2) continue;
         if (r() < 0.25) continue;
-        this.trees.push({ x, y, size: 0.85 + r() * 0.35, hp: HITS_PER_TREE, stump: false, regrow: 0, grow: 1, shake: 0 });
+        this.trees.push({ x, y, size: 0.85 + r() * 0.35, hp: landHits(this.land), stump: false, regrow: 0, grow: 1, shake: 0 });
       }
     }
     // Fence posts around the camp, leaving two gates on the far sides.
@@ -1304,7 +1365,7 @@ export class Game {
     let wx = (d.x / ISO_X + d.y / ISO_Y) / 2;
     let wy = (d.y / ISO_Y - d.x / ISO_X) / 2;
     const wl = Math.hypot(wx, wy) || 1;
-    const speed = SPEED * (1 + 0.15 * this.lvl('boots') + 0.15 * this.lvl('skates')) * this.starSpeed;
+    const speed = SPEED * (1 + 0.15 * this.lvl('boots') + 0.15 * this.lvl('skates') + 0.15 * this.lvl('rocketboots')) * this.starSpeed;
     wx = (wx / wl) * mag * speed * dt;
     wy = (wy / wl) * mag * speed * dt;
     const ox = p.x;
@@ -1780,7 +1841,7 @@ export class Game {
       this.customers.push({
         x: SPAWN.x,
         y: SPAWN.y,
-        want: 1 + Math.floor(Math.random() * 4),
+        want: 1 + Math.floor(Math.random() * 4) + Math.min(5, this.land),
         got: 0,
         incoming: 0,
         leaving: false,
@@ -1879,7 +1940,7 @@ export class Game {
 
   private goldTreeReward(t: Tree) {
     this.bump('golden');
-    this.texts.push({ x: t.x, y: t.y, z: 2.6, t: 0, text: 'GOLD! +100' });
+    this.texts.push({ x: t.x, y: t.y, z: 2.6, t: 0, text: `GOLD! +${10 * Math.round(10 * landPay(this.land))}` });
     this.shakeAmt = 0.45;
     for (let i = 0; i < 30; i++) {
       this.particles.push({
@@ -1895,7 +1956,7 @@ export class Game {
         y: s.y + (Math.random() - 0.5) * 40,
         t: -i * 0.05,
         dur: 0.7,
-        onArrive: () => this.earn(10, false),
+        onArrive: () => this.earn(Math.round(10 * landPay(this.land)), false),
       });
     }
   }
@@ -2019,13 +2080,13 @@ export class Game {
     }
   }
 
-  private drawWolf(w: { x: number; y: number; face: number; walk: number; state?: string }, scale = 1.4, fur = '#8a93a3') {
+  private drawWolf(w: { x: number; y: number; face: number; walk: number; state?: string }, scale = 1.4, fur = '#8a93a3', kind: BeastKind = 'dog') {
     const g = this.g;
     const u = this.S;
     const b = this.project(w.x, w.y, 0);
     softShadow(g, b.x, b.y, u * 0.5 * scale, u * 0.2 * scale, 0.55);
     const h = u * 0.5 * scale;
-    beast(g, b.x, b.y, h, 'dog', fur, { face: w.face, walk: w.walk, stride: 0.9 });
+    beast(g, b.x, b.y, h, kind, fur, { face: w.face, walk: w.walk, stride: 0.9 });
     if (w.state === 'chase' || w.state === 'boss') glow(g, b.x + w.face * h * 0.95, b.y - h * 1.38, h * 0.3, '#ff4a2a', 0.9);
     if (w.state === 'chase') {
       const s = this.project(w.x, w.y, 1.6);
@@ -2222,7 +2283,7 @@ export class Game {
         while (f.t >= 0.2 && f.fish > 0) {
           f.t -= 0.2;
           f.fish--;
-          const amount = Math.round(FISH_PRICE * this.starBoost);
+          const amount = Math.round(FISH_PRICE * landPay(this.land) * this.starBoost);
           this.texts.push({ x: f.x, y: f.y, z: 1.9, t: 0, text: `+${amount}` });
           const s = this.project(f.x, f.y, 1.4);
           this.coins.push({ x: s.x, y: s.y, t: 0, dur: 0.55, onArrive: () => this.earn(amount, false) });
@@ -2293,7 +2354,7 @@ export class Game {
     while (this.fishSellT >= 0.15 && this.fish > 0) {
       this.fishSellT -= 0.15;
       this.fish--;
-      const amount = Math.round(FISH_PRICE * this.starBoost);
+      const amount = Math.round(FISH_PRICE * landPay(this.land) * this.starBoost);
       this.texts.push({ x: p.x, y: p.y, z: 1.9, t: 0, text: `+${amount}` });
       const s = this.project(p.x, p.y, 1.4);
       this.coins.push({ x: s.x, y: s.y, t: 0, dur: 0.55, onArrive: () => this.earn(amount, false) });
@@ -2309,10 +2370,13 @@ export class Game {
 
   private updateBoss(dt: number) {
     for (const p of this.players) p.fighting = false;
-    if (this.mode !== 'boss') return;
+    // The guardian of the land comes when it's the last goal left, in every way to play.
+    const guardian = goalAt(this.land, this.goal)?.stat === 'guardian';
+    if (this.mode !== 'boss' && !guardian && !this.boss) return;
+    const who = landAt(this.land).guardian;
     const wall = this.lvl('wall');
     if (!this.boss) {
-      this.bossT -= dt;
+      this.bossT = guardian ? Math.min(12, this.bossT) - dt : this.bossT - dt;
       if (this.bossT < 8 && !this.bossWarned) {
         this.bossWarned = true;
         this.hooks.onToast('Something BIG is coming… 🐺');
@@ -2320,7 +2384,7 @@ export class Game {
       }
       if (this.bossT <= 0) {
         const gate = GATES[Math.floor(Math.random() * GATES.length)];
-        const max = Math.max(4, 12 - 3 * wall);
+        const max = guardian ? guardianHp(this.land) : Math.max(4, 12 - 3 * wall) * landPay(this.land);
         this.boss = {
           x: gate.outer.x * 1.9,
           y: gate.outer.y * 1.9,
@@ -2332,8 +2396,9 @@ export class Game {
           eatT: 0,
           hitCD: 0,
           flash: 0,
+          guardian,
         };
-        this.hooks.onToast('The BOSS WOLF is attacking! Fight it! 🐺');
+        this.hooks.onToast(guardian ? `The ${who.name} is here! Go and stand next to it to fight!` : 'The BOSS WOLF is attacking! Fight it! 🐺');
         sfx.howl();
         this.shakeAmt = 0.4;
       }
@@ -2385,7 +2450,7 @@ export class Game {
         if (p.hitT >= 0.35 / this.starSpeed) {
           p.hitT = 0;
           p.swing = 1;
-          this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw'));
+          this.hitBoss(1 + Math.floor(this.lvl('axe') / 2) + this.lvl('chainsaw') + 2 * this.lvl('laser'));
           if (!this.boss) return;
         }
       } else {
@@ -2452,14 +2517,16 @@ export class Game {
     this.bossT = 70 + Math.random() * 25;
     this.bossWarned = false;
     this.shakeAmt = 0.5;
-    this.hooks.onToast('You beat the Boss Wolf! +150 eeeddd 🏆');
+    const prize = 10 * Math.round((b.guardian ? 40 : 15) * landPay(this.land));
+    this.hooks.onToast(`You beat the ${b.guardian ? landAt(this.land).guardian.name : 'Boss Wolf'}! +${prize} eeeddd 🏆`);
     gameFinished('win');
     sfx.upgrade();
     this.bump('escapes');
     const s = this.project(b.x, b.y, 1.5);
     for (let i = 0; i < 10; i++) {
-      this.coins.push({ x: s.x + (Math.random() - 0.5) * 80, y: s.y + (Math.random() - 0.5) * 40, t: -i * 0.05, dur: 0.7, onArrive: () => this.earn(15, false) });
+      this.coins.push({ x: s.x + (Math.random() - 0.5) * 80, y: s.y + (Math.random() - 0.5) * 40, t: -i * 0.05, dur: 0.7, onArrive: () => this.earn(prize / 10, false) });
     }
+    if (b.guardian) this.bump('guardian');
   }
 
   // --- Build the town ----------------------------------------------------------
@@ -2859,7 +2926,10 @@ export class Game {
     }
     const b = this.boss;
     if (b && this.onScreen(b.x, b.y)) {
-      items.push({ key: b.x + b.y, draw: () => this.drawWolf({ ...b, state: 'boss' }, 3.2, b.flash > 0 ? '#ffffff' : '#5d6575') });
+      items.push({ key: b.x + b.y, draw: () => {
+        const who = b.guardian ? landAt(this.land).guardian : landAt(0).guardian;
+        this.drawWolf({ ...b, state: 'boss' }, 3.2, b.flash > 0 ? '#ffffff' : who.color, who.kind);
+      } });
     }
     for (const gd of this.guards) {
       if (!this.onScreen(gd.x, gd.y)) continue;
@@ -2933,7 +3003,7 @@ export class Game {
       const s = this.project(LAKE.x, LAKE.y, 0.6);
       if (this.onScreen(LAKE.x, LAKE.y, 6)) small(s.x, s.y - u * 0.8, this.lvl('lake') ? '🎣 Stand on a hole to fish' : '🔒 Ice fishing: buy it in Upgrades');
       const fc = this.project((FISH_DROP.x0 + FISH_DROP.x1) / 2, (FISH_DROP.y0 + FISH_DROP.y1) / 2, 0.9);
-      small(fc.x, fc.y, `Sell fish: ${Math.round(FISH_PRICE * this.starBoost)} each`);
+      small(fc.x, fc.y, `Sell fish: ${Math.round(FISH_PRICE * landPay(this.land) * this.starBoost)} each`);
       if (this.fishT > 0) {
         const p = this.project(this.player.x, this.player.y, 2.2);
         g.beginPath();
@@ -2959,7 +3029,7 @@ export class Game {
       const h = u * 0.2;
       this.roundRect(s.x - w / 2 - 2, s.y - h / 2 - 2, w + 4, h + 4, h, 'rgba(43,47,58,0.85)');
       this.roundRect(s.x - w / 2, s.y - h / 2, (w * Math.max(0, b.hp)) / b.max, h, h / 2, '#e0452f');
-      small(s.x, s.y - u * 0.35, 'BOSS WOLF');
+      small(s.x, s.y - u * 0.35, b.guardian ? landAt(this.land).guardian.name : 'BOSS WOLF');
     }
     if (this.mode === 'chest' && !this.chest) {
       const left = Math.max(0, CHEST_EVERY - (Date.now() - this.lastChest));
@@ -2977,7 +3047,7 @@ export class Game {
         t.regrow -= dt;
         if (t.regrow <= 0 && this.players.every((p) => Math.hypot(p.x - t.x, p.y - t.y) > 1)) {
           t.stump = false;
-          t.hp = HITS_PER_TREE;
+          t.hp = landHits(this.land);
           t.grow = 0;
         }
       } else if (t.grow < 1) {
@@ -3255,7 +3325,8 @@ export class Game {
     this.player = this.me;
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = this.ground('snow', '#f4f8fd', 5);
+    const land = landAt(this.land);
+    g.fillStyle = this.ground(land.ground, land.color, 5);
     g.fillRect(0, 0, this.w, this.h);
 
     if (this.shakeAmt > 0) {
@@ -3322,7 +3393,8 @@ export class Game {
 
   private drawGround() {
     const g = this.g;
-    // Snow patches give the white ground some texture.
+    const land = landAt(this.land);
+    // Hollows and crests give the ground some texture.
     for (const s of this.patches) {
       if (!this.onScreen(s.x, s.y, 4)) continue;
       const c = this.project(s.x, s.y, 0);
@@ -3330,8 +3402,8 @@ export class Game {
       g.translate(c.x, c.y);
       g.scale(1, 0.55);
       // drifts: a blue hollow and the bright crest beside it
-      if (s.tone < 0.6) puff(g, 0, 0, s.r * 1.7 * this.S, '#8fa9c8', 0.26);
-      else puff(g, 0, 0, s.r * 1.5 * this.S, '#ffffff', 0.6);
+      if (s.tone < 0.6) puff(g, 0, 0, s.r * 1.7 * this.S, land.dark, 0.26);
+      else puff(g, 0, 0, s.r * 1.5 * this.S, land.light, this.land % 8 ? 0.35 : 0.6);
       g.restore();
     }
     // Camp dirt.
@@ -3354,7 +3426,7 @@ export class Game {
       const [x, y] = [[q, -1], [1, q], [q, 1], [-1, q]][side];
       if (Math.abs(q) < 0.2 && (side === 0 || side === 3)) continue;
       const c = P(x * e, y * e);
-      puff(g, c.x, c.y, this.S * (0.62 + ((k * 7) % 5) * 0.09), '#f2f7fc', 0.85);
+      puff(g, c.x, c.y, this.S * (0.62 + ((k * 7) % 5) * 0.09), this.land % 8 ? land.color : '#f2f7fc', 0.85);
     }
     for (let k = 0; k < 16; k++) {
       const c = P(Math.sin(k * 5.1) * 5, Math.cos(k * 3.7) * 5);
@@ -3506,14 +3578,15 @@ export class Game {
     const foot = this.project(t.x, t.y, 0);
     const h = this.S * 2.9 * k;
     const seed = Math.abs(Math.round(t.x * 7 + t.y * 13)) % 4;
+    const { tree: kind, tint } = landAt(this.land);
     if (t.golden) {
-      g.drawImage(goldTree(seed), foot.x - h * 0.4, foot.y - h * 0.98, h * 0.8, h);
+      g.drawImage(goldTree(seed, kind), foot.x - h * 0.4, foot.y - h * 0.98, h * 0.8, h);
       glow(g, foot.x, foot.y - h * 0.45, h * 0.7, '#ffd86a', 0.3);
     } else if (t.grow >= 1) {
       // A few sizes are enough for a whole forest.
       const s = Math.max(0.1, Math.round(k * 10) / 10);
-      this.stampAt(`tree${seed}|${s}`, t.x, t.y, 2.6 * s, 3 * s, () => realTree(this.g, foot.x, foot.y + s * 0.05 * this.S, this.S * 2.9 * s, seed, 'snowpine'));
-    } else realTree(g, foot.x, foot.y + h * 0.02, h, seed, 'snowpine');
+      this.stampAt(`tree${seed}|${s}`, t.x, t.y, 2.6 * s, 3 * s, () => realTree(this.g, foot.x, foot.y + s * 0.05 * this.S, this.S * 2.9 * s, seed, kind, tint[0], tint[1]));
+    } else realTree(g, foot.x, foot.y + h * 0.02, h, seed, kind, tint[0], tint[1]);
     g.restore();
     if (t.golden) {
       for (let k2 = 0; k2 < 4; k2++) {
@@ -3567,6 +3640,7 @@ export class Game {
     const h = Math.round(p.h * 12) / 12;
     this.stampAt(`post${h}`, p.x, p.y, 0.8, h + 0.4, () => {
       this.cylinder(p.x, p.y, 0, 0.2, h, '#a87448', '#5a3a1e', WOOD, RING);
+      if (landAt(this.land).tree !== 'snowpine') return;
       // Snow on top.
       const t = this.project(p.x, p.y, h);
       solid(this.g, tube([[t.x - this.S * 0.13, t.y - this.S * 0.02], [t.x + this.S * 0.12, t.y - this.S * 0.02]], [this.S * 0.12, this.S * 0.12]), '#f4f8fc', this.S * 0.05, 0.1);
@@ -4027,6 +4101,10 @@ export class Game {
 
   private drawSnowfall() {
     const g = this.g;
+    if (this.land % 8) {
+      weather(g, this.w, this.h, this.time, landAt(this.land).mood, 0, 0.4);
+      return;
+    }
     g.fillStyle = 'rgba(255,255,255,0.85)';
     const storm = this.nightDark() > 0.3;
     for (const pass of storm ? [0, 0.37, 0.71] : [0]) {
@@ -4074,15 +4152,16 @@ export class Game {
   }
 }
 
-const goldTrees: HTMLCanvasElement[] = [];
-/** A snowy fir turned to gold, needles and all. */
-function goldTree(seed: number) {
-  if (!goldTrees[seed]) {
+const goldTrees: Record<string, HTMLCanvasElement> = {};
+/** A tree turned to gold, needles and all. */
+function goldTree(seed: number, kind: 'broad' | 'pine' | 'snowpine' | 'palm') {
+  const key = `${kind}${seed}`;
+  if (!goldTrees[key]) {
     const c = document.createElement('canvas');
     c.width = 320;
     c.height = 400;
     const g = c.getContext('2d')!;
-    const draw = () => realTree(g, 160, 398, 400, seed, 'snowpine');
+    const draw = () => realTree(g, 160, 398, 400, seed, kind);
     draw();
     g.globalCompositeOperation = 'color';
     g.fillStyle = '#f0b01c';
@@ -4092,9 +4171,9 @@ function goldTree(seed: number) {
     g.fillRect(0, 0, 320, 400);
     g.globalCompositeOperation = 'destination-in';
     draw();
-    goldTrees[seed] = c;
+    goldTrees[key] = c;
   }
-  return goldTrees[seed];
+  return goldTrees[key];
 }
 
 function paintAxe(g: CanvasRenderingContext2D, u: number) {

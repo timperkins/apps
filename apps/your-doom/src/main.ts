@@ -1,5 +1,6 @@
 import './style.css';
 import { Game, type UpgradeId } from './game';
+import { LANDS, landAt } from './lands';
 import { MODES, type Mode, type OutfitId } from './modes';
 import { Input } from './input';
 import { gameStarted } from './lab';
@@ -17,6 +18,7 @@ const hint = document.querySelector<HTMLDivElement>('#hint')!;
 const moneyEl = document.querySelector<HTMLDivElement>('#money')!;
 const moneyNum = document.querySelector<HTMLSpanElement>('#moneyNum')!;
 
+const goalEl = document.querySelector<HTMLDivElement>('#goal')!;
 const goalLabel = document.querySelector<HTMLSpanElement>('#goalLabel')!;
 const goalReward = document.querySelector<HTMLSpanElement>('#goalReward')!;
 const goalBar = document.querySelector<HTMLElement>('#goalBar')!;
@@ -33,6 +35,9 @@ function showToast(text: string) {
 
 const touchFirst = matchMedia('(pointer: coarse)').matches;
 hint.textContent = touchFirst ? 'Drag anywhere to walk' : 'WASD or arrow keys to walk';
+
+/** The land is on the chip next to the mode once the page is set up. */
+let landReady = false;
 
 const input = new Input(canvas);
 const game = new Game(canvas, input, {
@@ -52,10 +57,14 @@ const game = new Game(canvas, input, {
   onFirstMove: () => hint.classList.add('hide'),
   onGoal: (text, cur, target, reward) => {
     goalLabel.textContent = target > 1 ? `${text}  ${cur.toLocaleString()}/${target.toLocaleString()}` : text;
-    goalReward.textContent = `+${reward}`;
+    goalReward.textContent = reward ? `+${reward.toLocaleString()}` : 'GO!';
+    goalEl.classList.toggle('ready', !reward);
     goalBar.style.width = `${(cur / target) * 100}%`;
   },
   onToast: (text) => showToast(text),
+  onLand: () => {
+    if (landReady && game.mode) showMode(game.mode);
+  },
 }, { guest: joining });
 
 // Upgrades menu.
@@ -81,6 +90,11 @@ const icons: Partial<Record<UpgradeId, string>> = {
   market: '🏪',
   seeds: '🪄',
   megatree: '🌳',
+  cart: '🛒',
+  laser: '⚡',
+  robots: '🤖',
+  rocketboots: '🚀',
+  diamond: '💎',
   lantern: '🏮',
   firebox: '📦',
   lake: '🎣',
@@ -96,7 +110,29 @@ const extra = document.querySelector<HTMLDivElement>('#extra')!;
 /** Mode-specific sections at the top of the menu: outfits and rebirth. */
 function renderExtra() {
   extra.innerHTML = '';
-  if (game.role === 'guest') return; // outfits and rebirth belong to the host's save
+  if (game.role === 'guest') return; // travel, outfits and rebirth belong to the host's save
+  const here = landAt(game.land);
+  const next = landAt(game.land + 1);
+  const trip = document.createElement('div');
+  trip.className = 'rebirth travel';
+  trip.innerHTML = `
+    <div class="rtitle">${here.emoji} ${here.name} <small>land ${(game.land % LANDS.length) + 1} of ${LANDS.length}</small></div>
+    <div class="desc">${
+      game.canTravel
+        ? `All goals done! Move your camp to ${next.emoji} ${next.name}. You keep everything you bought, and wood sells for more there.`
+        : `Finish the goals and beat the ${here.guardian.name} to move on to ${next.emoji} ${next.name}.`
+    }</div>`;
+  if (game.canTravel) {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'buy';
+    go.textContent = `Travel to ${next.name}`;
+    go.addEventListener('click', () => {
+      if (game.travel()) menu.hidden = true;
+    });
+    trip.appendChild(go);
+  }
+  extra.appendChild(trip);
   if (game.mode === 'outfits') {
     const money = game.eeeddd;
     const h = document.createElement('h3');
@@ -176,6 +212,9 @@ setInterval(() => {
 }, 600);
 
 document.querySelector('#menuBtn')!.addEventListener('click', openMenu);
+goalEl.addEventListener('click', () => {
+  if (game.canTravel) openMenu();
+});
 document.querySelector('#menuClose')!.addEventListener('click', () => (menu.hidden = true));
 menu.addEventListener('click', (e) => {
   if (e.target === menu) menu.hidden = true;
@@ -215,7 +254,8 @@ const menuBtn = document.querySelector<HTMLButtonElement>('#menuBtn')!;
 
 function showMode(m: Mode) {
   const info = MODES.find((x) => x.id === m)!;
-  modeChip.textContent = `${info.emoji} ${info.name}`;
+  landReady = true;
+  modeChip.textContent = `${landAt(game.land).emoji} ${landAt(game.land).name} · ${info.name}`;
   modeChip.hidden = false;
   menuBtn.textContent = m === 'outfits' ? '🎩 Shop' : '⬆ Upgrades';
   starsEl.hidden = m !== 'rebirth';
@@ -369,7 +409,7 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 
-if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
+if (import.meta.env.DEV || new URLSearchParams(location.search).has("debug")) (window as unknown as { game: Game }).game = game;
 
 surfaces({ wood: ['wood', '#7d5534'], plank: ['wood', '#b98d5c'], paper: ['snow', '#e9dfca'], snow: ['snow', '#eef4fa'] });
 realize();

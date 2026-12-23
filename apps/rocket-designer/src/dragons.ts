@@ -3,7 +3,8 @@
 // arrow keys) and the pilot blasts the nearest dragon by itself. Strength
 // upgrades (bought in the shop) give more hearts and harder blasts. Green
 // dragons chase you, blue ice dragons zoom, red fire dragons spit fireballs.
-// Beat them all and the Dragon King comes. Beat him and you beat the game.
+// Beat every wave and the land's king comes. Beat him and the black hole takes
+// you to the next land (LANDS), with new dragons, new weather and a new king.
 //
 // Playing together (crew.ts), everyone in the land fights the same dragons:
 // the host's DragonWorld runs them and sends the others a snapshot many times
@@ -13,18 +14,23 @@ import { sfx } from './audio';
 import { crew, type Member } from './crew';
 import { icon } from './icons';
 import { boulder, fillOf, finish, fire, glow, person, puff, shadow, tree as realTree } from './real';
+import { weather, type Mood } from './levels';
 import { rocketSvg, type Design } from './rocket';
 import { drawDragonBody, drawFlowers } from './scene';
 
 export interface DragonOpts {
-  /** Strength upgrade level, 0 to 3: +1 heart and +1 blast power each. */
+  /** Strength upgrade level: +1 heart and +1 blast power each. */
   strength: number;
+  /** Life upgrade level: +2 hearts each. */
+  life: number;
+  /** Boots upgrade level: runs 8% faster each. */
+  boots: number;
   onWin(): void;
   onExit(): void;
 }
 
-type Kind = 'green' | 'blue' | 'red' | 'king';
-const KIND_LIST: Kind[] = ['green', 'blue', 'red', 'king'];
+type Kind = 'green' | 'blue' | 'red' | 'king' | 'storm' | 'stone' | 'baby';
+const KIND_LIST: Kind[] = ['green', 'blue', 'red', 'king', 'storm', 'stone', 'baby'];
 
 interface KindInfo {
   name: string;
@@ -41,10 +47,45 @@ const KINDS: Record<Kind, KindInfo> = {
   blue: { name: 'Ice dragon', hp: 3, size: 0.9, speed: 3.2, body: '#4aa8e8', belly: '#d4f1ff', wing: '#2c6fb0' },
   red: { name: 'Fire dragon', hp: 6, size: 1.15, speed: 1.2, body: '#e0453a', belly: '#ffc27a', wing: '#9c2a22' },
   king: { name: 'Dragon King', hp: 40, size: 2.4, speed: 1.4, body: '#7a3fd8', belly: '#ffd23f', wing: '#4a1f9a' },
+  storm: { name: 'Storm dragon', hp: 7, size: 1.05, speed: 2.4, body: '#5a5f9c', belly: '#ffe36a', wing: '#2f3566' },
+  stone: { name: 'Stone dragon', hp: 16, size: 1.5, speed: 0.9, body: '#8d867a', belly: '#d8cdb8', wing: '#5b554c' },
+  baby: { name: 'Baby dragon', hp: 1, size: 0.55, speed: 2.6, body: '#e88ac0', belly: '#ffe3f1', wing: '#b0508a' },
 };
 
-/** The dragons in the land, before the Dragon King comes. */
-const WAVE: Kind[] = ['green', 'green', 'green', 'blue', 'blue', 'red', 'red'];
+export interface Land {
+  name: string;
+  /** What the pilot says on the way in. */
+  hello: string;
+  king: string;
+  kingHp: number;
+  /** The king's body, belly and wings. */
+  colors: [string, string, string];
+  /** How the king attacks: a fan of fire, a ring all around, a charge, or calling babies. */
+  trick: 'fan' | 'ring' | 'charge' | 'babies';
+  ground: string;
+  edge: string;
+  trees: 'broad' | 'pine' | 'none';
+  mood: Mood;
+  /** Each wave of dragons, one letter each: g, b (ice), r (fire), s (storm), t (stone), y (baby). */
+  waves: string[];
+}
+
+export const LANDS: Land[] = [
+  { name: 'Dragon Meadow', hello: 'a grassy land full of DRAGONS!', king: 'Dragon King', kingHp: 50, colors: ['#7a3fd8', '#ffd23f', '#4a1f9a'], trick: 'fan', ground: '#c4e284', edge: '#7a9a54', trees: 'broad', mood: 'day', waves: ['gggbbrr', 'ggbbrryyy', 'gggbbrrryy'] },
+  { name: 'Frozen Peaks', hello: 'a freezing land of ice dragons!', king: 'Ice Queen', kingHp: 130, colors: ['#8fdcf5', '#ffffff', '#3a86c0'], trick: 'ring', ground: '#eef6ff', edge: '#b4cbe0', trees: 'pine', mood: 'snow', waves: ['bbbbg', 'bbbbryyy', 'bbbbbrr', 'bbbbbbrrryyy'] },
+  { name: 'Dragon Desert', hello: 'a hot desert with stone dragons!', king: 'Sand Crusher', kingHp: 230, colors: ['#c98d3c', '#ffe9b0', '#7e5118'], trick: 'charge', ground: '#f0cf8e', edge: '#c79a58', trees: 'none', mood: 'sand', waves: ['tggg', 'trrgg', 'ttrryyyy', 'tttrrrgg'] },
+  { name: 'Thunder Forest', hello: 'a dark forest where storm dragons live!', king: 'Thunder Lord', kingHp: 340, colors: ['#3d4aa8', '#fff27a', '#1f2766'], trick: 'fan', ground: '#8fb06a', edge: '#4f6a3c', trees: 'pine', mood: 'storm', waves: ['sssgg', 'ssbbbt', 'ssssrryy', 'sssssttbb'] },
+  { name: 'Baby Dragon Nest', hello: 'the nest, with SO many baby dragons!', king: 'Mother Dragon', kingHp: 460, colors: ['#d8589c', '#ffe0ef', '#8a2a60'], trick: 'babies', ground: '#d8dc8c', edge: '#9a9a50', trees: 'broad', mood: 'dawn', waves: ['yyyyyyyyyy', 'yyyyyyyyttr', 'yyyyyyyyssrr', 'yyyyyyyyyyttrr'] },
+  { name: 'Lava Land', hello: 'a burning land where fire dragons live!', king: 'Lava Emperor', kingHp: 620, colors: ['#3a1512', '#ff8a1e', '#a01c0c'], trick: 'ring', ground: '#a87a60', edge: '#6a4234', trees: 'none', mood: 'embers', waves: ['rrrrr', 'rrrrttg', 'rrrrrttss', 'rrrrrrrtttss'] },
+  { name: 'Moonlight Ruins', hello: 'a spooky land where it is always night!', king: 'Shadow King', kingHp: 800, colors: ['#22232e', '#9a7aff', '#0e0e16'], trick: 'charge', ground: '#8f9cb0', edge: '#56607a', trees: 'pine', mood: 'night', waves: ['ssssbbb', 'ttssrrbb', 'tttssssyyyy', 'ttttssssrrbb'] },
+  { name: 'Golden Kingdom', hello: 'the golden land of the greatest dragon of all!', king: 'Golden Emperor', kingHp: 1050, colors: ['#e8b52a', '#fff6cc', '#a06a08'], trick: 'babies', ground: '#f2dc8c', edge: '#c0a04a', trees: 'broad', mood: 'dusk', waves: ['ttssrr', 'ttssrrbbgg', 'tttsssrrr', 'ttttssssrryy', 'tttttsssssrrrr'] },
+];
+const LETTER: Record<string, Kind> = { g: 'green', b: 'blue', r: 'red', s: 'storm', t: 'stone', y: 'baby' };
+export const landAt = (n: number): Land => LANDS[n % LANDS.length];
+/** Dragons get tougher in each land, and a lot tougher the second time round. */
+const toughness = (n: number) => 1 + (n % LANDS.length) * 0.75 + Math.floor(n / LANDS.length) * 3;
+const hpOf = (kind: Kind, land: number) =>
+  kind === 'king' ? Math.round(landAt(land).kingHp * (1 + Math.floor(land / LANDS.length) * 1.2)) : kind === 'baby' ? 1 + Math.floor(land / 3) : Math.round(KINDS[kind].hp * toughness(land));
 
 const WORLD = 1300; // the land goes from -WORLD to WORLD both ways
 /** Where pilots start and come back to, next to the parked rocket. */
@@ -79,6 +120,7 @@ export type DragonEvent =
   | { e: 'ouch'; id: string }
   | { e: 'fire' }
   | { e: 'king' }
+  | { e: 'wave'; n: number }
   | { e: 'win' };
 
 /** The dragon land as sent to guests: numbers only, to keep it small. */
@@ -89,6 +131,9 @@ export interface Snapshot {
   s: number[][];
   /** The Dragon King has come. */
   k: boolean;
+  /** Which land, and which wave of it. */
+  l?: number;
+  w?: number;
 }
 
 interface WPlayer {
@@ -111,11 +156,17 @@ export class DragonWorld {
   kingCame = false;
   /** The Dragon King is beaten. */
   over = false;
+  wave = 0;
   private players = new Map<string, WPlayer>();
   private events: DragonEvent[] = [];
 
-  constructor() {
-    this.dragons = WAVE.map((k) => this.spawn(k));
+  constructor(readonly land = 0) {
+    this.nextWave();
+  }
+
+  private nextWave(): void {
+    for (const c of landAt(this.land).waves[this.wave]) this.dragons.push(this.spawn(LETTER[c]));
+    this.wave++;
   }
 
   private spawn(kind: Kind, at?: { x: number; y: number }): Dragon {
@@ -125,9 +176,9 @@ export class DragonWorld {
       do {
         x = (Math.random() * 2 - 1) * (WORLD - 150);
         y = (Math.random() * 2 - 1) * (WORLD - 150);
-      } while (Math.hypot(x - START.x, y - START.y) < 600);
+      } while (Math.hypot(x - START.x, y - START.y) < 600 || [...this.players.values()].some((p) => Math.hypot(x - p.x, y - p.y) < 500));
     }
-    return { kind, x, y, vx: 0, vy: 0, hp: KINDS[kind].hp, hit: 0, t: Math.random() * 10, face: 1 };
+    return { kind, x, y, vx: 0, vy: 0, hp: hpOf(kind, this.land), hit: 0, t: Math.random() * 10, face: 1 };
   }
 
   syncPlayers(list: Pick<Member, 'id' | 'x' | 'y' | 'strength' | 'ko'>[]): void {
@@ -149,7 +200,8 @@ export class DragonWorld {
 
   private fireball(d: Dragon, a: number): void {
     const s = KINDS[d.kind].size;
-    this.shots.push({ x: d.x + Math.cos(a) * 40 * s, y: d.y + Math.sin(a) * 40 * s, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, life: 140, bad: true, power: 1 });
+    const v = 5 + Math.min(9, this.land) * 0.3;
+    this.shots.push({ x: d.x + Math.cos(a) * 40 * s, y: d.y + Math.sin(a) * 40 * s, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 700 / v, bad: true, power: 1 });
     this.events.push({ e: 'fire' });
   }
 
@@ -157,8 +209,14 @@ export class DragonWorld {
     this.dragons = this.dragons.filter((o) => o !== d);
     this.events.push({ e: 'boom', x: d.x, y: d.y, k: KIND_LIST.indexOf(d.kind) });
     if (d.kind === 'king') {
+      this.dragons = [];
       this.over = true;
       this.events.push({ e: 'win' });
+      return;
+    }
+    if (!this.dragons.length && !this.kingCame && this.wave < landAt(this.land).waves.length) {
+      this.nextWave();
+      this.events.push({ e: 'wave', n: this.wave });
       return;
     }
     if (!this.dragons.length && !this.kingCame) {
@@ -198,7 +256,8 @@ export class DragonWorld {
       }
     }
 
-    for (const d of this.dragons) {
+    // A copy, because a mother dragon adds babies on the way.
+    for (const d of [...this.dragons]) {
       const k = KINDS[d.kind];
       d.t += dt / 60;
       if (d.hit > 0) d.hit -= dt;
@@ -231,12 +290,33 @@ export class DragonWorld {
         const want = dist > 300 ? 1 : 0.2;
         tx = (dx / dist) * want * k.speed;
         ty = (dy / dist) * want * k.speed;
+        const trick = landAt(this.land).trick;
+        const angry = d.hp < hpOf('king', this.land) / 2;
+        if (trick === 'charge' && d.t % 5 > (angry ? 2.6 : 3.8)) {
+          // Lowers its head and runs straight at you.
+          tx *= 4.2;
+          ty *= 4.2;
+        }
+        if (trick === 'ring' && tick(4.4)) {
+          const n = angry ? 14 : 9;
+          for (let i = 0; i < n; i++) this.fireball(d, (i / n) * Math.PI * 2 + d.t);
+        }
+        if (trick === 'babies' && tick(angry ? 5 : 8) && this.dragons.length < 8) {
+          for (const s of [-1, 1]) this.dragons.push(this.spawn('baby', { x: d.x + s * 90, y: d.y + 60 }));
+        }
         if (tick(1.8)) {
           const a = Math.atan2(dy, dx);
-          const spread = d.hp < KINDS.king.hp / 2 ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.3, 0, 0.3];
+          const spread = angry ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.3, 0, 0.3];
           for (const s of spread) this.fireball(d, a + s);
         }
-      } else if (dist < 700) {
+      } else if (d.kind === 'storm') {
+        // Circles around you and throws two bolts at a time.
+        const want = dist > 320 ? 0.8 : dist < 220 ? -0.8 : 0;
+        const turn = d.t % 12 < 6 ? 1 : -1;
+        tx = ((dx / dist) * want - (dy / dist) * turn) * k.speed;
+        ty = ((dy / dist) * want + (dx / dist) * turn) * k.speed;
+        if (dist < 620 && tick(2.6)) for (const s of [-0.16, 0.16]) this.fireball(d, Math.atan2(dy, dx) + s);
+      } else if (dist < 700 || d.kind === 'stone' || d.kind === 'baby') {
         // Chase! Ice dragons zoom in and out.
         const zoom = d.kind === 'blue' ? 0.6 + Math.max(0, Math.sin(d.t * 2)) : 1;
         tx = (dx / dist) * k.speed * zoom;
@@ -288,12 +368,14 @@ export class DragonWorld {
       d: this.dragons.map((d) => [KIND_LIST.indexOf(d.kind), r1(d.x), r1(d.y), r1(d.vx), r1(d.vy), d.hp, d.face, r1(d.t), r1(d.hit)]),
       s: this.shots.map((s) => [r1(s.x), r1(s.y), r1(s.vx), r1(s.vy), s.bad ? 1 : 0, s.power]),
       k: this.kingCame,
+      l: this.land,
+      w: this.wave,
     };
   }
 }
 
 /** A snapshot from the host, moved on by how old it is. */
-function fromSnapshot(s: Snapshot, frames: number): { dragons: Dragon[]; shots: Shot[]; kingCame: boolean } {
+function fromSnapshot(s: Snapshot, frames: number): { dragons: Dragon[]; shots: Shot[]; kingCame: boolean; land: number; wave: number } {
   const f = Math.min(frames, 12);
   return {
     dragons: s.d.map(([k, x, y, vx, vy, hp, face, t, hit]) => ({
@@ -309,6 +391,8 @@ function fromSnapshot(s: Snapshot, frames: number): { dragons: Dragon[]; shots: 
     })),
     shots: s.s.map(([x, y, vx, vy, bad, power]) => ({ x: x + vx * f, y: y + vy * f, vx, vy, life: 1, bad: !!bad, power })),
     kingCame: s.k,
+    land: s.l ?? 0,
+    wave: s.w ?? 1,
   };
 }
 
@@ -331,7 +415,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   root.innerHTML = `
     <canvas class="fly" id="land"></canvas>
     <div class="fly-top"><div class="hearts" id="hearts"></div></div>
-    <p class="bubble fly-say" id="landSay">Whoa! The black hole sent you to a grassy land full of DRAGONS! 🐉 Run near them and you blast them by yourself.</p>
+    <p class="bubble fly-say" id="landSay">Whoa! The black hole sent you to ${landAt(crew.land).hello} 🐉 Run near them and you blast them by yourself.</p>
     <div class="fly-btns">
       <button class="wbtn" id="wbtn"><b>W</b> Go home</button>
       <div class="dragons-left" id="left"></div>
@@ -353,7 +437,8 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   const over = root.querySelector<HTMLElement>('#over')!;
   const btn = (id: string) => root.querySelector<HTMLButtonElement>(`#${id}`)!;
 
-  const HEARTS = 5 + opts.strength;
+  const HEARTS = 5 + opts.strength + opts.life * 2;
+  let land = crew.land;
   const parked = svgImage(rocketSvg(design, { engineIn: true, batteries: 2 }));
   const faceImg = design.face
     ? (() => {
@@ -387,7 +472,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   // A guest's last look at the land might be from an earlier visit.
   if (crew.mode === 'guest') crew.remote = null;
   /** Your own dragon land, when playing solo. */
-  let local: DragonWorld | null = crew.mode === 'solo' ? new DragonWorld() : null;
+  let local: DragonWorld | null = crew.mode === 'solo' ? new DragonWorld(crew.land) : null;
 
   function reset(): void {
     x = START.x;
@@ -398,7 +483,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     puffs = [];
     state = 'play';
     if (crew.mode === 'host') crew.world = null;
-    else local = new DragonWorld();
+    else local = new DragonWorld(crew.land);
     drawHearts();
   }
 
@@ -484,14 +569,17 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   }
 
   function drawHearts(): void {
-    heartsEl.innerHTML = Array.from({ length: HEARTS }, (_, i) => `<i class="${i < hearts ? 'on' : ''}">❤️</i>`).join('');
+    heartsEl.innerHTML =
+      HEARTS > 9
+        ? `<i class="on">❤️</i><b>${hearts} / ${HEARTS}</b>`
+        : Array.from({ length: HEARTS }, (_, i) => `<i class="${i < hearts ? 'on' : ''}">❤️</i>`).join('');
   }
 
-  function drawLeft(dragons: Dragon[], kingCame: boolean): void {
+  function drawLeft(dragons: Dragon[], kingCame: boolean, wave: number): void {
     const n = dragons.length;
     const friends = [...crew.others.values()].filter((o) => o.where === 'dragons').length;
     const team = friends ? ` · 👥 ${friends + 1}` : '';
-    const text = kingCame ? (n ? `👑 Beat the Dragon King!${team}` : '') : `🐉 <b>${n}</b> dragon${n === 1 ? '' : 's'} left${team}`;
+    const text = kingCame ? (n ? `👑 Beat the ${landAt(land).king}!${team}` : '') : `🐉 <b>${n}</b> dragon${n === 1 ? '' : 's'} left · Wave ${wave} of ${landAt(land).waves.length}${team}`;
     if (text !== lastLeft) leftEl.innerHTML = lastLeft = text;
   }
 
@@ -520,7 +608,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
         const k = KINDS[KIND_LIST[ev.k] ?? 'green'];
         sfx.boom();
         shake = 10;
-        poof(ev.x, ev.y, k.body, 40, 7);
+        poof(ev.x, ev.y, ev.k === 3 ? landAt(land).colors[0] : k.body, 40, 7);
         poof(ev.x, ev.y, '#ffd23f', 20, 5);
         if (ev.k !== 3) say.textContent = `${crew.together ? 'Your team beat' : 'You beat'} a ${k.name.toLowerCase()}! 💥`;
         break;
@@ -528,7 +616,14 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
       case 'king':
         sfx.boom();
         shake = 30;
-        say.textContent = '👑 RAAAWR! The DRAGON KING is here! Beat him to win the game!';
+        say.textContent = `👑 RAAAWR! The ${landAt(land).king.toUpperCase()} is here! Win this fight to beat ${landAt(land).name}!`;
+        heal(3);
+        break;
+      case 'wave':
+        sfx.ready();
+        shake = 12;
+        say.textContent = `Wave ${ev.n}! More dragons are coming! You got 3 hearts back. ❤️`;
+        heal(3);
         break;
       case 'ouch':
         if (ev.id === crew.id) ouch();
@@ -537,7 +632,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
         if (state === 'won') break;
         state = 'won';
         over.hidden = true;
-        say.textContent = '👑 You beat the Dragon King! YOU BEAT THE GAME! 🏆';
+        say.textContent = `👑 You beat the ${landAt(land).king}! 🏆`;
         window.setTimeout(() => {
           if (gone) return;
           stop();
@@ -547,6 +642,12 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     }
   }
   const offEvents = crew.onDragon(onEvent);
+
+  function heal(n: number): void {
+    if (ko > 0) return;
+    hearts = Math.min(HEARTS, hearts + n);
+    drawHearts();
+  }
 
   function ouch(): void {
     if (state !== 'play' || ko > 0) return;
@@ -625,7 +726,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     const inp = playing ? input() : { x: 0, y: 0, on: false };
 
     // The pilot.
-    const max = 6;
+    const max = 6 * (1 + opts.boots * 0.08);
     vx += ((inp.on ? inp.x * max : vx * 0.9) - vx) * 0.08 * dt;
     vy += ((inp.on ? inp.y * max : vy * 0.9) - vy) * 0.08 * dt;
     x = clamp(x + vx * dt, WORLD - 40);
@@ -638,7 +739,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     crew.ease(dt);
 
     // Which dragon land: yours (solo), the host's (on the host), or the host's snapshot (a guest).
-    if (crew.mode === 'solo' && !local) local = new DragonWorld();
+    if (crew.mode === 'solo' && !local) local = new DragonWorld(crew.land);
     if (crew.mode !== 'solo') local = null;
     if (local && state === 'play') {
       local.syncPlayers([crew.me]);
@@ -650,8 +751,9 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
         ? crew.world
         : crew.remote
           ? fromSnapshot(crew.remote.s, (now - crew.remote.at) / 16.67)
-          : null) ?? { dragons: [], shots: [], kingCame: false };
-    drawLeft(view.dragons, view.kingCame);
+          : null) ?? { dragons: [], shots: [], kingCame: false, land, wave: 1 };
+    land = view.land;
+    drawLeft(view.dragons, view.kingCame, view.wave);
 
     // Aim the blaster at the nearest dragon.
     let nd = 480;
@@ -722,6 +824,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
       });
 
     finish(g, W, H, 'rgba(255,226,160,0.14)', 0.4);
+    weather(g, W, H, now / 1000, landAt(land).mood, 0, 0.6);
     if (state === 'play') drawArrow(view.dragons, cx, cy, W, H);
 
     raf = requestAnimationFrame(frame);
@@ -747,7 +850,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     }
     shadow(g, 0, 30, 22, 7, 0.5);
     // A real space suit in the rocket's color, bigger when stronger, with a blaster.
-    const bulk = 1 + p.strength * 0.05;
+    const bulk = 1 + Math.min(8, p.strength) * 0.02;
     g.save();
     g.scale(bulk, bulk);
     const hand = person(g, 0, 31 / bulk, 84, { shirt: p.color, pants: '#d9dde2', shoes: '#3a4048', skin: '#e0ac84' }, {
@@ -772,7 +875,8 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     g.fill();
     g.restore();
     glow(g, 21 * p.dir, -13, 7, '#7ad8ff', 0.7);
-    // The glass helmet with the pilot's own face inside.
+    // The glass helmet with the pilot's own face inside, up where the head is.
+    g.translate(0, -75 * (bulk - 1));
     const rim = g.createRadialGradient(-6, -50, 3, 0, -44, 17);
     rim.addColorStop(0, '#ffffff');
     rim.addColorStop(0.6, '#c6ccd2');
@@ -799,7 +903,9 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     g.restore();
     g.textAlign = 'center';
     if (p.strength > 0) {
-      for (let i = 0; i < p.strength; i++) icon(g, '💪', px + (i - (p.strength - 1) / 2) * 15, py - 70, 14);
+      const bulk0 = 1 + Math.min(8, p.strength) * 0.02;
+      const arms = Math.min(4, p.strength);
+      for (let i = 0; i < arms; i++) icon(g, '💪', px + (i - (arms - 1) / 2) * 15, py - 76 - 75 * (bulk0 - 1), 14);
     }
     if (p.name) {
       g.font = "16px 'Lilita One', system-ui, sans-serif";
@@ -812,10 +918,13 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   }
 
   function drawGround(cx: number, cy: number, W: number, H: number): void {
-    g.fillStyle = fillOf(g, 'grass', cx, cy, 190, '#7a9a54');
+    const L = landAt(land);
+    const floor = L.mood === 'snow' ? 'snow' : L.mood === 'sand' ? 'sand' : L.mood === 'embers' ? 'rock' : 'grass';
+    const plants = floor === 'grass';
+    g.fillStyle = fillOf(g, floor, cx, cy, 190, L.edge);
     g.fillRect(0, 0, W, H);
     // The grassy land, with a darker edge of trees around it.
-    g.fillStyle = fillOf(g, 'grass', cx, cy, 190, '#c4e284');
+    g.fillStyle = fillOf(g, floor, cx, cy, 190, L.ground);
     g.fillRect(-WORLD + cx, -WORLD + cy, WORLD * 2, WORLD * 2);
     // Worn earth here and there, burnt black where dragons sleep.
     for (let i = 0; i < 40; i++) {
@@ -829,17 +938,21 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
       const py = o.y + cy;
       if (px < -60 || px > W + 60 || py < -60 || py > H + 60) continue;
       const out = Math.abs(o.x) > WORLD || Math.abs(o.y) > WORLD;
-      if (out || o.k < 0.18) tree(px, py, o.s);
-      else if (o.k < 0.55) flower(px, py, o.k);
+      if (out || o.k < 0.18) {
+        if (L.trees === 'none') rock(px, py, o.s * (out ? 2.4 : 1.5));
+        else tree(px, py, o.s);
+      } else if (o.k < 0.55) {
+        if (plants) flower(px, py, o.k);
+      }
       else if (o.k < 0.62) rock(px, py, o.s);
-      else tuft(px, py, o.s);
+      else if (plants) tuft(px, py, o.s);
     }
   }
 
   const DPR = Math.min(2, devicePixelRatio || 1);
   function tree(px: number, py: number, s: number): void {
     shadow(g, px + 10 * s, py + 26 * s, 38 * s, 10 * s, 0.5);
-    realTree(g, px, py + 28 * s, 92 * s, Math.floor(s * 50) % 6, s > 1.1 ? 'pine' : 'broad');
+    realTree(g, px, py + 28 * s, 92 * s, Math.floor(s * 50) % 6, landAt(land).trees === 'pine' || s > 1.1 ? 'pine' : 'broad');
   }
   function flower(px: number, py: number, k: number): void {
     drawFlowers(g, px, py, Math.floor(k * 40) % 4, DPR);
@@ -867,7 +980,8 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     g.translate(px, py);
     shadow(g, 0, 40 * s, 56 * s, 13 * s, 0.55);
     g.scale(d.face * s, s);
-    drawDragonBody(g, d.kind, { body: k.body, belly: k.belly, wing: k.wing, king: d.kind === 'king' }, d.t * (d.kind === 'blue' ? 8 : 5), s, DPR, flash);
+    const [body, belly, wing] = d.kind === 'king' ? landAt(land).colors : [k.body, k.belly, k.wing];
+    drawDragonBody(g, d.kind === 'king' ? `king${land % LANDS.length}` : d.kind, { body, belly, wing, king: d.kind === 'king' }, d.t * (d.kind === 'blue' || d.kind === 'baby' ? 8 : 5), s, DPR, flash);
     // Fire dragons smoke, ice dragons breathe frost.
     if (d.kind === 'red' || d.kind === 'king') {
       glow(g, 73, -20, 13 + Math.sin(d.t * 7) * 3, '#ff7a1e', 0.9);
@@ -895,7 +1009,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     g.roundRect(bx - 2, by - 2, bw + 4, 12, 5);
     g.fill();
     bar(bw, '#5a1418', '#2c0508');
-    if (d.hp > 0) bar((bw * d.hp) / k.hp, '#a4e87a', '#2c8a34');
+    if (d.hp > 0) bar(bw * Math.min(1, d.hp / hpOf(d.kind, land)), '#a4e87a', '#2c8a34');
   }
 
   // An arrow at the edge pointing to the nearest dragon when none are on screen.
@@ -949,7 +1063,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     window.removeEventListener('keyup', onKey);
   }
 
-  if (crew.together) say.textContent = 'The black hole sent you to the dragon land! 🐉 Fight the dragons with your team!';
+  if (crew.together) say.textContent = 'The black hole sent you to the dragons! 🐉 Fight the dragons with your team!';
   drawHearts();
   sfx.ready();
   raf = requestAnimationFrame(frame);
