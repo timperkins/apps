@@ -419,7 +419,7 @@ const game: GameModule = {
         <p>The candy factory that never stops. Click a machine to crank out candy, buy more machines, hire workers and launch the Candy Moon!</p>
         <button class="sw-big" data-o="play">${hadSave ? '▶ Continue' : '▶ Start the factory'}</button>
         <button class="sw-small" data-o="exit">Back to games</button>
-        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–6</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
+        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–9</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
     };
     const showMenu = () => {
       over.hidden = false;
@@ -548,7 +548,7 @@ const game: GameModule = {
         e.preventDefault();
         const owned = S.machines.map((m, i) => (m || i === 0 ? i : -1)).filter((i) => i >= 0);
         crank(owned[(Math.random() * owned.length) | 0]);
-      } else if (!e.repeat && e.key >= '1' && e.key <= '6') buyMachine(Number(e.key) - 1, e.shiftKey);
+      } else if (!e.repeat && e.key >= '1' && e.key <= '9') buyMachine(Number(e.key) - 1, e.shiftKey);
     };
     addEventListener('keydown', onKey);
     const onHide = () => {

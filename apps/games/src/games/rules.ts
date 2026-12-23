@@ -1078,7 +1078,7 @@ export const RULES: Record<string, GameRules> = {
       'Click **golden candy** for a Sugar Rush.',
       '👥 Up to **8 players** tap together: every tap your friends make helps you too, and a full **team meter** pays everyone a minute of work. You each keep your own game.',
     ],
-    keys: ['Click or Space crank', 'Shift-click or Shift+1–6 buys as many as you can afford'],
+    keys: ['Click or Space crank', 'Shift-click or Shift+1–9 buys as many as you can afford'],
   },
   bombots: {
     goal: 'Pop every Grumblin in each level using as few bots as you can.',
