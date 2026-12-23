@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { advanced, gameEvent, modOn } from '../../hub/mods/state';
 import { nameTag, together } from '../../net/together';
 
@@ -381,6 +382,25 @@ const game: GameModule = {
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
     }
 
+    // ---------- keeping a night you're in the middle of
+    type Kept = Omit<Run, 'stage' | 'hero' | 'projs' | 'txts' | 'bolts' | 'parts'> & { stage: StageId; hero: HeroId };
+    const remember = () => {
+      if (!run) return;
+      const { projs: _p, txts: _t, bolts: _b, parts: _q, ...rest } = run; // shots and sparkles are gone in a second anyway
+      keepRun(GAME_ID, `${run.hero.name}, ${fmt(run.t)}, level ${run.level}`, { ...rest, stage: run.stage.id, hero: run.hero.id } satisfies Kept);
+    };
+    function keepGoing() {
+      const k = keptRun<Kept>(GAME_ID);
+      const hero = HEROES.find((h) => h.id === k?.hero), stage = STAGES.find((s) => s.id === k?.stage);
+      if (!k || !hero || !stage) return title();
+      run = { ...k, hero, stage, projs: [], txts: [], bolts: [], parts: [] };
+      run.invuln = Math.max(run.invuln, 2);
+      friends.playing(true);
+      gifts = run.kills; buddy = false;
+      hideOv(); mode = 'play'; pauseBtn.hidden = false;
+      togglePause();
+    }
+
     // ---------- spawning
     const EDEF: Record<EKind, { hp: number; sp: number; r: number; dmg: number; xp: number }> = {
       blob: { hp: 9, sp: 62, r: 13, dmg: 8, xp: 1 },
@@ -620,6 +640,7 @@ const game: GameModule = {
       const r = run;
       if (!r || mode === 'over') return;
       mode = 'over';
+      dropRun(GAME_ID);
       friends.playing(false);
       const survived = Math.floor(Math.min(r.t, RUN_TIME));
       const bonus = Math.floor(survived / 60) * 10 + (won ? 250 * r.stage.hp : 0);
@@ -686,10 +707,11 @@ const game: GameModule = {
             <div class="mm-bar"><i style="width:${(v / q.goal) * 100}%"></i></div></div>${done ? '✅' : ready ? `<button data-claim="${q.id}">Claim!</button>` : `<small>${v.toLocaleString()}/${q.goal.toLocaleString()}</small>`}</div>`;
         }).join('');
       }
+      const kept = keptNote(GAME_ID);
       const st = STAGES.find((s) => s.id === save.stage)!, he = HEROES.find((h) => h.id === save.hero)!;
       showOv(`<h1>🌙 Moonlight Mayhem</h1><p>Survive the night! Your weapons fire by themselves. Beat the boss at <b>10:00</b>.</p>
-        <span class="mm-coins">🪙 ${save.coins.toLocaleString()}</span>${tabs}${body}
-        <div><button class="mm-big" data-a="start">▶ Play as ${he.name} in ${st.name}</button></div>`);
+        ${kept ? `<div><button class="mm-big" data-a="keep">▶ Keep going<br><small>${kept}</small></button></div>` : ''}<span class="mm-coins">🪙 ${save.coins.toLocaleString()}</span>${tabs}${body}
+        <div><button class="mm-big${kept ? ' alt' : ''}" data-a="start">▶ Play as ${he.name} in ${st.name}</button></div>`);
       portraits.length = 0;
       panel.querySelectorAll<HTMLCanvasElement>('[data-portrait]').forEach((c) => portraits.push(c));
     }
@@ -1255,6 +1277,7 @@ const game: GameModule = {
       }
       const a = el.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'start' || a === 'again') startRun();
+      else if (a === 'keep') keepGoing();
       else if (a === 'title') title();
       else if (a === 'mute') { save.muted = !save.muted; muteBtn.textContent = save.muted ? '🔇' : '🔊'; persist(); }
       else if (a === 'pause' || a === 'resume') togglePause();
@@ -1266,11 +1289,13 @@ const game: GameModule = {
     window.addEventListener('games:save', onSave);
 
     title();
+    const stopKeep = autoKeep(remember);
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) (window as unknown as { __mm?: unknown }).__mm = { get run() { return run; }, save, startRun, endRun };
     void onExit;
 
     return () => {
+      stopKeep();
       cancelAnimationFrame(raf);
       friends.close();
       ro.disconnect();

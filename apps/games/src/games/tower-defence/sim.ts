@@ -191,6 +191,17 @@ export class Game {
     this.cave = this.pts[0];
   }
 
+  /** Everything to keep about a game in progress (the map's own numbers and the sparkles are made again). */
+  keep() {
+    const { map, pts: _p, segLen: _s, pathLen: _l, pathTiles: _t, vault: _v, cave: _c, fx: _f, ...rest } = this;
+    return { ...rest, map: map.id };
+  }
+  /** Puts a kept game back into a new one on the same map. */
+  restore(k: ReturnType<Game['keep']>) {
+    const { map: _m, ...rest } = k;
+    Object.assign(this, rest);
+  }
+
   /** Where on the map a point `d` along the path is. */
   at(d: number): Pt & { angle: number } {
     d = Math.max(0, Math.min(this.pathLen, d));

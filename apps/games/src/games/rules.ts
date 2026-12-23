@@ -501,6 +501,8 @@ export const RULES: Record<string, GameRules> = {
       '**Multi-shot** gives you **2 more bullets** every time you upgrade it.',
       'Every super upgrade (the shop ones too) brings new **weird upgrades**, like curly bullets, ember trails, orbiting bullets and magnets.',
       'The map has meadows, deserts, snow, **lava** and **crystal** fields, with only a few walls.',
+      '**The ground breaks!** Every shot cracks it, and big guns crack it more. When the **Ground** bar is full, the whole map falls apart and everybody drops to a crazier map below. You keep your level and upgrades and get bonus XP for landing.',
+      'There are **7 maps under the ground**, like Candy Cave (faster tanks), Toy Box (giant bullets) and Gold Vault (triple XP). After those it keeps going, with **two crazy rules at once**. It never ends!',
       'The **Shop** (in space) sells items, **forever upgrades** and **53 more super upgrades**. Each one shows a turning picture of your tank with it.',
       'Up to **10 players**: join with the host\'s **QR code**, **code** or the **online list**. Pick how many **bots** (0 to 100).',
     ],

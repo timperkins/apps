@@ -8,6 +8,7 @@ import { HEROES, LAST_FLOOR, RARITY_COLOR, XP_FOR_LEVEL, type HeroId, type Upgra
 import { Run, drawHeroSprite, drawMonsterSprite, type Input } from './game';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 
 const BEST_KEY = 'doomvault-best';
 const HERO_KEY = 'doomvault-hero';
@@ -214,6 +215,7 @@ const game: GameModule = {
     function clearOverlay() { overlay.innerHTML = ''; }
 
     function showTitle() {
+      const kept = keptNote(GAME_ID);
       run = null;
       hud.hidden = true;
       touchUi.hidden = true;
@@ -223,7 +225,8 @@ const game: GameModule = {
           <h1 class="dv-logo">DOOMVAULT</h1>
           <p class="dv-sub">Delve 12 floors. Grab the loot. Beat 3 giant bosses. Don't get knocked out!</p>
           <div class="dv-heroes"></div>
-          <button class="dv-btn dv-go">ENTER THE VAULT</button>
+          ${kept ? `<button class="dv-btn dv-keep">KEEP DELVING<br><small>${esc(kept)}</small></button>` : ''}
+          <button class="dv-btn dv-go${kept ? ' dv-btn2' : ''}">ENTER THE VAULT</button>
           <p class="dv-best">${best ? `Deepest floor: <b>${best}</b>${best > LAST_FLOOR ? ' (endless!)' : ''}` : 'Every run is a brand new random dungeon.'}</p>
           <p class="dv-help">${touchMode ? 'Left side: move · ⚔️ hold to attack (aims by itself) · 💨 dash · ✨ special · 🧪 potion' : 'WASD move · mouse aim · click/hold attack · Space dash · right click or Q special · F potion · E use'}</p>
         </div>`;
@@ -243,6 +246,10 @@ const game: GameModule = {
         box.appendChild(card);
       }
       overlay.querySelector('.dv-go')!.addEventListener('click', () => start());
+      overlay.querySelector('.dv-keep')?.addEventListener('click', () => {
+        const k = keptRun<ReturnType<Run['keep']>>(GAME_ID);
+        if (k && HEROES.some((h) => h.id === k.hero)) start(k); else showTitle();
+      });
     }
 
     function drawTitleHeroes(dt: number) {
@@ -265,7 +272,8 @@ const game: GameModule = {
       });
     }
 
-    function start() {
+    function start(kept?: ReturnType<Run['keep']>) {
+      if (kept) hero = kept.hero;
       unlockAudio();
       play('stairs');
       clearOverlay();
@@ -273,11 +281,11 @@ const game: GameModule = {
       pauseBtn.hidden = false;
       touchUi.hidden = !touchMode;
       bossBox.hidden = true;
-      recordStat(GAME_ID, 'Runs');
+      if (!kept) recordStat(GAME_ID, 'Runs');
       const h = HEROES.find((q) => q.id === hero)!;
       abSpecialIcon.textContent = h.id === 'knight' ? '🌪️' : h.id === 'ranger' ? '🏹' : '☄️';
       $('[data-ab="special"] small').textContent = touchMode ? '' : 'R-click/Q';
-      resetPerks();
+      if (!kept) { resetPerks(); dropRun(GAME_ID); }
       run = new Run(hero, {
         levelUp: (choices) => pickCards('LEVEL UP!', 'Pick one power:', choices, false),
         chest: (choices, big) => pickCards(big ? 'BOSS TREASURE!' : 'TREASURE CHEST!', 'Pick one:', choices, big),
@@ -288,10 +296,13 @@ const game: GameModule = {
           if (n > best) { best = n; save(BEST_KEY, String(best)); }
           recordBest(GAME_ID, 'Deepest floor', n);
           bossBox.hidden = true;
+          // each new floor is kept, so leaving in the middle of one only costs you that floor
+          if (run && n > 1) keepRun(GAME_ID, `${run.hero.name}, floor ${n}, level ${run.p.level}`, run.keep());
         },
         boss: (b: BossDef) => { showBanner(b.name, b.title, true); bossName.textContent = b.name; bossBox.hidden = false; },
         toast: (msg) => toast(msg),
       });
+      if (kept) run.restore(kept);
       // handy for testing in the dev server only
       if (import.meta.env.DEV) (window as unknown as { __dv: Run }).__dv = run;
     }
@@ -367,6 +378,7 @@ const game: GameModule = {
     function endScreen(won: boolean) {
       if (!run) return;
       const r = run;
+      dropRun(GAME_ID);
       touchUi.hidden = true;
       if (won) { recordStat(GAME_ID, 'Wins'); }
       if (r.bossesBeaten) recordStat(GAME_ID, 'Bosses beaten', r.bossesBeaten);

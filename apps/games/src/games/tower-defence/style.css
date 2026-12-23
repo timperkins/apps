@@ -112,3 +112,4 @@
   .td-small { width: 34px; }
   .td-x { width: 36px; height: 36px; }
 }
+.td-keep { margin: 4px auto 0; min-width: min(300px, 90%); }
