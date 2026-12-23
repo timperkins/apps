@@ -109,3 +109,11 @@
   .zi.touch .zi-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
 }
 
+
+/* the cure */
+.zi-cure { position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); background: rgba(10, 50, 34, .85); border: 2px solid #7dffb0; color: #d8ffe8; padding: 5px 12px; border-radius: 12px; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.zi-slot.cure { border-color: #7dffb0; }
+.zi-slot.cure.poor { border-color: rgba(255,255,255,.22); }
+.zi-slot.cure.near { background: rgba(20, 110, 70, .85); animation: zi-near .6s ease-in-out infinite alternate; }
+@keyframes zi-near { to { transform: translateY(-6px) scale(1.08); } }
+@media (max-width: 640px) { .zi.touch .zi-slots { gap: 4px; } .zi.touch .zi-slot { width: 50px; height: 50px; } }
