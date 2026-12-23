@@ -439,6 +439,7 @@ export class Host {
   endAt = FIRST_REST;
   heart = HEART_HP;
   heartMax = HEART_HP;
+  private beatUsed = false;
   armor = 0;
   out: { to: number; m: ToFriend }[] = [];
   private projs: Proj[] = [];
@@ -916,6 +917,20 @@ export class Host {
     }
   }
 
+  /** Once per island, a Heart that breaks beats one last time and blows the attackers away (not when a friend is on the other side). */
+  private lastBeat() {
+    if (this.beatUsed || [...this.players.values()].some((p) => p.team === 1 && !p.bot)) return false;
+    this.beatUsed = true;
+    this.heart = this.heartMax * 0.35;
+    this.fx({ k: 'splash', x: HEART.x, y: HEART.y + 1, z: HEART.z, r: 9 });
+    for (const q of [...this.players.values()]) if (q.team === 1 && !q.dead && this.heartDist(q.x, q.y, q.z) < 12) {
+      const boss = KINDS[q.kind].boss, dx = q.x - HEART.x, dz = q.z - HEART.z, d = Math.hypot(dx, dz) || 1;
+      this.hurt(q, boss ? 40 : 9999, null, dx / d, dz / d, 6);
+    }
+    this.toast('💜 LAST BEAT! The Mob Heart blew them all away! It only works once, so guard it!');
+    return true;
+  }
+
   private hurtHeart(dmg: number, by: P | null) {
     if (this.phase === 'over' || this.heart <= 0) return;
     if (perk('spikes') && by?.wave) this.hurt(by, perk('spikes') * 8, null, 0, 0, 1);
@@ -923,7 +938,7 @@ export class Host {
     this.stateDirty = true;
     this.fx({ k: 'heart', x: HEART.x, y: HEART.y + 1.2, z: HEART.z, r: Math.round(dmg) });
     if (by && !by.bot) { by.gems += Math.max(1, Math.round(dmg / 8)); this.dirtyMe.add(by.id); }
-    if (this.heart <= 0) this.gameOver();
+    if (this.heart <= 0 && !this.lastBeat()) this.gameOver();
   }
 
   // ---------- waves ----------
@@ -979,6 +994,7 @@ export class Host {
     this.armor = 0;
     this.heartMax = HEART_HP;
     this.heart = HEART_HP;
+    this.beatUsed = false;
     this.phase = 'rest';
     this.endAt = this.now() + FIRST_REST;
     this.rosterDirty = true;

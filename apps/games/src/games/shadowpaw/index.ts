@@ -228,6 +228,8 @@ const game: GameModule = {
     let staticLayer: HTMLCanvasElement | null = null;
     const player = { x: 0, y: 0, ang: 0, walk: 0, hidden: false, running: false, moving: false, hasT: false, keys: new Set<string>(), stepT: 0 };
     let checkpoint = { x: 0, y: 0 };
+    /** The way in, or where the treasure was: used when you're caught 3 times in a row at a gem. */
+    let safeSpot = checkpoint, cpBusts = 0;
     let guards: Guard[] = [];
     let cams: Cam[] = [];
     let lasers: Laser[] = [];
@@ -404,7 +406,8 @@ const game: GameModule = {
           }
         }
       van = { x: vx0 * TS, y: vy0 * TS, w: (vx1 - vx0 + 1) * TS, h: (vy1 - vy0 + 1) * TS };
-      checkpoint = { x: player.x, y: player.y };
+      checkpoint = safeSpot = { x: player.x, y: player.y };
+      cpBusts = 0;
       player.hasT = false;
       player.keys = new Set();
       player.ang = 0;
@@ -783,6 +786,7 @@ const game: GameModule = {
       phase = 'busted';
       bustT = 0;
       busts++;
+      if (++cpBusts >= 3) { checkpoint = safeSpot; cpBusts = 0; }
       play('busted');
       stopSiren();
       shake = 12;
@@ -853,6 +857,8 @@ const game: GameModule = {
       if (ch === '$') {
         grid[ty][tx] = '.';
         gemsGot++;
+        checkpoint = { x: cx, y: cy }; // caught later? You come back here, not at the start
+        cpBusts = 0;
         play('gem');
         burst(cx, cy, 14, ['#ff4fd8', '#4fe3ff', '#ffd23a', '#fff'], 140);
         float(cx, cy - 14, gemsGot === gemsTotal ? 'All gems! ★' : '+1 💎', '#ffd23a');
@@ -860,7 +866,8 @@ const game: GameModule = {
       } else if (ch === 'T') {
         grid[ty][tx] = '.';
         player.hasT = true;
-        checkpoint = { x: cx, y: cy };
+        checkpoint = safeSpot = { x: cx, y: cy };
+        cpBusts = 0;
         play('treasure');
         burst(cx, cy, 40, ['#ffd23a', '#fff6b0', '#ff9a1f', '#fff'], 220);
         float(cx, cy - 20, `${L.treasureName}!`, '#ffd23a');

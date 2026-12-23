@@ -7,7 +7,7 @@ import { isMuted, play, setMuted, unlockAudio, type Sound } from './audio';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
-import { HOLES, WORLDS, worldOf, type World } from './holes';
+import { BACKWARDS, HOLES as FORWARDS, WORLDS, worldOf, type World } from './holes';
 import {
   CUP_R,
   H,
@@ -31,8 +31,7 @@ import {
 } from './physics';
 
 const ID = 'puttpocalypse';
-const SAVE_KEY = 'puttpocalypse-save';
-const BEST_KEY = 'puttpocalypse-best';
+const BACK_KEY = 'puttpocalypse-backwards';
 const MAX_STROKES = 10;
 const DT = 1 / 120;
 const PULL_MAX = 130; // world units of drag for a full-power putt
@@ -108,7 +107,7 @@ const CARDS: Card[] = [
   { id: 'star', icon: '⭐', name: 'Star catcher', note: 'Grab gold stars from farther away.', max: 3 },
 ];
 
-const PAR_TOTAL = HOLES.reduce((a, h) => a + h.par, 0);
+const PAR_TOTAL = FORWARDS.reduce((a, h) => a + h.par, 0);
 const fmtVsPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
 
 const game: GameModule = {
@@ -140,6 +139,13 @@ const game: GameModule = {
     const muteBtn = root.querySelector<HTMLButtonElement>('[data-b="mute"]')!;
 
     let phase: Phase = 'title';
+    /** The backwards course: the same 18 holes flipped, with its own best round and its own saved round. */
+    let back = localStorage.getItem(BACK_KEY) === '1';
+    let HOLES = back ? BACKWARDS : FORWARDS;
+    const saveKey = () => `puttpocalypse-save${back ? '-back' : ''}`;
+    const bestKey = () => `puttpocalypse-best${back ? '-back' : ''}`;
+    /** The hole's number for friends: the backwards ones come after the first 18. */
+    const netHole = () => holeIdx + (back ? 18 : 0);
     let holeIdx = 0;
     let strokes = 0;
     let scores: number[] = [];
@@ -258,7 +264,7 @@ const game: GameModule = {
       mix: (a, b, f) => (a.h !== b.h || Math.hypot(b.x - a.x, b.y - a.y) > 90 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
     });
     friends.listen<{ h: number; x: number; y: number }>('bonk', (from, d) => {
-      if (!d || d.h !== holeIdx || phase !== 'aim' || !sim.rest || strokes < 1) return;
+      if (!d || d.h !== netHole() || phase !== 'aim' || !sim.rest || strokes < 1) return;
       const v = Math.hypot(Number(d.x) || 0, Number(d.y) || 0) || 1, cap = Math.min(1, 260 / v);
       sim.lastX = sim.x; sim.lastY = sim.y;
       sim.vx = (Number(d.x) || 0) * cap; sim.vy = (Number(d.y) || 0) * cap; sim.rest = false;
@@ -269,7 +275,7 @@ const game: GameModule = {
     });
     friends.listen<{ h: number; n: number }>('sank', (from, d) => {
       const n = Number(d?.n) || 0;
-      if (HOLES[d?.h]) friends.say(n === 1 ? `🏌️ HOLE IN ONE for ${from.name} on hole ${d.h + 1}!` : `${from.name} finished hole ${d.h + 1} in ${n}`);
+      if (d && d.h >= 0 && d.h < 36) friends.say(n === 1 ? `🏌️ HOLE IN ONE for ${from.name} on hole ${(d.h % 18) + 1}!` : `${from.name} finished hole ${(d.h % 18) + 1} in ${n}`);
     });
     function meetFriends(dt: number) {
       bonkCd -= dt;
@@ -277,12 +283,12 @@ const game: GameModule = {
       if (phase !== 'roll' || v < 40 || bonkCd > 0) return;
       for (const o of friends.others()) {
         const b = o.view;
-        if (!b || b.h !== holeIdx || b.k || b.s < 1) continue;
+        if (!b || b.h !== netHole() || b.k || b.s < 1) continue;
         const dx = b.x - sim.x, dy = b.y - sim.y, d = Math.hypot(dx, dy) || 1;
         const into = (sim.vx * dx + sim.vy * dy) / d;
         if (d > R * 2.2 || into <= 0) continue;
         bonkCd = 0.4;
-        friends.send('bonk', { h: holeIdx, x: Math.round((dx / d) * into), y: Math.round((dy / d) * into) });
+        friends.send('bonk', { h: netHole(), x: Math.round((dx / d) * into), y: Math.round((dy / d) * into) });
         sim.vx -= (dx / d) * into; sim.vy -= (dy / d) * into;
         sfx('wall', 0.6);
         pop('BONK!', sim.x, sim.y - 16, '#ffd23a', 16, 0.7);
@@ -292,7 +298,7 @@ const game: GameModule = {
       if (phase === 'title') return;
       for (const o of friends.others()) {
         const b = o.view;
-        if (!b || b.h !== holeIdx || b.k) continue;
+        if (!b || b.h !== netHole() || b.k) continue;
         ctx.globalAlpha = b.s < 1 ? 0.35 : 0.9;
         ctx.fillStyle = o.color; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(b.x, b.y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -342,15 +348,15 @@ const game: GameModule = {
     function newRound() {
       resetPerks();
       scores = [];
-      writeJSON(SAVE_KEY, { scores });
+      writeJSON(saveKey(), { scores });
       startHole(0);
     }
 
     function finishHole(n: number) {
       scores[holeIdx] = n;
       friends.score(scores.filter((s) => s !== undefined).length);
-      friends.send('sank', { h: holeIdx, n });
-      writeJSON(SAVE_KEY, { scores });
+      friends.send('sank', { h: netHole(), n });
+      writeJSON(saveKey(), { scores });
       if (n === 1 && !bonus) recordStat(ID, 'Holes in one');
       if (n <= HOLES[holeIdx].par) gameEvent('win');
       phase = 'card';
@@ -374,15 +380,17 @@ const game: GameModule = {
       hud.hidden = true;
       hint.hidden = true;
       banner.hidden = true;
-      const save = readJSON<{ scores: number[] } | null>(SAVE_KEY, null);
+      const save = readJSON<{ scores: number[] } | null>(saveKey(), null);
       const canResume = save && save.scores.length > 0 && save.scores.length < HOLES.length;
-      const best = readJSON<number | null>(BEST_KEY, null);
+      const best = readJSON<number | null>(bestKey(), null);
       overlay.className = 'pp-overlay dim';
       overlay.innerHTML = `
         <div class="pp-panel pp-title">
           <div class="pp-logo"><span>PUTT</span><span>POCALYPSE</span></div>
           <p class="pp-sub">18 holes of total mini golf chaos!</p>
           <div class="pp-worlds">${WORLDS.map((w, i) => `<span style="--c:${w.flag}">${i + 1}. ${w.name}</span>`).join('')}</div>
+          <div class="pp-courses"><button data-b="front" class="${back ? '' : 'on'}">Normal</button><button data-b="back" class="${back ? 'on' : ''}">🔄 Backwards</button></div>
+          ${back ? '<p class="pp-how">Every hole is flipped, and everything that moves is faster!</p>' : ''}
           ${canResume ? `<button class="pp-btn big" data-b="resume">▶ Continue (hole ${save!.scores.length + 1})</button>` : ''}
           <button class="pp-btn ${canResume ? '' : 'big'}" data-b="new">${canResume ? 'New round' : '▶ Play'}</button>
           <p class="pp-best">${best ? `Best round: <b>${best}</b> strokes (${fmtVsPar(best - PAR_TOTAL)})` : 'Par for the course is ' + PAR_TOTAL}</p>
@@ -418,10 +426,10 @@ const game: GameModule = {
       hint.hidden = true;
       const total = scores.reduce((a, b) => a + b, 0);
       const aces = scores.filter((s) => s === 1).length;
-      const prev = readJSON<number | null>(BEST_KEY, null);
+      const prev = readJSON<number | null>(bestKey(), null);
       const newBest = prev === null || total < prev;
-      if (newBest) writeJSON(BEST_KEY, total);
-      writeJSON(SAVE_KEY, null);
+      if (newBest) writeJSON(bestKey(), total);
+      writeJSON(saveKey(), null);
       recordStat(ID, 'Rounds played');
       recordBest(ID, 'Most holes in one in a round', aces);
       recordBest(ID, 'Best round (strokes under par)', PAR_TOTAL - total);
@@ -446,9 +454,14 @@ const game: GameModule = {
       if (!b) return;
       unlockAudio();
       sfx('click');
-      if (b === 'new' || b === 'again') newRound();
+      if (b === 'front' || b === 'back') {
+        back = b === 'back';
+        HOLES = back ? BACKWARDS : FORWARDS;
+        try { localStorage.setItem(BACK_KEY, back ? '1' : '0'); } catch { /* full */ }
+        showTitle();
+      } else if (b === 'new' || b === 'again') newRound();
       else if (b === 'resume') {
-        scores = readJSON<{ scores: number[] }>(SAVE_KEY, { scores: [] }).scores;
+        scores = readJSON<{ scores: number[] }>(saveKey(), { scores: [] }).scores;
         startHole(scores.length);
       } else if (b === 'next') {
         if (holeIdx === HOLES.length - 1) showDone();
@@ -1299,7 +1312,7 @@ const game: GameModule = {
       update(dt);
       if (phase !== 'title' && phase !== 'done') {
         meetFriends(dt);
-        friends.share({ h: holeIdx, x: Math.round(sim.x), y: Math.round(sim.y), s: strokes, k: sim.sunk ? 1 : 0 });
+        friends.share({ h: netHole(), x: Math.round(sim.x), y: Math.round(sim.y), s: strokes, k: sim.sunk ? 1 : 0 });
       }
       draw();
       raf = requestAnimationFrame(frame);

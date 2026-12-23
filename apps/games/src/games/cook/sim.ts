@@ -173,6 +173,26 @@ export class Host {
     for (let i = 0; i < 2; i++) this.spawnSeeker();
   }
 
+  /** Everything to remember about this town (the blocks are kept as changes to the town the seed makes). Friends who joined are left out. */
+  keep() {
+    const { w, rnd: _r, out: _o, onStat: _s, edits: _e, doorEdits: _d, players, ...rest } = this;
+    const mine = new Map([...players].filter(([id, p]) => id === 0 || p.bot));
+    return { ...rest, players: mine, allEdits: this.allEdits, doors: new Map(w.doors) };
+  }
+  /** Puts a kept town back into a new one made from the same seed. */
+  restore(k: ReturnType<Host['keep']>) {
+    const { doors, ...rest } = k;
+    for (const [i, b] of rest.allEdits) { const c = this.w.xyz(i); this.w.set(c.x, c.y, c.z, b); }
+    this.w.doors.clear();
+    for (const [i, d] of doors) this.w.setDoor(i, d.dir, d.open);
+    Object.assign(this, rest);
+    for (const n of [...this.npcs.values()]) if (n.role === 'worker' && n.owner !== undefined && !this.players.has(n.owner)) this.npcs.delete(n.id);
+    this.edits = []; this.doorEdits = [];
+    const p = this.players.get(0);
+    if (p) { p.dirty = true; this.out(0, this.welcome(0)); }
+    this.boardT = 0;
+  }
+
   private spawnNpc(role: NpcRole, kind: number, x: number, y: number, z: number, speed: number, extra: Partial<Npc>): Npc {
     const n: Npc = { id: this.nextNpc++, kind, role, m: mover(x, y, z, speed), look: Math.floor(this.rnd() * 100000), icon: '', label: '', ...extra };
     this.npcs.set(n.id, n);

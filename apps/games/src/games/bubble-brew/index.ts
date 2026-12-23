@@ -83,6 +83,8 @@ const POTIONS: Potion[] = [
 ];
 const keyOf = (mix: IId[]) => [...mix].sort().join('+');
 const RECIPE = new Map(POTIONS.map((p) => [keyOf(p.mix), p]));
+/** What the owl asks to name one ingredient of a recipe. It never tells the last one. */
+const clueCost = (p: Potion, told: number) => (10 + 15 * potTier(p)) * (told + 1);
 const potTier = (p: Potion) => Math.max(...p.mix.map((i) => ING[i].tier));
 const potValue = (p: Potion) => Math.round(p.mix.reduce((a, i) => a + ING[i].price, 0) * 2.6 + 6 * potTier(p) + (p.id === 'everything' ? 400 : 0));
 
@@ -104,10 +106,10 @@ interface Critter { kind: number; color: string; potion: string; patience: numbe
 interface Plot { ing: IId | null; at: number; ms: number }
 interface Save {
   coins: number; xp: number; pantry: Partial<Record<IId, number>>; stock: Record<string, number>; found: string[]; up: Partial<Record<UId, number>>;
-  plots: Plot[]; served: number; brewed: number; muted: boolean; won: boolean; tried: string[];
+  plots: Plot[]; served: number; brewed: number; muted: boolean; won: boolean; tried: string[]; /** Ingredients the owl has told you, by recipe. */ clues: Record<string, number>;
 }
 function loadSave(): Save {
-  const f: Save = { coins: 30, xp: 0, pantry: { shroom: 3, mint: 3, dew: 3, honey: 2 }, stock: {}, found: [], up: {}, plots: [{ ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }], served: 0, brewed: 0, muted: false, won: false, tried: [] };
+  const f: Save = { clues: {}, coins: 30, xp: 0, pantry: { shroom: 3, mint: 3, dew: 3, honey: 2 }, stock: {}, found: [], up: {}, plots: [{ ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }], served: 0, brewed: 0, muted: false, won: false, tried: [] };
   try { return { ...f, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return f; }
 }
 
@@ -323,6 +325,7 @@ const game: GameModule = {
       if (!modOn('endless')) save.pantry[id] = (save.pantry[id] ?? 0) + 1;
       render();
     }
+    const clues = (p: Potion) => save.clues[p.id] ?? 0;
     function stir() {
       if (brewing || pot.length < 2) { if (pot.length < 2) toast('Put in at least 2 ingredients.'); return; }
       const max = modOn('quick') ? 0.2 : Math.max(1, 4 - 0.7 * ul('stir')) * Math.pow(0.8, perk('spoon'));
@@ -433,7 +436,8 @@ const game: GameModule = {
       } else if (tab === 'book') {
         h = `<h3 class="bb-h">Recipe Book: ${save.found.length} of ${POTIONS.length} found</h3><div class="bb-shelf">${POTIONS.map((p) => {
           const f = save.found.includes(p.id), open = p.mix.every((i) => tierOpen(ING[i].tier));
-          return `<div class="bb-pot ${f ? '' : 'unknown'}"><canvas width="60" height="80" data-bottle="${f ? p.id : '?'}"></canvas><span><b>${f ? p.name : '???'}</b>${f ? p.mix.map((i) => ING[i].e).join(' + ') : `<i>${open ? p.hint : 'Needs ingredients you don\'t have yet.'}</i>`}<br><small>${p.mix.length} ingredients${f ? ` · sells 🪙 ${potValue(p)}` : ''}</small></span></div>`;
+          return `<div class="bb-pot ${f ? '' : 'unknown'}"><canvas width="60" height="80" data-bottle="${f ? p.id : '?'}"></canvas><span><b>${f ? p.name : '???'}</b>${f ? p.mix.map((i) => ING[i].e).join(' + ') : `<i>${open ? p.hint : 'Needs ingredients you don\'t have yet.'}</i>`}${!f && open && clues(p) ? `<br><b>${p.mix.slice(0, clues(p)).map((i) => ING[i].e).join(' + ')} + ?</b>` : ''}<br><small>${p.mix.length} ingredients${f ? ` · sells 🪙 ${potValue(p)}` : ''}</small>
+            ${!f && open && clues(p) < p.mix.length - 1 ? `<button class="bb-btn sm" data-clue="${p.id}">🦉 Ask the owl: 🪙 ${clueCost(p, clues(p))}</button>` : ''}</span></div>`;
         }).join('')}</div>`;
       } else {
         h = `<div class="bb-ups">${UPS.map((u) => {
@@ -631,6 +635,16 @@ const game: GameModule = {
       if (pl) { plotTap(Number(pl.dataset.plot)); return; }
       const pt = el.closest<HTMLElement>('[data-plant]');
       if (pt) { plant(pt.dataset.plant as IId); return; }
+      const cl = el.closest<HTMLElement>('[data-clue]');
+      if (cl) {
+        const p = POTIONS.find((x) => x.id === cl.dataset.clue)!, c = clueCost(p, clues(p));
+        if (save.coins < c) { toast(`The owl wants 🪙 ${c}.`); return; }
+        save.coins -= c;
+        save.clues[p.id] = clues(p) + 1;
+        const i = ING[p.mix[clues(p) - 1]];
+        sfx.bell(); toast(`🦉 Hoo! It needs ${i.e} <b>${i.name}</b>.`);
+        persist(); render(); return;
+      }
       const by = el.closest<HTMLElement>('[data-buy]');
       if (by) {
         const i = ING[by.dataset.buy as IId], n = Number(by.dataset.n), c = i.price * n;
