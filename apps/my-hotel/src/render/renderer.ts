@@ -3,10 +3,45 @@
 import * as THREE from 'three';
 import { CLEAN_TIME, LOCAL_P2, MACHINE_STOCK, pads, players, type Hotel, type Pad, type Player } from '../sim/hotel';
 import { COIN_PILE, DESK_ZONE, roomGeom } from '../sim/layout';
-import { Label, UI_FONT, ball, box, drawBubble, drawRing, mat, roundRect } from './kit';
+import { coin, tile } from '../real';
+import { Label, UI_FONT, drawBubble, drawRing, drape, release, heap, mat, roundRect, soft, cyl } from './kit';
 import { PLAYER_LOOKS, animatePerson, makePerson, turnTowards, type Person } from './people';
 import { THEMES, type Theme } from './theme';
-import { buildWorld } from './world';
+import { buildWorld, flow } from './world';
+
+/** A coin with a raised rim. */
+const COIN_GEO = new THREE.LatheGeometry([[0, -0.04], [0.23, -0.04], [0.245, -0.05], [0.28, -0.05], [0.29, -0.04], [0.29, 0.04], [0.28, 0.05], [0.245, 0.05], [0.23, 0.036], [0.09, 0.036], [0.08, 0.046], [0, 0.046]].map(([x, y]) => new THREE.Vector2(x, y)), 30);
+
+/** Light from the whole sky, so metal, glass and polished stone have something to reflect. */
+function skyLight(renderer: THREE.WebGLRenderer, T: Theme) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const sky = g.createLinearGradient(0, 0, 0, 128);
+  sky.addColorStop(0, '#5f93c4');
+  sky.addColorStop(0.44, '#dfe9ee');
+  sky.addColorStop(0.5, '#f7f0e2');
+  sky.addColorStop(0.53, T.hemiGround);
+  sky.addColorStop(1, '#5a5046');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 128);
+  for (const [x, y, r] of [[70, 34, 30], [170, 46, 24], [225, 26, 22], [120, 20, 18]]) {
+    const s = g.createRadialGradient(x, y, 0, x, y, r);
+    s.addColorStop(0, 'rgba(255,255,255,0.95)');
+    s.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = s;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = pm.fromEquirectangular(tex).texture;
+  pm.dispose();
+  tex.dispose();
+  return env;
+}
 
 const CAM_OFFSET = new THREE.Vector3(0, 23, 17.5);
 
@@ -51,6 +86,8 @@ export class Renderer {
   private camTarget = new THREE.Vector3();
   private time = 0;
   private zoom = 1;
+  private pace = 1 / 60;
+  private sinceChange = 0;
   /**
    * Which player the camera follows: 'all' frames everyone on this screen (the host and player 2
    * on the same keyboard), or a player's id ('host' for the host's player) when each device has its own.
@@ -68,12 +105,18 @@ export class Renderer {
     this.scene.background = new THREE.Color(this.T.bg);
     this.scene.fog = new THREE.Fog(this.T.bg, 45, 90);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-    this.scene.add(new THREE.HemisphereLight(this.T.hemiSky, this.T.hemiGround, 1.6));
-    this.sun = new THREE.DirectionalLight(this.T.sun, 2.2);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
+    this.scene.environment = skyLight(this.renderer, this.T);
+    this.scene.environmentIntensity = 0.5;
+    this.scene.add(new THREE.HemisphereLight(this.T.hemiSky, this.T.hemiGround, 0.75));
+    this.sun = new THREE.DirectionalLight(this.T.sun, 3.1);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
-    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target, this.live);
 
     this.live.add(this.pile, this.deskRing.sprite);
@@ -87,8 +130,8 @@ export class Renderer {
     if (v) return v;
     const person = makePerson(PLAYER_LOOKS[slot % PLAYER_LOOKS.length], 1.15);
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.75, 0.95, 40),
-      new THREE.MeshBasicMaterial({ color: RING_COLORS[slot % RING_COLORS.length], transparent: true, opacity: 0.9 }),
+      new THREE.RingGeometry(0.62, 0.7, 60),
+      new THREE.MeshBasicMaterial({ color: RING_COLORS[slot % RING_COLORS.length], transparent: true, opacity: 0.75, toneMapped: false }),
     );
     ring.rotation.x = -Math.PI / 2;
     const tag = new Label(256, 128, 0.6);
@@ -117,8 +160,20 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Draw at a lower resolution on devices that can't keep up, so the game stays smooth. */
+  private keepUp(dt: number) {
+    if (dt <= 0 || dt > 0.2) return;
+    this.pace += (dt - this.pace) * 0.05;
+    if (++this.sinceChange < 90 || this.pace < 1 / 38) return;
+    const now = this.renderer.getPixelRatio();
+    if (now <= 1) return;
+    this.renderer.setPixelRatio(Math.max(1, now * 0.8));
+    this.sinceChange = 0;
+  }
+
   render(h: Hotel, dt: number) {
     this.time += dt;
+    this.keepUp(dt);
     if (h.layoutVersion !== this.worldVersion) {
       if (this.world) disposeGroup(this.world, this.scene);
       this.world = buildWorld(h, this.T);
@@ -158,6 +213,7 @@ export class Renderer {
     this.sun.position.set(this.camTarget.x - 12 * this.zoom, 26 * this.zoom, this.camTarget.z + 10 * this.zoom);
     this.sun.target.position.set(this.camTarget.x, 0, this.camTarget.z);
 
+    flow(this.time);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -230,6 +286,7 @@ export class Renderer {
     for (const [id, v] of this.guests) {
       if (seen.has(id)) continue;
       this.live.remove(v.person.root, v.bubble.sprite);
+      release(v.person.root);
       v.bubble.dispose();
       this.guests.delete(id);
     }
@@ -271,24 +328,34 @@ export class Renderer {
       const key = `${r.state}:${asleep ? guest!.id : ''}`;
       if (v.key !== key) {
         v.key = key;
+        release(v.group);
         v.group.clear();
         const blanket = this.T.blankets[r.id % this.T.blankets.length];
         const bx = g.rect.x0 + 2.6, bz = g.rect.z0 + 2.5;
         if (r.state === 'dirty') {
-          const b1 = box(v.group, 1.6, 0.3, 1.3, blanket, bx + 0.2, 0.7, bz + 0.4);
-          b1.rotation.set(0.3, 0.6, 0.2);
-          const b2 = box(v.group, 0.9, 0.25, 0.9, blanket, bx - 0.5, 0.55, bz + 1.4);
-          b2.rotation.set(-0.2, -0.5, 0.4);
-          [[-1.2, 4.3, '#a1887f'], [0.9, 4.9, '#fff59d'], [-0.3, 5.4, '#90a4ae']].forEach(([dx, dz, c], k) => {
-            const m = box(v!.group, 0.42, 0.16, 0.32, c as string, g.rect.x0 + 2.5 + (dx as number), 0, g.rect.z0 + (dz as number));
-            m.rotation.y = k;
-          });
+          heap(v.group, 0.95, 0.42, blanket, bx + 0.15, 0.68, bz + 0.4, 0.6);
+          heap(v.group, 0.6, 0.3, blanket, bx - 0.75, 0.35, bz + 1.35, 2.2);
+          // things left on the floor: a towel, a paper cup, crumpled paper and a can
+          const fx = g.rect.x0 + 2.5, fz = g.rect.z0;
+          heap(v.group, 0.42, 0.18, '#efe9dd', fx - 1.2, 0.02, fz + 4.3, 1);
+          heap(v.group, 0.13, 0.13, '#f7f3e8', fx + 0.9, 0.06, fz + 4.9, 3);
+          heap(v.group, 0.1, 0.1, '#f7f3e8', fx + 0.55, 0.05, fz + 5.2, 5);
+          const can = cyl(v.group, 0.07, 0.07, 0.22, '#b3231f', fx - 0.3, 0, fz + 5.4, 18, 'gloss');
+          can.position.y = 0.075;
+          can.rotation.set(Math.PI / 2, 0, 0.7);
+          const cup = cyl(v.group, 0.1, 0.07, 0.24, '#f1e6cf', fx - 0.75, 0, fz + 5.1, 18);
+          cup.position.y = 0.1;
+          cup.rotation.set(Math.PI / 2, 0, -0.9);
         } else {
-          box(v.group, 1.9, 0.18, 1.8, blanket, bx, 0.75, bz + 0.45);
+          drape(v.group, blanket, bx, bz + 0.45, asleep);
+          soft(v.group, 1.94, 0.05, 0.36, '#fbf9f4', 'cloth', bx, 0.75, bz - 0.44, 0.02);
         }
         if (asleep && guest) {
-          ball(v.group, 0.38, guest.look.skin, bx, 1.05, bz - 0.6);
-          box(v.group, 1.5, 0.3, 1.6, blanket, bx, 0.8, bz + 0.4);
+          const sleeper = makePerson({ ...guest.look, hat: 'none', bag: null }, 1);
+          sleeper.root.rotation.x = -Math.PI / 2;
+          sleeper.root.position.set(bx, 0.8, bz + 1.28);
+          sleeper.legL.visible = sleeper.legR.visible = false;
+          v.group.add(sleeper.root);
           const z = new Label(256, 256, 1.0);
           z.draw('z', (c) => {
             c.fillStyle = '#5e548e';
@@ -327,7 +394,7 @@ export class Renderer {
         canvas.width = canvas.height = 256;
         const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pad.size, pad.size), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pad.size, pad.size), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(pad.x, 0.06, pad.z);
         this.live.add(mesh);
@@ -378,8 +445,9 @@ export class Renderer {
     this.pile.clear();
     for (let k = 0; k < n; k++) {
       const stack = k % 4, level = Math.floor(k / 4);
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.1, 16), mat(level % 2 ? '#ffb300' : '#ffca28'));
-      c.position.set(COIN_PILE.x - 0.45 + (stack % 2) * 0.6, 0.05 + level * 0.11, COIN_PILE.z - 0.3 + Math.floor(stack / 2) * 0.6);
+      const c = new THREE.Mesh(COIN_GEO, mat(level % 2 ? '#d9992f' : '#e6b04a', 'gold'));
+      c.rotation.y = k;
+      c.position.set(COIN_PILE.x - 0.45 + (stack % 2) * 0.6 + Math.sin(k * 2.3) * 0.03, 0.05 + level * 0.11, COIN_PILE.z - 0.3 + Math.floor(stack / 2) * 0.6);
       c.castShadow = true;
       this.pile.add(c);
     }
@@ -400,23 +468,38 @@ function drawPad(canvas: HTMLCanvasElement, pad: Pad, T: Theme) {
   const w = canvas.width, h = canvas.height;
   g.clearRect(0, 0, w, h);
   const color = pad.kind === 'lot' ? T.accent2 : pad.kind === 'staff' ? '#7e57c2' : pad.kind === 'alarm' ? '#e53935' : T.accent;
+  g.save();
+  roundRect(g, 6, 6, w - 12, h - 12, 22);
+  g.clip();
   g.fillStyle = color;
-  roundRect(g, 6, 6, w - 12, h - 12, 40);
-  g.fill();
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'multiply';
+  g.globalAlpha = 0.55;
+  g.drawImage(tile('cloth'), 0, 0, w, h);
+  g.globalAlpha = 1;
+  const lit = g.createRadialGradient(w * 0.4, h * 0.3, 20, w / 2, h / 2, w * 0.75);
+  lit.addColorStop(0, '#ffffff');
+  lit.addColorStop(1, '#8d8580');
+  g.fillStyle = lit;
+  g.fillRect(0, 0, w, h);
+  g.restore();
   // paid portion fills from the bottom
   if (pad.paid > 0) {
     const f = pad.paid / pad.price;
     g.save();
-    roundRect(g, 6, 6, w - 12, h - 12, 40);
+    roundRect(g, 6, 6, w - 12, h - 12, 22);
     g.clip();
     g.fillStyle = 'rgba(255,255,255,0.35)';
     g.fillRect(0, h - 6 - (h - 12) * f, w, (h - 12) * f + 6);
     g.restore();
   }
-  g.strokeStyle = '#fff';
-  g.lineWidth = 9;
-  roundRect(g, 20, 20, w - 40, h - 40, 30);
+  // stitching round the edge
+  g.strokeStyle = 'rgba(255,250,235,0.9)';
+  g.lineWidth = 4;
+  g.setLineDash([14, 8]);
+  roundRect(g, 20, 20, w - 40, h - 40, 14);
   g.stroke();
+  g.setLineDash([]);
   const dark = pad.kind === 'lot';
   g.fillStyle = dark ? '#3b2f2f' : '#ffffff';
   g.textAlign = 'center';
@@ -425,14 +508,8 @@ function drawPad(canvas: HTMLCanvasElement, pad: Pad, T: Theme) {
   g.fillText(pad.label, w / 2, 92);
   g.font = `bold 52px ${UI_FONT}`;
   g.fillText(`${(pad.price - pad.paid).toLocaleString('en-US')}`, w / 2 + 22, 170);
-  g.beginPath();
-  g.fillStyle = '#ffca28';
   const tw = g.measureText(`${(pad.price - pad.paid).toLocaleString('en-US')}`).width;
-  g.arc(w / 2 + 22 - tw / 2 - 30, 168, 20, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#e0a000';
-  g.lineWidth = 4;
-  g.stroke();
+  coin(g, w / 2 + 22 - tw / 2 - 30, 168, 22);
 }
 
 function disposeGroup(g: THREE.Object3D, parent: THREE.Object3D) {
@@ -440,8 +517,9 @@ function disposeGroup(g: THREE.Object3D, parent: THREE.Object3D) {
   g.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.geometry && !(m.geometry.type === 'BoxGeometry' || m.geometry.type === 'SphereGeometry')) m.geometry.dispose();
+    if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
     const material = m.material as THREE.Material | undefined;
-    if (material && 'map' in material && (material as THREE.MeshBasicMaterial).map) {
+    if (material && !Array.isArray(material) && !material.userData.keep && 'map' in material && (material as THREE.MeshBasicMaterial).map) {
       (material as THREE.MeshBasicMaterial).map!.dispose();
       material.dispose();
     }
