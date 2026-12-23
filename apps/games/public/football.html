@@ -251,6 +251,22 @@ let G = null, P = null;
 let camX = CX, camY = 40, shake = 0, idleT = 0;
 const parts = [], conf = [], floats = [];
 
+/* ---------- friends (window.tg comes from the hub, see src/net/framed.ts) ---------- */
+// Everyone plays their own match against their own rivals, on the same field: you see each other run, and a friend's touchdown fires up your team.
+let friends = [];
+function withFriends() {
+  const t = window.tg && window.tg.t;
+  if (!t) return;
+  t.score(G ? G.ys : 0);
+  friends = t.others().filter(o => o.view && o.view.on);
+  t.share({ x: P ? +P.R.x.toFixed(1) : 0, y: P ? +P.R.y.toFixed(1) : 0, on: !!P && P.phase !== 'wait', dn: !!P && !!P.R.lying });
+}
+addEventListener('friends', () => window.tg.t.listen('td', from => {
+  confetti();
+  if (G) G.me.spd += .25;
+  window.tg.t.say(`${from.name} scored a touchdown! ${G ? 'Your runner is fired up and a bit faster.' : ''}`);
+}));
+
 function newMatch() {
   const L = oppLevel();
   G = { L, opp: TEAMS[save.idx % 8], os: oppStats(L), me: myStats(), ys: 0, ts: 0, drive: 0, drives: 3, ot: false, plays: 0 };
@@ -542,6 +558,7 @@ function endPlay(kind) {
   if (kind === 'td' || R.y >= 99.4) {
     R.y = Math.max(R.y, 100.5);
     G.ys += 7; P.next = 'drive'; P.res = 'td';
+    if (window.tg) window.tg.t.send('td');
     showMsg('TOUCHDOWN!', '+7 for the ' + ME.m, 'gold', 1.6);
     sfx.td(); buzz([40, 60, 40]); confetti();
     updateBug();
@@ -946,7 +963,9 @@ function draw() {
     const dv = R.dT > 0 ? Math.sin((1 - R.dT / R.dTotal) * Math.PI) : 0;
     list.push({ p: R, o: { c: ME.c, c2: ME.c2, h: ME.h, face: 1, ball: P.mode !== 'air', ring: !R.lying, charge: R.charging, dive: dv, lying: R.lying, rot: R.rot || 0 }, top: 1 });
     list.sort((a, b) => (a.o.lying ? -1 : 0) - (b.o.lying ? -1 : 0) || (a.top || 0) - (b.top || 0) || b.p.y - a.p.y);
+    for (const f of friends) drawPlayer(f.view, { c: ME.c, c2: ME.c2, h: f.color, face: 1, ring: f.color, lying: f.view.dn });
     for (const it of list) drawPlayer(it.p, it.o);
+    for (const f of friends) window.tg.nameTag(cx, f, sx(f.view.x), sy(f.view.y) - S * 1.5, Math.max(11, S * .9));
     for (const p of parts) { cx.globalAlpha = Math.max(0, Math.min(1, p.life * 3)); ell(sx(p.x), sy(p.y), p.s * S, p.s * S, p.c); }
     cx.globalAlpha = 1;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
@@ -996,6 +1015,7 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (inp.down && !inp.charge && !inp.moved && P && P.mode === 'run' && performance.now() - inp.t0 > 160) inp.charge = true;
   update(dt);
+  withFriends();
   draw();
   requestAnimationFrame(frame);
 }

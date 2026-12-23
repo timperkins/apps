@@ -260,7 +260,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Mythmash Academy: Year Two, class combos, talents and growing beasts"
+    "t": "Mythmash Academy: Year Two, class combos, talents and growing beasts",
+    "pr": 659
    },
    {
     "d": "2026-12-23",
@@ -459,6 +460,11 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Soldiers stand closer together and get hurt one by one",
+    "pr": 661
+   },
    {
     "d": "2026-12-23",
     "t": "Tiny dwarfs, and raids on the castle you pick",

@@ -37,7 +37,7 @@ export interface Other<S> {
   char: Character;
   score: number;
   playing: boolean;
-  /** Where they are right now, or null if they aren't in a run on the same course as you. */
+  /** Where they are right now, or null if they aren't playing. In a game that asks for `seed()`, also null while they're on another course. */
   view: S | null;
 }
 
@@ -330,11 +330,13 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
   }
   const beat = setInterval(() => pushMeta(), 250);
 
+  /** Only a game that asked for the seed has a course. The rest are the same place for everyone, whenever they started. */
+  let seeds = false;
   const seedNow = () => (role ? (Math.imul(base ^ 0x5bd1e995, round + 1) >>> 0) || 1 : soloSeed);
   function other(w: Who): Other<S> {
     const b = bufs.get(w.id);
     let view: S | null = null;
-    if (b && w.playing && w.course === mine.course && performance.now() - b.at < 3000) {
+    if (b && w.playing && (!seeds || w.course === mine.course) && performance.now() - b.at < 3000) {
       const s = b.b.sample();
       if (s) view = s.a === s.b ? s.b : mix(s.a, s.b, s.f);
     }
@@ -465,7 +467,7 @@ export function together<S extends object>(root: HTMLElement, o: TogetherOpts<S>
     get world() { return world; },
     setWorld(v) { if (role === 'friend') return; world = v; tellAll({ t: 'world', v }); },
     others: () => [...who.values()].map(other),
-    seed: seedNow,
+    seed() { seeds = true; return seedNow(); },
     playing(v) {
       if (v) mine.course = seedNow();
       else if (!role) soloSeed = Math.floor(Math.random() * 2 ** 31);

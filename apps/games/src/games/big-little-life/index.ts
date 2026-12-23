@@ -8,6 +8,7 @@ import { characterSvg, type Character } from '../../hub/character';
 import { onTap } from '../../hub/mods/tap';
 import { gameEvent, modOn } from '../../hub/mods/state';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { together } from '../../net/together';
 import type { GameModule } from '../types';
 import { closeSound, mumble, sound } from './audio';
 import { CHATS, ENDINGS, EVENTS, FUNS, JOBS, PEOPLE, PET_NAMES, STAGES, STATS, type Fun, type Opt, type Stat } from './data';
@@ -445,6 +446,34 @@ const game: GameModule = {
       if (d > 0.01 && o.sp > 0.05) { o.x += (dx / d) * o.sp * dt; o.z += (dz / d) * o.sp * dt; push(o, 0.22); o.yaw = turn(o.yaw, Math.atan2(dx, dz), dt * 9); }
     };
 
+    // ---------- friends on other devices ----------
+    // everyone watches over their own life, in the same town
+    interface Seen { x: number; y: number; z: number; sx: number; sz: number; sp: number; sc: number; cr: boolean; ride: string; who: string }
+    const friends = together<Seen>(el, { game: 'big-little-life', unit: ' 🎂', onChange: () => { if (L) friends.playing(true); } });
+    friends.listen<{ s?: string }>('grew', (from, d) => {
+      if (!L) return;
+      L.st.h = Math.min(100, L.st.h + 3);
+      drawHud();
+      view.burst(['🎈', '💛'], hero.x, hero.y + 1, hero.z, 8, 'out');
+      friends.say(`${from.name}’s person is now ${String(d?.s ?? 'older').slice(0, 30)}! That makes yours a bit happier.`);
+    });
+    let friendsOn = false, stageWas = -1;
+    function withFriends(): Actor[] {
+      if (!!L !== friendsOn) { friendsOn = !!L; friends.playing(friendsOn); stageWas = L?.stage ?? -1; }
+      if (!L) return [];
+      if (L.stage === stageWas + 1) friends.send('grew', { s: S().name });
+      stageWas = L.stage;
+      const r = (n: number) => +n.toFixed(2);
+      friends.score(L.phase === 'over' ? 90 : L.age);
+      friends.share({ x: r(hero.x), y: r(hero.y), z: r(hero.z), sx: r(Math.sin(hero.yaw)), sz: r(Math.cos(hero.yaw)), sp: r(hero.speed), sc: r(heroScale()), cr: crawling() && mode !== 'scene', ride: riding && inside(hero.x, hero.z) < 0 ? L.ride ?? '' : '', who: L.name });
+      const out: Actor[] = [];
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (v) out.push({ id: `friend${o.id}`, name: o.name, look: o.char, scale: v.sc, x: v.x, y: v.y, z: v.z, yaw: Math.atan2(v.sx, v.sz), speed: v.sp, crawl: v.cr, ride: v.ride, pose: 'none', poseT: 0, tag: `👥 ${o.name}` });
+      }
+      return out;
+    }
+
     // ---------- every frame ----------
 
     let prev = performance.now(), raf = 0, saveT = 0, tick = 0;
@@ -455,6 +484,7 @@ const game: GameModule = {
     }
     function step(dt: number) {
       if (typing) { typing.t += dt; const n = Math.min(typing.text.length, Math.floor(typing.t * 52)); if (n !== typing.n) { typing.p.textContent = typing.text.slice(0, n); if (Math.floor(n / 4) !== Math.floor(typing.n / 4)) mumble(typing.pitch); typing.n = n; } }
+      const pals = withFriends();
       if (!L) { // the title: drift over the town
         const t = view.time * 0.05; view.yaw = t; view.pitch = 0.42; view.dist = 40; view.focus.set(-6, 4, 2);
         view.actors([], dt); rollBalls(dt); view.frame(dt, { x: -6, y: 9, z: 4, h: 1, big: true }, { x: 999, z: 999 }); return;
@@ -471,6 +501,7 @@ const game: GameModule = {
       const wheels = riding && inside(hero.x, hero.z) < 0 && !swam;
       const list: Actor[] = [{ id: 'me', name: L.name, look: lookNow(L), scale: heroScale(), x: hero.x, y: hero.y, z: hero.z, yaw: hero.yaw, speed: hero.speed, crawl: crawling() && mode !== 'scene', ride: wheels ? L.ride : '', air: hero.air, pose: hero.pose, poseT: hero.poseT, swim: swam, tag: watch ? L.name : undefined }];
       for (const p of people) list.push({ id: p.id, name: p.name, look: p.look, scale: p.scale, x: p.x, y: Math.max(groundAt(p.x, p.z), WATER - 0.6), z: p.z, yaw: p.yaw, speed: p.speed, pose: p.pose, poseT: p.poseT, tag: tagOf(p) });
+      list.push(...pals);
       view.big = modOn('bigheads') ? 1.7 : 1;
       view.actors(list, dt);
       // the camera
@@ -585,7 +616,7 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     return () => {
-      dead = true; hide(); cancelAnimationFrame(raf); for (const t of timers) clearTimeout(t);
+      dead = true; friends.close(); hide(); cancelAnimationFrame(raf); for (const t of timers) clearTimeout(t);
       removeEventListener('keydown', onKey); removeEventListener('keyup', onUp); removeEventListener('blur', blur); removeEventListener('pagehide', hide);
       closeSound(); view.dispose(); root.innerHTML = '';
     };

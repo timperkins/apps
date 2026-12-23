@@ -5,7 +5,8 @@ import './style.css';
 import * as THREE from 'three';
 import type { GameModule } from '../types';
 import { Game, EXPLORE_NEED, SKINS, HAIRS, type ChoiceId, type GameEvent, type Person, type SaveData } from './game';
-import { Renderer } from './render';
+import { Renderer, type AtSchool, type Classmate } from './render';
+import { together } from '../../net/together';
 import { isMuted, setMuted, sfx } from './audio';
 import {
   CAFETERIA, EXTRA_NAME, FIELD_DAY_DAY, LAST_GRADE, STORE, SUBJECT_ICON, SUBJECT_NAME, TEACHERS, VENDING, goalText, gradeName, isLateCollege,
@@ -43,6 +44,27 @@ const mod: GameModule = {
     const cleanups: (() => void)[] = [];
     const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void, opts?: AddEventListenerOptions) => { window.addEventListener(t, f, opts); cleanups.push(() => window.removeEventListener(t, f, opts)); };
 
+    // ================= friends on other devices =================
+    // Tim: every game for 4 or more. Everyone lives their own school life in the same school.
+    const tgBox = document.createElement('div');
+    const friends = together<AtSchool>(tgBox, { game: 'school-life', unit: ' ⭐', onChange: () => { if (game) friends.playing(true); } });
+    friends.listen<{ g?: string }>('grade', (from, d) => {
+      if (!game) return;
+      game.me.money += 20;
+      game.me.mood = Math.min(100, game.me.mood + 15);
+      friends.say(`${from.name} finished ${String(d?.g ?? 'the year').slice(0, 40)}! You get $20 and a better mood.`);
+    });
+    let friendsOn = false;
+    function withFriends() {
+      const g = game, r = rend;
+      if (!!g !== friendsOn) { friendsOn = !!g; friends.playing(friendsOn); }
+      if (!g || !r) return;
+      const m = g.me;
+      r.classmates = friends.others().filter((o): o is Classmate => !!o.view);
+      friends.score(m.sp);
+      friends.share({ x: +m.x.toFixed(2), z: +m.z.toFixed(2), dx: +Math.sin(m.dir).toFixed(2), dz: +Math.cos(m.dir).toFixed(2), walk: +m.walk.toFixed(2), mov: m.moving, run: m.running, sit: !!m.sitting || (!!g.inClass && g.inClass !== 'pe' && !m.moving), hid: m.hiding >= 0, g: g.gender });
+    }
+
     // ================= start screen =================
     function startScreen() {
       const save = readSave();
@@ -68,6 +90,7 @@ const mod: GameModule = {
           </div>
           <button class="sl-back" data-a="exit">← Games</button>
         </div>`;
+      root.append(tgBox);
       const q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
       const paint = () => {
         root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => b.classList.toggle('on', b.dataset.g === sel.gender));
@@ -136,6 +159,7 @@ const mod: GameModule = {
           <div class="sl-letter" hidden><div class="sl-bar top"></div><div class="sl-cap"></div><div class="sl-bar bot"></div><button class="sl-skip">Skip ▶▶</button></div>
           <div class="sl-modal" hidden></div>
         </div>`;
+      root.append(tgBox);
       layer = root.querySelector('.sl-game')!;
       hud = root.querySelector('.sl-hud')!;
       bubbles = root.querySelector('.sl-bubbles')!;
@@ -211,6 +235,7 @@ const mod: GameModule = {
         if (r.view === 1 && g.sub === 'none') g.me.dir = yaw;
       } else g.update(dt, { mx: 0, mz: 0, run: false });
       handleEvents();
+      withFriends();
       r.render(dt);
       drawHud();
       drawBubbles();
@@ -277,6 +302,18 @@ const mod: GameModule = {
         if (!el) { el = document.createElement('div'); el.className = 'sl-bub'; bubbles.appendChild(el); bubbleEls.set(p.id, el); }
         const rel = p.kind === 'student' || p.kind === 'bully' ? (p.id === g.spouse ? '💍' : p.id === g.partner ? '💗' : p.isFriend ? '🤝' : p.friend < -20 ? '😠' : '') : p.kind === 'teacher' ? '🍎' : '';
         const html = (talking ? `<div class="say">${esc(p.bubble)}</div>` : '') + (tag ? `<div class="tag">${rel} ${esc(p.name)}</div>` : '');
+        if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+        el.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
+      }
+      if (!cut) for (const f of r.classmates) {
+        const v = f.view, id = `friend${f.id}`;
+        if (v.hid || Math.hypot(v.x - g.me.x, v.z - g.me.z) > 26) continue;
+        const sp = r.project(v.x, r.headY({ kind: 'student' }) + 0.2, v.z, rect.width, rect.height);
+        if (!sp) continue;
+        seen.add(id);
+        let el = bubbleEls.get(id);
+        if (!el) { el = document.createElement('div'); el.className = 'sl-bub'; bubbles.appendChild(el); bubbleEls.set(id, el); }
+        const html = `<div class="tag" style="color:${f.color}">👥 ${esc(f.name)}</div>`;
         if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
         el.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
       }
@@ -898,6 +935,7 @@ const mod: GameModule = {
           if (final) { ending(); return; }
           const from = g.grade;
           g.nextGrade();
+          friends.send('grade', { g: gradeName(from) });
           const after = () => {
             g.teleport(tileX(12), tileX(44), Math.PI);
             rend!.camYaw = Math.PI;
@@ -1037,6 +1075,7 @@ const mod: GameModule = {
     startScreen();
     return () => {
       alive = false;
+      friends.close();
       if (game) save();
       window.removeEventListener('pagehide', onSave);
       window.removeEventListener('games:save', onSave);
