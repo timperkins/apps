@@ -137,9 +137,32 @@
 @keyframes ew-pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
 .ew-down { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); background: rgba(60,20,40,.85); border-radius: 14px; padding: 12px 18px; font-weight: 800; text-align: center; max-width: 90vw; }
 .ew-race { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); font: 900 30px system-ui, sans-serif; color: #ffd23f; text-shadow: 0 2px 0 #5a2a10, 0 0 12px rgba(0,0,0,.6); }
-.ew-skill { position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); background: rgba(14,11,30,.66); border-radius: 12px; padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.ew-skills { position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ew-skill { position: relative; overflow: hidden; background: rgba(14,11,30,.66); border-radius: 12px; padding: 6px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
 .ew-skill i { font-style: normal; font-weight: 900; color: #c9c3dc; }
 .ew-skill i.ready { color: #ffd45a; }
+.ew-fire b, .ew-fire i { position: relative; z-index: 1; }
+.ew-fire u { position: absolute; left: 0; bottom: 0; top: 0; background: linear-gradient(90deg, rgba(200,60,20,.55), rgba(255,160,40,.6)); }
+.ew-fire.full { box-shadow: 0 0 0 2px #ffb347, 0 0 16px rgba(255,150,40,.8); }
+.ew-quest em { font-style: normal; font-size: 13px; font-weight: 800; color: #9ae8ff; border-top: 1px solid rgba(255,255,255,.15); padding-top: 3px; margin-top: 2px; }
+.ew-treebtn { position: relative; }
+.ew-treebtn i { position: absolute; right: -4px; top: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: #ff6a3a; color: #fff; font: 900 12px/18px system-ui, sans-serif; text-align: center; }
+.ew-treecard { width: min(96vw, 820px); }
+.ew-treecard h3 { margin: 4px 0 0; font: 400 19px Marcellus, Georgia, serif; color: #f2b544; }
+.ew-treecard h3 small { font: 600 12px system-ui, sans-serif; color: #c9c3dc; }
+.ew-left { color: #ffb347; font-size: 16px; }
+.ew-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ew-branches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ew-branches section { display: flex; flex-direction: column; gap: 6px; }
+.ew-branches h3 { color: var(--c); }
+.ew-treecard section button, .ew-paths button { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: center; text-align: left; border: 2px solid rgba(255,255,255,.14); border-radius: 12px; background: #0e0b1e; color: #f3efe6; padding: 8px 10px; }
+.ew-treecard button span { font-size: 24px; grid-row: 1 / span 3; }
+.ew-treecard button small { font-size: 12px; color: #c9c3dc; line-height: 1.25; }
+.ew-treecard button em { font-style: normal; color: var(--c); letter-spacing: 2px; font-size: 12px; }
+.ew-treecard button.have { border-color: var(--c, #f2b544); background: color-mix(in srgb, var(--c, #f2b544) 20%, #0e0b1e); }
+.ew-treecard button:disabled { cursor: default; }
+.ew-treecard button:disabled:not(.have) { opacity: .55; }
+@media (max-width: 700px) { .ew-branches { grid-template-columns: 1fr; } }
 .ew-hint { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 13px; color: #e8e2f5; background: rgba(14,11,30,.55); padding: 6px 12px; border-radius: 10px; max-width: 70vw; text-align: center; }
 .ew-hint:empty { display: none; }
 .ew-hurt { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(200, 40, 40, .0); transition: box-shadow .2s; }
@@ -150,7 +173,9 @@
 /* phones */
 .ew-touch { display: none; }
 .ew.touch .ew-touch { display: block; }
-.ew.touch .ew-skill { bottom: 190px; }
+.ew.touch .ew-skills { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 184px); }
+.ew.touch .ew-hint { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 262px); max-width: 86vw; }
+.ew.touch .ew-toasts { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 330px); }
 .ew-stick { position: absolute; width: 100px; height: 100px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); opacity: 0; pointer-events: none; }
 .ew-stick.on { opacity: 1; }
 .ew-stick i { position: absolute; left: 30px; top: 30px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.35); }
@@ -159,13 +184,27 @@
 .ew-touch .t-sp { right: 108px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 4px); }
 .ew-touch .t-jump { right: 36px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 104px); }
 .ew-touch .t-use { right: 116px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px); }
+.ew-touch .t-fire { left: 20px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 206px); width: 60px; height: 60px; border-color: #ffb347; background: rgba(190,70,20,.85); box-shadow: 0 0 16px rgba(255,150,40,.8); }
 .ew-touch .t-run { left: 20px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 140px); width: 52px; height: 52px; font-size: 22px; }
 .ew-touch .t-run.on { background: #f2b544; }
 @media (max-width: 700px) {
-  .ew-compass { width: 200px; }
-  .ew-quest { top: calc(max(10px, env(safe-area-inset-top)) + 96px); }
+  /* phones held upright: health and buttons on top, then the compass, the color and the quest under each other */
+  .ew-top { flex-wrap: wrap; gap: 6px; left: 8px; right: 8px; }
+  .ew-hp { order: 1; flex: 1; width: auto; min-width: 0; font-size: 13px; padding: 7px 10px; }
+  .ew-hp span { white-space: nowrap; }
+  .ew-right { order: 2; flex-direction: row; }
+  .ew-res { display: none; }
+  .ew-btns button { width: 42px; height: 42px; }
+  .ew-compass { order: 3; width: 100%; height: 34px; }
+  .ew-clock { top: calc(max(10px, env(safe-area-inset-top)) + 96px); left: 8px; right: 8px; transform: none; min-width: 0; font-size: 14px; padding: 5px 10px; }
+  .ew-clock small { display: inline; margin-left: 6px; font-size: 11px; }
+  .ew-quest { top: calc(max(10px, env(safe-area-inset-top)) + 140px); left: 8px; right: 8px; max-width: none; padding: 6px 10px; }
+  .ew-quest b { font-size: 16px; }
+  .ew-quest span { font-size: 12.5px; }
+  .ew-boss { top: calc(max(10px, env(safe-area-inset-top)) + 212px); }
+  .ew-banner { top: 32%; }
+  .ew-prompt { white-space: normal; text-align: center; width: max-content; top: 56%; }
   .ew-team { display: none; }
-  .ew-hp { font-size: 12px; }
 }
 @media (max-height: 500px) {
   .ew-hp { width: min(240px, 30vw); padding: 6px 10px; }
@@ -176,4 +215,7 @@
   .ew-quest span { font-size: 12px; }
   .ew-team { display: none; }
   .ew-btns button { width: 38px; height: 38px; font-size: 17px; }
+  .ew.touch .ew-skills { bottom: auto; top: calc(max(8px, env(safe-area-inset-top)) + 96px); }
+  .ew.touch .ew-hint, .ew.touch .ew-toasts { bottom: 12px; max-width: 46vw; }
+  .ew-touch .t-fire { left: 84px; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 136px); }
 }

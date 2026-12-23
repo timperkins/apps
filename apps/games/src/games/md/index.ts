@@ -17,6 +17,12 @@ import { artifactIcon, gearIcon, monsterIcon, supplyIcon } from './art';
 import { isMuted, setMuted, sfx } from './audio';
 import { gameFinished } from '../../lab';
 
+/** What went wrong, in words a player can use: the online part's own errors mean nothing to them. */
+const plain = (e: unknown) => {
+  const m = (e as Error)?.message || String(e);
+  return /firebase|firestore|permission|network|offline|client|peer/i.test(m) ? 'check the internet and try again.' : m;
+};
+
 const SAVE_KEY = 'md-save-v1';
 const MUTE_KEY = 'md-muted';
 const SETTINGS_KEY = 'md-settings';
@@ -789,7 +795,7 @@ const game: GameModule = {
         toast('Your game is open. Up to 3 friends can join from their title screen.');
       } catch (e) {
         host = null;
-        toast(`Couldn’t open your game: ${(e as Error).message || e}`);
+        toast(`Couldn’t open your game: ${plain(e)}`);
       }
       if (overlay === 'team') show('team');
     }
@@ -842,7 +848,7 @@ const game: GameModule = {
         .then((l) => (hostList = l))
         .catch((e) => {
           hostList = [];
-          joinStatus = `Couldn’t look for games: ${(e as Error).message || e}`;
+          joinStatus = `Couldn’t look for games: ${plain(e)}`;
         })
         .finally(() => overlay === 'join' && joinPanel());
     }
@@ -870,7 +876,7 @@ const game: GameModule = {
         banner('Team up!', 'You joined your friend’s game.');
         return true;
       } catch (e) {
-        joinStatus = `Couldn’t join: ${(e as Error).message || e}`;
+        joinStatus = `Couldn’t join: ${plain(e)}`;
         if (overlay === 'join') joinPanel();
         return false;
       }

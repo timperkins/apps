@@ -52,3 +52,5 @@
 .gg-big.alt { background: rgba(255,255,255,.18); color: #fff; box-shadow: none; }
 @media (max-width: 600px) { .gg-stat { padding: 3px 8px; min-width: 48px; } .gg-stat b { font-size: 17px; } .gg-score { min-width: 110px; } .gg-goals span { font-size: 13px; padding: 4px 8px; } }
 .gg [hidden] { display: none !important; }
+
+.gg-overlay { backdrop-filter: none; }

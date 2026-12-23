@@ -299,7 +299,6 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     } else if (!msg && !ticket && !autoTried && autoJoinOn()) {
       // Tim's setting on the game picker: auto-join an online game, or host one, instead of waiting in the menu.
       autoTried = true; busy = true;
-      m.querySelector('.st-friends')!.scrollIntoView();
       void autoJoinOrHost({
         list: listOnline,
         join: (c) => startFriend(c),

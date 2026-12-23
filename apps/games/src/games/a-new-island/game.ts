@@ -782,7 +782,7 @@ export class Game {
   private reminder(q: QuestDef) {
     const st = this.quests[q.id];
     switch (q.kind) {
-      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map (M).`;
+      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map.`;
       case 'clear': return `There are still ${this.campAlive(q.target!)} knights at ${this.world.place(q.target!).name}.`;
       case 'kills': return `You have defeated ${st.p} of 8 knights.`;
       case 'fetch': return 'The compass should be near the Old Lighthouse, on the north-west coast.';

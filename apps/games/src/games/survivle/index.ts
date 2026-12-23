@@ -47,7 +47,7 @@ function fmtTime(sec: number) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const CONTROLS = `
-  <div class="sv-keys">
+  <div class="sv-keys for-keys">
     <div><b>Arrows / WASD</b> walk</div>
     <div><b>Space</b> swing sword (chops trees too)</div>
     <div><b>Shift</b> shoot bow · aim with the mouse · <b>Q</b> switch to ice arrows</div>
@@ -56,6 +56,16 @@ const CONTROLS = `
     <div><b>B</b> build a wall (5 wood, 12 hearts; only you can walk through it)</div>
     <div><b>C</b> campfire (3 wood) · <b>H</b> eat (acorn ¼ heart, apple 1)</div>
     <div><b>I</b> gear &amp; clothes · <b>Esc</b> pause</div>
+  </div>
+  <div class="sv-keys for-touch">
+    <div><b>Stick</b> walk · walk into a cliff to climb</div>
+    <div><b>⚔️</b> swing sword (chops trees too)</div>
+    <div><b>🏹</b> shoot bow the way you face · <b>❄</b> ice arrows</div>
+    <div><b>⤒</b> jump</div>
+    <div><b>E</b> chests · trader · jobs · glowing rocks</div>
+    <div><b>🧱</b> build a wall (5 wood; only you can walk through it)</div>
+    <div><b>🔥</b> campfire (3 wood) · <b>🍎</b> eat</div>
+    <div><b>🎒</b> gear &amp; clothes · <b>⏸</b> pause</div>
   </div>`;
 
 const VOICE_KEY = 'survivle-voice';
@@ -290,7 +300,7 @@ const game: GameModule = {
           </div>
           ${CONTROLS}
           ${narratorOptions(voiceName, pitch)}
-          <p class="sv-note">Plays with a keyboard and mouse, or with the touch buttons on a phone.</p>
+          <p class="sv-note"><span class="for-keys">Plays with a keyboard and mouse, or with the touch buttons on a phone.</span><span class="for-touch">Use the stick and the buttons.</span></p>
         </div>`);
       drawOrb();
     }
@@ -455,7 +465,7 @@ const game: GameModule = {
       cam.x = CX + 0.5;
       cam.y = CY + 0.5;
       cam.z = FLOOR_H;
-      show(`<div class="sv-cut"><div class="sv-cut-text"></div><div class="sv-skip">Space to skip</div></div>`);
+      show(`<div class="sv-cut"><div class="sv-cut-text"></div><div class="sv-skip"><span class="for-keys">Space to skip</span><span class="for-touch">Tap to skip</span></div></div>`);
       sfx.gloom();
       el.focus();
     }

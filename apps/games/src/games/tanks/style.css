@@ -159,6 +159,7 @@
 .tk-cz-btns > * { flex: 1; }
 .tk-cz h2 { margin-top: 34px; }
 
+@media (max-width: 480px) { .tk-menu h1 { margin-top: 40px; font-size: 56px; } }
 /* gadgets: the picker, and the button in a battle */
 .tk-gads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
 .tk-gads p, .tk-gads small { grid-column: 1 / -1; font-size: 13px; color: #5b5444; }

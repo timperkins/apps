@@ -60,3 +60,11 @@
   .pa-colors { max-width: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 24px); gap: 3px; }
   .pa-swatch { width: 24px; height: 24px; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 700px) {
+  .pa-bar { flex-wrap: wrap; overflow-x: visible; gap: 6px 8px; }
+  .pa-group { flex-wrap: wrap; }
+  .pa-colors { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, 28px); grid-template-rows: none; width: 100%; gap: 4px; }
+  .pa-swatch { width: 28px; height: 28px; }
+}

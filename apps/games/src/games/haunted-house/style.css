@@ -100,3 +100,5 @@
 @media (max-height: 460px) and (min-width: 761px) {
   .hh-panel { width: 320px; }
 }
+
+.hh-goal span { font-size: 13px; }

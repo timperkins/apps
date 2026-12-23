@@ -1488,7 +1488,7 @@ const game: GameModule = {
           <h1 class="sp-logo">SHADOW<span>PAW</span></h1>
           <div class="sp-slogan">Six heists. One sneaky raccoon. Zero getting caught.</div>
           <button class="sp-btn" data-a="go">Start the heist</button>
-          <div class="sp-keys">Move: WASD / arrows · Run: Shift (noisy!) · Gadgets: Space, Q / E or 1 2 3<br>Phone: drag anywhere to move, drag far to run, tap a gadget to use it</div>
+          <div class="sp-keys"><span class="for-keys">Move: WASD / arrows · Run: Shift (noisy!) · Gadgets: Space, Q / E or 1 2 3</span><span class="for-touch">Drag anywhere to move. Drag far to run (noisy!). Tap a gadget to use it.</span></div>
         </div>`;
       over.querySelector('[data-a="go"]')!.addEventListener('click', () => {
         unlockAudio();

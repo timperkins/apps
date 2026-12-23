@@ -5,6 +5,22 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'shifter',
+    title: 'Shifter',
+    tagline: 'Your magic wand can turn you into any animal! Swim as a fish, soar as an eagle, dig as a mole. Every animal has its own abilities, and you need them when sharks, lions and wolves come hunting. Find 12 gems and beat Mixo, the rival shifter.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sf-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#d8f4ff"/></linearGradient><linearGradient id="sf-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fa4d8"/><stop offset="1" stop-color="#0f4484"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sf-sky)"/><path d="M62 48q14-8 28-4t30-4v40H62z" fill="#5cc048"/><path d="M62 53q14-8 28-4t30-4v35H62z" fill="#a06c40"/>
+      <path d="M0 50q8-3 16 0t16 0 16 0 18 0l-4 30H0z" fill="url(#sf-sea)"/>
+      <g transform="translate(24 65)" stroke="#8a3a08" stroke-width="1.3"><path d="M-10 0l-8-6v12z" fill="#ff9a3a"/><ellipse rx="12" ry="7.500" fill="#ff7a2a"/><path d="M-3-7q2 7 0 14M3-7q2 7 0 14" stroke="#fff" stroke-width="3" fill="none"/><circle cx="7.500" cy="-1.500" r="2" fill="#fff"/><circle cx="8" cy="-1.500" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(92 21)" stroke="#33200f" stroke-width="1.4" stroke-linejoin="round"><path d="M-4 0Q-16-16-26-10-16-4-8 5zM4 0Q14-18 25-13 17-4 8 5z" fill="#7a5030"/><ellipse cy="2" rx="9" ry="6" fill="#6a4426"/><circle cx="8" cy="-2" r="5" fill="#fff"/><path d="M12-3q6 0 5 4l-5-1z" fill="#ffb820"/><circle cx="9.500" cy="-3" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(98 45)" stroke="#5a3408" stroke-width="1.3"><path d="M-10-4v8M8-4v8M-6-4v8M4-4v8" stroke-width="3.500"/><ellipse cy="-7" rx="12" ry="5.500" fill="#dca048"/><circle cx="11" cy="-12" r="7.500" fill="#8a4a18"/><circle cx="12" cy="-11.500" r="5" fill="#dca048"/><circle cx="13" cy="-12.500" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(58 42)"><circle r="17" fill="#c79bff" opacity=".45"/><path d="M-9 13L6-7" stroke="#3a2050" stroke-width="4.500" stroke-linecap="round"/><path d="M-9 13L6-7" stroke="#a070f0" stroke-width="2.200" stroke-linecap="round"/><path d="M8-18l2.600 5.600 6.100.700-4.500 4.200 1.200 6.100L8-4.500l-5.400 3.100 1.200-6.100-4.500-4.200 6.100-.700z" fill="#ffe14a" stroke="#a86a10" stroke-width="1.200"/><g fill="#fff"><circle cx="-12" cy="-8" r="1.500"/><circle cx="19" cy="6" r="1.500"/><circle cx="-3" cy="-17" r="1.200"/></g></g>
+      <text x="38" y="16" font-size="14" font-weight="900" text-anchor="middle" fill="#ffe14a" stroke="#46208e" stroke-width="3.200" paint-order="stroke" font-family="sans-serif">SHIFTER</text>
+    </svg>`,
+    load: () => import('./shifter/index'),
+  },
+  {
     id: 'zero-to-king',
     title: 'Zero to King',
     tagline: 'You\'re the least popular villager in the kingdom, and everybody throws moldy food at you. Catch it, help people and put on shows until they love you. Then buy your own kingdom, upgrade it and beat the Moldy King.',
@@ -746,7 +762,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'ctf',
     title: 'CTF',
-    tagline: 'Capture the flag! Grab the other team\'s flag, bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
+    tagline: 'Capture the flag, and the flags are alive! Tiptoe or they scream for help. Bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="60" height="80" fill="#7dbb52"/><rect x="60" width="60" height="80" fill="#5fb86a"/>
       <rect width="60" height="80" fill="#e53935" opacity=".1"/><rect x="60" width="60" height="80" fill="#1e88e5" opacity=".1"/>
@@ -1877,7 +1893,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coin-flip',
     title: 'Coin Flip',
-    tagline: 'Guess heads or tails, then flip the coin. Up to 8 players watch the same coin.',
+    tagline: 'Flip the coin! Same side 3 times and it turns to ice, 5 and it catches fire. What happens at 10? Up to 8 players watch the same coin.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2f6b4f"/>
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
