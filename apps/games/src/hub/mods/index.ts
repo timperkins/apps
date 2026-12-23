@@ -9,6 +9,7 @@ import { dropClock, hookClock } from './clock';
 import { effectsFor, endEffects, hookSound, startEffects } from './effects';
 import { hookInput, inputLive, startInput } from './input';
 import { MODS } from './list';
+import { inLobby } from './lobby';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
 import { isTouch, onTap } from './tap';
@@ -66,6 +67,17 @@ export function startMods() {
 }
 
 let poll = 0;
+/** The 🧩 tab shows in the game's lobby and hides while you play (Esc still opens it). Some games have no lobby at all:
+ *  there it stays, or a phone could never open it. */
+let hadLobby = false, away = 0;
+function showTab() {
+  if (!tab || !root) return;
+  let here = inLobby(root, window);
+  if (!here && frameWin) try { here = inLobby(frameWin.document, frameWin); } catch { /* another site's page */ }
+  if (here) { hadLobby = true; away = 0; } else away++;
+  // two looks in a row, so it doesn't blink while a menu changes pages
+  tab.classList.toggle('away', hadLobby && away > 1);
+}
 export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => void) {
   if (entry.id === 'my-character' || entry.id === 'party') return; // pages, not games
   root = el;
@@ -75,7 +87,8 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   advancedFor(entry.id);
   inputLive(true);
   hookFrame();
-  poll = window.setInterval(hookFrame, 400);
+  hadLobby = false; away = 0;
+  poll = window.setInterval(() => { hookFrame(); showTab(); }, 400);
   tab = document.createElement('button');
   // on a phone there is no Esc key, so this is the only way in: bigger, and it says what it is
   tab.className = `mods-tab${isTouch() ? ' touch' : ''}${settings().advanced ? ' adv' : ''}`;
