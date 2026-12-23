@@ -3,6 +3,7 @@
 import { advanced, currentGame, gameEvent, onGameEvent, onMods, setSetting, settings, type GameEventKind } from './state';
 import { burst, setRush } from './effects';
 import { isPaused, onFrame, realNow } from './clock';
+import { isTouch } from './tap';
 import { onKey, onPress } from './input';
 
 interface Save { xp: number; done: number }
@@ -173,6 +174,6 @@ export function endAdvanced() { if (dirty) store(); hud?.remove(); hud = null; e
 export function setAdvanced(v: boolean) {
   if (v === settings().advanced) return;
   setSetting('advanced', v);
-  if (v && settings().quality === 'pretty') setSetting('quality', 'ultra');
+  if (v && settings().quality === 'pretty' && !isTouch()) setSetting('quality', 'ultra');
   if (v && currentGame()) pop('Advanced mode!', 'Missions, levels and surprises');
 }

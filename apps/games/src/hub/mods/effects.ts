@@ -3,6 +3,7 @@
 import { characterSvg, getCharacter } from '../character';
 import { modOn, settings, onMods, withOthers } from './state';
 import { getSpeed, isPaused, onFrame, setSpeed } from './clock';
+import { isTouch } from './tap';
 import { onKey, onMove, onPress } from './input';
 
 let root: HTMLElement | null = null;
@@ -28,7 +29,7 @@ export function bigCanvas(d: Document): HTMLCanvasElement | null {
 function look() {
   if (!root || !layer) return;
   const s = settings(), f: string[] = [];
-  const pretty = s.quality !== 'basic' && !tooSlow;
+  const pretty = s.quality !== 'basic' && !tooSlow && (!isTouch() || s.quality === 'ultra'); // phones keep the game's plain picture: it runs smoother
   if (s.bright !== 100) f.push(`brightness(${s.bright / 100})`);
   const sat = (s.color / 100) * (pretty ? 1.12 : 1);
   if (Math.abs(sat - 1) > 0.01) f.push(`saturate(${sat.toFixed(2)})`);

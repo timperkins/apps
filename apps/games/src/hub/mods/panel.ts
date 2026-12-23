@@ -5,6 +5,7 @@ import { hasAim } from './aim';
 import { advSave, levelOf, setAdvanced, titleOf } from './advanced';
 import { GROUPS, MODS, type Mod } from './list';
 import { EXTRAS } from './special';
+import { isTouch, onTap } from './tap';
 import { isPower, modPicked, modsOn, setMod, setMods, setSetting, settings, withOthers, type Quality } from './state';
 
 let box: HTMLElement | null = null;
@@ -60,11 +61,10 @@ export function openModsPanel(entry: GameEntry) {
         const l = list.filter((m) => m.group === g);
         return l.length ? `<h3>${GROUPS[g]}</h3><div class="mods-list">${l.map((m) => `<button data-mod="${m.id}" aria-pressed="${modPicked(m.id)}" class="${modPicked(m.id) ? (withOthers() && isPower(m.id) ? 'rest' : 'on') : ''}"><i>${m.icon}</i><span><b>${esc(m.name)}</b><small>${esc(m.note)}</small></span></button>`).join('')}</div>` : '';
       }).join('')}
-      <p class="rules-foot">Press <kbd>Esc</kbd> to keep playing</p></div>`;
+      ${isTouch() ? '<p class="rules-foot"><button class="hub-btn small" data-a="close">▶ Keep playing</button></p>' : '<p class="rules-foot">Press <kbd>Esc</kbd> to keep playing</p>'}</div>`;
     box.querySelector('.rules-card')!.scrollTop = top;
   };
-  box.addEventListener('click', (e) => {
-    const t = e.target as HTMLElement;
+  onTap(box, (t) => {
     if (t === box) { closeModsPanel(); return; }
     const b = t.closest<HTMLElement>('button');
     if (!b) return;
