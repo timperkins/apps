@@ -4,19 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Tell the hub when its own tune is playing"
-   },
-   {
-    "d": "2026-12-23",
-    "t": "The castle gate opens at 8 gems or more"
-   },
-   {
-    "d": "2026-12-23",
-    "t": "Mouse burrow with steps, fairer escapes, smoother ground"
-   },
-   {
-    "d": "2026-12-23",
-    "t": "A magic wand that turns you into any animal"
+    "t": "Shifter, a magic wand that turns you into any animal",
+    "pr": 634
    }
   ]
  },
@@ -1912,6 +1901,10 @@
     "d": "2026-12-23",
     "t": "Clicker music, half-second song change, and fix games that stayed silent",
     "pr": 631
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Titan Mode, with grab and throw, giant Titans and Ultra Form"
    },
    {
     "d": "2026-12-19",

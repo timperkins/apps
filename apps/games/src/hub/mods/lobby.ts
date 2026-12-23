@@ -1,7 +1,7 @@
 // Is the game in its lobby (a start screen or a menu) or are you playing? Tim: only show the 🧩 button in the lobby.
 // The games draw their own menus, so this looks for the buttons a menu has.
 
-const MENU = /^(\W|\d)*(play|start|new (game|save|world|life)|continue|host|join|launch|enter|begin|run!|race!|cast off|let[’']?s (go|mine)|set sail|float away|kick off|resume|keep (playing|mining)|main menu|how to play|captain a|1 player|open the|new round|back to games|quit)(?!\w)/i;
+const MENU = /^(\W|\d)*(play|start|new (game|save|world|life)|continue|host|join|launch|enter|begin|run!|race!|cast off|let[’']?s (go|mine)|set sail|float away|kick off|resume|keep (playing|mining)|main menu|how to play|captain a|1 player|open the|new round|back to games|quit|smash!|titan mode)(?!\w)/i;
 
 const seenOn = (b: HTMLElement, w: Window) => {
   if (!b.getClientRects().length) return false;

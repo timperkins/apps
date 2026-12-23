@@ -32,6 +32,7 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Fair play**: mods marked `power` rest while a WebRTC friend is connected.
 - **Advanced mode** (`advanced.ts`): levels, missions and surprise events. Missions listen to `gameEvent()` and to the profile stats games already report. A game can change its own rules with `advanced()`; list what it adds in `special.ts`.
 - **Power cards** (`cards.ts`): in Advanced mode a game calls `offerCards(title, cards)` after a wave, round or boss and the player picks 1 of 3. `perk('id')` says how many of a card they have. Call `resetPerks()` when a run starts. Cards rest while friends are playing, like the strong mods, and only help the host's own player.
+- **Titan Mode** (Smashtropolis's Advanced mode; Tim: "only the most played games have a couple ways to be really advanced that almost anyone would want to play instantly"): its own button on the menu turns Advanced on and starts. Grab cars, tanks, helicopters and any building no taller than you, and throw them (F or G, or the GRAB button). At 16% smashed a Titan comes (`src/games/smashtropolis/titan.ts`, one per city); a direct hit makes it dizzy, and beating it gives every monster 30 seconds of ULTRA FORM. The host runs it all and friends see it through the snapshots (`ti`, `th`).
 
 ## Blocky people
 
