@@ -2,6 +2,7 @@
 // "play one then go in a transition to the other, then repeat". So each place has two tracks that take turns forever,
 // each one fading into the next. Which games get which pair comes from the rows on the game picker (launcher/rows.ts).
 import { ROWS } from '../launcher/rows';
+import { onOwnMusic, ownMusic, ownMusicPlaying } from './ownmusic';
 
 export type MusicPlace = 'picker' | 'war' | 'clicker' | 'peace' | 'party';
 
@@ -16,23 +17,23 @@ const PAIRS: Record<MusicPlace, [string, string]> = {
   party: [track('party-1'), track('party-2')],
 };
 
-/** The rows that have music. Clicker, Adventure, Run & race and Puzzle don't have any yet. */
+/** The rows that have music. Adventure, Run & race and Puzzle don't have any yet. */
 const ROW_MUSIC: Record<string, MusicPlace> = {
+  '👆 Clicker': 'clicker', // Tim: the same as Auto clicker
   '⚔️ War': 'war',
   '🤖 Auto clicker': 'clicker',
   '🌷 Peace': 'peace',
   '🎲 Party & quick': 'party',
 };
 
-/** Games that already play their own music, so two songs never play on top of each other. */
-const OWN_MUSIC = new Set([
-  'smashtropolis', 'nova-blitz', 'space-defender', 'bombots', 'emberwild',
-  'sprout-hollow', 'purrista', 'fold-and-float', 'musitions', 'beat-bop', 'arcadia-drift',
-]);
+/**
+ * Games that never get the row's music: Musitions is for making music. Other games with their own music say when it's playing with ownMusic() in ownmusic.ts.
+ */
+const NO_MUSIC = new Set(['musitions']);
 
 /** Which music a game gets, or null for none. */
 export function musicFor(id: string): MusicPlace | null {
-  if (OWN_MUSIC.has(id)) return null;
+  if (NO_MUSIC.has(id)) return null;
   const row = ROWS.find((r) => r.ids.includes(id));
   return (row && ROW_MUSIC[row.label]) ?? null;
 }
@@ -50,13 +51,13 @@ export function setMusicOn(on: boolean) {
 // ---------- playing ----------
 
 /** The picker is "real quiet", and in games the music stays under the game's own sounds. */
-const VOLUME: Record<MusicPlace, number> = { picker: 0.6, war: 0.4, clicker: 0.35, peace: 0.35, party: 0.35 };
-/** Seconds a track takes to fade away at its end, and how far into that the next one starts coming in. */
-const FADE = 3;
-const NEXT_AT = 1.25;
+const VOLUME: Record<MusicPlace, number> = { picker: 1, war: 0.5, clicker: 0.5, peace: 0.5, party: 0.5 };
+/** Seconds one track takes to blend into the other (Tim: "like half a second"). */
+const FADE = 0.5;
 
 let ctx: AudioContext | null = null;
 let place: MusicPlace | null = null;
+let retryAt = 0;
 let playing: { place: MusicPlace; out: GainNode; stop: () => void } | null = null;
 
 async function load(c: AudioContext, url: string): Promise<AudioBuffer> {
@@ -82,22 +83,23 @@ function play(c: AudioContext, where: MusicPlace) {
     src.buffer = buf;
     src.connect(g).connect(out);
     g.gain.setValueAtTime(0, begin);
-    g.gain.linearRampToValueAtTime(1, begin + FADE - NEXT_AT);
+    g.gain.linearRampToValueAtTime(1, begin + FADE);
     g.gain.setValueAtTime(1, end - FADE);
     g.gain.linearRampToValueAtTime(0, end);
     src.start(begin);
     sources.add(src);
-    const next = end - FADE + NEXT_AT;
+    const next = end - FADE;
     src.onended = () => {
       sources.delete(src);
       g.disconnect();
-      if (!stopped) turn(bufs, n + 2, next + bufs[(n + 1) % 2].duration - FADE + NEXT_AT);
+      if (!stopped) turn(bufs, n + 2, next + bufs[(n + 1) % 2].duration - FADE);
     };
     if (n === 0) turn(bufs, 1, next);
   };
   const fail = (err: unknown) => {
     console.warn('[hub] music failed', err);
-    if (playing?.out === out) { playing.stop(); playing = null; } // tries again on the next screen
+    retryAt = Date.now() + 5000; // the next tap after that tries again
+    if (playing?.out === out) { playing.stop(); playing = null; }
   };
   // Only this pair is kept in memory, and it's let go when the music changes.
   Promise.all(PAIRS[where].map((url) => load(c, url))).then((bufs) => { if (!stopped) turn(bufs, 0, 0); }).catch(fail);
@@ -109,23 +111,27 @@ function play(c: AudioContext, where: MusicPlace) {
       stopped = true;
       const t = c.currentTime;
       out.gain.setValueAtTime(out.gain.value, t);
-      out.gain.linearRampToValueAtTime(0, t + 0.8);
-      for (const s of sources) s.stop(t + 0.85);
-      setTimeout(() => out.disconnect(), 1200);
+      out.gain.linearRampToValueAtTime(0, t + FADE);
+      for (const s of sources) s.stop(t + FADE + 0.05);
+      setTimeout(() => out.disconnect(), 1000);
     },
   };
 }
 
 function start() {
-  const want = musicOn() ? place : null;
+  const want = musicOn() && !ownMusicPlaying() ? place : null;
   if (playing && playing.place !== want) { playing.stop(); playing = null; }
   // Browsers only allow sound after a tap or a key, so nothing loads before that.
-  if (want && !playing && ctx?.state === 'running') playing = play(ctx, want);
+  if (want && !playing && ctx?.state === 'running' && Date.now() >= retryAt) playing = play(ctx, want);
 }
 
+/** On every tap and key: iPhones and iPads can stop the sound at any time (a call, another app), and only a tap brings it back. */
 function unlock() {
   if (!musicOn() || document.hidden) return;
-  if (ctx?.state === 'running') return;
+  if (ctx?.state === 'running') {
+    if (!playing) start();
+    return;
+  }
   try {
     ctx ??= new AudioContext();
     void ctx.resume().then(start).catch(() => { /* not allowed yet: the next tap tries again */ });
@@ -135,13 +141,34 @@ function unlock() {
 /** Changes the music to go with the screen that's open (null for none). */
 export function setMusic(where: MusicPlace | null) {
   place = where;
+  ownMusic(false); // the last game's music is gone with it
   start();
 }
 
+const heard = new WeakSet<Document>();
+function listen(doc: Document) {
+  if (heard.has(doc)) return;
+  heard.add(doc);
+  for (const type of ['pointerup', 'click', 'keydown', 'touchend']) doc.addEventListener(type, unlock, true);
+}
+
 export function startMusic() {
-  for (const type of ['pointerup', 'click', 'keydown', 'touchend']) window.addEventListener(type, unlock, true);
-  // Tapping into a game that runs in its own frame only shows up here as the page losing focus.
-  window.addEventListener('blur', () => setTimeout(unlock, 0));
+  listen(document);
+  // Some games (Lifetime, Pet Simulator...) run in their own frame, and taps in there never reach this page: listen inside too.
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        if (f.contentDocument) listen(f.contentDocument);
+      } catch { /* another site's frame */ }
+    }
+  }, 1000);
+  // When a game's own music stops, wait a moment in case it's only between two songs.
+  let wait = 0;
+  onOwnMusic(() => {
+    clearTimeout(wait);
+    if (ownMusicPlaying()) start();
+    else wait = window.setTimeout(start, 1200);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) void ctx?.suspend();
     else if (ctx) unlock();

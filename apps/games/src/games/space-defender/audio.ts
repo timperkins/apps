@@ -31,7 +31,8 @@ export const Sound = {
     if (!ctx) return;
     const t = ctx.currentTime;
     sfx.gain.setTargetAtTime(this.soundOn ? 1 : 0, t, .05);
-    musicBus.gain.setTargetAtTime(this.musicOn ? .55 : 0, t, .4);
+    musicBus.gain.setTargetAtTime(this.musicOn ? 1.8 : 0, t, .4);
+    if (window.parent !== window) window.parent.postMessage({ type: 'games:own-music', on: this.musicOn }, location.origin);
   },
   suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); },
   resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
