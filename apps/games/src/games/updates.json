@@ -1733,6 +1733,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Build walls, floors, ramps and cones and edit them, climb ledges, slide and crouch, use a pickaxe; aiming is easier and bots are a little worse"
+   },
+   {
+    "d": "2026-12-23",
     "t": "A battle royale with no building: one big island, 21 weapons and items, slots 1 to 5, bots and online play",
     "pr": 596
    }
