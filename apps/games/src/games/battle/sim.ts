@@ -66,7 +66,7 @@ export const shotsOf = (wp: Weapon, ammo: number) => (wp.perBox ? Math.floor(amm
 // ---------- MEGA BATTLE: skydive in, a grapple, and giant robots you call from the sky ----------
 export const DIVE_Y = 55, DIVE_FALL = 16, DIVE_SPEED = 12;
 export const GRAPPLE = { range: 45, speed: 24, cd: 1.6 };
-export const ROBOT = { hp: 350, secs: 25, fall: 1.1, rockets: 6, rocketCd: 4, r: 1.25, h: 4.1, gun: 3.0, speed: 1.15, hop: 12 };
+export const ROBOT = { hp: 450, secs: 25, fall: 1.1, rockets: 6, rocketCd: 4, r: 1.25, h: 4.1, gun: 3.0, speed: 1.15, hop: 12 };
 /** What a robot's arms shoot. It never needs ammo. */
 export const ROBOT_GUN: Weapon = w({ id: 'robot', name: 'Robot Guns', icon: '🤖', kind: 'hit', dmg: 8, cd: 0.1, range: 80, spread: 0.03, auto: true, about: 'Hold to keep firing.' });
 
@@ -611,7 +611,7 @@ export class Host {
     this.fx({ k: 'boom', x, y, z, r });
     const by = this.players.get(owner) ?? null;
     for (const q of [...this.players.values()]) {
-      if (q.dead || (!self && q.id === owner)) continue;
+      if (q.dead || (q.id === owner && (!self || q.robot > 0))) continue;
       const d = Math.hypot(q.x - x, q.y + (q.robot > 0 ? 2 : 0.9) - y, q.z - z);
       if (d >= r) continue;
       const k = 1 - (d / r) * 0.6;
