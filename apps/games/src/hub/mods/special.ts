@@ -33,6 +33,16 @@ const tankExtras: GameExtras = {
   advanced: ['Pick a power card for every 4 tanks you destroy', 'A 👑 TITAN tank rolls in with six times the health'],
 };
 
+/** For the tap-and-buy games that use ./clicker.ts. */
+const CLICKER: GameExtras = {
+  mods: [
+    p('rich', '💰', 'Rich', 'Everything makes five times as much.'),
+    p('mega', '👆', 'Mega taps', 'Taps give four times as much.'),
+    p('auto', '🤖', 'Auto tapper', 'Taps for you, eight times a second.'),
+  ],
+  advanced: ['Pick a power card every time you have made ten times as much', 'Raiders try to steal from you: tap them to chase them off', 'Tap challenges with big prizes'],
+};
+
 export const EXTRAS: Record<string, GameExtras> = {
   'zombie-invasion': {
     mods: [
@@ -150,6 +160,51 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('fast', '👟', 'Fast shoes', 'Run half as fast again.'),
     ],
     advanced: ['Pick a power card after every level', 'Shielded baddies that need two hits', 'King Glorp has five hearts'],
+  },
+  starpoculeps: CLICKER,
+  slimepoculeps: CLICKER,
+  lavalanche: CLICKER,
+  'cookies-cookies': CLICKER,
+  sweetotron: CLICKER,
+  'hamster-hurl': {
+    mods: [
+      p('god', '🪨', 'Cactus-proof', 'Cactuses, mud and birds do nothing.'),
+      p('mega', '💪', 'Mega throw', 'The slingshot throws more than twice as hard.'),
+      p('rich', '🌻', 'Seed party', 'Every seed counts for five.'),
+      magnet, p('moon', '🌙', 'Moon air', 'Nibbles falls half as fast.'),
+      p('fuel', '⛽', 'Endless fuel', 'The rocket never runs dry.'),
+      p('bouncy', '🏀', 'Super bouncy', 'Bounce and bounce and bounce.'),
+    ],
+    advanced: ['Pick a power card in the air every 400 m', 'Rainbow boost rings to fly through'],
+  },
+  'gem-grotto': {
+    mods: [
+      p('moves', '♾️', 'Endless moves', 'You never run out of moves.'),
+      p('rich', '💯', 'Mega points', 'Gems are worth five times as much.'),
+      p('lucky', '🍀', 'Lucky gems', 'Lots of new gems are special.'),
+      p('prism', '🌈', 'Prism party', 'Start every level with three Prisms.'),
+      p('fewer', '🎨', 'Fewer colours', 'One colour less, so more matches.'),
+      p('noice', '☀️', 'No ice', 'All the ice melts.'),
+    ],
+    advanced: ['Pick a power card after every level you beat', 'Cave quakes turn gems into special gems'],
+  },
+  'beat-bop': {
+    mods: [
+      p('god', '🤖', 'Auto bop', 'Plays every note for you, so you can just watch.'),
+      p('nofail', '🛡️', 'Can’t lose', 'The groove meter never goes down.'),
+      p('wide', '🎯', 'Easy timing', 'Hitting a note on time is much easier.'),
+      p('rich', '💯', 'Mega points', 'Notes are worth five times as much.'),
+      p('sleepy', '😴', 'Slow notes', 'Notes slide down slower.'),
+    ],
+    advanced: ['24 notes in a row start a FEVER, where everything counts double', 'Golden notes worth five, and more double notes', 'Pick a power card after every song'],
+  },
+  'box-bunny': {
+    mods: [
+      p('strong', '💪', 'Strong paws', 'Push two crates at once.'),
+      p('ghost', '🦘', 'Endless hops', 'Hop over crates. Tap 🦘 or press H, then move.'),
+      p('allopen', '🗝️', 'All gardens open', 'Play any garden you want.'),
+    ],
+    advanced: ['Golden carrots that take moves off your count', 'Pick a power card after every garden, like hopping over a crate'],
   },
   tanks: tankExtras,
   tanks2: tankExtras,

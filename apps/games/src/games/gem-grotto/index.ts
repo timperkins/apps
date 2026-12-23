@@ -5,6 +5,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 
 const GAME_ID = 'gem-grotto';
 const SAVE_KEY = 'gem-grotto-save-v1';
@@ -12,6 +13,16 @@ const N = 8;
 const COLORS = ['#ff4d6d', '#ffb02e', '#3ddc84', '#3fa9ff', '#b26bff', '#f2f2f2'];
 const DARK = ['#a3122f', '#a8620a', '#14874a', '#145fa8', '#6a24b8', '#8c95a8'];
 const NAMES = ['Ruby', 'Topaz', 'Emerald', 'Sapphire', 'Amethyst', 'Pearl'];
+
+// Advanced mode: pick one of these after every level you beat
+const CARDS: Card[] = [
+  { id: 'moves', icon: '👣', name: 'More moves', note: 'Two more moves in every level.' },
+  { id: 'score', icon: '💯', name: 'Shiny gems', note: 'Gems are worth 20% more.' },
+  { id: 'lucky', icon: '🍀', name: 'Lucky cave', note: 'More new gems are special.', max: 4 },
+  { id: 'prism', icon: '🌈', name: 'Prism start', note: 'Start every level with one more Prism.', max: 2 },
+  { id: 'chain', icon: '⛓️', name: 'Chain master', note: 'Long chains give a move back.', max: 2 },
+  { id: 'quake', icon: '🌋', name: 'Friendly quakes', note: 'Cave quakes come sooner and make more special gems.', max: 3 },
+];
 
 type Special = '' | 'h' | 'v' | 'bomb' | 'prism';
 interface Gem { t: number; sp: Special; y: number; vy: number; pop: number; id: number }
@@ -218,7 +229,25 @@ const game: GameModule = {
     ro.observe(canvas);
 
     const newGem = (t: number, sp: Special = ''): Gem => ({ t, sp, y: 0, vy: 0, pop: 0, id: nextId++ });
-    const rnd = () => Math.floor(Math.random() * lv.colors);
+    const rnd = () => Math.floor(Math.random() * Math.max(3, lv.colors - (modOn('fewer') ? 1 : 0)));
+    /** A falling gem: now and then it's already special. */
+    const fresh = () => {
+      const luck = perk('lucky') * 0.012 + (modOn('lucky') ? 0.12 : 0);
+      return newGem(rnd(), Math.random() < luck ? (['h', 'v', 'bomb'] as const)[Math.floor(Math.random() * 3)] : '');
+    };
+    let quakeIn = 6;
+    /** Advanced mode: every few moves the cave shakes and some gems turn special. */
+    function useMove() {
+      if (!modOn('moves')) moves--;
+      if (!advanced() || --quakeIn > 0) return;
+      quakeIn = 6 - perk('quake');
+      shake = 0.5; sfx.boom();
+      banner = { text: 'Cave quake!', life: 1.1 };
+      for (let i = 0; i < 3 + perk('quake'); i++) {
+        const r = Math.floor(Math.random() * N), c = Math.floor(Math.random() * N), g = board[r][c];
+        if (g && !g.sp && !clearSet.has(key(r, c))) { g.sp = (['h', 'v', 'bomb'] as const)[Math.floor(Math.random() * 3)]; beams.push({ r, c, dir: 'bomb', life: 0.5 }); }
+      }
+    }
 
     function fillBoard() {
       board = Array.from({ length: N }, () => Array<Gem | null>(N).fill(null));
@@ -346,8 +375,10 @@ const game: GameModule = {
       clearT = 0;
       phase = 'clear';
       sfx.pop(chain);
-      const pts = set.size * 60 * chain + pendingSpecials.length * 200;
+      const pts = Math.round((set.size * 60 * chain + pendingSpecials.length * 200) * (1 + perk('score') * 0.2) * (modOn('rich') ? 5 : 1));
       score += pts;
+      gameEvent('score', pts);
+      if (chain === 5 && perk('chain')) { moves += perk('chain'); floaters.push({ x: W / 2, y: H * 0.3, text: `+${perk('chain')} move!`, life: 1.4 }); }
       // centre of the cleared cells for the score popup
       let sx = 0, sy = 0;
       for (const k of set) { sx += k % N; sy += Math.floor(k / N); }
@@ -384,7 +415,7 @@ const game: GameModule = {
           write--;
         }
         for (let r = write, n = 1; r >= 0; r--, n++) {
-          const g = newGem(rnd());
+          const g = fresh();
           g.y = -(write + 1) - 0.3 * n;
           board[r][c] = g;
         }
@@ -433,7 +464,7 @@ const game: GameModule = {
       chain = 0;
       // prism swaps
       if (ga.sp === 'prism' || gb.sp === 'prism') {
-        moves--;
+        useMove();
         const set = new Set<number>();
         if (ga.sp === 'prism' && gb.sp === 'prism') {
           for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) set.add(key(r, c));
@@ -457,7 +488,7 @@ const game: GameModule = {
       }
       // two specials swapped together: both go off
       if (ga.sp && gb.sp) {
-        moves--;
+        useMove();
         const set = new Set<number>();
         if ((ga.sp === 'bomb') !== (gb.sp === 'bomb')) {
           // bomb + blaster = 3 rows and 3 columns
@@ -474,7 +505,7 @@ const game: GameModule = {
         updateHud();
         return;
       }
-      if (resolveMatches()) { moves--; updateHud(); return; }
+      if (resolveMatches()) { useMove(); updateHud(); return; }
       sfx.bad();
       phase = 'swapback'; swapT = 0;
     }
@@ -506,10 +537,12 @@ const game: GameModule = {
 
     function startLevel(i: number) {
       levelIdx = i; lv = LEVELS[i];
-      moves = lv.moves; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
+      moves = lv.moves + perk('moves') * 2; quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
       ice = lv.ice ? lv.ice.map((r) => [...r]) : Array.from({ length: N }, () => Array<number>(N).fill(0));
       particles.length = 0; floaters.length = 0; beams.length = 0;
+      if (modOn('noice')) ice = ice.map((row) => row.map(() => 0));
       fillBoard();
+      for (let k = 0; k < perk('prism') + (modOn('prism') ? 3 : 0); k++) { const g = board[Math.floor(Math.random() * N)][Math.floor(Math.random() * N)]; if (g) g.sp = 'prism'; }
       phase = 'fall';
       overlay.innerHTML = '';
       overlay.classList.remove('show');
@@ -539,6 +572,7 @@ const game: GameModule = {
         recordBest(GAME_ID, 'Best score', score);
         recordStat(GAME_ID, 'Levels won');
         sfx.win();
+        gameEvent('win');
         updateHud();
         showPanel(`<h2>Level ${levelIdx + 1} done!</h2>
           <div class="gg-stars">${[1, 2, 3].map((n) => `<span class="${n <= stars ? 'on' : ''}">★</span>`).join('')}</div>
@@ -547,6 +581,7 @@ const game: GameModule = {
             <button class="gg-big alt" data-a="retry">Play again</button>
             ${levelIdx < LEVELS.length - 1 ? `<button class="gg-big" data-a="next">Next level →</button>` : `<button class="gg-big" data-a="map">All done! 🎉</button>`}
           </div>`);
+        offerCards(`Level ${levelIdx + 1} done!`, CARDS);
       } else {
         recordStat(GAME_ID, 'Levels lost');
         sfx.lose();

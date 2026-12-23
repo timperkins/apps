@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import { GOLDEN, LUCKY_RATE, ROCK_HP, MACHINES, SECTORS, STARDUST_BONUS, WARP_MIN, fmt, money } from './data';
 import * as G from './game';
 import { Scene, drawMachine } from './render';
@@ -143,8 +144,14 @@ const game: GameModule = {
     let stopped = false, raf = 0, last = performance.now();
     let saveT = 0, bestT = 0, uiT = 0;
     let wonShown = S.won;
-    const frenzy = () => (frenzyT > 0 ? 7 : 1);
-    const storm = () => (stormT > 0 ? 25 : 1);
+    const boost = clicker({
+      stage, thing: 'space bucks', raider: { name: 'Space pirate', skin: '#7ee08a', shirt: '#7a3fd0', legs: '#2c2050', eyes: '#ff5f5f' },
+      have: () => S.money, made: () => S.ever, perSec: () => G.rate(S, frenzy()), perTap: () => G.tapValue(S, frenzy(), storm()),
+      earn: (n) => G.earn(S, n), lose: (n) => { S.money = Math.max(0, S.money - n); },
+      tap: () => tapAt(scene.cx + (Math.random() - 0.5) * scene.R, scene.cy + (Math.random() - 0.5) * scene.R), fmt: (n) => money(n).replace('$', ''),
+    });
+    const frenzy = () => (frenzyT > 0 ? 7 : 1) * boost.income();
+    const storm = () => (stormT > 0 ? 25 : 1) * boost.tapPower();
 
     // ---------- money while away ----------
     const away = G.awayEarnings(S);
@@ -307,6 +314,7 @@ const game: GameModule = {
       unlockAudio();
       if (scene.hitComet(x, y)) return catchComet();
       if (!scene.hitRock(x, y) || scene.arrive < 0.6) return;
+      boost.tapped();
       const r = G.tap(S, frenzy(), storm());
       scene.chip(x, y, S.sector, 5);
       scene.float(x + (Math.random() - 0.5) * 30, y - 20, '+' + money(r.gained - (r.broke ? r.gained * 10 / 11 : 0), true), stormT > 0 ? '#ffb0f4' : '#ffe066', 20);
@@ -634,6 +642,7 @@ const game: GameModule = {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       G.tick(S, dt, frenzy());
+      if (menuEl.hidden) boost.step(dt);
       frenzyT = Math.max(0, frenzyT - dt);
       stormT = Math.max(0, stormT - dt);
       if (spaceHeld && menuEl.hidden && (holdT -= dt) <= 0) {
@@ -677,6 +686,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      boost.stop();
       cancelAnimationFrame(raf);
       save();
       best();

@@ -77,3 +77,18 @@
 .adv-cards em { font-style: normal; color: #ffd34d; letter-spacing: 2px; }
 @keyframes card-in { from { opacity: 0; translate: 0 40px; } }
 @media (max-width: 700px) { .adv-cards button { padding: 10px; } .adv-cards i { font-size: 30px; } .adv-cards small { min-height: 0; } }
+
+.clk { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; font-family: ui-rounded, system-ui, sans-serif; color: #fff; }
+.clk [hidden] { display: none !important; }
+.clk-say, .clk-quiz { position: absolute; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 14px; background: rgba(24,14,40,.88); border: 2px solid #ffd34d; text-align: center; font-size: 15px; width: max-content; max-width: 88%; }
+.clk-say { bottom: 24%; }
+.clk-quiz { top: 30%; font-size: 20px; }
+.clk-quiz i { display: block; height: 8px; margin-top: 6px; border-radius: 9px; background: rgba(255,255,255,.2); overflow: hidden; }
+.clk-quiz u { display: block; height: 100%; background: linear-gradient(90deg, #ffd34d, #ff8a2e); }
+.clk-raider { position: absolute; bottom: 4%; width: 92px; margin-left: -46px; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.clk-raider svg { display: block; width: 72px; margin: 0 auto; transform: scaleX(var(--dir, 1)); filter: drop-shadow(0 4px 4px #0008); animation: clk-walk .34s infinite alternate; }
+.clk-raider span { display: block; height: 7px; margin: 0 14px 4px; border-radius: 9px; background: #0008; overflow: hidden; }
+.clk-raider span u { display: block; height: 100%; background: #ff5f5f; }
+.clk-raider.hit { animation: clk-hit .18s; }
+@keyframes clk-walk { from { translate: 0 0; rotate: -3deg; } to { translate: 0 -6px; rotate: 3deg; } }
+@keyframes clk-hit { 0% { filter: brightness(3); scale: .88; } 100% { filter: none; scale: 1; } }

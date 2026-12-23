@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import {
   BOMB_MAX_GAP, BOMB_MIN_GAP, ERUPT_MIN, OBSIDIAN_BONUS, PERKS, STAGES, WORKERS, type WorkerId,
 } from './data';
@@ -85,6 +86,16 @@ const game: GameModule = {
     let bombIn = BOMB_MIN_GAP * 0.5;
     let lastStage = g.stage();
     let fingerAcc = 0;
+
+    const boost = clicker({
+      stage: canvas.parentElement!, thing: 'lava', raider: { name: 'Ice golem', skin: '#a8dcff', shirt: '#5a9ae0', legs: '#2f5f9a' },
+      have: () => g.s.lava, made: () => g.s.allLava, perSec: () => g.lps(), perTap: () => g.clickValue(),
+      earn: (n) => g.earn(n), lose: (n) => { g.s.lava = Math.max(0, g.s.lava - n); },
+      tap: () => { const c = scene.crater(g); scoopAt(c.x + (Math.random() - 0.5) * c.base, c.y + (scene.ground - c.y) * (0.3 + Math.random() * 0.5)); },
+      fmt: (n) => fmt(n), changed: () => drawPanel(),
+    });
+    g.income = boost.income;
+    g.tapPower = boost.tapPower;
 
     // ---------- saving ----------
     function save() {
@@ -234,6 +245,7 @@ const game: GameModule = {
     // ---------- input ----------
     function scoopAt(x: number, y: number) {
       const v = g.scoop();
+      boost.tapped();
       sfx('scoop');
       scene.addFloat(x, y - 10, v);
       scene.splash(x, y, 5);
@@ -357,6 +369,7 @@ const game: GameModule = {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       g.tick(dt);
+      if (modal.hidden) boost.step(dt);
       if (g.perk('fingers')) {
         fingerAcc += dt * 5;
         while (fingerAcc >= 1) {
@@ -394,6 +407,7 @@ const game: GameModule = {
 
     return () => {
       save();
+      boost.stop();
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('keydown', onKey);
