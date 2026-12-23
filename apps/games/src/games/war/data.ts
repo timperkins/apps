@@ -32,7 +32,7 @@ export interface UnitDef {
 
 export const UNITS: UnitDef[] = [
   { key: 'dwarf', name: 'Dwarf', icon: '🧔', blurb: 'Small and quick to make. Comes every 2.5 seconds.', cost: 60, every: 2.5, hp: 42, dmg: 5, range: 6, speed: 58, cd: 0.7, castle: 1, r: 7 },
-  { key: 'tiny', name: 'Tiny Dwarf', icon: '👷', blurb: '10 fit in one army space. Weak, but hits giants and mages twice as hard and shrugs off mage blasts.', cost: 200, every: 0.1, hp: 3, dmg: 0.3, range: 6, speed: 60, cd: 0.6, castle: 1, r: 5, space: 0.1, pack: 10, strong: ['giant', 'mage'], magic: 0.1, bounty: 0.2 },
+  { key: 'tiny', name: 'Tiny Dwarf', icon: '👷', blurb: '10 fit in one army space. Weak, but hits giants and mages twice as hard and shrugs off mage blasts.', cost: 200, every: 0.1, hp: 3, dmg: 0.2, range: 6, speed: 60, cd: 0.6, castle: 1, r: 5, space: 0.1, pack: 10, strong: ['giant', 'mage'], magic: 0.025, bounty: 0.2 },
   { key: 'warrior', name: 'Warrior', icon: '⚔️', blurb: 'The default soldier: sword and shield.', cost: 100, every: 5, hp: 115, dmg: 12, range: 6, speed: 50, cd: 0.95, castle: 1, r: 9 },
   { key: 'archer', name: 'Archer', icon: '🏹', blurb: 'Shoots from far away. Can hit dragons.', cost: 150, every: 6, hp: 55, dmg: 10, range: 165, speed: 48, cd: 1.1, castle: 1, r: 8, shot: 'arrow' },
   { key: 'mage', name: 'Mage', icon: '🧙', blurb: 'Magic blasts that hit a whole group.', cost: 260, every: 8, hp: 70, dmg: 18, range: 145, speed: 44, cd: 1.6, splash: 45, castle: 2, r: 8, shot: 'orb' },
@@ -58,6 +58,10 @@ export const ARMY_MAX = 1_000_000;
  * warriors counts as 12, hits 12 times as hard and has 12 warriors' health.
  */
 export const squadLimit = (players: number) => Math.max(60, Math.min(150, Math.floor(450 / Math.max(1, players))));
+/** How close soldiers stand: 1 is side by side, smaller is more crammed. */
+export const CRAM = 0.65;
+/** An explosion (or a rail gun beam) hits everyone it lands on: up to this many soldiers of each squad it touches. */
+export const BLAST_HITS = 10;
 export const BARRACKS_MAX = 5;
 export const BARRACKS_COST = [700, 1500, 2800, 4500, 7000];
 /** Barracks train soldiers faster: every line sends them out 12% quicker per level. */
