@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import {
-  animate, bakeRig, buildBarricade, buildBomb, buildMap, buildPerson, buildTurret, buildWeapon, buildZombie, cloneRig, healthBar,
+  animate, bakeRig, buildBarricade, buildBomb, buildMap, buildPerson, stout, buildTurret, buildWeapon, buildZombie, cloneRig, healthBar,
   nameTag, setupLighting, toon, type Rig, type ZombieKind,
 } from './models';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
@@ -70,7 +70,7 @@ export class View {
       let v = this.people.get(s.id);
       if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
       if (!v) {
-        const rig = bakeRig(buildPerson(s.look));
+        const rig = bakeRig(stout(buildPerson(s.look)));
         const tag = s.me ? null : nameTag(s.name);
         if (tag) { tag.position.y = 2.15; rig.root.add(tag); }
         this.scene.add(rig.root);

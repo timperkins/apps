@@ -3,7 +3,7 @@
 // wolves, griffins, the eight kinds of buildings, the Crown Altar, the town wall and the Throne of Thorns.
 // Cartoon style like Zombie Invasion: toon shading plus dark outlines (render.ts).
 import * as THREE from 'three';
-import { buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import type { Character } from '../../hub/character';
 import { HEIRS, type Role } from './world';
 
@@ -181,15 +181,15 @@ export function buildHeir(i: number, extraLook?: Partial<Character>): Rig {
   const h = HEIRS[i];
   const rig = buildPerson({ ...h.look, ...extraLook });
   const gold = mat('#ecc65a', 0.3, 0.9);
-  rig.head.add(mesh(new THREE.TorusGeometry(0.118, 0.012, 6, 28).rotateX(Math.PI / 2), gold, 0, 0.215, -0.005));
+  rig.head.add(mesh(blockGeo(0.296, 0.024, 0.262, 0.008), gold, 0, 0.215, -0.004));
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2;
-    rig.head.add(mesh(new THREE.ConeGeometry(0.014, 0.05, 4), gold, Math.sin(a) * 0.118, 0.24, Math.cos(a) * 0.118 - 0.005));
+    rig.head.add(mesh(new THREE.ConeGeometry(0.014, 0.05, 4), gold, Math.sin(a) * 0.13, 0.242, 0.128));
   }
-  rig.head.add(mesh(new THREE.OctahedronGeometry(0.022), glowMat(h.glow, 1.8), 0, 0.225, 0.12));
+  rig.head.add(mesh(new THREE.OctahedronGeometry(0.022), glowMat(h.glow, 1.8), 0, 0.222, 0.135));
   // shoulder pauldrons and a belt, so they look like adventurers
   for (const s of [-1, 1]) rig.torso.add(mesh(new THREE.SphereGeometry(0.085, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.15, 0.8, 1.1), h.role === 'mage' || h.role === 'bard' || h.role === 'healer' ? mat(h.color, 0.7) : mat('#b8bcc4', 0.3, 0.8), 0.2 * s, 0.5, 0));
-  rig.torso.add(mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 20).scale(1, 1, 0.6), mat('#4a3020', 0.8), 0, 0.04, 0));
+  rig.torso.add(mesh(blockGeo(0.396, 0.05, 0.228, 0.01), mat('#4a3020', 0.8), 0, 0.04, 0));
   rig.torso.add(mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), gold, 0, 0.04, 0.115));
   rig.torso.add(mesh(new THREE.OctahedronGeometry(0.035), glowMat(h.glow, 1.6), 0, 0.42, 0.13));
   // a tabard with the house color down the front
@@ -220,8 +220,8 @@ export function buildSoldier(): Rig {
     shoes: '#2a1a10', hat: 'none', hatColor: '#000', necklace: 'none', cape: 'none', capeColor: '#000', glasses: 'none', bg: '#000',
   });
   const steel = mat('#c0c6d0', 0.3, 0.85);
-  rig.head.add(mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0, 0.14, 0));
-  rig.head.add(mesh(new THREE.BoxGeometry(0.02, 0.1, 0.03), steel, 0, 0.12, 0.13));
+  rig.head.add(mesh(blockGeo(0.31, 0.12, 0.275, 0.04, 0.88), steel, 0, 0.25, 0));
+  rig.head.add(mesh(blockGeo(0.022, 0.1, 0.02, 0.006), steel, 0, 0.165, 0.128));
   rig.torso.add(mesh(new THREE.PlaneGeometry(0.3, 0.5), mat('#2a4aa8', 0.8, 0, { side: THREE.DoubleSide }), 0, 0.22, 0.12));
   rig.torso.add(mesh(new THREE.CircleGeometry(0.06, 5), mat('#ecc65a', 0.3, 0.9), 0, 0.3, 0.123));
   const sp = new THREE.Group();
@@ -274,15 +274,15 @@ export function buildDarkKnight(rank: 0 | 1): { rig: Rig; helmet: THREE.Material
   const helmet = toon({ map: ironTex(), color: '#34323c' });
   const eyes = glowMat(rank ? '#ff3a5a' : '#c040ff', 2.2);
   helmet.userData.helmet = true; eyes.userData.helmet = true;
-  rig.head.add(mesh(new THREE.SphereGeometry(0.15, 18, 14).scale(1, 1.1, 1.05), helmet, 0, 0.13, 0));
+  rig.head.add(mesh(blockGeo(0.32, 0.31, 0.285, 0.05, 0.92), helmet, 0, 0.145, 0));
   rig.head.add(mesh(new THREE.BoxGeometry(0.16, 0.022, 0.03), eyes, 0, 0.14, 0.15));
   for (let k = 0; k < (rank ? 9 : 5); k++) {
     const a = (k / (rank ? 9 : 5)) * Math.PI * 2;
-    const sp = mesh(new THREE.ConeGeometry(0.022, rank ? 0.2 : 0.12, 5), rank ? mat('#2a1a22', 0.5, 0.4) : helmet, Math.sin(a) * 0.12, 0.27, Math.cos(a) * 0.12);
+    const sp = mesh(new THREE.ConeGeometry(0.022, rank ? 0.2 : 0.12, 5), rank ? mat('#2a1a22', 0.5, 0.4) : helmet, Math.sin(a) * 0.12, 0.32, Math.cos(a) * 0.11);
     sp.rotation.set(Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
     rig.head.add(sp);
   }
-  rig.torso.add(mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.52, 16).scale(1, 1, 0.68), armor, 0, 0.28, 0));
+  rig.torso.add(mesh(blockGeo(0.42, 0.54, 0.26, 0.03), armor, 0, 0.3, 0));
   for (const s of [-1, 1]) {
     rig.torso.add(mesh(new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.2, 0.9, 1.1), armor, 0.23 * s, 0.5, 0));
     for (let k = 0; k < 3; k++) { const c = mesh(new THREE.ConeGeometry(0.025, 0.16, 5), thorn, 0.25 * s + s * k * 0.03, 0.6, -0.03 + k * 0.04); c.rotation.z = -s * 0.6; rig.torso.add(c); }

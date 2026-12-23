@@ -5,6 +5,7 @@
 // (escmenu.ts) instead of going to the game; its "Game's own menu" button passes the Esc on to the game.
 import { RULES } from '../games/rules';
 import type { GameEntry } from '../games/types';
+import { closeModsPanel, modsPanelOpen } from './mods/panel';
 import { closeEscMenu, escMenuOpen, heldBy, isForwarding, openEscMenu, setRulesOpener } from './escmenu';
 
 let current: GameEntry | null = null;
@@ -66,6 +67,12 @@ function onKeyDown(e: KeyboardEvent) {
     // While the menu is up, keys don't reach the game. Esc closes it.
     e.stopImmediatePropagation();
     if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) closeEscMenu(); }
+    return;
+  }
+  if (modsPanelOpen()) {
+    // Same for the mods and settings page.
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) closeModsPanel(); }
     return;
   }
   if (typing(e.target)) return;

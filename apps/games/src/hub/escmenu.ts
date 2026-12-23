@@ -4,6 +4,8 @@
 import type { GameEntry } from '../games/types';
 import { saveNow } from './account';
 import { musicFor, musicOn, setMusicOn } from './music';
+import { setPaused } from './mods/clock';
+import { openModsPanel } from './mods/panel';
 
 let box: HTMLElement | null = null;
 let forwarding = false;
@@ -15,40 +17,19 @@ export const isForwarding = () => forwarding;
 
 // ---------- holding the game still ----------
 // Every game draws with requestAnimationFrame, so while the menu is open frames are held back, and the time they
-// see skips the paused part so nothing jumps when it comes back.
-const realRaf = window.requestAnimationFrame.bind(window);
-let held: { id: number; cb: FrameRequestCallback }[] = [];
-let pausedAt = 0, pausedFor = 0, nextHeld = -1;
-window.requestAnimationFrame = (cb: FrameRequestCallback) => {
-  if (pausedAt) {
-    const id = nextHeld--;
-    held.push({ id, cb });
-    return id;
-  }
-  return realRaf((t) => cb(t - pausedFor));
-};
-const realCancel = window.cancelAnimationFrame.bind(window);
-window.cancelAnimationFrame = (id: number) => {
-  if (id < 0) held = held.filter((h) => h.id !== id);
-  else realCancel(id);
-};
+// see skips the paused part so nothing jumps when it comes back (see mods/clock.ts).
 
 // Things holding the game still (the Esc menu, a message from the 32123 list); it moves again when none are left.
 const holders = new Set<string>();
 export function holdGame(who: string) {
   holders.add(who);
-  if (!pausedAt) pausedAt = performance.now();
+  setPaused(true);
 }
 /** Whether who is holding the game still right now. */
 export const heldBy = (who: string) => holders.has(who);
 export function releaseGame(who: string) {
   holders.delete(who);
-  if (!pausedAt || holders.size) return;
-  pausedFor += performance.now() - pausedAt;
-  pausedAt = 0;
-  const list = held;
-  held = [];
-  for (const h of list) realRaf((t) => h.cb(t - pausedFor));
+  if (!holders.size) setPaused(false);
 }
 
 // ---------- the menu ----------
@@ -91,6 +72,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     <h2>⏸ ${esc(entry.title)}</h2>
     <div class="esc-btns">
       <button class="hub-btn" data-a="close">▶ Keep playing</button>
+      <button class="hub-btn" data-a="mods">🧩 Mods, settings and Advanced</button>
       <button class="hub-btn ghost" data-a="rules">📜 Rules</button>
       <button class="hub-btn ghost" data-a="save">💾 Save</button>
       ${musicFor(entry.id) ? `<button class="hub-btn ghost" data-a="music">${musicLabel()}</button>` : ''}
@@ -106,6 +88,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     if (t === box) { closeEscMenu(); return; }
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'close') closeEscMenu();
+    else if (a === 'mods') { closeEscMenu(); openModsPanel(entry); }
     else if (a === 'rules') { closeEscMenu(); openRulesFn?.(); }
     else if (a === 'music') { setMusicOn(!musicOn()); t.closest('button')!.textContent = musicLabel(); }
     else if (a === 'game') { closeEscMenu(); forwardEsc(); }

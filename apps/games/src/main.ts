@@ -20,6 +20,7 @@ import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
 import { musicFor, setMusic, startMusic } from './hub/music';
+import { gameClosed, gameOpened, startMods } from './hub/mods';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -400,6 +401,7 @@ async function route() {
   try { stopGame?.(); } catch (err) { console.error(err); }
   stopOnline?.();
   stopGame = null;
+  gameClosed();
   setRulesGame(null);
   stopWeather?.();
   stopWeather = null;
@@ -442,6 +444,11 @@ async function route() {
   const holder = document.createElement('div');
   holder.className = 'game-root';
   app.appendChild(holder);
+  // Before the game starts, so it can already ask which mods are on.
+  gameOpened(entry, holder, () => {
+    try { window.dispatchEvent(new Event('pagehide')); } catch { /* a game's save handler failed */ }
+    void route();
+  });
   try {
     stopGame = mod.default.mount(holder, {
       onExit: () => {
@@ -472,6 +479,7 @@ account.onChange(() => {
 });
 
 startRules();
+startMods();
 startMusic();
 account.start();
 startPresence();

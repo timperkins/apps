@@ -3,7 +3,7 @@
 // People (you, Sheriff Dot, the knights...) come from My Character through Zombie Invasion's buildPerson.
 import * as THREE from 'three';
 import { DEFAULT_CHARACTER, type Character } from '../../hub/character';
-import { addToTorso, bakeRig, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { addToTorso, bakeRig, blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import { FLOWERS, SPLASHES, SWORDS } from './data';
 
 export { mat, toon };
@@ -296,10 +296,10 @@ function snowKnight(): Monster {
   const rig = bakeRig(buildPerson(KNIGHT));
   rig.root.scale.setScalar(1.15);
   const steel = mat('#dce6f2', 0.3, 0.8);
-  rig.head.add(mesh(sph(0.15, 16, 12), steel, 0, 0.13, 0));
+  rig.head.add(mesh(blockGeo(0.31, 0.29, 0.27, 0.05, 0.92), steel, 0, 0.14, 0));
   rig.head.add(mesh(box(0.2, 0.03, 0.04), mat('#1a2a4a'), 0, 0.14, 0.13));
   rig.head.add(noOutline(mesh(box(0.14, 0.02, 0.02), glow('#7ad8ff', 2), 0, 0.14, 0.15)));
-  rig.head.add(mesh(cone(0.05, 0.22, 6), mat('#4a7ab8'), 0, 0.33, 0));
+  rig.head.add(mesh(cone(0.05, 0.22, 6), mat('#4a7ab8'), 0, 0.38, 0));
   rig.hand[1].add(mesh(box(0.05, 0.9, 0.02), glow('#a8e8ff', 0.4), 0, -0.4, 0.05));
   rig.hand[0].add(mesh(cyl(0.22, 0.22, 0.05, 6).rotateZ(Math.PI / 2), steel, -0.04, -0.05, 0));
   const g = new THREE.Group();
