@@ -392,6 +392,14 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "MEGA BATTLE on screen, with phone layout fixes"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "MEGA BATTLE rules (skydive, grapple, giant robots)"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -2042,6 +2050,11 @@
  "slimepoculeps": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Slimepoculeps mixing, drag two slimes together and squish them into a new one",
+    "pr": 638
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
