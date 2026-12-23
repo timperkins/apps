@@ -82,7 +82,7 @@ export function propsOf(id: AreaId): Prop[] {
       const ang = (i / 10) * Math.PI * 2 + 0.3;
       put('candles', Math.sin(ang) * 26, Math.cos(ang) * 26, 0.7, 1, ang);
     }
-    put('bookpile', -13, 15, 1.2, 1.2, 0.4); put('bookpile', 13, 16, 1.2, 1, 1.2); put('bookpile', -25, -4, 1.2, 1.1, 2);
+    put('bookpile', -27, 2, 1.2, 1.2, 0.4); put('bookpile', -25, -4, 1.2, 1.1, 2);
     put('bookpile', 25, -2, 1.2, 1.3, 0.8);
   } else if (id === 'hearth') {
     put('fountain', 0, 0, 2.7);
@@ -124,6 +124,18 @@ export function propsOf(id: AreaId): Prop[] {
     scatter('ruin', 18, 0.8, 0.8, 1.4);
     scatter('fern', 50, 0, 0.7, 1.6);
     scatter('rock', 14, 0.9, 0.6, 1.4);
+  } else if (id === 'candy') {
+    put('cake', -36, -22, 5, 1.2); put('cake', 38, 24, 5, 1);
+    scatter('cane', 34, 0.4, 0.8, 1.6);
+    scatter('lolly', 34, 0.35, 0.8, 1.5);
+    scatter('gumdrop', 26, 1.0, 0.6, 1.5);
+    scatter('sprinkles', 30, 0, 0.8, 1.4);
+  } else if (id === 'moon') {
+    put('rocket', -37, 22, 2.2, 1); put('nightlamp', 36, -20, 1.2, 1);
+    scatter('moonrock', 30, 1.0, 0.6, 1.8);
+    scatter('crystal', 22, 0.6, 0.7, 1.5);
+    scatter('crater', 24, 0, 0.8, 2);
+    scatter('foldstar', 16, 0.5, 0.7, 1.3);
   } else if (id === 'margin') {
     scatter('greytower', 10, 2.4, 0.8, 1.4, 26, a.radius);
     scatter('pagepile', 26, 0.9, 0.6, 1.5);
