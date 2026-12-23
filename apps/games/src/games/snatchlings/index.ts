@@ -289,7 +289,7 @@ const game: GameModule = {
             else if (e.p === meId) { sfx.steal(); toast('Got it! Run home!', 'good'); }
           } else if (e.k === 'stolen') {
             if (e.p === meId) { sfx.stolen(); toast(`You snatched ${c!.name}! 😎`, 'good'); gameEvent('win'); account.recordStat(ID, 'Steals'); }
-            else if (e.victim === meId) { sfx.sad(); toast(`${nameOf(s, e.p)} snatched your ${c!.name} 😭`, 'bad'); }
+            else if (e.victim === meId) { sfx.sad(); toast(`${nameOf(s, e.p)} snatched your ${c!.name} 😭 You got ${fmt(e.cash)} back`, 'bad'); }
             else toast(`${nameOf(s, e.p)} snatched ${c!.name} from ${nameOf(s, e.victim)}`);
           } else if (e.k === 'bonk') {
             if (e.p === meId || e.target === meId) sfx.bonk();

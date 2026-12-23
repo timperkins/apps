@@ -108,6 +108,7 @@ const game: GameModule = {
     const duck = { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0 as 0 | 1 | 2 | 3, onLog: null as Mover | null, dead: '' as '' | 'car' | 'water' | 'hawk' | 'train', deadT: 0 };
     let featherUsed = 0, ringUsed = 0, safe = 0, nextCard = 25;
     let maxRow = 0, camR = 0, creep = 0, runCrumbs = 0;
+    let hawkMissed = false;
     let hawk: { x: number; y: number; t: number } | null = null;
     const ripples: { r: number; x: number; t: number }[] = [];
     let feathers: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
@@ -195,7 +196,7 @@ const game: GameModule = {
       friends.score(0);
       ensureRows(30);
       Object.assign(duck, { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0, onLog: null, dead: '', deadT: 0 });
-      maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null;
+      maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null; hawkMissed = false;
       featherUsed = ringUsed = safe = 0; nextCard = 25; resetPerks(); feathers = []; ripples.length = 0;
       state = 'play';
       overlay.classList.remove('show');
@@ -240,7 +241,18 @@ const game: GameModule = {
 
     /** True when a mod, a card or a lucky feather keeps the duckling going. */
     function saved(how: 'car' | 'water' | 'hawk' | 'train') {
-      if (how === 'hawk') { if (modOn('god') || modOn('nohawk')) return true; }
+      if (how === 'hawk') {
+        if (modOn('god') || modOn('nohawk')) return true;
+        // the first swoop of a walk misses, so stopping to think once is fine
+        if (!hawkMissed) {
+          hawkMissed = true;
+          camR = creep = duck.r - 1;
+          sfx.hawk();
+          for (let i = 0; i < 14; i++) feathers.push({ x: duck.x + 0.5, y: duck.r, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, life: 1.4 });
+          friends.say('🦅 The hawk missed! It won\'t miss next time.');
+          return true;
+        }
+      }
       else if (modOn('god') || safe > 0 || (how === 'water' && modOn('float'))) return true;
       if (how === 'water' && ringUsed < perk('ring') * 3) { ringUsed++; sfx.splash(); return true; }
       if (featherUsed >= perk('feather')) return false;
@@ -368,7 +380,7 @@ const game: GameModule = {
         const reach = modOn('magnet') ? 3 : perk('magnet') * 1.3;
         if (reach) for (let r = Math.max(0, duck.r - 3); r <= duck.r + 3; r++) for (const c of [...rows[r].crumbs]) if (Math.hypot(r - duck.r, c - duck.x) <= reach) eatCrumb(r, c);
         const noHawk = modOn('god') || modOn('nohawk');
-        creep += dt * (maxRow > 3 ? 0.3 + Math.min(0.5, maxRow / 300) : 0) * (advanced() ? 1.15 : 1) * Math.pow(0.8, perk('hawk'));
+        creep += dt * (maxRow > 3 ? 0.18 + Math.min(0.62, maxRow / 200) : 0) * (advanced() ? 1.15 : 1) * Math.pow(0.8, perk('hawk'));
         if (noHawk) { creep = Math.min(creep, duck.r - 2); camR = Math.min(camR, duck.r); }
         const want = Math.max(duck.r - 1, camR);
         camR += (want - camR) * Math.min(1, dt * 4);

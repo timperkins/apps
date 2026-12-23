@@ -1592,7 +1592,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'skystitch',
     title: 'Skystitch',
-    tagline: 'A calm night of stargazing. Join the stars to find the 12 pictures hiding in the sky. No timer, no rush.',
+    tagline: 'A calm night of stargazing. Join the stars to find the 20 pictures hiding in the sky. No timer, no rush.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="skg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070a24"/><stop offset="1" stop-color="#2d2560"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#skg)"/>
@@ -1986,7 +1986,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'beat-bop',
     title: 'Beat Bop',
-    tagline: 'A rhythm game: hit the notes as they land on the beat. 5 songs made of real music, 3 difficulties and a dancing speaker buddy.',
+    tagline: 'A rhythm game: hit the notes as they land on the beat. 8 songs made of real music, 3 difficulties and a dancing speaker buddy.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#1a0b3a"/>
       <g fill="none" stroke="#b26bff" stroke-width="1.5" opacity=".5"><circle cx="60" cy="30" r="22"/><circle cx="60" cy="30" r="36"/></g>

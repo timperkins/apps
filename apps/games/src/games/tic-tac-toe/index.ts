@@ -2,7 +2,7 @@
 // Wins against the bot are counted through src/stats.ts, so accounts can pick them up.
 import './style.css';
 import type { GameModule } from '../types';
-import { botMove, isFull, other, winner, type Board, type Level, type Mark } from './game';
+import { KEEP, botMove, isFull, other, vanishBot, vanishPlay, winner, type Board, type Level, type Mark, type Order } from './game';
 import { getStats, recordResult } from '../../stats';
 import { together } from '../../net/together';
 import { bigGame, type BigWorld } from './big';
@@ -14,6 +14,8 @@ const LEVEL_NAME: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard
 const X_SVG = `<svg viewBox="0 0 100 100"><path class="tt-x" d="M22 22L78 78M78 22L22 78"/></svg>`;
 const O_SVG = `<svg viewBox="0 0 100 100"><circle class="tt-o" cx="50" cy="50" r="29"/></svg>`;
 
+const VANISH_KEY = 'tic-tac-toe-vanish';
+
 const game: GameModule = {
   mount(root, { onExit }) {
     document.title = 'Tic Tac Toe';
@@ -24,6 +26,9 @@ const game: GameModule = {
     let board: Board = Array(9).fill(null);
     let turn: Mark = 'X';
     let starter: Mark = 'X';
+    /** Vanishing marks: only each side's 3 newest marks stay, so somebody always wins. */
+    let vanish = localStorage.getItem(VANISH_KEY) === '1';
+    let order: Order = { X: [], O: [] };
     let over = false;
     let botTimer = 0;
     let last = -1; // the square just played, so only it animates
@@ -68,6 +73,7 @@ const game: GameModule = {
           <div class="tt-logo">${X_SVG}${O_SVG}${X_SVG}</div>
           <h1>Tic Tac Toe</h1>
           <p class="tt-sub">Get three in a row to win!</p>
+          <button class="tt-vanish ${vanish ? 'on' : ''}" data-b="vanish" aria-pressed="${vanish}">✨ Vanishing marks: <b>${vanish ? 'On' : 'Off'}</b><small>${vanish ? 'Your 4th mark makes your oldest one disappear. No ties!' : 'Turn on for games that never end in a tie'}</small></button>
           <h2>🤖 Play the bot</h2>
           <div class="tt-levels">
             ${(['easy', 'medium', 'hard'] as Level[]).map((l) => `
@@ -94,6 +100,7 @@ const game: GameModule = {
     function newRound() {
       clearTimeout(botTimer);
       board = Array(9).fill(null);
+      order = { X: [], O: [] };
       last = -1;
       turn = starter;
       over = false;
@@ -110,6 +117,7 @@ const game: GameModule = {
       else if (isFull(board)) status = "🤝 It's a tie!";
       else if (mode.kind === 'bot' && turn === botMark) status = '🤖 Bot is thinking…';
       else status = mode.kind === 'bot' ? 'Your turn' : `${nameOf(turn)}'s turn`;
+      const fading = vanish && !over && order[turn].length === KEEP ? order[turn][0] : -1; // the next one to go
       const title = mode.kind === 'bot' ? `vs Bot · ${LEVEL_NAME[mode.level]}` : 'vs Friend';
       el.innerHTML = `
         <button class="tt-exit" data-b="exit" title="Back to games">✕</button>
@@ -117,12 +125,12 @@ const game: GameModule = {
           <div class="tt-title">${title}</div>
           <div class="tt-score">
             <div class="tt-side x ${!over && turn === 'X' ? 'on' : ''}"><span class="tt-mini">${X_SVG}</span>${nameOf('X')}<b>${score.X}</b></div>
-            <div class="tt-side d">Ties<b>${score.draw}</b></div>
+            <div class="tt-side d">${vanish ? '✨' : `Ties<b>${score.draw}</b>`}</div>
             <div class="tt-side o ${!over && turn === 'O' ? 'on' : ''}"><span class="tt-mini">${O_SVG}</span>${nameOf('O')}<b>${score.O}</b></div>
           </div>
           <div class="tt-status">${status}</div>
           <div class="tt-board ${over ? 'done' : ''}">
-            ${board.map((c, i) => `<button class="tt-cell ${line?.includes(i) ? 'win' : ''} ${i === last ? 'new' : ''}" data-i="${i}" aria-label="Square ${i + 1}" ${c || over ? 'disabled' : ''}>${c === 'X' ? X_SVG : c === 'O' ? O_SVG : ''}</button>`).join('')}
+            ${board.map((c, i) => `<button class="tt-cell ${line?.includes(i) ? 'win' : ''} ${i === last ? 'new' : ''} ${i === fading ? 'fading' : ''}" data-i="${i}" aria-label="Square ${i + 1}" ${c || over ? 'disabled' : ''}>${c === 'X' ? X_SVG : c === 'O' ? O_SVG : ''}</button>`).join('')}
           </div>
           <div class="tt-actions">
             <button class="tt-btn ${over ? 'tt-go' : ''}" data-b="again">${over ? 'Play again' : 'Restart'}</button>
@@ -133,7 +141,7 @@ const game: GameModule = {
 
     function play(i: number) {
       if (over || board[i] || !mode) return;
-      board[i] = turn;
+      if (vanish) vanishPlay(board, order, turn, i); else board[i] = turn;
       last = i;
       const w = winner(board);
       if (w || isFull(board)) {
@@ -160,7 +168,7 @@ const game: GameModule = {
     function maybeBot() {
       if (mode?.kind !== 'bot' || over || turn !== botMark) return;
       const level = mode.level;
-      botTimer = window.setTimeout(() => play(botMove(board, botMark, level)), 450 + Math.random() * 300);
+      botTimer = window.setTimeout(() => play(vanish ? vanishBot(board, order, botMark, level) : botMove(board, botMark, level)), 450 + Math.random() * 300);
     }
 
     function humanCanMove() {
@@ -177,6 +185,7 @@ const game: GameModule = {
         case 'exit': return onExit();
         case 'big': return openBig(true);
         case 'big-here': return openBig(false);
+        case 'vanish': vanish = !vanish; try { localStorage.setItem(VANISH_KEY, vanish ? '1' : '0'); } catch { /* full */ } return menu();
         case 'friend': return start({ kind: 'friend' });
         case 'again': return newRound();
         case 'menu': return menu();

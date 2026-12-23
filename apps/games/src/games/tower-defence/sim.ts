@@ -13,7 +13,7 @@ import {
   endlessExtra,
   hpScale,
   waveBonus,
-  waveGroups,
+  WORLD_H, WORLD_W, waveGroups,
   type EnemyId,
   type MapDef,
   type TowerId,
@@ -125,6 +125,8 @@ interface Pending {
   king?: boolean;
 }
 
+const RESCUE_ORBS = 25, RESCUE_COINS = 150;
+
 const dist2 = (ax: number, ay: number, bx: number, by: number) => (ax - bx) ** 2 + (ay - by) ** 2;
 
 /** A tower's numbers with the mods and cards added. */
@@ -145,6 +147,8 @@ export class Game {
   coins = START_COINS;
   vaultOrbs = ORBS;
   lostOrbs = 0;
+  /** The vault fairy helps once per game, when the last orb is gone. */
+  rescued = false;
   wave = 0; // last wave started
   phase: Phase = 'build';
   endless = false;
@@ -534,6 +538,7 @@ export class Game {
     this.updateFx(dt);
 
     // Lost every orb?
+    if (this.lostOrbs >= ORBS && !this.rescued) this.rescue();
     if (this.lostOrbs >= ORBS) {
       this.phase = 'lost';
       this.onSfx('lose');
@@ -559,6 +564,17 @@ export class Game {
         });
       }
     }
+  }
+
+  /** One bad wave shouldn't end a long game: some orbs come back, and every thief on the path loses half its health. */
+  private rescue() {
+    this.rescued = true;
+    this.lostOrbs -= RESCUE_ORBS;
+    this.vaultOrbs += RESCUE_ORBS;
+    this.coins += RESCUE_COINS;
+    for (const e of this.enemies) e.hp = Math.max(1, e.hp / 2);
+    this.fx.push({ k: 'text', x: WORLD_W / 2, y: WORLD_H / 2, text: `🧚 The vault fairy saved ${RESCUE_ORBS} orbs! Just this once!`, t: 0, max: 4, color: '#ffe066' });
+    this.onSfx('orb');
   }
 
   private updateTower(t: Tower, dt: number) {

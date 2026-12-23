@@ -505,6 +505,7 @@ export const RULES: Record<string, GameRules> = {
       'The flags are **alive**! Run with one and it wakes up and **screams**, and the other team sees where you are. **Tiptoe** to keep it asleep: then nobody is told it\'s gone.',
       'Your **bat** only works on enemies who are **on your side** of the middle line. Bonk them until their hearts run out and they go to **jail**.',
       'In jail you wait until a teammate runs into **your jail** (on the other side) to break you out. Bots rush to do it. Nobody comes in **15 seconds**? You\'re freed anyway. Either way you go back to **your base**.',
+      'A team that\'s **behind** runs 10% faster until it catches up.',
       'Get bonked into jail while carrying a flag and you **drop** it. Touch your own dropped flag to send it home.',
       'Hide in **bushes**: the other team can\'t see you unless they\'re right next to you.',
       'Specials (every 30 seconds): **Ghostly** goes 75% invisible, **Zip** zips forward, **Blocker** is invincible for 2 seconds (but 10% slower).',
@@ -577,6 +578,7 @@ export const RULES: Record<string, GameRules> = {
       'Thieves walk the path to your vault, grab **5 orbs** and walk them back to their cave.',
       'Pop a thief on the way back and its orbs roll home. If all 100 are gone, you lose.',
       'Build towers next to the path with coins. Click a tower to **upgrade** (3 levels) or **sell** (70% back).',
+      'If the last orb is stolen, the vault fairy brings 25 back. She only comes **once** per game.',
       'Ghosts can only be hit by Tesla and Sniper. Trolls have armor. Slimes split. Shamans heal.',
       'Calling a wave early gives 10 coins.',
       '👥 Up to 8 players: everyone guards their own orbs, and each wave a friend clears sends you coins.',
@@ -785,6 +787,7 @@ export const RULES: Record<string, GameRules> = {
       '**Steal**: sneak into another base, grab a creature and carry it home.',
       '**Bonk** stuns people nearby. A bonked thief drops the creature and it flies home.',
       '**Lock** puts a laser across your door for 40 seconds.',
+      'If someone gets home with your creature, you get its whole price back.',
       'Grab one of your own creatures twice to sell it for half price.',
     ],
     keys: ['WASD / arrows move', 'E or Space grab', 'F or Shift bonk', 'Phones: drag on the left, buttons on the right'],
@@ -895,6 +898,7 @@ export const RULES: Record<string, GameRules> = {
       'Three in a row (across, down or corner to corner) wins.',
       'All squares full and no three in a row: it\'s a tie.',
       'Play the bot (easy, medium or hard) or a friend on the same device.',
+      '✨ **Vanishing marks**: only your 3 newest marks stay, so nobody can tie.',
       '👥 **Big board for 4**: four marks on a 6 × 6 board, and three in a row still wins. Play online (bots fill the empty spots) or take turns on one device.',
     ],
   },
@@ -922,7 +926,7 @@ export const RULES: Record<string, GameRules> = {
   'monster-brawl': {
     goal: 'Be the last monster standing on the floating island.',
     rules: [
-      'Pick one of 6 blocky monsters.',
+      'Pick one of 8 blocky monsters.',
       '**Knock** the others off the island. Fall off and you\'re out.',
       'The floor **crumbles** as the fight goes on.',
       'Each monster has its own **special**.',
@@ -963,7 +967,7 @@ export const RULES: Record<string, GameRules> = {
     keys: ['Arrows / WASD walk', 'Space, Enter or E talk / next', 'Esc menu'],
   },
   skystitch: {
-    goal: 'Join the stars to find all 12 pictures hiding in the sky.',
+    goal: 'Join the stars to find all 20 pictures hiding in the sky.',
     rules: [
       'Tap a star, then another, to join them (or drag).',
       'Right lines glow gold. Wrong lines just fade.',
@@ -1353,7 +1357,7 @@ export const RULES: Record<string, GameRules> = {
     goal: 'Push every carrot crate onto a basket.',
     rules: [
       'You can **push** crates, but never pull them.',
-      'Don\'t push a crate into a corner: it gets stuck.',
+      'Don\'t push a crate into a corner: it gets stuck. The undo button glows when that happens.',
       'Fewer moves is better. **Par** is the fewest moves possible.',
       '👥 Up to **8 bunnies** hop around the same garden. Everybody pushes their own crates.',
     ],
@@ -1364,7 +1368,7 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'Hop across roads, rivers and train tracks.',
       'Ride logs and lily pads across rivers. Don\'t fall in the water!',
-      'Keep moving: a **hawk** takes ducks that fall behind.',
+      'Keep moving: a **hawk** takes ducks that fall behind. Its first swoop misses.',
       'Collect bread crumbs to buy hats.',
       '👥 Up to **8 ducklings** waddle down the same road. Press **Q** to quack at your friends.',
     ],

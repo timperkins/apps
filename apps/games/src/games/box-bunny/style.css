@@ -39,3 +39,5 @@ kbd { background: #fff; border: 1.5px solid #c8b890; border-radius: 6px; padding
 .bn-big { font: inherit; font-weight: 900; font-size: 18px; border: 0; border-radius: 99px; padding: 12px 22px; cursor: pointer; background: #ff8a2a; color: #fff; box-shadow: 0 4px 0 #a84a10; }
 .bn-big.alt { background: #e6e0cc; color: #2a3a1a; box-shadow: 0 4px 0 #b8b090; }
 .bn [hidden] { display: none !important; }
+.bn-btn.glow { background: #ffd23a; animation: bn-glow .7s ease-in-out infinite alternate; }
+@keyframes bn-glow { to { transform: scale(1.15); } }

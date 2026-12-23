@@ -63,6 +63,9 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - More to find: 2 more monsters in **Smashtropolis**, 3 more dragons in **Hoardfire**, 3 more machines in **Sweetotron**.
 - Something new now and then: **Coin Flip** goals (`goals.ts`), a full moon in **Haunted House**, festivals in **Trade Winds** (every third day), a wanted fish each trip in **Leviathan Lure**, critics, surprises and rush hour in **Purrista**, a golden runaway in **Bauk, bauk!**, and a prize every 3 zeros in **Miners Go** (`stepAt`; Tim's googol is still the goal).
 - **Stick Man Wars**: slipping off by yourself costs 40 health, not a life (`FALL_HURT`); being hit in the last 3 seconds still counts as knocked off. **Mine**: a compass to the closest miner. **Slimepoculeps**: full pens show a button that mixes two slimes. **Robopoculeps**: you start with one Stone robot. **Thunder Drift**: 3 more tracks, and a switch for rivals that wait for you.
+- **Tower Defence**: when the last orb goes, the vault fairy brings 25 back, once per game (`rescue()`); 3 more maps and a lava theme. **CTF**: a team that's behind runs 10% faster (`CATCH_UP`). **Blocky Monster Brawl**: Pokey the cactus and Gusty the storm cloud, so 8 monsters.
+- **Tic Tac Toe**: vanishing marks (only the 3 newest stay), so nobody can tie. **Snatchlings**: you get the full price back when somebody steals a creature. **Box Bunny**: says when a crate is stuck in a corner, and the undo button glows. **Waddle Road**: the hawk is slower at the start and its first swoop misses.
+- **Skystitch**: 20 pictures. **Beat Bop**: 8 songs.
 
 ## Blocky people
 
@@ -587,7 +590,7 @@ An orb-guarding tower defence game from Tim's handwritten note (original code an
 - **Orbs:** you start with 100 in the vault at the end of the path. Each thief that reaches the vault grabs 1/20 of them (5) and walks back to its cave carrying them. Pop it on the way and the orbs drop and roll home along the path (another thief can grab them on the way in). Thieves that make it back keep the orbs; lose all 100 and the game is over.
 - **6 thieves:** Sneaky Goblin, Zippy Imp (fast), Boulder Troll (slow, rock armor), Giggle Ghost (fades so only Tesla and Sniper can aim at it), Splat Slime (splits in two) and Mushroom Shaman (heals the thieves near it).
 - **9 towers, 3 levels each:** Turret, Inferno (beam that heats up and ignores armor), Laser (pierces a whole line), Comet Launcher (splash and burn), Meteorite (huge strike on the biggest crowd), Tesla (chain lightning), plus Frost (slows), Sniper (long range, armor-piercing) and Orb Magnet (pulls stolen orbs out of thieves' hands). Click a tower to upgrade or sell it (70% back).
-- **3 maps:** Snaky Glacier (easy), Zigzag Canyon (medium), Meadow Loop (hard). 30 waves to win, then endless if you like. Calling a wave early gives 10 coins; "auto" starts the next wave by itself.
+- **6 maps:** Snaky Glacier and Seashell Spiral (easy), Zigzag Canyon and Snowy Stairs (medium), Meadow Loop and Volcano Shortcut (hard). 30 waves to win, then endless if you like. Calling a wave early gives 10 coins; "auto" starts the next wave by itself.
 - Keys: 1–9 pick a tower (Shift-click keeps placing), Space next wave, U upgrade, Delete sell, F speed (1×/2×/3×), P pause, Esc cancel. On phones, tap a tile once to see the range and again to build.
 - Best wave per map in localStorage (`tower-defence-best-<map>`, `tower-defence-won-<map>`); profiles get "Best wave", "Games played" and "Wins".
 
@@ -997,7 +1000,7 @@ An isometric, cartoon cookie clicker from Tim's handwritten page (original code 
 A calm stargazing puzzle (original code and art, all drawn in code). Code in `src/games/skystitch/`; the pictures are in `shapes.ts`.
 
 - Tap a star and then another to join them, or drag from star to star. Right lines glow gold and chime a little higher each time; wrong lines just wobble and fade. No timer, no lives.
-- 12 pictures from easy to harder (house, kite, crown, fish, cat, turtle, rocket, teacup, sailboat, bunny, owl, whale), each with a few extra stars that aren't part of it. The sky map in the corner shows the shape to copy; 💡 shows one missing line.
+- 20 pictures from easy to harder (house, kite, crown, fish, cat, turtle, rocket, teacup, sailboat, bunny, owl, whale, mushroom, umbrella, butterfly, snail, castle, robot, octopus, dragon), each with a few extra stars that aren't part of it. The sky map in the corner shows the shape to copy; 💡 shows one missing line.
 - Found pictures are saved in `skystitch-found-v1`; each finished picture is counted as a win in `src/stats.ts`.
 
 ## Breezy Isle
@@ -1177,7 +1180,7 @@ A pet-catching adventure from Tim's handwritten page (original code, pets, place
 Five new genres the hub didn't have yet. All original code and art, drawn in code, with sounds made by Web Audio. Each saves to localStorage and records profile stats.
 
 - **Gem Grotto** (`src/games/gem-grotto/`): match-3. Swap gems to line up 3 or more. Lines of 4 make Blasters (clear a row or column), L and T shapes make Bombs, 5 in a row makes a Prism (clears a whole colour). 24 levels with move limits, score goals, ice to crack and gems to collect; 1–3 stars per level. Save: `gem-grotto-save-v1`.
-- **Beat Bop** (`src/games/beat-bop/`): 4-lane rhythm game. Hit D F J K, the arrow keys or tap the lanes as notes land. 5 songs are composed live with Web Audio, and the notes come from each song's melody so they always fit the music. Easy, Normal and Hard; Perfect/Great/Good timing, combos, a groove meter (you can't fail on Easy) and S–D grades. Best scores: `beat-bop-best-v1`.
+- **Beat Bop** (`src/games/beat-bop/`): 4-lane rhythm game. Hit D F J K, the arrow keys or tap the lanes as notes land. 8 songs are composed live with Web Audio, and the notes come from each song's melody so they always fit the music. Easy, Normal and Hard; Perfect/Great/Good timing, combos, a groove meter (you can't fail on Easy) and S–D grades. Best scores: `beat-bop-best-v1`.
 - **Brick Blitz** (`src/games/brick-blitz/`): brick breaker. 12 levels with tough bricks, steel bricks and TNT. Power-ups: Wide, Multi-ball, Laser, Slow, Sticky, Fireball and extra lives. Save: `brick-blitz-save-v1`.
 - **Box Bunny** (`src/games/box-bunny/`): box-pushing puzzle. Push every carrot crate onto a basket; you can push but never pull. 15 levels (in `levels.ts`), each checked with a solver, and `par` is the fewest moves possible. Undo (Z), restart (R), swipe or a d-pad on phones. Save: `box-bunny-save-v1`.
 - **Waddle Road** (`src/games/waddle-road/`): endless lane-crossing hopper. A duckling hops across roads, rivers (logs and lily pads) and train tracks. The camera slowly creeps forward and a hawk takes ducks that fall behind. Bread crumbs buy 6 hats. Save: `waddle-road-save-v1`.

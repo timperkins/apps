@@ -70,7 +70,7 @@ export interface Walker { uid: number; cid: number; x: number }
 export type GameEvent =
   | { k: 'buy'; p: number; cid: number }
   | { k: 'steal'; p: number; victim: number; cid: number }
-  | { k: 'stolen'; p: number; victim: number; cid: number } // made it home
+  | { k: 'stolen'; p: number; victim: number; cid: number; /** What the owner is paid back. */ cash: number } // made it home
   | { k: 'bonk'; p: number; target: number }
   | { k: 'save'; p: number; thief: number; cid: number }
   | { k: 'lock'; p: number }
@@ -385,7 +385,11 @@ export function step(s: State, dt: number) {
         from.peds[p.carry.ped] = -1;
         from.out[p.carry.ped] = false;
         mine.peds[free] = cid;
-        s.events.push({ k: 'stolen', p: p.id, victim: from.owner, cid });
+        // the owner gets the whole price back, so losing a favorite isn't the end
+        const owner = s.players.find((o) => o.id === from.owner);
+        const cash = owner ? priceFor(owner, cid) : 0;
+        if (owner) owner.cash += cash;
+        s.events.push({ k: 'stolen', p: p.id, victim: from.owner, cid, cash });
         p.carry = null;
         p.steals++;
       }

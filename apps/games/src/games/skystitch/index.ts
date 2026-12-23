@@ -214,7 +214,7 @@ const game: GameModule = {
       const r = rng(1000 + i * 77);
       stars = level.stars.map(([x, y]) => ({ x, y, r: 0.9 + r() * 0.35, phase: r() * 6.28, shape: true }));
       // Extra stars that are not part of the picture, kept away from its lines.
-      const extra = modOn('clear') ? 0 : Math.max(0, 4 + Math.floor(i / 2) + (advanced() ? 4 : 0) - 3 * perk('calm'));
+      const extra = modOn('clear') ? 0 : Math.max(0, 4 + Math.min(6, Math.floor(i / 2)) + (advanced() ? 4 : 0) - 3 * perk('calm'));
       let tries = 0;
       while (stars.length < level.stars.length + extra && tries++ < 2000) {
         const x = -0.5 + r() * 11, y = -0.5 + r() * 11;
