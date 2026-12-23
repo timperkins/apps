@@ -721,6 +721,7 @@ Owen's design (pages 2 and 3 of his notes).
 - **O-Bucks**: the special currency for all games. Owen gives them out on the profile page with his code (1423513) and an amount (up to 1000 at a time). Spend them on profile items (faces, name colours, badges: `items.ts`), or in Robopoculeps' shop for $ (1 O-Buck = $500).
 - **Stats** show on the profile page under each game.
 - **Picker**: games are shuffled every visit, three to a row, with search, a Credits button, and sometimes rain or snow (`weather.ts`). The 🎨 button in the corner switches the background between the cabin and plain gray (kept per device in `hub.bg`).
+- **Games you like and Played before** (`src/launcher/mylists.ts`, Tim's ask): 🤍 on any card puts that game in the top row, and every game you've opened goes in the second row, newest first (a liked game is only in the top one). ✕ takes a game out of both, and it stays out until you like it again. The games stay in their own rows below too, and those are the ones search looks through. Saved in `games-picker-v1`, so it goes with a profile. Games played before this existed count if the profile has stats for them or the device has their save.
 
 For games (`import ... from '../../hub/account'`; all do nothing for guests):
 
