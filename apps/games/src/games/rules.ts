@@ -1077,6 +1077,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Passing: ← ↑ → throw to the left, middle or right receiver, ↓ run it yourself', 'Running: ← → juke, ↑ dive, hold Space to charge', 'Phones and mouse: drag back to throw, then swipe sideways, swipe up, or hold'],
   },
+  'big-little-life': {
+    goal: 'Watch over someone\'s **whole life**, from baby to 90, and pick what happens at every big moment.',
+    rules: [
+      'You\'re the **little star**, not the person. You help them get around, and you make the big choices.',
+      'Walk **anywhere**: around the house, out the front door, into every building, up the hill, even into the sea.',
+      'Go to a **gold light** to see what happens there, then pick one of the choices. There\'s no clock.',
+      'Choices change them: 😊 happy, 🧠 smart, 🦁 brave and 💛 kind. Some choices need enough of one. A 🎲 choice might go wrong.',
+      'Choices change the **town** too, and some come back years later.',
+      'Try the little things with a picture over them, and talk to people. Good friends (3 ❤) come to the party at the end.',
+      'Press **Just watch** and they live by themselves. You only pick the big choices.',
+      'At 90 you get a **scrapbook** with photos of everything, and one of 21 endings. Then you can watch one of their kids grow up.',
+    ],
+    keys: ['WASD / arrows or click walk', 'Shift run, Space jump', 'E use or talk', '1-4 pick a choice', 'F ride (once they have wheels)', 'V just watch', 'Drag to look around, scroll to zoom'],
+  },
   lifetime: {
     goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
     rules: [

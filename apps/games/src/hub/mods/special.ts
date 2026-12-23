@@ -240,6 +240,12 @@ export const EXTRAS: Record<string, GameExtras> = {
     advanced: ['Pick an extra power card on every floor', 'Glowing monsters that are speedy, tough or spit', 'Ambushes that pay with a chest'],
   },
   'haunted-house': CLICKER,
+  'big-little-life': {
+    mods: [
+      p('lucky', '🍀', 'Always lucky', 'Every 🎲 choice goes well.'), rich, moon, bigheads,
+      p('turbo', '💨', 'Super speed', 'They walk nearly twice as fast.'),
+    ],
+  },
   'stack-siege': {
     mods: [
       p('god', '👑', 'Unbeatable king', 'Your king can’t be hurt.'), p('mega', '💪', 'Mega shots', 'Your shots hit four times as hard.'),

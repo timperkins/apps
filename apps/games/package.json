@@ -14,6 +14,7 @@
     "royale-check": "esbuild scripts/royale-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.royale.mjs && node node_modules/.royale.mjs",
     "mine-check": "esbuild scripts/mine-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mine.mjs && node node_modules/.mine.mjs",
     "plaque-check": "esbuild scripts/plaque-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.plaque.mjs && node node_modules/.plaque.mjs",
+    "life-check": "esbuild scripts/life-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.life.mjs && node node_modules/.life.mjs",
     "updates": "node scripts/updates.mjs",
     "crowns-check": "esbuild scripts/crowns-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.crowns.mjs && node node_modules/.crowns.mjs",
     "emberwake-check": "esbuild scripts/emberwake-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.emberwake.mjs && node node_modules/.emberwake.mjs",
