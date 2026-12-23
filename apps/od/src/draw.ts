@@ -1166,13 +1166,13 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.fill();
 }
 
-/** "P1" / "P2" over each robber in 2 player mode. */
+/** "P1" to "P4" over each robber when friends play along. */
 function heroTag(ctx: Ctx, g: Game, h: Hero) {
   const c = g.vehicle ?? g.player;
   const z = g.vehicle && g.vehicle.kind !== 'ship' ? g.vehicle.hgt + 0.9 : g.player.z + 1.75;
   const s = toScreen(c.x, c.y, z);
   // a player the cops are after gets a red tag: only they get chased
-  outlinedText(ctx, `${h.bad ? 'WANTED ' : h.duty ? 'COP ' : ''}P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.bad ? '#ff5252' : h.id === 0 ? '#ffd54f' : '#80deea');
+  outlinedText(ctx, `${h.bad ? 'WANTED ' : h.duty ? 'COP ' : ''}P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.bad ? '#ff5252' : ['#ffd54f', '#80deea', '#a5d6a7', '#ffab91'][h.id]);
 }
 
 function outlinedText(ctx: Ctx, text: string, x: number, y: number, size: number, color: string) {

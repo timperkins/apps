@@ -1267,6 +1267,7 @@ export const RULES: Record<string, GameRules> = {
       'Cops only chase you if they see a crime. Wanted stars go up for crimes they see.',
       'Rob the **bank** with a screwdriver or wrench from the shop.',
       'Get a **cop job** at the Police Station and catch stealers.',
+      '👥 Up to **4 players**: tap **Play with friends** in the game, and your friends scan the code or type its 4 numbers.',
     ],
     keys: ['WASD / arrows move', 'Shift punch, Space jump', 'E use, F flamethrower', 'P phone'],
   },
