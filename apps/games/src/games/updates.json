@@ -1,4 +1,13 @@
 {
+ "zero-to-king": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Zero to King: go from the villager everyone throws moldy food at to a king with your own kingdom"
+   }
+  ]
+ },
  "nest-raiders": {
   "out": "2026-12-23",
   "updates": [
@@ -169,6 +178,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Arcadia Drift: power cartridges, endless floors, new bosses and cabinets that level up"
+   },
+   {
     "d": "2026-12-19",
     "t": "Arcadia Drift cabinets are all different games, no clocks",
     "pr": 499
@@ -271,6 +284,11 @@
   "out": "2026-12-16",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
     "d": "2026-12-18",
     "t": "Miners Go: helpers blast mini TNT from a tiny TNT maker, helper TNT upgrades, better ores make better statues",
     "pr": 479
@@ -287,6 +305,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -299,6 +321,15 @@
     "d": "2026-12-16",
     "t": "Add Boing Up!, an endless jumping game with your own character, and Wavy and Curly hair in My Character",
     "pr": 467
+   }
+  ]
+ },
+ "diamond-mine": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Diamond Mine: a secret diamond spot, suspicious miners and a tiny kingdom"
    }
   ]
  },
@@ -616,6 +647,10 @@
   "out": "2026-12-11",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
+   {
     "d": "2026-12-11",
     "t": "Add five new games with progression and cover art",
     "pr": 427
@@ -786,6 +821,10 @@
   "out": "2026-12-07",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
+   {
     "d": "2026-12-22",
     "t": "Jail until rescued or 15 s, back to base, bots rush to rescue",
     "pr": 577
@@ -839,6 +878,10 @@
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for CTF, H&S and Satchel of Spells"
+   },
    {
     "d": "2026-12-06",
     "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
@@ -923,6 +966,11 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
     "d": "2026-11-30",
     "t": "Bauk, bauk! allows up to 1e53 chickens",
     "pr": 280
@@ -942,6 +990,11 @@
  "lavalanche": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1080,6 +1133,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -1123,6 +1181,11 @@
  "robopoculeps": {
   "out": "2026-11-17",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
@@ -1554,6 +1617,10 @@
   "out": "2026-11-29",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
     "d": "2026-11-29",
     "t": "Tic Tac Toe vs bot (easy/medium/hard) or a friend, with shared win stats",
     "pr": 264
@@ -1563,6 +1630,10 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1618,6 +1689,11 @@
  "cookies-cookies": {
   "out": "2026-12-01",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1750,6 +1826,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1820,6 +1901,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -1833,6 +1919,11 @@
  "sweetotron": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1899,6 +1990,15 @@
   "out": "2026-12-04",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Idle income from the very first second in every clicker game",
+    "pr": 618
+   },
+   {
     "d": "2026-12-22",
     "t": "Coin Flip: the coin is now a shiny gold 1964 penny",
     "pr": 567
@@ -1912,6 +2012,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "O&D: real jumps, with a push off, tucked legs, a landing and new sounds",
+    "pr": 615
+   },
    {
     "d": "2026-12-06",
     "t": "O&D: secret hack, army raids, stealer bases, breakable buildings",
@@ -2032,6 +2137,10 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play together in Boing Up, Waddle Road, Lava Leap, Coin Flip and Tic Tac Toe"
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",

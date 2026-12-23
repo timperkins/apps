@@ -6,12 +6,13 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { BLUE, RED, clampTo, makeField, move, type Field, type Team } from './map';
 import {
   BAT_COOLDOWN, CAP_CHOICES, CHARACTERS, Host, ITEMS, JAIL_TIME, MAX_PLAYERS, MIN_CHOICES, RADIUS, STAT_NAMES,
-  TEAM_COLORS, TEAM_NAMES, ZIP, speedOf, unpackFlag, unpackItem, unpackP,
+  CARDS, TEAM_COLORS, TEAM_NAMES, ZIP, speedOf, unpackFlag, unpackItem, unpackP,
   type Flag, type Fx, type Item, type P, type Phase, type Settings, type ToFriend, type ToHost,
 } from './sim';
 import { character, draw, tileSize, type Look, type Particle, type View } from './render';
@@ -129,7 +130,7 @@ const game: GameModule = {
         <details class="ctf-how"><summary>How to play &amp; stats</summary>
           <p>Two teams, <b style="color:${TEAM_COLORS[0]}">Red</b> and <b style="color:${TEAM_COLORS[1]}">Blue</b>. Run to the other side, grab their flag, and bring it back to your flag to score.</p>
           <p>Your bat only works on enemies who are <b>on your side</b>. Bonk them until their hearts run out and they go to <b>jail</b>. Run into your jail on their side to break your teammates out, or wait ${JAIL_TIME} seconds.</p>
-          <p>Hide in <b>bushes</b>: the other team can't see you unless they're right next to you. Items drop from the sky: ${ITEMS.map((i) => `${i.icon} ${i.name}`).join(', ')}.</p>
+          <p>Hide in <b>bushes</b>: the other team can't see you unless they're right next to you. Items drop from the sky: ${ITEMS.slice(0, 4).map((i) => `${i.icon} ${i.name}`).join(', ')}.</p>
           ${statsChart()}
           <ul>${CHARACTERS.map((c) => `<li><b>${c.name}:</b> ${esc(c.special)}</li>`).join('')}</ul>
           <p>${touchMode ? 'Drag on the left to walk. Tap 🏏 to swing, ✨ for your special.' : 'Arrow keys (or WASD) to move. Space or click to swing the bat. E or Shift for your special.'}</p>
@@ -207,7 +208,10 @@ const game: GameModule = {
       myId = p.id;
       code = hostLink?.code ?? '';
       if (code) partyHosted(GAME_ID, code);
-      host.onRoundEnd = () => partyRoundOver(GAME_ID);
+      host.me = p.id;
+      host.onRoundEnd = () => { partyRoundOver(GAME_ID); resetPerks(); };
+      host.onCapture = (team) => { if (team === myTeam()) offerCards('Flag captured!', CARDS); };
+      resetPerks();
       if (hostLink) {
         const hl = hostLink;
         hl.onJoin((key, s) => {
@@ -407,7 +411,7 @@ const game: GameModule = {
       if (p) {
         const lk = look(p.id), c = CHARACTERS[lk.ch];
         const ready = Math.max(0, p.cd - t), on = t < p.ab;
-        const hearts = '❤️'.repeat(Math.max(0, p.hp)) + '🤍'.repeat(Math.max(0, c.hearts - p.hp));
+        const hearts = '❤️'.repeat(Math.max(0, p.hp)) + '🤍'.repeat(Math.max(0, c.hearts + perk('heart') - p.hp));
         const extras = [p.shield ? '🛡️' : '', t < p.fast ? `⚡${Math.ceil(p.fast - t)}` : '', t < slow[lk.team] ? `🐌${Math.ceil(slow[lk.team] - t)}` : '', flags[1 - lk.team]?.carrier === p.id ? '🚩 You have the flag! Bring it home!' : ''].filter(Boolean).join(' ');
         const sp = !inPlay ? '' : p.jail ? `🔒 In jail ${Math.ceil(p.jail - t)}s` : on && lk.ch !== ZIP ? 'Special on!' : ready > 0 ? `Special in ${Math.ceil(ready)}s` : `Special ready! (${touchMode ? '✨' : 'E'})`;
         meEl.innerHTML = `<b style="color:${TEAM_COLORS[lk.team]}">${esc(c.name)} · ${TEAM_NAMES[lk.team]}</b><span>${inPlay ? hearts : ''} ${extras}</span>${sp ? `<span class="ctf-pw${ready <= 0 && !p.jail ? ' ready' : ''}">${sp}</span>` : ''}`;
@@ -655,7 +659,7 @@ const game: GameModule = {
         if (len > 1) { mx /= len; my /= len; }
         const lk = look(myId);
         const ht = hostTime();
-        const sp = pauseEl.hidden ? speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying: flags.some((f) => f.carrier === myId) }, slow, ht) : 0;
+        const sp = pauseEl.hidden ? speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying: flags.some((f) => f.carrier === myId) }, slow, ht) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.07 * perk('run')) : 0;
         if (len > 0.15 && sp > 0) {
           const n = move(m, me.x, me.y, mx * sp * dt, my * sp * dt, RADIUS);
           me.x = n.x; me.y = n.y; me.f = Math.atan2(my, mx);

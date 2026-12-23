@@ -24,7 +24,9 @@
     "tidebound-check": "esbuild scripts/tidebound-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tidebound.mjs && node node_modules/.tidebound.mjs",
     "siege-check": "esbuild scripts/siege-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.siege.mjs && node node_modules/.siege.mjs",
     "hits-check": "esbuild scripts/hits-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.hits.mjs && node node_modules/.hits.mjs",
+    "war-check": "esbuild scripts/war-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.war.mjs && node node_modules/.war.mjs",
     "comments-check": "esbuild scripts/comments-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.comments.mjs && node node_modules/.comments.mjs",
+    "zero-check": "esbuild scripts/zero-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.zero.mjs && node node_modules/.zero.mjs",
     "popcorn-check": "esbuild scripts/popcorn-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.popcorn.mjs && node node_modules/.popcorn.mjs"
   },
   "devDependencies": {
