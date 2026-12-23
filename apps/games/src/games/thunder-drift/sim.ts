@@ -65,6 +65,8 @@ export interface Car {
   braking: boolean;
   /** Seconds left of being zapped (Advanced mode). */
   zapT: number;
+  /** A friend's car: it drives on their device, and only shows up here. */
+  remote?: boolean;
   /** The Thunder King, the boss rival in Advanced mode. */
   king?: boolean;
 }
@@ -135,6 +137,7 @@ export class Race {
     const racing = this.time >= 0;
     const player = this.cars.find((c) => c.player);
     for (const c of this.cars) {
+      if (c.remote) continue;
       let input: Input;
       if (!racing) input = { steer: 0, gas: false, brake: false, drift: false, nitro: false };
       else if (c.player && !c.finished) input = playerInput;

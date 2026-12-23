@@ -5,9 +5,12 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { nameTag, together } from '../../net/together';
 import { LEVELS } from './levels';
 
 const GAME_ID = 'box-bunny';
+/** What friends see of you: your level and where your bunny is. */
+interface Seen { l: number; r: number; c: number; f: number }
 // Advanced mode: pick one of these after every garden you solve
 const CARDS: Card[] = [
   { id: 'strong', icon: '💪', name: 'Strong paws', note: 'Push two crates at once, two more times in every garden.', max: 4 },
@@ -95,6 +98,19 @@ const game: GameModule = {
     let hearts: { x: number; y: number; life: number }[] = [];
     let confetti: { x: number; y: number; vx: number; vy: number; life: number; color: string; rot: number }[] = [];
 
+    // Friends hop around the same garden as see-through bunnies. Everybody pushes their own crates.
+    let solvedHere = 0;
+    const friends = together<Seen>(root, {
+      game: GAME_ID, unit: ' 🥕',
+      mix: (a, b, f) => (a.l === b.l ? { ...b, r: a.r + (b.r - a.r) * f, c: a.c + (b.c - a.c) * f } : b),
+    });
+    friends.listen<{ l: number; m: number }>('solved', (from, d) => {
+      const lv = LEVELS[Number(d?.l)];
+      if (!lv) return;
+      friends.say(`${from.name} solved ${lv.name} in ${Number(d.m) || 0} moves! 🥕`);
+      for (let i = 0; i < 20; i++) confetti.push({ x: W / 2, y: 0, vx: (Math.random() - 0.5) * 500, vy: Math.random() * 100, life: 1.4, color: from.color, rot: 0 });
+    });
+
     // layout
     let W = 0, H = 0, dpr = 1, tile = 40, ox = 0, oy = 0;
     const resize = () => {
@@ -112,6 +128,7 @@ const game: GameModule = {
 
     function load(i: number) {
       levelIdx = i;
+      friends.playing(true);
       const map = LEVELS[i].map;
       rows = map.length; cols = Math.max(...map.map((r) => r.length));
       walls = []; goals = []; outside = []; crates = [];
@@ -246,6 +263,8 @@ const game: GameModule = {
     function win() {
       state = 'won';
       gameEvent('win');
+      friends.score(++solvedHere);
+      friends.send('solved', { l: levelIdx, m: moves });
       const par = LEVELS[levelIdx].par;
       const stars = starsFor(moves, par);
       const prev = save.best[levelIdx];
@@ -276,6 +295,7 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
+      friends.playing(false);
       for (const k of ['undo', 'restart', 'map', 'hop']) btn(k).hidden = true;
       h('name').parentElement!.hidden = true;
       pad.hidden = true;
@@ -311,14 +331,13 @@ const game: GameModule = {
       }
     }
 
-    function drawBunny(x: number, y: number, s: number, hop: number, time: number) {
-      const sq = bunny.squash;
+    function drawBunny(x: number, y: number, s: number, hop: number, time: number, face = bunny.face, sq = bunny.squash) {
       ctx.save();
       ctx.translate(x + s / 2, y + s * 0.88);
       ctx.fillStyle = 'rgba(0,0,0,.2)';
       ctx.beginPath(); ctx.ellipse(0, 0, s * 0.3 * (1 - hop * 0.3), s * 0.08, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(0, -hop * s * 0.25);
-      ctx.scale(bunny.face * (1 + sq * 0.15), 1 - sq * 0.15);
+      ctx.scale(face * (1 + sq * 0.15), 1 - sq * 0.15);
       // ears
       const wiggle = Math.sin(time * 3) * 0.08;
       for (const [ex, rot] of [[-0.1, -0.15 + wiggle], [0.1, 0.2 - wiggle]] as const) {
@@ -405,6 +424,18 @@ const game: GameModule = {
       const be = easeOut(bunny.t);
       const br = bunny.fr + (bunny.r - bunny.fr) * be, bc = bunny.fc + (bunny.c - bunny.fc) * be;
       items.push({ y: br + 0.01, draw: () => drawBunny(ox + bc * tile, oy + br * tile, tile, Math.sin(Math.min(1, bunny.t) * Math.PI), time) });
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== levelIdx) continue;
+        const x = ox + v.c * tile, y = oy + v.r * tile;
+        const near = Math.abs(v.c - bc) + Math.abs(v.r - br) < 0.6;
+        items.push({ y: v.r, draw: () => {
+          ctx.save(); ctx.globalAlpha = near ? 0.25 : 0.6;
+          drawBunny(x, y, tile, 0, time, v.f, 0);
+          ctx.restore();
+          nameTag(ctx, o, x + tile / 2, y - tile * 0.12, Math.max(10, tile * 0.2));
+        } });
+      }
       items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
       // hearts over filled baskets
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -431,6 +462,10 @@ const game: GameModule = {
       for (const p of confetti) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += dt * 6; p.life -= dt * 0.7; }
       confetti = confetti.filter((p) => p.life > 0);
       if (queued && bunny.t >= 0.7) { const d = queued; queued = null; move(d); }
+      if (state !== 'menu') {
+        const e = easeOut(bunny.t);
+        friends.share({ l: levelIdx, r: +(bunny.fr + (bunny.r - bunny.fr) * e).toFixed(2), c: +(bunny.fc + (bunny.c - bunny.fc) * e).toFixed(2), f: bunny.face });
+      }
       draw(time);
       raf = requestAnimationFrame(frame);
     }
@@ -482,6 +517,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerup', endSwipe);

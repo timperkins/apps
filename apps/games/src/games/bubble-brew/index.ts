@@ -6,6 +6,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { nameTag, together } from '../../net/together';
 
 /** Advanced mode's power cards. They last until you leave the game. */
 const CARDS: Card[] = [
@@ -18,6 +20,7 @@ const CARDS: Card[] = [
 ];
 
 const GAME_ID = 'bubble-brew';
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const SAVE_KEY = 'bubble-brew-v1';
 const INK = '#2a1424';
 
@@ -239,6 +242,24 @@ const game: GameModule = {
     let rush = 0, rushIn = 60, servedNow = 0;
     resetPerks();
 
+    // ---------- friends
+    // Every player keeps their own shop. A friend's sale sends you a tip, and a friend's discovery sends you a hint.
+    let earned = 0;
+    const friends = together<{ x: number }>(root, { game: GAME_ID, unit: ' 🪙' });
+    friends.playing(true);
+    friends.listen<{ pay: number }>('sold', (from, d) => {
+      const tip = Math.max(1, Math.round(Math.min((Number(d?.pay) || 0) * 0.2, 10 + save.xp / 2)));
+      save.coins += tip;
+      toast(`${esc(from.name)} sold a potion! You got a tip: <b>🪙 ${tip}</b>`);
+      persist(); render();
+    });
+    friends.listen<{ id: string }>('found', (from, d) => {
+      const p = POTIONS.find((x) => x.id === d?.id);
+      if (!p) return;
+      const hint = save.found.includes(p.id) ? '' : ` Psst: it has ${ING[p.mix[0]].e} ${ING[p.mix[0]].name} in it.`;
+      toast(`📖 ${esc(from.name)} found <b>${p.name}</b>!${hint}`);
+    });
+
     // ---------- customers
     function brewablePotions() {
       return POTIONS.filter((p) => p.id !== 'everything' && p.mix.length <= slots() && p.mix.every((i) => tierOpen(ING[i].tier)));
@@ -267,6 +288,7 @@ const game: GameModule = {
       save.stock[p.id]--;
       const tip = c.patience / c.max;
       const pay = Math.round(potValue(p) * (1 + 0.12 * ul('shelf')) * (1 + tip * (0.3 + 0.08 * ul('cozy'))) * (1 + 0.15 * perk('pay')) * (c.vip ? 5 : 1) * (rush > 0 ? 2 : 1) * (modOn('rich') ? 5 : 1));
+      earned += pay; friends.score(earned); friends.send('sold', { pay });
       save.coins += pay; save.xp += 3 + potTier(p) * 3; save.served++;
       c.happy = true; c.leaving = 1;
       sfx.coin();
@@ -327,6 +349,7 @@ const game: GameModule = {
       recordStat(GAME_ID, 'Potions brewed', n);
       splash = { t: 1, color: p.color === 'rainbow' ? '#ff8ad8' : p.color };
       if (!save.found.includes(p.id)) {
+        friends.send('found', { id: p.id });
         save.found.push(p.id); save.xp += 8 + potTier(p) * 6;
         recordBest(GAME_ID, 'Recipes found', save.found.length);
         sfx.found();
@@ -586,6 +609,13 @@ const game: GameModule = {
       uiT -= dt;
       if (uiT <= 0) { uiT = 1; if (tab === 'garden' && picking < 0) render(); else if (tab === 'brew') { const want = queue[0] && queue[0].x <= 0.05 && !queue[0].leaving; const has = !!body.querySelector('[data-a="serve"]'); if (want !== has) render(); } }
       draw(now / 1000);
+      friends.share({ x: 0 });
+      // friends watch from the corner of the shop
+      friends.others().slice(0, 7).forEach((o, i) => {
+        const x = 24 + i * 40, y = H - 8;
+        drawBlocky(ctx, x, y + Math.sin(now / 300 + i) * 1.5, 40, lookOf(o.char));
+        nameTag(ctx, o, x, y - 46, 10);
+      });
       card.querySelectorAll<HTMLCanvasElement>('[data-bottle]').forEach((c) => { const p = POTIONS.find((x) => x.id === c.dataset.bottle); const pc = c.getContext('2d')!; pc.clearRect(0, 0, c.width, c.height); drawBottle(pc, c.width / 2, c.height * 0.58, c.width / 30, p?.color ?? '#888', now / 1000, true); });
     };
 
@@ -658,6 +688,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       clearInterval(saveTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

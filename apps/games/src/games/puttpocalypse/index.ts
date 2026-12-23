@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio, type Sound } from './audio';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { HOLES, WORLDS, worldOf, type World } from './holes';
 import {
   CUP_R,
@@ -60,6 +61,9 @@ interface Pop {
   color: string;
   size: number;
 }
+
+/** What friends see of your ball: which hole, where, how many strokes, and 1 once it is in the cup. */
+interface Seen { h: number; x: number; y: number; s: number; k: number }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
@@ -246,7 +250,61 @@ const game: GameModule = {
       strokesEl.innerHTML = `Strokes <b>${strokes}</b> · Total <b>${fmtVsPar(total - parSoFar)}</b>${stars3.length ? ` · ${stars3.map((s) => (s.got ? '⭐' : '☆')).join('')}` : ''}`;
     }
 
+    // Friends putt on the same holes at the same time. A rolling ball knocks a friend's resting ball away.
+    let shoved = false; // a friend knocked your ball, so a splash now is free
+    let bonkCd = 0;
+    const friends = together<Seen>(root, {
+      game: ID, unit: ' ⛳',
+      mix: (a, b, f) => (a.h !== b.h || Math.hypot(b.x - a.x, b.y - a.y) > 90 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen<{ h: number; x: number; y: number }>('bonk', (from, d) => {
+      if (!d || d.h !== holeIdx || phase !== 'aim' || !sim.rest || strokes < 1) return;
+      const v = Math.hypot(Number(d.x) || 0, Number(d.y) || 0) || 1, cap = Math.min(1, 260 / v);
+      sim.lastX = sim.x; sim.lastY = sim.y;
+      sim.vx = (Number(d.x) || 0) * cap; sim.vy = (Number(d.y) || 0) * cap; sim.rest = false;
+      shoved = true;
+      drag = null;
+      sfx('wall', 0.6);
+      pop(`BONK! ${from.name}`, sim.x, sim.y - 16, from.color, 16, 1);
+    });
+    friends.listen<{ h: number; n: number }>('sank', (from, d) => {
+      const n = Number(d?.n) || 0;
+      if (HOLES[d?.h]) friends.say(n === 1 ? `🏌️ HOLE IN ONE for ${from.name} on hole ${d.h + 1}!` : `${from.name} finished hole ${d.h + 1} in ${n}`);
+    });
+    function meetFriends(dt: number) {
+      bonkCd -= dt;
+      const v = Math.hypot(sim.vx, sim.vy);
+      if (phase !== 'roll' || v < 40 || bonkCd > 0) return;
+      for (const o of friends.others()) {
+        const b = o.view;
+        if (!b || b.h !== holeIdx || b.k || b.s < 1) continue;
+        const dx = b.x - sim.x, dy = b.y - sim.y, d = Math.hypot(dx, dy) || 1;
+        const into = (sim.vx * dx + sim.vy * dy) / d;
+        if (d > R * 2.2 || into <= 0) continue;
+        bonkCd = 0.4;
+        friends.send('bonk', { h: holeIdx, x: Math.round((dx / d) * into), y: Math.round((dy / d) * into) });
+        sim.vx -= (dx / d) * into; sim.vy -= (dy / d) * into;
+        sfx('wall', 0.6);
+        pop('BONK!', sim.x, sim.y - 16, '#ffd23a', 16, 0.7);
+      }
+    }
+    function drawFriends() {
+      if (phase === 'title') return;
+      for (const o of friends.others()) {
+        const b = o.view;
+        if (!b || b.h !== holeIdx || b.k) continue;
+        ctx.globalAlpha = b.s < 1 ? 0.35 : 0.9;
+        ctx.fillStyle = o.color; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(b.x, b.y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (b.s >= 1) nameTag(ctx, o, b.x, b.y - R - 5, 11);
+      }
+    }
+
     function startHole(i: number) {
+      friends.playing(true);
+      friends.score(scores.filter((s) => s !== undefined).length);
+      shoved = false;
       holeIdx = i;
       strokes = 0;
       sim = createSim(HOLES[i]);
@@ -290,6 +348,8 @@ const game: GameModule = {
 
     function finishHole(n: number) {
       scores[holeIdx] = n;
+      friends.score(scores.filter((s) => s !== undefined).length);
+      friends.send('sank', { h: holeIdx, n });
       writeJSON(SAVE_KEY, { scores });
       if (n === 1 && !bonus) recordStat(ID, 'Holes in one');
       if (n <= HOLES[holeIdx].par) gameEvent('win');
@@ -310,6 +370,7 @@ const game: GameModule = {
 
     function showTitle() {
       phase = 'title';
+      friends.playing(false);
       hud.hidden = true;
       hint.hidden = true;
       banner.hidden = true;
@@ -352,6 +413,7 @@ const game: GameModule = {
 
     function showDone() {
       phase = 'done';
+      friends.playing(false);
       hud.hidden = true;
       hint.hidden = true;
       const total = scores.reduce((a, b) => a + b, 0);
@@ -431,6 +493,7 @@ const game: GameModule = {
       const a = aimInfo();
       drag = null;
       if (cancel || !a || a.power < 0.05 || phase !== 'aim' || !sim.rest) return;
+      shoved = false;
       shoot(sim, a.angle, a.power);
       strokes++;
       shotsEver++;
@@ -499,8 +562,8 @@ const game: GameModule = {
             const cols = kind === 'water' ? ['#7fd6ff', '#ffffff', '#3a8fff'] : kind === 'lava' ? ['#ff7a1a', '#ffd23a', '#ff3b1a', '#444'] : ['#c86bff', '#ffffff', '#5ff0ff'];
             burst(ev.x, ev.y, 26, cols, 200, 'dot', 3.5);
             ring(ev.x, ev.y, cols[0], 40);
-            pop(modOn('god') || splashes < perk('splash') ? `${w.hazardName} Free!` : `${w.hazardName} +1`, ev.x, ev.y - 10, cols[0], 20, 1.4);
-            if (!modOn('god') && ++splashes > perk('splash')) strokes++;
+            pop(modOn('god') || shoved || splashes < perk('splash') ? `${w.hazardName} Free!` : `${w.hazardName} +1`, ev.x, ev.y - 10, cols[0], 20, 1.4);
+            if (!modOn('god') && !shoved && ++splashes > perk('splash')) strokes++;
             shake = 6;
             trail = [];
             hudText();
@@ -1213,6 +1276,7 @@ const game: GameModule = {
       ctx.setTransform(scale, 0, 0, scale, ox + sx, oy + sy);
       drawCourse(sim.def, w);
       drawTreats();
+      drawFriends();
       drawBall();
       drawAim();
       drawFx();
@@ -1233,6 +1297,10 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
       update(dt);
+      if (phase !== 'title' && phase !== 'done') {
+        meetFriends(dt);
+        friends.share({ h: holeIdx, x: Math.round(sim.x), y: Math.round(sim.y), s: strokes, k: sim.sunk ? 1 : 0 });
+      }
       draw();
       raf = requestAnimationFrame(frame);
     };
@@ -1241,6 +1309,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       removeEventListener('keydown', onKey);
       removeEventListener('resize', resize);

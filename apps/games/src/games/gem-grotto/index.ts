@@ -6,8 +6,11 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { together } from '../../net/together';
 
 const GAME_ID = 'gem-grotto';
+/** Playing with friends, a chain this long turns a gem on each friend's board into a Blaster. */
+const GIFT_CHAIN = 3;
 const SAVE_KEY = 'gem-grotto-save-v1';
 const N = 8;
 const COLORS = ['#ff4d6d', '#ffb02e', '#3ddc84', '#3fa9ff', '#b26bff', '#f2f2f2'];
@@ -369,6 +372,19 @@ const game: GameModule = {
       return true;
     }
 
+    // friends play their own boards, and good chains help everyone
+    const friends = together<{ l: number }>(root, { game: GAME_ID });
+    friends.listen('blaster', (from) => {
+      if (phase === 'menu' || phase === 'over') return;
+      const plain: [number, number][] = [];
+      board.forEach((row, r) => row.forEach((g, c) => { if (g && !g.sp && !clearSet.has(r * N + c)) plain.push([r, c]); }));
+      const at = plain[Math.floor(Math.random() * plain.length)];
+      if (!at) return;
+      board[at[0]][at[1]]!.sp = Math.random() < 0.5 ? 'h' : 'v';
+      floaters.push({ x: ox + (at[1] + 0.5) * cell, y: oy + (at[0] + 0.5) * cell, text: `Blaster from ${from.name}!`, life: 1.8 });
+    });
+    friends.listen<{ l: number }>('won', (from, d) => friends.say(`${from.name} beat level ${(Number(d?.l) || 0) + 1}! 💎`));
+
     function startClear(set: Set<number>) {
       chain++;
       clearSet = set;
@@ -377,6 +393,8 @@ const game: GameModule = {
       sfx.pop(chain);
       const pts = Math.round((set.size * 60 * chain + pendingSpecials.length * 200) * (1 + perk('score') * 0.2) * (modOn('rich') ? 5 : 1));
       score += pts;
+      friends.score(score);
+      if (chain === GIFT_CHAIN) friends.send('blaster');
       gameEvent('score', pts);
       if (chain === 5 && perk('chain')) { moves += perk('chain'); floaters.push({ x: W / 2, y: H * 0.3, text: `+${perk('chain')} move!`, life: 1.4 }); }
       // centre of the cleared cells for the score popup
@@ -537,6 +555,7 @@ const game: GameModule = {
 
     function startLevel(i: number) {
       levelIdx = i; lv = LEVELS[i];
+      friends.playing(true); friends.score(0);
       moves = lv.moves + perk('moves') * 2; quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
       ice = lv.ice ? lv.ice.map((r) => [...r]) : Array.from({ length: N }, () => Array<number>(N).fill(0));
       particles.length = 0; floaters.length = 0; beams.length = 0;
@@ -558,10 +577,12 @@ const game: GameModule = {
     function endLevel(won: boolean) {
       phase = 'over';
       selected = null;
+      friends.playing(false);
       if (won) {
         // leftover moves become little blasters for bonus points
         const bonus = moves * 250;
         score += bonus;
+        friends.score(score); friends.send('won', { l: levelIdx });
         const stars = starsFor(score);
         save.stars[levelIdx] = Math.max(save.stars[levelIdx] ?? 0, stars);
         save.best[levelIdx] = Math.max(save.best[levelIdx] ?? 0, score);
@@ -601,6 +622,7 @@ const game: GameModule = {
 
     function showMap() {
       phase = 'menu';
+      friends.playing(false);
       hud.hidden = true; mapBtn.hidden = true;
       const total = save.stars.reduce((a, b) => a + (b || 0), 0);
       overlay.innerHTML = `<div class="gg-panel gg-map">
@@ -786,6 +808,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
