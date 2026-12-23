@@ -72,6 +72,9 @@ export function sound(name: string) {
     case 'heal': [440, 554, 659].forEach((f, i) => tone(f, 0.16, 'sine', 0.1, 1, i * 0.07)); break;
     case 'boing': tone(170, 0.35, 'sine', 0.25, 3.2); break;
     case 'jump': noise(0.5, 0.16, 1400); break;
+    case 'wave': noise(1.8, 0.5, 700); tone(70, 1.2, 'sine', 0.3, 2.4); break;
+    case 'roar': noise(1.5, 0.3, 420); break;
+    case 'roarfar': noise(1.5, 0.11, 300); break;
     case 'pop': tone(520, 0.09, 'triangle', 0.16, 1.7); break;
     case 'hit': tone(1150, 0.05, 'triangle', 0.13); break;
     case 'head': tone(1500, 0.07, 'triangle', 0.16); tone(2000, 0.08, 'triangle', 0.1, 1, 0.04); break;

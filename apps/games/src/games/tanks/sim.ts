@@ -4,11 +4,12 @@
 import {
   BOT_NAMES, DEFAULT_BOTS, FFA, FREE_SUPERS, KILL_XP_MAX, KILL_XP_MIN, LOBBY, MAX_BOTS, PERM_MAX, SHAPES, STATS, SUPERS,
   SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TS, BOSS_SUPERS, REMY_DPS,
+  BUBBLE_SECS, GADGETS, TOWER_CAP, TOWER_DIA, TOWER_PAY, TOWER_RANGE, TOWER_SECS, TURRET_RANGE, TURRET_SECS, WAVE_R, gadgetOf, sideKey,
   nameCode, needFor, statsFor, statsOf, superIndex, totalXp,
-  type Build, type Mode, type NameCode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
+  type Build, type GadgetKey, type Mode, type NameCode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
 } from './data';
 import {
-  LOBBY_SPAWN, blocksNear, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
+  LOBBY_SPAWN, blocksNear, clearLine, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
 import { advanced, gameEvent, modOn, resetPerks } from '../../hub/mods/state';
 import { CARD_EVERY, TITAN_EVERY, tankCard, titan, tuned } from './advanced';
@@ -32,9 +33,11 @@ export interface Tank {
   nextShot: number; firing: boolean;
   lastHurt: number; burnUntil: number; burnDps: number; burnBy: number; burnKind: number; iceUntil: number; iceSlow: number; stunUntil: number;
   kills: number;
+  /** The special move this tank picked, when it's ready again, and how long the Bubble lasts. */
+  gadget: GadgetKey; gadgetAt: number; bubbleUntil: number;
   /** Advanced mode's giant: lots of health and shoots all around. It's gone for good once you beat it. */
   titan?: boolean;
-  ai: { think: number; target: number; block: number; wander: number; stuck: number; lx: number; ly: number; strafe: number; hunt: boolean; huntUntil: number };
+  ai: { think: number; target: number; block: number; wander: number; stuck: number; lx: number; ly: number; strafe: number; hunt: boolean; huntUntil: number; tower: number; flee: boolean; dodge: number; dodgeUntil: number };
 }
 
 export interface Bullet {
@@ -53,7 +56,7 @@ export interface Bullet {
 }
 
 export interface Fx {
-  k: 'boom' | 'hit' | 'blk' | 'lvl' | 'super' | 'dia' | 'kill' | 'toast' | 'push' | 'beam' | 'zap' | 'pop';
+  k: 'boom' | 'hit' | 'blk' | 'lvl' | 'super' | 'dia' | 'kill' | 'toast' | 'push' | 'beam' | 'zap' | 'pop' | 'cap' | 'wave';
   x?: number; y?: number; to?: number; z?: number; n?: number; text?: string; dx?: number; dy?: number;
   /** beams and zaps: the far end, and whose they are (for the color) */
   x2?: number; y2?: number; team?: number; owner?: number;
@@ -66,26 +69,31 @@ export interface MeInfo {
   /** Speed multiplier right now (ice slows you, a Stun Gun stops you). */
   sp: number; speed: number;
   mode: Mode; rail: boolean;
+  /** Gadget picked, and seconds until it's ready. */
+  gad: GadgetKey; gcd: number;
 }
 
 export type ToHost =
-  | { t: 'hello'; name: string; look?: number; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[] }
+  | { t: 'hello'; name: string; look?: number; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[]; gad?: GadgetKey }
   | { t: 'me'; x: number; y: number; a: number; ta: number; f: 0 | 1; tp: number }
   | { t: 'go'; z: Zone; team?: number }
   | { t: 'up'; k: StatKey }
   | { t: 'super'; k: SuperKey }
   | { t: 'respawn' }
-  | { t: 'perks'; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[] };
+  | { t: 'gadget' }
+  | { t: 'perks'; perks: PerkKey[]; perm?: Partial<Record<StatKey, number>>; sup?: SuperKey[]; gad?: GadgetKey };
 
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'roster'; list: [number, string, number, number?][] }
-  | { t: 's'; time: number; z: Zone; seed: number; T: number[][]; B: number[][]; me: MeInfo | null; cnt: number[] }
+  | { t: 's'; time: number; z: Zone; seed: number; T: number[][]; B: number[][]; me: MeInfo | null; cnt: number[];
+      /** Towers in map order: [owner side, side taking it, how far 0-1, gun angle]. Mini turrets: [x, y, gun angle, team, owner]. */
+      W: number[][]; U: number[][] }
   | { t: 'blk'; z: Zone; seed: number; l: number[] }
   | { t: 'fx'; list: Fx[] };
 
 // tank flags in snapshots
-export const F_BURN = 1, F_ICE = 2, F_SHIELD = 4, F_GOLD = 8, F_DEAD = 16, F_SHOWER = 32, F_CRUSH = 64, F_FIRE = 128, F_ICEGUN = 256, F_SEEK = 512, F_BOT = 1024, F_STUN = 2048, F_POISON = 4096, F_GUARD = 8192;
+export const F_BURN = 1, F_ICE = 2, F_SHIELD = 4, F_GOLD = 8, F_DEAD = 16, F_SHOWER = 32, F_CRUSH = 64, F_FIRE = 128, F_ICEGUN = 256, F_SEEK = 512, F_BOT = 1024, F_STUN = 2048, F_POISON = 4096, F_GUARD = 8192, F_BUBBLE = 16384;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -95,9 +103,20 @@ const BULLET_CAP = 2500;
 /** Most lasers one railgun shot can fire (picking Railgun again adds one each time). */
 const RAIL_CAP = 24;
 
-const emptyAi = () => ({ think: 0, target: -1, block: -1, wander: Math.random() * Math.PI * 2, stuck: 0, lx: 0, ly: 0, strafe: Math.random() < 0.5 ? 1 : -1, hunt: false, huntUntil: 0 });
+const emptyAi = () => ({ think: 0, target: -1, block: -1, wander: Math.random() * Math.PI * 2, stuck: 0, lx: 0, ly: 0, strafe: Math.random() < 0.5 ? 1 : -1, hunt: false, huntUntil: 0, tower: -1, flee: false, dodge: 0, dodgeUntil: 0 });
 
-interface Arena { map: GameMap; changed: Set<number>; dirty: number[]; respawn: { i: number; at: number }[]; burning: { i: number; until: number; dps: number; by: number }[] }
+export interface Tower {
+  /** Side that owns it, side taking it (see sideKey), and how far along that is (0 to 1). */
+  own: number; by: number; prog: number;
+  /** The tank that took it: its kills count for them. */
+  who: number; ta: number; next: number; pay: number;
+}
+interface Turret { x: number; y: number; ta: number; team: number; owner: number; until: number; next: number; st: TankStats }
+
+/** Plain numbers for a gun that shoots by itself. */
+const autoStats = (dmg: number, range: number): TankStats => ({ ...statsOf({ ups: {}, supers: {}, perks: [] }), dmg, range: range + 60, bspeed: 470, bsize: 7, auto: true });
+
+interface Arena { towers: Tower[]; turrets: Turret[]; map: GameMap; changed: Set<number>; dirty: number[]; respawn: { i: number; at: number }[]; burning: { i: number; until: number; dps: number; by: number }[] }
 
 export class Host {
   tanks = new Map<number, Tank>();
@@ -131,7 +150,7 @@ export class Host {
 
   arena(z: Zone): Arena {
     let a = this.arenas.get(z);
-    if (!a) { a = { map: makeArena(z, this.seedOf(z)), changed: new Set(), dirty: [], respawn: [], burning: [] }; this.arenas.set(z, a); }
+    if (!a) { const map = makeArena(z, this.seedOf(z)); a = { map, turrets: [], towers: map.towers.map(() => ({ own: 0, by: 0, prog: 0, who: -1, ta: 0, next: 0, pay: 0 })), changed: new Set(), dirty: [], respawn: [], burning: [] }; this.arenas.set(z, a); }
     return a;
   }
 
@@ -143,6 +162,7 @@ export class Host {
       alive: true, diedAt: 0, killer: '',
       hp: 100, level: 1, xp: 0, points: 0, picks: 0, build, st: statsOf(build), perks: [], perm: {}, unlocked: [], first: '',
       nextShot: 0, firing: false, lastHurt: -99, burnUntil: 0, burnDps: 0, burnBy: -1, burnKind: 0, iceUntil: 0, iceSlow: 0, stunUntil: 0, kills: 0,
+      gadget: bot ? GADGETS[Math.floor(Math.random() * GADGETS.length)].k : 'repair', gadgetAt: 0, bubbleUntil: 0,
       ai: emptyAi(),
     };
     t.hp = t.st.maxHp;
@@ -220,7 +240,7 @@ export class Host {
     t.level = startLevel; t.points = startLevel - 1;
     t.st = this.tune(t, statsOf(t.build, t.first || undefined));
     t.hp = t.st.maxHp;
-    t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.firing = false;
+    t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.bubbleUntil = 0; t.firing = false;
     if (t.bot) this.botSpend(t);
   }
 
@@ -317,7 +337,8 @@ export class Host {
 
   respawn(t: Tank) { if (!t.alive && isArena(t.zone)) this.spawn(t); }
 
-  setPerks(t: Tank, perks: PerkKey[], perm?: Partial<Record<StatKey, number>>, sup?: SuperKey[]) {
+  setPerks(t: Tank, perks: PerkKey[], perm?: Partial<Record<StatKey, number>>, sup?: SuperKey[], gad?: GadgetKey) {
+    if (gad) t.gadget = gadgetOf(gad).k;
     t.perks = perks.slice(0, 30);
     if (perm && typeof perm === 'object') {
       t.perm = {};
@@ -366,10 +387,10 @@ export class Host {
         t.name = String(m.name || 'Player').slice(0, 14);
         t.code = nameCode(t.name);
         t.look = packLook(unpackLook(Number(m.look) || 0));
-        this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup);
+        this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup, m.gad);
         this.rosterDirty = true;
         break;
-      case 'perks': this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup); break;
+      case 'perks': this.setPerks(t, Array.isArray(m.perks) ? m.perks : [], m.perm, m.sup, m.gad); break;
       case 'me':
         if (m.tp !== t.tp) break;
         if (Number.isFinite(m.x) && Number.isFinite(m.y)) { t.x = m.x; t.y = m.y; }
@@ -380,6 +401,7 @@ export class Host {
       case 'go': this.go(t, m.z === FFA || m.z === TEAMS ? m.z : LOBBY, m.team); break;
       case 'up': if (t.alive) this.upgrade(t, m.k); break;
       case 'super': if (t.alive) this.pickSuper(t, m.k); break;
+      case 'gadget': this.useGadget(t); break;
       case 'respawn': this.respawn(t); break;
     }
   }
@@ -413,6 +435,7 @@ export class Host {
       if (t.bot) this.botThink(t, byZone.get(t.zone) ?? [], dt);
       if (t.firing && now >= t.nextShot) { t.nextShot = now + t.st.reload; this.shoot(t, byZone.get(t.zone) ?? []); }
     }
+    for (const [z, a] of this.arenas) this.guns(z, a, byZone.get(z) ?? [], dt);
     this.moveBullets(dt, byZone);
     for (const [, a] of this.arenas) {
       for (let k = a.burning.length - 1; k >= 0; k--) {
@@ -427,6 +450,112 @@ export class Host {
         a.map.bhp[r.i] = SHAPES[a.map.bk[r.i]].hp;
         a.changed.delete(r.i);
         a.dirty.push(r.i, a.map.bhp[r.i]);
+      }
+    }
+  }
+
+  // ---------- power towers and mini turrets ----------
+  /** The closest enemy a gun at (x, y) can see. */
+  private aimFor(m: GameMap, near: Tank[], x: number, y: number, range: number, side: { team: number; owner: number }) {
+    let best = range, hit: Tank | null = null;
+    for (const o of near) {
+      if (!o.alive || !this.foes(o, side)) continue;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < best && clearLine(m, x, y, o.x, o.y)) { best = d; hit = o; }
+    }
+    return hit;
+  }
+
+  private guns(z: Zone, a: Arena, near: Tank[], dt: number) {
+    const now = this.time, m = a.map;
+    a.towers.forEach((w, i) => {
+      const p = m.towers[i];
+      this.capture(z, w, p, near, dt);
+      if (!w.own) return;
+      const mine = near.filter((t) => sideKey(t.team, t.id) === w.own);
+      // nobody left on that side: it's up for grabs again
+      if (!mine.length) { w.own = 0; w.who = -1; return; }
+      const boss = mine.find((t) => t.id === w.who) ?? mine[0];
+      w.who = boss.id;
+      if (now >= w.pay) {
+        w.pay = now + TOWER_PAY;
+        for (const t of mine) if (t.alive) this.gainXp(t, (6 + t.level) * (t.team >= 0 ? 0.5 : 1));
+      }
+      const tg = this.aimFor(m, near, p.x, p.y, TOWER_RANGE, { team: boss.team, owner: boss.id });
+      if (!tg) { w.ta += dt * 0.6; return; }
+      w.ta = Math.atan2(tg.y - p.y, tg.x - p.x);
+      if (now < w.next || this.bullets.length > BULLET_CAP) return;
+      w.next = now + 0.8;
+      const st = autoStats(7 + boss.level * 0.5, TOWER_RANGE);
+      this.addBullet({ id: boss.id, team: boss.team, zone: z, st }, p.x + Math.cos(w.ta) * 40, p.y + Math.sin(w.ta) * 40, w.ta, st.dmg, st.bsize, st.range, false);
+    });
+    a.turrets = a.turrets.filter((u) => now < u.until && near.some((t) => t.id === u.owner && t.team === u.team));
+    for (const u of a.turrets) {
+      const tg = this.aimFor(m, near, u.x, u.y, TURRET_RANGE, u);
+      if (!tg) { u.ta += dt; continue; }
+      u.ta = Math.atan2(tg.y - u.y, tg.x - u.x);
+      if (now < u.next || this.bullets.length > BULLET_CAP) continue;
+      u.next = now + 0.4;
+      this.addBullet({ id: u.owner, team: u.team, zone: z, st: u.st }, u.x + Math.cos(u.ta) * 22, u.y + Math.sin(u.ta) * 22, u.ta, u.st.dmg, u.st.bsize, u.st.range, false);
+    }
+  }
+
+  /** One side alone in the circle takes the tower. Two sides at once: nobody gets anywhere. */
+  private capture(z: Zone, w: Tower, p: { x: number; y: number }, near: Tank[], dt: number) {
+    let side = 0, first: Tank | null = null, n = 0;
+    for (const t of near) {
+      if (!t.alive || t.titan || Math.hypot(t.x - p.x, t.y - p.y) > TOWER_CAP) continue;
+      const k = sideKey(t.team, t.id);
+      if (side && side !== k) return;
+      side = k; first ??= t; n++;
+    }
+    const step = dt / TOWER_SECS;
+    if (!first || side === w.own || (w.by && side !== w.by)) {
+      // left alone, defended, or someone else's try to undo first
+      w.prog = Math.max(0, w.prog - step * (first ? 2 : 0.5));
+      if (!w.prog) w.by = 0;
+      return;
+    }
+    w.by = side;
+    w.prog += step * Math.min(2, 1 + (n - 1) * 0.5);
+    if (w.prog < 1) return;
+    const lost = w.own;
+    w.own = side; w.by = 0; w.prog = 0; w.who = first.id; w.pay = this.time + TOWER_PAY; w.next = this.time + 0.5;
+    this.gainXp(first, 20 + needFor(first.level) * 0.3);
+    for (const t of near) {
+      if (t.bot) continue;
+      const k = sideKey(t.team, t.id);
+      if (k === side) this.emit({ k: 'cap', z, to: t.id, x: p.x, y: p.y, n: t === first ? TOWER_DIA : 0, text: first.name });
+      else if (k === lost) this.emit({ k: 'toast', to: t.id, text: `🗼 ${first.name} took your tower!` });
+    }
+  }
+
+  // ---------- gadgets ----------
+  useGadget(t: Tank) {
+    const now = this.time;
+    if (!t.alive || t.titan || !isArena(t.zone) || now < t.gadgetAt) return;
+    if (t.gadget === 'repair' && t.hp >= t.st.maxHp) return; // don't waste it
+    t.gadgetAt = now + gadgetOf(t.gadget).secs;
+    const a = this.arena(t.zone);
+    if (t.gadget === 'repair') {
+      t.hp = Math.min(t.st.maxHp, t.hp + t.st.maxHp * 0.5);
+      t.burnUntil = 0; t.iceUntil = 0;
+      this.emit({ k: 'pop', z: t.zone, x: t.x, y: t.y - 30, text: '🔧 Fixed!' });
+    } else if (t.gadget === 'bubble') t.bubbleUntil = now + BUBBLE_SECS;
+    else if (t.gadget === 'turret') a.turrets.push({ x: t.x, y: t.y, ta: t.ta, team: t.team, owner: t.id, until: now + TURRET_SECS, next: 0, st: autoStats(t.st.dmg * 0.6, TURRET_RANGE) });
+    else {
+      this.emit({ k: 'wave', z: t.zone, x: t.x, y: t.y, n: WAVE_R, team: t.team, owner: t.id });
+      this.bullets = this.bullets.filter((b) => b.zone !== t.zone || !this.foes(t, b) || Math.hypot(b.x - t.x, b.y - t.y) > WAVE_R);
+      const side = { team: t.team, owner: t.id };
+      for (const o of this.tanks.values()) {
+        if (o.zone !== t.zone || !o.alive || !this.foes(o, side)) continue;
+        const d = Math.hypot(o.x - t.x, o.y - t.y) || 1;
+        if (d > WAVE_R || now < o.bubbleUntil) continue;
+        this.hurt(o, t.st.dmg * 1.5, t, true);
+        o.stunUntil = Math.max(o.stunUntil, now + 0.7);
+        const dx = ((o.x - t.x) / d) * 170, dy = ((o.y - t.y) / d) * 170;
+        if (o.bot) { const p = move(this.map(o.zone), o.x, o.y, dx, dy, TANK_R); o.x = p.x; o.y = p.y; }
+        else this.emit({ k: 'push', to: o.id, dx, dy });
       }
     }
   }
@@ -516,7 +645,7 @@ export class Host {
     let dmg = dmg0;
     if (st.crit && Math.random() < st.crit) { dmg *= 2.5; this.emit({ k: 'pop', z: t.zone, x: t.x, y: t.y - 30, text: 'CRIT!' }); }
     const before = t.hp;
-    this.hurt(t, dmg, owner, true);
+    this.hurt(t, dmg, owner, true, !st.auto);
     if (owner && st.lifesteal && owner.alive) owner.hp = Math.min(owner.st.maxHp, owner.hp + (before - Math.max(0, t.hp)) * st.lifesteal);
     if (st.burnDps) { t.burnUntil = now + st.burnTime; t.burnDps = st.burnDps; t.burnBy = owner?.id ?? -1; t.burnKind = st.burnKind; }
     if (st.slow) { t.iceUntil = now + st.slowTime; t.iceSlow = st.slow; }
@@ -705,7 +834,7 @@ export class Host {
   }
 
   private hurt(v: Tank, dmg: number, by: Tank | null, show: boolean, thorns = true) {
-    if (!v.alive || (v.id === 1 && modOn('god'))) return;
+    if (!v.alive || this.time < v.bubbleUntil || (v.id === 1 && modOn('god'))) return;
     if (v.st.shield) dmg *= 0.5; // the Shield from the shop blocks 50% of damage
     if (v.st.guard) dmg *= 1 - v.st.guard; // Force Field
     v.hp -= dmg;
@@ -742,8 +871,33 @@ export class Host {
       ai.target = target;
       ai.block = -1;
       // bots take turns farming shapes and going hunting for tanks
-      if (now > ai.huntUntil) { ai.hunt = Math.random() < 0.5; ai.huntUntil = now + 12 + Math.random() * 18; }
-      if (target < 0 && !ai.hunt) {
+      if (now > ai.huntUntil) { ai.hunt = Math.random() < 0.5;
+        // or go take the nearest tower that isn't theirs
+        ai.tower = -1;
+        if (Math.random() < 0.45) {
+          let td = Infinity;
+          this.arena(t.zone).towers.forEach((w, i) => {
+            const d = Math.hypot(m.towers[i].x - t.x, m.towers[i].y - t.y);
+            if (w.own !== sideKey(t.team, t.id) && d < td) { td = d; ai.tower = i; }
+          });
+        }
+        ai.huntUntil = now + 12 + Math.random() * 18; }
+      if (ai.tower >= 0 && this.arena(t.zone).towers[ai.tower].own === sideKey(t.team, t.id)) ai.tower = -1;
+      // badly hurt: back off until it's fixed up
+      const hp = t.hp / t.st.maxHp;
+      if (hp < 0.3 && !t.titan) ai.flee = true; else if (hp > 0.6) ai.flee = false;
+      // see a bullet coming? Step out of its way (bots don't always notice)
+      if (target >= 0 && Math.random() < 0.45) for (const b of this.bullets) {
+        if (b.zone !== t.zone || b.mineUntil || !this.foes(t, b)) continue;
+        const dx = t.x - b.x, dy = t.y - b.y, sp = Math.hypot(b.vx, b.vy) || 1;
+        const along = (dx * b.vx + dy * b.vy) / sp, off = (b.vx * dy - b.vy * dx) / sp;
+        if (along < 0 || along > 260 || Math.abs(off) > TANK_R + b.r + 6) continue;
+        ai.dodge = Math.atan2(b.vy, b.vx) + (off >= 0 ? Math.PI / 2 : -Math.PI / 2);
+        ai.dodgeUntil = now + 0.35;
+        break;
+      }
+      this.botGadget(t, best, hp);
+      if (target < 0 && !ai.hunt && ai.tower < 0) {
         let bb = 520;
         blocksNear(m, t.x, t.y, 520, (i) => { const d = Math.hypot(m.bx[i] - t.x, m.by[i] - t.y) - m.bk[i] * 12; if (d < bb) { bb = d; ai.block = i; } });
       }
@@ -752,7 +906,7 @@ export class Host {
       ai.lx = t.x; ai.ly = t.y;
       if (moved < t.st.speed * 0.08) { ai.stuck = now + 0.8 + Math.random(); ai.wander = Math.random() * Math.PI * 2; }
       if (Math.random() < 0.05) ai.strafe *= -1;
-      if (target < 0 && ai.block < 0 && now > ai.stuck && (ai.hunt || Math.random() < 0.15)) {
+      if (target < 0 && ai.block < 0 && ai.tower < 0 && now > ai.stuck && (ai.hunt || Math.random() < 0.15)) {
         // nothing nearby: hunters head for the nearest enemy (people first), others wander
         let hb = 9000, hx = 0, hy = 0;
         for (const o of near) if (o.alive && o !== t && (o.team < 0 || o.team !== t.team)) {
@@ -767,10 +921,11 @@ export class Host {
     if (tg && tg.alive) {
       const d = Math.hypot(tg.x - t.x, tg.y - t.y);
       // lead the shot a little
-      const lead = d / t.st.bspeed;
+      const lead = (d / t.st.bspeed) * Math.min(1.8, 0.8 + t.level * 0.05); // higher levels aim better
       aimX = tg.x + Math.cos(tg.a) * tg.st.speed * lead * 0.5; aimY = tg.y + Math.sin(tg.a) * tg.st.speed * lead * 0.5;
       const to = Math.atan2(tg.y - t.y, tg.x - t.x);
       goal = d > 360 ? to : d < 200 ? to + Math.PI : to + (Math.PI / 2) * ai.strafe;
+      if (ai.flee) goal = to + Math.PI + 0.4 * ai.strafe;
       want = Math.min(t.st.range, 650);
       t.firing = d < want;
     } else if (ai.block >= 0 && m.bhp[ai.block] > 0) {
@@ -779,6 +934,12 @@ export class Host {
       goal = d > 220 ? Math.atan2(aimY - t.y, aimX - t.x) : ai.wander;
       t.firing = d < t.st.range * 0.9;
     } else t.firing = false;
+    if (ai.tower >= 0 && !ai.flee) {
+      // drive to the tower, then circle inside its ring while it's being taken
+      const p = m.towers[ai.tower], d = Math.hypot(p.x - t.x, p.y - t.y), to = Math.atan2(p.y - t.y, p.x - t.x);
+      if (d < 700 || !tg) goal = d > 105 ? to : to + (Math.PI / 2) * ai.strafe;
+    }
+    if (now < ai.dodgeUntil) goal = ai.dodge;
     if (now < ai.stuck) goal = ai.wander;
     if (!Number.isNaN(aimX)) {
       const wantA = Math.atan2(aimY - t.y, aimX - t.x);
@@ -792,13 +953,19 @@ export class Host {
     t.x = p.x; t.y = p.y;
   }
 
+  private botGadget(t: Tank, foe: number, hp: number) {
+    if (this.time < t.gadgetAt || Math.random() > 0.35) return;
+    const hit = this.time - t.lastHurt < 1.5;
+    if (t.gadget === 'repair' ? hp < 0.45 : t.gadget === 'bubble' ? hit && hp < 0.5 : t.gadget === 'wave' ? foe < WAVE_R * 0.75 : foe < TURRET_RANGE) this.useGadget(t);
+  }
+
   // ---------- snapshots ----------
   private packTank(t: Tank) {
     const now = this.time, s = t.build.supers;
     const burning = now < t.burnUntil;
     const bits = (burning && t.burnKind === 0 ? F_BURN : 0) | (burning && t.burnKind !== 0 ? F_POISON : 0) | (now < t.iceUntil ? F_ICE : 0) | (t.st.shield ? F_SHIELD : 0) | (t.perks.includes('gold') || t.titan ? F_GOLD : 0)
       | (t.alive ? 0 : F_DEAD) | (s.shower ? F_SHOWER : 0) | (s.crusher ? F_CRUSH : 0) | (s.fire ? F_FIRE : 0) | (s.ice ? F_ICEGUN : 0) | (s.seeker ? F_SEEK : 0) | (t.bot ? F_BOT : 0)
-      | (now < t.stunUntil ? F_STUN : 0) | (t.st.guard ? F_GUARD : 0);
+      | (now < t.stunUntil ? F_STUN : 0) | (t.st.guard ? F_GUARD : 0) | (now < t.bubbleUntil ? F_BUBBLE : 0);
     // the gun's look: the first super upgrade picked (Tim's page)
     const gun = t.first ? superIndex(t.first) + 1 : 0;
     return [t.id, Math.round(t.x), Math.round(t.y), r2(t.a), r2(t.ta), Math.ceil(t.hp), Math.round(t.st.maxHp), t.level, t.team, bits, t.tp, t.st.count, gun];
@@ -833,7 +1000,11 @@ export class Host {
       ups: me.build.ups, sup: me.build.supers, alive: me.alive, killer: me.killer, kills: me.kills, team: me.team, tp: me.tp,
       x: Math.round(me.x), y: Math.round(me.y), sp: now < me.stunUntil ? 0 : now < me.iceUntil ? 1 - me.iceSlow : 1, speed: me.st.speed,
       mode: this.mode, rail: me.st.rail,
+      gad: me.gadget, gcd: Math.max(0, r1(me.gadgetAt - now)),
     } : null;
-    return { t: 's', time: r2(this.time), z, seed: this.seedOf(z), T, B, me: info, cnt };
+    const a = isArena(z) ? this.arena(z) : null;
+    const W = a ? a.towers.map((w) => [w.own, w.by, r2(w.prog), r2(w.ta)]) : [];
+    const U = a ? a.turrets.map((u) => [Math.round(u.x), Math.round(u.y), r2(u.ta), u.team, u.owner]) : [];
+    return { t: 's', time: r2(this.time), z, seed: this.seedOf(z), T, B, me: info, cnt, W, U };
   }
 }

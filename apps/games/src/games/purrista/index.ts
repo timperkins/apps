@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
 import { CATS, CRITTERS, DECOR, DRINKS, SHIRTS, TABLE_COSTS, UPGRADES, WALLPAPERS, type CatKind, type Drink } from './data';
+import { ownMusic } from '../../hub/ownmusic';
 import {
   FLOOR_Y, H, W, coin, drawBubble, drawCat, drawCritter, drawCup, drawGlows, drawRoom, drawStool, drawTable, heart,
   type CatPose, type CritterLook,
@@ -537,15 +538,16 @@ const game: GameModule = {
         if (f.life <= 0) floaters.splice(i, 1);
       }
       // soft music from the record player
+      ownMusic(has('record'));
       if (has('record') && !muted && actx) {
         musicT -= dt;
         if (musicT <= 0) {
           musicT = 0.55;
           if (Math.random() < 0.75) {
             noteI = Math.max(0, Math.min(SCALE.length - 1, noteI + pick([-2, -1, -1, 1, 1, 2])));
-            tone(SCALE[noteI], 1.3, 'sine', 0.025);
+            tone(SCALE[noteI], 1.3, 'sine', 0.11);
           }
-          if (Math.round(time / 0.55) % 4 === 0) tone(SCALE[pick([0, 3, 4])] / 2, 2, 'sine', 0.02);
+          if (Math.round(time / 0.55) % 4 === 0) tone(SCALE[pick([0, 3, 4])] / 2, 2, 'sine', 0.09);
         }
       }
     }

@@ -49,6 +49,15 @@
    }
   ]
  },
+ "big-little-life": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Big Little Life: watch over somebody's whole life, walk them anywhere, and pick what happens"
+   }
+  ]
+ },
  "lifetime": {
   "out": "2026-12-19",
   "updates": [
@@ -292,6 +301,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -345,6 +358,11 @@
  "build-royale": {
   "out": "2026-12-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Build Royale: start by surfing a huge wave, parachute down, and run from a tsunami",
+    "pr": 629
+   },
    {
     "d": "2026-12-23",
     "t": "Build Royale: a battle royale with no building",
@@ -530,6 +548,10 @@
  "haunted-house": {
   "out": "2026-12-14",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
@@ -842,10 +864,6 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "CTF flags are alive, so tiptoe with them or they scream for help"
-   },
-   {
-    "d": "2026-12-23",
     "t": "Advanced mode for CTF, H&S and Satchel of Spells",
     "pr": 624
    },
@@ -991,6 +1009,10 @@
  "bauk-bauk": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1157,6 +1179,10 @@
  "hoardfire": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
@@ -1957,6 +1983,10 @@
  "sweetotron": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Play every clicker game together, up to 8 players"
+   },
    {
     "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
