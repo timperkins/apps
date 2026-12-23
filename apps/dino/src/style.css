@@ -313,3 +313,161 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
 .screen { background: radial-gradient(rgba(20, 30, 12, 0.35), rgba(8, 14, 6, 0.8)); }
 .pill.btn { color: #fffaf0; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .logo { width: auto; max-width: 86vw; max-height: 30vh; }
+
+/* The giant roar meter: a wide bar along the bottom, and the button that comes with a full one. */
+#roarBar {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  height: 30px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #2c2118;
+  box-shadow: var(--sunk), 0 0 0 3px #6d5232, 0 4px 8px rgba(0, 0, 0, 0.5);
+  touch-action: none;
+}
+#roarBar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0.5), transparent 45%, rgba(0, 0, 0, 0.35)), linear-gradient(90deg, #8f1f0c, #e8501a 55%, #ffc93c);
+  transition: width 0.2s;
+}
+#roarBar b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff6de;
+  font-size: 17px;
+  letter-spacing: 2px;
+  text-shadow: 0 1px 3px #000, 0 0 3px #000;
+}
+#roarBar.full { cursor: pointer; animation: roarReady 0.5s ease-in-out infinite alternate; }
+@keyframes roarReady {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.45); }
+}
+.roar {
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(172px + env(safe-area-inset-bottom));
+  width: 124px;
+  height: 124px;
+  color: #4a1500;
+  font-size: 28px;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  background: radial-gradient(circle at 35% 26%, #fff3b8, #ffc22e 46%, #c46a05);
+  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.7), inset 0 -8px 14px rgba(120, 40, 0, 0.45), 0 0 26px rgba(255, 190, 40, 0.8), 0 5px 10px rgba(0, 0, 0, 0.5);
+  animation: roarThrob 0.45s ease-in-out infinite alternate;
+}
+@keyframes roarThrob {
+  from { transform: scale(0.95); }
+  to { transform: scale(1.06); }
+}
+.atk { bottom: calc(52px + env(safe-area-inset-bottom)); }
+.shop { bottom: calc(52px + env(safe-area-inset-bottom)); }
+.sell { bottom: calc(112px + env(safe-area-inset-bottom)); }
+@media (max-height: 420px) {
+  .roar { right: calc(136px + env(safe-area-inset-right)); bottom: calc(50px + env(safe-area-inset-bottom)); width: 108px; height: 108px; font-size: 24px; }
+}
+
+/* Dino battles */
+.primary.race { padding: 10px 28px; font-size: 22px; background: linear-gradient(#6cc04a, #2f7d2b); }
+.primary.battle { padding: 10px 28px; font-size: 22px; background: linear-gradient(#7db8ff, #2f6fd0 50%, #b32a1c 51%, #7a1408); background: linear-gradient(100deg, #2f7fe0, #2458a8 48%, #b8301e 52%, #e0503a); }
+#score { display: none; font-size: 20px; }
+#score .t0, .team.t0 h3 { color: #1558a8; }
+#score .t1, .team.t1 h3 { color: #b32414; }
+#score span { font-size: 14px; }
+.battling #score { display: flex; }
+.battling #hud .pill:not(.hp):not(#score):not(#mute) { display: none; }
+.battling #hud .status { display: none; }
+#battle h2 { margin: 0; color: #fff; font-size: 34px; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+#battle .lead { font-size: 18px; max-width: 32em; }
+#teams { display: flex; gap: 12px; width: min(620px, 100%); }
+.team {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--lit), var(--m-paper) 0 0 / 150px;
+  box-shadow: var(--rim);
+  border-top: 6px solid #3b9bff;
+}
+.team.t1 { border-color: #ff5340; }
+.team h3 { margin: 0; font-size: 20px; }
+.fighter { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.fighter img { width: 40px; height: 40px; object-fit: contain; }
+.fighter b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 16px; }
+.mini {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(#ffe48a, #dba521 52%, #a87408);
+  color: #4a3200;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.mini.wide { padding: 0 12px; }
+#battlePick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#battlePick[hidden] { display: none; }
+.wavepick select { max-width: 9em; }
+.screen > :first-child { margin-top: auto; }
+.screen > :last-child { margin-bottom: auto; }
+.screen { justify-content: flex-start; }
+#battleGo { position: sticky; bottom: 6px; z-index: 1; padding: 10px 44px; }
+@media (max-height: 520px) {
+  /* Short screens: the buttons come before the rules, so you never have to scroll to play. */
+  #title { gap: 8px; padding: 8px 20px; }
+  #title .logo { max-height: 24vh; }
+  #title .lead { font-size: 18px; }
+  #title .how, #title .wavepick, #title .fine, #title #movie, #title #reset { order: 1; }
+  #title .how { order: 2; font-size: 16px; }
+  #title .primary { padding: 8px 32px; font-size: 21px; }
+}
+@media (max-height: 420px) {
+  #battle { gap: 7px; padding: 10px 20px; }
+  #battle h2 { font-size: 24px; }
+}
+
+/* The opening movie */
+#intro { position: fixed; inset: 0; z-index: 10; background: #1a1c10; cursor: pointer; transition: opacity 0.4s; touch-action: none; }
+#intro.gone { opacity: 0; pointer-events: none; }
+#intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#intro .tap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  text-shadow: 0 2px 6px #000, 0 0 3px #000;
+}
+.logoSlam { position: absolute; inset: 0; display: grid; place-items: center; animation: slam 0.28s cubic-bezier(0.5, 0, 1, 0.6); }
+.logoSlam .logo { width: min(86vw, 640px); max-height: 62vh; object-fit: contain; }
+@keyframes slam {
+  from { transform: scale(5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.fly {
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(172px + env(safe-area-inset-bottom));
+  padding: 14px 26px;
+  font-size: 24px;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  background: linear-gradient(#a8d8ff, #3a86c8 52%, #1c4f80);
+  box-shadow: var(--rim);
+}
+@media (max-height: 420px) { .fly { bottom: calc(166px + env(safe-area-inset-bottom)); } }

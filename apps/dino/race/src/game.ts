@@ -1,8 +1,8 @@
-import { write } from '../../../shared/icons';
-import { weather } from '../../../shared/levels';
+import { write } from '../../src/icons';
+import { weather } from '../../src/levels';
 import { FINISH, FLYER_LOW, LEVEL, METEOR_LAND, buildTrack, gapAt, meteorHeight, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
-import { blend, boulder, eyeball, fillOf, finish, fire, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../../shared/real';
+import { blend, boulder, eyeball, fillOf, finish, fire, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../src/real';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
