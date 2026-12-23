@@ -300,3 +300,35 @@ body { background: linear-gradient(rgba(20, 8, 2, 0.25), rgba(20, 8, 2, 0.5)), v
 .title h1 { color: #ffe9c4; text-shadow: 0 2px 0 #b5491f, 0 4px 0 #6d2410, 0 10px 18px #000c; }
 .card, .board { background: linear-gradient(#fff3, #0001), var(--m-paper) 0 0 / 180px; }
 .card { box-shadow: 0 18px 50px #000c; border-radius: 10px; }
+
+/* today's goal */
+.quest {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 10px 0;
+  padding: 6px 12px 9px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff6e2;
+  color: #4a2a18;
+  font-size: 13px;
+  box-shadow: 0 1px 4px #0005;
+}
+.quest[hidden] {
+  display: none;
+}
+.quest i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: #3fb27f;
+}
+.ticket.critic {
+  outline: 3px solid #e6a417;
+}
+.item.move {
+  outline: 2px solid #3fb27f;
+}

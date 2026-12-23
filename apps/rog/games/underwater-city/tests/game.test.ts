@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, catchUp, cleanAction, cleanCity, newCity, stats, tick, W, type City } from '../src/game';
+import { apply, canMove, catchUp, cleanAction, cleanCity, newCity, stats, tick, W, type City } from '../src/game';
 
 const empty = (): City => {
   const c = newCity(42, 0);
@@ -91,6 +91,32 @@ describe('time', () => {
     expect(c.shark).toBeNull();
     expect(got).toBeGreaterThan(0);
     expect(got).toBeLessThan(3600);
+  });
+});
+
+describe('seas', () => {
+  it('five stars open the next sea, with the buildings you know', () => {
+    const c = empty();
+    expect(apply(c, { k: 'next' }, 1).error).toBeDefined();
+    c.stars = 5;
+    c.pop = c.best = 150;
+    expect(canMove(c)).toBe(true);
+    apply(c, { k: 'next' }, 1);
+    expect(c.sea).toBe(1);
+    expect(c.stars).toBe(0);
+    expect(c.pop).toBe(0);
+    c.tiles[0].g = 'sand';
+    c.pearls = 1000;
+    expect(apply(c, { k: 'build', x: 0, y: 0, b: 'palace' }, 1).error).toBeUndefined();
+  });
+
+  it('a big shark needs more than one tap', () => {
+    const c = empty();
+    c.shark = { x0: -1, y0: 3, x1: W, y1: 3, age: 0, dur: 10, hp: 2 };
+    apply(c, { k: 'shark' }, 1);
+    expect(c.shark?.hp).toBe(1);
+    apply(c, { k: 'shark' }, 1);
+    expect(c.shark).toBeNull();
   });
 });
 

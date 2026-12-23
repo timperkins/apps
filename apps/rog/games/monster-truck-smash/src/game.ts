@@ -1,12 +1,12 @@
 import { write } from '../../../shared/icons';
-import { Track, CRUSHED, type Car } from './track';
+import { ARENA, ROUND, Track, CRUSHED, type Car } from './track';
+import { weather } from '../../../shared/levels';
 import { engine, sfx } from './audio';
-import { blend, boulder, coin, fillOf, finish, glass, glow, paint, puff, shadow, solid, tire, tube } from '../../../shared/real';
+import { blend, boulder, coin, fillOf, finish, fire, glass, glow, paint, puff, shadow, solid, tire, tube } from '../../../shared/real';
 
 // One round: your truck (a little physics body on two big springy wheels), everyone else's trucks
 // as their devices report them, and the arena track full of cars to crush.
 
-export const ROUND = 60; // seconds
 const COUNTDOWN = 3;
 const STEP = 1 / 240;
 const G = 1150;
@@ -323,7 +323,7 @@ export class Round {
     this.boosting = wantNitro && this.nitro > 0;
     if (this.boosting) this.nitro = Math.max(0, this.nitro - dt);
 
-    this.vy -= G * dt;
+    this.vy -= G * ARENA.gravity * dt;
     let fx = 0,
       fy = 0,
       tq = 0;
@@ -442,7 +442,7 @@ export class Round {
     this.combo++;
     this.comboT = 1.6;
     this.cars++;
-    const base = car.kind === 'bus' ? 30 : car.kind === 'van' ? 15 : 10;
+    const base = car.kind === 'tanker' ? 60 : car.kind === 'bus' ? 30 : car.kind === 'van' ? 15 : 10;
     const pts = Math.round(base * this.smashMul * (1 + Math.min(this.combo - 1, 9) * 0.2));
     const cx = car.x + car.w / 2;
     this.addScore(pts, cx, car.y + car.h + 30, this.combo > 1 ? `+${pts}  x${this.combo} COMBO` : `+${pts} CRUSH!`, '#ffffff', this.combo >= 4);
@@ -451,7 +451,8 @@ export class Round {
     this.vy = Math.min(this.vy, 80);
     this.vx *= 0.985;
     this.shake = Math.max(this.shake, car.kind === 'bus' ? 9 : 5);
-    sfx.crush(car.kind === 'bus');
+    if (car.kind === 'tanker') this.blast(car);
+    sfx.crush(car.kind === 'bus' || car.kind === 'tanker');
     sfx.glass();
     for (let i = 0; i < 14; i++)
       this.parts.push({
@@ -464,6 +465,28 @@ export class Round {
         color: Math.random() < 0.5 ? '#bfe6ff' : car.color,
         size: 3 + Math.random() * 4,
         grav: 900,
+      });
+  }
+
+  /** A fuel tanker goes up in a ball of fire, and you with it. */
+  private blast(car: Car) {
+    this.vy = 640;
+    this.w *= 0.4;
+    this.shake = 16;
+    this.nitro = this.nitroMax;
+    this.say('KABOOM! 🔥');
+    sfx.crash();
+    for (let i = 0; i < 46; i++)
+      this.parts.push({
+        x: car.x + Math.random() * car.w,
+        y: car.y + Math.random() * 40,
+        vx: (Math.random() - 0.5) * 620,
+        vy: 80 + Math.random() * 520,
+        life: 0.7 + Math.random() * 0.8,
+        max: 1.5,
+        color: ['#ff8a1a', '#ffd23f', '#e8420f', '#4a4440', '#2c2826'][i % 5],
+        size: 10 + Math.random() * 16,
+        grav: 260,
       });
   }
 
@@ -663,7 +686,7 @@ export class Round {
     }
     g.lineTo(SX(x1), ch + 10);
     g.closePath();
-    g.fillStyle = fillOf(g, 'dirt', ox, oy, 230 * s);
+    g.fillStyle = ARENA.dirt ? fillOf(g, 'dirt', ox, oy, 230 * s, ARENA.dirt) : fillOf(g, 'dirt', ox, oy, 230 * s);
     g.fill();
     const deep = g.createLinearGradient(0, SY(this.y), 0, ch);
     deep.addColorStop(0, 'rgba(12,6,3,0)');
@@ -671,7 +694,7 @@ export class Round {
     g.fillStyle = deep;
     g.fill();
     g.lineJoin = 'round';
-    g.strokeStyle = fillOf(g, 'mud', ox, oy, 120 * s, '#b98c5c');
+    g.strokeStyle = fillOf(g, 'mud', ox, oy, 120 * s, ARENA.dirt ? blend(ARENA.dirt, '#ffffff', 0.25) : '#b98c5c');
     g.lineWidth = 5 * s;
     g.beginPath();
     let first = true;
@@ -760,6 +783,7 @@ export class Round {
     g.globalAlpha = 1;
 
     finish(g, cw, ch, 'rgba(255,244,214,0.14)', 0.4);
+    weather(g, cw, ch, tt, ARENA.mood, this.camX * s, 0.7);
     this.drawRaceBar(cw);
 
     // countdown and banners
@@ -867,6 +891,7 @@ export class Round {
       y = SY(c.y),
       w = c.w * s;
     if (c.crushed) {
+      if (c.kind === 'tanker') fire(g, x + w * 0.4, y - 14 * s, (16 + 5 * Math.sin(c.ct * 9)) * s, c.ct + c.x);
       // squash from full height to flat over a moment
       const k = Math.min(1, c.ct / 0.12);
       const h = c.h * s * (1 - (1 - CRUSHED) * k);
@@ -924,6 +949,39 @@ export class Round {
       g.fillRect(x + w - 3 * s, y - h * 0.28, 3 * s, 5 * s);
       wheel(0.15, 7 * s);
       wheel(0.82, 7 * s);
+      return;
+    }
+    if (c.kind === 'tanker') {
+      // a steel tank with a red band, and the cab in front
+      g.fillStyle = '#26262b';
+      g.fillRect(x, y - 9 * s, w, 5 * s);
+      const tank = new Path2D();
+      tank.roundRect(x, y - h, w * 0.76, h - 8 * s, h * 0.42);
+      const steel = g.createLinearGradient(0, y - h, 0, y - 8 * s);
+      steel.addColorStop(0, '#9aa2aa');
+      steel.addColorStop(0.25, '#f2f5f7');
+      steel.addColorStop(0.6, '#8b939b');
+      steel.addColorStop(1, '#474d54');
+      solid(g, tank, steel, 5 * s, 0.35);
+      g.fillStyle = 'rgba(190,40,28,0.85)';
+      g.fillRect(x + w * 0.3, y - h + 1 * s, w * 0.16, h - 10 * s);
+      g.fillStyle = '#ffd23f';
+      g.beginPath();
+      g.moveTo(x + w * 0.38, y - h * 0.86);
+      g.lineTo(x + w * 0.435, y - h * 0.46);
+      g.lineTo(x + w * 0.325, y - h * 0.46);
+      g.fill();
+      g.fillStyle = '#1b1b1f';
+      g.fillRect(x + w * 0.374, y - h * 0.72, 1.8 * s, h * 0.14);
+      g.fillRect(x + w * 0.374, y - h * 0.54, 1.8 * s, h * 0.05);
+      g.fillStyle = coat;
+      rounded(g, x + w * 0.79, y - h * 0.82, w * 0.21, h * 0.82 - 5 * s, 4 * s);
+      g.fill();
+      g.fillStyle = pane;
+      g.fillRect(x + w * 0.87, y - h * 0.74, w * 0.1, h * 0.26);
+      wheel(0.12, 6.5 * s);
+      wheel(0.26, 6.5 * s);
+      wheel(0.88, 6.5 * s);
       return;
     }
     if (c.kind === 'van') {

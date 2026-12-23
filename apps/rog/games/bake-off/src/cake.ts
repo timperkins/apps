@@ -1,12 +1,53 @@
 import { blend, fillOf, outline, puff, shadow, solid } from '../../../shared/real';
 import { icon, write } from '../../../shared/icons';
+import type { Stage } from '../../../shared/levels';
 
 // What a cake is, how the judge scores it, and how to draw it.
 // Everything the judge cares about comes from the bake-off's seed, so every device in a room
 // gets the same judge, the same recipes and the same oven, and works out the same scores.
 
-export const TIME_LIMIT = 100; // seconds for the whole bake
-export const MAX_LAYERS = 3;
+/** One contest to win. */
+export interface Contest extends Stage {
+  /** Seconds for the whole bake. */
+  secs: number;
+  /** Tallest cake allowed. */
+  layers: number;
+  /** Points that open the next contest. */
+  goal: number;
+  /** Ingredients in each layer. */
+  steps: number;
+  /** How long the oven takes to go from raw to black, in milliseconds, and how wide the golden zone is (1 is normal). */
+  bake: number;
+  zone: number;
+  /** The judge says it once: you have to remember it. */
+  secret?: boolean;
+}
+
+export const CONTESTS: Contest[] = [
+  { name: 'School fair', note: 'Score 90 points with your first cake.', secs: 100, layers: 3, goal: 90, steps: 4, bake: 4200, zone: 1 },
+  { name: 'Birthday party', note: 'They want a tall one. 120 points.', secs: 100, layers: 3, goal: 120, steps: 4, bake: 4200, zone: 1 },
+  { name: 'Four floors', note: 'Now you can stack 4 layers.', secs: 125, layers: 4, goal: 155, steps: 4, bake: 4200, zone: 1 },
+  { name: 'Hot oven', note: 'It bakes much faster. Watch the bar!', secs: 115, layers: 4, goal: 160, steps: 4, bake: 2800, zone: 1.15 },
+  { name: 'Secret wish', note: 'The judge tells you only once. Remember it!', secs: 125, layers: 4, goal: 175, steps: 4, bake: 4000, zone: 1, secret: true },
+  { name: 'Grandma’s recipe', note: '5 ingredients in every layer.', secs: 140, layers: 4, goal: 185, steps: 5, bake: 3800, zone: 0.95 },
+  { name: 'Wedding cake', note: '5 layers tall. 220 points.', secs: 155, layers: 5, goal: 220, steps: 5, bake: 3800, zone: 0.95 },
+  { name: 'Tiny golden zone', note: 'Only a perfect bake will do.', secs: 150, layers: 5, goal: 225, steps: 5, bake: 4400, zone: 0.65 },
+  { name: 'Royal palace', note: 'A secret wish, 6 ingredients and a hot oven.', secs: 165, layers: 5, goal: 240, steps: 6, bake: 3000, zone: 1, secret: true },
+  { name: 'World bake-off', note: '6 layers. Make it the best cake ever.', secs: 190, layers: 6, goal: 290, steps: 6, bake: 3300, zone: 0.9 },
+];
+
+/** The contest being baked for. */
+export let CONTEST = CONTESTS[0];
+export let TIME_LIMIT = CONTEST.secs;
+export let MAX_LAYERS = CONTEST.layers;
+/** Switches to a contest (a number from another device is made safe first) and says which one it is. */
+export function setContest(i: number): number {
+  const n = Math.max(0, Math.min(CONTESTS.length - 1, Math.floor(Number(i) || 0)));
+  CONTEST = CONTESTS[n];
+  TIME_LIMIT = CONTEST.secs;
+  MAX_LAYERS = CONTEST.layers;
+  return n;
+}
 export const MAX_TOPPINGS = 40;
 export const STIRS = 10;
 
@@ -86,7 +127,7 @@ export function wishFor(seed: number): Wish {
   };
 }
 
-/** The 4 ingredients to add for a layer, in order, and how the 6 buttons are laid out. */
+/** The ingredients to add for a layer, in order, and how the 6 buttons are laid out. */
 export function recipeFor(seed: number, layer: number) {
   const r = rng(seed * 31 + layer * 977 + 7);
   const shuffle = (a: number[]) => {
@@ -97,13 +138,13 @@ export function recipeFor(seed: number, layer: number) {
     return a;
   };
   const all = INGREDIENTS.map((_, i) => i);
-  return { order: shuffle(all.slice()).slice(0, 4), buttons: shuffle(all.slice()) };
+  return { order: shuffle(all.slice()).slice(0, CONTEST.steps), buttons: shuffle(all.slice()) };
 }
 
 /** The golden zone on the oven bar for a layer: centre and half-width. Higher layers are trickier. */
 export function ovenFor(seed: number, layer: number) {
   const r = rng(seed * 17 + layer * 131 + 3);
-  return { c: 0.45 + r() * 0.3, w: [0.08, 0.065, 0.05][layer] ?? 0.05 };
+  return { c: 0.45 + r() * 0.3, w: ([0.08, 0.065, 0.05][layer] ?? 0.05) * CONTEST.zone };
 }
 
 export type Doneness = 'raw' | 'light' | 'golden' | 'perfect' | 'dark' | 'burnt';
@@ -180,12 +221,14 @@ export function layerColor(seed: number, i: number, l: Layer) {
 /** Where each layer sits in a w x h drawing: bottom layer first. */
 export function layerBoxes(w: number, h: number, n: number) {
   const unit = Math.min(w, h * 1.1);
-  const lh = unit * 0.17;
+  // up to three layers fill the stand; taller cakes get thinner, narrower steps
+  const tall = Math.max(3, n);
+  const lh = unit * (tall > 3 ? 0.62 / tall : 0.17);
   const plateY = h * 0.86;
   const boxes: { x: number; y: number; w: number; h: number; ry: number }[] = [];
   let bottom = plateY - unit * 0.02;
   for (let i = 0; i < n; i++) {
-    const lw = unit * [0.72, 0.58, 0.44][i];
+    const lw = unit * (tall > 3 ? 0.74 - (0.48 * i) / (tall - 1) : [0.72, 0.58, 0.44][i]);
     boxes.push({ x: w / 2 - lw / 2, y: bottom - lh, w: lw, h: lh, ry: lw * 0.12 });
     bottom -= lh;
   }

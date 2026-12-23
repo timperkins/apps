@@ -542,6 +542,10 @@ function wheel(toppings: string[], bake: number, burnt: boolean) {
     solid(c, oval(0, 0, 37, 37), mat('snow', '#d23a1c', 40), 3, 0.2);
     inside(well, 30, 6, 38, (x, y, r) => dab(x, y, 2 + r() * 3, 1.4 + r() * 2, r() < 0.5 ? '#7d1408' : '#ff7a4a', 0.4));
   }
+  if (has('choco')) {
+    solid(c, oval(0, 0, 37, 37), mat('snow', '#4a2412', 40), 3, 0.5);
+    inside(well, 18, 6, 36, (x, y) => shine(x, y, 6, 1.6, -0.5, 0.35));
+  }
   if (has('cheese')) {
     const r = rnd(12);
     if (bake >= 1) {
@@ -572,7 +576,7 @@ function wheel(toppings: string[], bake: number, burnt: boolean) {
   let seed = 1;
   for (const t of toppings) {
     seed += 5;
-    if (t === 'sauce' || t === 'cheese') continue;
+    if (t === 'sauce' || t === 'cheese' || t === 'choco') continue;
     const r = rnd(seed);
     const n = t === 'pepperoni' ? 9 : t === 'olives' || t === 'olive' ? 11 : 8;
     for (let i = 0; i < n; i++) {
@@ -588,6 +592,36 @@ function wheel(toppings: string[], bake: number, burnt: boolean) {
   }
 }
 const PIECES: Record<string, () => void> = {
+  corn: () => {
+    for (const [x, y] of [[-4, -2], [0, 2.6], [4, -2.4], [1, -5]]) {
+      solid(c, oval(x, y, 2.5, 2.1), '#efb92a', 1.4);
+      shine(x - 0.6, y - 0.8, 1, 0.5, -0.4, 0.8);
+    }
+  },
+  chili: () => {
+    solid(c, outline([[-8, -3], [0, 0.5], [8, -4], [7, 1], [0, 5], [-7, 2]]), '#c31d12', 2, 0.6);
+    line([[-8, -1], [-11, -3]], '#4d7a24', 1.8);
+  },
+  egg: () => {
+    solid(c, outline([[-8, -3], [-2, -8], [6, -6], [9, 1], [3, 7], [-6, 6]]), '#f7f2e6', 2);
+    solid(c, oval(0, -0.4, 3.9, 3.7), '#f0a51c', 2, 0.6);
+  },
+  basil: () => {
+    solid(c, outline([[-8, 0], [-2, -4.6], [5, -3], [9, 1], [3, 4.4], [-4, 3.6]]), '#3f7f28', 2, 0.35);
+    line([[-7, 0], [8, 0.8]], '#8fbf62', 0.8);
+  },
+  fish: () => {
+    solid(c, outline([[-9, 0], [-3, -3], [5, -2], [9, -4], [8, 0], [9, 4], [5, 2], [-3, 3]]), '#8c979c', 2, 0.7);
+    line([[-6, 0], [6, 0]], '#4f5a60', 0.9);
+  },
+  strawberry: () => {
+    solid(c, outline([[-6, -5], [0, -6.5], [6, -5], [5, 2], [0, 8], [-5, 2]]), '#d32234', 2, 0.6);
+    solid(c, outline([[-3, -3], [3, -3], [0, 4]]), '#f3a7a0', 1);
+  },
+  banana: () => {
+    solid(c, oval(0, 0, 6.4, 6), '#f4e3a4', 2, 0.35);
+    for (const a of [0, 2.1, 4.2]) line([[Math.cos(a) * 1.2, Math.sin(a) * 1.2], [Math.cos(a) * 3, Math.sin(a) * 3]], '#a88344', 1);
+  },
   pepperoni: () => pepperoni(0, 0, 7.4),
   mushroom: () => {
     solid(c, outline([[-7, 0], [-5, -7], [5, -7], [7, 0], [2.4, 1], [2.4, 7], [-2.4, 7], [-2.4, 1]]), '#e0cfb0', 2);

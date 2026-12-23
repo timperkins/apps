@@ -1,6 +1,7 @@
 import { icon, write } from '../../../shared/icons';
 import { LAPS, ROAD, Track, rng, type Prop, type Theme } from './track';
 import { engine, sfx } from './audio';
+import { weather } from '../../../shared/levels';
 import { bevel, blend, fillOf, finish, glow, outline, puff, shadow, solid, sphere, tile } from '../../../shared/real';
 
 // One race: your car, the computer cars (solo), everyone else's cars (as their devices report them),
@@ -181,7 +182,7 @@ class Car {
     if (boosting && !inp.brake) vf = Math.max(vf, 600);
     if (vf > max) vf = max + (vf - max) * Math.exp(-4 * dt);
     if (vf < -REVERSE) vf = -REVERSE;
-    const grip = this.slip > 0 ? 0.9 : this.off ? 5 : GRIP;
+    const grip = (this.slip > 0 ? 0.9 : this.off ? 5 : GRIP) * track.info.grip;
     vr *= Math.exp(-grip * dt);
     const turn = TURN * Math.max(-1, Math.min(1, vf / 160)) * (this.slip > 0 ? 1.35 : 1);
     this.a += inp.steer * turn * dt;
@@ -347,6 +348,10 @@ const ROAD_COLORS: Record<Theme, [string, string]> = {
   floor: ['#e8731f', '#f68c35'],
   table: ['#2f7fd0', '#4596e4'],
   counter: ['#7552d0', '#8c6ae0'],
+  bath: ['#2a9d9a', '#54c7c0'],
+  rug: ['#c9437a', '#e8709f'],
+  grass: ['#c9922a', '#e8b850'],
+  ice: ['#5a8fd0', '#a8d4f4'],
 };
 
 export class Race {
@@ -389,7 +394,8 @@ export class Race {
     const br = rng(o.track * 31 + 7);
     for (const r of o.bots ?? []) {
       const c = new Car(r, this.track, slot(r));
-      c.skill = 0.82 + br() * 0.12;
+      const [lo, hi] = this.track.info.bots;
+      c.skill = lo + ((this.bots.length + br()) / 3) * (hi - lo);
       c.lane = br() * 0.36 - 0.18;
       this.bots.push(c);
     }
@@ -514,6 +520,7 @@ export class Race {
       this.show('GO! 🏁');
     }
 
+    this.track.roll(this.t);
     const me = this.me;
     if (me.status === 0) {
       const inp = playerInput();
@@ -741,7 +748,7 @@ export class Race {
     for (const hz of tr.hazards) {
       if (!inView(hz.x, hz.y, hz.r)) continue;
       if (hz.kind === 'boost') drawBoost(ctx, hz.x, hz.y, hz.r, hz.a, this.t);
-      else drawPuddle(ctx, hz.x, hz.y, hz.r, hz.kind === 'slip' ? (tr.info.theme === 'counter' ? '#bfe6ff' : '#fbfbf5') : tr.info.theme === 'table' ? '#c0392b' : '#8a4b12');
+      else drawPuddle(ctx, hz.x, hz.y, hz.r, hz.kind === 'slip' ? (['counter', 'bath', 'ice', 'grass'].includes(tr.info.theme) ? '#bfe6ff' : '#fbfbf5') : tr.info.theme === 'table' ? '#c0392b' : '#8a4b12');
     }
 
     // kitchen things
@@ -778,6 +785,8 @@ export class Race {
     }
     ctx.restore();
     finish(ctx, w, h, 'rgba(255,226,170,0.2)');
+    weather(ctx, w, h, this.t, tr.info.mood, 0, 0.8);
+    if (tr.info.mood === 'night') this.headlights(ctx, w, h, zoom);
 
     this.drawMap(ctx, w, h);
 
@@ -807,6 +816,29 @@ export class Race {
       ctx.globalAlpha = 1;
     }
     ctx.textBaseline = 'alphabetic';
+  }
+
+  /** Beams over the dark: long for you, short for everyone else. */
+  private headlights(ctx: CanvasRenderingContext2D, w: number, h: number, zoom: number) {
+    const beam = (x: number, y: number, a: number, long: number) => {
+      ctx.save();
+      ctx.translate(w / 2 + (x - this.camX) * zoom, h / 2 + (y - this.camY) * zoom);
+      ctx.rotate(a);
+      ctx.scale(zoom, zoom);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(20, 0, 4, 20, 0, long);
+      g.addColorStop(0, 'rgba(255,240,190,0.55)');
+      g.addColorStop(1, 'rgba(255,240,190,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.arc(18, 0, long, -0.42, 0.42);
+      ctx.fill();
+      ctx.restore();
+    };
+    for (const b of this.bots) beam(b.x, b.y, b.a, 200);
+    for (const o of this.others.values()) if (o.seen && o.status !== 3) beam(o.x, o.y, o.a, 200);
+    beam(this.me.x, this.me.y, this.me.a, 420);
   }
 
   private drawMap(ctx: CanvasRenderingContext2D, w: number, _h: number) {
@@ -914,6 +946,33 @@ function makePattern(ctx: CanvasRenderingContext2D, theme: Theme): CanvasPattern
         g.stroke();
       }
     }
+  } else if (theme === 'bath') {
+    // little sea-green wall tiles
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++) {
+        g.fillStyle = ['#8fc4c4', '#a5d3d0', '#7fb6bb', '#b9dedb'][Math.floor(r() * 4)];
+        g.fillRect(x * 32, y * 32, 32, 32);
+        bevel(g, x * 32 + 1, y * 32 + 1, 30, 30, 0.45, 0.2);
+      }
+  } else if (theme === 'rug') {
+    // a woven rug with stripes and diamonds
+    g.fillStyle = '#7a3f56';
+    g.fillRect(0, 0, 256, 256);
+    for (const [y, c2] of [[20, '#d8b978'], [64, '#4a6a86'], [148, '#d8b978'], [192, '#4a6a86']] as const) {
+      g.fillStyle = c2;
+      g.fillRect(0, y, 256, 14);
+    }
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? '#d8b978' : '#a9c0b0';
+      g.beginPath();
+      g.moveTo(i * 64 + 32, 88);
+      g.lineTo(i * 64 + 56, 113);
+      g.lineTo(i * 64 + 32, 138);
+      g.lineTo(i * 64 + 8, 113);
+      g.fill();
+    }
+  } else if (theme === 'grass' || theme === 'ice') {
+    g.drawImage(tile(theme === 'grass' ? 'grass' : 'ice'), 0, 0, 256, 256);
   } else {
     // speckled stone counter
     g.fillStyle = '#e9e6e1';
@@ -933,7 +992,8 @@ function makePattern(ctx: CanvasRenderingContext2D, theme: Theme): CanvasPattern
     g.rotate(Math.PI / 2);
     g.drawImage(tile('wood'), 0, 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
-  } else g.drawImage(tile('concrete'), 0, 0);
+  } else if (theme === 'rug') g.drawImage(tile('cloth'), 0, 0);
+  else if (theme === 'floor' || theme === 'counter') g.drawImage(tile('concrete'), 0, 0);
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 1;
   if (theme === 'floor')
@@ -1090,7 +1150,7 @@ function drawProp(ctx: CanvasRenderingContext2D, p: Prop) {
   ctx.save();
   ctx.translate(p.x, p.y);
   // blocks, mugs and cans stand at an angle; round food keeps the light on its upper left
-  if (['block', 'mug', 'can', 'egg'].includes(p.kind)) ctx.rotate(p.spin);
+  if (['block', 'mug', 'can', 'egg'].includes(p.kind) || p.r === 36) ctx.rotate(p.spin);
   ctx.drawImage(c, -r * 1.5, -r * 1.5, r * 3, r * 3);
   ctx.restore();
 }

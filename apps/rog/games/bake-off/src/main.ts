@@ -1,10 +1,11 @@
 import './style.css';
 import QRCode from 'qrcode';
-import { FLAVORS, FROSTINGS, TIME_LIMIT, TOPPINGS, drawCake, emptyCake, scoreCake, wishFor, type Cake } from './cake';
+import { CONTEST, CONTESTS, setContest, FLAVORS, FROSTINGS, TIME_LIMIT, TOPPINGS, drawCake, emptyCake, scoreCake, wishFor, type Cake } from './cake';
 import { Kitchen, type Stage } from './kitchen';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { realize, surfaces } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 
 surfaces({ wood: ['wood', '#c39a68'], paper: ['snow', '#fbf3e6'], wall: ['snow', '#f0dcd6'], steel: ['metal', '#cfd3d5'] });
 
@@ -90,11 +91,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Baker[]; baking: boolean }
-  | { t: 'start'; seed: number; bakers: number[] }
+  | { t: 'start'; seed: number; bakers: number[]; level: number }
   | { t: 'prog'; s: Stage; n: number; c: Cake }
   | { t: 'snap'; p: [number, Stage, number][] }
   | { t: 'done'; c: Cake }
   | { t: 'over'; res: [number, Cake][] };
+
+const campaign = new Campaign('bake-off', CONTESTS, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -108,7 +113,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginBake(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginBake(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -240,8 +245,8 @@ function startHostBake() {
   if (mode !== 'host') return;
   const s = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed: s, bakers: ids });
-  beginBake(s, ids);
+  sendAll({ t: 'start', seed: s, bakers: ids, level: campaign.pick });
+  beginBake(s, ids, campaign.pick);
   sendLobby();
 }
 
@@ -278,7 +283,7 @@ function fromHost(m: Msg) {
       paintOthers();
       break;
     case 'start':
-      if (m.bakers.includes(myId)) beginBake(m.seed, m.bakers);
+      if (m.bakers.includes(myId)) beginBake(m.seed, m.bakers, m.level);
       break;
     case 'snap':
       for (const [id, s, n] of m.p) if (id !== myId) others.set(id, [s, n]);
@@ -292,7 +297,8 @@ function fromHost(m: Msg) {
 
 // ---- the bake ----
 
-function beginBake(s: number, ids: number[]) {
+function beginBake(s: number, ids: number[], lv: number) {
+  level = setContest(lv);
   endBakeView();
   baking = true;
   seed = s;
@@ -463,20 +469,24 @@ function finish(res: [number, Cake][]) {
     card.append(tot);
   }
   const won = scored[0]?.id === myId;
+  // friends: one good cake is enough for everyone
+  const through = (scored[0]?.score.total ?? 0) >= CONTEST.goal;
   $('res-title').textContent =
     mode === 'solo'
-      ? mine && mine.score.total >= 150
+      ? mine && mine.score.total >= CONTEST.goal * 1.4
         ? 'Show-stopper! 🏆'
-        : mine && mine.score.total >= 90
-          ? 'Yummy! 😋'
+        : through
+          ? 'Yummy! You won it! 😋'
           : mine?.cake.layers.length
-            ? 'Not bad! 🍰'
+            ? `Not bad! You need ${CONTEST.goal} 🍰`
             : 'No cake! 😢'
       : won
         ? 'You won! 🏆'
         : 'Judging done!';
-  if (won || (mode === 'solo' && (mine?.score.total ?? 0) >= 90)) sfx.win();
-  msg(mode === 'guest' ? 'Waiting for the host to start the next bake-off…' : '', 'res-msg');
+  if (won || (mode === 'solo' && through)) sfx.win();
+  const more = through && campaign.win(level);
+  $('again').textContent = more ? '🎂 Next contest' : through ? '🎂 Play again' : '🎂 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next bake-off…' : more ? `Next: ${CONTESTS[level + 1].name}. ${CONTESTS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

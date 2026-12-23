@@ -1,13 +1,12 @@
 import { write } from '../../../shared/icons';
-import { buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
+import { DURATION, SESSION, buildPark, groundAt, railY, rng, type Park, type Rail } from './park';
 import { boardById, type Board } from './boards';
 import { sfx } from './audio';
-import { blend, clouds, facade, fillOf, finish, glow, person, sphere, tree } from '../../../shared/real';
+import { weather } from '../../../shared/levels';
+import { blend, clouds, facade, fillOf, finish, glow, person, shadow, sphere, tree } from '../../../shared/real';
 
 // One run: your skater, everyone else's skaters (as their devices report them), and the park.
 
-/** How long a run lasts, in seconds. */
-export const DURATION = 60;
 const COUNTDOWN = 3;
 const STEP = 1 / 120;
 const VX = 330;
@@ -358,7 +357,7 @@ export class Run {
         this.takeOff(this.slope * vx + 140);
       }
     } else if (this.mode === 'air') {
-      this.vy -= G * b.grav * dt;
+      this.vy -= G * b.grav * SESSION.gravity * dt;
       this.y += this.vy * dt;
       this.airT += dt;
       // tricks
@@ -400,6 +399,15 @@ export class Run {
         }
       }
     }
+
+    // crates: over them, or into them
+    if (this.mode === 'ground' || this.mode === 'air')
+      for (const c of this.park.crates)
+        if (this.x > c.x - 12 && this.x < c.x + c.w + 6 && this.y < c.h - 6) {
+          this.burst(this.x + 20, this.y + 20, '#b98a55', 14);
+          this.bail(c.x + c.w + 40);
+          break;
+        }
 
     // stars
     for (const s of this.park.stars) {
@@ -712,6 +720,32 @@ export class Run {
         }
       }
     }
+    // crates
+    for (const c of this.park.crates) {
+      if (c.x + c.w < x0 || c.x > x1) continue;
+      for (let q = 0; q < Math.round(c.w / c.h); q++) {
+        const qx = c.x + q * c.h;
+        shadow(ctx, qx + c.h / 2, 0, c.h * 0.75, 7, 0.6);
+        const box = new Path2D();
+        box.rect(qx + 1, 0, c.h - 2, c.h);
+        ctx.fillStyle = fillOf(ctx, 'wood', qx, 0, 70, '#a8783e');
+        ctx.fill(box);
+        ctx.fillStyle = fillOf(ctx, 'wood', qx + 9, 7, 70, '#7e5628');
+        for (const e of [0, c.h - 7]) ctx.fillRect(qx + 1, e, c.h - 2, 7);
+        for (const e of [1, c.h - 8]) ctx.fillRect(qx + e, 0, 7, c.h);
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = fillOf(ctx, 'wood', qx, 20, 70, '#7e5628');
+        ctx.beginPath();
+        ctx.moveTo(qx + 8, 7);
+        ctx.lineTo(qx + c.h - 8, c.h - 7);
+        ctx.stroke();
+        const lit = ctx.createLinearGradient(qx, c.h, qx + c.h, 0);
+        lit.addColorStop(0, 'rgba(255,236,190,0.3)');
+        lit.addColorStop(1, 'rgba(0,0,0,0.5)');
+        ctx.fillStyle = lit;
+        ctx.fill(box);
+      }
+    }
     // a back edge on each kicker, and coping on the lip
     for (let i = 0; i < this.park.segs.length; i++) {
       const s = this.park.segs[i],
@@ -799,6 +833,7 @@ export class Run {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(ctx, W, H);
+    weather(ctx, W, H, now, SESSION.mood, this.camX * k, 0.85);
     // screen text: the combo you're building, and banners
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.textAlign = 'center';

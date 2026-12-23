@@ -1,6 +1,7 @@
-import { MACHINES, fmt, speedOf } from './game';
+import { MACHINES, TOWNS, buildCost, fmt, speedOf } from './game';
 import { blend, fillOf, finish, glow, outline, paint, puff, shadow, solid, sphere, tube } from '../../../shared/real';
 import { icon, write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
 
 // The factory floor, drawn on a canvas: eight machine spots in two rows over a conveyor belt
 // that snakes from the top left, round the right side, and back to the truck at the bottom left.
@@ -192,12 +193,12 @@ export class Scene {
     return delivered;
   }
 
-  draw(levels: number[], coins: number, rush: boolean) {
+  draw(levels: number[], coins: number, rush: boolean, town: number) {
     const { ctx, W, H } = this;
     ctx.clearRect(0, 0, W, H);
 
     // polished concrete under a row of factory lamps, and a tiled wall behind
-    ctx.fillStyle = fillOf(ctx, 'concrete', 0, 0, 220, '#b9aeb0');
+    ctx.fillStyle = fillOf(ctx, 'concrete', 0, 0, 220, TOWNS[town].floor);
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(30,20,28,0.28)';
     ctx.lineWidth = 1.4;
@@ -220,7 +221,7 @@ export class Scene {
     const next = levels.findIndex((l) => l === 0);
     for (let i = 0; i < SLOTS; i++) {
       if (levels[i]) this.drawMachine(i, levels[i], rush);
-      else this.drawEmpty(i, i === next, coins >= MACHINES[i].build);
+      else this.drawEmpty(i, i === next, coins >= buildCost(i));
     }
 
     // candies
@@ -237,6 +238,7 @@ export class Scene {
 
     this.drawTruck();
     finish(ctx, W, H, 'rgba(255,220,180,0.12)', 0.34);
+    weather(ctx, W, H, this.time, TOWNS[town].mood, 0, 0.45);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -449,7 +451,7 @@ export class Scene {
       ctx.globalAlpha = 1;
       ctx.font = `800 ${Math.max(10, p.w * 0.17)}px ui-rounded, system-ui, sans-serif`;
       ctx.fillStyle = canAfford ? '#e6ffb0' : '#f1e6e2';
-      write(ctx, canAfford ? 'BUILD!' : fmt(MACHINES[i].build), p.cx, y + h * 0.76);
+      write(ctx, canAfford ? 'BUILD!' : fmt(buildCost(i)), p.cx, y + h * 0.76);
     } else {
       ctx.globalAlpha = 0.6;
       icon(ctx, '🔒', p.cx, y + h * 0.5, p.w * 0.3);

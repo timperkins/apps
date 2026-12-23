@@ -16,7 +16,10 @@ import {
   newCity,
   ROCK_COST,
   sharkPos,
-  STARS,
+  canMove,
+  seaOf,
+  SEAS,
+  unlocked,
   stats,
   tick,
   W,
@@ -107,7 +110,7 @@ function home(): void {
       <p class="lead">Build a city under the sea for the fish people!</p>
       <button class="primary big" id="solo">${saved ? '🌊 Keep building' : '🌊 Start my city'}</button>
       <button class="big" id="friends">👥 Build with friends</button>
-      ${saved ? `<p class="fine">Your city: 🐟 ${Math.floor(saved.pop)} fish people · ${'⭐'.repeat(saved.stars) || 'no stars yet'}</p>` : ''}
+      ${saved ? `<p class="fine">Your city: 🐟 ${Math.floor(saved.pop)} fish people · ${'⭐'.repeat(saved.stars) || 'no stars yet'} · ${seaOf(saved).name}, sea ${saved.sea + 1} of ${SEAS.length}</p>` : ''}
       <div class="how">
         <h3>How to play</h3>
         <p>🐚 Build <b>Shell Houses</b> for fish people to live in.</p>
@@ -115,7 +118,7 @@ function home(): void {
         <p>🌿 <b>Kelp Farms</b> feed them. More fish people pay more pearls.</p>
         <p>🦪 <b>Pearl Shops</b> give them jobs and make lots of pearls.</p>
         <p>🧰 Tap treasure chests. 🦈 Tap sharks before they steal your pearls!</p>
-        <p>⭐ Get stars at ${STARS.join(', ')} fish people.</p>
+        <p>⭐ Get stars at ${seaOf(saved ?? { sea: 0 }).stars.join(', ')} fish people. Five stars open the next sea!</p>
       </div>
       <div class="row">
         <button class="ghost small" id="mute">${isMuted() ? '🔇 Sound off' : '🔊 Sound on'}</button>
@@ -294,7 +297,7 @@ function doAction(a: Action): void {
   if (!p) return;
   if (p.mode === 'guest') {
     p.guest?.send({ t: 'act', a });
-    if (a.k === 'shark') p.city.shark = null; // hide it right away; the host confirms
+    if (a.k === 'shark' && (p.city.shark?.hp ?? 1) <= 1) p.city.shark = null; // hide it right away; the host confirms
     return;
   }
   const res = runAction(p, a, p.me);
@@ -355,12 +358,14 @@ function startGame(p: Play): void {
       <div id="players" class="players"></div>
       <div class="sea"><canvas id="cv"></canvas></div>
       <p class="hint" id="hint"></p>
+      <button class="primary big" id="next-sea" hidden></button>
       <div class="tools" id="tools"></div>
     </div>`;
   $('#back').addEventListener('click', () => {
     if (p.mode !== 'solo' && !confirmTwice('#back', p.mode === 'host' ? 'Close city?' : 'Leave?')) return;
     leave();
   });
+  $('#next-sea').addEventListener('click', () => doAction({ k: 'next' }));
   const cv = $<HTMLCanvasElement>('#cv');
   cv.addEventListener('pointerdown', (e) => onTap(cv, e));
   refreshTools();
@@ -436,7 +441,10 @@ function refreshBar(): void {
   const s = stats(p.city);
   $('#pearls').innerHTML = `⚪ <b>${Math.floor(p.city.pearls)}</b> <small>+${s.income}/s</small>`;
   $('#pop').innerHTML = `🐟 <b>${p.city.pop}</b><small>/${s.max}</small>`;
-  $('#stars').textContent = '⭐'.repeat(p.city.stars) + '☆'.repeat(STARS.length - p.city.stars);
+  $('#stars').textContent = `⭐ ${p.city.stars}/${seaOf(p.city).stars.length}`;
+  const next = $('#next-sea');
+  next.hidden = !canMove(p.city);
+  if (!next.hidden) next.textContent = `🌊 Start a city in ${SEAS[p.city.sea + 1].name}`;
   $('#hint').textContent = hint(p.city);
 }
 
@@ -448,11 +456,12 @@ function hint(c: City): string {
   if (s.noAir) return `🫧 ${s.noAir} house${s.noAir > 1 ? 's need' : ' needs'} air. Build a Bubble Pump within 2 squares.`;
   if (!count('house')) return '🐚 Build a Shell House near your Bubble Pump.';
   if (s.food < s.homes) return '🌿 The fish people are hungry. Build a Kelp Farm.';
-  if (s.homes <= c.pop && s.food > s.homes) return '🐚 Every home is full. Build more Shell Houses.';
+  if (s.homes <= c.pop && s.food > s.homes) return '🐚 Every home is full. Build more homes.';
   if (c.pop >= 4 && !count('shop')) return '🦪 Build a Pearl Shop so fish people can work.';
   if (s.jobs < c.pop - 6 && c.pop >= 10) return '🦪 Lots of fish people need jobs. Build Pearl Shops.';
-  const next = STARS[c.stars];
-  if (next) return `Next ⭐ at ${next} fish people.`;
+  const next = seaOf(c).stars[c.stars];
+  if (next) return `${seaOf(c).name}: next ⭐ at ${next} fish people.`;
+  if (canMove(c)) return '🏆 Mega City! Keep building, or swim on to a new sea.';
   return '🏆 Mega City! Keep building.';
 }
 
@@ -463,7 +472,7 @@ function refreshTools(): void {
   if (!p || !box) return;
   const html =
     BUILDINGS.map((b) => {
-      const locked = p.city.pop < b.unlock;
+      const locked = !unlocked(p.city, b.kind);
       const poor = p.city.pearls < b.cost;
       return `<button class="tool ${tool === b.kind ? 'on' : ''} ${locked ? 'locked' : ''} ${poor && !locked ? 'poor' : ''}" data-tool="${b.kind}">
         <span class="te">${locked ? '🔒' : b.emoji}</span><span class="tn">${b.name}</span><span class="tc">${locked ? `🐟${b.unlock}` : `⚪${b.cost}`}</span></button>`;
@@ -476,7 +485,7 @@ function refreshTools(): void {
       b.addEventListener('click', () => {
         const t = b.dataset.tool as Kind | 'remove';
         sfx.tap();
-        if (t !== 'remove' && p.city.pop < INFO[t].unlock) {
+        if (t !== 'remove' && !unlocked(p.city, t)) {
           toast(`${INFO[t].name} unlocks at ${INFO[t].unlock} fish people. ${INFO[t].what}`);
           return;
         }
@@ -555,7 +564,7 @@ function onTap(cv: HTMLCanvasElement, e: PointerEvent): void {
     const info = INFO[t.b];
     const who = playerName(t.by);
     let extra = '';
-    if (t.b === 'house') extra = hasAir(p.city, x, y) ? '' : ' This one has no air!';
+    if (t.b === 'house' || t.b === 'tower') extra = hasAir(p.city, x, y) ? '' : ' This one has no air!';
     toast(`${info.emoji} ${info.name}${who ? ` (built by ${who})` : ''}. ${info.what}${extra}`);
     return;
   }
@@ -618,9 +627,11 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 let seabed: HTMLCanvasElement | null = null;
+let seabedSea = -1;
 /** Rippled sand under deep water, with sunlight dancing over it. */
-function drawSeabed(ctx: CanvasRenderingContext2D, w: number, h: number, T: number): void {
-  if (!seabed || seabed.width !== Math.round(w * 2)) {
+function drawSeabed(ctx: CanvasRenderingContext2D, w: number, h: number, T: number, sea: number): void {
+  if (!seabed || seabedSea !== sea || seabed.width !== Math.round(w * 2)) {
+    seabedSea = sea;
     seabed = document.createElement('canvas');
     seabed.width = Math.round(w * 2);
     seabed.height = Math.round(h * 2);
@@ -642,8 +653,8 @@ function drawSeabed(ctx: CanvasRenderingContext2D, w: number, h: number, T: numb
       g.translate(0, T * 0.07);
     }
     const deep = g.createLinearGradient(0, 0, 0, h);
-    deep.addColorStop(0, 'rgba(40,140,165,0.28)');
-    deep.addColorStop(1, 'rgba(8,56,92,0.6)');
+    deep.addColorStop(0, SEAS[sea].water[0]);
+    deep.addColorStop(1, SEAS[sea].water[1]);
     g.fillStyle = deep;
     g.fillRect(0, 0, w, h);
   }
@@ -686,7 +697,7 @@ function render(cv: HTMLCanvasElement, dt: number): void {
   const w = T * W;
   const h = T * H;
 
-  drawSeabed(ctx, w, h, T);
+  drawSeabed(ctx, w, h, T, c.sea);
 
   // Where the air and gardens reach, while that tool is picked
   const showRange: Kind | null = tool === 'pump' ? 'pump' : tool === 'garden' ? 'garden' : tool === 'school' ? 'school' : null;
@@ -738,8 +749,8 @@ function render(cv: HTMLCanvasElement, dt: number): void {
           ctx.stroke(base);
         }
         if (t.b === 'kelp') drawKelp(ctx, px + T / 2, py + T * 0.74, T, x + y);
-        else icon(ctx, info.emoji, px + T / 2, py + T * 0.42, T * (t.b === 'palace' ? 0.92 : 0.78));
-        if (t.b === 'house' && !hasAir(c, x, y)) {
+        else icon(ctx, info.emoji, px + T / 2, py + T * 0.42, T * (t.b === 'palace' || t.b === 'statue' ? 0.92 : 0.78));
+        if ((t.b === 'house' || t.b === 'tower') && !hasAir(c, x, y)) {
           ctx.fillStyle = '#ff4d4d';
           ctx.beginPath();
           ctx.arc(px + T * 0.8, py + T * 0.22, T * 0.16, 0, Math.PI * 2);

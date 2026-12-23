@@ -1,9 +1,11 @@
 import { write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
 import { bevel, fillOf, finish, glow, puff, shadow, sphere } from '../../../shared/real';
 import {
   BALL_R,
   BLADE_W,
   Ball,
+  COURSE,
   CUP_R,
   H,
   HOLES,
@@ -394,7 +396,7 @@ export class Round {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // backdrop
     // rough grass around the course, with the shade of trees swaying over it
-    ctx.fillStyle = fillOf(ctx, 'leaves', 0, 0, 170);
+    ctx.fillStyle = COURSE.turf === 'grass' ? fillOf(ctx, 'leaves', 0, 0, 170) : COURSE.turf === 'snow' ? fillOf(ctx, 'snow', 0, 0, 170, '#b9c6d6') : fillOf(ctx, 'sand', 0, 0, 170, '#b98f5a');
     ctx.fillRect(0, 0, cw, ch);
     for (let i = 0; i < 26; i++) {
       const side = i % 2 ? cw - ((i * 31) % 70) : (i * 43) % 70;
@@ -414,6 +416,7 @@ export class Round {
     ctx.globalAlpha = 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(ctx, cw, ch);
+    weather(ctx, cw, ch, this.holeT, COURSE.mood, 0, 0.6);
     this.drawBanner(cw, ch);
   }
 
@@ -452,7 +455,7 @@ export class Round {
     ctx.shadowColor = 'rgba(0,0,0,0.7)';
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 8;
-    ctx.fillStyle = fillOf(ctx, 'grass', 0, 0, 70);
+    ctx.fillStyle = COURSE.turf === 'grass' ? fillOf(ctx, 'grass', 0, 0, 70) : COURSE.turf === 'snow' ? fillOf(ctx, 'grass', 0, 0, 70, '#9fb8b0') : fillOf(ctx, 'grass', 0, 0, 70, '#a59a4e');
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.clip();

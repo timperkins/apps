@@ -3,6 +3,10 @@ import {
   BUILDINGS, CROPS, MAX, build, buildCost, buildingById, breakRock, canBuild, clearSave, coinBoost, collectGem, cropById,
   demolish, fmt, growMs, harvest, isOpen, isRipe, levelOf, load, meteorShower, newBase, nextLevelAt, LEVELS, plant, power,
   progress, save, sizeFor, snapshot, snapshotEmoji, tick, waterCap, type Base, type BuildingId, type CropId,
+  isFeast,
+  newOrder,
+  orderPay,
+  sendOrder,
 } from './game';
 import { gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
@@ -256,6 +260,12 @@ $('#seeds').addEventListener('click', (e) => {
 // ---------------------------------------------------------------------------
 let lastLevel = levelOf(base.food);
 function afterChange() {
+  const wasFeast = isFeast(base);
+  const pay = sendOrder(base);
+  if (pay) {
+    sfx.level();
+    toast(`${wasFeast ? '🎉 What a feast!' : '🚀 Order sent to Earth!'} +${fmt(pay)} 🪙`, 'good');
+  }
   const lvl = levelOf(base.food);
   if (lvl > lastLevel) {
     for (let l = lastLevel + 1; l <= lvl; l++) levelUp(l);
@@ -377,6 +387,14 @@ $('#sheet-wrap').addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
+});
+
+// Can't or don't want to grow it? Tap the order for a different one.
+$('#mission').addEventListener('click', () => {
+  if (mode !== 'solo') return;
+  newOrder(base);
+  toast('🌍 Earth picked something else.');
+  draw();
 });
 
 function openBuild(i: number) {
@@ -576,9 +594,14 @@ function missionDone(num: number, reward: number) {
 }
 
 function drawMission() {
-  const show = mode !== 'solo';
-  $('#mission').hidden = !show;
-  if (!show) return;
+  $('#mission').hidden = false;
+  if (mode === 'solo') {
+    const o = base.order ?? newOrder(base);
+    const c = cropById(o.crop);
+    $('#mission-text').textContent = `${isFeast(base) ? '🎉 Space feast' : '🌍 Earth order'} ${(base.orders ?? 0) + 1}: ${c.emoji} ${c.name} ${o.have}/${o.need} · pays ${fmt(orderPay(base))} 🪙`;
+    $('#mission-bar').style.width = `${Math.min(100, (o.have / o.need) * 100)}%`;
+    return;
+  }
   $('#mission-text').textContent = `🤝 Team mission ${mission.num}: grow ${fmt(mission.goal)} food together (${fmt(mission.have)})`;
   $('#mission-bar').style.width = `${Math.min(100, (mission.have / mission.goal) * 100)}%`;
   $('#friend-count').textContent = players.length > 1 ? String(players.length) : '';

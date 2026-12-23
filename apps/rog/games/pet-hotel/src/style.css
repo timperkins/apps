@@ -788,3 +788,11 @@ html, body { background: #2c1a10; }
 .screen { background: radial-gradient(ellipse at 50% 0, #fff0c499, #0000 60%), linear-gradient(#0000 40%, #2c140880), var(--m-wall) 0 0 / 240px; }
 .big, .small { background-image: var(--lit); box-shadow: var(--rim); }
 .sheet-panel { background: linear-gradient(#fff5, #0000), var(--m-paper) 0 0 / 200px; }
+
+.desk-label .goal {
+  float: right;
+  white-space: nowrap;
+}
+.desk-label .goal[hidden] {
+  display: none;
+}

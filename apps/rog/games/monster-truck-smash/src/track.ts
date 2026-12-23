@@ -1,6 +1,48 @@
 // The arena track: dirt ground, ramps, hills, and rows of cars to crush.
 // Built from a seed, chunk by chunk as trucks drive along, so every device in a round gets the same track.
 
+import type { Stage } from '../../../shared/levels';
+
+/** One show to win. */
+export interface Arena extends Stage {
+  secs: number;
+  /** Coins you need for the next show. */
+  goal: number;
+  /** How often each piece of track comes up: a plain row, a ramp, bumpy hills, a big hill, a mega ramp. */
+  mix: [row: number, kicker: number, hills: number, big: number, mega: number];
+  /** Share of rows that are buses, and that are fuel tankers. */
+  buses: number;
+  tankers: number;
+  /** Pull of the ground (1 is normal). */
+  gravity: number;
+  /** Color of the ground. */
+  dirt?: string;
+}
+
+export const ARENAS: Arena[] = [
+  { name: 'County fair', note: 'Get 1,200 coins in 60 seconds.', secs: 60, goal: 1200, mix: [32, 30, 14, 8, 16], buses: 0.12, tankers: 0, gravity: 1 },
+  { name: 'Bus depot', note: 'Buses are worth three cars.', mood: 'dawn', secs: 60, goal: 1800, mix: [50, 26, 8, 8, 8], buses: 0.5, tankers: 0, gravity: 1 },
+  { name: 'Mud hills', note: 'Bumps everywhere. Do not tip over!', mood: 'rain', secs: 70, goal: 1200, mix: [18, 18, 42, 18, 4], buses: 0.12, tankers: 0, gravity: 1, dirt: '#5b4028' },
+  { name: 'Fuel stop', note: 'Fuel tankers blow up and throw you sky high.', secs: 70, goal: 2400, mix: [40, 26, 12, 10, 12], buses: 0.1, tankers: 0.35, gravity: 1 },
+  { name: 'Mega ramps', note: 'Huge jumps. Time for some flips.', mood: 'dusk', secs: 75, goal: 2000, mix: [12, 22, 6, 8, 52], buses: 0.15, tankers: 0.08, gravity: 1 },
+  { name: 'Snow bowl', note: 'Smash your way through the snow.', mood: 'snow', secs: 75, goal: 2200, mix: [28, 28, 22, 12, 10], buses: 0.22, tankers: 0.12, gravity: 1, dirt: '#c3cdd8' },
+  { name: 'Moon rally', note: 'You weigh almost nothing up here.', mood: 'night', secs: 80, goal: 2000, mix: [28, 34, 14, 8, 16], buses: 0.15, tankers: 0.1, gravity: 0.5, dirt: '#8e8e94' },
+  { name: 'Desert storm', note: 'You can hardly see the ramps.', mood: 'sand', secs: 80, goal: 2800, mix: [30, 26, 20, 14, 10], buses: 0.25, tankers: 0.15, gravity: 1, dirt: '#c49a5e' },
+  { name: 'Volcano show', note: 'Tankers, buses and burning ground.', mood: 'embers', secs: 90, goal: 4000, mix: [36, 24, 12, 8, 20], buses: 0.25, tankers: 0.3, gravity: 1, dirt: '#4c3028' },
+  { name: 'World finals', note: 'Two minutes. Everything at once.', mood: 'storm', secs: 120, goal: 5500, mix: [30, 26, 14, 10, 20], buses: 0.25, tankers: 0.22, gravity: 1 },
+];
+
+/** The show being played, and how long it lasts. */
+export let ARENA = ARENAS[0];
+export let ROUND = ARENA.secs;
+/** Switches to a show (a number from another device is made safe first) and says which one it is. */
+export function setArena(i: number): number {
+  const n = Math.max(0, Math.min(ARENAS.length - 1, Math.floor(Number(i) || 0)));
+  ARENA = ARENAS[n];
+  ROUND = ARENA.secs;
+  return n;
+}
+
 export function rng(seed: number) {
   let s = seed | 0;
   return () => {
@@ -11,7 +53,7 @@ export function rng(seed: number) {
   };
 }
 
-export type CarKind = 'car' | 'bus' | 'van';
+export type CarKind = 'car' | 'bus' | 'van' | 'tanker';
 
 export interface Car {
   x: number;
@@ -96,6 +138,7 @@ export class Track {
     const f = (x - c.x) / c.w;
     // a crushed car is a low hump with sloped ends, so wheels roll over it
     if (c.crushed) return c.h * CRUSHED * Math.min(1, f / 0.15, (1 - f) / 0.15);
+    if (c.kind === 'tanker') return f > 0.8 ? c.h * 0.8 : f < 0.03 ? c.h * 0.6 : c.h;
     if (c.kind === 'bus') return f < 0.04 || f > 0.96 ? c.h * 0.8 : c.h;
     if (c.kind === 'van') return f > 0.78 ? c.h * 0.6 : c.h;
     return f < 0.24 || f > 0.8 ? c.h * 0.55 : c.h;
@@ -124,9 +167,9 @@ export class Track {
     const r = this.r;
     let x = this.endX + 30;
     for (let i = 0; i < n; i++) {
-      const w = kind === 'bus' ? 170 : kind === 'van' ? 82 : 72 + Math.floor(r() * 10);
-      const h = kind === 'bus' ? 34 : kind === 'van' ? 30 : 25;
-      const color = kind === 'bus' ? '#f2b01e' : CAR_COLORS[Math.floor(r() * CAR_COLORS.length)];
+      const w = kind === 'bus' ? 170 : kind === 'tanker' ? 150 : kind === 'van' ? 82 : 72 + Math.floor(r() * 10);
+      const h = kind === 'bus' || kind === 'tanker' ? 34 : kind === 'van' ? 30 : 25;
+      const color = kind === 'bus' ? '#f2b01e' : kind === 'tanker' ? '#c8362b' : CAR_COLORS[Math.floor(r() * CAR_COLORS.length)];
       this.cars.push({ x, w, h, y: this.curY, kind, color, crushed: false, ct: 0 });
       x += w + 4;
     }
@@ -154,8 +197,9 @@ export class Track {
 
   private randomRow() {
     const r = this.r();
-    if (r < 0.12) this.carRow(1 + Math.floor(this.r() * 2), 'bus');
-    else if (r < 0.3) this.carRow(2 + Math.floor(this.r() * 3), 'van');
+    if (r < ARENA.buses) this.carRow(1 + Math.floor(this.r() * 2), 'bus');
+    else if (r < ARENA.buses + ARENA.tankers) this.carRow(1, 'tanker');
+    else if (r < ARENA.buses + ARENA.tankers + 0.18) this.carRow(2 + Math.floor(this.r() * 3), 'van');
     else this.carRow(2 + Math.floor(this.r() * 5), 'car');
   }
 
@@ -163,11 +207,13 @@ export class Track {
     const r = this.r;
     this.n++;
     // keep the ground from wandering too far up or down
-    const pick = r();
-    if (pick < 0.32) {
+    const at = r() * ARENA.mix.reduce((n, m) => n + m, 0);
+    let piece = 0;
+    for (let sum = ARENA.mix[0]; piece < 4 && at >= sum; sum += ARENA.mix[piece]) piece++;
+    if (piece === 0) {
       this.randomRow();
       this.flat(60 + r() * 140);
-    } else if (pick < 0.62) {
+    } else if (piece === 1) {
       // a kicker ramp, then cars to land on
       const h = 50 + r() * (this.n > 6 ? 90 : 50);
       const ang = (18 + r() * 10) * (Math.PI / 180);
@@ -181,7 +227,7 @@ export class Track {
       this.flat(60 + r() * 60);
       this.randomRow();
       this.flat(80 + r() * 100);
-    } else if (pick < 0.76) {
+    } else if (piece === 2) {
       // bumpy hills that throw you in the air
       const bumps = 2 + Math.floor(r() * 3);
       for (let b = 0; b < bumps; b++) {
@@ -198,7 +244,7 @@ export class Track {
         if (r() < 0.5) this.coins.push({ x: x0 + wl / 2, y: base + amp + 60, taken: false });
       }
       this.flat(80);
-    } else if (pick < 0.84) {
+    } else if (piece === 3) {
       // a big hill: up, cars on top, then down
       const up = this.curY > 150 ? 40 : 80 + r() * 80;
       this.add(260 + r() * 120, up);

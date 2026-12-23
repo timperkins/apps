@@ -1,4 +1,6 @@
-// The 9 holes and the ball physics. Pure code (no DOM), so tests and the hole checker can run it.
+import type { Stage } from '../../../shared/levels';
+
+// The holes, nine to a course, and the ball physics. Pure code (no DOM), so tests and the hole checker can run it.
 
 export const W = 400;
 export const H = 700;
@@ -82,7 +84,7 @@ const box = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
 ];
 const UP = -Math.PI / 2;
 
-export const HOLES: Hole[] = [
+const LAVA_LAND: Hole[] = [
   {
     name: 'Warm Up',
     par: 2,
@@ -208,7 +210,338 @@ export const HOLES: Hole[] = [
   },
 ];
 
-export const TOTAL_PAR = HOLES.reduce((s, h) => s + h.par, 0);
+const FROZEN_FALLS: Hole[] = [
+  {
+    name: 'Snowman',
+    par: 3,
+    tee: [200, 590],
+    cup: [200, 120],
+    outline: box(80, 60, 320, 640),
+    ice: [{ x: 80, y: 420, w: 240, h: 90 }],
+    bumpers: [
+      { x: 200, y: 350, r: 34 },
+      { x: 200, y: 284, r: 24 },
+      { x: 200, y: 236, r: 16 },
+    ],
+  },
+  {
+    name: 'Frozen Pond',
+    par: 3,
+    tee: [200, 600],
+    cup: [200, 110],
+    outline: box(50, 60, 350, 640),
+    ice: [{ x: 200, y: 350, r: 105 }],
+    water: [
+      { x: 105, y: 350, r: 26 },
+      { x: 295, y: 350, r: 26 },
+      { x: 200, y: 265, r: 20 },
+    ],
+  },
+  {
+    name: 'Ice Bridge',
+    par: 3,
+    tee: [110, 600],
+    cup: [290, 110],
+    outline: box(60, 60, 340, 640),
+    water: [
+      { x: 60, y: 290, w: 104, h: 130 },
+      { x: 236, y: 290, w: 104, h: 130 },
+    ],
+    ice: [{ x: 164, y: 290, w: 72, h: 130 }],
+    bumpers: [{ x: 200, y: 180, r: 16 }],
+  },
+  {
+    name: 'Snow Fences',
+    par: 4,
+    tee: [290, 600],
+    cup: [110, 110],
+    outline: box(60, 60, 340, 640),
+    blocks: [
+      { x: 150, y: 470, w: 190, h: 18 },
+      { x: 60, y: 330, w: 190, h: 18 },
+      { x: 150, y: 190, w: 190, h: 18 },
+    ],
+    ice: [{ x: 60, y: 350, w: 280, h: 118 }],
+  },
+  {
+    name: 'Igloo',
+    par: 3,
+    tee: [200, 600],
+    cup: [200, 150],
+    outline: box(60, 60, 340, 640),
+    blocks: [
+      { x: 125, y: 90, w: 150, h: 14 },
+      { x: 125, y: 90, w: 14, h: 130 },
+      { x: 261, y: 90, w: 14, h: 130 },
+      { x: 125, y: 206, w: 48, h: 14 },
+      { x: 227, y: 206, w: 48, h: 14 },
+    ],
+    ice: [{ x: 60, y: 260, w: 280, h: 170 }],
+    bumpers: [
+      { x: 110, y: 470, r: 15 },
+      { x: 290, y: 470, r: 15 },
+    ],
+  },
+  {
+    name: 'Ski Slope',
+    par: 3,
+    tee: [280, 610],
+    cup: [110, 115],
+    outline: [
+      [220, 660],
+      [340, 660],
+      [340, 60],
+      [60, 60],
+      [60, 170],
+      [220, 170],
+    ],
+    ice: [{ x: 220, y: 250, w: 120, h: 280 }],
+    windmills: [{ x: 205, y: 115, arm: 44, blades: 3, spin: 1.6 }],
+  },
+  {
+    name: 'Snow Plows',
+    par: 3,
+    tee: [200, 610],
+    cup: [200, 100],
+    outline: box(60, 50, 340, 650),
+    movers: [
+      { x: 60, y: 500, w: 90, h: 20, dx: 190, dy: 0, period: 3 },
+      { x: 250, y: 370, w: 90, h: 20, dx: -190, dy: 0, period: 2.6 },
+      { x: 60, y: 240, w: 90, h: 20, dx: 190, dy: 0, period: 2.2 },
+    ],
+    ice: [{ x: 60, y: 270, w: 280, h: 90 }],
+  },
+  {
+    name: 'Ice Cave',
+    par: 3,
+    tee: [200, 600],
+    cup: [200, 120],
+    outline: box(60, 60, 340, 640),
+    blocks: [{ x: 60, y: 310, w: 280, h: 18 }],
+    portals: [
+      { a: { x: 105, y: 380, r: 18 }, b: [290, 250] },
+      { a: { x: 295, y: 380, r: 18 }, b: [110, 560] },
+    ],
+    ice: [{ x: 60, y: 410, w: 280, h: 90 }],
+    water: [{ x: 200, y: 215, r: 28 }],
+  },
+  {
+    name: 'Avalanche',
+    par: 4,
+    tee: [200, 615],
+    cup: [200, 95],
+    outline: box(50, 45, 350, 655),
+    windmills: [
+      { x: 125, y: 430, arm: 56, blades: 4, spin: 1.4 },
+      { x: 275, y: 430, arm: 56, blades: 4, spin: -1.4 },
+    ],
+    ice: [{ x: 50, y: 230, w: 300, h: 120 }],
+    water: [
+      { x: 50, y: 160, w: 100, h: 60 },
+      { x: 250, y: 160, w: 100, h: 60 },
+    ],
+    boosts: [{ x: 178, y: 510, w: 44, h: 44, dir: UP }],
+  },
+];
+
+const DESERT_DUNES: Hole[] = [
+  {
+    name: 'The Dune',
+    par: 3,
+    tee: [200, 590],
+    cup: [200, 120],
+    outline: box(80, 60, 320, 640),
+    sand: [
+      { x: 80, y: 300, w: 150, h: 100 },
+      { x: 270, y: 220, r: 38 },
+    ],
+  },
+  {
+    name: 'Cactus Patch',
+    par: 3,
+    tee: [200, 600],
+    cup: [200, 110],
+    outline: box(60, 60, 340, 640),
+    bumpers: [
+      { x: 130, y: 460, r: 17 },
+      { x: 270, y: 430, r: 17 },
+      { x: 200, y: 340, r: 20 },
+      { x: 115, y: 260, r: 17 },
+      { x: 285, y: 230, r: 17 },
+    ],
+  },
+  {
+    name: 'Oasis',
+    par: 3,
+    tee: [200, 600],
+    cup: [200, 110],
+    outline: box(50, 60, 350, 640),
+    sand: [{ x: 200, y: 340, r: 110 }],
+    water: [{ x: 200, y: 340, r: 62 }],
+  },
+  {
+    name: 'Pyramid',
+    par: 3,
+    tee: [200, 610],
+    cup: [200, 95],
+    outline: [
+      [50, 650],
+      [350, 650],
+      [240, 55],
+      [160, 55],
+    ],
+    blocks: [
+      { x: 140, y: 440, w: 120, h: 26 },
+      { x: 165, y: 414, w: 70, h: 26 },
+      { x: 186, y: 388, w: 28, h: 26 },
+    ],
+    sand: [{ x: 170, y: 230, w: 60, h: 40 }],
+  },
+  {
+    name: 'Desert Loop',
+    par: 3,
+    tee: [200, 600],
+    cup: [240, 110],
+    outline: box(120, 60, 280, 640),
+    blocks: [{ x: 120, y: 280, w: 160, h: 150 }],
+    loops: [{ x: 200, y: 355, r: 62, entry: { x: 150, y: 426, w: 100, h: 20 }, exitY: 272, minSpeed: 400 }],
+    sand: [
+      { x: 120, y: 60, w: 70, h: 70 },
+      { x: 120, y: 490, w: 40, h: 60 },
+    ],
+  },
+  {
+    name: 'Mirage',
+    par: 3,
+    tee: [100, 600],
+    cup: [300, 110],
+    outline: box(50, 60, 350, 640),
+    blocks: [{ x: 50, y: 330, w: 300, h: 16 }],
+    portals: [
+      { a: { x: 290, y: 400, r: 18 }, b: [100, 260] },
+      { a: { x: 110, y: 400, r: 18 }, b: [300, 590] },
+    ],
+    lava: [{ x: 200, y: 200, r: 30 }],
+    sand: [{ x: 160, y: 440, w: 80, h: 60 }],
+  },
+  {
+    name: 'Camel Train',
+    par: 3,
+    tee: [200, 610],
+    cup: [200, 100],
+    outline: box(60, 50, 340, 650),
+    movers: [
+      { x: 70, y: 420, w: 44, h: 26, dx: 226, dy: 0, period: 4 },
+      { x: 70, y: 350, w: 44, h: 26, dx: 226, dy: 0, period: 4, phase: 0.12 },
+      { x: 70, y: 280, w: 44, h: 26, dx: 226, dy: 0, period: 4, phase: 0.24 },
+    ],
+    sand: [
+      { x: 60, y: 180, w: 80, h: 50 },
+      { x: 260, y: 180, w: 80, h: 50 },
+    ],
+  },
+  {
+    name: 'Quicksand',
+    par: 4,
+    tee: [110, 600],
+    cup: [290, 110],
+    outline: box(60, 60, 340, 640),
+    sand: [
+      { x: 60, y: 400, w: 190, h: 120 },
+      { x: 150, y: 200, w: 190, h: 120 },
+    ],
+    bumpers: [{ x: 200, y: 360, r: 18 }],
+  },
+  {
+    name: 'Sphinx',
+    par: 4,
+    tee: [200, 615],
+    cup: [200, 95],
+    outline: box(50, 45, 350, 655),
+    lava: [
+      { x: 50, y: 400, w: 95, h: 60 },
+      { x: 255, y: 400, w: 95, h: 60 },
+    ],
+    windmills: [{ x: 200, y: 290, arm: 66, blades: 4, spin: 1.5 }],
+    blocks: [
+      { x: 50, y: 270, w: 66, h: 40 },
+      { x: 284, y: 270, w: 66, h: 40 },
+    ],
+    movers: [{ x: 130, y: 170, w: 60, h: 16, dx: 80, dy: 0, period: 2.4 }],
+    boosts: [{ x: 178, y: 520, w: 44, h: 40, dir: UP }],
+  },
+];
+
+/** The same hole the other way round, with everything that moves a little quicker. */
+function mirrored(h: Hole): Hole {
+  const pt = ([x, y]: Pt): Pt => [W - x, y];
+  const shape = <T extends Rect | Circle>(s: T): T => ('r' in s ? { ...s, x: W - s.x } : { ...s, x: W - s.x - s.w });
+  return {
+    ...h,
+    tee: pt(h.tee),
+    cup: pt(h.cup),
+    outline: h.outline.map(pt),
+    blocks: h.blocks?.map(shape),
+    bumpers: h.bumpers?.map(shape),
+    lava: h.lava?.map(shape),
+    water: h.water?.map(shape),
+    sand: h.sand?.map(shape),
+    ice: h.ice?.map(shape),
+    boosts: h.boosts?.map(b => ({ ...shape(b), dir: Math.PI - b.dir })),
+    movers: h.movers?.map(m => ({ ...shape(m), dx: -m.dx, period: m.period * 0.85 })),
+    windmills: h.windmills?.map(m => ({ ...m, x: W - m.x, spin: -m.spin * 1.15 })),
+    portals: h.portals?.map(p => ({ a: shape(p.a), b: pt(p.b) })),
+    loops: h.loops?.map(l => ({ ...l, x: W - l.x, entry: shape(l.entry) })),
+  };
+}
+const remix = (name: string, h: Hole): Hole => ({ ...mirrored(h), name });
+
+export interface Course extends Stage {
+  holes: Hole[];
+  /** What the fairway and the ground around it are made of. */
+  turf: 'grass' | 'snow' | 'sand';
+}
+
+export const COURSES: Course[] = [
+  { name: 'Lava Land', note: 'Nine holes. Finish in par + 8 or better.', holes: LAVA_LAND, turf: 'grass' },
+  { name: 'Frozen Falls', note: 'Slippery ice and cold ponds.', mood: 'snow', holes: FROZEN_FALLS, turf: 'snow' },
+  { name: 'Desert Dunes', note: 'Deep sand, a loop and a camel train.', mood: 'sand', holes: DESERT_DUNES, turf: 'sand' },
+  {
+    name: 'Midnight Masters',
+    note: 'The hardest holes, turned around, at night.',
+    mood: 'night',
+    turf: 'grass',
+    holes: [
+      remix('Moonlit Bridge', LAVA_LAND[1]),
+      remix('Night Mill', LAVA_LAND[2]),
+      remix('Dark Corner', LAVA_LAND[5]),
+      remix('Star Loop', DESERT_DUNES[4]),
+      remix('Sleepy Snow Plows', FROZEN_FALLS[6]),
+      remix('Rocket Alley', LAVA_LAND[6]),
+      remix('Ghost Cave', FROZEN_FALLS[7]),
+      remix('Midnight Sphinx', DESERT_DUNES[8]),
+      remix('Last Volcano', LAVA_LAND[8]),
+    ],
+  },
+];
+/** This many strokes over par still opens the next course. */
+export const OVER_PAR_OK = 8;
+
+/** The course being played. */
+export let COURSE = COURSES[0];
+export let HOLES = COURSE.holes;
+export let TOTAL_PAR = parOf(COURSE);
+function parOf(c: Course) {
+  return c.holes.reduce((s, h) => s + h.par, 0);
+}
+/** Switches to a course (a number from another device is made safe first) and says which one it is. */
+export function setCourse(i: number): number {
+  const n = Math.max(0, Math.min(COURSES.length - 1, Math.floor(Number(i) || 0)));
+  COURSE = COURSES[n];
+  HOLES = COURSE.holes;
+  TOTAL_PAR = parOf(COURSE);
+  return n;
+}
 
 // ---- geometry ----
 

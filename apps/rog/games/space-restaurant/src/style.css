@@ -317,3 +317,7 @@ body { background: radial-gradient(1px 1px at 20% 30%, #fff, #0000 2px) 0 0 / 97
 .primary, .secondary { background-image: var(--lit); box-shadow: var(--rim); text-shadow: 0 1px 2px #0008; }
 .title { background: radial-gradient(circle at 50% 112%, #b8b4c4 0, #6a6676 30%, #1c1a26 44%, #0000 45%), radial-gradient(1px 1px at 20% 30%, #fff, #0000 2px) 0 0 / 97px 131px, radial-gradient(1.4px 1.4px at 70% 60%, #cfe2ff, #0000 2px) 0 0 / 173px 149px, radial-gradient(ellipse at 70% 20%, #5a3a7a80, #0000 55%), #05060f; }
 .title h1 { color: #eaf6ff; text-shadow: 0 2px 0 #7a8ab0, 0 4px 0 #2a3050, 0 0 26px #7cf5ff80, 0 12px 20px #000; }
+
+.alien.vip .body { filter: drop-shadow(0 0 10px #ffd23f); }
+.alien.vip .aname { color: #ffd23f; }
+.news p { margin: 4px 0; }

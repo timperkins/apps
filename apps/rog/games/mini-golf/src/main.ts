@@ -1,8 +1,9 @@
 import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Round, type Outcome, type Player, type Snap } from './game';
-import { HOLES, TOTAL_PAR } from './course';
+import { COURSES, HOLES, OVER_PAR_OK, TOTAL_PAR, setCourse } from './course';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -45,7 +46,7 @@ const myName = () => nameInput.value.trim().slice(0, 12) || 'Golfer';
 
 function showBest() {
   const b = Number(localStorage.getItem('mini-golf-best') || 0);
-  $('best').textContent = b ? `Your best round: ${b} strokes (par ${TOTAL_PAR})` : '';
+  $('best').textContent = b ? `Your best round on the first course: ${b} strokes` : '';
 }
 showBest();
 
@@ -77,11 +78,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; racing: boolean }
-  | { t: 'start'; racers: number[] }
+  | { t: 'start'; racers: number[]; level: number }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'done'; o: Outcome }
   | { t: 'over'; res: [number, Outcome][] };
+
+const campaign = new Campaign('mini-golf', COURSES, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -95,7 +100,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRace([0]);
+  beginRace([0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -211,8 +216,8 @@ function fromGuest(id: number, m: Msg) {
 function startHostRace() {
   if (mode !== 'host') return;
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', racers: ids });
-  beginRace(ids);
+  sendAll({ t: 'start', racers: ids, level: campaign.pick });
+  beginRace(ids, campaign.pick);
   sendLobby();
 }
 
@@ -241,7 +246,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.racers);
+      if (m.racers.includes(myId)) beginRace(m.racers, m.level);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -254,7 +259,8 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(ids: number[]) {
+function beginRace(ids: number[], lv: number) {
+  level = setCourse(lv);
   race?.stop();
   racing = true;
   racers = ids.slice();
@@ -275,8 +281,9 @@ function beginRace(ids: number[]) {
 
 function onMyOutcome(o: Outcome) {
   const total = sum(o.cards);
-  const prev = Number(localStorage.getItem('mini-golf-best') || 0);
-  if (!prev || total < prev) localStorage.setItem('mini-golf-best', String(total));
+  const key = campaign.key('mini-golf-best', level);
+  const prev = Number(localStorage.getItem(key) || 0);
+  if (!prev || total < prev) localStorage.setItem(key, String(total));
   if (mode === 'solo') setTimeout(() => finish([[0, o]]), 600);
   else {
     if (mode === 'host') {
@@ -419,17 +426,22 @@ function finish(res: [number, Outcome][]) {
     row('Par', [...HOLES.map(h => h.par), TOTAL_PAR]);
     row('You', [...mineCards, sum(mineCards)], mineCards.map((c, i) => c < HOLES[i].par));
   }
+  const through = mineCards !== undefined && sum(mineCards) <= TOTAL_PAR + OVER_PAR_OK;
   const best = sorted[0] ? sum(sorted[0][1].cards) : 0;
   const won = mineCards !== undefined && sum(mineCards) === best;
   $('res-title').textContent =
     mode === 'solo'
       ? mineCards && sum(mineCards) <= TOTAL_PAR
         ? 'Great round! 🏆'
-        : 'Round over! ⛳'
+        : through
+          ? 'Course done! ⛳'
+          : `So close! You need ${TOTAL_PAR + OVER_PAR_OK} or fewer ⛳`
       : won
         ? 'You won! 🏆'
         : 'Round over! ⛳';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : '', 'res-msg');
+  const more = through && campaign.win(level);
+  $('again').textContent = more ? '⛳ Next course' : through ? '⛳ Play again' : '⛳ Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : more ? `Next: ${COURSES[level + 1].name}. ${COURSES[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');

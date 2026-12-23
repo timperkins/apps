@@ -1,9 +1,46 @@
 import { write } from '../../../shared/icons';
 import { sfx } from './audio';
+import { weather, type Stage } from '../../../shared/levels';
 import { blend, cloud, facade, fillOf, finish, glow, mountains, outline, shadow, solid, sphere, tree, tube } from '../../../shared/real';
 
 // One round: a scoop swings over your cone, you tap to drop it, and the tower grows (or wobbles over).
 // Everyone in a round uses the same seed, so the flavors, golden scoops and swing starts match.
+
+/** One place to build a tower. */
+export interface Parlor extends Stage {
+  /** Scoops high the tower has to get. */
+  goal: number;
+  /** How fast the server swings, and how far (1 is normal). */
+  speed: number;
+  reach: number;
+  /** How far the whole cone slides from side to side. */
+  slide: number;
+  /** A side wind that pushes falling scoops, and a server that swings unevenly. */
+  wind: number;
+  jerky: boolean;
+}
+
+export const PARLORS: Parlor[] = [
+  { name: 'Corner parlor', note: 'Build a tower 8 scoops high.', goal: 8, speed: 1, reach: 1, slide: 0, wind: 0, jerky: false },
+  { name: 'Beach stand', note: '12 scoops, before they melt.', mood: 'dawn', goal: 12, speed: 1, reach: 1, slide: 0, wind: 0, jerky: false },
+  { name: 'Windy pier', note: 'The wind pushes your scoops to the right.', goal: 12, speed: 0.95, reach: 0.95, slide: 0, wind: 420, jerky: false },
+  { name: 'Ferris wheel', note: 'The server speeds up and slows down.', mood: 'dusk', goal: 14, speed: 0.9, reach: 1, slide: 0, wind: 0, jerky: true },
+  { name: 'Ice cream truck', note: 'The cone rolls from side to side.', goal: 14, speed: 0.85, reach: 0.9, slide: 26, wind: 0, jerky: false },
+  { name: 'Snowy market', note: 'A long swing in the snow.', mood: 'snow', goal: 16, speed: 1.05, reach: 1.15, slide: 0, wind: -300, jerky: false },
+  { name: 'Night fair', note: 'Uneven swings and a rolling cone.', mood: 'night', goal: 16, speed: 0.85, reach: 0.95, slide: 20, wind: 0, jerky: true },
+  { name: 'Storm on the pier', note: 'Strong wind. Drop early!', mood: 'storm', goal: 18, speed: 0.95, reach: 1, slide: 0, wind: 720, jerky: false },
+  { name: 'Roller coaster', note: 'Everything moves at once.', mood: 'dusk', goal: 20, speed: 0.95, reach: 1, slide: 34, wind: 200, jerky: true },
+  { name: 'To the moon', note: '25 scoops, all the way to the stars.', mood: 'night', goal: 25, speed: 1, reach: 1, slide: 14, wind: 0, jerky: false },
+];
+
+/** The place being played. */
+export let PARLOR = PARLORS[0];
+/** Switches to a place (a number from another device is made safe first) and says which one it is. */
+export function setParlor(i: number): number {
+  const n = Math.max(0, Math.min(PARLORS.length - 1, Math.floor(Number(i) || 0)));
+  PARLOR = PARLORS[n];
+  return n;
+}
 
 /** The world is 360 units wide on every device, so the swing is the same everywhere. */
 export const WW = 360;
@@ -22,7 +59,7 @@ const LEAN_MAX = 40;
 const COUNTDOWN = 3;
 export const LIVES = 3;
 /** Rounds with friends end after this many seconds, so nobody waits forever. */
-export const TIME_LIMIT = 90;
+export const TIME_LIMIT = 120;
 
 export interface Player {
   id: number;
@@ -202,6 +239,11 @@ export class Round {
     return this.stack.length ? this.stack[this.stack.length - 1].x : CX;
   }
 
+  /** Where the rolling cone has slid to. */
+  private get slide() {
+    return PARLOR.slide ? Math.sin(Math.max(0, this.t) * 1.1) * PARLOR.slide : 0;
+  }
+
   /** Mean sideways offset of the tower from the cone; past LEAN_MAX the top tips off. */
   get lean() {
     if (!this.stack.length) return 0;
@@ -215,7 +257,8 @@ export class Round {
 
   /** How fast the scoop swings: faster as the tower grows. */
   private speed() {
-    return Math.min(4.4, 1.55 + this.stack.length * 0.075);
+    const beat = PARLOR.jerky ? 1 + 0.55 * Math.sin(this.t * 2.3) : 1;
+    return Math.min(4.4, 1.55 + this.stack.length * 0.075) * PARLOR.speed * beat;
   }
 
   private deal() {
@@ -285,11 +328,13 @@ export class Round {
     if (this.status === 0) {
       if (this.mode === 'aim') {
         if (this.t >= 0) this.phase += this.speed() * dt;
-        c.x = CX + AMP * Math.sin(this.phase);
+        c.x = CX + AMP * PARLOR.reach * Math.sin(this.phase);
         c.y = this.topY + DROP_H;
       } else if (this.mode === 'fall') {
         c.vy -= G * dt;
         c.y += c.vy * dt;
+        // the wind takes hold the longer it falls
+        c.x += (PARLOR.wind * -c.vy * dt) / 2600;
         const land = this.topY + STEP;
         if (c.y <= land) this.land(land);
       } else if (this.mode === 'wait') {
@@ -325,6 +370,8 @@ export class Round {
 
   private land(y: number) {
     const c = this.cur;
+    // from here on, measure from the cone, wherever it has rolled to
+    c.x -= this.slide;
     const dx = c.x - this.topX;
     const adx = Math.abs(dx);
     if (adx > (this.stack.length ? STICK : CONE_W * 1.15)) {
@@ -337,6 +384,10 @@ export class Round {
     const x = perfect ? this.topX : c.x;
     const value = 1 + (perfect ? 1 : 0) + (c.gold ? 2 : 0);
     this.stack.push({ x, flavor: c.flavor, gold: c.gold, value });
+    if (this.best < PARLOR.goal && this.stack.length >= PARLOR.goal) {
+      sfx.win();
+      this.pop(CX, y + R * 3, 'You did it! Keep going!', '#7ae15a');
+    }
     this.best = Math.max(this.best, this.stack.length);
     this.shake = perfect ? 3 : 6;
     if (perfect) {
@@ -427,6 +478,7 @@ export class Round {
     const sh = this.shake ? (Math.random() - 0.5) * this.shake : 0;
     ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * (ox + sh * scale), dpr * ch);
     ctx.translate(0, -camB);
+    const slide = this.slide;
 
     // the counter
     const floorL = -ox / scale - 10,
@@ -446,7 +498,7 @@ export class Round {
     ctx.fillRect(floorL, 2, floorR - floorL, 2);
     ctx.fillStyle = 'rgba(60,40,40,0.35)';
     ctx.fillRect(floorL, -16, floorR - floorL, 2.5);
-    shadow(ctx, CX + 24, 1, 90, 8, 0.7);
+    shadow(ctx, CX + 24 + slide, 1, 90, 8, 0.7);
     // jars of toppings along the back
     for (let i = 0; i < 9; i++) {
       const jx = Math.floor(floorL / 90) * 90 + i * 90 + 20;
@@ -474,6 +526,8 @@ export class Round {
       ctx.fillRect(jx - 16, h, 32, 8);
     }
 
+    ctx.save();
+    ctx.translate(slide, 0);
     this.drawCone(ctx);
 
     // the tower, wobbling more the further it leans
@@ -483,6 +537,8 @@ export class Round {
       const k = (i + 1) / Math.max(1, this.stack.length);
       this.drawScoop(ctx, s.x + sway * k * Math.min(this.stack.length, 12) * 0.5, BASE_Y + i * STEP, s.flavor, s.gold, i);
     });
+
+    ctx.restore();
 
     // the next scoop and where it will land
     if (this.status === 0 && this.mode !== 'wait') {
@@ -543,12 +599,13 @@ export class Round {
     if (this.stack.length >= 5) {
       ctx.font = '800 16px system-ui, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      write(ctx, `${this.stack.length} 🍨`, WW - 30, -this.topY);
+      write(ctx, `${this.stack.length}/${PARLOR.goal} 🍨`, WW - 30, -this.topY);
     }
     ctx.restore();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     finish(ctx, cw, ch, 'rgba(255,240,214,0.2)', 0.36);
+    weather(ctx, cw, ch, performance.now() / 1000, PARLOR.mood, 0, 0.8);
     this.drawOverlay(ctx, cw, ch);
   }
 
