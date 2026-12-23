@@ -3,6 +3,7 @@
 // While it's open the game's animation is held still (one-player games stop; online games keep going for others).
 import type { GameEntry } from '../games/types';
 import { saveNow } from './account';
+import { musicFor, musicOn, setMusicOn } from './music';
 
 let box: HTMLElement | null = null;
 let forwarding = false;
@@ -77,6 +78,8 @@ function forwardEsc() {
   }
 }
 
+const musicLabel = () => (musicOn() ? '🎵 Music: on' : '🔇 Music: off');
+
 export function openEscMenu(entry: GameEntry, from: Window) {
   if (box) return;
   gameWin = from;
@@ -90,6 +93,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
       <button class="hub-btn" data-a="close">▶ Keep playing</button>
       <button class="hub-btn ghost" data-a="rules">📜 Rules</button>
       <button class="hub-btn ghost" data-a="save">💾 Save</button>
+      ${musicFor(entry.id) ? `<button class="hub-btn ghost" data-a="music">${musicLabel()}</button>` : ''}
       <button class="hub-btn ghost" data-a="game">⚙️ Game's own menu</button>
       <button class="hub-btn ghost esc-quit" data-a="quit">🚪 Quit to games</button>
     </div>
@@ -103,6 +107,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'close') closeEscMenu();
     else if (a === 'rules') { closeEscMenu(); openRulesFn?.(); }
+    else if (a === 'music') { setMusicOn(!musicOn()); t.closest('button')!.textContent = musicLabel(); }
     else if (a === 'game') { closeEscMenu(); forwardEsc(); }
     else if (a === 'quit') {
       // let the game save on its way out, like when the page closes
