@@ -523,7 +523,7 @@ export class Host {
       if (d < pd) { pd = d; prey = h; }
     }
     if (!prey) b.notice = 0;
-    if (this.prop && !prey && t >= p.mc + 3 && Math.random() < dt * 0.3) {
+    if (this.prop && !prey && t >= p.mc + 3 && Math.random() < dt * (others.some((h) => h.role === HIDER && h.blk && dist(h, p) < STOMP_R - 1) ? 0.7 : 0.1)) {
       this.morph(p, t);
       // a jumping crate is hard to miss
       const j = others.find((h) => h.role === HIDER && h.blk && dist(h, p) < STOMP_R);
@@ -543,6 +543,12 @@ export class Host {
     } else if ((!b.goal || b.path.length === 0) && t > b.think) {
       b.think = t + 0.5;
       b.target = -1;
+      // Prop Hunt: now and then a hunch takes them somewhere near a hider, or they'd never find anybody
+      const hunch = this.prop && Math.random() < 0.4 ? pickOne(others.filter((h) => h.role === HIDER && !(h.id === this.me && modOn('sneaky')))) : undefined;
+      if (hunch) for (let k = 0; k < 400; k++) {
+        const i = m.open[Math.floor(Math.random() * m.open.length)];
+        if (Math.hypot(i % m.w - hunch.x, ((i / m.w) | 0) - hunch.y) < 5) { this.botGo(p, b, i); return; }
+      }
       // wander toward somewhere random within 25 tiles
       for (let k = 0; k < 10; k++) {
         const i = m.open[Math.floor(Math.random() * m.open.length)];
@@ -588,6 +594,7 @@ export class Host {
   }
 }
 
+const pickOne = <T>(l: T[]): T | undefined => l[Math.floor(Math.random() * l.length)];
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function blockedAt(m: GameMap, x: number, y: number) {

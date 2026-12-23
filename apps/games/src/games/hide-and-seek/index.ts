@@ -589,7 +589,7 @@ const game: GameModule = {
       me.tp = -1;
       lastRole = -1;
       hudKey = '';
-      toast(touchMode ? 'Drag on the left side to walk around the lobby.' : 'Walk around with WASD or the arrow keys.');
+      if (invite) toast(touchMode ? 'Drag on the left side to walk around the lobby.' : 'Walk around with WASD or the arrow keys.');
       if (host && code && invite) setTimeout(() => void showInvite(), 300);
     }
 
