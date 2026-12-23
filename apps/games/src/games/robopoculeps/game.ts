@@ -16,6 +16,8 @@ export const CARDS: Card[] = [
   { id: 'lucky', icon: '🍀', name: 'Lucky digs', note: 'One more in ten of your digs gives you 5 at once.' },
   { id: 'vein', icon: '✨', name: 'Vein finder', note: 'Golden veins stay 10 seconds longer.', max: 3 },
 ];
+/** The shopkeeper gives you $1 this often (seconds), even with no robots. */
+const IDLE_EVERY = 4;
 /** Advanced mode: a golden vein pays this many times the ore's price, on the spot, for every dig. */
 const VEIN_PAYS = 8;
 
@@ -137,6 +139,7 @@ export class Game {
   particles: Particle[] = [];
   money = 0;
   earned = 0;
+  private idleT = 0;
   bag = emptyBag();
   tools: Tools = { belt: 0, grabber: 0, payer: 0, crate: 0, infa: 0, dynamite: 0 };
   unlocked = 0;
@@ -594,6 +597,14 @@ export class Game {
     if (advanced()) this.stepAdvanced(dt);
     this.stepBuildings(dt);
     this.stepAuto(dt);
+
+    // Tim: every clicker game always gives you idle income, even before you buy anything.
+    this.idleT += dt;
+    if (this.idleT >= IDLE_EVERY) {
+      this.idleT = 0;
+      this.money++;
+      this.earned++;
+    }
 
     for (let z = 0; z < 5; z++) {
       this.regrow[z] += dt;
