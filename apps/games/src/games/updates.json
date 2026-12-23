@@ -465,6 +465,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Zombie Invasion: cure one zombie a wave and it turns back into a person who helps you",
+    "pr": 649
+   },
+   {
+    "d": "2026-12-23",
     "t": "Zombie Invasion: see over the truck, fewer messages at once"
    },
    {
