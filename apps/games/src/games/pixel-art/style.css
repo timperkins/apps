@@ -68,3 +68,6 @@
   .pa-colors { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, 28px); grid-template-rows: none; width: 100%; gap: 4px; }
   .pa-swatch { width: 28px; height: 28px; }
 }
+/* where a friend is drawing on the same picture */
+.pa-friend { position: absolute; pointer-events: none; padding-left: 8px; font: 800 12px system-ui, sans-serif; color: var(--c); text-shadow: 0 0 3px #000, 0 1px 2px #000; white-space: nowrap; }
+.pa-friend::before { content: ''; position: absolute; left: -6px; top: -6px; width: 10px; height: 10px; border: 2px solid #000; border-radius: 50%; background: var(--c); }

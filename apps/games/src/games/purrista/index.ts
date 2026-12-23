@@ -4,6 +4,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
+import { drawJumper } from '../boing-up/jumper';
 import { CATS, CRITTERS, DECOR, DRINKS, SHIRTS, TABLE_COSTS, UPGRADES, WALLPAPERS, type CatKind, type Drink } from './data';
 import { ownMusic } from '../../hub/ownmusic';
 import {
@@ -277,6 +279,34 @@ const game: GameModule = {
       sfx.bell();
     }
 
+    // Friends hang out in your café while they run their own. They hop when they serve somebody, and every fifth
+    // drink a friend serves is on the house: it goes to your customer who has waited longest.
+    const friends = together<{ c: number }>(root, { game: GAME_ID, unit: ' ☕', mix: (_a, b) => b, onChange: () => friends.playing(true) });
+    friends.playing(true);
+    const hops = new Map<number, number>();
+    let helped = 0;
+    friends.listen<string>('served', (from) => { hops.set(from.id, 1); });
+    friends.listen('help', (from) => {
+      hops.set(from.id, 1);
+      const c = customers.filter((x) => x.state === 'wait').sort((a, b) => b.wait - a.wait)[0];
+      if (c) { serve(c); friends.say(`☕ ${from.name} served a customer for you!`); } else { addCoins(5); friends.say(`🪙 ${from.name} left you a 5 coin tip!`); }
+    });
+    const FRIEND_SPOTS = [230, 285, 700, 755, 645, 340, 810];
+    function friendItems(items: { y: number; f: () => void }[]) {
+      friends.score(S.served);
+      friends.share({ c: S.cats.length });
+      friends.others().forEach((o, i) => {
+        if (!o.view) return;
+        const hop = hops.get(o.id) ?? 0, x = FRIEND_SPOTS[i % 7], y = 338;
+        items.push({ y, f: () => {
+          ctx.save(); ctx.translate(x, y - Math.abs(Math.sin(hop * Math.PI * 2)) * 16);
+          drawJumper(ctx, o.char, 74, { facing: x < 480 ? 1 : -1, arms: hop > 0 ? 0.9 : 0.1, t: time });
+          ctx.restore();
+          nameTag(ctx, o, x, y - 88, 15);
+        } });
+      });
+    }
+
     function serve(c: Customer) {
       if (c.state !== 'wait') return;
       c.state = 'coming';
@@ -308,6 +338,7 @@ const game: GameModule = {
       if (has('tipjar')) n += 2;
       addCoins(n);
       S.served++;
+      friends.send(++helped % 5 ? 'served' : 'help');
       floaters.push({ x: sp.x, y: sp.y - 100, vy: -30, life: 1.6, kind: 'text', text: `+${n}${catNear ? ' 🐾' : ''}` });
       floaters.push({ x: sp.x, y: sp.y - 80, vy: -40, life: 1.2, kind: 'coin' });
       sfx.coin();
@@ -636,6 +667,7 @@ const game: GameModule = {
         const pose: CatPose = cat.petT > 0 ? 'purr' : cat.pose;
         items.push({ y: cat.y + 0.2, f: () => drawCat(ctx, cat.k, cat.x, cat.y, cat.dir, pose, cat.anim) });
       }
+      friendItems(items);
       items.sort((a, b) => a.y - b.y);
       for (const it of items) it.f();
       // cats up high are drawn over everything else
@@ -1027,6 +1059,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       save();
       recordBest(GAME_ID, 'Coins earned', S.earned);

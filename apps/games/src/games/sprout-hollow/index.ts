@@ -3,6 +3,9 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
+import { visits } from '../../net/visit';
+import { drawJumper } from '../boing-up/jumper';
 import { isMusicOff, isSoundOff, play, setMusicOff, setNight, setSoundOff, stopAudio, unlockAudio } from './audio';
 import { COLS, DAY_LENGTH, DECOR, PLANTS, ROWS, decorById, plantById, type DecorDef, type PlantDef } from './data';
 import { drawDecor, drawPlant, drawGlow, type Scene } from './render';
@@ -267,6 +270,83 @@ const game: GameModule = {
       const a = (S.clock / DAY_LENGTH) * Math.PI * 2;
       const v = Math.cos(a); // 1 at start (noon), -1 halfway (midnight)
       return clamp((0.25 - v) / 1.05, 0, 1);
+    }
+
+    // ---------- friends: everyone has their own garden, and can visit and help in each other's ----------
+    let kept: Tile[] | null = null; // your own garden while you visit
+    let leftAt = 0;
+    let spot = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2); // the last tile you touched: you stand there
+    const cleanTile = (t: Tile): Tile => {
+      const p = t?.plant, ok = p && PLANTS.some((d) => d.id === p.id);
+      return {
+        soil: !!t?.soil, wet: clamp(Number(t?.wet) || 0, 0, 1),
+        plant: ok ? { id: p.id, stage: clamp(Math.floor(Number(p.stage)) || 0, 0, 3), t: Math.max(0, Number(p.t) || 0), seed: Number(p.seed) || 0, pop: Number(p.pop) || 0 } : null,
+        decor: DECOR.some((d) => d.id === t?.decor) ? t.decor : null,
+      };
+    };
+    const friends = together<{ b: number; x: number; y: number }>(root, {
+      game: GAME_ID, unit: ' 🌸', mix: (a, b, f) => (a.b !== b.b ? b : { b: b.b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+      onChange: () => { friends.playing(true); plots.check(); },
+    });
+    friends.playing(true);
+    const plots = visits<{ b: number; x: number; y: number }, Tile[], [number, Tile][]>(friends, {
+      icon: '🌷', what: 'garden',
+      pack: () => kept ?? S.tiles,
+      show: (b) => {
+        if (!Array.isArray(b) || b.length !== COLS * ROWS) return false;
+        if (!kept) { kept = S.tiles; leftAt = Date.now(); }
+        S.tiles = b.map(cleanTile);
+        return true;
+      },
+      home: () => {
+        if (!kept) return;
+        S.tiles = kept; kept = null;
+        for (let k = clamp((Date.now() - leftAt) / 1000, 0, 1200); k > 0; k--) grow(1, true);
+      },
+      edit: (list, own) => {
+        const on = own && kept ? kept : S.tiles;
+        if (Array.isArray(list)) for (const [i, t] of list.slice(0, 9)) if (Number.isInteger(i) && i >= 0 && i < on.length) on[i] = cleanTile(t);
+      },
+    });
+    friends.listen<{ o: number; n: number }>('picked', (from, d) => {
+      const n = clamp(Math.round(Number(d?.n) || 0), 0, 500);
+      if (d?.o !== friends.me || !n) return;
+      S.petals += n;
+      updatePetals(true);
+      friends.say(`🌸 ${from.name} picked a flower in your garden: +${n} for you too!`);
+    });
+    const spots = new Map<number, { x: number; y: number }>();
+    /** Does what your tool does, and tells everyone in this garden which tiles changed. */
+    function doAct(i: number, first: boolean) {
+      const c = i % COLS, r = Math.floor(i / COLS), near: number[] = [];
+      for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (tileAt(x, y)) near.push(y * COLS + x);
+      const was = near.map((n) => JSON.stringify(S.tiles[n]));
+      const had = S.petals;
+      act(i, first);
+      spot = i;
+      const now = near.filter((n, k) => JSON.stringify(S.tiles[n]) !== was[k]);
+      if (now.length) plots.edit(now.map((n) => [n, S.tiles[n]]));
+      if (kept && S.petals > had) friends.send('picked', { o: plots.board, n: S.petals - had });
+    }
+    let syncT = 0;
+    function drawFriends(dt: number) {
+      // plants grow by themselves in every copy, so the owner's garden is sent again now and then
+      if ((syncT += dt) > 20) { syncT = 0; plots.push(); }
+      friends.score(S.petals);
+      friends.share({ b: plots.board, x: spot % COLS, y: Math.floor(spot / COLS) });
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.b !== plots.board) { spots.delete(o.id); continue; }
+        const p = spots.get(o.id) ?? { x: v.x, y: v.y };
+        const dx = v.x - p.x, dy = v.y - p.y, d = Math.hypot(dx, dy), go = Math.min(d, dt * 4);
+        if (d > 0.02) { p.x += (dx / d) * go; p.y += (dy / d) * go; }
+        spots.set(o.id, p);
+        const x = x0 + (p.x + 0.5) * T, y = y0 + (p.y + 0.95) * T;
+        ctx.save(); ctx.translate(x, y - (d > 0.05 ? Math.abs(Math.sin(time * 10)) * T * 0.08 : 0));
+        drawJumper(ctx, o.char, T * 1.15, { facing: dx < 0 ? -1 : 1, t: time });
+        ctx.restore();
+        nameTag(ctx, o, x, y - T * 1.3, Math.max(11, T * 0.24));
+      }
     }
 
     // ---------- actions ----------
@@ -917,7 +997,7 @@ const game: GameModule = {
       if (i < 0) return;
       dragging = true;
       canvas.setPointerCapture(e.pointerId);
-      act(i, true);
+      doAct(i, true);
     });
     canvas.addEventListener('pointermove', (e) => {
       const i = tileFromEvent(e);
@@ -925,7 +1005,7 @@ const game: GameModule = {
         hover = i;
         hoverT = 1;
       }
-      if (dragging && i >= 0) act(i, false);
+      if (dragging && i >= 0) doAct(i, false);
     });
     const end = () => {
       dragging = false;
@@ -951,7 +1031,7 @@ const game: GameModule = {
     // ---------- save ----------
     function save() {
       try {
-        const data: SaveData = { ...S, at: Date.now() };
+        const data: SaveData = { ...S, tiles: kept ?? S.tiles, at: Date.now() };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data, (k, v) => (k === 'pop' ? undefined : v)));
       } catch {
         /* storage full or private mode */
@@ -1019,6 +1099,7 @@ const game: GameModule = {
         save();
       }
       draw();
+      drawFriends(dt);
       raf = requestAnimationFrame(frame);
     };
 
@@ -1033,6 +1114,7 @@ const game: GameModule = {
     return () => {
       stopped = true;
       save();
+      friends.close();
       cancelAnimationFrame(raf);
       removeEventListener('keydown', onKey);
       removeEventListener('resize', resize);

@@ -5,13 +5,14 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { together } from '../../net/together';
 import { aimAt } from '../../hub/mods/aim';
 import { gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
 import { myJumper } from '../boing-up/jumper';
 import { close as closeAudio, isMuted, setMuted, sfx, unlock } from './audio';
 import { ARMS, BAGS, BOARDS, BUILDINGS, BUYABLE, CARDS, DISGUISE_COST, GOODS, HIRE_COST, KEEP, LOOT, MINE_STEPS, PICKS, PLAIN, RIVALS, SNACK_COST, STORES, STUFF, TICKET, TROOPS, WALL_COST, WEAPONS, type Good, type Kind, type Step, type Stuff, type TroopKind } from './data';
 import { CHEST_MAX, KT, type Built, type Make } from './kingdom';
-import { View } from './render';
+import { View, type Seen } from './render';
 import { cleanSave, MAX_LEAKS, newSave, Sim, type Ev, type Input } from './sim';
 
 const GAME_ID = 'diamond-mine', SAVE_KEY = 'diamond-mine-save-v1';
@@ -60,6 +61,29 @@ const game: GameModule = {
     const keys = new Set<string>();
     const inp: Input = { mx: 0, my: 0, ax: 1, ay: 0, hit: false };
     let mouse = { x: 0, y: 0, down: false }, hold = false, stickV = { x: 0, y: 0 }, bannerT = 0;
+
+    // ---------- friends ----------
+    // Everyone has their own mine and kingdom, and sees friends who are in the same place. When a friend sells a
+    // haul, a tenth of the money is slipped to you (never more than a tenth of what you ever made, plus 50).
+    const friends = together<Seen>(root, {
+      game: GAME_ID, format: (n) => `$${Math.floor(n).toLocaleString()}`, onChange: () => friends.playing(playing),
+      mix: (a, b, f) => (a.p !== b.p || Math.hypot(b.x - a.x, b.y - a.y) > 300 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    let sold = sim.s.earned, soldT = 0;
+    friends.listen<number>('sold', (from, n) => {
+      const tip = Math.floor(Math.min((Number(n) || 0) / 10, 50 + sim.s.earned / 10));
+      if (!playing || !(tip > 0)) return;
+      sim.s.money += tip;
+      friends.say(`💰 ${from.name} sold a haul and slipped you $${tip.toLocaleString()}!`);
+    });
+    function meetFriends(dt: number) {
+      friends.score(sim.s.earned);
+      view.friends = playing ? friends.others() : [];
+      if (!playing) { sold = sim.s.earned; return; }
+      const p = sim.p;
+      friends.share({ p: sim.place, x: Math.round(p.x), y: Math.round(p.y), f: p.fx < -0.05 ? -1 : 1, s: Math.round(p.step * 100) / 100, w: Math.round(Math.max(0, p.swing) * 100) / 100 });
+      if ((soldT += dt) > 4) { soldT = 0; const n = sim.s.earned - sold; sold = sim.s.earned; if (n >= 20) friends.send('sold', Math.round(n)); }
+    }
 
     // ---------- saving ----------
     const save = () => { if (playing || old) try { localStorage.setItem(SAVE_KEY, JSON.stringify(sim.toSave())); } catch { /* full or private */ } };
@@ -177,7 +201,7 @@ const game: GameModule = {
       if (!b) { if (e.target === over && playing) shut(); return; }
       unlock();
       const k = sim.k, pb = panel && 'b' in panel ? panel.b : null;
-      if (b === 'play') { playing = true; resetPerks(); recordStat(GAME_ID, 'Games played'); over.innerHTML = ''; over.classList.remove('on'); drawn = ''; view.moved(); wrap.classList.add('go'); return; }
+      if (b === 'play') { playing = true; friends.playing(true); resetPerks(); recordStat(GAME_ID, 'Games played'); over.innerHTML = ''; over.classList.remove('on'); drawn = ''; view.moved(); wrap.classList.add('go'); return; }
       if (b === 'close') { shut(); return; }
       if (b === 'reset') { if ((e.target as HTMLElement).dataset.sure) { localStorage.removeItem(SAVE_KEY); old = null; sim = new Sim(newSave()); soldSent = 0; view.moved(); building = null; palette = false; shut(); } else { (e.target as HTMLElement).dataset.sure = '1'; (e.target as HTMLElement).textContent = 'Really? You lose everything. Tap again to start over'; } return; }
       if (b === 'n-') sellN = Math.max(0, sellN - (sellN > 20 ? 5 : 1)); else if (b === 'n+') sellN = Math.min(sim.s.inv.diamond, sellN + (sellN >= 20 ? 5 : 1)); else if (b === 'nall') sellN = sim.s.inv.diamond;
@@ -314,6 +338,7 @@ const game: GameModule = {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (playing && !panel) { read(); let left = dt; while (left > 0) { const d = Math.min(left, 1 / 40); sim.step(d, inp); left -= d; } }
       events();
+      meetFriends(dt);
       view.draw(sim, dt);
       if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) banner.classList.remove('on'); }
       hudT -= dt; if (hudT <= 0) { hudT = 0.12; hud(); }
@@ -323,7 +348,7 @@ const game: GameModule = {
     if (import.meta.env.DEV || location.search.includes('dmtest')) (window as unknown as { __dm: unknown }).__dm = { sim: () => sim, view, open, inp };
 
     return () => {
-      cancelAnimationFrame(raf); save(); if (playing) best(); stopAim(); closeAudio();
+      cancelAnimationFrame(raf); friends.close(); save(); if (playing) best(); stopAim(); closeAudio();
       removeEventListener('keydown', onKey); removeEventListener('keyup', onUp); removeEventListener('blur', blur); removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', leave);
       root.innerHTML = '';
     };

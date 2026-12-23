@@ -10,6 +10,7 @@ import { Renderer } from './render';
 import { sfx, unlock, isMuted, setMuted, close as closeAudio } from './audio';
 import { getCharacter, characterSvg } from '../../hub/character';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 
 const BEST_KEY = 'greatest-hits-best';
 const SIDE_NAMES = ['north', 'east', 'south', 'west'];
@@ -73,6 +74,7 @@ const game: GameModule = {
 
     // ---------- screens ----------
     function showTitle() {
+      friends.playing(false);
       screen = 'title';
       buttons.hidden = true;
       const save = loadSave();
@@ -119,7 +121,50 @@ const game: GameModule = {
       </div>`;
     }
 
+    // Friends run around in your city too, each guarding their own Power Core. They blast monsters that come near
+    // them in your game, and when a friend survives a night you get gold.
+    const friends = together<{ x: number; y: number; d: number; b: number; a: number }>(root, {
+      game: GAME_ID, unit: ' 🌙',
+      mix: (a, b, f) => (Math.hypot(b.x - a.x, b.y - a.y) > 500 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen<number>('dawn', (from, n) => {
+      const night = Math.min(99, Math.max(1, Math.round(Number(n) || 1))), gold = 10 + night * 3;
+      if (!sim || screen === 'title' || screen === 'help') return;
+      sim.addGold(gold);
+      sfx('coin');
+      friends.say(`☀️ ${from.name} survived night ${night}! You get 🪙 ${gold}`);
+    });
+    friends.listen<string>('boss', (from, n) => { const b = BOSSES[n as keyof typeof BOSSES]; if (b) friends.say(`🏆 ${from.name} beat ${b.name}!`); });
+    const shots = new Map<number, number>();
+    function meetFriends(s: Sim, now: number, on: boolean) {
+      const p = s.player;
+      friends.score(s.wave - 1);
+      if (screen !== 'title' && screen !== 'help') friends.share({ x: Math.round(p.x), y: Math.round(p.y), d: p.dead ? 1 : 0, b: Math.round(p.body * 100) / 100, a: Math.round(p.aim * 100) / 100 });
+      const c = ren.ctx, z = ren.cam.zoom * ren.dpr;
+      c.save();
+      c.setTransform(z, 0, 0, z, (ren.w / 2) * ren.dpr - ren.cam.x * z, (ren.h / 2) * ren.dpr - ren.cam.y * z);
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.d) continue;
+        if (on && now > (shots.get(o.id) ?? 0)) {
+          let best = null, bd = 260 * 260;
+          for (const e of s.enemies) { const d = (e.x - v.x) ** 2 + (e.y - v.y) ** 2; if (d < bd) { bd = d; best = e; } }
+          if (best) {
+            shots.set(o.id, now + 600);
+            ren.beams.push({ x1: v.x, y1: v.y, x2: best.x, y2: best.y, c: o.color, life: 0.18 });
+            s.hurtEnemy(best, 6 + s.wave * 2, o.color);
+          }
+        }
+        c.globalAlpha = 0.9;
+        ren.drawTank(v.x, v.y, v.b, v.a, 0, false, s.t, 0);
+        c.globalAlpha = 1;
+        nameTag(c, o, v.x, v.y - 40, 14);
+      }
+      c.restore();
+    }
+
     function startGame(fromSave: SaveData | null) {
+      friends.playing(true);
       unlock();
       sim = fromSave ? Sim.load(fromSave) : new Sim();
       killsSent = sim.kills;
@@ -219,6 +264,7 @@ const game: GameModule = {
 
     function showOver() {
       if (!sim) return;
+      friends.playing(false);
       screen = 'over';
       buttons.hidden = true;
       const save = loadSave();
@@ -397,6 +443,7 @@ const game: GameModule = {
           case 'dawn': {
             sfx('dawn');
             ren.flashBanner(`☀️ You survived night ${ev.wave - 1}!`, `+${ev.bonus} gold. Spend it in the 🛒 Shop`, '#ffe082', 3.5);
+            friends.send('dawn', ev.wave - 1);
             const best = Number(localStorage.getItem(BEST_KEY) || 0);
             if (ev.wave - 1 > best) localStorage.setItem(BEST_KEY, String(ev.wave - 1));
             recordBest(GAME_ID, 'Most nights survived', ev.wave - 1);
@@ -406,7 +453,7 @@ const game: GameModule = {
             break;
           }
           case 'boss': sfx('boss'); ren.flashBanner(`⚠️ ${BOSSES[ev.kind].name}!`, BOSSES[ev.kind].special, '#ff8a80', 3.2); break;
-          case 'boss-dead': sfx('win'); ren.flashBanner(`🏆 You beat ${BOSSES[ev.kind].name}!`, 'It dropped a weapon!', '#ffd54f', 3.2); recordStat(GAME_ID, 'Giant monsters beaten'); break;
+          case 'boss-dead': friends.send('boss', ev.kind); sfx('win'); ren.flashBanner(`🏆 You beat ${BOSSES[ev.kind].name}!`, 'It dropped a weapon!', '#ffd54f', 3.2); recordStat(GAME_ID, 'Giant monsters beaten'); break;
           case 'mega': sfx('mega'); ren.flashBanner('🦖 MEGA MODE!', 'Stomp everything! Click or drag to smash', '#ff9800', 2.4); break;
           case 'mega-end': sfx('click'); break;
           case 'over':
@@ -469,6 +516,7 @@ const game: GameModule = {
       }
       const aim = touchMode ? { x: 0, y: 0 } : ren.toWorld(mouse.x, mouse.y);
       ren.draw(s, screen === 'play' || screen === 'title' || screen === 'help' ? dt : 0, { aimX: aim.x, aimY: aim.y, showAim: screen === 'play' && !touchMode && mouse.inside, touch: touchMode, hud: screen !== 'title' && screen !== 'help' });
+      if (screen !== 'title' && screen !== 'help') meetFriends(s, now, screen === 'play');
       if (screen === 'shop') {
         // keep the gold on the shop up to date (the mine keeps paying)
         const g = over.querySelector('.gh-gold');
@@ -483,6 +531,7 @@ const game: GameModule = {
     void WEAPONS; void paused;
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       save();
       window.removeEventListener('resize', resize);
       window.removeEventListener('keydown', onKey);

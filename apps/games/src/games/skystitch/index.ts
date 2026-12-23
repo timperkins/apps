@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { SHAPES, edgeKey, shapeSvg, type Shape } from './shapes';
 import { chime, finish, isMuted, nope, setMuted, tap, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
+import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const SAVE_KEY = 'skystitch-found-v1';
@@ -85,6 +86,41 @@ const game: GameModule = {
     let night = 0, nightMax = 0, prev = 0;
     let raf = 0;
     let box = { x: 0, y: 0, s: 1 };
+
+    // Friends on the same picture stitch it together: every line one of you finds shows up for all of you.
+    const friends = together<{ l: number; x: number; y: number; a: number }>(root, {
+      game: 'skystitch', unit: ' ✨',
+      mix: (a, b, f) => (a.l !== b.l ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+      onChange: () => friends.playing(true),
+    });
+    friends.playing(true);
+    friends.listen<number>('here', (_from, l) => {
+      if (level && l === levelIdx && !completeAt && done.size) friends.send('lines', { l, k: [...done.keys()] });
+    });
+    friends.listen<{ l: number; k: string[] }>('lines', (from, d) => {
+      if (!level || !d || d.l !== levelIdx || completeAt || !Array.isArray(d.k)) return;
+      let fresh = 0;
+      for (const [a, b] of level.lines) {
+        const k = edgeKey(a, b);
+        if (done.has(k) || !d.k.includes(k)) continue;
+        done.set(k, performance.now() + fresh++ * 90);
+        if (hint && edgeKey(hint.a, hint.b) === k) hint = null;
+        for (const i of [a, b]) burst(sx(stars[i].x), sy(stars[i].y), 5);
+      }
+      if (!fresh) return;
+      chime(done.size - 1);
+      renderHud();
+      if (done.size === level.lines.length) { friends.say(`You and ${from.name} finished it together!`); complete(); }
+    });
+    /** A friend in the middle of a picture, if there is one. */
+    const buddy = () => friends.others().find((f) => f.view && f.view.l >= 0 && SHAPES[f.view.l]);
+    let buddyShown = '';
+    function buddyButton() {
+      const b = ui.querySelector<HTMLButtonElement>('.sk-buddy');
+      if (!b) return;
+      const f = buddy(), s = f ? `👥 Help ${f.name}` : '';
+      if (s !== buddyShown || b.hidden === !!s) { buddyShown = s; b.textContent = s; b.hidden = !s; }
+    }
 
     // ---------- sizing and the painted background ----------
     function resize() {
@@ -196,6 +232,7 @@ const game: GameModule = {
       done = new Map(); fades = []; sparks = []; hint = null;
       selected = -1; dragging = false; completeAt = 0;
       renderHud();
+      friends.send('here', i);
     }
 
     function starAt(px: number, py: number) {
@@ -219,6 +256,7 @@ const game: GameModule = {
         const k = edgeKey(a, b);
         if (!done.has(k)) {
           done.set(k, performance.now());
+          friends.send('lines', { l: levelIdx, k: [k] });
           chime(done.size - 1);
           if (hint && edgeKey(hint.a, hint.b) === k) hint = null;
           for (const i of [a, b]) burst(sx(stars[i].x), sy(stars[i].y), 6);
@@ -303,6 +341,7 @@ const game: GameModule = {
           <h1>Skystitch</h1>
           <p class="sk-sub">Join the stars and find the pictures hiding in the night sky.</p>
           <button class="sk-btn sk-play" data-b="play">${found.size === 0 ? '✨ Start stargazing' : next < 0 ? '✨ Play again' : '✨ Keep stargazing'}</button>
+          <button class="sk-btn alt sk-buddy" data-b="buddy" hidden></button>
           <p class="sk-count">${found.size} of ${SHAPES.length} pictures found${found.size === SHAPES.length ? ' · the whole sky is stitched! 🌙' : ''}</p>
           <div class="sk-grid">
             ${SHAPES.map((s, i) => `
@@ -394,6 +433,7 @@ const game: GameModule = {
       else if (b === 'exit') onExit();
       else if (b === 'menu') menu();
       else if (b === 'play') { const n = SHAPES.findIndex((s) => !found.has(s.id)); startLevel(n < 0 ? 0 : n); }
+      else if (b === 'buddy') { const f = buddy(); if (f) startLevel(Math.round(f.view!.l)); }
       else if (b === 'next') startLevel((levelIdx + 1) % SHAPES.length);
       else if (b === 'hint') giveHint();
       else if (b === 'mute') { setMuted(!isMuted()); t.textContent = isMuted() ? '🔇' : '🔊'; }
@@ -421,7 +461,19 @@ const game: GameModule = {
       drawShootingStar(now);
 
       nightTick(Math.min(0.1, (now - prev) / 1000)); prev = now;
-      if (level) drawLevel(now, tsec);
+      friends.score(found.size);
+      friends.share({ l: level && !completeAt ? levelIdx : -1, x: ((pointer.x - box.x) / box.s) * 10, y: ((pointer.y - box.y) / box.s) * 10, a: selected });
+      if (level) drawLevel(now, tsec); else buddyButton();
+      if (level && !completeAt) for (const f of friends.others()) {
+        const v = f.view;
+        if (!v || v.l !== levelIdx) continue;
+        const x = sx(v.x), y = sy(v.y), s = stars[v.a];
+        if (s) { g.strokeStyle = f.color; g.globalAlpha = 0.6; g.lineWidth = 2; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(sx(s.x), sy(s.y)); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
+        g.globalAlpha = 0.9; g.fillStyle = f.color;
+        g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+        nameTag(g, f, x, y - 12);
+      }
       drawSparks(now);
     }
 
@@ -592,6 +644,7 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     return () => {
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

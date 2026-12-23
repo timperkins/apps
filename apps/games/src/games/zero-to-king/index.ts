@@ -4,6 +4,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
+import { drawJumper } from '../boing-up/jumper';
 import { makeSounds } from './audio';
 import { ASKS, BUY_AT, CASTLES, CASTLE_PEOPLE, KINGDOMS, RANKS, SHOP, kingdom, sizeOf, type ItemId, type KId } from './data';
 import { draw, dropPics, lookNow, type Bit, type Cam, type Word } from './render';
@@ -54,6 +56,40 @@ const game: GameModule = {
     const keys = new Set<string>();
     let drag: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
     let kept = { caught: G.s.caught, favors: G.s.favors };
+
+    // Friends walk around the same village and kingdoms, each on their own way to the crown.
+    // A favor one of you does makes everyone nearby more coins.
+    const friends = together<{ p: string; x: number; y: number; f: number; r: number }>(root, {
+      game: ID, unit: ' 👑', onChange: () => friends.playing(true),
+      mix: (a, b, f) => (a.p !== b.p || Math.hypot(b.x - a.x, b.y - a.y) > 300 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.playing(true);
+    friends.listen<{ p: string }>('favor', (from, d) => {
+      if (!playing || d?.p !== G.place) return;
+      G.s.coins += 3;
+      friends.say(`🪙 ${from.name} did a favor and shared 3 coins with you!`);
+    });
+    const crowned = new Set<number>();
+    let favors = G.s.favors;
+    const drawFriends = () => {
+      friends.score(Math.round(G.pop));
+      friends.share({ p: G.place, x: Math.round(G.p.x), y: Math.round(G.p.y), f: G.p.face, r: G.s.rank });
+      if (G.s.favors > favors) friends.send('favor', { p: G.place });
+      favors = G.s.favors;
+      c.save();
+      c.setTransform((cv.width / W) * cam.s, 0, 0, (cv.height / H) * cam.s, (-cam.x * cam.s * cv.width) / W, (-cam.y * cam.s * cv.height) / H);
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const top = v.r >= RANKS.length - 1;
+        if (top && !crowned.has(o.id)) { crowned.add(o.id); friends.say(`👑 ${o.name} is a ${RANKS[RANKS.length - 1].name}!`); }
+        if (v.p !== G.place) continue;
+        c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.ellipse(v.x, v.y, 15, 5, 0, 0, 7); c.fill();
+        c.save(); c.translate(v.x, v.y); drawJumper(c, o.char, 54, { facing: v.f < 0 ? -1 : 1, t: T }); c.restore();
+        nameTag(c, o, v.x, v.y - 66, 13);
+      }
+      c.restore();
+    };
 
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(G.s)); } catch { /* private mode */ } };
     const stats = () => {
@@ -220,6 +256,7 @@ const game: GameModule = {
       if (bigT > 0) { if ((bigT -= dt) <= 0) big.classList.remove('show'); } else if (queue.length && !isOpen()) { const q = queue.shift()!; big.firstElementChild!.textContent = q.s; big.lastElementChild!.textContent = q.sub; big.classList.add('show'); bigT = queue.length ? 1.6 : 2.6; }
       const a = aim(), f = Math.min(1, dt * 7); cam.x += (a.x - cam.x) * f; cam.y += (a.y - cam.y) * f; shake *= 1 - Math.min(1, dt * 9);
       draw(c, G, { x: cam.x + (Math.random() - 0.5) * shake, y: cam.y + (Math.random() - 0.5) * shake, s: cam.s }, W, H, T, bits, words, me);
+      drawFriends();
       hud();
     };
     const leave = () => { if (G.s.t > 1) { save(); stats(); } };
@@ -230,7 +267,7 @@ const game: GameModule = {
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('zktest')) (window as unknown as Record<string, unknown>).__zk = { get G() { return G; }, snap, won };
     function stop() {
       if (dead) return;
-      dead = true; cancelAnimationFrame(raf); leave(); ro.disconnect(); snd.close(); dropPics();
+      dead = true; friends.close(); cancelAnimationFrame(raf); leave(); ro.disconnect(); snd.close(); dropPics();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide);
       wrap.remove();
     }

@@ -5,6 +5,7 @@ import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { ENEMIES, ENEMY_ORDER, LAST_WAVE, MAPS, ORBS, TILE, TOWER, TOWERS, WORLD_H, WORLD_W, waveGroups, type MapDef, type TowerId } from './data';
 import { Game, towerStats } from './sim';
 import { drawBackground, enemyIcon, render, towerIcon, type UiState } from './render';
@@ -58,7 +59,35 @@ const game: GameModule = {
     const icons = Object.fromEntries(TOWERS.map((t) => [t.id, towerIcon(t.id)])) as Record<TowerId, string>;
 
     // ---------- Title screen ----------
+    // Friends each guard their own orbs. You see where friends on your map are pointing, a cleared wave sends everybody
+    // coins.
+    const friends = together<{ m: number; x: number; y: number }>(root, {
+      game: GAME_ID, format: (n) => `wave ${Math.floor(n)}`,
+      mix: (a, b, f) => (a.m !== b.m ? b : { m: b.m, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    let point = { x: -1, y: -1 };
+    friends.listen<number>('cleared', (from, n) => {
+      if (!g || g.phase === 'won' || g.phase === 'lost') return;
+      const coins = 10 + Math.min(60, Math.max(0, Math.round(Number(n) || 0)));
+      g.coins += coins;
+      friends.say(`🪙 ${from.name} cleared wave ${Math.round(Number(n) || 0)}! You get ${coins} coins`);
+    });
+    function drawFriends() {
+      if (!g) return;
+      friends.score(g.wave);
+      friends.share({ m: MAPS.indexOf(g.map), x: Math.round(point.x), y: Math.round(point.y) });
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || MAPS[v.m] !== g.map || v.x < 0) continue;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = o.color; ctx.strokeStyle = '#1a1030'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + 5, v.y + 17); ctx.lineTo(v.x + 9, v.y + 10); ctx.lineTo(v.x + 17, v.y + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 1;
+        nameTag(ctx, o, v.x + 10, v.y - 5, 13);
+      }
+    }
+
     function title() {
+      friends.playing(false);
       stop();
       g = null;
       ui.placing = null;
@@ -130,6 +159,7 @@ const game: GameModule = {
       ui.placing = null;
       ui.selected = null;
       recordStat(GAME_ID, 'Games played');
+      friends.playing(true);
       buildScreen();
       last = performance.now();
       raf = requestAnimationFrame(loop);
@@ -212,6 +242,7 @@ const game: GameModule = {
       const r = canvas.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * WORLD_W;
       const y = ((e.clientY - r.top) / r.height) * WORLD_H;
+      point = { x, y };
       return { x, y, col: Math.floor(x / TILE), row: Math.floor(y / TILE) };
     }
 
@@ -402,6 +433,7 @@ const game: GameModule = {
       recordBest(GAME_ID, 'Best wave', reached);
       if (e === 'cleared') {
         if (autoWave) autoTimer = 2;
+        friends.send('cleared', g.wave);
         refreshButtons();
         return;
       }
@@ -422,6 +454,7 @@ const game: GameModule = {
           ['Pick another map', () => title()],
         ]);
       } else {
+        friends.playing(false);
         overlay(`<h2>The thieves got every orb!</h2><p>You made it through ${reached} wave${reached === 1 ? '' : 's'} on ${m.name}.</p>`, [
           ['Try again', () => g && start(g.map), 'go'],
           ['Pick another map', () => title()],
@@ -451,6 +484,7 @@ const game: GameModule = {
       }
       ctx.setTransform(view.s, 0, 0, view.s, 0, 0);
       render(ctx, g, bg, ui);
+      drawFriends();
       if (paused) {
         ctx.fillStyle = 'rgba(20,10,40,.25)';
         ctx.fillRect(0, 0, WORLD_W, WORLD_H);
@@ -507,6 +541,7 @@ const game: GameModule = {
 
     return () => {
       stop();
+      friends.close();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', resize);
       root.innerHTML = '';
