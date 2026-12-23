@@ -1,5 +1,7 @@
-// A small blocky toy person for the 2D games that draw their own people: square head, block body,
-// block arms and legs. Everything is drawn from the feet up, so it can stand anywhere at any size.
+// A small blocky person for the 2D games that draw their own people, the same short and chunky kind as My Character's:
+// a big square head with two-tone eyes and thick brows, a block body with cuffs, square fists and big sneakers. Everything is drawn from the feet up, so it can stand anywhere at any size.
+
+import { browOf, cloth, faceOf, type Character } from './character';
 
 export interface BlockyLook {
   skin: string;
@@ -10,10 +12,17 @@ export interface BlockyLook {
   style?: 'short' | 'long' | 'bun' | 'curly' | 'spiky' | 'bald' | 'none';
   hat?: string;
   /** Hat shape: a cap with a peak, or a helmet or hood that wraps the head. */
-  hatKind?: 'cap' | 'helmet' | 'hood' | 'top';
+  hatKind?: 'cap' | 'helmet' | 'hood' | 'top' | 'beanie' | 'brim' | 'crown' | 'party';
   /** A stripe across the shirt. */
   trim?: string;
-  glasses?: boolean;
+  glasses?: boolean | 'sun';
+  /** Bare legs under shorts or a skirt. */
+  shorts?: boolean;
+  /** Sleeves: short unless you say so. */
+  sleeves?: 'long' | 'none';
+  cape?: string;
+  /** happy, cool, grin or calm. Left out, it goes with their hair and skin. */
+  face?: string;
 }
 
 export interface BlockyPose {
@@ -25,6 +34,14 @@ export interface BlockyPose {
   step?: number;
   /** Arms up, 0 to 1. */
   arms?: number;
+  /** Knees bent, 0 to 1 (landing). */
+  squash?: number;
+  /** Sitting (riding something): the legs fold forward and the seat is at (x, y). */
+  sit?: boolean;
+  /** Knocked out: X eyes. */
+  ko?: boolean;
+  /** How far the cape blows out, -1 to 1. */
+  wind?: number;
   /** Leave out the shadow on the floor. */
   noShadow?: boolean;
 }
@@ -43,6 +60,20 @@ function tone(hex: string, f: number): string {
     cache.set(key, v);
   }
   return v;
+}
+
+const STYLES: Record<string, BlockyLook['style']> = { short: 'short', spiky: 'spiky', long: 'long', ponytail: 'bun', afro: 'curly', wavy: 'curly', curly: 'curly', none: 'none' };
+const HATS: Record<string, BlockyLook['hatKind']> = { cap: 'cap', beanie: 'beanie', top: 'top', pirate: 'brim', cowboy: 'brim', crown: 'crown', party: 'party' };
+
+/** Someone from My Character as a small blocky person, for 2D games: drawBlocky(c, x, y, h, lookOf(getCharacter())). */
+export function lookOf(c: Character): BlockyLook {
+  return {
+    skin: c.skin, hair: c.hairColor, shirt: cloth(c.shirtColor), pants: cloth(c.pantsColor), shoes: cloth(c.shoes), style: STYLES[c.hair] ?? 'short',
+    hat: c.hat === 'none' ? undefined : c.hat === 'pirate' ? '#26222e' : c.hatColor, hatKind: HATS[c.hat],
+    trim: c.shirt === 'stripes' ? '#f7f4ec' : undefined, glasses: c.glasses === 'sun' ? 'sun' : c.glasses === 'round',
+    shorts: c.pants === 'shorts' || c.pants === 'skirt', sleeves: c.shirt === 'tank' ? 'none' : c.shirt === 'hoodie' || c.shirt === 'jacket' || c.shirt === 'suit' ? 'long' : undefined,
+    cape: c.cape === 'none' ? undefined : c.capeColor, face: c.face,
+  };
 }
 
 /** Draws a person with its feet at (x, y), `h` tall from feet to the top of the head. */
@@ -74,87 +105,161 @@ export function drawBlocky(c: CanvasRenderingContext2D, x: number, y: number, h:
     c.ellipse(0, 0, 11, 3.6, 0, 0, Math.PI * 2);
     c.fill();
   }
-  const bob = -Math.abs(step) * 0.8;
-  // legs
-  for (const s of [-1, 1]) {
-    const up = Math.max(0, step * s) * 2.6;
-    block(s < 0 ? -6 : 0.4, -12, 5.6, 10.5 - up, l.pants, 0.6);
-    box(s < 0 ? -6.4 : 0.2, -2.6 - up, 6.2, 2.6, l.shoes ?? '#2b2530', 0.8);
+  const squash = Math.max(0, Math.min(1, p.squash ?? 0)) * 6;
+  const bob = -Math.abs(step) * 0.8 + squash + (p.sit ? 11 : 0);
+  const shoes = l.shoes ?? '#2b2530', sole = tone('#f4f1ea', 0);
+  if (l.cape && !back) {
+    const w = (p.wind ?? 0) * 6, y = bob - 1.4;
+    c.fillStyle = tone(l.cape, -0.12);
+    c.beginPath(); c.moveTo(-7, y - 23); c.lineTo(7, y - 23); c.lineTo(9.5 + w, y - 6); c.lineTo(-9.5 + w, y - 6); c.fill();
   }
-  c.translate(0, bob);
+  // legs: loose trousers with a cuff, and big sneakers
+  if (p.sit) for (const s of [-1, 1]) {
+    const x = s * 3.4 + look * 3;
+    block(x - 3, -2.4, 6, 4.6, l.pants, 1.2);
+    if (l.shorts) box(x - 2.2, 1.6, 4.4, 2.4, l.skin, 0.5);
+    box(x - 3.4 + look, 3, 6.8, 3.6, shoes, 1.4);
+    box(x - 3.6 + look, 5.6, 7.2, 1.4, sole, 0.6);
+  }
+  else for (const s of [-1, 1]) {
+    const up = Math.max(0, step * s) * 2.6, x = s < 0 ? -6.7 : 0.3;
+    const legH = Math.max(3, 10 - up - squash), cuff = l.shorts ? -8.6 + squash * 0.7 : -4.9;
+    block(x, -3 - up - legH, 6.4, legH, l.shorts ? l.skin : l.pants, 0.7);
+    if (l.shorts) block(x, -13 + squash, 6.4, Math.max(1.5, 5 - squash * 0.4), l.pants, 0.7);
+    box(x - 0.3, cuff - up, 7, 1.6, tone(l.pants, -0.22), 0.6);
+    box(x - 0.6, -3.9 - up, 7.4, 3.2, shoes, 1.4);
+    box(x - 0.9, -1.4 - up, 8, 1.6, sole, 0.6);
+  }
+  c.translate(0, bob - 1.4);
   // arms, on their shoulders
   for (const s of [-1, 1]) {
     c.save();
-    c.translate(s * 8.9, -23.5);
-    c.rotate(-s * (0.08 + arms * 2.6) + (arms ? 0 : step * 0.35));
-    block(-2.1, 0, 4.2, 6.5, l.shirt, 0.8);
-    box(-1.9, 6.2, 3.8, 5.2, l.skin, 1);
+    c.translate(s * 9.2, -22.4);
+    c.rotate(-s * (0.1 + arms * 2.6) + (arms ? 0 : step * 0.35));
+    box(-2.1, 4, 4.2, 5, l.skin, 1);
+    if (l.sleeves !== 'none') {
+      const cuff = l.sleeves === 'long' ? 7.4 : 4.9;
+      block(-2.7, 0, 5.4, cuff + 0.9, l.shirt, 1.5);
+      box(-2.9, cuff, 5.8, 1.5, tone(l.shirt, -0.22), 0.6);
+    } else block(-2.3, 0, 4.6, 7, l.skin, 1.5);
+    block(-2.6, 7.6, 5.2, 4.6, l.skin, 1.4);
     c.restore();
   }
   // body
-  if (style === 'long' && !back) box(-8.2, -34, 16.4, 13, tone(l.hair, -0.15), 1.5);
-  block(-6.9, -24.4, 13.8, 13.2, l.shirt, 1.2);
-  if (l.trim) box(-6.9, -17.6, 13.8, 2.2, l.trim, 0);
-  box(-6.9, -12.6, 13.8, 1.8, tone(l.pants, -0.25), 0);
-  // head
-  block(-7.4, -39.4, 14.8, 14.4, l.skin, 2);
+  if (style === 'long' && !back) box(-8.7, -34, 17.4, 15, tone(l.hair, -0.18), 2.2);
+  block(-7.3, -23.6, 14.6, 12.6, l.shirt, 1.5);
+  if (l.trim) box(-7.3, -17.4, 14.6, 2.2, l.trim, 0);
+  box(-7.4, -12.4, 14.8, 1.7, tone(l.shirt, -0.22), 0.6);
+  if (!back) box(-3.6, -24.2, 7.2, 1.7, tone(l.shirt, -0.22), 0.7);
+  // head, with ears
+  c.translate(0, -24); c.scale(0.91, 0.91); c.translate(0, 24);
+  const hc = l.hair;
+  for (const s of [-1, 1]) if (s * look < 0.5) box(s * 8.7 - 1.2, -33.2, 2.4, 3.8, tone(l.skin, s > 0 ? -0.18 : -0.06), 1);
+  block(-8.6, -39.4, 17.2, 15.4, l.skin, 2.8);
   if (!back) {
-    const e = look * 2.4;
+    const { mood, iris } = faceOf({ skin: l.skin, hair: style, hairColor: hc, face: l.face });
+    const e = look * 2.6, cool = mood === 'cool';
     for (const s of [-1, 1]) {
-      box(e + s * 3.1 - 1.2, -33.4, 2.4, 3.4, '#241a26', 0.8);
-      box(e + s * 3.1 - 0.8, -33, 0.9, 1.1, '#ffffff', 0.4);
+      const ex = e + s * 3.8, top = cool ? -32.6 : -33.8;
+      if (p.ko) {
+        c.strokeStyle = '#231a2b'; c.lineWidth = 1.2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(ex - 1.6, -33); c.lineTo(ex + 1.6, -29.8); c.moveTo(ex + 1.6, -33); c.lineTo(ex - 1.6, -29.8); c.stroke();
+        continue;
+      }
+      box(ex - 1.7, top, 3.4, -28.8 - top, '#231a2b', 1.3);
+      box(ex - 1.1, -31.1, 2.2, 1.8, iris, 0.8);
+      box(ex - 1.1, top + 0.5, 1.2, 1.3, '#ffffff', 0.5);
+      c.save();
+      c.translate(ex, (cool ? -33.4 : -35) - (mood === 'grin' && s > 0 ? 0.6 : 0));
+      c.rotate(s * (cool ? -0.24 : 0));
+      box(-2.1, -0.6, 4.2, 1.2, browOf({ skin: l.skin, hairColor: hc }), 0.4);
+      c.restore();
     }
-    c.strokeStyle = tone(l.skin, -0.5);
+    box(e - 0.9, -29.3, 1.8, 1.1, tone(l.skin, -0.2), 0.5);
     c.lineWidth = 0.9;
+    c.lineCap = 'round';
+    c.strokeStyle = c.fillStyle = '#5b2430';
     c.beginPath();
-    c.moveTo(e - 1.8, -28.4);
-    c.quadraticCurveTo(e, -27, e + 1.8, -28.4);
-    c.stroke();
-    if (l.glasses) {
+    if (mood === 'happy' || mood === 'grin') {
+      const w = mood === 'grin' ? 3 : 2.3;
+      c.moveTo(e - w, -27.7);
+      c.lineTo(e + w, -27.7);
+      c.quadraticCurveTo(e + w, -25, e, -25);
+      c.quadraticCurveTo(e - w, -25, e - w, -27.7);
+      c.fill();
+      box(e - w + 0.5, -27.4, w * 2 - 1, mood === 'grin' ? 1.2 : 0.8, '#fffaf0', 0.3);
+    } else if (cool) {
+      c.moveTo(e - 1.4, -26.4); c.lineTo(e + 1.2, -26.5); c.lineTo(e + 2.6, -27.6);
+      c.stroke();
+    } else {
+      c.moveTo(e - 1.8, -27.2); c.quadraticCurveTo(e, -25.6, e + 1.8, -27.2);
+      c.stroke();
+    }
+    if (l.glasses === 'sun') { for (const s of [-1, 1]) box(e + s * 3.8 - 3.2, -34, 6.4, 4.6, '#1b1a22', 1.5); box(e - 1.5, -33.6, 3, 1.4, '#1b1a22', 0); }
+    else if (l.glasses) {
       c.strokeStyle = '#16141a';
-      c.lineWidth = 0.9;
-      c.strokeRect(e - 5.4, -34, 4.6, 4.6);
-      c.strokeRect(e + 0.8, -34, 4.6, 4.6);
-      c.beginPath(); c.moveTo(e - 0.8, -32); c.lineTo(e + 0.8, -32); c.stroke();
+      for (const s of [-1, 1]) { c.beginPath(); c.roundRect(e + s * 3.8 - 2.9, -34.2, 5.8, 5.9, 2); c.stroke(); }
+      c.beginPath(); c.moveTo(e - 0.9, -31.6); c.lineTo(e + 0.9, -31.6); c.stroke();
     }
   }
-  // hair
-  const hc = l.hair;
+  // hair: thick overlapping blocks
   if (style !== 'none' && style !== 'bald') {
-    if (back) box(-8, -40.4, 16, style === 'long' ? 20 : 12.5, hc, 2);
+    const hi = tone(hc, 0.14), lo = tone(hc, -0.15);
+    if (back) box(-9.3, -40.8, 18.6, style === 'long' ? 21 : 12.5, hc, 2.6);
     else {
-      box(-8, -40.6, 16, 4.6, hc, 1.6);
-      box(-8, -38, 2.2, 6, hc, 0.6);
-      box(5.8, -38, 2.2, 6, tone(hc, -0.15), 0.6);
-      if (style === 'long') { box(-8.4, -38, 2.6, 15, hc, 1); box(5.8, -38, 2.6, 15, tone(hc, -0.15), 1); }
+      box(-9.3, -40.8, 18.6, 5.4, hc, 2.2);
+      box(-9.3, -38.6, 2.2, 5.6, hc, 0.8);
+      box(7.1, -38.6, 2.2, 5.6, lo, 0.8);
+      if (style === 'long') { box(-9.7, -38, 2.8, 17, hc, 1.2); box(6.9, -38, 2.8, 17, lo, 1.2); }
+      if (style !== 'curly') { // a fringe swept to one side
+        const lock = (x: number, w: number, turn: number, col: string) => { c.save(); c.translate(x, -37.2); c.rotate(turn); box(-w / 2, -2.2, w, 4.2, col, 1.4); c.restore(); };
+        lock(5.8, 6, 0.28, hc);
+        lock(-4.2, 8.6, -0.1, hc);
+        lock(1.6, 7, 0.08, hi);
+      }
     }
-    box(-6.4, -40.4, 9, 1, tone(hc, 0.22), 0.5);
-    if (style === 'bun') box(-3.2, -45, 6.4, 5.4, hc, 1.4);
-    if (style === 'curly') for (let i = 0; i < 5; i++) box(-9 + i * 3.7, -43 + (i % 2), 4.4, 4.4, i % 2 ? tone(hc, 0.1) : hc, 1.4);
+    if (style === 'short') box(-5.6, -42.6, 11.6, 3.4, back ? hi : hc, 1.4);
+    if (style === 'bun') { box(-3.8, -45.8, 7.6, 6.2, hc, 2); box(-2.6, -45.4, 3.6, 1, hi, 0.5); }
+    if (style === 'curly') for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) box(-10.2 + i * 4 + k * 0.4, (k ? -39.6 : -43.4) + (i % 2) * 1.2, 5, 4.8, (i + k) % 2 ? hi : hc, 1.8);
     if (style === 'spiky') {
-      c.fillStyle = hc;
-      c.beginPath();
-      for (let i = 0; i < 4; i++) { c.moveTo(-8 + i * 4, -39.6); c.lineTo(-5.6 + i * 4, -45.4); c.lineTo(-4 + i * 4, -39.6); }
-      c.fill();
+      for (const [x, tx, ty, col] of [[-5.6, -8.6, -45, hc], [5.6, 8.6, -45, lo], [0, 0, -46.4, hi]] as const) {
+        c.fillStyle = col;
+        c.beginPath(); c.moveTo(x - 3.8, -39.4); c.lineTo(tx - 0.7, ty); c.lineTo(tx + 0.7, ty); c.lineTo(x + 3.8, -39.4); c.fill();
+      }
     }
   } else if (style === 'bald' && !back) {
-    box(-4.6, -27.6, 9.2, 3.4, hc, 1); // a beard instead
+    box(-5.6, -26.6, 11.2, 4, hc, 1.4); // a beard instead
   }
   // hats
   if (l.hat) {
     const k = l.hatKind ?? 'cap';
     if (k === 'cap') {
-      block(-8.2, -43, 16.4, 6, l.hat, 1.6);
-      if (!back) box(-6 + look * 5, -38, 12, 1.8, tone(l.hat, -0.25), 0.8);
+      block(-9.6, -43.4, 19.2, 7, l.hat, 2.6);
+      if (!back) box(-7 + look * 5, -37.6, 14, 2, tone(l.hat, -0.25), 0.8);
     } else if (k === 'helmet') {
-      block(-8.6, -43, 17.2, 8, l.hat, 2.4);
-      box(-9.4, -36.4, 18.8, 1.8, tone(l.hat, -0.2), 0.6);
+      block(-9.8, -43.4, 19.6, 8.2, l.hat, 3);
+      box(-10.6, -36.6, 21.2, 1.8, tone(l.hat, -0.2), 0.6);
     } else if (k === 'hood') {
-      if (back) block(-8.8, -42, 17.6, 18, l.hat, 2.6);
-      else { block(-8.8, -42, 17.6, 6, l.hat, 2.4); box(-8.8, -38, 2.4, 13.5, l.hat, 0.8); box(6.4, -38, 2.4, 13.5, tone(l.hat, -0.2), 0.8); }
+      if (back) block(-9.9, -42, 19.8, 19, l.hat, 3);
+      else { block(-9.9, -42, 19.8, 6.2, l.hat, 2.8); box(-9.9, -38, 2.6, 14.5, l.hat, 1); box(7.3, -38, 2.6, 14.5, tone(l.hat, -0.2), 0.8); }
+    } else if (k === 'beanie') {
+      block(-9, -43.6, 18, 7, l.hat, 3);
+      box(-9.8, -38.4, 19.6, 3, tone(l.hat, -0.2), 1.3);
+      box(-2, -46, 4, 3.6, '#f4f0e6', 1.6);
+    } else if (k === 'brim') {
+      block(-7.2, -45.4, 14.4, 7.6, l.hat, 2.4);
+      box(-12.4, -39.2, 24.8, 2.2, tone(l.hat, -0.2), 1);
+    } else if (k === 'crown') {
+      c.fillStyle = '#ffd23f';
+      c.beginPath(); c.moveTo(-8.6, -38.6); c.lineTo(-8.6, -45); c.lineTo(-4.6, -42); c.lineTo(0, -46.4); c.lineTo(4.6, -42); c.lineTo(8.6, -45); c.lineTo(8.6, -38.6); c.fill();
+      box(-1.2, -41.4, 2.4, 2.4, '#e0443c', 0.6);
+    } else if (k === 'party') {
+      c.fillStyle = l.hat;
+      c.beginPath(); c.moveTo(-5.4, -39.4); c.lineTo(0, -49.6); c.lineTo(5.4, -39.4); c.fill();
+      box(-1.8, -51, 3.6, 3.4, '#ffd23f', 1.4);
     } else {
-      block(-6, -49, 12, 10, l.hat, 0.8);
-      box(-9.6, -40.4, 19.2, 2, tone(l.hat, -0.25), 0.8);
+      block(-6.6, -49, 13.2, 10, l.hat, 1);
+      box(-11, -40.4, 22, 2, tone(l.hat, -0.25), 0.8);
     }
   }
   c.restore();

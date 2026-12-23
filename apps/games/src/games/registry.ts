@@ -927,7 +927,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'hoardfire',
     title: 'Hoardfire',
-    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, catch flying treasure chests and grow the biggest hoard.',
+    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, tap one to ride it, catch flying treasure chests and grow the biggest hoard.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a1830"/>
       <path d="M0 0H120V8L112 20L104 8L92 16L84 6L70 22L60 6L48 18L38 6L26 14L16 4L8 18L0 8Z" fill="#150c1c"/>
