@@ -4,10 +4,12 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { gameEvent, modOn } from '../../hub/mods/state';
 import { clicker } from '../../hub/mods/clicker';
 import { GOLDEN, LUCKY_RATE, ROCK_HP, MACHINES, SECTORS, STARDUST_BONUS, WARP_MIN, fmt, money } from './data';
 import * as G from './game';
 import { Scene, drawMachine } from './render';
+import { PARTS, PART_MAX, RW, Run, TIERS, TIER_COLORS, drawRun, drawShipPicture } from './run';
 
 const GAME_ID = 'starpoculeps';
 const SAVE_KEY = 'starpoculeps-save-v1';
@@ -102,6 +104,7 @@ const game: GameModule = {
           <button data-b="exit" title="Back to games">✕</button>
         </div>
         <div class="stp-sector"></div>
+        <button class="stp-blast" data-b="blast"><canvas width="96" height="96"></canvas><span><b>BLAST RUN</b><small>Fly! Beat the dragon!</small></span></button>
         <div class="stp-toast" hidden></div>
       </div>
       <div class="stp-panel">
@@ -114,6 +117,10 @@ const game: GameModule = {
         <div class="stp-list"></div>
         <p class="stp-hint">Shift-click buys as many as you can afford.</p>
       </div>
+      <div class="stp-run" hidden><canvas></canvas>
+        <div class="stp-run-top"><b class="stp-run-hp"></b><span class="stp-run-gems"></span><button data-b="runquit" title="Go home">✕</button></div>
+        <div class="stp-run-foe" hidden><small>SPACE DRAGON</small><i><u></u></i></div>
+        <button class="stp-nova">💥<em></em></button></div>
       <div class="stp-menu" hidden></div>
     </div>`;
     const el = root.querySelector<HTMLElement>('.stp')!;
@@ -472,6 +479,142 @@ const game: GameModule = {
       showWin();
     }
 
+    // ---------- Blast Run: fly your own ship ----------
+    const runEl = root.querySelector<HTMLElement>('.stp-run')!, runCv = runEl.querySelector('canvas')!, runC = runCv.getContext('2d')!;
+    const runHp = runEl.querySelector<HTMLElement>('.stp-run-hp')!, runGems = runEl.querySelector<HTMLElement>('.stp-run-gems')!;
+    const foeEl = runEl.querySelector<HTMLElement>('.stp-run-foe')!, foeBar = foeEl.querySelector<HTMLElement>('u')!;
+    const novaBtn = runEl.querySelector<HTMLElement>('.stp-nova')!, novaN = novaBtn.querySelector<HTMLElement>('em')!;
+    const blastPic = root.querySelector<HTMLCanvasElement>('.stp-blast canvas')!;
+    let run: Run | null = null, runScale = 1, runLast = 0;
+    const aim = { x: RW / 2, y: 500, nova: false };
+    const runKeys = new Set<string>();
+    drawShipPicture(blastPic, S.parts);
+
+    function shipCard() {
+      return `<canvas class="stp-shippic" width="220" height="220"></canvas>
+        <div class="stp-parts">${PARTS.map((p, i) => `<div style="--c:${TIER_COLORS[S.parts[i]]}" title="${p.does}"><span>${p.icon}</span><b>${p.name}</b><small>${S.parts[i] ? TIERS[S.parts[i]] : 'Not found yet'}</small></div>`).join('')}</div>`;
+    }
+    const drawShipCard = () => { const cv = menuEl.querySelector<HTMLCanvasElement>('.stp-shippic'); if (cv) drawShipPicture(cv, S.parts); };
+    function askRun() {
+      menuEl.innerHTML = `<div class="stp-card">
+        <h2>🚀 Blast Run</h2>
+        <p>Fly your own ship! Everything in your fleet flies with you. Blast rocks and aliens, grab gems, then beat the <b>Space Dragon</b> to win a ship part.</p>
+        ${shipCard()}
+        <p class="stp-dim">Every part level makes everything 10% faster, forever. Dragons beaten: ${S.dragons} · Best score: ${fmt(S.bestRun)}</p>
+        <div class="stp-menu-btns"><button class="stp-btn warp" data-b="launch">🚀 Blast off!</button><button class="stp-btn ghost" data-b="close">Not now</button></div>
+      </div>`;
+      menuEl.hidden = false;
+      drawShipCard();
+    }
+    function sizeRun() {
+      const w = runEl.clientWidth || 390, h = runEl.clientHeight || 660, dpr = Math.min(2, window.devicePixelRatio || 1);
+      // a tall slice of space in the middle on wide screens, the whole screen on a phone
+      const cw = Math.min(w, h * 0.72);
+      runCv.style.width = `${cw}px`;
+      runCv.width = Math.round(cw * dpr); runCv.height = Math.round(h * dpr);
+      runScale = runCv.width / RW;
+      if (run) run.h = runCv.height / runScale;
+    }
+    function launch() {
+      menuEl.hidden = true;
+      runEl.hidden = false;
+      runKeys.clear();
+      sizeRun();
+      const h = runCv.height / runScale;
+      run = new Run({ h, owned: S.owned, parts: S.parts, dragons: S.dragons, mega: modOn('mega'), god: modOn('god') });
+      Object.assign(aim, { x: RW / 2, y: h * 0.78, nova: false });
+      runLast = 0;
+      sfx.fly();
+    }
+    function endRun() {
+      const r = run;
+      if (!r) return;
+      run = null;
+      runEl.hidden = true;
+      const won = r.over === 'win';
+      const cash = r.got * G.gemValue(S) + (won ? G.dragonValue(S) : 0);
+      G.earn(S, cash);
+      const newBest = r.score > S.bestRun;
+      S.bestRun = Math.max(S.bestRun, r.score);
+      let prize = '';
+      if (won) {
+        S.dragons++;
+        gameEvent('win');
+        const open = S.parts.map((v, i) => (v < PART_MAX ? i : -1)).filter((i) => i >= 0);
+        for (let k = 0; k < (modOn('parts') ? 3 : 1) && open.length; k++) {
+          const i = open[Math.floor(Math.random() * open.length)];
+          if (S.parts[i] >= PART_MAX) continue;
+          S.parts[i]++;
+          prize += `<div class="stp-prize" style="--c:${TIER_COLORS[S.parts[i]]}"><span>${PARTS[i].icon}</span><b>${TIERS[S.parts[i]]} ${PARTS[i].name}!</b><small>${PARTS[i].does}</small></div>`;
+        }
+      }
+      recordBest(GAME_ID, 'Best Blast Run score', S.bestRun);
+      if (S.dragons) recordBest(GAME_ID, 'Space Dragons beaten', S.dragons);
+      drawShipPicture(blastPic, S.parts);
+      save();
+      menuEl.innerHTML = `<div class="stp-card ${won ? 'win' : ''}">
+        <h2>${won ? '🐉 You beat the Space Dragon!' : r.dragon ? 'So close! The dragon got away.' : 'Your ship needs a fix-up!'}</h2>
+        ${prize}
+        <p>💎 ${r.got} gems${won ? ' and dragon treasure' : ''}: <b>+${money(cash)}</b><br>Score ${fmt(r.score)}${newBest ? ' <b>NEW BEST!</b>' : ''}</p>
+        ${won ? shipCard() : '<p class="stp-dim">Tip: keep moving, grab ⚡ for more lasers, and save a 💥 Nova for the dragon.</p>'}
+        <div class="stp-menu-btns"><button class="stp-btn warp" data-b="launch">🚀 Fly again</button><button class="stp-btn ghost" data-b="close">Back to mining</button></div>
+      </div>`;
+      menuEl.hidden = false;
+      drawShipCard();
+      refreshUI();
+    }
+    function stepRun(r: Run, dt: number) {
+      const k = runKeys, sp = 460 * dt;
+      if (k.size) {
+        aim.x = Math.max(16, Math.min(RW - 16, aim.x + ((k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0)) * sp));
+        aim.y = Math.max(60, Math.min(r.h - 24, aim.y + ((k.has('s') || k.has('arrowdown') ? 1 : 0) - (k.has('w') || k.has('arrowup') ? 1 : 0)) * sp));
+      }
+      for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 60) { r.step(Math.min(left, 1 / 60), aim); aim.nova = false; }
+      const ev = new Set(r.events);
+      r.events.length = 0;
+      if (ev.has('shoot')) tone(880, 0.04, 'square', 0.012, -400);
+      if (ev.has('boom')) { noise(0.18, 0.12); tone(120, 0.15, 'sawtooth', 0.05, -70); }
+      if (ev.has('gem')) tone(1400 + Math.random() * 300, 0.06, 'sine', 0.05);
+      if (ev.has('power')) sfx.upgrade();
+      if (ev.has('hurt')) { noise(0.3, 0.3); tone(200, 0.3, 'square', 0.1, -150); }
+      if (ev.has('nova')) sfx.boom();
+      if (ev.has('dragon')) { tone(70, 1.1, 'sawtooth', 0.2, 60); tone(105, 1.1, 'sawtooth', 0.12, -40, 0.1); }
+      if (ev.has('win')) sfx.win();
+      if (ev.has('lose')) sfx.boom();
+      drawRun(runC, r, S.sector, S.parts, runScale);
+      const hp = '❤️'.repeat(Math.max(0, r.hearts)) + '🖤'.repeat(Math.max(0, r.maxHearts - r.hearts));
+      if (runHp.textContent !== hp) runHp.textContent = hp;
+      runGems.textContent = `💎 ${r.got}`;
+      const g = r.dragon;
+      foeEl.hidden = !g || g.state === 'dead';
+      if (g) foeBar.style.width = `${Math.max(0, (g.hp / g.max) * 100)}%`;
+      if (novaN.textContent !== String(r.novas)) novaN.textContent = String(r.novas);
+      novaBtn.classList.toggle('none', !r.novas);
+      if (r.endT > (r.over === 'win' ? 3.6 : 1.8)) endRun();
+    }
+    // Drag anywhere: the ship moves as much as your finger does, so your finger never hides it. A mouse is followed.
+    const drag = { id: -1, x: 0, y: 0 };
+    const toRun = (v: number) => (v * (runCv.width / Math.max(1, runCv.clientWidth))) / runScale;
+    runEl.addEventListener('pointerdown', (e) => {
+      unlockAudio();
+      if ((e.target as HTMLElement).closest('button')) return;
+      e.preventDefault();
+      if (drag.id !== -1 && e.pointerType !== 'mouse') return;
+      Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    });
+    runEl.addEventListener('pointermove', (e) => {
+      if (!run) return;
+      if (e.pointerType === 'mouse') { const b = runCv.getBoundingClientRect(); aim.x = toRun(e.clientX - b.left); aim.y = toRun(e.clientY - b.top); return; }
+      if (e.pointerId !== drag.id) return;
+      aim.x = Math.max(16, Math.min(RW - 16, aim.x + toRun(e.clientX - drag.x) * 1.25));
+      aim.y = Math.max(60, Math.min(run.h - 24, aim.y + toRun(e.clientY - drag.y) * 1.25));
+      drag.x = e.clientX; drag.y = e.clientY;
+    });
+    const dragEnd = (e: PointerEvent) => { if (e.pointerId === drag.id) drag.id = -1; };
+    runEl.addEventListener('pointerup', dragEnd);
+    runEl.addEventListener('pointercancel', dragEnd);
+    novaBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); aim.nova = true; });
+
     // ---------- menu ----------
     function fmtTime(sec: number) {
       const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
@@ -551,6 +694,9 @@ const game: GameModule = {
       unlockAudio();
       const a = b.dataset.b;
       if (a === 'exit') onExit();
+      else if (a === 'blast') askRun();
+      else if (a === 'launch') launch();
+      else if (a === 'runquit') endRun();
       else if (a === 'menu') showMenu();
       else if (a === 'mute') {
         muted = !muted;
@@ -578,6 +724,7 @@ const game: GameModule = {
         }
         resetAsk = false;
         S = G.fresh();
+        drawShipPicture(blastPic, S.parts);
         wonShown = false;
         frenzyT = stormT = 0;
         upsKey = '';
@@ -595,6 +742,14 @@ const game: GameModule = {
       tapAt(scene.cx + Math.cos(a) * d, scene.cy + Math.sin(a) * d);
     }
     const onKey = (e: KeyboardEvent) => {
+      if (run) {
+        const key = e.key.toLowerCase();
+        if (key === 'escape') endRun();
+        else if (key === ' ' || key === 'n') { if (!e.repeat) aim.nova = true; }
+        else runKeys.add(key);
+        if (key.startsWith('arrow') || key === ' ') e.preventDefault();
+        return;
+      }
       if (e.shiftKey && (e.key === 'H' || e.key === 'h')) {
         e.preventDefault();
         if (hacking && !menuEl.hidden) { menuEl.hidden = true; hacking = false; }
@@ -618,9 +773,10 @@ const game: GameModule = {
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      runKeys.delete(e.key.toLowerCase());
       if (e.key === ' ') spaceHeld = false;
     };
-    const onBlur = () => (spaceHeld = false);
+    const onBlur = () => { spaceHeld = false; runKeys.clear(); };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKeyUp);
     addEventListener('blur', onBlur);
@@ -631,6 +787,7 @@ const game: GameModule = {
     const ro = new ResizeObserver(() => {
       const r = stage.getBoundingClientRect();
       scene.resize(r.width, r.height);
+      if (run) sizeRun();
     });
     ro.observe(stage);
     const r0 = stage.getBoundingClientRect();
@@ -642,6 +799,12 @@ const game: GameModule = {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       G.tick(S, dt, frenzy());
+      if (run) {
+        stepRun(run, runLast ? dt : 0.016);
+        runLast = now;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       if (menuEl.hidden) boost.step(dt);
       frenzyT = Math.max(0, frenzyT - dt);
       stormT = Math.max(0, stormT - dt);
@@ -682,7 +845,7 @@ const game: GameModule = {
     else if (!S.taps) toast('<b>Tap the asteroid</b> to mine it, then buy a Pebble Drone to mine for you!', 6000);
     raf = requestAnimationFrame(frame);
     el.focus();
-    if (import.meta.env.DEV) (window as unknown as { __stp: unknown }).__stp = { scene, get S() { return S; } };
+    if (import.meta.env.DEV) (window as unknown as { __stp: unknown }).__stp = { scene, get S() { return S; }, get run() { return run; }, aim };
 
     return () => {
       stopped = true;

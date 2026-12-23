@@ -751,6 +751,8 @@ An ant evolution game designed by Tim on a handwritten page (original code and a
 
 A space asteroid-mining idle game in the incremental genre, a space cousin of Robopoculeps (original code and art, all drawn in code). Code in `src/games/starpoculeps/`: numbers in `data.ts`, rules in `game.ts` (no DOM), drawing in `render.ts`.
 
+**Blast Run** (`run.ts`, no DOM besides its two draw helpers): the BLAST RUN button flies your own ship through a 50 second shooter that ends with the Space Dragon. Drag, mouse or arrow keys move, it shoots by itself, and Nova clears the screen. The crew you hired flies next to you. Winning builds one of five ship parts one tier up, and each level adds 10% to everything you earn (`PART_BONUS`).
+
 - Tap the asteroid for $ (Space works too); 15 taps crunch it for a bonus and a new one floats in.
 - 11 machines that mine for you, from the Pebble Drone to the Galaxy Harvester. Each one costs 15% more than the last. ×1 / ×10 / ×100 / MAX buttons, and Shift-click buys as many as you can afford. Small ships orbit the asteroid firing beams; big machines hang around the edges.
 - 88 machine upgrades (each doubles a machine, unlocked at 1, 10, 25… owned) and 8 tap upgrades. "Buy all" buys every one you can afford.
