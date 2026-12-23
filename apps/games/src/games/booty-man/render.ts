@@ -1,5 +1,5 @@
 // Booty Man drawing: an isometric canvas view of the valley, the heroes, the Booty Man, enemies, bosses and the HUD.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { nameTag, type Other } from '../../net/together';
 import {
   ARENA_OFF, BIOME_COLORS, BOSSES, DOZEN, DOZEN_HEARTS, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SECRETS, placeIndexAt,
@@ -142,7 +142,7 @@ export function drawHero(c: Ctx, hero: Hero, l: HeroLook) {
   drawBlocky(c, 0, 0, 45, {
     skin, hair: owen ? '#7a4a22' : '#16141a', style: owen ? 'curly' : 'short', shirt: owen ? '#3fae5a' : '#e0603a',
     pants: owen ? '#c9a56a' : '#2f4f8f', shoes: '#3a2a1a', glasses: !owen,
-  }, { look: back ? 0 : 0.7, back, step: l.moving ? Math.sin(l.walk) : 0, noShadow: true });
+  }, { look: back ? 0 : 0.7, back, walk: stride(l.walk, l.moving, Math.abs(l.sdx)), noShadow: true });
   if (owen && !back) star(c, 0, -20, 3.4, '#ffe066');
   c.restore();
   // Wand arm, pointing where you aim (drawn without the flip so angles are true).

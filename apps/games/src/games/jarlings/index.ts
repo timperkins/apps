@@ -9,7 +9,7 @@ import {
 import { H, MAP_ROWS, NPCS, SIGNS, W, isSolid, tileAt, wildZone, zoneAt, type Npc } from './map';
 import { creatureCanvas, drawPerson, drawTile } from './draw';
 import { nameTag, together } from '../../net/together';
-import { drawBlocky, lookOf } from '../../hub/blocky';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
 import { runBattle, trainerTeam, type BattleResult } from './battle';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
@@ -560,7 +560,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
         if (!v) continue;
         people.push({ y: v.y, draw: () => {
           const x = (v.x + 0.5 - camX) * s, y = (v.y + 0.95 - camY) * s;
-          drawBlocky(ctx, x, y, s * 0.92, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, step: v.mov ? Math.sin(time * 11) : 0 });
+          drawBlocky(ctx, x, y, s * 0.92, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, walk: stride(time * 11, !!v.mov, v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0) });
           nameTag(ctx, o, x, y - s * 1.05, Math.max(11, s * 0.26));
           if (v.fight) { ctx.font = `${s * 0.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('⚔️', x, y - s * 1.35); }
         } });

@@ -20,6 +20,8 @@ export function mesh(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0,
 const glow = (color: string, intensity = 1.4) => toon({ color, emissive: color, emissiveIntensity: intensity });
 const basic = (color: string, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
 
+export const glowMat = glow, basicMat = basic;
+
 // ---------- painted textures ----------
 const texCache = new Map<string, THREE.Texture>();
 function paint(key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void, repeat = true) {
@@ -77,6 +79,12 @@ export const TEX = {
     speckle(c, w, h, ['#6a4422', '#b88a58'], 500, 6);
   }),
   jade: () => paint('jade', 256, 256, bricks('#5aa89a', 'rgba(20,60,50,.5)', ['#4a9488', '#7ac4b2', '#3a7c70', '#8ab070'], 3, 2)),
+  ember: () => paint('ember', 256, 256, (c, w, h) => {
+    bricks('#5c5a68', 'rgba(16,12,20,.7)', ['#4c4a58', '#706e7e', '#3e3a48'], 3, 2)(c, w, h);
+    // a few cracks still glow
+    c.strokeStyle = '#d8642a'; c.lineWidth = 2;
+    for (let i = 0; i < 5; i++) { let x = Math.random() * w, y = Math.random() * h; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50; c.lineTo(x, y); } c.stroke(); }
+  }),
   wall: () => paint('wall', 256, 256, bricks('#e8dcc4', 'rgba(110,90,60,.4)', ['#d6c8ac', '#f2e8d4'], 6, 3)),
   course: () => paint('course', 128, 128, (c, w, h) => {
     c.fillStyle = '#4a8cff'; c.fillRect(0, 0, w, h);
@@ -105,7 +113,7 @@ export function kindMat(k: string): THREE.Material {
   if (!MATS[k]) {
     const make: Record<string, () => THREE.Material> = {
       stone: () => texMat(TEX.stone()), plaza: () => texMat(TEX.plaza()), grass: () => texMat(TEX.grass()), jungle: () => texMat(TEX.jungle()),
-      wood: () => texMat(TEX.wood()), jade: () => texMat(TEX.jade()), wall: () => texMat(TEX.wall()), course: () => texMat(TEX.course()),
+      wood: () => texMat(TEX.wood()), jade: () => texMat(TEX.jade()), ember: () => texMat(TEX.ember()), wall: () => texMat(TEX.wall()), course: () => texMat(TEX.course()),
       gold: () => texMat(TEX.gold(), '#ffffff', { emissive: '#5a3a00', emissiveIntensity: 0.3 }), rock: () => texMat(TEX.rock()),
       door: () => texMat(TEX.jade(), '#7a9a90'), pad: () => glow('#ff4aa8', 0.8), pillar: () => texMat(TEX.jade()),
     };
@@ -330,6 +338,12 @@ export const NPC_LOOKS: Record<string, { c: Character; robe: string; trim: strin
     c: look({ skin: '#f6d7b8', hair: 'curly', hairColor: '#e0443c', shirt: 'tee', shirtColor: '#e8e8e8', pants: 'pants', pantsColor: '#3a3f4a' }),
     extra: (r) => { for (const s of [-1, 1]) r.head.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.035, 12).rotateX(Math.PI / 2), glow('#4ae8e0', 0.8), 0.063 * s, 0.116, 0.115)); },
     scale: 0.88,
+  },
+  // Vesper, back home after Year Two
+  vesper: {
+    name: 'Vesper', robe: '#4a2a5a', trim: '#ff7ad0',
+    c: look({ skin: '#e8d0d8', hair: 'long', hairColor: '#f0f0ff', shirt: 'jacket', shirtColor: '#5a3a6a', pants: 'pants', pantsColor: '#2a2038' }),
+    extra: (r) => { r.hand[0].add(mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.09, 12), mat('#f2e8d8', 0.6), 0, 0, 0.05)); },
   },
   bellamy: {
     name: 'Captain Bellamy', robe: '#5a2a1a', trim: '#f0c040',

@@ -6,8 +6,9 @@
 // about them goes over the network. Everything else (towers, trees, NPCs, the airship) is a "spot" that the
 // drawing code turns into scenery. Units are meters; y is up. Fall off an island and you float back up.
 import { Z, type ZoneId } from './data';
+import { floorKind } from './underhall';
 
-export type Kind = 'stone' | 'plaza' | 'grass' | 'wood' | 'jade' | 'wall' | 'gold' | 'tower' | 'jungle' | 'course' | 'pad' | 'blink' | 'hidden' | 'door' | 'pillar' | 'crystal';
+export type Kind = 'stone' | 'plaza' | 'grass' | 'wood' | 'jade' | 'wall' | 'gold' | 'tower' | 'jungle' | 'course' | 'pad' | 'blink' | 'hidden' | 'door' | 'pillar' | 'crystal' | 'ember';
 export interface Box { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; k: Kind; flag?: string; nodraw?: boolean }
 export interface Disc { x: number; z: number; r: number; y0: number; y1: number; k: Kind; flag?: string }
 /** A slope: from height a at the low end of its axis to b at the high end. Only for standing on. */
@@ -17,6 +18,11 @@ export interface Sweeper { x: number; z: number; y: number; len: number; spin: n
 /** Blinking floor tile: solid only part of the time. */
 export interface Blink { x: number; z: number; s: number; y: number; group: 0 | 1 }
 export interface Pad { x: number; z: number; r: number; y: number; up: number; fwd: number }
+/** A crack in the floor of the Ember Hall that shoots fire now and then (it glows first). Hurts monsters too. */
+export interface Vent { x: number; z: number; r: number; phase: number }
+export const VENT_PERIOD = 7, VENT_WARN = 1.4, VENT_ON = 1.1;
+/** 0 quiet, 1 about to blow, 2 blowing. */
+export const ventState = (v: Vent, t: number) => { const k = (((t + v.phase) % VENT_PERIOD) + VENT_PERIOD) % VENT_PERIOD; return k < VENT_ON ? 2 : k > VENT_PERIOD - VENT_WARN ? 1 : 0; };
 export interface Use { id: string; x: number; y: number; z: number; r: number; label: string }
 export interface Spot { t: string; x: number; y: number; z: number; a?: number; s?: number; n?: number; c?: string }
 
@@ -52,6 +58,7 @@ export class World {
   sweepers: Sweeper[] = [];
   blinks: Blink[] = [];
   pads: Pad[] = [];
+  vents: Vent[] = [];
   uses: Use[] = [];
   spots: Spot[] = [];
   spawns: [number, number, number][] = [];
@@ -71,10 +78,12 @@ export class World {
   /** Where lesson things can go on the Practice Grounds: rings, gears and targets (x, y, z). */
   lessonSpots: Record<'ring' | 'gear' | 'target', [number, number, number][]> = { ring: [], gear: [], target: [] };
 
-  constructor(public zone: ZoneId, public lesson = -1) {
+  /** floor: how deep in the Ember Hall. At the academy, 1 means Vesper has come home. */
+  constructor(public zone: ZoneId, public lesson = -1, public floor = 0) {
     if (zone === Z.academy || zone === Z.siege) this.academy(zone === Z.siege);
     else if (zone === Z.ruins) this.ruins();
     else if (zone === Z.grounds) this.grounds(lesson);
+    else if (zone === Z.under) this.under(Math.max(1, floor));
     else this.tourney();
   }
 
@@ -139,8 +148,15 @@ export class World {
     this.box(11, -40, 12, 8, 8, 'wall').nodraw = true;
     this.spot('library', 11, -40, 0);
     this.use('library', 11, -35, 'Study at the library (quiz)', 2.4);
-    this.spot('board', 0, -30, 0, { a: 0 });
-    this.use('board', 0, -29.2, 'Read the notice board', 2.2);
+    this.spot('board', 6, -29, 0, { a: -0.25 });
+    this.use('board', 5.8, -28.2, 'Read the notice board', 2.2);
+    // the stairs down to the Ember Hall
+    this.spot('stairs', 0, -41, 0);
+    this.use('stairs', 0, -39, 'Go down to the Ember Hall', 3);
+    if (this.floor > 0 && !siege) {
+      this.spot('npc', -4.2, -4.4, 0.2, { c: 'vesper', a: Math.PI * 0.2 });
+      this.use('npc:vesper', -4.2, -4.4, 'Talk to Vesper', 2, 0.2);
+    }
     // the teachers in the courtyard
     this.spot('npc', -3.4, 4.2, 0.2, { c: 'orrin', a: Math.PI * 0.85 });
     this.use('npc:orrin', -3.4, 4.2, 'Talk to Headmaster Orrin', 2.4, 0.2);
@@ -157,6 +173,7 @@ export class World {
         if (Math.abs(x) < 6 && z > 15) continue; // keep the dock path clear
         if (Math.abs(z) < 9 && Math.abs(x) > 30) continue; // and the stables / arena
         if (z < -32 && Math.abs(x) < 19) continue;
+        if (z < -14 && Math.abs(x) < 5) { r(); r(); continue; } // keep the way to the Ember Hall stairs clear
         this.box(x, z, 0.7, 0.7, 3, 'hidden');
         this.spot('tree', x, z, 0, { s: 0.85 + r() * 0.5, n: Math.floor(r() * 3) });
       }
@@ -244,6 +261,51 @@ export class World {
     // where golems and thornlings come in: between the platforms, so they can walk straight to the middle
     this.points.n = [-9, 0, -22]; this.points.s = [9, 0, 22]; this.points.e = [22, 0, -9]; this.points.w = [-22, 0, 9];
     this.points.egg = [0, 0, 0];
+  }
+
+  // ---------- the Ember Hall (Year Two): one room per floor, built from the floor's number ----------
+  private under(f: number) {
+    this.night = true;
+    const r = rng(f * 7919 + 13), kind = floorKind(f), boss = kind === 'boss', quiet = kind === 'memory';
+    const R = quiet ? 15 : boss ? 25 : 20 + Math.floor(r() * 4);
+    this.disc(0, 0, R, 0, 'ember', -9);
+    this.points.edge = [R, 0, 0];
+    this.points.mid = [0, 0, 0];
+    this.points.boss = [0, 0, -R * 0.45];
+    const taken: [number, number, number][] = [[0, R - 4, 5], [0, -(R - 3.5), 4.5], [0, 0, 3]];
+    const free = (x: number, z: number, d: number) => Math.hypot(x, z) < R - d && taken.every(([a, b, c]) => Math.hypot(a - x, b - z) > c + d);
+    // lamps or the memory
+    if (kind === 'lamps') for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU + 0.5 + r() * 0.5, d = R * 0.62, x = Math.sin(a) * d, z = Math.cos(a) * d;
+      this.disc(x, z, 0.8, 1.1, 'stone', 0);
+      this.spot('lampstand', x, z, 0, { n: i });
+      this.use(`lamp:${i}`, x, z, 'Light the lamp', 2.8);
+      this.points[`lamp${i}`] = [x, 0, z];
+      taken.push([x, z, 3]);
+    }
+    if (quiet) { this.spot('memory', 0, 0, 0); this.use('memory', 0, 0, 'Touch the memory', 3); }
+    // the room's shape: 4 kinds of furniture so floors don't feel the same
+    const style = quiet ? 4 : Math.floor(r() * 4);
+    if (style === 0) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.4, d = R * 0.55, x = Math.sin(a) * d, z = Math.cos(a) * d; if (free(x, z, 1.4)) { this.disc(x, z, 1, 6, 'pillar', 0); this.spot('ecolumn', x, z, 0); taken.push([x, z, 1.5]); } }
+    else if (style === 1) for (let i = 0; i < 6; i++) { const x = (r() - 0.5) * R * 1.4, z = (r() - 0.5) * R * 1.4; if (free(x, z, 3)) { const w = r() < 0.5; this.box(x, z, w ? 5 : 0.9, w ? 0.9 : 5, 1.3, 'stone'); taken.push([x, z, 3]); } }
+    else if (style === 2) for (const s of [-1, 1]) {
+      const x = s * R * 0.55;
+      if (!free(x, 0, 3)) continue;
+      this.box(x, 0, 6, 6, 3, 'stone');
+      this.pads.push({ x: x - s * 4.6, z: 0, r: 1.2, y: 0, up: 13, fwd: 0 });
+      this.box(x - s * 4.6, 0, 2.4, 2.4, 0.05, 'pad');
+      taken.push([x, 0, 5]);
+    } else if (style === 3) for (let i = 0; i < 9; i++) { const x = (r() - 0.5) * R * 1.6, z = (r() - 0.5) * R * 1.6; if (free(x, z, 1.6)) { const s = 0.9 + r(); this.box(x, z, s * 1.6, s * 1.4, s * 1.3, 'stone').nodraw = true; this.spot('ruinblock', x, z, 0, { s, a: r() * TAU }); taken.push([x, z, 1.8]); } }
+    // cracks that shoot fire: more of them the deeper you go
+    if (!quiet) for (let i = 0; i < Math.min(9, 2 + Math.floor(f / 2)); i++) { const a = r() * TAU, d = 4 + r() * (R - 7), x = Math.sin(a) * d, z = Math.cos(a) * d; if (free(x, z, 1.8)) { this.vents.push({ x, z, r: 1.7, phase: r() * VENT_PERIOD }); taken.push([x, z, 2]); } }
+    // the way on (opens when the floor is clear) and the way home
+    this.spot('portal', 0, -(R - 3), 0);
+    this.use('down', 0, -(R - 3), 'Go down to the next floor', 3);
+    this.spot('upstairs', 0, R - 1.5, 0);
+    this.use('up', 0, R - 1.8, 'Go back up to the academy', 2);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + 0.31; if (Math.abs(Math.sin(a)) > 0.25) this.spot('fire', Math.sin(a) * (R - 0.8), Math.cos(a) * (R - 0.8), 0, { s: 0.6 + r() * 0.4 }); }
+    for (let i = 0; i < 8; i++) { const a = r() * TAU, d = 45 + r() * 40; this.spot('islet', Math.sin(a) * d, Math.cos(a) * d, -14 + r() * 26, { s: 3 + r() * 6, n: 2 }); }
+    for (let i = 0; i < 8; i++) this.spawns.push([-3 + (i % 4) * 2, 0, R - 5 - Math.floor(i / 4) * 1.6]);
   }
 
   // ---------- the Jade Ruins ----------

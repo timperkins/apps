@@ -8,7 +8,7 @@ import {
   AREAS, MAX_SAME, movesFor, RARITY_NAME, rng, SHOP, SPECIES, STARTERS, TYPES, VILLAGER_BEATEN, VILLAGER_HELLO, WILD, wildTable, xpToNext,
 } from './data';
 import { nameTag, together } from '../../net/together';
-import { drawBlocky, lookOf } from '../../hub/blocky';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
 import { drawCreature, drawPerson, portrait, type PersonLook } from './art';
 import { closeAudio, isMuted, setMuted, sfx } from './audio';
 import { maxHp, runBattle, type Bag, type Pet } from './battle';
@@ -768,7 +768,7 @@ const game: GameModule = {
         if (!v || v.a !== area.idx) continue;
         list.push({ y: v.y, f: () => {
           const x = (v.x + 0.5) * ts - cx, y = (v.y + 0.95) * ts - cy;
-          drawBlocky(ctx, x, y, ts * 1.03, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, step: v.mov ? Math.sin(t * 11) : 0 });
+          drawBlocky(ctx, x, y, ts * 1.03, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, walk: stride(t * 11, !!v.mov, v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0) });
           nameTag(ctx, o, x, y - ts * 1.15, Math.max(11, ts * 0.27));
           if (v.fight) { ctx.font = `${ts * 0.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('⚔️', x, y - ts * 1.45); }
         } });

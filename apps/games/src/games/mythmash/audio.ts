@@ -100,6 +100,13 @@ export function sound(name: string) {
     case 'heart': [880, 1175].forEach((f, i) => tone(f, 0.18, 'sine', 0.07, 1, i * 0.1)); break;
     case 'right': [659, 988].forEach((f, i) => tone(f, 0.18, 'triangle', 0.09, 1, i * 0.1)); break;
     case 'wrong': tone(220, 0.3, 'square', 0.06, 0.7); break;
+    case 'combo': [659, 988, 1318].forEach((f, i) => tone(f, 0.2, 'square', 0.07, 1.2, i * 0.04)); noise(0.2, 0.25, 2200); break;
+    case 'zap': noise(0.12, 0.2, 5000); tone(1200, 0.12, 'sawtooth', 0.05, 0.3); break;
+    case 'frost': [1568, 1318, 1046].forEach((f, i) => tone(f, 0.35, 'sine', 0.07, 0.8, i * 0.05)); break;
+    case 'well': tone(90, 1.6, 'sawtooth', 0.12, 2.5); break;
+    case 'drum': [0, 0.14, 0.28, 0.36].forEach((d) => { tone(120, 0.16, 'sine', 0.35, 0.5, d); noise(0.05, 0.12, 900, d); }); break;
+    case 'howl': tone(330, 0.7, 'sawtooth', 0.09, 1.6); tone(220, 0.7, 'triangle', 0.1, 1.5); break;
+    case 'guard': tone(1500, 0.12, 'triangle', 0.09, 0.8); break;
     case 'win': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.25, 'square', 0.07, 1, i * 0.12)); break;
   }
 }
@@ -120,6 +127,8 @@ const TUNES: Tune[] = [
   { bpm: 120, wave: 'square', vol: 0.5, bass: [7, 7, 14, 7, 12, 12, 10, 10], mel: [19, 23, 26, 23, 24, -99, 23, 21, 19, 21, 23, 19, 16, -99, 19, -99] },
   // Beat Keeper: Maestro Zephyra's band (120 bpm, so a note every 0.25 s lines up with the song)
   { bpm: 120, wave: 'triangle', vol: 0.8, bass: [0, 0, 7, 7, 5, 5, 7, 7], mel: [12, 16, 19, 16, 17, 16, 14, 12, 14, 16, 17, 19, 21, 19, 16, 14] },
+  // the Ember Hall: low and creeping, with a hopeful bit
+  { bpm: 100, wave: 'triangle', vol: 0.9, bass: [0, 0, -4, -4, -2, -2, 0, 3], mel: [12, -99, 15, -99, 19, 18, 15, -99, 12, 10, 8, -99, 10, 12, -99, -99] },
 ];
 let tuneTimer = 0;
 let tuneIx = -1;

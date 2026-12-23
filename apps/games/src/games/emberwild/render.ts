@@ -1,5 +1,5 @@
 // Draws Emberwild: a 3/4 top-down view with block faces, day and night, and a fogged map.
-import { drawBlocky, folk, myLook } from '../../hub/blocky';
+import { drawBlocky, folk, myLook, gait } from '../../hub/blocky';
 import { B, G, ITEMS, RECIPES, isWater, type ItemId } from './data';
 import { drawItem } from './art';
 import type { Creature, Game } from './game';
@@ -959,7 +959,6 @@ export class Renderer {
     const x = g.px, y = g.py;
     const blink = g.invuln > 0 && Math.floor(t * 16) % 2 === 0;
     if (blink) return;
-    const walk = g.moving ? Math.sin(t * 14) : 0;
     const fx = Math.cos(g.face), fy = Math.sin(g.face);
     c.save();
     if (g.swimming) {
@@ -994,7 +993,7 @@ export class Renderer {
     // your own character (friends wear their own color) in the red cape of the wilds
     const slot = g.active.slot;
     const who = g.active === g.me ? myLook() : { ...folk(slot + 40), shirt: PLAYER_COLORS[slot] ?? '#2f8a74' };
-    drawBlocky(c, x, y + 0.24, 1.2, { ...who, cape: who.cape ?? '#c4462f' }, { step: walk, look: fx, back: fy <= -0.3 && Math.abs(fx) < 0.8, wind: -fx * 0.5, noShadow: true });
+    drawBlocky(c, x, y + 0.24, 1.2, { ...who, cape: who.cape ?? '#c4462f' }, { walk: g.swimming || g.gliding ? undefined : gait('ember' + slot, x, y, t, 1.2), look: fx, back: fy <= -0.3 && Math.abs(fx) < 0.8, wind: -fx * 0.5, noShadow: true });
     c.restore();
     // swing
     if (g.swing > 0) {

@@ -1,5 +1,5 @@
 // Drawing for A New Island 2: the island, everyone on it, cutscenes, the HUD and the map.
-import { drawBlocky, lookOf } from '../../hub/blocky';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
 import { nameTag, type Other } from '../../net/together';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, GATE, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut, Line } from './game';
@@ -381,7 +381,7 @@ export class Renderer {
     for (const f of this.friends) {
       const v = f.view;
       objs.push({ y: v.y, draw: () => {
-        drawBlocky(ctx, v.x, v.y, 38, lookOf(f.char), { look: Math.cos(v.face), back: Math.sin(v.face) < -0.6, step: v.mov ? Math.sin(g.time * 12) : 0, arms: v.sw ? 1 : 0 });
+        drawBlocky(ctx, v.x, v.y, 38, lookOf(f.char), { look: Math.cos(v.face), back: Math.sin(v.face) < -0.6, walk: stride(g.time * 12, !!v.mov, Math.cos(v.face)), arms: v.sw ? 1 : 0 });
         nameTag(ctx, f, v.x, v.y - 46, 11);
       } });
     }
@@ -1180,13 +1180,12 @@ function drawSamuelFace(ctx: CanvasRenderingContext2D, x: number, y: number, s: 
 }
 
 export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, body: string, hair: string, face: number, walkT: number, moving: boolean, hero = false) {
-  const bob = moving ? Math.sin(walkT * 12) : 0;
   const left = Math.cos(face) < 0;
-  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, step: bob });
+  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, walk: stride(walkT * 12, moving, Math.cos(face)) });
   if (hero) { // the red scarf
     ctx.fillStyle = '#d9483a';
     ctx.fillRect(x - 7, y - 24, 14, 3);
-    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + bob);
+    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + (moving ? Math.sin(walkT * 12) : 0));
   }
 }
 

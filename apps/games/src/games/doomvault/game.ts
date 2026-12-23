@@ -1,7 +1,7 @@
 // Doomvault: the game itself. One `Run` is one trip down the vault, from floor 1 until you
 // win or get knocked out. It updates everything (heroes, monsters, bosses, loot, effects)
 // and draws the dungeon with torch light, shadows and lots of sparkly bits.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait, type Walk } from '../../hub/blocky';
 import { nameTag, seeded, type Other } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import {
@@ -1381,8 +1381,8 @@ export class Run {
     for (const c of this.chests) add(c.y, () => this.drawChest(ctx, c));
     for (const k of this.pickups) add(k.y, () => this.drawPickup(ctx, k));
     for (const m of this.monsters) add(m.y + (m.boss ? 0 : 0), () => this.drawMonster(ctx, m));
-    if (!this.over) add(this.p.y, () => this.drawHero(ctx, this.p.x, this.p.y, this.p.face, this.p.walkT, this.p.iframes > 0 && this.p.dashT <= 0 ? this.clock : -1, this.p.whirlT > 0));
-    for (const o of this.friends) add(o.view.y, () => drawHeroSprite(ctx, o.view.hero, o.view.x, o.view.y, o.view.face, o.view.walk, false, 0));
+    if (!this.over) add(this.p.y, () => this.drawHero(ctx, this.p.x, this.p.y, this.p.face, gait(this.p, this.p.x, this.p.y, this.clock, 35), this.p.iframes > 0 && this.p.dashT <= 0 ? this.clock : -1, this.p.whirlT > 0));
+    for (const o of this.friends) add(o.view.y, () => drawHeroSprite(ctx, o.view.hero, o.view.x, o.view.y, o.view.face, gait(`dv-friend-${o.id}`, o.view.x, o.view.y, this.clock, 35), false, 0));
     for (const pet of this.pets) add(pet.y + 40, () => this.drawPet(ctx, pet));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -1797,7 +1797,7 @@ export class Run {
   }
 
   /** Draws a hero. Exported style so the title screen can use it too. */
-  drawHero(ctx: CanvasRenderingContext2D, x: number, y: number, face: number, walk: number, blink: number, whirl: boolean) {
+  drawHero(ctx: CanvasRenderingContext2D, x: number, y: number, face: number, walk: Walk, blink: number, whirl: boolean) {
     drawHeroSprite(ctx, this.hero.id, x, y, face, walk, blink >= 0 && Math.floor(blink * 20) % 2 === 0, whirl ? this.clock * 25 : 0);
   }
 
@@ -1895,7 +1895,7 @@ export class Run {
 
 // ==================================================================== sprites (all drawn in code)
 
-export function drawHeroSprite(ctx: CanvasRenderingContext2D, id: HeroId, x: number, y: number, face: number, walk: number, hidden: boolean, spin: number) {
+export function drawHeroSprite(ctx: CanvasRenderingContext2D, id: HeroId, x: number, y: number, face: number, walk: Walk | undefined, hidden: boolean, spin: number) {
   const h = HEROES.find((q) => q.id === id)!;
   const c = h.colors;
   ctx.save();
@@ -1910,7 +1910,7 @@ export function drawHeroSprite(ctx: CanvasRenderingContext2D, id: HeroId, x: num
   drawBlocky(ctx, 0, 12, 35, {
     skin: id === 'knight' ? '#f1c9a0' : c.skin, hair: id === 'wizard' ? '#eeeeee' : '#4a2c17', shirt: c.body, trim: c.trim, pants: '#2a2230',
     hat: c.body, hatKind: id === 'knight' ? 'helmet' : 'hood',
-  }, { look, back: Math.sin(face) < -0.8 && !spin, step: walk ? Math.sin(walk) : 0, noShadow: true });
+  }, { look, back: Math.sin(face) < -0.8 && !spin, walk: spin ? undefined : walk, noShadow: true });
   if (id === 'knight') { // the plume
     ctx.fillStyle = c.accent;
     ctx.fillRect(-1.5, -31, 3, 7);

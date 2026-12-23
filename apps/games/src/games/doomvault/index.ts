@@ -7,7 +7,7 @@ import type { GameModule } from '../types';
 import { HEROES, LAST_FLOOR, RARITY_COLOR, XP_FOR_LEVEL, type HeroId, type Upgrade, type BossDef } from './data';
 import { Run, drawHeroSprite, drawMonsterSprite, type Delver, type Input } from './game';
 import { together } from '../../net/together';
-
+import { stride } from '../../hub/blocky';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
@@ -287,7 +287,7 @@ const game: GameModule = {
         g.save(); g.translate(0, 8); g.scale(2, 2);
         const h = HEROES[i];
         const face = Math.sin(titleAnim * 1.3 + i) * 0.6;
-        drawHeroSprite(g, h.id, 30, 40, face, titleAnim * 6, false, 0);
+        drawHeroSprite(g, h.id, 30, 40, face, stride(titleAnim * 6, true, Math.cos(face)), false, 0);
         const mons = ['slime', 'archer', 'imp'];
         g.save(); g.translate(56, 44); g.scale(0.8, 0.8);
         drawMonsterSprite(g, mons[i], 12, titleAnim, Math.PI, false);

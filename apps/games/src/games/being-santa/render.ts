@@ -1,6 +1,6 @@
 // Being Santa drawing: the house from above (lit for Santa, pitch black but for flashlights for kids),
 // the North Pole and the sleigh ride. All drawn in code.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, gait, type Walk } from '../../hub/blocky';
 import { KID_COLORS } from './data';
 import { rayLen, type House } from './house';
 import type { Gift, KidState } from './sim';
@@ -175,11 +175,11 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
 
   // people
   const order: { y: number; f: () => void }[] = [];
-  for (const k of d.kids) if (isUp(k.st)) order.push({ y: k.y, f: () => drawKid(ctx, X(k.x), Y(k.y), S, k.a, KID_COLORS[k.color], k.st === 'stun') });
-  for (const dc of d.decoys) order.push({ y: dc.y, f: () => drawSanta(ctx, X(dc.x), Y(dc.y), S, dc.a, d.time, d.role === 'santa') });
+  for (const k of d.kids) if (isUp(k.st)) order.push({ y: k.y, f: () => drawKid(ctx, X(k.x), Y(k.y), S, k.a, KID_COLORS[k.color], k.st === 'stun', gait('kid' + k.id, k.x, k.y, d.time, 0.74)) });
+  for (const [i, dc] of d.decoys.entries()) order.push({ y: dc.y, f: () => drawSanta(ctx, X(dc.x), Y(dc.y), S, dc.a, d.time, d.role === 'santa', gait('decoy' + i, dc.x, dc.y, d.time, 0.95)) });
   if (d.santa && !(d.role === 'kid' && d.santa.hid >= 0 && d.santa.lit <= 0)) {
     const s = d.santa;
-    order.push({ y: s.y, f: () => { ctx.globalAlpha = s.hid >= 0 ? 0.45 : 1; drawSanta(ctx, X(s.x), Y(s.y), S, s.a, d.time, false); ctx.globalAlpha = 1; } });
+    order.push({ y: s.y, f: () => { ctx.globalAlpha = s.hid >= 0 ? 0.45 : 1; drawSanta(ctx, X(s.x), Y(s.y), S, s.a, d.time, false, gait('santa', s.x, s.y, d.time, 0.95)); ctx.globalAlpha = 1; } });
   }
   order.sort((a, b) => a.y - b.y);
   for (const o of order) o.f();
@@ -313,7 +313,7 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c:
 }
 
 /** Santa from above. A wind-up Santa looks exactly the same, except Santa himself sees its key. */
-export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, time: number, key: boolean) {
+export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, time: number, key: boolean, walk: Walk) {
   const fx = Math.cos(a), back = Math.sin(a) < -0.6;
   const feet = y + S * 0.34, h = S * 0.95;
   const sack = () => {
@@ -322,7 +322,7 @@ export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S
     ctx.fillStyle = '#e8c66a'; ctx.fillRect(x - fx * S * 0.26 - S * 0.1, feet - h * 0.62, S * 0.2, S * 0.05);
   };
   if (!back) sack();
-  drawBlocky(ctx, x, feet, h, { skin: '#f5c9a2', hair: '#ffffff', shirt: '#d42a2a', trim: '#1a1a1a', pants: '#b52222', shoes: '#1a1a1a' }, { look: fx, back, step: Math.sin((x + y) / S * 7) });
+  drawBlocky(ctx, x, feet, h, { skin: '#f5c9a2', hair: '#ffffff', shirt: '#d42a2a', trim: '#1a1a1a', pants: '#b52222', shoes: '#1a1a1a' }, { look: fx, back, walk });
   if (back) sack();
   else { // the beard
     ctx.fillStyle = '#fff';
@@ -339,9 +339,9 @@ export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S
   }
 }
 
-function drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, color: string, dizzy: boolean) {
+function drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, color: string, dizzy: boolean, walk: Walk) {
   const fx = Math.cos(a), feet = y + S * 0.3;
-  drawBlocky(ctx, x, feet, S * 0.74, { skin: '#f2c9a0', hair: '#4a2e1a', shirt: color, pants: color, shoes: '#ffffff' }, { look: fx, back: Math.sin(a) < -0.6, step: Math.sin((x + y) / S * 8) });
+  drawBlocky(ctx, x, feet, S * 0.74, { skin: '#f2c9a0', hair: '#4a2e1a', shirt: color, pants: color, shoes: '#ffffff' }, { look: fx, back: Math.sin(a) < -0.6, walk });
   ctx.save();
   ctx.translate(x, y); ctx.rotate(a);
   ctx.fillStyle = '#444'; ctx.fillRect(S * 0.18, S * 0.02, S * 0.2, S * 0.08); // flashlight

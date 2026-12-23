@@ -11,7 +11,7 @@ import {
 } from './data';
 import { BUILDINGS, ENTRANCE, FOUNTAIN, G, H, HANGOUTS, W, buildTown, roomFor, type Room } from './map';
 import { together, nameTag as friendTag } from '../../net/together';
-import { drawBlocky, lookOf } from '../../hub/blocky';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
 import { drawBuilding, drawBush, drawFurn, drawPalm, drawPerson, emoji, hash, round, type Hair } from './render';
 
 const GAME_ID = 'citys';
@@ -1125,7 +1125,7 @@ const game: GameModule = {
         if (!v || v.at !== (room?.id ?? 'town')) continue;
         things.push({ y: v.y, draw: () => {
           const x = ox + v.x * s, y = oy + v.y * s + s * 0.25;
-          drawBlocky(c, x, y, s * 1.05, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, step: v.mov ? Math.sin(t * 10) : 0 });
+          drawBlocky(c, x, y, s * 1.05, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, walk: stride(t * 10, !!v.mov, v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0) });
           friendTag(c, o, x, y - s * 1.25, Math.max(11, s * 0.28));
         } });
       }

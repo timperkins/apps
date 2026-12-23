@@ -1,6 +1,6 @@
 // Isometric drawing for Survivle: terrain with cliffs, trees, the hero, Murks, chests, traders,
 // campfires, the castle, the Dark Beast, the spreading darkness and the HUD.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, stride } from '../../hub/blocky';
 import { CROP_TIME, GOODS, ENEMY_KINDS, jobById, outfitById, swordColor, swordName, bowName, type Outfit } from './data';
 import { WALL_HP, type Game, type Particle, type Wall } from './game';
 import { MINI_KINDS, type Mini } from './minis';
@@ -263,7 +263,7 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
     x.stroke();
   }
   drawBlocky(x, 0, 0, 42, { skin: '#f0c7a0', hair: '#5a3a1e', shirt: o.shirt, pants: o.pants, shoes: '#4a2e1a', hat: o.hood, hatKind: 'hood' }, {
-    look: sdx, back: !front, step: opts.climbing ? Math.sin(walk * 12) * 0.6 : Math.sin(walk * 12), arms: opts.climbing ? 0.8 : 0, noShadow: true,
+    look: sdx, back: !front, step: opts.climbing ? Math.sin(walk * 12) * 0.6 : 0, walk: stride(walk * 12, !opts.climbing && walk !== 0, sdx), arms: opts.climbing ? 0.8 : 0, noShadow: true,
   });
   // sword
   if (opts.swordD !== undefined && !opts.climbing) {
