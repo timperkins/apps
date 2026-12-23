@@ -1000,6 +1000,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "H&S: hiders have to make a noise now and then, and a GIANT BURP is worth 10 points",
+    "pr": 654
+   },
+   {
+    "d": "2026-12-23",
     "t": "H&S: Prop Hunt, turn into any object or animal",
     "pr": 645
    },
