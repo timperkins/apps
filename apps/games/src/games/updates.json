@@ -1,4 +1,13 @@
 {
+ "snowball-town": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Snowball Town: a new game where you roll up a whole town, then fight as snowmen"
+   }
+  ]
+ },
  "squeeze-street": {
   "out": "2026-12-23",
   "updates": [
@@ -167,7 +176,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "The Endless Library: write your own spells, two new worlds and a book that never ends"
+    "t": "The Endless Library: write your own spells, two new worlds and a book that never ends",
+    "pr": 665
    },
    {
     "d": "2026-12-23",
