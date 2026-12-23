@@ -3,6 +3,7 @@ import {
   BARREL, BUSH, CRATE, FENCE, FLOWERS, GRASS, HAY, LOG, PAD, PLAZA, PUMPKIN, ROAD, STONE, TREE, WALL, WATER,
   canSee, sightPolygon, type GameMap,
 } from './map';
+import { animal, isAnimal } from './props';
 import { modOn } from '../../hub/mods/state';
 import { CHARACTERS, ECHO, HIDER, MOSS, SEEKER, SPOOK, VIEW, WATCH, type Decoy, type P, type Phase } from './sim';
 
@@ -21,6 +22,10 @@ export interface View {
   cam: { x: number; y: number };
   gems: number[][];
   /** Everybody shows until this host time (Advanced mode's radar). */ radar: number;
+  /** Prop Hunt: the animals, who's jumping from a stomp until when, and who's walking. */
+  animals?: { k: number; x: number; y: number; f: number; walking: boolean }[];
+  wiggle?: Map<number, number>; moving?: Set<number>;
+  stomps?: { x: number; y: number; at: number }[];
 }
 
 const TAU = Math.PI * 2;
@@ -72,6 +77,12 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     else if (t === TREE) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(X + S * 0.55, Y + S * 0.62, S * 0.5, S * 0.32, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#6b4424'; ctx.fillRect(X + S * 0.42, Y + S * 0.45, S * 0.16, S * 0.35); }
   }
 
+  // Prop Hunt's animals
+  for (const a of v.animals ?? []) {
+    if (!v.me || (v.phase !== 'end' && !canSee(m, v.me.x, v.me.y, a.x, a.y, VIEW))) continue;
+    animal(ctx, a.k, px(a.x), py(a.y), a.f, S, v.time + a.x, a.walking);
+  }
+
   // players and fakes
   const people: { p: P; fake?: boolean }[] = v.players.filter((p) => canSeePlayer(v, p)).map((p) => ({ p }));
   for (const d of v.decoys) {
@@ -85,7 +96,9 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     const L = v.look(p.id);
     const X = px(p.x), Y = py(p.y);
     if (p.blk) {
-      block(ctx, p.blk, X - S / 2, Y - S / 2, S);
+      // a stomp makes fakes jump
+      const w = v.time < (v.wiggle?.get(p.id) ?? 0) ? 1 : 0;
+      drawProp(ctx, p.blk, X + w * Math.sin(v.time * 40) * S * 0.08, Y - w * Math.abs(Math.sin(v.time * 12)) * S * 0.3, p.f, S, v.time, !!v.moving?.has(p.id));
       if (v.me && (v.me.role === HIDER || p.id === v.me.id)) { ctx.strokeStyle = 'rgba(140,255,120,.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(X - S / 2 + 1, Y - S / 2 + 1, S - 2, S - 2); ctx.setLineDash([]); }
       continue;
     }
@@ -138,6 +151,12 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     ctx.fillStyle = '#5fe0ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(X, Y - S * 0.27); ctx.lineTo(X + S * 0.22, Y - S * 0.05); ctx.lineTo(X, Y + S * 0.27); ctx.lineTo(X - S * 0.22, Y - S * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  for (const s of v.stomps ?? []) {
+    const k = (v.time - s.at) / 0.7;
+    if (k < 0 || k > 1) continue;
+    ctx.strokeStyle = `rgba(255,190,90,${1 - k})`; ctx.lineWidth = S * 0.22 * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(px(s.x), py(s.y), S * 5.5 * k, 0, TAU); ctx.stroke();
+  }
   if (v.time < v.radar) {
     const k = 1 - ((v.radar - v.time) % 1);
     ctx.strokeStyle = `rgba(110,255,150,${0.7 * (1 - k)})`; ctx.lineWidth = 6;
@@ -175,6 +194,15 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     else { ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(px(q.x), py(q.y), S * q.size * (0.5 + a * 0.5), 0, TAU); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
+}
+
+/** What a hider turned into. */
+function drawProp(ctx: CanvasRenderingContext2D, k: number, X: number, Y: number, f: number, S: number, t: number, walking: boolean) {
+  if (isAnimal(k)) animal(ctx, k, X, Y, f, S, t, walking);
+  else if (k === TREE) {
+    ctx.fillStyle = '#6b4424'; ctx.fillRect(X - S * 0.08, Y - S * 0.05, S * 0.16, S * 0.35);
+    treeTop(ctx, X - S / 2, Y - S / 2, S, 3, 7);
+  } else block(ctx, k, X - S / 2, Y - S / 2, S);
 }
 
 function hash(x: number, y: number) {

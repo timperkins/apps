@@ -4,6 +4,7 @@ import {
   BLOCKS, BLOCK_NAMES, canSee, isBlock, makeLobby, makeVillage, move, path, rng, tileAt, type GameMap,
 } from './map';
 
+import { HIT_CD, MORPH_CD, PROP_NAMES, STOMP_CD, STOMP_R, isAnimal, makeHerd, nearestProp, openAt, propSpeed, saysOf, stepHerd, type Animal } from './props';
 import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 
 /** Advanced mode's power cards, for the host's own player: one before every round, and one for every 3 gems. */
@@ -59,6 +60,7 @@ export interface P {
   /** Can't be hit again until this host time. */ hurt: number;
   /** Bumped when the host moves you (round start), so your game jumps there. */ tp: number;
   caught: boolean;
+  /** Prop Hunt: when you can change (hiders) or stomp (seekers) again. */ mc: number;
 }
 export interface Decoy { id: number; owner: number; x: number; y: number; f: number; until: number; }
 export interface Settings { seekers: number; minutes: number; }
@@ -69,21 +71,24 @@ export type ToHost =
   | { t: 'me'; x: number; y: number; f: number; n?: number }
   | { t: 'swing'; x: number; y: number; f: number }
   | { t: 'power' }
+  /** Prop Hunt: hiders change into something near them (or back), seekers stomp. */
+  | { t: 'morph' }
   | { t: 'pick'; ch: number }
   | { t: 'hello'; name: string; ch: number };
-export interface Fx { k: 'hit' | 'pop' | 'swing' | 'power' | 'toast' | 'caught'; x?: number; y?: number; text?: string; to?: number; id?: number }
+export interface Fx { k: 'hit' | 'pop' | 'swing' | 'power' | 'toast' | 'caught' | 'stomp' | 'wiggle' | 'say'; x?: number; y?: number; text?: string; to?: number; id?: number }
 /** What the host sends everyone. */
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'roster'; list: { id: number; name: string; color: string; ch: number; bot: boolean }[] }
-  | { t: 's'; time: number; ph: Phase; end: number; seed: number; set: Settings; win: string; p: number[][]; d: number[][]; /** Advanced mode: gems, and the radar shows everyone until this host time. */ g?: number[][]; ra?: number }
+  | { t: 's'; time: number; ph: Phase; end: number; seed: number; set: Settings; win: string; p: number[][]; d: number[][]; /** Advanced mode: gems, and the radar shows everyone until this host time. */ g?: number[][]; ra?: number; /** Prop Hunt is on, and its animals: kind, x, y, facing. */ prop?: boolean; an?: number[][] }
   | { t: 'fx'; list: Fx[] };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-export const packP = (p: P) => [p.id, r2(p.x), r2(p.y), r2(p.f), p.role, p.hp, r2(p.ab), r2(p.cd), p.blk, r2(p.swing), r2(p.hurt), p.tp, p.caught ? 1 : 0];
+export const packP = (p: P) => [p.id, r2(p.x), r2(p.y), r2(p.f), p.role, p.hp, r2(p.ab), r2(p.cd), p.blk, r2(p.swing), r2(p.hurt), p.tp, p.caught ? 1 : 0, r2(p.mc)];
 export function unpackP(a: number[], into: Partial<P>) {
   [into.id, into.x, into.y, into.f, into.role, into.hp, into.ab, into.cd, into.blk, into.swing, into.hurt, into.tp] = a as [number, number, number, number, Role, number, number, number, number, number, number, number];
   into.caught = a[12] === 1;
+  into.mc = a[13] ?? 0;
   return into;
 }
 export const packD = (d: Decoy) => [d.id, d.owner, r2(d.x), r2(d.y), r2(d.f), r2(d.until)];
@@ -91,17 +96,17 @@ export const packD = (d: Decoy) => [d.id, d.owner, r2(d.x), r2(d.y), r2(d.f), r2
 export const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 
 /** Speed for this player right now (each player's own game uses it to move). */
-export function speedOf(p: P, ph: Phase, time: number) {
+export function speedOf(p: P, ph: Phase, time: number, prop = false) {
   if (p.role === SEEKER) return ph === 'hide' ? 0 : SEEKER_SPEED;
   if (p.role === HIDER) {
-    if (p.blk) return 0;
+    if (p.blk) return prop ? propSpeed(p.blk) : 0;
     if (p.ch === ZOOMER && time < p.ab) return HIDER_SPEED * 1.8;
   }
   return HIDER_SPEED;
 }
 
 /** Everyone's round-shaped "blocks" that are really Moss Monsters, so you bump into them. */
-export const disguised = (players: Iterable<P>, not: number) => [...players].filter((p) => p.blk && p.id !== not).map((p) => ({ x: p.x, y: p.y, r: 0.45 }));
+export const disguised = (players: Iterable<P>, not: number) => [...players].filter((p) => p.blk && !isAnimal(p.blk) && p.id !== not).map((p) => ({ x: p.x, y: p.y, r: 0.45 }));
 
 interface Bot { path: { x: number; y: number }[]; goal: { x: number; y: number } | null; think: number; target: number; notice: number; }
 
@@ -128,6 +133,9 @@ export class Host {
   me = -1;
   gems: { x: number; y: number }[] = [];
   radar = 0;
+  /** Prop Hunt, for the next round and the one going on now. */
+  prop = false;
+  herd: Animal[] = [];
   private nextRadar = 0;
   private got = 0;
   onGems: (n: number) => void = () => {};
@@ -145,7 +153,7 @@ export class Host {
     const sp = this.spawnSpot(this.map, inRound ? 2 : 3);
     const p: P = {
       id, name: name.slice(0, 14) || 'Player', color, ch: bot ? Math.floor(Math.random() * CHARACTERS.length) : SPOOK, bot,
-      x: sp.x, y: sp.y, f: Math.PI / 2, role: inRound ? WATCH : LOBBY, hp: HIDER_HEARTS, ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false,
+      x: sp.x, y: sp.y, f: Math.PI / 2, role: inRound ? WATCH : LOBBY, hp: HIDER_HEARTS, ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false, mc: 0,
     };
     this.players.set(id, p);
     if (bot) this.bots.set(id, { path: [], goal: null, think: 0, target: -1, notice: 0 });
@@ -181,6 +189,7 @@ export class Host {
     return {
       t: 's', time: r2(this.now()), ph: this.phase, end: r2(this.end), seed: this.seed, set: this.set, win: this.win,
       p: [...this.players.values()].map(packP), d: this.decoys.map(packD),
+      ...(this.prop ? { prop: true, an: this.herd.map((a) => [a.k, r2(a.x), r2(a.y), r2(a.f)]) } : {}),
       ...(this.gems.length || this.radar > this.now() ? { g: this.gems.map((g) => [g.x, g.y]), ra: r2(this.radar) } : {}),
     };
   }
@@ -208,7 +217,7 @@ export class Host {
         break;
       case 'me':
         if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
-        if (p.blk) return; // blocks don't move
+        if (p.blk && !this.prop) return; // blocks don't move
         if (typeof msg.n === 'number') {
           if (msg.n <= (this.meSeq.get(id) ?? 0)) return;
           this.meSeq.set(id, msg.n);
@@ -227,6 +236,9 @@ export class Host {
         break;
       case 'power':
         this.power(p, t);
+        break;
+      case 'morph':
+        this.morph(p, t);
         break;
     }
   }
@@ -249,14 +261,15 @@ export class Host {
       this.fx.push({ k: 'pop', x: d.x, y: d.y });
       this.toast('Poof! That was a fake Echo!', p.id);
     }
+    for (const a of this.herd) if (inReach(a.x, a.y)) { this.fx.push({ k: 'say', x: a.x, y: a.y, text: saysOf(a.k) }); a.wait = 0; a.go = 2; a.f = f; }
     for (const h of this.players.values()) {
       if (h.role !== HIDER || t < h.hurt || !inReach(h.x, h.y)) continue;
       if (h.id === this.me && modOn('god')) { h.hurt = t + 1; this.toast('That one can’t be caught!', p.id); continue; }
       // Tim's page: the bat does 1 heart; Moss Monster as a block takes 2×
-      const dmg = BAT_DAMAGE * (h.blk ? 2 : 1);
+      const dmg = BAT_DAMAGE * (h.blk && !this.prop ? 2 : 1);
       h.hp = Math.max(0, h.hp - dmg);
       h.hurt = t + 1.2;
-      if (h.blk) { h.blk = 0; h.ab = t; }
+      if (h.blk) { h.blk = 0; if (this.prop) h.mc = t + HIT_CD; else h.ab = t; }
       this.fx.push({ k: 'hit', x: h.x, y: h.y, id: h.id });
       if (h.hp <= 0) {
         h.role = SEEKER; h.caught = true; h.ab = 0; h.blk = 0;
@@ -273,7 +286,35 @@ export class Host {
     }
   }
 
+  /** Prop Hunt's extra button. */
+  private morph(p: P, t: number) {
+    if (!this.prop || (this.phase !== 'hide' && this.phase !== 'seek') || t < p.mc) return;
+    if (p.role === SEEKER) {
+      if (this.phase !== 'seek') return;
+      p.mc = t + STOMP_CD;
+      this.fx.push({ k: 'stomp', x: p.x, y: p.y, id: p.id });
+      let n = 0;
+      for (const h of this.players.values()) if (h.role === HIDER && h.blk && dist(h, p) < STOMP_R) { this.fx.push({ k: 'wiggle', id: h.id }); n++; }
+      this.toast(n ? '👣 Something jumped! Whack it!' : '👣 Nothing fake around here.', p.id);
+      return;
+    }
+    if (p.role !== HIDER) return;
+    p.mc = t + MORPH_CD;
+    if (p.blk) {
+      p.blk = 0;
+      // you may have crept somewhere tight as a small thing: stand in the open part of the tile
+      if (blockedAt(this.village, p.x, p.y) && openAt(this.village, p.x, p.y)) { p.x = Math.floor(p.x) + 0.5; p.y = Math.floor(p.y) + 0.5; p.tp++; }
+    } else {
+      const k = nearestProp(this.village, this.herd, p.x, p.y);
+      if (!k) { p.mc = t + 0.3; this.toast('Nothing near you to turn into. Walk up to something!', p.id); return; }
+      p.blk = k;
+      this.toast(`You're a ${PROP_NAMES[k]}! You can still walk, slowly.`, p.id);
+    }
+    this.fx.push({ k: 'power', x: p.x, y: p.y, id: p.id });
+  }
+
   private power(p: P, t: number) {
+    if (this.prop && p.ch === MOSS && p.role === HIDER) { this.morph(p, t); return; }
     if (p.role !== HIDER || (this.phase !== 'hide' && this.phase !== 'seek')) return;
     const c = CHARACTERS[p.ch], mine = p.id === this.me;
     const dur = c.dur * (mine ? 1 + 0.25 * perk('long') : 1);
@@ -330,12 +371,13 @@ export class Host {
     if (advanced()) for (let i = 0; i < GEMS; i++) this.gems.push(this.gemSpot());
     order.forEach((p, i) => {
       p.role = i < n ? SEEKER : HIDER;
-      p.hp = HIDER_HEARTS + (p.id === this.me ? perk('heart') : 0); p.ab = 0; p.cd = t; p.blk = 0; p.hurt = 0; p.caught = false; p.swing = -9;
+      p.hp = HIDER_HEARTS + (p.id === this.me ? perk('heart') : 0); p.ab = 0; p.cd = t; p.blk = 0; p.hurt = 0; p.caught = false; p.swing = -9; p.mc = t;
       const sp = this.spawnSpot(this.village, 2.5);
       p.x = sp.x; p.y = sp.y; p.tp++;
     });
     for (const b of this.bots.values()) Object.assign(b, { path: [], goal: null, think: 0, target: -1, notice: 0 });
     this.decoys = [];
+    this.herd = this.prop ? makeHerd(this.village) : [];
     this.phase = 'hide';
     this.end = t + HIDE_TIME;
     this.win = '';
@@ -392,7 +434,7 @@ export class Host {
     this.end = this.now() + END_TIME;
     this.win = text;
     for (const p of this.players.values()) { p.blk = 0; p.ab = 0; }
-    this.gems = []; this.radar = 0;
+    this.gems = []; this.radar = 0; this.herd = [];
     this.decoys = [];
     this.onRoundEnd(text);
   }
@@ -417,7 +459,7 @@ export class Host {
       } else this.backToLobby();
     }
     for (const p of this.players.values()) {
-      if (p.blk && t >= p.ab) { p.blk = 0; this.toast('Your block time is up!', p.id); }
+      if (p.blk && !this.prop && t >= p.ab) { p.blk = 0; this.toast('Your block time is up!', p.id); }
     }
     // Echo's fakes walk the way you were going
     for (const d of this.decoys) {
@@ -426,6 +468,7 @@ export class Host {
       d.x = n.x; d.y = n.y;
     }
     this.decoys = this.decoys.filter((d) => t < d.until);
+    if (this.herd.length) stepHerd(this.village, this.herd, dt);
     if (advanced() && (this.phase === 'hide' || this.phase === 'seek')) this.extras(t);
     for (const [id, b] of this.bots) this.botTick(this.players.get(id)!, b, dt, t);
   }
@@ -445,7 +488,7 @@ export class Host {
     if (p.role === HIDER) {
       const near = others.filter((s) => s.role === SEEKER && this.phase === 'seek' && canSee(m, p.x, p.y, s.x, s.y, 7)).sort((a, c) => dist(a, p) - dist(c, p))[0];
       if (near && dist(near, p) < 5 && t >= p.cd && !p.blk && p.ch !== MOSS) this.power(p, t);
-      if (near && dist(near, p) < 2.2 && p.blk && Math.random() < dt * 0.8) this.power(p, t); // panic and run
+      if (near && dist(near, p) < 2.2 && p.blk && Math.random() < dt * (this.prop ? 0.25 : 0.8)) { if (this.prop) this.morph(p, t); else this.power(p, t); } // panic and run
       if (near && !p.blk && t > b.think) {
         // run to a spot far from the seeker
         b.think = t + 1.5;
@@ -460,8 +503,9 @@ export class Host {
         b.think = t + 2;
         this.botGo(p, b, this.hideSpot(p));
       }
-      if (!near && b.goal && b.path.length === 0 && p.ch === MOSS && !p.blk && t >= p.cd) this.power(p, t);
-      const sp = speedOf(p, this.phase, t);
+      if (!near && b.goal && b.path.length === 0 && p.ch === MOSS && !p.blk && t >= p.cd && !this.prop) this.power(p, t);
+      if (this.prop && !near && !p.blk && b.path.length === 0 && t >= p.mc + 1) this.morph(p, t);
+      const sp = speedOf(p, this.phase, t, this.prop);
       if (sp > 0) this.botWalk(p, b, sp, dt);
       return;
     }
@@ -479,6 +523,12 @@ export class Host {
       if (d < pd) { pd = d; prey = h; }
     }
     if (!prey) b.notice = 0;
+    if (this.prop && !prey && t >= p.mc + 3 && Math.random() < dt * (others.some((h) => h.role === HIDER && h.blk && dist(h, p) < STOMP_R - 1) ? 0.7 : 0.1)) {
+      this.morph(p, t);
+      // a jumping crate is hard to miss
+      const j = others.find((h) => h.role === HIDER && h.blk && dist(h, p) < STOMP_R);
+      if (j && Math.random() < 0.6) { b.path = path(m, p.x, p.y, j.x, j.y, 2500) ?? []; b.goal = { x: j.x, y: j.y }; b.think = t + 2; b.notice = 1.5; }
+    }
     // fakes fool bots too
     for (const dc of this.decoys) { const d = dist(dc, p); if (d < pd && canSee(m, p.x, p.y, dc.x, dc.y, VIEW - 2)) { pd = d; prey = { ...p, x: dc.x, y: dc.y, id: -dc.id }; } }
     if (prey) {
@@ -493,6 +543,12 @@ export class Host {
     } else if ((!b.goal || b.path.length === 0) && t > b.think) {
       b.think = t + 0.5;
       b.target = -1;
+      // Prop Hunt: now and then a hunch takes them somewhere near a hider, or they'd never find anybody
+      const hunch = this.prop && Math.random() < 0.4 ? pickOne(others.filter((h) => h.role === HIDER && !(h.id === this.me && modOn('sneaky')))) : undefined;
+      if (hunch) for (let k = 0; k < 400; k++) {
+        const i = m.open[Math.floor(Math.random() * m.open.length)];
+        if (Math.hypot(i % m.w - hunch.x, ((i / m.w) | 0) - hunch.y) < 5) { this.botGo(p, b, i); return; }
+      }
       // wander toward somewhere random within 25 tiles
       for (let k = 0; k < 10; k++) {
         const i = m.open[Math.floor(Math.random() * m.open.length)];
@@ -538,6 +594,7 @@ export class Host {
   }
 }
 
+const pickOne = <T>(l: T[]): T | undefined => l[Math.floor(Math.random() * l.length)];
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function blockedAt(m: GameMap, x: number, y: number) {

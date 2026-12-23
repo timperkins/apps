@@ -397,8 +397,11 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "MEGA BATTLE (skydive, grapple, giant robots)",
-    "pr": 644
+    "t": "MEGA BATTLE on screen, with phone layout fixes"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "MEGA BATTLE rules (skydive, grapple, giant robots)"
    },
    {
     "d": "2026-12-23",
@@ -660,11 +663,6 @@
  "moonlight-mayhem": {
   "out": "2026-12-11",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
    {
     "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
@@ -957,11 +955,6 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Tanks 2: every shot cracks the ground until the whole map breaks and you fall to a crazier one",
-    "pr": 646
-   },
-   {
-    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -974,6 +967,14 @@
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "H&S: bots hunt better in Prop Hunt"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "H&S: Prop Hunt, turn into any object or animal"
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for CTF, H&S and Satchel of Spells",
@@ -1012,11 +1013,6 @@
  "tower-defence": {
   "out": "2026-12-01",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
@@ -1449,11 +1445,6 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
-   {
-    "d": "2026-12-23",
     "t": "Tiny Kingdoms letters, the Black King writes rude ones and your answer changes his attack",
     "pr": 642
    },
@@ -1527,11 +1518,6 @@
  "snatchlings": {
   "out": "2026-12-05",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
@@ -1668,11 +1654,6 @@
  "archenimys": {
   "out": "2026-11-27",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
    {
     "d": "2026-11-30",
     "t": "Fix lag in big fights and multiplayer",
@@ -1995,8 +1976,7 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Blast Run, fly your own ship against the Space Dragon",
-    "pr": 641
+    "t": "Blast Run, fly your own ship against the Space Dragon"
    },
    {
     "d": "2026-12-23",
@@ -2178,11 +2158,6 @@
  "doomvault": {
   "out": "2026-12-02",
   "updates": [
-   {
-    "d": "2026-12-23",
-    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
-    "pr": 640
-   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
