@@ -8,6 +8,7 @@ import {
   ANY_COST, CRY, LEVEL_MAX, FARM_UPGRADE, TINY_CROWD, BUILD, BUILDABLE, BUILD_KINDS, CASTLE_AT, COLOR_NAMES, Game, TILE, UNIT, UNIT_KINDS, canPlace, costText, ghostSpot,
   type BuildKind, type Cost, type Difficulty, type GameOpts, type Input, type Order, type Res, type Snap, type UnitKind,
 } from './game';
+import { LETTERS, PLANS, recallText, type Mail } from './letters';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
 import { gameFinished, gameStarted } from '../../lab';
 
@@ -25,7 +26,8 @@ type ToHost =
   | { t: 'sellUnit'; bid: number; kind: UnitKind }
   | { t: 'order'; o: Order }
   | { t: 'eat' }
-  | { t: 'cry' };
+  | { t: 'cry' }
+  | { t: 'mail'; n: number; i: number };
 type ToFriend =
   | { t: 'init'; seed: number; diff: Difficulty; nodes: { trees: number[][]; golds: number[][] } }
   /** On the fast lane, without sounds and messages: those come in 'o' on the reliable channel. */
@@ -60,11 +62,12 @@ const HELP = `
     <li>⭐ Your hero <b>levels up</b> (up to ${LEVEL_MAX}) when you or your army knock down enemies and their buildings. Each level adds health and damage and heals you fully.</li>
     <li>📣 Press <kbd>R</kbd> (or 📣) for a <b>battle cry</b>: for ${CRY.time} seconds your hero and whole army hit twice as hard and run faster. It's ready again after ${CRY.every} seconds.</li>
     <li>✨ <b>Surprises</b> pop up every minute or so: a <b>treasure chest</b> somewhere on the island (the first hero to reach it gets gold, soldiers, a level or a full heal), a <b>gold rush</b> (everything your pawns bring home counts double) or a big herd of wild sheep.</li>
+    <li>📜 The Black King sends you <b>rude letters</b>. Press <kbd>T</kbd> (or tap the letter) to read one and pick what to write back: your answer changes his next attack. Ignore him and he gets grumpy.</li>
     <li>👥 Playing together, heroes can hit each other and each other’s buildings (armies stay friends).</li>
     <li>🤖 <b>Computer kingdoms</b>: on the title screen pick how many (0 to 3) take the empty corners, and turn the Black castle off for everyone against everyone. With the Black castle off, armies and towers fight other players too, and the last kingdom standing wins. In the menu (<kbd>Esc</kbd>) you can add or take out a computer kingdom while you play, and a friend who joins takes over the one in their corner.</li>
   </ul>
   <h3>Keys</h3>
-  <p><kbd>WASD</kbd>/arrows walk · <kbd>Space</kbd> or click swing · <kbd>Shift</kbd> block · <kbd>1</kbd> eat · <kbd>R</kbd> battle cry · <kbd>B</kbd> build · <kbd>E</kbd> train at a building · <kbd>Q</kbd> army order · <kbd>Esc</kbd> menu. Phones get a stick and buttons.</p>
+  <p><kbd>WASD</kbd>/arrows walk · <kbd>Space</kbd> or click swing · <kbd>Shift</kbd> block · <kbd>1</kbd> eat · <kbd>R</kbd> battle cry · <kbd>B</kbd> build · <kbd>E</kbd> train at a building · <kbd>Q</kbd> army order · <kbd>T</kbd> read a letter · <kbd>Esc</kbd> menu. Phones get a stick and buttons.</p>
   <p>👥 <b>Play together</b>: up to 4 players, each with their own kingdom in a corner of the island. Press <kbd>Esc</kbd> → Play with friends to get a code; friends pick Join a friend on the title screen.</p>
   <p class="tk-credit">Art: <a href="https://pixelfrog-assets.itch.io/tiny-swords" target="_blank" rel="noopener">Tiny Swords</a> by Pixel Frog.</p>`;
 
@@ -76,6 +79,7 @@ const game: GameModule = {
       <div class="tk-top">
         <div class="tk-res"></div>
         <div class="tk-wave"></div>
+        <button class="tk-mail" data-b="mail" hidden>📜 The Black King wrote to you!</button>
       </div>
       <div class="tk-side">
         <canvas class="tk-mini" width="216" height="144"></canvas>
@@ -158,6 +162,7 @@ const game: GameModule = {
       if (k === 'q' && !e.repeat) cycleOrder();
       if (k === '1' && !e.repeat) eat();
       if (k === 'r' && !e.repeat) cry();
+      if (k === 't' && !e.repeat) { openMail(); return; }
       keys.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -279,7 +284,7 @@ const game: GameModule = {
     const cycleOrder = () => { const k = myKingdom(); if (!k) return; setOrder(ORDERS[(ORDERS.indexOf(k.o) + 1) % 3]); };
 
     // ---------- build and train menus ----------
-    let panelKind: 'build' | 'train' | 'pause' | 'end' | 'help' | '' = '';
+    let panelKind: 'mail' | 'build' | 'train' | 'pause' | 'end' | 'help' | '' = '';
     let panelFor = 0;
     const closePanel = () => { panelWrap.hidden = true; panelKind = ''; if (!net) paused = false; };
     const showPanel = (html: string, kind: typeof panelKind) => {
@@ -288,6 +293,34 @@ const game: GameModule = {
       panelKind = kind;
       keys.clear(); touchAtk = false; mouseAtk = false;
     };
+    // ---------- the Black King's letters ----------
+    const mailBtn = $<HTMLButtonElement>('[data-b="mail"]');
+    let reading: Mail | null = null;
+    const face = `<span class="tk-face tk-king" style="background-image:url(${artUrl('units/black/warrior_idle')})"><i>👑</i></span>`;
+    const openMail = () => {
+      const m = lastSnap?.mail;
+      if (!playing || !m || panelOpen()) return;
+      reading = m;
+      cancelPlace();
+      if (!net) paused = true; // take your time reading
+      const L = LETTERS[m[1]], recall = recallText(m);
+      showPanel(`<div class="tk-letter">${face}<p>${recall ? `<i>${recall}</i><br>` : ''}${L.text}</p><b>Yours rudely, the Black King</b></div>
+        <p class="tk-sub">What do you write back? It changes his next attack.</p>
+        ${L.answers.map(([a], i) => `<button class="tk-btn ghost tk-reply" data-pick="${i}">${i + 1}. “${a}”</button>`).join('')}
+        <button class="tk-btn ghost tk-later" data-close>Read it later</button>`, 'mail');
+      play('train');
+    };
+    const reply = (i: number) => {
+      if (!reading) return;
+      const m = reading, a = LETTERS[m[1]].answers[i];
+      reading = null;
+      if (net?.role === 'friend') sendHost({ t: 'mail', n: m[0], i });
+      else { const err = g?.answerLetter(me, m[0], i); if (err) { closePanel(); fail(err); return; } }
+      const p = PLANS[a[1]];
+      showPanel(`<div class="tk-letter">${face}<p>${p.reads}</p></div><p class="tk-sub tk-means">${p.means}</p><button class="tk-btn" data-close>Back to the kingdom</button>`, 'mail');
+    };
+    mailBtn.addEventListener('click', openMail);
+
     const stockOk = (c: Cost) => { const k = myKingdom(); return !!k && (Object.keys(c) as Res[]).every(r => ({ gold: k.g, wood: k.w, meat: k.m })[r] >= (c[r] ?? 0)); };
     const use = () => {
       if (!playing || panelOpen()) return;
@@ -334,6 +367,7 @@ const game: GameModule = {
       const su = t.closest<HTMLElement>('[data-sell-unit]')?.dataset.sellUnit;
       if (su && panelKind === 'train') { doSellUnit(panelFor, su as UnitKind); setTimeout(() => panelKind === 'train' && openTrain(panelFor), 150); return; }
       const pick = t.closest<HTMLElement>('[data-pick]')?.dataset.pick;
+      if (pick && panelKind === 'mail') { reply(Number(pick)); return; }
       if (pick && panelKind === 'build') {
         const kind = pick as BuildKind;
         closePanel();
@@ -437,6 +471,7 @@ const game: GameModule = {
         else if (m.t === 'train' && m.kind in UNIT) { const err = g.train(slot, m.bid | 0, m.kind); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
         else if (m.t === 'order' && ORDERS.includes(m.o)) g.setOrder(slot, m.o);
         else if (m.t === 'eat') { const err = g.eat(slot); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
+        else if (m.t === 'mail') { const err = g.answerLetter(slot, m.n | 0, m.i | 0); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
         else if (m.t === 'cry') { const err = g.cry(slot); if (err) s.send(slot, { t: 'err', m: err } satisfies ToFriend); }
       });
       refreshBadge();
@@ -543,7 +578,7 @@ const game: GameModule = {
       ren.setNodes(g.nodes());
       ren.resize();
       beginPlay();
-      toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle!' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
+      toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle! And watch for letters from the Black King.' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
       orderBtn.innerHTML = `${ORDER_ICON.follow} ${ORDER_TEXT.follow}`;
     };
     const beginPlay = () => {
@@ -616,6 +651,9 @@ const game: GameModule = {
       } else hintEl.hidden = true;
       // the HUD, only when it changes
       const s = lastSnap;
+      const hasMail = !!s?.mail && s.state === 'play' && !k?.out;
+      if (mailBtn.hidden === hasMail) { mailBtn.hidden = !hasMail; if (hasMail && !touchMode) mailBtn.textContent = '📜 The Black King wrote to you! (T)'; }
+      if (panelKind === 'mail' && reading && s?.mail?.[0] !== reading[0]) { reading = null; closePanel(); toast('Too late! Somebody already wrote back, or his army left.'); }
       if (s && k) {
         const hero = ren.ent(k.h);
         const key = `${k.g}|${k.w}|${k.m}|${k.pop}|${k.cap}|${s.wave}|${s.next}|${s.bhp}|${hero?.hp}|${k.r}|${k.o}|${s.k.filter(x => !x.out).length}|${k.lv}|${k.xp}|${k.cry}|${k.cd}|${s.rush}`;
