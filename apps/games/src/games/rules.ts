@@ -85,14 +85,15 @@ export const RULES: Record<string, GameRules> = {
     rules: [
       'You and **1 to 4 opponents** (bots, or friends who join with the **QR code**, the **code** or the **online list**). Friends take a bot\'s place.',
       '⛏️ **Extractors** dig gold. Buy as many as you want; each costs a little more. Better drills make all of them dig faster.',
-      '⚔️ Buy **lines** of soldiers. They wait at your flag and **charge** together every 22 seconds (press ⚔️ to charge now, or 🛡️ Hold to keep them home). Each line sends out a soldier every few seconds for the rest of the war: dwarves every 2.5 seconds, warriors every 5, giants every 16. **Upgrade** a line (up to 5 stars) to make its soldiers come faster and hit harder. The ⚒️ **blacksmith** makes every soldier stronger, **barracks** make room for a bigger army, and 📣 **reinforcements** send 6 soldiers right away.',
+      '⚔️ Buy **lines** of soldiers. They wait at your flag and **charge** together every 22 seconds (press ⚔️ to charge now, or 🛡️ Hold to keep them home). Each line sends out a soldier every few seconds for the rest of the war: dwarves every 2.5 seconds, warriors every 5, giants every 16. **Tiny dwarfs** pop out every 0.1 seconds and ten of them take one army space: they are weak, but do double damage to giants and mages and shrug off mage blasts. **Upgrade** a line (up to 5 stars) to make its soldiers come faster and hit harder. The ⚒️ **blacksmith** makes every soldier stronger, **barracks** make room for a bigger army, and 📣 **reinforcements** send 6 soldiers right away.',
       '🏰 Grow your **castle** to unlock mages, knights, assassins, giants and dragons, more tower spots, and better towers: **crossbow → ballista → cannon → tesla coil → rail gun**.',
       '🤴 You are the **hero**: walk around and fight. Buy a better sword, armor, training, and a **mount** (pony, horse, warhorse, up to a griffin that flies). 📯 **War cry** makes your soldiers near you stronger.',
       'Tap a castle on the left list to send your army there, or let them attack the nearest one.',
+      '🚩 **Raids**: pick a castle, pick which soldiers go and how many, and send them. Everyone else stays home on Hold (press 🛡️ again to go back to charging). Raiders come home when that castle falls, or when you call them back.',
       'Events: 💰 gold rush, 🎁 treasure chests, ☄️ meteors and the 👹 **Ogre King**. After 12 minutes it\'s **Overtime**: no repairs, and soldiers hit harder every minute.',
       'Win wars to earn **XP** and **War Ranks**, which unlock **banners** (small boosts) and medals.',
     ],
-    keys: ['WASD or arrows walk, or click the ground', 'C charge, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
+    keys: ['WASD or arrows walk, or click the ground', 'C charge, R raid, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
   },
   mine: {
     goal: 'Mine ore, buy gear and be the **last one standing**!',

@@ -393,7 +393,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'war',
     title: 'War',
-    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',
+    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, swarms of tiny dwarfs, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Send raids to any castle you pick. Your castle is blue, theirs are red. Play bots or friends online.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="warsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b26b"/><stop offset="1" stop-color="#ffe2a8"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#warsky)"/>

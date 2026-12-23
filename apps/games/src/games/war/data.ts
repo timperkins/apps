@@ -16,12 +16,23 @@ export interface UnitDef {
   fly?: boolean;
   /** Giants only hit buildings; assassins go for heroes and ranged soldiers first. */
   likes?: 'buildings' | 'soft';
+  /** How much army space one soldier takes (1 if not given). */
+  space?: number;
+  /** Walk in packs of this many from the start, instead of one by one. */
+  pack?: number;
+  /** Deals double damage to these soldiers. */
+  strong?: string[];
+  /** How much of a mage's blast gets through (1 if not given). */
+  magic?: number;
+  /** Gold for beating one (otherwise it comes from the price). */
+  bounty?: number;
   /** Ranged shot look. */
   shot?: 'arrow' | 'orb' | 'fire' | 'rock';
 }
 
 export const UNITS: UnitDef[] = [
   { key: 'dwarf', name: 'Dwarf', icon: '🧔', blurb: 'Small and quick to make. Comes every 2.5 seconds.', cost: 60, every: 2.5, hp: 42, dmg: 5, range: 6, speed: 58, cd: 0.7, castle: 1, r: 7 },
+  { key: 'tiny', name: 'Tiny Dwarf', icon: '👷', blurb: '10 fit in one army space. Weak, but hits giants and mages twice as hard and shrugs off mage blasts.', cost: 200, every: 0.1, hp: 3, dmg: 0.3, range: 6, speed: 60, cd: 0.6, castle: 1, r: 5, space: 0.1, pack: 10, strong: ['giant', 'mage'], magic: 0.1, bounty: 0.2 },
   { key: 'warrior', name: 'Warrior', icon: '⚔️', blurb: 'The default soldier: sword and shield.', cost: 100, every: 5, hp: 115, dmg: 12, range: 6, speed: 50, cd: 0.95, castle: 1, r: 9 },
   { key: 'archer', name: 'Archer', icon: '🏹', blurb: 'Shoots from far away. Can hit dragons.', cost: 150, every: 6, hp: 55, dmg: 10, range: 165, speed: 48, cd: 1.1, castle: 1, r: 8, shot: 'arrow' },
   { key: 'mage', name: 'Mage', icon: '🧙', blurb: 'Magic blasts that hit a whole group.', cost: 260, every: 8, hp: 70, dmg: 18, range: 145, speed: 44, cd: 1.6, splash: 45, castle: 2, r: 8, shot: 'orb' },
@@ -30,6 +41,9 @@ export const UNITS: UnitDef[] = [
   { key: 'giant', name: 'Giant', icon: '🗿', blurb: 'Huge and slow. Only smashes towers and castles.', cost: 750, every: 16, hp: 1050, dmg: 60, range: 12, speed: 30, cd: 2.0, splash: 35, castle: 3, r: 20, likes: 'buildings' },
   { key: 'dragon', name: 'Dragon', icon: '🐉', blurb: 'Flies over everything and breathes fire. Soldiers’ swords can’t reach it.', cost: 1600, every: 26, hp: 1350, dmg: 34, range: 115, speed: 62, cd: 1.3, splash: 55, castle: 4, r: 22, fly: true, shot: 'fire' },
 ];
+
+/** Army space taken by `n` soldiers of a kind: ten tiny dwarfs fill one space. */
+export const spaceOf = (k: number, n: number) => n * (UNITS[k].space ?? 1);
 
 export const LINE_MAX = 5;
 /** How much faster a line makes soldiers at each level. */
