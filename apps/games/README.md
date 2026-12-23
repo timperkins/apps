@@ -14,6 +14,7 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Aim assist**: a game calls `aimAt(() => [{ x, y }])` with its targets in page pixels (`onScreen()` turns a three.js spot into one) and stops it on exit. Without targets it helps with near-miss taps.
 - **Fair play**: mods marked `power` rest while a WebRTC friend is connected.
 - **Advanced mode** (`advanced.ts`): levels, missions and surprise events. Missions listen to `gameEvent()` and to the profile stats games already report. A game can change its own rules with `advanced()`; list what it adds in `special.ts`.
+- **Power cards** (`cards.ts`): in Advanced mode a game calls `offerCards(title, cards)` after a wave, round or boss and the player picks 1 of 3. `perk('id')` says how many of a card they have. Call `resetPerks()` when a run starts. Cards rest while friends are playing, like the strong mods, and only help the host's own player.
 
 ## Blocky people
 

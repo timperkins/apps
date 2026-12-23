@@ -4,13 +4,14 @@ import type { GameEntry } from '../../games/types';
 import { escMenuOpen } from '../escmenu';
 import { advancedFor, endAdvanced, startAdvanced } from './advanced';
 import { clearAim } from './aim';
+import { cardsOpen, closeCards, startCards } from './cards';
 import { dropClock, hookClock } from './clock';
 import { effectsFor, endEffects, hookSound, startEffects } from './effects';
 import { hookInput, inputLive, startInput } from './input';
 import { MODS } from './list';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
-import { loadFor, markPower, onMods, setOthers, settings } from './state';
+import { loadFor, markPower, onMods, resetPerks, setOthers, settings } from './state';
 
 type W = Window & typeof globalThis;
 let tab: HTMLButtonElement | null = null, frame: HTMLIFrameElement | null = null, frameWin: W | null = null, root: HTMLElement | null = null;
@@ -57,8 +58,9 @@ export function startMods() {
   hookSound(window);
   startEffects();
   startAdvanced();
+  startCards();
   startInput();
-  inputLive(false, () => escMenuOpen() || modsPanelOpen());
+  inputLive(false, () => escMenuOpen() || modsPanelOpen() || cardsOpen());
   onMods(() => tab?.classList.toggle('adv', settings().advanced));
 }
 
@@ -86,6 +88,8 @@ export function gameClosed() {
   clearInterval(poll);
   tab?.remove(); tab = null;
   closeModsPanel();
+  closeCards();
+  resetPerks();
   inputLive(false);
   endAdvanced();
   endEffects();

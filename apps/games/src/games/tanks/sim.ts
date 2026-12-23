@@ -10,6 +10,8 @@ import {
 import {
   LOBBY_SPAWN, blocksNear, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
+import { advanced, gameEvent, modOn, resetPerks } from '../../hub/mods/state';
+import { CARD_EVERY, TITAN_EVERY, tankCard, titan, tuned } from './advanced';
 import { packLook, randomLook, unpackLook } from './look';
 
 export interface Tank {
@@ -30,6 +32,8 @@ export interface Tank {
   nextShot: number; firing: boolean;
   lastHurt: number; burnUntil: number; burnDps: number; burnBy: number; burnKind: number; iceUntil: number; iceSlow: number; stunUntil: number;
   kills: number;
+  /** Advanced mode's giant: lots of health and shoots all around. It's gone for good once you beat it. */
+  titan?: boolean;
   ai: { think: number; target: number; block: number; wander: number; stuck: number; lx: number; ly: number; strafe: number; hunt: boolean; huntUntil: number };
 }
 
@@ -113,6 +117,7 @@ export class Host {
   private nextId = 1;
   private nextBullet = 1;
   private fillAt = 0;
+  private titanAt = 40;
 
   constructor(opts?: { mode?: Mode; bots?: number }) {
     if (opts?.mode) this.mode = opts.mode;
@@ -176,12 +181,32 @@ export class Host {
   }
 
   // ---------- builds ----------
+  /** Tank 1 is whoever's game it is: their mods and cards count. */
+  private tune(t: Tank, st: TankStats): TankStats { return t.id === 1 ? tuned(st) : t.titan ? titan(st) : st; }
+
+  /** Your cards or mods changed: work the numbers out again (the rest of the game keeps its own). */
+  retune() { const t = this.tanks.get(1); if (t && t.alive) this.refresh(t); }
+
+  private titanTick() {
+    if (!advanced() || this.time < this.titanAt) return;
+    this.titanAt = this.time + TITAN_EVERY;
+    const me = this.tanks.get(1);
+    if (!me || me.zone !== FFA || [...this.tanks.values()].some((t) => t.titan)) return;
+    const b = this.newTank('👑 TITAN', true);
+    b.titan = true;
+    this.go(b, FFA, -1, false);
+    this.gainXp(b, 4000 + me.level * 200);
+    this.refresh(b);
+    b.hp = b.st.maxHp;
+    this.emit({ k: 'toast', to: me.id, text: '👑 A TITAN rolled in! Beat it for tons of XP.' });
+  }
+
   private refresh(t: Tank) {
     const old = t.st.maxHp;
     t.build.perks = t.perks;
     t.build.perm = t.perm;
     t.build.boss = t.code === 'boss';
-    t.st = statsOf(t.build, t.first || undefined);
+    t.st = this.tune(t, statsOf(t.build, t.first || undefined));
     t.hp = Math.min(t.st.maxHp, t.hp * (t.st.maxHp / old));
   }
 
@@ -193,7 +218,7 @@ export class Host {
     if (t.perks.includes('start')) startLevel = Math.max(startLevel, SUPER_EVERY);
     if (t.perks.includes('superstart')) startLevel = Math.max(startLevel, SUPER_EVERY * 2);
     t.level = startLevel; t.points = startLevel - 1;
-    t.st = statsOf(t.build, t.first || undefined);
+    t.st = this.tune(t, statsOf(t.build, t.first || undefined));
     t.hp = t.st.maxHp;
     t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.firing = false;
     if (t.bot) this.botSpend(t);
@@ -280,6 +305,7 @@ export class Host {
   }
 
   private spawn(t: Tank) {
+    if (t.id === 1) resetPerks();
     const m = this.map(t.zone), s = spawnArea(t.zone, t.team);
     const p = findSpawn(m, s.x, s.y, s.spread);
     t.x = p.x; t.y = p.y; t.alive = true; t.killer = '';
@@ -311,7 +337,7 @@ export class Host {
     const need = (z: Zone, team: number, want: number) => {
       const here = all.filter((t) => t.zone === z && (team < 0 || t.team === team));
       const humans = all.filter((t) => t.zone === z && !t.bot).length;
-      const bots = here.filter((t) => t.bot);
+      const bots = here.filter((t) => t.bot && !t.titan);
       const target = humans === 0 ? 0 : Math.max(0, want);
       for (let i = bots.length; i < target; i++) {
         const used = new Set(all.map((t) => t.name));
@@ -363,6 +389,7 @@ export class Host {
     this.time += dt;
     const now = this.time;
     if (now > this.fillAt) { this.fillAt = now + 2; this.fillBots(); }
+    this.titanTick();
     const byZone = new Map<Zone, Tank[]>();
     for (const t of this.tanks.values()) {
       let l = byZone.get(t.zone);
@@ -372,6 +399,7 @@ export class Host {
     for (const t of this.tanks.values()) {
       if (!isArena(t.zone)) continue;
       if (!t.alive) {
+        if (t.titan) { this.tanks.delete(t.id); this.rosterDirty = true; continue; }
         if (t.bot && now - t.diedAt > 3) this.spawn(t);
         continue;
       }
@@ -677,7 +705,7 @@ export class Host {
   }
 
   private hurt(v: Tank, dmg: number, by: Tank | null, show: boolean, thorns = true) {
-    if (!v.alive) return;
+    if (!v.alive || (v.id === 1 && modOn('god'))) return;
     if (v.st.shield) dmg *= 0.5; // the Shield from the shop blocks 50% of damage
     if (v.st.guard) dmg *= 1 - v.st.guard; // Force Field
     v.hp -= dmg;
@@ -690,6 +718,7 @@ export class Host {
     this.emit({ k: 'boom', z: v.zone, x: v.x, y: v.y });
     if (by && by !== v && by.zone === v.zone) {
       by.kills++;
+      if (by.id === 1) { gameEvent('ko'); if (by.kills % CARD_EVERY === 0) tankCard(by.kills, () => this.retune()); }
       // Tim's page: "you get 8-20% of its XP when you destroy a tank"
       const share = KILL_XP_MIN + Math.random() * (KILL_XP_MAX - KILL_XP_MIN);
       this.gainXp(by, Math.max(10, totalXp(v.level, v.xp) * share));
@@ -757,7 +786,7 @@ export class Host {
       if (Math.abs(angTo(t.ta, wantA)) > 0.35) t.firing = false;
     } else t.ta += angTo(t.ta, t.a) * Math.min(1, dt * 4);
     if (now < t.stunUntil) return;
-    const sp = t.st.speed * (now < t.iceUntil ? 1 - t.iceSlow : 1) * 0.85;
+    const sp = t.st.speed * (now < t.iceUntil ? 1 - t.iceSlow : 1) * (modOn('sleepy') ? 0.4 : 0.85);
     t.a += angTo(t.a, goal) * Math.min(1, dt * 6);
     const p = move(m, t.x, t.y, Math.cos(t.a) * sp * dt, Math.sin(t.a) * sp * dt, TANK_R);
     t.x = p.x; t.y = p.y;
@@ -767,7 +796,7 @@ export class Host {
   private packTank(t: Tank) {
     const now = this.time, s = t.build.supers;
     const burning = now < t.burnUntil;
-    const bits = (burning && t.burnKind === 0 ? F_BURN : 0) | (burning && t.burnKind !== 0 ? F_POISON : 0) | (now < t.iceUntil ? F_ICE : 0) | (t.st.shield ? F_SHIELD : 0) | (t.perks.includes('gold') ? F_GOLD : 0)
+    const bits = (burning && t.burnKind === 0 ? F_BURN : 0) | (burning && t.burnKind !== 0 ? F_POISON : 0) | (now < t.iceUntil ? F_ICE : 0) | (t.st.shield ? F_SHIELD : 0) | (t.perks.includes('gold') || t.titan ? F_GOLD : 0)
       | (t.alive ? 0 : F_DEAD) | (s.shower ? F_SHOWER : 0) | (s.crusher ? F_CRUSH : 0) | (s.fire ? F_FIRE : 0) | (s.ice ? F_ICEGUN : 0) | (s.seeker ? F_SEEK : 0) | (t.bot ? F_BOT : 0)
       | (now < t.stunUntil ? F_STUN : 0) | (t.st.guard ? F_GUARD : 0);
     // the gun's look: the first super upgrade picked (Tim's page)

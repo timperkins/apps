@@ -6,6 +6,7 @@
 // So ammo is one shared pool counted in boxes: one 📦 is 600 units, and each weapon's shot costs 600 ÷ (its shots
 // per box). Everyone starts each round with nothing; the last one standing wins. A storm ring closes in after a
 // while so rounds always end. No DOM here: the host's game is the real one and friends get snapshots.
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import { MAPS, PLAYER_H, World, step, type Body } from './maps';
 
@@ -13,6 +14,22 @@ export const MAX_PLAYERS = 12;
 export const SLOTS = 5;
 export const AMMO_BOX = 600, AMMO_MAX = 5 * AMMO_BOX, HP_MAX = 100, MED_HEAL = 40;
 export const PLAYER_SPEED = 5.4;
+
+/** Advanced mode's cards: one pick after every round. They only help whoever's game it is (player 0). */
+export const CARDS: Card[] = [
+  { id: 'hp', icon: '❤️', name: 'Big Heart', note: '25 more health every round.' },
+  { id: 'dmg', icon: '💪', name: 'Heavy Hitter', note: 'All your weapons hurt 20% more.' },
+  { id: 'rate', icon: '⚡', name: 'Fast Fingers', note: 'You attack 15% faster.' },
+  { id: 'skin', icon: '🛡️', name: 'Armor Plates', note: 'You get hurt 14% less.' },
+  { id: 'ammo', icon: '📦', name: 'Ammo Saver', note: 'Shots use 25% less ammo.', max: 3 },
+  { id: 'start', icon: '🎒', name: 'Packed Bag', note: 'Start each round with one more weapon and some ammo.', max: 3 },
+  { id: 'vamp', icon: '🩹', name: 'Second Wind', note: 'Heal 25 health when you knock someone out.', max: 4 },
+  { id: 'regen', icon: '🌿', name: 'Slow Healer', note: 'Heal 1 health every second.', max: 4 },
+  { id: 'storm', icon: '🌪️', name: 'Storm Coat', note: 'The storm hurts you 35% less.', max: 2 },
+];
+export const maxHpOf = (id: number) => HP_MAX + (id === 0 ? perk('hp') * 25 : 0);
+/** How long to wait between attacks, next to a weapon's own time. */
+export const quickness = (id: number) => (id === 0 ? Math.pow(0.85, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1);
 
 // ---------- weapons ----------
 export type WKind = 'melee' | 'hit' | 'proj' | 'flame';
@@ -90,6 +107,8 @@ export interface P {
   hp: number; dead: number; swing: number; cd: number; lastShot: number;
   slots: number[]; ammo: number; kills: number;
   body: Body; ai: Bot | null; noAmmoMsg: number;
+  /** Advanced mode's champion bot: more health, hits harder. */
+  boss?: boolean;
 }
 interface Loot { id: number; type: number; w: number; x: number; y: number; z: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number }
@@ -130,6 +149,7 @@ export class Host {
   private lootDirty = true;
   private chestsDirty = true;
   private lastState = 0;
+  private nextDrop = 0;
 
   constructor(map = Math.floor(Math.random() * MAPS.length)) {
     this.map = map;
@@ -184,7 +204,15 @@ export class Host {
     const [x, y, z] = sp.length ? sp[n % sp.length] : [0, 0, 0];
     p.x = x; p.y = y; p.z = z; p.body = { x, y, z, vy: 0, ground: true };
     p.yaw = Math.atan2(-x, -z); p.pitch = 0;
-    p.hp = HP_MAX; p.dead = DEAD.alive; p.slots = []; p.ammo = 0; p.slot = 0;
+    p.hp = p.boss ? 260 : p.bot && advanced() ? HP_MAX + Math.min(60, (this.round - 1) * 6) : maxHpOf(p.id);
+    p.dead = DEAD.alive; p.slots = []; p.ammo = 0; p.slot = 0;
+    if (p.boss) { p.slots = [W.axe, W.shotgun]; p.ammo = AMMO_BOX * 3; }
+    if (p.id === 0) {
+      const gift = [W.sword, W.gun, W.shotgun, W.sniper, W.bazooka];
+      if (modOn('arsenal')) p.slots = gift.slice(0, SLOTS);
+      else if (perk('start')) p.slots = [W.sword, W.pistol, W.shotgun].slice(0, perk('start'));
+      if (p.slots.length) p.ammo = AMMO_BOX * (modOn('arsenal') ? 5 : 1);
+    }
     this.send(p.id, { t: 'tp', x, y, z });
     this.dirtyMe.add(p.id);
   }
@@ -217,12 +245,20 @@ export class Host {
       while (used.has(name)) name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
       used.add(name);
       const id = this.nextBot++;
-      this.players.set(id, this.makePlayer(id, `${name} 🤖`, randomCharacter(), true));
+      const p = this.makePlayer(id, `${name} 🤖`, randomCharacter(), true);
+      // Advanced: from round 2 there's a champion, and bots shoot straighter every round
+      if (advanced()) {
+        p.ai!.err *= Math.max(0.5, 1 - this.round * 0.06);
+        if (i === 0 && this.round > 1) { p.boss = true; p.name = `👑 Champion ${name}`; }
+      }
+      this.players.set(id, p);
     }
     // everyone to a spawn point, in a shuffled order
     const order = [...this.players.values()].sort(() => Math.random() - 0.5);
     order.forEach((p, i) => this.spawn(p, i));
     this.startedWith = this.players.size;
+    this.nextDrop = this.fightAt + 20;
+    if (this.round > 1) offerCards(`Get ready for round ${this.round}!`, CARDS);
     this.rosterDirty = this.stateDirty = this.lootDirty = this.chestsDirty = true;
   }
 
@@ -312,8 +348,8 @@ export class Host {
         if (p.ammo >= AMMO_MAX) continue;
         p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX);
       } else if (l.type === LOOT.med) {
-        if (p.hp >= HP_MAX) continue;
-        p.hp = Math.min(HP_MAX, p.hp + MED_HEAL);
+        if (p.hp >= maxHpOf(p.id)) continue;
+        p.hp = Math.min(maxHpOf(p.id), p.hp + MED_HEAL);
       } else {
         if (p.slots.includes(l.w)) {
           // a second one of something you have: its ammo is yours
@@ -367,10 +403,10 @@ export class Host {
         p.cd = t + 0.3;
         return;
       }
-      p.ammo -= shotCost(wp);
+      if (!(p.id === 0 && modOn('ammo'))) p.ammo -= shotCost(wp) * (p.id === 0 ? Math.pow(0.75, perk('ammo')) : 1);
       this.dirtyMe.add(p.id);
     }
-    p.cd = t + wp.cd;
+    p.cd = t + wp.cd * quickness(p.id) * (p.bot && modOn('sleepy') ? 2.5 : 1);
     p.swing++;
     p.lastShot = t;
     if (Math.hypot(ox - p.x, oz - p.z) > 2 || Math.abs(oy - p.y - 1.4) > 1.5) { ox = p.x; oy = p.y + 1.45; oz = p.z; }
@@ -461,6 +497,11 @@ export class Host {
 
   private hurt(q: P, dmg: number, by: P | null, wp: Weapon | null, quiet = false, cause = '') {
     if (q.dead || this.phase !== 'fight') return;
+    if (by && by.id !== q.id) {
+      if (by.id === 0) dmg *= (1 + perk('dmg') * 0.2) * (modOn('mega') ? 4 : 1);
+      if (by.boss) dmg *= 1.35;
+    }
+    if (q.id === 0 && this.phase === 'fight') { if (modOn('god')) return; dmg *= Math.pow(0.86, perk('skin')); }
     dmg = Math.round(dmg);
     q.hp -= dmg;
     if (!quiet) this.fx({ k: 'hit', x: q.x, y: q.y + 1.3, z: q.z, r: dmg, c: q.id });
@@ -477,6 +518,7 @@ export class Host {
     const place = this.alive() + 1;
     if (by && by.id !== q.id) {
       by.kills++;
+      if (by.id === 0) { gameEvent('ko'); if (!by.dead) by.hp = Math.min(maxHpOf(0), by.hp + perk('vamp') * 25); }
       this.dirtyMe.add(by.id);
       this.send(-1, { t: 'feed', text: `${by.name} ${wp?.icon ?? '💥'} ${q.name}` });
     } else this.send(-1, { t: 'feed', text: by ? `${q.name} 💥 (oops)` : `${q.name} ${cause || '💀'}` });
@@ -528,19 +570,34 @@ export class Host {
         this.autoPick(p);
         // the storm, lava, and falling off the world
         let cause = '';
-        if (Math.hypot(p.x, p.z) > ringR) { p.hp -= (t > r1t ? STORM.lateDps : STORM.dps) * dt; cause = '🌪️ storm'; }
+        if (p.id === 0) { if (modOn('god') && p.y >= -25) { p.hp = Math.max(p.hp, 1); continue; } if (perk('regen')) p.hp = Math.min(maxHpOf(0), p.hp + perk('regen') * dt); }
+        if (Math.hypot(p.x, p.z) > ringR) { p.hp -= (t > r1t ? STORM.lateDps : STORM.dps) * (p.id === 0 ? 1 - perk('storm') * 0.35 : 1) * dt; cause = '🌪️ storm'; }
         const zn = this.world.zoneAt(p.x, p.z, p.y);
         if (zn?.kind === 'lava') { p.hp -= 22 * dt; cause = '🌋 lava'; }
         if (p.y < -25) { p.hp = 0; cause = '☁️ fell off'; }
         if (p.hp <= 0 && !p.dead) { p.hp = 0.01; this.hurt(p, 1, null, null, true, cause); }
       }
       this.projTick(dt);
+      // Advanced: a crate with something strong lands inside the storm ring every so often
+      if (advanced() && t > this.nextDrop) {
+        this.nextDrop = t + 28;
+        const a = Math.random() * Math.PI * 2, d = Math.random() * Math.min(ringR, this.world.half) * 0.6;
+        const x = Math.cos(a) * d, z = Math.sin(a) * d, y = this.world.floorAt(x, z, 40);
+        if (y > -20) {
+          this.dropNear(LOOT.weapon, [W.bazooka, W.rocket, W.flamethrower, W.sniper][Math.floor(Math.random() * 4)], x, y, z, 0, 3);
+          this.dropNear(LOOT.ammo, 0, x, y, z, 1, 3);
+          this.dropNear(LOOT.med, 0, x, y, z, 2, 3);
+          this.fx({ k: 'boom', x, y: y + 0.5, z, r: 1.5 });
+          this.toast('🎁 Supply drop! Something strong just landed.');
+        }
+      }
       const alive = this.alive();
       if ((alive <= 1 && this.startedWith >= 2) || (alive === 0)) {
         const w = [...this.players.values()].find((p) => !p.dead);
         this.phase = 'over';
         this.endAt = t + OVER_SECS;
         this.winner = w?.name ?? '';
+        if (w?.id === 0) gameEvent('win');
         this.send(-1, { t: 'over', winner: this.winner, id: w?.id ?? -1 });
         this.stateDirty = true;
       }
@@ -720,7 +777,7 @@ export class Host {
       mx = dir.vx; mz = dir.vz;
       if (dir.blocked && !jump) mx = mz = 0;
     }
-    step(wd, p.body, mx, mz, jump, PLAYER_SPEED * 0.92, dt);
+    step(wd, p.body, mx, mz, jump, PLAYER_SPEED * (modOn('sleepy') ? 0.5 : 0.92), dt);
     p.x = p.body.x; p.y = p.body.y; p.z = p.body.z;
     // face and shoot
     const target = this.players.get(ai.target);

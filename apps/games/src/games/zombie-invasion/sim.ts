@@ -8,6 +8,7 @@
 // - You start with a bat and a crossbow and 100 health. Level up health (+25 a level, up to 1,000), melee
 //   (bat → spiked bat → machete → battle axe → Death Scythe) and ranged (crossbow → fast bow → multi-shot bow →
 //   repeater → bazooka).
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { cleanCharacter, type Character } from '../../hub/character';
 import { DOWN_RAMP, FLOOR_Y, GATE_LEN, GATES, GROUND_Y, HALF, HIGH, PIT, UP_RAMP, floorAt } from './map';
 
@@ -33,6 +34,22 @@ export const RANGED: Ranged[] = [
 ];
 export const HP_BASE = 100, HP_STEP = 25, HP_MAX = 1000;
 export const HP_LEVELS = (HP_MAX - HP_BASE) / HP_STEP; // 36
+/** Advanced mode's cards, one pick after every wave. */
+const CARDS: Card[] = [
+  { id: 'dmg', icon: '💪', name: 'Strong Arms', note: 'You hit 25% harder.' },
+  { id: 'rate', icon: '⚡', name: 'Quick Hands', note: 'You attack 18% faster.' },
+  { id: 'multi', icon: '🎯', name: 'Extra Arrow', note: 'Shoot one more arrow every time.', max: 4 },
+  { id: 'boom', icon: '💥', name: 'Boom Tips', note: 'Arrows may explode (20% more often each time).', max: 4 },
+  { id: 'vamp', icon: '❤️', name: 'Snack Break', note: 'Heal 4 health for every zombie you knock out.' },
+  { id: 'skin', icon: '🛡️', name: 'Thick Jacket', note: 'Zombies hurt you 15% less.' },
+  { id: 'ice', icon: '❄️', name: 'Frosty Hits', note: 'Your hits slow zombies down for longer.', max: 3 },
+  { id: 'turret', icon: '🔧', name: 'Turret Tune-up', note: 'Your turrets do 40% more damage.' },
+  { id: 'cash', icon: '💰', name: 'Deep Pockets', note: 'Zombies pay 30% more.' },
+  { id: 'chain', icon: '🌩️', name: 'Zap Chain', note: 'Knocking one out zaps another one close by.', max: 3 },
+];
+/** Special zombies in Advanced mode. The number is added to a zombie's kind (x10) so everyone's screen can show it. */
+export const ELITE = { none: 0, tank: 1, fast: 2, bomber: 3 } as const;
+
 export const hpCost = (lv: number) => 50 + lv * 15;
 export const maxHp = (lv: number) => HP_BASE + HP_STEP * lv;
 
@@ -111,9 +128,9 @@ export function step(b: Body, mx: number, mz: number, jump: boolean, speed: numb
     else if (dz && tryMove(b.x, b.z + dz)) b.z += dz;
   }
   const f = floorAt(b.x, b.z);
-  if (jump && b.ground) { b.vy = JUMP; b.ground = false; }
+  if (jump && b.ground) { b.vy = JUMP * (player && modOn('moon') ? 1.7 : 1); b.ground = false; }
   if (b.ground && b.y - f < STEP_UP && b.vy <= 0) { b.y = f; b.vy = 0; return; }
-  b.vy -= GRAV * dt;
+  b.vy -= GRAV * (player && modOn('moon') ? 0.45 : 1) * dt;
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; } else b.ground = false;
 }
@@ -188,7 +205,7 @@ export interface P {
   hp: number; dead: number; swing: number; cd: number;
   money: number; hpLv: number; melee: number; ranged: number; kills: number;
 }
-interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; body: Body; cd: number; atk: number; dmg: number; stuck: number }
+interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; elite: number; slow: number; body: Body; cd: number; atk: number; dmg: number; stuck: number }
 export interface O { id: number; type: number; x: number; y: number; z: number; rot: number; hp: number; max: number; owner: number; cd: number; aim: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; hit: Set<number> }
 
@@ -271,7 +288,8 @@ export class Host {
         if (p.dead || this.phase === 'over') return;
         const w = p.held ? RANGED[p.ranged] : MELEE[p.melee];
         if (t < p.cd - 0.05) return;
-        p.cd = t + w.cd;
+        const mine = id === 0;
+        p.cd = t + w.cd * (mine ? Math.pow(0.82, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1);
         p.swing++;
         const l = Math.hypot(m.dx, m.dy, m.dz) || 1;
         if (p.held) this.shoot(p, m.ox, m.oy, m.oz, m.dx / l, m.dy / l, m.dz / l);
@@ -327,7 +345,7 @@ export class Host {
     }
     hits.sort((a, b) => a[0] - b[0]);
     for (const [, z] of hits.slice(0, w.hits)) {
-      this.hurt(z, w.dmg, p.id, 1);
+      this.hurt(z, w.dmg * this.might(p.id), p.id, 1);
       const d = Math.hypot(z.x - p.x, z.z - p.z) || 1;
       const kb = z.kind >= ZK.brute ? 0.15 : 0.6;
       z.body.x += ((z.x - p.x) / d) * kb; z.body.z += ((z.z - p.z) / d) * kb;
@@ -340,16 +358,23 @@ export class Host {
   private shoot(p: P, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     const w = RANGED[p.ranged];
     if (Math.hypot(ox - p.x, oz - p.z) > 2 || Math.abs(oy - p.y - 1.4) > 1.5) { ox = p.x; oy = p.y + 1.4; oz = p.z; }
-    for (let i = 0; i < w.shots; i++) {
-      const spread = (i - (w.shots - 1) / 2) * 0.11;
+    const mine = p.id === 0, shots = w.shots + (mine ? perk('multi') + (modOn('multishot') ? 4 : 0) : 0);
+    for (let i = 0; i < shots; i++) {
+      const spread = (i - (shots - 1) / 2) * 0.11;
+      const splash = w.splash || (mine && (modOn('boomshot') || Math.random() < perk('boom') * 0.2) ? 2.6 : 0);
       const c = Math.cos(spread), s = Math.sin(spread);
       const vx = dx * c - dz * s, vz = dx * s + dz * c;
-      this.projs.push({ kind: w.splash ? 1 : 0, x: ox, y: oy, z: oz, vx: vx * w.speed, vy: dy * w.speed, vz: vz * w.speed, life: 2, owner: p.id, dmg: w.dmg, splash: w.splash, hit: new Set() });
+      this.projs.push({ kind: w.splash ? 1 : 0, x: ox, y: oy, z: oz, vx: vx * w.speed, vy: dy * w.speed, vz: vz * w.speed, life: 2, owner: p.id, dmg: w.dmg * this.might(p.id), splash, hit: new Set() });
     }
   }
 
-  private hurt(z: Z, dmg: number, owner: number, share: number) {
+  /** How much harder this player hits (mods and cards only help whoever's game it is). */
+  private might(id: number) { return id === 0 ? (1 + perk('dmg') * 0.25) * (modOn('mega') ? 4 : 1) : 1; }
+
+  private hurt(z: Z, dmg: number, owner: number, share: number, zap = false) {
     if (z.hp <= 0) return;
+    if (z.elite === ELITE.tank) dmg *= 0.6;
+    if (owner === 0 && perk('ice')) z.slow = this.now() + perk('ice') * 1.2;
     z.hp -= dmg;
     this.fx({ k: 'hit', x: z.x, y: z.y + 1.2, z: z.z, r: Math.round(dmg) });
     if (z.hp > 0) return;
@@ -357,12 +382,28 @@ export class Host {
     const k = ZOMBIES[z.kind];
     const p = this.players.get(owner);
     if (p) {
-      p.money += Math.round(k.money * share * (1 + 0.1 * Math.floor((this.wave - 1) / 2)));
+      p.money += Math.round(k.money * (z.elite ? 2.5 : 1) * share * (owner === 0 ? (1 + perk('cash') * 0.3) * (modOn('rich') ? 5 : 1) : 1) * (1 + 0.1 * Math.floor((this.wave - 1) / 2)));
       p.kills++;
       this.dirtyMe.add(p.id);
+      if (owner === 0) {
+        gameEvent('ko');
+        if (perk('vamp') && !p.dead) p.hp = Math.min(maxHp(p.hpLv), p.hp + perk('vamp') * 4);
+        if (perk('chain') && !zap) {
+          let near: Z | null = null, nd = 7;
+          for (const o of this.zombies.values()) { const d = Math.hypot(o.x - z.x, o.z - z.z); if (d < nd) { nd = d; near = o; } }
+          if (near) { this.fx({ k: 'shot', x: z.x, y: z.y + 1, z: z.z, a: [near.x, near.y + 1.1, near.z] }); this.hurt(near, 40 * perk('chain'), 0, 1, true); }
+        }
+      }
     }
+    if (z.elite === ELITE.bomber) this.burstNear(z);
     this.fx({ k: 'ko', x: z.x, y: z.y, z: z.z, c: z.kind });
     this.stateDirty = true;
+  }
+
+  /** A bomber zombie goes pop: step back! It hurts other zombies too. */
+  private burstNear(z: Z) {
+    this.explode(z.x, z.y + 0.8, z.z, 3.2, 90, -1, 0);
+    for (const p of this.players.values()) if (!p.dead && Math.hypot(p.x - z.x, p.z - z.z) < 3 && Math.abs(p.y - z.y) < 2) this.hurtPlayer(p, 22);
   }
 
   private hurtObj(o: O, dmg: number) {
@@ -393,6 +434,7 @@ export class Host {
     this.stateDirty = true;
     const t = toughness(this.wave);
     if (this.wave > 1 && this.wave % 2 === 1) this.toast(`The zombies are getting tougher! (${Math.round(t * 100)}% health)`);
+    if (this.wave === 2 && advanced()) this.toast('🔥 Advanced: glowing zombies! 🔵 tough, 🟡 fast, 🔴 go pop');
     if (this.wave % 5 === 0) this.toast('⚠️ A GIANT is coming!');
   }
 
@@ -403,9 +445,10 @@ export class Host {
     const x = g.x + g.dx * back + (g.dz ? across : 0), z = g.z + g.dz * back + (g.dx ? across : 0);
     const k = ZOMBIES[kind];
     const tough = toughness(this.wave);
-    const hp = Math.round(k.hp * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1));
+    const elite = advanced() && this.wave > 1 && kind !== ZK.giant && Math.random() < Math.min(0.45, 0.1 + this.wave * 0.025) ? 1 + Math.floor(Math.random() * 3) : 0;
+    const hp = Math.round(k.hp * (elite === ELITE.tank ? 1.6 : 1) * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1));
     const zb: Z = {
-      id: this.nextZ++, kind, x, y: GROUND_Y, z, yaw: Math.atan2(-g.dx, -g.dz), hp, max: hp,
+      id: this.nextZ++, kind, x, y: GROUND_Y, z, yaw: Math.atan2(-g.dx, -g.dz), hp, max: hp, elite, slow: 0,
       body: { x, y: GROUND_Y, z, vy: 0, ground: true }, cd: 0, atk: 0, dmg: k.dmg * (1 + 0.1 * Math.floor((this.wave - 1) / 2)), stuck: 0,
     };
     this.zombies.set(zb.id, zb);
@@ -417,6 +460,7 @@ export class Host {
     this.projs = [];
     this.queue = [];
     this.wave = 0;
+    resetPerks();
     this.phase = 'rest';
     this.endAt = this.now() + FIRST_REST;
     for (const p of this.players.values()) { this.respawn(p); this.dirtyMe.add(p.id); }
@@ -444,6 +488,8 @@ export class Host {
           this.dirtyMe.add(p.id);
         }
         this.toast(`Wave ${this.wave} cleared! +$${bonus} and full health`);
+        gameEvent('win');
+        offerCards(`Wave ${this.wave} cleared!`, CARDS);
         this.stateDirty = true;
       }
     }
@@ -533,7 +579,7 @@ export class Host {
         const dx = z.body.x - o.body.x, dz = z.body.z - o.body.z, d = Math.hypot(dx, dz), min = k.r + ZOMBIES[o.kind].r;
         if (d > 0 && d < min) { z.body.x += (dx / d) * (min - d) * 0.3; z.body.z += (dz / d) * (min - d) * 0.3; }
       }
-      const speed = k.speed * (1 + Math.min(0.4, this.wave * 0.015));
+      const speed = k.speed * (z.elite === ELITE.fast ? 1.5 : 1) * (z.slow > t ? 0.5 : 1) * (modOn('sleepy') ? 0.5 : 1) * (1 + Math.min(0.4, this.wave * 0.015));
       const r = k.r;
       step(z.body, ml > 0.3 ? mx : 0, ml > 0.3 ? mz : 0, false, speed, dt, false, (nx, nz) => !!this.barricadeAt(nx, nz, r));
       z.x = z.body.x; z.y = z.body.y; z.z = z.body.z;
@@ -542,6 +588,7 @@ export class Host {
 
   private hurtPlayer(p: P, dmg: number) {
     if (p.dead) return;
+    if (p.id === 0) { if (modOn('god')) return; dmg *= Math.pow(0.85, perk('skin')); }
     p.hp -= dmg;
     this.fx({ k: 'hurt', x: p.x, y: p.y + 1.2, z: p.z, r: Math.round(dmg), c: p.id });
     if (p.hp > 0) return;
@@ -562,7 +609,7 @@ export class Host {
       o.cd = t + TURRET.cd;
       o.aim = Math.atan2(best.x - o.x, best.z - o.z);
       this.fx({ k: 'shot', x: o.x, y: o.y + 0.95, z: o.z, a: [best.x, best.y + 1.1, best.z] });
-      this.hurt(best, TURRET.dmg, o.owner, 0.5);
+      this.hurt(best, TURRET.dmg * (o.owner === 0 ? 1 + perk('turret') * 0.4 : 1), o.owner, 0.5);
     }
   }
 
@@ -606,7 +653,7 @@ export class Host {
     for (const p of this.players.values()) ps.push(p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.ceil(p.hp), maxHp(p.hpLv), p.held, p.swing, p.dead ? 1 : 0, p.melee, p.ranged);
     const t = this.now();
     const zs: number[] = [];
-    for (const z of this.zombies.values()) zs.push(z.id, z.kind, r(z.x), r(z.y), r(z.z), r(z.yaw), Math.ceil((z.hp / z.max) * 100), z.atk > t ? 1 : 0);
+    for (const z of this.zombies.values()) zs.push(z.id, z.kind + z.elite * 10, r(z.x), r(z.y), r(z.z), r(z.yaw), Math.ceil((z.hp / z.max) * 100), z.atk > t ? 1 : 0);
     const os: number[] = [];
     for (const o of this.objs.values()) os.push(o.id, o.type, r(o.x), r(o.z), r(o.rot), Math.ceil((o.hp / o.max) * 100), r(o.aim));
     const pr: number[] = [];

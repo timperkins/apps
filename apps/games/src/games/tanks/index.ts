@@ -8,6 +8,8 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordBest, recordStat } from '../../hub/account';
+import { aimAt } from '../../hub/mods/aim';
+import { onMods } from '../../hub/mods/state';
 import { partyHosted, partyName, partyTicket } from '../../party/link';
 import {
   BASE_STATS, DEFAULT_BOTS, FFA, FREE_SUPERS, LOBBY, MAX_BOTS, MAX_PLAYERS, MODES, PERM_MAX, SHAPES, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN,
@@ -942,8 +944,21 @@ const game: GameModule = {
     }
     raf = requestAnimationFrame(frame);
     showMenu();
+    // aim assist: enemy tanks on the screen
+    const stopAim = aimAt(() => {
+      const W = canvas.clientWidth, H = canvas.clientHeight, S = scaleFor(W, H), r = canvas.getBoundingClientRect();
+      const mine = tanks.find((x) => x.id === myId);
+      if (!isArena(zone)) return [];
+      return tanks.filter((x) => x.id !== myId && !(x.bits & F_DEAD) && (!mine || mine.team < 0 || x.team !== mine.team)).map((x) => {
+        const d = shown.get(x.id) ?? x;
+        return { x: r.left + W / 2 + (d.x - cam.x) * S, y: r.top + H / 2 + (d.y - cam.y) * S };
+      });
+    });
+    const stopMods = onMods(() => host?.retune());
 
     return () => {
+      stopAim();
+      stopMods();
       cancelAnimationFrame(raf);
       leave(true);
       window.removeEventListener('keydown', onKey);

@@ -1,7 +1,7 @@
 // Advanced mode (Tim: "add a mode for each game to be advanced, way better"). In every game it adds levels, missions
 // and surprise events on top; many games also change their own rules (see special.ts and advanced() in the game).
 import { advanced, currentGame, gameEvent, onGameEvent, onMods, setSetting, settings, type GameEventKind } from './state';
-import { burst, setBoost } from './effects';
+import { burst, setRush } from './effects';
 import { isPaused, onFrame, realNow } from './clock';
 import { onKey, onPress } from './input';
 
@@ -81,7 +81,7 @@ function startEvent() {
   const locked = !!document.pointerLockElement;
   const r = Math.random();
   if (r < 0.35) { double = true; eventLeft = 20; pop('Double XP!', '20 seconds'); }
-  else if (r < 0.6 || locked) { setBoost(1.18); eventLeft = 15; double = true; pop('Speed rush!', '15 seconds, and double XP'); }
+  else if (r < 0.6 || locked) { setRush(1.18); eventLeft = 15; double = true; pop('Speed rush!', '15 seconds, and double XP'); }
   else gift();
 }
 /** A present floats across the game: tap it. */
@@ -104,7 +104,7 @@ function gift() {
   };
   el.animate([{ transform: 'translate(-70px,0)' }, { transform: `translate(${innerWidth / 2}px,-50px)` }, { transform: `translate(${innerWidth + 70}px,20px)` }], { duration: 8000 }).onfinish = () => el.remove();
 }
-function endEvent() { eventLeft = 0; double = false; setBoost(1); }
+function endEvent() { eventLeft = 0; double = false; setRush(1); }
 
 // ---------- the strip by the 🧩 tab ----------
 function draw() {

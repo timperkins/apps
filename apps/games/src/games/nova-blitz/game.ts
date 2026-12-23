@@ -1,6 +1,22 @@
 // Nova Blitz: the game itself (rules, enemies, bosses and all the drawing).
 // Everything happens on a 480 × 800 field that index.ts scales to fit the screen.
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { play, setIntense } from './audio';
+
+/** Advanced mode's cards: one pick in the middle of a sector and one after its boss. */
+const CARDS: Card[] = [
+  { id: 'dmg', icon: '💪', name: 'Hot Lasers', note: 'All your shots do 25% more damage.' },
+  { id: 'rate', icon: '⚡', name: 'Overclock', note: 'You shoot 15% faster.' },
+  { id: 'side', icon: '🔱', name: 'Side Cannons', note: 'Two more shots to the sides.', max: 3 },
+  { id: 'back', icon: '🔙', name: 'Tail Gun', note: 'Shoots behind you too.', max: 2 },
+  { id: 'boom', icon: '💥', name: 'Chain Boom', note: 'Ships you blow up hurt ships next to them.', max: 4 },
+  { id: 'regen', icon: '🛡️', name: 'Shield Charger', note: 'Grows a new shield every 25 seconds, faster with more.', max: 3 },
+  { id: 'magnet', icon: '🧲', name: 'Gem Magnet', note: 'Gems and power-ups fly to you.', max: 1 },
+  { id: 'heart', icon: '❤️', name: 'Extra Heart', note: 'One more heart, and you heal all the way.', max: 3 },
+  { id: 'fury', icon: '🔥', name: 'Combo Fury', note: 'The higher your combo, the harder you hit.', max: 3 },
+  { id: 'bombs', icon: '💣', name: 'Bomb Bay', note: 'Two bombs now, and one more every sector.', max: 3 },
+];
+const ELITE_COLORS = ['', '#4aa8ff', '#ffd23a', '#ff4a3a'];
 
 export const W = 480;
 export const H = 800;
@@ -103,6 +119,8 @@ interface Enemy {
   vy: number;
   hp: number;
   maxHp: number;
+  /** Advanced mode's glowing ships: 1 armor, 2 quick, 3 bursts (0 or missing: a normal ship). */
+  elite?: number;
   r: number;
   t: number;
   flash: number;
@@ -241,10 +259,12 @@ export class Game {
   over = false;
   paused = false;
   lastBomb = false;
+  shieldCharge = 0;
   demo = false; // title screen background: only the stars move
 
   constructor(ship: ShipId) {
     this.ship = ship;
+    resetPerks();
     const s = SHIPS[ship];
     this.hp = this.maxHp = s.hp;
     this.weapon = s.weapon;
@@ -268,6 +288,7 @@ export class Game {
 
   // ================= flow =================
   startSector() {
+    this.bombs += perk('bombs');
     this.stage = 'waves';
     this.wave = 0;
     this.stageT = 0;
@@ -428,8 +449,23 @@ export class Game {
     }
     if (type === 'sniper') e.stopY = rand(70, 140);
     if (type === 'tank') e.stopY = rand(140, 220);
+    // Advanced: glowing elite ships. 1 has armor, 2 is fast to shoot, 3 bursts into bullets.
+    if (advanced() && type !== 'rock' && Math.random() < Math.min(0.4, 0.08 + this.sector * 0.05 + this.wave * 0.02)) {
+      e.elite = 1 + Math.floor(Math.random() * 3);
+      e.score *= 3;
+      if (e.elite === 1) e.hp = e.maxHp = Math.ceil(hp * 2.5);
+      if (e.elite === 2) { e.vx *= 1.3; e.vy *= 1.3; e.fire *= 0.4; }
+    }
     this.enemies.push(e);
     return e;
+  }
+
+  /** A pick of three cards (Advanced mode only). */
+  card(title: string) {
+    offerCards(title, CARDS, (id) => {
+      if (id === 'heart') { this.maxHp++; this.hp = this.maxHp; }
+      if (id === 'bombs') this.bombs += 2;
+    });
   }
 
   // ================= update =================
@@ -511,7 +547,10 @@ export class Game {
           this.stageT = 0;
           play('warn');
           setIntense(true);
-        } else this.startWave();
+        } else {
+          if (this.wave === 2) this.card('Halfway to the boss!');
+          this.startWave();
+        }
       }
     } else if (this.stage === 'warning') {
       if (this.stageT > 3.2) {
@@ -567,6 +606,10 @@ export class Game {
     this.pvx += ((this.px - ox) / Math.max(dt, 0.001) - this.pvx) * Math.min(1, dt * 12);
     this.inv = Math.max(0, this.inv - dt);
     this.overdrive = Math.max(0, this.overdrive - dt);
+    if (perk('regen') && this.shield < 3) {
+      this.shieldCharge += dt * perk('regen');
+      if (this.shieldCharge > 25) { this.shieldCharge = 0; this.shield++; play('shield'); }
+    }
 
     if (input.bomb && !this.lastBomb) this.useBomb();
     this.lastBomb = input.bomb;
@@ -583,8 +626,8 @@ export class Game {
 
   fire(dt: number) {
     const od = this.overdrive > 0;
-    const rate = od ? 0.5 : 1;
-    const dmgK = od ? 1.6 : 1;
+    const rate = (od ? 0.5 : 1) * Math.pow(0.85, perk('rate')) * (modOn('quick') ? 0.5 : 1);
+    const dmgK = (od ? 1.6 : 1) * this.might();
     const L = this.level;
     this.fireCd -= dt;
     this.missileCd -= dt;
@@ -617,6 +660,18 @@ export class Game {
         play('shoot');
       }
     }
+    // more cannons from cards and mods
+    this.sideCd -= dt;
+    if (this.sideCd <= 0) {
+      this.sideCd = 0.2 * rate;
+      const angs: number[] = [];
+      for (let i = 1; i <= perk('side') + (modOn('multishot') ? 3 : 0); i++) angs.push(-14 * i, 14 * i);
+      for (let i = 0; i < perk('back') + (modOn('multishot') ? 1 : 0); i++) angs.push(180 + (i ? 16 : 0), 180 - (i ? 16 : 0));
+      for (const a of angs) {
+        const r = (a * Math.PI) / 180;
+        this.shots.push({ x, y: Math.abs(a) > 90 ? y + 40 : y, vx: Math.sin(r) * 820, vy: -Math.cos(r) * 820, dmg: 0.9 * dmgK, r: 4, kind: 'shot', color: '#ffb0ff', life: 1.2 });
+      }
+    }
     if (this.weapon === 'homing' && this.missileCd <= 0) {
       this.missileCd = (0.5 - L * 0.04) * rate;
       for (let i = 0; i < L; i++) {
@@ -635,6 +690,12 @@ export class Game {
     }
   }
 
+  sideCd = 0;
+  /** How much harder you hit with your cards and mods. */
+  might() {
+    return (1 + perk('dmg') * 0.25 + perk('fury') * this.mult * 0.05) * (modOn('mega') ? 4 : 1);
+  }
+
   laserWidth() {
     return 8 + this.level * 4 + (this.overdrive > 0 ? 8 : 0);
   }
@@ -647,7 +708,7 @@ export class Game {
 
   useBomb() {
     if (this.bombs <= 0 || this.dead) return;
-    this.bombs--;
+    if (!modOn('bombs')) this.bombs--;
     play('bomb');
     this.bombWave = { x: this.px, y: this.py, r: 10 };
     this.shake = 22;
@@ -667,7 +728,14 @@ export class Game {
   }
 
   updateShots(dt: number) {
+    const seek = modOn('aim');
     for (const s of this.shots) {
+      // aim assist: straight shots bend a little toward ships in front of you
+      if (seek && s.kind !== 'missile' && s.vy < 0) {
+        const e = this.nearestEnemy(s.x, s.y - 60);
+        const tx = e && e.y < s.y ? e.x : this.boss && this.boss.y < s.y ? this.boss.x : null;
+        if (tx !== null) s.vx += clamp((tx - s.x) * 14 - s.vx, -2600 * dt, 2600 * dt);
+      }
       if (s.kind === 'missile') {
         if (!s.target || s.target.dead) s.target = this.nearestEnemy(s.x, s.y);
         let tx: number | null = null;
@@ -837,6 +905,14 @@ export class Game {
 
   killEnemy(e: Enemy) {
     e.dead = true;
+    gameEvent('ko');
+    if (perk('boom')) {
+      const r = 60 + perk('boom') * 15;
+      this.parts.push({ x: e.x, y: e.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: r, color: '#ffb04a', kind: 2 });
+      for (const o of this.enemies) if (!o.dead && dist2(o.x, o.y, e.x, e.y) < (r + o.r) ** 2) this.damageEnemy(o, perk('boom') * 4 * this.diff);
+    }
+    if (e.elite === 3 && e.y > 0) this.elitePop(e);
+    if (e.elite) this.drop(Math.random() < 0.35 ? this.randomPickup() : 'gem', e.x, e.y);
     this.kills++;
     this.chain++;
     this.chainT = 2;
@@ -862,6 +938,14 @@ export class Game {
     for (let i = 0; i < gems; i++) this.drop('gem', e.x, e.y);
     const chance = big ? 1 : e.type === 'sniper' ? 0.3 : 0.07;
     if (Math.random() < chance) this.drop(this.randomPickup(), e.x, e.y);
+  }
+
+  /** A red elite bursts into a ring of slow bullets. */
+  elitePop(e: Enemy) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      this.eshots.push({ x: e.x, y: e.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, r: 6, color: '#ff6a4a', life: 6 });
+    }
   }
 
   randomPickup(): PickKind {
@@ -1011,6 +1095,8 @@ export class Game {
         this.drop('weapon', b.x - 40, b.y);
         this.drop(this.hp < this.maxHp ? 'heart' : 'star', b.x + 40, b.y);
         this.drop('bomb', b.x, b.y + 30);
+        gameEvent('win');
+        this.card(`Sector ${this.sector} clear!`);
         this.showBanner('SECTOR CLEAR!', `+${bonus.toLocaleString()} boss bonus`, '#ffe066', 3.4);
         this.boss = null;
         this.stage = 'clear';
@@ -1236,7 +1322,7 @@ export class Game {
       } else {
         p.vy = Math.min(90, p.vy + 120 * dt);
         p.vx = Math.sin(p.t * 1.5) * 50;
-        if (d < 90 && !this.dead) {
+        if ((d < 90 || perk('magnet') || modOn('magnet')) && !this.dead) {
           p.x += ((this.px - p.x) / d) * 260 * dt;
           p.y += ((this.py - p.y) / d) * 260 * dt;
         }
@@ -1395,7 +1481,7 @@ export class Game {
     this.laserTop = -20;
     if (this.laserOn && !this.dead) {
       const w = this.laserWidth() / 2;
-      const dps = (12 + this.level * 6) * (this.overdrive > 0 ? 1.6 : 1);
+      const dps = (12 + this.level * 6) * (this.overdrive > 0 ? 1.6 : 1) * this.might();
       for (const e of this.enemies) {
         if (e.dead || e.y > this.py || e.y < -e.r) continue;
         if (Math.abs(e.x - this.px) < w + e.r) {
@@ -1452,7 +1538,7 @@ export class Game {
   }
 
   hurt() {
-    if (this.inv > 0 || this.dead) return;
+    if (this.inv > 0 || this.dead || modOn('god')) return;
     if (this.shield > 0) {
       this.shield--;
       this.inv = 1.2;
@@ -1818,6 +1904,15 @@ export class Game {
     ctx.translate(e.x, e.y);
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#120a1a';
+    if (e.elite) {
+      ctx.globalAlpha = 0.35 + Math.sin(this.time * 8) * 0.15;
+      ctx.fillStyle = ELITE_COLORS[e.elite];
+      ctx.beginPath(); ctx.arc(0, 0, e.r + 9, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3; ctx.strokeStyle = ELITE_COLORS[e.elite];
+      ctx.beginPath(); ctx.arc(0, 0, e.r + 9, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = '#120a1a';
+    }
     ctx.lineWidth = 2;
     switch (e.type) {
       case 'drone': {

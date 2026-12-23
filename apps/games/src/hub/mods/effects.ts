@@ -9,8 +9,9 @@ let root: HTMLElement | null = null;
 let layer: HTMLElement | null = null, cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D;
 let frameDoc: () => Document | null = () => null;
 let W = 0, H = 0, mx = 0, my = 0, shake = 0, combo = 0, comboAt = 0, started = 0, slowFrames = 0, tooSlow = false;
-let boost = 1; // extra speed while an Advanced event runs
+let boost = 1, rush = 1; // almost nothing while you pick a card, a bit more in a speed rush
 export const setBoost = (v: number) => { boost = v; };
+export const setRush = (v: number) => { rush = v; };
 
 /** The biggest picture the game draws on. */
 export function bigCanvas(d: Document): HTMLCanvasElement | null {
@@ -55,7 +56,7 @@ function look() {
 function pickSpeed(t: number) {
   if (withOthers()) return 1; // the same speed for everyone
   const base = modOn('hyper') ? 2 : modOn('fast') ? 1.5 : modOn('slow') ? 0.6 : modOn('pulse') ? 1.15 + Math.sin(t / 1800) * 0.5 : 1;
-  return base * boost;
+  return base * boost * (boost < 1 ? 1 : rush);
 }
 
 // ---------- glow and pixels: a small copy of the game's picture laid over it ----------
@@ -106,7 +107,7 @@ function draw(t: number) {
     slowFrames = fps < 26 ? slowFrames + 1 : 0;
     if (slowFrames > 90) { tooSlow = true; look(); } // this device can't keep up: leave the glow out
     const sp = pickSpeed(t);
-    if (Math.abs(sp - getSpeed()) > 0.01) setSpeed(sp);
+    if (Math.abs(sp - getSpeed()) > 0.01 || (sp === 1 && getSpeed() !== 1)) setSpeed(sp);
   }
   overlay();
   if (W !== innerWidth || H !== innerHeight) { W = cv.width = innerWidth; H = cv.height = innerHeight; }
@@ -231,13 +232,13 @@ export function effectsFor(el: HTMLElement, frame: () => Document | null) {
   document.body.appendChild(layer);
   mx = innerWidth / 2; my = innerHeight / 2;
   buddyEl.innerHTML = '';
-  started = performance.now(); prev = 0; tooSlow = false; fps = 60; boost = 1; bits = [];
+  started = performance.now(); prev = 0; tooSlow = false; fps = 60; boost = rush = 1; bits = [];
   look();
 }
 export function endEffects() {
   layer?.remove(); copy?.remove();
   layer = root = copy = null;
-  boost = 1;
+  boost = rush = 1;
   setSpeed(1);
   setVolume(1);
 }

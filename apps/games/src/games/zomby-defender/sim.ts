@@ -11,6 +11,7 @@
 // The mobs defend the Mob Heart in the middle of the island. Waves of players walk in from the edges to smash it.
 // The world is a 64 x 64 grid of 1 x 1 x 1 blocks, y up, bedrock at y = 0.
 
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { COLORS, HAIR_COLORS, OPTIONS, SKINS, cleanCharacter, type Character } from '../../hub/character';
 
 export const MAX_PLAYERS = 10;
@@ -230,6 +231,29 @@ export const speedOf = (kind: number, up: number[], fast: boolean, sprint: boole
 export const abilCdOf = (kind: number, up: number[]) => KINDS[kind].abil.cd * (1 - 0.12 * (up[3] ?? 0));
 export const mineHits = (up: number[], strong: boolean) => (1 + Math.floor((up[4] ?? 0) / 2)) * (strong ? 2 : 1);
 
+/** Advanced mode's cards: one pick after every wave, only for whoever's game it is (player 0). */
+const CARDS: Card[] = [
+  { id: 'dmg', icon: '🗡️', name: 'Giant Claws', note: 'You hit 30% harder.' },
+  { id: 'rate', icon: '⚡', name: 'Wild Swings', note: 'You attack 18% faster.' },
+  { id: 'skin', icon: '🪨', name: 'Rocky Skin', note: 'Players hurt you 15% less.' },
+  { id: 'vamp', icon: '❤️', name: 'Monster Snack', note: 'Heal 12 health for every player you knock out.' },
+  { id: 'gems', icon: '💎', name: 'Gem Nose', note: 'Knock-outs give you 60% more gems.' },
+  { id: 'abil', icon: '✨', name: 'Overcharged', note: 'Your special power is ready 25% sooner.', max: 3 },
+  { id: 'boom', icon: '💥', name: 'Pop Goes the Player', note: 'Players you knock out burst and hurt the ones next to them.', max: 3 },
+  { id: 'pack', icon: '🐾', name: 'Pack Leader', note: 'Your mob team hits 35% harder.', max: 4 },
+  { id: 'heart', icon: '💗', name: 'Beating Heart', note: 'The Mob Heart heals itself all the time.', max: 4 },
+  { id: 'spikes', icon: '🌵', name: 'Heart Spikes', note: 'Players who hit the Mob Heart get hurt back.', max: 3 },
+];
+/** Advanced mode's surprise waves. */
+const TWISTS = [
+  { name: '🏹 Archer army', make: (n: number) => Array.from({ length: 4 + n * 2 }, () => K.archer as number) },
+  { name: '🦍 Big Player parade', make: (n: number) => Array.from({ length: 2 + Math.floor(n * 0.7) }, () => K.big as number) },
+  { name: '🏃 Speed run: everyone is super fast', make: waveList, pow: 0 },
+  { name: '💪 Super strong players', make: waveList, pow: 1 },
+  { name: '🛡️ Shield wall', make: waveList, pow: 2 },
+  { name: '🔫 They found the blasters!', make: (n: number) => waveList(n).slice(0, 4 + n), pow: 3 },
+];
+
 // ---------- moving ----------
 export const GRAV = 24, JUMP = 8.4;
 export interface Body { x: number; y: number; z: number; vy: number; kx: number; kz: number; ground: boolean; r: number; h: number }
@@ -428,6 +452,8 @@ export class Host {
   private stateDirty = true;
   private rosterDirty = false;
   private lastState = 0;
+  /** Which power-up everyone in this wave has (-1: none). */
+  private wavePow = -1;
 
   constructor(seed = Math.floor(Math.random() * 1e9)) {
     this.world = new World(seed);
@@ -640,7 +666,12 @@ export class Host {
   }
 
   private foe(p: P, q: P) { return q !== p && !q.dead && q.team !== p.team; }
-  private dmgMul(p: P) { return (1 + 0.2 * p.up[0]) * (p.pow[1] > this.now() ? 2 : 1); }
+  private dmgMul(p: P) {
+    const extra = p.id === 0 ? (1 + perk('dmg') * 0.3) * (modOn('mega') ? 4 : 1) : p.bot && p.team === 0 ? 1 + perk('pack') * 0.35 : 1;
+    return (1 + 0.2 * p.up[0]) * (p.pow[1] > this.now() ? 2 : 1) * extra;
+  }
+  /** Player 0's attacks come faster with their cards and mods. */
+  quickness(id: number) { return id === 0 ? Math.pow(0.82, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1; }
   private eye(p: P) { return p.y + KINDS[p.kind].h * (KINDS[p.kind].fly ? 0.5 : 0.85); }
 
   // ---------- attacks ----------
@@ -652,11 +683,11 @@ export class Host {
     p.swing++;
     if (p.pow[3] > t) {
       // Calvin's "guns?": the blaster power-up
-      p.cd = t + BLASTER.cd;
+      p.cd = t + BLASTER.cd * this.quickness(p.id);
       this.ray(p, ox, oy, oz, dx, dy, dz, BLASTER.range, BLASTER.dmg * this.dmgMul(p), 0x5ff0ff);
       return;
     }
-    p.cd = t + k.atk.cd * (p.bot ? BOT_SLOW : 1);
+    p.cd = t + k.atk.cd * (p.bot ? BOT_SLOW : 1) * this.quickness(p.id);
     const dmg = k.atk.dmg * this.dmgMul(p);
     if (k.atk.type === 'melee') this.melee(p, k.atk.reach ?? 2.3, dmg, dx, dz);
     else if (k.atk.type === 'stomp') this.area(p, p.x, p.y, p.z, k.atk.reach ?? 3, dmg, 8, false);
@@ -745,7 +776,7 @@ export class Host {
     const t = this.now();
     if (p.dead || t < p.abilAt || this.phase === 'over') return;
     const k = KINDS[p.kind];
-    p.abilAt = t + abilCdOf(p.kind, p.up) * (p.bot ? 1.2 : 1);
+    p.abilAt = t + abilCdOf(p.kind, p.up) * (p.bot ? 1.2 : 1) * (p.id === 0 ? Math.pow(0.75, perk('abil')) * (modOn('power') ? 0.15 : 1) : 1);
     p.swing++;
     const mul = this.dmgMul(p);
     const max = maxHpOf(p.kind, p.up);
@@ -852,6 +883,7 @@ export class Host {
     if (q.dead || this.phase === 'over') return;
     const t = this.now();
     if (q.pow[2] > t) dmg *= 0.5;
+    if (q.id === 0) { if (modOn('god')) return; dmg *= Math.pow(0.85, perk('skin')); }
     if (KINDS[q.kind].boss) { kx *= 0.1; kz *= 0.1; up = 0; }
     q.hp -= dmg;
     if (q.bot) { q.body.kx += kx; q.body.kz += kz; q.body.vy = Math.max(q.body.vy, up); }
@@ -863,7 +895,8 @@ export class Host {
     this.fx({ k: 'ko', x: q.x, y: q.y + 1, z: q.z, c: q.team });
     if (by && by !== q) {
       by.kos++;
-      const g = q.team === 1 ? (KILL_GEMS[q.kind] ?? 3) : 8;
+      const g = Math.round((q.team === 1 ? (KILL_GEMS[q.kind] ?? 3) : 8) * (by.id === 0 ? (1 + perk('gems') * 0.6) * (modOn('rich') ? 5 : 1) : 1));
+      if (by.id === 0) this.myKo(by, q);
       by.gems += g;
       this.dirtyMe.add(by.id);
       if (KINDS[q.kind].boss) {
@@ -873,8 +906,19 @@ export class Host {
     }
   }
 
+  /** What your cards do when you knock someone out. */
+  private myKo(me: P, q: P) {
+    gameEvent('ko');
+    if (perk('vamp') && !me.dead) me.hp = Math.min(maxHpOf(me.kind, me.up), me.hp + perk('vamp') * 12);
+    if (perk('boom') && q.wave) {
+      this.fx({ k: 'splash', x: q.x, y: q.y + 0.8, z: q.z, r: 3 });
+      this.area(me, q.x, q.y, q.z, 3, 14 * perk('boom'), 4, false);
+    }
+  }
+
   private hurtHeart(dmg: number, by: P | null) {
     if (this.phase === 'over' || this.heart <= 0) return;
+    if (perk('spikes') && by?.wave) this.hurt(by, perk('spikes') * 8, null, 0, 0, 1);
     this.heart = Math.max(0, this.heart - dmg);
     this.stateDirty = true;
     this.fx({ k: 'heart', x: HEART.x, y: HEART.y + 1.2, z: HEART.z, r: Math.round(dmg) });
@@ -886,11 +930,13 @@ export class Host {
   private startWave() {
     this.wave++;
     this.phase = 'wave';
-    this.queue = waveList(this.wave);
+    const twist = advanced() && this.wave >= 2 && this.wave % 5 && this.wave % 2 === 0 ? TWISTS[Math.floor(Math.random() * TWISTS.length)] : null;
+    this.queue = twist ? twist.make(this.wave) : waveList(this.wave);
+    this.wavePow = twist?.pow ?? -1;
     this.spawnAt = this.now() + 0.5;
     this.stateDirty = true;
     const boss = this.queue.find((k) => KINDS[k].boss);
-    this.toast(boss !== undefined ? `⚠️ Wave ${this.wave}: the ${KINDS[boss].name} is coming! (100x health)` : `🌊 Wave ${this.wave}: ${this.queue.length} players are coming for the Mob Heart!`);
+    this.toast(boss !== undefined ? `⚠️ Wave ${this.wave}: the ${KINDS[boss].name} is coming! (100x health)` : `🌊 Wave ${this.wave}: ${this.queue.length} players are coming for the Mob Heart!${twist ? ` ${twist.name}!` : ''}`);
   }
 
   private endWave() {
@@ -901,6 +947,8 @@ export class Host {
     for (const p of this.players.values()) if (p.team === 0) { p.gems += 10 + this.wave * 2; this.dirtyMe.add(p.id); }
     this.toast(`✅ Wave ${this.wave} beaten! +${10 + this.wave * 2} gems. Mine, eat and upgrade before the next one.`);
     this.stateDirty = true;
+    gameEvent('win');
+    offerCards(`Wave ${this.wave} beaten!`, CARDS);
   }
 
   private gameOver() {
@@ -926,6 +974,7 @@ export class Host {
       this.respawn(p);
       this.dirtyMe.add(p.id);
     }
+    resetPerks();
     this.wave = 0;
     this.armor = 0;
     this.heartMax = HEART_HP;
@@ -945,7 +994,10 @@ export class Host {
     } else if (this.phase === 'wave') {
       if (this.queue.length && t >= this.spawnAt && [...this.players.values()].filter((p) => p.wave).length < 30) {
         const kind = this.queue.shift()!;
-        this.add(KINDS[kind].name, true, kind, true);
+        const np = this.add(KINDS[kind].name, true, kind, true);
+        // Advanced: some players bring a power-up of their own, more of them every wave
+        const pow = this.wavePow >= 0 ? this.wavePow : advanced() && Math.random() < Math.min(0.4, this.wave * 0.04) ? Math.floor(Math.random() * 3) : -1;
+        if (pow >= 0) np.pow[pow] = 1e9;
         this.spawnAt = t + (this.wave < 3 ? 1.2 : 0.7);
         this.stateDirty = true;
       }
@@ -953,6 +1005,7 @@ export class Host {
     } else if (this.phase === 'over') {
       if (t >= this.endAt) this.reset();
     }
+    if (perk('heart') && this.phase !== 'over' && this.heart < this.heartMax) { this.heart = Math.min(this.heartMax, this.heart + perk('heart') * 1.5 * dt); this.stateDirty = true; }
     if (this.phase !== 'over') {
       for (const p of this.players.values()) if (p.bot && !p.dead) this.botTick(p, t, dt);
       this.projTick(dt);
@@ -1128,7 +1181,7 @@ export class Host {
       }
     }
     if (ai.stuckFor > 4 && p.team === 0) { ai.goal = null; ai.stuckFor = 0; }
-    const speed = speedOf(p.kind, p.up, p.pow[0] > t, p.sprint > t) * (p.team === 1 ? 0.85 : 1);
+    const speed = speedOf(p.kind, p.up, p.pow[0] > t, p.sprint > t) * (p.team === 1 ? (modOn('sleepy') ? 0.45 : 0.85) : 1);
     step(this.world, b, mx, mz, t < ai.jumpUntil, speed, dt, k.fly ? fly : undefined, k.jump ?? JUMP);
     p.x = b.x; p.y = b.y; p.z = b.z;
   }
