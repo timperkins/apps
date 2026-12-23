@@ -70,6 +70,10 @@ export function sound(name: string) {
     case 'boss': chord([147, 175, 220, 147], 0.25, 0.5, 'sawtooth', 0.07); break;
     case 'drum': [0, 0.3, 0.6].forEach((d) => { tone(80, 0.25, 'sine', 0.35, 0.5, d); noise(0.12, 0.2, 300, 'lowpass', d); }); break;
     case 'chapter': chord([523, 659, 784, 1046, 1318], 0.12, 0.6, 'triangle', 0.08); break;
+    case 'spell': chord([440, 660, 880], 0.05, 0.25, 'triangle', 0.08); noise(0.2, 0.06, 3000, 'highpass'); break;
+    case 'piano': chord([196, 233, 277, 330, 392, 415], 0.01, 0.9, 'triangle', 0.1); noise(0.4, 0.4, 500); break;
+    case 'quack': tone(420, 0.12, 'sawtooth', 0.09, 0.7); tone(380, 0.1, 'square', 0.04, 0.7, 0.03); break;
+    case 'zap': noise(0.12, 0.18, 5000, 'highpass'); tone(1400, 0.12, 'sawtooth', 0.05, 0.2); break;
     case 'win': chord([523, 659, 784, 1046], 0.12, 0.3, 'square', 0.06); break;
     case 'lose': chord([392, 330, 262, 196], 0.2, 0.4, 'triangle', 0.12); break;
   }

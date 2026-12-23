@@ -1213,6 +1213,16 @@ From Tim's "tiny bit of every game" idea list: a floating school in the sky wher
 - Progress (class, level, mastery, talents, beasts and their size, robe, story step, deepest floor, House Cup) is saved in `localStorage` `mythmash-v1`.
 - `npm run mythmash-check` plays Year One headless, from arriving to stopping Vesper, then every lesson twice (once with the tester playing, once bots only) and checks each ends and gives out House Cup points. Then `mythmash-under-check.ts` checks every mark, talent and skill, and an autopilot that walks, dodges and can be knocked out plays Year Two down to floor 11, with bots and alone.
 
+## The Endless Library
+
+Up to 8 Inkwardens jump into Professor Quill's books, write the story's blanks together and play what they wrote. Code: `src/games/endless-library/` (`sim.ts` is the host's game, `data.ts` the places, monsters and story, `world.ts` the ground, `render.ts` and the model files the drawing).
+
+- **Word spells** (`words.ts`, `magic.ts`): write your own spell from a describing word, a thing and a punctuation mark ("A Flaming Whale!"), 8 x 8 x 6 in all. T writes it, V or 3 casts it. Freed story folk teach their words, bosses give the marks. Monsters can't stand one describing word each (double damage). Some monsters carry a word of their own: beat one and the next spell is ready at once with that word on top. What you know is saved as one number (`vocab`); saves from before spells get the words of the folk they already freed.
+- **Bosses write their own endings** (`pages.ts`): at two thirds and one third of its health a boss hides behind its words. Collect the glowing letters and your word (NAP, OOPS, CAKE...) happens instead. No clock.
+- **Page's own stories**: after the Untitled Book, the Sugar Pages (cake, splitting gummy bears, Queen Meringue) and the Paper Moon (low gravity, Star Hoppers, the Sleepless Moth) open. Models in `page-models.ts`.
+- **The Unwritten Book** (opens after Dustwater Gulch): goes on forever. After each page the team votes on the next one: a place, something to do (cocoons, missing letters, grey circles to paint, a cart to bring home) and which word the monsters have. Every third page has a villain. If everyone is paper at once the page starts over, a bit easier. You can start again just past the last villain you beat.
+- `npm run library-check` plays all six books with 1, 4 and 8 bots, a Story Night, every word spell, and the Unwritten Book alone and with 4 (`books`, `spells` or `pages` after the command runs one part).
+
 ## Big Little Life
 
 Tim: "Make a game where you go through a character's life, you're not that character, you're watching, but it should be where you're in a house, but you can walk outside, walk anywhere, and it should be like a multiple choice thing." You're a little star. You watch over somebody from their first word to their 90th birthday, walk them anywhere in a 3D town, and pick what happens. No timers, and no way to lose.

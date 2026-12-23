@@ -2,6 +2,7 @@
 // Each kind is built once and cloned, so a forest of pines shares one set of shapes.
 import * as THREE from 'three';
 import { canvasTex, glow, mat, mesh, paper, toon } from './models';
+import { candyStripes, starShape } from './page-models';
 
 const sph = (r: number, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h);
 const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
@@ -384,6 +385,84 @@ function flowerbed() {
   return g;
 }
 
+// ---------- the Sugar Pages ----------
+function cake() {
+  const g = new THREE.Group();
+  const cs = ['#e8b468', '#ff9ac8', '#a85a3a'];
+  for (let i = 0; i < 3; i++) {
+    const r = 5 - i * 1.4, y = 1.3 + i * 2.6;
+    g.add(mesh(cyl(r, r, 2.4, 28), mat(cs[i], 0.8), 0, y, 0));
+    g.add(mesh(cyl(r + 0.15, r + 0.15, 0.5, 28), mat('#fff8ec', 0.6), 0, y + 1.2, 0));
+    for (let k = 0; k < 14; k++) g.add(mesh(sph(0.34, 8, 6), mat('#fff8ec', 0.6), Math.sin(k * 0.449) * (r + 0.1), y + 0.85, Math.cos(k * 0.449) * (r + 0.1)));
+  }
+  for (let i = 0; i < 5; i++) { const x = Math.sin(i * 1.257) * 1.2, z = Math.cos(i * 1.257) * 1.2; g.add(mesh(cyl(0.12, 0.12, 1.3, 8), candyStripes(), x, 8.6, z)); g.add(mesh(sph(0.14, 6, 4).scale(1, 1.8, 1), glow('#ffb04a', 2.5), x, 9.45, z)); }
+  return g;
+}
+function cane() {
+  const g = new THREE.Group();
+  g.add(mesh(cyl(0.22, 0.22, 3.2, 12), candyStripes(), 0, 1.6, 0));
+  g.add(mesh(new THREE.TorusGeometry(0.6, 0.22, 10, 18, Math.PI), candyStripes(), 0.6, 3.2, 0));
+  return g;
+}
+function lolly(seed: number) {
+  const g = new THREE.Group();
+  const c = ['#5ac8ff', '#ff6fb4', '#ffd23a', '#8ae05a'][seed % 4];
+  const t = canvasTex(128, 128, (x) => {
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 128);
+    x.strokeStyle = c; x.lineWidth = 11; x.beginPath();
+    for (let i = 0; i < 90; i++) { const a = i * 0.25, r = i * 0.72; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); }
+    x.stroke();
+  });
+  g.add(mesh(cyl(0.09, 0.09, 2.6, 8), mat('#fff8ec'), 0, 1.3, 0));
+  g.add(mesh(cyl(0.95, 0.95, 0.3, 26).rotateX(Math.PI / 2), toon({ map: t }), 0, 3.2, 0));
+  return g;
+}
+function gumdrop(seed: number) {
+  const c = ['#e8405a', '#5ac84a', '#9a6aff', '#ff9a3a'][seed % 4];
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.3, 1), toon({ color: c, emissive: c, emissiveIntensity: 0.2 })));
+  return g;
+}
+function sprinkles() {
+  const g = new THREE.Group();
+  const cs = ['#ff6fb4', '#5ac8ff', '#ffd23a', '#8ae05a', '#9a6aff'];
+  for (let i = 0; i < 9; i++) { const s = mesh(new THREE.CapsuleGeometry(0.07, 0.32, 3, 6).rotateZ(Math.PI / 2), mat(cs[i % 5], 0.5), Math.sin(i * 2.4) * (0.4 + i * 0.12), 0.07, Math.cos(i * 2.4) * (0.4 + i * 0.12)); s.rotation.y = i * 1.7; g.add(s); }
+  return g;
+}
+
+// ---------- the Paper Moon ----------
+function crater() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.TorusGeometry(1.1, 0.28, 8, 24).rotateX(Math.PI / 2).scale(1, 0.6, 1), mat('#b4aed0', 0.9), 0, 0.02, 0));
+  g.add(mesh(new THREE.CircleGeometry(1.05, 24).rotateX(-Math.PI / 2), mat('#8a84ac', 0.9), 0, 0.05, 0));
+  return g;
+}
+function rocket() {
+  const g = new THREE.Group();
+  const red = mat('#e0304a', 0.4), white = mat('#eef0f8', 0.4, 0.3);
+  g.add(mesh(cyl(1.3, 1.6, 5, 18), white, 0, 3.4, 0));
+  g.add(mesh(cone(1.32, 2.4, 18), red, 0, 7.1, 0));
+  g.add(mesh(cyl(1.62, 1.62, 0.4, 18), red, 0, 1.4, 0));
+  g.add(mesh(new THREE.TorusGeometry(0.55, 0.12, 8, 20), mat('#f2b544', 0.3, 0.8), 0, 4.4, 1.38));
+  g.add(mesh(sph(0.5).scale(1, 1, 0.3), glow('#8ad8ff', 0.6), 0, 4.4, 1.36));
+  for (let i = 0; i < 3; i++) { const f = mesh(box(0.2, 2.2, 1.5), red, Math.sin(i * 2.09) * 1.9, 1.2, Math.cos(i * 2.09) * 1.9); f.rotation.y = i * 2.09; g.add(f); }
+  return g;
+}
+function nightlamp() {
+  const g = new THREE.Group();
+  g.add(mesh(cyl(1, 1.2, 0.4, 18), mat('#5a7ad8', 0.6), 0, 0.2, 0));
+  g.add(mesh(cyl(0.14, 0.14, 5, 8), mat('#5a7ad8', 0.6), 0, 2.6, 0));
+  g.add(mesh(sph(1.3, 20, 14), toon({ color: '#fff4c0', emissive: '#ffe08a', emissiveIntensity: 1.1 }), 0, 6, 0));
+  return g;
+}
+function foldstar(seed: number) {
+  const g = new THREE.Group();
+  const s = starShape(0.9, 0.25, ['#ffe66a', '#8ad8ff', '#ff9ac8', '#c8b8ff'][seed % 4], 0.5);
+  s.position.y = 0.85; s.rotation.z = 0.2;
+  g.add(s);
+  return g;
+}
+
 const templates = new Map<string, THREE.Group>();
 function build(k: string, seed: number): THREE.Group {
   switch (k) {
@@ -415,6 +494,16 @@ function build(k: string, seed: number): THREE.Group {
     case 'bigtree': return bigtree(seed);
     case 'ruin': return ruin();
     case 'fern': return fern();
+    case 'cake': return cake();
+    case 'cane': return cane();
+    case 'lolly': return lolly(seed);
+    case 'gumdrop': return gumdrop(seed);
+    case 'sprinkles': return sprinkles();
+    case 'crater': return crater();
+    case 'rocket': return rocket();
+    case 'nightlamp': return nightlamp();
+    case 'foldstar': return foldstar(seed);
+    case 'moonrock': return rock('#a8a4c0');
     case 'greytower': return greytower(seed);
     case 'pagepile': return pagepile(seed);
     case 'inkpool': return inkpool();
@@ -424,7 +513,7 @@ function build(k: string, seed: number): THREE.Group {
 
 /** A copy of a prop. A few kinds come in a handful of versions (houses, mesas...) picked by seed. */
 export function buildProp(k: string, seed: number): THREE.Group {
-  const variants = ['bookhouse', 'saloon', 'mesa', 'bookpile', 'bigtree', 'greytower', 'pagepile'].includes(k) ? 4 : 1;
+  const variants = ['bookhouse', 'saloon', 'mesa', 'bookpile', 'bigtree', 'greytower', 'pagepile', 'lolly', 'gumdrop', 'foldstar'].includes(k) ? 4 : 1;
   const key = `${k}:${seed % variants}`;
   let t = templates.get(key);
   if (!t) { t = build(k, seed % variants); templates.set(key, t); }
