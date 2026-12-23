@@ -70,7 +70,7 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('ammo', '♾️', 'Endless ammo', 'You never run out.'),
       p('arsenal', '🧰', 'Full bag', 'Start every round with five weapons.'),
     ],
-    advanced: ['Pick a power card after every round', 'Bots get better every round and a 👑 Champion shows up', 'Supply drops with strong weapons'],
+    advanced: ['🤖 MEGA BATTLE: skydive in, swing on a grapple and call a GIANT ROBOT to drive', 'Pick a power card after every round', 'Bots get better every round and a 👑 Champion shows up', 'Supply drops with strong weapons'],
   },
   'nova-blitz': {
     mods: [

@@ -14,14 +14,15 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BELL, BUILDINGS, HEIRS, KEEP, MAREN, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WORLD_R, heightAt, step, type Body,
+  BELL, BK, BUILDINGS, HEIRS, KEEP, MAREN, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WORLD_R, heightAt, step, type Body,
 } from './world';
 import {
-  EK, ES, FEAST_WIN, Host, MAX_LVL, PS, cleanKingdom, popcount, xpNeed, type KState, type Kingdom, type Save, type ToFriend, type ToHost,
+  DEFS, EK, ES, FEAST_WIN, Host, MAX_LVL, PS, cleanKingdom, popcount, xpNeed, type KState, type Kingdom, type Save, type ToFriend, type ToHost,
 } from './sim';
-import { CHOICE, DECREES, ENDINGS, INTRO, REVEAL, stepAt, type Line, type Slide } from './story';
+import { CHOICE, DECREES, ENDINGS, INTRO, REVEAL, loopWar, stepAt, type Line, type Slide } from './story';
 import { View, type ShownP } from './render';
-import { RARITY_COLORS, RARITY_NAMES, SLOT_ICONS, SLOT_NAMES, cleanGear, describe, type Gear } from './loot';
+import { GROW, LANES, OMENS, ORDERS, POWERS, orderCost, tier, upCost } from './kingdom';
+import { RARITY_COLORS, RARITY_NAMES, SLOT_ICONS, SLOT_NAMES, charmMul, cleanGear, describe, type Gear } from './loot';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { musicEnabled, playSong, setMusic, sound, stopMusic, type Song } from './audio';
 import c1 from './art/c1.jpg';
@@ -37,6 +38,7 @@ const ME_KEY = 'eight-crowns-me';
 const KINGDOM_KEY = 'eight-crowns-v1';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
+const FOE_ICONS: Record<number, string> = { [EK.thornling]: '🌱', [EK.archer]: '🏹', [EK.golem]: '🗿', [EK.knight]: '⚔️', [EK.ram]: '🐏', [EK.drummer]: '🥁', [EK.wraith]: '👻', [EK.witch]: '🧙', [EK.colossus]: '🤖' };
 const RANGED_ROLES = new Set(['mage', 'ranger', 'healer', 'bard']);
 
 function loadMe(): { lvl: number; xp: number; heir: number; gear: (Gear | null)[] } {
@@ -62,6 +64,7 @@ const game: GameModule = {
         <div class="ec-goal"></div>
         <div class="ec-right"><div class="ec-res"></div><div class="ec-btns"><button data-a="story" title="Story (Tab)">📜</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div></div>
         <div class="ec-team"></div>
+        <div class="ec-orders" hidden></div>
         <canvas class="ec-map" width="180" height="180"></canvas>
         <div class="ec-cross"></div>
         <div class="ec-toasts"></div>
@@ -70,7 +73,7 @@ const game: GameModule = {
         <div class="ec-prompt" hidden></div>
         <div class="ec-bar"></div>
         <div class="ec-say" hidden><b></b><p></p><small>Click or press Enter</small></div>
-        <div class="ec-touch"><div class="ec-stick"><i></i></div><button class="ec-tatk">⚔️</button><button class="ec-tsp"></button><button class="ec-tuse">✋</button><button class="ec-tjump">🌀</button><button class="ec-tfly">🦅</button></div>
+        <div class="ec-touch"><div class="ec-stick"><i></i></div><button class="ec-tatk">⚔️</button><button class="ec-tsp"></button><button class="ec-tcrown" hidden></button><button class="ec-tuse">✋</button><button class="ec-tjump">🌀</button><button class="ec-tfly">🦅</button></div>
         <div class="ec-gear"></div>
         <div class="ec-loot" hidden></div>
       </div>
@@ -88,7 +91,7 @@ const game: GameModule = {
     const hud = $('.ec-hud'), screen = $('.ec-screen'), meEl = $('.ec-me'), goalEl = $('.ec-goal'), resEl = $('.ec-res'), teamEl = $('.ec-team');
     const toastsEl = $('.ec-toasts'), bannerEl = $('.ec-banner'), koEl = $('.ec-ko'), promptEl = $('.ec-prompt'), barEl = $('.ec-bar'), sayEl = $('.ec-say'), hurtEl = $('.ec-hurt');
     const buildEl = $('.ec-build'), voteEl = $('.ec-vote'), inviteEl = $('.ec-invite'), menuEl = $('.ec-menu'), logEl = $('.ec-log'), cutEl = $('.ec-cut');
-    const gearEl = $('.ec-gear'), lootEl = $('.ec-loot');
+    const gearEl = $('.ec-gear'), ordersEl = $('.ec-orders'), crownBtn = $<HTMLButtonElement>('.ec-tcrown'), lootEl = $('.ec-loot');
     const mapEl = $<HTMLCanvasElement>('.ec-map'), map = mapEl.getContext('2d')!;
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
@@ -125,6 +128,9 @@ const game: GameModule = {
     let myVote = -1;
     const gear: (Gear | null)[] = meSave.gear;
     const gearPowers = () => gear.map((g) => g?.power ?? 0);
+    const gearFx = () => gear.map((g) => g?.fx ?? 0);
+    const wear = () => send({ t: 'gear', w: gear[0]?.power ?? 0, a: gear[1]?.power ?? 0, c: gear[2]?.power ?? 0, fx: gearFx() });
+    let crown = -1, crownTold = false;
     let mouseX = 0, mouseY = 0.3, zoom = touchMode ? 15 : 14, rollCd = 0, rolling = 0;
     let aim = new THREE.Vector3();
 
@@ -207,7 +213,9 @@ const game: GameModule = {
             const dead = !!m.ps[i + 10];
             if (dead && !myDead) { deadUntil = now() + 6; flying = false; }
             myDead = dead;
-            buffed = !!m.ps[i + 13];
+            buffed = !!(m.ps[i + 13] & 1);
+            crown = m.ps[i + 14];
+            if (crown >= 100 && !crownTold) { crownTold = true; const p = POWERS[HEIRS[myHeir].role]; toast(`${p.icon} Your Crown Power is ready: ${p.name}! ${touchMode ? 'Tap the glowing button.' : 'Press R.'}`); sound('shard'); }
           }
           break;
         }
@@ -270,6 +278,15 @@ const game: GameModule = {
         case 'burst': view.spark(m.x, m.y, m.z, '#c060ff', 20, 6); break;
         case 'poof': for (let i = 0; i < 8; i++) view.puff(m.x, m.y + 0.5, m.z, 0xe8e8f0, 2); break;
         case 'catch': view.spark(m.x, m.y, m.z, m.c ? '#ffd040' : '#8ae0ff', 10, 3); if (m.n === myId) sound('catch'); break;
+        case 'crown': view.beam(m.x, m.y - 2, m.z, HEIRS[m.c ?? 0].glow, 1.6); view.ring(m.x, m.y, m.z, m.r ?? 12, HEIRS[m.c ?? 0].glow, 1); view.ring(m.x, m.y + 0.6, m.z, (m.r ?? 12) * 0.6, '#ffffff', 0.7); view.spark(m.x, m.y + 1, m.z, HEIRS[m.c ?? 0].glow, 50, 9); sound('nova'); sound('horn'); break;
+        case 'hunt': view.beam(m.x, m.y - 1, m.z, '#ffd040', 0.5); view.spark(m.x, m.y + 1, m.z, '#ffe080', 10, 5); if (near) sound('bow'); break;
+        case 'zap': view.beam(m.x, m.y - 1, m.z, '#8ae0ff', 0.3); view.spark(m.x, m.y + 1, m.z, '#cff4ff', 10, 6); break;
+        case 'phoenix': view.ring(m.x, m.y, m.z, m.r ?? 6, '#ff8a2a', 0.8); view.spark(m.x, m.y + 1, m.z, '#ffb040', 40, 7); if (near) sound('lvl'); break;
+        case 'drum': view.ring(m.x, m.y, m.z, m.r ?? 11, '#ff7a4a', 0.6); break;
+        case 'boil': view.puff(m.x, m.y + 0.6, m.z, 0xffa03a, 3, 0.22); break;
+        case 'gust': view.ring(m.x, m.y, m.z, m.r ?? 13, '#d8f4ff', 0.7); view.ring(m.x, m.y + 1, m.z, (m.r ?? 13) * 0.7, '#ffffff', 0.6); if (near) sound('dash'); break;
+        case 'dive': view.beam(m.x, m.y - 1, m.z, m.c ? '#8ae0ff' : '#fff2c0', 0.7); view.ring(m.x, m.y, m.z, m.c ? 5 : 2.5, m.c ? '#8ae0ff' : '#fff2c0', 0.6); if (near) sound(m.c ? 'nova' : 'flap'); break;
+        case 'order': sound('coin'); break;
         case 'horn': sound('horn'); break;
         case 'loot': view.spark(m.x, m.y, m.z, RARITY_COLORS[m.c ?? 0], m.c ? 26 : 12, 4); if (near && m.c) sound('shard'); break;
         case 'pick': view.spark(m.x, m.y, m.z, RARITY_COLORS[m.c ?? 0], 20, 3); break;
@@ -289,13 +306,14 @@ const game: GameModule = {
         musicFor();
         view.setRing(s.kind === 'feast' && s.feast === 'hill');
         view.revealKing(s.kind === 'ending' || (s.kind === 'boss' && nk.sub !== 'fight'));
+        if (nk.omen >= 0 && nk.sub === 'prep') { const o = OMENS[nk.omen]; banner(`${o.icon} ${o.name}`, o.about); }
         if (s.kind === 'war' && nk.sub === 'won') banner('🏆 Victory!', 'The Crown Altar is safe.');
         if (s.kind === 'war' && nk.sub === 'lost') banner('💔 The Crown Altar fell', 'Try again in a moment...');
         if (!(s.kind === 'peace' || s.kind === 'shards') && !buildEl.hidden) buildEl.hidden = true;
       }
       if (prev && popcount(nk.shards) > popcount(prev.shards) && popcount(nk.shards) === 8) banner('👑 All eight shards!', 'The crown is whole... almost.');
       if (prev && !prev.griffins && nk.griffins) banner('🦅 The griffins are back!', touchMode ? 'Tap 🦅 to fly' : 'Press G to fly');
-      drawVote(); drawRes(); drawBuild(); drawGoal();
+      drawVote(); drawRes(); drawBuild(); drawGoal(); drawOrders();
     }
 
     function musicFor() {
@@ -321,7 +339,7 @@ const game: GameModule = {
     async function startHosting(fresh = false) {
       leaveSession();
       host = new Host(fresh ? undefined : loadKingdom());
-      myId = host.join(myName(), myHeir, { lvl, xp, gear: gearPowers() });
+      myId = host.join(myName(), myHeir, { lvl, xp, gear: gearPowers(), fx: gearFx() });
       flush();
       let last = now();
       hostTimer = window.setInterval(() => {
@@ -390,7 +408,7 @@ const game: GameModule = {
         toast(autoJoinOn() ? 'The host left. Finding another game…' : 'The host left.');
         startOrLobby();
       });
-      link.send({ t: 'hi', name: savedName, heir: myHeir, save: { lvl, xp, gear: gearPowers() } });
+      link.send({ t: 'hi', name: savedName, heir: myHeir, save: { lvl, xp, gear: gearPowers(), fx: gearFx() } });
       showGame();
       setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { link.close(); friend = null; if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
@@ -420,7 +438,7 @@ const game: GameModule = {
     }
     function aboutHeir(card: HTMLElement) {
       const h = HEIRS[myHeir];
-      card.querySelector('.ec-heir-about')!.innerHTML = `<b style="color:${h.glow}">${h.sigil} ${esc(h.name)}, ${esc(h.house)}</b><p>${esc(h.about)}</p><p><i>${h.special.icon} ${esc(h.special.name)}:</i> ${esc(h.special.about)}</p>`;
+      card.querySelector('.ec-heir-about')!.innerHTML = `<b style="color:${h.glow}">${h.sigil} ${esc(h.name)}, ${esc(h.house)}</b><p>${esc(h.about)}</p><p><i>${h.special.icon} ${esc(h.special.name)}:</i> ${esc(h.special.about)}</p><p><i>${POWERS[h.role].icon} ${esc(POWERS[h.role].name)}</i> (after finding the ${esc(h.house.replace('House of the ', ''))} shard): ${esc(POWERS[h.role].about)}</p>`;
       card.querySelectorAll<HTMLElement>('[data-heir]').forEach((b) => b.classList.toggle('on', Number(b.dataset.heir) === myHeir));
     }
 
@@ -542,7 +560,7 @@ const game: GameModule = {
         case 'shards': line = `✨ Crown shards: <b>${k.prog} / ${k.need}</b>`; extra = 'Follow the beams of light. Beat the guards, then grab the shard.'; break;
         case 'peace':
           line = `🏗️ Built this season: <b>${k.prog} / ${k.need}</b>${k.endAt ? ' · 🔔 The bell rings!' : ''}`;
-          extra = k.prog >= k.need ? 'No rush! Keep building and exploring, then ring the war bell by the altar.' : 'Gather outside the walls (E or attack trees and rocks). Build on the glowing plots (E). No rush!';
+          extra = k.prog >= k.need ? 'No rush! Keep building and exploring, then ring the war bell by the altar.' : 'Gather outside the walls (attack trees and rocks). Build on the glowing plots, or improve what you have. No rush!';
           if (k.prog >= k.need && !k.endAt) btn = '<button data-a="bell">🔔 Ring the war bell</button>';
           break;
         case 'war': {
@@ -552,7 +570,8 @@ const game: GameModule = {
           else if (k.sub === 'rest') { line = `Wave ${k.wave} of ${k.waves} beaten! Rest, then ring the bell.`; if (!k.endAt) btn = '<button data-a="bell">🔔 Next wave</button>'; }
           else if (k.sub === 'won') line = '🏆 Victory!';
           else line = '💔 The altar fell. The army regroups...';
-          extra = `<div class="ec-altar"><span>👑 Crown Altar</span><div class="ec-barw"><i style="width:${pct}%"></i></div><em>${k.altar} / ${k.altarMax}</em></div>`;
+          const om = k.omen >= 0 ? OMENS[k.omen] : null;
+          extra = `${om ? `<div>${om.icon} ${esc(om.name)}</div>` : ''}${k.broken.length ? `<div>🔨 ${k.broken.length} broken building${k.broken.length > 1 ? 's' : ''}: use ✋ next to it to fix it</div>` : ''}<div class="ec-altar"><span>👑 Crown Altar</span><div class="ec-barw"><i style="width:${pct}%"></i></div><em>${k.altar} / ${k.altarMax}</em></div>`;
           break;
         }
         case 'feast':
@@ -578,29 +597,38 @@ const game: GameModule = {
       const h = HEIRS[myHeir];
       const html = `<div class="ec-slot"><b>${touchMode ? '⚔️' : 'Click'}</b><span>${RANGED_ROLES.has(h.role) ? '✨' : '⚔️'}</span><small>Attack</small></div>
         <div class="ec-slot ec-spslot"><b>Q</b><span>${h.special.icon}</span><small>${esc(h.special.name)}</small><i></i></div>
+        <div class="ec-slot ec-crslot ${crown >= 100 ? 'full' : ''}"><u style="height:${Math.max(0, crown)}%"></u><b>R</b><span>${crown < 0 ? '🔒' : POWERS[h.role].icon}</span><small>${crown < 0 ? 'Find your shard' : esc(POWERS[h.role].name)}</small></div>
         <div class="ec-slot"><b>E</b><span>✋</span><small>Gather / use</small></div>
         ${k?.griffins ? `<div class="ec-slot"><b>G</b><span>🦅</span><small>${flying ? 'Land' : 'Fly'}</small></div>` : ''}`;
       if (barEl.innerHTML !== html) barEl.innerHTML = html;
       $<HTMLButtonElement>('.ec-tsp').textContent = h.special.icon;
+      crownBtn.textContent = POWERS[h.role].icon;
+      crownBtn.hidden = crown < 0;
+      crownBtn.classList.toggle('full', crown >= 100);
+      crownBtn.style.setProperty('--p', `${Math.max(0, crown)}%`);
     }
 
     // ---------- loot ----------
     let lootTimer = 0;
     function gotLoot(g: Gear) {
       const cur = gear[g.slot];
-      const better = !cur || g.power > cur.power;
+      // a legendary effect is worth a bit less power
+      const worth = (x: Gear) => x.power * (x.fx ? 1.3 : 1);
+      const better = !cur || worth(g) > worth(cur);
       if (better) {
         gear[g.slot] = g;
-        send({ t: 'gear', w: gear[0]?.power ?? 0, a: gear[1]?.power ?? 0, c: gear[2]?.power ?? 0 });
+        wear();
         writeMe();
         recordStat(GAME_ID, 'Loot found');
         if (g.rarity === 2) recordStat(GAME_ID, 'Unique loot found');
-      } else { send({ t: 'gear', w: gear[0]?.power ?? 0, a: gear[1]?.power ?? 0, c: gear[2]?.power ?? 0 }); }
+        if (g.rarity === 3) recordStat(GAME_ID, 'Legendary loot found');
+      } else { wear(); }
       sound(g.rarity ? 'shard' : 'catch');
       lootEl.style.setProperty('--r', RARITY_COLORS[g.rarity]);
       lootEl.innerHTML = `<small>${SLOT_ICONS[g.slot]} ${RARITY_NAMES[g.rarity]} ${SLOT_NAMES[g.slot].toLowerCase()} · Power ${g.power}</small>
         <b>${esc(g.name)}</b><span>${esc(describe(g))}</span>
         <em>${better ? (cur ? `✅ Equipped! (was ${cur.power})` : '✅ Equipped!') : `Your ${esc(cur!.name)} (${cur!.power}) is better, so you kept it.`}</em>`;
+      if (g.rarity === 3) banner('💎 Legendary!', g.name);
       lootEl.hidden = false;
       lootEl.classList.remove('pop'); void lootEl.offsetWidth; lootEl.classList.add('pop');
       clearTimeout(lootTimer);
@@ -625,6 +653,7 @@ const game: GameModule = {
       if (meEl.innerHTML !== html) meEl.innerHTML = html;
       const spLeft = Math.max(0, spUntil - now());
       const sp = barEl.querySelector<HTMLElement>('.ec-spslot');
+      drawBar();
       if (sp) { sp.classList.toggle('cool', spLeft > 0); sp.querySelector('i')!.textContent = spLeft > 0 ? `${Math.ceil(spLeft)}` : ''; }
       $('.ec-tsp').classList.toggle('cool', spLeft > 0);
       $('.ec-tfly').hidden = !k?.griffins;
@@ -660,7 +689,7 @@ const game: GameModule = {
       }
       for (let i = 0; i < es.length; i += ES) {
         const kind = es[i + 1];
-        map.fillStyle = kind >= 10 ? '#7aff8a' : kind === EK.golem || kind >= EK.knight ? '#ff3030' : '#ff8a8a';
+        map.fillStyle = kind >= 10 ? '#7aff8a' : kind === EK.golem || (kind >= EK.knight && kind !== EK.wraith && kind !== EK.drummer) ? '#ff3030' : '#ff8a8a';
         const r = kind === EK.golem || kind === EK.king ? 2.6 : 1.6;
         map.beginPath(); map.arc(X(es[i + 2] / 100), Y(es[i + 4] / 100), r, 0, 7); map.fill();
       }
@@ -693,12 +722,52 @@ const game: GameModule = {
       drawBuild();
     }
     let buildFor = -1;
+    const costText = (c: { wood: number; stone: number; gold: number }) => [c.wood && `🪵${c.wood}`, c.stone && `🪨${c.stone}`, c.gold && `🪙${c.gold}`].filter(Boolean).join(' ');
+    /** Improving a building that's already there. */
+    function drawUpgrade() {
+      const p = PLOTS[buildPlot], kind = k!.plots[buildPlot], lv = k!.lv[buildPlot] ?? 0, b = BUILDINGS[kind], g = GROW[kind];
+      const key = `up${buildPlot}/${lv}`;
+      if (buildEl.dataset.key !== key || !buildEl.querySelector('.ec-upcard')) {
+        buildEl.dataset.key = key; buildFor = -1;
+        const c = costText(upCost(kind, lv, k!.off));
+        buildEl.innerHTML = `<div class="ec-card ec-buildcard ec-upcard"><h2>${b.icon} ${esc(lv >= 2 ? g.crests[lv - 2].name : b.name)} <span class="ec-stars">${'★'.repeat(tier(lv) + 1)}${'☆'.repeat(2 - tier(lv))}</span> <span class="ec-cash"></span></h2>
+          <p class="ec-small">In ${esc(HEIRS[p.heir].name)}'s district. ${esc(b.about)}</p>
+          ${lv >= 2 ? `<p>${g.crests[lv - 2].icon} ${esc(g.crests[lv - 2].about)}</p><p class="ec-small">This building is as good as it gets!</p>`
+            : `<div class="ec-items">${lv === 0 ? `<button data-up="0"><span class="ec-ic">⬆️</span><b>Improve it</b><small>${esc(g.up)}</small><i>${c}</i></button>`
+              : g.crests.map((x, i) => `<button data-up="${i}"><span class="ec-ic">${x.icon}</span><b>${esc(x.name)}</b><small>${esc(x.about)}</small><i>${c}</i></button>`).join('')}</div>${lv === 0 ? `<p class="ec-small">After that, pick one crest: ${g.crests.map((x) => `${x.icon} ${esc(x.name)}`).join(' or ')}.</p>` : '<p class="ec-small">Pick one. It stays for good!</p>'}`}
+          <button class="ec-go" data-a="close-build">Done</button></div>`;
+      }
+      const c = upCost(kind, lv, k!.off);
+      buildEl.querySelector('.ec-cash')!.textContent = `🪵 ${k!.wood} · 🪨 ${k!.stone} · 🪙 ${k!.gold}`;
+      buildEl.querySelectorAll<HTMLButtonElement>('[data-up]').forEach((x) => { x.disabled = k!.wood < c.wood || k!.stone < c.stone || k!.gold < c.gold; });
+    }
+
+    // ---------- the war table: what the scouts see, and orders to buy ----------
+    let ordersKey = '';
+    function drawOrders() {
+      const s = k ? stepAt(k.step) : null;
+      const show = !!k && s?.kind === 'war' && (k.sub === 'prep' || k.sub === 'rest') && !k.endAt;
+      ordersEl.hidden = !show;
+      if (!show || !k) { ordersKey = ''; return; }
+      const W = (s!.war ?? 1) + loopWar(k.step);
+      const key = JSON.stringify([k.orders, k.act, k.next, k.lane, Math.min(k.gold, 400), k.off]);
+      if (key === ordersKey) return;
+      ordersKey = key;
+      const seen: string[] = [];
+      for (let i = 0; i + 1 < k.next.length; i += 2) seen.push(`<span title="${esc(DEFS[k.next[i]]?.name ?? '')}">${FOE_ICONS[k.next[i]] ?? '❔'}${k.next[i + 1]}</span>`);
+      const l = LANES[k.lane];
+      ordersEl.innerHTML = `<b>🔭 Next wave ${l.icon} ${l.name} gate</b><div class="ec-seen">${seen.join('')}</div>
+        ${k.act.length ? `<small>Active: ${k.act.map((i) => `${ORDERS[i].icon} ${esc(ORDERS[i].name)}`).join(', ')}</small>` : ''}
+        ${k.orders.map((i) => { const c = orderCost(i, W, k!.off); return `<button data-order="${i}" ${k!.gold < c ? 'disabled' : ''}><span>${ORDERS[i].icon}</span><b>${esc(ORDERS[i].name)}<small>${esc(ORDERS[i].about)}</small></b><i>🪙${c}</i></button>`; }).join('')}`;
+    }
     function drawBuild() {
       if (buildEl.hidden || !k || buildPlot < 0) return;
       const p = PLOTS[buildPlot], h = HEIRS[p.heir];
-      if (k.plots[buildPlot] >= 0) { buildEl.hidden = true; return; }
-      const can = (b: typeof BUILDINGS[number]) => k!.wood >= b.cost.wood && k!.stone >= b.cost.stone && k!.gold >= b.cost.gold;
-      const cost = (b: typeof BUILDINGS[number]) => [b.cost.wood && `🪵${b.cost.wood}`, b.cost.stone && `🪨${b.cost.stone}`, b.cost.gold && `🪙${b.cost.gold}`].filter(Boolean).join(' ');
+      if (k.plots[buildPlot] >= 0) { drawUpgrade(); return; }
+      buildEl.dataset.key = '';
+      const off = k.off ?? 1, price = (b: typeof BUILDINGS[number]) => ({ wood: Math.ceil(b.cost.wood * off), stone: Math.ceil(b.cost.stone * off), gold: Math.ceil(b.cost.gold * off) });
+      const can = (b: typeof BUILDINGS[number]) => { const c = price(b); return k!.wood >= c.wood && k!.stone >= c.stone && k!.gold >= c.gold; };
+      const cost = (b: typeof BUILDINGS[number]) => costText(price(b));
       if (buildFor !== buildPlot || !buildEl.querySelector('.ec-buildcard')) {
         buildFor = buildPlot;
         buildEl.innerHTML = `<div class="ec-card ec-buildcard"><h2>🏗️ Build in ${esc(h.name)}'s district <span class="ec-cash"></span></h2>
@@ -781,6 +850,9 @@ const game: GameModule = {
         <ul class="ec-small"><li>${touchMode ? 'Left side moves, drag up and down on the right to zoom, 🌀 rolls' : 'WASD to move, the mouse aims, Space rolls (nothing can hurt you mid-roll), Shift runs, the mouse wheel zooms'}</li>
         <li>Attack: ${touchMode ? '⚔️' : 'click (hold to keep going)'}. Special: ${touchMode ? 'the big button' : 'Q'}. Gather and use: ${touchMode ? '✋' : 'E'}. Fly on a griffin: ${touchMode ? '🦅' : 'G'}</li>
         <li>Beat enemies for 🎁 loot: weapons, armor and charms. Better ones are worn right away. Golems, camps and feast wins drop the good stuff.</li>
+        <li>Improve a building by using it again in peace seasons. At level 3 it gets one of two crests.</li>
+        <li>Bring home your own house's shard to unlock your 👑 Crown Power (${touchMode ? 'the glowing button' : 'R'}). Fighting fills it up.</li>
+        <li>Between waves, the scouts show what's coming and from which gate. Spend gold on orders to get ready. Rams break buildings: use ✋ next to one to fix it.</li>
         <li>Nothing runs on a clock: ring the 🔔 war bell by the altar when you're ready for a war or the next wave.</li>
         <li>Talk to Old Maren by the Crown Altar (E) to hear what to do next.</li></ul>
         <button class="ec-ghost" data-a="replay-intro">▶ Watch the beginning again</button>
@@ -790,9 +862,11 @@ const game: GameModule = {
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-build],[data-vote],[data-swap]');
+      const b = t.closest<HTMLElement>('[data-a],[data-build],[data-vote],[data-swap],[data-up],[data-order]');
       if (!b) return;
       if (b.dataset.build !== undefined) { send({ t: 'build', plot: buildPlot, kind: Number(b.dataset.build) }); buildEl.hidden = true; return; }
+      if (b.dataset.up !== undefined) { send({ t: 'up', plot: buildPlot, crest: Number(b.dataset.up) }); return; }
+      if (b.dataset.order !== undefined) { send({ t: 'order', i: Number(b.dataset.order) }); return; }
       if (b.dataset.vote !== undefined) { myVote = Number(b.dataset.vote); send({ t: 'vote', opt: myVote }); sound('click'); drawVote(); return; }
       if (b.dataset.swap !== undefined) { send({ t: 'heir', heir: Number(b.dataset.swap) }); menuEl.hidden = true; return; }
       const a = b.dataset.a;
@@ -849,6 +923,7 @@ const game: GameModule = {
       keys.add(key);
       if (key === ' ') roll();
       else if (key === 'q') special();
+      else if (key === 'r') crownPower();
       else if (key === 'e') use();
       else if (key === 'g') toggleFly();
       else if (key === 'f') attack();
@@ -912,6 +987,7 @@ const game: GameModule = {
     hold('.ec-tatk', (v) => { atkHeld = v; });
     hold('.ec-tjump', (v) => { if (v) roll(); });
     hold('.ec-tsp', (v) => { if (v) special(); });
+    hold('.ec-tcrown', (v) => { if (v) crownPower(); });
     hold('.ec-tuse', (v) => { if (v) use(); });
     hold('.ec-tfly', (v) => { if (v) toggleFly(); });
 
@@ -939,9 +1015,21 @@ const game: GameModule = {
       const s = stepAt(k.step);
       if (s.kind === 'feast' || s.kind === 'council') { toast('No specials during the feast!'); return; }
       const h = HEIRS[myHeir];
-      spUntil = t + h.special.cd;
+      const swift = k.plots.some((v, i) => v === BK.roost && k!.lv[i] === 3 && !k!.broken.includes(i));
+      spUntil = t + h.special.cd * charmMul(gear[2]?.power ?? 0) * (swift ? 0.85 : 1);
       const p = aimAt(18);
       send({ t: 'sp', dx: Math.sin(yaw), dz: Math.cos(yaw), tx: p.x, ty: p.y, tz: p.z });
+    }
+
+    /** R or the glowing button: your heir's big power, once their shard is home and the crown has filled up. */
+    function crownPower() {
+      if (myDead || myId < 0 || !k) return;
+      if (crown < 0) { toast(`Find the ${SHARDS.find((s) => s.heir === myHeir)?.name ?? 'shard'} to unlock your Crown Power.`); return; }
+      if (crown < 100) return;
+      const p = aimAt(18);
+      send({ t: 'crown', tx: p.x, tz: p.z });
+      crownTold = false;
+      recordStat(GAME_ID, 'Crown Powers used');
     }
 
     /** Where attacks go: the mouse on a computer, the closest enemy in front on a phone. */
@@ -981,6 +1069,7 @@ const game: GameModule = {
         if (s.kind === 'war' || s.kind === 'feast' || s.kind === 'boss') { toast('You can build in peace seasons and while hunting shards.'); return; }
         openBuild(plot); return;
       }
+      if (plot >= 0 && !k.broken.includes(plot) && s.kind !== 'war' && s.kind !== 'feast' && s.kind !== 'boss') { openBuild(plot); return; }
       send({ t: 'use' });
     }
 
@@ -1046,7 +1135,7 @@ const game: GameModule = {
           const heir = others[i + 1];
           list.push({
             id, me: false, name: r?.name ?? HEIRS[heir].name, heir, lvl: r?.lvl ?? 1, x: others[i + 2] / 100, y: others[i + 3] / 100, z: others[i + 4] / 100, yaw: others[i + 5] / 100, pitch: others[i + 6] / 100,
-            hp: others[i + 7], max: others[i + 8], swing: others[i + 9], dead: !!others[i + 10], fly: !!others[i + 11], sp: others[i + 12], buff: !!others[i + 13], ranged: RANGED_ROLES.has(HEIRS[heir].role),
+            hp: others[i + 7], max: others[i + 8], swing: others[i + 9], dead: !!others[i + 10], fly: !!others[i + 11], sp: others[i + 12], buff: !!(others[i + 13] & 1), ranged: RANGED_ROLES.has(HEIRS[heir].role),
           });
         }
         let mySwing = 0;
@@ -1078,6 +1167,7 @@ const game: GameModule = {
       host: () => host, k: () => k, body: () => body,
       tp: (x: number, z: number) => { body = { x, y: heightAt(x, z) + 0.1, z, vy: 0, ground: false }; },
       look: (y: number, p = -0.12) => { yaw = y; pitch = p; },
+      crown: () => { const p = host?.players.get(myId); if (p && host) { host.k.shards = 255; p.crown = 100; } },
       rich: () => { if (host) { host.k.wood += 999; host.k.stone += 999; host.k.gold += 999; } },
       step: (i: number) => { if (host) { (host as unknown as { enterStep: (n: number) => void }).enterStep(i); flush(); } },
     };
@@ -1091,6 +1181,8 @@ const game: GameModule = {
       else {
         const plot = nearPlot();
         if (plot >= 0 && k.plots[plot] < 0) text = `${key}: Build in ${HEIRS[PLOTS[plot].heir].name}'s district`;
+        else if (plot >= 0 && k.broken.includes(plot)) text = `${key}: Fix the ${BUILDINGS[k.plots[plot]].name} (keep tapping)`;
+        else if (plot >= 0 && !['war', 'feast', 'boss'].includes(stepAt(k.step).kind)) text = `${key}: ${tier(k.lv[plot] ?? 0) < 2 ? 'Improve' : 'Look at'} the ${BUILDINGS[k.plots[plot]].name}`;
         else {
           for (const s of SHARDS) if (!(k.shards & (1 << s.heir)) && Math.hypot(body.x - s.x, body.z - s.z) < 14) text = (k.camps >> 8) & (1 << s.heir) ? `✨ The ${s.name}! Walk into it` : `Beat the Thornlings guarding the ${s.name}`;
           if (!text) {
