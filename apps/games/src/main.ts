@@ -20,7 +20,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
-import { openComments } from './hub/comments';
+import { askForChange, COMMENTS_CODE, openComments, showAllComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
 
@@ -255,15 +255,19 @@ function launcher() {
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
   const rowsEl = board.querySelector<HTMLElement>('.hub-rows')!;
   const topRowsEl = board.querySelector<HTMLElement>('.hub-toprows')!;
+  let code = '';
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
     // Searching looks through the rows by kind, which have every game, so nothing shows up twice.
     topRowsEl.hidden = !!q;
-    // Tim's page: the secret code 32123 shows how many devices are on the games right now
-    const secret = q === SECRET_CODE;
-    if (secret !== !!stopOnline) {
+    // Tim's codes: 32123 shows how many devices are on the games right now, 424 shows every game's comments
+    const secret = q === SECRET_CODE || q === COMMENTS_CODE ? q : '';
+    if (secret !== code) {
+      code = secret;
       stopOnline?.();
-      stopOnline = secret ? showOnline(board.querySelector<HTMLElement>('.hub-online')!) : null;
+      const el = board.querySelector<HTMLElement>('.hub-online')!;
+      stopOnline = secret === SECRET_CODE ? showOnline(el)
+        : secret ? showAllComments(el, (id) => GAMES.find((g) => g.id === id)?.title ?? id) : null;
     }
     if (secret) {
       rowsEl.querySelectorAll<HTMLElement>('.card, .hub-cat').forEach((c) => { c.hidden = true; });
@@ -472,10 +476,16 @@ const isStaleChunk = (err: unknown) =>
   /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch/i.test(String((err as Error)?.message ?? err));
 const RELOAD_KEY = 'hub.chunkReload';
 
+/** The game that's open, so leaving it can ask what you'd change. */
+let playing: GameEntry | null = null;
+
 async function route() {
   try { stopGame?.(); } catch (err) { console.error(err); }
   stopOnline?.();
+  stopOnline = null;
   stopGame = null;
+  const left = playing;
+  playing = null;
   gameClosed();
   setRulesGame(null);
   stopWeather?.();
@@ -497,7 +507,11 @@ async function route() {
   setMusic(entry ? musicFor(entry.id) : 'picker');
   setPresence({ game: entry?.id ?? (id === 'me' ? 'me' : ''), loggedIn: lastMode === 'in' });
   if (id === 'me') return profile();
-  if (!entry) return launcher();
+  if (!entry) {
+    launcher();
+    if (left) askForChange(left.id, left.title);
+    return;
+  }
   document.title = entry.title;
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
   let mod: Awaited<ReturnType<GameEntry['load']>>;
@@ -533,6 +547,7 @@ async function route() {
     });
     setRulesGame(entry);
     markPlayed(entry.id);
+    if (entry.id !== 'my-character' && entry.id !== 'party') playing = entry; // pages, not games
     void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);
