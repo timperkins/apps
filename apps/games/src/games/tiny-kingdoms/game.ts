@@ -262,6 +262,18 @@ export class Game {
     this.rebuildBlocked();
   }
 
+  // ---------- keeping a game in progress ----------
+  /** Everything but the island (it comes from the seed) and what only lasts a moment. */
+  keep() {
+    const { land: _l, blocked: _b, r: _r, inputs: _i, fx: _f, sounds: _s, msgs: _m, ...rest } = this;
+    return rest;
+  }
+  /** Puts a kept game back into a new one with the same seed. */
+  restore(k: ReturnType<Game['keep']>) {
+    Object.assign(this, k);
+    this.rebuildBlocked();
+  }
+
   // ---------- setup ----------
   private setupBlack() {
     const [bx, by] = BLACK_AT;

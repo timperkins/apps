@@ -33,6 +33,12 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Advanced mode** (`advanced.ts`): levels, missions and surprise events. Missions listen to `gameEvent()` and to the profile stats games already report. A game can change its own rules with `advanced()`; list what it adds in `special.ts`.
 - **Power cards** (`cards.ts`): in Advanced mode a game calls `offerCards(title, cards)` after a wave, round or boss and the player picks 1 of 3. `perk('id')` says how many of a card they have. Call `resetPerks()` when a run starts. Cards rest while friends are playing, like the strong mods, and only help the host's own player.
 
+## Small things every game can use
+
+- **Words for keys or fingers**: put help text in `<span class="for-keys">` and `<span class="for-touch">`; `hub.css` shows the right one. A game in its own frame needs the same two rules in its own CSS.
+- **Keep a game in progress** (`src/hub/keep.ts`): `keepRun(id, 'wave 7', data)`, `keptNote(id)` for the Continue button, `keptRun(id)` to load it, `dropRun(id)` when it's over, and `autoKeep(save)` to save every few seconds and on the way out. Used by Tower Defence, Doomvault (per floor), Archenimys, Moonlight Mayhem, Snatchlings and Tiny Kingdoms. A game with a kept run doesn't auto-join online.
+- **🔊 button** (`src/hub/soundbutton.ts`): on the left edge, for the games in its list that have no sound button of their own. `src/hub/tapsounds.ts` gives the games without any sounds a soft pop per tap.
+
 ## Blocky people
 
 Tim: "all characters should look like this", with a picture of a blocky toy person. Ours is an original design: a wide block head with big shiny eyes and rosy cheeks, a body that widens to a gold buckle, mitten hands and boots. `characterSvg()` in `src/hub/character.ts` draws it flat and `buildPerson()` in `src/games/zombie-invasion/models.ts` builds it in 3D.

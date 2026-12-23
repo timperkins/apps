@@ -13,6 +13,7 @@ import { inLobby } from './lobby';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
 import { soundButton } from '../soundbutton';
+import { tapSounds, type TapSounds } from '../tapsounds';
 import { isTouch, onTap } from './tap';
 import { loadFor, markPower, onMods, resetPerks, setOthers, settings } from './state';
 
@@ -51,6 +52,7 @@ function hookFrame() {
     if (frameWin) dropClock(frameWin);
     frameWin = w;
     hookClock(w); hookInput(w); hookSound(w); watchLinks(w);
+    taps?.watch(w.document);
   } catch { /* another site's page: only the looks work there */ }
 }
 
@@ -72,6 +74,7 @@ let poll = 0;
  *  there it stays, or a phone could never open it. */
 let hadLobby = false, away = 0;
 let dropSound: () => void = () => {};
+let taps: TapSounds | null = null;
 function showTab() {
   if (!tab || !root) return;
   let here = inLobby(root, window);
@@ -90,6 +93,7 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   loadFor(entry.id);
   advancedFor(entry.id);
   inputLive(true);
+  taps = tapSounds(entry.id);
   hookFrame();
   hadLobby = false; away = 0;
   poll = window.setInterval(() => { hookFrame(); showTab(); }, 400);
@@ -108,6 +112,7 @@ export function gameClosed() {
   clearInterval(poll);
   tab?.remove(); tab = null;
   dropSound();
+  taps?.stop(); taps = null;
   closeModsPanel();
   closeCards();
   resetPerks();

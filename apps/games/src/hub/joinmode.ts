@@ -77,6 +77,11 @@ export function markForceHost(gameId: string) {
   try { sessionStorage.setItem(HOST_KEY, gameId); } catch { /* private mode: just opens normally */ }
 }
 
+/** Did the player Shift+click this game to host it? Only looks; takeForceHost() uses it up. */
+export function hostAsked(gameId: string) {
+  try { return sessionStorage.getItem(HOST_KEY) === gameId; } catch { return false; }
+}
+
 /** True (once) if the player Shift+clicked this game to host it. */
 export function takeForceHost(gameId: string) {
   try {
