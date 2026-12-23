@@ -12,6 +12,7 @@ import { MODS } from './list';
 import { inLobby } from './lobby';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
+import { soundButton } from '../soundbutton';
 import { isTouch, onTap } from './tap';
 import { loadFor, markPower, onMods, resetPerks, setOthers, settings } from './state';
 
@@ -70,6 +71,7 @@ let poll = 0;
 /** The 🧩 tab shows in the game's lobby and hides while you play (Esc still opens it). Some games have no lobby at all:
  *  there it stays, or a phone could never open it. */
 let hadLobby = false, away = 0;
+let dropSound: () => void = () => {};
 function showTab() {
   if (!tab || !root) return;
   let here = inLobby(root, window);
@@ -97,11 +99,13 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   tab.setAttribute('aria-label', tab.title);
   onTap(tab, () => { tab?.blur(); openModsPanel(entry); });
   document.body.appendChild(tab);
+  dropSound = soundButton(entry.id);
 }
 export function gameClosed() {
   if (!root) return;
   clearInterval(poll);
   tab?.remove(); tab = null;
+  dropSound();
   closeModsPanel();
   closeCards();
   resetPerks();

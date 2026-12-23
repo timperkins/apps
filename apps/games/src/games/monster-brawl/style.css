@@ -126,3 +126,8 @@
 .mb-player.empty .mb-ppic { background: rgba(255,255,255,.06); font-size: 22px; color: #a89ed8; }
 .mb-wait { animation: mb-blink 1.4s infinite; }
 @keyframes mb-blink { 50% { opacity: .5; } }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 560px) {
+  .mb-go { position: sticky; bottom: 10px; z-index: 4; height: 56px; font-size: 26px; }
+}

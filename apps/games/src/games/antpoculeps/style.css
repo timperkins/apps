@@ -92,3 +92,9 @@
 .ap-ab.cool { border-color: #8a7234; }
 @media (pointer: coarse) { .ap-abil { right: 120px; bottom: 30px; } .ap-ab { width: 50px; height: 50px; } }
 @media (max-width: 560px) { .ap-abil { gap: 4px; } .ap-ab { width: 44px; height: 44px; } .ap-ab .ap-abi { font-size: 20px; line-height: 40px; } }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (pointer: coarse) and (max-width: 560px) {
+  .ap-toasts { top: 170px; }
+  .ap-abil { left: 112px; right: auto; bottom: 10px; }
+}

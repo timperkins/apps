@@ -126,7 +126,7 @@ const game: GameModule = {
           <button data-tab="ups">⭐ Upgrades <i class="sp-badge" hidden></i></button>
           <button data-tab="rocket">🚀 Rocket</button>
         </div>
-        <div class="sp-mode">Buy: <button data-mode="1">×1</button><button data-mode="10">×10</button><button data-mode="max">Max</button><span>Shift-click buys as many as you can</span></div>
+        <div class="sp-mode">Buy: <button data-mode="1">×1</button><button data-mode="10">×10</button><button data-mode="max">Max</button><span class="for-keys">Shift-click buys as many as you can</span></div>
         <div class="sp-list"></div>
       </div>
       <div class="sp-over"></div>`;
@@ -265,10 +265,10 @@ const game: GameModule = {
         ${saved ? `<p class="sp-saved">Your farm: ${fmt(saved.goo)} goo · ${SLIMES.reduce((a, s) => a + saved.owned[s.id], 0)} slimes${saved.jelly ? ` · ${fmt(saved.jelly)} Star Jelly` : ''}</p>` : ''}
         <button class="sp-big" data-a="play">${saved ? 'Keep farming' : 'Start farming'}</button>
         <div class="sp-how">
-          <div>👆 Tap slimes to squish out goo (or press Space)</div>
+          <div>👆 Tap slimes to squish out goo<span class="for-keys"> (or press Space)</span></div>
           <div>🟢 Buy slimes: they make goo all by themselves</div>
           <div>🪵 Slimes need room: buy pens · ⚙️ machines squish and breed for you</div>
-          <div>⇧ Shift-click (or Max) buys as many as you can afford</div>
+          <div><span class="for-keys">⇧ Shift-click (or Max)</span><span class="for-touch">🛒 Max</span> buys as many as you can afford</div>
           <div>✨ Tap the golden goo drop when it shows up!</div>
           <div>🚀 At 1M goo, launch the Slime Rocket for Star Jelly (+10% goo each)</div>
         </div>
@@ -325,7 +325,7 @@ const game: GameModule = {
       } else if (tab === 'ups') {
         const ups = availableUps();
         if (!ups.length) html += `<p class="sp-empty">No upgrades right now. Get 10 of a slime, or make more goo, to find new ones.</p>`;
-        else html += `<p class="sp-empty">Shift-click buys every upgrade you can afford.</p>`;
+        else html += `<p class="sp-empty for-keys">Shift-click buys every upgrade you can afford.</p>`;
         for (const u of ups) {
           const sid = u.id.split('-')[0] as SlimeId;
           const icon = SLIME_BY_ID[sid] ? slimeIcon(SLIME_BY_ID[sid]) : u.id.startsWith('glove') ? '🧤' : '🏡';

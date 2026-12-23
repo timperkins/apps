@@ -627,7 +627,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     let shown = 0;
     let timer = 0;
     screen('cutscene', `<div class="bm-scene"><div class="bm-bars"></div>
-      <div class="bm-dialog"><div class="bm-face"></div><div class="bm-words"><b></b><p></p><small>Click, Space or Enter ▶</small></div></div>
+      <div class="bm-dialog"><div class="bm-face"></div><div class="bm-words"><b></b><p></p><small><span class="for-keys">Click, Space or Enter ▶</span><span class="for-touch">Tap ▶</span></small></div></div>
       <button class="bm-btn small bm-skip">Skip ⏭</button></div>`);
     const face = layer.querySelector<HTMLElement>('.bm-face')!;
     const name = layer.querySelector<HTMLElement>('.bm-words b')!;

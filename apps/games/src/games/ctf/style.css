@@ -124,3 +124,8 @@
 /* both buttons show at once in CTF: special to the left of the bat */
 .ctf-power { right: 116px; }
 .ctf:not(.touch) .ctf-power { right: 92px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .ctf-me { top: calc(max(8px, env(safe-area-inset-top)) + 72px); }
+}

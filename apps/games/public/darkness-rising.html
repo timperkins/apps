@@ -66,6 +66,12 @@ body.touch #kit{bottom:232px}
 body.touch #gear{bottom:130px}
 body.touch #log{display:none}
 @media(max-width:700px){#mini{width:110px;height:110px}#clock{top:128px;width:102px}#quest{max-width:200px;font-size:13px}.slot{width:60px;height:60px}.slot.big{width:70px;height:70px}}
+body:not(.touch) .touchkeys,body.touch .mousekeys,body.touch .slot .k,body.touch #kit kbd{display:none!important}
+@media(max-width:560px){#stick{left:14px;bottom:20px;width:120px;height:120px}#stick i{left:35px;top:35px}
+.tb{width:58px;height:58px}#tJump{right:12px!important;bottom:20px!important}#tAtk{right:78px!important;bottom:20px!important}#tSw{right:144px!important;bottom:20px!important}
+#tAb{right:12px!important;bottom:86px!important}#tUse{right:78px!important;bottom:86px!important}#tEat{right:144px!important;bottom:86px!important;width:58px!important;height:58px!important}
+#tRun{left:45px!important;bottom:150px!important}#tMap{right:134px!important;top:14px!important}
+body.touch #gear{bottom:154px}body.touch #kit{bottom:236px}body.touch #prompt{bottom:320px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -103,7 +109,14 @@ body.touch #log{display:none}
 <div class="over on" id="title"><div class="card">
   <h1>Darkness Rising</h1>
   <p>The Darkness has taken the castle at the heart of the land and twisted its four guardians. You wake with nothing. Find weapons, free Zaptrose, Frostbeak, Heat Blast and Windor, then climb to the castle and face the Darkness.</p>
-  <div class="keys">
+  <div class="keys touchkeys">
+    <div><b>Left circle</b> move</div><div><b>Drag</b> on the picture to look</div>
+    <div><b>Run</b> hold to go faster</div><div><b>Jump</b> tap again in the air to glide</div>
+    <div><b>Hit</b> attack or chop trees</div><div><b>Walk into cliffs</b> to climb</div>
+    <div><b>Use</b> pick up, rest, open</div><div><b>Power</b> use your power</div>
+    <div><b>Swap</b> switch weapon</div><div><b>Eat</b> eat an apple</div>
+  </div>
+  <div class="keys mousekeys">
     <div><b>W A S D</b> move</div><div><b>Mouse</b> look (click to lock)</div>
     <div><b>Shift</b> sprint</div><div><b>Space</b> jump, again in air to glide</div>
     <div><b>Click</b> attack</div><div><b>Walk into cliffs</b> to climb</div>
@@ -117,10 +130,10 @@ body.touch #log{display:none}
   <p id="loadMsg" style="font-size:14px"></p>
 </div></div>
 <div class="over" id="pause"><div class="card"><h2>Paused</h2><p id="pauseInfo"></p><button class="btn" id="bResume">Resume</button><button class="btn ghost" id="bMap2">Map</button><button class="btn ghost" id="bQuit" style="display:none">Back to games</button></div></div>
-<div class="over" id="mapo"><div class="card"><canvas id="bigmap" width="800" height="1000"></canvas><p>Gold dots are guardians. The castle is the Darkness. Huts are places to rest. Press M to close.</p></div></div>
+<div class="over" id="mapo"><div class="card"><canvas id="bigmap" width="800" height="1000"></canvas><p>Gold dots are guardians. The castle is the Darkness. Huts are places to rest. <span class="mousekeys">Press M to close.</span><span class="touchkeys">Tap Map to close.</span></p></div></div>
 <div class="over" id="dead"><div class="card"><h2>You fell</h2><p>The Darkness grows a little stronger. You wake at the last place you rested.</p><button class="btn" id="bRetry">Get back up</button></div></div>
 <div class="over" id="win"><div class="card"><h1>Light returns</h1><p>The six arms of the Darkness crumble into ash. The castle bells ring again, and the four guardians watch over the land once more.</p><p id="winStats"></p><button class="btn" id="bWin">Keep exploring</button></div></div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script src="vendor/three-0.150.1.min.js"></script>
 <script>
 {
 'use strict';

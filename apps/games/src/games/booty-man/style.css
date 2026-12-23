@@ -104,3 +104,5 @@
 .bm-tbtns { position: absolute; right: 16px; bottom: max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 64px 64px; gap: 10px; pointer-events: auto; }
 .bm-tbtns button { width: 64px; height: 64px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); background: rgba(40,30,80,.6); font-size: 28px; }
 .bm-tbtns button[data-b="special"] { grid-column: span 2; justify-self: center; background: rgba(120,80,220,.6); }
+
+@media (max-width: 640px) { .bm-heroes { zoom: .8; gap: 0; } }

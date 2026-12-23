@@ -417,7 +417,7 @@ const game: GameModule = {
       const n = near();
       const showDock = !!n && sp < 120;
       dockBtn.hidden = !showDock;
-      if (showDock) dockBtn.textContent = `⚓ Dock at ${n!.name} (E)`;
+      if (showDock) dockBtn.textContent = `⚓ Dock at ${n!.name}${matchMedia('(pointer: coarse)').matches ? '' : ' (E)'}`;
     }
 
     // ---------- ports
@@ -731,11 +731,11 @@ const game: GameModule = {
     window.addEventListener('games:save', onSave);
 
     if (!Object.keys(save.prices).length) for (const p of PORTS) { save.prices[p.id] = {}; for (const g of GOODS) save.prices[p.id][g.id] = 0.9 + Math.random() * 0.2; }
-    save.trips++;
     if (islandPush(px, py, 22)) { const p = portById(save.port); px = p.x + p.r + 70; py = p.y; }
     for (let i = 0; i < 3; i++) spawnPirate();
     renderHud();
     intro();
+    save.trips++; // after the hello, so a first visit isn't called "back"
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) (window as unknown as { __tw?: unknown }).__tw = { save, dock, get state() { return { px, py, hp, pirates: pirates.length, sunk: save.sunk }; }, get pirates() { return pirates; }, get line() { return line; }, clearPirates: () => { pirates = []; }, tp: (x: number, y: number) => { px = x; py = y; } };
     void onExit;

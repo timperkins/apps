@@ -95,3 +95,9 @@
   .np.touch .np-slot { width: 44px; height: 44px; }
   .np.touch .np-hint { bottom: 64px; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .np.touch .np-top { gap: 4px; }
+  .np.touch .np-top button[data-b="shop"] { order: 9; }
+}

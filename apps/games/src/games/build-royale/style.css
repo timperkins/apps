@@ -132,3 +132,10 @@
 .ri.touch .ri-side .ri-mini { grid-column: 2; grid-row: 1 / 3; } .ri.touch .ri-side .ri-count { grid-column: 1; grid-row: 1; padding: 5px 9px; font-size: 13px; } .ri.touch .ri-side .ri-btns { grid-column: 1; grid-row: 2; }
 .ri.touch .ri-tzoom { right: 176px; bottom: 98px; } .ri.touch .ri-trel { right: 112px; bottom: 98px; } .ri.touch .ri-tuse { right: 112px; bottom: 164px; } .ri.touch .ri-tjump { right: 32px; bottom: 188px; }
 .ri.touch .ri-touch button:not(.ri-tatk) { width: 52px; height: 52px; } .ri.touch .ri-hint { white-space: normal; width: 44vw; text-align: center; font-size: 12px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 760px) {
+  .ri.touch .ri-top { top: calc(max(12px, env(safe-area-inset-top)) + 112px); }
+  .ri.touch .ri-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 166px); }
+  .ri.touch .ri-hint { left: 12px; transform: none; bottom: 260px; }
+}

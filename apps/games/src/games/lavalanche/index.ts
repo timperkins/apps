@@ -212,7 +212,7 @@ const game: GameModule = {
       stageEl.textContent = `🌋 ${STAGES[g.stage()].name}`;
       frenzyEl.hidden = g.s.frenzy <= 0;
       if (g.s.frenzy > 0) frenzyEl.textContent = `🔥 LAVA FRENZY ×7 · ${Math.ceil(g.s.frenzy)}s`;
-      const tip = g.s.clicks < 8 ? 'Click the volcano to scoop lava!' : g.totalWorkers() === 0 ? 'Buy a Scoop Salamander. It scoops lava for you!' : '';
+      const tip = g.s.clicks < 8 ? `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the volcano to scoop lava!` : g.totalWorkers() === 0 ? 'Buy a Scoop Salamander. It scoops lava for you!' : '';
       tipEl.textContent = tip;
       tipEl.hidden = !tip;
       $<HTMLButtonElement>('[data-b="mute"]').textContent = isMuted() ? '🔇' : '🔊';

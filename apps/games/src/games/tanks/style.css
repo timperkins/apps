@@ -158,3 +158,5 @@
 .tk-cz-btns { display: flex; gap: 8px; }
 .tk-cz-btns > * { flex: 1; }
 .tk-cz h2 { margin-top: 34px; }
+
+@media (max-width: 480px) { .tk-menu h1 { margin-top: 40px; font-size: 56px; } }

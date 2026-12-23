@@ -7,6 +7,8 @@ import type { GameModule } from '../types';
 // Heads is Tim's photo of a shiny gold 1964 penny; tails is drawn to match, with the Lincoln Memorial from that penny's back.
 const FACE = (src: string) => `<img src="${src}" alt="" draggable="false">`;
 
+const SAVE_KEY = 'coin-flip-v1';
+
 const game: GameModule = {
   mount(root, { onExit }) {
     document.title = 'Coin Flip';
@@ -25,6 +27,15 @@ const game: GameModule = {
     const spin = el.querySelector<HTMLDivElement>('.cf-spin')!;
     const result = el.querySelector<HTMLParagraphElement>('.cf-result')!;
     const count = { H: 0, T: 0 };
+    try { // the count stays from last time
+      const old = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<typeof count>;
+      count.H = Math.max(0, Number(old.H) || 0); count.T = Math.max(0, Number(old.T) || 0);
+    } catch { /* a broken save: start at 0 */ }
+    const showCount = () => {
+      for (const k of ['H', 'T'] as const) el.querySelector(`[data-n="${k}"]`)!.textContent = String(count[k]);
+    };
+    const keepCount = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(count)); } catch { /* storage full */ } };
+    showCount();
     let angle = 0; // degrees around the Y axis; a multiple of 360 shows heads
     let flipping = false;
     let timer = 0;
@@ -62,7 +73,7 @@ const game: GameModule = {
         count[side]++;
         result.textContent = side === 'H' ? 'Heads!' : 'Tails!';
         result.className = `cf-result ${side === 'H' ? 'heads' : 'tails'}`;
-        el.querySelector(`[data-n="${side}"]`)!.textContent = String(count[side]);
+        showCount(); keepCount();
         ding(side === 'H' ? 880 : 660, 0.35);
       }, 1500);
     }
@@ -78,7 +89,7 @@ const game: GameModule = {
       if (a === 'exit') onExit();
       if (a === 'reset') {
         count.H = count.T = 0;
-        el.querySelectorAll('[data-n]').forEach((b) => (b.textContent = '0'));
+        showCount(); keepCount();
       }
     });
 

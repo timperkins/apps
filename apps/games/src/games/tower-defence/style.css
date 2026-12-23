@@ -104,3 +104,11 @@
   .td-wave { font-size: 13px; padding: 4px 8px; }
   .td-auto { display: none; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .td-top { gap: 5px; }
+  .td-stat { padding: 3px 6px; gap: 3px; }
+  .td-small { width: 34px; }
+  .td-x { width: 36px; height: 36px; }
+}

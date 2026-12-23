@@ -117,3 +117,9 @@
 .zd-kinds small { font-size: 11.5px; color: #6b6556; line-height: 1.25; }
 .zd-kinds em { font-style: normal; font-size: 12px; font-weight: 800; color: #5a3a8a; }
 .zd-lvl { color: #b070ff; letter-spacing: 2px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .zd.touch .zd-heart { top: calc(max(8px, env(safe-area-inset-top)) + 94px); }
+  .zd.touch .zd-hint { left: 12px; bottom: 270px; transform: none; white-space: normal; width: 46vw; }
+}
