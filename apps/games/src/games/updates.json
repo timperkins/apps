@@ -465,6 +465,14 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Zombie Invasion: see over the truck, fewer messages at once"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Zombie Invasion: MONSTER MODE, a monster truck to drive and the Colossus"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -663,6 +671,11 @@
  "moonlight-mayhem": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
@@ -955,6 +968,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Tanks 2: every shot cracks the ground until the whole map breaks and you fall to a crazier one",
+    "pr": 646
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards, special mods and aim assist for the shooting games",
     "pr": 599
    },
@@ -1013,6 +1031,11 @@
  "tower-defence": {
   "out": "2026-12-01",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
@@ -1445,6 +1468,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
+   {
+    "d": "2026-12-23",
     "t": "Tiny Kingdoms letters, the Black King writes rude ones and your answer changes his attack",
     "pr": 642
    },
@@ -1518,6 +1546,11 @@
  "snatchlings": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
@@ -1654,6 +1687,11 @@
  "archenimys": {
   "out": "2026-11-27",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
    {
     "d": "2026-11-30",
     "t": "Fix lag in big fights and multiplayer",
@@ -2158,6 +2196,11 @@
  "doomvault": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
+    "pr": 640
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games",
