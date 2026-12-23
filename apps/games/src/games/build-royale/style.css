@@ -112,7 +112,7 @@
 .ri-out { position: absolute; top: 16%; left: 50%; transform: translateX(-50%); background: rgba(20, 30, 60, .85); padding: 12px 22px; border-radius: 16px; font-size: 24px; font-weight: 900; text-align: center; pointer-events: auto; }
 .ri-out small { display: block; font-size: 14px; font-weight: 600; margin: 4px 0 8px; }
 .ri-out button { border: 0; border-radius: 10px; background: rgba(255,255,255,.2); color: #fff; font-weight: 800; padding: 8px 14px; margin: 0 3px; } .ri-out button.go { background: #ffc93a; color: #2a1606; }
-.ri.in-storm .ri-hurt { opacity: .75; box-shadow: inset 0 0 150px 50px rgba(150, 50, 255, .6); }
+.ri.in-water .ri-hurt { opacity: 1; background: rgba(20, 110, 200, .3); box-shadow: inset 0 0 150px 50px rgba(10, 80, 190, .75); }
 .ri.cold .ri-hurt { opacity: .7; box-shadow: inset 0 0 130px 40px rgba(120, 220, 255, .75); }
 .ri-map { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 14, 28, .6); z-index: 4; }
 .ri-map canvas { width: min(88vh, 94vw); height: min(88vh, 94vw); border-radius: 22px; border: 4px solid rgba(255,255,255,.8); }
@@ -132,3 +132,10 @@
 .ri.touch .ri-side .ri-mini { grid-column: 2; grid-row: 1 / 3; } .ri.touch .ri-side .ri-count { grid-column: 1; grid-row: 1; padding: 5px 9px; font-size: 13px; } .ri.touch .ri-side .ri-btns { grid-column: 1; grid-row: 2; }
 .ri.touch .ri-tzoom { right: 176px; bottom: 98px; } .ri.touch .ri-trel { right: 112px; bottom: 98px; } .ri.touch .ri-tuse { right: 112px; bottom: 164px; } .ri.touch .ri-tjump { right: 32px; bottom: 188px; }
 .ri.touch .ri-touch button:not(.ri-tatk) { width: 52px; height: 52px; } .ri.touch .ri-hint { white-space: normal; width: 44vw; text-align: center; font-size: 12px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 760px) {
+  .ri.touch .ri-top { top: calc(max(12px, env(safe-area-inset-top)) + 112px); }
+  .ri.touch .ri-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 166px); }
+  .ri.touch .ri-hint { left: 12px; transform: none; bottom: 260px; }
+}

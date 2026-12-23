@@ -2488,7 +2488,8 @@ const game: GameModule = {
           <p class="zd-sub">Run, jump, wall jump and ZAP DASH through 4 worlds to stop King Glorp!</p>
           <button class="zd-btn zd-primary" data-a="play">▶ PLAY</button>
           <p class="zd-small">★ ${stars} / ${LEVELS.length * 3} stars${save.beatBoss ? ' · 👑 King Glorp beaten' : ''}</p>
-          <div class="zd-keys">
+          <div class="zd-keys for-touch"><span><kbd>◀</kbd><kbd>▶</kbd> run</span> <span><kbd>▲</kbd> jump</span> <span><kbd>⚡</kbd> zap dash</span></div>
+          <div class="zd-keys for-keys">
             <span><kbd>←</kbd><kbd>→</kbd> run</span>
             <span><kbd>Space</kbd> jump</span>
             <span><kbd>Z</kbd> zap dash</span>

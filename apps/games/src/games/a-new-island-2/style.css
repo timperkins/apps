@@ -59,3 +59,7 @@
 .ni-tbtns button:active, .ni-ttop button:active { background: rgba(255,255,255,.35); }
 .ni-ttop { position: absolute; right: 12px; top: 8px; display: flex; gap: 8px; }
 .ni-ttop button { width: 46px; height: 46px; font-size: 20px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.ni-keys { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); max-width: min(560px, 100%); box-sizing: border-box; }
+.ni-title { justify-content: safe center; overflow-y: auto; }

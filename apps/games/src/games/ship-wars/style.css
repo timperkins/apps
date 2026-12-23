@@ -114,3 +114,9 @@
 .sw-goship.out { background: rgba(110, 30, 30, .9); cursor: default; }
 .sw-bar button u { position: absolute; left: 3px; bottom: 1px; font-size: 9px; color: #ffd84a; text-decoration: none; }
 .sw-shopcard h3 { margin: 14px 0 6px; font-size: 17px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .sw.touch .sw-hint { left: 12px; bottom: 250px; transform: none; white-space: normal; width: 46vw; }
+  .sw.touch .sw-toasts { top: calc(max(8px, env(safe-area-inset-top)) + 84px); }
+}

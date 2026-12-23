@@ -48,6 +48,14 @@ export const EXTRAS: Record<string, GameExtras> = {
     mods: [god, mega, quick, rich, magnet, sleepy('bad guys')],
     advanced: ['Pick a power card after every rush or battle you win', 'More miners get suspicious, and they are tougher', 'Bigger enemy armies'],
   },
+  'zero-to-king': {
+    mods: [
+      p('god', '😇', 'Splat-proof', 'Moldy food bounces right off you.'), p('mega', '💪', 'Mega broom', 'You bonk four times as hard.'),
+      p('quick', '⚡', 'Super quick', 'Swing your broom twice as fast.'), rich, magnet, sleepy('bad guys'),
+      p('turbo', '👟', 'Turbo shoes', 'Walk much faster.'),
+    ],
+    advanced: ['Pick a power card every time you get more popular, and after every other Moldy Army', 'A giant moldling joins every third Moldy Army'],
+  },
   'zombie-invasion': {
     mods: [
       god, mega, quick, rich, moon, sleepy('zombies'), bigheads,
@@ -155,6 +163,13 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card for every knock-out', 'One bot is a 👑 King, bigger and stronger', 'Trapdoor blocks that drop away and grow back'],
   },
+  shifter: {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Hunters can bite, but nothing hurts.'), p('mega', '💪', 'Mega strong', 'Your abilities hit four times as hard.'),
+      p('quick', '⚡', 'Super quick magic', 'Abilities are ready more than twice as fast.'), moon, magnet, sleepy('hunters'),
+    ],
+    advanced: ['Pick a power card with every gem', 'Hunters come in pairs'],
+  },
   'zap-dash': {
     mods: [
       p('god', '😇', 'Can’t be hurt', 'Nothing hurts, and you bounce back out of pits.'),
@@ -244,6 +259,12 @@ export const EXTRAS: Record<string, GameExtras> = {
     advanced: ['Pick an extra power card on every floor', 'Glowing monsters that are speedy, tough or spit', 'Ambushes that pay with a chest'],
   },
   'haunted-house': CLICKER,
+  'big-little-life': {
+    mods: [
+      p('lucky', '🍀', 'Always lucky', 'Every 🎲 choice goes well.'), rich, moon, bigheads,
+      p('turbo', '💨', 'Super speed', 'They walk nearly twice as fast.'),
+    ],
+  },
   'stack-siege': {
     mods: [
       p('god', '👑', 'Unbeatable king', 'Your king can’t be hurt.'), p('mega', '💪', 'Mega shots', 'Your shots hit four times as hard.'),

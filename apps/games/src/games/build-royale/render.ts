@@ -1,20 +1,20 @@
-// Build Royale's drawing: the island, everyone as their own My Character, loot, chests, the Sky Whale, shots,
-// blasts and the storm. It works like Battle's drawing: effects and lights are reused so shots never cause a hitch,
+// Build Royale's drawing: the island, everyone as their own My Character, loot, chests, the big wave, shots,
+// blasts and the tsunami. It works like Battle's drawing: effects and lights are reused so shots never cause a hitch,
 // and the picture gets simpler by itself if frames come slowly.
 import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { buildAmmo, buildBalloons, buildDrop, buildIsland, buildWeapon, buildWhale, skyTexture, toon, type ChestV } from './models';
-import { LOOT, LS, PR, RARITY, WEAPONS, type shipAt } from './sim';
-import { MODE, island, type World } from './world';
+import { buildAmmo, buildBoard, buildChute, buildDrop, buildIsland, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
+import { LOOT, LS, PR, RARITY, WEAPONS } from './sim';
+import { MODE, island, surfAt, waveY, type Surf, type World } from './world';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
   x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shield: number;
   weapon: number; swing: number; dead: boolean; mode: number;
 }
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; balloons: THREE.Mesh | null; fresh: boolean }
+interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; chute: THREE.Mesh | null; board: THREE.Mesh | null; flip: number; fresh: boolean }
 interface LootV { x: number; y: number; z: number; type: number; w: number; r: number; g: THREE.Group | null }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'drop'; vx?: number; vy?: number; vz?: number; s?: number }
 
@@ -37,9 +37,11 @@ export class View {
   private fx: Fx[] = [];
   private time = 0;
   private outline: OutlineEffect;
-  private storm: THREE.Mesh;
+  private tsunami: ReturnType<typeof buildTsunami>;
+  private wave = buildWave();
+  /** The big wave this frame, so the camera can stay out of it. */
+  private surf: { s: Surf; at: ReturnType<typeof surfAt> } | null = null;
   private next: THREE.Mesh;
-  private whale = buildWhale();
   private sun = new THREE.DirectionalLight('#fff3d8', 2.7);
   private spare: THREE.Mesh[] = [];
   private spareLines: THREE.Mesh[] = [];
@@ -83,11 +85,11 @@ export class View {
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffd080, 0, 6); this.scene.add(l); this.flashes.push({ l, until: 0 }); }
     const isl = buildIsland(this.world);
     this.chests = isl.chests;
-    this.scene.add(isl.g, this.whale);
+    this.scene.add(isl.g, this.wave.m);
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.0045 : 0.003, defaultColor: [0.08, 0.08, 0.13], defaultAlpha: 1 });
-    this.storm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 170, 80, 1, true).translate(0, 60, 0), new THREE.MeshBasicMaterial({ color: '#a040ff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+    this.tsunami = buildTsunami(this.world);
     this.next = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 80, 1, true).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-    this.scene.add(this.storm, this.next);
+    this.scene.add(this.tsunami.m, this.next);
     this.resize();
   }
 
@@ -115,7 +117,7 @@ export class View {
         tag.position.y = 1.72; tag.material.depthTest = true;
         rig.root.add(tag);
         this.scene.add(rig.root);
-        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), balloons: null, fresh: true };
+        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), chute: null, board: null, flip: 0, fresh: true };
         this.people.set(s.id, v);
       }
       v.rig.root.userData.look = s.look; v.rig.root.userData.name = s.name;
@@ -149,23 +151,34 @@ export class View {
       const moved = Math.hypot(s.x - v.px, s.z - v.pz) / Math.max(dt, 0.001);
       v.speed += (Math.min(8, moved) - v.speed) * Math.min(1, dt * 10);
       v.px = s.x; v.pz = s.z;
-      if (s.me || v.fresh || Math.hypot(s.x - v.pos.x, s.y - v.pos.y, s.z - v.pos.z) > 14) { v.pos.set(s.x, s.y, s.z); v.fresh = false; }
+      if (s.me || v.fresh || Math.hypot(s.x - v.pos.x, s.y - v.pos.y, s.z - v.pos.z) > (s.mode === MODE.fling ? 40 : 14)) { v.pos.set(s.x, s.y, s.z); v.fresh = false; }
       else v.pos.lerp(new THREE.Vector3(s.x, s.y, s.z), Math.min(1, dt * 14));
       const r = v.rig.root;
       r.position.copy(v.pos);
-      r.visible = !s.dead && s.mode !== MODE.ship && far < PEOPLE_FAR;
+      r.visible = !s.dead && far < PEOPLE_FAR;
       if (!r.visible) continue;
       const wp = WEAPONS[s.weapon], air = s.mode !== MODE.foot;
       if (v.gun) v.gun.visible = !air;
+      const surfing = s.mode === MODE.surf, flung = s.mode === MODE.fling;
       animate(v.rig, this.time, air ? 0 : v.speed, 0, wp.kind !== 'melee' && !air ? { aim: s.pitch } : { swing: v.swingT });
       r.rotation.set(s.mode === MODE.dive ? 1.15 : 0, s.yaw, 0);
       if (s.mode === MODE.dive) { v.rig.arm[0].rotation.set(-0.4, 0, 1.4); v.rig.arm[1].rotation.set(-0.4, 0, -1.4); }
       if (s.mode === MODE.glide) {
         v.rig.arm[0].rotation.set(-2.9, 0, 0.15); v.rig.arm[1].rotation.set(-2.9, 0, -0.15);
-        if (!v.balloons) { v.balloons = buildBalloons(); v.balloons.position.y = -0.55; r.add(v.balloons); }
+        if (!v.chute) { v.chute = buildChute(s.id); v.chute.position.y = -0.35; r.add(v.chute); }
         r.rotation.z = Math.sin(this.time * 2 + s.id) * 0.1;
       }
-      if (v.balloons) v.balloons.visible = s.mode === MODE.glide;
+      if (v.chute) v.chute.visible = s.mode === MODE.glide;
+      if (surfing || flung) {
+        // side-on with your arms out, leaning into turns; then tumbling through the air, board and all
+        if (!v.board) { v.board = buildBoard(s.id); r.add(v.board); }
+        const sway = Math.sin(this.time * 3 + s.id);
+        v.rig.arm[0].rotation.set(0, 0, 1.35 + sway * 0.2); v.rig.arm[1].rotation.set(0, 0, -1.35 + sway * 0.2);
+        if (surfing) { v.board.rotation.y = -1.2; r.rotation.set(-0.12 + sway * 0.05, s.yaw + 1.2, sway * 0.07); }
+        else { v.flip += dt * 7; r.rotation.set(-v.flip, s.yaw, 0); v.board.rotation.y = 0; }
+        if (Math.random() < 0.4) this.puff(v.pos.x, v.pos.y + 0.1, v.pos.z, 0xffffff, 1.6, 0.12);
+      } else v.flip = 0;
+      if (v.board) v.board.visible = surfing || flung;
       if (wp.kind === 'flame' && v.fireT < 0.16) this.flames(v, s.yaw, s.pitch);
     }
     for (const [id, v] of this.people) if (!seen.has(id)) { this.scene.remove(v.rig.root); this.people.delete(id); }
@@ -257,20 +270,34 @@ export class View {
     });
   }
 
-  setStorm(s: { x: number; z: number; r: number; nx: number; nz: number; nr: number; i: number; closing: boolean }, show: boolean) {
-    this.storm.visible = show && (s.i > 0 || s.closing); this.next.visible = show;
-    this.storm.position.set(s.x, 0, s.z); this.storm.scale.set(Math.max(0.1, s.r), 1, Math.max(0.1, s.r));
-    // faint from far away, strong when it's right next to you
-    const c = this.camera.position, gap = Math.abs(Math.hypot(c.x - s.x, c.z - s.z) - s.r);
-    (this.storm.material as THREE.MeshBasicMaterial).opacity = 0.12 + 0.3 * Math.max(0, 1 - gap / 70);
+  /** The tsunami and the next dry circle. rise: 0 to 1, how far it has come up out of the sea. */
+  setTsunami(s: { x: number; z: number; r: number; nx: number; nz: number; nr: number }, rise: number, next: boolean) {
+    this.tsunami.m.visible = rise > 0; this.next.visible = next;
     this.next.position.set(s.nx, 0, s.nz); this.next.scale.set(s.nr, 1, s.nr);
+    if (rise <= 0) return;
+    this.tsunami.shape(s.x, s.z, s.r, rise, this.time);
+    // spray where it's close to you
+    const c = this.camera.position, a = Math.atan2(c.z - s.z, c.x - s.x);
+    if (Math.abs(Math.hypot(c.x - s.x, c.z - s.z) - s.r) < 45) for (let i = 0; i < 2; i++) {
+      const b = a + (Math.random() - 0.5) * Math.min(6, 60 / Math.max(6, s.r)), x = s.x + Math.cos(b) * s.r, z = s.z + Math.sin(b) * s.r;
+      this.puff(x, Math.max(0, this.world.height(x, z)) + 0.3, z, 0xffffff, 3, 0.25);
+    }
   }
 
-  setWhale(s: ReturnType<typeof shipAt>, show: boolean) {
-    this.whale.visible = show;
-    if (!show) return;
-    this.whale.position.set(s.x, s.y - 5 + Math.sin(this.time) * 0.4, s.z);
-    this.whale.rotation.set(Math.sin(this.time * 0.8) * 0.03, s.yaw, Math.sin(this.time * 0.6) * 0.04);
+  /** The big wave at the start of a round, or null when there isn't one. */
+  setWave(s: Surf | null, t: number) {
+    const at = s && surfAt(s, t);
+    this.surf = s && at && at.h > 0.1 ? { s, at } : null;
+    this.wave.m.visible = !!this.surf;
+    if (!this.surf || !s || !at) return;
+    this.wave.shape(at.h, this.time);
+    this.wave.m.position.set(s[0] + s[2] * at.crest, 0, s[1] + s[3] * at.crest);
+    this.wave.m.rotation.y = at.yaw;
+  }
+  private waveAt(x: number, z: number) {
+    if (!this.surf) return 0;
+    const { s, at } = this.surf, dx = x - s[0], dz = z - s[1];
+    return waveY(at.h, dx * s[2] + dz * s[3] - at.crest, dz * s[2] - dx * s[3]);
   }
 
   // ---------- effects ----------
@@ -374,7 +401,7 @@ export class View {
 
   // ---------- camera ----------
   /** Over the shoulder, pulled in when something is in the way. */
-  frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number; side?: number; up?: number }) {
+  frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number; side?: number; up?: number; wave?: boolean }) {
     this.time += dt;
     if (Math.abs(this.camera.fov - this.fov) > 0.1) { this.camera.fov += (this.fov - this.camera.fov) * Math.min(1, dt * 12); this.camera.updateProjectionMatrix(); }
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), side = cam.side ?? 0.75;
@@ -389,7 +416,14 @@ export class View {
     this.camera.position.copy(eye).addScaledVector(dir, dist);
     const ground = this.world.height(this.camera.position.x, this.camera.position.z);
     this.camera.position.y = Math.max(this.camera.position.y, ground + 0.25, 0.2);
-    this.camera.lookAt(eye.x + fx * cp * 30, eye.y + sp * 30, eye.z + fz * cp * 30);
+    let far = 30;
+    if (cam.wave && this.surf) {
+      // stay out of the wave, and from behind it look over the top and down its face
+      const c = this.camera.position, { s, at } = this.surf, on = (c.x - s[0]) * s[2] + (c.z - s[1]) * s[3] - at.crest;
+      c.y = Math.max(c.y, on < 3 ? at.h + 3.5 : this.waveAt(c.x, c.z) + 1.2);
+      far = 9;
+    }
+    this.camera.lookAt(eye.x + fx * cp * far, eye.y + sp * far, eye.z + fz * cp * far);
     const me = [...this.people.values()].length ? cam : null;
     if (me) { const sx = Math.round(cam.x / 2) * 2, sz = Math.round(cam.z / 2) * 2, sy = Math.max(0, ground); this.sun.target.position.set(sx, sy, sz); this.sun.position.set(sx - 45, sy + 90, sz + 38); }
     this.lootTick();

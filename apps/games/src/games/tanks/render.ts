@@ -1,20 +1,24 @@
 // Tanks drawing: yellow-floor arenas with walls and break blocks, the space lobby with its portals, and cartoon
 // tanks with googly eyes. All of it is drawn in code on a 2D canvas.
-import { LOBBY, SHAPES, SHOTS, SUPERS, TANK_R, TEAM_COLORS, TEAM_DARK, TS, type GunStyle } from './data';
+import { LOBBY, SHAPES, SHOTS, SUPERS, TANK_R, TEAM_COLORS, TEAM_DARK, TOWER_CAP, TOWER_R, TS, sideKey, type GunStyle } from './data';
 import { PAINTS, drawHat, drawPattern, treadColors, unpackLook } from './look';
 import { blocksNear, type GameMap } from './map';
-import { F_BURN, F_CRUSH, F_DEAD, F_GOLD, F_GUARD, F_ICE, F_POISON, F_SHIELD, F_SHOWER, F_STUN } from './sim';
+import { F_BUBBLE, F_BURN, F_CRUSH, F_DEAD, F_GOLD, F_GUARD, F_ICE, F_POISON, F_SHIELD, F_SHOWER, F_STUN } from './sim';
 
 export interface RTank { id: number; x: number; y: number; a: number; ta: number; hp: number; maxHp: number; lv: number; team: number; bits: number; count: number; name: string; gun: number; look: number }
 export interface RBullet { x: number; y: number; vx: number; vy: number; r: number; team: number; owner: number; look: number }
 /** Railgun lasers and lightning zaps, fading out. */
 export interface Beam { x: number; y: number; x2: number; y2: number; team: number; owner: number; life: number; max: number; zap: boolean }
-export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; text?: string }
+export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; text?: string;
+  /** A Blast Wave's ring: it grows to this wide. */
+  ring?: number }
 
 export interface View {
   map: GameMap; cam: { x: number; y: number }; tanks: RTank[]; bullets: RBullet[]; myId: number; time: number;
   particles: Particle[];
   beams?: Beam[];
+  /** Power towers and mini turrets, as the snapshot sends them (see sim.ts). */
+  towers?: number[][]; turrets?: number[][];
   /** Shape Tracker (shop): arrows to the best shapes close by. */
   tracker?: boolean;
   /** Names over the portals: [lobby, ffa, ffaHumans, blue, red, teamHumans]. */
@@ -110,6 +114,9 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     shape(ctx, x, y, m.bk[i], m.bhp[i], v.time + i);
   });
 
+  m.towers.forEach((p, i) => { if (Math.abs(p.x - v.cam.x) < hw + TOWER_CAP + 20 && Math.abs(p.y - v.cam.y) < hh + TOWER_CAP + 20) tower(ctx, p.x, p.y, v.towers?.[i], v); });
+  for (const u of v.turrets ?? []) turret(ctx, u, v.myId);
+
   if (lobby) for (const p of m.portals) portal(ctx, p.x, p.y, p.r, p.color, p.label, v.time, portalNote(p.k, v.counts));
 
   // bullets
@@ -130,7 +137,10 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   for (const p of v.particles) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = a;
-    if (p.text) {
+    if (p.ring) {
+      ctx.strokeStyle = p.color; ctx.lineWidth = 3 + 14 * a;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.ring * (1 - a * a), 0, Math.PI * 2); ctx.stroke();
+    } else if (p.text) {
       ctx.font = `900 ${p.size}px ui-rounded, system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.6)';
@@ -144,6 +154,63 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   }
   ctx.globalAlpha = 1;
   if (v.tracker && !lobby) trackerArrows(ctx, v, hw, hh);
+  ctx.restore();
+}
+
+/** A side's colors: gray for nobody, team colors in Team, blue for you and red for everyone else in 1 Player. */
+function sideColor(side: number, myId: number) {
+  if (!side) return ['#aab0ba', '#5c626d'];
+  return side < 0 ? colorOf(-1 - side, -1, myId) : colorOf(-1, side, myId);
+}
+
+/** A power tower: its circle (with a ring that fills while someone takes it), a stone base and a big gun. */
+function tower(ctx: CanvasRenderingContext2D, x: number, y: number, s: number[] | undefined, v: View) {
+  const [own = 0, by = 0, prog = 0, ta = 0] = s ?? [];
+  const [c, d] = sideColor(own, v.myId), R = TOWER_R;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = 0.16; ctx.fillStyle = c;
+  ctx.beginPath(); ctx.arc(0, 0, TOWER_CAP, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = d; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.lineDashOffset = -v.time * 12;
+  ctx.beginPath(); ctx.arc(0, 0, TOWER_CAP, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+  if (prog > 0) {
+    ctx.strokeStyle = sideColor(by, v.myId)[0]; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, TOWER_CAP, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.arc(4, 6, R * 1.25, 0, Math.PI * 2); ctx.fill();
+  polygon(ctx, 8, R * 1.25, Math.PI / 8);
+  ctx.fillStyle = '#8d93a0'; ctx.fill(); ctx.strokeStyle = '#3d4048'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.save();
+  ctx.rotate(ta);
+  ctx.fillStyle = '#6d727c';
+  for (const k of [-1, 1]) { ctx.beginPath(); ctx.roundRect(0, k * R * 0.34 - 5, R * 1.7, 10, 3); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = c; ctx.strokeStyle = d;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  star(ctx, 0, 0, R * 0.45, own ? '#ffe14d' : '#e6e8ec', d);
+  const mine = own && own === sideKey(v.tanks.find((t) => t.id === v.myId)?.team ?? -1, v.myId);
+  const text = prog > 0 && by !== own ? `${Math.round(prog * 100)}%` : mine ? 'Yours!' : own ? '' : 'Drive in to take it';
+  if (text) {
+    ctx.font = '900 15px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(text, 0, -R * 2);
+    ctx.fillStyle = '#fff'; ctx.fillText(text, 0, -R * 2);
+  }
+  ctx.restore();
+}
+
+/** The Mini Turret gadget. */
+function turret(ctx: CanvasRenderingContext2D, u: number[], myId: number) {
+  const [x, y, ta, team, owner] = u, [c, d] = colorOf(team, owner, myId);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = '#3d4048'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const a = Math.PI / 2 + (i * Math.PI * 2) / 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 17, Math.sin(a) * 17); ctx.stroke(); }
+  ctx.rotate(ta);
+  ctx.lineWidth = 2; ctx.fillStyle = '#9aa0aa';
+  ctx.beginPath(); ctx.roundRect(0, -4, 21, 8, 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = c; ctx.strokeStyle = d; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 
@@ -549,6 +616,11 @@ export function tank(ctx: CanvasRenderingContext2D, t: RTank, color: string, dar
       ctx.beginPath(); ctx.arc(fx, fy, 5 - ((time * 40 + i * 9) % 16) / 5, 0, Math.PI * 2); ctx.fill();
     }
   }
+  if (t.bits & F_BUBBLE) {
+    ctx.fillStyle = 'rgba(150, 235, 255, .35)'; ctx.strokeStyle = '#e8fcff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, R * (1.7 + Math.sin(time * 9) * 0.05), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(-R * 0.8, -R * 0.9, R * 0.3, R * 0.16, -0.7, 0, Math.PI * 2); ctx.fill();
+  }
   if (t.bits & F_SHIELD) {
     ctx.strokeStyle = 'rgba(120, 220, 255, .55)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, R * 1.35, 0, Math.PI * 2); ctx.stroke();
@@ -728,6 +800,10 @@ export function minimap(ctx: CanvasRenderingContext2D, x: number, y: number, siz
       ctx.fillRect(x + m.bx[i] * k - 1.5, y + m.by[i] * k - 1.5, 3, 3);
     }
   }
+  m.towers.forEach((p, i) => {
+    const [c, d] = sideColor(v.towers?.[i]?.[0] ?? 0, v.myId);
+    star(ctx, x + p.x * k, y + p.y * k, 7, c, d);
+  });
   for (const t of v.tanks) {
     if (t.bits & F_DEAD || t.id === v.myId) continue;
     const friend = myTeam >= 0 && t.team === myTeam;

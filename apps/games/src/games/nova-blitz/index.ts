@@ -221,8 +221,8 @@ const game: GameModule = {
           </div>
           <button class="nb-go" data-go>🚀 LAUNCH</button>
           <div class="nb-help">
-            <p><b>Move:</b> arrows / WASD, the mouse, or drag a finger. Your guns fire by themselves!</p>
-            <p><b>Nova Bomb:</b> Space, double-click or the 💥 button. Clears every bullet on screen.</p>
+            <p><b>Move:</b> <span class="for-keys">arrows / WASD, or the mouse.</span><span class="for-touch">drag a finger anywhere.</span> Your guns fire by themselves!</p>
+            <p><b>Nova Bomb:</b> <span class="for-keys">Space or double-click.</span><span class="for-touch">the 💥 button.</span> Clears every bullet on screen.</p>
             <p><b>Power-ups:</b> <em style="color:#ff7a3a">S</em> Scatter · <em style="color:#3ad8ff">L</em> Laser · <em style="color:#5dff6a">M</em> Missiles (they change color, wait for the one you want!) · <em style="color:#6ad8ff">◎</em> Shield · <em style="color:#ffe066">W</em> Wingman · <em style="color:#ff5a7a">♥</em> Repair · <em style="color:#ffd23a">B</em> Bomb · ★ Overdrive</p>
             <p>Only the little white dot in the middle of your ship can get hit. Chain kills for up to ×8 points!</p>
           </div>

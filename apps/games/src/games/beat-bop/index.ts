@@ -7,10 +7,12 @@ import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { drawBlocky, lookOf } from '../../hub/blocky';
 import { nameTag, together } from '../../net/together';
+import { ownMusic } from '../../hub/ownmusic';
 
 const GAME_ID = 'beat-bop';
 /** Playing with friends, every this many hits in a row fills their groove a little. */
 const HYPE_EVERY = 25;
+const touchOnly = matchMedia('(pointer: coarse)').matches; // no letters on the lanes where there is no keyboard
 const SAVE_KEY = 'beat-bop-best-v1';
 const LANE_COLORS = ['#ff5fa2', '#ffcf3a', '#3ce0a0', '#4fb4ff'];
 const KEYS: Record<string, number> = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
@@ -399,7 +401,7 @@ const game: GameModule = {
       hud.hidden = true; pauseBtn.hidden = true;
       overlay.innerHTML = `<div class="bb-panel bb-menu">
         <h1>Beat Bop</h1>
-        <p class="bb-sub">Hit <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> (or the arrow keys, or tap the lanes) as notes land on the line.</p>
+        <p class="bb-sub"><span class="for-keys">Hit <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> (or the arrow keys)</span><span class="for-touch">Tap the lanes</span> as notes land on the line.</p>
         <div class="bb-diffs">${(['easy', 'normal', 'hard'] as Diff[]).map((d) => `<button data-diff="${d}" class="${d === diff ? 'on' : ''}">${d}</button>`).join('')}</div>
         <div class="bb-songs">${SONGS.map((s, i) => {
           const b = best[`${s.id}:${diff}`];
@@ -429,6 +431,7 @@ const game: GameModule = {
     // ----- loop -----
     let raf = 0, last = performance.now(), time = 0;
     function frame(now: number) {
+      ownMusic(state === 'play' || state === 'paused');
       const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
       if (state === 'play' && chart) {
         const t = songTime();
@@ -527,7 +530,7 @@ const game: GameModule = {
         ctx.fillStyle = 'rgba(255,255,255,.55)';
         ctx.font = `800 ${Math.round(lw * 0.2)}px ui-rounded, system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('DFJK'[i], cx, hy + lw * 0.62);
+        if (!touchOnly) ctx.fillText('DFJK'[i], cx, hy + lw * 0.62);
       }
       // notes
       for (const n of chart.notes) {

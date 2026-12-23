@@ -11,6 +11,21 @@ export interface GameRules {
 }
 
 export const RULES: Record<string, GameRules> = {
+  'zero-to-king': {
+    goal: 'Go from the least popular villager (number 100 of 100) to a **Superstar**, buy your own kingdom, upgrade it and beat the **Moldy King**.',
+    rules: [
+      'People who don\'t like you throw **moldy food**. A red ring shows where it will land. Swing just before it lands to **catch** it, or step out of the way.',
+      'Feed the food you catch to the **pigs** for coins. If you get splatted, **wash** in the fountain. At 5 splats you\'re too stinky.',
+      'Help people with a ❗: catch a chicken, carry a pie, bonk rats, water a garden, fix a fence or find a ring. Each person has their own feelings about you, shown by the face over their head.',
+      'Do shows on the **stage**, put out fires and stop bandits, and the whole village likes you more. You can also give people bread.',
+      'At 70% popular you\'re a **Superstar** and can buy a kingdom at the **Royal Land Office**: Soggybottom, Sunnyhill or Frostcrown.',
+      'In your kingdom, build and upgrade houses, farms, a market, towers, a fun fair and a statue of you. Buildings can only be as high as your **castle**, which goes from Leaky Hut to Royal Palace.',
+      'Keep people happy. If they get too grumpy, they throw moldy food at you again!',
+      'The **Moldy Army** comes to splat your buildings. Bonk them, and clean up any building they splat. When you catch their food you throw it back.',
+      'With a Royal Palace, ring the bell to fight the Moldy King.',
+    ],
+    keys: ['WASD / arrows walk', 'Space catches food and bonks', 'E helps, talks, buys and builds', 'M opens the map', 'Phones: drag anywhere to walk, and use the two buttons'],
+  },
   'greatest-hits': {
     goal: 'Keep your glowing **Power Core** alive for **20 nights** and beat **The Monster King**. The best bits of Tanks, Zombie Invasion, Battle, Smashtropolis, War and the clicker games in one.',
     rules: [
@@ -142,18 +157,18 @@ export const RULES: Record<string, GameRules> = {
   'build-royale': {
     goal: 'Be the **last one standing** on the island! There is **no building**: win with what you find.',
     rules: [
-      '🐋 Everyone rides the **Sky Whale**. Press **Space** to jump, steer while you fall, and balloons float you down.',
+      '🏄 Everyone starts **surfing**. Then a **huge wave** throws you high into the air, and your 🪂 **parachute** floats you down slowly. Press **Space** to let go and **drop** fast, and Space again to open it.',
       'You land with **nothing**. Walk over things to pick them up and open the glowing **chests** (E) for better ones.',
       'You have **5 slots**. Press **1, 2, 3, 4 or 5** to switch to one, or press **Tab** and **click** it. Drag one slot onto another to swap them.',
       'Colors show how good something is: gray, 🟢 green, 🔵 blue, 🟣 purple, then 🟠 **orange** is the best.',
       'There are guns, shotguns, snipers, a **minigun**, **laser**, **freeze ray**, crossbow, flamethrower, **rockets**, bouncing bombs, a sword and a **Bonk Hammer**. They all use the same 📦 **ammo**, and guns need to **reload** (R).',
       '🧃 **Shield Juice** gives you a blue shield and 🩹 **Med Kits** heal you. Hold it and click, then wait a moment.',
       'Hitting someone\'s **head** does more damage.',
-      'The purple 🌪️ **storm** closes in on the white circle on your map. It hurts right through your shield!',
+      'A 🌊 **tsunami** slowly comes in from every side. Get to the white circle on your map to stay dry: the water hurts right through your shield!',
       '🎈 **Balloon crates** float down with the best loot. The red mushroom pads in **Boing Hollow** fling you into the air.',
       'If you\'re knocked out you can **watch** the others. Friends who join in the middle take over a bot.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click (or F) attack or use, right-click (or Z) zoom, R reload', 'E open a chest or swap for what\'s on the ground, G drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump (or drop, in the air), Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click (or F) attack or use, right-click (or Z) zoom, R reload', 'E open a chest or swap for what\'s on the ground, G drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
   },
   battle: {
     goal: 'Be the **last one standing**! Everyone starts with **nothing**.',
@@ -194,10 +209,15 @@ export const RULES: Record<string, GameRules> = {
       '**Quests** (top left): talk to **Elder Maren**, light 3 lamps, smash a Gloom Heart, light the three shrines (each has its own Gloom Heart), then go to **Solenne\'s Crater** and break the 4 **Moon Chains**. After the ending, paint the whole world.',
       '**Adventure:** walk into any wall, tower or cliff to **climb** it. Press **Space in the air** to **glide**, and glide over the shimmering **warm air** to rise. Climbing, gliding and sprinting use **stamina** (the green ring).',
       '**8 roles:** 🛡️ Knight, 🏹 Ranger, 🔮 Mage, 🪕 Bard, ⚙️ Tinker, 👊 Monk, 🌿 Druid and 🐺 Beastkin, each with its own attack and ✨ **special**. Lamps, hearts and shadows give **XP** and levels, which are saved.',
+      '🌳 **Flame Tree:** every level gives you a **spark** to spend on Blaze, Wind or Hearth talents. From level 4 your role picks one of **two paths** that change its special. Taking sparks back is free.',
+      '🐉 **Dragonfire** fills up as you paint, light lamps and beat shadows. When it\'s full, send a dragon of flame ahead of you: it burns shadows and paints a wide road of color.',
+      '**Great beasts:** the 🦌 **Umbral Stag**, 🐸 **Mire Toad** and 🦉 **Ash Owl** sleep out in the grey. Free one and everyone gets its gift forever: tireless sprinting, giant jumps, or flapping while you glide.',
+      '✨ **Things to find:** fallen stars, lost little lights and trails of wind rings turn up one at a time, and wait for you. Glowing shadows are special: **Swift**, **Giant**, **Splitting** or **Shielded**.',
+      '🌅 **New Dawn:** after the ending, the host can ask Maren to start again with a stronger Legion. Levels, sparks and gifts stay.',
       'If you go down, a friend can hold **E** next to you, or you\'re back up at the nearest lit lamp in a few seconds.',
       '**Up to 8 players.** Split up to paint faster! Friends join with the 📱 **QR code**, the **room code**, or auto-join. Hold **Shift** when you click the game to host right away. The host\'s world (and all its color) is saved.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD move, Shift sprint, Space jump (Space again in the air: glide)', 'Walk into a wall to climb, Space jumps up while climbing', 'Click (or F) attack, Q or right-click special', 'E talk, light lamps and shrines, help friends up', 'M map, C change role, mouse wheel zoom', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ⤒ jump / glide, ✋ use, 🏃 sprint'],
+    keys: ['Click the game to look around with the mouse', 'WASD move, Shift sprint, Space jump (Space again in the air: glide)', 'Walk into a wall to climb, Space jumps up while climbing', 'Click (or F) attack, Q or right-click special, R Dragonfire', 'E talk, light lamps and shrines, help friends up', 'M map, T Flame Tree, C change role, mouse wheel zoom', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, 🐉 Dragonfire, ⤒ jump / glide, ✋ use, 🏃 sprint'],
   },
   'zombie-invasion': {
     goal: 'Hold the platform! Survive as many **waves** of zombies as you can.',
@@ -458,11 +478,14 @@ export const RULES: Record<string, GameRules> = {
       '**Shapes** give XP: triangles, squares, pentagons… up to **20 sides**. The more sides, the more health and XP. Shapes with 8 sides or more also give a few diamonds.',
       'Every level gives an upgrade point for **normal upgrades**: damage, speed, shooting speed, bullet speed, health, regeneration, bullet size and bullet range.',
       'Every **6 levels** pick a **super upgrade**, like 🔥 Fire, ❄️ Ice, ⚡ **Railgun** (a laser the instant you click) and more. Destroying a tank gives you **8 to 20%** of its XP.',
+      '🗼 **Power towers**: stay in a tower\'s circle for **5 seconds** to take it. It shoots your enemies and keeps giving you XP, until someone takes it from you. Stars on your map show where they are.',
+      '**Gadgets**: pick one on the start screen or in the ☰ menu. 🔧 **Repair Kit** fixes half your health, 🫧 **Bubble** makes you safe for 3 seconds, 💥 **Blast Wave** shoves enemies away and wipes out their bullets, 🗼 **Mini Turret** fights next to you for 15 seconds.',
+      'Bots **dodge** your bullets, **run away** when they\'re badly hurt, and fight over the towers.',
       'The **Shop** sells items (🛡️ Shield, 📡 **Shape Tracker**…), **forever upgrades** (every normal upgrade but bullet range) and **40 more super upgrades**. Diamonds are saved on your device.',
       'In Team your bullets are your **team\'s color**. In 1 Player yours look **blue** to you and **red** to everyone else.',
       '🎨 **Customize your tank** on the start screen: paint color, pattern (stripes, camo, flames, stars…), tread color and a hat. Everyone sees it. In space your whole tank is your paint; in battles the body keeps its team color with your pattern on top.',
     ],
-    keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', '1 to 8 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots'],
+    keys: ['Arrow keys / WASD drive', 'Mouse aims', 'Space bar or click shoots (hold it down)', 'E or Shift gadget', '1 to 8 spend upgrade points', 'Esc menu', 'Phones: left thumb drives, right thumb aims and shoots, round button uses your gadget'],
   },
   tanks2: {
     goal: 'Level up an epic tank by shooting **shapes** and ramming things, then destroy other tanks for XP and **💎 diamonds** (their level × 10).',
@@ -1019,6 +1042,18 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Space bot power', 'R restart', 'Esc levels'],
   },
+  shifter: {
+    goal: 'Turn into animals, find the 12 gems and beat Mixo, the rival shifter.',
+    rules: [
+      'Your **magic wand** can shift you into any animal, any time. Each one moves its own way.',
+      'Every animal has **two abilities**. Finish its little quest to unlock the second one and get its star.',
+      '**Hunters** come after you: sharks if you’re a fish, foxes if you’re a rabbit. Use your ability, get away, or shift into something bigger!',
+      'Water animals dry out on land, and land animals run out of air under water.',
+      'Think about who can reach a **gem**: tiny animals fit in holes, moles dig, rhinos break cracked rock.',
+      '**8 gems** open the gate of Mixo’s Castle. Beat all 4 of his shapes to learn a secret one.',
+    ],
+    keys: ['Arrows / WASD move, swim, fly and climb', 'Space jump (or take off)', 'F shift, 1 to 5 shift back to a recent animal', 'Q and E abilities (a click is Q too)', 'G gem book', 'Phones: drag on the left, buttons on the right'],
+  },
   'zap-dash': {
     goal: 'Run through 4 worlds, find hidden stars and stomp King Glorp.',
     rules: [
@@ -1132,6 +1167,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Passing: ← ↑ → throw to the left, middle or right receiver, ↓ run it yourself', 'Running: ← → juke, ↑ dive, hold Space to charge', 'Phones and mouse: drag back to throw, then swipe sideways, swipe up, or hold'],
   },
+  'big-little-life': {
+    goal: 'Watch over someone\'s **whole life**, from baby to 90, and pick what happens at every big moment.',
+    rules: [
+      'You\'re the **little star**, not the person. You help them get around, and you make the big choices.',
+      'Walk **anywhere**: around the house, out the front door, into every building, up the hill, even into the sea.',
+      'Go to a **gold light** to see what happens there, then pick one of the choices. There\'s no clock.',
+      'Choices change them: 😊 happy, 🧠 smart, 🦁 brave and 💛 kind. Some choices need enough of one. A 🎲 choice might go wrong.',
+      'Choices change the **town** too, and some come back years later.',
+      'Try the little things with a picture over them, and talk to people. Good friends (3 ❤) come to the party at the end.',
+      'Press **Just watch** and they live by themselves. You only pick the big choices.',
+      'At 90 you get a **scrapbook** with photos of everything, and one of 21 endings. Then you can watch one of their kids grow up.',
+    ],
+    keys: ['WASD / arrows or click walk', 'Shift run, Space jump', 'E use or talk', '1-4 pick a choice', 'F ride (once they have wheels)', 'V just watch', 'Drag to look around, scroll to zoom'],
+  },
   lifetime: {
     goal: 'Watch over one guy\'s whole life, from age 20 to old age, and make it a good one.',
     rules: [
@@ -1152,6 +1201,8 @@ export const RULES: Record<string, GameRules> = {
       'Click the coin to flip it. Every flip pays a **penny**.',
       'Pennies also roll in **by themselves**, even when you are not flipping.',
       'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
+      'The same side **3 times in a row** turns the coin to **ice** ❄️ (flips pay 3×). **5 in a row** sets it on **fire** 🔥 (10×). **10 in a row** is a surprise!',
+      'A **lucky magnet** 🧲 makes the coin land on the same side a little more often. With friends the coin is always fair.',
       'It counts how many heads and tails you get.',
       '👥 Up to **8 players**: everyone guesses **heads or tails** (H or T), then watches the same coin. Right guesses are points.',
     ],

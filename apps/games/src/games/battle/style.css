@@ -132,3 +132,10 @@
 .bt-maps button.on { border-color: #ffb23a; background: rgba(90, 60, 10, .6); }
 .bt.touch .bt-ammo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 60px); font-size: 16px; }
 .bt.touch .bt-feed { display: none; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .bt.touch .bt-hint { white-space: normal; width: 46vw; left: 12px; transform: none; bottom: 250px; }
+  .bt.touch .bt-top { top: calc(max(12px, env(safe-area-inset-top)) + 106px); font-size: 17px; padding: 6px 12px; min-width: 0; width: max-content; max-width: 90vw; }
+  .bt.touch .bt-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
+}

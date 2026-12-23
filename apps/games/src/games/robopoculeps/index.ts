@@ -74,13 +74,20 @@ const oreDot = (o: OreId) =>
   `<i class="rp-ore rp-ore-${o}" style="--c:${o === 'stone' ? ORES[o].rock : ORES[o].fleck}"></i>`;
 
 const CONTROLS = `
-  <div class="rp-keys">
+  <div class="rp-keys for-keys">
     <div><b>Arrows / WASD</b> walk</div>
     <div><b>Hold E or Space</b> mine the rock in front of you</div>
     <div><b>E</b> by the shop: shop · by a crate: take what's in it · by boulders: dynamite</div>
     <div><b>1–4</b> pick belt, grabber, payer, crate · <b>6</b> infa grabber · <b>5</b> remove · <b>R</b> turn</div>
     <div><b>Click</b> to place (drag to lay belts) · <b>right-click</b> removes</div>
     <div><b>Esc</b> menu · 💾 saves your game · <b>Play with friends</b> in the menu: up to 4 miners</div>
+  </div>
+  <div class="rp-keys for-touch">
+    <div><b>Stick</b> walk</div>
+    <div><b>Hold ⛏️</b> mine the rock in front of you</div>
+    <div><b>⛏️</b> by the shop: shop · by a crate: take what's in it · by boulders: dynamite</div>
+    <div><b>Tap a machine</b> at the bottom, then tap the ground (drag to lay belts)</div>
+    <div><b>💾</b> saves your game · <b>Play with friends</b> in the menu: up to 4 miners</div>
   </div>`;
 
 const LOGO = `<svg class="rp-logo-bot" viewBox="0 0 120 90" aria-hidden="true">

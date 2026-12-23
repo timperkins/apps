@@ -44,8 +44,11 @@ const game: GameModule = {
       if (!b) return;
       if (b.dataset.k) set(b.dataset.k as Key, b.dataset.v!);
       else if (b.dataset.a === 'random') { c = randomCharacter(); saveCharacter(c); draw(); }
-      else if (b.dataset.a === 'reset') { c = { ...DEFAULT_CHARACTER }; saveCharacter(c); draw(); }
-      else if (b.dataset.a === 'exit') onExit();
+      else if (b.dataset.a === 'reset') {
+        // a second tap, so one wrong tap can't wipe the person you made
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '↺ Sure? Tap again'; setTimeout(() => { delete b.dataset.sure; b.textContent = '↺ Start over'; }, 3000); return; }
+        c = { ...DEFAULT_CHARACTER }; saveCharacter(c); draw();
+      } else if (b.dataset.a === 'exit') onExit();
     });
     root.addEventListener('change', (e) => {
       const i = e.target as HTMLInputElement;
