@@ -758,7 +758,7 @@ export function createSim(save: Save, tune: Tuning = tuning(), rand: () => numbe
         save.gems.push(g.id);
         emit({ k: 'gem', id: g.id }); sound('gem'); emit({ k: 'puff', x: g.x, y: g.y, n: 40, color: '#8af0ff', v: 280 }); emit({ k: 'ring', x: g.x, y: g.y, r: 200, color: '#fff' });
         p.hp = maxHp();
-        if (save.gems.length === GEMS_FOR_GATE) openGate(true);
+        if (save.gems.length >= GEMS_FOR_GATE && tile(ARENA.door, ARENA.y1) === GATE) openGate(true);
         emit({ k: 'save' });
       }
     }
