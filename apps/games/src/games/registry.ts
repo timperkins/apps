@@ -5,6 +5,22 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'snowball-town',
+    title: 'Snowball Town',
+    tagline: 'Roll a tiny snowball through town and everything sticks to it: mailboxes, cars, whole houses! Roll over smaller snowballs to take their stuff. Then your snowball stands up as a giant snowman, and the snowmen fight.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fbcf5"/><stop offset="1" stop-color="#e3f4ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sb-sky)"/><path d="M0 52q30-8 60-3t60-4v35H0z" fill="#fff"/>
+      <g><path d="M6 50V32h22v18z" fill="#f29b7a"/><path d="M3 33l14-13 14 13z" fill="#fff"/><path d="M12 38h8v8h-8z" fill="#ffd86a"/><path d="M94 48V28h20v20z" fill="#8fb7ea"/><path d="M91 29l13-12 13 12z" fill="#fff"/><path d="M100 34h8v8h-8z" fill="#ffd86a"/></g>
+      <circle cx="60" cy="50" r="22" fill="#f4faff" stroke="#bcd3ee" stroke-width="1.500"/>
+      <g transform="rotate(-24 46 46)"><path d="M38 42h17v7H38z" fill="#f25f4c"/><path d="M41 37h10v6H41z" fill="#8fd0f2"/><circle cx="42" cy="50" r="2.500" fill="#2c2f3a"/><circle cx="51" cy="50" r="2.500" fill="#2c2f3a"/></g>
+      <path d="M70 62l-7-14 14 3z" fill="#3b8f5e"/><path d="M70 36h9v7h-9z" fill="#3f7de8"/><path d="M52 60l7 2-6 4z" fill="#ff8a2a"/>
+      <g><path d="M54 18h12v11H54z" fill="#3c7be0"/><path d="M53 6h14v12H53z" fill="#f2c9a0"/><path d="M52 3h16v6H52z" fill="#e0443c"/><circle cx="57" cy="12" r="1.500" fill="#23252e"/><circle cx="63" cy="12" r="1.500" fill="#23252e"/><path d="M46 17l8 3v4l-9-4zM74 17l-8 3v4l9-4z" fill="#3c7be0"/></g>
+      <text x="60" y="77.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2b5fc0" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">SNOWBALL TOWN</text>
+    </svg>`,
+    load: () => import('./snowball-town/index'),
+  },
+  {
     id: 'squeeze-street',
     title: 'Squeeze Street',
     tagline: 'Your lemonade stand only sells while you stand on it, until you hire someone to do it for you! Pick lemons, open more stands, build a whole lemonade factory and send a rocket to the moon.',

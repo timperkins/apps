@@ -151,6 +151,19 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q (or right-click) and R skills', 'E talk and use things', 'X swap to your last class, C all classes, 1 to 8 pick one, T talents', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ and 🌟 skills, ✋ use, 🔄 swap class, 🎓 all classes'],
   },
+  'snowball-town': {
+    goal: 'Grow the **biggest snowball** in town, then win the **snowman fight** at the end.',
+    rules: [
+      'Roll into things and they **stick**. You start with carrots and mittens. The bar at the top shows what you can pick up next.',
+      'Things that are still **too big** stop you. Come back when you’ve grown!',
+      'A **bigger** snowball can roll right over a smaller one and take all its stuff. After that the small one is safe for **4 seconds**.',
+      'After 2 and a half minutes, everybody’s snowball stands up as a **giant snowman** made of what it picked up.',
+      '**Throw** your things at the other snowmen. Big things hurt more. When you run out, you throw plain snow. Dash into somebody to bonk them.',
+      'The **last snowman standing** wins. Then everyone rolls through the next town.',
+      '👥 Up to 8 players. Computer snowballs fill in when there are fewer than 5.',
+    ],
+    keys: ['Arrows / WASD roll', 'Shift dashes (Space too, while you roll)', 'Hold Space to throw in the snowman fight', 'Phones: drag anywhere to roll, 💨 dashes, hold 🎯 to throw'],
+  },
   'squeeze-street': {
     goal: 'Turn one little **lemonade stand** into a whole street, then a **factory**, then something that flies.',
     rules: [
