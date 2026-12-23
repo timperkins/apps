@@ -1,4 +1,17 @@
 {
+ "shifter": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Mouse burrow with steps, fairer escapes, smoother ground"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "A magic wand that turns you into any animal"
+   }
+  ]
+ },
  "zero-to-king": {
   "out": "2026-12-23",
   "updates": [
