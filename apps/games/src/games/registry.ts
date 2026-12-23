@@ -1213,7 +1213,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tiny-kingdoms',
     title: 'Tiny Kingdoms',
-    tagline: 'Grow a little kingdom, train an army and knock down the Black castle. Up to 4 players.',
+    tagline: 'Grow a little kingdom and knock down the Black castle. The Black King sends you rude letters, and your answer changes his attack! Up to 4 players.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#47aba9"/>
       <path d="M8 18q4-10 16-10h72q16 0 16 12v42q0 12-14 12H22Q8 74 8 60z" fill="#b8b958" stroke="#e8f4d8" stroke-width="2"/>
