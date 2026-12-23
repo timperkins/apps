@@ -15,6 +15,7 @@ const THEMES: Record<Theme, { a: string; b: string; path: string; edge: string; 
   meadow: { a: '#86cf5e', b: '#7cc654', path: '#ecd29a', edge: '#c39a5e', deco: ['#ff7aa8', '#fff27a', '#ffffff'] },
   desert: { a: '#f4d58f', b: '#efcd80', path: '#d7a866', edge: '#a8763f', deco: ['#5fae5a', '#c98f5a', '#e0b070'] },
   snow: { a: '#f2f8ff', b: '#e6f0fb', path: '#a9daf5', edge: '#6fa9d3', deco: ['#3f8f5f', '#ffffff', '#c8dcef'] },
+  lava: { a: '#6a5560', b: '#614d58', path: '#ffa64a', edge: '#d9442a', deco: ['#ff7a2a', '#8f7683', '#ffd23f'] },
 };
 
 // A little seeded random so the scenery is the same every time.
@@ -55,6 +56,9 @@ export function drawBackground(g: Game): HTMLCanvasElement {
       if (kind < 0.25) cactus(ctx, x, y);
       else if (kind < 0.6) pebble(ctx, x, y, '#c9a26a');
       else tuft(ctx, x, y, '#b8a050');
+    } else if (g.map.theme === 'lava') {
+      if (kind < 0.7) pebble(ctx, x, y, kind < 0.35 ? '#8f7683' : '#463640');
+      else flower(ctx, x, y, th.deco[Math.floor(r() * th.deco.length)]);
     } else {
       if (kind < 0.2) pine(ctx, x, y);
       else if (kind < 0.6) pebble(ctx, x, y, '#cfe0f2');

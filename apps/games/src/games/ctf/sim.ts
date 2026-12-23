@@ -121,13 +121,15 @@ export const unpackItem = (a: number[]): Item => ({ id: a[0], k: a[1] as ItemKin
 export const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+const CATCH_UP = 1.1;
 /** Everything the speed depends on, so every player's own game moves them the same way the host would. */
-export interface SpeedInfo { ch: number; team: Team; fast: number; carrying: boolean }
+export interface SpeedInfo { ch: number; team: Team; fast: number; carrying: boolean; /** Their team has fewer points. */ behind: boolean }
 export function speedOf(p: SpeedInfo, slow: number[], time: number) {
   let s = BASE_SPEED * CHARACTERS[p.ch].speed;
   if (time < p.fast) s *= 1.5;
   if (time < slow[p.team]) s *= 0.6;
   if (p.carrying) s *= 0.92;
+  if (p.behind) s *= CATCH_UP; // so a team that's ahead can't just stay home and guard
   return s;
 }
 
@@ -497,6 +499,7 @@ export class Host {
           this.stat(p.id, 'Flags captured');
           this.onCapture(p.team);
           if (this.score[p.team] >= this.set.caps) { this.finish(p.team); return; }
+          if (this.score[p.team] > this.score[1 - p.team]) this.teamToast('You\'re behind, so your team runs faster until you catch up!', (1 - p.team) as Team);
         }
       }
       // items from the sky
@@ -577,7 +580,7 @@ export class Host {
     else if ([...this.players.values()].some((o) => o.team !== p.team && !o.jail && dist(o, p) < 5)) b.tiptoe = false;
     else if (held.wake > 0.75 && (held.loud || p.id % 2 === 0)) b.tiptoe = true; // half the bots are careful, half only notice once it screams
     else if (held.wake < 0.2) b.tiptoe = false;
-    const run = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: !!held }, this.slow, t) * (modOn('sleepy') ? 0.5 : 1) * (p.id === this.captain ? 1.1 : 1);
+    const run = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: !!held, behind: this.score[p.team] < this.score[1 - p.team] }, this.slow, t) * (modOn('sleepy') ? 0.5 : 1) * (p.id === this.captain ? 1.1 : 1);
     const sp = b.tiptoe ? Math.min(run, TIPTOE_SPEED) : run;
     if (this.phase !== 'play') {
       if (t > b.wander) { b.wander = t + 2 + Math.random() * 3; this.botGoTo(p, b, this.randomOpen(p.team)); }

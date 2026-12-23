@@ -5,7 +5,7 @@
 
 import { advanced, modOn, offerCards, perk, resetPerks, withOthers, type Card } from '../../hub/mods/state';
 
-export type SpecialKind = 'slam' | 'dash' | 'fireball' | 'freeze' | 'chomp' | 'blink';
+export type SpecialKind = 'slam' | 'dash' | 'fireball' | 'freeze' | 'chomp' | 'blink' | 'spikes' | 'gust';
 export type Theme = 'meadow' | 'lava' | 'ice';
 export type PowerKind = 'giant' | 'speed' | 'heal';
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -57,6 +57,16 @@ export const MONSTERS: MonsterDef[] = [
     id: 'boo', name: 'Boo', desc: 'A floaty ghost with three jumps. Spook Blink pops up behind enemies.',
     color: '#b89cff', accent: '#3a1a6a', speed: 5.6, weight: 0.85, power: 0.95, jumps: 3, gravity: 0.72, size: 0.95,
     special: 'blink', specialName: 'Spook Blink', cooldown: 3.2,
+  },
+  {
+    id: 'pokey', name: 'Pokey', desc: 'A grumpy cactus. Spike Pop hits everyone close by, all at once.',
+    color: '#3fae5a', accent: '#ff7ac2', speed: 5, weight: 1.25, power: 1.05, jumps: 2, gravity: 1, size: 1.05,
+    special: 'spikes', specialName: 'Spike Pop', cooldown: 3.4,
+  },
+  {
+    id: 'gusty', name: 'Gusty', desc: 'A puffy storm cloud. Big Blow barely hurts, but it pushes monsters a long way.',
+    color: '#8fb4e8', accent: '#ffe24a', speed: 5.8, weight: 0.9, power: 0.9, jumps: 3, gravity: 0.8, size: 0.95,
+    special: 'gust', specialName: 'Big Blow', cooldown: 3.6,
   },
 ];
 
@@ -165,6 +175,8 @@ export type GameEvent =
   | { type: 'jump'; idx: number; air: boolean }
   | { type: 'land'; idx: number }
   | { type: 'special'; idx: number; kind: SpecialKind }
+  | { type: 'spikes'; x: number; y: number; z: number }
+  | { type: 'gust'; x: number; y: number; z: number; face: number }
   | { type: 'shock'; x: number; z: number; r: number }
   | { type: 'freeze'; x: number; z: number; face: number }
   | { type: 'blink'; fromX: number; fromZ: number; x: number; z: number }
@@ -583,6 +595,27 @@ export class Game {
         }
         break;
       }
+      case 'spikes': {
+        const r = 2.7 * this.scale(f);
+        this.events.push({ type: 'spikes', x: f.x, y: f.y, z: f.z });
+        for (const v of this.fighters) {
+          if (v === f || v.dead || v.out) continue;
+          const ox = v.x - f.x, oz = v.z - f.z;
+          if (Math.hypot(ox, oz) > r || Math.abs(v.y - f.y) > 2) continue;
+          this.hit(f, v, 10, 7, ox || 0.01, oz, 0.6);
+        }
+        break;
+      }
+      case 'gust':
+        this.events.push({ type: 'gust', x: f.x, y: f.y, z: f.z, face: f.face });
+        for (const v of this.fighters) {
+          if (v === f || v.dead || v.out) continue;
+          const ox = v.x - f.x, oz = v.z - f.z, dist = Math.hypot(ox, oz);
+          if (dist > 5 || Math.abs(v.y - f.y) > 2.2) continue;
+          if (dist > 0.4 && (ox * dx + oz * dz) / dist < 0.5) continue;
+          this.hit(f, v, 3, 11, dx, dz, 0.4);
+        }
+        break;
       case 'chomp':
         f.specialT = 0.28;
         f.dashHit.clear();
@@ -786,6 +819,8 @@ export class Game {
       if (s === 'slam' && tDist < 2.6 && f.onGround) inp.special = true;
       if (s === 'freeze' && tDist < 3 && facing > 0.6) inp.special = true;
       if (s === 'chomp' && tDist < 2.4 && facing > 0.7 && target.dmg > 20) inp.special = true;
+      if (s === 'spikes' && tDist < 2.4) inp.special = true;
+      if (s === 'gust' && tDist < 4.2 && facing > 0.75 && tTowardEdge) inp.special = true;
       if (s === 'blink' && tDist > 2.5 && tDist < 8) inp.special = true;
     }
     // hop over to dodge now and then

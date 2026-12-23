@@ -37,6 +37,9 @@ const SONGS: Song[] = [
   { id: 'taco', title: 'Turbo Taco', vibe: 'Fast and spicy', bpm: 136, root: 62, seed: 7, minor: false, prog: [0, 3, 4, 3], color: '#ffb02e', bars: 32 },
   { id: 'robot', title: 'Robot Rumba', vibe: 'Beep boop dance', bpm: 124, root: 55, seed: 99, minor: true, prog: [0, 3, 5, 4], color: '#3ce0a0', bars: 28 },
   { id: 'comet', title: 'Comet Chase', vibe: 'Zoom past the stars', bpm: 150, root: 64, seed: 2024, minor: true, prog: [0, 6, 5, 4], color: '#b26bff', bars: 36 },
+  { id: 'jelly', title: 'Jellyfish Jam', vibe: 'Slow and wobbly', bpm: 92, root: 58, seed: 314, minor: false, prog: [0, 4, 5, 3], color: '#5fe0ff', bars: 22 },
+  { id: 'monster', title: 'Monster Mambo', vibe: 'Spooky but silly', bpm: 128, root: 52, seed: 666013, minor: true, prog: [0, 0, 5, 4], color: '#9be84a', bars: 30 },
+  { id: 'dragon', title: 'Dragon Disco', vibe: 'The fastest one', bpm: 162, root: 59, seed: 8080, minor: true, prog: [0, 5, 6, 4], color: '#ff5a4a', bars: 40 },
 ];
 
 // ---------- music + chart ----------

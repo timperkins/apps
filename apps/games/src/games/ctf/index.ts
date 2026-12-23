@@ -695,7 +695,7 @@ const game: GameModule = {
         const lk = look(myId);
         const ht = hostTime();
         const carrying = flags.some((f) => f.carrier === myId);
-        const run = speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying }, slow, ht) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.07 * perk('run'));
+        const run = speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying, behind: score[lk.team] < score[1 - lk.team] }, slow, ht) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.07 * perk('run'));
         const sp = !pauseEl.hidden ? 0 : carrying && tiptoeing() ? Math.min(run, TIPTOE_SPEED) : run;
         if (len > 0.15 && sp > 0) {
           const n = move(m, me.x, me.y, mx * sp * dt, my * sp * dt, RADIUS);

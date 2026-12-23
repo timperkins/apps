@@ -60,6 +60,49 @@ function finishing(b: Board, m: Mark): number | undefined {
   });
 }
 
+// ---------- vanishing marks: each side keeps only its 3 newest marks, so it never ends in a tie ----------
+export const KEEP = 3;
+/** Each side's squares, oldest first. */
+export type Order = Record<Mark, number[]>;
+
+/** Puts a mark down and takes the oldest one away. Returns the square that was emptied, or -1. */
+export function vanishPlay(b: Board, order: Order, m: Mark, i: number): number {
+  b[i] = m;
+  order[m].push(i);
+  if (order[m].length <= KEEP) return -1;
+  const gone = order[m].shift()!;
+  b[gone] = null;
+  return gone;
+}
+
+function vanishScore(b: Board, order: Order, turn: Mark, depth: number): number {
+  let best = -Infinity;
+  for (const i of empties(b)) {
+    const gone = vanishPlay(b, order, turn, i);
+    const s = winner(b) ? 10 + depth : depth > 0 ? -vanishScore(b, order, other(turn), depth - 1) : 0;
+    order[turn].pop();
+    b[i] = null;
+    if (gone >= 0) { order[turn].unshift(gone); b[gone] = turn; }
+    best = Math.max(best, s);
+    if (best >= 10 + depth) break;
+  }
+  return best;
+}
+
+export function vanishBot(b: Board, order: Order, me: Mark, level: Level): number {
+  const open = empties(b);
+  if (level === 'easy' && Math.random() < 0.7) return pick(open);
+  const depth = level === 'hard' ? 5 : 1; // how many moves it looks ahead
+  let best = -Infinity, moves: number[] = [];
+  for (const i of open) {
+    const b2 = [...b], o2: Order = { X: [...order.X], O: [...order.O] };
+    vanishPlay(b2, o2, me, i);
+    const s = winner(b2) ? 100 : -vanishScore(b2, o2, other(me), depth - 1);
+    if (s > best) { best = s; moves = [i]; } else if (s === best) moves.push(i);
+  }
+  return pick(moves);
+}
+
 export function botMove(b: Board, me: Mark, level: Level): number {
   const open = empties(b);
   if (level === 'easy') return Math.random() < 0.25 ? pick(bestMoves(b, me)) : pick(open);

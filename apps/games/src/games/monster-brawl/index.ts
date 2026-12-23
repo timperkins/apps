@@ -652,7 +652,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         }
         case 'special': {
           const k = e.kind;
-          play(k === 'fireball' ? 'fire' : k === 'freeze' ? 'freeze' : k === 'blink' ? 'blink' : 'special');
+          play(k === 'fireball' ? 'fire' : k === 'freeze' || k === 'gust' ? 'freeze' : k === 'blink' ? 'blink' : 'special');
           break;
         }
         case 'warn': play('warn'); say('The edge is crumbling!', 'warn'); break;

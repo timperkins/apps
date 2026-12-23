@@ -173,6 +173,7 @@ const game: GameModule = {
     }
 
     function hud() {
+      btn('undo').classList.toggle('glow', crates.some((_, i) => stuck(i)));
       h('moves').textContent = String(moves);
       h('par').textContent = `(par ${LEVELS[levelIdx].par})${strong ? ` 💪${strong}` : ''}`;
       const canHop = modOn('ghost') || hops > 0;
@@ -183,6 +184,12 @@ const game: GameModule = {
     }
 
     const crateAt = (r: number, c: number) => crates.findIndex((k) => k.r === r && k.c === c);
+
+    /** A crate in a corner can never come out again. */
+    function stuck(i: number) {
+      const { r, c } = crates[i], wall = (a: number, b: number) => walls[a]?.[b] !== false;
+      return !goals[r][c] && (wall(r - 1, c) || wall(r + 1, c)) && (wall(r, c - 1) || wall(r, c + 1));
+    }
 
     function move(d: Dir) {
       if (state !== 'play') return;
@@ -237,6 +244,7 @@ const game: GameModule = {
       }
       hud();
       if (crates.every((k) => goals[k.r][k.c])) win();
+      else if (ci >= 0 && stuck(ci) && !(modOn('ghost') || hops > 0)) { sfx.bump(); friends.say('That crate is stuck in a corner. Tap ↶ to undo!'); }
     }
 
     function undo() {
