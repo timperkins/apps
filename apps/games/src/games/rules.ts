@@ -1174,6 +1174,8 @@ export const RULES: Record<string, GameRules> = {
       'Click the coin to flip it. Every flip pays a **penny**.',
       'Pennies also roll in **by themselves**, even when you are not flipping.',
       'Spend them on **penny jars** (more pennies every second) and **polish** (more pennies every flip).',
+      'The same side **3 times in a row** turns the coin to **ice** ❄️ (flips pay 3×). **5 in a row** sets it on **fire** 🔥 (10×). **10 in a row** is a surprise!',
+      'A **lucky magnet** 🧲 makes the coin land on the same side a little more often. With friends the coin is always fair.',
       'It counts how many heads and tails you get.',
       '👥 Up to **8 players**: everyone guesses **heads or tails** (H or T), then watches the same coin. Right guesses are points.',
     ],
