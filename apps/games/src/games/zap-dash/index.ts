@@ -5,6 +5,17 @@ import type { GameModule } from '../types';
 import { LEVELS, WORLDS, ROWS, TILE, buildLevel, type BuiltLevel, type ThemeId } from './levels';
 import { isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+
+// Advanced mode: pick one of these after every level
+const CARDS: Card[] = [
+  { id: 'heart', icon: '❤️', name: 'One more heart', note: 'You have one more heart.', max: 3 },
+  { id: 'airjump', icon: '🪽', name: 'Air jump', note: 'Jump one more time in the air.', max: 2 },
+  { id: 'dash', icon: '⚡', name: 'Longer dash', note: 'Your zap dash goes farther.', max: 3 },
+  { id: 'speed', icon: '👟', name: 'Fast shoes', note: 'Run faster.', max: 3 },
+  { id: 'magnet', icon: '🧲', name: 'Bolt magnet', note: 'Bolts fly to you.', max: 2 },
+  { id: 'heal', icon: '💚', name: 'Battery', note: 'Every 4 baddies you zap or squish give a heart back.', max: 2 },
+];
 
 const T = TILE;
 const STEP = 1 / 120;
@@ -82,6 +93,8 @@ interface Enemy extends Body {
   dying: number;
   hp: number;
   flash: number;
+  /** Seconds it can't be hit again after its shield broke. */
+  safe: number;
   state: string;
   stateT: number;
   lands: number;
@@ -434,7 +447,7 @@ const game: GameModule = {
           }
         }
       starCols.sort((a, b) => a - b);
-      P.hp = 3;
+      P.hp = maxHp();
       respawn(true);
       camX = clamp(P.x - viewW * 0.35, 0, Math.max(0, L.w * T - viewW));
       camY = targetCamY();
@@ -442,6 +455,7 @@ const game: GameModule = {
       updateHud();
     }
 
+    const bossHp = () => (advanced() ? 5 : 3);
     function spawnEnemy(kind: EKind, x: number, y: number) {
       const size: Record<EKind, [number, number]> = { g: [26, 22], b: [26, 20], s: [28, 24], h: [24, 22], t: [28, 28], K: [100, 84] };
       const [w, h] = size[kind];
@@ -459,7 +473,8 @@ const game: GameModule = {
         ox: x + (T - w) / 2,
         oy: y + T - h,
         dying: 0,
-        hp: kind === 'K' ? 3 : 1,
+        hp: kind === 'K' ? bossHp() : advanced() && Math.random() < 0.3 ? 2 : 1,
+        safe: 0,
         flash: 0,
         state: 'idle',
         stateT: 1.5,
@@ -481,7 +496,7 @@ const game: GameModule = {
       P.dashT = 0;
       P.canDash = true;
       P.invuln = fresh ? 0 : 1;
-      P.hp = 3;
+      P.hp = maxHp();
       P.face = 1;
       P.plat = null;
       P.won = 0;
@@ -491,7 +506,7 @@ const game: GameModule = {
       if (boss && bossOn && !bossDone) {
         // the fight starts over
         bossOn = false;
-        boss.hp = 3;
+        boss.hp = bossHp();
         boss.x = boss.ox;
         boss.y = boss.oy;
         boss.vx = boss.vy = 0;
@@ -608,8 +623,10 @@ const game: GameModule = {
     }
 
     // ---------- the player ----------
+    let airJumps = 0, kos = 0;
+    const maxHp = () => 3 + perk('heart');
     function hurt(fromX: number) {
-      if (P.invuln > 0 || P.dead > 0 || P.won > 0) return;
+      if (modOn('god') || P.invuln > 0 || P.dead > 0 || P.won > 0) return;
       P.hp--;
       play('hurt');
       addShake(8);
@@ -626,6 +643,12 @@ const game: GameModule = {
     }
     function die() {
       if (P.dead > 0) return;
+      if (modOn('god')) {
+        // bounce back out of pits and lava
+        P.vy = -1000; P.cut = true; P.canDash = true; P.dashT = 0;
+        play('spring');
+        return;
+      }
       P.dead = 1.1;
       P.hp = 0;
       deaths++;
@@ -684,7 +707,7 @@ const game: GameModule = {
       }
 
       // start a dash
-      if (dashBuf > 0 && P.canDash && P.dashT <= 0) {
+      if (dashBuf > 0 && (P.canDash || modOn('dashes')) && P.dashT <= 0) {
         dashBuf = 0;
         let dx = move;
         let dy = upDown;
@@ -692,7 +715,7 @@ const game: GameModule = {
         const len = Math.hypot(dx, dy);
         P.dashX = dx / len;
         P.dashY = dy / len;
-        P.dashT = DASH_T;
+        P.dashT = DASH_T * (1 + perk('dash') * 0.18);
         P.canDash = false;
         P.plat = null;
         freeze = 0.04;
@@ -713,12 +736,12 @@ const game: GameModule = {
           if (P.vy < 0) P.vy *= 0.45;
         }
       } else {
-        const target = P.wallLock > 0 ? P.vx : move * RUN;
+        const target = P.wallLock > 0 ? P.vx : move * RUN * (1 + perk('speed') * 0.1) * (modOn('fast') ? 1.5 : 1);
         const a = P.onGround ? (move ? ACC_G : FRIC) : ACC_A;
         if (P.wallLock <= 0) P.vx = approach(P.vx, target, a * dt);
         if (move) P.face = move;
         // gravity, with a short floaty top of the jump
-        const g = Math.abs(P.vy) < 60 && jumpHeld() ? GRAV * 0.6 : GRAV;
+        const g = Math.abs(P.vy) < 60 && jumpHeld() ? GRAV * 0.6 : GRAV * (modOn('moon') ? 0.6 : 1);
         P.vy = Math.min(P.vy + g * dt * (P.vy > 0 ? 1.1 : 1), FALL_MAX);
         if (!jumpHeld() && P.vy < 0 && !P.cut) {
           P.vy *= JUMP_CUT;
@@ -754,6 +777,15 @@ const game: GameModule = {
             P.sy = 1.3;
             play('walljump');
             dust(P.x + (P.wall > 0 ? PW : 0), P.y + PH / 2, 6, -P.wall);
+          } else if (airJumps < perk('airjump') + (modOn('airjumps') ? 99 : 0)) {
+            airJumps++;
+            jumpBuf = 0;
+            P.vy = -JUMP_V * 0.95;
+            P.cut = false;
+            P.sx = 0.7;
+            P.sy = 1.3;
+            play('jump');
+            burst(P.x + PW / 2, P.y + PH, 8, '#9ff4ff', 120, true);
           }
         }
       }
@@ -813,6 +845,7 @@ const game: GameModule = {
           dust(P.x + PW / 2, P.y + PH, 6);
         }
         P.coyote = COYOTE;
+        airJumps = 0;
         P.canDash = P.dashT <= 0 ? true : P.canDash;
         combo = 0;
       } else P.coyote = Math.max(0, P.coyote - dt);
@@ -890,6 +923,7 @@ const game: GameModule = {
           if (k === 'o') {
             grid[r][c] = '.';
             bolts++;
+            gameEvent('coin');
             play('bolt');
             burst(c * T + T / 2, r * T + T / 2, 6, '#ffe14a', 120, true);
             updateHud();
@@ -906,9 +940,9 @@ const game: GameModule = {
           } else if (k === 'H') {
             grid[r][c] = '.';
             play('heart');
-            if (P.hp < 3) P.hp++;
+            if (P.hp < maxHp()) P.hp++;
             burst(c * T + T / 2, r * T + T / 2, 14, '#ff6a8a', 160, true);
-            floatText(c * T + T / 2, r * T, P.hp >= 3 ? 'FULL!' : '+♥', '#ff8aa8');
+            floatText(c * T + T / 2, r * T, P.hp >= maxHp() ? 'FULL!' : '+♥', '#ff8aa8');
             updateHud();
           } else if (k === 'S' && P.vy >= 0 && P.y + PH > r * T + 12 && P.x + PW > c * T + 3 && P.x < c * T + T - 3) {
             P.vy = -SPRING_V;
@@ -929,12 +963,26 @@ const game: GameModule = {
             play('check');
             burst(c * T + T / 2, r * T, 20, '#7dff8a', 200, true);
             floatText(c * T + T / 2, r * T - 30, 'CHECKPOINT!', '#7dff8a');
-            if (P.hp < 3) {
-              P.hp = 3;
+            if (P.hp < maxHp()) {
+              P.hp = maxHp();
               updateHud();
             }
           }
         }
+      const reach = modOn('magnet') ? 5 : perk('magnet') * 2;
+      if (reach) {
+        const pc = Math.floor((P.x + PW / 2) / T), pr = Math.floor((P.y + PH / 2) / T);
+        for (let r = pr - reach; r <= pr + reach; r++)
+          for (let c = pc - reach; c <= pc + reach; c++)
+            if (grid[r]?.[c] === 'o' && Math.hypot(r - pr, c - pc) <= reach) {
+              grid[r][c] = '.';
+              bolts++;
+              gameEvent('coin');
+              play('bolt');
+              burst(c * T + T / 2, r * T + T / 2, 5, '#ffe14a', 120, true);
+              updateHud();
+            }
+      }
       // spikes and lava use smaller boxes
       for (let r = r0; r <= r1; r++)
         for (let c = c0; c <= c1; c++) {
@@ -953,6 +1001,24 @@ const game: GameModule = {
 
     // ---------- enemies ----------
     function killEnemy(e: Enemy, how: 'stomp' | 'zap') {
+      if (e.hp > 1 && !modOn('mega')) {
+        // a tough one: the first hit only breaks its shield
+        e.hp--;
+        e.safe = 0.35;
+        play('bump');
+        freeze = 0.05;
+        burst(e.x + e.w / 2, e.y + e.h / 2, 16, '#b98aff', 220, true);
+        floatText(e.x + e.w / 2, e.y - 6, 'CRACK!', '#d9c2ff');
+        if (how === 'zap') P.canDash = true;
+        return;
+      }
+      gameEvent('ko');
+      kos++;
+      if (perk('heal') && kos % (perk('heal') > 1 ? 2 : 4) === 0 && P.hp < maxHp()) {
+        P.hp++;
+        floatText(P.x + PW / 2, P.y - 20, '+♥', '#ff8aa8');
+        updateHud();
+      }
       e.dying = 0.5;
       e.vy = -300;
       e.vx = how === 'zap' ? Math.sign(P.dashX || P.face) * 200 : 0;
@@ -964,10 +1030,12 @@ const game: GameModule = {
       if (how === 'zap') P.canDash = true;
     }
 
+    const foe = () => (advanced() ? 1.35 : 1) * (modOn('sleepy') ? 0.5 : 1);
     function updateEnemies(dt: number) {
       for (const e of enemies) {
         e.t += dt;
         e.flash = Math.max(0, e.flash - dt);
+        e.safe = Math.max(0, e.safe - dt);
         if (e.dying > 0) {
           e.dying -= dt;
           e.vy += GRAV * dt;
@@ -980,7 +1048,7 @@ const game: GameModule = {
         switch (e.kind) {
           case 'g':
           case 's': {
-            const sp = e.kind === 'g' ? 55 : 42;
+            const sp = (e.kind === 'g' ? 55 : 42) * foe();
             e.vx = e.dir * sp;
             e.vy = Math.min(e.vy + GRAV * dt, FALL_MAX);
             if (moveX(e, e.vx * dt)) e.dir *= -1;
@@ -996,6 +1064,7 @@ const game: GameModule = {
             break;
           }
           case 'b':
+            e.t += dt * (foe() - 1);
             e.x = e.ox + Math.sin(e.t * 1.1) * 70;
             e.y = e.oy - 10 + Math.sin(e.t * 2.6) * 18;
             e.dir = Math.cos(e.t * 1.1) > 0 ? 1 : -1;
@@ -1022,7 +1091,7 @@ const game: GameModule = {
             e.dir = P.x < e.x ? -1 : 1;
             e.stateT -= dt;
             if (e.stateT <= 0 && Math.abs(P.x - e.x) < 460 && P.dead <= 0) {
-              e.stateT = 2.4;
+              e.stateT = 2.4 / foe();
               shots.push({ x: e.x + e.w / 2 - 7 + e.dir * 16, y: e.y + 8, w: 14, h: 14, vx: e.dir * 150, life: 4, wave: false });
               play('shoot');
               e.flash = 0.15;
@@ -1036,7 +1105,7 @@ const game: GameModule = {
         if (e.y > ROWS * T + 80) e.dying = 0.01;
 
         // touching Zip
-        if (P.dead > 0 || P.won > 0 || !overlap(P, e)) continue;
+        if (P.dead > 0 || P.won > 0 || e.safe > 0 || !overlap(P, e)) continue;
         const dashing = P.dashT > 0 || P.afterDash > 0;
         if (e.kind === 'K') {
           if (e.state === 'dead' || bossIntro > 0) continue;
@@ -1119,7 +1188,7 @@ const game: GameModule = {
         bossIntro -= dt;
         return;
       }
-      const rage = 3 - e.hp; // gets faster each hit
+      const rage = Math.max(0, 3 - e.hp); // gets faster each hit
       e.vy = Math.min(e.vy + GRAV * dt, 1200);
       if (e.state === 'idle') {
         e.vx = 0;
@@ -1159,7 +1228,7 @@ const game: GameModule = {
       e.x = clamp(e.x, (arenaC0 + 1) * T, (arenaC0 + 29) * T - e.w);
     }
     function bossHit(e: Enemy) {
-      e.hp--;
+      e.hp -= modOn('mega') ? 3 : 1;
       e.flash = 1.2;
       P.y = e.y - PH;
       P.vy = -720;
@@ -1265,6 +1334,7 @@ const game: GameModule = {
       P.won = 0.0001;
       P.dashT = 0;
       play('win');
+      gameEvent('win');
       stopMusic();
       addShake(6);
       showBanner(lvlIdx === LEVELS.length - 1 ? 'YOU SAVED THE SKY!' : 'LEVEL CLEAR!', 2200);
@@ -1298,7 +1368,7 @@ const game: GameModule = {
 
     // ---------- HUD ----------
     function updateHud() {
-      heartsEl.innerHTML = [0, 1, 2].map((i) => `<span class="${i < P.hp ? 'on' : ''}">♥</span>`).join('');
+      heartsEl.innerHTML = Array.from({ length: maxHp() }, (_, i) => `<span class="${i < P.hp ? 'on' : ''}">♥</span>`).join('');
       boltsEl.innerHTML = `<i>⚡</i>${bolts}<small>/${boltsTotal}</small>`;
       starsEl.innerHTML = starsGot.map((g) => `<span class="${g ? 'on' : ''}">★</span>`).join('');
     }
@@ -1931,6 +2001,16 @@ const game: GameModule = {
         ctx.scale(1, -1);
         ctx.translate(0, e.h);
       }
+      if (e.kind !== 'K' && e.hp > 1 && e.dying <= 0) {
+        ctx.strokeStyle = '#c9a2ff';
+        ctx.lineWidth = 3;
+        ctx.shadowColor = '#a05aff';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, -e.h / 2, e.h * 0.85 + Math.sin(e.t * 6) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
       const look = P.x < e.x ? -1 : 1;
       switch (e.kind) {
         case 'g': {
@@ -2114,9 +2194,10 @@ const game: GameModule = {
       ctx.globalAlpha = 1;
       // health pips over the boss
       if (bossOn && e.state !== 'dead') {
-        for (let i = 0; i < 3; i++) {
+        const max = bossHp();
+        for (let i = 0; i < max; i++) {
           ctx.fillStyle = i < e.hp ? '#ff4a6a' : 'rgba(0,0,0,.3)';
-          heartShape(-24 + i * 24, -130, 8);
+          heartShape((i - (max - 1) / 2) * 24, -130, 8);
           ctx.fill();
         }
       }
@@ -2479,6 +2560,7 @@ const game: GameModule = {
       overlay.querySelector<HTMLButtonElement>('[data-a="next"]')!.onclick = () => startLevel(lvlIdx + 1);
       overlay.querySelector<HTMLButtonElement>('[data-a="again"]')!.onclick = () => startLevel(lvlIdx);
       overlay.querySelector<HTMLButtonElement>('[data-a="map"]')!.onclick = showMap;
+      offerCards('Level clear!', CARDS);
     }
 
     function showEnd() {

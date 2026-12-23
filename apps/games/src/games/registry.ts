@@ -1358,7 +1358,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'lava-leap',
     title: 'Lava Leap',
-    tagline: 'The stick man is on a sinking rock. Beat each quick challenge in time or he falls in the lava!',
+    tagline: 'You are on a sinking rock. Beat each quick challenge in time or you fall in the lava!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#3a1014"/>
       <path d="M0 62L18 40L34 52L52 34L72 50L92 36L120 58V80H0Z" fill="#2a0c10"/>

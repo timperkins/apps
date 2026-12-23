@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from '../../hub/mods/state';
 import {
   DRAGONS, SCALE_BONUS, UPGRADES, WIN_GOLD, fmt, maxAffordable, priceOf, priceOfMany, scalesFor, type Upgrade,
 } from './data';
@@ -16,6 +17,15 @@ const N = DRAGONS.length;
 /** Gold your dragons gather while you're away: half speed, up to 8 hours. */
 const AWAY_RATE = 0.5;
 const AWAY_MAX = 8 * 3600;
+// Advanced mode: pick one of these every time you gather ten times as much gold as before
+const CARDS: Card[] = [
+  { id: 'gold', icon: '🐲', name: 'Hungry dragons', note: 'All dragons gather 50% more.' },
+  { id: 'tap', icon: '👆', name: 'Golden finger', note: 'Taps give twice as much.' },
+  { id: 'chest', icon: '🧳', name: 'Treasure map', note: 'Chests fly by more often.', max: 4 },
+  { id: 'fury', icon: '🔥', name: 'Longer fury', note: 'Dragon Fury lasts 15 seconds longer.', max: 4 },
+  { id: 'auto', icon: '🤖', name: 'Tapping imp', note: 'Taps the hoard for you, twice a second.', max: 4 },
+  { id: 'guard', icon: '🛡️', name: 'Guard dog', note: 'Robbers take longer and drop more gold.', max: 3 },
+];
 const FURY_MULT = 7;
 const FURY_TIME = 20;
 
@@ -158,6 +168,9 @@ const game: GameModule = {
     let last = performance.now();
     let time = 0;
     let fury = 0; // seconds of Dragon Fury left
+    let robber: { x: number; dir: number; hp: number; max: number; t: number; hit: number } | null = null;
+    let robberIn = 30, autoT = 0, nextCard = 0;
+    resetPerks();
     let chest: Chest | null = null;
     let chestIn = 25 + Math.random() * 20;
 
@@ -182,7 +195,7 @@ const game: GameModule = {
         else if (e.t === 'global') global += e.pct / 100;
         else if (e.t === 'chest') chestMult = 2;
       }
-      const scale = 1 + S.scales * SCALE_BONUS;
+      const scale = (1 + S.scales * SCALE_BONUS) * (1 + perk('gold') * 0.5) * (modOn('rich') ? 5 : 1);
       gpsBase = 0;
       for (let i = 0; i < N; i++) {
         eachGps[i] = DRAGONS[i].gps * dragonMult[i] * global * scale;
@@ -192,7 +205,7 @@ const game: GameModule = {
       makeFlyers();
     }
     const gps = () => gpsBase * (fury > 0 ? FURY_MULT : 1);
-    const clickValue = () => (clickBase + (gpsBase * clickPct) / 100) * (fury > 0 ? FURY_MULT : 1);
+    const clickValue = () => (clickBase + (gpsBase * clickPct) / 100) * (fury > 0 ? FURY_MULT : 1) * Math.pow(2, perk('tap')) * (modOn('mega') ? 4 : 1);
     function addGold(n: number) {
       S.gold += n;
       S.earned += n;
@@ -530,6 +543,7 @@ const game: GameModule = {
       drawPile();
       drawFlyers(dt);
       drawChest(dt);
+      drawRobber();
       drawParticles(dt);
     }
 
@@ -549,8 +563,8 @@ const game: GameModule = {
       chest = null;
       sfx.chest();
       if (Math.random() < 0.4 && gpsBase > 0) {
-        fury = FURY_TIME;
-        toast(`<b>🔥 DRAGON FURY!</b> Everything gives ${FURY_MULT}× gold for ${FURY_TIME} seconds!`);
+        fury = FURY_TIME + perk('fury') * 15;
+        toast(`<b>🔥 DRAGON FURY!</b> Everything gives ${FURY_MULT}× gold for ${fury} seconds!`);
       } else {
         const v = Math.max(gpsBase * 90, clickValue() * 40, 25);
         addGold(v);
@@ -559,9 +573,69 @@ const game: GameModule = {
       }
       for (let i = 0; i < 24; i++) coins.push({ x, y, vx: (Math.random() - 0.5) * 420, vy: -200 - Math.random() * 280, life: 1.6, r: 5 + Math.random() * 3, spin: Math.random() * 6 });
     }
+    // Advanced mode: a robber sneaks up to the hoard. Tap to chase it off, or it runs away with a bit of gold.
+    function hitRobber(x: number, y: number) {
+      const r = robber!;
+      r.hp -= modOn('mega') ? 4 : 1;
+      r.hit = 0.15;
+      sfx.coin();
+      for (let i = 0; i < 3; i++) coins.push({ x, y, vx: (Math.random() - 0.5) * 260, vy: -180 - Math.random() * 200, life: 1, r: 4, spin: Math.random() * 6 });
+      if (r.hp > 0) return;
+      const v = Math.max(gpsBase * 60, clickValue() * 30, 25) * (1 + perk('guard') * 0.5);
+      addGold(v);
+      gameEvent('ko');
+      sfx.chest();
+      toast(`<b>🦝 Robber caught!</b> It dropped ${fmt(v)} gold!`);
+      floaters.push({ x: r.x, y: H * 0.7, text: '+' + fmt(v, true), life: 1.6, size: Math.max(22, W * 0.04), color: '#9dff7a' });
+      for (let i = 0; i < 24; i++) coins.push({ x: r.x, y: H * 0.78, vx: (Math.random() - 0.5) * 420, vy: -200 - Math.random() * 280, life: 1.6, r: 5, spin: Math.random() * 6 });
+      robber = null;
+    }
+    function stepRobber(dt: number) {
+      if (!advanced()) { robber = null; return; }
+      if (!robber) {
+        robberIn -= dt;
+        if (robberIn > 0 || S.lifetime < 200) return;
+        robberIn = 45 + Math.random() * 30;
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const max = 6 + Math.min(10, Math.floor(Math.log10(S.lifetime + 1)));
+        robber = { x: dir > 0 ? -40 : W + 40, dir, hp: max, max, t: 0, hit: 0 };
+        toast('<b>🦝 A robber!</b> Tap it before it gets to your gold!');
+        return;
+      }
+      const r = robber;
+      r.t += dt; r.hit = Math.max(0, r.hit - dt);
+      r.x += r.dir * (W * 0.5 / (9 + perk('guard') * 3)) * dt;
+      if ((r.x - W / 2) * r.dir < -W * 0.06) return;
+      const v = Math.min(S.gold * 0.05, gpsBase * 120 + clickValue() * 20);
+      S.gold -= v;
+      toast(`The robber got away with ${fmt(v)} gold!`);
+      sfx.nope();
+      robber = null;
+    }
+    function drawRobber() {
+      if (!robber) return;
+      const r = robber, c = ctx, s = Math.max(30, H * 0.075), y = H * 0.86 - Math.abs(Math.sin(r.t * 9)) * s * 0.12;
+      c.save();
+      c.translate(r.x, y);
+      c.scale(r.dir, 1);
+      const box = (col: string, x: number, yy: number, w: number, h: number) => { c.fillStyle = r.hit > 0 ? '#fff' : col; c.beginPath(); c.roundRect(x * s, yy * s, w * s, h * s, s * 0.06); c.fill(); };
+      const step = Math.sin(r.t * 9) * 0.12;
+      box('#c79a4a', -0.95, -1.25, 0.6, 0.7); // the sack
+      box('#2c3140', -0.28 + step, -0.4, 0.24, 0.4); box('#2c3140', 0.06 - step, -0.4, 0.24, 0.4);
+      box('#5b6472', -0.35, -1, 0.7, 0.62);
+      for (let i = 0; i < 3; i++) box('#e8ebf0', -0.35, -0.92 + i * 0.19, 0.7, 0.08);
+      box('#8d95a3', -0.3, -1.6, 0.62, 0.6);
+      box('#1d2028', -0.3, -1.42, 0.62, 0.2);
+      box('#8d95a3', -0.3, -1.72, 0.16, 0.16); box('#8d95a3', 0.16, -1.72, 0.16, 0.16);
+      c.fillStyle = '#fff'; c.fillRect(-0.02 * s, -1.38 * s, 0.1 * s, 0.1 * s); c.fillRect(0.17 * s, -1.38 * s, 0.1 * s, 0.1 * s);
+      c.restore();
+      c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(r.x - s * 0.6, y - s * 2.05, s * 1.2, 7);
+      c.fillStyle = '#ff5f5f'; c.fillRect(r.x - s * 0.6, y - s * 2.05, (s * 1.2 * r.hp) / r.max, 7);
+    }
     cv.addEventListener('pointerdown', (e) => {
       const r = cv.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (robber && Math.hypot(x - robber.x, y - H * 0.8) < Math.max(44, H * 0.1)) return hitRobber(x, y);
       if (chest) {
         const cy = chest.y * H + Math.sin(chest.t * 2.2) * H * 0.03;
         const s = Math.max(26, Math.min(W, H) * 0.06);
@@ -867,6 +941,18 @@ const game: GameModule = {
       const g = gps();
       if (g > 0) addGold(g * dt);
       squash = Math.max(0, squash - dt * 6);
+      if (modOn('fury')) fury = Math.max(fury, 1);
+      stepRobber(dt);
+      const auto = perk('auto') * 2 + (modOn('auto') ? 8 : 0);
+      if (auto) {
+        autoT += dt * auto;
+        while (autoT >= 1) { autoT--; const p = pile(); tapHoard(p.cx + (Math.random() - 0.5) * p.w * 0.6, p.top + p.h * 0.4); }
+      }
+      if (advanced()) {
+        const tens = Math.floor(Math.log10(S.lifetime + 1));
+        if (!nextCard) nextCard = Math.max(3, tens + 1);
+        else if (tens >= nextCard) { nextCard = tens + 1; offerCards(`${fmt(S.lifetime)} gold gathered!`, CARDS, recompute); }
+      }
       if (fury > 0) {
         fury -= dt;
         furyEl.hidden = fury <= 0;
@@ -874,7 +960,7 @@ const game: GameModule = {
       }
       if (toastT > 0 && (toastT -= dt) <= 0) toastEl.hidden = true;
       if (!chest) {
-        chestIn -= dt * chestMult;
+        chestIn -= dt * chestMult * (1 + perk('chest') * 0.4) * (modOn('chests') ? 5 : 1);
         if (chestIn <= 0) {
           chestIn = 60 + Math.random() * 60;
           const dir = Math.random() < 0.5 ? 1 : -1;
@@ -898,12 +984,14 @@ const game: GameModule = {
       draw(dt);
       raf = requestAnimationFrame(frame);
     };
+    const offMods = onMods(recompute);
     refreshUI(true);
     raf = requestAnimationFrame(frame);
 
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      offMods();
       save();
       recordBest(GAME_ID, 'Most gold gathered', Math.floor(S.lifetime));
       removeEventListener('keydown', onKey);

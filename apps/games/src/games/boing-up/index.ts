@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { onCharacterChange, saveCharacter, type Character } from '../../hub/character';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { drawJumper, hasOwnCharacter, JUMPER_DEFAULT, myJumper } from './jumper';
 
 const ID = 'boing-up';
@@ -22,10 +23,22 @@ const RUN = 330;
 const SIZE = 68; // how tall the jumper is
 const HALF = 14; // half the jumper's feet width, for landing
 
+// Advanced mode: pick one of these every 250 m
+const CARDS: Card[] = [
+  { id: 'jump', icon: '🦘', name: 'Strong legs', note: 'Every bounce goes higher.', max: 3 },
+  { id: 'wide', icon: '🟩', name: 'Bigger platforms', note: 'New platforms are wider.', max: 4 },
+  { id: 'bubble', icon: '🫧', name: 'Bubble maker', note: 'A bubble shield now, and a new one 12 seconds after it pops.', max: 1 },
+  { id: 'springs', icon: '🌀', name: 'Spring cleaning', note: 'More springs on the platforms.', max: 3 },
+  { id: 'magnet', icon: '🧲', name: 'Star magnet', note: 'Stars fly to you from farther away.', max: 3 },
+  { id: 'save', icon: '🎪', name: 'Trampoline', note: 'Catches you one time when you fall.', max: 3 },
+  { id: 'rocket', icon: '🚀', name: 'Rocket fuel', note: 'Rocket boots now, and they burn longer.', max: 3 },
+  { id: 'stars', icon: '⭐', name: 'Shiny stars', note: 'Every star counts for one more.' },
+];
+
 type Kind = 'grass' | 'move' | 'jelly' | 'crumble';
 interface Plat { x: number; y: number; w: number; kind: Kind; vx: number; min: number; max: number; spring?: number; springT: number; fall: number; vy: number; wob: number }
 type ItemKind = 'star' | 'rocket' | 'bubble';
-interface Item { x: number; y: number; kind: ItemKind; plat?: Plat; dx: number; got: boolean }
+interface Item { x: number; y: number; kind: ItemKind; plat?: Plat; dx: number; got: boolean; gold?: boolean }
 interface Bug { x: number; y: number; cx: number; range: number; t: number; speed: number; squished: number }
 interface Puff { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; r: number }
 
@@ -94,6 +107,7 @@ const game: GameModule = {
     let bopped = 0;
     let time = 0;
     let viewH = 700;
+    let nextCard = 250, saves = 0, bubbleIn = 0;
     let flash = '';
     let flashT = 0;
 
@@ -102,7 +116,7 @@ const game: GameModule = {
 
     function addPlat(y: number, kind: Kind): Plat {
       const d = difficulty();
-      const w = 78 - d * 18;
+      const w = 78 - d * 18 + perk('wide') * 12 + (modOn('wide') ? 60 : 0);
       const x = 8 + Math.random() * (W - w - 16);
       const p: Plat = { x, y, w, kind, vx: 0, min: 0, max: W - w, springT: 0, fall: 0, vy: 0, wob: 0 };
       if (kind === 'move') {
@@ -126,15 +140,15 @@ const game: GameModule = {
         const p = addPlat(y, kind);
         top = y;
         const roll = Math.random();
-        if (kind !== 'jelly' && roll < 0.07) p.spring = 10 + Math.random() * (p.w - 30);
+        if (kind !== 'jelly' && roll < 0.07 + perk('springs') * 0.06 + (modOn('springs') ? 0.9 : 0)) p.spring = 10 + Math.random() * (p.w - 30);
         else if (roll < 0.09 && -y > 800) items.push({ x: p.x + p.w / 2, y: p.y - 18, kind: 'rocket', plat: p, dx: p.w / 2, got: false });
         else if (roll < 0.11 && -y > 1500) items.push({ x: p.x + p.w / 2, y: p.y - 18, kind: 'bubble', plat: p, dx: p.w / 2, got: false });
-        if (Math.random() < 0.28) items.push({ x: 20 + Math.random() * (W - 40), y: y - 40 - Math.random() * 50, kind: 'star', dx: 0, got: false });
+        if (Math.random() < 0.28) items.push({ x: 20 + Math.random() * (W - 40), y: y - 40 - Math.random() * 50, kind: 'star', dx: 0, got: false, gold: advanced() && Math.random() < 0.15 });
         if (gap > 80 && Math.random() < 0.25) addPlat(y + gap / 2, 'crumble');
-        if (-y > 1200 && Math.random() < 0.035 + d * 0.07) {
+        if (!modOn('nobugs') && -y > (advanced() ? 500 : 1200) && Math.random() < (0.035 + d * 0.07) * (advanced() ? 1.7 : 1)) {
           const range = 30 + Math.random() * 90;
           const cx = range + 20 + Math.random() * (W - 2 * range - 40);
-          bugs.push({ x: cx, y: y - gap * 0.5, cx, range, t: Math.random() * 6, speed: 1 + Math.random() * 1.5, squished: 0 });
+          bugs.push({ x: cx, y: y - gap * 0.5, cx, range, t: Math.random() * 6, speed: (1 + Math.random() * 1.5) * (advanced() ? 1.3 : 1), squished: 0 });
         }
       }
       const bottom = camY + viewH + 200;
@@ -146,6 +160,7 @@ const game: GameModule = {
     function start() {
       me = myJumper();
       plats = []; items = []; bugs = []; puffs = [];
+      resetPerks(); nextCard = 250; saves = 0; bubbleIn = 0;
       stars = 0; bopped = 0; time = 0; flash = ''; flashT = 0;
       Object.assign(player, { x: W / 2, y: 0, vx: 0, vy: JUMP, facing: 1, squash: 0, rocket: 0, bubble: false, dead: false, spin: 0 });
       // a wide starting floor, so the first bounce is free
@@ -153,6 +168,7 @@ const game: GameModule = {
       top = 0; highest = 0;
       camY = -viewH * 0.62;
       build();
+      if (modOn('rocketstart')) player.rocket = ROCKET_TIME * 3;
       mode = 'play';
       recordStat(ID, 'Games played');
       show();
@@ -262,7 +278,7 @@ const game: GameModule = {
         if (Math.random() < 0.8) puff(p.x - p.facing * 4, p.y + 4, 1, Math.random() < 0.5 ? '#ffb02e' : '#ff5a2e', 60, 5);
         if (p.rocket <= 0) p.vy = -400;
       } else {
-        p.vy += GRAVITY * dt;
+        p.vy += GRAVITY * dt * (modOn('moon') ? 0.6 : 1);
       }
       const prevY = p.y;
       p.x += p.vx * dt;
@@ -292,10 +308,11 @@ const game: GameModule = {
           if (prevY <= pl.y + 2 && p.y >= pl.y && p.x + HALF > pl.x && p.x - HALF < pl.x + pl.w) {
             p.y = pl.y;
             p.squash = 1;
+            const power = 1 + perk('jump') * 0.06;
             const onSpring = pl.spring !== undefined && Math.abs(p.x - (pl.x + pl.spring + 10)) < 20;
-            if (onSpring) { p.vy = SPRING; pl.springT = 1; boing(260, 0.45, 'square', 3); say('BOING!'); }
-            else if (pl.kind === 'jelly') { p.vy = JELLY; pl.wob = 1; boing(220, 0.3, 'sine', 2.8); }
-            else { p.vy = JUMP; boing(330, 0.16); }
+            if (onSpring) { p.vy = SPRING * power; pl.springT = 1; boing(260, 0.45, 'square', 3); say('BOING!'); }
+            else if (pl.kind === 'jelly') { p.vy = JELLY * power; pl.wob = 1; boing(220, 0.3, 'sine', 2.8); }
+            else { p.vy = JUMP * power; boing(330, 0.16); }
             if (pl.kind === 'crumble') { pl.fall = 0.001; pl.vy = 0; puff(pl.x + pl.w / 2, pl.y + 6, 10, '#b98a55', 110, 5); boing(140, 0.2, 'sawtooth', 0.5); }
             else puff(p.x, p.y, 5, 'rgba(255,255,255,.9)', 60, 4);
             break;
@@ -304,12 +321,17 @@ const game: GameModule = {
       }
 
       // items
+      const pull = modOn('magnet') ? 260 : perk('magnet') * 70;
       for (const it of items) {
         if (it.got || p.dead) continue;
+        if (pull && it.kind === 'star') {
+          const dx = p.x - it.x, dy = p.y - SIZE / 2 - it.y, d = Math.hypot(dx, dy);
+          if (d < pull && d > 1) { const s = Math.min(d, 900 * dt); it.x += (dx / d) * s; it.y += (dy / d) * s; }
+        }
         if (Math.abs(it.x - p.x) < 24 && it.y > p.y - SIZE - 10 && it.y < p.y + 12) {
           it.got = true;
-          if (it.kind === 'star') { stars++; boing(880, 0.12, 'triangle', 1.6); puff(it.x, it.y, 8, '#ffe14a', 120, 3); }
-          if (it.kind === 'rocket') { p.rocket = ROCKET_TIME; boing(180, 0.9, 'sawtooth', 4); say('🚀 Rocket boots!'); }
+          if (it.kind === 'star') { const n = (it.gold ? 5 : 1) * (1 + perk('stars')) * (modOn('rich') ? 5 : 1); stars += n; gameEvent('coin', n); boing(it.gold ? 1100 : 880, 0.12, 'triangle', 1.6); puff(it.x, it.y, 8, '#ffe14a', 120, 3); }
+          if (it.kind === 'rocket') { p.rocket = ROCKET_TIME * (1 + perk('rocket') * 0.4); boing(180, 0.9, 'sawtooth', 4); say('🚀 Rocket boots!'); }
           if (it.kind === 'bubble') { p.bubble = true; boing(500, 0.3, 'sine', 1.5); say('🫧 Bubble shield!'); }
         }
       }
@@ -325,9 +347,9 @@ const game: GameModule = {
           b.squished = 0.01; bopped++; p.vy = JELLY; p.squash = 1;
           boing(160, 0.25, 'square', 0.4); puff(b.x, b.y, 12, '#9a5ae0', 140, 5); say('Bop!');
         } else if (dx < 24 && p.y > b.y - 14 && p.y - SIZE < b.y + 14) {
-          if (p.rocket > 0 || p.bubble) {
+          if (p.rocket > 0 || p.bubble || modOn('god')) {
             b.squished = 0.01; bopped++;
-            if (p.rocket <= 0) { p.bubble = false; say('Pop!'); }
+            if (p.rocket <= 0 && p.bubble) { p.bubble = false; bubbleIn = 12; say('Pop!'); }
             boing(600, 0.2, 'triangle', 0.5); puff(b.x, b.y, 12, '#bfe8ff', 140, 5);
           } else {
             p.dead = true; p.vy = -380; p.vx *= 0.3;
@@ -343,6 +365,20 @@ const game: GameModule = {
       // camera follows you up, never down
       if (!p.dead) highest = Math.min(highest, p.y);
       camY = Math.min(camY, p.y - viewH * 0.45);
+      if (perk('bubble') && !p.bubble && !p.dead) { bubbleIn -= dt; if (bubbleIn <= 0) p.bubble = true; }
+      // a trampoline at the bottom of the screen
+      if (!p.dead && p.vy > 0 && p.y > camY + viewH - 4 && (modOn('god') || saves < perk('save'))) {
+        if (!modOn('god')) saves++;
+        p.y = camY + viewH - 4; p.vy = SPRING; p.squash = 1;
+        say('🎪 Saved!'); boing(200, 0.5, 'square', 3); puff(p.x, p.y, 16, '#ff6fb5', 160, 5);
+      }
+      if (!p.dead && height() >= nextCard) {
+        nextCard += 250;
+        offerCards(`${height()} m up!`, CARDS, (id) => {
+          if (id === 'rocket') p.rocket = ROCKET_TIME * (1 + perk('rocket') * 0.4);
+          if (id === 'bubble') p.bubble = true;
+        });
+      }
       build();
       if (p.y - SIZE > camY + viewH + 30) gameOver();
     }
@@ -421,6 +457,7 @@ const game: GameModule = {
       ctx.save(); ctx.translate(it.x, it.y + bob);
       if (it.kind === 'star') {
         ctx.rotate(Math.sin(time * 3 + it.x) * 0.3);
+        if (it.gold) { ctx.scale(1.5, 1.5); ctx.shadowColor = '#ffb02e'; ctx.shadowBlur = 16; }
         ctx.beginPath();
         for (let i = 0; i < 10; i++) { const r = i % 2 ? 5 : 11, a = (i / 10) * Math.PI * 2 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
         ctx.closePath(); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.strokeStyle = '#c9971a'; ctx.lineWidth = 1.5; ctx.stroke();

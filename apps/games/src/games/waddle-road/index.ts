@@ -4,10 +4,21 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const GAME_ID = 'waddle-road';
 const SAVE_KEY = 'waddle-road-save-v1';
 const COLS = 11;
+
+// Advanced mode: pick one of these every 25 rows
+const CARDS: Card[] = [
+  { id: 'feather', icon: '🪶', name: 'Lucky feather', note: 'Get back up one more time.', max: 3 },
+  { id: 'slow', icon: '🚦', name: 'Slow traffic', note: 'Cars and trucks drive slower.', max: 4 },
+  { id: 'ring', icon: '🛟', name: 'Swim ring', note: 'Falling in the water is fine, three more times.', max: 3 },
+  { id: 'crumbs', icon: '🍞', name: 'Fresh bread', note: 'Every crumb is worth two more.' },
+  { id: 'magnet', icon: '🧲', name: 'Crumb magnet', note: 'Crumbs near you fly to you.', max: 2 },
+  { id: 'hawk', icon: '🦅', name: 'Sleepy hawk', note: 'The hawk gives you more time.', max: 3 },
+];
 
 type RowKind = 'grass' | 'road' | 'river' | 'rail';
 interface Mover { x: number; len: number; color: string; pad?: boolean }
@@ -94,6 +105,7 @@ const game: GameModule = {
     let rows: Row[] = [];
     let state: 'menu' | 'play' | 'dead' = 'menu';
     const duck = { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0 as 0 | 1 | 2 | 3, onLog: null as Mover | null, dead: '' as '' | 'car' | 'water' | 'hawk' | 'train', deadT: 0 };
+    let featherUsed = 0, ringUsed = 0, safe = 0, nextCard = 25;
     let maxRow = 0, camR = 0, creep = 0, runCrumbs = 0;
     let hawk: { x: number; y: number; t: number } | null = null;
     const ripples: { r: number; x: number; t: number }[] = [];
@@ -139,7 +151,7 @@ const game: GameModule = {
         if (row.trees.size >= COLS - 1) row.trees.clear();
         if (Math.random() < 0.35) { const c = Math.floor(Math.random() * COLS); if (!row.trees.has(c)) row.crumbs.add(c); }
       } else if (kind === 'road') {
-        row.speed = (1.4 + Math.random() * 1.6) * (1 + d * 0.9);
+        row.speed = (1.4 + Math.random() * 1.6) * (1 + d * 0.9) * (advanced() ? 1.12 : 1);
         const truck = Math.random() < 0.3;
         row.gap = (truck ? 4.5 : 3.2) + Math.random() * 3 - d * 1.2;
         const len = truck ? 2.4 : 1.3;
@@ -170,7 +182,8 @@ const game: GameModule = {
       rows = [];
       ensureRows(30);
       Object.assign(duck, { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0, onLog: null, dead: '', deadT: 0 });
-      maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null; feathers = []; ripples.length = 0;
+      maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null;
+      featherUsed = ringUsed = safe = 0; nextCard = 25; resetPerks(); feathers = []; ripples.length = 0;
       state = 'play';
       overlay.classList.remove('show');
       hud();
@@ -198,15 +211,38 @@ const game: GameModule = {
       duck.r = nr; duck.x = nx;
       duck.onLog = null;
       sfx.hop();
-      if (nr > maxRow) { maxRow = nr; hud(); }
+      if (nr > maxRow) {
+        maxRow = nr; hud();
+        gameEvent('score');
+        if (maxRow >= nextCard) { nextCard += 25; offerCards(`${maxRow} rows!`, CARDS); }
+      }
+    }
+
+    function eatCrumb(r: number, c: number) {
+      const n = (advanced() && r % 5 === 0 ? 5 : 1) * (1 + perk('crumbs') * 2) * (modOn('rich') ? 5 : 1);
+      rows[r].crumbs.delete(c); save.crumbs += n; runCrumbs += n; sfx.crumb(); hud();
+      gameEvent('coin', n);
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ }
+    }
+
+    /** True when a mod, a card or a lucky feather keeps the duckling going. */
+    function saved(how: 'car' | 'water' | 'hawk' | 'train') {
+      if (how === 'hawk') { if (modOn('god') || modOn('nohawk')) return true; }
+      else if (modOn('god') || safe > 0 || (how === 'water' && modOn('float'))) return true;
+      if (how === 'water' && ringUsed < perk('ring') * 3) { ringUsed++; sfx.splash(); return true; }
+      if (featherUsed >= perk('feather')) return false;
+      featherUsed++; safe = 2.5;
+      if (how === 'hawk') camR = creep = duck.r - 1;
+      sfx.buy();
+      for (let i = 0; i < 14; i++) feathers.push({ x: duck.x + 0.5, y: duck.r, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, life: 1.4 });
+      return true;
     }
 
     function landed() {
       const row = rows[duck.r];
       const c = Math.round(duck.x);
       if (row.crumbs.has(c)) {
-        row.crumbs.delete(c); save.crumbs++; runCrumbs++; sfx.crumb(); hud();
-        try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ }
+        eatCrumb(duck.r, c);
       }
       if (row.kind === 'river') {
         const log = row.movers.find((m) => duck.x + 0.5 > m.x + 0.05 && duck.x + 0.5 < m.x + m.len - 0.05);
@@ -218,7 +254,7 @@ const game: GameModule = {
     }
 
     function die(how: 'car' | 'water' | 'hawk' | 'train') {
-      if (duck.dead) return;
+      if (duck.dead || saved(how)) return;
       duck.dead = how; duck.deadT = 0;
       if (how === 'water') { sfx.splash(); ripples.push({ r: duck.r, x: duck.x + 0.5, t: 0 }); }
       else if (how === 'hawk') sfx.hawk();
@@ -267,12 +303,14 @@ const game: GameModule = {
     // ---------- update ----------
     function update(dt: number) {
       if (state !== 'play') return;
+      safe = Math.max(0, safe - dt);
+      const carSpeed = (modOn('sleepy') ? 0.45 : 1) * Math.pow(0.88, perk('slow'));
       // movers
       for (let i = Math.max(0, Math.floor(camR) - 4); i < Math.min(rows.length, camR + 20); i++) {
         const row = rows[i];
         if (row.kind === 'road' || (row.kind === 'river' && !row.pads)) {
           for (const m of row.movers) {
-            m.x += row.dir * row.speed * dt;
+            m.x += row.dir * row.speed * dt * (row.kind === 'road' ? carSpeed : 1);
             const span = COLS + 8;
             if (row.dir > 0 && m.x > COLS + 4) m.x -= span + m.len;
             if (row.dir < 0 && m.x + m.len < -4) m.x += span + m.len;
@@ -300,7 +338,7 @@ const game: GameModule = {
         const row = rows[duck.r];
         if (duck.t >= 1 && duck.onLog && !duck.onLog.pad && row.kind === 'river') {
           duck.x += row.dir * row.speed * dt;
-          if (duck.x < -0.4 || duck.x > COLS - 0.6) die('water');
+          if (duck.x < -0.4 || duck.x > COLS - 0.6) { die('water'); if (!duck.dead) duck.x = Math.max(0, Math.min(COLS - 1, duck.x)); }
         }
         // collisions (check during hops too, against the row we're entering)
         const dx = duck.x + 0.5;
@@ -312,7 +350,11 @@ const game: GameModule = {
           if (dx + 0.3 > row.train.x && dx - 0.3 < row.train.x + 16) die('train');
         }
         // camera creeps forward; ducks left behind get the hawk
-        creep += dt * (maxRow > 3 ? 0.3 + Math.min(0.5, maxRow / 300) : 0);
+        const reach = modOn('magnet') ? 3 : perk('magnet') * 1.3;
+        if (reach) for (let r = Math.max(0, duck.r - 3); r <= duck.r + 3; r++) for (const c of [...rows[r].crumbs]) if (Math.hypot(r - duck.r, c - duck.x) <= reach) eatCrumb(r, c);
+        const noHawk = modOn('god') || modOn('nohawk');
+        creep += dt * (maxRow > 3 ? 0.3 + Math.min(0.5, maxRow / 300) : 0) * (advanced() ? 1.15 : 1) * Math.pow(0.8, perk('hawk'));
+        if (noHawk) { creep = Math.min(creep, duck.r - 2); camR = Math.min(camR, duck.r); }
         const want = Math.max(duck.r - 1, camR);
         camR += (want - camR) * Math.min(1, dt * 4);
         camR = Math.max(camR, creep);
@@ -456,7 +498,9 @@ const game: GameModule = {
         // crumbs
         for (const c of row.crumbs) {
           const x = ox + (c + 0.5) * cell, yy = y + cell / 2 + Math.sin(time * 4 + c) * 3;
-          ctx.fillStyle = '#e8b060'; ctx.beginPath(); ctx.ellipse(x, yy, cell * 0.17, cell * 0.12, 0.3, 0, Math.PI * 2); ctx.fill();
+          const golden = advanced() && i % 5 === 0; // worth five
+          if (golden) { ctx.fillStyle = 'rgba(255,225,74,.4)'; ctx.beginPath(); ctx.arc(x, yy, cell * (0.3 + Math.sin(time * 6) * 0.04), 0, Math.PI * 2); ctx.fill(); }
+          ctx.fillStyle = golden ? '#ffc61a' : '#e8b060'; ctx.beginPath(); ctx.ellipse(x, yy, cell * 0.17, cell * 0.12, 0.3, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#f8dca0'; ctx.beginPath(); ctx.ellipse(x - 2, yy - 2, cell * 0.1, cell * 0.06, 0.3, 0, Math.PI * 2); ctx.fill();
         }
         // ripples
@@ -476,7 +520,10 @@ const game: GameModule = {
             ctx.save(); ctx.translate(sx, sy); ctx.scale(1.3, 0.35); drawDuck(ctx, 0, 0, cell, 0, save.hat, 0); ctx.restore();
           } else if (duck.dead === 'hawk' && hawk && hawk.y <= duck.r + 0.1) {
             // carried away
-          } else drawDuck(ctx, sx, sy, cell, duck.face, save.hat, Math.sin(e * Math.PI));
+          } else {
+            if (safe > 0 || modOn('god')) { ctx.fillStyle = `rgba(160,240,255,${0.3 + Math.sin(time * 9) * 0.1})`; ctx.beginPath(); ctx.arc(sx, sy, cell * 0.5, 0, Math.PI * 2); ctx.fill(); }
+            drawDuck(ctx, sx, sy, cell, duck.face, save.hat, Math.sin(e * Math.PI));
+          }
         }
       }
       // feathers

@@ -69,6 +69,88 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card after every wave', 'Surprise waves, like an archer army or a Big Player parade'],
   },
+  'brick-blitz': {
+    mods: [
+      p('god', '🥅', 'Never lose a ball', 'Balls bounce off the bottom too.'),
+      p('mega', '💪', 'Mega strong', 'Every brick breaks in one hit.'),
+      p('balls', '⚪', 'Four balls', 'Start with three more balls.'),
+      p('lasers', '🔴', 'Always lasers', 'Your paddle never stops shooting.'),
+      p('fire', '🔥', 'Always fire', 'The ball burns right through the bricks.'),
+      p('wide', '📏', 'Always wide', 'A long paddle all the time.'),
+      p('drops', '🎁', 'Power-up rain', 'Lots more bricks drop something.'),
+      p('magnet', '🧲', 'Magnet', 'Power-ups fly to your paddle.'),
+      p('sleepy', '😴', 'Sleepy ball', 'The ball is slow all the time.'),
+    ],
+    advanced: ['Pick a power card after every level', 'A flying saucer that drops three power-ups', 'Golden bricks, and walls that sway'],
+  },
+  'waddle-road': {
+    mods: [
+      god, rich, magnet, sleepy('cars'),
+      p('float', '🛟', 'Swimmer', 'You can’t sink in the river.'),
+      p('nohawk', '🦅', 'No hawk', 'The hawk stays home, so take your time.'),
+    ],
+    advanced: ['Pick a power card every 25 rows', 'Golden crumbs worth five', 'Faster traffic and a hungrier hawk'],
+  },
+  'boing-up': {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Bugs do nothing and a trampoline catches you every time.'),
+      moon, magnet, p('rich', '⭐', 'Star rich', 'Every star counts for five.'),
+      p('springs', '🌀', 'Springs everywhere', 'Almost every platform has a spring.'),
+      p('wide', '🟩', 'Huge platforms', 'New platforms are almost twice as wide.'),
+      p('rocketstart', '🚀', 'Rocket start', 'Every run starts with a long rocket ride.'),
+      p('nobugs', '🐞', 'No bugs', 'No more bugs show up.'),
+    ],
+    advanced: ['Pick a power card every 250 m', 'Golden stars worth five', 'More bugs, and they are faster'],
+  },
+  'lava-leap': {
+    mods: [
+      p('god', '😇', 'Never fall in', 'The lava freezes every time you run out of time.'),
+      p('sleepy', '😴', 'Slow lava', 'You get twice as much time.'),
+      p('calm', '🧘', 'No oopsies', 'Mistakes cost no time.'),
+      p('double', '👟', 'Double hop', 'Always jump two rocks.'),
+    ],
+    advanced: ['Pick a power card every 5 rocks', 'Boss rocks with two challenges in a row, worth double', 'Less time on every rock'],
+  },
+  hoardfire: {
+    mods: [
+      rich, p('mega', '👆', 'Mega taps', 'Taps give four times the gold.'),
+      p('fury', '🔥', 'Endless fury', 'Dragon Fury never stops.'),
+      p('chests', '🧳', 'Chest parade', 'Chests fly by five times as often.'),
+      p('auto', '🤖', 'Auto tapper', 'Taps the hoard for you, eight times a second.'),
+    ],
+    advanced: ['Pick a power card every time you have ten times as much gold', 'Robbers sneak in: tap them before they reach your hoard'],
+  },
+  'plaque-invader': {
+    mods: [
+      p('god', '😇', 'Can’t lose', 'The tooth never breaks, and as plaque nobody can hurt you.'),
+      mega, sleepy('bots'),
+      p('quick', '⚡', 'Super quick', 'Scrub three times as fast. As plaque, dash and come back faster.'),
+      p('wide', '🪥', 'Giant toothbrush', 'Weak spots are really easy to hit.'),
+      p('fast', '👟', 'Fast plaque', 'You move much faster as plaque.'),
+    ],
+    advanced: ['Pick a power card every 30 seconds', 'Sugar rush: the plaque goes wild for a moment', 'Better bots'],
+  },
+  'monster-brawl': {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Hits do nothing and falling costs no lives.'),
+      mega, quick, moon, sleepy('bots'),
+      p('giant', '🦖', 'Always giant', 'Your monster is giant the whole fight.'),
+      p('tiny', '🐜', 'Tiny', 'Your monster is really small.'),
+      p('fast', '👟', 'Fast feet', 'Your monster runs much faster.'),
+      p('crates', '📦', 'Crate rain', 'Power-up crates fall all the time.'),
+    ],
+    advanced: ['Pick a power card for every knock-out', 'One bot is a 👑 King, bigger and stronger', 'Trapdoor blocks that drop away and grow back'],
+  },
+  'zap-dash': {
+    mods: [
+      p('god', '😇', 'Can’t be hurt', 'Nothing hurts, and you bounce back out of pits.'),
+      mega, moon, magnet, sleepy('baddies'),
+      p('dashes', '⚡', 'Endless dashes', 'Dash again and again in the air.'),
+      p('airjumps', '🪽', 'Endless jumps', 'Jump in the air as often as you want.'),
+      p('fast', '👟', 'Fast shoes', 'Run half as fast again.'),
+    ],
+    advanced: ['Pick a power card after every level', 'Shielded baddies that need two hits', 'King Glorp has five hearts'],
+  },
   tanks: tankExtras,
   tanks2: tankExtras,
 };
