@@ -142,6 +142,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q or right-click special', 'E talk and use things, C switch class', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ special, ✋ use, 🎓 class'],
   },
+  'squeeze-street': {
+    goal: 'Turn one little **lemonade stand** into a whole street, then a **factory**, then something that flies.',
+    rules: [
+      'A stand only sells while **somebody stands on its circle**. At first that’s you!',
+      'Walk up to a **lemon tree** to pick lemons, and bring them to a stand. Every lemon makes **3 cups**.',
+      'Stand on a circle with a **price** to buy it. It’s fine to pay a part now and the rest later.',
+      '**Hire a seller** and they stand there for you. Their money piles up next to the stand, so go and get it. **Pickers** bring lemons.',
+      'In the **factory** you run the Squeezer, the Bottler and the Packer yourself until you hire workers. Trucks take the crates away for big money.',
+      'Follow the **yellow arrow** if you don’t know what to do.',
+      'Friends each have their own street. **Stand on a circle together** and it goes faster, and selling 40 cups by hand sends them customers.',
+      'Launch the **lemon rocket** to open a new town where everything pays more.',
+    ],
+    keys: ['Arrows / WASD move', 'U upgrades', 'Phones: drag anywhere to move'],
+  },
   'diamond-mine': {
     goal: 'Get rich from your **secret diamond spot**, then build a **tiny kingdom** and make it a happy little society.',
     rules: [
