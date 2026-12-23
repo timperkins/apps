@@ -65,13 +65,18 @@ export const BOMB = { r: 5.5, dmg: 450 };
 export const BARRICADE = { hl: 1.9, hd: 0.4 };
 
 // ---------- zombies ----------
-export const ZK = { walker: 0, runner: 1, brute: 2, giant: 3 } as const;
+export const ZK = { walker: 0, runner: 1, brute: 2, giant: 3, colossus: 4 } as const;
 export const ZOMBIES = [
   { name: 'Walker', hp: 40, speed: 1.8, dmg: 10, cd: 1.0, reach: 1.1, r: 0.35, money: 10 },
   { name: 'Runner', hp: 26, speed: 3.7, dmg: 7, cd: 0.7, reach: 1.0, r: 0.32, money: 15 },
   { name: 'Brute', hp: 220, speed: 1.15, dmg: 26, cd: 1.4, reach: 1.5, r: 0.55, money: 40 },
   { name: 'Giant', hp: 1600, speed: 1.0, dmg: 45, cd: 1.6, reach: 2.2, r: 0.9, money: 300 },
+  { name: 'Colossus', hp: 2200, speed: 1.15, dmg: 40, cd: 1.8, reach: 3.2, r: 1.7, money: 800 },
 ];
+/** MONSTER MODE: a truck you call when its fuel is full, and the Colossus, whose slams you have to run from. */
+export const TRUCK = { hp: 500, secs: 25, fuel: 1.5, perKo: 4, dmg: 24, reach: 1.7 };
+export const SLAM = { every: 6, warn: 1.3, r: 4.5, dmg: 45 };
+export const colossusWave = (wave: number) => wave % 4 === 3;
 export const MAX_ALIVE = 32;
 /** Every couple of waves the zombies get tougher. */
 export const toughness = (wave: number) => 1 + 0.22 * Math.floor((wave - 1) / 2);
@@ -182,18 +187,20 @@ export type ToHost =
   | { t: 'atk'; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
   | { t: 'buy'; what: 'hp' | 'melee' | 'ranged' }
   | { t: 'place'; item: number; x: number; z: number; rot: number }
-  | { t: 'skip' };
+  | { t: 'skip' }
+  /** MONSTER MODE: call your truck, or hop out of it. */
+  | { t: 'truck' };
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; wave: number; endAt: number; left: number; best: number }
+  | { t: 'state'; phase: Phase; wave: number; endAt: number; left: number; best: number; monster?: boolean }
   | { t: 'roster'; ps: [number, string, Character][] }
   /** Snapshot. ps: id, x, y, z, yaw, pitch, hp, max, held, swing, dead, melee, ranged (x100 for positions and angles).
    *  zs: id, kind, x, y, z, yaw, hp %, attacking. os: id, type, x, z, rot, hp %, aim. pr: kind, x, y, z, yaw. */
-  | { t: 's'; time: number; ps: number[]; zs: number[]; os: number[]; pr: number[] }
-  | { t: 'me'; money: number; hpLv: number; melee: number; ranged: number; kills: number }
+  | { t: 's'; time: number; ps: number[]; zs: number[]; os: number[]; pr: number[]; /** Trucks being driven: id, health. */ tr?: number[] }
+  | { t: 'me'; money: number; hpLv: number; melee: number; ranged: number; kills: number; /** Truck fuel, 0 to 100. */ fuel?: number }
   | { t: 'tp'; x: number; y: number; z: number }
-  | { t: 'fx'; k: 'boom' | 'hit' | 'ko' | 'shot' | 'swing' | 'break' | 'hurt'; x: number; y: number; z: number; r?: number; a?: number[]; c?: number }
+  | { t: 'fx'; k: 'boom' | 'hit' | 'ko' | 'shot' | 'swing' | 'break' | 'hurt' | 'warn' | 'fling'; x: number; y: number; z: number; r?: number; a?: number[]; c?: number }
   | { t: 'msg'; text: string }
   | { t: 'over'; wave: number };
 export const PS = 13, ZS = 8, OS = 7, PR = 6;
@@ -204,8 +211,10 @@ export interface P {
   x: number; y: number; z: number; yaw: number; pitch: number; held: number;
   hp: number; dead: number; swing: number; cd: number;
   money: number; hpLv: number; melee: number; ranged: number; kills: number;
+  /** MONSTER MODE: truck health (0: walking), when it runs out, fuel, and how fast it's going. */
+  truck: number; truckEnd: number; fuel: number; lx: number; lz: number; v: number;
 }
-interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; elite: number; slow: number; body: Body; cd: number; atk: number; dmg: number; stuck: number }
+interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; elite: number; slow: number; body: Body; cd: number; atk: number; dmg: number; stuck: number; /** The Colossus's next slam, and when a truck can hit this one again. */ slamAt?: number; slam?: { x: number; y: number; z: number; at: number }; run?: number }
 export interface O { id: number; type: number; x: number; y: number; z: number; rot: number; hp: number; max: number; owner: number; cd: number; aim: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; hit: Set<number> }
 
@@ -219,6 +228,8 @@ export class Host {
   phase: Phase = 'rest';
   wave = 0;
   best = 0;
+  /** MONSTER MODE is on, for everyone in the game. */
+  monster = false;
   endAt = FIRST_REST;
   out: { to: number; m: ToFriend }[] = [];
   private projs: Proj[] = [];
@@ -248,6 +259,7 @@ export class Host {
       x: SPAWN_AT[0], y: FLOOR_Y, z: SPAWN_AT[1], yaw: Math.PI, pitch: 0, held: 1,
       hp: 0, dead: 0, swing: 0, cd: 0,
       money: save ? n(save.money, 1e9) : 200, hpLv: n(save?.hpLv, HP_LEVELS), melee: n(save?.melee, MELEE.length - 1), ranged: n(save?.ranged, RANGED.length - 1), kills: 0,
+      truck: 0, truckEnd: 0, fuel: 100, lx: 0, lz: 0, v: 0,
     };
     this.players.set(id, p);
     this.respawn(p);
@@ -271,7 +283,7 @@ export class Host {
     const a = Math.random() * Math.PI * 2;
     p.x = SPAWN_AT[0] + Math.cos(a) * 1.5; p.y = FLOOR_Y; p.z = SPAWN_AT[1] + Math.sin(a) * 1.5;
     p.hp = maxHp(p.hpLv);
-    p.dead = 0;
+    p.dead = 0; p.truck = 0;
     this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z });
   }
 
@@ -326,6 +338,15 @@ export class Host {
         this.dirtyMe.add(id);
         break;
       }
+      case 'truck':
+        if (!this.monster || p.dead || this.phase === 'over') return;
+        if (p.truck > 0) this.truckDone(p, false);
+        else if (p.fuel >= 100) {
+          p.truck = TRUCK.hp; p.truckEnd = t + TRUCK.secs; p.fuel = 0; p.lx = p.x; p.lz = p.z; p.v = 0;
+          this.toast(`🚙 ${p.name} is driving a MONSTER TRUCK!`);
+          this.dirtyMe.add(id);
+        }
+        break;
       case 'skip':
         if (id === 0 && this.phase === 'rest') this.endAt = Math.min(this.endAt, t + 0.5);
         break;
@@ -384,6 +405,7 @@ export class Host {
     if (p) {
       p.money += Math.round(k.money * (z.elite ? 2.5 : 1) * share * (owner === 0 ? (1 + perk('cash') * 0.3) * (modOn('rich') ? 5 : 1) : 1) * (1 + 0.1 * Math.floor((this.wave - 1) / 2)));
       p.kills++;
+      if (this.monster && !p.truck) p.fuel = Math.min(100, p.fuel + TRUCK.perKo * share);
       this.dirtyMe.add(p.id);
       if (owner === 0) {
         gameEvent('ko');
@@ -425,11 +447,65 @@ export class Host {
     for (const o of [...this.objs.values()]) if (o.type === OBJ.bomb && Math.hypot(o.x - x, o.z - z) < r * 0.6) this.hurtObj(o, 999);
   }
 
+  // ---------- MONSTER MODE ----------
+  private truckDone(p: P, boom: boolean) {
+    p.truck = 0;
+    if (boom) this.explode(p.x, p.y + 1, p.z, 5, 200 * this.might(p.id), p.id, 1);
+    this.dirtyMe.add(p.id);
+  }
+
+  private truckTick(p: P, t: number, dt: number) {
+    if (!p.truck) {
+      const was = Math.floor(p.fuel);
+      p.fuel = Math.min(100, p.fuel + TRUCK.fuel * dt);
+      if (Math.floor(p.fuel) !== was) this.dirtyMe.add(p.id);
+      return;
+    }
+    if (t >= p.truckEnd) { this.truckDone(p, true); return; }
+    // how fast it's really going, from where it's been (smoothed: friends' places come in steps)
+    const d = Math.hypot(p.x - p.lx, p.z - p.lz);
+    p.lx = p.x; p.lz = p.z;
+    p.v += (Math.min(16, d / Math.max(dt, 0.001)) - p.v) * Math.min(1, dt * 9);
+    if (p.v < 2.5) return;
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    for (const z of [...this.zombies.values()]) {
+      const ox = z.x - p.x, oz = z.z - p.z, along = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx), r = ZOMBIES[z.kind].r;
+      if (t < (z.run ?? 0) || Math.abs(z.y - p.y) > 2.2 || Math.abs(along) > TRUCK.reach + 1 + r || side > TRUCK.reach - 0.3 + r) continue;
+      z.run = t + 0.5;
+      const big = z.kind >= ZK.giant;
+      this.hurt(z, TRUCK.dmg * p.v * (big ? 0.4 : 1) * this.might(p.id), p.id, 1);
+      if (z.hp <= 0) this.fx({ k: 'fling', x: z.x, y: z.y, z: z.z, c: z.id, a: [fx * p.v + ox, fz * p.v + oz] });
+      else if (!big) { z.body.x += fx * 1.4; z.body.z += fz * 1.4; z.body.vy = 6; z.body.ground = false; }
+    }
+  }
+
+  /** The Colossus lifts its fists: a red circle shows where they'll land. */
+  private slamTick(z: Z, t: number) {
+    z.slamAt ??= t + 5;
+    if (z.slam && t >= z.slam.at) {
+      const s = z.slam;
+      z.slam = undefined;
+      this.fx({ k: 'boom', x: s.x, y: s.y, z: s.z, r: SLAM.r });
+      for (const p of this.players.values()) if (!p.dead && Math.hypot(p.x - s.x, p.z - s.z) < SLAM.r && Math.abs(p.y - s.y) < 2.5) this.hurtPlayer(p, SLAM.dmg);
+      for (const o of [...this.objs.values()]) if (Math.hypot(o.x - s.x, o.z - s.z) < SLAM.r) this.hurtObj(o, 120);
+    }
+    if (z.slam || t < z.slamAt) return;
+    let near: P | null = null, nd = 24;
+    for (const p of this.players.values()) { const d = Math.hypot(p.x - z.x, p.z - z.z); if (!p.dead && d < nd) { nd = d; near = p; } }
+    if (!near) return;
+    z.slamAt = t + SLAM.every;
+    z.atk = t + SLAM.warn + 0.3;
+    z.slam = { x: near.x, y: near.y, z: near.z, at: t + SLAM.warn };
+    this.fx({ k: 'warn', x: near.x, y: near.y, z: near.z, r: SLAM.r });
+  }
+
   // ---------- waves ----------
   private startWave() {
     this.wave++;
     this.phase = 'wave';
     this.queue = waveList(this.wave, Math.floor(Math.random() * 1e9) + 1);
+    const colossus = this.monster && colossusWave(this.wave);
+    if (colossus) { this.queue.splice(3, 0, ZK.colossus); this.toast('🚨 THE COLOSSUS IS COMING! Run from the red circles!'); }
     this.spawnAt = this.now() + 1;
     this.stateDirty = true;
     const t = toughness(this.wave);
@@ -445,8 +521,8 @@ export class Host {
     const x = g.x + g.dx * back + (g.dz ? across : 0), z = g.z + g.dz * back + (g.dx ? across : 0);
     const k = ZOMBIES[kind];
     const tough = toughness(this.wave);
-    const elite = advanced() && this.wave > 1 && kind !== ZK.giant && Math.random() < Math.min(0.45, 0.1 + this.wave * 0.025) ? 1 + Math.floor(Math.random() * 3) : 0;
-    const hp = Math.round(k.hp * (elite === ELITE.tank ? 1.6 : 1) * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1));
+    const elite = advanced() && this.wave > 1 && kind < ZK.giant && Math.random() < Math.min(0.45, 0.1 + this.wave * 0.025) ? 1 + Math.floor(Math.random() * 3) : 0;
+    const hp = Math.round(k.hp * (elite === ELITE.tank ? 1.6 : 1) * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1) * (kind === ZK.colossus ? 1 + (this.players.size - 1) * 0.5 : 1));
     const zb: Z = {
       id: this.nextZ++, kind, x, y: GROUND_Y, z, yaw: Math.atan2(-g.dx, -g.dz), hp, max: hp, elite, slow: 0,
       body: { x, y: GROUND_Y, z, vy: 0, ground: true }, cd: 0, atk: 0, dmg: k.dmg * (1 + 0.1 * Math.floor((this.wave - 1) / 2)), stuck: 0,
@@ -498,6 +574,7 @@ export class Host {
     for (const p of this.players.values()) {
       if (p.dead) { if (t >= p.dead) this.respawn(p); }
       if (!p.dead) alive++;
+      if (this.monster && !p.dead) this.truckTick(p, t, dt);
     }
     if (this.phase === 'wave' && this.players.size && !alive) {
       this.phase = 'over';
@@ -512,7 +589,7 @@ export class Host {
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, wave: this.wave, endAt: this.endAt, left: this.left(), best: this.best });
+      this.send(-1, { t: 'state', phase: this.phase, wave: this.wave, endAt: this.endAt, left: this.left(), best: this.best, monster: this.monster });
     }
     if (this.rosterDirty) {
       this.rosterDirty = false;
@@ -520,7 +597,7 @@ export class Host {
     }
     for (const id of this.dirtyMe) {
       const p = this.players.get(id);
-      if (p) this.send(id, { t: 'me', money: p.money, hpLv: p.hpLv, melee: p.melee, ranged: p.ranged, kills: p.kills });
+      if (p) this.send(id, { t: 'me', money: p.money, hpLv: p.hpLv, melee: p.melee, ranged: p.ranged, kills: p.kills, fuel: Math.floor(p.fuel) });
     }
     this.dirtyMe.clear();
   }
@@ -541,6 +618,7 @@ export class Host {
     const zs = [...this.zombies.values()];
     for (const z of zs) {
       const k = ZOMBIES[z.kind];
+      if (z.kind === ZK.colossus) { this.slamTick(z, t); if (z.slam) continue; }
       // who to go after: the closest player, or a turret that's closer
       let tx = 0, ty = 0, tz = 0, best = Infinity, targetP: P | null = null, targetO: O | null = null;
       for (const p of ps) { const d = Math.hypot(p.x - z.x, p.z - z.z) + Math.abs(p.y - z.y) * 3; if (d < best) { best = d; tx = p.x; ty = p.y; tz = p.z; targetP = p; } }
@@ -589,6 +667,12 @@ export class Host {
   private hurtPlayer(p: P, dmg: number) {
     if (p.dead) return;
     if (p.id === 0) { if (modOn('god')) return; dmg *= Math.pow(0.85, perk('skin')); }
+    if (p.truck > 0) {
+      // the truck takes it
+      p.truck -= dmg;
+      if (p.truck <= 0) this.truckDone(p, true);
+      return;
+    }
     p.hp -= dmg;
     this.fx({ k: 'hurt', x: p.x, y: p.y + 1.2, z: p.z, r: Math.round(dmg), c: p.id });
     if (p.hp > 0) return;
@@ -624,7 +708,7 @@ export class Host {
         for (const z of this.zombies.values()) {
           if (q.hit.has(z.id)) continue;
           const k = ZOMBIES[z.kind];
-          const h = z.kind === ZK.giant ? 3.6 : z.kind === ZK.brute ? 2.4 : 1.8;
+          const h = z.kind === ZK.colossus ? 7.5 : z.kind === ZK.giant ? 3.6 : z.kind === ZK.brute ? 2.4 : 1.8;
           if (Math.hypot(z.x - q.x, z.z - q.z) < k.r + 0.15 && q.y > z.y && q.y < z.y + h) {
             if (q.splash) { this.landProj(q); break; }
             q.hit.add(z.id);
@@ -658,6 +742,9 @@ export class Host {
     for (const o of this.objs.values()) os.push(o.id, o.type, r(o.x), r(o.z), r(o.rot), Math.ceil((o.hp / o.max) * 100), r(o.aim));
     const pr: number[] = [];
     for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)), r(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
-    return { t: 's', time: t, ps, zs, os, pr };
+    if (!this.monster) return { t: 's', time: t, ps, zs, os, pr };
+    const tr: number[] = [];
+    for (const p of this.players.values()) if (p.truck > 0 && !p.dead) tr.push(p.id, Math.ceil(p.truck));
+    return { t: 's', time: t, ps, zs, os, pr, tr };
   }
 }

@@ -10,6 +10,7 @@ import {
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import { BARRICADE, MELEE, OBJ, OS, PR, RANGED, ZK, ZS } from './sim';
 import { floorAt } from './map';
+import { CAB, buildTruck, dropTruck, moveTruck, type Truck } from './truck';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
@@ -17,12 +18,12 @@ export interface ShownP {
   held: number; swing: number; dead: boolean; melee: number; ranged: number;
 }
 
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite | null; melee: THREE.Group | null; ranged: THREE.Group | null; weapons: string; lastSwing: number; swingT: number; px: number; pz: number; speed: number }
+interface PersonV { rig: Rig; key: string; tag: THREE.Sprite | null; melee: THREE.Group | null; ranged: THREE.Group | null; weapons: string; lastSwing: number; swingT: number; px: number; pz: number; speed: number; truck?: Truck }
 interface ZombieV { rig: Rig; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; bar: THREE.Sprite; barV: number; atk: number; seen: boolean }
 interface ObjV { g: THREE.Group; head?: THREE.Group; light?: THREE.Mesh; type: number; bar: THREE.Sprite; barV: number; seen: boolean }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text'; vx?: number; vy?: number; vz?: number }
 
-const KINDS: ZombieKind[] = ['walker', 'runner', 'brute', 'brute'];
+const KINDS: ZombieKind[] = ['walker', 'runner', 'brute', 'brute', 'brute'];
 const VARIANTS = 4;
 
 export class View {
@@ -70,7 +71,7 @@ export class View {
       seen.add(s.id);
       const key = JSON.stringify(s.look) + s.name;
       let v = this.people.get(s.id);
-      if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
+      if (v && v.key !== key) { if (v.truck) dropTruck(v.truck); this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
       if (!v) {
         const rig = bakeRig(stout(buildPerson(s.look)));
         const tag = s.me ? null : nameTag(s.name);
@@ -98,11 +99,57 @@ export class View {
       if (s.me) r.position.set(s.x, s.y, s.z);
       else r.position.lerp(new THREE.Vector3(s.x, s.y, s.z), Math.min(1, dt * 14));
       r.rotation.set(0, s.yaw, 0);
+      const driving = !s.dead && this.trucks.has(s.id);
+      if (driving) {
+        if (!v.truck) { v.truck = buildTruck(s.id); v.truck.px = r.position.x; v.truck.pz = r.position.z; this.scene.add(v.truck.g); }
+        moveTruck(v.truck, r.position.x, r.position.y, r.position.z, s.yaw, this.time, dt);
+        if (v.speed > 5 && Math.random() < 0.5) this.puff(r.position.x - Math.sin(s.yaw) * 2, r.position.y + 0.3, r.position.z - Math.cos(s.yaw) * 2, 0xc8b89a, 2);
+        r.position.y += CAB;
+      } else if (v.truck) { dropTruck(v.truck); v.truck = undefined; }
       if (s.dead) { r.rotation.x = -Math.PI / 2; r.position.y = s.y + 0.15; }
-      animate(v.rig, this.time, s.dead ? 0 : v.speed, 0, s.held ? { aim: s.pitch } : { swing: v.swingT });
+      animate(v.rig, this.time, s.dead || driving ? 0 : v.speed, 0, s.held ? { aim: s.pitch } : { swing: v.swingT });
       if (v.tag) v.tag.visible = !s.dead;
     }
-    for (const [id, v] of this.people) if (!seen.has(id)) { this.scene.remove(v.rig.root); this.people.delete(id); }
+    for (const [id, v] of this.people) if (!seen.has(id)) { if (v.truck) dropTruck(v.truck); this.scene.remove(v.rig.root); this.people.delete(id); }
+  }
+
+  // ---------- MONSTER MODE ----------
+  private trucks = new Set<number>();
+  setTrucks(tr: number[]) { this.trucks.clear(); for (let i = 0; i < tr.length; i += 2) this.trucks.add(tr[i]); }
+
+  private flung: { o: THREE.Object3D; vx: number; vy: number; vz: number; life: number; spin: number }[] = [];
+  /** A zombie hit by a truck goes flying. */
+  fling(id: number, vx: number, vz: number) {
+    const v = this.zombies.get(id);
+    if (!v) return;
+    this.zombies.delete(id);
+    v.bar.visible = false;
+    this.flung.push({ o: v.rig.root, vx: vx * 0.9, vy: 9 + Math.random() * 5, vz: vz * 0.9, life: 1.6, spin: (Math.random() - 0.5) * 16 });
+  }
+  private warns: { m: THREE.Mesh; at: number; secs: number }[] = [];
+  /** The red circle where the Colossus's fists will land. */
+  warn(x: number, y: number, z: number, r: number, secs: number) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.3, depthWrite: false }));
+    const rim = new THREE.Mesh(new THREE.RingGeometry(r * 0.94, r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.95, depthWrite: false }));
+    m.position.set(x, y + 0.08, z); rim.position.y = 0.02;
+    m.add(rim);
+    this.scene.add(m);
+    this.warns.push({ m, at: this.time, secs });
+  }
+  private monsterFrame(dt: number) {
+    for (const f of this.flung) {
+      f.life -= dt; f.vy -= 22 * dt;
+      f.o.position.x += f.vx * dt; f.o.position.y += f.vy * dt; f.o.position.z += f.vz * dt;
+      f.o.rotation.x += f.spin * dt; f.o.rotation.z += f.spin * 0.6 * dt;
+      if (f.life <= 0) this.scene.remove(f.o);
+    }
+    this.flung = this.flung.filter((f) => f.life > 0);
+    for (const w of this.warns) {
+      const k = (this.time - w.at) / w.secs;
+      (w.m.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.45 * k + 0.1 * Math.sin(this.time * 24);
+      if (k >= 1) { this.scene.remove(w.m); w.m.traverse((o) => { const q = o as THREE.Mesh; q.geometry.dispose(); (q.material as THREE.Material).dispose(); }); }
+    }
+    this.warns = this.warns.filter((w) => this.time - w.at < w.secs);
   }
 
   // ---------- zombies ----------
@@ -122,6 +169,7 @@ export class View {
     if (!t) { t = bakeRig(buildZombie(KINDS[kind], ((id % VARIANTS) + 0.5) / VARIANTS)); this.templates.set(key, t); }
     const r = cloneRig(t);
     if (kind === ZK.giant) r.root.scale.setScalar(1.7);
+    if (kind === ZK.colossus) r.root.scale.setScalar(3.4);
     if (modOn('bigheads')) r.head.scale.multiplyScalar(1.8);
     return r;
   }
@@ -136,7 +184,7 @@ export class View {
         const rig = this.zombieRig(kind, id);
         rig.root.position.set(x, y, z);
         const bar = healthBar(1);
-        bar.position.y = kind === ZK.giant ? 2.05 : kind === ZK.brute ? 2.8 : 2.05;
+        bar.position.y = kind >= ZK.giant ? 2.05 : kind === ZK.brute ? 2.8 : 2.05;
         if (kind === ZK.giant) bar.scale.set(0.8 / 1.7 * 2, 0.1 / 1.7 * 2, 1);
         rig.root.add(bar);
         if (elite) {
@@ -162,7 +210,7 @@ export class View {
         (v.bar.material as THREE.SpriteMaterial).map?.dispose(); v.bar.material.dispose();
         v.rig.root.remove(v.bar); v.rig.root.add(nb); v.bar = nb;
       }
-      v.bar.visible = hp < 100;
+      v.bar.visible = hp < 100 && kind !== ZK.colossus; // the Colossus has a big one at the top of the screen
     }
     for (const [id, v] of this.zombies) {
       if (!v.seen) { this.scene.remove(v.rig.root); this.zombies.delete(id); continue; }
@@ -278,6 +326,7 @@ export class View {
   /** Over the shoulder: behind you, a little up and to the right. */
   frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number }) {
     this.time += dt;
+    this.monsterFrame(dt);
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     const eye = new THREE.Vector3(cam.x - fz * 0.85, cam.y + 1.6, cam.z + fx * 0.85);
