@@ -3,6 +3,7 @@ import {
   BARREL, BUSH, CRATE, FENCE, FLOWERS, GRASS, HAY, LOG, PAD, PLAZA, PUMPKIN, ROAD, STONE, TREE, WALL, WATER,
   canSee, sightPolygon, type GameMap,
 } from './map';
+import { modOn } from '../../hub/mods/state';
 import { CHARACTERS, ECHO, HIDER, MOSS, SEEKER, SPOOK, VIEW, WATCH, type Decoy, type P, type Phase } from './sim';
 
 export interface Look { name: string; color: string; ch: number; }
@@ -18,6 +19,8 @@ export interface View {
   time: number;
   particles: Particle[];
   cam: { x: number; y: number };
+  gems: number[][];
+  /** Everybody shows until this host time (Advanced mode's radar). */ radar: number;
 }
 
 const TAU = Math.PI * 2;
@@ -34,6 +37,8 @@ export function canSeePlayer(v: View, o: P) {
   if (o.role === WATCH) return me.role === WATCH;
   if (!fog) return true;
   if (o.role === me.role) return true;
+  if (v.time < v.radar && v.phase === 'seek') return true;
+  if (me.role === SEEKER && modOn('xray') && v.phase === 'seek') return true;
   if (me.role === SEEKER && o.ch === SPOOK && v.time < o.ab) return false;
   if (me.role === SEEKER && v.phase === 'hide') return false;
   return canSee(v.map, me.x, me.y, o.x, o.y, VIEW);
@@ -124,6 +129,20 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     house(ctx, px(h.x), py(h.y), h.w * S, h.h * S, h.roof, S);
   }
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m.tiles[y * m.w + x] === TREE) treeTop(ctx, px(x), py(y), S, x, y);
+
+  // Advanced mode: gems shine through the dark, and the radar sweeps over everything
+  for (const [gx, gy] of v.gems) {
+    const X = px(gx), Y = py(gy) + Math.sin(v.time * 3 + gx) * S * 0.08;
+    if (X < -S || X > W + S || Y < -S || Y > H + S) continue;
+    ctx.fillStyle = 'rgba(120,230,255,.28)'; ctx.beginPath(); ctx.arc(X, Y, S * (0.42 + 0.05 * Math.sin(v.time * 5)), 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5fe0ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(X, Y - S * 0.27); ctx.lineTo(X + S * 0.22, Y - S * 0.05); ctx.lineTo(X, Y + S * 0.27); ctx.lineTo(X - S * 0.22, Y - S * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (v.time < v.radar) {
+    const k = 1 - ((v.radar - v.time) % 1);
+    ctx.strokeStyle = `rgba(110,255,150,${0.7 * (1 - k)})`; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, k * Math.hypot(W, H) / 2, 0, TAU); ctx.stroke();
+  }
 
   // names and hearts on top
   ctx.textAlign = 'center';
