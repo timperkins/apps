@@ -1,6 +1,6 @@
 // The jungle track: the same seed builds the same track on every device, so everyone races the same course.
 
-import type { Stage } from '../../../shared/levels';
+import type { Stage } from '../../src/levels';
 
 export interface DinoLevel extends Stage {
   /** Where the finish line is, in world units. 10 world units = 1 metre. */
@@ -25,11 +25,11 @@ export const LEVELS: DinoLevel[] = [
   { name: 'Wings at dawn', note: 'Pterosaurs fly low. Stay on the ground under them.', mood: 'dawn', finish: 14500, hard: 0.2, ground: 'grass', trees: 'pine', river: 'water', flyers: 0.2 },
   { name: 'The big hunter', note: 'A giant rex is after you. ROAR when it gets close!', mood: 'dusk', finish: 15000, hard: 0.2, ground: 'dirt', trees: 'broad', river: 'water', chase: 0.95 },
   { name: 'Desert bones', note: 'A sandstorm, big boulders and more wings.', mood: 'sand', finish: 16000, hard: 0.35, ground: 'sand', trees: 'palm', river: 'water', flyers: 0.14 },
-  { name: 'Volcano road', note: 'Rivers of lava, and rocks falling from the sky.', mood: 'embers', finish: 16500, hard: 0.35, ground: 'lava', trees: 'pine', river: 'lava', meteors: 0.2 },
+  { name: 'Volcano road', note: 'Rivers of lava. Don\'t fall in!', mood: 'embers', finish: 16500, hard: 0.35, ground: 'lava', trees: 'pine', river: 'lava', rivers: 0.2 },
   { name: 'Ice age', note: 'A blizzard and freezing water.', mood: 'blizzard', finish: 17500, hard: 0.5, ground: 'snow', trees: 'snowpine', river: 'ice', rivers: 0.12, flyers: 0.1 },
   { name: 'Night stampede', note: 'The hunter is back, and it is dark.', mood: 'night', finish: 18000, hard: 0.5, ground: 'grass', trees: 'broad', river: 'water', chase: 0.98, flyers: 0.1 },
-  { name: 'Meteor storm', note: 'The sky is falling. Keep jumping!', mood: 'storm', finish: 19000, hard: 0.6, ground: 'dirt', trees: 'pine', river: 'water', meteors: 0.3, flyers: 0.08 },
-  { name: 'King Rex', note: 'Outrun the king through fire, wings and falling rocks.', mood: 'embers', finish: 21000, hard: 0.65, ground: 'lava', trees: 'pine', river: 'lava', meteors: 0.14, flyers: 0.1, rivers: 0.05, chase: 1 },
+  { name: 'Thunder run', note: 'A huge storm, wide rivers and low wings.', mood: 'storm', finish: 19000, hard: 0.6, ground: 'dirt', trees: 'pine', river: 'water', rivers: 0.2, flyers: 0.16 },
+  { name: 'King Rex', note: 'Outrun the king through fire, wings and lava.', mood: 'embers', finish: 21000, hard: 0.65, ground: 'lava', trees: 'pine', river: 'lava', flyers: 0.14, rivers: 0.15, chase: 1 },
 ];
 
 /** The level being raced. */

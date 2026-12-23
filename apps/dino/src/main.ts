@@ -516,6 +516,7 @@ app.innerHTML = `
     </label>
     <button id="play" class="primary">Play</button>
     <button id="battleOpen" class="primary battle">⚔️ Dino battle</button>
+    <button id="raceOpen" class="primary race">🏁 Jungle race</button>
     <button id="joinOpen" class="ghost">👥 Join a friend's game</button>
     <ul class="how">
       <li>Chomp humans to get ${MEAT_PIC}</li>
@@ -4137,6 +4138,9 @@ function renderBattle(keepTitle = false): void {
 $<HTMLSelectElement>('battleMap').innerHTML = `<option value="-1">Surprise me</option>${MAPS.map((m, i) => `<option value="${i}">${m.name}</option>`).join('')}`;
 $('battleMap').addEventListener('change', () => (mapNo = Math.max(0, Number($<HTMLSelectElement>('battleMap').value))));
 $('battleOpen').addEventListener('click', openBattle);
+$('raceOpen').addEventListener('click', () => (location.href = './race/' + (new URLSearchParams(location.search).get('net') === 'tabs' ? '?net=tabs' : '')));
+// Races pay into the saved hunt, so a page the browser kept from before the race has to load it again.
+addEventListener('pageshow', (e) => e.persisted && location.reload());
 $('battleGo').addEventListener('click', startBattle);
 $('battleBack').addEventListener('click', () => {
   location.href = location.pathname; // the hunt loads again just as it was saved

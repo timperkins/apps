@@ -69,6 +69,14 @@ All the numbers are in `RULES` at the top of `src/main.ts`.
 
 Battles run on the same host and guest connection as the hunt. The hunt is saved before a battle and isn't touched while it runs; leaving a battle reloads the page. The numbers are in `BATTLE` in `src/main.ts`.
 
+## Jungle race
+
+`race/` is a second page, served at `dino.trom.dev/race/` and opened from "Jungle race" on the title screen. It used to be its own ROG game, Dino Race. Ride one of four dinos over logs, rocks and rivers to the finish line, over 10 levels, solo or against up to 8 friends (each on their own phone, with a 4-letter code or a QR code). 4 fruit fill the ROAR button. There are no meteors.
+
+- Finishing pays coins into the saved hunt: 50 on level 1 and 25 more for each level after it (`race/src/pay.ts`).
+- The track is built from a seed (`race/src/track.ts`), so everyone in a race runs the same course. The host's device runs the room (`race/src/net.ts`).
+- Testing: `?net=tabs` lets tabs on one computer race, and `?test` puts the race on `window.race`.
+
 Guesses where the papers didn't say: the second and third morphs also cost 500, morph 2 does 15 damage, meat on the ground disappears after a minute, 12% of humans are extra strong, the barrier breaks after 25 hits, turrets cost 150 coins (up to 8) and their fire gets hotter on harder maps, and strong and gold humans drop extra meat.
 
 With `?debug`, `__dino.wave()` starts the next wave now and `__dino.nextMap()` skips to the next map and `__dino.boss()` calls the boss. `__dino.roar()` fills the meter, `__dino.wild()` starts the land's disaster and `__dino.setClock(100)` makes it night.

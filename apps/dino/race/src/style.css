@@ -461,3 +461,11 @@ input {
     opacity: 0.55;
   }
 }
+
+a.home {
+  display: block;
+  margin-top: 10px;
+  color: #fff;
+  text-align: center;
+  text-decoration: none;
+}

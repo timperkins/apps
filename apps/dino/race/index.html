@@ -6,12 +6,12 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <title>Dino Race</title>
+    <title>Dino Roar: Jungle race</title>
     <meta name="description" content="Ride a dinosaur and race up to 8 friends through the jungle." />
     <meta name="theme-color" content="#173a1c" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Dino Race" />
+    <meta name="apple-mobile-web-app-title" content="Dino Roar" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦖</text></svg>" />
   </head>
   <body>
@@ -33,7 +33,8 @@
     <section id="title" class="screen">
       <div class="panel">
         <div class="logo">🦖🌴</div>
-        <h1>DINO<span>RACE</span></h1>
+        <h1>DINO<span>ROAR</span></h1>
+        <h2>Jungle race</h2>
         <p class="tag">Ride a dinosaur through the jungle. First one to the finish line wins!</p>
         <label class="name">Your name <input id="name" maxlength="12" autocomplete="off" /></label>
         <div class="dinos" id="dinos"></div>
@@ -47,6 +48,7 @@
         <p id="title-msg" class="msg"></p>
         <p class="help">Your dino runs by itself. Tap JUMP to hop over logs, rocks and rivers (hold it to jump higher). Mud slows you down. Grab 4 fruit 🍌 and tap ROAR to stampede through everything! Keys: space to jump, R to roar.</p>
         <p id="best" class="help"></p>
+        <a class="small home" href="../">🦖 Back to Dino Roar</a>
       </div>
     </section>
 
@@ -75,6 +77,6 @@
       </div>
     </section>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

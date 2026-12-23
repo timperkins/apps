@@ -1,10 +1,11 @@
-import { realize } from '../../../shared/icons';
-import { Campaign } from '../../../shared/levels';
+import { realize } from '../../src/icons';
+import { Campaign } from '../../src/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { DINOS, Race, bindTouch, drawDinoPreview, type DinoKind, type Outcome, type Racer, type Snap } from './game';
 import { FINISH, LEVELS, setLevel } from './track';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
+import { payHunt } from './pay';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
 // Screens and the room: solo, hosting (your device runs the room), or joining a friend's room.
@@ -401,6 +402,10 @@ function finish(res: [number, Outcome][]) {
   msg(mode === 'guest' ? 'Waiting for the host to start the next race…' : '', 'res-msg');
   // finishing opens the next level, and the button goes straight there
   const more = mine?.finished ? campaign.win(playing) : false;
+  if (mine?.finished) {
+    const paid = payHunt(playing);
+    if (paid) msg(`+${paid} coins for your hunt!${mode === 'guest' ? ' Waiting for the host…' : ''}`, 'res-msg');
+  }
   $('again').textContent = more ? '🦖 Next level' : '🦖 Race again';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
@@ -490,7 +495,7 @@ $('start').onclick = () => {
 $('share').onclick = async () => {
   const url = shareUrl();
   try {
-    if (navigator.share) await navigator.share({ title: 'Dino Race', text: 'Race me through the jungle on a dinosaur!', url });
+    if (navigator.share) await navigator.share({ title: 'Dino Roar', text: 'Race me through the jungle on a dinosaur!', url });
     else {
       await navigator.clipboard.writeText(url);
       $('share').textContent = 'Copied!';

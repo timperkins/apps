@@ -26,7 +26,6 @@ Served from this site, in `games/<name>/`:
 - Zombie Farm: `games/zombie-farm/`
 - Underwater City: `games/underwater-city/`
 - Space Restaurant: `games/space-restaurant/`
-- Dino Race: `games/dino-race/`
 - Monster Truck Smash: `games/monster-truck-smash/`
 - Bug Battle: `games/bug-battle/`
 - Skate Park: `games/skate-park/`
