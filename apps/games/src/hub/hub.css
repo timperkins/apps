@@ -175,6 +175,21 @@
 }
 .cards.hub-cat-cards.tall { grid-template-rows: repeat(2, auto); }
 
+/* Tim: a row of games you like on top, then a row of games you've played. A heart on every card, and ✕ takes one out. */
+.launcher { overflow-anchor: none; } /* redrawTop() in main.ts keeps your place itself */
+.hub-toprows { margin-bottom: 16px; }
+.hub-toprows[hidden] { display: none; }
+.hub-like-tip { margin: 0 0 16px; color: #f3d6b3; font-size: 15px; font-weight: 600; }
+.card-btns { position: absolute; top: 8px; left: 8px; display: flex; gap: 5px; }
+.card-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff6e6; color: #3a2416;
+  font-size: 16px; font-weight: 800; line-height: 1; box-shadow: 0 2px 0 #3a2416; cursor: pointer; user-select: none; transition: transform .1s; }
+.card-btn:hover, .card-btn:focus-visible { transform: scale(1.12); outline: none; }
+.card-btn:focus-visible { box-shadow: 0 0 0 3px #e3602f; }
+@media (max-width: 560px) {
+  .card-btns { top: 4px; left: 4px; gap: 3px; }
+  .card-btn { width: 28px; height: 28px; font-size: 14px; }
+}
+
 /* Tim's page: R + U shows the open game's rules (src/hub/rules.ts). */
 .rules-dim { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10,8,20,.65); display: grid; place-items: center; padding: 16px;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
@@ -273,3 +288,21 @@
 .msg-foot { display: flex; align-items: center; gap: 14px; color: #fff; font: 800 18px system-ui, sans-serif; }
 @keyframes msg-in { from { opacity: 0; } }
 @keyframes msg-bounce { from { transform: scale(.3); opacity: 0; } }
+
+/* Tim: comments about each game (src/hub/comments/) */
+.cmt-form { display: grid; gap: 8px; }
+.cmt-form textarea { font: inherit; font-size: 16px; font-weight: 600; padding: 10px 12px; border-radius: 12px; border: 3px solid #3a2416;
+  background: #fff7ea; color: #3a2416; resize: vertical; width: 100%; box-sizing: border-box; }
+.cmt-form textarea:focus { outline: 3px solid #ffb347; }
+.cmt-send { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cmt-status { margin: 8px 0 0; color: #ffe3a0; font-weight: 700; }
+.rules-card .cmt-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.rules-card .cmt-list:empty { display: none; }
+.rules-card .cmt-list li { margin: 0; background: rgba(0,0,0,.22); border-radius: 12px; padding: 8px 12px; }
+.cmt-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.cmt-who { display: flex; justify-content: space-between; gap: 10px; }
+.cmt-who small { color: #e8c9a6; white-space: nowrap; }
+.cmt-more { margin-top: 12px; }
+.cmt-more[hidden] { display: none; }
+.cmt-gone li { animation: cmt-poof 1s ease-in forwards; }
+@keyframes cmt-poof { 0%, 45% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; transform: scale(1.15) rotate(-2deg); filter: blur(8px); } }

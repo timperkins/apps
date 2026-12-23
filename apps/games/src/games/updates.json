@@ -1,4 +1,13 @@
 {
+ "nest-raiders": {
+  "out": "2026-12-23",
+  "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Add Nest Raiders, an egg stealing game against three rival birds"
+   }
+  ]
+ },
  "darkness-rising": {
   "out": "2026-12-21",
   "updates": [
@@ -54,7 +63,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-22",
@@ -204,6 +214,10 @@
  "popcorn": {
   "out": "2026-12-17",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
    {
     "d": "2026-12-22",
     "t": "P.C. goes online with the butter in the middle of a round pan, real people on the same pan and bots to fill in",
@@ -436,7 +450,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-14",
@@ -689,6 +704,10 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
+   {
     "d": "2026-12-06",
     "t": "Party lobby (up to 6 join once, avatars, Choose, Join invites, Party Race)",
     "pr": 393
@@ -797,7 +816,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-22",
@@ -1041,6 +1061,10 @@
   "out": "2026-11-17",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
+   {
     "d": "2026-12-06",
     "t": "Infa grabbers and an auto buyer",
     "pr": 401
@@ -1141,7 +1165,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-02",
@@ -1238,6 +1263,10 @@
  "snatchlings": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
    {
     "d": "2026-12-05",
     "t": "Smooth multiplayer for friends (prediction, interpolation, fast lane)",
@@ -1399,6 +1428,10 @@
  "antpoculeps": {
   "out": "2026-11-27",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
    {
     "d": "2026-11-28",
     "t": "Q/W/E/R abilities every 5 levels, calmer wild ants",
@@ -1580,6 +1613,10 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Advanced mode and own mods for six more games (batch 5)"
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Puttpocalypse, an 18-hole wild mini golf game",
     "pr": 321
@@ -1671,7 +1708,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-02",
@@ -1765,7 +1803,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Advanced mode and own mods for six more games"
+    "t": "Advanced mode for six more games",
+    "pr": 603
    },
    {
     "d": "2026-12-02",

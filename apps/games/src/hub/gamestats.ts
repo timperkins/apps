@@ -3,12 +3,12 @@
 //
 // One Firestore document per game, gamestats/{gameId}: { total, day, today, ratingSum, ratingCount }.
 // "Today" is the day in Pacific time. Guests count too, so the rules allow writes without signing in,
-// but only as +1 play or one 1–5 star vote at a time (see firestore.rules).
+// but only as +1 play, one 1–5 star vote or one changed vote at a time (see firestore.rules).
 //
-// Rating once a day: kept per device in localStorage, and for profiles also in rated/{uid} so it holds
-// on every device they log in on.
-import { collection, doc, getDoc, getDocs, runTransaction, setDoc } from 'firebase/firestore';
-import { auth, db } from './firebase';
+// Rating is limited per device, whoever is logged in or playing as a guest: twice a day per game, kept in
+// localStorage. The second rating replaces the first, so you can fix one somebody else gave on your device.
+import { collection, doc, getDocs, runTransaction } from 'firebase/firestore';
+import { db } from './firebase';
 
 export interface GameNumbers {
   total: number;
@@ -27,7 +27,6 @@ export function todayKey(now = new Date()) {
 }
 
 const statsRef = (id: string) => doc(db, 'gamestats', id);
-const ratedRef = (uid: string) => doc(db, 'rated', uid);
 
 function read(raw: Partial<Doc> | undefined): Doc {
   const n = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : 0);
@@ -68,66 +67,53 @@ export async function recordPlay(id: string) {
 
 // ---------- ratings ----------
 
-type Rated = Record<string, { day: string; stars: number }>;
+/** How many times a device can rate the same game in one day. The second rating replaces the first. */
+export const RATINGS_A_DAY = 2;
+
+/** `n` is how many times the game was rated that day (missing in entries saved when the limit was one). */
+type Rated = Record<string, { day: string; stars: number; n?: number }>;
 
 function localRated(): Rated {
   try { return JSON.parse(localStorage.getItem(RATED_KEY) || '{}') as Rated; } catch { return {}; }
 }
 
-let cloudRated: Rated = {};
-let cloudUid = '';
-
-/** Loads the signed-in profile's ratings, so "rated today" holds across devices. */
-export async function loadMyRatings() {
-  const uid = auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : '';
-  if (!uid) { cloudRated = {}; cloudUid = ''; return; }
-  if (uid === cloudUid) return;
-  try {
-    const snap = await getDoc(ratedRef(uid));
-    cloudRated = (snap.data() as Rated | undefined) ?? {};
-    cloudUid = uid;
-  } catch (err) {
-    console.warn('[hub] loading ratings failed', err);
-  }
-}
-
-/** The stars this device or profile gave a game today, or 0 if it can still be rated today. */
-export function ratedToday(id: string): number {
-  const day = todayKey();
+/** The stars this device gave a game today (0 if none) and how many more times it can rate it today. */
+export function ratedToday(id: string): { stars: number; left: number } {
   const l = localRated()[id];
-  if (l?.day === day) return l.stars;
-  const c = cloudUid && auth.currentUser?.uid === cloudUid ? cloudRated[id] : undefined;
-  if (c?.day === day) return c.stars;
-  return 0;
+  if (l?.day !== todayKey()) return { stars: 0, left: RATINGS_A_DAY };
+  return { stars: l.stars, left: Math.max(0, RATINGS_A_DAY - (l.n ?? 1)) };
 }
 
-/** Gives a game 1–5 stars. Returns an error to show, or null if it worked. */
+const saving = new Set<string>();
+
+/** Gives a game 1–5 stars, or changes the stars this device gave it today. Returns an error to show, or null if it worked. */
 export async function rate(id: string, stars: number): Promise<string | null> {
   const s = Math.round(stars);
   if (!(s >= 1 && s <= 5)) return 'Pick 1 to 5 stars.';
-  if (ratedToday(id)) return 'You already rated this game today. Come back tomorrow!';
+  const { stars: before, left } = ratedToday(id);
+  if (!left) return `This device already rated this game ${RATINGS_A_DAY} times today. Come back tomorrow!`;
+  if (s === before || saving.has(id)) return null; // same stars again, or a double tap: don't use up a rating
+  saving.add(id);
   const day = todayKey();
   const ref = statsRef(id);
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       const d = read(snap.data() as Partial<Doc> | undefined);
-      const next: Doc = { ...d, ratingSum: d.ratingSum + s, ratingCount: d.ratingCount + 1 };
+      const next: Doc = before && d.ratingCount
+        ? { ...d, ratingSum: d.ratingSum - before + s }
+        : { ...d, ratingSum: d.ratingSum + s, ratingCount: d.ratingCount + 1 };
       tx.set(ref, next);
       cache?.set(id, shown(next));
     });
   } catch (err) {
     console.warn('[hub] rating failed', err);
     return "Couldn't save your rating. Check the internet and try again.";
+  } finally {
+    saving.delete(id);
   }
   const local = localRated();
-  local[id] = { day, stars: s };
+  local[id] = { day, stars: s, n: RATINGS_A_DAY - left + 1 };
   try { localStorage.setItem(RATED_KEY, JSON.stringify(local)); } catch { /* ignore */ }
-  const u = auth.currentUser;
-  if (u && !u.isAnonymous) {
-    cloudRated[id] = { day, stars: s };
-    cloudUid = u.uid;
-    void setDoc(ratedRef(u.uid), { [id]: { day, stars: s } }, { merge: true }).catch((err) => console.warn('[hub] saving rating failed', err));
-  }
   return null;
 }

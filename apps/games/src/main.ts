@@ -5,6 +5,7 @@ import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
 import { GAMES } from './games/registry';
 import { MORE_LABEL, ROWS } from './launcher/rows';
+import { isLiked, markPlayed, takeOut, toggleLike, topRows } from './launcher/mylists';
 import type { GameEntry } from './games/types';
 import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
@@ -19,6 +20,7 @@ import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, startMessages } from './hub/messages';
+import { openComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
 
@@ -69,14 +71,40 @@ function shuffle<T>(list: T[]): T[] {
 /** Tim's page: a visible O-coins counter before choosing a game. A later page says O-coins should not come from Booty Man. */
 const ocoinsPill = () => `<span class="hub-ocoins" title="${OCOIN_NAME}">${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}</span>`;
 
-const card = (g: GameEntry) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
+/** The heart on every card; in the two top rows there's also a ✕ to take the game out. */
+const heartHtml = (id: string) => {
+  const on = isLiked(id);
+  const label = on ? 'Stop liking this game' : 'Like: put this game in the top row';
+  return `<span class="card-btn card-like${on ? ' on' : ''}" data-like role="button" tabindex="0" aria-pressed="${on}" aria-label="${label}" title="${label}">${on ? '❤️' : '🤍'}</span>`;
+};
+const OUT_HTML = '<span class="card-btn" data-out role="button" tabindex="0" aria-label="Take out of the top rows" title="Take out of the top rows">✕</span>';
+
+const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
   <div class="card-art">${g.art}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
-  <div class="card-dates">${datesHtml(g.id)}</div>
+  <div class="card-dates">${datesHtml(g.id)}<button class="card-more" data-comments type="button" aria-label="Comments about this game">💬 Comments</button></div>
   <div class="card-nums">${numsHtml(g.id)}</div>
   <div class="card-stars">${starsHtml(g.id)}</div>
+  <div class="card-btns"><span class="card-heart">${heartHtml(g.id)}</span>${inTopRow ? OUT_HTML : ''}</div>
   <span class="play">Play</span>
 </a>`;
+
+const rowHtml = (label: string, cards: string, opts: { tall?: boolean; row?: string } = {}) => `<section class="hub-cat"${opts.row ? ` data-row="${opts.row}"` : ''}>
+    <h3>${label}</h3>
+    <div class="hub-cat-wrap">
+      <button class="hub-cat-arrow left" data-scroll="-1" aria-label="Scroll left" hidden>‹</button>
+      <div class="cards hub-cat-cards${opts.tall ? ' tall' : ''}">${cards}</div>
+      <button class="hub-cat-arrow right" data-scroll="1" aria-label="Scroll right">›</button>
+    </div>
+  </section>`;
+
+/** Tim: games you like in the top row, games you've played in the second. They stay in their own rows below too. */
+function topRowsHtml() {
+  const { liked, played } = topRows(GAMES.map((g) => g.id));
+  const cards = (ids: string[]) => ids.map((id) => card(GAMES.find((g) => g.id === id)!, true)).join('');
+  return (liked.length ? rowHtml('❤️ Games you like', cards(liked), { row: 'liked' }) : '<p class="hub-like-tip">Tap 🤍 on a game to put it in a row up here.</p>')
+    + (played.length ? rowHtml('🕹️ Played before', cards(played), { row: 'played' }) : '');
+}
 
 /** Owen's pages: games in labeled rows by kind, each a grid of tiles (two tall when there are lots) that scrolls sideways with an arrow. Shuffled inside each row. */
 function rowsHtml() {
@@ -84,14 +112,8 @@ function rowsHtml() {
   const listed = new Set(ROWS.flatMap((r) => r.ids));
   const rows = ROWS.map((r) => ({ label: r.label, games: r.ids.map((id) => byId.get(id)).filter((g): g is GameEntry => !!g) }));
   rows.push({ label: MORE_LABEL, games: GAMES.filter((g) => !listed.has(g.id)) });
-  return rows.filter((r) => r.games.length).map((r) => `<section class="hub-cat">
-    <h3>${r.label}</h3>
-    <div class="hub-cat-wrap">
-      <button class="hub-cat-arrow left" data-scroll="-1" aria-label="Scroll left" hidden>‹</button>
-      <div class="cards hub-cat-cards${r.games.length > 6 ? ' tall' : ''}">${shuffle(r.games).map(card).join('')}</div>
-      <button class="hub-cat-arrow right" data-scroll="1" aria-label="Scroll right">›</button>
-    </div>
-  </section>`).join('');
+  return rows.filter((r) => r.games.length)
+    .map((r) => rowHtml(r.label, shuffle(r.games).map((g) => card(g)).join(''), { tall: r.games.length > 6 })).join('');
 }
 
 /** Shows each row's arrows only when there's more to see that way. */
@@ -102,20 +124,26 @@ function wireRows(board: HTMLElement) {
     wrap.querySelector<HTMLElement>('.left')!.hidden = strip.scrollLeft <= 4;
     wrap.querySelector<HTMLElement>('.right')!.hidden = strip.scrollLeft >= max - 4;
   };
-  const strips = [...board.querySelectorAll<HTMLElement>('.hub-cat-cards')];
-  strips.forEach((s) => {
-    s.addEventListener('scroll', () => update(s), { passive: true });
-    update(s);
-  });
+  // The top rows are redrawn when a game is liked or taken out, so look the rows up each time.
+  const strips = () => [...board.querySelectorAll<HTMLElement>('.hub-cat-cards')];
+  const ro = new ResizeObserver(() => strips().forEach(update));
+  const wire = () => {
+    ro.disconnect();
+    strips().forEach((s) => { update(s); ro.observe(s); });
+  };
+  wire();
+  // Scroll events don't bubble, but they can be caught on the way down.
+  board.addEventListener('scroll', (e) => {
+    const s = e.target as HTMLElement;
+    if (s.classList?.contains('hub-cat-cards')) update(s);
+  }, { capture: true, passive: true });
   board.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-scroll]');
     if (!b) return;
     const strip = b.parentElement!.querySelector<HTMLElement>('.hub-cat-cards')!;
     strip.scrollBy({ left: Number(b.dataset.scroll) * strip.clientWidth * 0.85, behavior: 'smooth' });
   });
-  const ro = new ResizeObserver(() => strips.forEach(update));
-  strips.forEach((s) => ro.observe(s));
-  return () => strips.forEach(update);
+  return wire;
 }
 
 // ---------- Tim's page: game count, plays, ratings and search suggestions ----------
@@ -126,6 +154,12 @@ function gameCount() {
   const titles = new Set(GAMES.map((g) => norm(g.title)));
   const inside = GAMES.flatMap((g) => g.subGames ?? []).filter((t) => !titles.has(norm(t)));
   return GAMES.length + inside.length;
+}
+
+/** "100+" once there are more than 100 games, then "125+", "150+" and so on. Up to 100 it's the exact number. */
+function gameCountLabel() {
+  const n = gameCount();
+  return n > 100 ? `${Math.floor((n - 1) / 25) * 25}+` : `${n}`;
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
@@ -139,13 +173,14 @@ function numsHtml(id: string) {
 
 function starsHtml(id: string) {
   const n = gamestats.cached(id);
-  const mine = gamestats.ratedToday(id);
+  const { stars: mine, left } = gamestats.ratedToday(id);
   const avg = n && n.ratingCount ? n.ratingSum / n.ratingCount : 0;
   const lit = mine || Math.round(avg);
   const stars = [1, 2, 3, 4, 5].map((i) =>
-    `<span class="star${i <= lit ? ' on' : ''}" ${mine ? '' : `data-star="${i}" role="button" tabindex="0" aria-label="Rate ${i} star${i > 1 ? 's' : ''}"`}>★</span>`).join('');
-  const label = !statsLoaded ? '' : mine ? `You gave ${mine}★ today` : n?.ratingCount ? `${avg.toFixed(1)} (${fmt(n.ratingCount)})` : 'Rate it!';
-  return `<span class="stars${mine ? ' done' : ''}" title="${mine ? 'You can rate again tomorrow' : 'Tap a star to rate (once a day)'}">${stars}</span><small>${label}</small>`;
+    `<span class="star${i <= lit ? ' on' : ''}" ${left ? `data-star="${i}" role="button" tabindex="0" aria-label="Rate ${i} star${i > 1 ? 's' : ''}"` : ''}>★</span>`).join('');
+  const label = !statsLoaded ? '' : mine ? `You gave ${mine}★ today${left ? ' (tap to change)' : ''}` : n?.ratingCount ? `${avg.toFixed(1)} (${fmt(n.ratingCount)})` : 'Rate it!';
+  const tip = !left ? 'This device can rate again tomorrow' : mine ? 'Tap a star to change your rating (one more time today)' : 'Tap a star to rate (twice a day on each device)';
+  return `<span class="stars${left ? '' : ' done'}" title="${tip}">${stars}</span><small>${label}</small>`;
 }
 
 function redrawStats(board: HTMLElement) {
@@ -212,13 +247,18 @@ function launcher() {
       <button class="hub-btn ghost small" data-a="settings">⚙️ Settings</button>
       <button class="hub-btn ghost small" data-a="credits">Credits</button>
     </div>
-    <p class="hub-count">${gameCount()} games</p>
+    <p class="hub-count">${gameCountLabel()} games</p>
     <div class="hub-online" hidden></div>
+    <div class="hub-toprows">${topRowsHtml()}</div>
     <div class="hub-rows">${rowsHtml()}</div>
     <p class="hub-none" hidden>No games match that.</p>`;
   const search = board.querySelector<HTMLInputElement>('.hub-search')!;
+  const rowsEl = board.querySelector<HTMLElement>('.hub-rows')!;
+  const topRowsEl = board.querySelector<HTMLElement>('.hub-toprows')!;
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
+    // Searching looks through the rows by kind, which have every game, so nothing shows up twice.
+    topRowsEl.hidden = !!q;
     // Tim's page: the secret code 32123 shows how many devices are on the games right now
     const secret = q === SECRET_CODE;
     if (secret !== !!stopOnline) {
@@ -226,18 +266,18 @@ function launcher() {
       stopOnline = secret ? showOnline(board.querySelector<HTMLElement>('.hub-online')!) : null;
     }
     if (secret) {
-      board.querySelectorAll<HTMLElement>('.card, .hub-cat').forEach((c) => { c.hidden = true; });
+      rowsEl.querySelectorAll<HTMLElement>('.card, .hub-cat').forEach((c) => { c.hidden = true; });
       board.querySelector<HTMLElement>('.hub-none')!.hidden = true;
       updateRows();
       return;
     }
     let shown = 0;
-    board.querySelectorAll<HTMLElement>('.card').forEach((c) => {
+    rowsEl.querySelectorAll<HTMLElement>('.card').forEach((c) => {
       const hit = !q || c.dataset.q!.includes(q);
       c.hidden = !hit;
       if (hit) shown++;
     });
-    board.querySelectorAll<HTMLElement>('.hub-cat').forEach((r) => {
+    rowsEl.querySelectorAll<HTMLElement>('.hub-cat').forEach((r) => {
       r.hidden = !r.querySelector('.card:not([hidden])');
     });
     board.querySelector<HTMLElement>('.hub-none')!.hidden = shown > 0;
@@ -248,6 +288,30 @@ function launcher() {
   wireNameBox(board);
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
   board.querySelector('[data-a="settings"]')!.addEventListener('click', showSettings);
+  /** Redraws the two top rows and the hearts, keeping `anchor` where it is on the screen. */
+  const redrawTop = (anchor?: HTMLElement) => {
+    const before = anchor?.getBoundingClientRect().top ?? 0;
+    const scrolled = new Map([...topRowsEl.querySelectorAll<HTMLElement>('[data-row]')].map((r) => [r.dataset.row, r.querySelector('.hub-cat-cards')!.scrollLeft]));
+    topRowsEl.innerHTML = topRowsHtml();
+    topRowsEl.querySelectorAll<HTMLElement>('[data-row]').forEach((r) => { r.querySelector('.hub-cat-cards')!.scrollLeft = scrolled.get(r.dataset.row) ?? 0; });
+    rowsEl.querySelectorAll<HTMLElement>('.card').forEach((c) => { c.querySelector('.card-heart')!.innerHTML = heartHtml(c.dataset.id!); });
+    updateRows();
+    if (anchor?.isConnected) window.scrollBy(0, anchor.getBoundingClientRect().top - before);
+  };
+  /** The heart and ✕ sit inside the card's link, so stop them from opening the game. Returns whether one was pressed. */
+  const onListButton = (e: Event) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-like], [data-out]');
+    if (!b) return false;
+    if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return true;
+    e.preventDefault();
+    const c = b.closest<HTMLElement>('.card')!;
+    if (b.hasAttribute('data-out')) takeOut(c.dataset.id!);
+    else toggleLike(c.dataset.id!);
+    redrawTop(c);
+    // The heart that was pressed got redrawn: keep the keyboard on the new one.
+    if (e instanceof KeyboardEvent && c.isConnected) c.querySelector<HTMLElement>('[data-like]')?.focus({ preventScroll: true });
+    return true;
+  };
   // Tapping a star rates the game (the stars sit inside the card's link, so stop it from opening the game).
   const onStar = async (e: Event) => {
     const star = (e.target as HTMLElement).closest<HTMLElement>('[data-star]');
@@ -261,10 +325,11 @@ function launcher() {
     redrawStats(board);
   };
   board.addEventListener('click', (e) => {
+    if (onListButton(e)) return;
     // Tim's Zombie Invasion message: Shift+click a game to host it right away instead of joining someone
     // (a plain Shift+click on a link would open a new window instead).
     const shiftCard = (e as MouseEvent).shiftKey ? (e.target as HTMLElement).closest<HTMLAnchorElement>('a.card') : null;
-    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],.card-stars')) {
+    if (shiftCard && !(e.target as HTMLElement).closest('[data-more],[data-comments],.card-stars')) {
       e.preventDefault();
       markForceHost(shiftCard.dataset.id!);
       location.hash = shiftCard.dataset.id!;
@@ -279,22 +344,32 @@ function launcher() {
       if (g) showUpdates(g.id, g.title);
       return;
     }
+    // Tim: comments about each game. This button is inside the card's link as well.
+    const say = (e.target as HTMLElement).closest<HTMLElement>('[data-comments]');
+    if (say) {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = GAMES.find((x) => x.id === say.closest<HTMLElement>('.card')!.dataset.id);
+      if (g) openComments(g.id, g.title);
+      return;
+    }
     if ((e.target as HTMLElement).closest('.card-stars')) e.preventDefault();
     void onStar(e);
   });
   board.addEventListener('keydown', (e) => {
+    if (onListButton(e)) return;
     if ((e.target as HTMLElement).closest('[data-star]')) void onStar(e);
   });
-  void Promise.all([gamestats.loadAll(), gamestats.loadMyRatings()])
+  void gamestats.loadAll()
     .then(() => { statsLoaded = true; })
     .catch((err) => console.warn('[hub] loading play counts failed', err))
     .finally(() => { if (board.isConnected) redrawStats(board); });
   refresh = () => {
+    redrawTop(rowsEl);
     board.querySelector('.hub-top-coins')!.innerHTML = ocoinsPill();
     board.querySelector('.hub-top-me')!.innerHTML = topBar();
     const nameIn = board.querySelector<HTMLInputElement>('.hub-namebox input');
     if (nameIn) nameIn.placeholder = namePlaceholder();
-    void gamestats.loadMyRatings().then(() => { if (board.isConnected) redrawStats(board); });
   };
 }
 
@@ -457,6 +532,7 @@ async function route() {
       },
     });
     setRulesGame(entry);
+    markPlayed(entry.id);
     void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);

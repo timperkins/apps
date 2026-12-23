@@ -264,6 +264,64 @@ export const EXTRAS: Record<string, GameExtras> = {
     ],
     advanced: ['Pick a power card after every lap', 'Grab coins to zap the car in front', 'The 👑 Thunder King is faster and zaps back: drift to dodge'],
   },
+  snatchlings: {
+    mods: [
+      p('god', '😇', 'Can’t be bonked', 'Nobody can bonk you.'), p('mega', '🥊', 'Mega bonk', 'Bonk from far away, again and again.'),
+      p('quick', '👟', 'Super quick', 'Run more than half again as fast.'), rich, sleepy('snatchers'),
+      p('arms', '💪', 'Strong arms', 'Carrying doesn’t slow you down.'),
+      p('door', '🚪', 'Iron door', 'Your door is always locked.'),
+      p('lucky', '🍀', 'Lucky parade', 'Rare snatchlings walk by much more often.'),
+    ],
+    advanced: ['Pick a power card as your base earns more and more', 'A golden rush brings rare snatchlings again and again', 'Bonk the 👑 Snatch King for a bag of cash'],
+  },
+  popcorn: {
+    mods: [
+      p('god', '😇', 'Can’t pop', 'Nothing can hurt you.'), p('quick', '⚡', 'Power, power, power', 'Your power is ready almost right away.'),
+      p('zoom', '👟', 'Super quick', 'Move half again as fast.'), p('sleepy', '😴', 'Sleepy pan', 'Everything flies half as fast.'),
+      p('tiny', '🤏', 'Tiny kernel', 'You are half the size.'),
+      p('hearts', '💖', 'Five hearts', 'Start with five hearts.'),
+    ],
+    advanced: ['Pick a power card after every stage', 'Every stage borrows tricks from the next one', 'Grab the 🌽 golden corn to clear the pan around you'],
+  },
+  puttpocalypse: {
+    mods: [
+      p('god', '🛟', 'Free splashes', 'Water, lava and space cost no strokes.'), p('mega', '🚀', 'Rocket putter', 'Putt more than half again as hard.'),
+      p('magnet', '🧲', 'Magnet cup', 'The cup pulls your ball in.'),
+      p('bigcup', '🕳️', 'Giant cup', 'Every cup is more than twice as wide.'),
+      p('ghost', '👻', 'Ghost ball', 'Roll right through windmills and sliding blocks.'),
+      p('brakes', '🛑', 'Brakes', 'Tap while the ball rolls to stop it.'),
+    ],
+    advanced: ['Three ⭐ on every hole: grab them all for one stroke less', 'Bonk the gopher for one stroke less', 'Pick a power card every 2 holes'],
+  },
+  robopoculeps: {
+    mods: [
+      p('mega', '⛏️', 'Mega pickaxe', 'You dig five times as fast.'), rich, p('quick', '👟', 'Super quick', 'Walk much faster.'),
+      p('turbo', '🤖', 'Turbo robots', 'Robots fly and dig three times as fast.'),
+      p('multi', '💎', 'Big chunks', 'Every dig gives you five.'),
+      p('boom', '🧨', 'Free dynamite', 'Blast any boulders without buying dynamite.'),
+    ],
+    advanced: ['Glowing golden veins that pay 8 times as much', 'Happy hour: everything sells for triple', 'Pick a power card as you make more money'],
+  },
+  antpoculeps: {
+    mods: [
+      god, mega, p('quick', '👟', 'Super quick', 'Walk much faster.'), p('rich', '🍽️', 'Super snacks', 'Food fills you up five times as much.'),
+      p('magnet', '🧲', 'Food magnet', 'Food from far away flies to you.'), sleepy('wild ants'),
+      p('powers', '🌟', 'Power, power, power', 'Your abilities are ready almost right away.'),
+      p('keep', '🥚', 'Keep my level', 'You lose nothing when you get eaten.'),
+    ],
+    advanced: ['Pick a power card every time you evolve', 'The 👑 Ant Queen comes looking for you', 'It rains snacks'],
+  },
+  'stick-man-wars': {
+    mods: [
+      god, p('mega', '💪', 'Mega fighter', 'Hit three times as hard and twice as fast.'),
+      p('quick', '👟', 'Super quick', 'Run much faster.'), moon, sleepy('bots'),
+      p('airjumps', '🪽', 'Endless jumps', 'Jump in the air as often as you want.'),
+      p('ammo', '♾️', 'Endless ammo', 'You never run out.'),
+      p('rescue', '🎈', 'Rescue balloon', 'Falling off puts you back in the arena.'),
+      { id: 'crates', icon: '📦', name: 'Crate storm', note: 'Crates keep raining down.' },
+    ],
+    advanced: ['Pick a power card before every fight', 'Rockets fall out of the sky', 'The 👑 Scribble King is twice as tough', 'Shop weapons in the crates'],
+  },
   tanks: tankExtras,
   tanks2: tankExtras,
 };
