@@ -1,16 +1,21 @@
 /* Hub additions: profiles, top bar, search, credits, weather, rows of 3. */
 .weather { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 
-.board { width: min(880px, 100%); }
+.board { width: min(1180px, 100%); }
 .board > h2 { color: #ffe3a0; margin: 22px 0 6px; font-size: 22px; }
 .board > h3 { color: #ffcf8a; margin: 14px 0 6px; font-size: 16px; }
 
-/* Rows of three, no set order. */
-.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Tim: "rows of 2 games, going down, and the game should look pretty big". Two on phones too. */
+.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.card { border-radius: 16px; }
+.card h2 { font-size: 26px; }
+.card p { font-size: 16px; }
+.card-scene { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; background: #d9c09a; }
 .card[hidden] { display: none; }
 .card p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 560px) {
-  .board { padding: 16px 12px 20px; }
+  .launcher { padding: 12px 6px; }
+  .board { padding: 14px 8px 20px; border-width: 4px; }
   .cards { gap: 8px; }
   .card h2 { font-size: 14px; }
   .card p { font-size: 11px; -webkit-line-clamp: 2; }
@@ -144,13 +149,13 @@
   .card-stars small { font-size: 10px; }
 }
 
-/* Owen's page: labeled rows by kind, each one scrolls sideways with an arrow at the end. */
+/* Owen's page: games grouped by kind. The two top rows (liked, played) scroll sideways with an arrow at the end. */
 .hub-cat[hidden] { display: none; }
-.hub-cat + .hub-cat { margin-top: 16px; }
+.hub-cat + .hub-cat { margin-top: 28px; }
 .hub-cat h3 { margin: 0 0 8px; color: #ffe3a0; font-size: 20px; text-shadow: 0 2px 0 #3a2416; }
 .hub-cat-wrap { position: relative; }
 .cards.hub-cat-cards {
-  display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 28px) / 3.25);
+  display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 22px) / 2);
   overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none;
   padding: 4px 2px 10px; margin: -4px -2px 0;
 }
@@ -167,13 +172,12 @@
 .hub-cat-arrow.right { right: -12px; }
 .hub-cat-arrow.left { left: -12px; }
 @media (max-width: 560px) {
-  .cards.hub-cat-cards { grid-auto-columns: calc((100% - 8px) / 2.3); }
+  .cards.hub-cat-cards { grid-auto-columns: calc((100% - 8px) / 2); }
   .hub-cat h3 { font-size: 17px; }
   .hub-cat-arrow { width: 34px; height: 34px; font-size: 24px; }
   .hub-cat-arrow.right { right: -8px; }
   .hub-cat-arrow.left { left: -8px; }
 }
-.cards.hub-cat-cards.tall { grid-template-rows: repeat(2, auto); }
 
 /* Tim: a row of games you like on top, then a row of games you've played. A heart on every card, and ✕ takes one out. */
 .launcher { overflow-anchor: none; } /* redrawTop() in main.ts keeps your place itself */
@@ -248,6 +252,13 @@
   border: 2px solid #3a2416; background: #f4e3c8; color: #3a2416; }
 .hub-namebox input:focus { outline: 3px solid #ffb347; }
 @media (max-width: 520px) { .hub-namebox { order: 3; max-width: none; flex-basis: 100%; } }
+@media (max-width: 560px) {
+  .hub-namebox { min-width: 0; }
+  .hub-namebox input { width: 0; }
+  /* The search box gets its own line, or the buttons squeeze it to nothing. */
+  .hub-tools { flex-wrap: wrap; }
+  .hub-search-wrap { flex-basis: 100%; }
+}
 
 /* Tim's page: code 32123 shows how many devices are on */
 .hub-online { background: #f4e3c8; color: #3a2416; border: 3px solid #3a2416; border-radius: 14px; padding: 14px 16px; margin: 0 0 14px;
@@ -334,3 +345,16 @@
 .cmt-kinds button { font: inherit; font-size: 14px; font-weight: 800; padding: 6px 12px; border-radius: 99px; border: 2px solid #3a2416; background: #452a1a; color: #fff3d6; cursor: pointer; }
 .cmt-kinds button[aria-pressed="true"] { background: #ffd89a; color: #3a2416; }
 .hub-online .cmt-who small { color: #6b4a30; }
+
+/* Big cards on a computer: the small print grows with them. */
+@media (min-width: 900px) {
+  .card-text { padding: 14px 18px 12px; }
+  .card-dates, .card-nums { padding-left: 18px; padding-right: 18px; font-size: 14px; }
+  .card-more { font-size: 13px; padding: 3px 11px; }
+  .card-stars { padding: 4px 18px 14px; }
+  .card-stars .stars { font-size: 26px; }
+  .card-stars small { font-size: 14px; }
+  .card .play { top: 14px; right: 14px; font-size: 20px; padding: 6px 20px; }
+  .card-btns { top: 14px; left: 14px; }
+  .card-btn { width: 40px; height: 40px; font-size: 20px; }
+}

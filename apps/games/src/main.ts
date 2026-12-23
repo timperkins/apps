@@ -5,6 +5,7 @@ import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
 import { GAMES } from './games/registry';
 import { MORE_LABEL, ROWS } from './launcher/rows';
+import { sceneFor } from './launcher/scenes';
 import { isLiked, markPlayed, takeOut, toggleLike, topRows } from './launcher/mylists';
 import type { GameEntry } from './games/types';
 import * as account from './hub/account';
@@ -79,8 +80,14 @@ const heartHtml = (id: string) => {
 };
 const OUT_HTML = '<span class="card-btn" data-out role="button" tabindex="0" aria-label="Take out of the top rows" title="Take out of the top rows">✕</span>';
 
+/** The big drawn scene that tells the game's story, or the small picture for a game that doesn't have one yet. */
+const artHtml = (g: GameEntry) => {
+  const scene = sceneFor(g.id);
+  return scene ? `<img class="card-scene" src="${scene}" alt="" width="960" height="640" loading="lazy" decoding="async">` : g.art;
+};
+
 const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}" data-id="${g.id}" data-q="${(g.title + ' ' + g.tagline + ' ' + (g.subGames ?? []).join(' ')).toLowerCase().replace(/"/g, '')}">
-  <div class="card-art">${g.art}</div>
+  <div class="card-art">${artHtml(g)}</div>
   <div class="card-text"><h2>${g.title}</h2><p>${g.tagline}</p></div>
   <div class="card-dates">${datesHtml(g.id)}<button class="card-more" data-comments type="button" aria-label="Comments about this game">💬 Comments</button></div>
   <div class="card-nums">${numsHtml(g.id)}</div>
@@ -89,34 +96,41 @@ const card = (g: GameEntry, inTopRow = false) => `<a class="card" href="#${g.id}
   <span class="play">Play</span>
 </a>`;
 
-const rowHtml = (label: string, cards: string, opts: { tall?: boolean; row?: string } = {}) => `<section class="hub-cat"${opts.row ? ` data-row="${opts.row}"` : ''}>
+/** One of the two top rows. It scrolls sideways, two big cards at a time, so a long list doesn't push the other games down. */
+const stripHtml = (label: string, cards: string, row: string) => `<section class="hub-cat" data-row="${row}">
     <h3>${label}</h3>
     <div class="hub-cat-wrap">
       <button class="hub-cat-arrow left" data-scroll="-1" aria-label="Scroll left" hidden>‹</button>
-      <div class="cards hub-cat-cards${opts.tall ? ' tall' : ''}">${cards}</div>
+      <div class="cards hub-cat-cards">${cards}</div>
       <button class="hub-cat-arrow right" data-scroll="1" aria-label="Scroll right">›</button>
     </div>
+  </section>`;
+
+/** Tim: "rows of 2 games, going down". A kind of game, with all its cards two by two down the page. */
+const gridHtml = (label: string, cards: string) => `<section class="hub-cat">
+    <h3>${label}</h3>
+    <div class="cards">${cards}</div>
   </section>`;
 
 /** Tim: games you like in the top row, games you've played in the second. They stay in their own rows below too. */
 function topRowsHtml() {
   const { liked, played } = topRows(GAMES.map((g) => g.id));
   const cards = (ids: string[]) => ids.map((id) => card(GAMES.find((g) => g.id === id)!, true)).join('');
-  return (liked.length ? rowHtml('❤️ Games you like', cards(liked), { row: 'liked' }) : '<p class="hub-like-tip">Tap 🤍 on a game to put it in a row up here.</p>')
-    + (played.length ? rowHtml('🕹️ Played before', cards(played), { row: 'played' }) : '');
+  return (liked.length ? stripHtml('❤️ Games you like', cards(liked), 'liked') : '<p class="hub-like-tip">Tap 🤍 on a game to put it in a row up here.</p>')
+    + (played.length ? stripHtml('🕹️ Played before', cards(played), 'played') : '');
 }
 
-/** Owen's pages: games in labeled rows by kind, each a grid of tiles (two tall when there are lots) that scrolls sideways with an arrow. Shuffled inside each row. */
+/** Owen's pages: games grouped by kind with a label. Shuffled inside each group. */
 function rowsHtml() {
   const byId = new Map(GAMES.map((g) => [g.id, g]));
   const listed = new Set(ROWS.flatMap((r) => r.ids));
   const rows = ROWS.map((r) => ({ label: r.label, games: r.ids.map((id) => byId.get(id)).filter((g): g is GameEntry => !!g) }));
   rows.push({ label: MORE_LABEL, games: GAMES.filter((g) => !listed.has(g.id)) });
   return rows.filter((r) => r.games.length)
-    .map((r) => rowHtml(r.label, shuffle(r.games).map((g) => card(g)).join(''), { tall: r.games.length > 6 })).join('');
+    .map((r) => gridHtml(r.label, shuffle(r.games).map((g) => card(g)).join(''))).join('');
 }
 
-/** Shows each row's arrows only when there's more to see that way. */
+/** Shows a top row's arrows only when there's more to see that way. */
 function wireRows(board: HTMLElement) {
   const update = (strip: HTMLElement) => {
     const wrap = strip.parentElement!;
