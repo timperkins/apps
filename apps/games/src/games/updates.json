@@ -167,6 +167,10 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "The Endless Library: write your own spells, two new worlds and a book that never ends"
+   },
+   {
+    "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
    },
@@ -427,6 +431,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
+   {
+    "d": "2026-12-23",
     "t": "MEGA BATTLE (skydive, grapple, giant robots)",
     "pr": 644
    },
@@ -462,6 +471,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
+   {
+    "d": "2026-12-23",
     "t": "Soldiers stand closer together and get hurt one by one",
     "pr": 661
    },
@@ -495,6 +509,11 @@
  "zombie-invasion": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
    {
     "d": "2026-12-23",
     "t": "Zombie Invasion: MONSTER MODE (drive a monster truck, fight the Colossus)",
@@ -725,6 +744,11 @@
  "hamster-hurl": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
@@ -1154,6 +1178,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -1298,6 +1327,11 @@
  "hoardfire": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
    {
     "d": "2026-12-23",
     "t": "Play every clicker game together, up to 8 players",
@@ -1900,6 +1934,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
+   {
+    "d": "2026-12-23",
     "t": "Idle income from the very first second in every clicker game",
     "pr": 618
    },
@@ -2003,6 +2042,11 @@
  "smashtropolis": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
    {
     "d": "2026-12-23",
     "t": "Titan Mode (grab and throw buildings, giant Titans, Ultra Form)",
@@ -2170,6 +2214,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin 9 more games (batch 2)",
+    "pr": 662
+   },
+   {
+    "d": "2026-12-23",
     "t": "Play every clicker game together, up to 8 players",
     "pr": 632
    },
@@ -2282,6 +2331,11 @@
  "o-and-d": {
   "out": "2026-11-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "O&D: up to 4 players",
+    "pr": 664
+   },
    {
     "d": "2026-12-23",
     "t": "O&D: real jumps, with a push off, tucked legs, a landing and new sounds",
