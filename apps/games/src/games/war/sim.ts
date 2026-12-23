@@ -4,7 +4,7 @@ import {
   BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
   OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
-  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, spaceOf, squadLimit,
+  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, spaceOf, squadLimit, CRAM, BLAST_HITS,
 } from './data';
 
 export { MAX_PLAYERS };
@@ -118,7 +118,7 @@ export class Host {
   nextEvent = 0;
   winner = -1;
   private fx: Fx[] = [];
-  private hits: { at: number; tgt: Ent | null; x: number; y: number; dmg: number; owner: number; splash: number; air: boolean; src: number }[] = [];
+  private hits: { at: number; tgt: Ent | null; x: number; y: number; dmg: number; owner: number; splash: number; air: boolean; src: number; n: number }[] = [];
   private meteors: { at: number; x: number; y: number }[] = [];
   private nextId = 1;
   private nextPid = 1;
@@ -716,14 +716,14 @@ export class Host {
         u.cd = d.cd;
         u.atk = this.clock;
         u.face = t.x < u.x ? -1 : 1;
-        const dmg = d.dmg * lineStat(u.lvl) * this.dmgMul(u.owner, buffed) * this.squadHits(u);
-        if (ranged) this.shoot(u.x, u.y, t, dmg, u.owner, d.splash ?? 0, d.shot === 'arrow' ? 0 : d.shot === 'orb' ? 1 : 2, d.shot === 'fire' ? 320 : 480, u.k);
-        else if (d.splash) { this.area(t.x, t.y, d.splash, dmg, u.owner, false, true, u.k); this.fx.push(['b', Math.round(t.x), Math.round(t.y), d.splash]); }
-        else this.hurt(t, dmg, u.owner, u.k);
+        const dmg = d.dmg * lineStat(u.lvl) * this.dmgMul(u.owner, buffed), n = this.squadHits(u);
+        if (ranged) this.shoot(u.x, u.y, t, dmg, u.owner, d.splash ?? 0, d.shot === 'arrow' ? 0 : d.shot === 'orb' ? 1 : 2, d.shot === 'fire' ? 320 : 480, u.k, n);
+        else if (d.splash) { this.area(t.x, t.y, d.splash, dmg, u.owner, false, true, u.k, n); this.fx.push(['b', Math.round(t.x), Math.round(t.y), d.splash]); }
+        else this.hurt(t, dmg, u.owner, u.k, n);
       }
     } else if (!u.go) {
       // waiting at the flag in front of the castle for the next charge
-      const f = this.front(owner, 175 + (u.id % 5) * 14), side = u.side * 110;
+      const f = this.front(owner, 175 + (u.id % 5) * 14), side = u.side * 80;
       const x = f.x - Math.sin(f.a) * side, y = f.y + Math.cos(f.a) * side;
       const d2 = Math.sqrt(dist2(u, { x, y }));
       if (d2 > 4) this.walk(u, x, y, sp * 0.8, d2);
@@ -745,7 +745,7 @@ export class Host {
       if (u.dead) continue;
       this.near(u.x, u.y, u.r * 2 + 4, (o) => {
         if (o === u || o.kind !== 'unit' || o.fly !== u.fly) return;
-        const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy, min = (u.r + o.r) * 0.85;
+        const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy, min = (u.r + o.r) * CRAM;
         if (d2 >= min * min || d2 < 0.0001) return;
         const d = Math.sqrt(d2), push = (min - d) * 0.25;
         u.x += (dx / d) * push; u.y += (dy / d) * push;
@@ -762,9 +762,9 @@ export class Host {
     }
   }
 
-  private shoot(x: number, y: number, t: Ent, dmg: number, owner: number, splash: number, style: number, speed: number, src = -1) {
+  private shoot(x: number, y: number, t: Ent, dmg: number, owner: number, splash: number, style: number, speed: number, src = -1, n = 1) {
     const d = Math.sqrt((t.x - x) ** 2 + (t.y - y) ** 2), dur = Math.max(0.08, d / speed);
-    this.hits.push({ at: this.clock + dur, tgt: t, x: t.x, y: t.y, dmg, owner, splash, air: true, src });
+    this.hits.push({ at: this.clock + dur, tgt: t, x: t.x, y: t.y, dmg, owner, splash, air: true, src, n });
     this.fx.push(['a', Math.round(x), Math.round(y), Math.round(t.x), Math.round(t.y), Math.round(dur * 100), style]);
   }
   private landHits() {
@@ -774,24 +774,29 @@ export class Host {
       this.hits.splice(i, 1);
       if (h.splash) {
         const x = h.tgt && !h.tgt.dead ? h.tgt.x : h.x, y = h.tgt && !h.tgt.dead ? h.tgt.y : h.y;
-        this.area(x, y, h.splash, h.dmg, h.owner, h.air, true, h.src);
+        this.area(x, y, h.splash, h.dmg, h.owner, h.air, true, h.src, h.n);
         this.fx.push(['b', Math.round(x), Math.round(y), h.splash]);
-      } else if (h.tgt && !h.tgt.dead) this.hurt(h.tgt, h.dmg, h.owner, h.src);
+      } else if (h.tgt && !h.tgt.dead) this.hurt(h.tgt, h.dmg, h.owner, h.src, h.n);
     }
   }
-  /** Hurts every enemy of `owner` around a point (owner -2: everyone, like meteors). */
-  private area(x: number, y: number, r: number, dmg: number, owner: number, air: boolean, buildings: boolean, src = -1) {
+  /** An explosion: hurts every enemy of `owner` around a point (owner -2: everyone, like meteors). `n` explosions at once. */
+  private area(x: number, y: number, r: number, dmg: number, owner: number, air: boolean, buildings: boolean, src = -1, n = 1) {
     const hit = (e: Ent) => {
       if (e.owner === owner || e.dead || (e.fly && !air)) return;
       if ((e.x - x) ** 2 + (e.y - y) ** 2 > (r + e.r) ** 2) return;
-      this.hurt(e, dmg, owner, src);
+      this.hurt(e, dmg, owner, src, n * this.blastHits(e));
     };
     this.near(x, y, r + 30, hit);
     if (buildings) this.buildings(hit);
   }
 
-  /** `src` is the kind of soldier that did it (-1: a hero, tower, meteor or the ogre). */
-  private hurt(e: Ent, dmg: number, by: number, src = -1) {
+  /** How many soldiers one explosion hits in this squad (1 for anything else). */
+  private blastHits(e: Ent) { return e.kind === 'unit' ? Math.min(BLAST_HITS, this.squadHits(e as Unit)) : 1; }
+  /**
+   * `n` hits of `dmg` each. `src` is the kind of soldier that did it (-1: a hero, tower, meteor or the ogre). Soldiers in
+   * a squad get hurt one by one: each hit lands on one soldier, and what's left of a hit that beats them is wasted.
+   */
+  private hurt(e: Ent, dmg: number, by: number, src = -1, n = 1) {
     if (e.dead) return;
     if (e.kind === 'unit' && src >= 0) {
       const d = UNITS[(e as Unit).k], from = UNITS[src];
@@ -805,9 +810,19 @@ export class Host {
     }
     // soldiers are built for sieges: buildings take more from them
     if ((e.kind === 'castle' || e.kind === 'tower') && by >= 0) dmg *= 1.4;
-    e.hp -= dmg;
-    if (e.hp <= 0) this.kill(e, by);
+    e.hp -= e.kind === 'unit' ? this.oneByOne(e as Unit, dmg, n) : dmg * n;
+    if (e.hp <= 1e-9) this.kill(e, by);
   }
+
+  /** Health a squad loses to `n` hits of `dmg`, each on the soldier in front. */
+  private oneByOne(u: Unit, dmg: number, n: number) {
+    const per = u.max / u.n, front = this.frontHp(u), first = Math.max(1, Math.ceil(front / dmg - 1e-6));
+    if (n < first) return dmg * n;
+    const each = Math.max(1, Math.ceil(per / dmg - 1e-6)), left = n - first;
+    return Math.min(u.hp, front + Math.floor(left / each) * per + (left % each) * dmg);
+  }
+  /** Health of the soldier in front, the one getting hurt. */
+  private frontHp(u: Unit) { return u.hp - (this.squadHits(u) - 1) * (u.max / u.n); }
 
   private kill(e: Ent, by: number) {
     e.dead = true; e.hp = 0;
@@ -922,10 +937,7 @@ export class Host {
         h.cd = HERO_CD * 0.9 ** tr;
         h.atk = this.clock;
         h.face = t.x < h.x ? -1 : 1;
-        const dmg = this.heroDmg(p) * (p.cryT > 0 ? 1.3 : 1);
-        this.hurt(t, dmg, p.id);
-        // a wide swing hits others next to it a little
-        this.near(t.x, t.y, 40, (o) => { if (o !== t && o.owner !== p.id && !o.dead && dist2(o, t) < 40 * 40) this.hurt(o, dmg * 0.4, p.id); });
+        this.hurt(t, this.heroDmg(p) * (p.cryT > 0 ? 1.3 : 1), p.id);
       }
     }
   }
@@ -972,7 +984,7 @@ export class Host {
           const along = (e.x - tw.x) * ux + (e.y - tw.y) * uy;
           if (along < 0 || along > L) return;
           const off = Math.abs((e.x - tw.x) * uy - (e.y - tw.y) * ux);
-          if (off < e.r + 10) this.hurt(e, dmg, p.id);
+          if (off < e.r + 10) this.hurt(e, dmg, p.id, -1, this.blastHits(e));
         });
         this.fx.push(['r', Math.round(tw.x), Math.round(tw.y - 20), Math.round(ex), Math.round(ey)]);
       } else this.shoot(tw.x, tw.y - 20, t, dmg, p.id, d.splash ?? 0, d.splash ? 5 : 4, d.splash ? 420 : 640);
@@ -1094,7 +1106,7 @@ export class Host {
     const U: number[] = [];
     for (const u of this.units) {
       if (u.dead) continue;
-      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((u.hp / u.max) * 99), (this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0) | (this.squadHits(u) << 4));
+      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((this.frontHp(u) / (u.max / u.n)) * 99 - 1e-6), (this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0) | (this.squadHits(u) << 4));
     }
     const TW: number[] = [];
     for (const p of this.players.values()) {

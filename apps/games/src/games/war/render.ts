@@ -195,12 +195,15 @@ export class Renderer {
         items.push({ y: sy, f: () => tower(ctx, sx, sy, z, t[2], col, t[3] / 99, t[4] / 20 + rot, time) });
       });
     }
+    // how many are in each squad: written on top, but not over each other when soldiers are crammed together
+    const counts: { t: string; x: number; y: number }[] = [];
     for (const u of v.units) {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
       const n = Math.max(1, u.flags >> 4), r = unitR(u.k, n);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > (d.pack ?? 1)) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + r * z, sy - r * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
+      if (n > (d.pack ?? 1)) counts.push({ t: `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;
@@ -231,6 +234,12 @@ export class Renderer {
     }
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.f();
+    const size = Math.max(10, 11 * z), shown: typeof counts = [];
+    for (const c of counts) {
+      if (shown.some((o) => Math.abs(o.y - c.y) < size * 1.2 && Math.abs(o.x - c.x) < (o.t.length + c.t.length) * size * 0.34)) continue;
+      shown.push(c);
+      label(ctx, c.t, c.x, c.y, size, '#fff');
+    }
 
     // shots, booms and the rest
     const keep: Anim[] = [];
