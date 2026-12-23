@@ -1,10 +1,25 @@
 // The yard simulation. The host's game (or a solo game) runs this; friends get snapshots of it.
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 import {
   ABILITIES, CALM_TIME, CHASE_TIME, DASH_TIME, JUMP_TIME, MAGNET_TIME, type AbilityKey,
   DEATH_DROP, FOOD, FOOD_KINDS, FOOD_TARGET, HEAL_PER_SEC, MAX_LEVEL, NPC_TARGET, STAGES, WORLD,
   foodNeeded, meatFor, power, type FoodKind,
 } from './data';
 import { collide, makeWorld, openSpot, wetness, type World } from './world';
+
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'jaws', icon: '🦷', name: 'Sharp jaws', note: 'Bite and slam a fifth harder.' },
+  { id: 'shell', icon: '🛡️', name: 'Thick shell', note: 'Bites hurt you 15% less.' },
+  { id: 'legs', icon: '🦵', name: 'Long legs', note: 'Walk 8% faster.' },
+  { id: 'belly', icon: '🍪', name: 'Good chewing', note: 'Food fills you up a quarter more.' },
+  { id: 'nose', icon: '👃', name: 'Super nose', note: 'Food near you slides into your mouth.' },
+  { id: 'heal', icon: '💚', name: 'Quick healing', note: 'You heal twice as fast, then more.' },
+  { id: 'cool', icon: '⏱️', name: 'More powers', note: 'Your abilities come back a fifth faster.' },
+];
+/** Mods and cards work for the ant of whoever's yard this is (slot 0). */
+const mod = (a: { slot: number }, id: string) => a.slot === 0 && modOn(id);
+const card = (a: { slot: number }, id: string) => (a.slot === 0 ? perk(id) : 0);
 
 export interface Ant {
   id: number;
@@ -50,6 +65,7 @@ export interface Input { mx: number; my: number; bite: boolean }
 
 export type GameEvent =
   | { e: 'eat'; slot: number; v: number; x: number; y: number; pull?: boolean }
+  | { e: 'news'; text: string }
   | { e: 'slam'; x: number; y: number; r: number; big: boolean }
   | { e: 'ability'; slot: number; k: AbilityKey }
   | { e: 'bite'; x: number; y: number; big: boolean }
@@ -96,6 +112,9 @@ export class Game {
   private nextId = 1;
   private rand: () => number;
   private t = 0;
+  /** Advanced mode: when the Ant Queen comes next, and when it next rains food. */
+  private queenT = 40;
+  private rainT = 20;
 
   constructor(public seed: number) {
     this.world = makeWorld(seed);
@@ -153,7 +172,7 @@ export class Game {
     const a = this.playerAnt(slot);
     const ab = ABILITIES[k];
     if (!a || a.dead > 0 || a.level < ab.level || a.cd[k] > 0.25 || a.jump > 0) return false;
-    a.cd[k] = ab.cd;
+    a.cd[k] = mod(a, 'powers') ? 0.5 : ab.cd * 0.8 ** card(a, 'cool');
     if (k === 'q') a.dash = DASH_TIME;
     else if (k === 'w') a.magnet = MAGNET_TIME;
     else { a.jump = JUMP_TIME[k]; a.jumpKind = k; }
@@ -256,8 +275,42 @@ export class Game {
 
   // ---------- step ----------
 
+  /** Advanced mode: a giant Ant Queen to beat, and showers of snacks. */
+  private stepAdvanced(dt: number) {
+    const me = this.playerAnt(0);
+    if (!me || me.dead > 0) return;
+    const near = (lo: number, hi: number): [number, number] => {
+      const a = this.rand() * Math.PI * 2, r = lo + this.rand() * (hi - lo);
+      const x = Math.max(120, Math.min(WORLD - 120, me.x + Math.cos(a) * r)), y = Math.max(120, Math.min(WORLD - 120, me.y + Math.sin(a) * r));
+      return collide(this.world, x, y, 40);
+    };
+    this.rainT -= dt;
+    if (this.rainT <= 0) {
+      this.rainT = 45;
+      for (let i = 0; i < 24; i++) {
+        const [x, y] = near(40, 380);
+        this.spawnFood(this.rand() < 0.2 ? 'apple' : this.rand() < 0.5 ? 'cookie' : 'sugar', x, y);
+      }
+      this.events.push({ e: 'news', text: '🍪 It’s raining snacks! Eat them all!' });
+    }
+    if (me.level < 1) return;
+    this.queenT -= dt;
+    if (this.queenT <= 0) {
+      this.queenT = 75;
+      if ([...this.ants.values()].some((a) => a.slot < 0 && a.rebirths > 0)) return;
+      const level = Math.min(MAX_LEVEL, me.level + 2);
+      const [x, y] = near(420, 560);
+      const q = this.newAnt(-1, 'Ant Queen', level, x, y);
+      q.rebirths = 3; // stronger than her size, and how the drawing knows it's her
+      q.hp = maxHp(q);
+      this.ants.set(q.id, q);
+      this.events.push({ e: 'news', text: '👑 The Ant Queen is here! Beat her for a feast.' });
+    }
+  }
+
   step(dt: number) {
     this.t += dt;
+    if (advanced()) this.stepAdvanced(dt);
     if (this.food.size < FOOD_TARGET && this.rand() < dt * 30) this.spawnFood();
     let npcs = 0;
     for (const a of this.ants.values()) if (a.slot < 0) npcs++;
@@ -286,11 +339,11 @@ export class Game {
         }
         continue;
       }
-      a.hp = Math.min(maxHp(a), a.hp + maxHp(a) * HEAL_PER_SEC * dt);
+      a.hp = Math.min(maxHp(a), a.hp + maxHp(a) * HEAL_PER_SEC * (1 + card(a, 'heal')) * dt);
       if (a.slot >= 0) {
         const inp = this.inputs.get(a.slot);
         // the host moves its own ant here; friends move theirs and send where they are
-        if (inp && a.slot === 0) moveAnt(this.world, a, inp.mx, inp.my, dt, a.dash > 0);
+        if (inp && a.slot === 0) moveAnt(this.world, a, inp.mx, inp.my, dt * (modOn('quick') ? 1.7 : 1) * (1 + 0.08 * perk('legs')), a.dash > 0);
         if (inp?.bite && a.jump <= 0) this.tryBite(a);
         this.eat(a);
       } else this.think(a, dt);
@@ -299,8 +352,8 @@ export class Game {
 
   private eat(a: Ant) {
     const need = foodNeeded(a.level);
-    const magnet = a.magnet > 0;
-    const rad = magnet ? 320 + STAGES[a.level].size * 3 : radiusOf(a.level) + 6;
+    const magnet = a.magnet > 0 || mod(a, 'magnet');
+    const rad = magnet ? 320 + STAGES[a.level].size * 3 : radiusOf(a.level) + 6 + 30 * card(a, 'nose');
     for (const f of this.food.values()) {
       const dx = f.x - a.x, dy = f.y - a.y, r = rad + FOOD[f.k].r;
       if (dx * dx + dy * dy > r * r) continue;
@@ -308,7 +361,7 @@ export class Game {
       this.food.delete(f.id);
       this.foodRemoved.push(f.id);
       if (a.slot >= 0) {
-        a.food = Math.min(need, a.food + f.v);
+        a.food = Math.min(need, a.food + f.v * (mod(a, 'rich') ? 5 : 1) * (1 + 0.25 * card(a, 'belly')));
         this.events.push({ e: 'eat', slot: a.slot, v: f.v, x: f.x, y: f.y, pull: magnet && dx * dx + dy * dy > (radiusOf(a.level) + 20) ** 2 });
         // eggs hatch by themselves
         if (a.level === 0 && a.food >= need) this.evolve(a.slot);
@@ -338,6 +391,8 @@ export class Game {
   }
 
   private damage(o: Ant, dmg: number, by: Ant) {
+    if (mod(o, 'god')) return;
+    dmg *= (mod(by, 'mega') ? 4 : 1) * (1 + 0.2 * card(by, 'jaws')) * 0.85 ** card(o, 'shell');
     o.hp -= dmg;
     o.hurt = 0.18;
     o.lastHitBy = by.id;
@@ -353,7 +408,8 @@ export class Game {
 
   private kill(o: Ant, by: Ant) {
     // meat: bigger ant, more meat, in chunks around where it fell
-    let left = meatFor(o.level) * (o.slot >= 0 ? 1 + o.rebirths * 0.25 : 1);
+    let left = meatFor(o.level) * (o.slot >= 0 ? 1 + o.rebirths * 0.25 : o.rebirths > 0 ? 4 : 1);
+    if (by.slot === 0) gameEvent('ko');
     const chunks = Math.min(8, Math.max(1, Math.ceil(left / 30)));
     const spread = STAGES[o.level].size * 0.5;
     for (let i = 0; i < chunks; i++) {
@@ -366,8 +422,10 @@ export class Game {
     this.events.push({ e: 'kill', x: o.x, y: o.y, level: o.level, by: by.slot });
     if (o.slot >= 0) {
       this.events.push({ e: 'die', slot: o.slot, by: by.slot >= 0 ? by.name : `a ${STAGES[by.level].name}`, level: o.level });
-      o.level = Math.max(0, o.level - DEATH_DROP);
-      o.food = 0;
+      if (!mod(o, 'keep')) {
+        o.level = Math.max(0, o.level - DEATH_DROP);
+        o.food = 0;
+      }
       o.hp = maxHp(o);
       o.dead = 2.5;
     } else this.ants.delete(o.id);
@@ -420,7 +478,7 @@ export class Game {
     }
     const len = Math.hypot(tx, ty) || 1;
     const k = target ? 0.85 : 0.45;
-    if (go) moveAnt(this.world, a, (tx / len) * k, (ty / len) * k, dt);
+    if (go) moveAnt(this.world, a, (tx / len) * k, (ty / len) * k, modOn('sleepy') ? dt * 0.5 : dt);
     else a.moving = false;
     if (bite) {
       const cool = a.cool;

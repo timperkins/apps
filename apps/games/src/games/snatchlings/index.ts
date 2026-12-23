@@ -7,7 +7,8 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import * as account from '../../hub/account';
 import { COLORS, CREATURES, RARITIES, fmt } from './data';
-import { action, addPlayer, fromSnap, income, movePlayer, newState, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
+import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
+import { CARDS, action, addPlayer, fromSnap, income, movePlayer, newState, priceFor, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
 import { botName, botStep, forgetBot } from './bots';
 import { camera, draw, drawCreature, type Camera } from './render';
@@ -246,8 +247,8 @@ const game: GameModule = {
         const now = performance.now();
         // the button label every frame, the rest a few times a second
         const a = action(s, me);
-        const label = a.kind === 'buy' ? `${a.ok ? 'BUY' : 'NEED'} ${fmt(CREATURES[a.walker.cid].price)}`
-          : a.kind === 'steal' ? 'STEAL!' : a.kind === 'sell' ? (a.armed ? 'SURE? SELL' : `SELL ${fmt(CREATURES[s.bases[me.base].peds[a.ped]].price / 2)}`)
+        const label = a.kind === 'buy' ? `${a.ok ? 'BUY' : 'NEED'} ${fmt(priceFor(me, a.walker.cid))}`
+          : a.kind === 'steal' ? 'STEAL!' : a.kind === 'sell' ? (a.armed ? 'SURE? SELL' : `SELL ${fmt(priceFor(me, s.bases[me.base].peds[a.ped]) / 2)}`)
             : a.kind === 'lock' ? 'LOCK 🔒' : 'GRAB';
         if (grabBtn.textContent !== label) grabBtn.textContent = label;
         grabBtn.classList.toggle('lit', a.kind !== 'none' && !(a.kind === 'buy' && !a.ok) && !(a.kind === 'sell' && !a.armed));
@@ -269,23 +270,25 @@ const game: GameModule = {
       const onEvents = (s: State, evs: GameEvent[], meId: number) => {
         for (const e of evs) {
           const c = 'cid' in e ? CREATURES[e.cid] : null;
-          if (e.k === 'buy') { if (e.p === meId) { sfx.buy(); toast(`You got ${c!.name}!`, 'good'); } }
+          if (e.k === 'buy') { if (e.p === meId) { sfx.buy(); gameEvent('coin'); toast(`You got ${c!.name}!`, 'good'); } }
           else if (e.k === 'steal') {
             if (e.victim === meId) { sfx.alarm(); toast(`🚨 ${nameOf(s, e.p)} is stealing your ${c!.name}! Bonk them!`, 'bad'); }
             else if (e.p === meId) { sfx.steal(); toast('Got it! Run home!', 'good'); }
           } else if (e.k === 'stolen') {
-            if (e.p === meId) { sfx.stolen(); toast(`You snatched ${c!.name}! 😎`, 'good'); account.recordStat(ID, 'Steals'); }
+            if (e.p === meId) { sfx.stolen(); toast(`You snatched ${c!.name}! 😎`, 'good'); gameEvent('win'); account.recordStat(ID, 'Steals'); }
             else if (e.victim === meId) { sfx.sad(); toast(`${nameOf(s, e.p)} snatched your ${c!.name} 😭`, 'bad'); }
             else toast(`${nameOf(s, e.p)} snatched ${c!.name} from ${nameOf(s, e.victim)}`);
           } else if (e.k === 'bonk') {
             if (e.p === meId || e.target === meId) sfx.bonk();
             if (e.target === meId) toast(`${nameOf(s, e.p)} bonked you!`, 'bad');
           } else if (e.k === 'save') {
-            if (e.p === meId) { toast(`Bonk! ${c!.name} flew back home`, 'good'); account.recordStat(ID, 'Thieves bonked'); }
+            if (e.p === meId) { toast(`Bonk! ${c!.name} flew back home`, 'good'); gameEvent('ko'); account.recordStat(ID, 'Thieves bonked'); }
             else if (e.thief === meId) toast(`You dropped ${c!.name}!`, 'bad');
           } else if (e.k === 'lock') { if (e.p === meId) { sfx.lock(); toast('Door locked for 40 seconds 🔒', 'good'); } }
           else if (e.k === 'sell') { if (e.p === meId) { sfx.sell(); toast(`Sold ${c!.name} for ${fmt(e.cash)}`); } }
           else if (e.k === 'spawn') { sfx.rare(); toast(`✨ A ${RARITIES[c!.rarity].label} ${c!.name} is on the parade!`, 'rare'); }
+          else if (e.k === 'rush') { sfx.rare(); toast('🌟 GOLDEN RUSH! Rare snatchlings are coming!', 'rare'); }
+          else if (e.k === 'king') { if (e.p === meId) { sfx.sell(); toast(`👑 You bonked the Snatch King! +${fmt(e.cash)}`, 'good'); gameEvent('ko'); } }
           else if (e.k === 'full') { if (e.p === meId) { sfx.nope(); toast('Your base is full! Sell one first (press Grab twice on it)', 'bad'); } }
           else if (e.k === 'poor') { if (e.p === meId) { sfx.nope(); toast('Not enough cash yet', 'bad'); } }
         }
@@ -310,6 +313,12 @@ const game: GameModule = {
       const s = newState();
       addPlayer(s, 0, name, COLORS[0], false);
       for (let i = 0; i < botCount; i++) addPlayer(s, 100 + i, botName(i), COLORS[(i + 1) % COLORS.length], true);
+      resetPerks();
+      if (advanced() && botCount) {
+        s.king = 100;
+        s.players.find((p) => p.id === 100)!.name = '👑 Snatch King';
+      }
+      let nextCard = 8; // cash per second that brings the next power card
       const ui = playScreen(true);
       let session: HostSession | null = null;
       let alive = true;
@@ -387,6 +396,10 @@ const game: GameModule = {
           s.events = [];
           const inc = income(s, 0);
           if (inc > bestIncome) bestIncome = inc;
+          if (inc >= nextCard) {
+            while (nextCard <= inc) nextCard *= 3;
+            offerCards(`${fmt(inc)} every second!`, CARDS);
+          }
         }
       };
       const timer = window.setInterval(tick, 1000 / 60);
