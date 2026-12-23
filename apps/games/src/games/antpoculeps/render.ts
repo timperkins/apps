@@ -260,7 +260,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.lineWidth = fs / 4;
       ctx.strokeStyle = 'rgba(0,0,0,.7)';
-      const label = a.slot >= 0 ? `${a.name}${a.rebirths ? ' ' + '★' + a.rebirths : ''}` : `L${a.level}`;
+      const label = a.slot >= 0 ? `${a.name}${a.rebirths ? ' ' + '★' + a.rebirths : ''}` : a.rebirths ? `👑 Ant Queen L${a.level}` : `L${a.level}`;
       ctx.fillStyle = a.slot >= 0 ? PLAYER_COLORS[a.slot % PLAYER_COLORS.length] : me && a.level > me.level ? '#ff9a8a' : '#f2f2e8';
       ctx.strokeText(label, a.x, top - 4 / this.scale);
       ctx.fillText(label, a.x, top - 4 / this.scale);

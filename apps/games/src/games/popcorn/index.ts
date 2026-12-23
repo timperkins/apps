@@ -15,9 +15,10 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import {
-  ABILITY_LIST, CX, CY, COLORS, COOLDOWN, EMR, H, Host, MAX_HP, MAX_PLAYERS, MELT_TIME, PAN, PR, PS, SHAPES, SPEED, SS, STAGES, W,
+  ABILITY_LIST, CARDS, CX, CY, COLORS, COOLDOWN, EMR, H, Host, MAX_HP, MAX_PLAYERS, MELT_TIME, PAN, PR, PS, SHAPES, SPEED, SS, STAGES, W,
   keepOnPan, type Ability, type Phase, type Snap, type ToFriend, type ToHost,
 } from './sim';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -180,6 +181,7 @@ const game: GameModule = {
 
     function startHosting(): Promise<void> {
       leaveSession();
+      resetPerks();
       const h = new Host(botFill);
       host = h;
       myId = h.join(savedName, save.ability);
@@ -322,6 +324,8 @@ const game: GameModule = {
           const next = STAGES[(s.st + 1) % STAGES.length];
           showBanner(s.st === 3 ? 'CHAMPIONS!' : 'CLEARED!', `${s.won} kernel${s.won === 1 ? '' : 's'} survived. Next: ${next.name} (${next.diff})`, 4.5);
           tone(523, 0.15); setTimeout(() => tone(659, 0.15), 140); setTimeout(() => tone(784, 0.3), 280);
+          if (survived && lastPhase) gameEvent('win');
+          if (host && lastPhase) offerCards(`${st.name} cleared!`, CARDS);
           if (survived && lastPhase) {
             recordStat(GAME_ID, 'Stages cleared');
             recordBest(GAME_ID, 'Best stage cleared', s.st + 1);
@@ -755,6 +759,22 @@ const game: GameModule = {
       ctx.restore();
     }
 
+    /** Advanced mode's golden corn cob. */
+    function drawGold(x: number, y: number, t: number) {
+      ctx.save();
+      ctx.translate(x, y + Math.sin(t * 4) * 3);
+      ctx.fillStyle = `rgba(255, 220, 80, ${0.22 + 0.1 * Math.sin(t * 6)})`;
+      ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(Math.sin(t * 3) * 0.2);
+      ctx.fillStyle = '#4fae3a'; ctx.strokeStyle = '#256018'; ctx.lineWidth = 2;
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 7, 9, 5, 13, d * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#ffd21f'; ctx.strokeStyle = '#a86a00';
+      ctx.beginPath(); ctx.ellipse(0, -3, 9, 17, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff2a0';
+      for (let r = -2; r < 2; r++) for (let c = -1; c <= 1; c++) { ctx.beginPath(); ctx.arc(c * 5, r * 6 + 1, 2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+
     function drawHeart(x: number, y: number, fill: number, size = 1) {
       ctx.save();
       ctx.translate(x, y); ctx.scale(size, size);
@@ -778,9 +798,10 @@ const game: GameModule = {
       const st = STAGES[s.st];
       ctx.textBaseline = 'middle';
       const hp = me?.hp ?? 0;
-      for (let i = 0; i < 2; i++) drawHeart(30 + i * 36, 30, clamp((hp - i * 2) / 2, 0, 1));
+      const hearts = Math.max(2, Math.ceil(hp / 2));
+      for (let i = 0; i < hearts; i++) drawHeart(30 + i * 36, 30, clamp((hp - i * 2) / 2, 0, 1));
       ctx.font = 'bold 16px ui-rounded, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
-      ctx.fillText(`${st.name} · ${st.diff}`, 104, 30);
+      ctx.fillText(`${st.name} · ${st.diff}`, 32 + hearts * 36, 30);
       // timer
       ctx.textAlign = 'center';
       ctx.font = 'bold 26px ui-rounded, sans-serif';
@@ -876,6 +897,7 @@ const game: GameModule = {
         if (horiz) ctx.fillText('⚠', fromStart ? CX - PAN - 16 : CX + PAN + 16, pos); else ctx.fillText('⚠', pos, fromStart ? CY - PAN - 16 : CY + PAN + 16);
       }
       drawMiddle(sn, t);
+      if (sn.gc) drawGold(sn.gc[0], sn.gc[1], t);
       for (let i = 0; i < sn.rg.length; i += 5) {
         const rad = sn.rg[i] + sn.rg[i + 1] * age, gap = sn.rg[i + 2] / 100, gapW = sn.rg[i + 3] / 100, n = sn.rg[i + 4] || 1;
         ctx.strokeStyle = 'rgba(160, 240, 255, .85)'; ctx.lineWidth = 10;
@@ -908,7 +930,7 @@ const game: GameModule = {
           continue;
         }
         const ax = p.id === myId ? aimX : Math.cos(p.aim), ay = p.id === myId ? aimY : Math.sin(p.aim);
-        if (!(p.flags & 8 && Math.floor(t * 12) % 2)) drawKernel(x, y, 1, ax, ay, p.hp, p.flags & 4, p.id);
+        if (!(p.flags & 8 && Math.floor(t * 12) % 2)) drawKernel(x, y, p.id === myId && host ? (modOn('tiny') ? 0.55 : 1) * 0.88 ** perk('small') : 1, ax, ay, p.hp, p.flags & 4, p.id);
         if (p.flags & 2) {
           ctx.strokeStyle = `rgba(120, 220, 255, ${p.shieldT < 0.5 ? 0.4 + 0.4 * Math.sin(t * 40) : 0.9})`; ctx.lineWidth = 4;
           ctx.fillStyle = 'rgba(120, 220, 255, .18)';

@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { isMuted, play, setMuted, unlockAudio, type Sound } from './audio';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { recordBest, recordStat } from '../../hub/account';
 import { HOLES, WORLDS, worldOf, type World } from './holes';
 import {
@@ -11,8 +12,11 @@ import {
   H,
   PORTAL_R,
   R,
+  TUNE,
   W,
   createSim,
+  inPoly,
+  inZone,
   cupAt,
   moverAt,
   portalEnds,
@@ -90,6 +94,16 @@ export function resultName(strokes: number, par: number): { text: string; color:
   return { text: `+${d}`, color: '#ff6b6b' };
 }
 
+/** Advanced mode's power cards. */
+const CARDS: Card[] = [
+  { id: 'cup', icon: '🕳️', name: 'Bigger cup', note: 'Every cup is a quarter wider.', max: 4 },
+  { id: 'pull', icon: '🧲', name: 'Cup magnet', note: 'The cup pulls your ball in from farther away.', max: 3 },
+  { id: 'splash', icon: '🛟', name: 'Life ring', note: 'One more splash on every hole costs you nothing.', max: 3 },
+  { id: 'soft', icon: '🧤', name: 'Soft cup', note: 'The cup catches balls that are 30% faster.', max: 4 },
+  { id: 'line', icon: '🔭', name: 'Golf glasses', note: 'See farther along your ball’s path.', max: 3 },
+  { id: 'star', icon: '⭐', name: 'Star catcher', note: 'Grab gold stars from farther away.', max: 3 },
+];
+
 const PAR_TOTAL = HOLES.reduce((a, h) => a + h.par, 0);
 const fmtVsPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
 
@@ -141,6 +155,33 @@ const game: GameModule = {
     let drag: { id: number; sx: number; sy: number; x: number; y: number } | null = null;
     let shotsEver = Number(readJSON<number>('puttpocalypse-shots', 0)) || 0;
     let stopped = false;
+    // Advanced mode: gold stars to collect and a gopher to bonk
+    let stars3: { x: number; y: number; got: boolean }[] = [];
+    let gopher: { x: number; y: number; up: number; hit: boolean } | null = null;
+    let splashes = 0;
+    let bonus = false; // got a stroke back on this hole, so a 1 isn't a real hole in one
+    const strokeBack = () => { bonus = true; strokes = Math.max(1, strokes - 1); };
+
+    function tune() {
+      TUNE.cup = (modOn('bigcup') ? 2.2 : 1) * (1 + 0.25 * perk('cup'));
+      TUNE.pull = (modOn('magnet') ? 95 : 0) + 22 * perk('pull');
+      TUNE.sink = (modOn('magnet') || modOn('bigcup') ? 1.8 : 1) * (1 + 0.3 * perk('soft'));
+      TUNE.power = modOn('mega') ? 1.6 : 1;
+      TUNE.ghost = modOn('ghost');
+    }
+    /** A free spot on the grass of this hole. */
+    function freeSpot(far: number): Pt | null {
+      const def = HOLES[holeIdx];
+      for (let k = 0; k < 200; k++) {
+        const x = rand(20, W - 20), y = rand(20, H - 20);
+        const ok = (px: number, py: number) => inPoly(def.bounds, px, py) && !(def.walls ?? []).some((w) => inPoly(w, px, py)) && !(def.hazard ?? []).some((z) => inZone(z, px, py));
+        if (![[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]].every(([a, b]) => ok(x + a, y + b))) continue;
+        if (Math.hypot(x - def.tee[0], y - def.tee[1]) < far || Math.hypot(x - def.cup[0], y - def.cup[1]) < 40) continue;
+        if (stars3.some((s) => Math.hypot(s.x - x, s.y - y) < 60)) continue;
+        return [x, y];
+      }
+      return null;
+    }
 
     const showMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
     showMute();
@@ -202,7 +243,7 @@ const game: GameModule = {
       const total = scores.reduce((a, b) => a + b, 0);
       const parSoFar = HOLES.slice(0, scores.length).reduce((a, h) => a + h.par, 0);
       holeEl.innerHTML = `<b>HOLE ${holeIdx + 1}</b><span>/18</span> · Par ${def.par}`;
-      strokesEl.innerHTML = `Strokes <b>${strokes}</b> · Total <b>${fmtVsPar(total - parSoFar)}</b>`;
+      strokesEl.innerHTML = `Strokes <b>${strokes}</b> · Total <b>${fmtVsPar(total - parSoFar)}</b>${stars3.length ? ` · ${stars3.map((s) => (s.got ? '⭐' : '☆')).join('')}` : ''}`;
     }
 
     function startHole(i: number) {
@@ -221,6 +262,11 @@ const game: GameModule = {
       overlay.className = 'pp-overlay';
       hud.hidden = false;
       hint.hidden = shotsEver > 2;
+      splashes = 0;
+      bonus = false;
+      stars3 = [];
+      gopher = null;
+      if (advanced()) for (let k = 0; k < 3; k++) { const p = freeSpot(70); if (p) stars3.push({ x: p[0], y: p[1], got: false }); }
       hudText();
       const def = HOLES[i];
       const w = worldOf(i);
@@ -236,6 +282,7 @@ const game: GameModule = {
     }
 
     function newRound() {
+      resetPerks();
       scores = [];
       writeJSON(SAVE_KEY, { scores });
       startHole(0);
@@ -244,9 +291,11 @@ const game: GameModule = {
     function finishHole(n: number) {
       scores[holeIdx] = n;
       writeJSON(SAVE_KEY, { scores });
-      if (n === 1) recordStat(ID, 'Holes in one');
+      if (n === 1 && !bonus) recordStat(ID, 'Holes in one');
+      if (n <= HOLES[holeIdx].par) gameEvent('win');
       phase = 'card';
       showCard();
+      if (holeIdx % 2 === 1 && holeIdx < HOLES.length - 1) offerCards(`${holeIdx + 1} holes done!`, CARDS);
     }
 
     // ---------- overlays ----------
@@ -365,6 +414,8 @@ const game: GameModule = {
 
     canvas.addEventListener('pointerdown', (e) => {
       unlockAudio();
+      // One-tap brakes: tap while the ball rolls to stop it
+      if (phase === 'roll' && modOn('brakes') && !sim.rest && rollT > 0.15) { sim.vx = sim.vy = 0; pop('SCREECH!', sim.x, sim.y - 14, '#ffd23a', 15, 0.7); }
       if (phase !== 'aim' || drag || !sim.rest) return;
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
@@ -390,6 +441,7 @@ const game: GameModule = {
       hudText();
       sfx('putt', 0.4 + a.power * 0.6);
       burst(sim.x, sim.y, 8, ['#ffffff', '#d8ffd0'], 90, 'dot', 2);
+      if (advanced() && Math.random() < 0.6) { const p = freeSpot(50); if (p) gopher = { x: p[0], y: p[1], up: 0, hit: false }; }
     };
     canvas.addEventListener('pointerup', (e) => release(e, false));
     canvas.addEventListener('pointercancel', (e) => release(e, true));
@@ -447,8 +499,8 @@ const game: GameModule = {
             const cols = kind === 'water' ? ['#7fd6ff', '#ffffff', '#3a8fff'] : kind === 'lava' ? ['#ff7a1a', '#ffd23a', '#ff3b1a', '#444'] : ['#c86bff', '#ffffff', '#5ff0ff'];
             burst(ev.x, ev.y, 26, cols, 200, 'dot', 3.5);
             ring(ev.x, ev.y, cols[0], 40);
-            pop(`${w.hazardName} +1`, ev.x, ev.y - 10, cols[0], 20, 1.4);
-            strokes++;
+            pop(modOn('god') || splashes < perk('splash') ? `${w.hazardName} Free!` : `${w.hazardName} +1`, ev.x, ev.y - 10, cols[0], 20, 1.4);
+            if (!modOn('god') && ++splashes > perk('splash')) strokes++;
             shake = 6;
             trail = [];
             hudText();
@@ -491,12 +543,40 @@ const game: GameModule = {
 
     // ---------- update ----------
     let acc = 0;
+    /** Advanced mode: stars and the gopher. Three stars or a bonked gopher take a stroke off. */
+    function treats() {
+      for (const s of stars3) {
+        if (s.got || Math.hypot(s.x - sim.x, s.y - sim.y) > 15 + 9 * perk('star')) continue;
+        s.got = true;
+        sfx('boost');
+        gameEvent('coin');
+        burst(s.x, s.y, 16, ['#ffd23a', '#fff6c0'], 200, 'spark', 2.5);
+        if (stars3.every((q) => q.got)) { strokeBack(); pop('3 stars! −1 stroke', s.x, s.y - 18, '#ffd23a', 20, 1.6); }
+        hudText();
+      }
+      if (gopher && !gopher.hit && gopher.up > 0.3 && Math.hypot(gopher.x - sim.x, gopher.y - sim.y) < 18) {
+        gopher.hit = true;
+        strokeBack();
+        sfx('bumper');
+        gameEvent('ko');
+        pop('GOPHER BONK! −1', gopher.x, gopher.y - 18, '#5dff8a', 20, 1.6);
+        burst(gopher.x, gopher.y, 20, ['#a8703a', '#ffd23a', '#fff'], 240, 'spark', 3);
+        hudText();
+      }
+    }
     function update(dt: number) {
       clock += dt;
+      tune();
+      if (gopher) {
+        gopher.up += (gopher.hit || phase !== 'roll' ? -3 : 3) * dt;
+        gopher.up = Math.min(1, gopher.up);
+        if (gopher.up < 0) gopher = null;
+      }
       acc += dt;
       while (acc >= DT) {
         acc -= DT;
         step(sim, DT);
+        if (phase === 'roll') treats();
         if (phase === 'title') sim.events.length = 0;
         else handleEvents();
       }
@@ -762,11 +842,11 @@ const game: GameModule = {
       const [cx, cy] = cupAt(def, sim.t);
       ctx.fillStyle = 'rgba(0,0,0,.25)';
       ctx.beginPath();
-      ctx.arc(cx, cy, CUP_R + 3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, CUP_R * TUNE.cup + 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#0d0a10';
       ctx.beginPath();
-      ctx.arc(cx, cy, CUP_R, 0, Math.PI * 2);
+      ctx.arc(cx, cy, CUP_R * TUNE.cup, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.5)';
       ctx.lineWidth = 1.5;
@@ -933,6 +1013,40 @@ const game: GameModule = {
       ctx.fill();
     }
 
+    function drawTreats() {
+      for (const s of stars3) {
+        if (s.got) continue;
+        const y = s.y + Math.sin(clock * 3 + s.x) * 2, k = 9 + Math.sin(clock * 5 + s.y);
+        ctx.fillStyle = 'rgba(255, 220, 90, .25)';
+        ctx.beginPath(); ctx.arc(s.x, y, k + 6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? k * 0.45 : k;
+          ctx.lineTo(s.x + Math.cos(a) * r, y + Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#ffd23a'; ctx.fill();
+        ctx.strokeStyle = '#a86a00'; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      if (gopher) {
+        const { x, y } = gopher, up = Math.max(0, gopher.up);
+        ctx.fillStyle = '#3a2412';
+        ctx.beginPath(); ctx.ellipse(x, y + 8, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x - 20, y - 40, 40, 48); ctx.clip();
+        ctx.translate(x, y + 24 * (1 - up));
+        ctx.fillStyle = '#a8703a'; ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 1.5;
+        for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 7, -12, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+        ctx.beginPath(); ctx.roundRect(-10, -13, 20, 26, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e8c49a'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.fillRect(-2.5, 1, 5, 4);
+        ctx.fillStyle = '#1a1010';
+        for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 4, -6, 1.7, 0, Math.PI * 2); ctx.fill(); }
+        ctx.beginPath(); ctx.arc(0, -2, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
     function drawBall() {
       if (sim.sunk && sunkT > 0.35) return;
       const shrink = sim.sunk ? Math.max(0, 1 - sunkT / 0.35) : 1;
@@ -996,6 +1110,21 @@ const game: GameModule = {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+      // Aim assist and Golf glasses: roll a pretend ball to show where the real one will go
+      const ahead = modOn('aim') ? 4 : 0.5 * perk('line');
+      if (ahead) {
+        const ghost: Sim = { ...sim, events: [] };
+        shoot(ghost, a.angle, p);
+        ctx.fillStyle = '#fff';
+        for (let i = 1; i <= ahead * 120 && !ghost.rest; i++) {
+          step(ghost, DT);
+          ghost.events.length = 0;
+          if (i % 6) continue;
+          ctx.globalAlpha = 0.75 * (1 - i / (ahead * 130));
+          ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
       // arrow head
       const hx = sim.x + dx * len;
       const hy = sim.y + dy * len;
@@ -1083,6 +1212,7 @@ const game: GameModule = {
       const sy = shake ? rand(-shake, shake) * dpr : 0;
       ctx.setTransform(scale, 0, 0, scale, ox + sx, oy + sy);
       drawCourse(sim.def, w);
+      drawTreats();
       drawBall();
       drawAim();
       drawFx();
