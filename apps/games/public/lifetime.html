@@ -512,6 +512,7 @@ function drawHouse(now){const [f1,f2]=floorPal();
  if(!sleeping&&!(fire&&fire.mode==='fight'))list.push({y:me.y+.1,f:()=>{if(sel){g.strokeStyle='#ffd33d';g.lineWidth=3;g.beginPath();g.ellipse((me.x+.5)*T,(me.y+.5)*T+14,16,6,0,0,7);g.stroke()}
   person((me.x+.5)*T,(me.y+.5)*T+14,lookMe(),{walk:me.path.length>0,angry:S.mood<35,shake:S.mood<30&&!me.path.length,lie:a&&a.k==='passout',sleep:a&&a.k==='passout'})}});
  for(const n of npcs){if(!n.vis)continue;const L=lookOf(n);if(L)list.push({y:n.y+.05,f:()=>person((n.x+.5)*T,(n.y+.5)*T+14,L,{walk:n.path.length>0})})}
+ for(const o of guests)list.push({y:o.view.y+.04,f:()=>drawGuest(o)});
  list.sort((p,q)=>p.y-q.y).forEach(o=>o.f());
  if(sleeping&&a.lay){const lx=(a.lay.x+.5)*T,ly=a.lay.y*T+22;const L=lookMe();circ(lx,ly,10,L.skin);g.fillStyle=L.hair;g.beginPath();g.arc(lx,ly-1,10.6,Math.PI*1.02,Math.PI*1.98);g.fill();g.strokeStyle='#222';g.lineWidth=1.6;g.beginPath();g.moveTo(lx-6,ly+1);g.lineTo(lx-2,ly+1);g.moveTo(lx+2,ly+1);g.lineTo(lx+6,ly+1);g.stroke();
   g.font='700 16px Fredoka, sans-serif';g.fillStyle='#fff';const z=(now/600)%1;g.globalAlpha=1-z;g.fillText('Z z z',lx+10,ly-14-z*12);g.globalAlpha=1}
@@ -551,6 +552,23 @@ function drawFire(now){drawHouse(now);const f=fire;
  if(f.mode==='fight'){for(const p of f.parts){const x=(p.x+(p.tx-p.x)*p.t)*T,y=(p.y+(p.ty-p.y)*p.t)*T;circ(x,y,4+p.t*6,'rgba(255,255,255,.85)')}
   person(f.px*T,f.py*T+14,lookMe(),{ext:1,walk:!!f.aim&&!f.spraying});if(f.aim){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=2;g.beginPath();g.arc(f.aim.x*T,f.aim.y*T,16,0,7);g.stroke()}}
  g.fillStyle=`rgba(255,80,0,${.08+Math.sin(now/200)*.04})`;g.fillRect(0,0,W*T,H*T)}
+/* ---------- friends (window.tg comes from the hub, see src/net/framed.ts) ---------- */
+// Everyone lives their own life. Friends who are in the same place as you (at home, or at the same friend's house) walk around in the room with you.
+let guests=[],ageWas=-1;
+const here=()=>S&&!S.dead&&S.loc!=='work'&&S.loc!=='travel'&&!cine&&!fire;
+function withFriends(){const t=window.tg&&window.tg.t;if(!t)return;
+ guests=here()?t.others().filter(o=>o.view&&o.view.at===S.loc):[];
+ if(!S)return;t.score(age());
+ if(age()===ageWas+1&&!S.dead)t.send('bday',{a:age()});ageWas=age();
+ const L=lookMe();t.share({x:+S.me.x.toFixed(2),y:+S.me.y.toFixed(2),at:here()?S.loc:'',mv:S.me.path.length>0,shirt:L.shirt,hair:L.hair,skin:L.skin,g:L.g})}
+function drawGuest(o){const v=o.view,x=(v.x+.5)*T,y=(v.y+.5)*T+14;person(x,y,{shirt:v.shirt,hair:v.hair,skin:v.skin,g:v.g,scale:1},{walk:v.mv});window.tg.nameTag(g,o,x,y-58,13)}
+function guestMenu(o){const t=window.tg.t;return[
+ ['High five!',()=>{t.send('five',{to:o.id});S.needs.fun=clamp(S.needs.fun+8);S.needs.social=clamp(S.needs.social+10);say(S.me,'High five!')}],
+ ['Give $20',()=>{if(S.money<20){toast('Not enough money',0);return}S.money-=20;t.send('gift',{to:o.id});S.needs.social=clamp(S.needs.social+6);toast('You gave '+o.name+' $20',0)}]]}
+addEventListener('friends',()=>{const t=window.tg.t,mine=d=>S&&!S.dead&&d&&d.to===t.me;
+ t.listen('five',(f,d)=>{if(!mine(d))return;S.needs.fun=clamp(S.needs.fun+8);S.needs.social=clamp(S.needs.social+10);say(S.me,'High five!');t.say(f.name+' gave you a high five!')});
+ t.listen('gift',(f,d)=>{if(!mine(d))return;S.money+=20;t.say(f.name+' gave you $20!')});
+ t.listen('bday',(f,d)=>{if(!S||S.dead)return;S.needs.fun=clamp(S.needs.fun+5);t.say('It is '+f.name+"'s "+(d&&Number(d.a)||'')+'th birthday! Cake makes you happy.')})});
 function draw(now){g.clearRect(0,0,W*T,H*T);if(fire)return drawFire(now);if(cine)return drawCine(now);if(S.loc==='work'||S.loc==='travel')return drawAway(now);drawHouse(now)}
 
 /* ---------- input ---------- */
@@ -566,6 +584,7 @@ cv.addEventListener('click',e=>{if(!S||S.dead||fire||cine||modalOpen)return;if(S
  if(!(a&&a.on&&a.v==='sleep')&&hitP(me,c.px,c.py)){sel=!sel;const items=[];if(a){items.push([a.k==='passout'?'(Passed out)':'Stop '+(a.k==='soc'?SOC[a.v].l.toLowerCase():a.k==='use'?V[a.v].l.toLowerCase():'that'),a.k==='passout'?null:()=>stopAct()])}
   if(sel)items.push(['Now tap where he should go',null]);showMenu(c,he(),items);return}
  for(const n of npcs)if(n.vis&&hitP(n,c.px,c.py)){showMenu(c,npcName(n),socMenu(n));return}
+ for(const o of guests)if(Math.abs(c.px-(o.view.x+.5)*T)<16&&c.py>(o.view.y+.5)*T-40&&c.py<(o.view.y+.5)*T+20){showMenu(c,o.name,guestMenu(o));return}
  const it=itemAt(c.tx,c.ty);
  if(it&&!F[it.t].floor){if(it.t==='bed'||it.t==='comfybed'||it.t==='dblbed'){if(a&&a.on&&a.v==='sleep'){showMenu(c,he()+' is sleeping',[['Wake him up',()=>wake('Huh? Okay...')]]);return}}showMenu(c,F[it.t].n,itemMenu(it));return}
  const pd=S.loc==='home'&&S.puddles.find(p=>p.x===c.tx&&p.y===c.ty);if(pd){showMenu(c,'Puddle',[['Mop it up',()=>mop(pd)]]);return}
@@ -686,6 +705,7 @@ function loop(now){const dt=Math.min(.1,(now-lastF)/1000);lastF=now;
  if(S&&!S.dead&&!modalOpen){try{
   if(fire)fireTick(dt);else if(cine)cineTick(now);else{let m=dt*RATE*S.speed;while(m>0&&!cine&&!fire&&!S.dead){const s=Math.min(1,m);sim(s);m-=s}}
  }catch(err){console.error(err)}}
+ withFriends();
  if(S){draw(now);ui()}
  if(S&&now-saveT>5000){saveT=now;save()}
  requestAnimationFrame(loop)}

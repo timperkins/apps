@@ -769,6 +769,35 @@ function trigger(o) {
     return openKeystone(ri);
   }
 }
+// ================================================================== FRIENDS
+// window.tg comes from the hub (src/net/framed.ts). Friends walk the same lands, each with their own pets and quests.
+const ROBES = ['#e8a317', '#2f8fd6', '#d6447f', '#4ca83a', '#d97418', '#8a5ae0', '#1fa892', '#8a8a9a'];
+let pals = [];
+function withFriends() {
+  const t = window.tg && window.tg.t;
+  if (!t || !S || !M) return;
+  pals = t.others().filter((o) => o.view && o.view.m === S.map);
+  t.score(S.pets.length);
+  const p = teamPets()[0];
+  t.share({ x: +player.x.toFixed(2), y: +player.y.toFixed(2), m: S.map, d: player.dir, mv: player.moving && !B, b: !!B, p: p ? p.sp : '' });
+}
+addEventListener('friends', () => window.tg.t.listen('win', (from, d) => {
+  const n = d && d.boss ? 60 : 12;
+  S.coins += n; persist(); hud();
+  window.tg.t.say(`${from.name} won a ${d && d.boss ? 'boss ' : ''}battle! You get ${n} 🪙`);
+}));
+function drawFriend(o) {
+  const v = o.view, x = v.x * T, y = v.y * T + T * 0.3, s = T * 0.62;
+  if (v.p && SP[v.p]) drawPet(ctx, v.p, x - v.d * T * 0.75, y, T * 0.24, tNow, v.d);
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, s * 0.5, s * 0.15, 0, 0, 7); ctx.fill();
+  ctx.translate(0, -s * 0.85 - (v.mv ? Math.abs(Math.sin(tNow * 12)) * s * 0.08 : 0)); ctx.scale(v.d, 1);
+  drawWizardBody(ctx, s, tNow, ROBES[o.id % 8], '#bfe9ff', false);
+  ctx.restore();
+  window.tg.nameTag(ctx, o, x, y - s * 2.55, 13);
+  if (v.b) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('⚔️', x, y - s * 3); }
+}
+
 function drawWorld() {
   const th = THEMES[M.theme];
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -785,11 +814,13 @@ function drawWorld() {
   for (const o of M.objs) if (o.k !== 'building') list.push(o);
   if (M.id === 'town' && S.placed) list.push({ k: 'darkportalDraw', x: 15, y: 7.6 });
   list.push({ k: 'player', x: player.x, y: player.y });
+  for (const o of pals) list.push({ k: 'friend', x: o.view.x, y: o.view.y, o });
   list.sort((a, b) => (a.k === 'deco' && a.d === 'rug' ? -1 : 0) - (b.k === 'deco' && b.d === 'rug' ? -1 : 0) || a.y - b.y);
   for (const o of list) drawObj(o);
 }
 function drawObj(o) {
   const x = o.x * T, y = o.y * T, t = tNow;
+  if (o.k === 'friend') return drawFriend(o.o);
   if (o.k === 'player') return drawWizard(ctx, x, y + T * 0.3, T * 0.62, t, player.dir, player.moving);
   if (o.k === 'wild') {
     const s = o.boss ? T * 0.55 : T * 0.36;
@@ -1274,6 +1305,7 @@ async function endBattle(how) {
   }
   // win: coins, battle stars, loot, then rescue
   S.battles++;
+  if (window.tg) window.tg.t.send('win', { boss: !!b.boss });
   if (!b.boss) M.objs = M.objs.filter((o) => o !== b.o);
   let coins = 0, stars = 0;
   for (const p of b.beaten) { coins += 4 + p.lv * 2; stars += 2 + p.lv; }
@@ -1479,6 +1511,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; tNow += dt;
   if (mode === 'world' && M) stepWorld(dt);
+  withFriends();
   if (B) drawBattle(dt); else if (M) drawWorld();
   requestAnimationFrame(frame);
 }

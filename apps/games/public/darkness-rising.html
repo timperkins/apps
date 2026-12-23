@@ -1140,7 +1140,7 @@ function bossBase(key,name,hp,reward,rewardName){const a=ARENAS[key];
     hit(dmg,dir,src){if(!this.alive||!this.active)return;const m=this.armorNow?this.armorNow():1;this.hp-=dmg*m*(src&&src.elem==='light'?1.5:1);if(m<.6)FX.emit(this.pos.x,(this.hitY??this.pos.y)+1,this.pos.z,6,0x999999,3,.3,.25);
       if(this.flashMats)for(const mm of this.flashMats){const o=mm.emissive.getHex();mm.emissive.setHex(0xffffff);setTimeout(()=>mm.emissive.setHex(o),70)}
       if(this.hp<=0)this.defeat()},
-    defeat(){this.hp=0;this.alive=false;this.active=false;G_.freed[this.key]=true;SFX.win();shake=1;$('boss').style.display='none';
+    defeat(){this.hp=0;this.alive=false;this.active=false;G_.freed[this.key]=true;if(window.tg)window.tg.t.send('freed',{n:this.name});SFX.win();shake=1;$('boss').style.display='none';
       FX.emit(this.pos.x,this.pos.y+5,this.pos.z,120,0xfff2b0,10,2,.7,-1,4);
       this.group.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.emissive&&o.material.emissive.setHex(0xffe9a0)}});this.fading=3;
       if(!G_.abil.includes(this.reward)){G_.abil.push(this.reward);G_.ai=G_.abil.length-1}
@@ -1599,6 +1599,7 @@ function markers(g,sx,sz,ox,oz,scale){
   g.fillStyle='#3a2030';for(const r of REST){const [x,y]=P(r.x,r.z);g.beginPath();g.moveTo(x,y-5);g.lineTo(x+5,y);g.lineTo(x+3.5,y+4);g.lineTo(x-3.5,y+4);g.lineTo(x-5,y);g.closePath();g.fillStyle='#f3c969';g.fill();g.strokeStyle='#3a2030';g.stroke()}
   for(const k of['heat','windor','frost','zap']){const a=ARENAS[k];const [x,y]=P(a.x,a.z);g.beginPath();g.arc(x,y,7,0,7);g.fillStyle=G_.freed[k]?'#9fe08a':'#f3c969';g.fill();g.lineWidth=2;g.strokeStyle='#2a1020';g.stroke()}
   {const [x,y]=P(CX,CZ);g.beginPath();g.arc(x,y,G_.darkDone?6:10,0,7);g.fillStyle=G_.darkDone?'#9fe08a':'#7a1030';g.fill();g.strokeStyle='#c04aff';g.lineWidth=3;g.stroke()}
+  for(const o of palsNow){const [x,y]=P(o.view.x,o.view.z);g.beginPath();g.arc(x,y,5,0,7);g.fillStyle=o.color;g.fill();g.lineWidth=2;g.strokeStyle='#000';g.stroke();window.tg.nameTag(g,o,x,y-9,13)}
   const [px,py]=P(pl.pos.x,pl.pos.z);g.save();g.translate(px,py);g.rotate(-pl.yaw+Math.PI);g.beginPath();g.moveTo(0,-9);g.lineTo(6,7);g.lineTo(0,3);g.lineTo(-6,7);g.closePath();g.fillStyle='#fff';g.fill();g.strokeStyle='#000';g.lineWidth=1.5;g.stroke();g.restore()}
 let miniT=0;
 function drawMini(dt){miniT-=dt;if(miniT>0)return;miniT=.15;const c=$('mini'),g=c.getContext('2d');const W=c.width,s=2.4;
@@ -1615,6 +1616,32 @@ function drawBigMap(){const c=$('bigmap'),g=c.getContext('2d');const s=c.width/8
   L('Castle of the Darkness',CX,CZ-22);L('Start',START.x,START.z-12);L('Sword Lake',180,-300);L('Spiral Peak',peak.x,peak.z-20)}
 function toggleMap(){const o=$('mapo');if(o.classList.contains('on')){o.classList.remove('on');if(!$('pause').classList.contains('on'))paused=false}else{drawBigMap();o.classList.add('on');paused=true;if(document.pointerLockElement)document.exitPointerLock()}}
 function togglePause(){const o=$('pause');if(o.classList.contains('on')){o.classList.remove('on');paused=false}else if(!$('title').classList.contains('on')){o.classList.add('on');paused=true;$('pauseInfo').textContent=`Guardians freed: ${Object.keys(G_.freed).length}/4 · Hearts: ${G_.maxHp} · Powers: ${G_.abil.map(a=>ABIL[a].name).join(', ')||'none'}`}}
+// ================== friends ==================
+// window.tg comes from the hub (src/net/framed.ts). Everyone has their own quest on the same island, you see each other
+// anywhere on it and on the map, and a friend fighting beside you hurts your foes too.
+const pals=new Map();let palsNow=[];
+function palBody(o){const g=hero.clone(true),b=g.children[hero.children.indexOf(body)],at=l=>b.children[body.children.indexOf(l)];
+  const tint=new T.MeshStandardMaterial({color:o.color,roughness:.9,side:T.DoubleSide});
+  g.traverse(m=>{if(m.isMesh&&(m.material===HM_.coat||m.material===HM_.cape))m.material=tint});
+  g.children[hero.children.indexOf(sail)].visible=false;
+  const c=document.createElement('canvas');c.width=256;c.height=64;window.tg.nameTag(c.getContext('2d'),o,128,44,34);
+  const tag=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true}));tag.scale.set(2.4,.6,1);tag.position.y=2.35;g.add(tag);
+  g.scale.setScalar(1);scene.add(g);return{g,b,name:o.name,legL:at(legL),legR:at(legR),armL:at(armL),armR:at(armR),sail:g.children[hero.children.indexOf(sail)],tag,tint,walk:0,x:0,z:0,cd:0}}
+function dropPal(id){const p=pals.get(id);if(!p)return;scene.remove(p.g);p.tag.material.map.dispose();p.tag.material.dispose();p.tint.dispose();pals.delete(id)}
+function withFriends(dt){const t=window.tg&&window.tg.t;if(!t)return;
+  t.score(Object.keys(G_.freed).length+(G_.darkDone?1:0));
+  const w=G_.weapons[G_.wi];
+  t.share({x:+pl.pos.x.toFixed(2),y:+pl.pos.y.toFixed(2),z:+pl.pos.z.toFixed(2),sx:+Math.sin(pl.yaw).toFixed(2),sz:+Math.cos(pl.yaw).toFixed(2),on:started&&!G_.dead,at:pl.attackT>0,gl:pl.state==='glide',dm:w?WEAPONS[w.k].dmg:1});
+  palsNow=started?t.others().filter(o=>o.view&&o.view.on):[];
+  for(const id of pals.keys())if(!palsNow.some(o=>o.id===id))dropPal(id);
+  for(const o of palsNow){const v=o.view;let p=pals.get(o.id);if(p&&p.name!==o.name){dropPal(o.id);p=null}if(!p){p=palBody(o);pals.set(o.id,p)}
+    const mv=Math.hypot(v.x-p.x,v.z-p.z);p.x=v.x;p.z=v.z;p.g.position.set(v.x,v.y,v.z);p.g.rotation.set(0,Math.atan2(v.sx,v.sz),0);
+    p.walk+=Math.min(mv,.5)*2.6;p.sw=(p.sw||0)+((mv>.01?1:0)-(p.sw||0))*Math.min(1,dt*8);const s=Math.sin(p.walk)*.7*p.sw;
+    p.legL.rotation.set(s,0,0);p.legR.rotation.set(-s,0,0);p.armL.rotation.set(v.gl?-2.9:-s*.8,0,0);
+    p.hitA=v.at?Math.min(1,(p.hitA||0)+dt*6):0;p.armR.rotation.set(v.gl?-2.9:v.at?-2.6+p.hitA*2.4:s*.8,0,0);p.sail.visible=!!v.gl;
+    p.cd-=dt;if(v.at&&p.cd<=0&&!paused){let best=null,bd=3;for(const f of FOES){if(!f.alive)continue;const d=Math.hypot(f.pos.x-v.x,f.pos.z-v.z)-f.r;if(d<bd&&Math.abs((f.hitY??f.pos.y)-v.y-1)<(f.hitH||2.2)+1){bd=d;best=f}}
+      if(best){p.cd=.45;best.hit(Math.min(12,v.dm)*.8,tmpV.set(v.sx,0,v.sz),{knock:.6});FX.emit(best.pos.x,v.y+1.2,best.pos.z,8,0xfff0c0,5,.35,.25)}}}}
+addEventListener('friends',()=>window.tg.t.listen('freed',(o,d)=>{if(!started)return;healPlayer(G_.maxHp);G_.apples=Math.min(MAXAPPLES,G_.apples+3);hudKit();window.tg.t.say(o.name+' beat '+String(d&&d.n||'a guardian').slice(0,30)+'! Your hearts are full and you get 3 apples.')}));
 // ================== main loop ==================
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -1658,6 +1685,7 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/
     updateBodies(dt);updateProj(dt);updateMarks(dt);updatePuddles(dt);updateFelling(dt);
     updateWorld(dt);ambientMusic(dt);
   }
+  withFriends(dt);
   updateCamera(dt);updateSky(paused?0:dt);updateGrass(pl.pos.x,pl.pos.z);
   FX.update(dt);SMOKE.update(dt);
   if(started&&!paused)updateHUD(dt);

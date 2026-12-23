@@ -5,7 +5,9 @@ import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { HEROES, LAST_FLOOR, RARITY_COLOR, XP_FOR_LEVEL, type HeroId, type Upgrade, type BossDef } from './data';
-import { Run, drawHeroSprite, drawMonsterSprite, type Input } from './game';
+import { Run, drawHeroSprite, drawMonsterSprite, type Delver, type Input } from './game';
+import { together } from '../../net/together';
+
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
@@ -214,9 +216,31 @@ const game: GameModule = {
     // ---------- screens ----------
     function clearOverlay() { overlay.innerHTML = ''; }
 
+    // friends delve the same floors: everyone fights their own monsters, and hurts yours when they're next to you
+    const friends = together<Delver>(root, {
+      game: 'doomvault', unit: ' 🪜', onChange: () => { if (run && !run.over) friends.playing(true); },
+      mix: (a, b, f) => ({ ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    let bosses = 0;
+    friends.listen('boss', (from) => {
+      if (!run || run.over) return;
+      run.p.gold += 25;
+      run.goldTotal += 25;
+      run.heal(40);
+      friends.say(`${from.name} beat a boss! You get 25 gold and some health.`);
+    });
+    function withFriends(dt: number, r: Run) {
+      if (r.bossesBeaten === bosses + 1) friends.send('boss');
+      bosses = r.bossesBeaten;
+      friends.score(r.floor);
+      if (!r.over) friends.share(r.delver());
+      r.helped(dt, friends.others());
+    }
+
     function showTitle() {
       const kept = keptNote(GAME_ID);
       run = null;
+      friends.playing(false);
       hud.hidden = true;
       touchUi.hidden = true;
       pauseBtn.hidden = true;
@@ -286,9 +310,11 @@ const game: GameModule = {
       abSpecialIcon.textContent = h.id === 'knight' ? '🌪️' : h.id === 'ranger' ? '🏹' : '☄️';
       $('[data-ab="special"] small').textContent = touchMode ? '' : 'R-click/Q';
       if (!kept) { resetPerks(); dropRun(GAME_ID); }
+      friends.playing(true);
       run = new Run(hero, {
         levelUp: (choices) => pickCards('LEVEL UP!', 'Pick one power:', choices, false),
         chest: (choices, big) => pickCards(big ? 'BOSS TREASURE!' : 'TREASURE CHEST!', 'Pick one:', choices, big),
+        seed: () => friends.seed(),
         died: () => endScreen(false),
         won: () => endScreen(true),
         floor: (n, name, boss) => {
@@ -378,6 +404,7 @@ const game: GameModule = {
     function endScreen(won: boolean) {
       if (!run) return;
       const r = run;
+      friends.playing(false);
       dropRun(GAME_ID);
       touchUi.hidden = true;
       if (won) { recordStat(GAME_ID, 'Wins'); }
@@ -444,6 +471,7 @@ const game: GameModule = {
       last = now;
       if (run) {
         run.update(dt, readInput());
+        withFriends(dt, run);
         run.draw(ctx, W, H, dark);
         updateHud(dt);
       } else {
@@ -489,6 +517,7 @@ const game: GameModule = {
       return g.monsters.filter((m) => !m.dead && m.spawnT <= 0).map((m) => ({ x: r.left + (W / 2 + (m.x - g.cam.x) * z) / dpr, y: r.top + (H / 2 + (m.y - g.cam.y) * z) / dpr }));
     });
     return () => {
+      friends.close();
       offAim();
       stopped = true;
       cancelAnimationFrame(raf);

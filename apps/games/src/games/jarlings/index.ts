@@ -8,6 +8,8 @@ import {
 } from './data';
 import { H, MAP_ROWS, NPCS, SIGNS, W, isSolid, tileAt, wildZone, zoneAt, type Npc } from './map';
 import { creatureCanvas, drawPerson, drawTile } from './draw';
+import { nameTag, together } from '../../net/together';
+import { drawBlocky, lookOf } from '../../hub/blocky';
 import { runBattle, trainerTeam, type BattleResult } from './battle';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
@@ -457,6 +459,30 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     if (what === 'log') openLog();
   });
 
+  // ---------- friends ----------
+  // friends climb the same mountain with their own teams
+  interface Seen { x: number; y: number; dir: number; mov: boolean; fight: boolean }
+  const friends = together<Seen>(wrap, {
+    game: 'jarlings', unit: ' 🐾', onChange: () => { if (save.started) friends.playing(true); },
+    mix: (a, b, f) => ({ ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+  });
+  cleanups.push(() => friends.close());
+  friends.listen('win', (from) => {
+    if (!save.started) return;
+    save.coins += 25;
+    hud();
+    friends.say(`${from.name} beat a trainer! You get 🪙 25.`);
+  });
+  let friendsOn = false, beaten = save.beaten.length;
+  function withFriends(x: number, y: number) {
+    if (!save.started) return;
+    if (!friendsOn) { friendsOn = true; friends.playing(true); }
+    if (save.beaten.length > beaten) friends.send('win');
+    beaten = save.beaten.length;
+    friends.score(save.party.length + save.den.length);
+    friends.share({ x: +x.toFixed(2), y: +y.toFixed(2), dir, mov: !!moving, fight: !!battleCleanup });
+  }
+
   // ---------- render loop ----------
   let cw = 0, ch = 0, dpr = 1;
   function resize() {
@@ -489,6 +515,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       }
     }
     if (!moving && !busy && held.length && save.started) tryMove(held[held.length - 1]);
+    withFriends(fx, fy);
     if (battleCleanup) return; // the battle screen covers the map
 
     const s = Math.max(28, Math.round(Math.min(cw, ch) / 10));
@@ -526,6 +553,16 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
             ctx.textAlign = 'center';
             ctx.fillText('!', (nx + 0.5 - camX) * s, (n.y - camY) * s - s * 0.05 + Math.sin(time * 4) * 2);
           }
+        } });
+      }
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        people.push({ y: v.y, draw: () => {
+          const x = (v.x + 0.5 - camX) * s, y = (v.y + 0.95 - camY) * s;
+          drawBlocky(ctx, x, y, s * 0.92, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, step: v.mov ? Math.sin(time * 11) : 0 });
+          nameTag(ctx, o, x, y - s * 1.05, Math.max(11, s * 0.26));
+          if (v.fight) { ctx.font = `${s * 0.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('⚔️', x, y - s * 1.35); }
         } });
       }
       people.push({ y: fy, draw: () => drawPerson(ctx, (fx - camX) * s, (fy - camY) * s - (moving ? Math.abs(Math.sin(phase * Math.PI)) * s * 0.06 : 0), s, dir, '#e8402a', '#2f6bd0', moving ? phase + (stepCount % 2) : 0) });

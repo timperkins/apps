@@ -1,5 +1,6 @@
 // Drawing for A New Island: the island, everyone on it, cutscenes, the HUD and the map.
-import { drawBlocky } from '../../hub/blocky';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { nameTag, type Other } from '../../net/together';
 import { mazeWalls, mazeSpots, MAZE_X0, MAZE_Y0, MAZE_W, MAZE_H } from './world';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut } from './game';
@@ -27,6 +28,10 @@ const TILE_COL: Record<number, string[]> = {
   [PLAZA]: ['#b9ae98', '#b2a690', '#c0b59f'],
   [ROCK]: ['#5fa84a', '#5aa246'],
 };
+
+/** What everyone on the island sends: where they are, which way they face, and if they're swinging. */
+export interface IslandSeen { x: number; y: number; face: number; mov: boolean; sw: boolean }
+export type IslandFriend = Other<IslandSeen> & { view: IslandSeen };
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
@@ -193,6 +198,9 @@ export class Renderer {
     this.z = Math.max(0.8, Math.min(1.5, Math.min(w, h) / 600));
   }
 
+  /** Friends walking the same island. */
+  friends: IslandFriend[] = [];
+
   render(dpr: number, touch: boolean, bare = false) {
     const g = this.g;
     const ctx = this.ctx;
@@ -335,6 +343,13 @@ export class Renderer {
     if (g.boss && g.boss.alpha > 0) {
       const b = g.boss;
       objs.push({ y: b.y + 30, draw: () => drawDragon(ctx, b, g.time) });
+    }
+    for (const f of this.friends) {
+      const v = f.view;
+      objs.push({ y: v.y, draw: () => {
+        drawBlocky(ctx, v.x, v.y, 38, lookOf(f.char), { look: Math.cos(v.face), back: Math.sin(v.face) < -0.6, step: v.mov ? Math.sin(g.time * 12) : 0, arms: v.sw ? 1 : 0 });
+        nameTag(ctx, f, v.x, v.y - 46, 11);
+      } });
     }
     objs.sort((a, b) => a.y - b.y);
     for (const o of objs) o.draw();

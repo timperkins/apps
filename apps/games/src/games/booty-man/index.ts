@@ -4,7 +4,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { ALL_GEAR, BOSSES, BUFFS, CHEST_GEAR, DOZEN, DOZEN_WAVE, GEAR, GOAL, GROUND_BUFFS, HERO_NAME, PLACES, SCENES, SECRETS, type Hero, type Line, type Speaker } from './data';
 import { DOZEN_WAVES, Game, newSave, type PlayerInput, type Save } from './game';
-import { Renderer, portrait } from './render';
+import { Renderer, portrait, type RoadFriend, type RoadSeen } from './render';
+import { together } from '../../net/together';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { addSparkles, getSparkles, SPARKLE_NAME, SPARKLE_SVG, spendSparkles } from './sparkles';
 import { recordBest, recordStat } from '../../hub/account';
@@ -732,6 +733,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         });
       } else if (ev.e === 'boss-won') {
         writeSave(save);
+        friends.send('boss', { i: ev.i });
         recordStat(GAME_ID, `Beat ${BOSSES[ev.i].name}`);
         const mechEnd = save.dozen >= DOZEN_WAVES;
         if (ev.i === 4) setTimeout(() => cutscene(mechEnd ? [...SCENES.endingmech, ...SCENES.ending.slice(1)] : SCENES.ending, victory), 1200);
@@ -816,11 +818,40 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     }
   }
 
+  // ---------- friends on other devices ----------
+  // Everyone walks the same road on their own device. Friends' hits hurt your monsters too, and they help you up.
+  const friends = together<RoadSeen>(wrap, {
+    game: 'booty-man', unit: ' 👣', onChange: () => { if (game) friends.playing(true); },
+    mix: (a, b, f) => (Math.hypot(a.x - b.x, a.p - b.p) > 8 ? b : { ...b, x: a.x + (b.x - a.x) * f, p: a.p + (b.p - a.p) * f, x2: a.x2 + (b.x2 - a.x2) * f, p2: a.p2 + (b.p2 - a.p2) * f }),
+  });
+  friends.listen<{ i?: number }>('boss', (from, d) => {
+    const b = BOSSES[Number(d?.i)];
+    if (!game || !b) return;
+    for (const pl of game.players) if (!pl.down) pl.hp = pl.maxHp;
+    friends.say(`${from.name} beat ${b.name}! Your hearts are full again.`);
+  });
+  let friendsOn = false, helpT = 0;
+  function withFriends(dt: number) {
+    if (!!game !== friendsOn) { friendsOn = !!game; friends.playing(friendsOn); }
+    view.friends = game ? friends.others().filter((o): o is RoadFriend => !!o.view) : [];
+    if (!game) return;
+    game.pals = view.friends.filter((f) => !f.view.down).map((f) => ({ x: f.view.x, p: f.view.p }));
+    const [a, b] = game.players, r = (n: number) => +n.toFixed(2);
+    friends.score(Math.max(0, Math.min(GOAL, game.maxP)));
+    friends.share({
+      x: r(a.x), p: r(a.p), fx: r(a.fx), fp: r(a.fp), mov: a.moving, atk: a.atkT > 0 || a.shotCd > 0 || (!!b && (b.atkT > 0 || b.shotCd > 0)), down: a.down, hero: a.hero,
+      x2: r(b?.x ?? 0), p2: r(b?.p ?? 0), hero2: b?.hero ?? '', pow: game.power(),
+    });
+    if (!running) return;
+    if ((helpT -= dt) <= 0) { helpT = 0.4; for (const f of view.friends) if (f.view.atk && !f.view.down) game.friendHit(f.view.x, f.view.p, 1.5 * Math.min(4, f.view.pow)); }
+  }
+
   // ---------- loop ----------
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    withFriends(dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!game) {
       ctx.fillStyle = '#1d1830';
@@ -857,6 +888,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   title();
 
   return () => {
+    friends.close();
     cancelAnimationFrame(raf);
     clearTimeout(bannerTimer);
     writeSave(save);

@@ -10,6 +10,8 @@ import {
   type Person, type Season,
 } from './data';
 import { BUILDINGS, ENTRANCE, FOUNTAIN, G, H, HANGOUTS, W, buildTown, roomFor, type Room } from './map';
+import { together, nameTag as friendTag } from '../../net/together';
+import { drawBlocky, lookOf } from '../../hub/blocky';
 import { drawBuilding, drawBush, drawFurn, drawPalm, drawPerson, emoji, hash, round, type Hair } from './render';
 
 const GAME_ID = 'citys';
@@ -327,6 +329,7 @@ const game: GameModule = {
         const crop = item(plot.seed).grows!;
         const n = Math.random() < 0.2 ? 2 : 1;
         addItem(crop, n);
+        pals.send('crop', { id: crop });
         pop(tx + 0.5, ty, `+${n} ${item(crop).icon}`);
         plot.seed = null; plot.ripe = false; plot.age = 0;
         sfx('pick');
@@ -1095,6 +1098,39 @@ const game: GameModule = {
       else S.dir = dy < 0 ? 3 : 0;
     }
 
+    // ---------- friends ----------
+    // friends walk around the same town, each with their own farm and house
+    interface Seen { x: number; y: number; dir: number; mov: boolean; at: string }
+    const pals = together<Seen>(el, {
+      game: 'citys', unit: ' 🪙', onChange: () => { if (mode === 'play') pals.playing(true); },
+      mix: (a, b, f) => (a.at === b.at ? { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f } : b),
+    });
+    pals.listen<{ id?: string }>('crop', (from, d) => {
+      const it = item(String(d?.id));
+      if (mode !== 'play' || it.kind !== 'crop') return;
+      addItem(it.id);
+      pals.say(`${from.name} picked ${it.icon} and gave you one!`);
+    });
+    let palsOn = false;
+    function withPals() {
+      const on = mode === 'play';
+      if (on !== palsOn) { palsOn = on; pals.playing(on); }
+      if (!on) return;
+      pals.score(S.money);
+      pals.share({ x: +S.px.toFixed(2), y: +S.py.toFixed(2), dir: S.dir, mov: moving, at: room?.id ?? 'town' });
+    }
+    function addFriends(things: { y: number; draw: () => void }[], ox: number, oy: number, s: number) {
+      for (const o of pals.others()) {
+        const v = o.view;
+        if (!v || v.at !== (room?.id ?? 'town')) continue;
+        things.push({ y: v.y, draw: () => {
+          const x = ox + v.x * s, y = oy + v.y * s + s * 0.25;
+          drawBlocky(c, x, y, s * 1.05, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, step: v.mov ? Math.sin(t * 10) : 0 });
+          friendTag(c, o, x, y - s * 1.25, Math.max(11, s * 0.28));
+        } });
+      }
+    }
+
     // ---------- drawing ----------
     function nightAmount() {
       const m = S.minute;
@@ -1216,6 +1252,7 @@ const game: GameModule = {
         const p = person(n.id);
         things.push({ y: n.y, draw: () => { drawPerson(c, ox + n.x * s, oy + n.y * s + s * 0.25, s, p.colors, p.hairStyle, n.dir, n.wait > 0 || n.talking > 0 ? 0 : n.walk); nameTag(p.name.split(' ')[0], ox + n.x * s, oy + n.y * s - s * 0.95, S.friends[n.id].hearts); } });
       }
+      addFriends(things, ox, oy, s);
       things.push({ y: S.py, draw: () => drawPerson(c, ox + S.px * s, oy + S.py * s + s * 0.25, s, PLAYER_COLORS, 'short', S.dir, moving ? walkT : 0, { hat: '#e8d9a8' }) });
       things.sort((a, b) => a.y - b.y);
       for (const th of things) th.draw();
@@ -1339,6 +1376,7 @@ const game: GameModule = {
         const p = person(n.id);
         things.push({ y: n.y, draw: () => { drawPerson(c, ox + n.x * s, oy + n.y * s + s * 0.25, s, p.colors, p.hairStyle, 0, 0); nameTag(p.name.split(' ')[0], ox + n.x * s, oy + n.y * s - s * 0.95, S.friends[n.id].hearts); } });
       }
+      addFriends(things, ox, oy, s);
       things.push({ y: S.py, draw: () => drawPerson(c, ox + S.px * s, oy + S.py * s + s * 0.25, s, PLAYER_COLORS, 'short', S.dir, moving ? walkT : 0, { hat: '#e8d9a8' }) });
       things.sort((a, b) => a.y - b.y);
       for (const th of things) th.draw();
@@ -1364,6 +1402,7 @@ const game: GameModule = {
       last = now;
       t += dt;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      withPals();
       if (mode === 'intro') { drawIntro(dt); return; }
       if (mode === 'title') { drawTitleBg(); return; }
       update(dt);
@@ -1482,6 +1521,7 @@ const game: GameModule = {
     (window as unknown as { __citys?: unknown }).__citys = { get S() { return S; }, npcs, newDay, addItem, addXp, setMinute: (m: number) => (S.minute = m), enter, leave };
 
     return () => {
+      pals.close();
       save();
       stopped = true;
       cancelAnimationFrame(raf);
