@@ -1,9 +1,10 @@
 // Miners Go (Tim's handwritten page): blast the mine wall with TNT, carry the rocks to the right ore processing line,
 // sell what comes out (processed ore sells for more than raw), polish ores for statues in the museum, buy deeper mines
 // and better TNT, and try to reach a 1 with 100 zeros. Original code and art, drawn on a canvas.
-import { drawBlocky, folk, myLook, seedOf } from '../../hub/blocky';
+import { drawBlocky, folk, lookOf, myLook, seedOf } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { recordBest, recordStat } from '../../hub/account';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
@@ -316,6 +317,19 @@ const game: GameModule = {
       fuse.burning = true; fuse.s = fuse.len; burning.push(fuse); fuse = null;
       sfx.light(); toast('🔥 The string is on fire! Stand back!');
     }
+    // Friends walk around your mine, and when one of them blows up TNT a small blast shakes rocks loose here too.
+    interface Seen { x: number; y: number; m: number }
+    const friends = together<Seen>(root, { game: GAME_ID, format: money });
+    friends.playing(true);
+    const startEarned = save.earned;
+    friends.listen<number>('boom', (from, s) => {
+      const spot = SPOTS[Number(s)] === undefined ? 0 : Number(s);
+      const was = spotBusy[spot];
+      explode(spot, true);
+      spotBusy[spot] = was;
+      pops.push({ x: SPOTS[spot], y: SPOT_Y - 20, t: 1.4, text: `${from.name}: BOOM!`, c: from.color });
+    });
+
     function explode(spot: number, mini = false) {
       const x = SPOTS[spot], y = SPOT_Y + 10;
       spotBusy[spot] = false;
@@ -340,7 +354,7 @@ const game: GameModule = {
         me.stun = mini ? 0.6 : 1.1; const a = Math.atan2(me.y - y, me.x - x); me.x += Math.cos(a) * 60; me.y += Math.sin(a) * 60; clampMe();
         pops.push({ x: me.x, y: me.y - 70, t: 1.2, text: 'OUCH! 😵', c: '#ffdf4a' });
       }
-      if (!mini) { save.blasts++; recordStat(GAME_ID, 'Blasts'); }
+      if (!mini) { friends.send('boom', spot); save.blasts++; recordStat(GAME_ID, 'Blasts'); }
     }
     function feedHopper(i: number, from: number[]) {
       if (!unlocked(i)) return 0;
@@ -873,6 +887,12 @@ const game: GameModule = {
         if (h.mini) tntStick(h.x + 12, h.y - 24, 0.32);
       }
       for (const v of visitors) person(ctx, v.x, v.y, v.t, true, v.shirt, v.skin, 'none', 0.8);
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        drawBlocky(ctx, v.x, v.y + 1, 56, { ...lookOf(o.char), hat: '#ffcc22', hatKind: 'cap' }, { step: v.m ? Math.sin(time * 12) : 0 });
+        nameTag(ctx, o, v.x, v.y - 64, 13);
+      }
       person(ctx, me.x, me.y, me.walkT, me.moving, '#3a7ad8', '#f1c9a0', 'hard');
       if (me.stun > 0) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', me.x + Math.sin(time * 10) * 8, me.y - 70); }
       // what you carry
@@ -1055,6 +1075,8 @@ const game: GameModule = {
     function frame(now: number) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       update(dt); draw();
+      friends.score(save.earned - startEarned);
+      friends.share({ x: Math.round(me.x), y: Math.round(me.y), m: me.moving ? 1 : 0 });
       hudT -= dt; if (hudT <= 0) { hudT = 0.15; hud(); }
       raf = requestAnimationFrame(frame);
     }
@@ -1078,6 +1100,7 @@ const game: GameModule = {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(autoSave);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);

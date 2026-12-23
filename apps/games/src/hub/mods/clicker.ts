@@ -1,7 +1,8 @@
 // Shared mods and Advanced mode for the tap-and-buy games: power cards, a raider to chase off and quick tap
 // challenges. A game multiplies what it makes by income() and what a tap gives by tapPower(), calls tapped() on
 // every tap and step(dt) every frame. The mods themselves are listed as CLICKER in ./special.ts.
-import { advanced, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from './state';
+import { clickTeam } from '../../net/clickteam';
+import { advanced, currentGame, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from './state';
 
 export interface ClickerGame {
   /** The part of the screen the raider walks across (needs a CSS position). */
@@ -117,6 +118,7 @@ export function clicker(o: ClickerGame) {
     quizBar.style.width = `${(quiz.left / QUIZ_TIME) * 100}%`;
   }
 
+  const team = clickTeam({ game: currentGame(), stage: o.stage, made: o.made, perSec: o.perSec, perTap: o.perTap, earn: o.earn, fmt: o.fmt });
   const stopMods = onMods(() => o.changed?.());
   return {
     /** Multiplies what everything makes. */
@@ -124,7 +126,7 @@ export function clicker(o: ClickerGame) {
     /** Multiplies what one tap gives, on top of income(). */
     tapPower: () => Math.pow(2, perk('c-tap')) * (modOn('mega') ? 4 : 1),
     /** The player tapped. */
-    tapped() { if (quiz) quiz.taps++; },
+    tapped() { team.tapped(); if (quiz) quiz.taps++; },
     step(dt: number) {
       dt = Math.min(dt, 0.25);
       const auto = perk('c-auto') * 2 + (modOn('auto') ? 8 : 0);
@@ -144,6 +146,6 @@ export function clicker(o: ClickerGame) {
         offerCards(`${o.fmt(o.made())} ${o.thing} made!`, CARDS, (id) => { if (id === 'c-gift') o.earn(prize(120, 100)); o.changed?.(); });
       }
     },
-    stop() { stopMods(); layer.remove(); },
+    stop() { stopMods(); team.stop(); layer.remove(); },
   };
 }

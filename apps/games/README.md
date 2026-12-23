@@ -14,6 +14,8 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - When everybody's run is over, the next round has a new course. If the host leaves, the player who has been there longest opens the same room and the others come back to it.
 - Online rooms are in Firestore's `hosts` as `t-<game>` (`src/net/online.ts`). To test without the internet: run a PeerJS server and add `?peer=localhost:9000/t`.
 - **Boing Up**: same tower for all; bounce off a friend's head. **Waddle Road**: same road; Q quacks. **Lava Leap**: every 5 rocks you send the others a heat wave (1 second off). **Coin Flip**: guess heads or tails, then everybody watches the same coin. **Tic Tac Toe**: a 6 × 6 board for 4 marks (`big.ts`), online with bots in the empty spots or on one device.
+- **Clicker games** (`src/net/clickteam.ts`, used by the shared `clicker()`, so a new clicker built on that gets it for free): everyone keeps their own game and save. Friends' taps pop up in their colors and give you a quarter of one of your taps, everyone's taps fill a team meter that pays all of you a minute of work, and the scoreboard counts what you made since you came in. Cookies! Cookies!, Lavalanche, Hoardfire, Slimepoculeps, Sweetotron, Starpoculeps and Haunted House.
+- **Bauk, bauk!** and **Miners Go**: friends walk around your farm or mine. When one sells eggs you get a tip; when one blows up TNT, a small blast shakes rocks loose in your mine too.
 
 ## Mods, settings and Advanced mode (every game)
 
