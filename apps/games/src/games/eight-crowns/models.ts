@@ -3,7 +3,7 @@
 // wolves, griffins, the eight kinds of buildings, the Crown Altar, the town wall and the Throne of Thorns.
 // Cartoon style like Zombie Invasion: toon shading plus dark outlines (render.ts).
 import * as THREE from 'three';
-import { blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
+import { blockGeo, buildPerson, chibify, mat, stout, toon, type Rig } from '../zombie-invasion/models';
 import type { Character } from '../../hub/character';
 import { HEIRS, type Role } from './world';
 
@@ -218,7 +218,7 @@ export function buildSoldier(): Rig {
   const rig = buildPerson({
     skin: '#e8b890', hair: 'short', hairColor: '#3a2010', shirt: 'jacket', shirtColor: '#5a6070', pants: 'pants', pantsColor: '#3a3e48',
     shoes: '#2a1a10', hat: 'none', hatColor: '#000', necklace: 'none', cape: 'none', capeColor: '#000', glasses: 'none', bg: '#000',
-  });
+  }, { helmet: true });
   const steel = mat('#c0c6d0', 0.3, 0.85);
   rig.head.add(mesh(blockGeo(0.31, 0.12, 0.275, 0.04, 0.88), steel, 0, 0.25, 0));
   rig.head.add(mesh(blockGeo(0.022, 0.1, 0.02, 0.006), steel, 0, 0.165, 0.128));
@@ -268,7 +268,7 @@ export function buildDarkKnight(rank: 0 | 1): { rig: Rig; helmet: THREE.Material
   const rig = buildPerson({
     skin: '#e8c0a0', hair: 'short', hairColor: '#4a2a14', shirt: 'jacket', shirtColor: '#24222a', pants: 'pants', pantsColor: '#1c1a20',
     shoes: '#141218', hat: 'none', hatColor: '#000', necklace: 'none', cape: 'long', capeColor: rank ? '#4a1a2a' : '#2a1a2a', glasses: 'none', bg: '#000',
-  });
+  }, { helmet: true });
   const armor = toon({ map: ironTex(), color: '#3a3842' });
   const thorn = mat('#1a1418', 0.6, 0.3);
   const helmet = toon({ map: ironTex(), color: '#34323c' });
@@ -314,6 +314,7 @@ export function buildDarkKnight(rank: 0 | 1): { rig: Rig; helmet: THREE.Material
     sw.rotation.x = Math.PI / 2;
     rig.hand[1].add(sw);
   }
+  stout(rig);
   rig.root.scale.setScalar(rank ? 1.75 : 1.35);
   return { rig, helmet };
 }
