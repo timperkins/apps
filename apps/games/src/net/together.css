@@ -25,3 +25,10 @@
 .tg-panel form { display: flex; gap: 8px; }
 .tg-panel input { flex: 1; min-width: 0; font: inherit; font-size: 18px; font-weight: 800; letter-spacing: .12em; text-align: center; text-transform: uppercase; padding: 8px; border-radius: 11px; border: 2px solid #44517f; background: #111729; color: #fff; }
 .tg-msg:empty { display: none; }
+.tg-meter { box-sizing: border-box; width: 116px; padding: 4px 7px 6px; border-radius: 10px 0 0 10px; background: rgba(20, 26, 44, .6); color: #fff; font-size: 11px; }
+.tg-meter[hidden] { display: none; }
+.tg-meter i { display: block; height: 7px; margin-top: 3px; border-radius: 9px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.tg-meter u { display: block; height: 100%; background: linear-gradient(90deg, #ffd23f, #ff6b9d); transition: width .15s; }
+.tg-taps { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.tg-taps span { position: absolute; transform: translate(-50%, -50%); font: 800 13px ui-rounded, system-ui, sans-serif; color: var(--c); text-shadow: 0 1px 2px #000, 0 0 5px #000; animation: tg-pop .7s ease-out forwards; }
+@keyframes tg-pop { from { opacity: 1; } to { opacity: 0; transform: translate(-50%, -160%); } }
