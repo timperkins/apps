@@ -457,6 +457,7 @@ Capture the flag for up to 10 players, from Tim's handwritten page (original cod
 
 - **Teams:** Red (left) and Blue (right). Pick a team and a character in the lobby, where everyone can already walk around. The host picks flags to win (1, 3 or 5) and the time (3 to 10 minutes), and adds or removes bots. A friend joining a full game takes a bot's place.
 - **Flags:** run to the other side, touch their flag to grab it, and bring it back to your own flag to score. Most flags when time runs out also wins.
+- **The flags are alive** (Tim's pick from the hooks list; `living.ts`). A flag starts asleep, and nobody tells the other team it was taken: they get no message and only see a "?" at its base on the minimap. Running with it (over 2.6 tiles a second for about 2 seconds) wakes it up and it **screams** in a speech bubble ("HELP! I'm being stolen!"). While it screams the carrier shows even in bushes or as Ghostly, everyone sees them on the minimap, and bots come running. **Tiptoeing** (2.1 tiles a second) keeps it asleep or calms it down. The host works out each carrier's real speed (`Speedo`), so it's fair for friends too. A bar next to your hearts shows how awake it is. Getting home without one scream counts as a "Sneaky capture". Bots run until it stirs, tiptoe until it settles, and just run when someone is right behind them. `npm run ctf-check` tests it.
 - **The bat** only works on enemies **on your side** of the middle line (Tim's page). Each hit takes a heart; out of hearts means **jail** on your side. Hearts come back slowly on your own side. You stay in jail until a teammate runs into it (on the other side) and breaks everyone out; bots drop what they're doing to rush there (everyone but the flag carrier, and defenders chasing someone with your flag), using their special on the way. If nobody does it in 15 seconds you're freed anyway. Either way you go back to your base (Tim's later message). A flag carrier who gets jailed drops the flag; its team touches it to send it home, or it goes home by itself after 15 seconds.
 - **Bushes** on each side: the other team can't see you in one unless they're right next to you (bushes are drawn on top of players).
 - **Characters** (Tim's page, with his stats chart of speed (offence), defence and special, shown in the lobby and the menu). Specials are every 30 seconds:
@@ -467,8 +468,8 @@ Capture the flag for up to 10 players, from Tim's handwritten page (original cod
 - **Bots** split into attackers (grab the flag, use their special to get away) and defenders (chase intruders, return the flag).
 - Join three ways like H&S: the **QR code** (`games.trom.dev/?ctf=CODE#ctf`), the **code**, or the **online list** (Firestore `hosts` with `game: 'ctf'`), or **Play with bots** alone. Codes go through PeerJS (prefix `trom-ctf-`); friends move their own player and send their position on the fast lane, and draw everyone else a moment in the past (`src/net/smooth.ts`).
 - **Party:** opened from a Party it hosts or joins by itself and reports the end of each game (`PARTY_WIRED`).
-- Keys: arrow keys or WASD move, Space or click swing, E or Shift special, Esc pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Hold R + U for the rules card.
-- Profiles get "Games played", "Games won", "Flags captured", "Enemies jailed", "Jailbreaks" and "Times jailed".
+- Keys: arrow keys or WASD move, Space or click swing, E or Shift special, Shift or C to tiptoe while you carry a flag, Esc pause. Phones: drag on the left to walk (a small push tiptoes), 🏏, ✨ and 🤫 (tiptoe) buttons. Hold R + U for the rules card.
+- Profiles get "Games played", "Games won", "Flags captured", "Sneaky captures", "Enemies jailed", "Jailbreaks" and "Times jailed".
 
 ## H&S (hide and seek)
 
