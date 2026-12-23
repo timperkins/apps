@@ -5,16 +5,17 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { buildAmmo, buildBalloons, buildDrop, buildIsland, buildWeapon, buildWhale, skyTexture, toon, type ChestV } from './models';
+import { buildAmmo, buildBalloons, buildDrop, buildIsland, buildPiece, buildWeapon, buildWhale, skyTexture, toon, type ChestV } from './models';
+import { PIECE_HP, TILE, partsOf, type Piece, type Spec } from './builds';
 import { LOOT, LS, PR, RARITY, WEAPONS, type shipAt } from './sim';
-import { MODE, island, type World } from './world';
+import { LOW, MODE, island, type World } from './world';
 
 export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
   x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shield: number;
-  weapon: number; swing: number; dead: boolean; mode: number;
+  weapon: number; swing: number; dead: boolean; mode: number; low: number;
 }
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; balloons: THREE.Mesh | null; fresh: boolean }
+interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; balloons: THREE.Mesh | null; fresh: boolean; low: number; lean: number }
 interface LootV { x: number; y: number; z: number; type: number; w: number; r: number; g: THREE.Group | null }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'drop'; vx?: number; vy?: number; vz?: number; s?: number }
 
@@ -57,6 +58,13 @@ export class View {
   private beamGeo = new THREE.CylinderGeometry(0.06, 0.3, 3.4, 10, 1, true).translate(0, 1.7, 0);
   private glowMats = [...RARITY.map((r) => r.color), '#b6e36a'].map((color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }));
   private beamMats = RARITY.map((r) => new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
+  private pieces = new Map<number, { m: THREE.Mesh; rev: number; shake: number; hp: number }>();
+  private piecesAt = -1;
+  /** New, chipped and nearly broken. */
+  private pieceMats = ['#ffffff', '#d9b9a0', '#b98d78'].map((color) => toon({ vertexColors: true, color }));
+  private ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }));
+  private squares: THREE.Mesh[] = [];
+  private squareGeo = new THREE.BoxGeometry(1, 1, 1);
   private shadows: boolean;
   private quality = 0;
   private slowT = 0;
@@ -87,7 +95,9 @@ export class View {
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.0045 : 0.003, defaultColor: [0.08, 0.08, 0.13], defaultAlpha: 1 });
     this.storm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 170, 80, 1, true).translate(0, 60, 0), new THREE.MeshBasicMaterial({ color: '#a040ff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, fog: false }));
     this.next = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 80, 1, true).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-    this.scene.add(this.storm, this.next);
+    this.ghost.visible = false; this.ghost.frustumCulled = false; this.ghost.scale.setScalar(1.004);
+    (this.ghost.material as THREE.Material).userData.outlineParameters = { visible: false };
+    this.scene.add(this.storm, this.next, this.ghost);
     this.resize();
   }
 
@@ -115,7 +125,7 @@ export class View {
         tag.position.y = 1.72; tag.material.depthTest = true;
         rig.root.add(tag);
         this.scene.add(rig.root);
-        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), balloons: null, fresh: true };
+        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), balloons: null, fresh: true, low: 0, lean: 0 };
         this.people.set(s.id, v);
       }
       v.rig.root.userData.look = s.look; v.rig.root.userData.name = s.name;
@@ -159,6 +169,11 @@ export class View {
       if (v.gun) v.gun.visible = !air;
       animate(v.rig, this.time, air ? 0 : v.speed, 0, wp.kind !== 'melee' && !air ? { aim: s.pitch } : { swing: v.swingT });
       r.rotation.set(s.mode === MODE.dive ? 1.15 : 0, s.yaw, 0);
+      // crouching tucks people down; sliding leans them back, feet first
+      const ease = Math.min(1, dt * 16);
+      v.low += ((s.low ? 1 : 0) - v.low) * ease; v.lean += ((s.low === LOW.slide ? 1 : 0) - v.lean) * ease;
+      r.scale.set(SIZE * (1 + v.low * 0.07), SIZE * (1 - v.low * (1 - v.lean) * 0.32), SIZE * (1 + v.low * 0.07));
+      if (v.lean > 0.02) { r.rotation.x = -0.95 * v.lean; r.position.x += Math.sin(s.yaw) * 0.3 * v.lean; r.position.z += Math.cos(s.yaw) * 0.3 * v.lean; r.position.y += 0.12 * v.lean; if (s.low === LOW.slide && Math.random() < 0.5) this.puff(v.pos.x, v.pos.y + 0.1, v.pos.z, 0xe8dcc0, 1.2, 0.1); }
       if (s.mode === MODE.dive) { v.rig.arm[0].rotation.set(-0.4, 0, 1.4); v.rig.arm[1].rotation.set(-0.4, 0, -1.4); }
       if (s.mode === MODE.glide) {
         v.rig.arm[0].rotation.set(-2.9, 0, 0.15); v.rig.arm[1].rotation.set(-2.9, 0, -0.15);
@@ -241,6 +256,68 @@ export class View {
       v.lid.rotation.x += ((o ? -1.9 : 0) - v.lid.rotation.x) * 0.2;
       v.glow.visible = !o;
     });
+  }
+
+  // ---------- what people build ----------
+  /** Brings the drawn pieces in line with the world's, when anything changed. */
+  setBuilds(dt: number) {
+    const b = this.world.builds;
+    if (b.version !== this.piecesAt) {
+      this.piecesAt = b.version;
+      for (const [id, v] of this.pieces) if (!b.all.has(id)) { this.scene.remove(v.m); this.pieces.delete(id); }
+      for (const p of b.all.values()) {
+        let v = this.pieces.get(p.id);
+        if (v?.rev === p.rev) continue;
+        if (!v) {
+          v = { m: new THREE.Mesh(undefined, this.pieceMats[0]), rev: 0, shake: 0, hp: p.hp };
+          v.m.castShadow = v.m.receiveShadow = true;
+          v.m.position.set(p.ix * TILE, p.y, p.iz * TILE);
+          this.scene.add(v.m);
+          this.pieces.set(p.id, v);
+        }
+        if (p.hp < v.hp) v.shake = 0.15;
+        v.rev = p.rev; v.hp = p.hp;
+        v.m.geometry = buildPiece(p.k, p.d, p.m);
+        v.m.material = this.pieceMats[p.hp > PIECE_HP * 0.67 ? 0 : p.hp > PIECE_HP * 0.34 ? 1 : 2];
+      }
+    }
+    for (const v of this.pieces.values()) if (v.shake > 0) { v.shake = Math.max(0, v.shake - dt); v.m.rotation.z = v.shake ? Math.sin(v.shake * 90) * 0.012 : 0; }
+  }
+
+  /** The see-through piece you're about to put up. */
+  setGhost(s: Spec | null, ok = true, m = 0) {
+    this.ghost.visible = !!s;
+    if (!s) return;
+    this.ghost.geometry = buildPiece(s.k, s.d, m);
+    this.ghost.position.set(s.ix * TILE, s.y, s.iz * TILE);
+    (this.ghost.material as THREE.MeshBasicMaterial).color.set(ok ? '#6fe3ff' : '#ff6a5a');
+  }
+
+  /** The squares of the piece you're editing: blue stays, dark is cut out. */
+  setSquares(p: Piece | null, m = 0, over = -1) {
+    const parts = p ? partsOf(p) : [];
+    while (this.squares.length < parts.length) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+      mat.userData.outlineParameters = { visible: false };
+      const q = new THREE.Mesh(this.squareGeo, mat);
+      this.scene.add(q); this.squares.push(q);
+    }
+    this.squares.forEach((q, i) => {
+      const c = parts[i];
+      q.visible = !!c;
+      if (!c) return;
+      q.position.set((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2);
+      q.scale.set(Math.max(0.3, c.x1 - c.x0 - 0.08), Math.max(0.3, c.y1 - c.y0 - 0.08), Math.max(0.3, c.z1 - c.z0 - 0.08));
+      const cut = !!(m & (1 << c.cell)), mat = q.material as THREE.MeshBasicMaterial;
+      mat.color.set(cut ? '#1b2a4a' : '#4ab8ff');
+      mat.opacity = (cut ? 0.35 : 0.5) + (c.cell === over ? 0.25 : 0);
+    });
+  }
+
+  /** The middle of the screen as a ray, starting past your own body. */
+  lookRay(skip: number) {
+    const d = this.camera.getWorldDirection(new THREE.Vector3());
+    return { o: this.camera.position.clone().addScaledVector(d, skip), d };
   }
 
   setProjectiles(pr: number[]) {
@@ -418,12 +495,13 @@ export class View {
     const c = new THREE.Vector3();
     for (const [id, v] of this.people) {
       if (id === myId || !v.rig.root.visible) continue;
-      for (const hy of [0.4, 0.85, 1.35]) {
+      for (const hy of v.low > 0.5 ? [0.3, 0.6, 0.95] : [0.4, 0.85, 1.35]) {
         c.set(v.pos.x, v.pos.y + hy, v.pos.z);
         const tc = c.clone().sub(o).dot(d);
         if (tc < 0 || tc > best) continue;
         const near = o.clone().addScaledVector(d, tc), off = near.distanceTo(c);
-        if (off < help) { best = tc; hit = off < 0.42 ? near : c.clone(); }
+        // a bit more help the farther away they are
+        if (off < help + tc * 0.008) { best = tc; hit = off < 0.42 ? near : c.clone(); }
       }
     }
     return hit ?? o.addScaledVector(d, best);
