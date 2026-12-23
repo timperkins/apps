@@ -762,7 +762,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'ctf',
     title: 'CTF',
-    tagline: 'Capture the flag! Grab the other team\'s flag, bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
+    tagline: 'Capture the flag, and the flags are alive! Tiptoe or they scream for help. Bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="60" height="80" fill="#7dbb52"/><rect x="60" width="60" height="80" fill="#5fb86a"/>
       <rect width="60" height="80" fill="#e53935" opacity=".1"/><rect x="60" width="60" height="80" fill="#1e88e5" opacity=".1"/>
@@ -1787,7 +1787,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'slimepoculeps',
     title: 'Slimepoculeps',
-    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    tagline: 'Drag two slimes together and they squish into a brand-new one! 55 to find. Squish for goo, buy slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#8fd86a"/>
       <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>

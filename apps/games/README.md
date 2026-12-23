@@ -16,6 +16,9 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - **Boing Up**: same tower for all; bounce off a friend's head. **Waddle Road**: same road; Q quacks. **Lava Leap**: every 5 rocks you send the others a heat wave (1 second off). **Coin Flip**: guess heads or tails, then everybody watches the same coin. **Tic Tac Toe**: a 6 × 6 board for 4 marks (`big.ts`), online with bots in the empty spots or on one device.
 - **Clicker games** (`src/net/clickteam.ts`, used by the shared `clicker()`, so a new clicker built on that gets it for free): everyone keeps their own game and save. Friends' taps pop up in their colors and give you a quarter of one of your taps, everyone's taps fill a team meter that pays all of you a minute of work, and the scoreboard counts what you made since you came in. Cookies! Cookies!, Lavalanche, Hoardfire, Slimepoculeps, Sweetotron, Starpoculeps and Haunted House.
 - **Bauk, bauk!** and **Miners Go**: friends walk around your farm or mine. When one sells eggs you get a tip; when one blows up TNT, a small blast shakes rocks loose in your mine too.
+- **Same course, own player**: Box Bunny (same level, see-through bunnies), Hamster Hurl (same hills, bumping speeds both up), Fold & Float (same river, cranes give friends 5 glimmers), Kage Rush (same roofs, every 6 kills charge friends' ki), Zap Dash (bounce off heads), Puttpocalypse (balls knock friends' balls; a splash after that is free). Kage Rush, Nova Blitz and Moonlight Mayhem send `go` when nobody is playing yet, so one start starts everyone.
+- **Own board, helping each other**: Brick Blitz (12 bricks send a power-up), Gem Grotto (a 3-chain sends a Blaster), Beat Bop (25 combo fills friends' groove), Bubble & Brew (tips and recipe hints), Bombots (clearing a level sends a spare bot), Nova Blitz (20 kills send a power-up), Moonlight Mayhem (40 kills send a present, side by side hits 25% harder, a late start puts you next to a friend).
+- **Thunder Drift**: a real race. Friends' cars (`Car.remote`) take the places of computer cars and are driven on their own device; if someone leaves, the computer drives on. Pausing doesn't stop a race with friends.
 
 ## Mods, settings and Advanced mode (every game)
 
@@ -32,6 +35,7 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Fair play**: mods marked `power` rest while a WebRTC friend is connected.
 - **Advanced mode** (`advanced.ts`): levels, missions and surprise events. Missions listen to `gameEvent()` and to the profile stats games already report. A game can change its own rules with `advanced()`; list what it adds in `special.ts`.
 - **Power cards** (`cards.ts`): in Advanced mode a game calls `offerCards(title, cards)` after a wave, round or boss and the player picks 1 of 3. `perk('id')` says how many of a card they have. Call `resetPerks()` when a run starts. Cards rest while friends are playing, like the strong mods, and only help the host's own player.
+- **Titan Mode** (Smashtropolis's Advanced mode; Tim: "only the most played games have a couple ways to be really advanced that almost anyone would want to play instantly"): its own button on the menu turns Advanced on and starts. Grab cars, tanks, helicopters and any building no taller than you, and throw them (F or G, or the GRAB button). At 16% smashed a Titan comes (`src/games/smashtropolis/titan.ts`, one per city); a direct hit makes it dizzy, and beating it gives every monster 30 seconds of ULTRA FORM. The host runs it all and friends see it through the snapshots (`ti`, `th`).
 
 ## Small things every game can use
 
@@ -463,6 +467,7 @@ Capture the flag for up to 10 players, from Tim's handwritten page (original cod
 
 - **Teams:** Red (left) and Blue (right). Pick a team and a character in the lobby, where everyone can already walk around. The host picks flags to win (1, 3 or 5) and the time (3 to 10 minutes), and adds or removes bots. A friend joining a full game takes a bot's place.
 - **Flags:** run to the other side, touch their flag to grab it, and bring it back to your own flag to score. Most flags when time runs out also wins.
+- **The flags are alive** (Tim's pick from the hooks list; `living.ts`). A flag starts asleep, and nobody tells the other team it was taken: they get no message and only see a "?" at its base on the minimap. Running with it (over 2.6 tiles a second for about 2 seconds) wakes it up and it **screams** in a speech bubble ("HELP! I'm being stolen!"). While it screams the carrier shows even in bushes or as Ghostly, everyone sees them on the minimap, and bots come running. **Tiptoeing** (2.1 tiles a second) keeps it asleep or calms it down. The host works out each carrier's real speed (`Speedo`), so it's fair for friends too. A bar next to your hearts shows how awake it is. Getting home without one scream counts as a "Sneaky capture". Bots run until it stirs, tiptoe until it settles, and just run when someone is right behind them. `npm run ctf-check` tests it.
 - **The bat** only works on enemies **on your side** of the middle line (Tim's page). Each hit takes a heart; out of hearts means **jail** on your side. Hearts come back slowly on your own side. You stay in jail until a teammate runs into it (on the other side) and breaks everyone out; bots drop what they're doing to rush there (everyone but the flag carrier, and defenders chasing someone with your flag), using their special on the way. If nobody does it in 15 seconds you're freed anyway. Either way you go back to your base (Tim's later message). A flag carrier who gets jailed drops the flag; its team touches it to send it home, or it goes home by itself after 15 seconds.
 - **Bushes** on each side: the other team can't see you in one unless they're right next to you (bushes are drawn on top of players).
 - **Characters** (Tim's page, with his stats chart of speed (offence), defence and special, shown in the lobby and the menu). Specials are every 30 seconds:
@@ -473,8 +478,8 @@ Capture the flag for up to 10 players, from Tim's handwritten page (original cod
 - **Bots** split into attackers (grab the flag, use their special to get away) and defenders (chase intruders, return the flag).
 - Join three ways like H&S: the **QR code** (`games.trom.dev/?ctf=CODE#ctf`), the **code**, or the **online list** (Firestore `hosts` with `game: 'ctf'`), or **Play with bots** alone. Codes go through PeerJS (prefix `trom-ctf-`); friends move their own player and send their position on the fast lane, and draw everyone else a moment in the past (`src/net/smooth.ts`).
 - **Party:** opened from a Party it hosts or joins by itself and reports the end of each game (`PARTY_WIRED`).
-- Keys: arrow keys or WASD move, Space or click swing, E or Shift special, Esc pause. Phones: drag on the left to walk, 🏏 and ✨ buttons. Hold R + U for the rules card.
-- Profiles get "Games played", "Games won", "Flags captured", "Enemies jailed", "Jailbreaks" and "Times jailed".
+- Keys: arrow keys or WASD move, Space or click swing, E or Shift special, Shift or C to tiptoe while you carry a flag, Esc pause. Phones: drag on the left to walk (a small push tiptoes), 🏏, ✨ and 🤫 (tiptoe) buttons. Hold R + U for the rules card.
+- Profiles get "Games played", "Games won", "Flags captured", "Sneaky captures", "Enemies jailed", "Jailbreaks" and "Times jailed".
 
 ## H&S (hide and seek)
 
@@ -1015,6 +1020,7 @@ A chill paper boat game (original code, art and sounds). Code in `src/games/fold
 A slime farm idle game (original code and art, all drawn in code). Code in `src/games/slimepoculeps/`; the numbers are in `data.ts`, the farm drawing in `render.ts`.
 
 - Tap slimes (or press Space) to squish out goo. 10 slimes, from Green Blob to King Slime, each make goo by themselves; every one you buy costs 15% more.
+- **Mixing** (Tim's pick from the hooks list; `mix.ts`): drag a slime onto another and they squish into a new one with both colors, both slimes' extras (crown, crystals, stars...) and something silly like horns, antennae or a third eye. All 55 pairs of the 10 slimes have their own name, and two of the same make a Mega one. A mixed slime makes 3× what its two slimes made and takes one spot; it can't be mixed again. Each new kind pays 30 seconds of goo and +2% goo forever, and the Mixes tab is the book of them (it survives the rocket). Slimes inside a mix still count for the price of the next one and for upgrades.
 - Slimes need room: each pen holds 10 (Bigger Pens upgrades add 5 per pen), and pens cost more each time.
 - Machines: Goo Vacuum (squishes for you), Breeding Hut (free baby slimes), Jelly Press (squishes give a share of goo/s) and Snack Feeder (+5% goo each).
 - Upgrades: ×2 for each slime at 10, 25, 50 and 100 owned, gloves (×2 squish) and bigger pens.

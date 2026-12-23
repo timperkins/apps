@@ -23,6 +23,8 @@ export interface View {
   W: number; // view width in world units
   skin: Skin;
   demo: boolean;
+  /** Draws friends in the world, just behind you. */
+  friends?: (ctx: CanvasRenderingContext2D) => void;
 }
 
 /** Which zone the camera is in, and how far it has blended into the next one. */
@@ -76,6 +78,7 @@ export function draw(run: Run, v: View) {
     drawNinja(ctx, g.x, g.y, g.pose, { slide: g.slide, air: false, wall: false, flip: 0, slash: 0, slashDir: 0, dash: true }, v.skin, g.color);
   }
   ctx.globalAlpha = 1;
+  v.friends?.(ctx);
   drawPlayer(ctx, run, v);
   drawParticles(ctx, run);
   for (const t of run.texts) {
@@ -725,7 +728,7 @@ function limb(ctx: CanvasRenderingContext2D, x: number, y: number, a1: number, a
 }
 
 /** Draws a ninja with feet at (x, y), facing right. */
-function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: number, pose: Pose, skin: Skin, tint?: string) {
+export function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: number, pose: Pose, skin: Skin, tint?: string) {
   ctx.save();
   ctx.translate(x, y);
   const body = tint ?? skin.body;

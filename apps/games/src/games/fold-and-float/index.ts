@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import * as sfx from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, seeded, together } from '../../net/together';
 import { ownMusic } from '../../hub/ownmusic';
 
 const ID = 'fold-and-float';
@@ -96,7 +97,11 @@ interface Flake { x: number; y: number; vx: number; vy: number; a: number; spin:
 const riverX = (y: number) => 75 * Math.sin(y / 560) + 42 * Math.sin(y / 241 + 1.3) + 16 * Math.sin(y / 101 + 0.4);
 const riverHW = (y: number) => 118 + 28 * Math.sin(y / 430 + 2) + 10 * Math.sin(y / 150);
 
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
+/** What friends see of you: your boat, where it floats and how it leans. */
+interface Seen { x: number; y: number; a: number; s: number; b: number; r: number }
+/** What the river is made with. While it puts things in the water it is the round's own dice, so everyone gets the same river. */
+let dice: () => number = Math.random;
+const rand = (a: number, b: number) => a + dice() * (b - a);
 function hash(n: number) {
   let t = (n * 2654435761) >>> 0;
   return () => {
@@ -207,9 +212,42 @@ const game: GameModule = {
     const boatSY = () => viewH * 0.74; // where the boat sits on screen, in world units from the top
     const toScreenY = (y: number) => boatSY() - (y - boat.y);
 
+    // ---------- friends ----------
+    // Everybody floats down the same river. A golden crane you find gives your friends some glimmers too.
+    let river = 0, piece = 0;
+    const friends = together<Seen>(root, { game: ID, unit: ' m' });
+    friends.listen('crane', (from) => {
+      if (phase !== 'play') return;
+      glims += 5;
+      say(`+5 from ${from.name}'s crane!`);
+      updateHud();
+    });
+    function drawFriends(night: number) {
+      if (phase === 'title') return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || !BOATS[v.b]) continue;
+        const sy = toScreenY(v.y);
+        if (sy > -40 && sy < viewH + 40) {
+          const me = { ...boat }, look = [save.boat, save.rider];
+          boat.angle = v.a; boat.spin = v.s; save.boat = v.b; save.rider = RIDERS[v.r] ? v.r : 0;
+          ctx.save();
+          ctx.translate(v.x - me.x, sy - boatSY());
+          ctx.globalAlpha = Math.hypot(v.x - me.x, v.y - me.y) < 40 ? 0.45 : 0.85;
+          drawBoat(night);
+          ctx.restore();
+          Object.assign(boat, me); [save.boat, save.rider] = look;
+          nameTag(ctx, o, v.x, sy - 40, 12);
+        } else {
+          const m = Math.round((v.y - boat.y) / PX_PER_M);
+          nameTag(ctx, { name: `${m > 0 ? '▲' : '▼'} ${o.name} ${Math.abs(m)} m`, color: o.color }, v.x, m > 0 ? 80 : viewH - 14, 12);
+        }
+      }
+    }
+
     // ---------- spawning ----------
     function mk(kind: Kind, x: number, y: number, r: number, extra: Partial<Obj> = {}): Obj {
-      const o: Obj = { kind, x, y, r, a: Math.random() * Math.PI * 2, vx: 0, vy: 0, delay: 0, t: Math.random() * 10, state: 0, len: 0, gone: false, ...extra };
+      const o: Obj = { kind, x, y, r, a: dice() * Math.PI * 2, vx: 0, vy: 0, delay: 0, t: dice() * 10, state: 0, len: 0, gone: false, ...extra };
       objs.push(o);
       return o;
     }
@@ -218,11 +256,11 @@ const game: GameModule = {
 
     function spawnAt(y: number) {
       const calm = phase === 'title';
-      const roll = Math.random();
-      const hard = Math.min(1, boat.y / 20000); // obstacles get a little more common, never a lot
+      const roll = dice();
+      const hard = Math.min(1, y / 20000); // obstacles get a little more common, never a lot
       if (roll < 0.34) {
         // a winding line of glimmers
-        const n = 5 + Math.floor(Math.random() * 5);
+        const n = 5 + Math.floor(dice() * 5);
         const off = rand(-0.6, 0.6);
         const wig = rand(0.3, 0.8);
         for (let i = 0; i < n; i++) {
@@ -234,7 +272,7 @@ const game: GameModule = {
       if (roll < 0.34 + 0.16 + hard * 0.1 && !calm) {
         // a rock or a log, with glimmers to steer for around it
         const yy = y + 40;
-        if (Math.random() < 0.55) {
+        if (dice() < 0.55) {
           const o = mk('rock', inRiver(yy, 50), yy, rand(15, 24));
           const side = o.x < riverX(yy) ? 1 : -1;
           for (let i = 0; i < 3; i++) mk('glim', o.x + side * (o.r + 26), yy - 26 + i * 26, 9);
@@ -247,15 +285,15 @@ const game: GameModule = {
       }
       if (roll < 0.62) {
         mk('flower', inRiver(y, 40), y, 14);
-        if (Math.random() < 0.5) mk('pad', inRiver(y + 30, 30), y + 30, rand(9, 13));
+        if (dice() < 0.5) mk('pad', inRiver(y + 30, 30), y + 30, rand(9, 13));
         return 60;
       }
       if (roll < 0.7) {
         // a mother duck and her ducklings
         const x = inRiver(y, 50);
-        const side = Math.random() < 0.5 ? -1 : 1;
+        const side = dice() < 0.5 ? -1 : 1;
         mk('duck', x, y, 10, { len: 1 });
-        const kids = 2 + Math.floor(Math.random() * 3);
+        const kids = 2 + Math.floor(dice() * 3);
         for (let i = 1; i <= kids; i++) mk('duck', x - side * i * 4, y + i * 15, 6, { len: 0 });
         return 90;
       }
@@ -277,7 +315,11 @@ const game: GameModule = {
     }
     function spawnAhead() {
       const ahead = boat.y + boatSY() + 120;
-      while (nextSpawn < ahead) nextSpawn += spawnAt(nextSpawn) + rand(70, 150);
+      while (nextSpawn < ahead) {
+        if (phase === 'play') dice = seeded(river, piece++);
+        nextSpawn += spawnAt(nextSpawn) + rand(70, 150);
+        dice = Math.random;
+      }
       const behind = boat.y - (viewH - boatSY()) - 80;
       objs = objs.filter((o) => !o.gone && o.y > behind);
     }
@@ -319,6 +361,8 @@ const game: GameModule = {
     function startTrip() {
       sfx.unlockAudio();
       sfx.click();
+      friends.playing(true);
+      river = friends.seed(); piece = 0;
       resetWorld();
       glims = 0;
       cranes = 0;
@@ -355,6 +399,7 @@ const game: GameModule = {
       } else if (o.kind === 'crane') {
         glims += 10;
         cranes += 1;
+        friends.send('crane');
         sfx.bigChime();
         burst(o.x, o.y, '#ffd76a', 18);
         say('+10 Golden crane!');
@@ -400,6 +445,7 @@ const game: GameModule = {
       ];
       const places = Math.min(REGIONS.length, Math.floor(boat.y / REGION_LEN) + 1);
       phase = 'summary';
+      friends.playing(false);
       hud.hidden = true;
       pauseBtn.hidden = true;
       dockBtn.hidden = true;
@@ -436,6 +482,7 @@ const game: GameModule = {
 
     function showTitle() {
       phase = 'title';
+      friends.playing(false);
       hud.hidden = true;
       pauseBtn.hidden = true;
       dockBtn.hidden = true;
@@ -1322,6 +1369,7 @@ const game: GameModule = {
       }
       ctx.globalAlpha = 1;
       for (const o of objs) if (o.kind === 'flower' || o.kind === 'frog' || o.kind === 'duck' || o.kind === 'glim' || o.kind === 'crane') drawObj(o, here.night);
+      drawFriends(here.night);
       drawBoat(here.night);
       for (const sp of sparks) {
         ctx.globalAlpha = 1 - sp.life / sp.max;
@@ -1388,6 +1436,10 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      if (phase === 'play' || phase === 'paused') {
+        friends.score(Math.floor(boat.y / PX_PER_M));
+        friends.share({ x: Math.round(boat.x), y: Math.round(boat.y), a: +boat.angle.toFixed(2), s: +boat.spin.toFixed(2), b: save.boat, r: save.rider });
+      }
       draw();
       raf = requestAnimationFrame(frame);
     };
@@ -1396,6 +1448,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       sfx.setWater(0);
       removeEventListener('keydown', onKey);

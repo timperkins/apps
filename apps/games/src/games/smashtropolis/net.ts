@@ -17,7 +17,7 @@ const GAME = 'smashtropolis';
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'lobby'; slots: Slot[]; city: string; open: boolean }
-  | { t: 'start'; slots: Slot[]; city: string; seed: number }
+  | { t: 'start'; slots: Slot[]; city: string; seed: number; titans?: boolean }
   /** On the fast lane, without fx. */
   | { t: 's'; s: Snap }
   /** One-time effects (hits, collapses, sounds), on the reliable channel so none go missing. */

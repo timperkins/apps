@@ -6,8 +6,13 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { advanced, gameEvent, modOn } from '../../hub/mods/state';
+import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'moonlight-mayhem';
+/** Playing with friends: monsters you beat before each of them gets a present, and how close counts as side by side. */
+const GIFT_EVERY = 40, SIDE_BY_SIDE = 170;
+/** What friends see of you. `m` is 1 while walking. */
+interface Seen { x: number; y: number; f: number; m: number; h: string }
 const SAVE_KEY = 'moonlight-mayhem-v1';
 const RUN_TIME = 600; // the boss comes at 10:00
 const INK = '#1c1233';
@@ -301,10 +306,51 @@ const game: GameModule = {
     let toastT = 0;
     const toast = (s: string) => { toastEl.textContent = s; toastEl.hidden = false; toastEl.style.opacity = '1'; toastT = 2.6; };
 
+    // ---------- friends
+    // Heroes share the night: everyone fights their own monsters, side by side you all hit 25% harder, and beating
+    // monsters sends friends hearts and bombs. Starting late puts you next to a friend.
+    let gifts = 0, buddy = false;
+    const friends = together<Seen>(root, { game: GAME_ID, unit: ' 💀' });
+    friends.listen('go', () => { if (mode === 'title' || mode === 'over') startRun(); });
+    friends.listen('gift', (from) => {
+      if (!run) return;
+      run.gems.push({ x: run.x + 60, y: run.y, v: 1, kind: Math.random() < 0.6 ? 'heart' : 'bomb', pull: false });
+      toast(`🎁 A present from ${from.name}!`);
+    });
+    function meetFriends(r: Run) {
+      const all = friends.others().filter((o) => o.view);
+      buddy = all.some((o) => Math.hypot(o.view!.x - r.x, o.view!.y - r.y) < SIDE_BY_SIDE);
+      friends.score(r.kills);
+      friends.share({ x: Math.round(r.x), y: Math.round(r.y), f: r.face, m: r.moving && mode === 'play' ? 1 : 0, h: r.hero.id });
+      if (friends.count > 1 && r.kills >= gifts + GIFT_EVERY) { gifts = r.kills; friends.send('gift'); }
+    }
+    function drawFriends(r: Run, t: number) {
+      const hw = W / 2 / zoom, hh = H / 2 / zoom;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const dx = v.x - r.x, dy = v.y - r.y;
+        if (Math.abs(dx) < hw + 30 && Math.abs(dy) < hh + 30) {
+          ctx.save(); ctx.globalAlpha = 0.85;
+          drawHero(ctx, HEROES.find((h) => h.id === v.h)?.id ?? HEROES[0].id, v.x, v.y, 1, t + o.id, v.f < 0 ? -1 : 1, v.m > 0.5);
+          ctx.restore();
+          nameTag(ctx, o, v.x, v.y - 40, 13);
+        } else {
+          // an arrow at the edge of the screen shows the way to them
+          const k = Math.min((hw - 50) / (Math.abs(dx) || 1), (hh - 90) / (Math.abs(dy) || 1)), x = r.x + dx * k, y = r.y + dy * k;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(dy, dx));
+          ctx.fillStyle = o.color; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          nameTag(ctx, o, x, y - 14, 12);
+        }
+      }
+    }
+
     // ---------- stats
     const passiveLvl = (r: Run, id: PId) => r.passives.find((p) => p.id === id)?.lvl ?? 0;
     const mlv = (id: MId) => save.meta[id] ?? 0;
-    const might = (r: Run) => r.hero.might * (1 + 0.12 * passiveLvl(r, 'might') + 0.06 * mlv('might'));
+    const might = (r: Run) => (buddy ? 1.25 : 1) * r.hero.might * (1 + 0.12 * passiveLvl(r, 'might') + 0.06 * mlv('might'));
     const area = (r: Run) => r.hero.area * (1 + 0.12 * passiveLvl(r, 'growth'));
     const cdMul = (r: Run) => Math.max(0.4, 1 - 0.07 * passiveLvl(r, 'clock') - 0.03 * mlv('cooldown'));
     const speed = (r: Run) => 165 * r.hero.speed * (1 + 0.08 * passiveLvl(r, 'boots') + 0.04 * mlv('speed'));
@@ -314,6 +360,10 @@ const game: GameModule = {
     const xpNeed = (lvl: number) => Math.round(6 + lvl * 7 + Math.pow(lvl, 1.6));
 
     function startRun() {
+      const pals = friends.others();
+      if (!pals.some((o) => o.playing)) friends.send('go');
+      friends.playing(true);
+      gifts = 0; buddy = false;
       const hero = HEROES.find((h) => h.id === save.hero)!;
       const stage = STAGES.find((s) => s.id === save.stage)!;
       const maxHp = hero.hp + 12 * mlv('hp');
@@ -325,6 +375,8 @@ const game: GameModule = {
         kills: 0, gold: 0, spawnAcc: 4, nextElite: 75, nextSwarm: 140, boss: null, bossSpawned: false,
         rerolls: mlv('reroll'), revives: mlv('revive'), pendingLevels: 0, dropT: 0, won: false, shake: 0, bubbleAng: 0, frostTick: 0,
       };
+      const pal = friends.others().find((o) => o.view)?.view;
+      if (pal) { run.x = pal.x + 40; run.y = pal.y + 20; }
       save.totals.runs++; persist();
       recordStat(GAME_ID, 'Nights played');
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
@@ -343,6 +395,8 @@ const game: GameModule = {
       if (!k || !hero || !stage) return title();
       run = { ...k, hero, stage, projs: [], txts: [], bolts: [], parts: [] };
       run.invuln = Math.max(run.invuln, 2);
+      friends.playing(true);
+      gifts = run.kills; buddy = false;
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
       togglePause();
     }
@@ -587,6 +641,7 @@ const game: GameModule = {
       if (!r || mode === 'over') return;
       mode = 'over';
       dropRun(GAME_ID);
+      friends.playing(false);
       const survived = Math.floor(Math.min(r.t, RUN_TIME));
       const bonus = Math.floor(survived / 60) * 10 + (won ? 250 * r.stage.hp : 0);
       const earned = Math.round(r.gold * greed(r)) + bonus;
@@ -1037,6 +1092,7 @@ const game: GameModule = {
         }
       }
       for (const e of r.enemies) if (Math.abs(e.x - r.x) < hw + 40 && Math.abs(e.y - r.y) < hh + 40) drawEnemy(e, r, t);
+      drawFriends(r, t);
       // player
       if (r.invuln <= 0 || Math.floor(t * 20) % 2) drawHero(ctx, r.hero.id, r.x, r.y, 1, t, r.face, r.moving);
       // bubbles
@@ -1151,6 +1207,7 @@ const game: GameModule = {
       lastT = now;
       if (toastT > 0) { toastT -= dt; if (toastT <= 0.4) toastEl.style.opacity = '0'; if (toastT <= 0) toastEl.hidden = true; }
       if (run && mode === 'play') update(run, dt);
+      if (run) meetFriends(run);
       draw(now / 1000);
     };
 
@@ -1240,6 +1297,7 @@ const game: GameModule = {
     return () => {
       stopKeep();
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);

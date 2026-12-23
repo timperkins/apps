@@ -14,7 +14,8 @@ export type Ticket = { mode: 'host' } | { mode: 'join'; code: string };
 export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak', 'ctf', 'tanks', 'tanks2', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'build-royale', 'mine', 'plaque-invader', 'emberwake', 'mythmash', 'eight-crowns', 'tidebound', 'popcorn',
   // these play together through net/together.ts
   'boing-up', 'waddle-road', 'lava-leap', 'tic-tac-toe', 'coin-flip',
-  'cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'sweetotron', 'starpoculeps', 'haunted-house', 'bauk-bauk', 'miners-go']);
+  'cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'sweetotron', 'starpoculeps', 'haunted-house', 'bauk-bauk', 'miners-go',
+  'box-bunny', 'brick-blitz', 'gem-grotto', 'beat-bop', 'bubble-brew', 'hamster-hurl', 'fold-and-float', 'kage-rush', 'thunder-drift', 'puttpocalypse', 'zap-dash', 'bombots', 'nova-blitz', 'moonlight-mayhem']);
 
 interface Hooks {
   hosted(gameId: string, code: string): void;
