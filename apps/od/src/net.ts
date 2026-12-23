@@ -223,6 +223,9 @@ type HeroRow = [
   string, // wearing
   number, // carried driver id or -1
   string, // army weapon
+  number?, // vz
+  number?, // air time
+  number?, // landing timer
 ];
 
 type ShotRow = [Shot['kind'], number, number, number, number, number, number, number];
@@ -279,7 +282,7 @@ function vehicleRow(v: Vehicle): VehicleRow {
 function heroRow(h: Hero): HeroRow {
   const p = h.player;
   const flags = (p.moving ? 1 : 0) | (h.inVent ? 2 : 0) | (h.overlay ? 4 : 0) | (h.duty ? 8 : 0) | (h.bad ? 16 : 0);
-  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1, h.weapon];
+  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1, h.weapon, r2(p.vz), r2(p.air), r2(p.land)];
 }
 
 export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snapshot {
@@ -627,7 +630,7 @@ export class GuestNet {
 
     // the two robbers
     for (const row of s.h) {
-      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried, weapon] = row;
+      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried, weapon, vz = 0, air = 0, land = 0] = row;
       const h = g.heroes.find((q) => q.id === id);
       if (!h) continue;
       const p = h.player;
@@ -636,7 +639,7 @@ export class GuestNet {
         p.y = y;
       }
       this.glide(p, x, y);
-      Object.assign(p, { z, fx, fy, walk, punch, hit, hp, maxHp });
+      Object.assign(p, { z, fx, fy, walk, punch, hit, hp, maxHp, vz, air, land });
       p.moving = !!(flags & 1);
       h.inVent = !!(flags & 2);
       h.duty = !!(flags & 8);

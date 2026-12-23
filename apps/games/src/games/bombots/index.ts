@@ -5,7 +5,8 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { closeAudio, isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { BOT_INFO, LEVELS, WORLDS, type BotKind } from './levels';
-import { CANNON, MAX_PULL, launchVelocity, Sim } from './sim';
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
+import { CANNON, CARDS, MAX_PULL, launchVelocity, Sim } from './sim';
 import { Renderer, type Camera } from './render';
 
 const SAVE_KEY = 'bombots-progress-v1';
@@ -38,6 +39,7 @@ type Screen = 'title' | 'select' | 'play' | 'won' | 'lost';
 
 const game: GameModule = {
   mount(root, { onExit }) {
+    resetPerks();
     root.innerHTML = `
     <div class="bb">
       <canvas class="bb-canvas"></canvas>
@@ -210,6 +212,7 @@ const game: GameModule = {
       if (firstClear) recordStat('bombots', 'Levels cleared');
       play('win');
       const hasNext = levelIdx + 1 < LEVELS.length;
+      if (hasNext) setTimeout(() => { if (!stopped && screen === 'won') offerCards('Level clear!', CARDS); }, 1500);
       screenEl.innerHTML = `
         <div class="bb-panel bb-win">
           <h2>${levelIdx + 1 === LEVELS.length ? 'YOU BEAT BOMBOTS!' : 'LEVEL CLEAR!'}</h2>
@@ -256,7 +259,7 @@ const game: GameModule = {
       stopDemo();
       levelIdx = i;
       const lv = LEVELS[i];
-      sim = new Sim(lv);
+      sim = new Sim(lv, true);
       R.reset();
       setScreen('play');
       screenEl.innerHTML = '';
@@ -366,9 +369,10 @@ const game: GameModule = {
       // trajectory preview: the first part of the arc
       const g = sim.level.gravity ?? -10;
       aiming.dots = [];
-      const span = g > -6 ? 2.0 : 1.1;
-      for (let i = 1; i <= 26; i++) {
-        const t = (i / 26) * span;
+      const far = modOn('scope') ? 3.2 : 1 + 0.35 * perk('scope');
+      const span = (g > -6 ? 2.0 : 1.1) * far, dots = Math.round(26 * far);
+      for (let i = 1; i <= dots; i++) {
+        const t = (i / dots) * span;
         const x = CANNON.x + v.vx * t;
         const y = CANNON.y + v.vy * t + 0.5 * g * t * t;
         if (y < 0) break;
@@ -520,6 +524,7 @@ const game: GameModule = {
           for (const ev of sim.events) {
             R.handle(ev);
             if (demo) continue;
+            if (ev.t === 'pop') gameEvent('ko');
             if (ev.t === 'break') play(ev.mat === 'tnt' ? 'boom' : ev.mat === 'ice' ? 'ice' : ev.mat === 'stone' ? 'stone' : 'wood', 0.7);
             else if (ev.t === 'pop') play('pop');
             else if (ev.t === 'boom') play('boom');
