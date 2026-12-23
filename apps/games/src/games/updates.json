@@ -13,6 +13,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Pets come in families: 55 pets, each kind in several elements with its own name, like Frostail, Blazetail and Stormtail"
+   },
+   {
     "d": "2026-12-19",
     "t": "New wizard pet-battle adventure across five element lands",
     "pr": 545
