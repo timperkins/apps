@@ -1,6 +1,8 @@
 // Battle's drawing: the map, everyone as their own My Character holding what they picked up, chests, loot,
 // rockets and bolts, flames, the storm ring and effects.
 import * as THREE from 'three';
+import { onScreen, type AimPoint } from '../../hub/mods/aim';
+import { modOn } from '../../hub/mods/state';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, healthBar, nameTag, stout, type Rig } from '../zombie-invasion/models';
@@ -107,6 +109,19 @@ export class View {
   }
 
   // ---------- people ----------
+  /** Where to aim (aim assist): everyone who's still in, except you. Walls hide people, so those don't count. */
+  aimPoints() {
+    const out: AimPoint[] = [], from = this.camera.position;
+    for (const v of this.people.values()) {
+      if (!v.tag || !v.rig.root.visible) continue;
+      const x = v.pos.x, y = v.pos.y + 1.2, z = v.pos.z, d = Math.hypot(x - from.x, y - from.y, z - from.z) || 1;
+      if (d > 45 || (this.world && this.world.ray(from.x, from.y, from.z, (x - from.x) / d, (y - from.y) / d, (z - from.z) / d, d) < d - 0.4)) continue;
+      const p = onScreen({ x, y, z }, this.camera, this.canvas);
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
   setPeople(list: ShownP[], dt: number) {
     const seen = new Set<number>();
     for (const s of list) {
@@ -118,6 +133,8 @@ export class View {
       }
       if (!v) {
         const rig = bakeRig(stout(buildPerson(s.look)));
+        if (!s.me && modOn('bigheads')) rig.head.scale.multiplyScalar(1.8);
+        if (s.name.startsWith('👑')) rig.root.scale.multiplyScalar(1.25);
         const tag = s.me ? null : nameTag(s.name);
         // Battle: walls hide name tags, so they don't give away where people are hiding
         if (tag) { tag.position.y = 2.25; tag.material.depthTest = true; rig.root.add(tag); }

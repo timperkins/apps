@@ -83,3 +83,21 @@ export type GameEventKind = 'ko' | 'coin' | 'win' | 'score';
 const eventFns = new Set<(kind: GameEventKind, n: number) => void>();
 export function gameEvent(kind: GameEventKind, n = 1) { for (const f of eventFns) f(kind, n); }
 export function onGameEvent(f: (kind: GameEventKind, n: number) => void) { eventFns.add(f); return () => { eventFns.delete(f); }; }
+
+// ---------- power cards: in Advanced mode, a game gives you a pick of three after a wave, round or boss ----------
+export interface Card { id: string; icon: string; name: string; note: string; /** How many times you can take it (5 if left out). */ max?: number }
+let taken: Record<string, number> = {};
+let showCards: ((title: string, cards: Card[], pick: (c: Card) => void) => void) | null = null;
+export function setCardPage(f: typeof showCards) { showCards = f; }
+/** How many of a card you have (0 when Advanced mode is off or someone else is playing with you). */
+export const perk = (id: string) => (cur.advanced && !others ? taken[id] ?? 0 : 0);
+export const perksTaken = () => ({ ...taken });
+/** Call when a new run starts. */
+export function resetPerks() { taken = {}; }
+/** Offers three random cards out of these. Does nothing outside Advanced mode or while friends are playing. */
+export function offerCards(title: string, cards: Card[], after?: (id: string) => void) {
+  if (!cur.advanced || others || !showCards) return;
+  const left = cards.filter((c) => (taken[c.id] ?? 0) < (c.max ?? 5)).sort(() => Math.random() - 0.5).slice(0, 3);
+  if (!left.length) return;
+  showCards(title, left, (c) => { taken[c.id] = (taken[c.id] ?? 0) + 1; after?.(c.id); });
+}

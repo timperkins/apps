@@ -12,9 +12,11 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
+import { aimAt } from '../../hub/mods/aim';
+import { modOn, resetPerks } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, SLOTS, W, WEAPONS, shotsOf,
+  AMMO_BOX, AMMO_MAX, HP_MAX, Host, maxHpOf, quickness, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, SLOTS, W, WEAPONS, shotsOf,
   type Phase, type ToFriend, type ToHost,
 } from './sim';
 import { MAPS, step, type Body } from './maps';
@@ -66,6 +68,7 @@ const game: GameModule = {
     el.classList.toggle('touch', touchMode);
 
     const view = new View(canvas, touchMode);
+    const stopAim = aimAt(() => view.aimPoints());
     view.setMap(Math.floor(Math.random() * MAPS.length));
     let alive = true;
 
@@ -211,6 +214,7 @@ const game: GameModule = {
 
     async function startHosting() {
       leaveSession();
+      resetPerks();
       host = new Host();
       host.botFill = botFill;
       host.newRound(host.map);
@@ -640,7 +644,7 @@ const game: GameModule = {
         if (!wp.auto) cdUntil = t + 0.25;
         return;
       }
-      cdUntil = t + wp.cd;
+      cdUntil = t + wp.cd * (host ? quickness(myId) : 1);
       swing++;
       const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + 1.45, oz = body.z + Math.sin(yaw) * 0.25;
       let dx = Math.sin(yaw), dy = 0, dz = Math.cos(yaw);
@@ -691,7 +695,7 @@ const game: GameModule = {
         if (ml > 1) { mx /= ml; mz /= ml; }
         const sprint = keys.has('shift') && fwd > 0 && !zoom;
         if (!myDead && phase !== 'start') {
-          step(w, body, mx, mz, jump, PLAYER_SPEED * (sprint ? 1.4 : zoom ? 0.6 : 1), dt);
+          step(w, body, mx, mz, jump, PLAYER_SPEED * (sprint ? 1.4 : zoom ? 0.6 : 1), dt, modOn('moon'));
           // blast pushes slide off quickly
           if (Math.abs(kbx) + Math.abs(kbz) > 0.05) {
             const nx = body.x + kbx * dt, nz = body.z + kbz * dt;
@@ -743,8 +747,8 @@ const game: GameModule = {
         }
         if (myHp !== shownHp) {
           shownHp = myHp;
-          hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / HP_MAX) * 100)}%`;
-          hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${HP_MAX}`;
+          hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, Math.min(1, myHp / maxHpOf(host ? myId : 1)) * 100)}%`;
+          hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${maxHpOf(host ? myId : 1)}`;
           hpEl.classList.toggle('low', myHp < 30);
         }
         const outside = phase === 'fight' && !myDead && Math.hypot(body.x, body.z) > ringNow();
@@ -782,6 +786,7 @@ const game: GameModule = {
       removeEventListener('mousemove', onMouse);
       removeEventListener('resize', onResize);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
+      stopAim();
       view.dispose();
       root.innerHTML = '';
     };

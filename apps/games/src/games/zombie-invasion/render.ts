@@ -1,5 +1,7 @@
 // Zombie Invasion's drawing: the map, people from My Character, zombies, turrets, barricades, bombs and effects.
 import * as THREE from 'three';
+import { onScreen, type AimPoint } from '../../hub/mods/aim';
+import { modOn } from '../../hub/mods/state';
 import type { Character } from '../../hub/character';
 import {
   animate, bakeRig, buildBarricade, buildBomb, buildMap, buildPerson, stout, buildTurret, buildWeapon, buildZombie, cloneRig, healthBar,
@@ -104,19 +106,30 @@ export class View {
   }
 
   // ---------- zombies ----------
+  /** Where to aim: chest high on every zombie (aim assist). */
+  aimPoints() {
+    const out: AimPoint[] = [];
+    for (const v of this.zombies.values()) {
+      const p = onScreen({ x: v.x, y: v.y + 1.1, z: v.z }, this.camera, this.canvas);
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
   private zombieRig(kind: number, id: number) {
     const key = `${kind}-${id % VARIANTS}`;
     let t = this.templates.get(key);
     if (!t) { t = bakeRig(buildZombie(KINDS[kind], ((id % VARIANTS) + 0.5) / VARIANTS)); this.templates.set(key, t); }
     const r = cloneRig(t);
     if (kind === ZK.giant) r.root.scale.setScalar(1.7);
+    if (modOn('bigheads')) r.head.scale.multiplyScalar(1.8);
     return r;
   }
 
   setZombies(zs: number[], dt: number) {
     for (const v of this.zombies.values()) v.seen = false;
     for (let i = 0; i < zs.length; i += ZS) {
-      const id = zs[i], kind = zs[i + 1];
+      const id = zs[i], kind = zs[i + 1] % 10, elite = Math.floor(zs[i + 1] / 10);
       const x = zs[i + 2] / 100, y = zs[i + 3] / 100, z = zs[i + 4] / 100, yaw = zs[i + 5] / 100, hp = zs[i + 6], atk = zs[i + 7];
       let v = this.zombies.get(id);
       if (!v) {
@@ -126,6 +139,16 @@ export class View {
         bar.position.y = kind === ZK.giant ? 2.05 : kind === ZK.brute ? 2.8 : 2.05;
         if (kind === ZK.giant) bar.scale.set(0.8 / 1.7 * 2, 0.1 / 1.7 * 2, 1);
         rig.root.add(bar);
+        if (elite) {
+          // a glowing ring at their feet and a spinning crystal over their head
+          const col = [0, 0x4aa8ff, 0xffd23a, 0xff4a3a][elite];
+          const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.62, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+          ring.position.y = 0.06;
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: col }));
+          gem.position.y = (kind === ZK.brute ? 2.8 : 2.05) + 0.25;
+          rig.root.add(ring, gem);
+          if (elite === 1) rig.root.scale.multiplyScalar(1.18);
+        }
         this.scene.add(rig.root);
         v = { rig, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, bar, barV: 100, atk: 0, seen: true };
         this.zombies.set(id, v);

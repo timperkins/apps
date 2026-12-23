@@ -13,6 +13,8 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
+import { aimAt } from '../../hub/mods/aim';
+import { modOn, perk } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
   HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, hpCost, maxHp, step,
@@ -73,6 +75,7 @@ const game: GameModule = {
     el.classList.toggle('touch', touchMode);
 
     const view = new View(canvas, touchMode);
+    const stopAim = aimAt(() => view.aimPoints());
     let alive = true;
 
     // ---------- session ----------
@@ -580,7 +583,7 @@ const game: GameModule = {
       const t = now();
       if (t < cdUntil || myDead || phase === 'over' || myId < 0) return;
       const w = held ? RANGED[ranged] : MELEE[melee];
-      cdUntil = t + w.cd;
+      cdUntil = t + w.cd * (host ? Math.pow(0.82, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1);
       swing++;
       const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + 1.45, oz = body.z + Math.sin(yaw) * 0.25;
       let dx = Math.sin(yaw), dy = 0, dz = Math.cos(yaw);
@@ -674,6 +677,7 @@ const game: GameModule = {
     } else startOrLobby();
 
     return () => {
+      stopAim();
       alive = false;
       writeSave();
       cancelAnimationFrame(raf);

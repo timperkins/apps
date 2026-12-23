@@ -2,6 +2,7 @@
 // blocks you can see, rebuilt when a block is mined), the Mob Heart, our own mobs (Groaner, Rattlebones, Fizzlump,
 // Brewbeak, Blinkstalk, Rumblor), players drawn like My Character, the Giant Head and Stompy Shoes bosses, and effects.
 import * as THREE from 'three';
+import { onScreen, type AimPoint } from '../../hub/mods/aim';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shade, type Character } from '../../hub/character';
 import { BL, BLOCK_TYPES, CHUNK, CHUNKS, HALF, HEART, KINDS, YMAX, idx, type World } from './sim';
@@ -45,6 +46,7 @@ function oreGeo(spot: number) {
 interface Fx { obj: THREE.Object3D; life: number; max: number; kind: 'boom' | 'shot' | 'bit' | 'ring' | 'float'; vx?: number; vy?: number; vz?: number; grow?: number }
 
 interface Avatar {
+  kind: number;
   g: THREE.Group; inner: THREE.Group; arm: THREE.Object3D | null; legs: THREE.Object3D[]; key: string;
   tag: THREE.Sprite | null; bar: THREE.Group; barFill: THREE.Mesh; held: THREE.Group | null; heldBlaster: boolean;
   swing: number; swingT: number; pos: THREE.Vector3; yaw: number; walk: number; glow: THREE.Mesh | null; extra: THREE.Object3D[];
@@ -541,7 +543,7 @@ export class View {
     glow.visible = false;
     g.add(glow);
     this.scene.add(g);
-    return { g, inner, arm, legs, key: avatarKey(s), tag, bar, barFill: fill, held, heldBlaster: false, swing: s.swing, swingT: -1, pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw, walk: 0, glow, extra };
+    return { kind: s.kind, g, inner, arm, legs, key: avatarKey(s), tag, bar, barFill: fill, held, heldBlaster: false, swing: s.swing, swingT: -1, pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw, walk: 0, glow, extra };
   }
 
   private static free(o: THREE.Object3D) {
@@ -568,6 +570,18 @@ export class View {
     this.part(g, 0.14, 0.18, 0.55, 0x2a2d33, 0, 0, 0.25);
     this.part(g, 0.08, 0.08, 0.2, 0x5ff0ff, 0, 0.02, 0.58, 0x30c0ff);
     return g;
+  }
+
+  /** Where to aim (aim assist): everyone on the other team. */
+  aimPoints(myTeam: number) {
+    const out: AimPoint[] = [];
+    for (const a of this.avatars.values()) {
+      const k = KINDS[a.kind];
+      if (k.team === myTeam || !a.g.visible) continue;
+      const p = onScreen({ x: a.pos.x, y: a.pos.y + k.h * 0.6, z: a.pos.z }, this.camera, this.canvas);
+      if (p) out.push(p);
+    }
+    return out;
   }
 
   setPlayers(list: Shown[], dt: number) {
