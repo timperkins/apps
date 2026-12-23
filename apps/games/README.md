@@ -310,6 +310,12 @@ One of the six mash-up ideas Tim approved ("Start building all of them. Make the
 - **Crew**: up to 8. Stations: the wheel (W/S sails, A/D steer), 4 cannons, the crow's nest. Saves on this device (`tidebound-v1`).
 - **Multiplayer**: auto-join or host (Tim's ⚙️ Settings rule), Shift+click to host, 📱 Invite QR (`games.trom.dev/?tide=CODE#tidebound`), party tickets (`PARTY_WIRED`).
 
+## Lifetime
+
+Tim's life sim, one page of its own: `public/lifetime.html`, framed by `src/games/lifetime/index.ts`. You're a ghost watching over one guy.
+
+- **He starts to notice** (Tim's pick from the hooks list): ghost tricks under the house (flicker the lights, slide a cup, creak the door, TV, piano, float a snack, tuck him in, wave) fill `S.gh.n` from 0 to 100. The same trick again counts less, and so does every trick later in the same day, so it takes about a week of his life. Steps (`STAGES`): the wind, suspicious, knows you're real (he asks questions, you blink once for yes or twice for no), friends (he names you and puts out a cup), and then one day he waves back. The more he notices, the less see-through you are. Little kids see you right away. When a kid takes over the house, they know you a bit already, and their parent floats next to you.
+
 ## Zombie Invasion
 
 From Tim's message. Code in `src/games/zombie-invasion/`: the map's shape (`floorAt`) in `map.ts`, the rules, waves, zombies, turrets, bombs, barricades and upgrades in `sim.ts` (no DOM, so `Host` runs headless), the 3D models (people from My Character with real proportions, zombies, weapons, the map) in `models.ts`, drawing in `render.ts`, links and the online list in `net.ts` (Firestore `hosts` with `game: 'zombie-invasion'`, PeerJS prefix `trom-zombie-invasion-`), sounds in `audio.ts`, screens and controls in `index.ts`.

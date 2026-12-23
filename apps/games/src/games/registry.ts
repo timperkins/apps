@@ -131,7 +131,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'lifetime',
     title: 'Lifetime',
-    tagline: 'Watch over one guy\'s whole life like a friendly ghost, from age 20 to old age. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
+    tagline: 'You\'re a ghost watching over one guy\'s whole life, and he starts to notice! Flicker the lights or slide a cup, and one day he waves back. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#1f6f78"/>
       <rect x="10" y="10" width="100" height="62" rx="4" fill="#d9b382" stroke="#3c2b24" stroke-width="3"/>
