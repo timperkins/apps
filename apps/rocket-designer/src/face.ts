@@ -1,6 +1,8 @@
 // The pilot's face: take a photo with the front camera and turn it into five
 // different pictures to pick from. Without a camera, pick one of five faces.
 
+import { icon } from './icons';
+
 const SIZE = 240;
 
 export async function openCamera(video: HTMLVideoElement): Promise<MediaStream | null> {
@@ -95,7 +97,7 @@ export function makeVariants(src: HTMLCanvasElement): { name: string; url: strin
 /** Faces to pick when there is no camera. */
 export function fallbackFaces(): { name: string; url: string }[] {
   const faces: [string, string, string][] = [
-    ['Happy kid', '😀', '#ffe08a'],
+    ['Happy kid', '🧒', '#ffe08a'],
     ['Puppy', '🐶', '#b9e4ff'],
     ['Kitty', '🐱', '#ffd1e8'],
     ['Robot', '🤖', '#d7dbe0'],
@@ -105,12 +107,12 @@ export function fallbackFaces(): { name: string; url: string }[] {
     const c = document.createElement('canvas');
     c.width = c.height = SIZE;
     const g = c.getContext('2d')!;
-    g.fillStyle = bg;
+    const sky = g.createRadialGradient(SIZE * 0.4, SIZE * 0.3, 10, SIZE / 2, SIZE / 2, SIZE * 0.75);
+    sky.addColorStop(0, bg);
+    sky.addColorStop(1, '#2a3440');
+    g.fillStyle = sky;
     g.fillRect(0, 0, SIZE, SIZE);
-    g.font = `${SIZE * 0.7}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(emoji, SIZE / 2, SIZE * 0.56);
+    icon(g, emoji, SIZE / 2, SIZE * 0.53, SIZE * 0.78);
     return { name, url: c.toDataURL('image/png') };
   });
 }

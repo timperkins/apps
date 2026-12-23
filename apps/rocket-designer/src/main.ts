@@ -6,6 +6,9 @@ import { crew, type Member } from './crew';
 import { startDragons } from './dragons';
 import { cleanCode, MAX_PLAYERS } from './net';
 import { CHEST_COINS, startFlight } from './flight';
+import { realize, surfaces, urlOf } from './icons';
+import { tinted, type Material } from './real';
+import { easel, printer, skyPicture, stall } from './scene';
 import { gameFinished, gameStarted } from './lab';
 import {
   COLORS,
@@ -69,6 +72,20 @@ const THEMES: Record<string, Theme> = {
   Neptune: { sky: ['#14246a', '#3d64e0'], ground: ['#3a5fd6', '#4a6ee0'], edge: '#26409a' },
 };
 
+/** What you stand on in each place. */
+const GROUND: Record<string, [Material, string]> = {
+  Earth: ['grass', '#a8d070'],
+  'the Sun': ['lava', '#ffb02e'],
+  Mercury: ['moon', '#a39b90'],
+  Venus: ['mud', '#c08a48'],
+  'the Moon': ['moon', '#c4c4c2'],
+  Mars: ['sand', '#b8542e'],
+  Jupiter: ['sand', '#cfa071'],
+  Saturn: ['sand', '#dcc38a'],
+  Uranus: ['ice', '#8fd0da'],
+  Neptune: ['ice', '#4a68c8'],
+};
+
 function applyTheme(): void {
   const t = THEMES[save.base] ?? THEMES.Earth;
   const b = document.body.style;
@@ -77,6 +94,8 @@ function applyTheme(): void {
   b.setProperty('--g1', t.ground[0]);
   b.setProperty('--g2', t.ground[1]);
   b.setProperty('--edge', t.edge);
+  const [kind, color] = GROUND[save.base] ?? GROUND.Earth;
+  b.setProperty('--floor', `url(${urlOf(`floor${save.base}`, () => tinted(kind, color), true)})`);
   document.body.classList.toggle('starry', !!t.stars);
 }
 
@@ -187,31 +206,17 @@ const STATIONS: { stage: Stage; label: string; art: () => string }[] = [
   {
     stage: 'design',
     label: 'Design',
-    art: () => `<svg viewBox="0 0 120 110"><rect x="10" y="10" width="100" height="72" rx="6" fill="#fff" stroke="#2c3038" stroke-width="4"/>
-      <path d="M60 20 C70 30 72 44 72 54 L72 70 L48 70 L48 54 C48 44 50 30 60 20 Z" fill="none" stroke="#2f7fe0" stroke-width="3"/>
-      <circle cx="60" cy="48" r="6" fill="none" stroke="#2f7fe0" stroke-width="3"/>
-      <path d="M48 58 L38 72 M72 58 L82 72" stroke="#2f7fe0" stroke-width="3"/>
-      <path d="M30 82 L22 106 M90 82 L98 106" stroke="#8a5a2b" stroke-width="6" stroke-linecap="round"/>
-      <rect x="86" y="30" width="6" height="34" rx="2" fill="#f7c531" stroke="#2c3038" stroke-width="2" transform="rotate(25 89 47)"/></svg>`,
+    art: easel,
   },
   {
     stage: 'print',
     label: '3D printer',
-    art: () => `<svg viewBox="0 0 120 110"><rect x="12" y="8" width="96" height="96" rx="8" fill="#e9edf2" stroke="#2c3038" stroke-width="4"/>
-      <rect x="22" y="18" width="76" height="62" rx="4" fill="#bfe6ff" stroke="#2c3038" stroke-width="3"/>
-      <rect x="22" y="30" width="76" height="6" fill="#7d8591"/><rect x="50" y="28" width="16" height="14" rx="2" fill="#f4802a" stroke="#2c3038" stroke-width="2"/>
-      <path d="M58 42 L58 48" stroke="#2c3038" stroke-width="3"/><rect x="34" y="72" width="52" height="6" fill="#7d8591"/>
-      <circle cx="94" cy="92" r="5" fill="#3fa34d"/><rect x="24" y="88" width="40" height="8" rx="3" fill="#2c3038"/></svg>`,
+    art: printer,
   },
   {
     stage: 'shop',
     label: 'Shop',
-    art: () => `<svg viewBox="0 0 120 110"><rect x="16" y="40" width="88" height="64" fill="#ffe3b3" stroke="#2c3038" stroke-width="4"/>
-      <path d="M8 40 L18 12 L102 12 L112 40 Z" fill="#fff" stroke="#2c3038" stroke-width="4" stroke-linejoin="round"/>
-      <path d="M30 12 L26 40 M54 12 L52 40 M66 12 L68 40 M90 12 L94 40" stroke="#e63946" stroke-width="10"/>
-      <path d="M8 40 L18 12 L102 12 L112 40 Z" fill="none" stroke="#2c3038" stroke-width="4" stroke-linejoin="round"/>
-      <rect x="16" y="74" width="88" height="10" fill="#8a5a2b"/>
-      <g transform="translate(44 64) scale(0.7)">${engineShape()}</g><g transform="translate(78 62) scale(0.6)">${batteryShape()}</g></svg>`,
+    art: stall,
   },
   {
     stage: 'launch',
@@ -1052,3 +1057,7 @@ friendsPill();
 // ---------------------------------------------------------------- start
 
 showField();
+
+document.documentElement.style.setProperty('--clouds', `url(${skyPicture()})`);
+surfaces({ steel: ['metal', '#b9c0c7'], paper: ['snow', '#ece7dc'], wood: ['wood', '#8a5f38'], dark: ['metal', '#3c434b'], cloth: ['cloth', '#c9b88e'] });
+realize();

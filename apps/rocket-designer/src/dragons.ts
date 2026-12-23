@@ -11,7 +11,10 @@
 
 import { sfx } from './audio';
 import { crew, type Member } from './crew';
+import { icon } from './icons';
+import { boulder, fillOf, finish, fire, glow, person, puff, shadow, tree as realTree } from './real';
 import { rocketSvg, type Design } from './rocket';
+import { drawDragonBody, drawFlowers } from './scene';
 
 export interface DragonOpts {
   /** Strength upgrade level, 0 to 3: +1 heart and +1 blast power each. */
@@ -681,14 +684,13 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     const cy = H / 2 - y + sy;
     drawGround(cx, cy, W, H);
     for (const s of view.shots) {
-      g.fillStyle = s.bad ? '#ff7b1c' : '#fff36b';
-      g.strokeStyle = s.bad ? '#c42a1a' : '#f0a020';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(s.x + cx, s.y + cy, s.bad ? 12 : 6 + s.power, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      if (s.bad) fire(g, s.x + cx, s.y + cy, 13, now / 1000);
+      else {
+        glow(g, s.x + cx, s.y + cy, 20 + s.power * 3, '#7ad8ff', 0.9);
+        glow(g, s.x + cx, s.y + cy, 8 + s.power, '#ffffff', 1);
+      }
     }
+    shadow(g, cx, cy - 28, 40, 9, 0.5);
     if (parked.complete && parked.naturalWidth) g.drawImage(parked, cx - 32, cy - 150, 64, 150);
     for (const o of crew.others.values()) {
       if (o.where !== 'dragons') continue;
@@ -704,11 +706,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     }
     for (const d of view.dragons) drawDragon(d, d.x + cx, d.y + cy);
     for (const p of puffs) {
-      g.globalAlpha = Math.max(0, p.life);
-      g.fillStyle = p.color;
-      g.beginPath();
-      g.arc(p.x + cx, p.y + cy, 4 + (1 - p.life) * 6, 0, Math.PI * 2);
-      g.fill();
+      puff(g, p.x + cx, p.y + cy, 9 + (1 - p.life) * 14, p.color, Math.max(0, p.life) * 0.8);
     }
     g.globalAlpha = 1;
 
@@ -723,6 +721,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
         ko: ko > 0,
       });
 
+    finish(g, W, H, 'rgba(255,226,160,0.14)', 0.4);
     if (state === 'play') drawArrow(view.dragons, cx, cy, W, H);
 
     raf = requestAnimationFrame(frame);
@@ -746,65 +745,61 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
       g.globalAlpha = 0.45;
       g.rotate(Math.PI / 2);
     }
-    g.fillStyle = 'rgba(0,0,0,0.2)';
+    shadow(g, 0, 30, 22, 7, 0.5);
+    // A real space suit in the rocket's color, bigger when stronger, with a blaster.
+    const bulk = 1 + p.strength * 0.05;
+    g.save();
+    g.scale(bulk, bulk);
+    const hand = person(g, 0, 31 / bulk, 84, { shirt: p.color, pants: '#d9dde2', shoes: '#3a4048', skin: '#e0ac84' }, {
+      face: p.dir,
+      walk: walk * 6,
+      stride: p.moving ? 0.8 : 0,
+      pose: 'aim',
+    });
+    const u = 0.84;
+    const [ax, ay] = [hand[0] * u, 31 / bulk + hand[1] * u];
+    g.translate(ax, ay);
+    g.scale(p.dir, 1);
+    const gun = g.createLinearGradient(0, -5, 0, 5);
+    gun.addColorStop(0, '#f2f4f6');
+    gun.addColorStop(0.4, '#8a939c');
+    gun.addColorStop(1, '#2a2e34');
+    g.fillStyle = gun;
     g.beginPath();
-    g.ellipse(0, 30, 22, 7, 0, 0, Math.PI * 2);
+    g.roundRect(-4, -5, 20, 7, 2);
+    g.roundRect(-3, 0, 5, 8, 1.4);
+    g.roundRect(15, -4, 5, 5, 1);
     g.fill();
-    g.strokeStyle = '#1d2228';
-    g.lineWidth = 3;
-    // Legs.
-    g.fillStyle = '#2c3038';
+    g.restore();
+    glow(g, 21 * p.dir, -13, 7, '#7ad8ff', 0.7);
+    // The glass helmet with the pilot's own face inside.
+    const rim = g.createRadialGradient(-6, -50, 3, 0, -44, 17);
+    rim.addColorStop(0, '#ffffff');
+    rim.addColorStop(0.6, '#c6ccd2');
+    rim.addColorStop(1, '#5a626b');
+    g.fillStyle = rim;
     g.beginPath();
-    g.roundRect(-11, 8 + step * 0.3, 9, 22 - step * 0.3, 3);
-    g.roundRect(2, 8 - step * 0.3, 9, 22 + step * 0.3, 3);
+    g.arc(0, -44, 15.5, 0, Math.PI * 2);
     g.fill();
-    // Body (space suit in the rocket's color), bigger when stronger.
-    const bulk = 1 + p.strength * 0.08;
-    g.fillStyle = p.color;
-    g.beginPath();
-    g.roundRect(-15 * bulk, -14, 30 * bulk, 26, 8);
-    g.fill();
-    g.stroke();
-    // Arm with a blaster, pointing the way you face.
-    g.beginPath();
-    g.roundRect(p.dir > 0 ? 10 : -26, -8, 16, 8, 4);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#5b3fd8';
-    g.beginPath();
-    g.roundRect(p.dir > 0 ? 24 : -36, -12, 12, 10, 3);
-    g.fill();
-    g.stroke();
-    // Helmet with the face.
-    g.fillStyle = '#e9edf2';
-    g.beginPath();
-    g.arc(0, -30, 20, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
     g.save();
     g.beginPath();
-    g.arc(0, -30, 15, 0, Math.PI * 2);
+    g.arc(0, -44, 12, 0, Math.PI * 2);
+    g.fillStyle = '#16222c';
+    g.fill();
     g.clip();
-    if (p.face && p.face.complete && p.face.naturalWidth) {
-      g.drawImage(p.face, -15, -45, 30, 30);
-    } else {
-      g.fillStyle = '#ffd7a8';
-      g.fillRect(-15, -45, 30, 30);
-      g.fillStyle = '#1d2228';
-      g.beginPath();
-      g.arc(-5, -33, 2.2, 0, Math.PI * 2);
-      g.arc(5, -33, 2.2, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.arc(0, -28, 6, 0.2, Math.PI - 0.2);
-      g.stroke();
-    }
+    if (p.face && p.face.complete && p.face.naturalWidth) g.drawImage(p.face, -12, -56, 24, 24);
+    else icon(g, '🧒', 0, -43, 22);
+    const shine = g.createLinearGradient(-9, -56, 7, -33);
+    shine.addColorStop(0, 'rgba(255,255,255,0.6)');
+    shine.addColorStop(0.35, 'rgba(255,255,255,0.05)');
+    shine.addColorStop(1, 'rgba(0,10,20,0.4)');
+    g.fillStyle = shine;
+    g.fillRect(-13, -57, 26, 26);
     g.restore();
     g.restore();
     g.textAlign = 'center';
     if (p.strength > 0) {
-      g.font = '12px sans-serif';
-      g.fillText('💪'.repeat(p.strength), px, py - 54);
+      for (let i = 0; i < p.strength; i++) icon(g, '💪', px + (i - (p.strength - 1) / 2) * 15, py - 70, 14);
     }
     if (p.name) {
       g.font = "16px 'Lilita One', system-ui, sans-serif";
@@ -817,14 +812,18 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
   }
 
   function drawGround(cx: number, cy: number, W: number, H: number): void {
-    g.fillStyle = '#2f6b2a';
+    g.fillStyle = fillOf(g, 'grass', cx, cy, 190, '#7a9a54');
     g.fillRect(0, 0, W, H);
     // The grassy land, with a darker edge of trees around it.
-    g.fillStyle = '#5cc250';
+    g.fillStyle = fillOf(g, 'grass', cx, cy, 190, '#c4e284');
     g.fillRect(-WORLD + cx, -WORLD + cy, WORLD * 2, WORLD * 2);
-    // Stripes, like a lawn.
-    g.fillStyle = '#54b848';
-    for (let i = -WORLD; i < WORLD; i += 160) g.fillRect(-WORLD + cx, i + cy, WORLD * 2, 80);
+    // Worn earth here and there, burnt black where dragons sleep.
+    for (let i = 0; i < 40; i++) {
+      const px = Math.sin(i * 91.7) * WORLD * 0.95 + cx;
+      const py = Math.cos(i * 57.3) * WORLD * 0.95 + cy;
+      if (px < -200 || px > W + 200 || py < -120 || py > H + 120) continue;
+      for (let k = 0; k < 4; k++) puff(g, px + Math.sin(i + k * 2) * 60, py + Math.cos(i * 2 + k) * 26, 80, i % 3 ? '#6d5a34' : '#1c1a14', 0.32);
+    }
     for (const o of deco) {
       const px = o.x + cx;
       const py = o.y + cy;
@@ -837,195 +836,44 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     }
   }
 
+  const DPR = Math.min(2, devicePixelRatio || 1);
   function tree(px: number, py: number, s: number): void {
-    g.fillStyle = '#7a4a22';
-    g.fillRect(px - 6 * s, py, 12 * s, 26 * s);
-    g.fillStyle = '#2a8a34';
-    g.beginPath();
-    g.arc(px, py - 8 * s, 30 * s, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#3aa344';
-    g.beginPath();
-    g.arc(px - 8 * s, py - 16 * s, 16 * s, 0, Math.PI * 2);
-    g.fill();
+    shadow(g, px + 10 * s, py + 26 * s, 38 * s, 10 * s, 0.5);
+    realTree(g, px, py + 28 * s, 92 * s, Math.floor(s * 50) % 6, s > 1.1 ? 'pine' : 'broad');
   }
   function flower(px: number, py: number, k: number): void {
-    const c = ['#ff5d8f', '#ffd23f', '#ffffff', '#b06bff'][Math.floor(k * 40) % 4];
-    g.fillStyle = c;
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      g.beginPath();
-      g.arc(px + Math.cos(a) * 5, py + Math.sin(a) * 5, 4, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = '#ffb020';
-    g.beginPath();
-    g.arc(px, py, 3, 0, Math.PI * 2);
-    g.fill();
+    drawFlowers(g, px, py, Math.floor(k * 40) % 4, DPR);
   }
   function rock(px: number, py: number, s: number): void {
-    g.fillStyle = '#9aa0a6';
-    g.beginPath();
-    g.ellipse(px, py, 18 * s, 12 * s, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#b8bec4';
-    g.beginPath();
-    g.ellipse(px - 4 * s, py - 4 * s, 8 * s, 5 * s, 0, 0, Math.PI * 2);
-    g.fill();
+    shadow(g, px + 3, py + 8 * s, 24 * s, 8 * s, 0.5);
+    boulder(g, px, py + 10 * s, 20 * s, 15 * s, Math.floor(s * 50) % 5);
   }
   function tuft(px: number, py: number, s: number): void {
-    g.strokeStyle = '#3e9a36';
-    g.lineWidth = 3;
-    g.beginPath();
-    for (const dx of [-6, 0, 6]) {
-      g.moveTo(px + dx * s, py);
-      g.lineTo(px + dx * 1.6 * s, py - 12 * s);
+    for (let i = 0; i < 7; i++) {
+      g.strokeStyle = i % 2 ? '#5c7f34' : '#93b45a';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(px + (i - 3) * 1.6 * s, py);
+      g.quadraticCurveTo(px + (i - 3) * 2.4 * s, py - 9 * s, px + (i - 3) * 4.4 * s, py - (10 + ((i * 5) % 7)) * s);
+      g.stroke();
     }
-    g.stroke();
   }
 
   function drawDragon(d: Dragon, px: number, py: number): void {
     const k = KINDS[d.kind];
     const s = k.size;
     const flash = d.hit > 0;
-    const flap = Math.sin(d.t * (d.kind === 'blue' ? 16 : 10));
     g.save();
     g.translate(px, py);
-    // Shadow.
-    g.fillStyle = 'rgba(0,0,0,0.18)';
-    g.beginPath();
-    g.ellipse(0, 40 * s, 44 * s, 12 * s, 0, 0, Math.PI * 2);
-    g.fill();
+    shadow(g, 0, 40 * s, 56 * s, 13 * s, 0.55);
     g.scale(d.face * s, s);
-    const body = flash ? '#ffffff' : k.body;
-    g.lineWidth = 3 / s;
-    g.strokeStyle = '#1d2228';
-    // Back wing.
-    g.fillStyle = flash ? '#eee' : k.wing;
-    g.beginPath();
-    g.moveTo(-6, -10);
-    g.lineTo(-30, -48 - flap * 14);
-    g.lineTo(-4, -36 - flap * 8);
-    g.lineTo(10, -44 - flap * 14);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Tail.
-    g.fillStyle = body;
-    g.beginPath();
-    g.moveTo(-24, 4);
-    g.quadraticCurveTo(-56, 0, -62, -18 + Math.sin(d.t * 5) * 6);
-    g.lineTo(-52, 10);
-    g.quadraticCurveTo(-40, 18, -20, 14);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Tail spike.
-    g.fillStyle = flash ? '#fff' : k.belly;
-    g.beginPath();
-    const ty = -18 + Math.sin(d.t * 5) * 6;
-    g.moveTo(-62, ty);
-    g.lineTo(-72, ty - 6);
-    g.lineTo(-66, ty + 8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Legs.
-    g.fillStyle = body;
-    for (const lx of [-12, 12]) {
-      g.beginPath();
-      g.roundRect(lx - 6, 14, 12, 22, 4);
-      g.fill();
-      g.stroke();
-    }
-    // Body.
-    g.fillStyle = body;
-    g.beginPath();
-    g.ellipse(0, 4, 32, 22, 0, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = flash ? '#fff' : k.belly;
-    g.beginPath();
-    g.ellipse(6, 10, 18, 11, 0, 0, Math.PI * 2);
-    g.fill();
-    // Neck and head.
-    g.fillStyle = body;
-    g.beginPath();
-    g.moveTo(16, -8);
-    g.lineTo(30, -26);
-    g.lineTo(40, -20);
-    g.lineTo(28, 2);
-    g.closePath();
-    g.fill();
-    g.beginPath();
-    g.ellipse(42, -28, 18, 13, 0.1, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    // Snout.
-    g.beginPath();
-    g.ellipse(56, -24, 11, 8, 0, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#1d2228';
-    g.beginPath();
-    g.arc(60, -27, 1.8, 0, Math.PI * 2);
-    g.fill();
-    // Horns.
-    g.fillStyle = flash ? '#fff' : k.belly;
-    g.beginPath();
-    g.moveTo(34, -38);
-    g.lineTo(28, -54);
-    g.lineTo(40, -40);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Angry eye.
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(44, -31, 5.5, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = d.kind === 'king' ? '#e0453a' : '#1d2228';
-    g.beginPath();
-    g.arc(46, -31, 3, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = '#1d2228';
-    g.lineWidth = 3 / s;
-    g.beginPath();
-    g.moveTo(37, -40);
-    g.lineTo(50, -35);
-    g.stroke();
-    // Front wing.
-    g.fillStyle = flash ? '#eee' : k.wing;
-    g.beginPath();
-    g.moveTo(-2, -6);
-    g.lineTo(-20, -56 + flap * 16);
-    g.lineTo(4, -42 + flap * 10);
-    g.lineTo(20, -50 + flap * 16);
-    g.lineTo(14, -6);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // A crown for the king.
-    if (d.kind === 'king') {
-      g.fillStyle = '#ffd23f';
-      g.beginPath();
-      g.moveTo(32, -40);
-      g.lineTo(32, -54);
-      g.lineTo(38, -46);
-      g.lineTo(43, -58);
-      g.lineTo(48, -46);
-      g.lineTo(54, -54);
-      g.lineTo(54, -40);
-      g.closePath();
-      g.fill();
-      g.stroke();
-    }
-    // Ice dragons breathe little snowflakes, fire dragons smoke.
+    drawDragonBody(g, d.kind, { body: k.body, belly: k.belly, wing: k.wing, king: d.kind === 'king' }, d.t * (d.kind === 'blue' ? 8 : 5), s, DPR, flash);
+    // Fire dragons smoke, ice dragons breathe frost.
     if (d.kind === 'red' || d.kind === 'king') {
-      g.fillStyle = 'rgba(255,140,40,0.7)';
-      g.beginPath();
-      g.arc(70 + Math.sin(d.t * 9) * 3, -24, 4 + Math.sin(d.t * 7) * 2, 0, Math.PI * 2);
-      g.fill();
+      glow(g, 73, -20, 13 + Math.sin(d.t * 7) * 3, '#ff7a1e', 0.9);
+      for (let i = 0; i < 3; i++) puff(g, 74 + i * 5, -26 - ((d.t * 14 + i * 7) % 22), 5 + i * 2, '#3a3430', 0.4);
+    } else if (d.kind === 'blue') {
+      for (let i = 0; i < 4; i++) puff(g, 74 + ((d.t * 18 + i * 6) % 24), -20 + Math.sin(d.t * 5 + i) * 4, 6, '#e6f6ff', 0.45);
     }
     g.restore();
 
@@ -1033,12 +881,21 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     const bw = 70 * s;
     const bx = px - bw / 2;
     const by = py - 70 * s;
-    g.fillStyle = '#1d2228';
-    g.fillRect(bx - 2, by - 2, bw + 4, 12);
-    g.fillStyle = '#e63946';
-    g.fillRect(bx, by, bw, 8);
-    g.fillStyle = '#3fd35a';
-    g.fillRect(bx, by, (bw * Math.max(0, d.hp)) / k.hp, 8);
+    const bar = (w: number, a: string, b: string) => {
+      const q = g.createLinearGradient(0, by, 0, by + 8);
+      q.addColorStop(0, a);
+      q.addColorStop(1, b);
+      g.fillStyle = q;
+      g.beginPath();
+      g.roundRect(bx, by, w, 8, 3);
+      g.fill();
+    };
+    g.fillStyle = 'rgba(8,8,10,0.75)';
+    g.beginPath();
+    g.roundRect(bx - 2, by - 2, bw + 4, 12, 5);
+    g.fill();
+    bar(bw, '#5a1418', '#2c0508');
+    if (d.hp > 0) bar((bw * d.hp) / k.hp, '#a4e87a', '#2c8a34');
   }
 
   // An arrow at the edge pointing to the nearest dragon when none are on screen.
@@ -1076,9 +933,7 @@ export function startDragons(root: HTMLElement, design: Design, opts: DragonOpts
     g.fill();
     g.stroke();
     g.restore();
-    g.font = '22px sans-serif';
-    g.textAlign = 'center';
-    g.fillText(best.kind === 'king' ? '👑' : '🐉', ax - Math.cos(a) * 34, ay - Math.sin(a) * 34 + 8);
+    icon(g, best.kind === 'king' ? '👑' : '🐉', ax - Math.cos(a) * 34, ay - Math.sin(a) * 34, 26);
   }
 
   function stop(): void {

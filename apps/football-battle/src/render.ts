@@ -78,14 +78,14 @@ export function draw(ctx: CanvasRenderingContext2D, w: number, h: number, m: Mat
   // Grass beyond the field, then the stands full of fans.
   const [gx, gy] = S(0, 0);
   const turf = (color: string) => fillOf(ctx, 'grass', gx, gy, sc * 11, color);
-  ctx.fillStyle = turf('#8fa85c');
+  ctx.fillStyle = turf('#9cc068');
   ctx.fillRect(0, 0, w, h);
   drawStands(ctx, v, w, h);
   // Stripes every 5 yards.
   for (let y = -10; y < 110; y += 5) {
     const [x0, y0] = S(0, y);
     const [x1, y1] = S(W, y + 5);
-    ctx.fillStyle = turf(Math.floor((y + 10) / 5) % 2 ? '#a3c062' : '#cfe68c');
+    ctx.fillStyle = turf(Math.floor((y + 10) / 5) % 2 ? '#a4d46a' : '#d4ff9a');
     ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
   }
   // End zones in team colors: side 0 defends y = 0 and scores at y = 100.

@@ -11,7 +11,10 @@
 
 import { sfx } from './audio';
 import { crew, type Other } from './crew';
+import { icon } from './icons';
+import { boulder, cloud as softCloud, fillOf, fire, glow, mountains, solid, tree } from './real';
 import { rocketSvg, type Design } from './rocket';
+import { drawDeepSpace, drawPlanet, holeDisc } from './scene';
 
 interface Planet {
   name: string;
@@ -532,46 +535,61 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     g.fillRect(0, 0, W, H);
     const cx = W / 2 - x;
     const cy = H / 2 - y;
-    // Ground.
-    if (cy < H + 200) {
-      g.fillStyle = '#4cb84a';
-      g.fillRect(0, cy, W, H);
-      g.fillStyle = '#3a9a39';
-      g.fillRect(0, cy, W, 6);
-      // The launch pad, far below.
-      g.strokeStyle = '#3a3f47';
-      g.lineWidth = 5;
+    // Hills far away and the ground with the launch pad on it.
+    if (cy < H + 260) {
+      g.save();
       g.beginPath();
-      g.moveTo(cx - 30, cy);
-      g.lineTo(cx, cy - 50);
-      g.lineTo(cx + 30, cy);
-      g.stroke();
+      g.rect(0, 0, W, cy + 4);
+      g.clip();
+      mountains(g, W, cy + 8, 150, x * 0.08, 3, 0.25, 0.6, '#a9c6da');
+      g.restore();
+      for (let i = Math.floor(-cx / 90) - 1; i <= (W - cx) / 90 + 1; i++) {
+        const s = Math.abs(Math.sin(i * 12.9)) * 60;
+        if (Math.abs(i) > 1) tree(g, i * 90 + cx + s, cy + 6, 60 + s * 0.7, Math.abs(i) % 6, i % 3 ? 'broad' : 'pine', 0.15);
+      }
+      g.fillStyle = fillOf(g, 'grass', cx, cy, 240, '#6f9a48');
+      g.fillRect(0, cy, W, H);
+      const dusk = g.createLinearGradient(0, cy, 0, cy + 300);
+      dusk.addColorStop(0, 'rgba(255,244,190,0.22)');
+      dusk.addColorStop(1, 'rgba(10,24,6,0.6)');
+      g.fillStyle = dusk;
+      g.fillRect(0, cy, W, H);
+      const base = new Path2D();
+      base.roundRect(cx - 70, cy - 4, 140, 12, 3);
+      solid(g, base, fillOf(g, 'concrete', cx, cy, 90), 4);
+      for (const [a, b] of [[-30, 0], [30, 0], [0, 0]]) {
+        const l = new Path2D();
+        l.moveTo(cx - 3 + b, cy - 50);
+        l.lineTo(cx + 3 + b, cy - 50);
+        l.lineTo(cx + a + 4, cy);
+        l.lineTo(cx + a - 4, cy);
+        l.closePath();
+        solid(g, l, '#7d868f', 2.4, 0.2);
+      }
+      const top = new Path2D();
+      top.roundRect(cx - 26, cy - 56, 52, 8, 2);
+      solid(g, top, fillOf(g, 'metal', cx, cy, 60), 3);
+      boulder(g, cx - 130, cy + 10, 24, 14, 2);
+      boulder(g, cx + 160, cy + 12, 30, 16, 4);
     }
-    g.fillStyle = 'rgba(255,255,255,0.9)';
     for (const c of clouds) {
       const sx = (((c.x + cx) % (W + 300)) + W + 300) % (W + 300) - 150;
       const sy = c.y + cy;
-      if (sy < -60 || sy > H + 60) continue;
-      cloud(sx, sy, c.s);
+      if (sy < -110 || sy > H + 110) continue;
+      softCloud(g, sx, sy, 190 * c.s, k > 0.6 ? '#9fb0d0' : '#ffffff', k > 0.6 ? '#3a4668' : '#a3b6c9', Math.round(c.s * 10), 0.95);
     }
   }
 
-  function cloud(sx: number, sy: number, s: number): void {
-    g.beginPath();
-    g.ellipse(sx, sy, 60 * s, 20 * s, 0, 0, Math.PI * 2);
-    g.ellipse(sx - 15 * s, sy - 16 * s, 26 * s, 22 * s, 0, 0, Math.PI * 2);
-    g.ellipse(sx + 18 * s, sy - 10 * s, 22 * s, 18 * s, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-
   function drawSpace(W: number, H: number): void {
-    g.fillStyle = '#070b22';
-    g.fillRect(0, 0, W, H);
+    drawDeepSpace(g, W, H, -x * 0.12, -y * 0.12);
     for (const s of stars) {
       const sx = ((((s.x - x * s.z * 0.3) % 2000) + 2000) % 2000) * (W / 2000) * 1.2;
       const sy = ((((s.y - y * s.z * 0.3) % 2000) + 2000) % 2000) * (H / 2000) * 1.2;
-      g.fillStyle = `rgba(255,255,255,${0.4 + s.z * 0.6})`;
-      g.fillRect(sx, sy, 1.5 + s.z, 1.5 + s.z);
+      if (s.z > 0.9) glow(g, sx, sy, 9, s.x > 0 ? '#bcd4ff' : '#ffe2b8', 0.55);
+      g.fillStyle = `rgba(255,255,255,${0.35 + s.z * 0.6})`;
+      g.beginPath();
+      g.arc(sx, sy, 0.5 + s.z * 0.8, 0, Math.PI * 2);
+      g.fill();
     }
     const cx = W / 2 - x;
     const cy = H / 2 - y;
@@ -580,47 +598,9 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
       const px = p.x + cx;
       const py = p.y + cy;
       if (px < -p.r * 2 || px > W + p.r * 2 || py < -p.r * 2 || py > H + p.r * 2) continue;
-      if (p.name === 'the Sun') {
-        const glow = g.createRadialGradient(px, py, p.r * 0.8, px, py, p.r * 1.6);
-        glow.addColorStop(0, 'rgba(255,180,40,0.6)');
-        glow.addColorStop(1, 'rgba(255,120,20,0)');
-        g.fillStyle = glow;
-        g.beginPath();
-        g.arc(px, py, p.r * 1.6, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (p.ring) {
-        g.strokeStyle = '#d9c38a';
-        g.lineWidth = 14;
-        g.beginPath();
-        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, Math.PI, Math.PI * 2);
-        g.stroke();
-      }
-      const body = g.createRadialGradient(px - p.r * 0.35, py - p.r * 0.35, p.r * 0.1, px, py, p.r);
-      body.addColorStop(0, p.color);
-      body.addColorStop(1, p.dark);
-      g.fillStyle = body;
-      g.beginPath();
-      g.arc(px, py, p.r, 0, Math.PI * 2);
-      g.fill();
-      if (p.name === 'Earth') {
-        g.fillStyle = '#3fa34d';
-        g.beginPath();
-        g.ellipse(px - p.r * 0.3, py - p.r * 0.1, p.r * 0.35, p.r * 0.5, 0.4, 0, Math.PI * 2);
-        g.ellipse(px + p.r * 0.4, py + p.r * 0.3, p.r * 0.25, p.r * 0.3, -0.3, 0, Math.PI * 2);
-        g.fill();
-      }
-      if (p.ring) {
-        g.strokeStyle = '#d9c38a';
-        g.lineWidth = 14;
-        g.beginPath();
-        g.ellipse(px, py, p.r * 1.8, p.r * 0.5, -0.3, 0, Math.PI);
-        g.stroke();
-      }
+      drawPlanet(g, p.name, px, py, p.r, p.color, p.dark, Math.min(2, devicePixelRatio || 1));
       if (visited.has(p.name)) {
-        g.font = `${Math.max(20, p.r * 0.5)}px sans-serif`;
-        g.textAlign = 'center';
-        g.fillText('🚩', px, py - p.r + 4);
+        icon(g, '🚩', px, py - p.r - Math.max(20, p.r * 0.5) * 0.36, Math.max(20, p.r * 0.5));
       }
       g.font = "20px 'Lilita One', system-ui, sans-serif";
       g.textAlign = 'center';
@@ -734,37 +714,42 @@ export function startFlight(root: HTMLElement, design: Design, opts: FlightOpts)
     const R = HOLE.r;
     if (hx < -R * 4 || hx > W + R * 4 || hy < -R * 4 || hy > H + R * 4) return;
     holeSpin += 0.03;
-    const glow = g.createRadialGradient(hx, hy, R * 0.6, hx, hy, R * 3);
-    glow.addColorStop(0, 'rgba(170,80,255,0.7)');
-    glow.addColorStop(0.5, 'rgba(90,30,200,0.25)');
-    glow.addColorStop(1, 'rgba(40,0,120,0)');
-    g.fillStyle = glow;
+    const halo = g.createRadialGradient(hx, hy, R * 0.6, hx, hy, R * 3);
+    halo.addColorStop(0, 'rgba(170,80,255,0.7)');
+    halo.addColorStop(0.5, 'rgba(90,30,200,0.25)');
+    halo.addColorStop(1, 'rgba(40,0,120,0)');
+    g.fillStyle = halo;
     g.beginPath();
     g.arc(hx, hy, R * 3, 0, Math.PI * 2);
     g.fill();
-    // Swirling arms.
-    g.lineCap = 'round';
-    for (let i = 0; i < 6; i++) {
-      g.strokeStyle = i % 2 ? 'rgba(255,140,240,0.75)' : 'rgba(140,170,255,0.75)';
-      g.lineWidth = 6;
+    // Hot gas swirling round, tilted toward us; the hole hides the far side.
+    const disc = holeDisc();
+    const layer = (from: number, to: number) => {
+      g.save();
       g.beginPath();
-      for (let t = 0; t <= 1.001; t += 0.05) {
-        const a = holeSpin + (i / 6) * Math.PI * 2 + t * 3;
-        const rr = R * (2.4 - t * 1.4);
-        const px = hx + Math.cos(a) * rr;
-        const py = hy + Math.sin(a) * rr * 0.8;
-        if (t === 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      }
-      g.stroke();
-    }
+      g.rect(hx - R * 3, hy + from * R, R * 6, (to - from) * R);
+      g.clip();
+      g.translate(hx, hy);
+      g.scale(1, 0.42);
+      g.rotate(holeSpin);
+      g.globalCompositeOperation = 'lighter';
+      g.drawImage(disc, -R * 2.5, -R * 2.5, R * 5, R * 5);
+      g.restore();
+    };
+    layer(-3, 0);
+    glow(g, hx, hy, R * 1.5, '#ffb45a', 0.9);
     g.fillStyle = '#000';
     g.beginPath();
     g.arc(hx, hy, R, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = '#ffb3f5';
-    g.lineWidth = 4;
-    g.stroke();
+    for (const [w, a] of [[9, 0.25], [4, 0.6], [1.6, 1]]) {
+      g.strokeStyle = `rgba(255,226,170,${a})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(hx, hy, R * 1.02, 0, Math.PI * 2);
+      g.stroke();
+    }
+    layer(0, 3);
     g.font = "20px 'Lilita One', system-ui, sans-serif";
     g.textAlign = 'center';
     g.lineWidth = 4;
