@@ -1,4 +1,5 @@
 // North Pole Village: drawing the world on a canvas.
+import { drawBlocky, folk, myLook, seedOf, type BlockyLook } from '../../hub/blocky';
 import { BASE_TILE, DX, DY, Game, H, T, TOWER_RANGE, W, type Bear, type Dir, type Item, type Obj, type Player, type Tool, type Villager } from './game';
 import { PLAYER_COLORS } from '../coop/session';
 
@@ -137,7 +138,7 @@ export class Renderer {
     }
     for (const b of g.bears) items.push({ y: b.y + 10, f: () => this.bear(b) });
     for (const v of g.villagers) items.push({ y: v.y + 10, f: () => this.villager(v, g) });
-    for (const q of g.players) items.push({ y: q.y + (q.down ? 12 : 10), f: () => this.player(q, g.others.length > 0) });
+    for (const q of g.players) items.push({ y: q.y + (q.down ? 12 : 10), f: () => this.player(q, g.others.length > 0, q === g.me) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.f();
 
@@ -734,53 +735,11 @@ export class Renderer {
     }
   }
 
-  person(x: number, y: number, color: string, face: number, step: number, hat: string) {
-    const { ctx } = this;
-    const bob = Math.abs(Math.sin(step)) * 2;
+  person(x: number, y: number, color: string, face: number, step: number, hat: string, who: BlockyLook = folk(seedOf(color))) {
     this.shadow(x + 2, y + 10, 12, 5);
-    // boots
-    ctx.fillStyle = '#2a2f3a';
-    const sw = Math.sin(step) * 4;
-    ctx.fillRect(x - 7, y + 4 + sw * 0.3, 5, 7);
-    ctx.fillRect(x + 2, y + 4 - sw * 0.3, 5, 7);
-    // coat
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x - 10, y - 12 - bob, 20, 20, 7);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(x - 10, y + 3 - bob, 20, 4);
-    // face in a fur hood
-    ctx.fillStyle = '#f4f0e6';
-    ctx.beginPath();
-    ctx.arc(x, y - 18 - bob, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f2c9a0';
-    ctx.beginPath();
-    ctx.arc(x + Math.cos(face) * 1.5, y - 17 - bob, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2a1a10';
-    const lx = Math.cos(face) * 2.5;
-    if (Math.sin(face) > -0.6 || Math.abs(Math.cos(face)) > 0.4) {
-      ctx.beginPath();
-      ctx.arc(x - 2.5 + lx, y - 18 - bob, 1.3, 0, Math.PI * 2);
-      ctx.arc(x + 2.5 + lx, y - 18 - bob, 1.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#ff9a9a';
-    ctx.beginPath();
-    ctx.arc(x - 4 + lx, y - 15 - bob, 1.5, 0, Math.PI * 2);
-    ctx.arc(x + 4 + lx, y - 15 - bob, 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    // hat
-    ctx.fillStyle = hat;
-    ctx.beginPath();
-    ctx.arc(x, y - 23 - bob, 8, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(x, y - 32 - bob, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    // a warm coat and a bobble hat
+    drawBlocky(this.ctx, x, y + 11, 46, { ...who, shirt: color, sleeves: 'long', shorts: false, pants: '#3a4258', shoes: '#2a2f3a', trim: '#ffffff', hat, hatKind: 'beanie', cape: undefined },
+      { step: Math.sin(step), look: Math.cos(face), back: Math.sin(face) < -0.6 && Math.abs(Math.cos(face)) < 0.7, noShadow: true });
   }
 
   villager(v: Villager, g: Game) {
@@ -822,8 +781,9 @@ export class Renderer {
     }
   }
 
-  player(p: Player, tag: boolean) {
+  player(p: Player, tag: boolean, mine: boolean) {
     const { ctx } = this;
+    const who = mine ? myLook() : folk(p.slot + 60);
     // player 1 wears the red coat; friends wear their own colors
     const coat = p.slot === 0 ? '#d0342c' : PLAYER_COLORS[p.slot] ?? '#d0342c';
     if (tag) {
@@ -843,7 +803,7 @@ export class Renderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(Math.PI / 2);
       ctx.globalAlpha = 0.85;
-      this.person(0, 0, coat, 0, 0, '#2a4a8a');
+      this.person(0, 0, coat, 0, 0, '#2a4a8a', who);
       ctx.restore();
       ctx.globalAlpha = 1;
       ctx.font = '18px system-ui, sans-serif';
@@ -851,7 +811,7 @@ export class Renderer {
       ctx.fillText('💫', p.x, p.y - 26 + Math.sin(performance.now() / 200) * 3);
       return;
     }
-    this.person(p.x, p.y, coat, p.aim, p.step, '#2a4a8a');
+    this.person(p.x, p.y, coat, p.aim, p.step, '#2a4a8a', who);
     // crossbow
     ctx.save();
     ctx.translate(p.x, p.y - 4);

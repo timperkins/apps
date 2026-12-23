@@ -66,16 +66,16 @@ export function onCharacterChange(f: () => void) {
   return () => listeners.delete(f);
 }
 
-/** A random character (for bots and the 🎲 button). */
-export function randomCharacter(): Character {
-  const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
+/** A random character (for bots and the 🎲 button). Pass your own `rand` for one that comes out the same on every screen. */
+export function randomCharacter(rand: () => number = Math.random): Character {
+  const pick = <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
   const opt = (k: keyof typeof OPTIONS) => pick(OPTIONS[k] as readonly (readonly string[])[])[0];
   return {
     skin: pick(SKINS.slice(0, 6)), face: opt('face'), hair: opt('hair'), hairColor: pick(HAIR_COLORS),
     shirt: opt('shirt'), shirtColor: pick(COLORS), pants: opt('pants'), pantsColor: pick(COLORS), shoes: pick(COLORS),
-    hat: Math.random() < 0.5 ? 'none' : opt('hat'), hatColor: pick(COLORS),
-    necklace: Math.random() < 0.6 ? 'none' : opt('necklace'), cape: Math.random() < 0.75 ? 'none' : opt('cape'), capeColor: pick(COLORS),
-    glasses: Math.random() < 0.7 ? 'none' : opt('glasses'), bg: pick(BG_COLORS),
+    hat: rand() < 0.5 ? 'none' : opt('hat'), hatColor: pick(COLORS),
+    necklace: rand() < 0.6 ? 'none' : opt('necklace'), cape: rand() < 0.75 ? 'none' : opt('cape'), capeColor: pick(COLORS),
+    glasses: rand() < 0.7 ? 'none' : opt('glasses'), bg: pick(BG_COLORS),
   };
 }
 

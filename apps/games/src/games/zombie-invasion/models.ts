@@ -757,6 +757,38 @@ export function buildStanding(c: Character, band?: string): Rig {
   return rig;
 }
 
+export interface BlockAvatar {
+  /** Everything, facing -z with the feet at 0. About 1.77 tall. */
+  inner: THREE.Group;
+  head: THREE.Group; armL: THREE.Group; armR: THREE.Group; legL: THREE.Group; legR: THREE.Group;
+  /** What they hold goes in here, in real sizes, with -z forward. */
+  handL: THREE.Group; handR: THREE.Group;
+  /** Hats go in here: a head half a block wide (0.54 with hair) sitting on y 0, with its hair up to 0.56 and -z forward. */
+  crown: THREE.Group;
+}
+
+/** A person for the block-world games (Bed Wars, Steal!, Cook): they face -z, and the game swings their arms and legs itself. */
+export function buildBlockAvatar(c: Character, band?: string): BlockAvatar {
+  const rig = buildStanding(c, band);
+  const inner = new THREE.Group();
+  rig.root.rotation.y = Math.PI;
+  inner.add(rig.root);
+  const turned = (parent: THREE.Object3D, size: number) => {
+    const g = new THREE.Group();
+    g.rotation.y = Math.PI;
+    g.scale.setScalar(size / parent.getWorldScale(new THREE.Vector3()).y);
+    parent.add(g);
+    return g;
+  };
+  rig.root.updateMatrixWorld(true);
+  const crown = turned(rig.head, 1.24);
+  crown.position.y = -0.045; // hats sit down over the hair
+  return {
+    inner, head: rig.head, armR: rig.arm[0], armL: rig.arm[1], legR: rig.leg[0], legL: rig.leg[1],
+    handR: turned(rig.hand[0], 1), handL: turned(rig.hand[1], 1), crown,
+  };
+}
+
 /** Adds a piece (a cape, shoulder pads) to a person's torso after chibify (or bakeRig) ran, giving it the same short, round shape. */
 export function addToTorso(r: Rig, o: THREE.Object3D) {
   if (r.hips.parent?.userData.chibi) {
