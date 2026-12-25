@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BubbleWorld } from './bubble-world';
 import { KINDS, ShapeWorld } from './shape-world';
+import { SOLFEGGIETTO } from './solfeggietto';
 
 /** A repeatable stand-in for Math.random. */
 function seeded(seed: number): () => number {
@@ -118,5 +119,18 @@ describe('shapes', () => {
     world.release(1);
     expect(first!.held).toBeNull();
     expect(second!.held).not.toBeNull();
+  });
+});
+
+describe('Solfeggietto', () => {
+  it('opens with the right notes and ends on middle C', () => {
+    // Eb C Eb G, C Eb D C, B G B D, G F Eb D
+    expect(SOLFEGGIETTO.slice(0, 16)).toEqual([51, 48, 51, 55, 60, 63, 62, 60, 59, 55, 59, 62, 67, 65, 63, 62]);
+    expect(SOLFEGGIETTO.at(-1)).toBe(60);
+  });
+
+  it('has every note, all within the range of a piano', () => {
+    expect(SOLFEGGIETTO).toHaveLength(518);
+    for (const note of SOLFEGGIETTO) expect(note >= 21 && note <= 108).toBe(true);
   });
 });

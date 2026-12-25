@@ -1,6 +1,7 @@
-import { playPop } from '../audio';
+import { playNote, playPop } from '../audio';
 import type { Game } from '../stage';
 import { BubbleWorld, type Bubble } from './bubble-world';
+import { SOLFEGGIETTO } from './solfeggietto';
 
 const HUES = [345, 28, 48, 150, 195, 268];
 const SPRITE = 360;
@@ -35,6 +36,7 @@ export function createBubbles(): Game {
   const bits: Bit[] = [];
   const rings: Ring[] = [];
   let time = 0;
+  let popped = 0;
   let backdrop: HTMLCanvasElement | null = null;
 
   function burst(b: Bubble): void {
@@ -62,12 +64,14 @@ export function createBubbles(): Game {
     add('drop', 18, b.r * 4.2, Math.max(3, b.r * 0.07), 0.8);
     add(treat, treat === 'mini' ? 9 : 8, b.r * 2.4, Math.max(8, b.r * 0.2), 1.5);
     playPop(b.size);
+    // Each pop plays the next note of the piece, and it starts over after the last one.
+    playNote(SOLFEGGIETTO[popped++ % SOLFEGGIETTO.length]);
   }
 
   const touch = (x: number, y: number) => {
-    const popped = world.popAt(x, y);
-    if (popped) burst(popped);
-    return popped !== null;
+    const bubble = world.popAt(x, y);
+    if (bubble) burst(bubble);
+    return bubble !== null;
   };
 
   return {

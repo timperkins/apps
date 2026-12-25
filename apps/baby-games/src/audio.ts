@@ -5,7 +5,6 @@ import pop1 from './assets/pop-1.mp3';
 import pop2 from './assets/pop-2.mp3';
 import pop3 from './assets/pop-3.mp3';
 import pop4 from './assets/pop-4.mp3';
-import sparkle from './assets/sparkle.mp3';
 import tap from './assets/tap.mp3';
 
 const MUSIC = { bubbles: bubblesMusic, shapes: shapesMusic };
@@ -57,7 +56,7 @@ export function unlockAudio(): void {
     limiter.threshold.value = -12;
     limiter.ratio.value = 12;
     master.connect(limiter).connect(ctx.destination);
-    for (const url of [...POPS, sparkle, tap]) void load(url);
+    for (const url of [...POPS, tap]) void load(url);
     if (wanted) void startMusic(wanted);
   }
   if (ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => {});
@@ -146,8 +145,42 @@ function play(url: string, volume: number, rate: number, delay = 0): void {
 /** size runs from 0 (smallest bubble) to 1 (biggest); big bubbles pop lower. */
 export function playPop(size: number): void {
   const url = POPS[Math.floor(Math.random() * POPS.length)];
-  play(url, 0.45, 1.35 - size * 0.55 + Math.random() * 0.1);
-  play(sparkle, 0.14, 0.9 + Math.random() * 0.35, 0.03);
+  play(url, 0.28, 1.35 - size * 0.55 + Math.random() * 0.1);
+}
+
+// Harmonics of a soft, felt-like piano note. The upper ones let phone speakers, which cannot reach
+// the lowest notes, still carry the tune.
+const HARMONICS = [1, 0.42, 0.2, 0.09, 0.04];
+const NOTE_GAP = 0.09;
+let pianoWave: PeriodicWave | null = null;
+let nextNoteAt = 0;
+
+/** Plays a MIDI note. Notes asked for at the same moment are spread out, so they stay in order. */
+export function playNote(midi: number): void {
+  if (!ctx || ctx.state !== 'running') return;
+  pianoWave ??= ctx.createPeriodicWave(
+    new Float32Array(HARMONICS.length + 1),
+    new Float32Array([0, ...HARMONICS]),
+  );
+  const at = Math.max(ctx.currentTime, nextNoteAt);
+  nextNoteAt = at + NOTE_GAP;
+  // Low notes ring longer, as on a piano.
+  const ring = Math.min(2.6, Math.max(1.1, 1.8 * 2 ** ((60 - midi) / 24)));
+
+  const osc = ctx.createOscillator();
+  osc.setPeriodicWave(pianoWave);
+  osc.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.frequency.setValueAtTime(4200, at);
+  tone.frequency.exponentialRampToValueAtTime(700, at + ring);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.25, at + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + ring);
+  osc.connect(tone).connect(gain).connect(master);
+  osc.start(at);
+  osc.stop(at + ring);
 }
 
 // Steps of a major pentatonic scale, so any mix of shapes sounds pleasant together.
