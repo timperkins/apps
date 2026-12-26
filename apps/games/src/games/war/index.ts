@@ -10,8 +10,8 @@ import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
-  ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
-  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, spaceOf, drillMult, extCost,
+  ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX_TEXT, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
+  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, drillMult, extCost,
   heroCost, lineUpCost, rankOf, rankXp, repairCost, towerSlots,
 } from './data';
 import { Host, baseAngle, basePos, unpackP, type Details, type Fx, type Phase, type Snap, type ToFriend, type ToHost } from './sim';
@@ -23,10 +23,10 @@ const NAME_KEY = 'war-name';
 const SAVE_KEY = 'war-v1';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : String(Math.floor(n)));
+const fmt = short;
 /** Seconds between soldiers: 2.5, but 0.08 for the really quick ones. */
 const secs = (s: number) => (s < 1 ? s.toFixed(2) : s.toFixed(1));
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 interface Save { xp: number; wins: number; games: number; ach: string[]; banner: number; bestWin: number }
 function loadSave(): Save {
@@ -508,7 +508,7 @@ const game: GameModule = {
           h += it('drill', 0, '🔩', `Better drills <em>${p.drill}/${DRILL_MAX}</em>`, `Every extractor digs ${Math.round(35)}% more`, p.drill < DRILL_MAX ? DRILL_COST[p.drill] : null);
           h += `<p class="war-note">Gold: ${s.inc.toFixed(1)} a second. Extractors pay for themselves in about ${Math.round(extCost(p.ext) / per)} seconds.</p>`;
         } else if (tab === 'army') {
-          h += `<div class="war-armybar"><span>🪖 Army <b class="war-armycount"></b></span><button data-a="charge">⚔️ Charge now</button><button data-a="hold" class="${p.hold ? 'on' : ''}">${p.hold ? '🛡️ Holding home' : '🛡️ Hold'}</button></div>`;
+          h += `<div class="war-armysize">🪖 Army <b class="war-armycount"></b></div><div class="war-armybar"><button data-a="charge">⚔️ Charge now</button><button data-a="hold" class="${p.hold ? 'on' : ''}">${p.hold ? '🛡️ Holding home' : '🛡️ Hold'}</button></div>`;
           h += '<div class="war-armybar"><button data-a="raid" class="war-wide">🚩 Send a raid…</button><button data-a="recall">🏠 Call raiders back</button></div>';
           h += `<p class="war-note">Soldiers wait at your flag and charge together ${p.hold ? 'when you press Charge' : 'every 22 seconds'}. Hold keeps them home to defend. A raid sends just the soldiers you pick to the castle you pick.</p>`;
           h += '<div class="war-sec">Buy a new line</div>';
@@ -551,8 +551,8 @@ const game: GameModule = {
       const ac = bodyEl.querySelector<HTMLElement>('.war-armycount');
       if (ac && snap) {
         let n = 0;
-        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += spaceOf(snap.U[i - 1], Math.max(1, snap.U[i + 4] >> 4));
-        ac.textContent = `${Math.ceil(n - 1e-6).toLocaleString()} / ${ARMY_MAX.toLocaleString()}`;
+        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += spaceOf(snap.U[i - 1], Math.max(1, Math.floor(snap.U[i + 4] / 16)));
+        ac.textContent = `${Math.ceil(n - 1e-6).toLocaleString()} / ${ARMY_MAX_TEXT}`;
       }
     }
     panelEl.addEventListener('click', (e) => {
@@ -570,7 +570,7 @@ const game: GameModule = {
     /** Soldiers you could send (everyone who isn't on a raid), by kind. */
     function raidHave() {
       const have = UNITS.map(() => 0);
-      if (snap) for (let i = 0; i + 6 < snap.U.length; i += 7) if (snap.U[i + 2] === myId && !(snap.U[i + 6] & 8)) have[snap.U[i + 1]] += Math.max(1, snap.U[i + 6] >> 4);
+      if (snap) for (let i = 0; i + 6 < snap.U.length; i += 7) if (snap.U[i + 2] === myId && !(snap.U[i + 6] & 8)) have[snap.U[i + 1]] += Math.max(1, Math.floor(snap.U[i + 6] / 16));
       return have;
     }
     function openRaid() {
@@ -615,11 +615,11 @@ const game: GameModule = {
         const k = Number(r.dataset.k), n = Math.min(raidPick.get(k) ?? 0, have[k]), inp = r.querySelector('input')!;
         total += n;
         inp.max = String(have[k]); inp.value = String(n);
-        r.querySelector('small')!.textContent = `${n.toLocaleString()} of ${have[k].toLocaleString()}`;
+        r.querySelector('small')!.textContent = `${short(n)} of ${short(have[k])}`;
       }
       const go = raidEl.querySelector<HTMLButtonElement>('[data-raid="send"]')!, foe = foes.find((q) => q.id === raidTo);
       go.disabled = !total || !foe;
-      go.textContent = !foe ? 'Pick a castle' : !total ? 'Pick some soldiers' : `Send ${total.toLocaleString()} to raid ${foe.name}`;
+      go.textContent = !foe ? 'Pick a castle' : !total ? 'Pick some soldiers' : `Send ${short(total)} to raid ${foe.name}`;
     }
     raidEl.addEventListener('input', (e) => {
       const inp = e.target as HTMLInputElement, k = Number(inp.closest<HTMLElement>('.war-raidrow')?.dataset.k);

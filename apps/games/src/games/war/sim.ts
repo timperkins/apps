@@ -380,7 +380,7 @@ export class Host {
         // the best soldier your castle allows (not dragons: they're too much for a quick call)
         const k = Math.max(...UNITS.map((d, i) => (d.castle <= p.castle.lvl && !d.fly ? i : 0)));
         const lvl = Math.max(1, ...p.lines.map((l) => l.lvl));
-        for (let i = 0; i < REINFORCE_N; i++) this.spawnUnit(p, k, lvl);
+        this.spawnUnits(p, k, lvl, REINFORCE_N);
         this.fx.push(['b', Math.round(this.front(p).x), Math.round(this.front(p).y), -120]);
         return '';
       }
@@ -539,19 +539,23 @@ export class Host {
   }
   private spawnLines(p: Player, dt: number) {
     let count = this.army(p);
+    // lines of the same soldier send theirs out together, so hundreds of lines are as quick as one
+    const ready = new Map<string, [k: number, lvl: number, n: number]>();
     for (const l of p.lines) {
       const d = UNITS[l.k];
       const fast = p.banner === 7 && (d.key === 'mage' || d.key === 'dragon') ? 0.8 : 1;
       const every = d.every * LINE_SPEED[l.lvl - 1] * fast * barracksSpeed(p.barracks);
       l.t += dt;
       // tiny dwarfs come faster than the game ticks, so more than one can be ready
-      while (l.t >= every) {
-        if (count >= ARMY_MAX) { l.t = every; break; }
-        l.t -= every;
-        count += spaceOf(l.k, 1);
-        this.spawnUnit(p, l.k, l.lvl);
-      }
+      const n = Math.floor(l.t / every);
+      if (!n) continue;
+      if (count >= ARMY_MAX) { l.t = every; continue; }
+      l.t -= n * every;
+      count += spaceOf(l.k, n);
+      const key = `${l.k}:${l.lvl}`, r = ready.get(key);
+      if (r) r[2] += n; else ready.set(key, [l.k, l.lvl, n]);
     }
+    for (const [k, lvl, n] of ready.values()) this.spawnUnits(p, k, lvl, n);
   }
   /** Everyone waiting at the flag charges at the enemy. */
   private charge(p: Player) {
@@ -567,28 +571,31 @@ export class Host {
     for (const u of this.units) if (u.owner === p.id && !u.go) wait += spaceOf(u.k, u.n);
     return wait >= 40 + 15 * p.castle.lvl + 4 * this.clock / 60 ? -Infinity : Infinity;
   }
-  private spawnUnit(p: Player, k: number, lvl: number) {
-    const d = UNITS[k], f = this.front(p, 70), side = rnd(-40, 40);
+  private spawnUnits(p: Player, k: number, lvl: number, n: number) {
+    const d = UNITS[k], f = this.front(p, 70);
     const full = d.hp * lineStat(lvl) * (1 + SMITH_STEP * p.smithA), max = d.pack ? full : Math.round(full);
-    const join = (u: Unit) => { u.n++; u.max += max; u.hp += max; u.r = unitR(k, u.n); };
+    const join = (u: Unit, m: number) => { u.n += m; u.max += max * m; u.hp += max * m; u.r = unitR(k, u.n); n -= m; };
     const waiting = (u: Unit) => u.owner === p.id && !u.dead && !u.go && u.k === k && dist2(u, p.castle) < 500 * 500;
     // tiny dwarfs fill up a pack first: one pack is one space
     if (d.pack) {
-      const pack = this.units.find((u) => waiting(u) && u.lvl === lvl && u.n < d.pack!);
-      if (pack) { join(pack); return; }
+      for (const u of this.units) if (n > 0 && u.n < d.pack && u.lvl === lvl && waiting(u)) join(u, Math.min(n, d.pack - u.n));
     }
     // a big army: join the smallest squad of the same soldier waiting at the flag
     let own = 0;
     for (const u of this.units) if (u.owner === p.id && !u.dead) own++;
-    if (own >= squadLimit(this.n)) {
-      let best: Unit | null = null;
-      for (const u of this.units) if (waiting(u) && (!best || u.n < best.n)) best = u;
-      if (best) { join(best); return; }
+    while (n > 0) {
+      if (own >= squadLimit(this.n)) {
+        let best: Unit | null = null;
+        for (const u of this.units) if (waiting(u) && (!best || u.n < best.n)) best = u;
+        if (best) { join(best, n); return; }
+      }
+      const m = Math.min(n, d.pack ?? 1), side = rnd(-40, 40);
+      n -= m; own++;
+      this.units.push({
+        id: this.nextId++, owner: p.id, kind: 'unit', k, lvl, n: m, base: max, x: f.x - Math.sin(f.a) * side, y: f.y + Math.cos(f.a) * side,
+        hp: max * m, max: max * m, r: unitR(k, m), fly: !!d.fly, dead: false, cd: rnd(0, d.cd), tgt: null, retarget: 0, atk: -9, face: 1, buff: 0, go: false, side: rnd(-1, 1), raid: -1,
+      });
     }
-    this.units.push({
-      id: this.nextId++, owner: p.id, kind: 'unit', k, lvl, n: 1, base: max, x: f.x - Math.sin(f.a) * side, y: f.y + Math.cos(f.a) * side,
-      hp: max, max, r: d.r, fly: !!d.fly, dead: false, cd: rnd(0, d.cd), tgt: null, retarget: 0, atk: -9, face: 1, buff: 0, go: false, side: rnd(-1, 1), raid: -1,
-    });
   }
 
   // ---------- events: gold rush, treasure, meteors, the Ogre King ----------
@@ -1126,7 +1133,9 @@ export class Host {
     const U: number[] = [];
     for (const u of this.units) {
       if (u.dead) continue;
-      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((this.frontHp(u) / (u.max / u.n)) * 99 - 1e-6), (this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0) | (this.squadHits(u) << 4));
+      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((this.frontHp(u) / (u.max / u.n)) * 99 - 1e-6),
+        // the count goes above the four flags (multiplied, not shifted: it can be bigger than 32 bits)
+        ((this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0)) + this.squadHits(u) * 16);
     }
     const TW: number[] = [];
     for (const p of this.players.values()) {

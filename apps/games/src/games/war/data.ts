@@ -50,8 +50,15 @@ export const LINE_MAX = 5;
 export const LINE_SPEED = [1, 0.8, 0.65, 0.52, 0.42];
 export const lineStat = (lvl: number) => 1 + 0.2 * (lvl - 1);
 export const lineUpCost = (k: number, lvl: number) => Math.round(UNITS[k].cost * 0.9 * lvl);
-/** Tim: "you can have 1000000 people not 50". Soldiers one player can have out at once. */
-export const ARMY_MAX = 1_000_000;
+/** Tim: "you can have 1000000000000009000000000000 room for troops". Army space for one player. */
+export const ARMY_MAX = 1_000_000_000_000_009_000_000_000_000;
+/** The same, to show: a number this long isn't exact, so it's written out. */
+export const ARMY_MAX_TEXT = '1,000,000,000,000,009,000,000,000,000';
+/** Big numbers, short: 12k, 3.4M, 5.6B, 7.8T. */
+export function short(n: number) {
+  for (const [v, s] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M']] as const) if (n >= v) return `${(n / v).toFixed(1)}${s}`;
+  return n >= 10000 ? `${Math.round(n / 1000)}k` : String(Math.floor(n));
+}
 /**
  * So a giant army still runs smoothly (and fits down the wire to friends), each player only has this many soldiers
  * walking around on their own. Past it, new soldiers join a squad of the same kind waiting at the flag: a squad of 12
@@ -128,7 +135,8 @@ export const CRY_CD = 28, CRY_TIME = 6, CRY_R = 280;
 
 // ---------- the match ----------
 export const MAX_PLAYERS = 5;
-export const OVERTIME = 11 * 60;
+/** Tim: "cracks take 12 hours". Castles start to crack and crumble this many seconds in. */
+export const OVERTIME = 12 * 60 * 60;
 /** Comeback gold: from this many seconds in, digging under `start` of the leader's gold pays `pay` times, until you reach `stop`. */
 export const COMEBACK = { from: 60, start: 0.6, stop: 0.75, pay: 1.4 };
 export const THEMES = [
