@@ -116,6 +116,9 @@ interface Turret { x: number; y: number; ta: number; team: number; owner: number
 /** Plain numbers for a gun that shoots by itself. */
 const autoStats = (dmg: number, range: number): TankStats => ({ ...statsOf({ ups: {}, supers: {}, perks: [] }), dmg, range: range + 60, bspeed: 470, bsize: 7, auto: true });
 
+/** The level you drive again at after a knockout. */
+export const keptLevel = (level: number) => Math.max(1, Math.floor(level / 2));
+
 interface Arena { towers: Tower[]; turrets: Turret[]; map: GameMap; changed: Set<number>; dirty: number[]; respawn: { i: number; at: number }[]; burning: { i: number; until: number; dps: number; by: number }[] }
 
 export class Host {
@@ -324,18 +327,20 @@ export class Host {
     if (fill) this.fillBots();
   }
 
-  private spawn(t: Tank) {
+  /** `level` is what a player starts this life at; bots get a small random one. */
+  private spawn(t: Tank, level = 1) {
     if (t.id === 1) resetPerks();
     const m = this.map(t.zone), s = spawnArea(t.zone, t.team);
     const p = findSpawn(m, s.x, s.y, s.spread);
     t.x = p.x; t.y = p.y; t.alive = true; t.killer = '';
     t.a = t.team === 1 ? Math.PI : 0; t.ta = t.a;
     t.tp++;
-    this.resetBuild(t, t.bot ? 1 + Math.floor(Math.random() * 6) : 1);
+    this.resetBuild(t, t.bot ? 1 + Math.floor(Math.random() * 6) : level);
     t.ai = emptyAi();
   }
 
-  respawn(t: Tank) { if (!t.alive && isArena(t.zone)) this.spawn(t); }
+  /** Driving again after a knockout keeps half your levels (Tim picked this). The points and super upgrades are yours to pick again. */
+  respawn(t: Tank) { if (!t.alive && isArena(t.zone)) this.spawn(t, keptLevel(t.level)); }
 
   setPerks(t: Tank, perks: PerkKey[], perm?: Partial<Record<StatKey, number>>, sup?: SuperKey[], gad?: GadgetKey) {
     if (gad) t.gadget = gadgetOf(gad).k;

@@ -17,7 +17,7 @@ import {
   TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, WRONG_NAME_SECS, WRONG_NAME_TEXT, nameCode, permCost, statsFor, superOf, type Mode, type PerkKey, type StatKey, type SuperKey, type Zone,
 } from './data';
 import { LOBBY_SPAWN, TEAMROOM_SPAWN, isArena, makeLobby, makeMap, move, type GameMap } from './map';
-import { F_DEAD, Host, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
+import { F_DEAD, Host, keptLevel, type Fx, type MeInfo, type ToFriend, type ToHost } from './sim';
 import { draw, minimap, scaleFor, tank as drawTank, type Beam, type Particle, type RBullet, type RTank } from './render';
 import { HATS, PAINTS, PATTERNS, TREADS, loadLook, packLook, randomLook, saveLook, unpackLook, type Look } from './look';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -645,9 +645,12 @@ const game: GameModule = {
       const key = `${i.killer}|${i.lv}`;
       if (key === deadKey) return;
       deadKey = key;
+      const has = (k: PerkKey) => save.owned.includes(k) && !save.off.includes(k);
+      const kept = Math.max(keptLevel(i.lv), has('superstart') ? SUPER_EVERY * 2 : has('start') ? SUPER_EVERY : 1);
       deadEl.hidden = false;
       deadEl.innerHTML = `<div class="tk-card"><h2>💥 Destroyed!</h2>
         <p>${i.killer === 'fire' ? 'You burned up!' : i.killer === 'poison' ? 'The poison got you!' : i.killer === 'remy' ? 'Being Remy wore you down!' : `<b>${esc(i.killer)}</b> got you.`} You made it to <b>level ${i.lv}</b>.</p>
+        ${kept > 1 ? `<p>Drive again and you start at <b>level ${kept}</b>, with your points to spend again.</p>` : ''}
         <p class="tk-small">Your diamonds are safe: 💎 ${save.diamonds}</p>
         <button class="tk-go" data-a="respawn">Drive again</button>
         <button class="tk-ghost" data-a="space">Back to space</button></div>`;
