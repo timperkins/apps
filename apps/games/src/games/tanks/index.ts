@@ -391,7 +391,7 @@ const game: GameModule = {
       // an arena map you leave goes stale, so make it fresh next time
       if (!host && isArena(prev)) maps.delete(prev);
       if (zone === FFA) banner('1 Player! Everyone for themselves', 2.5);
-      else if (zone === TEAMS) banner(`Team ${TEAM_NAMES[meInfo?.team ?? 0]}! Go get them!`, 2.5);
+      else if (zone === TEAMS) banner(`${TEAM_NAMES[meInfo?.team ?? -1] ? `Team ${TEAM_NAMES[meInfo!.team]}! ` : ''}Go get them!`, 2.5);
       else if (isArena(prev)) banner('Back in space 🚀', 1.8);
       if (isArena(zone)) {
         toast(touchMode ? 'Left thumb drives. Right thumb aims and shoots.' : 'Arrow keys or WASD drive. Aim with the mouse. Space bar (or click) shoots.');
