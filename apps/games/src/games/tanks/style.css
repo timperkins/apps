@@ -174,3 +174,5 @@
 .tk-gadget.ready { border-color: #ffd23f; box-shadow: 0 0 14px rgba(255, 210, 63, .7); }
 .tk-gadget.ready b { align-self: end; justify-self: center; font-size: 13px; }
 .tk.touch .tk-gadget { right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); width: 72px; height: 72px; }
+/* phones: pick the super upgrade first, then the points, so the two lists never cover each other */
+.tk.touch .tk-supers:not([hidden]) ~ .tk-ups { display: none; }

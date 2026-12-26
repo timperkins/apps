@@ -93,6 +93,7 @@ Tim asked for the things that might ruin a game, then "fix all of them in any wa
 - **Darkness Rising**: your things are saved every 20 seconds, and you're warned 5 hits before a weapon breaks.
 - **Football**: arrows at the edge for receivers you can't see, green when they're open.
 - **Nest Raiders**: five meadows. The host's number goes to friends (`m` in `pack`).
+- **Tanks**: driving again after a knockout keeps half your levels (`keptLevel` in `sim.ts`), and you spend the points again. Tim picked this over starting at level 1.
 
 ## Blocky people
 

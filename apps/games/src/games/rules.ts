@@ -542,6 +542,7 @@ export const RULES: Record<string, GameRules> = {
       '**Shapes** give XP: triangles, squares, pentagons… up to **20 sides**. The more sides, the more health and XP. Shapes with 8 sides or more also give a few diamonds.',
       'Every level gives an upgrade point for **normal upgrades**: damage, speed, shooting speed, bullet speed, health, regeneration, bullet size and bullet range.',
       'Every **6 levels** pick a **super upgrade**, like 🔥 Fire, ❄️ Ice, ⚡ **Railgun** (a laser the instant you click) and more. Destroying a tank gives you **8 to 20%** of its XP.',
+      '**Destroyed?** Drive again and you keep **half your levels**. Pick your upgrades again. Going back to space starts you over at level 1.',
       '🗼 **Power towers**: stay in a tower\'s circle for **5 seconds** to take it. It shoots your enemies and keeps giving you XP, until someone takes it from you. Stars on your map show where they are.',
       '**Gadgets**: pick one on the start screen or in the ☰ menu. 🔧 **Repair Kit** fixes half your health, 🫧 **Bubble** makes you safe for 3 seconds, 💥 **Blast Wave** shoves enemies away and wipes out their bullets, 🗼 **Mini Turret** fights next to you for 15 seconds.',
       'Bots **dodge** your bullets, **run away** when they\'re badly hurt, and fight over the towers.',
